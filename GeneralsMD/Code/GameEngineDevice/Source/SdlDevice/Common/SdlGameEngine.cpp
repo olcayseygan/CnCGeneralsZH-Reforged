@@ -28,6 +28,10 @@
 #include "GameLogic/GameLogic.h"
 #include "SdlDevice/Common/SdlDisplays.h"
 #include "SdlDevice/Common/SdlGameEngine.h"
+#include "SdlDevice/Common/SdlWindowPolicy.h"
+#if defined(__APPLE__)
+#include "SdlDevice/Common/SdlMacPresentation.h"
+#endif
 #include "SdlDevice/Common/SdlMessageBox.h"
 #include "SdlDevice/GameClient/SdlInput.h"
 #include "SdlDevice/GameClient/SdlMouse.h"
@@ -80,6 +84,19 @@ static Bool canPostQuitMessage( void )
 extern RenderWindow ApplicationHWnd;
 extern Bool ApplicationIsBorderless;
 
+// Native macOS fullscreen changes Spaces asynchronously. W3D resets its render
+// device immediately after these hooks, so finish the window transition first.
+static void syncWindow( SDL_Window *window )
+{
+#if defined(__APPLE__)
+	if (SDL_GetHintBoolean( SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES, false ) && !SDL_SyncWindow( window ))
+		DEBUG_LOG(( "SdlGameEngine: window transition: %s\n", SDL_GetError() ));
+	SdlMacPresentation_updatePresentation( window );
+#else
+	(void)window;
+#endif
+}
+
 /** W3DDisplay's applyWindowFrame, for SDL's window: WinMain's rules, a frame and a caption for a plain
 	* window and none for the two that own the screen. */
 static void dressWindow( Int mode )
@@ -90,9 +107,11 @@ static void dressWindow( Int mode )
 	if (mode == WINDOW_MODE_FULLSCREEN)
 	{
 		SDL_SetWindowFullscreen( window, true );
+		syncWindow( window );
 		return;
 	}
 	SDL_SetWindowFullscreen( window, false );
+	syncWindow( window );
 	SDL_SetWindowBordered( window, mode == WINDOW_MODE_WINDOWED );
 }
 
@@ -119,6 +138,7 @@ static void sizeWindow( Int mode, Int width, Int height, const MonitorRect &scre
 		y += ((int)lround( (screen.bottom - screen.top) / density ) - pointsHeight) / 2;
 	}
 	SDL_SetWindowPosition( window, x, y );
+	syncWindow( window );
 
 	int pixelWidth = 0, pixelHeight = 0;
 	SDL_GetWindowSizeInPixels( window, &pixelWidth, &pixelHeight );
@@ -184,11 +204,8 @@ void SdlGameEngine::createWindow( void )
 		return;
 	}
 
-	// Fullscreen as the game has it on Windows: the display is the game's.  macOS would otherwise put the
-	// window in a fullscreen Space, whose menu bar and Dock slide in when the pointer reaches the top or
-	// bottom edge - where the game scrolls the view.  SDL reads this once, when its video starts.
 	if (!m_request.windowed)
-		SDL_SetHint( SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES, "0" );
+		SdlWindowPolicy_configure();
 
 	if (!SDL_Init( SDL_INIT_VIDEO ))
 	{
@@ -229,9 +246,11 @@ void SdlGameEngine::createWindow( void )
 		RELEASE_CRASH( why );
 		return;
 	}
+	syncWindow( m_window );
 #if defined(__APPLE__)
 	SdlInput_setGestureWindow( m_window );
 #endif
+	SdlWindowPolicy_updateScreenSaver( SDL_GetWindowFlags( m_window ) );
 #ifdef ZH_WINDOW_ICON
 	// a Linux executable carries no icon, so the window brings its own for the taskbar and alt-tab;
 	// GNOME on Wayland ignores it and takes zero-hour-reforged.desktop's, by the app id (PosixMain.cpp)
@@ -305,6 +324,9 @@ void SdlGameEngine_releaseWindow( void )
 {
 	if (s_pendingWindow != NULL)
 	{
+#if defined(__APPLE__)
+		SdlMacPresentation_updatePresentation( NULL );
+#endif
 		if (s_titledWindow == s_pendingWindow)
 		{
 			TheApplicationWindowTitleHook = NULL;
@@ -383,6 +405,13 @@ void SdlGameEngine::serviceWindowsOS( void )
 				SdlInput_dispatch( event );		// keys, text and the mouse (C3): SdlInput.h
 				break;
 		}
+	}
+	if (m_window != NULL)
+	{
+		SdlWindowPolicy_updateScreenSaver( SDL_GetWindowFlags( m_window ) );
+#if defined(__APPLE__)
+		SdlMacPresentation_updatePresentation( m_window );
+#endif
 	}
 }
 

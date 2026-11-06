@@ -2131,6 +2131,7 @@ GameEngine/Include/GameClient/DirectStrikeLayout.h
 GameEngine/Include/GameClient/DirectStrikeTheme.h
 GameEngine/Include/GameClient/DisconnectMenu.h
 GameEngine/Include/GameClient/Display.h
+GameEngine/Include/GameClient/DisplayCutout.h
 GameEngine/Include/GameClient/DisplayString.h
 GameEngine/Include/GameClient/DisplayStringManager.h
 GameEngine/Include/GameClient/DrawGroupInfo.h
@@ -2770,6 +2771,7 @@ GameEngine/Source/GameClient/DirectStrikeEndScreen.cpp
 GameEngine/Source/GameClient/DirectStrikeHud.cpp
 GameEngine/Source/GameClient/DirectStrikeTheme.cpp
 GameEngine/Source/GameClient/Display.cpp
+GameEngine/Source/GameClient/DisplayCutout.cpp
 GameEngine/Source/GameClient/DisplayString.cpp
 GameEngine/Source/GameClient/DisplayStringManager.cpp
 GameEngine/Source/GameClient/DrawGroupInfo.cpp
@@ -3299,6 +3301,7 @@ GameEngineDevice/Include/PosixDevice/Common/PosixLocalFileSystem.h
 GameEngineDevice/Include/SdlDevice/Common/SdlDisplays.h
 GameEngineDevice/Include/SdlDevice/Common/SdlGameEngine.h
 GameEngineDevice/Include/SdlDevice/Common/SdlMacPresentation.h
+GameEngineDevice/Include/SdlDevice/Common/SdlMacWindow.h
 GameEngineDevice/Include/SdlDevice/Common/SdlMessageBox.h
 GameEngineDevice/Include/SdlDevice/Common/SdlPanel.h
 GameEngineDevice/Include/SdlDevice/Common/SdlWindowPolicy.h
@@ -3505,6 +3508,7 @@ GameEngineDevice/Source/PosixDevice/Render/SdlSunShadowDebug.h
 GameEngineDevice/Source/SdlDevice/Common/SdlDisplays.cpp
 GameEngineDevice/Source/SdlDevice/Common/SdlGameEngine.cpp
 GameEngineDevice/Source/SdlDevice/Common/SdlMacPresentation.mm
+GameEngineDevice/Source/SdlDevice/Common/SdlMacWindow.mm
 GameEngineDevice/Source/SdlDevice/Common/SdlMessageBox.cpp
 GameEngineDevice/Source/SdlDevice/Common/SdlPanel.cpp
 GameEngineDevice/Source/SdlDevice/Common/SdlWindowPolicy.cpp
@@ -4858,6 +4862,7 @@ Tests/test_d3dxportable.cpp
 Tests/test_debug.cpp
 Tests/test_detround.cpp
 Tests/test_directstrikehud.cpp
+Tests/test_display_cutout.inc
 Tests/test_dx11backend.cpp
 Tests/test_dx11device.cpp
 Tests/test_dx11layout.cpp

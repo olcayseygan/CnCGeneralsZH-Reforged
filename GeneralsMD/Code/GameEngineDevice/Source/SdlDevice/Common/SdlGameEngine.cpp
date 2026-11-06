@@ -24,6 +24,10 @@
 #include "Common/PlayerList.h"
 #include "Common/Player.h"
 #include "GameClient/ApplicationWindowTitle.h"
+#if defined(__APPLE__)
+#include "GameClient/Display.h"
+#include "GameClient/DisplayCutout.h"
+#endif
 #include "GameNetwork/Online/OnlineQueues.h"
 #include "GameLogic/GameLogic.h"
 #include "SdlDevice/Common/SdlDisplays.h"
@@ -31,6 +35,7 @@
 #include "SdlDevice/Common/SdlWindowPolicy.h"
 #if defined(__APPLE__)
 #include "SdlDevice/Common/SdlMacPresentation.h"
+#include "SdlDevice/Common/SdlMacWindow.h"
 #endif
 #include "SdlDevice/Common/SdlMessageBox.h"
 #include "SdlDevice/GameClient/SdlInput.h"
@@ -66,6 +71,28 @@ static const int INITIAL_WINDOW_HEIGHT = 600;
 
 // The window GameText's title hook names.  One window per process, as on Windows (ApplicationHWnd).
 static SDL_Window *s_titledWindow = NULL;
+
+#if defined(__APPLE__)
+static Bool displayCutoutInGamePixels( Int &x, Int &y, Int &width, Int &height )
+{
+	SDL_Rect cutout;
+	if (s_titledWindow == NULL || !SdlMacWindow_getDisplayCutout( s_titledWindow, &cutout ))
+		return FALSE;
+	Int windowWidth = 0, windowHeight = 0;
+	SDL_GetWindowSize( s_titledWindow, &windowWidth, &windowHeight );
+	const Int gameWidth = TheDisplay ? (Int)TheDisplay->getWidth() : windowWidth;
+	const Int gameHeight = TheDisplay ? (Int)TheDisplay->getHeight() : windowHeight;
+	if (windowWidth <= 0 || windowHeight <= 0 || gameWidth <= 0 || gameHeight <= 0)
+		return FALSE;
+	const double sx = (double)gameWidth / windowWidth;
+	const double sy = (double)gameHeight / windowHeight;
+	x = (Int)floor( cutout.x * sx );
+	y = (Int)floor( cutout.y * sy );
+	width = (Int)ceil( (cutout.x + cutout.w) * sx ) - x;
+	height = (Int)ceil( (cutout.y + cutout.h) * sy ) - y;
+	return width > 0 && height > 0;
+}
+#endif
 
 static void setTitleOfWindow( const char *utf8Title )
 {
@@ -267,6 +294,9 @@ void SdlGameEngine::createWindow( void )
 		m_request.hidden ? ", hidden" : "" ));
 
 	s_titledWindow = m_window;
+#if defined(__APPLE__)
+	TheDisplayCutoutQuery = displayCutoutInGamePixels;
+#endif
 	TheApplicationWindowTitleHook = setTitleOfWindow;
 	setSdlMessageBoxOwner( m_window );
 	TheOnlineOpenURLHook = []( const char *url ) { return SDL_OpenURL( url ); };	// the online login's Create Account
@@ -333,6 +363,9 @@ void SdlGameEngine_releaseWindow( void )
 			TheW3DWindowFrameHook = NULL;
 			TheW3DWindowSizeHook = NULL;
 			s_titledWindow = NULL;
+#if defined(__APPLE__)
+			TheDisplayCutoutQuery = NULL;
+#endif
 		}
 		if (ApplicationHWnd == (RenderWindow)s_pendingWindow)
 			ApplicationHWnd = NULL;

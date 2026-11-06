@@ -2197,7 +2197,9 @@ if(ZH_PLATFORM_POSIX)
   set_target_properties(sdldevice PROPERTIES CXX_STANDARD 17)
   target_link_libraries(sdldevice PUBLIC posixdevice w3ddevice SDL3::SDL3-static milesaudiomanager sdlinput)
   if(APPLE)
-    target_sources(sdldevice PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/SdlDevice/Common/SdlMacPresentation.mm)
+    target_sources(sdldevice PRIVATE
+      ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/SdlDevice/Common/SdlMacPresentation.mm
+      ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/SdlDevice/Common/SdlMacWindow.mm)
     set_target_properties(sdldevice PROPERTIES OBJCXX_STANDARD 17 OBJCXX_STANDARD_REQUIRED YES)
     target_link_libraries(sdldevice PRIVATE "-framework AppKit")
     target_link_libraries(sdldevice PRIVATE "-framework CoreGraphics")		# SdlDisplays' panel size

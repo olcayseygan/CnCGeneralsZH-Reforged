@@ -103,6 +103,7 @@
 #include "GameClient/ControlBar.h"
 #include "Common/MessageBoxFlags.h"	// MessageBoxWrapper and its flags
 #include "GameClient/Display.h"
+#include "GameClient/DisplayCutout.h"
 #include "GameClient/WindowLayout.h"
 #include "GameClient/LookAtXlat.h"
 #include "GameClient/ParticleSys.h"
@@ -11784,6 +11785,11 @@ void InGameUI::drawDirectorBroadcast( void )
 	// second's after: the same strings unless the size or the rows change
 	const BroadcastLayout &face = sliding && slide >= 0.5f ? to : from;
 	auto mix = [ & ]( Int first, Int second ) { return sliding ? first + REAL_TO_INT( ( second - first ) * slide ) : first; };
+	const Int left = mix( from.left, to.left );
+	const Int barWidth = mix( from.barWidth, to.barWidth );
+	const Int height = mix( from.height, to.height );
+	// Keep the score bar, its flags and the observer's hit regions together.
+	const Int barTop = displayCutoutTopOffset( left - frameReach, 0, barWidth + 2 * frameReach, height + frameReach );
 	auto seatIn = []( const BroadcastLayout &l, const Player *player ) -> Int
 	{
 		for( size_t index = 0; index < l.players.size(); index++ )
@@ -11802,7 +11808,7 @@ void InGameUI::drawDirectorBroadcast( void )
 	// middle and the others slide over it
 	auto cardPlace = [ & ]( Int index ) -> BroadcastPlace
 	{
-		BroadcastPlace place = { from.cardLefts[ index ], from.cardTops[ index ], from.cardWidth, from.cardHeight };
+		BroadcastPlace place = { from.cardLefts[ index ], from.cardTops[ index ] + barTop, from.cardWidth, from.cardHeight };
 		if( !sliding )
 			return place;
 		const Int other = seatIn( to, from.players[ index ].player );
@@ -11814,17 +11820,14 @@ void InGameUI::drawDirectorBroadcast( void )
 			return place;
 		}
 		place.left = mix( from.cardLefts[ index ], to.cardLefts[ other ] );
-		place.top = mix( from.cardTops[ index ], to.cardTops[ other ] );
+		place.top = mix( from.cardTops[ index ], to.cardTops[ other ] ) + barTop;
 		place.width = mix( from.cardWidth, to.cardWidth );
 		place.height = mix( from.cardHeight, to.cardHeight );
 		return place;
 	};
-	const Int left = mix( from.left, to.left );
-	const Int barWidth = mix( from.barWidth, to.barWidth );
-	const Int height = mix( from.height, to.height );
 	const Int rowLeft = mix( from.rowLeft, to.rowLeft );
 	const Int rowWidth = mix( from.rowWidth, to.rowWidth );
-	const Int tugTop = mix( from.tugTop, to.tugTop );
+	const Int tugTop = mix( from.tugTop, to.tugTop ) + barTop;
 	const Int clockLeft = left + ( barWidth - clockBox ) / 2;
 
 	// a special power's flag, its button's icon on the panel, drops from the bar's foot under its
@@ -11854,7 +11857,7 @@ void InGameUI::drawDirectorBroadcast( void )
 		const Int flagWidth = iconWidth + 2 * inset + 2 * edge;
 		const Int flagHeight = iconHeight + 2 * inset + accent;
 		const Int flagLeft = place.left + place.width / 2 + quarter - flagWidth / 2;
-		const Int flagTop = height + frameReach - flagHeight + REAL_TO_INT( flagHeight * drop );
+		const Int flagTop = barTop + height + frameReach - flagHeight + REAL_TO_INT( flagHeight * drop );
 		if( edge > 0 )
 			TheDisplay->drawFillRect( flagLeft, flagTop, flagWidth, flagHeight, BROADCAST_GOLD );
 		TheDisplay->drawFillRect( flagLeft + edge, flagTop, flagWidth - 2 * edge, flagHeight - accent, BROADCAST_PANEL );
@@ -11863,7 +11866,7 @@ void InGameUI::drawDirectorBroadcast( void )
 			drawBroadcastSwatch( flagLeft, flagTop + flagHeight - accent, flagWidth, accent, from.rows[ index ].color );
 		IRegion2D drawn;
 		drawn.lo.x = flagLeft - max( broadcastPixels( BROADCAST_GOLD_EDGE ), 2 );
-		drawn.lo.y = height;
+		drawn.lo.y = barTop + height;
 		drawn.hi.x = flagLeft + flagWidth + max( broadcastPixels( BROADCAST_GOLD_EDGE ), 2 );
 		drawn.hi.y = flagTop + flagHeight + max( broadcastPixels( BROADCAST_GOLD_EDGE ), 2 );
 		flagsDrawn.push_back( drawn );
@@ -11871,12 +11874,12 @@ void InGameUI::drawDirectorBroadcast( void )
 
 	// the frame under the bar, squares one inside the other from the top edge down: the halo's two
 	// strengths of blue, the ground's edge, then the gold up to the bar, so the bar sits on the gold.
-	// Its top runs off the screen, which leaves the sides and the foot.  Over the flags, which drop
+	// Its top meets the bar, which leaves the sides and the foot.  Over the flags, which drop
 	// from under it
 	auto frameRect = [ & ]( Int outside, Color color )
 	{
 		if( height + outside > 0 )
-			TheDisplay->drawFillRect( left - outside, 0, barWidth + 2 * outside, height + outside, color );
+			TheDisplay->drawFillRect( left - outside, barTop, barWidth + 2 * outside, height + outside, color );
 	};
 	frameRect( frameReach, GameMakeColor( BROADCAST_BAND_RGB[ 0 ], BROADCAST_BAND_RGB[ 1 ], BROADCAST_BAND_RGB[ 2 ],
 		(UnsignedByte)REAL_TO_INT( 255.0f * BROADCAST_BAND_OUTER_ALPHA ) ) );
@@ -11886,10 +11889,10 @@ void InGameUI::drawDirectorBroadcast( void )
 	frameRect( frameGold, BROADCAST_GOLD );
 
 	if( height > 0 )
-		TheDisplay->drawFillRect( left, 0, barWidth, height, BROADCAST_GROUND );
-	TheDisplay->drawFillRect( clockLeft, 0, clockBox, clockBoxHeight, BROADCAST_PANEL );
-	TheDisplay->drawFillRect( clockLeft, clockBoxHeight - rule, clockBox, rule, BROADCAST_GOLD );
-	clock->draw( clockLeft + ( clockBox - clockWidth ) / 2, 0, BROADCAST_INK, BROADCAST_GROUND );
+		TheDisplay->drawFillRect( left, barTop, barWidth, height, BROADCAST_GROUND );
+	TheDisplay->drawFillRect( clockLeft, barTop, clockBox, clockBoxHeight, BROADCAST_PANEL );
+	TheDisplay->drawFillRect( clockLeft, barTop + clockBoxHeight - rule, clockBox, rule, BROADCAST_GOLD );
+	clock->draw( clockLeft + ( clockBox - clockWidth ) / 2, barTop, BROADCAST_INK, BROADCAST_GROUND );
 
 	// block by block: a "vs" before every block but the first of its row, and a team's name and its
 	// armies' total over its cards.  A block in both layouts moves with its cards; one in the first alone,
@@ -11897,11 +11900,11 @@ void InGameUI::drawDirectorBroadcast( void )
 	auto drawMoving = [ & ]( DisplayString *text, Color color, Bool first, Int firstX, Int firstY, Bool second, Int secondX, Int secondY )
 	{
 		if( first && second )
-			text->draw( mix( firstX, secondX ), mix( firstY, secondY ), color, BROADCAST_GROUND );
+			text->draw( mix( firstX, secondX ), mix( firstY, secondY ) + barTop, color, BROADCAST_GROUND );
 		else if( first )
-			text->draw( firstX, firstY, broadcastFade( color, 1.0f - slide ), broadcastFade( BROADCAST_GROUND, 1.0f - slide ) );
+			text->draw( firstX, firstY + barTop, broadcastFade( color, 1.0f - slide ), broadcastFade( BROADCAST_GROUND, 1.0f - slide ) );
 		else if( second )
-			text->draw( secondX, secondY, broadcastFade( color, slide ), broadcastFade( BROADCAST_GROUND, slide ) );
+			text->draw( secondX, secondY + barTop, broadcastFade( color, slide ), broadcastFade( BROADCAST_GROUND, slide ) );
 	};
 	auto versusAt = []( const BroadcastLayout &l, Int block, Int *x, Int *y ) -> Bool
 	{
@@ -12033,9 +12036,9 @@ void InGameUI::drawDirectorBroadcast( void )
 
 	IRegion2D bar;
 	bar.lo.x = left - frameReach;
-	bar.lo.y = 0;
+	bar.lo.y = barTop;
 	bar.hi.x = left + barWidth + frameReach;
-	bar.hi.y = max( height + frameReach, 0 );
+	bar.hi.y = barTop + max( height + frameReach, 0 );
 	TheObserverCamera.addBroadcast( bar );
 	for( size_t flag = 0; flag < flagsDrawn.size(); flag++ )
 		TheObserverCamera.addBroadcast( flagsDrawn[ flag ] );
@@ -12337,6 +12340,8 @@ static Int drawAodRow( const std::vector<AodCell> &cells, Int middle, Int top, I
 	// a scheme with no tray (Classic's) gets a plate of the bar's steel, a lip round the cells
 	const Int lip = tray.cell != NULL ? 0 : max( pad, 2 );
 	const Int left = middle - total / 2;
+	const Int side = tray.cell != NULL ? tray.openW : lip;
+	top += displayCutoutTopOffset( left - side, top, total + 2 * side, tray.footH + cellH + tray.uncoveredH + 2 * lip );
 	const Int cellTop = top + tray.footH + lip;
 	std::vector<IRegion2D> boxes( count );
 	for( Int i = 0, x = left; i < count; x += widths[ i++ ] )
@@ -12347,7 +12352,6 @@ static Int drawAodRow( const std::vector<AodCell> &cells, Int middle, Int top, I
 		boxes[ i ].hi.y = cellTop + cellH;
 	}
 	const Int bottom = cellTop + cellH + tray.uncoveredH + lip;
-	const Int side = tray.cell != NULL ? tray.openW : lip;
 	if( tray.cell != NULL )
 		drawHudTray( tray, &boxes[ 0 ], count, count, 1, -1 );
 	else
@@ -12714,6 +12718,7 @@ void InGameUI::drawHudOverlay( void )
 	const Int right = min( box.x + box.w, (Int)hudPlay().hi.x );
 	Int x = right - stripWidth - pad - stripPixels( 4 );
 	Int y = box.y + stripPixels( 2 );
+	y += displayCutoutTopOffset( x - pad, y - 1, stripWidth + pad * 2, textHeight + 2 );
 
 	// a plate behind it, so it stays legible over bright terrain
 	TheDisplay->drawFillRect( x - pad, y - 1, stripWidth + pad*2, textHeight + 2,
@@ -12750,7 +12755,8 @@ void InGameUI::drawKickVoteBanner( void )
 	const UIRect box = TheUIRect();
 	const Int pad = stripPixels( 3 );
 	const Int x = box.x + ( box.w - width ) / 2;
-	const Int y = box.y + stripPixels( 40 );
+	Int y = box.y + stripPixels( 40 );
+	y += displayCutoutTopOffset( x - pad, y - pad, width + pad * 2, height + pad * 2 );
 	TheDisplay->drawFillRect( x - pad, y - pad, width + pad*2, height + pad*2, GameMakeColor( 0, 0, 0, 170 ) );
 	banner->draw( x, y, GameMakeColor( 255, 210, 90, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
 	m_noticeTop = max( m_noticeTop, y + height + pad );		// the online notice goes under the vote
@@ -12899,6 +12905,7 @@ void InGameUI::drawOnlineNotice( void )
 	if( x + width > limit - margin )
 		x = limit - margin - width;
 	x = max( x, left + margin );
+	top += displayCutoutTopOffset( x, top, width, height );
 
 	const Color trimColor = maintenance ? NOTICE_WARNING : NOTICE_BLUE;
 	drawSteelPlate( x, top, width, height, cut, trimColor, trim );

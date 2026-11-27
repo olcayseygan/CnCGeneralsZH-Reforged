@@ -15,10 +15,17 @@
 # 14 up at the far end of the runway and 30 at 224.
 # Landing, EA: it reached the threshold at 100 up and corkscrewed 270 degrees down to the runway in
 # 2.4 s, sinking at up to 73 u/s, touched down 103 past the threshold 13 degrees off the centre line,
-# and stopped dead from 60 u/s into the taxi. Now: a circuit out to 183 past the threshold, a
-# descending turn onto a 150 final, an 11 degree glide (sink no more than 22 u/s), a flare to a
-# touchdown 52 past the threshold on the centre line, and a rollout from 61 to 17 u/s. Threshold to
-# touchdown takes 6.6 s instead of 2.4.
+# and stopped dead from 60 u/s into the taxi. Now: on the way home it picks up the runway heading
+# and joins the extended centre line outside the turn in, then flies that final straight. Measured
+# 2026-11-26, seed 7: one turn onto a heading about 116 degrees off the runway, held there until the
+# join, handed off at frame 1233, 433 short of the threshold, 5 off the centre line, 28 degrees off
+# the runway (turnOut 409), and on the final at frame 1235, 419 short, 2 off, 28 degrees. No circuit,
+# and the track never crossed the runway. The longer approach the Aurora needs did not
+# move these lines: jetline6_ matched them, and the CRC at frame 1800 stayed 0x7ED32988.
+# The 2026-10-16 landing circled out
+# to 183 past the threshold onto a 150 final, an 11 degree glide (sink no more than 22 u/s), a flare
+# to a touchdown 52 past the threshold on the centre line, and a rollout from 61 to 17 u/s.
+# Threshold to touchdown took 6.6 s instead of 2.4.
 # Taxi, EA: treads, so it stopped dead at each taxiway corner and spun on the spot at 180 degrees a
 # second, and swung onto its parking spot the same way. Now: on its nose wheel, the corners rounded
 # and taken at 14 to 30 u/s, the rollout running into the taxi without a stop, a slow stop on the

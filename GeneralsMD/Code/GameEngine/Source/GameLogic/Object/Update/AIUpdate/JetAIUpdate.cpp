@@ -67,7 +67,17 @@ const Real BIGNUM = 99999.0f;
 	JET_MAX_EXTRA_CIRCUIT. Once it starts the turn in it stays on the final, turning towards the
 	runway, and only gives it up past the threshold too high to land. An airfield's runway is
 	reserved as the jet turns onto the final, not before the circuit; while another jet has it, the
-	landing jet holds round the turn in, or goes round from a short final.
+	landing jet holds round the turn in, or goes round from a short final. A runway jet coming home
+	turns onto the runway heading on the way in. One straight leg meets an arc of the circle it
+	flies turning for home, its top speed at the full TurnRate, and that arc ends on the extended
+	centre line. The end sits JET_RETURN_HANDOFF outside the height-extended turn in, and further
+	when MinSpeed cannot sink the cruise height before the threshold. Only then does it
+	hand the landing over, so the final is straight. A tangent that sits inside the turn circle is
+	dropped for the arc, and a goal that is still inside is pushed out onto the circle. A nose
+	straight back on the centre line turns to one side and keeps that turn until it faces the
+	runway again, because the arc aims a heading of that sign back out. A jet whose line there
+	would cross the runway goes out to the side first. One already beside the runway, past it,
+	or too high still flies the circuit.
 */
 static const Real JET_LIFTOFF_SHARE = 0.55f;
 static const Real JET_ROTATE_SHARE = 0.25f;
@@ -81,9 +91,14 @@ static const Real JET_LINE_UP_SLACK = 8.0f;			// this far off the centre line it
 static const Real JET_LINE_UP_ROOM = 3.0f;			// otherwise it needs this many times its distance off it to line up in
 static const Real JET_HIGH_ON_FINAL = 20.0f;		// more than this above the glide, it flies the circuit instead of diving
 static const Real JET_STEEPEST_DESCENT = 0.27f;	// tan 15 degrees: a jet above its glide comes down to it no steeper
+// the lift cap is the template's, so setMaxLift does not steepen this. Both jets sank about 19 a second
+static const Real JET_LANDING_SINK = 18.0f;
 static const Real JET_FINAL_DIST = 150.0f;			// the straight final after the circuit's turn in
 static const Real JET_HIGH_AT_TURN_IN = 10.0f;		// more than this above the glide at the turn in, the circuit runs further out
 static const Real JET_MAX_EXTRA_CIRCUIT = 300.0f;	// a high jet flies the circuit at most this much further out
+static const Real JET_RETURN_HANDOFF = 15.0f;		// still this far outside the turn in when the return hands the landing the final
+static const Real JET_REVERSE_BAND = 0.35f;			// this close to straight back, a heading either side of it is the same nose
+static const Real JET_REVERSE_ACROSS = 24.0f;		// a reversed jet this close to the centre line is aimed abeam, not further out
 // the jet's height servo settles this many frames of travel short of a height target moving away
 // under it, so a target this far ahead holds the jet on a slope (measured: 10 u/s down at 60 u/s)
 #define JET_HEIGHT_LAG_FRAMES ((Real)(LOGICFRAMES_PER_GAME_SECOND * 0.1f))
@@ -99,6 +114,216 @@ Real JetRunway_slopeHeight( Real dist, Real maxHeight, Real slope, Real roundDis
 		return 0.0f;
 	Real height = (dist < roundDist) ? slope * dist * dist / (2.0f * roundDist) : slope * (dist - 0.5f * roundDist);
 	return (height < maxHeight) ? height : maxHeight;
+}
+
+/**
+	How far out the circuit's turn in sits. turnIn, plus a glide's worth of distance for the height
+	the jet will still have above the glide when it gets there, and never more than
+	JET_MAX_EXTRA_CIRCUIT past turnIn. along is negative short of the threshold. toTurnIn is the
+	distance to the side offset point at turnIn. A jet already out past the turn in is credited no
+	descent on the way, since it turns in from where it is. The return calls it that way, and passes
+	the cruise height rather than the height it still has while climbing: a glide credit, and a
+	circle planned off the low height, each walked the aim point out under the jet. The landing
+	calls it with the glide, so the handoff and the latch still agree once the jet is at that height.
+*/
+static Real jetLandingTurnOut(Real along, Real height, Real radius, Real turnIn, Real toTurnIn)
+{
+	Real turnInHeight = JetRunway_slopeHeight(PI * radius + turnIn, BIGNUM, JET_GLIDE_SLOPE, JET_FLARE_DIST) + JET_HIGH_AT_TURN_IN;
+	Real heightAtTurnIn = (along > -turnIn) ? height - JET_GLIDE_SLOPE * toTurnIn : height;
+	Real turnOut = turnIn;
+	if (heightAtTurnIn > turnInHeight)
+	{
+		Real extra = (heightAtTurnIn - turnInHeight) / JET_GLIDE_SLOPE;
+		turnOut += (extra < JET_MAX_EXTRA_CIRCUIT) ? extra : JET_MAX_EXTRA_CIRCUIT;
+	}
+	return turnOut;
+}
+
+/**
+	True when the straight line from (a0, c0) to (a1, c1), in runway axes, passes within clearance
+	of the centre line anywhere along the runway. along grows from the threshold toward the far end;
+	across is positive to the left of the landing direction.
+*/
+static Bool segmentCrossesRunway(Real a0, Real c0, Real a1, Real c1, Real runway, Real clearance)
+{
+	Real da = a1 - a0;
+	Real dc = c1 - c0;
+	Real t0 = 0.0f;
+	Real t1 = 1.0f;
+	if (fabs(da) < 0.01f)
+	{
+		if (a0 < 0.0f || a0 > runway)
+			return false;
+	}
+	else
+	{
+		Real ta = (0.0f - a0) / da;
+		Real tb = (runway - a0) / da;
+		if (ta > tb)
+		{
+			Real s = ta;
+			ta = tb;
+			tb = s;
+		}
+		if (ta > t0)
+			t0 = ta;
+		if (tb < t1)
+			t1 = tb;
+		if (t0 > t1)
+			return false;
+	}
+	Real cStart = c0 + t0 * dc;
+	Real cEnd = c0 + t1 * dc;
+	Real minAbs = (cStart * cEnd <= 0.0f) ? 0.0f : (fabs(cStart) < fabs(cEnd) ? fabs(cStart) : fabs(cEnd));
+	return minAbs < clearance;
+}
+
+/**
+	Which way a jet on the centre line turns onto the runway heading. Positive is a heading to the
+	left of that heading. Straight back is +PI from one side and -PI from the other, and the two
+	are the same nose: both take the negative side, so the aim does not swap as the heading wraps.
+*/
+static Real jetOnLineSide(Real offLine)
+{
+	if (fabs(offLine) > PI - JET_REVERSE_BAND)
+		return -1.0f;
+	return (offLine >= 0.0f) ? 1.0f : -1.0f;
+}
+
+/**
+	The point a runway jet steers at on the way home. One arc of planR, the circle it flies at full
+	home yaw, ends at (hold, 0) on the runway heading. Outside that circle the goal is the tangent it
+	will roll onto, so the leg there is straight. The arc starts only once the jet is close to that
+	point: a carrot further out sits inside the turn circle, the wings stay level and the jet flies
+	through the centre line. On the arc the goal leads by 45 degrees, which stays in front of the
+	nose. One that has already gone past the hold still off the line turns toward the centre line
+	on that same circle, instead of flying its offset straight on. sideSign is +1 when the arc sits
+	to the left of the landing direction. allowTangent false skips the tangent and returns the arc:
+	the caller does that when the tangent it just got sits inside the home turn circle. Returns
+	true when the goal is that tangent.
+*/
+static Bool jetReturnJoinPoint(Real along, Real across, Real offLine, Real hold, Real planR, Real sideSign, Real& goalAlong, Real& goalAcross, Bool allowTangent)
+{
+	Real centreAlong = hold;
+	Real centreAcross = sideSign * planR;
+	Real dx = along - centreAlong;
+	Real dy = across - centreAcross;
+	Real dist = sqrt(dx * dx + dy * dy);
+	// Share of the turn radius. Inside this the carrot locks the wings; the join measured clean at 0.35.
+	Real joinDist = planR * 0.35f;
+
+	Bool haveTangent = false;
+	Real tangentAlong = hold;
+	Real tangentAcross = 0.0f;
+	if (allowTangent && dist > planR)
+	{
+		Real ratio = planR / dist;
+		if (ratio > 1.0f)
+			ratio = 1.0f;
+		Real gamma = ACos(ratio);
+		Real phi = ATan2(dy, dx);
+		Real bestDot = 0.0f;
+		Real ang0 = phi + gamma;
+		Real ang1 = phi - gamma;
+		for (Int which = 0; which < 2; ++which)
+		{
+			Real ang = (which == 0) ? ang0 : ang1;
+			Real tx = centreAlong + planR * Cos(ang);
+			Real ty = centreAcross + planR * Sin(ang);
+			Real rx = tx - centreAlong;
+			Real ry = ty - centreAcross;
+			// Travel that ends on the runway heading: at the arc's end this points toward the threshold.
+			Real velAlong = -sideSign * ry;
+			Real velAcross = sideSign * rx;
+			Real heading = ATan2(velAcross, velAlong);
+			if (heading * sideSign > 0.0f)
+				continue;
+			Real dot = (tx - along) * velAlong + (ty - across) * velAcross;
+			if (dot > bestDot)
+			{
+				bestDot = dot;
+				tangentAlong = tx;
+				tangentAcross = ty;
+				haveTangent = true;
+			}
+		}
+	}
+
+	if (haveTangent)
+	{
+		Real tdist = sqrt(sqr(tangentAlong - along) + sqr(tangentAcross - across));
+		if (tdist >= joinDist)
+		{
+			goalAlong = tangentAlong;
+			goalAcross = tangentAcross;
+			return true;
+		}
+	}
+
+	Real step = PI / 4.0f;
+	Real theta = offLine;
+	if (theta > step)
+		theta -= step;
+	else if (theta < -step)
+		theta += step;
+	else
+		theta = 0.0f;
+	// Headings on the arc have the opposite sign to sideSign. A nose that has crossed aims at the end.
+	if (theta * sideSign > 0.0f)
+		theta = 0.0f;
+	goalAlong = hold - planR * fabs(Sin(theta));
+	goalAcross = sideSign * planR * (1.0f - Cos(theta));
+
+	Real gdx = goalAlong - along;
+	Real gdy = goalAcross - across;
+	if (gdx * Cos(offLine) + gdy * Sin(offLine) < 0.0f)
+	{
+		// The arc point is behind the nose: the jet has gone past the hold still off the line.
+		// A point straight ahead on the current heading is a track it never leaves, the wings
+		// locked because that point sits inside the turn circle. A point on the circle, ahead,
+		// and toward the centre line, is a turn the jet can actually fly.
+		Real toward = (fabs(across) <= 1.0f) ? -jetOnLineSide(offLine) : ((across >= 0.0f) ? -1.0f : 1.0f);
+		goalAlong = along + planR * Sin(step);
+		goalAcross = across + toward * planR * (1.0f - Cos(step));
+	}
+	return false;
+}
+
+/**
+	True when the goal sits strictly inside the circle moveTowardsPositionJet refuses to turn
+	toward. That circle is the jet's current speed over its full home yaw, centred beside the
+	nose on the side the goal lies. A point in the deadzone, or dead ahead, is not inside: the
+	wings are not locked for those. With pushOut, a goal that is inside is moved out along the
+	ray from that centre to just past the circle, where a point exactly on it can fall back
+	inside on the float. Runway axes, the same centre the locomotor builds in the world.
+*/
+static Bool jetGoalInsideHomeTurn(Real along, Real across, Real offLine, Real speed, Real homeRate, Real& goalAlong, Real& goalAcross, Bool pushOut)
+{
+	Real dx = goalAlong - along;
+	Real dy = goalAcross - across;
+	if (fabs(dx) <= 0.1f && fabs(dy) <= 0.1f)
+		return false;
+	if (speed <= 0.0f || homeRate <= 0.0f)
+		return false;
+	Real error = stdAngleDiff(ATan2(dy, dx), offLine);
+	if (error == 0.0f)
+		return false;
+	Real radius = speed / homeRate;
+	Real side = (error > 0.0f) ? 1.0f : -1.0f;
+	Real centreAlong = along - Sin(offLine) * radius * side;
+	Real centreAcross = across + Cos(offLine) * radius * side;
+	Real gx = goalAlong - centreAlong;
+	Real gy = goalAcross - centreAcross;
+	Real glen2 = gx * gx + gy * gy;
+	if (glen2 >= sqr(radius))
+		return false;
+	if (pushOut && glen2 > 1.0e-8f)
+	{
+		Real scale = (radius + 0.25f) / sqrt(glen2);
+		goalAlong = centreAlong + gx * scale;
+		goalAcross = centreAcross + gy * scale;
+	}
+	return true;
 }
 
 static const Real JET_TAXI_ARC_STEP = PI / 8.0f;		// a rounded taxi corner gets a route point every this much of its turn
@@ -1167,15 +1392,8 @@ private:
 		// out past the turn in comes down nothing on the way to it, since it turns in from where it is:
 		// an Aurora 140 past it, 99 high, was credited 25 of that, turned in and crossed the threshold
 		// 13 high on every landing.
-		Real turnInHeight = JetRunway_slopeHeight(PI * radius + turnIn, BIGNUM, JET_GLIDE_SLOPE, JET_FLARE_DIST) + JET_HIGH_AT_TURN_IN;
 		Real toTurnIn = sqrt(sqr(touch.x - ux * turnIn - uy * side - pos->x) + sqr(touch.y - uy * turnIn + ux * side - pos->y));
-		Real heightAtTurnIn = (along > -turnIn) ? height - JET_GLIDE_SLOPE * toTurnIn : height;
-		Real turnOut = turnIn;
-		if (heightAtTurnIn > turnInHeight)
-		{
-			Real extra = (heightAtTurnIn - turnInHeight) / JET_GLIDE_SLOPE;
-			turnOut += (extra < JET_MAX_EXTRA_CIRCUIT) ? extra : JET_MAX_EXTRA_CIRCUIT;
-		}
+		Real turnOut = jetLandingTurnOut(along, height, radius, turnIn, toTurnIn);
 
 		// Once the turn in has started it is flown to the end: coming round from out there carried the
 		// jet back inside turnIn before it was lined up, and it went off round the circuit a second time.
@@ -1183,8 +1401,15 @@ private:
 		// airfield's runway is the jet's from the moment it turns onto the final until it has rolled out;
 		// with another jet on it, this one flies the circuit, holding round the turn in, and asks again.
 		Bool onFinal = jetAI->friend_isOnFinal();
+		Bool wasOnFinal = onFinal;
 		if (along >= 0.0f && !rollingOut)
 		{
+			if (onFinal)
+			{
+				DEBUG_LOG(("JET LANDING frame %d '%s' %d goes around at (%.0f,%.0f) along %.0f\n",
+					TheGameLogic->getFrame(), jet->getTemplate()->getName().str(), jet->getID(),
+					pos->x, pos->y, along));
+			}
 			if (onFinal && !deck)
 				pp->releaseRunway(jet->getID());
 			onFinal = FALSE;
@@ -1194,6 +1419,18 @@ private:
 			onFinal = deck || pp->reserveRunway(jet->getID(), TRUE);
 		}
 		jetAI->friend_setOnFinal(onFinal);
+		if (onFinal && !wasOnFinal)
+		{
+			DEBUG_LOG(("JET LANDING frame %d '%s' %d on final at (%.0f,%.0f) along %.0f across %.0f heading %.0f\n",
+				TheGameLogic->getFrame(), jet->getTemplate()->getName().str(), jet->getID(),
+				pos->x, pos->y, along, across, offLine * (180.0f / PI)));
+		}
+		else if (!onFinal && TheGameLogic->getFrame() % LOGICFRAMES_PER_SECOND == 0)
+		{
+			DEBUG_LOG(("JET LANDING frame %d '%s' %d circuit at (%.0f,%.0f) along %.0f across %.0f heading %.0f turnOut %.0f\n",
+				TheGameLogic->getFrame(), jet->getTemplate()->getName().str(), jet->getID(),
+				pos->x, pos->y, along, across, offLine * (180.0f / PI), turnOut));
+		}
 
 		Coord3D goal;
 		Real wantSpeed = circuitSpeed;
@@ -1940,8 +2177,10 @@ EMPTY_DTOR(JetOrHeliReloadAmmoState)
 
 //-------------------------------------------------------------------------------------------------
 /*
-	Success: we are close enough to a friendly airfield to land
-	Failure: we are unable to get close enough to a friendly airfield to land
+	Success: a runway jet is on the extended centre line, on the runway heading, still outside the
+		turn in, so the landing flies the final straight. One already on that line and still short of
+		the threshold hands over too. Anything else is close enough to land the old way.
+	Failure: no airfield left, or the jet is dead.
 */
 class JetOrHeliReturnForLandingState : public AIInternalMoveToState
 {
@@ -1987,6 +2226,249 @@ public:
 		setAdjustsDestination(false);		// precision is necessary
 
 		return AIInternalMoveToState::onEnter();
+	}
+
+	virtual StateReturnType update()
+	{
+		Object* jet = getMachineOwner();
+		if (jet->isEffectivelyDead())
+			return STATE_FAILURE;
+
+		JetAIUpdate* jetAI = (JetAIUpdate*)jet->getAIUpdateInterface();
+		if (jetAI == NULL)
+			return STATE_FAILURE;
+
+		// A heli, a pad jet and one that needs no runway follow the path home. So does a carrier
+		// jet: its deck offset is not zero, and the deck keeps its own approach.
+		if (jet->isKindOf(KINDOF_PRODUCED_AT_HELIPAD) || !jetAI->friend_needsRunway())
+			return AIInternalMoveToState::update();
+
+		ParkingPlaceBehaviorInterface* pp = getPP(jet->getProducerID());
+		if (pp == NULL)
+			return STATE_FAILURE;
+		if (pp->getLandingDeckHeightOffset() != 0.0f || !pp->hasReservedSpace(jet->getID()))
+			return AIInternalMoveToState::update();
+
+		ParkingPlaceBehaviorInterface::PPInfo ppinfo;
+		pp->calcPPInfo(jet->getID(), &ppinfo);
+		const Coord3D& touch = ppinfo.runwayEnd;
+		const Coord3D& stop = ppinfo.runwayStart;
+		Real ux = stop.x - touch.x;
+		Real uy = stop.y - touch.y;
+		Real runway = sqrt(ux * ux + uy * uy);
+		Locomotor* loco = jetAI->getCurLocomotor();
+		if (runway < 1.0f || loco == NULL)
+			return AIInternalMoveToState::update();
+		ux /= runway;
+		uy /= runway;
+
+		// The same radius flyLanding's circuit is built on, so the handoff and the latch share a turnOut.
+		BodyDamageType bdt = jet->getBodyModule()->getDamageState();
+		Real minSpeed = loco->getMinSpeed();
+		Real circuitSpeed = loco->getJetCornerSpeed(bdt);
+		if (circuitSpeed < minSpeed)
+			circuitSpeed = minSpeed;
+		Real rate = loco->getJetMaxYawRate(bdt, circuitSpeed);
+		Real radius = (rate > 0.0f) ? circuitSpeed / rate : 0.0f;
+		Real turnIn = JET_FINAL_DIST + radius;
+
+		const Coord3D* pos = jet->getPosition();
+		Real along = (pos->x - touch.x) * ux + (pos->y - touch.y) * uy;	// negative short of the threshold
+		Real across = (pos->y - touch.y) * ux - (pos->x - touch.x) * uy;	// positive to the left
+		Real offLine = stdAngleDiff(jet->getOrientation(), ATan2(uy, ux));
+		// flyJet leaves z alone. The height servo is still climbing when the return starts, and a
+		// circle planned off that low height walks out as the jet rises: the join becomes a weave,
+		// and a nose already on the runway heading then flies the offset forever. Plan the turn out
+		// for the cruise height over the ground where the arc ends. A jet already above that keeps
+		// the extra, so the handoff is not inside the circuit the landing will ask for.
+		Real live = pos->z - touch.z;
+		Real ground = TheTerrainLogic->getGroundHeight(touch.x, touch.y);
+		Real height = loco->getPreferredHeight() + ground - touch.z;
+		Real turnOut = jetLandingTurnOut(-turnIn, height, radius, turnIn, 0.0f);
+		Real hold = -(turnOut + JET_RETURN_HANDOFF);
+		ground = TheTerrainLogic->getGroundHeight(touch.x + ux * hold, touch.y + uy * hold);
+		height = loco->getPreferredHeight() + ground - touch.z;
+		if (live > height)
+			height = live;
+		turnOut = jetLandingTurnOut(-turnIn, height, radius, turnIn, 0.0f);
+		hold = -(turnOut + JET_RETURN_HANDOFF);
+		// The glide asks for the steepest slope. The wings only sink JET_LANDING_SINK, so a final
+		// flown at MinSpeed needs that much runway to arrive under the go-around, and a slower
+		// final already has it inside the turn. The slope stays the floor. turnOut is untouched,
+		// and a hold already past this is the one that was measured.
+		Real drop = height - 0.5f * JET_GO_AROUND_HEIGHT;
+		if (drop < 0.0f)
+			drop = 0.0f;
+		Real sink = JET_LANDING_SINK / (Real)LOGICFRAMES_PER_GAME_SECOND;
+		Real recover = (sink > 0.0f) ? drop * minSpeed / sink : 0.0f;
+		Real bySlope = (height + JET_GLIDE_SLOPE * 0.5f * JET_FLARE_DIST) / JET_STEEPEST_DESCENT;
+		if (recover < bySlope)
+			recover = bySlope;
+		if (-hold < recover)
+			hold = -recover;
+		Real clearance = (radius > 1.0f) ? radius : JET_MIN_LOOKAHEAD;
+
+		// On the centre line and pointing down the runway. Outside the hold that is the straight
+		// final. Already inside it, but still short of the threshold, the landing takes the final
+		// or the circuit. Without the second clause a jet that is already on the line flies on.
+		// A nose that was straight back is not that jet. It meets the line inside the descent and
+		// the landing flies it out again, so that one hands off only once it is out at the hold.
+		if (fabs(across) <= JET_LINE_UP_SLACK && fabs(offLine) < PI / 4.0f
+			&& (along <= hold || (along < 0.0f && !jetAI->friend_isTurningFromReverse())))
+		{
+			DEBUG_LOG(("JET RETURN frame %d '%s' %d hands off at (%.0f,%.0f) along %.0f across %.0f heading %.0f turnOut %.0f\n",
+				TheGameLogic->getFrame(), jet->getTemplate()->getName().str(), jet->getID(),
+				pos->x, pos->y, along, across, offLine * (180.0f / PI), turnOut));
+			return STATE_SUCCESS;
+		}
+
+		// Left of the landing direction is positive. On the line, the arc sits on the side a turn
+		// toward the runway heading comes from.
+		Real sideSign = (fabs(across) <= 1.0f) ? -jetOnLineSide(offLine) : ((across >= 0.0f) ? 1.0f : -1.0f);
+		Real goalAlong = hold;
+		Real goalAcross = 0.0f;
+		// The circle the jet flies while it turns for home: full yaw, this locomotor's top speed.
+		// The circuit radius above falls off above corner speed, and a join planned on it cuts the chord.
+		Real homeRate = loco->getJetMaxYawRate(bdt, 0.0f);
+		Real planR = (homeRate > 0.0f) ? loco->getMaxSpeedForCondition(bdt) / homeRate : 2.0f * radius;
+		const Coord3D* vel = jet->getPhysics()->getVelocity();
+		Real speed2D = sqrt(sqr(vel->x) + sqr(vel->y));
+		if (planR > 2.0f)
+		{
+			Bool tangent = jetReturnJoinPoint(along, across, offLine, hold, planR, sideSign, goalAlong, goalAcross, true);
+			// A tangent inside the turn circle locks the wings and the jet flies straight through the line.
+			// Take the arc instead. No latch: a later frame may take a tangent again once it is outside.
+			if (tangent && jetGoalInsideHomeTurn(along, across, offLine, speed2D, homeRate, goalAlong, goalAcross, false))
+				jetReturnJoinPoint(along, across, offLine, hold, planR, sideSign, goalAlong, goalAcross, false);
+		}
+
+		// Nose and runway opposite, still on the centre line. The arc keeps only a heading whose
+		// sign is opposite the side, and the turn off straight back produces the sign it rejects,
+		// so the first frame outside the band aims back out and the jet weaves off the map. The
+		// turn stays on that one side until the nose is coming back out at the hold. Clearing the
+		// latch on a short meet would hand the landing the line on the next frame. Handing the
+		// arc back while the jet is still wide of the line aims at the hold, which is behind, and
+		// the jet turns out again. A wide join never enters the band, and this still only starts
+		// inside JET_REVERSE_ACROSS.
+		Bool reversing = jetAI->friend_isTurningFromReverse();
+		if (reversing && fabs(offLine) < PI / 4.0f && fabs(across) <= JET_LINE_UP_SLACK && along <= hold)
+		{
+			jetAI->friend_setTurningFromReverse(false);
+			reversing = false;
+		}
+		if (!reversing && fabs(offLine) > PI - JET_REVERSE_BAND && fabs(across) <= JET_REVERSE_ACROSS)
+		{
+			Real gdx = goalAlong - along;
+			Real gdy = goalAcross - across;
+			Bool outbound = goalAlong < along;
+			Bool behind = gdx * Cos(offLine) + gdy * Sin(offLine) < 0.0f;
+			if (outbound || behind)
+				reversing = true;
+		}
+		if (reversing)
+		{
+			jetAI->friend_setTurningFromReverse(true);
+			Real liveR = (homeRate > 0.0f) ? speed2D / homeRate : planR;
+			if (liveR < planR)
+				liveR = planR;
+			Real maxSpeed = loco->getMaxSpeedForCondition(bdt);
+			if (fabs(offLine) > PI / 2.0f && (speed2D > maxSpeed || along > hold))
+			{
+				// Still pointing back, and still fast or not yet out at the hold. The turn
+				// at this speed is wider than the final, and a half turn that starts on the
+				// line ends a diameter off it. Brake straight out along the centre line
+				// until the sluggish speed can turn inside the hold.
+				Real lead = liveR;
+				if (lead < JET_MIN_LOOKAHEAD)
+					lead = JET_MIN_LOOKAHEAD;
+				goalAlong = along - lead;
+				goalAcross = 0.0f;
+			}
+			else if (fabs(offLine) > PI / 2.0f)
+			{
+				// Slow, and already east of the hold. A right turn, and both wraps of
+				// straight back take it, so the aim does not swap as the heading wraps.
+				Real lateral = 2.0f * liveR + 0.25f * planR;
+				Real turnRight = 1.0f;
+				goalAlong = along + lateral * turnRight * Sin(offLine);
+				goalAcross = across - lateral * turnRight * Cos(offLine);
+			}
+			else
+			{
+				// Coming back onto the runway heading. One turn-radius toward the
+				// threshold, and not past the hold, so the line-up stays on a final
+				// the landing can fly. Past the hold the aim sits on it, behind a
+				// westbound jet, and the turn goes back out instead of on down the runway.
+				Real lead = liveR;
+				if (lead < JET_MIN_LOOKAHEAD)
+					lead = JET_MIN_LOOKAHEAD;
+				Real aim = along + lead;
+				if (aim > hold)
+					aim = hold;
+				goalAlong = aim;
+				goalAcross = 0.0f;
+			}
+		}
+
+		if (!jetAI->friend_isTurningFromReverse() && along <= hold && fabs(across) <= JET_LINE_UP_SLACK && fabs(offLine) < PI / 2.0f)
+		{
+			// At the hold, near the line, nose within a right angle but not yet 45 degrees: a point
+			// ahead toward the threshold, and not past the hold, so the last of the turn stays out here.
+			Real look = planR;
+			if (look < JET_MIN_LOOKAHEAD)
+				look = JET_MIN_LOOKAHEAD;
+			goalAlong = along + look;
+			if (goalAlong > hold)
+				goalAlong = hold;
+			goalAcross = 0.0f;
+		}
+
+		// Whatever the join and the lookahead left inside the same circle goes out to its edge.
+		// Before the crossing check, so a goal that check moves off the runway is left where it put it.
+		jetGoalInsideHomeTurn(along, across, offLine, speed2D, homeRate, goalAlong, goalAcross, true);
+
+		// A line that still crosses the runway steps out sideways. The approach corridor is not beside.
+		// The reversed turn's point sits off the line on purpose, and this step would put it back.
+		if (!jetAI->friend_isTurningFromReverse() && segmentCrossesRunway(along, across, goalAlong, goalAcross, runway, clearance))
+		{
+			Real out = fabs(across) + clearance;
+			if (out < 2.0f * radius)
+				out = 2.0f * radius;
+			goalAlong = along;
+			goalAcross = sideSign * (out + clearance);
+		}
+
+		Coord3D goal;
+		goal.x = touch.x + ux * goalAlong - uy * goalAcross;
+		goal.y = touch.y + uy * goalAlong + ux * goalAcross;
+		goal.z = pos->z;	// the return holds its height; the landing owns the glide
+		loco->setNoSlowDownAsApproachingDest(true);
+		jetAI->setLocomotorGoalPositionExplicit(goal);
+
+		if (TheGameLogic->getFrame() % LOGICFRAMES_PER_SECOND == 0)
+		{
+			DEBUG_LOG(("JET RETURN frame %d '%s' %d at (%.0f,%.0f) along %.0f across %.0f heading %.0f goal %.0f,%.0f turnOut %.0f\n",
+				TheGameLogic->getFrame(), jet->getTemplate()->getName().str(), jet->getID(),
+				pos->x, pos->y, along, across, offLine * (180.0f / PI), goalAlong, goalAcross, turnOut));
+		}
+		return STATE_CONTINUE;
+	}
+
+	virtual void onExit(StateExitType status)
+	{
+		// The landing's own brake is the distance one. Leave that flag clear for it: this exit runs
+		// before the landing's onEnter, and before the locomotor of the frame the return succeeds.
+		Object* jet = getMachineOwner();
+		JetAIUpdate* jetAI = jet ? (JetAIUpdate*)jet->getAIUpdateInterface() : NULL;
+		if (jetAI)
+		{
+			// The turn off a reversed nose belongs to this return. A later circuit starts clean.
+			jetAI->friend_setTurningFromReverse(false);
+			Locomotor* loco = jetAI->getCurLocomotor();
+			if (loco)
+				loco->setNoSlowDownAsApproachingDest(false);
+		}
+		AIInternalMoveToState::onExit(status);
 	}
 };
 EMPTY_DTOR(JetOrHeliReturnForLandingState)

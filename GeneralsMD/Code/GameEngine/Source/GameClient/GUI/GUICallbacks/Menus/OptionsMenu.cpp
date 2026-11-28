@@ -92,6 +92,8 @@
 #include "GameClient/MessageBox.h"
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <map>
 #include <set>
 #include <vector>
@@ -3893,6 +3895,7 @@ static Int lookPaneHead( const char *key, const UnicodeString &arg, Int y )
 namespace
 {
 	enum { LOOK_SHOTS_MAX = 4, LOOK_SHOT_W = 320, LOOK_SHOT_H = 180, LOOK_SHOT_GAP = 20, LOOK_SHOT_PITCH = LOOK_SHOT_H + 40 };
+	const Real LOOK_SWEEP_SECONDS = 5.0f;	///< a before and after's line, across and back
 
 	/// one value's frame
 	struct LookShot
@@ -4241,9 +4244,35 @@ static Int lookPanePictures( const AsciiString &stem, const LookItem *item, Int 
 			shots.push_back( values[ v ] );
 	if( shots.empty() )
 		return y;
+	GameFont *hint = UIStyle::menuFont( UIStyle::MENU_TEXT_HINT );
+
+	// a before and after, both stills of the same moment: one frame the pane's width, the first value
+	// left of a line that sweeps slowly across and the second right of it, so every spot shows both;
+	// the first value's words under the left edge, the second's under the right, the one in use green
+	if( shots.size() == 2 && shots[ 0 ].image && shots[ 1 ].image )
+	{
+		const Int height = ( LOOK_PANE_INNER_RIGHT - LOOK_PANE_INNER_LEFT ) * 9 / 16;
+		const IRegion2D box = lookRect( LOOK_PANE_INNER_LEFT, y, LOOK_PANE_INNER_RIGHT, y + height );
+		const Real seconds = (Real)std::chrono::duration< double >( std::chrono::steady_clock::now().time_since_epoch() ).count();
+		const Real at = 0.5f + 0.42f * sinf( seconds * 6.2831853f / LOOK_SWEEP_SECONDS );
+		const Int split = box.lo.x + REAL_TO_INT_FLOOR( at * ( box.hi.x - box.lo.x ) );
+		TheDisplay->drawImage( shots[ 0 ].image, box.lo.x, box.lo.y, box.hi.x, box.hi.y );
+		IRegion2D right = box;
+		right.lo.x = split;
+		TheDisplay->setClipRegion( &right );
+		TheDisplay->drawImage( shots[ 1 ].image, box.lo.x, box.lo.y, box.hi.x, box.hi.y );
+		TheDisplay->enableClipping( FALSE );
+		UIStyle::litLine( split, box.lo.y, 1, box.hi.y - box.lo.y, UIStyle::EDGE_LIT );
+		lookOutline( box, UIStyle::FRAME );
+		const Int half = lookPx( (Real)( LOOK_PANE_INNER_RIGHT - LOOK_PANE_INNER_LEFT ) * 0.5f - 8.0f );
+		const Int middle = lookY( y + height + 16 );
+		for( Int i = 0; i < 2; ++i )
+			lookDraw( UIStyle::fitText( shots[ i ].words, hint, half ), hint, i ? box.hi.x : box.lo.x, middle,
+				shots[ i ].value == picked ? UIStyle::ACTIVE : UIStyle::INK, i ? 2 : 0 );
+		return y + height + 40;
+	}
 
 	// two a row, 16:9, the words under each
-	GameFont *hint = UIStyle::menuFont( UIStyle::MENU_TEXT_HINT );
 	for( Int i = 0; i < (Int)shots.size(); ++i )
 	{
 		const Int left = LOOK_PANE_INNER_LEFT + ( i % 2 ) * ( LOOK_SHOT_W + LOOK_SHOT_GAP );

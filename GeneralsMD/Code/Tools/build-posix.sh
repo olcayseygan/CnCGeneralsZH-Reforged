@@ -48,6 +48,15 @@ ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 
 fail() { echo "[build] ERROR: $1" >&2; exit 1; }
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+# cmake --build, its output kept in $BUILD/build.log. On failure the first compiler errors are printed
+# again right above "build failed.", where a pasted report's last lines will catch them: issue 298 came
+# in with only ninja's "subcommand failed" and nothing to go on.
+build() {
+  if "$CMAKE" --build "$BUILD" "$@" 2>&1 | tee "$BUILD/build.log"; then return 0; fi
+  echo "[build] first errors (whole log: $BUILD/build.log):" >&2
+  grep -m 25 -E "error:|error [A-Z]+[0-9]+|undefined reference|FAILED:" "$BUILD/build.log" >&2 || true
+  fail "build failed."
+}
 
 case "$PLATFORM" in
   macos) [ "$(uname -s)" = Darwin ] || fail "build-macos.sh builds on macOS; on Linux run build-linux.sh." ;;
@@ -170,16 +179,16 @@ fi
 # --- build ---
 if [ -n "$TARGET" ]; then
   echo "[build] building target $TARGET"
-  "$CMAKE" --build "$BUILD" --target "$TARGET" || fail "build failed."
+  build --target "$TARGET"
   echo "[build] done: $TARGET in $BUILD"
   exit 0
 fi
 # Without test, only what the staging below takes: the game and its overlay. A test binary that does
 # not compile on somebody's toolchain then cannot stop them getting a game; test builds everything.
 if [ -n "$RUNTESTS" ]; then
-  "$CMAKE" --build "$BUILD" || fail "build failed."
+  build
 else
-  "$CMAKE" --build "$BUILD" --target generals zh_overlay || fail "build failed."
+  build --target generals zh_overlay
 fi
 
 # --- tests ---

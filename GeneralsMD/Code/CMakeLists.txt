@@ -271,6 +271,10 @@ elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
   # than 19,000 lines of them.  B4 checked every pragma for meaning first: none that clang ignores
   # changes code.
   add_compile_options(-Wno-unknown-pragmas)
+  # C is gnu17, not the compiler's default.  GCC 15 defaults to gnu23, where bool, true and false are
+  # keywords and an empty parameter list means (void), and the vendored C here (zlib 1.1.4, GameSpy)
+  # predates both (issue 298, Arch).  Set before any target and add_subdirectory so they all inherit it.
+  set(CMAKE_C_STANDARD 17)
   # -g for the reason /Zi is there: there is no debugger on the porting machine, so a symbolised
   # stack is the only stack anyone gets (atos reads the frames C5's crash handler writes).  No
   # -fno-omit-frame-pointer: Darwin's ABI keeps frame pointers, which the crash handler walks from the

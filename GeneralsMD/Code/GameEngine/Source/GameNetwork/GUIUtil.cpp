@@ -2943,6 +2943,25 @@ namespace
 			window->winSetPosition(-20000, -20000);
 	}
 
+	GameWindow *roomWindow(const char *layoutFilename, const char *name);
+	/// the Art of Defense room's map is the mode's: no Select Map, no presets, and none of the rules the mode
+	/// sets itself (FitAodRoom pins them, the director pays its own money); game speed is left, with the online
+	/// room's Record Stats and Original Armies.  The room refresh and the map fit both ask it
+	void hideAodRoomParts(void)
+	{
+		if (theRoomGame == NULL || !IsAodMap(theRoomGame->getMap()))
+			return;
+		if (theRoomSelectMap && !theRoomSelectMap->winIsHidden())
+			theRoomSelectMap->winHide(TRUE);
+		if (theRoomPresets && !theRoomPresets->winIsHidden())
+			theRoomPresets->winHide(TRUE);
+		static const char *const pinned[] = { "StartingCashLabel", "ComboBoxStartingCash", "LabelSuperweapons", "ComboBoxSuperweapons",
+			"LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit",
+			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "CheckBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight" };
+		for (Int i = 0; theRoomLayout != NULL && i < (Int)ARRAY_SIZE(pinned); ++i)
+			roomPark(roomWindow(theRoomLayout, pinned[i]));
+	}
+
 	void roomFont(GameWindow *window, Int px1080, Bool bold = FALSE)
 	{
 		if (window == NULL)
@@ -4094,6 +4113,7 @@ namespace
 		// an Art of Defense map counts the waves' start among its players: the room lists its own seats only
 		if (IsAodMap(theRoomGame->getMap()))
 			count = min(theRoomRowCount, theRoomKind == ROOM_SKIRMISH ? (Int)AOD_SKIRMISH_SEATS : (Int)AOD_SEATS);
+		hideAodRoomParts();
 		Bool listOpen = FALSE;
 		for (Int row = 0; row < theRoomRowCount; ++row)
 			listOpen = listOpen || roomComboOpen(theRoomRows[row].team);
@@ -4491,21 +4511,7 @@ void FitLobbyRoomMap(GameWindow *mapWindow, const MapMetaData *map)
 		roomPlace(theRoomMapName, ROOM_COLUMN_LEFT + 348, LOBBY_SEATS_TOP, ROOM_RIGHT, LOBBY_SEATS_TOP + 64);
 		roomPlace(theRoomSelectMap, ROOM_COLUMN_LEFT + 348, LOBBY_SEATS_TOP + 278, ROOM_RIGHT, LOBBY_SEATS_TOP + 324);
 	}
-	// the Art of Defense room's map is the mode's: no Select Map, no presets to load another
-	if (theRoomGame != NULL && IsAodMap(theRoomGame->getMap()))
-	{
-		if (theRoomSelectMap && !theRoomSelectMap->winIsHidden())
-			theRoomSelectMap->winHide(TRUE);
-		if (theRoomPresets && !theRoomPresets->winIsHidden())
-			theRoomPresets->winHide(TRUE);
-		// and the rules the mode sets itself (FitAodRoom pins them, the director pays its own money): game
-		// speed is left, with the online room's Record Stats and Original Armies
-		static const char *const pinned[] = { "StartingCashLabel", "ComboBoxStartingCash", "LabelSuperweapons", "ComboBoxSuperweapons",
-			"LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit",
-			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "CheckBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight" };
-		for (Int i = 0; theRoomLayout != NULL && i < (Int)ARRAY_SIZE(pinned); ++i)
-			roomPark(roomWindow(theRoomLayout, pinned[i]));
-	}
+	hideAodRoomParts();
 }
 
 void InitLobbySeatVisuals(GameWindow *parent, const char *layoutFilename)

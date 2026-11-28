@@ -79,6 +79,7 @@
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/AI.h"					// aiIsIncomeNotATarget - a derrick is money, not a target
+#include "GameLogic/AodDirector.h"		// an Art of Defense map's ground hides nothing
 #include "GameLogic/PolygonTrigger.h"
 #include "GameLogic/Squad.h"
 #include "GameLogic/GhostObject.h"
@@ -5799,6 +5800,8 @@ void PartitionManager::doBlockedShroudReveal( SightingInfo *sighting, const Obje
 	// and on flat ground this has to keep every cell of it
 	const Bool stretched = sighting->m_howFar > flatRange;
 	const Int flatCellRadius = sightCellRadius( flatRange );
+	// as for a shot (isClearLineOfSightTerrain): on an Art of Defense map no rim hides a lane's floor
+	const Bool groundHides = TheAodDirector == NULL || !TheAodDirector->isActive();
 	sighting->m_revealedCells.resize( side * side );
 	for( Int cell = 0; cell < side * side; ++cell )
 	{
@@ -5809,7 +5812,7 @@ void PartitionManager::doBlockedShroudReveal( SightingInfo *sighting, const Obje
 			sighting->m_revealedCells[ cell ] = 0;
 			continue;
 		}
-		Bool revealed = sightMargin[ cell ] >= 0.0f;
+		Bool revealed = sightMargin[ cell ] >= 0.0f || !groundHides;
 		if( revealed && stretched )
 		{
 			const Int reachCells = sightCellRadius( Weapon_elevatedRange( looker, flatRange, heights[ cell ] ) );
@@ -6252,8 +6255,17 @@ static Real calcDist2D(Real x1, Real y1, Real x2, Real y2)
 //-----------------------------------------------------------------------------
 Bool PartitionManager::isClearLineOfSightTerrain(const Object* obj, const Coord3D& objPos, const Object* other, const Coord3D& otherPos)
 {
+	/* An Art of Defense map is a flat plateau with the lanes cut 24 units into it, and a trench wall hid its
+		 floor from every gun more than about 100 units from the lane's middle (a rim 68 out, a 9-unit-high
+		 Stinger Site to a Technical's middle; 18% of the lane in reach seen from 110 out, 7% from 130): only the
+		 rim duelled the waves. The shallowest trench whose wall stays a cliff (12.5 units) sees to about 140,
+		 where the guns reach 225, so on that map the ground blocks no shot (test_gameengine
+		 aod_lane_floor_hides_behind_its_rim_but_build_ground_is_in_reach). */
+	if (TheAodDirector != NULL && TheAodDirector->isActive())
+		return true;
+
 	Coord3D pos, posOther;
-	
+
 	if (obj)
 	{
 		pos = *obj->getPosition();

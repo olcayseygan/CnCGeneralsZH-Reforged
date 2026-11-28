@@ -32809,6 +32809,216 @@ TEST(an_aod_map_walks_every_lane_from_its_entry_to_the_exit)
 	RandomMapGenerator::setAodFamilyForTests( -1 );
 }
 
+/** TerrainHeightSampling::isClearLineOfSight over the parsed map's height bytes, depth scaled: the same walk
+	over the cells (each the highest of its four corners, half a unit of slop), with every height over the lane
+	floor's 24 bytes brought down to `depth` bytes over it at most, the plateau and the walls alike. */
+static Bool aodTerrainSees( const Coord3D& from, const Coord3D& to, Real depth )
+{
+	const Int W = theRMGParse.m_width, H = theRMGParse.m_height, b = theRMGParse.m_border;
+	auto at = [&]( Int i ) { const Real h = (Real)theRMGParse.m_heights[i]; return h <= 24.0f ? h : 24.0f + ( h - 24.0f ) * depth / 38.0f; };
+	Int x = (Int)floorf( from.x / MAP_XY_FACTOR ) + b, y = (Int)floorf( from.y / MAP_XY_FACTOR ) + b;
+	const Int ex = (Int)floorf( to.x / MAP_XY_FACTOR ) + b, ey = (Int)floorf( to.y / MAP_XY_FACTOR ) + b;
+	const Int dx = abs( ex - x ), dy = abs( ey - y ), sx = ex >= x ? 1 : -1, sy = ey >= y ? 1 : -1;
+	const Int steps = std::max( dx, dy );
+	if( steps == 0 )
+		return TRUE;
+	Int num = steps / 2;
+	Real z = from.z;
+	const Real dz = ( to.z - from.z ) / (Real)steps;
+	for( Int k = 0; k < steps; k++ )
+	{
+		if( x < 0 || y < 0 || x >= W - 1 || y >= H - 1 )
+			break;
+		const Int i = y * W + x;
+		const Real h = std::max( std::max( at( i ), at( i + 1 ) ), std::max( at( i + W ), at( i + W + 1 ) ) ) * MAP_HEIGHT_SCALE;
+		if( h > z + 0.5f )
+			return FALSE;
+		z += dz;
+		num += dx >= dy ? dy : dx;
+		if( num >= steps )
+		{
+			num -= steps;
+			if( dx >= dy ) y += sy; else x += sx;
+		}
+		if( dx >= dy ) x += sx; else y += sy;
+	}
+	return TRUE;
+}
+
+/** Why an Art of Defense map's ground blocks no shot and no look (PartitionManager::isClearLineOfSightTerrain,
+	doBlockedShroudReveal), measured on every lane family at one, two, four and six seats. Guns stand on the
+	plateau 70 to 220 units out from lane 1's middle, either side of every stop; each looks, 9 units over its
+	ground (a Stinger Site, the lowest defence) at a Technical's middle (4 units over the floor), at the lane's
+	middle within 225 units (a Stinger Site's, a Patriot's or a Gattling Cannon's reach). By the terrain alone
+	the floor hides from all but the rim: printed and pinned below, with the same walk on a trench of 20 bytes
+	(12.5 units, the least whose wall stays a cliff over the pathfinder's 9.8), which sees to about 140 out.
+	With the rule every gun in reach sees, and every lane is in reach: every point of its middle has flat build
+	ground within 150 units of it. */
+TEST(aod_lane_floor_hides_behind_its_rim_but_build_ground_is_in_reach)
+{
+	CHECK( bootOnce() );
+	static const Real theOut[] = { 70.0f, 90.0f, 110.0f, 130.0f, 150.0f, 170.0f, 200.0f, 220.0f };
+	const Int outs = (Int)ARRAY_SIZE( theOut );
+	static const Int theSeats[] = { 1, 2, 4, 6 };
+	std::vector<Int> spots( outs, 0 );
+	std::vector<Real> seen( outs, 0.0f ), seenShallow( outs, 0.0f );
+	Int maps = 0, lanePoints = 0, outOfReach = 0;
+	for( Int family = 0; family < RandomMapGenerator::aodFamilyCount(); family++ )
+		for( Int s = 0; s < (Int)ARRAY_SIZE( theSeats ); s++ )
+		{
+			RandomMapGenerator::setAodFamilyForTests( family );
+			RandomMapSettings settings;
+			settings.m_numPlayers = theSeats[s];
+			settings.m_style = RandomMapGenerator::styleNamed( "aod" );
+			settings.m_seed = 11;
+			for( Int tries = 0; tries < 5 && RandomMapGenerator::aodFamilyOf( settings ) != family; tries++ )
+				settings.m_seed += 1000;
+			std::vector<char> bytes;
+			RandomMapGenerator::generate( settings, bytes );
+			CHECK( bytes.size() > 0 );
+			if( bytes.empty() )
+				continue;
+			parseGeneratedMap( bytes );
+			++maps;
+			const Int W = theRMGParse.m_width, b = theRMGParse.m_border;
+			auto cellOf = [&]( Real wx, Real wy ) { return ( (Int)( wy / MAP_XY_FACTOR ) + b ) * W + (Int)( wx / MAP_XY_FACTOR ) + b; };
+			auto ground = [&]( Real wx, Real wy ) { return (Real)theRMGParse.m_heights[cellOf( wx, wy )] * MAP_HEIGHT_SCALE; };
+			// every lane's stops, entry first, by the links
+			std::map<Int, Coord3D> byID;
+			std::map<Int, AsciiString> nameOf;
+			for( Int i = 0, named = 0; i < (Int)theRMGParse.m_waypointIDs.size(); i++ )
+				if( theRMGParse.m_waypointIDs[i] != 0 && theRMGParse.m_waypointLabels[i].isEmpty() )
+				{
+					byID[theRMGParse.m_waypointIDs[i]] = theRMGParse.m_waypointPositions[named];
+					nameOf[theRMGParse.m_waypointIDs[i]] = theRMGParse.m_waypointNames[named];
+					named++;
+				}
+			std::vector< std::vector<Coord3D> > stops;
+			for( std::map<Int, AsciiString>::iterator it = nameOf.begin(); it != nameOf.end(); ++it )
+			{
+				if( strncmp( it->second.str(), "AOD_Entry_", 10 ) != 0 )
+					continue;
+				std::vector<Coord3D> path;
+				for( Int at = it->first, k = 0; at != 0 && k < 1000; k++ )
+				{
+					path.push_back( byID[at] );
+					Int next = 0;
+					for( size_t l = 0; l < theRMGParse.m_waypointLinks.size(); l++ )
+						if( theRMGParse.m_waypointLinks[l].first == at )
+							next = theRMGParse.m_waypointLinks[l].second;
+					at = next;
+				}
+				stops.push_back( path );
+			}
+			CHECK( !stops.empty() );
+			if( stops.empty() )
+				continue;
+			// the middles of every lane as points 20 units apart, lane 1's first
+			std::vector< std::vector<Coord3D> > middles( stops.size() );
+			for( size_t n = 0; n < stops.size(); n++ )
+				for( size_t k = 1; k < stops[n].size(); k++ )
+				{
+					const Real dx = stops[n][k].x - stops[n][k - 1].x, dy = stops[n][k].y - stops[n][k - 1].y;
+					const Int steps = std::max( 1, (Int)( sqrtf( dx * dx + dy * dy ) / 20.0f ) );
+					for( Int t = 0; t < steps; t++ )
+					{
+						Coord3D p = stops[n][k - 1];
+						p.x += dx * (Real)t / (Real)steps;
+						p.y += dy * (Real)t / (Real)steps;
+						p.z = ground( p.x, p.y ) + 4.0f;
+						middles[n].push_back( p );
+					}
+				}
+			auto nearestMiddle = [&]( Real wx, Real wy )
+			{
+				Real best = 1.0e9f;
+				for( size_t n = 0; n < middles.size(); n++ )
+					for( size_t i = 0; i < middles[n].size(); i++ )
+						best = std::min( best, sqrtf( ( middles[n][i].x - wx ) * ( middles[n][i].x - wx ) + ( middles[n][i].y - wy ) * ( middles[n][i].y - wy ) ) );
+				return best;
+			};
+			const std::vector<Coord3D>& lane = stops[0];
+			for( size_t k = 1; k + 1 < lane.size(); k++ )
+			{
+				const Real dx = lane[k + 1].x - lane[k - 1].x, dy = lane[k + 1].y - lane[k - 1].y, length = sqrtf( dx * dx + dy * dy );
+				if( length <= 0.0f )
+					continue;
+				for( Int side = -1; side <= 1; side += 2 )
+					for( Int o = 0; o < outs; o++ )
+					{
+						Coord3D gun;
+						gun.x = lane[k].x - dy / length * theOut[o] * (Real)side;
+						gun.y = lane[k].y + dx / length * theOut[o] * (Real)side;
+						const Int cell = cellOf( gun.x, gun.y );
+						if( cell < 0 || cell >= (Int)theRMGParse.m_heights.size() || theRMGParse.m_heights[cell] < 50 || RMGCellSpan( cell % W, cell / W ) > 9.8f )
+							continue;
+						// as far from every other stretch of trench as from this one
+						if( nearestMiddle( gun.x, gun.y ) < theOut[o] - 15.0f )
+							continue;
+						gun.z = ground( gun.x, gun.y ) + 9.0f;
+						Int inReach = 0, clear = 0, clearShallow = 0;
+						for( size_t i = 0; i < middles[0].size(); i++ )
+						{
+							const Real tx = middles[0][i].x - gun.x, ty = middles[0][i].y - gun.y;
+							if( tx * tx + ty * ty > 225.0f * 225.0f )
+								continue;
+							++inReach;
+							clear += aodTerrainSees( gun, middles[0][i], 38.0f ) ? 1 : 0;
+							Coord3D shallowGun = gun;
+							shallowGun.z = 24.0f * MAP_HEIGHT_SCALE + ( gun.z - 9.0f - 24.0f * MAP_HEIGHT_SCALE ) * 20.0f / 38.0f + 9.0f;
+							clearShallow += aodTerrainSees( shallowGun, middles[0][i], 20.0f ) ? 1 : 0;
+						}
+						if( inReach == 0 )
+							continue;
+						++spots[o];
+						seen[o] += (Real)clear / (Real)inReach;
+						seenShallow[o] += (Real)clearShallow / (Real)inReach;
+					}
+			}
+			// every point of lane 1's middle, its ends aside, has flat plateau within 150 units: a gun there reaches it
+			for( size_t i = 3; i + 3 < middles[0].size(); i++ )
+			{
+				++lanePoints;
+				Bool buildable = FALSE;
+				for( Int oy = -15; oy <= 15 && !buildable; oy++ )
+					for( Int ox = -15; ox <= 15 && !buildable; ox++ )
+					{
+						if( ox * ox + oy * oy > 15 * 15 )
+							continue;
+						const Int cell = cellOf( middles[0][i].x + (Real)ox * MAP_XY_FACTOR, middles[0][i].y + (Real)oy * MAP_XY_FACTOR );
+						if( cell < 0 || cell >= (Int)theRMGParse.m_heights.size() || cell % W >= W - b - 1 )
+							continue;
+						buildable = theRMGParse.m_heights[cell] >= 50 && theRMGParse.m_heights[cell] < 90 && RMGCellSpan( cell % W, cell / W ) < 4.0f;
+					}
+				if( !buildable )
+				{
+					++outOfReach;
+					printf( "  aod %s at %d seats: lane middle at (%.0f,%.0f) has no build ground within 150\n", RandomMapGenerator::aodFamilyName( family ),
+						theSeats[s], middles[0][i].x, middles[0][i].y );
+				}
+			}
+		}
+	RandomMapGenerator::setAodFamilyForTests( -1 );
+	CHECK_EQ( maps, RandomMapGenerator::aodFamilyCount() * (Int)ARRAY_SIZE( theSeats ) );
+	for( Int o = 0; o < outs; o++ )
+	{
+		const Real mean = spots[o] > 0 ? 100.0f * seen[o] / (Real)spots[o] : 0.0f;
+		const Real meanShallow = spots[o] > 0 ? 100.0f * seenShallow[o] / (Real)spots[o] : 0.0f;
+		printf( "  aod sight from %3.0f out: %4d gun spots see %3.0f%% of the lane in reach over the ground (a 12.5-unit trench %3.0f%%)\n",
+			theOut[o], spots[o], mean, meanShallow );
+		CHECK( spots[o] > 100 );
+		// the pin: the rim sees most of it, from 130 out the ground hides most of it, from 170 even on the shallowest trench
+		if( theOut[o] <= 90.0f )
+			CHECK( mean > 50.0f );
+		if( theOut[o] >= 130.0f )
+			CHECK( mean < 25.0f );
+		if( theOut[o] >= 170.0f )
+			CHECK( meanShallow < 50.0f );
+	}
+	printf( "  aod build ground: %d of %d points of lane 1's middle have none within 150 units\n", outOfReach, lanePoints );
+	CHECK_EQ( outOfReach, 0 );
+}
+
 /** Not a check: with ZH_AOD_SHEET_DIR set, every lane family at one, two and four seats drawn from above, a cell a
 	pixel (aod_<family>_<seats>p.ppm: the lane's floor dark, plateau by height, mountain pale, stops red, starts
 	white), and sheet.txt naming each with its theme, for the variants sheet (C:\zhr-proofs\aod\sheet.py). */

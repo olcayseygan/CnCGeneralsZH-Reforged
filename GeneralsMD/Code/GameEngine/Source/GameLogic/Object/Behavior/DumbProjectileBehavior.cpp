@@ -674,7 +674,7 @@ Bool DumbProjectileBehavior::calcFlightPath(Bool recalcNumSegments)
 	controlPoints[2].z = highestInterveningTerrain + secondHeight;
 
 	if( d->m_straightWhenClear && m_launchSlope < max( targetSlope, 0.0f ) + STRAIGHT_SHOT_MAX_BARREL_SLOPE
-		&& ThePartitionManager->isClearLineOfSightTerrain( NULL, controlPoints[0], NULL, controlPoints[3] ) )
+		&& TheTerrainLogic->isClearLineOfSight( controlPoints[0], controlPoints[3] ) )		// the real ground, where an Art of Defense shot may see through it
 	{
 		// A cannon shell flies the line to its victim. The arc above was ten over the highest ground on the
 		// way, so on flat ground a Crusader's shell climbed twelve degrees off the barrel and came down on

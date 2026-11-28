@@ -3908,7 +3908,7 @@ static Real templateMaxHealth( const ThingTemplate *tmpl )
 	std::map<const ThingTemplate *, Real>::const_iterator known = theMaxHealthCache.find( tmpl );
 	if( known != theMaxHealthCache.end() )
 		return known->second;
-	const Real health = tmpl->calcMaxHealth();
+	const Real health = tmpl->calcMaxHealth( TRUE );
 	theMaxHealthCache[ tmpl ] = health;
 	return health;
 }
@@ -4166,7 +4166,7 @@ static void prepareClassRates( const std::vector<const ThingTemplate *> &units )
 		const ThingTemplate *unit = (const ThingTemplate *)units[ u ]->getFinalOverride();
 		const AIThreatClass c = threatClassOf( unit );
 		targets[ c ].push_back( unit );
-		healths[ c ].push_back( unit->calcMaxHealth() );
+		healths[ c ].push_back( unit->calcMaxHealth( TRUE ) );
 	}
 
 	UnsignedInt highest = 0;

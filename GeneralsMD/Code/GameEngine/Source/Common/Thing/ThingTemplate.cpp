@@ -1760,9 +1760,8 @@ Int ThingTemplate::calcCostToBuild( const Player* player) const
 /** Every body module that can be hurt keeps its health in ActiveBodyModuleData; the one that
 	* cannot, InactiveBody, is not on the list and answers zero.  A template with BuildVariations has no
 	* body of its own (GLAVehicleTechnical: ThingFactory::newObject builds one of its three chassis);
-	* asked as built, it answers its first variation's.  The skirmish AI asks the template itself: its
-	* Technical reads zero, and taking the chassis moves its play (classic seed 0's replay pin), which is
-	* the AI's to weigh. */
+	* asked as built, it answers its first variation's, never the chassis a random draw picks (the three are
+	* reskins of one body, so the first is every one's). */
 //-------------------------------------------------------------------------------------------------
 Real ThingTemplate::calcMaxHealth( Bool asBuilt ) const
 {

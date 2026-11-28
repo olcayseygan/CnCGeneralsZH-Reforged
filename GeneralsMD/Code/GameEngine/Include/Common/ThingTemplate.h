@@ -639,8 +639,7 @@ public:
 	Int calcCostToBuild( const Player* player) const;
 
 	/** the health it is built with, before any upgrade; 0 for a body that cannot be hurt.  asBuilt follows a
-		* template with BuildVariations to the chassis actually built (the Technical has no body of its own);
-		* the skirmish AI asks without it */
+		* template with BuildVariations to its first variation (the Technical has no body of its own) */
 	Real calcMaxHealth( Bool asBuilt = FALSE ) const;
 
 	/// Used only by Skirmish AI. Everyone else should call calcCostToBuild.

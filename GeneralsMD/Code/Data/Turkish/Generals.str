@@ -21853,6 +21853,14 @@ GUI:DirectStrikeTeamsLabel
 "TAKIM"
 END
 
+TOOLTIP:DirectStrikeTeams
+"Bir takımdaki koltuk sayısı. Küçültünce fazla koltuklar kapanır, oturan kimse atılmaz."
+END
+
+TOOLTIP:DirectStrikeMixed
+"Her koltuğa bütün ordulardan rastgele karışık birlikler düşer."
+END
+
 GUI:DirectStrikeSpeedLabel
 "HIZ"
 END

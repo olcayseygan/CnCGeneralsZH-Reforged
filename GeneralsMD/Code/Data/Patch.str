@@ -7631,6 +7631,14 @@ GUI:DirectStrikeTeamsLabel
 "TEAMS"
 END
 
+TOOLTIP:DirectStrikeTeams
+"Seats a team. A smaller size closes the seats past it; nobody seated is thrown out."
+END
+
+TOOLTIP:DirectStrikeMixed
+"Every seat gets a random mix of units drawn from all the armies."
+END
+
 GUI:DirectStrikeSpeedLabel
 "SPEED"
 END

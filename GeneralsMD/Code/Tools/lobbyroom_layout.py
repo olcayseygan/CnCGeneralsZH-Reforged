@@ -229,6 +229,14 @@ DAY_NIGHT = ("CheckBoxDayNight", "GUI:DayNight", "TOOLTIP:DayNight")
 RETIRED_HIDDEN_MAP_BOX = "CheckBoxStartShrouded"
 # the skirmish room is the mockup's; the network rooms add peace time and Pro Rules, the online room
 # the two rules its host pins at creation (Record Stats, Original Armies Only) as a sixth row
+# The Direct Strike room's own two rules, in every room and hidden: its team size (a label and a combo
+# cloned from the game speed row, filled by the code) and Mixed (a box cloned from the unit limit one).
+# The code shows them in a Direct Strike room in place of the rules the mode sets itself, and acts on
+# them itself (GUIUtil.cpp): the team size opens and closes seats through each seat's own box, Mixed
+# sets the game's MX option.
+DS_TEAMS = ("LabelDirectStrikeTeams", "ComboBoxDirectStrikeTeams")
+DS_TEAMS_TEXT, DS_TEAMS_TOOLTIP = "GUI:DirectStrikeTeamsLabel", "TOOLTIP:DirectStrikeTeams"
+DS_MIXED = ("CheckBoxDirectStrikeMixed", "GUI:DirectStrikeMixed", "TOOLTIP:DirectStrikeMixed")
 SKIRMISH_GRID = [[GAME_SPEED_DROPDOWN], [CASH, PILE], [TECH, SUPERWEAPONS], [INCOME, "CheckBoxUnitLimit"],
                  [DAY_NIGHT[0]]]
 LAN_GRID = [[GAME_SPEED_DROPDOWN, CASH], [PEACE, PILE], [TECH, SUPERWEAPONS], [INCOME, "CheckBoxUnitLimit"],
@@ -247,7 +255,7 @@ ROOMS = {
 
 # every window the menu code looks up, besides the per-seat ones in the columns
 NAMED = ["MapWindow", "ButtonSelectMap", "TextEntryMapDisplay", "StaticTextMapPreview", "ButtonBack",
-         "ButtonStart", "PageLobbySettings"]
+         "ButtonStart", "PageLobbySettings"] + list(DS_TEAMS) + [DS_MIXED[0]]
 NAMED_PER_SEAT = ["ComboBoxColor", "ComboBoxPlayerTemplate", "ComboBoxTeam", PERSONA_PREFIX,
                   "ButtonMapStartPosition"] + list(SEAT_WINDOWS)
 NAMED_SKIRMISH = ["ButtonRecord", "ListboxInfo"] + list(RECORD_WINDOWS) + list(SEAT_SCROLL) + list(PRESET_WINDOWS)
@@ -307,6 +315,22 @@ def add_check_box(layout, menu, spec, after="CheckBoxUnitLimit"):
     box.put_prop("TOOLTIPTEXT", '"%s"' % tooltip)
     parent = layout.root.parent_of(source)
     parent.children.insert(parent.children.index(source) + 1, box)
+
+
+def add_direct_strike_rules(layout, menu):
+    """The Direct Strike rules, cloned once and hidden; the code places and shows them."""
+    for name, template in zip(DS_TEAMS, GAME_SPEED_DROPDOWN):
+        if layout.find(name) is None:
+            source = need(layout, template)
+            control = clone(source, "%s.wnd:%s" % (menu, name))
+            if name.startswith("Label"):
+                control.put_prop("TEXT", '"%s"' % DS_TEAMS_TEXT)
+            control.put_prop("TOOLTIPTEXT", '"%s"' % DS_TEAMS_TOOLTIP)
+            hide(control)
+            layout.root.parent_of(source).children.append(control)
+    if layout.find(DS_MIXED[0]) is None:
+        add_check_box(layout, menu, DS_MIXED, after=DAY_NIGHT[0])
+        hide(need(layout, DS_MIXED[0]))
 
 
 def remove(layout, names):
@@ -770,6 +794,7 @@ def build(layout, menu):
            + (RETIRED_PERSONA_HEADING, RETIRED_TURBO_BOX, RETIRED_HIDDEN_MAP_BOX))
     add_game_speed_row(layout, menu)
     add_check_box(layout, menu, DAY_NIGHT)
+    add_direct_strike_rules(layout, menu)
     container = need(layout, spec["container"])
     add_ruler(layout, menu, container)
     add_seat_windows(layout, menu, container, spec)

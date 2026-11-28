@@ -282,8 +282,11 @@ function Install-Art {
       if ((Get-FileHash $target -Algorithm SHA256).Hash -eq $file.sha256.ToUpper()) { continue }
       # A copy written after the release went out is one built here (ReforgedSkins.big before
       # v4.3.1 carried it was overwritten by the channel's older one on every build). An older copy
-      # is a stale download and is replaced. The GitHub release lists no date, so it always replaces.
-      if ($file.date -and (Get-Item $target).LastWriteTime.Date -gt [datetime]$file.date) {
+      # is a stale download and is replaced. The channel dates a release by its day only, so a copy
+      # built on the day a release went out counts as newer too (ReforgedOptionPreviews.big, repacked
+      # the afternoon v4.5.0 shipped, was put back to the channel's by the next build). The GitHub
+      # release lists no date, so it always replaces.
+      if ($file.date -and (Get-Item $target).LastWriteTime.Date -ge [datetime]$file.date) {
         Step "keeping local $($file.name), newer than the channel's; -Force replaces it"
         continue
       }

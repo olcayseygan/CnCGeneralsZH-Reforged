@@ -22353,6 +22353,30 @@ GUI:RoomRules
 "KURALLAR"
 END
 
+GUI:RoomRuleOff
+"Kapalı"
+END
+
+GUI:RoomRuleOn
+"Açık"
+END
+
+GUI:RoomRuleLimit
+"Sınırlı"
+END
+
+GUI:RoomRuleOil
+"Petrol"
+END
+
+GUI:RoomRuleAll
+"Tümü"
+END
+
+GUI:RoomRuleMinutes
+"%d dk"
+END
+
 GUI:RoomChat
 "SOHBET"
 END

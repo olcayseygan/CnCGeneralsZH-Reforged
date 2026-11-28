@@ -8138,6 +8138,30 @@ GUI:RoomRules
 "RULES"
 END
 
+GUI:RoomRuleOff
+"Off"
+END
+
+GUI:RoomRuleOn
+"On"
+END
+
+GUI:RoomRuleLimit
+"Limit"
+END
+
+GUI:RoomRuleOil
+"Oil"
+END
+
+GUI:RoomRuleAll
+"All"
+END
+
+GUI:RoomRuleMinutes
+"%d min"
+END
+
 GUI:RoomChat
 "CHAT"
 END

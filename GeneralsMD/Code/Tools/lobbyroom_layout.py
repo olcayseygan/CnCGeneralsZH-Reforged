@@ -106,10 +106,10 @@ SELECT_MAP_WIDTH, SELECT_MAP_HEIGHT = 200, 46
 MAP_CAPTION_TOP = MAP_TOP + MAP_HEIGHT + 10
 RULES_Y = 506                  # the RULES head or the tabs, whatever the map (the pickers hold it too)
 RULES_TOP = RULES_Y + 36
-RULE_PITCH_MOST = 60          # a 44 box and a 16 gap: on the 8 px grid (62 left 18)
-SETTING_HEIGHT = BOX_HEIGHT
-SETTING_LABEL_WIDTH = 160
-CHECK_LINE = 34
+# a rule's cell: its label band in 14 px capitals, its keys under it, the gap to the next row; the
+# owner's pick (v3) first, the tighter one where six rows have to fit (the online room)
+RULE_LOOKS = ((22, 48, 12), (20, 40, 8))
+RULE_CELL_GAP = 16
 SPOT = 28
 TAB_HEIGHT = 30
 TABS_LAYOUT = (("TabLobbySettings", "GUI:RoomRules", 96), ("TabChat", "GUI:RoomChat", 96))
@@ -209,34 +209,39 @@ SEAT_COLUMNS = [
 GAMESPY_COLUMNS = [(None, ("GenericPing",), "player"),
                    ("StaticTextPlayers", ("ComboBoxPlayer", "StaticTextPlayer"), "player")] + SEAT_COLUMNS[1:]
 
-# The rules, one column: (label, combo) rows, then the check boxes up to three to a line.
-MATCH_RULES = [("StartingCashLabel", "ComboBoxStartingCash"), ("LabelSuperweapons", "ComboBoxSuperweapons"),
-               ("LabelIncomeSharing", "ComboBoxIncomeSharing"), ("LabelSupplyPileLimit", "ComboBoxSupplyPileLimit"),
-               ("LabelTechRespawn", "ComboBoxTechRespawn")]
-SKIRMISH_RULES = [GAME_SPEED_DROPDOWN] + MATCH_RULES
-NETWORK_RULES = [GAME_SPEED_DROPDOWN] + MATCH_RULES[:1] + [("LabelPeaceTime", "ComboBoxPeaceTime")] + MATCH_RULES[1:]
+# The rules as keys, the owner's pick of 2026-11-28 (v3, "every choice on show"): a grid of cells, two
+# to a row or one across, each its label over its control. A cell is a (label, combo) pair or a check
+# box, whose label the code draws over it from the box's own words. The code draws a short list (game
+# speed, superweapons, income, every check box) as segmented keys and a long one (cash, peace time,
+# pile limit, tech respawn) as a stepper (GUIUtil.cpp, the room's rules); the windows stay EA's combos
+# and check boxes, so a pick reaches the options string by their own messages.
+CASH = ("StartingCashLabel", "ComboBoxStartingCash")
+PEACE = ("LabelPeaceTime", "ComboBoxPeaceTime")
+PILE = ("LabelSupplyPileLimit", "ComboBoxSupplyPileLimit")
+TECH = ("LabelTechRespawn", "ComboBoxTechRespawn")
+SUPERWEAPONS = ("LabelSuperweapons", "ComboBoxSuperweapons")
+INCOME = ("LabelIncomeSharing", "ComboBoxIncomeSharing")
 # The day and night cycle's box (DN in the options string) in all three rooms, cloned from the unit
-# limit box so it wears that box's art, and put after it. It shares the unit limit's row in the
-# skirmish room and opens a row of its own in the network rooms.
+# limit box so it wears that box's art, and put after it.
 DAY_NIGHT = ("CheckBoxDayNight", "GUI:DayNight", "TOOLTIP:DayNight")
 # The Hidden Map box sat between the two until the owner took it out of every room on 2026-11-25; a
 # ranked Quick Match still starts black on its own (SH in the options string).
 RETIRED_HIDDEN_MAP_BOX = "CheckBoxStartShrouded"
-# the check boxes by line, the column's foot last; the online room's first line is the two rules it
-# pins (Record Stats, Original Armies Only)
-SKIRMISH_CHECKS = [["CheckBoxUnitLimit", DAY_NIGHT[0]]]
-LAN_CHECKS = [["CheckBoxProRules", "CheckBoxUnitLimit", DAY_NIGHT[0]]]
-GAMESPY_CHECKS = [["CheckBoxUseStats", "CheckBoxLimitArmies"]] + LAN_CHECKS
+# the skirmish room is the mockup's; the network rooms add peace time and Pro Rules, the online room
+# the two rules its host pins at creation (Record Stats, Original Armies Only) as a sixth row
+SKIRMISH_GRID = [[GAME_SPEED_DROPDOWN], [CASH, PILE], [TECH, SUPERWEAPONS], [INCOME, "CheckBoxUnitLimit"],
+                 [DAY_NIGHT[0]]]
+LAN_GRID = [[GAME_SPEED_DROPDOWN, CASH], [PEACE, PILE], [TECH, SUPERWEAPONS], [INCOME, "CheckBoxUnitLimit"],
+            [DAY_NIGHT[0], "CheckBoxProRules"]]
+GAMESPY_GRID = LAN_GRID + [["CheckBoxUseStats", "CheckBoxLimitArmies"]]
 
 ROOMS = {
     "SkirmishGameOptionsMenu": dict(container="SubParent", rule="Line", title="StaticTextTitle",
-                                    columns=SEAT_COLUMNS, rules=SKIRMISH_RULES, checks=SKIRMISH_CHECKS,
-                                    seat_rows=SKIRMISH_SEAT_ROWS),
+                                    columns=SEAT_COLUMNS, rules=SKIRMISH_GRID, seat_rows=SKIRMISH_SEAT_ROWS),
     "LanGameOptionsMenu": dict(container="GadgetParent", rule="LINE", title="StaticTextTitle",
-                               columns=SEAT_COLUMNS, rules=NETWORK_RULES, checks=LAN_CHECKS,
-                               chat="ListboxChatWindowLanGame"),
+                               columns=SEAT_COLUMNS, rules=LAN_GRID, chat="ListboxChatWindowLanGame"),
     "GameSpyGameOptionsMenu": dict(container="FadeParent", rule="LINE", title="StaticTextGameName",
-                                   columns=GAMESPY_COLUMNS, rules=NETWORK_RULES, checks=GAMESPY_CHECKS,
+                                   columns=GAMESPY_COLUMNS, rules=GAMESPY_GRID,
                                    chat="ListboxChatWindowGameSpyGameSetup"),
 }
 
@@ -527,32 +532,35 @@ def place_map(layout):
     left_align(name)
 
 
-def place_rules(layout, rules, checks):
-    """The rules from RULES_TOP down, the check boxes' lines on the column's foot; the pitch is what
-    the rows leave over the count, at most 62. The page covers the column under the RULES head."""
+def rule_look(rows):
+    """The label band, box and row gap for that many rows: the mockup's where they fit the column."""
+    for label, box, gap in RULE_LOOKS:
+        if rows * (label + box) + (rows - 1) * gap <= SEATS_BOTTOM - RULES_TOP:
+            return label, box, gap
+    raise ValueError("%d rows of rules do not fit the column" % rows)
+
+
+def place_rules(layout, grid):
+    """The rules' grid from RULES_TOP down, rows evenly from the top, the last ending over the foot.
+    A combo's label stands in the band over its box; a check box is the box alone, its label drawn
+    over it by the code. The page covers the column under the RULES head."""
     page = need(layout, "PageLobbySettings")
     page.place(COLUMN_LEFT, RULES_TOP, INNER_RIGHT - COLUMN_LEFT, SEATS_BOTTOM - RULES_TOP)
     page.set_prop("STATUS", "ENABLED+NOFOCUS")
-    checks_top = SEATS_BOTTOM - len(checks) * CHECK_LINE
-    # the gap between two boxes stays on the 8 px grid: 16 where the rows have room, else 8 with the
-    # boxes as tall as what is left (the online room's seven rules over two lines of check boxes)
-    room = (checks_top - 4 - RULES_TOP) // len(rules)
-    gap = 16 if room >= RULE_PITCH_MOST else 8
-    height = min(SETTING_HEIGHT, room - gap)
-    pitch = height + gap
+    label_height, box_height, gap = rule_look(len(grid))
     top = RULES_TOP
-    for label_name, combo_name in rules:
-        label = need(layout, label_name)
-        label.place(COLUMN_LEFT, top, SETTING_LABEL_WIDTH, height)
-        left_align(label)
-        need(layout, combo_name).place(COLUMN_LEFT + SETTING_LABEL_WIDTH, top,
-                                       INNER_RIGHT - COLUMN_LEFT - SETTING_LABEL_WIDTH, height)
-        top += pitch
-    width = (INNER_RIGHT - COLUMN_LEFT - 2 * GAP) // 3
-    for line, names in enumerate(checks):
-        for index, name in enumerate(names):
-            need(layout, name).place(COLUMN_LEFT + index * (width + GAP), checks_top + line * CHECK_LINE,
-                                     width, CHECK_LINE)
+    for row in grid:
+        cell = (INNER_RIGHT - COLUMN_LEFT - RULE_CELL_GAP * (len(row) - 1)) // len(row)
+        for index, item in enumerate(row):
+            left = COLUMN_LEFT + index * (cell + RULE_CELL_GAP)
+            right = INNER_RIGHT if index == len(row) - 1 else left + cell
+            if isinstance(item, tuple):
+                label = need(layout, item[0])
+                label.place(left, top, right - left, label_height)
+                left_align(label)
+                item = item[1]
+            need(layout, item).place(left, top + label_height, right - left, box_height)
+        top += label_height + box_height + gap
 
 
 def place_frame(layout, spec):
@@ -769,7 +777,7 @@ def build(layout, menu):
     place_seats(layout, spec, "TextEntryPlayerName" if menu == "SkirmishGameOptionsMenu" else None)
     if "chat" not in spec:
         place_seat_scroll(layout, menu, container, spec)
-    place_rules(layout, spec["rules"], spec["checks"])
+    place_rules(layout, spec["rules"])
     place_map(layout)
     if "chat" in spec:
         add_tabs(layout, menu, container)
@@ -825,9 +833,9 @@ def selfcheck():
                   for seat in range(SEAT_COUNT, seat_rows(spec))]
         if "chat" not in spec:
             names += NAMED_SKIRMISH
-        for rule in spec["rules"]:
-            names += list(rule)
-        names += [name for line in spec["checks"] for name in line]
+        for row in spec["rules"]:
+            for item in row:
+                names += list(item) if isinstance(item, tuple) else [item]
         if "chat" in spec:
             names += [name for name, _text, _width in TABS_LAYOUT] + ["TextEntryChat", "ButtonEmote", spec["chat"]]
         for name in names:

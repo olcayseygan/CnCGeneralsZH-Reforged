@@ -2817,7 +2817,11 @@ namespace
 		APOC_MODE = 142,			///< SET BY THE MODE, its eight pairs
 		APOC_FOOT = 159,			///< what the mode counts, the RULES head
 		APOC_COUNT = 162,
-		TEXT_COUNT = TEXT_APOCALYPSE + APOC_COUNT
+		// the rules' keys: RULE_WORDS a control, its label then a word a key
+		TEXT_RULES = TEXT_APOCALYPSE + APOC_COUNT,
+		RULE_CONTROLS = 24, RULE_WORDS = 6,		///< the online room's twelve rules and seven labels
+
+		TEXT_COUNT = TEXT_RULES + RULE_CONTROLS * RULE_WORDS
 	};
 	DisplayString *theRoomTexts[TEXT_COUNT];
 
@@ -3160,6 +3164,314 @@ namespace
 		Int w, h;
 		combo->winGetSize(&w, &h);
 		roomSizeCombo(combo, w, h);
+	}
+
+	/* The rules as keys, the owner's pick of 2026-11-28 (v3, "every choice on show"): a short list is a row
+		 of segmented keys, a long one a stepper with an arrow either side, one click either way and no list
+		 to open.  The windows stay EA's combos and check boxes: a key sets the combo's pick or the box's tick
+		 the way the list did (GCM_SELECTED, GBM_SELECTED to the menu), so the menus' own handlers write the
+		 options string as before, and a rule nobody here may change is a disabled window as before. */
+	GameWindow *theRules[RULE_CONTROLS];
+	Int theRuleCount = 0;
+	GameWindow *theRuleSuperweapons = NULL, *theRuleIncome = NULL, *theRulePeace = NULL;
+	const Int RULE_ARROW = 40;		///< a stepper's arrow key, at 1080
+
+	Int ruleKey(GameWindow *window, Int word)
+	{
+		for (Int i = 0; i < theRuleCount; ++i)
+			if (theRules[i] == window)
+				return TEXT_RULES + i * RULE_WORDS + min(word, (Int)RULE_WORDS - 1);
+		return -1;
+	}
+
+	/// the item a segmented combo's key shows: superweapons read Off, Limit, On, the others in list order
+	Int ruleItem(GameWindow *combo, Int key, Int count)
+	{
+		return combo == theRuleSuperweapons ? count - 1 - key : key;
+	}
+
+	/// a rule's value in a word or two: the three lists whose entries are long say it short
+	UnicodeString ruleWord(GameWindow *combo, Int item)
+	{
+		const Int data = (Int)(intptr_t)GadgetComboBoxGetItemData(combo, item);
+		if (combo == theRuleSuperweapons)
+			return TheGameText->fetch(data == SUPERWEAPONS_ALLOW ? "GUI:RoomRuleOn" : data == SUPERWEAPONS_NONE ? "GUI:RoomRuleOff" : "GUI:RoomRuleLimit");
+		if (combo == theRuleIncome)
+			return TheGameText->fetch(item == INCOME_SHARING_OFF ? "GUI:RoomRuleOff" : item == INCOME_SHARING_ALL ? "GUI:RoomRuleAll" : "GUI:RoomRuleOil");
+		if (combo == theRulePeace)
+		{
+			if (data == 0)
+				return TheGameText->fetch("GUI:RoomRuleOff");
+			UnicodeString minutes;
+			minutes.format(TheGameText->fetch("GUI:RoomRuleMinutes").str(), data);
+			return minutes;
+		}
+		GameWindow *list = GadgetComboBoxGetListBox(combo);
+		return list ? GadgetListBoxGetText(list, item) : UnicodeString::TheEmptyString;
+	}
+
+	/// the mouse over this window and no other in front of it
+	Bool ruleHovered(GameWindow *window, Int *mouseX)
+	{
+		const MouseIO *mouse = TheMouse ? TheMouse->getMouseStatus() : NULL;
+		if (mouse == NULL || !BitTest(window->winGetStatus(), WIN_STATUS_ENABLED))
+			return FALSE;
+		*mouseX = mouse->pos.x;
+		return TheWindowManager->getWindowUnderCursor(mouse->pos.x, mouse->pos.y) == window;
+	}
+
+	/// a rule's label in the 14 px capitals, centred on middle
+	void drawRuleLabel(GameWindow *window, const UnicodeString &text, Int left, Int middle)
+	{
+		const Int key = ruleKey(window, 0);
+		if (key >= 0 && !text.isEmpty())
+			UIStyle::columnHeadAt(roomText(key, UIStyle::capitals(text), UIStyle::menuFont(UIStyle::MENU_TEXT_LABEL, TRUE)), left, middle, UIStyle::MUTED);
+	}
+
+	/// one key: the picked one an EDGE wash edged cyan (a joiner's dimmer), a hovered one lifted
+	void drawRuleKey(Int x, Int y, Int w, Int h, Bool picked, Bool hovered, Bool enabled)
+	{
+		TheDisplay->drawFillRect(x, y, w, h, picked ? UIStyle::withAlpha(UIStyle::EDGE, enabled ? 120 : 64) : GameMakeColor(0, 0, 0, 150));
+		if (hovered && !picked)
+			TheDisplay->drawFillRect(x, y, w, h, GameMakeColor(255, 255, 255, 18));
+		const Color edge = picked ? (enabled ? UIStyle::EDGE_LIT : UIStyle::FRAME) : hovered ? UIStyle::EDGE_LIT : UIStyle::withAlpha(UIStyle::FRAME, enabled ? 255 : 150);
+		TheDisplay->drawOpenRect(x, y, w, h, 1.0f, edge);
+	}
+
+	/// the keys' boxes over a w wide control: count of them edge to edge, each sharing its edge line
+	/// with the next, the last one's right edge the control's
+	Int ruleKeyLeft(Int x, Int w, Int count, Int key)
+	{
+		return x + (w - 1) * key / max(1, count);
+	}
+
+	void drawRuleWords(Int key, const UnicodeString &text, GameFont *font, Int centre, Int middle, Color color)
+	{
+		DisplayString *s = roomText(key, text, font);
+		if (s == NULL || text.isEmpty())
+			return;
+		Int w, h;
+		s->getSize(&w, &h);
+		s->draw(centre - w / 2, middle - h / 2, color, GameMakeColor(0, 0, 0, 160));
+	}
+
+	void drawRuleSegments(GameWindow *window, WinInstanceData *)
+	{
+		Int x, y, w, h;
+		window->winGetScreenPosition(&x, &y);
+		window->winGetSize(&w, &h);
+		const Bool enabled = BitTest(window->winGetStatus(), WIN_STATUS_ENABLED);
+		Int mouseX = 0;
+		const Bool hovered = ruleHovered(window, &mouseX);
+		const Int count = min(GadgetComboBoxGetLength(window), (Int)RULE_WORDS - 1);
+		Int picked = -1;
+		GadgetComboBoxGetSelectedPos(window, &picked);
+		// the picked key last, so its cyan edge stands over the neighbours' shared line
+		for (Int pass = 0; pass < 2; ++pass)
+			for (Int k = 0; k < count; ++k)
+			{
+				const Int item = ruleItem(window, k, count);
+				if ((item == picked) != (pass == 1))
+					continue;
+				const Int left = ruleKeyLeft(x, w, count, k), right = ruleKeyLeft(x, w, count, k + 1);
+				drawRuleKey(left, y, right - left + 1, h, item == picked, hovered && mouseX >= left && mouseX < right, enabled);
+				const Color ink = item == picked ? UIStyle::INK : enabled ? UIStyle::MUTED : UIStyle::withAlpha(UIStyle::MUTED, 150);
+				drawRuleWords(ruleKey(window, 1 + k), ruleWord(window, item), UIStyle::menuFont(UIStyle::MENU_TEXT_BODY, item == picked), (left + right) / 2, y + h / 2, ink);
+			}
+	}
+
+	/// an arrow either side of the value; a joiner reads the value alone
+	void drawRuleStepper(GameWindow *window, WinInstanceData *)
+	{
+		Int x, y, w, h;
+		window->winGetScreenPosition(&x, &y);
+		window->winGetSize(&w, &h);
+		const Bool enabled = BitTest(window->winGetStatus(), WIN_STATUS_ENABLED);
+		Int mouseX = 0;
+		const Bool hovered = ruleHovered(window, &mouseX);
+		const Int count = GadgetComboBoxGetLength(window);
+		Int picked = -1;
+		GadgetComboBoxGetSelectedPos(window, &picked);
+		TheDisplay->drawFillRect(x, y, w, h, GameMakeColor(0, 0, 0, enabled ? 150 : 90));
+		TheDisplay->drawOpenRect(x, y, w, h, 1.0f, UIStyle::withAlpha(UIStyle::FRAME, enabled ? 255 : 150));
+		const Int arrow = min(w / 4, roomPx(RULE_ARROW));
+		if (enabled)
+			for (Int side = 0; side < 2; ++side)
+			{
+				const Int left = side == 0 ? x : x + w - arrow;
+				const Bool can = side == 0 ? picked > 0 : picked >= 0 && picked < count - 1;
+				const Bool over = can && hovered && mouseX >= left && mouseX < left + arrow;
+				if (over)
+				{
+					TheDisplay->drawFillRect(left, y, arrow, h, GameMakeColor(255, 255, 255, 18));
+					TheDisplay->drawOpenRect(left, y, arrow, h, 1.0f, UIStyle::EDGE_LIT);
+				}
+				else
+					TheDisplay->drawFillRect(side == 0 ? left + arrow - 1 : left, y, 1, h, UIStyle::FRAME);
+				// a chevron, ‹ or ›, dim where it would step past the list's end
+				const Int cx = left + arrow / 2, cy = y + h / 2, s = max(3, roomPx(7));
+				const Int tip = side == 0 ? cx - s / 2 : cx + s / 2, back = side == 0 ? cx + s / 2 : cx - s / 2;
+				const Real line = (Real)max(1, roomPx(2));
+				const Color ink = can ? UIStyle::INK : UIStyle::withAlpha(UIStyle::MUTED, 110);
+				TheDisplay->drawLine(back, cy - s, tip, cy, line, ink);
+				TheDisplay->drawLine(tip, cy, back, cy + s, line, ink);
+			}
+		if (picked >= 0)
+			drawRuleWords(ruleKey(window, 1), ruleWord(window, picked), UIStyle::menuFont(UIStyle::MENU_TEXT_KEY), x + w / 2, y + h / 2, enabled ? UIStyle::INK : UIStyle::MUTED);
+	}
+
+	/// a check box as Off and On, its own words the label over it
+	void drawRuleSwitch(GameWindow *window, WinInstanceData *instData)
+	{
+		Int x, y, w, h;
+		window->winGetScreenPosition(&x, &y);
+		window->winGetSize(&w, &h);
+		drawRuleLabel(window, window->winGetText(), x, y - roomPx(11));
+		const Bool enabled = BitTest(window->winGetStatus(), WIN_STATUS_ENABLED);
+		Int mouseX = 0;
+		const Bool hovered = ruleHovered(window, &mouseX);
+		const Bool on = BitTest(instData->getState(), WIN_STATE_SELECTED);
+		for (Int pass = 0; pass < 2; ++pass)
+			for (Int k = 0; k < 2; ++k)
+			{
+				const Bool picked = (k == 1) == on;
+				if (picked != (pass == 1))
+					continue;
+				const Int left = ruleKeyLeft(x, w, 2, k), right = ruleKeyLeft(x, w, 2, k + 1);
+				drawRuleKey(left, y, right - left + 1, h, picked, hovered && mouseX >= left && mouseX < right, enabled);
+				const Color ink = picked ? UIStyle::INK : enabled ? UIStyle::MUTED : UIStyle::withAlpha(UIStyle::MUTED, 150);
+				drawRuleWords(ruleKey(window, 1 + k), TheGameText->fetch(k == 0 ? "GUI:RoomRuleOff" : "GUI:RoomRuleOn"), UIStyle::menuFont(UIStyle::MENU_TEXT_BODY, picked),
+					(left + right) / 2, y + h / 2, ink);
+			}
+	}
+
+	/// a combo's label window: the capitals at its left, whatever its height (an Apocalypse room's
+	/// labels stand beside their keys)
+	void drawRuleLabelWindow(GameWindow *window, WinInstanceData *)
+	{
+		Int x, y, w, h;
+		window->winGetScreenPosition(&x, &y);
+		window->winGetSize(&w, &h);
+		drawRuleLabel(window, GadgetStaticTextGetText(window), x, y + h / 2);
+	}
+
+	/// a press picks: a key its item, an arrow the next or the one before; the rest is the gadget's own
+	WindowMsgHandledType ruleComboInput(GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2)
+	{
+		if (msg == GWM_LEFT_UP || msg == GWM_LEFT_DRAG)
+			return MSG_HANDLED;
+		if (msg != GWM_LEFT_DOWN)
+			return msg == GWM_MOUSE_ENTERING || msg == GWM_MOUSE_LEAVING ? GadgetComboBoxInput(window, msg, mData1, mData2) : MSG_IGNORED;
+		if (!BitTest(window->winGetStatus(), WIN_STATUS_ENABLED))
+			return MSG_HANDLED;
+		Int x, y, w, h;
+		window->winGetScreenPosition(&x, &y);
+		window->winGetSize(&w, &h);
+		const Int mouseX = (Short)LOLONGTOSHORT(mData1);
+		const Int count = GadgetComboBoxGetLength(window);
+		Int picked = -1;
+		GadgetComboBoxGetSelectedPos(window, &picked);
+		Int pick = picked;
+		if (window->winGetDrawFunc() == drawRuleSegments)
+		{
+			const Int keys = min(count, (Int)RULE_WORDS - 1);
+			for (Int k = 0; k < keys; ++k)
+				if (mouseX >= ruleKeyLeft(x, w, keys, k) && mouseX < ruleKeyLeft(x, w, keys, k + 1))
+					pick = ruleItem(window, k, keys);
+		}
+		else
+		{
+			const Int arrow = min(w / 4, roomPx(RULE_ARROW));
+			if (mouseX < x + arrow)
+				pick = max(0, picked - 1);
+			else if (mouseX >= x + w - arrow)
+				pick = min(count - 1, picked + 1);
+		}
+		if (pick >= 0 && pick != picked)
+			GadgetComboBoxSetSelectedPos(window, pick);
+		return MSG_HANDLED;
+	}
+
+	WindowMsgHandledType ruleSwitchInput(GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2)
+	{
+		if (msg == GWM_LEFT_UP || msg == GWM_LEFT_DRAG)
+			return MSG_HANDLED;
+		if (msg != GWM_LEFT_DOWN)
+			return msg == GWM_MOUSE_ENTERING || msg == GWM_MOUSE_LEAVING ? GadgetCheckBoxInput(window, msg, mData1, mData2) : MSG_IGNORED;
+		if (!BitTest(window->winGetStatus(), WIN_STATUS_ENABLED))
+			return MSG_HANDLED;
+		Int x, y, w, h;
+		window->winGetScreenPosition(&x, &y);
+		window->winGetSize(&w, &h);
+		const Bool on = (Short)LOLONGTOSHORT(mData1) >= x + w / 2;
+		if (on != GadgetCheckBoxIsChecked(window))
+			GadgetCheckBoxSetChecked(window, on);
+		return MSG_HANDLED;
+	}
+
+	/// a rule's window in the room's keys: the combos with a short list segmented, the long ones
+	/// steppers, a check box Off and On, a label its capitals
+	void styleRoomRule(GameWindow *window)
+	{
+		if (window == NULL)
+			return;
+		if (ruleKey(window, 0) < 0)
+		{
+			if (theRuleCount >= RULE_CONTROLS)
+				return;
+			theRules[theRuleCount++] = window;
+		}
+		if (BitTest(window->winGetStyle(), GWS_CHECK_BOX))
+		{
+			window->winSetDrawFunc(drawRuleSwitch);
+			window->winSetInputFunc(ruleSwitchInput);
+			return;
+		}
+		if (BitTest(window->winGetStyle(), GWS_STATIC_TEXT))
+		{
+			window->winSetDrawFunc(drawRuleLabelWindow);
+			return;
+		}
+		if (!BitTest(window->winGetStyle(), GWS_COMBO_BOX))
+			return;
+		// the field and the caret stay, hidden, so the combo keeps its pick, its list and its messages
+		GameWindow *parts[] = { GadgetComboBoxGetEditBox(window), GadgetComboBoxGetDropDownButton(window) };
+		for (Int p = 0; p < (Int)ARRAY_SIZE(parts); ++p)
+			if (parts[p] && !parts[p]->winIsHidden())
+				parts[p]->winHide(TRUE);
+		AsciiString name = TheNameKeyGenerator->keyToName((NameKeyType)window->winGetWindowId());
+		const Bool segmented = name.endsWith(":ComboBoxGameSpeed") || name.endsWith(":ComboBoxSuperweapons") || name.endsWith(":ComboBoxIncomeSharing");
+		if (name.endsWith(":ComboBoxSuperweapons"))
+			theRuleSuperweapons = window;
+		else if (name.endsWith(":ComboBoxIncomeSharing"))
+			theRuleIncome = window;
+		else if (name.endsWith(":ComboBoxPeaceTime"))
+			theRulePeace = window;
+		window->winSetDrawFunc(segmented ? drawRuleSegments : drawRuleStepper);
+		window->winSetInputFunc(ruleComboInput);
+	}
+
+	/// a rule's cell: its label in the band over its keys (a check box draws its own), RULE_BAND tall
+	const Int RULE_BAND = 22, RULE_BOX = 48, RULE_ROW = RULE_BAND + RULE_BOX + 12, RULE_CELL_GAP = 16;
+	GameWindow *roomWindow(const char *layoutFilename, const char *name);
+	void placeRuleCell(const char *label, const char *control, Int left, Int top, Int right)
+	{
+		if (theRoomLayout == NULL)
+			return;
+		if (label)
+			roomPlace(roomWindow(theRoomLayout, label), left, top, right, top + RULE_BAND);
+		roomPlace(roomWindow(theRoomLayout, control), left, top + RULE_BAND, right, top + RULE_BAND + RULE_BOX);
+	}
+
+	/// the Art of Defense room keeps game speed alone (FitLobbyRoomMap parks the rest): across the column's
+	/// first row, the online room's Record Stats and Original Armies the row under it
+	void placeAodRules(void)
+	{
+		const Int top = 542;
+		placeRuleCell("LabelGameSpeed", "ComboBoxGameSpeed", ROOM_COLUMN_LEFT, top, ROOM_RIGHT);
+		const Int split = ROOM_COLUMN_LEFT + (ROOM_RIGHT - ROOM_COLUMN_LEFT - RULE_CELL_GAP) / 2;
+		placeRuleCell(NULL, "CheckBoxUseStats", ROOM_COLUMN_LEFT, top + RULE_ROW, split);
+		placeRuleCell(NULL, "CheckBoxLimitArmies", split + RULE_CELL_GAP, top + RULE_ROW, ROOM_RIGHT);
 	}
 
 	/// the skirmish room's PRESET field in the header: a combo's look over the presets key
@@ -3696,28 +4008,27 @@ namespace
 
 		static const char *const rules[4][2] = { { "LabelGameSpeed", "ComboBoxGameSpeed" }, { "StartingCashLabel", "ComboBoxStartingCash" },
 			{ "LabelSuperweapons", "ComboBoxSuperweapons" }, { "LabelIncomeSharing", "ComboBoxIncomeSharing" } };
-		// the online room's two rules it pins itself (Record Stats, Original Armies) keep a line at the foot
-		GameWindow *checks[2] = { roomWindow(theRoomLayout, "CheckBoxUseStats"), roomWindow(theRoomLayout, "CheckBoxLimitArmies") };
-		const Int checksTop = APOC_MODE_TOP - 14 - 34;
-		const Int pitch = checks[0] || checks[1] ? min(60, (checksTop - 4 - APOC_RULES_TOP) / 4) : 60;
+		// two to a row as the room's other rules stand; the online room's two rules it pins itself (Record
+		// Stats, Original Armies) a third row, which ends at 776 over SET BY THE MODE
+		static const char *const checks[2] = { "CheckBoxUseStats", "CheckBoxLimitArmies" };
+		const Int half = (ROOM_RIGHT - ROOM_COLUMN_LEFT - RULE_CELL_GAP) / 2;
+		const Int split = ROOM_COLUMN_LEFT + half;
 		Bool moved = FALSE;
-		for (Int r = 0; r < 4; ++r)
+		for (Int r = 0; r < 6; ++r)
 		{
-			const Int top = APOC_RULES_TOP + r * pitch;
-			GameWindow *combo = roomWindow(theRoomLayout, rules[r][1]);
+			const Int top = APOC_RULES_TOP + (r / 2) * RULE_ROW;
+			const Int left = r % 2 == 0 ? ROOM_COLUMN_LEFT : split + RULE_CELL_GAP;
+			const Int right = r % 2 == 0 ? split : ROOM_RIGHT;
+			GameWindow *control = roomWindow(theRoomLayout, r < 4 ? rules[r][1] : checks[r - 4]);
 			Int was = 0, wasY = 0;
-			if (combo)
-				combo->winGetScreenPosition(&was, &wasY);
-			roomPlace(roomWindow(theRoomLayout, rules[r][0]), ROOM_COLUMN_LEFT, top, ROOM_COLUMN_LEFT + 160, top + 44);
-			roomPlace(combo, ROOM_COLUMN_LEFT + 160, top, ROOM_RIGHT, top + 44);
+			if (control)
+				control->winGetScreenPosition(&was, &wasY);
+			placeRuleCell(r < 4 ? rules[r][0] : NULL, r < 4 ? rules[r][1] : checks[r - 4], left, top, right);
 			Int now = 0, nowY = 0;
-			if (combo)
-				combo->winGetScreenPosition(&now, &nowY);
+			if (control)
+				control->winGetScreenPosition(&now, &nowY);
 			moved = moved || nowY != wasY;
 		}
-		const Int checkW = (ROOM_RIGHT - ROOM_COLUMN_LEFT - 16) / 3;
-		for (Int c = 0; c < 2; ++c)
-			roomPlace(checks[c], ROOM_COLUMN_LEFT + c * (checkW + 8), checksTop, ROOM_COLUMN_LEFT + c * (checkW + 8) + checkW, checksTop + 34);
 		// the rules page ends over SET BY THE MODE, which the room draws under it and the page's glass dimmed
 		GameWindow *page = roomWindow(theRoomLayout, "PageLobbySettings");
 		if (page)
@@ -3864,7 +4175,9 @@ namespace
 		// a map picker over the seats has the seat column to itself
 		for (Int h = theSeatsUnderPicker ? headCount - 1 : 0; h < headCount; ++h)
 		{
-			UIStyle::columnHeadAt(roomText(TEXT_HEADS + h, TheGameText->fetch(headKeys[h]), label), roomX(headAt[h]), roomY(137), UIStyle::INK);
+			// MAP heads the right column's section in its green, as RULES does under it
+			UIStyle::columnHeadAt(roomText(TEXT_HEADS + h, TheGameText->fetch(headKeys[h]), label), roomX(headAt[h]), roomY(137),
+				h == headCount - 1 ? UIStyle::ACTIVE : UIStyle::INK);
 		}
 		roomFill(ROOM_COLUMN_LEFT, 152, ROOM_RIGHT, 153, UIStyle::withAlpha(UIStyle::FRAME, 150));
 
@@ -3960,7 +4273,7 @@ namespace
 		// the network rooms' RULES is a tab, but in an Apocalypse room the chat is always open under the nights
 		if (theRoomKind == ROOM_SKIRMISH || apocalypse)
 		{
-			UIStyle::columnHeadAt(roomText(TEXT_MAP + 2, TheGameText->fetch("GUI:RoomRules"), label), roomX(ROOM_COLUMN_LEFT + 2), roomY(517), UIStyle::INK);
+			UIStyle::columnHeadAt(roomText(TEXT_MAP + 2, TheGameText->fetch("GUI:RoomRules"), label), roomX(ROOM_COLUMN_LEFT + 2), roomY(517), UIStyle::ACTIVE);
 			roomFill(ROOM_COLUMN_LEFT, 532, ROOM_RIGHT, 533, UIStyle::withAlpha(UIStyle::FRAME, 150));
 		}
 
@@ -4298,17 +4611,12 @@ namespace
 		if (theRoomTitle && !theRoomTitle->winIsHidden())
 			theRoomTitle->winHide(TRUE);
 
-		// the rules: every combo and check box on the page, its labels in body type
+		// the rules: every combo and check box on the page as keys, its labels in the 14 px capitals
+		theRuleCount = 0;
+		theRuleSuperweapons = theRuleIncome = theRulePeace = NULL;
 		if (GameWindow *page = roomWindow(layoutFilename, "PageLobbySettings"))
 			for (GameWindow *child = page->winGetChild(); child; child = child->winGetNext())
-			{
-				if (BitTest(child->winGetStyle(), GWS_COMBO_BOX))
-					styleRoomCombo(child, UIStyle::MENU_TEXT_BODY);
-				else if (BitTest(child->winGetStyle(), GWS_CHECK_BOX))
-					UIStyle::setMenuCheckBox(child);
-				else if (BitTest(child->winGetStyle(), GWS_STATIC_TEXT))
-					roomFont(child, UIStyle::MENU_TEXT_BODY);
-			}
+				styleRoomRule(child);
 		roomFont(theRoomMapName, UIStyle::MENU_TEXT_ROW_FIGURE);
 
 		// the keys: Play / Start the one lit, the rest outlined; the presets key is the header's field
@@ -4358,6 +4666,8 @@ namespace
 		theRoomParent = theRoomContainer = theRoomTitle = theRoomMap = theRoomMapName = theRoomSelectMap = theRoomPresets = NULL;
 		theRoomChat = NULL;
 		theRoomLayout = NULL;
+		theRuleCount = 0;
+		theRuleSuperweapons = theRuleIncome = theRulePeace = NULL;
 		for (Int i = 0; i < 4; ++i)
 			theRoomStats[i] = NULL;
 		theRoomRowCount = 0;
@@ -4485,6 +4795,8 @@ void FitLobbyRoomMap(GameWindow *mapWindow, const MapMetaData *map)
 		placeApocalypseRoom();	// its square preview, whatever shipped map the generator borrowed its look from
 		return;
 	}
+	if (theRoomGame != NULL && IsAodMap(theRoomGame->getMap()))
+		placeAodRules();
 	Real ratio = 542.0f / 278.0f;
 	if (map)
 	{

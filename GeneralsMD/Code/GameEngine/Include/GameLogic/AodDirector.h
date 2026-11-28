@@ -64,14 +64,16 @@ enum
 {
 	/* The waves never end.  Up to AOD_GROWTH_WAVES they grow as they always did (more points, dearer kinds,
 		 ranks up to heroic at 18); past it their points level off towards AOD_POINTS_MOST, so a wave stays within
-		 the walking cap, and every unit comes AOD_STRENGTH_PER_WAVE percent stronger a wave: health, and the pay
-		 a kill and a stipend bring with it.  The formulas take the wave clamped to AOD_WAVE_MOST, where nothing
-		 overflows (test_gameengine aod_wave_formulas_*). */
+		 the walking cap, and every unit's health grows faster every wave while the pay a kill and a stipend bring
+		 grows by a steady step, so the waves outgrow any defence in the end.  The formulas take the wave clamped
+		 to AOD_WAVE_MOST, where nothing overflows (test_gameengine aod_wave_formulas_*). */
 	AOD_GROWTH_WAVES = 20,
 	AOD_POINTS_MOST = 266,				///< what a wave's points level off at: 166 at wave 20, 216 at 30, 241 at 50, 254 at 100
-	AOD_STRENGTH_PER_WAVE = 8,		///< percent of health and pay a wave adds past AOD_GROWTH_WAVES: 180 at 30, 340 at 50, 740 at 100
-	AOD_WAVE_MOST = 9999,					///< the wave the formulas stop growing at
-	AOD_REFERENCE_WAVES = 30,			///< a -aodreference run (a dev aid) stops once this many are seen off, so its batches end
+	AOD_STRENGTH_PER_WAVE = 8,		///< health percent d waves past AOD_GROWTH_WAVES: 100 + 8d + d*d/8, 192 at 30, 452 at 50
+	AOD_STRENGTH_SQUARE_DIVISOR = 8,
+	AOD_PAY_PER_WAVE = 4,					///< pay percent d waves past it: 100 + 4d, 140 at 30, 220 at 50
+	AOD_WAVE_MOST = 1000,					///< the wave the formulas stop growing at (strength 127990%, a boss 575955%)
+	AOD_REFERENCE_WAVES = 100,		///< a -aodreference run (a dev aid) stops once this many are seen off; batches show where each side falls well before
 	AOD_LIVES = 20,							///< leaks the seats can take together, for every seat
 	AOD_BOSS_EVERY = 5,					///< every fifth wave brings a boss at its head
 	AOD_BOSS_LEAK = 5,						///< lives a boss costs when it leaks
@@ -114,11 +116,13 @@ extern const AodKind &Aod_kind( Int kind );
 /// The boss's template, and its health on that wave as a share of the template's, percent.
 extern const char *Aod_bossName( void );
 extern Int Aod_bossHealthPercent( Int wave );
-/// Past AOD_GROWTH_WAVES every wave unit's health and the pay that comes with it, percent; 100 up to it.
+/// Past AOD_GROWTH_WAVES every wave unit's health, percent; 100 up to it.
 extern Int Aod_waveStrengthPercent( Int wave );
 /// A wave unit's health as it comes out, percent of its template's at its rank: the boss's share, or the wave's strength.
 extern Int Aod_unitHealthPercent( Int wave, Bool boss );
-/// An amount of money a wave pays, scaled by its strength.
+/// Past AOD_GROWTH_WAVES the pay a wave brings, percent; 100 up to it, then slower than the strength.
+extern Int Aod_wavePayPercent( Int wave );
+/// An amount of money a wave pays, scaled by Aod_wavePayPercent.
 extern Int Aod_wavePay( Int wave, Int amount );
 /// The points wave (1 on) is worth on one lane; every lane gets the same wave.
 extern Int Aod_wavePoints( Int wave );

@@ -86,16 +86,27 @@ static Int formulaWave( Int wave )
 	return max( 1, min( wave, (Int)AOD_WAVE_MOST ) );
 }
 
-/* Past AOD_GROWTH_WAVES the waves keep their points near AOD_POINTS_MOST and grow stronger instead, AOD_STRENGTH_PER_WAVE
-	 percent a wave, linear so it never overflows: 180% at wave 30, 340% at 50, 740% at 100, 3940% at 500. */
+/* Past AOD_GROWTH_WAVES the waves keep their points near AOD_POINTS_MOST and grow stronger instead, faster every wave:
+	 100 + 8d + d*d/8 percent d waves past it, 192% at wave 30, 452% at 50, 1540% at 100, 32740% at 500. */
 Int Aod_waveStrengthPercent( Int wave )
 {
-	const Int w = formulaWave( wave );
-	return w <= AOD_GROWTH_WAVES ? 100 : 100 + AOD_STRENGTH_PER_WAVE * ( w - AOD_GROWTH_WAVES );
+	const Int d = formulaWave( wave ) - AOD_GROWTH_WAVES;
+	return d <= 0 ? 100 : 100 + AOD_STRENGTH_PER_WAVE * d + d * d / AOD_STRENGTH_SQUARE_DIVISOR;
 }
 
-/* The boss's share to wave 20 as it was, 50 + 20w; past it wave 20's 450% grows with the waves' strength: 810% at 30,
-	 1530% at 50, 3330% at 100. */
+/* The pay grows at AOD_PAY_PER_WAVE percent a wave past it, linear: 140% at wave 30, 220% at 50, 420% at 100.  When it
+	 grew with the strength (8% a wave, linear) the America four-seat reference was at wave 60 with no leak at frame
+	 250000; slower pay against faster health is what ends every run, and how far it gets is the score.  Tried on that
+	 reference (map 3, logic seeds 1 and 2, waves survived): pay flat 28 and 28; pay +2 with health +8 linear 28 and 43;
+	 pay +4 with it alive at 49 (frame 250000); pay +4 with d*d/4 more health 35 and 29; with d*d/8, kept, 32 and 37. */
+Int Aod_wavePayPercent( Int wave )
+{
+	const Int d = formulaWave( wave ) - AOD_GROWTH_WAVES;
+	return d <= 0 ? 100 : 100 + AOD_PAY_PER_WAVE * d;
+}
+
+/* The boss's share to wave 20 as it was, 50 + 20w; past it wave 20's 450% grows with the waves' strength: 864% at 30,
+	 2034% at 50, 6930% at 100. */
 Int Aod_bossHealthPercent( Int wave )
 {
 	const Int w = formulaWave( wave );
@@ -109,7 +120,7 @@ Int Aod_unitHealthPercent( Int wave, Bool boss )
 
 Int Aod_wavePay( Int wave, Int amount )
 {
-	return amount * Aod_waveStrengthPercent( wave ) / 100;
+	return amount * Aod_wavePayPercent( wave ) / 100;
 }
 
 Bool Aod_isBossWave( Int wave ) { return wave > 0 && wave % AOD_BOSS_EVERY == 0; }
@@ -417,7 +428,7 @@ void AodDirector::startWave( UnsignedInt now )
 	m_pending = m_next;
 	m_next.clear();
 	m_nextWave = 0;
-	// the stipend, with the catch-up for a seat whose lane leaked the last wave it finished, both as strong as the wave
+	// the stipend, with the catch-up for a seat whose lane leaked the last wave it finished, both at the wave's pay (Aod_wavePay)
 	WaveBook &started = book( m_wave );
 	Int lowest = 0, highest = 0;
 	for( Int n = 0; n < (Int)m_paths.size(); ++n )
@@ -1214,7 +1225,11 @@ void AodDirector::xfer( Xfer *xfer )
 		}
 	}
 	else if( xfer->getXferMode() == XFER_LOAD )
+	{
 		m_survived = m_over == OVER_WON ? m_wave : max( 0, m_wave - 1 );
+		// the old fixed slots past the wave under way were never booked: as many books as a match that was never saved has
+		m_books.resize( m_wave > 0 ? m_wave + 1 : 0 );
+	}
 }
 
 //-------------------------------------------------------------------------------------------------

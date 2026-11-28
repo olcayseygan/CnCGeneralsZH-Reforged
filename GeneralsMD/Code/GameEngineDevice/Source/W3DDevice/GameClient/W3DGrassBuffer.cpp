@@ -130,6 +130,7 @@ static_assert(BUSH_VARIANTS == 6 && BUSH_CORNERS == 37, "W3DGrassBuffer::m_bushC
 #define SWAY_PERIOD_SHARE		0.6f		///< of the breeze's period: grass flutters faster than a tree sways
 #define ROAD_MARGIN					5.0f
 #define FOOTPRINT_MARGIN		3.0f
+#define BRIDGE_RAMP_GAP			10.0f		///< ground this close under a bridge's deck is under its ends or ramps
 #define DEFAULT_ROAD_WIDTH	30.0f
 #define GRASS_ALPHAREF			0x80		///< the atlas is straight alpha cut at a half
 #define GRASS_SUN_ALPHAREF	0x40		///< and in the sun's map, a quarter: endDraw invalidates the cached states, so the next draw sets its own
@@ -224,6 +225,42 @@ namespace
 				geom.getMinorRadius() + FOOTPRINT_MARGIN, angle, range);
 		const Real r = geom.getBoundingCircleRadius() + FOOTPRINT_MARGIN;
 		return clearCapsule(grid, pos.x, pos.y, pos.x, pos.y, r, range);
+	}
+
+	/// A bridge's footprint: the box its four corners make, FOOTPRINT_MARGIN wider each way (a model need not
+	/// be centred on the line it was drawn along), cleared only where the ground comes within BRIDGE_RAMP_GAP
+	/// of the deck, which is its ends and ramps resting on it.  A valley floor far under the span keeps its cover.
+	void clearBridge(Grid &grid, Bridge *bridge)
+	{
+		BridgeInfo info;
+		bridge->getBridgeInfo(&info);
+		const Real cx = (info.fromLeft.x + info.fromRight.x + info.toLeft.x + info.toRight.x) * 0.25f;
+		const Real cy = (info.fromLeft.y + info.fromRight.y + info.toLeft.y + info.toRight.y) * 0.25f;
+		const Real alongX = (info.toLeft.x + info.toRight.x - info.fromLeft.x - info.fromRight.x) * 0.5f;
+		const Real alongY = (info.toLeft.y + info.toRight.y - info.fromLeft.y - info.fromRight.y) * 0.5f;
+		const Real acrossX = info.fromLeft.x - info.fromRight.x, acrossY = info.fromLeft.y - info.fromRight.y;
+		const Real length = sqrtf(alongX * alongX + alongY * alongY);
+		const Real width = sqrtf(acrossX * acrossX + acrossY * acrossY);
+		if (length <= 0.0f || width <= 0.0f || TheTerrainLogic == NULL) {
+			return;
+		}
+		const Real c = alongX / length, s = alongY / length;
+		const Real halfX = length * 0.5f + FOOTPRINT_MARGIN, halfY = width * 0.5f + FOOTPRINT_MARGIN;
+		const Real ex = fabsf(c) * halfX + fabsf(s) * halfY, ey = fabsf(s) * halfX + fabsf(c) * halfY;
+		const Range r = cellRange(grid, cx - ex, cy - ey, cx + ex, cy + ey);
+		for (Int j = r.loY; j <= r.hiY; ++j) {
+			for (Int i = r.loX; i <= r.hiX; ++i) {
+				Coord3D at;
+				at.x = grid.originX + (i + 0.5f) * grid.cellSize;
+				at.y = grid.originY + (j + 0.5f) * grid.cellSize;
+				at.z = 0.0f;
+				const Real u = (at.x - cx) * c + (at.y - cy) * s, v = -(at.x - cx) * s + (at.y - cy) * c;
+				if (fabsf(u) <= halfX && fabsf(v) <= halfY
+						&& bridge->getBridgeHeight(&at, NULL) - TheTerrainLogic->getGroundHeight(at.x, at.y) <= BRIDGE_RAMP_GAP) {
+					clearCell(grid, i, j);
+				}
+			}
+		}
 	}
 
 	/// W3DTreeBuffer::doLighting without the vertex colour: the map's terrain lights on one normal.
@@ -799,7 +836,7 @@ void W3DGrassBuffer::logCounts(void)
 
 //-------------------------------------------------------------------------------------------------
 /** The map's own roads, by the pairs of points W3DRoadBuffer::addMapObjects reads, the structures
-	it places, and its bridges as the logic laid them out. */
+	it places, and the ground under its bridges' ends and ramps (clearBridge). */
 //-------------------------------------------------------------------------------------------------
 void W3DGrassBuffer::clearRoadsAndMapStructures(void)
 {
@@ -827,11 +864,9 @@ void W3DGrassBuffer::clearRoadsAndMapStructures(void)
 			clearGeometry(grid, *obj->getLocation(), tmpl->getTemplateGeometryInfo(), obj->getAngle(), NULL);
 		}
 	}
-	// a bridge's ends rest on the ground, and tufts and stones came up through the stone of its ramps
+	// a bridge's ends and ramps rest on the ground, and tufts and stones came up through their stone
 	for (Bridge *bridge = TheTerrainLogic ? TheTerrainLogic->getFirstBridge() : NULL; bridge; bridge = bridge->getNext()) {
-		BridgeInfo info;
-		bridge->getBridgeInfo(&info);
-		clearCapsule(grid, info.from.x, info.from.y, info.to.x, info.to.y, info.bridgeWidth * 0.5f + FOOTPRINT_MARGIN);
+		clearBridge(grid, bridge);
 	}
 }
 

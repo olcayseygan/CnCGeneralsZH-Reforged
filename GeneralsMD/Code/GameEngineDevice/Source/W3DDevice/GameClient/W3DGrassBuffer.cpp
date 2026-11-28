@@ -798,8 +798,8 @@ void W3DGrassBuffer::logCounts(void)
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The map's own roads, by the pairs of points W3DRoadBuffer::addMapObjects reads, and the
-	structures it places. */
+/** The map's own roads, by the pairs of points W3DRoadBuffer::addMapObjects reads, the structures
+	it places, and its bridges as the logic laid them out. */
 //-------------------------------------------------------------------------------------------------
 void W3DGrassBuffer::clearRoadsAndMapStructures(void)
 {
@@ -826,6 +826,12 @@ void W3DGrassBuffer::clearRoadsAndMapStructures(void)
 		if (tmpl && tmpl->isKindOf(KINDOF_STRUCTURE)) {
 			clearGeometry(grid, *obj->getLocation(), tmpl->getTemplateGeometryInfo(), obj->getAngle(), NULL);
 		}
+	}
+	// a bridge's ends rest on the ground, and tufts and stones came up through the stone of its ramps
+	for (Bridge *bridge = TheTerrainLogic ? TheTerrainLogic->getFirstBridge() : NULL; bridge; bridge = bridge->getNext()) {
+		BridgeInfo info;
+		bridge->getBridgeInfo(&info);
+		clearCapsule(grid, info.from.x, info.from.y, info.to.x, info.to.y, info.bridgeWidth * 0.5f + FOOTPRINT_MARGIN);
 	}
 }
 

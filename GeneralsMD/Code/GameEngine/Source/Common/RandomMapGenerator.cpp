@@ -876,6 +876,9 @@ static const RMGTextureSheet theTextureSheets[] =
 	{ "SandLargeType3Light", 36, 6 },	{ "DirtType3", 4, 2 },				{ "DirtMediumType15Snow", 16, 4 },
 	{ "GrassLargeType1Snow", 36, 6 },	{ "GrassMediumType21", 16, 4 },		{ "SandMediumType13", 16, 4 },
 	{ "SandMediumType9Snow", 16, 4 },	{ "SnowType6", 16, 4 },
+	// the Art of Defense map's own (theAodGrounds)
+	{ "GrassMediumType14", 16, 4 },		{ "GrassMediumType19", 16, 4 },		{ "GrassMediumType2", 16, 4 },
+	{ "DirtMediumType11", 16, 4 },		{ "CliffMediumType6snow", 16, 4 },
 };
 
 static void rmgTextureSheet( const char *name, Int& tiles, Int& width )
@@ -11705,13 +11708,71 @@ static RMGAodShape rmgAodShape( Int seed, Int players )
 	return shape;
 }
 
+/* The Art of Defense map's ground, in RMGTerrainClass order: the plateau, its patches, the lane floor (and the
+	worn ground round a start), the walls and the rim. The GroundFoliage option grows what a texture's Terrain.ini
+	class says (W3DGrassBuffer's kindOf and bareOf), and the retail classes are not what the names say: the
+	biomes' GrassType1 is RESIDENTIAL, read as pavement, so the temperate plateau grew nothing, while its
+	DirtType1 is FIELD and grew a meadow on the lane floor; the desert's floor was BEACH_PARK, thin grass; the
+	steppe grew no grass at all; and winter's walls were SNOW_RUGGED, where snowy firs stand on any cliff,
+	so firs stood up out of every trench wall. Each row here is chosen by its class:
+	- temperate: GrassMediumType14 (GRASS_ACCENT, full tufts, the old grass's dark green), sand patches, the
+	  floor DirtType2 (RESIDENTIAL: nothing grows), RocksType1.
+	- desert: its sands as before, the floor SandLargeType1 (read as sand by name: pebbles and the odd scrub,
+	  the old floor's grey tan), RocksType3.
+	- winter: snow, patches of frosted GrassMediumType19 (GRASS_ACCENT: tufts through the snow), the floor deep
+	  snow, the walls CliffMediumType6snow (MOUNTAIN_RUGGED: bare rock under snow, no firs).
+	- steppe: DirtMediumType11 (BEACH_PARK: thin tufts on golden ground), patches of straw GrassMediumType2
+	  (GRASS_ACCENT, full tufts), the floor DirtType2, RocksType1.
+	The light, trees, rocks and road stay the biome's. */
+struct RMGAodGround
+{
+	const char *m_textures[RMG_TERRAIN_COUNT];
+	UnsignedByte m_previewColours[RMG_TERRAIN_COUNT][3];
+};
+
+static const RMGAodGround theAodGrounds[RMG_BIOME_COUNT] =
+{
+	{ { "GrassMediumType14", "SandLargeType1", "DirtType2", "RocksType1" },
+		{ { 80, 108, 69 }, { 190, 176, 130 }, { 122, 88, 58 }, { 118, 118, 112 } } },
+	{ { "SandLargeType2", "SandType3wet", "SandLargeType1", "RocksType3" },
+		{ { 214, 190, 140 }, { 168, 138, 88 }, { 177, 155, 132 }, { 140, 132, 118 } } },
+	{ { "SnowType1", "GrassMediumType19", "SnowLargeType1", "CliffMediumType6snow" },
+		{ { 222, 226, 230 }, { 142, 148, 137 }, { 244, 246, 250 }, { 190, 188, 175 } } },
+	{ { "DirtMediumType11", "GrassMediumType2", "DirtType2", "RocksType1" },
+		{ { 204, 177, 125 }, { 142, 146, 105 }, { 150, 96, 60 }, { 118, 118, 112 } } },
+};
+
+/// The biome an Art of Defense map of this theme wears: theBiomes[theme] on theAodGrounds.
+static const RMGBiome *rmgAodBiome( Int theme )
+{
+	struct Table
+	{
+		RMGBiome m_biomes[RMG_BIOME_COUNT];
+		Table()
+		{
+			for( Int i = 0; i < RMG_BIOME_COUNT; i++ )
+			{
+				m_biomes[i] = theBiomes[i];
+				for( Int k = 0; k < RMG_TERRAIN_COUNT; k++ )
+				{
+					m_biomes[i].m_textures[k] = theAodGrounds[i].m_textures[k];
+					for( Int c = 0; c < 3; c++ )
+						m_biomes[i].m_previewColours[k][c] = theAodGrounds[i].m_previewColours[k][c];
+				}
+			}
+		}
+	};
+	static const Table table;	// built once, thread-safe as a function's static
+	return &table.m_biomes[theme];
+}
+
 void RMGLayout::buildAod( void )
 {
 	m_style = NULL;
 	m_styleScale = 1.0f;
 	m_skeleton = FALSE;
 	m_type = &theMapTypes[RMG_MAP_PLAINS];
-	m_biome = &theBiomes[rmgBiomeFor( m_settings.m_seed )];
+	m_biome = rmgAodBiome( rmgBiomeFor( m_settings.m_seed ) );
 	m_timeOfDay = rmgTimeOfDayFor( m_settings.m_seed );
 	m_snowy = rmgSnowsOn( m_settings.m_seed );
 	const UnsignedInt seed = (UnsignedInt)m_settings.m_seed;

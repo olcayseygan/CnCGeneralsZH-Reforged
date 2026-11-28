@@ -32910,6 +32910,38 @@ TEST(aod_variants_sheet_dump)
 	RandomMapGenerator::setAodFamilyForTests( -1 );
 }
 
+/** GroundFoliage grows what a texture's Terrain.ini class says, so an AOD map lays its own grounds (theAodGrounds):
+	never the biomes' GrassType1 (RESIDENTIAL, nothing grows), DirtType1 (FIELD, a meadow on the lane floor),
+	DirtMediumType3 (BEACH_PARK, grass on the desert's floor) or RocksMediumType1Snow (SNOW_RUGGED, firs on the
+	trench walls). Seeds 5 temperate, 3 desert, 17 winter, 12 steppe. */
+TEST(an_aod_map_lays_grounds_the_foliage_reads_by_class)
+{
+	CHECK( bootOnce() );
+	struct Case { Int seed, seats; const char *grounds[4]; };
+	static const Case theCases[] =
+	{
+		{ 5, 1, { "GrassMediumType14", "SandLargeType1", "DirtType2", "RocksType1" } },
+		{ 3, 2, { "SandLargeType2", "SandType3wet", "SandLargeType1", "RocksType3" } },
+		{ 17, 4, { "SnowType1", "GrassMediumType19", "SnowLargeType1", "CliffMediumType6snow" } },
+		{ 12, 1, { "DirtMediumType11", "GrassMediumType2", "DirtType2", "RocksType1" } },
+	};
+	static const char *const theRetired[] = { "GrassType1", "DirtType1", "DirtMediumType3", "RocksMediumType1Snow" };
+	for( Int c = 0; c < (Int)( sizeof( theCases ) / sizeof( theCases[0] ) ); c++ )
+	{
+		RandomMapSettings settings;
+		settings.m_seed = theCases[c].seed;
+		settings.m_numPlayers = theCases[c].seats;
+		settings.m_style = RandomMapGenerator::styleNamed( "aod" );
+		std::vector<char> bytes;
+		RandomMapGenerator::generate( settings, bytes );
+		const std::string map( bytes.begin(), bytes.end() );
+		for( Int k = 0; k < 4; k++ )
+			CHECK( map.find( theCases[c].grounds[k] ) != std::string::npos );
+		for( Int k = 0; k < 4; k++ )
+			CHECK( map.find( theRetired[k] ) == std::string::npos );
+	}
+}
+
 /** Not a check: with ZH_AOD_MIXRATE set, how often a lane stays the family it was drawn, at one to six seats over
 	100 seeds each: the mixed lane forced, then the seed alone (how many drew mixed and how many of those kept it);
 	ZH_AOD_MIXRATE=all forces every family in turn as well. The rate item 2 of 2026-11-28 was argued with. */

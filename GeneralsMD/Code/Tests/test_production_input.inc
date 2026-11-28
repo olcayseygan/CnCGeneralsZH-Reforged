@@ -181,6 +181,25 @@ TEST(production_cancel_reusing_a_button_clears_disabled_cancellation)
 	CHECK(f.count.right == 0);
 }
 
+/* Todo 524: Options' Accept right after a pick from the HUD Layout combo destroyed the box while it was
+   still the lone window, and the rebuilt shell and command bar took their windows from the same pool:
+   the lone pointer could name a live full-screen window, which then got the first look at every press,
+   and the world took none.  Destroying the lone window has to let go of it. */
+TEST(destroying_the_lone_window_lets_the_world_have_the_next_click)
+{
+	CHECK(bootOnce());
+	ProductionButtonFixture f;
+	GameWindow *combo = f.windows.winCreate(NULL, WIN_STATUS_ENABLED, 300, 300, 100, 20, NULL);
+	f.windows.winSetLoneWindow(combo);
+	CHECK(f.windows.winGetLoneWindow() == combo);
+	f.windows.winDestroy(combo);
+	CHECK(f.windows.winGetLoneWindow() == NULL);
+	f.windows.update();		// the destroy pass frees it
+	ICoord2D world = {600, 600};
+	CHECK(f.windows.winProcessMouseEvent(GWM_LEFT_DOWN, &world, NULL) != WIN_INPUT_USED);
+	CHECK(f.windows.winProcessMouseEvent(GWM_LEFT_UP, &world, NULL) != WIN_INPUT_USED);
+}
+
 TEST(production_cancel_disabled_button_release_outside_does_not_create_world_click)
 {
 	CHECK(bootOnce());

@@ -69,10 +69,12 @@ enum
 		 to AOD_WAVE_MOST, where nothing overflows (test_gameengine aod_wave_formulas_*). */
 	AOD_GROWTH_WAVES = 20,
 	AOD_POINTS_MOST = 266,				///< what a wave's points level off at: 166 at wave 20, 216 at 30, 241 at 50, 254 at 100
-	AOD_STRENGTH_PER_WAVE = 8,		///< health percent d waves past AOD_GROWTH_WAVES: 100 + 8d + d*d/8, 192 at 30, 452 at 50
-	AOD_STRENGTH_SQUARE_DIVISOR = 8,
+	AOD_STRENGTH_GROWTH = 111,		///< percent each wave past AOD_GROWTH_WAVES keeps of the last one's health: 277% at 30, 777% at 40, 2197% at 50
+	AOD_STRENGTH_MOST = 1000000,	///< and the most it grows to, near wave 108
 	AOD_PAY_PER_WAVE = 4,					///< pay percent d waves past it: 100 + 4d, 140 at 30, 220 at 50
-	AOD_WAVE_MOST = 1000,					///< the wave the formulas stop growing at (strength 127990%, a boss 575955%)
+	AOD_WAVE_MOST = 1000,					///< the wave the formulas stop growing at
+	AOD_BOSS_BASE = 200,					///< the boss's health percent of an Overlord: 200 + 15 a wave, 275 at wave 5, 500 at 20
+	AOD_BOSS_PER_WAVE = 15,
 	AOD_REFERENCE_WAVES = 100,		///< a -aodreference run (a dev aid) stops once this many are seen off; batches show where each side falls well before
 	AOD_LIVES = 20,							///< leaks the seats can take together, for every seat
 	AOD_BOSS_EVERY = 5,					///< every fifth wave brings a boss at its head
@@ -124,6 +126,8 @@ extern Int Aod_unitHealthPercent( Int wave, Bool boss );
 extern Int Aod_wavePayPercent( Int wave );
 /// An amount of money a wave pays, scaled by Aod_wavePayPercent.
 extern Int Aod_wavePay( Int wave, Int amount );
+/// What a kill pays on a map of that many lanes, percent of AOD_KILL_PAY_PER_POINT's.
+extern Int Aod_killPayPercent( Int lanes );
 /// The points wave (1 on) is worth on one lane; every lane gets the same wave.
 extern Int Aod_wavePoints( Int wave );
 /// A kind's weight in that wave's draw: even early, leaning to the dearer kinds as the waves go on.

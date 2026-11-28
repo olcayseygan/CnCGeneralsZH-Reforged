@@ -33247,9 +33247,15 @@ TEST(aod_waves_grow_mix_their_kinds_and_bring_a_boss_every_fifth)
 	CHECK_EQ( Aod_kindWeight( dear, 3 ), Aod_kindWeight( cheap, 3 ) );
 	CHECK( Aod_kindWeight( dear, 10 ) > 5 * Aod_kindWeight( cheap, 10 ) );
 	CHECK( Aod_kindWeight( dear, 20 ) * Aod_kindWeight( cheap, 10 ) > Aod_kindWeight( dear, 10 ) * Aod_kindWeight( cheap, 20 ) );
-	// every boss sturdier than the last: 150% of an Overlord on wave 5, 450% on wave 20
-	CHECK_EQ( Aod_bossHealthPercent( 5 ), 150 );
-	CHECK_EQ( Aod_bossHealthPercent( 20 ), 450 );
+	// every boss sturdier than the last: 275% of an Overlord on wave 5, 500% on wave 20
+	CHECK_EQ( Aod_bossHealthPercent( 5 ), 275 );
+	CHECK_EQ( Aod_bossHealthPercent( 20 ), 500 );
+	// a kill pays more where fewer lanes share the map, never less than the plain pay
+	CHECK_EQ( Aod_killPayPercent( 1 ), 180 );
+	CHECK_EQ( Aod_killPayPercent( 2 ), 190 );
+	CHECK_EQ( Aod_killPayPercent( 4 ), 100 );
+	for( Int lanes = 1; lanes <= AOD_LANES_MOST; lanes++ )
+		CHECK( Aod_killPayPercent( lanes ) >= 100 && ( lanes < 3 || Aod_killPayPercent( lanes ) <= Aod_killPayPercent( lanes - 1 ) ) );
 	CHECK( Aod_bossHealthPercent( 10 ) > Aod_bossHealthPercent( 5 ) && Aod_bossHealthPercent( 15 ) > Aod_bossHealthPercent( 10 ) );
 	// the money: a kill pays about what the unit costs to build (a Paladin, 9 points, 900), and the start covers waves 1 to 3
 	CHECK_EQ( AOD_KILL_PAY_PER_POINT * 9, 900 );
@@ -33263,22 +33269,32 @@ TEST(aod_wave_formulas_keep_growing_in_range_past_wave_twenty)
 	for( Int wave = 1; wave <= AOD_GROWTH_WAVES; wave++ )
 	{
 		CHECK_EQ( Aod_wavePoints( wave ), 6 + 3 * wave + wave * wave / 4 );
-		CHECK_EQ( Aod_bossHealthPercent( wave ), 50 + 20 * wave );
+		CHECK_EQ( Aod_bossHealthPercent( wave ), AOD_BOSS_BASE + AOD_BOSS_PER_WAVE * wave );
 		CHECK_EQ( Aod_waveStrengthPercent( wave ), 100 );
 		CHECK_EQ( Aod_unitHealthPercent( wave, FALSE ), 100 );
 		CHECK_EQ( Aod_wavePayPercent( wave ), 100 );
 		CHECK_EQ( Aod_wavePay( wave, 900 ), 900 );
 	}
 	/* past it the pay grows clearly slower than the health, by a steady step against a growing one, so the gap widens
-		 every wave and no defence keeps pace for good */
+		 every wave and no defence keeps pace for good; the health grows by AOD_STRENGTH_GROWTH percent a wave on the last
+		 (within the rounding down of each step) until it reaches AOD_STRENGTH_MOST and holds */
+	Int capped = 0;
 	for( Int wave = AOD_GROWTH_WAVES + 1; wave < 500; wave++ )
 	{
 		CHECK( Aod_wavePayPercent( wave ) > 100 && Aod_wavePayPercent( wave ) < Aod_waveStrengthPercent( wave ) );
 		CHECK( Aod_wavePayPercent( wave + 1 ) - Aod_wavePayPercent( wave ) == AOD_PAY_PER_WAVE );
-		CHECK( Aod_waveStrengthPercent( wave + 1 ) - Aod_waveStrengthPercent( wave ) >= Aod_waveStrengthPercent( wave ) - Aod_waveStrengthPercent( wave - 1 ) );
-		CHECK( ( Aod_waveStrengthPercent( wave + 1 ) - 100 ) * ( Aod_wavePayPercent( wave ) - 100 ) >= ( Aod_waveStrengthPercent( wave ) - 100 ) * ( Aod_wavePayPercent( wave + 1 ) - 100 ) );
 		CHECK_EQ( Aod_wavePay( wave, 1000 ), 10 * Aod_wavePayPercent( wave ) );
+		if( Aod_waveStrengthPercent( wave - 1 ) >= AOD_STRENGTH_MOST )
+		{
+			CHECK_EQ( Aod_waveStrengthPercent( wave ), Aod_waveStrengthPercent( wave - 1 ) );
+			capped = capped == 0 ? wave : capped;
+			continue;
+		}
+		CHECK_EQ( Aod_waveStrengthPercent( wave ), Aod_waveStrengthPercent( wave - 1 ) * AOD_STRENGTH_GROWTH / 100 );
+		if( Aod_waveStrengthPercent( wave ) < AOD_STRENGTH_MOST )
+			CHECK( ( Aod_waveStrengthPercent( wave + 1 ) - 100 ) * ( Aod_wavePayPercent( wave ) - 100 ) >= ( Aod_waveStrengthPercent( wave ) - 100 ) * ( Aod_wavePayPercent( wave + 1 ) - 100 ) );
 	}
+	CHECK( capped > 100 && capped < 120 );
 	CHECK( 2 * ( Aod_wavePayPercent( 40 ) - 100 ) < Aod_waveStrengthPercent( 40 ) - 100 );
 	// past it every formula grows or holds, never shrinks, and stays in range; the points level off under the cap
 	for( Int wave = 1; wave < 500; wave++ )
@@ -33286,7 +33302,7 @@ TEST(aod_wave_formulas_keep_growing_in_range_past_wave_twenty)
 		CHECK( Aod_wavePoints( wave + 1 ) >= Aod_wavePoints( wave ) );
 		CHECK( Aod_wavePoints( wave ) > 0 && Aod_wavePoints( wave ) <= AOD_POINTS_MOST );
 		CHECK( Aod_waveStrengthPercent( wave + 1 ) >= Aod_waveStrengthPercent( wave ) );
-		CHECK( Aod_bossHealthPercent( wave + 1 ) > Aod_bossHealthPercent( wave ) );
+		CHECK( Aod_bossHealthPercent( wave + 1 ) > Aod_bossHealthPercent( wave ) || Aod_waveStrengthPercent( wave ) >= AOD_STRENGTH_MOST );
 		CHECK( Aod_waveRank( wave + 1 ) >= Aod_waveRank( wave ) && Aod_waveRank( wave ) <= LEVEL_HEROIC );
 		CHECK( Aod_isBossWave( wave ) == ( wave % AOD_BOSS_EVERY == 0 ) );
 		CHECK( Aod_wavePay( wave + 1, 900 ) >= Aod_wavePay( wave, 900 ) );
@@ -33298,22 +33314,24 @@ TEST(aod_wave_formulas_keep_growing_in_range_past_wave_twenty)
 	CHECK_EQ( Aod_wavePoints( 30 ), 216 );
 	CHECK_EQ( Aod_wavePoints( 50 ), 241 );
 	CHECK_EQ( Aod_wavePoints( 100 ), 254 );
-	CHECK_EQ( Aod_waveStrengthPercent( 30 ), 192 );
-	CHECK_EQ( Aod_waveStrengthPercent( 50 ), 452 );
-	CHECK_EQ( Aod_waveStrengthPercent( 100 ), 1540 );
+	CHECK_EQ( Aod_waveStrengthPercent( 25 ), 166 );
+	CHECK_EQ( Aod_waveStrengthPercent( 30 ), 277 );
+	CHECK_EQ( Aod_waveStrengthPercent( 40 ), 777 );
+	CHECK_EQ( Aod_waveStrengthPercent( 50 ), 2197 );
+	CHECK_EQ( Aod_waveStrengthPercent( 100 ), 404719 );
 	CHECK_EQ( Aod_wavePayPercent( 30 ), 140 );
 	CHECK_EQ( Aod_wavePayPercent( 50 ), 220 );
 	CHECK_EQ( Aod_wavePayPercent( 100 ), 420 );
-	CHECK_EQ( Aod_bossHealthPercent( 30 ), 864 );
-	CHECK_EQ( Aod_bossHealthPercent( 100 ), 6930 );
+	CHECK_EQ( Aod_bossHealthPercent( 30 ), 1385 );
+	CHECK_EQ( Aod_bossHealthPercent( 100 ), 2023595 );
 	// at the formulas' last wave nothing a wave pays or a boss's health overflows: the dearest pay a wave carries
 	// is the boss kill, a catch-up stipend and a clean bonus, each at AOD_POINTS_MOST; every wave from there to 9999
 	// and past it reads the same
 	const Int most = AOD_WAVE_MOST;
 	CHECK( Aod_wavePay( most, AOD_KILL_PAY_PER_POINT * ( 4 * AOD_POINTS_MOST / 10 ) ) > 0 );
 	CHECK( Aod_wavePay( most, AOD_STIPEND + AOD_CATCHUP_PER_POINT * AOD_POINTS_MOST ) > 0 );
-	CHECK( Aod_bossHealthPercent( most ) > Aod_bossHealthPercent( most - 1 ) );
-	CHECK( Aod_bossHealthPercent( most ) > 0 && Aod_bossHealthPercent( most ) / 450 == Aod_waveStrengthPercent( most ) / 100 );
+	CHECK( Aod_bossHealthPercent( most ) >= Aod_bossHealthPercent( most - 1 ) );
+	CHECK( Aod_bossHealthPercent( most ) > 0 && Aod_bossHealthPercent( most ) / ( AOD_BOSS_BASE + AOD_BOSS_PER_WAVE * AOD_GROWTH_WAVES ) == Aod_waveStrengthPercent( most ) / 100 );
 	CHECK_EQ( Aod_wavePoints( 9999 ), Aod_wavePoints( most ) );
 	CHECK_EQ( Aod_bossHealthPercent( 9999 ), Aod_bossHealthPercent( most ) );
 	CHECK_EQ( Aod_wavePay( 9999, 900 ), Aod_wavePay( most, 900 ) );

@@ -953,6 +953,8 @@ static void startPressed(void)
 	{
 		if (skirmishApocalypse)
 			FitApocalypseRoom(TheSkirmishGameInfo, APOCALYPSE_SKIRMISH_SEATS);	// a restaged map clears the start spots; the seats keep 1..n
+		if (skirmishAod)
+			FitAodRoom(TheSkirmishGameInfo, AOD_SKIRMISH_SEATS);	// the same: lane n is start n's
 		skirmishPositionStartSpots();
 		skirmishUpdateSlotList();
 	}

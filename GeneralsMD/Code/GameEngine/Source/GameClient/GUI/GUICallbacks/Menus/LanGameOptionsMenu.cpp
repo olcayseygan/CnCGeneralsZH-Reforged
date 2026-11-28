@@ -1963,6 +1963,8 @@ void PostToLanGameOptions( PostToLanGameType post )
 				FitApocalypseRoom(game);
 			else if (s_directStrike)
 				FitDirectStrikeRoom(game);
+			else if (s_aod)
+				FitAodRoom(game);		// the same: lane n is start n's
 
 			TheLAN->RequestGameOptions(GenerateGameOptionsString(), true);
 			break;

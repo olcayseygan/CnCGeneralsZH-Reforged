@@ -1969,6 +1969,7 @@ Bool FitAodRoom(GameInfo *game, Int seats)
 {
 	// humans only (the owner, 2026-11-28): a computer seat opens, a seat past the room's closes
 	Bool changed = FALSE;
+	Int nextStart = 0;
 	for (Int i = 0; i < MAX_SLOTS; ++i)
 	{
 		GameSlot *slot = game->getSlot(i);
@@ -1980,7 +1981,28 @@ Bool FitAodRoom(GameInfo *game, Int seats)
 			slot->setState(fit);
 			changed = TRUE;
 		}
+		/* The seats stand on starts 1..n in seat order.  Lane n is start n's (AodDirector::seatOfLane) and the map
+			 has one start more, the waves': a seat left to the random draw stood there half the time, and its lane
+			 paid nobody, neither the start money's stipends nor its kills. */
+		const Bool seated = slot->isOccupied() && slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER;
+		const Int start = seated ? nextStart++ : -1;
+		if (slot->getStartPos() != start)
+		{
+			slot->setStartPos(start);
+			changed = TRUE;
+		}
 	}
+	/* The rules the room hides (FitLobbyRoomMap) go to their plain values: the waves come on the director's clock,
+		 the map has no piles or tech, the seed picks the hour, and the director pays its own start money.  The
+		 starting cash is left alone; the director takes it back at the first frame. */
+	if (game->getSuperweaponRestriction() != 0) { game->setSuperweaponRestriction(0); changed = TRUE; }
+	if (game->getIncomeSharing() != INCOME_SHARING_OFF) { game->setIncomeSharing(INCOME_SHARING_OFF); changed = TRUE; }
+	if (game->getPeaceTime() != 0) { game->setPeaceTime(0); changed = TRUE; }
+	if (game->getSupplyPileLimit() != 0) { game->setSupplyPileLimit(0); changed = TRUE; }
+	if (game->getTechRespawn() != 0) { game->setTechRespawn(0); changed = TRUE; }
+	if (game->getUnitLimit()) { game->setUnitLimit(FALSE); changed = TRUE; }
+	if (game->getProRules()) { game->setProRules(FALSE); changed = TRUE; }
+	if (game->getDayNight()) { game->setDayNight(FALSE); changed = TRUE; }
 	return changed;
 }
 
@@ -3738,7 +3760,7 @@ namespace
 			subtitle.concat(UIStyle::HEADER_JOINER);
 			subtitle.concat(TheGameText->fetch("GUI:GameModeApocalypseSeats"));
 		}
-		else if (md)
+		else if (md && !IsAodMap(theRoomGame->getMap()))	// the Art of Defense title names the mode already
 			subtitle = md->m_displayName;
 		if (!apocalypse)
 		{
@@ -3899,7 +3921,8 @@ namespace
 			theRoomMapName->winGetScreenPosition(&x, &y);
 			theRoomMapName->winGetSize(&w, &h);
 			UnicodeString players;
-			players.format(TheGameText->fetch("GUI:RoomMapPlayers").str(), md->m_numPlayers);
+			// an Art of Defense map has one start more than it seats, the waves' own
+			players.format(TheGameText->fetch("GUI:RoomMapPlayers").str(), IsAodMap(theRoomGame->getMap()) ? max(1, (Int)md->m_numPlayers - 1) : (Int)md->m_numPlayers);
 			DisplayString *s = roomText(TEXT_MAP, players, UIStyle::menuFont(UIStyle::MENU_TEXT_HINT));
 			Int sw, sh;
 			s->getSize(&sw, &sh);
@@ -4475,6 +4498,13 @@ void FitLobbyRoomMap(GameWindow *mapWindow, const MapMetaData *map)
 			theRoomSelectMap->winHide(TRUE);
 		if (theRoomPresets && !theRoomPresets->winIsHidden())
 			theRoomPresets->winHide(TRUE);
+		// and the rules the mode sets itself (FitAodRoom pins them, the director pays its own money): game
+		// speed is left, with the online room's Record Stats and Original Armies
+		static const char *const pinned[] = { "StartingCashLabel", "ComboBoxStartingCash", "LabelSuperweapons", "ComboBoxSuperweapons",
+			"LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit",
+			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "CheckBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight" };
+		for (Int i = 0; theRoomLayout != NULL && i < (Int)ARRAY_SIZE(pinned); ++i)
+			roomPark(roomWindow(theRoomLayout, pinned[i]));
 	}
 }
 

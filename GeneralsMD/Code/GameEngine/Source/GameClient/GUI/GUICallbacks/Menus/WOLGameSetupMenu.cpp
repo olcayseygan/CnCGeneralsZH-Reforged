@@ -1139,6 +1139,7 @@ static Bool fitRandomMapToRoom(GameSpyStagingRoom *game)
 	{
 		changed = FitAodRoom(game);
 		changed = FitRandomMapToRoom(game) || changed;
+		changed = FitAodRoom(game) || changed;		// a new map cleared the start spots; lane n is start n's
 	}
 	else
 		changed = FitRandomMapToRoom(game);

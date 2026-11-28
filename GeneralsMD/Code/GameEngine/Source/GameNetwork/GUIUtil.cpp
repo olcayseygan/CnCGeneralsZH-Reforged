@@ -3905,7 +3905,7 @@ namespace
 			s->getSize(&sw, &sh);
 			s->draw(x, y + h + roomPx(2), UIStyle::MUTED, GameMakeColor(0, 0, 0, 160));
 		}
-		if (theRoomSelectMap && theRoomSelectMap->winIsHidden() && !apocalypse && !theSeatsUnderPicker)
+		if (theRoomSelectMap && theRoomSelectMap->winIsHidden() && !apocalypse && !theSeatsUnderPicker && !IsAodMap(theRoomGame->getMap()))
 		{
 			Int x, y, w, h;
 			theRoomSelectMap->winGetScreenPosition(&x, &y);
@@ -4068,6 +4068,9 @@ namespace
 			 nothing could open it again: its row was parked and the walker's picks on it went nowhere. */
 		if (IsApocalypseMap(theRoomGame->getMap()))
 			count = min(theRoomRowCount, apocRoomSeats());
+		// an Art of Defense map counts the waves' start among its players: the room lists its own seats only
+		if (IsAodMap(theRoomGame->getMap()))
+			count = min(theRoomRowCount, theRoomKind == ROOM_SKIRMISH ? (Int)AOD_SKIRMISH_SEATS : (Int)AOD_SEATS);
 		Bool listOpen = FALSE;
 		for (Int row = 0; row < theRoomRowCount; ++row)
 			listOpen = listOpen || roomComboOpen(theRoomRows[row].team);
@@ -4095,9 +4098,10 @@ namespace
 			seats[i].team = theRoomSortTeam[i];
 			seats[i].seated = slot && slot->isOccupied();
 		}
-		// a joiner reads who picks the map where Select Map would be (drawRoom)
-		if (theRoomSelectMap && theRoomKind != ROOM_SKIRMISH && theRoomSelectMap->winIsHidden() == theRoomGame->amIHost())
-			theRoomSelectMap->winHide(!theRoomGame->amIHost());
+		// a joiner reads who picks the map where Select Map would be (drawRoom); an Art of Defense room has none
+		const Bool aodRoom = IsAodMap(theRoomGame->getMap());
+		if (theRoomSelectMap && theRoomKind != ROOM_SKIRMISH && theRoomSelectMap->winIsHidden() != (aodRoom || !theRoomGame->amIHost()))
+			theRoomSelectMap->winHide(aodRoom || !theRoomGame->amIHost());
 		const Int height = LOBBY_SEATS_BOTTOM - LOBBY_SEATS_TOP;
 		// the skirmish room's first row is the local seat's, wherever it shows
 		const Int mostShown = theRoomBinder ? theRoomRowCount - 1 : theRoomRowCount;
@@ -4463,6 +4467,14 @@ void FitLobbyRoomMap(GameWindow *mapWindow, const MapMetaData *map)
 		// from the 324 square (they stood 2 apart, 1662 and 1660)
 		roomPlace(theRoomMapName, ROOM_COLUMN_LEFT + 348, LOBBY_SEATS_TOP, ROOM_RIGHT, LOBBY_SEATS_TOP + 64);
 		roomPlace(theRoomSelectMap, ROOM_COLUMN_LEFT + 348, LOBBY_SEATS_TOP + 278, ROOM_RIGHT, LOBBY_SEATS_TOP + 324);
+	}
+	// the Art of Defense room's map is the mode's: no Select Map, no presets to load another
+	if (theRoomGame != NULL && IsAodMap(theRoomGame->getMap()))
+	{
+		if (theRoomSelectMap && !theRoomSelectMap->winIsHidden())
+			theRoomSelectMap->winHide(TRUE);
+		if (theRoomPresets && !theRoomPresets->winIsHidden())
+			theRoomPresets->winHide(TRUE);
 	}
 }
 

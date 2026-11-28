@@ -1812,9 +1812,15 @@ void InitSkirmishGameGadgets( void )
 		GadgetStaticTextSetText( title, skirmishApocalypse ? ModeNameWithVersion( "GUI:Apocalypse", "GUI:ApocalypseVersion" )
 			: skirmishAod ? TheGameText->fetch( "GUI:RandomMapAod" ) : TheGameText->fetch( "GUI:Skirmish" ) );	// "Art of Defense (Work in Progress)"
 	if ( buttonSelectMap )
+	{
 		buttonSelectMap->winEnable( !skirmishApocalypse && !skirmishAod );
+		buttonSelectMap->winHide( skirmishAod );	// as the presets below
+	}
 	if ( GameWindow *presets = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, buttonPresetsID ) )
+	{
 		presets->winEnable( !skirmishApocalypse && !skirmishAod );
+		presets->winHide( skirmishAod );	// FitLobbyRoomMap hides it in the AOD room; a classic room shows it again
+	}
 	textEntryMapDisplay =TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, textEntryMapDisplayID );
 	DEBUG_ASSERTCRASH(textEntryMapDisplay, ("Could not find the textEntryMapDisplay"));
 	buttonReset = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, buttonResetID );

@@ -1941,8 +1941,7 @@ void InitSkirmishGameGadgets( void )
 	InitLobbySeatVisuals( parentSkirmishGameOptions, "SkirmishGameOptionsMenu.wnd" );
 	captureSeatRows();
 	bindSeatRows();
-	// a Direct Strike lobby reads the seats by the layout's rows, so only the classic room sorts them
-	SetLobbyRoomClassic( !skirmishDirectStrike );
+	// a Direct Strike room's six seats all have their rows, one to one; only a classic room binds rows to seats
 	SetLobbyRowBinder( skirmishDirectStrike ? NULL : bindSkirmishSeats );
 	SnapLobbyRulesLists( parentSkirmishGameOptions, "SkirmishGameOptionsMenu.wnd" );
 
@@ -1979,8 +1978,6 @@ void skirmishUpdateSlotList( void )
 		UpdateHandicapComboBoxes( TheSkirmishGameInfo, comboBoxHandicap, comboBoxTeam );
 		UpdateLobbySeatVisuals( TheSkirmishGameInfo );
 		updateMapStartSpots(TheSkirmishGameInfo, buttonMapStartPosition, FALSE);
-		if (skirmishDirectStrike)
-			LayoutDirectStrikeRoom(parentSkirmishGameOptions, "SkirmishGameOptionsMenu.wnd", TheSkirmishGameInfo);
 		// the player's own seat and no more; the scroll stays on the first page (seatScrollMax)
 		if (skirmishApocalypse)
 			HideLobbySeatRowsFrom(parentSkirmishGameOptions, "SkirmishGameOptionsMenu.wnd", APOCALYPSE_SKIRMISH_SEATS);
@@ -2060,9 +2057,6 @@ void updateSkirmishGameOptions( void )
 			GadgetComboBoxSetSelectedPos(comboBoxPlayer[i], 0);
 		}
 	}
-	if (skirmishDirectStrike)
-		LayoutDirectStrikeRoom(parentSkirmishGameOptions, layoutFilename, TheSkirmishGameInfo);
-
   if ( comboBoxSuperweapons )
     UpdateSuperweaponComboBox( comboBoxSuperweapons, TheSkirmishGameInfo, TRUE );
   if ( checkBoxUnitLimit )
@@ -2616,7 +2610,7 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 					{
 						if (controlID == buttonMapStartPositionID[i] && IsDirectStrikeMap(TheSkirmishGameInfo->getMap()))
 						{
-							// a Direct Strike seat card pressed this spot (DirectStrikeLobby.cpp): the player sits there
+							// a Direct Strike seat: this spot, an open seat's row or a team's head (GUIUtil.cpp's dsMoveTo)
 							handleStartPositionSelection(TheSkirmishGameInfo->getLocalSlotNum(), i);
 							skirmishUpdateSlotList();
 							sandboxOk = FALSE;

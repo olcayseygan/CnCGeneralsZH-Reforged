@@ -59,7 +59,8 @@
 #include "GameNetwork/LANAPICallbacks.h" // for acceptTrueColor, etc
 #include "GameClient/ChallengeGenerals.h"
 #include "GameClient/DirectStrikeLayout.h"
-#include "GameClient/DirectStrikeLobby.h"
+#include "GameNetwork/LANGameInfo.h"
+#include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameClient/DirectStrikeTheme.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/FactionPicker.h"
@@ -1909,12 +1910,6 @@ Bool FitDirectStrikeRoom(GameInfo *game)
 	return changed;
 }
 
-void LayoutDirectStrikeRoom(GameWindow *parent, const char *layoutFilename, const GameInfo *game)
-{
-	SetLobbyRoomClassic(FALSE);		// the lobby reads the seats by the layout's rows
-	DirectStrikeLobby_attach(parent, layoutFilename, game);
-}
-
 // Apocalypse ---------------------------------------------------------------------------------
 
 /// a fresh map of a mode's generator style for `players`, staged and set as the room's map
@@ -2749,7 +2744,6 @@ namespace
 		GameWindow *player, *name, *persona, *army, *colour, *team, *handicap, *ping;
 	};
 	RoomKind theRoomKind = ROOM_NONE;
-	Bool theRoomClassic = TRUE;
 	GameWindow *theRoomParent = NULL;
 	GameWindow *theRoomContainer = NULL;
 	GameWindow *theRoomTitle = NULL;
@@ -2820,8 +2814,10 @@ namespace
 		// the rules' keys: RULE_WORDS a control, its label then a word a key
 		TEXT_RULES = TEXT_APOCALYPSE + APOC_COUNT,
 		RULE_CONTROLS = 24, RULE_WORDS = 6,		///< the online room's twelve rules and seven labels
+		// a Direct Strike room's TAKE SEAT on each open seat's row
+		TEXT_DS_TAKE = TEXT_RULES + RULE_CONTROLS * RULE_WORDS,
 
-		TEXT_COUNT = TEXT_RULES + RULE_CONTROLS * RULE_WORDS
+		TEXT_COUNT = TEXT_DS_TAKE + DSLOBBY_SEATS
 	};
 	DisplayString *theRoomTexts[TEXT_COUNT];
 
@@ -3230,6 +3226,150 @@ namespace
 		s->draw(centre - w / 2, middle - h / 2, color, GameMakeColor(0, 0, 0, 160));
 	}
 
+	/* The Direct Strike room is the classic one since 2026-11-28 (the owner: "like the classic rooms"), and its
+		 two rules of its own stand in the rules column as keys: the team size and Mixed (lobbyroom_layout.py's
+		 DS_TEAMS and DS_MIXED).  No menu handles either window, so they act here and draw what the game holds:
+		 the team size opens and closes seats through each seat's own box, as a click on it would, so a network
+		 room sends it as a seat change; Mixed sets the game's MX option and sends it as the rooms' own boxes do. */
+	GameWindow *theDsTeams = NULL, *theDsTeamsLabel = NULL, *theDsMixed = NULL;
+
+	Bool roomDirectStrike(void)
+	{
+		return theRoomGame != NULL && IsDirectStrikeMap(theRoomGame->getMap());
+	}
+
+	Bool roomHost(void)
+	{
+		return theRoomGame != NULL && (theRoomKind == ROOM_SKIRMISH || theRoomGame->amIHost());
+	}
+
+	/// a team's seats that are not closed
+	Int dsTeamSeats(Int team)
+	{
+		Int seatOf[DSLOBBY_SEATS], slotAt[DSLOBBY_SEATS];
+		DirectStrikeSeats(theRoomGame, seatOf, slotAt);
+		Int size = 0;
+		for (Int row = 0; row < DSLOBBY_ROWS; ++row)
+		{
+			const GameSlot *s = theRoomGame->getConstSlot(slotAt[DirectStrikeLobby_seat(team, row)]);
+			size += s != NULL && s->getState() != SLOT_CLOSED ? 1 : 0;
+		}
+		return size;
+	}
+
+	/// the team size key lit: n v n is the item n - 1, and teams of two sizes light none
+	Int dsTeamsPicked(void)
+	{
+		if (!roomDirectStrike())
+			return -1;
+		const Int a = dsTeamSeats(0), b = dsTeamSeats(1);
+		return a == b && a >= 1 ? a - 1 : -1;
+	}
+
+	/// `size` seats a team: rows past it close and rows within it open, through each seat's own box.  A seat
+	/// within keeps whoever holds it, and a human outside it stays, since closing him would be a kick.  The
+	/// room hears each pick at once and may move a computer or leave, so the seats are read again every time
+	void dsChooseSize(Int size)
+	{
+		for (Int pass = 0; pass < 2; ++pass)
+			for (Int at = 0; at < DSLOBBY_SEATS; ++at)
+			{
+				if (!roomDirectStrike())
+					return;
+				Int seatOf[DSLOBBY_SEATS], slotAt[DSLOBBY_SEATS];
+				DirectStrikeSeats(theRoomGame, seatOf, slotAt);
+				const Int slot = slotAt[at];
+				const GameSlot *s = theRoomGame->getConstSlot(slot);
+				const Int row = theSeatRow[slot];
+				GameWindow *combo = s != NULL && slot != theRoomGame->getLocalSlotNum() && row >= 0 && row < theRoomRowCount
+					? theRoomRows[row].player : NULL;
+				if (combo == NULL || !BitTest(combo->winGetStyle(), GWS_COMBO_BOX))
+					continue;
+				const Bool within = DirectStrikeLobby_row(at) < size;
+				const Int state = !within && !s->isHuman() && s->getState() != SLOT_CLOSED ? (Int)SLOT_CLOSED
+					: within && s->getState() == SLOT_CLOSED ? (Int)SLOT_OPEN : -1;
+				for (Int i = 0; state >= 0 && i < GadgetComboBoxGetLength(combo); ++i)
+					if ((Int)(intptr_t)GadgetComboBoxGetItemData(combo, i) == state)
+					{
+						GadgetComboBoxSetSelectedPos(combo, i);
+						break;
+					}
+			}
+	}
+
+	/// the host ticks Mixed: the game takes it and a network room sends its options, as its own boxes do
+	void dsSetMixed(Bool on)
+	{
+		GameInfo *game = theRoomGame;
+		if (game == NULL || game->getDirectStrikeMixed() == on)
+			return;
+		game->setDirectStrikeMixed(on);
+		DEBUG_LOG(("Direct Strike room: mixed %d\n", (Int)on));
+		if (theRoomKind == ROOM_SKIRMISH)
+			return;
+		game->resetAccepted();
+		if (theRoomKind == ROOM_LAN)
+		{
+			TheLAN->RequestGameOptions(GenerateGameOptionsString(), true);
+			lanUpdateSlotList();
+		}
+		else if (TheGameSpyInfo != NULL)
+		{
+			TheGameSpyInfo->setGameOptions();
+			WOLDisplaySlotList();
+		}
+	}
+
+	/// the seat a press at a screen pixel takes the local player to in a Direct Strike room, as the steel
+	/// lobby's seat cards and team heads did: an open seat's row he may take, or the other team's head (its
+	/// first open seat, else its first computer's, who swaps with him); -1 for anything else
+	Int dsMoveAt(Int screenX, Int screenY)
+	{
+		if (!roomDirectStrike() || theSeatsUnderPicker)
+			return -1;
+		const Int local = theRoomGame->getLocalSlotNum();
+		if (local < 0 || local >= DSLOBBY_SEATS)
+			return -1;
+		Int seatOf[DSLOBBY_SEATS], slotAt[DSLOBBY_SEATS];
+		DirectStrikeSeats(theRoomGame, seatOf, slotAt);
+		for (Int i = 0; i < theRoomPlan.itemCount; ++i)
+		{
+			const LobbyRoomItem &item = theRoomPlan.items[i];
+			const IRegion2D r = UIStyle::boardRect(ROOM_LEFT, LOBBY_SEATS_TOP + item.top, ROOM_CELLS_RIGHT, LOBBY_SEATS_TOP + item.top + item.height);
+			if (screenX < r.lo.x || screenX >= r.hi.x || screenY < r.lo.y || screenY >= r.hi.y)
+				continue;
+			if (!item.head)
+			{
+				const GameSlot *slot = item.slot >= 0 && item.slot < DSLOBBY_SEATS ? theRoomGame->getConstSlot(item.slot) : NULL;
+				return slot && slot->isOpen() && DirectStrikeCanTakeSeat(theRoomGame, local, seatOf[item.slot]) ? seatOf[item.slot] : -1;
+			}
+			if (item.group < 0 || item.group >= DSLOBBY_TEAMS || item.group == DirectStrikeLobby_team(seatOf[local]))
+				return -1;
+			for (Int pass = 0; pass < 2; ++pass)
+				for (Int row = 0; row < DSLOBBY_ROWS; ++row)
+				{
+					const Int at = DirectStrikeLobby_seat(item.group, row);
+					const GameSlot *there = theRoomGame->getConstSlot(slotAt[at]);
+					if (DirectStrikeCanTakeSeat(theRoomGame, local, at) && (pass == 1 || (there && there->isOpen())))
+						return at;
+				}
+			return -1;
+		}
+		return -1;
+	}
+
+	/// the move to `seat`: its start spot pressed, as a click on the map would, so the room's own handler seats
+	/// the host or a skirmish's player at once and sends a joiner's request (DirectStrikeTakeSeat)
+	void dsMoveTo(Int seat)
+	{
+		AsciiString name;
+		name.format("%s:ButtonMapStartPosition%d", theRoomLayout, seat);
+		GameWindow *spot = theRoomLayout ? TheWindowManager->winGetWindowFromId(theRoomParent, NAMEKEY(name)) : NULL;
+		DEBUG_LOG(("Direct Strike room: slot %d to seat %d\n", theRoomGame->getLocalSlotNum(), seat));
+		if (spot)
+			TheWindowManager->winSendSystemMsg(theRoomParent, GBM_SELECTED, (WindowMsgData)spot, spot->winGetWindowId());
+	}
+
 	void drawRuleSegments(GameWindow *window, WinInstanceData *)
 	{
 		Int x, y, w, h;
@@ -3240,7 +3380,10 @@ namespace
 		const Bool hovered = ruleHovered(window, &mouseX);
 		const Int count = min(GadgetComboBoxGetLength(window), (Int)RULE_WORDS - 1);
 		Int picked = -1;
-		GadgetComboBoxGetSelectedPos(window, &picked);
+		if (window == theDsTeams)
+			picked = dsTeamsPicked();
+		else
+			GadgetComboBoxGetSelectedPos(window, &picked);
 		// the picked key last, so its cyan edge stands over the neighbours' shared line
 		for (Int pass = 0; pass < 2; ++pass)
 			for (Int k = 0; k < count; ++k)
@@ -3305,7 +3448,8 @@ namespace
 		const Bool enabled = BitTest(window->winGetStatus(), WIN_STATUS_ENABLED);
 		Int mouseX = 0;
 		const Bool hovered = ruleHovered(window, &mouseX);
-		const Bool on = BitTest(instData->getState(), WIN_STATE_SELECTED);
+		const Bool on = window == theDsMixed ? theRoomGame != NULL && theRoomGame->getDirectStrikeMixed()
+			: BitTest(instData->getState(), WIN_STATE_SELECTED);
 		for (Int pass = 0; pass < 2; ++pass)
 			for (Int k = 0; k < 2; ++k)
 			{
@@ -3345,7 +3489,10 @@ namespace
 		const Int mouseX = (Short)LOLONGTOSHORT(mData1);
 		const Int count = GadgetComboBoxGetLength(window);
 		Int picked = -1;
-		GadgetComboBoxGetSelectedPos(window, &picked);
+		if (window == theDsTeams)
+			picked = dsTeamsPicked();
+		else
+			GadgetComboBoxGetSelectedPos(window, &picked);
 		Int pick = picked;
 		if (window->winGetDrawFunc() == drawRuleSegments)
 		{
@@ -3362,7 +3509,9 @@ namespace
 			else if (mouseX >= x + w - arrow)
 				pick = min(count - 1, picked + 1);
 		}
-		if (pick >= 0 && pick != picked)
+		if (pick >= 0 && pick != picked && window == theDsTeams)
+			dsChooseSize(pick + 1);
+		else if (pick >= 0 && pick != picked)
 			GadgetComboBoxSetSelectedPos(window, pick);
 		return MSG_HANDLED;
 	}
@@ -3379,7 +3528,9 @@ namespace
 		window->winGetScreenPosition(&x, &y);
 		window->winGetSize(&w, &h);
 		const Bool on = (Short)LOLONGTOSHORT(mData1) >= x + w / 2;
-		if (on != GadgetCheckBoxIsChecked(window))
+		if (window == theDsMixed)
+			dsSetMixed(on);
+		else if (on != GadgetCheckBoxIsChecked(window))
 			GadgetCheckBoxSetChecked(window, on);
 		return MSG_HANDLED;
 	}
@@ -3415,7 +3566,8 @@ namespace
 			if (parts[p] && !parts[p]->winIsHidden())
 				parts[p]->winHide(TRUE);
 		AsciiString name = TheNameKeyGenerator->keyToName((NameKeyType)window->winGetWindowId());
-		const Bool segmented = name.endsWith(":ComboBoxGameSpeed") || name.endsWith(":ComboBoxSuperweapons") || name.endsWith(":ComboBoxIncomeSharing");
+		const Bool segmented = name.endsWith(":ComboBoxGameSpeed") || name.endsWith(":ComboBoxSuperweapons") || name.endsWith(":ComboBoxIncomeSharing")
+			|| name.endsWith(":ComboBoxDirectStrikeTeams");
 		if (name.endsWith(":ComboBoxSuperweapons"))
 			theRuleSuperweapons = window;
 		else if (name.endsWith(":ComboBoxIncomeSharing"))
@@ -3447,6 +3599,49 @@ namespace
 		const Int split = ROOM_COLUMN_LEFT + (ROOM_RIGHT - ROOM_COLUMN_LEFT - RULE_CELL_GAP) / 2;
 		placeRuleCell(NULL, "CheckBoxUseStats", ROOM_COLUMN_LEFT, top + RULE_ROW, split);
 		placeRuleCell(NULL, "CheckBoxLimitArmies", split + RULE_CELL_GAP, top + RULE_ROW, ROOM_RIGHT);
+	}
+
+	/* What a Direct Strike room shows of the classic one, on every refresh.  Its map is the mode's island: no
+		 Select Map, no presets.  Its rules are what the steel lobby offered: game speed across the column's first
+		 row, the team size and Mixed under it; the rules FitDirectStrikeRoom pins, the ones it leaves alone (cash,
+		 superweapons) and the online room's Record Stats and Original Armies stay off it, as they did.  A seat's
+		 team is its seat's, so the team boxes read only; a player moves by an open seat's row, a team's head or
+		 the map's start spots.  Any other room keeps the two Direct Strike rules hidden. */
+	void directStrikeRoomParts(void)
+	{
+		const Bool ds = roomDirectStrike();
+		GameWindow *own[] = { theDsTeamsLabel, theDsTeams, theDsMixed };
+		for (Int i = 0; i < (Int)ARRAY_SIZE(own); ++i)
+			if (own[i] && own[i]->winIsHidden() == ds)
+				own[i]->winHide(!ds);
+		if (!ds || theRoomLayout == NULL)
+			return;
+		const Bool host = roomHost();
+		GameWindow *keys[] = { theDsTeams, theDsMixed };
+		for (Int i = 0; i < (Int)ARRAY_SIZE(keys); ++i)
+			if (keys[i] && BitTest(keys[i]->winGetStatus(), WIN_STATUS_ENABLED) != host)
+				keys[i]->winEnable(host);
+		if (theRoomSelectMap && !theRoomSelectMap->winIsHidden())
+			theRoomSelectMap->winHide(TRUE);
+		if (theRoomPresets && !theRoomPresets->winIsHidden())
+			theRoomPresets->winHide(TRUE);
+		static const char *const off[] = { "StartingCashLabel", "ComboBoxStartingCash", "LabelSuperweapons", "ComboBoxSuperweapons",
+			"LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit",
+			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "CheckBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight",
+			"CheckBoxUseStats", "CheckBoxLimitArmies" };
+		for (Int i = 0; i < (Int)ARRAY_SIZE(off); ++i)
+			roomPark(roomWindow(theRoomLayout, off[i]));
+		const Int top = 542;
+		const Int split = ROOM_COLUMN_LEFT + (ROOM_RIGHT - ROOM_COLUMN_LEFT - RULE_CELL_GAP) / 2;
+		placeRuleCell("LabelGameSpeed", "ComboBoxGameSpeed", ROOM_COLUMN_LEFT, top, ROOM_RIGHT);
+		placeRuleCell("LabelDirectStrikeTeams", "ComboBoxDirectStrikeTeams", ROOM_COLUMN_LEFT, top + RULE_ROW, split);
+		placeRuleCell(NULL, "CheckBoxDirectStrikeMixed", split + RULE_CELL_GAP, top + RULE_ROW, ROOM_RIGHT);
+		for (Int row = 0; row < theRoomRowCount; ++row)
+			if (theRoomRows[row].team && BitTest(theRoomRows[row].team->winGetStatus(), WIN_STATUS_ENABLED))
+				theRoomRows[row].team->winEnable(FALSE);
+		const UnicodeString island = TheGameText->fetch("GUI:DirectStrikeMap");
+		if (theRoomMapName && GadgetStaticTextGetText(theRoomMapName) != island)
+			GadgetStaticTextSetText(theRoomMapName, island);
 	}
 
 	/// the skirmish room's PRESET field in the header: a combo's look over the presets key
@@ -3938,7 +4133,7 @@ namespace
 	{
 		if (theRoomMapDraw)
 			theRoomMapDraw(window, instData);
-		if (!theRoomClassic || !roomApocalypse())
+		if (!roomApocalypse())
 			return;
 		Int x, y, w, h;
 		window->winGetScreenPosition(&x, &y);
@@ -4035,7 +4230,7 @@ namespace
 	/// the room's own look, on its container under every window it holds
 	void drawRoom(GameWindow *window, WinInstanceData *)
 	{
-		if (!theRoomClassic || theRoomGame == NULL)
+		if (theRoomGame == NULL)
 			return;
 		const IRegion2D panel = UIStyle::boardRect(UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_PANEL_TOP, UIStyle::MENU_PANEL_RIGHT, UIStyle::MENU_PANEL_BOTTOM);
 		UIStyle::glass(panel, 168);
@@ -4061,6 +4256,18 @@ namespace
 			subtitle.concat(TheGameText->fetch("GUI:GameModeApocalypseFact"));
 			subtitle.concat(UIStyle::HEADER_JOINER);
 			subtitle.concat(TheGameText->fetch("GUI:GameModeApocalypseSeats"));
+		}
+		else if (roomDirectStrike())
+		{
+			// the mode in the title and its version at the subtitle's head, as in an Apocalypse room (an online
+			// room's title is its own name and the mode after it); the island, then the format
+			if (theRoomKind != ROOM_ONLINE)
+			{
+				title = UIStyle::capitals(TheGameText->fetch("GUI:DirectStrike"));
+				subtitle = TheGameText->fetch("GUI:DirectStrikeVersion");
+				subtitle.concat(u"   ");
+			}
+			subtitle.concat(TheGameText->fetch("GUI:DirectStrikeMap"));
 		}
 		else if (md && !IsAodMap(theRoomGame->getMap()))	// the Art of Defense title names the mode already
 			subtitle = md->m_displayName;
@@ -4141,9 +4348,12 @@ namespace
 		// the Apocalypse room has no team column (the director allies every seat); its army and colour grow
 		static const char *const apocalypseHeads[] = { "GUI:RoomPlayer", "GUI:RoomArmy", "GUI:RoomColour", "GUI:RoomHandicap", "GUI:RoomMap" };
 		static const Int apocalypseHeadX[] = { ROOM_PLAYER_LEFT + 2, 462, 874, 1122, ROOM_COLUMN_LEFT + 2 };
-		const char *const *headKeys = apocalypse ? apocalypseHeads : heads;
-		const Int *headAt = apocalypse ? apocalypseHeadX : headX;
-		const Int headCount = apocalypse ? (Int)ARRAY_SIZE(apocalypseHeads) : (Int)ARRAY_SIZE(heads);
+		// the Direct Strike room has no handicap column; its army and colour grow the same way
+		static const char *const directStrikeHeads[] = { "GUI:RoomPlayer", "GUI:RoomArmy", "GUI:RoomColour", "GUI:RoomTeamHead", "GUI:RoomMap" };
+		const Bool directStrike = roomDirectStrike();
+		const char *const *headKeys = apocalypse ? apocalypseHeads : directStrike ? directStrikeHeads : heads;
+		const Int *headAt = apocalypse || directStrike ? apocalypseHeadX : headX;
+		const Int headCount = apocalypse || directStrike ? (Int)ARRAY_SIZE(apocalypseHeads) : (Int)ARRAY_SIZE(heads);
 		// a map picker over the seats has the seat column to itself
 		for (Int h = theSeatsUnderPicker ? headCount - 1 : 0; h < headCount; ++h)
 		{
@@ -4169,6 +4379,20 @@ namespace
 			{
 				drawRoomSeat(seatIndex++, item, top);
 				const GameSlot *slot = roomSlot(item.slot);
+				if (directStrike && slot && slot->isOpen() && theRoomGame->getLocalSlotNum() >= 0 && theRoomGame->getLocalSlotNum() < DSLOBBY_SEATS)
+				{
+					// an open seat the player may take says so, lit under the pointer; a press on the row takes it
+					Int seatOf[DSLOBBY_SEATS], slotAt[DSLOBBY_SEATS];
+					DirectStrikeSeats(theRoomGame, seatOf, slotAt);
+					const Int at = item.slot < DSLOBBY_SEATS ? seatOf[item.slot] : -1;
+					if (at >= 0 && DirectStrikeCanTakeSeat(theRoomGame, theRoomGame->getLocalSlotNum(), at))
+					{
+						const MouseIO *mouse = TheMouse ? TheMouse->getMouseStatus() : NULL;
+						const Bool over = mouse && dsMoveAt(mouse->pos.x, mouse->pos.y) == at;
+						roomDraw(TEXT_DS_TAKE + at, TheGameText->fetch("GUI:DirectStrikeTakeSeat"), label, 470, top + item.height / 2,
+							over ? UIStyle::EDGE_LIT : UIStyle::MUTED);
+					}
+				}
 				if (apocalypse && slot && !slot->isOccupied())
 				{
 					// an open seat says what it adds; its empty frame is drawRoomSeat's, as in every room
@@ -4232,7 +4456,7 @@ namespace
 			s->getSize(&sw, &sh);
 			s->draw(x, y + h + roomPx(2), UIStyle::MUTED, GameMakeColor(0, 0, 0, 160));
 		}
-		if (theRoomSelectMap && theRoomSelectMap->winIsHidden() && !apocalypse && !theSeatsUnderPicker && !IsAodMap(theRoomGame->getMap()))
+		if (theRoomSelectMap && theRoomSelectMap->winIsHidden() && !apocalypse && !theSeatsUnderPicker && !IsAodMap(theRoomGame->getMap()) && !directStrike)
 		{
 			Int x, y, w, h;
 			theRoomSelectMap->winGetScreenPosition(&x, &y);
@@ -4325,7 +4549,9 @@ namespace
 				roomPark(rest[i]);
 			return;
 		}
-		if (computer)
+		// a Direct Strike computer has a level and no personality, as the steel lobby offered it
+		const Bool directStrike = roomDirectStrike();
+		if (computer && !directStrike)
 		{
 			roomPlace(w.player, ROOM_PLAYER_LEFT, boxTop, ROOM_LEVEL_RIGHT, boxBottom);
 			roomPlace(w.persona, ROOM_LEVEL_RIGHT + 8, boxTop, ROOM_PLAYER_RIGHT, boxBottom);
@@ -4353,6 +4579,15 @@ namespace
 			roomPlace(w.handicap, 1120, boxTop, 1262, boxBottom);
 			return;
 		}
+		if (directStrike)
+		{
+			// no handicap: the mode never offered one; the team box reads the seat's team (directStrikeRoomParts)
+			roomPlace(w.army, 460, boxTop, 856, boxBottom);
+			roomPlace(w.colour, 872, boxTop, 1104, boxBottom);
+			roomPlace(w.team, 1120, boxTop, 1262, boxBottom);
+			roomPark(w.handicap);
+			return;
+		}
 		roomPlace(w.army, 460, boxTop, 780, boxBottom);
 		roomPlace(w.colour, 796, boxTop, 976, boxBottom);
 		roomPlace(w.team, 992, boxTop, 1104, boxBottom);
@@ -4371,7 +4606,7 @@ namespace
 	void roomRefresh(void)
 	{
 		theRoomDirty = FALSE;
-		if (theRoomGame == NULL || theRoomParent == NULL || !theRoomClassic || theRoomRowCount == 0)
+		if (theRoomGame == NULL || theRoomParent == NULL || theRoomRowCount == 0)
 			return;
 		Int count = theRoomRowCount;
 		if (theRoomKind == ROOM_SKIRMISH)
@@ -4398,7 +4633,12 @@ namespace
 		// an Art of Defense map counts the waves' start among its players: the room lists its own seats only
 		if (IsAodMap(theRoomGame->getMap()))
 			count = min(theRoomRowCount, theRoomKind == ROOM_SKIRMISH ? (Int)AOD_SKIRMISH_SEATS : (Int)AOD_SEATS);
+		// a Direct Strike room has six seats, closed or not; the slots past them are closed (FitDirectStrikeRoom)
+		const Bool directStrike = roomDirectStrike();
+		if (directStrike)
+			count = min(theRoomRowCount, (Int)DSLOBBY_SEATS);
 		hideAodRoomParts();
+		directStrikeRoomParts();
 		Bool listOpen = FALSE;
 		for (Int row = 0; row < theRoomRowCount; ++row)
 			listOpen = listOpen || roomComboOpen(theRoomRows[row].team);
@@ -4427,7 +4667,7 @@ namespace
 			seats[i].seated = slot && slot->isOccupied();
 		}
 		// a joiner reads who picks the map where Select Map would be (drawRoom); an Art of Defense room has none
-		const Bool aodRoom = IsAodMap(theRoomGame->getMap());
+		const Bool aodRoom = IsAodMap(theRoomGame->getMap()) || directStrike;
 		if (theRoomSelectMap && theRoomKind != ROOM_SKIRMISH && theRoomSelectMap->winIsHidden() != (aodRoom || !theRoomGame->amIHost()))
 			theRoomSelectMap->winHide(aodRoom || !theRoomGame->amIHost());
 		const Int height = LOBBY_SEATS_BOTTOM - LOBBY_SEATS_TOP;
@@ -4443,6 +4683,26 @@ namespace
 			ApocalypsePlanRoom(count, mostShown, theRoomPlan);
 			moved = -1;
 			placeApocalypseRoom();
+		}
+		else if (directStrike)
+		{
+			// the two teams in seat order, open and closed seats under their team's head too: the plan is made
+			// over the seats and read back as the slots that show at them (DirectStrikeSeats)
+			Int seatOf[DSLOBBY_SEATS], slotAt[DSLOBBY_SEATS];
+			DirectStrikeSeats(theRoomGame, seatOf, slotAt);
+			LobbySeatState bySeat[DSLOBBY_SEATS];
+			for (Int at = 0; at < count; ++at)
+			{
+				const GameSlot *slot = theRoomGame->getConstSlot(slotAt[at]);
+				bySeat[at].team = DirectStrikeLobby_team(at);
+				bySeat[at].seated = slot && slot->isOccupied();
+			}
+			LobbyPlanRoom(bySeat, count, 0, height, mostShown, theRoomPlan);
+			for (Int k = 0; k < theRoomPlan.orderCount; ++k)
+				theRoomPlan.order[k] = slotAt[theRoomPlan.order[k]];
+			for (Int i = 0; i < theRoomPlan.itemCount; ++i)
+				if (!theRoomPlan.items[i].head)
+					theRoomPlan.items[i].slot = slotAt[theRoomPlan.items[i].slot];
 		}
 		else
 			LobbyPlanRoom(seats, count, theRoomScroll, height, mostShown, theRoomPlan);
@@ -4589,6 +4849,20 @@ namespace
 		if (GameWindow *page = roomWindow(layoutFilename, "PageLobbySettings"))
 			for (GameWindow *child = page->winGetChild(); child; child = child->winGetNext())
 				styleRoomRule(child);
+		// the Direct Strike rules: the team size's three keys, n v n with n as the item's data
+		theDsTeamsLabel = roomWindow(layoutFilename, "LabelDirectStrikeTeams");
+		theDsTeams = roomWindow(layoutFilename, "ComboBoxDirectStrikeTeams");
+		theDsMixed = roomWindow(layoutFilename, "CheckBoxDirectStrikeMixed");
+		if (theDsTeams)
+		{
+			GadgetComboBoxReset(theDsTeams);
+			for (Int size = 1; size <= DSLOBBY_ROWS; ++size)
+			{
+				UnicodeString words;
+				words.format(TheGameText->fetch("GUI:DirectStrikeTeamSize").str(), size, size);
+				GadgetComboBoxSetItemData(theDsTeams, GadgetComboBoxAddEntry(theDsTeams, words, UIStyle::INK), (void *)(intptr_t)size);
+			}
+		}
 		roomFont(theRoomMapName, UIStyle::MENU_TEXT_ROW_FIGURE);
 
 		// the keys: Play / Start the one lit, the rest outlined; the presets key is the header's field
@@ -4640,21 +4914,14 @@ namespace
 		theRoomLayout = NULL;
 		theRuleCount = 0;
 		theRuleSuperweapons = theRuleIncome = theRulePeace = NULL;
+		theDsTeams = theDsTeamsLabel = theDsMixed = NULL;
 		for (Int i = 0; i < 4; ++i)
 			theRoomStats[i] = NULL;
 		theRoomRowCount = 0;
 		theRoomGame = NULL;
 		theRoomBinder = NULL;
 		theRoomKind = ROOM_NONE;
-		theRoomClassic = TRUE;
 	}
-}
-
-void SetLobbyRoomClassic(Bool classic)
-{
-	theRoomClassic = classic;
-	if (!classic)
-		theRoomPlan.itemCount = 0;
 }
 
 void SetLobbyRowBinder(LobbyRowBinder binder)
@@ -4665,7 +4932,7 @@ void SetLobbyRowBinder(LobbyRowBinder binder)
 
 void LobbyRoomUpdate(void)
 {
-	if (theRoomParent == NULL || !theRoomClassic)
+	if (theRoomParent == NULL)
 		return;
 	Bool listOpen = FALSE;
 	for (Int row = 0; row < theRoomRowCount; ++row)
@@ -4692,7 +4959,17 @@ Bool LobbyRoomInput(UnsignedInt msg, UnsignedIntPtr mData1)
 			return TRUE;
 		}
 	}
-	if (theRoomParent == NULL || !theRoomClassic || theRoomGame == NULL || theRoomPlan.maxScroll == 0 || theSeatsUnderPicker)
+	// a Direct Strike room's open seat row or the other team's head takes the player there
+	if (msg == GWM_LEFT_DOWN && !dragging && theRoomParent != NULL)
+	{
+		const Int at = dsMoveAt((Short)LOLONGTOSHORT(mData1), (Short)HILONGTOSHORT(mData1));
+		if (at >= 0)
+		{
+			dsMoveTo(at);
+			return TRUE;
+		}
+	}
+	if (theRoomParent == NULL || theRoomGame == NULL || theRoomPlan.maxScroll == 0 || theSeatsUnderPicker)
 	{
 		theRoomThumbGrip = -1;
 		return dragging;
@@ -4760,7 +5037,7 @@ void FitLobbyRoomMap(GameWindow *mapWindow, const MapMetaData *map)
 	// a map picker's preview stands where the room's does, by the same rule
 	if (MapPickerFitPreview(mapWindow, map))
 		return;
-	if (mapWindow == NULL || mapWindow != theRoomMap || !theRoomClassic)
+	if (mapWindow == NULL || mapWindow != theRoomMap)
 		return;
 	if (roomApocalypse())
 	{
@@ -4796,11 +5073,11 @@ void FitLobbyRoomMap(GameWindow *mapWindow, const MapMetaData *map)
 		roomPlace(theRoomSelectMap, ROOM_COLUMN_LEFT + 348, LOBBY_SEATS_TOP + 278, ROOM_RIGHT, LOBBY_SEATS_TOP + 324);
 	}
 	hideAodRoomParts();
+	directStrikeRoomParts();
 }
 
 void InitLobbySeatVisuals(GameWindow *parent, const char *layoutFilename)
 {
-	DirectStrikeLobby_restoreRoom();	// what a Direct Strike room before this one hid
 	theRoomThumbGrip = -1;
 	resetSeatRows();
 	attachSeatRatings(parent, layoutFilename);
@@ -4877,7 +5154,6 @@ void ShutdownLobbySeatVisuals(void)
 	detachSeatRatings();
 	shutdownRoomLook();
 	FactionPickerDetach();
-	DirectStrikeLobby_detach();
 	for (Int i = 0; i < MAX_SLOTS; ++i)
 		theSeatCard[i] = theSeatBar[i] = theSeatSwatch[i] = theSeatTeam[i] = NULL;
 	resetSeatRows();

@@ -247,10 +247,8 @@ void DirectStrikeSeats(const GameInfo *game, Int seatOf[], Int slotAt[]);
 // ("StartPos=") with it, so a seat closed or taken by a human meanwhile is refused.  TRUE when it moved
 Bool DirectStrikeCanTakeSeat(const GameInfo *game, Int slot, Int seat);
 Bool DirectStrikeTakeSeat(GameInfo *game, Int slot, Int seat);
-// The room's look (SkirmishGameOptionsMenu, LanGameOptionsMenu, WOLGameSetupMenu): the Direct Strike
-// lobby over the room's layout, DirectStrikeLobby.h, its three seat cards a team facing each other.  A
-// room calls it after every slot list repaint; ShutdownLobbySeatVisuals takes it off.
-void LayoutDirectStrikeRoom(GameWindow *parent, const char *layoutFilename, const GameInfo *game);
+// The room itself is the classic one (InitLobbySeatVisuals and the room look): two teams of three in
+// seat order, the island in the map column, game speed, the team size and Mixed as its rules.
 enum
 {
 	APOCALYPSE_SEATS = 4,					///< a network room's co-op seats: RMG_APOC_SEATS_MOST, which clampSettings holds the map to
@@ -346,10 +344,6 @@ void LobbyPlanRoom( const LobbySeatState seats[], Int count, Int scroll, Int hei
 /// the Apocalypse room's window instead: the survivors' head, then `count` seats in seat order, every
 /// row a seated row's height (an open seat says what it adds), at most mostShown, no scroll
 void ApocalypsePlanRoom( Int count, Int mostShown, LobbyRoomPlan &plan );
-/// FALSE while a Direct Strike lobby lies over the room, which reads its seats by the layout's rows:
-/// the room then binds rows to seats one to one and lays nothing out.  Each room says it at init and
-/// a network room again once a joiner learns the mode.
-void SetLobbyRoomClassic( Bool classic );
 /// The skirmish room has fewer rows than seats: the plan hands it the seats the window shows (seat 0
 /// first when shown), and it points its rows at them and repaints them.  The network rooms have a row
 /// a seat and set none.

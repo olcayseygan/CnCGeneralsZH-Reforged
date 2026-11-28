@@ -1487,10 +1487,6 @@ void WOLDisplaySlotList( void )
 	UpdateAIPersonaComboBoxes( game, comboBoxAIPersona );
 	UpdateHandicapComboBoxes( game, comboBoxHandicap, comboBoxTeam );
 	UpdateLobbySeatVisuals( game );
-	// the two teams facing each other, as in the skirmish and LAN rooms; chat, accept and kick stay the
-	// room's, driven from the lobby's seat cards
-	if (s_directStrike)
-		LayoutDirectStrikeRoom(parentWOLGameSetup, "GameSpyGameOptionsMenu.wnd", game);
 	// the four seats and no more
 	if (s_apocalypse)
 		HideLobbySeatRowsFrom(parentWOLGameSetup, "GameSpyGameOptionsMenu.wnd", APOCALYPSE_SEATS);
@@ -1784,7 +1780,6 @@ void InitWOLGameGadgets( void )
 	InitAIPersonaComboBoxes( parentWOLGameSetup, "GameSpyGameOptionsMenu.wnd", comboBoxAIPersona, comboBoxAIPersonaID );
 	InitHandicapComboBoxes( parentWOLGameSetup, "GameSpyGameOptionsMenu.wnd", comboBoxHandicap, comboBoxHandicapID );
 	InitLobbySeatVisuals( parentWOLGameSetup, "GameSpyGameOptionsMenu.wnd" );
-	SetLobbyRoomClassic( !s_directStrike );
 	SnapLobbyRulesLists( parentWOLGameSetup, "GameSpyGameOptionsMenu.wnd" );
 
 	// the settings page and the chat log share one rectangle; this opens on the chat log
@@ -3666,7 +3661,7 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 							GameSpyStagingRoom *game = TheGameSpyInfo->getCurrentStagingRoom();
 							if (game && IsDirectStrikeMap(game->getMap()))
 							{
-								// a Direct Strike seat card pressed this spot (DirectStrikeLobby.cpp): the player sits there
+								// a Direct Strike seat: this spot, an open seat's row or a team's head (GUIUtil.cpp's dsMoveTo)
 								handleStartPositionSelection(game->getLocalSlotNum(), i);
 								break;
 							}

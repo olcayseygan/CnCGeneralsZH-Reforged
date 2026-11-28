@@ -965,8 +965,6 @@ void lanUpdateSlotList( void )
 	// a joiner learns the mode with the host's options, which can come after his room opened
 	if (!TheLAN->AmIHost() && IsDirectStrikeMap(TheLAN->GetMyGame()->getMap()))
 		s_directStrike = TRUE;
-	if (s_directStrike)
-		LayoutDirectStrikeRoom(parentLanGameOptions, "LanGameOptionsMenu.wnd", TheLAN->GetMyGame());
 	if (!s_apocalypse && !TheLAN->AmIHost() && IsApocalypseMap(TheLAN->GetMyGame()->getMap()))
 	{
 		s_apocalypse = TRUE;
@@ -1163,7 +1161,6 @@ void InitLanGameGadgets( void )
 	InitAIPersonaComboBoxes( parentLanGameOptions, "LanGameOptionsMenu.wnd", comboBoxAIPersona, comboBoxAIPersonaID );
 	InitHandicapComboBoxes( parentLanGameOptions, "LanGameOptionsMenu.wnd", comboBoxHandicap, comboBoxHandicapID );
 	InitLobbySeatVisuals( parentLanGameOptions, "LanGameOptionsMenu.wnd" );
-	SetLobbyRoomClassic( !s_directStrike );
 	SnapLobbyRulesLists( parentLanGameOptions, "LanGameOptionsMenu.wnd" );
 
 	// the settings page and the chat log share one rectangle; this opens on the chat log
@@ -1814,7 +1811,7 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 								break;	// the room is already gone: a click that landed as it closed
 							if (IsDirectStrikeMap(game->getMap()))
 							{
-								// a Direct Strike seat card pressed this spot (DirectStrikeLobby.cpp): the player sits there
+								// a Direct Strike seat: this spot, an open seat's row or a team's head (GUIUtil.cpp's dsMoveTo)
 								handleStartPositionSelection(game->getLocalSlotNum(), i);
 								break;
 							}

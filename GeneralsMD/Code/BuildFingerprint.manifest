@@ -2126,7 +2126,6 @@ GameEngine/Include/GameClient/DirectStrikeEndScreen.h
 GameEngine/Include/GameClient/DirectStrikeHud.h
 GameEngine/Include/GameClient/DirectStrikeHudLayout.h
 GameEngine/Include/GameClient/DirectStrikeLayout.h
-GameEngine/Include/GameClient/DirectStrikeLobby.h
 GameEngine/Include/GameClient/DirectStrikeTheme.h
 GameEngine/Include/GameClient/DisconnectMenu.h
 GameEngine/Include/GameClient/Display.h
@@ -2767,7 +2766,6 @@ GameEngine/Source/GameClient/Color.cpp
 GameEngine/Source/GameClient/Credits.cpp
 GameEngine/Source/GameClient/DirectStrikeEndScreen.cpp
 GameEngine/Source/GameClient/DirectStrikeHud.cpp
-GameEngine/Source/GameClient/DirectStrikeLobby.cpp
 GameEngine/Source/GameClient/DirectStrikeTheme.cpp
 GameEngine/Source/GameClient/Display.cpp
 GameEngine/Source/GameClient/DisplayString.cpp

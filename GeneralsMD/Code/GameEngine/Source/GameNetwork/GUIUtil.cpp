@@ -3016,27 +3016,8 @@ namespace
 		return -1;
 	}
 
-	/// a team's pennant: a pole and a flag, filled for a team (TEAM 1 the light one), hollow for none
-	void roomPennant(Int x, Int y, Int size, Color color, Bool filled)
-	{
-		const Real line = (Real)max(1, size / 8);
-		TheDisplay->drawLine(x, y, x, y + size, line, color);
-		const Int flagW = size * 3 / 4, flagH = size / 2;
-		if (filled)
-			for (Int row = 0; row < flagH; ++row)
-			{
-				const Int reach = flagW * (flagH - abs(2 * row - flagH)) / flagH;
-				TheDisplay->drawFillRect(x, y + row, max(1, reach), 1, color);
-			}
-		else
-		{
-			TheDisplay->drawLine(x, y, x + flagW, y + flagH / 2, line, color);
-			TheDisplay->drawLine(x + flagW, y + flagH / 2, x, y + flagH, line, color);
-		}
-	}
-
-	/// a combo's field, the room's way: its words in body type, a colour's swatch or a team's pennant
-	/// before them, the local player's name in gold; nothing of EA's art
+	/// a combo's field, the room's way: its words in body type, a colour's swatch before them, the local
+	/// player's name in gold; nothing of EA's art (the team's flag went on the owner's word, 2026-11-28)
 	void drawRoomField(GameWindow *window, WinInstanceData *)
 	{
 		EntryData *e = (EntryData *)window->winGetUserData();
@@ -3056,12 +3037,6 @@ namespace
 			const Int top = y + (h - side) / 2;
 			TheDisplay->drawFillRect(left, top, side, side, LobbySeatColor(slot));
 			TheDisplay->drawOpenRect(left, top, side, side, 1.0f, GameMakeColor(0, 0, 0, 200));
-			left += roomPx(26);
-		}
-		else if (kind == 1 && slot && slot->isOccupied() && slot->getTeamNumber() >= 0)
-		{
-			const Int side = roomPx(16);
-			roomPennant(left + roomPx(2), y + (h - side) / 2, side, UIStyle::INK, slot->getTeamNumber() == 0);
 			left += roomPx(26);
 		}
 		GameFont *font = window->winGetFont();
@@ -3561,20 +3536,17 @@ namespace
 		return words;
 	}
 
-	/// a group's head: the pennant, TEAM n or the no-team words, the seat count, a faint rule
+	/// a group's head: TEAM n or the no-team words, the seat count, a faint rule
 	void drawRoomHead(Int index, const LobbyRoomItem &item, Int top)
 	{
 		const Int middle = top + item.height / 2 + 2;
-		const Int pennant = roomPx(16);
-		if (item.group >= 0)
-			roomPennant(roomX(ROOM_LEFT + 10), roomY(middle) - pennant / 2, pennant, UIStyle::INK, item.group == 0);
 		UnicodeString name;
 		if (item.group >= 0)
 			name = roomCountText("GUI:RoomTeam", item.group + 1);
 		else
 			name = TheGameText->fetch(item.group == LOBBY_GROUP_ALONE ? "GUI:RoomNoTeam" : "GUI:RoomNoTeamYet");
 		GameFont *label = UIStyle::menuFont(UIStyle::MENU_TEXT_LABEL, TRUE);
-		const Int nameX = item.group >= 0 ? ROOM_LEFT + 34 : ROOM_LEFT + 8;
+		const Int nameX = ROOM_LEFT + 8;
 		const Int nameW = roomDraw(TEXT_GROUPS + 2 * index, name, label, nameX, middle, UIStyle::INK);
 		const UnicodeString seats = roomCountText(item.count == 1 ? "GUI:RoomSeat" : "GUI:RoomSeats", item.count);
 		const Int seatsX = roomX(nameX) + nameW + roomPx(14);

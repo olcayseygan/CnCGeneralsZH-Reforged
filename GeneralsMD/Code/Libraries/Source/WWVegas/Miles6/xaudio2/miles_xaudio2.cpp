@@ -585,8 +585,11 @@ std::atomic<bool> g_limiter(true);	// AIL_ex_set_limiter, read by MasterTap on X
 // destroyed only once this has moved RETIRE_PASSES past its Stop (serviceThreadMain).
 std::atomic<unsigned long long> g_enginePasses(0);
 const unsigned long long RETIRE_PASSES = 2;
-// The same wait by the clock, three 10 ms passes, for when the count never moves (the callback
-// refused, or an engine that stopped calling it): a retired voice is flushed by whichever comes first.
+// Set when RegisterForCallbacks took g_engineWatch.  Only then is the count the rule: a clock that
+// could win over it flushes during a pass that runs long, which is the crash retireVoice describes.
+// ponytail: without the callback the wait is the clock alone, three 10 ms passes, a guess that a
+// stalled mixer can beat; no engine here has refused the callback.
+std::atomic<bool> g_passesCounted(false);
 const ULONGLONG RETIRE_MS = 30;
 
 AILFILEOPENCB g_fileOpen;
@@ -808,14 +811,18 @@ void destroyVoice(IXAudio2SourceVoice **voice)
 }
 
 // A sample voice is not destroyed on the spot.  The buffers still queued on it hold SampleData
-// references that only OnBufferEnd gives back, and xaudio2_9.dll's resampler state is not safe
-// against a call that resets it while a worker is mixing the voice: crash 4815 faulted in the int16
-// resampler (+0x153B1) on a read position of 0xFFFFFFFF00000000, the high half of -1 and the low
-// half of 0, which the resampler's own write-back (never below -1) cannot produce; the field is a
-// 64-bit store at an offset of 4 mod 8 in the SRC object.  So the voice is only stopped here, which
-// silences it at the mixer's next pass, and the service thread flushes it once the mixer has run
-// RETIRE_PASSES passes since, and destroys it once its last buffer is back
-// (serviceThreadMain).  Under the lock.
+// references that only OnBufferEnd gives back.  Nor is it flushed on the spot: in xaudio2_9.dll,
+// Stop only queues a command the mixer takes at the start of its next pass, but FlushSourceBuffers
+// on a voice the API already calls stopped resets the voice's resampler right there on our thread
+// (CX2SourceVoice::FlushSourceBuffers -> CVoiceSkin::Flush -> CSWVoice::Flush -> CAudioSRC::Reset,
+// under the engine's API lock and not the processing lock the mixer holds for its pass).  Stop and
+// Flush back to back therefore wrote 0 into the read position of a voice a mixer thread was in the
+// middle of.  The position is a qword at CAudioSRC+0x7C, which crosses a cache line when the object
+// sits on a 64-byte boundary, so the mixer read the high half of its own -1 and the low half of our
+// 0: crashes 4055 and 4815, +0x153B1 in the int16 resampler, rbx 0xFFFFFFFF00000000, the SRC at
+// ...C40 and ...580.  So the voice is only stopped here, and the service thread flushes it once the
+// mixer has ended RETIRE_PASSES passes since (the stop then taken), and destroys it once its last
+// buffer is back (serviceThreadMain).  Under the lock.
 void retireVoice(Sample *sample)
 {
 	if (sample->voice != NULL) {
@@ -1179,14 +1186,16 @@ DWORD WINAPI serviceThreadMain(LPVOID)
 
 		EnterCriticalSection(&g_engine.lock);
 		serviceOutput();
-		// Stopped RETIRE_PASSES mixer passes or RETIRE_MS ago, whichever came first: flushed, which hands its buffers back through
-		// OnBufferEnd at the next pass.  Flushed and empty: destroyed below, outside the lock.
+		// Stopped RETIRE_PASSES mixer passes ago (RETIRE_MS when passes are not counted): flushed, which
+		// hands its buffers back through OnBufferEnd at the next pass.  Flushed and empty: destroyed
+		// below, outside the lock.
 		const unsigned long long passes = g_enginePasses.load();
+		const bool counted = g_passesCounted.load();
 		const ULONGLONG nowMs = GetTickCount64();
 		for (size_t i = 0; i < g_engine.retiredVoices.size(); ) {
 			RetiredVoice &retired = g_engine.retiredVoices[i];
 			if (!retired.flushed) {
-				if (passes - retired.stoppedAtPass >= RETIRE_PASSES || nowMs - retired.stoppedMs >= RETIRE_MS) {
+				if (counted ? passes - retired.stoppedAtPass >= RETIRE_PASSES : nowMs - retired.stoppedMs >= RETIRE_MS) {
 					retired.voice->FlushSourceBuffers();
 					retired.flushed = true;
 				}
@@ -1556,7 +1565,8 @@ bool openMasterGuarded(UINT32 channels)
 				return false;
 			}
 			// without it no pass is counted, and retired voices go by the clock alone (RETIRE_MS)
-			if (FAILED(g_engine.xaudio->RegisterForCallbacks(&g_engineWatch))) {
+			g_passesCounted.store(SUCCEEDED(g_engine.xaudio->RegisterForCallbacks(&g_engineWatch)));
+			if (!g_passesCounted.load()) {
 				OutputDebugStringA("miles_xaudio2: RegisterForCallbacks failed; no critical error or pass count from this engine\n");
 			}
 		}

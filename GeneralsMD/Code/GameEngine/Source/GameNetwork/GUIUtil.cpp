@@ -1343,7 +1343,6 @@ void DrawMapListTab(GameWindow *window, WinInstanceData *instData)
 void positionStartSpots(AsciiString mapName, GameWindow *buttonMapStartPositions[], GameWindow *mapWindow);
 
 static const char *const theRandomMapPrefsFile = "RandomMap.ini";
-static const char *const theAodRow = "style:aod";		// the type list's Art of Defense row: a style, not a shipped map
 
 static const char *theRandomLayout = NULL;
 static GameWindow *theRandomParent = NULL;
@@ -1438,7 +1437,7 @@ static void fillTemplateList(void)
 	Int selected = GadgetListBoxAddEntryText(theTemplateList, TheGameText->fetch("GUI:RandomMapAnyTemplate"), color, -1, column);
 	GadgetListBoxSetItemData(theTemplateList, (void *)(intptr_t)0, selected);
 	theTemplates.push_back(AsciiString::TheEmptyString);
-	// Art of Defense is not a row here: it is held back from the menus until it ships as a mode of its own
+	// Art of Defense is no row here: it is a mode of its own, with its own button and room (SetAodMap)
 	Bool found = FALSE;
 	for (size_t i = 0; i < rows.size(); ++i)
 	{
@@ -1588,21 +1587,8 @@ static AsciiString stageRoomRandomMap(const GameInfo *game, Int size, const Asci
 	RandomMapSettings settings;
 	settings.m_seed = (Int)((Clock_Milliseconds() + 7919u * ++theRolls) & 0x7fffffff);
 	settings.m_numPlayers = players;
-	if (templatePath == theAodRow)
-	{
-		// its own ground, the size the style's, for the humans in the room: no computer seat plays it
-		settings.m_style = RandomMapGenerator::styleNamed("aod");
-		Int humans = 0;
-		for (Int i = 0; i < MAX_SLOTS; ++i)
-			if (game->getConstSlot(i) != NULL && game->getConstSlot(i)->isHuman() && game->getConstSlot(i)->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER)
-				++humans;
-		settings.m_numPlayers = max(1, humans);
-	}
-	else
-	{
-		settings.m_playableCells = RandomMapGenerator::cellsFor((RandomMapSize)size, players, templatePath);
-		settings.m_template = templatePath;
-	}
+	settings.m_playableCells = RandomMapGenerator::cellsFor((RandomMapSize)size, players, templatePath);
+	settings.m_template = templatePath;
 	AsciiString map;
 	stageRandomMap(settings, map);
 	map.toLower();
@@ -1931,16 +1917,15 @@ void LayoutDirectStrikeRoom(GameWindow *parent, const char *layoutFilename, cons
 
 // Apocalypse ---------------------------------------------------------------------------------
 
-Bool SetApocalypseMap(GameInfo *game, Bool allSeats)
+/// a fresh map of a mode's generator style for `players`, staged and set as the room's map
+static Bool stageModeMap(GameInfo *game, const char *style, Int players, const char *logTag)
 {
-	static UnsignedInt theApocalypseRolls = 0;
+	static UnsignedInt theModeRolls = 0;
 	RandomMapSettings settings;
 	// the client choosing a map, as for Direct Strike: the replay rebuilds it from the name
-	settings.m_seed = (Int)((Clock_Milliseconds() + 7919u * ++theApocalypseRolls) & 0x7fffffff);
-	settings.m_style = RandomMapGenerator::styleNamed("apocalypse");
-	// a network room opens on four starts so adjustSlotsForMap leaves four seats open; Start makes it again
-	// for the seats taken (FitRandomMapToRoom)
-	settings.m_numPlayers = allSeats ? (Int)APOCALYPSE_SEATS : min((Int)APOCALYPSE_SEATS, roomRandomMapPlayers(game));
+	settings.m_seed = (Int)((Clock_Milliseconds() + 7919u * ++theModeRolls) & 0x7fffffff);
+	settings.m_style = RandomMapGenerator::styleNamed(style);
+	settings.m_numPlayers = players;
 	AsciiString map;
 	if (!stageRandomMap(settings, map))
 		return FALSE;
@@ -1953,8 +1938,50 @@ Bool SetApocalypseMap(GameInfo *game, Bool allSeats)
 	game->setMapCRC(md->m_CRC);
 	game->setMapSize(md->m_filesize);
 	game->getSlot(0)->setMapAvailability(TRUE);
-	DEBUG_LOG(("Apocalypse: seed %d, map '%s'\n", settings.m_seed, map.str()));
+	DEBUG_LOG(("%s: seed %d, map '%s'\n", logTag, settings.m_seed, map.str()));
 	return TRUE;
+}
+
+Bool SetApocalypseMap(GameInfo *game, Bool allSeats)
+{
+	// a network room opens on four starts so adjustSlotsForMap leaves four seats open; Start makes it again
+	// for the seats taken (FitRandomMapToRoom)
+	return stageModeMap(game, "apocalypse", allSeats ? (Int)APOCALYPSE_SEATS : min((Int)APOCALYPSE_SEATS, roomRandomMapPlayers(game)), "Apocalypse");
+}
+
+/// the humans seated to play, observers not counted
+static Int roomHumans(const GameInfo *game)
+{
+	Int humans = 0;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+		if (game->getConstSlot(i) != NULL && game->getConstSlot(i)->isHuman() && game->getConstSlot(i)->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER)
+			++humans;
+	return humans;
+}
+
+Bool SetAodMap(GameInfo *game, Bool allSeats)
+{
+	// six starts open six seats in a network room; the room makes it again for the humans seated (FitRandomMapToRoom)
+	return stageModeMap(game, "aod", allSeats ? (Int)AOD_SEATS : max(1, min((Int)AOD_SEATS, roomHumans(game))), "Art of Defense");
+}
+
+Bool FitAodRoom(GameInfo *game, Int seats)
+{
+	// humans only (the owner, 2026-11-28): a computer seat opens, a seat past the room's closes
+	Bool changed = FALSE;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		GameSlot *slot = game->getSlot(i);
+		if (slot == NULL)
+			continue;
+		const SlotState fit = (SlotState)ApocalypseSeatState(i, seats, slot->getState());
+		if (slot->getState() != fit)
+		{
+			slot->setState(fit);
+			changed = TRUE;
+		}
+	}
+	return changed;
 }
 
 Int ApocalypseSeatState(Int seat, Int seats, Int state)
@@ -2144,9 +2171,10 @@ WindowMsgHandledType GameModeBoxSystem(GameWindow *window, UnsignedInt msg, Wind
 			static const NameKeyType classicID = NAMEKEY("GameModeBox.wnd:ButtonClassic");
 			static const NameKeyType directStrikeID = NAMEKEY("GameModeBox.wnd:ButtonDirectStrike");
 			static const NameKeyType apocalypseID = NAMEKEY("GameModeBox.wnd:ButtonApocalypse");
+			static const NameKeyType aodID = NAMEKEY("GameModeBox.wnd:ButtonAod");
 			static const NameKeyType cancelID = NAMEKEY("GameModeBox.wnd:ButtonCancel");
 			const Int mode = controlID == classicID ? HOST_MODE_CLASSIC : controlID == directStrikeID ? HOST_MODE_DIRECT_STRIKE
-				: controlID == apocalypseID ? HOST_MODE_APOCALYPSE : -1;
+				: controlID == apocalypseID ? HOST_MODE_APOCALYPSE : controlID == aodID ? HOST_MODE_AOD : -1;
 			if (mode < 0 && controlID != cancelID)
 				return MSG_IGNORED;
 			GameModeBoxData *data = (GameModeBoxData *)window->winGetUserData();
@@ -2188,10 +2216,13 @@ namespace
 		{ "GameModeBox.wnd:ButtonClassic", "GUI:GameModeClassic", NULL, "GUI:GameModeClassicFact", "GUI:GameModeClassicSeats", "GUI:GameModeClassicSolo", HOST_MODE_CLASSIC },
 		{ "GameModeBox.wnd:ButtonDirectStrike", "GUI:GameModeDirectStrike", "GUI:DirectStrikeVersion", "GUI:GameModeDirectStrikeFact", "GUI:GameModeDirectStrikeSeats", "GUI:GameModeDirectStrikeSolo", HOST_MODE_DIRECT_STRIKE },
 		{ "GameModeBox.wnd:ButtonApocalypse", "GUI:GameModeApocalypse", "GUI:ApocalypseVersion", "GUI:GameModeApocalypseFact", "GUI:GameModeApocalypseSeats", "GUI:GameModeApocalypseSolo", HOST_MODE_APOCALYPSE },
+		// its tag says Work in Progress where the others say their version (the owner, 2026-11-28)
+		{ "GameModeBox.wnd:ButtonAod", "GUI:GameModeAod", "GUI:AodVersion", "GUI:GameModeAodFact", "GUI:GameModeAodSeats", "GUI:GameModeAodSolo", HOST_MODE_AOD },
 	};
+	enum { PICKER_CARD_COUNT = ARRAY_SIZE(thePickerCards) };
 	/// the card Enter picks: Classic, or Direct Strike when the box has no Classic card
 	Int pickerLitMode(void) { return thePickerModsOnly ? HOST_MODE_DIRECT_STRIKE : HOST_MODE_CLASSIC; }
-	enum { PICKER_TEXTS = 16 };
+	enum { PICKER_TEXTS = 3 + 4 * PICKER_CARD_COUNT + 1 };	// title, question, hint; four a card; Cancel last
 	DisplayString *thePickerTexts[PICKER_TEXTS];
 	DisplayString *pickerText(Int key, const UnicodeString &text, GameFont *font)
 	{
@@ -2273,6 +2304,25 @@ namespace
 			{
 				const Int ex = b.x + u + (i % 3) * (b.w - 3 * u) / 2, ey = i < 3 ? b.y + u : b.y + b.h - 2 * u;
 				fill(ex, ey, s, s, GameMakeColor(30, 6, 6, 255));
+			}
+		}
+		else if (mode == HOST_MODE_AOD)
+		{
+			fill(b.x, b.y, b.w, b.h, GameMakeColor(78, 84, 60, 255));					// the high ground
+			const Color trench = GameMakeColor(36, 32, 26, 255);
+			const Int lane = max(2, u * 3 / 2);
+			for (Int i = 0; i < 4; ++i)																	// a switchback trench, edge to edge
+			{
+				const Int y = b.y + 2 * u + i * (b.h - 5 * u) / 3;
+				fill(b.x + (i == 0 ? 0 : 2 * u), y, b.w - (i == 0 || i == 3 ? 2 * u : 4 * u), lane, trench);
+				if (i < 3)
+					fill(i % 2 == 0 ? b.x + b.w - 2 * u - lane : b.x + 2 * u, y, lane, (b.h - 5 * u) / 3 + lane, trench);
+			}
+			const Int s = max(2, u);
+			for (Int i = 0; i < 3; ++i)																	// guns on the rims, a wave in the lane
+			{
+				fill(b.x + 4 * u + i * (b.w - 8 * u) / 2, b.y + 2 * u + (b.h - 5 * u) / 6 + lane / 2 - s / 2, s, s, blue);
+				fill(b.x + 5 * u + i * 2 * s, b.y + 2 * u + (b.h - 5 * u) / 3 + lane / 2 - s / 2, s, s, red);
 			}
 		}
 		else
@@ -2386,7 +2436,7 @@ namespace
 	{
 		const Bool hot = BitTest(instData->getState(), WIN_STATE_HILITED);
 		const Bool pressed = BitTest(instData->getState(), WIN_STATE_SELECTED);
-		DisplayString *words = pickerText(15, UIStyle::capitals(TheGameText->fetch("GUI:Cancel")), UIStyle::menuFont(UIStyle::MENU_TEXT_KEY, TRUE));
+		DisplayString *words = pickerText(PICKER_TEXTS - 1, UIStyle::capitals(TheGameText->fetch("GUI:Cancel")), UIStyle::menuFont(UIStyle::MENU_TEXT_KEY, TRUE));
 		UIStyle::menuKey(windowRegion(window), words, pressed ? UIStyle::KEY_PRESSED : hot ? UIStyle::KEY_HOVER : UIStyle::KEY_NORMAL, FALSE);
 	}
 
@@ -2429,8 +2479,9 @@ void AskGameMode(void (*answer)(Int mode), Bool modsOnly, Bool solo)
 		return;
 	GameWindow *panel = TheWindowManager->winGetWindowFromId(box, NAMEKEY("GameModeBox.wnd:MessageBoxParent"));
 	static const char *const keys[] = { "GameModeBox.wnd:ButtonClassic", "GameModeBox.wnd:ButtonDirectStrike",
-		"GameModeBox.wnd:ButtonApocalypse", "GameModeBox.wnd:ButtonCancel" };
+		"GameModeBox.wnd:ButtonApocalypse", "GameModeBox.wnd:ButtonAod", "GameModeBox.wnd:ButtonCancel" };
 	const Int count = (Int)ARRAY_SIZE(keys);
+	const Int cards = count - 1;		// Cancel last
 	GameWindow *buttons[ARRAY_SIZE(keys)];
 	for (Int i = 0; i < count; ++i)
 	{
@@ -2458,21 +2509,22 @@ void AskGameMode(void (*answer)(Int mode), Bool modsOnly, Bool solo)
 	Int rootW, rootH;
 	box->winGetSize(&rootW, &rootH);
 	const Int first = modsOnly ? 1 : 0;
-	const Int panelW = px(pickerPanelW(3 - first)), panelH = px(PICKER_PANEL_H);
+	const Int panelW = px(pickerPanelW(cards - first)), panelH = px(PICKER_PANEL_H);
 	panel->winSetSize(panelW, panelH);
 	panel->winSetPosition((rootW - panelW) / 2, (rootH - panelH) / 2);
 	const Int cardsY = px(PICKER_CARDS_TOP);
-	for (Int i = first; i < 3; ++i)
+	for (Int i = first; i < cards; ++i)
 	{
 		buttons[i]->winSetSize(px(PICKER_CARD_W), px(PICKER_CARD_H));
 		buttons[i]->winSetPosition(px(PICKER_PAD + (i - first) * (PICKER_CARD_W + PICKER_GAP)), cardsY);
 		buttons[i]->winSetDrawFunc(drawPickerCard);
 		buttons[i]->winHide(FALSE);
 	}
-	buttons[3]->winSetSize(px(PICKER_KEY_W), px(PICKER_KEY_H));
-	buttons[3]->winSetPosition(panelW - px(PICKER_PAD + PICKER_KEY_W), panelH - px(20 + PICKER_KEY_H));
-	buttons[3]->winSetDrawFunc(drawPickerCancel);
-	buttons[3]->winHide(FALSE);
+	GameWindow *cancel = buttons[cards];
+	cancel->winSetSize(px(PICKER_KEY_W), px(PICKER_KEY_H));
+	cancel->winSetPosition(panelW - px(PICKER_PAD + PICKER_KEY_W), panelH - px(20 + PICKER_KEY_H));
+	cancel->winSetDrawFunc(drawPickerCancel);
+	cancel->winHide(FALSE);
 	panel->winHide(FALSE);
 	panel->winBringToTop();
 }

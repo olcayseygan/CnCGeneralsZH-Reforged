@@ -83,6 +83,7 @@ static bool s_isIniting = FALSE;
 // it is a generated Apocalypse map (IsApocalypseMap); s_directStrike and s_apocalypse are what this room is.
 static Bool s_directStrike = FALSE;
 static Bool s_apocalypse = FALSE;
+static Bool s_aod = FALSE;		///< an Art of Defense room (IsAodMap): six seats, humans only, no map choice
 // window ids ------------------------------------------------------------------------------
 static NameKeyType parentLanGameOptionsID = NAMEKEY_INVALID;
 
@@ -289,7 +290,7 @@ void StartPressed(void)
 		return;
 	}
 	// a seat changed since the last frame: the new map goes out and everyone accepts it again
-	if (TheLAN->AmIHost() && ((s_apocalypse && FitApocalypseRoom(myGame)) || FitRandomMapToRoom(myGame)))
+	if (TheLAN->AmIHost() && ((s_apocalypse && FitApocalypseRoom(myGame)) || (s_aod && FitAodRoom(myGame)) || FitRandomMapToRoom(myGame)))
 	{
 		PostToLanGameOptions(SEND_GAME_OPTS);
 		return;
@@ -947,7 +948,7 @@ static void setLanRoomTitle( void )
 	GameWindow *title = TheWindowManager->winGetWindowFromId( parentLanGameOptions, NAMEKEY( "LanGameOptionsMenu.wnd:StaticTextTitle" ) );
 	if ( title )
 		GadgetStaticTextSetText( title, s_apocalypse ? ModeNameWithVersion( "GUI:Apocalypse", "GUI:ApocalypseVersion" )
-			: TheGameText->fetch( "GUI:RoomLanGame" ) );
+			: s_aod ? TheGameText->fetch( "GUI:RandomMapAod" ) : TheGameText->fetch( "GUI:RoomLanGame" ) );
 }
 
 void lanUpdateSlotList( void )
@@ -974,6 +975,13 @@ void lanUpdateSlotList( void )
 	// the four seats and no more
 	if (s_apocalypse)
 		HideLobbySeatRowsFrom(parentLanGameOptions, "LanGameOptionsMenu.wnd", APOCALYPSE_SEATS);
+	if (!s_aod && !TheLAN->AmIHost() && IsAodMap(TheLAN->GetMyGame()->getMap()))
+	{
+		s_aod = TRUE;
+		setLanRoomTitle();
+	}
+	if (s_aod)
+		HideLobbySeatRowsFrom(parentLanGameOptions, "LanGameOptionsMenu.wnd", AOD_SEATS);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1220,6 +1228,8 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		: ( TheLAN->GetMyGame() != NULL && IsDirectStrikeMap( TheLAN->GetMyGame()->getMap() ) );
 	s_apocalypse = TheLAN->AmIHost() ? TheHostGameMode == HOST_MODE_APOCALYPSE
 		: ( TheLAN->GetMyGame() != NULL && IsApocalypseMap( TheLAN->GetMyGame()->getMap() ) );
+	s_aod = TheLAN->AmIHost() ? TheHostGameMode == HOST_MODE_AOD
+		: ( TheLAN->GetMyGame() != NULL && IsAodMap( TheLAN->GetMyGame()->getMap() ) );
 	TheHostGameMode = HOST_MODE_CLASSIC;	// Direct Connect's room and the next Create Game ask again
 
 	LANbuttonPushed = false;
@@ -1281,6 +1291,13 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		{
 			game->adjustSlotsForMap();
 			FitApocalypseRoom(game);
+			buttonSelectMap->winEnable( FALSE );
+		}
+		// an Art of Defense map with six starts opens six seats; the room makes it again for the humans seated
+		if (s_aod && SetAodMap(game, TRUE))
+		{
+			game->adjustSlotsForMap();
+			FitAodRoom(game);
 			buttonSelectMap->winEnable( FALSE );
 		}
 
@@ -1503,6 +1520,9 @@ void LanGameOptionsMenuUpdate( WindowLayout * layout, void *userData)
 	// under the match it launched until showShell runs its init again.  There is no room to fit a map to.
 	// an Apocalypse room: seats past four closed before the map is made for the seats, and on starts 1..n after
 	else if (parentLanGameOptions && !LANisShuttingDown && s_apocalypse && TheLAN->AmIHost() && FitApocalypseRoom(TheLAN->GetMyGame()))
+		PostToLanGameOptions(SEND_GAME_OPTS);
+	// an Art of Defense room: seats past six closed, a computer seat opened
+	else if (parentLanGameOptions && !LANisShuttingDown && s_aod && TheLAN->AmIHost() && FitAodRoom(TheLAN->GetMyGame()))
 		PostToLanGameOptions(SEND_GAME_OPTS);
 	else if (parentLanGameOptions && !LANisShuttingDown && TheLAN->AmIHost() && FitRandomMapToRoom(TheLAN->GetMyGame()))
 		PostToLanGameOptions(SEND_GAME_OPTS);

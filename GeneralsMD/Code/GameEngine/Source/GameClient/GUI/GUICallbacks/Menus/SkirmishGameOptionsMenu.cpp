@@ -92,6 +92,9 @@ Bool skirmishDirectStrike = FALSE;
 // Its Apocalypse button opens the classic room on a generated Apocalypse map, which makes that mode
 // (ApocalypseDirector): no map choice, four seats at most, a fresh map for every match.
 Bool skirmishApocalypse = FALSE;
+// And its Art of Defense card the same way (AodDirector, the owner 2026-11-28): the player alone, no map
+// choice, a fresh generated map for every match.
+Bool skirmishAod = FALSE;
 
 // window ids ------------------------------------------------------------------------------
 static NameKeyType parentSkirmishGameOptionsID = NAMEKEY_INVALID;
@@ -701,7 +704,7 @@ AsciiString SkirmishPreferences::getPreferredMap(void)
 	ret = QuotedPrintableToAsciiString(it->second);
 	ret.trim();
 	// a mode's generated map is that mode room's, never a classic room's starting map
-	if (ret.isEmpty() || !isValidMap(ret, TRUE) || IsDirectStrikeMap(ret) || IsApocalypseMap(ret))
+	if (ret.isEmpty() || !isValidMap(ret, TRUE) || IsDirectStrikeMap(ret) || IsApocalypseMap(ret) || IsAodMap(ret))
 	{
 		ret = getDefaultMap(TRUE);
 		return ret;
@@ -776,6 +779,11 @@ Bool SkirmishPreferences::write(void)
 	if (skirmishApocalypse)
 	{
 		setAsciiString("ApocalypseSlotList", GameInfoToAsciiString(TheSkirmishGameInfo));
+		return UserPreferences::write();
+	}
+	if (skirmishAod)
+	{
+		setAsciiString("AodSlotList", GameInfoToAsciiString(TheSkirmishGameInfo));
 		return UserPreferences::write();
 	}
 
@@ -933,6 +941,12 @@ static void startPressed(void)
 	{
 		FitApocalypseRoom(TheSkirmishGameInfo, APOCALYPSE_SKIRMISH_SEATS);
 		SetApocalypseMap(TheSkirmishGameInfo);
+	}
+	// an Art of Defense map of its own seed for every match, the player alone
+	if (skirmishAod)
+	{
+		FitAodRoom(TheSkirmishGameInfo, AOD_SKIRMISH_SEATS);
+		SetAodMap(TheSkirmishGameInfo);
 	}
 
 	if (FitRandomMapToRoom(TheSkirmishGameInfo))
@@ -1277,7 +1291,7 @@ void positionStartSpots( GameInfo *myGame, GameWindow *buttonMapStartPositions[]
 		positionStartSpots(templatePath, buttonMapStartPositions, mapWindow);
 		// an Apocalypse map has no shipped map to stand for it, and the unknown map said nothing; the
 		// generator draws its own preview beside the map, from the name
-		if (IsApocalypseMap(localMapFname))
+		if (IsApocalypseMap(localMapFname) || IsAodMap(localMapFname))
 		{
 			if (Image *image = getMapPreviewImage(localMapFname))
 			{
@@ -1795,11 +1809,12 @@ void InitSkirmishGameGadgets( void )
 	// an Apocalypse room has no map to pick and no preset to load one: it names its mode, its version
 	// with it, where the room says Skirmish
 	if ( GameWindow *title = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, NAMEKEY( "SkirmishGameOptionsMenu.wnd:StaticTextTitle" ) ) )
-		GadgetStaticTextSetText( title, skirmishApocalypse ? ModeNameWithVersion( "GUI:Apocalypse", "GUI:ApocalypseVersion" ) : TheGameText->fetch( "GUI:Skirmish" ) );
+		GadgetStaticTextSetText( title, skirmishApocalypse ? ModeNameWithVersion( "GUI:Apocalypse", "GUI:ApocalypseVersion" )
+			: skirmishAod ? TheGameText->fetch( "GUI:RandomMapAod" ) : TheGameText->fetch( "GUI:Skirmish" ) );	// "Art of Defense (Work in Progress)"
 	if ( buttonSelectMap )
-		buttonSelectMap->winEnable( !skirmishApocalypse );
+		buttonSelectMap->winEnable( !skirmishApocalypse && !skirmishAod );
 	if ( GameWindow *presets = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, buttonPresetsID ) )
-		presets->winEnable( !skirmishApocalypse );
+		presets->winEnable( !skirmishApocalypse && !skirmishAod );
 	textEntryMapDisplay =TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, textEntryMapDisplayID );
 	DEBUG_ASSERTCRASH(textEntryMapDisplay, ("Could not find the textEntryMapDisplay"));
 	buttonReset = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, buttonResetID );
@@ -1864,7 +1879,7 @@ void InitSkirmishGameGadgets( void )
 		}
 		else
 		{
-			PopulatePlayerSlotComboBox(comboBoxPlayer[i], white, !skirmishApocalypse, !skirmishApocalypse);
+			PopulatePlayerSlotComboBox(comboBoxPlayer[i], white, !skirmishApocalypse && !skirmishAod, !skirmishApocalypse && !skirmishAod);
 		}
 
 		tmpString.format("SkirmishGameOptionsMenu.wnd:ComboBoxColor%d", i);
@@ -1947,6 +1962,8 @@ void skirmishUpdateSlotList( void )
 			FitDirectStrikeRoom(TheSkirmishGameInfo);
 		if (skirmishApocalypse)
 			FitApocalypseRoom(TheSkirmishGameInfo, APOCALYPSE_SKIRMISH_SEATS);
+		if (skirmishAod)
+			FitAodRoom(TheSkirmishGameInfo, AOD_SKIRMISH_SEATS);
     UpdateSlotList( TheSkirmishGameInfo, comboBoxPlayer,
 										comboBoxColor, comboBoxPlayerTemplate,
 									  comboBoxTeam, NULL, buttonStart, buttonMapStartPosition );
@@ -1959,6 +1976,8 @@ void skirmishUpdateSlotList( void )
 		// the player's own seat and no more; the scroll stays on the first page (seatScrollMax)
 		if (skirmishApocalypse)
 			HideLobbySeatRowsFrom(parentSkirmishGameOptions, "SkirmishGameOptionsMenu.wnd", APOCALYPSE_SKIRMISH_SEATS);
+		if (skirmishAod)
+			HideLobbySeatRowsFrom(parentSkirmishGameOptions, "SkirmishGameOptionsMenu.wnd", AOD_SKIRMISH_SEATS);
     doUpdateSlotList = TRUE;
   }
 }
@@ -2124,7 +2143,8 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 
 	ParseAsciiStringToGameInfo(TheSkirmishGameInfo,
 		skirmishDirectStrike ? prefs.getAsciiString("DirectStrikeSlotList", AsciiString::TheEmptyString)
-		: skirmishApocalypse ? prefs.getAsciiString("ApocalypseSlotList", AsciiString::TheEmptyString) : prefs.getSlotList());
+		: skirmishApocalypse ? prefs.getAsciiString("ApocalypseSlotList", AsciiString::TheEmptyString)
+		: skirmishAod ? prefs.getAsciiString("AodSlotList", AsciiString::TheEmptyString) : prefs.getSlotList());
 	// -seed repeats a match set up here too, as it does -autoskirmish's (GameEngine.cpp): the same match from the
 	// same choices
 	TheSkirmishGameInfo->setSeed((TheGlobalData->m_fixedSeed >= 0) ? TheGlobalData->m_fixedSeed : Clock_Milliseconds_Coarse());
@@ -2160,6 +2180,12 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	{
 		FitApocalypseRoom(TheSkirmishGameInfo, APOCALYPSE_SKIRMISH_SEATS);	// the default Easy AI in seat 2 goes too
 		SetApocalypseMap(TheSkirmishGameInfo);
+	}
+	// and Art of Defense: the player alone on a stand-in map, Start makes the match's own
+	if (skirmishAod)
+	{
+		FitAodRoom(TheSkirmishGameInfo, AOD_SKIRMISH_SEATS);
+		SetAodMap(TheSkirmishGameInfo);
 	}
 	const MapMetaData *md = TheMapCache->findMap(TheSkirmishGameInfo->getMap());
 	if (!md)

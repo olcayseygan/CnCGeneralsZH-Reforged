@@ -392,7 +392,7 @@ static void savePlayerInfo( void )
 				pref.setPreferredColor(slot->getColor());
 				pref.setPreferredFaction(slot->getPlayerTemplate());
 				// a Direct Strike room's island and its switched-off rules are not the host's next Classic room
-				if (TheGameSpyGame->amIHost() && !IsDirectStrikeMap(TheGameSpyGame->getMap()) && !IsApocalypseMap(TheGameSpyGame->getMap()))
+				if (TheGameSpyGame->amIHost() && !IsDirectStrikeMap(TheGameSpyGame->getMap()) && !IsApocalypseMap(TheGameSpyGame->getMap()) && !IsAodMap(TheGameSpyGame->getMap()))
 				{
 					pref.setPreferredMap(TheGameSpyGame->getMap());
           pref.setSuperweaponRestriction( TheGameSpyGame->getSuperweaponRestriction() );
@@ -1091,6 +1091,9 @@ static Bool s_directStrike = FALSE;
 /* And an Apocalypse one, the same way (TheHostGameMode, IsApocalypseMap): the classic room on a generated
 	 Apocalypse map, no map choice, four seats on starts 1..n (FitApocalypseRoom). */
 static Bool s_apocalypse = FALSE;
+/* And an Art of Defense one (IsAodMap): the classic room on a generated AOD map, no map choice, six seats,
+	 humans only (FitAodRoom), the map made again for the humans seated. */
+static Bool s_aod = FALSE;
 
 /// The room's name over it, and the mode after it in a Direct Strike or Apocalypse room.
 static void setRoomTitle( void )
@@ -1099,11 +1102,12 @@ static void setRoomTitle( void )
 	if (title == NULL || TheGameSpyGame == NULL)
 		return;
 	UnicodeString text = TheGameSpyGame->getGameName();
-	if (s_directStrike || s_apocalypse)
+	if (s_directStrike || s_apocalypse || s_aod)
 	{
 		text.concat(u" - ");
 		text.concat(s_directStrike ? ModeNameWithVersion("GUI:DirectStrikeLower", "GUI:DirectStrikeVersion")
-			: ModeNameWithVersion("GUI:ApocalypseLower", "GUI:ApocalypseVersion"));
+			: s_apocalypse ? ModeNameWithVersion("GUI:ApocalypseLower", "GUI:ApocalypseVersion")
+			: TheGameText->fetch("GUI:RandomMapAod"));
 	}
 	GadgetStaticTextSetText(title, text);
 }
@@ -1130,6 +1134,11 @@ static Bool fitRandomMapToRoom(GameSpyStagingRoom *game)
 		changed = FitApocalypseRoom(game);
 		changed = FitRandomMapToRoom(game) || changed;
 		changed = FitApocalypseRoom(game) || changed;
+	}
+	else if (s_aod)
+	{
+		changed = FitAodRoom(game);
+		changed = FitRandomMapToRoom(game) || changed;
 	}
 	else
 		changed = FitRandomMapToRoom(game);
@@ -1465,6 +1474,12 @@ void WOLDisplaySlotList( void )
 		setRoomTitle();
 		DEBUG_LOG(("ONLINE APOCALYPSE joiner room map=%s\n", game->getMap().str()));
 	}
+	if (!s_aod && !game->amIHost() && IsAodMap(game->getMap()))
+	{
+		s_aod = TRUE;
+		setRoomTitle();
+		DEBUG_LOG(("ONLINE AOD joiner room map=%s\n", game->getMap().str()));
+	}
 
 	UpdateSlotList( game, comboBoxPlayer, comboBoxColor,
 		comboBoxPlayerTemplate, comboBoxTeam, buttonAccept, buttonStart, buttonMapStartPosition );
@@ -1478,6 +1493,8 @@ void WOLDisplaySlotList( void )
 	// the four seats and no more
 	if (s_apocalypse)
 		HideLobbySeatRowsFrom(parentWOLGameSetup, "GameSpyGameOptionsMenu.wnd", APOCALYPSE_SEATS);
+	if (s_aod)
+		HideLobbySeatRowsFrom(parentWOLGameSetup, "GameSpyGameOptionsMenu.wnd", AOD_SEATS);
 
 	WOLDisplayGameOptions();
 
@@ -1694,7 +1711,7 @@ void InitWOLGameGadgets( void )
 		}
 		else
 		{
-			PopulatePlayerSlotComboBox(comboBoxPlayer[i], GameSpyColor[GSCOLOR_PLAYER_NORMAL], FALSE, !s_apocalypse);	// Apocalypse: no computer seats
+			PopulatePlayerSlotComboBox(comboBoxPlayer[i], GameSpyColor[GSCOLOR_PLAYER_NORMAL], FALSE, !s_apocalypse && !s_aod);	// Apocalypse, Art of Defense: no computer seats
 		}
 
 		tmpString.format("GameSpyGameOptionsMenu.wnd:ComboBoxColor%d", i);
@@ -2022,6 +2039,8 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 		: IsDirectStrikeMap( TheGameSpyInfo->getCurrentStagingRoom()->getMap() );
 	s_apocalypse = TheGameSpyInfo->amIHost() ? TheHostGameMode == HOST_MODE_APOCALYPSE
 		: IsApocalypseMap( TheGameSpyInfo->getCurrentStagingRoom()->getMap() );
+	s_aod = TheGameSpyInfo->amIHost() ? TheHostGameMode == HOST_MODE_AOD
+		: IsAodMap( TheGameSpyInfo->getCurrentStagingRoom()->getMap() );
 	if (s_directStrike && !TheGameSpyInfo->amIHost())
 		DEBUG_LOG(("ONLINE DIRECTSTRIKE joiner room map=%s\n", TheGameSpyInfo->getCurrentStagingRoom()->getMap().str()));
 	if (s_apocalypse && !TheGameSpyInfo->amIHost())
@@ -2059,6 +2078,11 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 		{
 			hostMap = game->getMap();
 			DEBUG_LOG(("ONLINE APOCALYPSE host room map=%s\n", hostMap.str()));
+		}
+		if (s_aod && SetAodMap(game, TRUE))
+		{
+			hostMap = game->getMap();
+			DEBUG_LOG(("ONLINE AOD host room map=%s\n", hostMap.str()));
 		}
 		game->setMap(hostMap);
 
@@ -2124,6 +2148,12 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 			FitApocalypseRoom(game);
 			if (buttonSelectMap)
 				buttonSelectMap->winEnable( FALSE );	// the map is the mode's, made again for the seats on Start
+		}
+		if (s_aod)
+		{
+			FitAodRoom(game);
+			if (buttonSelectMap)
+				buttonSelectMap->winEnable( FALSE );
 		}
 
 		WOLDisplaySlotList();

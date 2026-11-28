@@ -125,6 +125,8 @@ MODS_PANEL_RENAME = [
     ("ButtonNetwork", "ButtonModeApocalypse", "GUI:GameModeApocalypse"),
     ("ButtonMultiBack", "ButtonModeBack", None),
 ]
+# the third card, Art of Defense (the owner, 2026-11-28), a copy of the Apocalypse card; MainMenu.cpp places all three
+MODS_EXTRA_CARD = ("ButtonModeApocalypse", "ButtonModeAod", "GUI:GameModeAod")
 
 CREDITS = "CreditsMenu"
 CREDITS_BACK = "ButtonBack"
@@ -242,6 +244,10 @@ def add_rail_windows(layout):
     mods = clone_panel(layout, MODS_PANEL_RENAME)
     earth = mods.find("EarthMap7")
     earth.children.remove(mods.find("ButtonModeBack"))
+    source, name, label = MODS_EXTRA_CARD
+    card = clone(mods.find(source), full(name))
+    card.set_prop("TEXT", '"%s"' % label)
+    earth.children.append(card)
     layout.root.children.append(mods)
 
     online = layout.find("ButtonOnline")
@@ -297,7 +303,7 @@ def selfcheck():
         names = set((w.name or "").split(":")[-1] for w in layout.root.walk())
 
     wanted = set(mission_names()) | set(new for _, new, _ in PICK_RENAME) | transition_windows() | {name for name, _, _ in MODE_BUTTONS}
-    wanted |= set(new for _, new, _ in MODS_PANEL_RENAME if new != "ButtonModeBack") | {"LabelVersion", "ButtonOnline"}
+    wanted |= set(new for _, new, _ in MODS_PANEL_RENAME if new != "ButtonModeBack") | {"LabelVersion", "ButtonOnline", MODS_EXTRA_CARD[1]}
     for name in sorted(wanted - names):
         problems.append("%s.wnd has no %s" % (MENU, name))
     if os.path.exists(path):

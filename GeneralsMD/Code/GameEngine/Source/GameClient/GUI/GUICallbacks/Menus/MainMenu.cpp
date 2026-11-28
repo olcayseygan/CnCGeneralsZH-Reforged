@@ -120,6 +120,7 @@ void DoCompressTest( void );
 
 extern Bool skirmishDirectStrike;
 extern Bool skirmishApocalypse;
+extern Bool skirmishAod;
 
 // window pointers --------------------------------------------------------------------------------
 static NameKeyType mainMenuID = NAMEKEY_INVALID;
@@ -157,6 +158,7 @@ static GameWindow *buttonHard = NULL;
 // the Mods panel (MapBorder7)
 static GameWindow *buttonModeDirectStrike = NULL;
 static GameWindow *buttonModeApocalypse = NULL;
+static GameWindow *buttonModeAod = NULL;		///< NULL under a layout from before it
 static GameWindow *labelVersion = NULL;
 static GameWindow *buttonWorldBuilder = NULL;
 static GameWindow *getUpdate = NULL;
@@ -343,6 +345,7 @@ static void enterSkirmishRoom( Int mode )
 		return;
 	skirmishDirectStrike = mode == HOST_MODE_DIRECT_STRIKE;
 	skirmishApocalypse = mode == HOST_MODE_APOCALYPSE;
+	skirmishAod = mode == HOST_MODE_AOD;
 	buttonPushed = TRUE;
 	campaignSelected = TRUE;
 #ifdef _CAMPEA_DEMO
@@ -470,7 +473,7 @@ static DisplayString *textPanelTitle = NULL;
 static DisplayString *textMissionLabel = NULL;
 static DisplayString *textDifficultyLabel = NULL;
 static DisplayString *textTip = NULL;
-static DisplayString *textCard[ 2 ][ 3 ] = { { NULL, NULL, NULL }, { NULL, NULL, NULL } };
+static DisplayString *textCard[ 3 ][ 3 ] = { { NULL, NULL, NULL }, { NULL, NULL, NULL }, { NULL, NULL, NULL } };
 
 static void freeMenuTexts( void )
 {
@@ -482,7 +485,7 @@ static void freeMenuTexts( void )
 	freeText( textMissionLabel );
 	freeText( textDifficultyLabel );
 	freeText( textTip );
-	for( Int c = 0; c < 2; ++c )
+	for( Int c = 0; c < 3; ++c )
 		for( Int i = 0; i < 3; ++i )
 			freeText( textCard[ c ][ i ] );
 }
@@ -533,6 +536,7 @@ static const MenuButton MENU_BUTTONS[] =
 	{ &buttonHard, "TOOLTIP:MainMenuHard", FALSE, FALSE },
 	{ &buttonModeDirectStrike, "TOOLTIP:MainMenuMods", FALSE, FALSE },
 	{ &buttonModeApocalypse, "TOOLTIP:MainMenuMods", FALSE, FALSE },
+	{ &buttonModeAod, "TOOLTIP:MainMenuMods", FALSE, FALSE },
 };
 
 static const MenuButton *menuButton( GameWindow *window )
@@ -725,11 +729,12 @@ static void layOutMenu( void )
 	else if( railPanel == PANEL_MODS )
 	{
 		const Int foot = railRect().bottom;
-		const Rect a = MainMenuLayout::modeCard( 0, foot ), b = MainMenuLayout::modeCard( 1, foot );
-		placeFrame( FRAME_MODS, MainMenuLayout::rect( a.left, a.top, b.right, b.bottom ) );
+		const Rect a = MainMenuLayout::modeCard( 0, foot ), b = MainMenuLayout::modeCard( 1, foot ), c = MainMenuLayout::modeCard( 2, foot );
+		placeFrame( FRAME_MODS, MainMenuLayout::rect( a.left, a.top, c.right, c.bottom ) );
 		showFrame( FRAME_MODS, TRUE );
 		place( buttonModeDirectStrike, a );
 		place( buttonModeApocalypse, b );
+		place( buttonModeAod, c );
 	}
 	showPicked();
 }
@@ -1181,6 +1186,26 @@ static void drawModePicture( Int mode, const IRegion2D &b )
 			TheDisplay->drawFillRect( cx + ( 2 + i ) * u * 3 / 2 - u, cy - u / 2, u, u, red );
 		}
 	}
+	else if( mode == HOST_MODE_AOD )
+	{
+		// a switchback trench across the high ground, guns on its rims and a wave in it
+		TheDisplay->drawFillRect( b.lo.x, b.lo.y, bw, bh, GameMakeColor( 78, 84, 60, 255 ) );
+		const Color trench = GameMakeColor( 36, 32, 26, 255 );
+		const Int lane = max( 2, u * 3 / 2 ), step = ( bh - 5 * u ) / 3;
+		for( Int i = 0; i < 4; ++i )
+		{
+			const Int y = b.lo.y + 2 * u + i * step;
+			TheDisplay->drawFillRect( b.lo.x + ( i == 0 ? 0 : 2 * u ), y, bw - ( i == 0 || i == 3 ? 2 * u : 4 * u ), lane, trench );
+			if( i < 3 )
+				TheDisplay->drawFillRect( i % 2 == 0 ? b.hi.x - 2 * u - lane : b.lo.x + 2 * u, y, lane, step + lane, trench );
+		}
+		const Int s = max( 2, u );
+		for( Int i = 0; i < 3; ++i )
+		{
+			TheDisplay->drawFillRect( b.lo.x + 4 * u + i * ( bw - 8 * u ) / 2, b.lo.y + 2 * u + step / 2 + lane / 2 - s / 2, s, s, blue );
+			TheDisplay->drawFillRect( b.lo.x + 5 * u + i * 2 * s, b.lo.y + 2 * u + step + lane / 2 - s / 2, s, s, red );
+		}
+	}
 	else
 	{
 		TheDisplay->drawFillRect( b.lo.x, b.lo.y, bw, bh, GameMakeColor( 96, 20, 18, 255 ) );
@@ -1205,7 +1230,14 @@ static void drawModePicture( Int mode, const IRegion2D &b )
 static void drawModeCard( GameWindow *window, WinInstanceData *instData )
 {
 	const Bool strike = window == buttonModeDirectStrike;
-	const Int card = strike ? 0 : 1;
+	const Bool aod = window != NULL && window == buttonModeAod;
+	const Int card = strike ? 0 : aod ? 2 : 1;
+	const Int mode = strike ? HOST_MODE_DIRECT_STRIKE : aod ? HOST_MODE_AOD : HOST_MODE_APOCALYPSE;
+	// the card's words: Art of Defense's tag says Work in Progress where the others say their version
+	static const char *const keys[ 3 ][ 3 ] = {
+		{ "GUI:GameModeDirectStrike", "GUI:DirectStrikeVersion", "GUI:GameModeDirectStrikeFact" },
+		{ "GUI:GameModeApocalypse", "GUI:ApocalypseVersion", "GUI:GameModeApocalypseFact" },
+		{ "GUI:GameModeAod", "GUI:AodVersion", "GUI:GameModeAodFact" } };
 	const IRegion2D r = windowRegion( window );
 	const Bool hover = BitTest( instData->getState(), WIN_STATE_HILITED );
 	const Bool pressed = BitTest( instData->getState(), WIN_STATE_SELECTED );
@@ -1233,14 +1265,14 @@ static void drawModeCard( GameWindow *window, WinInstanceData *instData )
 	picture.lo.y = r.lo.y + len( 10.0f );
 	picture.hi.x = r.hi.x - len( 10.0f );
 	picture.hi.y = r.lo.y + len( 184.0f );
-	drawModePicture( strike ? HOST_MODE_DIRECT_STRIKE : HOST_MODE_APOCALYPSE, picture );
+	drawModePicture( mode, picture );
 
 	Bool tagged = FALSE;
-	const UnicodeString tag = TheGameText->fetch( strike ? "GUI:DirectStrikeVersion" : "GUI:ApocalypseVersion", &tagged );
-	DisplayString *name = menuText( textCard[ card ][ 0 ], UIStyle::capitals( TheGameText->fetch( strike ? "GUI:GameModeDirectStrike" : "GUI:GameModeApocalypse" ) ),
+	const UnicodeString tag = TheGameText->fetch( keys[ card ][ 1 ], &tagged );
+	DisplayString *name = menuText( textCard[ card ][ 0 ], UIStyle::capitals( TheGameText->fetch( keys[ card ][ 0 ] ) ),
 		railFont( UIStyle::MENU_TEXT_KEY, TRUE ) );
 	DisplayString *version = menuText( textCard[ card ][ 1 ], tagged ? tag : UnicodeString::TheEmptyString, railFont( UIStyle::MENU_TEXT_LABEL, FALSE ) );
-	DisplayString *fact = menuText( textCard[ card ][ 2 ], TheGameText->fetch( strike ? "GUI:GameModeDirectStrikeFact" : "GUI:GameModeApocalypseFact" ),
+	DisplayString *fact = menuText( textCard[ card ][ 2 ], TheGameText->fetch( keys[ card ][ 2 ] ),
 		railFont( UIStyle::MENU_TEXT_BODY - 2, FALSE ) );
 	Int nw, nh, vw = 0, vh = 0, fw, fh;
 	name->getSize( &nw, &nh );
@@ -1248,6 +1280,19 @@ static void drawModeCard( GameWindow *window, WinInstanceData *instData )
 		version->getSize( &vw, &vh );
 	fact->getSize( &fw, &fh );
 	const Int gap = vw ? len( 8.0f ) : 0;
+	// three cards are narrow: a name or a line wider than the card steps down a size, the 14 px floor last
+	const Int inner = w - 2 * len( 10.0f );
+	static const Int nameSizes[] = { UIStyle::MENU_TEXT_BODY, UIStyle::MENU_TEXT_LABEL };
+	for( Int s = 0; s < (Int)ARRAY_SIZE( nameSizes ) && nw + gap + vw > inner; ++s )
+	{
+		name = menuText( textCard[ card ][ 0 ], name->getText(), railFont( nameSizes[ s ], TRUE ) );
+		name->getSize( &nw, &nh );
+	}
+	if( fw > inner )
+	{
+		fact = menuText( textCard[ card ][ 2 ], fact->getText(), railFont( UIStyle::MENU_TEXT_LABEL, FALSE ) );
+		fact->getSize( &fw, &fh );
+	}
 	const Int nameY = r.lo.y + len( 206.0f );
 	const Int left = ( r.lo.x + r.hi.x - nw - gap - vw ) / 2;
 	name->draw( left, nameY, UIStyle::INK, shadowColor() );
@@ -1316,6 +1361,8 @@ static void dressMenu( void )
 	UIStyle::setMenuKey( buttonHard, FALSE );
 	buttonModeDirectStrike->winSetDrawFunc( drawModeCard );
 	buttonModeApocalypse->winSetDrawFunc( drawModeCard );
+	if( buttonModeAod )
+		buttonModeAod->winSetDrawFunc( drawModeCard );
 	if( labelVersion )
 	{
 		labelVersion->winSetDrawFunc( drawVersion );
@@ -1365,6 +1412,7 @@ static Bool findMenuWindows( void )
 	buttonHard = findWindow( "MainMenu.wnd:ButtonHard" );
 	buttonModeDirectStrike = findWindow( "MainMenu.wnd:ButtonModeDirectStrike" );
 	buttonModeApocalypse = findWindow( "MainMenu.wnd:ButtonModeApocalypse" );
+	buttonModeAod = findWindow( "MainMenu.wnd:ButtonModeAod" );
 	labelVersion = findWindow( "MainMenu.wnd:LabelVersion" );
 	buttonWorldBuilder = findWindow( "MainMenu.wnd:ButtonWorldBuilder" );
 	getUpdate = findWindow( "MainMenu.wnd:ButtonGetUpdate" );
@@ -1373,7 +1421,7 @@ static Bool findMenuWindows( void )
 			frames[ f ][ i ] = findWindow( FRAME_NAMES[ f ][ i ] );
 
 	for( Int i = 0; i < (Int)ARRAY_SIZE( MENU_BUTTONS ); ++i )
-		if( *MENU_BUTTONS[ i ].window == NULL && MENU_BUTTONS[ i ].window != &buttonOnline )
+		if( *MENU_BUTTONS[ i ].window == NULL && MENU_BUTTONS[ i ].window != &buttonOnline && MENU_BUTTONS[ i ].window != &buttonModeAod )
 			return FALSE;
 	for( Int f = 0; f < FRAME_COUNT; ++f )
 		if( frames[ f ][ 0 ] == NULL || frames[ f ][ 1 ] == NULL )
@@ -1841,6 +1889,8 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 				enterSkirmishRoom( HOST_MODE_DIRECT_STRIKE );
 			else if( control == buttonModeApocalypse )
 				enterSkirmishRoom( HOST_MODE_APOCALYPSE );
+			else if( control != NULL && control == buttonModeAod )
+				enterSkirmishRoom( HOST_MODE_AOD );
 			else if( side >= 0 )
 				openCampaign( side );
 			else if( control == buttonCampaignZH || control == buttonCampaignGenerals )

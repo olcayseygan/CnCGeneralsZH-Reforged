@@ -72,10 +72,11 @@ namespace MainMenuLayout
 	const Int SECTION_GAP = 24;
 	const Int KEY_GAP = 8;
 
-	const Int CARD_WIDTH = 340;
+	const Int CARD_WIDTH = 232;										///< three cards and the panel still fit left of the rail on 4:3 (808)
 	const Int CARD_HEIGHT = 304;
 	const Int CARD_GAP = 24;
-	const Int MODS_WIDTH = 2 * PANEL_PAD + 2 * CARD_WIDTH + CARD_GAP;
+	const Int MODE_CARDS = 3;											///< Direct Strike, Apocalypse, Art of Defense
+	const Int MODS_WIDTH = 2 * PANEL_PAD + MODE_CARDS * CARD_WIDTH + ( MODE_CARDS - 1 ) * CARD_GAP;
 	const Int MODS_LEFT = PANEL_RIGHT - MODS_WIDTH;
 	const Int MODS_HEIGHT = PANEL_HEAD + CARD_HEIGHT + PANEL_PAD;
 

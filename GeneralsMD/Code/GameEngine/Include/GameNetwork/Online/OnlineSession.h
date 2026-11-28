@@ -333,6 +333,7 @@ struct OnlineSession
 	// Team vs AI (TEAM-VS-AI.md), only once the welcome said teamai:1: the party and the ask of a member's ai.start
 	Bool teamOn;						///< welcome.teamai
 	Bool partyNickOn;				///< welcome.partyNick: a party invite may name anyone by nick
+	Bool aodModeOn;					///< welcome.aod: the server lists a room's mode as "aod"; an older one refuses it, so it hears "classic"
 	long long partyLeader;	///< 0 out of a party
 	std::vector< std::pair<long long, std::string> > party;	///< id and nick, the leader first
 	UnsignedInt partySerial;

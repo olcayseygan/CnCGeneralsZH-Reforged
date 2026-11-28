@@ -728,6 +728,8 @@ Int LobbyMapMode( const AsciiString &map )
 		return HOST_MODE_DIRECT_STRIKE;
 	if (IsApocalypseMap( map ))
 		return HOST_MODE_APOCALYPSE;
+	if (IsAodMap( map ))
+		return HOST_MODE_AOD;
 	return HOST_MODE_CLASSIC;
 }
 
@@ -737,6 +739,8 @@ UnicodeString LobbyModeName( Int mode )
 		return ModeNameWithVersion( "GUI:DirectStrikeLower", "GUI:DirectStrikeVersion" );
 	if (mode == HOST_MODE_APOCALYPSE)
 		return ModeNameWithVersion( "GUI:ApocalypseLower", "GUI:ApocalypseVersion" );
+	if (mode == HOST_MODE_AOD)
+		return TheGameText->fetch( "GUI:RandomMapAodShort" );	// "Art of Defense (WIP)"
 	return TheGameText->fetch( "GUI:LobbyModeClassic" );
 }
 
@@ -747,6 +751,8 @@ UnicodeString LobbyMapName( const AsciiString &map )
 		return TheGameText->fetch( "GUI:LobbyGeneratedIsland" );
 	if (mode == HOST_MODE_APOCALYPSE)
 		return TheGameText->fetch( "GUI:LobbyGeneratedBasin" );
+	if (mode == HOST_MODE_AOD)
+		return TheGameText->fetch( "GUI:LobbyGeneratedLanes" );
 	return roomMapName( map );
 }
 

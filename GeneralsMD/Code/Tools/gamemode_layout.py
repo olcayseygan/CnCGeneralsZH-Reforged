@@ -47,8 +47,9 @@ BUTTONS = [
     ("ButtonCancel", "ButtonCancel", "GUI:Cancel"),
 ]
 APOCALYPSE = ("ButtonApocalypse", "GUI:GameModeApocalypse")
+AOD = ("ButtonAod", "GUI:GameModeAod")    # Art of Defense, a fifth button under Apocalypse
 FORK_STRINGS = ["GUI:GameModeTitle", "GUI:GameModeBody", "GUI:GameModeClassic", "GUI:GameModeDirectStrike",
-                APOCALYPSE[1]]
+                APOCALYPSE[1], AOD[1]]
 # the body text ends this far above the first row of buttons
 BODY_GAP = 8
 
@@ -80,11 +81,15 @@ def build(layout):
     apocalypse = clone(cancel, "%s.wnd:%s" % (MENU, APOCALYPSE[0]))
     apocalypse.set_prop("TEXT", '"%s"' % APOCALYPSE[1])
     panel.children.insert(panel.children.index(cancel), apocalypse)
+    aod = clone(cancel, "%s.wnd:%s" % (MENU, AOD[0]))
+    aod.set_prop("TEXT", '"%s"' % AOD[1])
+    panel.children.insert(panel.children.index(cancel), aod)
 
     # two rows of two; AskGameMode sets the widths and the spacing at run time
     l, t, r, b = classic.rect[:4]
     need(layout, "ButtonDirectStrike").move_to(r + (l - panel.rect[0]), first_row)
     apocalypse.move_to(l, second_row)
+    aod.move_to(l, second_row + (second_row - first_row))
     cancel.move_to(r + (l - panel.rect[0]), second_row)
 
     body = need(layout, "StaticTextMessage")
@@ -115,7 +120,7 @@ def selfcheck():
     else:
         layout = wndlayout.load(path)
         names = set((w.name or "").split(":")[-1] for w in layout.root.walk())
-        for name in [new for _, new, _ in BUTTONS] + [APOCALYPSE[0], "MessageBoxParent", "StaticTextTitle",
+        for name in [new for _, new, _ in BUTTONS] + [APOCALYPSE[0], AOD[0], "MessageBoxParent", "StaticTextTitle",
                                                        "StaticTextMessage"]:
             if name not in names:
                 problems.append("%s.wnd has no %s" % (MENU, name))
@@ -128,7 +133,7 @@ def selfcheck():
     if problems:
         print("%d problem(s)" % len(problems))
         return 1
-    print("game mode box: four buttons, %d strings" % len(FORK_STRINGS))
+    print("game mode box: five buttons, %d strings" % len(FORK_STRINGS))
     return 0
 
 

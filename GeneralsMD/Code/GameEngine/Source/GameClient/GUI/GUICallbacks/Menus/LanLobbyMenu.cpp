@@ -176,7 +176,7 @@ AsciiString LANPreferences::getPreferredMap(void)
 	ret = QuotedPrintableToAsciiString(it->second);
 	ret.trim();
 	// a mode's generated map is that mode room's, never a classic room's starting map
-	if (ret.isEmpty() || !isValidMap(ret, TRUE) || IsDirectStrikeMap(ret) || IsApocalypseMap(ret))
+	if (ret.isEmpty() || !isValidMap(ret, TRUE) || IsDirectStrikeMap(ret) || IsApocalypseMap(ret) || IsAodMap(ret))
 	{
 		ret = getDefaultMap(TRUE);
 		return ret;

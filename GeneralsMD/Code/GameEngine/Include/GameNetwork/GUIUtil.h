@@ -274,6 +274,14 @@ Bool IsApocalypseMap(const AsciiString &map);
 // A generated Art of Defense map (its name's "_aod" tail). Humans only (the owner, 2026-11-28): a room on
 // one has no computer seats, FitRandomMapToRoom opens any it finds, and the map is built for the humans.
 Bool IsAodMap(const AsciiString &map);
+// The Art of Defense mode (the owner, 2026-11-28: a mode button and a room of its own, like Direct Strike):
+// up to six humans, the player alone in the skirmish room.  SetAodMap stages a fresh generated map for the
+// room's humans, or for six starts with allSeats so a network room opens six seats (FitRandomMapToRoom makes
+// it again for the humans seated).  FitAodRoom opens computer seats and closes the seats past `seats`, as
+// FitApocalypseRoom does; TRUE when it changed anything
+enum { AOD_SEATS = 6, AOD_SKIRMISH_SEATS = 1 };
+Bool SetAodMap(GameInfo *game, Bool allSeats = FALSE);
+Bool FitAodRoom(GameInfo *game, Int seats = AOD_SEATS);
 // An Apocalypse room shows its four seats only: every window of the layout's seat rows from this row on
 // hidden.  A room calls it after each slot list repaint, which would show them again
 void HideLobbySeatRowsFrom(GameWindow *parent, const char *layoutFilename, Int firstHiddenRow);
@@ -361,7 +369,7 @@ Bool LobbyRoomInput( UnsignedInt msg, UnsignedIntPtr mData1 );
 // The mode a host's room is for, the Create Game and Host buttons' question.  Set by the lobby that
 // asked, read by the room it opens: LAN spends it at room init, online keeps it while hosting
 // (OnlinePeer's game.host and the options it holds back until the mode's map is staged).
-enum HostGameMode { HOST_MODE_CLASSIC = 0, HOST_MODE_DIRECT_STRIKE, HOST_MODE_APOCALYPSE };
+enum HostGameMode { HOST_MODE_CLASSIC = 0, HOST_MODE_DIRECT_STRIKE, HOST_MODE_APOCALYPSE, HOST_MODE_AOD };
 extern Int TheHostGameMode;
 // The mode question, a box in the menu language (GameModeBox.wnd's windows, drawn by code): three
 // cards, Classic lit as Enter's, and Cancel, which answers nothing.  `modsOnly` TRUE is the old Mods

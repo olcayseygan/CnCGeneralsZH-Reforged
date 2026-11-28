@@ -155,7 +155,7 @@ OnlineSession::OnlineSession() :
 	connection( NULL ), capture( NULL ), status( ONLINE_OFF ), relayPort( 0 ), testMode( FALSE ), failRetry( 0 ),
 	noticeSerial( 0 ), maintenanceRefused( FALSE ), relayTicketFresh( FALSE ), rejoinSerial( 0 ), cardSerial( 0 ), ladderState( ONLINE_LADDER_FAILED ), armiesState( ONLINE_LADDER_FAILED ), historySerial( 0 ), revealing( FALSE ),
 	revealSerial( 0 ), aiSpeed( 100 ), aiVerdictSerial( 0 ), friendsOn( FALSE ), friendsSerial( 0 ), invitesSerial( 0 ), friendErrorSerial( 0 ),
-	teamOn( FALSE ), partyNickOn( FALSE ), partyLeader( 0 ), partySerial( 0 ), teamReady( FALSE ), teamQueueSize( 0 ), partyScriptInvited( FALSE ), partyScriptStarted( FALSE ), peer( NULL ), buddy( NULL ), ps( NULL )
+	teamOn( FALSE ), partyNickOn( FALSE ), aodModeOn( FALSE ), partyLeader( 0 ), partySerial( 0 ), teamReady( FALSE ), teamQueueSize( 0 ), partyScriptInvited( FALSE ), partyScriptStarted( FALSE ), peer( NULL ), buddy( NULL ), ps( NULL )
 {
 	connectionGone();
 	forgetAccount();
@@ -174,6 +174,7 @@ void OnlineSession::connectionGone()
 	friendsOn = FALSE;		// the next welcome says it again
 	teamOn = FALSE;
 	partyNickOn = FALSE;
+	aodModeOn = FALSE;
 	if (!noticeKind.empty())
 		++noticeSerial;
 	noticeKind.clear();
@@ -858,6 +859,7 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 		friendsOn = m.getInt( "friends" ) == 1;		// an older server: no friends, everything as before them
 		teamOn = friendsOn && m.getInt( "teamai" ) == 1;		// a party needs the invite
 		partyNickOn = teamOn && m.getInt( "partyNick" ) == 1;	// older: party invites to friends only, by id
+		aodModeOn = m.getInt( "aod" ) == 1;		// older: an Art of Defense room goes to it as "classic"
 		m.getObject( "counts", counts );		// none from an older server: cleared
 		hasServerInfo = m.getObject( "server", serverInfo );
 		status = ONLINE_WELCOMED;
@@ -1704,11 +1706,15 @@ void OnlinePeerQueue::addRequest( const PeerRequest& req )
 		// the map is chosen in the staging room, after this; game.opts carries it to the list
 		m.setString( "t", "game.host" ).setString( "name", WideCharStringToMultiByte( req.text.c_str() ) );
 		// an Apocalypse room seats four, its map's starts at most; the list and a joiner see that size
-		m.setString( "map", "-" ).setInt( "maxp", TheHostGameMode == HOST_MODE_APOCALYPSE ? (Int)APOCALYPSE_SEATS : (Int)MAX_SLOTS );
+		// and an Art of Defense room six
+		m.setString( "map", "-" ).setInt( "maxp", TheHostGameMode == HOST_MODE_APOCALYPSE ? (Int)APOCALYPSE_SEATS
+			: TheHostGameMode == HOST_MODE_AOD ? (Int)AOD_SEATS : (Int)MAX_SLOTS );
 		// for the server's records and room list only; every client reads the mode off the map's name.  A
-		// server that does not know "apocalypse" refuses the room (badgame), which the host sees as a failed create
+		// server that does not know "apocalypse" refuses the room (badgame), which the host sees as a failed create;
+		// "aod" goes only to a server whose welcome said it knows it, an older one hears "classic"
 		m.setString( "mode", TheHostGameMode == HOST_MODE_DIRECT_STRIKE ? "directstrike"
-			: TheHostGameMode == HOST_MODE_APOCALYPSE ? "apocalypse" : "classic" );
+			: TheHostGameMode == HOST_MODE_APOCALYPSE ? "apocalypse"
+			: TheHostGameMode == HOST_MODE_AOD && s.aodModeOn ? "aod" : "classic" );
 		if (s.friendsOn && !req.password.empty())
 			m.setString( "pass", req.password );		// the host popup's password, which the list shows as locked
 		s.send( m );
@@ -1750,11 +1756,12 @@ void OnlinePeerQueue::addRequest( const PeerRequest& req )
 				Int seed = -1;
 				const Bool directStrike = directStrikeSeed( req.gameOptsMapName, &seed );
 				const Bool apocalypse = IsApocalypseMap( AsciiString( req.gameOptsMapName.c_str() ) );
-				m.setString( "mode", directStrike ? "directstrike" : apocalypse ? "apocalypse" : "classic" );
+				const Bool aod = IsAodMap( AsciiString( req.gameOptsMapName.c_str() ) );
+				m.setString( "mode", directStrike ? "directstrike" : apocalypse ? "apocalypse" : aod && s.aodModeOn ? "aod" : "classic" );
 				if (seed >= 0)
 					m.setInt( "seed", seed );
 				const Bool modeMapStaged = TheHostGameMode == HOST_MODE_DIRECT_STRIKE ? directStrike
-					: TheHostGameMode == HOST_MODE_APOCALYPSE ? apocalypse : TRUE;
+					: TheHostGameMode == HOST_MODE_APOCALYPSE ? apocalypse : TheHostGameMode == HOST_MODE_AOD ? aod : TRUE;
 				if (modeMapStaged)
 					s.send( m );
 			}

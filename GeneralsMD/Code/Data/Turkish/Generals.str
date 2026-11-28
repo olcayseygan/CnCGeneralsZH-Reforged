@@ -22445,6 +22445,26 @@ GUI:GameModeApocalypseSolo
 "YALNIZ SEN"
 END
 
+GUI:GameModeAod
+"ART OF DEFENSE"
+END
+
+GUI:AodVersion
+"YAPIMDA"
+END
+
+GUI:GameModeAodFact
+"Toplar kenarda, dalgalar siperde"
+END
+
+GUI:GameModeAodSeats
+"EN ÇOK 6, CO-OP"
+END
+
+GUI:GameModeAodSolo
+"YALNIZ SEN"
+END
+
 // Menu redesign package 5, the boxes: the in-game menu, the disconnect box, Establish Connections, the
 // download box, the friends box and its right-click menus.
 GUI:Paused
@@ -23865,6 +23885,10 @@ END
 
 GUI:LobbyGeneratedBasin
 "Üretilmiş çanak"
+END
+
+GUI:LobbyGeneratedLanes
+"Üretilmiş yollar"
 END
 
 GUI:LobbyOtherBuild

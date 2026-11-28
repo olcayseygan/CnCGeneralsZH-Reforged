@@ -8230,6 +8230,26 @@ GUI:GameModeApocalypseSolo
 "YOU ALONE"
 END
 
+GUI:GameModeAod
+"ART OF DEFENSE"
+END
+
+GUI:AodVersion
+"WIP"
+END
+
+GUI:GameModeAodFact
+"Guns on the rim, waves below"
+END
+
+GUI:GameModeAodSeats
+"UP TO 6, CO-OP"
+END
+
+GUI:GameModeAodSolo
+"YOU ALONE"
+END
+
 // Menu redesign package 5, the boxes: the in-game menu, the disconnect box, Establish Connections, the
 // download box, the friends box and its right-click menus.  EA's own keys here (surrender, the vote key,
 // Establish Connections' states) take the design's words.
@@ -9686,6 +9706,10 @@ END
 
 GUI:LobbyGeneratedBasin
 "Generated basin"
+END
+
+GUI:LobbyGeneratedLanes
+"Generated lanes"
 END
 
 GUI:LobbyOtherBuild

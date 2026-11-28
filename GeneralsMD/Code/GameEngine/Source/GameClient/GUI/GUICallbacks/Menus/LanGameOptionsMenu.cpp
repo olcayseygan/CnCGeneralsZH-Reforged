@@ -1098,7 +1098,7 @@ void InitLanGameGadgets( void )
 		}
 		else
 		{
-			PopulatePlayerSlotComboBox(comboBoxPlayer[i], white, FALSE, !s_apocalypse);	// Apocalypse: no computer seats
+			PopulatePlayerSlotComboBox(comboBoxPlayer[i], white, FALSE, !s_apocalypse && !s_aod);	// Apocalypse, Art of Defense: no computer seats
 		}
 		/*
 		if(i != 0)

@@ -2694,7 +2694,8 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 		case GLM_SELECTED:
 		case GLM_DOUBLE_CLICKED:
 		{
-			if ( !presetPopover || (GameWindow *)mData1 != presetList || (Int)mData2 < 0 )
+			// the Art of Defense room hides the presets; a pick that reaches the list anyway seats no computer
+			if ( !presetPopover || (GameWindow *)mData1 != presetList || (Int)mData2 < 0 || skirmishAod )
 				break;
 			const Int preset = (Int)(intptr_t)GadgetListBoxGetItemData( presetList, (Int)mData2 );
 			Bool loaded = FALSE;

@@ -4443,14 +4443,14 @@ namespace
 		// its own map's words in that band, and its legend and hint in the foot
 		if (apocalypse)
 			drawApocalypseMapFacts(md);
-		else if (md && theRoomMapName && !theSeatsUnderPicker)
+		// an Art of Defense map is made for the humans seated, so its count would only repeat the seat rows
+		else if (md && theRoomMapName && !theSeatsUnderPicker && !IsAodMap(theRoomGame->getMap()))
 		{
 			Int x, y, w, h;
 			theRoomMapName->winGetScreenPosition(&x, &y);
 			theRoomMapName->winGetSize(&w, &h);
 			UnicodeString players;
-			// an Art of Defense map has one start more than it seats, the waves' own
-			players.format(TheGameText->fetch("GUI:RoomMapPlayers").str(), IsAodMap(theRoomGame->getMap()) ? max(1, (Int)md->m_numPlayers - 1) : (Int)md->m_numPlayers);
+			players.format(TheGameText->fetch("GUI:RoomMapPlayers").str(), (Int)md->m_numPlayers);
 			DisplayString *s = roomText(TEXT_MAP, players, UIStyle::menuFont(UIStyle::MENU_TEXT_HINT));
 			Int sw, sh;
 			s->getSize(&sw, &sh);

@@ -1695,7 +1695,11 @@ static void handleCommand( const AsciiString &command )
 		}
 		else if (isSelect)
 		{
-			GadgetListBoxSetSelected( window, row );
+			// a combo box's row goes through its list, which sends its owner the GCM_SELECTED a pick sends
+			if (BitTest( window->winGetStyle(), GWS_COMBO_BOX ))
+				GadgetComboBoxSetSelectedPos( window, row );
+			else
+				GadgetListBoxSetSelected( window, row );
 			replyOk( "\"selected\":true" );
 		}
 		else

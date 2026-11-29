@@ -277,7 +277,8 @@ void BaseHeightMapRenderObjClass::drawCraters(void)
 			return;
 		}
 		for (Int i = 0; i < m_craters.held(); ++i) {
-			const GroundMarks::Crater &crater = m_craters.at(i);
+			// newest first, so when the pair is full it is the oldest that go without
+			const GroundMarks::Crater &crater = m_craters.newest(i);
 			// which shape and how far turned by where it is, so a spot always looks the same
 			const UnsignedInt spot = GroundMarks::craterSpotHash(crater.x, crater.y);
 			const Int shape = (Int)(spot % GroundMarks::CRATER_VARIANTS);
@@ -288,10 +289,15 @@ void BaseHeightMapRenderObjClass::drawCraters(void)
 			const Real margin = 0.5f * (GroundMarks::CRATER_SLOT_SIDE - GroundMarks::CRATER_DISC_SIDE);
 			const Real uOffset = ((shape % slotsPerRow) * GroundMarks::CRATER_SLOT_SIDE + margin) / disc;
 			const Real vOffset = ((shape / slotsPerRow) * GroundMarks::CRATER_SLOT_SIDE + margin) / disc;
+			// the disc carries the thrown dirt past the bowl, and each blast is a little bigger or smaller
+			const Real drawRadius = crater.radius * GroundMarks::CRATER_DRAW_SCALE * (0.85f + 0.3f * GroundMarks::craterUnit(spot >> 20));
 			if (writeGroundDisc(vb, ib, m_craterVertices, m_craterIndices, Vector3(crater.x, crater.y, 0.0f),
-					crater.radius, uOffset, vOffset, GroundMarks::CRATER_TEXTURE_SIDE / disc,
+					drawRadius, uOffset, vOffset, GroundMarks::CRATER_TEXTURE_SIDE / disc,
 					0xFFFFFFFF, (Real)cos(turn), (Real)sin(turn)) < 0) {
-				break;
+				// ponytail: one 16-bit pair holds about 55 craters of radius 12 but only 13 of radius 24 on the
+				// subdivided ground; past that an older big one is left out and smaller ones still go in.  A
+				// second pair (as the scorches have) if barrages of big ones lose too many.
+				continue;
 			}
 		}
 	}

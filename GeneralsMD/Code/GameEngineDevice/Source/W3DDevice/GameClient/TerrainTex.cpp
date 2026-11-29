@@ -1440,6 +1440,9 @@ void CraterTextureClass::bake(const Vector3 &sun)
 	if (bits) {
 		const Int side = GroundMarks::CRATER_TEXTURE_SIDE;
 		const Int slot = GroundMarks::CRATER_SLOT_SIDE;
+		// ZHR_CRATER_LOOK picks one of the looks shot side by side, for a comparison on one exe
+		const char *lookName = getenv("ZHR_CRATER_LOOK");
+		const Int look = lookName ? atoi(lookName) : GroundMarks::CRATER_LOOK;
 		for (Int y = 0; y < side; ++y) {
 			UnsignedInt *row = (UnsignedInt *)((char *)bits + y * pitch);
 			for (Int x = 0; x < side; ++x) {
@@ -1447,9 +1450,14 @@ void CraterTextureClass::bake(const Vector3 &sun)
 				const Real u = (2.0f * ((x % slot) + 0.5f) / slot - 1.0f) * slot / GroundMarks::CRATER_DISC_SIDE;
 				const Real v = (2.0f * ((y % slot) + 0.5f) / slot - 1.0f) * slot / GroundMarks::CRATER_DISC_SIDE;
 				const UnsignedInt shape = (UnsignedInt)((y / slot) * (side / slot) + x / slot);
-				const UnsignedInt grey = GroundMarks::craterTexel(u, v, sun.X, sun.Y, sun.Z, shape);
+				const Int grey = GroundMarks::craterTexel(u, v, sun.X, sun.Y, sun.Z, shape, look);
+				// darkening goes warm, as soot and turned earth do: blue loses most, red least; 128 stays grey
+				const Int dark = grey < 128 ? 128 - grey : 0;
+				const UnsignedInt red = (UnsignedInt)grey;
+				const UnsignedInt green = (UnsignedInt)max(grey - dark / 10, 0);
+				const UnsignedInt blue = (UnsignedInt)max(grey - dark / 4, 0);
 				// alpha 128 too: the blend doubles the target's alpha by it, so it stays as it was
-				row[x] = 0x80000000 | (grey << 16) | (grey << 8) | grey;
+				row[x] = 0x80000000 | (red << 16) | (green << 8) | blue;
 			}
 		}
 		surface->Unlock();

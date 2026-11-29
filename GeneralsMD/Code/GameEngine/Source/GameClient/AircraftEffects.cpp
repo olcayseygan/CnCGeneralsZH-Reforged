@@ -41,14 +41,18 @@ namespace
 	const Real VORTEX_TURN = 1.0f;					///< a turn this hard draws the wingtip ribbons (TurnRate 120 to 180 degrees is 2.1 to 3.1)
 	const Real VORTEX_MIN_SPEED = 90.0f;
 	const UnsignedInt VORTEX_HOLD = 6;			///< logic frames the ribbons stay after the turn eases
-	const Real SPRAY_HEIGHT = 140.0f;				///< a pass over water lower than this throws spray; jets cruise at 100
+	// What an aircraft blows about on the ground under it (rotor wash, a jet's spray) is full at or
+	// under GROUND_EFFECT_FULL, a Chinook set down to load or unload or a helicopter hovering low,
+	// thins to nothing by GROUND_EFFECT_GONE and is never seen at cruise: every helicopter and jet
+	// cruises at 100 (Locomotor PreferredHeight), and the Chinook's drop hover is 30 over a roof.
+	// Wash up to 140 drew rings under every Comanche on patrol (owner, 2026-11-29).
+	const Real GROUND_EFFECT_FULL = 20.0f;
+	const Real GROUND_EFFECT_GONE = 60.0f;
 	const Real SPRAY_MIN_SPEED = 120.0f;
 	const Real GROUND_HEIGHT = 4.0f;				///< on the ground, rolling
 	const Real AIRBORNE_HEIGHT = 8.0f;
 	const Real ROLL_MIN_SPEED = 45.0f;			///< a takeoff roll fast enough to blow the tarmac's dust
 	const Real CONTRAIL_HEIGHT = 40.0f;
-	const Real WASH_HEIGHT = 140.0f;				///< a helicopter lower than this over its ground blows it about; they cruise at 100
-	const Real WASH_DOUBLE_HEIGHT = 40.0f;	///< and higher than this its rings read thin, so two a frame
 	const Real BARREL_HOT_SECONDS = 2.0f;		///< a burst this long heats the barrels
 	const Real BARREL_COOL_SECONDS = 2.5f;	///< and they shimmer this long after it
 	const UnsignedInt BURST_GAP = 12;				///< logic frames between shots that still count as one burst
@@ -165,6 +169,18 @@ namespace
 		return buffer;
 	}
 
+	/// whether this frame lays a ground effect: always at or under GROUND_EFFECT_FULL, never from
+	/// GROUND_EFFECT_GONE up, and on a falling share of frames between, so the wash thins as it climbs
+	Bool groundEffectNow( Real height )
+	{
+		if( height < -2.0f || height >= GROUND_EFFECT_GONE )
+			return FALSE;
+		if( height <= GROUND_EFFECT_FULL )
+			return TRUE;
+		const Real share = ( GROUND_EFFECT_GONE - height ) / ( GROUND_EFFECT_GONE - GROUND_EFFECT_FULL );
+		return GameClientRandomValueReal( 0.0f, 1.0f ) < share;
+	}
+
 	Real wrapAngle( Real a )
 	{
 		while( a > PI ) a -= 2.0f * PI;
@@ -243,7 +259,7 @@ namespace
 		}
 
 		// a low pass over water throws spray behind it
-		if( water && !dead && height < SPRAY_HEIGHT && speed > SPRAY_MIN_SPEED )
+		if( water && !dead && speed > SPRAY_MIN_SPEED && groundEffectNow( height ) )
 		{
 			Coord3D behind = toWorld( obj, local( -r, 0.0f, 0.0f ) );
 			behind.z = surface + 0.5f;
@@ -319,19 +335,15 @@ namespace
 	void updateHelicopter( Object *obj, AirState &s, UnsignedInt now, Real height, Bool water, Real surface )
 	{
 		(void)s;
-		if( obj->isEffectivelyDead() || height >= WASH_HEIGHT || height < -2.0f )
+		// a puff ring a frame near the ground, thinning out as it climbs, none at cruise
+		if( obj->isEffectivelyDead() || !groundEffectNow( height ) )
 			return;
-		// a puff ring every frame under WASH_HEIGHT, two above WASH_DOUBLE_HEIGHT: thinned by height, a
-		// Comanche at its cruise height of 100 left a faint haze the cloud shadows hid, its rings strung
-		// out along its track (2026-11-27)
 		const Coord3D *pos = obj->getPosition();
 		Coord3D under = *pos;
 		under.z = surface + 1.0f;
 		char name[ 64 ];
 		byGround( name, sizeof( name ), "ReforgedRotorWash", pos->x, pos->y, water );
 		spawn( name, under );
-		if( height > WASH_DOUBLE_HEIGHT )
-			spawn( name, under );
 		// over water, a ring of condensation off the rotor tips at the rotor's height, apart from the
 		// spray on the water below it
 		if( water && now % 4 == 0 )

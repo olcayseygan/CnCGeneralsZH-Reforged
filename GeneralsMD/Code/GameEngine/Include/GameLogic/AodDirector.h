@@ -203,6 +203,11 @@ struct AodKind
 
 extern Int Aod_kindCount( void );
 extern const AodKind &Aod_kind( Int kind );
+/* Whether a wave unit of this template shoots as it walks: a ground unit whose AI has a turret, as the mood matrix
+	 sorts units (MM_UnitType_Turreted).  Waves walk their lane on a plain move and never stop to fight, so only a
+	 turret's own idle scan finds them a target on the way; the panel tags these DANGER.  A template with build
+	 variations (the Technical) answers for its first. */
+extern Bool Aod_firesOnTheMove( const ThingTemplate *thing );
 /// The boss's template, and its health on that wave as a share of the template's, percent.
 extern const char *Aod_bossName( void );
 extern Int Aod_bossHealthPercent( Int wave, Int level = AOD_LEVEL_EASY );
@@ -336,6 +341,8 @@ private:
 	const FXList *m_exitFX;							///< what a unit that gets out goes in
 	const ArmorTemplate *m_resist[ AOD_BUFF_COUNT ];	///< each resistance's armour (AodReforged.ini), NULL on data without it
 	mutable Int m_resistLogged;					///< cut hits logged this wave (HEADLESS AOD RESIST), for the log alone
+	Int m_shotsLogged;									///< wave units' shots on the move logged this wave (HEADLESS AOD SHOT), for the log alone
+	Int m_standingShotsLogged;					///< and shots off the walk
 	Real m_noBuildRadius;								///< the no-build zones' radius round every entry (Aod_noBuildRadius)
 
 	// saved

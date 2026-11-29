@@ -19187,6 +19187,10 @@ GUI:AodAir
 "HAVA"
 END
 
+GUI:AodDanger
+"TEHLİKE"
+END
+
 GUI:AodBuffEmp
 "EMP"
 END

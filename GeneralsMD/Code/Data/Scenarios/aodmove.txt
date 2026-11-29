@@ -1,0 +1,18 @@
+# Art of Defense: wave units never stop to fight (the owner, 2026-11-29).  A unit with a turret keeps walking its lane
+# and fires on the move at what comes in reach; infantry and everything else without a turret walks past the guns to
+# the exit.  -randommap 6 1 aod is the spiral; its outer ring runs east-west near (1700,1023).  Slot 1 gets a Patriot
+# 100 units south of the lane with the plant it needs: a gun in reach of every wave unit as it passes.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit -randommap 6 1 aod
+#     -autoskirmish 1 -side 1 FactionAmerica -seed 1 -scenario aodmove -maxframes 9000 -logPrefix aodmove_
+#
+# Read the HEADLESS AOD SHOT lines: every Technical's shot says "walking" with a speed over 0, and no infantry
+# template fires.  Before, on an attack move, the Rebels and Red Guards stood at the rim and shot the Patriot
+# ("standing"); now they walk past it to the exit.  The tally says when the Patriot fell.  The frames are this file's
+# 30 Hz frames, which the drill scales by the game speed (wave 1 comes at logic 1200, file 1800).
+
+30     spawn  1  AmericaPowerPlant      1  1560 860
+30     spawn  1  AmericaPatriotBattery  1  1640 920
+6000   tally  1  AmericaPatriotBattery
+9000   tally  1  AmericaPatriotBattery
+13000  tally  1  AmericaPatriotBattery

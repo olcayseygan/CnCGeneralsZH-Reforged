@@ -12364,6 +12364,7 @@ static void aodKindCells( std::vector<AodCell> &cells, Int wave, const std::vect
 	const Color white = GameMakeColor( 245, 245, 245, 255 );
 	const Color red = GameMakeColor( 240, 70, 50, 255 );
 	const Color air = GameMakeColor( 110, 200, 255, 255 );
+	const Color danger = GameMakeColor( 255, 150, 40, 255 );
 	const Int level = TheAodDirector->getLevel();
 	const Int rank = Aod_waveRank( wave, level );
 	for( Int kind = -1; kind < Aod_kindCount(); ++kind )
@@ -12401,6 +12402,8 @@ static void aodKindCells( std::vector<AodCell> &cells, Int wave, const std::vect
 			aodRun( cell, text, white, AOD_SMALL_POINTS );
 		if( thing->isKindOf( KINDOF_AIRCRAFT ) )
 			aodRun( cell, TheGameText->fetch( "GUI:AodAir" ), air, AOD_SMALL_POINTS );
+		else if( Aod_firesOnTheMove( thing ) )		// a turret: it shoots the guns as it walks past them
+			aodRun( cell, TheGameText->fetch( "GUI:AodDanger" ), danger, AOD_SMALL_POINTS );
 
 		// its health as it comes, its rank and the boss's share in
 		Real hp = thing->calcMaxHealth( TRUE ) * TheGlobalData->m_healthBonus[ rank >= 0 && rank < LEVEL_COUNT ? rank : 0 ];

@@ -44,6 +44,7 @@
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/CreateModule.h"
+#include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/PolygonTrigger.h"
@@ -79,6 +80,22 @@ static const AodKind theKinds[] =
 Int Aod_kindCount( void ) { return (Int)( sizeof( theKinds ) / sizeof( theKinds[0] ) ); }
 const AodKind &Aod_kind( Int kind ) { return theKinds[kind]; }
 const char *Aod_bossName( void ) { return "ChinaTankOverlord"; }
+
+Bool Aod_firesOnTheMove( const ThingTemplate *thing )
+{
+	if( thing != NULL && !thing->getBuildVariations().empty() && TheThingFactory != NULL )
+		thing = TheThingFactory->findTemplate( thing->getBuildVariations()[0] );
+	if( thing == NULL || thing->isKindOf( KINDOF_AIRCRAFT ) )
+		return FALSE;
+	const ModuleInfo &modules = thing->getBehaviorModuleInfo();
+	for( Int m = 0; m < modules.getCount(); ++m )
+	{
+		const ModuleData *data = modules.getNthData( m );
+		if( data != NULL && data->isAiModuleData() )
+			return static_cast< const AIUpdateModuleData * >( data )->m_turretData[0] != NULL;
+	}
+	return FALSE;
+}
 /// the wave the formulas read: 1 at the least, AOD_WAVE_MOST at the most
 static Int formulaWave( Int wave )
 {
@@ -343,6 +360,7 @@ void AodDirector::reset( void )
 	for( Int k = 0; k < AOD_BUFF_COUNT; ++k )
 		m_resist[k] = NULL;
 	m_resistLogged = 0;
+	m_shotsLogged = m_standingShotsLogged = 0;
 	m_noBuildRadius = 0.0f;
 	m_wave = 0;
 	m_nextWaveFrame = 0;
@@ -636,6 +654,7 @@ void AodDirector::startWave( UnsignedInt now )
 	started.bossBuffs = m_nextBossBuffs;
 	m_nextBuffs = m_nextBossBuffs = 0;
 	m_resistLogged = 0;
+	m_shotsLogged = m_standingShotsLogged = 0;
 	Int lowest = 0, highest = 0;
 	for( Int n = 0; n < (Int)m_paths.size(); ++n )
 	{
@@ -826,8 +845,11 @@ Object *AodDirector::spawn( Int kind, Int lane )
 		obj->getBodyModule()->setMaxHealth( obj->getBodyModule()->getMaxHealth() * (Real)health / 100.0f, FULLY_HEAL );
 	team->setActive();
 	TheAI->pathfinder()->addObjectToPathfindMap( obj );
+	/* A plain walk down the lane, never an attack move (the owner, 2026-11-29): nothing stops to fight.  A turret's own
+		 idle scan (TurretAI) still aims and fires at what comes in reach while the hull drives on; infantry and every unit
+		 without a turret walk past the guns to the exit. */
 	if( obj->getAI() != NULL )
-		obj->getAI()->aiAttackFollowWaypointPath( start, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+		obj->getAI()->aiFollowWaypointPath( start, CMD_FROM_AI );
 
 	Unit unit;
 	unit.id = obj->getID();
@@ -946,8 +968,8 @@ void AodDirector::update( void )
 			TheGameLogic->destroyObject( obj );
 			continue;
 		}
-		/* One that has stopped (a fight it was in is over, or a target it chased is gone) picks its lane up at
-			the stop after the nearest one; the trench walls keep it from going anywhere else. */
+		/* One that has stopped (pushed off its path, a walk the pathfinder gave up on) picks its lane up at the stop
+			after the nearest one; the trench walls keep it from going anywhere else. */
 		AIUpdateInterface *ai = obj->getAI();
 		if( ai != NULL && ( now + (UnsignedInt)unit.id ) % retarget == 0 )
 		{
@@ -973,7 +995,24 @@ void AodDirector::update( void )
 				const Int last = (Int)m_stops[unit.lane].size() - 1;
 				const Waypoint *next = TheTerrainLogic->getWaypointByName( m_stops[unit.lane][ min( at + 1, last ) ] );
 				if( next != NULL )
-					ai->aiAttackFollowWaypointPath( next, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+					ai->aiFollowWaypointPath( next, CMD_FROM_AI );
+			}
+		}
+		/* The first four shots of each wave on the move and the first eight of a shooter off its walk (the director runs
+			 before the object walk, so a shot of the last frame): a turret fires on the move, nothing stops to fight
+			 (aodmove scenario). */
+		if( obj->getLastShotFiredFrame() + 1 == now )
+		{
+			const Bool onTheMove = ai != NULL && ai->isMoving();
+			Int &logged = onTheMove ? m_shotsLogged : m_standingShotsLogged;
+			if( logged < ( onTheMove ? 4 : 8 ) )
+			{
+				++logged;
+				const PhysicsBehavior *physics = obj->getPhysics();
+				DEBUG_LOG(( "HEADLESS AOD SHOT: frame %u '%s' %d of wave %d fires near stop %d of lane %d at (%.0f,%.0f), speed %.1f, %s\n", now,
+										obj->getTemplate()->getName().str(), (Int)unit.id, unit.wave, nearestStop( obj, unit.lane ), unit.lane + 1,
+										obj->getPosition()->x, obj->getPosition()->y, physics != NULL ? physics->getVelocityMagnitude() : 0.0f,
+										onTheMove ? "walking" : "standing" ));
 			}
 		}
 		++walking[unit.lane];

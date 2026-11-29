@@ -4569,6 +4569,10 @@ GUI:AodAir
 "AIR"
 END
 
+GUI:AodDanger
+"DANGER"
+END
+
 GUI:AodBuffEmp
 "EMP"
 END

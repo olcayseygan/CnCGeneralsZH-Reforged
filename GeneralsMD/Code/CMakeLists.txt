@@ -1657,6 +1657,17 @@ if(ZH_PLATFORM_POSIX)
   target_link_libraries(sdl_gpu_frame_selfcheck PRIVATE posixd3d9 SDL3::SDL3-static)
   add_test(NAME sdl_gpu_frame_selfcheck COMMAND sdl_gpu_frame_selfcheck)
 
+  if(APPLE)
+    # Opt-in Metal benchmarks use synthetic data and the production renderer.
+    foreach(benchmark sdl_draw_bench sdl_mip_bench)
+      add_executable(${benchmark} EXCLUDE_FROM_ALL ${CMAKE_CURRENT_SOURCE_DIR}/Tools/${benchmark}.cpp)
+      set_target_properties(${benchmark} PROPERTIES CXX_STANDARD 17)
+      target_include_directories(${benchmark} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/PosixDevice/Render ${WW}/WW3D2)
+      target_link_libraries(${benchmark} PRIVATE posixd3d9 SDL3::SDL3-static)
+    endforeach()
+  endif()
+
   # A3c's resolve: the device's state into the generators' descriptions and the constants their
   # programs read, on a headless device.  No GPU.
   add_executable(posix_draw_resolve_selfcheck ${CMAKE_CURRENT_SOURCE_DIR}/Tests/test_posix_draw_resolve.cpp)

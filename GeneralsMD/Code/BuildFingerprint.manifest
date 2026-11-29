@@ -5332,6 +5332,7 @@ Tools/ParticleEditor/post-build-Release.bat
 Tools/ParticleEditor/post-build.bat
 Tools/ParticleEditor/res/ParticleEditor.rc2
 Tools/ProfileSampler/eip_sampler.cpp
+Tools/RenderBenchTiming.h
 Tools/WW3D/max2w3d/AlphaModifier.cpp
 Tools/WW3D/max2w3d/AlphaModifier.h
 Tools/WW3D/max2w3d/AppData.cpp
@@ -5801,6 +5802,7 @@ Tools/buildVersionUpdate/buildVersionUpdate.cpp
 Tools/buildVersionUpdate/buildVersionUpdate.dsp
 Tools/cheat_check.py
 Tools/china_beacon.py
+Tools/compare-render-bench.py
 Tools/control_client.py
 Tools/cursors.py
 Tools/d3d9posix_check.py
@@ -5979,11 +5981,14 @@ Tools/rejoin_check.py
 Tools/relay/README.md
 Tools/relay/relay.js
 Tools/relay/test.js
+Tools/relink-render-bench.py
 Tools/replay-check.sh
 Tools/rl/env.py
 Tools/rl/mock_game.py
 Tools/rl/train.py
 Tools/root-readonly-check.sh
+Tools/sdl_draw_bench.cpp
+Tools/sdl_mip_bench.cpp
 Tools/signal_marks.py
 Tools/singleplayer_layout.py
 Tools/sprite_flipbook.py

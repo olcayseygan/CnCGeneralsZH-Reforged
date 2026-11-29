@@ -31336,10 +31336,13 @@ TEST(mode_announcer_lines_resolve_to_wavs)
 		"DirectStrikeAnnouncerStart", "DirectStrikeAnnouncerWave", "DirectStrikeAnnouncerMiddleHeld", "DirectStrikeAnnouncerMiddleLost",
 		"DirectStrikeAnnouncerIncomeUp", "DirectStrikeAnnouncerTechTier", "DirectStrikeAnnouncerHero", "DirectStrikeAnnouncerEnemyTowerDown",
 		"DirectStrikeAnnouncerOurTowerDown", "DirectStrikeAnnouncerEnemyFortressHit", "DirectStrikeAnnouncerTeamLeft",
+		"AodAnnouncerStart", "AodAnnouncerWave", "AodAnnouncerNextWave", "AodAnnouncerAirWave", "AodAnnouncerDangerWave",
+		"AodAnnouncerBossWave", "AodAnnouncerLeak", "AodAnnouncerLivesLow", "AodAnnouncerLastLife", "AodAnnouncerClean",
+		"AodAnnouncerGameOver",
 	};
 	std::set<std::string> named( MOMENTS, MOMENTS + sizeof( MOMENTS ) / sizeof( MOMENTS[ 0 ] ) );
 	std::set<std::string> heard;
-	CHECK_EQ( checkTurkiyeEventWavs( named, std::string( ZH_CODE_DIR ) + "/Data/Audio/Sounds/", 22050, heard ), 29 + 23 );
+	CHECK_EQ( checkTurkiyeEventWavs( named, std::string( ZH_CODE_DIR ) + "/Data/Audio/Sounds/", 22050, heard ), 29 + 23 + 27 );
 
 	if( savedAudio == NULL )
 	{

@@ -34,6 +34,7 @@
 #include "Common/Upgrade.h"
 #include "Common/Xfer.h"
 #include "GameClient/FXList.h"
+#include "GameClient/ModeAnnouncer.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/Armor.h"
 #include "GameLogic/AIPathfind.h"
@@ -603,6 +604,30 @@ static AsciiString buffsText( Int buffs, Int bossBuffs )
 }
 
 //-------------------------------------------------------------------------------------------------
+/* The announcer (the owner, 2026-11-29: Alice, a British command voice), as Apocalypse's and Direct Strike's: the
+	 director names a moment of AnnouncerReforged.ini and ModeAnnouncer plays it after the tick for the local player,
+	 one line at a time, a take drawn by the client.  Nothing comes back, so no logic value and no logic draw changes. */
+enum { AOD_VOICE_NEXT_SECONDS = 10 };		///< game seconds before a wave that the announcer says the next one comes soon
+
+/// what the announcer calls a wave as it comes out: a boss wave, an air wave, a DANGER wave (most of its units shoot on
+/// the move, the panel's DANGER tag), or a plain one
+static const char *aodWaveLine( const std::vector<Int> &kinds, const std::vector<const ThingTemplate *> &templates )
+{
+	if( !kinds.empty() && kinds.front() < 0 )
+		return "AodAnnouncerBossWave";
+	Int shooters = 0;
+	for( UnsignedInt i = 0; i < kinds.size(); ++i )
+	{
+		const ThingTemplate *thing = kinds[i] >= 0 && kinds[i] < (Int)templates.size() ? templates[ kinds[i] ] : NULL;
+		if( thing != NULL && thing->isKindOf( KINDOF_AIRCRAFT ) )
+			return "AodAnnouncerAirWave";
+		if( Aod_firesOnTheMove( thing ) )
+			++shooters;
+	}
+	return 2 * shooters > (Int)kinds.size() ? "AodAnnouncerDangerWave" : "AodAnnouncerWave";
+}
+
+//-------------------------------------------------------------------------------------------------
 /** A wave's units, drawn by points out of the kinds it has reached, the boss first on its wave.  One draw
 	  serves every lane: each seat meets the same units in the same order (the map is a mirror too). */
 void AodDirector::drawWave( Int wave, std::vector<Int> &kinds, Int &buffs, Int &bossBuffs ) const
@@ -675,6 +700,7 @@ void AodDirector::startWave( UnsignedInt now )
 							(Int)m_pending.size(), Aod_wavePoints( m_wave, m_level ), Aod_isBossWave( m_wave ) && m_boss != NULL ? " with a boss" : "",
 							Aod_waveStrengthPercent( m_wave, m_level ), lowest, highest, m_lives ));
 	DEBUG_LOG(( "HEADLESS AOD KINDS: wave %d comes as %s%s\n", m_wave, kindsText( m_pending ).str(), buffsText( started.buffs, started.bossBuffs ).str() ));
+	ModeAnnouncer_say( aodWaveLine( m_pending, m_kinds ) );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -795,6 +821,9 @@ void AodDirector::settleWaves( UnsignedInt now, const std::vector<Int> &alive )
 			m_catchUp[n] = !clean;
 			DEBUG_LOG(( "HEADLESS AOD PAY: frame %u wave %d lane %d settled, %d leaked; kills %d stipend %d bonus %d\n", now, w, n + 1,
 									b.leaked[n], b.paidKills[n], b.paidStipend[n], bonus ));
+			// a clean wave is the lane's own news: the announcer tells only the seat that held it
+			if( clean && seatOfLane( n ) != NULL )
+				ModeAnnouncer_sayTo( seatOfLane( n )->getPlayerIndex(), FALSE, "AodAnnouncerClean", NULL );
 		}
 	}
 }
@@ -878,7 +907,10 @@ void AodDirector::lose( UnsignedInt now )
 	if( stopped )
 		DEBUG_LOG(( "HEADLESS AOD: frame %u won, the reference run stops after wave %d, lives %d, %u leaks, %u kills\n", now, m_wave, m_lives, m_leaks, m_kills ));
 	else
+	{
 		DEBUG_LOG(( "HEADLESS AOD: frame %u lost at wave %d, %u leaks, %u kills\n", now, m_wave, m_leaks, m_kills ));
+		ModeAnnouncer_say( "AodAnnouncerGameOver", 0 );
+	}
 	DEBUG_LOG(( "HEADLESS AOD SURVIVED: frame %u %d waves\n", now, m_survived ));
 	logWaves( now );
 	for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )
@@ -911,6 +943,10 @@ void AodDirector::update( void )
 	const UnsignedInt now = TheGameLogic->getFrame();
 	const UnsignedInt second = gameSecond();
 	const Int lanes = (Int)m_paths.size();
+
+	// the announcer's opening line a little into the match (ModeAnnouncer.h); nothing comes back
+	if( now == 3 * LOGICFRAMES_PER_SECOND )
+		ModeAnnouncer_say( "AodAnnouncerStart" );
 
 	// every seat starts on the mode's money, whatever the room set (no harvesting here: AodDirector.h)
 	if( !m_cashSet )
@@ -960,6 +996,15 @@ void AodDirector::update( void )
 				if( unit.lane < AOD_LANES_MOST )
 					++b.leaked[unit.lane];
 			}
+			/* The lives are every seat's, so every seat hears it: the last life, the lives falling to a quarter of the
+				 start's, or a leak; nothing on the leak that ends the match, which has the game over line. */
+			const Int lowLives = AOD_LIVES * lanes / 4;
+			if( m_lives == 1 )
+				ModeAnnouncer_say( "AodAnnouncerLastLife", 0 );
+			else if( m_lives > 1 && m_lives <= lowLives && m_lives + cost > lowLives )
+				ModeAnnouncer_say( "AodAnnouncerLivesLow", 0 );
+			else if( m_lives > 0 )
+				ModeAnnouncer_say( "AodAnnouncerLeak", 20 );
 			if( m_leaks <= 3 || m_leaks % 10 == 0 || unit.kind < 0 )
 				DEBUG_LOG(( "HEADLESS AOD: frame %u '%s' %d of wave %d got out of lane %d at (%.0f,%.0f), lives %d\n", now,
 										obj->getTemplate()->getName().str(), (Int)unit.id, unit.wave, unit.lane + 1, obj->getPosition()->x, obj->getPosition()->y, m_lives ));
@@ -1040,6 +1085,8 @@ void AodDirector::update( void )
 		}
 		if( !referenceDone && now >= m_nextWaveFrame )
 			startWave( now );
+		else if( !referenceDone && now + AOD_VOICE_NEXT_SECONDS * second == m_nextWaveFrame )
+			ModeAnnouncer_say( "AodAnnouncerNextWave" );
 	}
 	/* The next wave drawn a wave ahead, on the first frame and as each wave starts, so the HUD shows what comes; the
 		 same draw startWave made before 2026-11-28, one wave sooner on the stream. */

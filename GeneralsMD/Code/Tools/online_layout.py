@@ -224,6 +224,9 @@ def card_button(box):
 # (rows of 40 from 70 under the card's top, 236 wide ending 24 in), and the picks box's last row
 # (README-online-entry.md "Your picks": the portrait 300 from 246, six rows of 52 from 566)
 HUB_AI_SPEED = (HUB_CARDS[0][0] + HUB_CARDS[0][2] - 24 - 110, HUB_CARDS[0][1] + 70 + 2 * 40 + 2, 110, 32)
+# Team vs AI's size (1V1 to 4V4) in the fourth fact's value, the same kind of combo as the speed over it;
+# the code shows it only on a server that takes Team vs AI
+HUB_AI_TEAM = (HUB_AI_SPEED[0], HUB_AI_SPEED[1] + 40, 110, 32)
 QM_SPEED = (SIDE[0] + SIDE[1] - 24 - 120, 566 + 5 * 52 + 10, 120, 32)
 
 
@@ -314,6 +317,7 @@ SCREENS = {
               button("ButtonSignOut", "ButtonBack", RIGHT, "GUI:OnlineHubSignOut"),
               listbox("ListboxRecent", "InfoListbox", inset(HUB_RECENT)),
               button("ButtonRejoin", "ButtonQuickMatch", HUB_REJOIN, "GUI:OnlineRejoin"),
+              combo("ComboBoxTeamSize", HUB_AI_TEAM, donor="WOLQuickMatchMenu"),
               combo("ComboBoxGameSpeed", HUB_AI_SPEED, donor="WOLQuickMatchMenu")],
         # the message of the day in the server box, under its name and over its facts
         place={"ButtonQuickMatch": card_button(HUB_CARDS[1]), "ButtonCustomMatch": card_button(HUB_CARDS[2]),

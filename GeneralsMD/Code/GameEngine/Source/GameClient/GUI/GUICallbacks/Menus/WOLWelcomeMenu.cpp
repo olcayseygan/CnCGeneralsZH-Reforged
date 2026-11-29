@@ -66,6 +66,7 @@
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/GadgetCheckBox.h"
+#include "GameClient/GadgetComboBox.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/GUICallbacks.h"
@@ -118,7 +119,7 @@ static GameWindow *buttonBack = NULL;
 static GameWindow *buttonQuickMatch = NULL;
 static GameWindow *buttonLobby = NULL;
 static GameWindow *buttonPlayAI = NULL;
-static GameWindow *buttonTeamSize = NULL;		///< Team vs AI's size, made in code (makeTeamKeys)
+static GameWindow *comboBoxTeamSize = NULL;		///< Team vs AI's size, 1V1 to 4V4, the same kind of combo as the speed
 static GameWindow *comboBoxAISpeed = NULL;		///< the speed ai.start asks for
 static GameWindow *listboxInfo = NULL;
 
@@ -449,8 +450,8 @@ Bool WOLPlayVsAIUpdate( void )
 			buttonPushed = TRUE;
 			if (buttonPlayAI)
 				buttonPlayAI->winEnable( FALSE );
-			if (buttonTeamSize)
-				buttonTeamSize->winEnable( FALSE );
+			if (comboBoxTeamSize)
+				comboBoxTeamSize->winEnable( FALSE );
 			return FALSE;
 		}
 		OnlineDropAIMatch();
@@ -495,7 +496,7 @@ void WOLWelcomeMenuStartPlayVsAIOnEntry( void )
 
 //-------------------------------------------------------------------------------------------------
 // Team vs AI on the Play vs AI card (docs/plans/TEAM-VS-AI.md), on a server that takes it: a Team fact
-// with a key that steps 1V1, 2V2, 3V3, 4V4 (never under the party's size), the party on the status row
+// with a combo of 1V1, 2V2, 3V3, 4V4 (never under the party's size), the party on the status row
 // with LEAVE at its right, and PLAY that plays the party, queues for a team the party cannot fill
 // (FIND TEAM) or leaves the queue (CANCEL).  Friends join the party from the friends box's INVITE.
 //-------------------------------------------------------------------------------------------------
@@ -508,6 +509,7 @@ static UnsignedInt s_teamSerial = 0;			///< OnlineGetParty's serial as the card 
 static Int s_teamQueued = -1;
 static Int s_teamSecond = -1;
 static Int s_teamShownSize = -1;
+static Int s_teamListSmallest = -1;				///< the smallest size the Team combo lists (the party's, or 1)
 static GameFont *labelFont( void );		// the cards' faces and lengths, further down
 static Int hpx( Real at1080 );
 
@@ -519,8 +521,8 @@ static Int partySize( void )
 }
 
 /** A key the master has no window for, made once on the panel the cards sit on, drawn by the language.
-	* Not on the page's top window: opening the speed combo brings the combo and every ancestor below the
-	* top window to the front, so a key beside the panel went behind it for good. */
+	* Not on the page's top window: opening a combo brings the combo and every ancestor below the top
+	* window to the front, so a key beside the panel went behind it for good. */
 static GameWindow *makeTeamKey( const char *name, const UnicodeString &label )
 {
 	GameWindow *panel = hubWindow( "GadgetParent" );
@@ -560,11 +562,35 @@ static void placeTeamKey( GameWindow *key, Int x, Int y, Int w, Int h )
 
 static void makeTeamKeys( void )
 {
-	buttonTeamSize = makeTeamKey( "WOLWelcomeMenu.wnd:ButtonTeamSize", UnicodeString( u"1V1" ) );
+	// the master's Team combo, in the fourth fact's value under the speed's, drawn as the speed's
+	comboBoxTeamSize = hubWindow( "ComboBoxTeamSize" );
+	if (comboBoxTeamSize)
+	{
+		UIStyle::setMenuComboBox( comboBoxTeamSize );
+		comboBoxTeamSize->winHide( TRUE );
+	}
 	buttonLeaveParty = makeTeamKey( "WOLWelcomeMenu.wnd:ButtonLeaveParty", UIStyle::capitals( TheGameText->fetch( "GUI:OnlineHubLeaveParty" ) ) );
 	s_playWords = UIStyle::capitals( TheGameText->fetch( "GUI:OnlineHubPlay" ) );	// the master's word: the key may still read FIND TEAM
 	s_teamSerial = 0;
-	s_teamQueued = s_teamSecond = s_teamShownSize = -1;
+	s_teamQueued = s_teamSecond = s_teamShownSize = s_teamListSmallest = -1;
+}
+
+/// the Team combo's rows: smallest (the party's size, or 1) to 4V4, each row's data its size
+static void fillTeamSizes( Int smallest )
+{
+	if (comboBoxTeamSize == NULL || smallest == s_teamListSmallest)
+		return;
+	s_teamListSmallest = smallest;
+	s_teamShownSize = -1;		// the selection is put back below
+	GadgetComboBoxReset( comboBoxTeamSize );
+	const Color color = comboBoxTeamSize->winGetEnabledTextColor();
+	for (Int size = smallest; size <= (Int)ONLINE_TEAM_SEATS; ++size)
+	{
+		UnicodeString words;
+		words.format( u"%dV%d", size, size );
+		const Int row = GadgetComboBoxAddEntry( comboBoxTeamSize, words, color );
+		GadgetComboBoxSetItemData( comboBoxTeamSize, row, (void *)(intptr_t)size );
+	}
 }
 
 /** The card's team state each update: the size held at the party's, the keys shown and placed on card (the
@@ -586,16 +612,19 @@ static void updateTeam( GameWindow *card )
 		s_teamQueuedAt = 0;
 	const Int second = queued > 0 ? (Int)( ( Clock_Milliseconds() - s_teamQueuedAt ) / 1000 ) : -1;
 
-	if (card && buttonTeamSize && buttonLeaveParty)
+	if (comboBoxTeamSize)
+	{
+		fillTeamSizes( members >= 2 ? members : 1 );
+		comboBoxTeamSize->winHide( !on );
+		comboBoxTeamSize->winEnable( queued == 0 );
+	}
+	if (card && buttonLeaveParty)
 	{
 		Int x, y, w, h;
 		card->winGetScreenPosition( &x, &y );
 		card->winGetSize( &w, &h );
 		const Int right = x + w - hpx( 24.0f ), keyWidth = hpx( 110.0f );
-		placeTeamKey( buttonTeamSize, right - keyWidth, y + hpx( 192.0f ), keyWidth, hpx( 32.0f ) );
 		placeTeamKey( buttonLeaveParty, right - keyWidth, y + h - hpx( 98.0f ) - hpx( 14.0f ), keyWidth, hpx( 28.0f ) );
-		buttonTeamSize->winHide( !on );
-		buttonTeamSize->winEnable( queued == 0 );
 		buttonLeaveParty->winHide( members < 2 );
 	}
 	if (serial == s_teamSerial && queued == s_teamQueued && second == s_teamSecond && s_teamSize == s_teamShownSize)
@@ -606,10 +635,8 @@ static void updateTeam( GameWindow *card )
 	s_teamShownSize = s_teamSize;
 	s_cardsDirty = TRUE;
 
-	UnicodeString size;
-	size.format( u"%dV%d", s_teamSize, s_teamSize );
-	if (buttonTeamSize)
-		GadgetButtonSetText( buttonTeamSize, size );
+	if (comboBoxTeamSize && s_teamListSmallest > 0)
+		GadgetComboBoxSetSelectedPos( comboBoxTeamSize, s_teamSize - s_teamListSmallest );
 	if (buttonPlayAI)
 	{
 		UnicodeString play = s_playWords;
@@ -639,14 +666,6 @@ static void updateTeam( GameWindow *card )
 		}
 		s_teamLine.format( u"%s  %s", UIStyle::capitals( TheGameText->fetch( "GUI:OnlineHubParty" ) ).str(), names.str() );
 	}
-}
-
-/// the Team key: the next size the party can play, back to its own (or the 1v1) after 4V4
-static void stepTeamSize( void )
-{
-	const Int members = partySize();
-	const Int smallest = members >= 2 ? members : 1;
-	s_teamSize = s_teamSize >= (Int)ONLINE_TEAM_SEATS ? smallest : max( smallest, s_teamSize + 1 );
 }
 
 static void pressPlay( void )
@@ -1925,7 +1944,7 @@ void WOLWelcomeMenuShutdown( WindowLayout *layout, void *userData )
 {
 	listboxInfo = NULL;
 	buttonRejoin = NULL;
-	buttonTeamSize = NULL;		// children of the panel; the next init finds them again
+	comboBoxTeamSize = NULL;		// the master's and the panel's; the next init finds them again
 	buttonLeaveParty = NULL;
 
 	if (TheFirewallHelper != NULL) {
@@ -2211,6 +2230,14 @@ WindowMsgHandledType WOLWelcomeMenuSystem( GameWindow *window, UnsignedInt msg,
 					pref.setInt( "AIGameSpeed", PlayerGameSpeedFromComboBox( comboBoxAISpeed, RETAIL_GAME_SPEED_PERCENT ) );
 					pref.write();
 				}
+				// Team vs AI's size: the row's data, never under the party's (the rows start there)
+				else if (comboBoxTeamSize != NULL && (GameWindow *)mData1 == comboBoxTeamSize)
+				{
+					Int row = -1;
+					GadgetComboBoxGetSelectedPos( comboBoxTeamSize, &row );
+					if (row >= 0)
+						s_teamSize = (Int)(intptr_t)GadgetComboBoxGetItemData( comboBoxTeamSize, row );
+				}
 				break;
 			}
 
@@ -2253,10 +2280,6 @@ WindowMsgHandledType WOLWelcomeMenuSystem( GameWindow *window, UnsignedInt msg,
 				else if (controlID == buttonPlayAIID)
 				{
 					pressPlay();
-				}
-				else if (buttonTeamSize != NULL && control == buttonTeamSize)
-				{
-					stepTeamSize();
 				}
 				else if (buttonLeaveParty != NULL && control == buttonLeaveParty)
 				{

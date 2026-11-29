@@ -53,6 +53,11 @@
 /** The above in logic frames, at a given game speed: 3 at the retail 30fps, 6 at 60. */
 Int GameEngine_logicCatchupMaxFrames( Int logicFps );
 
+#if defined(__APPLE__)
+// Apply local camera input after keyboard, mouse and UI message translation.
+extern void (*TheClientInputAfterMessagesHook)( void );
+#endif
+
 /** Logic ticks a wall second that make the match run percent of retail's pace at the match's own game
 	speed: LOGICFRAMES_PER_SECOND * percent / GAME_SPEED_PERCENT, rounded, never under 1.  A match always
 	ticks LOGICFRAMES_PER_SECOND; this is for slowing a cinematic to retail's pace (percent 100: 20 at

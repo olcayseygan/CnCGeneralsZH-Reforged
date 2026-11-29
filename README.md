@@ -236,6 +236,10 @@ because Zero Hour mounts both. Saves and replays go to
 `~/Library/Application Support/Command and Conquer Generals Zero Hour Data` on a Mac and
 `~/.local/share/Command and Conquer Generals Zero Hour Data` on Linux.
 
+On macOS, pinch the trackpad over the battlefield to zoom. To pan the battlefield with two fingers,
+set `MacTrackpadPan = yes` in `Options.ini` in the data folder. Panning defaults to off so scrolling
+on devices such as the Magic Mouse keeps the usual wheel behavior.
+
 <details>
 <summary>Where it looks for Zero Hour</summary>
 

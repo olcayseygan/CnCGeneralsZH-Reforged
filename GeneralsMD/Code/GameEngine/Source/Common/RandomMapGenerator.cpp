@@ -274,6 +274,14 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 #define RMG_PROP_STRIDE			2
 #define RMG_ROCK_ACCEPT_IN_256	67U		///< rocky cells out of 256 that get a rock, a quarter
 #define RMG_TREE_EDGE_RAGGED	1500U	///< depth units (density x 10000) a tree's place in the cap is shuffled by
+// A cliff's skirt: the gentle ground at its foot and along its top, where clumps of trees and a few
+// boulders stand so the face does not rise straight out of a bare field.
+#define RMG_SKIRT_CELLS			3		///< cells from a cliff cell that count as its skirt
+#define RMG_SKIRT_CLUMP_SCALE	0.11f	///< of the noise field that gathers the skirt's trees into clumps
+#define RMG_SKIRT_CLUMP_EDGE	0.05f	///< and its value under which the skirt is left bare, the gaps
+#define RMG_SKIRT_TREE_IN_1024	380U	///< stride points of a clump that get a tree, times the biome's tree share
+#define RMG_SKIRT_ROCK_IN_1024	60U		///< stride points of the skirt that get a boulder
+#define RMG_CELLS_PER_SKIRT_ROCK	1400.0f	///< the skirt's boulders, apart from the rock on the slopes
 #define RMG_FOREST_FEATURES		7.0f
 #define RMG_LANE_CLEAR			7		///< cells either side of a route between bases that stay open
 #define RMG_LANE_FRAME			18		///< and out to here the woods thicken, so they line the route
@@ -738,32 +746,44 @@ struct RMGBiome
 	Real m_objectDiffuse[3];
 	Real m_sunDirection[3];		///< x and y point the sun across the map, z takes it down
 	UnsignedByte m_previewColours[RMG_TERRAIN_COUNT][3];
+	/* What stands in the clumps at a cliff's foot and along its top (placeScenery's skirt): pines
+		where the woods are broadleaf, short palms and birches thinly on dry ground (the tree share
+		thins them). Left out, the biome's own trees. Every name starts "Tree": the generator and its
+		tests tell scenery from what stands by that, and Bush01 or DesertShrub09 would count as a
+		building whose ground settleSlopes keeps. */
+	const char *m_slopeTrees[RMG_BIOME_TREES];
 };
 
+/* The fourth class is a cliff face, as on the shipped maps, whose steep ground is CliffMedium or
+	CliffLarge almost everywhere (Alpine Assault CliffMediumType8, Tournament Desert CliffLargeType12,
+	Bitter Winter CliffMediumType6snow, Wasteland Warlords CliffLargeType8). The Rocks textures it used
+	to be are gravel for flat ground, and drawn down a slope they read as stretched pebbles. */
 static const RMGBiome theBiomes[RMG_BIOME_COUNT] =
 {
 	{	// temperate: green fields, brown high ground
-		{ "GrassType1", "SandLargeType1", "DirtType1", "RocksType1" },
+		{ "GrassType1", "SandLargeType1", "DirtType1", "CliffMediumType12" },
 		{ "TreeOak01", "TreeMaple1", "TreeDogwood1", "TreeFir01B" },
 		{ "Rocks1", "Rocks2", "RockClusterMedium01", "RockClusterSmall01" },
 		"TwoLane", 1.0f,
 		{ 0.35f, 0.35f, 0.36f }, { 0.78f, 0.75f, 0.68f },
 		{ 0.45f, 0.45f, 0.47f }, { 0.82f, 0.79f, 0.72f },
 		{ -0.58f, 0.42f, -0.70f },
-		{ { 86, 122, 62 }, { 190, 176, 130 }, { 132, 112, 74 }, { 118, 118, 112 } }
+		{ { 86, 122, 62 }, { 190, 176, 130 }, { 132, 112, 74 }, { 118, 118, 112 } },
+		{ "TreePine", "TreePine2", "TreeSpruce", "TreeFir01B" }
 	},
 	{	// desert: open sand, wet sand at the water, pale dirt on top, palms in thin stands
-		{ "SandLargeType2", "SandType3wet", "DirtMediumType3", "RocksType3" },
+		{ "SandLargeType2", "SandType3wet", "DirtMediumType3", "CliffLargeType12" },
 		{ "TreePalm1", "TreePalm2", "TreePalm1short", "TreePalm2short" },
 		{ "Rocks1Brown", "Rocks2Brown", "Rocks3Brown", "RockClusterSmall01" },
 		"TwoLaneOld", 0.35f,
 		{ 0.40f, 0.37f, 0.32f }, { 0.92f, 0.84f, 0.66f },
 		{ 0.50f, 0.47f, 0.42f }, { 0.95f, 0.88f, 0.72f },
 		{ -0.45f, 0.30f, -0.84f },
-		{ { 214, 190, 140 }, { 168, 138, 88 }, { 196, 172, 132 }, { 140, 132, 118 } }
+		{ { 214, 190, 140 }, { 168, 138, 88 }, { 196, 172, 132 }, { 140, 132, 118 } },
+		{ "TreePalm2short", "TreePalm1short", "TreePalm2short", "TreePalm1short" }
 	},
 	{	// winter: snow, slush at the water, deep snow on the heights, snowed-in firs
-		{ "SnowType1", "DirtSnowType1", "SnowLargeType1", "RocksMediumType1Snow" },
+		{ "SnowType1", "DirtSnowType1", "SnowLargeType1", "CliffMediumType6snow" },
 		{ "TreeFir06Snow", "TreeFir07Snow", "TreePine4snow", "TreeSpruceSnow" },
 		{ "RockClusterSmallSnow01", "RockClusterMediumSnow01", "RockClusterLargeSnow01",
 			"RockClusterSmallSnow01" },
@@ -771,17 +791,19 @@ static const RMGBiome theBiomes[RMG_BIOME_COUNT] =
 		{ 0.40f, 0.42f, 0.48f }, { 0.74f, 0.78f, 0.86f },
 		{ 0.48f, 0.50f, 0.55f }, { 0.78f, 0.80f, 0.88f },
 		{ -0.62f, 0.48f, -0.62f },
-		{ { 222, 226, 230 }, { 140, 132, 122 }, { 244, 246, 250 }, { 120, 124, 130 } }
+		{ { 222, 226, 230 }, { 140, 132, 122 }, { 244, 246, 250 }, { 120, 124, 130 } },
+		{ "TreePineSnow", "TreePine3snow", "TreeSpruceSnow", "TreeFir07Snow" }
 	},
 	{	// steppe: dry golden ground, grassy sand at the water, red gravel hills, turning oaks
-		{ "DirtMediumType8", "SandMediumType7Grassy", "DirtType2", "RocksType1" },
+		{ "DirtMediumType8", "SandMediumType7Grassy", "DirtType2", "CliffLargeType8" },
 		{ "TreeOakFall1", "TreeOakFall3", "TreeOakFall5", "TreeBirch02" },
 		{ "Rocks1Brown", "Rocks3Brown", "RockClusterMedium01", "Rocks2" },
 		"TwoLaneOld3", 0.75f,
 		{ 0.37f, 0.33f, 0.29f }, { 0.88f, 0.74f, 0.54f },
 		{ 0.46f, 0.42f, 0.38f }, { 0.90f, 0.78f, 0.60f },
 		{ -0.70f, 0.40f, -0.59f },
-		{ { 186, 150, 92 }, { 196, 176, 120 }, { 150, 96, 60 }, { 118, 118, 112 } }
+		{ { 186, 150, 92 }, { 196, 176, 120 }, { 150, 96, 60 }, { 118, 118, 112 } },
+		{ "TreeBirch02", "TreeBirch03", "TreeOakFall5", "TreeBirch02" }
 	},
 };
 
@@ -889,7 +911,8 @@ static const RMGTextureSheet theTextureSheets[] =
 	{ "DirtSnowType1", 16, 4 },			{ "SnowLargeType1", 36, 6 },		{ "RocksMediumType1Snow", 16, 4 },
 	{ "DirtMediumType8", 16, 4 },		{ "SandMediumType7Grassy", 16, 4 },	{ "DirtType2", 4, 2 },
 	{ "DirtMediumType10", 16, 4 },		{ "SandMediumType6", 16, 4 },		{ "SandMediumType10", 16, 4 },
-	{ "CliffLargeType10", 16, 4 },
+	{ "CliffLargeType10", 16, 4 },		{ "CliffMediumType12", 16, 4 },		{ "CliffLargeType12", 100, 10 },
+	{ "CliffLargeType8", 36, 6 },
 	// the lane map's own (theLaneGrounds)
 	{ "SandLargeType3Light", 36, 6 },	{ "DirtType3", 4, 2 },				{ "DirtMediumType15Snow", 16, 4 },
 	{ "GrassLargeType1Snow", 36, 6 },	{ "GrassMediumType21", 16, 4 },		{ "SandMediumType13", 16, 4 },
@@ -7201,6 +7224,19 @@ void RMGLayout::buildBlends( void )
 	m_blendIndex.assign( m_width * m_height, 0 );
 	m_extraBlendIndex.assign( m_width * m_height, 0 );
 
+	/* Whatever a builder painted, a cell steep enough to read as a wall is the cliff face: sand,
+		dirt or grass drawn down it is the one texture stretched over twice its length, and the
+		Apocalypse wilds painted 37 000 such cells of sand and dirt on a 32-seat map. Every builder
+		comes through here; the Direct Strike map's fourth class is a second bank ground, not rock, and a
+		template map's skeleton is painted over by the shipped map's own grounds. */
+	if( m_settings.m_style != RMG_STYLE_LANE && !m_skeleton )
+	{
+		for( Int y = 0; y + 1 < m_height; y++ )
+			for( Int x = 0; x + 1 < m_width; x++ )
+				if( cellSpanWorld( x, y ) >= (Real)RMG_STEEP_BYTES * MAP_HEIGHT_SCALE )
+					m_terrain[cellIndex( x, y )] = (UnsignedByte)RMG_TERRAIN_ROCK;
+	}
+
 	settleTerrainForBlends();
 
 	for( Int y = 0; y < m_height; y++ )
@@ -9196,7 +9232,46 @@ void RMGLayout::placeScenery( const UnsignedByte perm[512] )
 	// A base in a black forest sits in a clearing a good deal wider than its levelled ground.
 	const Real baseClearing = woodland ? RMG_BLEND_RADIUS + 10.0f : RMG_BLEND_RADIUS;
 	Int rockBudget = (Int)(area / RMG_CELLS_PER_ROCK);
+	Int skirtRockBudget = (Int)(area / RMG_CELLS_PER_SKIRT_ROCK);
 	Int propID = 1;
+	const char *const *theSkirtTreeNames = m_biome->m_slopeTrees[0] != NULL ? m_biome->m_slopeTrees : theTreeNames;
+	const UnsignedInt skirtTreeIn1024 = (UnsignedInt)( (Real)RMG_SKIRT_TREE_IN_1024 * m_biome->m_treeShare );
+
+	// No boulder at the playable edge, on a ramp's flanks or round a massif's rim.
+	auto rockMayStand = [&]( Int x, Int y ) -> Bool
+	{
+		// The ground steepens where the playable area meets the border, and rocks set along
+		// that line stand in a ruled row round the map.
+		if( x < RMG_ROCK_EDGE_CELLS || y < RMG_ROCK_EDGE_CELLS ||
+				x >= m_settings.m_playableCells - RMG_ROCK_EDGE_CELLS ||
+				y >= m_settings.m_playableCells - RMG_ROCK_EDGE_CELLS )
+			return FALSE;
+		// A ramp's sides are steep too, and a rock there blocks the one way up.
+		if( nearRamp( (Real)x, (Real)y, RMG_MASSIF_ROCK_CLEAR ) )
+			return FALSE;
+		// Nor round the massif's cliff, where they would stand in a ring drawn with compasses.
+		for( UnsignedInt l = 0; l < m_massifLobes.size(); l++ )
+		{
+			Real rim;
+			Real inside = massifRim( m_massifLobes[l], (Real)x, (Real)y, &rim );
+			if( inside > -3.0f && inside < rim + 3.0f )
+				return FALSE;
+		}
+		return TRUE;
+	};
+
+	// A cliff cell within RMG_SKIRT_CELLS: the foot of a face or its top.
+	auto inSkirt = [&]( Int mapX, Int mapY ) -> Bool
+	{
+		for( Int dy = -RMG_SKIRT_CELLS; dy <= RMG_SKIRT_CELLS; dy++ )
+			for( Int dx = -RMG_SKIRT_CELLS; dx <= RMG_SKIRT_CELLS; dx++ )
+			{
+				const Int nx = mapX + dx, ny = mapY + dy;
+				if( nx >= 0 && ny >= 0 && nx + 1 < m_width && ny + 1 < m_height && cellSpanWorld( nx, ny ) > RMG_CLIFF_WORLD_SPAN )
+					return TRUE;
+			}
+		return FALSE;
+	};
 
 	buildLaneDistance();
 	plantGroves( theTreeNames, &propID, &treeBudget );
@@ -9243,24 +9318,7 @@ void RMGLayout::placeScenery( const UnsignedByte perm[512] )
 				// a quarter of the rocky cells: the top eight bits are 0 to 255, never a hundred and more
 				if( (hash >> 24) >= RMG_ROCK_ACCEPT_IN_256 )
 					continue;
-				// The ground steepens where the playable area meets the border, and rocks set along
-				// that line stand in a ruled row round the map.
-				if( x < RMG_ROCK_EDGE_CELLS || y < RMG_ROCK_EDGE_CELLS ||
-						x >= m_settings.m_playableCells - RMG_ROCK_EDGE_CELLS ||
-						y >= m_settings.m_playableCells - RMG_ROCK_EDGE_CELLS )
-					continue;
-				// A ramp's sides are steep too, and a rock there blocks the one way up.
-				if( nearRamp( (Real)x, (Real)y, RMG_MASSIF_ROCK_CLEAR ) )
-					continue;
-				// Nor round the massif's cliff, where they would stand in a ring drawn with compasses.
-				Bool onRim = FALSE;
-				for( UnsignedInt l = 0; l < m_massifLobes.size() && !onRim; l++ )
-				{
-					Real rim;
-					Real inside = massifRim( m_massifLobes[l], (Real)x, (Real)y, &rim );
-					onRim = inside > -3.0f && inside < rim + 3.0f;
-				}
-				if( onRim )
+				if( !rockMayStand( x, y ) )
 					continue;
 
 				AsciiString uniqueID;
@@ -9269,6 +9327,36 @@ void RMGLayout::placeScenery( const UnsignedByte perm[512] )
 									 (Real)x + jitterX, (Real)y + jitterY, angle );
 				rockBudget--;
 				continue;
+			}
+
+			/* A cliff's skirt, the gentle ground at its foot and along its top: trees in clumps a slow
+				field gathers, bare between them, the slope trees of the biome (pines, or shrubs on dry
+				ground), and a few boulders fallen off the face. A spot the skirt leaves goes on to the
+				woods. Off the face itself, which is rock and not walkable, and off everything
+				sceneryMayStand keeps clear: bases, routes, money walks, shores and placed sites. */
+			// a template map brings the shipped map's own scenery and moves the ground under the skeleton's
+			if( !m_skeleton && m_settings.m_template.isEmpty() && inSkirt( mapX, mapY ) )
+			{
+				const UnsignedInt roll = hashCell( (UnsignedInt)m_settings.m_seed + 7741U, x, y );
+				const Real clump = fractalNoise( perm, (Real)x * RMG_SKIRT_CLUMP_SCALE + 61.0f, (Real)y * RMG_SKIRT_CLUMP_SCALE - 23.0f, 2 );
+				if( treeBudget > 0 && clump > RMG_SKIRT_CLUMP_EDGE && roll % 1024U < skirtTreeIn1024 )
+				{
+					AsciiString uniqueID;
+					uniqueID.format( "Prop %d", propID++ );
+					addObject( theSkirtTreeNames[( roll >> 10 ) % (UnsignedInt)numTreeNames], uniqueID.str(),
+										 (Real)x + jitterX, (Real)y + jitterY, angle );
+					treeBudget--;
+					continue;
+				}
+				if( skirtRockBudget > 0 && ( roll >> 20 ) % 1024U < RMG_SKIRT_ROCK_IN_1024 && rockMayStand( x, y ) )
+				{
+					AsciiString uniqueID;
+					uniqueID.format( "Prop %d", propID++ );
+					addObject( theRockNames[( roll >> 12 ) % (UnsignedInt)numRockNames], uniqueID.str(),
+										 (Real)x + jitterX, (Real)y + jitterY, angle );
+					skirtRockBudget--;
+					continue;
+				}
 			}
 
 			if( treeBudget <= 0 )
@@ -11735,13 +11823,14 @@ static RMGAodShape rmgAodShape( Int seed, Int players )
 	steppe grew no grass at all; and winter's walls were SNOW_RUGGED, where snowy firs stand on any cliff,
 	so firs stood up out of every trench wall. Each row here is chosen by its class:
 	- temperate: GrassMediumType14 (GRASS_ACCENT, full tufts, the old grass's dark green), sand patches, the
-	  floor DirtType2 (RESIDENTIAL: nothing grows), RocksType1.
+	  floor DirtType2 (RESIDENTIAL: nothing grows), the walls CliffMediumType12.
 	- desert: its sands as before, the floor SandLargeType1 (read as sand by name: pebbles and the odd scrub,
-	  the old floor's grey tan), RocksType3.
+	  the old floor's grey tan), the walls CliffLargeType12.
 	- winter: snow, patches of frosted GrassMediumType19 (GRASS_ACCENT: tufts through the snow), the floor deep
 	  snow, the walls CliffMediumType6snow (MOUNTAIN_RUGGED: bare rock under snow, no firs).
 	- steppe: DirtMediumType11 (BEACH_PARK: thin tufts on golden ground), patches of straw GrassMediumType2
-	  (GRASS_ACCENT, full tufts), the floor DirtType2, RocksType1.
+	  (GRASS_ACCENT, full tufts), the floor DirtType2, the walls CliffLargeType8. Every wall is a shipped
+	  cliff face, MOUNTAIN_RUGGED or DESERT_2, bare: the RocksType gravel they were drew stretched down them.
 	The light, trees, rocks and road stay the biome's. */
 struct RMGAodGround
 {
@@ -11751,13 +11840,13 @@ struct RMGAodGround
 
 static const RMGAodGround theAodGrounds[RMG_BIOME_COUNT] =
 {
-	{ { "GrassMediumType14", "SandLargeType1", "DirtType2", "RocksType1" },
+	{ { "GrassMediumType14", "SandLargeType1", "DirtType2", "CliffMediumType12" },
 		{ { 80, 108, 69 }, { 190, 176, 130 }, { 122, 88, 58 }, { 118, 118, 112 } } },
-	{ { "SandLargeType2", "SandType3wet", "SandLargeType1", "RocksType3" },
+	{ { "SandLargeType2", "SandType3wet", "SandLargeType1", "CliffLargeType12" },
 		{ { 214, 190, 140 }, { 168, 138, 88 }, { 177, 155, 132 }, { 140, 132, 118 } } },
 	{ { "SnowType1", "GrassMediumType19", "SnowLargeType1", "CliffMediumType6snow" },
 		{ { 222, 226, 230 }, { 142, 148, 137 }, { 244, 246, 250 }, { 190, 188, 175 } } },
-	{ { "DirtMediumType11", "GrassMediumType2", "DirtType2", "RocksType1" },
+	{ { "DirtMediumType11", "GrassMediumType2", "DirtType2", "CliffLargeType8" },
 		{ { 204, 177, 125 }, { 142, 146, 105 }, { 150, 96, 60 }, { 118, 118, 112 } } },
 };
 

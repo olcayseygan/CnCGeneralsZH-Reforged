@@ -7337,6 +7337,23 @@ Bool rmgSynthesise( const RandomMapSettings& clamped, const std::vector<char>& e
 	for( Int i = 0; i < W * H; i++ )
 		heightChunk->body[heightChunk->body.size() - W * H + i] = (char)(UnsignedByte)heights[i];
 	cliffOf( heights, W, H, cliff );
+	/* and no tree on a wall the roads and the last levelling made after the scenery went down: an
+		Object's body is x, y, z, angle, flags, then its template name (neutralObject) */
+	{
+		const UnsignedInt objectId = out.idOf( "Object" );
+		for( size_t k = kept.size(); k-- > 0; )
+		{
+			const std::vector<char>& body = kept[k].body;
+			if( kept[k].id != objectId || body.size() < 26 || memcmp( &body[22], "Tree", 4 ) != 0 )
+				continue;
+			Real wx, wy;
+			memcpy( &wx, &body[0], 4 );
+			memcpy( &wy, &body[4], 4 );
+			const Int cx = clampi( (Int)( wx / MAP_XY ) + b, 0, W - 1 ), cy = clampi( (Int)( wy / MAP_XY ) + b, 0, H - 1 );
+			if( cliff[cy * W + cx] )
+				kept.erase( kept.begin() + k );
+		}
+	}
 	Chunk *blend = out.chunk( "BlendTileData" );
 	std::vector<char> blendBody;
 	if( !blendChunk( src, W, H, syMap, sxMap, plan.fixedTurn, cliff, heights, blendBody ) )

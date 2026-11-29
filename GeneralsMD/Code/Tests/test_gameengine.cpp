@@ -14143,14 +14143,14 @@ TEST(a_generated_map_reads_back_through_the_engines_own_chunk_reader)
 	CHECK_EQ( theRMGParse.m_blendDataSize, theRMGParse.m_dataSize );
 
 	// Each class as big as its image, as the shipped maps declare it: SandLargeType1 is six tiles by
-	// six, the other three two by two, one after another.
+	// six, the cliff face CliffMediumType12 four by four, the other two two by two, one after another.
 	CHECK_EQ( theRMGParse.m_numTextureClasses, 4 );
 	CHECK_EQ( theRMGParse.m_firstTile, 0 );
 	CHECK_EQ( theRMGParse.m_classTiles[1], 36 );
 	CHECK_EQ( theRMGParse.m_classWidths[1], 6 );
-	CHECK_EQ( theRMGParse.m_numTiles, 4 );
-	CHECK_EQ( theRMGParse.m_tileWidth, 2 );
-	CHECK_EQ( theRMGParse.m_numBitmapTiles, 4 + 36 + 4 + 4 );
+	CHECK_EQ( theRMGParse.m_numTiles, 16 );			// the last class read, the cliff
+	CHECK_EQ( theRMGParse.m_tileWidth, 4 );
+	CHECK_EQ( theRMGParse.m_numBitmapTiles, 4 + 36 + 4 + 16 );
 	CHECK( theRMGParse.m_numBlendedTiles > 1 );			// entry 0 is the default; the rest are real
 	CHECK( theRMGParse.m_numCliffInfo >= 1 );			// entry 0 is the default
 	CHECK( theRMGParse.m_numCliffInfo <= 32384 );		// NUM_CLIFF_INFO, or the reader throws
@@ -14158,7 +14158,7 @@ TEST(a_generated_map_reads_back_through_the_engines_own_chunk_reader)
 	CHECK_STR( theRMGParse.m_textureName.str(), "GrassType1" );
 	CHECK_STR( theRMGParse.m_textureNames[1].str(), "SandLargeType1" );
 	CHECK_STR( theRMGParse.m_textureNames[2].str(), "DirtType1" );
-	CHECK_STR( theRMGParse.m_textureNames[3].str(), "RocksType1" );
+	CHECK_STR( theRMGParse.m_textureNames[3].str(), "CliffMediumType12" );
 	CHECK_EQ( theRMGParse.m_firstTiles[3], 44 );
 
 	// Every cliff index names an entry, of its cell's class, inside that class's block.
@@ -16529,16 +16529,16 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 {
 	CHECK( bootOnce() );
 
-	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 24 );
+	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 25 );
 
 	struct RMGFingerprint { Int m_seed, m_players, m_cells, m_style; UnsignedInt m_crc; };
 	static const RMGFingerprint theFingerprints[] =
 	{
-		{ 0, 2, 64, 0, 0xE9E74DA7 },
-		{ 12345, 4, 96, 0, 0xCF06ECA4 },
-		{ 7, 8, 128, 0, 0x7F95CF89 },
-		{ 7, 4, 200, 1, 0xBFE612C4 },
-		{ 7, 6, 0, 6, 0x954BEA3B },		// sym3, the symmetric team map for three teams of two
+		{ 0, 2, 64, 0, 0xF9A8AC48 },
+		{ 12345, 4, 96, 0, 0xFE481C75 },
+		{ 7, 8, 128, 0, 0xC824B466 },
+		{ 7, 4, 200, 1, 0xEC445009 },
+		{ 7, 6, 0, 6, 0xD5707AA1 },		// sym3, the symmetric team map for three teams of two
 	};
 	const Int numFingerprints = sizeof(theFingerprints) / sizeof(theFingerprints[0]);
 
@@ -16580,6 +16580,77 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 
 	// and the caller's mode is handed back rather than left at the simulation's
 	CHECK_EQ( _controlfp( 0, 0 ), entry );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Steep ground is drawn as the theme's cliff face, never as sand, dirt or grass stretched down it: on
+	plain maps of every theme, a style map, an Art of Defense map and a symmetric one, every cell spanning
+	10 height bytes or more lies in the fourth class, which is a shipped Cliff texture. And the plain maps'
+	cliffs have their skirt: slope trees stand within four cells of a cliff cell, none on one. */
+//-------------------------------------------------------------------------------------------------
+TEST(steep_ground_is_drawn_as_cliff_and_cliffs_wear_a_skirt)
+{
+	CHECK( bootOnce() );
+	struct Case { Int seed, players, cells, style; };
+	static const Case theCases[] =
+	{
+		{ 1, 2, 0, 0 }, { 3, 2, 0, 0 }, { 4, 2, 0, 0 }, { 5, 2, 0, 0 }, { 6, 4, 0, 0 }, { 7, 4, 0, 0 },
+		{ 3, 2, 0, 1 }, { 6, 2, 0, RandomMapGenerator::styleNamed( "aod" ) }, { 7, 4, 0, RandomMapGenerator::styleNamed( "sym2" ) },
+	};
+	static const char *const theSlopeTrees[] = { "TreePine", "TreePine2", "TreeSpruce", "TreePineSnow", "TreePine3snow",
+		"TreeFir07Snow", "TreeBirch03", "TreePalm1short" };
+	Int skirtTrees = 0;
+	for( Int c = 0; c < (Int)( sizeof( theCases ) / sizeof( theCases[0] ) ); c++ )
+	{
+		RandomMapSettings settings;
+		settings.m_seed = theCases[c].seed;
+		settings.m_numPlayers = theCases[c].players;
+		settings.m_playableCells = theCases[c].cells;
+		settings.m_style = theCases[c].style;
+		std::vector<char> bytes;
+		RandomMapGenerator::generate( settings, bytes );
+		parseGeneratedMap( bytes );
+		const Int W = theRMGParse.m_width, H = theRMGParse.m_height;
+		const Int first = theRMGParse.m_firstTiles[3], last = first + theRMGParse.m_classTiles[3];
+		CHECK( theRMGParse.m_textureNames[3].startsWith( "Cliff" ) );
+		Int soft = 0, steep = 0;
+		for( Int y = 0; y + 1 < H; y++ )
+			for( Int x = 0; x + 1 < W; x++ )
+			{
+				const Int i = y * W + x;
+				const Int h[4] = { theRMGParse.m_heights[i], theRMGParse.m_heights[i + 1], theRMGParse.m_heights[i + W], theRMGParse.m_heights[i + W + 1] };
+				const Int span = std::max( std::max( h[0], h[1] ), std::max( h[2], h[3] ) ) - std::min( std::min( h[0], h[1] ), std::min( h[2], h[3] ) );
+				if( span < 10 )
+					continue;
+				steep++;
+				const Int tile = theRMGParse.m_tiles[i] >> 2;
+				soft += tile < first || tile >= last ? 1 : 0;
+			}
+		if( soft != 0 )
+			printf( "  seed %d style %d: %d of %d steep cells not cliff\n", settings.m_seed, settings.m_style, soft, steep );
+		CHECK_EQ( soft, 0 );
+
+		if( settings.m_style != 0 )
+			continue;
+		for( Int o = 0; o < (Int)theRMGParse.m_objectNames.size(); o++ )
+		{
+			Bool slopeTree = FALSE;
+			for( Int k = 0; k < (Int)( sizeof( theSlopeTrees ) / sizeof( theSlopeTrees[0] ) ); k++ )
+				slopeTree = slopeTree || theRMGParse.m_objectNames[o] == theSlopeTrees[k];
+			if( !slopeTree )
+				continue;
+			const Int cx = (Int)( theRMGParse.m_objectPositions[o].x / MAP_XY_FACTOR ) + theRMGParse.m_border;
+			const Int cy = (Int)( theRMGParse.m_objectPositions[o].y / MAP_XY_FACTOR ) + theRMGParse.m_border;
+			Bool nearCliff = FALSE;
+			for( Int dy = -4; dy <= 4; dy++ )
+				for( Int dx = -4; dx <= 4; dx++ )
+					if( cx + dx >= 0 && cy + dy >= 0 && cx + dx + 1 < W && cy + dy + 1 < H && RMGCellSpan( cx + dx, cy + dy ) > 9.8f )
+						nearCliff = TRUE;
+			skirtTrees += nearCliff ? 1 : 0;
+		}
+	}
+	printf( "  %d slope trees by a cliff on the plain maps\n", skirtTrees );
+	CHECK( skirtTrees > 20 );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -17088,7 +17159,7 @@ TEST(a_template_map_comes_out_the_same_twice_and_every_start_walks_to_every_othe
 	RandomMapGenerator::generate( exemplarSettings, exemplar );
 
 	// the bytes themselves, pinned like the generator's: a change here is a change to every template map's name
-	static const UnsignedInt theTemplateFingerprints[2] = { 0xCB55DF26u, 0x64B83260u };
+	static const UnsignedInt theTemplateFingerprints[2] = { 0xA6C2F320u, 0xA6356E2Fu };
 	for( Int players = 2; players <= 8; players += 6 )
 	{
 		RandomMapSettings settings;
@@ -33611,10 +33682,10 @@ TEST(an_aod_map_lays_grounds_the_foliage_reads_by_class)
 	struct Case { Int seed, seats; const char *grounds[4]; };
 	static const Case theCases[] =
 	{
-		{ 5, 1, { "GrassMediumType14", "SandLargeType1", "DirtType2", "RocksType1" } },
-		{ 3, 2, { "SandLargeType2", "SandType3wet", "SandLargeType1", "RocksType3" } },
+		{ 5, 1, { "GrassMediumType14", "SandLargeType1", "DirtType2", "CliffMediumType12" } },
+		{ 3, 2, { "SandLargeType2", "SandType3wet", "SandLargeType1", "CliffLargeType12" } },
 		{ 17, 4, { "SnowType1", "GrassMediumType19", "SnowLargeType1", "CliffMediumType6snow" } },
-		{ 12, 1, { "DirtMediumType11", "GrassMediumType2", "DirtType2", "RocksType1" } },
+		{ 12, 1, { "DirtMediumType11", "GrassMediumType2", "DirtType2", "CliffLargeType8" } },
 	};
 	static const char *const theRetired[] = { "GrassType1", "DirtType1", "DirtMediumType3", "RocksMediumType1Snow" };
 	for( Int c = 0; c < (Int)( sizeof( theCases ) / sizeof( theCases[0] ) ); c++ )

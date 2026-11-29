@@ -2195,7 +2195,7 @@ void WOLQuickMatchMenuInit( WindowLayout *layout, void *userData )
 	{
 		s_cardImage[card] = findArmyImage( s_cardTemplate[card] );
 		s_cardPortrait[card] = s_cardTemplate[card] >= 0
-			? UIStyle::armyPortrait( ThePlayerTemplateStore->getNthPlayerTemplate( s_cardTemplate[card] ) ) : NULL;
+			? UIStyle::factionPortrait( ThePlayerTemplateStore->getNthPlayerTemplate( s_cardTemplate[card] ) ) : NULL;
 		DEBUG_LOG(("QUICK MATCH army card %d picture %s\n", card,
 			s_cardPortrait[card] ? s_cardPortrait[card]->getName().str() : "none"));
 	}

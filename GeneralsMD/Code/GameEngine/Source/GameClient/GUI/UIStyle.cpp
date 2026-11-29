@@ -807,6 +807,21 @@ const Image *armyPortrait( const PlayerTemplate *army )
 	return army->getGeneralImage() ? army->getGeneralImage() : army->getSideIconImage();
 }
 
+const Image *factionPortrait( const PlayerTemplate *army )
+{
+	if( army == NULL )
+		return NULL;
+	const AsciiString side = army->getSide();
+	if( side == "America" || side == "China" || side == "GLA" || side == "Turkiye" )
+	{
+		AsciiString name;
+		name.format( "FactionPortrait%s", side.str() );
+		if( const Image *face = TheMappedImageCollection->findImageByName( name ) )
+			return face;
+	}
+	return armyPortrait( army );
+}
+
 void coverImage( const Image *image, Int x, Int y, Int width, Int height, const IRegion2D *within )
 {
 	if( image == NULL || width <= 0 || height <= 0 || image->getImageWidth() <= 0 || image->getImageHeight() <= 0 )

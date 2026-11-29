@@ -30,6 +30,7 @@ Data/Art/Textures/ReforgedBarGLACenter.tga
 Data/Art/Textures/ReforgedBarGLALeft.tga
 Data/Art/Textures/ReforgedBarGLARight.tga
 Data/Art/Textures/ReforgedBlastV.dds
+Data/Art/Textures/ReforgedFactionPortraits.tga
 Data/Art/Textures/ReforgedFireLoop.dds
 Data/Art/Textures/ReforgedFoliage.tga
 Data/Art/Textures/ReforgedForceAttack.tga
@@ -1420,6 +1421,7 @@ Data/INI/EvaReforged.ini
 Data/INI/FXListReforged.ini
 Data/INI/FixesReforged.ini
 Data/INI/MappedImages/HandCreated/ReforgedBarChinaBeacon.ini
+Data/INI/MappedImages/HandCreated/ReforgedFactionPortraits.ini
 Data/INI/MappedImages/HandCreated/ReforgedForceAttack.ini
 Data/INI/MappedImages/HandCreated/ReforgedGroundMarkers.ini
 Data/INI/MappedImages/HandCreated/ReforgedGuardShield.ini

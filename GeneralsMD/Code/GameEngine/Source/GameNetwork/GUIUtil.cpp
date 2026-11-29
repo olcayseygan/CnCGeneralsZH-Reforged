@@ -3982,7 +3982,7 @@ namespace
 		const Int pick = slot->getPlayerTemplate();
 		const PlayerTemplate *army = pick >= 0 && pick < ThePlayerTemplateStore->getPlayerTemplateCount()
 			? ThePlayerTemplateStore->getNthPlayerTemplate(pick) : NULL;
-		const Image *portrait = army ? UIStyle::armyPortrait(army) : NULL;
+		const Image *portrait = army ? UIStyle::factionPortrait(army) : NULL;
 		TheDisplay->drawFillRect(picture.lo.x, picture.lo.y, pw, ph, GameMakeColor(0, 0, 0, 170));
 		if (portrait)
 			UIStyle::coverImage(portrait, picture.lo.x, picture.lo.y, pw, ph);

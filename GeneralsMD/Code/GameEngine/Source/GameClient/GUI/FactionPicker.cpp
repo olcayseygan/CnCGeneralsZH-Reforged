@@ -424,10 +424,10 @@ static void buildCells( void )
 				if( candidates[ n ] == pick )
 					cell.poolBit = (Int)n;
 			}
-			// a retail general has the challenge screen's pictures of him; a side its Command Center
-			// (UIStyle::armyPortrait), Turkiye's own TRCameoCommandCenter_L included
+			// a retail general has the challenge screen's pictures of him; a plain side its general's
+			// face (UIStyle::factionPortrait), anything else its Command Center
 			const GeneralPersona *persona = TheChallengeGenerals->getGeneralByTemplateName( pt->getName() );
-			const Image *logo = UIStyle::armyPortrait( pt );
+			const Image *logo = UIStyle::factionPortrait( pt );
 			cell.icon = persona && persona->getBioPortraitSmall() ? persona->getBioPortraitSmall() : logo;
 			cell.portrait = persona && persona->getBioPortraitLarge() ? persona->getBioPortraitLarge() : logo;
 			if( !pt->getTooltip().isEmpty() )

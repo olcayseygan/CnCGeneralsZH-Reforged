@@ -3098,12 +3098,11 @@ void DirectStrikeDirector::tick( UnsignedInt now )
 		{
 			if( m_seatPlayer[ t ][ s ] < 0 )
 				continue;
-			// the level's pay with the middle's bonus, and for the middle's holder what the match's length adds
-			const UnsignedInt pay = DirectStrike_incomeAt( m_incomeLevel[ t ][ s ], holder == t ) + ( holder == t ? DirectStrike_lateIncome( m_tickCount ) : 0 );
+			// the level's pay and what the match's length adds, the middle's bonus on both
+			const UnsignedInt pay = DirectStrike_payAt( m_incomeLevel[ t ][ s ], holder == t, m_tickCount );
 			paid[ t ] = max( paid[ t ], pay );
 			ThePlayerList->getNthPlayer( m_seatPlayer[ t ][ s ] )->getMoney()->deposit( pay, FALSE );
-			TheDirectStrikeStats->onIncome( m_seatPlayer[ t ][ s ], pay,
-				DirectStrike_incomeAt( m_incomeLevel[ t ][ s ], holder == t ) - DirectStrike_incomeAt( m_incomeLevel[ t ][ s ], FALSE ) );
+			TheDirectStrikeStats->onIncome( m_seatPlayer[ t ][ s ], pay, pay - DirectStrike_payAt( m_incomeLevel[ t ][ s ], FALSE, m_tickCount ) );
 		}
 	if( holder >= 0 && holder != m_middleHolder )
 		announceTeams( m_seatPlayer[ holder ], "DirectStrikeAnnouncerMiddleHeld", "DirectStrikeAnnouncerMiddleLost" );

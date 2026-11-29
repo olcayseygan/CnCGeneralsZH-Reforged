@@ -213,19 +213,27 @@ enum
 	DIRECTSTRIKE_LATE_INCOME_MOST = 4500,			///< and no more than this on top
 };
 
-/** What every seated player of the team holding the middle is paid on top on tick `tick` (from 0):
-	  nothing on the opening ticks, then DIRECTSTRIKE_LATE_INCOME_STEP more each tick up to
-	  DIRECTSTRIKE_LATE_INCOME_MOST, so the middle is worth more the longer the match runs and a stalemate
-	  breaks (the owner's lever of 2026-11-23, income growing with match time). Paid to both teams
-	  alike it changed nothing: both plots fill and the waves still cancel; to the middle's holder it
-	  ended six 3v3 Hard matches at 1.0x at a median of 24 minutes, all inside 40. Ticks are game time,
-	  so the curve is the same at every speed. */
+/** What every seated player is paid on top on tick `tick` (from 0): nothing on the opening ticks, then
+	  DIRECTSTRIKE_LATE_INCOME_STEP more each tick up to DIRECTSTRIKE_LATE_INCOME_MOST (the owner's lever of
+	  2026-11-23, income growing with match time). Ticks are game time, so the curve is the same at every
+	  speed. */
 inline UnsignedInt DirectStrike_lateIncome( UnsignedInt tick )
 {
 	if( tick < DIRECTSTRIKE_LATE_INCOME_FROM_TICK )
 		return 0;
 	const UnsignedInt late = ( tick - DIRECTSTRIKE_LATE_INCOME_FROM_TICK + 1 ) * DIRECTSTRIKE_LATE_INCOME_STEP;
 	return late < DIRECTSTRIKE_LATE_INCOME_MOST ? late : DIRECTSTRIKE_LATE_INCOME_MOST;
+}
+
+/** A seat's whole pay on tick `tick`: its level's income and the late income, the middle's bonus on all of
+	  it when its team holds the middle.  Until 2026-11-29 the late income went to the middle's holder alone:
+	  the first team to hold took up to 4500 a seat more each tick, held on with it and outspent the other
+	  team (eight bot 3v3s 1.2 to 3.0 times, 2.4 the median; a player's 40k against 16k).  Now the middle is
+	  worth at most a quarter more at any point of the match. */
+inline UnsignedInt DirectStrike_payAt( Int level, Bool holdsMiddle, UnsignedInt tick )
+{
+	const UnsignedInt pay = (UnsignedInt)( DIRECTSTRIKE_INCOME + DIRECTSTRIKE_INCOME_TIER_PAYS * level ) + DirectStrike_lateIncome( tick );
+	return holdsMiddle ? pay + pay * DIRECTSTRIKE_MIDDLE_BONUS_PERCENT / 100 : pay;
 }
 /// what buying that level of a track costs; 0 for a level that cannot be bought
 extern Int DirectStrike_tierPrice( Int track, Int level );
@@ -423,7 +431,7 @@ public:
 	/// what the seat is paid on the next tick if the middle stays with whoever holds it now
 	UnsignedInt getIncome( Int team, Int seat ) const
 	{
-		return DirectStrike_incomeAt( m_incomeLevel[ team ][ seat ], m_middleHolder == team ) + ( m_middleHolder == team ? DirectStrike_lateIncome( m_tickCount ) : 0 );
+		return DirectStrike_payAt( m_incomeLevel[ team ][ seat ], m_middleHolder == team, m_tickCount );
 	}
 	Int getSeatPlayer( Int team, Int seat ) const { return m_seatPlayer[ team ][ seat ]; }
 	UnsignedInt getTickCount( void ) const { return m_tickCount; }

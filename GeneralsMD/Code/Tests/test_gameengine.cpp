@@ -13814,6 +13814,21 @@ TEST(direct_strike_late_income_leaves_the_opening_alone_then_grows_to_its_cap)
 		CHECK( DirectStrike_lateIncome( tick ) >= DirectStrike_lateIncome( tick - 1 ) );
 }
 
+TEST(direct_strike_late_income_goes_to_every_seat_and_the_middle_is_worth_a_quarter_more_at_most)
+{
+	// the late income is everyone's; holding the middle adds its quarter on the whole pay, never more
+	CHECK_EQ( DirectStrike_payAt( 0, FALSE, 0 ), DirectStrike_incomeAt( 0, FALSE ) );
+	CHECK_EQ( DirectStrike_payAt( 2, TRUE, 0 ), DirectStrike_incomeAt( 2, TRUE ) );
+	CHECK_EQ( DirectStrike_payAt( 1, FALSE, 1000 ), (UnsignedInt)( 400 + 100 + DIRECTSTRIKE_LATE_INCOME_MOST ) );
+	CHECK_EQ( DirectStrike_payAt( 1, TRUE, 1000 ), (UnsignedInt)( ( 400 + 100 + DIRECTSTRIKE_LATE_INCOME_MOST ) * 125 / 100 ) );
+	for( UnsignedInt tick = 0; tick < 60; ++tick )
+		for( Int level = 0; level <= DIRECTSTRIKE_INCOME_TIERS; ++level )
+		{
+			CHECK( DirectStrike_payAt( level, FALSE, tick ) >= DirectStrike_incomeAt( level, FALSE ) + DirectStrike_lateIncome( tick ) );
+			CHECK( DirectStrike_payAt( level, TRUE, tick ) * 100 <= DirectStrike_payAt( level, FALSE, tick ) * 125 );
+		}
+}
+
 TEST(direct_strike_tiers_cost_what_the_plan_says_and_a_sale_pays_back_half_once_sent)
 {
 	// four income levels at 1000, 1000, 1500 and 2000, every one paying 100 more a tick, the middle a quarter on top

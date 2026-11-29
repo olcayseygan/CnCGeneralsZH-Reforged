@@ -156,6 +156,12 @@ A nuke throws them. When a Nuclear Missile goes off, or any other blast as wide 
 
 4.5.0 had four of them look wrong after the first hit. The Nuke War Factory and the Airfield grew stepped, blocky patches under their roofs where the pieces' cut insides poked through the walls; the cut now keeps its insides behind the walls. The Infantry, Nuke, Tank and Super Weapon generals' Command Centers, the Air Force and Laser ones and the GLA sub-generals' laid their emblem on a black square; it keeps its own shape now. The Super Weapon Fire Base wore its muzzle flash as a black square beside the gun; a hit building shows no flash now. And the China Bunker's trim lost its player colour; it keeps it.
 
+## Direct Strike money no longer runs away with one side
+
+IAmWiwiwi asked on Discord for the random insane income in Direct Strike to go, and said his matches ended with one side having spent $40k against $16k. He was right. From the fifth wave on, the pay grows every wave, up to 4,500 more a player, and all of that growth went to the team that happened to have one unit more past the centre line when the wave left. Whoever got there first bought more with it and kept the middle for the rest of the match: in eight computer 3v3s the side holding it spent 1.2 to 3 times what the other did, 2.4 times in the middle one, and the middle changed hands once or not at all in five of the eight.
+
+Now every player gets the growing pay, and holding the middle adds a quarter to yours, never more. The same eight matches end with the two teams' income 3 to 31 percent apart, the middle changes hands up to eight times, and a match still lasts as long as before, 19 minutes in the middle one at 1.5x, the longest 23. Direct Strike replays recorded before this change no longer play back.
+
 ## Fixes from the bug reports of November 24 and 28
 
 - Lose a match, or watch one, then play the next without closing the game, and the command bar comes back whole. Until now the second match showed the buttons, cameos and money floating over the battlefield with no bar behind them and a bare black box for the minimap, until you switched the Layout to Classic and back. The watcher's console put the bar's own windows away while you watched and nothing brought them back for the next match. Surrendered one LAN match and played a second in the same game: the bar is whole in the second.

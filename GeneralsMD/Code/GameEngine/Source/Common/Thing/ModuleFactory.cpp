@@ -148,6 +148,9 @@
 #include "GameLogic/Module/LifetimeUpdate.h"
 #include "GameLogic/Module/RadiusDecalUpdate.h"
 #include "GameLogic/Module/AutoDepositUpdate.h"
+#include "GameLogic/Module/ExportCaravanUpdate.h"
+#include "GameLogic/Module/EntrenchUpdate.h"
+#include "GameLogic/Module/ArmorAuraUpdate.h"
 #include "GameLogic/Module/MissileAIUpdate.h"
 #include "GameLogic/Module/NeutronMissileUpdate.h"
 #include "GameLogic/Module/OCLUpdate.h"
@@ -418,6 +421,9 @@ void ModuleFactory::init( void )
 	addModule( EMPUpdate );
   addModule( LeafletDropBehavior );
 	addModule( AutoDepositUpdate );
+	addModule( ExportCaravanUpdate );
+	addModule( EntrenchUpdate );
+	addModule( ArmorAuraUpdate );
 	addModule( WeaponBonusUpdate );
 	addModule( MissileAIUpdate );
 	addModule( NeutronMissileUpdate );

@@ -209,6 +209,7 @@ enum WeaponBonusConditionType : Int
 	WEAPONBONUSCONDITION_FRENZY_THREE,
 	WEAPONBONUSCONDITION_MARK_AND_RAIN,		///< Turkiye's guns, a few seconds after a kill an eye saw (MarkAndRainBehavior)
 	WEAPONBONUSCONDITION_FORWARD_POST,		///< Turkiye's guns, standing by a Siper (PropagandaTowerBehavior BonusCondition)
+	WEAPONBONUSCONDITION_DUG_IN,					///< Turkiye's infantry, standing still long enough to dig in (EntrenchUpdate)
 
 	WEAPONBONUSCONDITION_COUNT	// at most 32: WeaponBonusConditionFlags is an UnsignedInt
 };
@@ -249,6 +250,7 @@ static const char *TheWeaponBonusNames[] =
 	"FRENZY_THREE",
 	"MARK_AND_RAIN",
 	"FORWARD_POST",
+	"DUG_IN",
 
 	NULL
 };

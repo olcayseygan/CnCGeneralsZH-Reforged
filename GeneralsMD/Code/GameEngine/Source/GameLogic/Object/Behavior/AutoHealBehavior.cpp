@@ -41,9 +41,22 @@
 #include "GameClient/InGameUI.h"
 #include "GameLogic/Module/AutoHealBehavior.h"
 #include "GameLogic/Module/BodyModule.h"
+#include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
+
+// OnlyWhenStationary: a healer sliding faster than this (distance a frame) is on the move, as a radar is (RadarCoverageBehavior)
+static const Real AUTOHEAL_MOVING_SPEED = 0.05f;
+
+static Bool isHealerMoving( const Object *obj )
+{
+	const PhysicsBehavior *physics = obj->getPhysics();
+	if( !physics )
+		return FALSE;
+	const Coord3D *vel = physics->getVelocity();
+	return vel->x * vel->x + vel->y * vel->y > AUTOHEAL_MOVING_SPEED * AUTOHEAL_MOVING_SPEED;
+}
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -201,6 +214,10 @@ UpdateSleepTime AutoHealBehavior::update( void )
 	}
 
 //DEBUG_LOG(("doing auto heal %d\n",TheGameLogic->getFrame()));
+
+	// a forward repair point mends only while parked; on the move it skips the pulse and looks again a pulse later
+	if( d->m_onlyWhenStationary && isHealerMoving( obj ) )
+		return UPDATE_SLEEP( d->m_healingDelay );
 
 	if( d->m_affectsWholePlayer )
 	{

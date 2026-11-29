@@ -2336,6 +2336,7 @@ GameEngine/Include/GameLogic/Module/AIUpdate.h
 GameEngine/Include/GameLogic/Module/ActiveBody.h
 GameEngine/Include/GameLogic/Module/ActiveShroudUpgrade.h
 GameEngine/Include/GameLogic/Module/AnimationSteeringUpdate.h
+GameEngine/Include/GameLogic/Module/ArmorAuraUpdate.h
 GameEngine/Include/GameLogic/Module/ArmorUpgrade.h
 GameEngine/Include/GameLogic/Module/AssaultTransportAIUpdate.h
 GameEngine/Include/GameLogic/Module/AssistedTargetingUpdate.h
@@ -2394,7 +2395,9 @@ GameEngine/Include/GameLogic/Module/DynamicShroudClearingRangeUpdate.h
 GameEngine/Include/GameLogic/Module/EMPUpdate.h
 GameEngine/Include/GameLogic/Module/EjectPilotDie.h
 GameEngine/Include/GameLogic/Module/EnemyNearUpdate.h
+GameEngine/Include/GameLogic/Module/EntrenchUpdate.h
 GameEngine/Include/GameLogic/Module/ExperienceScalarUpgrade.h
+GameEngine/Include/GameLogic/Module/ExportCaravanUpdate.h
 GameEngine/Include/GameLogic/Module/FXListDie.h
 GameEngine/Include/GameLogic/Module/FireOCLAfterWeaponCooldownUpdate.h
 GameEngine/Include/GameLogic/Module/FireSpreadUpdate.h
@@ -3166,6 +3169,7 @@ GameEngine/Source/GameLogic/Object/Update/AIUpdate/TransportAIUpdate.cpp
 GameEngine/Source/GameLogic/Object/Update/AIUpdate/WanderAIUpdate.cpp
 GameEngine/Source/GameLogic/Object/Update/AIUpdate/WorkerAIUpdate.cpp
 GameEngine/Source/GameLogic/Object/Update/AnimationSteeringUpdate.cpp
+GameEngine/Source/GameLogic/Object/Update/ArmorAuraUpdate.cpp
 GameEngine/Source/GameLogic/Object/Update/AssistedTargetingUpdate.cpp
 GameEngine/Source/GameLogic/Object/Update/AutoDepositUpdate.cpp
 GameEngine/Source/GameLogic/Object/Update/AutoFindHealingUpdate.cpp
@@ -3187,6 +3191,8 @@ GameEngine/Source/GameLogic/Object/Update/DynamicGeometryInfoUpdate.cpp
 GameEngine/Source/GameLogic/Object/Update/DynamicShroudClearingRangeUpdate.cpp
 GameEngine/Source/GameLogic/Object/Update/EMPUpdate.cpp
 GameEngine/Source/GameLogic/Object/Update/EnemyNearUpdate.cpp
+GameEngine/Source/GameLogic/Object/Update/EntrenchUpdate.cpp
+GameEngine/Source/GameLogic/Object/Update/ExportCaravanUpdate.cpp
 GameEngine/Source/GameLogic/Object/Update/FireOCLAfterWeaponCooldownUpdate.cpp
 GameEngine/Source/GameLogic/Object/Update/FireSpreadUpdate.cpp
 GameEngine/Source/GameLogic/Object/Update/FireWeaponUpdate.cpp

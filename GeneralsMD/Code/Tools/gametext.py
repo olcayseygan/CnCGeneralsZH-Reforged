@@ -28,13 +28,13 @@ whose printf directives differ from the English one's.  That last one is not cos
 that reaches UnicodeString::format with a directive missing, added or moved reads the wrong
 argument, and Turkish writes a percentage as "%10", which is a directive.
 
-    python gametext.py labels [--language Turkish ...] [--english] [--inventory <folder>]
+    python gametext.py labels [--language Turkish ...] [--inventory <folder>]
 
 measures every label, a string drawn on a control that does not grow (layout buttons, check boxes,
 radio buttons, combo boxes and one-line statics, the options catalog's rows and entries, the keys
 code hands to such a control, LABEL_TABLES), against LABEL_LIMIT characters in each language the
-fork ships, and fails on any translation over it.  English over the limit is listed with --english
-and never fails.  --inventory writes, per language, the labels over the limit and every fork string
+fork ships, English included, and fails on any over it.  A mode name with its version tag is a
+name, never cut, so it is not measured.  --inventory writes, per language, the labels over the limit and every fork string
 the language still shows in English, settings first, with the ones kept English on purpose marked.
 
     python gametext.py selfcheck
@@ -292,7 +292,7 @@ def check_translation(translated, english):
 # pattern can follow.
 
 LABEL_LIMIT = 15
-# True: a translated label over the limit fails gametext_selfcheck.  English never fails, see --english.
+# True: a label over the limit, in English or a translation, fails gametext_selfcheck.
 LABEL_FAILS = True
 
 RUN = os.path.join(_CODE, "..", "Run")
@@ -552,8 +552,9 @@ def over_limit(texts, language, strings):
         where = "; ".join(wheres)
         if name.lower() not in strings and version.lower() not in strings:
             continue
-        # a mode name kept English with its version tag is the English list's to cut, not a writer's
-        if language != "English" and all(keep_reason(key, texts.english_text(key)) for key in (name, version)):
+        # a mode name kept English with its version tag is a name: names are never abbreviated, and it
+        # sits in the cells that hold map names, which run past the limit in EA's own data
+        if all(keep_reason(key, texts.english_text(key)) for key in (name, version)):
             continue
 
         def pick(key):
@@ -588,11 +589,9 @@ def missing_strings(texts, strings, settings):
     return rows
 
 
-def label_problems(texts, languages=None, english=False):
+def label_problems(texts, languages=None):
     problems = []
     for language, strings in texts.languages:
-        if language == "English" and not english:
-            continue
         if languages and language.lower() not in languages and language != "English":
             continue
         for key, text, length, where, _english in over_limit(texts, language, strings):
@@ -643,8 +642,7 @@ def write_inventory(texts, folder):
         lines.append("%-10s %8d %16d %15d %8d %12d" % (
             language, len(over), sum(1 for row in work if row[0] == 0),
             sum(1 for row in work if row[0] == 1), len(keeps), len(still)))
-    lines += ["", "English over %d is reported, never failed: the owner decides whether English names are cut."
-              % LABEL_LIMIT, "", "Composed labels (name plus version tag, measured joined):"]
+    lines += ["", "Composed labels (name plus version tag, measured joined unless both are kept English):"]
     lines += ["  %s + %s  %s" % composed for composed in texts.composed]
     with open(os.path.join(folder, "INVENTORY.txt"), "w", encoding="utf-8", newline="\r\n") as out:
         out.write("\n".join(lines) + "\n")
@@ -663,14 +661,13 @@ def labels(arguments):
         write_inventory(texts, arguments.inventory)
         print("inventory in %s" % arguments.inventory)
     chosen = [language.lower() for language in arguments.language]
-    problems = label_problems(texts, chosen, arguments.english)
+    problems = label_problems(texts, chosen)
     for problem in problems:
         print(problem)
-    english = len(over_limit(texts, "English", texts.patch))
-    print("labels: %d keys in the class, %d over %d characters%s; English has %d over (reported, never failed)"
-          % (len(texts.labels), len([p for p in problems if not p.startswith("English")]), LABEL_LIMIT,
-             " in " + ", ".join(arguments.language) if chosen else "", english))
-    return 1 if any(not p.startswith("English") for p in problems) else 0
+    print("labels: %d keys in the class, %d over %d characters%s"
+          % (len(texts.labels), len(problems), LABEL_LIMIT,
+             " in English, " + ", ".join(arguments.language) if chosen else ""))
+    return 1 if problems else 0
 
 
 def dump(arguments):
@@ -771,7 +768,7 @@ def selfcheck(_arguments):
     if "GUI:Accept" not in texts.labels and texts.layouts:
         problems.append("the label class lost the buttons of the layouts")
     over = label_problems(texts)
-    print("gametext: %d labels over %d characters across the translations%s"
+    print("gametext: %d labels over %d characters across English and the translations%s"
           % (len(over), LABEL_LIMIT, "" if LABEL_FAILS else " (reported; LABEL_FAILS makes them fail)"))
     if LABEL_FAILS:
         problems.extend(over)
@@ -805,7 +802,6 @@ def main(argv):
 
     labels_command = commands.add_parser("labels")
     labels_command.add_argument("--language", action="append", default=[])
-    labels_command.add_argument("--english", action="store_true")
     labels_command.add_argument("--inventory")
     labels_command.set_defaults(run=labels)
 

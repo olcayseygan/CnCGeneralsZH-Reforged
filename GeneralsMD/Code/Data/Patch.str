@@ -202,7 +202,7 @@ TOOLTIP:ExtraAnimations
 END
 
 GUI:ExtraAnimations
-"Building Scaffolding"
+"Scaffolding"
 END
 
 GUI:Detail
@@ -210,7 +210,7 @@ GUI:Detail
 END
 
 GUI:GraphicsQuality
-"Performance / Quality"
+"Speed / Quality"
 END
 
 TOOLTIP:GraphicsQuality
@@ -274,7 +274,7 @@ TOOLTIP:SmoothWater
 END
 
 GUI:ShowProps
-"Trees And Bushes"
+"Trees, Bushes"
 END
 
 TOOLTIP:ShowProps
@@ -290,7 +290,7 @@ TOOLTIP:HeatEffects
 END
 
 GUI:BehindBuilding
-"Units Behind Buildings"
+"Unit Silhouette"
 END
 
 TOOLTIP:BehindBuilding
@@ -310,7 +310,7 @@ TOOLTIP:ParticleCapSlider
 END
 
 GUI:TextureFilter
-"Texture Filtering"
+"Texture Filter"
 END
 
 GUI:TextureFilter0
@@ -330,7 +330,7 @@ TOOLTIP:TextureFilter
 END
 
 GUI:Anisotropy
-"Anisotropic Samples"
+"Anisotropy"
 END
 
 TOOLTIP:Anisotropy
@@ -464,7 +464,7 @@ GUI:FullscreenScaling0
 END
 
 GUI:FullscreenScaling1
-"Keep shape, add bars"
+"Keep aspect"
 END
 
 TOOLTIP:FullscreenScaling
@@ -544,7 +544,7 @@ TOOLTIP:VSync
 END
 
 GUI:FrameRateLimit
-"Frame Rate Limit"
+"FPS Limit"
 END
 
 GUI:FrameRateLimit0
@@ -580,7 +580,7 @@ TOOLTIP:FrameRateLimit
 END
 
 GUI:ClassicGraphics
-"Classic Graphics"
+"Classic Visuals"
 END
 
 TOOLTIP:ClassicGraphics
@@ -596,7 +596,7 @@ TOOLTIP:DetailedModels
 END
 
 GUI:FullDetailAtDistance
-"Full Detail at Distance"
+"Distant Detail"
 END
 
 TOOLTIP:FullDetailAtDistance
@@ -616,7 +616,7 @@ TOOLTIP:HDTextures
 END
 
 GUI:InfantryShadows
-"Infantry Shadows"
+"Inf. Shadows"
 END
 
 TOOLTIP:InfantryShadows
@@ -668,7 +668,7 @@ TOOLTIP:Smoke
 END
 
 GUI:ParticleBounce
-"Particles Hit The Ground"
+"Particle Bounce"
 END
 
 TOOLTIP:ParticleBounce
@@ -692,7 +692,7 @@ TOOLTIP:ZoomToCursor
 END
 
 GUI:StartAtMaxZoom
-"Start Zoomed Out"
+"Start Max Zoom"
 END
 
 TOOLTIP:StartAtMaxZoom
@@ -765,7 +765,7 @@ GUI:OptionsGroupMusic
 END
 
 GUI:DynamicMusic
-"Music Follows the Fight"
+"Battle Music"
 END
 
 TOOLTIP:DynamicMusic
@@ -813,7 +813,7 @@ GUI:SpeakerType3
 END
 
 GUI:MuteInBackground
-"Mute in Background"
+"Background Mute"
 END
 
 TOOLTIP:MuteInBackground
@@ -857,7 +857,7 @@ TOOLTIP:CameraShake
 END
 
 GUI:IsometricCamera
-"Isometric Camera"
+"Isometric View"
 END
 
 TOOLTIP:IsometricCamera
@@ -865,7 +865,7 @@ TOOLTIP:IsometricCamera
 END
 
 GUI:EdgeScrollWindowed
-"Edge Scroll In A Window"
+"Windowed Scroll"
 END
 
 TOOLTIP:EdgeScrollWindowed
@@ -873,7 +873,7 @@ TOOLTIP:EdgeScrollWindowed
 END
 
 GUI:SnapCamera45
-"Snap Camera Rotation"
+"Snap Cam. Turn"
 END
 
 TOOLTIP:SnapCamera45
@@ -881,7 +881,7 @@ TOOLTIP:SnapCamera45
 END
 
 GUI:GridBuild
-"Grid Building Placement"
+"Grid Placement"
 END
 
 TOOLTIP:GridBuild
@@ -889,7 +889,7 @@ TOOLTIP:GridBuild
 END
 
 GUI:NudgeBuild
-"Nudge Blocked Placement"
+"Nudge Placement"
 END
 
 TOOLTIP:NudgeBuild
@@ -897,7 +897,7 @@ TOOLTIP:NudgeBuild
 END
 
 GUI:SnapBuild45
-"Snap Building Rotation"
+"Snap Bldg. Turn"
 END
 
 TOOLTIP:SnapBuild45
@@ -905,7 +905,7 @@ TOOLTIP:SnapBuild45
 END
 
 GUI:SnapBuildNeighbour
-"Snap to Nearby Buildings"
+"Snap to Nearby"
 END
 
 TOOLTIP:SnapBuildNeighbour
@@ -997,7 +997,7 @@ GUI:OptionsGroupHud
 END
 
 GUI:EmptyBuildingPips
-"Empty Building Slots"
+"Empty Slots"
 END
 
 TOOLTIP:EmptyBuildingPips
@@ -1021,7 +1021,7 @@ TOOLTIP:DamageNumbers
 END
 
 GUI:IdleWorkerCamera
-"Jump to Idle Worker"
+"Idle Worker Cam"
 END
 
 TOOLTIP:IdleWorkerCamera
@@ -1065,7 +1065,7 @@ GUI:OptionsGroupInput
 END
 
 GUI:ChromaLighting
-"Razer Chroma Lighting"
+"Razer Chroma"
 END
 
 TOOLTIP:ChromaLighting
@@ -1081,7 +1081,7 @@ TOOLTIP:OrderLines
 END
 
 GUI:AircraftAltitudeLine
-"Aircraft Altitude Lines"
+"Altitude Lines"
 END
 
 TOOLTIP:AircraftAltitudeLine
@@ -1089,7 +1089,7 @@ TOOLTIP:AircraftAltitudeLine
 END
 
 GUI:SelectionOutlines
-"Selection Outlines"
+"Sel. Outlines"
 END
 
 TOOLTIP:SelectionOutlines
@@ -1117,7 +1117,7 @@ GUI:PlayerColors0
 END
 
 GUI:PlayerColors1
-"You, Allies, Enemies"
+"You/Ally/Enemy"
 END
 
 GUI:PlayerColors2
@@ -1620,7 +1620,7 @@ TOOLTIP:RoomGameSpeed
 END
 
 GUI:GameSpeedMissions
-"Game Speed in Missions"
+"Mission Speed"
 END
 
 TOOLTIP:GameSpeedMissions
@@ -2115,7 +2115,7 @@ TOOLTIP:ShadowQuality
 END
 
 GUI:VolumetricSmoke
-"Volumetric Smoke"
+"Vol. Smoke"
 END
 
 TOOLTIP:VolumetricSmoke
@@ -2139,7 +2139,7 @@ TOOLTIP:LightingStyle
 END
 
 GUI:SmokeFireLighting
-"Smoke Lit By Fire"
+"Fire-Lit Smoke"
 END
 
 TOOLTIP:SmokeFireLighting
@@ -2147,7 +2147,7 @@ TOOLTIP:SmokeFireLighting
 END
 
 GUI:DebrisTrails
-"Explosion Debris Trails"
+"Debris Trails"
 END
 
 TOOLTIP:DebrisTrails
@@ -2155,7 +2155,7 @@ TOOLTIP:DebrisTrails
 END
 
 GUI:MapLight
-"Warm Light and Haze"
+"Warm Light/Haze"
 END
 
 TOOLTIP:MapLight
@@ -2195,7 +2195,7 @@ TOOLTIP:Firelight
 END
 
 GUI:HemiAmbient
-"Sky And Ground Light"
+"Sky Light"
 END
 
 TOOLTIP:HemiAmbient
@@ -2203,7 +2203,7 @@ TOOLTIP:HemiAmbient
 END
 
 GUI:AmbientOcclusion
-"Ambient Occlusion"
+"Amb. Occlusion"
 END
 
 TOOLTIP:AmbientOcclusion
@@ -2211,7 +2211,7 @@ TOOLTIP:AmbientOcclusion
 END
 
 GUI:InternalHdr
-"Internal HDR Tone Mapping"
+"HDR Tonemapping"
 END
 
 TOOLTIP:InternalHdr
@@ -2303,7 +2303,7 @@ TOOLTIP:Ragdoll
 END
 
 GUI:StructureCollapse
-"Collapsing Buildings"
+"Bldg. Collapse"
 END
 
 TOOLTIP:StructureCollapse
@@ -2311,7 +2311,7 @@ TOOLTIP:StructureCollapse
 END
 
 GUI:FormationDrag
-"Drag Out A Formation"
+"Drag Formation"
 END
 
 TOOLTIP:FormationDrag
@@ -2319,7 +2319,7 @@ TOOLTIP:FormationDrag
 END
 
 GUI:BuildWithoutWorker
-"Build Without A Worker"
+"No-Worker Build"
 END
 
 // %s in the three tab tooltips is the tab's key as " (Ctrl+W)", nothing when it has none
@@ -2360,7 +2360,7 @@ TOOLTIP:BuildWithoutWorker
 END
 
 GUI:HealthBarColors
-"Health Bar Color"
+"Health Colors"
 END
 
 GUI:HealthBarColors0
@@ -2444,7 +2444,7 @@ GUI:SidebarSuperweaponReady
 END
 
 GUI:MenuTransitionSpeed
-"Menu Transition Speed"
+"Menu Transition"
 END
 
 TOOLTIP:MenuTransitionSpeed
@@ -2464,7 +2464,7 @@ GUI:OptionsGroupReplays
 END
 
 GUI:SaveCamera
-"Record My Camera"
+"Record Camera"
 END
 
 TOOLTIP:SaveCamera
@@ -2472,7 +2472,7 @@ TOOLTIP:SaveCamera
 END
 
 GUI:UseCamera
-"Follow Recorded Camera"
+"Replay Camera"
 END
 
 TOOLTIP:UseCamera
@@ -2480,7 +2480,7 @@ TOOLTIP:UseCamera
 END
 
 GUI:DrawScrollAnchor
-"Draw Scroll Anchor"
+"Show Anchor"
 END
 
 TOOLTIP:DrawScrollAnchor
@@ -2488,7 +2488,7 @@ TOOLTIP:DrawScrollAnchor
 END
 
 GUI:MoveScrollAnchor
-"Move Scroll Anchor"
+"Move Anchor"
 END
 
 TOOLTIP:MoveScrollAnchor
@@ -4944,7 +4944,7 @@ END
 
 // EA's oldFactionsOnly box, read by players as a unit cap and mixed up with Unit Limit
 GUI:LimitArmies
-"Original Armies Only"
+"Original Armies"
 END
 
 TOOLTIP:LimitArmies
@@ -4993,7 +4993,7 @@ GUI:OnlineForgotPassword
 END
 
 GUI:OnlineKeepSignedIn
-"Keep me signed in"
+"Stay signed in"
 END
 
 TOOLTIP:OnlineKeepSignedIn
@@ -5147,7 +5147,7 @@ GUI:OptionsGroupModernWater
 END
 
 GUI:WaterReflectionEnabled
-"Scene reflections"
+"Reflections"
 END
 
 TOOLTIP:WaterReflectionEnabled
@@ -5199,7 +5199,7 @@ TOOLTIP:MapAwareWaveHeading
 END
 
 GUI:UnderwaterClarity
-"Underwater Clarity"
+"Clear Water"
 END
 
 TOOLTIP:UnderwaterClarity
@@ -5207,7 +5207,7 @@ TOOLTIP:UnderwaterClarity
 END
 
 GUI:WaterReflectionDetail
-"Reflection detail"
+"Reflect. detail"
 END
 
 GUI:WaterReflectionDetail0
@@ -6671,7 +6671,7 @@ GUI:OnlineCardColAI
 END
 
 GUI:OnlineCardProfile
-"PROFILE ON ZEROHOUR.GG"
+"WEB PROFILE"
 END
 
 GUI:OnlineCardArmyChinaTank
@@ -9255,7 +9255,7 @@ GUI:OptionsKeepDetail
 END
 
 GUI:OptionsAmbientOcclusion
-"Ambient Occlusion"
+"Amb. Occlusion"
 END
 
 GUI:OptionsFireColors
@@ -9267,7 +9267,7 @@ GUI:OptionsReflections
 END
 
 GUI:OptionsExplosionDebris
-"Explosion Debris"
+"Blast Debris"
 END
 
 GUI:OptionsBouncingDebris
@@ -9283,7 +9283,7 @@ GUI:OptionsToxinClouds
 END
 
 GUI:OptionsDynamicMusic
-"Music Follows the Fight"
+"Battle Music"
 END
 
 GUI:OptionsTest

@@ -64,7 +64,7 @@ $cases = @(
   @{map='ForgottenForestZH';  x='1620'; y='1470'; s=20;   lim=1.2},   # noise 0.37
   @{map='ForgottenForestZH';  x='1543'; y='1636'; s=60;   lim=1.1},   # noise 0.35
   @{map='Golden Oasis';       x='2643'; y='3580'; s=30;   lim=2.4},   # noise 1.64
-  @{map='Alpine Assault';     x='760';  y='920';  s=70/3; lim=2.7},   # noise 1.93
+  @{map='Alpine Assault';     x='760';  y='920';  s=70/3; lim=1.1},   # noise 0.35 (2026-11-29, real tree models; the old strips read 1.93)
   @{map='Killing Fields';     x='1024'; y='1024'; s=50;   lim=1.7}    # noise 0.94
 )
 foreach ($c in $cases) { $c.f = [int][Math]::Round($c.s * $LogicFps) }	# the candidate's frame, for tags and the report

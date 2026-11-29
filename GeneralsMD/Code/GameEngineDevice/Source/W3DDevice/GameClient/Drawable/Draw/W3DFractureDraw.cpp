@@ -34,11 +34,15 @@
 #include "Common/GameCommon.h"
 #include "Common/GameEngine.h"
 #include "Common/GlobalData.h"
+#include "Common/Player.h"
+#include "Common/PlayerList.h"
 #include "Common/Thing.h"
+#include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
 #include "GameClient/ClientRandomValue.h"
 #include "GameClient/Drawable.h"
+#include "GameClient/GameClient.h"
 #include "GameClient/ParticleSys.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
@@ -181,7 +185,8 @@ struct Shared
 	std::vector<Fracture::MeshLook> cutLook;				///< the cut model's meshes and their textures, sub-object order
 	std::vector<Int> lookMesh, lookSlot;						///< per material: where its texture sits in cutLook, -1 nowhere (an inner face)
 	VertexMaterialClass *material;
-	Int users;																			///< structures drawn from it now
+	Int users;																			///< structures drawn from it now, and one more while pinned
+	Bool pinned;																		///< held for the match by the load's preload (W3DFractureDraw::preloadAssets)
 	std::vector<VolumeEdge> edges;									///< the stencil volumes', made at the first need
 	std::vector<unsigned> firstEdge;								///< per fragment and one past the last
 	std::vector<Vector3> faceNormal;								///< per triangle, model space, as W3DShadowGeometry crosses them
@@ -283,6 +288,7 @@ void makeVolumeEdges( Shared &s )
 }
 
 std::vector<Shared *> s_shared;
+Bool s_preloadWalked = FALSE;		///< this load's preload walked the templates; the next drawn frame clears it
 
 /// The FRACTURE COST line's counter: CPU time in the steps, the draws and the shadow casts.
 const UnsignedInt COST_REPORT_MS = 1000;
@@ -620,6 +626,7 @@ Shared *sharedFor( const AsciiString &name )
 	s->name = name;
 	s->material = NULL;
 	s->users = 0;
+	s->pinned = FALSE;
 	s->ok = load( *s );
 	s_shared.push_back( s );
 	return s->ok ? s : NULL;
@@ -727,8 +734,17 @@ public:
 	void tick( void );													///< every frame, seen or not: what moves, the ruin, dust
 	void beforeRender( void );									///< outside the draw: the look and the index buffers
 	Bool isCollapsing( void ) const { return m_collapsing; }
-	/// nothing knocked out, nothing in the air, no dust to raise: it draws exactly what the model does
-	Bool isWhole( void ) const { return !m_collapsing && m_knocked.empty() && m_moving.empty() && m_dust.empty(); }
+	/// nothing knocked out, nothing in the air, no dust to raise: it draws exactly what the model does.  The
+	/// standing set too: a version 2 save's holes come back with no knocked list
+	Bool isWhole( void ) const
+	{
+		if( m_collapsing || !m_knocked.empty() || !m_moving.empty() || !m_dust.empty() )
+			return FALSE;
+		for( size_t i = 0; i < m_standing.size(); ++i )
+			if( !m_standing[i] )
+				return FALSE;
+		return TRUE;
+	}
 	void renderCaster( RenderInfoClass &sunInfo );
 	void renderVolumes( Bool build );						///< the stencil volumes; build: what changed since the last picture
 	void holdModelVolume( void );								///< the whole model's stencil volume off while the fragments cast theirs
@@ -2383,6 +2399,69 @@ Bool W3DFractureDraw::makeFracture( void )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The load reads every fracture set the match can need and pins it until a load that cannot: the
+	sets of the structures on the map and of every structure the seated sides build.  Read on the first
+	hit instead, a set was a file, a model, vertex buffers and textures in the middle of a fight, and a
+	structure handed back whole (doDrawModule) would have read its set again at the next hit.  One walk
+	of the templates a load, whichever fractured drawable asks first. */
+//-------------------------------------------------------------------------------------------------
+void W3DFractureDraw::preloadAssets( TimeOfDay timeOfDay )
+{
+	if( TheGlobalData->m_headless || W3DDisplay::m_assetManager == NULL || s_preloadWalked )
+		return;
+	s_preloadWalked = TRUE;
+	const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+	std::vector<AsciiString> wanted;
+	for( const ThingTemplate *t = TheThingFactory->firstTemplate(); t; t = t->friend_getNextTemplate() )
+	{
+		Bool seated = FALSE;
+		for( Int p = 0; p < ThePlayerList->getPlayerCount() && !seated; ++p )
+			seated = ThePlayerList->getNthPlayer( p )->getSide().compareNoCase( t->getDefaultOwningSide() ) == 0;
+		const ModuleInfo &info = t->getDrawModuleInfo();
+		for( Int i = 0; i < info.getCount(); ++i )
+			if( info.getNthName( i ).compareNoCase( "W3DFractureDraw" ) == 0 && seated )
+				wanted.push_back( ( (const W3DFractureDrawModuleData *)info.getNthData( i ) )->m_fractureFile );
+	}
+	for( Drawable *draw = TheGameClient->firstDrawable(); draw; draw = draw->getNextDrawable() )
+	{
+		const ModuleInfo &info = draw->getTemplate()->getDrawModuleInfo();
+		for( Int i = 0; i < info.getCount(); ++i )
+			if( info.getNthName( i ).compareNoCase( "W3DFractureDraw" ) == 0 )
+				wanted.push_back( ( (const W3DFractureDrawModuleData *)info.getNthData( i ) )->m_fractureFile );
+	}
+	Int pinned = 0;
+	for( size_t i = 0; i < wanted.size(); ++i )
+	{
+		Shared *s = sharedFor( wanted[i] );
+		if( s != NULL && !s->pinned )
+		{
+			s->pinned = TRUE;
+			++s->users;
+		}
+	}
+	// a set the last match pinned and this one cannot need goes
+	for( size_t i = 0; i < s_shared.size(); ++i )
+	{
+		Shared *s = s_shared[i];
+		if( !s->pinned )
+			continue;
+		Bool keep = FALSE;
+		for( size_t w = 0; w < wanted.size() && !keep; ++w )
+			keep = s->name.compareNoCase( wanted[w] ) == 0;
+		if( keep )
+			++pinned;
+		else
+		{
+			s->pinned = FALSE;
+			--s->users;
+		}
+	}
+	freeUnusedShared();
+	DEBUG_LOG( ( "FRACTURE PRELOAD: %d sets held for this match in %.0f ms\n", pinned,
+		std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - start ).count() ) );
+}
+
+//-------------------------------------------------------------------------------------------------
 void W3DFractureDraw::setFullyObscuredByShroud( Bool fullyObscured )
 {
 	// the fragments ask the model's draw at each picture: it keeps the rule of whose shadow stays
@@ -2394,6 +2473,31 @@ void W3DFractureDraw::setFullyObscuredByShroud( Bool fullyObscured )
 //-------------------------------------------------------------------------------------------------
 void W3DFractureDraw::reactToImpact( const Coord3D &pos, Real radius, const Coord3D *source )
 {
+	// a hit while it stands whole that could not knock even the smallest fragment out (hit's budget, the
+	// share of health lost): no fragments made only to hand the model back the same frame
+	const Object *hitObj = getDrawable()->getObject();
+	if( m_fracture == NULL && m_loadedStanding.empty() && radius >= 0.0f && hitObj != NULL && !hitObj->isEffectivelyDead() )
+	{
+		Shared *shared = sharedFor( getW3DFractureDrawModuleData()->m_fractureFile );
+		// a set the load did not pin (a structure off a captured builder of another side) is held from here,
+		// or the next hand-back anywhere would free it and every early hit read it again
+		if( shared != NULL && !shared->pinned )
+		{
+			shared->pinned = TRUE;
+			++shared->users;
+		}
+		const BodyModuleInterface *body = hitObj->getBodyModule();
+		if( shared != NULL && body != NULL && body->getMaxHealth() > 0.0f )
+		{
+			const Real lost = WWMath::Clamp( 1.0f - body->getHealth() / body->getMaxHealth(), 0.0f, 1.0f );
+			const Real budget = shared->asset.volume * DAMAGE_SHARE * lost;
+			Bool any = FALSE;
+			for( size_t i = 0; i < shared->asset.fragments.size() && !any; ++i )
+				any = shared->asset.fragments[i].volume <= budget;
+			if( !any )
+				return;
+		}
+	}
 	if( !makeFracture() )
 		return;
 	if( !m_loadedStanding.empty() )
@@ -2419,6 +2523,7 @@ void W3DFractureDraw::reactToImpact( const Coord3D &pos, Real radius, const Coor
 //-------------------------------------------------------------------------------------------------
 void W3DFractureDraw::updateAll( void )
 {
+	s_preloadWalked = FALSE;
 	{
 		const CostTimer timer;
 		for( size_t i = 0; i < s_modules.size(); ++i )

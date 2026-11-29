@@ -1387,7 +1387,7 @@ void W3DView::setFreeCameraTransform( void )
 
 	Real farthest = 0.0f;
 	Real lowest;
-	if (TheTerrainRenderObject)
+	if (TheTerrainRenderObject && TheTerrainRenderObject->getMap())
 		farthest = drawnTerrainReach( m_freeCameraEye, &lowest );
 	m_3DCamera->Set_Clip_Planes( MAP_XY_FACTOR, farthest + TERRAIN_REACH_MARGIN );
 	m_3DCamera->Set_View_Plane( getFreeCameraFov(), -1 );
@@ -2103,7 +2103,7 @@ void W3DView::update(void)
 			stepFreeCamera();
 		setFreeCameraTransform();
 		m_recalcCamera = false;
-		if (TheScriptEngine->isTimeFast() || TheTerrainRenderObject == NULL)
+		if (TheScriptEngine->isTimeFast() || TheTerrainRenderObject == NULL || TheTerrainRenderObject->getMap() == NULL)
 			return;
 		Region3D wholeMap;
 		getWholeMapRegion( wholeMap );
@@ -2494,7 +2494,7 @@ void W3DView::update(void)
 		 drawable update, so it poses the whole map: under its own camera alone, a unit on the main
 		 picture and off the window's would keep its last pose for as long as the window was up. */
 	Region3D axisAlignedRegion;
-	if (TheObserverCamera.isWindowDrawn() && TheTerrainRenderObject != NULL)
+	if (TheObserverCamera.isWindowDrawn() && TheTerrainRenderObject != NULL && TheTerrainRenderObject->getMap() != NULL)
 		getWholeMapRegion(axisAlignedRegion);
 	else
 		getAxisAlignedViewRegion(axisAlignedRegion);

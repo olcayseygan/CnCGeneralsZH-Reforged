@@ -4000,6 +4000,25 @@ void AIAttackMoveToState::clearUntouchables( void )
 		m_untouchableIDs[i] = INVALID_ID;
 }
 
+//----------------------------------------------------------------------------------------------------------
+/**
+ * Turkiye's talent 8A, the Firtina firing on the move.  A gun that has to stop to shoot spends an
+ * attack move parked behind the army, so a unit with FIRES_ON_THE_MOVE (StatusBitsUpgrade on the card)
+ * whose current weapon sits on a turret never stops for a fight here: the move runs on, and the turret
+ * takes whatever is in reach on its own clock, the way it does on a plain move (TurretAI's idle and hold
+ * states, friend_checkForIdleMoodTarget).  Nothing out of reach is chased.  Ground units only; an
+ * aircraft keeps its passes.  Read every time, never kept: the bit comes and goes with the card and the
+ * weapon with a weapon set.
+ */
+Bool AIAttackMoveToState::firesOnTheMove() const
+{
+	const Object *owner = getMachineOwner();
+	if (!owner->testStatus(OBJECT_STATUS_FIRES_ON_THE_MOVE) || owner->isUsingAirborneLocomotor())
+		return FALSE;
+	const AIUpdateInterface *ai = owner->getAI();
+	return ai != NULL && ai->getWhichTurretForCurWeapon() != TURRET_INVALID;
+}
+
 void AIAttackMoveToState::startEngaging( Object *victim, Bool allowChase )
 {
 	Object *owner = getMachineOwner();
@@ -4346,7 +4365,16 @@ StateReturnType AIAttackMoveToState::update()
 
 	if (!m_attackMoveMachine->isInIdleState())
 	{
-		if (hasLeftTheLeash())
+		if (m_isEngaging && firesOnTheMove())
+		{
+
+			// the card came in mid-fight: break it off and drive on, the turret takes it from here
+			m_attackMoveMachine->setState( AI_IDLE );
+			stopEngaging();
+			ai->friend_setLastCommandSource(m_commandSrc);
+			shouldRepathThisFrame = true;
+		}
+		else if (hasLeftTheLeash())
 		{
 
 			// the victim is walking us off the attack move - let it go and get back on the path.
@@ -4374,9 +4402,10 @@ StateReturnType AIAttackMoveToState::update()
 			// Something is shooting us while we are busy with somebody else: turn on it instead,
 			// unless the one we are on is in reach and nearly dead (see aiTargetTier).
 			// On our own scan clock, so a fight cannot be restarted every frame by splash damage.
+			// A gun that fires on the move turns on nobody, not even from a crate pickup.
 			//
 			UnsignedInt now = TheGameLogic->getFrame();
-			if (now >= m_frameToScanOn)
+			if (now >= m_frameToScanOn && !firesOnTheMove())
 			{
 				Object *shooter = findRetaliationTarget();
 				Object *victim = TheGameLogic->findObjectByID(m_victimID);
@@ -4420,8 +4449,9 @@ StateReturnType AIAttackMoveToState::update()
 			return STATE_CONTINUE;
 		}
 
+		// a gun that fires on the move takes no fight from here (see firesOnTheMove); scansThisFrame asks the same
 		UnsignedInt now = TheGameLogic->getFrame();
-		if (now >= m_frameToScanOn)
+		if (now >= m_frameToScanOn && !firesOnTheMove())
 		{
 			m_frameToScanOn = now + ATTACK_MOVE_SCAN_RATE;
 			// Scan on our own clock rather than the unit's idle mood clock (seconds apart, long

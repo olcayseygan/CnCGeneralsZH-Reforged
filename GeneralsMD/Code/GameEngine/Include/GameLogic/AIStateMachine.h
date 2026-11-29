@@ -598,7 +598,8 @@ public:
 
 	virtual Bool isAttack() const { return m_attackMoveMachine ? m_attackMoveMachine->isInAttackState() : FALSE; }
 	// the clock first: it sits in this state, the sub-machine's state is two reads further on
-	Bool scansThisFrame( UnsignedInt now ) const { return now >= m_frameToScanOn && m_attackMoveMachine->isInIdleState(); }
+	Bool scansThisFrame( UnsignedInt now ) const { return now >= m_frameToScanOn && m_attackMoveMachine->isInIdleState() && !firesOnTheMove(); }
+	Bool firesOnTheMove() const;	///< FIRES_ON_THE_MOVE and a turret holds the current weapon: drive on, the turret shoots
 	virtual StateReturnType onEnter();
 	virtual void onExit( StateExitType status );
 	virtual StateReturnType update();

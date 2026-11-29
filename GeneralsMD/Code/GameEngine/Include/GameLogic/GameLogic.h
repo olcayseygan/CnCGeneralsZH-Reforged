@@ -630,6 +630,11 @@ inline Object* GameLogic::findObjectByID( ObjectID id )
 }
 
 
+/** After the random start spots are dealt, swap the spots of two seats on different teams while the swap
+	* draws both teams closer together (team[] -1 for none; movable[] FALSE for a seat that picked its spot or
+	* plays no spot).  The greedy deal alone mixed teams on twelve-player maps. */
+void TightenTeamStartSpots( const Int team[MAX_SLOTS], Int spot[MAX_SLOTS], const Bool movable[MAX_SLOTS],
+	const Real distance[MAX_SLOTS][MAX_SLOTS] );
 
 // the singleton
 extern GameLogic *TheGameLogic;

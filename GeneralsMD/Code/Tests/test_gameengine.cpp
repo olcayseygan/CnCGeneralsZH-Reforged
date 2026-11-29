@@ -33369,3 +33369,186 @@ TEST(aod_wave_formulas_keep_growing_in_range_past_wave_twenty)
 	CHECK_EQ( Aod_wavePoints( most * 10 ), Aod_wavePoints( most ) );
 	CHECK_EQ( Aod_bossHealthPercent( most * 10 ), Aod_bossHealthPercent( most ) );
 }
+
+/* Skirmish AI changes teams (Jach, v4.5.0): on a twelve-player map 4v4v4 and 3v3v3v3 put a base of
+	 another team among the player's allies.  The teams were right; EA's start spot deal, seat by seat,
+	 was not.  Here that deal runs from every first spot over real and synthetic maps, then the
+	 tightening pass, and every seat must end nearer its own team's middle than any other team's. */
+namespace
+{
+	struct StartMap { const char *name; Int spots; Real x[ 16 ], y[ 16 ]; };
+
+	// EA's populateRandomStartPosition, seat order: first spot given, a new team farthest from all taken, a
+	// teammate nearest his team's first spot
+	void eaStartDeal( const StartMap &m, const Real dist[ MAX_SLOTS ][ MAX_SLOTS ], const Int team[], Int seats, Int first, Int spot[] )
+	{
+		Bool taken[ MAX_SLOTS ] = {};
+		Int teamPos[ MAX_SLOTS ];
+		for ( Int t = 0; t < MAX_SLOTS; ++t )
+			teamPos[ t ] = -1;
+		for ( Int i = 0; i < seats; ++i )
+		{
+			Int pos = -1;
+			if ( i == 0 )
+				pos = first;
+			else if ( team[ i ] < 0 || teamPos[ team[ i ] ] < 0 )
+			{
+				Real farthest = 0.0f;
+				for ( Int p = 0; p < m.spots; ++p )
+				{
+					if ( taken[ p ] )
+						continue;
+					Real sum = 0.0f;
+					for ( Int n = 0; n < m.spots; ++n )
+						if ( taken[ n ] && n != p )
+							sum += dist[ p ][ n ];
+					if ( pos < 0 || sum > farthest )
+					{
+						pos = p;
+						farthest = sum;
+					}
+				}
+			}
+			else
+			{
+				Real nearest = FLT_MAX;
+				for ( Int p = 0; p < m.spots; ++p )
+					if ( !taken[ p ] && dist[ teamPos[ team[ i ] ] ][ p ] < nearest )
+					{
+						nearest = dist[ teamPos[ team[ i ] ] ][ p ];
+						pos = p;
+					}
+			}
+			taken[ pos ] = TRUE;
+			spot[ i ] = pos;
+			if ( team[ i ] >= 0 && teamPos[ team[ i ] ] < 0 )
+				teamPos[ team[ i ] ] = pos;
+		}
+	}
+
+	// seats nearer another team's middle than their own
+	Int seatsAmongEnemies( const StartMap &m, const Int team[], Int seats, const Int spot[] )
+	{
+		Real cx[ MAX_SLOTS ] = {}, cy[ MAX_SLOTS ] = {};
+		Int count[ MAX_SLOTS ] = {};
+		for ( Int i = 0; i < seats; ++i )
+		{
+			cx[ team[ i ] ] += m.x[ spot[ i ] ];
+			cy[ team[ i ] ] += m.y[ spot[ i ] ];
+			++count[ team[ i ] ];
+		}
+		Int lost = 0;
+		for ( Int i = 0; i < seats; ++i )
+		{
+			const Int t = team[ i ];
+			const Real px = m.x[ spot[ i ] ], py = m.y[ spot[ i ] ];
+			const Real own = sqrtf( sqr( px - cx[ t ] / count[ t ] ) + sqr( py - cy[ t ] / count[ t ] ) );
+			for ( Int u = 0; u < MAX_SLOTS; ++u )
+				if ( u != t && count[ u ] && sqrtf( sqr( px - cx[ u ] / count[ u ] ) + sqr( py - cy[ u ] / count[ u ] ) ) < own )
+				{
+					++lost;
+					break;
+				}
+		}
+		return lost;
+	}
+}
+
+TEST(skirmish_start_spots_keep_each_team_in_its_own_corner)
+{
+	StartMap maps[ 4 ] = {
+		// -randommap 7 12, the generator's twelve-player map; Player_1_Start first
+		{ "rmg 7 12p", 12, { 3680, 3380, 2030, 710, 710, 2060, 710, 710, 1670, 2630, 3800, 4160 },
+		                   { 3080, 4370, 3980, 4370, 2960, 2570, 1790, 770, 1460, 710, 740, 1850 } },
+		// eight starts on a circle of 2000 round the middle
+		{ "8 ring", 8, { 4500, 3914, 2500, 1086, 500, 1086, 2500, 3914 },
+		               { 2500, 3914, 4500, 3914, 2500, 1086, 500, 1086 } },
+		{ "16 grid", 16, {}, {} },
+		// -randommap 3 12, where pairwise swaps alone left half the 4v4v4 deals mixed
+		{ "rmg 3 12p", 12, { 4010, 4340, 3080, 2540, 710, 2030, 770, 1430, 710, 2090, 2510, 4370 },
+		                   { 2630, 4370, 3260, 4220, 4370, 2930, 2540, 1670, 710, 710, 1730, 890 } },
+	};
+	for ( Int k = 0; k < 16; ++k )
+	{
+		maps[ 2 ].x[ k ] = 500.0f + 1000.0f * ( k % 4 );
+		maps[ 2 ].y[ k ] = 500.0f + 1000.0f * ( k / 4 );
+	}
+	struct Layout { Int map, seats; Int team[ 16 ]; };
+	const Layout layouts[] = {
+		{ 0, 12, { 0,0,0,0, 1,1,1,1, 2,2,2,2 } },					// 4v4v4 as the presets seat it
+		{ 0, 12, { 0,1,2, 0,1,2, 0,1,2, 0,1,2 } },					// 4v4v4 dealt round the seats
+		{ 0, 12, { 0,1,1,2,2,0,1,2,0,0,1,2 } },					// 4v4v4 picked seat by seat, as Jach did
+		{ 0, 12, { 0,0,0, 1,1,1, 2,2,2, 3,3,3 } },					// 3v3v3v3
+		{ 0, 12, { 0,1,2,3, 0,1,2,3, 0,1,2,3 } },
+		{ 1, 8,  { 0,0, 1,1, 2,2, 3,3 } },							// 2v2v2v2 on eight starts
+		{ 1, 8,  { 0,1,2,3, 0,1,2,3 } },
+		{ 2, 16, { 0,1,2,3, 0,1,2,3, 0,1,2,3, 0,1,2,3 } },			// 4v4v4v4 on sixteen
+		{ 3, 12, { 0,0,0,0, 1,1,1,1, 2,2,2,2 } },
+		{ 3, 12, { 0,1,2, 0,1,2, 0,1,2, 0,1,2 } },
+		{ 3, 12, { 0,1,1,2,2,0,1,2,0,0,1,2 } },
+		{ 3, 12, { 0,0,0, 1,1,1, 2,2,2, 3,3,3 } },
+		{ 3, 12, { 0,0,0,0,0,0, 1,1,1,1,1,1 } },					// 6v6
+	};
+	Int mixedBefore = 0;
+	for ( const Layout &l : layouts )
+	{
+		const StartMap &m = maps[ l.map ];
+		Real dist[ MAX_SLOTS ][ MAX_SLOTS ] = {};
+		for ( Int a = 0; a < m.spots; ++a )
+			for ( Int b = 0; b < m.spots; ++b )
+				dist[ a ][ b ] = sqrtf( sqr( m.x[ a ] - m.x[ b ] ) + sqr( m.y[ a ] - m.y[ b ] ) );
+		for ( Int first = 0; first < m.spots; ++first )
+		{
+			Int team[ MAX_SLOTS ], spot[ MAX_SLOTS ];
+			Bool movable[ MAX_SLOTS ];
+			for ( Int i = 0; i < MAX_SLOTS; ++i )
+			{
+				team[ i ] = i < l.seats ? l.team[ i ] : -1;
+				spot[ i ] = -1;
+				movable[ i ] = i < l.seats;
+			}
+			eaStartDeal( m, dist, team, l.seats, first, spot );
+			if ( seatsAmongEnemies( m, team, l.seats, spot ) )
+				++mixedBefore;
+			TightenTeamStartSpots( team, spot, movable, dist );
+			const Int lost = seatsAmongEnemies( m, team, l.seats, spot );
+			if ( lost )
+				printf( "  %s, layout %d, first spot %d: %d seats among enemies\n", m.name, (Int)( &l - layouts ), first, lost );
+			CHECK_EQ( lost, 0 );
+			// the same spots, each once
+			Bool used[ MAX_SLOTS ] = {};
+			for ( Int i = 0; i < l.seats; ++i )
+			{
+				CHECK( spot[ i ] >= 0 && spot[ i ] < m.spots && !used[ spot[ i ] ] );
+				if ( spot[ i ] >= 0 && spot[ i ] < m.spots )
+					used[ spot[ i ] ] = TRUE;
+			}
+		}
+	}
+	CHECK( mixedBefore > 40 );	// EA's deal alone mixes most of them: 12 of 12 first spots in the presets' 4v4v4
+
+	// a spot the player picked in the room never moves, and the free-for-all is left as dealt
+	{
+		const StartMap &m = maps[ 0 ];
+		Real dist[ MAX_SLOTS ][ MAX_SLOTS ] = {};
+		for ( Int a = 0; a < m.spots; ++a )
+			for ( Int b = 0; b < m.spots; ++b )
+				dist[ a ][ b ] = sqrtf( sqr( m.x[ a ] - m.x[ b ] ) + sqr( m.y[ a ] - m.y[ b ] ) );
+		Int team[ MAX_SLOTS ], spot[ MAX_SLOTS ], ffa[ MAX_SLOTS ];
+		Bool movable[ MAX_SLOTS ];
+		for ( Int i = 0; i < MAX_SLOTS; ++i )
+		{
+			team[ i ] = i < 12 ? i % 3 : -1;
+			spot[ i ] = ffa[ i ] = i < 12 ? i : -1;
+			movable[ i ] = i > 0 && i < 12;
+		}
+		TightenTeamStartSpots( team, spot, movable, dist );
+		CHECK_EQ( spot[ 0 ], 0 );
+		Int noTeam[ MAX_SLOTS ];
+		for ( Int i = 0; i < MAX_SLOTS; ++i )
+			noTeam[ i ] = -1;
+		TightenTeamStartSpots( noTeam, ffa, movable, dist );
+		for ( Int i = 0; i < 12; ++i )
+			CHECK_EQ( ffa[ i ], i );
+	}
+}

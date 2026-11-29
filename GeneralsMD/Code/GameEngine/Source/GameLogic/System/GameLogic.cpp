@@ -870,6 +870,90 @@ static void populateRandomSideAndColor( GameInfo *game )
 }
 
 // ------------------------------------------------------------------------------------------------
+/* EA's deal below places seat by seat: a team's first seat goes farthest from everyone, the rest to the
+	 free spot nearest that first one.  With three or four teams on a twelve-player map the nearest spots
+	 are often gone, so a seat landed in another team's corner and the player saw an enemy base among his
+	 allies (Jach, v4.5.0).  This pass trades spots between seats of different teams, two at a time or
+	 three round in a ring, while the trade shortens the teams' summed distances between their own members.
+	 Swaps alone stopped short on the generated map of seed 3 (half its 4v4v4 deals still mixed); with the
+	 rings every 4v4v4 deal there reaches the best split there is.  The set of spots used stays the deal's.
+	 Seat order and plain float sums, so every machine trades the same. */
+// ------------------------------------------------------------------------------------------------
+/// the summed distance from a spot to the seat's teammates where they stand; nothing for a seat with no team
+static Real teamPull( Int seat, Int at, const Int team[MAX_SLOTS], const Int spot[MAX_SLOTS],
+	const Real distance[MAX_SLOTS][MAX_SLOTS] )
+{
+	Real sum = 0.0f;
+	if (team[seat] < 0)
+		return sum;
+	for (Int m = 0; m < MAX_SLOTS; ++m)
+		if (m != seat && team[m] == team[seat] && spot[m] >= 0)
+			sum += distance[at][spot[m]];
+	return sum;
+}
+
+void TightenTeamStartSpots( const Int team[MAX_SLOTS], Int spot[MAX_SLOTS], const Bool movable[MAX_SLOTS],
+	const Real distance[MAX_SLOTS][MAX_SLOTS] )
+{
+	const Real MIN_GAIN = 1.0f;	// world units; a trade must earn this, so rounding cannot trade back and forth
+	for (Int pass = 0; pass < MAX_SLOTS * MAX_SLOTS; ++pass)	// each trade shortens the sum, this is a fence
+	{
+		Bool traded = FALSE;
+		// two seats of different teams swap; a teammate is never one of the pair, so each pull is exact
+		for (Int a = 0; a < MAX_SLOTS; ++a)
+		{
+			if (!movable[a] || spot[a] < 0)
+				continue;
+			for (Int b = a + 1; b < MAX_SLOTS; ++b)
+			{
+				if (!movable[b] || spot[b] < 0 || team[a] == team[b])
+					continue;
+				const Int sa = spot[a], sb = spot[b];
+				const Real gain = teamPull(a, sa, team, spot, distance) - teamPull(a, sb, team, spot, distance)
+					+ teamPull(b, sb, team, spot, distance) - teamPull(b, sa, team, spot, distance);
+				if (gain > MIN_GAIN)
+				{
+					spot[a] = sb;
+					spot[b] = sa;
+					traded = TRUE;
+				}
+			}
+		}
+		if (traded)
+			continue;
+		// no swap left: three seats of three teams pass their spots round, a to b's, b to c's, c to a's
+		for (Int a = 0; a < MAX_SLOTS && !traded; ++a)
+		{
+			if (!movable[a] || spot[a] < 0)
+				continue;
+			for (Int b = 0; b < MAX_SLOTS && !traded; ++b)
+			{
+				if (!movable[b] || spot[b] < 0 || team[b] == team[a])
+					continue;
+				for (Int c = 0; c < MAX_SLOTS && !traded; ++c)
+				{
+					if (!movable[c] || spot[c] < 0 || team[c] == team[a] || team[c] == team[b])
+						continue;
+					const Int sa = spot[a], sb = spot[b], sc = spot[c];
+					const Real gain = teamPull(a, sa, team, spot, distance) - teamPull(a, sb, team, spot, distance)
+						+ teamPull(b, sb, team, spot, distance) - teamPull(b, sc, team, spot, distance)
+						+ teamPull(c, sc, team, spot, distance) - teamPull(c, sa, team, spot, distance);
+					if (gain > MIN_GAIN)
+					{
+						spot[a] = sb;
+						spot[b] = sc;
+						spot[c] = sa;
+						traded = TRUE;
+					}
+				}
+			}
+		}
+		if (!traded)
+			return;
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
 static void populateRandomStartPosition( GameInfo *game )
 {
@@ -945,6 +1029,14 @@ static void populateRandomStartPosition( GameInfo *game )
 			hasStartSpotBeenPicked = TRUE;
 			taken[posIdx] = TRUE;
 		}
+	}
+	// the seats the deal below places; a spot a player picked in the room stays his
+	Bool dealt[MAX_SLOTS];
+	for (i=0; i<MAX_SLOTS; ++i)
+	{
+		const GameSlot *slot = game->getConstSlot(i);
+		dealt[i] = slot && slot->isOccupied() && slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER
+			&& !(slot->getStartPos() >= 0 && slot->getStartPos() < numPlayers);
 	}
 
 #if 0  //GS  The old way puts everyone as far apart as possible.
@@ -1112,6 +1204,27 @@ static void populateRandomStartPosition( GameInfo *game )
 		}
 	} //for i
 #endif 0
+
+	// then draw each team together where the seat-by-seat deal mixed them
+	{
+		Int team[MAX_SLOTS], spot[MAX_SLOTS];
+		for (i=0; i<MAX_SLOTS; ++i)
+		{
+			const GameSlot *slot = game->getConstSlot(i);
+			const Bool plays = slot && slot->isOccupied() && slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER;
+			team[i] = plays ? slot->getTeamNumber() : -1;
+			spot[i] = plays && slot->getStartPos() >= 0 && slot->getStartPos() < numPlayers ? slot->getStartPos() : -1;
+		}
+		TightenTeamStartSpots(team, spot, dealt, startSpotDistance);
+		for (i=0; i<MAX_SLOTS; ++i)
+		{
+			if (dealt[i] && spot[i] != game->getConstSlot(i)->getStartPos())
+			{
+				DEBUG_LOG(("Start position %d moves from %d to %d, nearer its team %d\n", i, game->getConstSlot(i)->getStartPos(), spot[i], team[i]));
+				game->getSlot(i)->setStartPos(spot[i]);
+			}
+		}
+	}
 
 	// now go back & assign observer spots
 	Int numPlayersInGame = 0;

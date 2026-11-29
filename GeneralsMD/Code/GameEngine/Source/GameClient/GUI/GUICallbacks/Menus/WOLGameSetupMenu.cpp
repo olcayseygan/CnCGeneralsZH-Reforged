@@ -239,6 +239,7 @@ static NameKeyType checkBoxLimitArmiesID = NAMEKEY_INVALID;
 static NameKeyType checkBoxUnitLimitID = NAMEKEY_INVALID;
 static NameKeyType checkBoxProRulesID = NAMEKEY_INVALID;
 static NameKeyType checkBoxDayNightID = NAMEKEY_INVALID;
+static NameKeyType checkBoxSupplyRegrowID = NAMEKEY_INVALID;
 static NameKeyType comboBoxIncomeSharingID = NAMEKEY_INVALID;
 static NameKeyType comboBoxTechRespawnID = NAMEKEY_INVALID;
 static NameKeyType comboBoxSupplyPileLimitID = NAMEKEY_INVALID;
@@ -262,6 +263,7 @@ static GameWindow *checkBoxLimitArmies = NULL;
 static GameWindow *checkBoxUnitLimit = NULL;
 static GameWindow *checkBoxProRules = NULL;
 static GameWindow *checkBoxDayNight = NULL;
+static GameWindow *checkBoxSupplyRegrow = NULL;
 static GameWindow *comboBoxIncomeSharing = NULL;
 static GameWindow *comboBoxTechRespawn = NULL;
 static GameWindow *comboBoxSupplyPileLimit = NULL;
@@ -401,6 +403,7 @@ static void savePlayerInfo( void )
           pref.setInt( "UnitLimit", TheGameSpyGame->getUnitLimit() ? 1 : 0 );
           pref.setInt( "ProRules", TheGameSpyGame->getProRules() ? 1 : 0 );
           pref.setInt( "DayNight", TheGameSpyGame->getDayNight() ? 1 : 0 );
+          pref.setInt( "SupplyRegrow", TheGameSpyGame->getSupplyRegrow() ? 1 : 0 );
           pref.setInt( "IncomeSharing", TheGameSpyGame->getIncomeSharing() );
           pref.setInt( "TechRespawn", TheGameSpyGame->getTechRespawn() );
           pref.setInt( "SupplyPileLimit", TheGameSpyGame->getSupplyPileLimit() );
@@ -1031,6 +1034,23 @@ static void handleDayNightSelection()
   }
 }
 
+static void handleSupplyRegrowSelection()
+{
+  GameInfo *myGame = TheGameSpyInfo->getCurrentStagingRoom();
+
+  if (myGame == NULL || checkBoxSupplyRegrow == NULL || myGame->getSupplyRegrow() == GadgetCheckBoxIsChecked( checkBoxSupplyRegrow ))
+    return;
+
+  myGame->setSupplyRegrow( GadgetCheckBoxIsChecked( checkBoxSupplyRegrow ) );
+  myGame->resetAccepted();
+
+  if (myGame->amIHost())
+  {
+    TheGameSpyInfo->setGameOptions();
+    WOLDisplaySlotList();// Update the accepted button UI
+  }
+}
+
 static void handleUnitLimitSelection()
 {
   GameInfo *myGame = TheGameSpyInfo->getCurrentStagingRoom();
@@ -1435,6 +1455,8 @@ void WOLDisplayGameOptions( void )
     UpdateProRulesCheckBox( checkBoxProRules, theGame, superweaponIsTheHostsToPick() );
   if ( checkBoxDayNight )
     UpdateDayNightCheckBox( checkBoxDayNight, theGame, superweaponIsTheHostsToPick() );
+  if ( checkBoxSupplyRegrow )
+    UpdateSupplyRegrowCheckBox( checkBoxSupplyRegrow, theGame, superweaponIsTheHostsToPick() );
   if ( comboBoxIncomeSharing )
     UpdateIncomeSharingComboBox( comboBoxIncomeSharing, theGame, superweaponIsTheHostsToPick() );
   if ( comboBoxTechRespawn )
@@ -1576,6 +1598,7 @@ void InitWOLGameGadgets( void )
   checkBoxUnitLimitID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxUnitLimit"));
   checkBoxProRulesID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxProRules"));
   checkBoxDayNightID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxDayNight"));
+  checkBoxSupplyRegrowID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxSupplyRegrow"));
   comboBoxIncomeSharingID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:ComboBoxIncomeSharing"));
   comboBoxTechRespawnID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:ComboBoxTechRespawn"));
   comboBoxSupplyPileLimitID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:ComboBoxSupplyPileLimit"));
@@ -1620,6 +1643,10 @@ void InitWOLGameGadgets( void )
   DEBUG_ASSERTCRASH(checkBoxDayNight, ("Could not find the GameSpyGameOptionsMenu.wnd:CheckBoxDayNight" ));
   if ( checkBoxDayNight )
     UpdateDayNightCheckBox( checkBoxDayNight, TheGameSpyGame, superweaponIsTheHostsToPick() );
+  checkBoxSupplyRegrow = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, checkBoxSupplyRegrowID );
+  DEBUG_ASSERTCRASH(checkBoxSupplyRegrow, ("Could not find the GameSpyGameOptionsMenu.wnd:CheckBoxSupplyRegrow" ));
+  if ( checkBoxSupplyRegrow )
+    UpdateSupplyRegrowCheckBox( checkBoxSupplyRegrow, TheGameSpyGame, superweaponIsTheHostsToPick() );
   comboBoxIncomeSharing = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, comboBoxIncomeSharingID );
   DEBUG_ASSERTCRASH(comboBoxIncomeSharing, ("Could not find the GameSpyGameOptionsMenu.wnd:ComboBoxIncomeSharing" ));
   if ( comboBoxIncomeSharing )
@@ -1806,6 +1833,7 @@ void DeinitWOLGameGadgets( void )
   checkBoxUnitLimit = NULL;
   checkBoxProRules = NULL;
   checkBoxDayNight = NULL;
+  checkBoxSupplyRegrow = NULL;
   comboBoxIncomeSharing = NULL;
   comboBoxTechRespawn = NULL;
   comboBoxSupplyPileLimit = NULL;
@@ -2096,6 +2124,7 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 			 StartShrouded line stays unread; joiners take whatever the host's options string says. */
 		game->setStartShrouded( FALSE );
 		game->setDayNight( !isUsingStats && customPref.getInt( "DayNight", 0 ) != 0 );
+		game->setSupplyRegrow( isUsingStats || customPref.getInt( "SupplyRegrow", 1 ) != 0 );
 		game->setIncomeSharing( isUsingStats ? INCOME_SHARING_OFF : customPref.getInt( "IncomeSharing", INCOME_SHARING_OFF ) );
 		game->setTechRespawn( isUsingStats ? 0 : customPref.getInt( "TechRespawn", 0 ) );
 		game->setSupplyPileLimit( isUsingStats ? 0 : customPref.getInt( "SupplyPileLimit", 0 ) );
@@ -3575,6 +3604,12 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 				if ( controlID == checkBoxDayNightID )
 				{
 					handleDayNightSelection();
+					break;
+				}
+
+				if ( controlID == checkBoxSupplyRegrowID )
+				{
+					handleSupplyRegrowSelection();
 					break;
 				}
 

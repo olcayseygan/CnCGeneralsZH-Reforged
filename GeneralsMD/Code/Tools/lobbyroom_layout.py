@@ -224,6 +224,9 @@ INCOME = ("LabelIncomeSharing", "ComboBoxIncomeSharing")
 # The day and night cycle's box (DN in the options string) in all three rooms, cloned from the unit
 # limit box so it wears that box's art, and put after it.
 DAY_NIGHT = ("CheckBoxDayNight", "GUI:DayNight", "TOOLTIP:DayNight")
+# Supply piles regrowing (RG=0 in the options string when off), cloned from the day and night box and
+# put after it; the network rooms carry three Off/On keys on that row.
+SUPPLY_REGROW = ("CheckBoxSupplyRegrow", "GUI:SupplyRegrow", "TOOLTIP:SupplyRegrow")
 # The Hidden Map box sat between the two until the owner took it out of every room on 2026-11-25; a
 # ranked Quick Match still starts black on its own (SH in the options string).
 RETIRED_HIDDEN_MAP_BOX = "CheckBoxStartShrouded"
@@ -238,9 +241,9 @@ DS_TEAMS = ("LabelDirectStrikeTeams", "ComboBoxDirectStrikeTeams")
 DS_TEAMS_TEXT, DS_TEAMS_TOOLTIP = "GUI:DirectStrikeTeamsLabel", "TOOLTIP:DirectStrikeTeams"
 DS_MIXED = ("CheckBoxDirectStrikeMixed", "GUI:DirectStrikeMixed", "TOOLTIP:DirectStrikeMixed")
 SKIRMISH_GRID = [[GAME_SPEED_DROPDOWN], [CASH, PILE], [TECH, SUPERWEAPONS], [INCOME, "CheckBoxUnitLimit"],
-                 [DAY_NIGHT[0]]]
+                 [DAY_NIGHT[0], SUPPLY_REGROW[0]]]
 LAN_GRID = [[GAME_SPEED_DROPDOWN, CASH], [PEACE, PILE], [TECH, SUPERWEAPONS], [INCOME, "CheckBoxUnitLimit"],
-            [DAY_NIGHT[0], "CheckBoxProRules"]]
+            [DAY_NIGHT[0], "CheckBoxProRules", SUPPLY_REGROW[0]]]
 GAMESPY_GRID = LAN_GRID + [["CheckBoxUseStats", "CheckBoxLimitArmies"]]
 
 ROOMS = {
@@ -794,6 +797,7 @@ def build(layout, menu):
            + (RETIRED_PERSONA_HEADING, RETIRED_TURBO_BOX, RETIRED_HIDDEN_MAP_BOX))
     add_game_speed_row(layout, menu)
     add_check_box(layout, menu, DAY_NIGHT)
+    add_check_box(layout, menu, SUPPLY_REGROW, after=DAY_NIGHT[0])
     add_direct_strike_rules(layout, menu)
     container = need(layout, spec["container"])
     add_ruler(layout, menu, container)

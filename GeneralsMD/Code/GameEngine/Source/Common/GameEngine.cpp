@@ -954,6 +954,8 @@ static void startAutoSkirmish( Int numPlayersWanted )
 	TheSkirmishGameInfo->setSupplyPileLimit( TheGlobalData->m_supplyPileLimit );
 	TheSkirmishGameInfo->setStartShrouded( TheGlobalData->m_startShrouded );
 	TheSkirmishGameInfo->setDayNight( TheGlobalData->m_dayNight );
+	// -nosupplyregrow: the Supply Regrow box off for an -autoskirmish run; the replay's header carries it as RG=0
+	TheSkirmishGameInfo->setSupplyRegrow( findEarlyCommandLineOption( L"-nosupplyregrow" ) == NULL );
 	// -dsmixed: Direct Strike's Mixed box for an -autoskirmish run; the replay's header carries it as MX
 	TheSkirmishGameInfo->setDirectStrikeMixed( findEarlyCommandLineOption( L"-dsmixed" ) != NULL );
 	TheSkirmishGameInfo->setSuperweaponRestriction( (UnsignedShort)TheGlobalData->m_superweapons );

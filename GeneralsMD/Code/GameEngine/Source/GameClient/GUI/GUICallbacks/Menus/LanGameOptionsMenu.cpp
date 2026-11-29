@@ -134,6 +134,7 @@ static NameKeyType comboBoxPeaceTimeID = NAMEKEY_INVALID;
 static NameKeyType checkBoxUnitLimitID = NAMEKEY_INVALID;
 static NameKeyType checkBoxProRulesID = NAMEKEY_INVALID;
 static NameKeyType checkBoxDayNightID = NAMEKEY_INVALID;
+static NameKeyType checkBoxSupplyRegrowID = NAMEKEY_INVALID;
 static NameKeyType comboBoxIncomeSharingID = NAMEKEY_INVALID;
 static NameKeyType comboBoxTechRespawnID = NAMEKEY_INVALID;
 static NameKeyType comboBoxSupplyPileLimitID = NAMEKEY_INVALID;
@@ -153,6 +154,7 @@ static GameWindow *comboBoxPeaceTime = NULL;
 static GameWindow *checkBoxUnitLimit = NULL;
 static GameWindow *checkBoxProRules = NULL;
 static GameWindow *checkBoxDayNight = NULL;
+static GameWindow *checkBoxSupplyRegrow = NULL;
 static GameWindow *comboBoxIncomeSharing = NULL;
 static GameWindow *comboBoxTechRespawn = NULL;
 static GameWindow *comboBoxSupplyPileLimit = NULL;
@@ -477,7 +479,7 @@ void LANDisableButtons()
 	comboBoxStartingCash->winEnable(false);
 
 	GameWindow *optionalGadgets[] = { comboBoxSuperweapons, comboBoxPeaceTime, checkBoxUnitLimit,
-		checkBoxProRules, checkBoxDayNight, comboBoxIncomeSharing, comboBoxTechRespawn, comboBoxSupplyPileLimit,
+		checkBoxProRules, checkBoxDayNight, checkBoxSupplyRegrow, comboBoxIncomeSharing, comboBoxTechRespawn, comboBoxSupplyPileLimit,
 		comboBoxGameSpeed };
 	for (Int i = 0; i < (Int)ARRAY_SIZE(optionalGadgets); ++i)
 	{
@@ -903,6 +905,23 @@ static void handleDayNightSelection()
   }
 }
 
+static void handleSupplyRegrowSelection()
+{
+  LANGameInfo *myGame = TheLAN->GetMyGame();
+
+  if (myGame == NULL || checkBoxSupplyRegrow == NULL || myGame->getSupplyRegrow() == GadgetCheckBoxIsChecked( checkBoxSupplyRegrow ))
+    return;
+
+  myGame->setSupplyRegrow( GadgetCheckBoxIsChecked( checkBoxSupplyRegrow ) );
+  myGame->resetAccepted();
+
+  if (myGame->amIHost() && !s_isIniting)
+  {
+    TheLAN->RequestGameOptions(GenerateGameOptionsString(), true);
+    lanUpdateSlotList(); // Update the accepted button UI
+  }
+}
+
 static void handleUnitLimitSelection()
 {
   LANGameInfo *myGame = TheLAN->GetMyGame();
@@ -1002,6 +1021,7 @@ void InitLanGameGadgets( void )
   checkBoxUnitLimitID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxUnitLimit" ) );
   checkBoxProRulesID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxProRules" ) );
   checkBoxDayNightID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxDayNight" ) );
+  checkBoxSupplyRegrowID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxSupplyRegrow" ) );
   comboBoxIncomeSharingID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxIncomeSharing" ) );
   comboBoxTechRespawnID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxTechRespawn" ) );
   comboBoxSupplyPileLimitID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxSupplyPileLimit" ) );
@@ -1052,6 +1072,10 @@ void InitLanGameGadgets( void )
   DEBUG_ASSERTCRASH(checkBoxDayNight, ("Could not find the checkBoxDayNight"));
 	if (checkBoxDayNight)
 		UpdateDayNightCheckBox(checkBoxDayNight, TheLAN->GetMyGame(), TheLAN->AmIHost());
+  checkBoxSupplyRegrow = TheWindowManager->winGetWindowFromId( parentLanGameOptions, checkBoxSupplyRegrowID );
+  DEBUG_ASSERTCRASH(checkBoxSupplyRegrow, ("Could not find the checkBoxSupplyRegrow"));
+	if (checkBoxSupplyRegrow)
+		UpdateSupplyRegrowCheckBox(checkBoxSupplyRegrow, TheLAN->GetMyGame(), TheLAN->AmIHost());
   comboBoxIncomeSharing =TheWindowManager->winGetWindowFromId( parentLanGameOptions, comboBoxIncomeSharingID );
   DEBUG_ASSERTCRASH(comboBoxIncomeSharing, ("Could not find the comboBoxIncomeSharing"));
 	if (comboBoxIncomeSharing)
@@ -1185,6 +1209,7 @@ void DeinitLanGameGadgets( void )
   checkBoxUnitLimit = NULL;
   checkBoxProRules = NULL;
   checkBoxDayNight = NULL;
+  checkBoxSupplyRegrow = NULL;
   comboBoxIncomeSharing = NULL;
   comboBoxTechRespawn = NULL;
   comboBoxSupplyPileLimit = NULL;
@@ -1261,6 +1286,7 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
     game->setProRules( pref.getInt( "ProRules", 1 ) != 0 );
     game->setStartShrouded( FALSE );	// no room offers Hidden Map; an old StartShrouded line stays unread
     game->setDayNight( pref.getInt( "DayNight", 0 ) != 0 );
+    game->setSupplyRegrow( pref.getInt( "SupplyRegrow", 1 ) != 0 );
     game->setIncomeSharing( pref.getInt( "IncomeSharing", INCOME_SHARING_OFF ) );
     game->setTechRespawn( pref.getInt( "TechRespawn", 0 ) );
     game->setSupplyPileLimit( pref.getInt( "SupplyPileLimit", 0 ) );
@@ -1432,6 +1458,8 @@ void updateGameOptions( void )
 			UpdateProRulesCheckBox( checkBoxProRules, theGame, TheLAN->AmIHost() );
 		if (checkBoxDayNight)
 			UpdateDayNightCheckBox( checkBoxDayNight, theGame, TheLAN->AmIHost() );
+		if (checkBoxSupplyRegrow)
+			UpdateSupplyRegrowCheckBox( checkBoxSupplyRegrow, theGame, TheLAN->AmIHost() );
 		if (comboBoxIncomeSharing)
 			UpdateIncomeSharingComboBox( comboBoxIncomeSharing, theGame, TheLAN->AmIHost() );
 		if (comboBoxTechRespawn)
@@ -1741,6 +1769,12 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 				if ( controlID == checkBoxDayNightID )
 				{
 					handleDayNightSelection();
+					break;
+				}
+
+				if ( controlID == checkBoxSupplyRegrowID )
+				{
+					handleSupplyRegrowSelection();
 					break;
 				}
 

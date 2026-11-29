@@ -247,8 +247,9 @@ UpdateSleepTime SupplyWarehouseDockUpdate::update()
 {
 	UpdateSleepTime ret = DockUpdate::update();
 
+	// the lobby's Supply Regrow box off: a pile only ever empties, the retail game's piles
 	const SupplyWarehouseDockUpdateModuleData *data = getSupplyWarehouseDockUpdateModuleData();
-	if( data->m_regenDelay == 0 )
+	if( data->m_regenDelay == 0 || !TheGameLogic->isSupplyRegrow() )
 		return ret;
 
 	Int ceiling = data->m_regenMaxBoxes;

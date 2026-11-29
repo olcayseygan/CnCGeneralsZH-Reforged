@@ -290,6 +290,7 @@ GameLogic::GameLogic( void )
 	m_techRespawnDelay = 0;
 	m_supplyPileLimit = 0;
 	m_dayNight = FALSE;
+	m_supplyRegrow = TRUE;
 	m_loadedRandomPending = FALSE;
 	m_loadedSleepyPending = FALSE;
 	m_gamePaused = FALSE;
@@ -491,6 +492,7 @@ void GameLogic::reset( void )
 	TheApocalypseDirector->reset();
 	TheAodDirector->reset();
 	m_dayNight = FALSE;	// a load sets it from the save before its objects, a new game from its options
+	m_supplyRegrow = TRUE;	// the same
 	DayNight_resetPicture();	// the shadow's darkness back; the next map keeps its own light
 
 	// a load that failed part way must not hand its stream or heap order to the next one
@@ -1443,6 +1445,8 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
          from the host's string.  -daynight reaches it as TheSkirmishGameInfo's box for an
          -autoskirmish run and as every copy's own string in a -netgame, never in a lobby game. */
       m_dayNight = TheGameInfo->getDayNight();
+      // the host's box, read from the options every seat and the replay share; no switch reaches it
+      m_supplyRegrow = TheGameInfo->getSupplyRegrow();
     }
     else
     {
@@ -1454,6 +1458,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
       m_techRespawnDelay = 0;
       m_supplyPileLimit = 0;
       m_dayNight = FALSE;
+      m_supplyRegrow = TRUE;
     }
 
     /* Pro Rules hold in the modes people play each other in, when the lobby's check box is ticked,
@@ -6996,13 +7001,14 @@ void GameLogic::prepareLogicForObjectLoad( void )
 	* 23: xfer m_dayNight
 	* 24: xfer m_frameObjectsChangedTriggerAreas
 	* 25: xfer TheAodDirector
+	* 26: xfer m_supplyRegrow
 	*/
 // ------------------------------------------------------------------------------------------------
 void GameLogic::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 25;
+	const XferVersion currentVersion = 26;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -7519,6 +7525,11 @@ void GameLogic::xfer( Xfer *xfer )
     xfer->xferSnapshot( TheAodDirector );
   else if ( xfer->getXferMode() == XFER_LOAD )
     TheAodDirector->reset();	// a save from before the mode plays as it was made
+
+  if ( version >= 26 )
+    xfer->xferBool( &m_supplyRegrow );
+  else if ( xfer->getXferMode() == XFER_LOAD )
+    m_supplyRegrow = TRUE;	// a save from before the box regrows its piles as it always did
 
 }  // end xfer
 

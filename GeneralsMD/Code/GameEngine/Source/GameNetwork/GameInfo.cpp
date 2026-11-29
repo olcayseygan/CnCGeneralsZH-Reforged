@@ -662,6 +662,7 @@ void GameInfo::reset( void )
   m_supplyPileLimit = 0;
   m_startShrouded = FALSE;
   m_dayNight = FALSE;
+  m_supplyRegrow = TRUE;
   m_directStrikeMixed = FALSE;
   m_gameSpeedPercent = getDefaultGameSpeedPercent();	// the base's from the constructor, the room kind's after
 
@@ -1537,6 +1538,9 @@ static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiSt
 	concatOptionUnlessZero(optionsString, "PL", game->getSupplyPileLimit());
 	concatOptionUnlessZero(optionsString, "SH", game->getStartShrouded() ? 1 : 0);
 	concatOptionUnlessZero(optionsString, "DN", game->getDayNight() ? 1 : 0);
+	// on is the default and writes nothing, so a string without RG is the regrowing game it always was
+	if (!game->getSupplyRegrow())
+		optionsString.concat("RG=0;");
 	concatOptionUnlessZero(optionsString, "MX", game->getDirectStrikeMixed() ? 1 : 0);
 	// the game speed only when the host moved it off his room kind's own (LAN 1.0x, a custom room 1.5x),
 	// so a room left alone sends the string it always sent.  Not "GS": a replay's header appends that
@@ -1731,6 +1735,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
   Int supplyPileLimit = 0; // the same
   Bool startShrouded = FALSE; // the same
   Bool dayNight = FALSE; // the same, and an old replay plays with the cycle off
+  Bool supplyRegrow = TRUE; // on unless RG says otherwise, as every string before the rule played
   Bool directStrikeMixed = FALSE; // the same
   Int gameSpeedPercent = 0; // absent = the room kind's own speed
 
@@ -1851,6 +1856,10 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
     else if (key.compare("DN") == 0 )
     {
       dayNight = atoi(val.str()) != 0;
+    }
+    else if (key.compare("RG") == 0 )
+    {
+      supplyRegrow = atoi(val.str()) != 0;
     }
     else if (key.compare("MX") == 0 )
     {
@@ -2241,6 +2250,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
     game->setSupplyPileLimit( supplyPileLimit );
     game->setStartShrouded( startShrouded );
     game->setDayNight( dayNight );
+    game->setSupplyRegrow( supplyRegrow );
     game->setDirectStrikeMixed( directStrikeMixed );
     game->setGameSpeedPercent( gameSpeedPercent != 0 ? gameSpeedPercent : game->getDefaultGameSpeedPercent() );
 
@@ -2269,7 +2279,7 @@ void SkirmishGameInfo::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void SkirmishGameInfo::xfer( Xfer *xfer )
 {
-	const XferVersion currentVersion = 18;	// 18 m_directStrikeMixed; 5 adds m_peaceTime, 6 m_unitLimit, 7 m_proRules, 8 m_incomeSharing, 9 m_techRespawn, 10 m_supplyPileLimit, 11 each slot's AI personality, 12 each slot's handicap, 13 a 64-bit preorder mask, 14 each slot's AI rating, 15 that rating's "none" as AI_RATING_NONE instead of -1, 16 that rating on Elo, 17 m_dayNight
+	const XferVersion currentVersion = 19;	// 19 m_supplyRegrow, 18 m_directStrikeMixed; 5 adds m_peaceTime, 6 m_unitLimit, 7 m_proRules, 8 m_incomeSharing, 9 m_techRespawn, 10 m_supplyPileLimit, 11 each slot's AI personality, 12 each slot's handicap, 13 a 64-bit preorder mask, 14 each slot's AI rating, 15 that rating's "none" as AI_RATING_NONE instead of -1, 16 that rating on Elo, 17 m_dayNight
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -2487,6 +2497,15 @@ void SkirmishGameInfo::xfer( Xfer *xfer )
   else if ( xfer->getXferMode() == XFER_LOAD )
   {
     m_directStrikeMixed = FALSE;
+  }
+
+  if ( version >= 19 )
+  {
+    xfer->xferBool( &m_supplyRegrow );
+  }
+  else if ( xfer->getXferMode() == XFER_LOAD )
+  {
+    m_supplyRegrow = TRUE;
   }
 
 }  // end xfer

@@ -15959,6 +15959,14 @@ TOOLTIP:DayNight
 "On dakikalık gündüzün ardından gece çöker, gece her birlik beşte bir daha az uzağı görür."
 END
 
+GUI:SupplyRegrow
+"Yığın Dolumu"
+END
+
+TOOLTIP:SupplyRegrow
+"Tükenen ikmal yığını zamanla yeniden dolar, yanında ikmal merkezi varsa daha çabuk. Kapalıyken boşalan yığın boş kalır."
+END
+
 GUI:UnitLimit
 "Birlik Sınırı"
 END

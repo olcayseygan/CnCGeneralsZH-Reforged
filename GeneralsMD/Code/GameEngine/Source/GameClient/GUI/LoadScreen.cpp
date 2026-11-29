@@ -852,6 +852,8 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 		addFact( m_facts, TheGameText->fetch( "GUI:UnitLimit" ), TheGameText->fetch( game->getUnitLimit() ? "GUI:LoadRuleOn" : "GUI:LoadRuleOff" ) );
 		if( game->getDayNight() )	// only when on, so every other match's list is as long as it was
 			addFact( m_facts, TheGameText->fetch( "GUI:DayNight" ), TheGameText->fetch( "GUI:LoadRuleOn" ) );
+		if( !game->getSupplyRegrow() )	// only when off, the default is the game everybody knows
+			addFact( m_facts, TheGameText->fetch( "GUI:SupplyRegrow" ), TheGameText->fetch( "GUI:LoadRuleOff" ) );
 		// Hidden Map is no room's option any more; only a ranked Quick Match plays it, and says so here
 		if( game->getStartShrouded() )
 			addFact( m_facts, TheGameText->fetch( "GUI:LoadHiddenMap" ), TheGameText->fetch( "GUI:LoadRuleOn" ) );

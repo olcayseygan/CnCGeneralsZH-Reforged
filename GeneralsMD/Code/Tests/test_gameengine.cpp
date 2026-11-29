@@ -29169,6 +29169,19 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	CHECK( !guest.getDayNight() );
 	TheWritableGlobalData->m_dayNight = savedSwitch;
 
+	/* Supply piles regrow by default, so the key is written only when off (RG=0) and a string without it,
+		 every replay and room before the box, parses on. */
+	CHECK( host.getSupplyRegrow() );
+	CHECK( strstr( picked.str(), "RG=" ) == NULL );
+	host.setSupplyRegrow( FALSE );
+	const AsciiString bare = GameInfoOptionsString( &host, mapPath, 0 );
+	host.setSupplyRegrow( TRUE );
+	CHECK( strstr( bare.str(), "RG=0;" ) != NULL );
+	CHECK( ParseAsciiStringToGameInfo( &guest, bare ) );
+	CHECK( !guest.getSupplyRegrow() );
+	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	CHECK( guest.getSupplyRegrow() );
+
 	// Direct Strike's Mixed box rides as MX=1, off writing nothing, so a joiner and a replay roll the same rosters
 	CHECK( strstr( picked.str(), "MX=" ) == NULL );
 	host.setDirectStrikeMixed( TRUE );
@@ -29217,9 +29230,11 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 		full.setSupplyPileLimit( 3 );
 		full.setStartShrouded( TRUE );
 		full.setDayNight( TRUE );
+		full.setSupplyRegrow( FALSE );	// off is the longer string
 		full.setGameSpeedPercent( PLAYER_GAME_SPEED_PERCENTS[ PLAYER_GAME_SPEED_COUNT - 1 ] );
 		const AsciiString longest = GameInfoOptionsString( &full, mapPath, 0 );
 		CHECK( strstr( longest.str(), "DN=1;" ) != NULL );
+		CHECK( strstr( longest.str(), "RG=0;" ) != NULL );
 		CHECK( longest.getLength() < m_lanMaxOptionsLength );
 		CHECK( longest.getLength() < 4096 );
 	}

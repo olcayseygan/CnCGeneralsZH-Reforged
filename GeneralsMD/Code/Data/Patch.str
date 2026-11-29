@@ -1507,6 +1507,14 @@ TOOLTIP:DayNight
 "Night falls after every ten minutes of day, and at night every unit sees a fifth less far."
 END
 
+GUI:SupplyRegrow
+"Pile Regrow"
+END
+
+TOOLTIP:SupplyRegrow
+"A mined-out supply pile fills up again over time, faster with a supply centre beside it. Off, an empty pile stays empty."
+END
+
 GUI:UnitLimit
 "Unit Limit"
 END

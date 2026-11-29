@@ -394,6 +394,10 @@ void AodDirector::newMap( Bool loadingSaveGame )
 			}
 			player->setPlayerRelationship( civilian, ENEMIES );
 			civilian->setPlayerRelationship( player, ENEMIES );
+			/* no shroud and no fog for a seat (the owner, 2026-11-29: "aod mapler açık olsun foga gerek yok"): a looker on
+				 every cell for good, as the reveal-map-permanently script action does.  The cells' lookers are in the save,
+				 so a load keeps it without this; the waves' player is left as it was. */
+			ThePartitionManager->revealMapForPlayerPermanently( player->getPlayerIndex() );
 		}
 	}
 

@@ -1738,6 +1738,8 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 			// this is much more useful for the AI...
 			if (source && source->isKindOf(KINDOF_PROJECTILE))
 			{
+				// a missile's blast, for Art of Defense's rocket resistance (DamageInfoInput::m_missile)
+				damageInfo.in.m_missile = source->isKindOf(KINDOF_SMALL_MISSILE) || source->isKindOf(KINDOF_BALLISTIC_MISSILE);
 				for (BehaviorModule** u = source->getBehaviorModules(); *u; ++u)
 				{
 					ProjectileUpdateInterface* pui = (*u)->getProjectileUpdateInterface();

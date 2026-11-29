@@ -19187,6 +19187,30 @@ GUI:AodAir
 "HAVA"
 END
 
+GUI:AodBuffEmp
+"EMP"
+END
+
+GUI:AodBuffToxin
+"ZHR"
+END
+
+GUI:AodBuffFlame
+"ATEŞ"
+END
+
+GUI:AodBuffRocket
+"RKT"
+END
+
+GUI:AodBuffAP
+"MRM"
+END
+
+GUI:AodBuffRadiation
+"RAD"
+END
+
 GUI:AodSurvived
 "Dayanılan dalga: %d"
 END

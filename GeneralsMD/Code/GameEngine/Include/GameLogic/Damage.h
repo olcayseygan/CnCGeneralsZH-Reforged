@@ -288,6 +288,7 @@ public:
 		m_impactPos.zero();
 		m_impactRadius = 0.0f;
 		m_hasImpact = FALSE;
+		m_missile = FALSE;
 	}
 
 	ObjectID		   m_sourceID;							///< source of the damage
@@ -313,6 +314,11 @@ public:
 	Coord3D				 m_impactPos;							///< world point the damage came from
 	Real					 m_impactRadius;					///< the weapon's damage radius, 0 for a direct hit
 	Bool					 m_hasImpact;							///< m_impactPos and m_impactRadius mean something
+
+	// The blast of a missile going off (a projectile with KINDOF_SMALL_MISSILE or BALLISTIC_MISSILE), which EA's data mostly
+	// types as a plain explosion: Art of Defense's rocket resistance takes it as missile damage (AodDirector::resistDamage).
+	// Only WeaponTemplate::dealDamageInternal sets it, for the hit it is dealing; read in that hit alone and not saved.
+	Bool					 m_missile;
 
 
 protected:

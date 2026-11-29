@@ -49,6 +49,7 @@
 #include "GameLogic/AI.h"
 #include "GameLogic/AIGuardRetaliate.h"
 #include "GameLogic/AIPathfind.h"
+#include "GameLogic/AodDirector.h"
 #include "GameLogic/Armor.h"
 #include "GameLogic/ExperienceTracker.h"
 #include "GameLogic/GameLogic.h"
@@ -420,6 +421,9 @@ void ActiveBody::attemptDamage( DamageInfo *damageInfo )
 	Bool alreadyHandled = FALSE;
 	Bool allowModifier = TRUE;
 	Real amount = m_curArmor.adjustDamage(damageInfo->in.m_damageType, damageInfo->in.m_amount);
+	// Art of Defense: a wave unit's resistances, over its own armour (AodDirector::resistDamage; the hit whole off its map)
+	if( TheAodDirector != NULL && TheAodDirector->isActive() )
+		amount = TheAodDirector->resistDamage( obj, damageInfo->in.m_damageType, damageInfo->in.m_missile, amount );
 
 	switch( damageInfo->in.m_damageType )
 	{

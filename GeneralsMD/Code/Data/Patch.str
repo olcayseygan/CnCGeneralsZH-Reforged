@@ -4569,6 +4569,30 @@ GUI:AodAir
 "AIR"
 END
 
+GUI:AodBuffEmp
+"EMP"
+END
+
+GUI:AodBuffToxin
+"TOX"
+END
+
+GUI:AodBuffFlame
+"FIRE"
+END
+
+GUI:AodBuffRocket
+"RKT"
+END
+
+GUI:AodBuffAP
+"AP"
+END
+
+GUI:AodBuffRadiation
+"RAD"
+END
+
 GUI:AodSurvived
 "Waves survived: %d"
 END

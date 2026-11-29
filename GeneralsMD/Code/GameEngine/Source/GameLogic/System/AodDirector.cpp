@@ -35,6 +35,7 @@
 #include "Common/Xfer.h"
 #include "GameClient/FXList.h"
 #include "GameLogic/AI.h"
+#include "GameLogic/Armor.h"
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/AodDirector.h"
 #include "GameLogic/ExperienceTracker.h"
@@ -93,14 +94,16 @@ static Int formulaWave( Int wave )
 	 rung from Vicious up meets.  Growth past wave 20 only parts the rungs a defence carries that far. */
 static const AodLevelRules theLevels[ AOD_LEVEL_COUNT ] =
 {
-	//	points	health	growth	boss	ranks	cash	kill pay	gap
-	{	100,		100,		111,		100,	0,			6000,	100,			40 },		// Easy
-	{	115,		125,		112,		125,	1,			6000,	95,				40 },		// Medium
-	{	120,		130,		113,		130,	1,			6000,	90,				38 },		// Hard
-	{	130,		145,		114,		150,	2,			5500,	90,				36 },		// Brutal
-	{	150,		180,		116,		200,	4,			5000,	80,				32 },		// Vicious
-	{	160,		230,		116,		215,	4,			4500,	80,				30 },		// Savage
-	{	180,		280,		116,		255,	5,			4000,	75,				27 },		// Insane
+	/* The last four columns are the resistances (AodBuff): a plain wave's chance a wave from AOD_BUFF_FIRST_WAVE and the
+		 most it grows to, the boss's chance of a second one before the wave's point, and how deep a resistance cuts. */
+	//	points	health	growth	boss	ranks	cash	kill pay	gap		buff/wave	buff most	boss 2nd	resist
+	{	100,		100,		111,		100,	0,			6000,	100,			40,		1,				15,				0,				60 },		// Easy
+	{	115,		125,		112,		125,	1,			6000,	95,				40,		2,				25,				10,				70 },		// Medium
+	{	120,		130,		113,		130,	1,			6000,	90,				38,		3,				35,				20,				80 },		// Hard
+	{	130,		145,		114,		150,	2,			5500,	90,				36,		4,				45,				30,				90 },		// Brutal
+	{	150,		180,		116,		200,	4,			5000,	80,				32,		5,				55,				45,				100 },	// Vicious
+	{	160,		230,		116,		215,	4,			4500,	80,				30,		6,				70,				60,				110 },	// Savage
+	{	180,		280,		116,		255,	5,			4000,	75,				27,		8,				85,				75,				120 },	// Insane
 };
 
 Int Aod_clampLevel( Int level )
@@ -182,6 +185,63 @@ Int Aod_wavePay( Int wave, Int amount )
 }
 
 Bool Aod_isBossWave( Int wave ) { return wave > 0 && wave % AOD_BOSS_EVERY == 0; }
+
+//-------------------------------------------------------------------------------------------------
+/* The resistances (AodDirector.h, AodBuff).  The armours are AodReforged.ini's; the labels the panel's tags. */
+static const char *const theBuffArmors[ AOD_BUFF_COUNT ] =
+	{ "AodResistEmp", "AodResistToxin", "AodResistFlame", "AodResistRocket", "AodResistAP", "AodResistRadiation" };
+static const char *const theBuffLabels[ AOD_BUFF_COUNT ] =
+	{ "GUI:AodBuffEmp", "GUI:AodBuffToxin", "GUI:AodBuffFlame", "GUI:AodBuffRocket", "GUI:AodBuffAP", "GUI:AodBuffRadiation" };
+
+const char *Aod_buffArmorName( Int buff ) { return buff >= 0 && buff < AOD_BUFF_COUNT ? theBuffArmors[buff] : ""; }
+const char *Aod_buffLabel( Int buff ) { return buff >= 0 && buff < AOD_BUFF_COUNT ? theBuffLabels[buff] : ""; }
+
+/* A plain wave: none before AOD_BUFF_FIRST_WAVE, then the level's points a wave up to its most: Easy 1% at wave 3 and
+	 15% from wave 17, Medium 2% to 25%, Insane 8% to 85% from wave 13. */
+Int Aod_buffChance( Int wave, Int level )
+{
+	const AodLevelRules &r = Aod_levelRules( level );
+	const Int w = formulaWave( wave );
+	return w < AOD_BUFF_FIRST_WAVE ? 0 : min( r.buffMost, r.buffPerWave * ( w - AOD_BUFF_FIRST_WAVE + 1 ) );
+}
+
+/// the boss: always one, and a second at the level's chance and a point more a wave (Easy 5% at wave 5, Insane 80%)
+Int Aod_bossSecondChance( Int wave, Int level )
+{
+	return min( 100, Aod_levelRules( level ).bossSecond + formulaWave( wave ) );
+}
+
+Int Aod_drawBuffs( Int wave, Int level, Bool boss )
+{
+	Int count = 0;
+	if( boss )
+		count = 1 + ( GameLogicRandomValue( 0, 99 ) < Aod_bossSecondChance( wave, level ) ? 1 : 0 );
+	else
+	{
+		const Int chance = Aod_buffChance( wave, level );
+		if( chance > 0 && GameLogicRandomValue( 0, 99 ) < chance )
+			count = 1;
+	}
+	// each one a kind not already drawn, evenly; AOD_BUFF_MOST of the six leaves the rest as weaknesses
+	Int buffs = 0;
+	for( Int n = 0; n < count && n < AOD_BUFF_MOST; ++n )
+	{
+		Int free[ AOD_BUFF_COUNT ], left = 0;
+		for( Int k = 0; k < AOD_BUFF_COUNT; ++k )
+			if( ( buffs & ( 1 << k ) ) == 0 )
+				free[ left++ ] = k;
+		buffs |= 1 << free[ GameLogicRandomValue( 0, left - 1 ) ];
+	}
+	return buffs;
+}
+
+/* The armour's cut (50% in AodReforged.ini) at the level's share: Easy's 60 lets 70% of a resisted hit through, Brutal's
+	 90 55%, Insane's 120 40%.  Never under nothing, never over the whole hit. */
+Real Aod_resistFactor( Real coefficient, Int level )
+{
+	const Real factor = 1.0f - ( 1.0f - coefficient ) * (Real)Aod_levelRules( level ).resist / 100.0f;
+	return factor < 0.0f ? 0.0f : factor > 1.0f ? 1.0f : factor;
+}
 
 Real Aod_noBuildRadius( const std::vector<Coord3D> &entries, const std::vector<Coord3D> &starts )
 {
@@ -280,6 +340,9 @@ void AodDirector::reset( void )
 	m_kinds.clear();
 	m_boss = NULL;
 	m_exitFX = NULL;
+	for( Int k = 0; k < AOD_BUFF_COUNT; ++k )
+		m_resist[k] = NULL;
+	m_resistLogged = 0;
 	m_noBuildRadius = 0.0f;
 	m_wave = 0;
 	m_nextWaveFrame = 0;
@@ -287,6 +350,7 @@ void AodDirector::reset( void )
 	m_pending.clear();
 	m_nextWave = 0;
 	m_next.clear();
+	m_nextBuffs = m_nextBossBuffs = 0;
 	m_units.clear();
 	m_lives = AOD_LIVES;
 	m_over = OVER_NOT;
@@ -373,6 +437,13 @@ void AodDirector::newMap( Bool loadingSaveGame )
 	m_exitFX = TheFXListStore != NULL ? TheFXListStore->findFXList( "FX_AodExit" ) : NULL;
 	if( m_exitFX == NULL && TheFXListStore != NULL )
 		m_exitFX = TheFXListStore->findFXList( "FX_ParticleUplinkDeathInitial" );
+	// the resistances' armours; data without one draws it still and lets its hits through whole
+	for( Int k = 0; k < AOD_BUFF_COUNT; ++k )
+	{
+		m_resist[k] = TheArmorStore != NULL ? TheArmorStore->findArmorTemplate( Aod_buffArmorName( k ) ) : NULL;
+		if( m_resist[k] == NULL )
+			DEBUG_LOG(( "HEADLESS AOD: no armour '%s' in the data, that resistance stops nothing\n", Aod_buffArmorName( k ) ));
+	}
 
 	for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )
 		if( isSeat( ThePlayerList->getNthPlayer( i ) ) )
@@ -492,10 +563,31 @@ static AsciiString kindsText( const std::vector<Int> &kinds )
 	return text;
 }
 
+/// a wave's resistances for a log line: "; resists FLAME, its boss EMP AP"
+static AsciiString buffsText( Int buffs, Int bossBuffs )
+{
+	static const char *const NAMES[ AOD_BUFF_COUNT ] = { "EMP", "TOXIN", "FLAME", "ROCKET", "AP", "RADIATION" };
+	AsciiString text;
+	for( Int pass = 0; pass < 2; ++pass )
+	{
+		const Int mask = pass == 0 ? buffs : bossBuffs;
+		if( mask == 0 )
+			continue;
+		text.concat( pass == 0 ? "; resists" : "; its boss resists" );
+		for( Int k = 0; k < AOD_BUFF_COUNT; ++k )
+			if( mask & ( 1 << k ) )
+			{
+				text.concat( " " );
+				text.concat( NAMES[k] );
+			}
+	}
+	return text;
+}
+
 //-------------------------------------------------------------------------------------------------
 /** A wave's units, drawn by points out of the kinds it has reached, the boss first on its wave.  One draw
 	  serves every lane: each seat meets the same units in the same order (the map is a mirror too). */
-void AodDirector::drawWave( Int wave, std::vector<Int> &kinds ) const
+void AodDirector::drawWave( Int wave, std::vector<Int> &kinds, Int &buffs, Int &bossBuffs ) const
 {
 	Int points = Aod_wavePoints( wave, m_level );
 	kinds.clear();
@@ -522,6 +614,9 @@ void AodDirector::drawWave( Int wave, std::vector<Int> &kinds ) const
 		kinds.push_back( k );
 		points -= Aod_kind( k ).points;
 	}
+	// then its resistances, the plain units' and the boss's (Aod_drawBuffs), on the same stream
+	buffs = Aod_drawBuffs( wave, m_level, FALSE );
+	bossBuffs = !kinds.empty() && kinds.front() < 0 ? Aod_drawBuffs( wave, m_level, TRUE ) : 0;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -531,12 +626,16 @@ void AodDirector::startWave( UnsignedInt now )
 {
 	++m_wave;
 	if( m_nextWave != m_wave )
-		drawWave( m_wave, m_next );
+		drawWave( m_wave, m_next, m_nextBuffs, m_nextBossBuffs );
 	m_pending = m_next;
 	m_next.clear();
 	m_nextWave = 0;
 	// the stipend, with the catch-up for a seat whose lane leaked the last wave it finished, both at the wave's pay (Aod_wavePay)
 	WaveBook &started = book( m_wave );
+	started.buffs = m_nextBuffs;
+	started.bossBuffs = m_nextBossBuffs;
+	m_nextBuffs = m_nextBossBuffs = 0;
+	m_resistLogged = 0;
 	Int lowest = 0, highest = 0;
 	for( Int n = 0; n < (Int)m_paths.size(); ++n )
 	{
@@ -556,7 +655,67 @@ void AodDirector::startWave( UnsignedInt now )
 	DEBUG_LOG(( "HEADLESS AOD: frame %u wave %d starts, %d units a lane for %d points%s, strength %d%%, stipend %d to %d, lives %d\n", now, m_wave,
 							(Int)m_pending.size(), Aod_wavePoints( m_wave, m_level ), Aod_isBossWave( m_wave ) && m_boss != NULL ? " with a boss" : "",
 							Aod_waveStrengthPercent( m_wave, m_level ), lowest, highest, m_lives ));
-	DEBUG_LOG(( "HEADLESS AOD KINDS: wave %d comes as %s\n", m_wave, kindsText( m_pending ).str() ));
+	DEBUG_LOG(( "HEADLESS AOD KINDS: wave %d comes as %s%s\n", m_wave, kindsText( m_pending ).str(), buffsText( started.buffs, started.bossBuffs ).str() ));
+}
+
+//-------------------------------------------------------------------------------------------------
+Int AodDirector::getBuffs( Int wave, Bool boss ) const
+{
+	if( wave > 0 && wave == m_nextWave )
+		return boss ? m_nextBossBuffs : m_nextBuffs;
+	if( wave > 0 && wave <= m_wave && wave < (Int)m_books.size() )
+		return boss ? m_books[wave].bossBuffs : m_books[wave].buffs;
+	return 0;
+}
+
+/** A wave unit's resistances against a hit of that type: each one it has cuts the share its armour in AodReforged.ini
+	  lets through, as deep as the level says (Aod_resistFactor).  Off the waves, or with none, the whole hit. */
+Real AodDirector::resistShare( const Object *obj, DamageType type ) const
+{
+	if( !isWaveUnit( obj ) )
+		return 1.0f;
+	const ObjectID id = obj->getID();
+	for( UnsignedInt i = 0; i < m_units.size(); ++i )
+	{
+		if( m_units[i].id != id )
+			continue;
+		const Int buffs = getBuffs( m_units[i].wave, m_units[i].kind < 0 );
+		Real share = 1.0f;
+		for( Int k = 0; k < AOD_BUFF_COUNT; ++k )
+			if( ( buffs & ( 1 << k ) ) && m_resist[k] != NULL )
+				share *= Aod_resistFactor( m_resist[k]->adjustDamage( type, 1.0f ), m_level );
+		return share;
+	}
+	return 1.0f;
+}
+
+Real AodDirector::resistDamage( const Object *obj, DamageType type, Bool missile, Real amount ) const
+{
+	if( !m_active || amount <= 0.0f )
+		return amount;
+	// EA's Patriot, Stinger, Tomahawk and rocket buggy missiles hit as plain explosions; their blast is a missile's here
+	if( missile && type == DAMAGE_EXPLOSION )
+		type = DAMAGE_INFANTRY_MISSILE;
+	const Real share = resistShare( obj, type );
+	if( share >= 1.0f )
+		return amount;
+	// the first few cut hits of each wave, for the proof scenarios and the batches' logs
+	if( m_resistLogged < 6 )
+	{
+		++m_resistLogged;
+		DEBUG_LOG(( "HEADLESS AOD RESIST: frame %u '%s' %d of wave %d takes %.1f of %.1f (type %d%s)\n", TheGameLogic->getFrame(),
+								obj->getTemplate()->getName().str(), (Int)obj->getID(), m_wave, amount * share, amount, (Int)type, missile ? ", a missile's blast" : "" ));
+	}
+	return amount * share;
+}
+
+/// the EMP armour's cut of subdual damage (SUBDUAL_VEHICLE) is the cut of the disabled time
+UnsignedInt AodDirector::resistEmpFrames( const Object *obj, UnsignedInt frames ) const
+{
+	if( !m_active )
+		return frames;
+	const Real share = resistShare( obj, DAMAGE_SUBDUAL_VEHICLE );
+	return share < 1.0f ? (UnsignedInt)REAL_TO_INT( (Real)frames * share ) : frames;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -848,8 +1007,9 @@ void AodDirector::update( void )
 	if( m_nextWave != m_wave + 1 )
 	{
 		m_nextWave = m_wave + 1;
-		drawWave( m_nextWave, m_next );
-		DEBUG_LOG(( "HEADLESS AOD KINDS: frame %u wave %d drawn as %s\n", now, m_nextWave, kindsText( m_next ).str() ));
+		drawWave( m_nextWave, m_next, m_nextBuffs, m_nextBossBuffs );
+		DEBUG_LOG(( "HEADLESS AOD KINDS: frame %u wave %d drawn as %s%s\n", now, m_nextWave, kindsText( m_next ).str(),
+								buffsText( m_nextBuffs, m_nextBossBuffs ).str() ));
 	}
 	/* The next unit out of every entry at once, while every lane is under its share of the cap: no lane gets
 		 its units sooner because another lane's are slow to die. */
@@ -1192,11 +1352,12 @@ void AodDirector::referenceDefence( UnsignedInt now )
 }
 
 //-------------------------------------------------------------------------------------------------
-/* The CRC of an Easy match is the version 6 bytes, the level left out, so a replay recorded before the difficulty
-	 (Easy, no AL in its header) checks against the same CRCs it recorded; any other level writes version 7. */
+/* The CRC is the save's bytes.  An Easy match wrote version 6 until the resistances, so that a replay from before the
+	 difficulty checked against the CRCs it recorded; the resistances' draw moved every wave after wave 2 on the logic
+	 stream, so no older AOD replay plays on and the CRC writes the version a save does. */
 void AodDirector::crc( Xfer *xfer )
 {
-	xferAs( xfer, m_level == AOD_LEVEL_EASY ? 6 : 7 );
+	xferAs( xfer, 8 );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1216,10 +1377,11 @@ void AodDirector::crc( Xfer *xfer )
 	  Version 6: the waves never end, so every wave's book (lives lost, leaks and settling per lane) goes at the end
 	  as long as the waves have run, with the waves held; an older save's fixed books for waves 0..20 are read
 	  where they lay, and its waves held reckoned from its wave.
-	  Version 7 adds the difficulty at the end; an older save plays Easy, the game it was made in. */
+	  Version 7 adds the difficulty at the end; an older save plays Easy, the game it was made in.
+	  Version 8 adds the resistances at the end: the next wave's, then every book's; an older save's waves have none. */
 void AodDirector::xfer( Xfer *xfer )
 {
-	xferAs( xfer, 7 );
+	xferAs( xfer, 8 );
 }
 
 void AodDirector::xferAs( Xfer *xfer, UnsignedByte currentVersion )
@@ -1390,6 +1552,20 @@ void AodDirector::xferAs( Xfer *xfer, UnsignedByte currentVersion )
 	}
 	else if( xfer->getXferMode() == XFER_LOAD )
 		m_level = AOD_LEVEL_EASY;
+
+	if( version >= 8 )
+	{
+		xfer->xferInt( &m_nextBuffs );
+		xfer->xferInt( &m_nextBossBuffs );
+		// as many as the books version 6 sized above (book() zeroes a new one, so an older save's read none)
+		for( UnsignedInt w = 0; w < m_books.size(); ++w )
+		{
+			xfer->xferInt( &m_books[w].buffs );
+			xfer->xferInt( &m_books[w].bossBuffs );
+		}
+	}
+	else if( xfer->getXferMode() == XFER_LOAD )
+		m_nextBuffs = m_nextBossBuffs = 0;
 }
 
 //-------------------------------------------------------------------------------------------------

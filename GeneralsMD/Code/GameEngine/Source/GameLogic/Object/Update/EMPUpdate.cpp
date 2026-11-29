@@ -51,7 +51,13 @@
 #include "GameClient/Drawable.h"
 #include "Common/KindOf.h"
 #include "GameClient/ParticleSys.h"
+#include "GameLogic/AodDirector.h"
 
+/// an EMP's disabled time on its victim: an Art of Defense wave unit resisting EMP is out for less (AodDirector)
+static UnsignedInt empFrames( const Object *victim, UnsignedInt frames )
+{
+	return TheAodDirector != NULL && TheAodDirector->isActive() ? TheAodDirector->resistEmpFrames( victim, frames ) : frames;
+}
 
 
 
@@ -304,7 +310,7 @@ void EMPUpdate::doDisableAttack( void )
 			}
 
 			//Disable the target for a specified amount of time.
-			curVictim->setDisabledUntil( DISABLED_EMP, TheGameLogic->getFrame() + data->m_disabledDuration );
+			curVictim->setDisabledUntil( DISABLED_EMP, TheGameLogic->getFrame() + empFrames( curVictim, data->m_disabledDuration ) );
 
 			//Kris -- October 28, 2003 -- Patch 1.01
 			if( intendedVictim == curVictim )
@@ -388,7 +394,7 @@ void EMPUpdate::doDisableAttack( void )
 			if( lengthSqr <= radius * 2.0f || lengthSqr <= 40.0f * 40.0f )
 			{
 				//Disable the target for a specified amount of time.
-				intendedVictim->setDisabledUntil( DISABLED_EMP, TheGameLogic->getFrame() + data->m_disabledDuration );
+				intendedVictim->setDisabledUntil( DISABLED_EMP, TheGameLogic->getFrame() + empFrames( intendedVictim, data->m_disabledDuration ) );
 			}
 		}
 	}
@@ -564,7 +570,7 @@ void LeafletDropBehavior::doDisableAttack( void )
 				continue;
     
 			//Disable the target for a specified amount of time.
-			curVictim->setDisabledUntil( DISABLED_EMP, TheGameLogic->getFrame() + data->m_disabledDuration );
+			curVictim->setDisabledUntil( DISABLED_EMP, TheGameLogic->getFrame() + empFrames( curVictim, data->m_disabledDuration ) );
 
 		}
 	}

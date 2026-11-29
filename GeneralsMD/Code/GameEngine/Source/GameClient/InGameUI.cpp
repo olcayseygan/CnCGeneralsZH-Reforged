@@ -12282,12 +12282,13 @@ static DisplayString *aodString( const AsciiString &fontName, Int pixels, const 
 	return string;
 }
 
-/// a run of text in one colour and size
+/// a run of text in one colour and size; a badge is a resistance's tag, framed in its colour
 struct AodRun
 {
 	UnicodeString text;
 	Color color;
 	Int points;
+	Bool badge;
 };
 
 /// one cell of a line: a head of words and numbers, or a kind's chip
@@ -12305,7 +12306,25 @@ static void aodRun( AodCell &cell, const UnicodeString &text, Color color, Int p
 	run.text = text;
 	run.color = color;
 	run.points = points;
+	run.badge = FALSE;
 	cell.runs.push_back( run );
+}
+
+/* A wave's resistances (AodDirector.h, AodBuff) as tags after a head or the boss's count, each framed in its kind's
+	 colour: EMP blue, toxin green, flame orange, rockets violet, armour-piercing steel, radiation yellow. */
+static void aodBuffRuns( AodCell &cell, Int buffs )
+{
+	static const Color COLORS[ AOD_BUFF_COUNT ] =
+	{
+		GameMakeColor( 90, 200, 255, 255 ), GameMakeColor( 120, 220, 70, 255 ), GameMakeColor( 255, 140, 40, 255 ),
+		GameMakeColor( 200, 150, 255, 255 ), GameMakeColor( 205, 210, 220, 255 ), GameMakeColor( 240, 225, 60, 255 )
+	};
+	for( Int k = 0; k < AOD_BUFF_COUNT; ++k )
+		if( buffs & ( 1 << k ) )
+		{
+			aodRun( cell, TheGameText->fetch( Aod_buffLabel( k ) ), COLORS[ k ], AOD_SMALL_POINTS );
+			cell.runs.back().badge = TRUE;
+		}
 }
 
 /// the side's tray hanging from a line, open on the right and closed on the left, its foot along the top, its
@@ -12391,6 +12410,9 @@ static void aodKindCells( std::vector<AodCell> &cells, Int wave, const std::vect
 			text.format( u"%d", REAL_TO_INT( hp + 0.5f ) );
 			aodRun( cell, text, GameMakeColor( 120, 230, 110, 255 ), AOD_SMALL_POINTS );
 		}
+		// the boss's own resistances after its health
+		if( cell.alarm )
+			aodBuffRuns( cell, TheAodDirector->getBuffs( wave, TRUE ) );
 		cells.push_back( cell );
 	}
 }
@@ -12432,7 +12454,7 @@ static Int drawAodRow( const std::vector<AodCell> &cells, Int middle, Int top, I
 				strings.push_back( string );
 				Int w = 0, h = 0;
 				string->getSize( &w, &h );
-				runsW += w;
+				runsW += w + ( c.runs[ r ].badge ? 2 * ( pad + 1 ) : 0 );
 				if( c.thing != NULL )
 					chipTextH = max( chipTextH, h );
 			}
@@ -12477,6 +12499,22 @@ static Int drawAodRow( const std::vector<AodCell> &cells, Int middle, Int top, I
 	const Color red = GameMakeColor( 240, 70, 50, 255 );
 	const Color drop = GameMakeColor( 0, 0, 0, 255 );
 	static const char *const CHEVRONS[ LEVEL_COUNT ] = { NULL, "SCVeter1", "SCVeter2", "SCVeter3" };
+	// a run at x with its top at y; a badge on a dark plate framed in its colour, the text inside; the x after it
+	auto drawRun = [ & ]( DisplayString *string, const AodRun &run, Int x, Int y ) -> Int
+	{
+		Int runW = 0, runH = 0;
+		string->getSize( &runW, &runH );
+		if( !run.badge )
+		{
+			string->draw( x, y, run.color, drop );
+			return x + runW + headPad;
+		}
+		const Int inset = pad + 1;
+		TheDisplay->drawFillRect( x, y, runW + 2 * inset, runH, GameMakeColor( 8, 12, 16, 235 ) );
+		TheDisplay->drawOpenRect( x, y, runW + 2 * inset, runH, 1.0f, run.color );
+		string->draw( x + inset, y, run.color, drop );
+		return x + runW + 2 * inset + headPad;
+	};
 	size_t nextString = 0;
 	for( Int i = 0; i < count; ++i )
 	{
@@ -12503,10 +12541,9 @@ static Int drawAodRow( const std::vector<AodCell> &cells, Int middle, Int top, I
 			for( size_t r = 0; r < c.runs.size(); ++r )
 			{
 				DisplayString *string = strings[ nextString++ ];
-				Int runW = 0, runH = 0;
-				string->getSize( &runW, &runH );
-				string->draw( x, baseline - runH * 4 / 5, c.runs[ r ].color, drop );
-				x += runW + headPad;
+				Int runH = 0;
+				string->getSize( NULL, &runH );
+				x = drawRun( string, c.runs[ r ], x, baseline - runH * 4 / 5 );
 			}
 			continue;
 		}
@@ -12531,10 +12568,9 @@ static Int drawAodRow( const std::vector<AodCell> &cells, Int middle, Int top, I
 		for( size_t r = 0; r < c.runs.size(); ++r )
 		{
 			DisplayString *string = strings[ nextString++ ];
-			Int runW = 0, runH = 0;
-			string->getSize( &runW, &runH );
-			string->draw( x, ( b.lo.y + b.hi.y - runH ) / 2, c.runs[ r ].color, drop );
-			x += runW + headPad;
+			Int runH = 0;
+			string->getSize( NULL, &runH );
+			x = drawRun( string, c.runs[ r ], x, ( b.lo.y + b.hi.y - runH ) / 2 );
 		}
 	}
 
@@ -12582,6 +12618,7 @@ static Int drawAodPanel( Int top, const AsciiString &fontName )
 		number.format( u"%d", wave );
 		aodRun( head, TheGameText->fetch( "GUI:AodWave" ), word, AOD_SMALL_POINTS );
 		aodRun( head, number, head.alarm ? alarmNumber : white, AOD_NUMBER_POINTS );
+		aodBuffRuns( head, TheAodDirector->getBuffs( wave, FALSE ) );
 		now.push_back( head );
 		aodKindCells( now, wave, NULL, lane );
 	}
@@ -12603,6 +12640,7 @@ static Int drawAodPanel( Int top, const AsciiString &fontName )
 			number.format( u"%ds", (Int)( ( at - frame + LOGICFRAMES_PER_SECOND - 1 ) / LOGICFRAMES_PER_SECOND ) );
 			aodRun( head, number, white, AOD_COUNTDOWN_POINTS );
 		}
+		aodBuffRuns( head, TheAodDirector->getBuffs( coming, FALSE ) );
 		next.push_back( head );
 		aodKindCells( next, coming, &TheAodDirector->getNextKinds(), lane );
 	}

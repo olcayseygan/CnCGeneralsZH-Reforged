@@ -52,9 +52,11 @@
 #include "Common/GameCommon.h"
 #include "Common/GameType.h"
 #include "Common/Snapshot.h"
+#include "GameLogic/Damage.h"
 #include <vector>
 
 class Object;
+class ArmorTemplate;
 class ThingTemplate;
 class PolygonTrigger;
 class FXList;
@@ -147,7 +149,41 @@ struct AodLevelRules
 	Int startCash;			///< every seat's money at the start (AOD_START_CASH on Easy)
 	Int killPay;				///< percent of what a kill pays
 	Int waveGapSeconds;	///< game seconds between the last of one wave out and the next (AOD_WAVE_GAP_SECONDS on Easy)
+	Int buffPerWave;		///< a plain wave's chance of a resistance, percent a wave from AOD_BUFF_FIRST_WAVE on (Aod_buffChance)
+	Int buffMost;				///< and the most that chance grows to
+	Int bossSecond;			///< the boss's chance of a second resistance, percent, plus a point a wave (Aod_bossSecondChance)
+	Int resist;					///< percent of the cut AodReforged.ini's armour makes that a buffed unit gets (Aod_resistFactor)
 };
+
+/* Resistances (the owner, 2026-11-29: "aod da bazı wavelere falan bosslara mesela, emp direnci, toxin direnci alev direnci
+	 roket direnci vs vs bufflar verebilir miyiz?").  A wave may come resisting one kind of damage, and a boss always resists
+	 one or two, drawn with the wave a wave ahead so the panel shows them before it comes.  Each kind is an armour of the
+	 game's own in AodReforged.ini (AodResistEmp and on), its percent per damage type laid over the unit's own armour, cut
+	 as deep as the level's resist share.  A unit never resists more than AOD_BUFF_MOST of the six, so it always has a
+	 weakness, and no kind covers plain explosions, lasers, crushing or melee. */
+enum AodBuff
+{
+	AOD_BUFF_EMP = 0,		///< subdual damage (the ECM tank, the microwave tank's disablers) and an EMP's disabled time
+	AOD_BUFF_TOXIN,			///< poison: toxin, anthrax
+	AOD_BUFF_FLAME,			///< flame and molotovs
+	AOD_BUFF_ROCKET,		///< missiles: the missile damage types, and the blast of any missile that goes off (a Patriot's, a Stinger's)
+	AOD_BUFF_AP,				///< armour-piercing shells and bullets
+	AOD_BUFF_RADIATION,	///< radiation and microwaves
+	AOD_BUFF_COUNT,
+	AOD_BUFF_MOST = 2,	///< the most one unit resists
+	AOD_BUFF_FIRST_WAVE = 3,	///< the first plain wave that may come with one
+};
+/// The kind's armour in AodReforged.ini, and the label of its tag on the panel (GUI:AodBuffEmp and on).
+extern const char *Aod_buffArmorName( Int buff );
+extern const char *Aod_buffLabel( Int buff );
+/// A plain wave's chance of a resistance at that level, percent; 0 before AOD_BUFF_FIRST_WAVE.
+extern Int Aod_buffChance( Int wave, Int level );
+/// The boss's chance of a second resistance, percent.
+extern Int Aod_bossSecondChance( Int wave, Int level );
+/// A wave's resistances, a bit per AodBuff, out of the logic stream: the boss always one or two, a plain wave none or one.
+extern Int Aod_drawBuffs( Int wave, Int level, Bool boss );
+/// What of a hit a resistance's armour takes to `coefficient` gets through at that level: the armour's cut times the level's share.
+extern Real Aod_resistFactor( Real coefficient, Int level );
 /// A level clamped into the ladder: anything out of it reads as Easy.
 extern Int Aod_clampLevel( Int level );
 /* The level a game plays: its AL on an AOD map (IsAodMap, by name), Easy on any other.  The options string writes
@@ -218,6 +254,13 @@ public:
 	/// one of the waves' units: the waves' player's, on an AOD map.  Object::scoreTheKill pays its killers experience
 	/// though the waves' player is not a playable side
 	Bool isWaveUnit( const Object *obj ) const;
+	/// A hit on a wave unit after its own armour, cut by its wave's resistances (ActiveBody::attemptDamage); `missile`: the
+	/// blast of a missile going off, which the rocket resistance takes as missile damage
+	Real resistDamage( const Object *obj, DamageType type, Bool missile, Real amount ) const;
+	/// An EMP's disabled time on a wave unit, cut by an EMP resistance (EMPUpdate)
+	UnsignedInt resistEmpFrames( const Object *obj, UnsignedInt frames ) const;
+	/// A wave's resistances, a bit per AodBuff, its plain units' or its boss's: the next wave's as drawn, or one under way
+	Int getBuffs( Int wave, Bool boss ) const;
 	/// no structure of that footprint may stand there: inside some lane's no-build zone (AOD_NO_BUILD_RADIUS), on an AOD map
 	Bool forbidsBuildingAt( const Coord3D &at, Real footprint ) const;
 	/// where a lane's waves come in (its AOD_Entry_N), and the zones' radius, for the client's drawing of them; NULL off the lanes
@@ -252,6 +295,8 @@ private:
 		Bool settled[ AOD_LANES_MOST ];			///< its last unit in each lane gone, its bonus paid or not
 		Int paidKills[ AOD_LANES_MOST ];		///< what it paid each lane's seat, for the log alone; not saved
 		Int paidStipend[ AOD_LANES_MOST ];
+		Int buffs;													///< its plain units' resistances, a bit per AodBuff (version 8)
+		Int bossBuffs;											///< and its boss's
 	};
 	struct Unit
 	{
@@ -267,7 +312,8 @@ private:
 	Bool inExit( const Object *obj ) const;
 	Int nearestStop( const Object *obj, Int lane ) const;	///< the stop of its lane nearest a unit
 	Player *seatOfLane( Int lane ) const;		///< the seat on the start of that lane's sector, or NULL
-	void drawWave( Int wave, std::vector<Int> &kinds ) const;	///< a wave's units out of the logic stream
+	void drawWave( Int wave, std::vector<Int> &kinds, Int &buffs, Int &bossBuffs ) const;	///< a wave's units and resistances out of the logic stream
+	Real resistShare( const Object *obj, DamageType type ) const;	///< what of a hit of that type a wave unit's resistances let through, 1 for none
 	void startWave( UnsignedInt now );
 	void pay( Player *seat, Int lane, Int amount );
 	void lose( UnsignedInt now );
@@ -288,6 +334,8 @@ private:
 	std::vector<const ThingTemplate *> m_kinds;
 	const ThingTemplate *m_boss;
 	const FXList *m_exitFX;							///< what a unit that gets out goes in
+	const ArmorTemplate *m_resist[ AOD_BUFF_COUNT ];	///< each resistance's armour (AodReforged.ini), NULL on data without it
+	mutable Int m_resistLogged;					///< cut hits logged this wave (HEADLESS AOD RESIST), for the log alone
 	Real m_noBuildRadius;								///< the no-build zones' radius round every entry (Aod_noBuildRadius)
 
 	// saved
@@ -297,6 +345,7 @@ private:
 	std::vector<Int> m_pending;					///< kinds still to come out on every lane this wave, the next first; -1 the boss
 	Int m_nextWave;											///< the wave m_next was drawn for, 0 for none (version 5)
 	std::vector<Int> m_next;						///< that wave's kinds, drawn a wave ahead for the HUD (version 5)
+	Int m_nextBuffs, m_nextBossBuffs;		///< and its resistances, its plain units' and its boss's (version 8)
 	std::vector<Unit> m_units;					///< wave units walking
 	Int m_lives;
 	Int m_over;

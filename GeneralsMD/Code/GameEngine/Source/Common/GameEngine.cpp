@@ -1471,6 +1471,9 @@ void GameEngine::init( int argc, char *argv[] )
 		/* The Apocalypse mode's zombies, their locomotors and weapons: every name new, so OVERWRITE,
 			 which MULTIFILE would refuse for an object that is not a reskin. */
 		ini.load( AsciiString( "Data\\INI\\ApocalypseReforged.ini" ), INI_LOAD_OVERWRITE, &xferCRC );
+		/* Art of Defense's resistances, armours only its director lays over a wave unit's own (AodDirector::resistShare):
+			 new names, so OVERWRITE, which MULTIFILE would drop as patches of armours never defined. */
+		ini.load( AsciiString( "Data\\INI\\AodReforged.ini" ), INI_LOAD_OVERWRITE, &xferCRC );
 
 	#ifdef DUMP_PERF_STATS///////////////////////////////////////////////////////////////////////////
 	GetPrecisionTimer(&endTime64);//////////////////////////////////////////////////////////////////

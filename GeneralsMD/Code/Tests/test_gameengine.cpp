@@ -33979,6 +33979,75 @@ TEST(aod_difficulty_easy_is_the_old_game_and_every_rung_is_harder)
 	}
 }
 
+/* AOD resistances (the owner, 2026-11-29: EMP, toxin, flame, rocket resistances for some waves and the bosses): the draw
+	 off one seed is the same every time, a boss always has one or two and a plain wave none or one, no unit ever has every
+	 kind, the chances and the cut grow with the level and the wave, and what a level draws matches its chance. */
+TEST(aod_resistances_draw_alike_leave_a_weakness_and_grow_with_the_level)
+{
+	CHECK( AOD_BUFF_MOST < AOD_BUFF_COUNT );
+	const Int all = ( 1 << AOD_BUFF_COUNT ) - 1;
+	for( Int level = AOD_LEVEL_EASY; level < AOD_LEVEL_COUNT; level++ )
+	{
+		for( Int pass = 0; pass < 2; pass++ )
+		{
+			const Bool boss = pass == 1;
+			std::vector<Int> first;
+			InitRandom( 4242 + level );
+			for( Int wave = 1; wave <= 200; wave++ )
+				first.push_back( Aod_drawBuffs( wave, level, boss ) );
+			InitRandom( 4242 + level );
+			for( Int wave = 1; wave <= 200; wave++ )
+			{
+				const Int buffs = Aod_drawBuffs( wave, level, boss );
+				CHECK_EQ( buffs, first[ wave - 1 ] );
+				CHECK( ( buffs & ~all ) == 0 && buffs != all );
+				Int count = 0;
+				for( Int k = 0; k < AOD_BUFF_COUNT; k++ )
+					count += ( buffs >> k ) & 1;
+				if( boss )
+					CHECK( count >= 1 && count <= AOD_BUFF_MOST );
+				else
+					CHECK( count <= 1 && ( wave >= AOD_BUFF_FIRST_WAVE || count == 0 ) );
+			}
+		}
+		for( Int wave = 1; wave <= AOD_WAVE_MOST; wave++ )
+		{
+			CHECK( Aod_buffChance( wave, level ) >= 0 && Aod_buffChance( wave, level ) <= 100 );
+			CHECK( Aod_bossSecondChance( wave, level ) >= 0 && Aod_bossSecondChance( wave, level ) <= 100 );
+			if( wave > 1 )
+			{
+				CHECK( Aod_buffChance( wave, level ) >= Aod_buffChance( wave - 1, level ) );
+				CHECK( Aod_bossSecondChance( wave, level ) >= Aod_bossSecondChance( wave - 1, level ) );
+			}
+			if( level > AOD_LEVEL_EASY )
+			{
+				CHECK( Aod_buffChance( wave, level ) >= Aod_buffChance( wave, level - 1 ) );
+				CHECK( Aod_bossSecondChance( wave, level ) >= Aod_bossSecondChance( wave, level - 1 ) );
+			}
+		}
+		const Real factor = Aod_resistFactor( 0.5f, level );
+		CHECK( factor > 0.0f && factor < 1.0f );
+		CHECK( Aod_resistFactor( 1.0f, level ) == 1.0f );
+		if( level > AOD_LEVEL_EASY )
+		{
+			CHECK( factor < Aod_resistFactor( 0.5f, level - 1 ) );
+			CHECK( Aod_buffChance( 20, level ) > Aod_buffChance( 20, level - 1 ) );
+		}
+		// what is drawn follows the chance: 4000 plain waves at wave 12, within 4 points
+		InitRandom( 99 + level );
+		Int buffed = 0;
+		for( Int i = 0; i < 4000; i++ )
+			buffed += Aod_drawBuffs( 12, level, FALSE ) != 0 ? 1 : 0;
+		const Int percent = buffed * 100 / 4000;
+		CHECK( percent >= Aod_buffChance( 12, level ) - 4 && percent <= Aod_buffChance( 12, level ) + 4 );
+	}
+	// rare on Easy, the rule on Insane
+	CHECK( Aod_buffChance( AOD_BUFF_FIRST_WAVE - 1, AOD_LEVEL_INSANE ) == 0 );
+	CHECK( Aod_buffChance( 10, AOD_LEVEL_EASY ) <= 10 && Aod_buffChance( 10, AOD_LEVEL_INSANE ) >= 50 );
+	CHECK( Aod_bossSecondChance( 5, AOD_LEVEL_EASY ) <= 10 && Aod_bossSecondChance( 5, AOD_LEVEL_INSANE ) >= 75 );
+	CHECK( Aod_buffArmorName( AOD_BUFF_ROCKET )[0] != 0 && Aod_buffLabel( AOD_BUFF_RADIATION )[0] != 0 && Aod_buffLabel( AOD_BUFF_COUNT )[0] == 0 );
+}
+
 /* Skirmish AI changes teams (Jach, v4.5.0): on a twelve-player map 4v4v4 and 3v3v3v3 put a base of
 	 another team among the player's allies.  The teams were right; EA's start spot deal, seat by seat,
 	 was not.  Here that deal runs from every first spot over real and synthetic maps, then the

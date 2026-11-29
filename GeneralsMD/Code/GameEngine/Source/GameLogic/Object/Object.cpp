@@ -64,6 +64,7 @@
 #include "GameLogic/AIPlayer.h"
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/ApocalypseDirector.h"
+#include "GameLogic/AodDirector.h"
 #include "GameLogic/DayNightCycle.h"
 #include "GameLogic/ExperienceTracker.h"
 #include "GameLogic/FiringTracker.h"
@@ -3408,7 +3409,12 @@ void Object::scoreTheKill( const Object *victim )
 	// income nobody designed), nothing goes on the civilians' own books, and the unit takes no
 	// veterancy, as before.
 	const Bool zombie = TheApocalypseDirector->isZombie( victim );
-	if (victimController->isPlayableSide() == FALSE && !zombie)
+	/* An Art of Defense wave unit is the other: the waves belong to the civilian player too, and a kill used to stop
+		 here, so nothing on the rim ever ranked (a player's request, 2026-11-29).  Its killers take the experience as
+		 in any game; the score screen, the general's points and the bounty stay out, since the director pays the kill
+		 itself and the mode's verdict is the waves held. */
+	const Bool wave = TheAodDirector->isWaveUnit( victim );
+	if (victimController->isPlayableSide() == FALSE && !zombie && !wave)
 	{
 		return;
 	}
@@ -3420,7 +3426,7 @@ void Object::scoreTheKill( const Object *victim )
 
 	Player* controller = getControllingPlayer();
 
-	if (victimController && !zombie)
+	if (victimController && !zombie && !wave)
 	{
 		victimController->getScoreKeeper()->addObjectLost(victim);
 		victimController->onUnitLost(victim);
@@ -3439,7 +3445,7 @@ void Object::scoreTheKill( const Object *victim )
 	// a Direct Strike wave unit's kill, for the match's record
 	TheDirectStrikeStats->onKill( this, victim );
 
-	if (controller)
+	if (controller && !wave)
 	{
 		controller->getScoreKeeper()->addObjectDestroyed(victim);
 		controller->addSkillPointsForKill(this, victim);

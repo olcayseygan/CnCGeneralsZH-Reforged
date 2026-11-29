@@ -1,0 +1,37 @@
+# Art of Defense: a seat's units rank up on wave kills, as in any game.  The waves belong to the civilian player,
+# and Object::scoreTheKill stopped at a victim that is no playable side, so nothing on the rim ever ranked (a
+# player's request, 2026-11-29).  -randommap 6 1 aod is the spiral; its outer ring runs east-west near (1700,1023).
+# Slot 1 gets two power plants, two Patriots and a Fire Base 100 units south of it on the plateau, and in front of
+# them two Gattling Tanks (veteran at 80 experience, elite at 200) and a Crusader (veteran at 200); the tallies come
+# as waves 1 to 6 die on them.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit -randommap 6 1 aod
+#     -autoskirmish 1 -side 1 FactionAmerica -seed 1 -scenario aodveterancy -maxframes 7000 -logPrefix aodvet_
+#
+# Passes when the tanks' HEADLESS RANKS lines show experience and ranks.  Before the fix every line read "veteran 0
+# elite 0 heroic 0, experience 0".  The Patriots and the Fire Base read 0 either way: EA's defences take no
+# experience in any game (no IsTrainable in their INI), and that is left as it is.  The frames are this file's
+# 30 Hz frames, which the drill scales by the game speed (at 1.5x a file frame is two thirds of a logic frame;
+# wave 1 comes at logic 1200, file 1800).
+
+30     spawn  1  AmericaPowerPlant      2  1560 860 60
+30     spawn  1  AmericaPatriotBattery  2  1640 920 120
+30     spawn  1  AmericaFireBase        1  1820 920
+30     spawn  1  ChinaTankGattling      2  1700 900 40
+30     spawn  1  AmericaTankCrusader    1  1760 880
+2400   tally  1  ChinaTankGattling
+2400   tally  1  AmericaTankCrusader
+3600   tally  1  ChinaTankGattling
+3600   tally  1  AmericaTankCrusader
+4800   tally  1  ChinaTankGattling
+4800   tally  1  AmericaTankCrusader
+6000   tally  1  ChinaTankGattling
+6000   tally  1  AmericaTankCrusader
+7200   tally  1  ChinaTankGattling
+7200   tally  1  AmericaTankCrusader
+8400   tally  1  ChinaTankGattling
+8400   tally  1  AmericaTankCrusader
+10400  tally  1  ChinaTankGattling
+10400  tally  1  AmericaTankCrusader
+10400  tally  1  AmericaPatriotBattery
+10400  tally  1  AmericaFireBase

@@ -523,6 +523,11 @@ Int AodDirector::countLeft( Int lane, Int kind ) const
 	return left;
 }
 
+Bool AodDirector::isWaveUnit( const Object *obj ) const
+{
+	return m_active && obj != NULL && obj->getControllingPlayer() != NULL && obj->getControllingPlayer()->getPlayerIndex() == m_enemyPlayer;
+}
+
 const ThingTemplate *AodDirector::kindTemplate( Int kind ) const
 {
 	if( kind < 0 )

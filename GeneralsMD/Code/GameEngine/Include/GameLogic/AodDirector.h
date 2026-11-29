@@ -194,6 +194,9 @@ public:
 	Int getLaneCount( void ) const { return (Int)m_paths.size(); }
 	/// the match's difficulty, AOD_LEVEL_*: the room's AL at a new game, the save's on a load
 	Int getLevel( void ) const { return m_level; }
+	/// one of the waves' units: the waves' player's, on an AOD map.  Object::scoreTheKill pays its killers experience
+	/// though the waves' player is not a playable side
+	Bool isWaveUnit( const Object *obj ) const;
 
 	/* For the HUD (AOD panel in InGameUI.cpp), read at the render's sync point and never written back.  The next
 		 wave is drawn a wave ahead (on the first frame, and as each wave starts), so what the panel shows is what

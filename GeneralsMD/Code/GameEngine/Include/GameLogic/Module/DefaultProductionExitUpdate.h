@@ -98,8 +98,9 @@ public:
 	virtual void exitObjectByBudding( Object *newObj, Object *budHost ) { return; }
 
 	virtual void setRallyPoint( const Coord3D *pos );				///< define a "rally point" for units to move towards
-	virtual void clearRallyPoint( void ) { m_rallyPointExists = false; }
+	virtual void clearRallyPoint( void ) { m_rallyPointExists = false; m_rallyTargetID = INVALID_ID; }
 	virtual const Coord3D *getRallyPoint( void ) const;			///< define a "rally point" for units to move towards
+	virtual void setRallyPointTarget( ObjectID id ) { m_rallyTargetID = id; }
 	virtual Bool useSpawnRallyPoint( void ) const;
 	virtual Bool getNaturalRallyPoint( Coord3D& rallyPoint, Bool offset = TRUE ) const;			///< get the natural "rally point" for units to move towards
 	virtual Bool getExitPosition( Coord3D& exitPosition ) const;					///< access to the "Door" position of the production object
@@ -109,6 +110,7 @@ protected:
 
 	Coord3D m_rallyPoint;						///< Where units should move to after they have reached the "natural" rally point
 	Bool m_rallyPointExists;				///< Only move to the rally point if this is true
+	ObjectID m_rallyTargetID;				///< (fork) what stands at the rally point for units to get into, INVALID_ID for a plain spot
 
 };
 
@@ -117,6 +119,7 @@ inline void DefaultProductionExitUpdate::setRallyPoint( const Coord3D *pos )
 {
 	m_rallyPoint = *pos;
 	m_rallyPointExists = true;
+	m_rallyTargetID = INVALID_ID;
 }
 
 //-------------------------------------------------------------------------------------------------

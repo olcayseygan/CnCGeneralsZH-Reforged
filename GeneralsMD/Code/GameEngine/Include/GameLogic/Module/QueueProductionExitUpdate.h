@@ -104,8 +104,9 @@ public:
 	virtual void unreserveDoorForExit( ExitDoorType exitDoor );
 
 	virtual void setRallyPoint( const Coord3D *pos );			///< define a "rally point" for units to move towards
-	virtual void clearRallyPoint( void ) { m_rallyPointExists = false; }
+	virtual void clearRallyPoint( void ) { m_rallyPointExists = false; m_rallyTargetID = INVALID_ID; }
 	virtual const Coord3D *getRallyPoint( void ) const;			///< define a "rally point" for units to move towards
+	virtual void setRallyPointTarget( ObjectID id ) { m_rallyTargetID = id; }
 	virtual Bool getExitPosition( Coord3D& exitPosition ) const;					///< access to the "Door" position of the production object
 	virtual Bool getNaturalRallyPoint( Coord3D& rallyPoint, Bool offset = TRUE ) const;			///< get the natural "rally point" for units to move towards
 
@@ -118,14 +119,16 @@ protected:
 	Bool				m_rallyPointExists;					///< Only move to the rally point if this is true
 	Real				m_creationClearDistance;		///< I can think of myself as ready when the previous guy is this far away.
 	UnsignedInt m_currentBurstCount;				///< how many times must I still override the delay timer
+	ObjectID		m_rallyTargetID;						///< (fork) what stands at the rally point for units to get into, INVALID_ID for a plain spot
 
-	Bool isFreeToExit() const; 
+	Bool isFreeToExit() const;
 };
 
 inline void QueueProductionExitUpdate::setRallyPoint( const Coord3D *pos )
 {
 	m_rallyPoint = *pos;
 	m_rallyPointExists = true;
+	m_rallyTargetID = INVALID_ID;
 }
 
 inline const Coord3D *QueueProductionExitUpdate::getRallyPoint( void )  const

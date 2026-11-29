@@ -1645,6 +1645,55 @@ static void handleCommand( const AsciiString &command )
 		return;
 	}
 
+	/* rallyin <x> <y>: the click that puts every selected building's rally point in the building or
+		 transport nearest that point (issue #299), the three-argument MSG_SET_RALLY_POINT CommandXlat sends.
+		 It goes through the message stream, so a replay records it and a network game sends it. */
+	if (strncmp( command.str(), "rallyin ", 8 ) == 0)
+	{
+		Coord3D at;
+		at.zero();
+		if (sscanf( command.str() + 8, "%f %f", &at.x, &at.y ) != 2 || TheGameLogic == NULL || TheInGameUI == NULL)
+		{
+			replyError( "rallyin <x> <y>, in a match" );
+			return;
+		}
+		Object *target = NULL;
+		Real bestDistSqr = 0.0f;
+		for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
+		{
+			if (obj->getContain() == NULL || obj->isEffectivelyDead())
+				continue;
+			const Real dx = obj->getPosition()->x - at.x;
+			const Real dy = obj->getPosition()->y - at.y;
+			if (target == NULL || dx * dx + dy * dy < bestDistSqr)
+			{
+				target = obj;
+				bestDistSqr = dx * dx + dy * dy;
+			}
+		}
+		if (target == NULL)
+		{
+			replyError( "rallyin: nothing to get into on the map" );
+			return;
+		}
+		Int sent = 0;
+		const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+		for (DrawableListCIt it = selected->begin(); it != selected->end(); ++it)
+		{
+			if ((*it)->getObject() == NULL)
+				continue;
+			GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_SET_RALLY_POINT );
+			msg->appendObjectIDArgument( (*it)->getObject()->getID() );
+			msg->appendLocationArgument( *target->getPosition() );
+			msg->appendObjectIDArgument( target->getID() );
+			++sent;
+		}
+		AsciiString field;
+		field.format( "\"rallies\":%d,\"target\":%d,\"template\":\"%s\"", sent, (Int)target->getID(), target->getTemplate()->getName().str() );
+		replyOk( field.str() );
+		return;
+	}
+
 	if (handleUiCommand( command ))
 		return;
 

@@ -261,6 +261,10 @@ static Bool parseActionType( const AsciiString &token, ScenarioActionType *actio
 		*action = SCENARIO_ACTION_FORCEATTACK;
 	else if (token == "clickenter")
 		*action = SCENARIO_ACTION_CLICKENTER;
+	else if (token == "clickrally")
+		*action = SCENARIO_ACTION_CLICKRALLY;
+	else if (token == "tallyinside")
+		*action = SCENARIO_ACTION_TALLY;	// told apart from tally by its name, below
 	else if (token == "weaponat")
 		*action = SCENARIO_ACTION_WEAPONAT;
 	else if (token == "switchweapon")
@@ -411,6 +415,7 @@ static Int tokensNeededFor( ScenarioActionType action )
 		case SCENARIO_ACTION_SHIFTATTACK:	return SCENARIO_TOKENS_ATTACK;
 		case SCENARIO_ACTION_FORCEATTACK:	return SCENARIO_TOKENS_ATTACK;
 		case SCENARIO_ACTION_CLICKENTER:	return SCENARIO_TOKENS_ATTACK;
+		case SCENARIO_ACTION_CLICKRALLY:	return SCENARIO_TOKENS_ATTACK;
 		case SCENARIO_ACTION_SHIFTPOWER:	return SCENARIO_TOKENS_SHIFTPOWER;
 		case SCENARIO_ACTION_SHIFTUPGRADE:	return SCENARIO_TOKENS_SHIFTUPGRADE;
 		case SCENARIO_ACTION_ATTACK:			return SCENARIO_TOKENS_ATTACK;
@@ -561,6 +566,7 @@ ScenarioParseResult ScenarioDrill_parseLine( const char *line, ScenarioAction *a
 		case SCENARIO_ACTION_SHIFTATTACK:
 		case SCENARIO_ACTION_FORCEATTACK:
 		case SCENARIO_ACTION_CLICKENTER:
+		case SCENARIO_ACTION_CLICKRALLY:
 		case SCENARIO_ACTION_SHIFTPOWER:
 		{
 			if (tokens[ 4 ] == SCENARIO_CIVILIAN_TOKEN)
@@ -744,6 +750,9 @@ ScenarioParseResult ScenarioDrill_parseLine( const char *line, ScenarioAction *a
 				return SCENARIO_PARSE_BAD_COUNT;
 			// and how far from their middle the furthest of them may stand, 0 for no opinion
 			action->radius = (count > SCENARIO_TOKENS_STOP + 1) ? (Real)atof( tokens[ SCENARIO_TOKENS_STOP + 1 ].str() ) : 0.0f;
+			// tallyinside: the count is of those inside a building or transport, not of those alive
+			if (tokens[ 1 ] == "tallyinside")
+				action->name = "inside";
 			break;
 
 		case SCENARIO_ACTION_STOP:
@@ -1868,7 +1877,11 @@ static Bool executeTally( const ScenarioAction &action, Player *player )
 								 widest <= action.radius ? "PASS" : "FAIL",
 								 action.frame, action.slot, action.selector.str(), widest, action.radius));
 	}
-	if (action.count >= 0)
+	if (action.count >= 0 && action.name == "inside")
+		DEBUG_LOG(("HEADLESS EXPECT: %s: frame %d slot %d '%s': %d inside, wanted %d\n",
+							 inside == action.count ? "PASS" : "FAIL",
+							 action.frame, action.slot, action.selector.str(), inside, action.count));
+	else if (action.count >= 0)
 		DEBUG_LOG(("HEADLESS EXPECT: %s: frame %d slot %d '%s': %d alive, wanted %d\n",
 							 alive == action.count ? "PASS" : "FAIL",
 							 action.frame, action.slot, action.selector.str(), alive, action.count));
@@ -2114,6 +2127,44 @@ static Bool executeClickEnter( const ScenarioAction &action, Player *player, AIG
 
 	DEBUG_LOG(("SCENARIO: frame %d clickenter slot %d '%s' x%d -> slot %d '%s' %d\n",
 						 action.frame, action.slot, action.selector.str(), taken, action.targetSlot,
+						 action.targetSelector.str(), target->getID()));
+	return TRUE;
+}
+
+/** A player's click with the seat's first matching factory selected on a building or transport
+	  (issue #299): one MSG_SET_RALLY_POINT with the target's id after its position, as CommandXlat
+	  sends it.  Run before any group is built, as produce is: the order groups take no structures. */
+static Bool executeClickRally( const ScenarioAction &action, Player *player )
+{
+	Object *factory = findFirstMatching( player, action.selector );
+	Object *target = NULL;
+	if (factory != NULL && action.targetSlot == SCENARIO_CIVILIAN_SLOT)
+		target = findNearestCivilian( action.targetSelector, factory->getPosition() );
+	else if (factory != NULL)
+	{
+		Player *targetPlayer = findPlayerForSlot( action.targetSlot );
+		target = (targetPlayer != NULL) ? findFirstMatching( targetPlayer, action.targetSelector ) : NULL;
+	}
+	if (factory == NULL || target == NULL)
+	{
+		DEBUG_LOG(("SCENARIO: frame %d clickrally: no '%s' of slot %d or no '%s' of slot %d\n",
+							 action.frame, action.selector.str(), action.slot, action.targetSelector.str(), action.targetSlot));
+		return FALSE;
+	}
+
+	// the building selected, as the click has it; the dispatcher destroys the group
+	AIGroup *selected = TheAI->createGroup();
+	selected->add( factory );
+	GameMessage *msg = newInstance( GameMessage )( GameMessage::MSG_SET_RALLY_POINT );
+	msg->friend_setPlayerIndex( player->getPlayerIndex() );
+	msg->appendObjectIDArgument( factory->getID() );
+	msg->appendLocationArgument( *target->getPosition() );
+	msg->appendObjectIDArgument( target->getID() );
+	TheGameLogic->logicMessageDispatcher( msg, selected );
+	msg->deleteInstance();
+
+	DEBUG_LOG(("SCENARIO: frame %d clickrally slot %d '%s' %d -> slot %d '%s' %d\n",
+						 action.frame, action.slot, action.selector.str(), factory->getID(), action.targetSlot,
 						 action.targetSelector.str(), target->getID()));
 	return TRUE;
 }
@@ -2454,6 +2505,7 @@ static Bool executeOrder( const ScenarioAction &action, Player *player, const Co
 		case SCENARIO_ACTION_CLICKENTER:
 			return executeClickEnter( action, player, group, taken );		// the dispatcher again
 
+
 		case SCENARIO_ACTION_WEAPONAT:
 			return executeWeaponAt( action, player, dest, group, taken );		// the dispatcher again
 
@@ -2535,6 +2587,7 @@ static Bool executeOrder( const ScenarioAction &action, Player *player, const Co
 		case SCENARIO_ACTION_PARTICLES:
 		case SCENARIO_ACTION_POWER:
 		case SCENARIO_ACTION_PRODUCE:
+		case SCENARIO_ACTION_CLICKRALLY:
 		case SCENARIO_ACTION_REPEAT:
 		case SCENARIO_ACTION_GROUPQUEUE:
 		case SCENARIO_ACTION_GIVEMONEY:
@@ -2967,6 +3020,9 @@ Bool ScenarioDrill_execute( const ScenarioAction &action )
 
 	if (action.action == SCENARIO_ACTION_PRODUCE)
 		return executeProduce( action, player );
+
+	if (action.action == SCENARIO_ACTION_CLICKRALLY)
+		return executeClickRally( action, player );
 
 	if (action.action == SCENARIO_ACTION_REPEAT)
 		return executeRepeat( action, player );

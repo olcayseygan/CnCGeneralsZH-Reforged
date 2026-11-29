@@ -627,7 +627,7 @@ public:
 		MSG_DO_SPECIAL_POWER,												///< do special
 		MSG_DO_SPECIAL_POWER_AT_LOCATION,						///< do special with target location
 		MSG_DO_SPECIAL_POWER_AT_OBJECT,							///< do special at with target object
-		MSG_SET_RALLY_POINT,												///< (objectID, location) 
+		MSG_SET_RALLY_POINT,												///< (objectID, location[, objectID]) the third (fork) is a building or transport to send what comes out into
 		MSG_PURCHASE_SCIENCE,												///< purchase a science
 		MSG_QUEUE_UPGRADE,													///< queue the "research" of an upgrade
 		MSG_CANCEL_UPGRADE,													///< cancel the "research" of an upgrade

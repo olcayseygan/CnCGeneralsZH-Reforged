@@ -55,6 +55,7 @@ QueueProductionExitUpdate::QueueProductionExitUpdate( Thing *thing, const Module
 	
 	// no rally point has been set
 	m_rallyPointExists = false;
+	m_rallyTargetID = INVALID_ID;
 	m_currentBurstCount = 0;
 	const QueueProductionExitUpdateModuleData* md = getQueueProductionExitUpdateModuleData();
 	if (md) //sanity
@@ -151,8 +152,9 @@ void QueueProductionExitUpdate::exitObjectViaDoor( Object *newObj, ExitDoorType 
 				// the rally point is not a leg of the exit path any more - the unit attack moves there
 				// once it is out the door, so it fights what it meets on the way instead of walking past it
 				//
-				if (TheAI->pathfinder()->adjustDestination(newObj, ai->getLocomotorSet(), &tmp))
-					ai->friend_setExitProductionRallyPoint( &tmp );
+				// a building's middle may have no free cell near enough; the enter needs none
+				if (TheAI->pathfinder()->adjustDestination(newObj, ai->getLocomotorSet(), &tmp) || m_rallyTargetID != INVALID_ID)
+					ai->friend_setExitProductionRallyPoint( &tmp, m_rallyTargetID );
 			}
 		} else {
 			// Double the destination to keep redguards from stacking.
@@ -315,13 +317,14 @@ void QueueProductionExitUpdate::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: the building or transport the rally point sends units into (not in the CRC, which crc() keeps out) */
 // ------------------------------------------------------------------------------------------------
 void QueueProductionExitUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -342,6 +345,9 @@ void QueueProductionExitUpdate::xfer( Xfer *xfer )
 
 	// current burst count
 	xfer->xferUnsignedInt( &m_currentBurstCount );
+
+	if( version >= 2 )
+		xfer->xferObjectID( &m_rallyTargetID );
 
 }  // end xfer
 

@@ -1,0 +1,19 @@
+# Issue #299's replay proof: rallygarrison without its clickrally line.  The rally point comes from
+# the control socket's rallyin instead, a real three-argument MSG_SET_RALLY_POINT on the message
+# stream, so the replay holds it.  Played back with -replay and this same -scenario (its spawns and
+# its produce are not in the replay), the run has to end on the recording's HEADLESS CRC.
+#
+#   generals.exe -win -xres 640 -yres 360 -quickstart -noshellmap -multiInstance -noFPSLimit
+#     -map "Maps\Alpine Assault\Alpine Assault.map" -autoskirmish 2 -takeover
+#     -side 0 FactionChina -side 1 FactionAmerica -seed 1 -maxframes 2400
+#     -scenario rallyreplay -control 8797 -logPrefix rallyrec_
+#   then over the socket, once in the match:  pick ChinaBarracks,  rallyin 1000 1060
+#
+# Slot 0 is the local seat, so no -observer.  Drawn and paced, so the socket's two commands land
+# before the first Tank Hunter is out (produce at 300 is 10 s in).
+
+30    spawn         0  ChinaBarracks            1  900 770
+30    spawn         0  ChinaBunker              1  1000 1060
+300   produce       0  ChinaBarracks            ChinaInfantryTankHunter 7
+3400  tally         0  ChinaInfantryTankHunter  7
+3400  tallyinside   0  ChinaInfantryTankHunter  5

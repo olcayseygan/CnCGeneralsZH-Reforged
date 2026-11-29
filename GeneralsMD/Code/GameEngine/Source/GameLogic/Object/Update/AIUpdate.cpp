@@ -414,6 +414,8 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_moveOutOfWay2 = INVALID_ID;
 	m_exitProductionRallyPoint.zero();
 	m_hasExitProductionRallyPoint = FALSE;
+	m_exitProductionRallyTarget = INVALID_ID;
+	m_exitProductionRallyEntered = FALSE;
 	m_salvageReturnPosition.zero();
 	m_hasSalvageReturnPosition = FALSE;
 	m_tunnelTripGoal.zero();
@@ -1363,6 +1365,32 @@ UpdateSleepTime AIUpdateInterface::update( void )
 	// reason to stop for what it meets, so it takes the plain move instead.  isAbleToAttack alone
 	// does not say that: a dozer or a GLA worker carries a mine disarming weapon and an ambulance a
 	// hazard cleanup one, and both count as weapons there.
+	//
+	// A rally point set on a building or transport (issue #299) goes in instead, with a player's enter
+	// and the checks it makes: the side, the seats, what the player last saw of it.  The point is held
+	// after that enter, so a unit turned away at the door (full by then, taken, dead) still walks to
+	// it, and one that got in drops it on its next idle.
+	if (m_hasExitProductionRallyPoint && m_exitProductionRallyEntered && getAIStateType() == AI_IDLE)
+	{
+		m_exitProductionRallyEntered = FALSE;
+		if (getObject()->getContainedBy() != NULL)
+			m_hasExitProductionRallyPoint = FALSE;
+	}
+	if (m_hasExitProductionRallyPoint && getAIStateType() == AI_IDLE && m_exitProductionRallyTarget != INVALID_ID)
+	{
+		Object *rallyTarget = TheGameLogic->findObjectByID( m_exitProductionRallyTarget );
+		m_exitProductionRallyTarget = INVALID_ID;
+		if (rallyTarget != NULL && TheActionManager->canEnterObject( getObject(), rallyTarget, CMD_FROM_PLAYER, CHECK_CAPACITY ))
+		{
+			const Coord3D rallyPoint = m_exitProductionRallyPoint;
+			aiEnter( rallyTarget, CMD_FROM_PLAYER );
+			// the enter cleared it (aiDoCommand); a later order from anybody clears it again
+			m_exitProductionRallyPoint = rallyPoint;
+			m_hasExitProductionRallyPoint = TRUE;
+			m_exitProductionRallyEntered = TRUE;
+			stRet = STATE_CONTINUE;
+		}
+	}
 	if (m_hasExitProductionRallyPoint && getAIStateType() == AI_IDLE)
 	{
 		Coord3D rallyPoint = m_exitProductionRallyPoint;
@@ -5683,10 +5711,12 @@ void AIUpdateInterface::privateFollowPathAppend( const Coord3D *pos, CommandSour
  * Remember the rally point of the producer that just built us.  The exit path is only the step out
  * of the door; update() turns this into an attack move once that step is done.
  */
-void AIUpdateInterface::friend_setExitProductionRallyPoint( const Coord3D *pos )
+void AIUpdateInterface::friend_setExitProductionRallyPoint( const Coord3D *pos, ObjectID enterTarget )
 {
 	m_exitProductionRallyPoint = *pos;
 	m_hasExitProductionRallyPoint = TRUE;
+	m_exitProductionRallyTarget = enterTarget;
+	m_exitProductionRallyEntered = FALSE;
 }
 
 //----------------------------------------------------------------------------------------
@@ -8071,7 +8101,8 @@ void AIUpdateInterface::crc( Xfer *x )
 	* 23: the stuck ladder's state, the closest-path retry flag and the compact group goal
 	* 24: the crowd scan kept between looks
 	* 25: the last path's frame, the blocked state, the bump cap, the goal path index, the crowd
-	*     filters and the route's band, none of them in the CRC (see the version line) */
+	*     filters and the route's band, none of them in the CRC (see the version line)
+	* 26: the building or transport the production rally point sends the unit into, not in the CRC either */
 // ------------------------------------------------------------------------------------------------
 void AIUpdateInterface::xfer( Xfer *xfer )
 {
@@ -8079,7 +8110,7 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 	/* crc() runs this same function, so every byte written here is also the object's CRC, and a new
 		 field would split the CRC from every replay and pin recorded before it.  The CRC therefore sees
 		 version 24 and none of what 25 adds, which is movement state the CRC'd positions already follow. */
-  const XferVersion currentVersion = ( xfer->getXferMode() == XFER_CRC ) ? 24 : 25;
+  const XferVersion currentVersion = ( xfer->getXferMode() == XFER_CRC ) ? 24 : 26;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
  
@@ -8527,6 +8558,13 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 		}
 		if (hasCorridor)
 			m_corridor->xferSamples(xfer);
+	}
+
+	if (version >= 26)
+	{
+		// a save made on the exit path, or on the walk to the building, owes the unit its way in
+		xfer->xferObjectID(&m_exitProductionRallyTarget);
+		xfer->xferBool(&m_exitProductionRallyEntered);
 	}
 
 }  // end xfer

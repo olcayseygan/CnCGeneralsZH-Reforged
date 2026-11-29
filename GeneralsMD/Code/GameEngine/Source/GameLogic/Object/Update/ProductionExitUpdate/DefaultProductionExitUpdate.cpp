@@ -51,6 +51,7 @@ DefaultProductionExitUpdate::DefaultProductionExitUpdate( Thing *thing, const Mo
 	// Initialization missing and needed
 
 	m_rallyPoint.zero();
+	m_rallyTargetID = INVALID_ID;
 
 	//
 
@@ -114,8 +115,9 @@ void DefaultProductionExitUpdate::exitObjectViaDoor( Object *newObj, ExitDoorTyp
 			// the rally point is not a leg of the exit path any more - the unit attack moves there
 			// once it is out the door, so it fights what it meets on the way instead of walking past it
 			//
-			if (TheAI->pathfinder()->adjustDestination(newObj, ai->getLocomotorSet(), &tmp))
-				ai->friend_setExitProductionRallyPoint( &tmp );
+			// a building's middle may have no free cell near enough; the enter needs none
+			if (TheAI->pathfinder()->adjustDestination(newObj, ai->getLocomotorSet(), &tmp) || m_rallyTargetID != INVALID_ID)
+				ai->friend_setExitProductionRallyPoint( &tmp, m_rallyTargetID );
 		}
 		if (ai) {
 			ai->aiFollowExitProductionPath( &exitPath, creationObject, CMD_FROM_AI );
@@ -192,13 +194,14 @@ void DefaultProductionExitUpdate::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: the building or transport the rally point sends units into (not in the CRC, which crc() keeps out) */
 // ------------------------------------------------------------------------------------------------
 void DefaultProductionExitUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -210,6 +213,9 @@ void DefaultProductionExitUpdate::xfer( Xfer *xfer )
 
 	// rally point exists
 	xfer->xferBool( &m_rallyPointExists );
+
+	if( version >= 2 )
+		xfer->xferObjectID( &m_rallyTargetID );
 
 }  // end xfer
 

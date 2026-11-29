@@ -1,0 +1,18 @@
+# Issue #299: a Barracks' rally point put in a Bunker sends what it trains into the Bunker.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -map "Maps\Alpine Assault\Alpine Assault.map" -autoskirmish 2 -takeover
+#     -side 0 FactionChina -side 1 FactionAmerica -seed 1 -maxframes 3000
+#     -scenario rallygarrison -logPrefix rallygarrison_
+#
+# Seven Tank Hunters come out of a Barracks whose rally point is the Bunker.  The Bunker has five
+# seats: five go in, and the two it turns away stand at the rally point beside it.  Without the
+# feature the click is a plain rally point, all seven stand outside and the 0 inside fails.
+# Read the two HEADLESS EXPECT lines at 2900.
+
+30    spawn         0  ChinaBarracks            1  900 770
+30    spawn         0  ChinaBunker              1  1000 1060
+60    clickrally    0  ChinaBarracks            0  ChinaBunker
+61    produce       0  ChinaBarracks            ChinaInfantryTankHunter 7
+2900  tally         0  ChinaInfantryTankHunter  7
+2900  tallyinside   0  ChinaInfantryTankHunter  5

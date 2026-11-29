@@ -777,7 +777,7 @@ public:
 	inline void friend_setCurrentGoalPathIndex( Int index ) { m_nextGoalPathIndex = index; }
 
 	// this is intended for use ONLY by the production exit modules.
-	void friend_setExitProductionRallyPoint( const Coord3D *pos );
+	void friend_setExitProductionRallyPoint( const Coord3D *pos, ObjectID enterTarget = INVALID_ID );
 	void friend_dropOrdersAfterExit() { m_hasExitProductionRallyPoint = FALSE; m_ordersAfterExit.clear(); }	///< a newer order replaces the rally point and the held ones
 
 	// this is intended for use ONLY by the salvage collection pass in GameLogic.
@@ -1007,6 +1007,8 @@ private:
 	ObjectID		m_moveOutOfWay2;
 	Coord3D			m_exitProductionRallyPoint;	///< Rally point to attack-move to once we are clear of the producer that just built us.
 	Bool				m_hasExitProductionRallyPoint;	///< True while m_exitProductionRallyPoint is still waiting to be ordered.
+	ObjectID		m_exitProductionRallyTarget;	///< The building or transport at that rally point to get into instead, if it takes us; INVALID_ID for none.
+	Bool				m_exitProductionRallyEntered;	///< That enter was given; the rally point is held only for a unit turned away at the door.
 	mutable std::vector<AICommandParmsStorage> m_ordersAfterExit;	///< Player orders given while still on the exit path, carried out in order once off it.
 	Coord3D			m_salvageReturnPosition;		///< Where we stood when we were sent to fetch a salvage crate.
 	Bool				m_hasSalvageReturnPosition;	///< True while the walk back to m_salvageReturnPosition is still owed.

@@ -261,7 +261,7 @@ static void doMoveTo( Object *obj, const Coord3D *pos )
 
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
-static void doSetRallyPoint( Object *obj, const Coord3D& pos )
+static void doSetRallyPoint( Object *obj, const Coord3D& pos, Object *enterTarget = NULL )
 {
 	Bool isLocalPlayer = obj->isLocallyControlled();
 
@@ -281,7 +281,9 @@ static void doSetRallyPoint( Object *obj, const Coord3D& pos )
 	NameKeyType key = NAMEKEY( "BasicHumanLocomotor" );
 	LocomotorSet locomotorSet;
 	locomotorSet.addLocomotor( TheLocomotorStore->findLocomotorTemplate( key ) );
-	if( TheAI->pathfinder()->clientSafeQuickDoesPathExist( locomotorSet, obj->getPosition(), &pos ) == FALSE )
+	// A building's middle is inside its footprint, where no path ends; each unit's own door check
+	// answers for a rally point set on one, when it comes out.
+	if( enterTarget == NULL && TheAI->pathfinder()->clientSafeQuickDoesPathExist( locomotorSet, obj->getPosition(), &pos ) == FALSE )
 	{
 
 		// user feedback
@@ -329,8 +331,10 @@ static void doSetRallyPoint( Object *obj, const Coord3D& pos )
 	ExitInterface *exitInterface = obj->getObjectExitInterface();
 	if( exitInterface )
 	{
-		// set the rally point
+		// set the rally point, and what stands on it to get into (setRallyPoint forgets the last one)
 		exitInterface->setRallyPoint( &pos );
+		if( enterTarget )
+			exitInterface->setRallyPointTarget( enterTarget->getID() );
 
 	}
 
@@ -949,7 +953,20 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			// checks it - without it a doctored client could set rally points on enemy factories.
 			if (obj && obj->getControllingPlayer() == thisPlayer)
 			{
-				doSetRallyPoint( obj, dest );
+				// A third argument (issue #299, after v4.x) names a building or transport to send what
+				// comes out into; an older message, a replay's included, has two.  The rally point is then
+				// where the logic has it, not where the message says, and whether each unit may get in is
+				// asked when it comes out.
+				Object *enterTarget = NULL;
+				if (msg->getArgumentCount() >= 3 && msg->getArgumentDataType( 2 ) == ARGUMENTDATATYPE_OBJECTID)
+				{
+					enterTarget = TheGameLogic->findObjectByID( msg->getArgument( 2 )->objectID );
+					if (enterTarget == NULL || enterTarget == obj || enterTarget->getContain() == NULL || enterTarget->isEffectivelyDead())
+						enterTarget = NULL;
+					else
+						dest = *enterTarget->getPosition();
+				}
+				doSetRallyPoint( obj, dest, enterTarget );
 			}
 
 			break;

@@ -1823,6 +1823,26 @@ GameMessage::Type CommandTranslator::evaluateForceAttack(Drawable *draw, const C
 }
 
 // ------------------------------------------------------------------------------------------------
+/** A thing a factory's rally point can be put in (issue #299): a building men garrison, a tunnel, a
+	* bunker or a transport, not an enemy's as the local player last saw it.  Only what the click
+	* sends hangs on this; the logic asks every unit that comes out whether it may get in. */
+// ------------------------------------------------------------------------------------------------
+static Bool isRallyEnterTarget( const Object *obj )
+{
+	const ContainModuleInterface *contain = obj->getContain();
+	if( contain == NULL || obj->isEffectivelyDead() || contain->isHealContain() )
+		return FALSE;
+	if( !contain->isGarrisonable() && !contain->isTunnelContain()
+			&& !obj->isKindOf( KINDOF_STRUCTURE ) && !obj->isKindOf( KINDOF_TRANSPORT ) )
+		return FALSE;
+
+	const Player *localPlayer = ThePlayerList->getLocalPlayer();
+	const ObjectSeenState *seen = obj->getSeenStateFor( localPlayer->getPlayerIndex() );
+	const Team *seenTeam = seen ? TheTeamFactory->findTeamByID( seen->teamID ) : NULL;
+	return localPlayer->getRelationship( seenTeam ? seenTeam : obj->getTeam() ) != ENEMIES;
+}
+
+// ------------------------------------------------------------------------------------------------
 /** This method and the order of operations in the check here, determine what command would
 	* actually happen (if type parameter == DO_COMMAND) if the user clicked on the drawable
 	* 'draw'.  If type == DO_HINT, then the user hasn't actually clicked, but has moused over
@@ -2663,6 +2683,35 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 			{
 				GameMessage *newMsg = TheMessageStream->appendMessage( msgType );
 				newMsg->appendObjectIDArgument( (*it)->getObject()->getID() );
+			}
+		}
+		// ********************************************************************************************
+		// A factory's rally point put in a building or transport: the flag goes on it, and what comes
+		// out walks there and gets in, or stands by it when it cannot (issue #299).  The message carries
+		// the thing's id after the point; the logic takes the point from the thing.
+		else if( draw && obj && !draw->isSelected() && isRallyEnterTarget( obj )
+						 && TheInGameUI->canSelectedObjectsDoAction( InGameUI::ACTIONTYPE_SET_RALLY_POINT, NULL, InGameUI::SELECTION_ALL, FALSE ) )
+		{
+			msgType = GameMessage::MSG_SET_RALLY_POINT;
+
+			if( type == DO_COMMAND )
+			{
+				const DrawableList *allSelectedDrawables = TheInGameUI->getAllSelectedDrawables();
+				for( DrawableList::const_iterator it = allSelectedDrawables->begin(); it != allSelectedDrawables->end(); ++it )
+				{
+					if( (*it)->getObject() == NULL )
+						continue;
+					GameMessage *newMsg = TheMessageStream->appendMessage( msgType );
+					newMsg->appendObjectIDArgument( (*it)->getObject()->getID() );
+					newMsg->appendLocationArgument( *obj->getPosition() );
+					newMsg->appendObjectIDArgument( obj->getID() );
+				}
+			}
+			else if( type == DO_HINT )
+			{
+				msgType = GameMessage::MSG_SET_RALLY_POINT_HINT;
+				hintMessage = TheMessageStream->appendMessage( msgType );
+				hintMessage->appendLocationArgument( *obj->getPosition() );
 			}
 		}
 		// ********************************************************************************************

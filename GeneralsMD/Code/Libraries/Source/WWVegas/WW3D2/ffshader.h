@@ -1053,14 +1053,18 @@ inline float CombinerShader_Pack_Stealth(int height, int front, bool paint, floa
 	"   has almost no edge facing away from the eye, and with the beat on the rim alone it only turned tan.\n" \
 	"   An enemy's cloak (four more in y) has no glass: the paint leaves along the front, a shimmer runs\n" \
 	"   on its band, and behind it the pixel is clipped, so fade 1 is nothing at all; coming out of\n" \
-	"   hiding it grows back in from nothing the same way. */\n" \
+	"   hiding it grows back in from nothing the same way.  An own or allied building (eight more in\n" \
+	"   y, taken off first) keeps a stronger ghost: at a unit's third a base under Camo Netting read\n" \
+	"   as empty sand to its own player, and read as four more it was an enemy's, clipped to nothing. */\n" \
 	"float4 effect_cloak(float4 current, float4 position)\n" \
 	"{\n" \
 	"    float3 world; float3 surface; float facing;\n" \
 	"    effect_surface(position, world, surface, facing);\n" \
 	"    float t = DrawEffectParameters.x;\n" \
-	"    float enemy = step(3.5, DrawEffectParameters.y);\n" \
-	"    float strength = DrawEffectParameters.y - 4.0 * enemy;\n" \
+	"    float building = step(7.5, DrawEffectParameters.y);\n" \
+	"    float strength = DrawEffectParameters.y - 8.0 * building;\n" \
+	"    float enemy = step(3.5, strength);\n" \
+	"    strength -= 4.0 * enemy;\n" \
 	"    float own_alpha = step(1.5, strength);\n" \
 	"    float detected = strength - 2.0 * own_alpha;\n" \
 	"    float fade; float paint; float look; float height;\n" \
@@ -1102,7 +1106,7 @@ inline float CombinerShader_Pack_Stealth(int height, int front, bool paint, floa
 	"    float ghost = paint * saturate(glass_on);\n" \
 	"    float shimmer = 0.5 + 0.5 * sin(world.z * 0.35 - t * 2.4);\n" \
 	"    float3 ghost_rgb = lerp(grey.xxx, current.rgb, 0.45) * float3(0.86, 0.95, 1.08);\n" \
-	"    glass = lerp(glass, ghost_rgb, ghost * (0.34 + 0.08 * shimmer));\n" \
+	"    glass = lerp(glass, ghost_rgb, ghost * (lerp(0.34, 0.6, building) + 0.08 * shimmer));\n" \
 	"    glass += ghost * (rim * 0.55 + 0.05 * shimmer) * float3(0.70, 0.84, 0.95);\n" \
 	"    float found = saturate(detected);\n" \
 	"    float beat = 0.55 + 0.45 * sin(t * 6.0);\n" \

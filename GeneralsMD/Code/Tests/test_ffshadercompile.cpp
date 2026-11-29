@@ -364,6 +364,11 @@ TEST(ffshadercompile_each_draw_effect_compiles_on_d3d11_and_sdl)
 			if (effect == DRAW_EFFECT_CLOAK) {
 				// fade 0 must be the unit's own paint, or cloak-in pops to glass: both mixes start at it
 				CHECK(eleven.find("glass = lerp(lerp(current.rgb, veil, going * saturate(2.0 * glass_on)), glass,") != std::string::npos);
+				// an own building's eight (chooseDrawEffect) comes off before the enemy's four is read,
+				// or Camo Netting clips the owner's own base to nothing
+				const size_t building = eleven.find("float building = step(7.5, DrawEffectParameters.y);");
+				CHECK(building != std::string::npos);
+				CHECK(building < eleven.find("float enemy = step(3.5, strength);"));
 			}
 			if (effect == DRAW_EFFECT_CLOAK || effect == DRAW_EFFECT_REVEALED) {
 				// both stealth looks fade by the shared front, not by a mix

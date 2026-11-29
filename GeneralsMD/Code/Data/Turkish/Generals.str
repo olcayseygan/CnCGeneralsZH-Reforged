@@ -19116,11 +19116,7 @@ GUI:RandomMapTeamLayout
 END
 
 GUI:RandomMapAod
-"Art of Defense (Geliştiriliyor)"
-END
-
-GUI:RandomMapAodShort
-"Art of Defense (Yapımda)"
+"Art of Defense"
 END
 
 GUI:AodLives
@@ -22498,7 +22494,7 @@ GUI:GameModeAod
 END
 
 GUI:AodVersion
-"YAPIMDA"
+"v1.0"
 END
 
 GUI:GameModeAodFact

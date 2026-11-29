@@ -21983,11 +21983,7 @@ GUI:RandomMapAnyTemplate
 END
 
 GUI:RandomMapAod
-"Art of Defense (у розробці)"
-END
-
-GUI:RandomMapAodShort
-"Art of Defense (у розр.)"
+"Art of Defense"
 END
 
 GUI:RandomMapSize

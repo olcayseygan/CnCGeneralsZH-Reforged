@@ -1233,7 +1233,7 @@ static void drawModeCard( GameWindow *window, WinInstanceData *instData )
 	const Bool aod = window != NULL && window == buttonModeAod;
 	const Int card = strike ? 0 : aod ? 2 : 1;
 	const Int mode = strike ? HOST_MODE_DIRECT_STRIKE : aod ? HOST_MODE_AOD : HOST_MODE_APOCALYPSE;
-	// the card's words: Art of Defense's tag says Work in Progress where the others say their version
+	// the card's words: the name, its version tag, the fact line
 	static const char *const keys[ 3 ][ 3 ] = {
 		{ "GUI:GameModeDirectStrike", "GUI:DirectStrikeVersion", "GUI:GameModeDirectStrikeFact" },
 		{ "GUI:GameModeApocalypse", "GUI:ApocalypseVersion", "GUI:GameModeApocalypseFact" },

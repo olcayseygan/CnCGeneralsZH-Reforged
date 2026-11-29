@@ -807,11 +807,10 @@ static Bool generatedMapDisplayName( const MapCache& cache, const AsciiString& f
 		displayName = TheGameText->fetch( "GUI:DirectStrikeMap" );
 		return TRUE;
 	}
-	// nor an Art of Defense map, which the mode names with its Work in Progress mark, short: the room's map
-	// panel has three lines of a narrow column for it
+	// nor an Art of Defense map, which the mode names
 	if (IsAodMap( fname ))
 	{
-		displayName = TheGameText->fetch( "GUI:RandomMapAodShort" );
+		displayName = TheGameText->fetch( "GUI:RandomMapAod" );
 		return TRUE;
 	}
 

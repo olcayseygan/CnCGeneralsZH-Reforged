@@ -225,7 +225,7 @@ static UnicodeString roomMapName( const AsciiString &map )
 	else if (IsApocalypseMap(map))
 		mapName = ModeNameWithVersion("GUI:ApocalypseLower", "GUI:ApocalypseVersion");
 	else if (IsAodMap(map))
-		mapName = TheGameText->fetch("GUI:RandomMapAod");
+		mapName = ModeNameWithVersion("GUI:RandomMapAod", "GUI:AodVersion");
 	else if (md)
 		mapName = md->m_displayName;
 	else
@@ -745,7 +745,7 @@ UnicodeString LobbyModeName( Int mode )
 	if (mode == HOST_MODE_APOCALYPSE)
 		return ModeNameWithVersion( "GUI:ApocalypseLower", "GUI:ApocalypseVersion" );
 	if (mode == HOST_MODE_AOD)
-		return TheGameText->fetch( "GUI:RandomMapAodShort" );	// "Art of Defense (WIP)"
+		return ModeNameWithVersion( "GUI:RandomMapAod", "GUI:AodVersion" );
 	return TheGameText->fetch( "GUI:LobbyModeClassic" );
 }
 

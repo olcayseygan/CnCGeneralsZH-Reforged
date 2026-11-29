@@ -20251,11 +20251,7 @@ GUI:RandomMapAnyTemplate
 END
 
 GUI:RandomMapAod
-"Art of Defense (in Arbeit)"
-END
-
-GUI:RandomMapAodShort
-"Art of Defense (in Arbeit)"
+"Art of Defense"
 END
 
 GUI:RandomMapSize

@@ -1127,7 +1127,7 @@ static void setRoomTitle( void )
 		text.concat(u" - ");
 		text.concat(s_directStrike ? ModeNameWithVersion("GUI:DirectStrikeLower", "GUI:DirectStrikeVersion")
 			: s_apocalypse ? ModeNameWithVersion("GUI:ApocalypseLower", "GUI:ApocalypseVersion")
-			: TheGameText->fetch("GUI:RandomMapAod"));
+			: ModeNameWithVersion("GUI:RandomMapAod", "GUI:AodVersion"));
 	}
 	GadgetStaticTextSetText(title, text);
 }
@@ -1376,7 +1376,7 @@ void WOLDisplayGameOptions( void )
 	else if (IsAodMap(theGame->getMap()))
 	{
 		// nor for an Art of Defense one
-		GadgetStaticTextSetText(textEntryMapDisplay, TheGameText->fetch("GUI:RandomMapAodShort"));
+		GadgetStaticTextSetText(textEntryMapDisplay, ModeNameWithVersion("GUI:RandomMapAod", "GUI:AodVersion"));
 	}
 	else if (md && localSlot && localSlot->hasMap())
 	{

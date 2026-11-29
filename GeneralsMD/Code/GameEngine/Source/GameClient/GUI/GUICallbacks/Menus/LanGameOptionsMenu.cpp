@@ -967,7 +967,7 @@ static void setLanRoomTitle( void )
 	GameWindow *title = TheWindowManager->winGetWindowFromId( parentLanGameOptions, NAMEKEY( "LanGameOptionsMenu.wnd:StaticTextTitle" ) );
 	if ( title )
 		GadgetStaticTextSetText( title, s_apocalypse ? ModeNameWithVersion( "GUI:Apocalypse", "GUI:ApocalypseVersion" )
-			: s_aod ? TheGameText->fetch( "GUI:RandomMapAod" ) : TheGameText->fetch( "GUI:RoomLanGame" ) );
+			: s_aod ? ModeNameWithVersion( "GUI:RandomMapAod", "GUI:AodVersion" ) : TheGameText->fetch( "GUI:RoomLanGame" ) );
 }
 
 void lanUpdateSlotList( void )
@@ -1411,7 +1411,7 @@ void updateGameOptions( void )
 		else if (IsAodMap(TheLAN->GetMyGame()->getMap()))
 		{
 			// nor for an Art of Defense one
-			mapDisplayName = TheGameText->fetch("GUI:RandomMapAodShort");
+			mapDisplayName = ModeNameWithVersion("GUI:RandomMapAod", "GUI:AodVersion");
 		}
 		else if (mapData && localSlot && localSlot->hasMap())
 		{

@@ -1818,7 +1818,7 @@ void InitSkirmishGameGadgets( void )
 	// with it, where the room says Skirmish
 	if ( GameWindow *title = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, NAMEKEY( "SkirmishGameOptionsMenu.wnd:StaticTextTitle" ) ) )
 		GadgetStaticTextSetText( title, skirmishApocalypse ? ModeNameWithVersion( "GUI:Apocalypse", "GUI:ApocalypseVersion" )
-			: skirmishAod ? TheGameText->fetch( "GUI:RandomMapAod" ) : TheGameText->fetch( "GUI:Skirmish" ) );	// "Art of Defense (Work in Progress)"
+			: skirmishAod ? ModeNameWithVersion( "GUI:RandomMapAod", "GUI:AodVersion" ) : TheGameText->fetch( "GUI:Skirmish" ) );
 	if ( buttonSelectMap )
 	{
 		buttonSelectMap->winEnable( !skirmishApocalypse && !skirmishAod );

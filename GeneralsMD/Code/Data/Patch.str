@@ -4498,11 +4498,7 @@ GUI:RandomMapTeamLayout
 END
 
 GUI:RandomMapAod
-"Art of Defense (Work in Progress)"
-END
-
-GUI:RandomMapAodShort
-"Art of Defense (WIP)"
+"Art of Defense"
 END
 
 GUI:AodLives
@@ -8283,7 +8279,7 @@ GUI:GameModeAod
 END
 
 GUI:AodVersion
-"WIP"
+"v1.0"
 END
 
 GUI:GameModeAodFact

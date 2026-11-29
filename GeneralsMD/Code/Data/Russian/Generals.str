@@ -22179,11 +22179,7 @@ GUI:RandomMapAnyTemplate
 END
 
 GUI:RandomMapAod
-"Art of Defense (в разработке)"
-END
-
-GUI:RandomMapAodShort
-"Art of Defense (в разр.)"
+"Art of Defense"
 END
 
 GUI:RandomMapSize

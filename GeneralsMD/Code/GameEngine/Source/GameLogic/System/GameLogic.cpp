@@ -1937,6 +1937,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 		// if there are no other teams (happens for debugging) don't end the game immediately
 		Int numTeams = 0; // this can be higher than expected, but is accurate for determining 0, 1, 2+
 		Int lastTeam = -1;
+		Int seated = 0;
 		if (game)
 		{
 			for (int i=0; i<MAX_SLOTS; ++i)
@@ -1944,6 +1945,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 				const GameSlot *slot = game->getConstSlot(i);
 				if (slot->isOccupied() && slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER)
 				{
+					++seated;
 					if (slot->getTeamNumber() == -1 || slot->getTeamNumber() != lastTeam)
 					{
 						++numTeams;
@@ -1955,8 +1957,11 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 
 		/* An Apocalypse map wants them on one team too: its seats are one alliance against the dead, and
 			 without these scripts the last seat falling brought no end window, timer or score screen.  The
-			 director is not awake yet, so its marker decides, as for the day and night latch below. */
-		if (numTeams > 1 || TheTerrainLogic->getWaypointByName( "Apocalypse_Centre" ) != NULL)
+			 director is not awake yet, so its marker decides, as for the day and night latch below.  An Art of
+			 Defense room puts every seat on one team (FitAodRoom), and two or more seats take the scripts as they
+			 did with no team each; a seat alone goes without, as before. */
+		const Bool aodMap = TheTerrainLogic->getTriggerAreaByName( "AOD_Exit" ) != NULL;
+		if (numTeams > 1 || TheTerrainLogic->getWaypointByName( "Apocalypse_Centre" ) != NULL || (aodMap && seated > 1))
 		{
 			// add in the multiplayer victory/defeat scripts
 			DEBUG_LOG(("startNewGame: the multiplayer victory and defeat scripts go in (%d lobby teams)\n", numTeams));

@@ -8166,6 +8166,10 @@ GUI:RoomNoTeamYet
 "NO TEAM YET"
 END
 
+GUI:RoomAodTeam
+"ONE TEAM"
+END
+
 GUI:RoomSeatsAbove
 "%d SEATS ABOVE"
 END

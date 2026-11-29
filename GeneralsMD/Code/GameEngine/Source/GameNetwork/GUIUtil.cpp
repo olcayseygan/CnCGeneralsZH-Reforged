@@ -2084,6 +2084,18 @@ Bool FitAodRoom(GameInfo *game, Int seats)
 			slot->setStartPos(start);
 			changed = TRUE;
 		}
+		/* Every seat is one team at full health (the owner, 2026-11-29: "zaten herkes takım olacak"): the room shows no
+			 team or handicap box, so a saved slot list, a joiner's pick or an old options string carries none in. */
+		if (seated && slot->getTeamNumber() != AOD_ROOM_TEAM)
+		{
+			slot->setTeamNumber(AOD_ROOM_TEAM);
+			changed = TRUE;
+		}
+		if (seated && slot->getHandicap() != HANDICAP_FULL)
+		{
+			slot->setHandicap(HANDICAP_FULL);
+			changed = TRUE;
+		}
 	}
 	/* The rules the room hides (FitLobbyRoomMap) go to their plain values: the waves come on the director's clock,
 		 the map has no piles or tech, the seed picks the hour, and the director pays its own start money.  The
@@ -2180,9 +2192,9 @@ Int ApocalypseNewKindsOfNight(Int night, Int kinds[], Int most)
 	return count;
 }
 
-void ApocalypsePlanRoom(Int count, Int mostShown, LobbyRoomPlan &plan)
+void ApocalypsePlanRoom(Int count, Int mostShown, LobbyRoomPlan &plan, Int seats)
 {
-	count = max(0, min(min(count, (Int)APOCALYPSE_SEATS), mostShown));
+	count = max(0, min(min(count, seats), mostShown));
 	const LobbyRoomItem head = { TRUE, LOBBY_GROUP_ALONE, -1, count, 0, LOBBY_ROW_HEAD };
 	plan.items[0] = head;
 	plan.itemCount = 1;
@@ -3897,6 +3909,8 @@ namespace
 		UnicodeString name;
 		if (item.group >= 0)
 			name = roomCountText("GUI:RoomTeam", item.group + 1);
+		else if (IsAodMap(theRoomGame->getMap()))
+			name = TheGameText->fetch("GUI:RoomAodTeam");	// every seat plays together
 		else
 			name = TheGameText->fetch(item.group == LOBBY_GROUP_ALONE ? "GUI:RoomNoTeam" : "GUI:RoomNoTeamYet");
 		GameFont *label = UIStyle::menuFont(UIStyle::MENU_TEXT_LABEL, TRUE);
@@ -3921,6 +3935,7 @@ namespace
 	const Int ROW_PING_SIZE = 18;
 	const Int ROOM_PLAYER_LEFT = 152, ROOM_PLAYER_RIGHT = 444;
 	const Int ROOM_LEVEL_RIGHT = 292;	///< a computer's level; its personality from 8 after it to the cell's right
+	const Int AOD_ROW_COLOUR_LEFT = 912;	///< the Art of Defense row: army to 16 before it, colour from it to the row's right
 
 	/// a seat's row: its wash, the slot's number, the army's portrait or an open seat's empty frame
 	void drawRoomSeat(Int index, const LobbyRoomItem &item, Int top)
@@ -4522,10 +4537,14 @@ namespace
 		static const Int apocalypseHeadX[] = { ROOM_PLAYER_LEFT + 2, 462, 874, 1122, ROOM_COLUMN_LEFT + 2 };
 		// the Direct Strike room has no handicap column; its army and colour grow the same way
 		static const char *const directStrikeHeads[] = { "GUI:RoomPlayer", "GUI:RoomArmy", "GUI:RoomColour", "GUI:RoomTeamHead", "GUI:RoomMap" };
+		// the Art of Defense room has neither: one team at full health (FitAodRoom)
+		static const char *const aodHeads[] = { "GUI:RoomPlayer", "GUI:RoomArmy", "GUI:RoomColour", "GUI:RoomMap" };
+		static const Int aodHeadX[] = { ROOM_PLAYER_LEFT + 2, 462, AOD_ROW_COLOUR_LEFT + 2, ROOM_COLUMN_LEFT + 2 };
 		const Bool directStrike = roomDirectStrike();
-		const char *const *headKeys = apocalypse ? apocalypseHeads : directStrike ? directStrikeHeads : heads;
-		const Int *headAt = apocalypse || directStrike ? apocalypseHeadX : headX;
-		const Int headCount = apocalypse || directStrike ? (Int)ARRAY_SIZE(apocalypseHeads) : (Int)ARRAY_SIZE(heads);
+		const Bool aod = IsAodMap(theRoomGame->getMap());
+		const char *const *headKeys = aod ? aodHeads : apocalypse ? apocalypseHeads : directStrike ? directStrikeHeads : heads;
+		const Int *headAt = aod ? aodHeadX : apocalypse || directStrike ? apocalypseHeadX : headX;
+		const Int headCount = aod ? (Int)ARRAY_SIZE(aodHeads) : apocalypse || directStrike ? (Int)ARRAY_SIZE(apocalypseHeads) : (Int)ARRAY_SIZE(heads);
 		// a map picker over the seats has the seat column to itself
 		for (Int h = theSeatsUnderPicker ? headCount - 1 : 0; h < headCount; ++h)
 		{
@@ -4751,6 +4770,15 @@ namespace
 			roomPlace(w.handicap, 1120, boxTop, 1262, boxBottom);
 			return;
 		}
+		if (IsAodMap(theRoomGame->getMap()))
+		{
+			// no team and no handicap box: one team at full health (FitAodRoom); army and colour share the row
+			roomPlace(w.army, 460, boxTop, AOD_ROW_COLOUR_LEFT - 16, boxBottom);
+			roomPlace(w.colour, AOD_ROW_COLOUR_LEFT, boxTop, 1262, boxBottom);
+			roomPark(w.team);
+			roomPark(w.handicap);
+			return;
+		}
 		if (directStrike)
 		{
 			// no handicap: the mode never offered one; the team box reads the seat's team (directStrikeRoomParts)
@@ -4856,6 +4884,13 @@ namespace
 			ApocalypsePlanRoom(count, mostShown, theRoomPlan);
 			moved = -1;
 			placeApocalypseRoom();
+		}
+		else if (IsAodMap(theRoomGame->getMap()))
+		{
+			// one team (FitAodRoom): the seats in seat order under one head that counts the players seated
+			ApocalypsePlanRoom(count, mostShown, theRoomPlan, AOD_SEATS);
+			theRoomPlan.items[0].count = roomHumans(theRoomGame);
+			moved = -1;
 		}
 		else if (directStrike)
 		{

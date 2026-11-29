@@ -22381,6 +22381,10 @@ GUI:RoomNoTeamYet
 "TAKIM SEÇİLMEDİ"
 END
 
+GUI:RoomAodTeam
+"TEK TAKIM"
+END
+
 GUI:RoomSeatsAbove
 "%d YER YUKARIDA"
 END

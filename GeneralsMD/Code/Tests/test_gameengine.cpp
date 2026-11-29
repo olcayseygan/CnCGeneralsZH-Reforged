@@ -27439,6 +27439,35 @@ TEST(the_superweapon_rule_is_a_mode_with_one_exception)
 	TheWritableGlobalData = saved;
 }
 
+/* The Art of Defense room has no team or handicap box (the owner, 2026-11-29: everyone is one team).  A saved
+	 slot list or a joiner's old pick still carries both in, so the host's fit puts every seated player on the one
+	 team at full health, an empty seat left as it was. */
+TEST(aod_room_fit_puts_every_seat_on_one_team_at_full_health)
+{
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+
+	SkirmishGameInfo game;
+	game.init();
+	game.getSlot( 0 )->setState( SLOT_PLAYER, UnicodeString( u"Host" ) );
+	game.getSlot( 0 )->setTeamNumber( 2 );
+	game.getSlot( 0 )->setHandicap( 50 );
+	game.getSlot( 1 )->setState( SLOT_PLAYER, UnicodeString( u"Guest" ) );
+	game.getSlot( 1 )->setTeamNumber( -1 );
+	game.getSlot( 2 )->setTeamNumber( 3 );		// an empty seat (SLOT_OPEN's name needs TheGameText, which no test has)
+	CHECK( FitAodRoom( &game ) );
+	for( Int i = 0; i < 2; ++i )
+	{
+		CHECK_EQ( game.getConstSlot( i )->getTeamNumber(), (Int)AOD_ROOM_TEAM );
+		CHECK_EQ( game.getConstSlot( i )->getHandicap(), (Int)HANDICAP_FULL );
+	}
+	CHECK_EQ( game.getConstSlot( 2 )->getTeamNumber(), 3 );
+	CHECK( !FitAodRoom( &game ) );	// a fitted room reports no change, so the host sends nothing again
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
 #include "GameNetwork/LANAPI.h"
 
 /* The shortest name each human seat keeps in an options string built for the LAN budget. */

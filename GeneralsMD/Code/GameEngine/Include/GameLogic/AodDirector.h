@@ -138,6 +138,11 @@ struct AodLevelRules
 };
 /// A level clamped into the ladder: anything out of it reads as Easy.
 extern Int Aod_clampLevel( Int level );
+/* The level a game plays: its AL on an AOD map (IsAodMap, by name), Easy on any other.  The options string writes
+	 AL through this and the director reads it through this, so a host whose own game holds a room's level on a map
+	 with AOD content but no AOD name plays the Easy its joiners and its replay parse. */
+class GameInfo;
+extern Int Aod_levelOfGame( const GameInfo *game );
 extern const AodLevelRules &Aod_levelRules( Int level );
 
 /// One kind of wave unit: a retail template, what it costs a wave, the first wave it comes in.

@@ -29527,9 +29527,17 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	CHECK_EQ( host.getAodLevel(), (Int)AOD_LEVEL_EASY );
 	host.setAodLevel( AOD_LEVEL_HARD );
 	CHECK( strstr( GameInfoOptionsString( &host, mapPath, 0 ).str(), "AL=" ) == NULL );	// a classic map carries none
+	/* and plays none: a LAN or online host's own game holds the room's level on every map, so on a map with AOD
+		 content but no AOD name the director took Hard while joiners and the replay parsed Easy */
+	CHECK_EQ( Aod_levelOfGame( &host ), (Int)AOD_LEVEL_EASY );
+	CHECK( ParseAsciiStringToGameInfo( &guest, GameInfoOptionsString( &host, mapPath, 0 ) ) );
+	CHECK_EQ( Aod_levelOfGame( &guest ), Aod_levelOfGame( &host ) );
 	AsciiString aodInSaves = TheGameState->getSaveDirectory();
 	aodInSaves.concat( "rmg_v24_3_2p_456c_aod.map" );
 	host.setMap( aodInSaves );
+	CHECK_EQ( Aod_levelOfGame( &host ), (Int)AOD_LEVEL_HARD );	// an AOD map plays its level, and the guest the same
+	CHECK( ParseAsciiStringToGameInfo( &guest, GameInfoOptionsString( &host, AsciiString( "Save\\rmg_v24_3_2p_456c_aod\\rmg_v24_3_2p_456c_aod.map" ), 0 ) ) );
+	CHECK_EQ( Aod_levelOfGame( &guest ), (Int)AOD_LEVEL_HARD );
 	const AsciiString aodPath( "Save\\test\\rmg_v24_3_2p_456c_aod.map" );
 	const AsciiString aodHard = GameInfoOptionsString( &host, aodPath, 0 );
 	host.setAodLevel( AOD_LEVEL_EASY );

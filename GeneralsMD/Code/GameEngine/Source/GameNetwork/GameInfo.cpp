@@ -1545,9 +1545,9 @@ static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiSt
 	if (!game->getSupplyRegrow())
 		optionsString.concat("RG=0;");
 	concatOptionUnlessZero(optionsString, "MX", game->getDirectStrikeMixed() ? 1 : 0);
-	// Easy writes nothing, so an Art of Defense room on Easy sends the string it sent before the setting
-	if (IsAodMap(game->getMap()))
-		concatOptionUnlessZero(optionsString, "AL", Aod_clampLevel(game->getAodLevel()));
+	// Easy writes nothing, so an Art of Defense room on Easy sends the string it sent before the setting; off an
+	// AOD map the level reads Easy, the same call the director takes it through
+	concatOptionUnlessZero(optionsString, "AL", Aod_levelOfGame(game));
 	// the game speed only when the host moved it off his room kind's own (LAN 1.0x, a custom room 1.5x),
 	// so a room left alone sends the string it always sent.  Not "GS": a replay's header appends that
 	// key after the slot list and takes the last one off again.  Turbo's "TB" key is no longer written

@@ -49,6 +49,7 @@
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/Weapon.h"
 #include "GameNetwork/GameInfo.h"
+#include "GameNetwork/GUIUtil.h"
 
 static AodDirector theAodDirector;
 AodDirector *TheAodDirector = &theAodDirector;
@@ -105,6 +106,11 @@ static const AodLevelRules theLevels[ AOD_LEVEL_COUNT ] =
 Int Aod_clampLevel( Int level )
 {
 	return level >= 0 && level < AOD_LEVEL_COUNT ? level : AOD_LEVEL_EASY;
+}
+
+Int Aod_levelOfGame( const GameInfo *game )
+{
+	return game != NULL && IsAodMap( game->getMap() ) ? Aod_clampLevel( game->getAodLevel() ) : AOD_LEVEL_EASY;
 }
 
 const AodLevelRules &Aod_levelRules( Int level )
@@ -367,9 +373,10 @@ void AodDirector::newMap( Bool loadingSaveGame )
 		DEBUG_LOG(( "HEADLESS AOD: the reference defence plays every seat with %d%% of what it is paid\n", m_refPercent ));
 
 	/* The difficulty: the room's AL, from the options every machine agreed on (a replay's from its header), Easy
-		 without it; a load takes the save's (xfer) over this. */
+		 without it or off an AOD-named map, the writer's own gate (Aod_levelOfGame); a load takes the save's (xfer)
+		 over this. */
 	if( !loadingSaveGame && TheGameInfo != NULL )
-		m_level = Aod_clampLevel( TheGameInfo->getAodLevel() );
+		m_level = Aod_levelOfGame( TheGameInfo );
 	DEBUG_LOG(( "HEADLESS AOD LEVEL: %d\n", m_level ));
 
 	m_nextWaveFrame = TheGameLogic->getFrame() + AOD_FIRST_WAVE_SECONDS * gameSecond();

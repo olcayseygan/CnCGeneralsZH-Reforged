@@ -22,6 +22,12 @@ Two slim lines hang at the top middle of the screen in your side's own tray stee
 
 This is the prototype. Saves from before this change still load; the new mode needs this build on every machine.
 
+## Brutal to Insane work their supply piles
+
+An Insane computer beside two $30,000 piles ran two supply trucks a center, the same as Hard, and stopped buying at nine trucks however many centers it had; its one soldier taking oil derricks waited behind its scouts in the barracks queue and sometimes walked off to steal an enemy building first. Above Hard each center now wants more trucks the higher the level (a USA center three at Hard, five at Insane), a pile worth more than $15,000 counts double and may take a second supply center, a derrick near home comes before an enemy building unless the building is the shorter walk, and Insane sends a second soldier for the next derrick while the first takes the nearest. Insane against Hard on 80 generated maps, both seat orders: its trucks at their peak went from 12 to 21, it earned 83,400 in the first ten minutes where it earned 76,400, and it owned its second derrick about 1,600 frames sooner. On Tournament Desert it put up 6.6 supply centers where it put up 4.4 and earned 244,000 a match where it earned 226,000. It won 58 of the 76 decided games before and after: the extra money mostly sits in its bank, which is the next thing to fix. Easy, Medium and Hard play exactly as before.
+
+Replays with a Brutal, Vicious, Savage or Insane computer recorded before this change will not play back. Replays with Easy, Medium and Hard computers still do.
+
 ## Rally points into a garrison
 
 Put a factory's rally point on one of your bunkers, a building men can garrison, a tunnel or a transport, and what it trains walks over and gets in. Select the Barracks and click the building: the rally flag goes up on it and the line runs from the door to it. Seven Tank Hunters out of a Barracks rallied on a five-seat Bunker: five go in, and the two it turns away wait beside it instead of standing at the Barracks door. A unit that cannot get in, a tank at a garrison, a soldier at a building the enemy took or one already full, walks to the spot as it always did. The click works on your own and your allies' buildings and empty civilian ones, never on the enemy's. Replays of earlier matches still play; the new rally point needs this build on every machine.

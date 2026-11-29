@@ -1223,6 +1223,8 @@ static void populateRandomStartPosition( GameInfo *game )
 				DEBUG_LOG(("Start position %d moves from %d to %d, nearer its team %d\n", i, game->getConstSlot(i)->getStartPos(), spot[i], team[i]));
 				game->getSlot(i)->setStartPos(spot[i]);
 			}
+			if (spot[i] >= 0)
+				DEBUG_LOG(("Start spot: slot %d, team %d, start %d\n", i, team[i], spot[i]));
 		}
 	}
 

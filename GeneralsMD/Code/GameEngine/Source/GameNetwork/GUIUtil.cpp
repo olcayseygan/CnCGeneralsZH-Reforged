@@ -1379,6 +1379,51 @@ static Int roomRandomMapPlayers(const GameInfo *game)
 	return max((Int)RandomMapGenerator::MIN_PLAYERS, min((Int)RandomMapGenerator::MAX_PLAYERS, players));
 }
 
+// the type list's row for the symmetric team map; not a path, so no shipped map answers to it
+static const char *const theSymmetricRow = "*symmetric";
+enum { SYMMETRIC_TEAMS_MOST = 8, SYMMETRIC_PER_TEAM_MOST = 4 };
+
+/** The room's teams for a symmetric map: every team seated, a player on no team a team of his own, each as
+	big as the biggest. A room of one team or none is everybody apart. */
+static void roomTeamLayout(const GameInfo *game, Int *teams, Int *perTeam)
+{
+	Int count[MAX_SLOTS] = { 0 };
+	Int alone = 0, players = 0;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		const GameSlot *slot = game->getConstSlot(i);
+		if (slot == NULL || !slot->isOccupied() || slot->getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER)
+			continue;
+		++players;
+		const Int team = slot->getTeamNumber();
+		if (team >= 0 && team < MAX_SLOTS)
+			++count[team];
+		else
+			++alone;
+	}
+	*teams = alone;
+	*perTeam = 1;
+	for (Int t = 0; t < MAX_SLOTS; ++t)
+	{
+		if (count[t] > 0)
+		{
+			++*teams;
+			*perTeam = max(*perTeam, count[t]);
+		}
+	}
+	if (*teams < 2)
+	{
+		*teams = max(2, players);
+		*perTeam = 1;
+	}
+	if (*teams > SYMMETRIC_TEAMS_MOST)
+	{
+		*perTeam = max(*perTeam, (players + SYMMETRIC_TEAMS_MOST - 1) / SYMMETRIC_TEAMS_MOST);
+		*teams = SYMMETRIC_TEAMS_MOST;
+	}
+	*perTeam = min(*perTeam, (Int)SYMMETRIC_PER_TEAM_MOST);
+}
+
 static GameWindow *randomTabWindow(const char *name, Int index = -1)
 {
 	AsciiString fullName;
@@ -1447,8 +1492,19 @@ static void fillTemplateList(void)
 	Int selected = GadgetListBoxAddEntryText(theTemplateList, TheGameText->fetch("GUI:RandomMapAnyTemplate"), color, -1, column);
 	GadgetListBoxSetItemData(theTemplateList, (void *)(intptr_t)0, selected);
 	theTemplates.push_back(AsciiString::TheEmptyString);
-	// Art of Defense is no row here: it is a mode of its own, with its own button and room (SetAodMap)
+	// the symmetric team map, its teams the room's
 	Bool found = FALSE;
+	{
+		Int at = GadgetListBoxAddEntryText(theTemplateList, TheGameText->fetch("GUI:RandomMapSymmetric"), color, -1, column);
+		GadgetListBoxSetItemData(theTemplateList, (void *)(intptr_t)theTemplates.size(), at);
+		theTemplates.push_back(AsciiString(theSymmetricRow));
+		if (theRandomTemplate == theSymmetricRow)
+		{
+			selected = at;
+			found = TRUE;
+		}
+	}
+	// Art of Defense is no row here: it is a mode of its own, with its own button and room (SetAodMap)
 	for (size_t i = 0; i < rows.size(); ++i)
 	{
 		Int at = GadgetListBoxAddEntryText(theTemplateList, rows[i].name, color, -1, column);
@@ -1597,8 +1653,21 @@ static AsciiString stageRoomRandomMap(const GameInfo *game, Int size, const Asci
 	RandomMapSettings settings;
 	settings.m_seed = (Int)((Clock_Milliseconds() + 7919u * ++theRolls) & 0x7fffffff);
 	settings.m_numPlayers = players;
-	settings.m_playableCells = RandomMapGenerator::cellsFor((RandomMapSize)size, players, templatePath);
-	settings.m_template = templatePath;
+	if (templatePath == theSymmetricRow)
+	{
+		Int teams, perTeam;
+		roomTeamLayout(game, &teams, &perTeam);
+		AsciiString style;
+		style.format("sym%d", teams);
+		settings.m_style = RandomMapGenerator::styleNamed(style.str());
+		settings.m_numPlayers = teams * perTeam;
+		settings.m_playableCells = RandomMapGenerator::cellsForTeams((RandomMapSize)size, teams, perTeam);
+	}
+	else
+	{
+		settings.m_playableCells = RandomMapGenerator::cellsFor((RandomMapSize)size, players, templatePath);
+		settings.m_template = templatePath;
+	}
 	AsciiString map;
 	stageRandomMap(settings, map);
 	map.toLower();
@@ -1640,6 +1709,14 @@ Int RandomMapTabSize(void)
 Int RandomMapTabPlayers(void)
 {
 	return theRandomRoom ? roomRandomMapPlayers(theRandomRoom) : (Int)RandomMapGenerator::MIN_PLAYERS;
+}
+
+Bool RandomMapTabSymmetric(Int *teams, Int *perTeam)
+{
+	if (theRandomRoom == NULL || theRandomTemplate != theSymmetricRow)
+		return FALSE;
+	roomTeamLayout(theRandomRoom, teams, perTeam);
+	return TRUE;
 }
 
 GameWindow *RandomMapTabButton(Int which)
@@ -1725,14 +1802,24 @@ Bool FitRandomMapToRoom(GameInfo *game)
 	// the rooms ask every frame; a map and a count already answered cost a compare
 	static AsciiString theFittedMap;
 	static Int theFittedPlayers = 0;
-	const Int players = aod ? max(1, game->getNumNonObserverPlayers()) : roomRandomMapPlayers(game);
-	if (players == theFittedPlayers && game->getMap().compareNoCase(theFittedMap) == 0)
+	static Int theFittedTeams = 0;
+	Int players = aod ? max(1, game->getNumNonObserverPlayers()) : roomRandomMapPlayers(game);
+	// a symmetric team map follows the room's teams as well as its seats: a slice a team, a start a teammate
+	Int teams = 0;
+	if (!aod && generatedMapTeams(game->getMap()) > 0)
+	{
+		Int perTeam;
+		roomTeamLayout(game, &teams, &perTeam);
+		players = teams * perTeam;
+	}
+	if (players == theFittedPlayers && teams == theFittedTeams && game->getMap().compareNoCase(theFittedMap) == 0)
 		return opened;
 	theFittedMap = game->getMap();
 	theFittedPlayers = players;
+	theFittedTeams = teams;
 
 	AsciiString map;
-	if (!restageRandomMap(game->getMap(), players, map) || map.compareNoCase(game->getMap()) == 0)
+	if (!restageRandomMap(game->getMap(), players, map, teams) || map.compareNoCase(game->getMap()) == 0)
 		return opened;
 	map.toLower();
 	TheMapCache->updateCache();

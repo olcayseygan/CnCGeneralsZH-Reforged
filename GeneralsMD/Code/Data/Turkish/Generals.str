@@ -19107,6 +19107,14 @@ GUI:RandomMapAnyTemplate
 "Sürpriz yap"
 END
 
+GUI:RandomMapSymmetric
+"Simetrik"
+END
+
+GUI:RandomMapTeamLayout
+"%d takım, %d kişilik"
+END
+
 GUI:RandomMapAod
 "Art of Defense (Geliştiriliyor)"
 END

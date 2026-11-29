@@ -840,8 +840,26 @@ static const Int RMG_STYLE_APOCALYPSE = RMG_STYLE_COUNT + 2;
 	six seats; the seed picks the look, one or two lanes from the west edge to the east and how they wind. */
 static const Int RMG_STYLE_AOD = RMG_STYLE_COUNT + 3;
 
+/** The symmetric team map (RMGLayout::buildSymmetric), seven styles past those, one a team count: "-randommap
+	<seed> <players> [size] sym3" is three teams, the players shared out among them. Each team has a slice of
+	the map, the slices one shape turned round the middle; the name carries the count, so a room whose teams
+	change makes the map again under another name. */
+#define RMG_SYM_TEAMS_LEAST		2
+#define RMG_SYM_TEAMS_MOST		8
+#define RMG_SYM_PER_TEAM_MOST	4
+static const Int RMG_STYLE_SYM_FIRST = RMG_STYLE_COUNT + 4;
+static const Int RMG_STYLE_SYM_LAST = RMG_STYLE_SYM_FIRST + RMG_SYM_TEAMS_MOST - RMG_SYM_TEAMS_LEAST;
+static const Int RMG_STYLE_LAST = RMG_STYLE_SYM_LAST;
+
+static Bool rmgIsSymmetric( Int style ) { return style >= RMG_STYLE_SYM_FIRST && style <= RMG_STYLE_SYM_LAST; }
+static Int rmgSymTeams( Int style ) { return style - RMG_STYLE_SYM_FIRST + RMG_SYM_TEAMS_LEAST; }
+
 static const char *rmgStyleName( Int style )
 {
+	static const char *const theSymNames[RMG_SYM_TEAMS_MOST - RMG_SYM_TEAMS_LEAST + 1] =
+		{ "sym2", "sym3", "sym4", "sym5", "sym6", "sym7", "sym8" };
+	if( rmgIsSymmetric( style ) )
+		return theSymNames[style - RMG_STYLE_SYM_FIRST];
 	if( style == RMG_STYLE_LANE )
 		return "lane";
 	if( style == RMG_STYLE_APOCALYPSE )
@@ -1261,6 +1279,7 @@ private:
 	void buildLane( void );
 	void buildApocalypse( void );
 	void buildAod( void );
+	void buildSymmetric( void );
 	void placeBowlStarts( void );
 	Real bowlRimAt( Real unitX, Real unitY ) const;
 	Real bowlHeight( Real cellX, Real cellY, Real noise ) const;
@@ -12640,6 +12659,364 @@ void RMGLayout::buildAod( void )
 }
 
 //-----------------------------------------------------------------------------
+// The symmetric team map
+//-----------------------------------------------------------------------------
+
+/* A team's slice is a wedge from the middle to the edge, every slice one shape turned round the middle and
+	each mirrored across its own axis, so nobody's ground differs from anybody else's. The teammates' bases
+	stand together round their team's centre on the slice's axis; a rock ridge runs down every seam between
+	two slices from the neutral middle's rim to the edge, broken by one pass, so a team meets the next through
+	the middle or that pass. Every distance is cells. */
+#define RMG_SYM_SPACING			60.0f	///< between two teammates' starts
+#define RMG_SYM_BASE_FLAT		16.0f	///< level ground round a start
+#define RMG_SYM_BASE_BLEND		28.0f	///< and out to here it eases back into the ground
+#define RMG_SYM_BASE_REACH		36.0f	///< round a start, what its base and its own money take
+#define RMG_SYM_GAP				40.0f	///< between two neighbouring teams' base reaches, across their seam
+#define RMG_SYM_MIDDLE			44.0f	///< the neutral middle's radius at the least
+#define RMG_SYM_BACK			22.0f	///< behind a base's reach to the playable edge
+#define RMG_SYM_GROUND			60.0f	///< height bytes of the open ground
+#define RMG_SYM_BASE_RAISE		6.0f	///< and of a base's flat over it
+#define RMG_SYM_MIDDLE_DROP		10.0f	///< bytes the middle lies under the open ground
+#define RMG_SYM_ROLL			7.0f	///< bytes the open ground rolls up and down
+#define RMG_SYM_OUTER_HILLS		14.0f	///< bytes the ground climbs over the last 16 cells to the edge
+#define RMG_SYM_RIDGE			46.0f	///< bytes a seam's ridge stands over the ground, give or take 10
+#define RMG_SYM_RIDGE_HALF		5.0f	///< its top's half-width, give or take 2
+#define RMG_SYM_RIDGE_FACE		1.5f	///< cells its face falls over: 19 world units a cell, twice the cliff limit on any bearing
+#define RMG_SYM_PASS_HALF		13.0f	///< half the pass's width along the seam
+#define RMG_SYM_DOCK_OUT		24.0f	///< a start to its own dock, away from its teammates
+#define RMG_SYM_DERRICK_OUT		27.0f	///< and to each of its two derricks
+#define RMG_SYM_DERRICK_TURN	1.396f	///< radians (80 degrees) a derrick stands off the dock's bearing either way
+#define RMG_SYM_PILE_IN			20.0f	///< a start to its small pile, towards its teammates
+#define RMG_SYM_PROPS_MOST		2400	///< trees and stones on the whole map at most
+
+struct RMGSymShape
+{
+	Real m_sector;		///< radians a slice spans
+	Real m_spread;		///< cells from a team's centre to each of its starts
+	Real m_teamRing;	///< cells from the middle to a team's centre
+	Real m_middle;		///< the neutral middle's radius
+	Int m_leastCells;	///< the smallest playable size that holds it all
+};
+
+/// The slices for these teams; cells 0 asks only for m_leastCells and the least of the rest.
+static RMGSymShape rmgSymShape( Int teams, Int perTeam, Int cells )
+{
+	RMGSymShape s;
+	s.m_sector = 2.0f * PI / (Real)teams;
+	// the starts on a regular polygon round the team's centre, RMG_SYM_SPACING along each side
+	s.m_spread = perTeam < 2 ? 0.0f : RMG_SYM_SPACING / ( 2.0f * Sin( PI / (Real)perTeam ) );
+	const Real reach = s.m_spread + RMG_SYM_BASE_REACH;
+	// out past the middle, and far enough out that the slice is wide enough for the team and half the gap
+	const Real least = std::max( RMG_SYM_MIDDLE + reach, ( reach + 0.5f * RMG_SYM_GAP ) / Sin( 0.5f * s.m_sector ) );
+	const Real leastHalf = least + reach + RMG_SYM_BACK;
+	s.m_leastCells = 2 * (Int)ceilf( leastHalf );
+	// a bigger map than that moves the teams out and widens the middle
+	const Real extra = std::max( 0.0f, 0.5f * (Real)cells - leastHalf );
+	s.m_teamRing = least + 0.55f * extra;
+	s.m_middle = RMG_SYM_MIDDLE + 0.3f * extra;
+	return s;
+}
+
+void RMGLayout::buildSymmetric( void )
+{
+	m_style = NULL;
+	m_styleScale = 1.0f;
+	m_skeleton = FALSE;
+	m_type = &theMapTypes[RMG_MAP_PLAINS];
+	m_biome = &theBiomes[rmgBiomeFor( m_settings.m_seed )];
+	m_timeOfDay = rmgTimeOfDayFor( m_settings.m_seed );
+	m_snowy = rmgSnowsOn( m_settings.m_seed );
+	const UnsignedInt seed = (UnsignedInt)m_settings.m_seed;
+	seedPermutation( m_settings.m_seed, m_perm );
+
+	const Int teams = rmgSymTeams( m_settings.m_style ), perTeam = m_settings.m_numPlayers / teams;
+	const RMGSymShape shape = rmgSymShape( teams, perTeam, m_settings.m_playableCells );
+	const Real half = 0.5f * (Real)m_settings.m_playableCells, sector = shape.m_sector;
+	const Real turn = 2.0f * PI * hashUnit( seed + 81001U, 0, 0 );
+	const Real passRing = std::max( shape.m_middle + 24.0f,
+		std::min( shape.m_teamRing * ( 0.85f + 0.3f * hashUnit( seed + 81003U, 0, 0 ) ), half - 24.0f ) );
+	m_width = m_settings.m_playableCells + 2 * RMG_BORDER_CELLS;
+	m_height = m_width;
+	m_waterHeight = 0.0f;		// no water anywhere
+	m_playable = FALSE;
+	m_starts.clear();
+	m_objects.clear();
+	m_waypointLinks.clear();
+	m_lakes.clear();
+	m_areas.clear();
+	m_sites.clear();
+	m_routeLock.clear();
+	m_shoreDist.clear();
+	m_ramps.clear();
+	m_moneyWalks.clear();
+	m_massifLobes.clear();
+	m_riverLine.clear();
+	m_riverHalf.clear();
+	const Int cells = m_width * m_height;
+	m_inLake.assign( cells, 0 );
+
+	// a point of slice 0's frame (x out along the team's axis) turned into slice t
+	auto place = [&]( Real lx, Real ly, Int t ) -> RMGPoint
+	{
+		const Real a = turn + sector * (Real)t, c = Cos( a ), s = Sin( a );
+		const RMGPoint p = { half + lx * c - ly * s, half + lx * s + ly * c };
+		return p;
+	};
+	/* Any point folded back into slice 0's frame, onto the near side of its axis; everything the ground is
+		made of is read there, so it is the same in every slice and on both sides of every axis and seam.
+		seam: cells to the nearest seam's line. */
+	auto fold = [&]( Real cellX, Real cellY, Real *lx, Real *ly, Real *r, Real *seam )
+	{
+		const Real dx = cellX - half, dy = cellY - half;
+		const Real rr = sqrtf( dx * dx + dy * dy );
+		Real a = rr > 0.0f ? ATan2( dy, dx ) - turn : 0.0f;
+		a = fabsf( a - sector * floorf( a / sector + 0.5f ) );
+		*lx = rr * Cos( a );
+		*ly = rr * Sin( a );
+		*r = rr;
+		*seam = rr * Sin( 0.5f * sector - a );
+	};
+
+	// the starts, team by team: start n is team n / perTeam's
+	std::vector<RMGPoint> local, outward;
+	for( Int j = 0; j < perTeam; j++ )
+	{
+		const Real theta = PI + PI / (Real)perTeam + 2.0f * PI * (Real)j / (Real)perTeam;
+		const RMGPoint out = { perTeam < 2 ? 1.0f : Cos( theta ), perTeam < 2 ? 0.0f : Sin( theta ) };
+		const RMGPoint at = { shape.m_teamRing + shape.m_spread * out.m_cellX, shape.m_spread * out.m_cellY };
+		local.push_back( at );
+		outward.push_back( out );
+	}
+	for( Int t = 0; t < teams; t++ )
+		for( Int j = 0; j < perTeam; j++ )
+			m_starts.push_back( place( local[j].m_cellX, local[j].m_cellY, t ) );
+
+	/* The money, in slice 0's frame: a seat's dock away from its teammates, its two derricks off that bearing
+		either side and its small pile towards them; the slice's contested derrick on its axis in the middle and
+		two piles on the middle's rim; the dock in the pass of the seam ahead; one more dock in the very middle. */
+	struct SymMoney { const char *m_template; const char *m_name; RMGPoint m_at; Real m_angle, m_pad, m_blend; };
+	std::vector<SymMoney> sliceMoney;
+	auto polar = [&]( Real r, Real a ) -> RMGPoint { const RMGPoint p = { r * Cos( a ), r * Sin( a ) }; return p; };
+	for( Int j = 0; j < perTeam; j++ )
+	{
+		const Real bearing = ATan2( outward[j].m_cellY, outward[j].m_cellX );
+		const RMGPoint dock = polar( RMG_SYM_DOCK_OUT, bearing ), oilA = polar( RMG_SYM_DERRICK_OUT, bearing + RMG_SYM_DERRICK_TURN );
+		const RMGPoint oilB = polar( RMG_SYM_DERRICK_OUT, bearing - RMG_SYM_DERRICK_TURN ), pile = polar( RMG_SYM_PILE_IN, bearing + PI );
+		const RMGPoint s = local[j];
+		const SymMoney mine[4] =
+		{
+			{ "SupplyDock", "SupplyDock", { s.m_cellX + dock.m_cellX, s.m_cellY + dock.m_cellY }, bearing, RMG_PAD_RADIUS, RMG_PAD_BLEND },
+			{ "TechOilDerrick", "Derrick", { s.m_cellX + oilA.m_cellX, s.m_cellY + oilA.m_cellY }, bearing, RMG_PAD_RADIUS, RMG_PAD_BLEND },
+			{ "TechOilDerrick", "Derrick", { s.m_cellX + oilB.m_cellX, s.m_cellY + oilB.m_cellY }, bearing, RMG_PAD_RADIUS, RMG_PAD_BLEND },
+			{ "SupplyPileSmall", "SupplyPile", { s.m_cellX + pile.m_cellX, s.m_cellY + pile.m_cellY }, 0.0f, RMG_PILE_PAD, RMG_PILE_BLEND },
+		};
+		sliceMoney.insert( sliceMoney.end(), mine, mine + 4 );
+	}
+	{
+		const SymMoney shared[4] =
+		{
+			{ "TechOilDerrick", "Derrick", polar( 0.55f * shape.m_middle, 0.0f ), 0.0f, RMG_PAD_RADIUS, RMG_PAD_BLEND },
+			{ "SupplyPileSmall", "SupplyPile", polar( shape.m_middle - 6.0f, 0.25f * sector ), 0.0f, RMG_PILE_PAD, RMG_PILE_BLEND },
+			{ "SupplyPileSmall", "SupplyPile", polar( shape.m_middle - 6.0f, -0.25f * sector ), 0.0f, RMG_PILE_PAD, RMG_PILE_BLEND },
+			{ "SupplyDock", "SupplyDock", polar( passRing, 0.5f * sector ), 0.5f * sector, RMG_PAD_RADIUS, RMG_PAD_BLEND },
+		};
+		sliceMoney.insert( sliceMoney.end(), shared, shared + 4 );
+	}
+	std::vector<SymMoney> money;
+	for( Int t = 0; t < teams; t++ )
+	{
+		for( UnsignedInt m = 0; m < sliceMoney.size(); m++ )
+		{
+			SymMoney placed = sliceMoney[m];
+			placed.m_at = place( sliceMoney[m].m_at.m_cellX, sliceMoney[m].m_at.m_cellY, t );
+			placed.m_angle = sliceMoney[m].m_angle + turn + sector * (Real)t;
+			money.push_back( placed );
+		}
+	}
+	{
+		const SymMoney middle = { "SupplyDock", "SupplyDock", { half, half }, turn, RMG_PAD_RADIUS, RMG_PAD_BLEND };
+		money.push_back( middle );
+	}
+
+	// the seam's ridge at (r, seam): rock from just past the middle's rim to the edge, but for the pass
+	auto ridgeAt = [&]( Real r, Real seam ) -> Real
+	{
+		const Real width = RMG_SYM_RIDGE_HALF + 2.0f * fractalNoise( m_perm, r * 0.05f + 5.1f, 9.7f, 2 );
+		const Real across = rmgUnit( ( width + RMG_SYM_RIDGE_FACE - seam ) / RMG_SYM_RIDGE_FACE );
+		const Real along = rmgUnit( ( r - shape.m_middle - 6.0f ) / 2.0f ) * rmgUnit( ( fabsf( r - passRing ) - RMG_SYM_PASS_HALF ) / 2.0f );
+		return ( RMG_SYM_RIDGE + 10.0f * fractalNoise( m_perm, r * 0.04f + 3.3f, 1.9f, 2 ) ) * across * along;
+	};
+	// the ground before the money's pads, nearestStart cells from the nearest start
+	auto groundAt = [&]( Real cellX, Real cellY, Real nearestStart ) -> Real
+	{
+		Real lx, ly, r, seam;
+		fold( cellX, cellY, &lx, &ly, &r, &seam );
+		Real h = RMG_SYM_GROUND + RMG_SYM_ROLL * fractalNoise( m_perm, lx * 0.022f + 13.1f, ly * 0.022f + 71.3f, 3 );
+		h -= RMG_SYM_MIDDLE_DROP * ( 1.0f - fadeCurve( rmgUnit( ( r - 0.6f * shape.m_middle ) / ( 0.8f * shape.m_middle ) ) ) );
+		h += RMG_SYM_OUTER_HILLS * fadeCurve( rmgUnit( ( r - ( half - 16.0f ) ) / 16.0f ) );
+		h += ridgeAt( r, seam );
+		if( nearestStart < RMG_SYM_BASE_BLEND )
+		{
+			const Real level = RMG_SYM_GROUND + RMG_SYM_BASE_RAISE;
+			h = level + ( h - level ) * fadeCurve( rmgUnit( ( nearestStart - RMG_SYM_BASE_FLAT ) / ( RMG_SYM_BASE_BLEND - RMG_SYM_BASE_FLAT ) ) );
+		}
+		return h;
+	};
+	auto nearestStartTo = [&]( Real cellX, Real cellY ) -> Real
+	{
+		Real nearest = 1.0e9f;
+		for( UnsignedInt s = 0; s < m_starts.size(); s++ )
+		{
+			const Real dx = cellX - m_starts[s].m_cellX, dy = cellY - m_starts[s].m_cellY;
+			nearest = std::min( nearest, sqrtf( dx * dx + dy * dy ) );
+		}
+		return nearest;
+	};
+
+	// cells a vertex lies from the nearest start, and from the nearest pad and which, each feature over its own box
+	std::vector<Real> nearStart( cells, 1.0e9f ), nearPad( cells, 1.0e9f );
+	std::vector<Int> padOf( cells, -1 );
+	auto overBox = [&]( const RMGPoint& at, Real reach, std::vector<Real>& nearest, Int index )
+	{
+		const Real cx = at.m_cellX + (Real)RMG_BORDER_CELLS, cy = at.m_cellY + (Real)RMG_BORDER_CELLS;
+		const Int x0 = std::max( 0, (Int)floorf( cx - reach ) ), x1 = std::min( m_width - 1, (Int)ceilf( cx + reach ) );
+		const Int y0 = std::max( 0, (Int)floorf( cy - reach ) ), y1 = std::min( m_height - 1, (Int)ceilf( cy + reach ) );
+		for( Int y = y0; y <= y1; y++ )
+			for( Int x = x0; x <= x1; x++ )
+			{
+				const Real dx = (Real)x - cx, dy = (Real)y - cy, d = sqrtf( dx * dx + dy * dy );
+				const Int i = cellIndex( x, y );
+				if( d < nearest[i] )
+				{
+					nearest[i] = d;
+					if( index >= 0 )
+						padOf[i] = index;
+				}
+			}
+	};
+	for( UnsignedInt s = 0; s < m_starts.size(); s++ )
+		overBox( m_starts[s], RMG_SYM_BASE_REACH + 8.0f, nearStart, -1 );
+	std::vector<Real> padLevel( money.size() );
+	for( UnsignedInt m = 0; m < money.size(); m++ )
+	{
+		overBox( money[m].m_at, money[m].m_blend + 4.0f, nearPad, (Int)m );
+		padLevel[m] = groundAt( money[m].m_at.m_cellX, money[m].m_at.m_cellY, nearestStartTo( money[m].m_at.m_cellX, money[m].m_at.m_cellY ) );
+	}
+	m_heights.assign( cells, (UnsignedByte)RMG_SYM_GROUND );
+	for( Int y = 0; y < m_height; y++ )
+	{
+		for( Int x = 0; x < m_width; x++ )
+		{
+			const Int i = cellIndex( x, y );
+			Real h = groundAt( (Real)( x - RMG_BORDER_CELLS ), (Real)( y - RMG_BORDER_CELLS ), nearStart[i] );
+			const Int pad = padOf[i];
+			if( pad >= 0 && nearPad[i] < money[pad].m_blend )
+				h = padLevel[pad] + ( h - padLevel[pad] ) * fadeCurve( rmgUnit( ( nearPad[i] - money[pad].m_pad ) / ( money[pad].m_blend - money[pad].m_pad ) ) );
+			m_heights[i] = (UnsignedByte)(Int)( std::max( 0.0f, std::min( 255.0f, h ) ) + 0.5f );
+		}
+	}
+
+	// the starts' waypoints, then the money
+	Int waypointID = 1;
+	for( UnsignedInt i = 0; i < m_starts.size(); i++ )
+	{
+		RMGObject waypoint;
+		waypoint.m_templateName = "*Waypoints/Waypoint";
+		waypoint.m_uniqueID.format( "Player_%d_Start", i + 1 );
+		waypoint.m_worldX = m_starts[i].m_cellX * MAP_XY_FACTOR;
+		waypoint.m_worldY = m_starts[i].m_cellY * MAP_XY_FACTOR;
+		waypoint.m_angle = 0.0f;
+		waypoint.m_waypointID = waypointID++;
+		waypoint.m_flags = 0;
+		m_objects.push_back( waypoint );
+	}
+	AsciiString uniqueID;
+	for( UnsignedInt m = 0; m < money.size(); m++ )
+	{
+		uniqueID.format( "%s %d", money[m].m_name, (Int)m + 1 );
+		addObject( money[m].m_template, uniqueID.str(), money[m].m_at.m_cellX, money[m].m_at.m_cellY, money[m].m_angle );
+	}
+
+	// the ground: rock on the ridges, worn round the bases and in the middle, grass with sandy patches between
+	buildPassability();
+	m_terrain.assign( cells, (UnsignedByte)RMG_TERRAIN_GRASS );
+	for( Int y = 0; y + 1 < m_height; y++ )
+	{
+		for( Int x = 0; x + 1 < m_width; x++ )
+		{
+			const Int i = cellIndex( x, y );
+			Real lx, ly, r, seam;
+			fold( (Real)( x - RMG_BORDER_CELLS ) + 0.5f, (Real)( y - RMG_BORDER_CELLS ) + 0.5f, &lx, &ly, &r, &seam );
+			const Real wander = fractalNoise( m_perm, lx * 0.09f + 5.3f, ly * 0.09f + 61.7f, 2 );
+			UnsignedByte terrainClass = RMG_TERRAIN_GRASS;
+			if( cellSpanWorld( x, y ) > RMG_CLIFF_WORLD_SPAN || ridgeAt( r, seam ) > 6.0f )
+				terrainClass = RMG_TERRAIN_ROCK;
+			else if( nearStart[i] < RMG_SYM_BASE_FLAT + 2.0f + 3.0f * wander )
+				terrainClass = fractalNoise( m_perm, lx * 0.06f + 3.1f, ly * 0.06f + 9.4f, 2 ) > -0.2f ? RMG_TERRAIN_DIRT : RMG_TERRAIN_GRASS;
+			else if( r < shape.m_middle * ( 0.8f + 0.15f * wander ) )
+				terrainClass = fractalNoise( m_perm, lx * 0.07f + 21.7f, ly * 0.07f + 4.4f, 2 ) > 0.15f ? RMG_TERRAIN_SAND : RMG_TERRAIN_DIRT;
+			else if( fractalNoise( m_perm, lx * 0.05f + 87.3f, ly * 0.05f + 45.6f, 3 ) > 0.3f )
+				terrainClass = RMG_TERRAIN_SAND;
+			m_terrain[i] = terrainClass;
+		}
+	}
+
+	// the AI's paths between every pair of starts, over the finished ground
+	addApproachPaths( &waypointID );
+
+	// trees and stones in clumps, read in slice 0 so every slice's woods stand alike, off the bases, the
+	// money, the middle and the passes, thinned to RMG_SYM_PROPS_MOST
+	enum { PROP_NONE, PROP_TREE, PROP_ROCK };
+	auto propAt = [&]( Int x, Int y, Int *mx, Int *my ) -> Int
+	{
+		const Int i = cellIndex( x, y );
+		if( !m_passable[i] || nearStart[i] < RMG_SYM_BASE_REACH + 4.0f || nearPad[i] < 13.0f )
+			return PROP_NONE;
+		Real lx, ly, r, seam;
+		fold( (Real)( x - RMG_BORDER_CELLS ) + 0.5f, (Real)( y - RMG_BORDER_CELLS ) + 0.5f, &lx, &ly, &r, &seam );
+		if( r < 0.7f * shape.m_middle || ( fabsf( r - passRing ) < RMG_SYM_PASS_HALF + 6.0f && seam < 16.0f ) )
+			return PROP_NONE;
+		*mx = (Int)floorf( lx );
+		*my = (Int)floorf( ly );
+		const Real roll = (Real)( hashCell( seed + 81011U, *mx, *my ) % 1024U ) / 1024.0f;
+		const Real clump = fractalNoise( m_perm, (Real)*mx * 0.05f + 7.1f, (Real)*my * 0.05f + 3.9f, 3 );
+		if( roll < ( clump > 0.3f ? 0.08f : 0.004f ) * m_biome->m_treeShare )
+			return PROP_TREE;
+		return roll > 0.997f ? PROP_ROCK : PROP_NONE;
+	};
+	const Int lo = RMG_BORDER_CELLS, hi = RMG_BORDER_CELLS + m_settings.m_playableCells;
+	Int propsWanted = 0, mx = 0, my = 0;
+	for( Int y = lo; y < hi; y++ )
+		for( Int x = lo; x < hi; x++ )
+			propsWanted += propAt( x, y, &mx, &my ) != PROP_NONE ? 1 : 0;
+	const UnsignedInt keep = propsWanted <= RMG_SYM_PROPS_MOST ? 4096U
+		: (UnsignedInt)( 4096.0f * (Real)RMG_SYM_PROPS_MOST / (Real)propsWanted );
+	Int propID = 1;
+	for( Int y = lo; y < hi; y++ )
+	{
+		for( Int x = lo; x < hi; x++ )
+		{
+			const Int prop = propAt( x, y, &mx, &my );
+			if( prop == PROP_NONE || hashCell( seed + 81013U, mx, my ) % 4096U >= keep )
+				continue;
+			const UnsignedInt hash = hashCell( seed + 81011U, mx, my );
+			const char *templateName = prop == PROP_TREE ? m_biome->m_trees[( hash >> 10 ) % (UnsignedInt)RMG_BIOME_TREES]
+				: m_biome->m_rocks[( hash >> 10 ) % (UnsignedInt)RMG_BIOME_ROCKS];
+			uniqueID.format( "Prop %d", propID++ );
+			addObject( templateName, uniqueID.str(), (Real)( x - RMG_BORDER_CELLS ) + 0.5f, (Real)( y - RMG_BORDER_CELLS ) + 0.5f,
+				(Real)( ( hash >> 14 ) % 8U ) * PI * 0.25f );
+		}
+	}
+
+	m_playable = everyoneReaches();
+	DEBUG_LOG(( "random map: symmetric seed %d, %d teams of %d, %d cells, team ring %.0f, middle %.0f, pass at %.0f, %d props%s\n",
+		m_settings.m_seed, teams, perTeam, m_settings.m_playableCells, shape.m_teamRing, shape.m_middle, passRing, propID - 1,
+		m_playable ? "" : ", a start or its money is cut off" ));
+
+	buildBlends();
+}
+
+//-----------------------------------------------------------------------------
 // The whole layout
 //-----------------------------------------------------------------------------
 
@@ -12681,6 +13058,12 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 	if( m_settings.m_style == RMG_STYLE_AOD )
 	{
 		buildAod();
+		restoreFPMode( callersFPMode );
+		return;
+	}
+	if( rmgIsSymmetric( m_settings.m_style ) )
+	{
+		buildSymmetric();
 		restoreFPMode( callersFPMode );
 		return;
 	}
@@ -13277,8 +13660,25 @@ void RandomMapGenerator::clampSettings( RandomMapSettings& settings )
 	if( settings.m_numPlayers < MIN_PLAYERS ) settings.m_numPlayers = MIN_PLAYERS;
 	if( settings.m_numPlayers > MAX_PLAYERS ) settings.m_numPlayers = MAX_PLAYERS;
 
-	if( settings.m_style < 0 || settings.m_style > RMG_STYLE_AOD )
+	if( settings.m_style < 0 || settings.m_style > RMG_STYLE_LAST )
 		settings.m_style = 0;
+
+	// the players shared out among the teams, every team as big as the biggest; at least the ground the
+	// slices need, whatever the size asked for
+	if( rmgIsSymmetric( settings.m_style ) )
+	{
+		const Int teams = rmgSymTeams( settings.m_style );
+		const Int perTeam = std::max( 1, std::min( ( settings.m_numPlayers + teams - 1 ) / teams, (Int)RMG_SYM_PER_TEAM_MOST ) );
+		settings.m_numPlayers = teams * perTeam;
+		settings.m_template.clear();
+		settings.m_templateCRC = 0;
+		const Int least = rmgSymShape( teams, perTeam, 0 ).m_leastCells;
+		if( settings.m_playableCells <= 0 )
+			settings.m_playableCells = cellsFor( RANDOM_MAP_SIZE_NORMAL, settings.m_numPlayers );
+		if( settings.m_playableCells < least ) settings.m_playableCells = least;
+		if( settings.m_playableCells > maxCellsFor( settings.m_numPlayers ) ) settings.m_playableCells = maxCellsFor( settings.m_numPlayers );
+		return;
+	}
 
 	// one ground for the seed and the seats: the size asked for is not taken
 	if( settings.m_style == RMG_STYLE_AOD )
@@ -13377,7 +13777,7 @@ void RandomMapGenerator::clampSettings( RandomMapSettings& settings )
 
 Int RandomMapGenerator::styleNamed( const char *name )
 {
-	for( Int style = 1; style <= RMG_STYLE_AOD; style++ )
+	for( Int style = 1; style <= RMG_STYLE_LAST; style++ )
 	{
 		if( AsciiString( name ).compareNoCase( rmgStyleName( style ) ) == 0 )
 			return style;
@@ -14246,7 +14646,7 @@ static const char *rulesFor( const AsciiString& path, Int *sizeOut )
 	RandomMapSettings settings;
 	if( !settingsFromGeneratedPath( folder, settings )
 			|| ( settings.m_style != 0 && settings.m_style != RMG_STYLE_LANE && settings.m_style != RMG_STYLE_APOCALYPSE
-				&& settings.m_style != RMG_STYLE_AOD ) )
+				&& settings.m_style != RMG_STYLE_AOD && !rmgIsSymmetric( settings.m_style ) ) )
 		return NULL;
 	if( settings.m_style == RMG_STYLE_LANE && rmgLaneTwilight( settings.m_seed ) )
 		return NULL;
@@ -14354,26 +14754,55 @@ Bool stageRandomMap( const RandomMapSettings& settings, AsciiString& mapPathOut 
 	return TRUE;
 }
 
-Bool restageRandomMap( const AsciiString& path, Int numPlayers, AsciiString& mapPathOut )
+Bool restageRandomMap( const AsciiString& path, Int numPlayers, AsciiString& mapPathOut, Int teams )
 {
 	RandomMapSettings settings;
 	if( !settingsFromGeneratedPath( path, settings ) )
 		return FALSE;
 
 	// the size is the one that gives the name's cells at the name's count; a style's map, or cells
-	// no size gives, take whatever the new count needs
+	// no size gives, take whatever the new count needs. A symmetric map's size counts its teams too.
+	const Bool symmetric = rmgIsSymmetric( settings.m_style );
+	const Int oldTeams = symmetric ? rmgSymTeams( settings.m_style ) : 0;
+	const Int newTeams = symmetric && teams >= RMG_SYM_TEAMS_LEAST ? std::min( teams, (Int)RMG_SYM_TEAMS_MOST ) : oldTeams;
 	const Int cells = settings.m_playableCells;
 	settings.m_playableCells = 0;
-	for( Int size = 0; size < RANDOM_MAP_SIZE_COUNT && settings.m_style == 0; size++ )
+	for( Int size = 0; size < RANDOM_MAP_SIZE_COUNT && ( settings.m_style == 0 || symmetric ); size++ )
 	{
-		if( RandomMapGenerator::cellsFor( (RandomMapSize)size, settings.m_numPlayers, settings.m_template ) == cells )
+		const Int was = symmetric ? RandomMapGenerator::cellsForTeams( (RandomMapSize)size, oldTeams, settings.m_numPlayers / oldTeams )
+			: RandomMapGenerator::cellsFor( (RandomMapSize)size, settings.m_numPlayers, settings.m_template );
+		if( was == cells )
 		{
-			settings.m_playableCells = RandomMapGenerator::cellsFor( (RandomMapSize)size, numPlayers, settings.m_template );
+			settings.m_playableCells = symmetric
+				? RandomMapGenerator::cellsForTeams( (RandomMapSize)size, newTeams, ( numPlayers + newTeams - 1 ) / newTeams )
+				: RandomMapGenerator::cellsFor( (RandomMapSize)size, numPlayers, settings.m_template );
 			break;
 		}
 	}
+	if( symmetric )
+		settings.m_style = RMG_STYLE_SYM_FIRST + newTeams - RMG_SYM_TEAMS_LEAST;
 	settings.m_numPlayers = numPlayers;
 	return stageRandomMap( settings, mapPathOut );
+}
+
+Int generatedMapTeams( const AsciiString& path )
+{
+	RandomMapSettings settings;
+	if( !settingsFromGeneratedPath( path, settings ) || !rmgIsSymmetric( settings.m_style ) )
+		return 0;
+	return rmgSymTeams( settings.m_style );
+}
+
+Int RandomMapGenerator::cellsForTeams( RandomMapSize size, Int teams, Int perTeam )
+{
+	teams = std::max( (Int)RMG_SYM_TEAMS_LEAST, std::min( teams, (Int)RMG_SYM_TEAMS_MOST ) );
+	perTeam = std::max( 1, std::min( perTeam, (Int)RMG_SYM_PER_TEAM_MOST ) );
+	RandomMapSettings settings;
+	settings.m_style = RMG_STYLE_SYM_FIRST + teams - RMG_SYM_TEAMS_LEAST;
+	settings.m_numPlayers = teams * perTeam;
+	settings.m_playableCells = cellsFor( size, teams * perTeam );
+	clampSettings( settings );
+	return settings.m_playableCells;
 }
 
 Bool generatedMapBytes( const AsciiString& path, const char **bytesOut, Int *sizeOut )

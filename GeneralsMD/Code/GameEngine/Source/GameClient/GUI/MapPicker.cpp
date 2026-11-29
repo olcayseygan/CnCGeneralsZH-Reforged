@@ -978,13 +978,22 @@ static void drawPickedType( void )
 	const AsciiString path = RandomMapTabTemplate();
 	const MapMetaData *md = path.isEmpty() ? NULL : TheMapCache->findMap( path );
 	std::vector< UnicodeString > facts;
+	Int teams = 0, perTeam = 0;
+	const Bool symmetric = RandomMapTabSymmetric( &teams, &perTeam );
 	UnicodeString style;
 	style.format( TheGameText->fetch( "GUI:RandomMapStyleOf" ).str(), md ? md->m_displayName.str()
-		: TheGameText->fetch( "GUI:RandomMapAnyTemplate" ).str() );
+		: TheGameText->fetch( symmetric ? "GUI:RandomMapSymmetric" : "GUI:RandomMapAnyTemplate" ).str() );
 	facts.push_back( style );
 	UnicodeString size = TheGameText->fetch( sizes[ max( 0, min( (Int)ARRAY_SIZE( sizes ) - 1, RandomMapTabSize() ) ) ] );
 	size.concat( UIStyle::HEADER_JOINER );
-	size.concat( formatted( "GUI:RandomMapSpots", RandomMapTabPlayers() ) );
+	if( symmetric )
+	{
+		UnicodeString layout;
+		layout.format( TheGameText->fetch( "GUI:RandomMapTeamLayout" ).str(), teams, perTeam );
+		size.concat( layout );
+	}
+	else
+		size.concat( formatted( "GUI:RandomMapSpots", RandomMapTabPlayers() ) );
 	facts.push_back( size );
 	drawPickedWords( TheGameText->fetch( "GUI:RandomMapName" ), facts, UnicodeString::TheEmptyString,
 		TheGameText->fetch( "GUI:RandomMapSpotsLine" ), FALSE );

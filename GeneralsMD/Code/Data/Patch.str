@@ -4489,6 +4489,14 @@ GUI:RandomMapAnyTemplate
 "Surprise me"
 END
 
+GUI:RandomMapSymmetric
+"Symmetric"
+END
+
+GUI:RandomMapTeamLayout
+"%d teams of %d"
+END
+
 GUI:RandomMapAod
 "Art of Defense (Work in Progress)"
 END

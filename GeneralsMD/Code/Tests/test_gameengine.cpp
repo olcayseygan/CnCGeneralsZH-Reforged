@@ -16419,6 +16419,7 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 		{ 12345, 4, 96, 0, 0xCF06ECA4 },
 		{ 7, 8, 128, 0, 0x7F95CF89 },
 		{ 7, 4, 200, 1, 0xBFE612C4 },
+		{ 7, 6, 0, 6, 0x954BEA3B },		// sym3, the symmetric team map for three teams of two
 	};
 	const Int numFingerprints = sizeof(theFingerprints) / sizeof(theFingerprints[0]);
 
@@ -16460,6 +16461,252 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 
 	// and the caller's mode is handed back rather than left at the simulation's
 	CHECK_EQ( _controlfp( 0, 0 ), entry );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The symmetric team map ("sym<teams>"): every team's slice is the same ground turned round the middle.
+	Read back through the engine's chunk reader, each team's starts and every dock, derrick and pile turn
+	onto the next slice's within a cell and a half; the heights match the turned ground (exactly where the
+	turn lands on the grid, two and four teams, within 3 bytes on 97 percent of it elsewhere); every slice
+	has as much cliff and as many trees as the others; teammates stand nearer each other than any enemy,
+	every start well inside its own slice, and the map is playable. */
+//-------------------------------------------------------------------------------------------------
+TEST(a_symmetric_map_gives_every_team_the_same_slice)
+{
+	CHECK( bootOnce() );
+	struct Case { Int m_teams, m_perTeam, m_seed; RandomMapSize m_size; };
+	static const Case theCases[] =
+	{
+		{ 2, 1, 3, RANDOM_MAP_SIZE_NORMAL }, { 2, 2, 11, RANDOM_MAP_SIZE_SMALL }, { 2, 4, 5, RANDOM_MAP_SIZE_NORMAL },
+		{ 3, 2, 7, RANDOM_MAP_SIZE_TINY }, { 3, 3, 21, RANDOM_MAP_SIZE_NORMAL }, { 3, 4, 7, RANDOM_MAP_SIZE_LARGE },
+		{ 4, 2, 9, RANDOM_MAP_SIZE_NORMAL }, { 4, 4, 13, RANDOM_MAP_SIZE_TINY }, { 5, 1, 2, RANDOM_MAP_SIZE_NORMAL },
+		{ 5, 3, 4, RANDOM_MAP_SIZE_SMALL }, { 6, 1, 8, RANDOM_MAP_SIZE_TINY }, { 6, 4, 17, RANDOM_MAP_SIZE_NORMAL },
+		{ 8, 4, 1, RANDOM_MAP_SIZE_TINY },
+	};
+	for( Int c = 0; c < (Int)( sizeof( theCases ) / sizeof( theCases[0] ) ); c++ )
+	{
+		const Int T = theCases[c].m_teams, k = theCases[c].m_perTeam;
+		AsciiString style;
+		style.format( "sym%d", T );
+		RandomMapSettings settings;
+		settings.m_seed = theCases[c].m_seed;
+		settings.m_numPlayers = T * k;
+		settings.m_style = RandomMapGenerator::styleNamed( style.str() );
+		CHECK( settings.m_style != 0 );
+		settings.m_playableCells = RandomMapGenerator::cellsForTeams( theCases[c].m_size, T, k );
+		RandomMapSettings clamped = settings;
+		RandomMapGenerator::clampSettings( clamped );
+		CHECK_EQ( clamped.m_numPlayers, T * k );
+		CHECK_EQ( clamped.m_playableCells, settings.m_playableCells );
+		CHECK( clamped.m_playableCells <= RandomMapGenerator::maxCellsFor( T * k ) );
+		CHECK( RandomMapGenerator::isPlayable( settings ) );
+
+		std::vector<char> bytes, again;
+		RandomMapGenerator::generate( settings, bytes );
+		RandomMapGenerator::generate( settings, again );
+		CHECK( bytes == again );
+		if( bytes.empty() )
+			continue;
+		parseGeneratedMap( bytes );
+		const Int W = theRMGParse.m_width, b = theRMGParse.m_border, cells = clamped.m_playableCells;
+		const Real half = 0.5f * (Real)cells, sector = 2.0f * PI / (Real)T;
+
+		// the starts, in cells, team-major
+		std::vector<Coord2D> starts( T * k );
+		Int found = 0;
+		for( Int s = 0; s < T * k; s++ )
+		{
+			AsciiString wanted;
+			wanted.format( "Player_%d_Start", s + 1 );
+			for( size_t w = 0; w < theRMGParse.m_waypointNames.size(); w++ )
+				if( theRMGParse.m_waypointNames[w] == wanted )
+				{
+					starts[s].x = theRMGParse.m_waypointPositions[w].x / MAP_XY_FACTOR;
+					starts[s].y = theRMGParse.m_waypointPositions[w].y / MAP_XY_FACTOR;
+					found++;
+				}
+		}
+		CHECK_EQ( found, T * k );
+		if( found != T * k )
+			continue;
+		auto turned = [&]( Coord2D p, Int by ) -> Coord2D
+		{
+			const Real a = sector * (Real)by, dx = p.x - half, dy = p.y - half;
+			Coord2D q;
+			q.x = half + dx * cosf( a ) - dy * sinf( a );
+			q.y = half + dx * sinf( a ) + dy * cosf( a );
+			return q;
+		};
+		auto apart = []( Coord2D p, Coord2D q ) { return sqrtf( ( p.x - q.x ) * ( p.x - q.x ) + ( p.y - q.y ) * ( p.y - q.y ) ); };
+
+		// team 0's starts turned onto every other team's, and every start deep in its own slice
+		Coord2D centre0 = { 0.0f, 0.0f };
+		for( Int j = 0; j < k; j++ )
+		{
+			centre0.x += starts[j].x / (Real)k;
+			centre0.y += starts[j].y / (Real)k;
+		}
+		const Real axis0 = atan2f( centre0.y - half, centre0.x - half );
+		for( Int t = 0; t < T; t++ )
+		{
+			for( Int j = 0; j < k; j++ )
+			{
+				const Coord2D want = turned( starts[j], t );
+				Real nearest = 1.0e9f;
+				for( Int m = 0; m < k; m++ )
+					nearest = std::min( nearest, apart( want, starts[t * k + m] ) );
+				CHECK( nearest < 1.0f );
+				const Coord2D s = starts[t * k + j];
+				Real off = atan2f( s.y - half, s.x - half ) - ( axis0 + sector * (Real)t );
+				off = fabsf( off - 2.0f * PI * floorf( off / ( 2.0f * PI ) + 0.5f ) );
+				const Real toSeam = apart( s, Coord2D{ half, half } ) * sinf( 0.5f * sector - off );
+				if( toSeam < 50.0f )
+					printf( "  sym%d x%d seed %d: start %d only %.1f cells from its slice's edge\n", T, k, settings.m_seed, t * k + j + 1, toSeam );
+				CHECK( toSeam >= 50.0f );
+				// a teammate nearer than any enemy, and every enemy a gap away
+				Real mate = 1.0e9f, enemy = 1.0e9f;
+				for( Int o = 0; o < T * k; o++ )
+				{
+					if( o == t * k + j )
+						continue;
+					( o / k == t ? mate : enemy ) = std::min( o / k == t ? mate : enemy, apart( s, starts[o] ) );
+				}
+				CHECK( enemy >= 100.0f );
+				CHECK( k < 2 || mate * 1.5f < enemy );
+			}
+		}
+
+		// the money: every dock, derrick and pile turns onto another of its kind, and every slice has the same count
+		static const char *const theMoney[3] = { "SupplyDock", "TechOilDerrick", "SupplyPileSmall" };
+		const Int theCounts[3] = { T * ( k + 1 ) + 1, T * ( 2 * k + 1 ), T * ( k + 2 ) };
+		for( Int kind = 0; kind < 3; kind++ )
+		{
+			std::vector<Coord2D> at;
+			for( size_t o = 0; o < theRMGParse.m_objectNames.size(); o++ )
+				if( theRMGParse.m_objectNames[o] == theMoney[kind] )
+				{
+					Coord2D p = { theRMGParse.m_objectPositions[o].x / MAP_XY_FACTOR, theRMGParse.m_objectPositions[o].y / MAP_XY_FACTOR };
+					at.push_back( p );
+				}
+			CHECK_EQ( (Int)at.size(), theCounts[kind] );
+			Int unmatched = 0;
+			for( size_t m = 0; m < at.size(); m++ )
+			{
+				const Coord2D want = turned( at[m], 1 );
+				Real nearest = 1.0e9f;
+				for( size_t n = 0; n < at.size(); n++ )
+					nearest = std::min( nearest, apart( want, at[n] ) );
+				unmatched += nearest < 1.5f ? 0 : 1;
+				// nothing stands on anything else
+				for( size_t n = 0; n < m; n++ )
+					CHECK( apart( at[m], at[n] ) > 10.0f );
+			}
+			CHECK_EQ( unmatched, 0 );
+		}
+
+		// the heights against the ground turned one slice on
+		auto heightAt = [&]( Real px, Real py ) -> Real
+		{
+			const Int x0 = (Int)floorf( px ), y0 = (Int)floorf( py );
+			const Real fx = px - (Real)x0, fy = py - (Real)y0;
+			auto h = [&]( Int x, Int y ) { return (Real)theRMGParse.m_heights[( y + b ) * W + x + b]; };
+			return ( h( x0, y0 ) * ( 1 - fx ) + h( x0 + 1, y0 ) * fx ) * ( 1 - fy ) + ( h( x0, y0 + 1 ) * ( 1 - fx ) + h( x0 + 1, y0 + 1 ) * fx ) * fy;
+		};
+		const Bool onGrid = T == 2 || T == 4;
+		Int compared = 0, close = 0, exact = 0;
+		for( Int y = 0; y <= cells; y++ )
+		{
+			for( Int x = 0; x <= cells; x++ )
+			{
+				const Coord2D p = { (Real)x, (Real)y };
+				if( apart( p, Coord2D{ half, half } ) > half - 2.0f )
+					continue;
+				const Coord2D q = turned( p, 1 );
+				const Real here = (Real)theRMGParse.m_heights[( y + b ) * W + x + b];
+				compared++;
+				if( onGrid )
+				{
+					const Int qx = (Int)floorf( q.x + 0.5f ), qy = (Int)floorf( q.y + 0.5f );
+					exact += theRMGParse.m_heights[( qy + b ) * W + qx + b] == theRMGParse.m_heights[( y + b ) * W + x + b] ? 1 : 0;
+				}
+				close += fabsf( heightAt( q.x, q.y ) - here ) <= 3.0f ? 1 : 0;
+			}
+		}
+		if( close < compared * 97 / 100 || ( onGrid && exact < compared * 995 / 1000 ) )
+			printf( "  sym%d x%d seed %d: %d of %d heights within 3 bytes of the turned ground, %d exact\n", T, k, settings.m_seed, close, compared, exact );
+		CHECK( close >= compared * 97 / 100 );
+		CHECK( !onGrid || exact >= compared * 995 / 1000 );
+
+		/* cliff cells and trees, wedge by wedge; each wedge is centred on a seam, so the ridge down the seam
+			is wholly in one wedge rather than split between two by a line through its middle */
+		std::vector<Int> cliffs( T, 0 ), trees( T, 0 ), ridge( T, 0 );
+		auto sliceOf = [&]( Real px, Real py ) -> Int
+		{
+			Real a = atan2f( py - half, px - half ) - axis0 - 0.5f * sector;
+			a -= 2.0f * PI * floorf( a / ( 2.0f * PI ) );
+			return (Int)floorf( a / sector + 0.5f ) % T;
+		};
+		for( Int y = 0; y < cells; y++ )
+			for( Int x = 0; x < cells; x++ )
+				if( apart( Coord2D{ x + 0.5f, y + 0.5f }, Coord2D{ half, half } ) < half - 2.0f )
+				{
+					cliffs[sliceOf( x + 0.5f, y + 0.5f )] += RMGCellSpan( x + b, y + b ) > 9.8f ? 1 : 0;
+					// the ridge's ground: higher than any open ground or base climbs
+					ridge[sliceOf( x + 0.5f, y + 0.5f )] += theRMGParse.m_heights[( y + b ) * W + x + b] > 90 ? 1 : 0;
+				}
+		for( size_t o = 0; o < theRMGParse.m_objectNames.size(); o++ )
+		{
+			const Coord2D p = { theRMGParse.m_objectPositions[o].x / MAP_XY_FACTOR, theRMGParse.m_objectPositions[o].y / MAP_XY_FACTOR };
+			if( theRMGParse.m_objectNames[o].startsWith( "Tree" ) && apart( p, Coord2D{ half, half } ) < half - 2.0f )
+				trees[sliceOf( p.x, p.y )]++;
+		}
+		Int cliffMost = 0, cliffLeast = 1 << 30, treeMost = 0, treeLeast = 1 << 30, ridgeMost = 0, ridgeLeast = 1 << 30;
+		for( Int t = 0; t < T; t++ )
+		{
+			ridgeMost = std::max( ridgeMost, ridge[t] );
+			ridgeLeast = std::min( ridgeLeast, ridge[t] );
+			cliffMost = std::max( cliffMost, cliffs[t] );
+			cliffLeast = std::min( cliffLeast, cliffs[t] );
+			treeMost = std::max( treeMost, trees[t] );
+			treeLeast = std::min( treeLeast, trees[t] );
+		}
+		/* A turn off the grid moves a cliff face's edge or a tree by up to a cell. The ridge's ground is a broad
+			area and comes out within 5 percent; a face is a line one or two cells wide, and whether a cell
+			straddling its foot spans the cliff limit depends on how the line crosses the grid, so its count is
+			within a sixth. */
+		if( ridgeMost - ridgeLeast > ridgeMost / 20 + 20 || cliffMost - cliffLeast > cliffMost / 6 + 20 || treeMost - treeLeast > treeMost / 8 + 8 )
+			printf( "  sym%d x%d seed %d: ridge cells a slice %d to %d, cliff cells %d to %d, trees %d to %d\n", T, k, settings.m_seed,
+				ridgeLeast, ridgeMost, cliffLeast, cliffMost, treeLeast, treeMost );
+		CHECK( cliffLeast > 0 && ridgeLeast > 0 );
+		CHECK( ridgeMost - ridgeLeast <= ridgeMost / 20 + 20 );
+		CHECK( cliffMost - cliffLeast <= cliffMost / 6 + 20 );
+		CHECK( treeMost - treeLeast <= treeMost / 8 + 8 );
+	}
+
+	// the name carries the team count; a room whose teams change makes it again under another
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	RandomMapSettings settings;
+	settings.m_seed = 77;
+	settings.m_numPlayers = 6;
+	settings.m_style = RandomMapGenerator::styleNamed( "sym3" );
+	AsciiString path, again, wire, back;
+	CHECK( stageRandomMap( settings, path ) );
+	CHECK_EQ( generatedMapTeams( path ), 3 );
+	CHECK( strstr( path.str(), "_sym3" ) != NULL );
+	CHECK( restageRandomMap( path, 8, again, 4 ) );
+	CHECK_EQ( generatedMapTeams( again ), 4 );
+	CHECK( strstr( again.str(), "_8p_" ) != NULL );
+	const char *leaf = again.reverseFind( '\\' );
+	AsciiString folder = leaf ? leaf + 1 : again.str();
+	for( Int i = 0; i < 4; i++ )
+		folder.removeLastChar();
+	CHECK( generatedMapWireName( folder, wire ) );
+	CHECK( generatedMapFromWireName( wire, back ) );
+	CHECK( back == folder );
+	CHECK_EQ( generatedMapTeams( AsciiString( "maps\\rmg_v24_7_4p_300c\\rmg_v24_7_4p_300c.map" ) ), 0 );
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
 }
 
 //-------------------------------------------------------------------------------------------------

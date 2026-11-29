@@ -21986,6 +21986,42 @@ GUI:RandomMapAod
 "Art of Defense"
 END
 
+GUI:AodLevelLabel
+"Складність"
+END
+
+TOOLTIP:AodLevel
+"Наскільки важкі хвилі: міцніші загони, раніше звання, менше грошей за вбивство."
+END
+
+GUI:AodLevelEasy
+"Легкий"
+END
+
+GUI:AodLevelMedium
+"Середній"
+END
+
+GUI:AodLevelHard
+"Складний"
+END
+
+GUI:AodLevelBrutal
+"Жорстокий"
+END
+
+GUI:AodLevelVicious
+"Лютий"
+END
+
+GUI:AodLevelSavage
+"Дикий"
+END
+
+GUI:AodLevelInsane
+"Божевільний"
+END
+
 GUI:RandomMapSize
 "Розмір карти"
 END

@@ -29361,6 +29361,8 @@ TEST(ai_persona_rides_the_slot_entry_and_normal_leaves_it_unchanged)
 	 reads as full health.  An AI seat at Normal has to write its persona as 0 for the handicap to land
 	 in the right field.  The host's copy of a guest's request refuses what the lobby does not offer and
 	 what the 400 bytes of a LAN packet have no room for. */
+#include "GameLogic/AodDirector.h"	// the difficulty's AL below
+
 TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 {
 	CHECK( bootOnce() );
@@ -29518,6 +29520,33 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	CHECK( !guest.getSupplyRegrow() );
 	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
 	CHECK( guest.getSupplyRegrow() );
+
+	/* Art of Defense's difficulty rides as AL=<level>, on an AOD map alone and only off Easy, so a string without
+		 it (every room, replay and save before the setting) parses Easy, the game it was; a level off the ladder
+		 reads Easy too. */
+	CHECK_EQ( host.getAodLevel(), (Int)AOD_LEVEL_EASY );
+	host.setAodLevel( AOD_LEVEL_HARD );
+	CHECK( strstr( GameInfoOptionsString( &host, mapPath, 0 ).str(), "AL=" ) == NULL );	// a classic map carries none
+	AsciiString aodInSaves = TheGameState->getSaveDirectory();
+	aodInSaves.concat( "rmg_v24_3_2p_456c_aod.map" );
+	host.setMap( aodInSaves );
+	const AsciiString aodPath( "Save\\test\\rmg_v24_3_2p_456c_aod.map" );
+	const AsciiString aodHard = GameInfoOptionsString( &host, aodPath, 0 );
+	host.setAodLevel( AOD_LEVEL_EASY );
+	const AsciiString aodEasy = GameInfoOptionsString( &host, aodPath, 0 );
+	host.setMap( mapInSaves );
+	CHECK( strstr( aodHard.str(), "AL=2;" ) != NULL );
+	CHECK( strstr( aodEasy.str(), "AL=" ) == NULL );
+	CHECK( ParseAsciiStringToGameInfo( &guest, aodHard ) );
+	CHECK_EQ( guest.getAodLevel(), (Int)AOD_LEVEL_HARD );
+	CHECK( ParseAsciiStringToGameInfo( &guest, aodEasy ) );
+	CHECK_EQ( guest.getAodLevel(), (Int)AOD_LEVEL_EASY );
+	std::string ladder( aodHard.str() );
+	ladder.replace( ladder.find( "AL=2;" ), 5, "AL=9;" );
+	const AsciiString offLadder( ladder.c_str() );
+	guest.setAodLevel( AOD_LEVEL_INSANE );
+	CHECK( ParseAsciiStringToGameInfo( &guest, offLadder ) );
+	CHECK_EQ( guest.getAodLevel(), (Int)AOD_LEVEL_EASY );
 
 	// Direct Strike's Mixed box rides as MX=1, off writing nothing, so a joiner and a replay roll the same rosters
 	CHECK( strstr( picked.str(), "MX=" ) == NULL );
@@ -33705,6 +33734,62 @@ TEST(aod_wave_formulas_keep_growing_in_range_past_wave_twenty)
 	CHECK_EQ( Aod_wavePay( 9999, 900 ), Aod_wavePay( most, 900 ) );
 	CHECK_EQ( Aod_wavePoints( most * 10 ), Aod_wavePoints( most ) );
 	CHECK_EQ( Aod_bossHealthPercent( most * 10 ), Aod_bossHealthPercent( most ) );
+}
+
+/* The difficulty (the owner, 2026-11-29): Easy is the game before the setting, number for number, so every string
+	 without AL plays as it did; every rung above it is harder than the one under it at every wave, in every knob,
+	 and nothing overflows up to AOD_WAVE_MOST. */
+TEST(aod_difficulty_easy_is_the_old_game_and_every_rung_is_harder)
+{
+	CHECK_EQ( Aod_clampLevel( -1 ), (Int)AOD_LEVEL_EASY );
+	CHECK_EQ( Aod_clampLevel( AOD_LEVEL_COUNT ), (Int)AOD_LEVEL_EASY );
+	CHECK_EQ( Aod_clampLevel( AOD_LEVEL_SAVAGE ), (Int)AOD_LEVEL_SAVAGE );
+	CHECK( AOD_LEVEL_ROOM > AOD_LEVEL_EASY && AOD_LEVEL_ROOM < AOD_LEVEL_COUNT );
+	const AodLevelRules &easy = Aod_levelRules( AOD_LEVEL_EASY );
+	CHECK_EQ( easy.points, 100 );
+	CHECK_EQ( easy.health, 100 );
+	CHECK_EQ( easy.growth, (Int)AOD_STRENGTH_GROWTH );
+	CHECK_EQ( easy.boss, 100 );
+	CHECK_EQ( easy.rankEarlier, 0 );
+	CHECK_EQ( easy.startCash, (Int)AOD_START_CASH );
+	CHECK_EQ( easy.killPay, 100 );
+	CHECK_EQ( easy.waveGapSeconds, (Int)AOD_WAVE_GAP_SECONDS );
+	// Easy's numbers are the old formulas' (aod_wave_formulas_* pins them through the default level)
+	for( Int wave = 1; wave <= AOD_WAVE_MOST; wave++ )
+	{
+		CHECK_EQ( Aod_wavePoints( wave, AOD_LEVEL_EASY ), Aod_wavePoints( wave ) );
+		CHECK_EQ( Aod_waveStrengthPercent( wave, AOD_LEVEL_EASY ), Aod_waveStrengthPercent( wave ) );
+		CHECK_EQ( Aod_bossHealthPercent( wave, AOD_LEVEL_EASY ), Aod_bossHealthPercent( wave ) );
+		CHECK_EQ( Aod_waveRank( wave, AOD_LEVEL_EASY ), Aod_waveRank( wave ) );
+	}
+	CHECK_EQ( Aod_wavePoints( 20, AOD_LEVEL_EASY ), 166 );
+	CHECK_EQ( Aod_waveStrengthPercent( 30, AOD_LEVEL_EASY ), 277 );
+	CHECK_EQ( Aod_bossHealthPercent( 20, AOD_LEVEL_EASY ), 500 );
+	CHECK_EQ( Aod_killPayPercent( 1, AOD_LEVEL_EASY ), 180 );
+	for( Int level = AOD_LEVEL_EASY + 1; level < AOD_LEVEL_COUNT; level++ )
+	{
+		const AodLevelRules &r = Aod_levelRules( level ), &under = Aod_levelRules( level - 1 );
+		CHECK( r.points >= under.points && r.health > under.health && r.growth >= under.growth && r.boss > under.boss );
+		CHECK( r.rankEarlier >= under.rankEarlier && r.startCash <= under.startCash && r.killPay <= under.killPay );
+		CHECK( r.waveGapSeconds <= under.waveGapSeconds && r.waveGapSeconds > 0 && r.startCash > 0 && r.killPay > 0 );
+		for( Int lanes = 1; lanes <= AOD_LANES_MOST; lanes++ )
+			CHECK( Aod_killPayPercent( lanes, level ) <= Aod_killPayPercent( lanes, level - 1 ) && Aod_killPayPercent( lanes, level ) > 0 );
+		for( Int wave = 1; wave <= AOD_WAVE_MOST; wave++ )
+		{
+			CHECK( Aod_wavePoints( wave, level ) >= Aod_wavePoints( wave, level - 1 ) );
+			CHECK( Aod_waveStrengthPercent( wave, level ) > Aod_waveStrengthPercent( wave, level - 1 ) );
+			CHECK( Aod_bossHealthPercent( wave, level ) > Aod_bossHealthPercent( wave, level - 1 ) );
+			CHECK( Aod_waveRank( wave, level ) >= Aod_waveRank( wave, level - 1 ) );
+			// and within a level the waves still only grow
+			if( wave > 1 )
+			{
+				CHECK( Aod_wavePoints( wave, level ) >= Aod_wavePoints( wave - 1, level ) );
+				CHECK( Aod_waveStrengthPercent( wave, level ) >= Aod_waveStrengthPercent( wave - 1, level ) );
+				CHECK( Aod_bossHealthPercent( wave, level ) >= Aod_bossHealthPercent( wave - 1, level ) );
+			}
+		}
+		CHECK( Aod_bossHealthPercent( AOD_WAVE_MOST, level ) > 0 && Aod_waveStrengthPercent( AOD_WAVE_MOST, level ) > 0 );
+	}
 }
 
 /* Skirmish AI changes teams (Jach, v4.5.0): on a twelve-player map 4v4v4 and 3v3v3v3 put a base of

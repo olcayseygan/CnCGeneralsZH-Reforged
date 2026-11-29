@@ -822,6 +822,8 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 	// the rules: a mode's own, else the lobby's with the lobby's words
 	m_rulesHead = UIStyle::capitals( TheGameText->fetch( "GUI:LoadRules" ) );
 	addFact( m_facts, TheGameText->fetch( "GUI:GameSpeed" ), boardSpeed() );
+	if( IsAodMap( game->getMap() ) )
+		addFact( m_facts, TheGameText->fetch( "GUI:AodLevelLabel" ), TheGameText->fetch( AodLevelNameKey( game->getAodLevel() ) ) );
 	if( directStrike )
 	{
 		addFact( m_facts, TheGameText->fetch( "GUI:LoadWaveEvery" ), boardClock( boardDirectStrikeSeconds( DIRECTSTRIKE_TICK_FRAMES ) ) );

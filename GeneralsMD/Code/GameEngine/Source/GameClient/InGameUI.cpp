@@ -12236,7 +12236,8 @@ static void aodKindCells( std::vector<AodCell> &cells, Int wave, const std::vect
 	const Color white = GameMakeColor( 245, 245, 245, 255 );
 	const Color red = GameMakeColor( 240, 70, 50, 255 );
 	const Color air = GameMakeColor( 110, 200, 255, 255 );
-	const Int rank = Aod_waveRank( wave );
+	const Int level = TheAodDirector->getLevel();
+	const Int rank = Aod_waveRank( wave, level );
 	for( Int kind = -1; kind < Aod_kindCount(); ++kind )
 	{
 		Int count = 0;
@@ -12275,7 +12276,7 @@ static void aodKindCells( std::vector<AodCell> &cells, Int wave, const std::vect
 
 		// its health as it comes, its rank and the boss's share in
 		Real hp = thing->calcMaxHealth( TRUE ) * TheGlobalData->m_healthBonus[ rank >= 0 && rank < LEVEL_COUNT ? rank : 0 ];
-		hp = hp * (Real)Aod_unitHealthPercent( wave, cell.alarm ) / 100.0f;
+		hp = hp * (Real)Aod_unitHealthPercent( wave, cell.alarm, level ) / 100.0f;
 		if( hp > 0.0f )
 		{
 			text.format( u"%d", REAL_TO_INT( hp + 0.5f ) );
@@ -12410,7 +12411,7 @@ static Int drawAodRow( const std::vector<AodCell> &cells, Int middle, Int top, I
 		if( c.thing->getButtonImage() != NULL )
 			TheDisplay->drawImage( c.thing->getButtonImage(), cameo.lo.x, cameo.lo.y, cameo.hi.x, cameo.hi.y );
 		drawHudCellBorder( cameo, c.alarm ? red : hudCellBorder( COMMAND_BUTTON_BORDER_BUILD ) );
-		const Int rank = Aod_waveRank( c.wave );
+		const Int rank = Aod_waveRank( c.wave, TheAodDirector->getLevel() );
 		const Image *chevron = rank > LEVEL_REGULAR && rank < LEVEL_COUNT ? TheMappedImageCollection->findImageByName( CHEVRONS[ rank ] ) : NULL;
 		if( chevron != NULL )
 		{

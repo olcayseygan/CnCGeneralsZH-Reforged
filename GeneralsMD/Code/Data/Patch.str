@@ -4509,6 +4509,42 @@ GUI:RandomMapAod
 "Art of Defense"
 END
 
+GUI:AodLevelLabel
+"Difficulty"
+END
+
+TOOLTIP:AodLevel
+"How hard the waves come: tougher units, ranks sooner, less pay a kill."
+END
+
+GUI:AodLevelEasy
+"Easy"
+END
+
+GUI:AodLevelMedium
+"Medium"
+END
+
+GUI:AodLevelHard
+"Hard"
+END
+
+GUI:AodLevelBrutal
+"Brutal"
+END
+
+GUI:AodLevelVicious
+"Vicious"
+END
+
+GUI:AodLevelSavage
+"Savage"
+END
+
+GUI:AodLevelInsane
+"Insane"
+END
+
 GUI:AodLives
 "Lives"
 END

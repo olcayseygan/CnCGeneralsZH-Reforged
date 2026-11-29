@@ -273,6 +273,8 @@ Bool IsApocalypseMap(const AsciiString &map);
 // A generated Art of Defense map (its name's "_aod" tail). Humans only (the owner, 2026-11-28): a room on
 // one has no computer seats, FitRandomMapToRoom opens any it finds, and the map is built for the humans.
 Bool IsAodMap(const AsciiString &map);
+// the string key of an Art of Defense difficulty's name, the AI ladder's word (AOD_LEVEL_*, AodDirector.h)
+const char *AodLevelNameKey(Int level);
 // The Art of Defense mode (the owner, 2026-11-28: a mode button and a room of its own, like Direct Strike):
 // up to six humans, the player alone in the skirmish room.  SetAodMap stages a fresh generated map for the
 // room's humans, or for six starts with allSeats so a network room opens six seats (FitRandomMapToRoom makes

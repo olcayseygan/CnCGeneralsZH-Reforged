@@ -62,6 +62,7 @@
 #include "GameNetwork/LANAPICallbacks.h"
 #include "Common/MultiplayerSettings.h"
 #include "GameClient/GameText.h"
+#include "GameLogic/AodDirector.h"
 #include "GameNetwork/GUIUtil.h"
 
 #ifdef _INTERNAL
@@ -1287,6 +1288,7 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
     game->setStartShrouded( FALSE );	// no room offers Hidden Map; an old StartShrouded line stays unread
     game->setDayNight( pref.getInt( "DayNight", 0 ) != 0 );
     game->setSupplyRegrow( pref.getInt( "SupplyRegrow", 1 ) != 0 );
+    game->setAodLevel( Aod_clampLevel( pref.getInt( "AodLevel", AOD_LEVEL_ROOM ) ) );	// written onto an AOD map's string alone
     game->setIncomeSharing( pref.getInt( "IncomeSharing", INCOME_SHARING_OFF ) );
     game->setTechRespawn( pref.getInt( "TechRespawn", 0 ) );
     game->setSupplyPileLimit( pref.getInt( "SupplyPileLimit", 0 ) );

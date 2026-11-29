@@ -22182,6 +22182,42 @@ GUI:RandomMapAod
 "Art of Defense"
 END
 
+GUI:AodLevelLabel
+"Сложность"
+END
+
+TOOLTIP:AodLevel
+"Насколько тяжелы волны: крепче отряды, раньше звания, меньше денег за убийство."
+END
+
+GUI:AodLevelEasy
+"Лёгкий"
+END
+
+GUI:AodLevelMedium
+"Средний"
+END
+
+GUI:AodLevelHard
+"Сложный"
+END
+
+GUI:AodLevelBrutal
+"Жестокий"
+END
+
+GUI:AodLevelVicious
+"Свирепый"
+END
+
+GUI:AodLevelSavage
+"Дикий"
+END
+
+GUI:AodLevelInsane
+"Безумный"
+END
+
 GUI:RandomMapSize
 "Размер карты"
 END

@@ -240,6 +240,10 @@ RETIRED_HIDDEN_MAP_BOX = "CheckBoxStartShrouded"
 DS_TEAMS = ("LabelDirectStrikeTeams", "ComboBoxDirectStrikeTeams")
 DS_TEAMS_TEXT, DS_TEAMS_TOOLTIP = "GUI:DirectStrikeTeamsLabel", "TOOLTIP:DirectStrikeTeams"
 DS_MIXED = ("CheckBoxDirectStrikeMixed", "GUI:DirectStrikeMixed", "TOOLTIP:DirectStrikeMixed")
+# The Art of Defense room's difficulty, in every room and hidden: a label and a combo cloned from the game speed row,
+# filled with the AI ladder's seven names and shown, placed and acted on by the code in an AOD room (GUIUtil.cpp).
+AOD_LEVEL = ("LabelAodLevel", "ComboBoxAodLevel")
+AOD_LEVEL_TEXT, AOD_LEVEL_TOOLTIP = "GUI:AodLevelLabel", "TOOLTIP:AodLevel"
 SKIRMISH_GRID = [[GAME_SPEED_DROPDOWN], [CASH, PILE], [TECH, SUPERWEAPONS], [INCOME, "CheckBoxUnitLimit"],
                  [DAY_NIGHT[0], SUPPLY_REGROW[0]]]
 LAN_GRID = [[GAME_SPEED_DROPDOWN, CASH], [PEACE, PILE], [TECH, SUPERWEAPONS], [INCOME, "CheckBoxUnitLimit"],
@@ -258,7 +262,7 @@ ROOMS = {
 
 # every window the menu code looks up, besides the per-seat ones in the columns
 NAMED = ["MapWindow", "ButtonSelectMap", "TextEntryMapDisplay", "StaticTextMapPreview", "ButtonBack",
-         "ButtonStart", "PageLobbySettings"] + list(DS_TEAMS) + [DS_MIXED[0]]
+         "ButtonStart", "PageLobbySettings"] + list(DS_TEAMS) + [DS_MIXED[0]] + list(AOD_LEVEL)
 NAMED_PER_SEAT = ["ComboBoxColor", "ComboBoxPlayerTemplate", "ComboBoxTeam", PERSONA_PREFIX,
                   "ButtonMapStartPosition"] + list(SEAT_WINDOWS)
 NAMED_SKIRMISH = ["ButtonRecord", "ListboxInfo"] + list(RECORD_WINDOWS) + list(SEAT_SCROLL) + list(PRESET_WINDOWS)
@@ -322,18 +326,23 @@ def add_check_box(layout, menu, spec, after="CheckBoxUnitLimit"):
 
 def add_direct_strike_rules(layout, menu):
     """The Direct Strike rules, cloned once and hidden; the code places and shows them."""
-    for name, template in zip(DS_TEAMS, GAME_SPEED_DROPDOWN):
+    add_hidden_combo_row(layout, menu, DS_TEAMS, DS_TEAMS_TEXT, DS_TEAMS_TOOLTIP)
+    if layout.find(DS_MIXED[0]) is None:
+        add_check_box(layout, menu, DS_MIXED, after=DAY_NIGHT[0])
+        hide(need(layout, DS_MIXED[0]))
+
+
+def add_hidden_combo_row(layout, menu, names, text, tooltip):
+    """A label and a combo cloned from the game speed row, once and hidden; the code places and shows them."""
+    for name, template in zip(names, GAME_SPEED_DROPDOWN):
         if layout.find(name) is None:
             source = need(layout, template)
             control = clone(source, "%s.wnd:%s" % (menu, name))
             if name.startswith("Label"):
-                control.put_prop("TEXT", '"%s"' % DS_TEAMS_TEXT)
-            control.put_prop("TOOLTIPTEXT", '"%s"' % DS_TEAMS_TOOLTIP)
+                control.put_prop("TEXT", '"%s"' % text)
+            control.put_prop("TOOLTIPTEXT", '"%s"' % tooltip)
             hide(control)
             layout.root.parent_of(source).children.append(control)
-    if layout.find(DS_MIXED[0]) is None:
-        add_check_box(layout, menu, DS_MIXED, after=DAY_NIGHT[0])
-        hide(need(layout, DS_MIXED[0]))
 
 
 def remove(layout, names):
@@ -799,6 +808,7 @@ def build(layout, menu):
     add_check_box(layout, menu, DAY_NIGHT)
     add_check_box(layout, menu, SUPPLY_REGROW, after=DAY_NIGHT[0])
     add_direct_strike_rules(layout, menu)
+    add_hidden_combo_row(layout, menu, AOD_LEVEL, AOD_LEVEL_TEXT, AOD_LEVEL_TOOLTIP)
     container = need(layout, spec["container"])
     add_ruler(layout, menu, container)
     add_seat_windows(layout, menu, container, spec)

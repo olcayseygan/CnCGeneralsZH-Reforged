@@ -44,11 +44,13 @@
 #include "GameClient/MapUtil.h"
 #include "GameClient/TankSkin.h"
 #include "GameLogic/AI.h"
+#include "GameLogic/AodDirector.h"
 #include "Common/MultiplayerSettings.h"
 #include "Common/PlayerTemplate.h"
 #include "Common/Xfer.h"
 #include "GameNetwork/FileTransfer.h"
 #include "GameNetwork/GameInfo.h"
+#include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/ThreadUtils.h"
 #include "GameNetwork/GameSpy/StagingRoomGameInfo.h"
 #include "GameNetwork/LANAPI.h"						// for testing packet size
@@ -664,6 +666,7 @@ void GameInfo::reset( void )
   m_dayNight = FALSE;
   m_supplyRegrow = TRUE;
   m_directStrikeMixed = FALSE;
+  m_aodLevel = AOD_LEVEL_EASY;	// a room sets its own pick (AOD_LEVEL_ROOM) as it opens
   m_gameSpeedPercent = getDefaultGameSpeedPercent();	// the base's from the constructor, the room kind's after
 
 	//
@@ -1542,6 +1545,9 @@ static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiSt
 	if (!game->getSupplyRegrow())
 		optionsString.concat("RG=0;");
 	concatOptionUnlessZero(optionsString, "MX", game->getDirectStrikeMixed() ? 1 : 0);
+	// Easy writes nothing, so an Art of Defense room on Easy sends the string it sent before the setting
+	if (IsAodMap(game->getMap()))
+		concatOptionUnlessZero(optionsString, "AL", Aod_clampLevel(game->getAodLevel()));
 	// the game speed only when the host moved it off his room kind's own (LAN 1.0x, a custom room 1.5x),
 	// so a room left alone sends the string it always sent.  Not "GS": a replay's header appends that
 	// key after the slot list and takes the last one off again.  Turbo's "TB" key is no longer written
@@ -1737,6 +1743,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
   Bool dayNight = FALSE; // the same, and an old replay plays with the cycle off
   Bool supplyRegrow = TRUE; // on unless RG says otherwise, as every string before the rule played
   Bool directStrikeMixed = FALSE; // the same
+  Int aodLevel = AOD_LEVEL_EASY; // the same: Easy, the game every string before the setting played
   Int gameSpeedPercent = 0; // absent = the room kind's own speed
 
 	Bool sawMap, sawMapCRC, sawMapSize, sawSeed, sawSlotlist, sawUseStats, sawSuperweaponRestriction, sawStartingCash, sawOldFactions;
@@ -1864,6 +1871,10 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
     else if (key.compare("MX") == 0 )
     {
       directStrikeMixed = atoi(val.str()) != 0;
+    }
+    else if (key.compare("AL") == 0 )
+    {
+      aodLevel = Aod_clampLevel(atoi(val.str()));
     }
     else if (key.compare("SP") == 0 )
     {
@@ -2252,6 +2263,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
     game->setDayNight( dayNight );
     game->setSupplyRegrow( supplyRegrow );
     game->setDirectStrikeMixed( directStrikeMixed );
+    game->setAodLevel( aodLevel );
     game->setGameSpeedPercent( gameSpeedPercent != 0 ? gameSpeedPercent : game->getDefaultGameSpeedPercent() );
 
 		return true;
@@ -2279,7 +2291,7 @@ void SkirmishGameInfo::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void SkirmishGameInfo::xfer( Xfer *xfer )
 {
-	const XferVersion currentVersion = 19;	// 19 m_supplyRegrow, 18 m_directStrikeMixed; 5 adds m_peaceTime, 6 m_unitLimit, 7 m_proRules, 8 m_incomeSharing, 9 m_techRespawn, 10 m_supplyPileLimit, 11 each slot's AI personality, 12 each slot's handicap, 13 a 64-bit preorder mask, 14 each slot's AI rating, 15 that rating's "none" as AI_RATING_NONE instead of -1, 16 that rating on Elo, 17 m_dayNight
+	const XferVersion currentVersion = 20;	// 20 m_aodLevel, 19 m_supplyRegrow, 18 m_directStrikeMixed; 5 adds m_peaceTime, 6 m_unitLimit, 7 m_proRules, 8 m_incomeSharing, 9 m_techRespawn, 10 m_supplyPileLimit, 11 each slot's AI personality, 12 each slot's handicap, 13 a 64-bit preorder mask, 14 each slot's AI rating, 15 that rating's "none" as AI_RATING_NONE instead of -1, 16 that rating on Elo, 17 m_dayNight
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -2506,6 +2518,15 @@ void SkirmishGameInfo::xfer( Xfer *xfer )
   else if ( xfer->getXferMode() == XFER_LOAD )
   {
     m_supplyRegrow = TRUE;
+  }
+
+  if ( version >= 20 )
+  {
+    xfer->xferInt( &m_aodLevel );
+  }
+  else if ( xfer->getXferMode() == XFER_LOAD )
+  {
+    m_aodLevel = AOD_LEVEL_EASY;
   }
 
 }  // end xfer

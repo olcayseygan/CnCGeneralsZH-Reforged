@@ -48,6 +48,7 @@
 #include "GameLogic/PolygonTrigger.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/Weapon.h"
+#include "GameNetwork/GameInfo.h"
 
 static AodDirector theAodDirector;
 AodDirector *TheAodDirector = &theAodDirector;
@@ -82,19 +83,55 @@ static Int formulaWave( Int wave )
 	return max( 1, min( wave, (Int)AOD_WAVE_MOST ) );
 }
 
+/* The ladder, the skirmish AI's seven rungs (AodDirector.h).  Easy is the game before the setting, number for number.
+	 Picked from two tuning batches of the reference defence (America, the whole budget, map 3, logic seed 1), waves
+	 survived alone / two seats / four: Easy 44 / 27 / still on every life at 35 when stopped, Medium 38 / 16 / 25, Hard
+	 14 / 14 / 22, Brutal 11 / 13 / 15, Vicious 9 / 9 / 8, Savage 8 / 5 / 7, Insane 5 / 4 / 4.  What ends a high rung
+	 is the first waves: health from wave 1, less start money and sooner ranks break a defence before it stands (a first
+	 try put 340% health and 3500 to start on Insane, and four seats fell at wave 2).  The wave 5 boss is the cliff every
+	 rung from Vicious up meets.  Growth past wave 20 only parts the rungs a defence carries that far. */
+static const AodLevelRules theLevels[ AOD_LEVEL_COUNT ] =
+{
+	//	points	health	growth	boss	ranks	cash	kill pay	gap
+	{	100,		100,		111,		100,	0,			6000,	100,			40 },		// Easy
+	{	115,		125,		112,		125,	1,			6000,	95,				40 },		// Medium
+	{	120,		130,		113,		130,	1,			6000,	90,				38 },		// Hard
+	{	130,		145,		114,		150,	2,			5500,	90,				36 },		// Brutal
+	{	150,		180,		116,		200,	4,			5000,	80,				32 },		// Vicious
+	{	160,		230,		116,		215,	4,			4500,	80,				30 },		// Savage
+	{	180,		280,		116,		255,	5,			4000,	75,				27 },		// Insane
+};
+
+Int Aod_clampLevel( Int level )
+{
+	return level >= 0 && level < AOD_LEVEL_COUNT ? level : AOD_LEVEL_EASY;
+}
+
+const AodLevelRules &Aod_levelRules( Int level )
+{
+	return theLevels[ Aod_clampLevel( level ) ];
+}
+
+/// the level's growth past AOD_GROWTH_WAVES alone, percent: 100 up to it, stopping once past AOD_STRENGTH_MOST
+static Int growthPercent( Int wave, Int level )
+{
+	const Int d = formulaWave( wave ) - AOD_GROWTH_WAVES;
+	const Int growth = Aod_levelRules( level ).growth;
+	Int strength = 100;
+	for( Int i = 0; i < d && strength < AOD_STRENGTH_MOST; ++i )
+		strength = strength * growth / 100;
+	return strength;
+}
+
 /* Past AOD_GROWTH_WAVES the waves keep their points near AOD_POINTS_MOST and grow stronger instead, by AOD_STRENGTH_GROWTH
 	 percent a wave on the last, to AOD_STRENGTH_MOST: 166% at wave 25, 277% at 30, 777% at 40, 2197% at 50.  The square
 	 curve before it (100 + 8d + d*d/8, 452% at 50) never ended a strong defence: with the guns free to shoot from anywhere
 	 (#878) America's and the GLA's four-seat references were still on every life at waves 51 and 46 (batch b0), and a
 	 reference fills every spot it has and banks the rest, so what it holds grows no further while the waves still do.
 	 A defence twice as strong as another lasts about 6 waves longer against this one, which keeps every side's end close. */
-Int Aod_waveStrengthPercent( Int wave )
+Int Aod_waveStrengthPercent( Int wave, Int level )
 {
-	const Int d = formulaWave( wave ) - AOD_GROWTH_WAVES;
-	Int strength = 100;
-	for( Int i = 0; i < d && strength < AOD_STRENGTH_MOST; ++i )
-		strength = strength * AOD_STRENGTH_GROWTH / 100;
-	return strength;
+	return growthPercent( wave, level ) * Aod_levelRules( level ).health / 100;
 }
 
 /* The pay grows at AOD_PAY_PER_WAVE percent a wave past it, linear: 140% at wave 30, 220% at 50, 420% at 100.  When it
@@ -112,24 +149,25 @@ Int Aod_wavePayPercent( Int wave )
 	 20); past it wave 20's 500% grows with the waves' strength: 1385% at 30, 10985% at 50.  It was 50 + 20w (150% at 5,
 	 450% at 20): with kills paying more on one and two lanes (Aod_killPayPercent) half the budget held a 150% Overlord
 	 at wave 5, and at one and a half times that throughout China's whole budget let the wave 15 one through (525%). */
-Int Aod_bossHealthPercent( Int wave )
+Int Aod_bossHealthPercent( Int wave, Int level )
 {
 	const Int w = formulaWave( wave );
-	return ( AOD_BOSS_BASE + AOD_BOSS_PER_WAVE * min( w, (Int)AOD_GROWTH_WAVES ) ) * Aod_waveStrengthPercent( w ) / 100;
+	const Int easy = ( AOD_BOSS_BASE + AOD_BOSS_PER_WAVE * min( w, (Int)AOD_GROWTH_WAVES ) ) * growthPercent( w, level ) / 100;
+	return (Int)( (long long)easy * Aod_levelRules( level ).boss / 100 );
 }
 
 /* A kill pays more where fewer lanes share the map: on a ring every seat's guns at the pit shoot every lane's waves as
 	 they run in, so four seats held without a leak to wave 51 on the plain pay while one seat fell at 15 and two at 11
 	 to 17 (batch b0, the whole budget); paying one lane 180% and two 190% took America and the GLA alone to waves 34-49
 	 (probes q and r). Three lanes are between, unmeasured; five and six pay as four. */
-Int Aod_killPayPercent( Int lanes )
+Int Aod_killPayPercent( Int lanes, Int level )
 {
-	return lanes <= 1 ? 180 : lanes == 2 ? 190 : lanes == 3 ? 145 : 100;
+	return ( lanes <= 1 ? 180 : lanes == 2 ? 190 : lanes == 3 ? 145 : 100 ) * Aod_levelRules( level ).killPay / 100;
 }
 
-Int Aod_unitHealthPercent( Int wave, Bool boss )
+Int Aod_unitHealthPercent( Int wave, Bool boss, Int level )
 {
-	return boss ? Aod_bossHealthPercent( wave ) : Aod_waveStrengthPercent( wave );
+	return boss ? Aod_bossHealthPercent( wave, level ) : Aod_waveStrengthPercent( wave, level );
 }
 
 Int Aod_wavePay( Int wave, Int amount )
@@ -143,13 +181,13 @@ Bool Aod_isBossWave( Int wave ) { return wave > 0 && wave % AOD_BOSS_EVERY == 0;
 	 waves 7 and 12 (America's held to 16); this curve is a quarter lighter by wave 10.  Past wave 20 (166 points,
 	 about 24 units a lane) it levels off towards AOD_POINTS_MOST, so a wave stays within the walking cap:
 	 175 at 21, 216 at 30, 241 at 50, 254 at 100, 263 at 500. */
-Int Aod_wavePoints( Int wave )
+Int Aod_wavePoints( Int wave, Int level )
 {
 	const Int w = formulaWave( wave );
-	if( w <= AOD_GROWTH_WAVES )
-		return 6 + 3 * w + w * w / 4;
 	const Int at20 = 6 + 3 * AOD_GROWTH_WAVES + AOD_GROWTH_WAVES * AOD_GROWTH_WAVES / 4;
-	return at20 + ( AOD_POINTS_MOST - at20 ) * ( w - AOD_GROWTH_WAVES ) / ( w - AOD_GROWTH_WAVES + 10 );
+	const Int easy = w <= AOD_GROWTH_WAVES ? 6 + 3 * w + w * w / 4
+		: at20 + ( AOD_POINTS_MOST - at20 ) * ( w - AOD_GROWTH_WAVES ) / ( w - AOD_GROWTH_WAVES + 10 );
+	return easy * Aod_levelRules( level ).points / 100;
 }
 
 /* A kind's weight in a wave's draw: even to wave 3, then leaning a point's worth more every wave towards the dear
@@ -160,8 +198,9 @@ Int Aod_kindWeight( Int kind, Int wave )
 	return 10 + 2 * Aod_kind( kind ).points * max( 0, min( wave, 100 ) - 3 );
 }
 
-Int Aod_waveRank( Int wave )
+Int Aod_waveRank( Int wave, Int level )
 {
+	wave += Aod_levelRules( level ).rankEarlier;
 	if( wave >= 18 ) return LEVEL_HEROIC;
 	if( wave >= 14 ) return LEVEL_ELITE;
 	if( wave >= 8 ) return LEVEL_VETERAN;
@@ -232,6 +271,7 @@ void AodDirector::reset( void )
 	for( Int n = 0; n < AOD_LANES_MOST; ++n )
 		m_catchUp[n] = FALSE;
 	m_cashSet = FALSE;
+	m_level = AOD_LEVEL_EASY;
 	m_refPercent = 0;
 	m_refStarted = FALSE;
 	m_refSpots.clear();
@@ -326,6 +366,12 @@ void AodDirector::newMap( Bool loadingSaveGame )
 	if( m_refPercent > 0 )
 		DEBUG_LOG(( "HEADLESS AOD: the reference defence plays every seat with %d%% of what it is paid\n", m_refPercent ));
 
+	/* The difficulty: the room's AL, from the options every machine agreed on (a replay's from its header), Easy
+		 without it; a load takes the save's (xfer) over this. */
+	if( !loadingSaveGame && TheGameInfo != NULL )
+		m_level = Aod_clampLevel( TheGameInfo->getAodLevel() );
+	DEBUG_LOG(( "HEADLESS AOD LEVEL: %d\n", m_level ));
+
 	m_nextWaveFrame = TheGameLogic->getFrame() + AOD_FIRST_WAVE_SECONDS * gameSecond();
 	m_lives = AOD_LIVES * (Int)m_paths.size();		// twenty a seat; a save's own count comes back over it
 	DEBUG_LOG(( "HEADLESS AOD: on; %d seats, %d lanes, %d lives, waves of player %d, first wave at frame %u\n",
@@ -404,7 +450,7 @@ static AsciiString kindsText( const std::vector<Int> &kinds )
 	  serves every lane: each seat meets the same units in the same order (the map is a mirror too). */
 void AodDirector::drawWave( Int wave, std::vector<Int> &kinds ) const
 {
-	Int points = Aod_wavePoints( wave );
+	Int points = Aod_wavePoints( wave, m_level );
 	kinds.clear();
 	if( Aod_isBossWave( wave ) && m_boss != NULL )
 		kinds.push_back( -1 );
@@ -461,8 +507,8 @@ void AodDirector::startWave( UnsignedInt now )
 	}
 	m_nextSpawnFrame = now;
 	DEBUG_LOG(( "HEADLESS AOD: frame %u wave %d starts, %d units a lane for %d points%s, strength %d%%, stipend %d to %d, lives %d\n", now, m_wave,
-							(Int)m_pending.size(), Aod_wavePoints( m_wave ), Aod_isBossWave( m_wave ) && m_boss != NULL ? " with a boss" : "",
-							Aod_waveStrengthPercent( m_wave ), lowest, highest, m_lives ));
+							(Int)m_pending.size(), Aod_wavePoints( m_wave, m_level ), Aod_isBossWave( m_wave ) && m_boss != NULL ? " with a boss" : "",
+							Aod_waveStrengthPercent( m_wave, m_level ), lowest, highest, m_lives ));
 	DEBUG_LOG(( "HEADLESS AOD KINDS: wave %d comes as %s\n", m_wave, kindsText( m_pending ).str() ));
 }
 
@@ -549,11 +595,11 @@ Object *AodDirector::spawn( Int kind, Int lane )
 		if( create )
 			create->onBuildComplete();
 	}
-	const Int rank = Aod_waveRank( m_wave );
+	const Int rank = Aod_waveRank( m_wave, m_level );
 	if( rank > LEVEL_REGULAR && obj->getExperienceTracker() != NULL )
 		obj->getExperienceTracker()->setVeterancyLevel( (VeterancyLevel)rank, FALSE );
-	// the boss's share, or past wave 20 the wave's strength (Aod_unitHealthPercent; 100 for a plain unit to wave 20)
-	const Int health = Aod_unitHealthPercent( m_wave, kind < 0 );
+	// the boss's share, or the wave's strength (Aod_unitHealthPercent; 100 for a plain unit to wave 20 on Easy)
+	const Int health = Aod_unitHealthPercent( m_wave, kind < 0, m_level );
 	if( health != 100 && obj->getBodyModule() != NULL )
 		obj->getBodyModule()->setMaxHealth( obj->getBodyModule()->getMaxHealth() * (Real)health / 100.0f, FULLY_HEAL );
 	team->setActive();
@@ -632,7 +678,7 @@ void AodDirector::update( void )
 			if( !isSeat( player ) )
 				continue;
 			player->getMoney()->withdraw( player->getMoney()->countMoney(), FALSE );
-			player->getMoney()->deposit( AOD_START_CASH, FALSE );
+			player->getMoney()->deposit( (UnsignedInt)Aod_levelRules( m_level ).startCash, FALSE );
 		}
 	}
 
@@ -652,7 +698,7 @@ void AodDirector::update( void )
 			++m_kills;
 			// as strong as its wave: past wave 20 a kill pays the wave's strength share of the points
 			const Int points = unit.kind < 0 ? 4 * Aod_wavePoints( max( 1, unit.wave ) ) / 10 : Aod_kind( unit.kind ).points;
-			const Int earned = Aod_wavePay( unit.wave, AOD_KILL_PAY_PER_POINT * points * Aod_killPayPercent( lanes ) / 100 );
+			const Int earned = Aod_wavePay( unit.wave, AOD_KILL_PAY_PER_POINT * points * Aod_killPayPercent( lanes, m_level ) / 100 );
 			pay( seatOfLane( unit.lane ), unit.lane, earned );
 			if( unit.wave >= 0 && unit.lane < AOD_LANES_MOST )
 				book( unit.wave ).paidKills[unit.lane] += earned;
@@ -755,7 +801,7 @@ void AodDirector::update( void )
 			spawn( kind, n );
 		m_nextSpawnFrame = now + AOD_SPAWN_GAP_FRAMES;
 		if( m_pending.empty() )
-			m_nextWaveFrame = now + AOD_WAVE_GAP_SECONDS * second;
+			m_nextWaveFrame = now + Aod_levelRules( m_level ).waveGapSeconds * second;
 	}
 
 	if( m_refPercent > 0 && now % second == 0 )
@@ -1071,9 +1117,11 @@ void AodDirector::referenceDefence( UnsignedInt now )
 }
 
 //-------------------------------------------------------------------------------------------------
+/* The CRC of an Easy match is the version 6 bytes, the level left out, so a replay recorded before the difficulty
+	 (Easy, no AL in its header) checks against the same CRCs it recorded; any other level writes version 7. */
 void AodDirector::crc( Xfer *xfer )
 {
-	AodDirector::xfer( xfer );
+	xferAs( xfer, m_level == AOD_LEVEL_EASY ? 6 : 7 );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1092,10 +1140,15 @@ void AodDirector::crc( Xfer *xfer )
 	  Version 5 adds the next wave, drawn a wave ahead for the HUD; an older save draws it on its first frame.
 	  Version 6: the waves never end, so every wave's book (lives lost, leaks and settling per lane) goes at the end
 	  as long as the waves have run, with the waves held; an older save's fixed books for waves 0..20 are read
-	  where they lay, and its waves held reckoned from its wave. */
+	  where they lay, and its waves held reckoned from its wave.
+	  Version 7 adds the difficulty at the end; an older save plays Easy, the game it was made in. */
 void AodDirector::xfer( Xfer *xfer )
 {
-	XferVersion currentVersion = 6;
+	xferAs( xfer, 7 );
+}
+
+void AodDirector::xferAs( Xfer *xfer, UnsignedByte currentVersion )
+{
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -1254,6 +1307,14 @@ void AodDirector::xfer( Xfer *xfer )
 		// the old fixed slots past the wave under way were never booked: as many books as a match that was never saved has
 		m_books.resize( m_wave > 0 ? m_wave + 1 : 0 );
 	}
+
+	if( version >= 7 )
+	{
+		xfer->xferInt( &m_level );
+		m_level = Aod_clampLevel( m_level );
+	}
+	else if( xfer->getXferMode() == XFER_LOAD )
+		m_level = AOD_LEVEL_EASY;
 }
 
 //-------------------------------------------------------------------------------------------------

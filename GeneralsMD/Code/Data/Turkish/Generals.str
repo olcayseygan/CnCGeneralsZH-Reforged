@@ -19127,6 +19127,42 @@ GUI:RandomMapAod
 "Art of Defense"
 END
 
+GUI:AodLevelLabel
+"Zorluk"
+END
+
+TOOLTIP:AodLevel
+"Dalgaların zorluğu: daha dayanıklı birimler, erken rütbe, öldürme başına daha az para."
+END
+
+GUI:AodLevelEasy
+"Kolay"
+END
+
+GUI:AodLevelMedium
+"Orta"
+END
+
+GUI:AodLevelHard
+"Zor"
+END
+
+GUI:AodLevelBrutal
+"Acımasız"
+END
+
+GUI:AodLevelVicious
+"Gaddar"
+END
+
+GUI:AodLevelSavage
+"Vahşi"
+END
+
+GUI:AodLevelInsane
+"Çılgın"
+END
+
 GUI:AodLives
 "Can"
 END

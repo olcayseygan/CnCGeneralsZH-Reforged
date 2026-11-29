@@ -20254,6 +20254,42 @@ GUI:RandomMapAod
 "Art of Defense"
 END
 
+GUI:AodLevelLabel
+"Schwierigkeit"
+END
+
+TOOLTIP:AodLevel
+"Wie hart die Wellen kommen: zähere Einheiten, früher Ränge, weniger Geld pro Abschuss."
+END
+
+GUI:AodLevelEasy
+"Leicht"
+END
+
+GUI:AodLevelMedium
+"Mittel"
+END
+
+GUI:AodLevelHard
+"Schwer"
+END
+
+GUI:AodLevelBrutal
+"Brutal"
+END
+
+GUI:AodLevelVicious
+"Gnadenlos"
+END
+
+GUI:AodLevelSavage
+"Wild"
+END
+
+GUI:AodLevelInsane
+"Wahnsinnig"
+END
+
 GUI:RandomMapSize
 "Kartengröße"
 END

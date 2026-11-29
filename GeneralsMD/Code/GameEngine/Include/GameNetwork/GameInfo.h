@@ -370,6 +370,12 @@ public:
   Bool getDirectStrikeMixed( void ) const { return m_directStrikeMixed; }
   void setDirectStrikeMixed( Bool on ) { m_directStrikeMixed = on; }
 
+  // Art of Defense's difficulty, AOD_LEVEL_* (AodDirector.h): the host's pick in an AOD room.  Easy (0) is the
+  // game before the setting and writes nothing, so a string without AL, every older replay, plays Easy; AL=<level>
+  // only on an AOD map.  Nothing reads it off one.
+  Int getAodLevel( void ) const { return m_aodLevel; }
+  void setAodLevel( Int level ) { m_aodLevel = level; }
+
   // Game speed in percent of retail's pace, one of PLAYER_GAME_SPEED_PERCENTS: the game time each tick
   // advances.  The skirmish lobby and the LAN and custom online rooms' hosts pick it, a matched Quick
   // Match sets RETAIL_GAME_SPEED_PERCENT.  The options string carries it as SP=<percent> only when it is
@@ -414,6 +420,7 @@ protected:
   Bool m_dayNight; // the day and night cycle runs, DN in the options string
   Bool m_supplyRegrow; // supply piles regrow, RG=0 in the options string when not
   Bool m_directStrikeMixed; // Direct Strike's Mixed rosters, MX in the options string
+  Int m_aodLevel; // Art of Defense's difficulty, AL in the options string
   Int m_gameSpeedPercent; // the lobby's game speed, getDefaultGameSpeedPercent until someone picks another
 };
 

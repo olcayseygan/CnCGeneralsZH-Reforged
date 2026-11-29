@@ -18917,6 +18917,42 @@ GUI:RandomMapAod
 "Art of Defense"
 END
 
+GUI:AodLevelLabel
+"Difficulté"
+END
+
+TOOLTIP:AodLevel
+"La dureté des vagues : unités plus solides, grades plus tôt, moins d'argent par victime."
+END
+
+GUI:AodLevelEasy
+"Facile"
+END
+
+GUI:AodLevelMedium
+"Moyenne"
+END
+
+GUI:AodLevelHard
+"Difficile"
+END
+
+GUI:AodLevelBrutal
+"Brutale"
+END
+
+GUI:AodLevelVicious
+"Impitoyable"
+END
+
+GUI:AodLevelSavage
+"Sauvage"
+END
+
+GUI:AodLevelInsane
+"Démente"
+END
+
 GUI:RandomMapSize
 "Taille de carte"
 END

@@ -44,6 +44,7 @@
 #include "Common/SkirmishBattleHonors.h"
 #include "Common/SkirmishPreferences.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/AodDirector.h"
 #include "GameClient/AnimateWindowManager.h"
 #include "GameClient/CampaignManager.h"
 #include "GameClient/WindowLayout.h"
@@ -788,6 +789,7 @@ Bool SkirmishPreferences::write(void)
 	if (skirmishAod)
 	{
 		setAsciiString("AodSlotList", GameInfoToAsciiString(TheSkirmishGameInfo));
+		setInt("AodLevel", TheSkirmishGameInfo->getAodLevel());
 		return UserPreferences::write();
 	}
 
@@ -2196,11 +2198,12 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		FitApocalypseRoom(TheSkirmishGameInfo, APOCALYPSE_SKIRMISH_SEATS);	// the default Easy AI in seat 2 goes too
 		SetApocalypseMap(TheSkirmishGameInfo);
 	}
-	// and Art of Defense: the player alone on a stand-in map, Start makes the match's own
+	// and Art of Defense: the player alone on a stand-in map, Start makes the match's own; the difficulty he played last
 	if (skirmishAod)
 	{
 		FitAodRoom(TheSkirmishGameInfo, AOD_SKIRMISH_SEATS);
 		SetAodMap(TheSkirmishGameInfo);
+		TheSkirmishGameInfo->setAodLevel( Aod_clampLevel( prefs.getInt( "AodLevel", AOD_LEVEL_ROOM ) ) );
 	}
 	const MapMetaData *md = TheMapCache->findMap(TheSkirmishGameInfo->getMap());
 	if (!md)

@@ -105,6 +105,41 @@ enum
 	AOD_LANES_MOST = 6,					///< a lane a seat
 };
 
+/* The difficulty (the owner, 2026-11-29: "ayarlar koy, easy normal hard gibi bizim insane kadar gitsin. şuan çok kolay
+	 geldi diyorlar"): the skirmish AI's seven rungs, the host's pick in the room, AL=<level> in the options string and
+	 written only off Easy.  Easy is the game as it was before the setting, so every string without AL, every older
+	 replay and save, plays it; a room opens on AOD_LEVEL_ROOM.  Each rung scales the waves (points, health, its growth
+	 past wave 20, the boss, how soon the ranks come) and the money (start cash, kill pay) and the gap between waves
+	 (Aod_levelRules). */
+enum
+{
+	AOD_LEVEL_EASY = 0,
+	AOD_LEVEL_MEDIUM,
+	AOD_LEVEL_HARD,
+	AOD_LEVEL_BRUTAL,
+	AOD_LEVEL_VICIOUS,
+	AOD_LEVEL_SAVAGE,
+	AOD_LEVEL_INSANE,
+	AOD_LEVEL_COUNT,
+	AOD_LEVEL_ROOM = AOD_LEVEL_MEDIUM,		///< what a room opens on
+};
+
+/// What a difficulty does to the waves and the money; Easy's row is the game before the setting.
+struct AodLevelRules
+{
+	Int points;					///< percent of a wave's points: more units, and more to kill for pay
+	Int health;					///< percent of every wave unit's health, every wave
+	Int growth;					///< percent each wave past AOD_GROWTH_WAVES keeps of the last one's health (AOD_STRENGTH_GROWTH on Easy)
+	Int boss;						///< percent of the boss's health
+	Int rankEarlier;		///< waves sooner the ranks come (veteran at 8, elite at 14, heroic at 18 on Easy)
+	Int startCash;			///< every seat's money at the start (AOD_START_CASH on Easy)
+	Int killPay;				///< percent of what a kill pays
+	Int waveGapSeconds;	///< game seconds between the last of one wave out and the next (AOD_WAVE_GAP_SECONDS on Easy)
+};
+/// A level clamped into the ladder: anything out of it reads as Easy.
+extern Int Aod_clampLevel( Int level );
+extern const AodLevelRules &Aod_levelRules( Int level );
+
 /// One kind of wave unit: a retail template, what it costs a wave, the first wave it comes in.
 struct AodKind
 {
@@ -117,24 +152,24 @@ extern Int Aod_kindCount( void );
 extern const AodKind &Aod_kind( Int kind );
 /// The boss's template, and its health on that wave as a share of the template's, percent.
 extern const char *Aod_bossName( void );
-extern Int Aod_bossHealthPercent( Int wave );
-/// Past AOD_GROWTH_WAVES every wave unit's health, percent; 100 up to it.
-extern Int Aod_waveStrengthPercent( Int wave );
+extern Int Aod_bossHealthPercent( Int wave, Int level = AOD_LEVEL_EASY );
+/// Every wave unit's health, percent: the level's share, grown past AOD_GROWTH_WAVES (100 up to it on Easy).
+extern Int Aod_waveStrengthPercent( Int wave, Int level = AOD_LEVEL_EASY );
 /// A wave unit's health as it comes out, percent of its template's at its rank: the boss's share, or the wave's strength.
-extern Int Aod_unitHealthPercent( Int wave, Bool boss );
+extern Int Aod_unitHealthPercent( Int wave, Bool boss, Int level = AOD_LEVEL_EASY );
 /// Past AOD_GROWTH_WAVES the pay a wave brings, percent; 100 up to it, then slower than the strength.
 extern Int Aod_wavePayPercent( Int wave );
 /// An amount of money a wave pays, scaled by Aod_wavePayPercent.
 extern Int Aod_wavePay( Int wave, Int amount );
-/// What a kill pays on a map of that many lanes, percent of AOD_KILL_PAY_PER_POINT's.
-extern Int Aod_killPayPercent( Int lanes );
+/// What a kill pays on a map of that many lanes at that level, percent of AOD_KILL_PAY_PER_POINT's.
+extern Int Aod_killPayPercent( Int lanes, Int level = AOD_LEVEL_EASY );
 /// The points wave (1 on) is worth on one lane; every lane gets the same wave.
-extern Int Aod_wavePoints( Int wave );
+extern Int Aod_wavePoints( Int wave, Int level = AOD_LEVEL_EASY );
 /// A kind's weight in that wave's draw: even early, leaning to the dearer kinds as the waves go on.
 extern Int Aod_kindWeight( Int kind, Int wave );
 extern Bool Aod_isBossWave( Int wave );
-/// The rank a wave's units come in at: regular, then veteran, elite and heroic as the waves go on.
-extern Int Aod_waveRank( Int wave );
+/// The rank a wave's units come in at: regular, then veteran, elite and heroic as the waves go on, sooner at a higher level.
+extern Int Aod_waveRank( Int wave, Int level = AOD_LEVEL_EASY );
 /** The reference defence's share of a seat's pay, percent: what this run's -aodreference asks (0 without
 	  it), and what a replay being played back recorded ("AR=" in its header). */
 extern Int Aod_referencePercentAsked( void );
@@ -157,6 +192,8 @@ public:
 	Int getLives( void ) const { return m_lives; }
 	Bool isOver( void ) const { return m_over != OVER_NOT; }
 	Int getLaneCount( void ) const { return (Int)m_paths.size(); }
+	/// the match's difficulty, AOD_LEVEL_*: the room's AL at a new game, the save's on a load
+	Int getLevel( void ) const { return m_level; }
 
 	/* For the HUD (AOD panel in InGameUI.cpp), read at the render's sync point and never written back.  The next
 		 wave is drawn a wave ahead (on the first frame, and as each wave starts), so what the panel shows is what
@@ -175,6 +212,7 @@ protected:
 	virtual void loadPostProcess( void );
 
 private:
+	void xferAs( Xfer *xfer, UnsignedByte currentVersion );		///< xfer, written as that XferVersion
 	enum { OVER_NOT = 0, OVER_WON, OVER_LOST };		///< OVER_WON: a save from before the waves were endless, or a reference run stopped
 	enum { OLD_WAVE_SLOTS = 21 };			///< waves 0..20, the fixed books a save before version 6 carries
 	/// one wave's book, kept for every wave started (version 6; a fixed 21 before)
@@ -238,6 +276,7 @@ private:
 	Int m_survived;											///< the waves held, set as the match ends (version 6)
 	Bool m_catchUp[ AOD_LANES_MOST ];		///< the lane leaked the last wave it finished: its next stipend carries the catch-up
 	Bool m_cashSet;											///< the seats' start money set
+	Int m_level;												///< the difficulty, AOD_LEVEL_* (version 7; Easy before)
 
 	// the reference defence's book, per lane; a dev aid, saved (version 3), its spots found again on a load
 	Int m_refPercent;

@@ -729,9 +729,16 @@ void ControlBar::arrangeKeyGrid( void )
 	const CommandButton *sellCommand = sell != NULL ? (const CommandButton *)GadgetButtonGetData( sell ) : NULL;
 	onKey( sell, sellCommand != NULL && sellCommand->getCommandType() == GUI_COMMAND_SET_RALLY_POINT ? COMMAND_PLACE_RALLY
 																																															: COMMAND_PLACE_SELL );
-	const IRegion2D topRow = moved( joined( kg.cells[ COMMAND_PLACE_Q ], kg.cells[ COMMAND_PLACE_Y ] ), d );
+	// the bar inside the well drawKeyGridConsole lays along the Q row, its text inset from the bar's left
+	IRegion2D topRow = moved( joined( kg.cells[ COMMAND_PLACE_Q ], kg.cells[ COMMAND_PLACE_Y ] ), d );
+	const Int inset = MAX( 3, REAL_TO_INT( 8.0f * kg.scale + 0.5f ) );
+	topRow.lo.x += inset;
+	topRow.lo.y += inset;
+	topRow.hi.x -= inset;
+	topRow.hi.y -= inset;
 	if( GameWindow *bar = barWindow( "OCLTimerProgressBar" ) )
 		placeWindowAt( bar, topRow );
+	topRow.lo.x += inset;
 	if( GameWindow *text = barWindow( "OCLTimerStaticText" ) )
 		placeWindowAt( text, topRow );
 }
@@ -880,7 +887,8 @@ void ControlBar::drawKeyGridConsole( void )
 	// A pane standing in for the commands (a building going up, a timer) keeps the keyboard drawn round its
 	// own keys, so the deck reads as every other Key Grid state does
 	auto shown = []( GameWindow *pane ) { return pane != NULL && !pane->winIsHidden(); };
-	const Bool pane = shown( m_contextParent[ CP_UNDER_CONSTRUCTION ] ) || shown( m_contextParent[ CP_OCL_TIMER ] );
+	const Bool timer = shown( m_contextParent[ CP_OCL_TIMER ] );
+	const Bool pane = shown( m_contextParent[ CP_UNDER_CONSTRUCTION ] ) || timer;
 	if( ( m_contextParent[ CP_COMMAND ]->winIsHidden() && !pane ) || keyGridTrayView() )
 		return;
 	Int places[ MAX_COMMANDS_PER_SET ];
@@ -889,6 +897,16 @@ void ControlBar::drawKeyGridConsole( void )
 	for( Int slot = 0; slot < MAX_COMMANDS_PER_SET; slot++ )
 		if( places[ slot ] >= 0 )
 			used[ places[ slot ] ] = TRUE;
+	// a timer's bar (a Supply Drop Zone's next drop) stands in one framed well across the whole Q row, over
+	// the row's keys and the posts between them, so neither an empty key nor its letter shows through it
+	if( timer )
+	{
+		const IRegion2D well = moved( joined( kg.cells[ COMMAND_PLACE_Q ], kg.cells[ COMMAND_PLACE_Y ] ), d );
+		darkWell( well );
+		TheDisplay->drawOpenRect( well.lo.x, well.lo.y, well.width(), well.height(), 1, GameMakeColor( 120, 132, 140, 255 ) );
+		for( Int place = COMMAND_PLACE_Q; place <= COMMAND_PLACE_Y; place++ )
+			used[ place ] = TRUE;
+	}
 	for( Int place = 0; place < COMMAND_PLACE_COUNT; place++ )
 		if( !used[ place ] )
 			drawKeyGridEmptyKey( place, moved( kg.cells[ place ], d ),

@@ -38,6 +38,7 @@
 #include "Common/Upgrade.h"
 #include "Common/Xfer.h"
 #include "GameClient/ControlBar.h"
+#include "GameClient/ModeAnnouncer.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/AIPlayer.h"
@@ -1096,6 +1097,21 @@ Int DirectStrikeDirector::getMixedRoster( Int team, Int seat, DirectStrikeRoster
 }
 
 //-------------------------------------------------------------------------------------------------
+/// the announcer to both teams (ModeAnnouncer.h): that team's seats hear ours, the other team's theirs; nothing comes back
+static void announceTeams( const Int seats[ DIRECTSTRIKE_SEATS ], const char *ours, const char *theirs, Int cooldownSeconds = 15 )
+{
+	for( Int s = 0; s < DIRECTSTRIKE_SEATS; ++s )
+		if( seats[ s ] >= 0 )
+		{
+			ModeAnnouncer_sayTo( seats[ s ], TRUE, ours, theirs, cooldownSeconds );
+			return;
+		}
+}
+
+/// the wave's line goes with the first tick and every this many after it, not every 45 seconds
+enum { ANNOUNCE_WAVE_EVERY_TICKS = 4 };
+
+//-------------------------------------------------------------------------------------------------
 /// the tech level on the way opens; from update when its time is up, and from the scenario drill at once
 static void openTech( Int *level, UnsignedInt *ready, Int playerIndex, UnsignedInt now, const char *why )
 {
@@ -1104,6 +1120,7 @@ static void openTech( Int *level, UnsignedInt *ready, Int playerIndex, UnsignedI
 	++*level;
 	*ready = 0;
 	DEBUG_LOG(( "DIRECTSTRIKE TIER: frame %u player %d tech level %d open%s\n", now, playerIndex, *level, why ));
+	ModeAnnouncer_sayTo( playerIndex, FALSE, "DirectStrikeAnnouncerTechTier", NULL );
 }
 
 void DirectStrikeDirector::openTechNow( Player *player )
@@ -1542,7 +1559,10 @@ Bool DirectStrikeDirector::buyTier( Player *player, Int track, Int level )
 
 	player->getMoney()->withdraw( (UnsignedInt)price, FALSE );
 	if( track == DIRECTSTRIKE_TRACK_INCOME )
+	{
 		m_incomeLevel[ team ][ seat ] = level;
+		ModeAnnouncer_sayTo( player->getPlayerIndex(), FALSE, "DirectStrikeAnnouncerIncomeUp", NULL );
+	}
 	else
 	{
 		m_techReady[ team ][ seat ] = now + DIRECTSTRIKE_TECH_RESEARCH_FRAMES;
@@ -2448,6 +2468,20 @@ void DirectStrikeDirector::update( void )
 
 	const UnsignedInt now = TheGameLogic->getFrame();
 
+	// the announcer, client side: the opening line a little into the match, and each wall second a
+	// fortress hit in the last one tells its enemies (their own hits are EVA's).  Nothing comes back
+	if( now == 3 * LOGICFRAMES_PER_SECOND )
+		ModeAnnouncer_say( "DirectStrikeAnnouncerStart" );
+	if( now % LOGICFRAMES_PER_SECOND == 0 )
+		for( Int t = 0; t < DIRECTSTRIKE_TEAMS; ++t )
+		{
+			const Object *fortress = TheGameLogic->findObjectByID( m_fortress[ t ] );
+			const BodyModuleInterface *body = fortress != NULL && !fortress->isEffectivelyDead() ? fortress->getBodyModule() : NULL;
+			const UnsignedInt hit = body != NULL ? body->getLastDamageTimestamp() : 0xffffffff;
+			if( hit <= now && now - hit < LOGICFRAMES_PER_SECOND )
+				announceTeams( m_seatPlayer[ t ], NULL, "DirectStrikeAnnouncerEnemyFortressHit", 45 );
+		}
+
 	// the lifespans first, then what came out of wave units (their dead still listed, so a pilot finds
 	// the vehicle he left), then the dead off the list
 	expireCopies( now );
@@ -3071,6 +3105,8 @@ void DirectStrikeDirector::tick( UnsignedInt now )
 			TheDirectStrikeStats->onIncome( m_seatPlayer[ t ][ s ], pay,
 				DirectStrike_incomeAt( m_incomeLevel[ t ][ s ], holder == t ) - DirectStrike_incomeAt( m_incomeLevel[ t ][ s ], FALSE ) );
 		}
+	if( holder >= 0 && holder != m_middleHolder )
+		announceTeams( m_seatPlayer[ holder ], "DirectStrikeAnnouncerMiddleHeld", "DirectStrikeAnnouncerMiddleLost" );
 	m_middleHolder = holder;
 
 	// a plot's units never leave their slots: the furthest any stands from its own, for the log alone
@@ -3099,6 +3135,8 @@ void DirectStrikeDirector::tick( UnsignedInt now )
 		if( seat >= 0 )
 			spawnWave( t, seat, now );
 	}
+	if( m_tickCount % ANNOUNCE_WAVE_EVERY_TICKS == 0 )
+		ModeAnnouncer_say( "DirectStrikeAnnouncerWave", 0 );
 	++m_tickCount;
 }
 
@@ -3137,6 +3175,7 @@ void DirectStrikeDirector::payTowerBounties( UnsignedInt now )
 			}
 			DEBUG_LOG(( "HEADLESS DIRECTSTRIKE: frame %u tower %s%d down: %d to each seat of team %s, now [%s ]; team %s keeps [%s ]\n", now,
 									TEAM_NAME[ t ], k + 1, (Int)DIRECTSTRIKE_TOWER_BOUNTY, TEAM_NAME[ paid ], to.str(), TEAM_NAME[ t ], kept.str() ));
+			announceTeams( m_seatPlayer[ t ], "DirectStrikeAnnouncerOurTowerDown", "DirectStrikeAnnouncerEnemyTowerDown", 0 );
 		}
 }
 
@@ -3310,6 +3349,8 @@ void DirectStrikeDirector::spawnWave( Int team, Int seat, UnsignedInt now )
 		entry.dieFrame = now + DIRECTSTRIKE_LIFESPAN_FRAMES;
 		entry.owner = player->getPlayerIndex();
 		m_copies.push_back( entry );
+		if( DirectStrike_isHero( player, original->getTemplate() ) )
+			ModeAnnouncer_sayTo( player->getPlayerIndex(), TRUE, "DirectStrikeAnnouncerHero", NULL, 30 );
 	}
 
 	/* As far as the enemy fortress: the wave's middle walks onto its line, so the rows in front of the

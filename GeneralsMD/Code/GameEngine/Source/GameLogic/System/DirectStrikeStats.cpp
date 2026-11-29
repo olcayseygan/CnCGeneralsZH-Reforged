@@ -31,6 +31,7 @@
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
+#include "GameClient/ModeAnnouncer.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/DirectStrikeStats.h"
 #include "GameLogic/Module/BodyModule.h"
@@ -195,6 +196,8 @@ void DirectStrikeStats::onPlayerLeft( const Player *player )
 	{
 		m_teamLeftFrame[ team ] = m_seatLeftFrame[ team ][ seat ];
 		DEBUG_LOG(( "HEADLESS DIRECTSTRIKE END: frame %u team %c left the game, team %c wins\n", now, TEAM_LETTER[ team ], TEAM_LETTER[ 1 - team ] ));
+		// the announcer tells the other team, client side; nothing comes back
+		ModeAnnouncer_sayTo( player->getPlayerIndex(), TRUE, NULL, "DirectStrikeAnnouncerTeamLeft", 0 );
 		return;
 	}
 	const ObjectID buildings[] = { TheDirectStrikeDirector->getFortress( team ), TheDirectStrikeDirector->getTower( team, 0 ),

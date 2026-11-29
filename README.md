@@ -240,9 +240,9 @@ On macOS, pinch the trackpad over the battlefield to zoom. To pan the battlefiel
 set `MacTrackpadPan = yes` in `Options.ini` in the data folder. Panning defaults to off so scrolling
 on devices such as the Magic Mouse keeps the usual wheel behavior.
 
-Fullscreen keeps the game on the current macOS desktop by default. To use a separate fullscreen
-Space, launch from a terminal with `SDL_VIDEO_MAC_FULLSCREEN_SPACES=1`. The fullscreen HUD keeps
-the affected panels below the camera housing when it overlaps the game window.
+When the game starts in fullscreen, it stays on the current macOS desktop by default. To start
+in a separate fullscreen Space, launch from a terminal with `SDL_VIDEO_MAC_FULLSCREEN_SPACES=1`.
+When the camera housing overlaps the fullscreen window, affected HUD panels move below it.
 
 <details>
 <summary>Where it looks for Zero Hour</summary>

@@ -2847,6 +2847,13 @@ void ScriptActions::doTeamFlash(const AsciiString& teamName, Int timeInSeconds, 
 void ScriptActions::doMoviePlayFullScreen(const AsciiString& movieName)
 {
 	VIEW_AFTER_TICK( [=]() { doMoviePlayFullScreen( movieName ); } );
+	// Options > Skip Cutscenes.  Past the deferral, on the view side: the movie is the display's alone and
+	// its end tells the logic nothing (Display::stopMovie), so skipping it is Escape pressed at once.
+	if( TheGlobalData->m_skipCutscenes )
+	{
+		DEBUG_LOG(("ScriptActions - Skip Cutscenes: no full-screen movie %s\n", movieName.str()));
+		return;
+	}
 	TheDisplay->playMovie(movieName);
 }
 

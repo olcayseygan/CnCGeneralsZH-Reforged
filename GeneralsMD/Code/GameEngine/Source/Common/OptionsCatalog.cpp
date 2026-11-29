@@ -100,6 +100,8 @@ OPTION_BOOL_ACCESSORS( m_dynamicMusic )
 OPTION_BOOL_ACCESSORS( m_legacySound )
 OPTION_BOOL_ACCESSORS( m_muteInBackground )
 OPTION_BOOL_ACCESSORS( m_incomeSound )
+OPTION_BOOL_ACCESSORS( m_skipIntro )
+OPTION_BOOL_ACCESSORS( m_skipCutscenes )
 // The missions' game speed, in percent of retail; Options.ini and the combo hold the index.  The
 // catalog loads before there is a game.  It is the game time a tick advances, fixed when a mission
 // starts, so the menu's Accept during a mission takes effect from the next one.
@@ -469,6 +471,21 @@ const OptionDef TheOptionCatalog[] =
 	{ "MissionGameSpeed",					OPT_WND( "ComboGameSpeedMissions" ), "GUI:GameSpeedMissions",
 		OPTION_ENUM, APPLY_LIVE, 0, MISSION_GAME_SPEED_COUNT - 1,
 		get_missionGameSpeed, set_missionGameSpeed },
+
+	// Start at the main menu: no EA logo, no sizzle reel (a player's suggestion of 2026-11-29).  Read
+	// once at the end of GameEngine::init, so a change counts from the next launch.  Off by default.
+	// On Options > Interface.
+	{ "SkipIntro",								OPT_WND( "CheckSkipIntro" ), "GUI:SkipIntro",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_m_skipIntro, set_m_skipIntro },
+
+	// No movie files in the campaign and the challenge: the mission's briefing movie on the load screen
+	// (its voice still plays), the campaign's final victory movie and a script's full-screen movie.
+	// Scripted camera scenes in the world still play.  Client only: no movie ever told the logic it
+	// ended (Display::stopMovie).  Off by default.  On Options > Interface.
+	{ "SkipCutscenes",						OPT_WND( "CheckSkipCutscenes" ), "GUI:SkipCutscenes",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_m_skipCutscenes, set_m_skipCutscenes },
 
 	// Pixels the pointer may travel with a button held before the press stops being a click and
 	// starts a selection box, a camera drag or a formation line.  Mouse.ini says 25, which is the

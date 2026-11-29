@@ -1310,6 +1310,11 @@ void initSkirmish( void )
 
 void PlayMovieAndBlock(AsciiString movieTitle)
 {
+	if ( TheGlobalData->m_skipCutscenes )
+	{
+		DEBUG_LOG(("ScoreScreen - Skip Cutscenes: no movie %s\n", movieTitle.str()));
+		return;
+	}
 	VideoStreamInterface *videoStream = TheVideoPlayer->open( movieTitle );
 	if ( videoStream == NULL )
 	{

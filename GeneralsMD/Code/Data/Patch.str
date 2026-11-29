@@ -824,6 +824,22 @@ GUI:IncomeSound
 "Income Sound"
 END
 
+GUI:SkipIntro
+"Skip Intro"
+END
+
+TOOLTIP:SkipIntro
+"Opens the game straight at the main menu, with no logo or intro movie. Takes effect on the next launch."
+END
+
+GUI:SkipCutscenes
+"Skip Cutscenes"
+END
+
+TOOLTIP:SkipCutscenes
+"No movies in the campaign and Generals' Challenge: no briefing movie, no mission movie, no ending movie."
+END
+
 GUI:LegacySound
 "Legacy Sound"
 END
@@ -9584,6 +9600,14 @@ END
 
 OPTIONTIP:IncomeSound
 "The cash ding when a supply drop, an oil derrick or a hacker pays you."
+END
+
+OPTIONTIP:SkipIntro
+"The game opens at the main menu, no logo or intro movie. From the next launch."
+END
+
+OPTIONTIP:SkipCutscenes
+"Campaign and challenge movies are skipped; the briefing voice still plays."
 END
 
 OPTIONTIP:LegacySound

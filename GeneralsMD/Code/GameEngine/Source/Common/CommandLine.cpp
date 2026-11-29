@@ -773,6 +773,18 @@ Int parseFile(char *args[], int num)
 	return 2;
 }
 
+/// -campaign <campaign> <mission>: -file with the campaign behind it, so the mission's own load screen,
+/// briefing and movies run (GameEngine::init turns it into -file once TheCampaignManager exists)
+Int parseCampaign(char *args[], int num)
+{
+	if (TheWritableGlobalData && num > 2)
+	{
+		TheWritableGlobalData->m_initialCampaign = args[1];
+		TheWritableGlobalData->m_initialMission = args[2];
+	}
+	return 3;
+}
+
 
 #if defined(_DEBUG) || defined(_INTERNAL)
 Int parseDisplayDebug(char *args[], int)
@@ -3194,6 +3206,7 @@ static CommandLineParam params[] =
 	// EA kept -file to Debug and Internal, so a Release run had no way into a campaign mission
 	// without clicking through the shell
 	{ "-file", parseFile },
+	{ "-campaign", parseCampaign },
 	{ "-netgame", parseNetGame },
 	{ "-netslot", parseNetSlot },
 	{ "-netai", parseNetAI },

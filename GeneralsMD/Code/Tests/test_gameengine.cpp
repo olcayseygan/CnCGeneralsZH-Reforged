@@ -8307,6 +8307,35 @@ TEST(options_build_without_worker_row_defaults_off_and_round_trips)
 	TheWritableGlobalData = savedData;
 }
 
+/* Skip Intro and Skip Cutscenes, two Interface boxes, start off and read a "yes" from Options.ini. */
+TEST(options_skip_intro_and_cutscenes_rows_default_off)
+{
+	const OptionDef *intro = findOptionDef( "SkipIntro" );
+	const OptionDef *cutscenes = findOptionDef( "SkipCutscenes" );
+	CHECK( intro != NULL );
+	CHECK( cutscenes != NULL );
+	if( intro == NULL || cutscenes == NULL )
+		return;
+	CHECK_EQ( (Int)intro->kind, (Int)OPTION_BOOL );
+	CHECK_STR( intro->widgetName, "OptionsMenu.wnd:CheckSkipIntro" );
+	CHECK_STR( cutscenes->widgetName, "OptionsMenu.wnd:CheckSkipCutscenes" );
+
+	GlobalData *savedData = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	CHECK( !TheGlobalData->m_skipIntro );
+	CHECK( !TheGlobalData->m_skipCutscenes );
+
+	UserPreferences pref;
+	pref[ AsciiString( "SkipIntro" ) ] = AsciiString( "yes" );
+	pref[ AsciiString( "SkipCutscenes" ) ] = AsciiString( "yes" );
+	loadOptionsFromPreferences( pref );
+	CHECK( TheGlobalData->m_skipIntro );
+	CHECK( TheGlobalData->m_skipCutscenes );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = savedData;
+}
+
 /* Loading a save has to put each system back under the id it was saved with.  It used to build the
 	 system through createParticleSystem, which hands out the next id in sequence and files the system
 	 under it, and only then read the saved id over the top - so the manager's index pointed at the

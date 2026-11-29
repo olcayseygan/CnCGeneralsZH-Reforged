@@ -2362,8 +2362,10 @@ void SinglePlayerLoadScreen::init( GameInfo *game )
 	}
 	// else leave the default background screen
 
-	// create the new stream
-	m_videoStream = TheVideoPlayer->open( TheCampaignManager->getCurrentMission()->m_movieLabel );
+	// create the new stream; Options > Skip Cutscenes takes the no-movie path, the briefing voice and all
+	if ( TheGlobalData->m_skipCutscenes )
+		DEBUG_LOG(("SinglePlayerLoadScreen - Skip Cutscenes: no briefing movie %s\n", mission->m_movieLabel.str()));
+	m_videoStream = TheGlobalData->m_skipCutscenes ? NULL : TheVideoPlayer->open( TheCampaignManager->getCurrentMission()->m_movieLabel );
 	if ( m_videoStream == NULL )
 	{
 		startBriefingAudio(*mission, 0, TRUE);
@@ -2856,8 +2858,10 @@ void ChallengeLoadScreen::init( GameInfo *game )
 
 	m_ambientLoop.setEventName("LoadScreenAmbient");
 
-	// create the new background video stream
-	m_videoStream = TheVideoPlayer->open( TheCampaignManager->getCurrentMission()->m_movieLabel );
+	// create the new background video stream; none under Options > Skip Cutscenes
+	if ( TheGlobalData->m_skipCutscenes )
+		DEBUG_LOG(("ChallengeLoadScreen - Skip Cutscenes: no mission movie %s\n", TheCampaignManager->getCurrentMission()->m_movieLabel.str()));
+	m_videoStream = TheGlobalData->m_skipCutscenes ? NULL : TheVideoPlayer->open( TheCampaignManager->getCurrentMission()->m_movieLabel );
 	// as SinglePlayerLoadScreen::init does: a movie that does not open (none headless, or a missing file) has
 	// no stream, and the buffer below read its size through NULL
 	if ( m_videoStream == NULL )

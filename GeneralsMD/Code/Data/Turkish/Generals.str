@@ -15595,6 +15595,22 @@ GUI:IncomeSound
 "Gelir Sesi"
 END
 
+GUI:SkipIntro
+"Girişi Atla"
+END
+
+TOOLTIP:SkipIntro
+"Oyun logo ve giriş videosu olmadan doğrudan ana menüde açılır. Bir sonraki açılışta geçerli olur."
+END
+
+GUI:SkipCutscenes
+"Ara Sahne Atla"
+END
+
+TOOLTIP:SkipCutscenes
+"Kampanya ve Generals' Challenge'da video oynamaz: brifing videosu, görev videosu, bitiş videosu yok."
+END
+
 GUI:LegacySound
 "Eski Ses"
 END
@@ -23767,6 +23783,14 @@ END
 
 OPTIONTIP:IncomeSound
 "İkmal, petrol kuyusu ya da hacker para getirdiğinde çalan kasa sesi."
+END
+
+OPTIONTIP:SkipIntro
+"Oyun logo ve giriş videosu olmadan ana menüde açılır. Bir sonraki açılıştan itibaren."
+END
+
+OPTIONTIP:SkipCutscenes
+"Kampanya ve challenge videoları atlanır; brifing sesi yine çalar."
 END
 
 OPTIONTIP:LegacySound

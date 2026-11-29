@@ -116,6 +116,7 @@
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/SidesList.h"
 
+#include "GameClient/CampaignManager.h"		// -campaign
 #include "GameClient/ChromaKeyboard.h"
 #include "GameClient/CinemaDirector.h"
 #include "GameClient/Display.h"
@@ -1645,6 +1646,20 @@ void GameEngine::init( int argc, char *argv[] )
 		// load the initial shell screen
 		//TheShell->push( AsciiString("Menus/MainMenu.wnd") );
 		
+		// -campaign <campaign> <mission>: the menu's campaign start (setCampaignAndMission), then -file's path
+		// with the mission's map, so its load screen, briefing and movies are the campaign's own
+		if (TheGlobalData->m_initialCampaign.isNotEmpty() && TheCampaignManager)
+		{
+			AsciiString mission = TheGlobalData->m_initialMission;
+			mission.toLower();	// the INI's names are kept lower case, and getMission compares as is
+			TheCampaignManager->setCampaignAndMission( TheGlobalData->m_initialCampaign, mission );
+			TheCampaignManager->setGameDifficulty( DIFFICULTY_NORMAL );
+			if (TheCampaignManager->getCurrentMission())
+				TheWritableGlobalData->m_initialFile = TheCampaignManager->getCurrentMap();
+			DEBUG_LOG(("-campaign: %s %s -> '%s'\n", TheGlobalData->m_initialCampaign.str(),
+				TheGlobalData->m_initialMission.str(), TheGlobalData->m_initialFile.str()));
+		}
+
 		// This allows us to run a map/reply from the command line
 		if (TheGlobalData->m_initialFile.isEmpty() == FALSE)
 		{
@@ -1750,6 +1765,14 @@ void GameEngine::init( int argc, char *argv[] )
 	catch (...)
 	{
 		RELEASE_CRASH(("Uncaught Exception during initialization."));
+	}
+
+	// Options > Skip Intro: -nologo's path, straight to the main menu with no EA logo and no sizzle.
+	if(TheGlobalData->m_skipIntro && TheGlobalData->m_playIntro)
+	{
+		TheWritableGlobalData->m_playIntro = FALSE;
+		TheWritableGlobalData->m_playSizzle = FALSE;
+		DEBUG_LOG(("GameEngine::init - Skip Intro: no EA logo, no sizzle\n"));
 	}
 
 	if(!TheGlobalData->m_playIntro)

@@ -418,6 +418,8 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_exitProductionRallyEntered = FALSE;
 	m_salvageReturnPosition.zero();
 	m_hasSalvageReturnPosition = FALSE;
+	m_leashPost.zero();
+	m_hasLeashPost = FALSE;
 	m_tunnelTripGoal.zero();
 	m_hasTunnelTrip = FALSE;
 	m_tunnelTripEnd = TUNNEL_TRIP_MOVE;
@@ -1424,6 +1426,22 @@ UpdateSleepTime AIUpdateInterface::update( void )
 		m_hasSalvageReturnPosition = FALSE;
 		privateMoveToPosition( &returnPosition, CMD_FROM_AI );
 		stRet = STATE_CONTINUE;
+	}
+
+	// The aggressive stance's leash: a unit that went after something from idle walks back to where it
+	// stood once the fight is over, the victim dead or out of the circle it was taken in (isPastLeash).
+	// A unit that fired from where it stood, or sits in a building, has nowhere to go.
+	if (m_hasLeashPost && getAIStateType() == AI_IDLE)
+	{
+		m_hasLeashPost = FALSE;
+		const Real dx = m_leashPost.x - getObject()->getPosition()->x;
+		const Real dy = m_leashPost.y - getObject()->getPosition()->y;
+		if (getObject()->getContainedBy() == NULL && dx * dx + dy * dy > PATHFIND_CELL_SIZE_F * PATHFIND_CELL_SIZE_F)
+		{
+			Coord3D post = m_leashPost;
+			privateMoveToPosition( &post, CMD_FROM_AI );
+			stRet = STATE_CONTINUE;
+		}
 	}
 
 	// A move order that a tunnel shortened: idle inside the network means the enter just finished, so
@@ -4938,6 +4956,10 @@ void AIUpdateInterface::aiDoCommand(const AICommandParms* parms)
 	if (parms->m_cmdSource != CMD_FROM_AI)
 		m_isSeekingGarrison = FALSE;
 
+	// And the aggressive stance's post: the unit belongs wherever the player sends it next.
+	if (parms->m_cmdSource != CMD_FROM_AI)
+		m_hasLeashPost = FALSE;
+
 	// And a group panel reinforcement's walk to its squad: the player (or a script) has taken it over.
 	if (parms->m_cmdSource != CMD_FROM_AI)
 		getObject()->setReinforcement( -1, NULL, FALSE );
@@ -5727,6 +5749,42 @@ void AIUpdateInterface::friend_setSalvageReturnPosition( const Coord3D *pos )
 {
 	m_salvageReturnPosition = *pos;
 	m_hasSalvageReturnPosition = TRUE;
+}
+
+//----------------------------------------------------------------------------------------
+/**
+ * An idle unit has just gone after something: on the aggressive stance a player's unit remembers the
+ * spot, the first time only, so a second target taken mid-fight keeps the post the fight began from.
+ */
+void AIUpdateInterface::noteIdleChase()
+{
+	if (m_hasLeashPost || !m_aggressiveStance || getObject()->getContainedBy() != NULL)
+		return;
+	const Player *player = getObject()->getControllingPlayer();
+	if (player == NULL || player->getPlayerType() != PLAYER_HUMAN)
+		return;
+	m_leashPost = *getObject()->getPosition();
+	m_hasLeashPost = TRUE;
+}
+
+//----------------------------------------------------------------------------------------
+/**
+ * The leash is the circle the unit looked for targets in from its post, the guard order's chase circle
+ * (vision times GuardOuterModifierHuman), or its weapon's reach when that is longer.  A victim inside it
+ * was one the unit could have taken from the post, so the chase never ends on the target it began with,
+ * and a target that leaves it is dropped before the unit follows it off: a Ranger that sees 220 walks at
+ * most about 120 from its post to shoot.
+ */
+Bool AIUpdateInterface::isPastLeash( const Object *victim ) const
+{
+	if (!m_hasLeashPost || victim == NULL)
+		return FALSE;
+	const Object *obj = getObject();
+	Real reach = TheAI->getAdjustedVisionRangeForObject( obj, AI_VISIONFACTOR_OWNERTYPE | AI_VISIONFACTOR_MOOD );
+	reach = max( reach, obj->getLargestWeaponRange() );
+	const Real dx = victim->getPosition()->x - m_leashPost.x;
+	const Real dy = victim->getPosition()->y - m_leashPost.y;
+	return dx * dx + dy * dy > reach * reach;
 }
 
 //----------------------------------------------------------------------------------------
@@ -8102,7 +8160,8 @@ void AIUpdateInterface::crc( Xfer *x )
 	* 24: the crowd scan kept between looks
 	* 25: the last path's frame, the blocked state, the bump cap, the goal path index, the crowd
 	*     filters and the route's band, none of them in the CRC (see the version line)
-	* 26: the building or transport the production rally point sends the unit into, not in the CRC either */
+	* 26: the building or transport the production rally point sends the unit into, not in the CRC either
+	* 27: the aggressive stance's post and its flag, not in the CRC either */
 // ------------------------------------------------------------------------------------------------
 void AIUpdateInterface::xfer( Xfer *xfer )
 {
@@ -8110,7 +8169,7 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 	/* crc() runs this same function, so every byte written here is also the object's CRC, and a new
 		 field would split the CRC from every replay and pin recorded before it.  The CRC therefore sees
 		 version 24 and none of what 25 adds, which is movement state the CRC'd positions already follow. */
-  const XferVersion currentVersion = ( xfer->getXferMode() == XFER_CRC ) ? 24 : 26;
+  const XferVersion currentVersion = ( xfer->getXferMode() == XFER_CRC ) ? 24 : 27;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
  
@@ -8565,6 +8624,13 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 		// a save made on the exit path, or on the walk to the building, owes the unit its way in
 		xfer->xferObjectID(&m_exitProductionRallyTarget);
 		xfer->xferBool(&m_exitProductionRallyEntered);
+	}
+
+	if (version >= 27)
+	{
+		// a save made mid-chase on the aggressive stance owes the unit its walk home
+		xfer->xferCoord3D(&m_leashPost);
+		xfer->xferBool(&m_hasLeashPost);
 	}
 
 }  // end xfer

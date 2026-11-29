@@ -54,6 +54,10 @@ An Insane computer beside two $30,000 piles ran two supply trucks a center, the 
 
 Replays with a Brutal, Vicious, Savage or Insane computer recorded before this change will not play back. Replays with Easy, Medium and Hard computers still do.
 
+## The aggressive stance comes back to its post
+
+Units on the aggressive stance used to chase whatever wandered into sight and never come back. Four Rangers left on a road went after a dozer driving off and were still walking after it 740 feet from where they stood when the test ended, forty seconds later. Now a unit that goes after something on its own remembers where it was standing. It lets the target go once it leaves the circle the unit could see from there, the same circle a unit on guard chases in, and walks back when the fight is over. The same four Rangers took two steps after the dozer and were back in their spot two seconds later. Four more that walked out 80 feet to shoot a worker were back home four seconds later; before, they stood where he fell, then wandered off after the next thing they saw and ended 530 feet out. Any order you give clears the spot, so a unit you move holds its new ground instead. Replays recorded with the aggressive stance before this change play out differently.
+
 ## Rally points into a garrison
 
 Put a factory's rally point on one of your bunkers, a building men can garrison, a tunnel or a transport, and what it trains walks over and gets in. Select the Barracks and click the building: the rally flag goes up on it and the line runs from the door to it. Seven Tank Hunters out of a Barracks rallied on a five-seat Bunker: five go in, and the two it turns away wait beside it instead of standing at the Barracks door. A unit that cannot get in, a tank at a garrison, a soldier at a building the enemy took or one already full, walks to the spot as it always did. The click works on your own and your allies' buildings and empty civilian ones, never on the enemy's. Replays of earlier matches still play; the new rally point needs this build on every machine.

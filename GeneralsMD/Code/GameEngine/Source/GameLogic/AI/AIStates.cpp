@@ -1523,6 +1523,7 @@ StateReturnType AIIdleState::update()
 				if (enemy) 
 				{
 	 				ai->aiAttackObject(enemy, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI);
+					ai->noteIdleChase();
 					// weird but true. return state_continue, because if we're here, we're actually an attack state
 					// since we just changed the state, it doesn't really matter what we return here.
 					return STATE_CONTINUE;
@@ -6843,13 +6844,20 @@ StateReturnType AIAttackState::update()
 {
 	USE_PERF_TIMER(AIAttackState)
 	// if we've met the conditions specified by m_attackParameters, we consider ourselves "successful."
-	if (m_attackParameters && m_attackParameters->shouldExit(getMachine())) 
+	if (m_attackParameters && m_attackParameters->shouldExit(getMachine()))
 	{
 		return STATE_SUCCESS;
 	}
 
 	Object* source = getMachineOwner();
-	
+
+	// the aggressive stance's leash: a victim that has left the circle the unit took it in is let go,
+	// and the unit walks back to its post (AIUpdateInterface::isPastLeash)
+	if (m_isAttackingObject && source->getAI()->isPastLeash(getMachineGoalObject()))
+	{
+		return STATE_SUCCESS;
+	}
+
 	// if all of our weapons are out of ammo, can't attack.
 	// (this can happen for units which never auto-reload, like the Raptor, whose flight home then turns
 	// it back at once: JetAIUpdate's return and Locomotor::flyJet's hard turn)

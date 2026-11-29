@@ -1,0 +1,78 @@
+# Does an aggressive post come back after it chases something from idle?
+#
+# Two posts of four Rangers on the aggressive stance, 600 apart on the open middle of the small
+# generated map.  A player's Ranger looks out to its vision times GuardOuterModifierHuman, about 220,
+# and its rifle reaches about 100.
+#
+# North post (AmericaInfantryRanger at 500,600): a China dozer parks 200 east, inside that circle,
+# and drives off east at frame 60.  Before the leash the Rangers followed it out and stayed wherever
+# the chase ended; with it they let the dozer go once it leaves the circle round their post and walk
+# back.
+#
+# South post (SupW_AmericaInfantryRanger at 500,1200): an unarmed worker stands 190 east and never
+# moves.  The Rangers have to walk out to shoot it; with the leash they walk back once it is dead.
+#
+# Read the HEADLESS SPREAD lines: the middle of each post every two seconds, and how far its
+# furthest man stands from that middle.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -randommap 1 2 small -autoskirmish 2 -takeover
+#     -side 0 FactionAmerica -side 1 FactionChina -seed 1 -maxframes 1300
+#     -scenario leash -logPrefix leash_
+#
+# See mobstress.txt for the line grammar.
+
+30    spawn   0  AmericaInfantryRanger        4  500 600   15
+30    spawn   1  ChinaVehicleDozer            1  700 600
+
+30    spawn   0  SupW_AmericaInfantryRanger   4  500 1200  15
+30    spawn   1  GLAInfantryWorker            1  690 1200
+
+40    stance  0  AmericaInfantryRanger        aggressive
+40    stance  0  SupW_AmericaInfantryRanger   aggressive
+
+60    move    1  ChinaVehicleDozer            1500 600
+
+60    tally   0  AmericaInfantryRanger
+60    tally   0  SupW_AmericaInfantryRanger
+120   tally   0  AmericaInfantryRanger
+120   tally   0  SupW_AmericaInfantryRanger
+180   tally   0  AmericaInfantryRanger
+180   tally   0  SupW_AmericaInfantryRanger
+240   tally   0  AmericaInfantryRanger
+240   tally   0  SupW_AmericaInfantryRanger
+300   tally   0  AmericaInfantryRanger
+300   tally   0  SupW_AmericaInfantryRanger
+360   tally   0  AmericaInfantryRanger
+360   tally   0  SupW_AmericaInfantryRanger
+420   tally   0  AmericaInfantryRanger
+420   tally   0  SupW_AmericaInfantryRanger
+480   tally   0  AmericaInfantryRanger
+480   tally   0  SupW_AmericaInfantryRanger
+540   tally   0  AmericaInfantryRanger
+540   tally   0  SupW_AmericaInfantryRanger
+600   tally   0  AmericaInfantryRanger
+600   tally   0  SupW_AmericaInfantryRanger
+660   tally   0  AmericaInfantryRanger
+660   tally   0  SupW_AmericaInfantryRanger
+720   tally   0  AmericaInfantryRanger
+720   tally   0  SupW_AmericaInfantryRanger
+780   tally   0  AmericaInfantryRanger
+780   tally   0  SupW_AmericaInfantryRanger
+840   tally   0  AmericaInfantryRanger
+840   tally   0  SupW_AmericaInfantryRanger
+900   tally   0  AmericaInfantryRanger
+900   tally   0  SupW_AmericaInfantryRanger
+960   tally   0  AmericaInfantryRanger
+960   tally   0  SupW_AmericaInfantryRanger
+1020  tally   0  AmericaInfantryRanger
+1020  tally   0  SupW_AmericaInfantryRanger
+1080  tally   0  AmericaInfantryRanger
+1080  tally   0  SupW_AmericaInfantryRanger
+1140  tally   0  AmericaInfantryRanger
+1140  tally   0  SupW_AmericaInfantryRanger
+1200  tally   0  AmericaInfantryRanger
+1200  tally   0  SupW_AmericaInfantryRanger
+
+1200  tally   1  ChinaVehicleDozer
+1200  tally   1  GLAInfantryWorker

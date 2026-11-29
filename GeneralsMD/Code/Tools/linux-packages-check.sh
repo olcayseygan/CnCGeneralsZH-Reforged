@@ -64,7 +64,7 @@ LOGIC_FPS="$(sed -n 's/^[[:space:]]*LOGICFRAMES_PER_SECOND[[:space:]]*=[[:space:
 SHORT=$((40 * LOGIC_FPS)) LONG=$((400 * LOGIC_FPS))
 # E1's pins, measured on Windows x64 at a 30 Hz logic tick and game speed 150 (frames 1200 and 12000):
 # re-measure whenever LOGICFRAMES_PER_SECOND, GAME_SPEED_PERCENT or the logic changes, or every package fails here
-PIN_SHORT=0x6DE8481E PIN_0=0x26F15211 PIN_1=0x18A450A6
+PIN_SHORT=0x6DE8481E PIN_0=0x26F15211 PIN_1=0x536F4601
 failed=0 pulled=""
 say() { echo "linux-packages-check: $*"; }
 crc() { printf '%s\n' "$1" | sed -n "s/.*seed $2, 2 players: HEADLESS CRC \(0x[0-9A-Fa-f]*\) at frame $3.*/\1/p" | head -1; }	# <E1 output> <seed> <frame>

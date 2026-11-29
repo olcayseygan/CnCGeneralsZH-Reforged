@@ -40,6 +40,7 @@
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
+#include "GameLogic/AodDirector.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/ObjectCreationList.h"
@@ -184,6 +185,16 @@ void OCLSpecialPower::doSpecialPowerAtLocation( const Coord3D *loc, Real angle, 
 	// sanity
 	if( loc == NULL )
 		return;
+
+	// a power that puts a building down (the Sneak Attack's tunnel) goes nowhere a dozer may not build on an Art of
+	// Defense map, refused here too and not only on the placing client's cursor (AodDirector::forbidsBuildingAt)
+	if( TheAodDirector != NULL && TheAodDirector->isActive() && getOCLSpecialPowerModuleData()->m_referenceThingName.isNotEmpty() )
+	{
+		const ThingTemplate *building = getReferenceThingTemplate();
+		if( building != NULL && building->isKindOf( KINDOF_STRUCTURE ) &&
+				TheAodDirector->forbidsBuildingAt( *loc, building->getTemplateGeometryInfo().getBoundingCircleRadius() ) )
+			return;
+	}
 
 	// an airlift flies only with a load the player picked (doAirliftOrder); a script's or the AI's
 	// plain fire would send empty planes and start the countdown for nothing

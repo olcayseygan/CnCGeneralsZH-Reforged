@@ -1125,16 +1125,18 @@ void AodDirector::referenceDefence( UnsignedInt now )
 				if( start == NULL )
 					break;
 				// a row of five, rows going on: any spread will do, the plants only have to stand apart and clear of the start
-				// and out of the no-build zones (a slot inside one is passed over)
-				for( Int tries = 0; tries < 50; ++tries )
+				// and out of the no-build zones (a slot inside one is passed over for good; ten rows of them in one go, no plant)
+				Bool placed = FALSE;
+				for( Int tries = 0; tries < 50 && !placed; ++tries )
 				{
 					const Int plants = m_refPlants[n]++;
 					pos = *start->getLocation();
 					pos.x += 70.0f * (Real)( ( plants % 5 ) - 2 );
 					pos.y -= 160.0f + 70.0f * (Real)( plants / 5 );
-					if( !forbidsBuildingAt( pos, AOD_REF_FOOTPRINT ) )
-						break;
+					placed = !forbidsBuildingAt( pos, AOD_REF_FOOTPRINT );
 				}
+				if( !placed )
+					break;
 			}
 			else
 			{

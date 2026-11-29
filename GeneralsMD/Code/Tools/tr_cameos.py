@@ -36,7 +36,10 @@ POWERS = [
     "TRCameoCommandoRaid", "TRCameoKarguSwarm", "TRCameoBeretDesignate",
     "TRCameoBattlePlanBombardment", "TRCameoBattlePlanHoldTheLine", "TRCameoBattlePlanSearchAndDestroy",
     "TRCameoCleanupArea", "TRCameoKnifeAttack",
-] + ["SCIENCE_TurkiyeTalent%d%s" % (rank, card) for rank in range(6, 11) for card in "AB"]
+] + ["SCIENCE_TurkiyeTalent%d%s" % (rank, card) for rank in range(6, 11) for card in "AB"] + [
+    # the unit and building abilities of 2026-11-29, after the talents so no earlier cell moves
+    "TRCameoLaserMark", "TRCameoFireMission", "TRCameoDigIn", "TRCameoExportCaravan", "TRCameoHarekat",
+]
 
 
 def picture(folder, key):

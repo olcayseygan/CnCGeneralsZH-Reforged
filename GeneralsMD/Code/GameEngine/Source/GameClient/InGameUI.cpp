@@ -2492,6 +2492,8 @@ enum
 //-------------------------------------------------------------------------------------------------
 /** Is the local player watching rather than playing - an observer, or knocked out and stayed? */
 //-------------------------------------------------------------------------------------------------
+static void restoreConsoleWindows( void );
+
 static Bool localPlayerWatching( void )
 {
 	const Player *local = ThePlayerList->getLocalPlayer();
@@ -3923,6 +3925,9 @@ void InGameUI::unregisterWindowLayout( WindowLayout *layout )
 //-------------------------------------------------------------------------------------------------
 void InGameUI::reset( void )
 {
+	// the watcher's console leaves the bar's windows down; the next match's seat may play
+	restoreConsoleWindows();
+
 	for( Int i = 0; i < MAX_MOVE_HINTS; i++ )
 	{
 		m_moveHint[ i ].pos.zero();
@@ -13626,6 +13631,10 @@ static Bool consoleKey( const char *piece, const IRegion2D &r, Bool lit, Int act
 	return hot;
 }
 
+/// the bar's windows keepConsoleWindows put down, by id: a shell rebuild between the two makes new windows
+static std::vector< Int > theConsoleHidWindows;
+static Bool theConsoleMovedRadar = FALSE;
+
 /// Keep the stock observer bar's windows out from under the HUD: every child of the bar's frame down but
 /// the radar, which stands in the radar box's glass (or is down too while the watcher hides it).
 static void keepConsoleWindows( const IRegion2D &glass )
@@ -13641,9 +13650,13 @@ static void keepConsoleWindows( const IRegion2D &glass )
 		if( !radar )
 		{
 			if( !child->winIsHidden() )
+			{
 				child->winHide( TRUE );
+				theConsoleHidWindows.push_back( child->winGetWindowId() );
+			}
 			continue;
 		}
+		theConsoleMovedRadar = TRUE;
 		if( child->winIsHidden() != theConsoleHidden[ CON_MODULE_RADAR ] )
 			child->winHide( theConsoleHidden[ CON_MODULE_RADAR ] );
 		Int px = 0, py = 0, x = 0, y = 0, w = 0, h = 0;
@@ -13658,6 +13671,31 @@ static void keepConsoleWindows( const IRegion2D &glass )
 		if( w != wantW || h != wantH )
 			child->winSetSize( wantW, wantH );
 	}
+}
+
+/** Between matches (InGameUI::reset): the bar's windows keepConsoleWindows put down come back, so the next
+	* match in the same run (a rematch, another Play vs AI, a game after a loss or a replay) has its bar.  Its
+	* scheme lays the bar out and puts the radar in its box as the match starts, and the context hides what
+	* it does not want.  Nothing else ever showed BackgroundMarker again, so the bar's painting, the radar's
+	* frame and the money plate stayed off until a layout change rebuilt the shell (v4.5.0 reports,
+	* 2026-11-28).  Laid out from here in the match, at its first frame, it ran under the bar's slide in and
+	* left the commands and the money's figure off the bar. */
+static void restoreConsoleWindows( void )
+{
+	if( ( theConsoleHidWindows.empty() && !theConsoleMovedRadar ) || TheWindowManager == NULL )
+		return;
+	static NameKeyType radarKey = NAMEKEY( "ControlBar.wnd:LeftHUD" );
+	for( size_t each = 0; each < theConsoleHidWindows.size(); ++each )
+	{
+		GameWindow *window = TheWindowManager->winGetWindowFromId( NULL, theConsoleHidWindows[ each ] );
+		if( window != NULL )
+			window->winHide( FALSE );
+	}
+	GameWindow *radar = TheWindowManager->winGetWindowFromId( NULL, radarKey );
+	if( radar != NULL )
+		radar->winHide( FALSE );
+	theConsoleHidWindows.clear();
+	theConsoleMovedRadar = FALSE;
 }
 
 /// the soonest of a player's superweapon clocks: ready ones first

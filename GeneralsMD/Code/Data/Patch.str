@@ -4047,18 +4047,6 @@ CONTROLBAR:ToolTipTurkiyeScienceMobileRadar
 "Every Siper's radar circle reaches half as far again, 400 to 600."
 END
 
-OBJECT:TurkiyeVehicleMobileRadar
-"Mobile Radar"
-END
-
-CONTROLBAR:ConstructTurkiyeVehicleMobileRadar
-"&Mobile Radar"
-END
-
-CONTROLBAR:ToolTipTurkiyeVehicleMobileRadar
-"A radar on wheels: parked, it covers 900 around it; driving, it covers nothing. No weapon. \n \n Requires: Mobile Radar (rank 3)"
-END
-
 SCIENCE:TurkiyeAkinciAesa
 "Akinci AESA"
 END

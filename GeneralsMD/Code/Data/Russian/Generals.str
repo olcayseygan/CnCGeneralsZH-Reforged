@@ -18521,18 +18521,6 @@ CONTROLBAR:ToolTipTurkiyeScienceMobileRadar
 "Радарный круг каждого Siper становится в полтора раза шире: с 400 до 600."
 END
 
-OBJECT:TurkiyeVehicleMobileRadar
-"Мобильный радар"
-END
-
-CONTROLBAR:ConstructTurkiyeVehicleMobileRadar
-"&Мобильный радар"
-END
-
-CONTROLBAR:ToolTipTurkiyeVehicleMobileRadar
-"Радар на колёсах: стоя, охватывает 900 вокруг себя, в движении - ничего. Без оружия. \n \n Требуется: Мобильный радар (звание 3)"
-END
-
 SCIENCE:TurkiyeAkinciAesa
 "АФАР Akinci"
 END

@@ -18457,18 +18457,6 @@ CONTROLBAR:ToolTipTurkiyeScienceMobileRadar
 "Радарне коло кожного Siper сягає в півтора раза далі: з 400 до 600."
 END
 
-OBJECT:TurkiyeVehicleMobileRadar
-"Мобільний радар"
-END
-
-CONTROLBAR:ConstructTurkiyeVehicleMobileRadar
-"&Мобільний радар"
-END
-
-CONTROLBAR:ToolTipTurkiyeVehicleMobileRadar
-"Радар на колесах: стоячи, охоплює 900 навколо себе, у русі - нічого. Без зброї. \n \n Потрібно: Мобільний радар (звання 3)"
-END
-
 SCIENCE:TurkiyeAkinciAesa
 "АФАР Akinci"
 END

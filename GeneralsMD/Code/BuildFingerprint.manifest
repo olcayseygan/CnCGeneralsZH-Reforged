@@ -251,7 +251,6 @@ Data/Art/Textures/TRKoral_Wreck.tga
 Data/Art/Textures/TRKorkut_Tread.tga
 Data/Art/Textures/TRKorkut_TreadWreck.tga
 Data/Art/Textures/TRKorkut_Wreck.tga
-Data/Art/Textures/TRMobRad_Wreck.tga
 Data/Art/Textures/TRSakarya_Wreck.tga
 Data/Art/Textures/TRSupCtr_Conc.tga
 Data/Art/Textures/TRSupCtr_ConcD.tga
@@ -389,8 +388,6 @@ Data/Art/Textures/ZHCA_TRKoralD.tga
 Data/Art/Textures/ZHCA_TRKorkut.tga
 Data/Art/Textures/ZHCA_TRKorkutD.tga
 Data/Art/Textures/ZHCA_TRMehmet.tga
-Data/Art/Textures/ZHCA_TRMobRad.tga
-Data/Art/Textures/ZHCA_TRMobRadD.tga
 Data/Art/Textures/ZHCA_TRPilot.tga
 Data/Art/Textures/ZHCA_TRSPOTTER.tga
 Data/Art/Textures/ZHCA_TRSUNGUR.tga
@@ -621,10 +618,6 @@ Data/Art/W3D/TRMEH_STA.W3D
 Data/Art/W3D/TRMEH_STB.W3D
 Data/Art/W3D/TRMEH_WKA.W3D
 Data/Art/W3D/TRMINE.W3D
-Data/Art/W3D/TRMOBRAD.W3D
-Data/Art/W3D/TRMOBRAD_D.W3D
-Data/Art/W3D/TRMOBRAD_D1.W3D
-Data/Art/W3D/TRMOBRAD_D2.W3D
 Data/Art/W3D/TRPATRIOT.W3D
 Data/Art/W3D/TRPATRIOT_D.W3D
 Data/Art/W3D/TRPATRIOT_E.W3D
@@ -1125,17 +1118,6 @@ Data/Audio/Sounds/ipltsea.wav
 Data/Audio/Sounds/ipltseb.wav
 Data/Audio/Sounds/ipltsec.wav
 Data/Audio/Sounds/ipltsed.wav
-Data/Audio/Sounds/iradfea.wav
-Data/Audio/Sounds/iradfeb.wav
-Data/Audio/Sounds/iradmoa.wav
-Data/Audio/Sounds/iradmob.wav
-Data/Audio/Sounds/iradmoc.wav
-Data/Audio/Sounds/iradmod.wav
-Data/Audio/Sounds/iradsea.wav
-Data/Audio/Sounds/iradseb.wav
-Data/Audio/Sounds/iradsec.wav
-Data/Audio/Sounds/iradsed.wav
-Data/Audio/Sounds/iradseg.wav
 Data/Audio/Sounds/isakata.wav
 Data/Audio/Sounds/isakatb.wav
 Data/Audio/Sounds/isakatc.wav

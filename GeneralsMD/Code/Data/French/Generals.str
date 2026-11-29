@@ -18537,18 +18537,6 @@ CONTROLBAR:ToolTipTurkiyeScienceMobileRadar
 "Le cercle radar de chaque Siper porte moitié plus loin, de 400 à 600."
 END
 
-OBJECT:TurkiyeVehicleMobileRadar
-"Radar mobile"
-END
-
-CONTROLBAR:ConstructTurkiyeVehicleMobileRadar
-"Radar &mobile"
-END
-
-CONTROLBAR:ToolTipTurkiyeVehicleMobileRadar
-"Un radar sur roues : à l'arrêt, il couvre 900 autour de lui ; en route, rien. Sans arme. \n \n Requiert : Radar mobile (rang 3)"
-END
-
 SCIENCE:TurkiyeAkinciAesa
 "AESA de l'Akinci"
 END

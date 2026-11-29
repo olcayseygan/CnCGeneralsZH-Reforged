@@ -31154,8 +31154,8 @@ static Int checkTurkiyeEventWavs( const std::set<std::string> &named, const std:
 	 field in TurkiyeReforged.ini and each FireSound in TurkiyeWeaponReforged.ini that names a Turkiye
 	 event finds it in VoiceReforged.ini through the game's own parser, every wav those events name is
 	 in Data/Audio/Sounds (voices in EA's speech format, 22050 Hz mono 16-bit PCM; weapons at EA's
-	 weapon rate, 44100 Hz mono 16-bit), and no wav there is left unnamed. 98 voice events over 20
-	 units, 291 lines; 2 weapon events, 8 shots. A unit that lost its voice or its gun, an event
+	 weapon rate, 44100 Hz mono 16-bit), and no wav there is left unnamed. 94 voice events over 19
+	 units, 280 lines; 2 weapon events, 8 shots. A unit that lost its voice or its gun, an event
 	 renamed on one side only or a file left out of the folder all fail here. */
 TEST(turkiye_unit_voices_resolve_to_events_and_wavs)
 {
@@ -31168,7 +31168,7 @@ TEST(turkiye_unit_voices_resolve_to_events_and_wavs)
 	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/VoiceReforged.ini" ) );
 
 	const std::set<std::string> voices = turkiyeEventsNamed( "/Data/INI/TurkiyeReforged.ini", "Voice" );
-	CHECK_EQ( (Int)voices.size(), 98 );
+	CHECK_EQ( (Int)voices.size(), 94 );
 	const std::set<std::string> weapons = turkiyeEventsNamed( "/Data/INI/TurkiyeWeaponReforged.ini", "FireSound" );
 	CHECK( weapons.count( "TurkiyeMehmetcikWeapon" ) == 1 );
 	CHECK( weapons.count( "TurkiyeMehmetcikWeaponMpt" ) == 1 );
@@ -31176,9 +31176,9 @@ TEST(turkiye_unit_voices_resolve_to_events_and_wavs)
 
 	const std::string sounds = std::string( ZH_CODE_DIR ) + "/Data/Audio/Sounds/";
 	std::set<std::string> heard;
-	CHECK_EQ( checkTurkiyeEventWavs( voices, sounds, 22050, heard ), 291 );
+	CHECK_EQ( checkTurkiyeEventWavs( voices, sounds, 22050, heard ), 280 );
 	CHECK_EQ( checkTurkiyeEventWavs( weapons, sounds, 44100, heard ), 8 );
-	CHECK_EQ( (Int)heard.size(), 299 );
+	CHECK_EQ( (Int)heard.size(), 288 );
 
 	Int onDisk = 0;
 	for( const std::filesystem::directory_entry &entry : std::filesystem::directory_iterator( sounds ) )
@@ -31189,7 +31189,7 @@ TEST(turkiye_unit_voices_resolve_to_events_and_wavs)
 		if( heard.count( entry.path().stem().string() ) == 0 )
 			printf( "  %s is in the folder and named by no event\n", entry.path().filename().string().c_str() );
 	}
-	CHECK_EQ( onDisk, 299 );
+	CHECK_EQ( onDisk, 288 );
 
 	if( savedAudio == NULL )
 	{

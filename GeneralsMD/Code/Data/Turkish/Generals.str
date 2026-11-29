@@ -18667,18 +18667,6 @@ CONTROLBAR:ToolTipTurkiyeScienceMobileRadar
 "Her Siper'in radar çemberi yarısı kadar daha uzağa erişir, 400'den 600'e."
 END
 
-OBJECT:TurkiyeVehicleMobileRadar
-"Mobil Radar"
-END
-
-CONTROLBAR:ConstructTurkiyeVehicleMobileRadar
-"&Mobil Radar"
-END
-
-CONTROLBAR:ToolTipTurkiyeVehicleMobileRadar
-"Tekerlekli radar: park halinde çevresinde 900'ü kapsar, yürürken hiçbir şeyi. Silahı yok. \n \n Gerekenler: Mobil Radar (3. rütbe)"
-END
-
 SCIENCE:TurkiyeAkinciAesa
 "Akıncı AESA"
 END

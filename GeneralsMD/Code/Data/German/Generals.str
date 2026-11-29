@@ -16485,18 +16485,6 @@ CONTROLBAR:TooltipTurkiyeUavRecon
 "Drohnenaufklärung \n Aufladezeit: 2:00"
 END
 
-OBJECT:TurkiyeVehicleMobileRadar
-"Mobiles Radar"
-END
-
-CONTROLBAR:ConstructTurkiyeVehicleMobileRadar
-"&Mobiles Radar"
-END
-
-CONTROLBAR:ToolTipTurkiyeVehicleMobileRadar
-"Ein Radar auf Rädern: Stehend deckt es 900 im Umkreis ab, fahrend nichts. Keine Waffe. \n \n Benötigt: Mobiles Radar (Rang 3)"
-END
-
 SCIENCE:TurkiyeAkinciAesa
 "Akinci-AESA"
 END

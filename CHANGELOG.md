@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Turkiye in pictures of its own
+
+Every picture Turkiye shows is its own now. Its powers, the promotion window's rank tree, the Operations Center's battle plans and a handful of upgrades used to borrow the other sides': the Tayfun missile showed China's mushroom cloud, the Kargu swarm America's Hellfire drone, and Gokbey Landing and Ally Aid the same Chinese parachute, five buttons of one picture. Each has its own now: the Tayfun lifting off its launch truck, a swarm of four-rotor drones at dusk, one, two or three Gokbey helicopters as the landing grows, cargo planes dropping vehicles for Ally Aid. The units were redrawn as the real Altay, Firtina, Sakarya, Kirpi, Cobra, Korkut, Koral, Bayraktar TB2, Akinci, Kizilelma, Gokbey and Kargu, the soldiers in plain olive uniforms like their models, and every building stands in a setting of its own the way EA's do, the power plant against a sunset and the Operations Center at night. The talent cards carry a picture each beside the name, bright while you can take it and dimmed once it is locked or lost to the other card of its row.
+
 ## The dead burn away instead of sinking
 
 Wrecks, corpses and the rubble of fallen buildings used to slide down into the ground at the end of their death, a hulk half buried in flat sand for a second or two. Now they stay where they lie and burn away: the hull blackens, a thin line of embers eats across it from the ground up, a wisp of smoke goes up, and in about two seconds nothing is left. Tank hulks, soldiers' bodies, the pieces shot out of a building's walls and the heap a GLA Command Center leaves all go this way. Only the picture changed: everything disappears on the same frame it always did, so replays and online games are unaffected. With Direct3D 9, Classic graphics or on Mac and Linux they still sink, as in 2003.

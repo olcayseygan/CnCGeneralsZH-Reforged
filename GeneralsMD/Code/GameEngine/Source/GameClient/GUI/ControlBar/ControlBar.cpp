@@ -1149,6 +1149,11 @@ namespace
 	const Int TALENT_TEXT_INSET_X = 15;
 	const Int TALENT_NAME_BAND[ 2 ] = { 20, 44 };
 	const Int TALENT_SHORT_BAND[ 2 ] = { 44, 61 };
+	// a card with a picture shows it 5:4 in the left of its face, inside the bevel and under the
+	// waiting stripe, and its text starts right of it; both from the plate's top left
+	const Int theTalentPictureX[ 2 ] = { 10, 80 };
+	const Int theTalentPictureY[ 2 ] = { 12, 68 };
+	const Int TALENT_PICTURE_TEXT_X = 88;
 	FittedLabel theTalentLabels[ LABEL_COUNT ];
 
 	/// the whole window's opacity: 255 but while the opening fade draws it (fadeTalentWindow)
@@ -1184,6 +1189,24 @@ namespace
 			return NULL;
 		const ScienceVec &talents = player->getPlayerTemplate()->getTalentSciences();
 		return talents.size() == TALENT_SCIENCE_COUNT ? &talents : NULL;
+	}
+
+	/// each card's picture, the mapped image carrying its science's name (TRPowers.ini has Turkiye's),
+	/// NULL for a card without one. The tree is the player template's, data that never changes in a
+	/// match, so the draw may read it without the snapshot; looked up again only when the tree does.
+	const Image *const *talentPictures( const Player *player )
+	{
+		static const ScienceVec *cachedFor = NULL;
+		static const Image *pictures[ TALENT_SCIENCE_COUNT ];
+		const ScienceVec *talents = talentsOf( player );
+		if( talents != cachedFor )
+		{
+			cachedFor = talents;
+			for( Int i = 0; i < TALENT_SCIENCE_COUNT; i++ )
+				pictures[ i ] = talents && TheMappedImageCollection
+					? TheMappedImageCollection->findImageByName( TheScienceStore->getInternalNameForScience( ( *talents )[ i ] ) ) : NULL;
+		}
+		return talents ? pictures : NULL;
 	}
 
 	/// what logic says of that card for that player; a general with no talents has every plate locked
@@ -1270,8 +1293,10 @@ namespace
 		const Real scale = map.sy;
 		const Int rank = view.rank;
 		const Int *state = view.state;
+		const Image *const *pictures = talentPictures( TheControlBar->getWatchedPlayer() );
 
-		// plates
+		// plates, and on each the card's picture: full colour while it waits or is picked, dimmed
+		// while locked or lost to the other card of its row
 		for( Int i = 0; i < TALENT_SCIENCE_COUNT; i++ )
 		{
 			const Int *y = theTalentRowY[ i / 2 ], *x = theTalentPlateX[ i % 2 ];
@@ -1283,6 +1308,14 @@ namespace
 				TheDisplay->drawFillRect( r.lo.x, r.lo.y, r.hi.x - r.lo.x, r.hi.y - r.lo.y, faded( fillPlate[ state[ i ] ] ) );
 				TheDisplay->drawOpenRect( r.lo.x, r.lo.y, r.hi.x - r.lo.x, r.hi.y - r.lo.y, 1.0f,
 					faded( state[ i ] == TALENT_WAITING ? gold : GameMakeColor( 90, 94, 100, 255 ) ) );
+			}
+			if( pictures && pictures[ i ] )
+			{
+				const IRegion2D p = map.rect( x[ 0 ] + theTalentPictureX[ 0 ], y[ 0 ] + theTalentPictureY[ 0 ],
+					x[ 0 ] + theTalentPictureX[ 1 ], y[ 0 ] + theTalentPictureY[ 1 ] );
+				const Bool lit = state[ i ] == TALENT_WAITING || state[ i ] == TALENT_PICKED;
+				TheDisplay->drawImage( pictures[ i ], p.lo.x, p.lo.y, p.hi.x, p.hi.y,
+					faded( lit ? GameMakeColor( 255, 255, 255, 255 ) : GameMakeColor( 110, 112, 116, 255 ) ) );
 			}
 		}
 
@@ -1326,15 +1359,16 @@ namespace
 		{
 			const Int *y = theTalentRowY[ i / 2 ], *x = theTalentPlateX[ i % 2 ];
 			const Int namePoints = REAL_TO_INT( 14 * scale + 0.5f );
+			const Bool pictured = pictures && pictures[ i ];
 			if( view.shortLine[ i ].isEmpty() )
 			{
-				const IRegion2D well = map.rect( x[ 0 ] + TALENT_FACE_INSET, y[ 0 ] + TALENT_FACE_INSET - 1,
+				const IRegion2D well = map.rect( x[ 0 ] + ( pictured ? TALENT_PICTURE_TEXT_X : TALENT_FACE_INSET ), y[ 0 ] + TALENT_FACE_INSET - 1,
 					x[ 1 ] - TALENT_FACE_INSET, y[ 1 ] - TALENT_FACE_INSET + 1 );
 				drawTalentLabel( LABEL_PLATE + i, view.name[ i ], namePoints, well, plateText[ state[ i ] ], TRUE );
 				continue;
 			}
 			// one line each, shrunk to the band's width rather than wrapped into the other band
-			const Int left = x[ 0 ] + TALENT_TEXT_INSET_X, right = x[ 1 ] - TALENT_TEXT_INSET_X;
+			const Int left = x[ 0 ] + ( pictured ? TALENT_PICTURE_TEXT_X : TALENT_TEXT_INSET_X ), right = x[ 1 ] - TALENT_TEXT_INSET_X;
 			drawTalentLabel( LABEL_PLATE + i, view.name[ i ], namePoints,
 				map.rect( left, y[ 0 ] + TALENT_NAME_BAND[ 0 ], right, y[ 0 ] + TALENT_NAME_BAND[ 1 ] ), plateText[ state[ i ] ], FALSE );
 			drawTalentLabel( LABEL_SHORT + i, view.shortLine[ i ], REAL_TO_INT( 10 * scale + 0.5f ),

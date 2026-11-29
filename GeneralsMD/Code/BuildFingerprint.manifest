@@ -251,6 +251,7 @@ Data/Art/Textures/TRKoral_Wreck.tga
 Data/Art/Textures/TRKorkut_Tread.tga
 Data/Art/Textures/TRKorkut_TreadWreck.tga
 Data/Art/Textures/TRKorkut_Wreck.tga
+Data/Art/Textures/TRPowers.tga
 Data/Art/Textures/TRSakarya_Wreck.tga
 Data/Art/Textures/TRSupCtr_Conc.tga
 Data/Art/Textures/TRSupCtr_ConcD.tga
@@ -1465,6 +1466,7 @@ Data/INI/MappedImages/HandCreated/ReforgedRallyMarkers.ini
 Data/INI/MappedImages/HandCreated/ReforgedReconHud.ini
 Data/INI/MappedImages/HandCreated/SPPlacesMap.ini
 Data/INI/MappedImages/HandCreated/TRCameos.ini
+Data/INI/MappedImages/HandCreated/TRPowers.ini
 Data/INI/MappedImages/HandCreated/TRUpgrades.ini
 Data/INI/ModernWater.ini
 Data/INI/Mouse.ini
@@ -6001,6 +6003,7 @@ Tools/timingTest/StdAfx.h
 Tools/timingTest/timingTest.cpp
 Tools/timingTest/timingTest.dsp
 Tools/timingTest/timingTest.dsw
+Tools/tr_cameos.py
 Tools/ui_walk.py
 Tools/unix_define_check.py
 Tools/vendor.ps1

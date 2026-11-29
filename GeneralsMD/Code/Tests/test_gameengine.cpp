@@ -31283,13 +31283,45 @@ TEST(turkiye_unit_voices_resolve_to_events_and_wavs)
 	Int onDisk = 0;
 	for( const std::filesystem::directory_entry &entry : std::filesystem::directory_iterator( sounds ) )
 	{
-		if( entry.path().extension() != ".wav" )
+		// the mode announcers' z* lines are AnnouncerReforged.ini's (mode_announcer_lines_resolve_to_wavs)
+		if( entry.path().extension() != ".wav" || entry.path().stem().string()[ 0 ] == 'z' )
 			continue;
 		++onDisk;
 		if( heard.count( entry.path().stem().string() ) == 0 )
 			printf( "  %s is in the folder and named by no event\n", entry.path().filename().string().c_str() );
 	}
 	CHECK_EQ( onDisk, 288 );
+
+	if( savedAudio == NULL )
+	{
+		delete TheAudio;
+		TheAudio = NULL;
+	}
+}
+
+/** The mode announcers speak. Every event the directors name through ModeAnnouncer is an AudioEvent in
+	 AnnouncerReforged.ini, read by the game's own parser, and every take it names is a wav in
+	 Data/Audio/Sounds in EA's speech format (22050 Hz mono 16-bit PCM). A moment renamed on one side
+	 only or a take left out of the folder fails here. */
+TEST(mode_announcer_lines_resolve_to_wavs)
+{
+	CHECK( bootOnce() );
+
+	AudioManager *savedAudio = TheAudio;
+	if( savedAudio == NULL )
+		TheAudio = NEW NullAudioManager;
+
+	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/AnnouncerReforged.ini" ) );
+
+	static const char *const MOMENTS[] =
+	{
+		"ApocalypseAnnouncerStart", "ApocalypseAnnouncerDusk", "ApocalypseAnnouncerNight", "ApocalypseAnnouncerDawn",
+		"ApocalypseAnnouncerBloodMoon", "ApocalypseAnnouncerGate", "ApocalypseAnnouncerBoss", "ApocalypseAnnouncerColossus",
+		"ApocalypseAnnouncerWyrm", "ApocalypseAnnouncerPlagueKing", "ApocalypseAnnouncerAllyFallen", "ApocalypseAnnouncerGameOver",
+	};
+	std::set<std::string> named( MOMENTS, MOMENTS + sizeof( MOMENTS ) / sizeof( MOMENTS[ 0 ] ) );
+	std::set<std::string> heard;
+	CHECK_EQ( checkTurkiyeEventWavs( named, std::string( ZH_CODE_DIR ) + "/Data/Audio/Sounds/", 22050, heard ), 29 );
 
 	if( savedAudio == NULL )
 	{

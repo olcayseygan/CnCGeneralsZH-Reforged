@@ -280,6 +280,9 @@ void AudioManager::init()
 	// the fork's own unit voices, every Turkiye unit's; their wavs are loose under Data\Audio\Sounds
 	ini.load( AsciiString( "Data\\INI\\VoiceReforged.ini" ), INI_LOAD_OVERWRITE, NULL );
 
+	// the game modes' announcers (ModeAnnouncer.cpp); their wavs are loose under Data\Audio\Sounds too
+	ini.load( AsciiString( "Data\\INI\\AnnouncerReforged.ini" ), INI_LOAD_OVERWRITE, NULL );
+
 	// do the miscellaneous sound files last so that we find the audioeventrts associated with the events.
 	ini.load( AsciiString( "Data\\INI\\MiscAudio.ini" ), INI_LOAD_OVERWRITE, NULL);
 	

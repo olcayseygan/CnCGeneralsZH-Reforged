@@ -40,6 +40,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/ModeAnnouncer.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/ApocalypseDirector.h"
@@ -1720,6 +1721,11 @@ void ApocalypseDirector::gatherWave( UnsignedInt now )
 	DEBUG_LOG(( "HEADLESS APOCALYPSE: frame %u %s wave %u gathers at gate%s%s, due at frame %u%s\n", now,
 							Apocalypse_phaseName( m_phase ), m_wave + 1, want > 1 ? "s" : "", names.str(), m_nextWaveFrame, peak ? ", the peak" : "" ));
 	LogicThread::callAfterTick( []() { if( ThePartitionManager ) ThePartitionManager->redrawShroudForLocalPlayer(); } );
+	// the gates glow; the peak of a Blood Moon night that has not had its boss yet brings one (sendBosses)
+	if( peak && m_phase == APOCALYPSE_NIGHT && Apocalypse_isBloodMoon( m_phase, m_cycle ) && m_bossNight < m_cycle + 1 )
+		ModeAnnouncer_say( "ApocalypseAnnouncerBoss" );
+	else
+		ModeAnnouncer_say( "ApocalypseAnnouncerGate", 60 );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1918,6 +1924,11 @@ void ApocalypseDirector::sendBosses( UnsignedInt now, Bool peak )
 			if( TheInGameUI != NULL && !TheGlobalData->m_headless )
 				TheInGameUI->message( "GUI:ApocalypseBossComing", name.str() );
 		} );
+		const char *boss = Apocalypse_kind( kind ).name;
+		ModeAnnouncer_say( strcmp( boss, "ApocalypseZombieColossus" ) == 0 ? "ApocalypseAnnouncerColossus"
+											: strcmp( boss, "ApocalypseZombieWyrm" ) == 0 ? "ApocalypseAnnouncerWyrm"
+											: strcmp( boss, "ApocalypseZombiePlagueKing" ) == 0 ? "ApocalypseAnnouncerPlagueKing"
+											: "ApocalypseAnnouncerBoss", 0 );
 	}
 }
 
@@ -2279,6 +2290,13 @@ void ApocalypseDirector::advancePhase( UnsignedInt now )
 	}
 	DEBUG_LOG(( "HEADLESS APOCALYPSE: phase %s%s, cycle %u, frame %u, next wave at frame %u, %d walking\n",
 							Apocalypse_phaseName( m_phase ), Apocalypse_isBloodMoon( m_phase, m_cycle ) ? " (Blood Moon)" : "", m_cycle, now, m_nextWaveFrame, (Int)m_zombies.size() ));
+	// the announcer, client side; nothing comes back.  A Blood Moon's dusk tells of the moon instead
+	if( m_phase == APOCALYPSE_DUSK )
+		ModeAnnouncer_say( Apocalypse_isBloodMoon( m_phase, m_cycle ) ? "ApocalypseAnnouncerBloodMoon" : "ApocalypseAnnouncerDusk" );
+	else if( m_phase == APOCALYPSE_NIGHT )
+		ModeAnnouncer_say( "ApocalypseAnnouncerNight" );
+	else if( m_phase == APOCALYPSE_DAWN )
+		ModeAnnouncer_say( "ApocalypseAnnouncerDawn" );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2312,6 +2330,13 @@ void ApocalypseDirector::update( void )
 		return;
 	const UnsignedInt now = TheGameLogic->getFrame();
 	const UnsignedInt second = gameSecond();
+
+	// the announcer, client side: the opening line a little into the match, and a look at the seats
+	// each wall second for one that has fallen.  Nothing comes back to the logic
+	if( now == 3 * LOGICFRAMES_PER_SECOND )
+		ModeAnnouncer_say( "ApocalypseAnnouncerStart" );
+	if( now % LOGICFRAMES_PER_SECOND == 0 )
+		ModeAnnouncer_watchSeats( "ApocalypseAnnouncerGameOver", "ApocalypseAnnouncerAllyFallen" );
 
 	advancePhase( now );
 	stepField();

@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Apocalypse and Direct Strike have a voice
+
+Apocalypse has an announcer of its own, a gruff survivor who tells you what the night is about to do: build fast at the start, the sun going down at dusk, the dead coming at nightfall, a Blood Moon rising instead of a plain dusk when it is one, movement at the gate when a wave gathers, something huge coming at the peak of a Blood Moon night and then the Colossus, the Wyrm or the Plague King by name when it walks in, dawn when you made it, a word when an ally falls and the last word when your own base does. Two or three takes a moment, picked at random, so the same line does not come back every night. One line plays at a time: a new one waits for the last to finish, one that waited too long is dropped, and the gate's line comes at most once a minute. It is sound only, on your machine, so replays and online matches play exactly as before.
+
 ## Turkiye in pictures of its own
 
 Every picture Turkiye shows is its own now. Its powers, the promotion window's rank tree, the Operations Center's battle plans and a handful of upgrades used to borrow the other sides': the Tayfun missile showed China's mushroom cloud, the Kargu swarm America's Hellfire drone, and Gokbey Landing and Ally Aid the same Chinese parachute, five buttons of one picture. Each has its own now: the Tayfun lifting off its launch truck, a swarm of four-rotor drones at dusk, one, two or three Gokbey helicopters as the landing grows, cargo planes dropping vehicles for Ally Aid. The units were redrawn as the real Altay, Firtina, Sakarya, Kirpi, Cobra, Korkut, Koral, Bayraktar TB2, Akinci, Kizilelma, Gokbey and Kargu, the soldiers in plain olive uniforms like their models, and every building stands in a setting of its own the way EA's do, the power plant against a sunset and the Operations Center at night. The talent cards carry a picture each beside the name, bright while you can take it and dimmed once it is locked or lost to the other card of its row.

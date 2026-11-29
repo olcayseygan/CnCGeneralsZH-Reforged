@@ -1,0 +1,20 @@
+# Art of Defense: no structure goes up round a lane's entry (a player's suggestion, 2026-11-29: guns piled at the
+# entry killed every unit as it came out).  -randommap 5 1 aod is one seat's circles; its lane comes in at (60,1486)
+# on the west edge and the zone round it is 450 (HEADLESS AOD: lane 1 ... no structure within 450 of its entry).
+# The spawn below asks the game's own placement test, as a player's click does, and logs every refusal.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit -randommap 5 1 aod
+#     -autoskirmish 1 -side 1 FactionAmerica -seed 1 -scenario aodzone -maxframes 300 -logPrefix aodzone_
+#
+# Passes when each pair splits by a few units across the zone's edge, any part of the footprint counting:
+#   a Fire Base (36.8 round) at 480 from the entry refused LBC_RESTRICTED_TERRAIN, at 491 built;
+#   a Patriot (12 round) at 455 refused, at 465 built;
+#   a power plant on the high ground 150 from the entry refused.
+# With the zone off (a private build, 2026-11-29) every inner spot built and each outer one met it, objects in the
+# way, so the zone and nothing else turns the inner ones down.
+
+30     spawn  1  AmericaFireBase        1  540 1486
+30     spawn  1  AmericaFireBase        1  551 1486
+30     spawn  1  AmericaPatriotBattery  1  60 1031
+30     spawn  1  AmericaPatriotBattery  1  60 1021
+30     spawn  1  AmericaPowerPlant      1  60 1336

@@ -103,6 +103,18 @@ enum
 		 lane's share of the walking cap and stopped every wave after it (a GLA four-seat reference run, 2026-11-28) */
 	AOD_STUCK_SECONDS = 40,
 	AOD_LANES_MOST = 6,					///< a lane a seat
+	/* World units round every lane's entry (AOD_Entry_N) where no structure may stand, any part of its footprint (a player's
+		 suggestion the owner relayed, 2026-11-29: "make 100m distance from the spawn restricted to build defenses on", after
+		 a screenshot of guns piled at an entry killing each unit as it came out).  BuildAssistant::isLocationLegalToBuild
+		 refuses there for every placement, dozer, worker, Sneak Attack and the logic's own re-check alike; units still walk
+		 in.  The client draws it on the ground (InGameUI).  450, not the 330 a hundred metres are (a unit is about a foot):
+		 a Fire Base reaches 275 x 1.05 past both footprints, 355 from its middle to an Overlord's, so from a ring at 330
+		 it still shot units standing at the entry (9 to 29 of each lane's kills there by wave 9, against 0 at 450). */
+	AOD_NO_BUILD_RADIUS = 450,
+	/* but never nearer a seat's start than this, so its Command Center (America's 60 by 70 box, 92 round) and a little
+		 ground round it stay buildable: six seats stand a start 399 units from the next lane's entry, which leaves 299 there
+		 (Aod_noBuildRadius) */
+	AOD_NO_BUILD_HOME = 100,
 };
 
 /* The difficulty (the owner, 2026-11-29: "ayarlar koy, easy normal hard gibi bizim insane kadar gitsin. şuan çok kolay
@@ -173,6 +185,10 @@ extern Int Aod_wavePoints( Int wave, Int level = AOD_LEVEL_EASY );
 /// A kind's weight in that wave's draw: even early, leaning to the dearer kinds as the waves go on.
 extern Int Aod_kindWeight( Int kind, Int wave );
 extern Bool Aod_isBossWave( Int wave );
+/// The no-build zones' radius on a map: AOD_NO_BUILD_RADIUS, short of every start by AOD_NO_BUILD_HOME at the least.
+extern Real Aod_noBuildRadius( const std::vector<Coord3D> &entries, const std::vector<Coord3D> &starts );
+/// A structure whose footprint reaches `footprint` units round `at` would stand inside the no-build zone of that radius round that entry.
+extern Bool Aod_noBuildAt( const Coord3D &entry, Real radius, const Coord3D &at, Real footprint );
 /// The rank a wave's units come in at: regular, then veteran, elite and heroic as the waves go on, sooner at a higher level.
 extern Int Aod_waveRank( Int wave, Int level = AOD_LEVEL_EASY );
 /** The reference defence's share of a seat's pay, percent: what this run's -aodreference asks (0 without
@@ -202,6 +218,11 @@ public:
 	/// one of the waves' units: the waves' player's, on an AOD map.  Object::scoreTheKill pays its killers experience
 	/// though the waves' player is not a playable side
 	Bool isWaveUnit( const Object *obj ) const;
+	/// no structure of that footprint may stand there: inside some lane's no-build zone (AOD_NO_BUILD_RADIUS), on an AOD map
+	Bool forbidsBuildingAt( const Coord3D &at, Real footprint ) const;
+	/// where a lane's waves come in (its AOD_Entry_N), and the zones' radius, for the client's drawing of them; NULL off the lanes
+	const Coord3D *getEntry( Int lane ) const { return m_active && lane >= 0 && lane < (Int)m_paths.size() ? &m_paths[lane].front() : NULL; }
+	Real getNoBuildRadius( void ) const { return m_noBuildRadius; }
 
 	/* For the HUD (AOD panel in InGameUI.cpp), read at the render's sync point and never written back.  The next
 		 wave is drawn a wave ahead (on the first frame, and as each wave starts), so what the panel shows is what
@@ -267,6 +288,7 @@ private:
 	std::vector<const ThingTemplate *> m_kinds;
 	const ThingTemplate *m_boss;
 	const FXList *m_exitFX;							///< what a unit that gets out goes in
+	Real m_noBuildRadius;								///< the no-build zones' radius round every entry (Aod_noBuildRadius)
 
 	// saved
 	Int m_wave;													///< the last wave started, 0 before the first

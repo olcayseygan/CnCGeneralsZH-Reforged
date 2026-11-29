@@ -183,6 +183,25 @@ Int Aod_wavePay( Int wave, Int amount )
 
 Bool Aod_isBossWave( Int wave ) { return wave > 0 && wave % AOD_BOSS_EVERY == 0; }
 
+Real Aod_noBuildRadius( const std::vector<Coord3D> &entries, const std::vector<Coord3D> &starts )
+{
+	Real radius = (Real)AOD_NO_BUILD_RADIUS;
+	for( UnsignedInt e = 0; e < entries.size(); ++e )
+		for( UnsignedInt s = 0; s < starts.size(); ++s )
+		{
+			const Real dx = starts[s].x - entries[e].x, dy = starts[s].y - entries[e].y;
+			radius = min( radius, sqrtf( dx * dx + dy * dy ) - (Real)AOD_NO_BUILD_HOME );
+		}
+	return max( radius, 0.0f );
+}
+
+Bool Aod_noBuildAt( const Coord3D &entry, Real radius, const Coord3D &at, Real footprint )
+{
+	const Real reach = radius + footprint;
+	const Real dx = at.x - entry.x, dy = at.y - entry.y;
+	return radius > 0.0f && dx * dx + dy * dy < reach * reach;
+}
+
 /* 6 + 4w + w*w/3 on the first batches let China's and the GLA's whole-budget reference defences fall between
 	 waves 7 and 12 (America's held to 16); this curve is a quarter lighter by wave 10.  Past wave 20 (166 points,
 	 about 24 units a lane) it levels off towards AOD_POINTS_MOST, so a wave stays within the walking cap:
@@ -261,6 +280,7 @@ void AodDirector::reset( void )
 	m_kinds.clear();
 	m_boss = NULL;
 	m_exitFX = NULL;
+	m_noBuildRadius = 0.0f;
 	m_wave = 0;
 	m_nextWaveFrame = 0;
 	m_nextSpawnFrame = 0;
@@ -327,6 +347,21 @@ void AodDirector::newMap( Bool loadingSaveGame )
 	m_active = TRUE;
 	m_exit = exit;
 	m_enemyPlayer = civilian->getPlayerIndex();
+	// the no-build zones round the entries, short of every start the map has (AOD_NO_BUILD_HOME), from the map alone
+	{
+		std::vector<Coord3D> entries, starts;
+		for( UnsignedInt n = 0; n < m_paths.size(); ++n )
+			entries.push_back( m_paths[n].front() );
+		for( Int n = 1; n <= MAX_SLOTS; ++n )
+		{
+			AsciiString name;
+			name.format( "Player_%d_Start", n );
+			const Waypoint *start = TheTerrainLogic->getWaypointByName( name );
+			if( start != NULL )
+				starts.push_back( *start->getLocation() );
+		}
+		m_noBuildRadius = Aod_noBuildRadius( entries, starts );
+	}
 	for( Int k = 0; k < Aod_kindCount(); ++k )
 	{
 		m_kinds.push_back( TheThingFactory->findTemplate( Aod_kind( k ).name, FALSE ) );
@@ -384,8 +419,9 @@ void AodDirector::newMap( Bool loadingSaveGame )
 	DEBUG_LOG(( "HEADLESS AOD: on; %d seats, %d lanes, %d lives, waves of player %d, first wave at frame %u\n",
 							m_seats, (Int)m_paths.size(), m_lives, m_enemyPlayer, m_nextWaveFrame ));
 	for( UnsignedInt n = 0; n < m_paths.size(); ++n )
-		DEBUG_LOG(( "HEADLESS AOD: lane %d from (%.0f,%.0f) to (%.0f,%.0f), %d stops\n", (Int)n + 1, m_paths[n].front().x, m_paths[n].front().y,
-								m_paths[n].back().x, m_paths[n].back().y, (Int)m_paths[n].size() - 1 ));
+		DEBUG_LOG(( "HEADLESS AOD: lane %d from (%.0f,%.0f) to (%.0f,%.0f), %d stops, no structure within %.0f of its entry\n", (Int)n + 1,
+								m_paths[n].front().x, m_paths[n].front().y, m_paths[n].back().x, m_paths[n].back().y, (Int)m_paths[n].size() - 1,
+								m_noBuildRadius ));
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -533,6 +569,17 @@ Int AodDirector::countLeft( Int lane, Int kind ) const
 Bool AodDirector::isWaveUnit( const Object *obj ) const
 {
 	return m_active && obj != NULL && obj->getControllingPlayer() != NULL && obj->getControllingPlayer()->getPlayerIndex() == m_enemyPlayer;
+}
+
+/// every lane's entry from the map (newMap), so every machine and every replay refuses the same spots
+Bool AodDirector::forbidsBuildingAt( const Coord3D &at, Real footprint ) const
+{
+	if( !m_active )
+		return FALSE;
+	for( UnsignedInt n = 0; n < m_paths.size(); ++n )
+		if( Aod_noBuildAt( m_paths[n].front(), m_noBuildRadius, at, footprint ) )
+			return TRUE;
+	return FALSE;
 }
 
 const ThingTemplate *AodDirector::kindTemplate( Int kind ) const
@@ -847,6 +894,9 @@ void AodDirector::update( void )
 // the side runs short.  The rest of the seat's money stays in the bank.
 //-------------------------------------------------------------------------------------------------
 
+/// the widest footprint the reference puts down, a China power plant's box (27 by 34) round: its spots keep out of the no-build zones by it
+static const Real AOD_REF_FOOTPRINT = 45.0f;
+
 /// spots on the high ground beside each lane, either side of every stop, the ones that cover the most lane first
 void AodDirector::findReferenceSpots( void )
 {
@@ -870,7 +920,8 @@ void AodDirector::findReferenceSpots( void )
 					spot.x = stops[k].x - dy / length * out * (Real)side;
 					spot.y = stops[k].y + dx / length * out * (Real)side;
 					spot.z = TheTerrainLogic->getGroundHeight( spot.x, spot.y );
-					if( spot.z >= stops[k].z + 15.0f )
+					// and none where a player may not build, round any lane's entry (AOD_NO_BUILD_RADIUS)
+					if( spot.z >= stops[k].z + 15.0f && !forbidsBuildingAt( spot, AOD_REF_FOOTPRINT ) )
 						candidates.push_back( spot );
 				}
 			}
@@ -1074,10 +1125,16 @@ void AodDirector::referenceDefence( UnsignedInt now )
 				if( start == NULL )
 					break;
 				// a row of five, rows going on: any spread will do, the plants only have to stand apart and clear of the start
-				const Int plants = m_refPlants[n]++;
-				pos = *start->getLocation();
-				pos.x += 70.0f * (Real)( ( plants % 5 ) - 2 );
-				pos.y -= 160.0f + 70.0f * (Real)( plants / 5 );
+				// and out of the no-build zones (a slot inside one is passed over)
+				for( Int tries = 0; tries < 50; ++tries )
+				{
+					const Int plants = m_refPlants[n]++;
+					pos = *start->getLocation();
+					pos.x += 70.0f * (Real)( ( plants % 5 ) - 2 );
+					pos.y -= 160.0f + 70.0f * (Real)( plants / 5 );
+					if( !forbidsBuildingAt( pos, AOD_REF_FOOTPRINT ) )
+						break;
+				}
 			}
 			else
 			{

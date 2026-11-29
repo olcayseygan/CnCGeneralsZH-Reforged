@@ -33604,6 +33604,109 @@ TEST(an_aod_map_lays_grounds_the_foliage_reads_by_class)
 	}
 }
 
+/** The no-build zone round every lane's entry (AOD_NO_BUILD_RADIUS, a player's suggestion of 2026-11-29): a structure
+	whose footprint reaches inside it is refused, one whose footprint ends just outside is not, whatever its size and
+	from whatever side, on every lane of every family at one, two, four and six seats, forced and ten seeds alone at
+	each; no seat's Command Center (America's, 92 round) stands in a zone; the zone is the whole 450 alone, and at six
+	seats, where a start stands 399 from the next lane's entry, it keeps 290 at the least; and right outside every zone
+	there is plateau to build on. ZH_AOD_ZONE_PRINT prints each map's radius, its nearest start and the plateau. */
+TEST(aod_no_structure_goes_up_round_a_lane_entry)
+{
+	CHECK( bootOnce() );
+	static const Int theSeats[] = { 1, 2, 4, 6 };
+	static const Real theFootprints[] = { 0.0f, 12.0f, 36.8f, 43.0f };	// a point, a Patriot, a Fire Base, a China power plant, round
+	const Bool print = getenv( "ZH_AOD_ZONE_PRINT" ) != NULL;
+	Real least[4] = { 1.0e9f, 1.0e9f, 1.0e9f, 1.0e9f }, nearestHome = 1.0e9f;
+	Int entries = 0;
+	// the starts' clamp holds by construction (Aod_noBuildRadius); ten seeds a seat count look for a ring that shrinks it under 290
+	const Int forcedCases = RandomMapGenerator::aodFamilyCount() * 4;
+	for( Int c = 0; c < forcedCases + 10 * 4; c++ )
+	{
+		const Int family = c < forcedCases ? c / 4 : -1, s = c % 4;
+		RandomMapGenerator::setAodFamilyForTests( family );
+		RandomMapSettings settings;
+		settings.m_numPlayers = theSeats[s];
+		settings.m_style = RandomMapGenerator::styleNamed( "aod" );
+		settings.m_seed = family >= 0 ? 11 + c : 2000 + c;
+		for( Int tries = 0; family >= 0 && tries < 5 && RandomMapGenerator::aodFamilyOf( settings ) != family; tries++ )
+			settings.m_seed += 1000;
+		std::vector<char> bytes;
+		RandomMapGenerator::generate( settings, bytes );
+		CHECK( bytes.size() > 0 );
+		if( bytes.empty() )
+			continue;
+		parseGeneratedMap( bytes );
+		const Int W = theRMGParse.m_width, H = theRMGParse.m_height, b = theRMGParse.m_border;
+		std::vector<Coord3D> starts, ins;
+		for( Int i = 0, named = 0; i < (Int)theRMGParse.m_waypointIDs.size(); i++ )
+			if( theRMGParse.m_waypointIDs[i] != 0 && theRMGParse.m_waypointLabels[i].isEmpty() )
+			{
+				const AsciiString &name = theRMGParse.m_waypointNames[named];
+				if( name.startsWith( "Player_" ) && name.endsWith( "_Start" ) )
+					starts.push_back( theRMGParse.m_waypointPositions[named] );
+				if( name.startsWith( "AOD_Entry_" ) )
+					ins.push_back( theRMGParse.m_waypointPositions[named] );
+				named++;
+			}
+		CHECK_EQ( (Int)ins.size(), theSeats[s] );
+		CHECK( (Int)starts.size() >= theSeats[s] );
+		const Real R = Aod_noBuildRadius( ins, starts );
+		least[s] = std::min( least[s], R );
+		CHECK( R <= (Real)AOD_NO_BUILD_RADIUS );
+		CHECK( theSeats[s] > 1 || R == (Real)AOD_NO_BUILD_RADIUS );
+		CHECK( R >= 290.0f );
+		if( print )
+			printf( "  aod %s at %d seats seed %d: zones of %.0f\n", RandomMapGenerator::aodFamilyName( RandomMapGenerator::aodFamilyOf( settings ) ),
+				theSeats[s], settings.m_seed, R );
+		for( size_t e = 0; e < ins.size(); e++ )
+		{
+			++entries;
+			// refused inside by a unit, allowed a unit outside, all round and at every size
+			for( Int a = 0; a < 16; a++ )
+				for( Int f = 0; f < 4; f++ )
+				{
+					const Real fp = theFootprints[f];
+					Coord3D in = ins[e], out = ins[e];
+					in.x += ( R + fp - 1.0f ) * Cos( (Real)a * PI / 8.0f );
+					in.y += ( R + fp - 1.0f ) * Sin( (Real)a * PI / 8.0f );
+					out.x += ( R + fp + 1.0f ) * Cos( (Real)a * PI / 8.0f );
+					out.y += ( R + fp + 1.0f ) * Sin( (Real)a * PI / 8.0f );
+					CHECK( Aod_noBuildAt( ins[e], R, in, fp ) );
+					CHECK( !Aod_noBuildAt( ins[e], R, out, fp ) );
+					CHECK( Aod_noBuildAt( ins[e], R, ins[e], fp ) );
+				}
+			// plateau to build on just outside it: a walkable high cell between R + 1 and R + 3 cells out
+			Int plateau = 0;
+			for( Int a = 0; a < 72; a++ )
+				for( Real r = R + MAP_XY_FACTOR; r <= R + 3.0f * MAP_XY_FACTOR; r += MAP_XY_FACTOR )
+				{
+					const Real x = ins[e].x + r * Cos( (Real)a * PI / 36.0f ), y = ins[e].y + r * Sin( (Real)a * PI / 36.0f );
+					const Int cx = (Int)( x / MAP_XY_FACTOR ) + b, cy = (Int)( y / MAP_XY_FACTOR ) + b;
+					if( cx < b || cy < b || cx >= W - b - 1 || cy >= H - b - 1 )
+						continue;
+					const Int cell = cy * W + cx;
+					plateau += theRMGParse.m_heights[cell] >= 50 && theRMGParse.m_heights[cell] < 90 && RMGCellSpan( cx, cy ) <= 9.8f ? 1 : 0;
+				}
+			CHECK( plateau > 0 );
+			// no seat's Command Center in any zone
+			for( Int k = 0; k < theSeats[s] && k < (Int)starts.size(); k++ )
+			{
+				const Real dx = starts[k].x - ins[e].x, dy = starts[k].y - ins[e].y;
+				const Real clear = sqrtf( dx * dx + dy * dy ) - R;
+				nearestHome = std::min( nearestHome, clear );
+				if( clear < 92.0f )
+					printf( "  aod %s at %d seats seed %d: entry %d (%.0f,%.0f), start %d only %.0f past the zone's edge\n",
+						RandomMapGenerator::aodFamilyName( RandomMapGenerator::aodFamilyOf( settings ) ), theSeats[s], settings.m_seed,
+						(Int)e + 1, ins[e].x, ins[e].y, k + 1, clear );
+				CHECK( clear >= 92.0f );
+			}
+		}
+	}
+	RandomMapGenerator::setAodFamilyForTests( -1 );
+	printf( "  aod no-build zones: %d entries; the least radius %.0f alone, %.0f at two seats, %.0f at four, %.0f at six; the nearest start %.0f past a zone's edge\n",
+		entries, least[0], least[1], least[2], least[3], nearestHome );
+}
+
 /** Not a check: with ZH_AOD_MIXRATE set, how often a lane stays the family it was drawn, at one to six seats over
 	100 seeds each: the mixed lane forced, then the seed alone (how many drew mixed and how many of those kept it);
 	ZH_AOD_MIXRATE=all forces every family in turn as well. The rate item 2 of 2026-11-28 was argued with. */

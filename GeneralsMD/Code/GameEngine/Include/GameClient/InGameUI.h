@@ -1563,6 +1563,7 @@ protected:
 	void expirePendingOrders( void );														///< drop what logic has run by now
 	Bool addPendingOrderHint( const Object *obj, const std::vector<OrderHint>& previous );	///< the unit's line from an order logic has not run, FALSE for none
 	void updateOrderRings( void );															///< place armed rings once logic ran the order, drop faded ones
+	void updateAodZones( void );																///< the Art of Defense no-build zones on the ground
 	Bool placeOrderRing( OrderRing& ring );											///< read where logic sends the unit, FALSE to drop the ring
 	std::vector<StructureOutline>	m_structureOutlines;												///< buildings selected or under a selected unit's attack
 	std::vector<StructureOutline>	m_previousStructureOutlines;								///< last frame's, swapped with the above so neither reallocates
@@ -1826,6 +1827,7 @@ protected:
 	RadiusDecalTemplate					m_radiusCursors[RADIUSCURSOR_COUNT];
 	RadiusDecal									m_curRadiusCursor;
 	RadiusDecal									m_curRadiusCursorCentre;	///< the guard marker's shield, apart from its ring so it never stretches
+	RadiusDecal									m_aodZones[ 6 ];					///< Art of Defense: the no-build zone round each lane's entry, AOD_LANES_MOST of them (updateAodZones)
 	RadiusCursorType						m_curRcType;
 	GroundMarkerAim							m_markerAim;							///< the same cursor for the ground markers, which keep its press across a refresh
 	std::vector<GroundMarkerShot>	m_markerShots;					///< clicks not yet taken (takeGroundMarkerShots)

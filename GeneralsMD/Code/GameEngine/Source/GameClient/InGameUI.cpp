@@ -3531,6 +3531,8 @@ void InGameUI::update( void )
 	// this machine's cursor and camera to the allies, and theirs made ready for the minimap
 	AllyViews_update();
 
+	updateAodZones();
+
 	// the wheeled radius belongs to the guard it was wheeled for; a shift-kept key keeps it
 	if( !m_guardArmed )
 		m_guardRadiusScale = 1.0f;
@@ -3949,6 +3951,8 @@ void InGameUI::reset( void )
 	m_pendingRallies.clear();
 
 	m_isQuitMenuVisible = FALSE;
+	for( Int n = 0; n < (Int)( sizeof( m_aodZones ) / sizeof( m_aodZones[0] ) ); n++ )
+		m_aodZones[ n ].clear();
 	TheObserverCamera.reset();
 	CinemaDirector_forgetHudHidden();
 	clearSignalMarks();
@@ -4955,6 +4959,35 @@ void InGameUI::armOrderRings( OrderHintKind kind )
 		ring.armedMs = Clock_Milliseconds();
 		ring.bornMs = 0;
 		m_orderRings.push_back( ring );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Art of Defense: the ground round every lane's entry where nothing may be built (AOD_NO_BUILD_RADIUS, refused in
+	* BuildAssistant::isLocationLegalToBuild) wears the game's own danger mark, the superweapon's soft red target, so a
+	* player sees it before his ghost turns red at its edge.  Faint and still, throbbing while a structure is being
+	* placed.  Made once the director is on, cleared by reset; it reads the entries the map gave and writes nothing back. */
+//-------------------------------------------------------------------------------------------------
+void InGameUI::updateAodZones( void )
+{
+	Player *local = ThePlayerList->getLocalPlayer();
+	if( TheAodDirector == NULL || !TheAodDirector->isActive() || local == NULL )
+		return;
+	const Bool shown = TheGameLogic->getDrawIconUI() && !CinemaDirector_hidesHud();
+	const RadiusDecalTemplate &look = m_radiusCursors[ RADIUSCURSOR_SUPERWEAPON_SCATTER_AREA ];
+	for( Int n = 0; n < (Int)( sizeof( m_aodZones ) / sizeof( m_aodZones[0] ) ); n++ )
+	{
+		const Coord3D *entry = TheAodDirector->getEntry( n );
+		if( entry == NULL )
+			break;
+		if( m_aodZones[ n ].isEmpty() )
+			look.createRadiusDecal( *entry, TheAodDirector->getNoBuildRadius(), local, m_aodZones[ n ] );
+		if( !shown )
+			m_aodZones[ n ].setOpacity( 0.0f );
+		else if( m_pendingPlaceType != NULL )
+			m_aodZones[ n ].update();
+		else
+			m_aodZones[ n ].setOpacity( 0.45f );
 	}
 }
 

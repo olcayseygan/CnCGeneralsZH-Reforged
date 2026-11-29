@@ -3945,6 +3945,22 @@ TEST(destroying_a_modal_window_takes_it_out_of_the_stack_wherever_it_sits)
 	CHECK( ModalStack_removeWindow( NULL, top ) == NULL );
 }
 
+/* MainMenu.cpp: a resolution change deletes the shell and builds a new main menu straight away,
+   and the old menu's GWM_DESTROY comes a pass later, after the new menu's init.  It used to clear
+   the live menu's state and every rail key went dead until the game was restarted (v4.5.0 report). */
+extern Bool MainMenu_destroyClearsMenu( const GameWindow *dying, const GameWindow *live );
+
+TEST(an_old_main_menu_destroyed_late_leaves_the_new_menu_working)
+{
+	GameWindow *oldMenu = (GameWindow *)0x1000;
+	GameWindow *newMenu = (GameWindow *)0x2000;
+	/* the new menu's init ran first: the old one's destroy must not touch it */
+	CHECK( !MainMenu_destroyClearsMenu( oldMenu, newMenu ) );
+	/* the menu in use going away, or the destroy arriving before the new init, still clears */
+	CHECK( MainMenu_destroyClearsMenu( newMenu, newMenu ) );
+	CHECK( MainMenu_destroyClearsMenu( oldMenu, NULL ) );
+}
+
 /* AIStates.cpp: a dud fight and a broken leash suspend the approach, never the shooting -
    a unit on attack move drove past whatever stood next to it during those windows. */
 extern Bool AIAttackMove_mayTakeTarget( Bool targetIsInRangeNow, Bool targetIsTheLastDud,

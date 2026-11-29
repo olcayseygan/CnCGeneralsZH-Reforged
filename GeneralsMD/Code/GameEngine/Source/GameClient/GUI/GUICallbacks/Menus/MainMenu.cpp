@@ -1735,6 +1735,12 @@ void MainMenuKeepOnlineThroughRebuild( void )
 		: NULL;
 }
 
+/// a main menu's destroy gives the menu state up only when it is the menu in use, or none is
+Bool MainMenu_destroyClearsMenu( const GameWindow *dying, const GameWindow *live )
+{
+	return live == NULL || dying == live;
+}
+
 /// the side a side button opens, -1 for any other
 static Int sideOf( GameWindow *control )
 {
@@ -1768,9 +1774,17 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 		//---------------------------------------------------------------------------------------------
 		case GWM_DESTROY:
 		{
-			freeMenuTexts();
-			parentMainMenu = NULL;
-			menuComplete = FALSE;
+			freeMenuTexts();		// drawn again on demand
+			// A resolution change deletes the shell and pushes a new main menu at once, but the window
+			// manager frees the old one's windows, and sends this, on a later pass: after the new menu's
+			// init has looked its own windows up.  Clearing the menu here then left the live one with
+			// menuComplete FALSE, and every key on the rail did nothing until the game was restarted.
+			// Only the menu this file is driving gives its state up.
+			if( MainMenu_destroyClearsMenu( window, parentMainMenu ) )
+			{
+				parentMainMenu = NULL;
+				menuComplete = FALSE;
+			}
 			// Thrown away by a resolution change in a match, not left: the online session, its relay
 			// and the game info the running match reads every frame stay up.
 			if( window != NULL && window == mainMenuKeptOnline )

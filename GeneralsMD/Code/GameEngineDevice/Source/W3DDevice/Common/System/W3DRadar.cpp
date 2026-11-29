@@ -500,7 +500,7 @@ static void fillClipped( const IRegion2D &clip, Int x, Int y, Int size, Unsigned
 	* nothing reaches past the clip.  Each row is a drawFillRect; draw() opens a 2D batch so they
 	* share one draw call. */
 //-------------------------------------------------------------------------------------------------
-static void fillQuadClipped( const IRegion2D &clip, const Real *cx, const Real *cy, UnsignedInt colour )
+static void fillQuadClipped( const IRegion2D &clip, const Real *cx, const Real *cy, UnsignedInt colour, Bool halfOpen = FALSE )
 {
 	Real top = cy[ 0 ], bottom = cy[ 0 ];
 	for( Int i = 1; i < 4; ++i )
@@ -529,8 +529,10 @@ static void fillQuadClipped( const IRegion2D &clip, const Real *cx, const Real *
 		if( left > right )
 			continue;
 
+		// halfOpen: open on the right as the rows are on the bottom (top-left rule), so two quads sharing an
+		// edge through pixel centres fill those pixels once; the blips and the heat blocks keep the old span
 		const Int x0 = max( (Int)clip.lo.x, REAL_TO_INT_CEIL( left - 0.5f ) );
-		const Int x1 = min( (Int)clip.hi.x - 1, REAL_TO_INT_FLOOR( right - 0.5f ) );
+		const Int x1 = min( (Int)clip.hi.x - 1, halfOpen ? REAL_TO_INT_CEIL( right - 0.5f ) - 1 : REAL_TO_INT_FLOOR( right - 0.5f ) );
 		if( x1 >= x0 )
 			TheDisplay->drawFillRect( x0, row, x1 - x0 + 1, 1, colour );
 	}
@@ -714,9 +716,79 @@ static Int clipPolygonToRect( Real *x, Real *y, Int count, Real loX, Real loY, R
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The band between offsets dIn and dOut (pixels, outward positive) round a convex polygon, as one
+	* mitred quad an edge.  The quads meet edge to edge and never overlap, so a translucent band covers
+	* every pixel once: lines with square caps blended twice at every corner. */
+//-------------------------------------------------------------------------------------------------
+static void fillPolygonBand( const IRegion2D &clip, const Real *px, const Real *py, Int count,
+														 Real dIn, Real dOut, UnsignedInt colour )
+{
+	// a clipped polygon can repeat a point; a band needs every edge to have a direction
+	Real x[ BOX_CLIP_MAX ], y[ BOX_CLIP_MAX ];
+	Int n = 0;
+	for( Int i = 0; i < count; ++i )
+	{
+		if( n > 0 && fabsf( px[ i ] - x[ n - 1 ] ) + fabsf( py[ i ] - y[ n - 1 ] ) < 0.01f )
+			continue;
+		x[ n ] = px[ i ];
+		y[ n ] = py[ i ];
+		n++;
+	}
+	if( n > 1 && fabsf( x[ 0 ] - x[ n - 1 ] ) + fabsf( y[ 0 ] - y[ n - 1 ] ) < 0.01f )
+		n--;
+	if( n < 3 )
+		return;
+
+	Real cx = 0.0f, cy = 0.0f;
+	for( Int i = 0; i < n; ++i )
+	{
+		cx += x[ i ];
+		cy += y[ i ];
+	}
+	cx /= n;
+	cy /= n;
+
+	// each edge's outward unit normal: the one pointing away from the middle
+	Real nx[ BOX_CLIP_MAX ], ny[ BOX_CLIP_MAX ];
+	for( Int i = 0; i < n; ++i )
+	{
+		const Int j = ( i + 1 ) % n;
+		const Real dx = x[ j ] - x[ i ], dy = y[ j ] - y[ i ];
+		const Real length = sqrtf( dx * dx + dy * dy );
+		nx[ i ] = dy / length;
+		ny[ i ] = -dx / length;
+		if( nx[ i ] * ( x[ i ] - cx ) + ny[ i ] * ( y[ i ] - cy ) < 0.0f )
+		{
+			nx[ i ] = -nx[ i ];
+			ny[ i ] = -ny[ i ];
+		}
+	}
+
+	// the mitre at each corner, the point both edges' offset lines pass through at a distance of one
+	Real mx[ BOX_CLIP_MAX ], my[ BOX_CLIP_MAX ];
+	for( Int i = 0; i < n; ++i )
+	{
+		const Int k = ( i + n - 1 ) % n;
+		const Real denominator = max( 0.2f, 1.0f + nx[ k ] * nx[ i ] + ny[ k ] * ny[ i ] );
+		mx[ i ] = ( nx[ k ] + nx[ i ] ) / denominator;
+		my[ i ] = ( ny[ k ] + ny[ i ] ) / denominator;
+	}
+
+	for( Int i = 0; i < n; ++i )
+	{
+		const Int j = ( i + 1 ) % n;
+		const Real qx[ 4 ] = { x[ i ] + mx[ i ] * dOut, x[ j ] + mx[ j ] * dOut, x[ j ] + mx[ j ] * dIn, x[ i ] + mx[ i ] * dIn };
+		const Real qy[ 4 ] = { y[ i ] + my[ i ] * dOut, y[ j ] + my[ j ] * dOut, y[ j ] + my[ j ] * dIn, y[ i ] + my[ i ] * dIn };
+		fillQuadClipped( clip, qx, qy, colour, TRUE );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Each ally's camera as a thin outline of their colour, the ground their screen shows, and their
-	* mouse as a dot of it with a dark rim.  Thinner than this player's own box, which stays the one
-	* that reads first.  Reads only AllyViews' copies, made at the client update outside this window. */
+	* mouse as a dot of it with a dark rim.  Half see-through (the owner, 2026-11-29), so they never
+	* compete with this player's own gold box or hide the map under them.  Every pixel is covered once:
+	* the keyline is two bands either side of the colour's, never under it.  Reads only AllyViews'
+	* copies, made at the client update outside this window. */
 //-------------------------------------------------------------------------------------------------
 void W3DRadar::drawAllyViews( Int pixelX, Int pixelY, Int width, Int height )
 {
@@ -726,18 +798,20 @@ void W3DRadar::drawAllyViews( Int pixelX, Int pixelY, Int width, Int height )
 	clip.hi.x = pixelX + width;
 	clip.hi.y = pixelY + height;
 
-	// opaque, and the corners filled square, for drawBoxLines' reasons: translucent ends blend twice
-	const Color keylineColor = GameMakeColor( 10, 10, 6, 255 );
-	const Int keyline = 3, core = 1;
+	const Real ALPHA = 128.0f;		// half, faded out with the report
+	const Real CORE = 0.5f, KEYLINE = 1.5f;		// half widths: a pixel of colour inside three of keyline
 	const Int dot = max( 3, REAL_TO_INT_FLOOR( max( width, height ) / 70.0f ) );
 
 	for( Int slot = 0; slot < MAX_SLOTS; ++slot )
 	{
 		const AllyViewForDraw &view = AllyViews_forDraw( slot );
-		if( !view.drawn )
+		if( !view.drawn || view.fade <= 0.0f )
 			continue;
-		const Color color = ( view.color & 0x00FFFFFF ) | 0xFF000000;
+		const UnsignedInt alpha = (UnsignedInt)REAL_TO_INT( ALPHA * view.fade ) << 24;
+		const UnsignedInt color = ( (UnsignedInt)view.color & 0x00FFFFFF ) | alpha;
+		const UnsignedInt keylineColor = ( GameMakeColor( 10, 10, 6, 0 ) & 0x00FFFFFF ) | alpha;
 
+		// pixel centres, so a band of one pixel about a corner covers that pixel
 		Real x[ BOX_CLIP_MAX ], y[ BOX_CLIP_MAX ];
 		for( Int corner = 0; corner < 4; ++corner )
 		{
@@ -745,34 +819,28 @@ void W3DRadar::drawAllyViews( Int pixelX, Int pixelY, Int width, Int height )
 			world.set( view.corners[ corner ].x, view.corners[ corner ].y, 0.0f );
 			ICoord2D pixel;
 			worldToPixel( &world, &pixel );
-			x[ corner ] = INT_TO_REAL( pixel.x );
-			y[ corner ] = INT_TO_REAL( pixel.y );
+			x[ corner ] = INT_TO_REAL( pixel.x ) + 0.5f;
+			y[ corner ] = INT_TO_REAL( pixel.y ) + 0.5f;
 		}
-		// cut to the picture brought in by half the keyline, and an odd width nudged a pixel on, as
-		// drawBoxLines measured on both devices, so nothing spills onto the frame
-		const Int count = clipPolygonToRect( x, y, 4,
-			INT_TO_REAL( clip.lo.x + keyline / 2 ), INT_TO_REAL( clip.lo.y + keyline / 2 ),
-			INT_TO_REAL( clip.hi.x - ( keyline - keyline / 2 ) ), INT_TO_REAL( clip.hi.y - ( keyline - keyline / 2 ) ) );
-		ICoord2D at[ BOX_CLIP_MAX ];
+		// cut to the picture brought in by the keyline, so a side past the edge runs along it and nothing
+		// spills onto the frame
+		const Int count = clipPolygonToRect( x, y, 4, clip.lo.x + KEYLINE, clip.lo.y + KEYLINE,
+																				 clip.hi.x - KEYLINE, clip.hi.y - KEYLINE );
+		// a sliver of a box sliding off a zoomed picture is narrower than its own bands, which would turn
+		// inside out over each other: it is left out until more of it is in view
+		Real loX = 1e30f, hiX = -1e30f, loY = 1e30f, hiY = -1e30f;
 		for( Int i = 0; i < count; ++i )
 		{
-			at[ i ].x = REAL_TO_INT_FLOOR( x[ i ] + 0.5f );
-			at[ i ].y = REAL_TO_INT_FLOOR( y[ i ] + 0.5f );
+			loX = min( loX, x[ i ] );
+			hiX = max( hiX, x[ i ] );
+			loY = min( loY, y[ i ] );
+			hiY = max( hiY, y[ i ] );
 		}
-		for( Int pass = 0; pass < 2 && count >= 2; ++pass )
+		if( count >= 3 && hiX - loX >= 2.0f * KEYLINE && hiY - loY >= 2.0f * KEYLINE )
 		{
-			const Int w = pass == 0 ? keyline : core;
-			const Color colour = pass == 0 ? keylineColor : color;
-			const Int nudge = w & 1;
-			for( Int i = 0; i < count; ++i )
-			{
-				const ICoord2D &from = at[ i ];
-				const ICoord2D &to = at[ ( i + 1 ) % count ];
-				if( from.x != to.x || from.y != to.y )
-					TheDisplay->drawLine( from.x + nudge, from.y + nudge, to.x + nudge, to.y + nudge, (Real)w, colour );
-			}
-			for( Int i = 0; i < count; ++i )
-				fillClipped( clip, at[ i ].x - w / 2, at[ i ].y - w / 2, w, colour );
+			fillPolygonBand( clip, x, y, count, CORE, KEYLINE, keylineColor );
+			fillPolygonBand( clip, x, y, count, -CORE, CORE, color );
+			fillPolygonBand( clip, x, y, count, -KEYLINE, -CORE, keylineColor );
 		}
 
 		if( view.hasCursor )
@@ -781,8 +849,21 @@ void W3DRadar::drawAllyViews( Int pixelX, Int pixelY, Int width, Int height )
 			world.set( view.cursor.x, view.cursor.y, 0.0f );
 			ICoord2D pixel;
 			worldToPixel( &world, &pixel );
-			fillClipped( clip, pixel.x - ( dot + 2 ) / 2, pixel.y - ( dot + 2 ) / 2, dot + 2, GameMakeColor( 10, 10, 6, 255 ) );
-			fillClipped( clip, pixel.x - dot / 2, pixel.y - dot / 2, dot, color );
+			const Int left = pixel.x - dot / 2, top = pixel.y - dot / 2;
+			fillClipped( clip, left, top, dot, color );
+			// the rim as four strips round the dot, never under it
+			IRegion2D rimClip = clip;
+			for( Int side = 0; side < 4; ++side )
+			{
+				const Int rx = side == 0 ? left - 1 : side == 1 ? left + dot : left - 1;
+				const Int ry = side < 2 ? top : side == 2 ? top - 1 : top + dot;
+				const Int rw = side < 2 ? 1 : dot + 2;
+				const Int rh = side < 2 ? dot : 1;
+				const Int x0 = max( rx, rimClip.lo.x ), y0 = max( ry, rimClip.lo.y );
+				const Int x1 = min( rx + rw, rimClip.hi.x ), y1 = min( ry + rh, rimClip.hi.y );
+				if( x1 > x0 && y1 > y0 )
+					TheDisplay->drawFillRect( x0, y0, x1 - x0, y1 - y0, keylineColor );
+			}
 		}
 	}
 }

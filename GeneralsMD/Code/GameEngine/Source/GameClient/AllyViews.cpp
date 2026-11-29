@@ -1,7 +1,8 @@
 // Ally views (AllyViews.h).  Each player's cursor and camera footprint go to the seats allied with
 // them at most ten times a second, skipped while nothing moved and repeated once a second while it
-// sits still; a report not repeated for three seconds stops being drawn, which is what an ally who
-// alt-tabbed or dropped looks like.  The minimap (W3DRadar) draws what AllyViews_forDraw hands it.
+// sits still; a report not repeated for two and a half seconds fades out over the next second, which
+// is what an ally who alt-tabbed or dropped looks like.  The minimap (W3DRadar) and the pool on the
+// map (W3DInGameUI) draw what AllyViews_forDraw hands them.
 //
 // Thread: LOGIC-THREAD.md.  AllyViews_note runs in the network's update and AllyViews_update in the
 // client's, both before the tick goes to the logic thread, so the player reads here never meet a tick.
@@ -29,7 +30,10 @@ namespace
 {
 	const UnsignedInt SEND_INTERVAL_MS = 100;		///< ten a second
 	const UnsignedInt IDLE_RESEND_MS = 1000;		///< a still mouse and camera still say so, or they would time out
-	const UnsignedInt STALE_MS = 3000;					///< not heard from for this long, not drawn
+	const UnsignedInt HOLD_MS = 2500;						///< heard from this recently, drawn at full strength
+	const UnsignedInt STALE_MS = 3500;					///< and faded out entirely by here
+	const Real EASE_MS = 110.0f;								///< how long the pool takes to catch up with a new report
+	const Real JUMP_DIST = 400.0f;							///< further than this it snaps: a camera jump is not a mouse move
 
 	struct Heard
 	{
@@ -37,10 +41,14 @@ namespace
 		UnsignedInt heardMs;
 		Bool known;
 		Bool refusedLogged;
+		Real shownX, shownY;			///< the pool, eased towards the reported cursor
+		Bool shownValid;
 	};
 
 	Heard s_heard[ MAX_SLOTS ];
 	AllyViewForDraw s_draw[ MAX_SLOTS ];
+	UnicodeString s_names[ MAX_SLOTS ];
+	UnsignedInt s_easedMs = 0;
 	Short s_sent[ NetAllyViewCommandMsg::COORD_COUNT ];
 	UnsignedInt s_sentMs = 0;
 	SlotMask s_loggedMask = 0;
@@ -167,11 +175,17 @@ void AllyViews_update( void )
 
 	sendLocal( mySlot );
 
+	// ten reports a second drawn raw would step; eased over a tenth of a second they read as one hand
+	// moving.  Here and not in a draw: the pool goes down in the terrain pass and the name over it later
 	const UnsignedInt now = nowMs();
+	const UnsignedInt elapsedMs = s_easedMs == 0 ? 0 : now - s_easedMs;
+	s_easedMs = now;
+	const Real step = min( 1.0f, (Real)elapsedMs / EASE_MS );
+
 	for( Int slot = 0; slot < MAX_SLOTS; ++slot )
 	{
 		Heard &heard = s_heard[ slot ];
-		if( !heard.known || now - heard.heardMs > STALE_MS )
+		if( !heard.known || now - heard.heardMs >= STALE_MS )
 			continue;
 
 		// decided here and not by the sender's mask: a machine made to send to everyone gets the same answer
@@ -195,7 +209,37 @@ void AllyViews_update( void )
 			draw.corners[ c ].y = heard.coords[ 3 + c * 2 ];
 		}
 		draw.color = clientPlayerColor( player );
+		s_names[ slot ] = player->getPlayerDisplayName();
+
+		const UnsignedInt age = now - heard.heardMs;
+		draw.fade = age <= HOLD_MS ? 1.0f : 1.0f - (Real)( age - HOLD_MS ) / (Real)( STALE_MS - HOLD_MS );
+
+		if( !draw.hasCursor )
+		{
+			heard.shownValid = FALSE;
+			continue;
+		}
+		const Real dx = draw.cursor.x - heard.shownX, dy = draw.cursor.y - heard.shownY;
+		if( !heard.shownValid || dx * dx + dy * dy > JUMP_DIST * JUMP_DIST )
+		{
+			heard.shownX = draw.cursor.x;
+			heard.shownY = draw.cursor.y;
+			heard.shownValid = TRUE;
+		}
+		else
+		{
+			heard.shownX += dx * step;
+			heard.shownY += dy * step;
+		}
+		// the height off this machine's own terrain, read here, outside the render's window
+		draw.pool.set( heard.shownX, heard.shownY, TheTerrainLogic->getGroundHeight( heard.shownX, heard.shownY ) );
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+const UnicodeString &AllyViews_name( Int slot )
+{
+	return s_names[ slot ];
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -203,6 +247,9 @@ void AllyViews_reset( void )
 {
 	memset( s_heard, 0, sizeof( s_heard ) );
 	memset( s_draw, 0, sizeof( s_draw ) );
+	for( Int slot = 0; slot < MAX_SLOTS; ++slot )
+		s_names[ slot ].clear();
+	s_easedMs = 0;
 	s_sentMs = 0;
 	s_loggedMask = 0;
 }

@@ -52,8 +52,10 @@
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/DozerAIUpdate.h"
+#include "GameClient/AllyViews.h"
 #include "GameClient/CinemaDirector.h"
 #include "GameClient/DisplayStringManager.h"
+#include "GameNetwork/NetworkDefs.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/GlobalLanguage.h"
@@ -302,6 +304,11 @@ void DebugHintObject::Render(RenderInfoClass & rinfo)
 // DEFINITIONS
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
+/// one name plate an ally, built the first time it is drawn and kept: laying out the same string
+/// every frame for every ally is work nobody sees
+static DisplayString *s_allyNamePlates[ MAX_SLOTS ];
+static void drawAllyCursorNames( void );
+
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 W3DInGameUI::W3DInGameUI()
@@ -328,6 +335,13 @@ W3DInGameUI::~W3DInGameUI()
 {
 	REF_PTR_RELEASE( m_buildingPlacementAnchor );
 	REF_PTR_RELEASE( m_buildingPlacementArrow );
+
+	for( Int i = 0; i < MAX_SLOTS; i++ )
+		if( s_allyNamePlates[ i ] )
+		{
+			TheDisplayStringManager->freeDisplayString( s_allyNamePlates[ i ] );
+			s_allyNamePlates[ i ] = NULL;
+		}
 
 	for( Int i = 0; i < MAX_MOVE_HINTS; i++ )
 	{
@@ -570,6 +584,9 @@ void W3DInGameUI::draw( void )
 		}  // end for view
 
 	}  // end if
+
+	// each ally's name across the pool of their colour the terrain pass laid under their cursor
+	drawAllyCursorNames();
 
 	// repaint all our windows
 
@@ -1384,6 +1401,121 @@ void W3DInGameUI::drawAttackCircleFill( Bool shadeByShroud )
 	quads.flush();
 
 }  // end drawAttackCircleFill
+
+//-------------------------------------------------------------------------------------------------
+/** A pool of an ally's own colour on the ground under their cursor (AllyViews.h), rings whose alpha
+	* falls to nothing at the rim, drawn in the terrain pass beside the attack circle's wash so units
+	* and buildings stand on top of it and it reads as light on the map.  Faint on purpose: seven of
+	* these at full strength would be seven holes in the map.  The September look of source 30d66ffb6,
+	* fed now from NETCOMMANDTYPE_ALLYVIEW.  Reads only AllyViews' copies and the drawn ground. */
+//-------------------------------------------------------------------------------------------------
+void W3DInGameUI_drawAllyCursorPools( Bool /*shadeByShroud*/ )
+{
+	if( !TheGlobalData->m_showAllyViews )
+		return;
+
+	enum { POOL_SEGMENTS = 20, POOL_RINGS = 5 };
+	const Real POOL_RADIUS = 55.0f;		// about three tanks across, so it reads at the zoom people play at
+	const Real POOL_LIFT = 0.35f;			// the attack circle wash's hair off the dirt
+	const Real POOL_CENTRE_ALPHA = 0x78;
+
+	Bool stateSet = FALSE;
+	for( Int slot = 0; slot < MAX_SLOTS; ++slot )
+	{
+		const AllyViewForDraw &view = AllyViews_forDraw( slot );
+		if( !view.drawn || !view.hasCursor || view.fade <= 0.0f )
+			continue;
+
+		const Coord3D &centre = view.pool;
+		const UnsignedInt rgb = (UnsignedInt)view.color & 0x00FFFFFF;
+
+		Vector3 ring[ POOL_RINGS + 1 ][ POOL_SEGMENTS + 1 ];
+		Int r, s;
+		for( r = 0; r <= POOL_RINGS; ++r )
+		{
+			const Real ringRadius = POOL_RADIUS * (Real)r / (Real)POOL_RINGS;
+			for( s = 0; s <= POOL_SEGMENTS; ++s )
+			{
+				const Real angle = 2.0f * PI * (Real)s / (Real)POOL_SEGMENTS;
+				const Real x = centre.x + ringRadius * (Real)cos( angle );
+				const Real y = centre.y + ringRadius * (Real)sin( angle );
+				ring[ r ][ s ].Set( x, y, overlayGround( x, y ) + POOL_LIFT );
+			}
+		}
+
+		// strongest under the pointer and gone at the rim; the falloff holds through the middle and then
+		// drops, which is what a pool of light looks like, where a straight ramp reads as a flat disc
+		UnsignedInt ringColor[ POOL_RINGS + 1 ];
+		for( r = 0; r <= POOL_RINGS; ++r )
+		{
+			const Real remaining = 1.0f - (Real)r / (Real)POOL_RINGS;
+			ringColor[ r ] = overlayColor( rgb, POOL_CENTRE_ALPHA * view.fade * remaining * remaining * ( 3.0f - 2.0f * remaining ) );
+		}
+
+		// never shaded by the shroud: it is the ally's word on where to look, like the name over it, and
+		// an ally points at ground this player has not scouted as often as at ground he has
+		if( !stateSet )
+		{
+			setGroundOverlayState( 0.0f, FALSE );
+			stateSet = TRUE;
+		}
+
+		GroundOverlayQuads &quads = theGroundOverlayQuads;
+		// the innermost band is a fan round the centre, two segments to a quad (drawAttackCircleFill)
+		for( s = 0; s < POOL_SEGMENTS; s += 2 )
+			quads.add( ring[ 0 ][ 0 ], ring[ 1 ][ s ], ring[ 1 ][ s + 1 ], ring[ 1 ][ s + 2 ],
+								 ringColor[ 0 ], ringColor[ 1 ], ringColor[ 1 ], ringColor[ 1 ] );
+		for( r = 1; r < POOL_RINGS; ++r )
+			for( s = 0; s < POOL_SEGMENTS; ++s )
+				quads.add( ring[ r ][ s ], ring[ r + 1 ][ s ], ring[ r + 1 ][ s + 1 ], ring[ r ][ s + 1 ],
+									 ringColor[ r ], ringColor[ r + 1 ], ringColor[ r + 1 ], ringColor[ r ] );
+	}
+
+	if( stateSet )
+		theGroundOverlayQuads.flush();
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Each ally's name, bold in their colour, across the middle of their pool.  No second pointer: an
+	* arrow on the screen is read as your own for the half second it takes to notice it is not, and
+	* the name is the part that says whose it is. */
+//-------------------------------------------------------------------------------------------------
+static void drawAllyCursorNames( void )
+{
+	if( !TheGlobalData->m_showAllyViews )
+		return;
+
+	const Int NAME_POINT_SIZE = 10;
+	for( Int slot = 0; slot < MAX_SLOTS; ++slot )
+	{
+		const AllyViewForDraw &view = AllyViews_forDraw( slot );
+		if( !view.drawn || !view.hasCursor || view.fade <= 0.0f )
+			continue;
+
+		// a spot off the side of the screen still has a usable pixel; only one behind the camera has not
+		ICoord2D screen;
+		if( TheTacticalView->worldToScreenTriReturn( &view.pool, &screen ) == View::WTS_INVALID )
+			continue;
+
+		if( s_allyNamePlates[ slot ] == NULL )
+		{
+			s_allyNamePlates[ slot ] = TheDisplayStringManager->newDisplayString();
+			s_allyNamePlates[ slot ]->setFont( TheWindowManager->winFindFont( AsciiString( "Arial" ),
+				TheGlobalLanguageData->adjustFontSize( NAME_POINT_SIZE ), TRUE ) );
+		}
+		DisplayString *plate = s_allyNamePlates[ slot ];
+		// compared first: setText with the same text keeps its texture, and a renamed player gets a new one
+		if( plate->getText().compare( AllyViews_name( slot ) ) != 0 )
+			plate->setText( AllyViews_name( slot ) );
+
+		const UnsignedInt alpha = (UnsignedInt)REAL_TO_INT( 255.0f * view.fade );
+		const Color tint = (Color)( ( (UnsignedInt)view.color & 0x00FFFFFF ) | ( alpha << 24 ) );
+		const Color dropColor = GameMakeColor( 0, 0, 0, (UnsignedByte)alpha );
+		Int nameWidth = 0, nameHeight = 0;
+		plate->getSize( &nameWidth, &nameHeight );
+		plate->draw( screen.x - nameWidth / 2, screen.y - nameHeight / 2, tint, dropColor );
+	}
+}
 
 enum { ORDER_RING_SEGMENTS = 16 };		// a dot a few pixels across
 

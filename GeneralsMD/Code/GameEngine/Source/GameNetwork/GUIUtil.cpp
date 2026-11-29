@@ -4428,9 +4428,22 @@ namespace
 			}
 			subtitle.concat(TheGameText->fetch("GUI:DirectStrikeMap"));
 		}
-		else if (md && !IsAodMap(theRoomGame->getMap()))	// the Art of Defense title names the mode already
+		else if (IsAodMap(theRoomGame->getMap()))
+		{
+			// as an Apocalypse room: the mode in the title, its version quiet at the subtitle's head, then the card's lines
+			if (theRoomKind != ROOM_ONLINE)
+			{
+				title = UIStyle::capitals(TheGameText->fetch("GUI:RandomMapAod"));
+				subtitle = TheGameText->fetch("GUI:AodVersion");
+				subtitle.concat(u"   ");
+			}
+			subtitle.concat(TheGameText->fetch("GUI:GameModeAodFact"));
+			subtitle.concat(UIStyle::HEADER_JOINER);
+			subtitle.concat(TheGameText->fetch("GUI:GameModeAodSeats"));
+		}
+		else if (md)
 			subtitle = md->m_displayName;
-		if (!apocalypse)
+		if (!apocalypse && !IsAodMap(theRoomGame->getMap()))	// every Art of Defense seat plays together: no "1 v 1"
 		{
 			// the format: each team's seated count, a player with no team on his own
 			Int sizes[MAX_SLOTS], teams[MAX_SLOTS], groups = 0;

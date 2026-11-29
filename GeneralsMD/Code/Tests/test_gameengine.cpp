@@ -16410,15 +16410,15 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 {
 	CHECK( bootOnce() );
 
-	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 23 );
+	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 24 );
 
 	struct RMGFingerprint { Int m_seed, m_players, m_cells, m_style; UnsignedInt m_crc; };
 	static const RMGFingerprint theFingerprints[] =
 	{
-		{ 0, 2, 64, 0, 0xE9E74D27 },
-		{ 12345, 4, 96, 0, 0xCEFEECA4 },
-		{ 7, 8, 128, 0, 0x7F8DCF89 },
-		{ 7, 4, 200, 1, 0xBFE612A4 },
+		{ 0, 2, 64, 0, 0xE9E74DA7 },
+		{ 12345, 4, 96, 0, 0xCF06ECA4 },
+		{ 7, 8, 128, 0, 0x7F95CF89 },
+		{ 7, 4, 200, 1, 0xBFE612C4 },
 	};
 	const Int numFingerprints = sizeof(theFingerprints) / sizeof(theFingerprints[0]);
 
@@ -16722,7 +16722,7 @@ TEST(a_template_map_comes_out_the_same_twice_and_every_start_walks_to_every_othe
 	RandomMapGenerator::generate( exemplarSettings, exemplar );
 
 	// the bytes themselves, pinned like the generator's: a change here is a change to every template map's name
-	static const UnsignedInt theTemplateFingerprints[2] = { 0xCB55DF25u, 0x64B83258u };
+	static const UnsignedInt theTemplateFingerprints[2] = { 0xCB55DF26u, 0x64B83260u };
 	for( Int players = 2; players <= 8; players += 6 )
 	{
 		RandomMapSettings settings;

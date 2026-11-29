@@ -1307,8 +1307,8 @@ void Radar::createEvent( const Coord3D *world, RadarEventType type, Real seconds
 // ------------------------------------------------------------------------------------------------
 /** Create radar event using a specific colors from the player */
 // ------------------------------------------------------------------------------------------------
-void Radar::createPlayerEvent( Player *player, const Coord3D *world, 
-															 RadarEventType type, Real secondsToLive )
+void Radar::createPlayerEvent( Player *player, const Coord3D *world,
+															 RadarEventType type, Real secondsToLive, RadarEventMark mark )
 {
 
 	// sanity
@@ -1318,7 +1318,7 @@ void Radar::createPlayerEvent( Player *player, const Coord3D *world,
 	if( LogicThread::defersEffects() )
 	{
 		const Coord3D at = *world;
-		LogicThread::callAfterTick( [=]() { createPlayerEvent( player, &at, type, secondsToLive ); } );
+		LogicThread::callAfterTick( [=]() { createPlayerEvent( player, &at, type, secondsToLive, mark ); } );
 		return;
 	}
 	LOGIC_CENSUS( CENSUS_RADAR );
@@ -1350,7 +1350,7 @@ void Radar::createPlayerEvent( Player *player, const Coord3D *world,
 		color[ 1 ].blue = 0;
 
 	// create the events using these colors
-	internalCreateEvent( world, type, secondsToLive, &color[ 0 ], &color[ 1 ] );
+	internalCreateEvent( world, type, secondsToLive, &color[ 0 ], &color[ 1 ], mark );
 
 }  // end createPlayerEvent
 

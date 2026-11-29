@@ -10837,23 +10837,67 @@ void InGameUI::addMoneyText( Int amount, const Coord3D *pos, const Player *owner
 	addFloatingText( text, pos, color );
 }
 
-/** Each signal's mark on the ground, by SignalKind: Art/Textures/<name>.tga, drawn by
-	* Tools/signal_marks.py, white where the sender's colour goes. */
-static const char *const SIGNAL_MARK_TEXTURES[ SIGNAL_KIND_COUNT ] =
+/** Each signal's mark on the ground, by SignalKind (the owner's V3, "Chevrons"): the glyph on a dark
+	* disc, and round it one shape that moves.  Every shape is Art/Textures/<name>.tga, white where the
+	* sender's colour goes, and <name>Edge.tga, a light keyline in a dark halo laid untinted so a dark
+	* colour still reads; Tools/signal_marks.py draws both, and its EXTENT sets the sizes here (2 x
+	* extent x 80 world units).  A moving layer's size is at scale 1; updateSignalMarks scales it. */
+struct SignalLayers
 {
-	"ReforgedSignalAttack", "ReforgedSignalDefend", "ReforgedSignalLook"
+	const char *glyph;
+	const char *moving;
+	Real movingSize;
+	Int copies;			///< attack runs two sets of chevrons half a cycle apart
+};
+static const SignalLayers SIGNAL_LAYERS[ SIGNAL_KIND_COUNT ] =
+{
+	{ "ReforgedSignalAttack",	"ReforgedSignalAttackChevrons",	200.0f,	2 },
+	{ "ReforgedSignalDefend",	"ReforgedSignalDefendChevrons",	272.0f,	1 },
+	{ "ReforgedSignalLook",		"ReforgedSignalLookBrackets",		208.0f,	1 },
 };
 
 enum
 {
-	SIGNAL_MARK_SIZE						= 160,	///< across, in world units: 90 read as a coin from the default camera
+	SIGNAL_MARK_SIZE						= 216,	///< the glyph layer across, in world units: the glyph itself is 100, its wall 216
 	SIGNAL_MARK_OPACITY					= 230	///< out of 255, so the ground under it still shows a little
 };
 #define SIGNAL_MARK_FADE_OUT_FRAMES ((Int)(LOGICFRAMES_PER_GAME_SECOND * 2))	///< the smoke's last steps, over which the mark fades
 
+static Real signalEaseOut( Real x )
+{
+	x = clamp( 0.0f, x, 1.0f );
+	return 1.0f - ( 1.0f - x ) * ( 1.0f - x ) * ( 1.0f - x );
+}
+
+/** A moving layer at `seconds` since the signal landed: its scale and how much of the mark's
+	* opacity it gets.  Attack: chevrons drive in from twice out to the glyph over 2 s, appearing and
+	* going.  Defend: the outward chevrons beat once a second.  Look: the brackets close in over 0.7 s
+	* of every second, like a camera finding focus. */
+static void signalMotion( SignalKind kind, Real seconds, Int copy, Real &scale, Real &strength )
+{
+	if( kind == SIGNAL_ATTACK )
+	{
+		const Real p = fmodf( seconds * 0.5f + copy * 0.5f, 1.0f );
+		scale = 2.0f - signalEaseOut( p );
+		strength = min( 1.0f, 4.0f * p ) * ( 1.0f - max( 0.0f, p - 0.75f ) * 4.0f );
+	}
+	else if( kind == SIGNAL_DEFEND )
+	{
+		const Real beat = 1.0f - fabsf( 2.0f * fmodf( seconds, 1.0f ) - 1.0f );
+		scale = ( 1.45f + 0.12f * beat ) / 1.45f;
+		strength = 0.6f + 0.4f * beat;
+	}
+	else
+	{
+		const Real p = signalEaseOut( fmodf( seconds, 1.0f ) / 0.7f );
+		scale = ( 1.9f - 0.7f * p ) / 1.2f;
+		strength = 0.5f + 0.5f * p;
+	}
+}
+
 //-------------------------------------------------------------------------------------------------
-/** The mark a signal lays on the ground: crossed swords, a shield or an eye in a ring, in `color`,
-	* turned to this viewer's camera as it stands now so it reads upright. */
+/** The mark a signal lays on the ground: crossed swords, a shield or an eye and its moving shape, in
+	* `color`, turned to this viewer's camera as it stands now so it reads upright. */
 //-------------------------------------------------------------------------------------------------
 void InGameUI::addSignalMark( SignalKind kind, const Coord3D &pos, Color color, ParticleSystemID smoke )
 {
@@ -10864,23 +10908,40 @@ void InGameUI::addSignalMark( SignalKind kind, const Coord3D &pos, Color color, 
 	if( TheProjectedShadowManager == NULL )
 		return;
 
-	Shadow::ShadowTypeInfo decalInfo;
-	decalInfo.allowUpdates = FALSE;
-	decalInfo.allowWorldAlign = TRUE;		// wrapped over the terrain it lands on
-	// SHADOW_ALPHA_DECAL is the kind setColor and setOpacity reach, and removeShadow takes off
-	decalInfo.m_type = SHADOW_ALPHA_DECAL;
-	strcpy( decalInfo.m_ShadowName, SIGNAL_MARK_TEXTURES[ kind ] );
-	decalInfo.m_sizeX = SIGNAL_MARK_SIZE;
-	decalInfo.m_sizeY = SIGNAL_MARK_SIZE;
-	decalInfo.m_offsetX = 0.0f;
-	decalInfo.m_offsetY = 0.0f;
-
+	const SignalLayers &layers = SIGNAL_LAYERS[ kind ];
 	SignalMark mark;
-	mark.decal = TheProjectedShadowManager->addDecal( &decalInfo );
-	mark.decal->setAngle( TheTacticalView->getAngle() );
-	mark.decal->setColor( color );
-	mark.decal->setOpacity( 0 );
-	mark.decal->setPosition( pos.x, pos.y, pos.z );
+	for( Int slot = 0; slot < SIGNAL_MARK_DECALS; ++slot )
+	{
+		mark.decal[ slot ] = NULL;
+		const Int layer = slot / 2;		// 0 the glyph, then each moving copy
+		if( layer > layers.copies )
+			continue;
+		const Bool edge = ( slot & 1 ) != 0;
+		const Real size = layer == 0 ? (Real)SIGNAL_MARK_SIZE : layers.movingSize;
+
+		Shadow::ShadowTypeInfo decalInfo;
+		decalInfo.allowUpdates = FALSE;
+		decalInfo.allowWorldAlign = TRUE;		// wrapped over the terrain it lands on
+		// SHADOW_ALPHA_DECAL is the kind setColor and setOpacity reach, and removeShadow takes off
+		decalInfo.m_type = SHADOW_ALPHA_DECAL;
+		snprintf( decalInfo.m_ShadowName, sizeof( decalInfo.m_ShadowName ), "%s%s",
+			layer == 0 ? layers.glyph : layers.moving, edge ? "Edge" : "" );
+		decalInfo.m_sizeX = size;
+		decalInfo.m_sizeY = size;
+		decalInfo.m_offsetX = 0.0f;
+		decalInfo.m_offsetY = 0.0f;
+
+		Shadow *decal = TheProjectedShadowManager->addDecal( &decalInfo );
+		if( decal == NULL )
+			continue;
+		decal->setAngle( TheTacticalView->getAngle() );
+		decal->setColor( edge ? GameMakeColor( 255, 255, 255, 255 ) : color );	// the edge keeps its own greys
+		decal->setOpacity( 0 );
+		decal->setPosition( pos.x, pos.y, pos.z );
+		mark.decal[ slot ] = decal;
+	}
+	mark.kind = kind;
+	mark.bornMs = (UnsignedInt)Clock_Milliseconds();
 	mark.smoke = smoke;
 	m_signalMarks.push_back( mark );
 }
@@ -10890,19 +10951,23 @@ void InGameUI::addSignalMark( SignalKind kind, const Coord3D &pos, Color color, 
 	* simply count logic frames: ParticleSystemManager::update steps once per pass that sees a new
 	* logic frame, so a network game catching up several frames in one pass keeps its smoke longer
 	* than the frame count says, and a mark on its own clock went a second early or late.  The smoke
-	* has left in it what it still has to emit plus the life of its youngest puff.  Hidden while
-	* scripts or -cinema hide the icons, like a radius decal. */
+	* has left in it what it still has to emit plus the life of its youngest puff.  The moving layers
+	* run on the wall clock, so they stay smooth at any frame rate.  Hidden while scripts or -cinema
+	* hide the icons, like a radius decal. */
 //-------------------------------------------------------------------------------------------------
 void InGameUI::updateSignalMarks( void )
 {
 	const Bool shown = TheGameLogic->getDrawIconUI() && !CinemaDirector_hidesHud();
+	const UnsignedInt now = (UnsignedInt)Clock_Milliseconds();
 	for( size_t index = 0; index < m_signalMarks.size(); )
 	{
 		SignalMark &mark = m_signalMarks[ index ];
 		const ParticleSystem *smoke = TheParticleSystemManager->findParticleSystem( mark.smoke );
 		if( smoke == NULL )
 		{
-			mark.decal->release();
+			for( Int slot = 0; slot < SIGNAL_MARK_DECALS; ++slot )
+				if( mark.decal[ slot ] )
+					mark.decal[ slot ]->release();
 			m_signalMarks.erase( m_signalMarks.begin() + index );
 			continue;
 		}
@@ -10911,8 +10976,25 @@ void InGameUI::updateSignalMarks( void )
 		const Particle *youngest = smoke->getLastParticle();
 		const UnsignedInt puffLeft = max( youngest ? youngest->getLifetimeLeft() : 0, smoke->getGpuLifetimeLeft() );
 		const UnsignedInt left = smoke->getSystemLifetimeLeft() + puffLeft;
-		const UnsignedInt opacity = min( (UnsignedInt)SIGNAL_MARK_OPACITY, left * SIGNAL_MARK_OPACITY / SIGNAL_MARK_FADE_OUT_FRAMES );
-		mark.decal->setOpacity( shown ? (Int)opacity : 0 );
+		const UnsignedInt opacity = shown ? min( (UnsignedInt)SIGNAL_MARK_OPACITY, left * SIGNAL_MARK_OPACITY / SIGNAL_MARK_FADE_OUT_FRAMES ) : 0;
+		const Real seconds = (Real)( now - mark.bornMs ) * 0.001f;
+		const Real movingSize = SIGNAL_LAYERS[ mark.kind ].movingSize;
+		for( Int slot = 0; slot < SIGNAL_MARK_DECALS; ++slot )
+		{
+			Shadow *decal = mark.decal[ slot ];
+			if( decal == NULL )
+				continue;
+			const Int layer = slot / 2;
+			if( layer == 0 )
+			{
+				decal->setOpacity( (Int)opacity );
+				continue;
+			}
+			Real scale, strength;
+			signalMotion( mark.kind, seconds, layer - 1, scale, strength );
+			decal->setSize( movingSize * scale, movingSize * scale );
+			decal->setOpacity( REAL_TO_INT( opacity * strength ) );
+		}
 		index++;
 	}
 }
@@ -10920,7 +11002,9 @@ void InGameUI::updateSignalMarks( void )
 void InGameUI::clearSignalMarks( void )
 {
 	for( size_t index = 0; index < m_signalMarks.size(); index++ )
-		m_signalMarks[ index ].decal->release();
+		for( Int slot = 0; slot < SIGNAL_MARK_DECALS; ++slot )
+			if( m_signalMarks[ index ].decal[ slot ] )
+				m_signalMarks[ index ].decal[ slot ]->release();
 	m_signalMarks.clear();
 }
 

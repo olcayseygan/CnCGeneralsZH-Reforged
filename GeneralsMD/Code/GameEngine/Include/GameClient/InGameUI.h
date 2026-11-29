@@ -1641,9 +1641,12 @@ protected:
 	void drawCellSeconds( DisplayString *&string, Int seconds, const IRegion2D &cameo, const Image *plate );	///< "45s" in a cameo's corner
 
 	SignalKind									m_armedSignal;						///< the signal the next click drops; SIGNAL_KIND_COUNT for none
+	enum { SIGNAL_MARK_DECALS = 6 };		///< the glyph and up to two moving layers, each a fill and its edge
 	struct SignalMark
 	{
-		Shadow *decal;
+		Shadow *decal[ SIGNAL_MARK_DECALS ];	///< fill, edge of the glyph, then of each moving layer; NULL past the kind's own
+		SignalKind kind;
+		UnsignedInt bornMs;					///< Clock_Milliseconds when it landed: the motion runs on the wall clock
 		ParticleSystemID smoke;			///< the signal's smoke, which the mark lasts exactly as long as
 	};
 	std::vector< SignalMark >		m_signalMarks;

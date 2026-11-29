@@ -1070,7 +1070,8 @@ void W3DRadar::drawSingleBeaconEvent( Int pixelX, Int pixelY, Int width, Int hei
 	*   structure lost   a cross where the building stood
 	*   built, upgraded  a tick
 	*   stealth          a diamond; one of yours revealed has a dot in it
-	*   ally signal      a square with a dot, whatever type it borrowed
+	*   ally signal      the ground mark small, by the type it borrowed: crossed blades and chevrons
+	*                    driving in, a shield and chevrons beating outward, an eye and closing brackets
 	*   anything else    EA's triangle, small and still
 	* Every stroke lies on a dark keyline a pixel wider all round, as the reinforcement lines do, so
 	* it reads on snow and on dark ground alike.  A new mark pops in at twice its size over a fifth
@@ -1114,7 +1115,7 @@ void W3DRadar::drawSingleGenericEvent( Int pixelX, Int pixelY, Int width, Int he
 
 	const Color stroke = GameMakeColor( (UnsignedByte)event->color1.red, (UnsignedByte)event->color1.green,
 																			(UnsignedByte)event->color1.blue, REAL_TO_UNSIGNEDBYTE( event->color1.alpha * fade ) );
-	const Color keyline = GameMakeColor( 8, 10, 8, REAL_TO_UNSIGNEDBYTE( 200.0f * fade ) );
+	Color keyline = GameMakeColor( 8, 10, 8, REAL_TO_UNSIGNEDBYTE( 200.0f * fade ) );	// the signal lightens it for a dark colour
 
 	// A polyline through points given as offsets from the centre, keyline first, then the stroke.
 	// ClipLine2D clips the centre line only, so each pass clips to the picture shrunk by half its
@@ -1177,9 +1178,85 @@ void W3DRadar::drawSingleGenericEvent( Int pixelX, Int pixelY, Int width, Int he
 
 	if( mark == RADAR_MARK_SIGNAL )
 	{
-		const Real square[] = { -s, -s, s, -s, s, s, -s, s };
-		polyline( square, 4, TRUE, stroke, strokeWidth, TRUE );
-		dot( max( 2, REAL_TO_INT( 2.0f * scale ) ), stroke );
+		// The ground mark's V3 small, in the sender's colour, told apart by the type the signal borrowed
+		// (GameLogicDispatch's SIGNAL_LOOKS): attack crossed blades with four chevrons driving in over
+		// two seconds, defend a shield with four chevrons beating outward once a second, look an eye
+		// with camera brackets closing in once a second.  A dark colour takes a light keyline.
+		const Real luma = 0.30f * event->color1.red + 0.59f * event->color1.green + 0.11f * event->color1.blue;
+		if( luma < 80.0f )
+			keyline = GameMakeColor( 220, 224, 230, REAL_TO_UNSIGNEDBYTE( 200.0f * fade ) );
+		auto strength = [&]( Real share )
+		{
+			return GameMakeColor( (UnsignedByte)event->color1.red, (UnsignedByte)event->color1.green,
+														(UnsignedByte)event->color1.blue,
+														REAL_TO_UNSIGNEDBYTE( event->color1.alpha * fade * share ) );
+		};
+		auto easeOut = []( Real x )
+		{
+			x = clamp( 0.0f, x, 1.0f );
+			return 1.0f - ( 1.0f - x ) * ( 1.0f - x ) * ( 1.0f - x );
+		};
+		// a chevron's open V at dist from the centre along angle, its point toward the centre or away
+		auto chevron = [&]( Real dist, Real angle, Real size, Bool inward, Color colour )
+		{
+			const Real tip = inward ? -1.0f : 1.0f;
+			const Real local[] = { -tip * 0.45f * size, -0.7f * size, tip * 0.55f * size, 0.0f, -tip * 0.45f * size, 0.7f * size };
+			const Real c = Cos( angle ), sn = Sin( angle );
+			Real xy[ 6 ];
+			for( Int k = 0; k < 3; ++k )
+			{
+				const Real x = local[ 2 * k ] + dist, y = local[ 2 * k + 1 ];
+				xy[ 2 * k ] = x * c - y * sn;
+				xy[ 2 * k + 1 ] = x * sn + y * c;
+			}
+			polyline( xy, 3, FALSE, colour, strokeWidth, TRUE );
+		};
+		const Real seconds = age / LOGICFRAMES_PER_SECOND;
+		const Real chevronSize = 0.85f * s;
+
+		if( event->type == RADAR_EVENT_BATTLE_PLAN )
+		{
+			const Real p = fmodf( seconds * 0.5f, 1.0f );
+			const Real share = min( 1.0f, 4.0f * p ) * ( 1.0f - max( 0.0f, p - 0.75f ) * 4.0f );
+			if( share > 0.0f )
+				for( Int k = 0; k < 4; ++k )
+					chevron( s * ( 3.3f - 1.7f * easeOut( p ) ), PI * 0.25f + k * PI * 0.5f, chevronSize, TRUE, strength( share ) );
+			const Real a[] = { -0.75f * s, -0.75f * s, 0.75f * s, 0.75f * s };
+			const Real b[] = { -0.75f * s, 0.75f * s, 0.75f * s, -0.75f * s };
+			polyline( a, 2, FALSE, stroke, strokeWidth, TRUE );
+			polyline( b, 2, FALSE, stroke, strokeWidth, TRUE );
+		}
+		else if( event->type == RADAR_EVENT_CONSTRUCTION )
+		{
+			const Real beat = 1.0f - fabsf( 2.0f * fmodf( seconds, 1.0f ) - 1.0f );
+			for( Int k = 0; k < 4; ++k )
+				chevron( s * ( 2.0f + 0.35f * beat ), k * PI * 0.5f, chevronSize, FALSE, strength( 0.6f + 0.4f * beat ) );
+			const Real shield[] = { -0.8f * s, -0.9f * s, 0.8f * s, -0.9f * s, 0.8f * s, 0.05f * s, 0.45f * s, 0.65f * s,
+															0.0f, 0.95f * s, -0.45f * s, 0.65f * s, -0.8f * s, 0.05f * s };
+			polyline( shield, 7, TRUE, stroke, strokeWidth, TRUE );
+		}
+		else
+		{
+			const Real p = easeOut( fmodf( seconds, 1.0f ) / 0.7f );
+			const Real half = s * ( 2.8f - 1.0f * p );
+			const Real arm = 0.8f * s;
+			const Color bracket = strength( 0.5f + 0.5f * p );
+			for( Int sx = -1; sx <= 1; sx += 2 )
+				for( Int sy = -1; sy <= 1; sy += 2 )
+				{
+					const Real corner[] = { sx * ( half - arm ), sy * half, sx * half, sy * half, sx * half, sy * ( half - arm ) };
+					polyline( corner, 3, FALSE, bracket, strokeWidth, TRUE );
+				}
+			enum { LENS = 12 };
+			Real lens[ 2 * LENS ];
+			for( Int k = 0; k < LENS; ++k )
+			{
+				lens[ 2 * k ] = Cos( TWO_PI * k / LENS ) * 1.1f * s;
+				lens[ 2 * k + 1 ] = Sin( TWO_PI * k / LENS ) * 0.6f * s;
+			}
+			polyline( lens, LENS, TRUE, stroke, strokeWidth, TRUE );
+			dot( max( 2, REAL_TO_INT( 2.0f * scale ) ), stroke );
+		}
 		return;
 	}
 

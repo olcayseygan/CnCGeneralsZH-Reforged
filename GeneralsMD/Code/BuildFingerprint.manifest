@@ -100,8 +100,17 @@ Data/Art/Textures/ReforgedRallyMarkers.dds
 Data/Art/Textures/ReforgedReconArea.tga
 Data/Art/Textures/ReforgedReconHud.tga
 Data/Art/Textures/ReforgedSignalAttack.tga
+Data/Art/Textures/ReforgedSignalAttackChevrons.tga
+Data/Art/Textures/ReforgedSignalAttackChevronsEdge.tga
+Data/Art/Textures/ReforgedSignalAttackEdge.tga
 Data/Art/Textures/ReforgedSignalDefend.tga
+Data/Art/Textures/ReforgedSignalDefendChevrons.tga
+Data/Art/Textures/ReforgedSignalDefendChevronsEdge.tga
+Data/Art/Textures/ReforgedSignalDefendEdge.tga
 Data/Art/Textures/ReforgedSignalLook.tga
+Data/Art/Textures/ReforgedSignalLookBrackets.tga
+Data/Art/Textures/ReforgedSignalLookBracketsEdge.tga
+Data/Art/Textures/ReforgedSignalLookEdge.tga
 Data/Art/Textures/ReforgedSmokeLoop.dds
 Data/Art/Textures/SPPlacesMap.tga
 Data/Art/Textures/TRA400M_Prop.tga
@@ -1511,6 +1520,7 @@ Data/Scenarios/airbelowfar.txt
 Data/Scenarios/allyaid.txt
 Data/Scenarios/allyaidflak.txt
 Data/Scenarios/allyaidsolo.txt
+Data/Scenarios/allysignals.txt
 Data/Scenarios/alpagudive.txt
 Data/Scenarios/alphaaurora.txt
 Data/Scenarios/altstyles.txt

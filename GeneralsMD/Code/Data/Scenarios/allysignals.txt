@@ -1,0 +1,14 @@
+# The three ally signals side by side in front of the local player's base, for a look at the ground
+# marks (chevrons driving in, chevrons round a wall, closing brackets) and their three shapes on the
+# minimap.  A seat sends one signal a second at most, so they land 1.3 s apart; each lasts 10 s and
+# fades over its last 2.
+#
+#   generals.exe -quickstart -noshellmap -multiInstance -map "Maps\Tournament Desert\Tournament Desert.map"
+#     -autoskirmish 2 -takeover -side 0 FactionAmerica -side 1 FactionChina -seed 8 -noFPSLimit
+#     -borderless -xres 1920 -yres 1080 -maxframes 460 -scenario allysignals -logPrefix signals_
+#
+# See mobstress.txt for the line grammar; signal is <frame> signal <slot> attack|defend|look <position>.
+
+60    signal  0  attack  start0:-320:260
+100   signal  0  defend  start0:0:260
+140   signal  0  look    start0:320:260

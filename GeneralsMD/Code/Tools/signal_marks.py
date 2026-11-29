@@ -1,29 +1,34 @@
-"""The ground marks a smoke signal leaves: crossed swords for attack, a shield for defend, an eye for
-look, each in a ring.  The game lays them on the terrain as decals tinted the sender's colour, so they
-are white where the colour goes and black round the edge so they read on any ground.
+"""The ground marks an ally signal leaves (the owner's V3, "Chevrons", 2026-11-29): crossed swords,
+a shield or an eye on a dark disc, and round it what moves: four chevrons driving in for attack,
+chevrons standing outward round a segmented wall for defend, camera brackets closing in for look.
 
-    python Tools/signal_marks.py            # writes Data/Art/Textures/ReforgedSignal*.tga
+Every shape comes as two textures the game lays as two decals over the same spot:
+    <name>.tga       white where the sender's colour goes (the decal is tinted), clear elsewhere
+    <name>Edge.tga   a light keyline round the shape and a dark halo round that, drawn untinted, so
+                     a dark player colour still reads; clear wherever <name> is solid, so the two
+                     can be drawn in either order (the decal manager groups by texture)
+The moving shapes are drawn at the size InGameUI's SIGNAL_LAYERS calls 1; the code scales the decal
+and sets its opacity every frame.  Sizes are in R, the glyph's own radius unit (80 world units).
+
+    python Tools/signal_marks.py [out]      # writes Data/Art/Textures/ReforgedSignal*.tga
 
 Drawn four times too big and brought down, which is the antialiasing."""
 import math
 import os
 import sys
 
+import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from scipy import ndimage
 
-DRAWN = 512
-SHIPPED = 128
-CENTRE = DRAWN // 2
-OUTLINE = 17	# a MaxFilter size, odd: the black edge round every white shape, 8 drawn pixels
+# ---------------------------------------------------------------- the three glyphs, on a 512 canvas
+GLYPH = 512
+CENTRE = GLYPH // 2
 GAP = 13	# the black kept between two swords where they cross
-RING_OUTER = 236
-RING_INNER = 204
-INSIDE_ALPHA = 80	# the ring's inside darkened a little, so the mark reads on bright ground
-OUT_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Data", "Art", "Textures")
 
 
 def blank():
-    return Image.new("L", (DRAWN, DRAWN), 0)
+    return Image.new("L", (GLYPH, GLYPH), 0)
 
 
 def disc(mask, radius, fill):
@@ -86,25 +91,124 @@ def eye():
     return mask
 
 
-def finish(icon):
-    white = blank()
-    disc(white, RING_OUTER, 255)
-    disc(white, RING_INNER, 0)
-    white = ImageChops.lighter(white, icon)
-    alpha = white.filter(ImageFilter.MaxFilter(OUTLINE))
-    inside = blank()
-    disc(inside, RING_INNER, INSIDE_ALPHA)
-    alpha = ImageChops.lighter(alpha, inside)
-    mark = Image.merge("RGBA", (white, white, white, alpha))
-    return mark.resize((SHIPPED, SHIPPED), Image.LANCZOS)
+# ---------------------------------------------------------------- the V3 layers, in R units
+SHIPPED = 256
+SS = 4
+DRAWN = SHIPPED * SS
+GLYPH_SPAN = 1.85	# the 512 glyph canvas spans this many R (the prototype's glyph_mask size)
+DISC = 0.95			# the dark disc under the glyph
+DISC_ALPHA = 70
+KEYLINE = 2.0 / 70	# the light line round every shape, in R
+HALO = 2.5 / 70		# the dark band outside it
+LIGHT = 228			# the keyline's grey
+HALO_ALPHA = 0.8
+
+# name: (half extent in R, drawn by).  InGameUI.cpp's SIGNAL_LAYERS sizes each decal 2 * extent * 80.
+EXTENT = {"Attack": 1.35, "Defend": 1.35, "Look": 1.35,
+          "AttackChevrons": 1.25, "DefendChevrons": 1.7, "LookBrackets": 1.3}
+
+
+class Canvas:
+    def __init__(self, extent):
+        self.f = DRAWN / (2 * extent)	# drawn pixels per R
+        self.mask = Image.new("L", (DRAWN, DRAWN), 0)
+        self.draw = ImageDraw.Draw(self.mask)
+
+    def at(self, x, y):
+        return (DRAWN / 2 + x * self.f, DRAWN / 2 + y * self.f)
+
+    def poly(self, points):
+        self.draw.polygon([self.at(x, y) for x, y in points], fill=255)
+
+    def glyph(self, icon):
+        size = int(GLYPH_SPAN * self.f)
+        g = icon.resize((size, size), Image.LANCZOS)
+        self.mask.paste(ImageChops.lighter(self.mask.crop(self._box(size)), g), self._box(size)[:2])
+
+    def _box(self, size):
+        x0 = int(DRAWN / 2 - size / 2)
+        return (x0, x0, x0 + size, x0 + size)
+
+    def arc(self, radius, width, start, end):
+        c = DRAWN / 2
+        r = radius * self.f
+        self.draw.arc((c - r, c - r, c + r, c + r), start, end, fill=255, width=int(width * self.f))
+
+    def chevron(self, dist, angle, size, inward):
+        tip = -1 if inward else 1
+        points = [(tip * 0.55 * size, 0), (-tip * 0.45 * size, -0.7 * size), (-tip * 0.15 * size, 0), (-tip * 0.45 * size, 0.7 * size)]
+        c, s = math.cos(angle), math.sin(angle)
+        self.poly([((x + dist) * c - y * s, (x + dist) * s + y * c) for x, y in points])
+
+    def brackets(self, half, arm, width):
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                x, y = sx * half, sy * half
+                # the outer edge of the corner sits at half, the stroke grows inward
+                inner = half - width
+                self.poly([(x, y), (x - sx * arm, y), (x - sx * arm, sy * inner), (sx * inner, sy * inner),
+                           (sx * inner, y - sy * arm), (x, y - sy * arm)])
+
+
+def shape(name):
+    c = Canvas(EXTENT[name])
+    if name in ("Attack", "Defend", "Look"):
+        c.glyph({"Attack": swords, "Defend": shield, "Look": eye}[name]())
+    if name == "Defend":	# the wall: eight segments, static
+        for k in range(8):
+            c.arc(1.25 + 3 / 70, 6 / 70, k * 45 + 6, k * 45 + 39)
+    if name == "AttackChevrons":
+        for k in range(4):
+            c.chevron(1.0, math.pi / 4 + k * math.pi / 2, 26 / 70, True)
+    if name == "DefendChevrons":
+        for k in range(4):
+            c.chevron(1.45, k * math.pi / 2, 24 / 70, False)
+    if name == "LookBrackets":
+        c.brackets(1.2, 26 / 70, 6 / 70)
+    return c
+
+
+def down(rgba):
+    """Premultiplied box filter by SS: the edge's colour never bleeds from a clear texel."""
+    a = rgba[..., 3:4]
+    pre = np.concatenate([rgba[..., :3] * a, a], axis=-1)
+    h, w = pre.shape[0] // SS, pre.shape[1] // SS
+    pre = pre.reshape(h, SS, w, SS, 4).mean(axis=(1, 3))
+    a = pre[..., 3:4]
+    rgb = np.where(a > 1e-6, pre[..., :3] / np.maximum(a, 1e-6), 0)
+    return Image.fromarray(np.uint8(np.clip(np.concatenate([rgb, a], axis=-1) * 255 + 0.5, 0, 255)), "RGBA")
+
+
+def layers(name):
+    c = shape(name)
+    fill = np.asarray(c.mask, np.float32) / 255
+    outside = ndimage.distance_transform_edt(fill < 0.5) / c.f	# in R, from the shape's edge
+    light = (outside <= KEYLINE) & (fill < 0.5)
+    halo = (outside <= KEYLINE + HALO) & ~light & (fill < 0.5)
+    dark = halo * HALO_ALPHA
+    if name in ("Attack", "Defend", "Look"):
+        ys, xs = np.mgrid[0:DRAWN, 0:DRAWN]
+        r = np.hypot(xs + 0.5 - DRAWN / 2, ys + 0.5 - DRAWN / 2) / c.f
+        dark = np.maximum(dark, (r <= DISC) * (DISC_ALPHA / 255))
+    alpha = np.where(light, 1.0, dark) * (1 - fill)
+    grey = np.where(light, LIGHT / 255, 0.0)
+    edge = np.stack([grey, grey, grey, alpha], axis=-1)
+    ones = np.ones_like(fill)
+    solid = np.stack([ones, ones, ones, fill], axis=-1)
+    return down(solid), down(edge)
 
 
 def main():
-    out_folder = sys.argv[1] if len(sys.argv) > 1 else OUT_FOLDER
-    for name, icon in (("Attack", swords()), ("Defend", shield()), ("Look", eye())):
-        path = os.path.join(out_folder, "ReforgedSignal%s.tga" % name)
-        finish(icon).save(path)
-        print(path)
+    out_folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Data", "Art", "Textures")
+    for name in EXTENT:
+        solid, edge = layers(name)
+        # the fill and its edge never overlap where either is solid: either draw order gives the same mark
+        a, b = np.asarray(solid)[..., 3].astype(int), np.asarray(edge)[..., 3].astype(int)
+        assert ((a > 250) & (b > 8)).sum() == 0, name
+        for suffix, image in (("", solid), ("Edge", edge)):
+            path = os.path.join(out_folder, "ReforgedSignal%s%s.tga" % (name, suffix))
+            image.save(path)
+            print(path)
 
 
 if __name__ == "__main__":

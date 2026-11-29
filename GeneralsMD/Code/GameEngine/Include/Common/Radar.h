@@ -248,7 +248,8 @@ public:
 	// radar events
 	void createEvent( const Coord3D *world, RadarEventType type, Real secondsToLive = 4.0f,
 										RadarEventMark mark = RADAR_MARK_BY_TYPE );	///< create radar event at location in world
-	void createPlayerEvent( Player *player, const Coord3D *world, RadarEventType type, Real secondsToLive = 4.0f );  ///< create radar event using player colors
+	void createPlayerEvent( Player *player, const Coord3D *world, RadarEventType type, Real secondsToLive = 4.0f,
+													RadarEventMark mark = RADAR_MARK_BY_TYPE );  ///< create radar event using player colors
 
 	Bool getLastEventLoc( Coord3D *eventPos );							///< get last event loc (if any)
 	Bool cycleEventLoc( Coord3D *eventPos );								///< the spacebar: the last event, and an older one on each press soon after

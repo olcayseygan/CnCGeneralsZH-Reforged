@@ -129,6 +129,10 @@ public:
 	virtual Int getProbabilityModifier( const DamageInfo *damageInfo ) const = 0;
 	virtual Bool isDieApplicable(const DamageInfo *damageInfo) const = 0;
 	virtual Bool canBeginSecondLife() const = 0;	///< can this module turn an UndeadBody's first death into its second life
+	/** For the client's sync walk only (Drawable::takeDissolve): TRUE for a death that will sink its
+		* object, once its destruction frame holds still (not flung, not sliding), with the frames left
+		* until it is destroyed and whether the sink has begun.  Reads, decides nothing. */
+	virtual Bool getSinkForDraw( UnsignedInt &framesLeft, Bool &sinking ) const { return FALSE; }
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -165,6 +169,7 @@ public:
 	virtual Int getProbabilityModifier( const DamageInfo *damageInfo ) const;
 	virtual Bool isDieApplicable(const DamageInfo *damageInfo) const { return getSlowDeathBehaviorModuleData()->m_dieMuxData.isDieApplicable(getObject(), damageInfo); }
 	virtual Bool canBeginSecondLife() const { return FALSE; }
+	virtual Bool getSinkForDraw( UnsignedInt &framesLeft, Bool &sinking ) const;
 
 	/// the structure whose footprint obj would cover at pos, and its roof's height; NULL for none
 	static Object* findStructureUnder(const Object* obj, const Coord3D& pos, Real& roofZ);

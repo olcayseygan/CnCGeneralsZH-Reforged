@@ -1094,6 +1094,9 @@ void GameClient::update( void )
 		if( object )
 		{
 			draw->setShroudForDraw( object->getShroudedStatus( localPlayerIndex ), object->isEffectivelyDead() );
+			// the dead burn away where they stood instead of sinking, where the scene can draw it
+			if( object->isEffectivelyDead() )
+				draw->takeDissolve( object );
 			// and the rest of what the scene asks of it
 			forDraw.awaitingBuilder = Object_isAwaitingBuilder( object->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ),
 																													object->getConstructionPercent() );

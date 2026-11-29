@@ -56,11 +56,13 @@
 #include "W3DDevice/GameClient/W3DScene.h"
 #include "W3DDevice/GameClient/W3DShadow.h"
 #include "W3DDevice/GameClient/W3DVolumetricShadow.h"
+#include "Platform/RenderEffects.h"
 #include "Platform/SunShadow.h"
 #include "WW3D2/coltest.h"
 #include "WW3D2/dx8indexbuffer.h"
 #include "WW3D2/dx8vertexbuffer.h"
 #include "WW3D2/dx8wrapper.h"
+#include "WW3D2/ffshader.h"
 #include "WW3D2/hlod.h"
 #include "WW3D2/matinfo.h"
 #include "WW3D2/matpass.h"
@@ -115,6 +117,8 @@ const Real SLIDE_FRICTION = 4.0f;			// of its sideways speed lost a game second 
 const Real LONG_AGO = 1000.0f;				// game seconds: a death this far back has long finished falling
 const Real ORPHAN_RUIN_LIES = 12.0f;	// game seconds the ruin of a structure whose object went at its death lies
 const Real ORPHAN_RUIN_SINKS = 4.0f;	// and then sinks out of sight
+const Real ORPHAN_RUIN_BURNS = 3.5f;	// or, where the frame can draw it, burns away where it lies (DRAW_EFFECT_DISSOLVE)
+const Real DEBRIS_BURNS = 2.5f;				// game seconds a lain-out piece takes to burn away, where it does not sink
 const Real GROUND_FOLLOW_HEIGHT = 20.0f;	// a baked fragment this far down to the model's foot lies on the ground under it
 const Real BOUNDS_MARGIN = 150.0f;		// how far past the model debris and the fall may reach, for the culling box (the tower's diagonal falls throw 146)
 // A blast this wide or wider (a nuke's, a superweapon's) throws what it breaks away from its own
@@ -827,7 +831,8 @@ private:
 	void aimPlainFall( size_t first );
 	void rebuild( void );
 	void bakeRuin( void );
-	void drawGeometry( Bool materials );
+	void drawGeometry( Bool materials, Bool caster = FALSE );
+	Real burnShare( const Moving &m ) const;	///< how far a lain-out piece has burned away, -1 for one still lying or not burning
 	void applyMaterial( unsigned short m );
 	Bool castsShadow( void );
 	void addVolume( std::vector<Vector3> &out, unsigned fragment, const Matrix3D &world, const Vector3 &toward, Real floorZ );
@@ -862,6 +867,7 @@ private:
 	VertexMaterialClass *m_houseMaterial;		///< the colour the model's house meshes wear, for MATERIAL_HOUSE
 	Matrix3D m_ruinRoot;										///< an orphan's root when its ruin settled
 	Real m_ruinAt;													///< an orphan's: game seconds its ruin settled, -1 before
+	Real m_ruinBurn;												///< an orphan's ruin burning away where it lies, 0 to 1; -1 before
 	UnsignedInt m_shownVersion;							///< moves at each rebuild of what is shown
 	/// The stencil volumes, world space, four corners a silhouette edge: one a bone (the ruin: one), then what moves
 	std::vector< std::vector<Vector3> > m_volumes;
@@ -880,7 +886,7 @@ FractureRenderObjClass::FractureRenderObjClass( Shared *shared, Drawable *drawab
 	m_model( NULL ), m_look( shared->asset.materials.size(), (TextureClass *)NULL ), m_root( true ), m_pileOrigin( 0, 0, 0 ),
 	m_now( -1.0f ), m_deathTime( 0.0f ), m_removedVolume( 0.0f ), m_dustLeft( MAX_DUST ), m_dirty( TRUE ),
 	m_collapsing( FALSE ), m_dropped( FALSE ), m_settled( FALSE ), m_ruin( FALSE ), m_damagedLook( FALSE ),
-	m_houseMaterial( NULL ), m_ruinRoot( true ), m_ruinAt( -1.0f ), m_shownVersion( 0 ), m_movingVolumeAt( 0.0f ), m_castsVolume( castsVolumeWhole( drawable ) ),
+	m_houseMaterial( NULL ), m_ruinRoot( true ), m_ruinAt( -1.0f ), m_ruinBurn( -1.0f ), m_shownVersion( 0 ), m_movingVolumeAt( 0.0f ), m_castsVolume( castsVolumeWhole( drawable ) ),
 	m_blastCenter( 0, 0, 0 ), m_blastRadius( 0.0f ), m_blastAt( 0.0f ), m_reach( BOUNDS_MARGIN )
 {
 	++shared->users;
@@ -1834,10 +1840,13 @@ void FractureRenderObjClass::step( Real now )
 		if( m.fromHit && m.restedAt >= 0.0f && now - m.restedAt > lies )
 		{
 			const Fracture::Fragment &f = m_shared->asset.fragments[m.fragment];
-			const Real sunk = ( now - m.restedAt - lies ) / DEBRIS_SINKS;
+			// where the frame burns it away it stays where it lies (drawGeometry, burnShare)
+			const Bool burns = RenderEffects::DissolveAvailable();
+			const Real sunk = ( now - m.restedAt - lies ) / ( burns ? DEBRIS_BURNS : DEBRIS_SINKS );
 			if( sunk >= 1.0f )
 				continue;
-			m.pos.Z -= ( f.boxMax[2] - f.boxMin[2] + 1.0f ) * elapsed / DEBRIS_SINKS;
+			if( !burns )
+				m.pos.Z -= ( f.boxMax[2] - f.boxMin[2] + 1.0f ) * elapsed / DEBRIS_SINKS;
 		}
 		m_moving[kept++] = m;
 	}
@@ -2058,15 +2067,45 @@ Bool FractureRenderObjClass::orphanTick( void )
 		m_ruinAt = now;
 		m_ruinRoot = m_root;
 	}
-	const Real sunk = ( now - m_ruinAt - ORPHAN_RUIN_LIES ) / ORPHAN_RUIN_SINKS;
+	const Bool burns = RenderEffects::DissolveAvailable();
+	const Real sunk = ( now - m_ruinAt - ORPHAN_RUIN_LIES ) / ( burns ? ORPHAN_RUIN_BURNS : ORPHAN_RUIN_SINKS );
 	if( sunk >= 1.0f )
 	{
-		DEBUG_LOG( ( "FRACTURE RUIN GONE %s frame %d: settled at %.1f game seconds, sunk away\n", m_shared->name.str(),
-			(Int)TheGameLogic->getFrame(), m_ruinAt ) );
+		DEBUG_LOG( ( "FRACTURE RUIN GONE %s frame %d: settled at %.1f game seconds, %s\n", m_shared->name.str(),
+			(Int)TheGameLogic->getFrame(), m_ruinAt, burns ? "burned away" : "sunk away" ) );
 		return FALSE;
 	}
-	if( sunk > 0.0f )
+	if( sunk > 0.0f && burns )
 	{
+		// burns away where it lies, with a wisp of smoke off it as it starts
+		if( m_ruinBurn < 0.0f && TheParticleSystemManager )
+		{
+			const ParticleSystemTemplate *smoke = TheParticleSystemManager->findTemplate( "ReforgedDissolveSmoke" );
+			ParticleSystem *system = smoke ? TheParticleSystemManager->createParticleSystem( smoke ) : NULL;
+			if( system )
+			{
+				const Fracture::Asset &a = m_shared->asset;
+				const Vector3 middle = m_ruinRoot * Vector3( ( a.boxMin[0] + a.boxMax[0] ) * 0.5f, ( a.boxMin[1] + a.boxMax[1] ) * 0.5f, a.boxMax[2] * 0.15f );
+				Coord3D at, half;
+				at.x = middle.X;
+				at.y = middle.Y;
+				at.z = middle.Z;
+				half.x = max( 2.0f, ( a.boxMax[0] - a.boxMin[0] ) * 0.4f );
+				half.y = max( 2.0f, ( a.boxMax[1] - a.boxMin[1] ) * 0.4f );
+				half.z = 3.0f;
+				system->setPosition( &at );
+				system->setEmissionVolumeBox( half );
+				system->setSizeMultiplier( 1.6f );
+				system->setFiniteSystemLifetime( (UnsignedInt)( ORPHAN_RUIN_BURNS * LOGICFRAMES_PER_SECOND ) );
+			}
+		}
+		m_ruinBurn = sunk;
+		m_root = m_ruinRoot;
+		Set_Transform( m_root );
+	}
+	else if( sunk > 0.0f )
+	{
+		m_ruinBurn = -1.0f;
 		// into the ground as retail debris goes, deep enough for the highest heap
 		m_root = m_ruinRoot;
 		m_root.Adjust_Z_Translation( -sunk * ( m_shared->asset.boxMax[2] * 0.5f + 5.0f ) );
@@ -2088,8 +2127,37 @@ void FractureRenderObjClass::applyMaterial( unsigned short m )
 }
 
 //-------------------------------------------------------------------------------------------------
-void FractureRenderObjClass::drawGeometry( Bool materials )
+Real FractureRenderObjClass::burnShare( const Moving &m ) const
 {
+	const Real lies = m.sinks ? SINKER_LIES : m.blown ? BLAST_DEBRIS_LIES : DEBRIS_LIES;
+	if( !m.fromHit || m.restedAt < 0.0f || m_now - m.restedAt <= lies || !RenderEffects::DissolveAvailable() )
+		return -1.0f;
+	return min( 1.0f, ( m_now - m.restedAt - lies ) / DEBRIS_BURNS );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The pieces burning away (a knocked out piece after it has lain, an orphan's ruin at its end) take
+	the dissolve over whatever look the drawable wears, and in the sun's map cast until half has gone. */
+//-------------------------------------------------------------------------------------------------
+void FractureRenderObjClass::drawGeometry( Bool materials, Bool caster )
+{
+	float wornParameters[4];
+	const unsigned worn = RenderEffects::RequestedDrawEffect( wornParameters );
+	const Bool burnDrawn = !caster && RenderEffects::TakesDrawEffect( DRAW_EFFECT_DISSOLVE );
+	const float clock = (float)( WW3D::Get_Sync_Time() % 3600000u ) * 0.001f;
+	if( m_ruin && m_ruinBurn >= 0.0f )
+	{
+		// in the sun's map, or where the frame cannot burn it (the mirror, a filter's target), it goes at
+		// half; what moves goes with it: a ruin's knocked out pieces have gone before it burns
+		if( m_ruinBurn >= 0.5f && ( caster || !burnDrawn ) )
+			return;
+		if( burnDrawn )
+		{
+			const float burn[4] = { clock, (float)m_ruinBurn, m_ruinRoot.Get_Z_Translation(),
+				(float)max( 1.0f, m_shared->asset.boxMax[2] * 1.1f ) };
+			RenderEffects::SetDrawEffect( DRAW_EFFECT_DISSOLVE, burn );
+		}
+	}
 	unsigned lastChunk = 0xFFFFFFFF;
 	for( size_t g = 0; g < m_groups.size(); ++g )
 	{
@@ -2108,12 +2176,17 @@ void FractureRenderObjClass::drawGeometry( Bool materials )
 			applyMaterial( group.material );
 		DX8Wrapper::Draw_Triangles( (unsigned short)group.start, (unsigned short)( group.count / 3 ), 0, (unsigned short)chunk.vertexCount );
 	}
+	if( m_ruin && m_ruinBurn >= 0.0f && burnDrawn )
+		RenderEffects::SetDrawEffect( worn, wornParameters );
 	// what moves, a fragment at a time
 	const Fracture::Asset &a = m_shared->asset;
 	lastChunk = 0xFFFFFFFF;
 	for( size_t k = 0; k < m_moving.size(); ++k )
 	{
 		const Moving &m = m_moving[k];
+		const Real burned = burnShare( m );
+		if( burned >= 0.5f && ( caster || !burnDrawn ) )
+			continue;
 		const unsigned c = m_shared->chunkOf[m.fragment];
 		const Chunk &chunk = m_shared->chunks[c];
 		if( c != lastChunk )
@@ -2124,6 +2197,13 @@ void FractureRenderObjClass::drawGeometry( Bool materials )
 		}
 		const Fracture::Fragment &f = a.fragments[m.fragment];
 		const Vector3 centroid( f.centroid[0], f.centroid[1], f.centroid[2] );
+		const Bool burning = burned >= 0.0f && burnDrawn;
+		if( burning )
+		{
+			const float tall = f.boxMax[2] - f.boxMin[2];
+			const float burn[4] = { clock, (float)burned, m.pos.Z - tall * 0.5f, max( 1.0f, tall ) };
+			RenderEffects::SetDrawEffect( DRAW_EFFECT_DISSOLVE, burn );
+		}
 		DX8Wrapper::Set_Transform( D3DTS_WORLD, Matrix3D( m.rot, m.pos - m.rot * centroid ) );
 		const std::vector<Range> &ranges = m_shared->ranges[m.fragment];
 		for( size_t r = 0; r < ranges.size(); ++r )
@@ -2133,6 +2213,8 @@ void FractureRenderObjClass::drawGeometry( Bool materials )
 			DX8Wrapper::Draw_Triangles( (unsigned short)ranges[r].start, (unsigned short)( ranges[r].count / 3 ),
 				(unsigned short)m_shared->baseVertex[m.fragment], (unsigned short)f.vertices );
 		}
+		if( burning )
+			RenderEffects::SetDrawEffect( worn, wornParameters );
 	}
 }
 
@@ -2205,7 +2287,7 @@ void FractureRenderObjClass::renderCaster( RenderInfoClass &sunInfo )
 	computeSlots();
 	DX8Wrapper::Set_Material( m_shared->material );
 	DX8Wrapper::Set_Texture( 1, NULL );
-	drawGeometry( TRUE );
+	drawGeometry( TRUE, TRUE );
 }
 
 //-------------------------------------------------------------------------------------------------

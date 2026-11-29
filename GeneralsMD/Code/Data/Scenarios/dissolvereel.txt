@@ -1,0 +1,36 @@
+# The dead burning away instead of sinking (Drawable::takeDissolve, DRAW_EFFECT_DISSOLVE): a GLA
+# Command Center shelled until it breaks apart, two Scorpions and six Rebels beside it, all killed by
+# seat 0 in front of the camera. The Scorpions leave hulks and the Rebels corpses, which sink into the
+# ground under the retail SlowDeathBehavior; on Direct3D 11 outside Classic they now char and burn
+# away where they lie, with a wisp of smoke, on the same frames the objects are destroyed. The Command
+# Center's ruin (DestroyDie takes the object at once, W3DFractureDraw's orphan) lies 12 game seconds
+# and then burns away; knocked out fragments lie and burn too. Glahqfall's setup with the extra
+# targets. A drawn run; the before take is the same command on an exe without the change.
+#
+#   generals.exe -win -xres 1920 -yres 1080 -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -map "Maps\Twilight Flame\Twilight Flame.map" -autoskirmish 2 -takeover
+#     -side 0 FactionChina -side 1 FactionGLA -seed 1 -camera 1733 4205
+#     -scenario dissolvereel -maxframes 1800 -logPrefix dissolvereel_
+#
+# Frames here are this file's 30 a game second; the log's logic frames are two thirds of them at 1.5x.
+
+# a barracks out of the frame keeps seat 1 in the match after its Command Center goes
+30    spawn   1  GLABarracks                1  2100  3850
+30    spawn   1  GLATankScorpion            2  1840  4060  40
+30    spawn   1  GLAInfantryRebel           6  1850  4340  12
+40    health  1  GLATankScorpion            10
+40    health  1  GLAInfantryRebel           10
+30    spawn   0  ChinaVehicleNukeLauncher   2  2080  4040  180
+30    spawn   0  AmericaVehicleTomahawk     2  2080  4300  180
+30    spawn   0  ChinaTankOverlord          4  1980  4150  180
+45    stop    1  *
+60    attack  0  ChinaVehicleNukeLauncher   1  GLACommandCenter
+60    attack  0  AmericaVehicleTomahawk     1  GLACommandCenter
+60    attack  0  ChinaTankOverlord          1  GLATankScorpion
+150   tally   1  GLATankScorpion
+240   attack  0  ChinaTankOverlord          1  GLAInfantryRebel
+300   tally   1  GLAInfantryRebel
+420   attack  0  ChinaTankOverlord          1  GLACommandCenter
+450   tally   1  GLACommandCenter
+900   tally   1  *
+1800  tally   1  *

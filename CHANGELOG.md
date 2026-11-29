@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## The dead burn away instead of sinking
+
+Wrecks, corpses and the rubble of fallen buildings used to slide down into the ground at the end of their death, a hulk half buried in flat sand for a second or two. Now they stay where they lie and burn away: the hull blackens, a thin line of embers eats across it from the ground up, a wisp of smoke goes up, and in about two seconds nothing is left. Tank hulks, soldiers' bodies, the pieces shot out of a building's walls and the heap a GLA Command Center leaves all go this way. Only the picture changed: everything disappears on the same frame it always did, so replays and online games are unaffected. With Direct3D 9, Classic graphics or on Mac and Linux they still sink, as in 2003.
+
 ## Art of Defense
 
 Art of Defense is a mode of its own, with a card beside Direct Strike and Apocalypse, and it is out of Work in Progress: the card, the room's title and the game lists say "Art of Defense v1.0", as Direct Strike and Apocalypse carry their versions. Play it alone from Single Player > Mods > Art of Defense, or answer Art of Defense when Create Game (LAN) or Host Game (online) asks which mode; a LAN or online room seats one to six people, all human, and is never rated. The room picks the map: there is no map choice, every match gets a fresh tower defence map from a new seed, built for the people seated, and the game lists show it on "Generated lanes". It is not a row in the Random tab's list of map types. Every player gets a lane of his own, and the map is a mirror, so every lane and every patch of ground beside it is the same as everyone else's. Alone, your lane runs from one edge of the map to the other. With two to six players the map is a round plateau ringed by mountains, and each lane comes in from the mountains and winds through its own slice of the plateau to a pit in the middle, where every lane ends. A lane is a trench with cliff walls: the waves cannot climb out of it and you cannot drive down into it, so you build on the high ground beside it and shoot down into the lane, and every narrow turn is a place to hold.

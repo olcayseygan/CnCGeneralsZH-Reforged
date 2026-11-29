@@ -72,6 +72,7 @@
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Module/ProductionUpdate.h"
+#include "GameLogic/Module/SlowDeathBehavior.h"
 #include "GameLogic/Module/SupplyWarehouseDockUpdate.h"
 #include "Common/Upgrade.h"
 #include "GameLogic/Module/StealthUpdate.h"
@@ -138,6 +139,95 @@ static Bool theStealthCloakDrawn = TRUE;
 void Drawable::noteStealthCloakDrawn( Bool drawn )
 {
 	theStealthCloakDrawn = drawn;
+}
+
+// The burn-away at the end of a death (Drawable::takeDissolve).  Wall seconds, short like the fork's
+// other smoke and fire (about two and a half seconds), cut to what is left before the object goes.
+static const Real DISSOLVE_SECONDS = 2.2f;
+static const char *const DISSOLVE_SMOKE = "ReforgedDissolveSmoke";
+static const Real DISSOLVE_NO_Z = -1.0e30f;	// m_dissolveZ before any walk has seen the object dead
+// whether the main pass can draw it (noteDissolveDrawn); until it says so the dead sink as in 2003
+static Bool theDissolveDrawn = FALSE;
+// the logic frame the sync walk last saw and the clock then, so the draw moves the burn between ticks
+static UnsignedInt theDissolveFrame = 0;
+static UnsignedInt theDissolveFrameMs = 0;
+static UnsignedInt stealthClockNow( Bool &onPicture );
+
+void Drawable::noteDissolveDrawn( Bool drawn )
+{
+	theDissolveDrawn = drawn;
+}
+
+/** GameClient::update's sync walk, outside the tick's window, for a dead object.  Until its death
+	* starts the retail sink the height it lies at is kept; the frame the sink starts, the burn begins
+	* there, with a wisp of smoke.  The object goes on sinking and is destroyed on its own frame: only
+	* the drawing changes, so the CRC and every replay stay as they were. */
+void Drawable::takeDissolve( const Object *object )
+{
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if( now != theDissolveFrame )
+	{
+		Bool onPicture = FALSE;
+		theDissolveFrame = now;
+		theDissolveFrameMs = stealthClockNow( onPicture );
+	}
+	if( !theDissolveDrawn )
+	{
+		// Classic switched on mid-burn, or a device without it: back to the sink where the object is
+		m_dissolveStartFrame = 0;
+		m_dissolveZ = object->getPosition()->z;
+		return;
+	}
+	if( m_dissolveStartFrame != 0 )
+		return;
+	const UnsignedInt wanted = (UnsignedInt)( DISSOLVE_SECONDS * LOGICFRAMES_PER_SECOND );
+	UnsignedInt framesLeft = 0;
+	Bool sinking = FALSE;
+	Bool reported = FALSE;
+	for( BehaviorModule **module = object->getBehaviorModules(); *module && !reported; ++module )
+	{
+		const SlowDeathBehaviorInterface *death = (*module)->getSlowDeathBehaviorInterface();
+		reported = death != NULL && death->getSinkForDraw( framesLeft, sinking );
+	}
+	// from the sink's first frame, or the burn's length before the destruction when that comes first:
+	// a hulk destroyed a second into its sink burned for that second only
+	if( !reported || ( !sinking && framesLeft > wanted ) )
+	{
+		// not while held: a soldier snagged in a tree has been dropped already (SlowDeathBehavior::update)
+		if( !object->isDisabledByType( DISABLED_HELD ) || m_dissolveZ == DISSOLVE_NO_Z )
+			m_dissolveZ = object->getPosition()->z;
+		return;
+	}
+	// a save loaded mid-sink, or a death that started sinking between two walks: where it is now
+	if( m_dissolveZ == DISSOLVE_NO_Z )
+		m_dissolveZ = object->getPosition()->z;
+	m_dissolveStartFrame = now;
+	const UnsignedInt least = (UnsignedInt)( LOGICFRAMES_PER_SECOND / 4 );
+	// never past the object's own end: a burn cut off by the destruction pops out half done
+	m_dissolveFrames = framesLeft < least ? max( (UnsignedInt)1, framesLeft ) : min( wanted, framesLeft );
+	m_dissolve = 0.0f;
+
+	// a wisp off it while it burns, as wide as it is
+	const ParticleSystemTemplate *smoke = TheParticleSystemManager ? TheParticleSystemManager->findTemplate( DISSOLVE_SMOKE ) : NULL;
+	if( smoke && !getFullyObscuredByShroud() )
+	{
+		ParticleSystem *system = TheParticleSystemManager->createParticleSystem( smoke );
+		if( system )
+		{
+			const GeometryInfo &geometry = getTemplate()->getTemplateGeometryInfo();
+			Coord3D at = *object->getPosition();
+			at.z = m_dissolveZ + geometry.getMaxHeightAbovePosition() * 0.3f;
+			system->setPosition( &at );
+			Coord3D half;
+			half.x = max( 1.0f, geometry.getMajorRadius() * 0.7f );
+			half.y = max( 1.0f, ( geometry.getGeomType() == GEOMETRY_BOX ? geometry.getMinorRadius() : geometry.getMajorRadius() ) * 0.7f );
+			half.z = max( 1.0f, geometry.getMaxHeightAbovePosition() * 0.3f );
+			system->setEmissionVolumeBox( half );
+			// a soldier's wisp is a third of a tank's
+			system->setSizeMultiplier( clamp( 0.35f, geometry.getMajorRadius() / 12.0f, 1.6f ) );
+			system->setFiniteSystemLifetime( m_dissolveFrames );
+		}
+	}
 }
 
 // The stealth fade clock now: a recorded picture's own time inside a -video range, as the shader's
@@ -892,6 +982,10 @@ Drawable::Drawable( const ThingTemplate *thingTemplate, DrawableStatus statusBit
 	m_objectForDraw.safeOcclusionFrame = 0;
 	m_objectForDraw.layer = LAYER_GROUND;
 	m_objectForDraw.layerHeight = 0.0f;
+	m_dissolveStartFrame = 0;
+	m_dissolveFrames = 1;
+	m_dissolveZ = DISSOLVE_NO_Z;
+	m_dissolve = 0.0f;
 	m_lookForDraw.hidden = FALSE;
 	m_lookForDraw.fullyObscured = FALSE;
 	m_lookForDraw.drawsInMirror = FALSE;
@@ -3804,6 +3898,19 @@ void Drawable::draw( View *view )
 #else
 		transformMtx.postMul(*getInstanceMatrix());
 #endif
+	}
+
+	// Burning away where it stood (takeDissolve): held at that height while the object sinks, and how
+	// far the burn has gone, moved on between ticks by the clock and held still with the game paused.
+	if( m_dissolveStartFrame != 0 )
+	{
+		Real between = 0.0f;
+		if( theStealthClockMs > theDissolveFrameMs )
+			between = min( 1.0f, (Real)( theStealthClockMs - theDissolveFrameMs ) * (Real)LOGICFRAMES_PER_SECOND * 0.001f );
+		const Real burned = ( (Real)( theDissolveFrame - m_dissolveStartFrame ) + between ) / (Real)m_dissolveFrames;
+		m_dissolve = burned < 1.0f ? burned : 1.0f;
+		// by the difference, so an instance matrix's own lift is kept
+		transformMtx.Adjust_Z_Translation( m_dissolveZ - getTransformMatrix()->Get_Z_Translation() );
 	}
 
 	applyPhysicsXform(&transformMtx);

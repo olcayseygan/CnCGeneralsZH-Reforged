@@ -4833,6 +4833,9 @@ void W3DVolumetricShadowManager::renderShadowMap( CameraClass &sceneCamera )
 			&& caster->getStealthDrawnLook() != STEALTHLOOK_VISIBLE_FRIENDLY
 			&& caster->getStealthDrawnLook() != STEALTHLOOK_VISIBLE_FRIENDLY_DETECTED)
 			continue;
+		// a wreck burning away casts until half of it has gone, whole or nothing as the cloak does
+		if (caster && caster->getDissolveForDraw() >= 0.5f)
+			continue;
 		if (caster && cloakBodiesDrawn && SunShadow::CasterEffects(DX8Wrapper::_Get_D3D_Device())
 			&& (caster->getStealthDrawnLook() == STEALTHLOOK_VISIBLE_FRIENDLY
 				|| caster->getStealthDrawnLook() == STEALTHLOOK_VISIBLE_FRIENDLY_DETECTED)

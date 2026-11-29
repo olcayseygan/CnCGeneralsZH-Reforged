@@ -1897,6 +1897,11 @@ unsigned DX11BackendClass::Draw_Effect() const
 	if (RenderStates.Get_Render_State(D3DRS_ALPHABLENDENABLE) != FALSE) {
 		const DWORD source = RenderStates.Get_Render_State(D3DRS_SRCBLEND);
 		const DWORD destination = RenderStates.Get_Render_State(D3DRS_DESTBLEND);
+		// a burning wreck's glow cards and the shroud's pass over it go with the body, without the ember
+		if (DrawEffect == DRAW_EFFECT_DISSOLVE && (source == D3DBLEND_ZERO || source == D3DBLEND_DESTCOLOR
+				|| destination == D3DBLEND_SRCCOLOR || source == D3DBLEND_ONE || destination == D3DBLEND_ONE)) {
+			return DRAW_EFFECT_DISSOLVE_CLIP;
+		}
 		if (source == D3DBLEND_ZERO || source == D3DBLEND_DESTCOLOR || destination == D3DBLEND_SRCCOLOR) {
 			return DRAW_EFFECT_NONE;
 		}

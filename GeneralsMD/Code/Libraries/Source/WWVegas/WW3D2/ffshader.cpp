@@ -434,6 +434,9 @@ static bool generate_combiners(const CombinerDescription & description,
 			// Caster coverage has no scene resource; ordinary cosmetic looks share the
 			// Windows arithmetic and the native color-only copy at t8.
 			hlsl += sdl && effect == DRAW_EFFECT_CLOAK_SHADOW ? CLOAK_SHADOW_SAMPLING : DRAW_EFFECT_SAMPLING;
+			if (effect == DRAW_EFFECT_DISSOLVE || effect == DRAW_EFFECT_DISSOLVE_CLIP) {
+				hlsl += DISSOLVE_SAMPLING;
+			}
 		}
 		if (fire != FIRE_LOOK_NONE) {
 			hlsl += FIRE_LOOK_SAMPLING;
@@ -558,7 +561,9 @@ static bool generate_combiners(const CombinerDescription & description,
 		"    current = effect_emp(current, input.Position);\n",
 		"    current = effect_cloak(current, input.Position);\n",
 		"    current = effect_revealed(current, input.Position);\n",
-		"    current = effect_cloak_shadow(current, input.Position);\n"
+		"    current = effect_cloak_shadow(current, input.Position);\n",
+		"    current = effect_dissolve(current, input.Position, 1.0);\n",
+		"    current = effect_dissolve(current, input.Position, 0.0);\n"
 	};
 	hlsl += effect_calls[effect];
 

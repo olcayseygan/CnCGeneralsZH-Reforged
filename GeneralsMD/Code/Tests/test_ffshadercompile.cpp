@@ -361,6 +361,13 @@ TEST(ffshadercompile_each_draw_effect_compiles_on_d3d11_and_sdl)
 			CHECK(call != std::string::npos);
 			CHECK(fog < call);
 			CHECK((eleven.find("current = effect_cloak(") != std::string::npos) == (effect == DRAW_EFFECT_CLOAK));
+			// the burn-away's text rides on its own two programs only, so no other look's cache key moved
+			const bool dissolve = effect == DRAW_EFFECT_DISSOLVE || effect == DRAW_EFFECT_DISSOLVE_CLIP;
+			CHECK((eleven.find("float4 effect_dissolve(") != std::string::npos) == dissolve);
+			if (dissolve) {
+				CHECK(eleven.find(effect == DRAW_EFFECT_DISSOLVE ? "effect_dissolve(current, input.Position, 1.0)"
+					: "effect_dissolve(current, input.Position, 0.0)") != std::string::npos);
+			}
 			if (effect == DRAW_EFFECT_CLOAK) {
 				// fade 0 must be the unit's own paint, or cloak-in pops to glass: both mixes start at it
 				CHECK(eleven.find("glass = lerp(lerp(current.rgb, veil, going * saturate(2.0 * glass_on)), glass,") != std::string::npos);

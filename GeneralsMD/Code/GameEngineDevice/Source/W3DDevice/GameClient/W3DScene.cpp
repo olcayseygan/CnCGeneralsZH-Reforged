@@ -782,6 +782,8 @@ void RTS3DScene::Visibility_Check(CameraClass * camera)
 		// whether this frame can draw an own unit's glass, which an enemy fading into its cloak needs too
 		Drawable::noteStealthCloakDrawn( RenderEffects::DrawEffectsAvailable()
 			&& RenderEffects::TakesDrawEffect( DRAW_EFFECT_CLOAK ) );
+		// and whether the dead burn away (held where they stood) or sink as they always did
+		Drawable::noteDissolveDrawn( RenderEffects::DissolveAvailable() );
 
 		// Loop over all top-level RenderObjects in this scene. If the bounding sphere is not in front
 		// of all the frustum planes, it is invisible.
@@ -934,6 +936,21 @@ static unsigned chooseDrawEffect( const Drawable *draw, Bool translucentPass, fl
 {
 	if ( !RenderEffects::DrawEffectsAvailable() )
 		return DRAW_EFFECT_NONE;
+
+	// The dead burning away where they stood (Drawable::takeDissolve): how far, the foot it is held
+	// at and its height.  A frame a filter holds draws it whole for those frames.
+	const Real dissolve = draw->getDissolveForDraw();
+	if ( dissolve >= 0.0f )
+	{
+		if ( !RenderEffects::TakesDrawEffect( DRAW_EFFECT_DISSOLVE ) )
+			return DRAW_EFFECT_NONE;
+		const Real geometry = draw->getTemplate()->getTemplateGeometryInfo().getMaxHeightAbovePosition();
+		parameters[0] = (float)( WW3D::Get_Sync_Time() % 3600000u ) * 0.001f;
+		parameters[1] = (float)dissolve;
+		parameters[2] = (float)draw->getDissolveFootForDraw();
+		parameters[3] = (float)clamp( 1, REAL_TO_INT_CEIL( geometry * 1.3f ), 4000 );
+		return DRAW_EFFECT_DISSOLVE;
+	}
 
 	unsigned effect = DRAW_EFFECT_NONE;
 	const StealthLookType look = draw->getStealthDrawnLook();
@@ -1095,6 +1112,9 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 		// have one.  The two that replace the disabled tint skip it: the dark grey under them only
 		// muddied the cold grey they draw.
 		rinfo.drawEffect = chooseDrawEffect( draw, theTranslucentPass, rinfo.drawEffectParameters );
+		// a burning wreck the frame cannot burn (the mirror, a filter's target) goes at half, as its shadow does
+		if ( rinfo.drawEffect == DRAW_EFFECT_NONE && draw->getDissolveForDraw() >= 0.5f )
+			return;
 
 		// HANDLE THE SPECIAL DRAWABLE-LEVEL COLORING SETTINGS FIRST
 

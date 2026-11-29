@@ -457,6 +457,16 @@ public:
 	void setStealthLook(StealthLookType look);
 	// The scene's main pass says once a frame whether it can draw the cloak's glass (W3DScene.cpp).
 	static void noteStealthCloakDrawn( Bool drawn );
+
+	/** The dead burning away instead of sinking (DRAW_EFFECT_DISSOLVE, Direct3D 11 outside Classic).
+		* The scene says once a frame whether it can draw it; GameClient::update's sync walk hands each dead
+		* object over, and from the frame its death starts the retail sink the drawable is drawn at the
+		* height it stood and burns away, while the object sinks and is destroyed on its own frames as
+		* ever.  Elsewhere it sinks as in 2003.  getDissolveForDraw is -1 for none, else 0 to 1. */
+	static void noteDissolveDrawn( Bool drawn );
+	void takeDissolve( const Object *object );
+	Real getDissolveForDraw( void ) const { return m_dissolveStartFrame ? m_dissolve : -1.0f; }
+	Real getDissolveFootForDraw( void ) const { return m_dissolveZ; }
 	StealthLookType getStealthLook() const { return LogicThread::isInsideWindow() ? m_lookForDraw.stealthLook : m_stealthLook; }
 	StealthLookType getStealthDrawnLook() const { return LogicThread::isInsideWindow() ? m_lookForDraw.stealthDrawnLook : m_stealthDrawnLook; }
 	Real getStealthFade() const { return LogicThread::isInsideWindow() ? m_lookForDraw.stealthFade : m_stealthFade; }
@@ -928,6 +938,10 @@ private:
 	Bool					m_objectDeadForDraw;				///< see setShroudForDraw
 	ObjectForDraw	m_objectForDraw;						///< see setObjectForDraw
 	LookForDraw		m_lookForDraw;							///< see takeLookForDraw
+	UnsignedInt		m_dissolveStartFrame;				///< see takeDissolve: the logic frame the burn began, 0 for none
+	UnsignedInt		m_dissolveFrames;						///< and how many it lasts
+	Real					m_dissolveZ;								///< where it stood: the last height before the sink
+	Real					m_dissolve;									///< how far it has burned, the draw's
 
 	DrawableLocoInfo*	m_locoInfo;	// lazily allocated
 

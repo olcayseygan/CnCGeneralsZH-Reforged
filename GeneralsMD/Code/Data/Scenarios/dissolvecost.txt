@@ -1,0 +1,17 @@
+# What many dead burning away at once costs the frame (Drawable::takeDissolve, DRAW_EFFECT_DISSOLVE):
+# sixty Scorpions at a twentieth of their health in a block on open ground east of the GLA Command
+# Center, sixteen Overlords driving through them from the east, so dozens of hulks die within a few
+# seconds and burn (or, on an exe without the change, sink) together. A drawn, uncapped run; compare
+# HEADLESS FRAMETIME and the DX11 GPU lines of the two exes over the same frames.
+#
+#   generals.exe -win -xres 1920 -yres 1080 -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -map "Maps\Twilight Flame\Twilight Flame.map" -autoskirmish 2 -takeover
+#     -side 0 FactionChina -side 1 FactionGLA -seed 1 -camera 2000 4250
+#     -scenario dissolvecost -maxframes 900 -logPrefix dissolvecost_
+
+30    spawn       1  GLATankScorpion     60  2000  4250  28
+30    spawn       0  ChinaTankOverlord   16  2330  4250  40
+40    health      1  GLATankScorpion     5
+60    attackmove  0  ChinaTankOverlord   1850  4250
+300   tally       1  GLATankScorpion
+600   tally       1  GLATankScorpion

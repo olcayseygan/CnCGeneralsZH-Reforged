@@ -1119,6 +1119,25 @@ UpdateSleepTime SlowDeathBehavior::update()
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The sink update() runs is held by DISABLED_HELD from its first frame; the client draws the
+	* object where it stood and burns it away instead (Drawable::takeDissolve), which may start before
+	* the sink when the destruction comes soon after it.  A wreck still sliding or in the air moves its
+	* destruction frame every frame, so it reports nothing until that holds.  Nothing here is read back
+	* into the simulation. */
+Bool SlowDeathBehavior::getSinkForDraw( UnsignedInt &framesLeft, Bool &sinking ) const
+{
+	if( !isSlowDeathActivated() || !( getSlowDeathBehaviorModuleData()->m_sinkRate > 0.0f ) )
+		return FALSE;
+	if( ( m_flags & ( 1 << MOMENTUM_ACTIVE ) ) != 0
+		|| ( ( m_flags & ( 1 << FLUNG_INTO_AIR ) ) != 0 && ( m_flags & ( 1 << BOUNCED ) ) == 0 ) )
+		return FALSE;
+	const UnsignedInt now = TheGameLogic->getFrame();
+	sinking = now > m_sinkFrame && getObject()->isDisabledByType( DISABLED_HELD );
+	framesLeft = m_destructionFrame > now ? m_destructionFrame - now : 0;
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
 void SlowDeathBehavior::onDie( const DamageInfo *damageInfo )
 {
 	Object *obj = getObject();

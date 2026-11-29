@@ -4964,9 +4964,9 @@ void InGameUI::armOrderRings( OrderHintKind kind )
 
 //-------------------------------------------------------------------------------------------------
 /** Art of Defense: the ground round every lane's entry where nothing may be built (AOD_NO_BUILD_RADIUS, refused in
-	* BuildAssistant::isLocationLegalToBuild) wears the game's own danger mark, the superweapon's soft red target, so a
-	* player sees it before his ghost turns red at its edge.  Faint and still, throbbing while a structure is being
-	* placed.  Made once the director is on, cleared by reset; it reads the entries the map gave and writes nothing back. */
+	* BuildAssistant::isLocationLegalToBuild) wears the game's own danger mark, an offensive power's red target, so a
+	* player sees it before his ghost turns red at its edge.  Still at 60 percent, throbbing while a structure is being
+	* placed (the superweapon's softer dark red, tried first, was lost on an evening map).  Made once the director is on, cleared by reset; it reads the entries the map gave and writes nothing back. */
 //-------------------------------------------------------------------------------------------------
 void InGameUI::updateAodZones( void )
 {
@@ -4974,7 +4974,7 @@ void InGameUI::updateAodZones( void )
 	if( TheAodDirector == NULL || !TheAodDirector->isActive() || local == NULL )
 		return;
 	const Bool shown = TheGameLogic->getDrawIconUI() && !CinemaDirector_hidesHud();
-	const RadiusDecalTemplate &look = m_radiusCursors[ RADIUSCURSOR_SUPERWEAPON_SCATTER_AREA ];
+	const RadiusDecalTemplate &look = m_radiusCursors[ RADIUSCURSOR_OFFENSIVE_SPECIALPOWER ];
 	for( Int n = 0; n < (Int)( sizeof( m_aodZones ) / sizeof( m_aodZones[0] ) ); n++ )
 	{
 		const Coord3D *entry = TheAodDirector->getEntry( n );
@@ -4987,7 +4987,7 @@ void InGameUI::updateAodZones( void )
 		else if( m_pendingPlaceType != NULL )
 			m_aodZones[ n ].update();
 		else
-			m_aodZones[ n ].setOpacity( 0.45f );
+			m_aodZones[ n ].setOpacity( 0.6f );
 	}
 }
 

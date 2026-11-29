@@ -73,6 +73,7 @@
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/UIStyle.h"
+#include "GameClient/Image.h"
 #include "GameNetwork/GUIUtil.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/WindowVideoManager.h"
@@ -1273,7 +1274,12 @@ static void drawModeCard( GameWindow *window, WinInstanceData *instData )
 	picture.lo.y = r.lo.y + len( 10.0f );
 	picture.hi.x = r.hi.x - len( 10.0f );
 	picture.hi.y = r.lo.y + len( 184.0f );
-	drawModePicture( mode, picture );
+	// the mode's painting, the picker's (ReforgedModeArt.ini); the flat picture when it is missing
+	static const char *const paintings[ 3 ] = { "ReforgedModeDirectStrike", "ReforgedModeApocalypse", "ReforgedModeAod" };
+	if( const Image *painting = TheMappedImageCollection ? TheMappedImageCollection->findImageByName( paintings[ card ] ) : NULL )
+		UIStyle::coverImage( painting, picture.lo.x, picture.lo.y, picture.hi.x - picture.lo.x, picture.hi.y - picture.lo.y );
+	else
+		drawModePicture( mode, picture );
 
 	Bool tagged = FALSE;
 	const UnicodeString tag = TheGameText->fetch( keys[ card ][ 1 ], &tagged );

@@ -95,6 +95,7 @@ Data/Art/Textures/ReforgedHudTurkiyeTalents.dds
 Data/Art/Textures/ReforgedLaserPink.tga
 Data/Art/Textures/ReforgedLobbySpot.tga
 Data/Art/Textures/ReforgedMatchClock.tga
+Data/Art/Textures/ReforgedModeArt.tga
 Data/Art/Textures/ReforgedRadarContact.tga
 Data/Art/Textures/ReforgedRadarRing.tga
 Data/Art/Textures/ReforgedRallyMarkers.dds
@@ -1517,6 +1518,7 @@ Data/INI/MappedImages/HandCreated/ReforgedHudTurkiyeTabPanel.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTurkiyeTalents.ini
 Data/INI/MappedImages/HandCreated/ReforgedLobbySpot.ini
 Data/INI/MappedImages/HandCreated/ReforgedMatchClock.ini
+Data/INI/MappedImages/HandCreated/ReforgedModeArt.ini
 Data/INI/MappedImages/HandCreated/ReforgedRallyMarkers.ini
 Data/INI/MappedImages/HandCreated/ReforgedReconHud.ini
 Data/INI/MappedImages/HandCreated/SPPlacesMap.ini

@@ -2331,7 +2331,7 @@ WindowMsgHandledType GameModeBoxSystem(GameWindow *window, UnsignedInt msg, Wind
 	 mode.py draws it).  GameModeBox.wnd (Tools/gamemode_layout.py) brings the windows: the modal root,
 	 its panel, and four buttons whose clicks GameModeBoxSystem answers.  Nothing of EA's message box is
 	 drawn: the panel is the box (frame A on its glass, the title with its question after it, the lit
-	 rule), the three mode buttons are cards 340 by 300 (40 over Cancel) with a drawn picture, the name and its version
+	 rule), the three mode buttons are cards 340 by 300 (40 over Cancel) with the mode's painting (a drawn emblem without it), the name and its version
 	 tag, a line and the seats, the default one lit as Enter's key, and Cancel is a key at the foot's
 	 right with the hint at its left.  Every number is at 1080 on the menu board. */
 namespace
@@ -2346,13 +2346,14 @@ namespace
 	Int pickerPanelW(Int cards) { return 2 * PICKER_PAD + cards * PICKER_CARD_W + (cards - 1) * PICKER_GAP; }
 	Bool thePickerModsOnly = TRUE;		///< the box up now is the Mods buttons' (no Classic card)
 	Bool thePickerSolo = FALSE;				///< Solo Play's words
-	struct PickerCard { const char *button, *nameKey, *versionKey, *lineKey, *seatsKey, *soloKey; Int mode; };
+	/// `picture` is the card's painting (ReforgedModeArt.ini); the drawn emblem stands in when it is missing
+	struct PickerCard { const char *button, *nameKey, *versionKey, *lineKey, *seatsKey, *soloKey, *picture; Int mode; };
 	const PickerCard thePickerCards[] =
 	{
-		{ "GameModeBox.wnd:ButtonClassic", "GUI:GameModeClassic", NULL, "GUI:GameModeClassicFact", "GUI:GameModeClassicSeats", "GUI:GameModeClassicSolo", HOST_MODE_CLASSIC },
-		{ "GameModeBox.wnd:ButtonDirectStrike", "GUI:GameModeDirectStrike", "GUI:DirectStrikeVersion", "GUI:GameModeDirectStrikeFact", "GUI:GameModeDirectStrikeSeats", "GUI:GameModeDirectStrikeSolo", HOST_MODE_DIRECT_STRIKE },
-		{ "GameModeBox.wnd:ButtonApocalypse", "GUI:GameModeApocalypse", "GUI:ApocalypseVersion", "GUI:GameModeApocalypseFact", "GUI:GameModeApocalypseSeats", "GUI:GameModeApocalypseSolo", HOST_MODE_APOCALYPSE },
-		{ "GameModeBox.wnd:ButtonAod", "GUI:GameModeAod", "GUI:AodVersion", "GUI:GameModeAodFact", "GUI:GameModeAodSeats", "GUI:GameModeAodSolo", HOST_MODE_AOD },
+		{ "GameModeBox.wnd:ButtonClassic", "GUI:GameModeClassic", NULL, "GUI:GameModeClassicFact", "GUI:GameModeClassicSeats", "GUI:GameModeClassicSolo", "ReforgedModeClassic", HOST_MODE_CLASSIC },
+		{ "GameModeBox.wnd:ButtonDirectStrike", "GUI:GameModeDirectStrike", "GUI:DirectStrikeVersion", "GUI:GameModeDirectStrikeFact", "GUI:GameModeDirectStrikeSeats", "GUI:GameModeDirectStrikeSolo", "ReforgedModeDirectStrike", HOST_MODE_DIRECT_STRIKE },
+		{ "GameModeBox.wnd:ButtonApocalypse", "GUI:GameModeApocalypse", "GUI:ApocalypseVersion", "GUI:GameModeApocalypseFact", "GUI:GameModeApocalypseSeats", "GUI:GameModeApocalypseSolo", "ReforgedModeApocalypse", HOST_MODE_APOCALYPSE },
+		{ "GameModeBox.wnd:ButtonAod", "GUI:GameModeAod", "GUI:AodVersion", "GUI:GameModeAodFact", "GUI:GameModeAodSeats", "GUI:GameModeAodSolo", "ReforgedModeAod", HOST_MODE_AOD },
 	};
 	enum { PICKER_CARD_COUNT = ARRAY_SIZE(thePickerCards) };
 	/// the card Enter picks: Classic, or Direct Strike when the box has no Classic card
@@ -2535,7 +2536,10 @@ namespace
 		if (hot)
 			TheDisplay->drawFillRect(box.lo.x, box.lo.y, w, h, GameMakeColor(255, 255, 255, 14));
 		const DirectStrikeHudBox picture = { box.lo.x + px(PICKER_INSET), box.lo.y + px(PICKER_INSET), w - 2 * px(PICKER_INSET), px(PICKER_PICTURE_H) };
-		drawModeEmblem(card->mode, picture);
+		if (const Image *painting = TheMappedImageCollection ? TheMappedImageCollection->findImageByName(card->picture) : NULL)
+			UIStyle::coverImage(painting, picture.x, picture.y, picture.w, picture.h);
+		else
+			drawModeEmblem(card->mode, picture);
 		TheDisplay->drawOpenRect(picture.x, picture.y, picture.w, picture.h, 1.0f, UIStyle::withAlpha(UIStyle::EDGE, 160));
 		if (pressed)
 			fill(picture.x, picture.y, picture.w, picture.h, GameMakeColor(0, 0, 0, 90));

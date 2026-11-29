@@ -8011,6 +8011,10 @@ TOOLTIP:MainMenuMulti
 "Host or join a game on your local network."
 END
 
+TOOLTIP:MainMenuMultiLocked
+"Update to play multiplayer."
+END
+
 TOOLTIP:MainMenuOnline
 "Quick Match, custom rooms and the ladder."
 END

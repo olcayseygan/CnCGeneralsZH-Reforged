@@ -842,6 +842,7 @@ GlobalData::GlobalData()
 	m_onlineLoginOnStart = FALSE;
 	m_testNotice.clear();
 	m_lanLobbyOnStart = FALSE;
+	m_noMultiplayer = FALSE;
 	m_skirmishLobbyOnStart = FALSE;
 	m_optionsMenuOnStart = FALSE;
 	m_mapLight = FALSE;

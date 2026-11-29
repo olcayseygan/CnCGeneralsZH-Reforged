@@ -639,6 +639,7 @@ public:
 	Bool m_onlineLoginOnStart;				///< -onlinelogin: open the online login screen at startup, nothing filled in
 	AsciiString m_testNotice;					///< -testNotice maintenance|info: the online notice banner with no server, for proof shots
 	Bool m_lanLobbyOnStart;						///< -lanlobby: open the LAN lobby instead of stopping at the main menu
+	Bool m_noMultiplayer;							///< -nomultiplayer: the launcher's Play past a waiting update; Multiplayer greyed, no -online/-netgame/-lanlobby
 	Bool m_skirmishLobbyOnStart;			///< -skirmishlobby: open the skirmish staging room instead of stopping at the main menu
 	Bool m_optionsMenuOnStart;				///< -optionsmenu: open the options screen over the main menu at startup
 	Bool m_mapLight;								///< "MapLight": low sun (gold only under Classic lighting) and a still ground haze (Direct3D 11, client only)

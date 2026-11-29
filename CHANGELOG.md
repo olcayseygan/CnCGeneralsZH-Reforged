@@ -26,6 +26,10 @@ Two slim lines hang at the top middle of the screen in your side's own tray stee
 
 Saves from before this change still load; the mode needs this build on every machine.
 
+## A quick skirmish without the update
+
+The launcher used to hold you at its update box until you took the new version, even when all you wanted was ten minutes against the computer. Now the box offers Play beside Update: the game you already have starts as it is, for skirmish, the campaign and Challenges, and the next launcher start asks again. Multiplayer stands greyed on the main menu for that run, with "Update to play multiplayer" under the pointer, since a room of players on the new version would turn you away anyway. A launcher that cannot reach the release server offers the same Play after ten seconds of trying, where it used to make you wait out a minute and a half.
+
 ## Your allies' cameras and cursors
 
 In a LAN or online match each ally's screen shows on your minimap as a thin box in their player colour, the ground their camera is looking at, with a dot of the same colour where their mouse points. Both are half see-through, so your own thick gold box still reads first and the map under them stays visible. On the battlefield itself the ally's cursor is back as it was in September: a soft pool of their colour on the ground where their mouse rests, with their name in bold across it, and no second arrow to mistake for your own. Ten updates a second, eased so the pool glides instead of stepping, and an ally who alt-tabs or drops out fades away after two and a half seconds. Only allies see it: the report goes to your allies alone, and a report from anyone who is not your ally is turned away on arrival, so a machine made to send to everyone draws on nobody's enemy minimap. Observers keep their own way of following a player. Ally Cameras under Options > Interface turns it off, and off means yours is not sent either. It carries nothing the match runs on, so replays and saves are untouched.

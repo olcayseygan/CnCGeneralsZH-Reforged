@@ -22227,6 +22227,10 @@ TOOLTIP:MainMenuMulti
 "Yerel ağda oyun kur ya da katıl."
 END
 
+TOOLTIP:MainMenuMultiLocked
+"Çok oyunculu için güncelleyin."
+END
+
 TOOLTIP:MainMenuOnline
 "Hızlı Maç, özel odalar ve sıralama."
 END

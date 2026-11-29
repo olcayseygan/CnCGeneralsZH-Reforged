@@ -2832,6 +2832,33 @@ Int parseQuickMatch(char *args[], int num)
 	return 1;
 }
 
+/* -nomultiplayer: the launcher's Play past a waiting update.  The main menu greys Multiplayer, and
+	 parseCommandLine drops every way into a network game once the whole line is read (refuseMultiplayer),
+	 so a switch before or after it on the line makes no difference. */
+Int parseNoMultiplayer(char *args[], int num)
+{
+	if (TheWritableGlobalData)
+		TheWritableGlobalData->m_noMultiplayer = TRUE;
+	return 1;
+}
+
+static void refuseMultiplayer( void )
+{
+	if (!TheWritableGlobalData || !TheWritableGlobalData->m_noMultiplayer)
+		return;
+	const Bool asked = !TheWritableGlobalData->m_onlineHost.isEmpty() || !TheWritableGlobalData->m_netGameHosts.isEmpty()
+		|| TheWritableGlobalData->m_lanLobbyOnStart || TheWritableGlobalData->m_onlineLoginOnStart || TheWritableGlobalData->m_quickMatchOnStart;
+	TheWritableGlobalData->m_onlineHost.clear();
+	TheWritableGlobalData->m_onlinePort = 0;
+	TheWritableGlobalData->m_onlineUser.clear();
+	TheWritableGlobalData->m_netGameHosts.clear();
+	TheWritableGlobalData->m_relayHost.clear();
+	TheWritableGlobalData->m_lanLobbyOnStart = FALSE;
+	TheWritableGlobalData->m_onlineLoginOnStart = FALSE;
+	TheWritableGlobalData->m_quickMatchOnStart = FALSE;
+	DEBUG_LOG(("NOMULTIPLAYER: multiplayer off for this run%s\n", asked ? ", the network switches on the line dropped" : ""));
+}
+
 /* -lanlobby starts on the LAN screen rather than the main menu.  Two copies on one machine are
    started by a script and the first thing both of them do is the same four clicks; this is those
    clicks.  It turns the shell map off with it: Shell::showShell only puts the main menu on the
@@ -3232,6 +3259,7 @@ static CommandLineParam params[] =
 	{ "-testNotice", parseTestNotice },
 	{ "-quickmatch", parseQuickMatch },
 	{ "-lanlobby", parseLanLobby },
+	{ "-nomultiplayer", parseNoMultiplayer },
 	{ "-skirmishlobby", parseSkirmishLobby },
 	{ "-factionpicker", parseFactionPicker },
 	{ "-optionsmenu", parseOptionsMenu },
@@ -3290,6 +3318,7 @@ void parseCommandLine(int argc, char *argv[])
 			arg++;
 		}
 	}
+	refuseMultiplayer();
 }
 
 

@@ -19376,6 +19376,24 @@ TEST(two_copies_on_one_machine_each_get_their_own_lobby_address_and_name)
 	CHECK( TheGlobalData->m_skirmishLobbyOnStart );
 	CHECK( !TheGlobalData->m_shellMapOn );
 
+	// -nomultiplayer (the launcher's Play past a waiting update) beats every way into a network game,
+	// whichever side of it they stand on the line
+	TheWritableGlobalData->m_lanLobbyOnStart = FALSE;
+	char noMultiplayer[] = "-nomultiplayer";
+	char netGame[] = "-netgame";
+	char hosts[] = "127.0.0.1,127.0.0.2";
+	char online[] = "-online";
+	char server[] = "eu1.example:7000";
+	char onlineLogin[] = "-onlinelogin";
+	char *argvNoMultiplayer[] = { exe, online, server, noMultiplayer, netGame, hosts, lanLobby, onlineLogin };
+	parseCommandLine( 8, argvNoMultiplayer );
+	CHECK( TheGlobalData->m_noMultiplayer );
+	CHECK( TheGlobalData->m_onlineHost.isEmpty() );
+	CHECK_EQ( 0, (Int)TheGlobalData->m_onlinePort );
+	CHECK( TheGlobalData->m_netGameHosts.isEmpty() );
+	CHECK( !TheGlobalData->m_lanLobbyOnStart );
+	CHECK( !TheGlobalData->m_onlineLoginOnStart );
+
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;
 }

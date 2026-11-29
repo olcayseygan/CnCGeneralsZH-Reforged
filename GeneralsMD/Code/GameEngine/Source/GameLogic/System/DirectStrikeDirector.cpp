@@ -1366,6 +1366,19 @@ static void holdOnPlot( Object *obj, Bool held = TRUE )
 		obj->getBodyModule()->setIndestructible( TRUE );
 }
 
+/** Nobody picks it or orders it: a wave copy, everything riding in or made by one, and what rides with a
+	  plot unit.  The status alone was not enough.  Every way out of a container clears it
+	  (Object::onRemovedFrom), and so does a slave losing its master (SlavedUpdate::stopSlavedEffects).  So
+	  the men who lived through their Troop Crawler or Overlord bunker being destroyed could be clicked and
+	  ordered about (rein's report of 2026-11-29, v4.5.1).  The object's own flag is set as well, which only a
+	  map script sets back, and it is what Object::isSelectable reads for every click, box, double click,
+	  hotkey group and select-all. */
+static void keepUnselectable( Object *obj )
+{
+	obj->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_UNSELECTABLE ) );
+	obj->setSelectable( FALSE );
+}
+
 /** The unit has made what it comes with, which it does on its own updates and a held object gets none: a
 	  transport's InitialPayload (a Troop Crawler's men, a Combat Cycle's rider) and a spawner's men (the Angry
 	  Mob's), read off its template's modules.  The players' reports of 2026-11-28: a Crawler stood empty on
@@ -2536,17 +2549,15 @@ Bool DirectStrikeDirector::waveDieFrame( ObjectID parent, UnsignedInt *dieFrame 
 	  else a wave unit makes that a player could order about.  Each becomes a copy: not selectable, dying
 	  when its parent's lifespan ends, marching from useAbilities once it stands idle outside.  Only the
 	  ObjectIDs made since the last pass are looked at, in ID order, so a parent is always listed before
-	  its child is.  A slaved unit (an Angry Mob's men, a drone) follows its master and is left to it; an
-	  add-on rides along as spawnCargo leaves it. */
+	  its child is.  A slaved unit (an Angry Mob's men, a drone) follows its master and is left to it, kept
+	  unselectable and not listed; an add-on rides along as spawnCargo leaves it. */
 void DirectStrikeDirector::adoptStrays( UnsignedInt now )
 {
 	const Int next = (Int)TheGameLogic->getObjectIDCounter();
 	for( Int id = max( (Int)m_strayWatch, 1 ); id < next; ++id )
 	{
 		Object *obj = TheGameLogic->findObjectByID( (ObjectID)id );
-		if( obj == NULL || obj->isEffectivelyDead() || obj->getSlavedUpdateInterface() != NULL
-				|| !( obj->isKindOf( KINDOF_INFANTRY ) || obj->isKindOf( KINDOF_VEHICLE ) )
-				|| obj->isKindOf( KINDOF_DRONE ) || obj->isKindOf( KINDOF_PORTABLE_STRUCTURE ) )
+		if( obj == NULL || obj->isEffectivelyDead() || !( obj->isKindOf( KINDOF_INFANTRY ) || obj->isKindOf( KINDOF_VEHICLE ) ) )
 			continue;
 		Int team, seat;
 		if( !seatOf( obj->getControllingPlayer(), &team, &seat ) )
@@ -2561,13 +2572,18 @@ void DirectStrikeDirector::adoptStrays( UnsignedInt now )
 		}
 		if( !ofWave )
 			continue;
+		if( obj->getSlavedUpdateInterface() != NULL || obj->isKindOf( KINDOF_DRONE ) || obj->isKindOf( KINDOF_PORTABLE_STRUCTURE ) )
+		{
+			keepUnselectable( obj );		// a wave Mob's men were SELECTABLE by their template and could be ordered
+			continue;
+		}
 		Bool listed = FALSE;
 		for( size_t i = 0; i < m_copies.size() && !listed; ++i )
 			listed = m_copies[ i ].id == obj->getID();
 		if( listed )
 			continue;		// a passenger copy spawnCargo loaded
 
-		obj->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_UNSELECTABLE ) );
+		keepUnselectable( obj );
 		Copy entry;
 		entry.id = obj->getID();
 		entry.dieFrame = dieFrame;
@@ -2597,7 +2613,7 @@ void DirectStrikeDirector::holdSettled( UnsignedInt now )
 		for( size_t k = 0; k < cargo.size(); ++k )
 		{
 			holdOnPlot( cargo[ k ] );
-			cargo[ k ]->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_UNSELECTABLE ) );
+			keepUnselectable( cargo[ k ] );
 		}
 		DEBUG_LOG(( "DIRECTSTRIKE PLACE: frame %u '%s' %d held on its plot with %d riding along or made by it\n", now,
 								obj->getTemplate()->getName().str(), (Int)obj->getID(), (Int)cargo.size() ));
@@ -2644,7 +2660,7 @@ void DirectStrikeDirector::spawnCargo( Object *copy, const PlotUnit &u, Team *ow
 	std::vector<Object *> cargo;
 	cargoOf( copy, &cargo );
 	for( size_t i = 0; i < cargo.size(); ++i )
-		cargo[ i ]->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_UNSELECTABLE ) );
+		keepUnselectable( cargo[ i ] );
 
 	ContainModuleInterface *contain = copy->getContain();
 	Int loaded = 0;
@@ -2662,7 +2678,7 @@ void DirectStrikeDirector::spawnCargo( Object *copy, const PlotUnit &u, Team *ow
 			if( create )
 				create->onBuildComplete();
 		}
-		man->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_UNSELECTABLE ) );
+		keepUnselectable( man );
 		if( p.veterancy > LEVEL_REGULAR && man->getExperienceTracker() != NULL )
 			man->getExperienceTracker()->setVeterancyLevel( (VeterancyLevel)p.veterancy, FALSE );
 		if( contain == NULL || !contain->isValidContainerFor( man, TRUE ) )
@@ -2831,7 +2847,7 @@ void DirectStrikeDirector::launchJets( Int team, Int seat, UnsignedInt now )
 			if( create )
 				create->onBuildComplete();
 		}
-		obj->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_UNSELECTABLE ) );
+		keepUnselectable( obj );
 		owner->setActive();
 		for( size_t k = 0; k < jet.upgrades.size(); ++k )
 			obj->giveUpgrade( jet.upgrades[ k ] );
@@ -3249,7 +3265,7 @@ void DirectStrikeDirector::spawnWave( Int team, Int seat, UnsignedInt now )
 			if( create )
 				create->onBuildComplete();
 		}
-		copy->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_UNSELECTABLE ) );
+		keepUnselectable( copy );
 		if( u.veterancy > LEVEL_REGULAR && copy->getExperienceTracker() != NULL )
 		{
 			copy->getExperienceTracker()->setVeterancyLevel( (VeterancyLevel)u.veterancy, FALSE );

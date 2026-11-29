@@ -1795,6 +1795,7 @@ static Bool executeTally( const ScenarioAction &action, Player *player )
 {
 	Int alive = 0;
 	Int inside = 0;
+	Int selectable = 0;		// what a player could click, box or group (Object::isSelectable): Direct Strike's wave units none
 	Real health = 0.0f;
 	Real maxHealth = 0.0f;
 	Int worth = 0;
@@ -1826,14 +1827,16 @@ static Bool executeTally( const ScenarioAction &action, Player *player )
 		++alive;
 		if (obj->getContainedBy() != NULL)
 			++inside;
+		if (obj->isSelectable())
+			++selectable;
 		health += obj->getBodyModule()->getHealth();
 		maxHealth += obj->getBodyModule()->getMaxHealth();
 		worth += obj->getTemplate()->friend_getBuildCost();
 	}
 
-	DEBUG_LOG(("HEADLESS TALLY: frame %d slot %d '%s': %d alive, health %.0f of %.0f, worth %d, %d inside, money %d\n",
+	DEBUG_LOG(("HEADLESS TALLY: frame %d slot %d '%s': %d alive, health %.0f of %.0f, worth %d, %d inside, money %d, %d selectable\n",
 						 action.frame, action.slot, action.selector.str(), alive, health, maxHealth, worth, inside,
-						 player->getMoney()->countMoney()));
+						 player->getMoney()->countMoney(), selectable));
 	DEBUG_LOG(("HEADLESS RANKS: frame %d slot %d '%s': regular %d veteran %d elite %d heroic %d, experience %d\n",
 						 action.frame, action.slot, action.selector.str(), ranks[ LEVEL_REGULAR ], ranks[ LEVEL_VETERAN ],
 						 ranks[ LEVEL_ELITE ], ranks[ LEVEL_HEROIC ], experience));

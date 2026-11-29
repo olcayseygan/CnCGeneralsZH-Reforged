@@ -2727,6 +2727,10 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 				if (!obj) {
 					continue;
 				}
+				// a Direct Strike wave unit is the director's alone: no player's order reaches it, whatever a client sends
+				if (TheDirectStrikeDirector->isActive() && !obj->isSelectable()) {
+					continue;
+				}
 
 				TheGameLogic->selectObject(obj, createNewGroup && firstObject, player->getPlayerMask());
 				firstObject = FALSE;

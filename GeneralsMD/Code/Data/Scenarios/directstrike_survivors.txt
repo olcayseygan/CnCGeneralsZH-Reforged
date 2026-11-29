@@ -1,0 +1,58 @@
+# Direct Strike proof that a wave unit stays the director's after its carrier is destroyed (rein's report
+# of 2026-11-29 on v4.5.1: "if a vehicle containing infantry is destroyed, the surviving infantry units
+# become fully controllable by the player"). China (slot 1, team B) sends a Troop Crawler, whose eight
+# Red Guards its own transport module makes, and an Overlord with a Battle Bunker holding three Red
+# Guards bought on the plot. Both carriers are brought down to 1% health as the wave leaves, so the
+# GLA wave (slot 0, team A: an Angry Mob, whose men are slaves of its nexus) destroys them in the
+# middle and the men who live through it walk out on foot. Both plots are sold once tick 0 has sent
+# them, so that wave is the only one in the field.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -randommap 3 lane -autoskirmish 2 -takeover -side 0 FactionGLA -side 1 FactionChina
+#     -seed 1 -maxframes 7000 -scenario directstrike_survivors -logPrefix directstrike_survivors_
+#
+# Passes when every HEADLESS TALLY line for the Red Guards and the Mob reads "0 selectable": a carrier's
+# survivors on foot (alive, 0 inside), the slaves of the wave's Mob and everything still riding.  Then
+# the Red Guards' HEADLESS SPREAD lines show them moving on (fastest above 0) and the tallies at file
+# 10000 (logic 6667) show 0 alive: whatever lived died with its wave's lifespan at logic 6600.
+# Before the fix the survivors on foot and the Mob's men count as selectable, the number a click, a box,
+# a double click or a hotkey group could take.
+#
+# The frames below are this file's 30 Hz frames, which the drill scales by the game speed: at 1.5x a
+# file frame is two thirds of a logic frame. Tick 0 is logic frame 2700 (file 4050), the lifespan 3900
+# logic frames.
+
+30    lanecash   0  20000
+30    lanecash   1  20000
+30    lanetier   0  1 2
+30    lanetier   1  1 2
+30    lanetier   1  1 3
+30    laneplace  0  GLAInfantryAngryMobNexus   0 0
+30    laneplace  1  ChinaVehicleTroopCrawler   0 0
+30    laneplace  1  ChinaTankOverlord          6 0
+60    laneunitupgrade  1  Upgrade_ChinaOverlordBattleBunker   0 6 0
+90    lanegarrison  1  ChinaInfantryRedguard   0 6 0
+90    lanegarrison  1  ChinaInfantryRedguard   0 6 0
+90    lanegarrison  1  ChinaInfantryRedguard   0 6 0
+# sold once tick 0 has sent them, then the carriers out in the lane brought down
+4060  lanesell   0  0 0 0
+4060  lanesell   1  0 0 0
+4060  lanesell   1  0 6 0
+4080  health     1  ChinaVehicleTroopCrawler   1
+4080  health     1  ChinaTankOverlord          1
+4300  tally      0  GLAInfantryAngryMob*
+4300  tally      1  ChinaInfantryRedguard
+5000  tally      0  GLAInfantryAngryMob*
+5000  tally      1  ChinaInfantryRedguard
+5000  tally      1  ChinaVehicleTroopCrawler
+5000  tally      1  ChinaTankOverlord
+5600  tally      0  GLAInfantryAngryMob*
+5600  tally      1  ChinaInfantryRedguard
+6200  tally      0  GLAInfantryAngryMob*
+6200  tally      1  ChinaInfantryRedguard
+7000  tally      0  GLAInfantryAngryMob*
+7000  tally      1  ChinaInfantryRedguard
+8000  tally      1  ChinaInfantryRedguard
+9000  tally      1  ChinaInfantryRedguard
+10000 tally      0  GLAInfantryAngryMob*
+10000 tally      1  ChinaInfantryRedguard

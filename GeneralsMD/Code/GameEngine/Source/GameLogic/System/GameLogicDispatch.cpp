@@ -567,23 +567,10 @@ static const SignalLook SIGNAL_LOOKS[ SIGNAL_KIND_COUNT ] =
 	{ RADAR_EVENT_INFORMATION,	"GUI:SignalAttentionPlaced" },
 };
 
-static const char *SIGNAL_SMOKE_TEMPLATE = "BeaconSmokeFFFFFF";
-/// the smoke, the mark on the ground and the radar ping all go together, as long as the feed's line
+/// the mark on the ground and the radar ping go together, as long as the feed's line
 static const Real SIGNAL_SECONDS = 10.0f;
 
-/// the smoke is fed for the first half of the signal and its last puff fades out over the second
-static const UnsignedInt SIGNAL_HALF_FRAMES = (UnsignedInt)( SIGNAL_SECONDS * LOGICFRAMES_PER_SECOND / 2 );
-
 static const UnsignedInt SIGNAL_COOLDOWN_FRAMES = LOGICFRAMES_PER_SECOND;
-
-// The beacon template draws a column nine units wide that needs five seconds to climb, which at the
-// signal's first three seconds and the default camera height is a dark speck.  Measured on screen,
-// not derived: these make it a plume a tank's width across that a player finds at a glance.
-static const Real SIGNAL_SMOKE_SIZE_SCALE = 5.0f;
-static const Real SIGNAL_SMOKE_DENSITY_SCALE = 3.0f;
-static const Real SIGNAL_SMOKE_RISE_SCALE = 3.0f;
-static const Real SIGNAL_SMOKE_ALPHA_MIN = 0.6f;
-static const Real SIGNAL_SMOKE_ALPHA_MAX = 0.8f;
 
 //-------------------------------------------------------------------------------------------------
 /** Is a signal on this frame too soon after the player's last one?  A last frame ahead of now is
@@ -2908,25 +2895,10 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			const SignalLook &look = SIGNAL_LOOKS[ kind ];
 			Coord3D pos = msg->getArgument( 0 )->location;
 
-			ParticleSystem *smoke = TheParticleSystemManager->createParticleSystem(
-				TheParticleSystemManager->findTemplate( SIGNAL_SMOKE_TEMPLATE ) );
-			if( smoke )
-			{
-				smoke->setPosition( &pos );
-				smoke->tintAllColors( clientPlayerColor( thisPlayer ) );
-				// the tint leaves the first key alone, and in this template that key is an orange flash
-				smoke->m_colorKey[ 0 ].color = smoke->m_colorKey[ 1 ].color;
-				smoke->setFiniteSystemLifetime( SIGNAL_HALF_FRAMES );
-				smoke->setLifetimeRange( SIGNAL_HALF_FRAMES, SIGNAL_HALF_FRAMES );
-				// the template's second alpha key is its fade to nothing, timed for a five second puff
-				smoke->m_alphaKey[ 1 ].frame.setRaw( ConvertFramesToRetail( SIGNAL_HALF_FRAMES ) );	// the template keeps retail frames
-				smoke->m_alphaKey[ 0 ].var.setRange( SIGNAL_SMOKE_ALPHA_MIN, SIGNAL_SMOKE_ALPHA_MAX );
-				smoke->setSizeMultiplier( SIGNAL_SMOKE_SIZE_SCALE );
-				smoke->setBurstCountMultiplier( SIGNAL_SMOKE_DENSITY_SCALE );
-				Coord3D rise = { 1.0f, 1.0f, SIGNAL_SMOKE_RISE_SCALE };
-				smoke->setVelocityMultiplier( &rise );
-				TheInGameUI->addSignalMark( (SignalKind)kind, pos, clientPlayerColor( thisPlayer ), smoke->getSystemID() );
-			}
+			// the mark on the ground, no smoke (the owner had the coloured column taken out, 2026-11-29),
+			// gone on the frame the radar's mark dies
+			TheInGameUI->addSignalMark( (SignalKind)kind, pos, clientPlayerColor( thisPlayer ),
+				getFrame() + (UnsignedInt)( LOGICFRAMES_PER_SECOND * SIGNAL_SECONDS ) );
 
 			// the signal's own mark on the radar, in the sender's colour: its types are borrowed (the
 			// radar tells the three apart by them), and a "defend" is no finished building

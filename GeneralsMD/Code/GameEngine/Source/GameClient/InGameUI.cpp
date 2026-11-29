@@ -10884,17 +10884,17 @@ struct SignalLayers
 };
 static const SignalLayers SIGNAL_LAYERS[ SIGNAL_KIND_COUNT ] =
 {
-	{ "ReforgedSignalAttack",	"ReforgedSignalAttackChevrons",	200.0f,	2 },
-	{ "ReforgedSignalDefend",	"ReforgedSignalDefendChevrons",	272.0f,	1 },
-	{ "ReforgedSignalLook",		"ReforgedSignalLookBrackets",		208.0f,	1 },
+	{ "ReforgedSignalAttack",	"ReforgedSignalAttackChevrons",	108.0f,	2 },
+	{ "ReforgedSignalDefend",	"ReforgedSignalDefendChevrons",	144.0f,	1 },
+	{ "ReforgedSignalLook",		"ReforgedSignalLookBrackets",		108.0f,	1 },
 };
 
 enum
 {
-	SIGNAL_MARK_SIZE						= 216,	///< the glyph layer across, in world units: the glyph itself is 100, its wall 216
+	SIGNAL_MARK_SIZE						= 116,	///< the glyph layer across, in world units: the glyph itself is 50, its wall 106 (the owner had the first, twice this, as far too big)
 	SIGNAL_MARK_OPACITY					= 230	///< out of 255, so the ground under it still shows a little
 };
-#define SIGNAL_MARK_FADE_OUT_FRAMES ((Int)(LOGICFRAMES_PER_GAME_SECOND * 2))	///< the smoke's last steps, over which the mark fades
+#define SIGNAL_MARK_FADE_OUT_FRAMES ((UnsignedInt)( LOGICFRAMES_PER_SECOND * 2 ))	///< the signal's last two seconds, over which the mark fades
 
 static Real signalEaseOut( Real x )
 {
@@ -10902,8 +10902,9 @@ static Real signalEaseOut( Real x )
 	return 1.0f - ( 1.0f - x ) * ( 1.0f - x ) * ( 1.0f - x );
 }
 
-/** A moving layer at `seconds` since the signal landed: its scale and how much of the mark's
-	* opacity it gets.  Attack: chevrons drive in from twice out to the glyph over 2 s, appearing and
+/** A moving layer at `seconds`, the wall clock modulo 2 s (every motion repeats in 2 s, and the
+	* minimap's mark in W3DRadar takes the same clock, so the two move in step): its scale and how
+	* much of the mark's opacity it gets.  Attack: chevrons drive in from twice out to the glyph over 2 s, appearing and
 	* going.  Defend: the outward chevrons beat once a second.  Look: the brackets close in over 0.7 s
 	* of every second, like a camera finding focus. */
 static void signalMotion( SignalKind kind, Real seconds, Int copy, Real &scale, Real &strength )
@@ -10932,9 +10933,9 @@ static void signalMotion( SignalKind kind, Real seconds, Int copy, Real &scale, 
 /** The mark a signal lays on the ground: crossed swords, a shield or an eye and its moving shape, in
 	* `color`, turned to this viewer's camera as it stands now so it reads upright. */
 //-------------------------------------------------------------------------------------------------
-void InGameUI::addSignalMark( SignalKind kind, const Coord3D &pos, Color color, ParticleSystemID smoke )
+void InGameUI::addSignalMark( SignalKind kind, const Coord3D &pos, Color color, UnsignedInt dieFrame )
 {
-	LOGIC_AFTER_TICK( [=]() { addSignalMark( kind, pos, color, smoke ); } );
+	LOGIC_AFTER_TICK( [=]() { addSignalMark( kind, pos, color, dieFrame ); } );
 	LOGIC_CENSUS( CENSUS_INGAMEUI );
 	// No decal manager without a renderer (headless, or off Windows until the D track): no mark.
 	// GameLogicDispatch calls this for every signal a player sends, replays included.
@@ -10974,29 +10975,24 @@ void InGameUI::addSignalMark( SignalKind kind, const Coord3D &pos, Color color, 
 		mark.decal[ slot ] = decal;
 	}
 	mark.kind = kind;
-	mark.bornMs = (UnsignedInt)Clock_Milliseconds();
-	mark.smoke = smoke;
+	mark.dieFrame = dieFrame;
 	m_signalMarks.push_back( mark );
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Each mark lasts as long as its smoke and fades out over the smoke's last steps.  Both can't
-	* simply count logic frames: ParticleSystemManager::update steps once per pass that sees a new
-	* logic frame, so a network game catching up several frames in one pass keeps its smoke longer
-	* than the frame count says, and a mark on its own clock went a second early or late.  The smoke
-	* has left in it what it still has to emit plus the life of its youngest puff.  The moving layers
-	* run on the wall clock, so they stay smooth at any frame rate.  Hidden while scripts or -cinema
-	* hide the icons, like a radius decal. */
+/** Each mark lasts until its logic frame, the frame the radar's mark dies on too, and fades out
+	* over the last two seconds of it.  The moving layers run on the wall clock, so they stay smooth
+	* at any frame rate.  Hidden while scripts or -cinema hide the icons, like a radius decal. */
 //-------------------------------------------------------------------------------------------------
 void InGameUI::updateSignalMarks( void )
 {
 	const Bool shown = TheGameLogic->getDrawIconUI() && !CinemaDirector_hidesHud();
-	const UnsignedInt now = (UnsignedInt)Clock_Milliseconds();
+	const Real seconds = (Real)( Clock_Milliseconds() % 2000u ) * 0.001f;	// W3DRadar's signal mark takes the same
+	const UnsignedInt frame = TheGameLogic->getFrame();
 	for( size_t index = 0; index < m_signalMarks.size(); )
 	{
 		SignalMark &mark = m_signalMarks[ index ];
-		const ParticleSystem *smoke = TheParticleSystemManager->findParticleSystem( mark.smoke );
-		if( smoke == NULL )
+		if( frame >= mark.dieFrame )
 		{
 			for( Int slot = 0; slot < SIGNAL_MARK_DECALS; ++slot )
 				if( mark.decal[ slot ] )
@@ -11005,12 +11001,8 @@ void InGameUI::updateSignalMarks( void )
 			continue;
 		}
 
-		// puffs the GPU took have no Particle, and their system says how long the last of them lives
-		const Particle *youngest = smoke->getLastParticle();
-		const UnsignedInt puffLeft = max( youngest ? youngest->getLifetimeLeft() : 0, smoke->getGpuLifetimeLeft() );
-		const UnsignedInt left = smoke->getSystemLifetimeLeft() + puffLeft;
+		const UnsignedInt left = mark.dieFrame - frame;
 		const UnsignedInt opacity = shown ? min( (UnsignedInt)SIGNAL_MARK_OPACITY, left * SIGNAL_MARK_OPACITY / SIGNAL_MARK_FADE_OUT_FRAMES ) : 0;
-		const Real seconds = (Real)( now - mark.bornMs ) * 0.001f;
 		const Real movingSize = SIGNAL_LAYERS[ mark.kind ].movingSize;
 		for( Int slot = 0; slot < SIGNAL_MARK_DECALS; ++slot )
 		{

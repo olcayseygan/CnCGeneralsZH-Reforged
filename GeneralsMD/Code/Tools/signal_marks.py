@@ -8,7 +8,8 @@ Every shape comes as two textures the game lays as two decals over the same spot
                      a dark player colour still reads; clear wherever <name> is solid, so the two
                      can be drawn in either order (the decal manager groups by texture)
 The moving shapes are drawn at the size InGameUI's SIGNAL_LAYERS calls 1; the code scales the decal
-and sets its opacity every frame.  Sizes are in R, the glyph's own radius unit (80 world units).
+and sets its opacity every frame.  Sizes are in R, the glyph's own radius unit (40 world units: the
+owner found 80 far too big, 2026-11-29).
 
     python Tools/signal_marks.py [out]      # writes Data/Art/Textures/ReforgedSignal*.tga
 
@@ -92,20 +93,23 @@ def eye():
 
 
 # ---------------------------------------------------------------- the V3 layers, in R units
-SHIPPED = 256
+SHIPPED = 128	# about a texel a screen pixel at the default camera, the decals having no mips
 SS = 4
 DRAWN = SHIPPED * SS
 GLYPH_SPAN = 1.85	# the 512 glyph canvas spans this many R (the prototype's glyph_mask size)
-DISC = 0.95			# the dark disc under the glyph
+DISC = 0.78			# the dark disc under the glyph, inside the attack chevrons' closest tip (0.80) so it never darkens a moving layer
 DISC_ALPHA = 70
-KEYLINE = 2.0 / 70	# the light line round every shape, in R
-HALO = 2.5 / 70		# the dark band outside it
+KEYLINE = 3.0 / 70	# the light line round every shape, in R (a texel and a half)
+HALO = 3.0 / 70		# the dark band outside it
 LIGHT = 228			# the keyline's grey
 HALO_ALPHA = 0.8
 
-# name: (half extent in R, drawn by).  InGameUI.cpp's SIGNAL_LAYERS sizes each decal 2 * extent * 80.
-EXTENT = {"Attack": 1.35, "Defend": 1.35, "Look": 1.35,
-          "AttackChevrons": 1.25, "DefendChevrons": 1.7, "LookBrackets": 1.3}
+# name: half extent in R.  InGameUI.cpp's SIGNAL_LAYERS sizes each decal 2 * extent * 40.  Every shape and
+# its halo stays a few texels inside: the decal clamps its texture, so a border texel that is not clear is
+# smeared out past the square (checked in main).
+EXTENT = {"Attack": 1.45, "Defend": 1.45, "Look": 1.45,
+          "AttackChevrons": 1.35, "DefendChevrons": 1.8, "LookBrackets": 1.35}
+BORDER = 2		# shipped texels round the edge that must be clear
 
 
 class Canvas:
@@ -206,6 +210,10 @@ def main():
         a, b = np.asarray(solid)[..., 3].astype(int), np.asarray(edge)[..., 3].astype(int)
         assert ((a > 250) & (b > 8)).sum() == 0, name
         for suffix, image in (("", solid), ("Edge", edge)):
+            alpha = np.asarray(image)[..., 3]
+            ring = np.ones_like(alpha, bool)
+            ring[BORDER:-BORDER, BORDER:-BORDER] = False
+            assert alpha[ring].max() == 0, "%s%s: border texels not clear" % (name, suffix)
             path = os.path.join(out_folder, "ReforgedSignal%s%s.tga" % (name, suffix))
             image.save(path)
             print(path)

@@ -1274,8 +1274,8 @@ public:  // ********************************************************************
 		* money figure goes through here, which decides who sees it: the owner and his allies, and an
 		* observer or replay viewer, never an enemy.  Client only; logic may call it mid-tick. */
 	void addMoneyText( Int amount, const Coord3D *pos, const Player *owner );
-	/// a smoke signal's mark laid on the ground in the sender's colour, there until its smoke is gone
-	void addSignalMark( SignalKind kind, const Coord3D &pos, Color color, ParticleSystemID smoke );
+	/// an ally signal's mark laid on the ground in the sender's colour, there until logic frame dieFrame
+	void addSignalMark( SignalKind kind, const Coord3D &pos, Color color, UnsignedInt dieFrame );
 	/// a signal button pressed: the next left click on the ground or the radar drops that signal there
 	void armSignal( SignalKind kind ) { m_armedSignal = kind; }
 	void disarmSignal( void ) { m_armedSignal = SIGNAL_KIND_COUNT; }
@@ -1647,8 +1647,7 @@ protected:
 	{
 		Shadow *decal[ SIGNAL_MARK_DECALS ];	///< fill, edge of the glyph, then of each moving layer; NULL past the kind's own
 		SignalKind kind;
-		UnsignedInt bornMs;					///< Clock_Milliseconds when it landed: the motion runs on the wall clock
-		ParticleSystemID smoke;			///< the signal's smoke, which the mark lasts exactly as long as
+		UnsignedInt dieFrame;				///< the logic frame it goes, the radar's mark with it
 	};
 	std::vector< SignalMark >		m_signalMarks;
 	void updateSignalMarks( void );

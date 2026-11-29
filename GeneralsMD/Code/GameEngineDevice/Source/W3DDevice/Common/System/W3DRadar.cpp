@@ -31,6 +31,7 @@
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
+#include "Lib/Clock.h"
 #include "Common/AudioEventRTS.h"
 #include "Common/LogicThread.h"
 #include "Common/Debug.h"
@@ -1082,7 +1083,7 @@ void W3DRadar::drawSingleGenericEvent( Int pixelX, Int pixelY, Int width, Int he
 	const RadarEvent *event = &m_event[ index ];
 
 	// half sizes at the 220 pixel radar of a 1080p HUD, by RadarEventMark: unit, harvester, structure, signal
-	static const Real HALF_SIZE[ RADAR_MARK_COUNT ] = { 4.0f, 5.0f, 7.0f, 6.0f };
+	static const Real HALF_SIZE[ RADAR_MARK_COUNT ] = { 4.0f, 5.0f, 7.0f, 4.5f };
 	const Real POP_FRAMES = LOGICFRAMES_PER_SECOND * 0.2f;
 	const Real PULSE_FRAMES = LOGICFRAMES_PER_SECOND * 1.0f;
 	const Real strokeWidth = 2.0f;
@@ -1182,11 +1183,12 @@ void W3DRadar::drawSingleGenericEvent( Int pixelX, Int pixelY, Int width, Int he
 		// (GameLogicDispatch's SIGNAL_LOOKS): attack crossed blades with four chevrons driving in over
 		// two seconds, defend a shield with four chevrons beating outward once a second, look an eye
 		// with camera brackets closing in once a second.  A dark colour takes a light keyline.
+		// The moving parts fade in and out, keyline and stroke together, as the ground's decals do.
 		const Real luma = 0.30f * event->color1.red + 0.59f * event->color1.green + 0.11f * event->color1.blue;
-		if( luma < 80.0f )
-			keyline = GameMakeColor( 220, 224, 230, REAL_TO_UNSIGNEDBYTE( 200.0f * fade ) );
+		const UnsignedByte keyGrey = luma < 80.0f ? 220 : 8;
 		auto strength = [&]( Real share )
 		{
+			keyline = GameMakeColor( keyGrey, keyGrey, keyGrey, REAL_TO_UNSIGNEDBYTE( 200.0f * fade * share ) );
 			return GameMakeColor( (UnsignedByte)event->color1.red, (UnsignedByte)event->color1.green,
 														(UnsignedByte)event->color1.blue,
 														REAL_TO_UNSIGNEDBYTE( event->color1.alpha * fade * share ) );
@@ -1211,8 +1213,11 @@ void W3DRadar::drawSingleGenericEvent( Int pixelX, Int pixelY, Int width, Int he
 			}
 			polyline( xy, 3, FALSE, colour, strokeWidth, TRUE );
 		};
-		const Real seconds = age / LOGICFRAMES_PER_SECOND;
-		const Real chevronSize = 0.85f * s;
+		// the wall clock modulo 2 s, as InGameUI::updateSignalMarks moves the ground's mark, so the two
+		// move in step, paused or not, at any game speed
+		const Real seconds = (Real)( Clock_Milliseconds() % 2000u ) * 0.001f;
+		// kept within about 2.6 s of the centre (12 pixels at 1080) so three signals close together stay apart
+		const Real chevronSize = 0.75f * s;
 
 		if( event->type == RADAR_EVENT_BATTLE_PLAN )
 		{
@@ -1220,9 +1225,10 @@ void W3DRadar::drawSingleGenericEvent( Int pixelX, Int pixelY, Int width, Int he
 			const Real share = min( 1.0f, 4.0f * p ) * ( 1.0f - max( 0.0f, p - 0.75f ) * 4.0f );
 			if( share > 0.0f )
 				for( Int k = 0; k < 4; ++k )
-					chevron( s * ( 3.3f - 1.7f * easeOut( p ) ), PI * 0.25f + k * PI * 0.5f, chevronSize, TRUE, strength( share ) );
+					chevron( s * ( 2.3f - 0.8f * easeOut( p ) ), PI * 0.25f + k * PI * 0.5f, chevronSize, TRUE, strength( share ) );
 			const Real a[] = { -0.75f * s, -0.75f * s, 0.75f * s, 0.75f * s };
 			const Real b[] = { -0.75f * s, 0.75f * s, 0.75f * s, -0.75f * s };
+			strength( 1.0f );		// the glyph's keyline
 			polyline( a, 2, FALSE, stroke, strokeWidth, TRUE );
 			polyline( b, 2, FALSE, stroke, strokeWidth, TRUE );
 		}
@@ -1230,16 +1236,17 @@ void W3DRadar::drawSingleGenericEvent( Int pixelX, Int pixelY, Int width, Int he
 		{
 			const Real beat = 1.0f - fabsf( 2.0f * fmodf( seconds, 1.0f ) - 1.0f );
 			for( Int k = 0; k < 4; ++k )
-				chevron( s * ( 2.0f + 0.35f * beat ), k * PI * 0.5f, chevronSize, FALSE, strength( 0.6f + 0.4f * beat ) );
+				chevron( s * ( 1.75f + 0.3f * beat ), k * PI * 0.5f, chevronSize, FALSE, strength( 0.6f + 0.4f * beat ) );
 			const Real shield[] = { -0.8f * s, -0.9f * s, 0.8f * s, -0.9f * s, 0.8f * s, 0.05f * s, 0.45f * s, 0.65f * s,
 															0.0f, 0.95f * s, -0.45f * s, 0.65f * s, -0.8f * s, 0.05f * s };
+			strength( 1.0f );
 			polyline( shield, 7, TRUE, stroke, strokeWidth, TRUE );
 		}
 		else
 		{
 			const Real p = easeOut( fmodf( seconds, 1.0f ) / 0.7f );
-			const Real half = s * ( 2.8f - 1.0f * p );
-			const Real arm = 0.8f * s;
+			const Real half = s * ( 2.2f - 0.6f * p );
+			const Real arm = 0.7f * s;
 			const Color bracket = strength( 0.5f + 0.5f * p );
 			for( Int sx = -1; sx <= 1; sx += 2 )
 				for( Int sy = -1; sy <= 1; sy += 2 )
@@ -1254,6 +1261,7 @@ void W3DRadar::drawSingleGenericEvent( Int pixelX, Int pixelY, Int width, Int he
 				lens[ 2 * k ] = Cos( TWO_PI * k / LENS ) * 1.1f * s;
 				lens[ 2 * k + 1 ] = Sin( TWO_PI * k / LENS ) * 0.6f * s;
 			}
+			strength( 1.0f );
 			polyline( lens, LENS, TRUE, stroke, strokeWidth, TRUE );
 			dot( max( 2, REAL_TO_INT( 2.0f * scale ) ), stroke );
 		}

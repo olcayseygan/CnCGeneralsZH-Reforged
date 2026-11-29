@@ -333,6 +333,16 @@ void NeutronMissileSlowDeathBehavior::doBlast( const BlastInfo *blastInfo, Real 
 	damageInfo.in.m_sourceID = missile->getID();
 	damageInfo.in.m_amount = blastInfo->minDamage;
 
+	// where it went off and how far all its blasts reach, for the client alone (ActiveBody tells the
+	// drawable; W3DFractureDraw throws what it breaks away from here, the ragdoll its bodies): nothing
+	// in the logic reads these fields, and no CRC holds them
+	damageInfo.in.m_impactPos = *missilePos;
+	damageInfo.in.m_impactRadius = 0.0f;
+	for( Int i = 0; i < MAX_NEUTRON_BLASTS; i++ )
+		if( modData->m_blastInfo[ i ].enabled )
+			damageInfo.in.m_impactRadius = max( damageInfo.in.m_impactRadius, modData->m_blastInfo[ i ].outerRadius );
+	damageInfo.in.m_hasImpact = TRUE;
+
 	// scan objects around us and do damage to objects we have "passed over" and are behind us
 	if( blastInfo->outerRadius )
 	{

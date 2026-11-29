@@ -117,6 +117,22 @@ const Real ORPHAN_RUIN_LIES = 12.0f;	// game seconds the ruin of a structure who
 const Real ORPHAN_RUIN_SINKS = 4.0f;	// and then sinks out of sight
 const Real GROUND_FOLLOW_HEIGHT = 20.0f;	// a baked fragment this far down to the model's foot lies on the ground under it
 const Real BOUNDS_MARGIN = 150.0f;		// how far past the model debris and the fall may reach, for the culling box (the tower's diagonal falls throw 146)
+// A blast this wide or wider (a nuke's, a superweapon's) throws what it breaks away from its own
+// middle, by how near the middle it stood, and what it kills comes apart in the air, not in place.
+// Over the widest unit weapons: the Tayfun's 90, the jet crash's 70; the Neutron Missile's 210
+const Real BLAST_THROW_RADIUS = 100.0f;
+const Int BLOWN_WAY = -2;							// the way a save keeps for a structure a blast threw apart
+const Real BLAST_SPEED_CORE = 110.0f;	// units a game second a piece goes off at, at the blast's middle
+const Real BLAST_SPEED_EDGE = 25.0f;	// and at its edge, by the root of the share of the radius in from it: linear,
+																			// a Barracks 186 out of 210 threw its pieces 60 units, under the smoke
+const Real BLAST_HOLE = 40.0f;				// a big blast breaks this wide on a survivor's facing side; the 12 of a shell took one piece of a War Factory at 17% health
+const Real BLAST_LIFT_MIN = 0.25f;		// of that speed upward
+const Real BLAST_LIFT_MAX = 0.7f;
+const Real BLAST_SPIN_CORE = 12.0f;		// radians a game second more at the middle than at the edge
+const Real BLAST_FRESH = 1.0f;				// game seconds a blast still throws what a death brings down
+const Real BLAST_DEBRIS_LIES = 12.0f;	// game seconds a thrown piece lies before it goes into the ground
+const Real BLAST_BOUNDS_MARGIN = 500.0f;	// the culling box once blasted: the fastest pieces roll to a stop 450 out
+const Real BLAST_BOUNDS_RISE = 80.0f;		// and over the top: the steepest go 60 up
 const Real DUST_VOLUME = 6.0f;			// a fragment at least this big raises dust where it comes down
 const Int MAX_DUST = 24;						// puffs a structure, over its life
 const char *const DUST_SYSTEM = "TreeBounceDust";
@@ -730,6 +746,7 @@ public:
 	void standDown( void );									///< sold after a hit: the model back, shown and casting, before this goes
 	void hit( const Coord3D &pos, Real radius );
 	void heardFrom( const Coord3D &source ) { m_hasSource = TRUE; m_source.Set( source.x, source.y, source.z ); }	///< who fired the last hit
+	void blasted( const Coord3D &center, Real radius );	///< a blast of BLAST_THROW_RADIUS or more reached it, before its hit
 	void collapse( Bool over );									///< over: it fell before a load, straight to the ruin
 	void tick( void );													///< every frame, seen or not: what moves, the ruin, dust
 	void beforeRender( void );									///< outside the draw: the look and the index buffers
@@ -750,7 +767,7 @@ public:
 	void holdModelVolume( void );								///< the whole model's stencil volume off while the fragments cast theirs
 	/// What a save keeps: the fragments standing, or at the death those that stood, and the way it fell.
 	const std::vector<unsigned char> &standingSet( void ) const { return m_collapsing ? m_present : m_standing; }
-	Int collapseWay( void ) const { return m_collapse ? m_way : -1; }
+	Int collapseWay( void ) const { return m_collapse || m_way == BLOWN_WAY ? m_way : -1; }
 	/// And the knocked out fragments in the order they went, each with the share of health lost then.
 	const std::vector<unsigned> &knockedFragments( void ) const { return m_knocked; }
 	const std::vector<Real> &knockedAt( void ) const { return m_knockedAt; }
@@ -777,6 +794,7 @@ private:
 		Bool track;							///< follows the baked collapse
 		Bool fromHit;						///< knocked out: lies a while and goes
 		Bool sinks;							///< FRAGMENT_SINKS in a plain fall: lies SINKER_LIES, as fromHit otherwise
+		Bool blown;							///< thrown by a big blast: lies BLAST_DEBRIS_LIES, as fromHit otherwise
 		Bool landed;
 		Vector3 offset;					///< a gun's turn at the death, folded into the bake
 		Matrix3x3 turn;
@@ -795,7 +813,9 @@ private:
 	Matrix3D movingWorld( const Moving &m ) const;
 	Bool castRayAt( RayCollisionTestClass &raytest, unsigned fragment, const Matrix3D &world ) const;
 	Moving still( unsigned fragment, const Matrix3D &world ) const;		///< a fragment as it is, not moving yet
-	void launch( unsigned fragment, const Vector3 &from );
+	void launch( unsigned fragment, const Vector3 &from, Bool blast );
+	Bool blastFresh( void ) const;
+	void throwFromBlast( Moving &m ) const;
 	Int dropUnsupported( Real now, Bool drop );
 	void step( Real now );
 	void stepTrack( Moving &m, Real now );
@@ -846,6 +866,10 @@ private:
 	std::vector< std::vector<Real> > m_volumeKeys;	///< what each was built from: the sun, the shown set, the root, its bone
 	Real m_movingVolumeAt;									///< game seconds the moving volume was built
 	Bool m_castsVolume;											///< the model it stands in for had a stencil volume (W3DModelDraw's rule)
+	Vector3 m_blastCenter;									///< the last big blast that reached it (blasted)
+	Real m_blastRadius;											///< its reach, 0 for none yet
+	Real m_blastAt;													///< game seconds it reached it
+	Real m_reach;														///< how far past the model the culling box goes
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -854,7 +878,8 @@ FractureRenderObjClass::FractureRenderObjClass( Shared *shared, Drawable *drawab
 	m_model( NULL ), m_look( shared->asset.materials.size(), (TextureClass *)NULL ), m_root( true ), m_pileOrigin( 0, 0, 0 ),
 	m_now( -1.0f ), m_deathTime( 0.0f ), m_removedVolume( 0.0f ), m_dustLeft( MAX_DUST ), m_dirty( TRUE ),
 	m_collapsing( FALSE ), m_dropped( FALSE ), m_settled( FALSE ), m_ruin( FALSE ), m_damagedLook( FALSE ),
-	m_houseMaterial( NULL ), m_ruinRoot( true ), m_ruinAt( -1.0f ), m_shownVersion( 0 ), m_movingVolumeAt( 0.0f ), m_castsVolume( castsVolumeWhole( drawable ) )
+	m_houseMaterial( NULL ), m_ruinRoot( true ), m_ruinAt( -1.0f ), m_shownVersion( 0 ), m_movingVolumeAt( 0.0f ), m_castsVolume( castsVolumeWhole( drawable ) ),
+	m_blastCenter( 0, 0, 0 ), m_blastRadius( 0.0f ), m_blastAt( 0.0f ), m_reach( BOUNDS_MARGIN )
 {
 	++shared->users;
 	const size_t count = shared->asset.fragments.size();
@@ -898,7 +923,7 @@ void FractureRenderObjClass::restore( const std::vector<unsigned char> &standing
 	m_removedVolume = 0.0f;
 	for( size_t i = 0; i < standing.size(); ++i )
 	{
-		m_standing[i] = standing[i] || m_kept[i] ? 1 : 0;
+		m_standing[i] = standing[i] || ( m_kept[i] && way != BLOWN_WAY ) ? 1 : 0;		// a blast threw the guns too
 		if( !m_standing[i] )
 			m_removedVolume += a.fragments[i].volume;
 	}
@@ -983,6 +1008,7 @@ FractureRenderObjClass::Moving FractureRenderObjClass::still( unsigned fragment,
 	m.track = FALSE;
 	m.fromHit = FALSE;
 	m.sinks = FALSE;
+	m.blown = FALSE;
 	m.landed = FALSE;
 	m.offset.Set( 0, 0, 0 );
 	m.turn.Make_Identity();
@@ -1026,8 +1052,8 @@ bool FractureRenderObjClass::Cast_Ray( RayCollisionTestClass &raytest )
 void FractureRenderObjClass::Get_Obj_Space_Bounding_Box( AABoxClass &box ) const
 {
 	const Fracture::Asset &a = m_shared->asset;
-	const Vector3 low( a.boxMin[0] - BOUNDS_MARGIN, a.boxMin[1] - BOUNDS_MARGIN, a.boxMin[2] - 10.0f );
-	const Vector3 high( a.boxMax[0] + BOUNDS_MARGIN, a.boxMax[1] + BOUNDS_MARGIN, a.boxMax[2] + 10.0f );
+	const Vector3 low( a.boxMin[0] - m_reach, a.boxMin[1] - m_reach, a.boxMin[2] - 10.0f );
+	const Vector3 high( a.boxMax[0] + m_reach, a.boxMax[1] + m_reach, a.boxMax[2] + ( m_reach > BOUNDS_MARGIN ? BLAST_BOUNDS_RISE : 10.0f ) );
 	box.Init( ( low + high ) * 0.5f, ( high - low ) * 0.5f );
 }
 
@@ -1172,10 +1198,16 @@ void FractureRenderObjClass::takeLook( void )
 /** A knocked out fragment goes off as debris: out from the structure's middle and away from the blast,
 	turning as it goes. */
 //-------------------------------------------------------------------------------------------------
-void FractureRenderObjClass::launch( unsigned fragment, const Vector3 &from )
+void FractureRenderObjClass::launch( unsigned fragment, const Vector3 &from, Bool blast )
 {
 	Moving m = still( fragment, fragmentWorld( fragment ) );
 	m.fromHit = TRUE;
+	if( blast && blastFresh() )
+	{
+		throwFromBlast( m );
+		m_moving.push_back( m );
+		return;
+	}
 	Vector3 out = m.pos - m_root.Get_Translation();
 	out.Z = 0.0f;
 	if( out.Length2() < 1e-4f )
@@ -1188,6 +1220,48 @@ void FractureRenderObjClass::launch( unsigned fragment, const Vector3 &from )
 	m.velocity.Z += GameClientRandomValueReal( 8.0f, 25.0f );
 	m.spin = randomAxis() * GameClientRandomValueReal( 2.0f, 7.0f );
 	m_moving.push_back( m );
+}
+
+//-------------------------------------------------------------------------------------------------
+void FractureRenderObjClass::blasted( const Coord3D &center, Real radius )
+{
+	m_blastCenter.Set( center.x, center.y, center.z );
+	m_blastRadius = radius;
+	m_blastAt = gameSeconds();
+	if( m_reach < BLAST_BOUNDS_MARGIN )
+	{
+		m_reach = BLAST_BOUNDS_MARGIN;
+		Invalidate_Cached_Bounding_Volumes();
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool FractureRenderObjClass::blastFresh( void ) const
+{
+	return m_blastRadius > 0.0f && gameSeconds() - m_blastAt <= BLAST_FRESH;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** A piece the blast broke off goes away from the blast's middle, faster and turning harder the nearer
+	the middle it stood, and up as well as out.  The client's own random stream: nothing goes back. */
+//-------------------------------------------------------------------------------------------------
+void FractureRenderObjClass::throwFromBlast( Moving &m ) const
+{
+	Vector3 away = m.pos - m_blastCenter;
+	away.Z = 0.0f;
+	const Real distance = away.Length();
+	if( distance < 1e-3f )
+		away.Set( GameClientRandomValueReal( -1.0f, 1.0f ), GameClientRandomValueReal( -1.0f, 1.0f ), 0.0f );
+	if( away.Length2() < 1e-6f )
+		away.Set( 1.0f, 0.0f, 0.0f );
+	away.Normalize();
+	const Real closeness = WWMath::Clamp( 1.0f - distance / m_blastRadius, 0.0f, 1.0f );		// "near" is a Windows macro
+	const Real speed = ( BLAST_SPEED_EDGE + ( BLAST_SPEED_CORE - BLAST_SPEED_EDGE ) * sqrtf( closeness ) ) * GameClientRandomValueReal( 0.75f, 1.25f );
+	m.velocity = away * speed;
+	m.velocity.Z = speed * GameClientRandomValueReal( BLAST_LIFT_MIN, BLAST_LIFT_MAX );
+	m.spin = randomAxis() * ( 2.0f + BLAST_SPIN_CORE * closeness ) * GameClientRandomValueReal( 0.6f, 1.4f );
+	m.fromHit = TRUE;
+	m.blown = TRUE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1224,7 +1298,14 @@ void FractureRenderObjClass::hit( const Coord3D &pos, Real radius )
 			local += side * GameClientRandomValueReal( -0.3f, 0.3f ) * ( a.boxMax[0] - a.boxMin[0] ) * 0.5f;
 		}
 	}
-	const Real hole = WWMath::Clamp( radius * HOLE_SCALE, MIN_HOLE, MAX_HOLE );
+	else if( radius >= BLAST_THROW_RADIUS )
+	{
+		// a big blast's middle may be a street away: it breaks the side facing it, anywhere up the wall
+		local.X = WWMath::Clamp( local.X, a.boxMin[0], a.boxMax[0] );
+		local.Y = WWMath::Clamp( local.Y, a.boxMin[1], a.boxMax[1] );
+		local.Z = a.boxMin[2] + GameClientRandomValueReal( 0.2f, 0.9f ) * ( a.boxMax[2] - a.boxMin[2] );
+	}
+	const Real hole = radius >= BLAST_THROW_RADIUS ? BLAST_HOLE : WWMath::Clamp( radius * HOLE_SCALE, MIN_HOLE, MAX_HOLE );
 	const Real lost = 1.0f - body->getHealth() / body->getMaxHealth();
 	const Real budget = a.volume * DAMAGE_SHARE * WWMath::Clamp( lost, 0.0f, 1.0f ) - m_removedVolume;
 	if( budget <= 0.0f )
@@ -1246,7 +1327,7 @@ void FractureRenderObjClass::hit( const Coord3D &pos, Real radius )
 		m_removedVolume += a.fragments[out[i]].volume;
 		m_knocked.push_back( out[i] );
 		m_knockedAt.push_back( lost );
-		launch( out[i], from );
+		launch( out[i], from, radius >= BLAST_THROW_RADIUS );
 	}
 	if( !out.empty() )
 		m_dirty = TRUE;
@@ -1279,7 +1360,11 @@ void FractureRenderObjClass::collapse( Bool over )
 		m_dustLeft = 0;
 	}
 	computeSlots();
-	if( !m_shared->collapses.empty() )
+	// killed by a big blast: no fall, everything over the stumps is thrown away from its middle
+	const Bool blown = m_way == BLOWN_WAY || ( !over && blastFresh() );
+	if( blown )
+		m_way = BLOWN_WAY;
+	if( !m_shared->collapses.empty() && !blown )
 	{
 		// it falls away from whoever fired last; not known, the first way baked; loaded, the way it fell
 		size_t way = 0;
@@ -1333,6 +1418,19 @@ void FractureRenderObjClass::collapse( Bool over )
 				pileOn( m_pile, (unsigned)i, m.pos, m.rot, TRUE );
 				continue;
 			}
+			if( blown )
+			{
+				// at once, not after the death flash: the blast is what took it; thrown debris, not ruin
+				// (a load's: thrown and gone before the save)
+				m_present[i] = 0;
+				m_standing[i] = 0;
+				if( !over )
+				{
+					throwFromBlast( m );
+					m_moving.push_back( m );
+				}
+				continue;
+			}
 			// down onto the stumps; aimPlainFall says where, once every piece is known
 			m.track = FALSE;
 			m.velocity.Set( 0.0f, 0.0f, -GameClientRandomValueReal( 0.0f, PLAIN_FALL_DROP ) );
@@ -1350,11 +1448,14 @@ void FractureRenderObjClass::collapse( Bool over )
 		m_standing[i] = 0;
 		m_moving.push_back( m );
 	}
-	if( m_collapse == NULL )
+	if( m_collapse == NULL && !blown )
 		aimPlainFall( first );
 	m_dirty = TRUE;
+	Vector3 fromBlast = m_root.Get_Translation() - m_blastCenter;		// logged: how far out a blown one stood
+	fromBlast.Z = 0.0f;
 	DEBUG_LOG( ( "FRACTURE COLLAPSE %s frame %d: %d fall (%s %.0f, killer %s), %d stay\n", m_shared->name.str(), (Int)TheGameLogic->getFrame(),
-		(Int)m_moving.size(), m_collapse ? "baked" : "plain fall", m_collapse ? m_collapse->angle : 0.0f, m_hasSource ? "known" : "unknown",
+		(Int)m_moving.size(), m_collapse ? "baked" : blown ? "blown by a blast at" : "plain fall",
+		m_collapse ? m_collapse->angle : blown ? fromBlast.Length() : 0.0f, m_hasSource ? "known" : "unknown",
 		(Int)std::count( m_standing.begin(), m_standing.end(), 1 ) ) );
 }
 
@@ -1722,7 +1823,7 @@ void FractureRenderObjClass::step( Real now )
 	for( size_t i = 0; i < m_moving.size(); ++i )
 	{
 		Moving &m = m_moving[i];
-		const Real lies = m.sinks ? SINKER_LIES : DEBRIS_LIES;
+		const Real lies = m.sinks ? SINKER_LIES : m.blown ? BLAST_DEBRIS_LIES : DEBRIS_LIES;
 		if( m.fromHit && m.restedAt >= 0.0f && now - m.restedAt > lies )
 		{
 			const Fracture::Fragment &f = m_shared->asset.fragments[m.fragment];
@@ -1944,8 +2045,9 @@ Bool FractureRenderObjClass::orphanTick( void )
 	tick();
 	if( !m_ruin )
 		return TRUE;
-	if( m_ruinAt < 0.0f )
+	if( m_ruinAt < 0.0f || !m_moving.empty() )
 	{
+		// and the clock waits for what a blast threw to lie and sink, or it goes with the ruin mid-lie
 		m_ruinAt = now;
 		m_ruinRoot = m_root;
 	}
@@ -2510,6 +2612,8 @@ void W3DFractureDraw::reactToImpact( const Coord3D &pos, Real radius, const Coor
 	}
 	if( source )
 		m_fracture->heardFrom( *source );
+	if( radius >= BLAST_THROW_RADIUS )
+		m_fracture->blasted( pos, radius );
 	if( radius >= 0.0f )
 		m_fracture->hit( pos, radius );
 	// the killing hit starts the fall here, in view or not, so an off-screen death is not kept for the

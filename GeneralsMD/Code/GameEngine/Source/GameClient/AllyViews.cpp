@@ -1,0 +1,214 @@
+// Ally views (AllyViews.h).  Each player's cursor and camera footprint go to the seats allied with
+// them at most ten times a second, skipped while nothing moved and repeated once a second while it
+// sits still; a report not repeated for three seconds stops being drawn, which is what an ally who
+// alt-tabbed or dropped looks like.  The minimap (W3DRadar) draws what AllyViews_forDraw hands it.
+//
+// Thread: LOGIC-THREAD.md.  AllyViews_note runs in the network's update and AllyViews_update in the
+// client's, both before the tick goes to the logic thread, so the player reads here never meet a tick.
+// The radar draws inside the render's window and reads only the copies made here.
+// Distributed under the repository's GPL-3.0 terms; see LICENSE.md.
+
+#include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
+
+#include "GameClient/AllyViews.h"
+
+#include "Lib/Clock.h"
+#include "Common/GlobalData.h"
+#include "Common/NameKeyGenerator.h"
+#include "Common/Player.h"
+#include "Common/PlayerList.h"
+#include "GameClient/Mouse.h"
+#include "GameClient/PlayerColorScheme.h"
+#include "GameClient/View.h"
+#include "GameLogic/GameLogic.h"
+#include "GameLogic/TerrainLogic.h"
+#include "GameNetwork/NetCommandMsg.h"
+#include "GameNetwork/NetworkInterface.h"
+
+namespace
+{
+	const UnsignedInt SEND_INTERVAL_MS = 100;		///< ten a second
+	const UnsignedInt IDLE_RESEND_MS = 1000;		///< a still mouse and camera still say so, or they would time out
+	const UnsignedInt STALE_MS = 3000;					///< not heard from for this long, not drawn
+
+	struct Heard
+	{
+		Short coords[ NetAllyViewCommandMsg::COORD_COUNT ];
+		UnsignedInt heardMs;
+		Bool known;
+		Bool refusedLogged;
+	};
+
+	Heard s_heard[ MAX_SLOTS ];
+	AllyViewForDraw s_draw[ MAX_SLOTS ];
+	Short s_sent[ NetAllyViewCommandMsg::COORD_COUNT ];
+	UnsignedInt s_sentMs = 0;
+	SlotMask s_loggedMask = 0;
+
+	UnsignedInt nowMs( void )
+	{
+		return MAX( 1u, (UnsignedInt)Clock_Milliseconds() );
+	}
+
+	Player *playerAtSlot( Int slot )
+	{
+		AsciiString name;
+		name.format( "player%d", slot );
+		return ThePlayerList->findPlayerWithNameKey( TheNameKeyGenerator->nameToKey( name ) );
+	}
+
+	/// the local seat's slot, or -1 for none (an observer still has one; isPlayerActive turns it away)
+	Int localSlot( void )
+	{
+		Player *local = ThePlayerList->getLocalPlayer();
+		return local != NULL ? ThePlayerList->getSlotIndex( local->getPlayerIndex() ) : -1;
+	}
+
+	/// is the player at that slot one this machine draws: both active, allied both ways
+	Bool slotIsAlly( Int slot, Int mySlot, Player *player )
+	{
+		Player *local = ThePlayerList->getLocalPlayer();
+		if( player == NULL || local == NULL || !player->isPlayerActive() || !local->isPlayerActive() )
+			return FALSE;
+		return AllyViews_accepts( slot, mySlot, player->getRelationship( local->getDefaultTeam() ),
+															local->getRelationship( player->getDefaultTeam() ) );
+	}
+
+	/// this machine's cursor and camera to its allies, when due
+	void sendLocal( Int mySlot )
+	{
+		const UnsignedInt now = nowMs();
+		if( s_sentMs != 0 && now - s_sentMs < SEND_INTERVAL_MS )
+			return;
+		if( TheTacticalView == NULL || TheTerrainLogic == NULL )
+			return;
+
+		// at the ground under the look point, as the observer camera measures a screen
+		Coord3D at;
+		TheTacticalView->getPosition( &at );
+		Coord3D corners[ 4 ];
+		TheTacticalView->getScreenCornerWorldPointsAtZ( &corners[ 0 ], &corners[ 1 ], &corners[ 2 ], &corners[ 3 ],
+																										 TheTerrainLogic->getGroundHeight( at.x, at.y ) );
+		Coord3D cursor;
+		Bool hasCursor = FALSE;
+		if( TheMouse != NULL )
+			hasCursor = TheTacticalView->screenToTerrain( &TheMouse->getMouseStatus()->pos, &cursor );
+
+		Short coords[ NetAllyViewCommandMsg::COORD_COUNT ];
+		AllyViews_pack( hasCursor ? &cursor : NULL, corners, coords );
+		if( s_sentMs != 0 && now - s_sentMs < IDLE_RESEND_MS && memcmp( coords, s_sent, sizeof( coords ) ) == 0 )
+			return;
+
+		SlotMask mask = 0;
+		for( Int slot = 0; slot < MAX_SLOTS; ++slot )
+			if( slot != mySlot && slotIsAlly( slot, mySlot, playerAtSlot( slot ) ) )
+				mask |= slotBit( slot );
+
+		if( mask != s_loggedMask )
+		{
+			DEBUG_LOG(( "ALLYVIEW slot %d sends to mask %X\n", mySlot, (UnsignedInt)mask ));
+			s_loggedMask = mask;
+		}
+		if( mask == 0 )
+			return;
+
+		TheNetwork->sendAllyView( coords, mask );
+		memcpy( s_sent, coords, sizeof( coords ) );
+		s_sentMs = now;
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool AllyViews_accepts( Int senderSlot, Int localSlot, Relationship senderToLocal, Relationship localToSender )
+{
+	if( senderSlot < 0 || senderSlot >= MAX_SLOTS || senderSlot == localSlot )
+		return FALSE;
+	return senderToLocal == ALLIES && localToSender == ALLIES;
+}
+
+//-------------------------------------------------------------------------------------------------
+void AllyViews_pack( const Coord3D *cursor, const Coord3D *corners, Short *coords )
+{
+	coords[ 0 ] = cursor ? NetAllyViewCommandMsg::packCoord( cursor->x ) : NetAllyViewCommandMsg::NO_CURSOR;
+	coords[ 1 ] = cursor ? NetAllyViewCommandMsg::packCoord( cursor->y ) : 0;
+	for( Int c = 0; c < 4; ++c )
+	{
+		coords[ 2 + c * 2 ] = NetAllyViewCommandMsg::packCoord( corners[ c ].x );
+		coords[ 3 + c * 2 ] = NetAllyViewCommandMsg::packCoord( corners[ c ].y );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void AllyViews_note( Int slot, const Short *coords )
+{
+	if( slot < 0 || slot >= MAX_SLOTS )
+		return;
+	Heard &heard = s_heard[ slot ];
+	if( !heard.known )
+		DEBUG_LOG(( "ALLYVIEW first report from slot %d, cursor %d,%d\n", slot, coords[ 0 ], coords[ 1 ] ));
+	memcpy( heard.coords, coords, sizeof( heard.coords ) );
+	heard.heardMs = nowMs();
+	heard.known = TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+void AllyViews_update( void )
+{
+	for( Int slot = 0; slot < MAX_SLOTS; ++slot )
+		s_draw[ slot ].drawn = FALSE;
+
+	// TheNetwork is the whole test for "is this a game with other people in it"
+	if( !TheGlobalData->m_showAllyViews || TheNetwork == NULL || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame() )
+		return;
+
+	const Int mySlot = localSlot();
+	if( mySlot < 0 )
+		return;
+
+	sendLocal( mySlot );
+
+	const UnsignedInt now = nowMs();
+	for( Int slot = 0; slot < MAX_SLOTS; ++slot )
+	{
+		Heard &heard = s_heard[ slot ];
+		if( !heard.known || now - heard.heardMs > STALE_MS )
+			continue;
+
+		// decided here and not by the sender's mask: a machine made to send to everyone gets the same answer
+		Player *player = playerAtSlot( slot );
+		if( !slotIsAlly( slot, mySlot, player ) )
+		{
+			if( !heard.refusedLogged )
+				DEBUG_LOG(( "ALLYVIEW report from slot %d refused, not an ally of slot %d\n", slot, mySlot ));
+			heard.refusedLogged = TRUE;
+			continue;
+		}
+
+		AllyViewForDraw &draw = s_draw[ slot ];
+		draw.drawn = TRUE;
+		draw.hasCursor = heard.coords[ 0 ] != NetAllyViewCommandMsg::NO_CURSOR;
+		draw.cursor.x = heard.coords[ 0 ];
+		draw.cursor.y = heard.coords[ 1 ];
+		for( Int c = 0; c < 4; ++c )
+		{
+			draw.corners[ c ].x = heard.coords[ 2 + c * 2 ];
+			draw.corners[ c ].y = heard.coords[ 3 + c * 2 ];
+		}
+		draw.color = clientPlayerColor( player );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void AllyViews_reset( void )
+{
+	memset( s_heard, 0, sizeof( s_heard ) );
+	memset( s_draw, 0, sizeof( s_draw ) );
+	s_sentMs = 0;
+	s_loggedMask = 0;
+}
+
+//-------------------------------------------------------------------------------------------------
+const AllyViewForDraw &AllyViews_forDraw( Int slot )
+{
+	return s_draw[ slot ];
+}

@@ -22,6 +22,10 @@ Two slim lines hang at the top middle of the screen in your side's own tray stee
 
 Saves from before this change still load; the mode needs this build on every machine.
 
+## Your allies' cameras on the minimap
+
+In a LAN or online match each ally's screen shows on your minimap as a thin box in their player colour, the ground their camera is looking at, with a dot of the same colour where their mouse points. Your own box stays the thick gold one, so you still find yourself first. Ten updates a second, and an ally who alt-tabs or drops out goes from the map after three seconds. Only allies see it: the report goes to your allies alone, and a report from anyone who is not your ally is turned away on arrival, so a machine made to send to everyone draws on nobody's enemy minimap. Observers keep their own way of following a player. Ally Cameras under Options > Interface turns it off, and off means yours is not sent either. It carries nothing the match runs on, so replays and saves are untouched.
+
 ## Symmetric team maps
 
 The Random tab has a new map type, Symmetric, asked for by IAmWiwiwi on Discord. It builds the map for the teams seated in the room: 2v2, 3v3, 2v2v2, 3v3v3, 4v4v4, 2v2v2v2, anything from two to eight teams of up to four players, and a player on no team counts as a team of his own. Every team gets an equal slice of the map, and every slice is the same ground turned round the middle: the same hills, the same cliffs, the same woods, the same supplies and oil in the same places. Teammates build side by side inside their own slice, each with a supply dock, two oil derricks and a small pile of his own. Between two slices runs a rock ridge from the middle to the edge of the map, broken by one pass with a supply dock in it, so a team meets its neighbour through that pass or across the open middle, where every team has a derrick of its own on its side of the middle, two more piles and one supply dock everyone fights over. Change the teams or the seats and the map is made again to fit before the match starts. The seats are dealt so every team lands in its own slice.

@@ -189,6 +189,7 @@ public:
 
 	void sendChat(UnicodeString text, SlotMask playerMask);
 	void sendDisconnectChat(UnicodeString text);
+	void sendAllyView(const Short *coords, SlotMask playerMask);
 
 	void sendFile(AsciiString path, SlotMask playerMask, UnsignedShort commandID);
 	UnsignedShort sendFileAnnounce(AsciiString path, SlotMask playerMask);
@@ -2078,6 +2079,10 @@ void Network::sendChat(UnicodeString text, SlotMask playerMask) {
  */
 void Network::sendDisconnectChat(UnicodeString text) {
 	m_conMgr->sendDisconnectChat(text);
+}
+
+void Network::sendAllyView(const Short *coords, SlotMask playerMask) {
+	m_conMgr->sendAllyView(coords, playerMask);
 }
 
 // send a file.  woohoo.

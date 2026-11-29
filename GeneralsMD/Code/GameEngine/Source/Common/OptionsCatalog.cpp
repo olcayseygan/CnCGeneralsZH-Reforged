@@ -169,6 +169,7 @@ OPTION_BOOL_ACCESSORS( m_showNetBox )
 OPTION_INT_ACCESSORS( m_incomeReadout )
 OPTION_INT_ACCESSORS( m_minimapSize )
 OPTION_BOOL_ACCESSORS( m_showEmptyBuildingPips )
+OPTION_BOOL_ACCESSORS( m_showAllyViews )
 OPTION_BOOL_ACCESSORS( m_hitFlash )
 OPTION_BOOL_ACCESSORS( m_damageNumbers )
 OPTION_BOOL_ACCESSORS( m_idleWorkerCamera )
@@ -799,6 +800,13 @@ const OptionDef TheOptionCatalog[] =
 	{ "EmptyBuildingPips",				OPT_WND( "CheckEmptyBuildingPips" ), "GUI:EmptyBuildingPips",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_showEmptyBuildingPips, set_m_showEmptyBuildingPips },
+
+	// In a network game each ally's camera is a thin box of their colour on the minimap and their mouse
+	// a dot.  Off, neither end happens: nothing is sent and nothing is drawn, so a player who does not
+	// want to be watched turns it off on their own machine.  On by default at the owner's word.
+	{ "AllyViews",								OPT_WND( "CheckAllyViews" ), "GUI:AllyViews",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_m_showAllyViews, set_m_showAllyViews },
 
 	// A unit or building that takes damage lights up red for a blink, through the selection flash's
 	// envelope (Drawable::updateDrawable watches the body's last damage frame).  Off by default, as

@@ -228,6 +228,8 @@ NetCommandRef * NetPacket::ConstructNetCommandMsgFromRawData(UnsignedByte *data,
 				msg = readDisconnectScreenOffMessage(data, offset);
 			} else if (commandType == NETCOMMANDTYPE_FRAMERESENDREQUEST) {
 				msg = readFrameResendRequestMessage(data, offset);
+			} else if (commandType == NETCOMMANDTYPE_ALLYVIEW) {
+				msg = readAllyViewMessage(data, offset);
 			}
 
 			// an unknown type reads nothing, and a short or lying body reads part of one
@@ -412,6 +414,8 @@ UnsignedInt NetPacket::GetBufferSizeNeededForCommand(NetCommandMsg *msg) {
 			return GetDisconnectScreenOffCommandSize(msg);
 		case NETCOMMANDTYPE_FRAMERESENDREQUEST:
 			return GetFrameResendRequestCommandSize(msg);
+		case NETCOMMANDTYPE_ALLYVIEW:
+			return GetAllyViewCommandSize(msg);
 		default:
 			DEBUG_CRASH(("Unknown NETCOMMANDTYPE %d", msg->getNetCommandType()));
 			break;
@@ -863,6 +867,19 @@ UnsignedInt NetPacket::GetFrameResendRequestCommandSize(NetCommandMsg *msg) {
 	return msglen;
 }
 
+UnsignedInt NetPacket::GetAllyViewCommandSize(NetCommandMsg *msg) {
+	UnsignedInt msglen = 0;
+	msglen += sizeof(UnsignedByte) + sizeof(UnsignedByte);	// 'T' and command type
+	msglen += sizeof(UnsignedByte) + sizeof(UnsignedByte);	// 'P' and player ID
+	msglen += sizeof(UnsignedByte) + sizeof(UnsignedShort); // 'C' and command ID
+	msglen += sizeof(UnsignedByte) + sizeof(SlotMask);	// 'R' and relay
+
+	++msglen; // 'D'
+	msglen += sizeof(Short) * NetAllyViewCommandMsg::COORD_COUNT; // the cursor and the camera's four corners
+
+	return msglen;
+}
+
 // this function assumes that buffer is already the correct size.
 void NetPacket::FillBufferWithCommand(UnsignedByte *buffer, NetCommandRef *ref) {
 	NetCommandMsg *msg = ref->getCommand();
@@ -947,6 +964,9 @@ void NetPacket::FillBufferWithCommand(UnsignedByte *buffer, NetCommandRef *ref) 
 			break;
 		case NETCOMMANDTYPE_FRAMERESENDREQUEST:
 			FillBufferWithFrameResendRequestMessage(buffer, ref);
+			break;
+		case NETCOMMANDTYPE_ALLYVIEW:
+			FillBufferWithAllyViewMessage(buffer, ref);
 			break;
 		default:
 			DEBUG_CRASH(("Unknown NETCOMMANDTYPE %d", msg->getNetCommandType()));
@@ -2039,6 +2059,41 @@ void NetPacket::FillBufferWithFrameResendRequestMessage(UnsignedByte *buffer, Ne
 	offset += sizeof(frameToResend);
 }
 
+void NetPacket::FillBufferWithAllyViewMessage(UnsignedByte *buffer, NetCommandRef *msg) {
+	NetAllyViewCommandMsg *cmdMsg = (NetAllyViewCommandMsg *)(msg->getCommand());
+	UnsignedInt offset = 0;
+
+	buffer[offset] = 'T';
+	++offset;
+	buffer[offset] = cmdMsg->getNetCommandType();
+	offset += sizeof(UnsignedByte);
+
+	buffer[offset] = 'R';
+	++offset;
+	SlotMask newRelay = msg->getRelay();
+	memcpy(buffer + offset, &newRelay, sizeof(SlotMask));
+	offset += sizeof(SlotMask);
+
+	buffer[offset] = 'P';
+	++offset;
+	buffer[offset] = cmdMsg->getPlayerID();
+	offset += sizeof(UnsignedByte);
+
+	buffer[offset] = 'C';
+	++offset;
+	UnsignedShort newID = cmdMsg->getID();
+	memcpy(buffer + offset, &newID, sizeof(newID));
+	offset += sizeof(newID);
+
+	buffer[offset] = 'D';
+	++offset;
+	for (Int c = 0; c < NetAllyViewCommandMsg::COORD_COUNT; ++c) {
+		Short value = cmdMsg->getCoord(c);
+		memcpy(buffer + offset, &value, sizeof(value));
+		offset += sizeof(value);
+	}
+}
+
 
 /**
  * Constructor
@@ -2180,6 +2235,8 @@ Bool NetPacket::addCommand(NetCommandRef *msg) {
 			return addDisconnectScreenOffCommand(msg);
 		case NETCOMMANDTYPE_FRAMERESENDREQUEST:
 			return addFrameResendRequestCommand(msg);
+		case NETCOMMANDTYPE_ALLYVIEW:
+			return addAllyViewCommand(msg);
 		default:
 			DEBUG_CRASH(("Unknown NETCOMMANDTYPE %d", cmdMsg->getNetCommandType()));
 			break;
@@ -2302,6 +2359,100 @@ Bool NetPacket::isRoomForFrameResendRequestMessage(NetCommandRef *msg) {
 
 	++len; // for 'D'
 	len += sizeof(UnsignedInt); // for the frame to be resent
+	if ((len + m_packetLen) > MAX_PACKET_SIZE) {
+		return FALSE;
+	}
+	return TRUE;
+}
+
+/**
+ * Add an ally's cursor and camera to the packet.  No execution frame goes with it: nothing waits for
+ * this command, it is drawn the moment it lands and replaced by the next one.
+ */
+Bool NetPacket::addAllyViewCommand(NetCommandRef *msg) {
+	Bool needNewCommandID = FALSE;
+	if (!isRoomForAllyViewMessage(msg)) {
+		return FALSE;
+	}
+	NetAllyViewCommandMsg *cmdMsg = (NetAllyViewCommandMsg *)(msg->getCommand());
+
+	if (m_lastCommandType != cmdMsg->getNetCommandType()) {
+		m_packet[m_packetLen] = 'T';
+		++m_packetLen;
+		m_packet[m_packetLen] = cmdMsg->getNetCommandType();
+		m_packetLen += sizeof(UnsignedByte);
+
+		m_lastCommandType = cmdMsg->getNetCommandType();
+	}
+
+	if (m_lastRelay != msg->getRelay()) {
+		m_packet[m_packetLen] = 'R';
+		++m_packetLen;
+		SlotMask newRelay = msg->getRelay();
+		memcpy(m_packet + m_packetLen, &newRelay, sizeof(SlotMask));
+		m_packetLen += sizeof(SlotMask);
+
+		m_lastRelay = newRelay;
+	}
+
+	if (m_lastPlayerID != cmdMsg->getPlayerID()) {
+		m_packet[m_packetLen] = 'P';
+		++m_packetLen;
+		m_packet[m_packetLen] = cmdMsg->getPlayerID();
+		m_packetLen += sizeof(UnsignedByte);
+
+		m_lastPlayerID = cmdMsg->getPlayerID();
+		needNewCommandID = TRUE;
+	}
+
+	if (((m_lastCommandID + 1) != (UnsignedShort)(cmdMsg->getID())) || (needNewCommandID == TRUE)) {
+		m_packet[m_packetLen] = 'C';
+		++m_packetLen;
+		UnsignedShort newID = cmdMsg->getID();
+		memcpy(m_packet + m_packetLen, &newID, sizeof(UnsignedShort));
+		m_packetLen += sizeof(UnsignedShort);
+	}
+	m_lastCommandID = cmdMsg->getID();
+
+	m_packet[m_packetLen] = 'D';
+	++m_packetLen;
+	for (Int c = 0; c < NetAllyViewCommandMsg::COORD_COUNT; ++c) {
+		Short value = cmdMsg->getCoord(c);
+		memcpy(m_packet + m_packetLen, &value, sizeof(value));
+		m_packetLen += sizeof(value);
+	}
+
+	++m_numCommands;
+	if (m_lastCommand != NULL) {
+		m_lastCommand->deleteInstance();
+		m_lastCommand = NULL;
+	}
+	m_lastCommand = NEW_NETCOMMANDREF(msg->getCommand());
+	m_lastCommand->setRelay(msg->getRelay());
+
+	return TRUE;
+}
+
+Bool NetPacket::isRoomForAllyViewMessage(NetCommandRef *msg) {
+	Int len = 0;
+	Bool needNewCommandID = FALSE;
+	NetAllyViewCommandMsg *cmdMsg = (NetAllyViewCommandMsg *)(msg->getCommand());
+	if (m_lastCommandType != cmdMsg->getNetCommandType()) {
+		len += sizeof(UnsignedByte) + sizeof(UnsignedByte);
+	}
+	if (m_lastRelay != msg->getRelay()) {
+		len += sizeof(UnsignedByte) + sizeof(SlotMask);
+	}
+	if (m_lastPlayerID != cmdMsg->getPlayerID()) {
+		len += sizeof(UnsignedByte) + sizeof(UnsignedByte);
+		needNewCommandID = TRUE;
+	}
+	if (((m_lastCommandID + 1) != (UnsignedShort)(cmdMsg->getID())) || (needNewCommandID == TRUE)) {
+		len += sizeof(UnsignedShort) + sizeof(UnsignedByte);
+	}
+
+	++len; // for 'D'
+	len += sizeof(Short) * NetAllyViewCommandMsg::COORD_COUNT;
 	if ((len + m_packetLen) > MAX_PACKET_SIZE) {
 		return FALSE;
 	}
@@ -5240,6 +5391,9 @@ NetCommandList * NetPacket::getCommandList() {
 				DEBUG_LOG(("read frame resend request message from player %d\n", playerID));
 				msg = readFrameResendRequestMessage(m_packet, i);
 				break;
+			case NETCOMMANDTYPE_ALLYVIEW:
+				msg = readAllyViewMessage(m_packet, i);
+				break;
 			}
 
 			if (msg == NULL) {
@@ -5943,6 +6097,18 @@ NetCommandMsg * NetPacket::readFrameResendRequestMessage(UnsignedByte *data, Int
 	UnsignedInt frameToResend = 0;
 	readBytes(&frameToResend, data, i, sizeof(frameToResend));
 	msg->setFrameToResend(frameToResend);
+
+	return msg;
+}
+
+NetCommandMsg * NetPacket::readAllyViewMessage(UnsignedByte *data, Int &i) {
+	NetAllyViewCommandMsg *msg = newInstance(NetAllyViewCommandMsg);
+
+	for (Int c = 0; c < NetAllyViewCommandMsg::COORD_COUNT; ++c) {
+		Short value = 0;
+		readBytes(&value, data, i, sizeof(value));
+		msg->setCoord(c, value);
+	}
 
 	return msg;
 }

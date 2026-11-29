@@ -69,6 +69,7 @@ public:
 	void parseUserList(const GameInfo *game);
 	void sendChat(UnicodeString text, SlotMask playerMask, UnsignedInt executionFrame);
 	void sendDisconnectChat(UnicodeString text);
+	void sendAllyView(const Short *coords, SlotMask playerMask);		///< the local cursor and camera to the players in the mask, unacked
 	void sendLocalCommand(NetCommandMsg *msg, SlotMask relay = SLOTMASK_ALL) { sendLocalCommandDirect(msg, relay); }	///< Every command goes straight to each player now; see sendLocalCommandDirect.
 	void sendLocalCommandDirect(NetCommandMsg *msg, SlotMask relay);		///< Send command straight to each player in the relay, and file it locally when our bit is set.
 	void sendLocalGameMessage(GameMessage *msg, UnsignedInt frame);
@@ -204,6 +205,7 @@ private:
 	void processTimeOutGameStart( NetCommandMsg *msg );
 	void processWrapper(NetCommandRef *ref);
 	void processFrameResendRequest(NetFrameResendRequestCommandMsg *msg);
+	void processAllyView(NetAllyViewCommandMsg *msg);
 	void processRejoinRequest(NetCommandMsg *msg);
 	void processRejoinAccept(NetCommandMsg *msg);
 	void processRejoinRoom(NetCommandMsg *msg);

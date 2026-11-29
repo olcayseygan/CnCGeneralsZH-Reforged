@@ -160,6 +160,7 @@ static int GetSystemMetrics( int which )
 #include "GameNetwork/NAT.h"
 #include "GameClient/MapUtil.h"
 #include "GameNetwork/NetPacket.h"
+#include "GameClient/AllyViews.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/StagingRoomGameInfo.h"
@@ -9887,6 +9888,95 @@ TEST(run_ahead_metrics_carry_the_jitter_across_the_wire)
 	list->deleteInstance();
 	packet->deleteInstance();
 	ref->deleteInstance();
+}
+
+/* An ally's cursor and camera corners are ten shorts on a command of their own, and the packet writer,
+	 the single-command buffer writer and the reader are three hand-written walks over the same bytes.
+	 What goes in comes out, on the right slot, and the buffer writer stays inside its advertised size. */
+TEST(an_ally_view_survives_the_round_trip_through_a_packet)
+{
+	const Short sent[ NetAllyViewCommandMsg::COORD_COUNT ] = { 1234, -678, 10, 20, 3000, 25, 3100, 2900, -40, 2950 };
+
+	NetAllyViewCommandMsg *view = newInstance( NetAllyViewCommandMsg );
+	for( Int c = 0; c < NetAllyViewCommandMsg::COORD_COUNT; ++c )
+		view->setCoord( c, sent[ c ] );
+	NetCommandRef *ref = wrapForSend( view, NETCOMMANDTYPE_ALLYVIEW );
+
+	Int advertised;
+	CHECK( bytesActuallyWritten( ref, &advertised ) <= advertised );
+
+	NetPacket *packet = newInstance( NetPacket );
+	packet->init();
+	CHECK( packet->addCommand( ref ) );
+
+	NetCommandList *list = packet->getCommandList();
+	NetCommandRef *first = list->getFirstMessage();
+	CHECK( first != NULL );
+	if( first != NULL )
+	{
+		CHECK_EQ( (Int)first->getCommand()->getNetCommandType(), (Int)NETCOMMANDTYPE_ALLYVIEW );
+		CHECK_EQ( (Int)first->getCommand()->getPlayerID(), 3 );
+		NetAllyViewCommandMsg *read = (NetAllyViewCommandMsg *)first->getCommand();
+		for( Int c = 0; c < NetAllyViewCommandMsg::COORD_COUNT; ++c )
+			CHECK_EQ( (Int)read->getCoord( c ), (Int)sent[ c ] );
+	}
+
+	list->deleteInstance();
+	packet->deleteInstance();
+	ref->deleteInstance();
+}
+
+/* Nothing about an ally view may reach the simulation: not acked, not resent, not held for a frame,
+	 so never in a replay.  The three predicates the network layer sorts commands by decide that. */
+TEST(an_ally_view_is_never_acked_resent_or_frame_synchronised)
+{
+	NetAllyViewCommandMsg *view = newInstance( NetAllyViewCommandMsg );
+	CHECK( !DoesCommandRequireACommandID( NETCOMMANDTYPE_ALLYVIEW ) );
+	CHECK( !IsCommandSynchronized( NETCOMMANDTYPE_ALLYVIEW ) );
+	CHECK( !CommandRequiresAck( view ) );
+	view->detach();
+}
+
+/* The packing: whole units (truncated), a far camera corner clamped to sixteen bits and never landing on the
+	 no-cursor mark, a cursor over no ground sent as that mark. */
+TEST(an_ally_view_packs_corners_clamped_and_a_missing_cursor_as_its_mark)
+{
+	Coord3D corners[ 4 ];
+	corners[ 0 ].set( 100.4f, 200.6f, 0.0f );
+	corners[ 1 ].set( 90000.0f, -5.0f, 0.0f );
+	corners[ 2 ].set( -90000.0f, 40000.0f, 0.0f );
+	corners[ 3 ].set( 0.0f, -32768.0f, 0.0f );
+	Coord3D cursor;
+	cursor.set( 512.0f, 768.0f, 33.0f );
+
+	Short coords[ NetAllyViewCommandMsg::COORD_COUNT ];
+	AllyViews_pack( &cursor, corners, coords );
+	CHECK_EQ( (Int)coords[ 0 ], 512 );
+	CHECK_EQ( (Int)coords[ 1 ], 768 );
+	CHECK_EQ( (Int)coords[ 2 ], 100 );
+	CHECK_EQ( (Int)coords[ 3 ], 200 );
+	CHECK_EQ( (Int)coords[ 4 ], 32767 );
+	CHECK_EQ( (Int)coords[ 6 ], -32767 );
+	CHECK_EQ( (Int)coords[ 7 ], 32767 );
+	CHECK_EQ( (Int)coords[ 9 ], -32767 );
+
+	AllyViews_pack( NULL, corners, coords );
+	CHECK_EQ( (Int)coords[ 0 ], (Int)NetAllyViewCommandMsg::NO_CURSOR );
+	CHECK_EQ( (Int)coords[ 2 ], 100 );
+}
+
+/* The receiver decides, never the sender's mask: only another seat, allied both ways.  An enemy, a
+	 neutral, a one-sided alliance, the local seat itself and a slot off the end are all refused. */
+TEST(an_ally_view_is_drawn_only_for_a_mutual_ally)
+{
+	CHECK( AllyViews_accepts( 1, 0, ALLIES, ALLIES ) );
+	CHECK( !AllyViews_accepts( 1, 0, ENEMIES, ENEMIES ) );
+	CHECK( !AllyViews_accepts( 1, 0, ALLIES, ENEMIES ) );
+	CHECK( !AllyViews_accepts( 1, 0, ENEMIES, ALLIES ) );
+	CHECK( !AllyViews_accepts( 1, 0, NEUTRAL, ALLIES ) );
+	CHECK( !AllyViews_accepts( 0, 0, ALLIES, ALLIES ) );
+	CHECK( !AllyViews_accepts( -1, 0, ALLIES, ALLIES ) );
+	CHECK( !AllyViews_accepts( MAX_SLOTS, 0, ALLIES, ALLIES ) );
 }
 
 /* The size of nothing is nothing.  This one hands back a byte count, but its guard against a null

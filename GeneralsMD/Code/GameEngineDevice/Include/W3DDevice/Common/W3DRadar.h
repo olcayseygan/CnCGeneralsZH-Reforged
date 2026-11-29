@@ -93,6 +93,7 @@ protected:
 	void collectLandmarks( void );								///< copy the scouted supply sources and tech buildings into m_cachedLandmarks
 	void uploadShroud( void );										///< the cache's changed cells into the shroud texture, smoothed
 	void drawViewBox( Int pixelX, Int pixelY, Int width, Int height );  ///< draw view box
+	void drawAllyViews( Int pixelX, Int pixelY, Int width, Int height );	///< each ally's camera box and cursor, in their colour (AllyViews.h)
 	void drawBoxLines( const ICoord2D *corners, const IRegion2D *picture );	///< a view box's lines through its four corners in pixels
 	void buildTerrainTexture( TerrainLogic *terrain );	 ///< create the terrain texture of the radar
 	void drawIcons( Int pixelX, Int pixelY, Int width, Int height );	///< draw all of the radar icons

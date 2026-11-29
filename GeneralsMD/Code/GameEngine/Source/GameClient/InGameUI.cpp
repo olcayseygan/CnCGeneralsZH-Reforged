@@ -65,6 +65,7 @@
 #include "Common/SpecialPower.h"
 #include "Common/OptionsCatalog.h"
 
+#include "GameClient/AllyViews.h"
 #include "GameClient/Anim2D.h"
 #include "GameClient/CommandXlat.h"
 #include "GameClient/ControlBar.h"
@@ -3527,6 +3528,9 @@ void InGameUI::update( void )
 
 	updateReplaySeek();
 
+	// this machine's cursor and camera to the allies, and theirs made ready for the minimap
+	AllyViews_update();
+
 	// the wheeled radius belongs to the guard it was wheeled for; a shift-kept key keeps it
 	if( !m_guardArmed )
 		m_guardRadiusScale = 1.0f;
@@ -3927,6 +3931,8 @@ void InGameUI::reset( void )
 {
 	// the watcher's console leaves the bar's windows down; the next match's seat may play
 	restoreConsoleWindows();
+
+	AllyViews_reset();
 
 	for( Int i = 0; i < MAX_MOVE_HINTS; i++ )
 	{

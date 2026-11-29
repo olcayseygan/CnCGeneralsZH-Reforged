@@ -530,6 +530,7 @@ public:
 	Int m_incomeReadout;				///< "IncomeReadout": INCOME_READOUT_OFF, _PER_SECOND or _PER_MINUTE beside the bar's money (InGameUI::update); client only
 	Int m_minimapSize;					///< percent of its own size the radar is drawn at, growing up from the bar's corner (ControlBar::fitRadarToMap); 100 = as the bar has it
 	Bool m_showEmptyBuildingPips;		///< the row of empty slots over a building nobody is in
+	Bool m_showAllyViews;					///< network games: send this cursor and camera to allies and draw theirs on the minimap (AllyViews.cpp); client only
 	Bool m_hitFlash;					///< a struck unit or building lights up for a blink (Drawable::updateDrawable); client only, logic never reads it
 	Bool m_damageNumbers;			///< the damage a hit did rises over the unit as a red figure (Drawable::updateDrawable); client only, logic never reads it
 	Bool m_idleWorkerCamera;		///< the idle worker key and buttons centre the camera on the worker on every layout (InGameUI::selectNextIdleWorker); client only

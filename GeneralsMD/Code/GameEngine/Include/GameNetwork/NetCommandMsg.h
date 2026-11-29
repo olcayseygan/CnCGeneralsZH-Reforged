@@ -525,6 +525,32 @@ public:
 	void setFrameToResend(UnsignedInt frame);
 	
 protected:
-	UnsignedInt m_frameToResend;	
+	UnsignedInt m_frameToResend;
+};
+
+//-----------------------------------------------------------------------------
+/**
+ * Where one player's mouse points on the ground and the four ground corners of their camera, so the
+ * players allied with them can draw both on the minimap.  Whole world units in sixteen bits: a map is
+ * a few thousand units across and a minimap pixel is a dozen of them, so nothing is lost that shows.
+ * The cursor's x is NO_CURSOR while the mouse is over no ground.
+ */
+class NetAllyViewCommandMsg : public NetCommandMsg
+{
+	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(NetAllyViewCommandMsg, "NetAllyViewCommandMsg")
+public:
+	enum { COORD_COUNT = 10 };			///< cursor x, y, then the camera's corners as x, y pairs: upper left, upper right, lower right, lower left
+	static const Short NO_CURSOR = -32768;
+
+	NetAllyViewCommandMsg();
+
+	Short getCoord( Int i ) const { return m_coords[ i ]; }
+	void setCoord( Int i, Short value ) { m_coords[ i ] = value; }
+
+	/// a world coordinate to the wire, clamped to what sixteen bits hold and clear of NO_CURSOR
+	static Short packCoord( Real world );
+
+protected:
+	Short m_coords[ COORD_COUNT ];
 };
 #endif

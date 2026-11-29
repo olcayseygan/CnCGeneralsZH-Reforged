@@ -82,6 +82,10 @@ public:
 	virtual void sendChat(UnicodeString text, SlotMask playerMask) = 0;		///< Send a chat line using the normal system; playerMask is slots (slotBit)
 	virtual void sendDisconnectChat(UnicodeString text) = 0;					///< Send a chat line using the disconnect manager.
 
+	/// The local cursor and camera footprint (NetAllyViewCommandMsg's coordinates) to the players in the
+	/// mask.  Unacked and unresent: a lost one is replaced by the next.
+	virtual void sendAllyView(const Short *coords, SlotMask playerMask) = 0;
+
 	virtual void sendFile(AsciiString path, SlotMask playerMask, UnsignedShort commandID) = 0;
 	virtual UnsignedShort sendFileAnnounce(AsciiString path, SlotMask playerMask) = 0;
 	virtual Int getFileTransferProgress(Int playerID, AsciiString path) = 0;

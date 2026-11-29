@@ -212,6 +212,10 @@ enum NetCommandType {
 	NETCOMMANDTYPE_REJOINROOM,					///< from the packet router to that seat as the room takes it back: the frame, and the seats playing then (payload)
 	NETCOMMANDTYPE_REJOINLOG,						///< from the seat the log was asked of to the seat coming back: its replay up to the frame the room stands on
 
+	// Where an ally's mouse points and the ground their camera shows, for the minimap.  Carries no game
+	// state, takes no command id, is never acked, resent or recorded: a lost one is replaced 100 ms later.
+	NETCOMMANDTYPE_ALLYVIEW,
+
 	// Disconnect menu command section.
 	NETCOMMANDTYPE_DISCONNECTSTART,
 	NETCOMMANDTYPE_DISCONNECTKEEPALIVE,

@@ -15707,6 +15707,14 @@ TOOLTIP:NetBox
 "Sağ üst köşedeki kutu: maç saati, kare hızları ve bağlantı. Kapalıyken süper silah sayaçları köşeye çıkar."
 END
 
+GUI:AllyViews
+"Müttefik Kamera"
+END
+
+TOOLTIP:AllyViews
+"Müttefiklerin kamerası ve faresi mini haritada kendi renginde. Kapalıyken seninki gönderilmez."
+END
+
 GUI:IncomeReadout
 "Gelir"
 END
@@ -23831,6 +23839,10 @@ END
 
 OPTIONTIP:NetBox
 "Sağ üstte maç saati ve kare hızını gösteren kutu. Kapalıyken süper silah sayaçları köşeye çıkar."
+END
+
+OPTIONTIP:AllyViews
+"Müttefiklerinin kameraları mini haritada kendi renklerinde ince çerçeveler, fareleri noktalar olarak görünür. Kapalıyken seninki de gönderilmez."
 END
 
 OPTIONTIP:IncomeReadout

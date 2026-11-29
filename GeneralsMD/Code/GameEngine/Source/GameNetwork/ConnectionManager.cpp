@@ -66,6 +66,7 @@
 #include "GameLogic/VictoryConditions.h"
 #include "GameClient/DisconnectMenu.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/AllyViews.h"
 #include "Platform/StrdupAsWindows.h"
 
 #ifdef _INTERNAL
@@ -1165,6 +1166,12 @@ Bool ConnectionManager::processNetCommand(NetCommandRef *ref) {
 	if (msg->getNetCommandType() == NETCOMMANDTYPE_CHAT) {
 		processChat((NetChatCommandMsg *)msg);
 		return FALSE;
+	}
+
+	// drawn on arrival and never relayed: every command goes straight to each player
+	if (msg->getNetCommandType() == NETCOMMANDTYPE_ALLYVIEW) {
+		processAllyView((NetAllyViewCommandMsg *)msg);
+		return TRUE;
 	}
 
 	if (msg->getNetCommandType() == NETCOMMANDTYPE_FILE) {
@@ -2753,6 +2760,35 @@ void ConnectionManager::sendChat(UnicodeString text, SlotMask playerMask, Unsign
 	processChat(msg);
 
 	msg->detach();
+}
+
+/**
+ * The local cursor and camera to the players in the mask.  Nothing acks this and nothing resends it:
+ * a lost one is replaced by the next a tenth of a second later.  The caller builds the mask from the
+ * local player's own alliances, so an enemy is never sent one; the receiver checks again.
+ */
+void ConnectionManager::sendAllyView(const Short *coords, SlotMask playerMask)
+{
+	NetAllyViewCommandMsg *msg = newInstance(NetAllyViewCommandMsg);
+	for (Int c = 0; c < NetAllyViewCommandMsg::COORD_COUNT; ++c) {
+		msg->setCoord(c, coords[c]);
+	}
+	msg->setPlayerID(m_localSlot);
+	msg->setID(0);
+	msg->setExecutionFrame(0);
+
+	sendLocalCommand(msg, playerMask & allSlotsBut(m_localSlot));
+
+	msg->detach();
+}
+
+void ConnectionManager::processAllyView(NetAllyViewCommandMsg *msg)
+{
+	Short coords[NetAllyViewCommandMsg::COORD_COUNT];
+	for (Int c = 0; c < NetAllyViewCommandMsg::COORD_COUNT; ++c) {
+		coords[c] = msg->getCoord(c);
+	}
+	AllyViews_note(msg->getPlayerID(), coords);
 }
 
 void ConnectionManager::sendDisconnectChat(UnicodeString text) {

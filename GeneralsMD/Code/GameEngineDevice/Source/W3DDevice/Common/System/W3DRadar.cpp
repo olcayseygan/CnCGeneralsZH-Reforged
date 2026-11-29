@@ -49,8 +49,10 @@
 
 #include <algorithm>
 
+#include "GameClient/AllyViews.h"
 #include "GameClient/Color.h"
 #include "GameClient/Drawable.h"
+#include "GameNetwork/NetworkDefs.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/Display.h"
 #include "GameClient/GameClient.h"
@@ -709,6 +711,80 @@ static Int clipPolygonToRect( Real *x, Real *y, Int count, Real loX, Real loY, R
 		count = out;
 	}
 	return count;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Each ally's camera as a thin outline of their colour, the ground their screen shows, and their
+	* mouse as a dot of it with a dark rim.  Thinner than this player's own box, which stays the one
+	* that reads first.  Reads only AllyViews' copies, made at the client update outside this window. */
+//-------------------------------------------------------------------------------------------------
+void W3DRadar::drawAllyViews( Int pixelX, Int pixelY, Int width, Int height )
+{
+	IRegion2D clip;
+	clip.lo.x = pixelX;
+	clip.lo.y = pixelY;
+	clip.hi.x = pixelX + width;
+	clip.hi.y = pixelY + height;
+
+	// opaque, and the corners filled square, for drawBoxLines' reasons: translucent ends blend twice
+	const Color keylineColor = GameMakeColor( 10, 10, 6, 255 );
+	const Int keyline = 3, core = 1;
+	const Int dot = max( 3, REAL_TO_INT_FLOOR( max( width, height ) / 70.0f ) );
+
+	for( Int slot = 0; slot < MAX_SLOTS; ++slot )
+	{
+		const AllyViewForDraw &view = AllyViews_forDraw( slot );
+		if( !view.drawn )
+			continue;
+		const Color color = ( view.color & 0x00FFFFFF ) | 0xFF000000;
+
+		Real x[ BOX_CLIP_MAX ], y[ BOX_CLIP_MAX ];
+		for( Int corner = 0; corner < 4; ++corner )
+		{
+			Coord3D world;
+			world.set( view.corners[ corner ].x, view.corners[ corner ].y, 0.0f );
+			ICoord2D pixel;
+			worldToPixel( &world, &pixel );
+			x[ corner ] = INT_TO_REAL( pixel.x );
+			y[ corner ] = INT_TO_REAL( pixel.y );
+		}
+		// cut to the picture brought in by half the keyline, and an odd width nudged a pixel on, as
+		// drawBoxLines measured on both devices, so nothing spills onto the frame
+		const Int count = clipPolygonToRect( x, y, 4,
+			INT_TO_REAL( clip.lo.x + keyline / 2 ), INT_TO_REAL( clip.lo.y + keyline / 2 ),
+			INT_TO_REAL( clip.hi.x - ( keyline - keyline / 2 ) ), INT_TO_REAL( clip.hi.y - ( keyline - keyline / 2 ) ) );
+		ICoord2D at[ BOX_CLIP_MAX ];
+		for( Int i = 0; i < count; ++i )
+		{
+			at[ i ].x = REAL_TO_INT_FLOOR( x[ i ] + 0.5f );
+			at[ i ].y = REAL_TO_INT_FLOOR( y[ i ] + 0.5f );
+		}
+		for( Int pass = 0; pass < 2 && count >= 2; ++pass )
+		{
+			const Int w = pass == 0 ? keyline : core;
+			const Color colour = pass == 0 ? keylineColor : color;
+			const Int nudge = w & 1;
+			for( Int i = 0; i < count; ++i )
+			{
+				const ICoord2D &from = at[ i ];
+				const ICoord2D &to = at[ ( i + 1 ) % count ];
+				if( from.x != to.x || from.y != to.y )
+					TheDisplay->drawLine( from.x + nudge, from.y + nudge, to.x + nudge, to.y + nudge, (Real)w, colour );
+			}
+			for( Int i = 0; i < count; ++i )
+				fillClipped( clip, at[ i ].x - w / 2, at[ i ].y - w / 2, w, colour );
+		}
+
+		if( view.hasCursor )
+		{
+			Coord3D world;
+			world.set( view.cursor.x, view.cursor.y, 0.0f );
+			ICoord2D pixel;
+			worldToPixel( &world, &pixel );
+			fillClipped( clip, pixel.x - ( dot + 2 ) / 2, pixel.y - ( dot + 2 ) / 2, dot + 2, GameMakeColor( 10, 10, 6, 255 ) );
+			fillClipped( clip, pixel.x - dot / 2, pixel.y - dot / 2, dot, color );
+		}
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2392,6 +2468,9 @@ void W3DRadar::draw( Int pixelX, Int pixelY, Int width, Int height )
 
 	// draw any radar events
 	drawEvents( ul.x, ul.y, scaledWidth, scaledHeight );
+
+	// the allies' cameras and cursors, under this player's own box
+	drawAllyViews( ul.x, ul.y, scaledWidth, scaledHeight );
 
 	// The box used to be rebuilt only when the zoom or the angle had changed, so panning the
 	// camera left it where it was until you happened to zoom or turn.  The view tells us now,

@@ -1066,3 +1066,28 @@ UnsignedInt NetFrameResendRequestCommandMsg::getFrameToResend() {
 void NetFrameResendRequestCommandMsg::setFrameToResend(UnsignedInt frame) {
 	m_frameToResend = frame;
 }
+
+//-------------------------
+// NetAllyViewCommandMsg
+//-------------------------
+NetAllyViewCommandMsg::NetAllyViewCommandMsg() : NetCommandMsg() {
+	m_commandType = NETCOMMANDTYPE_ALLYVIEW;
+	for (Int i = 0; i < COORD_COUNT; ++i) {
+		m_coords[i] = 0;
+	}
+	m_coords[0] = NO_CURSOR;
+}
+
+NetAllyViewCommandMsg::~NetAllyViewCommandMsg() {
+}
+
+Short NetAllyViewCommandMsg::packCoord(Real world) {
+	// a far corner of a flat camera can lie well past the map; the minimap clips it anyway
+	if (world > 32767.0f) {
+		return 32767;
+	}
+	if (world < -32767.0f) {
+		return -32767;
+	}
+	return (Short)REAL_TO_INT(world);
+}

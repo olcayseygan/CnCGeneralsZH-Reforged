@@ -162,8 +162,8 @@ protected:
 
 
 public:
-		// Built from TSCloudMed (CloudShadowBake.h): REPEAT retail tiles wide, scattered so the
-		// tile does not show from the highest camera; under Classic one retail tile, as EA had it.
+		// Large cloud bodies made by CloudShadowBake::bodies over TILES retail tiles, tinted by
+		// TSCloudMed; under Classic one retail tile, as EA had it.
 		CloudMapTerrainTextureClass( MipCountType mipLevelCount = MIP_LEVELS_ALL );
 
 		// just use default destructor. ~TerrainTextureClass(void);

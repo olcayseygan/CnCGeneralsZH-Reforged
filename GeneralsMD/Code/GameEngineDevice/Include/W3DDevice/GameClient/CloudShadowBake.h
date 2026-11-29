@@ -17,22 +17,17 @@
 */
 // Modified 2026 by Olcay Seygan for Zero Hour Reforged; see the git history.
 
-// CloudShadowBake.h: the cloud shadow's texture, made larger than EA's so its repeat cannot be seen.
+// CloudShadowBake.h: the cloud shadow's texture, large cloud bodies instead of EA's small blobs.
 //
-// EA's TSCloudMed is 128 texels laid over 315 world units, and pulled out to the camera's ceiling
-// the ground shows it as a grid. scatter() builds a texture REPEAT times wider out of the same
-// texels: copies of the retail tile at a random whole texel offset, mirrored or not on either axis,
-// one copy round each point of a jittered grid one tile apart, each running into its
-// neighbours over a seam. Away from a seam a copy is EA's texels, so up close the clouds have the
-// shapes the game always had. A seam is summed the variance-keeping way
-// (mean + sum w(x - mean) / sqrt(sum w^2)), so it is neither paler nor flatter than a copy.
-//
-// Copies alone left the far view an even speckle with nothing larger than a tile, so cover() lays a
-// slow noise over the whole texture: the shade is thinned to under half where the cover opens and
-// kept where it is full, masses and gaps two to four tiles wide, and then scaled back so the sum of
-// the shade is what EA's tile gives. The ground is as dark on average; inside a mass a texel is EA's
-// shade about a sixth darker (the shade's 95th percentile 85 against the retail tile's 73), and in
-// a gap under half of it.
+// EA's TSCloudMed is 128 texels laid over 315 world units, blobs a few dozen units across, and
+// however it was laid out (a grid, then scattered copies of it) the ground read as the same small
+// clouds. bodies() makes the shape itself: a soft fractal value noise on a torus, SIDE texels laid
+// over TILES retail tiles (5040 world units, wider than any view), whose largest octave is five
+// cells of about a thousand units. Where the noise is low the ground is clear, where it is high a
+// body's full shade, and between them a smooth ramp, so a body is a few hundred to a thousand
+// units across with a ragged, soft edge from the finer octaves. Only the colour comes from EA's
+// file: a body's core is the retail tile's 99th percentile shade, channel by channel, so the
+// shadow has the tint and the darkness the game always had, and nothing of EA's texels is laid out.
 //
 // Everything is integer arithmetic on a fixed seed, so every machine and every compiler bakes the
 // same bytes; the DXT1 decode is here for the same reason (D3DX's and PosixImageOps' would each
@@ -49,14 +44,16 @@
 
 namespace CloudShadowBake {
 
-// How many retail tiles wide the baked texture is: 8 is 2520 world units, wider than the ground
-// the highest camera shows in one frame.
-enum { REPEAT = 8 };
+// The texture's side in texels and how many retail tiles it is laid over: a texel is about five
+// world units, which a shadow this soft does not need finer, and it repeats every 5040.
+enum { SIDE = 1024, TILES = 16 };
 
-// How wide, in texels, the band is where two copies run into each other: 40 is about 100 world units,
-// wide enough that a cloud edge runs on across it instead of stopping short, narrow enough that most
-// of the ground is one copy alone.
-enum { SEAM = 40 };
+// The noise between COVER_FROM and COVER_FULL, as percentiles of its own spread, ramps from clear
+// ground to a body's full shade: about a third of the ground is a body, a third clear.
+enum { COVER_FROM = 36, COVER_FULL = 90 };
+
+// The retail tile's shade (255 less the texel) at this percentile is a body's core.
+enum { PEAK = 99 };
 
 // Mip 0 of a DXT1 .dds, as B, G, R, A bytes a pixel, rows top down. False for anything else.
 inline bool decodeDXT1(const unsigned char *file, size_t size, int &width, int &height,
@@ -129,20 +126,7 @@ inline unsigned hash(unsigned a, unsigned b, unsigned c)
 	return h;
 }
 
-inline unsigned long long isqrt(unsigned long long n)
-{
-	unsigned long long root = 0, bit = 1ull << 62;
-	while (bit > n) bit >>= 2;
-	while (bit != 0)
-	{
-		if (n >= root + bit) { n -= root + bit; root = (root >> 1) + bit; }
-		else root >>= 1;
-		bit >>= 2;
-	}
-	return root;
-}
-
-// The source tiled side by side, unchanged: Classic's texture, and the bake's fallback.
+// The source tiled side by side, unchanged: Classic's texture, and EA's.
 inline void tile(const unsigned char *source, int sourceWidth, int sourceHeight,
 	unsigned char *dest, int destSide, int destPitch)
 {
@@ -161,169 +145,95 @@ inline long long fade(long long f)
 	return (f * f * (3 * 65536 - 2 * f)) >> 32;
 }
 
-// Smooth value noise on a torus of `side` texels with `lattice` cells a side, in [0, 65535].
-inline long long latticeNoise(int x, int y, int side, int lattice, unsigned seed)
+// Smooth value noise on a torus of `side` texels with `cells` lattice cells a side, any count, in
+// [0, 65535].
+inline long long valueNoise(int x, int y, int side, int cells, unsigned seed)
 {
-	const int cell = side / lattice;
-	const int ix = x / cell, iy = y / cell;
-	const long long fx = fade((long long)(x % cell) * 65536 / cell);
-	const long long fy = fade((long long)(y % cell) * 65536 / cell);
-	const long long a = hash(ix % lattice, iy % lattice, seed) & 0xFFFF;
-	const long long b = hash((ix + 1) % lattice, iy % lattice, seed) & 0xFFFF;
-	const long long c = hash(ix % lattice, (iy + 1) % lattice, seed) & 0xFFFF;
-	const long long d = hash((ix + 1) % lattice, (iy + 1) % lattice, seed) & 0xFFFF;
+	const long long px = (long long)x * cells, py = (long long)y * cells;
+	const unsigned ix = (unsigned)(px / side), iy = (unsigned)(py / side);
+	const unsigned jx = (ix + 1) % (unsigned)cells, jy = (iy + 1) % (unsigned)cells;
+	const long long fx = fade((px % side) * 65536 / side);
+	const long long fy = fade((py % side) * 65536 / side);
+	const long long a = hash(ix, iy, seed) & 0xFFFF;
+	const long long b = hash(jx, iy, seed) & 0xFFFF;
+	const long long c = hash(ix, jy, seed) & 0xFFFF;
+	const long long d = hash(jx, jy, seed) & 0xFFFF;
 	const long long top = a + (((b - a) * fx) >> 16);
 	const long long bottom = c + (((d - c) * fx) >> 16);
 	return top + (((bottom - top) * fy) >> 16);
 }
 
-// The cloud cover over the whole texture: the shade (255 less the texel) is thinned to CLEAR of
-// itself where the cover is open and kept where it is full, by a smooth noise COVER cells across
-// the texture (a cell is two retail tiles, so the masses and the gaps run two to four tiles), and
-// then every channel's shade is scaled so its sum is what it was before: the ground is as dark on
-// average as under EA's tile, the masses a little darker than one retail tile to pay for the gaps.
-enum { COVER = 4 };
-enum { CLEAR = 29491 };				// 0.45 of the shade, in 16.16
-enum { COVER_LOW = 20000, COVER_HIGH = 34000 };	// the noise's open and full ends, of 65535
-
-inline void cover(unsigned char *dest, int side, int pitch, unsigned seed)
+// The octaves, cells across the texture, each weighted half the one before. Odd counts sharing no
+// factor, so no two octaves put a cell edge in the same place and one's grid hides under the next.
+enum { OCTAVES = 6 };
+inline int octaveCells(int octave)
 {
-	if (side < COVER * 2)
-		return;
-	std::vector<unsigned short> gain((size_t)side * side);
-	long long before[3] = { 0, 0, 0 }, after[3] = { 0, 0, 0 };
+	static const int cells[OCTAVES] = { 5, 11, 23, 47, 97, 199 };
+	return cells[octave];
+}
+
+// The value at `percent` of a histogram of `count` entries.
+inline int percentile(const std::vector<unsigned> &histogram, long long count, int percent)
+{
+	const long long want = count * percent / 100;
+	long long seen = 0;
+	for (size_t i = 0; i < histogram.size(); ++i)
+	{
+		seen += histogram[i];
+		if (seen > want)
+			return (int)i;
+	}
+	return (int)histogram.size() - 1;
+}
+
+// The cloud bodies, side texels a side, wrapping at their edges, tinted by the source (a decoded
+// retail tile, B, G, R, A). pitch is in bytes.
+inline void bodies(const unsigned char *source, int sourceWidth, int sourceHeight,
+	unsigned char *dest, int side, int pitch, unsigned seed = 0x434C4F55u)
+{
+	int peak[3];
+	const long long sourceCount = (long long)sourceWidth * sourceHeight;
+	for (int ch = 0; ch < 3; ++ch)
+	{
+		std::vector<unsigned> histogram(256, 0);
+		for (long long i = 0; i < sourceCount; ++i)
+			++histogram[255 - source[i * 4 + ch]];
+		peak[ch] = percentile(histogram, sourceCount, PEAK);
+	}
+
+	std::vector<unsigned short> noise((size_t)side * side);
+	std::vector<unsigned> histogram(65536, 0);
 	for (int y = 0; y < side; ++y)
 		for (int x = 0; x < side; ++x)
 		{
-			const long long m = (2 * latticeNoise(x, y, side, COVER, seed + 11)
-				+ latticeNoise(x, y, side, COVER * 2, seed + 12)) / 3;
-			long long t = (m - COVER_LOW) * 65536 / (COVER_HIGH - COVER_LOW);
+			long long sum = 0, weights = 0;
+			for (int octave = 0; octave < OCTAVES; ++octave)
+			{
+				const long long weight = 32 >> octave;
+				sum += weight * valueNoise(x, y, side, octaveCells(octave), seed + octave);
+				weights += weight;
+			}
+			const unsigned short v = (unsigned short)(sum / weights);
+			noise[(size_t)y * side + x] = v;
+			++histogram[v];
+		}
+
+	const long long count = (long long)side * side;
+	const long long from = percentile(histogram, count, COVER_FROM);
+	long long full = percentile(histogram, count, COVER_FULL);
+	if (full <= from)
+		full = from + 1;
+	for (int y = 0; y < side; ++y)
+		for (int x = 0; x < side; ++x)
+		{
+			long long t = ((long long)noise[(size_t)y * side + x] - from) * 65536 / (full - from);
 			t = t < 0 ? 0 : (t > 65536 ? 65536 : t);
-			const long long g = CLEAR + (((65536 - CLEAR) * fade(t)) >> 16);	// up to 65536
-			gain[(size_t)y * side + x] = (unsigned short)(g >> 1);	// 15 bits, 32768 is one
-			const unsigned char *p = dest + (size_t)y * pitch + x * 4;
+			const long long density = fade(t);
+			unsigned char *to = dest + (size_t)y * pitch + x * 4;
 			for (int ch = 0; ch < 3; ++ch)
-			{
-				before[ch] += 255 - p[ch];
-				after[ch] += (long long)(255 - p[ch]) * (g >> 1);
-			}
+				to[ch] = (unsigned char)(255 - ((density * peak[ch] + 32768) >> 16));
+			to[3] = 255;
 		}
-
-	for (int ch = 0; ch < 3; ++ch)
-	{
-		// The scale that brings the thinned sum back to the whole, in 16.16 over the 15 bit gain.
-		const long long scale = after[ch] > 0 ? (before[ch] * 32768 * 65536 + after[ch] / 2) / after[ch] : 65536;
-		for (int y = 0; y < side; ++y)
-			for (int x = 0; x < side; ++x)
-			{
-				unsigned char *p = dest + (size_t)y * pitch + x * 4;
-				const long long shade = ((long long)(255 - p[ch]) * gain[(size_t)y * side + x] * scale + (1ll << 30)) >> 31;
-				p[ch] = (unsigned char)(shade > 255 ? 0 : 255 - shade);
-			}
-	}
-}
-
-// The scattered texture, destSide texels a side (a whole number of source tiles, power of two),
-// wrapping at its edges like the source. destPitch is in bytes.
-inline void scatter(const unsigned char *source, int sourceWidth, int sourceHeight,
-	unsigned char *dest, int destSide, int destPitch, unsigned seed = 0x434C4F55u)
-{
-	const int cell = sourceWidth > sourceHeight ? sourceWidth : sourceHeight;
-	const int cells = destSide / cell;
-	if (cells < 2)
-	{
-		tile(source, sourceWidth, sourceHeight, dest, destSide, destPitch);
-		return;
-	}
-
-	// The retail tile's own mean, per channel, which the copies are spread about.
-	long long mean[4] = { 0, 0, 0, 0 };
-	const long long count = (long long)sourceWidth * sourceHeight;
-	for (long long i = 0; i < count; ++i)
-		for (int ch = 0; ch < 4; ++ch)
-			mean[ch] += source[i * 4 + ch];
-	for (int ch = 0; ch < 4; ++ch)
-		mean[ch] = (mean[ch] + count / 2) / count;
-
-	// One copy a cell: its centre jittered by up to a quarter of a cell, where in the source it
-	// starts, and which of its four mirrorings it wears. EA's clouds are drawn stretched east to
-	// west, and quarter turns among them wove the ground into a basket.
-	struct Splat { int cx, cy, ox, oy, mirror; };
-	std::vector<Splat> splats((size_t)cells * cells);
-	for (int j = 0; j < cells; ++j)
-		for (int i = 0; i < cells; ++i)
-		{
-			Splat &s = splats[(size_t)j * cells + i];
-			s.cx = i * cell + cell / 2 + (int)(hash(i, j, seed) % (unsigned)(cell / 2 + 1)) - cell / 4;
-			s.cy = j * cell + cell / 2 + (int)(hash(i, j, seed + 1) % (unsigned)(cell / 2 + 1)) - cell / 4;
-			s.ox = (int)(hash(i, j, seed + 2) % (unsigned)sourceWidth);
-			s.oy = (int)(hash(i, j, seed + 3) % (unsigned)sourceHeight);
-			s.mirror = (int)(hash(i, j, seed + 4) & 3);
-		}
-
-	// Each texel belongs to its nearest copy and takes it alone, EA's texels exactly, except within
-	// a seam SEAM texels wide along the line halfway to the next copy, where the two run into each
-	// other: a copy's weight is how far inside the band (in squared texels) it falls of being the
-	// nearest. Two centres about a cell apart change their squared distances by two cells a texel
-	// across that line, so a band of SEAM cells is SEAM texels of seam. With the jitter the nearest centre is never further than
-	// 1.06 cells, so it is among the nine cells round the texel's own, and no copy further out is
-	// within the band.
-	const long long band = (long long)SEAM * cell;
-	const int half = destSide / 2;
-	for (int y = 0; y < destSide; ++y)
-		for (int x = 0; x < destSide; ++x)
-		{
-			const int ci = x / cell, cj = y / cell;
-			const Splat *copies[9];
-			int copyX[9], copyY[9];
-			long long distance2[9], nearest = -1;
-			for (int k = 0; k < 9; ++k)
-			{
-				const int di = k % 3 - 1, dj = k / 3 - 1;
-				const Splat &s = splats[(size_t)((cj + dj + cells) % cells) * cells + (ci + di + cells) % cells];
-				int dx = x - s.cx, dy = y - s.cy;
-				dx = ((dx + half) % destSide + destSide) % destSide - half;
-				dy = ((dy + half) % destSide + destSide) % destSide - half;
-				copies[k] = &s;
-				copyX[k] = dx;
-				copyY[k] = dy;
-				distance2[k] = (long long)dx * dx + (long long)dy * dy;
-				if (nearest < 0 || distance2[k] < nearest)
-					nearest = distance2[k];
-			}
-
-			long long sum[4] = { 0, 0, 0, 0 };
-			unsigned long long weight2 = 0;
-			for (int k = 0; k < 9; ++k)
-			{
-				const long long q = band - (distance2[k] - nearest);
-				if (q <= 0)
-					continue;
-				const long long w = q * q;	// at most (SEAM * 128)^2 for the retail tile
-				weight2 += (unsigned long long)w * (unsigned long long)w;
-
-				const Splat &s = *copies[k];
-				const int dx = copyX[k], dy = copyY[k];
-				int u = (s.mirror & 1) ? -dx : dx, v = (s.mirror & 2) ? -dy : dy;
-				u = ((s.ox + u) % sourceWidth + sourceWidth) % sourceWidth;
-				v = ((s.oy + v) % sourceHeight + sourceHeight) % sourceHeight;
-				const unsigned char *texel = source + ((size_t)v * sourceWidth + u) * 4;
-				for (int ch = 0; ch < 4; ++ch)
-					sum[ch] += w * (texel[ch] - mean[ch]);
-			}
-
-			unsigned char *to = dest + (size_t)y * destPitch + x * 4;
-			const long long norm = (long long)isqrt(weight2);
-			for (int ch = 0; ch < 4; ++ch)
-			{
-				long long value = mean[ch];
-				if (norm > 0)
-					value += (sum[ch] >= 0 ? sum[ch] + norm / 2 : sum[ch] - norm / 2) / norm;
-				to[ch] = (unsigned char)(value < 0 ? 0 : (value > 255 ? 255 : value));
-			}
-		}
-
-	cover(dest, destSide, destPitch, seed);
 }
 
 }	// namespace CloudShadowBake

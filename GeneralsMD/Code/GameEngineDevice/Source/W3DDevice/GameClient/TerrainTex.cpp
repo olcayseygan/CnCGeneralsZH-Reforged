@@ -1056,17 +1056,17 @@ void AlphaEdgeTextureClass::Apply(unsigned int stage)
 up the "sliding" parameters for the clouds to slide over the terrain. */
 //=============================================================================
 //@todo - Allow adjustment of the cloud slide rate, and lose the hard coded "cloudmap.tga"
-/* The texture is no longer EA's file but one made out of it.  TSCloudMed is 128 texels over 315
-	 world units, and from the highest camera the ground showed it as a grid; CloudShadowBake::scatter
-	 lays its texels out REPEAT tiles wide with no grid in them, and the texture matrix spreads the
-	 texture that many times wider (TerrainShader2Stage::updateNoise1), so a texel still covers the
-	 ground it did.  Classic keeps one retail tile, decoded as it was. */
+/* The texture is no longer EA's file.  TSCloudMed is 128 texels of small blobs over 315 world
+	 units; CloudShadowBake::bodies makes large cloud bodies of its own over TILES retail tiles, only
+	 tinted by EA's file, and the texture matrix spreads the texture that many times wider
+	 (TerrainShader2Stage::updateNoise1), so the clouds drift over the ground at EA's speed.  Classic
+	 keeps one retail tile, decoded as it was. */
 Int CloudMapTerrainTextureClass::s_tilesPerRepeat = 1;
 
 Int CloudMapTerrainTextureClass::textureSide(void)
 {
 	const Bool classic = TheGlobalData && TheGlobalData->m_classicGraphics;
-	return classic ? 128 : 128 * CloudShadowBake::REPEAT;
+	return classic ? 128 : CloudShadowBake::SIDE;
 }
 
 CloudMapTerrainTextureClass::CloudMapTerrainTextureClass(MipCountType mipLevelCount) :
@@ -1127,18 +1127,19 @@ void CloudMapTerrainTextureClass::bake(void)
 			memset(dest + (size_t)y * locked_rect.Pitch, 0xff, (size_t)side * 4);
 		}
 		s_tilesPerRepeat = 1;
+	} else if (side == CloudShadowBake::SIDE) {
+		CloudShadowBake::bodies(&source[0], sourceWidth, sourceHeight, dest, side, locked_rect.Pitch);
+		s_tilesPerRepeat = CloudShadowBake::TILES;
 	} else {
-		// ponytail: the scale follows the retail tile's 128 texels; a mod's cloud texture of another
-		// size is laid over a tile's worth of ground per 128 of its texels, larger or smaller than EA's.
-		CloudShadowBake::scatter(&source[0], sourceWidth, sourceHeight, dest, side, locked_rect.Pitch);
-		s_tilesPerRepeat = side / 128 > 0 ? side / 128 : 1;
+		CloudShadowBake::tile(&source[0], sourceWidth, sourceHeight, dest, side, locked_rect.Pitch);
+		s_tilesPerRepeat = 1;
 	}
 
 	surface_level->UnlockRect();
 	surface_level->Release();
 	DX8_ErrorCode(D3DXFilterTexture(Peek_D3D_Texture(), NULL, 0, D3DX_FILTER_BOX));
 
-	DEBUG_LOG(("CLOUDMAP: %dx%d texture, %d retail tiles wide, from a %dx%d source, %d ms\n",
+	DEBUG_LOG(("CLOUDMAP: %dx%d texture over %d retail tiles, tinted by a %dx%d source, %d ms\n",
 		side, side, s_tilesPerRepeat, sourceWidth, sourceHeight, (Int)Clock_Milliseconds_Coarse() - start));
 }
 

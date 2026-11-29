@@ -2510,7 +2510,7 @@ target_include_directories(test_terrain_subdivide PRIVATE ${CMAKE_CURRENT_SOURCE
 # W3DDevice/GameClient/TerrainRelief.h: the Ground Relief option's relief, made from the terrain atlas.
 add_lib_test(test_terrain_relief)
 target_include_directories(test_terrain_relief PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Include)
-# W3DDevice/GameClient/CloudShadowBake.h: the cloud shadow's texture, scattered so its tile does not repeat.
+# W3DDevice/GameClient/CloudShadowBake.h: the cloud shadow's texture, large cloud bodies made by noise.
 add_lib_test(test_cloud_shadow_bake)
 target_include_directories(test_cloud_shadow_bake PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Include)
 # W3DDevice/GameClient/TerrainSkirt.h: the ground past the heightmap's edge, its hills and its fade.

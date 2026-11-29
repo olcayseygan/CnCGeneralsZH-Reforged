@@ -1,6 +1,6 @@
-// test_cloud_shadow_bake.cpp: the cloud shadow's larger texture (W3DDevice/GameClient/CloudShadowBake.h).
-// The baked texture keeps the retail tile's mean darkness, no longer repeats a tile apart, has cloud
-// masses and clear gaps several tiles wide, comes out the same bytes every time, and the DXT1 decode
+// test_cloud_shadow_bake.cpp: the cloud shadow's texture (W3DDevice/GameClient/CloudShadowBake.h).
+// The bodies are far larger than a retail tile, leave clear ground between them, take their core's
+// shade and tint from the retail tile, come out the same bytes every time, and the DXT1 decode
 // reads a block the way the format says.
 
 #include "test_harness.h"
@@ -8,6 +8,7 @@
 #include "W3DDevice/GameClient/CloudShadowBake.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include <vector>
 
@@ -16,7 +17,8 @@ using namespace CloudShadowBake;
 namespace {
 
 const int SOURCE = 128;
-const int SIDE = SOURCE * REPEAT;
+// One retail tile's ground in the baked texture's texels.
+const int RETAIL_TILE = SIDE / TILES;
 
 // A cloud-like retail stand-in: smooth blobs over a tile that wraps, pale with grey patches.
 std::vector<unsigned char> cloudTile()
@@ -38,119 +40,106 @@ std::vector<unsigned char> cloudTile()
 	return tile;
 }
 
-void stats(const unsigned char *pixels, size_t count, int channel, double &mean, double &deviation)
-{
-	double sum = 0, squares = 0;
-	for (size_t i = 0; i < count; ++i)
-	{
-		const double v = pixels[i * 4 + channel];
-		sum += v;
-		squares += v * v;
-	}
-	mean = sum / count;
-	deviation = sqrt(squares / count - mean * mean);
-}
-
-// The correlation of the baked texture's green with itself moved by (sx, sy) texels.
-double correlation(const std::vector<unsigned char> &baked, int sx, int sy)
-{
-	double mean, deviation;
-	stats(&baked[0], (size_t)SIDE * SIDE, 1, mean, deviation);
-	double sum = 0;
-	for (int y = 0; y < SIDE; ++y)
-		for (int x = 0; x < SIDE; ++x)
-		{
-			const double a = baked[((size_t)y * SIDE + x) * 4 + 1] - mean;
-			const double b = baked[((size_t)((y + sy) % SIDE) * SIDE + (x + sx) % SIDE) * 4 + 1] - mean;
-			sum += a * b;
-		}
-	return sum / ((double)SIDE * SIDE * deviation * deviation);
-}
-
 std::vector<unsigned char> bake(const std::vector<unsigned char> &source)
 {
 	std::vector<unsigned char> baked((size_t)SIDE * SIDE * 4);
-	scatter(&source[0], SOURCE, SOURCE, &baked[0], SIDE, SIDE * 4);
+	bodies(&source[0], SOURCE, SOURCE, &baked[0], SIDE, SIDE * 4);
 	return baked;
+}
+
+// The correlation of a texture's green with itself moved by (sx, sy) texels.
+double correlation(const std::vector<unsigned char> &pixels, int side, int sx, int sy)
+{
+	double sum = 0, squares = 0;
+	const size_t count = (size_t)side * side;
+	for (size_t i = 0; i < count; ++i)
+	{
+		sum += pixels[i * 4 + 1];
+		squares += (double)pixels[i * 4 + 1] * pixels[i * 4 + 1];
+	}
+	const double mean = sum / count, variance = squares / count - mean * mean;
+	double product = 0;
+	for (int y = 0; y < side; ++y)
+		for (int x = 0; x < side; ++x)
+		{
+			const double a = pixels[((size_t)y * side + x) * 4 + 1] - mean;
+			const double b = pixels[((size_t)((y + sy) % side) * side + (x + sx) % side) * 4 + 1] - mean;
+			product += a * b;
+		}
+	return product / (count * variance);
 }
 
 }	// namespace
 
-TEST(cloud_bake_keeps_the_retail_mean_and_contrast)
+TEST(cloud_bodies_are_far_larger_than_a_retail_tile)
+{
+	// EA's tile has lost nearly all its likeness a quarter tile over.
+	const std::vector<unsigned char> source = cloudTile();
+	CHECK(correlation(source, SOURCE, SOURCE / 4, 0) < 0.6);
+
+	// A body still covers the same ground a whole retail tile (315 units) over, and the pattern is
+	// its own a quarter of the texture away.
+	const std::vector<unsigned char> baked = bake(source);
+	CHECK(correlation(baked, SIDE, RETAIL_TILE, 0) > 0.5);
+	CHECK(correlation(baked, SIDE, 0, RETAIL_TILE) > 0.5);
+	CHECK(fabs(correlation(baked, SIDE, SIDE / 4, SIDE / 4)) < 0.35);
+}
+
+TEST(cloud_bodies_leave_clear_ground_and_take_the_retail_shade)
 {
 	const std::vector<unsigned char> source = cloudTile();
-	const std::vector<unsigned char> baked = bake(source);
+	// The stand-in's 99th percentile shade, channel by channel.
+	int peak[3];
 	for (int ch = 0; ch < 3; ++ch)
 	{
-		double sourceMean, sourceDeviation, bakedMean, bakedDeviation;
-		stats(&source[0], (size_t)SOURCE * SOURCE, ch, sourceMean, sourceDeviation);
-		stats(&baked[0], (size_t)SIDE * SIDE, ch, bakedMean, bakedDeviation);
-		CHECK_NEAR(bakedMean, sourceMean, 1.5);
-		// The cover adds contrast between tiles; inside a tile the copies keep EA's.
-		CHECK(bakedDeviation / sourceDeviation > 0.95);
-		CHECK(bakedDeviation / sourceDeviation < 1.5);
+		std::vector<unsigned> histogram(256, 0);
+		for (int i = 0; i < SOURCE * SOURCE; ++i)
+			++histogram[255 - source[i * 4 + ch]];
+		peak[ch] = percentile(histogram, SOURCE * SOURCE, PEAK);
 	}
-}
-
-TEST(cloud_bake_does_not_repeat_a_tile_apart)
-{
-	const std::vector<unsigned char> source = cloudTile();
-	std::vector<unsigned char> tiled((size_t)SIDE * SIDE * 4);
-	tile(&source[0], SOURCE, SOURCE, &tiled[0], SIDE, SIDE * 4);
-	// EA's tiling is itself one tile over: the grid the eye picks out.
-	CHECK_NEAR(correlation(tiled, SOURCE, 0), 1.0, 1e-9);
+	CHECK(peak[1] > 20);
 
 	const std::vector<unsigned char> baked = bake(source);
-	CHECK(correlation(baked, SOURCE, 0) < 0.35);
-	CHECK(correlation(baked, 0, SOURCE) < 0.35);
-	CHECK(correlation(baked, SOURCE, SOURCE) < 0.35);
-	// And it wraps at its own edge, as the sampler does.
-	CHECK_NEAR(correlation(baked, SIDE, 0), 1.0, 1e-9);
-}
-
-// The mean shade (255 less green) of each tile-sized block, against the mean of them all: the
-// darkest block's share and the lightest's.
-void blockShade(const std::vector<unsigned char> &pixels, double &darkest, double &lightest)
-{
-	const int blocks = SIDE / SOURCE;
-	std::vector<double> shade((size_t)blocks * blocks, 0.0);
-	double total = 0;
-	for (int y = 0; y < SIDE; ++y)
-		for (int x = 0; x < SIDE; ++x)
-		{
-			const double s = 255 - pixels[((size_t)y * SIDE + x) * 4 + 1];
-			shade[(size_t)(y / SOURCE) * blocks + x / SOURCE] += s;
-			total += s;
-		}
-	const double mean = total / shade.size();
-	darkest = 0;
-	lightest = 1e30;
-	for (size_t i = 0; i < shade.size(); ++i)
+	size_t clear = 0, core = 0;
+	int darkest[3] = { 0, 0, 0 };
+	for (size_t i = 0; i < (size_t)SIDE * SIDE; ++i)
 	{
-		darkest = shade[i] / mean > darkest ? shade[i] / mean : darkest;
-		lightest = shade[i] / mean < lightest ? shade[i] / mean : lightest;
+		const unsigned char *p = &baked[i * 4];
+		clear += p[0] == 255 && p[1] == 255 && p[2] == 255;
+		core += 255 - p[1] == peak[1];
+		for (int ch = 0; ch < 3; ++ch)
+			darkest[ch] = 255 - p[ch] > darkest[ch] ? 255 - p[ch] : darkest[ch];
+		CHECK_EQ(p[3], 255);
 	}
+	// At least COVER_FROM of the ground is clear and 100 - COVER_FULL at a body's full shade, each
+	// with the end of the ramp that rounds to it.
+	const double share = (double)clear / ((double)SIDE * SIDE);
+	const double full = (double)core / ((double)SIDE * SIDE);
+	CHECK(share > COVER_FROM / 100.0 - 0.01);
+	CHECK(share < COVER_FROM / 100.0 + 0.06);
+	CHECK(full > (100 - COVER_FULL) / 100.0 - 0.01);
+	CHECK(full < (100 - COVER_FULL) / 100.0 + 0.1);
+	for (int ch = 0; ch < 3; ++ch)
+		CHECK_EQ(darkest[ch], peak[ch]);
 }
 
-TEST(cloud_bake_has_masses_and_gaps_tiles_wide)
+TEST(cloud_bodies_wrap_at_the_texture_edge)
 {
-	// EA's tiling has none: every tile is as dark as the next.
-	const std::vector<unsigned char> source = cloudTile();
-	std::vector<unsigned char> tiled((size_t)SIDE * SIDE * 4);
-	tile(&source[0], SOURCE, SOURCE, &tiled[0], SIDE, SIDE * 4);
-	double darkest, lightest;
-	blockShade(tiled, darkest, lightest);
-	CHECK_NEAR(darkest, 1.0, 1e-9);
-	CHECK_NEAR(lightest, 1.0, 1e-9);
-
-	// The bake thins the cloud to near clear over whole tiles and keeps it full over others.
-	blockShade(bake(source), darkest, lightest);
-	// The retail tile reads 1.48 and 0.47 here; this stand-in, whose blobs are smoother, a little less.
-	CHECK(darkest > 1.25);
-	CHECK(lightest < 0.7);
+	// The texel past the right edge is the first one again, so neighbours across it differ by no
+	// more than neighbours anywhere else.
+	const std::vector<unsigned char> baked = bake(cloudTile());
+	int seam = 0, inside = 0;
+	for (int y = 0; y < SIDE; ++y)
+	{
+		const int across = abs(baked[((size_t)y * SIDE + SIDE - 1) * 4 + 1] - baked[((size_t)y * SIDE) * 4 + 1]);
+		const int beside = abs(baked[((size_t)y * SIDE + SIDE / 2 - 1) * 4 + 1] - baked[((size_t)y * SIDE + SIDE / 2) * 4 + 1]);
+		seam = across > seam ? across : seam;
+		inside = beside > inside ? beside : inside;
+	}
+	CHECK(seam <= inside + 2);
 }
 
-TEST(cloud_bake_is_the_same_bytes_every_time)
+TEST(cloud_bodies_are_the_same_bytes_every_time)
 {
 	const std::vector<unsigned char> source = cloudTile();
 	const std::vector<unsigned char> first = bake(source);

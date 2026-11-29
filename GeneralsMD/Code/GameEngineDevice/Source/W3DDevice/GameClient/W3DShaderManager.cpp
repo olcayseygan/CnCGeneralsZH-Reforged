@@ -2479,7 +2479,7 @@ void TerrainShader2Stage::updateNoise1(D3DXMATRIX *destMatrix,D3DXMATRIX *curVie
 
 	/* The cloud texture spans several of EA's tiles (CloudMapTerrainTextureClass, CloudShadowBake.h),
 		 so it is spread that many times wider and slides that many times slower in its own coordinates:
-		 a texel covers the ground it did and the clouds cross it at the speed they did. */
+		 the clouds cross the ground at the speed they did. */
 	const float repeat = (float)CloudMapTerrainTextureClass::tilesPerRepeat();
 	D3DXMatrixScaling(&scale, STRETCH_FACTOR / repeat, STRETCH_FACTOR / repeat, 1);
 	*destMatrix = *curViewInverse * scale;

@@ -64,15 +64,15 @@ class Player;
 
 enum
 {
-	/* The waves never end.  Up to AOD_GROWTH_WAVES they grow as they always did (more points, dearer kinds,
-		 ranks up to heroic at 18); past it their points level off towards AOD_POINTS_MOST, so a wave stays within
+	/* The waves never end.  Up to AOD_GROWTH_WAVES they grow in points, dearer kinds, the level's health ramp and
+		 ranks up to heroic at 18; past it their points level off towards AOD_POINTS_MOST, so a wave stays within
 		 the walking cap, and every unit's health grows faster every wave while the pay a kill and a stipend bring
 		 grows by a steady step, so the waves outgrow any defence in the end.  The formulas take the wave clamped
 		 to AOD_WAVE_MOST, where nothing overflows (test_gameengine aod_wave_formulas_*). */
 	AOD_GROWTH_WAVES = 20,
 	AOD_POINTS_MOST = 266,				///< what a wave's points level off at: 166 at wave 20, 216 at 30, 241 at 50, 254 at 100
-	AOD_STRENGTH_GROWTH = 111,		///< percent each wave past AOD_GROWTH_WAVES keeps of the last one's health: 277% at 30, 777% at 40, 2197% at 50
-	AOD_STRENGTH_MOST = 1000000,	///< and the most it grows to, near wave 108
+	AOD_STRENGTH_GROWTH = 175,		///< percent each wave past AOD_GROWTH_WAVES keeps of the last one's health on Easy: 175% at 21, 936% at 24, 1638% at 25
+	AOD_STRENGTH_MOST = 1000000,	///< and the most that growth reaches, at wave 37 on Easy
 	AOD_PAY_PER_WAVE = 4,					///< pay percent d waves past it: 100 + 4d, 140 at 30, 220 at 50
 	AOD_WAVE_MOST = 1000,					///< the wave the formulas stop growing at
 	AOD_BOSS_BASE = 200,					///< the boss's health percent of an Overlord: 200 + 15 a wave, 275 at wave 5, 500 at 20
@@ -83,7 +83,7 @@ enum
 	AOD_BOSS_LEAK = 5,						///< lives a boss costs when it leaks
 	AOD_ALIVE_CAP = 80,					///< wave units walking at once at the most, every lane together
 	AOD_FIRST_WAVE_SECONDS = 60,		///< game seconds to build before the first wave
-	AOD_WAVE_GAP_SECONDS = 40,			///< and between the last of one wave out and the next (30 stacked five waves in a lane by wave 8)
+	AOD_WAVE_GAP_SECONDS = 34,			///< and between the last of one wave out and the next on Easy (30 stacked five waves in a lane by wave 8 before the waves walked on)
 	AOD_SPAWN_GAP_FRAMES = 12,			///< logic frames between two units out of an entry
 	/* The money (the owner, 2026-11-28: no harvesting, kills pay): the map has no supply, so a seat lives on
 		 what dies in its lane, a stipend as every wave starts, and a bonus for a wave its lane let none of
@@ -121,10 +121,10 @@ enum
 
 /* The difficulty (the owner, 2026-11-29: "ayarlar koy, easy normal hard gibi bizim insane kadar gitsin. şuan çok kolay
 	 geldi diyorlar"): the skirmish AI's seven rungs, the host's pick in the room, AL=<level> in the options string and
-	 written only off Easy.  Easy is the game as it was before the setting, so every string without AL, every older
-	 replay and save, plays it; a room opens on AOD_LEVEL_ROOM.  Each rung scales the waves (points, health, its growth
-	 past wave 20, the boss, how soon the ranks come) and the money (start cash, kill pay) and the gap between waves
-	 (Aod_levelRules). */
+	 written only off Easy, so every string without AL, and every save from before the setting, plays Easy; a room
+	 opens on AOD_LEVEL_ROOM.  Each rung scales the waves (points, health, its ramp to wave 20 and its growth past it,
+	 the boss, how soon the ranks come) and the money (start cash, kill pay) and the gap between waves (Aod_levelRules).
+	 Retuned shorter on 2026-11-29 (#958), Easy with the rest. */
 enum
 {
 	AOD_LEVEL_EASY = 0,
@@ -138,11 +138,12 @@ enum
 	AOD_LEVEL_ROOM = AOD_LEVEL_MEDIUM,		///< what a room opens on
 };
 
-/// What a difficulty does to the waves and the money; Easy's row is the game before the setting.
+/// What a difficulty does to the waves and the money; Easy's row is what the plain constants below say.
 struct AodLevelRules
 {
 	Int points;					///< percent of a wave's points: more units, and more to kill for pay
 	Int health;					///< percent of every wave unit's health, every wave
+	Int ramp;						///< health percent points each wave from the second to AOD_GROWTH_WAVES adds on top (Aod_waveStrengthPercent)
 	Int growth;					///< percent each wave past AOD_GROWTH_WAVES keeps of the last one's health (AOD_STRENGTH_GROWTH on Easy)
 	Int boss;						///< percent of the boss's health
 	Int rankEarlier;		///< waves sooner the ranks come (veteran at 8, elite at 14, heroic at 18 on Easy)
@@ -211,7 +212,7 @@ extern Bool Aod_firesOnTheMove( const ThingTemplate *thing );
 /// The boss's template, and its health on that wave as a share of the template's, percent.
 extern const char *Aod_bossName( void );
 extern Int Aod_bossHealthPercent( Int wave, Int level = AOD_LEVEL_EASY );
-/// Every wave unit's health, percent: the level's share, grown past AOD_GROWTH_WAVES (100 up to it on Easy).
+/// Every wave unit's health, percent: the level's share up its ramp to AOD_GROWTH_WAVES, grown past it (100 on Easy's wave 1).
 extern Int Aod_waveStrengthPercent( Int wave, Int level = AOD_LEVEL_EASY );
 /// A wave unit's health as it comes out, percent of its template's at its rank: the boss's share, or the wave's strength.
 extern Int Aod_unitHealthPercent( Int wave, Bool boss, Int level = AOD_LEVEL_EASY );

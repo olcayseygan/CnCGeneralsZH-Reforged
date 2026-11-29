@@ -103,25 +103,28 @@ static Int formulaWave( Int wave )
 	return max( 1, min( wave, (Int)AOD_WAVE_MOST ) );
 }
 
-/* The ladder, the skirmish AI's seven rungs (AodDirector.h).  Easy is the game before the setting, number for number.
-	 Picked from two tuning batches of the reference defence (America, the whole budget, map 3, logic seed 1), waves
-	 survived alone / two seats / four: Easy 44 / 27 / still on every life at 35 when stopped, Medium 38 / 16 / 25, Hard
-	 14 / 14 / 22, Brutal 11 / 13 / 15, Vicious 9 / 9 / 8, Savage 8 / 5 / 7, Insane 5 / 4 / 4.  What ends a high rung
-	 is the first waves: health from wave 1, less start money and sooner ranks break a defence before it stands (a first
-	 try put 340% health and 3500 to start on Insane, and four seats fell at wave 2).  The wave 5 boss is the cliff every
-	 rung from Vicious up meets.  Growth past wave 20 only parts the rungs a defence carries that far. */
+/* The ladder, the skirmish AI's seven rungs (AodDirector.h).  Retuned for shorter matches once the waves stopped
+	 standing to fight (#958, the owner, 2026-11-29: "çok uzamış oyunlar, lütfen daha kısa olsun zorda 7. wave zor
+	 gelsinler"): every unit's health climbs a ramp from wave 2 to 20, past 20 it grows by 75% a wave, which ends any
+	 defence within a few waves, the kill pay is cut on every rung and the gaps are shorter.  Waves survived by the
+	 reference defence (America, the whole budget, map 3, logic seeds 1 and 2) alone / two seats / four: Easy 25 / 25
+	 / 22-23, Medium 18 / 13-15 / 15-17, Hard 14-15 / 11-15 / 14-15, Brutal 10 / 7-9 / 10-11, Vicious 9 / 8-9 / 7,
+	 Savage 9 / 6-7 / 5-9, Insane 8 / 6 / 5; before it Easy, Medium and Hard all held past wave 35.  At half the
+	 budget every rung falls by wave 15.  The money is what parts the rungs below Brutal: a defence that keeps up
+	 earns enough to snowball to wave 20's wall, one that slips falls within a few waves, so a rung's start cash and
+	 kill pay move it more than its health does. */
 static const AodLevelRules theLevels[ AOD_LEVEL_COUNT ] =
 {
 	/* The last four columns are the resistances (AodBuff): a plain wave's chance a wave from AOD_BUFF_FIRST_WAVE and the
 		 most it grows to, the boss's chance of a second one before the wave's point, and how deep a resistance cuts. */
-	//	points	health	growth	boss	ranks	cash	kill pay	gap		buff/wave	buff most	boss 2nd	resist
-	{	100,		100,		111,		100,	0,			6000,	100,			40,		1,				15,				0,				60 },		// Easy
-	{	115,		125,		112,		125,	1,			6000,	95,				40,		2,				25,				10,				70 },		// Medium
-	{	120,		130,		113,		130,	1,			6000,	90,				38,		3,				35,				20,				80 },		// Hard
-	{	130,		145,		114,		150,	2,			5500,	90,				36,		4,				45,				30,				90 },		// Brutal
-	{	150,		180,		116,		200,	4,			5000,	80,				32,		5,				55,				45,				100 },	// Vicious
-	{	160,		230,		116,		215,	4,			4500,	80,				30,		6,				70,				60,				110 },	// Savage
-	{	180,		280,		116,		255,	5,			4000,	75,				27,		8,				85,				75,				120 },	// Insane
+	//	points	health	ramp	growth	boss	ranks	cash	kill pay	gap		buff/wave	buff most	boss 2nd	resist
+	{	100,		100,		7,		175,		100,	0,			6000,	66,				34,		1,				15,				0,				60 },		// Easy
+	{	115,		120,		7,		175,		125,	1,			5500,	63,				32,		2,				25,				10,				70 },		// Medium
+	{	120,		130,		7,		175,		140,	1,			5500,	60,				30,		3,				35,				20,				80 },		// Hard
+	{	130,		145,		8,		175,		165,	2,			5000,	55,				28,		4,				45,				30,				90 },		// Brutal
+	{	140,		160,		10,		175,		185,	3,			4500,	50,				26,		5,				55,				45,				100 },	// Vicious
+	{	150,		175,		12,		175,		205,	4,			4250,	46,				24,		6,				70,				60,				110 },	// Savage
+	{	160,		190,		14,		175,		225,	5,			4000,	42,				22,		8,				85,				75,				120 },	// Insane
 };
 
 Int Aod_clampLevel( Int level )
@@ -139,7 +142,8 @@ const AodLevelRules &Aod_levelRules( Int level )
 	return theLevels[ Aod_clampLevel( level ) ];
 }
 
-/// the level's growth past AOD_GROWTH_WAVES alone, percent: 100 up to it, stopping once past AOD_STRENGTH_MOST
+/// the level's growth past AOD_GROWTH_WAVES alone, percent: 100 up to it, held at AOD_STRENGTH_MOST once there, so
+/// every rung tops out at the same growth and its health and ramp keep it above the rung under it
 static Int growthPercent( Int wave, Int level )
 {
 	const Int d = formulaWave( wave ) - AOD_GROWTH_WAVES;
@@ -147,18 +151,20 @@ static Int growthPercent( Int wave, Int level )
 	Int strength = 100;
 	for( Int i = 0; i < d && strength < AOD_STRENGTH_MOST; ++i )
 		strength = strength * growth / 100;
-	return strength;
+	return min( strength, (Int)AOD_STRENGTH_MOST );
 }
 
-/* Past AOD_GROWTH_WAVES the waves keep their points near AOD_POINTS_MOST and grow stronger instead, by AOD_STRENGTH_GROWTH
-	 percent a wave on the last, to AOD_STRENGTH_MOST: 166% at wave 25, 277% at 30, 777% at 40, 2197% at 50.  The square
-	 curve before it (100 + 8d + d*d/8, 452% at 50) never ended a strong defence: with the guns free to shoot from anywhere
-	 (#878) America's and the GLA's four-seat references were still on every life at waves 51 and 46 (batch b0), and a
-	 reference fills every spot it has and banks the rest, so what it holds grows no further while the waves still do.
-	 A defence twice as strong as another lasts about 6 waves longer against this one, which keeps every side's end close. */
+/* A unit's health: the level's health, up its ramp by so many points a wave from wave 2 to AOD_GROWTH_WAVES (Easy 7:
+	 128% at wave 5, 163% at 10, 233% at 20), then grown by the level's growth a wave on the last, to AOD_STRENGTH_MOST
+	 (Easy's 175%: 712% at wave 22, 3816% at 25).  Past wave 20 the points level off near AOD_POINTS_MOST and the health
+	 is the wall: a defence that carried a rung that far falls within about five waves.  The square curve once there
+	 (100 + 8d + d*d/8, 452% at 50) never ended a strong defence, and 11% a wave let the America four-seat reference
+	 hold past wave 47 once the waves stopped standing to fight (#957). */
 Int Aod_waveStrengthPercent( Int wave, Int level )
 {
-	return growthPercent( wave, level ) * Aod_levelRules( level ).health / 100;
+	const AodLevelRules &r = Aod_levelRules( level );
+	const long long ramp = 100 + r.ramp * ( min( formulaWave( wave ), (Int)AOD_GROWTH_WAVES ) - 1 );
+	return (Int)( (long long)growthPercent( wave, level ) * ramp / 100 * r.health / 100 );
 }
 
 /* The pay grows at AOD_PAY_PER_WAVE percent a wave past it, linear: 140% at wave 30, 220% at 50, 420% at 100.  When it
@@ -173,7 +179,7 @@ Int Aod_wavePayPercent( Int wave )
 }
 
 /* The boss, AOD_BOSS_BASE + AOD_BOSS_PER_WAVE w percent of an Overlord to wave 20 (275% at wave 5, 350% at 10, 500% at
-	 20); past it wave 20's 500% grows with the waves' strength: 1385% at 30, 10985% at 50.  It was 50 + 20w (150% at 5,
+	 20); past it wave 20's 500% grows with the waves' growth (not their ramp): 1530% at 22, 8190% at 25 on Easy.  It was 50 + 20w (150% at 5,
 	 450% at 20): with kills paying more on one and two lanes (Aod_killPayPercent) half the budget held a 150% Overlord
 	 at wave 5, and at one and a half times that throughout China's whole budget let the wave 15 one through (525%). */
 Int Aod_bossHealthPercent( Int wave, Int level )
@@ -868,7 +874,7 @@ Object *AodDirector::spawn( Int kind, Int lane )
 	const Int rank = Aod_waveRank( m_wave, m_level );
 	if( rank > LEVEL_REGULAR && obj->getExperienceTracker() != NULL )
 		obj->getExperienceTracker()->setVeterancyLevel( (VeterancyLevel)rank, FALSE );
-	// the boss's share, or the wave's strength (Aod_unitHealthPercent; 100 for a plain unit to wave 20 on Easy)
+	// the boss's share, or the wave's strength (Aod_unitHealthPercent; 100 for a plain unit on Easy's wave 1)
 	const Int health = Aod_unitHealthPercent( m_wave, kind < 0, m_level );
 	if( health != 100 && obj->getBodyModule() != NULL )
 		obj->getBodyModule()->setMaxHealth( obj->getBodyModule()->getMaxHealth() * (Real)health / 100.0f, FULLY_HEAL );

@@ -173,6 +173,15 @@ void W3DGameClient::addGroundMark(const Coord3D *pos, Real radius, Int type)
 }
 
 //-------------------------------------------------------------------------------------------------
+void W3DGameClient::addCrater(const Coord3D *pos, Real radius)
+{
+	const Coord3D at = *pos;
+	LOGIC_AFTER_TICK( [=]() { addCrater( &at, radius ); } );
+	if (TheTerrainRenderObject)
+		TheTerrainRenderObject->addCrater(Vector3(pos->x, pos->y, pos->z), radius);
+}
+
+//-------------------------------------------------------------------------------------------------
 /** A building is down, in cells this screen sees: a soft stain with cracks in it.  Called from the
 	* body's change of state inside logic's pass, and played after it. */
 //-------------------------------------------------------------------------------------------------

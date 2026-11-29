@@ -113,4 +113,87 @@ private:
 	int m_held;
 };
 
+// Craters: a shallow dent under a big blast, drawn by multiplying the ground by twice a picture of a bowl
+// lit from the map's sun.  It stays for the match, and a spot gets one: a blast near a crater adds nothing,
+// so a gun firing at one spot never deepens or stacks it.  ponytail: a fixed ring, the oldest reused once
+// it is full, so the 65th crater of a long match takes the first one off the ground at once.
+enum { CRATER_CAPACITY = 64, CRATER_TEXTURE_SIDE = 64 };
+
+struct Crater {
+	float x, y, radius;		///< radius 0 is an empty slot
+};
+
+class Craters {
+public:
+	Craters() { clear(); }
+
+	void clear()
+	{
+		for (int i = 0; i < CRATER_CAPACITY; ++i)
+			m_craters[i].radius = 0.0f;
+		m_next = 0;
+		m_held = 0;
+	}
+
+	bool empty() const { return m_held == 0; }
+	int held() const { return m_held; }
+	const Crater &at(int i) const { return m_craters[i]; }
+
+	/// False, and nothing changes, when it lands within SPACING radii (the larger of the two) of a crater.
+	bool add(float x, float y, float radius)
+	{
+		const float SPACING = 1.25f;
+		for (int i = 0; i < m_held; ++i) {
+			const Crater &c = m_craters[i];
+			const float reach = SPACING * (c.radius > radius ? c.radius : radius);
+			if ((c.x - x) * (c.x - x) + (c.y - y) * (c.y - y) < reach * reach)
+				return false;
+		}
+		Crater &c = m_craters[m_next];
+		c.x = x;
+		c.y = y;
+		c.radius = radius;
+		m_next = (m_next + 1) % CRATER_CAPACITY;
+		if (m_held < CRATER_CAPACITY)
+			++m_held;
+		return true;
+	}
+
+private:
+	Crater m_craters[CRATER_CAPACITY];
+	int m_next;
+	int m_held;
+};
+
+/** One grey of the crater's picture at u, v (-1 to 1 across it), lit from sun (a unit vector toward it,
+	* z up).  The ground is multiplied by twice it, so 128 leaves the ground alone: the picture is 128 at its
+	* rim and outside, and the square it is drawn on does not show.  A bowl 0.35 radii deep inside 0.7 of the
+	* radius and a lip 0.08 high round it, steeper than any shell digs so it reads at the game's distance. */
+inline unsigned char craterTexel(float u, float v, float sunX, float sunY, float sunZ)
+{
+	const float r = sqrtf(u * u + v * v);
+	const float EDGE = 0.97f;	// short of 1, so the outermost texel centres (0.984 out) are the ground's own
+	if (r >= EDGE)
+		return 128;
+	const float PI_ = 3.14159265f;
+	const float BOWL = 0.7f, DEPTH = 0.35f, LIP = 0.08f, AMBIENT = 0.35f;
+	const float slope = r < BOWL ? DEPTH * 2.0f * r / (BOWL * BOWL)
+		: LIP * PI_ / (1.0f - BOWL) * cosf(PI_ * (r - BOWL) / (1.0f - BOWL));
+	const float gx = r > 0.0f ? slope * u / r : 0.0f;
+	const float gy = r > 0.0f ? slope * v / r : 0.0f;
+	float lit = (-gx * sunX - gy * sunY + sunZ) / sqrtf(gx * gx + gy * gy + 1.0f);
+	if (lit < 0.0f)
+		lit = 0.0f;
+	const float flat = sunZ > 0.0f ? sunZ : 0.0f;
+	float shade = (AMBIENT + lit) / (AMBIENT + flat);
+	if (r < BOWL)
+		shade *= 1.0f - 0.3f * (1.0f - r / BOWL);	// a scorched floor
+	if (r > 0.82f)
+		shade = 1.0f + (shade - 1.0f) * (EDGE - r) / (EDGE - 0.82f);	// eased into the ground: no seam
+	// ponytail: the sun is baked in, so a crater in a building's shadow still shows a lit wall; a per-pixel
+	// relight would fix it.
+	const float grey = 128.0f * shade + 0.5f;
+	return (unsigned char)(grey < 0.0f ? 0.0f : (grey > 255.0f ? 255.0f : grey));
+}
+
 }	// namespace GroundMarks

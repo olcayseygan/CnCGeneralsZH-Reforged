@@ -54,6 +54,8 @@
 #include "ffactory.h"
 #include "Common/Debug.h"
 #include "W3DDevice/GameClient/CloudShadowBake.h"
+#include "W3DDevice/GameClient/GroundMarks.h"
+#include "WW3D2/surfaceclass.h"
 #include "W3DDevice/GameClient/TerrainRelief.h"
 
 #include "W3DDevice/GameClient/TerrainTex.h"
@@ -1412,6 +1414,66 @@ void ScorchTextureClass::Apply(unsigned int stage)
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND,D3DBLEND_SRCALPHA);
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND,D3DBLEND_INVSRCALPHA);
 
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLOROP,   D3DTOP_DISABLE );
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_ALPHAOP,   D3DTOP_DISABLE );
+}
+
+/******************************************************************************
+						CraterTextureClass
+******************************************************************************/
+CraterTextureClass::CraterTextureClass(void) :
+	TextureClass( GroundMarks::CRATER_TEXTURE_SIDE, GroundMarks::CRATER_TEXTURE_SIDE, WW3D_FORMAT_A8R8G8B8, MIP_LEVELS_1,
+		POOL_MANAGED, false, false ),
+	m_sun(0.0f, 0.0f, 0.0f)
+{
+}
+
+void CraterTextureClass::bake(const Vector3 &sun)
+{
+	if (sun == m_sun)
+		return;
+	SurfaceClass *surface = Get_Surface_Level(0);
+	if (!surface)
+		return;
+	Int pitch;
+	void *bits = surface->Lock(&pitch);
+	if (bits) {
+		const Int side = GroundMarks::CRATER_TEXTURE_SIDE;
+		for (Int y = 0; y < side; ++y) {
+			UnsignedInt *row = (UnsignedInt *)((char *)bits + y * pitch);
+			for (Int x = 0; x < side; ++x) {
+				// the outermost texels are the ground's own 128, so the clamped edge shows nothing
+				const Real u = 2.0f * (x + 0.5f) / side - 1.0f;
+				const Real v = 2.0f * (y + 0.5f) / side - 1.0f;
+				const UnsignedInt grey = GroundMarks::craterTexel(u, v, sun.X, sun.Y, sun.Z);
+				// alpha 128 too: the blend doubles the target's alpha by it, so it stays as it was
+				row[x] = 0x80000000 | (grey << 16) | (grey << 8) | grey;
+			}
+		}
+		surface->Unlock();
+		m_sun = sun;
+	}
+	REF_PTR_RELEASE(surface);
+}
+
+void CraterTextureClass::Apply(unsigned int stage)
+{
+	TextureClass::Apply(stage);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DSAMP_MIPFILTER, D3DTEXF_POINT);
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLORARG1, D3DTA_TEXTURE );
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLOROP,   D3DTOP_SELECTARG1 );
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE );
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ALPHAOP,   D3DTOP_SELECTARG1 );
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXCOORDINDEX, 0 );
+	// twice texture times ground: 128 leaves it, darker digs, lighter lifts
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE,true);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND,D3DBLEND_DESTCOLOR);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND,D3DBLEND_SRCCOLOR);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLOROP,   D3DTOP_DISABLE );
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_ALPHAOP,   D3DTOP_DISABLE );
 }

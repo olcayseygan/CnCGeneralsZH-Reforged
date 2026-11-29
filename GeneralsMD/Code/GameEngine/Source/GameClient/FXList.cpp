@@ -927,7 +927,7 @@ static const FieldParse TheFXListFieldParse[] =
 };
 
 //-------------------------------------------------------------------------------------------------
-FXList::FXList() : m_markRadius(0.0f), m_splashRadius(0.0f)
+FXList::FXList() : m_markRadius(0.0f), m_splashRadius(0.0f), m_craterRadius(0.0f)
 {
 }
 
@@ -948,6 +948,7 @@ void FXList::clear()
 	m_nuggets.clear();
 	m_markRadius = 0.0f;
 	m_splashRadius = 0.0f;
+	m_craterRadius = 0.0f;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -980,16 +981,26 @@ void FXList::noteBlastByName(const char *name)
 	}
 	m_markRadius = burns && !scorches ? radius : 0.0f;
 	m_splashRadius = isBlast || scorches ? radius : 0.0f;
+	// A crater under a shell, a missile or a bomb ("Detonation") or anything that shakes the view
+	// normally or scorches; a machine gun's "HitsGround", a gattling's "Impacts" and a prop's 10 do not.
+	// Radius 10 (a tank shell) digs 8, capped at 24 so a nuke's is still a hole and not a pit.
+	const Real CRATER_FROM_RADIUS = 12.0f;
+	const Bool digs = burns && (scorches || radius >= CRATER_FROM_RADIUS || strstr(name, "Detonation") != NULL);
+	m_craterRadius = digs ? min(0.8f * radius, 24.0f) : 0.0f;
 }
 
 //-------------------------------------------------------------------------------------------------
 void FXList::leaveBlastMark(const Coord3D *at) const
 {
-	if (m_markRadius <= 0.0f || !TheGlobalData->m_groundMarks)
+	if ((m_markRadius <= 0.0f && m_craterRadius <= 0.0f) || !TheGlobalData->m_groundMarks)
 		return;
 	// any higher is a blast in the air or on a roof, and nothing of it lands
 	const Real MAX_HEIGHT_OVER_GROUND = 15.0f;
 	if (at->z - TheTerrainLogic->getGroundHeight(at->x, at->y) > MAX_HEIGHT_OVER_GROUND)
+		return;
+	if (m_craterRadius > 0.0f)
+		TheGameClient->addCrater(at, m_craterRadius);
+	if (m_markRadius <= 0.0f)
 		return;
 	// which burn by where it fell, not the client's random stream: a run with the option on plays
 	// every other client-random effect as a run with it off does

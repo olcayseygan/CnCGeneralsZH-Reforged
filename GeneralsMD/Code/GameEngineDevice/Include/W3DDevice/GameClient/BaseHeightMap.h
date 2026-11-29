@@ -100,6 +100,7 @@ typedef struct {
 
 class LightMapTerrainTextureClass; 
 class CloudMapTerrainTextureClass;
+class CraterTextureClass;
 class W3DDynamicLight;
 
 #define DO_SCORCH 1
@@ -201,6 +202,8 @@ public:
 	void addScorch(Vector3 location, Real radius, Scorches type);
 	/// The Battle Marks option: a burn that fades, on the ring's fixed cap.  Nothing without the option.
 	void addGroundMark(const Vector3 &location, Real radius, Int type);
+	/// The same option's crater under a big blast: nothing where one already is (GroundMarks::Craters).
+	void addCrater(const Vector3 &location, Real radius);
 	/// The option, and a picture that draws it: Direct3D 11 and not Classic.
 	static Bool groundMarksOn(void);
 	/// Everything added so far came with the map and is not to be thrown away to make room.
@@ -345,6 +348,20 @@ protected:
 	UnsignedInt m_groundMarksBuilt;		///< logic frame they last went into the buffers
 	Bool m_groundMarksPending;				///< one was added since
 
+	GroundMarks::Craters m_craters;		///< Battle Marks' craters, one buffer pair of their own, rebuilt only when one is added
+	CraterTextureClass *m_craterTexture;
+	DX8VertexBufferClass *m_vertexCrater;
+	DX8IndexBufferClass *m_indexCrater;
+	Int m_craterVertices;
+	Int m_craterIndices;
+	Bool m_cratersBuilt;
+	UnsignedInt m_cratersRevision;	///< m_drawnRevision they were laid on
+
+	/// One mark's grid on the drawn ground, the scorches' and the craters' alike, whole or not at all:
+	/// 1 written, 0 off the map, -1 no room left.
+	Int writeGroundDisc(VertexFormatXYZDUV1 *&vb, UnsignedShort *&ib, Int &vertices, Int &indices,
+		const Vector3 &loc, Real radius, Real uOffset, Real vOffset, Real uvDivisor, Int diffuse);
+	void drawCraters(void);
 	void updateGroundMarks(void);	 ///<Decide whether this frame rebuilds the buffers for the marks.
 	void updateScorches(void);	 ///<Update m_vertexScorch and m_indexScorch so all scorches will be drawn.
 	void allocateScorchBuffers(void);	 ///<allocate static buffers for drawing scorch marks.

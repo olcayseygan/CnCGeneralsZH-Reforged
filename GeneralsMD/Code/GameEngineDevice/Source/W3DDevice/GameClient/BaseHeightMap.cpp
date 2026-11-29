@@ -211,6 +211,7 @@ void BaseHeightMapRenderObjClass::drawScorches(void)
 	updateGroundMarks();
 	updateScorches();
 	if (m_curNumScorchIndices == 0) {
+		drawCraters();
 		return;
 	}
 	DX8Wrapper::Set_Shader(ShaderClass::_PresetAlphaShader);
@@ -225,6 +226,72 @@ void BaseHeightMapRenderObjClass::drawScorches(void)
 			DX8Wrapper::Draw_Triangles(	0,m_scorchIndices[b]/3, 0,	m_scorchVertices[b]);
 		}
 	}
+	drawCraters();
+}
+
+//=============================================================================
+// BaseHeightMapRenderObjClass::drawCraters
+//=============================================================================
+/** Battle Marks' craters, after the scorches so a burn on one is shaded by it.  The buffer is filled
+	* when a crater is added and never in between, so a frame with craters costs one draw. */
+//=============================================================================
+void BaseHeightMapRenderObjClass::drawCraters(void)
+{
+	if (m_craters.empty() || Is_Hidden()) {
+		return;
+	}
+	if (!groundMarksOn()) {
+		m_craters.clear();
+		m_cratersBuilt = FALSE;
+		return;
+	}
+	if (!m_craterTexture) {
+		m_craterTexture = NEW CraterTextureClass;
+	}
+	Vector3 sun(-TheGlobalData->m_terrainLightPos[0].x, -TheGlobalData->m_terrainLightPos[0].y, -TheGlobalData->m_terrainLightPos[0].z);
+	if (sun.Length2() <= 0.0f) {
+		sun.Set(0.0f, 0.0f, 1.0f);
+	}
+	sun.Normalize();
+	m_craterTexture->bake(sun);
+
+	// the ground under them moved (a foundation flattened, the other shape picked): lie on the new one
+	if (m_cratersRevision != m_drawnRevision) {
+		m_cratersBuilt = FALSE;
+	}
+	if (!m_cratersBuilt) {
+		m_cratersBuilt = TRUE;
+		m_cratersRevision = m_drawnRevision;
+		m_craterVertices = 0;
+		m_craterIndices = 0;
+		if (!m_vertexCrater) {
+			m_vertexCrater = NEW_REF(DX8VertexBufferClass,(DX8_FVF_XYZDUV1,MAX_SCORCH_VERTEX,DX8VertexBufferClass::USAGE_DEFAULT));
+			m_indexCrater = NEW_REF(DX8IndexBufferClass,(MAX_SCORCH_INDEX));
+		}
+		DX8IndexBufferClass::WriteLockClass lockIdxBuffer(m_indexCrater);
+		DX8VertexBufferClass::WriteLockClass lockVtxBuffer(m_vertexCrater);
+		UnsignedShort *ib = lockIdxBuffer.Get_Index_Array();
+		VertexFormatXYZDUV1 *vb = (VertexFormatXYZDUV1*)lockVtxBuffer.Get_Vertex_Array();
+		if (ib == NULL || vb == NULL) {
+			m_cratersBuilt = FALSE;	// a device gone away: try again next frame
+			return;
+		}
+		for (Int i = 0; i < m_craters.held(); ++i) {
+			const GroundMarks::Crater &crater = m_craters.at(i);
+			if (writeGroundDisc(vb, ib, m_craterVertices, m_craterIndices, Vector3(crater.x, crater.y, 0.0f),
+					crater.radius, 0.0f, 0.0f, 1.0f, 0xFFFFFFFF) < 0) {
+				break;
+			}
+		}
+	}
+	if (m_craterIndices == 0) {
+		return;
+	}
+	DX8Wrapper::Set_Shader(ShaderClass::_PresetAlphaShader);
+	DX8Wrapper::Set_Texture(0, m_craterTexture);
+	DX8Wrapper::Set_Index_Buffer(m_indexCrater, 0);
+	DX8Wrapper::Set_Vertex_Buffer(m_vertexCrater);
+	DX8Wrapper::Draw_Triangles(0, m_craterIndices/3, 0, m_craterVertices);
 }
 #endif
 
@@ -386,6 +453,12 @@ BaseHeightMapRenderObjClass::BaseHeightMapRenderObjClass(void)
 		m_scorchIndices[b] = 0;
 	}
 	m_scorchTexture = NULL;
+	m_craterTexture = NULL;
+	m_vertexCrater = NULL;
+	m_indexCrater = NULL;
+	m_craterVertices = 0;
+	m_craterIndices = 0;
+	m_cratersRevision = 0;
 	m_currentTextureLOD = 0;
 	clearAllScorches();
 #endif
@@ -1912,6 +1985,12 @@ void BaseHeightMapRenderObjClass::freeScorchBuffers(void)
 		m_scorchIndices[b] = 0;
 	}
 	REF_PTR_RELEASE(m_scorchTexture);
+	REF_PTR_RELEASE(m_vertexCrater);
+	REF_PTR_RELEASE(m_indexCrater);
+	REF_PTR_RELEASE(m_craterTexture);
+	m_craterVertices = 0;
+	m_craterIndices = 0;
+	m_cratersBuilt = FALSE;
 }
 
 //=============================================================================
@@ -2051,6 +2130,30 @@ void BaseHeightMapRenderObjClass::updateScorches(void)
 		if (type >= SCORCH_MARKS_IN_TEXTURE) {
 			type = 0;
 		}
+		// The scorchmarks are spaced out by 1.5 in the texture.
+		const Int verticesBefore = bufferVertices;
+		const Int indicesBefore = bufferIndices;
+		const Int written = writeGroundDisc(curVb, curIb, bufferVertices, bufferIndices, loc, radius,
+			(type%SCORCH_PER_ROW) * 1.5f, (type/SCORCH_PER_ROW) * 1.5f, (Real)(SCORCH_PER_ROW+1), vertexDiffuse);
+		m_curNumScorchVertices += bufferVertices - verticesBefore;
+		m_curNumScorchIndices += bufferIndices - indicesBefore;
+		if (written < 0) {
+			// A full pair hands the mark on to the next; one too big for an empty pair is passed over.
+			if (bufferVertices == 0)
+				continue;
+			break;
+		}
+	}
+	}	// next pair
+
+}
+
+//=============================================================================
+// BaseHeightMapRenderObjClass::writeGroundDisc
+//=============================================================================
+Int BaseHeightMapRenderObjClass::writeGroundDisc(VertexFormatXYZDUV1 *&curVb, UnsignedShort *&curIb, Int &bufferVertices, Int &bufferIndices,
+	const Vector3 &loc, Real radius, Real uOffset, Real vOffset, Real uvDivisor, Int vertexDiffuse)
+{
 		Real amtToFloat = 0;
 		amtToFloat = MAP_HEIGHT_SCALE/10;
 
@@ -2068,7 +2171,7 @@ void BaseHeightMapRenderObjClass::updateScorches(void)
 			maxY = m_map->getYExtent()-m_map->getBorderSizeInline();
 		}
 		if (maxX-minX <= 0 || maxY-minY <= 0) {
-			continue;
+			return 0;
 		}
 		// The scorch's grid is the ground's: half cells when the tiles are subdivided, so it lies on
 		// what they draw (drawnHalfZ) instead of cutting through it.
@@ -2078,13 +2181,10 @@ void BaseHeightMapRenderObjClass::updateScorches(void)
 		Int vertexCountY = (2*(maxY-minY-1))/step + 1;
 		// The whole scorch fits or none of it is written.  Checking inside the loops left the last
 		// one half drawn, a strip of triangles cut off wherever the buffer ran out.  Newest first, so
-		// what gets dropped when it is full is the oldest marks.  A full pair hands the mark on to
-		// the next; one too big for an empty pair is passed over.
+		// what gets dropped when it is full is the oldest marks.
 		if (bufferVertices + vertexCountX*vertexCountY > MAX_SCORCH_VERTEX ||
 				bufferIndices + 6*(vertexCountX-1)*(vertexCountY-1) > MAX_SCORCH_INDEX) {
-			if (bufferVertices == 0)
-				continue;
-			break;
+			return -1;
 		}
 		Int startVertex = bufferVertices;
 		Int i, j;
@@ -2095,19 +2195,15 @@ void BaseHeightMapRenderObjClass::updateScorches(void)
 				curVb->diffuse = vertexDiffuse;
 				Real theZ;
 				theZ = amtToFloat+drawnHalfZ(x2, y2);
-				// The scorchmarks are spaced out by 1.5 in the texture.
-				Real uOffset = (type%SCORCH_PER_ROW) * 1.5f;
-				Real vOffset = (type/SCORCH_PER_ROW) * 1.5f;
 				Real X = (x2 - 2*border)*(0.5f*MAP_XY_FACTOR);
 				Real Y = (y2 - 2*border)*(0.5f*MAP_XY_FACTOR);
-				curVb->u1 = (uOffset + 0.5f + (X - loc.X)/(2*radius)) / (SCORCH_PER_ROW+1);
-				curVb->v1 = (vOffset + 0.5f + (Y - loc.Y)/(2*radius)) / (SCORCH_PER_ROW+1);
+				curVb->u1 = (uOffset + 0.5f + (X - loc.X)/(2*radius)) / uvDivisor;
+				curVb->v1 = (vOffset + 0.5f + (Y - loc.Y)/(2*radius)) / uvDivisor;
 				curVb->x = X;
 				curVb->y = Y;
 				curVb->z = theZ;
 				curVb++;
 				bufferVertices++;
-				m_curNumScorchVertices++;
 			}
 		}
 		Int yOffset = vertexCountX;
@@ -2120,12 +2216,9 @@ void BaseHeightMapRenderObjClass::updateScorches(void)
 				const Int tl = startVertex + j*yOffset + i;
 				curIb = TerrainSubdivide::quad(curIb, tl, tl+1, tl+1+yOffset, tl+yOffset, flipForBlend != FALSE);
 				bufferIndices+=6;
-				m_curNumScorchIndices+=6;
 			}
 		}
-	}
-	}	// next pair
-
+		return 1;
 }
 
 #endif
@@ -2144,6 +2237,8 @@ void BaseHeightMapRenderObjClass::clearAllScorches(void)
 	m_groundMarks.clear();
 	m_groundMarksBuilt=0;
 	m_groundMarksPending=FALSE;
+	m_craters.clear();
+	m_cratersBuilt=FALSE;
 #endif
 }
 
@@ -2164,6 +2259,21 @@ void BaseHeightMapRenderObjClass::addGroundMark(const Vector3 &location, Real ra
 	if (groundMarksOn() && !TheTerrainLogic->isUnderwater(location.X, location.Y)) {
 		m_groundMarks.add(location.X, location.Y, radius, type, TheGameLogic->getFrame());
 		m_groundMarksPending = TRUE;
+	}
+#endif
+}
+
+//=============================================================================
+// BaseHeightMapRenderObjClass::addCrater
+//=============================================================================
+void BaseHeightMapRenderObjClass::addCrater(const Vector3 &location, Real radius)
+{
+#ifdef DO_SCORCH
+	if (groundMarksOn() && !TheTerrainLogic->isUnderwater(location.X, location.Y)
+			&& m_craters.add(location.X, location.Y, radius)) {
+		m_cratersBuilt = FALSE;
+		DEBUG_LOG(("CRATER: frame %d at (%.0f,%.0f) radius %.1f, %d held\n", TheGameLogic->getFrame(),
+			location.X, location.Y, radius, m_craters.held()));
 	}
 #endif
 }

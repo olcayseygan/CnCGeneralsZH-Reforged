@@ -1,0 +1,28 @@
+# Battle Marks craters, one a spot: each gun fires at one patch of open ground for forty seconds, so
+# every patch is hit again and again and must keep the one crater its first hit dug.  A Crusader and
+# a Paladin shoot straight at their own spot; two Inferno Cannons lob shells at a third, which their
+# scatter spreads; a Tomahawk launcher fires missiles at a fourth.  All on one seat, so nobody shoots
+# the guns (the first take had the tanks kill the cannons, and their wrecks dug four craters).  Count the CRATER lines in the log
+# against the shots: with Battle Marks on there is one a spot plus what the scatter puts past 1.25
+# radii, never one a shot.  Drawn, Direct3D 11, Options.ini from reforged-look.ini with
+# GroundMarks = yes:
+#
+#   generals.exe -win -xres 1920 -yres 1080 -msaa 0 -turbo -quickstart -noshellmap -observer
+#     -multiInstance -noFPSLimit -map "Maps\Twilight Flame\Twilight Flame.map" -autoskirmish 2
+#     -takeover -side 0 FactionChina -side 1 FactionAmerica -seed 7 -maxframes 1560
+#     -camera 1620 3700 -screenshot 1500 -scenario craters -logPrefix craters_
+#
+# See mobstress.txt for the line grammar.
+
+30    spawn      1  AmericaTankCrusader            1   1480 3800
+30    spawn      1  AmericaTankPaladin             1   1480 3540
+30    spawn      1  ChinaVehicleInfernoCannon      2   1440 3670 40
+30    spawn      1  AmericaVehicleTomahawk         1   1400 3920
+
+90    weaponat   1  AmericaTankCrusader                1660 3800  primary
+90    weaponat   1  AmericaTankPaladin                 1660 3540  primary
+90    weaponat   1  ChinaVehicleInfernoCannon          1700 3670  primary
+90    weaponat   1  AmericaVehicleTomahawk             1760 3900  primary
+
+# cease fire so the smoke has cleared by a still at frame 1500
+1300  stop       1  *

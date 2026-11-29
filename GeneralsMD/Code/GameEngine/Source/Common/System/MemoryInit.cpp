@@ -670,6 +670,7 @@ static PoolSizeRec sizes[] =
 	{ "TextureClass", 1200, 256 },
 	{ "CloudMapTerrainTextureClass", 4, 4 },
 	{ "ScorchTextureClass", 4, 4 },
+	{ "CraterTextureClass", 4, 4 },
 	{ "LightMapTerrainTextureClass", 4, 4 },
 	{ "AlphaEdgeTextureClass", 4, 4 },
 	{ "AlphaTerrainTextureClass", 4, 4 },

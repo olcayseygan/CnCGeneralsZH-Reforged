@@ -38,17 +38,9 @@
 namespace
 {
 	// speeds in world units a game second, turn and pitch rates in radians a game second
-	const Real SUPERSONIC_SPEED = 215.0f;		///< the Aurora's attack run (480); every other jet cruises at 175 or less
-	const Real SUBSONIC_SPEED = 200.0f;			///< and back under this before it can cross again
 	const Real VORTEX_TURN = 1.0f;					///< a turn this hard draws the wingtip ribbons (TurnRate 120 to 180 degrees is 2.1 to 3.1)
 	const Real VORTEX_MIN_SPEED = 90.0f;
 	const UnsignedInt VORTEX_HOLD = 6;			///< logic frames the ribbons stay after the turn eases
-	// 1.8 and a 0.6 pull-out never fired in the filmed dogfights of 2026-11-27; AIRFX lines log the peaks
-	const Real SHEET_TURN = 1.2f;						///< harder still, or a pull-out, puts vapour over the wing
-	const Real SHEET_PULL = 0.3f;
-	const Real SHEET_MIN_SPEED = 100.0f;
-	const UnsignedInt CONE_FRAMES = 20;			///< the vapour cone wraps the airframe this long after the crossing
-	const Real BOOM_HEIGHT = 220.0f;				///< a supersonic pass lower than this raises the ground's dust
 	const Real SPRAY_HEIGHT = 140.0f;				///< a pass over water lower than this throws spray; jets cruise at 100
 	const Real SPRAY_MIN_SPEED = 120.0f;
 	const Real GROUND_HEIGHT = 4.0f;				///< on the ground, rolling
@@ -68,14 +60,12 @@ namespace
 		UnsignedInt at;			///< the logic frame pos was read on
 		Bool known;
 		UnsignedInt seen;
-		Bool supersonic;
-		UnsignedInt coneUntil;
 		UnsignedInt turnedAt;
 		UnsignedInt airborneAt;
 		Bool touchedDown;
 		Bool scorched;
 		UnsignedInt burstStart, lastShot, heatUntil;
-		ParticleSystemID vortex[ 2 ], contrail[ 2 ], cone, damaged, fall, heat, trail;
+		ParticleSystemID vortex[ 2 ], contrail[ 2 ], damaged, fall, heat, trail;
 		Coord3D tip[ 2 ];
 		Bool tipsKnown;
 		Real peakTurn, peakPull, peakSpeed;	///< since the last AIRFX line, for tuning the thresholds above
@@ -133,7 +123,6 @@ namespace
 		release( s.vortex[ 1 ] );
 		release( s.contrail[ 0 ] );
 		release( s.contrail[ 1 ] );
-		release( s.cone );
 		release( s.damaged );
 		release( s.fall );
 		release( s.heat );
@@ -224,7 +213,7 @@ namespace
 		return strstr( obj->getTemplate()->getName().str(), part ) != NULL;
 	}
 
-	void updateJet( Drawable *draw, Object *obj, AirState &s, UnsignedInt now, Real turnRate, Real pitchRate,
+	void updateJet( Drawable *draw, Object *obj, AirState &s, UnsignedInt now, Real turnRate,
 		Real speed, Real accel, Real height, Bool water, Real surface )
 	{
 		const Coord3D *pos = obj->getPosition();
@@ -251,36 +240,6 @@ namespace
 		{
 			release( s.vortex[ 0 ] );
 			release( s.vortex[ 1 ] );
-		}
-
-		// vapour over the wing in a harder turn or a pull-out, every frame
-		if( !dead && height > 20.0f && speed > SHEET_MIN_SPEED
-				&& ( fabs( turnRate ) > SHEET_TURN || pitchRate > SHEET_PULL ) )
-		{
-			for( Int side = 0; side < 2; ++side )
-			{
-				const Coord3D mid = local( s.tip[ side ].x * 0.5f, s.tip[ side ].y * 0.5f, s.tip[ side ].z + 1.0f );
-				spawn( "ReforgedWingVapour", toWorld( obj, mid ) );
-			}
-		}
-
-		// the supersonic crossing: the vapour cone, then dust or spray under a low pass
-		if( !s.supersonic && speed >= SUPERSONIC_SPEED && !dead )
-		{
-			s.supersonic = TRUE;
-			s.coneUntil = now + CONE_FRAMES;
-		}
-		else if( s.supersonic && speed < SUBSONIC_SPEED )
-			s.supersonic = FALSE;
-		if( now < s.coneUntil )
-			hold( s.cone, "ReforgedVapourCone", draw, local( 0.15f * r, 0.0f, 0.0f ) );
-		else
-			release( s.cone );
-		if( s.supersonic && height < BOOM_HEIGHT )
-		{
-			Coord3D under = *pos;
-			under.z = surface + 1.0f;
-			spawn( byGround( name, sizeof( name ), "ReforgedSonicBoom", pos->x, pos->y, water ), under );
 		}
 
 		// a low pass over water throws spray behind it
@@ -447,7 +406,7 @@ void AircraftEffects_update( void )
 			memset( &s, 0, sizeof( s ) );
 			for( Int i = 0; i < 2; ++i )
 				s.vortex[ i ] = s.contrail[ i ] = INVALID_PARTICLE_SYSTEM_ID;
-			s.cone = s.damaged = s.fall = s.heat = s.trail = INVALID_PARTICLE_SYSTEM_ID;
+			s.damaged = s.fall = s.heat = s.trail = INVALID_PARTICLE_SYSTEM_ID;
 		}
 		s.seen = now;
 
@@ -517,7 +476,7 @@ void AircraftEffects_update( void )
 		if( obj->isKindOf( KINDOF_PRODUCED_AT_HELIPAD ) )
 			updateHelicopter( obj, s, now, height, water, surface );
 		else if( s.known )
-			updateJet( draw, obj, s, now, turnRate, pitchRate, speed, accel, height, water, surface );
+			updateJet( draw, obj, s, now, turnRate, speed, accel, height, water, surface );
 		updateBarrels( draw, obj, s, now );
 
 		// the peaks every five seconds, so the thresholds above are tuned to what play reaches

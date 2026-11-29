@@ -117,7 +117,10 @@ private:
 // lit from the map's sun.  It stays for the match, and a spot gets one: a blast near a crater adds nothing,
 // so a gun firing at one spot never deepens or stacks it.  ponytail: a fixed ring, the oldest reused once
 // it is full, so the 65th crater of a long match takes the first one off the ground at once.
-enum { CRATER_CAPACITY = 64, CRATER_TEXTURE_SIDE = 64 };
+// The texture is two by two slots of 128 texels, each a shape whose disc is the middle 56: the grid a crater
+// lies on reaches up to two map cells past its rim and is turned, which for the smallest crater (radius 8)
+// is 1.59 discs from the middle at worst, and the next slot's rim starts 1.80 out.
+enum { CRATER_CAPACITY = 64, CRATER_TEXTURE_SIDE = 256, CRATER_SLOT_SIDE = 128, CRATER_DISC_SIDE = 56 };
 
 struct Crater {
 	float x, y, radius;		///< radius 0 is an empty slot
@@ -165,29 +168,75 @@ private:
 	int m_held;
 };
 
-/** One grey of the crater's picture at u, v (-1 to 1 across it), lit from sun (a unit vector toward it,
-	* z up).  The ground is multiplied by twice it, so 128 leaves the ground alone: the picture is 128 at its
-	* rim and outside, and the square it is drawn on does not show.  A bowl 0.35 radii deep inside 0.7 of the
-	* radius and a lip 0.08 high round it, steeper than any shell digs so it reads at the game's distance. */
-inline unsigned char craterTexel(float u, float v, float sunX, float sunY, float sunZ)
+/// An integer hash: the craters' shapes, turns and flecks come from it, never from a random stream.
+inline unsigned int craterHash(unsigned int a)
+{
+	a ^= a >> 16; a *= 0x7feb352dU; a ^= a >> 15; a *= 0x846ca68bU; a ^= a >> 16;
+	return a;
+}
+inline float craterUnit(unsigned int a) { return (float)(craterHash(a) & 0xFFFF) / 65535.0f; }
+
+/// The crater texture holds CRATER_VARIANTS shapes, two by two; each picks one and a turn by where it is.
+enum { CRATER_VARIANTS = 4 };
+inline unsigned int craterSpotHash(float x, float y) { return craterHash((unsigned int)(int)x * 73856093U ^ (unsigned int)(int)y * 19349663U); }
+
+/** The bowl's height at u, v (crater radii) for one shape: its middle pushed off centre, its outline lumpy
+	* by three harmonics turned by the shape's seed. */
+inline float craterHeight(float u, float v, unsigned int seed, float *bowlShare = 0)
+{
+	const float PI_ = 3.14159265f;
+	const float BOWL = 0.6f, DEPTH = 0.33f, LIP = 0.08f, LIP_END = 0.88f;
+	const float du = u - 0.08f * (2.0f * craterUnit(seed * 8 + 1) - 1.0f);
+	const float dv = v - 0.08f * (2.0f * craterUnit(seed * 8 + 2) - 1.0f);
+	const float r = sqrtf(du * du + dv * dv);
+	const float a = atan2f(dv, du);
+	const float lump = 0.5f * sinf(3.0f * a + 6.283f * craterUnit(seed * 8 + 3))
+		+ 0.3f * sinf(5.0f * a + 6.283f * craterUnit(seed * 8 + 4))
+		+ 0.2f * sinf(9.0f * a + 6.283f * craterUnit(seed * 8 + 5));
+	// lumps only toward the edge: through the middle they shade the floor in spokes
+	float toEdge = (r - 0.25f) / 0.35f;
+	toEdge = toEdge < 0.0f ? 0.0f : (toEdge > 1.0f ? 1.0f : toEdge);
+	const float rr = r * (1.0f + 0.14f * lump * toEdge * toEdge);
+	if (bowlShare)
+		*bowlShare = rr / BOWL;
+	if (rr < BOWL)
+		return -DEPTH * (1.0f - (rr / BOWL) * (rr / BOWL));
+	if (rr < LIP_END)
+		return LIP * sinf(PI_ * (rr - BOWL) / (LIP_END - BOWL));
+	return 0.0f;
+}
+
+/** One grey of shape seed's picture at u, v (-1 to 1 across it), lit from sun (a unit vector toward it,
+	* z up).  The ground is multiplied by twice it, so 128 leaves the ground alone: the picture is 128 from
+	* 0.97 of the radius out whatever the shape, and the square it is drawn on does not show.  A lumpy bowl
+	* about 0.33 radii deep and a lip round it, steeper than any shell digs so it reads at the game's
+	* distance, and flecks of soot and thrown dirt on the rim. */
+inline unsigned char craterTexel(float u, float v, float sunX, float sunY, float sunZ, unsigned int seed = 0)
 {
 	const float r = sqrtf(u * u + v * v);
 	const float EDGE = 0.97f;	// short of 1, so the outermost texel centres (0.984 out) are the ground's own
 	if (r >= EDGE)
 		return 128;
-	const float PI_ = 3.14159265f;
-	const float BOWL = 0.7f, DEPTH = 0.35f, LIP = 0.08f, AMBIENT = 0.35f;
-	const float slope = r < BOWL ? DEPTH * 2.0f * r / (BOWL * BOWL)
-		: LIP * PI_ / (1.0f - BOWL) * cosf(PI_ * (r - BOWL) / (1.0f - BOWL));
-	const float gx = r > 0.0f ? slope * u / r : 0.0f;
-	const float gy = r > 0.0f ? slope * v / r : 0.0f;
+	const float AMBIENT = 0.35f, STEP = 1.0f / 32.0f;
+	float bowlShare = 1.0f;
+	const float h = craterHeight(u, v, seed, &bowlShare);
+	const float gx = (craterHeight(u + STEP, v, seed) - craterHeight(u - STEP, v, seed)) / (2.0f * STEP);
+	const float gy = (craterHeight(u, v + STEP, seed) - craterHeight(u, v - STEP, seed)) / (2.0f * STEP);
 	float lit = (-gx * sunX - gy * sunY + sunZ) / sqrtf(gx * gx + gy * gy + 1.0f);
 	if (lit < 0.0f)
 		lit = 0.0f;
 	const float flat = sunZ > 0.0f ? sunZ : 0.0f;
 	float shade = (AMBIENT + lit) / (AMBIENT + flat);
-	if (r < BOWL)
-		shade *= 1.0f - 0.3f * (1.0f - r / BOWL);	// a scorched floor
+	if (h < 0.0f)
+		shade *= 1.0f + 0.9f * h;	// a scorched floor, darkest at the bottom
+	// flecks on the rim, cells of a seventh of the radius (four texels, so they hold still unmipped): soot or
+	// thrown dirt
+	if (bowlShare > 0.8f && r < 0.93f) {
+		const unsigned int cell = craterHash(seed * 7919U + (unsigned int)(int)((u + 1.0f) * 7.0f) * 131U
+			+ (unsigned int)(int)((v + 1.0f) * 7.0f) * 977U);
+		if ((cell & 255) < 40)
+			shade *= (cell & 256) ? 0.6f : 1.25f;
+	}
 	if (r > 0.82f)
 		shade = 1.0f + (shade - 1.0f) * (EDGE - r) / (EDGE - 0.82f);	// eased into the ground: no seam
 	// ponytail: the sun is baked in, so a crater in a building's shadow still shows a lit wall; a per-pixel

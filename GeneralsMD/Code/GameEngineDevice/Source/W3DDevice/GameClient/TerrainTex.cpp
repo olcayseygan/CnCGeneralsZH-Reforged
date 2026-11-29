@@ -1439,13 +1439,15 @@ void CraterTextureClass::bake(const Vector3 &sun)
 	void *bits = surface->Lock(&pitch);
 	if (bits) {
 		const Int side = GroundMarks::CRATER_TEXTURE_SIDE;
+		const Int slot = GroundMarks::CRATER_SLOT_SIDE;
 		for (Int y = 0; y < side; ++y) {
 			UnsignedInt *row = (UnsignedInt *)((char *)bits + y * pitch);
 			for (Int x = 0; x < side; ++x) {
-				// the outermost texels are the ground's own 128, so the clamped edge shows nothing
-				const Real u = 2.0f * (x + 0.5f) / side - 1.0f;
-				const Real v = 2.0f * (y + 0.5f) / side - 1.0f;
-				const UnsignedInt grey = GroundMarks::craterTexel(u, v, sun.X, sun.Y, sun.Z);
+				// each slot's disc is its middle half; past 0.97 of it every texel is the ground's own 128
+				const Real u = (2.0f * ((x % slot) + 0.5f) / slot - 1.0f) * slot / GroundMarks::CRATER_DISC_SIDE;
+				const Real v = (2.0f * ((y % slot) + 0.5f) / slot - 1.0f) * slot / GroundMarks::CRATER_DISC_SIDE;
+				const UnsignedInt shape = (UnsignedInt)((y / slot) * (side / slot) + x / slot);
+				const UnsignedInt grey = GroundMarks::craterTexel(u, v, sun.X, sun.Y, sun.Z, shape);
 				// alpha 128 too: the blend doubles the target's alpha by it, so it stays as it was
 				row[x] = 0x80000000 | (grey << 16) | (grey << 8) | grey;
 			}

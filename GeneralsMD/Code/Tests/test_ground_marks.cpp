@@ -80,22 +80,68 @@ TEST(the_crater_picture_is_the_ground_at_its_rim_and_a_lit_bowl_inside)
 	const float s = 0.70710678f;
 	CHECK_EQ((int)craterTexel(1.0f, 0.0f, s, 0.0f, s), 128);
 	CHECK_EQ((int)craterTexel(-0.7f, 0.75f, s, 0.0f, s), 128);
-	CHECK(abs((int)craterTexel(0.95f, 0.0f, s, 0.0f, s) - 128) <= 6);	// no seam at the edge
-	// every border texel is the ground's own grey, even under a low sun: the clamp repeats them past the rim
-	const int side = CRATER_TEXTURE_SIDE;
-	for (int i = 0; i < side; ++i) {
-		const float t = 2.0f * (i + 0.5f) / side - 1.0f;
-		const float edge = 2.0f * (side - 0.5f) / side - 1.0f;
-		CHECK_EQ((int)craterTexel(t, -edge, 0.98f, 0.0f, 0.2f), 128);
-		CHECK_EQ((int)craterTexel(t, edge, 0.98f, 0.0f, 0.2f), 128);
-		CHECK_EQ((int)craterTexel(-edge, t, 0.0f, 0.98f, 0.2f), 128);
-		CHECK_EQ((int)craterTexel(edge, t, 0.0f, 0.98f, 0.2f), 128);
-	}
+	CHECK(abs((int)craterTexel(0.95f, 0.0f, s, 0.0f, s) - 128) <= 12);	// no seam at the edge
 	// the wall under the sun (+x) is in shade, the far one facing it lit
-	CHECK(craterTexel(0.5f, 0.0f, s, 0.0f, s) < 100);
-	CHECK(craterTexel(-0.5f, 0.0f, s, 0.0f, s) > 140);
+	int darkest = 255, brightest = 0;
+	for (float r = 0.2f; r < 0.8f; r += 0.02f) {
+		darkest = craterTexel(r, 0.0f, s, 0.0f, s) < darkest ? craterTexel(r, 0.0f, s, 0.0f, s) : darkest;
+		brightest = craterTexel(-r, 0.0f, s, 0.0f, s) > brightest ? craterTexel(-r, 0.0f, s, 0.0f, s) : brightest;
+	}
+	CHECK(darkest < 100);
+	CHECK(brightest > 140);
 	// and the floor is scorched darker than the ground
 	CHECK(craterTexel(0.0f, 0.0f, 0.0f, 0.0f, 1.0f) < 128);
+	// every shape's disc border texel is the ground's own grey, even under a low sun: past it the slot is
+	// ground grey too, which the turned grid reads beyond the rim
+	const int side = CRATER_DISC_SIDE;
+	for (unsigned int shape = 0; shape < CRATER_VARIANTS; ++shape) {
+		for (int i = 0; i < side; ++i) {
+			const float t = 2.0f * (i + 0.5f) / side - 1.0f;
+			const float edge = 2.0f * (side - 0.5f) / side - 1.0f;
+			CHECK_EQ((int)craterTexel(t, -edge, 0.98f, 0.0f, 0.2f, shape), 128);
+			CHECK_EQ((int)craterTexel(t, edge, 0.98f, 0.0f, 0.2f, shape), 128);
+			CHECK_EQ((int)craterTexel(-edge, t, 0.0f, 0.98f, 0.2f, shape), 128);
+			CHECK_EQ((int)craterTexel(edge, t, 0.0f, 0.98f, 0.2f, shape), 128);
+		}
+	}
+}
+
+TEST(each_crater_shape_is_lumpy_and_its_own)
+{
+	// the bowl's edge sits at a different radius round the circle: walk it and see the outline wander
+	for (unsigned int shape = 0; shape < CRATER_VARIANTS; ++shape) {
+		float nearest = 1.0f, farthest = 0.0f;
+		for (int k = 0; k < 64; ++k) {
+			const float a = 6.2831853f * k / 64.0f;
+			for (float r = 0.0f; r < 1.0f; r += 0.005f) {
+				if (craterHeight(r * cosf(a), r * sinf(a), shape) >= 0.0f) {
+					nearest = r < nearest ? r : nearest;
+					farthest = r > farthest ? r : farthest;
+					break;
+				}
+			}
+		}
+		CHECK(farthest - nearest > 0.08f);
+	}
+	// two shapes differ at the same point, and one spot always picks the same shape
+	int differ = 0;
+	for (int k = 0; k < 16; ++k) {
+		const float a = 6.2831853f * k / 16.0f;
+		differ += craterTexel(0.6f * cosf(a), 0.6f * sinf(a), 0.6f, 0.0f, 0.8f, 0)
+			!= craterTexel(0.6f * cosf(a), 0.6f * sinf(a), 0.6f, 0.0f, 0.8f, 1);
+	}
+	CHECK(differ > 4);
+	CHECK_EQ(craterSpotHash(1660.0f, 3800.0f), craterSpotHash(1660.0f, 3800.0f));
+	CHECK_NE(craterSpotHash(1660.0f, 3800.0f), craterSpotHash(1660.0f, 3540.0f));
+}
+
+TEST(a_turned_crater_grid_never_reaches_the_next_slots_rim)
+{
+	// the smallest crater (radius 8) on a grid overhanging 9.99 units each way, turned 45 degrees: its
+	// corner in discs from the middle, against the next slot's middle less that shape's 0.97 half-disc rim
+	const float corner = (8.0f + 9.99f) / (2.0f * 8.0f) * 1.41421356f;
+	const float nextRim = (float)CRATER_SLOT_SIDE / CRATER_DISC_SIDE - 0.5f * 0.97f;
+	CHECK(corner < nextRim);
 }
 
 TEST(a_ring_of_spent_marks_says_so)

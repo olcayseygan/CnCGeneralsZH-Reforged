@@ -278,8 +278,19 @@ void BaseHeightMapRenderObjClass::drawCraters(void)
 		}
 		for (Int i = 0; i < m_craters.held(); ++i) {
 			const GroundMarks::Crater &crater = m_craters.at(i);
+			// which shape and how far turned by where it is, so a spot always looks the same
+			const UnsignedInt spot = GroundMarks::craterSpotHash(crater.x, crater.y);
+			const Int shape = (Int)(spot % GroundMarks::CRATER_VARIANTS);
+			const Real turn = (Real)((spot >> 8) & 1023) * (2.0f * PI / 1024.0f);
+			// in uv before the divide a disc is one unit; its slot starts (SLOT - DISC)/2 texels before it
+			const Int slotsPerRow = GroundMarks::CRATER_TEXTURE_SIDE / GroundMarks::CRATER_SLOT_SIDE;
+			const Real disc = (Real)GroundMarks::CRATER_DISC_SIDE;
+			const Real margin = 0.5f * (GroundMarks::CRATER_SLOT_SIDE - GroundMarks::CRATER_DISC_SIDE);
+			const Real uOffset = ((shape % slotsPerRow) * GroundMarks::CRATER_SLOT_SIDE + margin) / disc;
+			const Real vOffset = ((shape / slotsPerRow) * GroundMarks::CRATER_SLOT_SIDE + margin) / disc;
 			if (writeGroundDisc(vb, ib, m_craterVertices, m_craterIndices, Vector3(crater.x, crater.y, 0.0f),
-					crater.radius, 0.0f, 0.0f, 1.0f, 0xFFFFFFFF) < 0) {
+					crater.radius, uOffset, vOffset, GroundMarks::CRATER_TEXTURE_SIDE / disc,
+					0xFFFFFFFF, (Real)cos(turn), (Real)sin(turn)) < 0) {
 				break;
 			}
 		}
@@ -2152,7 +2163,8 @@ void BaseHeightMapRenderObjClass::updateScorches(void)
 // BaseHeightMapRenderObjClass::writeGroundDisc
 //=============================================================================
 Int BaseHeightMapRenderObjClass::writeGroundDisc(VertexFormatXYZDUV1 *&curVb, UnsignedShort *&curIb, Int &bufferVertices, Int &bufferIndices,
-	const Vector3 &loc, Real radius, Real uOffset, Real vOffset, Real uvDivisor, Int vertexDiffuse)
+	const Vector3 &loc, Real radius, Real uOffset, Real vOffset, Real uvDivisor, Int vertexDiffuse,
+	Real turnCos, Real turnSin)
 {
 		Real amtToFloat = 0;
 		amtToFloat = MAP_HEIGHT_SCALE/10;
@@ -2197,8 +2209,11 @@ Int BaseHeightMapRenderObjClass::writeGroundDisc(VertexFormatXYZDUV1 *&curVb, Un
 				theZ = amtToFloat+drawnHalfZ(x2, y2);
 				Real X = (x2 - 2*border)*(0.5f*MAP_XY_FACTOR);
 				Real Y = (y2 - 2*border)*(0.5f*MAP_XY_FACTOR);
-				curVb->u1 = (uOffset + 0.5f + (X - loc.X)/(2*radius)) / uvDivisor;
-				curVb->v1 = (vOffset + 0.5f + (Y - loc.Y)/(2*radius)) / uvDivisor;
+				// unturned (1, 0) these are the scorches' old sums exactly: 1*d - 0*e is d
+				const Real d = (X - loc.X)/(2*radius);
+				const Real e = (Y - loc.Y)/(2*radius);
+				curVb->u1 = (uOffset + 0.5f + (turnCos*d - turnSin*e)) / uvDivisor;
+				curVb->v1 = (vOffset + 0.5f + (turnSin*d + turnCos*e)) / uvDivisor;
 				curVb->x = X;
 				curVb->y = Y;
 				curVb->z = theZ;

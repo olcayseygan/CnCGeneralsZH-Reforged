@@ -397,6 +397,11 @@ static GameWindow *barWindow( const char *name )
 static const char *const s_toolWindow[ KEY_GRID_SHELF_KEYS ] = { "ButtonOptions", "ButtonPlaceBeacon", "ButtonIdleWorker", "PopupCommunicator" };
 static const Image *s_toolClassic[ KEY_GRID_SHELF_KEYS ][ 4 ];
 static const Image *s_toolWorn[ KEY_GRID_SHELF_KEYS ][ 2 ];		///< the Key Grid art a key wears, and its lit state
+enum { KEY_GRID_PANE_OVERLAYS = 3 };
+/// the Classic grid's plates under the panes that stand in for the commands, off under Key Grid
+static const char *const s_paneOverlay[ KEY_GRID_PANE_OVERLAYS ] =
+	{ "ControlBarProOverlayConstruction", "ControlBarProOverlayOCLTimer", "ControlBarProOverlayBeacon" };
+static Bool s_paneOverlayHidden = FALSE;
 
 static void wearToolArt( Int tool, const ControlBarSchemeManager *schemes )
 {
@@ -437,6 +442,10 @@ void ControlBar_restoreKeyGridKeys( void )
 		}
 		s_toolWorn[ tool ][ 0 ] = s_toolWorn[ tool ][ 1 ] = NULL;
 	}
+	for( Int i = 0; i < KEY_GRID_PANE_OVERLAYS && s_paneOverlayHidden; i++ )
+		if( GameWindow *overlay = barWindow( s_paneOverlay[ i ] ) )
+			overlay->winHide( FALSE );
+	s_paneOverlayHidden = FALSE;
 }
 
 /// the frame's travel since layoutPanels put it (a minimised or sliding bar), which everything here follows
@@ -610,6 +619,18 @@ void ControlBar::layoutKeyGrid( void )
 	ControlBar_fitWindowTree( this, m_contextParent[ CP_UNDER_CONSTRUCTION ], moved( rows, d ) );
 	ControlBar_fitWindowTree( this, m_contextParent[ CP_OCL_TIMER ], moved( rows, d ) );
 	ControlBar_fitWindowTree( this, m_contextParent[ CP_BEACON ], moved( rows, d ) );
+	// the panes' Classic overlay plates are cut for the 6x2 grid: stretched over the deck they laid a dark
+	// band across two rows that met none of its keys (the owner's report of 2026-11-29); the panes' own
+	// windows go on the keys' cells (arrangeKeyGrid)
+	for( Int i = 0; i < KEY_GRID_PANE_OVERLAYS; i++ )
+	{
+		GameWindow *overlay = barWindow( s_paneOverlay[ i ] );
+		if( overlay != NULL && !overlay->winIsHidden() )
+		{
+			overlay->winHide( TRUE );
+			s_paneOverlayHidden = TRUE;
+		}
+	}
 
 	// a factory's queue stays where the Classic pass put it, in the right box over the portrait, as on
 	// Reforged.  It stood on a tray over the shelf once, under the production list (InGameUI's
@@ -677,6 +698,42 @@ void ControlBar::arrangeKeyGrid( void )
 		else
 			win->winClearStatus( WIN_STATUS_SHORTCUT_BUTTON );
 	}
+
+	// The panes that stand in for the commands, on the keys that press them (contextButtonAtPlace), never
+	// stretched with the Classic grid (the owner's report of 2026-11-29: Cancel stood between two cells
+	// with its seconds spilling out beside it).  A building going up: Cancel on S, its seconds in that
+	// cell's corner as a queue's are; EA shows nothing else then.  A timer: its sell or rally point on that
+	// key, the bar and its text along the Q row
+	auto onKey = [ & ]( GameWindow *button, Int place )
+	{
+		if( button == NULL )
+			return;
+		placeWindowAt( button, moved( kg.cells[ place ], d ) );
+		if( !lettered )
+			return;
+		const WideChar letter[ 2 ] = { ControlBar_commandPlaceKey( place ), 0 };
+		if( button->winGetText().compare( UnicodeString( letter ) ) != 0 )
+			GadgetButtonSetText( button, UnicodeString( letter ) );
+		button->winSetStatus( WIN_STATUS_SHORTCUT_BUTTON );
+	};
+	const IRegion2D stop = moved( kg.cells[ COMMAND_PLACE_STOP ], d );
+	onKey( barWindow( "ButtonCancelConstruction" ), COMMAND_PLACE_STOP );
+	if( GameWindow *seconds = barWindow( "UnderConstructionDesc" ) )
+	{
+		IRegion2D corner = stop;
+		corner.lo.x += MAX( 2, stop.width() / 14 );
+		corner.lo.y = stop.hi.y - MAX( 8, stop.height() * 2 / 5 );
+		placeWindowAt( seconds, corner );
+	}
+	GameWindow *sell = barWindow( "OCLTimerSellButton" );
+	const CommandButton *sellCommand = sell != NULL ? (const CommandButton *)GadgetButtonGetData( sell ) : NULL;
+	onKey( sell, sellCommand != NULL && sellCommand->getCommandType() == GUI_COMMAND_SET_RALLY_POINT ? COMMAND_PLACE_RALLY
+																																															: COMMAND_PLACE_SELL );
+	const IRegion2D topRow = moved( joined( kg.cells[ COMMAND_PLACE_Q ], kg.cells[ COMMAND_PLACE_Y ] ), d );
+	if( GameWindow *bar = barWindow( "OCLTimerProgressBar" ) )
+		placeWindowAt( bar, topRow );
+	if( GameWindow *text = barWindow( "OCLTimerStaticText" ) )
+		placeWindowAt( text, topRow );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -820,7 +877,11 @@ void ControlBar::drawKeyGridConsole( void )
 	// an empty place wears the side's empty key, and under Key Grid's keys its letter dim, so the whole
 	// keyboard reads (under the Classic keys the place is not what a letter presses).  A, C and V on a
 	// unit that attack moves are live keys (force attack, hold position, move) and a shade brighter
-	if( m_contextParent[ CP_COMMAND ]->winIsHidden() || keyGridTrayView() )
+	// A pane standing in for the commands (a building going up, a timer) keeps the keyboard drawn round its
+	// own keys, so the deck reads as every other Key Grid state does
+	auto shown = []( GameWindow *pane ) { return pane != NULL && !pane->winIsHidden(); };
+	const Bool pane = shown( m_contextParent[ CP_UNDER_CONSTRUCTION ] ) || shown( m_contextParent[ CP_OCL_TIMER ] );
+	if( ( m_contextParent[ CP_COMMAND ]->winIsHidden() && !pane ) || keyGridTrayView() )
 		return;
 	Int places[ MAX_COMMANDS_PER_SET ];
 	const Bool fights = getKeyGridPlaces( places );

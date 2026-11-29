@@ -4541,6 +4541,11 @@ void AIPlayer::onUnitLost( const Object *obj )
 	// the kill zone: where it died, unless it blew itself up
 	if( killer != obj )
 		recordLoss( obj );
+	// AI BUILDER lost: the count of builders hunted, at every rung and with the knob off too
+	if( runsOwnAI() && obj->isKindOf( KINDOF_DOZER ) )
+		DEBUG_LOG(("AI BUILDER frame %d player %d lost '%s' %d to '%s', %.0f from home\n", TheGameLogic->getFrame(), m_player->getPlayerIndex(),
+			obj->getTemplate()->getName().str(), obj->getID(), killer ? killer->getTemplate()->getName().str() : "nothing",
+			m_baseCenterSet ? (Real)sqrt( sqr( obj->getPosition()->x - m_baseCenter.x ) + sqr( obj->getPosition()->y - m_baseCenter.y ) ) : -1.0f));
 	// not a missile shot down: the turtle bench counted 1,039 SCUD missiles among 2,684 units lost to defences
 	// in twelve matches
 	if( runsOwnAI() && !obj->isKindOf( KINDOF_STRUCTURE ) && !obj->isKindOf( KINDOF_PROJECTILE ) && killer &&
@@ -7109,6 +7114,7 @@ void AIPlayer::update( void )
 		AI_PHASE( AIP_ECONOMY, doEconomy() );						// ... and the money sitting in the bank.
 		AI_PHASE( AIP_ECONOMY, doSpending() );					// Upgrades for the army, and whatever is over the bank target.
 		AI_PHASE( AIP_POWER,   doPower() );							// Keep the lights on, and out of reach.
+		AI_PHASE( AIP_ECONOMY, doBuilders() );					// Builders out of fire and guarded, a floor of them, repairs, a backup Command Center.
 		AI_PHASE( AIP_ECONOMY, doSuperweapons() );			// The big guns, as soon as they can be bought.
 		AI_PHASE( AIP_TACTICS, AI_TAC( TAC_OTHER, doParticleBeams() ) );	// ... and the Particle Cannon's beam driven across his base.
 		AI_PHASE( AIP_ECONOMY, doReadySpecialPowers() );	// The powers no script knows to fire, as soon as they are ready.
@@ -12205,6 +12211,270 @@ void AIPlayer::defendHome( void )
 		DEBUG_LOG(("AI DEFEND frame %d player %d sends %d of %d idle units at the intruder '%s' at (%.0f,%.0f), worth %.0f\n", TheGameLogic->getFrame(),
 			m_player->getPlayerIndex(), sent, (Int)hunters.size(), intruder->getTemplate()->getName().str(), intruder->getPosition()->x, intruder->getPosition()->y,
 			intruderWorth));
+}
+
+//----------------------------------------------------------------------------------------------------------
+/** Builders and buildings (player report, v4.5.1: "even on insane difficulty is easily dozer hunted, does
+	* not or rarely repairs its command center or other buildings").  Three things were missing.  A builder
+	* under fire had no answer at all: homeIntruder looks two base radii out and only at what can shoot, so
+	* a pair of Technicals at an expansion's foundation killed dozer after dozer, and base building sent each
+	* fresh one back to the same site on its next pass.  Nothing repaired a building but a dozer left idle
+	* for its bored time with the building inside its bored range, 150 units; the AI's dozers are seldom
+	* either, and the bridge repair was the only order the AI ever gave.  And the plan's Command Center has
+	* no rebuilds (AISkirmishPlayer::processBaseBuilding has that half).
+	*
+	* So once a game second, Hard and up: a builder hit in the last BUILDER_HIT_SECONDS away from the middle
+	* of the base drives there, and the idle fighters nearest whatever hit it go at it, up to
+	* BUILDER_GUARD_ODDS of its worth, unless it stands under known guns; while fewer builders stand than the
+	* rated floor, one more is trained; a building of ours at home under the rated health, not hit for
+	* REPAIR_CALM_SECONDS, gets the nearest free builder, the Command Center first, then the factories and
+	* the supply center, then power, then the rest; and above Hard, with one Command Center and money over
+	* the bank target and its price, a second goes up at the edge of the base, so one push or one
+	* superweapon does not end the dozers for good.  Off with -aiknobsoff builders. */
+//----------------------------------------------------------------------------------------------------------
+static const Real BUILDER_HIT_SECONDS = 5.0f;
+static const Real REPAIR_CALM_SECONDS = 6.0f;
+static const Real BUILDER_GUARD_REACH = 600.0f;
+static const Real BUILDER_GUARD_ODDS = 3.0f;
+static const Int BUILDER_BUY_BANK = 1500;
+static const Int BUILDER_MOST = 4;
+static const Real BACKUP_CENTER_SECONDS = 480.0f;
+static const Real BACKUP_CENTER_EVERY_SECONDS = 10.0f;
+static const AIRungInt BUILDER_FLOOR = { { 1, 1, 2 }, AIKNOB_OPEN };
+static const AIRungReal REPAIR_HEALTH = { { 0.5f, 0.65f, 0.8f }, AIKNOB_SHARE };
+
+Bool AIPlayer::buildersHere( void )
+{
+	return runsOwnAI() && aiRatingReaches( m_rating, AISKILL_BRUTAL ) &&
+		!(TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) &&
+		!( knobsOffHere() && ( TheGlobalData->m_aiKnobsOffMask2 & AIKNOB2_BUILDERS ) != 0 );
+}
+
+Bool AIPlayer::builderUnderFire( const Object *dozer ) const
+{
+	const BodyModuleInterface *body = dozer->getBodyModule();
+	if( body == NULL ||
+			!aiRecentlyHit( body->getLastDamageTimestamp(), TheGameLogic->getFrame(), (UnsignedInt)( BUILDER_HIT_SECONDS * LOGICFRAMES_PER_GAME_SECOND ) ) )
+		return FALSE;
+	const Object *source = TheGameLogic->findObjectByID( body->getLastDamageInfo()->in.m_sourceID );
+	return source == NULL || m_player->getRelationship( source->getTeam() ) == ENEMIES;
+}
+
+/** Command Center first, then what makes things and the money, then power, then the rest. */
+static Int repairRank( const Object *obj )
+{
+	if( obj->isKindOf( KINDOF_COMMANDCENTER ) )
+		return 0;
+	if( obj->isKindOf( KINDOF_FS_WARFACTORY ) || obj->isKindOf( KINDOF_FS_BARRACKS ) || obj->isKindOf( KINDOF_FS_AIRFIELD ) ||
+			obj->isKindOf( KINDOF_FS_SUPPLY_CENTER ) )
+		return 1;
+	if( obj->isKindOf( KINDOF_FS_POWER ) )
+		return 2;
+	return 3;
+}
+
+void AIPlayer::doBuilders( void )
+{
+	if( !m_baseCenterSet || !buildersHere() )
+		return;
+	const UnsignedInt now = TheGameLogic->getFrame();
+	const Int rate = LOGICFRAMES_PER_GAME_SECOND;
+	if( ( now + computeUpdatePhase( m_player->getPlayerIndex(), rate ) ) % rate != 0 )
+		return;
+	const Int me = m_player->getPlayerIndex();
+
+	std::vector<Object *> owned;
+	m_player->iterateObjects( collectOwned, &owned );
+	std::vector<Object *> dozers;
+	Int centers = 0;
+	for( size_t i = 0; i < owned.size(); ++i )
+	{
+		Object *obj = owned[ i ];
+		if( obj->isEffectivelyDead() )
+			continue;
+		if( obj->isKindOf( KINDOF_COMMANDCENTER ) && !obj->testStatus( OBJECT_STATUS_SOLD ) )
+			++centers;
+		if( obj->isKindOf( KINDOF_DOZER ) && obj->getAI() && obj->getAI()->getDozerAIInterface() && !isOwnersForeignDozer( obj ) )
+			dozers.push_back( obj );
+	}
+
+	// the builders under fire: home, and the nearest idle fighters at what hit the first of them
+	Bool guarded = FALSE;
+	for( size_t d = 0; d < dozers.size(); ++d )
+	{
+		Object *dozer = dozers[ d ];
+		if( dozer->getContainedBy() || !builderUnderFire( dozer ) )
+			continue;
+		AIUpdateInterface *ai = dozer->getAI();
+		const Coord3D *at = dozer->getPosition();
+		const Real awaySqr = sqr( at->x - m_baseCenter.x ) + sqr( at->y - m_baseCenter.y );
+		const Coord3D *goal = ai->getGoalPosition();
+		const Bool goingHome = goal && sqr( goal->x - m_baseCenter.x ) + sqr( goal->y - m_baseCenter.y ) < sqr( 0.5f * m_baseRadius );
+		if( awaySqr > sqr( 0.5f * m_baseRadius ) && !goingHome )
+		{
+			Coord3D home = m_baseCenter;
+			TheAI->pathfinder()->adjustToPossibleDestination( dozer, ai->getLocomotorSet(), &home );
+			aiOrderMove( ai, &home );
+			DEBUG_LOG(("AI BUILDER frame %d player %d '%s' %d hit at (%.0f,%.0f), %.0f from home: drives home\n", now, me,
+				dozer->getTemplate()->getName().str(), dozer->getID(), at->x, at->y, (Real)sqrt( awaySqr )));
+		}
+		if( guarded )
+			continue;
+		Object *shooter = TheGameLogic->findObjectByID( dozer->getBodyModule()->getLastDamageInfo()->in.m_sourceID );
+		if( shooter && shooter->getContainedBy() )
+			shooter = shooter->getContainedBy();
+		if( shooter == NULL || shooter->isEffectivelyDead() || shooter->isKindOf( KINDOF_STRUCTURE ) || shooter->isKindOf( KINDOF_PROJECTILE ) ||
+				m_player->getRelationship( shooter->getTeam() ) != ENEMIES )
+			continue;
+		guarded = TRUE;
+		// not into his guns: the owner's base with forty defences
+		const Coord3D *sat = shooter->getPosition();
+		std::vector<KnownDefence> defences;
+		collectKnownDefences( m_player, &defences );
+		Bool covered = FALSE;
+		for( size_t g = 0; g < defences.size() && !covered; ++g )
+		{
+			const Coord3D *gun = defences[ g ].m_object->getPosition();
+			covered = sqr( gun->x - sat->x ) + sqr( gun->y - sat->y ) <= sqr( defences[ g ].m_reach + DEFENCE_FIGHT_SLACK );
+		}
+		if( covered )
+			continue;
+		const Bool shooterHome = isAtHome( sat );
+		Real worth = BUILDER_GUARD_ODDS * aiCombatPower( shooter );
+		std::vector<SquatterHunter> hunters;
+		for( size_t i = 0; i < owned.size(); ++i )
+		{
+			Object *obj = owned[ i ];
+			if( obj->isEffectivelyDead() || obj->isContained() || obj->getAI() == NULL || obj->isKindOf( KINDOF_IMMOBILE ) || !leavesToFinish( obj ) )
+				continue;
+			const StateID state = obj->getAI()->getCurrentStateID();
+			if( state != AI_IDLE && state != AI_GUARD && state != AI_GUARD_RETALIATE && state != AI_MOVE_AND_TIGHTEN )
+			{
+				if( obj->getAI()->getGoalObject() == shooter || obj->getAI()->getCurrentVictim() == shooter )
+					worth -= aiCombatPower( obj );
+				continue;
+			}
+			const Real distSqr = sqr( obj->getPosition()->x - sat->x ) + sqr( obj->getPosition()->y - sat->y );
+			if( distSqr > sqr( BUILDER_GUARD_REACH ) && !( shooterHome && isAtHome( obj->getPosition() ) ) )
+				continue;
+			if( obj->getAbleToAttackSpecificObject( ATTACK_NEW_TARGET, shooter, CMD_FROM_AI ) < ATTACKRESULT_POSSIBLE_AFTER_MOVING )
+				continue;
+			SquatterHunter hunter;
+			hunter.unit = obj;
+			hunter.distSqr = distSqr;
+			hunters.push_back( hunter );
+		}
+		std::sort( hunters.begin(), hunters.end(), nearerHunter );
+		Int sent = 0;
+		for( size_t h = 0; h < hunters.size() && worth > 0.0f; ++h )
+		{
+			hunters[ h ].unit->getAI()->aiAttackObject( shooter, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+			worth -= aiCombatPower( hunters[ h ].unit );
+			++sent;
+		}
+		if( sent > 0 )
+			DEBUG_LOG(("AI BUILDER frame %d player %d sends %d of %d idle units at the '%s' %d that hit its '%s' %d at (%.0f,%.0f)\n", now, me,
+				sent, (Int)hunters.size(), shooter->getTemplate()->getName().str(), shooter->getID(), dozer->getTemplate()->getName().str(),
+				dozer->getID(), sat->x, sat->y));
+	}
+
+	// the floor of builders
+	const Int least = min( BUILDER_MOST, aiRatingLerp( m_rating, BUILDER_FLOOR ) );
+	if( (Int)dozers.size() < least && centers > 0 && (Int)m_player->getMoney()->countMoney() >= BUILDER_BUY_BANK && !dozerInQueue() )
+	{
+		queueDozer();
+		if( dozerInQueue() )
+			DEBUG_LOG(("AI BUILDER frame %d player %d has %d builders of its floor %d: trains one, %d in the bank\n", now, me,
+				(Int)dozers.size(), least, m_player->getMoney()->countMoney()));
+	}
+
+	// repairs: one target a pass, while fewer builders repair than the floor less one
+	Int repairing = 0;
+	for( size_t d = 0; d < dozers.size(); ++d )
+		if( dozers[ d ]->getAI()->getDozerAIInterface()->isTaskPending( DOZER_TASK_REPAIR ) )
+			++repairing;
+	if( repairing < max( 1, least - 1 ) )
+	{
+		const Real mendBelow = aiRatingLerp( m_rating, REPAIR_HEALTH );
+		const UnsignedInt calm = (UnsignedInt)( REPAIR_CALM_SECONDS * LOGICFRAMES_PER_GAME_SECOND );
+		Object *target = NULL;
+		Int targetRank = 0;
+		Real targetHealth = 0.0f;
+		for( size_t i = 0; i < owned.size(); ++i )
+		{
+			Object *obj = owned[ i ];
+			const BodyModuleInterface *body = obj->getBodyModule();
+			if( !obj->isKindOf( KINDOF_STRUCTURE ) || obj->isEffectivelyDead() || body == NULL || body->getMaxHealth() <= 0.0f ||
+					obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) || obj->testStatus( OBJECT_STATUS_SOLD ) || obj->isKindOf( KINDOF_REBUILD_HOLE ) ||
+					!isAtHome( obj->getPosition() ) || aiRecentlyHit( body->getLastDamageTimestamp(), now, calm ) )
+				continue;
+			const Real health = body->getHealth() / body->getMaxHealth();
+			if( health >= mendBelow )
+				continue;
+			Bool taken = FALSE;
+			for( size_t d = 0; d < dozers.size() && !taken; ++d )
+			{
+				DozerAIInterface *dozerAI = dozers[ d ]->getAI()->getDozerAIInterface();
+				taken = dozerAI->isTaskPending( DOZER_TASK_REPAIR ) && dozerAI->getTaskTarget( DOZER_TASK_REPAIR ) == obj->getID();
+			}
+			if( taken )
+				continue;
+			const Int rank = repairRank( obj );
+			if( target == NULL || rank < targetRank || ( rank == targetRank && health < targetHealth ) )
+			{
+				target = obj;
+				targetRank = rank;
+				targetHealth = health;
+			}
+		}
+		Object *mender = NULL;
+		Real menderSqr = 0.0f;
+		for( size_t d = 0; target && d < dozers.size(); ++d )
+		{
+			Object *dozer = dozers[ d ];
+			AIUpdateInterface *ai = dozer->getAI();
+			DozerAIInterface *dozerAI = ai->getDozerAIInterface();
+			if( dozer->getContainedBy() || dozer->getID() == m_repairDozer || builderUnderFire( dozer ) ||
+					dozerAI->isTaskPending( DOZER_TASK_BUILD ) || dozerAI->isTaskPending( DOZER_TASK_REPAIR ) )
+				continue;
+			SupplyTruckAIInterface *supplyTruckAI = ai->getSupplyTruckAIInterface();
+			if( supplyTruckAI && ( supplyTruckAI->isCurrentlyFerryingSupplies() || supplyTruckAI->isForcedIntoWantingState() ) )
+				continue;
+			if( !TheActionManager->canRepairObject( dozer, target, CMD_FROM_AI ) )
+				continue;
+			const Real distSqr = sqr( dozer->getPosition()->x - target->getPosition()->x ) + sqr( dozer->getPosition()->y - target->getPosition()->y );
+			if( mender == NULL || distSqr < menderSqr )
+			{
+				mender = dozer;
+				menderSqr = distSqr;
+			}
+		}
+		if( mender )
+		{
+			mender->getAI()->aiRepair( target, CMD_FROM_AI );
+			DEBUG_LOG(("AI REPAIR frame %d player %d sends '%s' %d, %.0f away, to mend '%s' %d at %.0f%% (rank %d), %d repairing\n", now, me,
+				mender->getTemplate()->getName().str(), mender->getID(), (Real)sqrt( menderSqr ), target->getTemplate()->getName().str(),
+				target->getID(), 100.0f * targetHealth, targetRank, repairing + 1));
+		}
+	}
+
+	// above Hard, a second Command Center at the edge of the base
+	const Int backupEvery = (Int)( BACKUP_CENTER_EVERY_SECONDS * LOGICFRAMES_PER_GAME_SECOND );
+	if( m_rating > AI_RATING_HARD && centers == 1 && !dozers.empty() &&
+			now >= (UnsignedInt)( BACKUP_CENTER_SECONDS * LOGICFRAMES_PER_GAME_SECOND ) &&
+			( now + computeUpdatePhase( me, backupEvery ) ) % backupEvery < (UnsignedInt)rate &&
+			plannedOfKind( m_player, KINDOF_COMMANDCENTER ) == 0 && !isBaseUnderAttack() )
+	{
+		Object *dozer = NULL;
+		for( size_t d = 0; d < dozers.size() && dozer == NULL; ++d )
+			if( !builderUnderFire( dozers[ d ] ) && !dozers[ d ]->getContainedBy() )
+				dozer = dozers[ d ];
+		const ThingTemplate *tmpl = dozer ? buildableOfKind( dozer, GUI_COMMAND_DOZER_CONSTRUCT, KINDOF_COMMANDCENTER ) : NULL;
+		if( tmpl && (Int)m_player->getMoney()->countMoney() >= bankTarget() + tmpl->calcCostToBuild( m_player ) &&
+				placeNear( tmpl, &m_baseCenter, m_baseRadius, TRUE ) )
+			DEBUG_LOG(("AI CENTER frame %d player %d plans a backup '%s', %d in the bank\n", now, me, tmpl->getName().str(),
+				m_player->getMoney()->countMoney()));
+	}
 }
 
 /** How often the army is looked at for a part of the enemy's nothing answers, how big a part has to be
@@ -28341,6 +28611,8 @@ static const AIRatingTable s_ratingTables[] =
 	AI_TABLE_REAL( KILL_ZONE_WEIGHT ),
 	AI_TABLE_REAL( OUTSIDE_BASE_ODDS ),
 	AI_TABLE_REAL( DEFEND_ODDS ),
+	AI_TABLE_INT( BUILDER_FLOOR ),
+	AI_TABLE_REAL( REPAIR_HEALTH ),
 	AI_TABLE_INT( PERSONA_FAVOURED_DEPTH ),
 	AI_TABLE_INT( KIND_FAVOURED_DEPTH ),
 	AI_TABLE_INT( INFANTRY_FAVOURED_DEPTH ),

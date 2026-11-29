@@ -1078,6 +1078,9 @@ protected:
 	Int raidPartySize(void);	///< how many go on a raid: the Raider's party, any other personality's harass party, under 2 for none
 	void clearGarrisons(void);	///< units whose weapons clear a garrison go at a known enemy-held building near them (-aiknobsoff garrison)
 	Bool waitsForCenter(const ThingTemplate *plan);	///< broke with a supply center asked for: this other plan entry waits (-aiknobsoff brokecenter)
+	Bool buildersHere(void);	///< Hard and up look after their builders and buildings (-aiknobsoff builders)
+	Bool builderUnderFire(const Object *dozer) const;	///< hit in the last few seconds: base building does not send it back yet
+	void doBuilders(void);			///< hit builders run home and draw the nearest guard, a floor of builders, repairs, a backup Command Center
 	Bool ambushHere(void);					///< GLA's tunnel ambush beside the enemy's gatherer road (-aiknobsoff ambush)
 	Object *ambushSupplyCenter(void);		///< the known enemy supply center nearest our base, NULL for none
 	Bool ambushSpot(Coord3D *spot);			///< where the ambush tunnel goes, off that center's road to its pile, clear of known guns

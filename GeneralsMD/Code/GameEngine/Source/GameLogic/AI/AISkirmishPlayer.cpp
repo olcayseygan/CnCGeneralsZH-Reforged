@@ -133,7 +133,24 @@ void AISkirmishPlayer::processBaseBuilding( void )
 	// Once a second rather than every frame, because a pass walks the whole plan.
 	const Bool darkRush = runsOwnAI() && getSkillProfile()->m_economyBuildings && !m_player->getEnergy()->hasSufficientPower() &&
 		TheGameLogic->getFrame() % LOGICFRAMES_PER_GAME_SECOND == 0;
-	if (m_readyToBuildStructure || darkRush)
+	// The plan's Command Center stands at the start with no rebuilds (Rebuilds = 0 in every SkirmishBuildList, and
+	// newMap adds the rebuild the other entries get only to those not initially built), so a Command Center
+	// destroyed was never put up again at any rung, and the dozers it trains went with it.  The fork's AI takes
+	// it back on the plan, asked for, at every rung; from Hard up it goes ahead of every other entry and does not
+	// wait out the structure timer (centerRush), checked once a second as the dark rush is.
+	const Bool rebuildCenters = runsOwnAI() && !(knobsOffHere() && (TheGlobalData->m_aiKnobsOffMask2 & AIKNOB2_BUILDERS) != 0);
+	Bool centerRush = FALSE;
+	if (buildersHere() && TheGameLogic->getFrame() % LOGICFRAMES_PER_GAME_SECOND == 0 &&
+			m_player->countObjects(MAKE_KINDOF_MASK(KINDOF_DOZER), KINDOFMASK_NONE) > 0 &&
+			m_player->countObjects(MAKE_KINDOF_MASK(KINDOF_COMMANDCENTER), KINDOFMASK_NONE) == 0) {
+		for (BuildListInfo *info = m_player->getBuildList(); info && !centerRush; info = info->getNext()) {
+			if (!info->isPriorityBuild() || !info->isBuildable() || info->getTemplateName().isEmpty())
+				continue;
+			const ThingTemplate *tmpl = TheThingFactory->findTemplate(info->getTemplateName(), FALSE);
+			centerRush = tmpl && tmpl->isKindOf(KINDOF_COMMANDCENTER) && TheGameLogic->findObjectByID(info->getObjectID()) == NULL;
+		}
+	}
+	if (m_readyToBuildStructure || darkRush || centerRush)
 	{
 		const ThingTemplate *bldgPlan=NULL;
 		BuildListInfo	*bldgInfo = NULL;
@@ -143,6 +160,8 @@ void AISkirmishPlayer::processBaseBuilding( void )
 		const Bool rushBigGuns = runsOwnAI() && (getSkillProfile()->m_economyBuildings ||
 			(m_persona != AIPERSONA_NORMAL && aiRatingReaches( m_rating, AISKILL_MEDIUM ) && superweaponIsPlan()));
 		Bool rushTaken = false;
+		Bool centerTaken = false;
+		const Bool centerLost = buildersHere() && m_player->countObjects(MAKE_KINDOF_MASK(KINDOF_COMMANDCENTER), KINDOFMASK_NONE) == 0;
 		// With the purchase queue the priority entries are taken by its score, the first of the best in
 		// list order, so an early drop zone does not wait behind the scripts' bunkers.
 		const Bool byScore = purchaseQueueOn();
@@ -197,6 +216,12 @@ void AISkirmishPlayer::processBaseBuilding( void )
 					if (info->getObjectID() != INVALID_ID) {
 						continue;
 					}
+					if (rebuildCenters && curPlan->isKindOf(KINDOF_COMMANDCENTER) && !info->isBuildable()) {
+						info->incrementNumRebuilds();
+						info->markPriorityBuild();
+						DEBUG_LOG(("AI CENTER frame %d player %d lost its '%s', asks for it again\n", TheGameLogic->getFrame(),
+							m_player->getPlayerIndex(), name.str()));
+					}
 				}	else {
 					if (bldg->getControllingPlayer() == m_player) {
 						// Check for built or dozer missing.
@@ -229,8 +254,9 @@ void AISkirmishPlayer::processBaseBuilding( void )
 									continue;
 								}
 								myDozer->getAI()->aiResumeConstruction(bldg, CMD_FROM_AI);
-							}	else {
-								// make sure he is building.
+							}	else if (!(buildersHere() && builderUnderFire(myDozer))) {
+								// make sure he is building; one under fire is left to drive home first (doBuilders),
+								// which this sent straight back into the fire on the next pass
 								myDozer->getAI()->aiResumeConstruction(bldg, CMD_FROM_AI);
 							}
 						}
@@ -238,7 +264,11 @@ void AISkirmishPlayer::processBaseBuilding( void )
 						// oops, got captured.
 						info->setObjectID(INVALID_ID);
 						info->setObjectTimestamp(TheGameLogic->getFrame()+1);
-					}	
+						if (rebuildCenters && curPlan->isKindOf(KINDOF_COMMANDCENTER) && !info->isBuildable()) {
+							info->incrementNumRebuilds();
+							info->markPriorityBuild();
+						}
+					}
 				}
 			}
 			if (info->getObjectID()==INVALID_ID && info->getObjectTimestamp()>0) {
@@ -285,8 +315,10 @@ void AISkirmishPlayer::processBaseBuilding( void )
 			const Int sharedScore = byScore ? aiPurchaseScore(planKind, earlyGame) +
 				(m_persona != AIPERSONA_NORMAL ? personaWeights().m_buy[planKind] + personaBuildingScore(curPlan) : 0) : 0;
 			const Int planScore = identityOn() ? m_identity->buildingScore(curPlan, sharedScore) : sharedScore;
-			const Bool couldBePriority = info->isPriorityBuild() &&
-				(!isPriority || (rushThis && !rushTaken) || planScore > bldgScore) && m_player->canBuild(curPlan);
+			// a lost Command Center from Hard up: nothing taken after it in this pass replaces it (centerRush)
+			const Bool centerFirst = centerLost && curPlan->isKindOf(KINDOF_COMMANDCENTER) && info->isPriorityBuild() && info->isBuildable();
+			const Bool couldBePriority = info->isPriorityBuild() && !centerTaken &&
+				(!isPriority || ((rushThis || centerFirst) && !rushTaken) || planScore > bldgScore) && m_player->canBuild(curPlan);
 			const Bool couldBePower = powerPlan==NULL && curPlan->isKindOf(KINDOF_FS_POWER) &&
 				!curPlan->isKindOf(KINDOF_CASH_GENERATOR) && (isUnderPowered || info->isAutomaticBuild());
 			// The rest of the plan, unasked: a seat its map scripts builds what the scripts ask and the
@@ -329,7 +361,8 @@ void AISkirmishPlayer::processBaseBuilding( void )
 				bldgPlan = curPlan;
 				bldgInfo = info;
 				isPriority = true;
-				rushTaken = rushThis;
+				rushTaken = rushThis || centerFirst;
+				centerTaken = centerFirst;
 				bldgScore = planScore;
 			}
 			if (curPlan->isKindOf(KINDOF_FS_POWER)) {
@@ -377,15 +410,15 @@ void AISkirmishPlayer::processBaseBuilding( void )
 				}
 			}
 		}
-		if (powerPlan && powerInfo && !powerPlan->isEquivalentTo(bldgPlan)) {
+		if (powerPlan && powerInfo && !powerPlan->isEquivalentTo(bldgPlan) && !centerTaken) {
 			if (!powerUnderConstruction) {
 				bldgPlan = powerPlan;
 				bldgInfo = powerInfo;
 				DEBUG_LOG(("Forcing build of power plant.\n"));
 			}
 		}
-		if (!m_readyToBuildStructure && bldgPlan != powerPlan) {
-			bldgPlan = NULL;		// the timer is only skipped for the power plant
+		if (!m_readyToBuildStructure && bldgPlan != powerPlan && !centerTaken) {
+			bldgPlan = NULL;		// the timer is only skipped for the power plant and a lost Command Center
 		}
 		if (bldgPlan && bldgInfo) {
 #ifdef USE_DOZER

@@ -119,8 +119,10 @@ const Real GROUND_FOLLOW_HEIGHT = 20.0f;	// a baked fragment this far down to th
 const Real BOUNDS_MARGIN = 150.0f;		// how far past the model debris and the fall may reach, for the culling box (the tower's diagonal falls throw 146)
 // A blast this wide or wider (a nuke's, a superweapon's) throws what it breaks away from its own
 // middle, by how near the middle it stood, and what it kills comes apart in the air, not in place.
-// Over the widest unit weapons: the Tayfun's 90, the jet crash's 70; the Neutron Missile's 210
-const Real BLAST_THROW_RADIUS = 100.0f;
+// Over the widest unit weapons, the jet crash's 70 and the drones' 50, and under the superweapons:
+// the Tayfun's 90 (112.5 with its talent), the Neutron Missile's 210
+const Real BLAST_THROW_RADIUS = 85.0f;
+const Real BLAST_SAME_CENTER = 10.0f;	// units: a hit this near the fresh blast's middle is that blast again
 const Int BLOWN_WAY = -2;							// the way a save keeps for a structure a blast threw apart
 const Real BLAST_SPEED_CORE = 110.0f;	// units a game second a piece goes off at, at the blast's middle
 const Real BLAST_SPEED_EDGE = 25.0f;	// and at its edge, by the root of the share of the radius in from it: linear,
@@ -744,7 +746,7 @@ public:
 
 	void follow( void );										///< the picked W3DModelDraw's model as it stands this frame
 	void standDown( void );									///< sold after a hit: the model back, shown and casting, before this goes
-	void hit( const Coord3D &pos, Real radius );
+	void hit( const Coord3D &pos, Real radius, Bool blast );	///< blast: a big blast's impact (blasted came first)
 	void heardFrom( const Coord3D &source ) { m_hasSource = TRUE; m_source.Set( source.x, source.y, source.z ); }	///< who fired the last hit
 	void blasted( const Coord3D &center, Real radius );	///< a blast of BLAST_THROW_RADIUS or more reached it, before its hit
 	void collapse( Bool over );									///< over: it fell before a load, straight to the ruin
@@ -1225,7 +1227,12 @@ void FractureRenderObjClass::launch( unsigned fragment, const Vector3 &from, Boo
 //-------------------------------------------------------------------------------------------------
 void FractureRenderObjClass::blasted( const Coord3D &center, Real radius )
 {
-	m_blastCenter.Set( center.x, center.y, center.z );
+	// only a blast's first impact arms the throw: the Neutron Missile's next rings, or anything else
+	// off the same middle inside the window, neither re-arm it nor move it
+	const Vector3 at( center.x, center.y, center.z );
+	if( blastFresh() && ( at - m_blastCenter ).Length2() <= BLAST_SAME_CENTER * BLAST_SAME_CENTER )
+		return;
+	m_blastCenter = at;
 	m_blastRadius = radius;
 	m_blastAt = gameSeconds();
 	if( m_reach < BLAST_BOUNDS_MARGIN )
@@ -1268,7 +1275,7 @@ void FractureRenderObjClass::throwFromBlast( Moving &m ) const
 /** The logic's hit, after the tick: the fragments where it landed go, sized by the blast, as long as
 	what is left still stands and the share of the structure gone keeps to the share of health lost. */
 //-------------------------------------------------------------------------------------------------
-void FractureRenderObjClass::hit( const Coord3D &pos, Real radius )
+void FractureRenderObjClass::hit( const Coord3D &pos, Real radius, Bool blast )
 {
 	if( m_collapsing || m_drawable == NULL )
 		return;
@@ -1298,14 +1305,14 @@ void FractureRenderObjClass::hit( const Coord3D &pos, Real radius )
 			local += side * GameClientRandomValueReal( -0.3f, 0.3f ) * ( a.boxMax[0] - a.boxMin[0] ) * 0.5f;
 		}
 	}
-	else if( radius >= BLAST_THROW_RADIUS )
+	else if( blast )
 	{
 		// a big blast's middle may be a street away: it breaks the side facing it, anywhere up the wall
 		local.X = WWMath::Clamp( local.X, a.boxMin[0], a.boxMax[0] );
 		local.Y = WWMath::Clamp( local.Y, a.boxMin[1], a.boxMax[1] );
 		local.Z = a.boxMin[2] + GameClientRandomValueReal( 0.2f, 0.9f ) * ( a.boxMax[2] - a.boxMin[2] );
 	}
-	const Real hole = radius >= BLAST_THROW_RADIUS ? BLAST_HOLE : WWMath::Clamp( radius * HOLE_SCALE, MIN_HOLE, MAX_HOLE );
+	const Real hole = blast ? BLAST_HOLE : WWMath::Clamp( radius * HOLE_SCALE, MIN_HOLE, MAX_HOLE );
 	const Real lost = 1.0f - body->getHealth() / body->getMaxHealth();
 	const Real budget = a.volume * DAMAGE_SHARE * WWMath::Clamp( lost, 0.0f, 1.0f ) - m_removedVolume;
 	if( budget <= 0.0f )
@@ -1327,7 +1334,7 @@ void FractureRenderObjClass::hit( const Coord3D &pos, Real radius )
 		m_removedVolume += a.fragments[out[i]].volume;
 		m_knocked.push_back( out[i] );
 		m_knockedAt.push_back( lost );
-		launch( out[i], from, radius >= BLAST_THROW_RADIUS );
+		launch( out[i], from, blast );
 	}
 	if( !out.empty() )
 		m_dirty = TRUE;
@@ -2573,7 +2580,7 @@ void W3DFractureDraw::setFullyObscuredByShroud( Bool fullyObscured )
 /** The first hit makes the fragments and takes the model's place in the scene; a radius below zero
 	makes them without a hole (the death). */
 //-------------------------------------------------------------------------------------------------
-void W3DFractureDraw::reactToImpact( const Coord3D &pos, Real radius, const Coord3D *source )
+void W3DFractureDraw::reactToImpact( const Coord3D &pos, Real radius, const Coord3D *source, DamageType damageType )
 {
 	// a hit while it stands whole that could not knock even the smallest fragment out (hit's budget, the
 	// share of health lost): no fragments made only to hand the model back the same frame
@@ -2612,10 +2619,15 @@ void W3DFractureDraw::reactToImpact( const Coord3D &pos, Real radius, const Coor
 	}
 	if( source )
 		m_fracture->heardFrom( *source );
-	if( radius >= BLAST_THROW_RADIUS )
+	// a field's tick (poison, radiation, fire, microwave) comes off a wide middle again and again: it
+	// breaks where it lands as any hit does and never throws
+	const Bool ticks = damageType == DAMAGE_POISON || damageType == DAMAGE_RADIATION || damageType == DAMAGE_FLAME
+		|| damageType == DAMAGE_MICROWAVE || damageType == DAMAGE_HAZARD_CLEANUP || damageType == DAMAGE_STATUS;
+	const Bool blast = radius >= BLAST_THROW_RADIUS && !ticks;
+	if( blast )
 		m_fracture->blasted( pos, radius );
 	if( radius >= 0.0f )
-		m_fracture->hit( pos, radius );
+		m_fracture->hit( pos, radius, blast );
 	// the killing hit starts the fall here, in view or not, so an off-screen death is not kept for the
 	// moment the camera comes back.  No object: it was destroyed in the tick that hit it (DestroyDie),
 	// the drawable goes right after this work and the fall carries on without it (orphan)

@@ -75,7 +75,7 @@ public:
 	virtual void setFullyObscuredByShroud( Bool fullyObscured );
 	virtual void reactToTransformChange( const Matrix3D *oldMtx, const Coord3D *oldPos, Real oldAngle ) { }
 	virtual void reactToGeometryChange( void ) { }
-	virtual void reactToImpact( const Coord3D &pos, Real radius, const Coord3D *source );
+	virtual void reactToImpact( const Coord3D &pos, Real radius, const Coord3D *source, DamageType damageType );
 	/// At the map's load (GameClient::preloadAssets): the fracture sets of every structure the match's
 	/// sides can put down, so no first hit reads its art in the middle of a fight.
 	virtual void preloadAssets( TimeOfDay timeOfDay );

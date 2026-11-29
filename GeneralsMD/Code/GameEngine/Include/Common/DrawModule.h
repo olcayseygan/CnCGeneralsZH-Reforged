@@ -39,6 +39,8 @@
 #include "Common/ModelState.h"
 #include "GameClient/Color.h"
 
+enum DamageType : int;		// GameLogic/Damage.h
+
 // FORWARD REFERENCES /////////////////////////////////////////////////////////////////////////////
 class Matrix3D;
 class RenderCost;
@@ -117,7 +119,8 @@ public:
 		NULL when it is gone.  Only a module that asked for it with Drawable::setTakesImpacts hears of
 		it, and nothing it does goes back to the logic. */
 	/// A radius below zero: the killing damage had no point of impact (a nuke's blast, poison); pos is the object's.
-	virtual void reactToImpact( const Coord3D &pos, Real radius, const Coord3D *source ) { }
+	/// damageType: the damage's own, so a tick of a poison or radiation field is told from a blast.
+	virtual void reactToImpact( const Coord3D &pos, Real radius, const Coord3D *source, DamageType damageType ) { }
 
 	virtual Bool isLaser() const { return false; }
 

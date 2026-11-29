@@ -413,7 +413,7 @@ public:
 	virtual void reactToTransformChange(const Matrix3D* oldMtx, const Coord3D* oldPos, Real oldAngle);
 	virtual void reactToGeometryChange() { }
 	/// Ragdoll option: the last hit, which pushes the body when the soldier dies (W3DRagdoll.h)
-	virtual void reactToImpact( const Coord3D &pos, Real radius, const Coord3D *source );
+	virtual void reactToImpact( const Coord3D &pos, Real radius, const Coord3D *source, DamageType damageType );
 
 	// R1, smooth motion (W3DSmoothMotion.h): W3DDisplay::draw's capture, blend and restore.
 	virtual void smoothMotionCapture(UnsignedInt clientFrame, Bool marked);

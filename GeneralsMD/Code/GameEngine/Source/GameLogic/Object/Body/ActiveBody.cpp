@@ -740,7 +740,7 @@ void ActiveBody::attemptDamage( DamageInfo *damageInfo )
 				const Object *source = TheGameLogic->findObjectByID( damageInfo->in.m_sourceID );
 				const Bool impact = damageInfo->in.m_hasImpact;
 				draw->reactToImpact( impact ? damageInfo->in.m_impactPos : *obj->getPosition(), impact ? damageInfo->in.m_impactRadius : -1.0f,
-					source ? source->getPosition() : NULL );
+					source ? source->getPosition() : NULL, damageInfo->in.m_damageType );
 			}
 		}
 

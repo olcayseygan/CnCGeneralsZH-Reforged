@@ -1798,15 +1798,15 @@ void Drawable::startCollapse()
 }
 
 //-------------------------------------------------------------------------------------------------
-void Drawable::reactToImpact( const Coord3D &pos, Real radius, const Coord3D *source )
+void Drawable::reactToImpact( const Coord3D &pos, Real radius, const Coord3D *source, DamageType damageType )
 {
 	if( !m_takesImpacts )
 		return;
 	const Bool hasSource = source != NULL;
 	const Coord3D from = hasSource ? *source : pos;
-	doClientWork( [this, pos, radius, hasSource, from]() {
+	doClientWork( [this, pos, radius, hasSource, from, damageType]() {
 		for( DrawModule **dm = getDrawModulesNonDirty(); *dm; ++dm )
-			(*dm)->reactToImpact( pos, radius, hasSource ? &from : NULL );
+			(*dm)->reactToImpact( pos, radius, hasSource ? &from : NULL, damageType );
 	}, WORK_AFTER_FLUSH );
 }
 

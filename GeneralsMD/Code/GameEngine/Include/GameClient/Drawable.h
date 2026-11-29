@@ -46,6 +46,8 @@
 
 #include <functional>
 
+enum DamageType : int;		// GameLogic/Damage.h
+
 // FORWARD REFERENCES /////////////////////////////////////////////////////////////////////////////
 class PositionalSound;
 class ThingTemplate;
@@ -519,7 +521,7 @@ public:
 	/** Logic tells the client where a hit that took health landed (DamageInfoInput's impact): the draw
 		modules hear it after the tick (DrawModule::reactToImpact), and only on a drawable one of them
 		asked for it, so every other hit costs a flag test. */
-	void reactToImpact( const Coord3D &pos, Real radius, const Coord3D *source );
+	void reactToImpact( const Coord3D &pos, Real radius, const Coord3D *source, DamageType damageType );
 	void setTakesImpacts( void ) { m_takesImpacts = TRUE; }	///< a draw module's constructor: it draws the hits
 
 	//---------------------------------------------------------------------------

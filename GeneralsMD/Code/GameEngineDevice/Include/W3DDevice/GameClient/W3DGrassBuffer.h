@@ -87,6 +87,9 @@ public:
 	/// Draw what is near the view's focus.  contentVersion is the terrain's: a change rebakes the chunks.
 	/// world is the terrain's transform, set only when something is drawn.
 	void drawGrass(CameraClass *camera, Int contentVersion, const Matrix3D &world);
+	/// The light moved without the terrain's content version (the day and night cycle's steps on a
+	/// ground lit per pixel): every chunk bakes the light into its vertices, so all rebake.
+	void lightingChanged(void) { dirtyAll(); }
 	/// Into the sun's map, from renderTreeShadowCasters with the sun's camera applied: every upright
 	/// piece of the chunks the screen drew last, as it drew them (same sway, same thinning, the atlas's
 	/// alpha cut), the flat cards left out.  Builds nothing.  Returns the pieces cast.

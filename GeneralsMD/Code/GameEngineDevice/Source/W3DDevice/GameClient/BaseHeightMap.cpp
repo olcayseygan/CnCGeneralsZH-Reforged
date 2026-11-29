@@ -2995,13 +2995,19 @@ void BaseHeightMapRenderObjClass::setTimeOfDay( TimeOfDay tod )
 		m_curNumScorchIndices = 0;
 		if (m_bridgeBuffer)
 			m_bridgeBuffer->lightingChanged();
-		// the trees and bibs, up to eight buffers of 30000 vertices, only on the cycle's coarser steps
+		// the trees and bibs, up to eight buffers of 30000 vertices, only on the cycle's coarser steps,
+		// and the GroundFoliage pieces and the trees past the map's edge with them: left out, they kept
+		// the noon's light all night
 		if (retint == DAYNIGHT_GROUND_LIGHT_AND_TREES)
 		{
 			if (m_treeBuffer)
 				m_treeBuffer->lightingChanged();
+			if (m_skirtTrees)
+				m_skirtTrees->lightingChanged();
 			if (m_bibBuffer)
 				m_bibBuffer->lightingChanged();
+			if (m_grassBuffer)
+				m_grassBuffer->lightingChanged();
 		}
 		return;
 	}

@@ -518,13 +518,16 @@ static Int partySize( void )
 	return (Int)party.size();
 }
 
-/// a key the master has no window for, made once on the hub's panel, drawn by the language
+/** A key the master has no window for, made once on the panel the cards sit on, drawn by the language.
+	* Not on the page's top window: opening the speed combo brings the combo and every ancestor below the
+	* top window to the front, so a key beside the panel went behind it for good. */
 static GameWindow *makeTeamKey( const char *name, const UnicodeString &label )
 {
-	if (parentWOLWelcome == NULL)
+	GameWindow *panel = hubWindow( "GadgetParent" );
+	if (panel == NULL)
 		return NULL;
 	const NameKeyType id = TheNameKeyGenerator->nameToKey( name );
-	GameWindow *key = TheWindowManager->winGetWindowFromId( parentWOLWelcome, id );		// the hub's next init
+	GameWindow *key = TheWindowManager->winGetWindowFromId( panel, id );		// the hub's next init
 	if (key == NULL)
 	{
 		WinInstanceData inst;
@@ -532,7 +535,7 @@ static GameWindow *makeTeamKey( const char *name, const UnicodeString &label )
 		BitSet( inst.m_style, GWS_PUSH_BUTTON | GWS_MOUSE_TRACK );
 		inst.m_decoratedNameString = name;
 		inst.m_id = (Int)id;
-		key = TheWindowManager->gogoGadgetPushButton( parentWOLWelcome, WIN_STATUS_ENABLED, 0, 0, 1, 1, &inst, labelFont(), FALSE );
+		key = TheWindowManager->gogoGadgetPushButton( panel, WIN_STATUS_ENABLED, 0, 0, 1, 1, &inst, labelFont(), FALSE );
 		if (key == NULL)
 			return NULL;
 		key->winBringToTop();

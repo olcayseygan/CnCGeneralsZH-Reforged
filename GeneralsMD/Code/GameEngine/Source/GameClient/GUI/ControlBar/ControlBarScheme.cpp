@@ -2002,6 +2002,44 @@ void ControlBarSchemeManager::drawPainting( ICoord2D offset, Bool foreground )
 }
 
 //-----------------------------------------------------------------------------
+void ControlBarSchemeManager::drawPaintingPiece( Int panel )
+{
+	// drawPainting's seams; its band for the piece, its images placed as it places them
+	static const Int seams[ ControlBar::CB_PANEL_COUNT + 1 ] = { 0, 182, 616, 800 };
+	if( m_currentScheme == NULL || panel < 0 || panel >= ControlBar::CB_PANEL_COUNT )
+		return;
+	const Real toDesignX = 800.0f / m_currentScheme->m_ScreenCreationRes.x;
+	const Real toDesignY = 600.0f / m_currentScheme->m_ScreenCreationRes.y;
+	const Int width = TheDisplay->getWidth();
+	const Int height = TheDisplay->getHeight();
+	IRegion2D band, clip;
+	band.lo.x = seams[ panel ];
+	band.hi.x = seams[ panel + 1 ];
+	band.lo.y = 0;
+	band.hi.y = 600;
+	if( !ControlBarPanelDesignToScreen( panel, &band, width, height, &clip ) )
+		return;
+	TheDisplay->setClipRegion( &clip );
+	TheDisplay->enableClipping( TRUE );
+	for( Int layer = MAX_CONTROL_BAR_SCHEME_IMAGE_LAYERS - 1; layer >= 0; layer-- )
+		for( ControlBarScheme::ControlBarSchemeImageList::const_iterator it = m_currentScheme->m_layer[ layer ].begin();
+				 it != m_currentScheme->m_layer[ layer ].end(); ++it )
+		{
+			const ControlBarSchemeImage *schemeImage = *it;
+			if( schemeImage->m_image == NULL )
+				continue;
+			IRegion2D design, rect;
+			design.lo.x = REAL_TO_INT_FLOOR( schemeImage->m_position.x * toDesignX );
+			design.lo.y = REAL_TO_INT_FLOOR( schemeImage->m_position.y * toDesignY );
+			design.hi.x = REAL_TO_INT_CEIL( ( schemeImage->m_position.x + schemeImage->m_size.x ) * toDesignX );
+			design.hi.y = REAL_TO_INT_CEIL( ( schemeImage->m_position.y + schemeImage->m_size.y ) * toDesignY );
+			ControlBarPanelDesignToScreen( panel, &design, width, height, &rect );
+			TheDisplay->drawImage( schemeImage->m_image, rect.lo.x, rect.lo.y, rect.hi.x, rect.hi.y );
+		}
+	TheDisplay->enableClipping( FALSE );
+}
+
+//-----------------------------------------------------------------------------
 void ControlBarSchemeManager::setControlBarSchemeByPlayerTemplate( const PlayerTemplate *pt, Bool useSmall)
 {
 	if(!pt)

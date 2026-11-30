@@ -7855,6 +7855,26 @@ GUI:LaneMatchClock
 "Match time"
 END
 
+GUI:LaneYourWave
+"Your wave in %s"
+END
+
+GUI:LaneYou
+"YOU"
+END
+
+GUI:LaneArmyTip
+"Army on the plots"
+END
+
+GUI:LaneMiddleTip
+"Hold past the middle for a quarter more income"
+END
+
+GUI:LaneFrontTip
+"The front: our push blue, theirs red"
+END
+
 GUI:LaneEndWaves
 "Waves"
 END

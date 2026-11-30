@@ -22077,6 +22077,26 @@ GUI:LaneMatchClock
 "Maç süresi"
 END
 
+GUI:LaneYourWave
+"Senin dalgan %s sonra"
+END
+
+GUI:LaneYou
+"SEN"
+END
+
+GUI:LaneArmyTip
+"Arsalardaki ordu"
+END
+
+GUI:LaneMiddleTip
+"Ortayı geçip tutan yüzde 25 fazla gelir alır"
+END
+
+GUI:LaneFrontTip
+"Cephe: bizim itiş mavi, onlarınki kırmızı"
+END
+
 GUI:LaneEndWaves
 "Dalga"
 END

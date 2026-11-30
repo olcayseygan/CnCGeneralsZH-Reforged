@@ -479,6 +479,9 @@ public:
 	const Image *getTabImage( const char *piece ) const;
 	/// the scheme's painting, cut at the panel seams and each piece drawn where its panel stands
 	void drawPainting( ICoord2D offset, Bool foreground );
+	/** One piece of it (ControlBar::CB_PANEL_*), every layer, the copy with the command tabs whatever the
+		* HUD layout option says: the Direct Strike HUD wears the radar and centre boxes over a hidden bar. */
+	void drawPaintingPiece( Int panel );
 
 
 	// parse Functions for the INI file

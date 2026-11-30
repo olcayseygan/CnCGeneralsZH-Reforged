@@ -298,6 +298,10 @@ public:
 
 	virtual void draw( Int pixelX, Int pixelY, Int width, Int height ) = 0;	///< draw the radar
 
+	/** The terrain picture alone, the whole map stretched over x0,y0 to x1,y1 and turned half round when
+		* `turned`: the Direct Strike HUD's lane map, which draws its own marks on it.  FALSE without one. */
+	virtual Bool drawTerrain( Int x0, Int y0, Int x1, Int y1, Bool turned ) { return FALSE; }
+
 	/// the camera moved, turned or zoomed - whatever the radar draws from it is stale now
 	virtual void notifyViewChanged( void ) {}
 

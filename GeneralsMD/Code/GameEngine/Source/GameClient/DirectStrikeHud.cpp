@@ -18,10 +18,15 @@
 
 // FILE: DirectStrikeHud.cpp //////////////////////////////////////////////////////////////////////////////
 //
-// The Direct Strike HUD, the owner's card hand of 2026-11-21.  Where its boxes stand is DirectStrikeHudLayout.h;
-// what is in them is read from TheDirectStrikeDirector, the players and their money.  The HUD carries no
-// words: money, income, prices and countdowns are numbers, everything else a picture, a colour or a
-// shape, and a name shows only in the tooltip under the pointer.
+// The Direct Strike HUD.  A seated player wears the owner's design 2 of 2026-11-30, "classic plus one line"
+// (the wrapper's experiments/ds-hud-designs2/): his side's own command bar painting without its right box,
+// the radar glass showing the island with the lane's plots, fortresses, towers, waves and the camera, its
+// letterbox bands the fortress and tower health and the army values with the middle's bonus, the build grid
+// selling the cards, the money window, the command tabs holding the wave and its clock, and the power bar
+// turned into the front, our push blue from the left and theirs red from the right.  A watcher keeps the
+// floating top of 2026-11-21.  Where the boxes stand is DirectStrikeHudLayout.h; what is in them is read from
+// TheDirectStrikeDirector, the players and their money.  Few words: money, income, prices and countdowns
+// are numbers, everything else a picture, a colour or a shape, and a name shows in the tooltip.
 //
 // Thread: LOGIC-THREAD.md.  DirectStrikeHud_draw runs from InGameUI::postDraw and DirectStrikeHud_preDraw from
 // InGameUI::preDraw, both at the render's sync point, and the presses come on the input path, which
@@ -32,10 +37,10 @@
 // each plot unit's drawable, so the board draws no health bar or pips over its pieces, and the
 // income derricks behind each plot, drawables with no Object made from the income levels.
 //
-// Art: hud-artist's v4 pieces (experiments/proofs/2026-11-20/lane-hud-art/README-v4.md in the
-// wrapper), and the look every Direct Strike screen shares, come from DirectStrikeTheme: the pieces by
-// name, the flat stand-ins where one is missing, the type and the shapes.  A piece not in the data yet
-// is a flat fill, so the art drops in without a code change.
+// Art: the bar is the side's own command bar painting (ControlBarSchemeManager::drawPaintingPiece) and
+// the island the radar's own terrain picture (Radar::drawTerrain); the keys, marks, cards and panels are
+// the side's Direct Strike sheet through DirectStrikeTheme: the pieces by name, the flat stand-ins where
+// one is missing, the type and the shapes.  A piece not in the data yet is a flat fill.
 //
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -50,11 +55,13 @@
 #include "Common/NameKeyGenerator.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/Radar.h"
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Upgrade.h"
 #include "GameClient/Color.h"
 #include "GameClient/ControlBar.h"
+#include "GameClient/ControlBarScheme.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
@@ -95,8 +102,11 @@ namespace
 	const Color AMBER						= GameMakeColor( 240, 170, 50, 255 );
 	const Color DOWN						= GameMakeColor( 70, 70, 70, 255 );
 
+	const Color US							= TEAM_US;			///< the front, the bands and the marks: our team blue, theirs red
+	const Color THEM						= TEAM_THEM;
+
 	enum { ABILITY_ART_ROWS = 6 };		///< rows the AbilitiesPanel piece's glass holds
-	enum { NO_CARD = -1, HERO_CARD = -2 };
+	enum { NO_CARD = -1 };
 	enum { DSHUD_STRIP_JETS = 64 };		///< jets in the air the strip map marks, six seats' squadrons with room
 	Int s_jetsShown = 0;										///< the last draw's airborne jets, for DirectStrikeHud_describe
 
@@ -105,17 +115,27 @@ namespace
 	Bool s_seated = FALSE;
 	Int s_team = 0, s_seat = 0;
 	Player *s_player = NULL;
-	Int s_tab = 0;													///< the tier the hand shows, 0 to 2
 	Bool s_upgradesOpen = FALSE;
 	Bool s_abilitiesOpen = FALSE;
 	Bool s_scoreboard = FALSE;							///< Tab held
 	Bool s_homed = FALSE;										///< the camera went to the plot when the match opened
 
-	// what the last draw showed, for the press that comes after it
-	const ThingTemplate *s_cardThing[ DSHUD_CARDS ];
+	/** The build grid's cells as the last draw filled them, for the press after it.  The hero keeps the top
+		* row's last cell; the rest run row by row: every unit of the open tiers in tier order, then one locked
+		* card for the next tier, which buys it.  Past what twelve hold, the bottom row's last cell turns the page. */
+	enum CellKind { CELL_EMPTY, CELL_UNIT, CELL_HERO, CELL_LOCK, CELL_PAGE };
+	enum { HERO_CELL = DSHUD_GRID_COLS - 1, PAGE_CELL = DSHUD_GRID_CELLS - 1 };
+	struct GridCell
+	{
+		Int kind;
+		const ThingTemplate *thing;		///< the unit, or the locked tier's first for its picture
+		Int tier;
+	};
+	GridCell s_cells[ DSHUD_GRID_CELLS ];
+	Int s_page = 0, s_pages = 1;
 	const ThingTemplate *s_hero = NULL;
-	Int s_upgradeCount = 0;									///< cards in the open deck, the income tier first
-	Int s_upgradeIndex[ DSHUD_UPGRADE_CELLS ];	///< each card's entry of DirectStrike_upgrades, -1 for the income tier
+	Int s_upgradeCount = 0;									///< cards in the open upgrades
+	Int s_upgradeIndex[ DSHUD_UPGRADE_CELLS ];	///< each card's entry of DirectStrike_upgrades
 	struct AbilityRow
 	{
 		const ThingTemplate *thing;
@@ -127,7 +147,7 @@ namespace
 	// held: a card armed (by a click, or riding the pointer while the button is down), a plot unit picked up
 	const ThingTemplate *s_armed = NULL;
 	Bool s_dragging = FALSE;								///< the card's press is still down
-	Int s_dragCard = NO_CARD;								///< the hand slot it came from, HERO_CARD for the hero
+	Int s_dragCard = NO_CARD;								///< the grid cell it came from
 	DirectStrikeHudBox s_pressBox;									///< let go inside it, the press was a click: the card stays armed
 	ObjectID s_moving = INVALID_ID;
 
@@ -146,7 +166,7 @@ namespace
 	Chip s_chips[ CLUSTER_CHIPS ];
 	Int s_chipCount = 0;
 
-	// a passenger chip pressed and riding the pointer: let go on the hand, that passenger is sold
+	// a passenger chip pressed and riding the pointer: let go on the bar, that passenger is sold
 	ObjectID s_passengerOf = INVALID_ID;
 	Int s_passenger = -1;
 
@@ -296,26 +316,11 @@ static void airMark( const DirectStrikeHudBox &b )
 	line( 0.1f, 0.6f, 0.9f, 0.6f, b, WHITE );
 }
 
-static void boltGlyph( const DirectStrikeHudBox &b )
+/// a filled triangle pointing down with its tip at x, tip, `half` wide each way and as tall, in rows
+static void triangleDown( Int x, Int tip, Int half, Color color )
 {
-	line( 0.6f, 0.15f, 0.35f, 0.55f, b, PRICE, 3.0f );
-	line( 0.35f, 0.55f, 0.62f, 0.5f, b, PRICE, 3.0f );
-	line( 0.62f, 0.5f, 0.4f, 0.88f, b, PRICE, 3.0f );
-}
-
-static void incomeGlyph( const DirectStrikeHudBox &b )
-{
-	const Image *image = art( LANE_INCOME_ICON );
-	if( image != NULL )
-	{
-		drawImage( image, b );
-		return;
-	}
-	for( Int i = 0; i < 3; ++i )
-		TheDisplay->drawFillRect( b.x + b.w / 8, b.y + b.h * ( 5 - i ) / 7, b.w * 3 / 8, b.h / 8, PRICE );
-	line( 0.72f, 0.85f, 0.72f, 0.2f, b, INCOME, 3.0f );
-	line( 0.72f, 0.2f, 0.56f, 0.4f, b, INCOME, 3.0f );
-	line( 0.72f, 0.2f, 0.88f, 0.4f, b, INCOME, 3.0f );
+	for( Int r = 0; r <= half; ++r )
+		TheDisplay->drawFillRect( x - r, tip - r, 2 * r + 1, 1, color );
 }
 
 static Color playerColor( Int team, Int seat )
@@ -441,17 +446,10 @@ static DirectStrikeHudBox abilitiesPanel( void )
 static Bool overHud( const ICoord2D *mouse )
 {
 	const DirectStrikeHudLayout &l = s_layout;
-	if( inside( l.map, mouse ) || inside( l.waveBar, mouse ) || inside( l.countdown, mouse ) || inside( l.matchClock, mouse ) || inside( l.menu, mouse )
-			|| inside( l.diplomacy, mouse ) )
-		return TRUE;
-	if( s_seated && ( inside( l.money, mouse ) || inside( l.yourWave, mouse ) ) )
-		return TRUE;
 	if( !s_seated )
-		return FALSE;
-	for( Int t = 0; t < DSHUD_TIERS; ++t )
-		if( inside( l.tiers[ t ], mouse ) )
-			return TRUE;
-	if( inside( l.hand, mouse ) || inside( l.deck, mouse ) || inside( l.abilitiesKey, mouse ) || inside( l.revealKey, mouse ) )
+		return inside( l.map, mouse ) || inside( l.waveBar, mouse ) || inside( l.countdown, mouse ) || inside( l.matchClock, mouse )
+			|| inside( l.menu, mouse ) || inside( l.diplomacy, mouse );
+	if( inside( l.radarPlate, mouse ) || inside( l.barPlate, mouse ) || inside( l.moneyPlate, mouse ) || inside( l.tabPlate, mouse ) )
 		return TRUE;
 	if( s_upgradesOpen )
 		for( Int c = 0; c < s_upgradeCount; ++c )
@@ -516,7 +514,9 @@ static Bool refreshShowing( void )
 			|| TheGameLogic->isInShellGame() || TheGameLogic->getFrame() == 0 || DirectStrikeEndScreen_isShowing() )
 		return FALSE;
 
-	DirectStrikeHud_layout( (Int)TheDisplay->getWidth(), (Int)TheDisplay->getHeight(), &s_layout );
+	const Int width = (Int)TheDisplay->getWidth(), height = (Int)TheDisplay->getHeight();
+	const IRegion2D area = HudAreaForScreen( width, height, TheGlobalData->m_hudWidth );
+	DirectStrikeHud_layout( width, height, &s_layout, area.lo.x, area.hi.x );
 	s_player = ThePlayerList->getLocalPlayer();
 	s_team = 0;
 	s_seat = 0;
@@ -576,16 +576,20 @@ static Int tickSeconds( void )
 	return (Int)( ( DIRECTSTRIKE_TICK_FRAMES + LOGICFRAMES_PER_SECOND - 1 ) / LOGICFRAMES_PER_SECOND );
 }
 
+/// a map of the lane on the screen: the world rectangle it shows, the box it shows it in, and whether it is turned
 struct StripFrame
 {
 	Real x0, x1, y0, y1;	///< the world it shows
 	Bool flip;						///< the player's own end lies towards +x: turned half round
+	DirectStrikeHudBox box;	///< where on the screen
 };
 
+/// a watcher's strip map: the plots' bounds in the lane chip's glass
 static Bool stripFrame( StripFrame *f )
 {
 	Bool any = FALSE;
 	f->x0 = f->x1 = 0.0f;
+	f->box = s_layout.lane;
 	for( Int t = 0; t < DIRECTSTRIKE_TEAMS; ++t )
 		for( Int s = 0; s < DIRECTSTRIKE_SEATS; ++s )
 		{
@@ -600,13 +604,40 @@ static Bool stripFrame( StripFrame *f )
 		}
 	if( !any || f->x1 <= f->x0 || f->y1 <= f->y0 )
 		return FALSE;
+	// a 1v1's one plot an end is 320 across, short of the lane's 450: the frame keeps the lane and its waves in
+	const Real least = 480.0f;
+	if( f->y1 - f->y0 < least )
+	{
+		const Real mid = 0.5f * ( f->y0 + f->y1 );
+		f->y0 = mid - 0.5f * least;
+		f->y1 = mid + 0.5f * least;
+	}
 	f->flip = TheDirectStrikeDirector->towardEnemy( s_team ) < 0.0f;
+	return TRUE;
+}
+
+/** The seated player's radar: the whole map letterboxed in the radar glass by its own shape, as
+	* Radar::findDrawPositions fits it, turned like the strip so his own end is on the left. */
+static Bool radarFrame( StripFrame *f )
+{
+	const Region3D *extent = TheRadar != NULL ? TheRadar->getMapExtent() : NULL;
+	const DirectStrikeHudBox &glass = s_layout.radarGlass;
+	if( extent == NULL || extent->width() <= 0.0f || extent->height() <= 0.0f || glass.w <= 0 || glass.h <= 0 )
+		return FALSE;
+	f->x0 = extent->lo.x;
+	f->x1 = extent->hi.x;
+	f->y0 = extent->lo.y;
+	f->y1 = extent->hi.y;
+	f->flip = TheDirectStrikeDirector->towardEnemy( s_team ) < 0.0f;
+	const Real fit = min( glass.w / extent->width(), glass.h / extent->height() );
+	const Int w = REAL_TO_INT( extent->width() * fit ), h = REAL_TO_INT( extent->height() * fit );
+	f->box = DirectStrikeHud_box( glass.x + ( glass.w - w ) / 2, glass.y + ( glass.h - h ) / 2, w, h );
 	return TRUE;
 }
 
 static ICoord2D toStrip( const StripFrame &f, Real x, Real y )
 {
-	const DirectStrikeHudBox &lane = s_layout.lane;
+	const DirectStrikeHudBox &lane = f.box;
 	Real u = ( x - f.x0 ) / ( f.x1 - f.x0 ), v = ( y - f.y0 ) / ( f.y1 - f.y0 );
 	if( f.flip )
 	{
@@ -621,7 +652,7 @@ static ICoord2D toStrip( const StripFrame &f, Real x, Real y )
 
 static Coord3D fromStrip( const StripFrame &f, const ICoord2D *p )
 {
-	const DirectStrikeHudBox &lane = s_layout.lane;
+	const DirectStrikeHudBox &lane = f.box;
 	Real u = (Real)( p->x - lane.x ) / lane.w, v = 1.0f - (Real)( p->y - lane.y ) / lane.h;
 	if( f.flip )
 	{
@@ -635,10 +666,10 @@ static Coord3D fromStrip( const StripFrame &f, const ICoord2D *p )
 	return w;
 }
 
-/// a rectangle of the world on the strip map, cut to the lane's box; where it went, empty when off it
+/// a rectangle of the world on the map, cut to its box; where it went, empty when off it
 static DirectStrikeHudBox stripRect( const StripFrame &f, Real lx, Real ly, Real hx, Real hy, Color fill, Color edge, Int least = 0 )
 {
-	const DirectStrikeHudBox &lane = s_layout.lane;
+	const DirectStrikeHudBox &lane = f.box;
 	ICoord2D a = toStrip( f, lx, ly ), b = toStrip( f, hx, hy );
 	Int x0 = min( a.x, b.x ), x1 = max( a.x, b.x ), y0 = min( a.y, b.y ), y1 = max( a.y, b.y );
 	if( x1 - x0 < least )
@@ -689,17 +720,20 @@ static Real healthShare( const Object *obj )
 	return body->getHealth() / body->getMaxHealth();
 }
 
-static void drawStripMap( void )
+/// a team's colour on the seated player's radar and bands: ours blue, theirs red
+static Color sideColor( Int team )
 {
-	const DirectStrikeHudLayout &l = s_layout;
-	for( Int t = 0; t < DIRECTSTRIKE_TEAMS; ++t )
-		for( Int s = 0; s < DIRECTSTRIKE_SEATS; ++s )
-			s_stripPlot[ t ][ s ] = DirectStrikeHud_box( 0, 0, 0, 0 );
-	StripFrame f;
-	if( !stripFrame( &f ) )
-		return;
-	const DirectStrikeHudBox &lane = l.lane;
-	TheDisplay->drawFillRect( lane.x, lane.y, lane.w, lane.h, LANE_GROUND );
+	return team == s_team ? US : THEM;
+}
+
+/** What the lane maps share: the plots, the centre line, the fortresses and towers, the wave copies, the
+	* jets and the camera.  The watcher's strip lies on a flat ground with the fortresses' health along its
+	* top; the seated player's radar on the terrain's own picture, with every plot unit a dot. */
+static void drawLaneMarks( const StripFrame &f, Bool radar )
+{
+	const DirectStrikeHudBox &lane = f.box;
+	if( !radar )
+		TheDisplay->drawFillRect( lane.x, lane.y, lane.w, lane.h, LANE_GROUND );
 
 	// the plots at the ends, each in its player's colour
 	for( Int t = 0; t < DIRECTSTRIKE_TEAMS; ++t )
@@ -707,9 +741,26 @@ static void drawStripMap( void )
 		{
 			Coord2D lo, hi;
 			if( TheDirectStrikeDirector->getSeatPlayer( t, s ) >= 0 && TheDirectStrikeDirector->getPlotBounds( t, s, &lo, &hi ) )
-				s_stripPlot[ t ][ s ] = stripRect( f, lo.x, lo.y, hi.x, hi.y, PLOT_FILL, UIStyle::withAlpha( playerColor( t, s ), 220 ) );
+				s_stripPlot[ t ][ s ] = stripRect( f, lo.x, lo.y, hi.x, hi.y, radar ? UIStyle::withAlpha( PLOT_FILL, 150 ) : PLOT_FILL,
+					UIStyle::withAlpha( playerColor( t, s ), 220 ) );
 		}
-	TheDisplay->drawOpenRect( lane.x, lane.y, lane.w, lane.h, 1.0f, LANE_EDGE );
+	if( !radar )
+		TheDisplay->drawOpenRect( lane.x, lane.y, lane.w, lane.h, 1.0f, LANE_EDGE );
+	else
+	{
+		// the units standing on the plots, a dot each in their player's colour
+		const Int dot = max( 2, pxs( 2 ) );
+		const std::vector<DirectStrikeDirector::PlotUnit> &units = TheDirectStrikeDirector->getPlotUnits();
+		for( size_t i = 0; i < units.size(); ++i )
+		{
+			const Object *obj = TheGameLogic->findObjectByID( units[ i ].id );
+			if( obj == NULL )
+				continue;
+			const ICoord2D p = toStrip( f, obj->getPosition()->x, obj->getPosition()->y );
+			if( inside( lane, &p ) )
+				TheDisplay->drawFillRect( p.x - dot / 2, p.y - dot / 2, dot, dot, playerColor( units[ i ].team, units[ i ].seat ) );
+		}
+	}
 
 	// the centre line, dashed: gold while nobody holds the middle, the holder's colour while one does
 	const Coord3D *middle = TheDirectStrikeDirector->getMiddle();
@@ -717,14 +768,14 @@ static void drawStripMap( void )
 	const Int mx = toStrip( f, middle->x, middle->y ).x;
 	const Int dash = pxs( 3 );
 	for( Int y = lane.y + pxs( 6 ); y < lane.y + lane.h; y += 2 * dash )
-		TheDisplay->drawFillRect( mx - 1, y, holder < 0 ? 2 : 3, min( dash, lane.y + lane.h - y ), holder < 0 ? PRICE : teamColor( holder ) );
+		TheDisplay->drawFillRect( mx - 1, y, holder < 0 ? 2 : 3, min( dash, lane.y + lane.h - y ), holder < 0 ? PRICE : radar ? sideColor( holder ) : teamColor( holder ) );
 
 	// fortresses and towers in their team's colour; a tower down is grey where it last stood
 	static Coord3D s_towerAt[ DIRECTSTRIKE_TEAMS ][ 2 ];
 	static Bool s_towerKnown[ DIRECTSTRIKE_TEAMS ][ 2 ];
 	for( Int t = 0; t < DIRECTSTRIKE_TEAMS; ++t )
 	{
-		const Color tint = teamColor( t );
+		const Color tint = radar ? sideColor( t ) : teamColor( t );
 		for( Int k = 0; k < 2; ++k )
 		{
 			const ObjectID id = TheDirectStrikeDirector->getTower( t, k );
@@ -798,7 +849,10 @@ static void drawStripMap( void )
 			TheDisplay->drawLine( ca.x, ca.y, cb.x, cb.y, 1.0f, VIEW_BOX );
 	}
 
-	// the fortresses' health along the well's top, each from its own end: ours green, amber when low; theirs amber
+	// the strip's fortresses' health along the well's top, each from its own end: ours green, amber when low; theirs
+	// amber (the radar's are in its band)
+	if( radar )
+		return;
 	const Int barY = lane.y + pxs( 2 ), barH = pxs( 3 ), most = lane.w / 2 - pxs( 4 );
 	for( Int side = 0; side < 2; ++side )
 	{
@@ -810,100 +864,146 @@ static void drawStripMap( void )
 	}
 }
 
-/** A ring cut by angle where the YourRing piece is missing: the arc of mean radius r and the width
-	* given, from `from` degrees clockwise from 12 o'clock through `sweep`, drawn in short thick strokes. */
-static void arc( Int cx, Int cy, Real r, Real width, Real from, Real sweep, Color color )
+/// a watcher's strip map in the lane chip
+static void drawStripMap( void )
 {
-	const Int steps = max( 1, REAL_TO_INT( fabs( sweep ) / 4.0f + 0.5f ) );
-	const Real toRad = PI / 180.0f;
-	Real a0 = from * toRad;
-	for( Int i = 1; i <= steps; ++i )
-	{
-		const Real a1 = ( from + sweep * i / steps ) * toRad;
-		TheDisplay->drawLine( cx + REAL_TO_INT( r * sinf( a0 ) ), cy - REAL_TO_INT( r * cosf( a0 ) ),
-			cx + REAL_TO_INT( r * sinf( a1 ) ), cy - REAL_TO_INT( r * cosf( a1 ) ), width, color );
-		a0 = a1;
-	}
+	for( Int t = 0; t < DIRECTSTRIKE_TEAMS; ++t )
+		for( Int s = 0; s < DIRECTSTRIKE_SEATS; ++s )
+			s_stripPlot[ t ][ s ] = DirectStrikeHud_box( 0, 0, 0, 0 );
+	StripFrame f;
+	if( stripFrame( &f ) )
+		drawLaneMarks( f, FALSE );
 }
 
-static void disc( Int cx, Int cy, Int r, Color color )
+/// a bar filled to share from its left in the colour, on a dark groove, with `ticks` hairlines across it
+static void healthBar( const DirectStrikeHudBox &b, Real share, Color color, Int ticks )
 {
-	for( Int dy = -r; dy <= r; ++dy )
-	{
-		const Int half = REAL_TO_INT( sqrtf( (Real)( r * r - dy * dy ) ) );
-		TheDisplay->drawFillRect( cx - half, cy + dy, 2 * half + 1, 1, color );
-	}
+	TheDisplay->drawFillRect( b.x, b.y, b.w, b.h, SLOT );
+	TheDisplay->drawFillRect( b.x, b.y, REAL_TO_INT( b.w * max( 0.0f, min( 1.0f, share ) ) ), b.h, color );
+	for( Int k = 1; k < ticks; ++k )
+		TheDisplay->drawFillRect( b.x + b.w * k / ticks, b.y, 1, b.h, KEYLINE );
+	TheDisplay->drawOpenRect( b.x - 1, b.y - 1, b.w + 2, b.h + 2, 1.0f, KEYLINE );
 }
 
-/// the money chip: the side's coin, the money, and what the next tick pays behind a rising chevron
-static void drawMoney( void )
+/// the value of a team's plots: every unit with its ranks, upgrades and passengers, as bought
+static Int armyValue( Int team )
 {
-	const DirectStrikeHudBox &m = s_layout.money;
-	chip( m, LANE_MONEY_CHIP );
-	const DirectStrikeHudBox coin = DirectStrikeHud_box( m.x + pxs( 11 ), m.y + pxs( 19 ), pxs( 28 ), pxs( 28 ) );
-	const Image *coinArt = art( LANE_COIN );
-	if( coinArt != NULL )
-		drawImage( coinArt, coin );
+	Int value = 0;
+	const std::vector<DirectStrikeDirector::PlotUnit> &units = TheDirectStrikeDirector->getPlotUnits();
+	for( size_t i = 0; i < units.size(); ++i )
+	{
+		const DirectStrikeDirector::PlotUnit &u = units[ i ];
+		if( u.team != team )
+			continue;
+		value += u.cost + u.veterancyPaid + u.upgradesPaid;
+		for( size_t p = 0; p < u.passengers.size(); ++p )
+			value += u.passengers[ p ].cost + u.passengers[ p ].veterancyPaid;
+	}
+	return value;
+}
+
+/// a mark piece tinted, centred in b, or a square
+static void markIn( const DirectStrikeHudBox &b, Piece piece, Color tint )
+{
+	const Image *image = art( piece );
+	if( image != NULL )
+		drawImage( image, b, tint );
 	else
-	{
-		disc( coin.x + coin.w / 2, coin.y + coin.h / 2, coin.w / 2, PRICE );
-		drawText( UnicodeString( u"$" ), bodyFont(), coin.x + coin.w / 2, coin.y, coin.h, GameMakeColor( 90, 64, 10, 255 ), 0 );
-	}
-	const Int moneyW = drawText( UIStyle::grouped( localMoney() ), bigFont(), m.x + pxs( 45 ), m.y + pxs( 18 ), pxs( 28 ), WHITE );
-
-	// the chevron is the plus; it keeps clear of a long figure
-	const Int cx = max( m.x + pxs( 133 ), m.x + pxs( 45 ) + moneyW + pxs( 10 ) ), cy = m.y + pxs( 24 );
-	const Color green = GameMakeColor( 110, 220, 90, 255 );
-	TheDisplay->drawLine( cx - pxs( 4 ), cy + pxs( 2 ), cx, cy - pxs( 3 ), 2.0f, green );
-	TheDisplay->drawLine( cx, cy - pxs( 3 ), cx + pxs( 4 ), cy + pxs( 2 ), 2.0f, green );
-	UnicodeString pay;
-	pay.format( u"%u", TheDirectStrikeDirector->getIncome( s_team, s_seat ) );
-	drawText( pay, bodyFont(), cx + pxs( 7 ), m.y + pxs( 17 ), pxs( 16 ), green );
-
-	UnicodeString level;
-	level.format( label( "GUI:LaneIncome" ).str(), TheDirectStrikeDirector->getIncomeLevel( s_team, s_seat ), (Int)DIRECTSTRIKE_INCOME_TIERS );
-	tip( m, level );
+		TheDisplay->drawFillRect( b.x, b.y, b.w, b.h, tint );
 }
 
-/// the your-wave chip: a ring in the player's colour running down his wait, his dot, and the countdown
-static void drawYourWave( void )
+/** The radar glass: the island as the radar's own terrain picture, the lane's marks over it, and in the
+	* letterbox bands what the map cannot show.  The top band holds each side's fortress and tower health,
+	* ours from the left and theirs from the middle; the bottom band each side's army on the plots, ours
+	* left and theirs right, and the middle's bonus between them in the holder's colour. */
+static void drawRadar( void )
 {
-	const DirectStrikeHudBox &b = s_layout.yourWave;
-	chip( b, LANE_YOUR_CHIP );
-	const Int tick = (Int)TheDirectStrikeDirector->getTickCount();
-	Int ahead = -1, seats = 0;
-	for( Int k = 0; k < DIRECTSTRIKE_SEATS; ++k )
-	{
-		if( TheDirectStrikeDirector->getSeatPlayer( s_team, k ) >= 0 )
-			++seats;
-		if( ahead < 0 && seatOnTick( s_team, tick + k ) == s_seat )
-			ahead = k;
-	}
-	if( ahead < 0 || seats == 0 )
+	for( Int t = 0; t < DIRECTSTRIKE_TEAMS; ++t )
+		for( Int s = 0; s < DIRECTSTRIKE_SEATS; ++s )
+			s_stripPlot[ t ][ s ] = DirectStrikeHud_box( 0, 0, 0, 0 );
+	const DirectStrikeHudBox &glass = s_layout.radarGlass;
+	TheDisplay->drawFillRect( glass.x, glass.y, glass.w, glass.h, GameMakeColor( 6, 9, 12, 255 ) );
+	StripFrame f;
+	if( !radarFrame( &f ) )
 		return;
-	const Int left = secondsToTick() + ahead * tickSeconds();
-	const Real share = min( 1.0f, (Real)left / (Real)( seats * tickSeconds() ) );
-	const Int cx = b.x + pxs( 22 ), cy = b.y + pxs( 33 );
-	const Color own = playerColor( s_team, s_seat );
-	const Real r = 9.5f * s_layout.scale, width = max( 2.0f, 3.0f * s_layout.scale );
-	const Color track = GameMakeColor( 34, 40, 48, 255 );
-	// README-v6: the whole piece as the track, then the piece tinted and cut to the wedge still to wait
-	const Image *ring = art( LANE_YOUR_RING );
-	const DirectStrikeHudBox rb = DirectStrikeHud_box( cx - pxs( 12 ), cy - pxs( 12 ), pxs( 24 ), pxs( 24 ) );
-	if( ring != NULL )
+	TheRadar->drawTerrain( f.box.x, f.box.y, f.box.x + f.box.w, f.box.y + f.box.h, f.flip );
+	drawLaneMarks( f, TRUE );
+
+	// the bands: the letterbox where the map leaves one, at least a line of text high either way
+	const Int least = pxs( 22 );
+	const Int topH = max( least, f.box.y - glass.y ), footY = min( f.box.y + f.box.h, glass.y + glass.h - least );
+	const DirectStrikeHudBox top = DirectStrikeHud_box( glass.x, glass.y, glass.w, topH );
+	const DirectStrikeHudBox foot = DirectStrikeHud_box( glass.x, footY, glass.w, glass.y + glass.h - footY );
+	TheDisplay->drawFillRect( top.x, top.y, top.w, top.h, GameMakeColor( 6, 9, 12, 210 ) );
+	TheDisplay->drawFillRect( foot.x, foot.y, foot.w, foot.h, GameMakeColor( 6, 9, 12, 210 ) );
+
+	const Int half = top.w / 2, cy = top.y + top.h / 2;
+	for( Int side = 0; side < 2; ++side )
 	{
-		drawImage( ring, rb, track );
-		if( share > 0.0f )
-			TheDisplay->drawImageWedge( ring, rb.x, rb.y, rb.x + rb.w, rb.y + rb.h, 0.0f, 360.0f * share, own );
+		const Int team = side == 0 ? s_team : 1 - s_team;
+		const Color color = sideColor( team );
+		Int x = top.x + side * half + pxs( 6 );
+		const Int right = top.x + ( side + 1 ) * half - pxs( 6 );
+		const Object *fortress = TheGameLogic->findObjectByID( TheDirectStrikeDirector->getFortress( team ) );
+		const Real fortShare = TheDirectStrikeDirector->isFortressDown( team ) ? 0.0f : healthShare( fortress );
+		const Int mark = pxs( 14 );
+		const DirectStrikeHudBox fortMark = DirectStrikeHud_box( x, cy - mark / 2, mark, mark );
+		markIn( fortMark, LANE_MAP_FORTRESS, fortShare > 0.0f ? color : DOWN );
+		x += mark + pxs( 4 );
+		// the towers share what the fortress's bar leaves, a mark and a bar each
+		Int towers = 0;
+		for( Int k = 0; k < 2; ++k )
+			towers += TheDirectStrikeDirector->getTower( team, k ) != INVALID_ID ? 1 : 0;
+		const Int room = right - x;
+		const Int fortW = towers > 0 ? room * 45 / 100 : room;
+		const DirectStrikeHudBox fortBar = DirectStrikeHud_box( x, cy - pxs( 4 ), fortW, pxs( 8 ) );
+		healthBar( fortBar, fortShare, color, 5 );
+		UnicodeString name;
+		name.format( u"%d%%", REAL_TO_INT( fortShare * 100.0f + 0.5f ) );
+		tip( DirectStrikeHud_box( fortMark.x, top.y, fortBar.x + fortBar.w - fortMark.x, top.h ), name );
+		x += fortW + pxs( 8 );
+		const Int each = towers > 0 ? ( right - x ) / towers : 0;
+		for( Int k = 0; k < 2; ++k )
+		{
+			const ObjectID id = TheDirectStrikeDirector->getTower( team, k );
+			if( id == INVALID_ID )
+				continue;
+			const Real share = healthShare( TheGameLogic->findObjectByID( id ) );
+			const Int tm = pxs( 10 );
+			markIn( DirectStrikeHud_box( x, cy - tm / 2, tm, tm ), LANE_MAP_TOWER, share > 0.0f ? color : DOWN );
+			if( share > 0.0f )
+				healthBar( DirectStrikeHud_box( x + tm + pxs( 3 ), cy - pxs( 3 ), each - tm - pxs( 8 ), pxs( 6 ) ), share, color, 1 );
+			else
+			{
+				// down: a cross through its mark
+				TheDisplay->drawLine( x, cy - tm / 2, x + tm, cy + tm / 2, 2.0f, BLOCKED );
+				TheDisplay->drawLine( x, cy + tm / 2, x + tm, cy - tm / 2, 2.0f, BLOCKED );
+			}
+			x += each;
+		}
 	}
-	else
-	{
-		arc( cx, cy, r, width, 0.0f, 360.0f, track );
-		if( share > 0.0f )
-			arc( cx, cy, r, width, 0.0f, 360.0f * share, own );
-	}
-	disc( cx, cy, pxs( 4 ), own );
-	drawText( clockText( left ), priceFont(), b.x + pxs( 40 ), cy - pxs( 10 ), pxs( 20 ), GameMakeColor( 242, 194, 48, 255 ) );
+
+	GameFont *figure = font( TYPE_ROW );
+	const Int holder = TheDirectStrikeDirector->getMiddleHolder();
+	drawText( money( armyValue( s_team ) ), figure, foot.x + pxs( 8 ), foot.y, foot.h, UIStyle::readable( US ) );
+	drawText( money( armyValue( 1 - s_team ) ), figure, foot.x + foot.w - pxs( 8 ), foot.y, foot.h, UIStyle::readable( THEM ), 1 );
+	UnicodeString bonus;
+	bonus.format( u"+%d%%", (Int)DIRECTSTRIKE_MIDDLE_BONUS_PERCENT );
+	const Color bonusColor = holder < 0 ? TEXT_DIM : holder == s_team ? TEXT_GREEN : UIStyle::readable( THEM );
+	drawText( bonus, figure, foot.x + foot.w / 2, foot.y, foot.h, bonusColor, 0 );
+	tip( DirectStrikeHud_box( foot.x, foot.y, foot.w / 3, foot.h ), label( "GUI:LaneArmyTip" ) );
+	tip( DirectStrikeHud_box( foot.x + foot.w * 2 / 3, foot.y, foot.w / 3, foot.h ), label( "GUI:LaneArmyTip" ) );
+	tip( DirectStrikeHud_box( foot.x + foot.w / 3, foot.y, foot.w / 3, foot.h ), label( "GUI:LaneMiddleTip" ) );
+}
+
+/// wall seconds to the seated player's own next wave, -1 when he has none coming
+static Int yourWaveSeconds( void )
+{
+	const Int tick = (Int)TheDirectStrikeDirector->getTickCount();
+	for( Int k = 0; k < DIRECTSTRIKE_SEATS; ++k )
+		if( seatOnTick( s_team, tick + k ) == s_seat )
+			return secondsToTick() + k * tickSeconds();
+	return -1;
 }
 
 /** The wave bar under the lane: each team's next wave in its seat's colour, ours filling from the
@@ -954,16 +1054,12 @@ static void drawMatchClock( void )
 	tip( b, label( "GUI:LaneMatchClock" ) );
 }
 
-/// the floating top: each chip stands on its own rect
+/// a watcher's floating top: each chip stands on its own rect
 static void drawTop( void )
 {
 	const DirectStrikeHudLayout &l = s_layout;
-	if( s_seated )
-		drawMoney();
 	chip( l.map, LANE_LANE_CHIP );
 	drawStripMap();
-	if( s_seated )
-		drawYourWave();
 	drawWaveBar();
 	drawCountdown();
 	drawMatchClock();
@@ -1058,7 +1154,8 @@ static void drawScoreboard( void )
 	}
 }
 
-/// the pointer over a seat's plot on the strip map: its frame under the wave bar, beside the countdown
+/** The pointer over a seat's plot on a lane map: its frame over the radar box for a seated player, under the
+	* wave bar beside the countdown for a watcher. */
 static void drawStripHover( void )
 {
 	const ICoord2D *mouse = mousePos();
@@ -1067,17 +1164,19 @@ static void drawStripHover( void )
 		{
 			if( s_stripPlot[ t ][ s ].w <= 0 || !inside( grow( s_stripPlot[ t ][ s ], 1 ), mouse ) )
 				continue;
-			const DirectStrikeHudBox &bar = s_layout.waveBar, &count = s_layout.countdown;
+			const DirectStrikeHudBox &bar = s_layout.waveBar, &count = s_layout.countdown, &radar = s_layout.radarPlate;
 			const Int w = s_layout.plotFrame[ 0 ].w, h = s_layout.plotFrame[ 0 ].h;
 			const Int x = mouse->x < count.x + count.w / 2 ? max( bar.x, count.x - pxs( 10 ) - w ) : count.x + count.w + pxs( 10 );
-			drawPlotFrame( DirectStrikeHud_box( x, bar.y + bar.h + pxs( 8 ), w, h ), t, s );
+			drawPlotFrame( s_seated ? DirectStrikeHud_box( radar.x + pxs( 8 ), radar.y - pxs( 8 ) - h, w, h )
+				: DirectStrikeHud_box( x, bar.y + bar.h + pxs( 8 ), w, h ), t, s );
 			s_tip = seatTip( t, s );
 			return;
 		}
 }
 
 //-------------------------------------------------------------------------------------------------
-// The hand: tier keys, the hero's card, the tier's cards, the upgrades deck, the abilities key
+// The bar: its painting, the build grid's cards, the money, the tabs' clock, the front, the keys; the cards
+// the open upgrades and a dragged unit show
 //-------------------------------------------------------------------------------------------------
 
 /// a part of a card, in the art's 100x116 frame
@@ -1127,25 +1226,6 @@ static void drawCard( const DirectStrikeHudBox &c, const Image *picture, Int pri
 		TheDisplay->drawOpenRect( c.x - 1, c.y - 1, c.w + 2, c.h + 2, 2.0f, UIStyle::ACTIVE );
 }
 
-/// the card standing under the pointer rises; nothing rises while a card, a unit or a passenger is held
-static DirectStrikeHudBox risen( const DirectStrikeHudBox &c )
-{
-	const ICoord2D *mouse = mousePos();
-	const Int rise = pxs( DSHUD_CARD_RISE );
-	if( s_dragging || s_moving != INVALID_ID || s_passengerOf != INVALID_ID || !inside( DirectStrikeHud_box( c.x, c.y - rise, c.w, c.h + rise ), mouse ) )
-		return c;
-	return DirectStrikeHud_box( c.x, c.y - rise, c.w, c.h );
-}
-
-/// the tier the hand shows: the one picked, or a locked one under the pointer, greyed
-static Int shownTier( void )
-{
-	for( Int t = 0; t < DSHUD_TIERS; ++t )
-		if( t + 1 > techLevel() && inside( s_layout.tiers[ t ], mousePos() ) )
-			return t;
-	return s_tab;
-}
-
 /// the wall seconds before the seat's paid tech tier opens, 0 when none is on the way
 static Int techWait( void )
 {
@@ -1153,178 +1233,333 @@ static Int techWait( void )
 	return ready > now ? (Int)( ( ready - now + LOGICFRAMES_PER_SECOND - 1 ) / LOGICFRAMES_PER_SECOND ) : 0;
 }
 
-static void drawTierKeys( void )
+/** The build grid's cells (s_cells) for this draw: the hero in the top row's last cell, then every unit of
+	* the open tiers in tier order and one locked card for the next tier, row by row round the hero.  Past
+	* the twelve a page holds beside its page key, the bottom row's last cell turns the page. */
+static void fillGrid( void )
 {
-	const Int tech = techLevel(), cash = localMoney(), wait = techWait();
-	for( Int t = 0; t < DSHUD_TIERS; ++t )
+	for( Int c = 0; c < DSHUD_GRID_CELLS; ++c )
 	{
-		const DirectStrikeHudBox &b = s_layout.tiers[ t ];
-		const Piece piece = (Piece)( LANE_TIER1 + t );
-		const Bool locked = t + 1 > tech;
-		key( b, piece, !locked && s_tab == t, locked );
-		const Bool flat = art( piece ) == NULL;
-		if( locked && t + 1 == tech + 1 && wait > 0 )
-		{
-			// paid and on the way: the key fills from the foot as the wait runs out, the time left beside it
-			const Int total = (Int)( ( DIRECTSTRIKE_TECH_RESEARCH_FRAMES + LOGICFRAMES_PER_SECOND - 1 ) / LOGICFRAMES_PER_SECOND );
-			const Int filled = b.h * ( total - min( wait, total ) ) / max( total, 1 );
-			TheDisplay->drawFillRect( b.x, b.y + b.h - filled, b.w, filled, GameMakeColor( 242, 194, 48, 96 ) );
-			drawText( clockText( wait ), smallFont(), b.x - pxs( 6 ), b.y, b.h, PRICE, 1 );
-		}
-		else if( locked )
-		{
-			const Int price = DirectStrike_tierPrice( DIRECTSTRIKE_TRACK_TECH, t + 1 );
-			const Bool next = t + 1 == tech + 1 && cash >= price;
-			// the lock in the key and its price beside it, outside: a key at 720 is narrower than "$3,000"
-			lockMark( DirectStrikeHud_box( b.x + ( b.w - pxs( 14 ) ) / 2, b.y + ( b.h - pxs( 16 ) ) / 2, pxs( 14 ), pxs( 16 ) ) );
-			drawText( money( price ), smallFont(), b.x - pxs( 6 ), b.y, b.h, next ? PRICE : UIStyle::MUTED, 1 );
-			if( next && inside( b, mousePos() ) )
-				TheDisplay->drawOpenRect( b.x, b.y, b.w, b.h, 1.0f, PRICE );
-		}
-		else if( flat )
-		{
-			const WideChar *const MARKS[ 3 ] = { u"I", u"II", u"III" };
-			drawText( UnicodeString( MARKS[ t ] ), priceFont(), b.x + b.w / 2, b.y, b.h, s_tab == t ? UIStyle::ACTIVE : WHITE, 0 );
-		}
-		UnicodeString name;
-		name.format( label( "GUI:LaneTier" ).str(), t + 1 );
-		tip( b, name );
+		s_cells[ c ].kind = CELL_EMPTY;
+		s_cells[ c ].thing = NULL;
+		s_cells[ c ].tier = 0;
 	}
-}
-
-/// the hero's card: bought once a match, then greyed with the check
-static void drawHero( void )
-{
 	s_hero = NULL;
 	DirectStrikeRosterItem roster[ DIRECTSTRIKE_ROSTER_MAX ];
 	const Int count = DirectStrike_roster( s_player, roster, DIRECTSTRIKE_ROSTER_MAX );
+	GridCell list[ DIRECTSTRIKE_ROSTER_MAX ];
+	Int listed = 0;
+	const Int tech = techLevel();
+	for( Int tier = 1; tier <= DIRECTSTRIKE_TECH_TIERS && tier <= tech + 1; ++tier )
+		for( Int i = 0; i < count && listed < DIRECTSTRIKE_ROSTER_MAX; ++i )
+		{
+			if( roster[ i ].hero || roster[ i ].tier != tier )
+				continue;
+			list[ listed ].kind = tier <= tech ? CELL_UNIT : CELL_LOCK;
+			list[ listed ].thing = roster[ i ].thing;
+			list[ listed ].tier = tier;
+			++listed;
+			if( tier > tech )
+				break;
+		}
 	for( Int i = 0; i < count && s_hero == NULL; ++i )
 		if( roster[ i ].hero )
 			s_hero = roster[ i ].thing;
-	if( s_hero == NULL || ( s_dragging && s_dragCard == HERO_CARD ) )
-		return;
-	const Bool bought = TheDirectStrikeDirector->isHeroBought( s_team, s_seat );
-	const Int price = s_hero->calcCostToBuild( s_player );
-	const DirectStrikeHudBox c = bought ? s_layout.hero : risen( s_layout.hero );
-	drawCard( c, s_hero->getButtonImage(), price, bought || localMoney() < price, bought, TRUE, s_armed == s_hero, FALSE );
-	tip( c, s_hero->getDisplayName() );
-}
-
-static void drawCards( void )
-{
-	const Int tier = shownTier();
-	const Bool locked = tier + 1 > techLevel();
-	const Int cash = localMoney();
-	for( Int c = 0; c < DSHUD_CARDS; ++c )
-		s_cardThing[ c ] = NULL;
-	DirectStrikeRosterItem roster[ DIRECTSTRIKE_ROSTER_MAX ];
-	const Int count = DirectStrike_roster( s_player, roster, DIRECTSTRIKE_ROSTER_MAX );
-	Int card = 0;
-	for( Int i = 0; i < count && card < DSHUD_CARDS; ++i )
+	if( s_hero != NULL )
 	{
-		if( roster[ i ].hero || roster[ i ].tier != tier + 1 )
-			continue;
-		const ThingTemplate *thing = roster[ i ].thing;
-		s_cardThing[ card ] = thing;
-		if( !( s_dragging && s_dragCard == card ) )
-		{
-			const Int price = thing->calcCostToBuild( s_player );
-			const DirectStrikeHudBox box = locked ? s_layout.cards[ card ] : risen( s_layout.cards[ card ] );
-			drawCard( box, thing->getButtonImage(), price, locked || cash < price, FALSE, FALSE, s_armed == thing && !s_dragging,
-				DirectStrikeDirector::isJet( thing ) );
-			tip( box, thing->getDisplayName() );
-		}
-		++card;
+		s_cells[ HERO_CELL ].kind = CELL_HERO;
+		s_cells[ HERO_CELL ].thing = s_hero;
 	}
+
+	// the cells the list runs through, the hero's skipped
+	Int order[ DSHUD_GRID_CELLS ];
+	Int open = 0;
+	for( Int c = 0; c < DSHUD_GRID_CELLS; ++c )
+		if( c != HERO_CELL )
+			order[ open++ ] = c;
+	const Int perPage = listed > open ? open - 1 : open;
+	s_pages = max( 1, ( listed + perPage - 1 ) / perPage );
+	s_page = min( s_page, s_pages - 1 );
+	for( Int k = 0; k < perPage && s_page * perPage + k < listed; ++k )
+		s_cells[ order[ k ] ] = list[ s_page * perPage + k ];
+	if( s_pages > 1 )
+		s_cells[ PAGE_CELL ].kind = CELL_PAGE;
 }
 
-/// the deck: three backs, the top one showing the next income tier and its price
-static void drawDeck( void )
+/// a dark band at alpha over the box, as the design lays one under a price
+static void shade( const DirectStrikeHudBox &b, Int alpha )
 {
-	const DirectStrikeHudBox &d = s_layout.deck;
-	const Image *back = art( LANE_CARD_BACK );
-	DirectStrikeHudBox top = d;
-	for( Int k = 0; k < 3; ++k )
+	TheDisplay->drawFillRect( b.x, b.y, b.w, b.h, GameMakeColor( 0, 0, 0, alpha ) );
+}
+
+/** A cell of the build grid as design 2 draws it: the cameo filling the cell two pixels in, a dark band at
+	* its foot with the price (white, red when the money is short, gold for the hero), a locked tier's card
+	* grey with the lock and the tier's price, the hero gold-rimmed with a star.  A tier's first card wears
+	* its tier mark in the corner. */
+static void drawCell( Int c )
+{
+	const GridCell &cell = s_cells[ c ];
+	const DirectStrikeHudBox &r = s_layout.cells[ c ];
+	const DirectStrikeHudBox in = DirectStrikeHud_box( r.x + pxs( 2 ), r.y + pxs( 2 ), r.w - pxs( 4 ), r.h - pxs( 4 ) );
+	const Int band = pxs( 17 );
+	const DirectStrikeHudBox foot = DirectStrikeHud_box( in.x, in.y + in.h - band, in.w, band );
+	const Bool hot = inside( r, mousePos() ) && !s_dragging && s_moving == INVALID_ID && s_passengerOf == INVALID_ID;
+	const Int cash = localMoney();
+	GameFont *priceFace = font( TYPE_PRICE );
+
+	if( cell.kind == CELL_PAGE )
 	{
-		// README-v4: the copies at +0,+6, +3,+3 and +6,+0, the top one last
-		const Int step = REAL_TO_INT( 3.0f * s_layout.scale + 0.5f );
-		top = DirectStrikeHud_box( d.x + step * k, d.y + step * ( 2 - k ), d.w, d.h );
-		if( back != NULL )
-			drawImage( back, top );
+		TheDisplay->drawFillRect( in.x, in.y, in.w, in.h, hot ? KEY_FACE_HOT : KEY_FACE );
+		TheDisplay->drawOpenRect( in.x, in.y, in.w, in.h, 1.0f, hot ? UIStyle::EDGE_LIT : PLATE_EDGE );
+		UnicodeString page;
+		page.format( u"%d/%d", s_page + 1, s_pages );
+		drawText( page, font( TYPE_BODY ), in.x + in.w / 2, in.y, in.h - band, WHITE, 0 );
+		// a chevron pointing on
+		const Int cx = in.x + in.w / 2, cy = in.y + in.h - band / 2 - pxs( 4 );
+		TheDisplay->drawLine( cx - pxs( 8 ), cy - pxs( 4 ), cx, cy + pxs( 3 ), 2.0f, PRICE );
+		TheDisplay->drawLine( cx, cy + pxs( 3 ), cx + pxs( 8 ), cy - pxs( 4 ), 2.0f, PRICE );
+		return;
+	}
+	if( cell.kind == CELL_EMPTY || cell.thing == NULL || ( s_dragging && s_dragCard == c ) )
+		return;
+
+	const Bool hero = cell.kind == CELL_HERO, lock = cell.kind == CELL_LOCK;
+	const Bool bought = hero && TheDirectStrikeDirector->isHeroBought( s_team, s_seat );
+	const Int price = lock ? DirectStrike_tierPrice( DIRECTSTRIKE_TRACK_TECH, cell.tier ) : cell.thing->calcCostToBuild( s_player );
+	const Bool poor = cash < price;
+	if( cell.thing->getButtonImage() != NULL )
+		drawImage( cell.thing->getButtonImage(), in, lock || bought ? DIM : 0xFFFFFFFF );
+	if( lock )
+		shade( in, 120 );
+	else if( poor && !bought )
+		shade( in, 110 );
+	if( DirectStrikeDirector::isJet( cell.thing ) && !lock )
+		airMark( DirectStrikeHud_box( in.x + pxs( 3 ), foot.y - pxs( 17 ), pxs( 16 ), pxs( 16 ) ) );
+	shade( foot, 178 );
+
+	if( lock )
+	{
+		const Int wait = techWait();
+		const DirectStrikeHudBox lockBox = DirectStrikeHud_box( in.x + ( in.w - pxs( 18 ) ) / 2, in.y + ( in.h - band - pxs( 20 ) ) / 2, pxs( 18 ), pxs( 20 ) );
+		if( wait > 0 )
+		{
+			// paid and on the way: the card fills from the foot as the wait runs out, the time left in the band
+			const Int total = (Int)( ( DIRECTSTRIKE_TECH_RESEARCH_FRAMES + LOGICFRAMES_PER_SECOND - 1 ) / LOGICFRAMES_PER_SECOND );
+			const Int filled = ( in.h - band ) * ( total - min( wait, total ) ) / max( total, 1 );
+			TheDisplay->drawFillRect( in.x, foot.y - filled, in.w, filled, GameMakeColor( 242, 194, 48, 80 ) );
+			drawText( clockText( wait ), priceFace, foot.x + foot.w / 2, foot.y, foot.h, PRICE, 0 );
+		}
 		else
 		{
-			TheDisplay->drawFillRect( top.x, top.y, top.w, top.h, CARD_FACE );
-			TheDisplay->drawOpenRect( top.x, top.y, top.w, top.h, 1.0f, k == 2 && ( s_upgradesOpen || inside( d, mousePos() ) ) ? UIStyle::EDGE_LIT : PLATE_EDGE );
+			lockMark( lockBox );
+			drawText( money( price ), priceFace, foot.x + foot.w / 2, foot.y, foot.h, poor ? TEXT_GREY : PRICE, 0 );
 		}
 	}
-	incomeGlyph( cardPart( top, 18, 14, 82, 68 ) );
-	const Int level = TheDirectStrikeDirector->getIncomeLevel( s_team, s_seat );
-	const DirectStrikeHudBox band = cardPart( top, 8, 84, 92, 108 );
-	if( level >= DIRECTSTRIKE_INCOME_TIERS )
-		doneMark( cardPart( top, 40, 86, 60, 106 ) );
+	else if( bought )
+		doneMark( DirectStrikeHud_box( foot.x + ( foot.w - foot.h ) / 2, foot.y, foot.h, foot.h ) );
 	else
+		drawText( money( price ), priceFace, foot.x + foot.w / 2, foot.y, foot.h, poor ? TEXT_RED : hero ? TEXT_GOLD : WHITE, 0 );
+
+	if( hero )
 	{
-		const Int price = DirectStrike_tierPrice( DIRECTSTRIKE_TRACK_INCOME, level + 1 );
-		drawText( money( price ), priceFont(), band.x + band.w / 2, band.y, band.h, localMoney() >= price ? PRICE : UIStyle::MUTED, 0 );
+		TheDisplay->drawOpenRect( r.x + 1, r.y + 1, r.w - 2, r.h - 2, 2.0f, TEXT_GOLD );
+		const Image *star = art( LANE_HERO_STAR );
+		if( star != NULL )
+			drawImage( star, DirectStrikeHud_box( r.x + r.w - pxs( 21 ), r.y + pxs( 3 ), pxs( 18 ), pxs( 18 ) ) );
 	}
-	if( s_upgradesOpen )
-		TheDisplay->drawOpenRect( top.x - 1, top.y - 1, top.w + 2, top.h + 2, 2.0f, UIStyle::ACTIVE );
-	tip( d, label( "GUI:LaneUpgrades" ) );
+
+	// the first card of a tier wears its mark
+	const Int previous = c == 0 ? -1 : c - 1 == HERO_CELL ? c - 2 : c - 1;
+	if( !hero && ( previous < 0 || s_cells[ previous ].tier != cell.tier ) )
+	{
+		const DirectStrikeHudBox tag = DirectStrikeHud_box( in.x, in.y, pxs( 20 ), pxs( 20 ) );
+		shade( tag, 170 );
+		const Image *mark = art( (Piece)( LANE_TIER_MARK1 + cell.tier - 1 ) );
+		if( mark != NULL )
+			drawImage( mark, tag );
+	}
+
+	if( s_armed == cell.thing && !s_dragging )
+		TheDisplay->drawOpenRect( r.x, r.y, r.w, r.h, 2.0f, UIStyle::ACTIVE );
+	else if( hot && !bought )
+		TheDisplay->drawOpenRect( r.x, r.y, r.w, r.h, 1.0f, UIStyle::EDGE_LIT );
+
+	if( lock )
+	{
+		UnicodeString name;
+		name.format( label( "GUI:LaneTier" ).str(), cell.tier );
+		tip( r, name );
+	}
+	else
+		tip( r, cell.thing->getDisplayName() );
 }
 
-static_assert( DIRECTSTRIKE_MIXED_UPGRADES_MAX + 1 <= DSHUD_UPGRADE_CELLS, "the deck shows every upgrade a Mixed seat may buy" );
+/** The side's own command bar, its radar box and centre box, from the scheme on screen: the bar's windows
+	* are hidden under the HUD, the painting is drawn here, and its right box stays off (Direct Strike has
+	* nothing to select). */
+static void drawBarPainting( void )
+{
+	ControlBarSchemeManager *schemes = TheControlBar != NULL ? TheControlBar->getControlBarSchemeManager() : NULL;
+	if( schemes == NULL )
+		return;
+	schemes->drawPaintingPiece( ControlBar::CB_PANEL_LEFT );
+	schemes->drawPaintingPiece( ControlBar::CB_PANEL_CENTER );
+}
 
-/// the open deck: the income tier first, then the side's upgrades, each a card with its price or the check
+/// the money window: the money gold after the painted "$", what the next tick pays green at its right end
+static void drawMoneyTab( void )
+{
+	const DirectStrikeHudBox &m = s_layout.money;
+	drawText( UIStyle::grouped( localMoney() ), font( 20.0f ), m.x, m.y, m.h, TEXT_GOLD );
+	UnicodeString pay;
+	pay.format( u"+%u", TheDirectStrikeDirector->getIncome( s_team, s_seat ) );
+	drawText( pay, font( TYPE_BODY ), m.x + m.w - pxs( 5 ), m.y, m.h, TEXT_GREEN, 1 );
+	UnicodeString level;
+	level.format( label( "GUI:LaneIncome" ).str(), TheDirectStrikeDirector->getIncomeLevel( s_team, s_seat ), (Int)DIRECTSTRIKE_INCOME_TIERS );
+	tip( s_layout.moneyPlate, level );
+}
+
+/** The command tabs' three boxes: the wave's number in the first, the clock to the next wave across the
+	* other two, their divider glassed over.  The clock's tooltip says when the player's own wave goes. */
+static void drawTabs( void )
+{
+	const DirectStrikeHudLayout &l = s_layout;
+	const DirectStrikeHudBox clock = DirectStrikeHud_box( l.tabs[ 1 ].x, l.tabs[ 1 ].y, l.tabs[ 2 ].x + l.tabs[ 2 ].w - l.tabs[ 1 ].x, l.tabs[ 1 ].h );
+	TheDisplay->drawFillRect( clock.x, clock.y, clock.w, clock.h, GameMakeColor( 10, 14, 8, 255 ) );
+	UnicodeString wave;
+	wave.format( u"W%u", TheDirectStrikeDirector->getTickCount() + 1 );
+	drawText( wave, font( TYPE_ROW ), l.tabs[ 0 ].x + l.tabs[ 0 ].w / 2, l.tabs[ 0 ].y, l.tabs[ 0 ].h, TEXT_GREY, 0 );
+	drawText( clockText( secondsToTick() ), font( 20.0f ), clock.x + clock.w / 2, clock.y, clock.h, TEXT_GOLD, 0 );
+	UnicodeString matchTime;
+	matchTime.format( u"%s %s", label( "GUI:LaneMatchClock" ).str(), clockText( (Int)( TheGameLogic->getFrame() / LOGICFRAMES_PER_SECOND ) ).str() );
+	tip( l.tabs[ 0 ], matchTime );
+	const Int yours = yourWaveSeconds();
+	if( yours >= 0 )
+	{
+		UnicodeString when;
+		when.format( label( "GUI:LaneYourWave" ).str(), clockText( yours ).str() );
+		tip( clock, when );
+	}
+}
+
+/** How far each team's push has come along the lane, 0 at our fortress and 1 at theirs: our furthest wave
+	* copy and their furthest, each at its own end while it has none out. */
+static void frontOf( Real *ours, Real *theirs )
+{
+	*ours = 0.0f;
+	*theirs = 1.0f;
+	const Object *a = TheGameLogic->findObjectByID( TheDirectStrikeDirector->getFortress( s_team ) );
+	const Object *b = TheGameLogic->findObjectByID( TheDirectStrikeDirector->getFortress( 1 - s_team ) );
+	const Real from = a != NULL ? a->getPosition()->x : TheDirectStrikeDirector->getSpawn( s_team )->x;
+	const Real to = b != NULL ? b->getPosition()->x : TheDirectStrikeDirector->getSpawn( 1 - s_team )->x;
+	if( fabs( to - from ) < 1.0f )
+		return;
+	for( Int i = 0; i < TheDirectStrikeDirector->getCopyCount(); ++i )
+	{
+		const Object *obj = TheGameLogic->findObjectByID( TheDirectStrikeDirector->getCopyID( i ) );
+		const Player *owner = obj != NULL && !obj->isEffectivelyDead() ? obj->getControllingPlayer() : NULL;
+		Int team, seat;
+		if( owner == NULL || !TheDirectStrikeDirector->seatOf( owner, &team, &seat ) )
+			continue;
+		const Real t = max( 0.0f, min( 1.0f, ( obj->getPosition()->x - from ) / ( to - from ) ) );
+		if( team == s_team )
+			*ours = max( *ours, t );
+		else
+			*theirs = min( *theirs, t );
+	}
+}
+
+/** The power bar as the front: our push blue from the left to our furthest copy, theirs red from the right to
+	* theirs, the ground nobody holds dark between them, a white mark where they meet, and the centre line in
+	* the middle's holder's colour, gold while nobody holds it. */
+static void drawTug( void )
+{
+	const DirectStrikeHudBox &b = s_layout.power;
+	Real ours, theirs;
+	frontOf( &ours, &theirs );
+	TheDisplay->drawFillRect( b.x, b.y, b.w, b.h, SLOT );
+	if( ours >= theirs )
+		ours = theirs = 0.5f * ( ours + theirs );
+	const Int xo = b.x + REAL_TO_INT( b.w * ours ), xt = b.x + REAL_TO_INT( b.w * theirs );
+	TheDisplay->drawFillRect( b.x, b.y, xo - b.x, b.h, US );
+	TheDisplay->drawFillRect( xt, b.y, b.x + b.w - xt, b.h, THEM );
+	TheDisplay->drawFillRect( b.x, b.y, b.w, max( 1, b.h / 3 ), GameMakeColor( 255, 255, 255, 40 ) );
+	const Int holder = TheDirectStrikeDirector->getMiddleHolder();
+	const Int xc = b.x + b.w / 2;
+	TheDisplay->drawFillRect( xc - 1, b.y - pxs( 3 ), 2, b.h + pxs( 6 ), holder < 0 ? PRICE : sideColor( holder ) );
+	if( xo == xt )
+	{
+		triangleDown( xo, b.y, pxs( 6 ) + 1, KEYLINE );
+		triangleDown( xo, b.y - 1, pxs( 6 ), WHITE );
+	}
+	tip( DirectStrikeHud_box( b.x, b.y - pxs( 6 ), b.w, b.h + pxs( 12 ) ), label( "GUI:LaneFrontTip" ) );
+}
+
+/** The right column's last two boxes: whose wave goes next on each side, ours over theirs, a colour stripe
+	* and the name, the local player's own as "YOU" in gold. */
+static void drawNextSeats( void )
+{
+	const Int tick = (Int)TheDirectStrikeDirector->getTickCount();
+	for( Int k = 0; k < 2; ++k )
+	{
+		const DirectStrikeHudBox &b = s_layout.side[ 2 + k ];
+		const Int team = k == 0 ? s_team : 1 - s_team;
+		const Int seat = seatOnTick( team, tick );
+		TheDisplay->drawFillRect( b.x + 1, b.y + 1, b.w - 2, b.h - 2, GameMakeColor( 0, 0, 0, 200 ) );
+		if( seat < 0 )
+			continue;
+		const Bool me = team == s_team && seat == s_seat;
+		TheDisplay->drawOpenRect( b.x + 1, b.y + 1, b.w - 2, b.h - 2, 1.0f, me ? TEXT_GOLD : KEYLINE );
+		TheDisplay->drawFillRect( b.x + pxs( 3 ), b.y + pxs( 4 ), pxs( 5 ), b.h - pxs( 8 ), playerColor( team, seat ) );
+		Player *p = seatPlayer( team, seat );
+		UnicodeString name = me ? label( "GUI:LaneYou" ) : p != NULL ? p->getPlayerDisplayName() : UnicodeString::TheEmptyString;
+		GameFont *face = font( TYPE_ROW );
+		const Int room = b.w - pxs( 12 );
+		// a name past the box loses letters from its end behind an ellipsis
+		if( textWidth( name, face ) > room )
+		{
+			UnicodeString cut;
+			do
+			{
+				name.removeLastChar();
+				cut = name;
+				cut.concat( (WideChar)0x2026 );
+			}
+			while( name.getLength() > 1 && textWidth( cut, face ) > room );
+			name = cut;
+		}
+		drawText( name, face, b.x + pxs( 9 ) + room / 2, b.y, b.h, me ? TEXT_GOLD : WHITE, 0 );
+		tip( b, seatTip( team, seat ) );
+	}
+}
+
+static_assert( DIRECTSTRIKE_MIXED_UPGRADES_MAX <= DSHUD_UPGRADE_CELLS, "the open upgrades show every one a Mixed seat may buy" );
+
+/// the side's upgrades the seat may buy, as the open row lists them
+static Int listUpgrades( const UpgradeTemplate **list )
+{
+	return min( DirectStrike_upgrades( s_player, list, DIRECTSTRIKE_ROSTER_MAX ), (Int)DSHUD_UPGRADE_CELLS );
+}
+
+/// the open upgrades over the bar: each a card with its price, or the check once bought
 static void drawUpgrades( void )
 {
 	s_upgradeCount = 0;
 	if( !s_upgradesOpen )
 		return;
 	const UpgradeTemplate *list[ DIRECTSTRIKE_ROSTER_MAX ];
-	const Int listed = DirectStrike_upgrades( s_player, list, DIRECTSTRIKE_ROSTER_MAX );
-	s_upgradeCount = min( 1 + listed, (Int)DSHUD_UPGRADE_CELLS );
+	s_upgradeCount = listUpgrades( list );
 	const Int cash = localMoney();
 	for( Int i = 0; i < s_upgradeCount; ++i )
 	{
 		const DirectStrikeHudBox c = DirectStrikeHud_upgradeCell( s_layout, s_upgradeCount, i );
-		if( i == 0 )
-		{
-			s_upgradeIndex[ 0 ] = -1;
-			const Int level = TheDirectStrikeDirector->getIncomeLevel( s_team, s_seat );
-			const Bool maxed = level >= DIRECTSTRIKE_INCOME_TIERS;
-			const Int price = DirectStrike_tierPrice( DIRECTSTRIKE_TRACK_INCOME, level + 1 );
-			drawCard( c, NULL, maxed ? -1 : price, !maxed && cash < price, maxed, FALSE, FALSE, FALSE );
-			incomeGlyph( cardPart( c, 18, 14, 82, 68 ) );
-			UnicodeString pays;
-			pays.format( u"+%d", (Int)DIRECTSTRIKE_INCOME_TIER_PAYS );
-			// the pay sits on the picture well's floor: the readable face does not shrink with the screen,
-			// so at 720 the body face is taller than the well's last 15 rows and ran into the price band
-			const DirectStrikeHudBox well = cardPart( c, 5, 5, 95, 77 );
-			GameFont *font = bodyFont()->height <= pxs( 18 ) ? bodyFont() : smallFont();
-			const Int th = font->height;
-			if( !maxed )
-				drawText( pays, font, well.x + well.w - pxs( 3 ), well.y + well.h - th - pxs( 1 ), th, INCOME, 1 );
-			UnicodeString name;
-			name.format( label( "GUI:LaneIncome" ).str(), level, (Int)DIRECTSTRIKE_INCOME_TIERS );
-			tip( c, name );
-			continue;
-		}
-		const UpgradeTemplate *u = list[ i - 1 ];
-		s_upgradeIndex[ i ] = i - 1;
+		const UpgradeTemplate *u = list[ i ];
+		s_upgradeIndex[ i ] = i;
 		const Bool done = s_player->hasUpgradeComplete( u );
 		const Int price = u->calcCostToBuild( s_player );
 		drawCard( c, u->getButtonImage(), price, done || cash < price, done, FALSE, FALSE, FALSE );
 		tip( c, TheGameText->fetch( u->getDisplayNameLabel() ) );
 	}
-}
-
-static void drawAbilitiesKey( void )
-{
-	const DirectStrikeHudBox &b = s_layout.abilitiesKey;
-	key( b, LANE_ABILITIES_KEY, s_abilitiesOpen );
-	if( art( LANE_ABILITIES_KEY ) == NULL )
-		boltGlyph( b );
-	tip( b, label( "GUI:LaneAbilities" ) );
 }
 
 /// the wall seconds before the seat may buy its next satellite scan, 0 when it may now
@@ -1334,33 +1569,75 @@ static Int revealWait( void )
 	return ready > now ? (Int)( ( ready - now + LOGICFRAMES_PER_SECOND - 1 ) / LOGICFRAMES_PER_SECOND ) : 0;
 }
 
-/** The satellite scan key (DIRECTSTRIKE_ORDER_REVEAL): a flat key with an eye until the art has a piece for it,
-	* lit while armed, greyed with the seconds left while it recharges or the money is short. */
-static void drawRevealKey( void )
+static void gatherAbilities( void );
+
+/// a key's count in its top right corner, gold
+static void badge( const DirectStrikeHudBox &b, Int count )
 {
-	const DirectStrikeHudBox &b = s_layout.revealKey;
+	if( count <= 0 )
+		return;
+	UnicodeString text;
+	text.format( u"%d", count );
+	drawText( text, font( TYPE_ROW ), b.x + b.w - pxs( 4 ), b.y + pxs( 1 ), pxs( 14 ), TEXT_GOLD, 1 );
+}
+
+/** The bar's two button columns.  Left: the upgrades (how many are still to buy), the abilities (how many are
+	* on), the next income level (its level), the satellite scan (armed for the next click on the world, its
+	* seconds while it recharges).  Right: the menu, the chat, then whose waves go next (drawNextSeats). */
+static void drawKeys( void )
+{
+	const DirectStrikeHudLayout &l = s_layout;
+	const Int cash = localMoney();
+
+	const UpgradeTemplate *list[ DIRECTSTRIKE_ROSTER_MAX ];
+	const Int upgrades = listUpgrades( list );
+	Int toBuy = 0;
+	for( Int i = 0; i < upgrades; ++i )
+		toBuy += s_player->hasUpgradeComplete( list[ i ] ) ? 0 : 1;
+	key( l.tools[ 0 ], LANE_BAR_UPGRADES, s_upgradesOpen, upgrades == 0 );
+	badge( l.tools[ 0 ], toBuy );
+	tip( l.tools[ 0 ], label( "GUI:LaneUpgrades" ) );
+
+	gatherAbilities();
+	Int on = 0;
+	for( Int r = 0; r < s_rowCount; ++r )
+		on += TheDirectStrikeDirector->isAbilityOn( s_player->getPlayerIndex(), s_rows[ r ].thing, s_rows[ r ].ability.slot ) ? 1 : 0;
+	key( l.tools[ 1 ], LANE_BAR_ABILITIES, s_abilitiesOpen, s_rowCount == 0 );
+	badge( l.tools[ 1 ], on );
+	tip( l.tools[ 1 ], label( "GUI:LaneAbilities" ) );
+
+	const Int level = TheDirectStrikeDirector->getIncomeLevel( s_team, s_seat );
+	const Bool maxed = level >= DIRECTSTRIKE_INCOME_TIERS;
+	const Int incomePrice = maxed ? 0 : DirectStrike_tierPrice( DIRECTSTRIKE_TRACK_INCOME, level + 1 );
+	key( l.tools[ 2 ], LANE_BAR_INCOME, FALSE, maxed || cash < incomePrice );
+	badge( l.tools[ 2 ], level );
+	UnicodeString income;
+	income.format( label( "GUI:LaneIncome" ).str(), level, (Int)DIRECTSTRIKE_INCOME_TIERS );
+	if( !maxed )
+	{
+		income.concat( u"  " );
+		income.concat( money( incomePrice ) );
+	}
+	tip( l.tools[ 2 ], income );
+
+	const DirectStrikeHudBox &scan = l.tools[ 3 ];
 	const Int wait = revealWait();
-	const Bool off = wait > 0 || localMoney() < DIRECTSTRIKE_REVEAL_PRICE;
-	const Bool hot = !off && inside( b, mousePos() );
-	TheDisplay->drawFillRect( b.x, b.y, b.w, b.h, s_revealArmed ? KEY_FACE_LIT : hot ? KEY_FACE_HOT : KEY_FACE );
-	TheDisplay->drawOpenRect( b.x, b.y, b.w, b.h, 1.0f, hot || s_revealArmed ? UIStyle::EDGE_LIT : PLATE_EDGE );
-	// an eye: two lids and the pupil
-	line( 0.15f, 0.5f, 0.5f, 0.28f, b, WHITE );
-	line( 0.5f, 0.28f, 0.85f, 0.5f, b, WHITE );
-	line( 0.15f, 0.5f, 0.5f, 0.72f, b, WHITE );
-	line( 0.5f, 0.72f, 0.85f, 0.5f, b, WHITE );
-	TheDisplay->drawFillRect( b.x + b.w * 2 / 5, b.y + b.h * 2 / 5, b.w / 5, b.h / 5, PRICE );
-	if( off )
-		TheDisplay->drawFillRect( b.x, b.y, b.w, b.h, GREYED );
+	key( scan, LANE_BAR_SCAN, s_revealArmed, wait > 0 || cash < DIRECTSTRIKE_REVEAL_PRICE );
 	if( wait > 0 )
 	{
 		UnicodeString text;
 		text.format( u"%d", wait );
-		drawText( text, bodyFont(), b.x + b.w / 2, b.y, b.h, WHITE, 0 );
+		drawText( text, font( TYPE_BODY ), scan.x + scan.w / 2, scan.y, scan.h, WHITE, 0 );
 	}
 	UnicodeString name;
 	name.format( label( "GUI:LaneReveal" ).str(), (Int)DIRECTSTRIKE_REVEAL_PRICE );
-	tip( b, name );
+	tip( scan, name );
+
+	key( l.side[ 0 ], LANE_BAR_MENU, FALSE );
+	tip( l.side[ 0 ], label( "GUI:LaneMenu" ) );
+	key( l.side[ 1 ], LANE_BAR_CHAT, FALSE );
+	tip( l.side[ 1 ], label( "GUI:LaneDiplomacy" ) );
+	drawNextSeats();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1521,7 +1798,7 @@ Bool DirectStrikeHud_heldFootprint( Coord2D *centre, Real *half, Bool *legal )
 
 //-------------------------------------------------------------------------------------------------
 // What rides the pointer: a dragged card, the target block over the world, and a plot unit carried
-// over the hand with what selling it brings back
+// over the bar with what selling it brings back
 //-------------------------------------------------------------------------------------------------
 static void drawHeld( void )
 {
@@ -1537,7 +1814,7 @@ static void drawHeld( void )
 		const DirectStrikeHudBox c = overPlot
 			? DirectStrikeHud_box( mouse->x + pxs( 20 ), mouse->y + pxs( 20 ), pxs( 60 ), pxs( 70 ) )
 			: DirectStrikeHud_box( mouse->x + pxs( 24 ), mouse->y - pxs( 44 ), pxs( 115 ), pxs( 133 ) );
-		drawCard( c, s_armed->getButtonImage(), overPlot ? -1 : s_armed->calcCostToBuild( s_player ), FALSE, FALSE, s_dragCard == HERO_CARD, FALSE,
+		drawCard( c, s_armed->getButtonImage(), overPlot ? -1 : s_armed->calcCostToBuild( s_player ), FALSE, FALSE, s_dragCard == HERO_CELL, FALSE,
 			DirectStrikeDirector::isJet( s_armed ) );
 	}
 
@@ -1561,9 +1838,9 @@ static void drawHeld( void )
 			const DirectStrikeHudBox c = DirectStrikeHud_box( mouse->x + pxs( 12 ), mouse->y - pxs( 30 ), pxs( 44 ), pxs( 36 ) );
 			if( p.thing->getButtonImage() != NULL )
 				drawImage( p.thing->getButtonImage(), c );
-			if( inside( s_layout.hand, mouse ) )
+			if( inside( s_layout.barPlate, mouse ) )
 			{
-				const DirectStrikeHudBox &h = s_layout.hand;
+				const DirectStrikeHudBox &h = s_layout.barPlate;
 				TheDisplay->drawOpenRect( h.x, h.y, h.w, h.h, 2.0f, PRICE );
 				UnicodeString refund;
 				refund.format( u"+%s", money( DirectStrike_refund( p.cost, units[ i ].sent ) + DirectStrike_refund( p.veterancyPaid, units[ i ].sent ) ).str() );
@@ -1573,7 +1850,7 @@ static void drawHeld( void )
 		return;
 	}
 
-	if( s_moving == INVALID_ID || !inside( s_layout.hand, mouse ) )
+	if( s_moving == INVALID_ID || !inside( s_layout.barPlate, mouse ) )
 		return;
 	for( size_t i = 0; i < units.size(); ++i )
 	{
@@ -1581,7 +1858,7 @@ static void drawHeld( void )
 			continue;
 		const Object *obj = TheGameLogic->findObjectByID( s_moving );
 		const Bool hero = obj != NULL && DirectStrike_isHero( s_player, obj->getTemplate() );
-		const DirectStrikeHudBox &h = s_layout.hand;
+		const DirectStrikeHudBox &h = s_layout.barPlate;
 		TheDisplay->drawOpenRect( h.x, h.y, h.w, h.h, 2.0f, hero ? BLOCKED : PRICE );
 		if( !hero )
 		{
@@ -1966,7 +2243,7 @@ void DirectStrikeHud_preDraw( void )
 		dropHeld();
 		s_abilitiesOpen = s_upgradesOpen = s_scoreboard = FALSE;
 		s_clusterUnit = INVALID_ID;
-		s_tab = 0;
+		s_page = 0;
 		s_homed = FALSE;
 		destroyGhost();
 		return;
@@ -1984,8 +2261,7 @@ void DirectStrikeHud_preDraw( void )
 		s_homed = TRUE;
 		lookAtPlot();
 	}
-	if( s_tab + 1 > techLevel() )
-		s_tab = techLevel() - 1;
+	fillGrid();
 
 	// a picked up unit that has gone, an armed unit the player can no longer pay for or a hero now bought
 	const Object *moving = s_moving != INVALID_ID ? TheGameLogic->findObjectByID( s_moving ) : NULL;
@@ -2065,21 +2341,27 @@ void DirectStrikeHud_draw( void )
 	s_tip.clear();
 	if( !s_showing )
 		return;
-	drawTop();
+	if( s_seated )
+	{
+		drawBarPainting();
+		drawRadar();
+		drawMoneyTab();
+		drawTabs();
+		drawTug();
+		for( Int c = 0; c < DSHUD_GRID_CELLS; ++c )
+			drawCell( c );
+		drawKeys();
+		drawUpgrades();
+		drawAbilities();
+	}
+	else
+		drawTop();
 	if( s_scoreboard )
 		drawScoreboard();
 	else
 		drawStripHover();
 	if( s_seated )
 	{
-		drawTierKeys();
-		drawHero();
-		drawCards();
-		drawDeck();
-		drawAbilitiesKey();
-		drawRevealKey();
-		drawUpgrades();
-		drawAbilities();
 		drawCluster();
 		drawHeld();
 	}
@@ -2131,10 +2413,10 @@ static void pickCard( const ThingTemplate *thing, Int slot, const DirectStrikeHu
 	s_armed = thing;
 	s_dragging = TRUE;
 	s_dragCard = slot;
-	s_pressBox = grow( box, pxs( DSHUD_CARD_RISE ) );
+	s_pressBox = box;
 }
 
-/// a press on the bottom row or the panels over it; TRUE when it was on one of them
+/// a press on the bar or the panels over it; TRUE when it was on one of them
 static Bool pressRow( const ICoord2D *mouse )
 {
 	const DirectStrikeHudLayout &l = s_layout;
@@ -2143,14 +2425,7 @@ static Bool pressRow( const ICoord2D *mouse )
 		{
 			if( !inside( DirectStrikeHud_upgradeCell( l, s_upgradeCount, c ), mouse ) )
 				continue;
-			if( s_upgradeIndex[ c ] < 0 )
-			{
-				const Int level = TheDirectStrikeDirector->getIncomeLevel( s_team, s_seat );
-				if( level < DIRECTSTRIKE_INCOME_TIERS )
-					sendOrder( DIRECTSTRIKE_ORDER_TIER, DIRECTSTRIKE_TRACK_INCOME, level + 1 );
-			}
-			else
-				sendOrder( DIRECTSTRIKE_ORDER_UPGRADE, s_upgradeIndex[ c ] );
+			sendOrder( DIRECTSTRIKE_ORDER_UPGRADE, s_upgradeIndex[ c ] );
 			return TRUE;
 		}
 	if( s_abilitiesOpen && inside( abilitiesPanel(), mouse ) )
@@ -2166,57 +2441,58 @@ static Bool pressRow( const ICoord2D *mouse )
 		return TRUE;
 	}
 
-	const Int tech = techLevel();
-	for( Int t = 0; t < DSHUD_TIERS; ++t )
+	// the build grid: a unit or the hero picked up, a locked tier bought, the page turned
+	for( Int c = 0; c < DSHUD_GRID_CELLS; ++c )
 	{
-		if( !inside( l.tiers[ t ], mouse ) )
+		if( !inside( l.cells[ c ], mouse ) )
 			continue;
-		if( t + 1 <= tech )
-			s_tab = t;
-		else if( t + 1 == tech + 1 && techWait() == 0 && localMoney() >= DirectStrike_tierPrice( DIRECTSTRIKE_TRACK_TECH, t + 1 ) )
-		{
-			sendOrder( DIRECTSTRIKE_ORDER_TIER, DIRECTSTRIKE_TRACK_TECH, t + 1 );
-			s_tab = t;
-		}
+		const GridCell &cell = s_cells[ c ];
+		if( cell.kind == CELL_PAGE )
+			s_page = ( s_page + 1 ) % max( 1, s_pages );
+		else if( cell.kind == CELL_LOCK && techWait() == 0 && localMoney() >= DirectStrike_tierPrice( DIRECTSTRIKE_TRACK_TECH, cell.tier ) )
+			sendOrder( DIRECTSTRIKE_ORDER_TIER, DIRECTSTRIKE_TRACK_TECH, cell.tier );
+		else if( cell.kind == CELL_HERO && !TheDirectStrikeDirector->isHeroBought( s_team, s_seat ) )
+			pickCard( cell.thing, c, l.cells[ c ] );
+		else if( cell.kind == CELL_UNIT )
+			pickCard( cell.thing, c, l.cells[ c ] );
 		return TRUE;
 	}
 
-	const Int rise = pxs( DSHUD_CARD_RISE );
-	const DirectStrikeHudBox heroReach = DirectStrikeHud_box( l.hero.x, l.hero.y - rise, l.hero.w, l.hero.h + rise );
-	if( inside( heroReach, mouse ) )
-	{
-		if( s_hero != NULL && !TheDirectStrikeDirector->isHeroBought( s_team, s_seat ) )
-			pickCard( s_hero, HERO_CARD, l.hero );
-		return TRUE;
-	}
-	for( Int c = 0; c < DSHUD_CARDS; ++c )
-	{
-		const DirectStrikeHudBox reach = DirectStrikeHud_box( l.cards[ c ].x, l.cards[ c ].y - rise, l.cards[ c ].w, l.cards[ c ].h + rise );
-		if( !inside( reach, mouse ) )
-			continue;
-		if( s_cardThing[ c ] != NULL && s_tab + 1 <= tech )
-			pickCard( s_cardThing[ c ], c, l.cards[ c ] );
-		return TRUE;
-	}
-
-	if( inside( l.deck, mouse ) )
+	if( inside( l.tools[ 0 ], mouse ) )
 	{
 		s_upgradesOpen = !s_upgradesOpen;
 		s_abilitiesOpen = FALSE;
 		return TRUE;
 	}
-	if( inside( l.abilitiesKey, mouse ) )
+	if( inside( l.tools[ 1 ], mouse ) )
 	{
 		DirectStrikeHud_abilitiesPanelSetOpen( !s_abilitiesOpen );
 		return TRUE;
 	}
-	if( inside( l.revealKey, mouse ) )
+	if( inside( l.tools[ 2 ], mouse ) )
+	{
+		const Int level = TheDirectStrikeDirector->getIncomeLevel( s_team, s_seat );
+		if( level < DIRECTSTRIKE_INCOME_TIERS && localMoney() >= DirectStrike_tierPrice( DIRECTSTRIKE_TRACK_INCOME, level + 1 ) )
+			sendOrder( DIRECTSTRIKE_ORDER_TIER, DIRECTSTRIKE_TRACK_INCOME, level + 1 );
+		return TRUE;
+	}
+	if( inside( l.tools[ 3 ], mouse ) )
 	{
 		// armed for the next click on the world; pressed again, or not ready, or too dear, nothing held
 		const Bool arm = !s_revealArmed && revealWait() == 0 && localMoney() >= DIRECTSTRIKE_REVEAL_PRICE;
 		dropHeld();
 		s_upgradesOpen = s_abilitiesOpen = FALSE;
 		s_revealArmed = arm;
+		return TRUE;
+	}
+	if( inside( l.side[ 0 ], mouse ) )
+	{
+		TheMessageStream->appendMessage( GameMessage::MSG_META_OPTIONS );
+		return TRUE;
+	}
+	if( inside( l.side[ 1 ], mouse ) )
+	{
+		TheMessageStream->appendMessage( GameMessage::MSG_META_DIPLOMACY );
 		return TRUE;
 	}
 	return FALSE;
@@ -2237,18 +2513,12 @@ Bool DirectStrikeHud_press( const ICoord2D *mouse, Bool right )
 		return held || overHud( mouse );
 	}
 
-	if( inside( l.menu, mouse ) )
+	if( !s_seated )
 	{
-		TheMessageStream->appendMessage( GameMessage::MSG_META_OPTIONS );
-		return TRUE;
-	}
-	if( inside( l.diplomacy, mouse ) )
-	{
-		TheMessageStream->appendMessage( GameMessage::MSG_META_DIPLOMACY );
-		return TRUE;
-	}
-	if( inside( l.map, mouse ) )
-	{
+		if( inside( l.menu, mouse ) )
+			TheMessageStream->appendMessage( GameMessage::MSG_META_OPTIONS );
+		else if( inside( l.diplomacy, mouse ) )
+			TheMessageStream->appendMessage( GameMessage::MSG_META_DIPLOMACY );
 		StripFrame f;
 		if( inside( l.lane, mouse ) && stripFrame( &f ) )
 		{
@@ -2256,13 +2526,21 @@ Bool DirectStrikeHud_press( const ICoord2D *mouse, Bool right )
 			turnToLane();
 			TheTacticalView->lookAt( &at );
 		}
+		return overHud( mouse );
+	}
+
+	// a press on the radar's map: the camera there
+	StripFrame radar;
+	if( radarFrame( &radar ) && inside( radar.box, mouse ) )
+	{
+		const Coord3D at = fromStrip( radar, mouse );
+		turnToLane();
+		TheTacticalView->lookAt( &at );
 		return TRUE;
 	}
-	if( !s_seated )
-		return overHud( mouse );
 
-	// a unit carried by clicks put down on the hand: sold
-	if( s_moving != INVALID_ID && inside( l.hand, mouse ) )
+	// a unit carried by clicks put down on the bar: sold
+	if( s_moving != INVALID_ID && inside( l.barPlate, mouse ) )
 	{
 		DirectStrikeHud_release( mouse );
 		return TRUE;
@@ -2311,7 +2589,7 @@ Bool DirectStrikeHud_press( const ICoord2D *mouse, Bool right )
 	}
 
 	// a press on one of the player's own plot units picks it up: let go on a free slot it moves there,
-	// on the hand it is sold, where it was it rides the pointer until the next click
+	// on the bar it is sold, where it was it rides the pointer until the next click
 	const Int index = plotUnitUnder( world );
 	if( index >= 0 )
 	{
@@ -2357,12 +2635,12 @@ void DirectStrikeHud_release( const ICoord2D *mouse )
 		return;
 	}
 
-	// a passenger let go on the hand is sold, anywhere else he stays where he is
+	// a passenger let go on the bar is sold, anywhere else he stays where he is
 	if( s_passengerOf != INVALID_ID )
 	{
 		const std::vector<DirectStrikeDirector::PlotUnit> &units = TheDirectStrikeDirector->getPlotUnits();
 		for( size_t i = 0; i < units.size(); ++i )
-			if( units[ i ].id == s_passengerOf && inside( s_layout.hand, mouse ) )
+			if( units[ i ].id == s_passengerOf && inside( s_layout.barPlate, mouse ) )
 				sendOrder( DIRECTSTRIKE_ORDER_SELL, units[ i ].grid, units[ i ].col, units[ i ].row, s_passenger );
 		s_passengerOf = INVALID_ID;
 		s_passenger = -1;
@@ -2378,8 +2656,8 @@ void DirectStrikeHud_release( const ICoord2D *mouse )
 		return;
 	}
 
-	// on the hand: sold, the hero excepted, who is never for sale
-	if( inside( s_layout.hand, mouse ) )
+	// on the bar: sold, the hero excepted, who is never for sale
+	if( inside( s_layout.barPlate, mouse ) )
 	{
 		if( !DirectStrike_isHero( s_player, obj->getTemplate() ) )
 			sendOrder( DIRECTSTRIKE_ORDER_SELL, s_moveGrid, s_moveCol, s_moveRow );

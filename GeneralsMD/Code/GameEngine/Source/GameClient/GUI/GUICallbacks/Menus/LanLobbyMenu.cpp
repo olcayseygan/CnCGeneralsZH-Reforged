@@ -1169,3 +1169,35 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 
 	return MSG_HANDLED;
 }// LanLobbyMenuSystem
+
+/* -control's lan verbs (LanGameOptionsMenu.cpp, LanControl_command), the lobby's half: the screen's own
+	 controls pressed the way a click presses them, so the lobby keeps every rule it has. */
+Bool LanLobby_isUp( void )
+{
+	WindowLayout *top = TheShell ? TheShell->top() : NULL;
+	if (top == NULL || TheLAN == NULL || LANbuttonPushed || LANisShuttingDown || parentLanLobby == NULL)
+		return FALSE;
+	AsciiString name = top->getFilename();
+	name.toLower();
+	return strstr( name.str(), "lanlobbymenu.wnd" ) != NULL && TheLAN->GetMyGame() == NULL;
+}
+
+/// Create Game answered Classic: the mode question's answer goes straight to the call it makes
+void LanLobby_host( void )
+{
+	hostRoom( HOST_MODE_CLASSIC );
+}
+
+/// the name box typed into and left, which sends the cleaned name out (GEM_UPDATE_TEXT above)
+void LanLobby_setName( const UnicodeString &name )
+{
+	GadgetTextEntrySetText( textEntryPlayerName, name );
+	TheWindowManager->winSendSystemMsg( textEntryPlayerName->winGetOwner(), GEM_UPDATE_TEXT,
+																			(WindowMsgData)textEntryPlayerName, 0 );
+}
+
+/// Back: to the main menu
+void LanLobby_back( void )
+{
+	TheWindowManager->winSendSystemMsg( buttonBack->winGetOwner(), GBM_SELECTED, (WindowMsgData)buttonBack, buttonBackID );
+}

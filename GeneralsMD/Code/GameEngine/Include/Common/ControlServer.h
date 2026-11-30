@@ -56,7 +56,7 @@
 // ControlServer_poll and carried out by ControlServer_runCommands on the next logic frame.  That is
 // also what keeps the game deterministic while something is driving it.
 //
-// The verbs a reinforcement learner drives an offline skirmish with (a build order against the AI):
+// Verbs for driving an offline skirmish from outside:
 //
 //   step <frames>          lockstep.  The first step holds the match: from then on the logic runs
 //                          only the frames a step asks for (1 to 300), as fast as the machine goes,
@@ -137,8 +137,16 @@
 // {"ok":true,"cmd":"cmd","queued":N,"frame":F}, N the orders put on (a train's count, selections not
 // counted) and F the frame they run on; or ok false with "error" naming what failed.  What the frame then
 // does is the game's to show (objects, observe), as it is for a player.  Sent during a step, the order
-// runs on the first frame of the next.  Only in an offline skirmish: refused in a network match, a
-// replay and a guarded match.  The verbs above stay as they are; cmd is the one a replay can play.
+// runs on the first frame of the next.  In a LAN match (the lobby's, a relayed one, -netgame) cmd and
+// observe answer only for the local player's own seat, and cmd's messages go onto the message stream
+// where that player's clicks go, so the network stamps and carries them ({"network":true} in the reply,
+// F the frame it was sent on); online matches, Play vs AI and replays refuse cmd, and observe too
+// except in a replay.  The verbs above stay as they are; cmd is the one a replay can play.
+//
+// The LAN lobby, through its own controls (LanControl_command in LanGameOptionsMenu.cpp), with the game
+// started to the shell: lan status | list | lobby | name <name> | host [<name> [<map>]] | join <game> |
+// side <faction|random|observer> | color <n|random> | team <n|none> | spot <n|random> | ready |
+// map <map> | option speed|cash|unitlimit|prorules|daynight|regrow <value> | start | leave.
 //
 // A new match without a new process: leave back to the shell (it lets lockstep go, since its message
 // needs a logic frame to land), wait for status to say inGame false, then skirmish.

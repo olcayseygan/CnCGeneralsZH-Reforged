@@ -804,7 +804,7 @@ GlobalData::GlobalData()
 	m_scenarioFile.clear(); // nothing is scripted; -scenario is a measuring tool and ruins the match it runs in
 	m_cinemaScript.clear(); // the interface is on and the camera belongs to the player
 	m_autoSkirmishTakeover = FALSE; // the AI plays the opponents unless -takeover empties their seats
-	m_autoSkirmishTakeoverSlot = -1;
+	m_autoSkirmishTakeoverSlots = 0;
 	for( Int slot = 0; slot < MAX_PLAYER_COUNT; slot++ )
 	{
 		m_autoSkirmishSide[ slot ].clear(); // every faction still comes out of the seed unless -side names one

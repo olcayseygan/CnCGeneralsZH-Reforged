@@ -889,7 +889,7 @@ static void startAutoSkirmish( Int numPlayersWanted )
 			slot.setState( SLOT_PLAYER, localName );
 			slot.setName( localName );
 		}
-		else if (takeover && (TheGlobalData->m_autoSkirmishTakeoverSlot < 0 || TheGlobalData->m_autoSkirmishTakeoverSlot == i))
+		else if (takeover && (TheGlobalData->m_autoSkirmishTakeoverSlots == 0 || (TheGlobalData->m_autoSkirmishTakeoverSlots & (1u << i)) != 0))
 		{
 			slot.setState( SLOT_TAKEOVER );
 			// the one at the keyboard drives it, so it carries his name with its seat, not "Human"

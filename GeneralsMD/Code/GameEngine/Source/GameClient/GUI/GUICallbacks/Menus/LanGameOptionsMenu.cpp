@@ -63,7 +63,13 @@
 #include "Common/MultiplayerSettings.h"
 #include "GameClient/GameText.h"
 #include "GameLogic/AodDirector.h"
+#include "GameLogic/GameLogic.h"
+#include "Common/Player.h"
+#include "Common/PlayerList.h"
 #include "GameNetwork/GUIUtil.h"
+#include "GameNetwork/NetworkInterface.h"
+
+#include <string>
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -2009,4 +2015,663 @@ void PostToLanGameOptions( PostToLanGameType post )
 		default:
 			return;
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/* -control's lan verbs: the LAN lobby and this room worked from the socket (ControlServer.cpp hands the
+	 line over).  Every action is one of the screens' own controls pressed the way a click presses it (a
+	 combo box's selection, a check box, a button's GBM_SELECTED to its owner) or the very call a control's
+	 handler makes, so the room keeps every rule it has: a greyed control is refused, a joiner's pick is a
+	 request the host may turn down, the map goes out with its transfer, and Start makes its own checks. */
+//-------------------------------------------------------------------------------------------------
+extern Bool LanLobby_isUp( void );
+extern void LanLobby_host( void );
+extern void LanLobby_setName( const UnicodeString &name );
+extern void LanLobby_back( void );
+extern UnicodeString TheLanJoinRefusal;
+
+static AsciiString s_controlHostMap;	///< lan host's map, put on the room once it is up (LanControl_update)
+static const Int LAN_CONTROL_CHAT_LINES = 6;	///< the room's last chat lines in a status, where Start says why not
+
+static void lanJson( std::string &out, const char *text )
+{
+	out += '"';
+	for (const unsigned char *at = (const unsigned char *)text; *at; ++at)
+	{
+		if (*at == '"' || *at == '\\')
+		{
+			out += '\\';
+			out += (char)*at;
+		}
+		else if (*at < 0x20 || *at >= 0x7f)
+		{
+			char escaped[ 8 ];
+			sprintf( escaped, "\\u%04x", (UnsignedInt)*at );
+			out += escaped;
+		}
+		else
+			out += (char)*at;
+	}
+	out += '"';
+}
+
+static void lanJson( std::string &out, const UnicodeString &text )
+{
+	out += '"';
+	for (const WideChar *at = text.str(); at && *at; ++at)
+	{
+		const UnsignedInt c = (UnsignedInt)*at;
+		if (c == '"' || c == '\\')
+		{
+			out += '\\';
+			out += (char)c;
+		}
+		else if (c < 0x20 || c >= 0x7f)
+		{
+			char escaped[ 8 ];
+			sprintf( escaped, "\\u%04x", c & 0xffff );
+			out += escaped;
+		}
+		else
+			out += (char)c;
+	}
+	out += '"';
+}
+
+static void lanMember( std::string &out, const char *name, Int value )
+{
+	char piece[ 64 ];
+	sprintf( piece, ",\"%s\":%d", name, value );
+	out += piece;
+}
+
+/// the fourth argument only parts this from the number above, which a Bool would otherwise convert to
+static void lanMember( std::string &out, const char *name, Bool value, Bool )
+{
+	out += ",\"";
+	out += name;
+	out += value ? "\":true" : "\":false";
+}
+
+static Bool lanRefuse( std::string *out, const AsciiString &why )
+{
+	*out = "\"error\":";
+	lanJson( *out, why.str() );
+	return FALSE;
+}
+
+static Bool lanRoomIsUp( void )
+{
+	return parentLanGameOptions != NULL && !LANisShuttingDown && !LANbuttonPushed && TheLAN != NULL
+		&& TheLAN->GetMyGame() != NULL && !TheLAN->GetMyGame()->isGameInProgress();
+}
+
+static Bool lanMatchIsUp( void )
+{
+	return TheGameLogic != NULL && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame();
+}
+
+/// a button pressed: its owner hears GBM_SELECTED, as from the mouse
+static void lanClick( GameWindow *button )
+{
+	TheWindowManager->winSendSystemMsg( button->winGetOwner(), GBM_SELECTED, (WindowMsgData)button, button->winGetWindowId() );
+}
+
+static Bool lanControlLive( GameWindow *control, const char *what, AsciiString *why )
+{
+	if (control == NULL || control->winIsHidden())
+	{
+		why->format( "this room has no %s control", what );
+		return FALSE;
+	}
+	if (!control->winGetEnabled())
+	{
+		why->format( "the %s control is greyed for this seat", what );
+		return FALSE;
+	}
+	return TRUE;
+}
+
+/// the entry of a combo box whose item is that value, picked as a click picks it (GCM_SELECTED to the room)
+static Bool lanPick( GameWindow *combo, Int value, const char *what, AsciiString *why )
+{
+	if (!lanControlLive( combo, what, why ))
+		return FALSE;
+	const Int count = GadgetComboBoxGetLength( combo );
+	for (Int i = 0; i < count; ++i)
+	{
+		if ((Int)(intptr_t)GadgetComboBoxGetItemData( combo, i ) == value)
+		{
+			GadgetComboBoxSetSelectedPos( combo, i );
+			return TRUE;
+		}
+	}
+	why->format( "the %s list does not offer %d here (taken by another seat, or not in this room)", what, value );
+	return FALSE;
+}
+
+/// random, observer, a template's name with or without its Faction, or its index
+static Bool lanSideIndex( const AsciiString &word, Int *index )
+{
+	if (word.compareNoCase( "random" ) == 0)
+	{
+		*index = PLAYERTEMPLATE_RANDOM;
+		return TRUE;
+	}
+	if (word.compareNoCase( "observer" ) == 0)
+	{
+		*index = PLAYERTEMPLATE_OBSERVER;
+		return TRUE;
+	}
+	if (!word.isEmpty() && strspn( word.str(), "0123456789" ) == (size_t)word.getLength())
+	{
+		*index = atoi( word.str() );
+		return TRUE;
+	}
+	for (Int i = 0; i < ThePlayerTemplateStore->getPlayerTemplateCount(); ++i)
+	{
+		const PlayerTemplate *pt = ThePlayerTemplateStore->getNthPlayerTemplate( i );
+		if (pt == NULL)
+			continue;
+		const AsciiString name = pt->getName();
+		if (name.compareNoCase( word ) == 0 || (name.startsWithNoCase( "Faction" ) && word.compareNoCase( name.str() + 7 ) == 0))
+		{
+			*index = i;
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+static AsciiString lanSideName( Int index )
+{
+	if (index == PLAYERTEMPLATE_RANDOM)
+		return AsciiString( "random" );
+	if (index == PLAYERTEMPLATE_OBSERVER)
+		return AsciiString( "observer" );
+	const PlayerTemplate *pt = index >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( index ) : NULL;
+	return pt ? pt->getName() : AsciiString( "unknown" );
+}
+
+/// a number, or the word that stands for -1 in that list
+static Bool lanNumber( const AsciiString &word, const char *minusOne, Int *value )
+{
+	if (word.compareNoCase( minusOne ) == 0)
+	{
+		*value = -1;
+		return TRUE;
+	}
+	const char *at = word.str();
+	if (*at == '-')
+		++at;
+	if (*at == 0 || strspn( at, "0123456789" ) != strlen( at ))
+		return FALSE;
+	*value = atoi( word.str() );
+	return TRUE;
+}
+
+/// a multiplayer map in the cache: its path ("Maps\Golden Oasis\Golden Oasis.map"), its folder's name or its display name
+static Bool lanFindMap( const AsciiString &asked, AsciiString *key, AsciiString *why )
+{
+	TheMapCache->updateCache();
+	AsciiString lower = asked;
+	lower.toLower();
+	AsciiString folder;
+	folder.format( "\\%s\\%s.map", lower.str(), lower.str() );
+	UnicodeString display;
+	display.translate( asked );
+	for (MapCache::iterator it = TheMapCache->begin(); it != TheMapCache->end(); ++it)
+	{
+		if (it->first != lower && !it->first.endsWithNoCase( folder.str() ) && it->second.m_displayName.compareNoCase( display ) != 0)
+			continue;
+		if (!it->second.m_isMultiplayer)
+		{
+			why->format( "%s is not a multiplayer map", asked.str() );
+			return FALSE;
+		}
+		*key = it->first;
+		return TRUE;
+	}
+	why->format( "no map %s in the map list (a path, a folder name or the map's own name)", asked.str() );
+	return FALSE;
+}
+
+/// Select Map's OK for that map (LanMapSelectMenu.cpp), the host's alone
+static Bool lanSetMap( const AsciiString &asked, AsciiString *why )
+{
+	LANGameInfo *game = TheLAN->GetMyGame();
+	if (!game->amIHost())
+	{
+		why->set( "only the host picks the map" );
+		return FALSE;
+	}
+	if (!lanControlLive( buttonSelectMap, "Select Map", why ))
+		return FALSE;
+	if (mapSelectLayout != NULL)
+	{
+		why->set( "the map list is open on the screen" );
+		return FALSE;
+	}
+	AsciiString key;
+	if (!lanFindMap( asked, &key, why ))
+		return FALSE;
+	game->setMap( key );
+	std::map<AsciiString, MapMetaData>::iterator it = TheMapCache->find( key );
+	if (it != TheMapCache->end())
+	{
+		game->getSlot( 0 )->setMapAvailability( true );
+		game->setMapCRC( it->second.m_CRC );
+		game->setMapSize( it->second.m_filesize );
+		game->resetStartSpots();
+		game->adjustSlotsForMap();
+	}
+	PostToLanGameOptions( SEND_GAME_OPTS );
+	DEBUG_LOG(("CONTROL: lan map %s\n", key.str()));
+	return TRUE;
+}
+
+static void lanRoomStatus( std::string &out )
+{
+	LANGameInfo *game = TheLAN->GetMyGame();
+	out += ",\"room\":{\"name\":";
+	lanJson( out, game->getName() );
+	lanMember( out, "host", game->amIHost(), TRUE );
+	lanMember( out, "localSlot", game->getLocalSlotNum() );
+	out += ",\"map\":";
+	lanJson( out, game->getMap().str() );
+	const MapMetaData *md = TheMapCache->findMap( game->getMap() );
+	lanMember( out, "mapPlayers", md ? md->m_numPlayers : 0 );
+	lanMember( out, "speed", game->getGameSpeedPercent() );
+	lanMember( out, "cash", (Int)game->getStartingCash().countMoney() );
+	lanMember( out, "unitlimit", game->getUnitLimit(), TRUE );
+	lanMember( out, "prorules", game->getProRules(), TRUE );
+	lanMember( out, "daynight", game->getDayNight(), TRUE );
+	lanMember( out, "regrow", game->getSupplyRegrow(), TRUE );
+	lanMember( out, "startEnabled", buttonStart != NULL && buttonStart->winGetEnabled(), TRUE );
+	out += ",\"options\":";
+	lanJson( out, GameInfoToAsciiString( game ).str() );
+	out += ",\"slots\":[";
+	Bool first = TRUE;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		const LANGameSlot *slot = game->getConstLANSlot( i );
+		if (slot == NULL || comboBoxPlayer[ i ] == NULL)
+			continue;
+		const char *state = "closed";
+		switch (slot->getState())
+		{
+			case SLOT_OPEN: state = "open"; break;
+			case SLOT_CLOSED: state = "closed"; break;
+			case SLOT_EASY_AI: state = "easyAI"; break;
+			case SLOT_MED_AI: state = "mediumAI"; break;
+			case SLOT_BRUTAL_AI: state = "hardAI"; break;
+			case SLOT_PLAYER: state = "player"; break;
+			case SLOT_TAKEOVER: state = "takeover"; break;
+		}
+		char piece[ 64 ];
+		sprintf( piece, "%s{\"slot\":%d,\"state\":\"%s\",\"name\":", first ? "" : ",", i, state );
+		out += piece;
+		lanJson( out, slot->getName() );
+		out += ",\"side\":";
+		lanJson( out, lanSideName( slot->getPlayerTemplate() ).str() );
+		lanMember( out, "color", slot->getColor() );
+		lanMember( out, "team", slot->getTeamNumber() );
+		lanMember( out, "spot", slot->getStartPos() );
+		lanMember( out, "ready", slot->isAccepted(), TRUE );
+		lanMember( out, "hasMap", slot->hasMap(), TRUE );
+		lanMember( out, "local", i == game->getLocalSlotNum(), TRUE );
+		out += "}";
+		first = FALSE;
+	}
+	out += "],\"chat\":[";
+	const Int lines = listboxChatWindowLanGame ? GadgetListBoxGetNumEntries( listboxChatWindowLanGame ) : 0;
+	const Int firstLine = lines > LAN_CONTROL_CHAT_LINES ? lines - LAN_CONTROL_CHAT_LINES : 0;
+	for (Int row = firstLine; row < lines; ++row)
+	{
+		if (row > firstLine)
+			out += ",";
+		lanJson( out, GadgetListBoxGetText( listboxChatWindowLanGame, row, 0 ) );
+	}
+	out += "]}";
+}
+
+static void lanStatus( std::string &out )
+{
+	const char *screen = "shell";
+	if (lanMatchIsUp())
+		screen = "game";
+	else if (lanRoomIsUp())
+		screen = "room";
+	else if (LanLobby_isUp())
+		screen = "lobby";
+	out += "\"screen\":\"";
+	out += screen;
+	out += "\"";
+	if (TheLAN != NULL)
+	{
+		out += ",\"name\":";
+		lanJson( out, TheLAN->GetMyName() );
+		const UnsignedInt ip = TheLAN->GetLocalIP();
+		char piece[ 64 ];
+		sprintf( piece, ",\"ip\":\"%u.%u.%u.%u\"", ip >> 24, (ip >> 16) & 0xff, (ip >> 8) & 0xff, ip & 0xff );
+		out += piece;
+	}
+	if (!TheLanJoinRefusal.isEmpty())
+	{
+		out += ",\"joinRefused\":";
+		lanJson( out, TheLanJoinRefusal );
+	}
+	if (lanMatchIsUp())
+	{
+		const Player *local = ThePlayerList ? ThePlayerList->getLocalPlayer() : NULL;
+		lanMember( out, "frame", (Int)TheGameLogic->getFrame() );
+		lanMember( out, "lanMatch", TheGameLogic->isInLanGame(), TRUE );
+		lanMember( out, "localSlot", local ? ThePlayerList->getSlotIndex( local->getPlayerIndex() ) : -1 );
+	}
+	else if (lanRoomIsUp())
+		lanRoomStatus( out );
+}
+
+static void lanList( std::string &out )
+{
+	out += "\"games\":[";
+	Bool first = TRUE;
+	for (LANGameInfo *game = TheLAN->LookupGameByListOffset( 0 ); game; game = game->getNext())
+	{
+		if (!first)
+			out += ",";
+		out += "{\"name\":";
+		lanJson( out, game->getName() );
+		out += ",\"hostName\":";
+		lanJson( out, game->getPlayerName( 0 ) );
+		const UnsignedInt ip = game->getIP( 0 );
+		char piece[ 64 ];
+		sprintf( piece, ",\"host\":\"%u.%u.%u.%u\"", ip >> 24, (ip >> 16) & 0xff, (ip >> 8) & 0xff, ip & 0xff );
+		out += piece;
+		out += ",\"map\":";
+		lanJson( out, game->getMap().str() );
+		lanMember( out, "players", game->getNumPlayers() );
+		lanMember( out, "inProgress", game->isGameInProgress(), TRUE );
+		out += "}";
+		first = FALSE;
+	}
+	out += "]";
+}
+
+/** lan <verb> ...: TRUE with the reply's members in out, FALSE with "error" there. */
+Bool LanControl_command( const char *args, std::string *out )
+{
+	AsciiString rest( args );
+	rest.trim();
+	AsciiString verb;
+	rest.nextToken( &verb, " " );
+	rest.trim();
+	AsciiString why;
+	out->clear();
+
+	if (verb.isEmpty() || verb == "status")
+	{
+		lanStatus( *out );
+		return TRUE;
+	}
+	if (lanMatchIsUp())
+		return lanRefuse( out, AsciiString( "a match is running: the lobby is shut until it ends (leave quits it)" ) );
+
+	if (verb == "lobby")
+	{
+		WindowLayout *top = TheShell ? TheShell->top() : NULL;
+		AsciiString name = top ? top->getFilename() : AsciiString::TheEmptyString;
+		name.toLower();
+		if (LanLobby_isUp() || lanRoomIsUp())
+			return lanRefuse( out, AsciiString( "the LAN screens are already up" ) );
+		if (strstr( name.str(), "mainmenu.wnd" ) == NULL)
+			return lanRefuse( out, AsciiString( "the LAN lobby opens from the main menu" ) );
+		TheShell->push( AsciiString( "Menus/LanLobbyMenu.wnd" ) );
+		*out = "\"opening\":true";
+		return TRUE;
+	}
+
+	if (verb == "name" || verb == "host" || verb == "join" || verb == "list")
+	{
+		if (!LanLobby_isUp())
+			return lanRefuse( out, AsciiString( "not in the LAN lobby (lan lobby opens it from the main menu)" ) );
+		if (verb == "list")
+		{
+			lanList( *out );
+			return TRUE;
+		}
+		AsciiString word;
+		if (verb == "join")
+			word = rest;
+		else
+		{
+			rest.nextToken( &word, " " );
+			rest.trim();
+		}
+		if (verb == "join")
+		{
+			// a room's own name is an id; the list shows it by its host, so either finds it
+			UnicodeString wanted;
+			wanted.translate( word );
+			LANGameInfo *game = NULL;
+			for (LANGameInfo *listed = TheLAN->LookupGameByListOffset( 0 ); listed && !word.isEmpty() && game == NULL; listed = listed->getNext())
+			{
+				if (listed->getName().compareNoCase( wanted ) == 0 || listed->getPlayerName( 0 ).compareNoCase( wanted ) == 0)
+					game = listed;
+			}
+			if (game == NULL)
+			{
+				why.format( "no game named '%s' on the network (lan list names them)", word.str() );
+				return lanRefuse( out, why );
+			}
+			if (game->isGameInProgress())
+				return lanRefuse( out, AsciiString( "that game is already playing" ) );
+			TheLanJoinRefusal.clear();
+			TheLAN->RequestGameJoin( game );
+			DEBUG_LOG(("CONTROL: lan join %s\n", word.str()));
+			*out = "\"joining\":true";
+			return TRUE;
+		}
+		if (!word.isEmpty())
+		{
+			UnicodeString name;
+			name.translate( word );
+			LanLobby_setName( name );
+		}
+		if (verb == "name")
+		{
+			if (word.isEmpty())
+				return lanRefuse( out, AsciiString( "lan name <name>" ) );
+			*out = "\"name\":";
+			lanJson( *out, TheLAN->GetMyName() );
+			return TRUE;
+		}
+		AsciiString mapKey;
+		if (!rest.isEmpty() && !lanFindMap( rest, &mapKey, &why ))
+			return lanRefuse( out, why );
+		s_controlHostMap = mapKey;
+		LanLobby_host();
+		AsciiString hostName;
+		hostName.translate( TheLAN->GetMyName() );
+		DEBUG_LOG(("CONTROL: lan host as %s%s%s\n", hostName.str(), mapKey.isEmpty() ? "" : " on ", mapKey.str()));
+		*out = "\"hosting\":true,\"name\":";
+		lanJson( *out, TheLAN->GetMyName() );
+		return TRUE;
+	}
+
+	if (verb == "leave")
+	{
+		if (lanRoomIsUp())
+		{
+			if (!lanControlLive( buttonBack, "Back", &why ))
+				return lanRefuse( out, why );
+			s_controlHostMap.clear();
+			lanClick( buttonBack );
+			*out = "\"left\":\"room\"";
+			return TRUE;
+		}
+		if (LanLobby_isUp())
+		{
+			LanLobby_back();
+			*out = "\"left\":\"lobby\"";
+			return TRUE;
+		}
+		return lanRefuse( out, AsciiString( "neither in the LAN lobby nor in a room" ) );
+	}
+
+	if (!lanRoomIsUp())
+		return lanRefuse( out, AsciiString( "not in a LAN room (lan host or lan join first)" ) );
+	LANGameInfo *game = TheLAN->GetMyGame();
+	const Int local = game->getLocalSlotNum();
+	if (local < 0)
+		return lanRefuse( out, AsciiString( "this player has no seat in the room" ) );
+
+	if (verb == "side" || verb == "color" || verb == "team" || verb == "spot")
+	{
+		Int value = 0;
+		Bool parsed = FALSE;
+		if (verb == "side")
+			parsed = lanSideIndex( rest, &value );
+		else
+			parsed = lanNumber( rest, verb == "team" ? "none" : "random", &value );
+		if (!parsed)
+		{
+			why.format( "lan %s does not know '%s'", verb.str(), rest.str() );
+			return lanRefuse( out, why );
+		}
+		Bool done = FALSE;
+		if (verb == "side")
+			done = lanPick( comboBoxPlayerTemplate[ local ], value, "side", &why );
+		else if (verb == "color")
+			done = lanPick( comboBoxColor[ local ], value, "color", &why );
+		else if (verb == "team")
+			done = lanPick( comboBoxTeam[ local ], value, "team", &why );
+		else
+		{
+			const MapMetaData *md = TheMapCache->findMap( game->getMap() );
+			if (value < -1 || value >= (md ? md->m_numPlayers : 0) || value >= MAX_SLOTS)
+				why.format( "the map has no start spot %d", value );
+			else if (value >= 0 && !lanControlLive( buttonMapStartPosition[ value ], "start spot", &why ))
+				;
+			else if (!lanControlLive( comboBoxPlayerTemplate[ local ], "seat", &why ))
+				;
+			else
+			{
+				handleStartPositionSelection( local, value );
+				done = TRUE;
+			}
+		}
+		if (!done)
+			return lanRefuse( out, why );
+		DEBUG_LOG(("CONTROL: lan %s %d for slot %d\n", verb.str(), value, local));
+		// the host's own pick is in the room now; a joiner's is a request the host answers in the next options
+		*out = game->amIHost() ? "\"set\":true" : "\"requested\":true";
+		lanMember( *out, "value", value );
+		return TRUE;
+	}
+
+	if (verb == "ready")
+	{
+		if (game->amIHost())
+			return lanRefuse( out, AsciiString( "the host is ready by starting: lan start" ) );
+		if (!lanControlLive( buttonStart, "Accept", &why ))
+			return lanRefuse( out, why );
+		lanClick( buttonStart );
+		DEBUG_LOG(("CONTROL: lan ready, slot %d\n", local));
+		*out = "\"ready\":true";
+		return TRUE;
+	}
+
+	if (verb == "map")
+	{
+		if (!lanSetMap( rest, &why ))
+			return lanRefuse( out, why );
+		*out = "\"map\":";
+		lanJson( *out, game->getMap().str() );
+		return TRUE;
+	}
+
+	if (verb == "option")
+	{
+		if (!game->amIHost())
+			return lanRefuse( out, AsciiString( "only the host sets the room's options" ) );
+		AsciiString key;
+		rest.nextToken( &key, " " );
+		rest.trim();
+		Int value = 0;
+		if (rest.compareNoCase( "on" ) == 0 || rest.compareNoCase( "yes" ) == 0)
+			value = 1;
+		else if (rest.compareNoCase( "off" ) == 0 || rest.compareNoCase( "no" ) == 0)
+			value = 0;
+		else if (!lanNumber( rest, "none", &value ))
+		{
+			why.format( "lan option %s wants a number or on/off, not '%s'", key.str(), rest.str() );
+			return lanRefuse( out, why );
+		}
+		GameWindow *box = NULL;
+		if (key == "unitlimit")
+			box = checkBoxUnitLimit;
+		else if (key == "prorules")
+			box = checkBoxProRules;
+		else if (key == "daynight")
+			box = checkBoxDayNight;
+		else if (key == "regrow")
+			box = checkBoxSupplyRegrow;
+		Bool done = FALSE;
+		if (box != NULL)
+		{
+			done = lanControlLive( box, key.str(), &why );
+			if (done && GadgetCheckBoxIsChecked( box ) != (value != 0))
+				GadgetCheckBoxSetChecked( box, value != 0 );
+		}
+		else if (key == "speed")
+			done = lanPick( comboBoxGameSpeed, value, "game speed", &why );
+		else if (key == "cash")
+			done = lanPick( comboBoxStartingCash, value, "starting cash", &why );
+		else
+			why.format( "lan option knows speed, cash, unitlimit, prorules, daynight and regrow, not '%s'", key.str() );
+		if (!done)
+			return lanRefuse( out, why );
+		DEBUG_LOG(("CONTROL: lan option %s %d\n", key.str(), value));
+		*out = "\"set\":true,\"options\":";
+		lanJson( *out, GameInfoToAsciiString( game ).str() );
+		return TRUE;
+	}
+
+	if (verb == "start")
+	{
+		if (!game->amIHost())
+			return lanRefuse( out, AsciiString( "only the host starts the game (lan ready accepts)" ) );
+		if (!lanControlLive( buttonStart, "Start", &why ))
+			return lanRefuse( out, why );
+		lanClick( buttonStart );
+		// a start under way has greyed the button (LANEnableStartButton) or begun the match (OnGameStart)
+		const Bool started = TheNetwork != NULL || !lanRoomIsUp() || (buttonStart != NULL && !buttonStart->winGetEnabled());
+		DEBUG_LOG(("CONTROL: lan start %s\n", started ? "under way" : "refused by the room"));
+		if (!started)
+		{
+			// the room said why in its chat (too many players, not everyone accepted, a map missing)
+			*out = "\"error\":\"the room did not start; its chat says why\"";
+			if (lanRoomIsUp())
+				lanRoomStatus( *out );
+			return FALSE;
+		}
+		*out = "\"starting\":true";
+		return TRUE;
+	}
+
+	why.format( "lan knows status, list, lobby, name, host, join, side, color, team, spot, ready, map, option, start and leave, not '%s'", verb.str() );
+	return lanRefuse( out, why );
+}
+
+/** Once a pass from ControlServer_poll: lan host's map goes on the room it asked for once that is up. */
+void LanControl_update( void )
+{
+	if (s_controlHostMap.isEmpty() || !lanRoomIsUp() || !TheLAN->AmIHost())
+		return;
+	const AsciiString map = s_controlHostMap;
+	s_controlHostMap.clear();
+	AsciiString why;
+	if (!lanSetMap( map, &why ))
+		DEBUG_LOG(("CONTROL: lan host's map %s refused: %s\n", map.str(), why.str()));
 }

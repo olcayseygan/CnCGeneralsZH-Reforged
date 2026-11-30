@@ -2438,7 +2438,7 @@ Int parseAIPersonaAll(char *args[], int num)
 
 	 -takeover <slot> empties that one seat and leaves the AI in the others: a scenario then plays one
 	 side by hand against a computer that plays the whole game, which is how an AI is asked what it
-	 does about a given army. */
+	 does about a given army.  A list, -takeover 1,3, empties those seats and leaves the AI in the rest. */
 Int parseTakeover(char *args[], int num)
 {
 	if (TheWritableGlobalData)
@@ -2446,7 +2446,20 @@ Int parseTakeover(char *args[], int num)
 		TheWritableGlobalData->m_autoSkirmishTakeover = TRUE;
 		if (num > 1 && args[1][0] >= '0' && args[1][0] <= '9')
 		{
-			TheWritableGlobalData->m_autoSkirmishTakeoverSlot = atoi(args[1]);
+			UnsignedInt slots = 0;
+			for (const char *at = args[1]; *at; )
+			{
+				const Int slot = atoi(at);
+				if (slot >= 0 && slot < MAX_SLOTS)
+					slots |= 1u << slot;
+				while (*at >= '0' && *at <= '9')
+					++at;
+				while (*at == ',')
+					++at;
+				if (*at != 0 && (*at < '0' || *at > '9'))
+					break;
+			}
+			TheWritableGlobalData->m_autoSkirmishTakeoverSlots = slots;
 			return 2;
 		}
 	}

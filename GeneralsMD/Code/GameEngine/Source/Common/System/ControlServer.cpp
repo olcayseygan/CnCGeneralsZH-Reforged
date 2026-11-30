@@ -818,6 +818,26 @@ static Bool isGuardedMatch( void )
 	return TheGameLogic->isInMultiplayerGame() && !TheGlobalData->m_netGameStarted && !OnlineIsTestServer();
 }
 
+/* The seat cmd and observe may speak for.  An offline skirmish is the socket's own, every seat of it.  A
+	 LAN match (the lobby's, a relayed one or -netgame's) is several machines, each one player's: only the
+	 local player's seat, which this machine drives anyway.  An online match, a Play vs AI match and a replay
+	 are nobody's to drive or read from here, though a replay's seats may be read.  NULL when the seat is
+	 allowed, else why not. */
+static const char *seatRefusal( Int slot, Bool orders )
+{
+	if (TheGameLogic->isInReplayGame())
+		return orders ? "a replay plays its recording: no seat takes orders" : NULL;
+	if (TheGameLogic->isInInternetGame() || (TheGameLogic->isInSkirmishGame() && OnlineIsAIMatchLive()))
+		return "online matches are closed to the socket; a LAN match or an offline skirmish only";
+	if (TheGameLogic->isInLanGame() || TheNetwork != NULL)
+	{
+		const Player *local = ThePlayerList->getLocalPlayer();
+		if (local == NULL || local->isPlayerObserver() || ThePlayerList->getSlotIndex( local->getPlayerIndex() ) != slot)
+			return "a LAN match answers only for the local player's own seat";
+	}
+	return NULL;
+}
+
 static void replyStatus( void )
 {
 	const Bool inGame = TheGameLogic && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame();
@@ -2198,8 +2218,8 @@ static void handleCommand( const AsciiString &command )
 		return;
 	}
 
-	/* observe <slot>: what that seat's player may know now, through their own fog.  The guard is
-		 the objects verb's: a guarded match answers only for the local player's seat. */
+	/* observe <slot>: what that seat's player may know now, through their own fog; in a LAN match only the
+		 local player's seat, in an online match none (seatRefusal). */
 	if (strncmp( command.str(), "observe ", 8 ) == 0)
 	{
 		Int slot = 0;
@@ -2213,10 +2233,11 @@ static void handleCommand( const AsciiString &command )
 			replyMembers( FALSE, "observe", "\"error\":\"no match is running\"" );
 			return;
 		}
-		const Player *local = ThePlayerList->getLocalPlayer();
-		if (isGuardedMatch() && (local == NULL || ThePlayerList->getSlotIndex( local->getPlayerIndex() ) != slot))
+		if (const char *refused = seatRefusal( slot, FALSE ))
 		{
-			replyMembers( FALSE, "observe", "\"error\":\"a guarded match shows only the local player's seat\"" );
+			std::string members( "\"error\":" );
+			appendJsonString( members, refused );
+			replyMembers( FALSE, "observe", members.c_str() );
 			return;
 		}
 		std::string list;
@@ -2281,6 +2302,17 @@ static void handleCommand( const AsciiString &command )
 		return;
 	}
 
+	/* lan <verb> ...: the LAN lobby and its room from the socket, through their own controls (LanControl_command
+		 in LanGameOptionsMenu.cpp).  LAN only: nothing here reaches an online screen. */
+	if (command == "lan" || strncmp( command.str(), "lan ", 4 ) == 0)
+	{
+		extern Bool LanControl_command( const char *args, std::string *out );
+		std::string members;
+		const Bool ok = LanControl_command( command.getLength() > 3 ? command.str() + 3 : "", &members );
+		replyMembers( ok, "lan", members.c_str() );
+		return;
+	}
+
 	/* netagain [<speed percent>] [map]: a -netgame copy plays a second match in the same process, on its
 		 slot list and seed, at that speed (or -gamespeed's, or retail's) on that map (or the last one).
 		 The match under way is cleared locally (no surrender, the room is meant to follow suit or be a
@@ -2326,13 +2358,18 @@ static void handleCommand( const AsciiString &command )
 			replyMembers( FALSE, "cmd", "\"error\":\"no match is running\"" );
 			return;
 		}
-		/* An offline skirmish only.  In a network match the seat's orders would be this machine's alone
-			 (the network stamps a message with its sender), and a replay or a guarded match is not this
-			 socket's to play. */
-		if (isGuardedMatch() || TheGameLogic->isInReplayGame() || TheGameLogic->isInMultiplayerGame() || TheNetwork != NULL)
+		/* Any seat of an offline skirmish; the local player's own in a LAN match, where the network stamps a
+			 message with its sender anyway; none online or in a replay (seatRefusal). */
+		Int slot = -1;
+		if (sscanf( command.str() + 4, "%d", &slot ) == 1)
 		{
-			replyMembers( FALSE, "cmd", "\"error\":\"cmd runs only in an offline skirmish: not a network match, a replay or a guarded match\"" );
-			return;
+			if (const char *refused = seatRefusal( slot, TRUE ))
+			{
+				std::string members( "\"error\":" );
+				appendJsonString( members, refused );
+				replyMembers( FALSE, "cmd", members.c_str() );
+				return;
+			}
 		}
 		if ((Int)(thePendingCommands.size() + theHeldCommands.size()) >= CONTROL_MAX_COMMANDS_PER_FRAME)
 		{
@@ -2349,6 +2386,19 @@ static void handleCommand( const AsciiString &command )
 			std::string members( "\"error\":" );
 			appendJsonString( members, why.str() );
 			replyMembers( FALSE, "cmd", members.c_str() );
+			return;
+		}
+		/* In a network match the messages go where the local player's clicks go, onto the message stream:
+			 its translators pass them to TheCommandList and the network takes them from there, stamps them with
+			 a frame a run-ahead away and sends them to every seat, this one included.  Appended in the logic
+			 frame instead, they would run here alone and split the match. */
+		if (TheNetwork != NULL)
+		{
+			for (size_t i = 0; i < pending.messages.size(); ++i)
+				static_cast<GameMessageList *>( TheMessageStream )->appendMessage( pending.messages[ i ] );
+			char members[ 96 ];
+			sprintf( members, "\"queued\":%d,\"frame\":%u,\"network\":true", queued, TheGameLogic->getFrame() );
+			replyMembers( TRUE, "cmd", members );
 			return;
 		}
 		// the frame the messages run on: a step's held commands go to the frame it ends on
@@ -2394,7 +2444,7 @@ static void handleCommand( const AsciiString &command )
 
 	/* The socket's produce, construct, sell and science act for any seat, outside the command stream, so in
 		 a -netgame match or on an online test server they would put this machine's game on its own.  spawn and
-		 the rest keep the terms above on purpose; these are an offline learner's. */
+		 the rest keep the terms above on purpose; these are for an offline skirmish. */
 	const char *orderVerb = replyWhenRunVerb( action.action );
 	const Bool replyWhenRun = orderVerb != NULL;
 	if (replyWhenRun && (TheGameLogic->isInMultiplayerGame() || TheNetwork != NULL))
@@ -2459,6 +2509,10 @@ void ControlServer_poll( void )
 	}
 
 	updateLockstep();
+
+	// lan host's map, once the room it opened is up
+	extern void LanControl_update( void );
+	LanControl_update();
 
 	if (theListenSocket == INVALID_SOCKET)
 	{

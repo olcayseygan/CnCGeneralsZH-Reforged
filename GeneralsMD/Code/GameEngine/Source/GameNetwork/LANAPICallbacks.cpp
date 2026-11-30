@@ -745,6 +745,9 @@ void LANAPI::OnPlayerJoin( Int slot, UnicodeString playerName )
 	lanUpdateSlotList();
 }
 
+/// the words of the last refused join, for -control's lan status (LanControl_command); emptied by its lan join
+UnicodeString TheLanJoinRefusal;
+
 void LANAPI::OnGameJoin( ReturnType ret, LANGameInfo *theGame )
 {
 	if (ret == RET_OK)
@@ -780,6 +783,7 @@ void LANAPI::OnGameJoin( ReturnType ret, LANGameInfo *theGame )
 			body = TheGameText->fetch("GUI:JoinFailedDifferentData");
 		else
 			body = getErrorStringFromReturnType(ret);
+		TheLanJoinRefusal = body;
 		MessageBoxOk(title, body, NULL);
 	}
 }

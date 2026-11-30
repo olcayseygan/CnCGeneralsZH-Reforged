@@ -42,15 +42,15 @@ def layout(seed: int) -> tuple:
     shift = lambda at: (at[0] + rng.randint(-JITTER, JITTER), at[1] + rng.randint(-JITTER, JITTER))
     return shift(LEFT_AT), shift(RIGHT_AT), rng.randint(*SPREADS)
 
-# the direct-fire ground core each side builds most of
-UNITS = {
+# the direct-fire ground core each side builds most of, at EA's price of one spawned man
+UNITS = siege.per_man({
     "AmericaTankCrusader": 900, "AmericaTankPaladin": 1100, "AmericaVehicleHumvee": 700,
     "AmericaInfantryRanger": 225, "AmericaInfantryMissileDefender": 300,
     "ChinaTankBattleMaster": 800, "ChinaTankOverlord": 2000, "ChinaTankGattling": 800, "ChinaTankDragon": 800,
     "ChinaInfantryRedguard": 300, "ChinaInfantryTankHunter": 300,
     "GLATankScorpion": 600, "GLATankMarauder": 800, "GLAVehicleTechnical": 500, "GLAInfantryRebel": 150,
     "GLAInfantryTunnelDefender": 300, "GLAVehicleQuadCannon": 800, "GLAVehicleRocketBuggy": 900,
-}
+})
 
 
 def count(unit: str, budget: int) -> int:

@@ -33,7 +33,7 @@ BUDGET = 4800
 SEEDS = 5
 ATTACK_FRAME = 900          # five members at once, one more every 150 frames: six mobs measured full at 840
 # the mob's price as the balance file has it (EA's is 800), and its money per living member of ten
-PRICE = int(unitmatrix.GameData(unitmatrix.game_files()).things["glainfantryangrymobnexus"].cost)
+PRICE = int(unitmatrix.game_data().things["glainfantryangrymobnexus"].cost)
 MEMBER = PRICE // 10
 MOB = [("GLAInfantryAngryMob*", MEMBER), ("GLAInfantryAngryMobNexus", -MEMBER)]
 
@@ -47,7 +47,7 @@ ARMIES = {
     "AngryMob": {"faction": "FactionGLA", "price": PRICE, "spawn": [("GLAInfantryAngryMobNexus", round(BUDGET / PRICE), 0)],
                  "enter": [], "orders": ["GLAInfantryAngryMobNexus"], "tally": MOB},
     "Ranger": plain("AmericaInfantryRanger", 21, 225, "FactionAmerica"),
-    "RedGuard": plain("ChinaInfantryRedguard", 32, 150, "FactionChina"),     # 300 buys two
+    "RedGuard": plain("ChinaInfantryRedguard", 32, duel.UNITS["ChinaInfantryRedguard"], "FactionChina"),
     "Rebel": plain("GLAInfantryRebel", 32, 150, "FactionGLA"),
     "GattlingTank": plain("ChinaTankGattling", 6, 800, "FactionChina"),
     "DragonTank": plain("ChinaTankDragon", 6, 800, "FactionChina"),

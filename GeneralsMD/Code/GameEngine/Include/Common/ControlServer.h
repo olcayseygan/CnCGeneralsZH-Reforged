@@ -120,6 +120,7 @@
 //   cmd <slot> attack <ids> <targetId>       cmd <slot> stop <ids>
 //   cmd <slot> guard <ids> <x> <y>           cmd <slot> guard <ids> #<targetId>
 //   cmd <slot> enter <ids> <containerId>     cmd <slot> evacuate <containerId>
+//   cmd <slot> dock <ids> <targetId>         (gatherers to a supply pile or the seat's supply center)
 //   cmd <slot> build <dozerId> <Template> <x> <y> [angle in radians]
 //   cmd <slot> train <factoryId> <Template> [count]       cmd <slot> canceltrain <factoryId>
 //   cmd <slot> upgrade <objectId> <UpgradeName>           cmd <slot> cancelupgrade <objectId> <UpgradeName>

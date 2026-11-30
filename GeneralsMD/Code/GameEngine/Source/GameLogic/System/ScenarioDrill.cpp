@@ -3811,17 +3811,36 @@ static Bool observeHowShown( Object *obj, const Player *observer, const ThingTem
 	return TRUE;
 }
 
+static const CommandButton *cmdPowerButton( const Object *obj, const SpecialPowerTemplate *power );
+
+/* The power's button is greyed or hidden (ControlBar::getCommandAvailability): the map's script turned the
+	 object off, or it is disabled (underpowered, EMP, hacked and the rest), except a button that ignores
+	 underpowered when that is the only cause.  SpecialPowerModule::doSpecialPower refuses a disabled source
+	 too, and a disabled object's countdown stands still (getReadyFrame slides with the frame). */
+static Bool powerSourceDisabled( const Object *obj, const SpecialPowerTemplate *tmpl )
+{
+	if (obj->testScriptStatusBit( OBJECT_STATUS_SCRIPT_DISABLED ) || obj->testScriptStatusBit( OBJECT_STATUS_SCRIPT_UNPOWERED ))
+		return TRUE;
+	if (!obj->isDisabled())
+		return FALSE;
+	const CommandButton *button = cmdPowerButton( obj, tmpl );
+	const DisabledMaskType flags = obj->getDisabledFlags();
+	return !(button && BitTest( button->getOptions(), IGNORES_UNDERPOWERED ) && flags.test( DISABLED_UNDERPOWERED ) && flags.count() == 1);
+}
+
 /* A power's countdown as observe reports it: ready, the frame it comes ready on (0 when ready) and the
 	 share charged, 0 to 1.  Read only: a shared power's getters start the player's timer when none runs
-	 yet, so that case is answered from the peek. */
+	 yet, so that case is answered from the peek.  A disabled source is never ready, and its share is the
+	 one its standing countdown says, not the module's percent, which keeps climbing when the disable
+	 came without a pause. */
 static void observePowerState( SpecialPowerModuleInterface *power, const SpecialPowerTemplate *tmpl, const Player *owner,
-															 Bool building, Bool *ready, UnsignedInt *readyFrame, Real *percent )
+															 Bool building, Bool disabled, Bool *ready, UnsignedInt *readyFrame, Real *percent )
 {
 	UnsignedInt shared;
 	if (tmpl->isSharedNSync() && !owner->peekSpecialPowerReadyFrame( tmpl, &shared ))
 	{
 		// what the getters would answer once they started the timer at this frame
-		*ready = !building;
+		*ready = !building && !disabled;
 		*readyFrame = TheGameLogic->getFrame();
 		*percent = 1.0f;
 	}
@@ -3830,6 +3849,13 @@ static void observePowerState( SpecialPowerModuleInterface *power, const Special
 		*ready = power->isReady();
 		*readyFrame = power->getReadyFrame();
 		*percent = power->getPercentReady();
+		if (disabled)
+		{
+			const UnsignedInt reload = owner->getSpecialPowerReloadTime( tmpl );
+			const UnsignedInt now = TheGameLogic->getFrame();
+			*ready = FALSE;
+			*percent = reload == 0 || *readyFrame <= now ? 1.0f : 1.0f - (Real)(*readyFrame - now) / (Real)reload;
+		}
 	}
 	if (building)
 		*percent = 0.0f;
@@ -3866,9 +3892,11 @@ static void observeAppendPowers( std::string &out, Object *obj, const Player *ow
 		Bool ready;
 		UnsignedInt readyFrame;
 		Real percent;
-		observePowerState( power, tmpl, owner, building, &ready, &readyFrame, &percent );
-		snprintf( piece, sizeof( piece ), "%s{\"name\":\"%s\",\"ready\":%s,\"readyFrame\":%u,\"percent\":%.3f}",
-							listed ? "," : ",\"powers\":[", tmpl->getName().str(), ready ? "true" : "false", readyFrame, percent );
+		const Bool disabled = powerSourceDisabled( obj, tmpl );
+		observePowerState( power, tmpl, owner, building, disabled, &ready, &readyFrame, &percent );
+		snprintf( piece, sizeof( piece ), "%s{\"name\":\"%s\",\"ready\":%s,\"readyFrame\":%u,\"percent\":%.3f%s}",
+							listed ? "," : ",\"powers\":[", tmpl->getName().str(), ready ? "true" : "false", readyFrame, percent,
+							disabled && own ? ",\"disabled\":true" : "" );
 		out += piece;
 		++listed;
 	}
@@ -3907,7 +3935,7 @@ static void observeAppendPublicTimers( std::string &out )
 			Bool ready;
 			UnsignedInt readyFrame;
 			Real percent;
-			observePowerState( power, tmpl, owner, FALSE, &ready, &readyFrame, &percent );
+			observePowerState( power, tmpl, owner, FALSE, powerSourceDisabled( obj, tmpl ), &ready, &readyFrame, &percent );
 			const Int ownerSlot = ThePlayerList->getSlotIndex( owner->getPlayerIndex() );
 			snprintf( piece, sizeof( piece ), "%s{\"owner\":%d,\"power\":\"%s\",\"readyFrame\":%u,\"percent\":%.3f}",
 								listed ? "," : "", ownerSlot < 0 ? -1 : ownerSlot, tmpl->getName().str(), readyFrame, percent );
@@ -4093,6 +4121,16 @@ Bool ScenarioDrill_describeVisible( Int slot, Int maxObjects, std::string *membe
 			snprintf( piece, sizeof( piece ), ",\"health\":%d,\"facing\":%.3f,\"vx\":%.3f,\"vy\":%.3f,\"moving\":%d", health,
 								obj->getOrientation(), velocity ? velocity->x : 0.0f, velocity ? velocity->y : 0.0f, ai && ai->isMoving() ? 1 : 0 );
 			out += piece;
+			// scaffolding is drawn for anyone who sees it, a site a dozer has only placed included (it is an object at 0)
+			if (obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ))
+			{
+				Real built = obj->getConstructionPercent() / 100.0f;
+				built = built < 0.0f ? 0.0f : (built > 1.0f ? 1.0f : built);
+				snprintf( piece, sizeof( piece ), ",\"building\":true,\"buildPercent\":%.3f", built );
+				out += piece;
+			}
+			else
+				out += ",\"building\":false";
 			snprintf( piece, sizeof( piece ), ",\"hp\":%.2f,\"hpMax\":%.2f,\"veterancy\":%d,\"kindOf\":[", body ? body->getHealth() : 0.0f, maxHealth,
 								(Int)obj->getVeterancyLevel() );
 			out += piece;
@@ -4596,6 +4634,35 @@ static Bool cmdBuild( const Player *constPlayer, const AsciiString *tokens, Int 
 		msg->appendObjectIDArgument( goal->getID() );
 		return TRUE;
 	}
+	if (order == "dock")
+	{
+		// a right click on a supply pile or the seat's supply center with gatherers selected (CommandXlat's
+		// MSG_DOCK, offered only when every selected unit passes canDockAt)
+		std::vector<ObjectID> target;
+		if (count != 3 || !cmdParseIds( tokens[ 2 ], &target ) || target.size() != 1)
+		{
+			why->set( "dock <ids> <targetId>" );
+			return FALSE;
+		}
+		if (!cmdGatherUnits( player, tokens[ 1 ], &ids, why ))
+			return FALSE;
+		Object *goal = cmdSeenObject( player, target[ 0 ], why );
+		if (goal == NULL)
+			return FALSE;
+		for (size_t i = 0; i < ids.size(); ++i)
+		{
+			const Object *unit = TheGameLogic->findObjectByID( ids[ i ] );
+			if (!TheActionManager->canDockAt( unit, goal, CMD_FROM_PLAYER ))
+			{
+				why->format( "%s %d cannot dock at %s %d", unit->getTemplate()->getName().str(), (Int)unit->getID(),
+										 goal->getTemplate()->getName().str(), (Int)goal->getID() );
+				return FALSE;
+			}
+		}
+		cmdSelect( out, player, ids );
+		cmdAppend( out, GameMessage::MSG_DOCK, player )->appendObjectIDArgument( goal->getID() );
+		return TRUE;
+	}
 	if (order == "guard")
 	{
 		if (count != 3 && count != 4)
@@ -4669,7 +4736,7 @@ static Bool cmdBuild( const Player *constPlayer, const AsciiString *tokens, Int 
 		known = known || order == ONE_OBJECT_ORDERS[ i ];
 	if (!known)
 	{
-		why->format( "no order %s: move attackmove attack forceattack stop guard build train canceltrain upgrade cancelupgrade power enter evacuate sell science rally", order.str() );
+		why->format( "no order %s: move attackmove attack forceattack stop guard dock build train canceltrain upgrade cancelupgrade power enter evacuate sell science rally", order.str() );
 		return FALSE;
 	}
 	if (count < 2 || !cmdParseIds( tokens[ 1 ], &ids ) || ids.size() != 1)
@@ -4866,8 +4933,9 @@ static Bool cmdBuild( const Player *constPlayer, const AsciiString *tokens, Int 
 		Bool ready = FALSE;
 		UnsignedInt readyFrame = 0;
 		Real percent = 0.0f;
+		const Bool disabled = module != NULL && powerSourceDisabled( obj, power );
 		if (module)
-			observePowerState( module, power, player, obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ), &ready, &readyFrame, &percent );
+			observePowerState( module, power, player, obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ), disabled, &ready, &readyFrame, &percent );
 		if (power == NULL)
 			why->format( "no special power named %s", tokens[ 2 ].str() );
 		else if (module == NULL)
@@ -4878,6 +4946,27 @@ static Bool cmdBuild( const Player *constPlayer, const AsciiString *tokens, Int 
 			why->format( "%s needs %s", tokens[ 2 ].str(), TheScienceStore->getInternalNameForScience( power->getRequiredScience() ).str() );
 		else if (OCLSpecialPower::findAirlift( obj, power ))
 			why->format( "%s is an airlift: its load is chosen on its panel", tokens[ 2 ].str() );
+		else if (obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ))
+			why->format( "%s %d is still under construction", objName, objId );
+		else if (disabled)
+		{
+			// the button's grey, named: every disable the object carries, and the seat's grid for underpowered
+			AsciiString kinds;
+			const DisabledMaskType flags = obj->getDisabledFlags();
+			for (Int t = 0; t < DISABLED_COUNT; ++t)
+			{
+				const char *name = flags.getBitNameIfSet( t );
+				if (name == NULL)
+					continue;
+				if (kinds.isNotEmpty())
+					kinds.concat( " " );
+				kinds.concat( name );
+			}
+			if (obj->testScriptStatusBit( OBJECT_STATUS_SCRIPT_DISABLED ) || obj->testScriptStatusBit( OBJECT_STATUS_SCRIPT_UNPOWERED ))
+				kinds.concat( kinds.isEmpty() ? "turned off by the map's script" : " and turned off by the map's script" );
+			why->format( "%s %d is disabled (%s; the seat makes %d power, draws %d)", objName, objId, kinds.str(),
+									 player->getEnergy()->getProduction(), player->getEnergy()->getConsumption() );
+		}
 		else if (!ready)
 			why->format( "%s is not ready: ready on frame %u", tokens[ 2 ].str(), readyFrame );
 		else if (wantsObject && (count != 4 || tokens[ 3 ].str()[ 0 ] != SCENARIO_COMMENT_CHAR))

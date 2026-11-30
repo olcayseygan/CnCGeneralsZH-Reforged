@@ -422,6 +422,7 @@ RecorderClass::RecorderClass()
 	m_originalGameMode = GAME_NONE;
 	m_playbackFrameDuration = 0;
 	m_playbackFramesPerSecond = 0;
+	m_playbackKeyboardIsObserver = FALSE;
 	m_mode = RECORDERMODETYPE_RECORD;
 	m_file = NULL;
 	m_fileName.clear();
@@ -466,6 +467,7 @@ void RecorderClass::init() {
 	m_originalGameMode = GAME_NONE;
 	m_playbackFrameDuration = 0;
 	m_playbackFramesPerSecond = 0;
+	m_playbackKeyboardIsObserver = FALSE;
 	m_mode = RECORDERMODETYPE_NONE;
 	m_file = NULL;
 	m_fileName.clear();
@@ -763,6 +765,12 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 		reference.format("AR=%d;", Aod_referencePercentAsked());
 		theSlotList.concat(reference);
 	}
+	/* "KP=1;": a skirmish with no seat of a person's keeps the ReplayObserver as keyboard player
+		 (PlayerList::newGame), which changes whose sight a driverless seat lends.  A replay without it was
+		 recorded before, with the first human seat there, and plays back that way.  Skirmish only, the one
+		 mode the choice touches; readReplayHeader cuts it. */
+	if (!TheNetwork && TheSkirmishGameInfo)
+		theSlotList.concat("KP=1;");
 	logGameStart(theSlotList);
 	DEBUG_LOG(("RecorderClass::startRecording - theSlotList = %s\n", theSlotList.str()));
 
@@ -1022,6 +1030,8 @@ Bool RecorderClass::readReplayHeader(ReplayHeader& header)
 	header.gameOptions = readAsciiString();
 	// the Art of Defense reference defence's share, absent (0) for every replay but such a dev skirmish's
 	Aod_setReplayReferencePercent(takeReplayHeaderField(header.gameOptions, "AR=", 0));
+	// absent: recorded before an observer's skirmish had the ReplayObserver as keyboard player (PlayerList::newGame)
+	header.keyboardIsObserver = takeReplayHeaderField(header.gameOptions, "KP=", 0) != 0;
 	const Int recordedSpeed = takeReplayGameSpeed(header.gameOptions);
 	const Int recordedRate = takeReplayLogicRate(header.gameOptions);
 	header.gameSpeedPercent = recordedSpeed;
@@ -1379,6 +1389,7 @@ Bool RecorderClass::openPlayback(AsciiString filename, Int &difficulty, Int &ran
 		return FALSE;
 	}
 	m_playbackFrameDuration = header.frameDuration;
+	m_playbackKeyboardIsObserver = header.keyboardIsObserver;
 	gameSpeedPercent = header.gameSpeedPercent;
 #ifdef DEBUG_LOGGING
 

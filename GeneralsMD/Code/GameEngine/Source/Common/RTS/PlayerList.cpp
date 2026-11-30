@@ -264,8 +264,11 @@ void PlayerList::newGame()
 		 -takeover that is seat 0, so every driverless seat's sight reached seat 0 (Object::look) and seat 0
 		 saw what every seat saw.  The watcher is the ReplayObserver, so that is the keyboard player.  The
 		 answer comes from the slot list alone, which a replay carries, so a playback makes the same choice
-		 and the looking masks, which are logic state, come out the same. */
-	if (m_keyboardPlayer != NULL && originalMode == GAME_SKIRMISH && !localIsSeat)
+		 and the looking masks, which are logic state, come out the same.  A replay recorded before this
+		 rule carries no "KP=1;" in its header and keeps the first seat, the way it was played. */
+	const Bool playback = TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK;
+	if (m_keyboardPlayer != NULL && originalMode == GAME_SKIRMISH && !localIsSeat
+		&& (!playback || TheRecorder->playbackKeyboardIsObserver()))
 	{
 		Player *observer = findPlayerWithNameKey( NAMEKEY( "ReplayObserver" ) );
 		if (observer != NULL)

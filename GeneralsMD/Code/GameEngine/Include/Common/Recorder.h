@@ -152,6 +152,7 @@ public:
 	Bool testVersionPlayback(AsciiString filename);   ///< Returns if the playback is a valid playback file for this version or not.
 	AsciiString getCurrentReplayFilename( void );			///< valid during playback only
 	UnsignedInt getPlaybackFrameDuration( void );			///< the replay's length in logic frames, from its header; 0 when not playing back
+	Bool playbackKeyboardIsObserver( void ) const { return m_playbackKeyboardIsObserver; }	///< the replay's "KP=1;": a skirmish with no local seat had the ReplayObserver as keyboard player
 
 	/// Where playback stands between two logic frames: enough to pick the replay up again there after
 	/// the engine has been reset under it, for a rewind to a checkpoint.
@@ -232,6 +233,7 @@ public:
 		AsciiString gameOptions;
 		Int localPlayerIndex;
 		Int gameSpeedPercent;			///< "GS=", the match's game speed; 0 when the replay wrote none
+		Bool keyboardIsObserver;	///< "KP=1;", written by every skirmish recording since the ReplayObserver became an observer's keyboard player
 	};
 	Bool readReplayHeader( ReplayHeader& header );
 
@@ -283,6 +285,7 @@ protected:
 	AsciiString m_currentReplayFilename;							///< valid during playback only
 	UnsignedInt m_playbackFrameDuration;							///< valid during playback only
 	Int m_playbackFramesPerSecond;										///< valid during playback only
+	Bool m_playbackKeyboardIsObserver;								///< valid during playback only: the header's KP=1
 
 	ReplayGameInfo m_gameInfo;
 	Bool m_wasDesync;

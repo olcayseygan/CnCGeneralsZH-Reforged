@@ -1045,7 +1045,8 @@ protected:
 	UnsignedInt	m_heldSince;											///< frame the first of the parked teams arrived
 
 	Bool isOutOnOrders(const Object *obj) const;	///< away from home with something to do
-	Bool isAtHome(const Coord3D *pos) const;			///< within two base radii of the base center
+	Bool isAtHome(const Coord3D *pos) const;			///< within two base radii of the base center, and nearer it than any start an enemy holds
+	Bool atEnemyDoor(const Coord3D *pos) const;		///< nearer a start this AI knows an enemy holds than its own base center
 	Bool isBaseUnderAttack(void) const;						///< hit lately, with a known enemy that can shoot standing at home
 	Object *homeIntruder(Int *count, std::vector<AIVisibleEnemy> *army) const;	///< the enemy nearest the base center while the base is under attack
 	Object *baseSquatter(Int *count, std::vector<AIVisibleEnemy> *army) const;	///< the known enemy nearest the base center inside the base, hit or not, a building and a worker included

@@ -11792,10 +11792,26 @@ Bool AIPlayer::isOutOnOrders( const Object *obj ) const
 	return !isAtHome( obj->getPosition() );
 }
 
-/** Within the reach the home guard answers to, two base radii from the base center. */
+/** Within the reach the home guard answers to, two base radii from the base center, and nearer our base than
+	* any start this AI knows an enemy holds (homeIntruder reads his intruders the same way).  Two radii alone
+	* reached a turtle's walls: on the 128-cell bench a base of radius 385 had its home 770 out with his base
+	* about 800 away, so its army fighting at his door counted as standing at home, was collected as idle spare
+	* guards and sent again from the start of the road, and was never hunted on from there. */
 Bool AIPlayer::isAtHome( const Coord3D *pos ) const
 {
-	return sqr( pos->x - m_baseCenter.x ) + sqr( pos->y - m_baseCenter.y ) <= sqr( 2.0f * m_baseRadius );
+	return sqr( pos->x - m_baseCenter.x ) + sqr( pos->y - m_baseCenter.y ) <= sqr( 2.0f * m_baseRadius ) && !atEnemyDoor( pos );
+}
+
+Bool AIPlayer::atEnemyDoor( const Coord3D *pos ) const
+{
+	const Real distSqr = sqr( pos->x - m_baseCenter.x ) + sqr( pos->y - m_baseCenter.y );
+	for( Int s = 0; s < MAX_PLAYER_COUNT; ++s )
+	{
+		Coord3D start;
+		if( m_startOccupied[ s ] && startAt( s, &start ) && sqr( pos->x - start.x ) + sqr( pos->y - start.y ) < distSqr )
+			return TRUE;
+	}
+	return FALSE;
 }
 
 /** Something of ours was hit in the last thirty seconds and an enemy that can shoot, one this AI knows
@@ -15928,6 +15944,37 @@ void AIPlayer::sendWave( AIGroup *wave, const AsciiString &approach, Int pathSuf
 	else
 		wave->groupFollowWaypointPathAsTeam( way, CMD_FROM_AI );
 	sendWaveThroughTunnels( wave, &center, way );
+
+	/* And what already stands idle at the enemy's door goes in with it, from where it stands.  isAtHome counted
+		 those units as home until it stopped reading a turtle's walls as ours, and the spare guards walked them back
+		 down the road with the next wave; no longer home, nothing called them, and an Elo 4200 Air Force General that
+		 broke its walled-in enemy at minute 35 ran the 45 minutes out instead. */
+	const Waypoint *roadEnd = way;
+	for( Int i = 0; i < WAVE_PATH_MAX_POINTS && roadEnd->getNumLinks() > 0; ++i )
+		roadEnd = roadEnd->getLink( 0 );
+	AIGroup *front = NULL;
+	for( size_t o = 0; o < owned.size(); ++o )
+	{
+		Object *obj = owned[ o ];
+		if( obj->isEffectivelyDead() || obj->getAI() == NULL || obj->isContained() || obj->isKindOf( KINDOF_STRUCTURE ) ||
+				obj->isKindOf( KINDOF_IMMOBILE ) || obj->getGroup() == wave || !leavesToFinish( obj ) || isFallingBack( obj->getID() ) ||
+				isAtHome( obj->getPosition() ) || !atEnemyDoor( obj->getPosition() ) )
+			continue;
+		const StateID state = obj->getAI()->getCurrentStateID();
+		if( state != AI_IDLE && state != AI_GUARD && state != AI_GUARD_RETALIATE )
+			continue;
+		if( front == NULL )
+			front = TheAI->createGroup();
+		front->add( obj );
+	}
+	if( front != NULL && front->isEmpty() )
+		TheAI->destroyGroup( front );
+	else if( front != NULL )
+	{
+		DEBUG_LOG(("AI WAVE frame %d player %d sends %d idle units at the enemy's door in with it\n", TheGameLogic->getFrame(),
+			m_player->getPlayerIndex(), front->getCount()));
+		front->groupAttackMoveToPosition( roadEnd->getLocation(), NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+	}
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -15974,7 +16021,6 @@ void AIPlayer::sendIdleAttackTeams( void )
 		return;
 	const Int pathSuffix = enemy->getMpStartIndex() + 1;
 	const AsciiString center( "Center" );
-	const Real reachSqr = sqr( 2.0f * m_baseRadius );
 
 	for( Player::PlayerTeamList::const_iterator t = m_player->getPlayerTeams()->begin(); t != m_player->getPlayerTeams()->end(); ++t )
 	{
@@ -16007,7 +16053,7 @@ void AIPlayer::sendIdleAttackTeams( void )
 				++members;
 				const StateID state = obj->getAI()->getCurrentStateID();
 				const Bool idle = state == AI_IDLE || state == AI_GUARD || state == AI_GUARD_RETALIATE;
-				if( idle && sqr( obj->getPosition()->x - m_baseCenter.x ) + sqr( obj->getPosition()->y - m_baseCenter.y ) <= reachSqr )
+				if( idle && isAtHome( obj->getPosition() ) )
 					++waiting;
 			}
 			if( waiting == 0 || 2 * waiting < members )
@@ -16444,7 +16490,6 @@ void AIPlayer::sendIdleUnitsHunting( void )
 	const Bool finish = m_pressure == AIPRESSURE_FINISH;
 	const Bool guardsGo = finish &&
 		(TheGameLogic->getFrame() + computeUpdatePhase( m_player->getPlayerIndex(), WAVE_CHECK_RATE )) % GUARD_HUNT_RATE == 0;
-	const Real reachSqr = sqr( 2.0f * m_baseRadius );
 	Int hunters = 0;
 	Int guards = 0;
 	Int regrouped = 0;
@@ -16496,7 +16541,7 @@ void AIPlayer::sendIdleUnitsHunting( void )
 						!leavesToFinish( obj ) || isFallingBack( obj->getID() ) )
 					continue;
 				const StateID state = obj->getAI()->getCurrentStateID();
-				const Bool atHome = sqr( obj->getPosition()->x - m_baseCenter.x ) + sqr( obj->getPosition()->y - m_baseCenter.y ) <= reachSqr;
+				const Bool atHome = isAtHome( obj->getPosition() );
 				// an attack team's members at home are sendIdleAttackTeams' to call up together
 				if( attacks ? (state != AI_IDLE || atHome) : (state != AI_IDLE && state != AI_GUARD && state != AI_GUARD_RETALIATE) )
 					continue;
@@ -16520,8 +16565,10 @@ void AIPlayer::sendIdleUnitsHunting( void )
 							company += aiCombatPower( fighters[ f ] );
 					if( guarded > 0.0f && company < odds * guarded )
 					{
-						// a guard at home stays on guard; one out on the map comes home to join the next wave
-						if( attacks && !atHome )
+						// a guard at home stays on guard; one out on the map comes home to join the next wave.  One at the
+						// enemy's door holds there for the next wave instead: since isAtHome stopped counting it as home, the
+						// walk back sent 229 of an Elo 4200 Infantry General's units off the turtle's walls at minute 35
+						if( attacks && !atHome && !atEnemyDoor( obj->getPosition() ) )
 						{
 							obj->getAI()->aiMoveToPosition( &m_baseCenter, CMD_FROM_AI );
 							++regrouped;

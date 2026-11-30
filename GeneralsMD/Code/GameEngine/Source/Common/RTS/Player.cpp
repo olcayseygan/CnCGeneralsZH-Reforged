@@ -3356,10 +3356,11 @@ static void countExisting( Object *obj, void *userData )
 //=============================================================================
 /* One cap for everybody is the one thing this rule cannot be.  The USA Superweapon General fields
    three superweapons of his own and pays for them in weaker tanks, weaker infantry and a worse air
-   force, so a match that leaves every player one leaves him a third of an army and a match that
-   bans them leaves him no army at all.  Under Limit he keeps four of each and everybody else one;
-   under No he keeps one and nobody else may build any.  A mode this build does not know leaves the
-   game unrestricted rather than guessing at a number. */
+   force, so a match that leaves every player one leaves him a third of an army.  Under Limit he
+   keeps four of each and everybody else one.  Under No nobody builds any, him included: he used to
+   keep one, and a computer Superweapon General firing his Particle Cannon in a No Superweapons
+   match read to the host as the rule not working.  A host who picks No means none.  A mode this
+   build does not know leaves the game unrestricted rather than guessing at a number. */
 static const char theSuperweaponGeneralTemplate[] = "FactionAmericaSuperWeaponGeneral";
 
 Int SuperweaponBuildCap( Int restriction, const AsciiString &playerTemplateName, const AsciiString &buildingName )
@@ -3378,7 +3379,7 @@ Int SuperweaponBuildCap( Int restriction, const AsciiString &playerTemplateName,
     return SUPERWEAPONS_LIMIT_OTHERS;
 
   if ( restriction == SUPERWEAPONS_NONE )
-    return isSuperweaponGeneral ? SUPERWEAPONS_NONE_GENERAL : SUPERWEAPON_CAP_BANNED;
+    return SUPERWEAPON_CAP_BANNED;
 
   return SUPERWEAPON_CAP_UNLIMITED;
 }
@@ -3860,8 +3861,8 @@ Bool Player::canBuildMoreOfType( const ThingTemplate *whatToBuild, Int unitsPerO
     Int restriction = TheGameLogic ? (Int)TheGameLogic->getSuperweaponRestriction()
                                    : (Int)SUPERWEAPONS_ALLOW;
     // Rules 1, 3 and 10: under Pro Rules the Particle Cannon and the SCUD Storm are No Superweapons
-    // whatever the lobby picked, which leaves the Superweapon General his one cannon and nobody
-    // else anything.  The silo is rule 11's and keeps the lobby's pick.
+    // whatever the lobby picked, which leaves nobody anything, the Superweapon General included.
+    // The silo is rule 11's and keeps the lobby's pick.
     if ( proRules && !ProRulesExemptSuperweapon( whatToBuild->getName() ) )
       restriction = SUPERWEAPONS_NONE;
     const AsciiString templateName =

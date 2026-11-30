@@ -16730,7 +16730,7 @@ GUI:ProRules
 END
 
 TOOLTIP:ProRules
-"Турнірний список. Без Particle Cannon чи SCUD Storm, окрім однієї гармати Генерала суперзброї. Ракетна шахта Nuclear Missile будується, але не стріляє. Без Aurora, Tactical Nuke MiG, демо-байка, смертників, Neutron Shells чи Stealth Comanche, і без Carpet Bomb до рангу 3. Microwave Tank не може заморозити будівлю, що ще будується, ніхто не будує ближче 300 до ворожої будівлі, і ніхто не ставить більше двох Patriot, Gatling Cannon чи Stinger Site навколо однієї групи нафтових вишок."
+"Турнірний список. Без Particle Cannon чи SCUD Storm, навіть у Генерала суперзброї. Ракетна шахта Nuclear Missile будується, але не стріляє. Без Aurora, Tactical Nuke MiG, демо-байка, смертників, Neutron Shells чи Stealth Comanche, і без Carpet Bomb до рангу 3. Microwave Tank не може заморозити будівлю, що ще будується, ніхто не будує ближче 300 до ворожої будівлі, і ніхто не ставить більше двох Patriot, Gatling Cannon чи Stinger Site навколо однієї групи нафтових вишок."
 END
 
 TOOLTIP:GameSpeed

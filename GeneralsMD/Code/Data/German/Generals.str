@@ -14966,7 +14966,7 @@ GUI:ProRules
 END
 
 TOOLTIP:ProRules
-"Die Turnierliste. Keine Partikelkanone und kein SCUD Storm, außer der einen Kanone des Superwaffengenerals. Das Atomraketen-Silo wird gebaut, feuert aber nie. Kein Aurora, keine Tactical-Nuke-MiGs, kein Sprengmotorrad, keine Selbstmordbomben, Neutronengranaten oder Tarn-Comanche, und kein Flächenbombardement vor Rang 3. Ein Mikrowellenpanzer kann kein Gebäude einfrieren, das noch im Bau ist, niemand baut näher als 300 an einem feindlichen Gebäude, und niemand setzt mehr als zwei Patriots, Gatling-Kanonen oder Stinger-Stellungen um eine Ölbohrturm-Gruppe."
+"Die Turnierliste. Keine Partikelkanone und kein SCUD Storm, auch nicht für den Superwaffengeneral. Das Atomraketen-Silo wird gebaut, feuert aber nie. Kein Aurora, keine Tactical-Nuke-MiGs, kein Sprengmotorrad, keine Selbstmordbomben, Neutronengranaten oder Tarn-Comanche, und kein Flächenbombardement vor Rang 3. Ein Mikrowellenpanzer kann kein Gebäude einfrieren, das noch im Bau ist, niemand baut näher als 300 an einem feindlichen Gebäude, und niemand setzt mehr als zwei Patriots, Gatling-Kanonen oder Stinger-Stellungen um eine Ölbohrturm-Gruppe."
 END
 
 TOOLTIP:GameSpeed

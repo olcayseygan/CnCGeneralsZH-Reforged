@@ -16694,7 +16694,7 @@ GUI:SuperweaponsNone
 END
 
 TOOLTIP:Superweapons
-"Combien de superarmes un joueur peut avoir debout. Autoriser : autant qu'il peut en payer. Limiter : une, et quatre pour le Général superarme USA. Pas de superarmes : aucune, sauf pour le Général superarme, qui en garde une. Il fait exception parce que ses superarmes sont ce qu'il obtient en échange d'une armée plus faible. Sans superarmes, chacun, l'ordinateur aussi, peut encore bâtir un silo de missile nucléaire pour y acheter les améliorations de la Chine. Il n'a pas de missile, ni bouton de tir, ni compte à rebours, ni annonce."
+"Combien de superarmes un joueur peut avoir debout. Autoriser : autant qu'il peut en payer. Limiter : une, et quatre pour le Général superarme USA. Pas de superarmes : aucune, Général superarme compris. Sans superarmes, chacun, l'ordinateur aussi, peut encore bâtir un silo de missile nucléaire pour y acheter les améliorations de la Chine. Il n'a pas de missile, ni bouton de tir, ni compte à rebours, ni annonce."
 END
 
 GUI:DayNight
@@ -16770,7 +16770,7 @@ GUI:ProRules
 END
 
 TOOLTIP:ProRules
-"La liste des tournois. Pas de Canon à particules ni de Scuds multiples, sauf le canon unique du Général superarme. Le silo de Missile nucléaire se construit mais ne tire jamais. Pas de Bombardier Aurora, pas de Mig à charge nucléaire tactique, pas de Moto de combat piégée, pas de bombes humaines, d'Obus à neutrons ni de Comanche furtif, et pas de Tapis de bombes avant le grade 3. Un Char Micro-ondes ne peut pas paralyser un bâtiment en construction, personne ne construit à moins de 300 d'un bâtiment ennemi, et personne ne place plus de deux Patriot, Mitrailleuses Gattling ou Sites Stingers autour d'un même groupe de derricks."
+"La liste des tournois. Pas de Canon à particules ni de Scuds multiples, même pour le Général superarme. Le silo de Missile nucléaire se construit mais ne tire jamais. Pas de Bombardier Aurora, pas de Mig à charge nucléaire tactique, pas de Moto de combat piégée, pas de bombes humaines, d'Obus à neutrons ni de Comanche furtif, et pas de Tapis de bombes avant le grade 3. Un Char Micro-ondes ne peut pas paralyser un bâtiment en construction, personne ne construit à moins de 300 d'un bâtiment ennemi, et personne ne place plus de deux Patriot, Mitrailleuses Gattling ou Sites Stingers autour d'un même groupe de derricks."
 END
 
 TOOLTIP:GameSpeed

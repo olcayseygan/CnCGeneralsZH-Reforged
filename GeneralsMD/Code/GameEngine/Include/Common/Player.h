@@ -143,10 +143,10 @@ static const char *ScienceAvailabilityNames[] =
 // The lobby's superweapon rule reaches a building through here.  The host picks a mode - see the
 // SUPERWEAPONS_ constants in GameNetwork/GUIUtil.h - and this says what it leaves one player: no cap
 // at all, no superweapon at all, or a number of each type he may have standing.  It takes the
-// player template's name because the rule has one exception, the USA Superweapon General, and
-// because a name is what a test can hand it.  buildingName is the superweapon's own template: the
-// nuclear silo is the one No leaves standing, one per player, human or computer, for the upgrades
-// it sells.  Every superweapon shares the Superweapon link key, so a cap is on all of a player's
+// player template's name because Limit makes one exception, the USA Superweapon General, and
+// because a name is what a test can hand it; No makes none.  buildingName is the superweapon's own
+// template: the nuclear silo is the one No leaves standing, one per player, human or computer, for
+// the upgrades it sells.  Every superweapon shares the Superweapon link key, so a cap is on all of a player's
 // superweapons together, not on each type.
 //
 enum { SUPERWEAPON_CAP_BANNED = -1, SUPERWEAPON_CAP_UNLIMITED = 0 };

@@ -76,12 +76,11 @@ enum
 };
 
 // What each mode leaves a player, per superweapon type.  Allow leaves no cap at all, and under No
-// everybody but the Superweapon General is barred outright.
+// everybody is barred outright, the Superweapon General too.
 enum
 {
 	SUPERWEAPONS_LIMIT_GENERAL = 4,
-	SUPERWEAPONS_LIMIT_OTHERS  = 1,
-	SUPERWEAPONS_NONE_GENERAL  = 1
+	SUPERWEAPONS_LIMIT_OTHERS  = 1
 };
 
 void PopulateSuperweaponComboBox(GameWindow *comboBox, GameInfo *myGame, Bool hostMayEdit);

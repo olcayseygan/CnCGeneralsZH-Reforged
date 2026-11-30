@@ -16259,18 +16259,18 @@ void AIPlayer::sendSpareGuards( void )
 	sendWave( group, approach, pathSuffix, 0, spare, 0, "spare" );
 }
 
-/** AI HOME, for the batches: how much of the army stands at home and how much is out, at game minutes 15
-	* and 25.  Nothing reads it. */
+/** AI HOME, for the batches: how much of the army stands at home and how much is out, at game minutes 15,
+	* 25, 35 and 45.  Nothing reads it. */
 void AIPlayer::logHomeTally( void )
 {
 	if( !runsOwnAI() || !m_baseCenterSet )
 		return;
 	const UnsignedInt now = TheGameLogic->getFrame();
+	// and at 35 and 45, where a player found an Insane AI's base packed with idle units and the bank full
 	Int minute = 0;
-	if( now >= (UnsignedInt)( 15 * 60 * LOGICFRAMES_PER_GAME_SECOND ) && now < (UnsignedInt)( 15 * 60 * LOGICFRAMES_PER_GAME_SECOND + WAVE_CHECK_RATE ) )
-		minute = 15;
-	else if( now >= (UnsignedInt)( 25 * 60 * LOGICFRAMES_PER_GAME_SECOND ) && now < (UnsignedInt)( 25 * 60 * LOGICFRAMES_PER_GAME_SECOND + WAVE_CHECK_RATE ) )
-		minute = 25;
+	for( Int at = 15; at <= 45 && minute == 0; at += 10 )
+		if( now >= (UnsignedInt)( at * 60 * LOGICFRAMES_PER_GAME_SECOND ) && now < (UnsignedInt)( at * 60 * LOGICFRAMES_PER_GAME_SECOND + WAVE_CHECK_RATE ) )
+			minute = at;
 	if( minute == 0 )
 		return;
 	// and how many stand nearer the enemy's start than its own base: two base radii are half of a small map

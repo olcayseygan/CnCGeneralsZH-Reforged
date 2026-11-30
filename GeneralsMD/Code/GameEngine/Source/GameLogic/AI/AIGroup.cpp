@@ -2752,6 +2752,21 @@ void AIGroup::groupIdle(CommandSourceType cmdSource)
  */
 void AIGroup::groupFollowPath( const std::vector<Coord3D>* path, Object *ignoreObject, CommandSourceType cmdSource )
 {
+	// EA left this empty and nothing of theirs called it.  The fork's flank route (AIPlayer::sendWave) did from
+	// 2026-11-27, and every wave that went round the guns stood where it had gathered
+	if( path == NULL || path->empty() )
+		return;
+	std::list<Object *>::iterator i;
+	for( i = m_memberList.begin(); i != m_memberList.end(); ++i )
+	{
+		AIUpdateInterface *ai = (*i)->getAIUpdateInterface();
+		if( ai && !followsNexusInGroup( *i, this ) )
+		{
+			std::vector<Coord3D> copy( *path );		// aiFollowPath takes the vector it is given
+			ai->aiFollowPath( &copy, ignoreObject, cmdSource );
+		}
+	}
+	orderNexusFollowers( m_memberList, this );
 }
 
 /**

@@ -3726,6 +3726,26 @@ Bool ScenarioDrill_describeObjects( Int slot, Int maxObjects, std::string *membe
 								controlDozerOf( obj ) && controlBuilderIsIdle( obj, dozer ) ? "true" : "false", controlBuilderTask( obj, dozer ) );
 			out += piece;
 		}
+		// what a unit's micro reads: heading in radians, velocity in world units a logic frame
+		const PhysicsBehavior *physics = obj->getPhysics();
+		const Coord3D *velocity = physics ? physics->getVelocity() : NULL;
+		snprintf( piece, sizeof( piece ), ",\"facing\":%.3f,\"vx\":%.3f,\"vy\":%.3f", obj->getOrientation(),
+							velocity ? velocity->x : 0.0f, velocity ? velocity->y : 0.0f );
+		out += piece;
+		const Weapon *weapon = obj->getCurrentWeapon();
+		if (weapon)
+		{
+			// a peek, so asking does not refresh the weapon's cached status the way a logic caller would
+			Weapon::StatusPeek peek;
+			snprintf( piece, sizeof( piece ), ",\"ready\":%d", (Int)(100.0f * weapon->getPercentReadyToFire() + 0.5f) );
+			out += piece;
+		}
+		if (ai)
+		{
+			const Object *victim = ai->getCurrentVictim();
+			snprintf( piece, sizeof( piece ), ",\"victim\":%d,\"moving\":%d", victim ? (Int)victim->getID() : 0, ai->isMoving() ? 1 : 0 );
+			out += piece;
+		}
 		// a supply pile or dock: what is left in it, so a spent one shows while the object stays
 		const SupplyWarehouseDockUpdate *pile = (const SupplyWarehouseDockUpdate *)obj->findUpdateModule( warehouseKey );
 		if (pile)

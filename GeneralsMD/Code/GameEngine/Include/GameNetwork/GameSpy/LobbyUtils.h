@@ -172,6 +172,10 @@ void LobbyMenuKey( GameWindow *key, Bool primary );
 void LobbyMenuEntry( GameWindow *entry, Int px1080, Color text );
 /// a chat log on a faint lift, no edge, its lines at px1080
 void LobbyMenuChat( GameWindow *list, Int px1080 );
+/** An online chat log that draws its rows as it did, then each visible line's sender's zerohour.gg badges
+	 in the room GameSpyInfo::addChat leaves at the line's start (leading spaces, only for a sender who has
+	 badges).  Call after the list's colours, font and draw are set (LobbyMenuChat).  Client drawing only. */
+void LobbyChatBadges( GameWindow *list );
 /// the text cache's 32 slots for a box drawn over a list screen (Host Game, Join Game, Direct Connect)
 enum { LOBBY_TEXT_BOX = 256 };
 /** A box of the message box's pattern on its screen rectangle: UIStyle::boxShell with title, the question after

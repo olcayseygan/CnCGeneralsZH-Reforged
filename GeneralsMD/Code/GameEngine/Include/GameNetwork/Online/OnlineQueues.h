@@ -242,10 +242,25 @@ struct OnlinePlayerInfo
 	Real aiRating;						///< the Bot ELO, the rating against the AI (aiElo, or an older server's aiRating mapped onto Elo)
 	Int aiGames;
 	Int aiWins;
+	AsciiString badges;				///< the zerohour.gg badges, "s3 h t" (OnlineParseBadges), empty for none
 	UnsignedInt serial;				///< moves on whenever this player's numbers change: redraw on it, not on everyone's
 
 	OnlinePlayerInfo();
 };
+
+/* The badges a player shows on zerohour.gg, read from the server's "s3 h t": a supporter grade 1-6 (0 for
+	 none), Bug Hunter, Special Thanks.  Client drawing only: never in game logic, a replay or the CRC.  A token
+	 this build does not know is skipped. */
+struct OnlineBadges
+{
+	Int supporter;
+	Bool hunter;
+	Bool thanks;
+	Int count( void ) const { return ( supporter > 0 ? 1 : 0 ) + ( hunter ? 1 : 0 ) + ( thanks ? 1 : 0 ); }
+	OnlineBadges() : supporter( 0 ), hunter( FALSE ), thanks( FALSE ) {}
+};
+OnlineBadges OnlineParseBadges( const AsciiString &badges );
+OnlineBadges OnlineBadgesOf( const AsciiString &nick );		///< the nick's card's badges, none while offline or unheard
 Bool OnlineGetPlayerInfo( const AsciiString &nick, OnlinePlayerInfo &out );		///< FALSE: nothing heard about the nick (any case)
 void OnlineRequestStats( const AsciiString &nick );		///< stats{nick}; the answer lands in OnlineGetPlayerInfo
 UnsignedInt OnlinePlayerInfoSerial( void );						///< moves on whenever a player's numbers change

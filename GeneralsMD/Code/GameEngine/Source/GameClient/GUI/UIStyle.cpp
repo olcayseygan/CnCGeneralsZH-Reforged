@@ -956,6 +956,47 @@ const Image *pingImage( Int ms )
 	return TheMappedImageCollection->findImageByName( ms < good ? "Ping03" : ( ms < bad ? "Ping02" : "Ping01" ) );
 }
 
+/// a nick's badge icons in the site's order, from ReforgedBadges.ini; how many went into out
+static Int badgeImages( const AsciiString &nick, const Image *out[ 3 ] )
+{
+	const OnlineBadges b = OnlineBadgesOf( nick );
+	Int n = 0;
+	if( b.count() == 0 || TheMappedImageCollection == NULL )
+		return 0;
+	if( b.supporter > 0 )
+	{
+		AsciiString name;
+		name.format( "ReforgedBadgeSupporter%d", b.supporter );
+		out[ n ] = TheMappedImageCollection->findImageByName( name );
+		n += out[ n ] ? 1 : 0;
+	}
+	if( b.hunter && ( out[ n ] = TheMappedImageCollection->findImageByName( "ReforgedBadgeHunter" ) ) != NULL )
+		n++;
+	if( b.thanks && ( out[ n ] = TheMappedImageCollection->findImageByName( "ReforgedBadgeThanks" ) ) != NULL )
+		n++;
+	return n;
+}
+
+Int badgesWidth( const AsciiString &nick, Int size )
+{
+	const Image *icons[ 3 ];
+	const Int n = badgeImages( nick, icons );
+	return n > 0 ? n * size + ( n - 1 ) * ( size / 5 ) : 0;
+}
+
+Int drawBadges( const AsciiString &nick, Int x, Int middle, Int size )
+{
+	const Image *icons[ 3 ];
+	const Int n = badgeImages( nick, icons );
+	const Int top = middle - size / 2;
+	for( Int i = 0; i < n; i++ )
+	{
+		const Int left = x + i * ( size + size / 5 );
+		TheDisplay->drawImage( icons[ i ], left, top, left + size, top + size );
+	}
+	return n > 0 ? n * size + ( n - 1 ) * ( size / 5 ) : 0;
+}
+
 /// the server's own words, which the site may write in UTF-8 (a city with an umlaut)
 static UnicodeString fromUtf8( const AsciiString &bytes )
 {

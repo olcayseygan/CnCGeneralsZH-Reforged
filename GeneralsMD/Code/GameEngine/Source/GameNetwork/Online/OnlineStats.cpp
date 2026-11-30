@@ -327,7 +327,31 @@ Bool OnlineGetPlayerInfo( const AsciiString &nick, OnlinePlayerInfo &out )
 	out.aiRating = (Real)c.aiRating;
 	out.aiGames = (Int)c.aiGames;
 	out.aiWins = (Int)c.aiWins;
+	out.badges = c.badges.c_str();
 	return TRUE;
+}
+
+OnlineBadges OnlineParseBadges( const AsciiString &badges )
+{
+	OnlineBadges out;
+	AsciiString rest = badges, token;
+	while (rest.nextToken( &token, " " ))
+	{
+		const char *t = token.str();
+		if (t[ 0 ] == 's' && t[ 1 ] >= '1' && t[ 1 ] <= '6' && t[ 2 ] == 0)
+			out.supporter = t[ 1 ] - '0';
+		else if (token == "h")
+			out.hunter = TRUE;
+		else if (token == "t")
+			out.thanks = TRUE;
+	}
+	return out;
+}
+
+OnlineBadges OnlineBadgesOf( const AsciiString &nick )
+{
+	OnlinePlayerInfo info;
+	return OnlineIsEnabled() && nick.isNotEmpty() && OnlineGetPlayerInfo( nick, info ) ? OnlineParseBadges( info.badges ) : OnlineBadges();
 }
 
 void OnlineRequestStats( const AsciiString &nick )

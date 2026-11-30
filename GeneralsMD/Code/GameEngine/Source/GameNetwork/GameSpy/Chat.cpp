@@ -31,8 +31,12 @@
 
 #include "Common/AudioEventRTS.h"
 #include "Common/INI.h"
+#include "GameClient/DisplayString.h"
+#include "GameClient/DisplayStringManager.h"
+#include "GameClient/GameFont.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GadgetListBox.h"
+#include "GameClient/UIStyle.h"
 #include "GameClient/LanguageFilter.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameNetwork/GameSpy/PeerDefsImplementation.h"
@@ -316,6 +320,32 @@ void GameSpyInfo::addChat( PlayerInfo p, UnicodeString msg, Bool isPublic, Bool 
 	else
 	{
 		fullMsg.format( u"[%ls] %ls", name.str(), msg.str() );
+	}
+
+	/* Room for the sender's zerohour.gg badges before his name, which the chat log draws over it
+		 (LobbyChatBadges): spaces in the list's font as wide as the icons and a gap.  Only a sender with
+		 badges gets them, and never a line that goes to the match's message area. */
+	const Bool inMatch = TheGameSpyGame && TheGameSpyGame->isInGame() && TheGameSpyGame->isGameInProgress();
+	GameFont *font = win ? win->winGetFont() : NULL;
+	// LobbyUtils' chatBadgeSize: a row's words high at most, 18 at 1080
+	const Int badgeSize = font ? min( UIStyle::tallPx( 18.0f ), font->height ) : 0;
+	const Int badges = !inMatch && badgeSize > 0 ? UIStyle::badgesWidth( p.m_name, badgeSize ) : 0;
+	if (badges > 0)
+	{
+		DisplayString *space = TheDisplayStringManager->newDisplayString();
+		space->setFont( font );
+		space->setText( UnicodeString( u" " ) );
+		const Int spaceWidth = space->getWidth();
+		TheDisplayStringManager->freeDisplayString( space );
+		if (spaceWidth > 0)
+		{
+			const Int room = badges + max( 2, badgeSize / 3 );
+			UnicodeString line;
+			for (Int width = 0; width < room; width += spaceWidth)
+				line.concat( (WideChar)' ' );
+			line.concat( fullMsg );
+			fullMsg = line;
+		}
 	}
 
 	Int index = addText(fullMsg, GameSpyColor[style], win);

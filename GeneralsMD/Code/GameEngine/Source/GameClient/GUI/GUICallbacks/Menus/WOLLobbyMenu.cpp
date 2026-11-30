@@ -587,6 +587,22 @@ const Image* LookupSmallRankImage(Int side, Int rankPoints)
 	return img;
 }
 
+/// a player's zerohour.gg badges in his row: icons this square, this far after the nick
+static Int playerBadgeSize( void )
+{
+	return UIStyle::tallPx( 18.0f );
+}
+static Int playerBadgeGap( void )
+{
+	return UIStyle::tallPx( 6.0f );
+}
+/// the width the badges take after a nick, the gap included; 0 for none
+static Int playerBadgesRoom( const AsciiString &nick )
+{
+	const Int width = UIStyle::badgesWidth( nick, playerBadgeSize() );
+	return width > 0 ? width + playerBadgeGap() : 0;
+}
+
 static Int insertPlayerInListbox(const PlayerInfo& info, Color color)
 {
 	UnicodeString uStr;
@@ -599,7 +615,9 @@ static Int insertPlayerInListbox(const PlayerInfo& info, Color color)
 	const Int pad = 2 * UIStyle::tallPx( LOBBY_PAD );
 	OnlinePlayerInfo card;
 	const Bool known = OnlineIsEnabled() && OnlineGetPlayerInfo(info.m_name, card);
-	Int index = GadgetListBoxAddEntryText(list, UIStyle::fitName(uStr, list->winGetFont(), GadgetListBoxGetColumnWidth(list, PLAYER_NICK) - pad),
+	// the nick leaves its column room for the badges drawPlayerRow puts after it
+	const Int badges = playerBadgesRoom( info.m_name );
+	Int index = GadgetListBoxAddEntryText(list, UIStyle::fitName(uStr, list->winGetFont(), max( 1, GadgetListBoxGetColumnWidth(list, PLAYER_NICK) - pad - badges )),
 		color, -1, PLAYER_NICK);
 	GadgetListBoxAddEntryText(list, uStr, color, index, PLAYER_KEY);
 
@@ -616,10 +634,45 @@ static Int insertPlayerInListbox(const PlayerInfo& info, Color color)
 	return index;
 }
 
+/** A row's badges right after its nick's words, inside the nick's column: the words start LOBBY_PAD in from
+	 the column's left edge, as LobbyDrawCell puts them, and insertPlayerInListbox cut them to leave the room. */
+static void drawPlayerBadges( GameWindow *list, Int row, const IRegion2D &rect, const IRegion2D &clip )
+{
+	ListboxData *data = list ? (ListboxData *)list->winGetUserData() : NULL;
+	if (!data || row < 0 || row >= data->endPos || !data->listData[row].cell)
+		return;
+	const ListEntryCell &cell = data->listData[row].cell[PLAYER_NICK];
+	if (cell.cellType != LISTBOX_TEXT || cell.data == NULL)
+		return;
+	const AsciiString nick = nickInRow( list, row );
+	if (UIStyle::badgesWidth( nick, playerBadgeSize() ) <= 0)
+		return;
+
+	Int left, width;
+	LobbyColumnSpan( list, rect.lo.x, PLAYER_NICK, left, width );
+	IRegion2D box;
+	box.lo.x = max( left, clip.lo.x );
+	box.hi.x = min( left + width, clip.hi.x );
+	box.lo.y = max( rect.lo.y, clip.lo.y );
+	box.hi.y = min( rect.hi.y, clip.hi.y );
+	if (box.hi.x <= box.lo.x || box.hi.y <= box.lo.y)
+		return;
+
+	DisplayString *words = (DisplayString *)cell.data;
+	if (words->getFont() != list->winGetFont())
+		words->setFont( list->winGetFont() );
+	const Int x = left + UIStyle::tallPx( LOBBY_PAD ) + words->getWidth() + playerBadgeGap();
+	TheDisplay->setClipRegion( &box );
+	UIStyle::drawBadges( nick, x, ( rect.lo.y + rect.hi.y ) / 2, playerBadgeSize() );
+	IRegion2D inside = clip;
+	TheDisplay->setClipRegion( &inside );
+}
+
 /// a player's row: nick, tier and rating, the light at the middle of its column
 static void drawPlayerRow( GameWindow *list, Int row, const IRegion2D &rect, const IRegion2D &clip )
 {
 	LobbyDrawCell( list, row, PLAYER_NICK, rect, clip, LOBBY_ALIGN_LEFT );
+	drawPlayerBadges( list, row, rect, clip );
 	LobbyDrawCell( list, row, PLAYER_TIER, rect, clip, LOBBY_ALIGN_LEFT );
 	LobbyDrawCell( list, row, PLAYER_RATING, rect, clip, LOBBY_ALIGN_RIGHT );
 	LobbyDrawCell( list, row, PLAYER_LIGHT, rect, clip, LOBBY_ALIGN_CENTER );
@@ -1093,6 +1146,7 @@ static void initLobbyLook( void )
 		listboxLobbyPlayers->winSetDrawFunc( drawPlayerList );
 	}
 	LobbyMenuChat( listboxLobbyChat, UIStyle::MENU_TEXT_LABEL + 2 );
+	LobbyChatBadges( listboxLobbyChat );
 	LobbyMenuEntry( textEntryChat, UIStyle::MENU_TEXT_BODY, UIStyle::INK );
 	LobbyMenuKey( buttonBack, FALSE );
 	LobbyMenuKey( buttonEmote, FALSE );

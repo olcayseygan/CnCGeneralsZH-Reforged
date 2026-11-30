@@ -190,6 +190,7 @@ struct GraphPlayer
 	Player *player;			///< read while the screen is set up only
 	Int slot;						///< the lobby seat, -1 outside a lobby match
 	UnicodeString name;	///< numbered where two seats share one: "Hard AI (2)"
+	AsciiString nick;		///< the online nick his seat carried, for his zerohour.gg badges; empty for a computer or a replay
 	UnicodeString side;
 	const Image *icon;
 	const Image *portrait;	///< the army's Command Center, the card's picture
@@ -201,6 +202,15 @@ struct GraphPlayer
 	UnsignedInt fell;		///< the frame he was eliminated on, SCORE_STILL_STANDING if never
 	Int team;						///< his team in s_order
 	Int stats[ COL_COUNT ];
+};
+
+/// a player's zerohour.gg badges after his name (UIStyle::drawBadges), in the panel's pixels: client drawing alone
+struct GraphBadges
+{
+	AsciiString nick;
+	Int x;
+	Int middle;
+	Int size;
 };
 
 /// words on the panel; tracked capitals keep their words and are drawn letter by letter
@@ -355,6 +365,7 @@ static Bool s_campaign = FALSE;
 static Bool s_apocalypse = FALSE;		///< an Apocalypse match: no winner, every verdict a time held
 static Bool s_watching = FALSE;			///< a replay, an observer or nobody at this machine
 static std::vector< GraphText > s_texts;
+static std::vector< GraphBadges > s_badges;
 static std::vector< GraphMark > s_marks;
 static std::vector< GraphLine > s_lines;
 static std::vector< GraphBand > s_bands;
@@ -647,6 +658,35 @@ static void putImage( const Image *image, Real x0, Real y0, Real x1, Real y1 )
 	s_marks.push_back( mark );
 }
 
+/// the gap between a name and the badges after it, in the panel's pixels
+static Int badgeGap( void )
+{
+	return max( ll( 6.0f ), 2 );
+}
+
+/** The room a player's zerohour.gg badges take after his name in font when the name has room pixels, the
+	* gap before them included: 0 for none (offline, a computer, a replay), and 0 when they would leave the
+	* name less than half its room. */
+static Int badgeRoom( const GraphPlayer &player, GameFont *font, Int room )
+{
+	if( player.nick.isEmpty() || font == NULL )
+		return 0;
+	const Int width = UIStyle::badgesWidth( player.nick, font->height );
+	const Int needs = width > 0 ? width + badgeGap() : 0;
+	return needs > 0 && room - needs >= room / 2 ? needs : 0;
+}
+
+/// the badges after a name whose right end is at x, their middle at middle, as high as font's letters, in the panel's pixels
+static void addBadges( const GraphPlayer &player, GameFont *font, Int x, Int middle )
+{
+	GraphBadges badges;
+	badges.nick = player.nick;
+	badges.x = x + badgeGap();
+	badges.middle = middle;
+	badges.size = font->height;
+	s_badges.push_back( badges );
+}
+
 /// the sorted column's caret: a small down triangle, its right at right, in the panel's pixels
 static void addCaret( Int right, Int middle )
 {
@@ -867,6 +907,7 @@ static void clearContent( void )
 	for( size_t each = 0; each < s_texts.size(); each++ )
 		freeText( s_texts[ each ].text );
 	s_texts.clear();
+	s_badges.clear();
 	for( size_t each = 0; each < s_marks.size(); each++ )
 	{
 		freeText( s_marks[ each ].label );
@@ -1807,8 +1848,12 @@ static void cardRow( const GraphPlayer &player, Int row, Real x0, Real y0, Real 
 		right -= bw( putText( peak, s_fSub, right, ny + 19.0f, UIStyle::MUTED, 2 ) ) + 12.0f;
 		right -= bw( putTracked( UIStyle::capitals( fetchText( "GUI:HudStatArmy" ) ), s_fCaps, right, ny + 20.0f, UIStyle::MUTED, 1.2f, 2 ) ) + 16.0f;
 	}
-	const Int nameWidth = putText( fittedText( player.name, nameFont, ll( min( 320.0f, right - tx ) ) ), nameFont, tx, ny + 17.0f, nameInk( player ) );
-	const Real sideLeft = tx + bw( nameWidth ) + 12.0f;
+	const Int nameRoom = ll( min( 320.0f, right - tx ) );
+	const Int badges = badgeRoom( player, nameFont, nameRoom );
+	const Int nameWidth = putText( fittedText( player.name, nameFont, nameRoom - badges ), nameFont, tx, ny + 17.0f, nameInk( player ) );
+	if( badges > 0 )
+		addBadges( player, nameFont, lx( tx ) + nameWidth, ly( ny + 17.0f ) );
+	const Real sideLeft = tx + bw( nameWidth + badges ) + 12.0f;
 	if( right - sideLeft > 40.0f )
 		putText( fittedLabel( player.disconnected ? fetchText( "GUI:SummaryDisconnected" ) : player.side, s_fSub, ll( right - sideLeft ) ),
 			s_fSub, sideLeft, ny + 19.0f, UIStyle::MUTED );
@@ -1845,7 +1890,11 @@ static void lineRow( const GraphPlayer &player, Int row, Real x0, Real y0, Real 
 	playerStripe( x0 + lead + 8.0f, y0 + 7.0f, x0 + lead + 12.0f, y1 - 7.0f, player.color );
 	const Real ax = x0 + 150.0f + lead * 0.5f;
 	const Real nameLeft = x0 + lead + 22.0f;
-	putText( fittedText( player.name, s_fBody, ll( ax - 8.0f - nameLeft ) ), s_fBody, nameLeft, middle, nameInk( player ) );
+	const Int nameRoom = ll( ax - 8.0f - nameLeft );
+	const Int badges = badgeRoom( player, s_fBody, nameRoom );
+	const Int nameWidth = putText( fittedText( player.name, s_fBody, nameRoom - badges ), s_fBody, nameLeft, middle, nameInk( player ) );
+	if( badges > 0 )
+		addBadges( player, s_fBody, lx( nameLeft ) + nameWidth, ly( middle ) );
 	const Real sideRoom = cols.left[ COL_SCORE ] - 6.0f - ax;
 	if( sideRoom > 20.0f )
 	{
@@ -2283,8 +2332,12 @@ static void layoutLegend( Int chart )
 			const Int topLine = twoLines ? middle - s_fBody->height / 2 - 2 : middle;
 			const Int valueWidth = addText( UIStyle::grouped( values[ last ] ), s_fBody, r1 - pad, topLine, hidden ? UIStyle::MUTED : UIStyle::INK, 2 );
 			const Int textLeft = r0 + pad * 2 + ll( 4.0f );
-			addText( fittedText( player.name, s_fBody, r1 - pad * 3 - valueWidth - textLeft ), s_fBody, textLeft, topLine,
+			const Int nameRoom = r1 - pad * 3 - valueWidth - textLeft;
+			const Int badges = badgeRoom( player, s_fBody, nameRoom );
+			const Int nameWidth = addText( fittedText( player.name, s_fBody, nameRoom - badges ), s_fBody, textLeft, topLine,
 				hidden ? UIStyle::MUTED : nameInk( player ) );
+			if( badges > 0 )
+				addBadges( player, s_fBody, textLeft + nameWidth, topLine );
 			if( twoLines )
 			{
 				UnicodeString peakText;
@@ -2529,7 +2582,10 @@ static void layoutBuildWing( const std::vector< const GraphPlayer * > &players, 
 		const Bool tall = cardHeight >= ll( 140.0f );
 		const Bool twoLines = cardHeight >= s_fBody->height + s_fSmall->height + ll( 6.0f );
 		const Int nameMiddle = tall ? y + ll( 22.0f ) : twoLines ? middle - s_fSmall->height / 2 - 1 : middle;
-		addText( fittedText( player.name, s_fBody, nameRoom ), s_fBody, nameLeft, nameMiddle, nameInk( player ) );
+		const Int badges = badgeRoom( player, s_fBody, nameRoom );
+		const Int nameWidth = addText( fittedText( player.name, s_fBody, nameRoom - badges ), s_fBody, nameLeft, nameMiddle, nameInk( player ) );
+		if( badges > 0 )
+			addBadges( player, s_fBody, nameLeft + nameWidth, nameMiddle );
 		if( twoLines )
 			addText( fittedLabel( player.side, s_fSmall, nameRoom ), s_fSmall, nameLeft, nameMiddle + s_fBody->height / 2 + s_fSmall->height / 2 + 2,
 				UIStyle::MUTED );
@@ -2980,6 +3036,8 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 		else
 			UIStyle::drawTracked( text.words, text.font, ox + text.x, oy + text.y, text.color, text.tracking );
 	}
+	for( size_t each = 0; each < s_badges.size(); each++ )
+		UIStyle::drawBadges( s_badges[ each ].nick, ox + s_badges[ each ].x, oy + s_badges[ each ].middle, s_badges[ each ].size );
 
 	if( hovered >= 0 )
 	{
@@ -3133,6 +3191,9 @@ void ScoreScreenGraphsAddPlayer( Player *player, const UnicodeString &name, Colo
 	entry.winner = s_campaign ? TheCampaignManager->isVictorious() : TheVictoryConditions->hasAchievedVictory( player );
 	const GameSlot *slot = entry.slot >= 0 ? TheGameInfo->getConstSlot( entry.slot ) : NULL;
 	entry.disconnected = slot && slot->disconnected();
+	// the nick the room knew him by, which the online session's cards hold his badges under; a replay shows none
+	if( slot && slot->isHuman() && !TheGameLogic->isInReplayGame() )
+		entry.nick.translate( slot->getName() );
 	entry.local = player == local && !TheGameLogic->isInReplayGame() && !player->isPlayerObserver();
 	const UnsignedInt fell = s_history.getDefeatFrame( entry.index );
 	entry.fell = fell > 0 ? fell : SCORE_STILL_STANDING;

@@ -1083,6 +1083,189 @@ void LobbyMenuChat( GameWindow *list, Int px1080 )
 	GadgetListBoxSetFont( list, UIStyle::menuFont( px1080 ) );
 }
 
+/* The chat logs that draw badges, each with the draw it had before (LobbyMenuChat's W3D listbox draw).
+	 A window freed and another made at its address takes the slot over when it is set up. */
+enum { CHAT_BADGE_LISTS = 8 };
+static GameWindow *s_badgeList[ CHAT_BADGE_LISTS ];
+static GameWinDrawFunc s_badgeListDraw[ CHAT_BADGE_LISTS ];
+static Int s_badgeListNext = 0;
+
+/// the badges' square in a chat line: a row's words high at most, 18 at 1080.  GameSpyInfo::addChat sizes
+/// the line's room by the same rule
+static Int chatBadgeSize( GameFont *font )
+{
+	return font ? min( UIStyle::tallPx( 18.0f ), font->height ) : 0;
+}
+
+/// TRUE when text holds words from at
+static Bool chatTextAt( const UnicodeString &text, Int at, const UnicodeString &words )
+{
+	const Int length = words.getLength();
+	if (length == 0 || at + length > text.getLength())
+		return FALSE;
+	for (Int i = 0; i < length; ++i)
+	{
+		if (text.getCharAt( at + i ) != words.getCharAt( i ))
+			return FALSE;
+	}
+	return TRUE;
+}
+
+/** Who said a chat line, start being its first character past the badges' room.  addChat writes "[Nick] words",
+	 or "Nick words" for an emote, and keeps the sender's profile ID as the row's data: the player of that ID
+	 when the line starts with his nick, else the nick read off the line itself (a player who has left the
+	 room since, or a staging room's), up to the first "] " (a clan tag's brackets stay in the nick) or, for
+	 an emote, the first space. */
+static AsciiString chatLineNick( GameWindow *list, Int row, const UnicodeString &text, Int start )
+{
+	const Int length = text.getLength();
+	const Bool bracket = start < length && text.getCharAt( start ) == (WideChar)'[';
+	const Int id = (Int)(intptr_t)GadgetListBoxGetItemData( list, row );
+	PlayerInfoMap *players = TheGameSpyInfo && id > 0 ? TheGameSpyInfo->getPlayerInfoMap() : NULL;
+	if (players)
+	{
+		for (PlayerInfoMap::iterator it = players->begin(); it != players->end(); ++it)
+		{
+			if (it->second.m_profileID != id)
+				continue;
+			UnicodeString name;
+			name.translate( it->second.m_name );
+			UnicodeString said;
+			if (bracket)
+				said.format( u"[%ls]", name.str() );
+			else
+				said = name;
+			if (chatTextAt( text, start, said ))
+				return it->second.m_name;
+			break;
+		}
+	}
+
+	UnicodeString nick;
+	if (bracket)
+	{
+		Int end = start + 1;
+		while (end + 1 < length && !( text.getCharAt( end ) == (WideChar)']' && text.getCharAt( end + 1 ) == (WideChar)' ' ))
+			++end;
+		if (end + 1 < length)
+		{
+			for (Int i = start + 1; i < end; ++i)
+				nick.concat( text.getCharAt( i ) );
+		}
+	}
+	if (nick.isEmpty())
+	{
+		for (Int i = start; i < length && text.getCharAt( i ) != (WideChar)' '; ++i)
+			nick.concat( text.getCharAt( i ) );
+	}
+	AsciiString ascii;
+	ascii.translate( nick );
+	return ascii;
+}
+
+/* The list's own draw, then the badges.  Rows where W3DListBox's drawListBoxText puts them: four pixels under
+	 the box's top (under the title's line when the list has a title), scrolled by displayPos, a pixel between
+	 two rows, the words TEXT_X_OFFSET in from the left edge, the box's inside as the clip.  A line has badges
+	 only when it starts with a space, the room addChat left; they are drawn only when they fit that room (a
+	 sender whose card gained a badge after his line keeps it plain). */
+static void drawChatBadges( GameWindow *list, WinInstanceData *instData )
+{
+	GameWinDrawFunc own = NULL;
+	for (Int each = 0; each < CHAT_BADGE_LISTS; ++each)
+	{
+		if (s_badgeList[ each ] == list)
+			own = s_badgeListDraw[ each ];
+	}
+	if (own == NULL)
+		own = TheWindowManager->getListBoxDrawFunc();
+	if (own)
+		own( list, instData );
+
+	ListboxData *data = list ? (ListboxData *)list->winGetUserData() : NULL;
+	GameFont *font = list ? list->winGetFont() : NULL;
+	const Int size = chatBadgeSize( font );
+	if (!data || !data->listData || size <= 0)
+		return;
+
+	Int x, y, width, height;
+	list->winGetScreenPosition( &x, &y );
+	list->winGetSize( &width, &height );
+	DisplayString *title = instData ? instData->getTextDisplayString() : NULL;
+	if (title && title->getTextLength())
+	{
+		const Int titleHeight = TheWindowManager->winFontHeight( instData->getFont() ) + 1;
+		y += titleHeight;
+		height -= titleHeight;
+	}
+	if (data->slider && !data->slider->winIsHidden())
+	{
+		Int sliderWidth, sliderHeight;
+		data->slider->winGetSize( &sliderWidth, &sliderHeight );
+		width -= sliderWidth + 3;
+	}
+	y += 4;
+	height -= 4;
+	IRegion2D clip;
+	clip.lo.x = x + 1;
+	clip.lo.y = y - 3;
+	clip.hi.x = x + width - 1;
+	clip.hi.y = y + height - 1;
+
+	Int drawY = y - data->displayPos;
+	for (Int row = 0; row < data->endPos; ++row)
+	{
+		if (row > 0 && data->listData[ row - 1 ].listHeight > data->displayPos + data->displayHeight)
+			break;
+		const Int lineHeight = data->listData[ row ].height + 1;
+		const Int top = drawY;
+		drawY += lineHeight;
+		if (data->listData[ row ].listHeight < data->displayPos || !data->listData[ row ].cell)
+			continue;
+		const ListEntryCell &cell = data->listData[ row ].cell[ 0 ];
+		if (cell.cellType != LISTBOX_TEXT || cell.data == NULL)
+			continue;
+		DisplayString *words = (DisplayString *)cell.data;
+		const UnicodeString text = words->getText();
+		Int spaces = 0;
+		while (spaces < text.getLength() && text.getCharAt( spaces ) == (WideChar)' ')
+			++spaces;
+		if (spaces == 0 || spaces == text.getLength())
+			continue;
+		if (words->getFont() != font)
+			words->setFont( font );
+		const AsciiString nick = chatLineNick( list, row, text, spaces );
+		const Int badges = UIStyle::badgesWidth( nick, size );
+		if (badges <= 0 || badges > words->getWidth( spaces ))
+			continue;
+		TheDisplay->setClipRegion( &clip );
+		UIStyle::drawBadges( nick, x + TEXT_X_OFFSET, top + font->height / 2, size );
+	}
+	TheDisplay->enableClipping( FALSE );
+}
+
+void LobbyChatBadges( GameWindow *list )
+{
+	if (list == NULL)
+		return;
+	GameWinDrawFunc own = list->winGetDrawFunc();
+	if (own == drawChatBadges)
+		return;
+	Int slot = -1;
+	for (Int each = 0; each < CHAT_BADGE_LISTS && slot < 0; ++each)
+	{
+		if (s_badgeList[ each ] == list)
+			slot = each;
+	}
+	if (slot < 0)
+	{
+		slot = s_badgeListNext;
+		s_badgeListNext = ( s_badgeListNext + 1 ) % CHAT_BADGE_LISTS;
+	}
+	s_badgeList[ slot ] = list;
+	s_badgeListDraw[ slot ] = own;
+	list->winSetDrawFunc( drawChatBadges );
+}
+
 /// an online row: the staging room behind it as LobbyDrawGameRow wants it
 static void drawGameRow( GameWindow *list, Int row, const IRegion2D &rect, const IRegion2D &clip )
 {

@@ -13740,6 +13740,7 @@ struct ConsoleSeat
 	Int power;									///< 0 enough, 1 short, 2 none
 	Int seat;										///< the lobby seat's number, 1 up: the roster's #
 	UnicodeString label;				///< the name, with the seat's number after it when another seat shares it
+	AsciiString nick;						///< the online nick the room knew him by, for his badges; empty for a computer or a replay
 };
 
 struct ConsoleHit
@@ -14055,6 +14056,51 @@ static Int obsSeatNumber( const Player *player )
 	return player->getPlayerIndex() + 1;
 }
 
+/// the nick a human's lobby seat carries, which the online session's cards know him by; empty for a computer,
+/// outside a lobby and in a replay.  For his zerohour.gg badges, drawn and never read by the logic
+static AsciiString obsSeatNick( const Player *player )
+{
+	AsciiString nick;
+	if( TheGameInfo == NULL || TheGameLogic->isInReplayGame() )
+		return nick;
+	for( Int slot = 0; slot < MAX_SLOTS; slot++ )
+	{
+		AsciiString name;
+		name.format( "player%d", slot );
+		if( TheNameKeyGenerator->nameToKey( name ) != player->getPlayerNameKey() )
+			continue;
+		const GameSlot *gameSlot = TheGameInfo->getConstSlot( slot );
+		if( gameSlot != NULL && gameSlot->isHuman() )
+			nick.translate( gameSlot->getName() );
+		break;
+	}
+	return nick;
+}
+
+/// the room a seat's badges take after his name in f, the gap before them included; 0 for none or offline
+static Int obsBadgeRoom( const ConsoleSeat &seat, GameFont *f )
+{
+	if( seat.nick.isEmpty() || f == NULL )
+		return 0;
+	const Int badges = UIStyle::badgesWidth( seat.nick, f->height );
+	return badges > 0 ? badges + max( 2, f->height / 3 ) : 0;
+}
+
+/** A seat's name fitted to room with his zerohour.gg badges after it, the icons as high as the name's letters.
+	* The badges take their room off the name's, and stay off when that would leave the name less than half the
+	* room.  Returns the name's width. */
+static Int drawObsName( const ConsoleSeat &seat, const UnicodeString &name, GameFont *f, Int x, Int y, Int h, Int room, Color color )
+{
+	using namespace DirectStrikeTheme;
+	Int badges = obsBadgeRoom( seat, f );
+	if( badges > 0 && room - badges < room / 2 )
+		badges = 0;
+	const Int w = drawText( UIStyle::fitName( name, f, max( room - badges, 1 ) ), f, x, y, h, color );
+	if( badges > 0 )
+		UIStyle::drawBadges( seat.nick, x + w + max( 2, f->height / 3 ), y + h / 2, f->height );
+	return w;
+}
+
 /// the stat words in the order of the stat keys
 static const char *const OBS_STAT_WORDS[ CON_STATS ] = { "GUI:ObsConStatMoney", "GUI:ObsConStatIncome", "GUI:ObsConStatArmy",
 	"GUI:ObsConStatKills", "GUI:ObsConStatPower", "GUI:ObsConStatBuilds", "GUI:ObsConStatSuper" };
@@ -14104,6 +14150,7 @@ static void gatherConsoleSeats( std::vector< ConsoleSeat > &seats, const Superwe
 		seat.value[ 6 ] = seat.hasSuperweapon ? ( seat.superweaponReady ? 1000000 : seat.superweaponPercent ) : -1;
 		seat.seat = obsSeatNumber( seat.player );
 		seat.label = seat.player->getPlayerDisplayName();
+		seat.nick = obsSeatNick( seat.player );
 		seats.push_back( seat );
 	}
 	// two seats with one name each carry their seat's number where a list sorts them away from the roster's #
@@ -14276,7 +14323,7 @@ static IRegion2D drawObserverPanel( const ObsMap &m, const ConsoleSeat &seat, co
 		powerFact = at( ObsHud_panelFact( 3 ) );
 	const Int ix0 = name.lo.x + m.S( 10 ), ix1 = name.hi.x - m.S( 10 );
 	auto rowH = []( const IRegion2D &r ) { return r.hi.y - r.lo.y; };
-	drawText( UIStyle::fitName( seat.player->getPlayerDisplayName(), font( 18 ), ix1 - ix0 ), font( 18 ), ix0, name.lo.y, rowH( name ), TEXT_GOLD );
+	drawObsName( seat, seat.player->getPlayerDisplayName(), font( 18 ), ix0, name.lo.y, rowH( name ), ix1 - ix0, TEXT_GOLD );
 	drawText( TheGameText->fetch( "GUI:ObsConStatIncome" ), label, ix0, income.lo.y, rowH( income ), TEXT_GREY );
 	UnicodeString incomeText = broadcastNumber( "+$", stats.income );
 	incomeText.concat( TheGameText->fetch( "GUI:ObsConPerMinute" ) );
@@ -14425,8 +14472,7 @@ static void drawObsRoster( const ObsMap &m, const IRegion2D &well, const std::ve
 			}
 			else
 			{
-				drawText( UIStyle::fitName( seat.player->getPlayerDisplayName(), nameFont, max( room, 1 ) ), nameFont, nameX, y, rowH,
-					followed ? TEXT_GOLD : TEXT_WHITE );
+				drawObsName( seat, seat.player->getPlayerDisplayName(), nameFont, nameX, y, rowH, room, followed ? TEXT_GOLD : TEXT_WHITE );
 				const Int w = drawText( consoleMoney( seat.stats->army ), nameFont, vx1, y, rowH, TEXT_WHITE, 1 );
 				if( seat.stats->army == best )
 					obsFill( vx1 - w, y + rowH / 2 + m.S( tier.nameSize * 0.55f ), vx1, y + rowH / 2 + m.S( tier.nameSize * 0.55f ) + max( 1, m.S( 2 ) ), TEXT_WHITE );
@@ -14514,7 +14560,7 @@ static void drawObsStandings( const ObsMap &m, const IRegion2D &well, const std:
 		}
 		else
 		{
-			drawText( UIStyle::fitName( seat.label, f, max( nameX1 - nameX, 1 ) ), f, nameX, y, rowH, followed ? TEXT_GOLD : TEXT_WHITE );
+			drawObsName( seat, seat.label, f, nameX, y, rowH, nameX1 - nameX, followed ? TEXT_GOLD : TEXT_WHITE );
 			for( Int k = 0; k < CON_STATS; k++ )
 			{
 				const Bool ready = k == CON_STATS - 1 && seat.superweaponReady;
@@ -14619,7 +14665,7 @@ void InGameUI::drawObserverConsole( void )
 				Int nameW = 0;
 				GameFont *f = font( ObsHud_standNameSize( n ) );
 				for( Int each = 0; each < n; each++ )
-					nameW = max( nameW, textWidth( seats[ each ].label, f ) );
+					nameW = max( nameW, textWidth( seats[ each ].label, f ) + obsBadgeRoom( seats[ each ], f ) );
 				begin( SIDE_COMMON, m.k );
 				nameW1080 = REAL_TO_INT( nameW / m.k ) + 12;
 				measuredAt = theRackStatsFrame;
@@ -14905,7 +14951,7 @@ void InGameUI::drawObserverTab( const IRegion2D &panel )
 			}
 			else
 			{
-				drawText( UIStyle::fitName( seat.label, nameFont, max( end - sx - S( 18 ), 1 ) ), nameFont, sx + S( 18 ), nameY, nameH, TEXT_WHITE );
+				drawObsName( seat, seat.label, nameFont, sx + S( 18 ), nameY, nameH, end - sx - S( 18 ), TEXT_WHITE );
 				const Int lineY = ym + S( 2 ), lineH = S( 26 );
 				drawText( seat.stats->unlimited ? TheGameText->fetch( "GUI:StartingMoneyUnlimited" ) : consoleMoney( seat.value[ 0 ] ), labelFont,sx, lineY, lineH, TEXT_WHITE );
 				drawText( TheGameText->fetch( "GUI:ObsConStatKills" ), labelFont,sx + S( 78 ), lineY, lineH, TEXT_GREY );

@@ -3214,11 +3214,19 @@ namespace
 				rating->draw(right, middle - rh / 2, UIStyle::MUTED, GameMakeColor(0, 0, 0, 160));
 			}
 		}
-		const UnicodeString name = UIStyle::fitName(e->text->getText(), font, max(0, right - roomPx(10) - left));
+		// his zerohour.gg badges right after the name, as tall as its letters; the name is cut shorter for them
+		AsciiString badgeNick;
+		badgeNick.translate(slot->getName());
+		const Int badgeSize = min(roomPx(20), TheWindowManager->winFontHeight(font));
+		const Int badges = theRoomKind == ROOM_ONLINE ? UIStyle::badgesWidth(badgeNick, badgeSize) : 0;
+		const Int badgeGap = badges > 0 ? roomPx(8) : 0;
+		const UnicodeString name = UIStyle::fitName(e->text->getText(), font, max(0, right - roomPx(10) - left - badges - badgeGap));
 		DisplayString *fitted = roomText(key + TEXT_ROW_NAME, name, font);
 		Int nw, nh;
 		fitted->getSize(&nw, &nh);
 		fitted->draw(left, middle - nh / 2, ink, GameMakeColor(0, 0, 0, 160));
+		if (badges > 0)
+			UIStyle::drawBadges(badgeNick, left + nw + badgeGap, middle, badgeSize);
 	}
 
 	/// the skirmish room's own name, a text entry: the field's box and the name in gold

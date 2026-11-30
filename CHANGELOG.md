@@ -52,6 +52,10 @@ Art of Defense has a voice now, Alice, a British commander. She opens the match,
 
 Saves from before this change still load; the mode needs this build on every machine.
 
+## Your zerohour.gg badges, in the game
+
+The badges on your zerohour.gg profile now follow you online. Your supporter grade, from Iron to the red and blue Reforged shield, the Bug Hunter's bug and the Special Thanks star sit beside your name in the lobby's player list, on your seat in a game room, on your player card, before your name in every chat line, on the observers' player cards during the match and on the score screen after it. Hide them on the site and they are gone from the game at your next sign-in. They are only pictures on your screen: they never touch the match, so replays, saves and online games play exactly as before.
+
 ## A quick skirmish without the update
 
 The launcher used to hold you at its update box until you took the new version, even when all you wanted was ten minutes against the computer. Now the box offers Play beside Update: the game you already have starts as it is, for skirmish, the campaign and Challenges, and the next launcher start asks again. Multiplayer stands greyed on the main menu for that run, with "Update to play multiplayer" under the pointer, since a room of players on the new version would turn you away anyway. A launcher that cannot reach the release server offers the same Play after ten seconds of trying, where it used to make you wait out a minute and a half.

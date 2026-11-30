@@ -19,6 +19,7 @@ Data/Art/Textures/LWFrag_InnerSand.tga
 Data/Art/Textures/LWFrag_InnerSteel.tga
 Data/Art/Textures/LWFrag_InnerStone.tga
 Data/Art/Textures/LWFrag_InnerWood.tga
+Data/Art/Textures/ReforgedBadges.tga
 Data/Art/Textures/ReforgedBarAmericaCenter.tga
 Data/Art/Textures/ReforgedBarAmericaLeft.tga
 Data/Art/Textures/ReforgedBarAmericaRight.tga
@@ -1517,6 +1518,7 @@ Data/INI/ControlBarSchemeReforged.ini
 Data/INI/EvaReforged.ini
 Data/INI/FXListReforged.ini
 Data/INI/FixesReforged.ini
+Data/INI/MappedImages/HandCreated/ReforgedBadges.ini
 Data/INI/MappedImages/HandCreated/ReforgedBarChinaBeacon.ini
 Data/INI/MappedImages/HandCreated/ReforgedFactionPortraits.ini
 Data/INI/MappedImages/HandCreated/ReforgedForceAttack.ini
@@ -5913,6 +5915,7 @@ Tools/artpack.py
 Tools/asan-check.sh
 Tools/assetcull/assetcull.cpp
 Tools/assetcull/assetcull.dsp
+Tools/badge_icons.py
 Tools/bigfile.py
 Tools/boxes_layout.py
 Tools/build-jobs.sh

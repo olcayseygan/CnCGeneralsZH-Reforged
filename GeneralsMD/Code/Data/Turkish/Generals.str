@@ -17557,7 +17557,7 @@ GUI:HotkeysCommandSELL_MODE
 END
 
 GUI:HotkeysCommandTOGGLE_KEY_GRID_TRAY
-"Tuşlarda takım tepsisi"
+"Takım tepsisi"
 END
 
 GUI:HotkeysCommandREPAIR_MODE

@@ -12,6 +12,7 @@
 #include "Common/FunctionLexicon.h"
 #include "Common/GameAudio.h"
 #include "Common/GlobalData.h"
+#include "Common/MessageStream.h"
 #include "Common/NameKeyGenerator.h"
 #include "Common/OptionsCatalog.h"
 #include "Common/Player.h"
@@ -32,6 +33,7 @@
 #include "GameClient/Gadget.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GameFont.h"
+#include "GameClient/GameText.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GroupPanel.h"
@@ -1094,6 +1096,12 @@ void ControlBar::updateKeyGridSwitch( void )
 	const IRegion2D at = moved( kg.deckSwitch, frameTravel( m_contextParent[ CP_MASTER ], m_panelOrigin ) );
 	window->winSetPosition( at.lo.x, at.lo.y );
 	window->winSetSize( at.hi.x - at.lo.x, at.hi.y - at.lo.y );
+
+	// where the switch leads and the key the command map gives it now, rewritten only when it changed
+	UnicodeString tip = TheGameText->fetch( keyGridTrayView() ? "GUI:HotkeysCommands" : "GUI:HotkeysCommandTOGGLE_KEY_GRID_TRAY" );
+	tip.concat( ControlBar_metaKeySuffix( GameMessage::MSG_META_TOGGLE_KEY_GRID_TRAY ) );
+	if( tip.compare( window->winGetInstanceData()->getTooltipText() ) != 0 )
+		window->winSetTooltip( tip );
 	window->winHide( FALSE );
 }
 

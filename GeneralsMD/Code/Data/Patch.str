@@ -2922,7 +2922,7 @@ GUI:HotkeysCommandREPAIR_MODE
 END
 
 GUI:HotkeysCommandTOGGLE_KEY_GRID_TRAY
-"Squad tray on the keys"
+"Squad tray"
 END
 
 GUI:HotkeysCommandBEGIN_WAYPOINTS_KEY

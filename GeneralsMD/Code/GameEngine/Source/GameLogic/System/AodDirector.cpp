@@ -368,6 +368,7 @@ void AodDirector::reset( void )
 		m_resist[k] = NULL;
 	m_resistLogged = 0;
 	m_shotsLogged = m_standingShotsLogged = 0;
+	m_sentOn = m_takenOff = 0;
 	m_noBuildRadius = 0.0f;
 	m_wave = 0;
 	m_nextWaveFrame = 0;
@@ -785,6 +786,12 @@ Bool AodDirector::isWaveUnit( const Object *obj ) const
 	return m_active && obj != NULL && obj->getControllingPlayer() != NULL && obj->getControllingPlayer()->getPlayerIndex() == m_enemyPlayer;
 }
 
+/// the waves' shells and missiles keep EA's collision rules (WeaponTemplate::shouldProjectileCollideWith)
+Bool AodDirector::isWaveWalker( const Object *obj ) const
+{
+	return isWaveUnit( obj ) && !obj->isKindOf( KINDOF_PROJECTILE );
+}
+
 /// every lane's entry from the map (newMap), so every machine and every replay refuses the same spots
 Bool AodDirector::forbidsBuildingAt( const Coord3D &at, Real footprint ) const
 {
@@ -938,7 +945,8 @@ void AodDirector::logWaves( UnsignedInt now ) const
 		one.format( " %d", w < (Int)m_books.size() ? m_books[w].leaks : 0 );
 		line.concat( one );
 	}
-	DEBUG_LOG(( "HEADLESS AOD WAVES: frame %u lives lost to waves %d..%d:%s; lives %d\n", now, first, m_wave, line.str(), m_lives ));
+	DEBUG_LOG(( "HEADLESS AOD WAVES: frame %u lives lost to waves %d..%d:%s; lives %d; watchdog sent on %d, took off %d\n", now, first, m_wave,
+							line.str(), m_lives, m_sentOn, m_takenOff ));
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1038,6 +1046,7 @@ void AodDirector::update( void )
 			{
 				DEBUG_LOG(( "HEADLESS AOD: frame %u '%s' %d of wave %d stuck at stop %d of lane %d since frame %u, taken off\n", now,
 										obj->getTemplate()->getName().str(), (Int)unit.id, unit.wave, at, unit.lane + 1, unit.since ));
+				++m_takenOff;
 				TheGameLogic->destroyObject( obj );
 				continue;
 			}
@@ -1046,7 +1055,10 @@ void AodDirector::update( void )
 				const Int last = (Int)m_stops[unit.lane].size() - 1;
 				const Waypoint *next = TheTerrainLogic->getWaypointByName( m_stops[unit.lane][ min( at + 1, last ) ] );
 				if( next != NULL )
+				{
+					++m_sentOn;
 					ai->aiFollowWaypointPath( next, CMD_FROM_AI );
+				}
 			}
 		}
 		/* The first four shots of each wave on the move and the first eight of a shooter off its walk (the director runs

@@ -2860,6 +2860,10 @@ void PartitionContactList::processContactList()
 		if (cd->m_obj == NULL || cd->m_other == NULL)
 			continue;
 
+		// an Art of Defense wave walks through its own: no touch between two of them, nothing pushed, nothing blocked
+		if (TheAodDirector != NULL && TheAodDirector->passesThrough(cd->m_obj->getObject(), cd->m_other->getObject()))
+			continue;
+
 		// we know that their partitions overlap; determine if they REALLY collide
 		// before proceeding...
 		CollideLocAndNormal cinfo;

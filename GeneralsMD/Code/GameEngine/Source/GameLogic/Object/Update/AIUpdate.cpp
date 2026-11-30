@@ -60,6 +60,7 @@
 
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
+#include "GameLogic/AodDirector.h"
 #include "GameLogic/ApocalypseDirector.h"
 #include "GameLogic/CrowdModel.h"
 #include "GameLogic/Locomotor.h"
@@ -5565,6 +5566,10 @@ void AIUpdateInterface::privateMoveAwayFromUnit( Object *unit, CommandSourceType
 	// is the reproducible case.
 	//
 	if (unit == NULL)
+		return;
+
+	// an Art of Defense wave walks through its own, so none of it steps off its lane for another
+	if (TheAodDirector != NULL && TheAodDirector->passesThrough( getObject(), unit ))
 		return;
 
 	ObjectID id = unit->getID();

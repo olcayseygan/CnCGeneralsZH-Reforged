@@ -44,6 +44,7 @@
 #include "GameClient/Line2D.h"
 
 #include "GameLogic/AI.h"
+#include "GameLogic/AodDirector.h"
 #include "GameLogic/ApocalypseDirector.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Locomotor.h"
@@ -6927,6 +6928,26 @@ Bool Pathfinder::validMovementPosition( Bool isCrusher, LocomotorSurfaceTypeMask
 	return true;
 }
 
+/** An Art of Defense wave walks through its own (AodDirector::passesThrough): a cell that only fellow wave units stand
+	* on or head for is empty to it, for its route and its goal alike.  Anybody else on the cell counts as ever. */
+static Bool heldOnlyByFellowWave( const PathfindCell *cell, const Object *obj )
+{
+	const ObjectID me = obj->getID();
+	const ObjectID pos = cell->getPosUnit();
+	const ObjectID goal = cell->getGoalUnit();
+	if (pos != INVALID_ID && pos != me && !TheAodDirector->passesThrough( obj, TheGameLogic->findObjectByID( pos ) ))
+		return false;
+	if (goal != INVALID_ID && goal != me && !TheAodDirector->passesThrough( obj, TheGameLogic->findObjectByID( goal ) ))
+		return false;
+	return true;
+}
+
+/// the mover is a wave walker, so heldOnlyByFellowWave may clear its cells; one ask a check
+static Bool movesAsWave( const Object *obj )
+{
+	return obj != NULL && TheAodDirector != NULL && TheAodDirector->passesThrough( obj, obj );
+}
+
 /**
  * Checks to see if obj can occupy the pathfind cell at x,y.
  * Returns false if there is another unit's goal already there.
@@ -6946,6 +6967,7 @@ Bool Pathfinder::checkDestination(const Object *obj, Int cellX, Int cellY, Pathf
 		checkForAircraft = obj->getAI()->isAircraftThatAdjustsDestination();
 		objID = obj->getID();
 	}
+	const Bool wave = movesAsWave(obj);
 	for (i=cellX-iRadius; i<cellX+numCellsAbove; i++) {
 		for (j=cellY-iRadius; j<cellY+numCellsAbove; j++) {
 			PathfindCell	*cell = getCell(layer, i, j);
@@ -6965,7 +6987,10 @@ Bool Pathfinder::checkDestination(const Object *obj, Int cellX, Int cellY, Pathf
 				}
 				if (cell->getFlags() == PathfindCell::NO_UNITS) {
 					continue;  // Nobody is here, so it's ok.
-				} 
+				}
+				if (wave && heldOnlyByFellowWave(cell, obj)) {
+					continue;
+				}
 				ObjectID goalUnitID = cell->getGoalUnit();
 				if (goalUnitID==objID) {
 					continue; // we got it.
@@ -7034,6 +7059,7 @@ Bool Pathfinder::checkForMovement(const Object *obj, TCheckMovementInfo &info)
 	Int numCellsAbove = info.radius;
 	if (info.centerInCell) numCellsAbove++;
 	const ObjectID myId = obj->getID();
+	const Bool wave = movesAsWave(obj);
 	/* A four-entry memo of the units already met in this window (object, relationship, crush answer)
 		 was tried here on 2026-10-27 and taken out: on the 530-unit crowd it halved the time spent in
 		 those three calls and added the same back in its own lookups, so the function cost what it did
@@ -7045,6 +7071,10 @@ Bool Pathfinder::checkForMovement(const Object *obj, TCheckMovementInfo &info)
 			PathfindCell	*cell = getCell(info.layer,i, j);
 			if (cell) {
 				enum PathfindCell::CellFlags flags = cell->getFlags();
+				// fellow wave units neither block a wave's route nor make it pay for theirs
+				if (wave && flags != PathfindCell::NO_UNITS && heldOnlyByFellowWave(cell, obj)) {
+					continue;
+				}
 				if ((flags == PathfindCell::UNIT_GOAL) || (flags == PathfindCell::UNIT_GOAL_OTHER_MOVING)) {
 					info.allyGoal = true;
 				}

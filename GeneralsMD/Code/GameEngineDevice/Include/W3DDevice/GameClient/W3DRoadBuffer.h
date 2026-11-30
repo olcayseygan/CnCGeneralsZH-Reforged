@@ -202,6 +202,9 @@ public:
 	/// Columns a road section of this length is cut into: one a cell, at least two, and never more than a
 	/// map of these extents is long in cells, corner to corner.
 	static Int roadColumnCountFor(Real roadLen, Int xExtent, Int yExtent);
+	/// Whether two segments joined along these headings turn enough to be mitered (miter): within
+	/// MITER_LEAST_TURN of one line their edges meet absurdly far off, and the corners already meet.
+	static Bool miterWanted(Vector2 along1, Vector2 along2);
 
 	W3DRoadBuffer(void);
 	~W3DRoadBuffer(void);

@@ -1722,6 +1722,12 @@ void W3DRoadBuffer::addMapObjects()
 		RoadSegment curRoad = m_roads[i];
 		addMapObject(&curRoad, false);
 	}
+	// The tees, curves and joins are written field by field into the slots past the last road, which
+	// keep whatever stood there: a duplicate dropped just above, or a road of the last map.  None of
+	// them is a road carried past the edge.
+	for (i=m_numRoads; i<m_maxRoadSegments; i++) {
+		m_roads[i].m_pastEdge = false;
+	}
 
 }
 
@@ -2954,12 +2960,32 @@ void W3DRoadBuffer::insertCrossTypeJoins(void)
 
 
 //=============================================================================
+// W3DRoadBuffer::miterWanted
+//=============================================================================
+/** Whether two segments joined along these headings turn enough to be mitered. */
+//=============================================================================
+Bool W3DRoadBuffer::miterWanted(Vector2 along1, Vector2 along2)
+{
+	// The sine of a degree.  Left square there, a join opens a notch of 0.018 of the road's half width
+	// at its outer edge, about a pixel at the closest zoom.
+	const Real MITER_LEAST_TURN = 0.0175f;
+	along1.Normalize();
+	along2.Normalize();
+	return fabs(along1.X*along2.Y - along1.Y*along2.X) >= MITER_LEAST_TURN;
+}
+
+//=============================================================================
 // W3DRoadBuffer::miter
 //=============================================================================
 /** Adjusts the end points to create a smooth miter join between road segments. */
 //=============================================================================
 void W3DRoadBuffer::miter(Int ndx1, Int ndx2)
 {
+	// Two segments in one line: the edges' lines meet only through rounding, hundreds of millions of
+	// units off, and the corners moved there drew the road as triangles across the whole map.  A road
+	// carried past the edge (addEdgeRoads) goes on along its own heading whenever that already points out.
+	if (!miterWanted(m_roads[ndx1].m_pt2.loc - m_roads[ndx1].m_pt1.loc, m_roads[ndx2].m_pt2.loc - m_roads[ndx2].m_pt1.loc))
+		return;
 	// adjust a mitered join.  jba.
 	Vector3 p1 = Vector3(m_roads[ndx1].m_pt1.top.X, m_roads[ndx1].m_pt1.top.Y, 0);
 	Vector3 p2 = Vector3(m_roads[ndx1].m_pt2.top.X, m_roads[ndx1].m_pt2.top.Y, 0);

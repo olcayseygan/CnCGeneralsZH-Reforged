@@ -55,3 +55,23 @@ TEST(road_columns_are_one_a_cell_at_least_two_and_never_longer_than_the_map)
 	// no map at all: the floor
 	CHECK_EQ(W3DRoadBuffer::roadColumnCountFor(500.0f, 0, 0), 2);
 }
+
+/*
+ * A road carried past the map's edge goes on along its own heading, and the join was mitered: the
+ * edges' lines of two segments in one line meet only through rounding.  On the Laser General's
+ * Challenge map a railway's continuation, (920,41) to (953,8) and on to (3002,-2060), put its corners
+ * 785 million units out and drew the rails as triangles across the player's base (v4.5.2).
+ */
+TEST(road_segments_in_one_line_are_not_mitered)
+{
+	const Vector2 rail(953.0f - 920.0f, 8.0f - 41.0f);
+	const Vector2 carried(3002.0f - 953.0f, -2060.0f - 8.0f);
+	CHECK(!W3DRoadBuffer::miterWanted(rail, carried));
+	CHECK(!W3DRoadBuffer::miterWanted(rail, rail));
+	CHECK(!W3DRoadBuffer::miterWanted(Vector2(1.0f, 0.0f), Vector2(-1.0f, 0.0f)));		// back on itself
+	CHECK(!W3DRoadBuffer::miterWanted(Vector2(1.0f, 0.0f), Vector2(1.0f, 0.01f)));		// half a degree
+	// a real bend is mitered as before: two degrees, and the 26 degrees short of a curve's first step
+	CHECK(W3DRoadBuffer::miterWanted(Vector2(1.0f, 0.0f), Vector2(1.0f, 0.035f)));
+	CHECK(W3DRoadBuffer::miterWanted(Vector2(1.0f, 0.0f), Vector2(0.9f, 0.44f)));
+	CHECK(W3DRoadBuffer::miterWanted(Vector2(0.0f, 1.0f), Vector2(1.0f, 0.0f)));
+}

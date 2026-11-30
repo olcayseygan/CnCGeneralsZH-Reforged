@@ -54,6 +54,15 @@ bool DX11Texture_Update(ID3D11Device * device, ID3D11DeviceContext * context,
 	IDirect3DSurface9 * destination, IDirect3DSurface9 * source,
 	const struct tagRECT * source_rectangle, const struct tagPOINT * destination_point);
 
+// Width by height pixels out of a D3D9 lock at source_pitch into destination at destination_pitch,
+// the way the copy holds them: a sixteen bit format widened to eight bits a channel, X8R8G8B8 made
+// opaque, A8R8G8B8, A8 and L8 as they are.  format is a D3DFORMAT.  False, with nothing read or
+// written, for any other format or when either pitch is shorter than a row: a driver has answered a
+// pitch of 16 for a 1024 wide level (report 3866), and rows read at that would run off the lock.
+bool DX11Texture_Copy_Locked_Rows(unsigned char * destination, unsigned destination_pitch,
+	const unsigned char * source, int source_pitch, unsigned width, unsigned height,
+	unsigned format);
+
 // The CPU has just written this surface.  The next bind of its texture recopies the pixels; a
 // surface with no texture behind it is ignored.
 void DX11Texture_Mark_Dirty(IDirect3DSurface9 * surface);

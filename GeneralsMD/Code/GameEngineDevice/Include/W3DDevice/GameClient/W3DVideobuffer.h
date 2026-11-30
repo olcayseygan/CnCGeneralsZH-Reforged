@@ -77,6 +77,7 @@ class W3DVideoBuffer : public VideoBuffer
 
 		TextureClass	*m_texture;
 		SurfaceClass	*m_surface;
+		SurfaceClass	*m_staging;	///< system memory copy the movie is written into when the texture's own lock is short, NULL otherwise
 
 	public:
 

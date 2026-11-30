@@ -416,6 +416,18 @@ public:
 		  the client draws it deeper red.  Read only. */
 	Bool isWarnedCell( Int cellX, Int cellY ) const;
 
+	/// the next wave as the match clock's gauge shows it (MatchClock.cpp, read at the render's sync point)
+	struct Outlook
+	{
+		UnsignedInt wave;							///< waves sent so far
+		UnsignedInt dueFrame;					///< the frame the next comes
+		UnsignedInt gates;						///< the gates it gathers at, one bit a gate; 0 until they glow
+		Real gateX, gateY;						///< from the middle to the lowest of them, world units; 0 for none
+		Int bosses;										///< bosses it brings: 0, or 1 or 2 when it is a Blood Moon's peak whose boss has not come
+		const ThingTemplate *boss;		///< the first of them; NULL while the night's pair is still to be drawn
+	};
+	void getOutlook( Outlook *out ) const;
+
 protected:
 	virtual void crc( Xfer *xfer );
 	virtual void xfer( Xfer *xfer );

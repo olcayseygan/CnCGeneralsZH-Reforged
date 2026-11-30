@@ -21872,6 +21872,26 @@ GUI:ApocalypseSurvived
 "Dayanılan: %s"
 END
 
+GUI:ApocalypseHudDay
+"GÜN %d"
+END
+
+GUI:ApocalypseHudNight
+"GECE %d"
+END
+
+GUI:ApocalypseHudGate
+"KAPI %d"
+END
+
+GUI:ApocalypseHudWave
+"DALGA %d"
+END
+
+GUI:ApocalypseHudBosses
+"%d BOSS"
+END
+
 GUI:ApocalypseHeldOut
 "%s %s dayandı"
 END

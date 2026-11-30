@@ -1646,6 +1646,45 @@ Bool ApocalypseDirector::isWarnedCell( Int cellX, Int cellY ) const
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Read only, for the client at the render's sync point.  The boss test is gatherWave's: the gates glow
+	  for a Blood Moon night's peak whose boss has not come yet; the pair from APOCALYPSE_BOSS_PAIR_NIGHT is
+	  drawn only when the wave comes (sendBosses), so until then it has a count and no name. */
+void ApocalypseDirector::getOutlook( Outlook *out ) const
+{
+	out->wave = m_wave;
+	out->dueFrame = m_nextWaveFrame;
+	out->gates = m_warnSectors;
+	out->gateX = out->gateY = 0.0f;
+	out->bosses = 0;
+	out->boss = NULL;
+	for( Int g = 0; g < (Int)m_spawns.size(); ++g )
+		if( m_warnSectors & ( 1u << g ) )
+		{
+			out->gateX = m_spawns[ g ].x - m_centre.x;
+			out->gateY = m_spawns[ g ].y - m_centre.y;
+			break;
+		}
+	const UnsignedInt night = m_cycle + 1;
+	if( m_warnSectors == 0 || m_phase != APOCALYPSE_NIGHT || !Apocalypse_isBloodMoon( m_phase, m_cycle ) || m_bossNight >= night )
+		return;
+	const Bool peak = Apocalypse_waveShapePercent( m_phase, m_nextWaveFrame > m_phaseStartFrame ? m_nextWaveFrame - m_phaseStartFrame : 0,
+		Apocalypse_phaseRules( m_phase ).seconds * gameSecond(), TRUE ) >= APOCALYPSE_PEAK_PERCENT;
+	if( !peak )
+		return;
+	Int kinds[ 2 ];
+	if( night >= APOCALYPSE_BOSS_PAIR_NIGHT )
+	{
+		out->bosses = 2;
+		return;
+	}
+	if( Apocalypse_bossesOfNight( night, 0, kinds ) > 0 && kinds[ 0 ] < (Int)m_kinds.size() && m_kinds[ kinds[ 0 ] ] != NULL )
+	{
+		out->bosses = 1;
+		out->boss = m_kinds[ kinds[ 0 ] ];
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 /// the gate of the n-th set bit (from 0) of a gate mask, in gate order; 0 when the mask has fewer
 static Int nthGate( UnsignedInt mask, Int n )
 {

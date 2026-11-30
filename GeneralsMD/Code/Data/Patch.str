@@ -7650,6 +7650,26 @@ GUI:ApocalypseSurvived
 "Survived %s"
 END
 
+GUI:ApocalypseHudDay
+"DAY %d"
+END
+
+GUI:ApocalypseHudNight
+"NIGHT %d"
+END
+
+GUI:ApocalypseHudGate
+"GATE %d"
+END
+
+GUI:ApocalypseHudWave
+"WAVE %d"
+END
+
+GUI:ApocalypseHudBosses
+"%d BOSSES"
+END
+
 GUI:ApocalypseHeldOut
 "%s held out for %s"
 END

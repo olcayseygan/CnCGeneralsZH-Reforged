@@ -47,6 +47,7 @@
 
 #include "GameClient/DirectStrikeHud.h"
 #include "GameClient/DirectStrikeEndScreen.h"
+#include "GameClient/MatchClock.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 
@@ -167,6 +168,7 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 			m_cellRightClickTaken = FALSE;
 			if( DirectStrikeEndScreen_press( &msg->getArgument(0)->pixel, TRUE )
 					|| DirectStrikeHud_press( &msg->getArgument(0)->pixel, TRUE )
+					|| MatchClock_press( &msg->getArgument(0)->pixel )
 					|| TheInGameUI->handleHudCellClick( &msg->getArgument(0)->pixel, TRUE ) )
 			{
 				m_cellRightClickTaken = TRUE;
@@ -223,6 +225,7 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 			m_cellClickTaken = FALSE;
 			if( DirectStrikeEndScreen_press( &msg->getArgument(0)->pixel, FALSE )
 					|| DirectStrikeHud_press( &msg->getArgument(0)->pixel, FALSE )
+					|| MatchClock_press( &msg->getArgument(0)->pixel )
 					|| TheInGameUI->handleHudCellClick( &msg->getArgument(0)->pixel, TheKeyboard->isCtrl() ) )
 			{
 				m_cellClickTaken = TRUE;

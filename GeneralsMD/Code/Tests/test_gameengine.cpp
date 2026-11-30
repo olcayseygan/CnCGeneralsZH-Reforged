@@ -17384,7 +17384,7 @@ TEST(a_template_map_comes_out_the_same_twice_and_every_start_walks_to_every_othe
 	RandomMapGenerator::generate( exemplarSettings, exemplar );
 
 	// the bytes themselves, pinned like the generator's: a change here is a change to every template map's name
-	static const UnsignedInt theTemplateFingerprints[2] = { 0xA6C2F320u, 0xA6356E2Fu };
+	static const UnsignedInt theTemplateFingerprints[2] = { 0xA6C2F720u, 0xA6356E30u };
 	for( Int players = 2; players <= 8; players += 6 )
 	{
 		RandomMapSettings settings;

@@ -10775,7 +10775,7 @@ Bool AIPlayer::queueExtraFactory( Object *dozer, KindOfType kind, Bool doctrine 
 	if( (Int)m_player->getMoney()->countMoney() < FACTORY_STRETCH_BANKS * bankTarget() ||
 			(TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) )
 		return FALSE;
-	return placeNear( tmpl, &m_baseCenter, m_baseRadius, TRUE, NULL, TRUE, SUPERWEAPON_REACH_SCALE );
+	return placeNear( tmpl, &m_baseCenter, m_baseRadius, TRUE, NULL, TRUE, SUPERWEAPON_REACH_SCALE ) || richRoom( tmpl, NULL );
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -10812,7 +10812,25 @@ Bool AIPlayer::homeSpotFor( const ThingTemplate *tmpl, Coord3D *spot )
 {
 	return placeNear( tmpl, &m_baseCenter, 0.0f, FALSE, spot, TRUE ) ||
 		( !( knobsOffHere() && ( TheGlobalData->m_aiKnobsOffMask & AIKNOB_HOME_STRETCH ) != 0 ) &&
-			placeNear( tmpl, &m_baseCenter, 0.0f, FALSE, spot, TRUE, SUPERWEAPON_REACH_SCALE ) );
+			( placeNear( tmpl, &m_baseCenter, 0.0f, FALSE, spot, TRUE, SUPERWEAPON_REACH_SCALE ) || richRoom( tmpl, spot ) ) );
+}
+
+/** A seat whose bank has outgrown everything it can put up where it looks.  An Elo 4200 Air Force General on the
+	* 128-cell turtle bench earned about 1,000 a second and banked 700,000 by minute 34 with one Airfield and one
+	* War Factory: its plan's second Airfield was refused 1,664 times "has no room within 1290 of its base", and
+	* every factory it had was full.  The searches start at the base center and spend their legality checks on
+	* the full base nearest it first, so with FACTORY_STRETCH_BANKS times its bank target in hand it looks once
+	* more in the band from the base's edge out to RICH_REACH_SCALE times it, on every side but the enemy's:
+	* onEnemySide still keeps the spot nearer its own base than any enemy start, and isLocationSafe off the guns it
+	* knows.  An Apocalypse seat builds as it did. */
+static const Real RICH_REACH_SCALE = 2.5f;
+
+Bool AIPlayer::richRoom( const ThingTemplate *tmpl, Coord3D *spotOnly )
+{
+	if( !m_baseCenterSet || (Int)m_player->getMoney()->countMoney() < FACTORY_STRETCH_BANKS * bankTarget() ||
+			(TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) )
+		return FALSE;
+	return placeNear( tmpl, &m_baseCenter, BASE_EDGE_REACH * m_baseRadius, FALSE, spotOnly, TRUE, RICH_REACH_SCALE, TRUE );
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -10828,7 +10846,7 @@ Bool AIPlayer::homeSpotFor( const ThingTemplate *tmpl, Coord3D *spot )
 	* distance it reached in m_placementRing, so the search moves out across calls instead of giving
 	* up at the opening base, and goes back to the middle once the flood runs out of ground. */
 //----------------------------------------------------------------------------------------------------------
-Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real innerRadius, Bool walkOutward, Coord3D *spotOnly, Bool homeOnly, Real homeReachScale )
+Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real innerRadius, Bool walkOutward, Coord3D *spotOnly, Bool homeOnly, Real homeReachScale, Bool anySide )
 {
 	const Real structureRadius = tmpl->getTemplateGeometryInfo().getBoundingCircleRadius();
 	const Real placeAngle = tmpl->getPlacementViewAngle();
@@ -10845,7 +10863,7 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 	// base's own edge stays refused, so the extra room is never the ground the enemy comes over
 	Coord3D enemyWay;
 	enemyWay.zero();
-	const Bool behindOnly = stretched && m_baseCenterSet && enemyDirection( &enemyWay );
+	const Bool behindOnly = stretched && !anySide && m_baseCenterSet && enemyDirection( &enemyWay );
 	// and a home building stays on this base's side of the map (onEnemySide)
 	Coord3D threats[ MAX_PLAYER_COUNT ];
 	const Int threatCount = home && m_baseCenterSet ? enemyStarts( threats ) : 0;
@@ -10875,7 +10893,7 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 
 	// what turned each spot away, for the superweapon's refusal line: a walled-in GLA at Elo 2800 had no room
 	// at 726 or at 1270 of its base and nothing said which test refused it
-	const Bool tellRefusals = tmpl->isKindOf( KINDOF_FS_SUPERWEAPON );
+	const Bool tellRefusals = tmpl->isKindOf( KINDOF_FS_SUPERWEAPON ) || anySide;
 	Int refusedCell = 0, refusedReach = 0, refusedFront = 0, refusedAlly = 0, refusedFootprint = 0, refusedUnsafe = 0;
 	Int refusedCode[ LBC_TOO_MANY_DERRICK_DEFENSES + 1 ] = { 0 };
 

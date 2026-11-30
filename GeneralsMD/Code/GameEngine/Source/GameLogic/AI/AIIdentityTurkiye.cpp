@@ -462,7 +462,7 @@ Bool AIIdentityTurkiye::powerTarget( const SpecialPowerTemplate *power, Int enem
 	const SpecialPowerType type = power->getSpecialPowerType();
 	if( type == SPECIAL_SPY_SATELLITE && hasMove( MOVE_RECON_FRONT ) )
 		return aimRecon( enemyIndex, target );
-	if( ( type == SPECIAL_SCUD_STORM || type == SPECIAL_ARTILLERY_BARRAGE ) && hasMove( MOVE_KARGU_MARKS ) )
+	if( ( type == SPECIAL_TURKIYE_KARGU_SWARM || type == SPECIAL_SCUD_STORM || type == SPECIAL_ARTILLERY_BARRAGE ) && hasMove( MOVE_KARGU_MARKS ) )
 		return aimKargu( power, enemyIndex, radius, target );
 	return FALSE;
 }

@@ -392,6 +392,7 @@ static PoolSizeRec sizes[] =
 #endif
 	{ "CashHackSpecialPower", 32, 32 },
 	{ "SwarmStrikeSpecialPower", 32, 32 },
+	{ "SwarmStrikeUpdate", 16, 16 },
 	{ "RadarJamSpecialPower", 32, 32 },
 	{ "CommandSetUpgrade", 32, 32 },
 	{ "PassengersFireUpgrade", 32, 32 },

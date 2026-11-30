@@ -49,6 +49,7 @@
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/ContainModule.h"
+#include "GameLogic/Module/RadarCoverageBehavior.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/SidesList.h"
 #include "GameLogic/AIPathfind.h"
@@ -1208,6 +1209,33 @@ static Bool AI_filtersAllow( PartitionFilter **filters, Object *candidate )
 }
 
 //-----------------------------------------------------------------------------
+/** The nearest enemy within range that a laser designator of me's player or an ally paints
+	* (RadarCoverageBehavior PaintsTargetOnly) and every filter passes, the lower ObjectID on a tie;
+	* NULL with none.  A priority set's 0 is never attacked here either. */
+static Object *AI_pickPainted( const Object *me, Real range, PartitionFilter **filters, const AttackPriorityInfo *info )
+{
+	std::vector<Object *> painted;
+	RadarCoverageBehavior::paintedTargets( me->getControllingPlayer(), painted );
+
+	Object *best = NULL;
+	Real bestDistSqr = range * range;
+	for( std::vector<Object *>::const_iterator it = painted.begin(); it != painted.end(); ++it )
+	{
+		// ObjectID ascending, so a strict test keeps the lower id of two at the same distance
+		const Real distSqr = ThePartitionManager->getDistanceSquared( me, *it, FROM_BOUNDINGSPHERE_2D );
+		if( best ? distSqr >= bestDistSqr : distSqr > bestDistSqr )
+			continue;
+		if( info && info->getPriority( (*it)->getTemplate() ) == 0 )
+			continue;
+		if( !AI_filtersAllow( filters, *it ) )
+			continue;
+		best = *it;
+		bestDistSqr = distSqr;
+	}
+	return best;
+}
+
+//-----------------------------------------------------------------------------
 /** theEnemy's priority in the set, raised to that of the best thing inside it. FALSE for its own 0: never attacked. */
 static Bool AI_attackPriorityOf( const AttackPriorityInfo *info, Object *theEnemy, Int &curPriority )
 {
@@ -1590,6 +1618,22 @@ Object *AI::findClosestEnemy( const Object *me, Real range, UnsignedInt qualifie
 		// list; the plain nearest search walks rings out from the unit (PartitionManager::getAnyObject)
 		const Bool gathers = scripted || (qualifiers & PREFER_BEST_TARGET) != 0;
 		return ThePartitionManager->getAnyObject(me, range, FROM_BOUNDINGSPHERE_2D, anyFilters, enemyPlayers, gathers);
+	}
+
+	/* Turkiye's long guns (AcquiresBeyondVision: the Firtina, the Sakarya, the Alpagu) take what a
+		 Bayraktar or a spotter paints with his laser before anything they would pick for themselves, so
+		 a mark gathers the guns' fire.  The list it reads is built on the heap, which a logic job may not
+		 touch, so their searches run on the logic thread. */
+	if (me->getTemplate()->acquiresBeyondVision())
+	{
+		if (job)
+		{
+			job->aborted = TRUE;
+			return NULL;
+		}
+		Object *painted = AI_pickPainted(me, range, filters, scripted ? info : NULL);
+		if (painted)
+			return painted;
 	}
 
 	if (!scripted)

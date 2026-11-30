@@ -34,6 +34,8 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Weapon.h"
+#include "GameLogic/Module/AIUpdate.h"
+#include "GameLogic/Module/JetAIUpdate.h"
 #include "GameLogic/Module/ParkingPlaceBehavior.h"
 #include "GameLogic/Module/SwarmStrikeSpecialPower.h"
 
@@ -119,6 +121,19 @@ void SwarmStrikeSpecialPower::doSpecialPowerAtLocation( const Coord3D *loc, Real
 		findFirstOwnedEntry( getObject()->getControllingPlayer(), data->m_upgradeTargetCount );
 	const Int targetCount = up ? up->m_count : data->m_targetCount;
 
+	// a loitering swarm: every drone goes up for the click, and the update picks the targets over it
+	static const NameKeyType loiterKey = TheNameKeyGenerator->nameToKey( "SwarmStrikeUpdate" );
+	SwarmStrikeUpdate *loiter = (SwarmStrikeUpdate *)getObject()->findUpdateModule( loiterKey );
+	if( loiter && !data->m_droneName.isEmpty() )
+	{
+		for( Int shot = 0; shot < targetCount; ++shot )
+			fireShot( data, getObject(), NULL, loc );
+		loiter->startSwarm( loc, targetCount, data->m_radius );
+		DEBUG_LOG(( "SWARM '%s' frame %d sends %d to loiter over (%.0f,%.0f)\n", getPowerName().str(),
+			TheGameLogic->getFrame(), targetCount, loc->x, loc->y ));
+		return;
+	}
+
 	std::vector<Object*> targets;
 	Weapon_findMostValuableEnemies( getObject(), loc, data->m_radius, targetCount, targets );
 
@@ -170,4 +185,359 @@ void SwarmStrikeSpecialPower::xfer( Xfer *xfer )
 void SwarmStrikeSpecialPower::loadPostProcess( void )
 {
 	SpecialPowerModule::loadPostProcess();
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+// SwarmStrikeUpdate
+///////////////////////////////////////////////////////////////////////////////////////////////////
+
+/// a drone the launch scrambled is looked for this long; the scramble sends the last within 5 s
+static const Int SWARM_FIND_GAME_SECONDS = 10;
+/// a drone this many times LoiterRadius from the aim is over it
+static const Real SWARM_OVER_AIM_FACTOR = 1.5f;
+/// a dive weighs this many of the dearest enemies round the aim
+static const Int SWARM_DIVE_CANDIDATES = 32;
+
+enum SwarmDroneState
+{
+	SWARM_DRONE_ROLLING,		///< on the runway or in the takeoff, holding the scramble's order
+	SWARM_DRONE_CIRCLING,
+	SWARM_DRONE_SENT				///< diving; its own kamikaze retarget looks after it now
+};
+
+// ------------------------------------------------------------------------------------------------
+SwarmStrikeUpdateModuleData::SwarmStrikeUpdateModuleData( void )
+{
+	m_loiterTime.setRaw( 30000 );
+	m_diveInterval.setRaw( 3000 );
+	m_loiterRadius = 150.0f;
+	m_overrideScience = SCIENCE_INVALID;
+}
+
+// ------------------------------------------------------------------------------------------------
+/*static*/ void SwarmStrikeUpdateModuleData::buildFieldParse( MultiIniFieldParse& p )
+{
+	ModuleData::buildFieldParse( p );
+
+	static const FieldParse dataFieldParse[] =
+	{
+		{ "LoiterTime",				SPEED_FIELD( SwarmStrikeUpdateModuleData, m_loiterTime ) },
+		{ "DiveInterval",			SPEED_FIELD( SwarmStrikeUpdateModuleData, m_diveInterval ) },
+		{ "LoiterRadius",			INI::parseReal,			NULL, offsetof( SwarmStrikeUpdateModuleData, m_loiterRadius ) },
+		{ "OverrideScience",	INI::parseScience,	NULL, offsetof( SwarmStrikeUpdateModuleData, m_overrideScience ) },
+		{ 0, 0, 0, 0 }
+	};
+	p.add( dataFieldParse );
+}
+
+// ------------------------------------------------------------------------------------------------
+SwarmStrikeUpdate::SwarmStrikeUpdate( Thing *thing, const ModuleData *moduleData )
+									: SpecialPowerUpdateModule( thing, moduleData )
+{
+	m_aim.zero();
+	m_radius = 0.0f;
+	m_expected = 0;
+	m_found = 0;
+	m_findUntil = 0;
+	m_loiterEnd = 0;
+	m_nextDive = 0;
+	setWakeFrame( getObject(), UPDATE_SLEEP_FOREVER );
+}
+
+// ------------------------------------------------------------------------------------------------
+SwarmStrikeUpdate::~SwarmStrikeUpdate( void )
+{
+}
+
+// ------------------------------------------------------------------------------------------------
+void SwarmStrikeUpdate::startSwarm( const Coord3D *loc, Int count, Real radius )
+{
+	// a swarm still up when the next is called (a script's ready frame) is left to its own retargets
+	m_drones.clear();
+	m_aim = *loc;
+	m_radius = radius;
+	m_expected = count;
+	m_found = 0;
+	m_findUntil = TheGameLogic->getFrame() + SWARM_FIND_GAME_SECONDS * LOGICFRAMES_PER_GAME_SECOND;
+	m_loiterEnd = 0;
+	m_nextDive = 0;
+	setWakeFrame( getObject(), UPDATE_SLEEP_NONE );
+}
+
+// ------------------------------------------------------------------------------------------------
+Bool SwarmStrikeUpdate::isActive() const
+{
+	return m_expected > 0;
+}
+
+// ------------------------------------------------------------------------------------------------
+Bool SwarmStrikeUpdate::doesSpecialPowerHaveOverridableDestination() const
+{
+	const ScienceType science = getSwarmStrikeUpdateModuleData()->m_overrideScience;
+	const Player *player = getObject()->getControllingPlayer();
+	return science != SCIENCE_INVALID && player && player->hasScience( science );
+}
+
+// ------------------------------------------------------------------------------------------------
+Bool SwarmStrikeUpdate::doesSpecialPowerHaveOverridableDestinationActive() const
+{
+	return isActive() && doesSpecialPowerHaveOverridableDestination();
+}
+
+// ------------------------------------------------------------------------------------------------
+/** The drones still circling, and those yet to come up, go round the new aim; a dive under way keeps
+	* its target.  The loiter clock runs on. */
+// ------------------------------------------------------------------------------------------------
+void SwarmStrikeUpdate::setSpecialPowerOverridableDestination( const Coord3D *loc )
+{
+	if( !doesSpecialPowerHaveOverridableDestinationActive() )
+		return;
+	m_aim = *loc;
+	DEBUG_LOG(( "SWARM frame %d aim moved to (%.0f,%.0f)\n", TheGameLogic->getFrame(), loc->x, loc->y ));
+}
+
+// ------------------------------------------------------------------------------------------------
+struct SwarmFind
+{
+	ObjectID producer;
+	std::vector<ObjectID> ids;
+};
+
+static void collectSwarmDrone( Object *obj, void *userData )
+{
+	SwarmFind *find = (SwarmFind *)userData;
+	if( obj->getProducerID() == find->producer && !obj->isEffectivelyDead() &&
+			obj->getAI() && obj->getAI()->getJetAIUpdate() )
+		find->ids.push_back( obj->getID() );
+}
+
+// ------------------------------------------------------------------------------------------------
+/** The scramble makes the drones over a few seconds (ParkingPlaceBehavior::launchScramble): the jets
+	* this building produced that the swarm does not hold yet join it, in ObjectID order. */
+// ------------------------------------------------------------------------------------------------
+void SwarmStrikeUpdate::findDrones( void )
+{
+	SwarmFind find;
+	find.producer = getObject()->getID();
+	getObject()->getControllingPlayer()->iterateObjects( collectSwarmDrone, &find );
+	std::sort( find.ids.begin(), find.ids.end() );
+	for( std::vector<ObjectID>::const_iterator it = find.ids.begin(); it != find.ids.end() && m_found < m_expected; ++it )
+	{
+		Bool known = FALSE;
+		for( std::vector<Drone>::const_iterator d = m_drones.begin(); d != m_drones.end(); ++d )
+			known = known || d->m_id == *it;
+		if( known )
+			continue;
+		Drone drone;
+		drone.m_id = *it;
+		drone.m_state = SWARM_DRONE_ROLLING;
+		m_drones.push_back( drone );
+		++m_found;
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
+/** Round the aim, LoiterRadius out: a point a quarter turn on from the drone's own bearing, which it
+	* never reaches before the next one, so it keeps flying the circle.  Its kamikaze area is the aim,
+	* so a drone whose swarm is gone dives on what is there by itself (JetAIUpdate::update). */
+// ------------------------------------------------------------------------------------------------
+void SwarmStrikeUpdate::circle( Object *drone )
+{
+	const Real radius = getSwarmStrikeUpdateModuleData()->m_loiterRadius;
+	Real dx = drone->getPosition()->x - m_aim.x;
+	Real dy = drone->getPosition()->y - m_aim.y;
+	Real len = sqrtf( dx * dx + dy * dy );
+	if( len < 1.0f )
+	{
+		dx = 1.0f;
+		dy = 0.0f;
+		len = 1.0f;
+	}
+	Coord3D next;
+	next.x = m_aim.x - dy / len * radius;
+	next.y = m_aim.y + dx / len * radius;
+	next.z = m_aim.z;
+
+	JetAIUpdate *jet = drone->getAI()->getJetAIUpdate();
+	jet->friend_setKamikazeArea( &m_aim );
+	jet->aiMoveToPosition( &next, CMD_FROM_SCRIPT );
+}
+
+// ------------------------------------------------------------------------------------------------
+/** One drone down on the dearest enemy round the aim that no drone is on, or the dearest when all
+	* have one; FALSE with nobody there.  A script's order, as the scramble gives, so it chases. */
+// ------------------------------------------------------------------------------------------------
+Bool SwarmStrikeUpdate::dive( Object *drone, const std::vector<Object*> &found, std::vector<ObjectID> &headings )
+{
+	Object *pick = found.empty() ? NULL : found.front();
+	for( std::vector<Object*>::const_iterator it = found.begin(); it != found.end(); ++it )
+	{
+		if( std::find( headings.begin(), headings.end(), (*it)->getID() ) == headings.end() )
+		{
+			pick = *it;
+			break;
+		}
+	}
+	if( pick == NULL )
+		return FALSE;
+
+	JetAIUpdate *jet = drone->getAI()->getJetAIUpdate();
+	jet->friend_setKamikazeArea( &m_aim );
+	jet->aiAttackObject( pick, NO_MAX_SHOTS_LIMIT, CMD_FROM_SCRIPT );
+	headings.push_back( pick->getID() );
+	DEBUG_LOG(( "SWARM frame %d drone %d dives on '%s' %d\n", TheGameLogic->getFrame(), drone->getID(),
+		pick->getTemplate()->getName().str(), pick->getID() ));
+	return TRUE;
+}
+
+// ------------------------------------------------------------------------------------------------
+UpdateSleepTime SwarmStrikeUpdate::update( void )
+{
+	if( m_expected <= 0 )
+		return UPDATE_SLEEP_FOREVER;
+
+	const SwarmStrikeUpdateModuleData *data = getSwarmStrikeUpdateModuleData();
+	const UnsignedInt now = TheGameLogic->getFrame();
+	const Player *owner = getObject()->getControllingPlayer();
+
+	if( m_found < m_expected && now <= m_findUntil )
+		findDrones();
+
+	// the dead, and any a capture left with the old owner, leave the swarm
+	std::vector<Object*> drones;
+	std::vector<ObjectID> headings;
+	for( std::vector<Drone>::iterator it = m_drones.begin(); it != m_drones.end(); )
+	{
+		Object *drone = TheGameLogic->findObjectByID( it->m_id );
+		if( drone == NULL || drone->isEffectivelyDead() || drone->getControllingPlayer() != owner )
+		{
+			it = m_drones.erase( it );
+			continue;
+		}
+		if( it->m_state == SWARM_DRONE_SENT )
+			headings.push_back( drone->getAI()->getJetAIUpdate()->friend_getKamikazeTargetID() );
+		drones.push_back( drone );
+		++it;
+	}
+
+	// up: off the scramble's order and onto the circle; then round it again every quarter game second
+	const UnsignedInt circleFrames = max( 1, LOGICFRAMES_PER_GAME_SECOND / 4 );
+	Int unsent = m_expected - m_found;
+	Bool over = FALSE;
+	const Real overRadius = data->m_loiterRadius * SWARM_OVER_AIM_FACTOR;
+	for( size_t i = 0; i < m_drones.size(); ++i )
+	{
+		Drone &d = m_drones[ i ];
+		if( d.m_state == SWARM_DRONE_SENT )
+			continue;
+		++unsent;
+		if( d.m_state == SWARM_DRONE_ROLLING && drones[ i ]->isSignificantlyAboveTerrain() )
+		{
+			d.m_state = SWARM_DRONE_CIRCLING;
+			circle( drones[ i ] );
+		}
+		else if( d.m_state == SWARM_DRONE_CIRCLING && now % circleFrames == 0 )
+			circle( drones[ i ] );
+
+		if( d.m_state == SWARM_DRONE_CIRCLING )
+		{
+			const Real dx = drones[ i ]->getPosition()->x - m_aim.x;
+			const Real dy = drones[ i ]->getPosition()->y - m_aim.y;
+			over = over || dx * dx + dy * dy <= overRadius * overRadius;
+		}
+	}
+
+	if( m_loiterEnd == 0 && over )
+	{
+		m_loiterEnd = now + data->m_loiterTime.get();
+		m_nextDive = now + data->m_diveInterval.get();
+		DEBUG_LOG(( "SWARM frame %d over the aim, %d to come down by frame %d\n", now, unsent, m_loiterEnd ));
+	}
+
+	// a wave: enough that the rest go in the waves left, the last at the loiter's end
+	if( m_loiterEnd != 0 && now >= m_nextDive )
+	{
+		const UnsignedInt interval = max( 1u, data->m_diveInterval.get() );
+		const Bool last = now >= m_loiterEnd;
+		const Int wavesLeft = last ? 1 : (Int)( ( m_loiterEnd - now ) / interval ) + 1;
+		Int wave = ( unsent + wavesLeft - 1 ) / wavesLeft;
+
+		std::vector<Object*> found;
+		Weapon_findMostValuableEnemies( getObject(), &m_aim, m_radius, SWARM_DIVE_CANDIDATES, found );
+		for( size_t i = 0; i < m_drones.size() && wave > 0; ++i )
+		{
+			Drone &d = m_drones[ i ];
+			// one still rolling waits for the air: an attack order on the ground restarts its takeoff
+			if( d.m_state != SWARM_DRONE_CIRCLING )
+				continue;
+			if( !dive( drones[ i ], found, headings ) )
+			{
+				if( !last )
+					break;
+				// nothing there at the end: into the aim, as a swarm with no target always went
+				JetAIUpdate *jet = drones[ i ]->getAI()->getJetAIUpdate();
+				jet->friend_setKamikazeArea( &m_aim );
+				jet->aiAttackPosition( &m_aim, NO_MAX_SHOTS_LIMIT, CMD_FROM_SCRIPT );
+			}
+			d.m_state = SWARM_DRONE_SENT;
+			--wave;
+		}
+		m_nextDive = now + interval;
+	}
+
+	// done once every drone is down or gone and no more can come up
+	Bool waiting = m_found < m_expected && now <= m_findUntil;
+	for( std::vector<Drone>::const_iterator it = m_drones.begin(); it != m_drones.end(); ++it )
+		waiting = waiting || it->m_state != SWARM_DRONE_SENT;
+	if( !waiting )
+	{
+		DEBUG_LOG(( "SWARM frame %d done\n", now ));
+		m_drones.clear();
+		m_expected = 0;
+		return UPDATE_SLEEP_FOREVER;
+	}
+	return UPDATE_SLEEP_NONE;
+}
+
+// ------------------------------------------------------------------------------------------------
+void SwarmStrikeUpdate::crc( Xfer *xfer )
+{
+	SpecialPowerUpdateModule::crc( xfer );
+}
+
+// ------------------------------------------------------------------------------------------------
+/** Xfer method
+	* Version Info:
+	* 1: Initial version */
+// ------------------------------------------------------------------------------------------------
+void SwarmStrikeUpdate::xfer( Xfer *xfer )
+{
+	XferVersion currentVersion = 1;
+	XferVersion version = currentVersion;
+	xfer->xferVersion( &version, currentVersion );
+
+	SpecialPowerUpdateModule::xfer( xfer );
+
+	UnsignedShort count = (UnsignedShort)m_drones.size();
+	xfer->xferUnsignedShort( &count );
+	if( xfer->getXferMode() == XFER_LOAD )
+		m_drones.resize( count );
+	for( UnsignedShort i = 0; i < count; ++i )
+	{
+		xfer->xferObjectID( &m_drones[ i ].m_id );
+		xfer->xferInt( &m_drones[ i ].m_state );
+	}
+	xfer->xferCoord3D( &m_aim );
+	xfer->xferReal( &m_radius );
+	xfer->xferInt( &m_expected );
+	xfer->xferInt( &m_found );
+	xfer->xferUnsignedInt( &m_findUntil );
+	xfer->xferUnsignedInt( &m_loiterEnd );
+	xfer->xferUnsignedInt( &m_nextDive );
+}
+
+// ------------------------------------------------------------------------------------------------
+void SwarmStrikeUpdate::loadPostProcess( void )
+{
+	SpecialPowerUpdateModule::loadPostProcess();
 }

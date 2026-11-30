@@ -135,6 +135,8 @@ template<> const char* SpecialPowerMaskType::s_bitNameList[] =
 	
 	"SPECIAL_BATTLESHIP_BOMBARDMENT",
 
+	"SPECIAL_TURKIYE_KARGU_SWARM",
+
 	NULL
 };
 

@@ -129,6 +129,8 @@ enum SpecialPowerType : int
 	SUPW_SPECIAL_NEUTRON_MISSILE,
 
 	SPECIAL_BATTLESHIP_BOMBARDMENT,
+
+	SPECIAL_TURKIYE_KARGU_SWARM,		///< the Kargu base's swarm, a strike like the Scud Storm's
 		
 	SPECIALPOWER_COUNT,
 	// don't forget to add new strings to SpecialPowerMaskType::s_bitNameList[]

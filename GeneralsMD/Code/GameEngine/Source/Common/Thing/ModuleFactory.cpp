@@ -564,6 +564,7 @@ void ModuleFactory::init( void )
 	// special power modules
 	addModule( CashHackSpecialPower );
 	addModule( SwarmStrikeSpecialPower );
+	addModule( SwarmStrikeUpdate );
 	addModule( RadarJamSpecialPower );
 	addModule( DefectorSpecialPower );
 #ifdef ALLOW_DEMORALIZE

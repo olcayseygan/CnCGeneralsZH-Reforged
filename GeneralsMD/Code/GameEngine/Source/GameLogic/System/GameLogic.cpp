@@ -2715,8 +2715,9 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 		sleepMilliseconds( 100 );
 	}
 
-	// if we're in a load game, don't fade yet; a seat coming back keeps the board up and fades nothing
-	if( loadingSaveGame == FALSE && !( TheNetwork && TheNetwork->isRejoining() ) )
+	// if we're in a load game, don't fade yet; a seat coming back keeps the board up and fades nothing.
+	// Headless draws nothing, so the fade would only be thirty 33 ms sleeps.
+	if( loadingSaveGame == FALSE && !( TheNetwork && TheNetwork->isRejoining() ) && !TheGlobalData->m_headless )
 	{
 		TheTransitionHandler->setGroup("FadeWholeScreen");
 		while(!TheTransitionHandler->isFinished())
@@ -3027,7 +3028,9 @@ void GameLogic::loadMapINI( AsciiString mapName )
 	}
 
 	// we want to do this before doing the actual map load!
-	if (TheDisplay)
+	// Headless keeps every loaded model between matches: nothing is drawn, so there is no memory
+	// to win back, and the next map's preload finds its models already in memory.
+	if (TheDisplay && !TheGlobalData->m_headless)
 	{
 		const char* ASSET_USAGE_FILE_NAME = "AssetUsage.txt";
 		snprintf(fullFledgeFilename, _MAX_PATH, "%s\\%s", filename, ASSET_USAGE_FILE_NAME); fullFledgeFilename[_MAX_PATH-1] = 0;

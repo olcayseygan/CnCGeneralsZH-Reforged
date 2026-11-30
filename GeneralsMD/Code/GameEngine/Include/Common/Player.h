@@ -922,8 +922,9 @@ public:
 	// remove an object from any hotkey squads that its in.
 	void removeObjectFromHotkeySquad(Object *objToRemove);
 
-	// group panel (fork).  The centre of a hotkey squad's live members, reinforcements still walking
-	// to it left out; FALSE when nobody else is left in it.
+	// group panel (fork).  The centre of a hotkey squad's live members.  Reinforcements still walking
+	// to it are left out unless they are all that is left, and a member in a tunnel counts from where
+	// it is going, not the mouth it is waiting in.  FALSE when there is nobody to walk to.
 	Bool getHotkeySquadCentroid( Int squad, Coord3D *centroid );
 	// this player's finished factory that can queue the unit now: shortest queue, then nearest to
 	// squadCentre (left out when it is NULL), then lowest ObjectID.  NULL when none can.
@@ -936,6 +937,9 @@ public:
 	void sendReinforcementToSquad( Object *unit, Int squad );
 	// a reinforcement went idle: re-sent once if the squad moved off, otherwise it has arrived
 	void onReinforcementIdle( Object *unit );
+	// a reinforcement still on a tunnel trip is pointed at the squad again before it picks a mouth,
+	// and again before the walk out of that mouth.  Once only, the same retarget as the idle one.
+	void refreshReinforcementTunnel( Object *unit );
 	// units queued for the squad in this player's factories plus those walking to it
 	Int countGroupReinforcements( Int squad ) const;
 

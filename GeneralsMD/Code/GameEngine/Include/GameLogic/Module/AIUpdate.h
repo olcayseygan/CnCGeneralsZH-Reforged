@@ -791,6 +791,10 @@ public:
 	/** Down `entrance`, out of the mouth nearest `goal`, and on to `goal` the way `end` says.  FALSE,
 			and nothing ordered, for a unit that cannot go into a tunnel. */
 	Bool takeTunnelTrip( Object *entrance, const Coord3D *goal, TunnelTripEnd end, CommandSourceType cmdSource );
+	/** Already on a trip: the goal changes and the trip stays.  Calling the order on a unit that is
+			held would end the trip and leave it at the mouth.  A computer's order leaves a reinforcement
+			tag; anyone else's clears it, as aiDoCommand would. */
+	void redirectTunnelTrip( const Coord3D *goal, TunnelTripEnd end, CommandSourceType cmdSource );
 	Bool hasTunnelTrip() const { return m_hasTunnelTrip; }	///< on its way through the tunnel network to a move order's goal
 	void endTunnelTrip();	///< what the trip was for is gone: forget it, unless the unit is already underground
 	const Coord3D *getTunnelTripGoal() const { return &m_tunnelTripGoal; }	///< where the trip ends, once out of the far mouth

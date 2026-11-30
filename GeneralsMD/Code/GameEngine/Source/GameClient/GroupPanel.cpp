@@ -1193,9 +1193,10 @@ static void selectArrivals( Player *player )
 		Object *obj = seen ? NULL : TheGameLogic->findObjectByID( *it );
 		if( obj != NULL && obj->getReinforcementSquad() == s_shownSquad && !obj->isEffectivelyDead() )
 		{
-			// no drawable yet: looked at again on the next draw
+			// no drawable yet, or still in the tunnel: looked at again on the next draw.  marking a
+			// contained one as seen here is how it came out of the tunnel and never joined the selection.
 			Drawable *draw = obj->getDrawable();
-			if( draw == NULL )
+			if( draw == NULL || obj->isContained() )
 				continue;
 			const Int most = TheInGameUI->getMaxSelectCount();
 			if( !draw->isSelected() && obj->isSelectable() && !obj->isContained()

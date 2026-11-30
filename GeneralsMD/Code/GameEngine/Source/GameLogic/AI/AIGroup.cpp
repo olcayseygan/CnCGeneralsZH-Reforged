@@ -1152,7 +1152,18 @@ void AIGroup::friend_moveFormationToPos( const Coord3D *pos, CommandSourceType c
 {
 	Real dx, dy;
 	Coord3D center;
-	if (!getCenter( &center )) return;
+	if (!getCenter( &center ))
+	{
+		// everybody is underground: there is no formation to walk, and the click is still where
+		// each trip comes out.
+		for( std::list<Object *>::iterator heldIt = m_memberList.begin(); heldIt != m_memberList.end(); ++heldIt )
+		{
+			AIUpdateInterface *held = (*heldIt)->getAI();
+			if (held != NULL && held->hasTunnelTrip())
+				held->redirectTunnelTrip( pos, TUNNEL_TRIP_MOVE, cmdSource );
+		}
+		return;
+	}
 
 
 	PathNode *startNode = NULL;
@@ -1201,7 +1212,12 @@ void AIGroup::friend_moveFormationToPos( const Coord3D *pos, CommandSourceType c
 	{
 		if ((*i)->isDisabledByType( DISABLED_HELD ) ) 
 		{
-			continue; // don't bother telling the occupants to move.
+			// already on a tunnel trip: the new point is where it comes out.  an order here would
+			// end the trip and leave it at the mouth it is in.
+			AIUpdateInterface *held = (*i)->getAI();
+			if (held != NULL && held->hasTunnelTrip())
+				held->redirectTunnelTrip( pos, TUNNEL_TRIP_MOVE, cmdSource );
+			continue;
 		}
 		Object *theUnit = (*i);
 		AIUpdateInterface *ai = theUnit->getAIUpdateInterface();
@@ -1834,6 +1850,10 @@ static void crowdSeedLanes( std::list<Object *>& members, const Coord3D& center,
 		Object *o = *it;
 		if (o->getAIUpdateInterface() == NULL || o->isKindOf( KINDOF_IMMOBILE ))
 			continue;
+		// a held member is at a tunnel mouth.  its offset from the group is not a lane, and a
+		// selection that is entirely underground has no centre to measure one from.
+		if (o->isDisabledByType( DISABLED_HELD ))
+			continue;
 
 		LaneSeed seed;
 		seed.obj = o;
@@ -2074,7 +2094,12 @@ void AIGroup::groupMoveToPosition( const Coord3D *p_posIn, Bool addWaypoint, Com
 		Real dx, dy;
 		if ((*i)->isDisabledByType( DISABLED_HELD ) ) 
 		{
-			continue; // don't bother telling the occupants to move.
+			// already on a tunnel trip: the click is where it comes out.  telling it to move would
+			// end the trip and leave it at the mouth it is in.  a garrison has no trip and stays put.
+			AIUpdateInterface *held = (*i)->getAI();
+			if (held != NULL && held->hasTunnelTrip())
+				held->redirectTunnelTrip( pos, TUNNEL_TRIP_MOVE, cmdSource );
+			continue;
 		}
 		if( (*i)->isKindOf( KINDOF_IMMOBILE ) )
 		{	
@@ -2502,7 +2527,10 @@ void AIGroup::groupTightenToPosition( const Coord3D *pos, Bool addWaypoint, Comm
 		Coord3D unitPos = *((*i)->getPosition());
 		if ((*i)->isDisabledByType( DISABLED_HELD ) ) 
 		{
-			continue; // don't bother telling the occupants to move.
+			AIUpdateInterface *held = (*i)->getAI();
+			if (held != NULL && held->hasTunnelTrip())
+				held->redirectTunnelTrip( pos, TUNNEL_TRIP_MOVE, cmdSource );
+			continue;
 		}
 		if( (*i)->isKindOf( KINDOF_IMMOBILE ) )
 		{	
@@ -2992,7 +3020,16 @@ void AIGroup::groupAttackMoveToPosition( const Coord3D *pos, Int maxShotsToFire,
 	{
 		Object *member = *i;
 		if (member->isDisabledByType( DISABLED_HELD ))
-			continue;			// don't bother telling the occupants to move
+		{
+			// the click, not a cell worked out from the mouth it is sitting in
+			AIUpdateInterface *held = member->getAI();
+			if (held != NULL && held->hasTunnelTrip())
+			{
+				const TunnelTripEnd tripEnd = member->isAbleToAttack() ? TUNNEL_TRIP_ATTACK_MOVE : TUNNEL_TRIP_MOVE;
+				held->redirectTunnelTrip( pos, tripEnd, cmdSource );
+			}
+			continue;
+		}
 		if (member->isKindOf( KINDOF_IMMOBILE ))
 			continue;
 		if (member->getAIUpdateInterface() == NULL)

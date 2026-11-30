@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## A control group keeps its order through a tunnel
+
+A GLA unit built into a control group was taking the tunnel and coming out on its own. An order you gave the group while it was underground never reached it, so it walked on to the spot the group had been standing on when it left the factory. When the whole group was still on its way, or already underground, the next unit out was never put in the group, or it was sent to the tunnel mouth beside your base. It stepped out unselected even with that group's panel still open.
+
+An order you give the group while those units are in the tunnel is the order they come out with, a move or an attack-move, and a unit still walking to the group aims at where the group is now before it picks which mouth to leave by. It joins the selection as it comes out, while that group is the one you have open. Replays of a match where a unit took a tunnel while it belonged to a control group play differently.
+
 ## Apocalypse and Direct Strike have a voice
 
 Apocalypse has an announcer of its own, a gruff survivor who tells you what the night is about to do: build fast at the start, the sun going down at dusk, the dead coming at nightfall, a Blood Moon rising instead of a plain dusk when it is one, movement at the gate when a wave gathers, something huge coming at the peak of a Blood Moon night and then the Colossus, the Wyrm or the Plague King by name when it walks in, dawn when you made it, a word when an ally falls and the last word when your own base does. Two or three takes a moment, picked at random, so the same line does not come back every night. One line plays at a time: a new one waits for the last to finish, one that waited too long is dropped, and the gate's line comes at most once a minute. It is sound only, on your machine, so replays and online matches play exactly as before.

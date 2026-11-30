@@ -1447,10 +1447,14 @@ UpdateSleepTime AIUpdateInterface::update( void )
 	// A move order that a tunnel shortened: idle inside the network means the enter just finished, so
 	// leave by the mouth nearest the goal that the goal can be walked to from, the one the shortcut was
 	// chosen for; idle outside means the exit is done, or the enter gave up, and either way what is left
-	// is the walk to the goal.
+	// is the walk to the goal.  A reinforcement's squad may have moved since it was sent, and the mouth
+	// and the last walk both have to see that before either is chosen.
 	if (m_hasTunnelTrip && getAIStateType() == AI_IDLE)
 	{
 		Object *me = getObject();
+		Player *owner = me->getControllingPlayer();
+		if (owner != NULL)
+			owner->refreshReinforcementTunnel( me );
 		Object *tunnel = me->getContainedBy();
 		// what holds it can have no contain module (v4.2.0, frame 30495); Object::onDestroy asks the same
 		if (tunnel != NULL && tunnel->getContain() != NULL && tunnel->getContain()->isTunnelContain())
@@ -5803,6 +5807,24 @@ Bool AIUpdateInterface::takeTunnelTrip( Object *entrance, const Coord3D *goal, T
 	m_tunnelTripEnd = end;
 	m_hasTunnelTrip = TRUE;
 	return TRUE;
+}
+
+//----------------------------------------------------------------------------------------
+/**
+ * Point a trip that is already under way at a new goal.  The unit stays underground and comes out
+ * toward that goal; nothing here enters, exits or clears the trip.  A player's order (and a script's)
+ * also drops the reinforcement tag, or the idle retarget would send the unit on again after it
+ * arrived where the player told it to go.
+ */
+void AIUpdateInterface::redirectTunnelTrip( const Coord3D *goal, TunnelTripEnd end, CommandSourceType cmdSource )
+{
+	if (goal == NULL || !m_hasTunnelTrip)
+		return;
+
+	m_tunnelTripGoal = *goal;
+	m_tunnelTripEnd = end;
+	if (cmdSource != CMD_FROM_AI)
+		getObject()->setReinforcement( -1, NULL, FALSE );
 }
 
 //----------------------------------------------------------------------------------------

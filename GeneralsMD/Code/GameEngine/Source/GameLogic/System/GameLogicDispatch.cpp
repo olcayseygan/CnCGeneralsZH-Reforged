@@ -1569,6 +1569,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 				break;
 
 			std::vector<Object *> movers;
+			std::vector<Object *> tunnelRiders;
 			const VecObjectID& ids = currentlySelectedGroup->getAllIDs();
 			for (VecObjectID::const_iterator it = ids.begin(); it != ids.end(); ++it)
 			{
@@ -1577,14 +1578,19 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 					continue;
 				if (obj->isKindOf( KINDOF_IMMOBILE ) || obj->getAIUpdateInterface() == NULL)
 					continue;
-				// a rider cannot walk to a station; groupMoveToPosition and groupAttackMoveToPosition
-				// leave held members out too, while a garrison may still fire at or guard its own
+				// a rider cannot walk to a station.  one already on a tunnel trip takes the far end
+				// of the line; putting it in the stations would place it by the mouth it is sitting
+				// in, and the order would end the trip.  a garrison may still fire at or guard its own.
 				if (obj->isDisabledByType( DISABLED_HELD ) && !fireAlong && !guardAlong)
+				{
+					if (obj->getAIUpdateInterface()->hasTunnelTrip())
+						tunnelRiders.push_back( obj );
 					continue;
+				}
 				movers.push_back( obj );
 			}
 
-			if (movers.empty())
+			if (movers.empty() && tunnelRiders.empty())
 				break;
 
 			// arc length up to each point, so a station is a distance along the whole curve and not a
@@ -1596,31 +1602,51 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			if (span < 1.0f)
 				break;
 
-			orderAlongPath( movers, path, arc );
-
-			currentlySelectedGroup->releaseWeaponLockForGroup( LOCKED_TEMPORARILY );
-
-			const Int count = movers.size();
-			for (Int i = 0; i < count; i++)
+			if (!movers.empty())
 			{
-				// one unit stands where the curve ends, everyone else divides it evenly
-				const Real t = (count == 1) ? 1.0f : ((Real)i / (Real)(count - 1));
+				orderAlongPath( movers, path, arc );
 
-				Coord3D station;
-				pointAlongPath( path, arc, span * t, &station );
-				station.z = TheTerrainLogic->getGroundHeight( station.x, station.y );
+				currentlySelectedGroup->releaseWeaponLockForGroup( LOCKED_TEMPORARILY );
 
-				if (guardAlong)
+				const Int count = movers.size();
+				for (Int i = 0; i < count; i++)
 				{
-					movers[ i ]->getAIUpdateInterface()->setGuardRadius( 0.0f );
-					movers[ i ]->getAIUpdateInterface()->aiGuardPosition( &station, GUARDMODE_GUARD_WITHOUT_PURSUIT, CMD_FROM_PLAYER );
+					// one unit stands where the curve ends, everyone else divides it evenly
+					const Real t = (count == 1) ? 1.0f : ((Real)i / (Real)(count - 1));
+
+					Coord3D station;
+					pointAlongPath( path, arc, span * t, &station );
+					station.z = TheTerrainLogic->getGroundHeight( station.x, station.y );
+
+					if (guardAlong)
+					{
+						movers[ i ]->getAIUpdateInterface()->setGuardRadius( 0.0f );
+						movers[ i ]->getAIUpdateInterface()->aiGuardPosition( &station, GUARDMODE_GUARD_WITHOUT_PURSUIT, CMD_FROM_PLAYER );
+					}
+					else if (fireAlong)
+						movers[ i ]->getAIUpdateInterface()->aiAttackPosition( &station, NO_MAX_SHOTS_LIMIT, CMD_FROM_PLAYER );
+					else if (attackAlong)
+						movers[ i ]->getAIUpdateInterface()->aiAttackMoveToPosition( &station, NO_MAX_SHOTS_LIMIT, CMD_FROM_PLAYER );
+					else
+						movers[ i ]->getAIUpdateInterface()->aiMoveToPosition( &station, CMD_FROM_PLAYER );
 				}
-				else if (fireAlong)
-					movers[ i ]->getAIUpdateInterface()->aiAttackPosition( &station, NO_MAX_SHOTS_LIMIT, CMD_FROM_PLAYER );
-				else if (attackAlong)
-					movers[ i ]->getAIUpdateInterface()->aiAttackMoveToPosition( &station, NO_MAX_SHOTS_LIMIT, CMD_FROM_PLAYER );
-				else
-					movers[ i ]->getAIUpdateInterface()->aiMoveToPosition( &station, CMD_FROM_PLAYER );
+			}
+
+			// one point off the message, the same on every machine.  the far end of the line, not a
+			// station measured from the mouth.
+			if (!tunnelRiders.empty())
+			{
+				Coord3D release = path.back();
+				release.z = TheTerrainLogic->getGroundHeight( release.x, release.y );
+				for (std::vector<Object *>::iterator rider = tunnelRiders.begin(); rider != tunnelRiders.end(); ++rider)
+				{
+					AIUpdateInterface *ai = (*rider)->getAIUpdateInterface();
+					if (ai == NULL || !ai->hasTunnelTrip())
+						continue;
+					const TunnelTripEnd end = (attackAlong && (*rider)->isAbleToAttack())
+						? TUNNEL_TRIP_ATTACK_MOVE : TUNNEL_TRIP_MOVE;
+					ai->redirectTunnelTrip( &release, end, CMD_FROM_PLAYER );
+				}
 			}
 
 			break;

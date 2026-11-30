@@ -32,8 +32,10 @@
 
 #include "GameLogic/Weapon.h"
 #include "Common/Player.h"
+#include "Common/PlayerList.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
+#include "GameClient/Eva.h"
 #include "GameClient/FXList.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
@@ -124,6 +126,11 @@ MarkAndRainBehavior::~MarkAndRainBehavior( void )
 	* ally's held the spot. */
 /*static*/ void MarkAndRainBehavior::onDeath( const Object *victim )
 {
+	// the owner hears his spotter fall; audio only, the local player decides nothing in logic
+	const Player *localPlayer = ThePlayerList->getLocalPlayer();
+	if( victim->isSpotter() && victim->isKindOf( KINDOF_INFANTRY ) && localPlayer && victim->getControllingPlayer() == localPlayer )
+		TheEva->setShouldPlay( EVA_TurkiyeSpotterLost );
+
 	if( !s_first || victim->isKindOf( KINDOF_PROJECTILE ) || victim->isKindOf( KINDOF_HULK )
 			|| !( victim->isKindOf( KINDOF_INFANTRY ) || victim->isKindOf( KINDOF_VEHICLE ) || victim->isKindOf( KINDOF_STRUCTURE ) ) )
 		return;
@@ -151,6 +158,7 @@ MarkAndRainBehavior::~MarkAndRainBehavior( void )
 
 	// per player index: 0 not asked yet, 1 an eye held the spot, 2 none did
 	UnsignedByte marked[ MAX_PLAYER_COUNT ] = { 0 };
+	Bool localBurst = FALSE;
 	for( size_t i = 0; i < guns.size(); ++i )
 	{
 		Object *obj = guns[ i ]->getObject();
@@ -167,7 +175,13 @@ MarkAndRainBehavior::~MarkAndRainBehavior( void )
 		// one line a burst: how long the guns spend in it is the line's frames against the match's
 		DEBUG_LOG(( "MARK AND RAIN frame %d player %d gun %d for %d frames\n", TheGameLogic->getFrame(), index,
 			obj->getID(), (Int)(UnsignedInt)data->m_bonusDuration ));
+		if( player == localPlayer )
+			localBurst = TRUE;
 	}
+
+	// the radio's kill confirm, once for the kill however many guns it starts; Eva throttles it
+	if( localBurst )
+		TheEva->setShouldPlay( EVA_TurkiyeTargetDestroyed );
 }
 
 //-------------------------------------------------------------------------------------------------

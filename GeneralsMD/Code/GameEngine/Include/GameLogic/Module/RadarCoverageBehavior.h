@@ -32,6 +32,7 @@
 #define __RADAR_COVERAGE_BEHAVIOR_H_
 
 #include "GameLogic/Module/BehaviorModule.h"
+#include "GameClient/RadiusDecal.h"
 
 class Player;
 class UpgradeTemplate;
@@ -55,6 +56,8 @@ public:
 	Bool m_onlyWhenStationary;			///< covers nothing while the source moves
 	Bool m_paintsTargetOnly;				///< covers only its own enemy attack or goal target within Radius, not the circle
 	Bool m_seesStationary;					///< also reports stationary enemies, always classified
+	Bool m_guidesFire;							///< an operation zone: its owner's shots aimed inside neither miss blind nor scatter
+	RadiusDecalTemplate m_ringDecal;	///< RingDecal: one dot of the circle drawn on the ground for the owner and his allies
 
 	RadarCoverageBehaviorModuleData();
 
@@ -75,6 +78,12 @@ public:
 
 	/// a working radar of this player or an ally covers this point
 	static Bool isCovered( const Player *player, const Coord3D *pos );
+
+	/// a working GuidesFire source of this player's own (not an ally's) reaches this point
+	static Bool isGuided( const Player *player, const Coord3D *pos );
+
+	/// every enemy a working PaintsTargetOnly source of player's or an ally's paints, no repeats, ObjectID ascending
+	static void paintedTargets( const Player *player, std::vector<Object *> &out );
 
 	/** The radar holds this unit for this player: stealth does not hide it, and it either moves in
 		* the player's or an ally's coverage, stands in a SeesStationary source, or is a source's painted
@@ -111,6 +120,10 @@ private:
 	Real reach( void ) const;										///< effective radius, 0 while it covers nothing
 	const Object *paintedTarget( void ) const;	///< its enemy attack or goal target within reach, PaintsTargetOnly only
 	Bool classifies( void ) const;
+	void updateRing( const Player *localPlayer );	///< RingDecal follows reach() for the local player; client only
+
+	/// every frame, queued by sweep for after the tick: each source's RingDecal; draws only, decides nothing
+	static void updateRings( void );
 
 	/* Every radar in the game, in no order that matters: isCovered only asks whether any of them
 		 reaches.  The constructor and destructor keep it, so a loaded game rebuilds it as its objects
@@ -123,6 +136,16 @@ private:
 	std::vector<const UpgradeTemplate *> m_radiusUpgrades;
 	const UpgradeTemplate *m_requiredUpgrade;
 	const UpgradeTemplate *m_classifyUpgrade;
+
+	/* The ring as the local player sees it: RingDecal's dots round the circle, the radius, owner,
+		 local player and centre they were placed for (radius 0 while none shows).  Client only and not saved: a loaded
+		 game starts with none and the next frame draws it.  Only ever resized from empty, since a
+		 RadiusDecal cannot be copied. */
+	std::vector<RadiusDecal> m_ring;
+	Real m_ringRadius;
+	const Player *m_ringOwner;
+	const Player *m_ringViewer;
+	Coord3D m_ringCenter;
 };
 
 #endif	// __RADAR_COVERAGE_BEHAVIOR_H_

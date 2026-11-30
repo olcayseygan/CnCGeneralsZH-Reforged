@@ -8995,7 +8995,17 @@ void InGameUI::postDraw( void )
                   
                     Player *localPlayer = ThePlayerList->getLocalPlayer();
                   
-                    if( type == SPECIAL_PARTICLE_UPLINK_CANNON || type == SUPW_SPECIAL_PARTICLE_UPLINK_CANNON || type == LAZR_SPECIAL_PARTICLE_UPLINK_CANNON )
+                    // Turkiye's Kargu swarm, once announced as a Scud Storm, whose enum it rode
+                    if( type == SPECIAL_TURKIYE_KARGU_SWARM )
+                    {
+                      if ( localPlayer == owningObject->getControllingPlayer() )
+                        TheEva->setShouldPlay(EVA_SuperweaponReady_Own_KarguSwarm);
+                      else if ( localPlayer->getRelationship(owningObject->getTeam()) != ENEMIES )
+                        TheEva->setShouldPlay(EVA_SuperweaponReady_Ally_KarguSwarm);
+                      else
+                        TheEva->setShouldPlay(EVA_SuperweaponReady_Enemy_KarguSwarm);
+                    }
+                    else if( type == SPECIAL_PARTICLE_UPLINK_CANNON || type == SUPW_SPECIAL_PARTICLE_UPLINK_CANNON || type == LAZR_SPECIAL_PARTICLE_UPLINK_CANNON )
                     {
                       if ( localPlayer == owningObject->getControllingPlayer() )
                       {

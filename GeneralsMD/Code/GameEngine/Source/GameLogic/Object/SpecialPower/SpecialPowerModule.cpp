@@ -590,7 +590,7 @@ void SpecialPowerModule::aboutToDoSpecialPower( const Coord3D *location )
 	const SpecialPowerType launchType = getSpecialPowerModuleData()->m_specialPowerTemplate->getSpecialPowerType();
 	if( launchType == SPECIAL_PARTICLE_UPLINK_CANNON || launchType == SUPW_SPECIAL_PARTICLE_UPLINK_CANNON || launchType == LAZR_SPECIAL_PARTICLE_UPLINK_CANNON ||
 			launchType == SPECIAL_NEUTRON_MISSILE || launchType == NUKE_SPECIAL_NEUTRON_MISSILE || launchType == SUPW_SPECIAL_NEUTRON_MISSILE ||
-			launchType == SPECIAL_SCUD_STORM )
+			launchType == SPECIAL_SCUD_STORM || launchType == SPECIAL_TURKIYE_KARGU_SWARM )	// Kargu was here under the Scud's enum
 	{
 		for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )
 			ThePlayerList->getNthPlayer( i )->noteStrikeLaunched( getObject()->getControllingPlayer() );
@@ -626,7 +626,17 @@ void SpecialPowerModule::aboutToDoSpecialPower( const Coord3D *location )
   // Ian: But now there are different Eva messages depending on who launched
 	//if (localPlayer != getObject()->getControllingPlayer() && localPlayer->getRelationship(getObject()->getTeam()) != ENEMIES) 
   {
-		if( type == SPECIAL_PARTICLE_UPLINK_CANNON || type == SUPW_SPECIAL_PARTICLE_UPLINK_CANNON || type == LAZR_SPECIAL_PARTICLE_UPLINK_CANNON )
+		// Turkiye's Kargu swarm, once announced as a Scud Storm, whose enum it rode
+		if( type == SPECIAL_TURKIYE_KARGU_SWARM )
+		{
+			if ( localPlayer == getObject()->getControllingPlayer() )
+				TheEva->setShouldPlay(EVA_SuperweaponLaunched_Own_KarguSwarm);
+			else if ( localPlayer->getRelationship(getObject()->getTeam()) != ENEMIES )
+				TheEva->setShouldPlay(EVA_SuperweaponLaunched_Ally_KarguSwarm);
+			else
+				TheEva->setShouldPlay(EVA_SuperweaponLaunched_Enemy_KarguSwarm);
+		}
+		else if( type == SPECIAL_PARTICLE_UPLINK_CANNON || type == SUPW_SPECIAL_PARTICLE_UPLINK_CANNON || type == LAZR_SPECIAL_PARTICLE_UPLINK_CANNON )
     {
       if ( localPlayer == getObject()->getControllingPlayer() )
       {

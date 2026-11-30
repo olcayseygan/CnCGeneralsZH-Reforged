@@ -49,12 +49,14 @@
 #include "Common/MapObject.h"
 #include "Common/PerfTimer.h"
 #include "Common/Player.h"
+#include "Common/PlayerList.h"
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Upgrade.h"
 #include "Common/Xfer.h"
  
 #include "GameClient/Drawable.h"
+#include "GameClient/Eva.h"
 #include "GameClient/FXList.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/ParticleSys.h"
@@ -1142,22 +1144,33 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 	// A gun in its mark-and-rain burst (MarkAndRainBehavior) is guided by the eye that saw the kill:
 	// no radar-blind miss and no scatter against infantry.  A logic flag, as the radars are.
 	const Bool guided = sourceObj && sourceObj->testWeaponBonusCondition( WEAPONBONUSCONDITION_MARK_AND_RAIN );
-	const Real infantryInaccuracyDist = guided ? 0.0f : m_infantryInaccuracyDist;
+	// An operation zone of the firer's own player over the target (RadarCoverageBehavior GuidesFire):
+	// no radar-blind miss and no scatter of any kind.  Asked only of a weapon that could stray; the
+	// zones are logic state, as the radars are.
+	const Bool zoneGuided = sourceObj && ( m_radarBlindHitChance < 1.0f || m_scatterRadius > 0.0f || m_infantryInaccuracyDist > 0.0f )
+		&& RadarCoverageBehavior::isGuided( sourceObj->getControllingPlayer(), victimPos );
+	const Real infantryInaccuracyDist = guided || zoneGuided ? 0.0f : m_infantryInaccuracyDist;
+	const Real baseScatterRadius = zoneGuided ? 0.0f : m_scatterRadius;
 	Bool radarMiss = FALSE;
-	if( m_radarBlindHitChance < 1.0f && !isProjectileDetonation && sourceObj && !guided &&
+	if( m_radarBlindHitChance < 1.0f && !isProjectileDetonation && sourceObj && !guided && !zoneGuided &&
 			!RadarCoverageBehavior::isCovered( sourceObj->getControllingPlayer(), victimPos ) )
 	{
+		// the owner hears that it fired blind; Eva's TimeBetweenChecksMS throttles it.  Audio only:
+		// the local player decides nothing here but whether a line is asked for.
+		if( sourceObj->getControllingPlayer() == ThePlayerList->getLocalPlayer() )
+			TheEva->setShouldPlay( EVA_TurkiyeBlindFire );
+
 		Real hitChance = m_radarBlindHitChance;
 		if( m_radarBlindHitUpgrade.isNotEmpty() &&
 				sourceObj->getControllingPlayer()->hasUpgradeComplete( TheUpgradeCenter->findUpgrade( m_radarBlindHitUpgrade ) ) )
 			hitChance = m_radarBlindHitUpgradeChance;
 		radarMiss = GameLogicRandomValueReal( 0.0f, 1.0f ) >= hitChance;
 	}
-	if( radarMiss || m_scatterRadius > 0.0f || infantryInaccuracyDist > 0.0f && victimObj && victimObj->isKindOf( KINDOF_INFANTRY ) )
+	if( radarMiss || baseScatterRadius > 0.0f || infantryInaccuracyDist > 0.0f && victimObj && victimObj->isKindOf( KINDOF_INFANTRY ) )
 	{
 		// This weapon scatters, so clear the victimObj, as we are no longer shooting it directly,
 		// and find a random point within the radius to shoot at as victimPos
-		scatterRadius = m_scatterRadius;
+		scatterRadius = baseScatterRadius;
 		Real minScatterRadius = 0.0f;
 		if( radarMiss )
 		{

@@ -1917,7 +1917,17 @@ void Player::onStructureConstructionComplete( Object *builder, Object *structure
     }
   }
   
-	if (structure->hasSpecialPower(SPECIAL_SCUD_STORM))
+	// Turkiye's Kargu base, once announced as a Scud Storm, whose enum its swarm rode
+	if( structure->hasSpecialPower( SPECIAL_TURKIYE_KARGU_SWARM ) )
+	{
+		if ( localPlayer == structure->getControllingPlayer() )
+			TheEva->setShouldPlay(EVA_SuperweaponDetected_Own_KarguSwarm);
+		else if ( localPlayer->getRelationship(structure->getTeam()) != ENEMIES )
+			TheEva->setShouldPlay(EVA_SuperweaponDetected_Ally_KarguSwarm);
+		else
+			TheEva->setShouldPlay(EVA_SuperweaponDetected_Enemy_KarguSwarm);
+	}
+	else if (structure->hasSpecialPower(SPECIAL_SCUD_STORM))
   {
     if ( localPlayer == structure->getControllingPlayer() )
     {

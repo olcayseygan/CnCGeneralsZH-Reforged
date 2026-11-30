@@ -26,6 +26,8 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include <algorithm>
+
 #include "Common/LogicThread.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
@@ -139,6 +141,7 @@ RadarCoverageBehaviorModuleData::RadarCoverageBehaviorModuleData()
 	m_onlyWhenStationary = FALSE;
 	m_paintsTargetOnly = FALSE;
 	m_seesStationary = FALSE;
+	m_guidesFire = FALSE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -155,14 +158,21 @@ RadarCoverageBehaviorModuleData::RadarCoverageBehaviorModuleData()
 		{ "OnlyWhenStationary",	INI::parseBool,					NULL, offsetof( RadarCoverageBehaviorModuleData, m_onlyWhenStationary ) },
 		{ "PaintsTargetOnly",		INI::parseBool,					NULL, offsetof( RadarCoverageBehaviorModuleData, m_paintsTargetOnly ) },
 		{ "SeesStationary",			INI::parseBool,					NULL, offsetof( RadarCoverageBehaviorModuleData, m_seesStationary ) },
+		{ "GuidesFire",					INI::parseBool,					NULL, offsetof( RadarCoverageBehaviorModuleData, m_guidesFire ) },
+		{ "RingDecal",					RadiusDecalTemplate::parseRadiusDecalTemplate,	NULL, offsetof( RadarCoverageBehaviorModuleData, m_ringDecal ) },
 		{ 0, 0, 0, 0 }
 	};
 	p.add( dataFieldParse );
 }
 
 //-------------------------------------------------------------------------------------------------
-RadarCoverageBehavior::RadarCoverageBehavior( Thing *thing, const ModuleData* moduleData ) : BehaviorModule( thing, moduleData )
+RadarCoverageBehavior::RadarCoverageBehavior( Thing *thing, const ModuleData* moduleData ) : BehaviorModule( thing, moduleData ),
+	m_ringRadius( 0.0f ),
+	m_ringOwner( NULL ),
+	m_ringViewer( NULL )
 {
+	m_ringCenter.zero();
+
 	m_next = s_first;
 	s_first = this;
 
@@ -297,6 +307,117 @@ Bool RadarCoverageBehavior::classifies( void ) const
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The operation zone is the caster's alone: his guns, not his allies', fire true inside it.  An OR
+	* over the sources, order-free. */
+/*static*/ Bool RadarCoverageBehavior::isGuided( const Player *player, const Coord3D *pos )
+{
+	for( const RadarCoverageBehavior *radar = s_first; radar; radar = radar->m_next )
+	{
+		if( !radar->getRadarCoverageBehaviorModuleData()->m_guidesFire )
+			continue;
+		const Object *obj = radar->getObject();
+		if( obj->getControllingPlayer() != player )
+			continue;
+		const Real radius = radar->reach();
+		const Real dx = pos->x - obj->getPosition()->x;
+		const Real dy = pos->y - obj->getPosition()->y;
+		if( radius > 0.0f && dx * dx + dy * dy <= radius * radius )
+			return TRUE;
+	}
+	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Read-only; sorted and deduplicated by ObjectID, so the list's own order never shows. */
+/*static*/ void RadarCoverageBehavior::paintedTargets( const Player *player, std::vector<Object *> &out )
+{
+	out.clear();
+	for( const RadarCoverageBehavior *radar = s_first; radar; radar = radar->m_next )
+	{
+		if( !radar->getRadarCoverageBehaviorModuleData()->m_paintsTargetOnly || !serves( radar->getObject()->getControllingPlayer(), player ) )
+			continue;
+		const Object *painted = radar->paintedTarget();
+		if( painted )
+			out.push_back( const_cast<Object *>( painted ) );
+	}
+	std::sort( out.begin(), out.end(), []( const Object *a, const Object *b ) { return a->getID() < b->getID(); } );
+	out.erase( std::unique( out.begin(), out.end() ), out.end() );
+}
+
+//-------------------------------------------------------------------------------------------------
+/* The ring is a row of small decals, one RingDecal dot every RING_DOT_SPACING round the circle: one
+	 projected decal the size of the circle is cut to its middle 104 terrain cells (queueDecal's 16-bit
+	 index cap), which drops the ring itself past a radius of about 510, and costs a full grid a frame.
+	 ponytail: fixed dot size and spacing; INI fields when an artist wants another rhythm. */
+static const Real RING_DOT_RADIUS = 12.0f;
+static const Real RING_DOT_SPACING = 60.0f;
+static const Int RING_DOTS_MIN = 16;
+static const Int RING_DOTS_MAX = 160;
+
+//-------------------------------------------------------------------------------------------------
+static Coord3D ringDot( const Coord3D &center, Real radius, Int i, Int dots )
+{
+	const Real angle = ( 2.0f * PI * i ) / dots;
+	Coord3D pos = center;
+	pos.x += radius * Cos( angle );
+	pos.y += radius * Sin( angle );
+	return pos;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The ring shows the owner and his allies where the coverage ends, and no enemy.  It is placed
+	* again whenever reach() or the owner changes (an upgrade, power, a mobile radar stopping, a
+	* capture) and follows a flying source every frame.  Nothing reads it back; each decal is added
+	* and released after the tick. */
+void RadarCoverageBehavior::updateRing( const Player *localPlayer )
+{
+	const Object *obj = getObject();
+	const Player *owner = obj->getControllingPlayer();
+	const Coord3D *center = obj->getPosition();
+	const Real radius = localPlayer && owner && serves( owner, localPlayer ) ? reach() : 0.0f;
+	if( radius != m_ringRadius || owner != m_ringOwner || localPlayer != m_ringViewer )
+	{
+		m_ringRadius = radius;
+		m_ringOwner = owner;
+		m_ringViewer = localPlayer;
+		m_ringCenter = *center;
+		m_ring.clear();
+		if( radius > 0.0f )
+		{
+			const Int dots = clamp( RING_DOTS_MIN, (Int)ceilf( 2.0f * PI * radius / RING_DOT_SPACING ), RING_DOTS_MAX );
+			m_ring.resize( dots );	// from empty: made in place, nothing copied
+			const RadiusDecalTemplate &tmpl = getRadarCoverageBehaviorModuleData()->m_ringDecal;
+			for( Int i = 0; i < dots; ++i )
+				tmpl.createRadiusDecal( ringDot( m_ringCenter, radius, i, dots ), RING_DOT_RADIUS, owner, m_ring[ i ] );
+		}
+	}
+	if( m_ring.empty() )
+		return;
+
+	const Bool moved = center->x != m_ringCenter.x || center->y != m_ringCenter.y;
+	if( moved )
+		m_ringCenter = *center;
+	const Int dots = (Int)m_ring.size();
+	for( Int i = 0; i < dots; ++i )
+	{
+		if( moved )
+			m_ring[ i ].setPosition( ringDot( m_ringCenter, radius, i, dots ) );
+		m_ring[ i ].update();
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/*static*/ void RadarCoverageBehavior::updateRings( void )
+{
+	const Player *localPlayer = ThePlayerList->getLocalPlayer();
+	for( RadarCoverageBehavior *radar = s_first; radar; radar = radar->m_next )
+	{
+		if( radar->getRadarCoverageBehaviorModuleData()->m_ringDecal.valid() )
+			radar->updateRing( localPlayer );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Any coverage holds a mover; a standing object takes a paint, or a recon source if it is a unit
 	* or a base defence. */
 /*static*/ Bool RadarCoverageBehavior::isTracked( const Player *player, const Object *obj )
@@ -355,6 +476,10 @@ Bool RadarCoverageBehavior::classifies( void ) const
 //-------------------------------------------------------------------------------------------------
 /*static*/ void RadarCoverageBehavior::sweep( void )
 {
+	// the rings are the client's: placed on the main thread once the tick is done, while nothing
+	// writes the radars, their objects or the decal list (LogicThread::callAfterTick)
+	LogicThread::callAfterTick( []() { updateRings(); } );
+
 	const UnsignedInt frame = TheGameLogic->getFrame();
 	if( frame % RADAR_SWEEP_FRAMES != 0 )
 		return;

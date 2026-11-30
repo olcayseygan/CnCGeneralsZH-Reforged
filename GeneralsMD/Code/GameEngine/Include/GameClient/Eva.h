@@ -97,6 +97,19 @@ enum EvaMessage : Int
 	EVA_SuperweaponLaunched_Own_Sneak_Attack,
   EVA_SuperweaponLaunched_Ally_Sneak_Attack,
   EVA_SuperweaponLaunched_Enemy_Sneak_Attack,
+	// Turkiye's Kargu swarm rides SPECIAL_SCUD_STORM; these keep it from being announced as one
+	EVA_SuperweaponDetected_Own_KarguSwarm,
+	EVA_SuperweaponDetected_Ally_KarguSwarm,
+	EVA_SuperweaponDetected_Enemy_KarguSwarm,
+	EVA_SuperweaponLaunched_Own_KarguSwarm,
+	EVA_SuperweaponLaunched_Ally_KarguSwarm,
+	EVA_SuperweaponLaunched_Enemy_KarguSwarm,
+	EVA_SuperweaponReady_Own_KarguSwarm,
+	EVA_SuperweaponReady_Ally_KarguSwarm,
+	EVA_SuperweaponReady_Enemy_KarguSwarm,
+	EVA_TurkiyeBlindFire,	///< a radar-guided gun of the local player's fired where no radar of his reaches
+	EVA_TurkiyeSpotterLost,	///< a SpotterSight infantry of the local player's died
+	EVA_TurkiyeTargetDestroyed,	///< a kill an eye saw started a mark-and-rain burst on a gun of the local player's
 
 	EVA_COUNT,
 };

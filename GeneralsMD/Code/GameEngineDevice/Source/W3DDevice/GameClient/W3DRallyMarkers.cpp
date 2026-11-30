@@ -1195,9 +1195,13 @@ void drawPass( Bool waterPass )
 // THE SYNC POINT
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
+/// parked on 2026-11-30: the owner wanted EA's 3D flag back over the pole and pennant ("3d modeli koyar
+/// misin yine"), so every look draws EA's flag and laser (W3DWaypointBuffer, ControlBar::showRallyPoint)
+static const Bool REFORGED_RALLY_POINT = FALSE;
+
 Bool W3DRallyMarkers_on( void )
 {
-	if( TheGlobalData == NULL || TheGlobalData->m_classicGraphics )
+	if( !REFORGED_RALLY_POINT || TheGlobalData == NULL || TheGlobalData->m_classicGraphics )
 		return FALSE;
 	if( !loadAtlas() )
 		return FALSE;

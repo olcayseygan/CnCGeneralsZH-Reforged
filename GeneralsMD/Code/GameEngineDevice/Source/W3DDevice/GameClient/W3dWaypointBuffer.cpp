@@ -286,6 +286,10 @@ TextureClass *W3DWaypointBuffer::rimTexture( void )
 	return m_rimTexture;
 }
 
+// EA's rally laser, retail's colour and texture: 1.5 wide in retail, which the owner could hardly find
+// (2026-11-30, "rally point ve cizgileri nerdeyse hic gorunmuyor")
+static const Real RALLY_LINE_WIDTH = 3.0f;
+
 void W3DWaypointBuffer::setLineStyle( SegmentedLineClass *line, DrawKind kind )
 {
 	if( kind == DRAW_ORDER_LINE || kind == DRAW_ORDER_MARK )
@@ -328,7 +332,7 @@ void W3DWaypointBuffer::setLineStyle( SegmentedLineClass *line, DrawKind kind )
 	ShaderClass lineShader=ShaderClass::_PresetAdditiveShader;
 	lineShader.Set_Depth_Compare(ShaderClass::PASS_ALWAYS);
 	line->Set_Shader( lineShader );	//pick the alpha blending mode you want - see shader.h for others.
-	line->Set_Width( 1.5f );
+	line->Set_Width( RALLY_LINE_WIDTH );
 	line->Set_Color( Vector3( 0.25f, 0.5f, 1.0f ) );
 	line->Set_Opacity( 1.0f );
 	line->Set_Texture_Mapping_Mode( SegLineRendererClass::TILED_TEXTURE_MAP );	//this tiles the texture across the line
@@ -419,13 +423,13 @@ void W3DWaypointBuffer::drawWaypoints(RenderInfoClass &rinfo)
 
 // an order's line and the rings on its points (takeReadsForRender), widths at the default camera
 // height, times the zoom scale like the selection rings'
-static const Real ORDER_LINE_WIDTH = 0.75f;		///< about two and a half pixels of colour between the rims
+static const Real ORDER_LINE_WIDTH = 1.1f;		///< about four pixels of colour between the rims (0.75 until the owner's 2026-11-30 "nerdeyse hic gorunmuyor")
 static const Real ORDER_LINE_OPACITY = 0.9f;
 // the Reforged look's line, a fixed 1.3 world units at GROUND_MARKS_ZOOM: 0.49 lost its colour under a
 // pixel zoomed out and its rims on sand and snow (owner 2026-11-26). Now about four pixels of colour at
 // the default height, one at the ceiling, six at the closest, a solid dark rim either side; Classic keeps
-// the above, which follow the zoom
-static const Real ORDER_LINE_WIDTH_FINE = 2.0f;
+// the above, which follow the zoom. 3.0 since 2026-11-30, half as wide again: still too thin to find
+static const Real ORDER_LINE_WIDTH_FINE = 3.0f;
 static const Real ORDER_LINE_OPACITY_FINE = 1.0f;
 static const Real ORDER_MARK_WIDTH = 0.6f;
 static const Real ORDER_END_RADIUS = 2.2f;		///< on the last bit of ground a unit is sent to
@@ -658,8 +662,8 @@ void W3DWaypointBuffer::takeReadsForRender(void)
 
 	// Rally points, drawn whenever we are not actively laying down waypoints. This used to be the
 	// else of the block above, which is why turning that block on full time hid every rally line.
-	// Under the Reforged graphics each building's path goes to the Machined Reticle rally point
-	// (W3DRallyMarkers), which draws the rail, the frame and the flag, instead of EA's laser
+	// W3DRallyMarkers' own rally point is parked (REFORGED_RALLY_POINT): every look draws EA's laser here
+	// and EA's 3D flag (ControlBar::showRallyPoint)
 	const Bool rallyMarkers = W3DRallyMarkers_on();
 	W3DRallyMarkers_beginTake();
 	if( !TheInGameUI->isInWaypointMode() )

@@ -1779,12 +1779,16 @@ Data/Scenarios/infconvoy.txt
 Data/Scenarios/inferno30.txt
 Data/Scenarios/infheadon.txt
 Data/Scenarios/infroad.txt
+Data/Scenarios/jetaurora2.txt
+Data/Scenarios/jetaurora3.txt
+Data/Scenarios/jetaurorarev.txt
 Data/Scenarios/jetbreak.txt
 Data/Scenarios/jetbreak_film.txt
 Data/Scenarios/jetcircuit.txt
 Data/Scenarios/jetcrash.txt
 Data/Scenarios/jetpass.txt
 Data/Scenarios/jetreturn.txt
+Data/Scenarios/jetreverse.txt
 Data/Scenarios/jetrunway.txt
 Data/Scenarios/jetsturn.txt
 Data/Scenarios/jetturn.txt

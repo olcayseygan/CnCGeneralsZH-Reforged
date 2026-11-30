@@ -1,0 +1,16 @@
+# An Aurora built at the airfield, sent out, and left idle until it comes home. It never
+# fires, so the return stays on the normal locomotor. One landing, runway free. It should
+# hand off once, the landing should say on final, and there should be no circuit line.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -map "Maps\Golden Oasis\Golden Oasis.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmerica -side 1 FactionChina -seed 7 -maxframes 4500
+#     -scenario jetaurora3 -logPrefix jetaurora3_
+
+30    spawn      0  AmericaAirfield              1   2520 3370
+30    spawn      0  AmericaPowerPlant            1   1950 3380
+# the Aurora needs a Strategy Center; without one the produce line queues nothing
+30    spawn      0  AmericaStrategyCenter        1   2192 3537
+40    produce    0  AmericaAirfield              AmericaJetAurora 1
+1800  move       0  AmericaJetAurora                 2520 1900
+4400  tally      0  AmericaJetAurora

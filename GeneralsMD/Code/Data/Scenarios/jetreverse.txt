@@ -1,0 +1,15 @@
+# A Raptor sent east along Golden Oasis's runway centre line, so it arrives facing the
+# takeoff heading, exactly opposite the landing heading, and then comes home from there.
+# The airfield is jetrunway's. The point is on the extended centre line, well short of
+# the threshold: a nose at 180 degrees off the runway used to weave or fly straight on out.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -map "Maps\Golden Oasis\Golden Oasis.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmerica -side 1 FactionChina -seed 7 -maxframes 2400
+#     -scenario jetreverse -logPrefix jetreverse_
+
+30    spawn      0  AmericaAirfield              1   2520 3370
+30    spawn      0  AmericaPowerPlant            1   1950 3380
+40    produce    0  AmericaAirfield              AmericaJetRaptor 1
+700   move       0  AmericaJetRaptor                 3900 3321
+2200  tally      0  AmericaJetRaptor

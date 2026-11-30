@@ -1,0 +1,20 @@
+# An Aurora sent due east along Golden Oasis's runway centre line. The landing
+# heading is west, so the bomb run leaves the nose pointing the other way, and
+# the return starts on the line while the jet is still fast. One tank, on the
+# line: an earlier run put several down and the attack took the last of them,
+# off to the south.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -map "Maps\Golden Oasis\Golden Oasis.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmerica -side 1 FactionChina -seed 7 -maxframes 1800
+#     -scenario jetaurorarev -logPrefix jetaurorarev8_
+# Measured 2026-11-26, jetaurorarev8_: outbound on the centre line, one turn,
+# hands off frame 299 along -996 across 6 heading -22, on final frame 301,
+# no circuit and no go-around. East peak stayed on the map.
+
+30    spawn      0  AmericaAirfield              1   2520 3370
+30    spawn      0  AmericaPowerPlant            1   1950 3380
+30    spawn      1  ChinaTankBattleMaster        1   3100 3321
+30    spawn      0  AmericaJetAurora             1   1400 3321
+90    attack     0  AmericaJetAurora             1   ChinaTankBattleMaster
+1600  tally      0  AmericaJetAurora

@@ -4401,6 +4401,20 @@ UnsignedInt Player::getOrStartSpecialPowerReadyFrame( const SpecialPowerTemplate
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool Player::peekSpecialPowerReadyFrame( const SpecialPowerTemplate *temp, UnsignedInt *frame ) const
+{
+	for( SpecialPowerReadyTimerList::const_iterator it = m_specialPowerReadyTimerList.begin(); it != m_specialPowerReadyTimerList.end(); ++it )
+	{
+		if( it->m_templateID == temp->getID() )
+		{
+			*frame = it->m_readyFrame;
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 void Player::friend_applyDifficultyBonusesForObject(Object* obj, Bool apply) const
 {

@@ -3784,6 +3784,73 @@ static Bool observeHowShown( Object *obj, const Player *observer, const ThingTem
 	return TRUE;
 }
 
+/* The special powers an object carries, as observe lists them.  The owner gets every power they could
+	 fire: not a script-only one, not one waiting on a science they lack, not one the match's rules refuse.
+	 Anybody else gets only what the superweapon countdown shows every player (InGameUI's timer list): a
+	 PublicTimer power on a finished structure.  Read only: a shared power's getters start the player's
+	 timer when none runs yet, so that case is answered from the peek. */
+static void observeAppendPowers( std::string &out, Object *obj, const Player *owner, Bool own )
+{
+	if (owner == NULL)
+		return;
+	const Bool building = obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION );
+	if (!own && (building || !obj->isKindOf( KINDOF_STRUCTURE )))
+		return;
+	const UnsignedInt now = TheGameLogic->getFrame();
+	char piece[ 256 ];
+	Int listed = 0;
+	for (BehaviorModule **module = obj->getBehaviorModules(); *module; ++module)
+	{
+		SpecialPowerModuleInterface *power = (*module)->getSpecialPower();
+		const SpecialPowerTemplate *tmpl = power ? power->getSpecialPowerTemplate() : NULL;
+		if (tmpl == NULL || ProRulesRefuseSpecialPower( owner, tmpl->getSpecialPowerType() ))
+			continue;
+		const ScienceType science = own ? power->getRequiredScience() : tmpl->getRequiredScience();
+		if (science != SCIENCE_INVALID && !owner->hasScience( science ))
+			continue;
+		if (own ? power->isScriptOnly() : !tmpl->hasPublicTimer())
+			continue;
+
+		Bool ready;
+		UnsignedInt readyFrame;
+		Real percent;
+		UnsignedInt shared;
+		if (tmpl->isSharedNSync() && !owner->peekSpecialPowerReadyFrame( tmpl, &shared ))
+		{
+			// what the getters would answer once they started the timer at this frame
+			ready = !building;
+			readyFrame = now;
+			percent = 1.0f;
+		}
+		else
+		{
+			ready = power->isReady();
+			readyFrame = power->getReadyFrame();
+			percent = power->getPercentReady();
+		}
+		if (building)
+			percent = 0.0f;
+		percent = percent < 0.0f ? 0.0f : (percent > 1.0f ? 1.0f : percent);
+		snprintf( piece, sizeof( piece ), "%s{\"name\":\"%s\",\"ready\":%s,\"readyFrame\":%u,\"percent\":%.3f}",
+							listed ? "," : ",\"powers\":[", tmpl->getName().str(), ready ? "true" : "false", ready ? 0u : readyFrame, percent );
+		out += piece;
+		++listed;
+	}
+	if (listed)
+		out += "]";
+}
+
+/* The KindOf flags observe names, the ones a player sorts the field by. */
+static const struct { KindOfType kind; const char *name; } OBSERVE_KINDS[] =
+{
+	{ KINDOF_INFANTRY, "INFANTRY" }, { KINDOF_VEHICLE, "VEHICLE" }, { KINDOF_AIRCRAFT, "AIRCRAFT" },
+	{ KINDOF_STRUCTURE, "STRUCTURE" }, { KINDOF_DOZER, "DOZER" }, { KINDOF_HARVESTER, "HARVESTER" },
+	{ KINDOF_COMMANDCENTER, "COMMANDCENTER" }, { KINDOF_FS_FACTORY, "FS_FACTORY" }, { KINDOF_FS_BARRACKS, "FS_BARRACKS" },
+	{ KINDOF_FS_WARFACTORY, "FS_WARFACTORY" }, { KINDOF_FS_AIRFIELD, "FS_AIRFIELD" }, { KINDOF_FS_POWER, "FS_POWER" },
+	{ KINDOF_POWERED, "POWERED" }, { KINDOF_FS_BASE_DEFENSE, "FS_BASE_DEFENSE" }, { KINDOF_FS_SUPERWEAPON, "FS_SUPERWEAPON" },
+	{ KINDOF_TRANSPORT, "TRANSPORT" }, { KINDOF_HERO, "HERO" },
+};
+
 Bool ScenarioDrill_describeVisible( Int slot, Int maxObjects, std::string *members )
 {
 	Player *player = findPlayerForSlot( slot );
@@ -3791,8 +3858,40 @@ Bool ScenarioDrill_describeVisible( Int slot, Int maxObjects, std::string *membe
 		return FALSE;
 	const Int me = player->getPlayerIndex();
 
-	std::string out( "\"units\":[" );
 	char piece[ 512 ];
+	// the clock, so frames read as seconds: wall seconds and game seconds at this match's speed
+	snprintf( piece, sizeof( piece ), "\"fps\":%d,\"gameFps\":%d,\"player\":{\"money\":%u,\"power\":{\"produced\":%d,\"consumed\":%d},\"rank\":%d,\"skillPoints\":%d,\"sciences\":[",
+						(Int)LOGICFRAMES_PER_SECOND, (Int)LOGICFRAMES_PER_GAME_SECOND, player->getMoney()->countMoney(),
+						player->getEnergy()->getProduction(), player->getEnergy()->getConsumption(), player->getRankLevel(),
+						player->getSciencePurchasePoints() );
+	std::string out( piece );
+	const ScienceVec &sciences = player->getSciences();
+	for (ScienceVec::const_iterator it = sciences.begin(); it != sciences.end(); ++it)
+	{
+		snprintf( piece, sizeof( piece ), "%s\"%s\"", it == sciences.begin() ? "" : ",", TheScienceStore->getInternalNameForScience( *it ).str() );
+		out += piece;
+	}
+	// every seat, with what the score screen shows anybody: the side, the standing toward this seat, out or not
+	out += "]},\"players\":[";
+	Int seats = 0;
+	for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
+	{
+		const Int seat = ThePlayerList->getSlotIndex( i );
+		Player *other = ThePlayerList->getNthPlayer( i );
+		if (seat < 0 || other == NULL)
+			continue;
+		const char *relation = "self";
+		if (other != player)
+		{
+			const Relationship standing = player->getRelationship( other->getDefaultTeam() );
+			relation = standing == ALLIES ? "ally" : (standing == ENEMIES ? "enemy" : "neutral");
+		}
+		snprintf( piece, sizeof( piece ), "%s{\"slot\":%d,\"side\":\"%s\",\"relation\":\"%s\",\"defeated\":%s}", seats ? "," : "", seat,
+							other->getSide().str(), relation, TheVictoryConditions->hasSinglePlayerBeenDefeated( other ) ? "true" : "false" );
+		out += piece;
+		++seats;
+	}
+	out += "],\"units\":[";
 	Int count = 0;
 	Bool truncated = FALSE;
 	for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
@@ -3867,6 +3966,40 @@ Bool ScenarioDrill_describeVisible( Int slot, Int maxObjects, std::string *membe
 			snprintf( piece, sizeof( piece ), ",\"health\":%d,\"facing\":%.3f,\"vx\":%.3f,\"vy\":%.3f,\"moving\":%d", health,
 								obj->getOrientation(), velocity ? velocity->x : 0.0f, velocity ? velocity->y : 0.0f, ai && ai->isMoving() ? 1 : 0 );
 			out += piece;
+			snprintf( piece, sizeof( piece ), ",\"hp\":%.2f,\"hpMax\":%.2f,\"veterancy\":%d,\"kindOf\":[", body ? body->getHealth() : 0.0f, maxHealth,
+								(Int)obj->getVeterancyLevel() );
+			out += piece;
+			Int kinds = 0;
+			for (Int k = 0; k < ARRAY_SIZE( OBSERVE_KINDS ); ++k)
+			{
+				// the template it shows, so a disguise keeps its secret
+				if (!shown->isKindOf( OBSERVE_KINDS[ k ].kind ))
+					continue;
+				snprintf( piece, sizeof( piece ), "%s\"%s\"", kinds ? "," : "", OBSERVE_KINDS[ k ].name );
+				out += piece;
+				++kinds;
+			}
+			out += "]";
+			observeAppendPowers( out, obj, owner, owner == player );
+			if (owner == player && structure)
+			{
+				const ProductionUpdateInterface *queue = obj->getProductionUpdateInterface();
+				if (queue)
+				{
+					out += ",\"producing\":[";
+					Int entries = 0;
+					for (const ProductionEntry *entry = queue->firstProduction(); entry; entry = queue->nextProduction( entry ))
+					{
+						const char *name = entry->getProductionObject() ? entry->getProductionObject()->getName().str()
+														 : (entry->getProductionUpgrade() ? entry->getProductionUpgrade()->getUpgradeName().str() : "");
+						snprintf( piece, sizeof( piece ), "%s{\"name\":\"%s\",\"percent\":%.3f}", entries ? "," : "", name,
+											entry->getPercentComplete() / 100.0f );
+						out += piece;
+						++entries;
+					}
+					out += "]";
+				}
+			}
 			if (owner == player)
 			{
 				const Weapon *weapon = obj->getCurrentWeapon();

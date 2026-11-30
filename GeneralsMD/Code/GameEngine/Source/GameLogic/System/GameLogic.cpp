@@ -1910,8 +1910,8 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 
 	// -observer gives no seat to this machine, so newGame put the first human player in the local seat,
 	// and with -takeover that is a driverless opponent: the watcher saw through his fog and every enemy
-	// stealthed unit stayed invisible.  The ReplayObserver takes the screen as it does in a playback; the
-	// keyboard player newGame chose stays, so the simulation and its recording are what they were.
+	// stealthed unit stayed invisible.  The ReplayObserver takes the screen as it does in a playback, so the
+	// watcher sees only what his own sight shows (no local seat under -observer).
 	if (TheGlobalData->m_autoSkirmishObserver && m_gameMode == GAME_SKIRMISH
 		&& !(TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK))
 	{

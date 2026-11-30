@@ -25,7 +25,9 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include "Common/ActionManager.h"
 #include "Common/BuildAssistant.h"
+#include "Common/CommandStore.h"
 #include "Common/file.h"
 #include "Common/FileSystem.h"
 #include "Common/GlobalData.h"
@@ -3532,25 +3534,36 @@ static Bool controlConstruct( const ScenarioAction &action, Player *player, cons
 /** sell: the sell button on one structure, as MSG_SELL with its id handed to the dispatcher for that
 	  seat inside this frame, the checks the dispatcher makes in silence answered out loud first.  The
 	  money comes when the sale finishes, as it does for the player. */
-static Bool controlSell( const ScenarioAction &action, Player *player, AsciiString *members )
+/** Why the seat's sell button would not sell the object named by text (an id, '#' optional), or empty
+	  when it would; *found is the object, NULL when there is none.  sell and cmd's sell both ask. */
+static AsciiString controlSellRefusal( const char *text, Player *player, Int slot, Object **found )
 {
 	AsciiString why;
-	const char *text = action.selector.str();
+	const char *named = text;
 	if (*text == SCENARIO_COMMENT_CHAR)
 		++text;
 	Int id = 0;
 	const Bool fits = strlen( text ) <= 9;	// parseWholeNumber has no overflow check
 	Object *obj = fits && parseWholeNumber( AsciiString( text ), &id ) ? TheGameLogic->findObjectByID( (ObjectID)id ) : NULL;
+	*found = obj;
 	if (obj == NULL || obj->isEffectivelyDead())
-		why.format( "no living object %s", action.selector.str() );
+		why.format( "no living object %s", named );
 	else if (obj->getControllingPlayer() != player)
-		why.format( "%s %d is not slot %d's", obj->getTemplate()->getName().str(), id, action.slot );
+		why.format( "%s %d is not slot %d's", obj->getTemplate()->getName().str(), id, slot );
 	else if (!obj->isKindOf( KINDOF_STRUCTURE ))
 		why.format( "%s %d is not a structure", obj->getTemplate()->getName().str(), id );
 	else if (obj->testStatus( OBJECT_STATUS_SOLD ))
 		why.format( "%s %d is already being sold", obj->getTemplate()->getName().str(), id );
 	else if (!AIGroup::mayPlayerSell( obj ))
 		why.format( "%s %d cannot be sold (no sell button, unfinished or held)", obj->getTemplate()->getName().str(), id );
+	return why;
+}
+
+static Bool controlSell( const ScenarioAction &action, Player *player, AsciiString *members )
+{
+	Object *obj = NULL;
+	const AsciiString why = controlSellRefusal( action.selector.str(), player, action.slot, &obj );
+	const Int id = obj ? (Int)obj->getID() : 0;
 	if (why.isNotEmpty())
 	{
 		DEBUG_LOG(("CONTROL: frame %d sell slot %d %s refused: %s\n", TheGameLogic->getFrame(), action.slot, action.selector.str(), why.str()));
@@ -3579,28 +3592,40 @@ static Bool controlSell( const ScenarioAction &action, Player *player, AsciiStri
 /** science: the general's powers window's purchase on the seat's own rank and points, as
 	  MSG_PURCHASE_SCIENCE handed to the dispatcher inside this frame; every refusal the window would
 	  grey the button for is named first.  The file's purchase grants rank and points; this does not. */
-static Bool controlScience( const ScenarioAction &action, Player *player, AsciiString *members )
+/** Why the general's powers window would grey the purchase of that science for the seat, or empty when
+	  it would not; science and cost are what it would buy.  science and cmd's science both ask. */
+static AsciiString controlScienceRefusal( const AsciiString &name, Player *player, Int slot, ScienceType *scienceOut, Int *costOut )
 {
 	AsciiString why;
 	// a name the INI never defined still comes back as a key, so ask the store whether it holds it
-	ScienceType science = TheScienceStore->getScienceFromInternalName( action.selector );
+	ScienceType science = TheScienceStore->getScienceFromInternalName( name );
 	if (!TheScienceStore->isValidScience( science ))
 		science = SCIENCE_INVALID;
 	const Int cost = (science != SCIENCE_INVALID && !player->isTalent( science )) ? TheScienceStore->getSciencePurchaseCost( science ) : 0;
 	if (science == SCIENCE_INVALID)
-		why.format( "no science named %s", action.selector.str() );
+		why.format( "no science named %s", name.str() );
 	else if (player->hasScience( science ))
-		why.format( "%s is already owned", action.selector.str() );
+		why.format( "%s is already owned", name.str() );
 	else if (player->isScienceDisabled( science ) || player->isScienceHidden( science ))
-		why.format( "%s is not open to this seat", action.selector.str() );
+		why.format( "%s is not open to this seat", name.str() );
 	else if (!player->hasPrereqsForScience( science ))
-		why.format( "%s: prerequisites missing (rank %d)", action.selector.str(), player->getRankLevel() );
+		why.format( "%s: prerequisites missing (rank %d)", name.str(), player->getRankLevel() );
 	else if (!player->isTalent( science ) && cost == 0)
-		why.format( "%s cannot be purchased", action.selector.str() );
+		why.format( "%s cannot be purchased", name.str() );
 	else if (cost > player->getSciencePurchasePoints())
-		why.format( "%s costs %d points, slot %d has %d", action.selector.str(), cost, action.slot, player->getSciencePurchasePoints() );
+		why.format( "%s costs %d points, slot %d has %d", name.str(), cost, slot, player->getSciencePurchasePoints() );
 	else if (!player->isCapableOfPurchasingScience( science ))
-		why.format( "%s cannot be purchased now", action.selector.str() );
+		why.format( "%s cannot be purchased now", name.str() );
+	*scienceOut = science;
+	*costOut = cost;
+	return why;
+}
+
+static Bool controlScience( const ScenarioAction &action, Player *player, AsciiString *members )
+{
+	ScienceType science = SCIENCE_INVALID;
+	Int cost = 0;
+	AsciiString why = controlScienceRefusal( action.selector, player, action.slot, &science, &cost );
 	if (why.isEmpty())
 	{
 		GameMessage *msg = newInstance( GameMessage )( GameMessage::MSG_PURCHASE_SCIENCE );
@@ -4332,4 +4357,654 @@ Bool ScenarioDrill_findBuildSpot( Int slot, const AsciiString &templateName, Rea
 	if (!ok)
 		why->format( "no legal spot for %s within %.0f of (%.0f,%.0f)", build->getName().str(), radius, x, y );
 	return ok;
+}
+
+// ------------------------------------------------------------------------------------------------
+// -control's cmd: a seat's orders as the messages its own clicks would make
+// ------------------------------------------------------------------------------------------------
+//
+// Everything else the socket orders acts on the world from inside a frame, outside the command
+// stream.  cmd builds the GameMessages a player's selection and clicks put on TheCommandList, stamped
+// with the seat's player index, and ControlServer appends them in the next logic frame: the recorder
+// writes them down, a replay plays them back, and the dispatcher checks them as it checks anyone's.
+// The checks made here are the ones that live only in the interface (which buttons an object has, a
+// placement's path and revealed ground, a power's countdown, only clicking on what the seat can see),
+// and the dispatcher's own, repeated only so a refusal comes back in words.  Nothing here writes logic
+// state: it runs on the render pass, where a write would be this machine's alone.
+
+typedef std::vector<GameMessage *> CmdMessages;
+
+static GameMessage *cmdAppend( CmdMessages *out, GameMessage::Type type, const Player *player )
+{
+	GameMessage *msg = newInstance( GameMessage )( type );
+	msg->friend_setPlayerIndex( player->getPlayerIndex() );
+	out->push_back( msg );
+	return msg;
+}
+
+/** "#12,40" or "12": object ids, digits only and at most nine each (no strtoul: its long differs). */
+static Bool cmdParseIds( const AsciiString &token, std::vector<ObjectID> *ids )
+{
+	const char *at = token.str();
+	if (*at == SCENARIO_COMMENT_CHAR)
+		++at;
+	for (;;)
+	{
+		Int id = 0, digits = 0;
+		for (; *at >= '0' && *at <= '9'; ++at)
+		{
+			if (++digits > 9)
+				return FALSE;
+			id = id * 10 + (*at - '0');
+		}
+		if (digits == 0)
+			return FALSE;
+		ids->push_back( (ObjectID)id );
+		if (*at == 0)
+			return TRUE;
+		if (*at != ',')
+			return FALSE;
+		++at;
+	}
+}
+
+static Bool cmdParseReal( const AsciiString &token, Real *value )
+{
+	char *end = NULL;
+	const double read = strtod( token.str(), &end );
+	if (token.isEmpty() || end == NULL || *end != 0)
+		return FALSE;
+	*value = (Real)read;
+	return TRUE;
+}
+
+/** A point on the ground the seat could click: inside the playable area. */
+static Bool cmdParsePoint( const AsciiString &xToken, const AsciiString &yToken, Coord3D *pos, AsciiString *why )
+{
+	if (!cmdParseReal( xToken, &pos->x ) || !cmdParseReal( yToken, &pos->y ))
+	{
+		why->format( "%s %s is not a point", xToken.str(), yToken.str() );
+		return FALSE;
+	}
+	Region3D extent;
+	TheTerrainLogic->getExtent( &extent );
+	if (pos->x < extent.lo.x || pos->x > extent.hi.x || pos->y < extent.lo.y || pos->y > extent.hi.y)
+	{
+		why->format( "(%.0f,%.0f) is off the map", pos->x, pos->y );
+		return FALSE;
+	}
+	pos->z = TheTerrainLogic->getGroundHeight( pos->x, pos->y );
+	return TRUE;
+}
+
+/** The seat's own living object by id, one it could have selected; NULL with why set otherwise. */
+static Object *cmdOwnObject( const Player *player, ObjectID id, AsciiString *why )
+{
+	Object *obj = TheGameLogic->findObjectByID( id );
+	if (obj == NULL || obj->isEffectivelyDead())
+		why->format( "no living object %d", (Int)id );
+	else if (obj->getControllingPlayer() != player)
+		why->format( "%s %d is not the seat's", obj->getTemplate()->getName().str(), (Int)id );
+	else if (!obj->isSelectable())
+		why->format( "%s %d cannot be selected", obj->getTemplate()->getName().str(), (Int)id );
+	else
+		return obj;
+	return NULL;
+}
+
+/** Someone's object the seat could click on: alive, and in its sight or remembered (Object::isUnknownTo,
+	  the rule the dispatcher's blind-order witness counts by). */
+static Object *cmdSeenObject( const Player *player, ObjectID id, AsciiString *why )
+{
+	Object *obj = TheGameLogic->findObjectByID( id );
+	if (obj == NULL || obj->isEffectivelyDead())
+		why->format( "no living object %d", (Int)id );
+	else if (obj->getControllingPlayer() != player && obj->isUnknownTo( player->getPlayerIndex() ))
+		why->format( "%s %d is out of the seat's sight", obj->getTemplate()->getName().str(), (Int)id );
+	else
+		return obj;
+	return NULL;
+}
+
+/** The units of a group order: every id the seat's, selectable and able to take an order. */
+static Bool cmdGatherUnits( const Player *player, const AsciiString &token, std::vector<ObjectID> *ids, AsciiString *why )
+{
+	if (!cmdParseIds( token, ids ))
+	{
+		why->format( "%s is not a list of ids (#12,40)", token.str() );
+		return FALSE;
+	}
+	for (size_t i = 0; i < ids->size(); ++i)
+	{
+		Object *obj = cmdOwnObject( player, (*ids)[ i ], why );
+		if (obj == NULL)
+			return FALSE;
+		if (obj->getAI() == NULL)
+		{
+			why->format( "%s %d takes no orders", obj->getTemplate()->getName().str(), (Int)obj->getID() );
+			return FALSE;
+		}
+	}
+	return TRUE;
+}
+
+/** What a click on units does first: the old selection goes and these become it, so an order whose
+	  units all died before its frame reaches nobody rather than whatever was selected before. */
+static void cmdSelect( CmdMessages *out, const Player *player, const std::vector<ObjectID> &ids )
+{
+	cmdAppend( out, GameMessage::MSG_DESTROY_SELECTED_GROUP, player );
+	GameMessage *msg = cmdAppend( out, GameMessage::MSG_CREATE_SELECTED_GROUP, player );
+	msg->appendBooleanArgument( TRUE );
+	for (size_t i = 0; i < ids.size(); ++i)
+		msg->appendObjectIDArgument( ids[ i ] );
+}
+
+/** The button that fires this power from the object: its own command set's, else a shortcut bar's, which
+	  fires the general's powers from wherever they live.  NULL when no button fires it. */
+static const CommandButton *cmdPowerButton( const Object *obj, const SpecialPowerTemplate *power )
+{
+	const CommandSet *set = TheCommandStore->findCommandSet( obj->getCommandSetString() );
+	for (Int i = 0; set != NULL && i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		const CommandButton *button = set->getCommandButton( i );
+		if (button && button->getSpecialPowerTemplate() == power && !BitTest( button->getOptions(), SCRIPT_ONLY ))
+			return button;
+	}
+	for (const CommandButton *button = TheCommandStore->getCommandButtons(); button; button = button->getNext())
+	{
+		if (button->getSpecialPowerTemplate() == power && button->getCommandType() == GUI_COMMAND_SPECIAL_POWER_FROM_SHORTCUT
+				&& !BitTest( button->getOptions(), SCRIPT_ONLY ))
+			return button;
+	}
+	return NULL;
+}
+
+/** The order words after the slot, checked and turned into messages.  FALSE with why on a refusal. */
+static Bool cmdBuild( const Player *constPlayer, const AsciiString *tokens, Int count, Int slot, CmdMessages *out,
+											Int *queued, AsciiString *why )
+{
+	Player *player = const_cast<Player *>( constPlayer );
+	const AsciiString &order = tokens[ 0 ];
+	std::vector<ObjectID> ids;
+	Coord3D pos;
+	pos.zero();
+	*queued = 1;
+
+	// the group orders: a selection, then one message for all of it
+	const Bool isMove = order == "move", isAttackMove = order == "attackmove", isForceGround = order == "forceattack";
+	if (isMove || isAttackMove || isForceGround)
+	{
+		if (count != 4)
+		{
+			why->format( "%s <ids> <x> <y>", order.str() );
+			return FALSE;
+		}
+		if (!cmdGatherUnits( player, tokens[ 1 ], &ids, why ) || !cmdParsePoint( tokens[ 2 ], tokens[ 3 ], &pos, why ))
+			return FALSE;
+		cmdSelect( out, player, ids );
+		cmdAppend( out, isMove ? GameMessage::MSG_DO_MOVETO : isAttackMove ? GameMessage::MSG_DO_ATTACKMOVETO
+							 : GameMessage::MSG_DO_FORCE_ATTACK_GROUND, player )->appendLocationArgument( pos );
+		return TRUE;
+	}
+	if (order == "stop")
+	{
+		if (count != 2)
+		{
+			why->set( "stop <ids>" );
+			return FALSE;
+		}
+		if (!cmdGatherUnits( player, tokens[ 1 ], &ids, why ))
+			return FALSE;
+		cmdSelect( out, player, ids );
+		cmdAppend( out, GameMessage::MSG_DO_STOP, player );
+		return TRUE;
+	}
+	if (order == "attack" || order == "enter")
+	{
+		const Bool attack = order == "attack";
+		std::vector<ObjectID> target;
+		if (count != 3 || !cmdParseIds( tokens[ 2 ], &target ) || target.size() != 1)
+		{
+			why->format( "%s <ids> <%s>", order.str(), attack ? "targetId" : "containerId" );
+			return FALSE;
+		}
+		if (!cmdGatherUnits( player, tokens[ 1 ], &ids, why ))
+			return FALSE;
+		Object *goal = cmdSeenObject( player, target[ 0 ], why );
+		if (goal == NULL)
+			return FALSE;
+		if (attack && goal->getControllingPlayer() == player)
+		{
+			why->format( "%s %d is the seat's own: forceattack is the order for that", goal->getTemplate()->getName().str(), (Int)goal->getID() );
+			return FALSE;
+		}
+		if (!attack)
+		{
+			Bool fits = FALSE;
+			for (size_t i = 0; i < ids.size() && !fits; ++i)
+				fits = TheActionManager->canEnterObject( TheGameLogic->findObjectByID( ids[ i ] ), goal, CMD_FROM_PLAYER, CHECK_CAPACITY );
+			if (!fits)
+			{
+				why->format( "none of them can get into %s %d", goal->getTemplate()->getName().str(), (Int)goal->getID() );
+				return FALSE;
+			}
+		}
+		cmdSelect( out, player, ids );
+		GameMessage *msg = cmdAppend( out, attack ? GameMessage::MSG_DO_ATTACK_OBJECT : GameMessage::MSG_ENTER, player );
+		if (!attack)
+			msg->appendObjectIDArgument( INVALID_ID );	// the selection, as CommandXlat's enter sends it
+		msg->appendObjectIDArgument( goal->getID() );
+		return TRUE;
+	}
+	if (order == "guard")
+	{
+		if (count != 3 && count != 4)
+		{
+			why->set( "guard <ids> <x> <y> | guard <ids> #<targetId>" );
+			return FALSE;
+		}
+		if (!cmdGatherUnits( player, tokens[ 1 ], &ids, why ))
+			return FALSE;
+		if (count == 3)
+		{
+			std::vector<ObjectID> target;
+			if (tokens[ 2 ].str()[ 0 ] != SCENARIO_COMMENT_CHAR || !cmdParseIds( tokens[ 2 ], &target ) || target.size() != 1)
+			{
+				why->set( "guard <ids> #<targetId>" );
+				return FALSE;
+			}
+			Object *goal = cmdSeenObject( player, target[ 0 ], why );
+			if (goal == NULL)
+				return FALSE;
+			cmdSelect( out, player, ids );
+			GameMessage *msg = cmdAppend( out, GameMessage::MSG_DO_GUARD_OBJECT, player );
+			msg->appendObjectIDArgument( goal->getID() );
+			msg->appendIntegerArgument( GUARDMODE_NORMAL );
+			return TRUE;
+		}
+		if (!cmdParsePoint( tokens[ 2 ], tokens[ 3 ], &pos, why ))
+			return FALSE;
+		cmdSelect( out, player, ids );
+		GameMessage *msg = cmdAppend( out, GameMessage::MSG_DO_GUARD_POSITION, player );
+		msg->appendLocationArgument( pos );
+		msg->appendIntegerArgument( GUARDMODE_NORMAL );
+		return TRUE;
+	}
+
+	// the rest name one object of the seat's, or none
+	if (order == "science")
+	{
+		if (count != 2)
+		{
+			why->set( "science <SCIENCE_Name>" );
+			return FALSE;
+		}
+		ScienceType science = SCIENCE_INVALID;
+		Int cost = 0;
+		*why = controlScienceRefusal( tokens[ 1 ], player, slot, &science, &cost );
+		if (why->isNotEmpty())
+			return FALSE;
+		cmdAppend( out, GameMessage::MSG_PURCHASE_SCIENCE, player )->appendIntegerArgument( TheScienceStore->getScienceMessageID( science ) );
+		return TRUE;
+	}
+	if (order == "sell")
+	{
+		if (count != 2)
+		{
+			why->set( "sell <id>" );
+			return FALSE;
+		}
+		Object *obj = NULL;
+		*why = controlSellRefusal( tokens[ 1 ].str(), player, slot, &obj );
+		if (why->isNotEmpty())
+			return FALSE;
+		cmdAppend( out, GameMessage::MSG_SELL, player )->appendObjectIDArgument( obj->getID() );
+		return TRUE;
+	}
+
+	static const char *const ONE_OBJECT_ORDERS[] = { "build", "train", "canceltrain", "upgrade", "cancelupgrade", "power",
+		"evacuate", "rally" };
+	Bool known = FALSE;
+	for (size_t i = 0; i < sizeof( ONE_OBJECT_ORDERS ) / sizeof( ONE_OBJECT_ORDERS[ 0 ] ); ++i)
+		known = known || order == ONE_OBJECT_ORDERS[ i ];
+	if (!known)
+	{
+		why->format( "no order %s: move attackmove attack forceattack stop guard build train canceltrain upgrade cancelupgrade power enter evacuate sell science rally", order.str() );
+		return FALSE;
+	}
+	if (count < 2 || !cmdParseIds( tokens[ 1 ], &ids ) || ids.size() != 1)
+	{
+		why->format( "%s wants one object id first", order.str() );
+		return FALSE;
+	}
+	Object *obj = cmdOwnObject( player, ids[ 0 ], why );
+	if (obj == NULL)
+		return FALSE;
+	const char *objName = obj->getTemplate()->getName().str();
+	const Int objId = (Int)obj->getID();
+	ProductionUpdateInterface *pu = obj->getProductionUpdateInterface();
+
+	if (order == "build")
+	{
+		Real angle = 0.0f;
+		if ((count != 5 && count != 6) || (count == 6 && !cmdParseReal( tokens[ 5 ], &angle )))
+		{
+			why->set( "build <dozerId> <Template> <x> <y> [angle in radians]" );
+			return FALSE;
+		}
+		const ThingTemplate *build = TheThingFactory->findTemplate( tokens[ 2 ], FALSE );
+		if (build == NULL)
+		{
+			why->format( "no template named %s", tokens[ 2 ].str() );
+			return FALSE;
+		}
+		if (controlDozerOf( obj ) == NULL)
+		{
+			why->format( "%s %d is no builder that can work now", objName, objId );
+			return FALSE;
+		}
+		if (!TheBuildAssistant->isPossibleToMakeUnit( obj, build ) || !TheBuildAssistant->offersPlayerBuildButton( obj, build ))
+		{
+			*why = controlRefusal( obj, build, CANMAKE_NO_PREREQ );
+			return FALSE;
+		}
+		const CanMakeType canMake = TheBuildAssistant->canMakeUnit( obj, build );
+		if (canMake != CANMAKE_OK)
+		{
+			*why = controlRefusal( obj, build, canMake );
+			return FALSE;
+		}
+		if (!cmdParsePoint( tokens[ 3 ], tokens[ 4 ], &pos, why ))
+			return FALSE;
+		const LegalBuildCode legal = TheBuildAssistant->isLocationLegalToBuild( &pos, build, angle, controlBuildFlags( player ), obj, NULL );
+		TheTerrainVisual->removeAllBibs();	// the check's red feedback, client only
+		if (legal != LBC_OK)
+		{
+			why->format( "illegal location (%.0f,%.0f): %s", pos.x, pos.y, controlLegalName( legal ) );
+			return FALSE;
+		}
+		// the sidebar's builder pick: the builder named after the fixed arguments, selected or not
+		GameMessage *msg = cmdAppend( out, GameMessage::MSG_DOZER_CONSTRUCT, player );
+		msg->appendIntegerArgument( build->getTemplateID() );
+		msg->appendLocationArgument( pos );
+		msg->appendRealArgument( angle );
+		msg->appendObjectIDArgument( obj->getID() );
+		return TRUE;
+	}
+	if (order == "train")
+	{
+		Int units = 1;
+		if ((count != 3 && count != 4) || (count == 4 && (!parseWholeNumber( tokens[ 3 ], &units ) || tokens[ 3 ].getLength() > 3)))
+		{
+			why->set( "train <factoryId> <Template> [count]" );
+			return FALSE;
+		}
+		const ThingTemplate *made = TheThingFactory->findTemplate( tokens[ 2 ], FALSE );
+		if (made == NULL)
+		{
+			why->format( "no template named %s", tokens[ 2 ].str() );
+			return FALSE;
+		}
+		if (pu == NULL)
+		{
+			why->format( "%s %d produces nothing", objName, objId );
+			return FALSE;
+		}
+		if (!TheBuildAssistant->offersPlayerBuildButton( obj, made ))
+		{
+			*why = controlRefusal( obj, made, CANMAKE_NO_PREREQ );
+			return FALSE;
+		}
+		const CanMakeType canMake = TheBuildAssistant->canMakeUnit( obj, made );
+		if (canMake != CANMAKE_OK)
+		{
+			*why = controlRefusal( obj, made, canMake );
+			return FALSE;
+		}
+		const Int room = (Int)pu->getMaxQueueEntries() - (Int)pu->getProductionCount();
+		if (units < 1 || units > room)
+		{
+			why->format( "%s %d has room for %d more in its queue, not %d", objName, objId, room, units );
+			return FALSE;
+		}
+		// the build button's click on a selected factory, once a unit of the batch
+		ids.push_back( obj->getID() );
+		cmdSelect( out, player, ids );
+		for (Int i = 0; i < units; ++i)
+		{
+			GameMessage *msg = cmdAppend( out, GameMessage::MSG_QUEUE_UNIT_CREATE, player );
+			msg->appendIntegerArgument( made->getTemplateID() );
+			msg->appendIntegerArgument( PRODUCTIONID_INVALID );
+			msg->appendObjectIDArgument( obj->getID() );
+		}
+		*queued = units;
+		return TRUE;
+	}
+	if (order == "canceltrain")
+	{
+		const ProductionEntry *last = NULL;
+		for (const ProductionEntry *entry = pu ? pu->firstProduction() : NULL; entry; entry = pu->nextProduction( entry ))
+		{
+			if (entry->getProductionType() == PRODUCTION_UNIT)
+				last = entry;
+		}
+		if (count != 2 || last == NULL)
+		{
+			why->format( count != 2 ? "canceltrain <factoryId>" : "%s %d is training nothing", objName, objId );
+			return FALSE;
+		}
+		// the production strip's cancel on the queue's last unit, the producer named
+		GameMessage *msg = cmdAppend( out, GameMessage::MSG_CANCEL_UNIT_CREATE, player );
+		msg->appendIntegerArgument( last->getProductionID() );
+		msg->appendObjectIDArgument( obj->getID() );
+		return TRUE;
+	}
+	if (order == "upgrade" || order == "cancelupgrade")
+	{
+		const Bool cancel = order == "cancelupgrade";
+		const UpgradeTemplate *upgrade = count == 3 ? TheUpgradeCenter->findUpgrade( tokens[ 2 ] ) : NULL;
+		if (upgrade == NULL)
+		{
+			if (count == 3)
+				why->format( "no upgrade named %s", tokens[ 2 ].str() );
+			else
+				why->format( "%s <objectId> <UpgradeName>", order.str() );
+			return FALSE;
+		}
+		const char *upgradeName = upgrade->getUpgradeName().str();
+		const Bool forPlayer = upgrade->getUpgradeType() == UPGRADE_TYPE_PLAYER;
+		if (pu == NULL)
+			why->format( "%s %d researches nothing", objName, objId );
+		else if (cancel)
+		{
+			if (!pu->isUpgradeInQueue( upgrade ))
+				why->format( "%s %d is not researching %s", objName, objId, upgradeName );
+		}
+		else if (obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ))
+			why->format( "%s %d is still under construction", objName, objId );
+		else if (!obj->canProduceUpgrade( upgrade ))
+			why->format( "%s %d has no button for %s", objName, objId, upgradeName );
+		else if (forPlayer ? player->hasUpgradeComplete( upgrade ) : obj->hasUpgrade( upgrade ))
+			why->format( "%s is already done", upgradeName );
+		else if (forPlayer ? player->hasUpgradeInProduction( upgrade ) : pu->isUpgradeInQueue( upgrade ))
+			why->format( "%s is already being researched", upgradeName );
+		else if (!forPlayer && !obj->affectedByUpgrade( upgrade ))
+			why->format( "%s does not apply to %s %d", upgradeName, objName, objId );
+		else if (!TheUpgradeCenter->canAffordUpgrade( player, upgrade, FALSE ))
+			why->format( "not enough money: %s costs %d, the player has %u", upgradeName, upgrade->calcCostToBuild( player ),
+									 player->getMoney()->countMoney() );
+		else if (pu->canQueueUpgrade( upgrade ) == CANMAKE_QUEUE_FULL)
+			why->format( "%s %d has a full production queue", objName, objId );
+		if (why->isNotEmpty())
+			return FALSE;
+		GameMessage *msg = cmdAppend( out, cancel ? GameMessage::MSG_CANCEL_UPGRADE : GameMessage::MSG_QUEUE_UPGRADE, player );
+		if (cancel)
+		{
+			msg->appendIntegerArgument( upgrade->getUpgradeNameKey() );
+			msg->appendObjectIDArgument( obj->getID() );
+		}
+		else
+		{
+			msg->appendObjectIDArgument( obj->getID() );
+			msg->appendIntegerArgument( upgrade->getUpgradeNameKey() );
+		}
+		return TRUE;
+	}
+	if (order == "power")
+	{
+		if (count < 3 || count > 5)
+		{
+			why->set( "power <objectId> <SpecialPower> [<x> <y> | #<targetId>]" );
+			return FALSE;
+		}
+		const SpecialPowerTemplate *power = TheSpecialPowerStore->findSpecialPowerTemplate( tokens[ 2 ] );
+		SpecialPowerModuleInterface *module = power ? obj->getSpecialPowerModule( power ) : NULL;
+		const CommandButton *button = module ? cmdPowerButton( obj, power ) : NULL;
+		const UnsignedInt options = button ? button->getOptions() : 0;
+		const Bool wantsObject = BitTest( options, COMMAND_OPTION_NEED_OBJECT_TARGET ) != 0;
+		const Bool wantsPoint = !wantsObject && BitTest( options, NEED_TARGET_POS ) != 0;
+		Bool ready = FALSE;
+		UnsignedInt readyFrame = 0;
+		Real percent = 0.0f;
+		if (module)
+			observePowerState( module, power, player, obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ), &ready, &readyFrame, &percent );
+		if (power == NULL)
+			why->format( "no special power named %s", tokens[ 2 ].str() );
+		else if (module == NULL)
+			why->format( "%s %d has no %s", objName, objId, tokens[ 2 ].str() );
+		else if (button == NULL)
+			why->format( "no button fires %s from %s %d", tokens[ 2 ].str(), objName, objId );
+		else if (power->getRequiredScience() != SCIENCE_INVALID && !player->hasScience( power->getRequiredScience() ))
+			why->format( "%s needs %s", tokens[ 2 ].str(), TheScienceStore->getInternalNameForScience( power->getRequiredScience() ).str() );
+		else if (OCLSpecialPower::findAirlift( obj, power ))
+			why->format( "%s is an airlift: its load is chosen on its panel", tokens[ 2 ].str() );
+		else if (!ready)
+			why->format( "%s is not ready: ready on frame %u", tokens[ 2 ].str(), readyFrame );
+		else if (wantsObject && (count != 4 || tokens[ 3 ].str()[ 0 ] != SCENARIO_COMMENT_CHAR))
+			why->format( "%s wants a target: power <objectId> %s #<targetId>", tokens[ 2 ].str(), tokens[ 2 ].str() );
+		else if (wantsPoint && count != 5)
+			why->format( "%s wants a point: power <objectId> %s <x> <y>", tokens[ 2 ].str(), tokens[ 2 ].str() );
+		else if (!wantsObject && !wantsPoint && count != 3)
+			why->format( "%s takes no target", tokens[ 2 ].str() );
+		if (why->isNotEmpty())
+			return FALSE;
+
+		/* The target checks below leave the source to the lines above (checkSourceRequirements FALSE): the
+			 action manager's own source check asks isReady, which starts a shared power's timer, a write to
+			 the logic from this render pass that no recording would carry. */
+		if (wantsObject)
+		{
+			std::vector<ObjectID> target;
+			Object *goal = cmdParseIds( tokens[ 3 ], &target ) && target.size() == 1 ? cmdSeenObject( player, target[ 0 ], why ) : NULL;
+			if (goal == NULL)
+			{
+				if (why->isEmpty())
+					why->format( "%s is not one id", tokens[ 3 ].str() );
+				return FALSE;
+			}
+			if (!TheActionManager->canDoSpecialPowerAtObject( obj, goal, CMD_FROM_PLAYER, power, options, FALSE ))
+			{
+				why->format( "%s cannot be used on %s %d", tokens[ 2 ].str(), goal->getTemplate()->getName().str(), (Int)goal->getID() );
+				return FALSE;
+			}
+			GameMessage *msg = cmdAppend( out, GameMessage::MSG_DO_SPECIAL_POWER_AT_OBJECT, player );
+			msg->appendIntegerArgument( power->getID() );
+			msg->appendObjectIDArgument( goal->getID() );
+			msg->appendIntegerArgument( options );
+			msg->appendObjectIDArgument( obj->getID() );
+			return TRUE;
+		}
+		if (wantsPoint)
+		{
+			if (!cmdParsePoint( tokens[ 3 ], tokens[ 4 ], &pos, why ))
+				return FALSE;
+			if (!TheActionManager->canDoSpecialPowerAtLocation( obj, &pos, CMD_FROM_PLAYER, power, NULL, options, FALSE ))
+			{
+				why->format( "%s cannot be used at (%.0f,%.0f)", tokens[ 2 ].str(), pos.x, pos.y );
+				return FALSE;
+			}
+			GameMessage *msg = cmdAppend( out, GameMessage::MSG_DO_SPECIAL_POWER_AT_LOCATION, player );
+			msg->appendIntegerArgument( power->getID() );
+			msg->appendLocationArgument( pos );
+			msg->appendRealArgument( INVALID_ANGLE );
+			msg->appendObjectIDArgument( INVALID_ID );
+			msg->appendIntegerArgument( options );
+			msg->appendObjectIDArgument( obj->getID() );
+			return TRUE;
+		}
+		if (!TheActionManager->canDoSpecialPower( obj, power, CMD_FROM_PLAYER, options, FALSE ))
+		{
+			why->format( "%s cannot be used now", tokens[ 2 ].str() );
+			return FALSE;
+		}
+		GameMessage *msg = cmdAppend( out, GameMessage::MSG_DO_SPECIAL_POWER, player );
+		msg->appendIntegerArgument( power->getID() );
+		msg->appendIntegerArgument( options );
+		msg->appendObjectIDArgument( obj->getID() );
+		return TRUE;
+	}
+	if (order == "evacuate")
+	{
+		const ContainModuleInterface *contain = obj->getContain();
+		if (count != 2 || contain == NULL || contain->getContainCount() == 0)
+		{
+			why->format( count != 2 ? "evacuate <containerId>" : "%s %d carries nobody", objName, objId );
+			return FALSE;
+		}
+		// the Evacuate button with that one selected: it empties where it stands
+		cmdSelect( out, player, ids );
+		cmdAppend( out, GameMessage::MSG_EVACUATE, player );
+		return TRUE;
+	}
+
+	// rally
+	if (count != 4)
+	{
+		why->set( "rally <factoryId> <x> <y>" );
+		return FALSE;
+	}
+	if (!obj->isKindOf( KINDOF_AUTO_RALLYPOINT ))
+	{
+		why->format( "%s %d has no rally point", objName, objId );
+		return FALSE;
+	}
+	if (!cmdParsePoint( tokens[ 2 ], tokens[ 3 ], &pos, why ))
+		return FALSE;
+	GameMessage *msg = cmdAppend( out, GameMessage::MSG_SET_RALLY_POINT, player );
+	msg->appendObjectIDArgument( obj->getID() );
+	msg->appendLocationArgument( pos );
+	return TRUE;
+}
+
+Bool ScenarioDrill_playerCommand( const char *line, std::vector<GameMessage *> *messages, Int *queued, AsciiString *why )
+{
+	static const Int CMD_MAX_TOKENS = 8;
+	AsciiString tokens[ CMD_MAX_TOKENS ];
+	const Int count = tokenizeScenarioLine( line, tokens, CMD_MAX_TOKENS );
+	Int slot = 0;
+	if (count < 2 || count > CMD_MAX_TOKENS || !parseWholeNumber( tokens[ 0 ], &slot ) || tokens[ 0 ].getLength() > 2)
+	{
+		why->set( "cmd <slot> <order> ..." );
+		return FALSE;
+	}
+	Player *player = findPlayerForSlot( slot );
+	if (player == NULL)
+	{
+		why->format( "nobody is sitting in slot %d", slot );
+		return FALSE;
+	}
+
+	CmdMessages built;
+	*queued = 0;
+	if (!cmdBuild( player, tokens + 1, count - 1, slot, &built, queued, why ))
+	{
+		for (size_t i = 0; i < built.size(); ++i)
+			built[ i ]->deleteInstance();
+		DEBUG_LOG(("CONTROL: frame %u cmd %s refused: %s\n", TheGameLogic->getFrame(), line, why->str()));
+		return FALSE;
+	}
+	messages->insert( messages->end(), built.begin(), built.end() );
+	DEBUG_LOG(("CONTROL: frame %u cmd %s: %d messages for player %d\n", TheGameLogic->getFrame(), line, (Int)built.size(),
+						 (Int)player->getPlayerIndex()));
+	return TRUE;
 }

@@ -53,6 +53,7 @@
 #include "Common/AsciiString.h"
 
 #include <string>
+#include <vector>
 
 // ------------------------------------------------------------------------------------------------
 /** What one scenario line asks for. */
@@ -191,6 +192,17 @@ extern Bool ScenarioDrill_execute( const ScenarioAction &action );
 	  dispatcher.  sell and science are the same functions the file's lines of those names run.  Writes the reply's JSON members, without braces, to members ("error" on a refusal) and
 	  returns whether the order took.  The file's verbs are untouched.  Only from inside a logic frame. */
 extern Bool ScenarioDrill_controlOrder( const ScenarioAction &action, AsciiString *members );
+
+class GameMessage;
+/** -control's cmd: "<slot> <order> ..." turned into the GameMessages that seat's own selection and clicks
+	  would make, stamped with its player index and left for the caller to put on TheCommandList on a logic
+	  frame, so they are recorded and checked by the dispatcher like any player's.  The orders and their
+	  words are ControlServer.h's.  What only the interface checks (the buttons an object has, a placement's
+	  path and revealed ground, a power's countdown, clicking only on what the seat sees) is checked here,
+	  and the dispatcher's own checks too, so a refusal comes back in words in why.  queued is how many
+	  orders went on, selections not counted.  Reads logic state and writes none: it runs on the render
+	  pass. */
+extern Bool ScenarioDrill_playerCommand( const char *line, std::vector<GameMessage *> *messages, Int *queued, AsciiString *why );
 
 /** -control's objects: the seat's money, power and every living structure, infantry, vehicle and
 	  aircraft (template, id, position, kind, health percent, construction, production queue; a builder's

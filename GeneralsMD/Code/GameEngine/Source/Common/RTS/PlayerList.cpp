@@ -148,6 +148,7 @@ void PlayerList::newGame()
 
 	// ok, now create the rest of players we need.
 	Bool setLocal = false;
+	Bool localIsSeat = false;	///< the game's local slot is a person's seat (multiplayerIsLocal), not a fallback
 	for( i = 0; i < TheSidesList->getNumSides(); i++)
 	{
 		Dict *d = TheSidesList->getSideInfo(i)->getDict();
@@ -166,6 +167,7 @@ void PlayerList::newGame()
 			DEBUG_LOG(("Player %s is multiplayer local\n", pname.str()));
 			setLocalPlayer(p);
 			setLocal = true;
+			localIsSeat = true;
 		}
 
 		if (!setLocal && !TheNetwork && d->getBool(TheKey_playerIsHuman))
@@ -256,6 +258,19 @@ void PlayerList::newGame()
 	const Int originalMode = (TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK)
 													 ? TheRecorder->getGameMode() : TheGameLogic->getGameMode();
 	m_keyboardPlayer = (originalMode == GAME_LAN || originalMode == GAME_INTERNET) ? NULL : m_local;
+
+	/* A skirmish where no seat is a person's (-observer: every seat an AI or a driverless takeover seat)
+		 has nobody at the keyboard.  The fallback above put the first human player there, and with -observer
+		 -takeover that is seat 0, so every driverless seat's sight reached seat 0 (Object::look) and seat 0
+		 saw what every seat saw.  The watcher is the ReplayObserver, so that is the keyboard player.  The
+		 answer comes from the slot list alone, which a replay carries, so a playback makes the same choice
+		 and the looking masks, which are logic state, come out the same. */
+	if (m_keyboardPlayer != NULL && originalMode == GAME_SKIRMISH && !localIsSeat)
+	{
+		Player *observer = findPlayerWithNameKey( NAMEKEY( "ReplayObserver" ) );
+		if (observer != NULL)
+			m_keyboardPlayer = observer;
+	}
 }
 
 //-----------------------------------------------------------------------------

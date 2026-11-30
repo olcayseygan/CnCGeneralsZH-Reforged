@@ -114,6 +114,31 @@
 // refused in a -netgame match and on an online test server: they act for any seat, and one machine's
 // order would split the match.
 //
+// The player's own path, the one to drive a seat with when the match has to replay:
+//
+//   cmd <slot> move|attackmove|forceattack <ids> <x> <y>
+//   cmd <slot> attack <ids> <targetId>       cmd <slot> stop <ids>
+//   cmd <slot> guard <ids> <x> <y>           cmd <slot> guard <ids> #<targetId>
+//   cmd <slot> enter <ids> <containerId>     cmd <slot> evacuate <containerId>
+//   cmd <slot> build <dozerId> <Template> <x> <y> [angle in radians]
+//   cmd <slot> train <factoryId> <Template> [count]       cmd <slot> canceltrain <factoryId>
+//   cmd <slot> upgrade <objectId> <UpgradeName>           cmd <slot> cancelupgrade <objectId> <UpgradeName>
+//   cmd <slot> power <objectId> <SpecialPower> [<x> <y> | #<targetId>]
+//   cmd <slot> sell <id>     cmd <slot> science <SCIENCE_Name>     cmd <slot> rally <factoryId> <x> <y>
+//
+// <ids> is "#12,40,77" (or one id, '#' optional): every one the seat's, alive and selectable.  The order
+// becomes the GameMessages that seat's selection and click make (MSG_DESTROY_SELECTED_GROUP and
+// MSG_CREATE_SELECTED_GROUP in front of a group order), stamped with its player index and appended to
+// TheCommandList on the next logic frame, so the recorder writes them, a replay plays them back on the
+// same frame and the dispatcher checks them like anyone's.  The checks only the interface makes (the
+// object's buttons, a placement's path and revealed ground, a power's countdown, a target the seat can
+// see) are made here before the order is taken.  The reply comes at once:
+// {"ok":true,"cmd":"cmd","queued":N,"frame":F}, N the orders put on (a train's count, selections not
+// counted) and F the frame they run on; or ok false with "error" naming what failed.  What the frame then
+// does is the game's to show (objects, observe), as it is for a player.  Sent during a step, the order
+// runs on the first frame of the next.  Only in an offline skirmish: refused in a network match, a
+// replay and a guarded match.  The verbs above stay as they are; cmd is the one a replay can play.
+//
 // A new match without a new process: leave back to the shell (it lets lockstep go, since its message
 // needs a logic frame to land), wait for status to say inGame false, then skirmish.
 // -side 0 FactionAmerica -side 1 <faction> -aidiff easy on the command line set the seats it makes.

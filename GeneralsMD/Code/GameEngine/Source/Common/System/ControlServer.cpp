@@ -308,6 +308,7 @@ struct PendingCommand
 {
 	AsciiString line;
 	Bool replyWhenRun;
+	std::vector<GameMessage *> messages;	///< cmd's: put on TheCommandList on that frame, owned until then
 };
 
 /// the verb a reply-when-run order answers as, or NULL for a world command that answers "queued"
@@ -733,6 +734,8 @@ static void dropCommands( std::vector<PendingCommand> &commands )
 {
 	for (std::vector<PendingCommand>::const_iterator it = commands.begin(); it != commands.end(); ++it)
 	{
+		for (size_t i = 0; i < it->messages.size(); ++i)
+			it->messages[ i ]->deleteInstance();
 		if (it->replyWhenRun)
 		{
 			const std::string line( it->line.str() );
@@ -2312,6 +2315,51 @@ static void handleCommand( const AsciiString &command )
 		return;
 	}
 
+	/* cmd <slot> <order> ...: that seat's selection and click as the messages a player's make, appended to
+		 TheCommandList on the next logic frame (the first of the next step in lockstep), so the recorder
+		 writes them and the dispatcher checks them; see ControlServer.h.  Answered here, at once: what the
+		 frame decides is the game's to show, as it is for a player. */
+	if (strncmp( command.str(), "cmd ", 4 ) == 0)
+	{
+		if (!isMatchRunning())
+		{
+			replyMembers( FALSE, "cmd", "\"error\":\"no match is running\"" );
+			return;
+		}
+		/* An offline skirmish only.  In a network match the seat's orders would be this machine's alone
+			 (the network stamps a message with its sender), and a replay or a guarded match is not this
+			 socket's to play. */
+		if (isGuardedMatch() || TheGameLogic->isInReplayGame() || TheGameLogic->isInMultiplayerGame() || TheNetwork != NULL)
+		{
+			replyMembers( FALSE, "cmd", "\"error\":\"cmd runs only in an offline skirmish: not a network match, a replay or a guarded match\"" );
+			return;
+		}
+		if ((Int)(thePendingCommands.size() + theHeldCommands.size()) >= CONTROL_MAX_COMMANDS_PER_FRAME)
+		{
+			replyMembers( FALSE, "cmd", "\"error\":\"too many commands queued for one frame\"" );
+			return;
+		}
+		PendingCommand pending;
+		pending.line = command;
+		pending.replyWhenRun = FALSE;
+		Int queued = 0;
+		AsciiString why;
+		if (!ScenarioDrill_playerCommand( command.str() + 4, &pending.messages, &queued, &why ))
+		{
+			std::string members( "\"error\":" );
+			appendJsonString( members, why.str() );
+			replyMembers( FALSE, "cmd", members.c_str() );
+			return;
+		}
+		// the frame the messages run on: a step's held commands go to the frame it ends on
+		const UnsignedInt frame = theStepPending ? theStepTarget : TheGameLogic->getFrame();
+		(theStepPending ? theHeldCommands : thePendingCommands).push_back( pending );
+		char members[ 64 ];
+		sprintf( members, "\"queued\":%d,\"frame\":%u", queued, frame );
+		replyMembers( TRUE, "cmd", members );
+		return;
+	}
+
 	/* Anything else is a world command, and world commands are the scenario grammar with the frame
 		 number left off - so put one back on and hand it to the same parser the files go through. One
 		 grammar, two front ends, and a line that works in a file works down the socket. */
@@ -2512,6 +2560,15 @@ void ControlServer_runCommands( void )
 	for( std::vector<PendingCommand>::iterator it = thePendingCommands.begin();
 			 it != thePendingCommands.end(); ++it )
 	{
+		/* cmd's messages join the frame's command list ahead of the recorder, which writes them down,
+			 and of processCommandList, which runs them; a playback reads them back onto the same frame. */
+		if (!it->messages.empty())
+		{
+			for (size_t i = 0; i < it->messages.size(); ++i)
+				TheCommandList->appendMessage( it->messages[ i ] );
+			continue;
+		}
+
 		AsciiString asScenarioLine;
 		asScenarioLine.set( "0 " );
 		asScenarioLine.concat( it->line );

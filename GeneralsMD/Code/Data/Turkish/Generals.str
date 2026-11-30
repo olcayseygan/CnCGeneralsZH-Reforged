@@ -15442,8 +15442,12 @@ GUI:Smoke2
 "Çok Kalın"
 END
 
+GUI:Smoke3
+"Kapalı"
+END
+
 TOOLTIP:Smoke
-"Dumanın havada ne kadar asılı kaldığı ve ne kadar yoğun göründüğü. Oyundaki 1088 efektin 175'i duman. Çok Kalın, ölçüldüğünde yanan bir kolonun üstünde kare başına 0,7 ms tuttu. Oyun bir sonraki açılışında etkinleşir."
+"Dumanın havada ne kadar asılı kaldığı ve ne kadar yoğun göründüğü. Kapalı, yangınların, enkazların ve patlamaların dumanını kaldırır; işaretler ve zehir bulutları kalır. Oyun bir sonraki açılışında etkinleşir."
 END
 
 GUI:ParticleBounce
@@ -23770,7 +23774,7 @@ OPTIONTIP:ParticleCap
 END
 
 OPTIONTIP:Smoke
-"Dumanın ne kadar asılı kaldığı ve kalınlığı. Çok Kalın savaş alanını daha çok örter."
+"Dumanın ne kadar asılı kaldığı ve kalınlığı. Çok Kalın savaş alanını daha çok örter; Kapalı onu kaldırır, işaretler ve zehir bulutları kalır."
 END
 
 OPTIONTIP:DebrisTrails

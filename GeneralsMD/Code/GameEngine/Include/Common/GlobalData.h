@@ -281,7 +281,7 @@ public:
 	Bool m_contactShadows;					// "ContactShadows": the soft patch under a structure's footprint
 	Real m_shadowMapWidest;				// how far the filter may open, in texels
 	Bool m_particleGroundBounce;	// "-particlebounce": terrain collision on for every particle system
-	Real m_smokeThickness;				// "-smoke": how much longer and thicker every smoke system runs, 0 for shipped behaviour
+	Real m_smokeThickness;				// "-smoke": how much longer and thicker every smoke system runs, 0 for shipped behaviour, below 0 the Smoke option's Off
 	Int  m_particleCapOverride;		// "-particlecap": stand in for the options slider's MaxParticleCount, 0 to use it
 	Int  m_gpuParticleCapacity;		// spawn-record slots in the Direct3D 11 particle ring, the detail preset's GpuParticleCapacity; 0 keeps every particle on the CPU
 	Int  m_gpuParticleCapacityOverride;	// "-gpuparticles": stand in for the preset's ring for one run, -1 to use it

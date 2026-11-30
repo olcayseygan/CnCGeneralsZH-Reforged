@@ -5016,6 +5016,25 @@ TEST(smoke_name_match_leaves_everything_else_alone)
 	CHECK(!particleSmokeNameMatches(NULL));
 }
 
+TEST(smoke_off_takes_the_decorative_smoke_and_keeps_what_a_player_reads)
+{
+	CHECK(particleSmokeIsDecorative("SmolderingSmokeLarge"));
+	CHECK(particleSmokeIsDecorative("TankSmoke"));
+	CHECK(particleSmokeIsDecorative("ReforgedZWreckSmoke"));
+	CHECK(particleSmokeIsDecorative("StructureDamagedSmoke"));
+	CHECK(!particleSmokeIsDecorative("BeaconSmokeFF0000"));
+	CHECK(!particleSmokeIsDecorative("ToxicExplosionLargeSmoke"));
+	CHECK(!particleSmokeIsDecorative("ScudMissleLauncherToxinSmoke"));
+	CHECK(!particleSmokeIsDecorative("AnthraxBombSmoke"));
+	CHECK(!particleSmokeIsDecorative("BombTruckBioSmoke"));
+	CHECK(!particleSmokeIsDecorative("FireballLarge"));		// no smoke, nothing to take
+	CHECK(!particleSmokeIsDecorative(NULL));
+	// below zero is Off, which asks for no boost and leaves the ceiling alone
+	SmokeBoost boost;
+	CHECK(!particleSmokeBoostResolve(-1.0f, &boost));
+	CHECK_EQ(particleSmokeParticleCap(2500, -1.0f), 2500);
+}
+
 TEST(smoke_cap_leaves_the_shipped_ceiling_alone_when_the_switch_is_off)
 {
 	CHECK_EQ(particleSmokeParticleCap(2500, 0.0f), 2500);
@@ -26192,6 +26211,21 @@ TEST(effects_page_rows_reach_the_fields_the_command_line_switches_set)
 	// a bare -smoke is 2, which the box shows as Thick
 	scratch->m_smokeThickness = 2.0f;
 	CHECK_EQ( smoke->get(), 1 );
+	// Off (#278) is level 3, so a file saved with the three old levels reads as it did, and the box
+	// lists it first
+	smoke->set( SMOKE_LEVEL_OFF );
+	CHECK( scratch->m_smokeThickness < 0.0f );
+	CHECK_EQ( smoke->get(), (Int)SMOKE_LEVEL_OFF );
+	CHECK_EQ( optionValueForEntry( *smoke, 0 ), (Int)SMOKE_LEVEL_OFF );
+	for( Int level = 0; level < SMOKE_LEVEL_COUNT; ++level )
+		CHECK_EQ( optionValueForEntry( *smoke, optionEntryForValue( *smoke, level ) ), level );
+	CHECK_EQ( optionEntryForValue( *smoke, 0 ), 1 );
+	// no quality step takes the smoke away
+	const GraphicsQualityRow *smokeQuality = findGraphicsQualityRow( "ComboBoxSmoke" );
+	CHECK( smokeQuality != NULL );
+	if( smokeQuality )
+		for( Int step = 0; step < GRAPHICS_QUALITY_STEPS; ++step )
+			CHECK( optionValueForEntry( *smoke, smokeQuality->values[ step ] ) != SMOKE_LEVEL_OFF );
 
 	const OptionDef *bounce = findOptionDef( "ParticleBounce" );
 	CHECK( bounce != NULL );

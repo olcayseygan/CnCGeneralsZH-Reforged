@@ -4200,9 +4200,13 @@ static Int lookPanePictures( const AsciiString &stem, const LookItem *item, Int 
 		picked = lookValueOf( control );
 		GameWindow *list = GadgetComboBoxGetListBox( control );
 		const Int count = list ? GadgetListBoxGetNumEntries( list ) : 0;
+		// Smoke lists Off first: its stills stay named by the level they were shot at
+		const OptionDef *levels = stem == "Smoke" ? findOptionDef( "Smoke" ) : NULL;
+		if( levels )
+			picked = optionValueForEntry( *levels, picked );
 		for( Int e = 0; e < count; ++e )
 		{
-			shot.value = e;
+			shot.value = levels ? optionValueForEntry( *levels, e ) : e;
 			shot.words = lookEntryText( control, e );
 			values.push_back( shot );
 		}

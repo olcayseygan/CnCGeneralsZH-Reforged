@@ -13278,12 +13278,18 @@ TEST(the_lane_map_names_what_the_director_needs_on_open_soft_ground)
 	settings.m_style = RandomMapGenerator::styleNamed( "lane" );
 	CHECK( settings.m_style != 0 );
 	settings.m_seed = 3;
-	settings.m_numPlayers = 2;
+	settings.m_numPlayers = 6;
 	RandomMapSettings clamped = settings;
 	RandomMapGenerator::clampSettings( clamped );
 	CHECK_EQ( clamped.m_numPlayers, 6 );
 	CHECK_EQ( clamped.m_playableCells, 642 );
 	CHECK_EQ( clamped.m_seed, 3 );
+	// past six seats the map is still the full one
+	clamped = settings;
+	clamped.m_numPlayers = 8;
+	RandomMapGenerator::clampSettings( clamped );
+	CHECK_EQ( clamped.m_numPlayers, 6 );
+	CHECK_EQ( clamped.m_style, settings.m_style );
 
 	/* The layout of the night of 2026-11-20, in playable cells on a 16:9 field of 642 by 361: a lane
 		360 by 45 from x 141 to 501 and y 158 to 203, its middle (321, 180.5) the map's, the fortresses
@@ -13293,11 +13299,12 @@ TEST(the_lane_map_names_what_the_director_needs_on_open_soft_ground)
 	const Int laneX0 = 141, laneX1 = 501, laneY0 = 158, laneY1 = 203;
 	const Real middleX = 3210.0f, middleY = 1805.0f;
 
-	// the same bytes every time, and for any seat count
+	// the same bytes every time, and for any seat count past six
 	std::vector<char> bytes, again;
 	RandomMapGenerator::generate( settings, bytes );
-	settings.m_numPlayers = 6;
+	settings.m_numPlayers = 8;
 	RandomMapGenerator::generate( settings, again );
+	settings.m_numPlayers = 6;
 	CHECK( bytes.size() > 0 && bytes.size() == again.size() && memcmp( &bytes[0], &again[0], bytes.size() ) == 0 );
 
 	parseGeneratedMap( bytes );
@@ -13552,6 +13559,188 @@ TEST(the_lane_map_names_what_the_director_needs_on_open_soft_ground)
 	AsciiString plain;
 	plain.format( "Maps\\RMG_v%d_5_2p_64c\\RMG_v%d_5_2p_64c.map", RANDOM_MAP_GENERATOR_VERSION, RANDOM_MAP_GENERATOR_VERSION );
 	CHECK( !LaneGridColours( plain, &line[0], &edge[0] ) );
+	CHECK_EQ( generatedLaneSeats( plain ), 0u );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The owner's order of 2026-11-30: the lane map is made for the seats the match has, a plot for each seat
+	taken and none for the rest. A 1v1 has one plot an end on the lane's axis, a 2v2 two either side of it, an
+	uneven room its own count at each end; the lane, the fortresses and the spawns stand where they always do,
+	and a smaller match stands on a narrower island. A gap in the seats is a bare start at its spawn. */
+//-------------------------------------------------------------------------------------------------
+TEST(the_lane_map_lays_a_plot_for_each_seat_taken)
+{
+	CHECK( bootOnce() );
+
+	const Real middleX = 3210.0f, middleY = 1805.0f;
+	auto areaAt = []( const char *name ) -> Int
+	{
+		for( Int i = 0; i < (Int)theRMGParse.m_areaNames.size(); i++ )
+			if( theRMGParse.m_areaNames[i] == name )
+				return i;
+		return -1;
+	};
+	auto waypointAt = []( const char *name ) -> Int
+	{
+		for( Int i = 0; i < (Int)theRMGParse.m_waypointNames.size(); i++ )
+			if( theRMGParse.m_waypointNames[i] == name )
+				return i;
+		return -1;
+	};
+	auto areaMiddleY = [&]( const char *name ) -> Real
+	{
+		const Int a = areaAt( name );
+		return a < 0 ? -1.0f : 0.5f * ( theRMGParse.m_areaPolygons[a][0].y + theRMGParse.m_areaPolygons[a][2].y );
+	};
+	// dry vertices, the island's size
+	auto land = []() -> Int
+	{
+		Int dry = 0;
+		for( size_t i = 0; i < theRMGParse.m_heights.size(); i++ )
+			dry += theRMGParse.m_heights[i] >= 50;
+		return dry;
+	};
+	static const char *const theBuilds[6] = { "LaneWar_BuildA1", "LaneWar_BuildB1", "LaneWar_BuildA2", "LaneWar_BuildB2",
+		"LaneWar_BuildA3", "LaneWar_BuildB3" };
+
+	RandomMapSettings settings;
+	settings.m_style = RandomMapGenerator::styleNamed( "lane" );
+	settings.m_seed = 3;
+	std::vector<char> bytes;
+
+	settings.m_numPlayers = 6;
+	RandomMapGenerator::generate( settings, bytes );
+	parseGeneratedMap( bytes );
+	const Int fullLand = land();
+	const Int fullFortress = RMGLaneObject( "LaneWar_FortressA" );
+	CHECK( fullFortress >= 0 );
+	const Coord3D fortressA = fullFortress >= 0 ? theRMGParse.m_objectPositions[fullFortress] : Coord3D();
+
+	// 1v1 to 3v3, the seats in order: a plot and a start for each, nothing past them
+	Int lastLand = fullLand;
+	for( Int players = 5; players >= 2; players-- )
+	{
+		settings.m_numPlayers = players;
+		RandomMapSettings clamped = settings;
+		RandomMapGenerator::clampSettings( clamped );
+		CHECK_EQ( clamped.m_numPlayers, players );
+		CHECK_EQ( clamped.m_style, settings.m_style );
+		CHECK_EQ( clamped.m_playableCells, 642 );
+		RandomMapGenerator::generate( settings, bytes );
+		parseGeneratedMap( bytes );
+		CHECK_EQ( theRMGParse.m_boundaryX, 642 );
+		CHECK_EQ( theRMGParse.m_boundaryY, 361 );
+		CHECK_EQ( (Int)theRMGParse.m_areaNames.size(), players + 1 );
+		CHECK( areaAt( "LaneWar_MiddleArea" ) >= 0 );
+		for( Int start = 0; start < 6; start++ )
+		{
+			AsciiString name;
+			name.format( "Player_%d_Start", start + 1 );
+			CHECK_EQ( waypointAt( name.str() ) >= 0, start < players );
+			CHECK_EQ( areaAt( theBuilds[start] ) >= 0, start < players );
+		}
+		// each end's column centred on the axis, within half a cell
+		for( Int team = 0; team < 2; team++ )
+		{
+			Real low = 1.0e9f, high = -1.0e9f;
+			for( Int start = team; start < players; start += 2 )
+			{
+				const Int a = areaAt( theBuilds[start] );
+				if( a < 0 )
+					continue;
+				low = std::min( low, theRMGParse.m_areaPolygons[a][0].y );
+				high = std::max( high, theRMGParse.m_areaPolygons[a][2].y );
+			}
+			CHECK_NEAR( 0.5f * ( low + high ), middleY, 5.5f );
+		}
+		// the lane's furniture where it always stands
+		const Int fortress = RMGLaneObject( "LaneWar_FortressA" );
+		CHECK( fortress >= 0 && RMGLaneObject( "LaneWar_FortressB" ) >= 0 && RMGLaneObject( "LaneWar_TowerA1" ) >= 0 );
+		if( fortress >= 0 )
+		{
+			CHECK_NEAR( theRMGParse.m_objectPositions[fortress].x, fortressA.x, 0.5f );
+			CHECK_NEAR( theRMGParse.m_objectPositions[fortress].y, fortressA.y, 0.5f );
+		}
+		// fewer plots, no more land
+		const Int dry = land();
+		CHECK( dry <= lastLand );
+		lastLand = dry;
+	}
+	printf( "  lane island at 6 seats %d dry vertices, at 2 %d\n", fullLand, lastLand );
+	CHECK( lastLand < fullLand * 3 / 4 );
+
+	// 1v1: seat 1 of each end on the axis, at the plot's height of the full map
+	settings.m_numPlayers = 2;
+	RandomMapGenerator::generate( settings, bytes );
+	parseGeneratedMap( bytes );
+	CHECK_NEAR( areaMiddleY( "LaneWar_BuildA1" ), 1800.0f, 0.5f );
+	CHECK_NEAR( areaMiddleY( "LaneWar_BuildB1" ), 1800.0f, 0.5f );
+
+	// 2v2: seat 2 half a pitch below the axis and seat 1 half a pitch above it
+	settings.m_numPlayers = 4;
+	RandomMapGenerator::generate( settings, bytes );
+	parseGeneratedMap( bytes );
+	CHECK_NEAR( areaMiddleY( "LaneWar_BuildA2" ), 1800.0f - 210.0f, 0.5f );
+	CHECK_NEAR( areaMiddleY( "LaneWar_BuildA1" ), 1800.0f + 210.0f, 0.5f );
+
+	/* An uneven room with a gap: A's seat 1 against B's seats 1 and 2 is starts 1, 2 and 4, "lanea1b12" on four
+		starts. Start 3 is a bare waypoint at A's spawn with no plot; B has two plots and A one. */
+	settings.m_style = RandomMapGenerator::styleNamed( "lanea1b12" );
+	CHECK( settings.m_style != 0 );
+	settings.m_numPlayers = 2;
+	RandomMapSettings clamped = settings;
+	RandomMapGenerator::clampSettings( clamped );
+	CHECK_EQ( clamped.m_numPlayers, 4 );
+	CHECK_EQ( clamped.m_style, settings.m_style );
+	RandomMapGenerator::generate( settings, bytes );
+	parseGeneratedMap( bytes );
+	CHECK( areaAt( "LaneWar_BuildA1" ) >= 0 && areaAt( "LaneWar_BuildB1" ) >= 0 && areaAt( "LaneWar_BuildB2" ) >= 0 );
+	CHECK( areaAt( "LaneWar_BuildA2" ) < 0 && areaAt( "LaneWar_BuildA3" ) < 0 && areaAt( "LaneWar_BuildB3" ) < 0 );
+	CHECK_NEAR( areaMiddleY( "LaneWar_BuildA1" ), 1800.0f, 0.5f );
+	CHECK_NEAR( 0.5f * ( areaMiddleY( "LaneWar_BuildB1" ) + areaMiddleY( "LaneWar_BuildB2" ) ), 1800.0f, 0.5f );
+	const Int bare = waypointAt( "Player_3_Start" );
+	CHECK( bare >= 0 && waypointAt( "Player_4_Start" ) >= 0 && waypointAt( "Player_5_Start" ) < 0 );
+	if( bare >= 0 )
+	{
+		CHECK_NEAR( theRMGParse.m_waypointPositions[bare].x, middleX - 1480.0f, 0.5f );
+		CHECK_NEAR( theRMGParse.m_waypointPositions[bare].y, middleY, 0.5f );
+	}
+
+	// a set with no gap is the plain style; an end with no seat gets its seat 1
+	clamped.m_style = RandomMapGenerator::styleNamed( "lanea12b1" );
+	RandomMapGenerator::clampSettings( clamped );
+	CHECK_EQ( clamped.m_style, RandomMapGenerator::styleNamed( "lane" ) );
+	CHECK_EQ( clamped.m_numPlayers, 3 );
+	clamped.m_style = RandomMapGenerator::styleNamed( "lanea12b" );
+	RandomMapGenerator::clampSettings( clamped );
+	CHECK_EQ( clamped.m_style, RandomMapGenerator::styleNamed( "lane" ) );
+	CHECK_EQ( clamped.m_numPlayers, 3 );
+	clamped.m_style = RandomMapGenerator::styleNamed( "laneab3" );
+	RandomMapGenerator::clampSettings( clamped );
+	CHECK_EQ( clamped.m_style, RandomMapGenerator::styleNamed( "lanea1b3" ) );
+	CHECK_EQ( clamped.m_numPlayers, 6 );
+
+	// the room's path: the seed and the seats in the name, read back, made again for other seats (a path
+	// needs the user data folder, so a GlobalData of the test's own, as the other staging tests do)
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	AsciiString path, again;
+	CHECK( stageLaneMap( 3, 0x0Bu, path ) );
+	AsciiString leaf;
+	leaf.format( "rmg_v%d_3_4p_642c_lanea1b12.map", RANDOM_MAP_GENERATOR_VERSION );
+	CHECK( path.endsWith( leaf.str() ) );
+	CHECK_EQ( generatedLaneSeats( path ), 0x0Bu );
+	UnsignedInt line, edge;
+	CHECK( LaneGridColours( path, &line, &edge ) );
+	CHECK( restageLaneMap( path, 0x3Fu, again ) );
+	leaf.format( "rmg_v%d_3_6p_642c_lane.map", RANDOM_MAP_GENERATOR_VERSION );
+	CHECK( again.endsWith( leaf.str() ) );
+	CHECK_EQ( generatedLaneSeats( again ), 0x3Fu );
+	CHECK( restageLaneMap( path, 0x03u, again ) );
+	leaf.format( "rmg_v%d_3_2p_642c_lane.map", RANDOM_MAP_GENERATOR_VERSION );
+	CHECK( again.endsWith( leaf.str() ) );
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -16544,16 +16733,16 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 {
 	CHECK( bootOnce() );
 
-	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 25 );
+	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 26 );
 
 	struct RMGFingerprint { Int m_seed, m_players, m_cells, m_style; UnsignedInt m_crc; };
 	static const RMGFingerprint theFingerprints[] =
 	{
-		{ 0, 2, 64, 0, 0xF9A8AC48 },
-		{ 12345, 4, 96, 0, 0xFE481C75 },
-		{ 7, 8, 128, 0, 0xC824B466 },
-		{ 7, 4, 200, 1, 0xEC445009 },
-		{ 7, 6, 0, 6, 0xD5707AA1 },		// sym3, the symmetric team map for three teams of two
+		{ 0, 2, 64, 0, 0xF9A8EC48 },
+		{ 12345, 4, 96, 0, 0xFE681C75 },
+		{ 7, 8, 128, 0, 0xC924B466 },
+		{ 7, 4, 200, 1, 0xEC445011 },
+		{ 7, 6, 0, 6, 0x55707AA2 },		// sym3, the symmetric team map for three teams of two
 	};
 	const Int numFingerprints = sizeof(theFingerprints) / sizeof(theFingerprints[0]);
 
@@ -16571,6 +16760,27 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 				settings.m_seed, settings.m_numPlayers, settings.m_playableCells, settings.m_style, crc );
 
 		CHECK( crc == theFingerprints[i].m_crc );
+	}
+
+	// the Direct Strike map for its seats: a 1v1, the full 3v3 and an uneven room with a gap
+	struct LaneFingerprint { Int m_seed, m_players; const char *m_style; UnsignedInt m_crc; };
+	static const LaneFingerprint theLaneFingerprints[] =
+	{
+		{ 3, 2, "lane", 0xD09B4C4E },
+		{ 3, 6, "lane", 0xB64E27CA },
+		{ 3, 2, "lanea1b12", 0xB45AEE61 },
+	};
+	for( Int i = 0; i < (Int)( sizeof( theLaneFingerprints ) / sizeof( theLaneFingerprints[0] ) ); i++ )
+	{
+		RandomMapSettings settings;
+		settings.m_seed = theLaneFingerprints[i].m_seed;
+		settings.m_numPlayers = theLaneFingerprints[i].m_players;
+		settings.m_style = RandomMapGenerator::styleNamed( theLaneFingerprints[i].m_style );
+		const UnsignedInt crc = RandomMapGenerator::fingerprint( settings );
+		if( crc != theLaneFingerprints[i].m_crc )
+			printf( "  fingerprint seed %d players %d style %s is 0x%08X\n", settings.m_seed, settings.m_numPlayers,
+				theLaneFingerprints[i].m_style, crc );
+		CHECK( crc == theLaneFingerprints[i].m_crc );
 	}
 
 	/* The height field is x87 arithmetic, so it used to come out differently depending on the

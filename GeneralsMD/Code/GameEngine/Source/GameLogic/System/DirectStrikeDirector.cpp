@@ -899,14 +899,16 @@ void DirectStrikeDirector::newMap( Bool loadingSaveGame )
 		}
 		m_spawn[ t ] = *spawn->getLocation();
 
+		/* The map is made for the seats the match has (the generator's rmgLaneSeatsOf): a seat nobody sits in
+			 has no plot and its grid stays at 0 slots, which every placement refuses.  An end needs one. */
+		Int grids = 0;
 		for( Int s = 0; s < DIRECTSTRIKE_SEATS; ++s )
+			grids += readGrid( "LaneWar_Build", t, s, DIRECTSTRIKE_GRID_GROUND ) ? 1 : 0;
+		if( grids == 0 )
 		{
-			if( !readGrid( "LaneWar_Build", t, s, DIRECTSTRIKE_GRID_GROUND ) )
-			{
-				DEBUG_LOG(( "DIRECTSTRIKE: the map has LaneWar_MiddleArea but no LaneWar_Build%s%d, so the mode stays off\n", TEAM_NAME[ t ], s + 1 ));
-				reset();
-				return;
-			}
+			DEBUG_LOG(( "DIRECTSTRIKE: the map has LaneWar_MiddleArea but no LaneWar_Build%s plot, so the mode stays off\n", TEAM_NAME[ t ] ));
+			reset();
+			return;
 		}
 	}
 
@@ -914,6 +916,8 @@ void DirectStrikeDirector::newMap( Bool loadingSaveGame )
 	for( Int t = 0; t < DIRECTSTRIKE_TEAMS; ++t )
 		for( Int s = 0; s < DIRECTSTRIKE_SEATS; ++s )
 		{
+			if( m_gridCols[ t ][ s ][ DIRECTSTRIKE_GRID_GROUND ] <= 0 )
+				continue;
 			const Coord2D &lo = m_gridLo[ t ][ s ][ DIRECTSTRIKE_GRID_GROUND ], &hi = m_gridHi[ t ][ s ][ DIRECTSTRIKE_GRID_GROUND ];
 			const Int cols = m_gridCols[ t ][ s ][ DIRECTSTRIKE_GRID_GROUND ], rows = m_gridRows[ t ][ s ][ DIRECTSTRIKE_GRID_GROUND ];
 			const Real front = towardEnemy( t );

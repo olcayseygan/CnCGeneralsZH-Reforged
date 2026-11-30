@@ -1782,8 +1782,57 @@ void RandomMapTabShutdown(void)
 	theRandomTabOpen = FALSE;
 }
 
+/** The Direct Strike seats the room has filled, as the lane map's starts (stageLaneMap's bits): bit n for
+	seat n, which is start n + 1.  A slot that is filled but has no start yet counts where the lobby shows it. */
+static UnsignedInt directStrikeRoomSeats(const GameInfo *game)
+{
+	Int seatOf[DSLOBBY_SEATS], slotAt[DSLOBBY_SEATS];
+	DirectStrikeSeats(game, seatOf, slotAt);
+	UnsignedInt seats = 0;
+	for (Int i = 0; i < DSLOBBY_SEATS; ++i)
+	{
+		const GameSlot *slot = game->getConstSlot(i);
+		if (slot != NULL && slot->isOccupied() && slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER
+				&& seatOf[i] >= 0 && seatOf[i] < DSLOBBY_SEATS)
+			seats |= 1u << seatOf[i];
+	}
+	return seats;
+}
+
+/** The room's lane map made again for the seats filled, the same seed: a plot for every seat taken and none
+	for the rest (the owner's order of 2026-11-30).  The starts stay as they are, the seats being the starts. */
+static Bool fitDirectStrikeMapToSeats(GameInfo *game)
+{
+	static AsciiString theFittedMap;
+	static UnsignedInt theFittedSeats = 0;
+	const UnsignedInt seats = directStrikeRoomSeats(game);
+	if (seats == theFittedSeats && game->getMap().compareNoCase(theFittedMap) == 0)
+		return FALSE;
+	theFittedMap = game->getMap();
+	theFittedSeats = seats;
+	AsciiString map;
+	if (!restageLaneMap(game->getMap(), seats, map) || map.compareNoCase(game->getMap()) == 0)
+		return FALSE;
+	map.toLower();
+	TheMapCache->updateCache();
+	const MapMetaData *md = TheMapCache->findMap(map);
+	if (md == NULL)
+		return FALSE;
+	game->setMap(map);
+	game->setMapCRC(md->m_CRC);
+	game->setMapSize(md->m_filesize);
+	game->getSlot(0)->setMapAvailability(TRUE);
+	theFittedMap = map;
+	DEBUG_LOG(("Direct Strike: the room's seats are %02X, map now '%s'\n", seats, map.str()));
+	return TRUE;
+}
+
 Bool FitRandomMapToRoom(GameInfo *game)
 {
+	// a Direct Strike island follows the seats filled, not the head count: a plot for each seat taken
+	if (IsDirectStrikeMap(game->getMap()))
+		return fitDirectStrikeMapToSeats(game);
+
 	// Art of Defense is for people alone: a computer seat in the room opens again, and the map is the humans'
 	Bool opened = FALSE;
 	const Bool aod = IsAodMap(game->getMap());
@@ -1900,10 +1949,9 @@ Bool SetDirectStrikeMap(GameInfo *game)
 	RandomMapSettings settings;
 	// the client choosing a map, not the simulation: every other machine rebuilds it from the name
 	settings.m_seed = (Int)((Clock_Milliseconds() + 7919u * ++theDirectStrikeRolls) & 0x7fffffff);
-	settings.m_style = RandomMapGenerator::styleNamed("lane");
-	settings.m_numPlayers = DIRECT_STRIKE_SEATS;
+	// a plot for every seat the room has filled (FitRandomMapToRoom follows the seats after this)
 	AsciiString map;
-	if (!stageRandomMap(settings, map))
+	if (!stageLaneMap(settings.m_seed, directStrikeRoomSeats(game), map))
 		return FALSE;
 	map.toLower();
 	TheMapCache->updateCache();

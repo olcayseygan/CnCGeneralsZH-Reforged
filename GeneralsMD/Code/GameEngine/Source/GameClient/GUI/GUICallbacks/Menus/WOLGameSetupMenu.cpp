@@ -1141,14 +1141,18 @@ static void populateArmyBox( Int i, GameInfo *game, Bool allowObservers )
 }
 
 /// The host's generated map made again for the seats taken, sent the way the map picker's Accept sends one.
-/// A Direct Strike room keeps its island and puts the seats under the mode's rules instead.
+/// A Direct Strike room keeps its island's seed, puts the seats under the mode's rules and lays a plot for
+/// each seat taken.
 static Bool fitRandomMapToRoom(GameSpyStagingRoom *game)
 {
 	if (!game->amIHost())
 		return FALSE;
 	Bool changed = FALSE;
 	if (s_directStrike)
+	{
 		changed = FitDirectStrikeRoom(game);
+		changed = FitRandomMapToRoom(game) || changed;
+	}
 	else if (s_apocalypse)
 	{
 		// seats closed past four, the map made again for the seats left, and those seats on starts 1..n,

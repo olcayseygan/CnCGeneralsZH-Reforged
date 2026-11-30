@@ -569,7 +569,7 @@ static Bool hexTicket( const std::string &hex, UnsignedByte out[16] )
 }
 
 /* Is this map a Direct Strike lane map, and its seed: the generated name is
-	 "...\rmg_v<version>_<seed>_6p_..._lane", the seed the second number (stageRandomMap).  The game list's
+	 "...\rmg_v<version>_<seed>_<n>p_..._lane", the seed the second number (stageRandomMap).  The game list's
 	 copy is GameSpy's portable path with '/' for '\' (GameSpyInfo::setGameOptions), which the name reader
 	 does not split, so it reads the leaf alone. */
 static Bool directStrikeSeed( const std::string &map, Int *seed )

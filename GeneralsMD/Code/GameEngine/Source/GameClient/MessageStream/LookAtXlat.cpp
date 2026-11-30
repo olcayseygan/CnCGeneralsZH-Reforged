@@ -620,9 +620,9 @@ GameMessageDisposition LookAtTranslator::translateGameMessage(const GameMessage 
 
 				Real angle = FACTOR * (m_currentPos.x - m_anchor.x);
 
-				// Shift held turns the other way to the option for as long as it is held: free turning
-				// gets the eighths, snapped turning gets the free heading.
-				if (TheGlobalData->m_snapCameraRotateTo45 != TheKeyboard->isShift())
+				// Ctrl held snaps to the eighths; Shift held turns the other way to the option for as
+				// long as it is held (View_cameraTurnSnaps).
+				if (View_cameraTurnSnaps( TheGlobalData->m_snapCameraRotateTo45, TheKeyboard->isShift(), TheKeyboard->isCtrl() ))
 				{
 					// discrete heading: the drag turns an angle we keep to ourselves and the camera
 					// jumps to the eighth it is nearest, as the mouse crosses each halfway point.

@@ -9719,7 +9719,7 @@ OPTIONTIP:IsometricCamera
 END
 
 OPTIONTIP:SnapCamera45
-"Camera turns stop at the eight 45 degree directions. Hold Shift to turn freely."
+"Camera turns stop at the eight 45 degree directions. Hold Shift to turn freely. With the box off, hold Ctrl to snap one turn."
 END
 
 OPTIONTIP:DrawAnchor

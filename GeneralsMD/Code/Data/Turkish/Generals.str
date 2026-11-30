@@ -23902,7 +23902,7 @@ OPTIONTIP:IsometricCamera
 END
 
 OPTIONTIP:SnapCamera45
-"Kamera dönüşü sekiz 45 derecelik yönde durur. Serbest döndürmek için Shift'e basılı tutun."
+"Kamera dönüşü sekiz 45 derecelik yönde durur. Serbest döndürmek için Shift'e basılı tutun. Kutu kapalıyken Ctrl'ye basılı tutarsan o dönüş oturur."
 END
 
 OPTIONTIP:DrawAnchor

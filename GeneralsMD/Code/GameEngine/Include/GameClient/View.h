@@ -404,6 +404,8 @@ class ViewLocation
 // middle-drag rotate share exactly one copy of it.
 extern Real View_snapAngleToEighth( Real angle );					///< nearest multiple of 45 degrees
 extern Real View_stepAngleByEighths( Real angle, Int steps );	///< snap, then move that many eighths
+/// does a camera turn step by eighths right now: Ctrl held always does, else Shift flips the option
+extern Bool View_cameraTurnSnaps( Bool snapOption, Bool shift, Bool ctrl );
 
 // EXTERNALS //////////////////////////////////////////////////////////////////////////////////////
 extern View *TheTacticalView;		///< the main tactical interface to the game world

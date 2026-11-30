@@ -11624,6 +11624,20 @@ TEST(camera_heading_snaps_to_the_nearest_eighth_on_both_sides_of_zero)
 	CHECK_NEAR( View_snapAngleToEighth( -3.0f * step + 0.05f ), -3.0f * step, 0.0001f );
 }
 
+/** GitHub #292: the camera turns smoothly by default and Ctrl held snaps it; the 45 degree box keeps
+	 its meaning and Shift still flips the box for one turn.  Ctrl beats both. */
+TEST(camera_turn_snaps_with_ctrl_and_shift_flips_the_box)
+{
+	CHECK( !View_cameraTurnSnaps( FALSE, FALSE, FALSE ) );
+	CHECK( View_cameraTurnSnaps( FALSE, FALSE, TRUE ) );
+	CHECK( View_cameraTurnSnaps( FALSE, TRUE, FALSE ) );
+	CHECK( View_cameraTurnSnaps( FALSE, TRUE, TRUE ) );
+	CHECK( View_cameraTurnSnaps( TRUE, FALSE, FALSE ) );
+	CHECK( View_cameraTurnSnaps( TRUE, FALSE, TRUE ) );
+	CHECK( !View_cameraTurnSnaps( TRUE, TRUE, FALSE ) );
+	CHECK( View_cameraTurnSnaps( TRUE, TRUE, TRUE ) );
+}
+
 /** One press of a rotate key is one eighth, from whatever the heading happens to be - including a
 	 heading a script left off the grid, which is snapped first so the key never lands between two
 	 eighths. */

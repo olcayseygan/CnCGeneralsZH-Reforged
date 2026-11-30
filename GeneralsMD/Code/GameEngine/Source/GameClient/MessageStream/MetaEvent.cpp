@@ -508,6 +508,36 @@ static Bool metaIgnoresShift(const MetaMapRec *map)
 	return ( slot || forceAttackHold || cameraRotate || waypointKey ) && (map->m_modState & SHIFT) == 0;
 }
 
+static Bool isCameraRotateMeta( GameMessage::Type meta )
+{
+	return meta >= GameMessage::MSG_META_BEGIN_CAMERA_ROTATE_LEFT && meta <= GameMessage::MSG_META_END_CAMERA_ROTATE_RIGHT;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The modifiers a record does not care about.  Shift as above, and Ctrl for the camera's rotate
+	* keys: Ctrl held snaps the turn to 45 degrees (View_cameraTurnSnaps, GitHub #292), so Ctrl must
+	* neither stop the key from starting the turn nor, let go of or pressed late, from ending it.  A
+	* player who bound something else to Ctrl and the same key keeps it: then the rotate record wants
+	* Ctrl as it is written. */
+//-------------------------------------------------------------------------------------------------
+static Int metaIgnoredMods( const MetaMapRec *map )
+{
+	Int ignored = metaIgnoresShift( map ) ? SHIFT : 0;
+	if( isCameraRotateMeta( map->m_meta ) && ( map->m_modState & CTRL ) == 0 )
+	{
+		ignored |= CTRL;
+		for( const MetaMapRec *other = TheMetaMap->getFirstMetaMapRec(); other; other = other->m_next )
+		{
+			if( other->m_key == map->m_key && ( other->m_modState & CTRL ) && !isCameraRotateMeta( other->m_meta ) )
+			{
+				ignored &= ~CTRL;
+				break;
+			}
+		}
+	}
+	return ignored;
+}
+
 //-------------------------------------------------------------------------------------------------
 /** The waypoint key's release ends the mode whatever modifiers are down by then: Z held, then Ctrl
 	* pressed for a force-fire click, still has to let go of waypoint mode when Z comes up. */
@@ -613,12 +643,13 @@ GameMessageDisposition MetaEventTranslator::translateGameMessage(const GameMessa
 						if( map->m_key != keyIndex || map->m_transition != UP || ( isObserverMeta( map->m_meta ) && !watching ) )
 							continue;
 
-						const Int wantedModState = metaIgnoresShift( map ) ? ( heldModState & ~SHIFT ) : heldModState;
+						const Int ignored = metaIgnoredMods( map );
+						const Int wantedModState = heldModState & ~ignored;
 						if( map->m_modState != wantedModState )
 							continue;
 
-						// letting go of shift alone does not end what never needed shift
-						if( metaIgnoresShift( map ) && ( ( newModState | SHIFT ) & heldModState ) == heldModState )
+						// letting go of shift (or a rotate key's Ctrl) alone does not end what never needed it
+						if( ignored != 0 && ( ( newModState | ignored ) & heldModState ) == heldModState )
 							continue;
 
 						TheMessageStream->appendMessage( map->m_meta );
@@ -684,7 +715,7 @@ GameMessageDisposition MetaEventTranslator::translateGameMessage(const GameMessa
 
 			// check for the special case of mods-only-changed.  A record that ignores shift sees the
 			// modifiers without it, so shift going down or up under Ctrl is no change at all to it.
-			const Int modMask = metaIgnoresShift(map) ? ~SHIFT : ~0;
+			const Int modMask = ~metaIgnoredMods(map);
 			const Int lastMods = m_lastModState & modMask;
 			const Int newMods = newModState & modMask;
 			if (
@@ -706,7 +737,7 @@ GameMessageDisposition MetaEventTranslator::translateGameMessage(const GameMessa
 			}
 
 			// ok, now check for "normal" key transitions.
-			Int cmpModState = metaIgnoresShift(map) ? (newModState & ~SHIFT) : newModState;
+			Int cmpModState = newModState & ~metaIgnoredMods(map);
 			if (
 						!barKey &&
 						map->m_key == key &&

@@ -196,7 +196,9 @@ static const Int SWARM_FIND_GAME_SECONDS = 10;
 /// a drone this many times LoiterRadius from the aim is over it
 static const Real SWARM_OVER_AIM_FACTOR = 1.5f;
 /// a dive weighs this many of the dearest enemies round the aim
-static const Int SWARM_DIVE_CANDIDATES = 32;
+static const Int SWARM_DIVE_CANDIDATES = 64;
+/// a base defence round the aim counts this many times its price: the swarm takes the guns down first
+static const Int SWARM_DEFENCE_WEIGHT = 2;
 
 enum SwarmDroneState
 {
@@ -254,6 +256,7 @@ void SwarmStrikeUpdate::startSwarm( const Coord3D *loc, Int count, Real radius )
 {
 	// a swarm still up when the next is called (a script's ready frame) is left to its own retargets
 	m_drones.clear();
+	m_struck.clear();
 	m_aim = *loc;
 	m_radius = radius;
 	m_expected = count;
@@ -364,20 +367,58 @@ void SwarmStrikeUpdate::circle( Object *drone )
 }
 
 // ------------------------------------------------------------------------------------------------
-/** One drone down on the dearest enemy round the aim that no drone is on, or the dearest when all
-	* have one; FALSE with nobody there.  A script's order, as the scramble gives, so it chases. */
-// ------------------------------------------------------------------------------------------------
-Bool SwarmStrikeUpdate::dive( Object *drone, const std::vector<Object*> &found, std::vector<ObjectID> &headings )
+struct SwarmRanked
 {
-	Object *pick = found.empty() ? NULL : found.front();
-	for( std::vector<Object*>::const_iterator it = found.begin(); it != found.end(); ++it )
+	Int score;
+	Object *obj;
+};
+
+static Bool swarmRanksAbove( const SwarmRanked &a, const SwarmRanked &b )
+{
+	if( a.score != b.score )
+		return a.score > b.score;
+	return a.obj->getID() < b.obj->getID();
+}
+
+/** The enemies within Radius of the aim, best first: by price, a base defence's counted
+	* SWARM_DEFENCE_WEIGHT times, ties on ObjectID. */
+void SwarmStrikeUpdate::rankTargets( std::vector<Object*> &ranked ) const
+{
+	Weapon_findMostValuableEnemies( getObject(), &m_aim, m_radius, SWARM_DIVE_CANDIDATES, ranked );
+	std::vector<SwarmRanked> scored;
+	for( std::vector<Object*>::const_iterator it = ranked.begin(); it != ranked.end(); ++it )
 	{
-		if( std::find( headings.begin(), headings.end(), (*it)->getID() ) == headings.end() )
-		{
-			pick = *it;
-			break;
-		}
+		SwarmRanked r;
+		r.obj = *it;
+		r.score = (*it)->getTemplate()->calcCostToBuild( (*it)->getControllingPlayer() );
+		if( (*it)->isKindOf( KINDOF_FS_BASE_DEFENSE ) )
+			r.score *= SWARM_DEFENCE_WEIGHT;
+		scored.push_back( r );
 	}
+	std::sort( scored.begin(), scored.end(), swarmRanksAbove );
+	for( size_t i = 0; i < scored.size(); ++i )
+		ranked[ i ] = scored[ i ].obj;
+}
+
+// ------------------------------------------------------------------------------------------------
+/** One drone down on the best of ranked, the enemies round the aim best first: one no drone of this
+	* swarm has struck yet, else one no live drone is on, else the best; FALSE with nobody there.  A
+	* script's order, as the scramble gives, so it chases. */
+// ------------------------------------------------------------------------------------------------
+Bool SwarmStrikeUpdate::dive( Object *drone, const std::vector<Object*> &ranked, std::vector<ObjectID> &headings )
+{
+	Object *unstruck = NULL;
+	Object *unclaimed = NULL;
+	for( std::vector<Object*>::const_iterator it = ranked.begin(); it != ranked.end() && unstruck == NULL; ++it )
+	{
+		if( std::find( headings.begin(), headings.end(), (*it)->getID() ) != headings.end() )
+			continue;
+		if( unclaimed == NULL )
+			unclaimed = *it;
+		if( std::find( m_struck.begin(), m_struck.end(), (*it)->getID() ) == m_struck.end() )
+			unstruck = *it;
+	}
+	Object *pick = unstruck ? unstruck : unclaimed ? unclaimed : ranked.empty() ? NULL : ranked.front();
 	if( pick == NULL )
 		return FALSE;
 
@@ -385,6 +426,8 @@ Bool SwarmStrikeUpdate::dive( Object *drone, const std::vector<Object*> &found, 
 	jet->friend_setKamikazeArea( &m_aim );
 	jet->aiAttackObject( pick, NO_MAX_SHOTS_LIMIT, CMD_FROM_SCRIPT );
 	headings.push_back( pick->getID() );
+	if( std::find( m_struck.begin(), m_struck.end(), pick->getID() ) == m_struck.end() )
+		m_struck.push_back( pick->getID() );
 	DEBUG_LOG(( "SWARM frame %d drone %d dives on '%s' %d\n", TheGameLogic->getFrame(), drone->getID(),
 		pick->getTemplate()->getName().str(), pick->getID() ));
 	return TRUE;
@@ -463,7 +506,7 @@ UpdateSleepTime SwarmStrikeUpdate::update( void )
 		Int wave = ( unsent + wavesLeft - 1 ) / wavesLeft;
 
 		std::vector<Object*> found;
-		Weapon_findMostValuableEnemies( getObject(), &m_aim, m_radius, SWARM_DIVE_CANDIDATES, found );
+		rankTargets( found );
 		for( size_t i = 0; i < m_drones.size() && wave > 0; ++i )
 		{
 			Drone &d = m_drones[ i ];
@@ -508,11 +551,12 @@ void SwarmStrikeUpdate::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: the targets struck */
 // ------------------------------------------------------------------------------------------------
 void SwarmStrikeUpdate::xfer( Xfer *xfer )
 {
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -534,6 +578,16 @@ void SwarmStrikeUpdate::xfer( Xfer *xfer )
 	xfer->xferUnsignedInt( &m_findUntil );
 	xfer->xferUnsignedInt( &m_loiterEnd );
 	xfer->xferUnsignedInt( &m_nextDive );
+
+	UnsignedShort struck = (UnsignedShort)m_struck.size();
+	if( version >= 2 )
+		xfer->xferUnsignedShort( &struck );
+	else
+		struck = 0;
+	if( xfer->getXferMode() == XFER_LOAD )
+		m_struck.resize( struck );
+	for( UnsignedShort i = 0; i < struck; ++i )
+		xfer->xferObjectID( &m_struck[ i ] );
 }
 
 // ------------------------------------------------------------------------------------------------

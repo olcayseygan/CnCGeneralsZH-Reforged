@@ -549,6 +549,10 @@ Real aiTargetKillRate( Real value, Real framesToKill, Real gap, Real speed );
 	* the higher rate, then the nearer, then the lower ObjectID. */
 Bool aiTargetBeats( const AITargetRating &a, const AITargetRating &b );
 
+/// a long gun's first pick, the nearest enemy a laser paints (AI.cpp); NULL for any other shooter
+Object *aiPickPaintedTarget( const Object *me, const Coord3D *center, Real range, PartitionFilter **filters,
+														 PartitionFilter **moreFilters, const AttackPriorityInfo *info );
+
 /** One pairing as 0..1, money for money: 0.5 an even trade, 1 when my side kills sixteen times
 	* faster for its price (or cannot be hurt back), 0 when it cannot hurt the other side. */
 Real aiMatchupScore( Real myFramesToKill, Real theirFramesToKill, Real myCost, Real theirCost );

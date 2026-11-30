@@ -414,9 +414,14 @@ Bool AIGuardMachine::lookForInnerTarget(void)
 		gather[g] = NULL;
 		PartitionFilterAirInReach filterAirInReach(owner);
 		PartitionFilter* late[] = { &f2, &filterFogged, &filterAirInReach, NULL };
-		SimpleObjectIterator* iter = ThePartitionManager->iterateObjectsInRange(&pos, visionRange, FROM_CENTER_2D, gather, ITER_FASTEST, searchPlayers);
-		MemoryPoolObjectHolder hold(iter);
-		target = TheAI->pickBestTarget(owner, iter, late);
+		// a long gun on guard takes a laser's mark in the circle first, as when it picks on its own
+		target = aiPickPaintedTarget(owner, &pos, visionRange, gather, late, NULL);
+		if (target == NULL)
+		{
+			SimpleObjectIterator* iter = ThePartitionManager->iterateObjectsInRange(&pos, visionRange, FROM_CENTER_2D, gather, ITER_FASTEST, searchPlayers);
+			MemoryPoolObjectHolder hold(iter);
+			target = TheAI->pickBestTarget(owner, iter, late);
+		}
 	}
 	else
 		target = ThePartitionManager->getClosestObject(&pos, visionRange, FROM_CENTER_2D, filters, NULL, NULL, searchPlayers);

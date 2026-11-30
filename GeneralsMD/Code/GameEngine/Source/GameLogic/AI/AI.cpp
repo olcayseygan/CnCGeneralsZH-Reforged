@@ -1209,11 +1209,23 @@ static Bool AI_filtersAllow( PartitionFilter **filters, Object *candidate )
 }
 
 //-----------------------------------------------------------------------------
-/** The nearest enemy within range that a laser designator of me's player or an ally paints
-	* (RadarCoverageBehavior PaintsTargetOnly) and every filter passes, the lower ObjectID on a tie;
-	* NULL with none.  A priority set's 0 is never attacked here either. */
-static Object *AI_pickPainted( const Object *me, Real range, PartitionFilter **filters, const AttackPriorityInfo *info )
+/** Turkiye's long guns (AcquiresBeyondVision: the Firtina, the Sakarya, the Alpagu) take what a
+	* Bayraktar or a spotter paints with his laser (RadarCoverageBehavior PaintsTargetOnly) before
+	* anything they would pick for themselves, so a mark gathers the guns' fire: the nearest painted
+	* enemy within range of center (of me when NULL) that both filter lists pass, the lower ObjectID on
+	* a tie.  NULL with none, for any other shooter, and inside a logic job, which it gives up: the list
+	* it reads is built on the heap, which a job may not touch.  A priority set's 0 is never attacked. */
+Object *aiPickPaintedTarget( const Object *me, const Coord3D *center, Real range, PartitionFilter **filters,
+														 PartitionFilter **moreFilters, const AttackPriorityInfo *info )
 {
+	if( !me->getTemplate()->acquiresBeyondVision() )
+		return NULL;
+	if( t_scanJob )
+	{
+		t_scanJob->aborted = TRUE;
+		return NULL;
+	}
+
 	std::vector<Object *> painted;
 	RadarCoverageBehavior::paintedTargets( me->getControllingPlayer(), painted );
 
@@ -1222,12 +1234,13 @@ static Object *AI_pickPainted( const Object *me, Real range, PartitionFilter **f
 	for( std::vector<Object *>::const_iterator it = painted.begin(); it != painted.end(); ++it )
 	{
 		// ObjectID ascending, so a strict test keeps the lower id of two at the same distance
-		const Real distSqr = ThePartitionManager->getDistanceSquared( me, *it, FROM_BOUNDINGSPHERE_2D );
+		const Real distSqr = center ? ThePartitionManager->getDistanceSquared( *it, center, FROM_CENTER_2D )
+															  : ThePartitionManager->getDistanceSquared( me, *it, FROM_BOUNDINGSPHERE_2D );
 		if( best ? distSqr >= bestDistSqr : distSqr > bestDistSqr )
 			continue;
 		if( info && info->getPriority( (*it)->getTemplate() ) == 0 )
 			continue;
-		if( !AI_filtersAllow( filters, *it ) )
+		if( !AI_filtersAllow( filters, *it ) || ( moreFilters && !AI_filtersAllow( moreFilters, *it ) ) )
 			continue;
 		best = *it;
 		bestDistSqr = distSqr;
@@ -1620,18 +1633,11 @@ Object *AI::findClosestEnemy( const Object *me, Real range, UnsignedInt qualifie
 		return ThePartitionManager->getAnyObject(me, range, FROM_BOUNDINGSPHERE_2D, anyFilters, enemyPlayers, gathers);
 	}
 
-	/* Turkiye's long guns (AcquiresBeyondVision: the Firtina, the Sakarya, the Alpagu) take what a
-		 Bayraktar or a spotter paints with his laser before anything they would pick for themselves, so
-		 a mark gathers the guns' fire.  The list it reads is built on the heap, which a logic job may not
-		 touch, so their searches run on the logic thread. */
-	if (me->getTemplate()->acquiresBeyondVision())
+	// a long gun takes a laser's mark first (aiPickPaintedTarget); a logic job leaves it to the logic thread
 	{
-		if (job)
-		{
-			job->aborted = TRUE;
+		Object *painted = aiPickPaintedTarget(me, NULL, range, filters, NULL, scripted ? info : NULL);
+		if (job && job->aborted)
 			return NULL;
-		}
-		Object *painted = AI_pickPainted(me, range, filters, scripted ? info : NULL);
 		if (painted)
 			return painted;
 	}

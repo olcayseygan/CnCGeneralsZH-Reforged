@@ -85,7 +85,8 @@ public:
 //-------------------------------------------------------------------------------------------------
 /** The swarm over its target.  Once the first drone is over the aim the swarm circles it for
 	* LoiterTime, and every DiveInterval sends a wave down, each drone on the dearest enemy within the
-	* power's Radius of the aim that no other drone is on yet; the waves grow so that the last drone has
+	* power's Radius of the aim (a base defence counts double) that no drone of the swarm has struck yet,
+	* else one no live drone is on; the waves grow so that the last drone has
 	* gone when LoiterTime ends.  With nothing there a drone keeps circling, and at the end dives into the
 	* aim.  A player with OverrideScience moves the aim with a right click while drones still circle
 	* (the Particle Cannon's override, SpecialPowerUpdateInterface). */
@@ -139,7 +140,8 @@ private:
 
 	void findDrones( void );
 	void circle( Object *drone );
-	Bool dive( Object *drone, const std::vector<Object*> &found, std::vector<ObjectID> &headings );
+	void rankTargets( std::vector<Object*> &ranked ) const;
+	Bool dive( Object *drone, const std::vector<Object*> &ranked, std::vector<ObjectID> &headings );
 
 	struct Drone
 	{
@@ -148,6 +150,7 @@ private:
 	};
 
 	std::vector<Drone> m_drones;		///< in ObjectID order, which is launch order
+	std::vector<ObjectID> m_struck;	///< every target a drone of this swarm was sent at, so later waves spread
 	Coord3D m_aim;
 	Real m_radius;							///< the power's Radius, where dives look for targets
 	Int m_expected;							///< drones the launch scrambled, 0 when no swarm is up

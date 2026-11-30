@@ -2753,7 +2753,8 @@ void AIGroup::groupIdle(CommandSourceType cmdSource)
 void AIGroup::groupFollowPath( const std::vector<Coord3D>* path, Object *ignoreObject, CommandSourceType cmdSource )
 {
 	// EA left this empty and nothing of theirs called it.  The fork's flank route (AIPlayer::sendWave) did from
-	// 2026-11-27, and every wave that went round the guns stood where it had gathered
+	// 2026-11-27, and every wave that went round the guns stood where it had gathered; it marches by attack-moves
+	// now (AIPlayer::doFlankMarches), and this is a plain walk along the points
 	if( path == NULL || path->empty() )
 		return;
 	std::list<Object *>::iterator i;

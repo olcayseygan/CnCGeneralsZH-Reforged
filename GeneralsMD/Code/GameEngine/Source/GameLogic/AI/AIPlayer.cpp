@@ -510,6 +510,7 @@ m_role(AIROLE_AGGRESSIVE)
 	}
 	m_shuttleFront.zero();
 	m_shuttleFrontFrame = 0;
+	m_flankMarches.clear();
 	m_lastWaveSlots = 0;
 	m_lentChinook = INVALID_ID;
 	for( Int helix = 0; helix < MAX_DUTY_HELIXES; ++helix )
@@ -11296,6 +11297,71 @@ Bool AIPlayer::flankRoute( const Coord3D *from, Waypoint *way, std::vector<Coord
 	return TRUE;
 }
 
+/** A flank march's next leg is ordered once the middle of its marchers is this near the leg it walks, or every
+	* marcher stands idle; a march still out this long is let go, to the hunt and the retreat like any wave. */
+static const Real FLANK_LEG_REACH = 150.0f;
+#define FLANK_MARCH_MAX_FRAMES ((UnsignedInt)(240 * LOGICFRAMES_PER_GAME_SECOND))
+
+/** The flank route walked as attack-moves, one turn point at a time.  The first cut walked it as a plain path
+	* (AI_FOLLOW_PATH), which fires at nothing on the way.  A marcher is one still on the march's attack-move or
+	* idle after it: one the retreat, the tactics or a fight took is left to them. */
+void AIPlayer::doFlankMarches( void )
+{
+	const UnsignedInt now = TheGameLogic->getFrame();
+	for( size_t m = 0; m < m_flankMarches.size(); )
+	{
+		FlankMarch &march = m_flankMarches[ m ];
+		std::vector<Object *> marchers;
+		Bool allIdle = TRUE;
+		Coord3D middle;
+		middle.zero();
+		for( size_t u = 0; u < march.units.size(); ++u )
+		{
+			Object *obj = TheGameLogic->findObjectByID( march.units[ u ] );
+			if( obj == NULL || obj->isEffectivelyDead() || obj->getControllingPlayer() != m_player || obj->getAI() == NULL ||
+					obj->isContained() || isFallingBack( obj->getID() ) )
+				continue;
+			const StateID state = obj->getAI()->getCurrentStateID();
+			if( state != AI_ATTACK_MOVE_TO && state != AI_IDLE )
+				continue;
+			if( state != AI_IDLE )
+				allIdle = FALSE;
+			marchers.push_back( obj );
+			middle.x += obj->getPosition()->x;
+			middle.y += obj->getPosition()->y;
+		}
+		if( marchers.empty() || now - march.since >= FLANK_MARCH_MAX_FRAMES )
+		{
+			m_flankMarches.erase( m_flankMarches.begin() + m );
+			continue;
+		}
+		middle.x /= (Real)marchers.size();
+		middle.y /= (Real)marchers.size();
+		const Coord3D &leg = march.legs[ march.next ];
+		if( !allIdle && sqr( middle.x - leg.x ) + sqr( middle.y - leg.y ) > sqr( FLANK_LEG_REACH ) )
+		{
+			++m;
+			continue;
+		}
+		++march.next;
+		if( march.next >= (Int)march.legs.size() )
+		{
+			m_flankMarches.erase( m_flankMarches.begin() + m );
+			continue;
+		}
+		AIGroup *group = TheAI->createGroup();
+		for( size_t i = 0; i < marchers.size(); ++i )
+			group->add( marchers[ i ] );
+		if( group->isEmpty() )
+			TheAI->destroyGroup( group );
+		else
+			group->groupAttackMoveToPosition( &march.legs[ march.next ], NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+		DEBUG_LOG(("AI FLANK frame %d player %d marches %d units on to leg %d of %d at (%.0f,%.0f)\n", now, m_player->getPlayerIndex(),
+			(Int)marchers.size(), march.next + 1, (Int)march.legs.size(), march.legs[ march.next ].x, march.legs[ march.next ].y));
+		++m;
+	}
+}
+
 /** What this AI has lost along a road, each cell once, unweighed. */
 static Real lossAlongRoad( const AILossMap &losses, Waypoint *way )
 {
@@ -14742,6 +14808,7 @@ void AIPlayer::doWaves( void )
 		( ( m_persona == AIPERSONA_ATTACKER || m_persona == AIPERSONA_RUSHER ) && !getSkillProfile()->m_massBeforeAttacking ) );
 	if( sorties )
 		personaSortie();
+	doFlankMarches();		// before the hunt and the call-up take a marcher idle at a turn point
 	sendIdleAttackTeams();
 	sendIdleUnitsHunting();
 	sendSpareGuards();
@@ -15846,8 +15913,18 @@ void AIPlayer::sendWave( AIGroup *wave, const AsciiString &approach, Int pathSuf
 		sendPersonaTransports( wave );
 	// round the guns on the grid when the road runs under them (flankRoute), else down the road
 	std::vector<Coord3D> flank;
-	if( flankRoute( &center, way, &flank ) )
-		wave->groupFollowPath( &flank, NULL, CMD_FROM_AI );
+	if( flankRoute( &center, way, &flank ) && !flank.empty() )
+	{
+		// a leg at a time as an attack-move, so the wave fights what it meets on the way (doFlankMarches)
+		FlankMarch march;
+		const VecObjectID &marchers = wave->getAllIDs();
+		march.units.assign( marchers.begin(), marchers.end() );
+		march.legs = flank;
+		march.next = 0;
+		march.since = TheGameLogic->getFrame();
+		m_flankMarches.push_back( march );
+		wave->groupAttackMoveToPosition( &flank[ 0 ], NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+	}
 	else
 		wave->groupFollowWaypointPathAsTeam( way, CMD_FROM_AI );
 	sendWaveThroughTunnels( wave, &center, way );
@@ -27380,7 +27457,7 @@ void AIPlayer::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 50;		// 50: the second capturer  49: the attention bank  48: the scouts' spots off the start positions  47: the general's identity (AIIdentity::xfer)  46: the USA identity's moves and battle plan clock on the AIPlayer  45: the dozer's search  44: the rating on Elo  43: the loss map and the guns' hold  42: the rating  41: a strike route kept once struck  40: the influence map's still, friendly-by-class, worth and hazard layers, the jets' strike routes  39: the heroes' charged buildings  38: hurt pull-outs  37: the influence map by target class  36: the doctrine's money and trust  35: the falling-behind income bonus  34: the word of a launch not yet acted on  2: scout 3: rung and role  4: scouting stamps  5: the capturer  6: parked waves  7: superweapon aims  8: the hijacker  9: tactical steps  10: the ferry and dropped riders  11: the outward placement ring  12: the pressure level  13: falling back  14: gunship Chinooks and the boarding wait  15: transport Chinooks and the lent one  16: healer and raider Helixes  17: the seen-enemy ledger  18: the fist  19: the Ambulances  20: the last Ambulance lost  21: the purchase queue's reservation  22: the measured income  23: the Ambulances bought  24: the starting fortune  25: the factory backlog clocks  26: the personality  27: the team request inbox  28: the last aircraft refused for parking  29: the watched sites and the cooled spots  30: the factory backlog as a window of passes  31: the factories that let a unit out since the last pass  32: the guns known by their shells, the answers to fire  33: the influence map being stamped
+	XferVersion currentVersion = 51;		// 51: the flank marches  50: the second capturer  49: the attention bank  48: the scouts' spots off the start positions  47: the general's identity (AIIdentity::xfer)  46: the USA identity's moves and battle plan clock on the AIPlayer  45: the dozer's search  44: the rating on Elo  43: the loss map and the guns' hold  42: the rating  41: a strike route kept once struck  40: the influence map's still, friendly-by-class, worth and hazard layers, the jets' strike routes  39: the heroes' charged buildings  38: hurt pull-outs  37: the influence map by target class  36: the doctrine's money and trust  35: the falling-behind income bonus  34: the word of a launch not yet acted on  2: scout 3: rung and role  4: scouting stamps  5: the capturer  6: parked waves  7: superweapon aims  8: the hijacker  9: tactical steps  10: the ferry and dropped riders  11: the outward placement ring  12: the pressure level  13: falling back  14: gunship Chinooks and the boarding wait  15: transport Chinooks and the lent one  16: healer and raider Helixes  17: the seen-enemy ledger  18: the fist  19: the Ambulances  20: the last Ambulance lost  21: the purchase queue's reservation  22: the measured income  23: the Ambulances bought  24: the starting fortune  25: the factory backlog clocks  26: the personality  27: the team request inbox  28: the last aircraft refused for parking  29: the watched sites and the cooled spots  30: the factory backlog as a window of passes  31: the factories that let a unit out since the last pass  32: the guns known by their shells, the answers to fire  33: the influence map being stamped
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -28135,6 +28212,43 @@ void AIPlayer::xfer( Xfer *xfer )
 		xfer->xferObjectID( &m_capturer2ID );
 	else if( xfer->getXferMode() == XFER_LOAD )
 		m_capturer2ID = INVALID_ID;
+
+	// the flank marches; an older save has none, and its flank waves walk their path as they were sent
+	if( version >= 51 )
+	{
+		UnsignedShort marches = (UnsignedShort)m_flankMarches.size();
+		xfer->xferUnsignedShort( &marches );
+		if( xfer->getXferMode() == XFER_LOAD )
+			m_flankMarches.resize( marches );
+		for( UnsignedShort m = 0; m < marches; ++m )
+		{
+			FlankMarch &march = m_flankMarches[ m ];
+			UnsignedShort units = (UnsignedShort)march.units.size();
+			xfer->xferUnsignedShort( &units );
+			if( xfer->getXferMode() == XFER_LOAD )
+				march.units.resize( units );
+			for( UnsignedShort u = 0; u < units; ++u )
+				xfer->xferObjectID( &march.units[ u ] );
+			UnsignedShort legs = (UnsignedShort)march.legs.size();
+			xfer->xferUnsignedShort( &legs );
+			if( xfer->getXferMode() == XFER_LOAD )
+				march.legs.resize( legs );
+			for( UnsignedShort l = 0; l < legs; ++l )
+				xfer->xferCoord3D( &march.legs[ l ] );
+			xfer->xferInt( &march.next );
+			xfer->xferUnsignedInt( &march.since );
+		}
+		// a march whose legs a damaged save lost is let go
+		for( size_t m = 0; m < m_flankMarches.size(); )
+		{
+			if( m_flankMarches[ m ].legs.empty() || m_flankMarches[ m ].next < 0 || m_flankMarches[ m ].next >= (Int)m_flankMarches[ m ].legs.size() )
+				m_flankMarches.erase( m_flankMarches.begin() + m );
+			else
+				++m;
+		}
+	}
+	else if( xfer->getXferMode() == XFER_LOAD )
+		m_flankMarches.clear();
 
 }  // end xfer
 

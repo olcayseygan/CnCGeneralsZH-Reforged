@@ -1087,6 +1087,16 @@ protected:
 	Object *ambushTunnel(void);					///< the ambush tunnel standing, NULL for none
 	Bool doTunnelAmbush(Int keep);			///< the raiders wait in the network and spring at a gatherer near the ambush; TRUE when it took their turn
 	Bool flankRoute(const Coord3D *from, Waypoint *way, std::vector<Coord3D> *route);	///< three turn points and the road's end round the guns on the influence grid, when the road runs under them (-aiknobsoff flank)
+	/// A wave on a flank route, attack-moving one turn point at a time (doFlankMarches)
+	struct FlankMarch
+	{
+		std::vector<ObjectID>	units;	///< who set out
+		std::vector<Coord3D>	legs;		///< the turn points and the road's end
+		Int										next;		///< the leg being walked
+		UnsignedInt						since;	///< when the march set out
+	};
+	std::vector<FlankMarch> m_flankMarches;
+	void doFlankMarches(void);					///< the next leg for a march whose units reached the last one or stand idle
 	/** The attention budget (-aiknobsoff attention): a rated count of unit looks a game second, banked up to a few
 		* seconds' worth, spent by the tactics, the answers to fire, the units' buttons and the hurt pull-outs.  A unit
 		* the bank cannot pay for keeps its last order.  Build, wave and expansion orders never spend it. */

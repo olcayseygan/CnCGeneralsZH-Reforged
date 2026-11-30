@@ -1,8 +1,8 @@
 // The rally point (docs: the 2026-11-24 rally DESIGN.md; in the mouse cursors' hand since 2026-11-26, the
 // pennant since that evening, the owner's pick of three in experiments/rally-refined).  A production
-// building's rally point is a hairline pole with the side's slim pennant on it, a fine ring on the ground
-// round its foot, and a dashed rail from the building's door to it, the dashes creeping towards the
-// point; several buildings on one point share one ring.  Every stroke holds its width on the screen: an
+// building's rally point is EA's 3D flag (since 2026-11-30; the pole and pennant, drawFlag, stand down),
+// a ring on the ground round it, and a dashed rail from the building's door to it, the dashes creeping
+// towards the point; several buildings on one point share one ring.  Every stroke holds its width on the screen: an
 // offset towards the screen's top is drawn 1/foreshortening long on the ground, and anything standing
 // upright on the screen as tall.  Every piece comes out of ReforgedRallyMarkers.dds and is laid
 // on the ground the ground markers' way (W3DGroundMarkers): textured quads in the terrain pass, depth
@@ -72,17 +72,20 @@ const Real SHARE_DISTANCE = 8.0f;				///< world units: rally points closer are o
 // so the prototype's pixels are these over 2.24.  A stroke's width is its band piece's across, of which the
 // dark line is 0.95 and the fill 0.45 (rally_markers.py bands)
 const Real KEY = 0.45f;									///< the cursors' one pixel dark line
-const Real RING_R = 12.0f;							///< the ring's radius on the ground, to the middle of its stroke
-const Real RING_ACROSS = 1.8f;					///< its stroke: 3.8 pixels of dark, 1.8 of fill
+/// the rail's and the ring's strokes, five times the cursors' hairlines: at one the rail was a pixel of
+/// colour and vanished on snow and at night (owner, 2026-11-30); now its fill is about the order line's
+const Real STROKE = 5.0f;
+const Real RING_R = 30.0f;							///< the ring's radius on the ground, to the middle of its stroke: clear of EA's flag
+const Real RING_ACROSS = 1.8f * STROKE;
 const Real POLE_ACROSS = 1.7f;
 const Real POLE_H = 25.0f;							///< up the screen from the foot
 const Real FOOT = 4.0f;									///< the foot's dot, round on the screen
-const Real DASH_ACROSS = 1.9f;
-const Real DASH_LEN = 3.1f, DASH_GAP = 2.2f;	///< along the rail, on the ground
-const Real DASH_SPEED = 12.0f;					///< k a second they creep towards the point
-const Real DASH_RUSH = 30.0f;						///< k they run extra in the first 0.6 s after a click
-const Real FRAME_REACH = RING_R + 1.0f;	///< the ring's outer edge, about
-const Real RAIL_STOP = RING_R + 2.5f;		///< the rail stops this short of the point, just off the ring
+const Real DASH_ACROSS = 1.9f * STROKE;
+const Real DASH_LEN = 3.1f * STROKE, DASH_GAP = 2.2f * STROKE;	///< along the rail, on the ground
+const Real DASH_SPEED = 12.0f * STROKE;	///< k a second they creep towards the point
+const Real DASH_RUSH = 30.0f * STROKE;	///< k they run extra in the first 0.6 s after a click
+const Real FRAME_REACH = RING_R + 0.5f * RING_ACROSS;	///< the ring's outer edge
+const Real RAIL_STOP = FRAME_REACH + 1.6f * STROKE;	///< the rail stops this short of the point, just off the ring
 const Real FS_MIN = 0.45f;							///< the least foreshortening a stroke is held against
 /// what a ring and its ping (out to 1.9 of the ring) cover round the point, before the snap
 const Real BEACON_REACH = 1.9f * FRAME_REACH + 1.0f;
@@ -226,7 +229,6 @@ Bool loadAtlas( void )
 	theAtlas.ok = loadAtlasOnce();
 	if( !theAtlas.ok )
 		REF_PTR_RELEASE( theAtlas.texture );
-	InGameUI::setRallyMarkersLoaded( theAtlas.ok );
 	return theAtlas.ok;
 }
 
@@ -999,7 +1001,7 @@ void drawRail( const Rail &r )
 		if( b - a < 0.25f * k )
 			continue;
 		// the dark line runs a line's width past either end, as round any of the cursors' strokes
-		Int n = railSpan( r, a - KEY * k, b + KEY * k, px, py, MAX_POINTS );
+		Int n = railSpan( r, a - KEY * STROKE * k, b + KEY * STROKE * k, px, py, MAX_POINTS );
 		polyStrip( P_BAND_SHELL, px, py, n, FALSE, DASH_ACROSS * k, line );
 		n = railSpan( r, a, b, px, py, MAX_POINTS );
 		polyStrip( P_BAND_INLAY, px, py, n, FALSE, DASH_ACROSS * k,
@@ -1195,13 +1197,9 @@ void drawPass( Bool waterPass )
 // THE SYNC POINT
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
-/// parked on 2026-11-30: the owner wanted EA's 3D flag back over the pole and pennant ("3d modeli koyar
-/// misin yine"), so every look draws EA's flag and laser (W3DWaypointBuffer, ControlBar::showRallyPoint)
-static const Bool REFORGED_RALLY_POINT = FALSE;
-
 Bool W3DRallyMarkers_on( void )
 {
-	if( !REFORGED_RALLY_POINT || TheGlobalData == NULL || TheGlobalData->m_classicGraphics )
+	if( TheGlobalData == NULL || TheGlobalData->m_classicGraphics )
 		return FALSE;
 	if( !loadAtlas() )
 		return FALSE;
@@ -1264,14 +1262,6 @@ void W3DRallyMarkers_addPlacement( const Vector3 &door, const Vector3 &natural, 
 
 void W3DRallyMarkers_endTake( void )
 {
-	// Classic switched on or off in a match: the control bar looks again, so EA's flag comes back or goes
-	// with the selection as it stands (ControlBar::showRallyPoint asks InGameUI::rallyMarkersOn)
-	static Int lastOn = -1;
-	const Int on = InGameUI::rallyMarkersOn() ? 1 : 0;
-	if( lastOn >= 0 && on != lastOn && TheControlBar != NULL )
-		TheControlBar->markUIDirty();
-	lastOn = on;
-
 	s_rails.clear();
 	s_beacons.clear();
 	s_wet = FALSE;
@@ -1357,9 +1347,11 @@ void W3DRallyMarkers_endTake( void )
 			points.push_back( p );
 		}
 	}
+	// the ring round EA's 3D flag, which stands on the point in every look (ControlBar::showRallyPoint);
+	// the pole and pennant (drawFlag) gave way to it on 2026-11-30, the owner's "3d modeli koyar misin yine"
 	for( size_t p = 0; p < points.size(); ++p )
 		makeBeacon( points[ p ].x, points[ p ].y, points[ p ].z, points[ p ].finish, points[ p ].tint,
-								points[ p ].clickMs, 1.0f, 1.0f, FALSE, TRUE );
+								points[ p ].clickMs, 1.0f, 1.0f, FALSE, FALSE );
 
 	// the cursor aiming a rally point: a ghost frame under it, ghost rails from each building's natural point
 	if( TheMouse != NULL && TheMouse->getMouseCursor() == Mouse::SET_RALLY_POINT )

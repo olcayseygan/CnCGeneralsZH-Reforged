@@ -662,8 +662,8 @@ void W3DWaypointBuffer::takeReadsForRender(void)
 
 	// Rally points, drawn whenever we are not actively laying down waypoints. This used to be the
 	// else of the block above, which is why turning that block on full time hid every rally line.
-	// W3DRallyMarkers' own rally point is parked (REFORGED_RALLY_POINT): every look draws EA's laser here
-	// and EA's 3D flag (ControlBar::showRallyPoint)
+	// Under the Reforged graphics each building's path goes to W3DRallyMarkers, which draws the dashed rail
+	// and the ring round EA's 3D flag (ControlBar::showRallyPoint, every look), instead of EA's laser
 	const Bool rallyMarkers = W3DRallyMarkers_on();
 	W3DRallyMarkers_beginTake();
 	if( !TheInGameUI->isInWaypointMode() )

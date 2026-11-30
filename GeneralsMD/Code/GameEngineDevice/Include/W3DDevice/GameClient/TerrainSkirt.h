@@ -25,7 +25,8 @@
 // carries the map's own relief on, mirrored about the edge (carried), so a ridge or a mountain at the
 // border goes on past it; a few hundred units out that gives way to a blur of the edge round it, then
 // to the mean of the edge's land, and low hills grow out of that.  Past an edge under water it stays sea
-// floor under the water instead (seaHeight), and a coast mixes the two.  Toward the rim it fades
+// floor under the water instead (seaHeight), and a coast mixes the two.  A river or a road crossing the
+// edge goes straight on along its heading (Trail).  Toward the rim it fades
 // into the horizon's colour, which drawSkirtFade also lays over the void past it in the tactical view,
 // so it ends in what lies past it.
 // Nothing here knows the engine: test_terrain_skirt includes it bare.
@@ -36,6 +37,7 @@
 #define TERRAIN_SKIRT_H
 
 #include <math.h>
+#include <stdlib.h>
 #include <vector>
 
 namespace TerrainSkirt
@@ -726,6 +728,147 @@ namespace TerrainSkirt
 	inline int ringLength(int width, int height)
 	{
 		return 2 * (width - 1) + 2 * (height - 1);
+	}
+
+	// Trails: a river or a road that leaves the map, carried on past the edge along its own heading.
+	// The relief mirrors about the edge, so it bends anything crossing the edge at a slant back on
+	// itself; a trail goes straight on from where the map's own stops.  The water's polygon and the
+	// road's segment go on past the edge (WaterRenderObjClass::addSkirtRivers, W3DRoadBuffer::
+	// addEdgeRoads); here the ground under a river is dug out for it, the texture beside either is the
+	// one at its end on the map, and no scenery stands on it.
+
+	/// One trail: where it leaves the map's own (world units), its heading (unit), half its width, the water's level.
+	struct Trail
+	{
+		float x, y, dx, dy;
+		float halfWidth;
+		float z;
+		bool water;
+	};
+
+	/** ponytail: ZH_SKIRT_TRAILS=0 in the environment carries no river or road past the edge, for a
+		before and after on one exe (tree-check's -NewEnv, a frame time A/B); an option if players ask. */
+	inline bool trailsWanted(void)
+	{
+		const char *wanted = getenv("ZH_SKIRT_TRAILS");
+		return wanted == NULL || wanted[0] != '0';
+	}
+
+	/// How steeply a river's banks past the edge climb out of its water, height a unit across.
+	const float BANK_SLOPE = 0.5f;
+	/// How far either side of a trail its texture is carried, past its own half width, and the blend into the ground beside it.
+	const float TRAIL_TEXTURE_MARGIN = 10.0f;
+	const float TRAIL_TEXTURE_BLEND = 15.0f;
+	/// How far either side of a trail no scenery stands, past its own half width.
+	const float TRAIL_CLEAR = 14.0f;
+	/// The least a trail's heading may point out of the map (its cosine against the edge's normal).
+	const float TRAIL_LEAST_OUT = 0.5f;
+
+	/** A point against a trail: `along` its heading from its start, `side` across it, plus to the left. */
+	inline void trailFrame(const Trail &trail, float x, float y, float *along, float *side)
+	{
+		const float rx = x - trail.x, ry = y - trail.y;
+		*along = rx * trail.dx + ry * trail.dy;
+		*side = ry * trail.dx - rx * trail.dy;
+	}
+
+	/// How far a point is from a trail's line, round its start behind it.
+	inline float trailDistance(const Trail &trail, float x, float y)
+	{
+		float along, side;
+		trailFrame(trail, x, y, &along, &side);
+		if (along >= 0.0f)
+			return fabsf(side);
+		return sqrtf(along * along + side * side);
+	}
+
+	/** The ground under and beside a river past the edge: the land, dug down to a bed SEA_MARGIN under
+		the water in the middle, coming up to SHORE_RISE over it at its sides and climbing out at
+		BANK_SLOPE.  Never raised: land lower than the banks stays as it is. */
+	inline float riverCarve(const Trail &trail, float land, float x, float y)
+	{
+		const float d = trailDistance(trail, x, y);
+		const float width = trail.halfWidth > 1.0f ? trail.halfWidth : 1.0f;
+		const float profile = d < width
+			? trail.z - SEA_MARGIN + (SEA_MARGIN + SHORE_RISE) * smooth(d / width)
+			: trail.z + SHORE_RISE + (d - width) * BANK_SLOPE;
+		return land < profile ? land : profile;
+	}
+
+	/// How much of a trail's texture a point takes: all of it over the trail and its margin, nothing past the blend, none behind its start.
+	inline float trailShare(const Trail &trail, float x, float y)
+	{
+		float along, side;
+		trailFrame(trail, x, y, &along, &side);
+		if (along < -trail.halfWidth)
+			return 0.0f;
+		return 1.0f - smooth((fabsf(side) - trail.halfWidth - TRAIL_TEXTURE_MARGIN) / TRAIL_TEXTURE_BLEND);
+	}
+
+	/// The point on the trail's start line a point beside it takes its texture from: as far across, no further than its share reaches.
+	inline void trailSource(const Trail &trail, float x, float y, float *sourceX, float *sourceY)
+	{
+		float along, side;
+		trailFrame(trail, x, y, &along, &side);
+		const float most = trail.halfWidth + TRAIL_TEXTURE_MARGIN + TRAIL_TEXTURE_BLEND;
+		side = side > most ? most : (side < -most ? -most : side);
+		*sourceX = trail.x - trail.dy * side;
+		*sourceY = trail.y + trail.dx * side;
+	}
+
+	/** A heading turned out of the map until its cosine against the outward normal (nx, ny) is at least
+		TRAIL_LEAST_OUT: a river leaving at a slant ran along the edge for thousands of units.  False for
+		one that points back in or along it. */
+	inline bool trailHeading(float *dx, float *dy, float nx, float ny)
+	{
+		float length = sqrtf(*dx * *dx + *dy * *dy);
+		if (length <= 0.0f)
+			return false;
+		*dx /= length;
+		*dy /= length;
+		const float out = *dx * nx + *dy * ny;
+		if (out <= 0.15f)
+			return false;
+		if (out >= TRAIL_LEAST_OUT)
+			return true;
+		// the unit vector at exactly TRAIL_LEAST_OUT on the heading's own side of the normal
+		const float sideX = *dx - out * nx, sideY = *dy - out * ny;
+		const float sideLength = sqrtf(sideX * sideX + sideY * sideY);
+		const float across = sqrtf(1.0f - TRAIL_LEAST_OUT * TRAIL_LEAST_OUT);
+		*dx = TRAIL_LEAST_OUT * nx + across * sideX / sideLength;
+		*dy = TRAIL_LEAST_OUT * ny + across * sideY / sideLength;
+		return true;
+	}
+
+	/** Which of a box's four sides (0 low x, 1 high x, 2 low y, 3 high y) a point is nearest, its outward
+		normal and how far inside it the point lies (below nought past it). */
+	inline int nearestSide(float x, float y, float lowX, float highX, float lowY, float highY, float *nx, float *ny, float *inside)
+	{
+		const float d[4] = { x - lowX, highX - x, y - lowY, highY - y };
+		int side = 0;
+		for (int s = 1; s < 4; ++s)
+			side = d[s] < d[side] ? s : side;
+		*nx = side == 0 ? -1.0f : (side == 1 ? 1.0f : 0.0f);
+		*ny = side == 2 ? -1.0f : (side == 3 ? 1.0f : 0.0f);
+		*inside = d[side];
+		return side;
+	}
+
+	/** A river polygon's rows, as the river is drawn: row r runs from its outer point to its inner one,
+		the outer walking up from riverStart + 1 and the inner down from riverStart.  The two ends of an
+		n point river and the rows next to them: `end` 0 for the start, 1 for the far end; false when
+		there are not two rows. */
+	inline bool riverEndRows(int n, int riverStart, int end, int *outer, int *inner, int *nextOuter, int *nextInner)
+	{
+		const int rows = n / 2 - 1;
+		if (n < 4 || rows < 1 || riverStart < 0 || riverStart >= n)
+			return false;
+		const int row = end == 0 ? 0 : rows, next = end == 0 ? 1 : rows - 1;
+		*outer = (riverStart + 1 + row) % n;
+		*inner = ((riverStart - row) % n + n) % n;
+		*nextOuter = (riverStart + 1 + next) % n;
+		*nextInner = ((riverStart - next) % n + n) % n;
+		return true;
 	}
 
 	/// Each ring sample averaged with PROFILE_RADIUS either way, round the corners.

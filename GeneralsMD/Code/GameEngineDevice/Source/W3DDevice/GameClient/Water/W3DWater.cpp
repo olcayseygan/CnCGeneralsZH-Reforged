@@ -554,7 +554,9 @@ enum { SKIRT_SEA_LEFT, SKIRT_SEA_RIGHT, SKIRT_SEA_BOTTOM, SKIRT_SEA_TOP };
 void WaterRenderObjClass::addSkirtSeas(void)
 {
 	m_skirtSeasFirst = m_waterPolygonsForDraw.size();
+	m_skirtRiversFirst = m_skirtSeasFirst;
 	m_skirtSeaRuns.clear();
+	m_skirtRivers.clear();
 	WorldHeightMap *map = TheTerrainRenderObject ? TheTerrainRenderObject->getMap() : NULL;
 	if (map == NULL || map->getXExtent() < 2 || map->getYExtent() < 2)
 		return;
@@ -596,6 +598,9 @@ void WaterRenderObjClass::addSkirtSeas(void)
 		}
 	}
 	addSkirtSeaCorners(&added);
+	m_skirtRiversFirst = m_waterPolygonsForDraw.size();
+	if (TerrainSkirt::trailsWanted())
+		addSkirtRivers(&added);
 	double sum = 0.0;
 	for (size_t p = m_skirtSeasFirst; p < m_waterPolygonsForDraw.size(); ++p)
 		for (const ICoord3D &point : m_waterPolygonsForDraw[p].points)
@@ -728,10 +733,114 @@ void WaterRenderObjClass::addSkirtSeaQuad(const ICoord3D quad[4], Int winding, u
 	m_waterPolygonsForDraw.push_back(std::move(sea));
 }
 
+/** A river whose end lies in the map's border band or past the heightmap's edge, heading out, goes on
+	past the edge as a river of its own: its end row moved along its last heading out to the skirt's
+	rim, turned out of the map to at least TerrainSkirt::TRAIL_LEAST_OUT, at its end's level, its flow
+	texture going on from the river's own.  The water stopped dead at the heightmap's edge and the
+	ground past it covered the bed.  Each is also a trail the skirt digs its bed out for (getSkirtRivers);
+	the sea floor (getSkirtSeaLevel) does not read them, as it would lay its strips straight out. */
+void WaterRenderObjClass::addSkirtRivers(uintptr_t *added)
+{
+	WorldHeightMap *map = TheTerrainRenderObject->getMap();
+	const Int border = map->getBorderSize();
+	const Real CELL = MAP_XY_FACTOR;
+	const Real SNAP = (border + 2)*CELL;
+	const Real lowX = -border*CELL, highX = (map->getXExtent() - 1 - border)*CELL;
+	const Real lowY = -border*CELL, highY = (map->getYExtent() - 1 - border)*CELL;
+	const size_t authored = m_skirtSeasFirst;
+	auto distance = [](const ICoord3D &a, const ICoord3D &b) {
+		const Real dx = (Real)(b.x - a.x), dy = (Real)(b.y - a.y), dz = (Real)(b.z - a.z);
+		return sqrtf(dx*dx + dy*dy + dz*dz);
+	};
+	for (size_t p = 0; p < authored; ++p) {
+		const Int n = m_waterPolygonsForDraw[p].getNumPoints();
+		const Int start = m_waterPolygonsForDraw[p].riverStart;
+		// as drawRiverWater refuses a start on the last point, so a river the map never draws goes on nowhere
+		if (!m_waterPolygonsForDraw[p].river || n < 4 || start < 0 || start >= n - 1)
+			continue;
+		const std::vector<ICoord3D> points = m_waterPolygonsForDraw[p].points;	// the vector grows below
+		const uintptr_t owner = m_waterPolygonsForDraw[p].owner;
+		// the flow texture's run over the river, as drawRiverWater lays it, and the Classic water's
+		Real along = 0.0f;
+		for (Int row = 1, outer = start + 2, inner = start - 1; row <= n/2 - 1; ++row, ++outer, --inner) {
+			const ICoord3D &a0 = points[(outer - 1 + n) % n], &b0 = points[(inner + 1 + n) % n];
+			const ICoord3D &a1 = points[(outer + n) % n], &b1 = points[(inner + n) % n];
+			along += 0.5f*(distance(a0, a1) + distance(b0, b1))/max(distance(a1, b1), 1.0f);
+		}
+		Real perimeter = 0.0f;
+		for (Int i = 0; i < n - 1; ++i)
+			perimeter += Vector2((Real)(points[i].x - points[i + 1].x), (Real)(points[i].y - points[i + 1].y)).Length();
+		const Real cap = max(Vector2((Real)(points[start].x - points[start + 1].x), (Real)(points[start].y - points[start + 1].y)).Length(), 1.0f);
+		const Real classicAlong = (perimeter/2 - cap)/cap;
+		for (Int end = 0; end < 2; ++end) {
+			Int outer, inner, nextOuter, nextInner;
+			if (!TerrainSkirt::riverEndRows(n, start, end, &outer, &inner, &nextOuter, &nextInner))
+				continue;
+			const ICoord3D a = points[outer], b = points[inner];
+			const Real cx = 0.5f*(a.x + b.x), cy = 0.5f*(a.y + b.y);
+			float dx = cx - 0.5f*(points[nextOuter].x + points[nextInner].x);
+			float dy = cy - 0.5f*(points[nextOuter].y + points[nextInner].y);
+			float nx, ny, inside;
+			TerrainSkirt::nearestSide(cx, cy, lowX, highX, lowY, highY, &nx, &ny, &inside);
+			if (inside > SNAP || !TerrainSkirt::trailHeading(&dx, &dy, nx, ny))
+				continue;
+			const Real width = Vector2((Real)(b.x - a.x), (Real)(b.y - a.y)).Length();
+			if (width < 1.0f)
+				continue;
+			// a river running into a sea that already goes on past the edge: its strips carry it
+			if (getSkirtSeaLevel(cx + dx*2*CELL, cy + dy*2*CELL) > INVALID_WATER_HEIGHT)
+				continue;
+			// out to the rim past the side it leaves by
+			const Real length = (inside + TerrainSkirt::REACH)/(dx*nx + dy*ny);
+			ICoord3D farA = a, farB = b;
+			farA.x = REAL_TO_INT_FLOOR(a.x + dx*length + 0.5f);
+			farA.y = REAL_TO_INT_FLOOR(a.y + dy*length + 0.5f);
+			farB.x = REAL_TO_INT_FLOOR(b.x + dx*length + 0.5f);
+			farB.y = REAL_TO_INT_FLOOR(b.y + dy*length + 0.5f);
+			// rows in the river's own order: from its end on out past its far end, from the rim in to its start
+			WaterPolygonForDraw carried;
+			carried.river = TRUE;
+			carried.riverStart = 0;
+			carried.owner = ~owner - (*added)++;
+			carried.riverRepeat = length/width;
+			if (end == 1) {
+				const ICoord3D rows[4] = { b, a, farA, farB };
+				carried.points.assign(rows, rows + 4);
+				carried.riverAlong = along;
+				carried.riverClassicAlong = classicAlong;
+			} else {
+				const ICoord3D rows[4] = { farB, farA, a, b };
+				carried.points.assign(rows, rows + 4);
+				carried.riverAlong = -length/width;
+				carried.riverClassicAlong = -length/width;
+			}
+			Real minX = 1.0e9f, minY = 1.0e9f, maxX = -1.0e9f, maxY = -1.0e9f;
+			for (const ICoord3D &point : carried.points) {
+				minX = min(minX, (Real)point.x); maxX = max(maxX, (Real)point.x);
+				minY = min(minY, (Real)point.y); maxY = max(maxY, (Real)point.y);
+			}
+			carried.center.x = 0.5f*(minX + maxX);
+			carried.center.y = 0.5f*(minY + maxY);
+			carried.center.z = 0.0f;
+			carried.radius = 0.5f*sqrtf((maxX - minX)*(maxX - minX) + (maxY - minY)*(maxY - minY));
+			m_waterPolygonsForDraw.push_back(std::move(carried));
+			TerrainSkirt::Trail trail;
+			trail.x = cx;
+			trail.y = cy;
+			trail.dx = dx;
+			trail.dy = dy;
+			trail.halfWidth = 0.5f*width;
+			trail.z = 0.5f*(a.z + b.z);
+			trail.water = true;
+			m_skirtRivers.push_back(trail);
+		}
+	}
+}
+
 Real WaterRenderObjClass::getSkirtSeaLevel(Real x, Real y) const
 {
 	Real level = INVALID_WATER_HEIGHT;
-	for (size_t p = m_skirtSeasFirst; p < m_waterPolygonsForDraw.size(); ++p) {
+	for (size_t p = m_skirtSeasFirst; p < m_skirtRiversFirst && p < m_waterPolygonsForDraw.size(); ++p) {
 		const std::vector<ICoord3D> &points = m_waterPolygonsForDraw[p].points;
 		Bool inside = FALSE;	// even-odd over the strip's four sides
 		for (size_t i = 0, j = points.size() - 1; i < points.size(); j = i++) {
@@ -5572,7 +5681,7 @@ void WaterRenderObjClass::drawRiverWater(PolygonTrigger *pTrig)
 		Int inner=pTrig->getRiverStart(),outer=inner+1;
 		if (inner<0 || inner>=pTrig->getNumPoints()-1) return;
 		Vector3 previous[2];
-		Real along=0;
+		Real along=pTrig->riverAlong;
 		for (Int row=0;row<=rectangleCount;++row) {
 			const ICoord3D &a=*pTrig->getPoint(outer),&b=*pTrig->getPoint(inner);
 			Vector3 next[2]={Vector3(a.x,a.y,a.z),Vector3(b.x,b.y,b.z)};
@@ -5689,6 +5798,13 @@ void WaterRenderObjClass::drawRiverWater(PolygonTrigger *pTrig)
 	Real repeatCount = lengthOfRiver / (endLen); 
 
 	Real vScale=(Real)repeatCount/(Real)rectangleCount;
+	Real vStart=0.0f;
+#if ZH_MODERN_WATER
+	if (pTrig->riverRepeat > 0.0f) {	// a river carried past the edge goes on from the end of its own (addSkirtRivers)
+		vScale = pTrig->riverRepeat;
+		vStart = pTrig->riverClassicAlong;
+	}
+#endif
 
 #define HEIGHT_TO_USE (0.5f)
 	if (innerNdx >= pTrig->getNumPoints()-1) return;
@@ -5724,7 +5840,8 @@ void WaterRenderObjClass::drawRiverWater(PolygonTrigger *pTrig)
 			vb->z=innerPt.z;
 			vb->diffuse= applyShroudToRiverDiffuse( shroud, x, y, diffuse );
 
-			Real wobbleConst=-m_riverVOrigin+vScale*(Real)i + WWMath::Fast_Sin(2*PI*(vScale*(Real)i) - constA)/22.0f;
+			const Real alongV=vStart+vScale*(Real)i;
+			Real wobbleConst=-m_riverVOrigin+alongV + WWMath::Fast_Sin(2*PI*alongV - constA)/22.0f;
  			//old slower version
 			//vb->v1=-m_riverVOrigin+vScale*(Real)i + wobble(vScale*i, m_riverVOrigin, doWobble);
 			vb->v1=wobbleConst;

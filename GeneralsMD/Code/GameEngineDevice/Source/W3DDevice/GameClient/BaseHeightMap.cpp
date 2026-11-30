@@ -432,6 +432,7 @@ BaseHeightMapRenderObjClass::BaseHeightMapRenderObjClass(void)
 	m_skirtFadeMirrored = FALSE;
 	m_skirtBackdropPending = FALSE;
 	m_skirtShrouded = FALSE;
+	m_skirtShroudPending = FALSE;
 	m_disableTextures = false;
 	TheTerrainRenderObject = this;
 	m_treeBuffer = NULL; 
@@ -3623,6 +3624,7 @@ void BaseHeightMapRenderObjClass::freeSkirt(void)
 	m_skirtChunks.clear();
 	m_skirtVisible.clear();
 	m_skirtFadePending = FALSE;
+	m_skirtShroudPending = FALSE;
 	REF_PTR_RELEASE(m_skirtIndices);
 	REF_PTR_RELEASE(m_skirtTexture);
 	m_skirtStale = TRUE;
@@ -3666,24 +3668,140 @@ Real BaseHeightMapRenderObjClass::skirtHeight(Int x, Int y, const SkirtEdge &edg
 	const Int mirrorAt = TerrainSkirt::mirrorSample(y, h-1)*w + TerrainSkirt::mirrorSample(x, w-1);
 	const Real mirrored = data[mirrorAt]*MAP_HEIGHT_SCALE;
 	const Real dry = mirrorAt < (Int)edge.mirror.size() ? edge.mirror[mirrorAt] : mirrored;
-	const Real land = TerrainSkirt::height(edgeZ, mirrored, dry, edge.blurred[ring], edge.landMean, outside, (x - border)*MAP_XY_FACTOR, (y - border)*MAP_XY_FACTOR);
+	const Real worldX = (x - border)*MAP_XY_FACTOR, worldY = (y - border)*MAP_XY_FACTOR;
+	const Real land = TerrainSkirt::height(edgeZ, mirrored, dry, edge.blurred[ring], edge.landMean, outside, worldX, worldY);
+	Real z = land;
 	// under a sea strip, all sea floor; beside one, land that goes down to the water and no further
 	if (edge.water[ring] > INVALID_WATER_HEIGHT)
-		return TerrainSkirt::seaHeight(edgeZ, edge.blurred[ring], edge.water[ring], outside);
-	const Real share = edge.seaShare[ring];
+		z = TerrainSkirt::seaHeight(edgeZ, edge.blurred[ring], edge.water[ring], outside);
+	else {
+		const Real share = edge.seaShare[ring];
+		Bool shored = FALSE;
 #if !ZH_MODERN_WATER
-	// No sea is drawn past the edge on this build (getSkirtSeaLevel), so ground going out from under the
-	// edge's water climbs out of it to a shore straight away rather than lying dry below it.
-	if (ring < (Int)edge.shore.size() && edge.shore[ring] > INVALID_WATER_HEIGHT) {
-		const Real SHORE_RAMP = 2*MAP_XY_FACTOR;
-		const Real shore = edge.shore[ring] + TerrainSkirt::SHORE_RISE;
-		if (edgeZ < shore)
-			return max(land, edgeZ + (shore - edgeZ)*TerrainSkirt::smooth(outside/SHORE_RAMP));
-	}
+		// No sea is drawn past the edge on this build (getSkirtSeaLevel), so ground going out from under the
+		// edge's water climbs out of it to a shore straight away rather than lying dry below it.
+		if (ring < (Int)edge.shore.size() && edge.shore[ring] > INVALID_WATER_HEIGHT) {
+			const Real SHORE_RAMP = 2*MAP_XY_FACTOR;
+			const Real shore = edge.shore[ring] + TerrainSkirt::SHORE_RISE;
+			if (edgeZ < shore) {
+				z = max(land, edgeZ + (shore - edgeZ)*TerrainSkirt::smooth(outside/SHORE_RAMP));
+				shored = TRUE;
+			}
+		}
 #endif
-	if (share <= 0.0f)
-		return land;
-	return TerrainSkirt::coastHeight(land, TerrainSkirt::seaHeight(edgeZ, edge.blurred[ring], edge.seaZ, outside), share, edge.seaZ);
+		if (!shored && share > 0.0f)
+			z = TerrainSkirt::coastHeight(land, TerrainSkirt::seaHeight(edgeZ, edge.blurred[ring], edge.seaZ, outside), share, edge.seaZ);
+	}
+	// a river carried on past the edge digs its bed and banks out of whatever stands there
+	for (size_t t = 0; t < edge.trails.size(); t++)
+		if (edge.trails[t].water)
+			z = TerrainSkirt::riverCarve(edge.trails[t], z, worldX, worldY);
+	return z;
+}
+
+/** The trail nearest a skirt quad lays its own texture over it, its share at each corner as alpha: the
+class of the map's cell as far across the trail's end as the quad lies from its line, a cell or more in
+from the edge, laid in the map's own order like the band beside the edge.  So a river's banks and a road's
+verge go on past the edge with it, and not the patch the mirror picked.  `keys` (the lower detail's small
+texture) leaves out a class it does not hold. */
+Int BaseHeightMapRenderObjClass::addSkirtTrailLayer(Int qx, Int qy, const SkirtEdge &edge, const std::vector<Int> *keys,
+	WorldHeightMap::SkirtLayer *layers, float (*alpha)[4], Int layerCount)
+{
+	if (edge.trails.empty())
+		return layerCount;
+	const Int w = m_map->getXExtent(), h = m_map->getYExtent();
+	const Int border = m_map->getBorderSizeInline();
+	const Real cornerX[4] = { (Real)qx, (Real)(qx+2), (Real)(qx+2), (Real)qx };
+	const Real cornerY[4] = { (Real)qy, (Real)qy, (Real)(qy+2), (Real)(qy+2) };
+	Int best = -1;
+	Real bestShare = 0.0f, shares[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	for (size_t t = 0; t < edge.trails.size(); t++) {
+		Real most = 0.0f, here[4];
+		for (Int k = 0; k < 4; k++) {
+			here[k] = TerrainSkirt::trailShare(edge.trails[t], (cornerX[k] - border)*MAP_XY_FACTOR, (cornerY[k] - border)*MAP_XY_FACTOR);
+			most = max(most, here[k]);
+		}
+		if (most > bestShare) {
+			bestShare = most;
+			best = (Int)t;
+			memcpy(shares, here, sizeof(here));
+		}
+	}
+	if (best < 0)
+		return layerCount;
+	const TerrainSkirt::Trail &trail = edge.trails[best];
+	float sourceX, sourceY;
+	TerrainSkirt::trailSource(trail, (qx + 1 - border)*MAP_XY_FACTOR, (qy + 1 - border)*MAP_XY_FACTOR, &sourceX, &sourceY);
+	// back along the trail onto the map, a cell in from its edge
+	Int cellX = 0, cellY = 0;
+	for (Int step = 0; step <= 40; step++) {
+		cellX = REAL_TO_INT_FLOOR(sourceX/MAP_XY_FACTOR) + border;
+		cellY = REAL_TO_INT_FLOOR(sourceY/MAP_XY_FACTOR) + border;
+		if (cellX >= 1 && cellY >= 1 && cellX <= w-3 && cellY <= h-3)
+			break;
+		sourceX -= trail.dx*MAP_XY_FACTOR;
+		sourceY -= trail.dy*MAP_XY_FACTOR;
+	}
+	WorldHeightMap::SkirtLayer layer;
+	m_map->fillSkirtLayer(qx/2, qy/2, max(0, min(w-2, cellX)), max(0, min(h-2, cellY)), 0, &layer);
+	if (layer.sourceTile < 0 || (keys && std::find(keys->begin(), keys->end(), layer.key) == keys->end()))
+		return layerCount;
+	const Int at = min(layerCount, TerrainSkirt::MOST_LAYERS - 1);	// over everything; the last gives way when full
+	layers[at] = layer;
+	for (Int k = 0; k < 4; k++)
+		alpha[at][k] = shares[k];
+	return at + 1;
+}
+
+void BaseHeightMapRenderObjClass::drawSkirtRoadShroud(void)
+{
+	if (!m_skirtShroudPending)
+		return;
+	m_skirtShroudPending = FALSE;
+	drawSkirtShroudPass(FALSE);
+	DX8Wrapper::Set_Texture(0, NULL);
+	ShaderClass::Invalidate();
+}
+
+/** The border shroud over the skirt chunks drawSkirt drew this frame: the shroud texture's border
+texel, which its clamp carries out over all of it. */
+void BaseHeightMapRenderObjClass::drawSkirtShroudPass(Bool mirrored)
+{
+	TextureClass *shroudTexture = m_shroud ? m_shroud->getShroudTexture() : NULL;
+	if (shroudTexture == NULL || m_skirtIndices == NULL || m_skirtVisible.empty())
+		return;
+	DX8Wrapper::Set_Transform(D3DTS_WORLD, Transform);	// the skirt's, as drawSkirt drew it
+	W3DShaderManager::setTexture(0, shroudTexture);
+	W3DShaderManager::setShader(W3DShaderManager::ST_SHROUD_TEXTURE, 0);
+	if (mirrored) {	// the shroud installs its own culling; keep it on the base's faces
+		DX8Wrapper::Apply_Render_State_Changes();
+		DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE, D3DCULL_NONE);
+	}
+	DX8Wrapper::Set_Index_Buffer(m_skirtIndices, 0);
+	for (size_t i = 0; i < m_skirtVisible.size(); i++) {
+		const SkirtChunk &chunk = m_skirtChunks[m_skirtVisible[i]];
+		DX8Wrapper::Set_Vertex_Buffer(chunk.vertices);
+		DX8Wrapper::Draw_Triangles(0, chunk.quads*2, 0, chunk.quads*4);
+	}
+	W3DShaderManager::resetShader(W3DShaderManager::ST_SHROUD_TEXTURE);
+}
+
+Real BaseHeightMapRenderObjClass::getRoadHeight(Real x, Real y)
+{
+	if (m_map != NULL && m_skirtEdgeValid && m_map->getDataPtr() != NULL) {
+		const Int w = m_map->getXExtent(), h = m_map->getYExtent();
+		const Int border = m_map->getBorderSizeInline();
+		const Real sx = x/MAP_XY_FACTOR + border, sy = y/MAP_XY_FACTOR + border;
+		if (sx < 0.0f || sy < 0.0f || sx > (Real)(w-1) || sy > (Real)(h-1)) {
+			// the even-grid quad buildSkirt lays here, whose corners its two triangles never rise over
+			const Int qx = 2*(Int)floorf(sx*0.5f), qy = 2*(Int)floorf(sy*0.5f);
+			Real highest = skirtHeight(qx, qy, m_skirtEdge, FALSE);
+			highest = max(highest, skirtHeight(qx+2, qy, m_skirtEdge, FALSE));
+			highest = max(highest, skirtHeight(qx, qy+2, m_skirtEdge, FALSE));
+			return max(highest, skirtHeight(qx+2, qy+2, m_skirtEdge, FALSE));
+		}
+	}
+	return getMaxCellHeight(x, y);
 }
 
 /** The skirt's vertices, every quad two cells a side on the map's even grid so each carries one
@@ -3771,8 +3889,22 @@ void BaseHeightMapRenderObjClass::buildSkirt(void)
 			}
 			edge.mirror[y*w + x] = z;
 		}
+	// the rivers and roads that go on past the edge (TerrainSkirt::Trail)
+	if (TheWaterRenderObj)
+		edge.trails = TheWaterRenderObj->getSkirtRivers();
+	if (m_roadBuffer)
+		edge.trails.insert(edge.trails.end(), m_roadBuffer->m_edgeTrails.begin(), m_roadBuffer->m_edgeTrails.end());
+	for (size_t t = 0; t < edge.trails.size(); t++)
+		DEBUG_LOG(("TERRAIN SKIRT TRAIL: %s from %.0f,%.0f heading %.2f,%.2f, half width %.0f\n", edge.trails[t].water ? "river" : "road",
+			edge.trails[t].x, edge.trails[t].y, edge.trails[t].dx, edge.trails[t].dy, edge.trails[t].halfWidth));
 	m_skirtEdge = edge;
 	m_skirtEdgeValid = TRUE;
+	// A road carried past the edge lies on this ground (getRoadHeight), which it was laid before: again.
+	if (m_roadBuffer && !m_roadBuffer->m_edgeTrails.empty()) {
+		m_roadBuffer->preloadRoadsInVertexAndIndexBuffers();
+		m_roadBuffer->m_updateBuffers = true;
+		m_roadBuffer->m_relit = true;
+	}
 
 	// Without the atlas: the keys (texture classes) the skirt's tiles come from, laid into a small
 	// texture at 32 pixels a tile, 16 a cell, twice what the lower detail gives a cell of the map.
@@ -3857,7 +3989,9 @@ void BaseHeightMapRenderObjClass::buildSkirt(void)
 					}
 					WorldHeightMap::SkirtLayer layers[TerrainSkirt::MOST_LAYERS];
 					float alpha[TerrainSkirt::MOST_LAYERS][4];
-					const Int layerCount = m_map->getSkirtLayers(qx/2, qy/2, layers, alpha);
+					Int layerCount = m_map->getSkirtLayers(qx/2, qy/2, layers, alpha);
+					if (!skirtQuadSunk(qx, qy, w, h))
+						layerCount = addSkirtTrailLayer(qx, qy, edge, atlas ? NULL : &keys, layers, alpha, layerCount);
 					float cornerU[4], cornerV[4];
 					layerUV(layers[0], cornerU, cornerV);
 					VERTEX_FORMAT lit[4];
@@ -4211,6 +4345,9 @@ void BaseHeightMapRenderObjClass::buildSkirtScenery(void)
 	// dry, level enough ground: no sea strip within reach of it, and no steeper than a tree takes
 	const Real SEA_CLEAR = 14.0f, SLOPE_PROBE = 8.0f, MOST_SLOPE = 0.6f;
 	auto standOn = [&](Real x, Real y, Real *z) -> Bool {
+		for (size_t t = 0; t < m_skirtEdge.trails.size(); t++)	// off a river or a road carried past the edge
+			if (TerrainSkirt::trailDistance(m_skirtEdge.trails[t], x, y) < m_skirtEdge.trails[t].halfWidth + TerrainSkirt::TRAIL_CLEAR)
+				return FALSE;
 		*z = skirtGroundAt(x, y);
 		if (TheWaterRenderObj) {
 			const Real probe[5][2] = { {0, 0}, {SEA_CLEAR, 0}, {-SEA_CLEAR, 0}, {0, SEA_CLEAR}, {0, -SEA_CLEAR} };
@@ -4346,6 +4483,7 @@ void BaseHeightMapRenderObjClass::drawSkirt(RenderInfoClass &rinfo)
 	// never into Classic's, which leaves the ground out.
 	const Bool modernFullMirror = TheWaterRenderObj && TheWaterRenderObj->isModernFullMirror();
 	m_skirtFadePending = FALSE;
+	m_skirtShroudPending = FALSE;
 	if (m_map == NULL || m_disableTextures || Is_Hidden() || (ShaderClass::Is_Backface_Culling_Inverted() && !modernFullMirror))
 		return;
 	// from here the fade owes at least the void's colour, whatever of the skirt is in view
@@ -4453,21 +4591,12 @@ void BaseHeightMapRenderObjClass::drawSkirt(RenderInfoClass &rinfo)
 	// the shroud texture's border texel, which its clamp carries out over all of it
 	TextureClass *shroudTexture = m_shroud ? m_shroud->getShroudTexture() : NULL;
 	m_skirtShrouded = shroudTexture && rinfo.Additional_Pass_Count();
-	if (m_skirtShrouded) {
-		W3DShaderManager::setTexture(0, shroudTexture);
-		W3DShaderManager::setShader(W3DShaderManager::ST_SHROUD_TEXTURE, 0);
-		if (modernFullMirror) {	// the shroud installs its own culling; keep it on the base's faces
-			DX8Wrapper::Apply_Render_State_Changes();
-			DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE, D3DCULL_NONE);
-		}
-		DX8Wrapper::Set_Index_Buffer(m_skirtIndices, 0);
-		for (size_t i = 0; i < visible.size(); i++) {
-			const SkirtChunk &chunk = m_skirtChunks[visible[i]];
-			DX8Wrapper::Set_Vertex_Buffer(chunk.vertices);
-			DX8Wrapper::Draw_Triangles(0, chunk.quads*2, 0, chunk.quads*4);
-		}
-		W3DShaderManager::resetShader(W3DShaderManager::ST_SHROUD_TEXTURE);
-	}
+	// Roads carried past the edge write no depth and lie on the skirt, so its shroud multiplies them
+	// as the map's terrain pass does its own roads only when drawn after them (drawSkirtRoadShroud).
+	// The mirror draws no roads.
+	m_skirtShroudPending = m_skirtShrouded && !modernFullMirror && m_roadBuffer && !m_roadBuffer->m_edgeTrails.empty();
+	if (m_skirtShrouded && !m_skirtShroudPending)
+		drawSkirtShroudPass(modernFullMirror);
 
 	DX8Wrapper::Set_Texture(0, NULL);
 	DX8Wrapper::Set_Texture(1, NULL);

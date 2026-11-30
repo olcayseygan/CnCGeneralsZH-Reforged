@@ -630,6 +630,7 @@ void FlatHeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 		}
 	}
 #endif
+	drawSkirtRoadShroud();
 
 #ifdef DO_SCORCH
 	DX8Wrapper::Set_Texture(0,NULL);

@@ -436,6 +436,78 @@ TEST(the_blur_keeps_a_flat_edge_flat_and_wraps)
 	CHECK_NEAR(out[PROFILE_RADIUS + 1], 30.0f, 1e-4f);
 }
 
+TEST(a_river_ends_where_it_is_drawn_from_and_to)
+{
+	// eight points, start at 0: rows (1,0) (2,7) (3,6) (4,5), as drawRiverWater walks them
+	int outer, inner, nextOuter, nextInner;
+	CHECK(riverEndRows(8, 0, 0, &outer, &inner, &nextOuter, &nextInner));
+	CHECK_EQ(outer, 1); CHECK_EQ(inner, 0); CHECK_EQ(nextOuter, 2); CHECK_EQ(nextInner, 7);
+	CHECK(riverEndRows(8, 0, 1, &outer, &inner, &nextOuter, &nextInner));
+	CHECK_EQ(outer, 4); CHECK_EQ(inner, 5); CHECK_EQ(nextOuter, 3); CHECK_EQ(nextInner, 6);
+	// a start further round wraps
+	CHECK(riverEndRows(8, 6, 1, &outer, &inner, &nextOuter, &nextInner));
+	CHECK_EQ(outer, 2); CHECK_EQ(inner, 3);
+	CHECK(!riverEndRows(3, 0, 0, &outer, &inner, &nextOuter, &nextInner));
+}
+
+TEST(a_trail_heads_out_of_the_map_never_along_or_back_in)
+{
+	float dx = -3.0f, dy = 0.0f;	// straight out of the low x side
+	CHECK(trailHeading(&dx, &dy, -1.0f, 0.0f));
+	CHECK_NEAR(dx, -1.0f, 1e-5f); CHECK_NEAR(dy, 0.0f, 1e-5f);
+	dx = -0.2f; dy = 1.0f;	// at a slant: turned out to TRAIL_LEAST_OUT, still toward +y
+	CHECK(trailHeading(&dx, &dy, -1.0f, 0.0f));
+	CHECK_NEAR(-dx, TRAIL_LEAST_OUT, 1e-4f);
+	CHECK(dy > 0.0f);
+	CHECK_NEAR(dx * dx + dy * dy, 1.0f, 1e-4f);
+	dx = 0.0f; dy = 1.0f;	// along the side
+	CHECK(!trailHeading(&dx, &dy, -1.0f, 0.0f));
+	dx = 1.0f; dy = 0.0f;	// back in
+	CHECK(!trailHeading(&dx, &dy, -1.0f, 0.0f));
+	float nx, ny, inside;
+	CHECK_EQ(nearestSide(5.0f, 50.0f, 0.0f, 100.0f, 0.0f, 100.0f, &nx, &ny, &inside), 0);
+	CHECK_EQ(nx, -1.0f); CHECK_NEAR(inside, 5.0f, 1e-5f);
+	CHECK_EQ(nearestSide(50.0f, 104.0f, 0.0f, 100.0f, 0.0f, 100.0f, &nx, &ny, &inside), 3);
+	CHECK_EQ(ny, 1.0f); CHECK_NEAR(inside, -4.0f, 1e-5f);
+}
+
+TEST(a_river_past_the_edge_digs_its_bed_and_banks_and_raises_nothing)
+{
+	Trail river = { 0.0f, 0.0f, -1.0f, 0.0f, 20.0f, 30.0f, true };
+	// straight down its line, however far out: the bed under the water
+	for (int i = 0; i < 20; ++i)
+		CHECK_NEAR(riverCarve(river, 200.0f, -100.0f * i, 0.0f), 30.0f - SEA_MARGIN, 1e-4f);
+	// across it the ground climbs: under the water inside, over it at the bank, then up the bank's slope
+	float last = -1.0e9f;
+	for (int i = 0; i <= 60; ++i)
+	{
+		const float z = riverCarve(river, 1000.0f, -300.0f, 2.0f * i);
+		CHECK(z >= last - 1e-4f);
+		last = z;
+	}
+	CHECK(riverCarve(river, 1000.0f, -300.0f, 5.0f) < 30.0f);
+	CHECK_NEAR(riverCarve(river, 1000.0f, -300.0f, 20.0f), 30.0f + SHORE_RISE, 1e-4f);
+	CHECK_NEAR(riverCarve(river, 1000.0f, -300.0f, 60.0f), 30.0f + SHORE_RISE + 40.0f * BANK_SLOPE, 1e-4f);
+	// low ground stays low, and far off it the land is the land
+	CHECK_EQ(riverCarve(river, 10.0f, -300.0f, 0.0f), 10.0f);
+	CHECK_EQ(riverCarve(river, 40.0f, -300.0f, 500.0f), 40.0f);
+}
+
+TEST(a_trail_lays_its_ends_texture_beside_it_and_none_behind)
+{
+	Trail road = { 100.0f, 50.0f, 0.0f, 1.0f, 15.0f, 0.0f, false };	// leaving by the high y side
+	CHECK_NEAR(trailShare(road, 100.0f, 400.0f), 1.0f, 1e-5f);
+	CHECK_NEAR(trailShare(road, 100.0f + road.halfWidth + TRAIL_TEXTURE_MARGIN, 400.0f), 1.0f, 1e-5f);
+	CHECK_NEAR(trailShare(road, 100.0f + road.halfWidth + TRAIL_TEXTURE_MARGIN + TRAIL_TEXTURE_BLEND, 400.0f), 0.0f, 1e-5f);
+	CHECK_NEAR(trailShare(road, 100.0f, 50.0f - 100.0f), 0.0f, 1e-5f);
+	float sx, sy;
+	trailSource(road, 90.0f, 900.0f, &sx, &sy);	// ten to the right of a road heading +y
+	CHECK_NEAR(sx, 90.0f, 1e-4f); CHECK_NEAR(sy, 50.0f, 1e-4f);
+	trailSource(road, -500.0f, 900.0f, &sx, &sy);	// far off: held at the share's reach
+	CHECK_NEAR(sx, 100.0f - (road.halfWidth + TRAIL_TEXTURE_MARGIN + TRAIL_TEXTURE_BLEND), 1e-4f);
+	CHECK_NEAR(trailDistance(road, 100.0f, 0.0f), 50.0f, 1e-4f);
+}
+
 TEST(scenery_stands_off_the_edge_and_stops_before_the_rim)
 {
 	CHECK_EQ(sceneryKeep(0.0f), 0.0f);

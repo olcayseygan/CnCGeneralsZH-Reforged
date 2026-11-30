@@ -63,6 +63,7 @@
 #include "Lib/BaseType.h"
 #include "Common/GameType.h"
 #include "Common/AsciiString.h"
+#include "W3DDevice/GameClient/TerrainSkirt.h"
 
 //-----------------------------------------------------------------------------
 //           Forward References
@@ -128,6 +129,7 @@ public:
 	Real			m_widthInTexture; ///< Width of the road in the texture.
 	Int				m_uniqueID;			///< Road type.
 	Bool			m_visible;
+	Bool			m_pastEdge;			///< carried on past the heightmap's edge (addEdgeRoads), loaded after the map's own
 protected:
 	Int										m_numVertex;
 	VertexFormatXYZDUV1*	m_vb;
@@ -240,8 +242,10 @@ protected:
 
 	Bool m_updateBuffers; ///< If true, update the vertex buffers.
 	Bool m_relit;	///< updateLighting wrote new colours: reload whether or not a segment's visibility moved
+	std::vector<TerrainSkirt::Trail> m_edgeTrails;	///< the roads addEdgeRoads carried past the heightmap's edge
 
 	void addMapObjects(void);
+	void addEdgeRoads(void);
 	void addMapObject(RoadSegment *pRoad, Bool updateTheCounts);
 	void adjustStacking(Int topUniqueID, Int bottomUniqueID);
 	Int findCrossTypeJoinVector(Vector2 loc, Vector2 *joinVector, Int uniqueID);

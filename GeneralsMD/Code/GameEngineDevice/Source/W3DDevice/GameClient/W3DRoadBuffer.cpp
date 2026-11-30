@@ -233,6 +233,7 @@ m_scale(1.0f),
 m_widthInTexture(1.0f),
 m_uniqueID(0),
 m_visible(false),
+m_pastEdge(false),
 m_numVertex(0),
 m_vb(NULL),
 m_numIndex(0),
@@ -620,7 +621,8 @@ void W3DRoadBuffer::loadFloat4PtSection(RoadSegment *pRoad, Vector2 loc,
 	roadNormal.Normalize();
 	roadVector.Normalize();
 	Vector2 curVector;
-	Int uCount = roadColumnCount(roadLen);
+	// past the heightmap a column every skirt quad, two cells, whose highest corner it lies on (getRoadHeight)
+	Int uCount = pRoad->m_pastEdge ? max(2, floatToIntAsMsvc(roadLen/(2*MAP_XY_FACTOR))+1) : roadColumnCount(roadLen);
 	Int vCount = floatToIntAsMsvc((2*halfHeight/MAP_XY_FACTOR)+1);
 	if (vCount<2) vCount = 2;
 
@@ -672,7 +674,7 @@ void W3DRoadBuffer::loadFloat4PtSection(RoadSegment *pRoad, Vector2 loc,
 				Real jBarFactor = 1.0f-jFactor;
 				nextColumn.vtx[j] = origin +  (uVector1 * jBarFactor * iFactor) + (uVector2 * jFactor * iFactor) +
 													(vVector1 * iBarFactor * jFactor) + (vVector2 * iFactor * jFactor) ;	
-				Real z = TheTerrainRenderObject->getMaxCellHeight(nextColumn.vtx[j].X, nextColumn.vtx[j].Y); 
+				Real z = TheTerrainRenderObject->getRoadHeight(nextColumn.vtx[j].X, nextColumn.vtx[j].Y);
 				if (z<minHeight) minHeight = z;
 				if (z>maxHeight) maxHeight = z;
 				nextColumn.vertexIndex[j] = -1;
@@ -898,7 +900,7 @@ void W3DRoadBuffer::loadLit4PtSection(RoadSegment *pRoad, UnsignedShort *ib, Ver
 				Real jBarFactor = 1.0f-jFactor;
 				nextColumn.vtx[j] = origin +  (uVector1 * jBarFactor * iFactor) + (uVector2 * jFactor * iFactor) +
 													(vVector1 * iBarFactor * jFactor) + (vVector2 * iFactor * jFactor) ;	
-				Real z = TheTerrainRenderObject->getMaxCellHeight(nextColumn.vtx[j].X, nextColumn.vtx[j].Y); 
+				Real z = TheTerrainRenderObject->getRoadHeight(nextColumn.vtx[j].X, nextColumn.vtx[j].Y);
 				if (z<minHeight) minHeight = z;
 				if (z>maxHeight) maxHeight = z;
 				nextColumn.vertexIndex[j] = -1;
@@ -1281,12 +1283,15 @@ void W3DRoadBuffer::loadRoadsInVertexAndIndexBuffers()
 	// Do road segments.
 	TCorner corner;
 	try {
+	// the map's own roads first, so a road carried past the edge is what a full buffer leaves out
+	for (Int pastEdge = 0; pastEdge < 2; pastEdge++) {
 	for (corner = SEGMENT; corner < NUM_JOINS; corner = (TCorner)(corner+1)) {
 		for (curRoad=0; curRoad<m_numRoads; curRoad++) {
-			if (m_roads[curRoad].m_type == corner) {
+			if (m_roads[curRoad].m_type == corner && (m_roads[curRoad].m_pastEdge ? 1 : 0) == pastEdge) {
 				loadRoadSegment(ib, vb, &m_roads[curRoad]);
 			}
-		}		
+		}
+	}
 	}
 	IndexBufferExceptionFunc();
 	} catch(...) {
@@ -1399,8 +1404,12 @@ void W3DRoadBuffer::loadRoadSegment(UnsignedShort *ib, VertexFormatXYZDUV1 *vb, 
 		return;
 	}
 	Int curVertex = m_curNumRoadVertices;
-	if (curVertex+pRoad->GetNumVertex() >= m_maxRoadVertex) return;
-	if (m_curNumRoadIndices+pRoad->GetNumIndex() >= m_maxRoadIndex) return;
+	if (curVertex+pRoad->GetNumVertex() >= m_maxRoadVertex || m_curNumRoadIndices+pRoad->GetNumIndex() >= m_maxRoadIndex) {
+		if (pRoad->m_pastEdge)
+			DEBUG_LOG(("ROADS PAST EDGE: a road of type %d carried past the edge left out, %d of %d vertices taken\n",
+				m_curUniqueID, curVertex, m_maxRoadVertex));
+		return;
+	}
 	m_curNumRoadVertices += pRoad->GetVertices(vb+curVertex, pRoad->GetNumVertex());
 	m_curNumRoadIndices += pRoad->GetIndices(ib+m_curNumRoadIndices, pRoad->GetNumIndex(), curVertex);
 
@@ -1703,8 +1712,9 @@ void W3DRoadBuffer::addMapObjects()
 
 			addMapObject(&curRoad, true);
 			pMapObj = pMapObj2;
-		} 
+		}
 	}
+	addEdgeRoads();
 	Int curCount = m_numRoads;
 	Int i;
 	m_numRoads = 0;
@@ -1713,6 +1723,77 @@ void W3DRoadBuffer::addMapObjects()
 		addMapObject(&curRoad, false);
 	}
 
+}
+
+//=============================================================================
+// W3DRoadBuffer::addEdgeRoads
+//=============================================================================
+/** A road that ends in the map's border band or past the heightmap's edge, heading out, goes on past
+the edge along its last segment's heading (turned out to TerrainSkirt::TRAIL_LEAST_OUT) out to the skirt's
+rim, as one more segment of the same road joined at its end, lying on the skirt (getRoadHeight).  It
+stopped dead at the edge.  Picture only: no logic object, path or pick knows of any road. */
+//=============================================================================
+void W3DRoadBuffer::addEdgeRoads(void)
+{
+	m_edgeTrails.clear();
+	if (m_map == NULL || !TerrainSkirt::trailsWanted())
+		return;
+	const Int border = m_map->getBorderSize();
+	const Real CELL = MAP_XY_FACTOR;
+	const Real SNAP = (border + 1)*CELL;	// a road that stops on the playable map stops there on purpose
+	const Real lowX = -border*CELL, highX = (m_map->getXExtent() - 1 - border)*CELL;
+	const Real lowY = -border*CELL, highY = (m_map->getYExtent() - 1 - border)*CELL;
+	const Int count = m_numRoads;
+	std::vector<RoadSegment> carried;
+	for (Int i = 0; i < count; i++) {
+		const RoadSegment &road = m_roads[i];
+		for (Int end = 0; end < 2; end++) {
+			// a dead end: no other segment of its type shares the point (updateCounts)
+			const TRoadPt &at = end == 0 ? road.m_pt1 : road.m_pt2;
+			const TRoadPt &from = end == 0 ? road.m_pt2 : road.m_pt1;
+			if (at.count != 0 || at.isJoin)	// a join meets a road of another type, which updateCounts does not count
+				continue;
+			float nx, ny, inside;
+			TerrainSkirt::nearestSide(at.loc.X, at.loc.Y, lowX, highX, lowY, highY, &nx, &ny, &inside);
+			float dx = at.loc.X - from.loc.X, dy = at.loc.Y - from.loc.Y;
+			if (inside > SNAP || !TerrainSkirt::trailHeading(&dx, &dy, nx, ny))
+				continue;
+			// out to where the fade has taken nine tenths of the land's colour: the last tenth cost a road a buffer's room
+			const Real length = (inside + 0.85f*TerrainSkirt::REACH)/(dx*nx + dy*ny);
+			RoadSegment next;
+			next.m_scale = road.m_scale;
+			next.m_widthInTexture = road.m_widthInTexture;
+			next.m_uniqueID = road.m_uniqueID;
+			next.m_curveRadius = road.m_curveRadius;
+			next.m_type = SEGMENT;
+			next.m_pastEdge = true;
+			next.m_pt1.loc = at.loc;
+			next.m_pt1.isAngled = false;
+			next.m_pt1.isJoin = false;
+			next.m_pt2.loc.Set(at.loc.X + dx*length, at.loc.Y + dy*length);
+			next.m_pt2.isAngled = false;
+			next.m_pt2.isJoin = false;
+			carried.push_back(next);
+		}
+	}
+	// Room left for the tees, curves and joins the map's own roads get after this, and a curve each
+	// where a turned heading meets its road: those are dropped at the cap, a corner of the map's roads.
+	const Int room = m_maxRoadSegments - 2*count - 2*(Int)carried.size();
+	for (Int i = 0; i < (Int)carried.size() && i < room; i++) {
+		const RoadSegment &next = carried[i];
+		addMapObject(&carried[i], true);
+		TerrainSkirt::Trail trail;
+		trail.x = next.m_pt1.loc.X;
+		trail.y = next.m_pt1.loc.Y;
+		const Vector2 heading = next.m_pt2.loc - next.m_pt1.loc;
+		const Real length = heading.Length();
+		trail.dx = heading.X/length;
+		trail.dy = heading.Y/length;
+		trail.halfWidth = 0.5f*next.m_scale*next.m_widthInTexture;
+		trail.z = 0.0f;
+		trail.water = false;
+		m_edgeTrails.push_back(trail);
+	}
 }
 
 //=============================================================================
@@ -3258,6 +3339,9 @@ void W3DRoadBuffer::loadRoads()
 	insertCrossTypeJoins();
 	preloadRoadsInVertexAndIndexBuffers();
 	m_updateBuffers = true;
+	// the skirt lays these roads' verges and keeps its scenery off them, and lays them again on its ground
+	if (!m_edgeTrails.empty() && TheTerrainRenderObject)
+		TheTerrainRenderObject->invalidateSkirt();
 	//ticks = ::GetTickCount() - ticks;
 	//char buf[256];
 	//sprintf(buf, "%d road segs, %d milisec.\n", m_numRoads, ticks);

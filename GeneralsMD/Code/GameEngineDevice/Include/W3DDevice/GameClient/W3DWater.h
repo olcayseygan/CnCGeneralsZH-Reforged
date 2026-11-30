@@ -48,6 +48,7 @@
 #include "GameLogic/WaterGridMotion.h"
 #include "Platform/RenderTypes.h"
 #include "Platform/ModernWaterBuild.h"
+#include "W3DDevice/GameClient/TerrainSkirt.h"
 #include "Platform/WaterScreenReflection.h"
 #include "Platform/WaterOpticalContext.h"
 #include "Platform/WaterCleanPrecompute.h"
@@ -148,6 +149,8 @@ public:
 	Real getSkirtSeaLevel(Real x, Real y) const;
 	/// The highest map water area over a point, INVALID_WATER_HEIGHT where none is: the render's own copy of the polygons where it keeps one.
 	Real getDrawnWaterLevel(Real x, Real y);
+	/// The rivers carried on past the heightmap's edge (addSkirtRivers), for the ground dug out under them.
+	const std::vector<TerrainSkirt::Trail> &getSkirtRivers(void) const { return m_skirtRivers; }
 
 	void replaceSkyboxTexture(const AsciiString& oldTexName, const AsciiString& newTextName);
 	TextureClass *getSkyTexture(void) const { return m_settings[m_tod].skyTexture; }	///< the time of day's sky, as WaterSet names it
@@ -168,6 +171,7 @@ public:
 	Bool isModernWaterMirrorForOwner(UnsignedInt objectID) const; ///< owner's surface foam must not reflect back into the same water plane
 
 protected:
+	std::vector<TerrainSkirt::Trail> m_skirtRivers;	///< addSkirtRivers's, empty on a build that draws none past the edge
 	DX8IndexBufferClass			*m_indexBuffer;	///<indices defining quad
 	SceneClass							*m_parentScene;	///<scene to be reflected
 	ShaderClass m_shaderClass; ///<shader or rendering state for heightmap
@@ -296,6 +300,9 @@ protected:
 		Int riverStart;
 		Bool river;
 		uintptr_t owner;
+		Real riverAlong=0.0f;	///< where a river's flow texture starts along it: a river carried past the edge goes on from its own
+		Real riverClassicAlong=0.0f;	///< the same for the Classic water's own measure of a river
+		Real riverRepeat=0.0f;	///< the Classic water's texture repeats over a carried river, 0 to work it out as for the map's
 		Bool isWaterArea() const { return TRUE; }
 		Bool isRiver() const { return river; }
 		Int getNumPoints() const { return Int(points.size()); }
@@ -313,7 +320,9 @@ protected:
 	void addSkirtSeaRuns(const ICoord3D &a, const ICoord3D &b, Int edge, Int winding, uintptr_t owner, uintptr_t *added);
 	void addSkirtSeaCorners(uintptr_t *added);
 	void addSkirtSeaQuad(const ICoord3D quad[4], Int winding, uintptr_t owner, uintptr_t *added);
+	void addSkirtRivers(uintptr_t *added);
 	size_t m_skirtSeasFirst=0;	///< where addSkirtSeas's strips start in m_waterPolygonsForDraw
+	size_t m_skirtRiversFirst=0;	///< and where addSkirtRivers's rivers start after them
 	double m_skirtSeasSum=0.0;	///< what they were last, so the skirt is built again under a sea that moved
 	void takeMotionReadsForRender(void);
 	void synchronizeWaterReflection(void);

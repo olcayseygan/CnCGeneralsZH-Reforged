@@ -2562,6 +2562,7 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 			}
 		}
 	#endif
+		drawSkirtRoadShroud();
 		// A defence's hittable ground goes on the bare ground and its roads, read back from their depth
 		// on Direct3D 11: so before the props and the bridges, which stand on it, and before the shroud,
 		// which darkens it with the ground.  Every model is drawn over it.  Not into a mirror.

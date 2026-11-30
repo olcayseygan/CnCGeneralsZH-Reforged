@@ -31270,7 +31270,8 @@ static Int checkTurkiyeEventWavs( const std::set<std::string> &named, const std:
 	 event finds it in VoiceReforged.ini through the game's own parser, every wav those events name is
 	 in Data/Audio/Sounds (voices in EA's speech format, 22050 Hz mono 16-bit PCM; weapons at EA's
 	 weapon rate, 44100 Hz mono 16-bit), and no wav there is left unnamed. 94 voice events over 19
-	 units, 280 lines; 2 weapon events, 8 shots. A unit that lost its voice or its gun, an event
+	 units, 280 lines; 2 weapon events, 8 shots; then the Kargu base's select sound (2 takes) and the
+	 Firtina's shot (3), named here until the object INIs name them. A unit that lost its voice or its gun, an event
 	 renamed on one side only or a file left out of the folder all fail here. */
 TEST(turkiye_unit_voices_resolve_to_events_and_wavs)
 {
@@ -31282,18 +31283,22 @@ TEST(turkiye_unit_voices_resolve_to_events_and_wavs)
 
 	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/VoiceReforged.ini" ) );
 
-	const std::set<std::string> voices = turkiyeEventsNamed( "/Data/INI/TurkiyeReforged.ini", "Voice" );
-	CHECK_EQ( (Int)voices.size(), 94 );
-	const std::set<std::string> weapons = turkiyeEventsNamed( "/Data/INI/TurkiyeWeaponReforged.ini", "FireSound" );
+	// The Kargu base's select sound and the Firtina's shot are counted whether or not the object INIs
+	// name them yet: 2 + 3 wavs.
+	std::set<std::string> voices = turkiyeEventsNamed( "/Data/INI/TurkiyeReforged.ini", "Voice" );
+	voices.insert( "TurkiyeKarguBaseSelect" );
+	CHECK_EQ( (Int)voices.size(), 95 );
+	std::set<std::string> weapons = turkiyeEventsNamed( "/Data/INI/TurkiyeWeaponReforged.ini", "FireSound" );
 	CHECK( weapons.count( "TurkiyeMehmetcikWeapon" ) == 1 );
 	CHECK( weapons.count( "TurkiyeMehmetcikWeaponMpt" ) == 1 );
-	CHECK_EQ( (Int)weapons.size(), 2 );
+	weapons.insert( "TurkiyeFirtinaSalvo" );
+	CHECK_EQ( (Int)weapons.size(), 3 );
 
 	const std::string sounds = std::string( ZH_CODE_DIR ) + "/Data/Audio/Sounds/";
 	std::set<std::string> heard;
-	CHECK_EQ( checkTurkiyeEventWavs( voices, sounds, 22050, heard ), 280 );
-	CHECK_EQ( checkTurkiyeEventWavs( weapons, sounds, 44100, heard ), 8 );
-	CHECK_EQ( (Int)heard.size(), 288 );
+	CHECK_EQ( checkTurkiyeEventWavs( voices, sounds, 22050, heard ), 282 );
+	CHECK_EQ( checkTurkiyeEventWavs( weapons, sounds, 44100, heard ), 11 );
+	CHECK_EQ( (Int)heard.size(), 293 );
 
 	Int onDisk = 0;
 	for( const std::filesystem::directory_entry &entry : std::filesystem::directory_iterator( sounds ) )
@@ -31305,7 +31310,7 @@ TEST(turkiye_unit_voices_resolve_to_events_and_wavs)
 		if( heard.count( entry.path().stem().string() ) == 0 )
 			printf( "  %s is in the folder and named by no event\n", entry.path().filename().string().c_str() );
 	}
-	CHECK_EQ( onDisk, 288 );
+	CHECK_EQ( onDisk, 293 );
 
 	if( savedAudio == NULL )
 	{
@@ -31436,16 +31441,49 @@ TEST(turkiye_announcer_speaks_every_event_america_does)
 	CHECK_EQ( events, 36 );
 	CHECK_EQ( (Int)heard.size(), 36 );
 
+	// The announcer's own lines, for events Eva.ini does not have (the Kargu swarm as itself, the
+	// artillery line's feedback, the kill confirm's four takes): each a speech stream in the same format,
+	// whichever EvaEvent hands it out.
+	static const char *const OWN_LINES[] =
+	{
+		"TurkiyeEvaKarguReady", "TurkiyeEvaKarguLaunched", "TurkiyeEvaKarguLaunchedEnemy", "TurkiyeEvaKarguDetected",
+		"TurkiyeEvaSpotterLost", "TurkiyeEvaBlindFire", "TurkiyeEvaTargetDestroyed", "TurkiyeEvaTargetDestroyedB",
+		"TurkiyeEvaTargetDestroyedC", "TurkiyeEvaTargetDestroyedD",
+	};
+	std::set<std::string> own;
+	for( size_t i = 0; i < sizeof( OWN_LINES ) / sizeof( OWN_LINES[ 0 ] ); ++i )
+	{
+		const AudioEventInfo *info = TheAudio->findAudioEventInfo( AsciiString( OWN_LINES[ i ] ) );
+		if( info == NULL )
+			printf( "  no DialogEvent %s in VoiceReforged.ini\n", OWN_LINES[ i ] );
+		CHECK( info != NULL );
+		if( info == NULL )
+			continue;
+		CHECK( info->m_soundType == AT_Streaming );
+		const std::string file = info->m_filename.str();
+		CHECK( own.insert( file ).second );
+		Int channels = 0, rate = 0, bits = 0;
+		const Bool read = readWavFormat( speech + file, channels, rate, bits );
+		if( !read || channels != 1 || rate != 22050 || bits != 16 )
+			printf( "  %s: %s, %d ch, %d Hz, %d bit\n", file.c_str(), read ? "read" : "missing", channels, rate, bits );
+		CHECK( read );
+		CHECK_EQ( channels, 1 );
+		CHECK_EQ( rate, 22050 );
+		CHECK_EQ( bits, 16 );
+	}
+	CHECK_EQ( (Int)own.size(), 10 );
+
 	Int onDisk = 0;
 	for( const std::filesystem::directory_entry &entry : std::filesystem::directory_iterator( speech ) )
 	{
 		if( entry.path().extension() != ".wav" )
 			continue;
 		++onDisk;
-		if( heard.count( entry.path().filename().string() ) == 0 )
-			printf( "  %s is in the folder and named by no event\n", entry.path().filename().string().c_str() );
+		const std::string file = entry.path().filename().string();
+		if( heard.count( file ) == 0 && own.count( file ) == 0 )
+			printf( "  %s is in the folder and named by no event\n", file.c_str() );
 	}
-	CHECK_EQ( onDisk, 36 );
+	CHECK_EQ( onDisk, 36 + 10 );
 
 	delete TheEva;
 	TheEva = savedEva;

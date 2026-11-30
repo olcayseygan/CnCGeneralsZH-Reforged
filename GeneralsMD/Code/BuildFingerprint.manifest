@@ -972,6 +972,9 @@ Data/Audio/Sounds/ifrtseb.wav
 Data/Audio/Sounds/ifrtsec.wav
 Data/Audio/Sounds/ifrtsed.wav
 Data/Audio/Sounds/ifrtseg.wav
+Data/Audio/Sounds/ifrtwea.wav
+Data/Audio/Sounds/ifrtweb.wav
+Data/Audio/Sounds/ifrtwec.wav
 Data/Audio/Sounds/igokata.wav
 Data/Audio/Sounds/igokatb.wav
 Data/Audio/Sounds/igokfea.wav
@@ -1028,6 +1031,8 @@ Data/Audio/Sounds/iistseb.wav
 Data/Audio/Sounds/iistsec.wav
 Data/Audio/Sounds/iistsed.wav
 Data/Audio/Sounds/iistseg.wav
+Data/Audio/Sounds/ikgbsea.wav
+Data/Audio/Sounds/ikgbseb.wav
 Data/Audio/Sounds/ikirata.wav
 Data/Audio/Sounds/ikiratb.wav
 Data/Audio/Sounds/ikirfea.wav
@@ -1249,8 +1254,13 @@ Data/Audio/Speech/eteblac.wav
 Data/Audio/Speech/etecomm.wav
 Data/Audio/Speech/etejarm.wav
 Data/Audio/Speech/etfunds.wav
+Data/Audio/Speech/etgozk.wav
 Data/Audio/Speech/etgpssc.wav
 Data/Audio/Speech/etjarmk.wav
+Data/Audio/Speech/etkgde.wav
+Data/Audio/Speech/etkgla.wav
+Data/Audio/Speech/etkgle.wav
+Data/Audio/Speech/etkgre.wav
 Data/Audio/Speech/etlanuk.wav
 Data/Audio/Speech/etlapar.wav
 Data/Audio/Speech/etlascu.wav
@@ -1260,6 +1270,7 @@ Data/Audio/Speech/etnukre.wav
 Data/Audio/Speech/etparla.wav
 Data/Audio/Speech/etparre.wav
 Data/Audio/Speech/etpower.wav
+Data/Audio/Speech/etradr.wav
 Data/Audio/Speech/etsabot.wav
 Data/Audio/Speech/etscula.wav
 Data/Audio/Speech/etscure.wav
@@ -1267,6 +1278,10 @@ Data/Audio/Speech/etsneak.wav
 Data/Audio/Speech/etunitl.wav
 Data/Audio/Speech/etupgra.wav
 Data/Audio/Speech/etvehst.wav
+Data/Audio/Speech/igozkca.wav
+Data/Audio/Speech/igozkcb.wav
+Data/Audio/Speech/igozkcc.wav
+Data/Audio/Speech/igozkcd.wav
 Data/Cinema/altstyles.txt
 Data/Cinema/apoc_discord3.txt
 Data/Cinema/apoc_discord4.txt

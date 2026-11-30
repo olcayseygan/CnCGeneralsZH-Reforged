@@ -60,6 +60,8 @@
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/RankInfo.h"
 #include "GameLogic/Module/BodyModule.h"
+#include "GameLogic/Module/ContainModule.h"
+#include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/Weapon.h"
 #include "GameClient/ReachOverlay.h"
 #include "Common/Energy.h"
@@ -3752,6 +3754,135 @@ Bool ScenarioDrill_describeObjects( Int slot, Int maxObjects, std::string *membe
 		{
 			snprintf( piece, sizeof( piece ), ",\"boxes\":%d", pile->getBoxesStored() );
 			out += piece;
+		}
+		out += "}";
+		++count;
+	}
+
+	snprintf( piece, sizeof( piece ), "],\"count\":%d,\"truncated\":%s", count, truncated ? "true" : "false" );
+	out += piece;
+	members->swap( out );
+	return TRUE;
+}
+
+/* How an object the observer can see shows itself to them: hidden by stealth nobody detected, or worn
+	 under a disguise.  The rule AIPlayer's observerKnowsAbout applies, except that a unit dressed as the
+	 observer's friend is still there to see, as that friend's.  FALSE when the observer sees nothing. */
+static Bool observeHowShown( Object *obj, const Player *observer, const ThingTemplate **shown, const Player **shownOwner )
+{
+	if( !obj->testStatus( OBJECT_STATUS_STEALTHED ) || obj->testStatus( OBJECT_STATUS_DETECTED ) )
+		return TRUE;
+	if( observer->getRelationship( obj->getTeam() ) == ALLIES )
+		return TRUE;
+	if( !obj->isKindOf( KINDOF_DISGUISER ) )
+		return FALSE;
+	StealthUpdate *stealth = obj->getStealth();
+	if( !obj->testStatus( OBJECT_STATUS_DISGUISED ) || stealth == NULL || !stealth->isDisguised() )
+		return TRUE;
+	*shown = stealth->getDisguisedTemplate();
+	*shownOwner = ThePlayerList->getNthPlayer( stealth->getDisguisedPlayerIndex() );
+	return TRUE;
+}
+
+Bool ScenarioDrill_describeVisible( Int slot, Int maxObjects, std::string *members )
+{
+	Player *player = findPlayerForSlot( slot );
+	if (player == NULL || slot == SCENARIO_CIVILIAN_SLOT)
+		return FALSE;
+	const Int me = player->getPlayerIndex();
+
+	std::string out( "\"units\":[" );
+	char piece[ 512 ];
+	Int count = 0;
+	Bool truncated = FALSE;
+	for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
+	{
+		if (obj->isEffectivelyDead() || obj->getTemplate() == NULL)
+			continue;
+		if (!(obj->isKindOf( KINDOF_STRUCTURE ) || obj->isKindOf( KINDOF_INFANTRY ) || obj->isKindOf( KINDOF_VEHICLE )
+					|| obj->isKindOf( KINDOF_AIRCRAFT )) || obj->isKindOf( KINDOF_PROJECTILE ) || obj->isKindOf( KINDOF_INERT ))
+			continue;
+
+		const Player *owner = obj->getControllingPlayer();
+		const ThingTemplate *shown = obj->getTemplate();
+		const Player *shownOwner = owner;
+		Bool visible = TRUE;
+		if (owner != player)
+		{
+			// carried inside something: what the observer sees is the carrier
+			PartitionData *partition = obj->friend_getPartitionData();
+			if (partition == NULL || !observeHowShown( obj, player, &shown, &shownOwner ))
+				continue;
+			// the drawing's own answer, read without the cache, "ever seen" or ghost writes getShroudedStatus makes
+			const ObjectShroudStatus status = obj->isKindOf( KINDOF_ALWAYS_VISIBLE ) ? OBJECTSHROUD_CLEAR : partition->peekShroudedStatus( me );
+			visible = status == OBJECTSHROUD_CLEAR || status == OBJECTSHROUD_PARTIAL_CLEAR;
+			if (!visible)
+			{
+				// a structure the logic remembers this player seeing, or a neutral one the fog shows from
+				// the start; anything else out of sight is unknown
+				if (obj->isUnknownTo( me ))
+					continue;
+				const ObjectSeenState *seen = obj->getSeenStateFor( me );
+				if (seen)
+				{
+					const Team *seenTeam = TheTeamFactory->findTeamByID( seen->teamID );
+					if (seen->apparentPlayerIndex != ObjectSeenState::NO_APPARENT_PLAYER)
+						shownOwner = ThePlayerList->getNthPlayer( seen->apparentPlayerIndex );
+					else if (seenTeam)
+						shownOwner = seenTeam->getControllingPlayer();
+				}
+			}
+			else
+			{
+				// a garrison that hides its occupants shows the owner it pretends to
+				const ContainModuleInterface *contain = obj->getContain();
+				const Player *apparent = contain ? contain->getApparentControllingPlayer( player ) : NULL;
+				if (apparent)
+					shownOwner = apparent;
+			}
+		}
+
+		if (count >= maxObjects)
+		{
+			truncated = TRUE;
+			continue;
+		}
+
+		const Bool structure = obj->isKindOf( KINDOF_STRUCTURE );
+		AIUpdateInterface *ai = obj->getAI();
+		const Bool builder = !structure && ai && ai->getDozerAIInterface();
+		const Int ownerSlot = shownOwner ? ThePlayerList->getSlotIndex( shownOwner->getPlayerIndex() ) : -1;
+		snprintf( piece, sizeof( piece ), "%s{\"id\":%d,\"template\":\"%s\",\"owner\":%d,\"x\":%.0f,\"y\":%.0f,\"kind\":\"%s\",\"vis\":\"%s\"",
+							count ? "," : "", obj->getID(), shown->getName().str(), ownerSlot < 0 ? -1 : ownerSlot, obj->getPosition()->x,
+							obj->getPosition()->y, structure ? "structure" : (builder ? "builder" : "unit"), visible ? "visible" : "snapshot" );
+		out += piece;
+		if (visible)
+		{
+			const BodyModuleInterface *body = obj->getBodyModule();
+			const Real maxHealth = body ? body->getMaxHealth() : 0.0f;
+			Int health = maxHealth > 0.0f ? (Int)(100.0f * body->getHealth() / maxHealth + 0.5f) : 100;
+			health = health < 0 ? 0 : (health > 100 ? 100 : health);
+			const PhysicsBehavior *physics = obj->getPhysics();
+			const Coord3D *velocity = physics ? physics->getVelocity() : NULL;
+			snprintf( piece, sizeof( piece ), ",\"health\":%d,\"facing\":%.3f,\"vx\":%.3f,\"vy\":%.3f,\"moving\":%d", health,
+								obj->getOrientation(), velocity ? velocity->x : 0.0f, velocity ? velocity->y : 0.0f, ai && ai->isMoving() ? 1 : 0 );
+			out += piece;
+			if (owner == player)
+			{
+				const Weapon *weapon = obj->getCurrentWeapon();
+				if (weapon)
+				{
+					Weapon::StatusPeek peek;
+					snprintf( piece, sizeof( piece ), ",\"ready\":%d", (Int)(100.0f * weapon->getPercentReadyToFire() + 0.5f) );
+					out += piece;
+				}
+				if (ai)
+				{
+					const Object *victim = ai->getCurrentVictim();
+					snprintf( piece, sizeof( piece ), ",\"victim\":%d", victim ? (Int)victim->getID() : 0 );
+					out += piece;
+				}
+			}
 		}
 		out += "}";
 		++count;

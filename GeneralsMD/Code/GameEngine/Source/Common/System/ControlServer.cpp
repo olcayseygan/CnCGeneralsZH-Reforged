@@ -2195,6 +2195,39 @@ static void handleCommand( const AsciiString &command )
 		return;
 	}
 
+	/* observe <slot>: what that seat's player may know now, through their own fog.  The guard is
+		 the objects verb's: a guarded match answers only for the local player's seat. */
+	if (strncmp( command.str(), "observe ", 8 ) == 0)
+	{
+		Int slot = 0;
+		if (sscanf( command.str() + 8, "%d", &slot ) != 1)
+		{
+			replyMembers( FALSE, "observe", "\"error\":\"observe wants <slot>\"" );
+			return;
+		}
+		if (!isMatchRunning())
+		{
+			replyMembers( FALSE, "observe", "\"error\":\"no match is running\"" );
+			return;
+		}
+		const Player *local = ThePlayerList->getLocalPlayer();
+		if (isGuardedMatch() && (local == NULL || ThePlayerList->getSlotIndex( local->getPlayerIndex() ) != slot))
+		{
+			replyMembers( FALSE, "observe", "\"error\":\"a guarded match shows only the local player's seat\"" );
+			return;
+		}
+		std::string list;
+		if (!ScenarioDrill_describeVisible( slot, OBJECTS_MAX, &list ))
+		{
+			replyMembers( FALSE, "observe", "\"error\":\"nobody is sitting in that slot\"" );
+			return;
+		}
+		AsciiString members;
+		members.format( "\"frame\":%u,\"slot\":%d,", TheGameLogic->getFrame(), slot );
+		replyMembers( TRUE, "observe", (members.str() + list).c_str() );
+		return;
+	}
+
 	/* skirmish <players> <seed> <map>
 		 The map is whatever is left on the line, spaces and all, because every shipped map has a
 		 space in its name and quoting rules would be one more thing to get wrong at the far end. */

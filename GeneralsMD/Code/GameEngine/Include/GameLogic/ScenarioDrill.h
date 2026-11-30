@@ -199,6 +199,13 @@ extern Bool ScenarioDrill_controlOrder( const ScenarioAction &action, AsciiStrin
 	  Read-only; FALSE when nobody sits there. */
 extern Bool ScenarioDrill_describeObjects( Int slot, Int maxObjects, std::string *members );
 
+/** -control's observe: what one seat's player may know, as JSON members (units, count, truncated).
+	  Its own objects always; anyone else's only while that player's sight is on it, through the stealth
+	  and disguise it shows them ("visible", with health and motion), or a structure the logic remembers
+	  them seeing before the fog closed over it, and a neutral one the fog shows from the start
+	  ("snapshot", position and owner as seen, no health).  Read-only; FALSE when nobody sits there. */
+extern Bool ScenarioDrill_describeVisible( Int slot, Int maxObjects, std::string *members );
+
 /** -control's buildspot: the legal spot for the template nearest (x, y) within radius, by the same test
 	  construct makes, with the builder construct would send.  Read-only. */
 extern Bool ScenarioDrill_findBuildSpot( Int slot, const AsciiString &templateName, Real x, Real y, Real radius,

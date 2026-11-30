@@ -1167,7 +1167,11 @@ static AsciiString chatLineNick( GameWindow *list, Int row, const UnicodeString 
 	 the box's top (under the title's line when the list has a title), scrolled by displayPos, a pixel between
 	 two rows, the words TEXT_X_OFFSET in from the left edge, the box's inside as the clip.  A line has badges
 	 only when it starts with a space, the room addChat left; they are drawn only when they fit that room (a
-	 sender whose card gained a badge after his line keeps it plain). */
+	 sender whose card gained a badge after his line keeps it plain).
+	 That room is whole spaces, so it ends up to a space wider than the icons and their gap.  A badge line's
+	 words are therefore kept from the list's draw (its cell passes for an empty image) and drawn here, moved
+	 left by what the spaces overshot, so every line's words start the same gap after its last icon.  A line
+	 that wraps moves at most to the box's edge and its icons take the rest of the overshoot. */
 static void drawChatBadges( GameWindow *list, WinInstanceData *instData )
 {
 	GameWinDrawFunc own = NULL;
@@ -1178,14 +1182,16 @@ static void drawChatBadges( GameWindow *list, WinInstanceData *instData )
 	}
 	if (own == NULL)
 		own = TheWindowManager->getListBoxDrawFunc();
-	if (own)
-		own( list, instData );
 
 	ListboxData *data = list ? (ListboxData *)list->winGetUserData() : NULL;
 	GameFont *font = list ? list->winGetFont() : NULL;
 	const Int size = chatBadgeSize( font );
 	if (!data || !data->listData || size <= 0)
+	{
+		if (own)
+			own( list, instData );
 		return;
+	}
 
 	Int x, y, width, height;
 	list->winGetScreenPosition( &x, &y );
@@ -1211,8 +1217,20 @@ static void drawChatBadges( GameWindow *list, WinInstanceData *instData )
 	clip.hi.x = x + width - 1;
 	clip.hi.y = y + height - 1;
 
+	enum { MOST_ROWS = 64 };
+	struct BadgeRow
+	{
+		ListEntryCell *cell;
+		DisplayString *words;
+		AsciiString nick;
+		Int top, bottom, icons, shift;
+	};
+	BadgeRow rows[ MOST_ROWS ];
+	Int count = 0;
+	// addChat's gap after the icons
+	const Int gap = max( 2, size / 3 );
 	Int drawY = y - data->displayPos;
-	for (Int row = 0; row < data->endPos; ++row)
+	for (Int row = 0; row < data->endPos && count < MOST_ROWS; ++row)
 	{
 		if (row > 0 && data->listData[ row - 1 ].listHeight > data->displayPos + data->displayHeight)
 			break;
@@ -1221,7 +1239,7 @@ static void drawChatBadges( GameWindow *list, WinInstanceData *instData )
 		drawY += lineHeight;
 		if (data->listData[ row ].listHeight < data->displayPos || !data->listData[ row ].cell)
 			continue;
-		const ListEntryCell &cell = data->listData[ row ].cell[ 0 ];
+		ListEntryCell &cell = data->listData[ row ].cell[ 0 ];
 		if (cell.cellType != LISTBOX_TEXT || cell.data == NULL)
 			continue;
 		DisplayString *words = (DisplayString *)cell.data;
@@ -1235,10 +1253,39 @@ static void drawChatBadges( GameWindow *list, WinInstanceData *instData )
 			words->setFont( font );
 		const AsciiString nick = chatLineNick( list, row, text, spaces );
 		const Int badges = UIStyle::badgesWidth( nick, size );
-		if (badges <= 0 || badges > words->getWidth( spaces ))
+		const Int over = words->getWidth( spaces ) - badges - gap;
+		if (badges <= 0 || over < 0)
 			continue;
+		Int wide, high;
+		words->getSize( &wide, &high );
+		const Int shift = high > font->height * 3 / 2 ? min( over, TEXT_X_OFFSET - 1 ) : over;
+		BadgeRow &each = rows[ count++ ];
+		each.cell = &cell;
+		each.words = words;
+		each.nick = nick;
+		each.top = top;
+		each.bottom = top + data->listData[ row ].height;
+		each.icons = x + TEXT_X_OFFSET + over - shift;
+		each.shift = shift;
+		cell.cellType = LISTBOX_IMAGE;
+		cell.data = NULL;
+	}
+
+	if (own)
+		own( list, instData );
+
+	for (Int each = 0; each < count; ++each)
+	{
+		BadgeRow &line = rows[ each ];
+		line.cell->cellType = LISTBOX_TEXT;
+		line.cell->data = line.words;
+		IRegion2D lineClip = clip;
+		lineClip.lo.y = max( clip.lo.y, line.top );
+		lineClip.hi.y = min( clip.hi.y, line.bottom );
+		line.words->setClipRegion( &lineClip );
+		line.words->draw( x + TEXT_X_OFFSET - line.shift, line.top, line.cell->color, GameMakeColor( 0, 0, 0, 255 ) );
 		TheDisplay->setClipRegion( &clip );
-		UIStyle::drawBadges( nick, x + TEXT_X_OFFSET, top + font->height / 2, size );
+		UIStyle::drawBadges( line.nick, line.icons, line.top + font->height / 2, size );
 	}
 	TheDisplay->enableClipping( FALSE );
 }

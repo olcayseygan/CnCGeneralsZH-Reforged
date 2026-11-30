@@ -3262,19 +3262,28 @@ namespace
 				rating->draw(right, middle - rh / 2, UIStyle::MUTED, GameMakeColor(0, 0, 0, 160));
 			}
 		}
-		// his zerohour.gg badges right after the name, as tall as its letters; the name is cut shorter for them
+		/* his zerohour.gg badges right after the name, as tall as its letters.  The name comes first: when it
+			 and the whole row do not fit, the top badge alone stands, and only then is the name cut. */
 		AsciiString badgeNick;
 		badgeNick.translate(slot->getName());
 		const Int badgeSize = min(roomPx(20), TheWindowManager->winFontHeight(font));
-		const Int badges = theRoomKind == ROOM_ONLINE ? UIStyle::badgesWidth(badgeNick, badgeSize) : 0;
+		const Int room = max(0, right - roomPx(10) - left);
+		Int most = 3;
+		Int badges = theRoomKind == ROOM_ONLINE ? UIStyle::badgesWidth(badgeNick, badgeSize, most) : 0;
 		const Int badgeGap = badges > 0 ? roomPx(8) : 0;
-		const UnicodeString name = UIStyle::fitName(e->text->getText(), font, max(0, right - roomPx(10) - left - badges - badgeGap));
+		// textW is fitName's measure of the whole name (getSize, overlap and all)
+		if (badges > 0 && textW + badgeGap + badges > room)
+		{
+			most = 1;
+			badges = UIStyle::badgesWidth(badgeNick, badgeSize, most);
+		}
+		const UnicodeString name = UIStyle::fitName(e->text->getText(), font, max(0, room - badges - badgeGap));
 		DisplayString *fitted = roomText(key + TEXT_ROW_NAME, name, font);
 		Int nw, nh;
 		fitted->getSize(&nw, &nh);
 		fitted->draw(left, middle - nh / 2, ink, GameMakeColor(0, 0, 0, 160));
 		if (badges > 0)
-			UIStyle::drawBadges(badgeNick, left + nw + badgeGap, middle, badgeSize);
+			UIStyle::drawBadges(badgeNick, left + nw + badgeGap, middle, badgeSize, most);
 	}
 
 	/// the skirmish room's own name, a text entry: the field's box and the name in gold

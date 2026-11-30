@@ -68,7 +68,7 @@ Saves from before this change still load; the mode needs this build on every mac
 
 ## Your zerohour.gg badges, in the game
 
-The badges on your zerohour.gg profile now follow you online. Your supporter grade, from Iron to the red and blue Reforged shield, the Bug Hunter's bug and the Special Thanks star sit beside your name in the lobby's player list, on your seat in a game room, on your player card, before your name in every chat line, on the observers' player cards during the match and on the score screen after it. Hide them on the site and they are gone from the game at your next sign-in. They are only pictures on your screen: they never touch the match, so replays, saves and online games play exactly as before.
+The badges on your zerohour.gg profile now follow you online. Your supporter grade, from Iron to the red and blue Reforged shield, the Bug Hunter's bug and the Special Thanks star sit beside your name in the lobby's player list, on your seat in a game room, on your player card, before your name in every chat line, on the observers' player cards during the match and on the score screen after it. Your name comes first: a crowded room seat keeps your top badge alone before it cuts a single letter, and every chat line starts its words the same few pixels after its last badge. Hide them on the site and they are gone from the game at your next sign-in. They are only pictures on your screen: they never touch the match, so replays, saves and online games play exactly as before.
 
 ## A quick skirmish without the update
 

@@ -977,17 +977,17 @@ static Int badgeImages( const AsciiString &nick, const Image *out[ 3 ] )
 	return n;
 }
 
-Int badgesWidth( const AsciiString &nick, Int size )
+Int badgesWidth( const AsciiString &nick, Int size, Int most )
 {
 	const Image *icons[ 3 ];
-	const Int n = badgeImages( nick, icons );
+	const Int n = min( most, badgeImages( nick, icons ) );
 	return n > 0 ? n * size + ( n - 1 ) * ( size / 5 ) : 0;
 }
 
-Int drawBadges( const AsciiString &nick, Int x, Int middle, Int size )
+Int drawBadges( const AsciiString &nick, Int x, Int middle, Int size, Int most )
 {
 	const Image *icons[ 3 ];
-	const Int n = badgeImages( nick, icons );
+	const Int n = min( most, badgeImages( nick, icons ) );
 	const Int top = middle - size / 2;
 	for( Int i = 0; i < n; i++ )
 	{

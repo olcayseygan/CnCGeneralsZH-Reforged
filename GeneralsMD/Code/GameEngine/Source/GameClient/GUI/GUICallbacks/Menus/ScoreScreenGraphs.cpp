@@ -3126,7 +3126,7 @@ void ScoreScreenGraphsAddPlayer( Player *player, const UnicodeString &name, Colo
 	entry.name = name;
 	entry.side = side ? side->getDisplayName() : UnicodeString::TheEmptyString;
 	entry.icon = side ? side->getSideIconImage() : NULL;
-	entry.portrait = side ? UIStyle::armyPortrait( side ) : NULL;
+	entry.portrait = side ? UIStyle::factionPortrait( side ) : NULL;
 	entry.color = color;
 	entry.nameColor = UIStyle::readable( color );
 	// the single-player grab adds one player, the mission's own, whose win the campaign keeps

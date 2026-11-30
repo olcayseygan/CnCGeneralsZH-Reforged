@@ -132,7 +132,7 @@ static void drawPickedGame( GameWindow *window, WinInstanceData * )
 		{
 			const PlayerTemplate *fact = ThePlayerTemplateStore->getNthPlayerTemplate( army );
 			seat.army = fact->getDisplayName();
-			seat.portrait = UIStyle::armyPortrait( fact );
+			seat.portrait = UIStyle::factionPortrait( fact );
 		}
 	}
 	LobbyDrawPicked( game, 1334, 130, 1860, 742, TRUE );

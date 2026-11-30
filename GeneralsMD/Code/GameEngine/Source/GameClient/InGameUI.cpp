@@ -14023,10 +14023,10 @@ static void obsCaret( Int cx, Int cy, Int half, Color c )
 		obsFill( cx - half + row, cy - half / 2 + row, cx + half - row + 1, cy - half / 2 + row + 1, c );
 }
 
-/// the picture a seat goes by: his army's general, or his side's Command Center (UIStyle::armyPortrait)
+/// the picture a seat goes by: his army's general, or his plain side's general face (UIStyle::factionPortrait)
 static const Image *obsPortrait( const Player *player )
 {
-	return UIStyle::armyPortrait( player->getPlayerTemplate() );
+	return UIStyle::factionPortrait( player->getPlayerTemplate() );
 }
 
 /// a word of the string table, or its language's short form (<key>_Short) when the long one is wider than room

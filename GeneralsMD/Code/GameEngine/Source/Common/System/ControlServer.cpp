@@ -334,8 +334,9 @@ static Bool theLockstep = FALSE;
 static Bool theStepPending = FALSE;			///< a step is running and owes its reply
 static UnsignedInt theStepTarget = 0;		///< the frame that step ends on
 static const Int STEP_MAX_FRAMES = 300;
-/// objects lists at most this many, then says truncated
-static const Int OBJECTS_MAX = 600;
+/// objects and observe list at most this many, then say truncated: far past any real match, so in
+/// practice everything (an observe of 1500 objects is about half a megabyte)
+static const Int OBJECTS_MAX = 100000;
 static UnsignedInt theSaveAtFrame = 0;		///< saveat: the first poll at or past this frame saves, 0 for none
 static AsciiString theSaveAtName;
 static Bool theNetAgainPending = FALSE;	///< netagain: clear this -netgame match, then start the next one
@@ -449,8 +450,7 @@ static void sendFrame( unsigned char opcode, const char *payload, Int length )
 		frame.push_back( (char)(length & 0xFF) );
 	}
 
-	for( Int i = 0; i < length; ++i )
-		frame.push_back( payload[ i ] );
+	frame.insert( frame.end(), payload, payload + length );
 
 	// The socket is non-blocking and an objects reply runs to a hundred KB, more than a send buffer
 	// takes at once: a short send would cut the frame and wreck every frame after it, so wait the
@@ -2225,6 +2225,19 @@ static void handleCommand( const AsciiString &command )
 		AsciiString members;
 		members.format( "\"frame\":%u,\"slot\":%d,", TheGameLogic->getFrame(), slot );
 		replyMembers( TRUE, "observe", (members.str() + list).c_str() );
+		return;
+	}
+
+	/* mapinfo: the map's static facts and grids, the same for every seat, so no guard beyond a match. */
+	if (command == "mapinfo")
+	{
+		std::string list;
+		if (!isMatchRunning() || !ScenarioDrill_describeMap( &list ))
+		{
+			replyMembers( FALSE, "mapinfo", "\"error\":\"no match is running\"" );
+			return;
+		}
+		replyMembers( TRUE, "mapinfo", list.c_str() );
 		return;
 	}
 

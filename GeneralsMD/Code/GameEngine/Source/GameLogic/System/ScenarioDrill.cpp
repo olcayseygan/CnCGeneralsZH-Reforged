@@ -29,7 +29,9 @@
 #include "Common/file.h"
 #include "Common/FileSystem.h"
 #include "Common/GlobalData.h"
+#include "Common/MapObject.h"	// MAP_HEIGHT_SCALE
 #include "Common/Player.h"
+#include "Common/TerrainTypes.h"
 #include "Common/MessageStream.h"
 #include "Common/PlayerList.h"
 #include "Common/Science.h"
@@ -3784,11 +3786,37 @@ static Bool observeHowShown( Object *obj, const Player *observer, const ThingTem
 	return TRUE;
 }
 
+/* A power's countdown as observe reports it: ready, the frame it comes ready on (0 when ready) and the
+	 share charged, 0 to 1.  Read only: a shared power's getters start the player's timer when none runs
+	 yet, so that case is answered from the peek. */
+static void observePowerState( SpecialPowerModuleInterface *power, const SpecialPowerTemplate *tmpl, const Player *owner,
+															 Bool building, Bool *ready, UnsignedInt *readyFrame, Real *percent )
+{
+	UnsignedInt shared;
+	if (tmpl->isSharedNSync() && !owner->peekSpecialPowerReadyFrame( tmpl, &shared ))
+	{
+		// what the getters would answer once they started the timer at this frame
+		*ready = !building;
+		*readyFrame = TheGameLogic->getFrame();
+		*percent = 1.0f;
+	}
+	else
+	{
+		*ready = power->isReady();
+		*readyFrame = power->getReadyFrame();
+		*percent = power->getPercentReady();
+	}
+	if (building)
+		*percent = 0.0f;
+	*percent = *percent < 0.0f ? 0.0f : (*percent > 1.0f ? 1.0f : *percent);
+	if (*ready)
+		*readyFrame = 0;
+}
+
 /* The special powers an object carries, as observe lists them.  The owner gets every power they could
 	 fire: not a script-only one, not one waiting on a science they lack, not one the match's rules refuse.
 	 Anybody else gets only what the superweapon countdown shows every player (InGameUI's timer list): a
-	 PublicTimer power on a finished structure.  Read only: a shared power's getters start the player's
-	 timer when none runs yet, so that case is answered from the peek. */
+	 PublicTimer power on a finished structure. */
 static void observeAppendPowers( std::string &out, Object *obj, const Player *owner, Bool own )
 {
 	if (owner == NULL)
@@ -3796,7 +3824,6 @@ static void observeAppendPowers( std::string &out, Object *obj, const Player *ow
 	const Bool building = obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION );
 	if (!own && (building || !obj->isKindOf( KINDOF_STRUCTURE )))
 		return;
-	const UnsignedInt now = TheGameLogic->getFrame();
 	char piece[ 256 ];
 	Int listed = 0;
 	for (BehaviorModule **module = obj->getBehaviorModules(); *module; ++module)
@@ -3814,30 +3841,99 @@ static void observeAppendPowers( std::string &out, Object *obj, const Player *ow
 		Bool ready;
 		UnsignedInt readyFrame;
 		Real percent;
-		UnsignedInt shared;
-		if (tmpl->isSharedNSync() && !owner->peekSpecialPowerReadyFrame( tmpl, &shared ))
-		{
-			// what the getters would answer once they started the timer at this frame
-			ready = !building;
-			readyFrame = now;
-			percent = 1.0f;
-		}
-		else
-		{
-			ready = power->isReady();
-			readyFrame = power->getReadyFrame();
-			percent = power->getPercentReady();
-		}
-		if (building)
-			percent = 0.0f;
-		percent = percent < 0.0f ? 0.0f : (percent > 1.0f ? 1.0f : percent);
+		observePowerState( power, tmpl, owner, building, &ready, &readyFrame, &percent );
 		snprintf( piece, sizeof( piece ), "%s{\"name\":\"%s\",\"ready\":%s,\"readyFrame\":%u,\"percent\":%.3f}",
-							listed ? "," : ",\"powers\":[", tmpl->getName().str(), ready ? "true" : "false", ready ? 0u : readyFrame, percent );
+							listed ? "," : ",\"powers\":[", tmpl->getName().str(), ready ? "true" : "false", readyFrame, percent );
 		out += piece;
 		++listed;
 	}
 	if (listed)
 		out += "]";
+}
+
+/* Every superweapon countdown the game shows every player, whoever owns it and whatever the fog: the
+	 rule InGameUI::addSuperweapon and the timer loop in InGameUI::draw apply (a PublicTimer power on a
+	 finished structure, its science held, not refused by Pro Rules or the superweapon setting, a shared
+	 power once a player), read from the objects since that list is the client's.  No id and no position,
+	 because the countdown shows neither.  A timer a map script hid lives only in the client's list and
+	 is still listed. */
+static void observeAppendPublicTimers( std::string &out )
+{
+	out += ",\"publicTimers\":[";
+	std::set< std::pair<Int, const SpecialPowerTemplate *> > sharedListed;	// membership only; the order is the object list's
+	char piece[ 256 ];
+	Int listed = 0;
+	for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
+	{
+		const Player *owner = obj->getControllingPlayer();
+		if (owner == NULL || obj->isEffectivelyDead() || !obj->isKindOf( KINDOF_STRUCTURE )
+				|| obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ))
+			continue;
+		for (BehaviorModule **module = obj->getBehaviorModules(); *module; ++module)
+		{
+			SpecialPowerModuleInterface *power = (*module)->getSpecialPower();
+			const SpecialPowerTemplate *tmpl = power ? power->getSpecialPowerTemplate() : NULL;
+			if (tmpl == NULL || !tmpl->hasPublicTimer() || ProRulesRefuseSpecialPower( owner, tmpl->getSpecialPowerType() ))
+				continue;
+			if (tmpl->getRequiredScience() != SCIENCE_INVALID && !owner->hasScience( tmpl->getRequiredScience() ))
+				continue;
+			if (tmpl->isSharedNSync() && !sharedListed.insert( std::make_pair( owner->getPlayerIndex(), tmpl ) ).second)
+				continue;
+			Bool ready;
+			UnsignedInt readyFrame;
+			Real percent;
+			observePowerState( power, tmpl, owner, FALSE, &ready, &readyFrame, &percent );
+			const Int ownerSlot = ThePlayerList->getSlotIndex( owner->getPlayerIndex() );
+			snprintf( piece, sizeof( piece ), "%s{\"owner\":%d,\"power\":\"%s\",\"readyFrame\":%u,\"percent\":%.3f}",
+								listed ? "," : "", ownerSlot < 0 ? -1 : ownerSlot, tmpl->getName().str(), readyFrame, percent );
+			out += piece;
+			++listed;
+		}
+	}
+	out += "]";
+}
+
+/* The names of the upgrades done: the player's own (obj NULL) or one object's. */
+static void observeAppendUpgrades( std::string &out, const Player *player, const Object *obj )
+{
+	out += ",\"upgrades\":[";
+	Int listed = 0;
+	for (UpgradeTemplate *tmpl = TheUpgradeCenter->firstUpgradeTemplate(); tmpl; tmpl = tmpl->friend_getNext())
+	{
+		const Bool done = obj ? tmpl->getUpgradeType() == UPGRADE_TYPE_OBJECT && obj->getObjectCompletedUpgradeMask().testForAny( tmpl->getUpgradeMask() )
+										: tmpl->getUpgradeType() == UPGRADE_TYPE_PLAYER && player->getCompletedUpgradeMask().testForAny( tmpl->getUpgradeMask() );
+		if (!done)
+			continue;
+		out += listed ? ",\"" : "\"";
+		out += tmpl->getUpgradeName().str();
+		out += "\"";
+		++listed;
+	}
+	out += "]";
+}
+
+/* The seat's own sight, one character a partition cell: '0' shrouded (never seen, or shrouded again by
+	 a script or a shroud generator), '1' fogged (seen before, nobody looking now), '2' clear (in sight).
+	 PartitionCell::getShroudStatusForPlayer, the logic's per-player shroud level the CRC folds in, not
+	 the client's cached or "ever seen" answers.  Rows from the map's low y up, x fastest; cell (0,0)
+	 starts at the world's (0,0). */
+static void observeAppendShroud( std::string &out, Int playerIndex )
+{
+	const Int w = ThePartitionManager->getCellCountX();
+	const Int h = ThePartitionManager->getCellCountY();
+	char piece[ 128 ];
+	snprintf( piece, sizeof( piece ), ",\"shroud\":{\"cell\":%.0f,\"w\":%d,\"h\":%d,\"data\":\"", ThePartitionManager->getCellSize(), w, h );
+	out += piece;
+	out.reserve( out.size() + w * h + 4 );
+	for (Int y = 0; y < h; ++y)
+	{
+		for (Int x = 0; x < w; ++x)
+		{
+			const CellShroudStatus status = ThePartitionManager->getCellAt( x, y )->getShroudStatusForPlayer( playerIndex );
+			out += status == CELLSHROUD_CLEAR ? '2' : (status == CELLSHROUD_FOGGED ? '1' : '0');
+		}
+	}
+	out += "\"}";
 }
 
 /* The KindOf flags observe names, the ones a player sorts the field by. */
@@ -3871,8 +3967,10 @@ Bool ScenarioDrill_describeVisible( Int slot, Int maxObjects, std::string *membe
 		snprintf( piece, sizeof( piece ), "%s\"%s\"", it == sciences.begin() ? "" : ",", TheScienceStore->getInternalNameForScience( *it ).str() );
 		out += piece;
 	}
+	out += "]";
+	observeAppendUpgrades( out, player, NULL );
 	// every seat, with what the score screen shows anybody: the side, the standing toward this seat, out or not
-	out += "]},\"players\":[";
+	out += "},\"players\":[";
 	Int seats = 0;
 	for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
 	{
@@ -3891,7 +3989,9 @@ Bool ScenarioDrill_describeVisible( Int slot, Int maxObjects, std::string *membe
 		out += piece;
 		++seats;
 	}
-	out += "],\"units\":[";
+	out += "]";
+	observeAppendPublicTimers( out );
+	out += ",\"units\":[";
 	Int count = 0;
 	Bool truncated = FALSE;
 	for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
@@ -3906,6 +4006,7 @@ Bool ScenarioDrill_describeVisible( Int slot, Int maxObjects, std::string *membe
 		const ThingTemplate *shown = obj->getTemplate();
 		const Player *shownOwner = owner;
 		Bool visible = TRUE;
+		Bool damagedWhenSeen = FALSE;	// a snapshot's memory: not at full health when it was last in sight
 		if (owner != player)
 		{
 			// carried inside something: what the observer sees is the carrier
@@ -3924,6 +4025,7 @@ Bool ScenarioDrill_describeVisible( Int slot, Int maxObjects, std::string *membe
 				const ObjectSeenState *seen = obj->getSeenStateFor( me );
 				if (seen)
 				{
+					damagedWhenSeen = !seen->atFullHealth;
 					const Team *seenTeam = TheTeamFactory->findTeamByID( seen->teamID );
 					if (seen->apparentPlayerIndex != ObjectSeenState::NO_APPARENT_PLAYER)
 						shownOwner = ThePlayerList->getNthPlayer( seen->apparentPlayerIndex );
@@ -4015,14 +4117,133 @@ Bool ScenarioDrill_describeVisible( Int slot, Int maxObjects, std::string *membe
 					snprintf( piece, sizeof( piece ), ",\"victim\":%d", victim ? (Int)victim->getID() : 0 );
 					out += piece;
 				}
+				if (obj->getObjectCompletedUpgradeMask().any())
+					observeAppendUpgrades( out, player, obj );
 			}
 		}
+		else
+			out += damagedWhenSeen ? ",\"damaged\":true" : ",\"damaged\":false";
 		out += "}";
 		++count;
 	}
 
 	snprintf( piece, sizeof( piece ), "],\"count\":%d,\"truncated\":%s", count, truncated ? "true" : "false" );
 	out += piece;
+	observeAppendShroud( out, me );
+	members->swap( out );
+	return TRUE;
+}
+
+/* -control's mapinfo: what does not change in a match, asked once.  Every grid is one string, rows from
+	 the map's low y up, x fastest, on the pathfinder's cells (PATHFIND_CELL_SIZE_F world units, cell (0,0)
+	 at the world's (0,0), the heightmap's own spacing). */
+Bool ScenarioDrill_describeMap( std::string *members )
+{
+	if (TheAI == NULL || TheAI->pathfinder() == NULL || TheTerrainLogic == NULL)
+		return FALSE;
+	Pathfinder *pathfinder = TheAI->pathfinder();
+	const ICoord2D *last = pathfinder->getExtent();
+	const Int cols = last->x + 1;
+	const Int rows = last->y + 1;
+	Region3D playable, withBorder;
+	TheTerrainLogic->getExtent( &playable );
+	TheTerrainLogic->getExtentIncludingBorder( &withBorder );
+
+	std::string out( "\"map\":\"" );
+	for (const char *c = TheGlobalData->m_mapName.str(); *c; ++c)
+	{
+		if (*c == '\\' || *c == '"')
+			out += '\\';
+		out += *c;
+	}
+	char piece[ 512 ];
+	snprintf( piece, sizeof( piece ), "\",\"x0\":%.0f,\"y0\":%.0f,\"width\":%.0f,\"height\":%.0f,\"border\":%.0f,\"cell\":%.0f,\"cols\":%d,\"rows\":%d,\"heightScale\":%.4f",
+						playable.lo.x, playable.lo.y, playable.width(), playable.height(), -withBorder.lo.x, PATHFIND_CELL_SIZE_F, cols, rows,
+						MAP_HEIGHT_SCALE );
+	out += piece;
+
+	// each seat's start in seat order (null where the seat has none), then every start the map has
+	out += ",\"startPositions\":[";
+	Int maxSeat = -1;
+	for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
+		maxSeat = max( maxSeat, ThePlayerList->getSlotIndex( i ) );
+	AsciiString waypointName;
+	for (Int seat = 0; seat <= maxSeat; ++seat)
+	{
+		Player *player = findPlayerForSlot( seat );
+		const Waypoint *start = NULL;
+		if (player)
+		{
+			waypointName.format( "Player_%d_Start", player->getMpStartIndex() + 1 );
+			start = TheTerrainLogic->getWaypointByName( waypointName );
+		}
+		if (start)
+			snprintf( piece, sizeof( piece ), "%s[%.0f,%.0f]", seat ? "," : "", start->getLocation()->x, start->getLocation()->y );
+		else
+			snprintf( piece, sizeof( piece ), "%snull", seat ? "," : "" );
+		out += piece;
+	}
+	out += "],\"mapStarts\":[";
+	for (Int n = 1; ; ++n)
+	{
+		waypointName.format( "Player_%d_Start", n );
+		const Waypoint *start = TheTerrainLogic->getWaypointByName( waypointName );
+		if (start == NULL)
+			break;
+		snprintf( piece, sizeof( piece ), "%s[%.0f,%.0f]", n > 1 ? "," : "", start->getLocation()->x, start->getLocation()->y );
+		out += piece;
+	}
+	out += "]";
+
+	/* pathing: the ground cell's PathfindCell::CellType as a digit, now: 0 clear, 1 water, 2 cliff, 3 rubble,
+		 4 structure, 5 impassable bridge piece, 6 impassable.  A ground unit crosses 0 and 3.
+		 buildable: '1' where the terrain lets a foundation stand, by construct's per-sample test
+		 (checkSampleBuildLocation): not water, cliff or impassable, no tile that restricts construction, off
+		 the map's edge margin, and the cell's four corners within AllowedHeightVariationForBuilding.  A
+		 footprint wider than a cell can still fail on flatness, and objects are not in it (buildspot is).
+		 elevation: the terrain height at each cell's low corner, a heightmap point, as two hex digits, the
+		 height being that number times heightScale. */
+	const Int cells = cols * rows;
+	std::string pathing, buildable, elevation;
+	pathing.reserve( cells );
+	buildable.reserve( cells );
+	elevation.reserve( 2 * cells );
+	static const char HEX[] = "0123456789abcdef";
+	const Real margin = TheGlobalData->m_MinDistFromEdgeOfMapForBuild;
+	for (Int y = 0; y < rows; ++y)
+	{
+		for (Int x = 0; x < cols; ++x)
+		{
+			const PathfindCell *cell = pathfinder->getCell( LAYER_GROUND, x, y );
+			const Int type = cell ? (Int)cell->getType() : (Int)PathfindCell::CELL_IMPASSABLE;
+			pathing += (char)('0' + type);
+
+			const Real wx = x * PATHFIND_CELL_SIZE_F, wy = y * PATHFIND_CELL_SIZE_F;
+			const Real z = TheTerrainLogic->getGroundHeight( wx, wy );
+			Int level = REAL_TO_INT_FLOOR( z / MAP_HEIGHT_SCALE + 0.5f );
+			level = level < 0 ? 0 : (level > 255 ? 255 : level);
+			elevation += HEX[ level >> 4 ];
+			elevation += HEX[ level & 15 ];
+
+			Bool ok = type != PathfindCell::CELL_WATER && type != PathfindCell::CELL_CLIFF && type != PathfindCell::CELL_IMPASSABLE
+				&& wx >= playable.lo.x + margin && wx + PATHFIND_CELL_SIZE_F <= playable.hi.x - margin
+				&& wy >= playable.lo.y + margin && wy + PATHFIND_CELL_SIZE_F <= playable.hi.y - margin;
+			if (ok)
+			{
+				TerrainType *tile = TheTerrainVisual ? TheTerrainVisual->getTerrainTile( wx + 0.5f * PATHFIND_CELL_SIZE_F, wy + 0.5f * PATHFIND_CELL_SIZE_F ) : NULL;
+				Real lo = z, hi = z;
+				for (Int corner = 1; corner < 4; ++corner)
+				{
+					const Real cz = TheTerrainLogic->getGroundHeight( wx + (corner & 1) * PATHFIND_CELL_SIZE_F, wy + (corner >> 1) * PATHFIND_CELL_SIZE_F );
+					lo = min( lo, cz );
+					hi = max( hi, cz );
+				}
+				ok = (tile == NULL || !tile->getRestrictConstruction()) && hi - lo <= TheGlobalData->m_allowedHeightVariationForBuilding;
+			}
+			buildable += ok ? '1' : '0';
+		}
+	}
+	out += ",\"pathing\":\"" + pathing + "\",\"buildable\":\"" + buildable + "\",\"elevation\":\"" + elevation + "\"";
 	members->swap( out );
 	return TRUE;
 }

@@ -206,6 +206,10 @@ extern Bool ScenarioDrill_describeObjects( Int slot, Int maxObjects, std::string
 	  ("snapshot", position and owner as seen, no health).  Read-only; FALSE when nobody sits there. */
 extern Bool ScenarioDrill_describeVisible( Int slot, Int maxObjects, std::string *members );
 
+/** -control's mapinfo: the map's name, extent, start positions and its pathing, buildable and elevation
+	  grids on the pathfinder's cells, as JSON members.  Read-only; FALSE before a map is loaded. */
+extern Bool ScenarioDrill_describeMap( std::string *members );
+
 /** -control's buildspot: the legal spot for the template nearest (x, y) within radius, by the same test
 	  construct makes, with the builder construct would send.  Read-only. */
 extern Bool ScenarioDrill_findBuildSpot( Int slot, const AsciiString &templateName, Real x, Real y, Real radius,

@@ -63,6 +63,7 @@
 #include "GameLogic/Module/UpgradeModule.h"
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/PartitionManager.h"
 #include "GameLogic/PolygonTrigger.h"
 #include "GameLogic/ScenarioDrill.h"
 #include "GameLogic/TerrainLogic.h"
@@ -967,6 +968,20 @@ void DirectStrikeDirector::newMap( Bool loadingSaveGame )
 				Player *player = ThePlayerList->getNthPlayer( m_seatPlayer[ t ][ s ] );
 				player->getMoney()->init();
 				player->getMoney()->deposit( DIRECTSTRIKE_START_MONEY, FALSE );
+
+				/* the team's own half, its end up to the middle line, open for good: no shroud and no fog (the owner,
+					 2026-11-30: "haritanın dost olan yarısı fog'lu olmayacak").  A looker on every cell of it, as the
+					 reveal-map-permanently script action puts on every cell of the map; the other half keeps its fog.
+					 The cells' lookers are in the save, so a load keeps it without this. */
+				const Real WORLD_FAR = 1.0e6f;
+				Coord2D lo, hi;
+				lo.y = -WORLD_FAR;
+				hi.y = WORLD_FAR;
+				lo.x = towardEnemy( t ) > 0.0f ? -WORLD_FAR : m_middle.x;
+				hi.x = towardEnemy( t ) > 0.0f ? m_middle.x : WORLD_FAR;
+				const Int opened = ThePartitionManager->revealAreaForPlayerPermanently( player->getPlayerIndex(), lo, hi );
+				DEBUG_LOG(( "DIRECTSTRIKE: player %d sees its half for good, %d of %d cells, x %s %.0f\n", player->getPlayerIndex(), opened,
+										ThePartitionManager->getCellCountX() * ThePartitionManager->getCellCountY(), towardEnemy( t ) > 0.0f ? "below" : "from", m_middle.x ));
 
 				// what the Toxin general's Command Center grants free (its GrantUpgradeCreate), Direct Strike
 				// having none: his toxin shells and Anthrax Beta, which his deck does not sell (GLA_UPGRADES)

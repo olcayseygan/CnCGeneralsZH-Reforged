@@ -3528,7 +3528,28 @@ void PartitionManager::revealMapForPlayerPermanently( Int playerIndex )
 	}
 }
 
-/** 
+Int PartitionManager::revealAreaForPlayerPermanently( Int playerIndex, const Coord2D &lo, const Coord2D &hi )
+{
+	Int revealed = 0;
+	for (Int y = 0; y < m_cellCountY; ++y)
+	{
+		const Real middleY = m_worldExtents.lo.y + ((Real)y + 0.5f) * m_cellSize;
+		if (middleY < lo.y || middleY >= hi.y)
+			continue;
+		for (Int x = 0; x < m_cellCountX; ++x)
+		{
+			const Real middleX = m_worldExtents.lo.x + ((Real)x + 0.5f) * m_cellSize;
+			if (middleX >= lo.x && middleX < hi.x)
+			{
+				m_cells[y * m_cellCountX + x].addLooker( playerIndex );
+				++revealed;
+			}
+		}
+	}
+	return revealed;
+}
+
+/**
 		Adds a layer of permanent blindness.  Used solely to undo the permanent reveal for debugging
 	*/
 void PartitionManager::undoRevealMapForPlayerPermanently( Int playerIndex )

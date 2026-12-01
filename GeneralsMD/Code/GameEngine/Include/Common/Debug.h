@@ -230,6 +230,17 @@ DEBUG_EXTERN_C long DebugCutLogFile(FILE *file, const char *path, long headEnd, 
 DEBUG_EXTERN_C void ReleaseCrash(const char* reason);
 DEBUG_EXTERN_C void ReleaseCrashLocalized(const AsciiString& p, const AsciiString& m);
 
+/** Format current system memory load, available physical memory and available page file into buf
+	* using stack/caller storage only (zero heap allocation).  Returns characters written, or 0 if
+	* unavailable on this platform. */
+DEBUG_EXTERN_C int FormatSystemMemoryStatus(char* buf, int cap);
+
+/** An ErrorCode 0xdead0002 (ERROR_OUT_OF_MEMORY) escaped to a top-level catch: the machine ran out
+	* of commit.  Logs GlobalMemoryStatusEx (load, available physical, available page file), writes
+	* ReleaseCrashInfo.txt, shows a plain box explaining memory ran out (close other programs or grow
+	* the page file) when attended, and ends via _exit(1).  Never allocates from the engine allocator. */
+DEBUG_EXTERN_C void ReleaseCrashOutOfMemory(const char* where);
+
 /** The decorated name of the window whose draw function is running, NULL between draws; set by
 	* GameWindowManager::drawWindow and printed by ReleaseCrash.  A fault inside a gadget's draw names
 	* only the gadget's code, never which of a screen's lists it was (v4.3.x reports 4591 4627 4630). */

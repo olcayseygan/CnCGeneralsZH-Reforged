@@ -614,6 +614,10 @@ int main( int argc, char *argv[] )
 	}
 	catch (ErrorCode ec)
 	{
+		if (ec == ERROR_OUT_OF_MEMORY)
+		{
+			ReleaseCrashOutOfMemory("main");
+		}
 		char why[ 64 ];
 		snprintf( why, sizeof(why), "Uncaught ErrorCode 0x%08x in main", (UnsignedInt)ec );
 		RELEASE_CRASH((why));

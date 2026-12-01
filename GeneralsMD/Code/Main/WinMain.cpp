@@ -1757,6 +1757,10 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 	}
 	catch (ErrorCode ec)
 	{
+		if (ec == ERROR_OUT_OF_MEMORY)
+		{
+			ReleaseCrashOutOfMemory("WinMain");
+		}
 		char why[ 64 ];
 		snprintf( why, sizeof(why), "Uncaught ErrorCode 0x%08x in WinMain", (UnsignedInt)ec );
 		RELEASE_CRASH((why));

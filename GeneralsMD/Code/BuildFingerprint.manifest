@@ -5041,6 +5041,7 @@ Tests/test_observer_camera.inc
 Tests/test_observerhud.cpp
 Tests/test_online.cpp
 Tests/test_online_self.inc
+Tests/test_oom.cpp
 Tests/test_options_menu.inc
 Tests/test_partition_collide.inc
 Tests/test_pathfind_slicing.inc

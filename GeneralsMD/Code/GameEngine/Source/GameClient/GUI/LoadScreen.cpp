@@ -852,7 +852,13 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 		else
 			words = TheGameText->fetch( "GUI:TechRespawnOff" );
 		addFact( m_facts, TheGameText->fetch( "GUI:TechRespawn" ), words );
-		addFact( m_facts, TheGameText->fetch( "GUI:UnitLimit" ), TheGameText->fetch( game->getUnitLimit() ? "GUI:LoadRuleOn" : "GUI:LoadRuleOff" ) );
+		if( game->getUnitLimit() == UNIT_LIMIT_AUTO )
+			words = TheGameText->fetch( "GUI:UnitLimitAuto" );
+		else if( game->getUnitLimit() > 0 )
+			words.format( TheGameText->fetch( "GUI:UnitLimitFormat" ), game->getUnitLimit() );
+		else
+			words = TheGameText->fetch( "GUI:UnitLimitOff" );
+		addFact( m_facts, TheGameText->fetch( "GUI:UnitLimit" ), words );
 		if( game->getDayNight() )	// only when on, so every other match's list is as long as it was
 			addFact( m_facts, TheGameText->fetch( "GUI:DayNight" ), TheGameText->fetch( "GUI:LoadRuleOn" ) );
 		if( !game->getSupplyRegrow() )	// only when off, the default is the game everybody knows

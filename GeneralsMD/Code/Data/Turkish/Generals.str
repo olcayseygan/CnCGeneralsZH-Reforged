@@ -15615,6 +15615,14 @@ TOOLTIP:SkipCutscenes
 "Kampanya ve Generals' Challenge'da video oynamaz: brifing videosu, görev videosu, bitiş videosu yok."
 END
 
+GUI:DisableAIContent
+"AI İçerik Yok"
+END
+
+TOOLTIP:DisableAIContent
+"AI üretimi mod anonsörlerini susturur; yeni fraksiyon portreleri ve mod görselleri yerine klasik komuta merkezi portreleri ile çizimli amblemleri gösterir. Yükseltilmiş dokular açık kalır."
+END
+
 GUI:LegacySound
 "Eski Ses"
 END
@@ -16000,7 +16008,19 @@ GUI:UnitLimit
 END
 
 TOOLTIP:UnitLimit
-"840 birlik oyuncular arasında eşit paylaştırılır: iki oyuncuya 420'şer, sekiz oyuncuya 105'er düşer. Sahadaki birlikler de kuyrukta bekleyenler de sayılır, binalar sayılmaz. Maç sırasında kendi sayınız ve payınız sağ üst köşede görünür."
+"Her oyuncunun aynı anda sahip olabileceği birlik sayısını sınırlar: oyuncu başına 50, 100, 150 veya 200, ya da 840 birliği oyuncular arasında eşit paylaştıran Otomatik seçeneği. Sahadaki birlikler de kuyrukta bekleyenler de sayılır, binalar sayılmaz. Maç sırasında kendi sayınız ve sınırınız sağ üst köşede görünür."
+END
+
+GUI:UnitLimitOff
+"Sınır Yok"
+END
+
+GUI:UnitLimitAuto
+"Otomatik (840)"
+END
+
+GUI:UnitLimitFormat
+"%d / oyuncu"
 END
 
 GUI:IncomeSharing
@@ -22085,6 +22105,18 @@ GUI:LaneYourWave
 "Senin dalgan %s sonra"
 END
 
+GUI:LaneReadyTip
+"Sonraki dalgayı başlatmak için tıkla (%d/%d)"
+END
+
+GUI:LaneReadyWaiting
+"Hazır (%d/%d) - iptal etmek için tıkla"
+END
+
+GUI:LanePreFilledTip
+"%d piyade ile dolu (değiştirilemez)"
+END
+
 GUI:LaneYou
 "SEN"
 END
@@ -23859,6 +23891,10 @@ END
 
 OPTIONTIP:SkipCutscenes
 "Kampanya ve challenge videoları atlanır; brifing sesi yine çalar."
+END
+
+OPTIONTIP:DisableAIContent
+"Mod anonsörleri susturulur, fraksiyon portreleri klasik hale döner ve mod kartları çizimli amblemleri kullanır. Yükseltilmiş dokular açık kalır."
 END
 
 OPTIONTIP:LegacySound

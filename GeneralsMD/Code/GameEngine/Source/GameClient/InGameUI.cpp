@@ -4367,8 +4367,30 @@ static Int radarFrameTop( void )
 //-------------------------------------------------------------------------------------------------
 void InGameUI::chatMessage( Player *player, const UnicodeString &text )
 {
+	Bool isAdmin = FALSE;
+	if( TheGameInfo != NULL && player != NULL )
+	{
+		for( Int slot = 0; slot < MAX_SLOTS; ++slot )
+		{
+			AsciiString slotKey;
+			slotKey.format( "player%d", slot );
+			if( TheNameKeyGenerator->nameToKey( slotKey ) != player->getPlayerNameKey() )
+				continue;
+			const GameSlot *gameSlot = TheGameInfo->getConstSlot( slot );
+			if( gameSlot != NULL && gameSlot->isHuman() )
+			{
+				AsciiString nick;
+				nick.translate( gameSlot->getName() );
+				isAdmin = UIStyle::isAdminNick( nick );
+			}
+			break;
+		}
+	}
 	UnicodeString said;
-	said.format( u"[%ls] %ls", player->getPlayerDisplayName().str(), text.str() );
+	if( isAdmin )
+		said.format( u"[ADMIN] [%ls] %ls", player->getPlayerDisplayName().str(), text.str() );
+	else
+		said.format( u"[%ls] %ls", player->getPlayerDisplayName().str(), text.str() );
 	const Color color = player->getPlayerColor();
 	addClassicMessage( said, &color );
 }

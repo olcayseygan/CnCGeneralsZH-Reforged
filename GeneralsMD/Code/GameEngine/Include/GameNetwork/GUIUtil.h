@@ -91,10 +91,10 @@ Int SuperweaponRestrictionFromComboBox(GameWindow *comboBox);
 // board's facts box words the rule with it.
 const char *SuperweaponCaption(Int restriction);
 
-// The unit limit check box, which the host ticks and which travels in the options string as UL.
-// UpdateUnitLimitCheckBox puts the box on what the game says and greys it out for anyone who may not
-// touch it, and it only sets the box when the box is wrong.
-void UpdateUnitLimitCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit);
+// The unit limit dropdown, travelling in the options string as UL (0 off, 1 auto 840/players, or fixed cap).
+void PopulateUnitLimitComboBox(GameWindow *comboBox, GameInfo *myGame, Bool hostMayEdit);
+void UpdateUnitLimitComboBox(GameWindow *comboBox, GameInfo *myGame, Bool hostMayEdit);
+Int UnitLimitFromComboBox(GameWindow *comboBox);
 // The Pro Rules check box, the same thing for PR.
 void UpdateProRulesCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit);
 // The day and night box, the same thing for DN.

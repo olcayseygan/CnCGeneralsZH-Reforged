@@ -844,6 +844,14 @@ TOOLTIP:SkipCutscenes
 "No movies in the campaign and Generals' Challenge: no briefing movie, no mission movie, no ending movie."
 END
 
+GUI:DisableAIContent
+"No AI Content"
+END
+
+TOOLTIP:DisableAIContent
+"Mutes AI-generated mode announcers and replaces AI-generated faction portraits and game mode cards with classic art and drawn emblems. Upscaled textures stay on."
+END
+
 GUI:LegacySound
 "Legacy Sound"
 END
@@ -1548,7 +1556,19 @@ GUI:UnitLimit
 END
 
 TOOLTIP:UnitLimit
-"840 units shared out evenly between the players: two players get 420 each, eight get 105. Units standing and units waiting in a queue both count, buildings do not. Your own count and your share are in the top right corner during the match."
+"Cap how many units each player may field at once: 50, 100, 150 or 200 per player, or Auto to split 840 evenly between the players. Units standing and units waiting in a queue both count, buildings do not. Your own count and cap are in the top right corner during the match."
+END
+
+GUI:UnitLimitOff
+"No Limit"
+END
+
+GUI:UnitLimitAuto
+"Auto (840)"
+END
+
+GUI:UnitLimitFormat
+"%d / player"
 END
 
 GUI:IncomeSharing
@@ -7863,6 +7883,18 @@ GUI:LaneYourWave
 "Your wave in %s"
 END
 
+GUI:LaneReadyTip
+"Click to start next wave (%d/%d)"
+END
+
+GUI:LaneReadyWaiting
+"Ready (%d/%d) - click to cancel"
+END
+
+GUI:LanePreFilledTip
+"Pre-filled with %d infantry (cannot be edited)"
+END
+
 GUI:LaneYou
 "YOU"
 END
@@ -9676,6 +9708,10 @@ END
 
 OPTIONTIP:SkipCutscenes
 "Campaign and challenge movies are skipped; the briefing voice still plays."
+END
+
+OPTIONTIP:DisableAIContent
+"Mode announcers are muted, faction portraits fall back to Command Centers and mode cards use the drawn emblems. Upscaled textures stay on."
 END
 
 OPTIONTIP:LegacySound

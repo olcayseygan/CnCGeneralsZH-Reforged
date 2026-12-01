@@ -812,7 +812,8 @@ const Image *factionPortrait( const PlayerTemplate *army )
 	if( army == NULL )
 		return NULL;
 	const AsciiString side = army->getSide();
-	if( side == "America" || side == "China" || side == "GLA" || side == "Turkiye" )
+	if( ( TheGlobalData == NULL || !TheGlobalData->m_disableAIContent )
+		&& ( side == "America" || side == "China" || side == "GLA" || side == "Turkiye" ) )
 	{
 		AsciiString name;
 		name.format( "FactionPortrait%s", side.str() );
@@ -956,13 +957,16 @@ const Image *pingImage( Int ms )
 	return TheMappedImageCollection->findImageByName( ms < good ? "Ping03" : ( ms < bad ? "Ping02" : "Ping01" ) );
 }
 
+static DisplayString *cachedText( GameFont *font, const UnicodeString &text );
+
 /// a nick's badge icons in the site's order, from ReforgedBadges.ini; how many went into out
-static Int badgeImages( const AsciiString &nick, const Image *out[ 3 ] )
+static Int badgeImages( const OnlineBadges &b, const Image *out[ 4 ] )
 {
-	const OnlineBadges b = OnlineBadgesOf( nick );
 	Int n = 0;
 	if( b.count() == 0 || TheMappedImageCollection == NULL )
 		return 0;
+	if( b.admin && ( out[ n ] = TheMappedImageCollection->findImageByName( "ReforgedBadgeAdmin" ) ) != NULL )
+		n++;
 	if( b.supporter > 0 )
 	{
 		AsciiString name;
@@ -977,24 +981,73 @@ static Int badgeImages( const AsciiString &nick, const Image *out[ 3 ] )
 	return n;
 }
 
+static Int adminPillMetrics( Int size, DisplayString **labelOut, Int *textWOut, Int *textHOut, Int *pillHOut )
+{
+	GameFont *font = menuFont( MENU_TEXT_HINT, TRUE );
+	DisplayString *label = font != NULL && TheDisplayStringManager != NULL ? cachedText( font, UnicodeString( u"ADMIN" ) ) : NULL;
+	Int tw = 0, th = 0;
+	if( label != NULL )
+		label->getSize( &tw, &th );
+	const Int pad = max( 4, size / 3 );
+	const Int pillW = tw > 0 ? tw + pad * 2 : max( size * 2, 24 );
+	const Int pillH = max( size, th + 2 );
+	if( labelOut )
+		*labelOut = label;
+	if( textWOut )
+		*textWOut = tw;
+	if( textHOut )
+		*textHOut = th;
+	if( pillHOut )
+		*pillHOut = pillH;
+	return pillW;
+}
+
+Bool isAdminNick( const AsciiString &nick )
+{
+	return OnlineBadgesOf( nick ).admin;
+}
+
 Int badgesWidth( const AsciiString &nick, Int size, Int most )
 {
-	const Image *icons[ 3 ];
-	const Int n = min( most, badgeImages( nick, icons ) );
-	return n > 0 ? n * size + ( n - 1 ) * ( size / 5 ) : 0;
+	const OnlineBadges b = OnlineBadgesOf( nick );
+	const Image *icons[ 4 ];
+	const Int n = min( most, badgeImages( b, icons ) );
+	const Int iconsW = n > 0 ? n * size + ( n - 1 ) * ( size / 5 ) : 0;
+	if( !b.admin )
+		return iconsW;
+	const Int pillW = adminPillMetrics( size, NULL, NULL, NULL, NULL );
+	const Int gap = n > 0 ? max( 3, size / 4 ) : 0;
+	return pillW + gap + iconsW;
 }
 
 Int drawBadges( const AsciiString &nick, Int x, Int middle, Int size, Int most )
 {
-	const Image *icons[ 3 ];
-	const Int n = min( most, badgeImages( nick, icons ) );
+	const OnlineBadges b = OnlineBadgesOf( nick );
+	const Image *icons[ 4 ];
+	const Int n = min( most, badgeImages( b, icons ) );
+	Int cursor = x;
+	if( b.admin )
+	{
+		DisplayString *label = NULL;
+		Int tw = 0, th = 0, pillH = 0;
+		const Int pillW = adminPillMetrics( size, &label, &tw, &th, &pillH );
+		const Int py = middle - pillH / 2;
+		TheDisplay->drawFillRect( cursor, py, pillW, pillH, GameMakeColor( 118, 20, 18, 245 ) );
+		TheDisplay->drawOpenRect( cursor, py, pillW, pillH, 1.0f, GameMakeColor( 242, 194, 48, 255 ) );
+		if( label != NULL )
+			label->draw( cursor + ( pillW - tw ) / 2, middle - th / 2, GameMakeColor( 255, 224, 112, 255 ), GameMakeColor( 0, 0, 0, 200 ) );
+		cursor += pillW;
+		if( n > 0 )
+			cursor += max( 3, size / 4 );
+	}
 	const Int top = middle - size / 2;
 	for( Int i = 0; i < n; i++ )
 	{
-		const Int left = x + i * ( size + size / 5 );
+		const Int left = cursor + i * ( size + size / 5 );
 		TheDisplay->drawImage( icons[ i ], left, top, left + size, top + size );
 	}
-	return n > 0 ? n * size + ( n - 1 ) * ( size / 5 ) : 0;
+	const Int iconsW = n > 0 ? n * size + ( n - 1 ) * ( size / 5 ) : 0;
+	return ( cursor - x ) + iconsW;
 }
 
 /// the server's own words, which the site may write in UTF-8 (a city with an umlaut)

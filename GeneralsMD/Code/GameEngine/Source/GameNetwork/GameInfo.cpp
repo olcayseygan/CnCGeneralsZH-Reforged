@@ -657,7 +657,7 @@ void GameInfo::reset( void )
   m_superweaponRestriction = 0;
   m_startingCash = TheGlobalData->m_defaultStartingCash;
   m_peaceTime = 0;
-  m_unitLimit = FALSE;
+  m_unitLimit = 0;
   m_proRules = TRUE;
   m_incomeSharing = INCOME_SHARING_OFF;
   m_techRespawn = 0;
@@ -1084,9 +1084,9 @@ void GameInfo::setPeaceTime( Int minutes )
   m_peaceTime = minutes;
 }
 
-void GameInfo::setUnitLimit( Bool unitLimit )
+void GameInfo::setUnitLimit( Int unitLimit )
 {
-  m_unitLimit = unitLimit;
+  m_unitLimit = unitLimit > 0 ? unitLimit : 0;
 }
 
 void GameInfo::setProRules( Bool proRules )
@@ -1534,7 +1534,7 @@ static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiSt
 		game->getMapCRC(), game->getMapSize(), game->getSeed(), game->getCRCInterval(), game->getSuperweaponRestriction(),
 		game->getStartingCash().countMoney(), game->oldFactionsOnly() ? 'Y' : 'N' );
 	concatOptionUnlessZero(optionsString, "PT", game->getPeaceTime());
-	concatOptionUnlessZero(optionsString, "UL", game->getUnitLimit() ? 1 : 0);
+	concatOptionUnlessZero(optionsString, "UL", game->getUnitLimit());
 	concatOptionUnlessZero(optionsString, "PR", game->getProRules() ? 1 : 0);
 	concatOptionUnlessZero(optionsString, "IS", game->getIncomeSharing());
 	concatOptionUnlessZero(optionsString, "TR", game->getTechRespawn());
@@ -1734,7 +1734,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
   Money startingCash = TheGlobalData->m_defaultStartingCash;
   UnsignedShort restriction = 0; // Always the default
   Int peaceTime = 0; // absent from the string = off, so an older host is still joinable
-  Bool unitLimit = FALSE; // the same
+  Int unitLimit = 0; // the same
   Bool proRules = FALSE; // the same
   Int incomeSharing = INCOME_SHARING_OFF; // the same
   Int techRespawn = 0; // the same
@@ -1838,7 +1838,9 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
     }
     else if (key.compare("UL") == 0 )
     {
-      unitLimit = atoi(val.str()) != 0;
+      unitLimit = atoi(val.str());
+      if ( unitLimit < 0 )
+        unitLimit = 0;
     }
     else if (key.compare("PR") == 0 )
     {
@@ -2291,7 +2293,7 @@ void SkirmishGameInfo::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void SkirmishGameInfo::xfer( Xfer *xfer )
 {
-	const XferVersion currentVersion = 20;	// 20 m_aodLevel, 19 m_supplyRegrow, 18 m_directStrikeMixed; 5 adds m_peaceTime, 6 m_unitLimit, 7 m_proRules, 8 m_incomeSharing, 9 m_techRespawn, 10 m_supplyPileLimit, 11 each slot's AI personality, 12 each slot's handicap, 13 a 64-bit preorder mask, 14 each slot's AI rating, 15 that rating's "none" as AI_RATING_NONE instead of -1, 16 that rating on Elo, 17 m_dayNight
+	const XferVersion currentVersion = 21;	// 21 m_unitLimit as Int (0 off, 1 auto, >1 fixed cap), 20 m_aodLevel, 19 m_supplyRegrow, 18 m_directStrikeMixed; 5 adds m_peaceTime, 6 m_unitLimit, 7 m_proRules, 8 m_incomeSharing, 9 m_techRespawn, 10 m_supplyPileLimit, 11 each slot's AI personality, 12 each slot's handicap, 13 a 64-bit preorder mask, 14 each slot's AI rating, 15 that rating's "none" as AI_RATING_NONE instead of -1, 16 that rating on Elo, 17 m_dayNight
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -2448,13 +2450,20 @@ void SkirmishGameInfo::xfer( Xfer *xfer )
     m_peaceTime = 0;
   }
 
-  if ( version >= 6 )
+  if ( version >= 21 )
   {
-    xfer->xferBool( &m_unitLimit );
+    xfer->xferInt( &m_unitLimit );
+  }
+  else if ( version >= 6 )
+  {
+    Bool legacyUnitLimit = ( m_unitLimit != 0 );
+    xfer->xferBool( &legacyUnitLimit );
+    if ( xfer->getXferMode() == XFER_LOAD )
+      m_unitLimit = legacyUnitLimit ? 1 : 0;
   }
   else if ( xfer->getXferMode() == XFER_LOAD )
   {
-    m_unitLimit = FALSE;
+    m_unitLimit = 0;
   }
 
   if ( version >= 7 )

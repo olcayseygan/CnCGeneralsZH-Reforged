@@ -221,6 +221,9 @@ PILE = ("LabelSupplyPileLimit", "ComboBoxSupplyPileLimit")
 TECH = ("LabelTechRespawn", "ComboBoxTechRespawn")
 SUPERWEAPONS = ("LabelSuperweapons", "ComboBoxSuperweapons")
 INCOME = ("LabelIncomeSharing", "ComboBoxIncomeSharing")
+UNIT_LIMIT = ("LabelUnitLimit", "ComboBoxUnitLimit")
+UNIT_LIMIT_TEXT, UNIT_LIMIT_TOOLTIP = "GUI:UnitLimit", "TOOLTIP:UnitLimit"
+RETIRED_UNIT_LIMIT_BOX = "CheckBoxUnitLimit"
 # The day and night cycle's box (DN in the options string) in all three rooms, cloned from the unit
 # limit box so it wears that box's art, and put after it.
 DAY_NIGHT = ("CheckBoxDayNight", "GUI:DayNight", "TOOLTIP:DayNight")
@@ -244,9 +247,9 @@ DS_MIXED = ("CheckBoxDirectStrikeMixed", "GUI:DirectStrikeMixed", "TOOLTIP:Direc
 # filled with the AI ladder's seven names and shown, placed and acted on by the code in an AOD room (GUIUtil.cpp).
 AOD_LEVEL = ("LabelAodLevel", "ComboBoxAodLevel")
 AOD_LEVEL_TEXT, AOD_LEVEL_TOOLTIP = "GUI:AodLevelLabel", "TOOLTIP:AodLevel"
-SKIRMISH_GRID = [[GAME_SPEED_DROPDOWN], [CASH, PILE], [TECH, SUPERWEAPONS], [INCOME, "CheckBoxUnitLimit"],
+SKIRMISH_GRID = [[GAME_SPEED_DROPDOWN], [CASH, PILE], [TECH, SUPERWEAPONS], [INCOME, UNIT_LIMIT],
                  [DAY_NIGHT[0], SUPPLY_REGROW[0]]]
-LAN_GRID = [[GAME_SPEED_DROPDOWN, CASH], [PEACE, PILE], [TECH, SUPERWEAPONS], [INCOME, "CheckBoxUnitLimit"],
+LAN_GRID = [[GAME_SPEED_DROPDOWN, CASH], [PEACE, PILE], [TECH, SUPERWEAPONS], [INCOME, UNIT_LIMIT],
             [DAY_NIGHT[0], "CheckBoxProRules", SUPPLY_REGROW[0]]]
 GAMESPY_GRID = LAN_GRID + [["CheckBoxUseStats", "CheckBoxLimitArmies"]]
 
@@ -330,6 +333,19 @@ def add_direct_strike_rules(layout, menu):
     if layout.find(DS_MIXED[0]) is None:
         add_check_box(layout, menu, DS_MIXED, after=DAY_NIGHT[0])
         hide(need(layout, DS_MIXED[0]))
+
+
+def add_combo_row(layout, menu, names, text, tooltip):
+    """A visible label and combo cloned from the game speed row, once."""
+    for name, template in zip(names, GAME_SPEED_DROPDOWN):
+        control = layout.find(name)
+        if control is None:
+            source = need(layout, template)
+            control = clone(source, "%s.wnd:%s" % (menu, name))
+            if name.startswith("Label"):
+                control.put_prop("TEXT", '"%s"' % text)
+            layout.root.parent_of(source).children.append(control)
+        control.put_prop("TOOLTIPTEXT", '"%s"' % tooltip)
 
 
 def add_hidden_combo_row(layout, menu, names, text, tooltip):
@@ -805,8 +821,10 @@ def build(layout, menu):
     remove(layout, (TABS if "chat" not in spec else ("TabInfo",))
            + (RETIRED_PERSONA_HEADING, RETIRED_TURBO_BOX, RETIRED_HIDDEN_MAP_BOX))
     add_game_speed_row(layout, menu)
+    add_combo_row(layout, menu, UNIT_LIMIT, UNIT_LIMIT_TEXT, UNIT_LIMIT_TOOLTIP)
     add_check_box(layout, menu, DAY_NIGHT)
     add_check_box(layout, menu, SUPPLY_REGROW, after=DAY_NIGHT[0])
+    remove(layout, (RETIRED_UNIT_LIMIT_BOX,))
     add_direct_strike_rules(layout, menu)
     add_hidden_combo_row(layout, menu, AOD_LEVEL, AOD_LEVEL_TEXT, AOD_LEVEL_TOOLTIP)
     container = need(layout, spec["container"])
@@ -888,6 +906,8 @@ def selfcheck():
             problems.append("%s.wnd still has %s; turbo is gone" % (menu, RETIRED_TURBO_BOX))
         if layout.find(RETIRED_HIDDEN_MAP_BOX) is not None:
             problems.append("%s.wnd still has %s; no room offers Hidden Map" % (menu, RETIRED_HIDDEN_MAP_BOX))
+        if layout.find(RETIRED_UNIT_LIMIT_BOX) is not None:
+            problems.append("%s.wnd still has %s; the unit limit combo replaced it" % (menu, RETIRED_UNIT_LIMIT_BOX))
         stale = [short(node) or "(unnamed)" for node in layout.root.walk() if tuple(node.rect[4:]) != WIDE]
         if stale:
             problems.append("%s.wnd: %d windows not authored at 1920x1080, %s first"

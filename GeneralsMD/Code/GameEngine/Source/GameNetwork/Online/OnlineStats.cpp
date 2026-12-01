@@ -338,7 +338,9 @@ OnlineBadges OnlineParseBadges( const AsciiString &badges )
 	while (rest.nextToken( &token, " " ))
 	{
 		const char *t = token.str();
-		if (t[ 0 ] == 's' && t[ 1 ] >= '1' && t[ 1 ] <= '6' && t[ 2 ] == 0)
+		if (token == "a")
+			out.admin = TRUE;
+		else if (t[ 0 ] == 's' && t[ 1 ] >= '1' && t[ 1 ] <= '6' && t[ 2 ] == 0)
 			out.supporter = t[ 1 ] - '0';
 		else if (token == "h")
 			out.hunter = TRUE;

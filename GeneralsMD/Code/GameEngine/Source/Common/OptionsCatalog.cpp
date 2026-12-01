@@ -102,6 +102,7 @@ OPTION_BOOL_ACCESSORS( m_muteInBackground )
 OPTION_BOOL_ACCESSORS( m_incomeSound )
 OPTION_BOOL_ACCESSORS( m_skipIntro )
 OPTION_BOOL_ACCESSORS( m_skipCutscenes )
+OPTION_BOOL_ACCESSORS( m_disableAIContent )
 // The missions' game speed, in percent of retail; Options.ini and the combo hold the index.  The
 // catalog loads before there is a game.  It is the game time a tick advances, fixed when a mission
 // starts, so the menu's Accept during a mission takes effect from the next one.
@@ -505,6 +506,14 @@ const OptionDef TheOptionCatalog[] =
 	{ "SkipCutscenes",						OPT_WND( "CheckSkipCutscenes" ), "GUI:SkipCutscenes",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_skipCutscenes, set_m_skipCutscenes },
+
+	// Turn off AI-generated mode announcers (Apocalypse and Direct Strike), AI-generated plain-side
+	// general portraits (falling back to each side's Command Center) and the painted game-mode cards
+	// (falling back to the drawn emblems).  Upscaled textures stay on.  Client only, live.  Off by
+	// default.  On Options > Interface.
+	{ "DisableAIContent",					OPT_WND( "CheckDisableAIContent" ), "GUI:DisableAIContent",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_m_disableAIContent, set_m_disableAIContent },
 
 	// Pixels the pointer may travel with a button held before the press stops being a click and
 	// starts a selection box, a camera drag or a formation line.  Mouse.ini says 25, which is the

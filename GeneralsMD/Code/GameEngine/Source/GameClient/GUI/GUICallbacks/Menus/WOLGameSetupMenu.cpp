@@ -39,6 +39,7 @@
 #include "Common/GameState.h"
 #include "GameClient/GameText.h"
 #include "Common/MultiplayerSettings.h"
+#include "Common/Player.h"
 #include "Common/PlayerTemplate.h"
 #include "Common/RandomMapGenerator.h"
 #include "Common/CustomMatchPreferences.h"
@@ -237,7 +238,7 @@ static NameKeyType comboBoxSuperweaponsID = NAMEKEY_INVALID;
 static NameKeyType comboBoxStartingCashID = NAMEKEY_INVALID;
 static NameKeyType comboBoxPeaceTimeID = NAMEKEY_INVALID;
 static NameKeyType checkBoxLimitArmiesID = NAMEKEY_INVALID;
-static NameKeyType checkBoxUnitLimitID = NAMEKEY_INVALID;
+static NameKeyType comboBoxUnitLimitID = NAMEKEY_INVALID;
 static NameKeyType checkBoxProRulesID = NAMEKEY_INVALID;
 static NameKeyType checkBoxDayNightID = NAMEKEY_INVALID;
 static NameKeyType checkBoxSupplyRegrowID = NAMEKEY_INVALID;
@@ -261,7 +262,7 @@ static GameWindow *comboBoxSuperweapons = NULL;
 static GameWindow *comboBoxStartingCash = NULL;
 static GameWindow *comboBoxPeaceTime = NULL;
 static GameWindow *checkBoxLimitArmies = NULL;
-static GameWindow *checkBoxUnitLimit = NULL;
+static GameWindow *comboBoxUnitLimit = NULL;
 static GameWindow *checkBoxProRules = NULL;
 static GameWindow *checkBoxDayNight = NULL;
 static GameWindow *checkBoxSupplyRegrow = NULL;
@@ -401,7 +402,7 @@ static void savePlayerInfo( void )
           pref.setSuperweaponRestriction( TheGameSpyGame->getSuperweaponRestriction() );
           pref.setStartingCash( TheGameSpyGame->getStartingCash() );
           pref.setInt( "PeaceTime", TheGameSpyGame->getPeaceTime() );
-          pref.setInt( "UnitLimit", TheGameSpyGame->getUnitLimit() ? 1 : 0 );
+          pref.setInt( "UnitLimit", TheGameSpyGame->getUnitLimit() );
           pref.setInt( "ProRules", TheGameSpyGame->getProRules() ? 1 : 0 );
           pref.setInt( "DayNight", TheGameSpyGame->getDayNight() ? 1 : 0 );
           pref.setInt( "SupplyRegrow", TheGameSpyGame->getSupplyRegrow() ? 1 : 0 );
@@ -1057,11 +1058,13 @@ static void handleUnitLimitSelection()
 {
   GameInfo *myGame = TheGameSpyInfo->getCurrentStagingRoom();
 
-  // setting the box from the host's options clicks it too; only a real change is worth a new options string
-  if (myGame == NULL || checkBoxUnitLimit == NULL || myGame->getUnitLimit() == GadgetCheckBoxIsChecked( checkBoxUnitLimit ))
+  if (myGame == NULL || comboBoxUnitLimit == NULL)
+    return;
+  const Int limit = UnitLimitFromComboBox( comboBoxUnitLimit );
+  if (myGame->getUnitLimit() == limit)
     return;
 
-  myGame->setUnitLimit( GadgetCheckBoxIsChecked( checkBoxUnitLimit ) );
+  myGame->setUnitLimit( limit );
   myGame->resetAccepted();
 
   if (myGame->amIHost())
@@ -1455,8 +1458,8 @@ void WOLDisplayGameOptions( void )
   // this out of the same recursion the two above are guarding against
   if ( comboBoxPeaceTime )
     UpdatePeaceTimeComboBox( comboBoxPeaceTime, theGame, peaceTimeIsTheHostsToPick() );
-  if ( checkBoxUnitLimit )
-    UpdateUnitLimitCheckBox( checkBoxUnitLimit, theGame, superweaponIsTheHostsToPick() );
+  if ( comboBoxUnitLimit )
+    UpdateUnitLimitComboBox( comboBoxUnitLimit, theGame, superweaponIsTheHostsToPick() );
   if ( checkBoxProRules )
     UpdateProRulesCheckBox( checkBoxProRules, theGame, superweaponIsTheHostsToPick() );
   if ( checkBoxDayNight )
@@ -1601,7 +1604,7 @@ void InitWOLGameGadgets( void )
   comboBoxStartingCashID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:ComboBoxStartingCash"));
   comboBoxPeaceTimeID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:ComboBoxPeaceTime"));
   checkBoxLimitArmiesID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxLimitArmies"));
-  checkBoxUnitLimitID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxUnitLimit"));
+  comboBoxUnitLimitID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:ComboBoxUnitLimit"));
   checkBoxProRulesID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxProRules"));
   checkBoxDayNightID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxDayNight"));
   checkBoxSupplyRegrowID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxSupplyRegrow"));
@@ -1640,10 +1643,10 @@ void InitWOLGameGadgets( void )
   if ( comboBoxPeaceTime )
     PopulatePeaceTimeComboBox( comboBoxPeaceTime, TheGameSpyGame, peaceTimeIsTheHostsToPick() );
   // the fork's own control, on the same terms as the superweapon rule: the host's, and never in a stats game
-  checkBoxUnitLimit = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, checkBoxUnitLimitID );
-  DEBUG_ASSERTCRASH(checkBoxUnitLimit, ("Could not find the GameSpyGameOptionsMenu.wnd:CheckBoxUnitLimit" ));
-  if ( checkBoxUnitLimit )
-    UpdateUnitLimitCheckBox( checkBoxUnitLimit, TheGameSpyGame, superweaponIsTheHostsToPick() );
+  comboBoxUnitLimit = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, comboBoxUnitLimitID );
+  DEBUG_ASSERTCRASH(comboBoxUnitLimit, ("Could not find the GameSpyGameOptionsMenu.wnd:ComboBoxUnitLimit" ));
+  if ( comboBoxUnitLimit )
+    PopulateUnitLimitComboBox( comboBoxUnitLimit, TheGameSpyGame, superweaponIsTheHostsToPick() );
   checkBoxProRules = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, checkBoxProRulesID );
   DEBUG_ASSERTCRASH(checkBoxProRules, ("Could not find the GameSpyGameOptionsMenu.wnd:CheckBoxProRules" ));
   if ( checkBoxProRules )
@@ -1839,7 +1842,7 @@ void DeinitWOLGameGadgets( void )
   comboBoxSuperweapons = NULL;
   comboBoxStartingCash = NULL;
   comboBoxPeaceTime = NULL;
-  checkBoxUnitLimit = NULL;
+  comboBoxUnitLimit = NULL;
   checkBoxProRules = NULL;
   checkBoxDayNight = NULL;
   checkBoxSupplyRegrow = NULL;
@@ -1940,7 +1943,7 @@ static void onlineStagingScript( void )
 		if (s_optionStep == 0)
 		{
 			const struct { const char *name; GameWindow *box; } boxes[] = {
-				{ "prorules", checkBoxProRules }, { "unitlimit", checkBoxUnitLimit },
+				{ "prorules", checkBoxProRules },
 				{ "daynight", checkBoxDayNight } };
 			for (Int i = 0; i < (Int)ARRAY_SIZE(boxes); ++i)
 			{
@@ -1954,6 +1957,19 @@ static void onlineStagingScript( void )
 					TheWindowManager->winSendSystemMsg( parentWOLGameSetup, GBM_SELECTED, (WindowMsgData)box, box->winGetWindowId() );
 				}
 				DEBUG_LOG(("ONLINE OPTION %s live=%d on=%d\n", boxes[i].name, (Int)live, (Int)GadgetCheckBoxIsChecked( box )));
+			}
+			if (const char *ul = strstr( wanted, "unitlimit" ))
+			{
+				const Int parsed = atoi( ul + 9 );
+				const Int target = parsed > 0 ? parsed : UNIT_LIMIT_AUTO;
+				const Bool live = comboBoxUnitLimit && comboBoxUnitLimit->winGetEnabled() && !comboBoxUnitLimit->winIsHidden();
+				for (Int i = 0; live && i < GadgetComboBoxGetLength( comboBoxUnitLimit ); ++i)
+					if ((Int)(intptr_t)GadgetComboBoxGetItemData( comboBoxUnitLimit, i ) == target)
+					{
+						GadgetComboBoxSetSelectedPos( comboBoxUnitLimit, i, TRUE );
+						handleUnitLimitSelection();
+					}
+				DEBUG_LOG(("ONLINE OPTION unitlimit live=%d on=%d\n", (Int)live, game->getUnitLimit()));
 			}
 			// speed<percent>, speed200 say: the game speed box's entry for that percent, as a pick would
 			if (const char *speed = strstr( wanted, "speed" ))
@@ -2125,7 +2141,7 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 		game->setStartingCash( isUsingStats? TheMultiplayerSettings->getDefaultStartingMoney() : customPref.getStartingCash() );
 		game->setSuperweaponRestriction( isUsingStats? 0 : customPref.getSuperweaponRestriction() );
 		game->setPeaceTime( isUsingStats? 0 : customPref.getInt( "PeaceTime", 0 ) );
-		game->setUnitLimit( !isUsingStats && customPref.getInt( "UnitLimit", 0 ) != 0 );
+		game->setUnitLimit( isUsingStats ? 0 : customPref.getInt( "UnitLimit", 0 ) );
 		// a recorded stats game is the ranked one, so it plays the tournament list
 		game->setProRules( isUsingStats || customPref.getInt( "ProRules", 1 ) != 0 );
 		/* No room offers Hidden Map since 2026-11-25.  The host forces it off here, where the room is built, because
@@ -3510,6 +3526,10 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
         {
           handleSupplyPileLimitSelection();
         }
+        else if ( controlID == comboBoxUnitLimitID )
+        {
+          handleUnitLimitSelection();
+        }
         else if ( controlID == comboBoxGameSpeedID )
         {
           handleGameSpeedSelection();
@@ -3598,12 +3618,6 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
 				static NameKeyType buttonCommunicatorID = NAMEKEY("GameSpyGameOptionsMenu.wnd:ButtonCommunicator");
-
-				if ( controlID == checkBoxUnitLimitID )
-				{
-					handleUnitLimitSelection();
-					break;
-				}
 
 				if ( controlID == checkBoxProRulesID )
 				{

@@ -25,7 +25,7 @@ INI_PATH = os.path.join(HERE, "..", "Data", "INI", "MappedImages", "HandCreated"
 CELL = 32
 SS = 4
 BIG = CELL * SS
-NAMES = ["ReforgedBadgeSupporter%d" % grade for grade in range(1, 7)] + ["ReforgedBadgeHunter", "ReforgedBadgeThanks"]
+NAMES = ["ReforgedBadgeSupporter%d" % grade for grade in range(1, 7)] + ["ReforgedBadgeHunter", "ReforgedBadgeThanks", "ReforgedBadgeAdmin"]
 
 OUTLINE = "#0c1220"
 # body top, body bottom, rim, mark: kit.css .supporter--N
@@ -182,23 +182,41 @@ def thanks():
     return c
 
 
+def admin():
+    """High-command crimson-and-gold shield with crowned five-point star for site admins."""
+    c = Image.new("RGBA", (BIG, BIG), (0, 0, 0, 0))
+    inner = framed(c, SHIELD, GOLD, gradient("#da2c26", "#7c1210"), rim_px=7)
+    lay(c, "#8a6510", Image.composite(inner, Image.new("L", (BIG, BIG), 0), Image.eval(grow(inner, -3), lambda v: 255 - v)))
+    crown = [(9.5, 8.2), (12.0, 6.2), (16.0, 7.8), (20.0, 6.2), (22.5, 8.2), (21.5, 9.8), (10.5, 9.8)]
+    outlined_marks(c, [star(16, 15.8, 7.4), crown], "#ffe070", OUTLINE)
+    return c
+
+
 def cells():
-    return [supporter(g) for g in range(1, 7)] + [hunter(), thanks()]
+    return [supporter(g) for g in range(1, 7)] + [hunter(), thanks(), admin()]
 
 
 def shrink(img, size):
     return img.convert("RGBa").resize((size, size), Image.BOX).convert("RGBA")
 
 
+def texture_width():
+    need = CELL * len(NAMES)
+    w = CELL
+    while w < need:
+        w *= 2
+    return w
+
+
 def texture():
-    tex = Image.new("RGBA", (CELL * len(NAMES), CELL), (0, 0, 0, 0))
+    tex = Image.new("RGBA", (texture_width(), CELL), (0, 0, 0, 0))
     for i, cell in enumerate(cells()):
         tex.paste(shrink(cell, CELL), (i * CELL, 0))
     return tex
 
 
 def ini_text(width):
-    blocks = ["""; The zerohour.gg player badges drawn beside a nick: six supporter grades, Bug Hunter, Special Thanks.
+    blocks = ["""; The zerohour.gg player badges drawn beside a nick: six supporter grades, Bug Hunter, Special Thanks, Admin.
 ; Written by Tools/badge_icons.py with Art/Textures/ReforgedBadges.tga; do not edit by hand.  Mapped
 ; images are not in the multiplayer INI checksum.
 """]
@@ -231,7 +249,7 @@ def contact_sheet(tex, path):
 
 
 def check(tex):
-    assert tex.size == (CELL * len(NAMES), CELL)
+    assert tex.size == (texture_width(), CELL)
     for i in range(len(NAMES)):
         a = tex.crop((i * CELL, 0, (i + 1) * CELL, CELL)).getchannel("A")
         assert a.getpixel((0, 0)) == 0 and a.getpixel((16, 16)) == 255, NAMES[i]

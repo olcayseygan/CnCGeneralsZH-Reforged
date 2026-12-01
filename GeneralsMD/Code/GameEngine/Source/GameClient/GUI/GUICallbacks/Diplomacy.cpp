@@ -57,6 +57,7 @@
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/Keyboard.h"
+#include "GameClient/UIStyle.h"
 #include "GameLogic/ApocalypseDirector.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/DirectStrikeDirector.h"
@@ -963,7 +964,19 @@ void PopulateInGameDiplomacyPopup( void )
 			if (staticTextPlayer[rowNum])
 			{
 				staticTextPlayer[rowNum]->winSetEnabledTextColors( playerColor, backColor );
-				GadgetStaticTextSetText(staticTextPlayer[rowNum], slot->getName());
+				UnicodeString shown = slot->getName();
+				if (slot->isHuman())
+				{
+					AsciiString nick;
+					nick.translate( shown );
+					if (UIStyle::isAdminNick( nick ))
+					{
+						UnicodeString tagged;
+						tagged.format( u"[ADMIN] %ls", shown.str() );
+						shown = tagged;
+					}
+				}
+				GadgetStaticTextSetText(staticTextPlayer[rowNum], shown);
 			}
 			if (staticTextSide[rowNum])
 			{

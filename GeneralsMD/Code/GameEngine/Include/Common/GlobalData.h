@@ -678,6 +678,7 @@ public:
 	Bool m_allowExitOutOfMovies;			///< flag to allow exit out of movies only after the Intro has played
 	Bool m_skipIntro;									///< "SkipIntro" in Options.ini: start at the main menu, no EA logo, no sizzle (GameEngine::init, client only)
 	Bool m_skipCutscenes;							///< "SkipCutscenes" in Options.ini: no mission briefing movie, campaign end movie or script full-screen movie; client only
+	Bool m_disableAIContent;						///< "DisableAIContent" in Options.ini: mute AI-generated mode announcers and fall back to classic faction portraits and drawn mode emblems; client only
 
 	Bool m_loadScreenRender;						///< flag to disallow rendering of almost everything during a loadscreen
 

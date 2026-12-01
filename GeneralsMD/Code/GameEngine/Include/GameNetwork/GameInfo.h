@@ -319,10 +319,10 @@ public:
   inline Int getPeaceTime( void ) const;
   void setPeaceTime( Int minutes );
 
-  // The lobby's unit limit: UNIT_LIMIT_TOTAL units shared out evenly between the players.  Off is
-  // the retail game.  UnitLimitPerPlayer in Player.h turns the player count into each one's share.
-  inline Bool getUnitLimit( void ) const;
-  void setUnitLimit( Bool unitLimit );
+  // The lobby's unit limit: 0 is off (retail game), 1 (UNIT_LIMIT_AUTO) shares UNIT_LIMIT_TOTAL
+  // evenly between players, and any value > 1 is a fixed per-player cap (50, 100, 150, 200).
+  inline Int getUnitLimit( void ) const;
+  void setUnitLimit( Int unitLimit );
 
   // The lobby's Pro Rules check box (PRO-RULES.md, the list ProRulesBanThing and its neighbours in
   // Player.h hold).  On is the default for a lobby this build made; a host too old to send it is off.
@@ -411,7 +411,7 @@ protected:
   UnsignedShort m_superweaponRestriction;
   Bool m_oldFactionsOnly; // Only USA, China, GLA -- not USA Air Force General, GLA Toxic General, et al
   Int m_peaceTime; // minutes of enforced peace at the start of the match, 0 = off
-  Bool m_unitLimit; // the lobby's unit limit is on
+  Int m_unitLimit; // 0 off, 1 auto (840 / players), or fixed per-player cap
   Bool m_proRules; // the lobby's Pro Rules are on
   Int m_incomeSharing; // an IncomeSharing, INCOME_SHARING_OFF = the retail game
   Int m_techRespawn; // minutes before a destroyed tech building comes back, 0 = never
@@ -450,7 +450,7 @@ void        GameInfo::setOldFactionsOnly( Bool oldFactionsOnly ) { m_oldFactions
 	 read it here, so none of them has to remember.  The host's pick is kept, not cleared - take the
 	 bot back out and it is still there. */
 Int         GameInfo::getPeaceTime( void ) const            { return hasAIPlayers() ? 0 : m_peaceTime; }
-Bool        GameInfo::getUnitLimit( void ) const            { return m_unitLimit; }
+Int         GameInfo::getUnitLimit( void ) const            { return m_unitLimit; }
 Bool        GameInfo::getProRules( void ) const             { return m_proRules; }
 Int         GameInfo::getIncomeSharing( void ) const        { return m_incomeSharing; }
 Int         GameInfo::getTechRespawn( void ) const          { return m_techRespawn; }

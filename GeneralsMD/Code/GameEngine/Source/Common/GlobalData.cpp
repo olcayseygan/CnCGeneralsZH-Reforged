@@ -1238,6 +1238,7 @@ GlobalData::GlobalData()
 	m_allowExitOutOfMovies = FALSE;
 	m_skipIntro = FALSE;
 	m_skipCutscenes = FALSE;
+	m_disableAIContent = FALSE;
 	m_loadScreenRender = FALSE;
   m_musicVolumeFactor = 0.5f;
  	m_SFXVolumeFactor = 0.5f;

@@ -394,7 +394,7 @@ void LANAPI::OnGameStart( void )
     {
     	pref["Map"] = AsciiStringToQuotedPrintable(m_currentGame->getMap());
       pref.setSuperweaponRestriction( m_currentGame->getSuperweaponRestriction() );
-      pref.setInt( "UnitLimit", m_currentGame->getUnitLimit() ? 1 : 0 );
+      pref.setInt( "UnitLimit", m_currentGame->getUnitLimit() );
       pref.setInt( "ProRules", m_currentGame->getProRules() ? 1 : 0 );
       pref.setInt( "DayNight", m_currentGame->getDayNight() ? 1 : 0 );
       pref.setInt( "SupplyRegrow", m_currentGame->getSupplyRegrow() ? 1 : 0 );

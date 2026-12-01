@@ -8,6 +8,30 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Admin tag in the game
+
+Admins now show a crimson-gold ADMIN tag and command shield beside their name in the online lobby, game rooms, player cards, chat, observer HUD, diplomacy panel and score screens. The tag stays visible even when a player hides their other profile badges on zerohour.gg. It is display only and does not affect replays, saves or matches.
+
+## Apocalypse nights without transition stutters
+
+Day and night transitions in Apocalypse used to hitch as terrain light rebuilt and every building flipped its night state on the same frame. Terrain lighting during dusk, night and dawn now runs on the same smooth GPU tint path as the normal day and night cycle, building night models load ahead of time, and building lights stagger gradually across dusk and dawn. Earlier saves still load; replays of earlier Apocalypse matches no longer play.
+
+## Direct Strike balance and quality of life
+
+Clicking the wave countdown clock now votes to start the next wave right away; once every seated human player is ready, the countdown drops to zero and the next wave goes out. China's cash-hacking Hackers now walk forward into the space between their Fortress and Watch Tower before deploying their laptops, so the other side can push in and kill them. USA's Advanced Training upgrade is gone from the Direct Strike shop because units do not gain combat experience in this mode. Dragon Tanks and Toxin Tractors now release their spray lock after a short burst instead of stalling on empty ground, Toxin Tractors use Contaminate Area in waves, and computer opponents avoid stacking too much of their budget into a single unit type. Hovering a Troop Crawler on your plot now shows a chip with its pre-filled infantry count and explains that its passengers cannot be edited. Earlier saves still load; replays of earlier Direct Strike matches no longer play.
+
+## Selectable unit limit
+
+The Unit Limit rule in Skirmish, LAN and Online rooms is now a selectable limit instead of a single checkbox: No Limit, 50, 100, 150 or 200 units per player, or Auto to split 840 evenly between players. Earlier saves and replays keep working, with the old checked setting reading as Auto.
+
+## Option to turn off AI-generated content
+
+A new No AI Content toggle under Options > Interface mutes the Apocalypse, Direct Strike and Art of Defense announcers and falls back to classic faction portraits and drawn mode emblems while leaving upscaled game textures on. It is local to your machine, so replays, saves and online matches are unaffected.
+
+## Arrow-key navigation in the map picker
+
+Up, Down, Left, Right, Page Up, Page Down, Home, End and Enter now navigate and pick maps again in the map picker across Skirmish, LAN and Online rooms.
+
 ## Direct Strike plays on your own command bar
 
 Direct Strike used to throw the command bar away for a hand of cards along the bottom and a row of chips across the top of the screen. Now you play it on your side's own bar, the America, China or GLA one you know from every other match, with its right box gone because there is nothing to select. The radar shows the island with both teams' plots, fortresses, towers, the waves as dots and your camera; above the map it shows how much health each fortress and tower has left, and under it what each army on the plots is worth beside the middle's +25% in the colour of whoever holds it. The build grid holds every card your general sells: tier I and the hero on top, the next tiers after it, and the next locked tier as one grey card with its price that buys it when clicked; when the cards outnumber the grid's fourteen cells, as the GLA's do from tier II on, its last cell turns the page. The command tabs carry the wave number and the clock to the next wave, the money window your cash and what the next wave pays you, and the power bar is the front: your push in blue from the left, theirs in red from the right, meeting where the fighting is. The buttons beside the grid open the upgrades and the abilities, buy the next income level and arm the satellite scan; the ones on the right are the menu, the chat, and whose wave goes next on each side. The top of the screen is clear of everything. Watching a match keeps the old top strip.
@@ -20,15 +44,15 @@ Your team's half of a Direct Strike island, from your end up to the middle line,
 
 A Direct Strike island is built for the players actually in the match. A 1v1 used to sit between two columns of three build plots, two of them empty and gridded at each end for players who were never coming. Now every seat that is filled gets its plot and no other does: one a side in a 1v1, two in a 2v2, and an uneven room gets its own count at each end, two plots against one in a 2v1. A short column stands centred on the lane, and the island round it shrinks to fit, so a 1v1 plays on a slimmer island in the same sea with woods where the empty plots used to be. The lane, the fortresses, the towers and where the waves come out are the same in every size. The room makes the island again from the same seed whenever someone sits down, leaves or changes seat, so it is always the right one when the match starts. Generated maps of every kind have a new version number with this, so replays of earlier matches on generated maps, Direct Strike or not, no longer play.
 
+## Turkiye in pictures of its own
+
+Every picture Turkiye shows is its own now. Its powers, the promotion window's rank tree, the Operations Center's battle plans and a handful of upgrades used to borrow the other sides': the Tayfun missile showed China's mushroom cloud, the Kargu swarm America's Hellfire drone, and Gokbey Landing and Ally Aid the same Chinese parachute, five buttons of one picture. Each has its own now: the Tayfun lifting off its launch truck, a swarm of four-rotor drones at dusk, one, two or three Gokbey helicopters as the landing grows, cargo planes dropping vehicles for Ally Aid. The units were redrawn as the real Altay, Firtina, Sakarya, Kirpi, Cobra, Korkut, Koral, Bayraktar TB2, Akinci, Kizilelma, Gokbey and Kargu, the soldiers in plain olive uniforms like their models, and every building stands in a setting of its own the way EA's do, the power plant against a sunset and the Operations Center at night. The talent cards carry a picture each beside the name, bright while you can take it and dimmed once it is locked or lost to the other card of its row.
+
 ## Apocalypse and Direct Strike have a voice
 
 Apocalypse has an announcer of its own, a gruff survivor who tells you what the night is about to do: build fast at the start, the sun going down at dusk, the dead coming at nightfall, a Blood Moon rising instead of a plain dusk when it is one, movement at the gate when a wave gathers, something huge coming at the peak of a Blood Moon night and then the Colossus, the Wyrm or the Plague King by name when it walks in, dawn when you made it, a word when an ally falls and the last word when your own base does. Two or three takes a moment, picked at random, so the same line does not come back every night. One line plays at a time: a new one waits for the last to finish, one that waited too long is dropped, and the gate's line comes at most once a minute. It is sound only, on your machine, so replays and online matches play exactly as before.
 
 Direct Strike's announcer is a loud Australian caster. He opens the match, calls the wave on the first tick and every fourth after it (every 45 seconds would be noise), tells your team when it takes the middle and the other team when it loses it, says so when your income or your tech goes up, when your hero walks out, when a tower falls on either side, when your waves hit the enemy fortress (at most once in 45 seconds) and when the other team has left the arena. Your own fortress under attack, the win and the loss stay EVA's, so he never says them twice.
-
-## Turkiye in pictures of its own
-
-Every picture Turkiye shows is its own now. Its powers, the promotion window's rank tree, the Operations Center's battle plans and a handful of upgrades used to borrow the other sides': the Tayfun missile showed China's mushroom cloud, the Kargu swarm America's Hellfire drone, and Gokbey Landing and Ally Aid the same Chinese parachute, five buttons of one picture. Each has its own now: the Tayfun lifting off its launch truck, a swarm of four-rotor drones at dusk, one, two or three Gokbey helicopters as the landing grows, cargo planes dropping vehicles for Ally Aid. The units were redrawn as the real Altay, Firtina, Sakarya, Kirpi, Cobra, Korkut, Koral, Bayraktar TB2, Akinci, Kizilelma, Gokbey and Kargu, the soldiers in plain olive uniforms like their models, and every building stands in a setting of its own the way EA's do, the power plant against a sunset and the Operations Center at night. The talent cards carry a picture each beside the name, bright while you can take it and dimmed once it is locked or lost to the other card of its row.
 
 ## The dead burn away instead of sinking
 

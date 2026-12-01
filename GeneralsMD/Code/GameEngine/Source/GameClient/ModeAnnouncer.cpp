@@ -140,6 +140,11 @@ void ModeAnnouncer_watchSeats( const char *fallen, const char *allyFallen )
 //-------------------------------------------------------------------------------------------------
 void ModeAnnouncer_update( void )
 {
+	if( TheGlobalData != NULL && TheGlobalData->m_disableAIContent )
+	{
+		theQueue.clear();
+		return;
+	}
 	if( theQueue.empty() || TheAudio == NULL || TheGameLogic == NULL )
 		return;
 	if( thePlaying != 0 && TheAudio->isCurrentlyPlaying( thePlaying ) )

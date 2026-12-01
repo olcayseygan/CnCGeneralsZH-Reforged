@@ -248,16 +248,17 @@ struct OnlinePlayerInfo
 	OnlinePlayerInfo();
 };
 
-/* The badges a player shows on zerohour.gg, read from the server's "s3 h t": a supporter grade 1-6 (0 for
+/* The badges a player shows on zerohour.gg, read from the server's "a s3 h t": admin, a supporter grade 1-6 (0 for
 	 none), Bug Hunter, Special Thanks.  Client drawing only: never in game logic, a replay or the CRC.  A token
 	 this build does not know is skipped. */
 struct OnlineBadges
 {
+	Bool admin;
 	Int supporter;
 	Bool hunter;
 	Bool thanks;
-	Int count( void ) const { return ( supporter > 0 ? 1 : 0 ) + ( hunter ? 1 : 0 ) + ( thanks ? 1 : 0 ); }
-	OnlineBadges() : supporter( 0 ), hunter( FALSE ), thanks( FALSE ) {}
+	Int count( void ) const { return ( admin ? 1 : 0 ) + ( supporter > 0 ? 1 : 0 ) + ( hunter ? 1 : 0 ) + ( thanks ? 1 : 0 ); }
+	OnlineBadges() : admin( FALSE ), supporter( 0 ), hunter( FALSE ), thanks( FALSE ) {}
 };
 OnlineBadges OnlineParseBadges( const AsciiString &badges );
 OnlineBadges OnlineBadgesOf( const AsciiString &nick );		///< the nick's card's badges, none while offline or unheard

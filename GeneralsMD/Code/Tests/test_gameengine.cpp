@@ -2973,6 +2973,15 @@ TEST(unit_limit_shares_840_between_the_players)
 	/* a lobby with nobody left in it is not a division by zero */
 	CHECK_EQ( UnitLimitPerPlayer( 0 ), 840 );
 	CHECK_EQ( UnitLimitPerPlayer( 1 ), 840 );
+
+	/* selectable setting: 0 is unlimited, 1 (Auto) splits 840, >1 is a fixed per-player cap */
+	CHECK_EQ( UnitLimitCapForSetting( UNIT_LIMIT_OFF, 4 ), 0 );
+	CHECK_EQ( UnitLimitCapForSetting( UNIT_LIMIT_AUTO, 2 ), 420 );
+	CHECK_EQ( UnitLimitCapForSetting( UNIT_LIMIT_AUTO, 8 ), 105 );
+	CHECK_EQ( UnitLimitCapForSetting( 50, 2 ), 50 );
+	CHECK_EQ( UnitLimitCapForSetting( 100, 8 ), 100 );
+	CHECK_EQ( UnitLimitCapForSetting( 150, 4 ), 150 );
+	CHECK_EQ( UnitLimitCapForSetting( 200, 2 ), 200 );
 }
 
 /* Player.cpp: a build is refused when it and its payload would go past the share, not when the
@@ -14323,6 +14332,19 @@ TEST(direct_strike_bot_plan_follows_the_rating_and_looks_for_room_from_the_middl
 	for( Int i = 0; i < 11; ++i )
 		seen |= 1 << cols[ i ];
 	CHECK_EQ( seen, ( 1 << 11 ) - 1 );
+}
+
+TEST(direct_strike_bot_duplicate_penalty_prevents_single_unit_spam)
+{
+	// No penalty while the plot has fewer than 3 units or a template is at/under 25% of plot value
+	CHECK_NEAR( DirectStrikeBot_duplicatePenalty( 1600, 1600, 2 ), 0.0f, 1e-6f );
+	CHECK_NEAR( DirectStrikeBot_duplicatePenalty( 600, 2400, 3 ), 0.0f, 1e-6f );
+	CHECK_NEAR( DirectStrikeBot_duplicatePenalty( 800, 4000, 5 ), 0.0f, 1e-6f );
+	// At 3+ units and past 25% share, stacking one template incurs a growing penalty
+	const Real halfShare = DirectStrikeBot_duplicatePenalty( 2400, 4800, 6 );
+	const Real allShare = DirectStrikeBot_duplicatePenalty( 4800, 4800, 6 );
+	CHECK( halfShare > 0.1f );
+	CHECK( allShare > halfShare );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -30018,7 +30040,7 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 			seat->setHandicap( 10 );
 		}
 		full.setSuperweaponRestriction( 2 );
-		full.setUnitLimit( TRUE );
+		full.setUnitLimit( 200 );
 		full.setProRules( TRUE );
 		full.setIncomeSharing( INCOME_SHARING_COUNT - 1 );
 		full.setTechRespawn( 10 );
@@ -30030,8 +30052,22 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 		const AsciiString longest = GameInfoOptionsString( &full, mapPath, 0 );
 		CHECK( strstr( longest.str(), "DN=1;" ) != NULL );
 		CHECK( strstr( longest.str(), "RG=0;" ) != NULL );
+		CHECK( strstr( longest.str(), "UL=200;" ) != NULL );
 		CHECK( longest.getLength() < m_lanMaxOptionsLength );
 		CHECK( longest.getLength() < 4096 );
+		GameInfo parsedFull;
+		CHECK( ParseAsciiStringToGameInfo( &parsedFull, longest ) );
+		CHECK_EQ( parsedFull.getUnitLimit(), 200 );
+		full.setUnitLimit( UNIT_LIMIT_AUTO );
+		const AsciiString autoUL = GameInfoOptionsString( &full, mapPath, 0 );
+		CHECK( strstr( autoUL.str(), "UL=1;" ) != NULL );
+		CHECK( ParseAsciiStringToGameInfo( &parsedFull, autoUL ) );
+		CHECK_EQ( parsedFull.getUnitLimit(), (Int)UNIT_LIMIT_AUTO );
+		full.setUnitLimit( 50 );
+		const AsciiString fiftyUL = GameInfoOptionsString( &full, mapPath, 0 );
+		CHECK( strstr( fiftyUL.str(), "UL=50;" ) != NULL );
+		CHECK( ParseAsciiStringToGameInfo( &parsedFull, fiftyUL ) );
+		CHECK_EQ( parsedFull.getUnitLimit(), 50 );
 	}
 	CHECK_STR( GameInfoOptionsString( &host, mapPath, 0 ).str(), picked.str() );
 
@@ -33279,6 +33315,41 @@ TEST(apocalypse_waves_build_to_a_peak_with_a_theme)
 	}
 }
 
+//-------------------------------------------------------------------------------------------------
+/** Apocalypse's NIGHT flags stagger across dusk and dawn by ObjectID so they never flip every
+	  drawable on one frame, and custom light palettes take DayNight_applyCustomLight without
+	  triggering full terrain rebuilds on a fine ground. */
+TEST(apocalypse_lights_stagger_across_dusk_and_dawn)
+{
+	const UnsignedInt s = (UnsignedInt)LOGICFRAMES_PER_GAME_SECOND;
+	// day is off everywhere, night is on everywhere
+	for( UnsignedInt id = 1; id <= 32; ++id )
+	{
+		CHECK( !Apocalypse_lightsOn( APOCALYPSE_DAY, 0, (ObjectID)id, DAYNIGHT_LIGHT_BUILDING ) );
+		CHECK( !Apocalypse_lightsOn( APOCALYPSE_DAY, APOCALYPSE_DAY_SECONDS * s, (ObjectID)id, DAYNIGHT_LIGHT_BUILDING ) );
+		CHECK( Apocalypse_lightsOn( APOCALYPSE_NIGHT, 0, (ObjectID)id, DAYNIGHT_LIGHT_BUILDING ) );
+		CHECK( Apocalypse_lightsOn( APOCALYPSE_NIGHT, APOCALYPSE_NIGHT_SECONDS * s, (ObjectID)id, DAYNIGHT_LIGHT_BUILDING ) );
+		// dusk: off at start, on by end
+		CHECK( !Apocalypse_lightsOn( APOCALYPSE_DUSK, 0, (ObjectID)id, DAYNIGHT_LIGHT_BUILDING ) );
+		CHECK( Apocalypse_lightsOn( APOCALYPSE_DUSK, APOCALYPSE_DUSK_SECONDS * s, (ObjectID)id, DAYNIGHT_LIGHT_BUILDING ) );
+		// dawn: on at start, off by end
+		CHECK( Apocalypse_lightsOn( APOCALYPSE_DAWN, 0, (ObjectID)id, DAYNIGHT_LIGHT_BUILDING ) );
+		CHECK( !Apocalypse_lightsOn( APOCALYPSE_DAWN, APOCALYPSE_DAWN_SECONDS * s, (ObjectID)id, DAYNIGHT_LIGHT_BUILDING ) );
+	}
+
+	// mid-window: buildings spread across frames rather than flipping together
+	Int onMidDusk = 0, onMidDawn = 0;
+	for( UnsignedInt id = 1; id <= 64; ++id )
+	{
+		if( Apocalypse_lightsOn( APOCALYPSE_DUSK, ( APOCALYPSE_DUSK_SECONDS / 2 + 10 ) * s, (ObjectID)id, DAYNIGHT_LIGHT_BUILDING ) )
+			++onMidDusk;
+		if( Apocalypse_lightsOn( APOCALYPSE_DAWN, ( APOCALYPSE_DAWN_SECONDS / 4 + 10 ) * s, (ObjectID)id, DAYNIGHT_LIGHT_BUILDING ) )
+			++onMidDawn;
+	}
+	CHECK( onMidDusk > 0 && onMidDusk < 64 );
+	CHECK( onMidDawn > 0 && onMidDawn < 64 );
+}
+
 #include "GameLogic/AodDirector.h"
 
 //-------------------------------------------------------------------------------------------------
@@ -34659,4 +34730,46 @@ TEST(skirmish_start_spots_keep_each_team_in_its_own_corner)
 		for ( Int i = 0; i < 12; ++i )
 			CHECK_EQ( ffa[ i ], i );
 	}
+}
+
+#include "GameNetwork/Online/OnlineQueues.h"
+
+TEST(online_badges_parse_admin_token)
+{
+	const OnlineBadges empty = OnlineParseBadges( AsciiString::TheEmptyString );
+	CHECK( !empty.admin );
+	CHECK_EQ( empty.count(), 0 );
+
+	const OnlineBadges adminOnly = OnlineParseBadges( AsciiString( "a" ) );
+	CHECK( adminOnly.admin );
+	CHECK_EQ( adminOnly.supporter, 0 );
+	CHECK( !adminOnly.hunter );
+	CHECK( !adminOnly.thanks );
+	CHECK_EQ( adminOnly.count(), 1 );
+
+	const OnlineBadges full = OnlineParseBadges( AsciiString( "a s6 h t unknown" ) );
+	CHECK( full.admin );
+	CHECK_EQ( full.supporter, 6 );
+	CHECK( full.hunter );
+	CHECK( full.thanks );
+	CHECK_EQ( full.count(), 4 );
+}
+
+#include "GameClient/MapPicker.h"
+
+TEST(map_picker_arrow_key_navigation)
+{
+	// 10 items in a 4-column grid: rows [0..3], [4..7], [8..9]
+	CHECK_EQ( MapPickerMoveSelection( -1, 10, 4, 0, 1 ), 0 );
+	CHECK_EQ( MapPickerMoveSelection( 0, 0, 4, 0, 1 ), -1 );
+	CHECK_EQ( MapPickerMoveSelection( 0, 10, 4, 0, 1 ), 1 );
+	CHECK_EQ( MapPickerMoveSelection( 0, 10, 4, 0, -1 ), 0 );
+	CHECK_EQ( MapPickerMoveSelection( 3, 10, 4, 0, 1 ), 4 );
+	CHECK_EQ( MapPickerMoveSelection( 9, 10, 4, 0, 1 ), 9 );
+	CHECK_EQ( MapPickerMoveSelection( 1, 10, 4, 1, 0 ), 5 );
+	CHECK_EQ( MapPickerMoveSelection( 1, 10, 4, -1, 0 ), 1 );
+	// Down from col 3 of row 1 (index 7) onto a 2-item last row lands on the last item (index 9)
+	CHECK_EQ( MapPickerMoveSelection( 7, 10, 4, 1, 0 ), 9 );
+	CHECK_EQ( MapPickerMoveSelection( 9, 10, 4, 1, 0 ), 9 );
+	CHECK_EQ( MapPickerMoveSelection( 9, 10, 4, -1, 0 ), 5 );
 }

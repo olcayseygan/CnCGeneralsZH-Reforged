@@ -54,6 +54,7 @@
 #include "GameLogic/GameLogic.h" // SUPERWEAPON_RESTRICT_COUNT
 #include "GameLogic/AI.h" // AIPersonality, for the personality column
 #include "GameNetwork/GameInfo.h"
+#include "Common/Player.h"
 #include "Common/PlayerTemplate.h"
 #include "GameClient/MessageBox.h"
 #include "GameNetwork/LANAPICallbacks.h" // for acceptTrueColor, etc
@@ -610,13 +611,58 @@ const char *SuperweaponCaption(Int restriction)
   return theSuperweaponCaptions[0];
 }
 
-void UpdateUnitLimitCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit)
-{
-  checkBox->winEnable( hostMayEdit );
+static const Int theUnitLimitChoices[] = { UNIT_LIMIT_OFF, 50, 100, 150, 200, UNIT_LIMIT_AUTO };
 
-  const Bool unitLimit = myGame->getUnitLimit();
-  if ( GadgetCheckBoxIsChecked( checkBox ) != unitLimit )
-    GadgetCheckBoxSetChecked( checkBox, unitLimit );
+void PopulateUnitLimitComboBox(GameWindow *comboBox, GameInfo *myGame, Bool hostMayEdit)
+{
+  GadgetComboBoxReset(comboBox);
+
+  Color color = comboBox->winGetEnabled() ? comboBox->winGetEnabledTextColor() : comboBox->winGetDisabledTextColor();
+  for ( Int i = 0; i < (Int)(sizeof(theUnitLimitChoices)/sizeof(theUnitLimitChoices[0])); i++ )
+  {
+    UnicodeString text;
+    if ( theUnitLimitChoices[i] == UNIT_LIMIT_OFF )
+      text = TheGameText->fetch( "GUI:UnitLimitOff" );
+    else if ( theUnitLimitChoices[i] == UNIT_LIMIT_AUTO )
+      text = TheGameText->fetch( "GUI:UnitLimitAuto" );
+    else
+      text.format( TheGameText->fetch( "GUI:UnitLimitFormat" ), theUnitLimitChoices[i] );
+
+    Int newIndex = GadgetComboBoxAddEntry(comboBox, text, color);
+    GadgetComboBoxSetItemData(comboBox, newIndex, (void *)(intptr_t)theUnitLimitChoices[i]);
+  }
+
+  UpdateUnitLimitComboBox(comboBox, myGame, hostMayEdit);
+}
+
+void UpdateUnitLimitComboBox(GameWindow *comboBox, GameInfo *myGame, Bool hostMayEdit)
+{
+  comboBox->winEnable( hostMayEdit );
+
+  const Int unitLimit = myGame->getUnitLimit();
+  Int itemCount = GadgetComboBoxGetLength(comboBox);
+  for ( Int index = 0; index < itemCount; index++ )
+  {
+    if ( (Int)(intptr_t)GadgetComboBoxGetItemData(comboBox, index) == unitLimit )
+    {
+      Int selected = -1;
+      GadgetComboBoxGetSelectedPos( comboBox, &selected );
+      if ( selected != index )
+        GadgetComboBoxSetSelectedPos(comboBox, index, TRUE);
+      return;
+    }
+  }
+
+  GadgetComboBoxSetSelectedPos(comboBox, 0, TRUE);
+}
+
+Int UnitLimitFromComboBox(GameWindow *comboBox)
+{
+  Int selIndex = -1;
+  GadgetComboBoxGetSelectedPos(comboBox, &selIndex);
+  if ( selIndex < 0 )
+    return UNIT_LIMIT_OFF;
+  return (Int)(intptr_t)GadgetComboBoxGetItemData(comboBox, selIndex);
 }
 
 void UpdateProRulesCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit)
@@ -2043,7 +2089,7 @@ Bool FitDirectStrikeRoom(GameInfo *game)
 		}
 	}
 
-	if (game->getUnitLimit()) { game->setUnitLimit(FALSE); changed = TRUE; }
+	if (game->getUnitLimit() != 0) { game->setUnitLimit(0); changed = TRUE; }
 	if (game->getPeaceTime() != 0) { game->setPeaceTime(0); changed = TRUE; }
 	if (game->getIncomeSharing() != INCOME_SHARING_OFF) { game->setIncomeSharing(INCOME_SHARING_OFF); changed = TRUE; }
 	if (game->getTechRespawn() != 0) { game->setTechRespawn(0); changed = TRUE; }
@@ -2153,7 +2199,7 @@ Bool FitAodRoom(GameInfo *game, Int seats)
 	if (game->getPeaceTime() != 0) { game->setPeaceTime(0); changed = TRUE; }
 	if (game->getSupplyPileLimit() != 0) { game->setSupplyPileLimit(0); changed = TRUE; }
 	if (game->getTechRespawn() != 0) { game->setTechRespawn(0); changed = TRUE; }
-	if (game->getUnitLimit()) { game->setUnitLimit(FALSE); changed = TRUE; }
+	if (game->getUnitLimit() != 0) { game->setUnitLimit(0); changed = TRUE; }
 	if (game->getProRules()) { game->setProRules(FALSE); changed = TRUE; }
 	if (game->getDayNight()) { game->setDayNight(FALSE); changed = TRUE; }
 	if (!game->getSupplyRegrow()) { game->setSupplyRegrow(TRUE); changed = TRUE; }
@@ -2200,7 +2246,7 @@ Bool FitApocalypseRoom(GameInfo *game, Int seats)
 		}
 	}
 	// every seat holds out together (the director allies them), so the rules that set players apart go
-	if (game->getUnitLimit()) { game->setUnitLimit(FALSE); changed = TRUE; }
+	if (game->getUnitLimit() != 0) { game->setUnitLimit(0); changed = TRUE; }
 	if (game->getPeaceTime() != 0) { game->setPeaceTime(0); changed = TRUE; }
 	if (game->getTechRespawn() != 0) { game->setTechRespawn(0); changed = TRUE; }
 	if (game->getSupplyPileLimit() != 0) { game->setSupplyPileLimit(0); changed = TRUE; }
@@ -2584,7 +2630,8 @@ namespace
 		if (hot)
 			TheDisplay->drawFillRect(box.lo.x, box.lo.y, w, h, GameMakeColor(255, 255, 255, 14));
 		const DirectStrikeHudBox picture = { box.lo.x + px(PICKER_INSET), box.lo.y + px(PICKER_INSET), w - 2 * px(PICKER_INSET), px(PICKER_PICTURE_H) };
-		if (const Image *painting = TheMappedImageCollection ? TheMappedImageCollection->findImageByName(card->picture) : NULL)
+		const Bool allowArt = TheGlobalData == NULL || !TheGlobalData->m_disableAIContent;
+		if (const Image *painting = allowArt && TheMappedImageCollection ? TheMappedImageCollection->findImageByName(card->picture) : NULL)
 			UIStyle::coverImage(painting, picture.x, picture.y, picture.w, picture.h);
 		else
 			drawModeEmblem(card->mode, picture);
@@ -3127,7 +3174,7 @@ namespace
 			theRoomPresets->winHide(TRUE);
 		static const char *const pinned[] = { "StartingCashLabel", "ComboBoxStartingCash", "LabelSuperweapons", "ComboBoxSuperweapons",
 			"LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit",
-			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "CheckBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight",
+			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight",
 			"CheckBoxSupplyRegrow" };
 		for (Int i = 0; theRoomLayout != NULL && i < (Int)ARRAY_SIZE(pinned); ++i)
 			roomPark(roomWindow(theRoomLayout, pinned[i]));
@@ -3867,7 +3914,7 @@ namespace
 			theRoomPresets->winHide(TRUE);
 		static const char *const off[] = { "StartingCashLabel", "ComboBoxStartingCash", "LabelSuperweapons", "ComboBoxSuperweapons",
 			"LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit",
-			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "CheckBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight",
+			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight",
 			"CheckBoxSupplyRegrow", "CheckBoxUseStats", "CheckBoxLimitArmies" };
 		for (Int i = 0; i < (Int)ARRAY_SIZE(off); ++i)
 			roomPark(roomWindow(theRoomLayout, off[i]));
@@ -4402,7 +4449,7 @@ namespace
 		if (theRoomLayout == NULL)
 			return;
 		static const char *const pinned[] = { "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit", "ComboBoxSupplyPileLimit",
-			"LabelTechRespawn", "ComboBoxTechRespawn", "CheckBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight", "CheckBoxSupplyRegrow", "TabLobbySettings", "TabChat" };
+			"LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight", "CheckBoxSupplyRegrow", "TabLobbySettings", "TabChat" };
 		for (Int i = 0; i < (Int)ARRAY_SIZE(pinned); ++i)
 			roomPark(roomWindow(theRoomLayout, pinned[i]));
 		roomPark(theRoomSelectMap);

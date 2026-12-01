@@ -1551,8 +1551,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
     {
       m_superweaponRestriction = TheGameInfo->getSuperweaponRestriction();
       m_peaceTimeEndFrame = TheGameInfo->getPeaceTime() * 60 * LOGICFRAMES_PER_GAME_SECOND;
-      m_unitCap = TheGameInfo->getUnitLimit()
-                  ? (UnsignedInt)UnitLimitPerPlayer( TheGameInfo->getNumNonObserverPlayers() ) : 0;
+      m_unitCap = (UnsignedInt)UnitLimitCapForSetting( TheGameInfo->getUnitLimit(), TheGameInfo->getNumNonObserverPlayers() );
       m_incomeSharing = TheGameInfo->getIncomeSharing();
       m_techRespawnDelay = TheGameInfo->getTechRespawn() * 60 * LOGICFRAMES_PER_GAME_SECOND;
       m_supplyPileLimit = TheGameInfo->getSupplyPileLimit();

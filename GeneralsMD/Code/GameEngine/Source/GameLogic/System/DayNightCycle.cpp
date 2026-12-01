@@ -515,6 +515,8 @@ static Real theNoonBearing = 0.0f;			///< degrees, the base light 0's bearing to
 static Int theKeptHour = -1;					///< the map hour whose tables the base was kept for; -1 none
 static DayNightStep theAppliedStep;		///< the step the tables carry,
 static Bool theAppliedFine = FALSE;		///< for this kind of ground,
+static Int theAppliedPaletteTag = 0;		///< caller tag (e.g. plain vs Blood Moon)
+static Bool theAppliedSunMoves = FALSE;	///< whether the active palette moves the sky and clouds
 static Bool theStepApplied = FALSE;		///< once one has been applied since the keep
 static Bool theNightLook = FALSE;
 static Real theAmbientDelta[ 3 ] = { 0.0f, 0.0f, 0.0f };
@@ -589,6 +591,8 @@ static void keepMapLight( const DayNightPalette &palette )
 	theKeptHour = hour;
 	theBaseHour = from;
 	theStepApplied = FALSE;
+	theAppliedPaletteTag = 0;
+	theAppliedSunMoves = palette.sunMoves;
 	theNightLook = hour == TIME_OF_DAY_NIGHT;	// what the water shows now
 	theLookStep = theNightLook ? LOOK_STEPS : 0;
 	theStencilStep = STENCIL_STEPS;
@@ -661,7 +665,7 @@ void DayNight_stepLight( const DayNightPalette &palette, const DayNightStep &ste
 }
 
 //-------------------------------------------------------------------------------------------------
-void DayNight_applyMapLight( const DayNightPalette &palette, UnsignedInt frame )
+static void applyMapLightImpl( const DayNightPalette &palette, Real rawAmount, const DayNightSky &skyIn, UnsignedInt frame, Int paletteTag )
 {
 	if( TheWritableGlobalData == NULL )
 		return;
@@ -670,24 +674,27 @@ void DayNight_applyMapLight( const DayNightPalette &palette, UnsignedInt frame )
 
 	// the step this frame makes on this ground; nothing to do until one of its parts moves
 	const Bool fine = !TheGlobalData->m_headless && TheGameClient != NULL && TheGameClient->isGroundLitEveryFrame();
-	DayNightSky sky;
-	DayNight_sky( frame, theNoonBearing, sky );
+	DayNightSky sky = skyIn;
 	if( !palette.sunMoves )
 	{
 		sky.bearing = theNoonBearing;
+		sky.elevation = (Real)DAYNIGHT_SUN_PEAK_DEGREES;
 		sky.shadow = 1.0f;
 		sky.moon = FALSE;
+		sky.look = 0.0f;
 	}
 	DayNightStep step;
-	DayNight_step( DayNight_lightLevel( DayNight_amount( frame ) ), sky, fine, step );
+	DayNight_step( DayNight_lightLevel( rawAmount ), sky, fine, step );
 	/* The night look (cloud shadow and water) and the stencil shadows' fade move on steps of their own,
-		 none of which relights anything, so they ease where the light's step would show. */
-	const Int lookStep = roundToInt( sky.look * (Real)LOOK_STEPS );
-	const Int stencilStep = roundToInt( sky.shadow * (Real)STENCIL_STEPS );
-	const Bool lightMoved = !( theStepApplied && theAppliedFine == fine && sameStep( step, theAppliedStep ) );
+		 none of which relights anything, so they ease where the light's step would show.  Palettes with
+		 a fixed sun (Apocalypse) leave the clouds, water and stencil alpha untouched. */
+	const Int lookStep = palette.sunMoves ? roundToInt( sky.look * (Real)LOOK_STEPS ) : theLookStep;
+	const Int stencilStep = palette.sunMoves ? roundToInt( sky.shadow * (Real)STENCIL_STEPS ) : theStencilStep;
+	const Bool lightMoved = !( theStepApplied && theAppliedFine == fine && theAppliedPaletteTag == paletteTag
+		&& sameStep( step, theAppliedStep ) );
 	if( !lightMoved && lookStep == theLookStep && stencilStep == theStencilStep )
 		return;
-	if( !TheGlobalData->m_headless && TheGameClient != NULL )
+	if( palette.sunMoves && !TheGlobalData->m_headless && TheGameClient != NULL )
 	{
 		if( lookStep != theLookStep )
 			TheGameClient->setNightLook( (Real)lookStep / (Real)LOOK_STEPS );
@@ -705,7 +712,7 @@ void DayNight_applyMapLight( const DayNightPalette &palette, UnsignedInt frame )
 	const Bool wholeGround = !theStepApplied || theAppliedFine != fine;
 	// on a fine ground the trees and bibs, which bake all of the light, follow the coarse steps only
 	DayNightStep coarse;
-	DayNight_step( DayNight_lightLevel( DayNight_amount( frame ) ), sky, FALSE, coarse );
+	DayNight_step( DayNight_lightLevel( rawAmount ), sky, FALSE, coarse );
 	// and, so they never keep a stale bake for long (the noon held a 32.5 degree one), once the light
 	// has moved and TREE_REFILL_FRAMES have passed since their last refill
 	const Bool treesToo = wholeGround || !sameStep( coarse, theCoarseStep )
@@ -715,6 +722,8 @@ void DayNight_applyMapLight( const DayNightPalette &palette, UnsignedInt frame )
 	theCoarseStep = coarse;
 	theAppliedStep = step;
 	theAppliedFine = fine;
+	theAppliedPaletteTag = paletteTag;
+	theAppliedSunMoves = palette.sunMoves;
 	theStepApplied = TRUE;
 
 	// everything below is the step's, never the frame's, so a step draws the same whenever it lands
@@ -797,6 +806,30 @@ void DayNight_applyMapLight( const DayNightPalette &palette, UnsignedInt frame )
 }
 
 //-------------------------------------------------------------------------------------------------
+void DayNight_applyMapLight( const DayNightPalette &palette, UnsignedInt frame )
+{
+	if( TheWritableGlobalData == NULL )
+		return;
+	if( theKeptHour != TheGlobalData->m_timeOfDay )		// a new map, or a script changed the hour
+		keepMapLight( palette );
+	DayNightSky sky;
+	DayNight_sky( frame, theNoonBearing, sky );
+	applyMapLightImpl( palette, DayNight_amount( frame ), sky, frame, 0 );
+}
+
+//-------------------------------------------------------------------------------------------------
+void DayNight_applyCustomLight( const DayNightPalette &palette, Real amount, UnsignedInt frame, Int paletteTag )
+{
+	DayNightSky sky;
+	sky.bearing = theNoonBearing;
+	sky.elevation = (Real)DAYNIGHT_SUN_PEAK_DEGREES;
+	sky.shadow = 1.0f;
+	sky.moon = FALSE;
+	sky.look = 0.0f;
+	applyMapLightImpl( palette, clamp01( amount ), sky, frame, paletteTag );
+}
+
+//-------------------------------------------------------------------------------------------------
 void DayNight_resetPicture( void )
 {
 	LogicThread::callAfterTick( []()
@@ -825,6 +858,8 @@ void DayNight_resetPicture( void )
 		theKeptHour = -1;
 		theMapLightTaken = FALSE;
 		theStepApplied = FALSE;
+		theAppliedPaletteTag = 0;
+		theAppliedSunMoves = FALSE;
 		theNightLook = FALSE;
 		theAmbientDelta[ 0 ] = theAmbientDelta[ 1 ] = theAmbientDelta[ 2 ] = 0.0f;
 	} );
@@ -841,7 +876,7 @@ Real DayNight_lightAmount( void )
 Real DayNight_infantryLightScale( const Real scales[ TIME_OF_DAY_COUNT ] )
 {
 	const Int hour = TheGlobalData != NULL ? TheGlobalData->m_timeOfDay : TIME_OF_DAY_AFTERNOON;
-	if( theKeptHour < 0 || !theStepApplied )
+	if( theKeptHour < 0 || !theStepApplied || !theAppliedSunMoves )
 		return scales[ hour ];
 	// the base hour's scale by day, the map's night scale by the light on screen
 	const Real day = scales[ theBaseHour ], night = scales[ TIME_OF_DAY_NIGHT ];
@@ -885,8 +920,8 @@ Bool DayNight_nightLookFor( Bool mapNight )
 	/* Under the cycle the cloud pass stays on all night with its texture faded to white
 		 (CloudMapTerrainTextureClass::setStrength): dropping the pass put the ground and the roads on
 		 other pipelines, built on the spot (181 ms), and changed the picture in one frame.  The map's
-		 own rule, no clouds on a night map, holds with the cycle off. */
-	if( theKeptHour >= 0 || DayNight_isOn() )
+		 own rule, no clouds on a night map, holds with the cycle off (including Apocalypse). */
+	if( DayNight_isOn() || ( theKeptHour >= 0 && theAppliedSunMoves ) )
 		return FALSE;
 	return mapNight;
 }

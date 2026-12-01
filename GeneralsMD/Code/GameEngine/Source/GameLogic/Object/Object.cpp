@@ -3545,7 +3545,9 @@ void Object::friend_bindToDrawable( Drawable *draw )
 				// the map's hour, or under the day and night cycle this object's lights at this frame
 				// (DayNight_update turns them later); a function of the match's settings, the ObjectID and
 				// the frame, since the logic reads bones from this state
-				const Bool night = DayNight_isOn() ? DayNight_objectLightsOn(this, TheGameLogic->getFrame()) : DayNight_mapNightCondition();
+				const Bool night = DayNight_isOn() ? DayNight_objectLightsOn(this, TheGameLogic->getFrame())
+					: (TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) ? TheApocalypseDirector->lightsOnFor(this, TheGameLogic->getFrame())
+					: DayNight_mapNightCondition();
 				set.set(MODELCONDITION_NIGHT, night ? 1 : 0);
 			}
 

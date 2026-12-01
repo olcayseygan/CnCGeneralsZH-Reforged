@@ -55,6 +55,7 @@
 #include "GameClient/Shadow.h"
 #include "GameClient/TankSkin.h"
 #include "GameNetwork/GameInfo.h"
+#include "GameLogic/ApocalypseDirector.h"
 #include "GameLogic/DayNightCycle.h"
 #include "GameLogic/GameLogic.h"		// for real-time frame
 #include "GameLogic/GhostObject.h"
@@ -1963,9 +1964,9 @@ void W3DModelDraw::buildRenderObjects( Bool madeInTick )
 		else if (loadingMap)
 			getW3DModelDrawModuleData()->validateStuffForTimeAndWeather(getDrawable(),
 												TheGlobalData->m_timeOfDay == TIME_OF_DAY_NIGHT, TRUE);
-		// under the day and night cycle every object's lights turn at dusk (DayNight_update), so its night
-		// states load here, with the day's, and not on the first bone query of the night inside a tick
-		else if (DayNight_isOn() && !nightPreloadOff())
+		// under the day and night cycle or Apocalypse every object's lights turn at dusk, so its night
+		// states load here, with the day's, and not on the first bone query or dusk flip in a match
+		else if ((DayNight_isOn() || (TheApocalypseDirector != NULL && TheApocalypseDirector->isActive())) && !nightPreloadOff())
 			getW3DModelDrawModuleData()->validateStuffForTimeAndWeather(getDrawable(), TRUE,
 												TheGlobalData->m_weather == WEATHER_SNOWY);
 	}
@@ -3969,7 +3970,8 @@ Int W3DModelDraw::pickNightLights(const CameraClass& camera, NightLights::Light*
 	const W3DPropBuffer* propBuffer = TheTerrainRenderObject ? TheTerrainRenderObject->getPropBuffer() : NULL;
 	if (propBuffer)
 	{
-		const Real night = DayNight_isOn() ? DayNight_lightAmount() : (TheGlobalData->m_timeOfDay == TIME_OF_DAY_NIGHT ? 1.0f : 0.0f);
+		const Bool cycling = DayNight_isOn() || (TheApocalypseDirector != NULL && TheApocalypseDirector->isActive());
+		const Real night = cycling ? DayNight_lightAmount() : (TheGlobalData->m_timeOfDay == TIME_OF_DAY_NIGHT ? 1.0f : 0.0f);
 		enum { MAX_PROP_LAMPS = 512 };
 		RenderObjClass* robjs[MAX_PROP_LAMPS];
 		Int kinds[MAX_PROP_LAMPS];

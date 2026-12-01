@@ -317,6 +317,12 @@ extern void DayNight_tint( RGBColor &out, const RGBColor &base, const Real *day,
 /// darkness and the night look, and has the client take them (GameClient::setMapLight).
 extern void DayNight_applyMapLight( const DayNightPalette &palette, UnsignedInt frame );
 
+/// main thread only: the same pipeline driven by a caller's own night amount (0 to 1) rather than
+/// the standard cycle clock, used by Apocalypse so its red dusk and dawn take the shader ambient
+/// delta on Direct3D 11 and spread relighting on baked ground instead of full terrain rebuilds.
+/// `paletteTag` distinguishes palettes sharing a match (plain night vs Blood Moon).
+extern void DayNight_applyCustomLight( const DayNightPalette &palette, Real amount, UnsignedInt frame, Int paletteTag = 0 );
+
 /// from GameLogic::reset: the shadow's darkness, a setting of the whole game, comes back, and the
 /// next map keeps its own base light (its tables come with it)
 extern void DayNight_resetPicture( void );

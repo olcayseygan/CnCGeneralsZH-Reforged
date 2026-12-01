@@ -45,6 +45,7 @@
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/ApocalypseDirector.h"
 #include "GameLogic/Damage.h"
+#include "GameLogic/DayNightCycle.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/ExperienceTracker.h"
 #include "GameLogic/GameLogic.h"
@@ -806,113 +807,54 @@ static Bool isSeat( const Player *player )
 }
 
 //-------------------------------------------------------------------------------------------------
-// The light, client side.  Only ever called through LogicThread::callAfterTick, so it runs on the
-// main thread between two ticks.  It writes the client's light, which the logic never reads, and the
-// drawables' NIGHT state, which it does read through launch bones: that one is set on every tick as a
-// pure function of the frame (handLight).
+// The light, client side, through DayNightCycle's fast map-light pipeline (DayNight_applyCustomLight):
+// shader ambient delta on Direct3D 11 and spread relighting on baked ground instead of full terrain
+// rebuilds.  The night takes the sun down to seven tenths of its red and under a third of the rest,
+// and lifts the ambient a tenth in red while keeping three fifths of the rest, halving the sun shadow
+// map strength.  A Blood Moon cuts green and blue deeper while holding red so it does not clip.
 //-------------------------------------------------------------------------------------------------
 
-static GlobalData::TerrainLighting theBaseTerrainLight[ MAX_GLOBAL_LIGHTS ];
-static GlobalData::TerrainLighting theBaseObjectLight[ MAX_GLOBAL_LIGHTS ];
-static Real theBaseShadowStrength = 0.0f;
-static Bool theBaseLightKept = FALSE;
-
-/// the map's own light for its hour, as it loaded, before any tint, and the sun shadows' own darkness
-static void apocalypseKeepBaseLight( void )
+static const DayNightPalette thePlainPalette =
 {
-	const Int tod = TheGlobalData->m_timeOfDay;
-	for( Int k = 0; k < MAX_GLOBAL_LIGHTS; ++k )
+	{ 1.03f, 0.99f, 0.93f },
+	{ 1.03f, 0.99f, 0.93f },
+	{ 1.10f, 0.62f, 0.60f },
+	{ 0.70f, 0.32f, 0.28f },
+	0.5f,
+	FALSE,
+	FALSE,
+	FALSE,
+};
+
+static const DayNightPalette theBloodMoonPalette =
+{
+	{ 1.03f, 0.99f, 0.93f },
+	{ 1.03f, 0.99f, 0.93f },
+	{ 1.10f, 0.46f, 0.42f },
+	{ 0.72f, 0.19f, 0.15f },
+	0.5f,
+	FALSE,
+	FALSE,
+	FALSE,
+};
+
+//-------------------------------------------------------------------------------------------------
+Bool Apocalypse_lightsOn( Int phase, UnsignedInt intoPhase, ObjectID id, Int kind )
+{
+	if( phase == APOCALYPSE_DAY )
+		return FALSE;
+	if( phase == APOCALYPSE_NIGHT )
+		return TRUE;
+	const UnsignedInt s = gameSecond();
+	if( phase == APOCALYPSE_DUSK )
 	{
-		theBaseTerrainLight[ k ] = TheGlobalData->m_terrainLighting[ tod ][ k ];
-		theBaseObjectLight[ k ] = TheGlobalData->m_terrainObjectsLighting[ tod ][ k ];
+		// lights come on across 22..42 game seconds of the 45 s dusk
+		const UnsignedInt on = (UnsignedInt)( APOCALYPSE_DUSK_SECONDS / 2 ) * s + DayNight_lightDelayFrames( id, kind, FALSE );
+		return intoPhase >= on;
 	}
-	theBaseShadowStrength = TheGlobalData->m_shadowMapStrength;
-	theBaseLightKept = TRUE;
-}
-
-/** The shadow darkness is a setting of the whole game, not the map's, so it goes back when the match
-	  ends; the light tables come back with the next map's own. */
-static void apocalypseRestoreShadow( void )
-{
-	if( !theBaseLightKept )
-		return;
-	TheWritableGlobalData->m_shadowMapStrength = theBaseShadowStrength;
-	theBaseLightKept = FALSE;
-}
-
-static void tint( RGBColor &out, const RGBColor &base, const Real *day, const Real *night, Real amount )
-{
-	out.red = base.red * ( day[ 0 ] + ( night[ 0 ] - day[ 0 ] ) * amount );
-	out.green = base.green * ( day[ 1 ] + ( night[ 1 ] - day[ 1 ] ) * amount );
-	out.blue = base.blue * ( day[ 2 ] + ( night[ 2 ] - day[ 2 ] ) * amount );
-}
-
-/** Tint the map's light `level` steps of APOCALYPSE_LIGHT_STEPS toward the red night (a faint warm haze
-	  at 0), and put every drawable in its NIGHT state or out of it.
-
-	  The night takes the sun down to seven tenths of its red and under a third of the rest, and lifts
-	  the ambient a tenth in red while keeping three fifths of the rest.  An ambient cut as hard as the
-	  sun left every face turned away from it black, so a red zombie read as a silhouette; a sun at full
-	  red over a cut ambient summed past white in red alone, and the darker bands of palm trunks and
-	  fronds went black while the light ones went orange, tiger stripes out of the texture itself.
-
-	  The Direct3D 11 sun shadow darkens a blocked pixel by a fixed strength, whatever the light, so
-	  under a dimmed sun it stayed as hard as at noon; the night halves it.  The -d3d9 stencil
-	  shadows keep the map's own colour.
-
-	  The ground's full relight costs a 40 to 56 ms frame (TERRAIN FULL UPDATE), so the tables move
-	  every APOCALYPSE_LIGHT_TINT_EVERY steps of the amount, eight times a dusk; the NIGHT state goes
-	  with every step.
-
-	  The ground reads m_terrainAmbient and m_terrainDiffuse, GlobalData::setTimeOfDay's copies of the
-	  hour's terrain light, and never the table itself: the Direct3D 11 ground's sun every frame
-	  (HeightMap.cpp) and the vertex light the -d3d9 ground bakes in staticLightingChanged.  Tinting the
-	  table alone left the ground at noon under red units, so the copies are written here too, the
-	  hour itself untouched (the logic reads m_timeOfDay). */
-static void apocalypseApplyLight( Int level, Bool relight, Bool lightsOn, Bool bloodMoon )
-{
-	if( relight && theBaseLightKept )
-	{
-		static const Real HAZE[ 3 ] = { 1.03f, 0.99f, 0.93f };
-		static const Real PLAIN_AMBIENT[ 3 ] = { 1.10f, 0.62f, 0.60f };
-		static const Real PLAIN_DIFFUSE[ 3 ] = { 0.70f, 0.32f, 0.28f };
-		// a Blood Moon's night: the same red, so it sums no further past white, over less of the rest
-		static const Real BLOOD_AMBIENT[ 3 ] = { 1.10f, 0.46f, 0.42f };
-		static const Real BLOOD_DIFFUSE[ 3 ] = { 0.72f, 0.19f, 0.15f };
-		const Real *NIGHT_AMBIENT = bloodMoon ? BLOOD_AMBIENT : PLAIN_AMBIENT;
-		const Real *NIGHT_DIFFUSE = bloodMoon ? BLOOD_DIFFUSE : PLAIN_DIFFUSE;
-		const Real amount = (Real)level / (Real)APOCALYPSE_LIGHT_STEPS;
-		const Int tod = TheGlobalData->m_timeOfDay;
-		for( Int k = 0; k < MAX_GLOBAL_LIGHTS; ++k )
-		{
-			GlobalData::TerrainLighting &terrain = TheWritableGlobalData->m_terrainLighting[ tod ][ k ];
-			GlobalData::TerrainLighting &objects = TheWritableGlobalData->m_terrainObjectsLighting[ tod ][ k ];
-			tint( terrain.ambient, theBaseTerrainLight[ k ].ambient, HAZE, NIGHT_AMBIENT, amount );
-			tint( terrain.diffuse, theBaseTerrainLight[ k ].diffuse, HAZE, NIGHT_DIFFUSE, amount );
-			tint( objects.ambient, theBaseObjectLight[ k ].ambient, HAZE, NIGHT_AMBIENT, amount );
-			tint( objects.diffuse, theBaseObjectLight[ k ].diffuse, HAZE, NIGHT_DIFFUSE, amount );
-			TheWritableGlobalData->m_terrainAmbient[ k ] = terrain.ambient;
-			TheWritableGlobalData->m_terrainDiffuse[ k ] = terrain.diffuse;
-		}
-		// ponytail: 0.45 and 0.52 mirror SHADOW_MAP_STRENGTH and SHADOW_MAP_REFORGED_STRENGTH
-		// (W3DVolumetricShadow.cpp), the strengths a 0 here stands for; move them to GlobalData if they change
-		const Real dayStrength = theBaseShadowStrength > 0.0f ? theBaseShadowStrength
-			: TheGlobalData->m_lightingStyle == LIGHTING_STYLE_REFORGED ? 0.52f : 0.45f;
-		TheWritableGlobalData->m_shadowMapStrength = level > 0 ? dayStrength * ( 1.0f - 0.5f * amount ) : theBaseShadowStrength;
-		if( !TheGlobalData->m_headless && TheDisplay != NULL )
-			TheDisplay->setTimeOfDay( (TimeOfDay)tod );
-	}
-
-	if( TheGameClient == NULL )
-		return;
-	for( Drawable *draw = TheGameClient->firstDrawable(); draw != NULL; draw = draw->getNextDrawable() )
-	{
-		if( ( draw->getModelConditionFlags().test( MODELCONDITION_NIGHT ) != 0 ) == ( lightsOn != 0 ) )
-			continue;
-		ModelConditionFlags flags = draw->getModelConditionFlags();
-		flags.set( MODELCONDITION_NIGHT, lightsOn ? 1 : 0 );
-		draw->replaceModelConditionFlags( flags );
-	}
+	// lights go off across 7..27 game seconds of the 30 s dawn
+	const UnsignedInt off = (UnsignedInt)( APOCALYPSE_DAWN_SECONDS / 4 ) * s + DayNight_lightDelayFrames( id, kind, TRUE );
+	return intoPhase < off;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1030,7 +972,7 @@ void ApocalypseDirector::reset( void )
 {
 	if( m_active )
 	{
-		LogicThread::callAfterTick( []() { apocalypseRestoreShadow(); } );
+		DayNight_resetPicture();
 		LogicThread::callAfterTick( []() { apocalypseRestoreFog(); } );
 	}
 	m_active = FALSE;
@@ -1220,8 +1162,7 @@ void ApocalypseDirector::newMap( Bool loadingSaveGame )
 	m_phaseStartFrame = TheGameLogic->getFrame();
 	m_nextWaveFrame = TheGameLogic->getFrame() + APOCALYPSE_FIRST_WAVE_SECONDS * gameSecond();
 	m_fieldWanted = TRUE;		// on the first tick, once the map's structures are all in
-	// the map has just put its own light in; a save load overwrites the clock below, not the light
-	LogicThread::callAfterTick( []() { apocalypseKeepBaseLight(); } );
+	// DayNight_applyCustomLight keeps the map's own light on its first call; a save load overwrites the clock below
 	DEBUG_LOG(( "HEADLESS APOCALYPSE: on; %d seats, %d spawns, centre (%.0f,%.0f), zombies of player %d, first wave at frame %u\n",
 							m_seats, (Int)m_spawns.size(), m_centre.x, m_centre.y, m_zombiePlayer, m_nextWaveFrame ));
 }
@@ -2339,27 +2280,66 @@ void ApocalypseDirector::advancePhase( UnsignedInt now )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Hand the client the night amount after every tick.  The drawables' NIGHT state is a pure function of
-	  the frame, set on every one of them after every tick, because the logic does read it back: a
-	  model's launch and exit bones come from its drawable's current state (Drawable::
-	  getProjectileLaunchOffset), so a drawable made since the last hand-out, or one restored from a
-	  save, must not keep another state than the straight game gives it.  Only the retint waits for
-	  the amount to move a step (m_lightLevel, which nothing in the logic reads). */
+Bool ApocalypseDirector::lightsOnFor( const Object *obj, UnsignedInt now ) const
+{
+	if( !m_active || obj == NULL )
+		return FALSE;
+	const UnsignedInt into = now >= m_phaseStartFrame ? now - m_phaseStartFrame : 0;
+	return Apocalypse_lightsOn( m_phase, into, obj->getID(), DayNight_lightKindOf( obj ) );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Stagger every object's NIGHT model condition across dusk and dawn inside the logic tick, in list
+	  order, as DayNightCycle::turnLights does.  Running inside the tick keeps launch/exit bones
+	  lockstep; staggering by ObjectID avoids flipping hundreds of drawables in a single frame. */
+void ApocalypseDirector::turnLights( UnsignedInt now )
+{
+	if( TheGlobalData == NULL || !TheGlobalData->m_forceModelsToFollowTimeOfDay )
+		return;
+	if( m_phase != APOCALYPSE_DUSK && m_phase != APOCALYPSE_DAWN && now != m_phaseStartFrame )
+		return;
+	ModelConditionFlags night;
+	night.set( MODELCONDITION_NIGHT );
+	ModelConditionFlags none;
+	for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
+	{
+		Drawable *draw = obj->getDrawable();
+		if( draw == NULL )
+			continue;
+		if( lightsOnFor( obj, now ) )
+			draw->clearAndSetModelConditionFlags( none, night );
+		else
+			draw->clearAndSetModelConditionFlags( night, none );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Update object NIGHT flags on the tick and hand the client any changed light step through
+	  DayNight_applyCustomLight (shader ambient delta on Direct3D 11, spread relight on baked ground). */
 void ApocalypseDirector::handLight( UnsignedInt now )
 {
+	turnLights( now );
+
 	const UnsignedInt length = Apocalypse_phaseRules( m_phase ).seconds * gameSecond();
-	const Real amount = Apocalypse_nightAmount( m_phase, now - m_phaseStartFrame, length );
-	const Int level = (Int)( amount * (Real)APOCALYPSE_LIGHT_STEPS + 0.5f );
-	const Bool lightsOn = level * 2 >= APOCALYPSE_LIGHT_STEPS;
-	// the tables move a quarter as often as the amount: the ground's relight is a long frame
-	const Bool relight = m_lightLevel < 0 || level / APOCALYPSE_LIGHT_TINT_EVERY != m_lightLevel / APOCALYPSE_LIGHT_TINT_EVERY;
+	const Real amount = Apocalypse_nightAmount( m_phase, now >= m_phaseStartFrame ? now - m_phaseStartFrame : 0, length );
+	const Int level = DayNight_lightLevel( amount );
+	const Bool lightsOn = level * 2 >= DAYNIGHT_LIGHT_LEVELS;
 	if( lightsOn != m_lightsOn )
 		DEBUG_LOG(( "HEADLESS APOCALYPSE: frame %u lights %s\n", now, lightsOn ? "on" : "off" ));
-	m_lightLevel = level;
 	m_lightsOn = lightsOn;
+
+	if( TheGlobalData == NULL || TheGlobalData->m_headless )
+		return;
 	// the fog's rule: a Blood Moon's whole cycle, its dusk deepening and its dawn fading back (0 by day)
 	const Bool bloodMoon = ( m_cycle + 1 ) % APOCALYPSE_BLOOD_MOON_EVERY == 0;
-	LogicThread::callAfterTick( [level, relight, lightsOn, bloodMoon]() { apocalypseApplyLight( level, relight, lightsOn, bloodMoon ); } );
+	const Int lightKey = level + ( bloodMoon ? DAYNIGHT_LIGHT_LEVELS + 1 : 0 );
+	if( lightKey == m_lightLevel )
+		return;
+	m_lightLevel = lightKey;
+	LogicThread::callAfterTick( [amount, now, bloodMoon]()
+	{
+		DayNight_applyCustomLight( bloodMoon ? theBloodMoonPalette : thePlainPalette, amount, now, bloodMoon ? 1 : 0 );
+	} );
 }
 
 //-------------------------------------------------------------------------------------------------

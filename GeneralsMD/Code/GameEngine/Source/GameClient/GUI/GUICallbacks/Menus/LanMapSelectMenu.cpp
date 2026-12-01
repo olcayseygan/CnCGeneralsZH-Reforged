@@ -271,6 +271,11 @@ WindowMsgHandledType LanMapSelectMenuInput( GameWindow *window, UnsignedInt msg,
 
 				}  // end escape
 
+				default:
+					if( MapPickerHandleKey( key, state ) )
+						return MSG_HANDLED;
+					break;
+
 			}  // end switch( key )
 
 		}  // end char

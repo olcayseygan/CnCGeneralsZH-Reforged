@@ -28,9 +28,9 @@ The Unit Limit rule in Skirmish, LAN and Online rooms is now a selectable limit 
 
 A new No AI Content toggle under Options > Interface mutes the Apocalypse, Direct Strike and Art of Defense announcers and falls back to classic faction portraits and drawn mode emblems while leaving upscaled game textures on. It is local to your machine, so replays, saves and online matches are unaffected.
 
-## Arrow-key navigation in the map picker
+## Arrow-key navigation and smoother Custom Maps in the map picker
 
-Up, Down, Left, Right, Page Up, Page Down, Home, End and Enter now navigate and pick maps again in the map picker across Skirmish, LAN and Online rooms.
+Up, Down, Left, Right, Page Up, Page Down, Home, End and Enter now navigate and pick maps again in the map picker across Skirmish, LAN and Online rooms. Opening Custom Maps no longer hitches: map rules files are only re-hashed when a file changes on disk, up-to-date map previews are reused without rewriting them, and uncached tile previews load a few per frame instead of all at once.
 
 ## Direct Strike plays on your own command bar
 

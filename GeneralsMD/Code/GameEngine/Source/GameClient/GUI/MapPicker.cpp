@@ -655,8 +655,10 @@ static UnicodeString mapFacts( const MapMetaData *md )
 	return facts;
 }
 
+enum { MAP_PICKER_PREVIEWS_PER_FRAME = 3 };
+
 /// one tile: the picture square at its top (or a "?" well), its chips, its name under it, its state
-static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked, Bool hovered )
+static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked, Bool hovered, Int &previewBudget )
 {
 	const IRegion2D r = board( c.left, c.top, c.right, c.bottom );
 	fillBox( r, GameMakeColor( 255, 255, 255, 8 ) );
@@ -670,8 +672,22 @@ static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked,
 	const MapMetaData *md = path.isEmpty() ? NULL : TheMapCache->findMap( path );
 	if( !row.asked )
 	{
-		row.asked = TRUE;
-		row.picture = md ? getMapPreviewImage( path ) : NULL;
+		if( md == NULL )
+		{
+			row.asked = TRUE;
+			row.picture = NULL;
+		}
+		else if( Image *cached = findCachedMapPreviewImage( path ) )
+		{
+			row.asked = TRUE;
+			row.picture = cached;
+		}
+		else if( previewBudget > 0 )
+		{
+			--previewBudget;
+			row.asked = TRUE;
+			row.picture = getMapPreviewImage( path );
+		}
 	}
 	const Int pictureLeft = ( c.left + c.right - c.picture ) / 2;
 	const IRegion2D pr = board( pictureLeft, c.top + MAP_PICKER_INSET, pictureLeft + c.picture, c.top + MAP_PICKER_INSET + c.picture );
@@ -683,7 +699,8 @@ static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked,
 	else
 	{
 		fillBox( pr, GameMakeColor( 10, 12, 20, 230 ) );
-		drawIn( TEXT_TILES + slot * TILE_TEXTS + 4, UnicodeString( u"?" ), UIStyle::menuFont( UIStyle::MENU_TEXT_TITLE + 8 ), pr, UIStyle::MUTED, TRUE );
+		if( row.asked )
+			drawIn( TEXT_TILES + slot * TILE_TEXTS + 4, UnicodeString( u"?" ), UIStyle::menuFont( UIStyle::MENU_TEXT_TITLE + 8 ), pr, UIStyle::MUTED, TRUE );
 	}
 	frameBox( pr, UIStyle::withAlpha( UIStyle::FRAME, 200 ) );
 
@@ -1104,13 +1121,14 @@ static void drawGrid( GameWindow *window, WinInstanceData *instData )
 	const Bool pointerHere = TheWindowManager->getWindowUnderCursor( mouse.x, mouse.y ) == window;
 	const Int picked = selectedRow( *g );
 	const PickerCell *tip = NULL;
+	Int previewBudget = MAP_PICKER_PREVIEWS_PER_FRAME;
 	for( Int k = 0; k < (Int)cells.size(); k++ )
 	{
 		const PickerCell &c = cells[ k ];
 		const Bool hovered = pointerHere && inside( board( c.left, c.top, c.right, c.bottom ), mouse.x, mouse.y );
 		if( c.kind == CELL_TILE )
 		{
-			drawTile( *g, c, min( k, (Int)TILE_SLOTS - 1 ), c.index == picked, hovered );
+			drawTile( *g, c, min( k, (Int)TILE_SLOTS - 1 ), c.index == picked, hovered, previewBudget );
 			if( hovered && kindOf( *g ) == GRID_MAPS )
 				tip = &c;
 		}

@@ -198,8 +198,6 @@ void LanMapSelectMenuInit( WindowLayout *layout, void *userData )
 	MapPickerInit( "LanMapSelectMenu.wnd", parent, mapList, winMapPreview, TheLAN->GetMyGame(), 0, FALSE );
 	if( mapList )
 	{
-		if (TheMapCache)
-			TheMapCache->updateCache();
 		populateMapListbox( mapList, usesSystemMapDir, TRUE, TheLAN->GetMyGame()->getMap() );
 	}
 	RandomMapTabInit( "LanMapSelectMenu.wnd", parent, winMapPreview, buttonMapStartPosition, TheLAN->GetMyGame(), TRUE );

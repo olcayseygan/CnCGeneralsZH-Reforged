@@ -1495,12 +1495,27 @@ void Locomotor::locoUpdate_moveTowardsPosition(Object* obj, const Coord3D& chase
 }
 
 //-------------------------------------------------------------------------------------------------
+/// A tank, a truck or a bike on a road cell drives half again as fast. Soldiers, aircraft and a jet taxi do not.
+static void applyRoadSpeed(Object *obj, Real &maxSpeed, Real &desiredSpeed)
+{
+	if (obj == NULL || obj->isKindOf(KINDOF_AIRCRAFT) || obj->getLayer() != LAYER_GROUND)
+		return;
+	if (TheAI == NULL || TheAI->pathfinder() == NULL)
+		return;
+	if (!TheAI->pathfinder()->isOnRoad(obj->getPosition()))
+		return;
+	maxSpeed *= 1.5f;
+	desiredSpeed *= 1.5f;
+}
+
+//-------------------------------------------------------------------------------------------------
 void Locomotor::moveTowardsPositionTreads(Object* obj, PhysicsBehavior *physics, const Coord3D& goalPos, Real onPathDistToGoal, Real desiredSpeed)
 {
 
 	// sanity, we cannot use desired speed that is greater than our max speed we are capable of moving at
 	BodyDamageType bdt = obj->getBodyModule()->getDamageState();
 	Real maxSpeed = getMaxSpeedForCondition(bdt);
+	applyRoadSpeed(obj, maxSpeed, desiredSpeed);
 	if( desiredSpeed > maxSpeed )
 		desiredSpeed = maxSpeed;
 
@@ -1635,6 +1650,7 @@ void Locomotor::moveTowardsPositionWheels(Object* obj, PhysicsBehavior *physics,
 {
 	BodyDamageType bdt = obj->getBodyModule()->getDamageState();
 	Real maxSpeed = getMaxSpeedForCondition(bdt);
+	applyRoadSpeed(obj, maxSpeed, desiredSpeed);
 	Real maxTurnRate = getMaxTurnRate(bdt, obj);
 	Real maxAcceleration = getMaxAcceleration(bdt);
 

@@ -746,7 +746,8 @@ Bool AIGroup::friend_computeGroundPath( const Coord3D *pos, CommandSourceType cm
 	if (!closeEnough) return false;
 	
 	Coord3D trunkStart = (leadVehicle != NULL) ? *leadVehicle->getPosition() : center;
-	m_groundPath = TheAI->pathfinder()->findGroundPath(&trunkStart, pos, PATH_DIAMETER_IN_CELLS, false);
+	m_groundPath = TheAI->pathfinder()->findGroundPath(&trunkStart, pos, PATH_DIAMETER_IN_CELLS, false,
+		numVehicles > 0 && numInfantry == 0);
 	return m_groundPath!=NULL;
 
 }

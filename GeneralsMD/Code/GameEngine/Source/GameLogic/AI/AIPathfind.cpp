@@ -42,6 +42,9 @@
 #include "Common/ThingFactory.h"							 
 
 #include "GameClient/Line2D.h"
+#include "GameClient/TerrainRoads.h"
+
+#include "Common/MapObject.h"
 
 #include "GameLogic/AI.h"
 #include "GameLogic/ApocalypseDirector.h"
@@ -1750,6 +1753,7 @@ void PathfindCell::reset( )
 	clearZone();
 	m_aircraftGoal = false;
 	m_pinched = false;
+	m_road = false;
 	m_obstacleID = INVALID_ID;
 	m_blockedByAlly = false;
 	m_obstacleIsFence = false;
@@ -2481,6 +2485,30 @@ Int thePathTurnChassis = 0;						///< cost of one radian for the unit being path
 Real thePathStartDirX = 0.0f;					///< which way it is pointing right now, as a unit vector
 Real thePathStartDirY = 0.0f;
 Bool thePathStartDirValid = FALSE;
+
+/* Ground vehicles prefer a road. Set for a search that has a hull, and again by the hierarchical
+	 pre-search when that search asked for it. A search with no object leaves it clear, so a vehicle
+	 search cannot leak into the next one. Infantry and aircraft never set it. */
+Bool thePathPrefersRoads = FALSE;
+
+static Bool objectPrefersRoads(const Object *obj)
+{
+	if (obj == NULL || obj->isKindOf(KINDOF_AIRCRAFT))
+		return FALSE;
+	const AIUpdateInterface *ai = obj->getAIUpdateInterface();
+	const Locomotor *loco = ai ? ai->getCurLocomotor() : NULL;
+	return loco != NULL && loco->isGroundDrive();
+}
+
+/* A road cell costs two thirds of the open-ground step, the same 1.5 times the unit drives once
+	 it is on the road. Turns stay at full price. Never zero, so a road cell is still a step. */
+static Int roadAdjustedStep(Int step, const PathfindCell *dest)
+{
+	if (!thePathPrefersRoads || dest == NULL || !dest->isRoad() || step <= 0)
+		return step;
+	const Int scaled = (step * 2) / 3;
+	return scaled < 1 ? 1 : scaled;
+}
 const Real COST_TO_DISTANCE_FACTOR = 1.0f/10.0f;
 const Real COST_TO_DISTANCE_FACTOR_SQR = COST_TO_DISTANCE_FACTOR*COST_TO_DISTANCE_FACTOR;
 
@@ -2559,13 +2587,17 @@ UnsignedInt PathfindCell::costSoFar( PathfindCell *parent )
 	prevDir.y = parent->getYIndex() - m_info->m_pos.y;
 
 	// diagonal moves cost a bit more than orthogonal ones
+	Int step;
 	if (prevDir.x == 0 || prevDir.y == 0)
-		cost = parent->getCostSoFar() + COST_ORTHOGONAL;
+		step = COST_ORTHOGONAL;
 	else
-		cost = parent->getCostSoFar() + COST_DIAGONAL;
+		step = COST_DIAGONAL;
 	if (getPinched()) {
-		cost += 1*COST_DIAGONAL;
+		step += COST_DIAGONAL;
 	}
+	// a road is two thirds for a ground vehicle; the turn below stays at full price
+	step = roadAdjustedStep(step, this);
+	cost = parent->getCostSoFar() + step;
 
 #if 1
 	// Increase cost of turns.
@@ -4900,6 +4932,7 @@ void PathfindLayer::classifyWallMapCell( Int i, Int j , PathfindCell *cell, Obje
 //----------------------- Pathfinder ---------------------------------------
 
 Pathfinder::Pathfinder( void ) :m_map(NULL),
+	m_roadBlockCount(NULL), m_roadBlockCols(0), m_roadBlockRows(0),
 	m_clearance(NULL), m_clearanceDirty(true), m_clearanceFrame(0),
 	m_traffic(NULL), m_trafficCells(NULL), m_numTrafficCells(0), m_trafficDecayFrame(0),
 	m_claims(NULL), m_claimTouch(NULL),
@@ -4921,6 +4954,7 @@ Pathfinder::~Pathfinder( void )
 {
 	PathfindCellInfo::releaseCellInfos();
 	freeFlowMaps();
+	freeRoadBlocks();
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -5092,6 +5126,185 @@ void Pathfinder::freeFlowMaps( void )
 	if (m_trafficCells) { delete [] m_trafficCells; m_trafficCells = NULL; }
 	if (m_claims) { delete [] m_claims; m_claims = NULL; }
 	m_numTrafficCells = 0;
+}
+
+void Pathfinder::freeRoadBlocks( void )
+{
+	if (m_roadBlockCount) {
+		delete [] m_roadBlockCount;
+		m_roadBlockCount = NULL;
+	}
+	m_roadBlockCols = 0;
+	m_roadBlockRows = 0;
+}
+
+Int Pathfinder::roadCellsInBlock( Int cellX, Int cellY ) const
+{
+	if (m_roadBlockCount == NULL || cellX < 0 || cellY < 0)
+		return 0;
+	const Int bx = cellX / PathfindZoneManager::ZONE_BLOCK_SIZE;
+	const Int by = cellY / PathfindZoneManager::ZONE_BLOCK_SIZE;
+	if (bx >= m_roadBlockCols || by >= m_roadBlockRows)
+		return 0;
+	return m_roadBlockCount[bx * m_roadBlockRows + by];
+}
+
+Int Pathfinder::roadAdjustedBlockCost( Int cost, Int cellX, Int cellY ) const
+{
+	if (!thePathPrefersRoads || cost <= 0)
+		return cost;
+	Int cover = roadCellsInBlock(cellX, cellY);
+	if (cover <= 0)
+		return cost;
+	const Int span = PathfindZoneManager::ZONE_BLOCK_SIZE;
+	if (cover > span)
+		cover = span;
+	// One crossing of the block is two thirds. A corner clip stays near full price, and nothing is cheaper.
+	const Int denom = span * 3;
+	Int scaled = (cost * (denom - cover)) / denom;
+	return scaled < 1 ? 1 : scaled;
+}
+
+Bool Pathfinder::isOnRoad( const Coord3D *pos )
+{
+	if (pos == NULL || m_map == NULL)
+		return false;
+	PathfindCell *cell = getCell(LAYER_GROUND, pos);
+	return cell != NULL && cell->isRoad();
+}
+
+// Half of the renderer's default road scale, used when the type names no usable width.
+static const Real ROAD_STAMP_HALF_WIDTH = 4.0f;
+
+/**
+ * Mark the ground cells a vehicle is actually driving on.
+ *
+ * The picture bends, joins and runs a skirt off the map edge. None of that is in the map objects,
+ * so the driven strip is the straight segment between each pair of road points. A bridge deck is
+ * another layer and is left unmarked.
+ */
+void Pathfinder::stampRoads( void )
+{
+	if (m_map == NULL)
+		return;
+
+	const Int xLo = m_extent.lo.x > 0 ? m_extent.lo.x : 0;
+	const Int yLo = m_extent.lo.y > 0 ? m_extent.lo.y : 0;
+	const Int xHi = m_extent.hi.x;
+	const Int yHi = m_extent.hi.y;
+	Int x, y;
+
+	if (xHi >= xLo && yHi >= yLo) {
+		for (y = yLo; y <= yHi; ++y) {
+			for (x = xLo; x <= xHi; ++x)
+				m_map[x][y].setRoad(false);
+		}
+	}
+
+	Int cols = 0;
+	Int rows = 0;
+	if (xHi >= 0 && yHi >= 0) {
+		cols = xHi / PathfindZoneManager::ZONE_BLOCK_SIZE + 1;
+		rows = yHi / PathfindZoneManager::ZONE_BLOCK_SIZE + 1;
+	}
+	if (cols != m_roadBlockCols || rows != m_roadBlockRows) {
+		freeRoadBlocks();
+		if (cols > 0 && rows > 0) {
+			m_roadBlockCount = MSGNEW("PathfindRoadBlocks") UnsignedShort[cols * rows];
+			m_roadBlockCols = cols;
+			m_roadBlockRows = rows;
+		}
+	}
+	if (m_roadBlockCount)
+		memset(m_roadBlockCount, 0, (size_t)m_roadBlockCols * (size_t)m_roadBlockRows * sizeof(UnsignedShort));
+
+	for (MapObject *obj = MapObject::getFirstMapObject(); obj; obj = obj->getNext()) {
+		if (!obj->getFlag(FLAG_ROAD_POINT1))
+			continue;
+		MapObject *next = obj->getNext();
+		if (next == NULL || !next->getFlag(FLAG_ROAD_POINT2))
+			continue;
+
+		Real halfWidth = ROAD_STAMP_HALF_WIDTH;
+		if (TheTerrainRoads) {
+			TerrainRoadType *road = TheTerrainRoads->findRoad(obj->getName());
+			if (road && road->isBridge()) {
+				obj = next;
+				continue;
+			}
+			if (road) {
+				const Real width = road->getRoadWidth();
+				const Real inTex = road->getRoadWidthInTexture();
+				if (width > 0.0f && inTex > 0.0f)
+					halfWidth = 0.5f * width * inTex;
+			}
+		}
+
+		const Coord3D *a = obj->getLocation();
+		const Coord3D *b = next->getLocation();
+		Real ax = a->x;
+		Real ay = a->y;
+		Real bx = b->x;
+		Real by = b->y;
+		// The renderer nudges a zero-length segment the same way, or the normal is undefined.
+		if (ax == bx && ay == by)
+			bx += 0.25f;
+		const Real abx = bx - ax;
+		const Real aby = by - ay;
+		const Real len2 = abx * abx + aby * aby;
+		if (len2 <= 0.0f) {
+			obj = next;
+			continue;
+		}
+
+		const Real minX = (ax < bx ? ax : bx) - halfWidth;
+		const Real maxX = (ax > bx ? ax : bx) + halfWidth;
+		const Real minY = (ay < by ? ay : by) - halfWidth;
+		const Real maxY = (ay > by ? ay : by) + halfWidth;
+		Int x0 = REAL_TO_INT_FLOOR(minX / PATHFIND_CELL_SIZE_F);
+		Int y0 = REAL_TO_INT_FLOOR(minY / PATHFIND_CELL_SIZE_F);
+		Int x1 = REAL_TO_INT_FLOOR(maxX / PATHFIND_CELL_SIZE_F);
+		Int y1 = REAL_TO_INT_FLOOR(maxY / PATHFIND_CELL_SIZE_F);
+		if (x0 < xLo) x0 = xLo;
+		if (y0 < yLo) y0 = yLo;
+		if (x1 > xHi) x1 = xHi;
+		if (y1 > yHi) y1 = yHi;
+
+		const Real reach2 = halfWidth * halfWidth;
+		for (y = y0; y <= y1; ++y) {
+			for (x = x0; x <= x1; ++x) {
+				const Real px = (x + 0.5f) * PATHFIND_CELL_SIZE_F;
+				const Real py = (y + 0.5f) * PATHFIND_CELL_SIZE_F;
+				Real t = ((px - ax) * abx + (py - ay) * aby) / len2;
+				if (t < 0.0f)
+					t = 0.0f;
+				else if (t > 1.0f)
+					t = 1.0f;
+				const Real dx = px - (ax + t * abx);
+				const Real dy = py - (ay + t * aby);
+				if (dx * dx + dy * dy <= reach2)
+					m_map[x][y].setRoad(true);
+			}
+		}
+		obj = next;
+	}
+
+	if (m_roadBlockCount == NULL || xHi < xLo || yHi < yLo)
+		return;
+	const Int span = PathfindZoneManager::ZONE_BLOCK_SIZE;
+	for (y = yLo; y <= yHi; ++y) {
+		for (x = xLo; x <= xHi; ++x) {
+			if (!m_map[x][y].isRoad())
+				continue;
+			const Int bx = x / span;
+			const Int by = y / span;
+			if (bx >= m_roadBlockCols || by >= m_roadBlockRows)
+				continue;
+			UnsignedShort &count = m_roadBlockCount[bx * m_roadBlockRows + by];
+			if (count < 0xFFFF)
+				++count;
+		}
+	}
 }
 
 /**
@@ -5511,6 +5724,8 @@ void Pathfinder::beginFlowSearch( const Object *obj )
 		thePathStartDirY = (Real)Sin( facing );
 		thePathStartDirValid = (thePathTurnChassis > 0);
 	}
+	// NULL, infantry and aircraft clear it, so the previous search cannot leak
+	thePathPrefersRoads = objectPrefersRoads(obj);
 }
 
 /* How wide the ground is beside a point, on one side.  Half-cell steps, stopping at the first
@@ -5724,6 +5939,7 @@ void Pathfinder::reset( void )
 		m_map = NULL;
 	}
 	freeFlowMaps();
+	freeRoadBlocks();
 	m_flowCosts = false;
 	m_flowSpeed = 0;
 
@@ -6580,6 +6796,7 @@ void Pathfinder::classifyMap(void)
 		m_layers[LAYER_WALL].classifyWallCells(m_wallPieces, m_numWallPieces);
 	}
 	m_zoneManager.calculateZones(m_map, m_layers, m_extent);
+	stampRoads();
 }
 
 
@@ -8688,7 +8905,19 @@ struct ExamineCellsStruct
 			newCellCoord.x = to_x;
 			newCellCoord.y = to_y;
 
-			UnsignedInt newCostSoFar = from->getCostSoFar( ) + 0.5f*COST_ORTHOGONAL;
+			Int travelStep = COST_ORTHOGONAL;
+			UnsignedInt newCostSoFar;
+			if (thePathPrefersRoads) {
+				// a half-price straight line undercuts every road detour, so price it like a real step
+				const Int dx = to_x - from->getXIndex();
+				const Int dy = to_y - from->getYIndex();
+				Int step = (dx != 0 && dy != 0) ? COST_DIAGONAL : COST_ORTHOGONAL;
+				step = roadAdjustedStep(step, to);
+				newCostSoFar = from->getCostSoFar() + step;
+				travelStep = step;
+			} else {
+				newCostSoFar = from->getCostSoFar( ) + 0.5f*COST_ORTHOGONAL;
+			}
 			if (to->getType() == PathfindCell::CELL_CLIFF ) {
 				return 1;
 			}
@@ -8707,10 +8936,10 @@ struct ExamineCellsStruct
 				 undercuts it: a straight run at the goal that pays nothing for traffic would beat
 				 every route the flow model just spent its cost steering units onto. */
 			{
-				const UnsignedInt travel = from->getTravelSoFar() + COST_ORTHOGONAL;
+				const UnsignedInt travel = from->getTravelSoFar() + travelStep;
 				to->setTravelSoFar(travel);
 				if (d->thePathfinder->flowCostsOn() && to->getLayer()==LAYER_GROUND) {
-					newCostSoFar += d->thePathfinder->flowStepCost(COST_ORTHOGONAL, to_x, to_y, d->radius, travel);
+					newCostSoFar += d->thePathfinder->flowStepCost(travelStep, to_x, to_y, d->radius, travel);
 				}
 			}
 			Int costRemaining = 0;
@@ -8945,7 +9174,8 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 				 somebody does not slow the unit down - charging the penalties into the clock as well
 				 would have the search believe it arrives whole seconds later than it does. */
 			{
-				const Int stepBase = (i>=firstDiagonal) ? COST_DIAGONAL : COST_ORTHOGONAL;
+				Int stepBase = (i>=firstDiagonal) ? COST_DIAGONAL : COST_ORTHOGONAL;
+				stepBase = roadAdjustedStep(stepBase, newCell);
 				const UnsignedInt travel = parentCell->getTravelSoFar() + stepBase;
 				newCell->setTravelSoFar(travel);
 				if (m_flowCosts && newCell->getLayer()==LAYER_GROUND) {
@@ -9288,7 +9518,7 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 	{
 		const Bool tunneling = m_isTunneling;
 		m_zoneManager.clearPassableFlags();
-		Path *hPat = findHierarchicalPath(isHuman, locomotorSet, from, rawTo, false);
+		Path *hPat = findHierarchicalPath(isHuman, locomotorSet, from, rawTo, false, objectPrefersRoads(obj));
 		if (hPat) {
 			hPat->deleteInstance();
 		}	else {
@@ -9902,7 +10132,16 @@ struct GroundCellsStruct
  				return 1;
 			}								
 
-			UnsignedInt newCostSoFar = from->getCostSoFar( ) + 0.5f*COST_ORTHOGONAL;
+			UnsignedInt newCostSoFar;
+			if (thePathPrefersRoads) {
+				const Int dx = to_x - from->getXIndex();
+				const Int dy = to_y - from->getYIndex();
+				Int step = (dx != 0 && dy != 0) ? COST_DIAGONAL : COST_ORTHOGONAL;
+				step = roadAdjustedStep(step, to);
+				newCostSoFar = from->getCostSoFar() + step;
+			} else {
+				newCostSoFar = from->getCostSoFar( ) + 0.5f*COST_ORTHOGONAL;
+			}
 			to->setBlockedByAlly(false);
 
 			Int costRemaining = 0;
@@ -9924,7 +10163,7 @@ struct GroundCellsStruct
  * Uses A* algorithm.
  */
 Path *Pathfinder::findGroundPath( const Coord3D *from, 
-													 const Coord3D *rawTo, Int pathDiameter, Bool crusher)
+													 const Coord3D *rawTo, Int pathDiameter, Bool crusher, Bool preferRoads)
 {
 	//CRCDEBUG_LOG(("Pathfinder::findGroundPath()\n"));
 #if defined _DEBUG || defined _INTERNAL
@@ -9940,7 +10179,7 @@ Path *Pathfinder::findGroundPath( const Coord3D *from,
 	m_zoneManager.clearPassableFlags();
 	Bool isHuman = true;
 
-	Path *hPat = internal_findHierarchicalPath(isHuman, LOCOMOTORSURFACE_GROUND, from, rawTo, false, false);
+	Path *hPat = internal_findHierarchicalPath(isHuman, LOCOMOTORSURFACE_GROUND, from, rawTo, false, false, 0, preferRoads);
 	if (hPat) {
 		hPat->deleteInstance();
 	}	else {
@@ -10382,6 +10621,11 @@ void Pathfinder::processHierarchicalCell( const ICoord2D &scanCell, const ICoord
 				numExZones++;
 			}
 
+			/* The cell search can only cheapen roads inside this corridor. A road is about one cell
+				 wide, so cover is clamped to one crossing of the block and scaled to the same two
+				 thirds a road cell costs. Nothing is cheaper than that, and a block with no road is
+				 unchanged. Off the road the cell search still pays full price. */
+			curCost = roadAdjustedBlockCost(curCost, adjacentCell.x, adjacentCell.y);
 			adjNewCell->setCostSoFar(parentCell->getCostSoFar() + curCost);
 			adjNewCell->setTotalCost(adjNewCell->getCostSoFar()+remCost);
 			adjNewCell->setParentCellHierarchical(parentCell);
@@ -10398,7 +10642,7 @@ void Pathfinder::processHierarchicalCell( const ICoord2D &scanCell, const ICoord
  * Uses A* algorithm.
  */
 Path *Pathfinder::findHierarchicalPath( Bool isHuman, const LocomotorSet& locomotorSet, const Coord3D *from, 
-													 const Coord3D *to, Bool crusher)
+													 const Coord3D *to, Bool crusher, Bool preferRoads)
 {
 	PathProfile pfProfile( PF_HIER );
 	/* findPath's pre-search runs ahead of the queue's cell budget and cannot stop for it, so it gets
@@ -10411,7 +10655,7 @@ Path *Pathfinder::findHierarchicalPath( Bool isHuman, const LocomotorSet& locomo
 		 cell search on the open map, so a capped one answers the same. */
 	enum { MAX_HIERARCHICAL_CELL_COUNT = 2500 };
 	return internal_findHierarchicalPath(isHuman, locomotorSet.getValidSurfaces(), from, to, crusher, FALSE,
-		MAX_HIERARCHICAL_CELL_COUNT);
+		MAX_HIERARCHICAL_CELL_COUNT, preferRoads);
 }
 
 
@@ -10420,10 +10664,10 @@ Path *Pathfinder::findHierarchicalPath( Bool isHuman, const LocomotorSet& locomo
  * Uses A* algorithm.
  */
 Path *Pathfinder::findClosestHierarchicalPath( Bool isHuman, const LocomotorSet& locomotorSet, const Coord3D *from, 
-													 const Coord3D *to, Bool crusher)
+													 const Coord3D *to, Bool crusher, Bool preferRoads)
 {
 	PathProfile pfProfile( PF_HIER );
-	return internal_findHierarchicalPath(isHuman, locomotorSet.getValidSurfaces(), from, to, crusher, TRUE);
+	return internal_findHierarchicalPath(isHuman, locomotorSet.getValidSurfaces(), from, to, crusher, TRUE, 0, preferRoads);
 }
 
 
@@ -10433,7 +10677,7 @@ Path *Pathfinder::findClosestHierarchicalPath( Bool isHuman, const LocomotorSet&
  * Uses A* algorithm.
  */
 Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSurfaceTypeMask locomotorSurface, const Coord3D *from,
-													 const Coord3D *rawTo, Bool crusher, Bool closestOK, Int cellCap)
+													 const Coord3D *rawTo, Bool crusher, Bool closestOK, Int cellCap, Bool preferRoads)
 {
 	//CRCDEBUG_LOG(("Pathfinder::findGroundPath()\n"));
 #if defined _DEBUG || defined _INTERNAL
@@ -10441,6 +10685,8 @@ Path *Pathfinder::internal_findHierarchicalPath( Bool isHuman, const LocomotorSu
 #endif
 	settleSuspendedSearch();
 	beginFlowSearch(NULL);		// "is there a way at all" must not be talked out of it by traffic
+	// beginFlowSearch(NULL) just cleared this; the caller asked, so put it back before any early return
+	thePathPrefersRoads = preferRoads;
 
 	if (rawTo->x == 0.0f && rawTo->y == 0.0f) {
 		DEBUG_LOG(("Attempting pathfind to 0,0, generally a bug.\n"));

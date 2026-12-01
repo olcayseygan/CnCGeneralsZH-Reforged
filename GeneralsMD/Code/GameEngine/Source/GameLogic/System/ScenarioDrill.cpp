@@ -3868,15 +3868,23 @@ static void observePowerState( SpecialPowerModuleInterface *power, const Special
 	 fire: not a script-only one, not one waiting on a science they lack, not one the match's rules refuse.
 	 Anybody else gets only what the superweapon countdown shows every player (InGameUI's timer list): a
 	 PublicTimer power on a finished structure. */
-static void observeAppendPowers( std::string &out, Object *obj, const Player *owner, Bool own )
+struct ObservePower
 {
+	AsciiString name;
+	Bool ready;
+	UnsignedInt readyFrame;
+	Real percent;
+	Bool disabled;	///< greyed by a disable, told to the owner only
+};
+
+static void observeCollectPowers( std::vector<ObservePower> &powers, Object *obj, const Player *owner, Bool own )
+{
+	powers.clear();
 	if (owner == NULL)
 		return;
 	const Bool building = obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION );
 	if (!own && (building || !obj->isKindOf( KINDOF_STRUCTURE )))
 		return;
-	char piece[ 256 ];
-	Int listed = 0;
 	for (BehaviorModule **module = obj->getBehaviorModules(); *module; ++module)
 	{
 		SpecialPowerModuleInterface *power = (*module)->getSpecialPower();
@@ -3889,18 +3897,29 @@ static void observeAppendPowers( std::string &out, Object *obj, const Player *ow
 		if (own ? power->isScriptOnly() : !tmpl->hasPublicTimer())
 			continue;
 
-		Bool ready;
-		UnsignedInt readyFrame;
-		Real percent;
+		ObservePower listed;
 		const Bool disabled = powerSourceDisabled( obj, tmpl );
-		observePowerState( power, tmpl, owner, building, disabled, &ready, &readyFrame, &percent );
-		snprintf( piece, sizeof( piece ), "%s{\"name\":\"%s\",\"ready\":%s,\"readyFrame\":%u,\"percent\":%.3f%s}",
-							listed ? "," : ",\"powers\":[", tmpl->getName().str(), ready ? "true" : "false", readyFrame, percent,
-							disabled && own ? ",\"disabled\":true" : "" );
-		out += piece;
-		++listed;
+		observePowerState( power, tmpl, owner, building, disabled, &listed.ready, &listed.readyFrame, &listed.percent );
+		listed.name = tmpl->getName();
+		listed.disabled = disabled && own;
+		powers.push_back( listed );
 	}
-	if (listed)
+}
+
+static void observeAppendPowers( std::string &out, Object *obj, const Player *owner, Bool own )
+{
+	std::vector<ObservePower> powers;
+	observeCollectPowers( powers, obj, owner, own );
+	char piece[ 256 ];
+	for (size_t i = 0; i < powers.size(); ++i)
+	{
+		const ObservePower &power = powers[ i ];
+		snprintf( piece, sizeof( piece ), "%s{\"name\":\"%s\",\"ready\":%s,\"readyFrame\":%u,\"percent\":%.3f%s}",
+							i ? "," : ",\"powers\":[", power.name.str(), power.ready ? "true" : "false", power.readyFrame, power.percent,
+							power.disabled ? ",\"disabled\":true" : "" );
+		out += piece;
+	}
+	if (!powers.empty())
 		out += "]";
 }
 
@@ -3947,20 +3966,28 @@ static void observeAppendPublicTimers( std::string &out )
 }
 
 /* The names of the upgrades done: the player's own (obj NULL) or one object's. */
-static void observeAppendUpgrades( std::string &out, const Player *player, const Object *obj )
+static void observeCollectUpgrades( std::vector<const char *> &names, const Player *player, const Object *obj )
 {
-	out += ",\"upgrades\":[";
-	Int listed = 0;
+	names.clear();
 	for (UpgradeTemplate *tmpl = TheUpgradeCenter->firstUpgradeTemplate(); tmpl; tmpl = tmpl->friend_getNext())
 	{
 		const Bool done = obj ? tmpl->getUpgradeType() == UPGRADE_TYPE_OBJECT && obj->getObjectCompletedUpgradeMask().testForAny( tmpl->getUpgradeMask() )
 										: tmpl->getUpgradeType() == UPGRADE_TYPE_PLAYER && player->getCompletedUpgradeMask().testForAny( tmpl->getUpgradeMask() );
-		if (!done)
-			continue;
-		out += listed ? ",\"" : "\"";
-		out += tmpl->getUpgradeName().str();
+		if (done)
+			names.push_back( tmpl->getUpgradeName().str() );
+	}
+}
+
+static void observeAppendUpgrades( std::string &out, const Player *player, const Object *obj )
+{
+	std::vector<const char *> names;
+	observeCollectUpgrades( names, player, obj );
+	out += ",\"upgrades\":[";
+	for (size_t i = 0; i < names.size(); ++i)
+	{
+		out += i ? ",\"" : "\"";
+		out += names[ i ];
 		out += "\"";
-		++listed;
 	}
 	out += "]";
 }
@@ -3969,24 +3996,109 @@ static void observeAppendUpgrades( std::string &out, const Player *player, const
 	 a script or a shroud generator), '1' fogged (seen before, nobody looking now), '2' clear (in sight).
 	 PartitionCell::getShroudStatusForPlayer, the logic's per-player shroud level the CRC folds in, not
 	 the client's cached or "ever seen" answers.  Rows from the map's low y up, x fastest; cell (0,0)
-	 starts at the world's (0,0). */
-static void observeAppendShroud( std::string &out, Int playerIndex )
+	 starts at the world's (0,0).  Packed, the same grid is a byte a cell, 0, 1 or 2, in section SHRD. */
+static void observeAppendShroud( std::string &out, Int playerIndex, ScenarioPackedReply *packed )
 {
 	const Int w = ThePartitionManager->getCellCountX();
 	const Int h = ThePartitionManager->getCellCountY();
 	char piece[ 128 ];
-	snprintf( piece, sizeof( piece ), ",\"shroud\":{\"cell\":%.0f,\"w\":%d,\"h\":%d,\"data\":\"", ThePartitionManager->getCellSize(), w, h );
+	snprintf( piece, sizeof( piece ), ",\"shroud\":{\"cell\":%.0f,\"w\":%d,\"h\":%d%s", ThePartitionManager->getCellSize(), w, h,
+						packed ? "}" : ",\"data\":\"" );
 	out += piece;
-	out.reserve( out.size() + w * h + 4 );
+	const char zero = packed ? 0 : '0';
+	std::string grid;
+	std::string &cells = packed ? grid : out;
+	cells.reserve( cells.size() + w * h + 4 );
 	for (Int y = 0; y < h; ++y)
 	{
 		for (Int x = 0; x < w; ++x)
 		{
 			const CellShroudStatus status = ThePartitionManager->getCellAt( x, y )->getShroudStatusForPlayer( playerIndex );
-			out += status == CELLSHROUD_CLEAR ? '2' : (status == CELLSHROUD_FOGGED ? '1' : '0');
+			cells += (char)(zero + (status == CELLSHROUD_CLEAR ? 2 : (status == CELLSHROUD_FOGGED ? 1 : 0)));
 		}
 	}
-	out += "\"}";
+	if (packed)
+		packed->sections.push_back( std::make_pair( std::string( "SHRD" ), grid ) );
+	else
+		out += "\"}";
+}
+
+/* The packed observe's tables, little-endian as every platform the game builds for.  UNIT is one 56-byte
+	 record a unit in the JSON's order; POWR, PROD and UPGR are a unit's powers, production queue and object
+	 upgrades, each record naming its unit by its row in UNIT, rows in order; every name is an index into
+	 STRS, the reply's own names, each ended by a zero byte. */
+struct PackedUnit
+{
+	UnsignedInt id;
+	UnsignedInt victim;
+	Real x, y, facing, vx, vy, hp, hpMax, buildPercent;
+	UnsignedInt kindOf;			///< bit k is kindNames[k]
+	UnsignedShort name;			///< the template it shows
+	Short owner;						///< slot, -1 for the map's own side
+	UnsignedShort flags;		///< PACKED_UNIT_*
+	UnsignedByte health;		///< 0 to 100
+	UnsignedByte veterancy;
+	UnsignedByte ready;			///< 0 to 100
+	UnsignedByte unused[ 3 ];
+};
+static_assert( sizeof( PackedUnit ) == 56, "the packed unit record is 56 bytes" );
+
+enum
+{
+	PACKED_UNIT_BUILDER = 1,					///< bits 0-1 the kind: 0 unit, 1 builder, 2 structure
+	PACKED_UNIT_STRUCTURE = 2,
+	PACKED_UNIT_VISIBLE = 1 << 2,			///< else a snapshot
+	PACKED_UNIT_MOVING = 1 << 3,
+	PACKED_UNIT_BUILDING = 1 << 4,
+	PACKED_UNIT_DAMAGED = 1 << 5,			///< a snapshot below full health when last seen
+	PACKED_UNIT_READY = 1 << 6,				///< ready is sent
+	PACKED_UNIT_VICTIM = 1 << 7,			///< victim is sent
+	PACKED_UNIT_PRODUCING = 1 << 8,		///< a producing list is sent, maybe empty
+	PACKED_UNIT_UPGRADES = 1 << 9,		///< an upgrades list is sent
+};
+
+struct PackedPower
+{
+	UnsignedInt row;
+	UnsignedInt readyFrame;
+	Real percent;
+	UnsignedShort name;
+	UnsignedByte ready;
+	UnsignedByte disabled;
+};
+static_assert( sizeof( PackedPower ) == 16, "the packed power record is 16 bytes" );
+
+struct PackedEntry		///< a production queue entry, or an upgrade with percent 0
+{
+	UnsignedInt row;
+	Real percent;
+	UnsignedShort name;
+	UnsignedShort unused;
+};
+static_assert( sizeof( PackedEntry ) == 12, "the packed entry record is 12 bytes" );
+
+/* The reply's names, numbered in the order they first come up. */
+struct PackedNames
+{
+	std::map<std::string, UnsignedShort, std::less<> > index;
+	std::string table;
+
+	UnsignedShort of( const char *name )
+	{
+		std::map<std::string, UnsignedShort, std::less<> >::const_iterator found = index.find( name );
+		if (found != index.end())
+			return found->second;
+		const UnsignedShort next = (UnsignedShort)index.size();
+		index[ name ] = next;
+		table += name;
+		table += '\0';
+		return next;
+	}
+};
+
+template <class Record> static void packRecord( std::string &out, const Record &record )
+{
+	out.append( (const char *)&record, sizeof( record ) );
 }
 
 /* The KindOf flags observe names, the ones a player sorts the field by. */
@@ -4000,7 +4112,7 @@ static const struct { KindOfType kind; const char *name; } OBSERVE_KINDS[] =
 	{ KINDOF_TRANSPORT, "TRANSPORT" }, { KINDOF_HERO, "HERO" },
 };
 
-Bool ScenarioDrill_describeVisible( Int slot, Int maxObjects, std::string *members )
+Bool ScenarioDrill_describeVisible( Int slot, Int maxObjects, std::string *members, ScenarioPackedReply *packed )
 {
 	Player *player = findPlayerForSlot( slot );
 	if (player == NULL || slot == SCENARIO_CIVILIAN_SLOT)
@@ -4044,7 +4156,12 @@ Bool ScenarioDrill_describeVisible( Int slot, Int maxObjects, std::string *membe
 	}
 	out += "]";
 	observeAppendPublicTimers( out );
-	out += ",\"units\":[";
+	if (!packed)
+		out += ",\"units\":[";
+	PackedNames names;
+	std::string unitTable, powerTable, producingTable, upgradeTable;
+	std::vector<ObservePower> powers;
+	std::vector<const char *> upgrades;
 	Int count = 0;
 	Bool truncated = FALSE;
 	for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
@@ -4106,6 +4223,106 @@ Bool ScenarioDrill_describeVisible( Int slot, Int maxObjects, std::string *membe
 		AIUpdateInterface *ai = obj->getAI();
 		const Bool builder = !structure && ai && ai->getDozerAIInterface();
 		const Int ownerSlot = shownOwner ? ThePlayerList->getSlotIndex( shownOwner->getPlayerIndex() ) : -1;
+		if (packed)
+		{
+			// the same fields as the JSON below, as one record and its side tables
+			PackedUnit unit;
+			memset( &unit, 0, sizeof( unit ) );
+			unit.id = (UnsignedInt)obj->getID();
+			unit.name = names.of( shown->getName().str() );
+			unit.owner = (Short)(ownerSlot < 0 ? -1 : ownerSlot);
+			unit.x = obj->getPosition()->x;
+			unit.y = obj->getPosition()->y;
+			unit.flags = (UnsignedShort)(structure ? PACKED_UNIT_STRUCTURE : (builder ? PACKED_UNIT_BUILDER : 0));
+			const UnsignedInt row = (UnsignedInt)count;
+			if (visible)
+			{
+				const BodyModuleInterface *body = obj->getBodyModule();
+				const Real maxHealth = body ? body->getMaxHealth() : 0.0f;
+				Int health = maxHealth > 0.0f ? (Int)(100.0f * body->getHealth() / maxHealth + 0.5f) : 100;
+				unit.health = (UnsignedByte)(health < 0 ? 0 : (health > 100 ? 100 : health));
+				const PhysicsBehavior *physics = obj->getPhysics();
+				const Coord3D *velocity = physics ? physics->getVelocity() : NULL;
+				unit.facing = obj->getOrientation();
+				unit.vx = velocity ? velocity->x : 0.0f;
+				unit.vy = velocity ? velocity->y : 0.0f;
+				unit.flags |= PACKED_UNIT_VISIBLE | (ai && ai->isMoving() ? PACKED_UNIT_MOVING : 0);
+				if (obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ))
+				{
+					Real built = obj->getConstructionPercent() / 100.0f;
+					unit.buildPercent = built < 0.0f ? 0.0f : (built > 1.0f ? 1.0f : built);
+					unit.flags |= PACKED_UNIT_BUILDING;
+				}
+				unit.hp = body ? body->getHealth() : 0.0f;
+				unit.hpMax = maxHealth;
+				unit.veterancy = (UnsignedByte)obj->getVeterancyLevel();
+				for (Int k = 0; k < ARRAY_SIZE( OBSERVE_KINDS ); ++k)
+					if (shown->isKindOf( OBSERVE_KINDS[ k ].kind ))
+						unit.kindOf |= 1u << k;
+				observeCollectPowers( powers, obj, owner, owner == player );
+				for (size_t i = 0; i < powers.size(); ++i)
+				{
+					PackedPower record;
+					record.row = row;
+					record.readyFrame = powers[ i ].readyFrame;
+					record.percent = powers[ i ].percent;
+					record.name = names.of( powers[ i ].name.str() );
+					record.ready = powers[ i ].ready ? 1 : 0;
+					record.disabled = powers[ i ].disabled ? 1 : 0;
+					packRecord( powerTable, record );
+				}
+				const ProductionUpdateInterface *queue = owner == player && structure ? obj->getProductionUpdateInterface() : NULL;
+				if (queue)
+				{
+					unit.flags |= PACKED_UNIT_PRODUCING;
+					for (const ProductionEntry *entry = queue->firstProduction(); entry; entry = queue->nextProduction( entry ))
+					{
+						PackedEntry record;
+						record.row = row;
+						record.percent = entry->getPercentComplete() / 100.0f;
+						record.name = names.of( entry->getProductionObject() ? entry->getProductionObject()->getName().str()
+							: (entry->getProductionUpgrade() ? entry->getProductionUpgrade()->getUpgradeName().str() : "") );
+						record.unused = 0;
+						packRecord( producingTable, record );
+					}
+				}
+				if (owner == player)
+				{
+					const Weapon *weapon = obj->getCurrentWeapon();
+					if (weapon)
+					{
+						Weapon::StatusPeek peek;
+						unit.ready = (UnsignedByte)(Int)(100.0f * weapon->getPercentReadyToFire() + 0.5f);
+						unit.flags |= PACKED_UNIT_READY;
+					}
+					if (ai)
+					{
+						const Object *victim = ai->getCurrentVictim();
+						unit.victim = victim ? (UnsignedInt)victim->getID() : 0;
+						unit.flags |= PACKED_UNIT_VICTIM;
+					}
+					if (obj->getObjectCompletedUpgradeMask().any())
+					{
+						unit.flags |= PACKED_UNIT_UPGRADES;
+						observeCollectUpgrades( upgrades, player, obj );
+						for (size_t i = 0; i < upgrades.size(); ++i)
+						{
+							PackedEntry record;
+							record.row = row;
+							record.percent = 0.0f;
+							record.name = names.of( upgrades[ i ] );
+							record.unused = 0;
+							packRecord( upgradeTable, record );
+						}
+					}
+				}
+			}
+			else if (damagedWhenSeen)
+				unit.flags |= PACKED_UNIT_DAMAGED;
+			packRecord( unitTable, unit );
+			++count;
+			continue;
+		}
 		snprintf( piece, sizeof( piece ), "%s{\"id\":%d,\"template\":\"%s\",\"owner\":%d,\"x\":%.0f,\"y\":%.0f,\"kind\":\"%s\",\"vis\":\"%s\"",
 							count ? "," : "", obj->getID(), shown->getName().str(), ownerSlot < 0 ? -1 : ownerSlot, obj->getPosition()->x,
 							obj->getPosition()->y, structure ? "structure" : (builder ? "builder" : "unit"), visible ? "visible" : "snapshot" );
@@ -4190,9 +4407,25 @@ Bool ScenarioDrill_describeVisible( Int slot, Int maxObjects, std::string *membe
 		++count;
 	}
 
-	snprintf( piece, sizeof( piece ), "],\"count\":%d,\"truncated\":%s", count, truncated ? "true" : "false" );
+	snprintf( piece, sizeof( piece ), "%s,\"count\":%d,\"truncated\":%s", packed ? "" : "]", count, truncated ? "true" : "false" );
 	out += piece;
-	observeAppendShroud( out, me );
+	if (packed)
+	{
+		out += ",\"kindNames\":[";
+		for (Int k = 0; k < ARRAY_SIZE( OBSERVE_KINDS ); ++k)
+		{
+			out += k ? ",\"" : "\"";
+			out += OBSERVE_KINDS[ k ].name;
+			out += "\"";
+		}
+		out += "]";
+		packed->sections.push_back( std::make_pair( std::string( "UNIT" ), unitTable ) );
+		packed->sections.push_back( std::make_pair( std::string( "STRS" ), names.table ) );
+		packed->sections.push_back( std::make_pair( std::string( "POWR" ), powerTable ) );
+		packed->sections.push_back( std::make_pair( std::string( "PROD" ), producingTable ) );
+		packed->sections.push_back( std::make_pair( std::string( "UPGR" ), upgradeTable ) );
+	}
+	observeAppendShroud( out, me, packed );
 	members->swap( out );
 	return TRUE;
 }
@@ -4200,7 +4433,7 @@ Bool ScenarioDrill_describeVisible( Int slot, Int maxObjects, std::string *membe
 /* -control's mapinfo: what does not change in a match, asked once.  Every grid is one string, rows from
 	 the map's low y up, x fastest, on the pathfinder's cells (PATHFIND_CELL_SIZE_F world units, cell (0,0)
 	 at the world's (0,0), the heightmap's own spacing). */
-Bool ScenarioDrill_describeMap( std::string *members )
+Bool ScenarioDrill_describeMap( std::string *members, ScenarioPackedReply *packed )
 {
 	if (TheAI == NULL || TheAI->pathfinder() == NULL || TheTerrainLogic == NULL)
 		return FALSE;
@@ -4265,12 +4498,22 @@ Bool ScenarioDrill_describeMap( std::string *members )
 		 the map's edge margin, and the cell's four corners within AllowedHeightVariationForBuilding.  A
 		 footprint wider than a cell can still fail on flatness, and objects are not in it (buildspot is).
 		 elevation: the terrain height at each cell's low corner, a heightmap point, as two hex digits, the
-		 height being that number times heightScale. */
+		 height being that number times heightScale.
+		 Packed, GRID is a byte a cell, the pathing type in bits 0-2 and buildable in bit 3, and ELEV a byte a
+		 cell, the height level. */
 	const Int cells = cols * rows;
-	std::string pathing, buildable, elevation;
-	pathing.reserve( cells );
-	buildable.reserve( cells );
-	elevation.reserve( 2 * cells );
+	std::string pathing, buildable, elevation, grid, levels;
+	if (packed)
+	{
+		grid.reserve( cells );
+		levels.reserve( cells );
+	}
+	else
+	{
+		pathing.reserve( cells );
+		buildable.reserve( cells );
+		elevation.reserve( 2 * cells );
+	}
 	static const char HEX[] = "0123456789abcdef";
 	const Real margin = TheGlobalData->m_MinDistFromEdgeOfMapForBuild;
 	for (Int y = 0; y < rows; ++y)
@@ -4279,14 +4522,19 @@ Bool ScenarioDrill_describeMap( std::string *members )
 		{
 			const PathfindCell *cell = pathfinder->getCell( LAYER_GROUND, x, y );
 			const Int type = cell ? (Int)cell->getType() : (Int)PathfindCell::CELL_IMPASSABLE;
-			pathing += (char)('0' + type);
 
 			const Real wx = x * PATHFIND_CELL_SIZE_F, wy = y * PATHFIND_CELL_SIZE_F;
 			const Real z = TheTerrainLogic->getGroundHeight( wx, wy );
 			Int level = REAL_TO_INT_FLOOR( z / MAP_HEIGHT_SCALE + 0.5f );
 			level = level < 0 ? 0 : (level > 255 ? 255 : level);
-			elevation += HEX[ level >> 4 ];
-			elevation += HEX[ level & 15 ];
+			if (packed)
+				levels += (char)level;
+			else
+			{
+				pathing += (char)('0' + type);
+				elevation += HEX[ level >> 4 ];
+				elevation += HEX[ level & 15 ];
+			}
 
 			Bool ok = type != PathfindCell::CELL_WATER && type != PathfindCell::CELL_CLIFF && type != PathfindCell::CELL_IMPASSABLE
 				&& wx >= playable.lo.x + margin && wx + PATHFIND_CELL_SIZE_F <= playable.hi.x - margin
@@ -4303,10 +4551,19 @@ Bool ScenarioDrill_describeMap( std::string *members )
 				}
 				ok = (tile == NULL || !tile->getRestrictConstruction()) && hi - lo <= TheGlobalData->m_allowedHeightVariationForBuilding;
 			}
-			buildable += ok ? '1' : '0';
+			if (packed)
+				grid += (char)(type | (ok ? 8 : 0));
+			else
+				buildable += ok ? '1' : '0';
 		}
 	}
-	out += ",\"pathing\":\"" + pathing + "\",\"buildable\":\"" + buildable + "\",\"elevation\":\"" + elevation + "\"";
+	if (packed)
+	{
+		packed->sections.push_back( std::make_pair( std::string( "GRID" ), grid ) );
+		packed->sections.push_back( std::make_pair( std::string( "ELEV" ), levels ) );
+	}
+	else
+		out += ",\"pathing\":\"" + pathing + "\",\"buildable\":\"" + buildable + "\",\"elevation\":\"" + elevation + "\"";
 	members->swap( out );
 	return TRUE;
 }

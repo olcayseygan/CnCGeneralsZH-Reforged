@@ -124,6 +124,7 @@ static const Int SHA1_BLOCK_BYTES = 64;
 
 // WebSocket opcodes, from RFC 6455 section 5.2
 static const unsigned char WS_OPCODE_TEXT = 0x1;
+static const unsigned char WS_OPCODE_BINARY = 0x2;
 static const unsigned char WS_OPCODE_CLOSE = 0x8;
 static const unsigned char WS_OPCODE_PING = 0x9;
 static const unsigned char WS_OPCODE_PONG = 0xA;
@@ -302,6 +303,7 @@ static Bool theWinsockStarted = FALSE;
 #endif
 static Bool theHandshakeDone = FALSE;
 static std::vector<char> theIncoming;
+static Bool thePackedReplies = FALSE;	///< format binary: observe and mapinfo answer in binary frames, this connection only
 
 /// a world command waiting for the next logic frame; produce, construct, sell and science reply only once they ran
 struct PendingCommand
@@ -352,6 +354,7 @@ static void closeClient( void )
 	}
 	theHandshakeDone = FALSE;
 	theIncoming.clear();
+	thePackedReplies = FALSE;
 }
 
 static Bool setNonBlocking( SOCKET s )
@@ -708,6 +711,39 @@ static void replyMembers( Bool ok, const char *verb, const char *members )
 	}
 	reply += "}";
 	sendFrame( WS_OPCODE_TEXT, reply.c_str(), (Int)reply.size() );
+}
+
+/** A successful reply in the packed form, one binary frame, little-endian: "ZHRB", a 16-bit version (1),
+	  a 16-bit section count, then a 12-byte entry a section (four-character name, 32-bit offset from the
+	  frame's start, 32-bit length), then the sections, each starting on 8 bytes.  The first is JSON, the
+	  reply {"ok":true,"cmd":"<verb>",<members>} without what the other sections hold. */
+static void replyPacked( const char *verb, const std::string &members, const ScenarioPackedReply &packed )
+{
+	std::string json( "{\"ok\":true,\"cmd\":\"" );
+	json += verb;
+	json += "\",";
+	json += members;
+	json += "}";
+
+	const Int count = 1 + (Int)packed.sections.size();
+	std::string frame( "ZHRB" );
+	const UnsignedShort version = 1, sections = (UnsignedShort)count;
+	frame.append( (const char *)&version, 2 );
+	frame.append( (const char *)&sections, 2 );
+	const size_t tableAt = frame.size();
+	frame.append( 12 * count, '\0' );
+	for (Int i = 0; i < count; ++i)
+	{
+		const char *name = i ? packed.sections[ i - 1 ].first.c_str() : "JSON";
+		const std::string &bytes = i ? packed.sections[ i - 1 ].second : json;
+		frame.append( (8 - frame.size() % 8) % 8, '\0' );
+		const UnsignedInt offset = (UnsignedInt)frame.size(), length = (UnsignedInt)bytes.size();
+		memcpy( &frame[ tableAt + 12 * i ], name, 4 );
+		memcpy( &frame[ tableAt + 12 * i + 4 ], &offset, 4 );
+		memcpy( &frame[ tableAt + 12 * i + 8 ], &length, 4 );
+		frame += bytes;
+	}
+	sendFrame( WS_OPCODE_BINARY, frame.data(), (Int)frame.size() );
 }
 
 static Bool isMatchRunning( void )
@@ -2241,14 +2277,18 @@ static void handleCommand( const AsciiString &command )
 			return;
 		}
 		std::string list;
-		if (!ScenarioDrill_describeVisible( slot, OBJECTS_MAX, &list ))
+		ScenarioPackedReply packed;
+		if (!ScenarioDrill_describeVisible( slot, OBJECTS_MAX, &list, thePackedReplies ? &packed : NULL ))
 		{
 			replyMembers( FALSE, "observe", "\"error\":\"nobody is sitting in that slot\"" );
 			return;
 		}
 		AsciiString members;
 		members.format( "\"frame\":%u,\"slot\":%d,", TheGameLogic->getFrame(), slot );
-		replyMembers( TRUE, "observe", (members.str() + list).c_str() );
+		if (thePackedReplies)
+			replyPacked( "observe", members.str() + list, packed );
+		else
+			replyMembers( TRUE, "observe", (members.str() + list).c_str() );
 		return;
 	}
 
@@ -2256,12 +2296,25 @@ static void handleCommand( const AsciiString &command )
 	if (command == "mapinfo")
 	{
 		std::string list;
-		if (!isMatchRunning() || !ScenarioDrill_describeMap( &list ))
+		ScenarioPackedReply packed;
+		if (!isMatchRunning() || !ScenarioDrill_describeMap( &list, thePackedReplies ? &packed : NULL ))
 		{
 			replyMembers( FALSE, "mapinfo", "\"error\":\"no match is running\"" );
 			return;
 		}
-		replyMembers( TRUE, "mapinfo", list.c_str() );
+		if (thePackedReplies)
+			replyPacked( "mapinfo", list, packed );
+		else
+			replyMembers( TRUE, "mapinfo", list.c_str() );
+		return;
+	}
+
+	/* format binary|json: how this connection gets observe and mapinfo, JSON until it asks.  Binary is
+		 replyPacked's frame; a refusal is JSON either way. */
+	if (command == "format binary" || command == "format json")
+	{
+		thePackedReplies = command == "format binary";
+		replyMembers( TRUE, "format", thePackedReplies ? "\"format\":\"binary\"" : "\"format\":\"json\"" );
 		return;
 	}
 

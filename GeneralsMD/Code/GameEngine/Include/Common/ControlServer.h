@@ -148,6 +148,11 @@
 // side <faction|random|observer> | color <n|random> | team <n|none> | spot <n|random> | ready |
 // map <map> | option speed|cash|unitlimit|prorules|daynight|regrow <value> | start | leave.
 //
+// format binary|json: how this connection gets observe and mapinfo, JSON until it asks.  Binary is one
+// WebSocket binary frame: a header naming its sections, a JSON section for the few things, and fixed-size
+// records for the many (a unit's record, a grid cell's byte); replyPacked in ControlServer.cpp and the
+// packed structs in ScenarioDrill.cpp lay it out.  A refused command still answers JSON.
+//
 // A new match without a new process: leave back to the shell (it lets lockstep go, since its message
 // needs a logic frame to land), wait for status to say inGame false, then skirmish.
 // -side 0 FactionAmerica -side 1 <faction> -aidiff easy on the command line set the seats it makes.

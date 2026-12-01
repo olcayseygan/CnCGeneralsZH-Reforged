@@ -30906,6 +30906,66 @@ TEST(reactor_glow_uses_the_nearest_detail_level_with_the_active_bone)
 		model->Release_Ref();
 }
 
+/* Loading a fogged reactor ghost from a save recreates the HLod fresh (zero LOD offset) and then
+	 restores each sub-object's hidden bit. Sync_Required_LOD_Bone_Visibility re-derives the offset
+	 when any sub-object on the glow bone is visible, and clears it when all are hidden. */
+TEST(reactor_glow_lod_offset_syncs_from_subobject_visibility)
+{
+	CHECK( bootOnce() );
+	const UnsignedInt root[] = { 0 }, glow[] = { 1 };
+	const char *const part[] = { "NULL" };
+	const std::string tree = hierarchy( pivot( "ROOTTRANSFORM", -1, 0 ) + pivot( "POWER GLOW01", 0, 0 ), 2, "RODTREE" );
+	std::string bytes = tree + w3dChunk( 0x700, hlodHeader( "ABPwrPlantSW_A1", "RODTREE", 3 )
+		+ hlodLevel( part, root, 1, 0.01f ) + hlodLevel( part, glow, 1, 0.1f ) + hlodLevel( part, glow, 1, 10000.0f ) );
+	RAMFileClass file( bytes.data(), static_cast<int>( bytes.size() ) );
+	WW3DAssetManager manager;
+	CHECK( manager.Load_3D_Assets( file ) );
+	RenderObjClass *model = manager.Create_Render_Obj( "ABPwrPlantSW_A1" );
+	CHECK( model && model->Class_ID() == RenderObjClass::CLASSID_HLOD );
+	if( model && model->Class_ID() == RenderObjClass::CLASSID_HLOD )
+	{
+		HLodClass &rods = static_cast<HLodClass &>( *model );
+		const int glowBone = rods.Get_Bone_Index( "POWER GLOW01" );
+		CHECK_EQ( glowBone, 1 );
+		CHECK_EQ( rods.Get_LOD_With_Required_Bone( 0 ), 0 );
+
+		// Fresh HLod has visible sub-objects on glowBone -> syncing restores the required-LOD offset.
+		rods.Sync_Required_LOD_Bone_Visibility( glowBone );
+		CHECK_EQ( rods.Get_LOD_With_Required_Bone( 0 ), 1 );
+		CHECK_EQ( rods.Get_LOD_With_Required_Bone( 1 ), 1 );
+		CHECK_EQ( rods.Get_LOD_With_Required_Bone( 2 ), 2 );
+
+		// Hide every sub-object on glowBone (un-upgraded reactor ghost loaded from save) -> offset clears.
+		for( int i = 0; i < rods.Get_Num_Sub_Objects(); ++i )
+		{
+			if( rods.Get_Sub_Object_Bone_Index( 0, i ) == glowBone )
+			{
+				RenderObjClass *sub = rods.Get_Sub_Object( i );
+				sub->Set_Hidden( true );
+				sub->Release_Ref();
+			}
+		}
+		rods.Sync_Required_LOD_Bone_Visibility( glowBone );
+		CHECK_EQ( rods.Get_LOD_With_Required_Bone( 0 ), 0 );
+
+		// Unhiding a glow sub-object (upgraded reactor ghost loaded from save) -> offset comes back.
+		for( int i = 0; i < rods.Get_Num_Sub_Objects(); ++i )
+		{
+			if( rods.Get_Sub_Object_Bone_Index( 0, i ) == glowBone )
+			{
+				RenderObjClass *sub = rods.Get_Sub_Object( i );
+				sub->Set_Hidden( false );
+				sub->Release_Ref();
+				break;
+			}
+		}
+		rods.Sync_Required_LOD_Bone_Visibility( glowBone );
+		CHECK_EQ( rods.Get_LOD_With_Required_Bone( 0 ), 1 );
+	}
+	if( model )
+		model->Release_Ref();
+}
+
 /* A Türkiye model is loose (the master, every player has it) and again in ReforgedTurkiye.big with
 	 its LODs, the full level a high-resolution rebuild.  The batch's copy is drawn only when it changes
 	 nothing the logic reads: the animations byte for byte, the hierarchy too but for WHEEL_[LR]<nn>

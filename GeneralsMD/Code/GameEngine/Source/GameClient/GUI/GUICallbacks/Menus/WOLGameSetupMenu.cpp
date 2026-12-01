@@ -251,7 +251,58 @@ static NameKeyType comboBoxGameSpeedID = NAMEKEY_INVALID;
 static GameWindow *parentWOLGameSetup = NULL;
 static GameWindow *buttonBack = NULL;
 static GameWindow *buttonStart = NULL;
+extern GameWindow *listboxGameSetupChat;
+static Bool initDone = false;
 static Bool s_startHeld = FALSE;		///< Start pressed under maintenance: waits on the server's game.start or its refusal
+static LobbyChangeLog s_wolChangeLog;
+static Int s_wolStartCountdownSec = 0;
+static UnsignedInt s_wolStartCountdownNextMs = 0;
+
+static void wolEmitChangeLog( const GameInfo *game )
+{
+	if (!game || !TheGameSpyInfo || !listboxGameSetupChat)
+		return;
+	std::vector<UnicodeString> lines;
+	s_wolChangeLog.diffAndUpdate( game, lines );
+	for (size_t i = 0; i < lines.size(); ++i)
+		TheGameSpyInfo->addText( lines[i], GameSpyColor[GSCOLOR_DEFAULT], listboxGameSetupChat );
+}
+
+static void wolBroadcastStartTimer( Int seconds )
+{
+	if (!TheGameSpyPeerMessageQueue)
+		return;
+	PeerRequest req;
+	req.peerRequestType = PeerRequest::PEERREQUEST_UTMROOM;
+	req.UTM.isStagingRoom = TRUE;
+	req.id = "STC/";
+	char buf[16];
+	snprintf( buf, sizeof(buf), "%d", seconds );
+	req.options = buf;
+	TheGameSpyPeerMessageQueue->addRequest( req );
+}
+
+static void wolCancelStartCountdown( void )
+{
+	const Bool wasActive = (s_wolStartCountdownSec > 0) || LobbyStartModalIsOpen();
+	s_wolStartCountdownSec = 0;
+	s_wolStartCountdownNextMs = 0;
+	LobbyStartModalHide();
+	if (!wasActive)
+		return;
+	wolBroadcastStartTimer( 0 );
+	if (TheGameSpyInfo && TheGameText)
+	{
+		UnicodeString who;
+		who.translate( TheGameSpyInfo->getLocalName() );
+		UnicodeString msg;
+		if (!who.isEmpty())
+			msg.format( TheGameText->fetch( "GUI:LobbyStartCancelled" ), who.str() );
+		else
+			msg = TheGameText->fetch( "GUI:LobbyStartCancelledGeneric" );
+		TheGameSpyInfo->addText( msg, GameSpyColor[GSCOLOR_DEFAULT], listboxGameSetupChat );
+	}
+}
 static GameWindow *buttonSelectMap = NULL;
 static GameWindow *buttonEmote = NULL;
 static GameWindow *textEntryChat = NULL;
@@ -1182,6 +1233,39 @@ static Bool fitRandomMapToRoom(GameSpyStagingRoom *game)
 	return TRUE;
 }
 
+static void wolLaunchNow( GameSpyStagingRoom *myGame )
+{
+	if (!myGame)
+		return;
+	PeerRequest req;
+	req.peerRequestType = PeerRequest::PEERREQUEST_STARTGAME;
+	TheGameSpyPeerMessageQueue->addRequest(req);
+
+	// under maintenance the server may refuse the match: the host launches on its game.start, which comes
+	// back as PEERRESPONSE_GAMESTART as a guest's does, and not on the click
+	if (OnlineIsHostStartWaiting())
+	{
+		s_startHeld = TRUE;
+		if (buttonStart)
+			buttonStart->winEnable(FALSE);
+		return;
+	}
+
+	SendStatsToOtherPlayers(myGame);
+
+	// we've started, there's no going back
+	// i.e. disable the back button.
+	if (buttonBack)
+		buttonBack->winEnable(FALSE);
+	GameWindow *buttonBuddy = TheWindowManager->winGetWindowFromId(NULL, NAMEKEY("GameSpyGameOptionsMenu.wnd:ButtonCommunicator"));
+	if (buttonBuddy)
+		buttonBuddy->winEnable(FALSE);
+	GameSpyCloseOverlay(GSOVERLAY_BUDDY);
+
+	*TheGameSpyGame = *myGame;
+	TheGameSpyGame->startGame(0);
+}
+
 static void StartPressed(void)
 {
 	Bool isReady = TRUE;
@@ -1318,32 +1402,13 @@ static void StartPressed(void)
 
 	if(isReady)
 	{
-		PeerRequest req;
-		req.peerRequestType = PeerRequest::PEERREQUEST_STARTGAME;
-		TheGameSpyPeerMessageQueue->addRequest(req);
-
-		// under maintenance the server may refuse the match: the host launches on its game.start, which comes
-		// back as PEERRESPONSE_GAMESTART as a guest's does, and not on the click
-		if (OnlineIsHostStartWaiting())
-		{
-			s_startHeld = TRUE;
-			if (buttonStart)
-				buttonStart->winEnable(FALSE);
-			return;
-		}
-
-		SendStatsToOtherPlayers(myGame);
-
-		// we've started, there's no going back
-		// i.e. disable the back button.
-		buttonBack->winEnable(FALSE);
-		GameWindow *buttonBuddy = TheWindowManager->winGetWindowFromId(NULL, NAMEKEY("GameSpyGameOptionsMenu.wnd:ButtonCommunicator"));
-		if (buttonBuddy)
-			buttonBuddy->winEnable(FALSE);
-		GameSpyCloseOverlay(GSOVERLAY_BUDDY);
-
-		*TheGameSpyGame = *myGame;
-		TheGameSpyGame->startGame(0);
+		Int seconds = TheMultiplayerSettings ? TheMultiplayerSettings->getStartCountdownTimerSeconds() : 5;
+		if (seconds <= 0)
+			seconds = 5;
+		s_wolStartCountdownSec = seconds;
+		s_wolStartCountdownNextMs = Clock_Milliseconds() + 1000;
+		wolBroadcastStartTimer( seconds );
+		LobbyStartModalShow( seconds, wolCancelStartCountdown );
 	}
 	else if (allHaveMap)
 	{
@@ -1474,6 +1539,8 @@ void WOLDisplayGameOptions( void )
     UpdateSupplyPileLimitComboBox( comboBoxSupplyPileLimit, theGame, superweaponIsTheHostsToPick() );
   if ( comboBoxGameSpeed )
     UpdateGameSpeedComboBox( comboBoxGameSpeed, theGame, superweaponIsTheHostsToPick() );
+  if (initDone)
+    wolEmitChangeLog( theGame );
 }
 
 
@@ -1867,7 +1934,6 @@ void DeinitWOLGameGadgets( void )
 	}
 }
 
-static Bool initDone = false;
 UnsignedInt lastSlotlistTime = 0;
 UnsignedInt enterTime = 0;
 Bool initialAcceptEnable = FALSE;
@@ -2039,6 +2105,10 @@ static void onlineStagingScript( void )
 void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 {
 	s_startHeld = FALSE;
+	s_wolChangeLog.reset();
+	s_wolStartCountdownSec = 0;
+	s_wolStartCountdownNextMs = 0;
+	LobbyStartModalHide();
 	if (TheGameSpyGame && TheGameSpyGame->isGameInProgress())
 	{
 		TheGameSpyGame->setGameInProgress(FALSE);
@@ -2277,6 +2347,11 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 	GadgetTextEntrySetText(textEntryChat, UnicodeString::TheEmptyString);	
 
 	initDone = true;
+	if (TheGameSpyInfo && TheGameSpyInfo->getCurrentStagingRoom())
+	{
+		std::vector<UnicodeString> initialSeed;
+		s_wolChangeLog.diffAndUpdate( TheGameSpyInfo->getCurrentStagingRoom(), initialSeed );
+	}
 	TheGameSpyInfo->setGameOptions();
 	//TheShell->registerWithAnimateManager(parentWOLGameSetup, WIN_ANIMATION_SLIDE_TOP, TRUE);
 	WOLPositionStartSpots();
@@ -2333,6 +2408,10 @@ static void shutdownComplete( WindowLayout *layout )
 //-------------------------------------------------------------------------------------------------
 void WOLGameSetupMenuShutdown( WindowLayout *layout, void *userData )
 {
+	s_wolChangeLog.reset();
+	s_wolStartCountdownSec = 0;
+	s_wolStartCountdownNextMs = 0;
+	LobbyStartModalHide();
 	TheGameSpyInfo->unregisterTextWindow(listboxGameSetupChat);
 	// the room's mode ends with the room, by leaving it, a disconnect or a match; the next host is asked again
 	TheHostGameMode = HOST_MODE_CLASSIC;
@@ -2408,6 +2487,22 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 		fitRandomMapToRoom(room);
 		// a team change held while its list was open lands now
 		LobbyRoomUpdate();
+		if (room->amIHost() && s_wolStartCountdownSec > 0 && Clock_Milliseconds() >= s_wolStartCountdownNextMs)
+		{
+			--s_wolStartCountdownSec;
+			if (s_wolStartCountdownSec > 0)
+			{
+				s_wolStartCountdownNextMs = Clock_Milliseconds() + 1000;
+				wolBroadcastStartTimer( s_wolStartCountdownSec );
+				LobbyStartModalShow( s_wolStartCountdownSec, wolCancelStartCountdown );
+			}
+			else
+			{
+				s_wolStartCountdownNextMs = 0;
+				LobbyStartModalHide();
+				wolLaunchNow( room );
+			}
+		}
 	}
 
 	if (TheShell->isAnimFinished() && !buttonPushed && TheGameSpyPeerMessageQueue)
@@ -2570,6 +2665,9 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 				break;
 			case PeerResponse::PEERRESPONSE_GAMESTART:
 				{
+					s_wolStartCountdownSec = 0;
+					s_wolStartCountdownNextMs = 0;
+					LobbyStartModalHide();
 					sawImportantMessage = TRUE;
 					GameSpyStagingRoom *myGame = TheGameSpyInfo->getCurrentStagingRoom();
 					if (!myGame || !myGame->isInGame())
@@ -2714,6 +2812,8 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 
 			case PeerResponse::PEERRESPONSE_PLAYERLEFT:
 				{
+					if ((s_wolStartCountdownSec > 0 || LobbyStartModalIsOpen()) && TheGameSpyInfo && TheGameSpyInfo->amIHost())
+						wolCancelStartCountdown();
 					sawImportantMessage = TRUE;
 					PlayerInfo p;
 					fillPlayerInfo(&resp, &p);
@@ -2989,6 +3089,40 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 							UnicodeString text;
 							text.format(TheGameText->fetch(label), resp.nick.c_str(), options.str());
 							TheGameSpyInfo->addText(text, GameSpyColor[GSCOLOR_DEFAULT], listboxGameSetupChat);
+						}
+					}
+					else if (!strcmp(resp.command.c_str(), "STC"))
+					{
+						GameInfo *game = TheGameSpyInfo->getCurrentStagingRoom();
+						if (game && game->isInGame())
+						{
+							const Int sec = atoi( resp.commandOptions.c_str() );
+							if (sec > 0)
+							{
+								if (game->getSlot(0) && game->getSlot(0)->isPlayer( resp.nick.c_str() ) && !game->amIHost())
+									LobbyStartModalShow( sec, wolCancelStartCountdown );
+							}
+							else
+							{
+								if (TheGameSpyInfo->getLocalName().compareNoCase( resp.nick.c_str() ) != 0)
+								{
+									const Bool wasActive = (s_wolStartCountdownSec > 0) || LobbyStartModalIsOpen();
+									s_wolStartCountdownSec = 0;
+									s_wolStartCountdownNextMs = 0;
+									LobbyStartModalHide();
+									if (wasActive && TheGameText)
+									{
+										UnicodeString who;
+										who.translate( resp.nick.c_str() );
+										UnicodeString text;
+										if (!who.isEmpty())
+											text.format( TheGameText->fetch( "GUI:LobbyStartCancelled" ), who.str() );
+										else
+											text = TheGameText->fetch( "GUI:LobbyStartCancelledGeneric" );
+										TheGameSpyInfo->addText( text, GameSpyColor[GSCOLOR_DEFAULT], listboxGameSetupChat );
+									}
+								}
+							}
 						}
 					}
 					else if (!strcmp(resp.command.c_str(), "HWS"))

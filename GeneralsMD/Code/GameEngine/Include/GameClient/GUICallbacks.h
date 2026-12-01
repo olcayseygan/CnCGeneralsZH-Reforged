@@ -350,6 +350,7 @@ enum InGameChatType
 	INGAME_CHAT_PLAYERS
 };
 extern void ToggleInGameChat( Bool immediate = TRUE );
+extern Bool InGameChat_isGGMessage( const UnicodeString &msg );
 extern void HideInGameChat( Bool immediate = TRUE );
 extern void ShowInGameChat( Bool immediate = TRUE );
 void ResetInGameChat( void );

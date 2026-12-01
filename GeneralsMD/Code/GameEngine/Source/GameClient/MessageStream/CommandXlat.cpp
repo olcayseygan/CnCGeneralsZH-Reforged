@@ -3881,6 +3881,10 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			if( Sidebar_cancelCursorMode() )
 				cancelledSomething = TRUE;
 
+			// cancel an active "gg" surrender countdown first
+			if( TheInGameUI->handleOverlayEscape() )
+				cancelledSomething = TRUE;
+
 			// a Direct Strike unit armed, picked up or for sale, or the abilities panel
 			if( DirectStrikeHud_escape() )
 				cancelledSomething = TRUE;

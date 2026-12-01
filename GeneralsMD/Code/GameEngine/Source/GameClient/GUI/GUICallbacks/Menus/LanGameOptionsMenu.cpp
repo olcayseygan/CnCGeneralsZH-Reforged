@@ -446,10 +446,9 @@ void StartPressed(void)
 			}
 		}
 		Int seconds = TheMultiplayerSettings->getStartCountdownTimerSeconds();
-		if (seconds)
-			TheLAN->RequestGameStartTimer(seconds);
-		else
-			TheLAN->RequestGameStart();
+		if (seconds <= 0)
+			seconds = 5;
+		TheLAN->RequestGameStartTimer(seconds);
 		LANEnableStartButton(false);
 	}
 	else
@@ -973,6 +972,18 @@ static void setLanRoomTitle( void )
 			: s_aod ? ModeNameWithVersion( "GUI:RandomMapAod", "GUI:AodVersion" ) : TheGameText->fetch( "GUI:RoomLanGame" ) );
 }
 
+static LobbyChangeLog s_lanChangeLog;
+
+static void lanEmitChangeLog( const GameInfo *game )
+{
+	if (!game || !listboxChatWindowLanGame)
+		return;
+	std::vector<UnicodeString> lines;
+	s_lanChangeLog.diffAndUpdate( game, lines );
+	for (size_t i = 0; i < lines.size(); ++i)
+		GadgetListBoxAddEntryText( listboxChatWindowLanGame, lines[i], chatSystemColor, -1, 0 );
+}
+
 void lanUpdateSlotList( void )
 {
 	if(!AreSlotListUpdatesEnabled() || s_isIniting)
@@ -1002,6 +1013,7 @@ void lanUpdateSlotList( void )
 	}
 	if (s_aod)
 		HideLobbySeatRowsFrom(parentLanGameOptions, "LanGameOptionsMenu.wnd", AOD_SEATS);
+	lanEmitChangeLog( TheLAN->GetMyGame() );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1248,6 +1260,8 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		return;
 	}
 	s_isIniting = TRUE;
+	s_lanChangeLog.reset();
+	LobbyStartModalHide();
 
 	s_directStrike = TheLAN->AmIHost() ? TheHostGameMode == HOST_MODE_DIRECT_STRIKE
 		: ( TheLAN->GetMyGame() != NULL && IsDirectStrikeMap( TheLAN->GetMyGame()->getMap() ) );
@@ -1510,6 +1524,8 @@ void LanGameOptionsMenuShutdown( WindowLayout *layout, void *userData )
 	TheMouse->setMouseText(UnicodeString::TheEmptyString,NULL,NULL);
 	EnableSlotListUpdates(FALSE);
 	LANisShuttingDown = true;
+	s_lanChangeLog.reset();
+	LobbyStartModalHide();
 
 	// if we are shutting down for an immediate pop, skip the animations
 	Bool popImmediate = *(Bool *)userData;

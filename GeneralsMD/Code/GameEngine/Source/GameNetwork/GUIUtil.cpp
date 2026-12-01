@@ -5487,6 +5487,7 @@ void SnapLobbyRulesLists(GameWindow *parent, const char *layoutFilename)
 
 void ShutdownLobbySeatVisuals(void)
 {
+	LobbyStartModalHide();
 	detachSeatRatings();
 	shutdownRoomLook();
 	FactionPickerDetach();
@@ -5699,6 +5700,519 @@ void UpdateSlotList( GameInfo *myGame, GameWindow *comboPlayer[],
 			}
 		}
 	}
+}
+
+// -----------------------------------------------------------------------------
+// LobbyChangeLog: diffs GameInfo rules & slots locally so every player sees
+// lobby changes announced in chat in their own language.
+// -----------------------------------------------------------------------------
+
+static UnicodeString lobbyMapDisplayName( const AsciiString &mapName )
+{
+	if (IsDirectStrikeMap( mapName ))
+		return TheGameText->fetch( "GUI:DirectStrikeMap" );
+	if (IsApocalypseMap( mapName ))
+		return ModeNameWithVersion( "GUI:ApocalypseLower", "GUI:ApocalypseVersion" );
+	if (IsAodMap( mapName ))
+		return ModeNameWithVersion( "GUI:RandomMapAod", "GUI:AodVersion" );
+	if (TheMapCache)
+	{
+		const MapMetaData *md = TheMapCache->findMap( mapName );
+		if (md && !md->m_displayName.isEmpty())
+			return md->m_displayName;
+	}
+	AsciiString leaf = mapName;
+	const char *slash = leaf.reverseFind( '\\' );
+	if (!slash)
+		slash = leaf.reverseFind( '/' );
+	if (slash)
+		leaf = slash + 1;
+	UnicodeString out;
+	out.translate( leaf );
+	return out;
+}
+
+static UnicodeString lobbyFactionName( Int templateIdx )
+{
+	if (templateIdx == PLAYERTEMPLATE_RANDOM)
+		return TheGameText->fetch( "GUI:Random" );
+	if (templateIdx == PLAYERTEMPLATE_OBSERVER)
+		return TheGameText->fetch( "GUI:Observer" );
+	if (ThePlayerTemplateStore && templateIdx >= 0 && templateIdx < ThePlayerTemplateStore->getPlayerTemplateCount())
+	{
+		const PlayerTemplate *pt = ThePlayerTemplateStore->getNthPlayerTemplate( templateIdx );
+		if (pt)
+			return pt->getDisplayName();
+	}
+	return TheGameText->fetch( "GUI:Random" );
+}
+
+static UnicodeString lobbyColorName( Int colorIdx )
+{
+	if (colorIdx < 0)
+		return TheGameText->fetch( "GUI:Random" );
+	if (TheMultiplayerSettings)
+	{
+		MultiplayerColorDefinition *def = TheMultiplayerSettings->getColor( colorIdx );
+		if (def && !def->getTooltipName().isEmpty())
+			return TheGameText->fetch( def->getTooltipName().str() );
+	}
+	return TheGameText->fetch( "GUI:Random" );
+}
+
+static UnicodeString lobbySlotActorName( Int slotIndex, Int pick, const UnicodeString &humanName )
+{
+	if (pick == SLOT_PLAYER && !humanName.isEmpty())
+		return humanName;
+	const UnicodeString label = (pick > SLOT_TAKEOVER)
+		? SlotStateName( SLOT_BRUTAL_AI, pick )
+		: SlotStateName( (SlotState)pick );
+	UnicodeString out;
+	out.format( u"%ls (#%d)", label.str(), slotIndex + 1 );
+	return out;
+}
+
+static UnicodeString lobbyUnitLimitName( Int limit )
+{
+	if (limit == 0)
+		return TheGameText->fetch( "GUI:UnitLimitOff" );
+	if (limit == UNIT_LIMIT_AUTO)
+		return TheGameText->fetch( "GUI:UnitLimitAuto" );
+	UnicodeString out;
+	out.format( TheGameText->fetch( "GUI:UnitLimitFormat" ), limit );
+	return out;
+}
+
+LobbyChangeLog::LobbyChangeLog( void )
+{
+	reset();
+}
+
+void LobbyChangeLog::reset( void )
+{
+	m_initialized = FALSE;
+	m_mapName.clear();
+	m_startingCash = 0;
+	m_superweapons = 0;
+	m_oldFactionsOnly = FALSE;
+	m_peaceTime = 0;
+	m_unitLimit = 0;
+	m_proRules = FALSE;
+	m_incomeSharing = 0;
+	m_techRespawn = 0;
+	m_supplyPileLimit = 0;
+	m_dayNight = FALSE;
+	m_supplyRegrow = TRUE;
+	m_directStrikeMixed = FALSE;
+	m_aodLevel = 0;
+	m_gameSpeedPercent = 100;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		m_slots[i].pick = SLOT_OPEN;
+		m_slots[i].name.clear();
+		m_slots[i].color = -1;
+		m_slots[i].faction = PLAYERTEMPLATE_RANDOM;
+		m_slots[i].team = -1;
+		m_slots[i].handicap = 100;
+	}
+}
+
+void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeString> &outLines )
+{
+	if (!game || !TheGameText)
+		return;
+
+	const AsciiString curMap = game->getMap();
+	const Int curCash = (Int)game->getStartingCash().countMoney();
+	const UnsignedShort curSW = game->getSuperweaponRestriction();
+	const Bool curOldFactions = game->oldFactionsOnly();
+	const Int curPeace = game->getPeaceTime();
+	const Int curUnitLimit = game->getUnitLimit();
+	const Bool curProRules = game->getProRules();
+	const Int curIncomeSharing = game->getIncomeSharing();
+	const Int curTechRespawn = game->getTechRespawn();
+	const Int curSupplyPile = game->getSupplyPileLimit();
+	const Bool curDayNight = game->getDayNight();
+	const Bool curSupplyRegrow = game->getSupplyRegrow();
+	const Bool curDSMixed = game->getDirectStrikeMixed();
+	const Int curAodLevel = game->getAodLevel();
+	const Int curSpeed = game->getGameSpeedPercent();
+
+	SlotSnap curSlots[MAX_SLOTS];
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		const GameSlot *s = game->getConstSlot( i );
+		if (s)
+		{
+			curSlots[i].pick = SlotPickOf( s );
+			curSlots[i].name = s->isHuman() ? s->getName() : UnicodeString::TheEmptyString;
+			curSlots[i].color = s->getColor();
+			curSlots[i].faction = s->getPlayerTemplate();
+			curSlots[i].team = s->getTeamNumber();
+			curSlots[i].handicap = s->getHandicap();
+		}
+		else
+		{
+			curSlots[i].pick = SLOT_CLOSED;
+			curSlots[i].name.clear();
+			curSlots[i].color = -1;
+			curSlots[i].faction = PLAYERTEMPLATE_RANDOM;
+			curSlots[i].team = -1;
+			curSlots[i].handicap = 100;
+		}
+	}
+
+	if (m_initialized)
+	{
+		const UnicodeString onStr = TheGameText->fetch( "GUI:LobbyOptionOn" );
+		const UnicodeString offStr = TheGameText->fetch( "GUI:LobbyOptionOff" );
+		UnicodeString line;
+
+		if (curMap.compareNoCase( m_mapName ) != 0 && !curMap.isEmpty())
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeMap" ), lobbyMapDisplayName( curMap ).str() );
+			outLines.push_back( line );
+		}
+		if (curSpeed != m_gameSpeedPercent)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeSpeed" ), GameSpeedText( curSpeed ).str() );
+			outLines.push_back( line );
+		}
+		if (curCash != m_startingCash)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeCash" ), curCash );
+			outLines.push_back( line );
+		}
+		if (curSW != m_superweapons)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeSuperweapons" ), TheGameText->fetch( SuperweaponCaption( curSW ) ).str() );
+			outLines.push_back( line );
+		}
+		if (curUnitLimit != m_unitLimit)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeUnitLimit" ), lobbyUnitLimitName( curUnitLimit ).str() );
+			outLines.push_back( line );
+		}
+		if (curOldFactions != m_oldFactionsOnly)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:LimitArmies" ).str(), (curOldFactions ? onStr : offStr).str() );
+			outLines.push_back( line );
+		}
+		if (curProRules != m_proRules)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:ProRules" ).str(), (curProRules ? onStr : offStr).str() );
+			outLines.push_back( line );
+		}
+		if (curDayNight != m_dayNight)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:DayNight" ).str(), (curDayNight ? onStr : offStr).str() );
+			outLines.push_back( line );
+		}
+		if (curSupplyRegrow != m_supplyRegrow)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:SupplyRegrow" ).str(), (curSupplyRegrow ? onStr : offStr).str() );
+			outLines.push_back( line );
+		}
+		if (curDSMixed != m_directStrikeMixed)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:DirectStrikeMixed" ).str(), (curDSMixed ? onStr : offStr).str() );
+			outLines.push_back( line );
+		}
+		if (curPeace != m_peaceTime)
+		{
+			UnicodeString val = offStr;
+			if (curPeace > 0)
+				val.format( TheGameText->fetch( "GUI:LobbyChangeMinutes" ), curPeace );
+			line.format( TheGameText->fetch( "GUI:LobbyChangePeaceTime" ), val.str() );
+			outLines.push_back( line );
+		}
+		if (curIncomeSharing != m_incomeSharing)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeIncomeSharing" ), TheGameText->fetch( IncomeSharingCaption( curIncomeSharing ) ).str() );
+			outLines.push_back( line );
+		}
+		if (curTechRespawn != m_techRespawn)
+		{
+			UnicodeString val = offStr;
+			if (curTechRespawn > 0)
+				val.format( TheGameText->fetch( "GUI:LobbyChangeMinutes" ), curTechRespawn );
+			line.format( TheGameText->fetch( "GUI:LobbyChangeTechRespawn" ), val.str() );
+			outLines.push_back( line );
+		}
+		if (curSupplyPile != m_supplyPileLimit)
+		{
+			UnicodeString val = offStr;
+			if (curSupplyPile > 0)
+				val.format( u"%d", curSupplyPile );
+			line.format( TheGameText->fetch( "GUI:LobbyChangeSupplyPile" ), val.str() );
+			outLines.push_back( line );
+		}
+		if (curAodLevel != m_aodLevel)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeAodLevel" ), TheGameText->fetch( AodLevelNameKey( curAodLevel ) ).str() );
+			outLines.push_back( line );
+		}
+
+		for (Int i = 0; i < MAX_SLOTS; ++i)
+		{
+			const SlotSnap &prev = m_slots[i];
+			const SlotSnap &curr = curSlots[i];
+			const Bool prevHuman = (prev.pick == SLOT_PLAYER);
+			const Bool currHuman = (curr.pick == SLOT_PLAYER);
+			const Bool currOccupied = currHuman || curr.pick >= SLOT_EASY_AI;
+
+			if (prev.pick != curr.pick)
+			{
+				// Human join/leave already prints its own chat line; announce AI/Open/Closed changes.
+				if (!prevHuman && !currHuman)
+				{
+					const UnicodeString stateLabel = (curr.pick > SLOT_TAKEOVER)
+						? SlotStateName( SLOT_BRUTAL_AI, curr.pick )
+						: SlotStateName( (SlotState)curr.pick );
+					line.format( TheGameText->fetch( "GUI:LobbyChangeSlot" ), i + 1, stateLabel.str() );
+					outLines.push_back( line );
+				}
+				continue;
+			}
+
+			if (!currOccupied)
+				continue;
+			if (currHuman && prev.name.compare( curr.name ) != 0)
+				continue;
+
+			const UnicodeString actor = lobbySlotActorName( i, curr.pick, curr.name );
+			if (curr.faction != prev.faction)
+			{
+				line.format( TheGameText->fetch( "GUI:LobbyChangeFaction" ), actor.str(), lobbyFactionName( curr.faction ).str() );
+				outLines.push_back( line );
+			}
+			if (curr.color != prev.color && curr.faction != PLAYERTEMPLATE_OBSERVER)
+			{
+				line.format( TheGameText->fetch( "GUI:LobbyChangeColor" ), actor.str(), lobbyColorName( curr.color ).str() );
+				outLines.push_back( line );
+			}
+			if (curr.team != prev.team && curr.faction != PLAYERTEMPLATE_OBSERVER)
+			{
+				if (curr.team >= 0)
+					line.format( TheGameText->fetch( "GUI:LobbyChangeTeam" ), actor.str(), curr.team + 1 );
+				else
+					line.format( TheGameText->fetch( "GUI:LobbyChangeTeamNone" ), actor.str() );
+				outLines.push_back( line );
+			}
+			if (curr.handicap != prev.handicap && curr.faction != PLAYERTEMPLATE_OBSERVER)
+			{
+				line.format( TheGameText->fetch( "GUI:LobbyChangeHandicap" ), actor.str(), curr.handicap );
+				outLines.push_back( line );
+			}
+		}
+	}
+
+	m_initialized = TRUE;
+	m_mapName = curMap;
+	m_startingCash = curCash;
+	m_superweapons = curSW;
+	m_oldFactionsOnly = curOldFactions;
+	m_peaceTime = curPeace;
+	m_unitLimit = curUnitLimit;
+	m_proRules = curProRules;
+	m_incomeSharing = curIncomeSharing;
+	m_techRespawn = curTechRespawn;
+	m_supplyPileLimit = curSupplyPile;
+	m_dayNight = curDayNight;
+	m_supplyRegrow = curSupplyRegrow;
+	m_directStrikeMixed = curDSMixed;
+	m_aodLevel = curAodLevel;
+	m_gameSpeedPercent = curSpeed;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+		m_slots[i] = curSlots[i];
+}
+
+// -----------------------------------------------------------------------------
+// Pre-start 5-second lobby countdown modal (shared by LAN and Online rooms)
+// -----------------------------------------------------------------------------
+
+namespace
+{
+	GameWindow *s_startModalWin = NULL;
+	Int s_startModalSec = 0;
+	Int s_startModalTotalSec = 5;
+	void (*s_startModalCancel)(void) = NULL;
+	IRegion2D s_startModalCancelRect = { {0, 0}, {0, 0} };
+	DisplayString *s_startModalStr[4] = { NULL, NULL, NULL, NULL };
+
+	DisplayString *startModalText( Int idx, const UnicodeString &text, GameFont *font )
+	{
+		if (!s_startModalStr[idx])
+			s_startModalStr[idx] = TheDisplayStringManager->newDisplayString();
+		s_startModalStr[idx]->setFont( font );
+		s_startModalStr[idx]->setText( text );
+		return s_startModalStr[idx];
+	}
+
+	void freeStartModalStrings( void )
+	{
+		for (Int i = 0; i < 4; ++i)
+		{
+			if (s_startModalStr[i] && TheDisplayStringManager)
+				TheDisplayStringManager->freeDisplayString( s_startModalStr[i] );
+			s_startModalStr[i] = NULL;
+		}
+	}
+
+	void drawLobbyStartModal( GameWindow *, WinInstanceData * )
+	{
+		if (!TheDisplay || !TheGameText || !TheDisplayStringManager)
+			return;
+		const Int sw = (Int)TheDisplay->getWidth();
+		const Int sh = (Int)TheDisplay->getHeight();
+
+		// Dim backdrop
+		TheDisplay->drawFillRect( 0, 0, sw, sh, GameMakeColor( 6, 10, 16, 185 ) );
+
+		// Centered modal card
+		const Int cardW = UIStyle::px( 460.0f );
+		const Int cardH = UIStyle::px( 290.0f );
+		const Int cardX = (sw - cardW) / 2;
+		const Int cardY = (sh - cardH) / 2;
+
+		TheDisplay->drawFillRect( cardX, cardY, cardW, cardH, GameMakeColor( 12, 17, 25, 245 ) );
+		TheDisplay->drawOpenRect( cardX, cardY, cardW, cardH, 1.0f, UIStyle::EDGE_LIT );
+		TheDisplay->drawFillRect( cardX, cardY, cardW, UIStyle::px( 4.0f ), UIStyle::GOLD );
+
+		// Title
+		DisplayString *title = startModalText( 0, UIStyle::capitals( TheGameText->fetch( "GUI:LobbyStartTitle" ) ),
+			UIStyle::titleFont( 16 ) );
+		Int tw = 0, th = 0;
+		title->getSize( &tw, &th );
+		title->draw( cardX + (cardW - tw) / 2, cardY + UIStyle::px( 24.0f ), UIStyle::INK, UIStyle::SHADOW );
+
+		// Large countdown number
+		UnicodeString numText;
+		numText.format( u"%d", max( 0, s_startModalSec ) );
+		DisplayString *num = startModalText( 1, numText, UIStyle::titleFont( 46 ) );
+		Int nw = 0, nh = 0;
+		num->getSize( &nw, &nh );
+		num->draw( cardX + (cardW - nw) / 2, cardY + UIStyle::px( 70.0f ), UIStyle::GOLD, UIStyle::SHADOW );
+
+		// Progress bar
+		const Int barW = cardW - UIStyle::px( 80.0f );
+		const Int barH = UIStyle::px( 8.0f );
+		const Int barX = cardX + (cardW - barW) / 2;
+		const Int barY = cardY + UIStyle::px( 160.0f );
+		const Real frac = s_startModalTotalSec > 0 ? (Real)s_startModalSec / (Real)s_startModalTotalSec : 0.0f;
+		UIStyle::track( barX, barY, barW, barH, max( 0.0f, min( 1.0f, frac ) ), UIStyle::GOLD );
+
+		// Subtitle
+		DisplayString *sub = startModalText( 2, TheGameText->fetch( "GUI:LobbyStartSub" ),
+			UIStyle::readableFont( 10, FALSE ) );
+		Int subW = 0, subH = 0;
+		sub->getSize( &subW, &subH );
+		sub->draw( cardX + (cardW - subW) / 2, cardY + UIStyle::px( 182.0f ), UIStyle::MUTED, UIStyle::SHADOW );
+
+		// Cancel button
+		const Int btnW = UIStyle::px( 168.0f );
+		const Int btnH = UIStyle::px( 40.0f );
+		const Int btnX = cardX + (cardW - btnW) / 2;
+		const Int btnY = cardY + cardH - btnH - UIStyle::px( 24.0f );
+		s_startModalCancelRect.lo.x = btnX;
+		s_startModalCancelRect.lo.y = btnY;
+		s_startModalCancelRect.hi.x = btnX + btnW;
+		s_startModalCancelRect.hi.y = btnY + btnH;
+
+		Bool hovered = FALSE;
+		if (TheMouse)
+		{
+			const MouseIO *mio = TheMouse->getMouseStatus();
+			if (mio && mio->pos.x >= btnX && mio->pos.x <= btnX + btnW && mio->pos.y >= btnY && mio->pos.y <= btnY + btnH)
+				hovered = TRUE;
+		}
+		UIStyle::pushButton( btnX, btnY, btnW, btnH, hovered ? UIStyle::BUTTON_LIT : UIStyle::BUTTON_IDLE );
+		DisplayString *cancelTxt = startModalText( 3, UIStyle::capitals( TheGameText->fetch( "GUI:Cancel" ) ),
+			UIStyle::readableFont( 11, TRUE ) );
+		Int cw = 0, ch = 0;
+		cancelTxt->getSize( &cw, &ch );
+		cancelTxt->draw( btnX + (btnW - cw) / 2, btnY + (btnH - ch) / 2, hovered ? UIStyle::ACTIVE : UIStyle::INK, UIStyle::SHADOW );
+	}
+
+	WindowMsgHandledType inputLobbyStartModal( GameWindow *, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
+	{
+		if (msg == GWM_LEFT_UP)
+		{
+			const Int mx = (Int)(mData1 & 0xFFFF);
+			const Int my = (Int)((mData1 >> 16) & 0xFFFF);
+			if (mx >= s_startModalCancelRect.lo.x && mx <= s_startModalCancelRect.hi.x
+				&& my >= s_startModalCancelRect.lo.y && my <= s_startModalCancelRect.hi.y)
+			{
+				void (*cb)(void) = s_startModalCancel;
+				if (cb)
+					cb();
+			}
+			return MSG_HANDLED;
+		}
+		if (msg == GWM_CHAR)
+		{
+			const UnsignedByte key = (UnsignedByte)mData1;
+			const UnsignedByte state = (UnsignedByte)mData2;
+			if (key == KEY_ESC && BitTest( state, KEY_STATE_UP ))
+			{
+				void (*cb)(void) = s_startModalCancel;
+				if (cb)
+					cb();
+			}
+			return MSG_HANDLED;
+		}
+		return MSG_HANDLED;
+	}
+}
+
+void LobbyStartModalShow( Int seconds, void (*onCancel)(void) )
+{
+	if (!TheWindowManager || !TheDisplay)
+		return;
+	if (seconds <= 0)
+	{
+		LobbyStartModalHide();
+		return;
+	}
+	if (!s_startModalWin || seconds > s_startModalTotalSec)
+		s_startModalTotalSec = max( 1, seconds );
+	s_startModalSec = seconds;
+	s_startModalCancel = onCancel;
+	if (!s_startModalWin)
+	{
+		s_startModalWin = TheWindowManager->winCreate( NULL, WIN_STATUS_ENABLED,
+			0, 0, (Int)TheDisplay->getWidth(), (Int)TheDisplay->getHeight(), NULL, NULL );
+		if (!s_startModalWin)
+			return;
+		s_startModalWin->winSetDrawFunc( drawLobbyStartModal );
+		s_startModalWin->winSetInputFunc( inputLobbyStartModal );
+		TheWindowManager->winSetModal( s_startModalWin );
+		TheWindowManager->winSetFocus( s_startModalWin );
+	}
+}
+
+void LobbyStartModalHide( void )
+{
+	s_startModalSec = 0;
+	s_startModalTotalSec = 5;
+	s_startModalCancel = NULL;
+	freeStartModalStrings();
+	if (s_startModalWin && TheWindowManager)
+	{
+		GameWindow *w = s_startModalWin;
+		s_startModalWin = NULL;
+		TheWindowManager->winUnsetModal( w );
+		TheWindowManager->winDestroy( w );
+	}
+	else
+	{
+		s_startModalWin = NULL;
+	}
+}
+
+Bool LobbyStartModalIsOpen( void )
+{
+	return s_startModalWin != NULL;
 }
 
 // -----------------------------------------------------------------------------

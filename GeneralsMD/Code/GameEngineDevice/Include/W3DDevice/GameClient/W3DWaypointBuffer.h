@@ -145,7 +145,8 @@ private:
 	std::vector<Bool> m_runUsed;							///< already joined into a loop
 	std::vector<Vector3> m_loopPoints;
 	Real m_ringWidthScale;
-	Real m_orderWidthScale;		///< the order lines' and marks': under Classic the zoom out to the farthest the camera goes, under Reforged GROUND_MARKS_ZOOM
+	Real m_orderWidthScale;		///< the order marks': under Classic the zoom out to the farthest the camera goes, under Reforged GROUND_MARKS_ZOOM
+	Real m_orderLineZoomScale;	///< the order and rally lines': always follows camera zoom so lines stay visible when zoomed out
 
 	std::vector<WaypointDraw> m_draws;		///< this picture's pucks and lines, in the order they render
 	std::vector<Vector3> m_drawPoints;

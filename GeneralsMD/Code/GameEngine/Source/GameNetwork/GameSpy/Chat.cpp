@@ -31,6 +31,7 @@
 
 #include "Common/AudioEventRTS.h"
 #include "Common/INI.h"
+#include "Common/MultiplayerSettings.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/GameFont.h"
@@ -349,7 +350,31 @@ void GameSpyInfo::addChat( PlayerInfo p, UnicodeString msg, Bool isPublic, Bool 
 		}
 	}
 
-	Int index = addText(fullMsg, GameSpyColor[style], win);
+	Color chatColor = GameSpyColor[style];
+	if (!inMatch && isPublic && TheGameSpyInfo && TheMultiplayerSettings)
+	{
+		GameSpyStagingRoom *room = TheGameSpyInfo->getCurrentStagingRoom();
+		if (room && room->isInGame())
+		{
+			for (Int i = 0; i < MAX_SLOTS; ++i)
+			{
+				GameSlot *gs = room->getSlot(i);
+				if (gs && gs->isHuman() && gs->getName().compareNoCase(name) == 0)
+				{
+					const Int colorIndex = gs->getColor();
+					if (colorIndex >= 0)
+					{
+						MultiplayerColorDefinition *def = TheMultiplayerSettings->getColor(colorIndex);
+						if (def)
+							chatColor = UIStyle::readable(def->getColor());
+					}
+					break;
+				}
+			}
+		}
+	}
+
+	Int index = addText(fullMsg, chatColor, win);
 	if (index >= 0)
 	{
 		GadgetListBoxSetItemData(win, (void *)(intptr_t)p.m_profileID, index);

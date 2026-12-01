@@ -956,7 +956,7 @@ void GameClient::update( void )
 	Bool freezeTime = TheTacticalView->isTimeFrozen() && !TheTacticalView->isCameraMovementFinished();
 	freezeTime = freezeTime || TheScriptEngine->isTimeFrozenDebug();
 	freezeTime = freezeTime || TheScriptEngine->isTimeFrozenScript();
-	freezeTime = freezeTime || TheGameLogic->isGamePaused();
+	freezeTime = freezeTime || TheGameLogic->isGamePaused() || TheGameLogic->isMatchPaused();
 	// the player whose fog is drawn: this machine's, or the one a watcher looks through with fog on
 	Int localPlayerIndex = ThePlayerList ? TheObserverCamera.getShroudPlayerIndex() : 0;
 

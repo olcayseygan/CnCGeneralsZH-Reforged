@@ -48,6 +48,7 @@
 #include "GameClient/LanguageFilter.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/MessageBox.h"
+#include "GameClient/UIStyle.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/FileTransfer.h"
 #include "GameNetwork/GameDataMatch.h"
@@ -367,8 +368,21 @@ Bool LANAPI::StartAutomatedGame( AsciiString mapName, Int seed, const UnsignedIn
 	return TRUE;
 }
 
+static void lanCancelStartCountdown( void )
+{
+	if (TheLAN)
+		TheLAN->RequestCancelGameStartTimer();
+}
+
 void LANAPI::OnGameStartTimer( Int seconds )
 {
+	if (seconds <= 0)
+	{
+		LobbyStartModalHide();
+		LANEnableStartButton(true);
+		return;
+	}
+	LobbyStartModalShow( seconds, lanCancelStartCountdown );
 	UnicodeString text;
 	if (seconds == 1)
 		text.format(TheGameText->fetch("LAN:GameStartTimerSingular"), seconds);
@@ -379,6 +393,7 @@ void LANAPI::OnGameStartTimer( Int seconds )
 
 void LANAPI::OnGameStart( void )
 {
+	LobbyStartModalHide();
 	//DEBUG_LOG(("Map is '%s', preview is '%s'\n", m_currentGame->getMap().str(), GetPreviewFromMap(m_currentGame->getMap()).str()));
 	//DEBUG_LOG(("Map is '%s', INI is '%s'\n", m_currentGame->getMap().str(), GetINIFromMap(m_currentGame->getMap()).str()));
 
@@ -966,9 +981,11 @@ void LANAPI::OnChat( UnicodeString player, UnsignedInt ip, UnicodeString message
 					GameSlot *gs = m_currentGame->getSlot(slotNum);
 					if (gs) {
 						Int colorIndex = gs->getColor();
-						MultiplayerColorDefinition *def = TheMultiplayerSettings->getColor(colorIndex);
-						if (def)
-							chatColor = def->getColor();
+						if (colorIndex >= 0 && TheMultiplayerSettings) {
+							MultiplayerColorDefinition *def = TheMultiplayerSettings->getColor(colorIndex);
+							if (def)
+								chatColor = UIStyle::readable(def->getColor());
+						}
 					}
 				}
 			}

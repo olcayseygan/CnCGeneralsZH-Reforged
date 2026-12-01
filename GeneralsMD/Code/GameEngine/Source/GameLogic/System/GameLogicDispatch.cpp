@@ -731,6 +731,21 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 		return;
 	}
 
+	// While paused via /pause, drop gameplay commands so nothing mutates world state until /resume.
+	if (m_matchPaused)
+	{
+		const GameMessage::Type t = msg->getType();
+		if (t != GameMessage::MSG_MATCH_PAUSE
+			&& t != GameMessage::MSG_LOGIC_CRC
+			&& t != GameMessage::MSG_VOTE_KICK
+			&& t != GameMessage::MSG_CLEAR_GAME_DATA
+			&& t != GameMessage::MSG_SELF_DESTRUCT
+			&& t != GameMessage::MSG_NEW_GAME)
+		{
+			return;
+		}
+	}
+
 	AIGroup *currentlySelectedGroup = orderedGroup;
 
 	if (isInGame() && orderedGroup == NULL)
@@ -741,7 +756,8 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 				 on whatever frame the message arrived.  Logic posts it, and in a solo game it waits for the
 				 next client pass, so that frame is the machine's load and the ids after it moved with it. */
 			if (msg->getType() != GameMessage::MSG_LOGIC_CRC && msg->getType() != GameMessage::MSG_SET_REPLAY_CAMERA
-					&& msg->getType() != GameMessage::MSG_ENABLE_RETALIATION_MODE)
+					&& msg->getType() != GameMessage::MSG_ENABLE_RETALIATION_MODE
+					&& msg->getType() != GameMessage::MSG_MATCH_PAUSE)
 			{
 				currentlySelectedGroup = TheAI->createGroup(); // can't do this outside a game - it'll cause sync errors galore.
 				CRCGEN_LOG(( "Creating AIGroup %d in GameLogic::logicMessageDispatcher()\n", (currentlySelectedGroup)?currentlySelectedGroup->getID():0 ));
@@ -984,6 +1000,16 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 					|| msg->getArgumentDataType( 1 ) != ARGUMENTDATATYPE_BOOLEAN )
 				break;
 			processKickVote( thisPlayer, msg->getArgument( 0 )->integer, msg->getArgument( 1 )->boolean );
+			break;
+		}
+
+		//---------------------------------------------------------------------------------------------
+		// /pause and /resume in chat (fork): (Bool pause).
+		case GameMessage::MSG_MATCH_PAUSE:
+		{
+			if( msg->getArgumentCount() < 1 || msg->getArgumentDataType( 0 ) != ARGUMENTDATATYPE_BOOLEAN )
+				break;
+			processMatchPause( thisPlayer, msg->getArgument( 0 )->boolean );
 			break;
 		}
 

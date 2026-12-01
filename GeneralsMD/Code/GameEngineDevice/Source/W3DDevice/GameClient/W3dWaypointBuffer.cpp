@@ -129,6 +129,7 @@ W3DWaypointBuffer::W3DWaypointBuffer(void)
 	m_linesUsed = 0;
 	m_ringWidthScale = 1.0f;
 	m_orderWidthScale = 1.0f;
+	m_orderLineZoomScale = 1.0f;
 
 
   setDefaultLineStyle();
@@ -148,6 +149,10 @@ W3DWaypointBuffer::~W3DWaypointBuffer(void)
 	for( size_t i = 0; i < m_linePool.size(); ++i )
 		REF_PTR_RELEASE( m_linePool[ i ] );
 }
+
+// EA's rally laser, retail's colour and texture: 1.5 wide in retail, which the owner could hardly find
+// (2026-11-30, "rally point ve cizgileri nerdeyse hic gorunmuyor")
+static const Real RALLY_LINE_WIDTH = 3.0f;
 
 //=============================================================================
 // A SegmentedLineClass renders through the static sort list (deferred to the end of the
@@ -172,6 +177,10 @@ void W3DWaypointBuffer::queueLine( const WaypointDraw& draw, Vector3 *points )
 		line->Set_Color( draw.color );
 		line->Set_Width( draw.width );
 		line->Set_Opacity( draw.opacity );
+	}
+	else if( draw.kind == DRAW_LINE )
+	{
+		line->Set_Width( RALLY_LINE_WIDTH * MAX( 1.0f, m_orderLineZoomScale ) );
 	}
 	// a fading attack pulse has no glow to beat and would leave its full depth behind it, a ring the
 	// occlusion and the haze still see after it faded; only a line at full strength writes depth
@@ -285,10 +294,6 @@ TextureClass *W3DWaypointBuffer::rimTexture( void )
 	m_rimTexture->Get_Filter().Set_V_Addr_Mode( TextureFilterClass::TEXTURE_ADDRESS_CLAMP );
 	return m_rimTexture;
 }
-
-// EA's rally laser, retail's colour and texture: 1.5 wide in retail, which the owner could hardly find
-// (2026-11-30, "rally point ve cizgileri nerdeyse hic gorunmuyor")
-static const Real RALLY_LINE_WIDTH = 3.0f;
 
 void W3DWaypointBuffer::setLineStyle( SegmentedLineClass *line, DrawKind kind )
 {
@@ -422,21 +427,15 @@ void W3DWaypointBuffer::drawWaypoints(RenderInfoClass &rinfo)
 }
 
 // an order's line and the rings on its points (takeReadsForRender), widths at the default camera
-// height, times the zoom scale like the selection rings'
-static const Real ORDER_LINE_WIDTH = 1.1f;		///< about four pixels of colour between the rims (0.75 until the owner's 2026-11-30 "nerdeyse hic gorunmuyor")
-static const Real ORDER_LINE_OPACITY = 0.9f;
-// the Reforged look's line, a fixed 1.3 world units at GROUND_MARKS_ZOOM: 0.49 lost its colour under a
-// pixel zoomed out and its rims on sand and snow (owner 2026-11-26). Now about four pixels of colour at
-// the default height, one at the ceiling, six at the closest, a solid dark rim either side; Classic keeps
-// the above, which follow the zoom. 3.0 since 2026-11-30, half as wide again: still too thin to find
-static const Real ORDER_LINE_WIDTH_FINE = 3.0f;
+// height, times the zoom scale so lines remain crisp and readable at every camera height
+static const Real ORDER_LINE_WIDTH = 2.0f;
+static const Real ORDER_LINE_OPACITY = 1.0f;
+static const Real ORDER_LINE_WIDTH_FINE = 2.8f;
 static const Real ORDER_LINE_OPACITY_FINE = 1.0f;
-static const Real ORDER_MARK_WIDTH = 0.6f;
+static const Real ORDER_MARK_WIDTH = 0.8f;
 static const Real ORDER_END_RADIUS = 2.2f;		///< on the last bit of ground a unit is sent to
 static const Real ORDER_JOINT_RADIUS = 1.4f;		///< on a target, and between the points of a shift list
-// the Reforged look's marks: 1.8 and 1.15 (1.17 and 0.75 world) could not be found at a move's end,
-// doubled with their band (owner 2026-11-27), so 2.34 and 1.5 world on a 0.78 band; Classic keeps the above
-static const Real ORDER_MARK_WIDTH_FINE = 1.2f;
+static const Real ORDER_MARK_WIDTH_FINE = 1.4f;
 static const Real ORDER_END_RADIUS_FINE = 3.6f;
 static const Real ORDER_JOINT_RADIUS_FINE = 2.3f;
 static const Real ORDER_MARK_LIFT = 0.3f;
@@ -481,15 +480,14 @@ void W3DWaypointBuffer::takeReadsForRender(void)
 	// bunched somewhere else end bare. A unit it is aimed at wears its ring on the ground round its
 	// feet instead, under the model (orderTargetRing), and the line runs to that ring
 	{
-		// Classic's marks keep their size on the screen zoomed out and do not shrink zoomed in; the Reforged
-		// look's are the world's (takeRingView)
-		const Real markScale = TheGlobalData->m_classicGraphics ? MAX( 1.0f, m_orderWidthScale ) : m_orderWidthScale;
-		const Real markWidth = ( TheGlobalData->m_classicGraphics ? ORDER_MARK_WIDTH : ORDER_MARK_WIDTH_FINE ) * m_orderWidthScale;
-		const Real markHalf = 0.5f * markWidth;
 		const Bool classic = TheGlobalData->m_classicGraphics;
+		const Real markScale = classic ? MAX( 1.0f, m_orderWidthScale ) : m_orderWidthScale;
+		const Real markWidthScale = MAX( m_orderWidthScale, m_orderLineZoomScale * 0.7f );
+		const Real markWidth = ( classic ? ORDER_MARK_WIDTH : ORDER_MARK_WIDTH_FINE ) * markWidthScale;
+		const Real markHalf = 0.5f * markWidth;
 		const Real endRadius = classic ? ORDER_END_RADIUS : ORDER_END_RADIUS_FINE;
 		const Real jointRadius = classic ? ORDER_JOINT_RADIUS : ORDER_JOINT_RADIUS_FINE;
-		const Real lineWidth = ( classic ? ORDER_LINE_WIDTH : ORDER_LINE_WIDTH_FINE ) * m_orderWidthScale;
+		const Real lineWidth = ( classic ? ORDER_LINE_WIDTH : ORDER_LINE_WIDTH_FINE ) * m_orderLineZoomScale;
 		const Real lineOpacity = classic ? ORDER_LINE_OPACITY : ORDER_LINE_OPACITY_FINE;
 		auto targetRing = [&]( const InGameUI::OrderHint& hint, SelectionCircle& ring ) -> Bool
 		{
@@ -1084,6 +1082,7 @@ void W3DWaypointBuffer::takeRingView( void )
 	const Bool classic = TheGlobalData->m_classicGraphics;
 	m_ringWidthScale = MAX( RING_MIN_ZOOM_SCALE, MIN( RING_MAX_ZOOM_SCALE, zoom ) );
 	m_orderWidthScale = classic ? MAX( RING_MIN_ZOOM_SCALE, MIN( ORDER_MAX_ZOOM_SCALE, zoom ) ) : GROUND_MARKS_ZOOM;
+	m_orderLineZoomScale = MAX( GROUND_MARKS_ZOOM, MIN( ORDER_MAX_ZOOM_SCALE, zoom ) );
 	const Coord3D& eye = TheTacticalView->get3DCameraPosition();
 	m_ringCamera.Set( eye.x, eye.y, eye.z );
 }

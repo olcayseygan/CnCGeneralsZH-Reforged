@@ -10762,3 +10762,131 @@ END
 GUI:OnlineInParty
 "You are in a party. Quick Match is solo."
 END
+
+GUI:LobbyOptionOn
+"On"
+END
+
+GUI:LobbyOptionOff
+"Off"
+END
+
+GUI:LobbyChangeMap
+"Map changed to %ls"
+END
+
+GUI:LobbyChangeSpeed
+"Game speed changed to %ls"
+END
+
+GUI:LobbyChangeCash
+"Starting cash changed to $%d"
+END
+
+GUI:LobbyChangeSuperweapons
+"Superweapons changed to %ls"
+END
+
+GUI:LobbyChangeUnitLimit
+"Unit limit changed to %ls"
+END
+
+GUI:LobbyChangeToggle
+"%ls: %ls"
+END
+
+GUI:LobbyChangePeaceTime
+"Peace time changed to %ls"
+END
+
+GUI:LobbyChangeIncomeSharing
+"Income sharing changed to %ls"
+END
+
+GUI:LobbyChangeTechRespawn
+"Tech respawn changed to %ls"
+END
+
+GUI:LobbyChangeSupplyPile
+"Supply pile limit changed to %ls"
+END
+
+GUI:LobbyChangeAodLevel
+"Difficulty changed to %ls"
+END
+
+GUI:LobbyChangeSlot
+"Slot %d changed to %ls"
+END
+
+GUI:LobbyChangeFaction
+"%ls selected %ls"
+END
+
+GUI:LobbyChangeColor
+"%ls changed color to %ls"
+END
+
+GUI:LobbyChangeTeam
+"%ls joined Team %d"
+END
+
+GUI:LobbyChangeTeamNone
+"%ls left their team"
+END
+
+GUI:LobbyChangeHandicap
+"%ls handicap set to %d%%"
+END
+
+GUI:LobbyChangeMinutes
+"%d min"
+END
+
+GUI:LobbyStartTitle
+"MATCH STARTING"
+END
+
+GUI:LobbyStartSub
+"The match will launch when the countdown finishes"
+END
+
+GUI:LobbyStartCancelled
+"%ls cancelled the match start."
+END
+
+GUI:LobbyStartCancelledGeneric
+"Match start cancelled."
+END
+
+GUI:GGSurrenderCountdown
+"Surrendering in %d..."
+END
+
+GUI:GGSurrenderCancelled
+"Surrender cancelled."
+END
+
+GUI:MatchPausedBanner
+"PAUSED by %ls (%d/%d left) - type /resume"
+END
+
+GUI:MatchPausedBy
+"%ls paused the game (%d/%d pauses left)."
+END
+
+GUI:MatchResumedBy
+"%ls resumed the game."
+END
+
+GUI:MatchAlreadyPaused
+"The game is already paused."
+END
+
+GUI:MatchPauseNoRemaining
+"You have used all %d pauses for this match."
+END
+
+GUI:MatchResume
+"Resume"
+END

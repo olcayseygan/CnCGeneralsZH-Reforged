@@ -8,6 +8,18 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Lobby countdown, player-colored chat and translated room updates
+
+Starting a match in LAN and Online game rooms now opens a 5-second countdown modal with a Cancel button so anyone in the room can stop the launch before loading begins. Messages in LAN and Online staging-room chat now appear in each player's chosen seat color, and every change to the map, rules, or seats is announced in chat in each player's own language.
+
+## End-game GG window, GG surrender timer and in-game /pause
+
+Multiplayer matches now wait 5 seconds after the deciding kill or surrender before the Victory or Defeat banner locks input, giving players time to type GG in chat. Typing gg, gg wp or ggwp during a match starts a 10-second surrender countdown banner with a Cancel button and Escape shortcut. Players can also type /pause in chat to freeze match time while keeping camera movement and chat active, with 3 pauses per player per match; typing /resume or clicking Resume continues the match. Earlier saves still load; replays of earlier multiplayer matches no longer play.
+
+## Clearer in-game order lines
+
+Order and rally lines now scale with camera zoom in both Reforged and Classic graphics instead of thinning to sub-pixel lines when zoomed out, keeping move, attack and queued order paths easy to read at every camera height.
+
 ## Admin tag in the game
 
 Admins now show a crimson-gold ADMIN tag and command shield beside their name in the online lobby, game rooms, player cards, chat, observer HUD, diplomacy panel and score screens. The tag stays visible even when a player hides their other profile badges on zerohour.gg. It is display only and does not affect replays, saves or matches.

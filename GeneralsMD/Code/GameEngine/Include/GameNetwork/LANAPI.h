@@ -119,6 +119,7 @@ public:
 	virtual void RequestChat( UnicodeString message, ChatType format ) = 0;						///< Send a chat message
 	virtual void RequestGameStart( void ) = 0;																				///< Tell everyone the game is starting
 	virtual void RequestGameStartTimer( Int seconds ) = 0;
+	virtual void RequestCancelGameStartTimer( void ) {}
 	virtual void RequestGameOptions( AsciiString gameOptions, Bool isPublic, UnsignedInt ip = 0 ) = 0;		///< Change the game options
 	virtual void RequestGameCreate( UnicodeString gameName, Bool isDirectConnect ) = 0;	///< Try to host a game
 	virtual void RequestGameAnnounce( void ) = 0;																			///< Sound out current game info if host
@@ -203,6 +204,7 @@ public:
 	virtual void RequestChat( UnicodeString message, ChatType format );						///< Send a chat message
 	virtual void RequestGameStart( void );																				///< Tell everyone the game is starting
 	virtual void RequestGameStartTimer( Int seconds );
+	virtual void RequestCancelGameStartTimer( void );
 	virtual void RequestGameOptions( AsciiString gameOptions, Bool isPublic, UnsignedInt ip = 0 );		///< Change the game options
 	virtual void RequestGameCreate( UnicodeString gameName, Bool isDirectConnect );	///< Try to host a game
 	virtual void RequestGameAnnounce( void );																			///< Send out game info if host

@@ -1842,6 +1842,10 @@ InGameUI::InGameUI()
 	m_superweaponTab = noHudTab();
 	m_hudCellPass = 0;
 	m_hudCellDrawnPass = 0;
+	m_ggCountdownActive = FALSE;
+	m_ggCountdownEndMs = 0;
+	m_ggCancelRect = noHudTab();
+	m_pauseResumeRect = noHudTab();
 	m_rackStat = OBSHUD_STAT_ARMY;	// the watcher's standings open on the armies, as the design shows them
 
 	m_superweaponPosition.x = 0.7f;
@@ -3520,6 +3524,7 @@ void InGameUI::update( void )
 	AllyViews_update();
 
 	updateAodZones();
+	updateGGCountdown();
 
 	// the wheeled radius belongs to the guard it was wheeled for; a shift-kept key keeps it
 	if( !m_guardArmed )
@@ -3948,6 +3953,8 @@ void InGameUI::reset( void )
 	RadarContactMarks_reset();
 	// a load half picked does not outlive its match
 	AirliftPanel_close();
+	cancelGGCountdown();
+	m_pauseResumeRect = noHudTab();
 	m_armedSignal = SIGNAL_KIND_COUNT;
 	m_dozerCheckFrame = 0;
 	for( Int index = 0; index < MAX_PLAYER_COUNT; index++ )
@@ -12734,6 +12741,8 @@ void InGameUI::drawHudOverlay( void )
 
 	// on top of the battlefield like this strip, but never behind the ShowNetBox switch
 	drawKickVoteBanner();
+	drawMatchPauseBanner();
+	drawGGSurrenderBanner();
 
 	// ShowNetBox is the player's switch for the readout.  Peace time is a rule of the match rather
 	// than a readout, so while it runs the strip stays up with only that segment in it.
@@ -12932,6 +12941,237 @@ void InGameUI::drawKickVoteBanner( void )
 	TheDisplay->drawFillRect( x - pad, y - pad, width + pad*2, height + pad*2, GameMakeColor( 0, 0, 0, 170 ) );
 	banner->draw( x, y, GameMakeColor( 255, 210, 90, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
 	m_noticeTop = max( m_noticeTop, y + height + pad );		// the online notice goes under the vote
+}
+
+//-------------------------------------------------------------------------------------------------
+// 10-second surrender countdown after typing "gg" in in-game chat, with Cancel button.
+//-------------------------------------------------------------------------------------------------
+void InGameUI::startGGCountdown( void )
+{
+	m_ggCountdownActive = TRUE;
+	m_ggCountdownEndMs = Clock_Milliseconds() + 10000;
+	m_ggCancelRect = noHudTab();
+}
+
+void InGameUI::cancelGGCountdown( void )
+{
+	m_ggCountdownActive = FALSE;
+	m_ggCountdownEndMs = 0;
+	m_ggCancelRect = noHudTab();
+}
+
+void InGameUI::updateGGCountdown( void )
+{
+	if( !m_ggCountdownActive )
+		return;
+	const Player *local = ThePlayerList ? ThePlayerList->getLocalPlayer() : NULL;
+	if( !local || local->isPlayerObserver() || !local->isPlayerActive()
+		|| (TheVictoryConditions && TheVictoryConditions->getEndFrame() > 0)
+		|| !TheGameLogic || TheGameLogic->isInShellGame() )
+	{
+		cancelGGCountdown();
+		return;
+	}
+	if( Clock_Milliseconds() >= m_ggCountdownEndMs )
+	{
+		cancelGGCountdown();
+		GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_SELF_DESTRUCT );
+		msg->appendBooleanArgument( TRUE );
+	}
+}
+
+void InGameUI::drawGGSurrenderBanner( void )
+{
+	m_ggCancelRect = noHudTab();
+	if( !m_ggCountdownActive || !TheDisplay || !TheGameText )
+		return;
+
+	const UnsignedInt now = Clock_Milliseconds();
+	const UnsignedInt remMs = (m_ggCountdownEndMs > now) ? (m_ggCountdownEndMs - now) : 0;
+	const Int secs = (Int)((remMs + 999) / 1000);
+
+	UnicodeString text;
+	text.format( TheGameText->fetch( "GUI:GGSurrenderCountdown" ), secs );
+	DisplayString *label = broadcastText( "ggsurrender", text, m_superweaponNormalFont.str(),
+		TheGlobalLanguageData->adjustFontSize( HUD_OVERLAY_POINT_SIZE + 2 ), TRUE );
+	DisplayString *cancelStr = broadcastText( "ggcancel", UIStyle::capitals( TheGameText->fetch( "GUI:Cancel" ) ),
+		m_superweaponNormalFont.str(), TheGlobalLanguageData->adjustFontSize( HUD_OVERLAY_POINT_SIZE ), TRUE );
+
+	Int lw = 0, lh = 0, cw = 0, ch = 0;
+	label->getSize( &lw, &lh );
+	cancelStr->getSize( &cw, &ch );
+
+	const UIRect box = TheUIRect();
+	const Int padX = stripPixels( 16 );
+	const Int padY = stripPixels( 10 );
+	const Int btnPadX = stripPixels( 16 );
+	const Int btnPadY = stripPixels( 6 );
+	const Int btnW = max( stripPixels( 96 ), cw + btnPadX * 2 );
+	const Int btnH = max( stripPixels( 28 ), ch + btnPadY * 2 );
+	const Int gap = stripPixels( 16 );
+	const Int barH = stripPixels( 4 );
+	const Int panelW = max( stripPixels( 340 ), lw + gap + btnW + padX * 2 );
+	const Int panelH = max( lh, btnH ) + padY * 2 + barH + stripPixels( 6 );
+	const Int x = box.x + ( box.w - panelW ) / 2;
+	const Int y = max( box.y + stripPixels( 56 ), m_noticeTop + stripPixels( 8 ) );
+
+	// Panel backdrop + amber/red top accent
+	TheDisplay->drawFillRect( x, y, panelW, panelH, GameMakeColor( 16, 12, 14, 225 ) );
+	TheDisplay->drawOpenRect( x, y, panelW, panelH, 1.0f, GameMakeColor( 235, 110, 72, 230 ) );
+	TheDisplay->drawFillRect( x, y, panelW, stripPixels( 3 ), GameMakeColor( 240, 88, 60, 255 ) );
+
+	// Countdown text
+	const Int contentY = y + padY;
+	const Int contentH = max( lh, btnH );
+	label->draw( x + padX, contentY + (contentH - lh) / 2, GameMakeColor( 255, 220, 140, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
+
+	// Cancel button
+	const Int btnX = x + panelW - padX - btnW;
+	const Int btnY = contentY + (contentH - btnH) / 2;
+	m_ggCancelRect.lo.x = btnX;
+	m_ggCancelRect.lo.y = btnY;
+	m_ggCancelRect.hi.x = btnX + btnW;
+	m_ggCancelRect.hi.y = btnY + btnH;
+
+	Bool hovered = FALSE;
+	if( TheMouse )
+	{
+		const MouseIO *mio = TheMouse->getMouseStatus();
+		if( mio && mio->pos.x >= btnX && mio->pos.x < btnX + btnW && mio->pos.y >= btnY && mio->pos.y < btnY + btnH )
+			hovered = TRUE;
+	}
+	UIStyle::pushButton( btnX, btnY, btnW, btnH, hovered ? UIStyle::BUTTON_LIT : UIStyle::BUTTON_IDLE );
+	cancelStr->draw( btnX + (btnW - cw) / 2, btnY + (btnH - ch) / 2,
+		hovered ? UIStyle::ACTIVE : UIStyle::INK, GameMakeColor( 0, 0, 0, 255 ) );
+
+	// Smooth 10-second progress bar along the bottom
+	const Int barX = x + padX;
+	const Int barY = y + panelH - barH - stripPixels( 4 );
+	const Int barW = panelW - padX * 2;
+	const Real frac = max( 0.0f, min( 1.0f, (Real)remMs / 10000.0f ) );
+	UIStyle::track( barX, barY, barW, barH, frac, GameMakeColor( 240, 88, 60, 255 ) );
+
+	m_noticeTop = max( m_noticeTop, y + panelH + stripPixels( 4 ) );
+}
+
+//-------------------------------------------------------------------------------------------------
+// Top-center banner while the match is paused via /pause, with a clickable Resume button.
+//-------------------------------------------------------------------------------------------------
+void InGameUI::drawMatchPauseBanner( void )
+{
+	m_pauseResumeRect = noHudTab();
+	if( !TheGameLogic || !TheGameLogic->isMatchPaused() || !TheDisplay || !TheGameText )
+		return;
+
+	const Int by = TheGameLogic->getMatchPausedBy();
+	UnicodeString byName;
+	if( ThePlayerList && by >= 0 && by < ThePlayerList->getPlayerCount() )
+	{
+		Player *p = ThePlayerList->getNthPlayer( by );
+		if( p )
+			byName = p->getPlayerDisplayName();
+	}
+	const Int remaining = (by >= 0) ? TheGameLogic->getMatchPausesRemaining( by ) : 0;
+
+	UnicodeString text;
+	text.format( TheGameText->fetch( "GUI:MatchPausedBanner" ), byName.str(), remaining, (Int)GameLogic::MATCH_PAUSE_MAX_PER_PLAYER );
+	DisplayString *label = broadcastText( "matchpause", text, m_superweaponNormalFont.str(),
+		TheGlobalLanguageData->adjustFontSize( HUD_OVERLAY_POINT_SIZE + 2 ), TRUE );
+	DisplayString *resumeStr = broadcastText( "matchresume", UIStyle::capitals( TheGameText->fetch( "GUI:MatchResume" ) ),
+		m_superweaponNormalFont.str(), TheGlobalLanguageData->adjustFontSize( HUD_OVERLAY_POINT_SIZE ), TRUE );
+
+	Int lw = 0, lh = 0, rw = 0, rh = 0;
+	label->getSize( &lw, &lh );
+	resumeStr->getSize( &rw, &rh );
+
+	const Player *local = ThePlayerList ? ThePlayerList->getLocalPlayer() : NULL;
+	const Bool canResume = local && local->getPlayerType() == PLAYER_HUMAN && local->isPlayableSide() && local->isPlayerActive();
+
+	const UIRect box = TheUIRect();
+	const Int padX = stripPixels( 16 );
+	const Int padY = stripPixels( 10 );
+	const Int btnPadX = stripPixels( 16 );
+	const Int btnPadY = stripPixels( 6 );
+	const Int btnW = canResume ? max( stripPixels( 96 ), rw + btnPadX * 2 ) : 0;
+	const Int btnH = max( stripPixels( 28 ), rh + btnPadY * 2 );
+	const Int gap = canResume ? stripPixels( 16 ) : 0;
+	const Int panelW = max( stripPixels( 340 ), lw + gap + btnW + padX * 2 );
+	const Int panelH = max( lh, btnH ) + padY * 2;
+	const Int x = box.x + ( box.w - panelW ) / 2;
+	const Int y = max( box.y + stripPixels( 56 ), m_noticeTop + stripPixels( 8 ) );
+
+	// Panel backdrop + blue/gold top bar
+	TheDisplay->drawFillRect( x, y, panelW, panelH, GameMakeColor( 10, 16, 26, 230 ) );
+	TheDisplay->drawOpenRect( x, y, panelW, panelH, 1.0f, UIStyle::EDGE_LIT );
+	TheDisplay->drawFillRect( x, y, panelW, stripPixels( 3 ), UIStyle::GOLD );
+
+	const Int contentH = max( lh, btnH );
+	const Int contentY = y + padY;
+	label->draw( x + padX, contentY + (contentH - lh) / 2, UIStyle::GOLD, GameMakeColor( 0, 0, 0, 255 ) );
+
+	if( canResume )
+	{
+		const Int btnX = x + panelW - padX - btnW;
+		const Int btnY = contentY + (contentH - btnH) / 2;
+		m_pauseResumeRect.lo.x = btnX;
+		m_pauseResumeRect.lo.y = btnY;
+		m_pauseResumeRect.hi.x = btnX + btnW;
+		m_pauseResumeRect.hi.y = btnY + btnH;
+
+		Bool hovered = FALSE;
+		if( TheMouse )
+		{
+			const MouseIO *mio = TheMouse->getMouseStatus();
+			if( mio && mio->pos.x >= btnX && mio->pos.x < btnX + btnW && mio->pos.y >= btnY && mio->pos.y < btnY + btnH )
+				hovered = TRUE;
+		}
+		UIStyle::pushButton( btnX, btnY, btnW, btnH, hovered ? UIStyle::BUTTON_LIT : UIStyle::BUTTON_IDLE );
+		resumeStr->draw( btnX + (btnW - rw) / 2, btnY + (btnH - rh) / 2,
+			hovered ? UIStyle::ACTIVE : UIStyle::INK, GameMakeColor( 0, 0, 0, 255 ) );
+	}
+
+	m_noticeTop = max( m_noticeTop, y + panelH + stripPixels( 4 ) );
+}
+
+Bool InGameUI::handleOverlayClick( const ICoord2D *mouse )
+{
+	if( !mouse )
+		return FALSE;
+	auto inside = [ mouse ]( const IRegion2D &r )
+	{
+		return r.hi.x > r.lo.x && r.hi.y > r.lo.y
+			&& mouse->x >= r.lo.x && mouse->x < r.hi.x
+			&& mouse->y >= r.lo.y && mouse->y < r.hi.y;
+	};
+	if( m_ggCountdownActive && inside( m_ggCancelRect ) )
+	{
+		cancelGGCountdown();
+		if( TheGameText )
+			message( UnicodeString( u"%ls" ), TheGameText->fetch( "GUI:GGSurrenderCancelled" ).str() );
+		return TRUE;
+	}
+	if( TheGameLogic && TheGameLogic->isMatchPaused() && inside( m_pauseResumeRect ) )
+	{
+		if( TheMessageStream )
+		{
+			GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_MATCH_PAUSE );
+			msg->appendBooleanArgument( FALSE );
+		}
+		return TRUE;
+	}
+	return FALSE;
+}
+
+Bool InGameUI::handleOverlayEscape( void )
+{
+	if( m_ggCountdownActive )
+	{
+		cancelGGCountdown();
+		if( TheGameText )
+			message( UnicodeString( u"%ls" ), TheGameText->fetch( "GUI:GGSurrenderCancelled" ).str() );
+		return TRUE;
+	}
+	return FALSE;
 }
 
 /// the maintenance banner's warning: the hotkey page's clash colour, the one error colour the front end has

@@ -295,7 +295,7 @@ void RecorderClass::logGameEnd( void )
 
 	time_t t;
 	time(&t);
-	UnsignedInt duration = TheGameLogic->getFrame();
+	UnsignedInt duration = TheGameLogic->getNetworkFrame();
 	theReplayQueue.writeAt(endTimeOffset, &t, sizeof(time_t));					// end time
 	theReplayQueue.writeAt(framesOffset, &duration, sizeof(UnsignedInt));	// duration
 
@@ -531,7 +531,7 @@ void RecorderClass::updatePlayback() {
 		m_nextFrame = -1;
 		return;
 	}
-	UnsignedInt curFrame = TheGameLogic->getFrame();
+	UnsignedInt curFrame = TheGameLogic->getNetworkFrame();
 	if (m_doingAnalysis)
 		curFrame = m_nextFrame;
 
@@ -616,7 +616,7 @@ void RecorderClass::updateRecord()
 		 that waits on it stands on exactly this frame.  logGameEnd writes the match's length over it. */
 	if (m_file != NULL && TheNetwork != NULL && m_mode == RECORDERMODETYPE_RECORD)
 	{
-		const UnsignedInt held = TheGameLogic->getFrame() + 1;
+		const UnsignedInt held = TheGameLogic->getNetworkFrame() + 1;
 		theReplayQueue.writeAt(framesOffset, &held, sizeof(held));
 	}
 }
@@ -881,7 +881,7 @@ void RecorderClass::archiveReplay(const AsciiString& fileName)
  */
 void RecorderClass::writeToFile(GameMessage * msg) {
 	// Write the frame number for this command.
-	UnsignedInt frame = TheGameLogic->getFrame();
+	UnsignedInt frame = TheGameLogic->getNetworkFrame();
 	if (m_frameStarts.empty() || m_frameStarts.back().frame != frame)
 	{
 		FrameStart start;
@@ -913,7 +913,7 @@ void RecorderClass::writeToFile(GameMessage * msg) {
 	}
 
 	//DEBUG_LOG(("RecorderClass::writeToFile - Adding %s command from player %d to TheCommandList on frame %d\n",
-		//commandName.str(), msg->getPlayerIndex(), TheGameLogic->getFrame()));
+		//commandName.str(), msg->getPlayerIndex(), TheGameLogic->getNetworkFrame()));
 #endif // DEBUG_LOGGING
 
 	GameMessageParser *parser = newInstance(GameMessageParser)(msg);
@@ -1168,7 +1168,7 @@ static void compareReplayCRC(CRCInfo *crcInfo, UnsignedInt newCRC)
 			: "neither alignment fits the first recorded CRC"));
 	}
 	//DEBUG_LOG(("RecorderClass::handleCRCMessage() - Comparing CRCs of %8.8X/%8.8X\n", newCRC, playbackCRC));
-	if (TheGameLogic->getFrame() > 0 && newCRC != playbackCRC && !crcInfo->sawCRCMismatch())
+	if (TheGameLogic->getNetworkFrame() > 0 && newCRC != playbackCRC && !crcInfo->sawCRCMismatch())
 	{
 		crcInfo->setSawCRCMismatch();
 
@@ -1176,7 +1176,7 @@ static void compareReplayCRC(CRCInfo *crcInfo, UnsignedInt newCRC)
 			 different game than the one that was recorded used to do it in complete silence.  Say so in
 			 the log, which release builds do write. */
 		DEBUG_LOG(("Replay has gone out of sync on frame %d: recorded %8.8X, played back %8.8X\n",
-			TheGameLogic->getFrame(), newCRC, playbackCRC));
+			TheGameLogic->getNetworkFrame(), newCRC, playbackCRC));
 
 		//Kris: Patch 1.01 November 10, 2003 (integrated changes from Matt Campbell)
 		// Since we don't seem to have any *visible* desyncs when replaying games, but get this warning
@@ -1185,7 +1185,7 @@ static void compareReplayCRC(CRCInfo *crcInfo, UnsignedInt newCRC)
 		// problem is fixed. -MDC 3/20/2003
 		//TheInGameUI->message("GUI:CRCMismatch");
 		DEBUG_CRASH(("Replay has gone out of sync!  All bets are off!\nRecorded:%8.8X Played back:%8.8X\nFrame:%d",
-			newCRC, playbackCRC, TheGameLogic->getFrame()));
+			newCRC, playbackCRC, TheGameLogic->getNetworkFrame()));
 	}
 }
 
@@ -1872,7 +1872,7 @@ void RecorderClass::readNextFrame() {
 			DEBUG_LOG(("RecorderClass::readNextFrame - next command on frame %u after one on frame %u, replay ends on frame %u: file is damaged\n",
 				m_nextFrame, lastFrame, m_playbackFrameDuration));
 		else
-			DEBUG_LOG(("RecorderClass::readNextFrame - fread failed on frame %d\n", TheGameLogic->getFrame()));
+			DEBUG_LOG(("RecorderClass::readNextFrame - fread failed on frame %d\n", TheGameLogic->getNetworkFrame()));
 		m_nextFrame = -1;
 		stopPlayback();
 	}
@@ -1885,7 +1885,7 @@ void RecorderClass::appendNextCommand() {
 	GameMessage::Type type;
 	Int retcode = fread(&type, sizeof(type), 1, m_file);
 	if (retcode != 1) {
-		DEBUG_LOG(("RecorderClass::appendNextCommand - fread failed on frame %d\n", m_nextFrame/*TheGameLogic->getFrame()*/));
+		DEBUG_LOG(("RecorderClass::appendNextCommand - fread failed on frame %d\n", m_nextFrame/*TheGameLogic->getNetworkFrame()*/));
 		return;
 	}
 
@@ -1927,7 +1927,7 @@ void RecorderClass::appendNextCommand() {
 	if (logCommand)
 	{
 		DEBUG_LOG(("RecorderClass::appendNextCommand - Adding %s command from player %d to TheCommandList on frame %d\n",
-			commandName.str(), (type == GameMessage::MSG_BEGIN_NETWORK_MESSAGES)?0:msg->getPlayerIndex(), m_nextFrame/*TheGameLogic->getFrame()*/));
+			commandName.str(), (type == GameMessage::MSG_BEGIN_NETWORK_MESSAGES)?0:msg->getPlayerIndex(), m_nextFrame/*TheGameLogic->getNetworkFrame()*/));
 	}
 #endif
 

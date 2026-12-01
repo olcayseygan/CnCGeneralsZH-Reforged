@@ -223,7 +223,8 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 			// the production and superweapon cells lie over the world, not in a window: take a press on
 			// one before placement, and long before selection makes a move order of it.  Ctrl cancels
 			m_cellClickTaken = FALSE;
-			if( DirectStrikeEndScreen_press( &msg->getArgument(0)->pixel, FALSE )
+			if( TheInGameUI->handleOverlayClick( &msg->getArgument(0)->pixel )
+					|| DirectStrikeEndScreen_press( &msg->getArgument(0)->pixel, FALSE )
 					|| DirectStrikeHud_press( &msg->getArgument(0)->pixel, FALSE )
 					|| MatchClock_press( &msg->getArgument(0)->pixel )
 					|| TheInGameUI->handleHudCellClick( &msg->getArgument(0)->pixel, TheKeyboard->isCtrl() ) )

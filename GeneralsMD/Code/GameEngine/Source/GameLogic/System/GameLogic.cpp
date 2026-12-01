@@ -282,6 +282,12 @@ GameLogic::GameLogic( void )
 	m_kickVoteTarget = -1;
 	m_kickVoteEndFrame = 0;
 	m_kickVoteYesMask = 0;
+	m_pausedFrames = 0;
+	m_pausedFramesForDraw = 0;
+	m_matchPaused = FALSE;
+	m_matchPausedForDraw = FALSE;
+	m_matchPausedBy = -1;
+	memset( m_matchPausesUsed, 0, sizeof( m_matchPausesUsed ) );
 	for( Int i = 0; i < MAX_PLAYER_COUNT; ++i )
 		m_blindOrders[ i ] = 0;
 	m_unitCap = 0;
@@ -512,6 +518,12 @@ void GameLogic::reset( void )
 		 restarts and input is handed back to the player - clearing the flag by hand skips all of it,
 		 which is why the camera would not scroll at the screen edge after such a load. */
 	setGamePaused( FALSE );
+	m_pausedFrames = 0;
+	m_pausedFramesForDraw = 0;
+	m_matchPaused = FALSE;
+	m_matchPausedForDraw = FALSE;
+	m_matchPausedBy = -1;
+	memset( m_matchPausesUsed, 0, sizeof( m_matchPausesUsed ) );
 
 	m_inputEnabledMemory = TRUE;
 	m_mouseVisibleMemory = TRUE;
@@ -1379,6 +1391,12 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 	m_kickVoteTarget = -1;
 	m_kickVoteEndFrame = 0;
 	m_kickVoteYesMask = 0;
+	m_pausedFrames = 0;
+	m_pausedFramesForDraw = 0;
+	m_matchPaused = FALSE;
+	m_matchPausedForDraw = FALSE;
+	m_matchPausedBy = -1;
+	memset( m_matchPausesUsed, 0, sizeof( m_matchPausesUsed ) );
 
 	// so is the cheat witness, which the report of the match just ended has already read
 	for( Int i = 0; i < MAX_PLAYER_COUNT; ++i )
@@ -5053,6 +5071,59 @@ void GameLogic::expireKickVote( void )
 	}
 }
 
+// ------------------------------------------------------------------------------------------------
+// Deterministic /pause and /resume: each active human player has MATCH_PAUSE_MAX_PER_PLAYER (3)
+// pauses per match.  Simulation time freezes while camera movement and chat continue.
+// ------------------------------------------------------------------------------------------------
+Int GameLogic::getMatchPausesRemaining( Int playerIndex ) const
+{
+	if( playerIndex < 0 || playerIndex >= MAX_PLAYER_COUNT )
+		return 0;
+	const Int used = (Int)m_matchPausesUsed[ playerIndex ];
+	return used < MATCH_PAUSE_MAX_PER_PLAYER ? ( MATCH_PAUSE_MAX_PER_PLAYER - used ) : 0;
+}
+
+void GameLogic::processMatchPause( Player *sender, Bool pause )
+{
+	if( sender == NULL || sender->getPlayerType() != PLAYER_HUMAN || !sender->isPlayableSide() || !sender->isPlayerActive() )
+		return;
+
+	const Int idx = sender->getPlayerIndex();
+	if( idx < 0 || idx >= MAX_PLAYER_COUNT )
+		return;
+
+	if( pause )
+	{
+		if( m_matchPaused )
+		{
+			if( TheInGameUI && sender == ThePlayerList->getLocalPlayer() )
+				TheInGameUI->message( "GUI:MatchAlreadyPaused" );
+			return;
+		}
+		if( m_matchPausesUsed[ idx ] >= MATCH_PAUSE_MAX_PER_PLAYER )
+		{
+			if( TheInGameUI && sender == ThePlayerList->getLocalPlayer() )
+				TheInGameUI->message( "GUI:MatchPauseNoRemaining", MATCH_PAUSE_MAX_PER_PLAYER );
+			return;
+		}
+		m_matchPaused = TRUE;
+		m_matchPausedBy = idx;
+		++m_matchPausesUsed[ idx ];
+		const Int remaining = getMatchPausesRemaining( idx );
+		if( TheInGameUI )
+			TheInGameUI->message( "GUI:MatchPausedBy", sender->getPlayerDisplayName().str(), remaining, MATCH_PAUSE_MAX_PER_PLAYER );
+	}
+	else
+	{
+		if( !m_matchPaused )
+			return;
+		m_matchPaused = FALSE;
+		m_matchPausedBy = -1;
+		if( TheInGameUI )
+			TheInGameUI->message( "GUI:MatchResumedBy", sender->getPlayerDisplayName().str() );
+	}
+}
+
 /* Peace time, the half of the rule that is not a refusal.  Object::getAbleToAttackSpecificObject
 	 and ActiveBody::attemptDamage between them stop anybody shooting anybody until the clock runs
 	 out; without this, the truce would just be free reconnaissance and a place to park an army one
@@ -5689,6 +5760,30 @@ void GameLogic::update( void )
 	UnsignedInt now = TheGameLogic->getFrame();
 	m_frameForClient = now;
 
+	// While paused via /pause, freeze simulation time (m_frame, scripts, objects, timers) while keeping
+	// lockstep network ticks, CRCs, recorder, and /resume commands flowing deterministically.
+	if (m_matchPaused)
+	{
+		const UnsignedInt netFrame = getNetworkFrame();
+		Bool isMPGameOrReplay = (TheRecorder && TheRecorder->isMultiplayer() && getGameMode() != GAME_SHELL && getGameMode() != GAME_NONE);
+		Bool isSoloGameOrReplay = (TheRecorder && !TheRecorder->isMultiplayer() && getGameMode() != GAME_SHELL && getGameMode() != GAME_NONE);
+		Bool generateForMP = (isMPGameOrReplay && (netFrame % TheGameInfo->getCRCInterval()) == 0);
+		Bool generateForSolo = isSoloGameOrReplay && ((netFrame % REPLAY_CRC_INTERVAL) == 0);
+		if (generateForSolo || generateForMP)
+		{
+			m_CRC = getCRC( CRC_RECALC );
+			GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_LOGIC_CRC );
+			msg->appendIntegerArgument( m_CRC );
+			msg->appendBooleanArgument( (TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK) );
+			if (isMPGameOrReplay)
+				msg->appendIntegerArgument( netFrame );
+		}
+		TheRecorder->UPDATE();
+		processCommandList( TheCommandList );
+		++m_pausedFrames;
+		return;
+	}
+
 	/* A logic frame that runs long is a hitch the player feels, and a release build has no
 		 profiler to ask about it.  Time the frame's own phases and, when the frame runs over
 		 budget, write down where the time went - a handful of performance counter reads a frame
@@ -5774,14 +5869,15 @@ void GameLogic::update( void )
 
 	// force CRC calculation, so we can keep a cache of the last N CRCs.  We do this right where the recorder
 	// would be getting the CRC anyway, so replays can get the CRCs from the exact instant in time as the original.
+	const UnsignedInt crcFrame = getNetworkFrame();
 	Bool isMPGameOrReplay = (TheRecorder && TheRecorder->isMultiplayer() && getGameMode() != GAME_SHELL && getGameMode() != GAME_NONE);
 	Bool isSoloGameOrReplay = (TheRecorder && !TheRecorder->isMultiplayer() && getGameMode() != GAME_SHELL && getGameMode() != GAME_NONE);
-	Bool generateForMP = (isMPGameOrReplay && (m_frame % TheGameInfo->getCRCInterval()) == 0);
+	Bool generateForMP = (isMPGameOrReplay && (crcFrame % TheGameInfo->getCRCInterval()) == 0);
 #if defined(_DEBUG) || defined(_INTERNAL)
-	Bool generateForSolo = isSoloGameOrReplay && ((m_frame && (m_frame%100 == 0)) ||
-		(getFrame() > TheCRCFirstFrameToLog && getFrame() < TheCRCLastFrameToLog && ((m_frame % REPLAY_CRC_INTERVAL) == 0)));
+	Bool generateForSolo = isSoloGameOrReplay && ((crcFrame && (crcFrame%100 == 0)) ||
+		(getFrame() > TheCRCFirstFrameToLog && getFrame() < TheCRCLastFrameToLog && ((crcFrame % REPLAY_CRC_INTERVAL) == 0)));
 #else
-	Bool generateForSolo = isSoloGameOrReplay && ((m_frame % REPLAY_CRC_INTERVAL) == 0);
+	Bool generateForSolo = isSoloGameOrReplay && ((crcFrame % REPLAY_CRC_INTERVAL) == 0);
 #endif // defined(_DEBUG) || defined(_INTERNAL)
 
 	if (generateForSolo || generateForMP)
@@ -5798,7 +5894,7 @@ void GameLogic::update( void )
 				 execution frame, each machine's pile ending somewhere else.  Keeping the last per player
 				 then held one machine's frame 107 against another's frame 112 (report 1845).  Last, so
 				 the playback check's arguments 0 and 1 stay where old replays have them. */
-			msg->appendIntegerArgument( m_frame );
+			msg->appendIntegerArgument( crcFrame );
 			//DEBUG_LOG(("Appended CRC of %8.8X on frame %d\n", m_CRC, m_frame));
 		}
 		else
@@ -7127,7 +7223,7 @@ void GameLogic::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 26;
+	const XferVersion currentVersion = 27;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -7649,6 +7745,21 @@ void GameLogic::xfer( Xfer *xfer )
     xfer->xferBool( &m_supplyRegrow );
   else if ( xfer->getXferMode() == XFER_LOAD )
     m_supplyRegrow = TRUE;	// a save from before the box regrows its piles as it always did
+
+  if ( version >= 27 )
+  {
+    xfer->xferUnsignedInt( &m_pausedFrames );
+    xfer->xferBool( &m_matchPaused );
+    xfer->xferInt( &m_matchPausedBy );
+    xfer->xferUser( m_matchPausesUsed, sizeof( m_matchPausesUsed ) );
+  }
+  else if ( xfer->getXferMode() == XFER_LOAD )
+  {
+    m_pausedFrames = 0;
+    m_matchPaused = FALSE;
+    m_matchPausedBy = -1;
+    memset( m_matchPausesUsed, 0, sizeof( m_matchPausesUsed ) );
+  }
 
 }  // end xfer
 

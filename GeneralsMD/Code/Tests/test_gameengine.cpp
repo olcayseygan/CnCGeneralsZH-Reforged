@@ -34833,3 +34833,99 @@ TEST(map_picker_arrow_key_navigation)
 	CHECK_EQ( MapPickerMoveSelection( 9, 10, 4, 1, 0 ), 9 );
 	CHECK_EQ( MapPickerMoveSelection( 9, 10, 4, -1, 0 ), 5 );
 }
+
+#include "GameClient/GUICallbacks.h"
+
+TEST(in_game_chat_gg_detection)
+{
+	CHECK( InGameChat_isGGMessage( UnicodeString( u"gg" ) ) );
+	CHECK( InGameChat_isGGMessage( UnicodeString( u"GG" ) ) );
+	CHECK( InGameChat_isGGMessage( UnicodeString( u"  Gg!  " ) ) );
+	CHECK( InGameChat_isGGMessage( UnicodeString( u"gg wp" ) ) );
+	CHECK( InGameChat_isGGMessage( UnicodeString( u"GGWP." ) ) );
+	CHECK( !InGameChat_isGGMessage( UnicodeString( u"" ) ) );
+	CHECK( !InGameChat_isGGMessage( UnicodeString( u"g" ) ) );
+	CHECK( !InGameChat_isGGMessage( UnicodeString( u"ggg" ) ) );
+	CHECK( !InGameChat_isGGMessage( UnicodeString( u"egg" ) ) );
+	CHECK( !InGameChat_isGGMessage( UnicodeString( u"good game" ) ) );
+	CHECK( !InGameChat_isGGMessage( UnicodeString( u"gg ez" ) ) );
+	CHECK( !InGameChat_isGGMessage( UnicodeString( u"/pause" ) ) );
+}
+
+#include "GameClient/GameText.h"
+
+TEST(lobby_change_log_diffs_rules_and_slots)
+{
+	struct StubGameText : public GameTextInterface
+	{
+		AsciiStringVec empty;
+		void init( void ) override {}
+		void reset( void ) override {}
+		void update( void ) override {}
+		UnicodeString fetch( const Char *label, Bool *exists = NULL ) override
+		{
+			if ( exists ) *exists = TRUE;
+			if ( strcmp( label, "GUI:LobbyChangeMap" ) == 0 ) return UnicodeString( u"Map: %ls" );
+			if ( strcmp( label, "GUI:LobbyChangeSpeed" ) == 0 ) return UnicodeString( u"Speed: %ls" );
+			if ( strcmp( label, "GUI:LobbyChangeUnitLimit" ) == 0 ) return UnicodeString( u"Limit: %ls" );
+			if ( strcmp( label, "GUI:UnitLimitFormat" ) == 0 ) return UnicodeString( u"%d" );
+			if ( strcmp( label, "GUI:LobbyChangeToggle" ) == 0 ) return UnicodeString( u"%ls: %ls" );
+			if ( strcmp( label, "GUI:LobbyChangeTeam" ) == 0 ) return UnicodeString( u"%ls Team %d" );
+			if ( strcmp( label, "GUI:LobbyChangeHandicap" ) == 0 ) return UnicodeString( u"%ls %d%%" );
+			UnicodeString out;
+			out.translate( AsciiString( label ) );
+			return out;
+		}
+		UnicodeString fetch( AsciiString label, Bool *exists = NULL ) override { return fetch( label.str(), exists ); }
+		AsciiStringVec& getStringsWithLabelPrefix( AsciiString ) override { return empty; }
+		void initMapStringFile( const AsciiString& ) override {}
+	};
+
+	GlobalData *savedGlobal = TheWritableGlobalData;
+	GameTextInterface *savedText = TheGameText;
+	GlobalData localGlobal;
+	StubGameText stubText;
+	TheWritableGlobalData = &localGlobal;
+	TheGameText = &stubText;
+
+	GameInfo game;
+	GameSlot slots[MAX_SLOTS];
+	for ( Int i = 0; i < MAX_SLOTS; ++i )
+		game.setSlotPointer( i, &slots[i] );
+	game.init();
+	game.setMap( AsciiString( "Maps\\Tournament Desert\\Tournament Desert.map" ) );
+	game.setGameSpeedPercent( 100 );
+	game.setProRules( FALSE );
+	game.setUnitLimit( 0 );
+	slots[0].setState( SLOT_PLAYER, UnicodeString( u"Alice" ) );
+	slots[0].setTeamNumber( 0 );
+	slots[0].setHandicap( 100 );
+
+	LobbyChangeLog log;
+	std::vector<UnicodeString> lines;
+	// First call seeds baseline silently
+	log.diffAndUpdate( &game, lines );
+	CHECK_EQ( (Int)lines.size(), 0 );
+
+	// No change -> no lines
+	log.diffAndUpdate( &game, lines );
+	CHECK_EQ( (Int)lines.size(), 0 );
+
+	// Change map, speed, pro rules, unit limit, team, handicap
+	game.setMap( AsciiString( "Maps\\Alpine Assault\\Alpine Assault.map" ) );
+	game.setGameSpeedPercent( 150 );
+	game.setProRules( TRUE );
+	game.setUnitLimit( 100 );
+	slots[0].setTeamNumber( 1 );
+	slots[0].setHandicap( 80 );
+	log.diffAndUpdate( &game, lines );
+	CHECK_EQ( (Int)lines.size(), 6 );
+
+	// Stable again -> no more lines
+	lines.clear();
+	log.diffAndUpdate( &game, lines );
+	CHECK_EQ( (Int)lines.size(), 0 );
+
+	TheGameText = savedText;
+	TheWritableGlobalData = savedGlobal;
+}

@@ -155,7 +155,7 @@ namespace
 	ObjectID s_clusterUnit = INVALID_ID;
 	DirectStrikeHudBox s_clusterBox;						///< the row and the gap down to the unit
 	DirectStrikeHudBox s_clusterRow;						///< the chips alone
-	enum ChipKind { CHIP_RANK, CHIP_UPGRADE, CHIP_PASSENGER, CHIP_ROOM };
+	enum ChipKind { CHIP_RANK, CHIP_UPGRADE, CHIP_PASSENGER, CHIP_ROOM, CHIP_PREFILLED };
 	struct Chip
 	{
 		Int kind;
@@ -356,13 +356,13 @@ static UnicodeString seatTip( Int team, Int seat )
 	return text;
 }
 
-static void sendOrder( Int kind, Int a, Int b = -1, Int c = -1, Int d = -1, Int e = -1 )
+static void sendOrder( Int kind, Int a = -1, Int b = -1, Int c = -1, Int d = -1, Int e = -1 )
 {
 	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_DIRECTSTRIKE_ORDER );
 	msg->appendIntegerArgument( kind );
 	const Int args[] = { a, b, c, d, e };
 	// a sale or a rank takes a fourth integer only for a passenger
-	Int count = kind == DIRECTSTRIKE_ORDER_UPGRADE ? 1 : kind == DIRECTSTRIKE_ORDER_TIER || kind == DIRECTSTRIKE_ORDER_REVEAL ? 2 : kind == DIRECTSTRIKE_ORDER_MOVE ? 5 : 3;
+	Int count = kind == DIRECTSTRIKE_ORDER_READY ? 0 : kind == DIRECTSTRIKE_ORDER_UPGRADE ? 1 : kind == DIRECTSTRIKE_ORDER_TIER || kind == DIRECTSTRIKE_ORDER_REVEAL ? 2 : kind == DIRECTSTRIKE_ORDER_MOVE ? 5 : 3;
 	if( kind == DIRECTSTRIKE_ORDER_GARRISON || kind == DIRECTSTRIKE_ORDER_UNIT_UPGRADE
 			|| ( ( kind == DIRECTSTRIKE_ORDER_SELL || kind == DIRECTSTRIKE_ORDER_VETERANCY ) && d >= 0 ) )
 		count = 4;
@@ -1425,21 +1425,43 @@ static void drawTabs( void )
 {
 	const DirectStrikeHudLayout &l = s_layout;
 	const DirectStrikeHudBox clock = DirectStrikeHud_box( l.tabs[ 1 ].x, l.tabs[ 1 ].y, l.tabs[ 2 ].x + l.tabs[ 2 ].w - l.tabs[ 1 ].x, l.tabs[ 1 ].h );
-	TheDisplay->drawFillRect( clock.x, clock.y, clock.w, clock.h, GameMakeColor( 10, 14, 8, 255 ) );
+	const Bool ready = s_player != NULL && TheDirectStrikeDirector->isPlayerReady( s_player->getPlayerIndex() );
+	Int readyCount = 0, humanCount = 0;
+	TheDirectStrikeDirector->getReadyCounts( &readyCount, &humanCount );
+	const Bool hot = inside( clock, mousePos() );
+	TheDisplay->drawFillRect( clock.x, clock.y, clock.w, clock.h,
+														ready ? GameMakeColor( 14, 38, 18, 255 ) : hot ? GameMakeColor( 20, 26, 16, 255 ) : GameMakeColor( 10, 14, 8, 255 ) );
+	if( ready )
+		TheDisplay->drawOpenRect( clock.x, clock.y, clock.w, clock.h, 2.0f, TEXT_GREEN );
+	else if( hot )
+		TheDisplay->drawOpenRect( clock.x, clock.y, clock.w, clock.h, 1.0f, UIStyle::EDGE_LIT );
 	UnicodeString wave;
 	wave.format( u"W%u", TheDirectStrikeDirector->getTickCount() + 1 );
 	drawText( wave, font( TYPE_ROW ), l.tabs[ 0 ].x + l.tabs[ 0 ].w / 2, l.tabs[ 0 ].y, l.tabs[ 0 ].h, TEXT_GREY, 0 );
-	drawText( clockText( secondsToTick() ), font( 20.0f ), clock.x + clock.w / 2, clock.y, clock.h, TEXT_GOLD, 0 );
+	drawText( clockText( secondsToTick() ), font( 20.0f ), clock.x + clock.w / 2, clock.y, clock.h, ready ? TEXT_GREEN : TEXT_GOLD, 0 );
+	if( readyCount > 0 && humanCount > 1 )
+	{
+		UnicodeString vote;
+		vote.format( u"%d/%d", readyCount, humanCount );
+		drawText( vote, font( TYPE_ROW ), clock.x + clock.w - pxs( 4 ), clock.y, clock.h, TEXT_GREEN, 1 );
+	}
 	UnicodeString matchTime;
 	matchTime.format( u"%s %s", label( "GUI:LaneMatchClock" ).str(), clockText( (Int)( TheGameLogic->getFrame() / LOGICFRAMES_PER_SECOND ) ).str() );
 	tip( l.tabs[ 0 ], matchTime );
+	UnicodeString clockTip;
 	const Int yours = yourWaveSeconds();
 	if( yours >= 0 )
+		clockTip.format( label( "GUI:LaneYourWave" ).str(), clockText( yours ).str() );
+	if( humanCount > 0 )
 	{
-		UnicodeString when;
-		when.format( label( "GUI:LaneYourWave" ).str(), clockText( yours ).str() );
-		tip( clock, when );
+		UnicodeString readyStr;
+		readyStr.format( label( ready ? "GUI:LaneReadyWaiting" : "GUI:LaneReadyTip" ).str(), readyCount, humanCount );
+		if( !clockTip.isEmpty() )
+			clockTip.concat( u"  |  " );
+		clockTip.concat( readyStr );
 	}
+	if( !clockTip.isEmpty() )
+		tip( clock, clockTip );
 }
 
 /** How far each team's push has come along the lane, 0 at our fortress and 1 at theirs: our furthest wave
@@ -1980,6 +2002,8 @@ static void drawCluster( void )
 	const Int upgradeCount = TheDirectStrikeDirector->getUnitUpgrades( index, upgrades, 6 );
 	Int used = 0, most = 0;
 	TheDirectStrikeDirector->getPassengerRoom( index, &used, &most );
+	const ThingTemplate *preFilledTmpl = NULL;
+	const Int preFilled = most == 0 ? TheDirectStrikeDirector->getPreFilledCount( index, &preFilledTmpl ) : 0;
 	const Int passengers = (Int)u.passengers.size();
 	const Int room = max( 0, min( most - used, (Int)CLUSTER_CHIPS - 1 - upgradeCount - passengers ) );
 	s_chips[ s_chipCount++ ].kind = CHIP_RANK;
@@ -1995,6 +2019,12 @@ static void drawCluster( void )
 	}
 	for( Int r = 0; r < room; ++r, ++s_chipCount )
 		s_chips[ s_chipCount ].kind = CHIP_ROOM;
+	if( preFilled > 0 && s_chipCount < CLUSTER_CHIPS )
+	{
+		s_chips[ s_chipCount ].kind = CHIP_PREFILLED;
+		s_chips[ s_chipCount ].value = preFilled;
+		++s_chipCount;
+	}
 
 	// a chip holds a four-figure price in the readable face, which does not shrink with the screen
 	const Int size = max( pxs( 44 ), smallFont()->height * 5 / 2 ), gap = pxs( 4 );
@@ -2041,6 +2071,19 @@ static void drawCluster( void )
 				chevrons( DirectStrikeHud_box( b.x + b.w * 3 / 5, b.y, b.w * 2 / 5, b.h / 2 ), p.veterancy, PRICE );
 			chipPrice( b, price, can );
 			tip( b, p.thing->getDisplayName() );
+		}
+		else if( chip.kind == CHIP_PREFILLED )
+		{
+			chipFace( b, FALSE );
+			if( preFilledTmpl != NULL && preFilledTmpl->getButtonImage() != NULL )
+				drawImage( preFilledTmpl->getButtonImage(), picture, DIM );
+			const DirectStrikeHudBox band = DirectStrikeHud_box( b.x, b.y + b.h * 3 / 5, b.w, b.h * 2 / 5 );
+			UnicodeString countText;
+			countText.format( u"x%d", chip.value );
+			drawText( countText, smallFont(), b.x + b.w / 2, band.y, band.h, TEXT_GREY, 0 );
+			UnicodeString info;
+			info.format( label( "GUI:LanePreFilledTip" ).str(), chip.value );
+			tip( b, info );
 		}
 		else
 			TheDisplay->drawOpenRect( b.x + pxs( 4 ), b.y + pxs( 4 ), b.w - pxs( 8 ), b.h - pxs( 8 ), 1.0f, PLATE_EDGE );
@@ -2458,6 +2501,12 @@ static Bool pressRow( const ICoord2D *mouse )
 		return TRUE;
 	}
 
+	const DirectStrikeHudBox clock = DirectStrikeHud_box( l.tabs[ 1 ].x, l.tabs[ 1 ].y, l.tabs[ 2 ].x + l.tabs[ 2 ].w - l.tabs[ 1 ].x, l.tabs[ 1 ].h );
+	if( inside( clock, mouse ) )
+	{
+		sendOrder( DIRECTSTRIKE_ORDER_READY );
+		return TRUE;
+	}
 	if( inside( l.tools[ 0 ], mouse ) )
 	{
 		s_upgradesOpen = !s_upgradesOpen;

@@ -79,6 +79,9 @@ extern Int DirectStrikeBot_rowOrder( Int role, Int rows, Int size, Int *out, Int
 /// the columns a block of `size` tries in a grid `cols` across, from the middle outwards, left first
 extern Int DirectStrikeBot_columnOrder( Int cols, Int size, Int *out, Int maxItems );
 
+/// diminishing-returns score penalty when one unit template already takes a large share of the plot
+extern Real DirectStrikeBot_duplicatePenalty( Real sameCost, Real plotValue, Int plotUnits );
+
 /// once a logic frame from DirectStrikeDirector::update, while no fortress is down: every computer seat's turn to spend
 extern void DirectStrikeBot_update( DirectStrikeDirector *director, UnsignedInt now );
 

@@ -328,6 +328,20 @@ namespace
 		return atlasCell == ATLAS_PEBBLES ? 0.445f : (atlasCell == ATLAS_SANDSTONE ? 0.574f : (atlasCell == ATLAS_BASALT ? 0.267f : 0.531f));
 	}
 
+	/// A stone's or boulder's painting on a cliff's shelves and moderate rock and at its foot: sandstone only
+	/// where the ground under it reads tan.  EA files olive ground as desert too (Bombardment Beach's
+	/// GrassMediumType27olive and GrassLargeType2), and it put orange sandstone loaves on green slopes.
+	Int cliffStoneCell(WorldHeightMap *map, Real x, Real y, Int rockAtlas, const UnsignedByte *cell)
+	{
+		if (rockAtlas != ATLAS_SANDSTONE || (scatterTier(cell) < SCATTER_SHELF && (cell[BYTE_FLAGS] & CF_CLIFF_FOOT) == 0)) {
+			return rockAtlas;
+		}
+		RGBColor c;
+		map->getTerrainColorAt(x, y, &c);
+		return cliffRock(REAL_TO_INT(c.red * 255.0f), REAL_TO_INT(c.green * 255.0f), REAL_TO_INT(c.blue * 255.0f)) == ROCK_SANDSTONE
+			? ATLAS_SANDSTONE : ATLAS_GRANITE;
+	}
+
 	/// A green bush's tint: the grass's hue under it at full brightness, BUSH_TINT of the way from
 	/// white, a little brighter, so it reads as living green and not as a dead patch.
 	Vector3 bushTint(WorldHeightMap *map, Real x, Real y)
@@ -598,13 +612,25 @@ void W3DGrassBuffer::classify(WorldHeightMap *map, const W3DTreeBuffer *trees)
 		const TerrainClass terrainClass = terrain != NULL ? terrain->getClass() : TERRAIN_NONE;
 		TileInfo info;
 		info.grass = terrain != NULL ? kindDensity(kindOf(terrainClass), named) : (named ? 255 : 0);
-		const Bare bare = bareOf(terrainClass, name, info.grass == 255);
+		// the class's painting, its tiles mipped to one texel each as getTerrainColorAt reads them (BGRA)
+		Int sum[3] = { 0, 0, 0 }, painted = 0;
+		const Int lastTile = min(classes[i].firstTile + classes[i].numTiles, (Int)NUM_SOURCE_TILES);
+		for (Int t = classes[i].firstTile; t < lastTile; t++) {
+			TileData *tile = map->getSourceTile(t);
+			const UnsignedByte *texel = tile ? tile->getRGBDataForWidth(1) : NULL;
+			if (texel) {
+				sum[0] += texel[2]; sum[1] += texel[1]; sum[2] += texel[0];
+				++painted;
+			}
+		}
+		const Bare classBare = bareOf(terrainClass, name, info.grass == 255);
+		const Bare bare = painted ? cliffNamedBare(classBare, name, sum[0] / painted, sum[1] / painted, sum[2] / painted) : classBare;
 		info.stones = stoneDensity(bare);
 		info.twigs = twigDensity(info.grass, bare);
 		info.rock = (UnsignedByte)rockOf(bare, name);
 		info.known = 1;
 		info.bare = (UnsignedByte)bare;
-		for (Int t = classes[i].firstTile; t < classes[i].firstTile + classes[i].numTiles && t < NUM_SOURCE_TILES; t++) {
+		for (Int t = classes[i].firstTile; t < lastTile; t++) {
 			tileInfo[t] = info;
 			// the tile's painting mipped to one texel, as getTerrainColorAt reads it: its brightness
 			TileData *tile = map->getSourceTile(t);
@@ -651,7 +677,18 @@ void W3DGrassBuffer::classify(WorldHeightMap *map, const W3DTreeBuffer *trees)
 			const Bool steep = !cliff && ((cliffInfo && cliffInfo[ndx] != 0) || tooSteep(h00, h10, h01, h11, MAP_XY_FACTOR));
 			// the base tile's bare ground, and the border strip outside the playable map
 			const Bool border = x < m_border || y < m_border || x >= m_width - 1 - m_border || y >= m_height - 1 - m_border;
-			const UnsignedByte kind = (UnsignedByte)((base.known ? base.bare : overlay.bare) | (border ? KIND_BORDER : 0));
+			// grass blended with rock and no dirt or sand keeps green bushes (KIND_ROCK_EDGE)
+			const TileInfo *layers[3] = { &base, hasOverlay ? &overlay : NULL, hasExtra ? &extra : NULL };
+			Bool rockLayer = FALSE, dryLayer = FALSE;
+			for (Int l = 0; l < 3; l++) {
+				if (layers[l] && layers[l]->known) {
+					rockLayer = rockLayer || layers[l]->bare == BARE_ROCKY;
+					dryLayer = dryLayer || layers[l]->bare == BARE_DESERT || layers[l]->bare == BARE_DIRT
+						|| layers[l]->rock == ROCK_SANDSTONE;	// sandstone is dry ground, as dryGround reads it
+				}
+			}
+			const UnsignedByte kind = (UnsignedByte)((base.known ? base.bare : overlay.bare) | (border ? KIND_BORDER : 0)
+				| ((rockLayer && !dryLayer) ? KIND_ROCK_EDGE : 0));
 			if (grass == 0 && stones == 0 && twigs == 0 && !cliff && !steep) {
 				if (border && TheTerrainLogic
 					&& TheTerrainLogic->isUnderwater((x - m_border + 0.5f) * MAP_XY_FACTOR, (y - m_border + 0.5f) * MAP_XY_FACTOR)) {
@@ -844,7 +881,7 @@ void W3DGrassBuffer::logCounts(void)
 		for (Int x = 0; x < m_width - 1; x++) {
 			const UnsignedByte *cell = &m_cells[((size_t)y * m_width + x) * CELL_BYTES];
 			if (cell[BYTE_GRASS] == 0 && cell[BYTE_STONES] == 0 && cell[BYTE_TWIGS] == 0 && cell[BYTE_FLAGS] == 0
-				&& cell[BYTE_KIND] == 0) {
+				&& (cell[BYTE_KIND] & ~KIND_ROCK_EDGE) == 0) {
 				continue;
 			}
 			++cells;
@@ -1474,15 +1511,16 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 		}
 		case PIECE_STONE: {
 			const Bool scatter = scatterTier(cell) >= SCATTER_SHELF;
+			const Int stoneAtlas = cliffStoneCell(map, wx, wy, rockAtlas, cell);
 			added = addRock(wx, wy, t.yaw * 4.0f, STONE_RADIUS * t.scale * (scatter ? SCATTER_STONE_SIZE : 1.0f),
-				1.0f + 0.4f * t.fx, variant, rockAtlas, FALSE, ROCK_SINK,
-				scatter ? scatterGroundTint(map, wx, wy, stoneTexel(rockAtlas)) : groundTint(map, wx, wy));
+				1.0f + 0.4f * t.fx, variant, stoneAtlas, FALSE, ROCK_SINK,
+				scatter ? scatterGroundTint(map, wx, wy, stoneTexel(stoneAtlas)) : groundTint(map, wx, wy));
 			break;
 		}
 		case PIECE_BOULDER:
 			// resting on the ground at the cliff's foot, a quarter of them half buried
-			added = addRock(wx, wy, t.yaw * 4.0f, BOULDER_RADIUS * t.scale, 1.0f + 0.35f * t.fy, variant, rockAtlas,
-				TRUE, ROCK_SINK + ((t.rank & 3) == 0 ? BOULDER_BURY : 0.0f), groundTint(map, wx, wy));
+			added = addRock(wx, wy, t.yaw * 4.0f, BOULDER_RADIUS * t.scale, 1.0f + 0.35f * t.fy, variant,
+				cliffStoneCell(map, wx, wy, rockAtlas, cell), TRUE, ROCK_SINK + ((t.rank & 3) == 0 ? BOULDER_BURY : 0.0f), groundTint(map, wx, wy));
 			break;
 		default:
 			continue;	// a piece this switch does not know draws nothing and fills nothing

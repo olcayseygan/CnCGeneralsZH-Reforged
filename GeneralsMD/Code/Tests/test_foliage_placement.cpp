@@ -274,8 +274,8 @@ TEST(foliage_cliff_scatter_grows_on_rims_and_shelves_and_never_on_a_face)
 	CHECK_EQ((int)tuftDensity(rimNoGrassRound), 0);	// a desert cliff grows none
 	// pebbles off the rock: the shelves more than moderate rock, none on a face or a grass-painted slope
 	CHECK(countPiece(PIECE_PEBBLES, shelf) > countPiece(PIECE_PEBBLES, rock));
-	CHECK(countPiece(PIECE_PEBBLES, rock) > 600);
-	CHECK(countPiece(PIECE_PEBBLES, shelf) < 2000);		// gravel, not a carpet of it
+	CHECK(countPiece(PIECE_PEBBLES, rock) > 250);
+	CHECK(countPiece(PIECE_PEBBLES, shelf) < 900);		// gravel, not a carpet of it
 	CHECK_EQ(countPiece(PIECE_PEBBLES, grassSlope), 0);
 	CHECK(countPiece(PIECE_STONE, steep) > 75);
 	CHECK(countPiece(PIECE_STONE, steep) < 250);			// the odd one, not loaves all down the slope
@@ -327,6 +327,24 @@ TEST(foliage_cliff_scatter_grows_on_rims_and_shelves_and_never_on_a_face)
 				}
 	CHECK_EQ(dry, 0);
 	CHECK(dryOpen > 900 * MAX_TUFTS_PER_CELL / 10);
+	// nor at the foot of grey rock, which keeps its open spread; a sand or sandstone foot keeps its straw
+	const unsigned char grassFoot[CELL_BYTES] = { 255, 0, 90, CF_CLIFF_FOOT };
+	const unsigned char sandFoot[CELL_BYTES] = { 255, 0, 90, CF_CLIFF_FOOT, 0, BARE_DESERT };
+	const unsigned char sandstoneFoot[CELL_BYTES] = { 255, 0, 90, CF_CLIFF_FOOT | ROCK_SANDSTONE };
+	int dryFoot = 0, drySand = 0, drySandstone = 0;
+	for (int y = 0; y < 30; ++y)
+		for (int x = 0; x < 30; ++x)
+			for (int k = 0; k < MAX_TUFTS_PER_CELL; ++k)
+			{
+				const Tuft f = placeCellTuft(x, y, k, grassFoot), o = placeTuft(x, y, k);
+				dryFoot += (f.atlasCell & ~1) == 4 ? 1 : 0;
+				drySand += (placeCellTuft(x, y, k, sandFoot).atlasCell & ~1) == 4 ? 1 : 0;
+				drySandstone += (placeCellTuft(x, y, k, sandstoneFoot).atlasCell & ~1) == 4 ? 1 : 0;
+				CHECK(f.fx == o.fx && f.fy == o.fy && f.rank == o.rank);
+			}
+	CHECK_EQ(dryFoot, 0);
+	CHECK(drySand > 900 * MAX_TUFTS_PER_CELL / 10);
+	CHECK_EQ(drySand, drySandstone);
 	// a scatter pebble or stone is grey-olive and under its rock's brightness once it multiplies its
 	// painting: on the warm ground groundTint made orange slabs of, and on olive rock
 	const float grounds[][3] = { { 0.75f, 0.45f, 0.20f }, { 0.36f, 0.35f, 0.24f }, { 0.55f, 0.50f, 0.42f }, { 0.9f, 0.9f, 0.9f } };
@@ -351,6 +369,30 @@ TEST(foliage_cliff_scatter_grows_on_rims_and_shelves_and_never_on_a_face)
 	float unknownTint[3];
 	scatterTint(noTile, 0.445f, unknownTint);
 	CHECK(luminance(unknownTint) > 0.3f);	// no tile under it: grey stones, not black ones
+	// EA files the olive CliffLargeType3 under Desert_1: a face is rock, its stone by its painting's colour
+	CHECK_EQ((int)cliffNamedBare(BARE_DESERT, "CliffLargeType3", 110, 110, 74), (int)BARE_ROCKY);
+	CHECK_EQ((int)cliffNamedBare(BARE_DESERT, "CliffLargeType9", 166, 142, 100), (int)BARE_DESERT);	// tan: the desert it is
+	CHECK_EQ((int)cliffNamedBare(BARE_DESERT, "CliffDarkLava", 110, 110, 110), (int)BARE_DESERT);	// basalt by name stays
+	CHECK_EQ((int)cliffNamedBare(BARE_DESERT, "SandLargeType1", 110, 110, 74), (int)BARE_DESERT);
+	CHECK_EQ((int)cliffNamedBare(BARE_SNOW, "CliffLargeType1snow", 160, 156, 153), (int)BARE_SNOW);
+	CHECK_EQ((int)rockOf(cliffNamedBare(BARE_DESERT, "CliffLargeType3", 110, 110, 74), "CliffLargeType3"), (int)ROCK_GRANITE);
+	CHECK_EQ((int)cliffRock(110, 110, 74), (int)ROCK_GRANITE);		// TLCliff03a, olive
+	CHECK_EQ((int)cliffRock(146, 143, 113), (int)ROCK_GRANITE);		// TLCliff13a
+	CHECK_EQ((int)cliffRock(166, 142, 100), (int)ROCK_SANDSTONE);	// TLCliff09a, the tan GLA face
+	CHECK_EQ((int)cliffRock(144, 130, 98), (int)ROCK_SANDSTONE);		// TMCliff05b
+	// the sparse grass round such a face keeps green bushes where it meets the rock; on sand it is scrub
+	const unsigned char rockEdge[CELL_BYTES] = { 36, 128, 0, CF_EDGE, 0, BARE_NONE | KIND_ROCK_EDGE };
+	const unsigned char sandEdge[CELL_BYTES] = { 36, 45, 0, CF_EDGE, 0, BARE_NONE };
+	int scrubRock = 0, scrubSand = 0;
+	for (int y = 0; y < 40; ++y)
+		for (int x = 0; x < 40; ++x)
+		{
+			scrubRock += shrubCell(x, y, rockEdge) == ATLAS_SHRUB_SCRUB ? 1 : 0;
+			scrubSand += shrubCell(x, y, sandEdge) == ATLAS_SHRUB_SCRUB ? 1 : 0;
+		}
+	CHECK(scrubRock < 1600 / 10);
+	CHECK(scrubSand > 1600 / 2);
+	CHECK_EQ((int)cellBare(rockEdge), (int)BARE_NONE);
 	CHECK(placeCellTuft(4, 7, 1, rock).scale < placeTuft(4, 7, 1).scale);
 	// open ground keeps its tufts where they were
 	const Tuft plain = placeCellTuft(4, 7, 1, top), was = placeTuft(4, 7, 1);

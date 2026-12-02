@@ -103,7 +103,8 @@ namespace FoliagePlacement
 		KIND_BORDER = 0x08,		///< outside the playable map, in the border strip no unit reaches
 		KIND_HUG = 0x10,			///< beside an impassable cell, above it or below
 		KIND_RIM = 0x20,			///< open ground at the top edge of a cliff or steep cell, FOOT_RISE over it
-		KIND_FACE = 0x40			///< a cliff or steep cell spanning more than FACE_SPAN: a face, nothing on it
+		KIND_FACE = 0x40,			///< a cliff or steep cell spanning more than FACE_SPAN: a face, nothing on it
+		KIND_ROCK_EDGE = 0x80	///< a layer of it is rock and none dirt or sand: its stones are rock, its bushes green
 	};
 
 	/// How far a tree's floor reaches, in world units.
@@ -210,6 +211,17 @@ namespace FoliagePlacement
 		return otherwise;
 	}
 
+	/// Red over green, of the brightest channel, from which a face's painting reads as sandstone: the tan
+	/// GLA faces (CliffLargeType9 to 12, CliffMediumType19 and 20) stand 0.14 to 0.16, the olive and grey
+	/// ones (CliffLargeType3 and 13, CliffMediumType6b, 9b, 10b, 13b) 0 to 0.06.
+	const float CLIFF_SANDSTONE_RED = 0.08f;
+
+	inline Rock cliffRock(int r, int g, int b)
+	{
+		const int top = r > g ? (r > b ? r : b) : (g > b ? g : b);
+		return (top > 0 && (float)(r - g) >= CLIFF_SANDSTONE_RED * top) ? ROCK_SANDSTONE : ROCK_GRANITE;
+	}
+
 	inline unsigned char stoneDensity(Bare bare)
 	{
 		switch (bare)
@@ -240,6 +252,18 @@ namespace FoliagePlacement
 		if (bare == BARE_DESERT || nameHas(name, "sand") || nameHas(name, "desert"))
 			return ROCK_SANDSTONE;
 		return ROCK_GRANITE;
+	}
+
+	/// EA's Terrain.ini files fifteen cliff faces under Desert_1 or Desert_2, the olive CliffLargeType3 of
+	/// Bombardment Beach, Flash Effect and the temperate random maps among them, which made their rock read
+	/// as sand: sandstone stones, desert scrub, dead trees.  A tile its name calls a cliff and its painting
+	/// (r, g, b, its mean) shows grey or olive is rock; a tan face stays the desert it is filed as, and a
+	/// name rockOf reads as basalt keeps it.
+	inline Bare cliffNamedBare(Bare bare, const char *name, int r, int g, int b)
+	{
+		if (bare != BARE_DESERT || !nameHas(name, "cliff") || rockOf(bare, name) == ROCK_BASALT)
+			return bare;
+		return cliffRock(r, g, b) == ROCK_GRANITE ? BARE_ROCKY : bare;
 	}
 
 	inline unsigned char kindDensity(Kind kind, bool nameSaysGrass)
@@ -432,7 +456,7 @@ namespace FoliagePlacement
 
 	inline float scatterPebbles(ScatterTier tier)
 	{
-		return tier == SCATTER_SHELF ? 0.15f : (tier == SCATTER_ROCK ? 0.10f : 0.0f);
+		return tier == SCATTER_SHELF ? 0.06f : (tier == SCATTER_ROCK ? 0.04f : 0.0f);
 	}
 
 	/// On a shelf or moderate rock the pebbles and stones are smaller than on open ground (the rim's
@@ -497,7 +521,15 @@ namespace FoliagePlacement
 		Tuft t = placeTuft(x, y, k);
 		const ScatterTier tier = scatterTier(cell);
 		if (tier == SCATTER_NONE)
+		{
+			// a cliff's foot keeps its open spread but no straw under grey rock either: it read as brown twigs
+			// there.  Sand and the tan sandstone faces keep theirs.
+			const bool tanFoot = (cell[BYTE_KIND] & KIND_BARE_MASK) == BARE_DESERT
+				|| (cell[BYTE_FLAGS] & CF_ROCK_MASK) == ROCK_SANDSTONE;
+			if ((cell[BYTE_FLAGS] & CF_CLIFF_FOOT) && !tanFoot && (t.atlasCell == 4 || t.atlasCell == 5))
+				t.atlasCell = (int)((hash(x, y, k + SALT_KIND + 0x44) >> 1) & 3);
 			return t;
+		}
 		const int q = (k + (int)(hash(x, y, SALT_X + 0x44) & 3)) & 3;
 		t.fx = 0.5f * (q & 1) + 0.1f + 0.3f * unit(hash(x, y, k + SALT_X));
 		t.fy = 0.5f * (q >> 1) + 0.1f + 0.3f * unit(hash(x, y, k + SALT_Y));
@@ -702,11 +734,13 @@ namespace FoliagePlacement
 
 	/// A bush's look: dry scrub (the upright cards of ATLAS_SHRUB_SCRUB, which read as scrub on sand
 	/// where a dark dome read as a burnt hole) where the class is dry (grass blended with dirt or sand,
-	/// thin grass, or none), a green dome on a field and its edges or under trees.
+	/// thin grass, or none), a green dome on a field and its edges or under trees, and where the grass
+	/// meets rock and no dirt or sand (KIND_ROCK_EDGE): the scrub read as brown crossed twigs round a cliff.
 	inline int shrubCell(int x, int y, const unsigned char *cell)
 	{
 		const float u = unit(hash(x, y, SALT_KIND + 0x40));
-		const bool dry = (cell[BYTE_GRASS] < 100 || cell[BYTE_STONES] >= 60) && cell[BYTE_CANOPY] < 2;
+		const bool dry = (cell[BYTE_GRASS] < 100 || cell[BYTE_STONES] >= 60) && cell[BYTE_CANOPY] < 2
+			&& (cell[BYTE_KIND] & KIND_ROCK_EDGE) == 0;
 		if (dry)
 			return u < 0.75f ? ATLAS_SHRUB_SCRUB : ATLAS_BUSH_GREEN;
 		return u < 0.95f ? ATLAS_BUSH_GREEN : ATLAS_SHRUB_SCRUB;

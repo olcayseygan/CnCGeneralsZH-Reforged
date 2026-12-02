@@ -483,7 +483,7 @@ def selfcheck():
             problems.append("%s.wnd: the box is at %s, the design's is %s" % (menu, window.rect[:4], box))
         if box[2] - box[0] in (BOX_MENU, BOX_QUESTION, BOX_LIST) and (box[2] - box[0]) % 8:
             problems.append("%s.wnd: a box width off frame A's 8 px ticks" % menu)
-        if len(problems) == before and build(wndlayout.parse(text), menu).text() != text:
+        if len(problems) == before and build(wndlayout.parse(text), menu).text().replace("\r\n", "\n") != text.replace("\r\n", "\n"):
             problems.append("%s.wnd is not what this script writes from it" % menu)
     # a box over the match never reaches the bar
     for menu in ("QuitMenu", "QuitNoSave", "DisconnectScreen", "PopupSaveLoad"):

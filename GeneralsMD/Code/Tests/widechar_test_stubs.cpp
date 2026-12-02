@@ -43,7 +43,7 @@ void *DynamicMemoryAllocator::allocateBytesDoNotZeroImplementation( Int numBytes
 {
 	return malloc( numBytes );
 }
-void DynamicMemoryAllocator::freeBytes( void *pMem ) { free( pMem ); }
+void DynamicMemoryAllocator::freeBytes( void *pMem ) WW_NOEXCEPT_DELETE { free( pMem ); }
 Int DynamicMemoryAllocator::getActualAllocationSize( Int numBytes ) { return numBytes; }
 
 CriticalSection *TheUnicodeStringCriticalSection = NULL;	// ScopedCriticalSection skips a null one

@@ -262,7 +262,7 @@ static UnicodeString surname( const UnicodeString &name )
 	const WideChar *text = name.str();
 	const WideChar *last = text;
 	for( const WideChar *at = text; *at; at++ )
-		if( *at == L' ' && at[ 1 ] )
+		if( *at == u' ' && at[ 1 ] )
 			last = at + 1;
 	return UnicodeString( last );
 }

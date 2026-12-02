@@ -413,13 +413,13 @@ Bool TerrainTextureClass::buildRelief(WorldHeightMap *htMap, std::vector<Unsigne
 	IDirect3DSurface9 *surface_level;
 	D3DSURFACE_DESC surface_desc;
 	D3DLOCKED_RECT locked_rect;
-	if (FAILED(Peek_D3D_Texture()->GetSurfaceLevel(0, &surface_level))) {
+	if (Render_Failed(Peek_D3D_Texture()->GetSurfaceLevel(0, &surface_level))) {
 		return false;
 	}
 	surface_level->GetDesc(&surface_desc);
 	const Bool fullColour = surface_desc.Format == D3DFMT_A8R8G8B8;
 	if ((!fullColour && surface_desc.Format != D3DFMT_A1R5G5B5)
-			|| FAILED(surface_level->LockRect(&locked_rect, NULL, D3DLOCK_READONLY))) {
+			|| Render_Failed(surface_level->LockRect(&locked_rect, NULL, D3DLOCK_READONLY))) {
 		surface_level->Release();
 		return false;
 	}

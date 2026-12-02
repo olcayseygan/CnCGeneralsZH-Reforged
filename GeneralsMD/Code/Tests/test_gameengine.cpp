@@ -16791,16 +16791,16 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 {
 	CHECK( bootOnce() );
 
-	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 27 );
+	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 28 );
 
 	struct RMGFingerprint { Int m_seed, m_players, m_cells, m_style; UnsignedInt m_crc; };
 	static const RMGFingerprint theFingerprints[] =
 	{
-		{ 0, 2, 64, 0, 0x706D0054 },
-		{ 12345, 4, 96, 0, 0xE797DC94 },
-		{ 7, 8, 128, 0, 0x89DEBA96 },
-		{ 7, 4, 200, 1, 0xDEC0D765 },
-		{ 7, 6, 0, 6, 0x7D008ECF },		// sym3, the symmetric team map for three teams of two
+		{ 0, 2, 64, 0, 0xB5A90393 },
+		{ 12345, 4, 96, 0, 0xE799DC94 },
+		{ 7, 8, 128, 0, 0x8ADEBA96 },
+		{ 7, 4, 200, 1, 0xDEC8D765 },
+		{ 7, 6, 0, 6, 0x7D0096CF },		// sym3, the symmetric team map for three teams of two
 	};
 	const Int numFingerprints = sizeof(theFingerprints) / sizeof(theFingerprints[0]);
 
@@ -16824,9 +16824,9 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 	struct LaneFingerprint { Int m_seed, m_players; const char *m_style; UnsignedInt m_crc; };
 	static const LaneFingerprint theLaneFingerprints[] =
 	{
-		{ 3, 2, "lane", 0xD09B4C5E },
-		{ 3, 6, "lane", 0xF64E27CA },
-		{ 3, 2, "lanea1b12", 0xB45AEEE1 },
+		{ 3, 2, "lane", 0xD09B4C6E },
+		{ 3, 6, "lane", 0x364E27CB },
+		{ 3, 2, "lanea1b12", 0xB45AEF61 },
 	};
 	for( Int i = 0; i < (Int)( sizeof( theLaneFingerprints ) / sizeof( theLaneFingerprints[0] ) ); i++ )
 	{
@@ -16880,7 +16880,7 @@ TEST(steep_ground_is_drawn_as_cliff_and_cliffs_wear_a_skirt)
 		{ 1, 2, 0, 0 }, { 3, 2, 0, 0 }, { 4, 2, 0, 0 }, { 5, 2, 0, 0 }, { 6, 4, 0, 0 }, { 7, 4, 0, 0 },
 		{ 3, 2, 0, 1 }, { 6, 2, 0, RandomMapGenerator::styleNamed( "aod" ) }, { 7, 4, 0, RandomMapGenerator::styleNamed( "sym2" ) },
 	};
-	static const char *const theSlopeTrees[] = { "TreePine", "TreePine2", "TreeSpruce", "TreePineSnow", "TreePine3snow",
+	static const char *const theSlopeTrees[] = { "TreePine", "TreePine2", "TreeSpruce", "TreePine5", "TreePineSnow", "TreePine3snow",
 		"TreeFir07Snow", "TreeBirch03", "TreePalm1short" };
 	Int skirtTrees = 0;
 	for( Int c = 0; c < (Int)( sizeof( theCases ) / sizeof( theCases[0] ) ); c++ )
@@ -16940,9 +16940,9 @@ TEST(steep_ground_is_drawn_as_cliff_and_cliffs_wear_a_skirt)
 /** A green map's cliff eases into the grass: buildBlends rings the rock with the temperate apron, the
 	rugged dry grass of the dirt class, so next to almost no rock cell does the bright grass lie, where
 	before this the rock sat straight on it all the way round (seed 5 at version 26: 2 in 3 of the
-	ground beside a rock cell was grass). */
+	ground beside a rock cell was grass). The trees and boulders round it are green and olive too. */
 //-------------------------------------------------------------------------------------------------
-TEST(a_green_maps_cliffs_wear_an_apron_of_rugged_grass)
+TEST(a_green_maps_cliffs_wear_an_apron_of_rugged_grass_and_green_trees)
 {
 	CHECK( bootOnce() );
 	static const Int theSeeds[] = { 5, 6 };		// both temperate
@@ -16988,6 +16988,23 @@ TEST(a_green_maps_cliffs_wear_an_apron_of_rugged_grass)
 			touches[0], touches[1], touches[2], flatRock, rock );
 		CHECK( ground > 0 );
 		CHECK( touches[0] * 20 < ground );		// the grass meets the apron, not the face
+
+		/* And what stands there is green and olive: no TreeFir01B (white sprigs on a white trunk, a
+			snowed-in tree on green), no white-blossomed dogwood or grey maple, no pale grey Rocks1 or
+			Rocks2 against the olive rock. Seed 5 on 128 cells at version 27 had 17 of the firs and 6 of the rocks. */
+		static const char *const theOffColour[] = { "TreeFir01B", "TreeDogwood1", "TreeMaple1", "Rocks1", "Rocks2" };
+		Int offColour = 0, trees = 0, clusters = 0;
+		for( Int o = 0; o < (Int)theRMGParse.m_objectNames.size(); o++ )
+		{
+			const AsciiString& name = theRMGParse.m_objectNames[o];
+			for( Int k = 0; k < (Int)( sizeof( theOffColour ) / sizeof( theOffColour[0] ) ); k++ )
+				offColour += name == theOffColour[k] ? 1 : 0;
+			trees += name.startsWith( "Tree" ) ? 1 : 0;
+			clusters += name.startsWith( "RockCluster" ) ? 1 : 0;
+		}
+		printf( "  seed %d: %d trees, %d rock clusters, %d off-colour props\n", settings.m_seed, trees, clusters, offColour );
+		CHECK_EQ( offColour, 0 );
+		CHECK( trees > 20 && clusters > 5 );
 	}
 }
 
@@ -17497,7 +17514,7 @@ TEST(a_template_map_comes_out_the_same_twice_and_every_start_walks_to_every_othe
 	RandomMapGenerator::generate( exemplarSettings, exemplar );
 
 	// the bytes themselves, pinned like the generator's: a change here is a change to every template map's name
-	static const UnsignedInt theTemplateFingerprints[2] = { 0xAE41EE10u, 0xED005388u };
+	static const UnsignedInt theTemplateFingerprints[2] = { 0xAE51EE10u, 0xF5005388u };
 	for( Int players = 2; players <= 8; players += 6 )
 	{
 		RandomMapSettings settings;

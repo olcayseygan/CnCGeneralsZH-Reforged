@@ -768,19 +768,28 @@ struct RMGBiome
 	pasted shapes. The temperate face is CliffLargeType3 (olive and brown rock with grass in its seams,
 	Bombardment Beach and Flash Effect wear it), its high ground the rugged dry grass GrassMediumType10
 	that Alpine Assault lays round its faces, which is also what rings them (m_cliffApron); the steppe's
-	is the tan sandstone CliffLargeType9 of the golden GLA maps. */
+	is the tan sandstone CliffLargeType9 of the golden GLA maps.
+	What stands on that ground is picked the same way. The temperate woods and skirt had TreeFir01B,
+	whose PTFir01 is white sprigs on a white birch trunk (its lit texels average 175 169 155) and reads
+	as a snowed-in tree on green; its woods take the Direct Strike map's green oaks instead
+	(theLaneGrounds, which dropped it, and TreeDogwood1's white blossom and TreeMaple1's grey crown, for
+	the same reason), its skirt the dark pine TreePine5. Its boulders were Rocks1 and Rocks2, pale grey
+	PMRocks01; they are the olive rock clusters now, the colour of CliffLargeType3, and the steppe's one
+	grey Rocks2 is Rocks2Brown. Only names change: every tree here is an OPTIMIZED_TREE, which the game
+	draws and never makes an object of, and every rock the same IMMOBILE prop with no geometry, so the
+	picks land where they did and nothing a unit meets moves. */
 static const RMGBiome theBiomes[RMG_BIOME_COUNT] =
 {
-	{	// temperate: green fields, dry rugged grass on the high ground and round the rock
+	{	// temperate: green fields, dry rugged grass on the high ground and round the rock, green oaks
 		{ "GrassType1", "SandLargeType1", "GrassMediumType10", "CliffLargeType3" },
-		{ "TreeOak01", "TreeMaple1", "TreeDogwood1", "TreeFir01B" },
-		{ "Rocks1", "Rocks2", "RockClusterMedium01", "RockClusterSmall01" },
+		{ "TreeOak01", "TreeOak05", "TreeOak02", "TreeOak06" },
+		{ "RockClusterSmall01", "RockClusterMedium01", "RockClusterLarge01", "RockClusterMedium01" },
 		"TwoLane", 1.0f,
 		{ 0.35f, 0.35f, 0.36f }, { 0.78f, 0.75f, 0.68f },
 		{ 0.45f, 0.45f, 0.47f }, { 0.82f, 0.79f, 0.72f },
 		{ -0.58f, 0.42f, -0.70f },
 		{ { 86, 122, 62 }, { 190, 176, 130 }, { 116, 118, 70 }, { 112, 106, 76 } },
-		{ "TreePine", "TreePine2", "TreeSpruce", "TreeFir01B" },
+		{ "TreePine", "TreePine2", "TreeSpruce", "TreePine5" },
 		2
 	},
 	{	// desert: open sand, wet sand at the water, pale dirt on top, palms in thin stands
@@ -811,7 +820,7 @@ static const RMGBiome theBiomes[RMG_BIOME_COUNT] =
 	{	// steppe: dry golden ground, grassy sand at the water, red gravel hills, turning oaks
 		{ "DirtMediumType8", "SandMediumType7Grassy", "DirtType2", "CliffLargeType9" },
 		{ "TreeOakFall1", "TreeOakFall3", "TreeOakFall5", "TreeBirch02" },
-		{ "Rocks1Brown", "Rocks3Brown", "RockClusterMedium01", "Rocks2" },
+		{ "Rocks1Brown", "Rocks3Brown", "RockClusterMedium01", "Rocks2Brown" },
 		"TwoLaneOld3", 0.75f,
 		{ 0.37f, 0.33f, 0.29f }, { 0.88f, 0.74f, 0.54f },
 		{ 0.46f, 0.42f, 0.38f }, { 0.90f, 0.78f, 0.60f },

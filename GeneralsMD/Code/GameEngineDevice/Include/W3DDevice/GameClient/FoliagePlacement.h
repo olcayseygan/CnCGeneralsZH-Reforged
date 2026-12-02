@@ -521,15 +521,7 @@ namespace FoliagePlacement
 		Tuft t = placeTuft(x, y, k);
 		const ScatterTier tier = scatterTier(cell);
 		if (tier == SCATTER_NONE)
-		{
-			// a cliff's foot keeps its open spread but no straw under grey rock either: it read as brown twigs
-			// there.  Sand and the tan sandstone faces keep theirs.
-			const bool tanFoot = (cell[BYTE_KIND] & KIND_BARE_MASK) == BARE_DESERT
-				|| (cell[BYTE_FLAGS] & CF_ROCK_MASK) == ROCK_SANDSTONE;
-			if ((cell[BYTE_FLAGS] & CF_CLIFF_FOOT) && !tanFoot && (t.atlasCell == 4 || t.atlasCell == 5))
-				t.atlasCell = (int)((hash(x, y, k + SALT_KIND + 0x44) >> 1) & 3);
 			return t;
-		}
 		const int q = (k + (int)(hash(x, y, SALT_X + 0x44) & 3)) & 3;
 		t.fx = 0.5f * (q & 1) + 0.1f + 0.3f * unit(hash(x, y, k + SALT_X));
 		t.fy = 0.5f * (q >> 1) + 0.1f + 0.3f * unit(hash(x, y, k + SALT_Y));
@@ -541,6 +533,18 @@ namespace FoliagePlacement
 		if (tier == SCATTER_ROCK)
 			t.scale *= SCATTER_ROCK_SCALE;
 		return t;
+	}
+
+	/// A tuft's painting on the ground under it, (r, g, b) that ground's painting: dry straw only where it
+	/// reads tan, as cliffRock reads a face (sand, tan dirt, dry grass), and green on green or olive grass
+	/// whatever class EA filed it under: the straw read as brown crossed twigs in a meadow, and Bombardment
+	/// Beach's olive GrassMediumType27olive and Flash Effect's GrassLargeType2 are filed as desert.  The
+	/// flowers stay, and a straw slot turns green as the scatter's does.
+	inline int groundTuftCell(int atlasCell, int x, int y, int k, int r, int g, int b)
+	{
+		if ((atlasCell != 4 && atlasCell != 5) || cliffRock(r, g, b) == ROCK_SANDSTONE)
+			return atlasCell;
+		return (int)((hash(x, y, k + SALT_KIND + 0x44) >> 1) & 3);
 	}
 
 	/// Bare ground a dry scrub grows on: dirt or desert (their stones), no grass, not rock or snow.

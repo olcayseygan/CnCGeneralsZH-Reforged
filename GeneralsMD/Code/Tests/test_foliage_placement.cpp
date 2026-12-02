@@ -327,24 +327,30 @@ TEST(foliage_cliff_scatter_grows_on_rims_and_shelves_and_never_on_a_face)
 				}
 	CHECK_EQ(dry, 0);
 	CHECK(dryOpen > 900 * MAX_TUFTS_PER_CELL / 10);
-	// nor at the foot of grey rock, which keeps its open spread; a sand or sandstone foot keeps its straw
-	const unsigned char grassFoot[CELL_BYTES] = { 255, 0, 90, CF_CLIFF_FOOT };
-	const unsigned char sandFoot[CELL_BYTES] = { 255, 0, 90, CF_CLIFF_FOOT, 0, BARE_DESERT };
-	const unsigned char sandstoneFoot[CELL_BYTES] = { 255, 0, 90, CF_CLIFF_FOOT | ROCK_SANDSTONE };
-	int dryFoot = 0, drySand = 0, drySandstone = 0;
+	// nor in a green or olive meadow, whatever class EA filed it under: straw only on tan ground, by its
+	// painting (the tile colours of Alpine Assault, Bombardment Beach and Flash Effect), flowers kept
+	const int greenGrounds[][3] = { { 103, 110, 58 }, { 81, 96, 36 }, { 132, 134, 83 }, { 139, 137, 51 }, { 111, 110, 74 } };
+	const int tanGrounds[][3] = { { 185, 160, 107 }, { 234, 199, 126 }, { 117, 89, 66 } };
+	int dryGreen = 0, dryTan = 0, flowersGreen = 0, flowersOpen = 0;
 	for (int y = 0; y < 30; ++y)
 		for (int x = 0; x < 30; ++x)
 			for (int k = 0; k < MAX_TUFTS_PER_CELL; ++k)
 			{
-				const Tuft f = placeCellTuft(x, y, k, grassFoot), o = placeTuft(x, y, k);
-				dryFoot += (f.atlasCell & ~1) == 4 ? 1 : 0;
-				drySand += (placeCellTuft(x, y, k, sandFoot).atlasCell & ~1) == 4 ? 1 : 0;
-				drySandstone += (placeCellTuft(x, y, k, sandstoneFoot).atlasCell & ~1) == 4 ? 1 : 0;
-				CHECK(f.fx == o.fx && f.fy == o.fy && f.rank == o.rank);
+				const int a = placeTuft(x, y, k).atlasCell;
+				flowersOpen += a >= 6 ? 1 : 0;
+				for (int i = 0; i < 5; ++i)
+				{
+					const int c = groundTuftCell(a, x, y, k, greenGrounds[i][0], greenGrounds[i][1], greenGrounds[i][2]);
+					dryGreen += (c & ~1) == 4 ? 1 : 0;
+					flowersGreen += (i == 0 && c >= 6) ? 1 : 0;
+					CHECK(c == a || (c < 4 && (a & ~1) == 4));
+				}
+				for (int i = 0; i < 3; ++i)
+					dryTan += groundTuftCell(a, x, y, k, tanGrounds[i][0], tanGrounds[i][1], tanGrounds[i][2]) == a ? 0 : 1;
 			}
-	CHECK_EQ(dryFoot, 0);
-	CHECK(drySand > 900 * MAX_TUFTS_PER_CELL / 10);
-	CHECK_EQ(drySand, drySandstone);
+	CHECK_EQ(dryGreen, 0);
+	CHECK_EQ(dryTan, 0);
+	CHECK_EQ(flowersGreen, flowersOpen);
 	// a scatter pebble or stone is grey-olive and under its rock's brightness once it multiplies its
 	// painting: on the warm ground groundTint made orange slabs of, and on olive rock
 	const float grounds[][3] = { { 0.75f, 0.45f, 0.20f }, { 0.36f, 0.35f, 0.24f }, { 0.55f, 0.50f, 0.42f }, { 0.9f, 0.9f, 0.9f } };

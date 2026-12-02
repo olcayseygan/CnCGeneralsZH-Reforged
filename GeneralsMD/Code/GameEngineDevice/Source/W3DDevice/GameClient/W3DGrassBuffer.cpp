@@ -1441,7 +1441,11 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 			const Real sway = (Real)swayType(wx, wy, m_swayDirX, m_swayDirY, GUST_WAVE);
 			if (piece == PIECE_TUFT) {
 				const Real h = TUFT_HEIGHT * t.scale;
-				added = addCards(wx, wy, t.yaw, 2, h, h * TUFT_HALF_WIDTH, TUFT_SINK, t.atlasCell, t.mirror, sway, top, root,
+				RGBColor ground;
+				map->getTerrainColorAt(wx, wy, &ground);
+				const Int atlasCell = groundTuftCell(t.atlasCell, cp.x, cp.y, cp.k, REAL_TO_INT(ground.red * 255.0f),
+					REAL_TO_INT(ground.green * 255.0f), REAL_TO_INT(ground.blue * 255.0f));
+				added = addCards(wx, wy, t.yaw, 2, h, h * TUFT_HALF_WIDTH, TUFT_SINK, atlasCell, t.mirror, sway, top, root,
 					scatterTier(cell) != SCATTER_NONE);
 			} else if (piece == PIECE_STUMP) {
 				const Real h = STUMP_HEIGHT * t.scale;

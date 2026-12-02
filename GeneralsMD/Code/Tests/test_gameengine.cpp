@@ -14402,24 +14402,26 @@ TEST(a_generated_map_reads_back_through_the_engines_own_chunk_reader)
 	// ParseBlendTileData throws ERROR_CORRUPT_FILE_FORMAT unless these two agree.
 	CHECK_EQ( theRMGParse.m_blendDataSize, theRMGParse.m_dataSize );
 
-	// Each class as big as its image, as the shipped maps declare it: SandLargeType1 is six tiles by
-	// six, the cliff face CliffMediumType12 four by four, the other two two by two, one after another.
+	// Each class as big as its image, as the shipped maps declare it: SandLargeType1 and the cliff face
+	// CliffLargeType3 six tiles by six, GrassMediumType10 four by four, the grass two by two, one after another.
 	CHECK_EQ( theRMGParse.m_numTextureClasses, 4 );
 	CHECK_EQ( theRMGParse.m_firstTile, 0 );
 	CHECK_EQ( theRMGParse.m_classTiles[1], 36 );
 	CHECK_EQ( theRMGParse.m_classWidths[1], 6 );
-	CHECK_EQ( theRMGParse.m_numTiles, 16 );			// the last class read, the cliff
-	CHECK_EQ( theRMGParse.m_tileWidth, 4 );
-	CHECK_EQ( theRMGParse.m_numBitmapTiles, 4 + 36 + 4 + 16 );
+	CHECK_EQ( theRMGParse.m_classTiles[2], 16 );
+	CHECK_EQ( theRMGParse.m_classWidths[2], 4 );
+	CHECK_EQ( theRMGParse.m_numTiles, 36 );			// the last class read, the cliff
+	CHECK_EQ( theRMGParse.m_tileWidth, 6 );
+	CHECK_EQ( theRMGParse.m_numBitmapTiles, 4 + 36 + 16 + 36 );
 	CHECK( theRMGParse.m_numBlendedTiles > 1 );			// entry 0 is the default; the rest are real
 	CHECK( theRMGParse.m_numCliffInfo >= 1 );			// entry 0 is the default
 	CHECK( theRMGParse.m_numCliffInfo <= 32384 );		// NUM_CLIFF_INFO, or the reader throws
 	CHECK_EQ( theRMGParse.m_blendBytesLeftOver, 0 );	// the cliff table ends where the chunk does
 	CHECK_STR( theRMGParse.m_textureName.str(), "GrassType1" );
 	CHECK_STR( theRMGParse.m_textureNames[1].str(), "SandLargeType1" );
-	CHECK_STR( theRMGParse.m_textureNames[2].str(), "DirtType1" );
-	CHECK_STR( theRMGParse.m_textureNames[3].str(), "CliffMediumType12" );
-	CHECK_EQ( theRMGParse.m_firstTiles[3], 44 );
+	CHECK_STR( theRMGParse.m_textureNames[2].str(), "GrassMediumType10" );
+	CHECK_STR( theRMGParse.m_textureNames[3].str(), "CliffLargeType3" );
+	CHECK_EQ( theRMGParse.m_firstTiles[3], 56 );
 
 	// Every cliff index names an entry, of its cell's class, inside that class's block.
 	const RMGCliffCensus census = RMGCliffCount();
@@ -16789,16 +16791,16 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 {
 	CHECK( bootOnce() );
 
-	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 26 );
+	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 27 );
 
 	struct RMGFingerprint { Int m_seed, m_players, m_cells, m_style; UnsignedInt m_crc; };
 	static const RMGFingerprint theFingerprints[] =
 	{
-		{ 0, 2, 64, 0, 0xF9A8EC48 },
-		{ 12345, 4, 96, 0, 0xFE681C75 },
-		{ 7, 8, 128, 0, 0xC924B466 },
-		{ 7, 4, 200, 1, 0xEC445011 },
-		{ 7, 6, 0, 6, 0x55707AA2 },		// sym3, the symmetric team map for three teams of two
+		{ 0, 2, 64, 0, 0x706D0054 },
+		{ 12345, 4, 96, 0, 0xE797DC94 },
+		{ 7, 8, 128, 0, 0x89DEBA96 },
+		{ 7, 4, 200, 1, 0xDEC0D765 },
+		{ 7, 6, 0, 6, 0x7D008ECF },		// sym3, the symmetric team map for three teams of two
 	};
 	const Int numFingerprints = sizeof(theFingerprints) / sizeof(theFingerprints[0]);
 
@@ -16822,9 +16824,9 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 	struct LaneFingerprint { Int m_seed, m_players; const char *m_style; UnsignedInt m_crc; };
 	static const LaneFingerprint theLaneFingerprints[] =
 	{
-		{ 3, 2, "lane", 0xD09B4C4E },
-		{ 3, 6, "lane", 0xB64E27CA },
-		{ 3, 2, "lanea1b12", 0xB45AEE61 },
+		{ 3, 2, "lane", 0xD09B4C5E },
+		{ 3, 6, "lane", 0xF64E27CA },
+		{ 3, 2, "lanea1b12", 0xB45AEEE1 },
 	};
 	for( Int i = 0; i < (Int)( sizeof( theLaneFingerprints ) / sizeof( theLaneFingerprints[0] ) ); i++ )
 	{
@@ -16932,6 +16934,61 @@ TEST(steep_ground_is_drawn_as_cliff_and_cliffs_wear_a_skirt)
 	}
 	printf( "  %d slope trees by a cliff on the plain maps\n", skirtTrees );
 	CHECK( skirtTrees > 20 );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** A green map's cliff eases into the grass: buildBlends rings the rock with the temperate apron, the
+	rugged dry grass of the dirt class, so next to almost no rock cell does the bright grass lie, where
+	before this the rock sat straight on it all the way round (seed 5 at version 26: 2 in 3 of the
+	ground beside a rock cell was grass). */
+//-------------------------------------------------------------------------------------------------
+TEST(a_green_maps_cliffs_wear_an_apron_of_rugged_grass)
+{
+	CHECK( bootOnce() );
+	static const Int theSeeds[] = { 5, 6 };		// both temperate
+	for( Int s = 0; s < 2; s++ )
+	{
+		RandomMapSettings settings;
+		settings.m_seed = theSeeds[s];
+		settings.m_numPlayers = 4;
+		std::vector<char> bytes;
+		RandomMapGenerator::generate( settings, bytes );
+		parseGeneratedMap( bytes );
+		CHECK_STR( theRMGParse.m_textureNames[0].str(), "GrassType1" );
+		CHECK_STR( theRMGParse.m_textureNames[2].str(), "GrassMediumType10" );
+		const Int W = theRMGParse.m_width, H = theRMGParse.m_height;
+		std::vector<Int> cls( W * H, -1 );
+		for( Int i = 0; i < W * H; i++ )
+			for( Int k = 0; k < theRMGParse.m_numTextureClasses; k++ )
+			{
+				const Int tile = theRMGParse.m_tiles[i] >> 2;
+				if( tile >= theRMGParse.m_firstTiles[k] && tile < theRMGParse.m_firstTiles[k] + theRMGParse.m_classTiles[k] )
+					cls[i] = k;
+			}
+
+		// every ground a rock cell touches, and how much rock lies on the flat
+		Int touches[4] = { 0, 0, 0, 0 }, flatRock = 0, rock = 0;
+		for( Int y = 1; y + 2 < H; y++ )
+			for( Int x = 1; x + 2 < W; x++ )
+			{
+				if( cls[y * W + x] != 3 )
+					continue;
+				rock++;
+				flatRock += RMGCellSpan( x, y ) < 10 * MAP_HEIGHT_SCALE ? 1 : 0;
+				for( Int dy = -1; dy <= 1; dy++ )
+					for( Int dx = -1; dx <= 1; dx++ )
+					{
+						const Int k = cls[( y + dy ) * W + x + dx];
+						if( k >= 0 && k < 3 )
+							touches[k]++;
+					}
+			}
+		const Int ground = touches[0] + touches[1] + touches[2];
+		printf( "  seed %d: rock touches grass %d, sand %d, apron %d; %d of %d rock cells on the flat\n", settings.m_seed,
+			touches[0], touches[1], touches[2], flatRock, rock );
+		CHECK( ground > 0 );
+		CHECK( touches[0] * 20 < ground );		// the grass meets the apron, not the face
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -17440,7 +17497,7 @@ TEST(a_template_map_comes_out_the_same_twice_and_every_start_walks_to_every_othe
 	RandomMapGenerator::generate( exemplarSettings, exemplar );
 
 	// the bytes themselves, pinned like the generator's: a change here is a change to every template map's name
-	static const UnsignedInt theTemplateFingerprints[2] = { 0xA6C2F720u, 0xA6356E30u };
+	static const UnsignedInt theTemplateFingerprints[2] = { 0xAE41EE10u, 0xED005388u };
 	for( Int players = 2; players <= 8; players += 6 )
 	{
 		RandomMapSettings settings;

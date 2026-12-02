@@ -332,6 +332,7 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 #define RMG_CLIFF_WORLD_SPAN	9.8f
 #define RMG_CLIFF_BYTES			16		///< the fewest height bytes of corner span the engine calls a cliff: 16 x 0.625 > 9.8
 #define RMG_STEEP_BYTES			10		///< and the fewest a walkable cell may span before it reads as one: 64% of the limit
+#define RMG_ROCK_SPILL			1		///< cells a cliff's rock texture runs out over the flat beside it, at most
 #define RMG_SETTLE_PASSES		6		///< sweeps settleSlopes makes over the map
 #define RMG_SETTLE_MOST			8		///< height bytes a corner may move in all of them
 #define RMG_SETTLE_TEMPLATE_PASSES	12	///< the same on a template map, whose copied walls run wider than a plain map's pads leave theirs
@@ -752,24 +753,35 @@ struct RMGBiome
 		tests tell scenery from what stands by that, and Bush01 or DesertShrub09 would count as a
 		building whose ground settleSlopes keeps. */
 	const char *m_slopeTrees[RMG_BIOME_TREES];
+	/* Cells of the dirt class buildBlends lays round the rock over the grass, at most: the ground a
+		cliff's foot and top wear on a green shipped map (Alpine Assault, Overland ring their faces with
+		rugged grass). 0 lays none, where the dirt is a ground of its own that reads as a band. */
+	Int m_cliffApron;
 };
 
 /* The fourth class is a cliff face, as on the shipped maps, whose steep ground is CliffMedium or
 	CliffLarge almost everywhere (Alpine Assault CliffMediumType8, Tournament Desert CliffLargeType12,
 	Bitter Winter CliffMediumType6snow, Wasteland Warlords CliffLargeType8). The Rocks textures it used
-	to be are gravel for flat ground, and drawn down a slope they read as stretched pebbles. */
+	to be are gravel for flat ground, and drawn down a slope they read as stretched pebbles.
+	Each face is picked for the ground round it, not only for being rock: CliffMediumType12's pale grey
+	crag with white flecks and the steppe's grey CliffLargeType8 stood out of green and golden ground like
+	pasted shapes. The temperate face is CliffLargeType3 (olive and brown rock with grass in its seams,
+	Bombardment Beach and Flash Effect wear it), its high ground the rugged dry grass GrassMediumType10
+	that Alpine Assault lays round its faces, which is also what rings them (m_cliffApron); the steppe's
+	is the tan sandstone CliffLargeType9 of the golden GLA maps. */
 static const RMGBiome theBiomes[RMG_BIOME_COUNT] =
 {
-	{	// temperate: green fields, brown high ground
-		{ "GrassType1", "SandLargeType1", "DirtType1", "CliffMediumType12" },
+	{	// temperate: green fields, dry rugged grass on the high ground and round the rock
+		{ "GrassType1", "SandLargeType1", "GrassMediumType10", "CliffLargeType3" },
 		{ "TreeOak01", "TreeMaple1", "TreeDogwood1", "TreeFir01B" },
 		{ "Rocks1", "Rocks2", "RockClusterMedium01", "RockClusterSmall01" },
 		"TwoLane", 1.0f,
 		{ 0.35f, 0.35f, 0.36f }, { 0.78f, 0.75f, 0.68f },
 		{ 0.45f, 0.45f, 0.47f }, { 0.82f, 0.79f, 0.72f },
 		{ -0.58f, 0.42f, -0.70f },
-		{ { 86, 122, 62 }, { 190, 176, 130 }, { 132, 112, 74 }, { 118, 118, 112 } },
-		{ "TreePine", "TreePine2", "TreeSpruce", "TreeFir01B" }
+		{ { 86, 122, 62 }, { 190, 176, 130 }, { 116, 118, 70 }, { 112, 106, 76 } },
+		{ "TreePine", "TreePine2", "TreeSpruce", "TreeFir01B" },
+		2
 	},
 	{	// desert: open sand, wet sand at the water, pale dirt on top, palms in thin stands
 		{ "SandLargeType2", "SandType3wet", "DirtMediumType3", "CliffLargeType12" },
@@ -780,7 +792,8 @@ static const RMGBiome theBiomes[RMG_BIOME_COUNT] =
 		{ 0.50f, 0.47f, 0.42f }, { 0.95f, 0.88f, 0.72f },
 		{ -0.45f, 0.30f, -0.84f },
 		{ { 214, 190, 140 }, { 168, 138, 88 }, { 196, 172, 132 }, { 140, 132, 118 } },
-		{ "TreePalm2short", "TreePalm1short", "TreePalm2short", "TreePalm1short" }
+		{ "TreePalm2short", "TreePalm1short", "TreePalm2short", "TreePalm1short" },
+		0		// the pale dirt on top would be a grey band between sand and sandstone
 	},
 	{	// winter: snow, slush at the water, deep snow on the heights, snowed-in firs
 		{ "SnowType1", "DirtSnowType1", "SnowLargeType1", "CliffMediumType6snow" },
@@ -792,18 +805,20 @@ static const RMGBiome theBiomes[RMG_BIOME_COUNT] =
 		{ 0.48f, 0.50f, 0.55f }, { 0.78f, 0.80f, 0.88f },
 		{ -0.62f, 0.48f, -0.62f },
 		{ { 222, 226, 230 }, { 140, 132, 122 }, { 244, 246, 250 }, { 120, 124, 130 } },
-		{ "TreePineSnow", "TreePine3snow", "TreeSpruceSnow", "TreeFir07Snow" }
+		{ "TreePineSnow", "TreePine3snow", "TreeSpruceSnow", "TreeFir07Snow" },
+		0		// snow on snow
 	},
 	{	// steppe: dry golden ground, grassy sand at the water, red gravel hills, turning oaks
-		{ "DirtMediumType8", "SandMediumType7Grassy", "DirtType2", "CliffLargeType8" },
+		{ "DirtMediumType8", "SandMediumType7Grassy", "DirtType2", "CliffLargeType9" },
 		{ "TreeOakFall1", "TreeOakFall3", "TreeOakFall5", "TreeBirch02" },
 		{ "Rocks1Brown", "Rocks3Brown", "RockClusterMedium01", "Rocks2" },
 		"TwoLaneOld3", 0.75f,
 		{ 0.37f, 0.33f, 0.29f }, { 0.88f, 0.74f, 0.54f },
 		{ 0.46f, 0.42f, 0.38f }, { 0.90f, 0.78f, 0.60f },
 		{ -0.70f, 0.40f, -0.59f },
-		{ { 186, 150, 92 }, { 196, 176, 120 }, { 150, 96, 60 }, { 118, 118, 112 } },
-		{ "TreeBirch02", "TreeBirch03", "TreeOakFall5", "TreeBirch02" }
+		{ { 186, 150, 92 }, { 196, 176, 120 }, { 150, 96, 60 }, { 160, 138, 98 } },
+		{ "TreeBirch02", "TreeBirch03", "TreeOakFall5", "TreeBirch02" },
+		0		// the red gravel hills are a ground of their own
 	},
 };
 
@@ -959,7 +974,8 @@ static const RMGTextureSheet theTextureSheets[] =
 	{ "DirtMediumType8", 16, 4 },		{ "SandMediumType7Grassy", 16, 4 },	{ "DirtType2", 4, 2 },
 	{ "DirtMediumType10", 16, 4 },		{ "SandMediumType6", 16, 4 },		{ "SandMediumType10", 16, 4 },
 	{ "CliffLargeType10", 16, 4 },		{ "CliffMediumType12", 16, 4 },		{ "CliffLargeType12", 100, 10 },
-	{ "CliffLargeType8", 36, 6 },
+	{ "CliffLargeType8", 36, 6 },		{ "CliffLargeType3", 36, 6 },		{ "CliffLargeType9", 36, 6 },
+	{ "GrassMediumType10", 16, 4 },
 	// the lane map's own (theLaneGrounds)
 	{ "SandLargeType3Light", 36, 6 },	{ "DirtType3", 4, 2 },				{ "DirtMediumType15Snow", 16, 4 },
 	{ "GrassLargeType1Snow", 36, 6 },	{ "GrassMediumType21", 16, 4 },		{ "SandMediumType13", 16, 4 },
@@ -7282,6 +7298,70 @@ void RMGLayout::buildBlends( void )
 			for( Int x = 0; x + 1 < m_width; x++ )
 				if( cellSpanWorld( x, y ) >= (Real)RMG_STEEP_BYTES * MAP_HEIGHT_SCALE )
 					m_terrain[cellIndex( x, y )] = (UnsignedByte)RMG_TERRAIN_ROCK;
+	}
+
+	/* Rock painted exactly where the ground is steep traces the face's outline in one cell of blend,
+		and the face sits on the grass like a cut-out. The shipped maps let a face's texture run a cell
+		or three out over the flat at its foot and along its top, ragged (on Overland a third of the
+		cells two out from a face are still its cliff), and a green map rings that with rugged grass.
+		So the rock spills over the grass and dirt beside it as far as a slow noise says, up to
+		RMG_ROCK_SPILL cells, and then the biome's apron (m_cliffApron) lays its dirt class over the
+		grass round the new edge, one cell at least and as many as the apron where a second noise says.
+		Sand keeps its edge: it is the beaches and the start pads. The Art of Defense keeps its walls'
+		lines, whose dirt class is the lane's floor. Only the textures move; nothing in the logic reads
+		a class, and the heights, scenery and money are all placed before this. */
+	if( !rmgIsLane( m_settings.m_style ) && !m_skeleton && m_settings.m_style != RMG_STYLE_AOD )
+	{
+		// how many cells each cell lies from the nearest rock, up to most; past it most + 1
+		std::vector<UnsignedByte> fromRock( m_width * m_height );
+		const auto measureFromRock = [&]( Int most )
+		{
+			for( Int i = 0; i < m_width * m_height; i++ )
+				fromRock[i] = (UnsignedByte)( m_terrain[i] == RMG_TERRAIN_ROCK ? 0 : most + 1 );
+			for( Int d = 1; d <= most; d++ )
+				for( Int y = 0; y < m_height; y++ )
+					for( Int x = 0; x < m_width; x++ )
+					{
+						if( fromRock[cellIndex( x, y )] <= most )
+							continue;
+						for( Int dy = -1; dy <= 1; dy++ )
+							for( Int dx = -1; dx <= 1; dx++ )
+								if( x + dx >= 0 && y + dy >= 0 && x + dx < m_width && y + dy < m_height
+										&& fromRock[cellIndex( x + dx, y + dy )] == d - 1 )
+									fromRock[cellIndex( x, y )] = (UnsignedByte)d;
+					}
+		};
+		// noise 0 to 1 turned into a reach of least to most cells
+		const auto reach = [&]( Int x, Int y, Real offset, Int least, Int most )
+		{
+			Real t = 0.5f + 1.4f * fractalNoise( m_perm, (Real)x * 0.3f + offset, (Real)y * 0.3f + offset * 0.37f, 2 );
+			t = t < 0.0f ? 0.0f : ( t > 1.0f ? 1.0f : t );
+			const Int cells = least + (Int)( t * (Real)( most - least + 1 ) );
+			return cells > most ? most : cells;
+		};
+
+		measureFromRock( RMG_ROCK_SPILL );
+		for( Int y = 0; y < m_height; y++ )
+			for( Int x = 0; x < m_width; x++ )
+			{
+				const Int i = cellIndex( x, y );
+				if( ( m_terrain[i] == RMG_TERRAIN_GRASS || m_terrain[i] == RMG_TERRAIN_DIRT )
+						&& fromRock[i] <= reach( x, y, 41.3f, 0, RMG_ROCK_SPILL ) )
+					m_terrain[i] = (UnsignedByte)RMG_TERRAIN_ROCK;
+			}
+
+		const Int apron = m_biome->m_cliffApron;
+		if( apron > 0 )
+		{
+			measureFromRock( apron );
+			for( Int y = 0; y < m_height; y++ )
+				for( Int x = 0; x < m_width; x++ )
+				{
+					const Int i = cellIndex( x, y );
+					if( m_terrain[i] == RMG_TERRAIN_GRASS && fromRock[i] <= reach( x, y, 7.7f, 1, apron ) )
+						m_terrain[i] = (UnsignedByte)RMG_TERRAIN_DIRT;
+				}
+		}
 	}
 
 	settleTerrainForBlends();

@@ -1029,6 +1029,8 @@ std::vector< HotkeyCommandRow > Hotkeys_commandRows( const std::string& commandM
 	unbound.push_back( commandRow( "TOGGLE_COMMAND_TAB_GROUND", "INTERFACE", "KEY_W", "CTRL" ) );
 	unbound.push_back( commandRow( "TOGGLE_COMMAND_TAB_AIRCRAFT", "INTERFACE", "KEY_E", "CTRL" ) );
 	unbound.push_back( commandRow( "TOGGLE_COMMAND_TAB_DEFENSE", "INTERFACE", "KEY_R", "CTRL" ) );
+	// Key Grid's deck between the commands and the squad's build tray, on Ctrl+Tab as the game puts it on
+	unbound.push_back( commandRow( "TOGGLE_KEY_GRID_TRAY", "INTERFACE", "KEY_TAB", "CTRL" ) );
 	unbound.push_back( commandRow( "SIGNAL_ATTACK", "INFORMATION", "KEY_Z", "ALT" ) );
 	unbound.push_back( commandRow( "SIGNAL_DEFEND", "INFORMATION", "KEY_X", "ALT" ) );
 	unbound.push_back( commandRow( "SIGNAL_ATTENTION", "INFORMATION", "KEY_C", "ALT" ) );

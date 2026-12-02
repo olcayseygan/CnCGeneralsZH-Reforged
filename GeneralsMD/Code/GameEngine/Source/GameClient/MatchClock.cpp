@@ -1,13 +1,18 @@
-// The match clock (MatchClock.h).  A steel tray at the top middle of the screen: the match's running
-// time on its left, the time left in the phase on its right, the nights gone by between them under a
-// small moon, and along its foot a bar of the cycle, day amber, dusk orange, night dark blue (dark red
-// in Apocalypse) and dawn pale, with the sun or the moon riding it at the hour.  A match with no day
-// and night shows the clock alone on a smaller plate.  Its pieces are ReforgedMatchClock.tga
-// (Tools/hud_match_clock.py); a missing piece is drawn as flat steel.
+// The match clock (MatchClock.h).  Apocalypse's gauge plate, the owner's pick 1 of
+// experiments/apoc-hud-designs (2026-11-30): a plate standing on the command bar's rail right of the money
+// tab, built the way the local player's side builds its bar.  Its top well holds the day or night under way
+// beside the sun or the moon, the match's running time and the time left in the phase; a channel under it
+// the cycle, day amber, dusk orange, night dark red (a Blood Moon's brighter) and dawn pale, with the mark
+// riding it at the hour; a lamp a seat beside the channel, a fallen seat's dark and struck; and the foot well
+// the next wave: its number and when, or the gate it gathers at with an arrow to it, or while a Blood Moon's
+// boss is announced the boss, lit red.  Under the sidebar layout it stands on the command strip right of
+// the selection card, under Key Grid on the deck's top row.  Its pieces are ReforgedMatchClock.tga
+// (Tools/hud_match_clock.py); a missing piece is left out.
 //
 // Thread: LOGIC-THREAD.md.  MatchClock_gather and MatchClock_draw run from InGameUI::drawHudOverlay at
-// the render's sync point.  Both clocks are pure functions of the logic frame, so nothing of the
-// logic's state is read but the frame and whether the Apocalypse director is on, set at map load.
+// the render's sync point, MatchClock_press on the input path, which runs there too.  The clock and the
+// cycle are pure functions of the logic frame; the next wave comes from ApocalypseDirector::getOutlook and
+// the seats from the player list, read there as the other HUDs read them.  Nothing is written back.
 // Distributed under the repository's GPL-3.0 terms; see LICENSE.md.
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
@@ -15,55 +20,71 @@
 #include "GameClient/MatchClock.h"
 
 #include "Common/GameCommon.h"
+#include "Common/NameKeyGenerator.h"
+#include "Common/Player.h"
+#include "Common/PlayerList.h"
+#include "Common/ThingTemplate.h"
 #include "Common/UnicodeString.h"
 #include "GameClient/Color.h"
+#include "GameClient/ControlBar.h"
+#include "GameClient/ControlBarKeyGrid.h"
+#include "GameClient/ControlBarScheme.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/GameFont.h"
+#include "GameClient/GameText.h"
+#include "GameClient/GameWindow.h"
+#include "GameClient/GameWindowManager.h"
 #include "GameClient/Image.h"
+#include "GameClient/PlayerColorScheme.h"
 #include "GameLogic/ApocalypseDirector.h"
 #include "GameLogic/DayNightCycle.h"
+#include "GameLogic/GameLogic.h"
 
 namespace
 {
-	// lengths at 1080, put through the screen's height; the tray's art is drawn to these (hud_match_clock.py)
-	const Real TRAY_W = 240.0f, TRAY_H = 52.0f;
-	const Real BAR_X = 13.0f, BAR_Y = 35.0f, BAR_W = 214.0f, BAR_H = 8.0f;		///< the trough's inside
-	const Real TEXT_Y = 8.0f, TEXT_SIDE = 14.0f;
-	const Real MARK = 28.0f;										///< the sun or moon on the bar
-	const Real NIGHT_MARK = 18.0f;							///< the small moon by the night count
-	const Real PLATE_W = 96.0f, PLATE_H = 32.0f;	///< the clock alone
-	const Real TOP_GAP = 4.0f;
-	const Real FONT_POINTS = 13.0f;
-	enum { LEAST_POINTS = 6 };
+	// the gauge at 1080, hud_match_clock.py's GAUGE, PLATE and WELLS: the canvas stands at 1088,774 on the
+	// Reforged bar, so the plate is 1100..1312 x 786..884 on the rail
+	const Real GAUGE_X = 1088.0f, GAUGE_Y = 774.0f, GAUGE_W = 236.0f, GAUGE_H = 126.0f;
+	const Real PLATE_X0 = 12.0f, PLATE_Y0 = 12.0f, PLATE_X1 = 224.0f, PLATE_Y1 = 110.0f;
+	const Real TOP_Y = 33.0f;																	///< the top well's middle, 22..214 x 21..45
+	const Real CHANNEL_X0 = 24.0f, CHANNEL_Y0 = 52.0f, CHANNEL_X1 = 148.0f, CHANNEL_Y1 = 60.0f;
+	const Real SEATS_X0 = 164.0f, SEATS_X1 = 206.0f, SEATS_Y = 56.0f;	///< the outer lamps' middles in the 156..214 well
+	const Real FOOT_X0 = 22.0f, FOOT_Y0 = 68.0f, FOOT_X1 = 214.0f, FOOT_Y1 = 98.0f;
+	const Real MARK_TOP = 20.0f, MARK_CHANNEL = 18.0f, SMALL = 18.0f, LAMP = 14.0f;
+	const Real STRIP_GAP = 10.0f;															///< the sidebar layout: off the selection card
+	const Real DECK_GAP = 6.0f;																///< Key Grid: over the deck's top row
+	const Real DESIGN_W = 800.0f, DESIGN_H = 600.0f;					///< the bar's design units, which the schemes' 1920x1080 map onto
 
-	const Color TEXT = GameMakeColor( 230, 236, 242, 255 );
-	const Color TEXT_DIM = GameMakeColor( 170, 184, 196, 255 );
+	const Color WHITE = GameMakeColor( 236, 238, 242, 255 );
+	const Color GREY = GameMakeColor( 170, 178, 190, 255 );
+	const Color BLOOD_TEXT = GameMakeColor( 255, 190, 180, 255 );
+	const Color BOSS_TEXT = GameMakeColor( 255, 214, 200, 255 );
+	const Color GATE_TEXT = GameMakeColor( 255, 150, 140, 255 );
 	const Color DROP = GameMakeColor( 0, 0, 0, 255 );
-	const Color STEEL_FACE = GameMakeColor( 20, 28, 36, 225 );
-	const Color STEEL_LIT = GameMakeColor( 200, 214, 226, 190 );
-	const Color STEEL_RIM = GameMakeColor( 112, 132, 150, 235 );
-	const Color PAST = GameMakeColor( 0, 0, 0, 110 );		///< laid over the part of the bar the cycle has gone by
+	const Color PAST = GameMakeColor( 0, 0, 0, 120 );		///< laid over the part of the channel the cycle has gone by
 
-	DisplayString *s_clock = NULL;
-	DisplayString *s_phaseLeft = NULL;
-	DisplayString *s_nights = NULL;
-}
+	enum Text { TEXT_LABEL, TEXT_NUMBER, TEXT_CLOCK, TEXT_LEFT, TEXT_FOOT, TEXT_WHEN, TEXT_GATE, TEXT_COUNT };
+	DisplayString *s_text[ TEXT_COUNT ] = { NULL };
 
-static Int px( Real at1080 )
-{
-	return max( REAL_TO_INT( at1080 * TheDisplay->getHeight() / 1080.0f + 0.5f ), 1 );
+	IRegion2D s_plate = { { 0, 0 }, { 0, 0 } };				///< where the last draw put the plate, for MatchClock_press
+	UnsignedInt s_drawnFrame = 0;											///< the logic frame of that draw: a plate not drawn since takes no press
 }
 
 static const Image *piece( const char *name )
 {
-	return TheMappedImageCollection != NULL ? TheMappedImageCollection->findImageByName( AsciiString( name ) ) : NULL;
+	AsciiString full( "ReforgedMatchClock" );
+	full.concat( name );
+	return TheMappedImageCollection != NULL ? TheMappedImageCollection->findImageByName( full ) : NULL;
 }
 
-static DisplayString *keptString( DisplayString *&string, const UnicodeString &text )
+/// a line of text in Arial Bold whose em is `size` pixels at 1080, scaled with the gauge, never under 9
+static DisplayString *keptString( Text which, const UnicodeString &text, Real size, Real k )
 {
-	GameFont *font = TheFontLibrary->getFont( "Arial", max( px( FONT_POINTS ), (Int)LEAST_POINTS ), TRUE );
+	const Int em = max( REAL_TO_INT( size * k + 0.5f ), 9 );
+	GameFont *font = TheFontLibrary->getFont( "Arial", max( ( em * 3 + 2 ) / 4, 1 ), TRUE );
+	DisplayString *&string = s_text[ which ];
 	if( string == NULL )
 		string = TheDisplayStringManager->newDisplayString();
 	if( string->getFont() != font )
@@ -85,23 +106,79 @@ static UnicodeString clockText( UnsignedInt frames, UnsignedInt framesPerSecond 
 	return text;
 }
 
-static void drawSteel( Int x, Int y, Int w, Int h )
+/// a string from the text file with one number put in
+static UnicodeString counted( const char *label, Int n )
 {
-	TheDisplay->drawFillRect( x, y, w, h, STEEL_FACE );
-	TheDisplay->drawFillRect( x + 1, y + 1, w - 2, 1, STEEL_LIT );
-	TheDisplay->drawOpenRect( x, y, w, h, 1.0f, STEEL_RIM );
+	UnicodeString text;
+	text.format( TheGameText->fetch( label ).str(), n );
+	return text;
 }
 
-/// the bar's colour for a phase
-static Color phaseColor( Int phase, Bool apocalypse )
+/// the channel's colour for a phase
+static Color phaseColor( Int phase, Bool apocalypse, Bool bloodMoon )
 {
 	switch( phase )
 	{
 		case 1:		return GameMakeColor( 214, 120, 40, 255 );
-		case 2:		return apocalypse ? GameMakeColor( 110, 18, 16, 255 ) : GameMakeColor( 28, 44, 96, 255 );
+		case 2:		return !apocalypse ? GameMakeColor( 28, 44, 96, 255 ) : bloodMoon ? GameMakeColor( 170, 30, 24, 255 ) : GameMakeColor( 110, 18, 16, 255 );
 		case 3:		return GameMakeColor( 190, 150, 150, 255 );
 		default:	return GameMakeColor( 196, 160, 64, 255 );
 	}
+}
+
+/// the side whose gauge the local player's bar wears: its scheme's side, a general's by the front of its name
+static const char *gaugeSide( void )
+{
+	ControlBarSchemeManager *schemes = TheControlBar != NULL ? TheControlBar->getControlBarSchemeManager() : NULL;
+	const AsciiString side = schemes != NULL ? schemes->getCurrentSide() : AsciiString::TheEmptyString;
+	if( side.startsWithNoCase( "China" ) || side.startsWithNoCase( "Boss" ) )
+		return "China";
+	if( side.startsWithNoCase( "GLA" ) )
+		return "Gla";
+	if( side.startsWithNoCase( "Turkiye" ) )
+		return "Turkiye";
+	return "America";
+}
+
+/** Where the gauge's canvas stands on the screen and its scale, 1080 pixels to screen pixels: on the
+	* Reforged and Classic bars' rail as the centre piece is placed, moved with the bar as it drops or slides
+	* in; on the sidebar layout's strip right of the selection card; on Key Grid's deck.  FALSE while the bar
+	* is hidden. */
+static Bool gaugePlace( Real *x, Real *y, Real *k )
+{
+	if( TheControlBar == NULL || TheDisplay == NULL )
+		return FALSE;
+	if( TheControlBar->isSidebarLayout() )
+	{
+		HudLayoutRects r;
+		TheControlBar->getHudLayoutRects( &r );
+		*k = r.scale;
+		*x = r.card.hi.x + ( STRIP_GAP - PLATE_X0 ) * *k;
+		*y = r.strip.lo.y - PLATE_Y1 * *k;
+		return r.scale > 0.0f;
+	}
+	static NameKeyType barKey = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:ControlBarParent" );
+	GameWindow *bar = TheWindowManager->winGetWindowFromId( NULL, barKey );
+	if( bar == NULL || bar->winIsHidden() )
+		return FALSE;
+	if( TheControlBar->isKeyGridLayout() )
+	{
+		KeyGridRects g;
+		TheControlBar->getKeyGridRects( &g );
+		*k = g.scale;
+		*x = g.cells[ 5 ].hi.x - PLATE_X1 * *k;
+		*y = g.cells[ 0 ].lo.y - ( DECK_GAP + PLATE_Y1 ) * *k;
+		return g.scale > 0.0f;
+	}
+	const Real w = (Real)TheDisplay->getWidth(), h = (Real)TheDisplay->getHeight();
+	Real sx, sy, originX;
+	ControlBarHudPieceTransform( ControlBar::CB_PANEL_CENTER, w, h, &sx, &sy, &originX );
+	*k = sy * DESIGN_H / 1080.0f;
+	ICoord2D at;
+	bar->winGetScreenPosition( &at.x, &at.y );
+	*x = originX + GAUGE_X * DESIGN_W / 1920.0f * sx + ( at.x - TheControlBar->getPanelOrigin()->x );
+	*y = h - ( 1080.0f - GAUGE_Y ) * *k + ( at.y - TheControlBar->getPanelOrigin()->y );
+	return TRUE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -124,6 +201,25 @@ void MatchClock_gather( UnsignedInt frame, MatchClockState &state )
 	state.bloodMoon = FALSE;
 	for( Int p = 0; p < MATCHCLOCK_PHASES; ++p )
 		state.phaseFrames[ p ] = 0;
+	state.wave = -1;
+	state.waveFrames = 0;
+	state.gate = -1;
+	state.moreGates = 0;
+	state.gateStep = 0;
+	state.bosses = 0;
+	state.bossName.clear();
+	state.seats = 0;
+
+	// a lamp a seat: a playable side that is not watching, as the director counts them
+	for( Int i = 0; i < ThePlayerList->getPlayerCount() && state.seats < MATCHCLOCK_SEATS; ++i )
+	{
+		const Player *player = ThePlayerList->getNthPlayer( i );
+		if( player == NULL || !player->isPlayableSide() || player->isPlayerObserver() )
+			continue;
+		state.seatColor[ state.seats ] = clientPlayerColor( player );
+		state.seatAlive[ state.seats ] = player->hasAnyObjects();
+		++state.seats;
+	}
 
 	if( DayNight_isOn() )
 	{
@@ -159,39 +255,115 @@ void MatchClock_gather( UnsignedInt frame, MatchClockState &state )
 			state.phaseFrames[ p ] = (UnsignedInt)Apocalypse_phaseRules( p ).seconds * (UnsignedInt)LOGICFRAMES_PER_GAME_SECOND;
 		state.hasCycle = TRUE;
 		state.night = Apocalypse_nightAmount( state.phase, state.intoPhase, state.phaseFrames[ state.phase ] );
-		state.nightCount = (Int)cycle + ( state.phase >= 2 ? 1 : 0 );
-		// ponytail: the director has no Blood Moon yet (APOCALYPSE-ZOMBIES.md); bloodMoon stays FALSE until it does
+		state.nightCount = (Int)cycle + 1;		// the day of a cycle and the night after it share a number
+		state.bloodMoon = Apocalypse_isBloodMoon( state.phase, cycle );
+
+		ApocalypseDirector::Outlook next;
+		TheApocalypseDirector->getOutlook( &next );
+		state.wave = (Int)next.wave + 1;
+		state.waveFrames = next.dueFrame > frame ? next.dueFrame - frame : 0;
+		for( Int g = 0; g < 32; ++g )
+			if( next.gates & ( 1u << g ) )
+			{
+				if( state.gate < 0 )
+					state.gate = g;
+				else
+					++state.moreGates;
+			}
+		if( state.gate >= 0 && ( next.gateX != 0.0f || next.gateY != 0.0f ) )
+		{
+			// the radar's up is the map's +y: 0 north, clockwise in eighths (client only, so the CRT's atan2 is fine)
+			const Real degrees = atan2f( next.gateX, next.gateY ) * 180.0f / PI;
+			state.gateStep = ( REAL_TO_INT_FLOOR( degrees / 45.0f + 0.5f ) % 8 + 8 ) % 8;
+		}
+		state.bosses = next.bosses;
+		if( next.boss != NULL )
+			state.bossName = next.boss->getDisplayName();
 	}
 }
 
 //-------------------------------------------------------------------------------------------------
-void MatchClock_draw( const MatchClockState &state, Int top )
+void MatchClock_draw( const MatchClockState &state, Int /*top*/ )
 {
-	const Int screenW = (Int)TheDisplay->getWidth();
-	const Int y = top + px( TOP_GAP );
-	const UnicodeString clock = clockText( state.matchFrames, state.framesPerSecond );
-
-	if( !state.hasCycle )
-	{
-		const Int w = px( PLATE_W ), h = px( PLATE_H ), x = ( screenW - w ) / 2;
-		drawSteel( x, y, w, h );
-		DisplayString *s = keptString( s_clock, clock );
-		Int tw = 0, th = 0;
-		s->getSize( &tw, &th );
-		s->draw( x + ( w - tw ) / 2, y + ( h - th ) / 2, TEXT, DROP );
+	s_plate.lo.x = s_plate.lo.y = s_plate.hi.x = s_plate.hi.y = 0;
+	Real ox, oy, k;
+	if( !gaugePlace( &ox, &oy, &k ) )
 		return;
+	// a length at 1080 in the gauge to the screen, along x and along y
+	struct At
+	{
+		Real o, k;
+		Int operator()( Real v ) const { return REAL_TO_INT_FLOOR( o + v * k + 0.5f ); }
+	};
+	const At X = { ox, k }, Y = { oy, k };
+	const Int screenW = (Int)TheDisplay->getWidth(), screenH = (Int)TheDisplay->getHeight();
+	if( X( GAUGE_W ) <= 0 || X( 0 ) >= screenW || Y( 0 ) >= screenH )
+		return;
+
+	AsciiString gaugeName( "Gauge" );
+	gaugeName.concat( gaugeSide() );
+	const Image *plate = piece( gaugeName.str() );
+	if( plate == NULL )
+		return;
+	TheDisplay->drawImage( plate, X( 0 ), Y( 0 ), X( GAUGE_W ), Y( GAUGE_H ) );
+	s_plate.lo.x = X( PLATE_X0 );
+	s_plate.lo.y = Y( PLATE_Y0 );
+	s_plate.hi.x = X( PLATE_X1 );
+	s_plate.hi.y = Y( PLATE_Y1 );
+	s_drawnFrame = state.matchFrames;
+
+	// a mark of that size centred on a point of the gauge
+	struct Mark
+	{
+		static void at( const Image *image, Int cx, Int cy, Int size, Color color = 0xFFFFFFFF )
+		{
+			if( image != NULL )
+				TheDisplay->drawImage( image, cx - size / 2, cy - size / 2, cx - size / 2 + size, cy - size / 2 + size, color );
+		}
+	};
+	// a string with its left edge (align -1), its right edge (1) or its middle (0) on x, its middle on cy
+	struct Write
+	{
+		static Int at( DisplayString *s, Int x, Int cy, Int align, Color color )
+		{
+			Int w = 0, h = 0;
+			s->getSize( &w, &h );
+			const Int left = align < 0 ? x : align > 0 ? x - w : x - w / 2;
+			s->draw( left, cy - h / 2, color, DROP );
+			return w;
+		}
+	};
+	const Int px = max( REAL_TO_INT( k + 0.5f ), 1 );
+
+	// the top well: the day or night with its mark on the left, the time left in the phase on the right in
+	// white, the match's time grey before it; the word goes when the three do not fit
+	const Int topY = Y( TOP_Y );
+	const UnsignedInt left = state.phaseFrames[ state.phase ] > state.intoPhase ? state.phaseFrames[ state.phase ] - state.intoPhase : 0;
+	const Int leftW = state.hasCycle ? Write::at( keptString( TEXT_LEFT, clockText( left, state.framesPerSecond ), 16.0f, k ),
+		X( 208 ), topY, 1, WHITE ) : 0;
+	DisplayString *clock = keptString( TEXT_CLOCK, clockText( state.matchFrames, state.framesPerSecond ), 15.0f, k );
+	Int clockW = 0, clockH = 0;
+	clock->getSize( &clockW, &clockH );
+	const Int clockRight = state.hasCycle ? X( 208 ) - leftW - X( 10 ) + X( 0 ) : X( 208 );
+	Write::at( clock, clockRight, topY, 1, GREY );
+	if( state.nightCount > 0 )
+	{
+		const Bool day = state.phase == 0;
+		Mark::at( piece( day ? "Sun" : state.bloodMoon ? "BloodMoon" : "Moon" ), X( 33 ), topY, Y( MARK_TOP ) - Y( 0 ) );
+		const Int labelX = X( 45 ), room = clockRight - clockW - X( 6 ) + X( 0 ) - labelX;
+		DisplayString *label = keptString( TEXT_LABEL, counted( day ? "GUI:ApocalypseHudDay" : "GUI:ApocalypseHudNight", state.nightCount ), 15.0f, k );
+		Int w = 0, h = 0;
+		label->getSize( &w, &h );
+		if( w > room )
+		{
+			UnicodeString number;
+			number.format( u"%d", state.nightCount );
+			label = keptString( TEXT_NUMBER, number, 15.0f, k );		// its own string, so neither is set again every frame
+		}
+		Write::at( label, labelX, topY, -1, state.bloodMoon ? BLOOD_TEXT : WHITE );
 	}
 
-	const Int w = px( TRAY_W ), h = px( TRAY_H ), x = ( screenW - w ) / 2;
-	const Image *tray = piece( "ReforgedMatchClockTray" );
-	if( tray != NULL )
-		TheDisplay->drawImage( tray, x, y, x + w, y + h );
-	else
-		drawSteel( x, y, w, h );
-
-	// the bar: each phase its colour over its share of the cycle, the part gone by darkened
-	const Bool apocalypse = !DayNight_isOn();
-	const Int barX = x + px( BAR_X ), barY = y + px( BAR_Y ), barW = px( BAR_W ), barH = px( BAR_H );
+	// the channel: each phase its colour over its share of the cycle, the part gone by darkened, the mark at the hour
 	UnsignedInt cycle = 0, before = 0;
 	for( Int p = 0; p < MATCHCLOCK_PHASES; ++p )
 	{
@@ -199,50 +371,104 @@ void MatchClock_draw( const MatchClockState &state, Int top )
 		if( p < state.phase )
 			before += state.phaseFrames[ p ];
 	}
-	if( cycle == 0 )
-		return;
-	Int segmentX = barX;
-	UnsignedInt sum = 0;
-	for( Int p = 0; p < MATCHCLOCK_PHASES; ++p )
+	if( state.hasCycle && cycle > 0 )
 	{
-		sum += state.phaseFrames[ p ];
-		const Int segmentEnd = barX + (Int)( (UnsignedInt64)barW * sum / cycle );
-		if( segmentEnd > segmentX )
-			TheDisplay->drawFillRect( segmentX, barY, segmentEnd - segmentX, barH, phaseColor( p, apocalypse ) );
-		segmentX = segmentEnd;
-	}
-	const UnsignedInt at = before + ( state.intoPhase < state.phaseFrames[ state.phase ] ? state.intoPhase : state.phaseFrames[ state.phase ] );
-	const Int markX = barX + (Int)( (UnsignedInt64)barW * at / cycle );
-	if( markX > barX )
-		TheDisplay->drawFillRect( barX, barY, markX - barX, barH, PAST );
-
-	// the sun by day and through the dusk's first half, the moon after it
-	const Image *mark = piece( state.bloodMoon ? "ReforgedMatchClockBloodMoon" : state.night >= 0.5f ? "ReforgedMatchClockMoon" : "ReforgedMatchClockSun" );
-	if( mark != NULL )
-	{
-		const Int m = px( MARK );
-		TheDisplay->drawImage( mark, markX - m / 2, barY + barH / 2 - m / 2, markX - m / 2 + m, barY + barH / 2 - m / 2 + m );
+		const Bool apocalypse = !DayNight_isOn();
+		const Int barX = X( CHANNEL_X0 ), barY = Y( CHANNEL_Y0 ), barW = X( CHANNEL_X1 ) - barX, barH = Y( CHANNEL_Y1 ) - barY;
+		Int segmentX = barX;
+		UnsignedInt sum = 0;
+		for( Int p = 0; p < MATCHCLOCK_PHASES; ++p )
+		{
+			sum += state.phaseFrames[ p ];
+			const Int segmentEnd = barX + (Int)( (UnsignedInt64)barW * sum / cycle );
+			if( segmentEnd > segmentX )
+				TheDisplay->drawFillRect( segmentX, barY, segmentEnd - segmentX, barH, phaseColor( p, apocalypse, state.bloodMoon ) );
+			segmentX = segmentEnd;
+		}
+		const UnsignedInt at = before + min( state.intoPhase, state.phaseFrames[ state.phase ] );
+		const Int markX = barX + (Int)( (UnsignedInt64)barW * at / cycle );
+		if( markX > barX )
+			TheDisplay->drawFillRect( barX, barY, markX - barX, barH, PAST );
+		Mark::at( piece( state.bloodMoon ? "BloodMoon" : state.night >= 0.5f ? "Moon" : "Sun" ), markX, barY + barH / 2, Y( MARK_CHANNEL ) - Y( 0 ) );
 	}
 
-	// the match's time on the left, the phase's time left on the right, the nights between
-	Int tw = 0, th = 0;
-	DisplayString *s = keptString( s_clock, clock );
-	s->draw( x + px( TEXT_SIDE ), y + px( TEXT_Y ), TEXT, DROP );
-	const UnsignedInt left = state.phaseFrames[ state.phase ] > state.intoPhase ? state.phaseFrames[ state.phase ] - state.intoPhase : 0;
-	s = keptString( s_phaseLeft, clockText( left, state.framesPerSecond ) );
-	s->getSize( &tw, &th );
-	s->draw( x + w - px( TEXT_SIDE ) - tw, y + px( TEXT_Y ), TEXT_DIM, DROP );
-	if( state.nightCount > 0 )
+	// the seats: a lamp each in the player's colour with its glint, a fallen seat's dark and struck
+	if( state.seats > 0 )
 	{
-		UnicodeString count;
-		count.format( u"%d", state.nightCount );
-		s = keptString( s_nights, count );
-		s->getSize( &tw, &th );
-		const Int m = px( NIGHT_MARK );
-		const Int groupX = x + ( w - m - tw ) / 2;
-		const Image *moon = piece( state.bloodMoon ? "ReforgedMatchClockBloodMoon" : "ReforgedMatchClockMoon" );
-		if( moon != NULL )
-			TheDisplay->drawImage( moon, groupX, y + px( TEXT_Y ) + th / 2 - m / 2, groupX + m, y + px( TEXT_Y ) + th / 2 - m / 2 + m );
-		s->draw( groupX + m, y + px( TEXT_Y ), TEXT, DROP );
+		const Real pitch = state.seats > 1 ? min( LAMP, ( SEATS_X1 - SEATS_X0 ) / ( state.seats - 1 ) ) : 0.0f;
+		const Real first = ( SEATS_X0 + SEATS_X1 ) / 2.0f - pitch * ( state.seats - 1 ) / 2.0f;
+		const Int size = max( Y( min( LAMP, max( pitch, 8.0f ) ) ) - Y( 0 ), 4 );
+		for( Int s = 0; s < state.seats; ++s )
+		{
+			const Int cx = X( first + pitch * s ), cy = Y( SEATS_Y );
+			if( state.seatAlive[ s ] )
+			{
+				Mark::at( piece( "Lamp" ), cx, cy, size, state.seatColor[ s ] | 0xFF000000 );
+				Mark::at( piece( "LampGlint" ), cx, cy, size );
+			}
+			else
+				Mark::at( piece( "LampOut" ), cx, cy, size );
+		}
 	}
+
+	// the foot well: the boss lit red, or the gate the next wave gathers at, or the next wave and when
+	if( state.wave > 0 )
+	{
+		const Int footY = Y( ( FOOT_Y0 + FOOT_Y1 ) / 2.0f );
+		const Int markSize = Y( SMALL ) - Y( 0 );
+		const UnicodeString when = clockText( state.waveFrames, state.framesPerSecond );
+		AsciiString arrow;
+		arrow.format( "Arrow%d", state.gateStep );
+		if( state.bosses > 0 )
+		{
+			// the skull and the boss's name on the left; on the right the seconds before he comes and, left of
+			// them, the gate he comes before, which is the wave's lowest (ApocalypseDirector::sendBosses)
+			const Image *alarm = piece( "Alarm" );
+			if( alarm != NULL )
+				TheDisplay->drawImage( alarm, X( FOOT_X0 ), Y( FOOT_Y0 ), X( FOOT_X1 ), Y( FOOT_Y1 ) );
+			Mark::at( piece( "Skull" ), X( 37 ), footY, markSize );
+			const UnicodeString name = state.bossName.isEmpty() ? counted( "GUI:ApocalypseHudBosses", state.bosses ) : state.bossName;
+			const Int nameRight = X( 50 ) + Write::at( keptString( TEXT_FOOT, name, 14.0f, k ), X( 50 ), footY, -1, BOSS_TEXT );
+			Int x = X( 206 ) - Write::at( keptString( TEXT_WHEN, when, 14.0f, k ), X( 206 ), footY, 1, WHITE ) - 8 * px;
+			if( state.gate >= 0 )
+			{
+				UnicodeString gate;
+				gate.format( u"%d", state.gate + 1 );
+				DisplayString *number = keptString( TEXT_GATE, gate, 14.0f, k );
+				Int w = 0, h = 0;
+				number->getSize( &w, &h );
+				if( x - w - 3 * px - markSize >= nameRight + 4 * px )
+				{
+					Write::at( number, x, footY, 1, GATE_TEXT );
+					Mark::at( piece( arrow.str() ), x - w - 3 * px - markSize / 2, footY, markSize );
+				}
+			}
+		}
+		else if( state.gate >= 0 )
+		{
+			Mark::at( piece( arrow.str() ), X( 37 ), footY, markSize );
+			UnicodeString word = counted( "GUI:ApocalypseHudGate", state.gate + 1 );
+			if( state.moreGates > 0 )
+			{
+				UnicodeString more;
+				more.format( u" +%d", state.moreGates );
+				word.concat( more );
+			}
+			Write::at( keptString( TEXT_FOOT, word, 15.0f, k ), X( 50 ), footY, -1, GATE_TEXT );
+			Write::at( keptString( TEXT_WHEN, when, 15.0f, k ), X( 206 ), footY, 1, WHITE );
+		}
+		else
+		{
+			Write::at( keptString( TEXT_FOOT, counted( "GUI:ApocalypseHudWave", state.wave ), 15.0f, k ), X( 30 ), footY, -1, GREY );
+			Write::at( keptString( TEXT_WHEN, when, 15.0f, k ), X( 206 ), footY, 1, GREY );
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool MatchClock_press( const ICoord2D *mouse )
+{
+	if( mouse == NULL || !MatchClock_wanted() || s_plate.hi.x <= s_plate.lo.x || TheGameLogic->getFrame() > s_drawnFrame + 1 )
+		return FALSE;
+	return mouse->x >= s_plate.lo.x && mouse->x < s_plate.hi.x && mouse->y >= s_plate.lo.y && mouse->y < s_plate.hi.y;
 }

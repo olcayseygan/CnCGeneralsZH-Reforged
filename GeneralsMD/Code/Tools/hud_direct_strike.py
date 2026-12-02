@@ -110,6 +110,42 @@ def tier_glyph(build, n):
     return [(polys, 255)]
 
 
+def upgrades_glyph():
+    """Three stacked chevrons pointing up, the upgrades key's."""
+    return [(list(H.chevrons(11, 1.5, 11.5, n=3, up=True)), 255)]
+
+
+def scan_glyph(build):
+    """An eye in a 22 box, the satellite scan's: the lens, its white cut out, the pupil; crooked for the GLA."""
+    top = [(1.5 + 19 * t, 11 - 7.5 * np.sin(np.pi * t)) for t in np.linspace(0, 1, 17)]
+    lens = top + [(x, 22 - y) for x, y in top[::-1]]
+    inner = [(11 + (x - 11) * 0.78, 11 + (y - 11) * 0.62) for x, y in lens]
+    pupil = H.regular(11, 11, 3.6, 16)
+    if build == "terraced":
+        pupil = plate(8, 8, 14, 14, ("notch", 1.4), ("notch", 1.4), ("notch", 1.4), ("notch", 1.4))
+    out = [([lens], 255), ([inner], 0), ([pupil], 255)]
+    if build == "scavenged":
+        out = [([rotated(q, 11, 11, 6) for q in polys], fill) for polys, fill in out]
+    return out
+
+
+def hero_star():
+    """A five-point star, gold, for the hero's cell."""
+    star = [(11 + (9.5 if i % 2 == 0 else 4) * np.cos(-np.pi / 2 + np.pi * i / 5),
+             11.5 + (9.5 if i % 2 == 0 else 4) * np.sin(-np.pi / 2 + np.pi * i / 5)) for i in range(10)]
+    return [([star], 255)]
+
+
+# the command bar's two button columns as Direct Strike uses them (design 2 of 2026-11-30): 54x35 at 1080
+BAR_KEY = (54, 35)
+
+
+def bar_keys(side, build):
+    glyphs = {"Upgrades": upgrades_glyph(), "Abilities": abilities_glyph(build), "Income": income_glyph(build),
+              "Scan": scan_glyph(build), "Menu": icon_layers("Options", build), "Chat": icon_layers("Chat", build)}
+    return {"LaneBarKey%s%s" % (kind, s): T.key(side, *BAR_KEY, s, layers, 0.55) for kind, layers in glyphs.items() for s in STATES}
+
+
 def air_mark():
     """A jet seen from above, white with a dark keyline, for a card's picture's corner."""
     raised, _ = H.icon("Aircraft", 9, 9.5, "machined")
@@ -408,21 +444,16 @@ def card(side, hero=False, back=False):
 def hud(side):
     """The match HUD's pieces, the names DirectStrikeHud.cpp reads."""
     build = T.build_of(side)
-    out = {"LaneCard": card(side), "LaneCardHero": card(side, hero=True), "LaneCardBack": card(side, back=True),
+    out = {"LaneCard": card(side), "LaneCardHero": card(side, hero=True),
            "LaneDone": T.lamp("ready", 20), "LaneTabLock": tab_lock(), "LaneAirMark": air_mark(),
            "LaneToggleOn": toggle(side, True), "LaneToggleOff": toggle(side, False),
            "LaneMapFortress": map_fortress(build), "LaneMapTower": map_tower(build),
            "LaneEnemyPlotFrame": T.chip(side, 212, 80), "LaneAbilitiesPanel": T.chip(side, 192, 304, 8),
-           "LaneIncomeIcon": T.flat_glyph(64, 54, income_glyph(build), 2.0, 32, 27, T.INK["gold"]),
-           "LaneMoneyChip": T.chip(side, 200, 66), "LaneLaneChip": T.chip(side, 490, 66), "LaneYourChip": T.chip(side, 96, 66),
-           "LaneBarChip": T.chip(side, 490, 14, 4), "LaneCountChip": T.chip(side, 84, 36),
            "LaneUnitChip": T.panel(side, *UNIT_CHIP, UNIT_CHIP_WELLS),
-           "LaneCoin": T.coin(side, COIN),"LaneYourRing": T.ring(24, 11, 3)}
+           "LaneHeroStar": T.flat_glyph(18, 18, hero_star(), 0.8, 9, 9, T.INK["gold"])}
     for n in (1, 2, 3):
-        for s in STATES:
-            out["LaneTier%d%s" % (n, s)] = T.key(side, 68, 30, s, tier_glyph(build, n) if n < 3 or s != "I" else (), 0.62)
-    for s in STATES:
-        out["LaneAbilitiesKey" + s] = T.key(side, 44, 44, s, abilities_glyph(build), 0.7)
+        out["LaneTierMark%d" % n] = T.flat_glyph(20, 20, tier_glyph(build, n), 0.85, 10, 10, T.INK["gold"])
+    out.update(bar_keys(side, build))
     return out
 
 

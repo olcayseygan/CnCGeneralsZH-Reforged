@@ -1842,6 +1842,10 @@ InGameUI::InGameUI()
 	m_superweaponTab = noHudTab();
 	m_hudCellPass = 0;
 	m_hudCellDrawnPass = 0;
+	m_ggCountdownActive = FALSE;
+	m_ggCountdownEndMs = 0;
+	m_ggCancelRect = noHudTab();
+	m_pauseResumeRect = noHudTab();
 	m_rackStat = OBSHUD_STAT_ARMY;	// the watcher's standings open on the armies, as the design shows them
 
 	m_superweaponPosition.x = 0.7f;
@@ -2354,18 +2358,6 @@ void InGameUI::setGroundMarkersLoaded( Bool loaded )
 Bool InGameUI::groundMarkersOn( void )
 {
 	return theGroundMarkersLoaded && TheGlobalData != NULL && !TheGlobalData->m_classicGraphics;
-}
-
-static Bool theRallyMarkersLoaded = FALSE;
-
-void InGameUI::setRallyMarkersLoaded( Bool loaded )
-{
-	theRallyMarkersLoaded = loaded;
-}
-
-Bool InGameUI::rallyMarkersOn( void )
-{
-	return theRallyMarkersLoaded && TheGlobalData != NULL && !TheGlobalData->m_classicGraphics;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3532,6 +3524,7 @@ void InGameUI::update( void )
 	AllyViews_update();
 
 	updateAodZones();
+	updateGGCountdown();
 
 	// the wheeled radius belongs to the guard it was wheeled for; a shift-kept key keeps it
 	if( !m_guardArmed )
@@ -3869,8 +3862,9 @@ void InGameUI::update( void )
 	// interval, which is what the rotate keys do in Stronghold.
 	//
 	const UnsignedInt CAMERA_SNAP_REPEAT_MS = 250;
-	// Shift flips it while held, the same as on the middle-button drag (LookAtXlat).
-	if( TheGlobalData->m_snapCameraRotateTo45 != TheKeyboard->isShift() )
+	// Ctrl held snaps and Shift flips the option while held, the same as on the middle-button drag
+	// (LookAtXlat, View_cameraTurnSnaps).
+	if( View_cameraTurnSnaps( TheGlobalData->m_snapCameraRotateTo45, TheKeyboard->isShift(), TheKeyboard->isCtrl() ) )
 	{
 		if( (m_cameraRotatingLeft || m_cameraRotatingRight) && m_cameraRotatingLeft != m_cameraRotatingRight
 				&& cameraNowMs - m_cameraSnapRepeatMs >= CAMERA_SNAP_REPEAT_MS )
@@ -3959,6 +3953,8 @@ void InGameUI::reset( void )
 	RadarContactMarks_reset();
 	// a load half picked does not outlive its match
 	AirliftPanel_close();
+	cancelGGCountdown();
+	m_pauseResumeRect = noHudTab();
 	m_armedSignal = SIGNAL_KIND_COUNT;
 	m_dozerCheckFrame = 0;
 	for( Int index = 0; index < MAX_PLAYER_COUNT; index++ )
@@ -4378,8 +4374,30 @@ static Int radarFrameTop( void )
 //-------------------------------------------------------------------------------------------------
 void InGameUI::chatMessage( Player *player, const UnicodeString &text )
 {
+	Bool isAdmin = FALSE;
+	if( TheGameInfo != NULL && player != NULL )
+	{
+		for( Int slot = 0; slot < MAX_SLOTS; ++slot )
+		{
+			AsciiString slotKey;
+			slotKey.format( "player%d", slot );
+			if( TheNameKeyGenerator->nameToKey( slotKey ) != player->getPlayerNameKey() )
+				continue;
+			const GameSlot *gameSlot = TheGameInfo->getConstSlot( slot );
+			if( gameSlot != NULL && gameSlot->isHuman() )
+			{
+				AsciiString nick;
+				nick.translate( gameSlot->getName() );
+				isAdmin = UIStyle::isAdminNick( nick );
+			}
+			break;
+		}
+	}
 	UnicodeString said;
-	said.format( u"[%ls] %ls", player->getPlayerDisplayName().str(), text.str() );
+	if( isAdmin )
+		said.format( u"[ADMIN] [%ls] %ls", player->getPlayerDisplayName().str(), text.str() );
+	else
+		said.format( u"[%ls] %ls", player->getPlayerDisplayName().str(), text.str() );
 	const Color color = player->getPlayerColor();
 	addClassicMessage( said, &color );
 }
@@ -12723,6 +12741,8 @@ void InGameUI::drawHudOverlay( void )
 
 	// on top of the battlefield like this strip, but never behind the ShowNetBox switch
 	drawKickVoteBanner();
+	drawMatchPauseBanner();
+	drawGGSurrenderBanner();
 
 	// ShowNetBox is the player's switch for the readout.  Peace time is a rule of the match rather
 	// than a readout, so while it runs the strip stays up with only that segment in it.
@@ -12921,6 +12941,237 @@ void InGameUI::drawKickVoteBanner( void )
 	TheDisplay->drawFillRect( x - pad, y - pad, width + pad*2, height + pad*2, GameMakeColor( 0, 0, 0, 170 ) );
 	banner->draw( x, y, GameMakeColor( 255, 210, 90, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
 	m_noticeTop = max( m_noticeTop, y + height + pad );		// the online notice goes under the vote
+}
+
+//-------------------------------------------------------------------------------------------------
+// 10-second surrender countdown after typing "gg" in in-game chat, with Cancel button.
+//-------------------------------------------------------------------------------------------------
+void InGameUI::startGGCountdown( void )
+{
+	m_ggCountdownActive = TRUE;
+	m_ggCountdownEndMs = Clock_Milliseconds() + 10000;
+	m_ggCancelRect = noHudTab();
+}
+
+void InGameUI::cancelGGCountdown( void )
+{
+	m_ggCountdownActive = FALSE;
+	m_ggCountdownEndMs = 0;
+	m_ggCancelRect = noHudTab();
+}
+
+void InGameUI::updateGGCountdown( void )
+{
+	if( !m_ggCountdownActive )
+		return;
+	const Player *local = ThePlayerList ? ThePlayerList->getLocalPlayer() : NULL;
+	if( !local || local->isPlayerObserver() || !local->isPlayerActive()
+		|| (TheVictoryConditions && TheVictoryConditions->getEndFrame() > 0)
+		|| !TheGameLogic || TheGameLogic->isInShellGame() )
+	{
+		cancelGGCountdown();
+		return;
+	}
+	if( Clock_Milliseconds() >= m_ggCountdownEndMs )
+	{
+		cancelGGCountdown();
+		GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_SELF_DESTRUCT );
+		msg->appendBooleanArgument( TRUE );
+	}
+}
+
+void InGameUI::drawGGSurrenderBanner( void )
+{
+	m_ggCancelRect = noHudTab();
+	if( !m_ggCountdownActive || !TheDisplay || !TheGameText )
+		return;
+
+	const UnsignedInt now = Clock_Milliseconds();
+	const UnsignedInt remMs = (m_ggCountdownEndMs > now) ? (m_ggCountdownEndMs - now) : 0;
+	const Int secs = (Int)((remMs + 999) / 1000);
+
+	UnicodeString text;
+	text.format( TheGameText->fetch( "GUI:GGSurrenderCountdown" ), secs );
+	DisplayString *label = broadcastText( "ggsurrender", text, m_superweaponNormalFont.str(),
+		TheGlobalLanguageData->adjustFontSize( HUD_OVERLAY_POINT_SIZE + 2 ), TRUE );
+	DisplayString *cancelStr = broadcastText( "ggcancel", UIStyle::capitals( TheGameText->fetch( "GUI:Cancel" ) ),
+		m_superweaponNormalFont.str(), TheGlobalLanguageData->adjustFontSize( HUD_OVERLAY_POINT_SIZE ), TRUE );
+
+	Int lw = 0, lh = 0, cw = 0, ch = 0;
+	label->getSize( &lw, &lh );
+	cancelStr->getSize( &cw, &ch );
+
+	const UIRect box = TheUIRect();
+	const Int padX = stripPixels( 16 );
+	const Int padY = stripPixels( 10 );
+	const Int btnPadX = stripPixels( 16 );
+	const Int btnPadY = stripPixels( 6 );
+	const Int btnW = max( stripPixels( 96 ), cw + btnPadX * 2 );
+	const Int btnH = max( stripPixels( 28 ), ch + btnPadY * 2 );
+	const Int gap = stripPixels( 16 );
+	const Int barH = stripPixels( 4 );
+	const Int panelW = max( stripPixels( 340 ), lw + gap + btnW + padX * 2 );
+	const Int panelH = max( lh, btnH ) + padY * 2 + barH + stripPixels( 6 );
+	const Int x = box.x + ( box.w - panelW ) / 2;
+	const Int y = max( box.y + stripPixels( 56 ), m_noticeTop + stripPixels( 8 ) );
+
+	// Panel backdrop + amber/red top accent
+	TheDisplay->drawFillRect( x, y, panelW, panelH, GameMakeColor( 16, 12, 14, 225 ) );
+	TheDisplay->drawOpenRect( x, y, panelW, panelH, 1.0f, GameMakeColor( 235, 110, 72, 230 ) );
+	TheDisplay->drawFillRect( x, y, panelW, stripPixels( 3 ), GameMakeColor( 240, 88, 60, 255 ) );
+
+	// Countdown text
+	const Int contentY = y + padY;
+	const Int contentH = max( lh, btnH );
+	label->draw( x + padX, contentY + (contentH - lh) / 2, GameMakeColor( 255, 220, 140, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
+
+	// Cancel button
+	const Int btnX = x + panelW - padX - btnW;
+	const Int btnY = contentY + (contentH - btnH) / 2;
+	m_ggCancelRect.lo.x = btnX;
+	m_ggCancelRect.lo.y = btnY;
+	m_ggCancelRect.hi.x = btnX + btnW;
+	m_ggCancelRect.hi.y = btnY + btnH;
+
+	Bool hovered = FALSE;
+	if( TheMouse )
+	{
+		const MouseIO *mio = TheMouse->getMouseStatus();
+		if( mio && mio->pos.x >= btnX && mio->pos.x < btnX + btnW && mio->pos.y >= btnY && mio->pos.y < btnY + btnH )
+			hovered = TRUE;
+	}
+	UIStyle::pushButton( btnX, btnY, btnW, btnH, hovered ? UIStyle::BUTTON_LIT : UIStyle::BUTTON_IDLE );
+	cancelStr->draw( btnX + (btnW - cw) / 2, btnY + (btnH - ch) / 2,
+		hovered ? UIStyle::ACTIVE : UIStyle::INK, GameMakeColor( 0, 0, 0, 255 ) );
+
+	// Smooth 10-second progress bar along the bottom
+	const Int barX = x + padX;
+	const Int barY = y + panelH - barH - stripPixels( 4 );
+	const Int barW = panelW - padX * 2;
+	const Real frac = max( 0.0f, min( 1.0f, (Real)remMs / 10000.0f ) );
+	UIStyle::track( barX, barY, barW, barH, frac, GameMakeColor( 240, 88, 60, 255 ) );
+
+	m_noticeTop = max( m_noticeTop, y + panelH + stripPixels( 4 ) );
+}
+
+//-------------------------------------------------------------------------------------------------
+// Top-center banner while the match is paused via /pause, with a clickable Resume button.
+//-------------------------------------------------------------------------------------------------
+void InGameUI::drawMatchPauseBanner( void )
+{
+	m_pauseResumeRect = noHudTab();
+	if( !TheGameLogic || !TheGameLogic->isMatchPaused() || !TheDisplay || !TheGameText )
+		return;
+
+	const Int by = TheGameLogic->getMatchPausedBy();
+	UnicodeString byName;
+	if( ThePlayerList && by >= 0 && by < ThePlayerList->getPlayerCount() )
+	{
+		Player *p = ThePlayerList->getNthPlayer( by );
+		if( p )
+			byName = p->getPlayerDisplayName();
+	}
+	const Int remaining = (by >= 0) ? TheGameLogic->getMatchPausesRemaining( by ) : 0;
+
+	UnicodeString text;
+	text.format( TheGameText->fetch( "GUI:MatchPausedBanner" ), byName.str(), remaining, (Int)GameLogic::MATCH_PAUSE_MAX_PER_PLAYER );
+	DisplayString *label = broadcastText( "matchpause", text, m_superweaponNormalFont.str(),
+		TheGlobalLanguageData->adjustFontSize( HUD_OVERLAY_POINT_SIZE + 2 ), TRUE );
+	DisplayString *resumeStr = broadcastText( "matchresume", UIStyle::capitals( TheGameText->fetch( "GUI:MatchResume" ) ),
+		m_superweaponNormalFont.str(), TheGlobalLanguageData->adjustFontSize( HUD_OVERLAY_POINT_SIZE ), TRUE );
+
+	Int lw = 0, lh = 0, rw = 0, rh = 0;
+	label->getSize( &lw, &lh );
+	resumeStr->getSize( &rw, &rh );
+
+	const Player *local = ThePlayerList ? ThePlayerList->getLocalPlayer() : NULL;
+	const Bool canResume = local && local->getPlayerType() == PLAYER_HUMAN && local->isPlayableSide() && local->isPlayerActive();
+
+	const UIRect box = TheUIRect();
+	const Int padX = stripPixels( 16 );
+	const Int padY = stripPixels( 10 );
+	const Int btnPadX = stripPixels( 16 );
+	const Int btnPadY = stripPixels( 6 );
+	const Int btnW = canResume ? max( stripPixels( 96 ), rw + btnPadX * 2 ) : 0;
+	const Int btnH = max( stripPixels( 28 ), rh + btnPadY * 2 );
+	const Int gap = canResume ? stripPixels( 16 ) : 0;
+	const Int panelW = max( stripPixels( 340 ), lw + gap + btnW + padX * 2 );
+	const Int panelH = max( lh, btnH ) + padY * 2;
+	const Int x = box.x + ( box.w - panelW ) / 2;
+	const Int y = max( box.y + stripPixels( 56 ), m_noticeTop + stripPixels( 8 ) );
+
+	// Panel backdrop + blue/gold top bar
+	TheDisplay->drawFillRect( x, y, panelW, panelH, GameMakeColor( 10, 16, 26, 230 ) );
+	TheDisplay->drawOpenRect( x, y, panelW, panelH, 1.0f, UIStyle::EDGE_LIT );
+	TheDisplay->drawFillRect( x, y, panelW, stripPixels( 3 ), UIStyle::GOLD );
+
+	const Int contentH = max( lh, btnH );
+	const Int contentY = y + padY;
+	label->draw( x + padX, contentY + (contentH - lh) / 2, UIStyle::GOLD, GameMakeColor( 0, 0, 0, 255 ) );
+
+	if( canResume )
+	{
+		const Int btnX = x + panelW - padX - btnW;
+		const Int btnY = contentY + (contentH - btnH) / 2;
+		m_pauseResumeRect.lo.x = btnX;
+		m_pauseResumeRect.lo.y = btnY;
+		m_pauseResumeRect.hi.x = btnX + btnW;
+		m_pauseResumeRect.hi.y = btnY + btnH;
+
+		Bool hovered = FALSE;
+		if( TheMouse )
+		{
+			const MouseIO *mio = TheMouse->getMouseStatus();
+			if( mio && mio->pos.x >= btnX && mio->pos.x < btnX + btnW && mio->pos.y >= btnY && mio->pos.y < btnY + btnH )
+				hovered = TRUE;
+		}
+		UIStyle::pushButton( btnX, btnY, btnW, btnH, hovered ? UIStyle::BUTTON_LIT : UIStyle::BUTTON_IDLE );
+		resumeStr->draw( btnX + (btnW - rw) / 2, btnY + (btnH - rh) / 2,
+			hovered ? UIStyle::ACTIVE : UIStyle::INK, GameMakeColor( 0, 0, 0, 255 ) );
+	}
+
+	m_noticeTop = max( m_noticeTop, y + panelH + stripPixels( 4 ) );
+}
+
+Bool InGameUI::handleOverlayClick( const ICoord2D *mouse )
+{
+	if( !mouse )
+		return FALSE;
+	auto inside = [ mouse ]( const IRegion2D &r )
+	{
+		return r.hi.x > r.lo.x && r.hi.y > r.lo.y
+			&& mouse->x >= r.lo.x && mouse->x < r.hi.x
+			&& mouse->y >= r.lo.y && mouse->y < r.hi.y;
+	};
+	if( m_ggCountdownActive && inside( m_ggCancelRect ) )
+	{
+		cancelGGCountdown();
+		if( TheGameText )
+			message( UnicodeString( u"%ls" ), TheGameText->fetch( "GUI:GGSurrenderCancelled" ).str() );
+		return TRUE;
+	}
+	if( TheGameLogic && TheGameLogic->isMatchPaused() && inside( m_pauseResumeRect ) )
+	{
+		if( TheMessageStream )
+		{
+			GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_MATCH_PAUSE );
+			msg->appendBooleanArgument( FALSE );
+		}
+		return TRUE;
+	}
+	return FALSE;
+}
+
+Bool InGameUI::handleOverlayEscape( void )
+{
+	if( m_ggCountdownActive )
+	{
+		cancelGGCountdown();
+		if( TheGameText )
+			message( UnicodeString( u"%ls" ), TheGameText->fetch( "GUI:GGSurrenderCancelled" ).str() );
+		return TRUE;
+	}
+	return FALSE;
 }
 
 /// the maintenance banner's warning: the hotkey page's clash colour, the one error colour the front end has
@@ -13740,6 +13991,7 @@ struct ConsoleSeat
 	Int power;									///< 0 enough, 1 short, 2 none
 	Int seat;										///< the lobby seat's number, 1 up: the roster's #
 	UnicodeString label;				///< the name, with the seat's number after it when another seat shares it
+	AsciiString nick;						///< the online nick the room knew him by, for his badges; empty for a computer or a replay
 };
 
 struct ConsoleHit
@@ -14023,10 +14275,10 @@ static void obsCaret( Int cx, Int cy, Int half, Color c )
 		obsFill( cx - half + row, cy - half / 2 + row, cx + half - row + 1, cy - half / 2 + row + 1, c );
 }
 
-/// the picture a seat goes by: his army's general, or his side's Command Center (UIStyle::armyPortrait)
+/// the picture a seat goes by: his army's general, or his plain side's general face (UIStyle::factionPortrait)
 static const Image *obsPortrait( const Player *player )
 {
-	return UIStyle::armyPortrait( player->getPlayerTemplate() );
+	return UIStyle::factionPortrait( player->getPlayerTemplate() );
 }
 
 /// a word of the string table, or its language's short form (<key>_Short) when the long one is wider than room
@@ -14053,6 +14305,51 @@ static Int obsSeatNumber( const Player *player )
 			return slot + 1;
 	}
 	return player->getPlayerIndex() + 1;
+}
+
+/// the nick a human's lobby seat carries, which the online session's cards know him by; empty for a computer,
+/// outside a lobby and in a replay.  For his zerohour.gg badges, drawn and never read by the logic
+static AsciiString obsSeatNick( const Player *player )
+{
+	AsciiString nick;
+	if( TheGameInfo == NULL || TheGameLogic->isInReplayGame() )
+		return nick;
+	for( Int slot = 0; slot < MAX_SLOTS; slot++ )
+	{
+		AsciiString name;
+		name.format( "player%d", slot );
+		if( TheNameKeyGenerator->nameToKey( name ) != player->getPlayerNameKey() )
+			continue;
+		const GameSlot *gameSlot = TheGameInfo->getConstSlot( slot );
+		if( gameSlot != NULL && gameSlot->isHuman() )
+			nick.translate( gameSlot->getName() );
+		break;
+	}
+	return nick;
+}
+
+/// the room a seat's badges take after his name in f, the gap before them included; 0 for none or offline
+static Int obsBadgeRoom( const ConsoleSeat &seat, GameFont *f )
+{
+	if( seat.nick.isEmpty() || f == NULL )
+		return 0;
+	const Int badges = UIStyle::badgesWidth( seat.nick, f->height );
+	return badges > 0 ? badges + max( 2, f->height / 3 ) : 0;
+}
+
+/** A seat's name fitted to room with his zerohour.gg badges after it, the icons as high as the name's letters.
+	* The badges take their room off the name's, and stay off when that would leave the name less than half the
+	* room.  Returns the name's width. */
+static Int drawObsName( const ConsoleSeat &seat, const UnicodeString &name, GameFont *f, Int x, Int y, Int h, Int room, Color color )
+{
+	using namespace DirectStrikeTheme;
+	Int badges = obsBadgeRoom( seat, f );
+	if( badges > 0 && room - badges < room / 2 )
+		badges = 0;
+	const Int w = drawText( UIStyle::fitName( name, f, max( room - badges, 1 ) ), f, x, y, h, color );
+	if( badges > 0 )
+		UIStyle::drawBadges( seat.nick, x + w + max( 2, f->height / 3 ), y + h / 2, f->height );
+	return w;
 }
 
 /// the stat words in the order of the stat keys
@@ -14104,6 +14401,7 @@ static void gatherConsoleSeats( std::vector< ConsoleSeat > &seats, const Superwe
 		seat.value[ 6 ] = seat.hasSuperweapon ? ( seat.superweaponReady ? 1000000 : seat.superweaponPercent ) : -1;
 		seat.seat = obsSeatNumber( seat.player );
 		seat.label = seat.player->getPlayerDisplayName();
+		seat.nick = obsSeatNick( seat.player );
 		seats.push_back( seat );
 	}
 	// two seats with one name each carry their seat's number where a list sorts them away from the roster's #
@@ -14276,7 +14574,7 @@ static IRegion2D drawObserverPanel( const ObsMap &m, const ConsoleSeat &seat, co
 		powerFact = at( ObsHud_panelFact( 3 ) );
 	const Int ix0 = name.lo.x + m.S( 10 ), ix1 = name.hi.x - m.S( 10 );
 	auto rowH = []( const IRegion2D &r ) { return r.hi.y - r.lo.y; };
-	drawText( UIStyle::fitName( seat.player->getPlayerDisplayName(), font( 18 ), ix1 - ix0 ), font( 18 ), ix0, name.lo.y, rowH( name ), TEXT_GOLD );
+	drawObsName( seat, seat.player->getPlayerDisplayName(), font( 18 ), ix0, name.lo.y, rowH( name ), ix1 - ix0, TEXT_GOLD );
 	drawText( TheGameText->fetch( "GUI:ObsConStatIncome" ), label, ix0, income.lo.y, rowH( income ), TEXT_GREY );
 	UnicodeString incomeText = broadcastNumber( "+$", stats.income );
 	incomeText.concat( TheGameText->fetch( "GUI:ObsConPerMinute" ) );
@@ -14425,8 +14723,7 @@ static void drawObsRoster( const ObsMap &m, const IRegion2D &well, const std::ve
 			}
 			else
 			{
-				drawText( UIStyle::fitName( seat.player->getPlayerDisplayName(), nameFont, max( room, 1 ) ), nameFont, nameX, y, rowH,
-					followed ? TEXT_GOLD : TEXT_WHITE );
+				drawObsName( seat, seat.player->getPlayerDisplayName(), nameFont, nameX, y, rowH, room, followed ? TEXT_GOLD : TEXT_WHITE );
 				const Int w = drawText( consoleMoney( seat.stats->army ), nameFont, vx1, y, rowH, TEXT_WHITE, 1 );
 				if( seat.stats->army == best )
 					obsFill( vx1 - w, y + rowH / 2 + m.S( tier.nameSize * 0.55f ), vx1, y + rowH / 2 + m.S( tier.nameSize * 0.55f ) + max( 1, m.S( 2 ) ), TEXT_WHITE );
@@ -14514,7 +14811,7 @@ static void drawObsStandings( const ObsMap &m, const IRegion2D &well, const std:
 		}
 		else
 		{
-			drawText( UIStyle::fitName( seat.label, f, max( nameX1 - nameX, 1 ) ), f, nameX, y, rowH, followed ? TEXT_GOLD : TEXT_WHITE );
+			drawObsName( seat, seat.label, f, nameX, y, rowH, nameX1 - nameX, followed ? TEXT_GOLD : TEXT_WHITE );
 			for( Int k = 0; k < CON_STATS; k++ )
 			{
 				const Bool ready = k == CON_STATS - 1 && seat.superweaponReady;
@@ -14619,7 +14916,7 @@ void InGameUI::drawObserverConsole( void )
 				Int nameW = 0;
 				GameFont *f = font( ObsHud_standNameSize( n ) );
 				for( Int each = 0; each < n; each++ )
-					nameW = max( nameW, textWidth( seats[ each ].label, f ) );
+					nameW = max( nameW, textWidth( seats[ each ].label, f ) + obsBadgeRoom( seats[ each ], f ) );
 				begin( SIDE_COMMON, m.k );
 				nameW1080 = REAL_TO_INT( nameW / m.k ) + 12;
 				measuredAt = theRackStatsFrame;
@@ -14905,7 +15202,7 @@ void InGameUI::drawObserverTab( const IRegion2D &panel )
 			}
 			else
 			{
-				drawText( UIStyle::fitName( seat.label, nameFont, max( end - sx - S( 18 ), 1 ) ), nameFont, sx + S( 18 ), nameY, nameH, TEXT_WHITE );
+				drawObsName( seat, seat.label, nameFont, sx + S( 18 ), nameY, nameH, end - sx - S( 18 ), TEXT_WHITE );
 				const Int lineY = ym + S( 2 ), lineH = S( 26 );
 				drawText( seat.stats->unlimited ? TheGameText->fetch( "GUI:StartingMoneyUnlimited" ) : consoleMoney( seat.value[ 0 ] ), labelFont,sx, lineY, lineH, TEXT_WHITE );
 				drawText( TheGameText->fetch( "GUI:ObsConStatKills" ), labelFont,sx + S( 78 ), lineY, lineH, TEXT_GREY );

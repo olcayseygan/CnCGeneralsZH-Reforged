@@ -2653,6 +2653,24 @@ void W3DRadar::draw( Int pixelX, Int pixelY, Int width, Int height )
 }  // end draw
 
 // ------------------------------------------------------------------------------------------------
+/** The terrain image alone over the rectangle, the whole map unzoomed; turned, both texture axes run
+	* backwards, which is the map turned half round.  draw sets the image's UV again every time. */
+// ------------------------------------------------------------------------------------------------
+Bool W3DRadar::drawTerrain( Int x0, Int y0, Int x1, Int y1, Bool turned )
+{
+	if( m_terrainImage == NULL || x1 <= x0 || y1 <= y0 )
+		return FALSE;
+	Region2D uv;
+	uv.lo.x = turned ? 1.0f : 0.0f;
+	uv.hi.x = turned ? 0.0f : 1.0f;
+	uv.lo.y = turned ? 0.0f : 1.0f;
+	uv.hi.y = turned ? 1.0f : 0.0f;
+	m_terrainImage->setUV( &uv );
+	TheDisplay->drawImage( m_terrainImage, x0, y0, x1, y1 );
+	return TRUE;
+}
+
+// ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
 void W3DRadar::refreshTerrain( TerrainLogic *terrain )
 {

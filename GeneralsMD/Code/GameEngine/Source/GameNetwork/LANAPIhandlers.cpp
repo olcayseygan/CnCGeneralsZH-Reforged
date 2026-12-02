@@ -45,6 +45,8 @@
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/NetworkUtil.h"
+#include "GameNetwork/GUIUtil.h"
+#include "GameClient/GameText.h"
 #include "GameClient/MapUtil.h"
 
 void LANAPI::handleRequestLocations( LANMessage *msg, UnsignedInt senderIP )
@@ -661,9 +663,46 @@ void LANAPI::handleGameStart( LANMessage *msg, UnsignedInt senderIP )
 
 void LANAPI::handleGameStartTimer( LANMessage *msg, UnsignedInt senderIP )
 {
-	if (!m_inLobby && m_currentGame && m_currentGame->getIP(0) == senderIP && !m_currentGame->isGameInProgress())
+	if (!m_inLobby && m_currentGame && !m_currentGame->isGameInProgress())
 	{
-		OnGameStartTimer(msg->StartTimer.seconds);
+		if (msg->StartTimer.seconds > 0)
+		{
+			if (m_currentGame->getIP(0) == senderIP)
+				OnGameStartTimer(msg->StartTimer.seconds);
+		}
+		else
+		{
+			Bool fromMember = (m_currentGame->getIP(0) == senderIP);
+			for (Int i = 0; !fromMember && i < MAX_SLOTS; ++i)
+			{
+				if (m_currentGame->getIP(i) == senderIP)
+					fromMember = TRUE;
+			}
+			if (!fromMember)
+				return;
+
+			const Bool wasActive = (m_gameStartTime != 0) || LobbyStartModalIsOpen();
+			if (m_currentGame->getIP(0) == m_localIP && m_gameStartTime != 0)
+			{
+				ResetGameStartTimer();
+				// Relay cancel to all other peers in the room
+				LANMessage relay = *msg;
+				relay.StartTimer.seconds = 0;
+				sendMessage(&relay);
+				m_transport->update();
+			}
+			if (wasActive)
+			{
+				UnicodeString who(msg->name);
+				UnicodeString text;
+				if (!who.isEmpty())
+					text.format(TheGameText->fetch("GUI:LobbyStartCancelled"), who.str());
+				else
+					text = TheGameText->fetch("GUI:LobbyStartCancelledGeneric");
+				OnChat(UnicodeString(u"SYSTEM"), senderIP, text, LANCHAT_SYSTEM);
+			}
+			OnGameStartTimer(0);
+		}
 	}
 }
 

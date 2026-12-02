@@ -2384,6 +2384,7 @@ def command_tab(side_name, kind, state):
 # the GLA's lopsided wedge, Turkiye's triangle with its inner cut.  The glyph is flat paint, so the left one is
 # the right one's mirror.  The sheets are full, so each piece stands where there was room (PAGE_ARROW_AT).
 PAGE_ARROW = (70, 70)
+CHINA_PAGE_ARROW = "steps"      # --china-arrow; "steps" ships, "hull" and "slope" are todo 560's unapproved smooth ones
 PAGE_ARROW_AT = {"TabPageNext": (605, 69), "TabPageNextH": (679, 309), "TabPageNextP": (667, 382), "TabPageNextI": (707, 455),
                  "TabPagePrev": (545, 547), "TabPagePrevH": (731, 655), "TabPagePrevP": (523, 687), "TabPagePrevI": (614, 687)}
 
@@ -2394,6 +2395,13 @@ def page_arrow_glyph(build, right):
         return [(a, b), (c, b), (c, d), (a, d)]
     if build == "machined":
         raised = [[(x, 4), (x + 3.4, 4), (x + 9.4, 11), (x + 3.4, 18), (x, 18), (x + 6, 11)] for x in (3.6, 10)]
+        ink = []
+    elif build == "terraced" and CHINA_PAGE_ARROW == "hull":     # todo 560, unapproved: the pyramid's hull, grooved
+        raised = [[(4.5, 3.5), (17.8, 11), (4.5, 18.5)]]
+        ink = [box(x, 0, x + 0.75, 22) for x in (8.6, 13.1)]
+    elif build == "terraced" and CHINA_PAGE_ARROW == "slope":    # todo 560, unapproved: sloped tiers, small steps
+        raised = [[(4.5, 3.5), (9, 5.6), (9, 7.0), (13.5, 8.6), (13.5, 9.8), (17.8, 11), (13.5, 12.2), (13.5, 13.4),
+                   (9, 15.0), (9, 16.4), (4.5, 18.5)]]
         ink = []
     elif build == "terraced":
         raised, ink = [box(4.5, 3.5, 9, 18.5), box(9, 6.5, 13.5, 15.5), box(13.5, 9.2, 17.8, 12.8)], []
@@ -4810,7 +4818,11 @@ def main():
     ap.add_argument("--ready-glow", choices=("A", "B"), default="B",
                     help="a charged superweapon's light: B, the breath and a rising band (default, ships), or A, the breath alone")
     ap.add_argument("--talents-only", action="store_true", help="write only each side's ReforgedHud<Side>Talents")
+    ap.add_argument("--china-arrow", choices=("steps", "hull", "slope"), default="steps",
+                    help="China's page arrow: steps (the stepped pyramid, ships) or an unapproved smooth trial")
     args = ap.parse_args()
+    global CHINA_PAGE_ARROW
+    CHINA_PAGE_ARROW = args.china_arrow
     os.makedirs(args.out, exist_ok=True)
     for side in (list(SIDES) + ["Observer", "Guard"] if args.side == "all" else [args.side]):
         made = {}

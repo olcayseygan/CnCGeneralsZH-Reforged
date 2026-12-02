@@ -663,8 +663,12 @@ GUI:Smoke2
 "Very Thick"
 END
 
+GUI:Smoke3
+"Off"
+END
+
 TOOLTIP:Smoke
-"How long smoke hangs in the air and how dense it looks. 175 of the game's 1088 effects are smoke. Very Thick cost 0.7 ms a frame over a burning column when it was measured. Takes effect the next time the game starts."
+"How long smoke hangs in the air and how dense it looks. Off clears the smoke of fires, wrecks and blasts; beacons and toxin clouds stay. Takes effect the next time the game starts."
 END
 
 GUI:ParticleBounce
@@ -838,6 +842,14 @@ END
 
 TOOLTIP:SkipCutscenes
 "No movies in the campaign and Generals' Challenge: no briefing movie, no mission movie, no ending movie."
+END
+
+GUI:DisableAIContent
+"No AI Content"
+END
+
+TOOLTIP:DisableAIContent
+"Mutes AI-generated mode announcers and replaces AI-generated faction portraits and game mode cards with classic art and drawn emblems. Upscaled textures stay on."
 END
 
 GUI:LegacySound
@@ -1544,7 +1556,19 @@ GUI:UnitLimit
 END
 
 TOOLTIP:UnitLimit
-"840 units shared out evenly between the players: two players get 420 each, eight get 105. Units standing and units waiting in a queue both count, buildings do not. Your own count and your share are in the top right corner during the match."
+"Cap how many units each player may field at once: 50, 100, 150 or 200 per player, or Auto to split 840 evenly between the players. Units standing and units waiting in a queue both count, buildings do not. Your own count and cap are in the top right corner during the match."
+END
+
+GUI:UnitLimitOff
+"No Limit"
+END
+
+GUI:UnitLimitAuto
+"Auto (840)"
+END
+
+GUI:UnitLimitFormat
+"%d / player"
 END
 
 GUI:IncomeSharing
@@ -2922,7 +2946,7 @@ GUI:HotkeysCommandREPAIR_MODE
 END
 
 GUI:HotkeysCommandTOGGLE_KEY_GRID_TRAY
-"Squad tray on the keys"
+"Squad tray"
 END
 
 GUI:HotkeysCommandBEGIN_WAYPOINTS_KEY
@@ -7650,6 +7674,26 @@ GUI:ApocalypseSurvived
 "Survived %s"
 END
 
+GUI:ApocalypseHudDay
+"DAY %d"
+END
+
+GUI:ApocalypseHudNight
+"NIGHT %d"
+END
+
+GUI:ApocalypseHudGate
+"GATE %d"
+END
+
+GUI:ApocalypseHudWave
+"WAVE %d"
+END
+
+GUI:ApocalypseHudBosses
+"%d BOSSES"
+END
+
 GUI:ApocalypseHeldOut
 "%s held out for %s"
 END
@@ -7833,6 +7877,38 @@ END
 
 GUI:LaneMatchClock
 "Match time"
+END
+
+GUI:LaneYourWave
+"Your wave in %s"
+END
+
+GUI:LaneReadyTip
+"Click to start next wave (%d/%d)"
+END
+
+GUI:LaneReadyWaiting
+"Ready (%d/%d) - click to cancel"
+END
+
+GUI:LanePreFilledTip
+"Pre-filled with %d infantry (cannot be edited)"
+END
+
+GUI:LaneYou
+"YOU"
+END
+
+GUI:LaneArmyTip
+"Army on the plots"
+END
+
+GUI:LaneMiddleTip
+"Hold past the middle for a quarter more income"
+END
+
+GUI:LaneFrontTip
+"The front: our push blue, theirs red"
 END
 
 GUI:LaneEndWaves
@@ -9547,7 +9623,7 @@ OPTIONTIP:ParticleCap
 END
 
 OPTIONTIP:Smoke
-"How long smoke hangs and how thick it looks. Very Thick hides more of the battlefield."
+"How long smoke hangs and how thick it looks. Very Thick hides more of the battlefield; Off clears it, beacons and toxin clouds aside."
 END
 
 OPTIONTIP:DebrisTrails
@@ -9634,6 +9710,10 @@ OPTIONTIP:SkipCutscenes
 "Campaign and challenge movies are skipped; the briefing voice still plays."
 END
 
+OPTIONTIP:DisableAIContent
+"Mode announcers are muted, faction portraits fall back to Command Centers and mode cards use the drawn emblems. Upscaled textures stay on."
+END
+
 OPTIONTIP:LegacySound
 "The original 2003 sound mix, without the newer distance, echo and battle mixing."
 END
@@ -9675,7 +9755,7 @@ OPTIONTIP:IsometricCamera
 END
 
 OPTIONTIP:SnapCamera45
-"Camera turns stop at the eight 45 degree directions. Hold Shift to turn freely."
+"Camera turns stop at the eight 45 degree directions. Hold Shift to turn freely. With the box off, hold Ctrl to snap one turn."
 END
 
 OPTIONTIP:DrawAnchor
@@ -10681,4 +10761,132 @@ END
 
 GUI:OnlineInParty
 "You are in a party. Quick Match is solo."
+END
+
+GUI:LobbyOptionOn
+"On"
+END
+
+GUI:LobbyOptionOff
+"Off"
+END
+
+GUI:LobbyChangeMap
+"Map changed to %ls"
+END
+
+GUI:LobbyChangeSpeed
+"Game speed changed to %ls"
+END
+
+GUI:LobbyChangeCash
+"Starting cash changed to $%d"
+END
+
+GUI:LobbyChangeSuperweapons
+"Superweapons changed to %ls"
+END
+
+GUI:LobbyChangeUnitLimit
+"Unit limit changed to %ls"
+END
+
+GUI:LobbyChangeToggle
+"%ls: %ls"
+END
+
+GUI:LobbyChangePeaceTime
+"Peace time changed to %ls"
+END
+
+GUI:LobbyChangeIncomeSharing
+"Income sharing changed to %ls"
+END
+
+GUI:LobbyChangeTechRespawn
+"Tech respawn changed to %ls"
+END
+
+GUI:LobbyChangeSupplyPile
+"Supply pile limit changed to %ls"
+END
+
+GUI:LobbyChangeAodLevel
+"Difficulty changed to %ls"
+END
+
+GUI:LobbyChangeSlot
+"Slot %d changed to %ls"
+END
+
+GUI:LobbyChangeFaction
+"%ls selected %ls"
+END
+
+GUI:LobbyChangeColor
+"%ls changed color to %ls"
+END
+
+GUI:LobbyChangeTeam
+"%ls joined Team %d"
+END
+
+GUI:LobbyChangeTeamNone
+"%ls left their team"
+END
+
+GUI:LobbyChangeHandicap
+"%ls handicap set to %d%%"
+END
+
+GUI:LobbyChangeMinutes
+"%d min"
+END
+
+GUI:LobbyStartTitle
+"MATCH STARTING"
+END
+
+GUI:LobbyStartSub
+"The match will launch when the countdown finishes"
+END
+
+GUI:LobbyStartCancelled
+"%ls cancelled the match start."
+END
+
+GUI:LobbyStartCancelledGeneric
+"Match start cancelled."
+END
+
+GUI:GGSurrenderCountdown
+"Surrendering in %d..."
+END
+
+GUI:GGSurrenderCancelled
+"Surrender cancelled."
+END
+
+GUI:MatchPausedBanner
+"PAUSED by %ls (%d/%d left) - type /resume"
+END
+
+GUI:MatchPausedBy
+"%ls paused the game (%d/%d pauses left)."
+END
+
+GUI:MatchResumedBy
+"%ls resumed the game."
+END
+
+GUI:MatchAlreadyPaused
+"The game is already paused."
+END
+
+GUI:MatchPauseNoRemaining
+"You have used all %d pauses for this match."
+END
+
+GUI:MatchResume
+"Resume"
 END

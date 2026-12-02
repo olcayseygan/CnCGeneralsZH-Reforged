@@ -3390,6 +3390,15 @@ Int UnitLimitPerPlayer( Int nonObserverPlayers )
   return nonObserverPlayers > 1 ? UNIT_LIMIT_TOTAL / nonObserverPlayers : UNIT_LIMIT_TOTAL;
 }
 
+Int UnitLimitCapForSetting( Int setting, Int nonObserverPlayers )
+{
+  if ( setting <= UNIT_LIMIT_OFF )
+    return 0;
+  if ( setting == UNIT_LIMIT_AUTO )
+    return UnitLimitPerPlayer( nonObserverPlayers );
+  return setting;
+}
+
 //=============================================================================
 /* Pro Rules.  A general's copy of a unit is the faction's name with a prefix (SupW_, AirF_,
    Lazr_, Demo_), so a rule names the ending every copy shares.  The Air Force General's Alpha

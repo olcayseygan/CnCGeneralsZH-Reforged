@@ -63,6 +63,7 @@
 #include "GameLogic/Module/UpgradeModule.h"
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/PartitionManager.h"
 #include "GameLogic/PolygonTrigger.h"
 #include "GameLogic/ScenarioDrill.h"
 #include "GameLogic/TerrainLogic.h"
@@ -280,7 +281,6 @@ namespace
 		{ "Upgrade_AmericaSentryDroneGun", NULL },
 		{ "Upgrade_AmericaDroneArmor", NULL },
 		{ "Upgrade_AmericaChemicalSuits", NULL },
-		{ "Upgrade_AmericaAdvancedTraining", NULL },
 		{ "Upgrade_AmericaCompositeArmor", "Base Lazr" },
 		{ "Upgrade_ComancheRocketPods", NULL },
 		{ "Upgrade_AmericaLaserMissiles", NULL },
@@ -846,6 +846,7 @@ void DirectStrikeDirector::reset( void )
 	m_middleHolder = -1;
 	m_abilityToggles.clear();
 	m_jets.clear();
+	m_readyMask = 0;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -899,14 +900,16 @@ void DirectStrikeDirector::newMap( Bool loadingSaveGame )
 		}
 		m_spawn[ t ] = *spawn->getLocation();
 
+		/* The map is made for the seats the match has (the generator's rmgLaneSeatsOf): a seat nobody sits in
+			 has no plot and its grid stays at 0 slots, which every placement refuses.  An end needs one. */
+		Int grids = 0;
 		for( Int s = 0; s < DIRECTSTRIKE_SEATS; ++s )
+			grids += readGrid( "LaneWar_Build", t, s, DIRECTSTRIKE_GRID_GROUND ) ? 1 : 0;
+		if( grids == 0 )
 		{
-			if( !readGrid( "LaneWar_Build", t, s, DIRECTSTRIKE_GRID_GROUND ) )
-			{
-				DEBUG_LOG(( "DIRECTSTRIKE: the map has LaneWar_MiddleArea but no LaneWar_Build%s%d, so the mode stays off\n", TEAM_NAME[ t ], s + 1 ));
-				reset();
-				return;
-			}
+			DEBUG_LOG(( "DIRECTSTRIKE: the map has LaneWar_MiddleArea but no LaneWar_Build%s plot, so the mode stays off\n", TEAM_NAME[ t ] ));
+			reset();
+			return;
 		}
 	}
 
@@ -914,6 +917,8 @@ void DirectStrikeDirector::newMap( Bool loadingSaveGame )
 	for( Int t = 0; t < DIRECTSTRIKE_TEAMS; ++t )
 		for( Int s = 0; s < DIRECTSTRIKE_SEATS; ++s )
 		{
+			if( m_gridCols[ t ][ s ][ DIRECTSTRIKE_GRID_GROUND ] <= 0 )
+				continue;
 			const Coord2D &lo = m_gridLo[ t ][ s ][ DIRECTSTRIKE_GRID_GROUND ], &hi = m_gridHi[ t ][ s ][ DIRECTSTRIKE_GRID_GROUND ];
 			const Int cols = m_gridCols[ t ][ s ][ DIRECTSTRIKE_GRID_GROUND ], rows = m_gridRows[ t ][ s ][ DIRECTSTRIKE_GRID_GROUND ];
 			const Real front = towardEnemy( t );
@@ -963,6 +968,20 @@ void DirectStrikeDirector::newMap( Bool loadingSaveGame )
 				Player *player = ThePlayerList->getNthPlayer( m_seatPlayer[ t ][ s ] );
 				player->getMoney()->init();
 				player->getMoney()->deposit( DIRECTSTRIKE_START_MONEY, FALSE );
+
+				/* the team's own half, its end up to the middle line, open for good: no shroud and no fog (the owner,
+					 2026-11-30: "haritanın dost olan yarısı fog'lu olmayacak").  A looker on every cell of it, as the
+					 reveal-map-permanently script action puts on every cell of the map; the other half keeps its fog.
+					 The cells' lookers are in the save, so a load keeps it without this. */
+				const Real WORLD_FAR = 1.0e6f;
+				Coord2D lo, hi;
+				lo.y = -WORLD_FAR;
+				hi.y = WORLD_FAR;
+				lo.x = towardEnemy( t ) > 0.0f ? -WORLD_FAR : m_middle.x;
+				hi.x = towardEnemy( t ) > 0.0f ? m_middle.x : WORLD_FAR;
+				const Int opened = ThePartitionManager->revealAreaForPlayerPermanently( player->getPlayerIndex(), lo, hi );
+				DEBUG_LOG(( "DIRECTSTRIKE: player %d sees its half for good, %d of %d cells, x %s %.0f\n", player->getPlayerIndex(), opened,
+										ThePartitionManager->getCellCountX() * ThePartitionManager->getCellCountY(), towardEnemy( t ) > 0.0f ? "below" : "from", m_middle.x ));
 
 				// what the Toxin general's Command Center grants free (its GrantUpgradeCreate), Direct Strike
 				// having none: his toxin shells and Anthrax Beta, which his deck does not sell (GLA_UPGRADES)
@@ -1321,6 +1340,9 @@ void DirectStrikeDirector::onOrder( Player *player, Int kind, const Int *args, I
 			break;
 		case DIRECTSTRIKE_ORDER_REVEAL:
 			done = reveal( player, args, argCount );
+			break;
+		case DIRECTSTRIKE_ORDER_READY:
+			done = setReady( player );
 			break;
 		default:
 			DEBUG_LOG(( "DIRECTSTRIKE ORDER: frame %u player %d kind %d with %d arguments is no order\n",
@@ -1758,6 +1780,59 @@ Bool DirectStrikeDirector::reveal( Player *player, const Int *args, Int argCount
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool DirectStrikeDirector::isPlayerReady( Int playerIndex ) const
+{
+	return playerIndex >= 0 && playerIndex < 32 && ( m_readyMask & ( 1u << (UnsignedInt)playerIndex ) ) != 0;
+}
+
+void DirectStrikeDirector::getReadyCounts( Int *ready, Int *humans ) const
+{
+	Int r = 0, h = 0;
+	for( Int t = 0; t < DIRECTSTRIKE_TEAMS; ++t )
+		for( Int s = 0; s < DIRECTSTRIKE_SEATS; ++s )
+		{
+			const Int idx = m_seatPlayer[ t ][ s ];
+			if( idx < 0 )
+				continue;
+			const Player *p = ThePlayerList->getNthPlayer( idx );
+			if( p != NULL && p->getPlayerType() == PLAYER_HUMAN )
+			{
+				++h;
+				if( isPlayerReady( idx ) )
+					++r;
+			}
+		}
+	if( ready != NULL )
+		*ready = r;
+	if( humans != NULL )
+		*humans = h;
+}
+
+Bool DirectStrikeDirector::setReady( Player *player )
+{
+	Int team, seat;
+	if( !m_active || m_fortressDown[ 0 ] || m_fortressDown[ 1 ]
+			|| player == NULL || !seatOf( player, &team, &seat ) || player->getPlayerType() != PLAYER_HUMAN )
+		return FALSE;
+	const Int index = player->getPlayerIndex();
+	if( index < 0 || index >= 32 )
+		return FALSE;
+	const UnsignedInt bit = 1u << (UnsignedInt)index;
+	m_readyMask ^= bit;
+	Int ready = 0, humans = 0;
+	getReadyCounts( &ready, &humans );
+	const UnsignedInt now = TheGameLogic->getFrame();
+	DEBUG_LOG(( "DIRECTSTRIKE READY: frame %u player %d %s (%d/%d humans ready)\n", now, index,
+							( m_readyMask & bit ) != 0 ? "ready" : "unready", ready, humans ));
+	if( humans > 0 && ready >= humans && m_nextTickFrame > now + 1 )
+	{
+		m_nextTickFrame = now + 1;
+		DEBUG_LOG(( "DIRECTSTRIKE READY: frame %u all humans ready, next wave at frame %u\n", now, m_nextTickFrame ));
+	}
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** (grid, column, row[, passenger]): the plot unit covering that slot goes up one rank, Regular to
 	  Veteran to Elite to Heroic, for DirectStrike_veterancyPrice of what it was bought for.  Only its wave
 	  copies wear it; the plot unit itself keeps no rank, so the grid shows none. */
@@ -2005,6 +2080,30 @@ void DirectStrikeDirector::getPassengerRoom( Int plotIndex, Int *used, Int *most
 	*most = max( 0, *most );
 }
 
+Int DirectStrikeDirector::getPreFilledCount( Int plotIndex, const ThingTemplate **passengerTemplate ) const
+{
+	if( passengerTemplate != NULL )
+		*passengerTemplate = NULL;
+	if( plotIndex < 0 || plotIndex >= (Int)m_plotUnits.size() )
+		return 0;
+	Object *obj = TheGameLogic->findObjectByID( m_plotUnits[ plotIndex ].id );
+	ContainModuleInterface *contain = obj != NULL ? obj->getContain() : NULL;
+	if( contain == NULL || contain->getContainMax() <= 0 )
+		return 0;
+	OpenContain *open = contain->asOpenContain();
+	const Bool canFireOut = open != NULL ? open->OpenContain::isPassengerAllowedToFire() : contain->isPassengerAllowedToFire();
+	if( canFireOut )
+		return 0;
+	const Int count = (Int)contain->getContainCount();
+	if( count > 0 && passengerTemplate != NULL )
+	{
+		const ContainedItemsList *items = contain->getContainedItemsList();
+		if( items != NULL && !items->empty() && *items->begin() != NULL )
+			*passengerTemplate = (*items->begin())->getTemplate();
+	}
+	return count;
+}
+
 Int DirectStrikeDirector::getAirborneJets( Coord3D *where, Int *playerIndex, Int most ) const
 {
 	Int found = 0;
@@ -2244,15 +2343,51 @@ static Bool laneShortVolley( Object *obj, const AIAbilityButton &entry )
 	  hero's after DIRECTSTRIKE_HERO_COOLDOWN_SECONDS of game time whatever he pressed, a Dragon's wall of fire or
 	  a Toxin Truck's slime after DIRECTSTRIKE_PRESS_COOLDOWN_SECONDS (each unit's one button, so the rest covers
 	  all its presses), anything else at once. */
+static Bool isCappedStreamWeapon( const Object *obj, Int slot )
+{
+	const Weapon *weapon = slot >= 0 && slot < WEAPONSLOT_COUNT ? obj->getWeaponInWeaponSlot( (WeaponSlotType)slot ) : NULL;
+	const AsciiString name = weapon != NULL ? weapon->getName() : AsciiString::TheEmptyString;
+	return strstr( name.str(), "FireWallWeapon" ) != NULL || strstr( name.str(), "ToxinTruckSprayer" ) != NULL;
+}
+
 static UnsignedInt pressCooldown( const Player *player, const Object *obj, Int slot, UnsignedInt now )
 {
 	if( DirectStrike_isHero( player, obj->getTemplate() ) )
 		return now + (UnsignedInt)( DIRECTSTRIKE_HERO_COOLDOWN_SECONDS * LOGICFRAMES_PER_GAME_SECOND );
-	const Weapon *weapon = slot >= 0 && slot < WEAPONSLOT_COUNT ? obj->getWeaponInWeaponSlot( (WeaponSlotType)slot ) : NULL;
-	const AsciiString name = weapon != NULL ? weapon->getName() : AsciiString::TheEmptyString;
-	if( strstr( name.str(), "FireWallWeapon" ) != NULL || strstr( name.str(), "ToxinTruckSprayer" ) != NULL )
+	if( isCappedStreamWeapon( obj, slot ) )
 		return now + (UnsignedInt)( DIRECTSTRIKE_PRESS_COOLDOWN_SECONDS * LOGICFRAMES_PER_GAME_SECOND );
 	return now;
+}
+
+/// a manual self-centered area weapon with no target position or enemy object (Toxin Tractor's Contaminate Area)
+static Bool laneSelfSpray( Object *obj, const CommandButton *button )
+{
+	if( button == NULL || button->getCommandType() != GUI_COMMAND_FIRE_WEAPON )
+		return FALSE;
+	const UnsignedInt opts = button->getOptions();
+	if( ( opts & ( NEED_TARGET_POS | NEED_TARGET_ENEMY_OBJECT | NEED_TARGET_NEUTRAL_OBJECT | NEED_TARGET_ALLY_OBJECT | USES_MINE_CLEARING_WEAPONSET | SCRIPT_ONLY ) ) != 0 )
+		return FALSE;
+	const WeaponSlotType slot = button->getWeaponSlot();
+	if( slot == PRIMARY_WEAPON || AIAbility_slotIsSuicide( obj->getTemplate(), slot ) )
+		return FALSE;
+	const Weapon *weapon = obj->getWeaponInWeaponSlot( slot );
+	if( weapon == NULL || weapon->getStatus() != READY_TO_FIRE )
+		return FALSE;
+	const WeaponTemplate *wt = weapon->getTemplate();
+	const WeaponBonus bonus;
+	const Real reach = max( max( weapon->getAttackRange( obj ), 75.0f ),
+		max( wt->getPrimaryDamageRadius( bonus ), wt->getSecondaryDamageRadius( bonus ) ) );
+	std::vector<Object *> enemies;
+	AIAbility_enemiesNear( obj->getControllingPlayer(), obj->getPosition(), reach, &enemies );
+	for( size_t i = 0; i < enemies.size(); ++i )
+	{
+		const Object *enemy = enemies[ i ];
+		if( enemy == NULL || enemy->isEffectivelyDead() || enemy->isKindOf( KINDOF_STRUCTURE ) || enemy->isAirborneTarget() )
+			continue;
+		obj->doCommandButton( button, CMD_FROM_AI );
+		return TRUE;
+	}
+	return FALSE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2371,6 +2506,20 @@ void DirectStrikeDirector::useAbilities( UnsignedInt now )
 			 when the target dies before the clip is spent the lock stays and the unit goes idle with it.
 			 AIAbility_unitBusy then read him as busy on every pass, so he never marched again, and with the
 			 knife locked his rifle never fired.  A player's next order clears that lock; the lane's is this. */
+		// Continuous stream abilities (Dragon Tank Fire Wall, Toxin Tractor Contaminate) keep
+		// LOCKED_TEMPORARILY in AIAttackPositionState even after enemies move away, so release the
+		// lock once the burst window ends and resume marching.
+		if( obj->getCurWeaponLockStatus() == LOCKED_TEMPORARILY && obj->getCurWeaponSlot() != PRIMARY_WEAPON
+				&& isCappedStreamWeapon( obj, (Int)obj->getCurWeaponSlot() ) && copy.pressFrame > 0 )
+		{
+			const UnsignedInt remain = (UnsignedInt)( ( DIRECTSTRIKE_PRESS_COOLDOWN_SECONDS - DIRECTSTRIKE_STREAM_HOLD_SECONDS ) * LOGICFRAMES_PER_GAME_SECOND );
+			if( now + remain >= copy.pressFrame )
+			{
+				obj->releaseWeaponLock( LOCKED_TEMPORARILY );
+				march( obj, team );
+				continue;
+			}
+		}
 		if( ai->isIdle() && obj->getCurWeaponLockStatus() == LOCKED_TEMPORARILY && obj->getCurWeaponSlot() != PRIMARY_WEAPON )
 		{
 			DEBUG_LOG(( "DIRECTSTRIKE ABILITY: frame %u '%s' %d stood idle locked on weapon slot %d: lock released\n", now,
@@ -2396,17 +2545,44 @@ void DirectStrikeDirector::useAbilities( UnsignedInt now )
 		const DirectStrikeRosterItem *item = rosterItemOf( roster, DirectStrike_roster( player, roster, DIRECTSTRIKE_ROSTER_MAX ), made );
 		const ThingTemplate *tmpl = item != NULL ? item->thing : made;
 
-		// a Hacker switched to the internet hack (off by default) stays where he came out and hacks for cash
-		// for his whole life, instead of marching to switch the enemy's buildings off
+		// a Hacker switched to the internet hack (off by default) walks forward into the zone between his
+		// team's Fortress and Watch Tower so he can be contested, then sits down and hacks for cash
 		const HackInternetAIInterface *hacker = ai->getHackInternetAIInterface();
 		const CommandButton *cashHack = hacker != NULL ? internetHackOf( obj ) : NULL;
 		if( cashHack != NULL && buttonOn( me, tmpl, cashHack ) )
 		{
 			if( !hacker->isHackingPackingOrUnpacking() )
 			{
-				DEBUG_LOG(( "DIRECTSTRIKE ABILITY USE: frame %u player %d '%s' %d hacks the internet at (%.0f,%.0f)\n", now, me,
-										tmpl->getName().str(), (Int)obj->getID(), obj->getPosition()->x, obj->getPosition()->y ));
-				ai->aiHackInternet( CMD_FROM_AI );
+				const Real dir = towardEnemy( team );
+				const Object *fortress = TheGameLogic->findObjectByID( m_fortress[ team ] );
+				const Real fortX = fortress != NULL ? fortress->getPosition()->x : m_spawn[ team ].x;
+				Real towerSum = 0.0f;
+				Int towerCount = 0;
+				for( Int k = 0; k < 2; ++k )
+				{
+					const Object *tower = TheGameLogic->findObjectByID( m_tower[ team ][ k ] );
+					if( tower != NULL && !tower->isEffectivelyDead() )
+					{
+						towerSum += tower->getPosition()->x;
+						++towerCount;
+					}
+				}
+				const Real deployX = towerCount > 0 ? 0.5f * ( fortX + towerSum / (Real)towerCount ) : fortX + dir * 200.0f;
+				if( ( obj->getPosition()->x - deployX ) * dir < -20.0f )
+				{
+					if( ai->isIdle() )
+					{
+						Coord3D goal = *obj->getPosition();
+						goal.x = deployX;
+						ai->aiMoveToPosition( &goal, CMD_FROM_AI );
+					}
+				}
+				else
+				{
+					DEBUG_LOG(( "DIRECTSTRIKE ABILITY USE: frame %u player %d '%s' %d hacks the internet at (%.0f,%.0f)\n", now, me,
+											tmpl->getName().str(), (Int)obj->getID(), obj->getPosition()->x, obj->getPosition()->y ));
+					ai->aiHackInternet( CMD_FROM_AI );
+				}
 			}
 			continue;
 		}
@@ -2444,6 +2620,21 @@ void DirectStrikeDirector::useAbilities( UnsignedInt now )
 
 		DirectStrikeAbility list[ DIRECTSTRIKE_ABILITIES_MAX ];
 		const Int listed = used ? 0 : abilitiesOfSet( made, TheCommandStore->findCommandSet( obj->getCommandSetString() ), list, DIRECTSTRIKE_ABILITIES_MAX );
+		// self-centered manual weapons (Toxin Tractor Contaminate Area) that AIAbility_buttonsOf skips
+		for( Int a = 0; a < listed && !used; ++a )
+		{
+			if( list[ a ].kind != DIRECTSTRIKE_ABILITY_WEAPON )
+				continue;
+			const CommandButton *button = list[ a ].button;
+			if( !buttonOn( me, tmpl, button ) )
+				continue;
+			const WeaponSlotType slot = button->getWeaponSlot();
+			if( slot != PRIMARY_WEAPON && harmsOwnSide( obj, (Int)slot ) && nearOwnBuilding( obj, team ) )
+				continue;
+			used = laneSelfSpray( obj, button );
+			if( used )
+				copy.pressFrame = pressCooldown( player, obj, (Int)slot, now );
+		}
 		for( Int pass = 0; pass < 2 && !used; ++pass )
 			for( Int a = 0; a < listed && !used; ++a )
 			{
@@ -3136,6 +3327,7 @@ void DirectStrikeDirector::tick( UnsignedInt now )
 	}
 	if( m_tickCount % ANNOUNCE_WAVE_EVERY_TICKS == 0 )
 		ModeAnnouncer_say( "DirectStrikeAnnouncerWave", 0 );
+	m_readyMask = 0;
 	++m_tickCount;
 }
 
@@ -3401,10 +3593,11 @@ void DirectStrikeDirector::crc( Xfer *xfer )
 	  Version 9: which towers' bounties are paid.
 	  Version 10: each copy's next press frame.
 	  Version 11: when each seat may buy its next satellite scan.
-	  Version 12: when each seat's tech tier on the way opens, and the Mixed option with every seat's roll. */
+	  Version 12: when each seat's tech tier on the way opens, and the Mixed option with every seat's roll.
+	  Version 13: per-wave ready vote mask. */
 void DirectStrikeDirector::xfer( Xfer *xfer )
 {
-	XferVersion currentVersion = 12;
+	XferVersion currentVersion = 13;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -3658,4 +3851,9 @@ void DirectStrikeDirector::xfer( Xfer *xfer )
 	}
 	else
 		m_mixed = FALSE;
+
+	if( version >= 13 )
+		xfer->xferUnsignedInt( &m_readyMask );
+	else
+		m_readyMask = 0;
 }

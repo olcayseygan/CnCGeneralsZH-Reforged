@@ -48,6 +48,7 @@
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Image.h"
+#include "GameClient/KeyDefs.h"
 #include "GameClient/MapPicker.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/Mouse.h"
@@ -304,6 +305,29 @@ Int MapPickerFirstRow( Int picked, Int columns, Int rows, Int total )
 	if( picked < 0 )
 		return 0;
 	return min( max( 0, picked / columns - rows + 1 ), last );
+}
+
+Int MapPickerMoveSelection( Int picked, Int total, Int columns, Int deltaRow, Int deltaCol )
+{
+	if( total <= 0 )
+		return -1;
+	const Int cols = max( 1, columns );
+	if( picked < 0 || picked >= total )
+		return 0;
+	if( deltaCol != 0 )
+		return max( 0, min( total - 1, picked + deltaCol ) );
+	if( deltaRow != 0 )
+	{
+		const Int curRow = picked / cols;
+		const Int lastRow = ( total - 1 ) / cols;
+		const Int targetRow = curRow + deltaRow;
+		if( targetRow < 0 )
+			return picked;
+		if( targetRow > lastRow )
+			return curRow < lastRow ? total - 1 : picked;
+		return min( total - 1, targetRow * cols + ( picked % cols ) );
+	}
+	return picked;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -631,8 +655,10 @@ static UnicodeString mapFacts( const MapMetaData *md )
 	return facts;
 }
 
+enum { MAP_PICKER_PREVIEWS_PER_FRAME = 3 };
+
 /// one tile: the picture square at its top (or a "?" well), its chips, its name under it, its state
-static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked, Bool hovered )
+static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked, Bool hovered, Int &previewBudget )
 {
 	const IRegion2D r = board( c.left, c.top, c.right, c.bottom );
 	fillBox( r, GameMakeColor( 255, 255, 255, 8 ) );
@@ -646,8 +672,22 @@ static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked,
 	const MapMetaData *md = path.isEmpty() ? NULL : TheMapCache->findMap( path );
 	if( !row.asked )
 	{
-		row.asked = TRUE;
-		row.picture = md ? getMapPreviewImage( path ) : NULL;
+		if( md == NULL )
+		{
+			row.asked = TRUE;
+			row.picture = NULL;
+		}
+		else if( Image *cached = findCachedMapPreviewImage( path ) )
+		{
+			row.asked = TRUE;
+			row.picture = cached;
+		}
+		else if( previewBudget > 0 )
+		{
+			--previewBudget;
+			row.asked = TRUE;
+			row.picture = getMapPreviewImage( path );
+		}
 	}
 	const Int pictureLeft = ( c.left + c.right - c.picture ) / 2;
 	const IRegion2D pr = board( pictureLeft, c.top + MAP_PICKER_INSET, pictureLeft + c.picture, c.top + MAP_PICKER_INSET + c.picture );
@@ -659,7 +699,8 @@ static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked,
 	else
 	{
 		fillBox( pr, GameMakeColor( 10, 12, 20, 230 ) );
-		drawIn( TEXT_TILES + slot * TILE_TEXTS + 4, UnicodeString( u"?" ), UIStyle::menuFont( UIStyle::MENU_TEXT_TITLE + 8 ), pr, UIStyle::MUTED, TRUE );
+		if( row.asked )
+			drawIn( TEXT_TILES + slot * TILE_TEXTS + 4, UnicodeString( u"?" ), UIStyle::menuFont( UIStyle::MENU_TEXT_TITLE + 8 ), pr, UIStyle::MUTED, TRUE );
 	}
 	frameBox( pr, UIStyle::withAlpha( UIStyle::FRAME, 200 ) );
 
@@ -1080,13 +1121,14 @@ static void drawGrid( GameWindow *window, WinInstanceData *instData )
 	const Bool pointerHere = TheWindowManager->getWindowUnderCursor( mouse.x, mouse.y ) == window;
 	const Int picked = selectedRow( *g );
 	const PickerCell *tip = NULL;
+	Int previewBudget = MAP_PICKER_PREVIEWS_PER_FRAME;
 	for( Int k = 0; k < (Int)cells.size(); k++ )
 	{
 		const PickerCell &c = cells[ k ];
 		const Bool hovered = pointerHere && inside( board( c.left, c.top, c.right, c.bottom ), mouse.x, mouse.y );
 		if( c.kind == CELL_TILE )
 		{
-			drawTile( *g, c, min( k, (Int)TILE_SLOTS - 1 ), c.index == picked, hovered );
+			drawTile( *g, c, min( k, (Int)TILE_SLOTS - 1 ), c.index == picked, hovered, previewBudget );
 			if( hovered && kindOf( *g ) == GRID_MAPS )
 				tip = &c;
 		}
@@ -1123,11 +1165,82 @@ static void scrollTo( PickerGrid &g, Int first )
 		GadgetListBoxSetTopVisibleEntry( g.list, min( g.first * shape.columns, (Int)g.rows.size() - 1 ) );
 }
 
+static void ensureRowVisible( PickerGrid &g, Int rowIndex, const MapPickerShape &shape )
+{
+	if( rowIndex < 0 || shape.columns <= 0 || shape.rows <= 0 )
+		return;
+	const Int tileRow = rowIndex / shape.columns;
+	if( tileRow < g.first )
+		scrollTo( g, tileRow );
+	else if( tileRow >= g.first + shape.rows )
+		scrollTo( g, tileRow - shape.rows + 1 );
+}
+
+Bool MapPickerHandleKey( UnsignedByte key, UnsignedByte state )
+{
+	PickerGrid &g = thePickerGrids[ RandomMapTabIsOpen() ? GRID_TYPES : GRID_MAPS ];
+	if( g.list == NULL || g.list->winIsHidden() )
+		return FALSE;
+
+	std::vector< PickerCell > cells;
+	MapPickerShape shape;
+	Int allRows = 0;
+	layoutCells( g, cells, shape, allRows );
+	const Int total = (Int)g.rows.size();
+	if( total <= 0 )
+		return FALSE;
+
+	if( key == KEY_ENTER || key == KEY_KPENTER )
+	{
+		if( BitTest( state, KEY_STATE_UP ) )
+		{
+			const Int picked = selectedRow( g );
+			if( picked >= 0 && picked < total )
+			{
+				click();
+				TheWindowManager->winSendSystemMsg( g.list->winGetOwner(), GLM_DOUBLE_CLICKED, (WindowMsgData)g.list, picked );
+			}
+		}
+		return TRUE;
+	}
+
+	Int deltaRow = 0, deltaCol = 0;
+	Int jump = -1;
+	switch( key )
+	{
+		case KEY_UP:		deltaRow = -1; break;
+		case KEY_DOWN:		deltaRow = 1; break;
+		case KEY_LEFT:		deltaCol = -1; break;
+		case KEY_RIGHT:		deltaCol = 1; break;
+		case KEY_PGUP:		deltaRow = -max( 1, shape.rows ); break;
+		case KEY_PGDN:		deltaRow = max( 1, shape.rows ); break;
+		case KEY_HOME:		jump = 0; break;
+		case KEY_END:		jump = total - 1; break;
+		default:			return FALSE;
+	}
+
+	if( !BitTest( state, KEY_STATE_DOWN ) )
+		return TRUE;
+
+	const Int cur = selectedRow( g );
+	const Int next = jump >= 0 ? jump : MapPickerMoveSelection( cur, total, shape.columns, deltaRow, deltaCol );
+	if( next >= 0 && next < total )
+	{
+		if( next != cur )
+			click();
+		GadgetListBoxSetSelected( g.list, next );
+		ensureRowVisible( g, next, shape );
+	}
+	return TRUE;
+}
+
 static WindowMsgHandledType gridInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
 	PickerGrid *g = gridOf( window );
 	if( g == NULL )
 		return MSG_IGNORED;
+	if( msg == GWM_CHAR )
+		return MapPickerHandleKey( (UnsignedByte)mData1, (UnsignedByte)mData2 ) ? MSG_HANDLED : MSG_IGNORED;
 	const Int x = (Short)LOLONGTOSHORT( mData1 );
 	const Int y = (Short)HILONGTOSHORT( mData1 );
 	std::vector< PickerCell > cells;

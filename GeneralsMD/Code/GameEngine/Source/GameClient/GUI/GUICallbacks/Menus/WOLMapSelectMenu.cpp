@@ -217,8 +217,6 @@ void WOLMapSelectMenuInit( WindowLayout *layout, void *userData )
 	MapPickerInit( "WOLMapSelectMenu.wnd", parent, mapList, winMapPreview, TheGameSpyGame, 0, FALSE );
 	if( mapList )
 	{
-		if (TheMapCache)
-			TheMapCache->updateCache();
 		populateMapListbox( mapList, usesSystemMapDir, TRUE, TheGameSpyGame->getMap() );
 	}
 	// a generated map is no official map, so a room recording stats keeps to the list
@@ -300,6 +298,11 @@ WindowMsgHandledType WOLMapSelectMenuInput( GameWindow *window, UnsignedInt msg,
 					return MSG_HANDLED;
 
 				}  // end escape
+
+				default:
+					if( MapPickerHandleKey( key, state ) )
+						return MSG_HANDLED;
+					break;
 
 			}  // end switch( key )
 

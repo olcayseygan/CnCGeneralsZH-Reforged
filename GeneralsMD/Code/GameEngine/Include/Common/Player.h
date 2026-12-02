@@ -153,10 +153,11 @@ enum { SUPERWEAPON_CAP_BANNED = -1, SUPERWEAPON_CAP_UNLIMITED = 0 };
 Int SuperweaponBuildCap( Int restriction, const AsciiString &playerTemplateName,
                          const AsciiString &buildingName = AsciiString::TheEmptyString );
 
-// The lobby's unit limit is this many units for the whole match, shared out evenly between the
-// players who are not watching.  UnitLimitPerPlayer is one player's share.
-enum { UNIT_LIMIT_TOTAL = 840 };
+// The lobby's unit limit: 0 (UNIT_LIMIT_OFF) is unlimited, 1 (UNIT_LIMIT_AUTO) shares
+// UNIT_LIMIT_TOTAL evenly between non-observer players, and any value > 1 is a fixed per-player cap.
+enum { UNIT_LIMIT_OFF = 0, UNIT_LIMIT_AUTO = 1, UNIT_LIMIT_TOTAL = 840 };
 Int UnitLimitPerPlayer( Int nonObserverPlayers );
+Int UnitLimitCapForSetting( Int setting, Int nonObserverPlayers );
 // Whether a build that adds unitsItAdds (a transport and its payload) goes past the share.  0 is no cap.
 Bool UnitCapRefuses( Int unitsTowardCap, Int unitsItAdds, UnsignedInt unitCap );
 

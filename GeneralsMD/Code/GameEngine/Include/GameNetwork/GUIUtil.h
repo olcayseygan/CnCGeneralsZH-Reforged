@@ -31,7 +31,10 @@
 #ifndef __GUIUTIL_H__
 #define __GUIUTIL_H__
 
+#include <vector>
+#include "Common/AsciiString.h"
 #include "Common/NameKeyGenerator.h"		// NameKeyType, which LobbyTabClicked takes
+#include "Common/UnicodeString.h"
 #include "GameNetwork/NetworkDefs.h"		// MAX_SLOTS, which the room plan holds
 
 class GameWindow;
@@ -91,10 +94,10 @@ Int SuperweaponRestrictionFromComboBox(GameWindow *comboBox);
 // board's facts box words the rule with it.
 const char *SuperweaponCaption(Int restriction);
 
-// The unit limit check box, which the host ticks and which travels in the options string as UL.
-// UpdateUnitLimitCheckBox puts the box on what the game says and greys it out for anyone who may not
-// touch it, and it only sets the box when the box is wrong.
-void UpdateUnitLimitCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit);
+// The unit limit dropdown, travelling in the options string as UL (0 off, 1 auto 840/players, or fixed cap).
+void PopulateUnitLimitComboBox(GameWindow *comboBox, GameInfo *myGame, Bool hostMayEdit);
+void UpdateUnitLimitComboBox(GameWindow *comboBox, GameInfo *myGame, Bool hostMayEdit);
+Int UnitLimitFromComboBox(GameWindow *comboBox);
 // The Pro Rules check box, the same thing for PR.
 void UpdateProRulesCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit);
 // The day and night box, the same thing for DN.
@@ -222,13 +225,16 @@ enum { SHIPPED_MAP_MAX_PLAYERS = 8 };
 Bool GenerateMapForCrowdedRoom(GameInfo *game, Bool whenTooSmall = FALSE);
 
 // Direct Strike, the Direct Strike director's mode, in a staging room.  The mode is the map: a room whose
-// map is a generated lane map ("-randommap <seed> lane", RMG_v<n>_<seed>_6p_..._lane) is a Direct
-// Strike room on every machine, so nothing new travels in the options string and a joiner, a replay
-// and the game list all read the mode off the map's name.  There is no map choice: the host stages a
-// fresh lane map from a new seed (SetDirectStrikeMap), the skirmish room on Start and a network room
-// when it opens, and the seed reaches the other seats in the name.
+// map is a generated lane map ("-randommap <seed> [players] lane", RMG_v<n>_<seed>_<n>p_..._lane, or
+// _lanea1b12 for a room whose seats leave a gap) is a Direct Strike room on every machine, so nothing new
+// travels in the options string and a joiner, a replay and the game list all read the mode off the map's
+// name.  There is no map choice: the host stages a fresh lane map from a new seed (SetDirectStrikeMap),
+// the skirmish room on Start and a network room when it opens, and the seed reaches the other seats in
+// the name.  The map has a build plot for each seat filled and none for the rest, so the host makes it
+// again from the same seed whenever the seats change (FitRandomMapToRoom); the seats are in the name.
 Bool IsDirectStrikeMap(const AsciiString &map);
-// a lane map from a seed off the clock, staged, in the map cache and the game's, CRC and size with it
+// a lane map from a seed off the clock for the room's filled seats, staged, in the map cache and the
+// game's, CRC and size with it
 Bool SetDirectStrikeMap(GameInfo *game);
 // The seats under the mode's rules, for a host to call before it shows or sends the slot list.  The
 // seat is the place: seats 1, 3 and 5 are team 1, 2, 4 and 6 team 2, and seat n is start n, which is
@@ -390,5 +396,49 @@ void EnableAcceptControls(Bool Enabled, GameInfo *myGame, GameWindow *comboPlaye
 										GameWindow *comboColor[], GameWindow *comboPlayerTemplate[],
 										GameWindow *comboTeam[], GameWindow *buttonAccept[], GameWindow *buttonStart,
 										GameWindow *buttonMapStartPosition[], Int slotNum = -1);
+
+// Tracks the last seen lobby state and emits locally translated system chat lines whenever a rule,
+// map, or seat changes.  The first call after reset() seeds the baseline silently.
+class LobbyChangeLog
+{
+public:
+	LobbyChangeLog( void );
+	void reset( void );
+	void diffAndUpdate( const GameInfo *game, std::vector<UnicodeString> &outLines );
+
+private:
+	struct SlotSnap
+	{
+		Int pick;
+		UnicodeString name;
+		Int color;
+		Int faction;
+		Int team;
+		Int handicap;
+	};
+
+	Bool m_initialized;
+	AsciiString m_mapName;
+	Int m_startingCash;
+	UnsignedShort m_superweapons;
+	Bool m_oldFactionsOnly;
+	Int m_peaceTime;
+	Int m_unitLimit;
+	Bool m_proRules;
+	Int m_incomeSharing;
+	Int m_techRespawn;
+	Int m_supplyPileLimit;
+	Bool m_dayNight;
+	Bool m_supplyRegrow;
+	Bool m_directStrikeMixed;
+	Int m_aodLevel;
+	Int m_gameSpeedPercent;
+	SlotSnap m_slots[MAX_SLOTS];
+};
+
+// Pre-start 5-second countdown modal shared by LAN and Online staging rooms, with a Cancel button.
+void LobbyStartModalShow( Int seconds, void (*onCancel)(void) );
+void LobbyStartModalHide( void );
+Bool LobbyStartModalIsOpen( void );
 
 #endif // __GUIUTIL_H__

@@ -293,6 +293,22 @@ namespace
 		v.director->onOrder( v.player, kind, args, count );
 	}
 
+	Real sameTemplateCost( const View &v, const ThingTemplate *tmpl )
+	{
+		Real total = 0.0f;
+		const std::vector<DirectStrikeDirector::PlotUnit> &units = v.director->getPlotUnits();
+		for( size_t i = 0; i < units.size(); ++i )
+		{
+			const DirectStrikeDirector::PlotUnit &u = units[ i ];
+			if( u.team != v.team || u.seat != v.seat )
+				continue;
+			const Object *obj = TheGameLogic->findObjectByID( u.id );
+			if( obj != NULL && obj->getTemplate()->isEquivalentTo( tmpl ) )
+				total += (Real)u.cost;
+		}
+		return total;
+	}
+
 	/** A unit of the roster: the best pick that fits on the plot, and whether it was bought.  `jets` picks
 		  among the jets alone, otherwise among the ground units and helicopters.  *wanted is the price of the
 		  pick it waits for, 0 when there is none. */
@@ -350,6 +366,8 @@ namespace
 				score += OPENING_FRONT * plan.counterWeight;
 			if( densest > 0.0f )
 				score += 0.3f * plan.counterWeight * fill * (Real)p.cost / (Real)( p.size * p.size ) / densest;
+			if( !jets && plan.counterWeight > 0.0f )
+				score -= plan.counterWeight * DirectStrikeBot_duplicatePenalty( sameTemplateCost( v, p.thing ), v.value, v.units );
 			if( best < 0 || score > bestScore )
 			{
 				best = i;
@@ -776,6 +794,15 @@ namespace
 }
 
 //-------------------------------------------------------------------------------------------------
+Real DirectStrikeBot_duplicatePenalty( Real sameCost, Real plotValue, Int plotUnits )
+{
+	if( plotUnits < 3 || plotValue <= 0.0f || sameCost <= 0.0f )
+		return 0.0f;
+	const Real share = sameCost / plotValue;
+	const Real softCap = 0.25f;
+	return share > softCap ? 0.6f * ( share - softCap ) : 0.0f;
+}
+
 void DirectStrikeBot_planAt( Real rating, DirectStrikeBotPlan *plan )
 {
 	plan->rating = rating;

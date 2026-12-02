@@ -1653,6 +1653,31 @@ void HLodClass::Set_Required_LOD_Bone(int bone)
 	}
 }
 
+void HLodClass::Sync_Required_LOD_Bone_Visibility(int bone)
+{
+	if (bone <= 0) {
+		Set_Required_LOD_Bone(0);
+		return;
+	}
+
+	bool visible = false;
+	for (int lod = 0; !visible && lod < LodCount; ++lod) {
+		for (int i = 0; i < Lod[lod].Count(); ++i) {
+			if (Lod[lod][i].BoneIndex == bone && Lod[lod][i].Model && Lod[lod][i].Model->Is_Not_Hidden_At_All()) {
+				visible = true;
+				break;
+			}
+		}
+	}
+	for (int i = 0; !visible && i < AdditionalModels.Count(); ++i) {
+		if (AdditionalModels[i].BoneIndex == bone && AdditionalModels[i].Model && AdditionalModels[i].Model->Is_Not_Hidden_At_All()) {
+			visible = true;
+			break;
+		}
+	}
+	Set_Required_LOD_Bone(visible ? bone : 0);
+}
+
 
 /***********************************************************************************************
  * HLodClass::Get_Lod_Count -- returns number of levels of detail                              *

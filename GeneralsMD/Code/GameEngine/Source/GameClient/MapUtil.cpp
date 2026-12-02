@@ -149,14 +149,58 @@ static UnicodeString fetchMapName( const AsciiString &fname, const AsciiString &
 	return name;
 }
 
-static Bool hasMapRules( const AsciiString &fname )
+struct MapRulesStamp
 {
+	UnsignedInt mapTimeHigh;
+	UnsignedInt mapTimeLow;
+	UnsignedInt rulesSize[MAP_RULES_FILE_COUNT];
+	UnsignedInt rulesTimeHigh[MAP_RULES_FILE_COUNT];
+	UnsignedInt rulesTimeLow[MAP_RULES_FILE_COUNT];
+	Bool rulesPresent[MAP_RULES_FILE_COUNT];
+	UnsignedInt crc;
+};
+
+static Bool gatherMapRulesStamp( const AsciiString &fname, const FileInfo *mapInfo, MapRulesStamp &out )
+{
+	out.mapTimeHigh = mapInfo ? mapInfo->timestampHigh : 0;
+	out.mapTimeLow = mapInfo ? mapInfo->timestampLow : 0;
+	out.crc = 0;
+	Bool anyRule = FALSE;
 	for( Int i = 0; i < MAP_RULES_FILE_COUNT; ++i )
 	{
-		if (TheFileSystem->doesFileExist( mapRulesPath( fname, i ).str() ))
-			return TRUE;
+		FileInfo ri;
+		if (TheFileSystem->getFileInfo( mapRulesPath( fname, i ), &ri ))
+		{
+			out.rulesPresent[i] = TRUE;
+			out.rulesSize[i] = ri.sizeLow;
+			out.rulesTimeHigh[i] = ri.timestampHigh;
+			out.rulesTimeLow[i] = ri.timestampLow;
+			anyRule = TRUE;
+		}
+		else
+		{
+			out.rulesPresent[i] = FALSE;
+			out.rulesSize[i] = 0;
+			out.rulesTimeHigh[i] = 0;
+			out.rulesTimeLow[i] = 0;
+		}
 	}
-	return FALSE;
+	return anyRule;
+}
+
+static Bool sameMapRulesStamp( const MapRulesStamp &a, const MapRulesStamp &b )
+{
+	if (a.mapTimeHigh != b.mapTimeHigh || a.mapTimeLow != b.mapTimeLow)
+		return FALSE;
+	for( Int i = 0; i < MAP_RULES_FILE_COUNT; ++i )
+	{
+		if (a.rulesPresent[i] != b.rulesPresent[i]
+				|| a.rulesSize[i] != b.rulesSize[i]
+				|| a.rulesTimeHigh[i] != b.rulesTimeHigh[i]
+				|| a.rulesTimeLow[i] != b.rulesTimeLow[i])
+			return FALSE;
+	}
+	return TRUE;
 }
 
 static UnsignedInt calcCRC( AsciiString dirName, AsciiString fname )
@@ -864,36 +908,68 @@ Bool MapCache::addMap( AsciiString dirName, AsciiString fname, FileInfo *fileInf
 		if ((md.m_filesize == filesize) &&
 				(md.m_CRC != 0))
 		{
-			// the cache is keyed on the map file's size, which says nothing about its rules files
-			if (hasMapRules( fname ))
-				(*this)[lowerFname].m_CRC = calcCRC( dirName, fname );
+			// Remember the last rules-file stamp and localized display name per MapCache instance
+			// so repeated updateCache() calls (opening Select Map or switching to Custom Maps) do
+			// not re-read multi-MB .map files or re-parse map.str when nothing changed on disk.
+			static const MapCache *s_cachedFor = NULL;
+			static std::map<AsciiString, MapRulesStamp> s_rulesStampCache;
+			static std::set<AsciiString> s_displayNameResolved;
+			if (s_cachedFor != this)
+			{
+				s_cachedFor = this;
+				s_rulesStampCache.clear();
+				s_displayNameResolved.clear();
+			}
 
-			// Force a lookup so that we don't display the English localization in all builds.
-			if (md.m_nameLookupTag.isEmpty())
+			// the cache is keyed on the map file's size, which says nothing about its rules files
+			MapRulesStamp stamp;
+			const Bool anyRule = gatherMapRulesStamp( fname, fileInfo, stamp );
+			std::map<AsciiString, MapRulesStamp>::iterator rit = s_rulesStampCache.find( lowerFname );
+			if (anyRule)
 			{
-				// unofficial maps or maps without names
-				AsciiString tempdisplayname;
-				tempdisplayname = mapFileNamePart(fname);
-				(*this)[lowerFname].m_displayName.translate(tempdisplayname);
-				if (md.m_numPlayers >= 2)
+				if (rit == s_rulesStampCache.end() || !sameMapRulesStamp( rit->second, stamp ) || md.m_CRC != rit->second.crc)
 				{
-					UnicodeString extension;
-					extension.format(u" (%d)", md.m_numPlayers);
-					(*this)[lowerFname].m_displayName.concat(extension);
+					stamp.crc = calcCRC( dirName, fname );
+					(*this)[lowerFname].m_CRC = stamp.crc;
+					s_rulesStampCache[lowerFname] = stamp;
 				}
 			}
-			else
+			else if (rit != s_rulesStampCache.end())
 			{
-				// maps with name tags, official or with their own map.str
-				(*this)[lowerFname].m_displayName = fetchMapName(fname, md.m_nameLookupTag);
-				if (md.m_numPlayers >= 2)
-				{
-					UnicodeString extension;
-					extension.format(u" (%d)", md.m_numPlayers);
-					(*this)[lowerFname].m_displayName.concat(extension);
-				}
+				(*this)[lowerFname].m_CRC = calcCRC( dirName, fname );
+				s_rulesStampCache.erase( rit );
 			}
-			generatedMapDisplayName( *this, lowerFname, md.m_numPlayers, (*this)[lowerFname].m_displayName );
+
+			// Force a lookup once per session so that we don't display the English localization in all builds.
+			if (md.m_displayName.isEmpty() || s_displayNameResolved.find( lowerFname ) == s_displayNameResolved.end())
+			{
+				if (md.m_nameLookupTag.isEmpty())
+				{
+					// unofficial maps or maps without names
+					AsciiString tempdisplayname;
+					tempdisplayname = mapFileNamePart(fname);
+					(*this)[lowerFname].m_displayName.translate(tempdisplayname);
+					if (md.m_numPlayers >= 2)
+					{
+						UnicodeString extension;
+						extension.format(u" (%d)", md.m_numPlayers);
+						(*this)[lowerFname].m_displayName.concat(extension);
+					}
+				}
+				else
+				{
+					// maps with name tags, official or with their own map.str
+					(*this)[lowerFname].m_displayName = fetchMapName(fname, md.m_nameLookupTag);
+					if (md.m_numPlayers >= 2)
+					{
+						UnicodeString extension;
+						extension.format(u" (%d)", md.m_numPlayers);
+						(*this)[lowerFname].m_displayName.concat(extension);
+					}
+				}
+				generatedMapDisplayName( *this, lowerFname, md.m_numPlayers, (*this)[lowerFname].m_displayName );
+				s_displayNameResolved.insert( lowerFname );
+			}
 //			DEBUG_LOG(("MapCache::addMap - found match for map %s\n", lowerFname.str()));
 			return FALSE;	// OK, it checks out.
 		}
@@ -1428,26 +1504,17 @@ static void copyFromBigToDir( const AsciiString& infile, const AsciiString& outf
 	delete [] buffer;
 } // end embedPristineMap
 
-Image *getMapPreviewImage( AsciiString mapName )
+static void mapPreviewNames( const AsciiString &mapName, AsciiString &tgaName, AsciiString &tempName, AsciiString &leafName )
 {
-	if(!TheGlobalData)
-		return NULL;
-	DEBUG_LOG(("%s Map Name \n", mapName.str()));
-	AsciiString tgaName = mapName;
-	AsciiString name;
-	AsciiString tempName;
-	AsciiString filename;
+	tgaName = mapName;
 	tgaName.removeLastChar(); // p
 	tgaName.removeLastChar(); // a
 	tgaName.removeLastChar(); // m
 	tgaName.removeLastChar(); // .
-	name = tgaName;//.reverseFind('\\') + 1;
-	filename = tgaName.reverseFind('\\') + 1;
-	//tgaName = name;
-	filename.concat(".tga");
+	AsciiString base = tgaName;
 	tgaName.concat(".tga");
 
-	AsciiString portableName = TheGameState->realMapPathToPortableMapPath(name);
+	AsciiString portableName = TheGameState->realMapPathToPortableMapPath(base);
 	tempName.set(AsciiString::TheEmptyString);
 	for(Int i = 0; i < portableName.getLength(); ++i)
 	{
@@ -1457,23 +1524,36 @@ Image *getMapPreviewImage( AsciiString mapName )
 		else
 			tempName.concat(c);
 	}
-	
-	name = tempName;
-	name.concat(".tga");
+	leafName = tempName;
+	leafName.concat(".tga");
+}
 
-	
-	// copy file over	
-	// copy source tgaName, to name
+Image *findCachedMapPreviewImage( AsciiString mapName )
+{
+	if(!TheGlobalData || !TheGameState || !TheMappedImageCollection || mapName.getLength() < 4)
+		return NULL;
+	AsciiString tgaName, tempName, leafName;
+	mapPreviewNames(mapName, tgaName, tempName, leafName);
+	return (Image *)TheMappedImageCollection->findImageByName(tempName);
+}
+
+Image *getMapPreviewImage( AsciiString mapName )
+{
+	if(!TheGlobalData)
+		return NULL;
+	DEBUG_LOG(("%s Map Name \n", mapName.str()));
+	AsciiString tgaName, tempName, name;
+	mapPreviewNames(mapName, tgaName, tempName, name);
 
 	Image *image = (Image *)TheMappedImageCollection->findImageByName(tempName);
 	if(!image)
 	{
 
-		if(!TheFileSystem->doesFileExist(tgaName.str()))
-			return NULL;	
+		FileInfo srcInfo;
+		if(!TheFileSystem->getFileInfo(tgaName, &srcInfo))
+			return NULL;
 		AsciiString mapPreviewDir;
 		mapPreviewDir.format(MAP_PREVIEW_DIR_PATH, TheGlobalData->getPath_UserData().str());
-		TheFileSystem->createDirectory(mapPreviewDir);
 
 		// A generated map's name carries its seed and seat count and changes with every seat change in
 		// a room, so its preview copies piled up here from run to run (618 of them, 29 MB, on
@@ -1483,6 +1563,7 @@ Image *getMapPreviewImage( AsciiString mapName )
 		if (!s_generatedPreviewsPurged)
 		{
 			s_generatedPreviewsPurged = TRUE;
+			TheFileSystem->createDirectory(mapPreviewDir);
 			std::vector<AsciiString> stale;
 			TheLocalFileSystem->getFilesInDirectory(mapPreviewDir, AsciiString("*rmg_v*.tga"), stale);
 			Int removed = 0;
@@ -1496,17 +1577,33 @@ Image *getMapPreviewImage( AsciiString mapName )
 			DEBUG_LOG(("MAPPREVIEWS: removed %d of %d generated map previews\n", removed, (Int)stale.size()));
 		}
 
+		const AsciiString mapPreviewRoot = mapPreviewDir;
 		mapPreviewDir.concat(name);
 
-		Bool success = false;
-		try
+		Bool needCopy = TRUE;
+		FileInfo dstInfo;
+		if (!isGeneratedMapPath(mapName) && TheLocalFileSystem->getFileInfo(mapPreviewDir, &dstInfo))
 		{
-			copyFromBigToDir(tgaName, mapPreviewDir);	
-			success = true;
-		} 
-		catch (...)
+			const Bool sameSize = dstInfo.sizeLow == srcInfo.sizeLow && dstInfo.sizeHigh == srcInfo.sizeHigh;
+			const Bool dstNotOlder = dstInfo.timestampHigh > srcInfo.timestampHigh
+				|| (dstInfo.timestampHigh == srcInfo.timestampHigh && dstInfo.timestampLow >= srcInfo.timestampLow);
+			if (sameSize && dstNotOlder)
+				needCopy = FALSE;
+		}
+
+		Bool success = !needCopy;
+		if (needCopy)
 		{
-			success = false;	// no rethrow
+			TheFileSystem->createDirectory(mapPreviewRoot);
+			try
+			{
+				copyFromBigToDir(tgaName, mapPreviewDir);
+				success = true;
+			}
+			catch (...)
+			{
+				success = false;	// no rethrow
+			}
 		}
 		
 		if (success)

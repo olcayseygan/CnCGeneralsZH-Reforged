@@ -569,7 +569,7 @@ static Bool hexTicket( const std::string &hex, UnsignedByte out[16] )
 }
 
 /* Is this map a Direct Strike lane map, and its seed: the generated name is
-	 "...\rmg_v<version>_<seed>_6p_..._lane", the seed the second number (stageRandomMap).  The game list's
+	 "...\rmg_v<version>_<seed>_<n>p_..._lane", the seed the second number (stageRandomMap).  The game list's
 	 copy is GameSpy's portable path with '/' for '\' (GameSpyInfo::setGameOptions), which the name reader
 	 does not split, so it reads the leaf alone. */
 static Bool directStrikeSeed( const std::string &map, Int *seed )
@@ -755,13 +755,16 @@ void OnlineSession::noteCard( const OnlineMessage &m )
 		c.hasStats = TRUE;
 		c.notOnline = FALSE;
 	}
+	else
+		c.badges = m.getString( "badges" );		// a whole card (auth.ok, player, a room's players, opponents): absent is none
+
 	// the serial moves only on a real change: a screen redraws on it, and the same ping again is no news
 	if (c.ping != before.ping || c.rating != before.rating || c.games != before.games || c.wins != before.wins
 		|| c.losses != before.losses || c.rank != before.rank || c.hasRating != before.hasRating
 		|| c.hasElo != before.hasElo || c.elo != before.elo
 		|| c.notOnline != before.notOnline || c.hasStats != before.hasStats || c.tier != before.tier
 		|| c.hasAIRating != before.hasAIRating || c.aiRating != before.aiRating || c.aiGames != before.aiGames
-		|| c.aiWins != before.aiWins || !before.serial)
+		|| c.aiWins != before.aiWins || c.badges != before.badges || !before.serial)
 		c.serial = ++cardSerial;
 }
 
@@ -1067,6 +1070,16 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 		r.text = MultiByteToWideCharSingleLine( m.getString( "text" ).c_str() );
 		r.message.isAction = m.getInt( "action" ) != 0 || m.getBool( "action" );
 		r.message.profileID = (Int)m.getInt( "from" );
+		// the sender's badges for the line, a whisper's from outside the room too; a server without them says nothing
+		if (m.has( "badges" ) && !r.nick.empty())
+		{
+			OnlineCard &card = cards[OnlineNickKey( r.nick )];
+			if (card.badges != m.getString( "badges" ))
+			{
+				card.badges = m.getString( "badges" );
+				card.serial = ++cardSerial;
+			}
+		}
 		if (m.has( "to" ))
 			r.message.isPrivate = TRUE;
 		else if (!namesGame( m, gameId ) && !namesChatRoom( m, groupRoom ))

@@ -1276,7 +1276,8 @@ static void drawModeCard( GameWindow *window, WinInstanceData *instData )
 	picture.hi.y = r.lo.y + len( 184.0f );
 	// the mode's painting, the picker's (ReforgedModeArt.ini); the flat picture when it is missing
 	static const char *const paintings[ 3 ] = { "ReforgedModeDirectStrike", "ReforgedModeApocalypse", "ReforgedModeAod" };
-	if( const Image *painting = TheMappedImageCollection ? TheMappedImageCollection->findImageByName( paintings[ card ] ) : NULL )
+	const Bool allowArt = TheGlobalData == NULL || !TheGlobalData->m_disableAIContent;
+	if( const Image *painting = allowArt && TheMappedImageCollection ? TheMappedImageCollection->findImageByName( paintings[ card ] ) : NULL )
 		UIStyle::coverImage( painting, picture.lo.x, picture.lo.y, picture.hi.x - picture.lo.x, picture.hi.y - picture.lo.y );
 	else
 		drawModePicture( mode, picture );

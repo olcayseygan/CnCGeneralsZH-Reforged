@@ -404,6 +404,13 @@ extern Bool particleSmokeBoostResolve( Real thickness, SmokeBoost *boost );
 extern Bool particleSmokeNameMatches( const char *name );
 
 /**
+ * Does the Smoke option's Off take this system away?  Every smoke system but the ones a player reads
+ * the battle by: the beacons' coloured smoke and the toxin, anthrax and bio clouds that mark ground
+ * that hurts.  Nothing else on the field depends on smoke being drawn.
+ */
+extern Bool particleSmokeIsDecorative( const char *name );
+
+/**
  * The particle ceiling "-smoke" needs.  Smoke that lives longer is smoke that is alive at the
  * same time as more of itself, and removeOldestParticles takes the oldest first - so left at the
  * shipped ceiling, longer-lived smoke is exactly what the cap deletes to make room for sparks.
@@ -664,6 +671,11 @@ public:
 	Bool isExplosionDebrisTrail( void ) const { return m_explosionDebrisTrail; }
 	void setExplosionDebrisTrail( Bool on ) { m_explosionDebrisTrail = on; }
 
+	/** The Smoke option at Off: a system built from this template lives and runs as it would, and
+		* makes no particles, so whoever holds it sees no difference but the picture. */
+	Bool isSmokeOff( void ) const { return m_smokeOff; }
+	void setSmokeOff( Bool on ) { m_smokeOff = on; }
+
 	/** "FireLook = Yes": a flame or explosion system, whose billboards the Direct3D 11 frame draws
 		* with a temperature ramp over their life, edges that burn away and a flicker
 		* (W3DParticleSys.cpp, FIRE_LOOK_SAMPLING in ffshader.h).  Drawing only. */
@@ -727,6 +739,7 @@ protected:
 protected:
 	AsciiString								m_name;													///< the name of this template
 	Bool											m_explosionDebrisTrail;						///< switched off with the DebrisTrails option (client only)
+	Bool											m_smokeOff;												///< makes no particles: the Smoke option is Off (client only)
 	Bool											m_fireLook;												///< drawn with the Direct3D 11 fire look (client only)
 	Bool											m_heatHaze;												///< bends the air behind it under the Heat Haze option (client only)
 	AsciiString								m_classicLookName;								///< the EA system it draws as under Classic Graphics (client only)

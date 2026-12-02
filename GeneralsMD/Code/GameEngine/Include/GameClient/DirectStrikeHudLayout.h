@@ -18,15 +18,15 @@
 
 // FILE: DirectStrikeHudLayout.h //////////////////////////////////////////////////////////////////////////
 //
-// Where the Direct Strike HUD's boxes stand on a screen (DirectStrikeHud.cpp draws them): the owner's concept C of
-// 2026-11-21, a hand of cards.  At the top centre float the money chip, the lane chip with the strip
-// map and the your-wave chip, with the wave bar and the countdown under the lane; along the bottom stand
-// the tier keys, the hero's gold card, the tier's cards in a flat row, the upgrades deck and the
-// abilities key; the upgrades row and the abilities panel open over the deck.  Authored at 1920x1080
-// (hud-artist's README-v4.md for the bottom, README-v6.md option B for the top) and scaled by the screen's
-// height: the top chips and the bottom row stay centred, the menu keys keep their distance from the
-// right edge.  16:9 and wider only (the owner's call, 2026-11-20).  Plain integers and no engine
-// headers, so test_directstrikehud checks it alone.
+// Where the Direct Strike HUD's boxes stand on a screen (DirectStrikeHud.cpp draws them).  A seated player
+// gets the owner's design 2 of 2026-11-30, "classic plus one line" (the wrapper's
+// experiments/ds-hud-designs2/): the side's own command bar without its right box, the radar box holding the
+// lane map, the centre box's 7x2 build grid selling the cards, its money window, its command tabs holding the
+// wave and the clock, its power bar showing the front.  Every box of the bar is one of the bar's own windows
+// at 1920x1080 (the scheme's keys and ControlBar.wnd), moved as ControlBarHudPieceTransform moves the
+// painting's pieces: one scale, the screen's height over 1080, the radar box pinned to the HUD area's left
+// edge and the centre box to its middle, both standing on the screen's foot.  A watcher keeps the floating
+// top chips of 2026-11-21.  Plain integers and no engine headers, so test_directstrikehud checks it alone.
 //
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -43,33 +43,40 @@ struct DirectStrikeHudBox
 
 enum
 {
-	DSHUD_TIERS = 3,
-	DSHUD_CARDS = 8,							///< a tier's units; no side fields more than eight in one
-	DSHUD_UPGRADE_CELLS = 13,			///< the income tier and the most upgrades a side or general sells
+	DSHUD_GRID_COLS = 7,					///< the bar's build grid
+	DSHUD_GRID_ROWS = 2,
+	DSHUD_GRID_CELLS = DSHUD_GRID_COLS * DSHUD_GRID_ROWS,
+	DSHUD_KEYS = 4,								///< the bar's two button columns, four keys each
+	DSHUD_TABS = 3,								///< the command tabs' boxes
+	DSHUD_UPGRADE_CELLS = 13,			///< the most upgrades a side, general or Mixed seat sells
+	DSHUD_UPGRADE_ROW = 7,				///< cards a row of the open upgrades, rows stacking up from the bar
 	DSHUD_ABILITY_ROWS = 16,			///< one a roster unit's button the director presses; the art holds six, more grow the panel up
 	DSHUD_PLOT_FRAMES = 5,				///< the other seats of a 3v3
-	DSHUD_CARD_RISE = 12,					///< at 1080: a card under the pointer stands this much higher
 };
 
 struct DirectStrikeHudLayout
 {
 	float scale;												///< the screen's height over 1080
-	DirectStrikeHudBox money;										///< the money chip: coin, money, income
+	// a watcher's floating top
 	DirectStrikeHudBox map;											///< the lane chip
 	DirectStrikeHudBox lane;										///< its glass, where the strip map is drawn
-	DirectStrikeHudBox yourWave;								///< the your-wave chip: the player's own turn
 	DirectStrikeHudBox waveBar;									///< the bar chip under the lane: each team's next wave filling to the middle
 	DirectStrikeHudBox countdown;								///< the countdown chip under the bar
-	DirectStrikeHudBox matchClock;							///< under the your-wave chip: the time since the match began
+	DirectStrikeHudBox matchClock;							///< right of the bar: the time since the match began
 	DirectStrikeHudBox menu, diplomacy;					///< top right, left of the Tab frames
-	DirectStrikeHudBox tiers[ DSHUD_TIERS ];	///< the tier keys, I over II over III
-	DirectStrikeHudBox hero;										///< the hero's gold card, bought once a match
-	DirectStrikeHudBox cards[ DSHUD_CARDS ];
-	DirectStrikeHudBox hand;										///< the hero and the cards with their rise: where a plot unit dragged back is sold
-	DirectStrikeHudBox deck;										///< the upgrades, a stack that opens on a click
-	DirectStrikeHudBox abilitiesKey;
-	DirectStrikeHudBox revealKey;								///< the satellite scan, right of the abilities key
-	DirectStrikeHudBox upgradeRow;							///< the open deck's row of cards, the most it holds, its right end on the deck's
+	// a seated player's bar
+	DirectStrikeHudBox radarPlate;							///< the radar box and its ledge, BlockRadar's union over the sides
+	DirectStrikeHudBox radarGlass;							///< RadarUL/LR: the island and the lane, letterboxed
+	DirectStrikeHudBox barPlate;								///< the centre box under its rail, BlockProduction's union: where a unit dragged back is sold
+	DirectStrikeHudBox moneyPlate;							///< the money tab, BlockMoney's union
+	DirectStrikeHudBox tabPlate;								///< the command tabs' plate
+	DirectStrikeHudBox money;										///< MoneyUL/LR: the figure, the painted "$" left of it
+	DirectStrikeHudBox tabs[ DSHUD_TABS ];			///< the wave in the first, the clock across the other two
+	DirectStrikeHudBox power;										///< PowerBarUL/LR: the front
+	DirectStrikeHudBox cells[ DSHUD_GRID_CELLS ];	///< row by row, cells[ row * DSHUD_GRID_COLS + col ]
+	DirectStrikeHudBox tools[ DSHUD_KEYS ];			///< the left column: upgrades, abilities, income, scan
+	DirectStrikeHudBox side[ DSHUD_KEYS ];			///< the right column: menu, chat, our next seat, theirs
+	int upgradeCentre, upgradeBottom;						///< the open upgrades stand centred on this x, their lowest row's foot here
 	int abilitiesRight, abilitiesBottom, abilitiesWidth;	///< the abilities panel grows up from here by its rows
 	int abilityRowH, abilityPad;
 	DirectStrikeHudBox abilityCameo, abilityIcon, abilityToggle;	///< inside a row, from its corner
@@ -102,6 +109,18 @@ inline DirectStrikeHudBox DirectStrikeHud_place( float x0, float y0, float x1, f
 	return DirectStrikeHud_box( lx, ly, hx - lx, hy - ly );
 }
 
+/** A box of the command bar at 1920x1080 on a screen `height` high: its x from `anchorX` (the HUD area's left
+	* edge for the radar box, its middle for the centre box) as the 1080 x from `designAnchor` (0 or 960), its y
+	* from the screen's foot.  ControlBarHudPieceTransform's arithmetic, so the boxes stay on the painting. */
+inline DirectStrikeHudBox DirectStrikeHud_bar( float x0, float y0, float x1, float y1, float anchorX, float designAnchor, int height )
+{
+	const float s = (float)height / 1080.0f;
+	const float foot = (float)height;
+	const int lx = (int)( anchorX + ( x0 - designAnchor ) * s + 0.5f ), hx = (int)( anchorX + ( x1 - designAnchor ) * s + 0.5f );
+	const int ly = (int)( foot - ( 1080.0f - y0 ) * s + 0.5f ), hy = (int)( foot - ( 1080.0f - y1 ) * s + 0.5f );
+	return DirectStrikeHud_box( lx, ly, hx - lx, hy - ly );
+}
+
 /// a box inside parent at its 1080 offsets, scaled the same way
 inline DirectStrikeHudBox DirectStrikeHud_inside( const DirectStrikeHudBox &parent, float x0, float y0, float x1, float y1, float s )
 {
@@ -116,47 +135,51 @@ inline int DirectStrikeHud_px( float at1080, float s )
 	return v < 1 ? 1 : v;
 }
 
-inline void DirectStrikeHud_layout( int width, int height, DirectStrikeHudLayout *out )
+/** The layout on a width by height screen whose HUD area (HudAreaForScreen) runs from areaLeft to areaRight;
+	* areaRight below 0 is the whole width. */
+inline void DirectStrikeHud_layout( int width, int height, DirectStrikeHudLayout *out, int areaLeft = 0, int areaRight = -1 )
 {
 	const float s = (float)height / 1080.0f;
 	out->scale = s;
+	if( areaRight < 0 )
+		areaRight = width;
 
-	// the top: floating chips like the cards, no plate behind them (README-v6, the owner's option B)
-	out->money = DirectStrikeHud_place( 505, 8, 705, 74, 0, width, height );
+	// a watcher's top: floating chips like the cards, no plate behind them (README-v6, the owner's option B)
 	out->map = DirectStrikeHud_place( 715, 8, 1205, 74, 0, width, height );
 	out->lane = DirectStrikeHud_inside( out->map, 5, 5, 485, 61, s );
-	out->yourWave = DirectStrikeHud_place( 1215, 8, 1311, 74, 0, width, height );
 	out->waveBar = DirectStrikeHud_place( 715, 82, 1205, 96, 0, width, height );
 	out->countdown = DirectStrikeHud_place( 918, 104, 1002, 140, 0, width, height );
-	out->matchClock = DirectStrikeHud_place( 1221, 82, 1305, 118, 0, width, height );	// the countdown chip's size, centred under the your-wave chip
-	// the menu keys stand left of the Tab frames' column (README-v4 put them over its first frame)
+	out->matchClock = DirectStrikeHud_place( 1221, 82, 1305, 118, 0, width, height );
 	out->menu = DirectStrikeHud_place( 1552, 8, 1622, 40, 1, width, height );
 	out->diplomacy = DirectStrikeHud_place( 1626, 8, 1696, 40, 1, width, height );
 
-	// the bottom row, centred: tier keys, hero, eight cards, the deck, the abilities key
-	const float left = 353.0f, handY = 958.0f;
-	for( int t = 0; t < DSHUD_TIERS; ++t )
-		out->tiers[ t ] = DirectStrikeHud_place( left, 966.0f + 34.0f * t, left + 68.0f, 996.0f + 34.0f * t, 0, width, height );
-	out->hero = DirectStrikeHud_place( left + 80.0f, handY, left + 180.0f, handY + 116.0f, 0, width, height );
-	for( int c = 0; c < DSHUD_CARDS; ++c )
-		out->cards[ c ] = DirectStrikeHud_place( left + 196.0f + 106.0f * c, handY, left + 296.0f + 106.0f * c, handY + 116.0f, 0, width, height );
-	out->hand = DirectStrikeHud_place( left + 72.0f, handY - DSHUD_CARD_RISE - 4.0f, left + 1046.0f, 1080, 0, width, height );
-	out->deck = DirectStrikeHud_place( left + 1054.0f, handY, left + 1154.0f, handY + 116.0f, 0, width, height );
-	out->abilitiesKey = DirectStrikeHud_place( left + 1170.0f, 994, left + 1214.0f, 1038, 0, width, height );
-	out->revealKey = DirectStrikeHud_place( left + 1222.0f, 994, left + 1266.0f, 1038, 0, width, height );
+	// the bar: the radar box on the area's left edge, the centre box on its middle
+	const float left = (float)areaLeft, mid = 0.5f * (float)( areaLeft + areaRight );
+	out->radarPlate = DirectStrikeHud_bar( 0, 740, 349, 1080, left, 0, height );
+	out->radarGlass = DirectStrikeHud_bar( 5, 832, 327, 1064, left, 0, height );
+	out->barPlate = DirectStrikeHud_bar( 558, 864, 1392, 1080, mid, 960, height );
+	out->moneyPlate = DirectStrikeHud_bar( 817, 821, 1132, 880, mid, 960, height );
+	out->tabPlate = DirectStrikeHud_bar( 640, 836, 805, 880, mid, 960, height );
+	out->money = DirectStrikeHud_bar( 924, 840, 1051, 868, mid, 960, height );
+	for( int t = 0; t < DSHUD_TABS; ++t )
+		out->tabs[ t ] = DirectStrikeHud_bar( 667.0f + 38.0f * t, 847, 701.0f + 38.0f * t, 875, mid, 960, height );
+	out->power = DirectStrikeHud_bar( 646, 888, 1304, 898, mid, 960, height );
+	for( int r = 0; r < DSHUD_GRID_ROWS; ++r )
+		for( int c = 0; c < DSHUD_GRID_COLS; ++c )
+			out->cells[ r * DSHUD_GRID_COLS + c ] = DirectStrikeHud_bar( 668.0f + 92.0f * c, 926.0f + 74.0f * r, 756.0f + 92.0f * c, 996.0f + 74.0f * r, mid, 960, height );
+	for( int k = 0; k < DSHUD_KEYS; ++k )
+	{
+		out->tools[ k ] = DirectStrikeHud_bar( 579, 925.0f + 37.0f * k, 633, 960.0f + 37.0f * k, mid, 960, height );
+		out->side[ k ] = DirectStrikeHud_bar( 1312, 925.0f + 37.0f * k, 1366, 960.0f + 37.0f * k, mid, 960, height );
+	}
 
-	// the open deck: a row of cards over the hand, its right end on the deck's (whose top copy sits 6 right)
-	const float deckRight = left + 1160.0f, upgradeLeft = deckRight - 106.0f * DSHUD_UPGRADE_CELLS + 6.0f;
-	out->upgradeRow = DirectStrikeHud_place( upgradeLeft, 822, deckRight, 938, 0, width, height );
-	const int rowRight = out->upgradeRow.x + out->upgradeRow.w;		// the cells step from its right end in whole pixels
-	out->upgradeRow.x = rowRight - DSHUD_UPGRADE_CELLS * DirectStrikeHud_px( 106, s ) + DirectStrikeHud_px( 106, s ) - DirectStrikeHud_px( 100, s );
-	out->upgradeRow.w = rowRight - out->upgradeRow.x;
-
-	// the abilities panel, its right edge 33 past the abilities key's and its foot over the row
-	const DirectStrikeHudBox key = out->abilitiesKey;
-	out->abilitiesRight = key.x + key.w + DirectStrikeHud_px( 33, s );
-	out->abilitiesBottom = DirectStrikeHud_px( 950, s );
+	// what opens over the bar: the upgrades centred on it, the abilities panel over the grid's left end (at 4:3 the
+	// radar box reaches past the button column), both clear of the money tab
+	out->upgradeCentre = (int)( mid + 0.5f );
+	out->upgradeBottom = height - DirectStrikeHud_px( 1080 - 812, s );
 	out->abilitiesWidth = DirectStrikeHud_px( 192, s );
+	out->abilitiesRight = out->cells[ 0 ].x + out->abilitiesWidth;
+	out->abilitiesBottom = out->upgradeBottom;
 	out->abilityPad = DirectStrikeHud_px( 8, s );
 	out->abilityRowH = DirectStrikeHud_px( 48, s );
 	out->abilityCameo = DirectStrikeHud_box( DirectStrikeHud_px( 6, s ), DirectStrikeHud_px( 4, s ), DirectStrikeHud_px( 50, s ), DirectStrikeHud_px( 40, s ) );
@@ -168,12 +191,14 @@ inline void DirectStrikeHud_layout( int width, int height, DirectStrikeHudLayout
 		out->plotFrame[ i ] = DirectStrikeHud_place( 1700, 8.0f + 88.0f * i, 1912, 88.0f + 88.0f * i, 1, width, height );
 }
 
-/// the open deck's card i of count, the row's right end on the deck's
+/// the open upgrades' card i of count: rows of DSHUD_UPGRADE_ROW from the lowest up, each centred on the bar
 inline DirectStrikeHudBox DirectStrikeHud_upgradeCell( const DirectStrikeHudLayout &l, int count, int i )
 {
-	const int stride = DirectStrikeHud_px( 106, l.scale ), w = DirectStrikeHud_px( 100, l.scale );
-	const int right = l.upgradeRow.x + l.upgradeRow.w;
-	return DirectStrikeHud_box( right - ( count - i ) * stride + ( stride - w ), l.upgradeRow.y, w, l.upgradeRow.h );
+	const int stride = DirectStrikeHud_px( 106, l.scale ), w = DirectStrikeHud_px( 100, l.scale ), h = DirectStrikeHud_px( 116, l.scale );
+	const int rowStride = h + DirectStrikeHud_px( 6, l.scale );
+	const int row = i / DSHUD_UPGRADE_ROW, inRow = count - row * DSHUD_UPGRADE_ROW < DSHUD_UPGRADE_ROW ? count - row * DSHUD_UPGRADE_ROW : DSHUD_UPGRADE_ROW;
+	const int rowW = inRow * stride - ( stride - w );
+	return DirectStrikeHud_box( l.upgradeCentre - rowW / 2 + ( i % DSHUD_UPGRADE_ROW ) * stride, l.upgradeBottom - h - row * rowStride, w, h );
 }
 
 /// the abilities panel holding that many rows (six fill the art's glass)

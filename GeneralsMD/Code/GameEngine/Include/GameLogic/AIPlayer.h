@@ -608,7 +608,8 @@ protected:
 	void buyMoneyUnits(void);
 	Int moneyUnitRoom(void) const;	///< how many more money units this player's army and internet centers carry
 	Bool hasEnoughMoneyUnitsFor(TeamPrototype *proto) const;	///< this team is all hackers and there is no room for more
-	Bool placeNear(const ThingTemplate *tmpl, const Coord3D *center, Real innerRadius, Bool walkOutward, Coord3D *spotOnly = NULL, Bool homeOnly = FALSE, Real homeReachScale = 1.0f);	///< the nearest legal, safe spot by the ground from center, queued for a dozer, or only written to spotOnly. walkOutward keeps searching further out as the near ground fills; homeOnly holds any building to the base's edge as staysHome holds its own; homeReachScale over 1 stretches that edge and its rings, past the base only on the side away from the enemy
+	Bool placeNear(const ThingTemplate *tmpl, const Coord3D *center, Real innerRadius, Bool walkOutward, Coord3D *spotOnly = NULL, Bool homeOnly = FALSE, Real homeReachScale = 1.0f, Bool anySide = FALSE);	///< the nearest legal, safe spot by the ground from center, queued for a dozer, or only written to spotOnly. walkOutward keeps searching further out as the near ground fills; homeOnly holds any building to the base's edge as staysHome holds its own; homeReachScale over 1 stretches that edge and its rings, past the base only on the side away from the enemy unless anySide (then only off the enemy's side of the map)
+	Bool richRoom(const ThingTemplate *tmpl, Coord3D *spotOnly);	///< a rich seat's last try: the band from the base's edge out to RICH_REACH_SCALE times it, any side but the enemy's
 	Bool homeSpotFor(const ThingTemplate *tmpl, Coord3D *spot);	///< a safe spot inside the base for a plan entry whose own spot is unsafe, then on the stretched edge behind it
 	Bool queueExtraFactory(Object *dozer, KindOfType kind, Bool doctrine = FALSE);	///< one more of this factory, beside a held expansion or around the base, once the ones standing fall behind their queues; the doctrine's without waiting for that
 	Bool holdsExtraFactory(const ThingTemplate *tmpl);	///< a factory of a kind already standing or going up, while the ones standing keep up with their queues
@@ -1045,7 +1046,8 @@ protected:
 	UnsignedInt	m_heldSince;											///< frame the first of the parked teams arrived
 
 	Bool isOutOnOrders(const Object *obj) const;	///< away from home with something to do
-	Bool isAtHome(const Coord3D *pos) const;			///< within two base radii of the base center
+	Bool isAtHome(const Coord3D *pos) const;			///< within two base radii of the base center, and nearer it than any start an enemy holds
+	Bool atEnemyDoor(const Coord3D *pos) const;		///< nearer a start this AI knows an enemy holds than its own base center
 	Bool isBaseUnderAttack(void) const;						///< hit lately, with a known enemy that can shoot standing at home
 	Object *homeIntruder(Int *count, std::vector<AIVisibleEnemy> *army) const;	///< the enemy nearest the base center while the base is under attack
 	Object *baseSquatter(Int *count, std::vector<AIVisibleEnemy> *army) const;	///< the known enemy nearest the base center inside the base, hit or not, a building and a worker included
@@ -1087,6 +1089,16 @@ protected:
 	Object *ambushTunnel(void);					///< the ambush tunnel standing, NULL for none
 	Bool doTunnelAmbush(Int keep);			///< the raiders wait in the network and spring at a gatherer near the ambush; TRUE when it took their turn
 	Bool flankRoute(const Coord3D *from, Waypoint *way, std::vector<Coord3D> *route);	///< three turn points and the road's end round the guns on the influence grid, when the road runs under them (-aiknobsoff flank)
+	/// A wave on a flank route, attack-moving one turn point at a time (doFlankMarches)
+	struct FlankMarch
+	{
+		std::vector<ObjectID>	units;	///< who set out
+		std::vector<Coord3D>	legs;		///< the turn points and the road's end
+		Int										next;		///< the leg being walked
+		UnsignedInt						since;	///< when the march set out
+	};
+	std::vector<FlankMarch> m_flankMarches;
+	void doFlankMarches(void);					///< the next leg for a march whose units reached the last one or stand idle
 	/** The attention budget (-aiknobsoff attention): a rated count of unit looks a game second, banked up to a few
 		* seconds' worth, spent by the tactics, the answers to fire, the units' buttons and the hurt pull-outs.  A unit
 		* the bank cannot pay for keeps its last order.  Build, wave and expansion orders never spend it. */

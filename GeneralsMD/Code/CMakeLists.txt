@@ -2748,6 +2748,13 @@ target_sources(test_terrain_golden PRIVATE ${TESTS}/test_gameengine_stubs.cpp)
 if(ZH_PLATFORM_POSIX)
   target_link_libraries(test_terrain_golden PRIVATE posixdevice w3ddevice)
 endif()
+
+add_lib_test(test_oom gameengine)
+set_target_properties(test_oom PROPERTIES CXX_STANDARD 17)
+target_sources(test_oom PRIVATE ${TESTS}/test_gameengine_stubs.cpp)
+if(ZH_PLATFORM_POSIX)
+  target_link_libraries(test_oom PRIVATE posixdevice w3ddevice)
+endif()
 # Without ZH_GAME_DATA it reads Run/ (ZH bigs loose, the base game's in ZH_Generals/), where any
 # checkout the game plays from has the maps; build.bat never sets ZH_GAME_DATA, so the test used to
 # skip on every ctest run.  It still skips when Run/ holds no MapsZH.big or ZH_Generals/maps.big.
@@ -2791,7 +2798,7 @@ if(ZH_PLATFORM_POSIX)
 else()
   # FunctionLexicon pulls in OptionsMenu, which queries the cloud capability.
   # These tests omit gameenginedevice, so use its real no-backend entry points.
-  foreach(name test_gameengine test_terrain_golden test_water_grid)
+  foreach(name test_gameengine test_terrain_golden test_water_grid test_oom)
     target_sources(${name} PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/W3DDevice/GameClient/HazardCloudUnsupported.cpp)
   endforeach()
@@ -2819,7 +2826,7 @@ target_compile_definitions(test_gameengine PRIVATE
 # W3: these three link the engine without its device and WinMain, whose Debug-only names it reads
 # (Tests/debug_build_stubs.cpp; empty outside _DEBUG).
 if(MSVC)
-  foreach(name test_gameengine test_terrain_golden test_water_grid)
+  foreach(name test_gameengine test_terrain_golden test_water_grid test_oom)
     target_sources(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Tests/debug_build_stubs.cpp)
     target_compile_definitions(${name} PRIVATE ZH_DEBUG_STUBS_ENGINE)
   endforeach()

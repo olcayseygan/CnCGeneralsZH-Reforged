@@ -57,6 +57,7 @@
 #include "GameLogic/AITNGuard.h"
 #include "GameLogic/AIStateMachine.h"
 #include "GameLogic/AIPathfind.h"
+#include "GameLogic/AIPlayer.h"
 #include "GameLogic/DirectStrikeDirector.h"
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/PartitionManager.h"
@@ -4893,6 +4894,27 @@ const Waypoint *AIFollowWaypointPath_groupInitialWaypoint( const Waypoint *goalW
 }
 
 //----------------------------------------------------------------------------------------------------------
+/** Whether a unit sent down a path "as a team" keeps to its script team's place on the path.  EA's path
+	state shares one current waypoint per team and, for a skirmish computer, calls a waypoint reached once the
+	team's middle stands within SkirmishGroupFudgeDistance (5) per member of it.  The fork's skirmish AI sends
+	the units of its default team out with its waves, and that team is no squad: it holds every unit no script
+	team took, hundreds of them late in a match, spread over the whole map.  Read as one team its middle was
+	within that distance of every waypoint at once (400 members reach 2,000), so the road was walked in as
+	many frames as it had points and the units stood idle where they had been sent from.  An Elo 4200 Infantry
+	General against a walled human had 674 of its 680 units at home at minute 25 and 280,000 in the bank at
+	minute 40, re-sending the same three hundred every sixteen seconds.  Such a unit walks with its AIGroup
+	alone: the group's pace and its place in it, as before, and a waypoint of its own. */
+//----------------------------------------------------------------------------------------------------------
+static Bool walksWithScriptTeam( Object *obj )
+{
+	Player *owner = obj->getControllingPlayer();
+	if( owner == NULL || obj->getTeam() == NULL || obj->getTeam() != owner->getDefaultTeam() )
+		return TRUE;
+	AIPlayer *ai = owner->getAIPlayer();
+	return ai == NULL || !ai->runsOwnAI();
+}
+
+//----------------------------------------------------------------------------------------------------------
 StateReturnType AIFollowWaypointPathState::onEnter()
 {
 	m_appendGoalPosition = false; // not moving off the map at this point.
@@ -4940,7 +4962,8 @@ StateReturnType AIFollowWaypointPathState::onEnter()
 
 	Real speed = FAST_AS_POSSIBLE;
 	if (m_moveAsGroup && m_currentWaypoint) {
-		obj->getTeam()->setCurrentWaypoint(m_currentWaypoint);
+		if (walksWithScriptTeam(obj))
+			obj->getTeam()->setCurrentWaypoint(m_currentWaypoint);
 		AIGroup *group = ai->getGroup();
 		if (group) {
 			speed = group->getSpeed();
@@ -5030,7 +5053,9 @@ StateReturnType AIFollowWaypointPathState::update()
 			m_appendGoalPosition = false; // just did it.
 		}
 	}
-	if (m_moveAsGroup && m_currentWaypoint != obj->getTeam()->getCurrentWaypoint()) {
+	// a unit of a fork AI's default team keeps its own waypoint and arrives by its own feet (walksWithScriptTeam)
+	const Bool withTeam = m_moveAsGroup && walksWithScriptTeam(obj);
+	if (withTeam && m_currentWaypoint != obj->getTeam()->getCurrentWaypoint()) {
 		m_priorWaypoint = m_currentWaypoint;
 		m_currentWaypoint = obj->getTeam()->getCurrentWaypoint();
 		if (m_currentWaypoint == NULL) {
@@ -5059,7 +5084,7 @@ StateReturnType AIFollowWaypointPathState::update()
 	// We may want to allow ourselves to bail out of this one early. In order to do this, we check and
 	// see if we're moving as a group, and then if our team is owned by an AI Skirmish player. 
 	// If it is, then we compute the group centroid, and see if it is within some distance of the 
-	if (m_moveAsGroup) {
+	if (withTeam) {
 		if (obj->getControllingPlayer()->isSkirmishAIPlayer()) {
 			Team *team = obj->getTeam();
 			AIGroup *group = TheAI->createGroup();
@@ -5102,9 +5127,9 @@ StateReturnType AIFollowWaypointPathState::update()
 			ai->setCompletedWaypoint(m_priorWaypoint);			
 			return STATE_SUCCESS;
 		}
-		if (m_moveAsGroup) {
+		if (withTeam) {
 			obj->getTeam()->setCurrentWaypoint(m_currentWaypoint);
-		} 
+		}
 		
 		computeGoal(false);
 		if (getAdjustsDestination() && ai->isDoingGroundMovement()) {

@@ -34,7 +34,7 @@
 	rather than desyncing partway through it. The fingerprint test in
 	test_gameengine.cpp fails until the version and the recorded CRCs agree, so
 	the bump cannot be forgotten. */
-#define RANDOM_MAP_GENERATOR_VERSION 25
+#define RANDOM_MAP_GENERATOR_VERSION 26
 
 /** How much ground the map gives everybody, before the per-player share. Players see them as
 	Tiny, Small, Medium, Large and Extra Large. */
@@ -158,6 +158,17 @@ extern Bool stageRandomMap( const RandomMapSettings& settings, AsciiString& mapP
 	calls it when its seat count changes. FALSE when the path is not a generated map. teams, from 2 up,
 	makes a symmetric team map for that many teams instead of the name's; any other map ignores it. */
 extern Bool restageRandomMap( const AsciiString& path, Int numPlayers, AsciiString& mapPathOut, Int teams = 0 );
+
+/** A Direct Strike lane map from this seed for the starts set in seats (bit n for start n + 1: team A's
+	seats on the even bits, team B's on the odd), staged as stageRandomMap stages one. The map lays a build
+	plot for each of those starts and none for the others; a team with none gets its seat 1. */
+extern Bool stageLaneMap( Int seed, UnsignedInt seats, AsciiString& mapPathOut );
+
+/** The lane map at this path made again for other seats, the same seed. FALSE when it is not a lane map. */
+extern Bool restageLaneMap( const AsciiString& path, UnsignedInt seats, AsciiString& mapPathOut );
+
+/** The starts the lane map at this path has plots for, in stageLaneMap's bits; 0 for any other path. */
+extern UnsignedInt generatedLaneSeats( const AsciiString& path );
 
 /** How many team slices the symmetric team map at this path has; 0 for any other path. */
 extern Int generatedMapTeams( const AsciiString& path );

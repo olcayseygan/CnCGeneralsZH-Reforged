@@ -696,6 +696,7 @@ public:
 		MSG_CLEAR_RALLY_POINT,											///< (objectID) the building forgets its rally point (fork)
 		MSG_SET_STANCE,															///< (Int 0 defensive, 1 aggressive) how far the selected units go after what they see (fork)
 		MSG_VOTE_KICK,															///< (Int player index, Bool yes) a vote kick: opens one, or answers the open one (fork)
+		MSG_MATCH_PAUSE,														///< (Bool pause) /pause or /resume in chat: deterministically pauses/resumes simulation (fork)
 		MSG_SET_REPEAT_UNIT,												///< (Int template ID, objectID producer, Bool on) the factory builds that unit on repeat, or stops (fork)
 		MSG_TRANSFER_MONEY,													///< (Int player index, Int amount) the sender hands that much of his money to another player (fork)
 		MSG_TEAM_REQUEST,														///< (Int AITeamRequestKind, Location) the sender asks his computer allies for help, money or to join his attack (fork)

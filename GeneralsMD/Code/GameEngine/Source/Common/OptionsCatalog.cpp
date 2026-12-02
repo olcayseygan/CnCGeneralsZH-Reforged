@@ -102,6 +102,7 @@ OPTION_BOOL_ACCESSORS( m_muteInBackground )
 OPTION_BOOL_ACCESSORS( m_incomeSound )
 OPTION_BOOL_ACCESSORS( m_skipIntro )
 OPTION_BOOL_ACCESSORS( m_skipCutscenes )
+OPTION_BOOL_ACCESSORS( m_disableAIContent )
 // The missions' game speed, in percent of retail; Options.ini and the combo hold the index.  The
 // catalog loads before there is a game.  It is the game time a tick advances, fixed when a mission
 // starts, so the menu's Accept during a mission takes effect from the next one.
@@ -231,17 +232,33 @@ Int frameRateLimitForLevel( Int level )
 	return TheFrameRateLimits[ level ];
 }
 
-static Bool isFrameRateLimit( const OptionDef& def )
+// the Smoke box's order, entry to level: Off, Original, Thick, Very Thick
+static const Int TheSmokeEntries[ SMOKE_LEVEL_COUNT ] = { SMOKE_LEVEL_OFF, 0, 1, 2 };
+
+/// the rows whose box lists their levels in an order of its own, or NULL
+static const Int *optionEntryOrder( const OptionDef& def, Int *count )
 {
-	return strcmp( def.iniKey, "FrameRateLimit" ) == 0;
+	if( strcmp( def.iniKey, "FrameRateLimit" ) == 0 )
+	{
+		*count = FRAME_RATE_LIMIT_COUNT;
+		return TheFrameRateLimitEntries;
+	}
+	if( strcmp( def.iniKey, "Smoke" ) == 0 )
+	{
+		*count = SMOKE_LEVEL_COUNT;
+		return TheSmokeEntries;
+	}
+	return NULL;
 }
 
 Int optionEntryForValue( const OptionDef& def, Int value )
 {
-	if( isFrameRateLimit( def ) )
+	Int count = 0;
+	const Int *order = optionEntryOrder( def, &count );
+	if( order )
 	{
-		for( Int entry = 0; entry < FRAME_RATE_LIMIT_COUNT; ++entry )
-			if( TheFrameRateLimitEntries[ entry ] == value )
+		for( Int entry = 0; entry < count; ++entry )
+			if( order[ entry ] == value )
 				return entry;
 		return 0;
 	}
@@ -250,8 +267,10 @@ Int optionEntryForValue( const OptionDef& def, Int value )
 
 Int optionValueForEntry( const OptionDef& def, Int entry )
 {
-	if( isFrameRateLimit( def ) )
-		return entry >= 0 && entry < FRAME_RATE_LIMIT_COUNT ? TheFrameRateLimitEntries[ entry ] : 0;
+	Int count = 0;
+	const Int *order = optionEntryOrder( def, &count );
+	if( order )
+		return entry >= 0 && entry < count ? order[ entry ] : 0;
 	return def.lo + entry;
 }
 
@@ -340,8 +359,9 @@ static Int nearestLevel( const Int *percents, Int count, Int percent )
 
 // Bare -smoke is 2, and 4 is where the thicker smoke was measured at 0.7 ms a frame over a burning
 // column.  The switch goes to 8; a level for that would be a slider position nobody could see
-// through.
-static const Int TheSmokeThicknesses[ SMOKE_LEVEL_COUNT ] = { 0, 2, 4 };
+// through.  Off is a thickness below zero, which no -smoke asks for: the particle manager takes the
+// decorative smoke away (particleSmokeIsDecorative) and nothing else reads the sign.
+static const Int TheSmokeThicknesses[ SMOKE_LEVEL_COUNT ] = { 0, 2, 4, -1 };
 
 static Int get_smokeLevel( void )
 {
@@ -486,6 +506,14 @@ const OptionDef TheOptionCatalog[] =
 	{ "SkipCutscenes",						OPT_WND( "CheckSkipCutscenes" ), "GUI:SkipCutscenes",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_skipCutscenes, set_m_skipCutscenes },
+
+	// Turn off AI-generated mode announcers (Apocalypse and Direct Strike), AI-generated plain-side
+	// general portraits (falling back to each side's Command Center) and the painted game-mode cards
+	// (falling back to the drawn emblems).  Upscaled textures stay on.  Client only, live.  Off by
+	// default.  On Options > Interface.
+	{ "DisableAIContent",					OPT_WND( "CheckDisableAIContent" ), "GUI:DisableAIContent",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_m_disableAIContent, set_m_disableAIContent },
 
 	// Pixels the pointer may travel with a button held before the press stops being a click and
 	// starts a selection box, a camera drag or a formation line.  Mouse.ini says 25, which is the
@@ -1174,7 +1202,8 @@ const GraphicsQualityRow TheGraphicsQualityTable[] =
 	// 0.10 ms: four pairs on trailer chaos 2026-11-29, +0.05 to +0.19 (the 0.79 and 0.33 of 2026-11-01 were load)
 	{ "CheckGroundMarks",				0.10f, {    0,    0,    0,    0,    0,    0,    0,    0,    0,    1,    1 } },
 	{ "CheckWeather",						0.65f, {    0,    0,    0,    0,    0,    0,    0,    0,    0,    1,    1 } },
-	{ "ComboBoxSmoke",					0.75f, {    0,    0,    0,    0,    0,    0,    0,    0,    0,    1,    1 } },
+	// entries: Off is the box's first, and no step takes the smoke away; Original to Thick at 9
+	{ "ComboBoxSmoke",					0.75f, {    1,    1,    1,    1,    1,    1,    1,    1,    1,    2,    2 } },
 	// measured 5000 against the slider's floor of 100 (1.6 ms) and against 1000 (0.5 ms)
 	{ "ParticleCapSlider",			1.6f,  {  500, 1000, 1500, 1500, 1500, 2000, 2500, 3000, 3500, 4000, 5000 } },
 	// the shadow map's whole cost: the scene 4.06 to 2.14 ms and the shadow pass 0.6 to 0

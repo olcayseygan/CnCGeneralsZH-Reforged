@@ -281,7 +281,7 @@ public:
 	Bool m_contactShadows;					// "ContactShadows": the soft patch under a structure's footprint
 	Real m_shadowMapWidest;				// how far the filter may open, in texels
 	Bool m_particleGroundBounce;	// "-particlebounce": terrain collision on for every particle system
-	Real m_smokeThickness;				// "-smoke": how much longer and thicker every smoke system runs, 0 for shipped behaviour
+	Real m_smokeThickness;				// "-smoke": how much longer and thicker every smoke system runs, 0 for shipped behaviour, below 0 the Smoke option's Off
 	Int  m_particleCapOverride;		// "-particlecap": stand in for the options slider's MaxParticleCount, 0 to use it
 	Int  m_gpuParticleCapacity;		// spawn-record slots in the Direct3D 11 particle ring, the detail preset's GpuParticleCapacity; 0 keeps every particle on the CPU
 	Int  m_gpuParticleCapacityOverride;	// "-gpuparticles": stand in for the preset's ring for one run, -1 to use it
@@ -678,6 +678,7 @@ public:
 	Bool m_allowExitOutOfMovies;			///< flag to allow exit out of movies only after the Intro has played
 	Bool m_skipIntro;									///< "SkipIntro" in Options.ini: start at the main menu, no EA logo, no sizzle (GameEngine::init, client only)
 	Bool m_skipCutscenes;							///< "SkipCutscenes" in Options.ini: no mission briefing movie, campaign end movie or script full-screen movie; client only
+	Bool m_disableAIContent;						///< "DisableAIContent" in Options.ini: mute AI-generated mode announcers and fall back to classic faction portraits and drawn mode emblems; client only
 
 	Bool m_loadScreenRender;						///< flag to disallow rendering of almost everything during a loadscreen
 

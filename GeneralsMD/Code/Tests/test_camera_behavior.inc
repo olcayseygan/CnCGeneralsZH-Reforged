@@ -598,6 +598,30 @@ TEST(right_drag_pans_past_the_drag_tolerance_and_middle_drag_turns)
 	f.keyboard.modifiers(0);
 	f.global->m_snapCameraRotateTo45 = FALSE;
 
+	// Ctrl snaps the drag to the eighths with the box off (GitHub #292), and still does with the box
+	// on and Shift held, where Shift alone would have turned freely
+	f.view.setAngle( 0.1f );
+	f.keyboard.modifiers(KEY_STATE_LCONTROL);
+	mouse(GameMessage::MSG_RAW_MOUSE_MIDDLE_BUTTON_DOWN, 300, 300);
+	mouse(GameMessage::MSG_RAW_MOUSE_POSITION, 370, 300);
+	CHECK_NEAR(f.view.getAngle(), PI / 4.0f, 0.0001f);
+	mouse(GameMessage::MSG_RAW_MOUSE_MIDDLE_BUTTON_UP, 370, 300);
+	f.global->m_snapCameraRotateTo45 = TRUE;
+	f.keyboard.modifiers(KEY_STATE_LCONTROL | KEY_STATE_LSHIFT);
+	f.view.setAngle( 0.1f );
+	mouse(GameMessage::MSG_RAW_MOUSE_MIDDLE_BUTTON_DOWN, 300, 300);
+	mouse(GameMessage::MSG_RAW_MOUSE_POSITION, 310, 300);
+	CHECK_NEAR(f.view.getAngle(), 0.0f, 0.0001f);
+	mouse(GameMessage::MSG_RAW_MOUSE_MIDDLE_BUTTON_UP, 310, 300);
+	// let go of Ctrl and the next drag is free again
+	f.global->m_snapCameraRotateTo45 = FALSE;
+	f.keyboard.modifiers(0);
+	f.view.setAngle( 0.1f );
+	mouse(GameMessage::MSG_RAW_MOUSE_MIDDLE_BUTTON_DOWN, 300, 300);
+	mouse(GameMessage::MSG_RAW_MOUSE_POSITION, 310, 300);
+	CHECK_NEAR(f.view.getAngle(), 0.2f, 0.0001f);
+	mouse(GameMessage::MSG_RAW_MOUSE_MIDDLE_BUTTON_UP, 310, 300);
+
 	// Classic's right drag is the same retail scroll, started by the press itself as 1.04 started it
 	f.global->m_mouseStyle = MOUSE_STYLE_CLASSIC;
 	mouse(GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN, 300, 300);
@@ -629,4 +653,88 @@ TEST(right_drag_pans_past_the_drag_tolerance_and_middle_drag_turns)
 	CHECK(!f.camera.isRightDragPanning());
 
 	TheGameClient = savedClient;
+}
+
+// GitHub #292: Ctrl held over the rotate keys snaps the turn, so Ctrl must neither stop the key from
+// starting the turn nor, held at the release or let go first, from ending it.  A Ctrl chord the player
+// put on the same key keeps the key.
+TEST(rotate_keys_start_and_end_the_turn_with_ctrl_held)
+{
+	CHECK(bootOnce());
+	CameraInputFixture f;
+	MetaRecProbe map;
+	const auto bind = [&map](GameMessage::Type type, MappableKeyTransition transition, MappableKeyModState mods)
+	{
+		MetaMapRec *rec = map.getMetaMapRec( type );
+		rec->m_key = MK_KP4;
+		rec->m_transition = transition;
+		rec->m_modState = mods;
+		rec->m_usableIn = (CommandUsableInType)( COMMANDUSABLE_GAME | COMMANDUSABLE_SHELL );
+	};
+	bind( GameMessage::MSG_META_BEGIN_CAMERA_ROTATE_LEFT, DOWN, NONE );
+	bind( GameMessage::MSG_META_END_CAMERA_ROTATE_LEFT, UP, NONE );
+	MetaMap *savedMap = TheMetaMap;
+	MessageStream *savedStream = TheMessageStream;
+	TheMetaMap = &map;
+	MessageStream stream;
+	TheMessageStream = &stream;
+	MetaEventTranslator meta;
+	const auto key = [&meta](Int which, Bool down, Int state)
+	{
+		GameMessage *message = newInstance(GameMessage)(down ? GameMessage::MSG_RAW_KEY_DOWN : GameMessage::MSG_RAW_KEY_UP);
+		message->appendIntegerArgument(which);
+		message->appendIntegerArgument((down ? KEY_STATE_DOWN : KEY_STATE_UP) | state);
+		meta.translateGameMessage(message);
+		message->deleteInstance();
+	};
+	const auto count = [&stream](GameMessage::Type type)
+	{
+		Int n = 0;
+		for (GameMessage *m = stream.getFirstMessage(); m; m = m->next())
+			n += m->getType() == type;
+		return n;
+	};
+	const GameMessage::Type BEGIN = GameMessage::MSG_META_BEGIN_CAMERA_ROTATE_LEFT;
+	const GameMessage::Type END = GameMessage::MSG_META_END_CAMERA_ROTATE_LEFT;
+
+	// Ctrl down, the key pressed and let go under it
+	key(KEY_LCTRL, TRUE, KEY_STATE_LCONTROL);
+	key(KEY_KP4, TRUE, KEY_STATE_LCONTROL);
+	CHECK_EQ(count(BEGIN), 1);
+	key(KEY_KP4, FALSE, KEY_STATE_LCONTROL);
+	CHECK_EQ(count(END), 1);
+	key(KEY_LCTRL, FALSE, 0);
+	CHECK_EQ(count(END), 1);
+
+	// Ctrl let go first: the turn goes on until the key comes up
+	key(KEY_LCTRL, TRUE, KEY_STATE_LCONTROL);
+	key(KEY_KP4, TRUE, KEY_STATE_LCONTROL);
+	CHECK_EQ(count(BEGIN), 2);
+	key(KEY_LCTRL, FALSE, 0);
+	CHECK_EQ(count(END), 1);
+	key(KEY_KP4, FALSE, 0);
+	CHECK_EQ(count(END), 2);
+
+	// Ctrl pressed after the key: its release still ends the turn
+	key(KEY_KP4, TRUE, 0);
+	CHECK_EQ(count(BEGIN), 3);
+	key(KEY_LCTRL, TRUE, KEY_STATE_LCONTROL);
+	key(KEY_KP4, FALSE, KEY_STATE_LCONTROL);
+	CHECK_EQ(count(END), 3);
+	key(KEY_LCTRL, FALSE, 0);
+
+	// a Ctrl chord of the player's own on the key keeps it, and the bare key still turns
+	bind( GameMessage::MSG_META_SCATTER, DOWN, CTRL );
+	key(KEY_LCTRL, TRUE, KEY_STATE_LCONTROL);
+	key(KEY_KP4, TRUE, KEY_STATE_LCONTROL);
+	CHECK_EQ(count(GameMessage::MSG_META_SCATTER), 1);
+	CHECK_EQ(count(BEGIN), 3);
+	key(KEY_KP4, FALSE, KEY_STATE_LCONTROL);
+	key(KEY_LCTRL, FALSE, 0);
+	key(KEY_KP4, TRUE, 0);
+	CHECK_EQ(count(BEGIN), 4);
+	key(KEY_KP4, FALSE, 0);
+
+	TheMessageStream = savedStream;
+	TheMetaMap = savedMap;
 }

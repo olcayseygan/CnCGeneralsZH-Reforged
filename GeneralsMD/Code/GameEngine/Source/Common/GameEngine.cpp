@@ -1743,6 +1743,10 @@ void GameEngine::init( int argc, char *argv[] )
 		{
 			RELEASE_CRASHLOCALIZED("ERROR:D3DFailurePrompt", "ERROR:D3DFailureMessage");
 		}
+		if (ec == ERROR_OUT_OF_MEMORY)
+		{
+			ReleaseCrashOutOfMemory("GameEngine::init");
+		}
 		/* Anything else stops here as well.  Running on means running frames against subsystems that
 			 were never built, and the access violation that follows names update() instead of the real
 			 failure - which is how a bad -map argument came to read as "the game crashed on quit". */
@@ -4126,6 +4130,10 @@ void GameEngine::execute( void )
 					}
 					catch (ErrorCode ec)
 					{
+						if (ec == ERROR_OUT_OF_MEMORY)
+						{
+							ReleaseCrashOutOfMemory("GameEngine::update");
+						}
 						snprintf( why, sizeof(why), "Uncaught ErrorCode 0x%08x in GameEngine::update", (UnsignedInt)ec );
 					}
 					// The INI_* codes are an unnamed enum, so the ErrorCode catch does not take them: a

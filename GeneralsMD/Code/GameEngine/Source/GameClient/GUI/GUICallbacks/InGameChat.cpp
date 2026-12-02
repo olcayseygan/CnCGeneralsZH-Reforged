@@ -36,6 +36,7 @@
 
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/Recorder.h"
 #include "GameClient/DisconnectMenu.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/Gadget.h"
@@ -49,6 +50,7 @@
 #include "GameClient/View.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/VictoryConditions.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/NetworkInterface.h"
 
@@ -253,6 +255,35 @@ Bool handleInGameSlashCommands(UnicodeString uText)
 		return TRUE;
 	}
 
+	if (token == "pause" || token == "resume" || token == "unpause")
+	{
+		if (TheGameLogic && ThePlayerList && TheMessageStream)
+		{
+			const Bool wantPause = (token == "pause");
+			Player *local = ThePlayerList->getLocalPlayer();
+			if (!local || local->getPlayerType() != PLAYER_HUMAN || !local->isPlayableSide() || !local->isPlayerActive())
+				return TRUE;
+			if (wantPause && TheGameLogic->isMatchPaused())
+			{
+				if (TheInGameUI)
+					TheInGameUI->message("GUI:MatchAlreadyPaused");
+				return TRUE;
+			}
+			if (wantPause && TheGameLogic->getMatchPausesRemaining(local->getPlayerIndex()) <= 0)
+			{
+				if (TheInGameUI)
+					TheInGameUI->message("GUI:MatchPauseNoRemaining", (Int)GameLogic::MATCH_PAUSE_MAX_PER_PLAYER);
+				return TRUE;
+			}
+			if (!wantPause && !TheGameLogic->isMatchPaused())
+				return TRUE;
+
+			GameMessage *pauseMsg = TheMessageStream->appendMessage(GameMessage::MSG_MATCH_PAUSE);
+			pauseMsg->appendBooleanArgument(wantPause);
+		}
+		return TRUE;
+	}
+
 	return FALSE; // not a slash command
 }
 
@@ -277,6 +308,39 @@ static void sendTeamRequest( const UnicodeString &line )
 		request->appendLocationArgument( pos );
 		return;
 	}
+}
+
+// ------------------------------------------------------------------------------------------------
+// Returns TRUE if an in-game chat message is a standard "gg" surrender call ("gg", "gg wp", "ggwp")
+// after trimming whitespace and trailing punctuation (!, ., ?).
+// ------------------------------------------------------------------------------------------------
+Bool InGameChat_isGGMessage( const UnicodeString &msg )
+{
+	UnicodeString trimmed = msg;
+	trimmed.trim();
+	const WideChar *s = trimmed.str();
+	Int len = trimmed.getLength();
+	while (len > 0 && (s[len - 1] == u'!' || s[len - 1] == u'.' || s[len - 1] == u'?' || s[len - 1] == u' '))
+		--len;
+	if (len < 2 || len > 5)
+		return FALSE;
+
+	char buf[8];
+	Int out = 0;
+	for (Int i = 0; i < len && out < 7; ++i)
+	{
+		const WideChar ch = s[i];
+		if (ch >= u'A' && ch <= u'Z')
+			buf[out++] = (char)(ch - u'A' + 'a');
+		else if (ch >= u'a' && ch <= u'z')
+			buf[out++] = (char)ch;
+		else if (ch == u' ')
+			buf[out++] = ' ';
+		else
+			return FALSE;
+	}
+	buf[out] = '\0';
+	return (strcmp( buf, "gg" ) == 0 || strcmp( buf, "ggwp" ) == 0 || strcmp( buf, "gg wp" ) == 0);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -341,6 +405,15 @@ void ToggleInGameChat( Bool immediate )
 					}
 					TheLanguageFilter->filterLine(msg);
 					TheNetwork->sendChat(msg, playerMask);
+					if (localPlayer && !localPlayer->isPlayerObserver() && localPlayer->isPlayerActive()
+						&& (!TheVictoryConditions || TheVictoryConditions->getEndFrame() == 0)
+						&& (!TheRecorder || TheRecorder->getMode() != RECORDERMODETYPE_PLAYBACK)
+						&& TheGameLogic && (TheGameLogic->isInMultiplayerGame() || TheGameLogic->isInSkirmishGame())
+						&& InGameChat_isGGMessage(msg)
+						&& TheInGameUI && !TheInGameUI->isGGCountdownActive())
+					{
+						TheInGameUI->startGGCountdown();
+					}
 				}
 				GadgetTextEntrySetText( chatTextEntry, UnicodeString::TheEmptyString );
 				HideInGameChat( immediate );

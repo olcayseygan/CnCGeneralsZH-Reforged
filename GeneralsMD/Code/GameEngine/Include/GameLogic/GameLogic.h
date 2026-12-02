@@ -168,9 +168,10 @@ public:
 	Bool isInGameLogicUpdate( void ) const { return s_isInUpdate; }
 	Bool isNewGamePending( void ) const { return m_startNewGame; }	///< the next update starts a map (LogicThread keeps that tick on the main thread)
 	UnsignedInt getFrame( void );										///< Returns the current simulation frame number
+	UnsignedInt getNetworkFrame( void );						///< Lockstep frame counter: advances during /pause while m_frame stays frozen
 	/** LOGIC-THREAD.md phase 3: the frame as the render's sync point found it, which getFrame answers the
 		* main thread with inside the overlap window, where the tick may be advancing m_frame beside it. */
-	void takeFrameForDraw( void ) { m_frameForDraw = m_frame; m_pausedForDraw = m_gamePaused; }
+	void takeFrameForDraw( void ) { m_frameForDraw = m_frame; m_pausedFramesForDraw = m_pausedFrames; m_pausedForDraw = m_gamePaused; m_matchPausedForDraw = m_matchPaused; }
 	UnsignedInt getFrameForClient( void ) const { return m_frameForClient; }	///< the frame the last tick ran, for the client's clock (LogicThread::runTick)
 	UnsignedInt getCRC( Int mode = CRC_CACHED, AsciiString deepCRCFileName = AsciiString::TheEmptyString );		///< Returns the CRC
 
@@ -298,6 +299,15 @@ public:
 	UnsignedInt getKickVoteEndFrame( void ) const { return m_kickVoteEndFrame; }
 	Int countKickVoters( void ) const;										///< the players whose yes the open vote needs
 	Int countKickVotes( void ) const;											///< how many of them have given it
+
+	/** Multiplayer /pause and /resume: each active human player has 3 pauses per match.
+			Simulation time (m_frame, scripts, objects, timers) freezes deterministically while
+			camera movement and chat remain active. */
+	enum { MATCH_PAUSE_MAX_PER_PLAYER = 3 };
+	void processMatchPause( Player *sender, Bool pause );
+	Bool isMatchPaused( void ) const { return LogicThread::isInsideWindow() ? m_matchPausedForDraw : m_matchPaused; }
+	Int getMatchPausedBy( void ) const { return m_matchPausedBy; }
+	Int getMatchPausesRemaining( Int playerIndex ) const;
 
 	/** The cheat witness, read by the online match report and never by logic.  A blind order is one a
 			player gave at an enemy object that player could not have seen when clicking it, which only a
@@ -514,6 +524,12 @@ private:
 	PlayerMaskType m_kickVoteYesMask;	///< player indices that have voted yes in it
 	void expireKickVote( void );			///< closes the vote once its 30 seconds are up
 	void endKickVote( const char *label );
+	UnsignedInt m_pausedFrames;				///< lockstep ticks elapsed while paused by /pause
+	UnsignedInt m_pausedFramesForDraw;
+	Bool m_matchPaused;								///< TRUE while match simulation is paused via /pause
+	Bool m_matchPausedForDraw;
+	Int m_matchPausedBy;							///< player index who paused the match, -1 when not paused
+	UnsignedByte m_matchPausesUsed[MAX_PLAYER_COUNT];	///< pauses used by each player (max MATCH_PAUSE_MAX_PER_PLAYER)
 	Int m_blindOrders[MAX_PLAYER_COUNT];	///< blind orders by issuing player index, see getBlindOrderCount
 	std::vector<Int> m_crcOddPlayers;			///< the first mismatch's odd players, see getCrcOddPlayers
 	void witnessBlindOrder( const GameMessage *msg, const Player *issuer );
@@ -587,6 +603,7 @@ inline Real GameLogic::getWidth( void ) { return m_width; }
 inline void GameLogic::setHeight( Real height ) { m_height = height; }
 inline Real GameLogic::getHeight( void ) { return m_height; }
 inline UnsignedInt GameLogic::getFrame( void ) { return LogicThread::isInsideWindow() ? m_frameForDraw : m_frame; }
+inline UnsignedInt GameLogic::getNetworkFrame( void ) { return LogicThread::isInsideWindow() ? (m_frameForDraw + m_pausedFramesForDraw) : (m_frame + m_pausedFrames); }
 
 inline Bool GameLogic::isInGame( void ) { return !(m_gameMode == GAME_NONE); }
 

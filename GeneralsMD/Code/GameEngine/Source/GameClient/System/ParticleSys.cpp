@@ -601,25 +601,45 @@ static char particleNameLowerCased( char letter )
  * BuildingSmokeLarge; matching the word is the only handle there is without editing an INI that
  * lives inside a .big. */
 // ------------------------------------------------------------------------------------------------
-Bool particleSmokeNameMatches( const char *name )
+static Bool particleNameHasWord( const char *name, const char *word )
 {
-	static const char WORD[] = "smoke";
-	const Int WORD_LENGTH = sizeof(WORD) - 1;
-
 	if (name == NULL)
 		return FALSE;
 
 	for( const char *at = name; *at != '\0'; ++at )
 	{
 		Int matched = 0;
-		while( matched < WORD_LENGTH && particleNameLowerCased( at[ matched ] ) == WORD[ matched ] )
+		while( word[ matched ] != '\0' && particleNameLowerCased( at[ matched ] ) == word[ matched ] )
 			++matched;
 
-		if (matched == WORD_LENGTH)
+		if (word[ matched ] == '\0')
 			return TRUE;
 	}
 
 	return FALSE;
+}
+
+Bool particleSmokeNameMatches( const char *name )
+{
+	return particleNameHasWord( name, "smoke" );
+}
+
+// ------------------------------------------------------------------------------------------------
+/** Of the 175, the ones that tell a player something stay: BeaconSmoke<colour> is a player's beacon,
+ * and Toxic, Toxin, Anthrax and Bio smoke mark the ground a GLA cloud is poisoning. */
+// ------------------------------------------------------------------------------------------------
+Bool particleSmokeIsDecorative( const char *name )
+{
+	static const char *const KEPT[] = { "beacon", "toxi", "anthrax", "bio" };
+
+	if (!particleSmokeNameMatches( name ))
+		return FALSE;
+
+	for( Int i = 0; i < (Int)(sizeof(KEPT) / sizeof(KEPT[0])); ++i )
+		if (particleNameHasWord( name, KEPT[ i ] ))
+			return FALSE;
+
+	return TRUE;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -2219,6 +2239,11 @@ Particle *ParticleSystem::createParticle( const ParticleInfo *info,
 	{
 
 		if (TheGlobalData->m_useFX == FALSE)
+			return NULL;
+
+		// Smoke at Off: the system runs on as it would, a slave or chained system fed nothing, and no
+		// particle means no attached system either.  The particle cap at zero does the same to all of them.
+		if (m_template->isSmokeOff())
 			return NULL;
 
 		//
@@ -3959,6 +3984,7 @@ ParticleSystemTemplate::ParticleSystemTemplate( const AsciiString &name ) :
 	m_slaveTemplate = NULL;
 	//
 	m_explosionDebrisTrail = FALSE;
+	m_smokeOff = FALSE;
 	m_fireLook = FALSE;
 	m_heatHaze = FALSE;
 	m_emissive = FALSE;
@@ -4166,6 +4192,21 @@ void ParticleSystemManager::init( void )
 							 "size x%.2f\n", TheGlobalData->m_smokeThickness, boosted,
 							 (Int)m_templateMap.size(), smokeBoost.m_lifetimeScale, smokeBoost.m_alphaScale,
 							 smokeBoost.m_sizeScale));
+	}
+
+	// The Smoke option at Off (a thickness below zero): the decorative smoke makes no particles.
+	if( TheGlobalData && TheGlobalData->m_smokeThickness < 0.0f )
+	{
+		Int hidden = 0;
+		for( TemplateMap::iterator it = m_templateMap.begin(); it != m_templateMap.end(); ++it )
+		{
+			if( particleSmokeIsDecorative( it->second->getName().str() ) )
+			{
+				it->second->setSmokeOff( TRUE );
+				++hidden;
+			}
+		}
+		DEBUG_LOG(("Smoke Off: %d of %d particle systems make no particles\n", hidden, (Int)m_templateMap.size()));
 	}
 
 	// sanity, our lists must be empty!!

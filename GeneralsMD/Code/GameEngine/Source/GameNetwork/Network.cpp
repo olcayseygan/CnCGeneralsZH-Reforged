@@ -181,7 +181,7 @@ public:
 	inline UnsignedInt getRunAhead(void) { return m_runAhead; }
 	inline UnsignedInt getFrameRate(void) { return m_frameRate; }
 	UnsignedInt getPacketArrivalCushion(void);								///< Returns the smallest packet arrival cushion since this was last called.
-	UnsignedInt getFramesReady(void) { return m_conMgr->countFramesReady(TheGameLogic->getFrame(), m_runAhead); }
+	UnsignedInt getFramesReady(void) { return m_conMgr->countFramesReady(TheGameLogic->getNetworkFrame(), m_runAhead); }
 	Bool isFrameDataReady( void );
 	Bool isPacingLogicFrames( void );
 	void parseUserList( const GameInfo *game );
@@ -539,7 +539,7 @@ void Network::setSawCRCMismatch( void )
 	TheRecorder->logCRCMismatch();
 
 	// dump GameLogic random seed
-	DEBUG_LOG(("GameLogic frame = %d\n", TheGameLogic->getFrame()));
+	DEBUG_LOG(("GameLogic frame = %d\n", TheGameLogic->getNetworkFrame()));
 	DEBUG_LOG(("GetGameLogicRandomSeedCRC() = %d\n", GetGameLogicRandomSeedCRC()));
 
 	// dump CRCs
@@ -653,7 +653,7 @@ void Network::GetCommandsFromCommandList() {
 }
 
 Int Network::getExecutionFrame() {
-	Int logicFrame = TheGameLogic->getFrame() + m_runAhead;
+	Int logicFrame = TheGameLogic->getNetworkFrame() + m_runAhead;
 	if (logicFrame > m_lastExecutionFrame) {
 		m_lastExecutionFrame = logicFrame;
 		return (logicFrame);
@@ -703,14 +703,14 @@ Bool Network::processCommand(GameMessage *msg)
  */
 Bool Network::noteLogicFrameAdvance()
 {
-	if ((m_lastFrame != TheGameLogic->getFrame()) || (m_localStatus == NETLOCALSTATUS_PREGAME)) {
+	if ((m_lastFrame != TheGameLogic->getNetworkFrame()) || (m_localStatus == NETLOCALSTATUS_PREGAME)) {
 		// If this is the start of a new game logic frame, then tell the connection manager that the last
 		// frame is over and that it should now produce a frame info packet for the other players.
 
 		if (m_localStatus == NETLOCALSTATUS_PREGAME) {
 			// a sort-of-hack that prevents extraneous frames from being executed before the game actually starts.
 			// Idealy this shouldn't be necessary, but I don't think its hurting anything by being here.
-			if (TheGameLogic->getFrame() == 1) {
+			if (TheGameLogic->getNetworkFrame() == 1) {
 				m_localStatus = NETLOCALSTATUS_INGAME;
 				NetCommandList *netcmdlist = m_conMgr->getFrameCommandList(0); // clear out frame 0 since we skipped it
 				netcmdlist->deleteInstance();
@@ -734,7 +734,7 @@ Bool Network::noteLogicFrameAdvance()
 		}
 
 		//DEBUG_LOG(("Next Execution Frame - %d, last frame completed - %d\n", getExecutionFrame(), m_lastFrameCompleted));
-		m_lastFrame = TheGameLogic->getFrame();
+		m_lastFrame = TheGameLogic->getNetworkFrame();
 	}
 	return TRUE;
 }
@@ -901,7 +901,7 @@ Bool Network::feedRejoinFrame()
 
 	UnsignedInt acceptFrame = 0;
 	const Bool accepted = m_conMgr->getRejoinAccept( acceptFrame );
-	const UnsignedInt frame = TheGameLogic->getFrame();
+	const UnsignedInt frame = TheGameLogic->getNetworkFrame();
 	// the frames played against the room's frame, or against what the log holds until the room names one
 	const UnsignedInt target = accepted ? acceptFrame + 1 : m_rejoinFrame;
 	TheGameLogic->showRejoinProgress( (Int)( (UnsignedInt64)frame * 100 / max( target, (UnsignedInt)1 ) ), FALSE );
@@ -996,7 +996,7 @@ Bool Network::feedRejoinFrame()
  */
 Bool Network::finishRejoin( UnsignedInt seats, UnsignedInt router )
 {
-	const UnsignedInt frame = TheGameLogic->getFrame();
+	const UnsignedInt frame = TheGameLogic->getNetworkFrame();
 	/* The seat whose replay this is stands on this frame, waiting for ours, or it has played frames this seat
 		 never saw and joining would split the match (an answer meant for an earlier copy of this seat). */
 	const UnsignedInt held = TheRecorder->rejoinFramesHeld();
@@ -1052,7 +1052,7 @@ Bool Network::finishRejoin( UnsignedInt seats, UnsignedInt router )
  */
 void Network::abandonRejoin( const char *why )
 {
-	DEBUG_LOG(("REJOIN FAILED on frame %u: %s, quitting\n", TheGameLogic->getFrame(), why));
+	DEBUG_LOG(("REJOIN FAILED on frame %u: %s, quitting\n", TheGameLogic->getNetworkFrame(), why));
 	m_rejoinFeeding = TRUE;
 	m_rejoinAbandoned = TRUE;
 	m_frameDataReady = FALSE;
@@ -1371,7 +1371,7 @@ void Network::noteRejoinCheckpoint()
 	if (!REJOIN_FROM_CHECKPOINT || m_rejoinFeeding || m_conMgr == NULL || m_localStatus != NETLOCALSTATUS_INGAME
 			|| !TheGameLogic->isInMultiplayerGame() || TheGameLogic->isLoadingMap())
 		return;
-	const UnsignedInt frame = TheGameLogic->getFrame();
+	const UnsignedInt frame = TheGameLogic->getNetworkFrame();
 	const Int slot = (Int)getLocalPlayerID();
 	if (m_checkpointNextFrame == 0)
 	{
@@ -1570,9 +1570,9 @@ Bool Network::loadRejoinCheckpoint()
 		return FALSE;
 	}
 	SetGameLogicRandomState( meta.random );
-	if (TheGameLogic->getFrame() != meta.frame || !TheGameLogic->isInMultiplayerGame())
+	if (TheGameLogic->getNetworkFrame() != meta.frame || !TheGameLogic->isInMultiplayerGame())
 	{
-		DEBUG_LOG(( "REJOIN: the checkpoint of frame %u loaded on frame %u, mode %d\n", meta.frame, TheGameLogic->getFrame(), TheGameLogic->getGameMode() ));
+		DEBUG_LOG(( "REJOIN: the checkpoint of frame %u loaded on frame %u, mode %d\n", meta.frame, TheGameLogic->getNetworkFrame(), TheGameLogic->getGameMode() ));
 		return FALSE;
 	}
 	m_rejoinFromFrame = meta.frame;
@@ -1595,7 +1595,7 @@ Bool Network::loadRejoinCheckpoint()
  */
 void Network::restartRejoinFromFrameZero( const char *why )
 {
-	DEBUG_LOG(( "REJOIN: from frame 0 after all, on frame %u: %s\n", TheGameLogic->getFrame(), why ));
+	DEBUG_LOG(( "REJOIN: from frame 0 after all, on frame %u: %s\n", TheGameLogic->getNetworkFrame(), why ));
 	TheRecorder->closeRejoinFeed();
 	if (m_checkpointFolder.isNotEmpty())
 		dropRejoinCheckpoints( m_checkpointFolder );
@@ -1680,7 +1680,7 @@ void Network::RelayCommandsToCommandList(UnsignedInt frame) {
 	while (msg != NULL) {
 		NetCommandType cmdType = msg->getCommand()->getNetCommandType();
 		if (cmdType == NETCOMMANDTYPE_GAMECOMMAND) {
-			//DEBUG_LOG(("Network::RelayCommandsToCommandList - appending command %d of type %s to command list on frame %d\n", msg->getCommand()->getID(), ((NetGameCommandMsg *)msg->getCommand())->constructGameMessage()->getCommandAsAsciiString().str(), TheGameLogic->getFrame()));
+			//DEBUG_LOG(("Network::RelayCommandsToCommandList - appending command %d of type %s to command list on frame %d\n", msg->getCommand()->getID(), ((NetGameCommandMsg *)msg->getCommand())->constructGameMessage()->getCommandAsAsciiString().str(), TheGameLogic->getNetworkFrame()));
 			TheCommandList->appendMessage(((NetGameCommandMsg *)msg->getCommand())->constructGameMessage());
 		} else {
 			processFrameSynchronizedNetCommand(msg);
@@ -1709,27 +1709,27 @@ void Network::processFrameSynchronizedNetCommand(NetCommandRef *msg) {
 	if (cmdMsg->getNetCommandType() == NETCOMMANDTYPE_PLAYERLEAVE) {
 		PlayerLeaveCode retval = m_conMgr->processPlayerLeave((NetPlayerLeaveCommandMsg *)cmdMsg);
 		if (retval == PLAYERLEAVECODE_LOCAL) {
-			DEBUG_LOG(("Network::processFrameSynchronizedNetCommand - Local player left the game on frame %d.\n", TheGameLogic->getFrame()));
+			DEBUG_LOG(("Network::processFrameSynchronizedNetCommand - Local player left the game on frame %d.\n", TheGameLogic->getNetworkFrame()));
 			m_localStatus = NETLOCALSTATUS_LEFT;
 		} else if (retval == PLAYERLEAVECODE_PACKETROUTER) {
-			DEBUG_LOG(("Network::processFrameSynchronizedNetCommand - Packet router left the game on frame %d\n", TheGameLogic->getFrame()));
+			DEBUG_LOG(("Network::processFrameSynchronizedNetCommand - Packet router left the game on frame %d\n", TheGameLogic->getNetworkFrame()));
 		} else {
-			DEBUG_LOG(("Network::processFrameSynchronizedNetCommand - Client left the game on frame %d\n", TheGameLogic->getFrame()));
+			DEBUG_LOG(("Network::processFrameSynchronizedNetCommand - Client left the game on frame %d\n", TheGameLogic->getNetworkFrame()));
 		}
 	}
 	else if (cmdMsg->getNetCommandType() == NETCOMMANDTYPE_RUNAHEAD) {
 		NetRunAheadCommandMsg *netmsg = (NetRunAheadCommandMsg *)cmdMsg;
 		processRunAheadCommand(netmsg);
-		DEBUG_LOG(("command to set run ahead to %d and frame rate to %d on frame %d actually executed on frame %d\n", netmsg->getRunAhead(), netmsg->getFrameRate(), netmsg->getExecutionFrame(), TheGameLogic->getFrame()));
+		DEBUG_LOG(("command to set run ahead to %d and frame rate to %d on frame %d actually executed on frame %d\n", netmsg->getRunAhead(), netmsg->getFrameRate(), netmsg->getExecutionFrame(), TheGameLogic->getNetworkFrame()));
 	}
 	else if (cmdMsg->getNetCommandType() == NETCOMMANDTYPE_SEATREJOIN) {
 		// every seat on this one frame: the seat plays again from the next
-		m_conMgr->readmitPlayer( (Int)((NetDestroyPlayerCommandMsg *)cmdMsg)->getPlayerIndex(), TheGameLogic->getFrame() + 1 );
+		m_conMgr->readmitPlayer( (Int)((NetDestroyPlayerCommandMsg *)cmdMsg)->getPlayerIndex(), TheGameLogic->getNetworkFrame() + 1 );
 	}
 	else if (cmdMsg->getNetCommandType() == NETCOMMANDTYPE_DESTROYPLAYER) {
 		NetDestroyPlayerCommandMsg *netmsg = (NetDestroyPlayerCommandMsg *)cmdMsg;
 		processDestroyPlayerCommand(netmsg);
-		//DEBUG_LOG(("CRC command (%8.8X) on frame %d actually executed on frame %d\n", netmsg->getCRC(), netmsg->getExecutionFrame(), TheGameLogic->getFrame()));
+		//DEBUG_LOG(("CRC command (%8.8X) on frame %d actually executed on frame %d\n", netmsg->getCRC(), netmsg->getExecutionFrame(), TheGameLogic->getNetworkFrame()));
 	}
 }
 
@@ -1766,7 +1766,7 @@ void Network::processDestroyPlayerCommand(NetDestroyPlayerCommandMsg *msg)
 	m_conMgr->notePlayerGone((Int)playerIndex);
 
 	DEBUG_LOG(("Saw DestroyPlayer from %d about %d for frame %d on frame %d\n", msg->getPlayerID(), msg->getPlayerIndex(),
-		msg->getExecutionFrame(), TheGameLogic->getFrame()));
+		msg->getExecutionFrame(), TheGameLogic->getNetworkFrame()));
 }
 
 /**
@@ -1815,7 +1815,7 @@ void Network::update( void )
 
 	/* Wall time spent here waiting on somebody else's commands.  FrameMetrics takes it out of the
 		 logic rate this machine reports, which is a capacity, not a count of frames that happened. */
-	Bool ready = AllCommandsReady(TheGameLogic->getFrame());
+	Bool ready = AllCommandsReady(TheGameLogic->getNetworkFrame());
 	if (m_conMgr != NULL && m_localStatus == NETLOCALSTATUS_INGAME) {
 		if (!ready && m_stallStart == 0) {
 			m_stallStart = Clock_Milliseconds();
@@ -1831,9 +1831,9 @@ void Network::update( void )
 
 	if (ready) { // If all the commands are ready for the next frame...
 		m_conMgr->handleAllCommandsReady();
-//		DEBUG_LOG(("Network::update - frame %d is ready\n", TheGameLogic->getFrame()));
+//		DEBUG_LOG(("Network::update - frame %d is ready\n", TheGameLogic->getNetworkFrame()));
 		if (timeForNewFrame()) { // This needs to come after any other pre-frame execution checks as this changes the timing variables.
-			RelayCommandsToCommandList(TheGameLogic->getFrame());	// Put the commands for the next frame on TheCommandList.
+			RelayCommandsToCommandList(TheGameLogic->getNetworkFrame());	// Put the commands for the next frame on TheCommandList.
 			m_frameDataReady = TRUE; // Tell the GameEngine to run the commands for the new frame.
 
 			/* How the room is actually paced, one line every ten seconds of logic: the frames the
@@ -1850,7 +1850,7 @@ void Network::update( void )
 			}
 			if (m_framesRun >= 10 * LOGICFRAMES_PER_SECOND) {
 				DEBUG_LOG(("Network::update - frame %d: %d of the last %d frames self-slugged, %d stalls of 300 ms or more, run ahead %d, mean cushion %.2f\n",
-					TheGameLogic->getFrame(), m_framesSlugged, m_framesRun, m_longStalls, m_runAhead,
+					TheGameLogic->getNetworkFrame(), m_framesSlugged, m_framesRun, m_longStalls, m_runAhead,
 					m_cushionSamples ? (Real)m_cushionSum / (Real)m_cushionSamples : -1.0f));
 				m_framesRun = 0;
 				m_framesSlugged = 0;
@@ -2221,7 +2221,7 @@ void Network::toggleNetworkOn() {
 
 void Network::notifyOthersOfCurrentFrame() {
 	if (m_conMgr != NULL) {
-		m_conMgr->notifyOthersOfCurrentFrame(TheGameLogic->getFrame());
+		m_conMgr->notifyOthersOfCurrentFrame(TheGameLogic->getNetworkFrame());
 	}
 }
 

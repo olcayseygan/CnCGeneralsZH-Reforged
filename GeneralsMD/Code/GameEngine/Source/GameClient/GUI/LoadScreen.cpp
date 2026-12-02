@@ -311,7 +311,7 @@ struct BoardCard
 	Int percent;							///< his own load, -1 for a row without a channel
 	Bool ai;
 	Bool local;
-	Bool plainSide;						///< a side with no general, whose picture is small art
+	Bool plainSide;						///< a side with no general whose picture is small art (its Command Center)
 	const Image *portrait;		///< NULL for a random or hidden side: a "?"
 	const Image *badge;				///< an online player's rank
 	UnicodeString nameWords;
@@ -699,11 +699,12 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 		if( sideIndex >= 0 )
 		{
 			const PlayerTemplate *side = ThePlayerTemplateStore->getNthPlayerTemplate( sideIndex );
-			card.portrait = UIStyle::armyPortrait( side );
+			card.portrait = UIStyle::factionPortrait( side );
 			card.armyWords = side->getDisplayName();
 			// the general's Challenge persona, the one the portrait is: his name and his strategy
 			const GeneralPersona *general = TheChallengeGenerals ? TheChallengeGenerals->getGeneralByTemplateName( side->getName() ) : NULL;
-			card.plainSide = general == NULL;
+			// a plain side's general face is a full portrait; only its Command Center is small art
+			card.plainSide = general == NULL && card.portrait == UIStyle::armyPortrait( side );
 			if( general && general->getBioName().isNotEmpty() && general->getBioStrategy().isNotEmpty() )
 			{
 				card.personaWords = TheGameText->fetch( general->getBioName() );
@@ -851,7 +852,13 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 		else
 			words = TheGameText->fetch( "GUI:TechRespawnOff" );
 		addFact( m_facts, TheGameText->fetch( "GUI:TechRespawn" ), words );
-		addFact( m_facts, TheGameText->fetch( "GUI:UnitLimit" ), TheGameText->fetch( game->getUnitLimit() ? "GUI:LoadRuleOn" : "GUI:LoadRuleOff" ) );
+		if( game->getUnitLimit() == UNIT_LIMIT_AUTO )
+			words = TheGameText->fetch( "GUI:UnitLimitAuto" );
+		else if( game->getUnitLimit() > 0 )
+			words.format( TheGameText->fetch( "GUI:UnitLimitFormat" ), game->getUnitLimit() );
+		else
+			words = TheGameText->fetch( "GUI:UnitLimitOff" );
+		addFact( m_facts, TheGameText->fetch( "GUI:UnitLimit" ), words );
 		if( game->getDayNight() )	// only when on, so every other match's list is as long as it was
 			addFact( m_facts, TheGameText->fetch( "GUI:DayNight" ), TheGameText->fetch( "GUI:LoadRuleOn" ) );
 		if( !game->getSupplyRegrow() )	// only when off, the default is the game everybody knows

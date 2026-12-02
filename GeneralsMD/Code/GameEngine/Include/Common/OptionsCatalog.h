@@ -148,9 +148,10 @@ extern Int textureFilteringEntry( Int filter, Int anisotropy );
 /// Bilinear and Trilinear leave the anisotropy as it is, so a picked anisotropic level survives a look at another filter.
 extern void textureFilteringRows( Int entry, Int *filter, Int *anisotropy );
 
-// Smoke is the -smoke switch's thickness offered as original, thick and very thick.  Options.ini
-// stores the level; the thickness each level stands for is in OptionsCatalog.cpp.
-enum { SMOKE_LEVEL_COUNT = 3 };
+// Smoke is the -smoke switch's thickness offered as original, thick and very thick, and Off as level 3
+// (GitHub #278), which the box lists first.  Options.ini stores the level, and a level never moves; the
+// thickness each level stands for is in OptionsCatalog.cpp.
+enum { SMOKE_LEVEL_COUNT = 4, SMOKE_LEVEL_OFF = 3 };
 
 // Classic is the original surface; Modern is the SDL wave and optical surface.
 enum { WATER_STYLE_COUNT = 2 };
@@ -250,7 +251,8 @@ enum { FRAME_RATE_LIMIT_COUNT = 7 };
 extern Int frameRateLimitForLevel( Int level );
 
 /** A catalog combo box's entry for a stored value and back: value minus lo, except FrameRateLimit,
-	 whose box lists the rates fastest first while its levels keep the order they were added in. */
+	 whose box lists the rates fastest first while its levels keep the order they were added in, and
+	 Smoke, whose box lists Off first. */
 extern Int optionEntryForValue( const OptionDef& def, Int value );
 extern Int optionValueForEntry( const OptionDef& def, Int entry );
 

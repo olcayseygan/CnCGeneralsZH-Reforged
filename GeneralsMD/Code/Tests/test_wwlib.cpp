@@ -1978,13 +1978,27 @@ TEST(threadclass_running_flag_reaches_the_worker)
 	CHECK(!w.Is_Running());
 	w.Execute();
 	CHECK(w.Is_Running());
-	ThreadClass::Sleep_Ms(30);
 
-	unsigned start = Clock_Milliseconds_Coarse();
-	w.Stop(3000);
-	CHECK((Clock_Milliseconds_Coarse() - start) < 1000);
-	CHECK(!w.Is_Running());
+	/* Wait for the worker to enter its loop rather than sleeping a fixed 30 ms: under ctest -j 8
+	   load a fresh thread can take longer than 30 ms to reach Internal_Thread_Function (which sets
+	   running = true), so an early Stop() either races that write or sees zero ticks. */
+	const std::chrono::steady_clock::time_point wait_start = std::chrono::steady_clock::now();
+	while (w.Ticks.load(std::memory_order_relaxed) == 0 &&
+	       std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - wait_start).count() < 5000)
+	{
+		ThreadClass::Sleep_Ms(1);
+	}
 	CHECK(w.Ticks > 0);
+
+	/* Give Stop a 5 s ceiling and accept up to 4 s under heavy parallel test load: a worker that
+	   never observes running = false runs out the whole 5 s timeout and leaves Is_Running() true,
+	   so both checks still catch a lost write without flaking on scheduler contention. */
+	const std::chrono::steady_clock::time_point stop_start = std::chrono::steady_clock::now();
+	w.Stop(5000);
+	const long long elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+		std::chrono::steady_clock::now() - stop_start).count();
+	CHECK(elapsed_ms < 4000);
+	CHECK(!w.Is_Running());
 }
 
 TEST(fastcriticalsection_serialises_a_plain_counter)

@@ -1796,11 +1796,25 @@ Bool ScriptConditions::evaluateTeamExitedAreaPartially(Parameter *pTeamParm, Par
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Give multiplayer players 5 seconds after the deciding kill/surrender to type GG in chat
+	* before the Victory/Defeat banner locks input and starts the score-screen countdown. */
+//-------------------------------------------------------------------------------------------------
+static Bool mpEndGameDelayElapsed( void )
+{
+	if (!TheGameLogic || !TheGameLogic->isInMultiplayerGame())
+		return TRUE;
+	const UnsignedInt endFrame = TheVictoryConditions ? TheVictoryConditions->getEndFrame() : 0;
+	if (endFrame == 0)
+		return TRUE;
+	return TheGameLogic->getFrame() >= endFrame + 5 * LOGICFRAMES_PER_SECOND;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** evaluateMultiplayerAlliedVictory */
 //-------------------------------------------------------------------------------------------------
 Bool ScriptConditions::evaluateMultiplayerAlliedVictory(void)
 {
-	return TheVictoryConditions->isLocalAlliedVictory();
+	return TheVictoryConditions->isLocalAlliedVictory() && mpEndGameDelayElapsed();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1808,7 +1822,7 @@ Bool ScriptConditions::evaluateMultiplayerAlliedVictory(void)
 //-------------------------------------------------------------------------------------------------
 Bool ScriptConditions::evaluateMultiplayerAlliedDefeat(void)
 {
-	return TheVictoryConditions->isLocalAlliedDefeat();
+	return TheVictoryConditions->isLocalAlliedDefeat() && mpEndGameDelayElapsed();
 }
 
 //-------------------------------------------------------------------------------------------------

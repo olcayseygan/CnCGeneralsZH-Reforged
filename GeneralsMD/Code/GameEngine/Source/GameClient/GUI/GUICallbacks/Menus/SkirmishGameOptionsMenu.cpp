@@ -139,7 +139,7 @@ static NameKeyType windowMapID = NAMEKEY_INVALID;
 static NameKeyType comboBoxGameSpeedID = NAMEKEY_INVALID;
 static NameKeyType comboBoxSuperweaponsID = NAMEKEY_INVALID;
 static NameKeyType comboBoxStartingCashID = NAMEKEY_INVALID;
-static NameKeyType checkBoxUnitLimitID = NAMEKEY_INVALID;
+static NameKeyType comboBoxUnitLimitID = NAMEKEY_INVALID;
 static NameKeyType checkBoxDayNightID = NAMEKEY_INVALID;
 static NameKeyType checkBoxSupplyRegrowID = NAMEKEY_INVALID;
 static NameKeyType comboBoxIncomeSharingID = NAMEKEY_INVALID;
@@ -318,7 +318,7 @@ static void saveCustomPreset( Int slot )
 	pref.setInt( customKey( slot, "Players" ), TheSkirmishGameInfo->getNumNonObserverPlayers() );
 	pref.setInt( customKey( slot, "StartingCash" ), TheSkirmishGameInfo->getStartingCash().countMoney() );
 	pref.setInt( customKey( slot, "Superweapons" ), TheSkirmishGameInfo->getSuperweaponRestriction() );
-	pref.setInt( customKey( slot, "UnitLimit" ), TheSkirmishGameInfo->getUnitLimit() ? 1 : 0 );
+	pref.setInt( customKey( slot, "UnitLimit" ), TheSkirmishGameInfo->getUnitLimit() );
 	pref.setInt( customKey( slot, "DayNight" ), TheSkirmishGameInfo->getDayNight() ? 1 : 0 );
 	pref.setInt( customKey( slot, "SupplyRegrow" ), TheSkirmishGameInfo->getSupplyRegrow() ? 1 : 0 );
 	pref.setInt( customKey( slot, "IncomeSharing" ), TheSkirmishGameInfo->getIncomeSharing() );
@@ -356,7 +356,7 @@ static Bool loadCustomPreset( Int slot )
 	cash.deposit( (UnsignedInt)pref.getInt( customKey( slot, "StartingCash" ), TheMultiplayerSettings->getDefaultStartingMoney().countMoney() ), FALSE );
 	TheSkirmishGameInfo->setStartingCash( TheMultiplayerSettings->getListedStartingMoney( cash.countMoney() ) );
 	TheSkirmishGameInfo->setSuperweaponRestriction( (UnsignedShort)pref.getInt( customKey( slot, "Superweapons" ), SUPERWEAPONS_ALLOW ) );
-	TheSkirmishGameInfo->setUnitLimit( pref.getInt( customKey( slot, "UnitLimit" ), 0 ) != 0 );
+	TheSkirmishGameInfo->setUnitLimit( pref.getInt( customKey( slot, "UnitLimit" ), 0 ) );
 	TheSkirmishGameInfo->setStartShrouded( FALSE );	// an old preset's slot list may carry SH=1; no room starts black
 	TheSkirmishGameInfo->setDayNight( pref.getInt( customKey( slot, "DayNight" ), 0 ) != 0 );
 	TheSkirmishGameInfo->setSupplyRegrow( pref.getInt( customKey( slot, "SupplyRegrow" ), 1 ) != 0 );
@@ -491,7 +491,7 @@ static GameWindow *windowMap = NULL;
 static GameWindow *textEntryPlayerName = NULL;
 static GameWindow *comboBoxSuperweapons = NULL;
 static GameWindow *comboBoxStartingCash = NULL;
-static GameWindow *checkBoxUnitLimit = NULL;
+static GameWindow *comboBoxUnitLimit = NULL;
 static GameWindow *checkBoxDayNight = NULL;
 static GameWindow *checkBoxSupplyRegrow = NULL;
 static GameWindow *comboBoxIncomeSharing = NULL;
@@ -799,7 +799,7 @@ Bool SkirmishPreferences::write(void)
 
   setStartingCash( TheSkirmishGameInfo->getStartingCash() );
   setSuperweaponRestriction( TheSkirmishGameInfo->getSuperweaponRestriction() );
-  setInt( "UnitLimit", TheSkirmishGameInfo->getUnitLimit() ? 1 : 0 );
+  setInt( "UnitLimit", TheSkirmishGameInfo->getUnitLimit() );
   setInt( "DayNight", TheSkirmishGameInfo->getDayNight() ? 1 : 0 );
   setInt( "SupplyRegrow", TheSkirmishGameInfo->getSupplyRegrow() ? 1 : 0 );
   setInt( "IncomeSharing", TheSkirmishGameInfo->getIncomeSharing() );
@@ -1646,6 +1646,12 @@ static void handleSupplyPileLimitSelection()
     TheSkirmishGameInfo->setSupplyPileLimit( SupplyPileLimitFromComboBox( comboBoxSupplyPileLimit ) );
 }
 
+static void handleUnitLimitSelection()
+{
+  if (comboBoxUnitLimit)
+    TheSkirmishGameInfo->setUnitLimit( UnitLimitFromComboBox( comboBoxUnitLimit ) );
+}
+
 // The seat table ------------------------------------------------------------------------------
 // The layout has sixteen rows (lobbyroom_layout.py) and the room seats MAX_SLOTS. The room look in
 // GUIUtil.cpp orders the seats by team and says which seats its window shows (bindSkirmishSeats);
@@ -1765,7 +1771,7 @@ void InitSkirmishGameGadgets( void )
 	windowMapID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:MapWindow" ) );
   comboBoxSuperweaponsID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:ComboBoxSuperweapons" ) );
   comboBoxStartingCashID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:ComboBoxStartingCash" ) );
-  checkBoxUnitLimitID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:CheckBoxUnitLimit" ) );
+  comboBoxUnitLimitID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:ComboBoxUnitLimit" ) );
   checkBoxDayNightID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:CheckBoxDayNight" ) );
   checkBoxSupplyRegrowID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:CheckBoxSupplyRegrow" ) );
   comboBoxIncomeSharingID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:ComboBoxIncomeSharing" ) );
@@ -1843,10 +1849,10 @@ void InitSkirmishGameGadgets( void )
   DEBUG_ASSERTCRASH(comboBoxStartingCash, ("Could not find the comboBoxStartingCash"));
   PopulateStartingCashComboBox(comboBoxStartingCash, TheSkirmishGameInfo );
   // the fork's own control; a stale Run/Window has a layout without it, and that is survivable
-  checkBoxUnitLimit = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, checkBoxUnitLimitID );
-  DEBUG_ASSERTCRASH(checkBoxUnitLimit, ("Could not find the checkBoxUnitLimit"));
-  if ( checkBoxUnitLimit )
-    UpdateUnitLimitCheckBox( checkBoxUnitLimit, TheSkirmishGameInfo, TRUE );
+  comboBoxUnitLimit = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, comboBoxUnitLimitID );
+  DEBUG_ASSERTCRASH(comboBoxUnitLimit, ("Could not find the comboBoxUnitLimit"));
+  if ( comboBoxUnitLimit )
+    PopulateUnitLimitComboBox( comboBoxUnitLimit, TheSkirmishGameInfo, TRUE );
   // the day and night cycle's box, the same kind; it travels as DN
   checkBoxDayNight = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, checkBoxDayNightID );
   DEBUG_ASSERTCRASH(checkBoxDayNight, ("Could not find the checkBoxDayNight"));
@@ -2071,8 +2077,8 @@ void updateSkirmishGameOptions( void )
 	}
   if ( comboBoxSuperweapons )
     UpdateSuperweaponComboBox( comboBoxSuperweapons, TheSkirmishGameInfo, TRUE );
-  if ( checkBoxUnitLimit )
-    UpdateUnitLimitCheckBox( checkBoxUnitLimit, TheSkirmishGameInfo, TRUE );
+  if ( comboBoxUnitLimit )
+    UpdateUnitLimitComboBox( comboBoxUnitLimit, TheSkirmishGameInfo, TRUE );
   if ( checkBoxDayNight )
     UpdateDayNightCheckBox( checkBoxDayNight, TheSkirmishGameInfo, TRUE );
   if ( checkBoxSupplyRegrow )
@@ -2174,7 +2180,7 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 
   TheSkirmishGameInfo->setStartingCash( prefs.getStartingCash() );
   TheSkirmishGameInfo->setSuperweaponRestriction( prefs.getSuperweaponRestriction() );
-  TheSkirmishGameInfo->setUnitLimit( prefs.getInt( "UnitLimit", 0 ) != 0 );
+  TheSkirmishGameInfo->setUnitLimit( prefs.getInt( "UnitLimit", 0 ) );
   TheSkirmishGameInfo->setStartShrouded( FALSE );	// the saved slot list may carry an old SH=1
   TheSkirmishGameInfo->setDayNight( prefs.getInt( "DayNight", 0 ) != 0 );
   TheSkirmishGameInfo->setSupplyRegrow( prefs.getInt( "SupplyRegrow", 1 ) != 0 );
@@ -2483,6 +2489,10 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
         {
           handleSupplyPileLimitSelection();
         }
+        else if ( controlID == comboBoxUnitLimitID )
+        {
+          handleUnitLimitSelection();
+        }
         else if ( HandleAIPersonaSelection( TheSkirmishGameInfo, comboBoxAIPersona, comboBoxAIPersonaID, (NameKeyType)controlID ) )
         {
           // the slot has it; Skirmish.ini keeps it with the rest of the slot list
@@ -2526,11 +2536,6 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 ///				static NameKeyType buttonResetFPSID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:ButtonResetFPS" ) );
 				if(buttonPushed)
 					break;
-				if ( controlID == checkBoxUnitLimitID )
-				{
-					TheSkirmishGameInfo->setUnitLimit( GadgetCheckBoxIsChecked( control ) );
-					break;
-				}
 				if ( controlID == checkBoxDayNightID )
 				{
 					TheSkirmishGameInfo->setDayNight( GadgetCheckBoxIsChecked( control ) );

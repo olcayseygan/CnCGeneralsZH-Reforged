@@ -217,8 +217,6 @@ void SkirmishMapSelectMenuInit( WindowLayout *layout, void *userData )
 	MapPickerInit( "SkirmishMapSelectMenu.wnd", parent, mapList, winMapPreview, TheSkirmishGameInfo, crowdMinPlayers(), TRUE );
 	if( mapList )
 	{
-		if (TheMapCache)
-			TheMapCache->updateCache();
 		if (usesSystemMapDir)
 		{
 			populateMapListbox( mapList, TRUE, TRUE, TheSkirmishGameInfo->getMap(), crowdMinPlayers() );
@@ -299,6 +297,11 @@ WindowMsgHandledType SkirmishMapSelectMenuInput( GameWindow *window, UnsignedInt
 					return MSG_HANDLED;
 
 				}  // end escape
+
+				default:
+					if( MapPickerHandleKey( key, state ) )
+						return MSG_HANDLED;
+					break;
 
 			}  // end switch( key )
 

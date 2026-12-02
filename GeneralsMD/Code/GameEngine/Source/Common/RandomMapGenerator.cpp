@@ -849,9 +849,12 @@ static const RMGStyle theStyles[] =
 };
 static const Int RMG_STYLE_COUNT = sizeof(theStyles) / sizeof(theStyles[0]);
 
-/** The Direct Strike map (RMGLayout::buildLane) is a style past the table: "-randommap <seed> lane", named
-	"RMG_v<version>_<seed>_6p_332c_lane". Its ground has no size or player count of its own, so
-	clampSettings pins both; the seed picks only its look. */
+/** The Direct Strike map (RMGLayout::buildLane) is a style past the table: "-randommap <seed> [players] lane",
+	named "RMG_v<version>_<seed>_<players>p_642c_lane". It lays a build plot for each of the first <players>
+	starts, two to six, and none for the rest (the owner's order of 2026-11-30: a 1v1 shows one plot a side).
+	Its ground has no size of its own, so clampSettings pins that; the seed picks only its look. A room whose
+	seated starts leave a gap (team A's seat 1 and team B's seats 1 and 2 are starts 1, 2 and 4) takes one of
+	the seat styles after the symmetric ones below. */
 static const Int RMG_STYLE_LANE = RMG_STYLE_COUNT + 1;
 
 /** The Apocalypse map (RMGLayout::buildApocalypse), a second style past the table: "-randommap <seed>
@@ -871,10 +874,52 @@ static const Int RMG_STYLE_AOD = RMG_STYLE_COUNT + 3;
 #define RMG_SYM_PER_TEAM_MOST	4
 static const Int RMG_STYLE_SYM_FIRST = RMG_STYLE_COUNT + 4;
 static const Int RMG_STYLE_SYM_LAST = RMG_STYLE_SYM_FIRST + RMG_SYM_TEAMS_MOST - RMG_SYM_TEAMS_LEAST;
-static const Int RMG_STYLE_LAST = RMG_STYLE_SYM_LAST;
+
+/** The Direct Strike map for the seats a room has taken, one style for each set of starts: bit n is start
+	n + 1, team A's seats on the even bits and team B's on the odd (start 1 is A's seat 1, start 2 B's seat
+	1, start 3 A's seat 2). Named "lane" with each team's seats after its letter, "lanea1b12" for A's seat 1
+	against B's seats 1 and 2. A set with no gap below its last start is plain "lane" for that many players,
+	so clampSettings takes it there, and a team with no seat gets its seat 1, so the map always has both
+	ends' first starts. */
+#define RMG_LANE_SEATS			6
+#define RMG_LANE_TEAM_SEATS		3
+static const UnsignedInt RMG_LANE_TEAM_A_SEATS = 0x15;		///< starts 1, 3, 5
+static const UnsignedInt RMG_LANE_TEAM_B_SEATS = 0x2A;		///< starts 2, 4, 6
+static const UnsignedInt RMG_LANE_ALL_SEATS = ( 1u << RMG_LANE_SEATS ) - 1;
+static const Int RMG_STYLE_LANE_SEATS_FIRST = RMG_STYLE_SYM_LAST + 1;
+static const Int RMG_STYLE_LANE_SEATS_LAST = RMG_STYLE_LANE_SEATS_FIRST + (Int)RMG_LANE_ALL_SEATS;
+static const Int RMG_STYLE_LAST = RMG_STYLE_LANE_SEATS_LAST;
 
 static Bool rmgIsSymmetric( Int style ) { return style >= RMG_STYLE_SYM_FIRST && style <= RMG_STYLE_SYM_LAST; }
 static Int rmgSymTeams( Int style ) { return style - RMG_STYLE_SYM_FIRST + RMG_SYM_TEAMS_LEAST; }
+static Bool rmgIsLane( Int style ) { return style == RMG_STYLE_LANE || ( style >= RMG_STYLE_LANE_SEATS_FIRST && style <= RMG_STYLE_LANE_SEATS_LAST ); }
+
+/// "lanea1b12": the seat style's name, each team's seats after its letter
+static const char *rmgLaneSeatsName( UnsignedInt seats )
+{
+	struct Table
+	{
+		char m_names[RMG_LANE_ALL_SEATS + 1][16];
+		Table()
+		{
+			for( UnsignedInt set = 0; set <= RMG_LANE_ALL_SEATS; set++ )
+			{
+				char *out = m_names[set];
+				*out++ = 'l'; *out++ = 'a'; *out++ = 'n'; *out++ = 'e';
+				for( Int team = 0; team < 2; team++ )
+				{
+					*out++ = (char)( 'a' + team );
+					for( Int seat = 0; seat < RMG_LANE_TEAM_SEATS; seat++ )
+						if( set & ( 1u << ( 2 * seat + team ) ) )
+							*out++ = (char)( '1' + seat );
+				}
+				*out = 0;
+			}
+		}
+	};
+	static const Table table;	// built once, thread-safe as a function's static
+	return table.m_names[seats & RMG_LANE_ALL_SEATS];
+}
 
 static const char *rmgStyleName( Int style )
 {
@@ -882,6 +927,8 @@ static const char *rmgStyleName( Int style )
 		{ "sym2", "sym3", "sym4", "sym5", "sym6", "sym7", "sym8" };
 	if( rmgIsSymmetric( style ) )
 		return theSymNames[style - RMG_STYLE_SYM_FIRST];
+	if( style >= RMG_STYLE_LANE_SEATS_FIRST && style <= RMG_STYLE_LANE_SEATS_LAST )
+		return rmgLaneSeatsName( (UnsignedInt)( style - RMG_STYLE_LANE_SEATS_FIRST ) );
 	if( style == RMG_STYLE_LANE )
 		return "lane";
 	if( style == RMG_STYLE_APOCALYPSE )
@@ -7229,7 +7276,7 @@ void RMGLayout::buildBlends( void )
 		Apocalypse wilds painted 37 000 such cells of sand and dirt on a 32-seat map. Every builder
 		comes through here; the Direct Strike map's fourth class is a second bank ground, not rock, and a
 		template map's skeleton is painted over by the shipped map's own grounds. */
-	if( m_settings.m_style != RMG_STYLE_LANE && !m_skeleton )
+	if( !rmgIsLane( m_settings.m_style ) && !m_skeleton )
 	{
 		for( Int y = 0; y + 1 < m_height; y++ )
 			for( Int x = 0; x + 1 < m_width; x++ )
@@ -9956,8 +10003,18 @@ void RMGLayout::clearLockedGround( void )
 
 	An owner string of that shape gives the object to whoever holds the first of those starts that is
 	taken, or to the neutral player when none is (teamForStartOwner, GameLogic.cpp). The fortress is
-	LaneWarFortress and a tower LaneWarWatchTower (FixesReforged.ini). */
-#define RMG_LANE_SEATS			6
+	LaneWarFortress and a tower LaneWarWatchTower (FixesReforged.ini).
+
+	The map is made for the seats the match has (the owner's order of 2026-11-30), not always for six: a
+	plot, its area and its start stand only for a seat someone sits in (rmgLaneSeatsOf), so a 1v1 has one
+	plot an end and a 2v1 two at the west end and one at the east. A column of fewer than three is centred
+	on the lane's axis, the plots in the order the full column has them (seat 2 below seat 1, seat 3
+	above), a pitch apart. The island's core is drawn round the taller of the two columns, so a small match
+	stands on a narrower island in the same sea, and no tree or derrick strip is kept clear for a plot that
+	is not there. A start below the last seated one with no seat of its own (start 3 when A has one seat and
+	B two) is a bare waypoint at its team's spawn anchor, so the starts run 1 to n without a gap as the map
+	cache counts them; nobody stands on it. The lane, the fortresses, the towers, the spawns and the middle
+	are the same for every seat count: they stand on the axis and the lane's length is the match's. */
 #define RMG_LANE_LENGTH			360		///< cells from one end of the lane to the other
 #define RMG_LANE_WIDTH			45		///< and across it
 #define RMG_LANE_FORTRESS_AT	0.70f	///< a fortress's distance from the middle, a share of half the lane, on the middle line
@@ -10011,7 +10068,9 @@ struct RMGLaneShape
 	Int m_playX, m_playY;				///< playable cells, 16:9
 	Int m_laneX0, m_laneX1, m_laneY0, m_laneY1;	///< the lane's corner vertices
 	Int m_plotX0[2];					///< the west vertex of team A's plots and of team B's
-	Int m_plotY0[3];					///< the low y vertex of seat 1's, 2's and 3's
+	Bool m_plot[2][RMG_LANE_TEAM_SEATS];	///< each team's seats that have a plot
+	Int m_plotY0[2][RMG_LANE_TEAM_SEATS];	///< the low y vertex of each seat's plot
+	Int m_columnY0[2], m_columnY1[2];	///< the low and high y vertex of each team's column of plots
 	Real m_middleX, m_middleY;			///< the lane's middle
 	Real m_half;						///< half its length
 	Real m_fortressX[2];				///< team A's fortress and team B's, on the middle line
@@ -10019,7 +10078,16 @@ struct RMGLaneShape
 	Real m_spawnX[2];					///< each team's spawn anchor, on the middle line behind its fortress
 };
 
-static RMGLaneShape rmgLaneShape( void )
+/// The starts a clamped lane map lays plots for, bit n for start n + 1: the first m_numPlayers on plain "lane", the style's own set on a seat style.
+static UnsignedInt rmgLaneSeatsOf( const RandomMapSettings& settings )
+{
+	if( settings.m_style >= RMG_STYLE_LANE_SEATS_FIRST && settings.m_style <= RMG_STYLE_LANE_SEATS_LAST )
+		return (UnsignedInt)( settings.m_style - RMG_STYLE_LANE_SEATS_FIRST );
+	const Int players = std::max( 2, std::min( settings.m_numPlayers, (Int)RMG_LANE_SEATS ) );
+	return ( 1u << players ) - 1;
+}
+
+static RMGLaneShape rmgLaneShape( UnsignedInt seats )
 {
 	RMGLaneShape s;
 	s.m_half = 0.5f * (Real)RMG_LANE_LENGTH;
@@ -10031,9 +10099,30 @@ static RMGLaneShape rmgLaneShape( void )
 	s.m_laneY1 = s.m_laneY0 + RMG_LANE_WIDTH;
 	s.m_plotX0[0] = RMG_LANE_SEA_END;
 	s.m_plotX0[1] = s.m_laneX1 + RMG_LANE_PLOT_GAP;
-	s.m_plotY0[0] = s.m_laneY0 + ( RMG_LANE_WIDTH - RMG_LANE_PLOT_ACROSS ) / 2;
-	s.m_plotY0[1] = s.m_plotY0[0] - RMG_LANE_PLOT_PITCH;
-	s.m_plotY0[2] = s.m_plotY0[0] + RMG_LANE_PLOT_PITCH;
+	/* Each team's column centred on the axis, its plots in the full column's order from low y up (seat 2,
+		seat 1, seat 3), a pitch apart: three stand where they always have, one on the axis, two half a
+		pitch either side of it. */
+	const Int axisY0 = s.m_laneY0 + ( RMG_LANE_WIDTH - RMG_LANE_PLOT_ACROSS ) / 2;
+	static const Int theUpward[RMG_LANE_TEAM_SEATS] = { 1, 0, 2 };
+	for( Int team = 0; team < 2; team++ )
+	{
+		Int count = 0;
+		for( Int seat = 0; seat < RMG_LANE_TEAM_SEATS; seat++ )
+		{
+			s.m_plot[team][seat] = ( seats & ( 1u << ( 2 * seat + team ) ) ) != 0;
+			s.m_plotY0[team][seat] = axisY0;
+			count += s.m_plot[team][seat] ? 1 : 0;
+		}
+		Int lowY0 = axisY0 - ( count - 1 ) * RMG_LANE_PLOT_PITCH / 2, placed = 0;
+		for( Int k = 0; k < RMG_LANE_TEAM_SEATS; k++ )
+		{
+			const Int seat = theUpward[k];
+			if( s.m_plot[team][seat] )
+				s.m_plotY0[team][seat] = lowY0 + RMG_LANE_PLOT_PITCH * placed++;
+		}
+		s.m_columnY0[team] = count > 0 ? lowY0 : axisY0;
+		s.m_columnY1[team] = ( count > 0 ? lowY0 + RMG_LANE_PLOT_PITCH * ( count - 1 ) : axisY0 ) + RMG_LANE_PLOT_ACROSS;
+	}
 	s.m_middleX = 0.5f * (Real)( s.m_laneX0 + s.m_laneX1 );
 	s.m_middleY = 0.5f * (Real)( s.m_laneY0 + s.m_laneY1 );
 	for( Int team = 0; team < 2; team++ )
@@ -10177,7 +10266,8 @@ void RMGLayout::buildLane( void )
 	const RMGLaneGround& ground = theLaneGrounds[theme];
 	seedPermutation( m_settings.m_seed, m_perm );
 	m_sites.clear();
-	const RMGLaneShape shape = rmgLaneShape();
+	const UnsignedInt seats = rmgLaneSeatsOf( m_settings );
+	const RMGLaneShape shape = rmgLaneShape( seats );
 	m_width = shape.m_playX + 2 * RMG_BORDER_CELLS;
 	m_height = shape.m_playY + 2 * RMG_BORDER_CELLS;
 	m_waterHeight = (Real)RMG_LANE_WATER;
@@ -10192,27 +10282,26 @@ void RMGLayout::buildLane( void )
 	m_inLake.assign( cells, 1 );
 
 	/* A vertex is play (the lane or a plot) or bank, and a bank vertex knows how many cells it stands
-		off the nearest vertex in play (Chebyshev, capped). Area 0 is the lane, 1 to 6 the plots of
-		starts 1 to 6. */
+		off the nearest vertex in play (Chebyshev, capped). Area 0 is the lane, the rest the plots of the
+		seated starts in start order. */
 	enum { LANE_BANK = 0, LANE_FLOOR, LANE_PLOT };
-	const Int areas = RMG_LANE_SEATS + 1, offCap = 64;
+	const Int offCap = 64;
+	Int areas = 1;
 	Int areaX0[RMG_LANE_SEATS + 1], areaY0[RMG_LANE_SEATS + 1], areaX1[RMG_LANE_SEATS + 1], areaY1[RMG_LANE_SEATS + 1];
-	for( Int area = 0; area < areas; area++ )
+	areaX0[0] = shape.m_laneX0;
+	areaY0[0] = shape.m_laneY0;
+	areaX1[0] = shape.m_laneX1;
+	areaY1[0] = shape.m_laneY1;
+	for( Int start = 0; start < RMG_LANE_SEATS; start++ )
 	{
-		if( area == 0 )
-		{
-			areaX0[area] = shape.m_laneX0;
-			areaY0[area] = shape.m_laneY0;
-			areaX1[area] = shape.m_laneX1;
-			areaY1[area] = shape.m_laneY1;
-		}
-		else
-		{
-			areaX0[area] = shape.m_plotX0[( area - 1 ) & 1];
-			areaY0[area] = shape.m_plotY0[( area - 1 ) >> 1];
-			areaX1[area] = areaX0[area] + RMG_LANE_PLOT_ALONG;
-			areaY1[area] = areaY0[area] + RMG_LANE_PLOT_ACROSS;
-		}
+		const Int team = start & 1, seat = start >> 1;
+		if( !shape.m_plot[team][seat] )
+			continue;
+		areaX0[areas] = shape.m_plotX0[team];
+		areaY0[areas] = shape.m_plotY0[team][seat];
+		areaX1[areas] = areaX0[areas] + RMG_LANE_PLOT_ALONG;
+		areaY1[areas] = areaY0[areas] + RMG_LANE_PLOT_ACROSS;
+		areas++;
 	}
 	std::vector<char> kind( cells, LANE_BANK );
 	std::vector<Int> offPlay( cells, offCap );
@@ -10255,11 +10344,13 @@ void RMGLayout::buildLane( void )
 		continuous everywhere a beach or a hill reads it, so the waterline is a smooth curve with no
 		staircase on the diagonals. Every noise is read off the lattice, whose zero lines once left the
 		first map's hills flat along its low x and low y edges. */
-	const Real bendX = RMG_LANE_END_ROUND, bendY = RMG_LANE_CORE_ROUND;
 	const Real columnX = shape.m_middleX - (Real)shape.m_plotX0[0];
-	const Real columnY = std::max( shape.m_middleY - (Real)shape.m_plotY0[1],
-		(Real)( shape.m_plotY0[2] + RMG_LANE_PLOT_ACROSS ) - shape.m_middleY );
-	const Real coreY = columnY + RMG_LANE_CORE_SIDE, innerY = coreY - bendY;
+	Real columnY = 0.0f;
+	for( Int team = 0; team < 2; team++ )
+		columnY = std::max( columnY, std::max( shape.m_middleY - (Real)shape.m_columnY0[team], (Real)shape.m_columnY1[team] - shape.m_middleY ) );
+	const Real coreY = columnY + RMG_LANE_CORE_SIDE;
+	// a column of one or two is lower than the rounding: the end is then a half ellipse as tall as the core
+	const Real bendX = RMG_LANE_END_ROUND, bendY = std::min( (Real)RMG_LANE_CORE_ROUND, coreY ), innerY = coreY - bendY;
 	const Real cornerV = ( columnY - innerY ) / bendY;
 	const Real innerX = columnX - bendX * sqrtf( 1.0f - cornerV * cornerV );	// the column's corner on the ellipse
 	const Real besideLaneCut = coreY - 0.5f * (Real)RMG_LANE_WIDTH;		// the core's edge to the lane's, beside it
@@ -10465,9 +10556,10 @@ void RMGLayout::buildLane( void )
 			const Real cellX = (Real)( x - RMG_BORDER_CELLS ) + 0.5f, cellY = (Real)( y - RMG_BORDER_CELLS ) + 0.5f;
 			// the strip behind each plot column where the client stands the income derricks
 			const Real columnBackA = (Real)shape.m_plotX0[0], columnBackB = (Real)( shape.m_plotX0[1] + RMG_LANE_PLOT_ALONG );
-			if( cellY > (Real)shape.m_plotY0[1] && cellY < (Real)( shape.m_plotY0[2] + RMG_LANE_PLOT_ACROSS )
-					&& ( ( cellX < columnBackA && cellX > columnBackA - RMG_LANE_DERRICK_CLEAR )
-						|| ( cellX > columnBackB && cellX < columnBackB + RMG_LANE_DERRICK_CLEAR ) ) )
+			if( ( cellY > (Real)shape.m_columnY0[0] && cellY < (Real)shape.m_columnY1[0] && cellX < columnBackA
+						&& cellX > columnBackA - RMG_LANE_DERRICK_CLEAR )
+					|| ( cellY > (Real)shape.m_columnY0[1] && cellY < (Real)shape.m_columnY1[1] && cellX > columnBackB
+						&& cellX < columnBackB + RMG_LANE_DERRICK_CLEAR ) )
 				continue;
 			const Bool longSide = cellX > (Real)shape.m_laneX0 && cellX < (Real)shape.m_laneX1;
 			const Real patch = fractalNoise( m_perm, (Real)x * 0.05f + 7.1f, (Real)y * 0.05f + 3.9f, 3 ) + ( longSide ? 0.1f : -0.15f );
@@ -10506,15 +10598,26 @@ void RMGLayout::buildLane( void )
 		m_objects.back().m_owner = owner;
 	};
 
+	// the starts run 1 to the last seated one without a gap; one with no seat is a bare waypoint at its spawn
 	AsciiString name, label;
-	for( Int start = 0; start < RMG_LANE_SEATS; start++ )
+	Int starts = RMG_LANE_SEATS;
+	while( starts > 2 && !( seats & ( 1u << ( starts - 1 ) ) ) )
+		starts--;
+	for( Int start = 0; start < starts; start++ )
 	{
 		const Int team = start & 1, seat = start >> 1;
-		const Real x0 = (Real)shape.m_plotX0[team], y0 = (Real)shape.m_plotY0[seat];
+		name.format( "Player_%d_Start", start + 1 );
+		if( !shape.m_plot[team][seat] )
+		{
+			const RMGPoint spawn = { shape.m_spawnX[team], shape.m_middleY };
+			m_starts.push_back( spawn );
+			addWaypoint( name, AsciiString::TheEmptyString, spawn.m_cellX, spawn.m_cellY );
+			continue;
+		}
+		const Real x0 = (Real)shape.m_plotX0[team], y0 = (Real)shape.m_plotY0[team][seat];
 		const Real x1 = x0 + RMG_LANE_PLOT_ALONG, y1 = y0 + RMG_LANE_PLOT_ACROSS;
 		RMGPoint centre = { 0.5f * ( x0 + x1 ), 0.5f * ( y0 + y1 ) };
 		m_starts.push_back( centre );
-		name.format( "Player_%d_Start", start + 1 );
 		addWaypoint( name, AsciiString::TheEmptyString, centre.m_cellX, centre.m_cellY );
 
 		RMGArea area;
@@ -13132,7 +13235,7 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 	m_roadCarved.clear();
 	m_carveKeep = NULL;
 
-	if( m_settings.m_style == RMG_STYLE_LANE )
+	if( rmgIsLane( m_settings.m_style ) )
 	{
 		buildLane();
 		restoreFPMode( callersFPMode );
@@ -13792,11 +13895,22 @@ void RandomMapGenerator::clampSettings( RandomMapSettings& settings )
 		return;
 	}
 
-	// one ground whatever the size or seat count asked for; the seed picks its look
-	if( settings.m_style == RMG_STYLE_LANE )
+	/* one ground whatever the size asked for, the seed picking its look, and a plot for every seat taken: each
+		team at least its seat 1, the starts counted to the last seat taken, and a set with no gap the plain
+		style for that many players, so one map has one name */
+	if( rmgIsLane( settings.m_style ) )
 	{
-		settings.m_numPlayers = RMG_LANE_SEATS;
-		settings.m_playableCells = rmgLaneShape().m_playX;
+		UnsignedInt seats = rmgLaneSeatsOf( settings );
+		if( ( seats & RMG_LANE_TEAM_A_SEATS ) == 0 )
+			seats |= 1u;
+		if( ( seats & RMG_LANE_TEAM_B_SEATS ) == 0 )
+			seats |= 2u;
+		Int starts = RMG_LANE_SEATS;
+		while( !( seats & ( 1u << ( starts - 1 ) ) ) )
+			starts--;
+		settings.m_numPlayers = starts;
+		settings.m_style = seats == ( 1u << starts ) - 1 ? RMG_STYLE_LANE : RMG_STYLE_LANE_SEATS_FIRST + (Int)seats;
+		settings.m_playableCells = rmgLaneShape( seats ).m_playX;
 		settings.m_template.clear();
 		settings.m_templateCRC = 0;
 		return;
@@ -14529,7 +14643,7 @@ static Bool settingsFromGeneratedPath( const AsciiString& path, RandomMapSetting
 Bool LaneGridColours( const AsciiString& mapPath, UnsignedInt *lineARGB, UnsignedInt *edgeARGB )
 {
 	RandomMapSettings settings;
-	if( !settingsFromGeneratedPath( mapPath, settings ) || settings.m_style != RMG_STYLE_LANE )
+	if( !settingsFromGeneratedPath( mapPath, settings ) || !rmgIsLane( settings.m_style ) )
 		return FALSE;
 	const RMGLaneGround& ground = theLaneGrounds[rmgLaneTwilight( settings.m_seed ) ? RMG_BIOME_COUNT : rmgBiomeFor( settings.m_seed )];
 	const UnsignedInt rgb = ( (UnsignedInt)ground.m_gridColour[0] << 16 ) | ( (UnsignedInt)ground.m_gridColour[1] << 8 )
@@ -14734,10 +14848,10 @@ static const char *rulesFor( const AsciiString& path, Int *sizeOut )
 
 	RandomMapSettings settings;
 	if( !settingsFromGeneratedPath( folder, settings )
-			|| ( settings.m_style != 0 && settings.m_style != RMG_STYLE_LANE && settings.m_style != RMG_STYLE_APOCALYPSE
+			|| ( settings.m_style != 0 && !rmgIsLane( settings.m_style ) && settings.m_style != RMG_STYLE_APOCALYPSE
 				&& settings.m_style != RMG_STYLE_AOD && !rmgIsSymmetric( settings.m_style ) ) )
 		return NULL;
-	if( settings.m_style == RMG_STYLE_LANE && rmgLaneTwilight( settings.m_seed ) )
+	if( rmgIsLane( settings.m_style ) && rmgLaneTwilight( settings.m_seed ) )
 		return NULL;
 	if( !settings.m_template.isEmpty() )
 	{
@@ -14872,6 +14986,30 @@ Bool restageRandomMap( const AsciiString& path, Int numPlayers, AsciiString& map
 		settings.m_style = RMG_STYLE_SYM_FIRST + newTeams - RMG_SYM_TEAMS_LEAST;
 	settings.m_numPlayers = numPlayers;
 	return stageRandomMap( settings, mapPathOut );
+}
+
+Bool stageLaneMap( Int seed, UnsignedInt seats, AsciiString& mapPathOut )
+{
+	RandomMapSettings settings;
+	settings.m_seed = seed;
+	settings.m_style = RMG_STYLE_LANE_SEATS_FIRST + (Int)( seats & RMG_LANE_ALL_SEATS );
+	return stageRandomMap( settings, mapPathOut );
+}
+
+Bool restageLaneMap( const AsciiString& path, UnsignedInt seats, AsciiString& mapPathOut )
+{
+	RandomMapSettings settings;
+	if( !settingsFromGeneratedPath( path, settings ) || !rmgIsLane( settings.m_style ) )
+		return FALSE;
+	return stageLaneMap( settings.m_seed, seats, mapPathOut );
+}
+
+UnsignedInt generatedLaneSeats( const AsciiString& path )
+{
+	RandomMapSettings settings;
+	if( !settingsFromGeneratedPath( path, settings ) || !rmgIsLane( settings.m_style ) )
+		return 0;
+	return rmgLaneSeatsOf( settings );
 }
 
 Int generatedMapTeams( const AsciiString& path )

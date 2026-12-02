@@ -260,6 +260,10 @@ public:
 	/// one of the waves' units: the waves' player's, on an AOD map.  Object::scoreTheKill pays its killers experience
 	/// though the waves' player is not a playable side
 	Bool isWaveUnit( const Object *obj ) const;
+	/// Two of the waves' walkers, never a shot: they pass through each other (the owner, 2026-11-30).  No contact between
+	/// them (PartitionContactList), neither's cells block the other's route or goal (Pathfinder), neither steps aside
+	/// for the other (AIUpdateInterface::privateMoveAwayFromUnit); against anything else both collide as ever
+	Bool passesThrough( const Object *a, const Object *b ) const { return m_active && isWaveWalker( a ) && isWaveWalker( b ); }
 	/// A hit on a wave unit after its own armour, cut by its wave's resistances (ActiveBody::attemptDamage); `missile`: the
 	/// blast of a missile going off, which the rocket resistance takes as missile damage
 	Real resistDamage( const Object *obj, DamageType type, Bool missile, Real amount ) const;
@@ -291,6 +295,7 @@ protected:
 
 private:
 	void xferAs( Xfer *xfer, UnsignedByte currentVersion );		///< xfer, written as that XferVersion
+	Bool isWaveWalker( const Object *obj ) const;		///< a wave unit that is no projectile (passesThrough)
 	enum { OVER_NOT = 0, OVER_WON, OVER_LOST };		///< OVER_WON: a save from before the waves were endless, or a reference run stopped
 	enum { OLD_WAVE_SLOTS = 21 };			///< waves 0..20, the fixed books a save before version 6 carries
 	/// one wave's book, kept for every wave started (version 6; a fixed 21 before)
@@ -344,6 +349,8 @@ private:
 	mutable Int m_resistLogged;					///< cut hits logged this wave (HEADLESS AOD RESIST), for the log alone
 	Int m_shotsLogged;									///< wave units' shots on the move logged this wave (HEADLESS AOD SHOT), for the log alone
 	Int m_standingShotsLogged;					///< and shots off the walk
+	Int m_sentOn;												///< wave units the watchdog sent on down their lane, this match (HEADLESS AOD WAVES), for the log alone
+	Int m_takenOff;											///< and the ones it took off stuck
 	Real m_noBuildRadius;								///< the no-build zones' radius round every entry (Aod_noBuildRadius)
 
 	// saved

@@ -36,6 +36,7 @@
 #include <d3d11.h>
 #include <windows.h>
 #include <string.h>
+#include <vector>
 
 static const unsigned TEXTURE_SIZE = 8;
 static const unsigned ONE_LEVEL = 1;
@@ -480,5 +481,50 @@ TEST(dx11texture_sixteen_bit_formats_widen_as_the_divide_did)
 		}
 
 		texture->Release();
+	}
+}
+
+// Report 3866: an Intel UHD 730 locked the 1024x512 X8R8G8B8 movie texture at a pitch of 16.  The
+// copy has to refuse that lock and touch nothing, and still read a padded pitch row by row.  The
+// source is exactly sixteen bytes a row of rows, so a read past it lands in the guard bytes.
+TEST(dx11texture_a_lock_shorter_than_its_row_is_refused_untouched)
+{
+	const unsigned WIDTH = 1024, HEIGHT = 4, BOGUS_PITCH = 16;
+	std::vector<unsigned char> source(BOGUS_PITCH * HEIGHT, 0x11);
+	std::vector<unsigned char> destination(WIDTH * 4 * HEIGHT, 0xcd);
+	const std::vector<unsigned char> untouched = destination;
+
+	CHECK(!DX11Texture_Copy_Locked_Rows(&destination[0], WIDTH * 4, &source[0], BOGUS_PITCH,
+		WIDTH, HEIGHT, D3DFMT_X8R8G8B8));
+	CHECK(!DX11Texture_Copy_Locked_Rows(&destination[0], WIDTH * 4, &source[0], BOGUS_PITCH,
+		WIDTH, HEIGHT, D3DFMT_R5G6B5));
+	CHECK(!DX11Texture_Copy_Locked_Rows(&destination[0], WIDTH * 4, &source[0], 0,
+		WIDTH, HEIGHT, D3DFMT_A8R8G8B8));
+	CHECK(!DX11Texture_Copy_Locked_Rows(&destination[0], WIDTH * 4, &source[0], -4096,
+		WIDTH, HEIGHT, D3DFMT_A8R8G8B8));
+	// A destination too narrow for the row is refused the same way.
+	CHECK(!DX11Texture_Copy_Locked_Rows(&destination[0], BOGUS_PITCH, &source[0], WIDTH * 4,
+		WIDTH, HEIGHT, D3DFMT_X8R8G8B8));
+	CHECK(destination == untouched);
+}
+
+TEST(dx11texture_a_padded_lock_copies_row_by_row_and_opaque)
+{
+	const unsigned WIDTH = 3, HEIGHT = 2, PADDED_PITCH = WIDTH * 4 + 4;
+	unsigned char source[PADDED_PITCH * HEIGHT];
+	for (unsigned index = 0; index < sizeof(source); ++index) {
+		source[index] = (unsigned char)index;
+	}
+	unsigned char destination[WIDTH * 4 * HEIGHT];
+	memset(destination, 0, sizeof(destination));
+
+	CHECK(DX11Texture_Copy_Locked_Rows(destination, WIDTH * 4, source, PADDED_PITCH, WIDTH, HEIGHT,
+		D3DFMT_X8R8G8B8));
+	for (unsigned row = 0; row < HEIGHT; ++row) {
+		for (unsigned column = 0; column < WIDTH; ++column) {
+			const unsigned char * in = source + row * PADDED_PITCH + column * 4;
+			const unsigned char expected[4] = { in[0], in[1], in[2], 0xff };
+			CHECK_MEM(destination + (row * WIDTH + column) * 4, expected, 4);
+		}
 	}
 }

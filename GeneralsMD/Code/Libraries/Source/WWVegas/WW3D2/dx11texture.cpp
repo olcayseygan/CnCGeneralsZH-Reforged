@@ -200,11 +200,66 @@ static void expand_sixteen_bit(unsigned char * destination, unsigned destination
 	}
 }
 
+// What one row of a plain format holds, or nought for a format whose pitch counts something else:
+// the block compressed ones count rows of four by four blocks.
+static unsigned plain_row_bytes(D3DFORMAT format, unsigned width)
+{
+	switch (format) {
+	case D3DFMT_A8R8G8B8:
+	case D3DFMT_X8R8G8B8:
+		return width * 4;
+	case D3DFMT_A1R5G5B5:
+	case D3DFMT_R5G6B5:
+	case D3DFMT_A4R4G4B4:
+		return width * 2;
+	case D3DFMT_A8:
+	case D3DFMT_L8:
+		return width;
+	default:
+		return 0;
+	}
+}
+
+// A pitch is the driver's answer and not always a true one: report 3866's Intel UHD 730 locked a
+// 1024 wide X8R8G8B8 level at 16.  Read at a pitch shorter than the row, every row runs into the
+// next and the last one runs off the end of what was locked.
+static bool pitch_holds(D3DFORMAT format, unsigned width, int pitch)
+{
+	const unsigned row = plain_row_bytes(format, width);
+	return pitch > 0 && (row == 0 || (unsigned)pitch >= row);
+}
+
+bool DX11Texture_Copy_Locked_Rows(unsigned char * destination, unsigned destination_pitch,
+	const unsigned char * source, int source_pitch, unsigned width, unsigned height,
+	unsigned format)
+{
+	const D3DFORMAT d3d_format = (D3DFORMAT)format;
+	const unsigned row = plain_row_bytes(d3d_format, width);
+	const bool widened = is_sixteen_bit_colour(d3d_format) || d3d_format == D3DFMT_X8R8G8B8;
+	if (row == 0 || !pitch_holds(d3d_format, width, source_pitch)
+		|| destination_pitch < (widened ? width * 4 : row)) {
+		return false;
+	}
+
+	if (is_sixteen_bit_colour(d3d_format)) {
+		expand_sixteen_bit(destination, destination_pitch, source, source_pitch, width, height,
+			d3d_format);
+	}
+	else if (d3d_format == D3DFMT_X8R8G8B8) {
+		copy_rows_opaque(destination, destination_pitch, source, source_pitch, width, height);
+	}
+	else {
+		for (unsigned line = 0; line < height; ++line) {
+			memcpy(destination + line * destination_pitch, source + line * source_pitch, row);
+		}
+	}
+	return true;
+}
+
 static bool upload_levels(ID3D11DeviceContext * context, ID3D11Texture2D * destination,
 	IDirect3DTexture9 * source, D3DFORMAT format, unsigned level_count)
 {
-	const bool force_opaque = (format == D3DFMT_X8R8G8B8);
-	const bool expand = is_sixteen_bit_colour(format);
+	const bool widen = format == D3DFMT_X8R8G8B8 || is_sixteen_bit_colour(format);
 
 	for (unsigned level = 0; level < level_count; ++level) {
 		D3DSURFACE_DESC level_description;
@@ -216,20 +271,18 @@ static bool upload_levels(ID3D11DeviceContext * context, ID3D11Texture2D * desti
 		if (FAILED(source->LockRect(level, &locked, NULL, D3DLOCK_READONLY))) {
 			return false;
 		}
-
-		if (expand) {
-			const unsigned pitch = level_description.Width * 4;
-			std::vector<unsigned char> expanded(pitch * level_description.Height);
-			expand_sixteen_bit(&expanded[0], pitch, (const unsigned char *)locked.pBits,
-				locked.Pitch, level_description.Width, level_description.Height, format);
-			context->UpdateSubresource(destination, level, NULL, &expanded[0], pitch, 0);
+		if (!pitch_holds(format, level_description.Width, locked.Pitch)) {
+			source->UnlockRect(level);
+			note_refusal("a level of the D3D9 texture locked at a pitch shorter than its row");
+			return false;
 		}
-		else if (force_opaque) {
+
+		if (widen) {
 			const unsigned pitch = level_description.Width * 4;
-			std::vector<unsigned char> opaque(pitch * level_description.Height);
-			copy_rows_opaque(&opaque[0], pitch, (const unsigned char *)locked.pBits, locked.Pitch,
-				level_description.Width, level_description.Height);
-			context->UpdateSubresource(destination, level, NULL, &opaque[0], pitch, 0);
+			std::vector<unsigned char> rows(pitch * level_description.Height);
+			DX11Texture_Copy_Locked_Rows(&rows[0], pitch, (const unsigned char *)locked.pBits,
+				locked.Pitch, level_description.Width, level_description.Height, format);
+			context->UpdateSubresource(destination, level, NULL, &rows[0], pitch, 0);
 		}
 		else {
 			context->UpdateSubresource(destination, level, NULL, locked.pBits, locked.Pitch, 0);
@@ -255,6 +308,10 @@ static void note_average_colour(IDirect3DTexture9 * texture, const D3DSURFACE_DE
 	}
 	D3DLOCKED_RECT locked;
 	if (FAILED(texture->LockRect(0, &locked, NULL, D3DLOCK_READONLY))) {
+		return;
+	}
+	if (!pitch_holds(description.Format, description.Width, locked.Pitch)) {
+		texture->UnlockRect(0);
 		return;
 	}
 
@@ -767,6 +824,12 @@ bool DX11Texture_Update(ID3D11Device * device, ID3D11DeviceContext * context,
 		texture->Release();
 		return false;
 	}
+	if (!pitch_holds(source_description.Format, width, locked.Pitch)) {
+		note_refusal("the surface being copied from locked at a pitch shorter than its row");
+		source->UnlockRect();
+		texture->Release();
+		return false;
+	}
 
 	ID3D11Resource * resource = NULL;
 	view->GetResource(&resource);
@@ -838,12 +901,15 @@ bool DX11Texture_Update(ID3D11Device * device, ID3D11DeviceContext * context,
 	else {
 		// Whatever this wrote over, the rows above no longer stand for it.
 		LastUpdate.Generation = 0;
-		if (is_sixteen_bit_colour(source_description.Format)) {
+		// X8R8G8B8 is widened too: its copy reads the unused byte as alpha, and a movie on a
+		// default pool texture comes this way, not through upload_levels.
+		if (is_sixteen_bit_colour(source_description.Format)
+			|| source_description.Format == D3DFMT_X8R8G8B8) {
 			const unsigned pitch = width * 4;
-			std::vector<unsigned char> expanded(pitch * height);
-			expand_sixteen_bit(&expanded[0], pitch, (const unsigned char *)locked.pBits,
+			std::vector<unsigned char> widened(pitch * height);
+			DX11Texture_Copy_Locked_Rows(&widened[0], pitch, (const unsigned char *)locked.pBits,
 				locked.Pitch, width, height, source_description.Format);
-			context->UpdateSubresource(resource, 0, &box, &expanded[0], pitch, 0);
+			context->UpdateSubresource(resource, 0, &box, &widened[0], pitch, 0);
 		}
 		else {
 			context->UpdateSubresource(resource, 0, &box, locked.pBits, locked.Pitch, 0);

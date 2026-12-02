@@ -1839,7 +1839,14 @@ public:
 		*/
 	void revealMapForPlayerPermanently( Int playerIndex );
 
-	/** 
+	/**
+		The same for the cells whose middle lies in the world rectangle lo to hi (hi excluded): a looker on each
+		for good, so the player sees them with no shroud and no fog.  Direct Strike's own half of the map.  Returns
+		how many cells it opened.
+		*/
+	Int revealAreaForPlayerPermanently( Int playerIndex, const Coord2D &lo, const Coord2D &hi );
+
+	/**
 		Adds a layer of permanent blindness.  Used solely to undo the permanent reveal for debugging
 		*/
 	void undoRevealMapForPlayerPermanently( Int playerIndex );

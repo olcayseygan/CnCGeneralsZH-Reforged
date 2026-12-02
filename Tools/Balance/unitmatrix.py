@@ -24,6 +24,7 @@ build.
 import argparse
 import collections
 import copy
+import functools
 import json
 import math
 import os
@@ -321,6 +322,8 @@ class Thing:
         self.command_sets = [""]            # its CommandSet, then any a CommandSetUpgrade switches to
         self.body = None                   # (tag, MaxHealth or 0 for a body that cannot be hurt)
         self.modules = {}                  # module tag -> module name, for ReplaceModule
+        self.quantities = {}               # ProductionUpdate tag -> its QuantityModifier [(template, count)]
+        self.reskinned_from = None         # ObjectReskin's original, which the engine counts as the same unit
         self.sets = {"weapon": [], "armor": []}
         self.sets_copied = {"weapon": True, "armor": True}
 
@@ -430,6 +433,7 @@ class Thing:
     def drop_module(self, tag):
         self.modules.pop(tag.lower(), None)
         self.upgrades.pop(tag.lower(), None)
+        self.quantities.pop(tag.lower(), None)
         if self.body and self.body[0].lower() == tag.lower():
             self.body = None
 
@@ -444,6 +448,11 @@ class Thing:
             self.modules[value[1].lower()] = value[0].lower()
             if value[0].lower() in UPGRADE_MODULES:
                 self.upgrades[value[1].lower()] = (value[0].lower(), dict(field(line) for line, _ in nested or ()))
+            # ProductionUpdateModuleData::parseAppendQuantityModifier: a template and how many one order makes
+            if value[0].lower() == "productionupdate":
+                self.quantities[value[1].lower()] = [(words[0].lower(), int(real(words[1])) if len(words) > 1 else 1)
+                                                     for name, words in (field(line) for line, _ in nested or ())
+                                                     if name == "quantitymodifier" and words]
         if value[0].lower() == "commandsetupgrade":
             self.command_sets += [words[0].lower() for name, words in (field(line) for line, _ in nested)
                                   if name in ("commandset", "commandsetalt") and words]
@@ -519,6 +528,23 @@ class GameData:
                     self.command_sets[args[0].lower()] = [buttons[value[0].lower()] for key, value in map(field, (
                         line for line, _ in children)) if value and value[0].lower() in buttons]
 
+    def per_order(self, name):
+        """ProductionUpdate::getQuantityPerOrder: how many one paid order makes. isEquivalentTo also matches
+        a reskin to its original, either way round."""
+        name = name.lower()
+        names = {name} | {other for other, thing in self.things.items() if thing.reskinned_from == name}
+        if name in self.things and self.things[name].reskinned_from:
+            names.add(self.things[name].reskinned_from)
+        # ponytail: the largest any factory in the data gives, not the buying side's own factory; look the
+        # builder up when two factories ever disagree on one template
+        return max([count for thing in self.things.values() for modifiers in thing.quantities.values()
+                    for template, count in modifiers if template in names], default=1)
+
+    def per_man(self, name, price):
+        """The price of one spawned man when price buys an order of per_order(name)."""
+        count = self.per_order(name)
+        return price // count if price % count == 0 else price / count
+
     def reachable(self, starts, upgrades=None):
         """Every object a player starting with these can build: the command sets of what it has, the
         buttons in them that build or construct, and the sets of what those make, until nothing is new.
@@ -551,6 +577,7 @@ class GameData:
                     self.skipped.append(" ".join([keyword] + args))
                     continue
                 thing = self.things[args[1].lower()].copy_as(args[0])
+                thing.reskinned_from = args[1].lower()
                 self.things[args[0].lower()] = thing
                 thing.apply(children, False)
             elif keyword in ("object", "weapon", "armor") and multifile and args[0].lower() not in (
@@ -813,7 +840,8 @@ def build(files):
         weapons = [data.weapons[weapon_set[slot]] for slot in WEAPON_SLOTS if weapon_set.get(slot)]
         armor = fighter.unconditioned("armor")
         sight = capped_sight(data, fighter, weapon_set)
-        return dict(describe(index), cost=candidates[index].cost, health=fighter.health(),
+        # a cell is one man against one, so "the same money" prices the man, not the order of two Red Guard
+        return dict(describe(index), cost=data.per_man(candidates[index].name, candidates[index].cost), health=fighter.health(),
                     kinds=sorted(kind for kind in fighter.kinds if kind in SHOWN_KINDS),
                     armor=data.armor_names[armor] if armor else None,
                     speed=data.locomotors.get(fighter.locomotor, 0.0) * fighter.speed_scale,
@@ -897,6 +925,19 @@ def selfcheck():
     assert thing.matched("armor", frozenset({"PLAYER_UPGRADE"})) == "upgraded"
     assert thing.matched("armor", frozenset({"PLAYER_UPGRADE", "VETERAN"})) == "both"
     assert thing.matched("armor", frozenset({"ELITE"})) == "plain"
+    # QuantityModifier: one order of two Red Guard costs 300, so a man costs 150, and its reskin comes in pairs too
+    barracks = Thing("Barracks")
+    barracks.apply([("Behavior = ProductionUpdate ModuleTag_Production", [("QuantityModifier = ChinaInfantryRedguard 2", [])])],
+                   False)
+    data = GameData.__new__(GameData)
+    data.things = {"barracks": barracks, "chinainfantryredguard": Thing("ChinaInfantryRedguard"),
+                   "chinainfantrytankhunter": Thing("ChinaInfantryTankHunter")}
+    data.things["nuke_chinainfantryredguard"] = data.things["chinainfantryredguard"].copy_as("Nuke_ChinaInfantryRedguard")
+    data.things["nuke_chinainfantryredguard"].reskinned_from = "chinainfantryredguard"
+    assert data.per_man("ChinaInfantryRedguard", 300) == 150 and data.per_man("Nuke_ChinaInfantryRedguard", 300) == 150
+    assert data.per_man("ChinaInfantryTankHunter", 300) == 300 and data.per_man("ChinaInfantryRedguard", 225) == 112.5
+    barracks.apply([("RemoveModule ModuleTag_Production", [])], True)
+    assert data.per_order("ChinaInfantryRedguard") == 1
     print("unitmatrix selfcheck: ok")
 
 
@@ -908,6 +949,12 @@ def game_files():
     if files.read("Data/English/generals.csf") is None:
         sys.exit("unitmatrix: %s has no EnglishZH.big, which carries the unit names." % RUN_DIR)
     return files
+
+
+@functools.lru_cache(maxsize=None)
+def game_data():
+    """The Run's GameData, read once for the staged-fight scripts that price their armies from it."""
+    return GameData(game_files())
 
 
 def write_json(out, files):

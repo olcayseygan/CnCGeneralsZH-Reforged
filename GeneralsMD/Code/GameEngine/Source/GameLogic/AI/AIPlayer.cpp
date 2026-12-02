@@ -510,6 +510,7 @@ m_role(AIROLE_AGGRESSIVE)
 	}
 	m_shuttleFront.zero();
 	m_shuttleFrontFrame = 0;
+	m_flankMarches.clear();
 	m_lastWaveSlots = 0;
 	m_lentChinook = INVALID_ID;
 	for( Int helix = 0; helix < MAX_DUTY_HELIXES; ++helix )
@@ -10774,7 +10775,7 @@ Bool AIPlayer::queueExtraFactory( Object *dozer, KindOfType kind, Bool doctrine 
 	if( (Int)m_player->getMoney()->countMoney() < FACTORY_STRETCH_BANKS * bankTarget() ||
 			(TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) )
 		return FALSE;
-	return placeNear( tmpl, &m_baseCenter, m_baseRadius, TRUE, NULL, TRUE, SUPERWEAPON_REACH_SCALE );
+	return placeNear( tmpl, &m_baseCenter, m_baseRadius, TRUE, NULL, TRUE, SUPERWEAPON_REACH_SCALE ) || richRoom( tmpl, NULL );
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -10811,7 +10812,25 @@ Bool AIPlayer::homeSpotFor( const ThingTemplate *tmpl, Coord3D *spot )
 {
 	return placeNear( tmpl, &m_baseCenter, 0.0f, FALSE, spot, TRUE ) ||
 		( !( knobsOffHere() && ( TheGlobalData->m_aiKnobsOffMask & AIKNOB_HOME_STRETCH ) != 0 ) &&
-			placeNear( tmpl, &m_baseCenter, 0.0f, FALSE, spot, TRUE, SUPERWEAPON_REACH_SCALE ) );
+			( placeNear( tmpl, &m_baseCenter, 0.0f, FALSE, spot, TRUE, SUPERWEAPON_REACH_SCALE ) || richRoom( tmpl, spot ) ) );
+}
+
+/** A seat whose bank has outgrown everything it can put up where it looks.  An Elo 4200 Air Force General on the
+	* 128-cell turtle bench earned about 1,000 a second and banked 700,000 by minute 34 with one Airfield and one
+	* War Factory: its plan's second Airfield was refused 1,664 times "has no room within 1290 of its base", and
+	* every factory it had was full.  The searches start at the base center and spend their legality checks on
+	* the full base nearest it first, so with FACTORY_STRETCH_BANKS times its bank target in hand it looks once
+	* more in the band from the base's edge out to RICH_REACH_SCALE times it, on every side but the enemy's:
+	* onEnemySide still keeps the spot nearer its own base than any enemy start, and isLocationSafe off the guns it
+	* knows.  An Apocalypse seat builds as it did. */
+static const Real RICH_REACH_SCALE = 2.5f;
+
+Bool AIPlayer::richRoom( const ThingTemplate *tmpl, Coord3D *spotOnly )
+{
+	if( !m_baseCenterSet || (Int)m_player->getMoney()->countMoney() < FACTORY_STRETCH_BANKS * bankTarget() ||
+			(TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) )
+		return FALSE;
+	return placeNear( tmpl, &m_baseCenter, BASE_EDGE_REACH * m_baseRadius, FALSE, spotOnly, TRUE, RICH_REACH_SCALE, TRUE );
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -10827,7 +10846,7 @@ Bool AIPlayer::homeSpotFor( const ThingTemplate *tmpl, Coord3D *spot )
 	* distance it reached in m_placementRing, so the search moves out across calls instead of giving
 	* up at the opening base, and goes back to the middle once the flood runs out of ground. */
 //----------------------------------------------------------------------------------------------------------
-Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real innerRadius, Bool walkOutward, Coord3D *spotOnly, Bool homeOnly, Real homeReachScale )
+Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real innerRadius, Bool walkOutward, Coord3D *spotOnly, Bool homeOnly, Real homeReachScale, Bool anySide )
 {
 	const Real structureRadius = tmpl->getTemplateGeometryInfo().getBoundingCircleRadius();
 	const Real placeAngle = tmpl->getPlacementViewAngle();
@@ -10844,7 +10863,7 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 	// base's own edge stays refused, so the extra room is never the ground the enemy comes over
 	Coord3D enemyWay;
 	enemyWay.zero();
-	const Bool behindOnly = stretched && m_baseCenterSet && enemyDirection( &enemyWay );
+	const Bool behindOnly = stretched && !anySide && m_baseCenterSet && enemyDirection( &enemyWay );
 	// and a home building stays on this base's side of the map (onEnemySide)
 	Coord3D threats[ MAX_PLAYER_COUNT ];
 	const Int threatCount = home && m_baseCenterSet ? enemyStarts( threats ) : 0;
@@ -10874,7 +10893,7 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 
 	// what turned each spot away, for the superweapon's refusal line: a walled-in GLA at Elo 2800 had no room
 	// at 726 or at 1270 of its base and nothing said which test refused it
-	const Bool tellRefusals = tmpl->isKindOf( KINDOF_FS_SUPERWEAPON );
+	const Bool tellRefusals = tmpl->isKindOf( KINDOF_FS_SUPERWEAPON ) || anySide;
 	Int refusedCell = 0, refusedReach = 0, refusedFront = 0, refusedAlly = 0, refusedFootprint = 0, refusedUnsafe = 0;
 	Int refusedCode[ LBC_TOO_MANY_DERRICK_DEFENSES + 1 ] = { 0 };
 
@@ -11294,6 +11313,71 @@ Bool AIPlayer::flankRoute( const Coord3D *from, Waypoint *way, std::vector<Coord
 		TheGameLogic->getFrame(), m_player->getPlayerIndex(), flankDanger, roadDanger, flankLength, roadLength,
 		(*route)[ 0 ].x, (*route)[ 0 ].y, (*route)[ 1 ].x, (*route)[ 1 ].y, (*route)[ 2 ].x, (*route)[ 2 ].y));
 	return TRUE;
+}
+
+/** A flank march's next leg is ordered once the middle of its marchers is this near the leg it walks, or every
+	* marcher stands idle; a march still out this long is let go, to the hunt and the retreat like any wave. */
+static const Real FLANK_LEG_REACH = 150.0f;
+#define FLANK_MARCH_MAX_FRAMES ((UnsignedInt)(240 * LOGICFRAMES_PER_GAME_SECOND))
+
+/** The flank route walked as attack-moves, one turn point at a time.  The first cut walked it as a plain path
+	* (AI_FOLLOW_PATH), which fires at nothing on the way.  A marcher is one still on the march's attack-move or
+	* idle after it: one the retreat, the tactics or a fight took is left to them. */
+void AIPlayer::doFlankMarches( void )
+{
+	const UnsignedInt now = TheGameLogic->getFrame();
+	for( size_t m = 0; m < m_flankMarches.size(); )
+	{
+		FlankMarch &march = m_flankMarches[ m ];
+		std::vector<Object *> marchers;
+		Bool allIdle = TRUE;
+		Coord3D middle;
+		middle.zero();
+		for( size_t u = 0; u < march.units.size(); ++u )
+		{
+			Object *obj = TheGameLogic->findObjectByID( march.units[ u ] );
+			if( obj == NULL || obj->isEffectivelyDead() || obj->getControllingPlayer() != m_player || obj->getAI() == NULL ||
+					obj->isContained() || isFallingBack( obj->getID() ) )
+				continue;
+			const StateID state = obj->getAI()->getCurrentStateID();
+			if( state != AI_ATTACK_MOVE_TO && state != AI_IDLE )
+				continue;
+			if( state != AI_IDLE )
+				allIdle = FALSE;
+			marchers.push_back( obj );
+			middle.x += obj->getPosition()->x;
+			middle.y += obj->getPosition()->y;
+		}
+		if( marchers.empty() || now - march.since >= FLANK_MARCH_MAX_FRAMES )
+		{
+			m_flankMarches.erase( m_flankMarches.begin() + m );
+			continue;
+		}
+		middle.x /= (Real)marchers.size();
+		middle.y /= (Real)marchers.size();
+		const Coord3D &leg = march.legs[ march.next ];
+		if( !allIdle && sqr( middle.x - leg.x ) + sqr( middle.y - leg.y ) > sqr( FLANK_LEG_REACH ) )
+		{
+			++m;
+			continue;
+		}
+		++march.next;
+		if( march.next >= (Int)march.legs.size() )
+		{
+			m_flankMarches.erase( m_flankMarches.begin() + m );
+			continue;
+		}
+		AIGroup *group = TheAI->createGroup();
+		for( size_t i = 0; i < marchers.size(); ++i )
+			group->add( marchers[ i ] );
+		if( group->isEmpty() )
+			TheAI->destroyGroup( group );
+		else
+			group->groupAttackMoveToPosition( &march.legs[ march.next ], NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+		DEBUG_LOG(("AI FLANK frame %d player %d marches %d units on to leg %d of %d at (%.0f,%.0f)\n", now, m_player->getPlayerIndex(),
+			(Int)marchers.size(), march.next + 1, (Int)march.legs.size(), march.legs[ march.next ].x, march.legs[ march.next ].y));
+		++m;
+	}
 }
 
 /** What this AI has lost along a road, each cell once, unweighed. */
@@ -11726,10 +11810,26 @@ Bool AIPlayer::isOutOnOrders( const Object *obj ) const
 	return !isAtHome( obj->getPosition() );
 }
 
-/** Within the reach the home guard answers to, two base radii from the base center. */
+/** Within the reach the home guard answers to, two base radii from the base center, and nearer our base than
+	* any start this AI knows an enemy holds (homeIntruder reads his intruders the same way).  Two radii alone
+	* reached a turtle's walls: on the 128-cell bench a base of radius 385 had its home 770 out with his base
+	* about 800 away, so its army fighting at his door counted as standing at home, was collected as idle spare
+	* guards and sent again from the start of the road, and was never hunted on from there. */
 Bool AIPlayer::isAtHome( const Coord3D *pos ) const
 {
-	return sqr( pos->x - m_baseCenter.x ) + sqr( pos->y - m_baseCenter.y ) <= sqr( 2.0f * m_baseRadius );
+	return sqr( pos->x - m_baseCenter.x ) + sqr( pos->y - m_baseCenter.y ) <= sqr( 2.0f * m_baseRadius ) && !atEnemyDoor( pos );
+}
+
+Bool AIPlayer::atEnemyDoor( const Coord3D *pos ) const
+{
+	const Real distSqr = sqr( pos->x - m_baseCenter.x ) + sqr( pos->y - m_baseCenter.y );
+	for( Int s = 0; s < MAX_PLAYER_COUNT; ++s )
+	{
+		Coord3D start;
+		if( m_startOccupied[ s ] && startAt( s, &start ) && sqr( pos->x - start.x ) + sqr( pos->y - start.y ) < distSqr )
+			return TRUE;
+	}
+	return FALSE;
 }
 
 /** Something of ours was hit in the last thirty seconds and an enemy that can shoot, one this AI knows
@@ -14742,6 +14842,7 @@ void AIPlayer::doWaves( void )
 		( ( m_persona == AIPERSONA_ATTACKER || m_persona == AIPERSONA_RUSHER ) && !getSkillProfile()->m_massBeforeAttacking ) );
 	if( sorties )
 		personaSortie();
+	doFlankMarches();		// before the hunt and the call-up take a marcher idle at a turn point
 	sendIdleAttackTeams();
 	sendIdleUnitsHunting();
 	sendSpareGuards();
@@ -15846,11 +15947,52 @@ void AIPlayer::sendWave( AIGroup *wave, const AsciiString &approach, Int pathSuf
 		sendPersonaTransports( wave );
 	// round the guns on the grid when the road runs under them (flankRoute), else down the road
 	std::vector<Coord3D> flank;
-	if( flankRoute( &center, way, &flank ) )
-		wave->groupFollowPath( &flank, NULL, CMD_FROM_AI );
+	if( flankRoute( &center, way, &flank ) && !flank.empty() )
+	{
+		// a leg at a time as an attack-move, so the wave fights what it meets on the way (doFlankMarches)
+		FlankMarch march;
+		const VecObjectID &marchers = wave->getAllIDs();
+		march.units.assign( marchers.begin(), marchers.end() );
+		march.legs = flank;
+		march.next = 0;
+		march.since = TheGameLogic->getFrame();
+		m_flankMarches.push_back( march );
+		wave->groupAttackMoveToPosition( &flank[ 0 ], NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+	}
 	else
 		wave->groupFollowWaypointPathAsTeam( way, CMD_FROM_AI );
 	sendWaveThroughTunnels( wave, &center, way );
+
+	/* And what already stands idle at the enemy's door goes in with it, from where it stands.  isAtHome counted
+		 those units as home until it stopped reading a turtle's walls as ours, and the spare guards walked them back
+		 down the road with the next wave; no longer home, nothing called them, and an Elo 4200 Air Force General that
+		 broke its walled-in enemy at minute 35 ran the 45 minutes out instead. */
+	const Waypoint *roadEnd = way;
+	for( Int i = 0; i < WAVE_PATH_MAX_POINTS && roadEnd->getNumLinks() > 0; ++i )
+		roadEnd = roadEnd->getLink( 0 );
+	AIGroup *front = NULL;
+	for( size_t o = 0; o < owned.size(); ++o )
+	{
+		Object *obj = owned[ o ];
+		if( obj->isEffectivelyDead() || obj->getAI() == NULL || obj->isContained() || obj->isKindOf( KINDOF_STRUCTURE ) ||
+				obj->isKindOf( KINDOF_IMMOBILE ) || obj->getGroup() == wave || !leavesToFinish( obj ) || isFallingBack( obj->getID() ) ||
+				isAtHome( obj->getPosition() ) || !atEnemyDoor( obj->getPosition() ) )
+			continue;
+		const StateID state = obj->getAI()->getCurrentStateID();
+		if( state != AI_IDLE && state != AI_GUARD && state != AI_GUARD_RETALIATE )
+			continue;
+		if( front == NULL )
+			front = TheAI->createGroup();
+		front->add( obj );
+	}
+	if( front != NULL && front->isEmpty() )
+		TheAI->destroyGroup( front );
+	else if( front != NULL )
+	{
+		DEBUG_LOG(("AI WAVE frame %d player %d sends %d idle units at the enemy's door in with it\n", TheGameLogic->getFrame(),
+			m_player->getPlayerIndex(), front->getCount()));
+		front->groupAttackMoveToPosition( roadEnd->getLocation(), NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+	}
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -15897,7 +16039,6 @@ void AIPlayer::sendIdleAttackTeams( void )
 		return;
 	const Int pathSuffix = enemy->getMpStartIndex() + 1;
 	const AsciiString center( "Center" );
-	const Real reachSqr = sqr( 2.0f * m_baseRadius );
 
 	for( Player::PlayerTeamList::const_iterator t = m_player->getPlayerTeams()->begin(); t != m_player->getPlayerTeams()->end(); ++t )
 	{
@@ -15930,7 +16071,7 @@ void AIPlayer::sendIdleAttackTeams( void )
 				++members;
 				const StateID state = obj->getAI()->getCurrentStateID();
 				const Bool idle = state == AI_IDLE || state == AI_GUARD || state == AI_GUARD_RETALIATE;
-				if( idle && sqr( obj->getPosition()->x - m_baseCenter.x ) + sqr( obj->getPosition()->y - m_baseCenter.y ) <= reachSqr )
+				if( idle && isAtHome( obj->getPosition() ) )
 					++waiting;
 			}
 			if( waiting == 0 || 2 * waiting < members )
@@ -16259,18 +16400,18 @@ void AIPlayer::sendSpareGuards( void )
 	sendWave( group, approach, pathSuffix, 0, spare, 0, "spare" );
 }
 
-/** AI HOME, for the batches: how much of the army stands at home and how much is out, at game minutes 15
-	* and 25.  Nothing reads it. */
+/** AI HOME, for the batches: how much of the army stands at home and how much is out, at game minutes 15,
+	* 25, 35 and 45.  Nothing reads it. */
 void AIPlayer::logHomeTally( void )
 {
 	if( !runsOwnAI() || !m_baseCenterSet )
 		return;
 	const UnsignedInt now = TheGameLogic->getFrame();
+	// and at 35 and 45, where a player found an Insane AI's base packed with idle units and the bank full
 	Int minute = 0;
-	if( now >= (UnsignedInt)( 15 * 60 * LOGICFRAMES_PER_GAME_SECOND ) && now < (UnsignedInt)( 15 * 60 * LOGICFRAMES_PER_GAME_SECOND + WAVE_CHECK_RATE ) )
-		minute = 15;
-	else if( now >= (UnsignedInt)( 25 * 60 * LOGICFRAMES_PER_GAME_SECOND ) && now < (UnsignedInt)( 25 * 60 * LOGICFRAMES_PER_GAME_SECOND + WAVE_CHECK_RATE ) )
-		minute = 25;
+	for( Int at = 15; at <= 45 && minute == 0; at += 10 )
+		if( now >= (UnsignedInt)( at * 60 * LOGICFRAMES_PER_GAME_SECOND ) && now < (UnsignedInt)( at * 60 * LOGICFRAMES_PER_GAME_SECOND + WAVE_CHECK_RATE ) )
+			minute = at;
 	if( minute == 0 )
 		return;
 	// and how many stand nearer the enemy's start than its own base: two base radii are half of a small map
@@ -16367,7 +16508,6 @@ void AIPlayer::sendIdleUnitsHunting( void )
 	const Bool finish = m_pressure == AIPRESSURE_FINISH;
 	const Bool guardsGo = finish &&
 		(TheGameLogic->getFrame() + computeUpdatePhase( m_player->getPlayerIndex(), WAVE_CHECK_RATE )) % GUARD_HUNT_RATE == 0;
-	const Real reachSqr = sqr( 2.0f * m_baseRadius );
 	Int hunters = 0;
 	Int guards = 0;
 	Int regrouped = 0;
@@ -16419,7 +16559,7 @@ void AIPlayer::sendIdleUnitsHunting( void )
 						!leavesToFinish( obj ) || isFallingBack( obj->getID() ) )
 					continue;
 				const StateID state = obj->getAI()->getCurrentStateID();
-				const Bool atHome = sqr( obj->getPosition()->x - m_baseCenter.x ) + sqr( obj->getPosition()->y - m_baseCenter.y ) <= reachSqr;
+				const Bool atHome = isAtHome( obj->getPosition() );
 				// an attack team's members at home are sendIdleAttackTeams' to call up together
 				if( attacks ? (state != AI_IDLE || atHome) : (state != AI_IDLE && state != AI_GUARD && state != AI_GUARD_RETALIATE) )
 					continue;
@@ -16443,8 +16583,10 @@ void AIPlayer::sendIdleUnitsHunting( void )
 							company += aiCombatPower( fighters[ f ] );
 					if( guarded > 0.0f && company < odds * guarded )
 					{
-						// a guard at home stays on guard; one out on the map comes home to join the next wave
-						if( attacks && !atHome )
+						// a guard at home stays on guard; one out on the map comes home to join the next wave.  One at the
+						// enemy's door holds there for the next wave instead: since isAtHome stopped counting it as home, the
+						// walk back sent 229 of an Elo 4200 Infantry General's units off the turtle's walls at minute 35
+						if( attacks && !atHome && !atEnemyDoor( obj->getPosition() ) )
 						{
 							obj->getAI()->aiMoveToPosition( &m_baseCenter, CMD_FROM_AI );
 							++regrouped;
@@ -27380,7 +27522,7 @@ void AIPlayer::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 50;		// 50: the second capturer  49: the attention bank  48: the scouts' spots off the start positions  47: the general's identity (AIIdentity::xfer)  46: the USA identity's moves and battle plan clock on the AIPlayer  45: the dozer's search  44: the rating on Elo  43: the loss map and the guns' hold  42: the rating  41: a strike route kept once struck  40: the influence map's still, friendly-by-class, worth and hazard layers, the jets' strike routes  39: the heroes' charged buildings  38: hurt pull-outs  37: the influence map by target class  36: the doctrine's money and trust  35: the falling-behind income bonus  34: the word of a launch not yet acted on  2: scout 3: rung and role  4: scouting stamps  5: the capturer  6: parked waves  7: superweapon aims  8: the hijacker  9: tactical steps  10: the ferry and dropped riders  11: the outward placement ring  12: the pressure level  13: falling back  14: gunship Chinooks and the boarding wait  15: transport Chinooks and the lent one  16: healer and raider Helixes  17: the seen-enemy ledger  18: the fist  19: the Ambulances  20: the last Ambulance lost  21: the purchase queue's reservation  22: the measured income  23: the Ambulances bought  24: the starting fortune  25: the factory backlog clocks  26: the personality  27: the team request inbox  28: the last aircraft refused for parking  29: the watched sites and the cooled spots  30: the factory backlog as a window of passes  31: the factories that let a unit out since the last pass  32: the guns known by their shells, the answers to fire  33: the influence map being stamped
+	XferVersion currentVersion = 51;		// 51: the flank marches  50: the second capturer  49: the attention bank  48: the scouts' spots off the start positions  47: the general's identity (AIIdentity::xfer)  46: the USA identity's moves and battle plan clock on the AIPlayer  45: the dozer's search  44: the rating on Elo  43: the loss map and the guns' hold  42: the rating  41: a strike route kept once struck  40: the influence map's still, friendly-by-class, worth and hazard layers, the jets' strike routes  39: the heroes' charged buildings  38: hurt pull-outs  37: the influence map by target class  36: the doctrine's money and trust  35: the falling-behind income bonus  34: the word of a launch not yet acted on  2: scout 3: rung and role  4: scouting stamps  5: the capturer  6: parked waves  7: superweapon aims  8: the hijacker  9: tactical steps  10: the ferry and dropped riders  11: the outward placement ring  12: the pressure level  13: falling back  14: gunship Chinooks and the boarding wait  15: transport Chinooks and the lent one  16: healer and raider Helixes  17: the seen-enemy ledger  18: the fist  19: the Ambulances  20: the last Ambulance lost  21: the purchase queue's reservation  22: the measured income  23: the Ambulances bought  24: the starting fortune  25: the factory backlog clocks  26: the personality  27: the team request inbox  28: the last aircraft refused for parking  29: the watched sites and the cooled spots  30: the factory backlog as a window of passes  31: the factories that let a unit out since the last pass  32: the guns known by their shells, the answers to fire  33: the influence map being stamped
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -28135,6 +28277,43 @@ void AIPlayer::xfer( Xfer *xfer )
 		xfer->xferObjectID( &m_capturer2ID );
 	else if( xfer->getXferMode() == XFER_LOAD )
 		m_capturer2ID = INVALID_ID;
+
+	// the flank marches; an older save has none, and its flank waves walk their path as they were sent
+	if( version >= 51 )
+	{
+		UnsignedShort marches = (UnsignedShort)m_flankMarches.size();
+		xfer->xferUnsignedShort( &marches );
+		if( xfer->getXferMode() == XFER_LOAD )
+			m_flankMarches.resize( marches );
+		for( UnsignedShort m = 0; m < marches; ++m )
+		{
+			FlankMarch &march = m_flankMarches[ m ];
+			UnsignedShort units = (UnsignedShort)march.units.size();
+			xfer->xferUnsignedShort( &units );
+			if( xfer->getXferMode() == XFER_LOAD )
+				march.units.resize( units );
+			for( UnsignedShort u = 0; u < units; ++u )
+				xfer->xferObjectID( &march.units[ u ] );
+			UnsignedShort legs = (UnsignedShort)march.legs.size();
+			xfer->xferUnsignedShort( &legs );
+			if( xfer->getXferMode() == XFER_LOAD )
+				march.legs.resize( legs );
+			for( UnsignedShort l = 0; l < legs; ++l )
+				xfer->xferCoord3D( &march.legs[ l ] );
+			xfer->xferInt( &march.next );
+			xfer->xferUnsignedInt( &march.since );
+		}
+		// a march whose legs a damaged save lost is let go
+		for( size_t m = 0; m < m_flankMarches.size(); )
+		{
+			if( m_flankMarches[ m ].legs.empty() || m_flankMarches[ m ].next < 0 || m_flankMarches[ m ].next >= (Int)m_flankMarches[ m ].legs.size() )
+				m_flankMarches.erase( m_flankMarches.begin() + m );
+			else
+				++m;
+		}
+	}
+	else if( xfer->getXferMode() == XFER_LOAD )
+		m_flankMarches.clear();
 
 }  // end xfer
 

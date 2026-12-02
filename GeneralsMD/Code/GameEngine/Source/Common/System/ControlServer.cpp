@@ -889,13 +889,15 @@ static void replyStatus( void )
 	Coord3D camera = { 0.0f, 0.0f, 0.0f };
 	if (TheTacticalView)
 		TheTacticalView->getPosition( &camera );
+	// and which way it faces, in degrees, so a script can tell a free turn from a 45 degree step
+	const Real heading = TheTacticalView ? TheTacticalView->getAngle() * (180.0f / PI) : 0.0f;
 	// how many drawables are selected, so a script can tell whether a click on the world reached it
-	sprintf( piece, "{\"ok\":true,\"frame\":%d,\"inGame\":%s,\"screen\":\"%s\",\"options\":%s,\"camera\":[%.1f,%.1f],\"selected\":%d,\"players\":[",
+	sprintf( piece, "{\"ok\":true,\"frame\":%d,\"inGame\":%s,\"screen\":\"%s\",\"options\":%s,\"camera\":[%.1f,%.1f],\"heading\":%.2f,\"selected\":%d,\"players\":[",
 					 TheGameLogic ? (Int)TheGameLogic->getFrame() : 0,
 					 inGame ? "true" : "false",
 					 screen ? screen->getFilename().str() : "",
 					 options && !options->isHidden() ? "true" : "false",
-					 camera.x, camera.y,
+					 camera.x, camera.y, heading,
 					 TheInGameUI ? TheInGameUI->getSelectCount() : 0 );
 	for( const char *at = piece; *at; ++at )
 		reply.push_back( *at );

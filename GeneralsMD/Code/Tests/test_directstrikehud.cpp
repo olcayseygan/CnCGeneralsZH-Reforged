@@ -20,67 +20,63 @@ static bool inside( const DirectStrikeHudBox &in, const DirectStrikeHudBox &out 
 	return in.x >= out.x && in.y >= out.y && in.x + in.w <= out.x + out.w && in.y + in.h <= out.y + out.h;
 }
 
-// 16:9 and wider only: the owner ruled squarer screens out on 2026-11-20
-static const int SCREENS[][ 2 ] = { { 1920, 1080 }, { 1280, 720 }, { 1366, 768 }, { 2560, 1440 }, { 2560, 1080 }, { 3440, 1440 }, { 3840, 2160 } };
+// 4:3, 16:9 and 21:9 and their neighbours: the bar is the command bar's, which stands on every one of them
+static const int SCREENS[][ 2 ] = { { 1920, 1080 }, { 1280, 720 }, { 1366, 768 }, { 1440, 1080 }, { 1024, 768 }, { 1600, 1200 }, { 2560, 1440 },
+	{ 2560, 1080 }, { 3440, 1440 }, { 3840, 2160 } };
 
-TEST(direct_strike_hud_at_1080_the_boxes_stand_where_the_art_drew_them)
+TEST(direct_strike_hud_at_1080_the_bar_boxes_are_the_command_bars_own_windows)
 {
 	DirectStrikeHudLayout l;
 	DirectStrikeHud_layout( 1920, 1080, &l );
-	CHECK_EQ( l.money.x, 505 );
-	CHECK_EQ( l.money.w, 200 );
+	// RadarUL/LR, MoneyUL/LR, the command tabs, PowerBarUL/LR, ControlBar.wnd's grid and button columns
+	CHECK_EQ( l.radarGlass.x, 5 );
+	CHECK_EQ( l.radarGlass.y, 832 );
+	CHECK_EQ( l.radarGlass.w, 322 );
+	CHECK_EQ( l.radarGlass.h, 232 );
+	CHECK_EQ( l.money.x, 924 );
+	CHECK_EQ( l.money.y, 840 );
+	CHECK_EQ( l.money.x + l.money.w, 1051 );
+	CHECK_EQ( l.tabs[ 0 ].x, 667 );
+	CHECK_EQ( l.tabs[ 2 ].x + l.tabs[ 2 ].w, 777 );
+	CHECK_EQ( l.tabs[ 1 ].y, 847 );
+	CHECK_EQ( l.power.x, 646 );
+	CHECK_EQ( l.power.x + l.power.w, 1304 );
+	CHECK_EQ( l.power.y, 888 );
+	CHECK_EQ( l.power.h, 10 );
+	CHECK_EQ( l.cells[ 0 ].x, 668 );
+	CHECK_EQ( l.cells[ 0 ].y, 926 );
+	CHECK_EQ( l.cells[ 0 ].w, 88 );
+	CHECK_EQ( l.cells[ 0 ].h, 70 );
+	CHECK_EQ( l.cells[ DSHUD_GRID_CELLS - 1 ].x, 1220 );
+	CHECK_EQ( l.cells[ DSHUD_GRID_CELLS - 1 ].y, 1000 );
+	CHECK_EQ( l.tools[ 0 ].x, 579 );
+	CHECK_EQ( l.tools[ 0 ].y, 925 );
+	CHECK_EQ( l.tools[ 3 ].y, 1036 );
+	CHECK_EQ( l.side[ 0 ].x, 1312 );
+	CHECK_EQ( l.side[ 3 ].y + l.side[ 3 ].h, 1071 );
+	// the watcher's top where README-v6 put it
 	CHECK_EQ( l.map.x, 715 );
-	CHECK_EQ( l.map.y, 8 );
-	CHECK_EQ( l.map.h, 66 );
-	CHECK_EQ( l.lane.x, 720 );
 	CHECK_EQ( l.lane.w, 480 );
-	CHECK_EQ( l.lane.h, 56 );
-	CHECK_EQ( l.yourWave.x, 1215 );
-	CHECK_EQ( l.waveBar.x, 715 );
-	CHECK_EQ( l.waveBar.w, 490 );
-	CHECK_EQ( l.waveBar.y, 82 );
-	CHECK_EQ( l.waveBar.h, 14 );
 	CHECK_EQ( l.countdown.x + l.countdown.w / 2, 960 );
-	CHECK_EQ( l.countdown.y, 104 );
-	// the match clock: the countdown chip's size, centred under the your-wave chip
-	CHECK_EQ( l.matchClock.w, l.countdown.w );
-	CHECK_EQ( l.matchClock.h, l.countdown.h );
-	CHECK_EQ( l.matchClock.x + l.matchClock.w / 2, l.yourWave.x + l.yourWave.w / 2 );
-	CHECK_EQ( l.matchClock.y, 82 );
-	CHECK_EQ( l.tiers[ 0 ].x, 353 );
-	CHECK_EQ( l.tiers[ 2 ].y, 1034 );
-	CHECK_EQ( l.hero.x, 433 );
-	CHECK_EQ( l.hero.w, 100 );
-	CHECK_EQ( l.cards[ 0 ].x, 549 );
-	CHECK_EQ( l.cards[ 7 ].x + l.cards[ 7 ].w, 1391 );
-	CHECK_EQ( l.cards[ 0 ].y, 958 );
-	CHECK_EQ( l.cards[ 0 ].h, 116 );
-	CHECK_EQ( l.deck.x, 1407 );
-	CHECK_EQ( l.abilitiesKey.x + l.abilitiesKey.w, 1567 );
-	CHECK_EQ( l.upgradeRow.x + l.upgradeRow.w, 1513 );
-	CHECK_EQ( DirectStrikeHud_upgradeCell( l, 3, 2 ).x + DirectStrikeHud_upgradeCell( l, 3, 2 ).w, 1513 );
-	CHECK_EQ( DirectStrikeHud_upgradeCell( l, 3, 0 ).x, 1513 - 3 * 106 + 6 );
-	CHECK_EQ( l.menu.x, 1552 );
-	CHECK_EQ( l.diplomacy.x + l.diplomacy.w, 1696 );
 	// Tab's frames where README-v4 put them, from the top down the right edge
 	CHECK_EQ( l.plotFrame[ 0 ].x, 1700 );
 	CHECK_EQ( l.plotFrame[ 0 ].y, 8 );
-	CHECK_EQ( l.plotFrame[ 0 ].w, 212 );
-	CHECK_EQ( l.plotFrame[ 0 ].h, 80 );
 	CHECK_EQ( l.plotFrame[ 2 ].y, 184 );
 
-	// six rows fill the art's panel exactly: 1408,646 to 1600,950, a row's parts where the art put them
+	// the open panels stand on the bar: the abilities over the grid's left end, the upgrades centred, both over the money tab
 	const DirectStrikeHudBox abilities = DirectStrikeHud_abilitiesPanel( l, 6 );
-	CHECK_EQ( abilities.x, 1408 );
-	CHECK_EQ( abilities.y, 646 );
+	CHECK_EQ( abilities.x, 668 );
+	CHECK_EQ( abilities.y + abilities.h, 812 );
 	CHECK_EQ( abilities.w, 192 );
 	CHECK_EQ( abilities.h, 304 );
 	const DirectStrikeHudBox row = DirectStrikeHud_abilityRow( l, 6, 1 );
-	CHECK_EQ( row.y, 654 + 48 );
-	CHECK_EQ( DirectStrikeHud_at( row, l.abilityCameo ).x, 1422 );
-	CHECK_EQ( DirectStrikeHud_at( row, l.abilityIcon ).x, 1478 );
-	CHECK_EQ( DirectStrikeHud_at( row, l.abilityToggle ).x, 1540 );
-	CHECK_EQ( DirectStrikeHud_at( row, l.abilityToggle ).y, 654 + 48 + 13 );
+	CHECK_EQ( DirectStrikeHud_at( row, l.abilityToggle ).y, 812 - 304 + 8 + 48 + 13 );
+	const DirectStrikeHudBox one = DirectStrikeHud_upgradeCell( l, 1, 0 );
+	CHECK_EQ( one.x + one.w / 2, 960 );
+	CHECK_EQ( one.y + one.h, 812 );
+	// the eighth of thirteen opens the second row, above the first
+	CHECK( DirectStrikeHud_upgradeCell( l, 13, 7 ).y < DirectStrikeHud_upgradeCell( l, 13, 0 ).y );
+	CHECK_EQ( DirectStrikeHud_upgradeCell( l, 13, 0 ).x, 960 - ( 7 * 106 - 6 ) / 2 );
 }
 
 TEST(direct_strike_hud_the_strip_map_fills_the_lane_chips_glass)
@@ -102,61 +98,50 @@ TEST(direct_strike_hud_no_box_leaves_the_screen_or_meets_another)
 		DirectStrikeHudLayout l;
 		DirectStrikeHud_layout( w, h, &l );
 
-		// the boxes that stand at once: the top chips, the menu keys and the bottom row
-		DirectStrikeHudBox boxes[ 8 + DSHUD_TIERS + 1 + DSHUD_CARDS + 3 ];
+		// the bar's own pieces stand on its plates and never on each other
+		CHECK( onScreen( l.radarPlate, w, h ) && onScreen( l.barPlate, w, h ) );
+		CHECK( inside( l.radarGlass, l.radarPlate ) );
+		CHECK( inside( l.money, l.moneyPlate ) );
+		CHECK( inside( l.power, l.barPlate ) );
+		DirectStrikeHudBox boxes[ DSHUD_GRID_CELLS + 2 * DSHUD_KEYS + DSHUD_TABS + 3 ];
 		int count = 0;
+		for( int c = 0; c < DSHUD_GRID_CELLS; ++c )
+			boxes[ count++ ] = l.cells[ c ];
+		for( int k = 0; k < DSHUD_KEYS; ++k )
+		{
+			boxes[ count++ ] = l.tools[ k ];
+			boxes[ count++ ] = l.side[ k ];
+		}
+		for( int t = 0; t < DSHUD_TABS; ++t )
+		{
+			boxes[ count++ ] = l.tabs[ t ];
+			CHECK( inside( l.tabs[ t ], l.tabPlate ) );
+		}
 		boxes[ count++ ] = l.money;
-		boxes[ count++ ] = l.map;
-		boxes[ count++ ] = l.yourWave;
-		boxes[ count++ ] = l.waveBar;
-		boxes[ count++ ] = l.countdown;
-		boxes[ count++ ] = l.matchClock;
-		boxes[ count++ ] = l.menu;
-		boxes[ count++ ] = l.diplomacy;
-		for( int t = 0; t < DSHUD_TIERS; ++t )
-			boxes[ count++ ] = l.tiers[ t ];
-		boxes[ count++ ] = l.hero;
-		for( int c = 0; c < DSHUD_CARDS; ++c )
-			boxes[ count++ ] = l.cards[ c ];
-		boxes[ count++ ] = l.deck;
-		boxes[ count++ ] = l.abilitiesKey;
-		boxes[ count++ ] = l.revealKey;
+		boxes[ count++ ] = l.power;
+		boxes[ count++ ] = l.radarGlass;
 		for( int i = 0; i < count; ++i )
 		{
 			CHECK( onScreen( boxes[ i ], w, h ) );
+			if( i < DSHUD_GRID_CELLS + 2 * DSHUD_KEYS )
+				CHECK( inside( boxes[ i ], l.barPlate ) );
 			for( int j = i + 1; j < count; ++j )
 				CHECK( !overlap( boxes[ i ], boxes[ j ] ) );
 		}
 
-		// the hand holds the hero and the cards, risen too, and nothing else of the row
-		CHECK( inside( l.hero, l.hand ) );
-		for( int c = 0; c < DSHUD_CARDS; ++c )
-		{
-			CHECK( inside( l.cards[ c ], l.hand ) );
-			CHECK( l.cards[ c ].y - DirectStrikeHud_px( DSHUD_CARD_RISE, l.scale ) >= l.hand.y );
-		}
-		CHECK( !overlap( l.hand, l.deck ) );
-		for( int t = 0; t < DSHUD_TIERS; ++t )
-			CHECK( !overlap( l.hand, l.tiers[ t ] ) );
-
-		// what opens over the row stays under the top plate and clear of the risen cards
+		// what opens over the bar stays on the screen, off the money tab and the radar, and clear of Tab's frames
 		const DirectStrikeHudBox abilities = DirectStrikeHud_abilitiesPanel( l, DSHUD_ABILITY_ROWS );
-		for( int p = 0; p < 2; ++p )
-		{
-			const DirectStrikeHudBox &panel = p == 0 ? l.upgradeRow : abilities;
-			CHECK( onScreen( panel, w, h ) );
-			CHECK( !overlap( panel, l.map ) && !overlap( panel, l.countdown ) && !overlap( panel, l.yourWave ) && !overlap( panel, l.matchClock ) );
-			const int rise = DirectStrikeHud_px( DSHUD_CARD_RISE, l.scale );
-			for( int c = 0; c < DSHUD_CARDS; ++c )
-				CHECK( !overlap( panel, DirectStrikeHud_box( l.cards[ c ].x, l.cards[ c ].y - rise, l.cards[ c ].w, l.cards[ c ].h + rise ) ) );
-			CHECK( !overlap( panel, l.deck ) && !overlap( panel, l.abilitiesKey ) && !overlap( panel, l.revealKey ) );
-		}
+		CHECK( onScreen( abilities, w, h ) );
+		CHECK( !overlap( abilities, l.moneyPlate ) && !overlap( abilities, l.radarPlate ) && !overlap( abilities, l.barPlate ) );
 		for( int c = 0; c < DSHUD_UPGRADE_CELLS; ++c )
 		{
 			const DirectStrikeHudBox cell = DirectStrikeHud_upgradeCell( l, DSHUD_UPGRADE_CELLS, c );
-			CHECK( inside( cell, l.upgradeRow ) );
-			if( c > 0 )
-				CHECK( !overlap( cell, DirectStrikeHud_upgradeCell( l, DSHUD_UPGRADE_CELLS, c - 1 ) ) );
+			CHECK( onScreen( cell, w, h ) );
+			CHECK( !overlap( cell, l.moneyPlate ) && !overlap( cell, l.radarPlate ) && !overlap( cell, l.barPlate ) );
+			for( int k = 0; k < c; ++k )
+				CHECK( !overlap( cell, DirectStrikeHud_upgradeCell( l, DSHUD_UPGRADE_CELLS, k ) ) );
+			for( int i = 0; i < DSHUD_PLOT_FRAMES; ++i )
+				CHECK( !overlap( cell, l.plotFrame[ i ] ) );
 		}
 		for( int r = 0; r < DSHUD_ABILITY_ROWS; ++r )
 		{
@@ -171,30 +156,44 @@ TEST(direct_strike_hud_no_box_leaves_the_screen_or_meets_another)
 			CHECK( inside( row, abilities ) );
 		}
 
-		// Tab's frames down the right edge, beside the menu keys, clear of a full abilities panel
+		// Tab's frames down the right edge, clear of each other and of a full abilities panel
 		for( int i = 0; i < DSHUD_PLOT_FRAMES; ++i )
 		{
 			CHECK( onScreen( l.plotFrame[ i ], w, h ) );
-			CHECK( !overlap( l.plotFrame[ i ], l.menu ) && !overlap( l.plotFrame[ i ], l.diplomacy ) && !overlap( l.plotFrame[ i ], l.yourWave ) );
 			CHECK( !overlap( l.plotFrame[ i ], abilities ) );
 			if( i > 0 )
 				CHECK( !overlap( l.plotFrame[ i ], l.plotFrame[ i - 1 ] ) );
 		}
+
+		// a watcher's top: its chips apart and on the screen
+		const DirectStrikeHudBox top[ 6 ] = { l.map, l.waveBar, l.countdown, l.matchClock, l.menu, l.diplomacy };
+		for( int i = 0; i < 6; ++i )
+		{
+			CHECK( onScreen( top[ i ], w, h ) );
+			for( int j = i + 1; j < 6; ++j )
+				CHECK( !overlap( top[ i ], top[ j ] ) );
+		}
 	}
 }
 
-TEST(direct_strike_hud_a_wider_screen_keeps_the_sizes_and_keeps_the_hud_centred)
+TEST(direct_strike_hud_the_bar_keeps_its_size_and_follows_the_hud_area)
 {
-	DirectStrikeHudLayout full, wide;
+	DirectStrikeHudLayout full, wide, area;
 	DirectStrikeHud_layout( 1920, 1080, &full );
 	DirectStrikeHud_layout( 2560, 1080, &wide );
-	CHECK_EQ( wide.map.w, full.map.w );
+	DirectStrikeHud_layout( 2560, 1080, &area, 320, 2240 );		// a 16:9 HudWidth on a 21:9 screen
+	CHECK_EQ( wide.cells[ 0 ].x, full.cells[ 0 ].x + 320 );
+	CHECK_EQ( wide.cells[ 0 ].w, full.cells[ 0 ].w );
+	CHECK_EQ( wide.radarGlass.x, full.radarGlass.x );
 	CHECK_EQ( wide.map.x, full.map.x + 320 );
-	CHECK_EQ( wide.countdown.x, full.countdown.x + 320 );
-	CHECK_EQ( wide.cards[ 0 ].x, full.cards[ 0 ].x + 320 );
-	CHECK_EQ( wide.map.w, full.map.w );
-	CHECK_EQ( wide.diplomacy.x + wide.diplomacy.w, 2560 - 224 );
 	CHECK_EQ( wide.plotFrame[ 0 ].x + wide.plotFrame[ 0 ].w, 2560 - 8 );
+	CHECK_EQ( area.radarGlass.x, full.radarGlass.x + 320 );
+	CHECK_EQ( area.cells[ 0 ].x, wide.cells[ 0 ].x );
+	// 4:3 at 1080: the same pieces, the centre box drawn in nearer the radar box
+	DirectStrikeHudLayout square;
+	DirectStrikeHud_layout( 1440, 1080, &square );
+	CHECK_EQ( square.radarGlass.w, full.radarGlass.w );
+	CHECK_EQ( square.cells[ 0 ].x, full.cells[ 0 ].x - 240 );
 }
 
 // The Direct Strike lobby, GameClient/DirectStrikeLayout.h: README-ds-lobby.md's rects on the design's 1920x1080

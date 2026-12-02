@@ -124,12 +124,11 @@ SUPERWEAPON_CHECKBOX = ("CheckboxLimitSuperweapons", "CheckBoxLimitSuperweapons"
 # The unit limit and Pro Rules check boxes were put on all three pages by hand after the pages were
 # generated, so build() does not make them; the selfcheck still wants them on every page, because the
 # menu code names them and a missing control is as silent as the rest.
-HAND_PLACED_CHECKBOXES = ("CheckBoxUnitLimit", "CheckBoxProRules")
+HAND_PLACED_CHECKBOXES = ("CheckBoxProRules",)
 
-# Income sharing, tech building respawn and the supply pile limit went on all three pages by hand
-# the same way.
+# Income sharing, tech building respawn, supply pile limit and unit limit combos on all three pages.
 HAND_PLACED_COMBOS = ("LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelTechRespawn", "ComboBoxTechRespawn",
-                      "LabelSupplyPileLimit", "ComboBoxSupplyPileLimit")
+                      "LabelSupplyPileLimit", "ComboBoxSupplyPileLimit", "LabelUnitLimit", "ComboBoxUnitLimit")
 
 # What build() moves out of EA's skirmish layout and a later edit replaced: the game speed slider and
 # its number became one dropdown, which lobbyroom_layout.py now clones from the tech respawn row.
@@ -162,6 +161,9 @@ STRINGS = [
     "TOOLTIP:Superweapons",
     "GUI:UnitLimit",
     "TOOLTIP:UnitLimit",
+    "GUI:UnitLimitOff",
+    "GUI:UnitLimitAuto",
+    "GUI:UnitLimitFormat",
     "GUI:ProRules",
     "TOOLTIP:ProRules",
     "GUI:IncomeSharing",

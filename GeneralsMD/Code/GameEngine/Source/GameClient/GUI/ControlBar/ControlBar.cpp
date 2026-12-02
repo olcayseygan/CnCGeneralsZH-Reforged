@@ -6037,9 +6037,9 @@ void ControlBar::setPortraitByObject( Object *obj )
 void ControlBar::showRallyPoint( const Coord3D *loc )
 {
 
-	// if loc is NULL, destroy any rally point drawble we have shown.  Under the Reforged graphics the
-	// Machined Reticle rally point plants its own flag (W3DRallyMarkers), so EA's goes too
-	if( loc == NULL || InGameUI::rallyMarkersOn() )
+	// if loc is NULL, destroy any rally point drawble we have shown.  EA's flag stands in every look:
+	// under the Reforged graphics W3DRallyMarkers draws the line and the ring round it (2026-11-30)
+	if( loc == NULL )
 	{
 
 		// destroy rally point drawable if present

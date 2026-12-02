@@ -20,6 +20,8 @@ import sys
 import threading
 from pathlib import Path
 
+import unitmatrix
+
 # the game's data sits beside the exe; a worktree without the archives points this at a Run that has them
 RUN_DIR = Path(os.environ.get("ZHR_RUN_DIR", Path(__file__).resolve().parents[2] / "GeneralsMD" / "Run"))
 SCENARIO_DIR = RUN_DIR / "Scenarios"
@@ -60,8 +62,16 @@ DEFENCES = {
     "ChinaBunker": (400, None, "ChinaInfantryTankHunter", 5),
     "AmericaFireBase": (1000, "AmericaPowerPlant", "AmericaInfantryMissileDefender", 4),
 }
-GARRISON_PRICE = {"ChinaInfantryTankHunter": 300, "AmericaInfantryMissileDefender": 300}
-ATTACKERS = {
+
+
+def per_man(prices: dict) -> dict:
+    """EA's price of an order over the men it spawns, the order's size read from the factories'
+    QuantityModifier as the engine does: 300 buys two Red Guard, so one spawned is worth 150."""
+    return {name: unitmatrix.game_data().per_man(name, price) for name, price in prices.items()}
+
+
+GARRISON_PRICE = per_man({"ChinaInfantryTankHunter": 300, "AmericaInfantryMissileDefender": 300})
+ATTACKERS = per_man({
     "AmericaTankCrusader": 900, "AmericaTankPaladin": 1100, "AmericaVehicleHumvee": 700,
     "AmericaInfantryRanger": 225, "AmericaInfantryMissileDefender": 300, "AmericaVehicleTomahawk": 1200,
     "ChinaTankBattleMaster": 800, "ChinaTankOverlord": 2000, "ChinaTankGattling": 800, "ChinaTankDragon": 800,
@@ -70,7 +80,7 @@ ATTACKERS = {
     "GLATankScorpion": 600, "GLATankMarauder": 800, "GLAVehicleTechnical": 500, "GLAInfantryRebel": 150,
     "GLAInfantryTunnelDefender": 300, "GLAVehicleRocketBuggy": 900, "GLAVehicleQuadCannon": 700,
     "GLAVehicleScudLauncher": 1200,
-}
+})
 # a Technical spawns as one of its chassis templates
 CHASSIS_UNITS = {"GLAVehicleTechnical"}
 TALLY = re.compile(r"HEADLESS TALLY: frame (\d+) slot (\d+) '(\S+)': (\d+) alive, health (\d+) of (\d+), worth (\d+)")

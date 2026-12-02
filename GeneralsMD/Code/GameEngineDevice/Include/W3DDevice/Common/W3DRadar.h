@@ -68,6 +68,7 @@ public:
 	virtual void newMap( TerrainLogic *terrain );				///< reset radar for new map
 
 	void draw( Int pixelX, Int pixelY, Int width, Int height );		///< draw the radar
+	virtual Bool drawTerrain( Int x0, Int y0, Int x1, Int y1, Bool turned );
 
 	virtual void clearShroud();
 	virtual void setShroudLevel(Int x, Int y, CellShroudStatus setting);

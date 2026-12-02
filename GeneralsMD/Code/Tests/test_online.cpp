@@ -1692,6 +1692,46 @@ TEST(online_adapter_play_vs_ai)
 }
 
 /* proto 2 on login, the room snapshot's cards, nicks in any case, Stop ending a reveal at once. */
+TEST(online_badges_parse_tokens_and_skip_unknown)
+{
+	OnlineBadges b = OnlineParseBadges( "s3 h t" );
+	CHECK( b.supporter == 3 && b.hunter && b.thanks && b.count() == 3 );
+	b = OnlineParseBadges( "s6" );
+	CHECK( b.supporter == 6 && !b.hunter && !b.thanks && b.count() == 1 );
+	b = OnlineParseBadges( "x2 s7 s0 s33 hh t crown" );		// a later server's token, grades off the scale
+	CHECK( b.supporter == 0 && !b.hunter && b.thanks && b.count() == 1 );
+	CHECK_EQ( OnlineParseBadges( "" ).count(), 0 );
+}
+
+/* A card's badges ride on every whole card and on a chat line; absent on a card is none, absent on a line
+	 or a stats answer leaves them. */
+TEST(online_adapter_badges_on_cards_and_chat)
+{
+	AdapterRig rig;
+	rig.login();
+	rig.feed( "{\"t\":\"room\",\"id\":\"lobby1\",\"ids\":[7,9],\"nicks\":[\"Tank\",\"Kim\"],"
+		"\"players\":[{\"id\":7,\"nick\":\"Tank\"},{\"id\":9,\"nick\":\"Kim\",\"badges\":\"s4 h\"}]}" );
+	rig.peerResponses();
+	OnlinePlayerInfo kim;
+	CHECK( OnlineGetPlayerInfo( "Kim", kim ) );
+	CHECK_STR( kim.badges.str(), "s4 h" );
+	const UnsignedInt serial = kim.serial;
+	rig.feed( "{\"t\":\"stats\",\"id\":9,\"nick\":\"Kim\",\"wins\":5,\"losses\":2}" );
+	CHECK( OnlineGetPlayerInfo( "Kim", kim ) );
+	CHECK_STR( kim.badges.str(), "s4 h" );
+	rig.feed( "{\"t\":\"said\",\"room\":\"lobby1\",\"from\":9,\"nick\":\"Kim\",\"text\":\"hi\"}" );
+	CHECK( OnlineGetPlayerInfo( "Kim", kim ) );
+	CHECK_STR( kim.badges.str(), "s4 h" );
+	rig.feed( "{\"t\":\"said\",\"room\":\"lobby1\",\"from\":9,\"nick\":\"Kim\",\"text\":\"hi\",\"badges\":\"s5 h t\"}" );
+	CHECK( OnlineGetPlayerInfo( "Kim", kim ) );
+	CHECK_STR( kim.badges.str(), "s5 h t" );
+	CHECK( kim.serial != serial );
+	rig.feed( "{\"t\":\"player\",\"room\":\"lobby1\",\"id\":9,\"nick\":\"Kim\",\"ping\":30}" );
+	CHECK( OnlineGetPlayerInfo( "Kim", kim ) );
+	CHECK_STR( kim.badges.str(), "" );		// hidden on the site since
+	rig.peerResponses();
+}
+
 TEST(online_adapter_proto2_room_cards_and_case)
 {
 	AdapterRig rig;

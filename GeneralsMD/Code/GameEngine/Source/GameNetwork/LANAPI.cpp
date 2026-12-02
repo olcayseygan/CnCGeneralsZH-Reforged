@@ -790,14 +790,12 @@ void LANAPI::update( void )
 		// m_gameStartTime is when the next message goes out
 		// m_gameStartSeconds is how many seconds remain in the message
 
-		if (m_gameStartSeconds == 1)
-			LANDisableButtons();
-
 		RequestGameStartTimer( m_gameStartSeconds );
 	}
 	else if (m_gameStartTime && m_gameStartTime <= now)
 	{
 //		DEBUG_LOG(("m_gameStartTime=%d, now=%d, m_gameStartSeconds=%d\n", m_gameStartTime, now, m_gameStartSeconds));
+		LANDisableButtons();
 		ResetGameStartTimer();
 		RequestGameStart();
 	}
@@ -1063,6 +1061,27 @@ void LANAPI::RequestGameStartTimer( Int seconds )
 	m_transport->update(); // force a send
 
 	OnGameStartTimer(seconds);
+}
+
+void LANAPI::RequestCancelGameStartTimer( void )
+{
+	if (m_inLobby || !m_currentGame || m_currentGame->isGameInProgress())
+		return;
+
+	if (m_currentGame->getIP(0) == m_localIP)
+		ResetGameStartTimer();
+
+	LANMessage msg;
+	msg.LANMessageType = LANMessage::MSG_GAME_START_TIMER;
+	msg.StartTimer.seconds = 0;
+	fillInLANMessage( &msg );
+	sendMessage(&msg);
+	m_transport->update();
+
+	UnicodeString text;
+	text.format(TheGameText->fetch("GUI:LobbyStartCancelled"), m_name.str());
+	OnChat(UnicodeString(u"SYSTEM"), m_localIP, text, LANCHAT_SYSTEM);
+	OnGameStartTimer(0);
 }
 
 void LANAPI::RequestGameOptions( AsciiString gameOptions, Bool isPublic, UnsignedInt ip /* = 0 */ )

@@ -19,10 +19,10 @@
 // FILE: DirectStrikeHud.h ////////////////////////////////////////////////////////////////////////////////
 //
 // The Direct Strike HUD (docs/plans/DIRECT-STRIKE.md in the wrapper): on a lane map it takes the command bar's
-// place, as the owner's card hand of 2026-11-21.  Money, the strip map and the wave clock in one plate
-// at the top centre; along the bottom the tier keys, the hero's card, the tier's units as cards, the
-// upgrades deck and the abilities key.  No words: numbers, pictures and colour, names in tooltips.
-// Drawn in code at the render's sync point like GroupPanel; every purchase goes out as
+// place.  A seated player gets the owner's design 2 of 2026-11-30: the side's own bar without its right box,
+// the lane on the radar, the cards in the build grid, the wave clock in the command tabs and the front in
+// the power bar; a watcher gets the floating top of 2026-11-21.  Few words: numbers, pictures and colour,
+// names in tooltips.  Drawn in code at the render's sync point like GroupPanel; every purchase goes out as
 // MSG_DIRECTSTRIKE_ORDER and the logic checks it again.
 //
 ///////////////////////////////////////////////////////////////////////////////////////////////////

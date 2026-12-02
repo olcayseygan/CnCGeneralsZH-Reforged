@@ -138,7 +138,7 @@ static NameKeyType buttonSelectMapID = NAMEKEY_INVALID;
 static NameKeyType comboBoxSuperweaponsID = NAMEKEY_INVALID;
 static NameKeyType comboBoxStartingCashID = NAMEKEY_INVALID;
 static NameKeyType comboBoxPeaceTimeID = NAMEKEY_INVALID;
-static NameKeyType checkBoxUnitLimitID = NAMEKEY_INVALID;
+static NameKeyType comboBoxUnitLimitID = NAMEKEY_INVALID;
 static NameKeyType checkBoxProRulesID = NAMEKEY_INVALID;
 static NameKeyType checkBoxDayNightID = NAMEKEY_INVALID;
 static NameKeyType checkBoxSupplyRegrowID = NAMEKEY_INVALID;
@@ -158,7 +158,7 @@ static GameWindow *textEntryMapDisplay = NULL;
 static GameWindow *comboBoxSuperweapons = NULL;
 static GameWindow *comboBoxStartingCash = NULL;
 static GameWindow *comboBoxPeaceTime = NULL;
-static GameWindow *checkBoxUnitLimit = NULL;
+static GameWindow *comboBoxUnitLimit = NULL;
 static GameWindow *checkBoxProRules = NULL;
 static GameWindow *checkBoxDayNight = NULL;
 static GameWindow *checkBoxSupplyRegrow = NULL;
@@ -452,10 +452,9 @@ void StartPressed(void)
 			}
 		}
 		Int seconds = TheMultiplayerSettings->getStartCountdownTimerSeconds();
-		if (seconds)
-			TheLAN->RequestGameStartTimer(seconds);
-		else
-			TheLAN->RequestGameStart();
+		if (seconds <= 0)
+			seconds = 5;
+		TheLAN->RequestGameStartTimer(seconds);
 		LANEnableStartButton(false);
 	}
 	else
@@ -485,7 +484,7 @@ void LANDisableButtons()
 	buttonSelectMap->winEnable(false);
 	comboBoxStartingCash->winEnable(false);
 
-	GameWindow *optionalGadgets[] = { comboBoxSuperweapons, comboBoxPeaceTime, checkBoxUnitLimit,
+	GameWindow *optionalGadgets[] = { comboBoxSuperweapons, comboBoxPeaceTime, comboBoxUnitLimit,
 		checkBoxProRules, checkBoxDayNight, checkBoxSupplyRegrow, comboBoxIncomeSharing, comboBoxTechRespawn, comboBoxSupplyPileLimit,
 		comboBoxGameSpeed };
 	for (Int i = 0; i < (Int)ARRAY_SIZE(optionalGadgets); ++i)
@@ -933,11 +932,13 @@ static void handleUnitLimitSelection()
 {
   LANGameInfo *myGame = TheLAN->GetMyGame();
 
-  // setting the box from the host's options clicks it too; only a real change is worth a new options string
-  if (myGame == NULL || checkBoxUnitLimit == NULL || myGame->getUnitLimit() == GadgetCheckBoxIsChecked( checkBoxUnitLimit ))
+  if (myGame == NULL || comboBoxUnitLimit == NULL)
+    return;
+  const Int limit = UnitLimitFromComboBox( comboBoxUnitLimit );
+  if (myGame->getUnitLimit() == limit)
     return;
 
-  myGame->setUnitLimit( GadgetCheckBoxIsChecked( checkBoxUnitLimit ) );
+  myGame->setUnitLimit( limit );
   myGame->resetAccepted();
 
   if (myGame->amIHost() && !s_isIniting)
@@ -977,6 +978,18 @@ static void setLanRoomTitle( void )
 			: s_aod ? ModeNameWithVersion( "GUI:RandomMapAod", "GUI:AodVersion" ) : TheGameText->fetch( "GUI:RoomLanGame" ) );
 }
 
+static LobbyChangeLog s_lanChangeLog;
+
+static void lanEmitChangeLog( const GameInfo *game )
+{
+	if (!game || !listboxChatWindowLanGame)
+		return;
+	std::vector<UnicodeString> lines;
+	s_lanChangeLog.diffAndUpdate( game, lines );
+	for (size_t i = 0; i < lines.size(); ++i)
+		GadgetListBoxAddEntryText( listboxChatWindowLanGame, lines[i], chatSystemColor, -1, 0 );
+}
+
 void lanUpdateSlotList( void )
 {
 	if(!AreSlotListUpdatesEnabled() || s_isIniting)
@@ -1006,6 +1019,7 @@ void lanUpdateSlotList( void )
 	}
 	if (s_aod)
 		HideLobbySeatRowsFrom(parentLanGameOptions, "LanGameOptionsMenu.wnd", AOD_SEATS);
+	lanEmitChangeLog( TheLAN->GetMyGame() );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1025,7 +1039,7 @@ void InitLanGameGadgets( void )
   comboBoxSuperweaponsID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxSuperweapons" ) );
   comboBoxStartingCashID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxStartingCash" ) );
   comboBoxPeaceTimeID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxPeaceTime" ) );
-  checkBoxUnitLimitID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxUnitLimit" ) );
+  comboBoxUnitLimitID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxUnitLimit" ) );
   checkBoxProRulesID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxProRules" ) );
   checkBoxDayNightID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxDayNight" ) );
   checkBoxSupplyRegrowID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxSupplyRegrow" ) );
@@ -1067,10 +1081,10 @@ void InitLanGameGadgets( void )
 	if (comboBoxPeaceTime)
 		PopulatePeaceTimeComboBox(comboBoxPeaceTime, TheLAN->GetMyGame(), TheLAN->AmIHost());
 	// the fork's own control too, and missing is survivable the same way
-  checkBoxUnitLimit = TheWindowManager->winGetWindowFromId( parentLanGameOptions, checkBoxUnitLimitID );
-  DEBUG_ASSERTCRASH(checkBoxUnitLimit, ("Could not find the checkBoxUnitLimit"));
-	if (checkBoxUnitLimit)
-		UpdateUnitLimitCheckBox(checkBoxUnitLimit, TheLAN->GetMyGame(), TheLAN->AmIHost());
+  comboBoxUnitLimit = TheWindowManager->winGetWindowFromId( parentLanGameOptions, comboBoxUnitLimitID );
+  DEBUG_ASSERTCRASH(comboBoxUnitLimit, ("Could not find the comboBoxUnitLimit"));
+	if (comboBoxUnitLimit)
+		PopulateUnitLimitComboBox(comboBoxUnitLimit, TheLAN->GetMyGame(), TheLAN->AmIHost());
   checkBoxProRules = TheWindowManager->winGetWindowFromId( parentLanGameOptions, checkBoxProRulesID );
   DEBUG_ASSERTCRASH(checkBoxProRules, ("Could not find the checkBoxProRules"));
 	if (checkBoxProRules)
@@ -1213,7 +1227,7 @@ void DeinitLanGameGadgets( void )
   comboBoxSuperweapons = NULL;
   comboBoxStartingCash = NULL;
   comboBoxPeaceTime = NULL;
-  checkBoxUnitLimit = NULL;
+  comboBoxUnitLimit = NULL;
   checkBoxProRules = NULL;
   checkBoxDayNight = NULL;
   checkBoxSupplyRegrow = NULL;
@@ -1252,6 +1266,8 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		return;
 	}
 	s_isIniting = TRUE;
+	s_lanChangeLog.reset();
+	LobbyStartModalHide();
 
 	s_directStrike = TheLAN->AmIHost() ? TheHostGameMode == HOST_MODE_DIRECT_STRIKE
 		: ( TheLAN->GetMyGame() != NULL && IsDirectStrikeMap( TheLAN->GetMyGame()->getMap() ) );
@@ -1289,7 +1305,7 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		game->setMap( pref.getPreferredMap() );
     game->setStartingCash( pref.getStartingCash() );
     game->setSuperweaponRestriction( pref.getSuperweaponRestriction() );
-    game->setUnitLimit( pref.getInt( "UnitLimit", 0 ) != 0 );
+    game->setUnitLimit( pref.getInt( "UnitLimit", 0 ) );
     game->setProRules( pref.getInt( "ProRules", 1 ) != 0 );
     game->setStartShrouded( FALSE );	// no room offers Hidden Map; an old StartShrouded line stays unread
     game->setDayNight( pref.getInt( "DayNight", 0 ) != 0 );
@@ -1460,8 +1476,8 @@ void updateGameOptions( void )
 
 		if (comboBoxPeaceTime)
 			UpdatePeaceTimeComboBox( comboBoxPeaceTime, theGame, TheLAN->AmIHost() );
-		if (checkBoxUnitLimit)
-			UpdateUnitLimitCheckBox( checkBoxUnitLimit, theGame, TheLAN->AmIHost() );
+		if (comboBoxUnitLimit)
+			UpdateUnitLimitComboBox( comboBoxUnitLimit, theGame, TheLAN->AmIHost() );
 		if (checkBoxProRules)
 			UpdateProRulesCheckBox( checkBoxProRules, theGame, TheLAN->AmIHost() );
 		if (checkBoxDayNight)
@@ -1514,6 +1530,8 @@ void LanGameOptionsMenuShutdown( WindowLayout *layout, void *userData )
 	TheMouse->setMouseText(UnicodeString::TheEmptyString,NULL,NULL);
 	EnableSlotListUpdates(FALSE);
 	LANisShuttingDown = true;
+	s_lanChangeLog.reset();
+	LobbyStartModalHide();
 
 	// if we are shutting down for an immediate pop, skip the animations
 	Bool popImmediate = *(Bool *)userData;
@@ -1681,6 +1699,10 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
         {
           handleSupplyPileLimitSelection();
         }
+        else if ( controlID == comboBoxUnitLimitID )
+        {
+          handleUnitLimitSelection();
+        }
         else if ( controlID == comboBoxGameSpeedID )
         {
           handleGameSpeedSelection();
@@ -1761,12 +1783,6 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 					break;
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
-
-				if ( controlID == checkBoxUnitLimitID )
-				{
-					handleUnitLimitSelection();
-					break;
-				}
 
 				if ( controlID == checkBoxProRulesID )
 				{
@@ -2283,7 +2299,7 @@ static void lanRoomStatus( std::string &out )
 	lanMember( out, "mapPlayers", md ? md->m_numPlayers : 0 );
 	lanMember( out, "speed", game->getGameSpeedPercent() );
 	lanMember( out, "cash", (Int)game->getStartingCash().countMoney() );
-	lanMember( out, "unitlimit", game->getUnitLimit(), TRUE );
+	lanMember( out, "unitlimit", game->getUnitLimit() );
 	lanMember( out, "prorules", game->getProRules(), TRUE );
 	lanMember( out, "daynight", game->getDayNight(), TRUE );
 	lanMember( out, "regrow", game->getSupplyRegrow(), TRUE );
@@ -2599,19 +2615,17 @@ Bool LanControl_command( const char *args, std::string *out )
 		rest.nextToken( &key, " " );
 		rest.trim();
 		Int value = 0;
-		if (rest.compareNoCase( "on" ) == 0 || rest.compareNoCase( "yes" ) == 0)
-			value = 1;
+		if (rest.compareNoCase( "on" ) == 0 || rest.compareNoCase( "yes" ) == 0 || rest.compareNoCase( "auto" ) == 0)
+			value = UNIT_LIMIT_AUTO;
 		else if (rest.compareNoCase( "off" ) == 0 || rest.compareNoCase( "no" ) == 0)
-			value = 0;
+			value = UNIT_LIMIT_OFF;
 		else if (!lanNumber( rest, "none", &value ))
 		{
 			why.format( "lan option %s wants a number or on/off, not '%s'", key.str(), rest.str() );
 			return lanRefuse( out, why );
 		}
 		GameWindow *box = NULL;
-		if (key == "unitlimit")
-			box = checkBoxUnitLimit;
-		else if (key == "prorules")
+		if (key == "prorules")
 			box = checkBoxProRules;
 		else if (key == "daynight")
 			box = checkBoxDayNight;
@@ -2624,6 +2638,8 @@ Bool LanControl_command( const char *args, std::string *out )
 			if (done && GadgetCheckBoxIsChecked( box ) != (value != 0))
 				GadgetCheckBoxSetChecked( box, value != 0 );
 		}
+		else if (key == "unitlimit")
+			done = lanPick( comboBoxUnitLimit, value, "unit limit", &why );
 		else if (key == "speed")
 			done = lanPick( comboBoxGameSpeed, value, "game speed", &why );
 		else if (key == "cash")

@@ -109,28 +109,28 @@ namespace DirectStrikeTheme
 	/// every piece any Direct Strike screen draws; PIECE_NAMES holds their names in this order
 	enum Piece
 	{
-		// the HUD, hud-artist's README-v4 and v6
+		// the HUD: the cards and panels of hud-artist's README-v4 and v6, the bar's keys and marks of design 2 (2026-11-30)
 		LANE_CARD,
 		LANE_CARD_HERO,
-		LANE_CARD_BACK,
-		LANE_TIER1,
-		LANE_TIER2,
-		LANE_TIER3,
 		LANE_TAB_LOCK,
 		LANE_DONE,
 		LANE_AIR_MARK,
-		LANE_INCOME_ICON,
-		LANE_COIN,
-		LANE_MONEY_CHIP,
 		LANE_LANE_CHIP,
-		LANE_YOUR_CHIP,
-		LANE_YOUR_RING,
 		LANE_BAR_CHIP,
 		LANE_COUNT_CHIP,
 		LANE_MAP_TOWER,
 		LANE_MAP_FORTRESS,
 		LANE_ENEMY_PLOT_FRAME,
-		LANE_ABILITIES_KEY,
+		LANE_HERO_STAR,			///< gold, 18 square, the hero's cell's corner
+		LANE_TIER_MARK1,		///< gold, 20 square, on the first card of each tier
+		LANE_TIER_MARK2,
+		LANE_TIER_MARK3,
+		LANE_BAR_UPGRADES,	///< the bar's button columns' keys, 54x35, "" H P I
+		LANE_BAR_ABILITIES,
+		LANE_BAR_INCOME,
+		LANE_BAR_SCAN,
+		LANE_BAR_MENU,
+		LANE_BAR_CHAT,
 		LANE_ABILITIES_PANEL,
 		LANE_ABILITIES_PANEL_HEAD,
 		LANE_ABILITIES_PANEL_ROW,

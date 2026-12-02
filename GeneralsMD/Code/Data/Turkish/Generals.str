@@ -15442,8 +15442,12 @@ GUI:Smoke2
 "Çok Kalın"
 END
 
+GUI:Smoke3
+"Kapalı"
+END
+
 TOOLTIP:Smoke
-"Dumanın havada ne kadar asılı kaldığı ve ne kadar yoğun göründüğü. Oyundaki 1088 efektin 175'i duman. Çok Kalın, ölçüldüğünde yanan bir kolonun üstünde kare başına 0,7 ms tuttu. Oyun bir sonraki açılışında etkinleşir."
+"Dumanın havada ne kadar asılı kaldığı ve ne kadar yoğun göründüğü. Kapalı, yangınların, enkazların ve patlamaların dumanını kaldırır; işaretler ve zehir bulutları kalır. Oyun bir sonraki açılışında etkinleşir."
 END
 
 GUI:ParticleBounce
@@ -15609,6 +15613,14 @@ END
 
 TOOLTIP:SkipCutscenes
 "Kampanya ve Generals' Challenge'da video oynamaz: brifing videosu, görev videosu, bitiş videosu yok."
+END
+
+GUI:DisableAIContent
+"AI İçerik Yok"
+END
+
+TOOLTIP:DisableAIContent
+"AI üretimi mod anonsörlerini susturur; yeni fraksiyon portreleri ve mod görselleri yerine klasik komuta merkezi portreleri ile çizimli amblemleri gösterir. Yükseltilmiş dokular açık kalır."
 END
 
 GUI:LegacySound
@@ -15996,7 +16008,19 @@ GUI:UnitLimit
 END
 
 TOOLTIP:UnitLimit
-"840 birlik oyuncular arasında eşit paylaştırılır: iki oyuncuya 420'şer, sekiz oyuncuya 105'er düşer. Sahadaki birlikler de kuyrukta bekleyenler de sayılır, binalar sayılmaz. Maç sırasında kendi sayınız ve payınız sağ üst köşede görünür."
+"Her oyuncunun aynı anda sahip olabileceği birlik sayısını sınırlar: oyuncu başına 50, 100, 150 veya 200, ya da 840 birliği oyuncular arasında eşit paylaştıran Otomatik seçeneği. Sahadaki birlikler de kuyrukta bekleyenler de sayılır, binalar sayılmaz. Maç sırasında kendi sayınız ve sınırınız sağ üst köşede görünür."
+END
+
+GUI:UnitLimitOff
+"Sınır Yok"
+END
+
+GUI:UnitLimitAuto
+"Otomatik (840)"
+END
+
+GUI:UnitLimitFormat
+"%d / oyuncu"
 END
 
 GUI:IncomeSharing
@@ -17557,7 +17581,7 @@ GUI:HotkeysCommandSELL_MODE
 END
 
 GUI:HotkeysCommandTOGGLE_KEY_GRID_TRAY
-"Tuşlarda takım tepsisi"
+"Takım tepsisi"
 END
 
 GUI:HotkeysCommandREPAIR_MODE
@@ -21872,6 +21896,26 @@ GUI:ApocalypseSurvived
 "Dayanılan: %s"
 END
 
+GUI:ApocalypseHudDay
+"GÜN %d"
+END
+
+GUI:ApocalypseHudNight
+"GECE %d"
+END
+
+GUI:ApocalypseHudGate
+"KAPI %d"
+END
+
+GUI:ApocalypseHudWave
+"DALGA %d"
+END
+
+GUI:ApocalypseHudBosses
+"%d BOSS"
+END
+
 GUI:ApocalypseHeldOut
 "%s %s dayandı"
 END
@@ -22055,6 +22099,38 @@ END
 
 GUI:LaneMatchClock
 "Maç süresi"
+END
+
+GUI:LaneYourWave
+"Senin dalgan %s sonra"
+END
+
+GUI:LaneReadyTip
+"Sonraki dalgayı başlatmak için tıkla (%d/%d)"
+END
+
+GUI:LaneReadyWaiting
+"Hazır (%d/%d) - iptal etmek için tıkla"
+END
+
+GUI:LanePreFilledTip
+"%d piyade ile dolu (değiştirilemez)"
+END
+
+GUI:LaneYou
+"SEN"
+END
+
+GUI:LaneArmyTip
+"Arsalardaki ordu"
+END
+
+GUI:LaneMiddleTip
+"Ortayı geçip tutan yüzde 25 fazla gelir alır"
+END
+
+GUI:LaneFrontTip
+"Cephe: bizim itiş mavi, onlarınki kırmızı"
 END
 
 GUI:LaneEndWaves
@@ -23730,7 +23806,7 @@ OPTIONTIP:ParticleCap
 END
 
 OPTIONTIP:Smoke
-"Dumanın ne kadar asılı kaldığı ve kalınlığı. Çok Kalın savaş alanını daha çok örter."
+"Dumanın ne kadar asılı kaldığı ve kalınlığı. Çok Kalın savaş alanını daha çok örter; Kapalı onu kaldırır, işaretler ve zehir bulutları kalır."
 END
 
 OPTIONTIP:DebrisTrails
@@ -23817,6 +23893,10 @@ OPTIONTIP:SkipCutscenes
 "Kampanya ve challenge videoları atlanır; brifing sesi yine çalar."
 END
 
+OPTIONTIP:DisableAIContent
+"Mod anonsörleri susturulur, fraksiyon portreleri klasik hale döner ve mod kartları çizimli amblemleri kullanır. Yükseltilmiş dokular açık kalır."
+END
+
 OPTIONTIP:LegacySound
 "2003'teki özgün ses karışımı; yeni mesafe, yankı ve savaş karışımı olmadan."
 END
@@ -23858,7 +23938,7 @@ OPTIONTIP:IsometricCamera
 END
 
 OPTIONTIP:SnapCamera45
-"Kamera dönüşü sekiz 45 derecelik yönde durur. Serbest döndürmek için Shift'e basılı tutun."
+"Kamera dönüşü sekiz 45 derecelik yönde durur. Serbest döndürmek için Shift'e basılı tutun. Kutu kapalıyken Ctrl'ye basılı tutarsan o dönüş oturur."
 END
 
 OPTIONTIP:DrawAnchor
@@ -24857,4 +24937,132 @@ END
 
 GUI:OnlineInParty
 "Bir gruptasın. Hızlı maç tek kişilik."
+END
+
+GUI:LobbyOptionOn
+"Açık"
+END
+
+GUI:LobbyOptionOff
+"Kapalı"
+END
+
+GUI:LobbyChangeMap
+"Harita değiştirildi: %ls"
+END
+
+GUI:LobbyChangeSpeed
+"Oyun hızı değiştirildi: %ls"
+END
+
+GUI:LobbyChangeCash
+"Başlangıç parası değiştirildi: $%d"
+END
+
+GUI:LobbyChangeSuperweapons
+"Süper silahlar değiştirildi: %ls"
+END
+
+GUI:LobbyChangeUnitLimit
+"Birim limiti değiştirildi: %ls"
+END
+
+GUI:LobbyChangeToggle
+"%ls: %ls"
+END
+
+GUI:LobbyChangePeaceTime
+"Barış süresi değiştirildi: %ls"
+END
+
+GUI:LobbyChangeIncomeSharing
+"Gelir paylaşımı değiştirildi: %ls"
+END
+
+GUI:LobbyChangeTechRespawn
+"Teknoloji yenilenmesi değiştirildi: %ls"
+END
+
+GUI:LobbyChangeSupplyPile
+"Kaynak yığını limiti değiştirildi: %ls"
+END
+
+GUI:LobbyChangeAodLevel
+"Zorluk değiştirildi: %ls"
+END
+
+GUI:LobbyChangeSlot
+"Slot %d değiştirildi: %ls"
+END
+
+GUI:LobbyChangeFaction
+"%ls tarafını seçti: %ls"
+END
+
+GUI:LobbyChangeColor
+"%ls rengini değiştirdi: %ls"
+END
+
+GUI:LobbyChangeTeam
+"%ls, Takım %d grubuna katıldı"
+END
+
+GUI:LobbyChangeTeamNone
+"%ls takımından ayrıldı"
+END
+
+GUI:LobbyChangeHandicap
+"%ls handikapı %%%d olarak ayarlandı"
+END
+
+GUI:LobbyChangeMinutes
+"%d dk"
+END
+
+GUI:LobbyStartTitle
+"MAÇ BAŞLIYOR"
+END
+
+GUI:LobbyStartSub
+"Sayaç sıfırlandığında maç başlayacak"
+END
+
+GUI:LobbyStartCancelled
+"%ls maç başlangıcını iptal etti."
+END
+
+GUI:LobbyStartCancelledGeneric
+"Maç başlangıcı iptal edildi."
+END
+
+GUI:GGSurrenderCountdown
+"Teslim olunuyor: %d..."
+END
+
+GUI:GGSurrenderCancelled
+"Teslim olma iptal edildi."
+END
+
+GUI:MatchPausedBanner
+"DURAKLATILDI: %ls (%d/%d hak) - /resume yaz"
+END
+
+GUI:MatchPausedBy
+"%ls oyunu duraklattı (%d/%d hak kaldı)."
+END
+
+GUI:MatchResumedBy
+"%ls oyunu devam ettirdi."
+END
+
+GUI:MatchAlreadyPaused
+"Oyun zaten duraklatılmış."
+END
+
+GUI:MatchPauseNoRemaining
+"Bu maçtaki %d duraklatma hakkını kullandın."
+END
+
+GUI:MatchResume
+"Devam Et"
 END

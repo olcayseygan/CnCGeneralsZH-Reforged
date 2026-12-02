@@ -89,6 +89,7 @@ enum
 	DIRECTSTRIKE_PILLAGE_PERCENT = 50,					///< of the health a player's units take off an enemy tower or fortress, paid to him (DirectStrike_pillageOf)
 	DIRECTSTRIKE_COPY_HEALTH_PERCENT = 200,		///< of its template's health a wave copy, passenger or jet goes out with (2026-11-24)
 	DIRECTSTRIKE_PRESS_COOLDOWN_SECONDS = 20,	///< game seconds a Dragon's fire wall or a Toxin Truck's slime waits before that copy presses it again
+	DIRECTSTRIKE_STREAM_HOLD_SECONDS = 4,		///< game seconds before a continuous stream ability (Fire Wall / Contaminate) releases its weapon lock and resumes marching
 	DIRECTSTRIKE_HERO_COOLDOWN_SECONDS = 30,		///< game seconds a hero's copy waits after any of its buttons before the next
 	DIRECTSTRIKE_HACK_RANGE = 250,							///< how far a Hacker starts his building hack, just past the Watch Tower's 225 (SpecialAbilityUpdate::getStartAbilityRange)
 	DIRECTSTRIKE_FIELD_CLEAR = 250,						///< a copy fires no button weapon that can hurt its own side closer than this to its team's fortress or tower (a fire wall lands up to 180 out)
@@ -141,6 +142,7 @@ enum DirectStrikeOrderKind
 	DIRECTSTRIKE_ORDER_GARRISON = 7,						///< (grid, column, row, template id): buy an infantryman into the sender's plot unit covering that slot, one whose passengers fire out
 	DIRECTSTRIKE_ORDER_UNIT_UPGRADE = 8,				///< (grid, column, row, button slot): buy the object upgrade on that command set slot of the sender's plot unit covering that slot
 	DIRECTSTRIKE_ORDER_REVEAL = 9,							///< (x, y): a satellite scan of the world there for the sender's team, DIRECTSTRIKE_REVEAL_PRICE, once a DIRECTSTRIKE_REVEAL_COOLDOWN_SECONDS
+	DIRECTSTRIKE_ORDER_READY = 10,							///< (): toggle sender's ready vote to start the next wave immediately once all seated human players are ready
 };
 // DIRECTSTRIKE_ORDER_SELL takes a fourth integer too, a passenger's index (-1 or none for the unit and all it carries)
 
@@ -436,6 +438,8 @@ public:
 	Int getSeatPlayer( Int team, Int seat ) const { return m_seatPlayer[ team ][ seat ]; }
 	UnsignedInt getTickCount( void ) const { return m_tickCount; }
 	UnsignedInt getNextTickFrame( void ) const { return m_nextTickFrame; }
+	Bool isPlayerReady( Int playerIndex ) const;
+	void getReadyCounts( Int *ready, Int *humans ) const;
 	ObjectID getFortress( Int team ) const { return m_fortress[ team ]; }
 	ObjectID getTower( Int team, Int k ) const { return m_tower[ team ][ k ]; }
 	Bool isFortressDown( Int team ) const { return m_fortressDown[ team ]; }
@@ -471,6 +475,8 @@ public:
 		  (an Overlord with no bunker takes only its add-on, a Troop Crawler's men cannot fire out) shows
 		  room here: the order's log says why. */
 	void getPassengerRoom( Int plotIndex, Int *used, Int *most ) const;
+	/// pre-filled infantry inside a non-editable transport (such as a Troop Crawler); 0 for all other units
+	Int getPreFilledCount( Int plotIndex, const ThingTemplate **passengerTemplate = NULL ) const;
 	/// the jets flying now, out on a strike or on the way home, for the strip map: where each is and whose; at most `most`
 	Int getAirborneJets( Coord3D *where, Int *playerIndex, Int most ) const;
 
@@ -542,6 +548,7 @@ private:
 	Bool buyUpgrade( Player *player, Int index );
 	Bool buyVeterancy( Player *player, const Int *args, Int argCount );
 	Bool reveal( Player *player, const Int *args, Int argCount );
+	Bool setReady( Player *player );
 	Bool readGrid( const char *prefix, Int team, Int seat, Int grid );
 
 	// read from the map on every load, so not saved
@@ -575,6 +582,7 @@ private:
 	Int m_middleHolder;																		///< the team the last tick found holding the middle, -1 nobody
 	std::vector<DirectStrikeAbilityToggle> m_abilityToggles;					///< the players' switches away from DirectStrike_abilityDefaultOn, sorted
 	std::vector<Jet> m_jets;																	///< every seat's squadron, in the order its copies joined
+	UnsignedInt m_readyMask;																///< bit (1u << playerIndex) set while that seated human player voted ready for the next wave
 };
 
 extern DirectStrikeDirector *TheDirectStrikeDirector;

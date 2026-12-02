@@ -296,7 +296,7 @@ static void drawReplayDetails( const ReplayRowInfo *info )
 		MenuBox::stripe( r.lo.x + SPP::px( 6.0f ), r.lo.y + 2, r.hi.y - 2, max( 2, SPP::px( 4.0f ) ), seat.colour );
 		const Int pic = max( 4, h - SPP::px( 6.0f ) );
 		const Int px0 = r.lo.x + SPP::px( 18.0f );
-		const Image *portrait = seat.army ? UIStyle::armyPortrait( seat.army ) : NULL;
+		const Image *portrait = seat.army ? UIStyle::factionPortrait( seat.army ) : NULL;
 		if (portrait)
 			UIStyle::coverImage( portrait, px0, middle - pic / 2, pic, pic );
 		const Int nx = px0 + pic + SPP::px( 10.0f );

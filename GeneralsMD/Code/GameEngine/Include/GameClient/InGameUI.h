@@ -1117,10 +1117,6 @@ public:  // ********************************************************************
 	static Bool groundMarkersOn( void );
 	/// W3DGroundMarkers says, once, on the main thread, whether its atlas loaded
 	static void setGroundMarkersLoaded( Bool loaded );
-	/// the Machined Reticle rally point draws a production building's rally point, not EA's flag and
-	/// laser: Reforged graphics and W3DRallyMarkers' sheet loaded, which it says here once
-	static Bool rallyMarkersOn( void );
-	static void setRallyMarkersLoaded( Bool loaded );
 
 	/// what the player is aiming, kept while the cursor is up: the press is the timeline's zero
 	struct GroundMarkerAim
@@ -1195,6 +1191,15 @@ public:  // ********************************************************************
 	/// A production cell takes the camera to its building, or with `cancel` takes the newest of its
 	/// items off that building's queue; one of your own superweapons takes the camera to it
 	Bool handleHudCellClick( const ICoord2D *mouse, Bool cancel );
+	/// Click on the GG surrender countdown Cancel button or the Match Paused Resume button
+	Bool handleOverlayClick( const ICoord2D *mouse );
+	/// Escape cancels an active GG surrender countdown
+	Bool handleOverlayEscape( void );
+
+	/// 10-second surrender countdown triggered when an active player types "gg" in chat
+	void startGGCountdown( void );
+	void cancelGGCountdown( void );
+	Bool isGGCountdownActive( void ) const { return m_ggCountdownActive; }
 
 	/// The wheel over the airlift panel, drawn on the last pass: TRUE when the panel is under it; over a
 	/// unit's cell it moves the count
@@ -1636,6 +1641,9 @@ protected:
 	void drawOnlineNotice( void );				///< the online service's notice banner, on every screen, over everything
 	Int hudStripBottom( void ) const;			///< first screen row below that strip, 0 while it is not drawn
 	void drawKickVoteBanner( void );			///< the open vote kick, top middle, while there is one
+	void drawGGSurrenderBanner( void );		///< 10-second surrender countdown after typing "gg", with Cancel button
+	void drawMatchPauseBanner( void );		///< top-center banner while /pause is active, with Resume button
+	void updateGGCountdown( void );				///< ticks the GG surrender countdown and fires MSG_SELF_DESTRUCT on 0
 	void drawProductionList( void );			///< the production list, cameos on the left above the control bar
 	void drawRadarAlarmPointers( void );	///< a chevron at the view's edge toward each alarm off the screen
 	DisplayString *cellString( DisplayString *&string, const UnicodeString &text );	///< a cell's kept readout string
@@ -1724,6 +1732,10 @@ protected:
 	IRegion2D										m_productionListTab;
 	ObjectID										m_hero;										///< the local player's living hero, the sweep's, INVALID_ID for none
 	IRegion2D										m_heroCell;								///< the hero's cell over the queue, empty when not drawn
+	Bool												m_ggCountdownActive;			///< TRUE while the 10-second "gg" surrender countdown is running
+	UnsignedInt									m_ggCountdownEndMs;				///< wall-clock deadline when surrender fires
+	IRegion2D										m_ggCancelRect;						///< Cancel button hitbox on the GG surrender banner
+	IRegion2D										m_pauseResumeRect;				///< Resume button hitbox on the /pause banner
 	IRegion2D										m_superweaponPlace[ SUPERWEAPON_LIST_CELLS ];
 	ObjectID										m_superweaponJump[ SUPERWEAPON_LIST_CELLS ];	///< the building a click looks at, INVALID_ID for none
 	/// the Classic layout's superweapon lines: laid out by postDraw, drawn by drawHudOverlay, over the health bars

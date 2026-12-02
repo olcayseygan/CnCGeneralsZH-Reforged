@@ -262,6 +262,10 @@ extern Int Apocalypse_scatterKeepPercent( Real density );
 /// how far into the night that point of a phase is: 0 by day, rising through dusk, 1 at night, falling at dawn
 extern Real Apocalypse_nightAmount( Int phase, UnsignedInt intoPhase, UnsignedInt phaseFrames );
 
+/// whether that object's lights are on at that point of a phase: off by day, staggered on across dusk,
+/// on at night, staggered off across dawn using DayNight_lightDelayFrames (pure function of ObjectID)
+extern Bool Apocalypse_lightsOn( Int phase, UnsignedInt intoPhase, ObjectID id, Int kind );
+
 /** Where that frame falls on the director's clock, which starts with the map at frame 0 and runs its
 	  phases at fixed lengths: the phase, frames into it, its length and the cycle (from 0).  A pure
 	  function of the frame, so the client's match clock can read it without touching the director. */
@@ -407,6 +411,9 @@ public:
 	/// once a logic frame, from GameLogic::update
 	void update( void );
 
+	/// whether that object's NIGHT model condition is on at `now` (pure function of phase, clock and ObjectID)
+	Bool lightsOnFor( const Object *obj, UnsignedInt now ) const;
+
 	UnsignedInt getWave( void ) const { return m_wave; }
 	UnsignedInt getKills( void ) const { return m_kills; }
 	Int getAlive( void ) const { return (Int)m_zombies.size(); }
@@ -415,6 +422,18 @@ public:
 	/** The next wave gathers in the gate sector this ring cell (partition cell coordinates) lies in:
 		  the client draws it deeper red.  Read only. */
 	Bool isWarnedCell( Int cellX, Int cellY ) const;
+
+	/// the next wave as the match clock's gauge shows it (MatchClock.cpp, read at the render's sync point)
+	struct Outlook
+	{
+		UnsignedInt wave;							///< waves sent so far
+		UnsignedInt dueFrame;					///< the frame the next comes
+		UnsignedInt gates;						///< the gates it gathers at, one bit a gate; 0 until they glow
+		Real gateX, gateY;						///< from the middle to the lowest of them, world units; 0 for none
+		Int bosses;										///< bosses it brings: 0, or 1 or 2 when it is a Blood Moon's peak whose boss has not come
+		const ThingTemplate *boss;		///< the first of them; NULL while the night's pair is still to be drawn
+	};
+	void getOutlook( Outlook *out ) const;
 
 protected:
 	virtual void crc( Xfer *xfer );
@@ -462,6 +481,7 @@ private:
 	void watchTheKings( UnsignedInt now );	///< a Plague King's fall and rise, and the dead that fall near one rise again
 	Int seatsAlive( void ) const;
 	void advancePhase( UnsignedInt now );
+	void turnLights( UnsignedInt now );
 	void handLight( UnsignedInt now );
 	Bool fieldRoute( const Object *obj, const Coord3D *from, std::vector<Int> *cells ) const;
 	Bool fieldGoal( const Object *obj, Coord3D *goal ) const;	///< where its route ends, when that is somewhere to walk to

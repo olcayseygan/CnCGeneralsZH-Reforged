@@ -1463,7 +1463,10 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 			break;
 		}
 		case PIECE_SHRUB: {
-			const Int bush = shrubCell(cp.x, cp.y, cell);
+			RGBColor ground;
+			map->getTerrainColorAt(wx, wy, &ground);
+			const Int bush = groundShrubCell(shrubCell(cp.x, cp.y, cell), cell, REAL_TO_INT(ground.red * 255.0f),
+				REAL_TO_INT(ground.green * 255.0f), REAL_TO_INT(ground.blue * 255.0f));
 			const Real sway = (Real)swayType(wx, wy, m_swayDirX, m_swayDirY, GUST_WAVE);
 			// each a little lighter or darker than the next, and 0.6 to 1.4 of its size
 			const Real shade = 0.9f + 0.2f * unit(hash(cp.x, cp.y, SALT_KIND + 0x41));

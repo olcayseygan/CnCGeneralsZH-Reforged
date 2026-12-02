@@ -750,6 +750,16 @@ namespace FoliagePlacement
 		return u < 0.95f ? ATLAS_BUSH_GREEN : ATLAS_SHRUB_SCRUB;
 	}
 
+	/// A bush on the ground under it, (r, g, b) that ground's painting: dry scrub only where it reads tan, as
+	/// groundTuftCell keeps straw.  Alpine Assault's meadow is filed as cobblestone grass, thin enough for
+	/// shrubCell to call it dry, and its scrub stood in the green as brown crossed twigs; there it is a green
+	/// dome, as on a field.  Bare ground with no grass keeps its scrub: a living dome on bare earth.
+	inline int groundShrubCell(int bush, const unsigned char *cell, int r, int g, int b)
+	{
+		const bool green = cell[BYTE_GRASS] != 0 && cliffRock(r, g, b) != ROCK_SANDSTONE;
+		return (bush == ATLAS_SHRUB_SCRUB && green) ? ATLAS_BUSH_GREEN : bush;
+	}
+
 	/// The bush meshes: a squashed dome of three rings of BUSH_RING corners (on the ground, half way up
 	/// turned half a step, near the top) and a crown, each corner pulled a little by a fixed hash.  Open
 	/// underneath; nothing sees it.  The canopy painting is laid over it from above out to its cell's

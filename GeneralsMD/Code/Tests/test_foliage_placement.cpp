@@ -399,6 +399,23 @@ TEST(foliage_cliff_scatter_grows_on_rims_and_shelves_and_never_on_a_face)
 	CHECK(scrubRock < 1600 / 10);
 	CHECK(scrubSand > 1600 / 2);
 	CHECK_EQ((int)cellBare(rockEdge), (int)BARE_NONE);
+	// Alpine Assault's meadow is thin cobblestone grass, which shrubCell calls dry: scrub only on tan ground
+	// and bare earth with no grass keeps its scrub whatever its colour
+	const unsigned char bareEarth[CELL_BYTES] = { 0, 128, 0, CF_EDGE, 0, BARE_DIRT };
+	int scrubGreen = 0, scrubTan = 0, scrubBare = 0;
+	for (int y = 0; y < 40; ++y)
+		for (int x = 0; x < 40; ++x)
+		{
+			const int bush = shrubCell(x, y, sandEdge);
+			scrubGreen += groundShrubCell(bush, sandEdge, 81, 96, 36) == ATLAS_SHRUB_SCRUB ? 1 : 0;
+			scrubGreen += groundShrubCell(bush, sandEdge, 139, 137, 51) == ATLAS_SHRUB_SCRUB ? 1 : 0;	// olive, filed as desert
+			scrubTan += groundShrubCell(bush, sandEdge, 185, 160, 107) == ATLAS_SHRUB_SCRUB ? 1 : 0;
+			scrubBare += groundShrubCell(bush, bareEarth, 110, 110, 110) == ATLAS_SHRUB_SCRUB ? 1 : 0;
+			CHECK(groundShrubCell(bush, sandEdge, 81, 96, 36) == (bush == ATLAS_SHRUB_SCRUB ? ATLAS_BUSH_GREEN : bush));
+		}
+	CHECK_EQ(scrubGreen, 0);
+	CHECK_EQ(scrubTan, scrubSand);
+	CHECK_EQ(scrubBare, scrubSand);
 	CHECK(placeCellTuft(4, 7, 1, rock).scale < placeTuft(4, 7, 1).scale);
 	// open ground keeps its tufts where they were
 	const Tuft plain = placeCellTuft(4, 7, 1, top), was = placeTuft(4, 7, 1);

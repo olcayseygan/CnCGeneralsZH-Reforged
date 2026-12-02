@@ -192,10 +192,6 @@ struct OnlineReport
 	OnlineReport();
 };
 Bool OnlineSendReport( const OnlineReport &report );	///< TRUE when it went out, FALSE for no match or one already reported
-/* The Quick Match the last game.start named was called off before it loaded (WOLQuickMatchMenu's map
-	 check): qm.abort, which the server takes as leaving inside its grace, a no contest. Nothing for no
-	 match or one already reported; an older server answers an error that is only logged. */
-void OnlineCallOffQuickMatch( const char *reason );
 
 /* Only a Quick Match's replay goes up: the server keeps no other.  An internet game's recording calls
 	 OnlineClaimQuickMatch as it starts and gets the qm.matched id waiting for a recording, or empty for a
@@ -317,6 +313,7 @@ struct OnlineMatchReveal
 	Int revealMs;
 	Bool hasChance;						///< qm.matched carried chance (an older server does not)
 	Real chance;							///< the local player's win chance, 0 to 1
+	Int mapIdx;								///< qm.matched's index into the Quick Match pool, -1 for none
 	/* The match speed, percent of retail: qm.matched's speed (100 from an older server), then qm.speed's.
 		 When the picks differ the slower player is asked (speedAsk, the faster pick) while the faster one waits
 		 (speedWait); speedFinal says qm.speed came, after which the reveal's countdown starts again. */

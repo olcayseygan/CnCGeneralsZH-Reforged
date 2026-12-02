@@ -17545,10 +17545,6 @@ SCIENCE:StealthTalent10BShort
 "Scrambler tarnt größere Fläche"
 END
 
-GUI:QMMapNotBuilt
-"Dein Spiel konnte die Karte dieser Partie nicht aufbauen, deshalb wurde die Partie abgebrochen."
-END
-
 GUI:AircraftAltitudeLine
 "Flughöhenlinien"
 END
@@ -20130,28 +20126,12 @@ GUI:QMChance
 "Siegchance"
 END
 
-GUI:QMCheckingMap
-"Prüfe die Karte mit deinem Gegner"
-END
-
 GUI:QMFound
 "Gegner gefunden"
 END
 
 GUI:QMLocked
 "Schnellspiel ist gesperrt für %d:%02d"
-END
-
-GUI:QMMapDiffers
-"Das Spiel von %ls hat die Karte dieser Partie anders aufgebaut als deins, deshalb wurde die Partie abgesagt. Prüft, ob ihr beide dieselbe Version spielt."
-END
-
-GUI:QMMapNoAnswer
-"Das Spiel von %ls hat die Karte dieser Partie nie bestätigt, deshalb wurde die Partie abgesagt. Vielleicht ist es eine ältere Version."
-END
-
-GUI:QMNewMap
-"Neue Karte"
 END
 
 GUI:QMNoGeneral

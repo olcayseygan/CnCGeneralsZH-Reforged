@@ -2583,7 +2583,7 @@ Int parseSupplyPileLimit(char *args[], int num)
 	return 1;
 }
 
-/* -startshrouded: a ranked Quick Match's black start for an -autoskirmish run (no room offers it), carried the same way as
+/* -startshrouded: Hidden Map's black start for an -autoskirmish run (no room or queue offers it), carried the same way as
 	 -incomesharing (SH= in the slot list, so the replay starts black too). */
 Int parseStartShrouded(char *args[], int num)
 {

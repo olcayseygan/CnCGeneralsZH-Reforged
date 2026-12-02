@@ -645,8 +645,8 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 	// (a director's recording has no local seat at all)
 	const Bool seeAll = TheGameLogic->isInReplayGame() || game->getLocalSlotNum() < 0
 		|| game->getConstSlot( game->getLocalSlotNum() )->getOriginalPlayerTemplate() == PLAYERTEMPLATE_OBSERVER;
-	// a ranked Quick Match, and any match on a generated map, gives a player neither the map nor any
-	// start spot, his own included, so the board never tells where the game put anyone
+	// Hidden Map (-startshrouded), and any match on a generated map, gives a player neither the map nor
+	// any start spot, his own included, so the board never tells where the game put anyone
 	const Bool generated = isGeneratedMapPath( game->getMap() );
 	const Bool mapHidden = ( game->getStartShrouded() || generated ) && !seeAll;
 	// a seat coming back to a match under way sees the sides and colours the match is played with, and no
@@ -863,7 +863,7 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 			addFact( m_facts, TheGameText->fetch( "GUI:DayNight" ), TheGameText->fetch( "GUI:LoadRuleOn" ) );
 		if( !game->getSupplyRegrow() )	// only when off, the default is the game everybody knows
 			addFact( m_facts, TheGameText->fetch( "GUI:SupplyRegrow" ), TheGameText->fetch( "GUI:LoadRuleOff" ) );
-		// Hidden Map is no room's option any more; only a ranked Quick Match plays it, and says so here
+		// Hidden Map is no room's or queue's option any more; only -startshrouded plays it, and says so here
 		if( game->getStartShrouded() )
 			addFact( m_facts, TheGameText->fetch( "GUI:LoadHiddenMap" ), TheGameText->fetch( "GUI:LoadRuleOn" ) );
 	}

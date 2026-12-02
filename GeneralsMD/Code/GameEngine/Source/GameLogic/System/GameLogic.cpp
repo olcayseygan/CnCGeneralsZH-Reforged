@@ -2229,8 +2229,8 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 			}
 			else
 			{
-				// remove shroud for the player in MP games; a ranked Quick Match starts black, which the
-				// options string carries so both machines and the replay agree
+				// remove shroud for the player in MP games; Hidden Map (SH=1: -startshrouded, an old ranked
+				// replay) starts black, which the options string carries so both machines and the replay agree
 				if (!TheMultiplayerSettings->isShroudInMultiplayer() && !game->getStartShrouded())
 					ThePartitionManager->revealMapForPlayer( player->getPlayerIndex() );
 			}

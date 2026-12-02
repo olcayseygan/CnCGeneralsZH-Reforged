@@ -20417,10 +20417,6 @@ SCIENCE:StealthTalent10BShort
 "Le brouilleur masque plus large"
 END
 
-GUI:QMMapNotBuilt
-"Votre jeu n'a pas pu construire la carte de cette partie, la partie a donc été annulée."
-END
-
 CONTROLBAR:ToolTipAirForceTalent7A
 "Les Comanches encaissent un quart de dégâts en plus avant de tomber, de 220 à 275."
 END
@@ -22153,28 +22149,12 @@ GUI:QMChance
 "Chance de victoire"
 END
 
-GUI:QMCheckingMap
-"Vérification de la carte avec votre adversaire"
-END
-
 GUI:QMFound
 "Adversaire trouvé"
 END
 
 GUI:QMLocked
 "Quickmatch bloqué pour %d:%02d"
-END
-
-GUI:QMMapDiffers
-"Le jeu de %ls a construit la carte de cette partie autrement que le vôtre, la partie a donc été annulée. Vérifiez que vous avez tous deux la même version."
-END
-
-GUI:QMMapNoAnswer
-"Le jeu de %ls n'a jamais confirmé la carte de cette partie, la partie a donc été annulée. Son jeu est peut-être une version plus ancienne."
-END
-
-GUI:QMNewMap
-"Nouvelle carte"
 END
 
 GUI:QMNoGeneral

@@ -1268,7 +1268,7 @@ TEST(online_adapter_quick_match_reveal_waits_for_game_start)
 {
 	AdapterRig rig;
 	rig.login();
-	const char *matchedLine = "{\"t\":\"qm.matched\",\"match\":\"q2\",\"seed\":5,\"mapIdx\":0,\"nicks\":[\"Tank\",\"Kim\"],\"ids\":[7,9],"
+	const char *matchedLine = "{\"t\":\"qm.matched\",\"match\":\"q2\",\"seed\":5,\"mapIdx\":4,\"nicks\":[\"Tank\",\"Kim\"],\"ids\":[7,9],"
 		"\"vips\":[167772163,167772162],\"sides\":[-1,-1],\"colors\":[-1,-1],\"server\":\"Frankfurt\",\"revealMs\":3000,"
 		"\"opponents\":[{\"nick\":\"Kim\",\"rating\":31,\"tier\":\"major\"}]}";
 
@@ -1277,6 +1277,7 @@ TEST(online_adapter_quick_match_reveal_waits_for_game_start)
 	OnlineMatchReveal rev;
 	CHECK( OnlineGetMatchReveal( rev ) );
 	CHECK_EQ( rev.revealMs, 3000 );
+	CHECK_EQ( rev.mapIdx, 4 );		// the found page shows the pool map the server drew
 	CHECK_STR( rev.server.str(), "Frankfurt" );
 	CHECK_EQ( rev.opponents.size(), (size_t)1 );
 	if (!rev.opponents.empty())

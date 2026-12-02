@@ -230,8 +230,8 @@ DAY_NIGHT = ("CheckBoxDayNight", "GUI:DayNight", "TOOLTIP:DayNight")
 # Supply piles regrowing (RG=0 in the options string when off), cloned from the day and night box and
 # put after it; the network rooms carry three Off/On keys on that row.
 SUPPLY_REGROW = ("CheckBoxSupplyRegrow", "GUI:SupplyRegrow", "TOOLTIP:SupplyRegrow")
-# The Hidden Map box sat between the two until the owner took it out of every room on 2026-11-25; a
-# ranked Quick Match still starts black on its own (SH in the options string).
+# The Hidden Map box sat between the two until the owner took it out of every room on 2026-11-25;
+# ranked Quick Match dropped its black start on 2026-12-02 (SH in the options string, old replays).
 RETIRED_HIDDEN_MAP_BOX = "CheckBoxStartShrouded"
 # the skirmish room is the mockup's; the network rooms add peace time and Pro Rules, the online room
 # the two rules its host pins at creation (Record Stats, Original Armies Only) as a sixth row

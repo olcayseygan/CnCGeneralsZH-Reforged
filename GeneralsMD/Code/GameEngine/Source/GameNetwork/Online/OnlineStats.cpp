@@ -185,17 +185,6 @@ Bool OnlineSendReport( const OnlineReport &report )
 	return TRUE;
 }
 
-void OnlineCallOffQuickMatch( const char *reason )
-{
-	OnlineSession &s = OnlineSession::get();
-	if (s.matchId.empty() || s.matchId == s.reportedMatch)
-		return;
-	s.quickMatch.clear();		// nothing was recorded, so no replay goes up under it
-	OnlineMessage m;
-	m.setString( "t", "qm.abort" ).setString( "match", s.matchId ).setString( "reason", reason );
-	s.send( m );
-}
-
 //-------------------------------------------------------------------------------------------------
 // the replay
 //-------------------------------------------------------------------------------------------------
@@ -595,6 +584,7 @@ Bool OnlineGetMatchReveal( OnlineMatchReveal &out )
 	out.revealMs = 0;
 	out.hasChance = FALSE;
 	out.chance = 0.0f;
+	out.mapIdx = -1;
 	out.speed = RETAIL_GAME_SPEED_PERCENT;
 	out.speedAsk = out.speedWait = 0;
 	out.speedFinal = FALSE;
@@ -610,6 +600,7 @@ Bool OnlineGetMatchReveal( OnlineMatchReveal &out )
 		out.opponents.push_back( ladderRow( got[i] ) );
 	out.server = s.reveal.getString( "server" ).c_str();
 	out.revealMs = (Int)s.reveal.getInt( "revealMs", 0 );
+	out.mapIdx = (Int)s.reveal.getInt( "mapIdx", -1 );
 	const OnlineValue *chance = s.reveal.find( "chance" );
 	out.hasChance = chance && chance->kind == OnlineValue::NUMBER;
 	out.chance = (Real)s.reveal.getNumber( "chance" );

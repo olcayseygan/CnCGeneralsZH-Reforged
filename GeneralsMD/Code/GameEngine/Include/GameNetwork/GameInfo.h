@@ -344,10 +344,10 @@ public:
   inline Int getSupplyPileLimit( void ) const;
   void setSupplyPileLimit( Int players );
 
-  // A ranked Quick Match starts under the black shroud, where every other network game starts on a
-  // revealed, fogged map (MultiplayerSettings' UseShroud = No), and its load screen shows neither the
-  // map nor a start spot.  SH=1 in the options string, so a replay starts the same way; off writes
-  // nothing and every other string stays as it was.
+  // Hidden Map: the match starts under the black shroud, where every network game starts on a revealed,
+  // fogged map (MultiplayerSettings' UseShroud = No), and its load screen shows neither the map nor a
+  // start spot.  Only -startshrouded sets it now (ranked Quick Match played it from 2026-11-17 to
+  // 2026-12-02); SH=1 in the options string, so a replay starts the same way, and off writes nothing.
   Bool getStartShrouded( void ) const { return m_startShrouded; }
   void setStartShrouded( Bool shrouded ) { m_startShrouded = shrouded; }
 
@@ -416,7 +416,7 @@ protected:
   Int m_incomeSharing; // an IncomeSharing, INCOME_SHARING_OFF = the retail game
   Int m_techRespawn; // minutes before a destroyed tech building comes back, 0 = never
   Int m_supplyPileLimit; // players who may gather from one supply pile at once, 0 = any number
-  Bool m_startShrouded; // the map starts black for every player, a ranked Quick Match
+  Bool m_startShrouded; // the map starts black for every player, Hidden Map (-startshrouded, old replays)
   Bool m_dayNight; // the day and night cycle runs, DN in the options string
   Bool m_supplyRegrow; // supply piles regrow, RG=0 in the options string when not
   Bool m_directStrikeMixed; // Direct Strike's Mixed rosters, MX in the options string

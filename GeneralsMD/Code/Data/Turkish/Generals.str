@@ -20673,14 +20673,6 @@ GUI:LocalPlayerMapDiffers
 "Oyununuz %ls haritasını kurucununkinden farklı kurdu. İkiniz aynı sürüme geçmeden maç başlamaz."
 END
 
-GUI:QMMapDiffers
-"%ls oyuncusunun oyunu bu maçın haritasını sizinkinden farklı kurdu, maç iptal edildi. İkinizin de aynı sürümü kullandığından emin olun."
-END
-
-GUI:QMMapNoAnswer
-"%ls oyuncusunun oyunu bu maçın haritasını onaylamadı, maç iptal edildi. Oyunu eski bir sürüm olabilir."
-END
-
 // Yeniden tasarlanan çevrimiçi ekranlar (docs/plans/ONLINE-UI-REDESIGN.md): birkaç ekranın ortak sözcükleri.
 // Puan, %ls ile gelen hazır biçimlenmiş bir metindir, çünkü Türkçe 22,70 yazar.
 GUI:OnlineLabel
@@ -21250,16 +21242,6 @@ END
 
 GUI:QMQueueHere
 "%d kişi daha %ls sunucusunda arıyor"
-END
-
-
-GUI:QMNewMap
-"Yeni harita"
-END
-
-
-GUI:QMCheckingMap
-"Harita rakibinle doğrulanıyor"
 END
 
 GUI:QMRefused
@@ -22173,10 +22155,6 @@ GUI:LaneEndReplay
 "Tekrarı izle"
 END
 
-GUI:QMMapNotBuilt
-"Oyunun bu maçın haritasını kuramadı, o yüzden maç iptal edildi."
-END
-
 OBJECT:ApocalypseZombie
 "Zombi"
 END
@@ -22831,10 +22809,6 @@ END
 
 GUI:OnlineMapsLabel
 "Haritalar"
-END
-
-GUI:OnlineMapsGenerated
-"Üretilen"
 END
 
 GUI:OnlineModeLabel

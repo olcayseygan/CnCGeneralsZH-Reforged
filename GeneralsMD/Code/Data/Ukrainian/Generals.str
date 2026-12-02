@@ -19865,10 +19865,6 @@ SCIENCE:StealthTalent10BShort
 "Scrambler приховує більшу зону"
 END
 
-GUI:QMMapNotBuilt
-"Ваша гра не змогла побудувати карту цього матчу, тому матч скасовано."
-END
-
 GUI:AircraftAltitudeLine
 "Лінії висоти"
 END
@@ -21862,28 +21858,12 @@ GUI:QMChance
 "Шанс перемоги"
 END
 
-GUI:QMCheckingMap
-"Звіряємо карту із суперником"
-END
-
 GUI:QMFound
 "Суперника знайдено"
 END
 
 GUI:QMLocked
 "Швидка гра заблокована ще на %d:%02d"
-END
-
-GUI:QMMapDiffers
-"Гра гравця %ls побудувала карту цього матчу не так, як ваша, тому матч скасовано. Перевірте, що у вас обох однакова версія."
-END
-
-GUI:QMMapNoAnswer
-"Гра гравця %ls так і не підтвердила карту цього матчу, тому матч скасовано. Можливо, у нього старіша версія гри."
-END
-
-GUI:QMNewMap
-"Нова карта"
 END
 
 GUI:QMNoGeneral

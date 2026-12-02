@@ -3,8 +3,8 @@
 EA published the source of Command & Conquer: Generals and Zero Hour in February 2025. Zero Hour
 Reforged is that source worked on as a game: around sixty bugs EA shipped in 2003 fixed, a computer
 opponent that builds a base (1.5x income, more when it falls behind, no other edge), a Direct3D 11 renderer and a new
-interface. Windows x64 players install it through a free launcher; macOS and Linux
-build it from this repository.
+interface. Windows x64 players install it through a free launcher. macOS players can download the app
+from a release, and Linux players can build it from this repository.
 
 Game v3.8.0, released 2026-11-04. Launcher v1.9.3, released the same day. `main` carries work that
 is not in a release yet; it sits at the top of [CHANGELOG.md](CHANGELOG.md) and is marked `main` in
@@ -229,10 +229,15 @@ crashes, the launcher sends the report without asking you for anything.
 
 ### macOS and Linux
 
-There is no launcher for these yet, so the game is built from this repository with one command (see
-[Build it](#build-it)) and pointed at the Zero Hour you already have installed. The folder it wants is
-the one holding `INIZH.big`, with the original Generals inside it as `ZH_Generals/` or beside it,
-because Zero Hour mounts both. Saves and replays go to
+On macOS 13 or later, download and unzip `ZeroHourReforged-macOS-arm64.zip` for Apple silicon or
+`ZeroHourReforged-macOS-x86_64.zip` for Intel from the [release assets](https://github.com/olcayseygan/CnCGeneralsZH-Reforged/releases).
+To update, replace the app with the one from the new release. For Linux or a release without a Mac
+archive, build the game from source. See [Build it](#build-it).
+The Mac app is ad-hoc signed. If macOS blocks it on first launch, see [Apple's instructions](https://support.apple.com/en-us/102445).
+
+Point the game at the Zero Hour you already have installed. The folder it wants is the one holding
+`INIZH.big`, with the original Generals inside it as `ZH_Generals/` or beside it, because Zero Hour
+mounts both. Saves and replays go to
 `~/Library/Application Support/Command and Conquer Generals Zero Hour Data` on a Mac and
 `~/.local/share/Command and Conquer Generals Zero Hour Data` on Linux.
 

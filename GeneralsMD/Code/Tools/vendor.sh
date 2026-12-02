@@ -27,6 +27,7 @@
 # is in place costs one directory check per library and nothing else.
 #
 #   --force   re-fetch even what is already there
+#   ZHR_NO_ART=1   skip the optional upscaled art download
 #
 # What it cannot get is the game itself: the .big files from a Zero Hour install go next to the
 # executable in GeneralsMD/Run, and the base game's in Run/ZH_Generals. The game says so on startup
@@ -698,6 +699,7 @@ for f in json.load(sys.stdin)["files"]:
 }
 
 install_art() {
+  if [ "${ZHR_NO_ART:-0}" = 1 ]; then return 0; fi
   if ! have_python; then
     step 'no python3, so the art manifest cannot be read - skipping the upscaled art'
     return 0

@@ -23,8 +23,10 @@
 // A cell is CELL_BYTES bytes: grass density (255 being MAX_TUFTS_PER_CELL tufts), stone density,
 // twig density and flags (the rock its stones are made of, cliff, cliff foot, grass edge).  The
 // densities come from the Terrain.ini class of the cell's tile, averaged with the classes of the
-// blend tiles laid over it; cliffs, steep cells and water grow nothing, and only an impassable cliff
-// gathers boulders at its foot.  Everything is a hash of its cell and its slot, never a random draw: the same
+// blend tiles laid over it; water grows nothing, and only an impassable cliff gathers boulders at its
+// foot.  A cliff or steep cell grows a scatter of its own by how steep it is (scatterTier): grass, flowers
+// and pebbles on a shelf and at the rim above it, a thin sprinkle on moderate rock, nothing on a face.
+// Everything is a hash of its cell and its slot, never a random draw: the same
 // map grows the same ground every time, and a chunk rebuilt after a building went up puts every
 // survivor back where it was.  The rank is a second hash; a chunk sorts its cards by it, so the first
 // n of them are a spatially even subset and thinning is drawing fewer.
@@ -81,6 +83,7 @@ namespace FoliagePlacement
 		BYTE_CANOPY,		///< batched trees within GROVE_RADIUS of the cell's middle, 255 at most
 		BYTE_KIND,			///< the base tile's Bare in the low bits, and KIND_BORDER, KIND_HUG
 		BYTE_LIGHT,			///< how bright the ground's painting is, its tiles' average luminance, 0..255
+		BYTE_SCATTER,		///< on a cliff, steep or rim cell: the densest grass of it and the open ground within SCATTER_REACH
 		CELL_BYTES
 	};
 
@@ -98,7 +101,9 @@ namespace FoliagePlacement
 	{
 		KIND_BARE_MASK = 0x07,
 		KIND_BORDER = 0x08,		///< outside the playable map, in the border strip no unit reaches
-		KIND_HUG = 0x10				///< beside an impassable cell, above it or below
+		KIND_HUG = 0x10,			///< beside an impassable cell, above it or below
+		KIND_RIM = 0x20,			///< open ground at the top edge of a cliff or steep cell, FOOT_RISE over it
+		KIND_FACE = 0x40			///< a cliff or steep cell spanning more than FACE_SPAN: a face, nothing on it
 	};
 
 	/// How far a tree's floor reaches, in world units.
@@ -114,16 +119,21 @@ namespace FoliagePlacement
 	enum CellFlag
 	{
 		CF_ROCK_MASK = 0x03,		///< Rock
-		CF_CLIFF = 0x04,				///< impassable: nothing grows, a rare small stone on a ledge
+		CF_CLIFF = 0x04,				///< impassable: only its scatter grows (scatterTier)
 		CF_CLIFF_FOOT = 0x08,		///< open ground beside a cliff or steep cell: stones, boulders and bushes gather
 		CF_EDGE = 0x10,					///< grass meets bare ground: shrubs gather
 		CF_LEDGE = 0x20,				///< a cliff cell no steeper than LEDGE_SPAN: a small stone can lie on it
-		CF_STEEP = 0x40,				///< passable but too steep to hold anything: a face's foot is past it, like a cliff's
+		CF_STEEP = 0x40,				///< passable but too steep for the class's own cover: a shelf's scatter, and a face's foot is past it
 		CF_CONIFER = 0x80				///< most of the trees over the cell are conifers: needles, not leaves
 	};
 
 	/// A cliff cell whose corners span no more than this many cell sides can hold a small stone.
 	const float LEDGE_SPAN = 1.5f;
+	/// Past this many cell sides from its lowest corner to its highest a cliff cell is a face: 2.2 is 66
+	/// degrees, where a tuft's two feet would stand most of its height apart.
+	const float FACE_SPAN = 2.2f;
+	/// How far, in cells, a cliff's scatter looks for the grass the open ground round it grows.
+	const int SCATTER_REACH = 2;
 
 	/// What bare ground a class is, for its stones and twigs.  W3DGrassBuffer maps TerrainClass onto these.
 	enum Bare
@@ -392,6 +402,76 @@ namespace FoliagePlacement
 		return cell[BYTE_GRASS];
 	}
 
+	/// What a cliff's scatter is on a cell, by how steep it is.
+	enum ScatterTier
+	{
+		SCATTER_NONE,		///< open ground away from a cliff's top edge: its class's own cover
+		SCATTER_RIM,		///< open ground at a cliff's top edge: a grass cap edging the rock
+		SCATTER_SHELF,	///< a cliff cell no steeper than LEDGE_SPAN, or a passable steep one
+		SCATTER_ROCK,		///< moderate rock, up to FACE_SPAN
+		SCATTER_FACE		///< nothing
+	};
+
+	inline ScatterTier scatterTier(const unsigned char *cell)
+	{
+		const unsigned char flags = cell[BYTE_FLAGS];
+		if (flags & (CF_CLIFF | CF_STEEP))
+		{
+			if (cell[BYTE_KIND] & KIND_FACE)
+				return SCATTER_FACE;
+			return (flags & (CF_LEDGE | CF_STEEP)) ? SCATTER_SHELF : SCATTER_ROCK;
+		}
+		return (cell[BYTE_KIND] & KIND_RIM) ? SCATTER_RIM : SCATTER_NONE;
+	}
+
+	/// The share of the grass round it a tier grows, and of its rock's stones as pebbles.
+	inline float scatterGrass(ScatterTier tier)
+	{
+		return tier == SCATTER_RIM ? 0.85f : (tier == SCATTER_SHELF ? 0.5f : (tier == SCATTER_ROCK ? 0.15f : 0.0f));
+	}
+
+	inline float scatterPebbles(ScatterTier tier)
+	{
+		return tier == SCATTER_SHELF ? 0.30f : (tier == SCATTER_ROCK ? 0.20f : 0.0f);
+	}
+
+	/// The tuft density: the grove's grass, or on a cliff, its shelves and its rim the tier's share of
+	/// the grass round it, whichever is more.  Open white snow takes no cap, or the tufts sit on it as
+	/// black specks; a rim of pavement none either.
+	inline unsigned char tuftDensity(const unsigned char *cell)
+	{
+		const unsigned char own = groveGrass(cell);
+		const ScatterTier tier = scatterTier(cell);
+		if (tier == SCATTER_NONE || whiteGround(cell) || (tier == SCATTER_RIM && !hasGround(cell)))
+			return own;
+		const int cap = (int)(cell[BYTE_SCATTER] * scatterGrass(tier) + 0.5f);
+		return (unsigned char)(own > cap ? own : cap);
+	}
+
+	const float SCATTER_FLOWERS = 0.3f;		///< of a cliff's tufts that flower, against 12% on open ground
+	const float SCATTER_ROCK_SCALE = 0.65f;	///< a tuft's size on moderate rock
+
+	/// Tuft k of cell (x, y) as its cell grows it.  On a cliff's scatter each slot keeps a quadrant of
+	/// its own, 0.1 to 0.4 of a cell into it, so two tufts of the scatter always stand a fifth of a cell
+	/// apart along one axis at least, in one cell or two: an even spread, never a clump.  More of them
+	/// flower, and on moderate rock they are smaller.  Its rank is placeTuft's, so the thinning is the same.
+	inline Tuft placeCellTuft(int x, int y, int k, const unsigned char *cell)
+	{
+		Tuft t = placeTuft(x, y, k);
+		const ScatterTier tier = scatterTier(cell);
+		if (tier == SCATTER_NONE)
+			return t;
+		const int q = (k + (int)(hash(x, y, SALT_X + 0x44) & 3)) & 3;
+		t.fx = 0.5f * (q & 1) + 0.1f + 0.3f * unit(hash(x, y, k + SALT_X));
+		t.fy = 0.5f * (q >> 1) + 0.1f + 0.3f * unit(hash(x, y, k + SALT_Y));
+		const unsigned int fh = hash(x, y, k + SALT_KIND + 0x44);
+		if (unit(fh) < SCATTER_FLOWERS)
+			t.atlasCell = 6 + (int)(fh & 1);
+		if (tier == SCATTER_ROCK)
+			t.scale *= SCATTER_ROCK_SCALE;
+		return t;
+	}
+
 	/// Bare ground a dry scrub grows on: dirt or desert (their stones), no grass, not rock or snow.
 	inline bool scrubGround(const unsigned char *cell)
 	{
@@ -549,12 +629,16 @@ namespace FoliagePlacement
 			return (unreachable(cell) && cellBare(cell) == BARE_SNOW && blockActive(x, y, 4, SALT_PIECE + 0x52, 0.35f))
 				? 0.25f : 0.0f;
 		case PIECE_TWIGS: return cell[BYTE_TWIGS] / 255.0f * ((flags & CF_EDGE) ? 0.05f : 0.02f);
-		case PIECE_PEBBLES: return cell[BYTE_STONES] / 255.0f * 0.15f;
+		// gravel where the class is stony, gathered at a cliff's foot as what fell off it, and on its
+		// shelves and moderate rock as much as its rock sheds (none on a grass-painted slope)
+		case PIECE_PEBBLES:
+			return cell[BYTE_STONES] / 255.0f * 0.15f + (foot ? 0.20f : 0.0f)
+				+ stoneDensity(cellBare(cell)) / 255.0f * scatterPebbles(scatterTier(cell));
 		// on open ground a unit drives through a stone, so few of them there; the foot of a cliff is
-		// where they gather, and a ledge gentle enough holds the odd one
+		// where they gather, and a shelf gentle enough holds the odd one
 		case PIECE_STONE:
-			if (flags & CF_CLIFF)
-				return (flags & CF_LEDGE) ? 0.03f : 0.0f;
+			if (flags & (CF_CLIFF | CF_STEEP))
+				return scatterTier(cell) == SCATTER_SHELF ? 0.03f : 0.0f;
 			return cell[BYTE_STONES] / 255.0f * 0.035f + (foot ? 0.30f : 0.0f);
 		// resting at a cliff's foot, never on its face: a few hundred a map
 		// in loose clusters: two blocks of 3 by 3 cells in five hold some, 22% of their foot cells

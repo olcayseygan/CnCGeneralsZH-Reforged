@@ -651,17 +651,18 @@ void W3DGrassBuffer::classify(WorldHeightMap *map, const W3DTreeBuffer *trees)
 			cell[BYTE_FLAGS] = rock;
 			cell[BYTE_KIND] = kind;
 			cell[BYTE_LIGHT] = light;
-			if (cliff) {
-				// impassable: nothing grows, and the boulders gather at its foot; a gentle ledge
-				// holds the odd small stone
-				cell[BYTE_FLAGS] |= CF_CLIFF;
-				if (!tooSteep(h00, h10, h01, h11, MAP_XY_FACTOR * LEDGE_SPAN / MAX_SLOPE)) {
+			if (cliff || steep) {
+				// the class's own cover stays off it and the boulders gather at its foot; what grows on it
+				// is its scatter, by how steep it is, from its own grass and the grass round it
+				// (flagNeighbours), and a face past FACE_SPAN holds none
+				cell[BYTE_FLAGS] |= cliff ? CF_CLIFF : CF_STEEP;
+				if (cliff && !tooSteep(h00, h10, h01, h11, MAP_XY_FACTOR * LEDGE_SPAN / MAX_SLOPE)) {
 					cell[BYTE_FLAGS] |= CF_LEDGE;
 				}
-				continue;
-			}
-			if (steep) {
-				cell[BYTE_FLAGS] |= CF_STEEP;
+				if (tooSteep(h00, h10, h01, h11, MAP_XY_FACTOR * FACE_SPAN / MAX_SLOPE)) {
+					cell[BYTE_KIND] |= KIND_FACE;
+				}
+				cell[BYTE_SCATTER] = grass;
 				continue;
 			}
 			cell[BYTE_GRASS] = grass;
@@ -680,22 +681,36 @@ void W3DGrassBuffer::classify(WorldHeightMap *map, const W3DTreeBuffer *trees)
 	A foot is open ground beside a cliff or a steep cell, never a steep cell itself: a scree band
 	under a cliff pushes the foot out to where the ground levels, and nothing sits on the face.  And
 	only below it: the open ground at a cliff's top edge is no foot, since a rock there would be
-	sunk to the ground at the bottom of the drop. */
+	sunk to the ground at the bottom of the drop.  That top edge is the rim instead, and it and every
+	cliff or steep cell short of a face learn the grass round them for their scatter. */
 //-------------------------------------------------------------------------------------------------
 void W3DGrassBuffer::flagNeighbours(WorldHeightMap *map)
 {
 	// a cell's middle height, the mean of its corners
 	#define CELL_MEAN(cx, cy) ((map->getHeight(cx, cy) + map->getHeight((cx) + 1, cy) + map->getHeight(cx, (cy) + 1) \
 		+ map->getHeight((cx) + 1, (cy) + 1)) * (MAP_HEIGHT_SCALE * 0.25f))
+	// the densest grass the open ground within SCATTER_REACH of a cell grows, or its own scatter's if more:
+	// what a cliff's shelves and its rim take their share of
+	auto grassRound = [this](Int x, Int y, UnsignedByte own) {
+		for (Int ny = max(0, y - SCATTER_REACH); ny <= min(m_height - 2, y + SCATTER_REACH); ny++) {
+			for (Int nx = max(0, x - SCATTER_REACH); nx <= min(m_width - 2, x + SCATTER_REACH); nx++) {
+				own = max(own, m_cells[((size_t)ny * m_width + nx) * CELL_BYTES + BYTE_GRASS]);
+			}
+		}
+		return own;
+	};
 	for (Int y = 0; y < m_height - 1; y++) {
 		for (Int x = 0; x < m_width - 1; x++) {
 			UnsignedByte *cell = &m_cells[((size_t)y * m_width + x) * CELL_BYTES];
 			if (cell[BYTE_FLAGS] & (CF_CLIFF | CF_STEEP)) {
+				if ((cell[BYTE_KIND] & KIND_FACE) == 0) {
+					cell[BYTE_SCATTER] = grassRound(x, y, cell[BYTE_SCATTER]);
+				}
 				continue;
 			}
 			const Real here = CELL_MEAN(x, y);
 			const Bool grassy = cell[BYTE_GRASS] != 0;
-			Bool foot = FALSE, edge = FALSE, hug = FALSE;
+			Bool foot = FALSE, edge = FALSE, hug = FALSE, rim = FALSE;
 			for (Int dy = -1; dy <= 1; dy++) {
 				for (Int dx = -1; dx <= 1; dx++) {
 					const Int nx = x + dx, ny = y + dy;
@@ -707,8 +722,11 @@ void W3DGrassBuffer::flagNeighbours(WorldHeightMap *map)
 						hug = TRUE;	// hard against ground no unit can take, its top or its foot
 					}
 					if (other[BYTE_FLAGS] & (CF_CLIFF | CF_STEEP)) {
-						if (CELL_MEAN(nx, ny) > here + FOOT_RISE) {
+						const Real there = CELL_MEAN(nx, ny);
+						if (there > here + FOOT_RISE) {
 							foot = TRUE;	// the face rises from here
+						} else if (there < here - FOOT_RISE) {
+							rim = TRUE;		// it drops away from here
 						}
 					} else if ((dx == 0 || dy == 0) && (other[BYTE_GRASS] != 0) != grassy) {
 						edge = TRUE;
@@ -725,6 +743,10 @@ void W3DGrassBuffer::flagNeighbours(WorldHeightMap *map)
 			}
 			if (hug) {
 				cell[BYTE_KIND] |= KIND_HUG;
+			}
+			if (rim && !foot) {
+				cell[BYTE_KIND] |= KIND_RIM;	// a grass cap edging the rock, flowers in it
+				cell[BYTE_SCATTER] = grassRound(x, y, cell[BYTE_GRASS]);
 			}
 			if (edge) {
 				cell[BYTE_FLAGS] |= CF_EDGE;
@@ -809,7 +831,7 @@ void W3DGrassBuffer::logCounts(void)
 			}
 			++cells;
 			for (Int k = 0; k < MAX_TUFTS_PER_CELL; k++) {
-				counts[PIECE_TUFT] += tuftPresent(x, y, k, groveGrass(cell)) ? 1 : 0;
+				counts[PIECE_TUFT] += tuftPresent(x, y, k, tuftDensity(cell)) ? 1 : 0;
 			}
 			for (Int p = PIECE_SHRUB; p < PIECE_KINDS; p++) {
 				if (piecePresent(x, y, (Piece)p, cell)) {
@@ -1016,10 +1038,13 @@ Bool W3DGrassBuffer::makeDeviceObjects(void)
 
 //-------------------------------------------------------------------------------------------------
 /** Rooted cards: planes crossed about (x, y), each foot sunk under the drawn ground at its own corner
-	and still, the top swaying.  A tuft is two planes, a shrub three. */
+	and still, the top swaying.  A tuft is two planes, a shrub three.  upFromEachFoot stands each edge
+	height over its own foot instead of the middle's, for a cliff's scatter: on a shelf or moderate rock a
+	flat top left the uphill side a sliver, or put its foot over its top, and at the rim a foot past the
+	edge hung that side down the drop. */
 //-------------------------------------------------------------------------------------------------
 Bool W3DGrassBuffer::addCards(Real x, Real y, Real yaw, Int planes, Real height, Real halfWidth, Real sink,
-	Int atlasCell, Bool mirror, Real sway, UnsignedInt top, UnsignedInt root)
+	Int atlasCell, Bool mirror, Real sway, UnsignedInt top, UnsignedInt root, Bool upFromEachFoot)
 {
 	const size_t base = m_vertices.size();
 	if (base + planes * 4 > MAX_CHUNK_VERTICES || m_indices.size() + planes * 6 > MAX_CHUNK_INDICES) {
@@ -1040,8 +1065,9 @@ Bool W3DGrassBuffer::addCards(Real x, Real y, Real yaw, Int planes, Real height,
 		VertexFormatXYZNDUV1 v[4];
 		putVertex(v[0], x - ax, y - ay, z0, sway, z0, root, u0, v1);
 		putVertex(v[1], x + ax, y + ay, z1, sway, z1, root, u1, v1);
-		putVertex(v[2], x + ax, y + ay, rootZ + height, sway, rootZ, top, u1, v0);
-		putVertex(v[3], x - ax, y - ay, rootZ + height, sway, rootZ, top, u0, v0);
+		const Real base1 = upFromEachFoot ? z1 : rootZ, base0 = upFromEachFoot ? z0 : rootZ;
+		putVertex(v[2], x + ax, y + ay, base1 + height, sway, base1, top, u1, v0);
+		putVertex(v[3], x - ax, y - ay, base0 + height, sway, base0, top, u0, v0);
 		const UnsignedShort first = (UnsignedShort)m_vertices.size();
 		m_vertices.insert(m_vertices.end(), v, v + 4);
 		const UnsignedShort quad[6] = { first, (UnsignedShort)(first + 1), (UnsignedShort)(first + 2),
@@ -1303,7 +1329,7 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 			cp.x = (Short)x;
 			cp.y = (Short)y;
 			for (Int k = 0; k < MAX_TUFTS_PER_CELL; k++) {
-				if (tuftPresent(x, y, k, groveGrass(cell))) {
+				if (tuftPresent(x, y, k, tuftDensity(cell))) {
 					cp.rank = placeTuft(x, y, k).rank;
 					cp.piece = PIECE_TUFT;
 					cp.k = (UnsignedByte)k;
@@ -1343,7 +1369,7 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 		const ChunkPiece &cp = m_scratch[n];
 		const UnsignedByte *cell = &m_cells[((size_t)cp.y * m_width + cp.x) * CELL_BYTES];
 		const Piece piece = (Piece)cp.piece;
-		const Tuft t = placeTuft(cp.x, cp.y, piece == PIECE_TUFT ? cp.k : pieceSlot(piece));
+		const Tuft t = piece == PIECE_TUFT ? placeCellTuft(cp.x, cp.y, cp.k, cell) : placeTuft(cp.x, cp.y, pieceSlot(piece));
 		const Real wx = (cp.x - m_border + t.fx) * MAP_XY_FACTOR;
 		const Real wy = (cp.y - m_border + t.fy) * MAP_XY_FACTOR;
 		const Int rockAtlas = rockCell((Rock)(cell[BYTE_FLAGS] & CF_ROCK_MASK));
@@ -1360,7 +1386,8 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 			const Real sway = (Real)swayType(wx, wy, m_swayDirX, m_swayDirY, GUST_WAVE);
 			if (piece == PIECE_TUFT) {
 				const Real h = TUFT_HEIGHT * t.scale;
-				added = addCards(wx, wy, t.yaw, 2, h, h * TUFT_HALF_WIDTH, TUFT_SINK, t.atlasCell, t.mirror, sway, top, root);
+				added = addCards(wx, wy, t.yaw, 2, h, h * TUFT_HALF_WIDTH, TUFT_SINK, t.atlasCell, t.mirror, sway, top, root,
+					scatterTier(cell) != SCATTER_NONE);
 			} else if (piece == PIECE_STUMP) {
 				const Real h = STUMP_HEIGHT * t.scale;
 				added = addCards(wx, wy, t.yaw, 2, h, h * 0.6f, TUFT_SINK, ATLAS_STUMP, t.mirror, 0.0f, top, root);

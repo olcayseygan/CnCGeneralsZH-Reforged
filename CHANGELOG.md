@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Grass and stones on the cliffs
+
+With Ground Foliage on, a cliff used to be the one place nothing grew: bare rock between a field of grass above and boulders at its foot. Now the cliffs carry their own scatter, sized to how steep the rock is. Along the top edge the grass of the ground round it runs out to the drop as a cap edging the rock, with more wild flowers in it than out in the field. The flatter shelves and ledges on the way down grow tufts and flowers too, with gravel and the odd small stone, and moderate rock keeps a thin sprinkle of short grass and gravel. The true faces stay bare. At the bottom, gravel now gathers with the stones and boulders, as if it fell from above. The tufts on a cliff are spread evenly, never two in a clump, and they thin out with distance like the rest of the grass. A cliff takes its grass from the ground round it, so a green hill wears green caps while a desert or snow cliff keeps its bare rock.
+
 ## Vehicles take the road
 
 A tank, a truck or a bike on a road moves half again as fast as it does on open ground. Soldiers do not. Those same vehicles prefer a road when they plot a route, and will take one that runs up to half again as long as the straight line across the field. A mixed group of soldiers and vehicles still takes the straight ground path, because the soldiers would be pulled onto the detour. Older replays of a match in which a vehicle plotted a route can play differently.

@@ -243,6 +243,77 @@ TEST(foliage_boulders_rest_at_cliff_feet_and_never_on_the_face)
 			CHECK_EQ(countPiece((Piece)p, bare), 0);
 }
 
+TEST(foliage_cliff_scatter_grows_on_rims_and_shelves_and_never_on_a_face)
+{
+	// grass, stones, twigs, flags, canopy, kind, light, scatter: olive rock under a grass apron
+	const unsigned char shelf[CELL_BYTES] = { 0, 0, 0, CF_CLIFF | CF_LEDGE, 0, BARE_ROCKY, 90, 255 };
+	const unsigned char steep[CELL_BYTES] = { 0, 0, 0, CF_STEEP, 0, BARE_ROCKY, 90, 255 };
+	const unsigned char rock[CELL_BYTES] = { 0, 0, 0, CF_CLIFF, 0, BARE_ROCKY, 90, 255 };
+	const unsigned char face[CELL_BYTES] = { 0, 0, 0, CF_CLIFF, 0, BARE_ROCKY | KIND_FACE, 90, 255 };
+	const unsigned char rim[CELL_BYTES] = { 0, 255, 0, 0, 0, BARE_ROCKY | KIND_RIM, 90, 255 };
+	const unsigned char top[CELL_BYTES] = { 0, 255, 0, 0, 0, BARE_ROCKY, 90, 255 };
+	const unsigned char snowShelf[CELL_BYTES] = { 0, 0, 0, CF_CLIFF | CF_LEDGE, 0, BARE_SNOW, 225, 255 };
+	const unsigned char grassSlope[CELL_BYTES] = { 0, 0, 0, CF_CLIFF | CF_LEDGE, 0, BARE_NONE, 90, 255 };
+	const unsigned char foot[CELL_BYTES] = { 0, 0, 0, CF_CLIFF_FOOT };
+	const unsigned char bare[CELL_BYTES] = { 0, 0, 0, 0 };
+	CHECK_EQ((int)scatterTier(shelf), (int)SCATTER_SHELF);
+	CHECK_EQ((int)scatterTier(steep), (int)SCATTER_SHELF);
+	CHECK_EQ((int)scatterTier(rock), (int)SCATTER_ROCK);
+	CHECK_EQ((int)scatterTier(face), (int)SCATTER_FACE);
+	CHECK_EQ((int)scatterTier(rim), (int)SCATTER_RIM);
+	CHECK_EQ((int)scatterTier(top), (int)SCATTER_NONE);
+	// grass caps the rim and grows on the shelves, thins on moderate rock, and the face holds nothing
+	CHECK((int)tuftDensity(rim) > (int)tuftDensity(shelf));
+	CHECK((int)tuftDensity(shelf) > (int)tuftDensity(rock));
+	CHECK((int)tuftDensity(rock) > 0);
+	CHECK_EQ((int)tuftDensity(steep), (int)tuftDensity(shelf));
+	CHECK_EQ((int)tuftDensity(top), 0);			// rock away from the edge keeps its own bare look
+	CHECK_EQ((int)tuftDensity(face), 0);
+	CHECK_EQ((int)tuftDensity(snowShelf), 0);	// no black specks on white snow
+	const unsigned char rimNoGrassRound[CELL_BYTES] = { 0, 255, 0, 0, 0, BARE_ROCKY | KIND_RIM, 90, 0 };
+	CHECK_EQ((int)tuftDensity(rimNoGrassRound), 0);	// a desert cliff grows none
+	// pebbles off the rock: the shelves more than moderate rock, none on a face or a grass-painted slope
+	CHECK(countPiece(PIECE_PEBBLES, shelf) > countPiece(PIECE_PEBBLES, rock));
+	CHECK(countPiece(PIECE_PEBBLES, rock) > 1000);
+	CHECK_EQ(countPiece(PIECE_PEBBLES, grassSlope), 0);
+	CHECK(countPiece(PIECE_STONE, steep) > 150);
+	for (int p = PIECE_SHRUB; p <= PIECE_FIR; ++p)
+		CHECK_EQ(countPiece((Piece)p, face), 0);
+	// debris gathers at the foot
+	CHECK(countPiece(PIECE_PEBBLES, foot) > 1500);
+	CHECK_EQ(countPiece(PIECE_PEBBLES, bare), 0);
+	// the scatter spreads even: every two tufts of it a fifth of a cell apart along an axis at least,
+	// in one cell or two; its rank is the open ground's, so it thins the same; more of it flowers
+	struct At { float x, y; };
+	std::vector<At> tufts;
+	int flowers = 0;
+	for (int y = 0; y < 30; ++y)
+		for (int x = 0; x < 30; ++x)
+			for (int k = 0; k < MAX_TUFTS_PER_CELL; ++k)
+			{
+				const Tuft t = placeCellTuft(x, y, k, shelf), open = placeTuft(x, y, k);
+				CHECK(t.rank == open.rank);
+				CHECK(t.fx > 0.0f && t.fx < 1.0f && t.fy > 0.0f && t.fy < 1.0f);
+				flowers += t.atlasCell >= 6 ? 1 : 0;
+				At at = { x + t.fx, y + t.fy };
+				tufts.push_back(at);
+			}
+	int close = 0;
+	for (size_t i = 0; i < tufts.size(); ++i)
+		for (size_t j = i + 1; j < tufts.size(); ++j)
+		{
+			const float dx = fabsf(tufts[i].x - tufts[j].x), dy = fabsf(tufts[i].y - tufts[j].y);
+			if (dx < 0.199f && dy < 0.199f)
+				++close;
+		}
+	CHECK_EQ(close, 0);
+	CHECK(flowers > (int)tufts.size() * 30 / 100);
+	CHECK(placeCellTuft(4, 7, 1, rock).scale < placeTuft(4, 7, 1).scale);
+	// open ground keeps its tufts where they were
+	const Tuft plain = placeCellTuft(4, 7, 1, top), was = placeTuft(4, 7, 1);
+	CHECK(plain.fx == was.fx && plain.fy == was.fy && plain.atlasCell == was.atlasCell);
+}
+
 TEST(foliage_shrubs_gather_where_grass_meets_bare_ground)
 {
 	const unsigned char field[CELL_BYTES] = { 255, 0, 90, 0 };

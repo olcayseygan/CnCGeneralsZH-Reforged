@@ -190,7 +190,7 @@ private:
 	void logCounts(void);
 	// one piece into m_vertices / m_indices; FALSE when the chunk is full
 	Bool addCards(Real x, Real y, Real yaw, Int planes, Real height, Real halfWidth, Real sink,
-		Int atlasCell, Bool mirror, Real sway, UnsignedInt top, UnsignedInt root);
+		Int atlasCell, Bool mirror, Real sway, UnsignedInt top, UnsignedInt root, Bool upFromEachFoot = FALSE);
 	Bool addFlat(Real x, Real y, Real yaw, Real half, Int atlasCell, UnsignedInt colour);
 	Bool addBush(Real x, Real y, Real yaw, Real radius, Real height, Int variant, Int atlasCell, Real sway,
 		const Vector3 &tint);

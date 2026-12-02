@@ -274,9 +274,12 @@ TEST(foliage_cliff_scatter_grows_on_rims_and_shelves_and_never_on_a_face)
 	CHECK_EQ((int)tuftDensity(rimNoGrassRound), 0);	// a desert cliff grows none
 	// pebbles off the rock: the shelves more than moderate rock, none on a face or a grass-painted slope
 	CHECK(countPiece(PIECE_PEBBLES, shelf) > countPiece(PIECE_PEBBLES, rock));
-	CHECK(countPiece(PIECE_PEBBLES, rock) > 1000);
+	CHECK(countPiece(PIECE_PEBBLES, rock) > 600);
+	CHECK(countPiece(PIECE_PEBBLES, shelf) < 2000);		// gravel, not a carpet of it
 	CHECK_EQ(countPiece(PIECE_PEBBLES, grassSlope), 0);
-	CHECK(countPiece(PIECE_STONE, steep) > 150);
+	CHECK(countPiece(PIECE_STONE, steep) > 75);
+	CHECK(countPiece(PIECE_STONE, steep) < 250);			// the odd one, not loaves all down the slope
+	CHECK(SCATTER_PEBBLE_SIZE < 1.0f && SCATTER_STONE_SIZE < 1.0f);
 	for (int p = PIECE_SHRUB; p <= PIECE_FIR; ++p)
 		CHECK_EQ(countPiece((Piece)p, face), 0);
 	// debris gathers at the foot
@@ -308,6 +311,46 @@ TEST(foliage_cliff_scatter_grows_on_rims_and_shelves_and_never_on_a_face)
 		}
 	CHECK_EQ(close, 0);
 	CHECK(flowers > (int)tufts.size() * 30 / 100);
+	// no dry straw on a cliff: it read as brown crossed twigs on the rock; open ground keeps it
+	const unsigned char *const tiers[] = { shelf, steep, rock, rim };
+	int dry = 0, dryOpen = 0;
+	for (int i = 0; i < 4; ++i)
+		for (int y = 0; y < 30; ++y)
+			for (int x = 0; x < 30; ++x)
+				for (int k = 0; k < MAX_TUFTS_PER_CELL; ++k)
+				{
+					const int a = placeCellTuft(x, y, k, tiers[i]).atlasCell;
+					dry += (a == 4 || a == 5) ? 1 : 0;
+					CHECK(a >= 0 && a < ATLAS_SHRUB_LEAFY);
+					if (i == 0)
+						dryOpen += (placeCellTuft(x, y, k, top).atlasCell & ~1) == 4 ? 1 : 0;
+				}
+	CHECK_EQ(dry, 0);
+	CHECK(dryOpen > 900 * MAX_TUFTS_PER_CELL / 10);
+	// a scatter pebble or stone is grey-olive and under its rock's brightness once it multiplies its
+	// painting: on the warm ground groundTint made orange slabs of, and on olive rock
+	const float grounds[][3] = { { 0.75f, 0.45f, 0.20f }, { 0.36f, 0.35f, 0.24f }, { 0.55f, 0.50f, 0.42f }, { 0.9f, 0.9f, 0.9f } };
+	const float texels[] = { 0.445f, 0.531f, 0.267f };
+	for (int g = 0; g < 4; ++g)
+		for (int p = 0; p < 3; ++p)
+		{
+			float tint[3];
+			scatterTint(grounds[g], texels[p], tint);
+			float lo = tint[0], hi = tint[0], gLo = grounds[g][0], gHi = grounds[g][0];
+			for (int i = 1; i < 3; ++i)
+			{
+				lo = fminf(lo, tint[i]); hi = fmaxf(hi, tint[i]);
+				gLo = fminf(gLo, grounds[g][i]); gHi = fmaxf(gHi, grounds[g][i]);
+			}
+			CHECK(luminance(tint) * texels[p] <= luminance(grounds[g]) * 0.86f);	// never over the rock
+			CHECK(hi <= 1.0f && lo > 0.0f);
+			CHECK((hi - lo) / hi < 0.3f);											// near grey
+			CHECK((hi - lo) / hi <= (gHi - gLo) / gHi + 0.08f);						// never warmer than its ground
+		}
+	const float noTile[3] = { 0.0f, 0.0f, 0.0f };
+	float unknownTint[3];
+	scatterTint(noTile, 0.445f, unknownTint);
+	CHECK(luminance(unknownTint) > 0.3f);	// no tile under it: grey stones, not black ones
 	CHECK(placeCellTuft(4, 7, 1, rock).scale < placeTuft(4, 7, 1).scale);
 	// open ground keeps its tufts where they were
 	const Tuft plain = placeCellTuft(4, 7, 1, top), was = placeTuft(4, 7, 1);

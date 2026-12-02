@@ -432,7 +432,43 @@ namespace FoliagePlacement
 
 	inline float scatterPebbles(ScatterTier tier)
 	{
-		return tier == SCATTER_SHELF ? 0.30f : (tier == SCATTER_ROCK ? 0.20f : 0.0f);
+		return tier == SCATTER_SHELF ? 0.15f : (tier == SCATTER_ROCK ? 0.10f : 0.0f);
+	}
+
+	/// On a shelf or moderate rock the pebbles and stones are smaller than on open ground (the rim's
+	/// included): full size they read as loaves on the slope.  The shelf's stones are rarer too.
+	const float SCATTER_PEBBLE_SIZE = 0.6f;
+	const float SCATTER_STONE_SIZE = 0.55f;
+	const float SCATTER_STONE_CHANCE = 0.015f;
+
+	/// How much of the ground's own hue a scatter pebble or stone keeps; the rest is SCATTER_GREY.
+	const float SCATTER_HUE = 0.25f;
+	/// Of the ground's brightness a scatter pebble or stone shows at most, so it never outshines its rock.
+	const float SCATTER_DARK = 0.85f;
+	/// A weathered grey-olive, luminance one (0.3, 0.59, 0.11).
+	const float SCATTER_GREY[3] = { 0.98f, 1.02f, 0.94f };
+
+	inline float luminance(const float c[3])
+	{
+		return 0.3f * c[0] + 0.59f * c[1] + 0.11f * c[2];
+	}
+
+	/// The tint of a pebble or stone on a shelf or moderate rock from the ground's colour under it (0..1 each) and
+	/// its painting's mean luminance (texel): SCATTER_HUE of the ground's hue, the rest grey-olive,
+	/// brought to SCATTER_DARK of the ground's luminance once it multiplies the painting, never over one.
+	/// groundTint's near-white tint, at full warmth, made orange slabs of the gravel on the olive rock.
+	inline void scatterTint(const float given[3], float texel, float out[3])
+	{
+		// no tile under it reads as black: a mid grey then, not black stones
+		static const float unknown[3] = { 0.4f, 0.4f, 0.4f };
+		const float *ground = luminance(given) < 0.02f ? unknown : given;
+		const float luma = luminance(ground);
+		const float gain = SCATTER_DARK / (texel > 0.05f ? texel : 0.05f);
+		for (int i = 0; i < 3; ++i)
+		{
+			const float v = gain * (SCATTER_HUE * ground[i] + (1.0f - SCATTER_HUE) * luma * SCATTER_GREY[i]);
+			out[i] = v > 1.0f ? 1.0f : v;
+		}
 	}
 
 	/// The tuft density: the grove's grass, or on a cliff, its shelves and its rim the tier's share of
@@ -454,7 +490,8 @@ namespace FoliagePlacement
 	/// Tuft k of cell (x, y) as its cell grows it.  On a cliff's scatter each slot keeps a quadrant of
 	/// its own, 0.1 to 0.4 of a cell into it, so two tufts of the scatter always stand a fifth of a cell
 	/// apart along one axis at least, in one cell or two: an even spread, never a clump.  More of them
-	/// flower, and on moderate rock they are smaller.  Its rank is placeTuft's, so the thinning is the same.
+	/// flower, none is dry straw, and on moderate rock they are smaller.  Its rank is placeTuft's, so the
+	/// thinning is the same.
 	inline Tuft placeCellTuft(int x, int y, int k, const unsigned char *cell)
 	{
 		Tuft t = placeTuft(x, y, k);
@@ -467,6 +504,8 @@ namespace FoliagePlacement
 		const unsigned int fh = hash(x, y, k + SALT_KIND + 0x44);
 		if (unit(fh) < SCATTER_FLOWERS)
 			t.atlasCell = 6 + (int)(fh & 1);
+		else if (t.atlasCell == 4 || t.atlasCell == 5)
+			t.atlasCell = (int)((fh >> 1) & 3);	// green: the dry straw read as brown crossed twigs on the rock
 		if (tier == SCATTER_ROCK)
 			t.scale *= SCATTER_ROCK_SCALE;
 		return t;
@@ -638,7 +677,7 @@ namespace FoliagePlacement
 		// where they gather, and a shelf gentle enough holds the odd one
 		case PIECE_STONE:
 			if (flags & (CF_CLIFF | CF_STEEP))
-				return scatterTier(cell) == SCATTER_SHELF ? 0.03f : 0.0f;
+				return scatterTier(cell) == SCATTER_SHELF ? SCATTER_STONE_CHANCE : 0.0f;
 			return cell[BYTE_STONES] / 255.0f * 0.035f + (foot ? 0.30f : 0.0f);
 		// resting at a cliff's foot, never on its face: a few hundred a map
 		// in loose clusters: two blocks of 3 by 3 cells in five hold some, 22% of their foot cells

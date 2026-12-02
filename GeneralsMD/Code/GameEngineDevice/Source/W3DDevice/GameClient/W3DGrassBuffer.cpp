@@ -310,6 +310,24 @@ namespace
 		return Vector3(1.0f, 1.0f, 1.0f) * (1.0f - GROUND_TINT) + hue * GROUND_TINT;
 	}
 
+	/// A pebble's or stone's tint on a cliff's scatter (FoliagePlacement::scatterTint): grey-olive, under
+	/// the rock's brightness.  texel is the mean luminance of the painting it multiplies.
+	Vector3 scatterGroundTint(WorldHeightMap *map, Real x, Real y, Real texel)
+	{
+		RGBColor c;
+		map->getTerrainColorAt(x, y, &c);
+		const float ground[3] = { c.red, c.green, c.blue };
+		float out[3];
+		scatterTint(ground, texel, out);
+		return Vector3(out[0], out[1], out[2]);
+	}
+
+	/// The atlas's stone paintings' mean luminance over their opaque texels, measured 2026-12-02.
+	Real stoneTexel(Int atlasCell)
+	{
+		return atlasCell == ATLAS_PEBBLES ? 0.445f : (atlasCell == ATLAS_SANDSTONE ? 0.574f : (atlasCell == ATLAS_BASALT ? 0.267f : 0.531f));
+	}
+
 	/// A green bush's tint: the grass's hue under it at full brightness, BUSH_TINT of the way from
 	/// white, a little brighter, so it reads as living green and not as a dead patch.
 	Vector3 bushTint(WorldHeightMap *map, Real x, Real y)
@@ -1445,15 +1463,22 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 			added = addFlat(wx, wy, t.yaw * 4.0f, TWIG_HALF * t.scale, ATLAS_TWIGS,
 				lightOn(cellNormal(map, cp.x, cp.y, 0.0f), 1.0f));
 			break;
-		case PIECE_PEBBLES:
-			// the ground's own colour, or grey gravel on warm sand reads as a stain
-			added = addFlat(wx, wy, t.yaw * 4.0f, PEBBLE_HALF * t.scale, ATLAS_PEBBLES,
-				tinted(lightOn(cellNormal(map, cp.x, cp.y, 0.0f), 1.0f), groundTint(map, wx, wy)));
+		case PIECE_PEBBLES: {
+			// the ground's own colour, or grey gravel on warm sand reads as a stain; on a cliff's scatter
+			// smaller and grey-olive, under the rock's brightness (a rim is open ground and keeps its own)
+			const Bool scatter = scatterTier(cell) >= SCATTER_SHELF;
+			added = addFlat(wx, wy, t.yaw * 4.0f, PEBBLE_HALF * t.scale * (scatter ? SCATTER_PEBBLE_SIZE : 1.0f), ATLAS_PEBBLES,
+				tinted(lightOn(cellNormal(map, cp.x, cp.y, 0.0f), 1.0f),
+					scatter ? scatterGroundTint(map, wx, wy, stoneTexel(ATLAS_PEBBLES)) : groundTint(map, wx, wy)));
 			break;
-		case PIECE_STONE:
-			added = addRock(wx, wy, t.yaw * 4.0f, STONE_RADIUS * t.scale, 1.0f + 0.4f * t.fx, variant, rockAtlas,
-				FALSE, ROCK_SINK, groundTint(map, wx, wy));
+		}
+		case PIECE_STONE: {
+			const Bool scatter = scatterTier(cell) >= SCATTER_SHELF;
+			added = addRock(wx, wy, t.yaw * 4.0f, STONE_RADIUS * t.scale * (scatter ? SCATTER_STONE_SIZE : 1.0f),
+				1.0f + 0.4f * t.fx, variant, rockAtlas, FALSE, ROCK_SINK,
+				scatter ? scatterGroundTint(map, wx, wy, stoneTexel(rockAtlas)) : groundTint(map, wx, wy));
 			break;
+		}
 		case PIECE_BOULDER:
 			// resting on the ground at the cliff's foot, a quarter of them half buried
 			added = addRock(wx, wy, t.yaw * 4.0f, BOULDER_RADIUS * t.scale, 1.0f + 0.35f * t.fy, variant, rockAtlas,

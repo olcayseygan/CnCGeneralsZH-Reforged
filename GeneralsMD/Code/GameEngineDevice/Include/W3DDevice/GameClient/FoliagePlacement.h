@@ -24,8 +24,9 @@
 // twig density and flags (the rock its stones are made of, cliff, cliff foot, grass edge).  The
 // densities come from the Terrain.ini class of the cell's tile, averaged with the classes of the
 // blend tiles laid over it; water grows nothing, and only an impassable cliff gathers boulders at its
-// foot.  A cliff or steep cell grows a scatter of its own by how steep it is (scatterTier): grass, flowers
-// and pebbles on a shelf and at the rim above it, a thin sprinkle on moderate rock, nothing on a face.
+// foot.  A cliff is drawn as ledges (the Ground Relief option's grass lids over bare risers), so its
+// scatter keeps to the lids (scatterTier): grass, flowers and pebbles at the rim of each drop and on
+// a cliff cell flat enough to be a lid, nothing on a riser, and the stones that fell at its foot.
 // Everything is a hash of its cell and its slot, never a random draw: the same
 // map grows the same ground every time, and a chunk rebuilt after a building went up puts every
 // survivor back where it was.  The rank is a second hash; a chunk sorts its cards by it, so the first
@@ -123,13 +124,15 @@ namespace FoliagePlacement
 		CF_CLIFF = 0x04,				///< impassable: only its scatter grows (scatterTier)
 		CF_CLIFF_FOOT = 0x08,		///< open ground beside a cliff or steep cell: stones, boulders and bushes gather
 		CF_EDGE = 0x10,					///< grass meets bare ground: shrubs gather
-		CF_LEDGE = 0x20,				///< a cliff cell no steeper than LEDGE_SPAN: a small stone can lie on it
+		CF_LEDGE = 0x20,				///< a cliff or steep cell no steeper than LEDGE_SPAN: a lid, its scatter grows and a small stone can lie on it
 		CF_STEEP = 0x40,				///< passable but too steep for the class's own cover: a shelf's scatter, and a face's foot is past it
 		CF_CONIFER = 0x80				///< most of the trees over the cell are conifers: needles, not leaves
 	};
 
-	/// A cliff cell whose corners span no more than this many cell sides can hold a small stone.
-	const float LEDGE_SPAN = 1.5f;
+	/// A cliff or steep cell whose corners span no more than this many cell sides is a lid (flat ground
+	/// painted as cliff): the Ground Relief option draws it grass, so its scatter grows there.  Steeper
+	/// is a riser, bare rock.  MAX_SLOPE, so only a cliff texture on flat ground is one.
+	const float LEDGE_SPAN = 0.6f;
 	/// Past this many cell sides from its lowest corner to its highest a cliff cell is a face: 2.2 is 66
 	/// degrees, where a tuft's two feet would stand most of its height apart.
 	const float FACE_SPAN = 2.2f;
@@ -431,8 +434,8 @@ namespace FoliagePlacement
 	{
 		SCATTER_NONE,		///< open ground away from a cliff's top edge: its class's own cover
 		SCATTER_RIM,		///< open ground at a cliff's top edge: a grass cap edging the rock
-		SCATTER_SHELF,	///< a cliff cell no steeper than LEDGE_SPAN, or a passable steep one
-		SCATTER_ROCK,		///< moderate rock, up to FACE_SPAN
+		SCATTER_SHELF,	///< a cliff or steep cell no steeper than LEDGE_SPAN: a lid
+		SCATTER_ROCK,		///< a riser up to FACE_SPAN: bare rock, nothing
 		SCATTER_FACE		///< nothing
 	};
 
@@ -443,20 +446,20 @@ namespace FoliagePlacement
 		{
 			if (cell[BYTE_KIND] & KIND_FACE)
 				return SCATTER_FACE;
-			return (flags & (CF_LEDGE | CF_STEEP)) ? SCATTER_SHELF : SCATTER_ROCK;
+			return (flags & CF_LEDGE) ? SCATTER_SHELF : SCATTER_ROCK;
 		}
 		return (cell[BYTE_KIND] & KIND_RIM) ? SCATTER_RIM : SCATTER_NONE;
 	}
 
-	/// The share of the grass round it a tier grows, and of its rock's stones as pebbles.
+	/// The share of the grass round it a tier grows, and of its rock's stones as pebbles: the lids'.
 	inline float scatterGrass(ScatterTier tier)
 	{
-		return tier == SCATTER_RIM ? 0.85f : (tier == SCATTER_SHELF ? 0.5f : (tier == SCATTER_ROCK ? 0.15f : 0.0f));
+		return (tier == SCATTER_RIM || tier == SCATTER_SHELF) ? 0.85f : 0.0f;
 	}
 
 	inline float scatterPebbles(ScatterTier tier)
 	{
-		return tier == SCATTER_SHELF ? 0.06f : (tier == SCATTER_ROCK ? 0.04f : 0.0f);
+		return tier == SCATTER_SHELF ? 0.06f : 0.0f;
 	}
 
 	/// On a shelf or moderate rock the pebbles and stones are smaller than on open ground (the rim's
@@ -534,12 +537,11 @@ namespace FoliagePlacement
 	}
 
 	const float SCATTER_FLOWERS = 0.3f;		///< of a cliff's tufts that flower, against 12% on open ground
-	const float SCATTER_ROCK_SCALE = 0.65f;	///< a tuft's size on moderate rock
 
 	/// Tuft k of cell (x, y) as its cell grows it.  On a cliff's scatter each slot keeps a quadrant of
 	/// its own, 0.1 to 0.4 of a cell into it, so two tufts of the scatter always stand a fifth of a cell
 	/// apart along one axis at least, in one cell or two: an even spread, never a clump.  More of them
-	/// flower, none is dry straw, and on moderate rock they are smaller.  Its rank is placeTuft's, so the
+	/// flower and none is dry straw.  Its rank is placeTuft's, so the
 	/// thinning is the same.
 	inline Tuft placeCellTuft(int x, int y, int k, const unsigned char *cell)
 	{
@@ -555,8 +557,6 @@ namespace FoliagePlacement
 			t.atlasCell = 6 + (int)(fh & 1);
 		else if (t.atlasCell == 4 || t.atlasCell == 5)
 			t.atlasCell = (int)((fh >> 1) & 3);	// green: the dry straw read as brown crossed twigs on the rock
-		if (tier == SCATTER_ROCK)
-			t.scale *= SCATTER_ROCK_SCALE;
 		return t;
 	}
 
@@ -730,7 +730,7 @@ namespace FoliagePlacement
 				? 0.25f : 0.0f;
 		case PIECE_TWIGS: return cell[BYTE_TWIGS] / 255.0f * ((flags & CF_EDGE) ? 0.05f : 0.02f);
 		// gravel where the class is stony, gathered at a cliff's foot as what fell off it, and on its
-		// shelves and moderate rock as much as its rock sheds (none on a grass-painted slope)
+		// lids as much as its rock sheds (none on a riser or a grass-painted lid)
 		case PIECE_PEBBLES:
 			return cell[BYTE_STONES] / 255.0f * 0.15f + (foot ? 0.20f : 0.0f)
 				+ stoneDensity(cellBare(cell)) / 255.0f * scatterPebbles(scatterTier(cell));

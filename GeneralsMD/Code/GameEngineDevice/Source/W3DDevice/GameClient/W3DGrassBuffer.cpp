@@ -719,7 +719,7 @@ void W3DGrassBuffer::classify(WorldHeightMap *map, const W3DTreeBuffer *trees)
 				// is its scatter, by how steep it is, from its own grass and the grass round it
 				// (flagNeighbours), and a face past FACE_SPAN holds none
 				cell[BYTE_FLAGS] |= cliff ? CF_CLIFF : CF_STEEP;
-				if (cliff && !tooSteep(h00, h10, h01, h11, MAP_XY_FACTOR * LEDGE_SPAN / MAX_SLOPE)) {
+				if (!tooSteep(h00, h10, h01, h11, MAP_XY_FACTOR * LEDGE_SPAN / MAX_SLOPE)) {
 					cell[BYTE_FLAGS] |= CF_LEDGE;
 				}
 				if (tooSteep(h00, h10, h01, h11, MAP_XY_FACTOR * FACE_SPAN / MAX_SLOPE)) {

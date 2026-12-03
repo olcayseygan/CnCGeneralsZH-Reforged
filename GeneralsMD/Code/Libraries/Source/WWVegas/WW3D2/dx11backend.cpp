@@ -371,6 +371,8 @@ DX11BackendClass::DX11BackendClass()
 	TerrainReliefOn = false;
 	TerrainReliefTexture = NULL;
 	TerrainReliefView = NULL;
+	TerrainLedgesTexture = NULL;
+	TerrainLedgesView = NULL;
 	RayShadowsWanted = false;
 	RayShadowsRefused = false;
 	RayCapturing = false;
@@ -701,6 +703,7 @@ void DX11BackendClass::Shutdown()
 	RayLights.Refused = false;
 	Release_Terrain_Heights();
 	Release_Terrain_Relief();
+	Release_Terrain_Ledges();
 	Release_Shadow_Casters();
 	Release_Scene_Depth();
 	Release_Depth_Resolve();
@@ -2138,6 +2141,52 @@ void DX11BackendClass::Release_Terrain_Relief()
 	if (TerrainReliefTexture != NULL) {
 		TerrainReliefTexture->Release();
 		TerrainReliefTexture = NULL;
+	}
+	PipelineChanged = true;
+}
+
+bool DX11BackendClass::Set_Terrain_Ledges_Map(const unsigned int * texels, unsigned width, unsigned height)
+{
+	Release_Terrain_Ledges();
+	if (Device == NULL || texels == NULL || width == 0 || height == 0) {
+		return false;
+	}
+	D3D11_TEXTURE2D_DESC description;
+	memset(&description, 0, sizeof(description));
+	description.Width = width;
+	description.Height = height;
+	description.MipLevels = 1;
+	description.ArraySize = 1;
+	description.Format = DXGI_FORMAT_R32G32B32A32_UINT;
+	description.SampleDesc.Count = 1;
+	description.Usage = D3D11_USAGE_IMMUTABLE;
+	description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	D3D11_SUBRESOURCE_DATA data;
+	memset(&data, 0, sizeof(data));
+	data.pSysMem = texels;
+	data.SysMemPitch = width * 16;
+	if (FAILED(Device->Get_Device()->CreateTexture2D(&description, &data, &TerrainLedgesTexture))) {
+		TerrainLedgesTexture = NULL;
+		return false;
+	}
+	if (FAILED(Device->Get_Device()->CreateShaderResourceView(TerrainLedgesTexture, NULL, &TerrainLedgesView))) {
+		TerrainLedgesView = NULL;
+		Release_Terrain_Ledges();
+		return false;
+	}
+	PipelineChanged = true;
+	return true;
+}
+
+void DX11BackendClass::Release_Terrain_Ledges()
+{
+	if (TerrainLedgesView != NULL) {
+		TerrainLedgesView->Release();
+		TerrainLedgesView = NULL;
+	}
+	if (TerrainLedgesTexture != NULL) {
+		TerrainLedgesTexture->Release();
+		TerrainLedgesTexture = NULL;
 	}
 	PipelineChanged = true;
 }
@@ -4450,12 +4499,14 @@ void DX11BackendClass::Bind_State_Objects()
 		}
 	}
 
-	// The atlas's relief at t10 for the Ground Relief option, read through stage 0's sampler.
+	// The atlas's relief at t10 for the Ground Relief option, read through stage 0's sampler, and the
+	// cliffs' ledges at t11, read with Load; a map without ledges binds none, which reads as nought.
 	if (Terrain_Relief()) {
-		ID3D11ShaderResourceView * const relief = TerrainReliefView;
-		if (!known || relief != Bound.TerrainRelief) {
-			context->PSSetShaderResources(DX11_BACKEND_TEXTURE_STAGES + 6, 1, &relief);
-			Bound.TerrainRelief = relief;
+		ID3D11ShaderResourceView * const views[2] = { TerrainReliefView, TerrainLedgesView };
+		if (!known || views[0] != Bound.TerrainRelief || views[1] != Bound.TerrainLedges) {
+			context->PSSetShaderResources(DX11_BACKEND_TEXTURE_STAGES + 6, 2, views);
+			Bound.TerrainRelief = views[0];
+			Bound.TerrainLedges = views[1];
 		}
 	}
 }

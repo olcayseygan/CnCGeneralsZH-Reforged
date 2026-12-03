@@ -600,8 +600,9 @@ static void write_multiply_chain(std::string & hlsl, const EngineShaderEntry & e
 		hlsl += TERRAIN_RELIGHT_APPLY;
 	}
 
+	// and both draw the cliffs as ledges over the atlas's texel (terrain_ledge)
 	hlsl += "    float4 current = saturate(";
-	hlsl += relief && two_layers ? TERRAIN_RELIEF_OPENING : entry.Opening;
+	hlsl += !relief ? entry.Opening : (two_layers ? TERRAIN_RELIEF_OPENING : "terrain_ledge(texel0) * texel1");
 	hlsl += ");\n";
 
 	for (const char * const * step = entry.Chain; *step != NULL; ++step) {

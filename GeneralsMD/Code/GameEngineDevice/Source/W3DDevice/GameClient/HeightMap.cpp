@@ -187,6 +187,7 @@ Int HeightMapRenderObjClass::freeMapResources(void)
 	// the atlas goes with the map, and the next one may be made at the same address
 	m_reliefAtlas = NULL;
 	m_reliefBuilt = FALSE;
+	m_ledgesVersion = -1;
 
 	return 0;
 }
@@ -999,7 +1000,8 @@ m_spreadRowsLeft(0),
 m_sunHeightsMap(NULL),
 m_sunHeightsVersion(0),
 m_reliefAtlas(NULL),
-m_reliefBuilt(FALSE)
+m_reliefBuilt(FALSE),
+m_ledgesVersion(-1)
 {
 	for (Int b = 0; b < EXTRA_BLEND_BATCHES; b++) {
 		m_extraBlendVB[b] = NULL;
@@ -1373,20 +1375,32 @@ Bool HeightMapRenderObjClass::prepareRelief(void)
 			|| TheGlobalData->m_classicGraphics) {
 		return FALSE;
 	}
-	// freeMapResources clears the key, so a new map's atlas made where the last one stood is new here
-	if (m_reliefAtlas == m_stageZeroTexture && (!m_reliefBuilt || Direct3D11_Holds_Terrain_Relief())) {
-		return m_reliefBuilt;	// in place, or refused for this atlas; a new device that dropped it makes it again
+	// freeMapResources clears the key, so a new map's atlas made where the last one stood is new here;
+	// in place, or refused for this atlas, it stays; a new device that dropped it makes it again
+	if (m_reliefAtlas != m_stageZeroTexture || (m_reliefBuilt && !Direct3D11_Holds_Terrain_Relief())) {
+		const Int start = (Int)Clock_Milliseconds_Coarse();
+		std::vector<UnsignedByte> relief;
+		Int width = 0, height = 0;
+		const Bool built = m_map->buildTerrainRelief(relief, width, height)
+			&& Direct3D11_Set_Terrain_Relief_Map(relief.data(), (unsigned)width, (unsigned)height);
+		DEBUG_LOG(("TERRAIN RELIEF: %dx%d %s in %d ms\n", width, height, built ? "made" : "refused",
+			(Int)Clock_Milliseconds_Coarse() - start));
+		m_reliefAtlas = m_stageZeroTexture;
+		m_reliefBuilt = built;
+		m_ledgesVersion = -1;
 	}
-	const Int start = (Int)Clock_Milliseconds_Coarse();
-	std::vector<UnsignedByte> relief;
-	Int width = 0, height = 0;
-	const Bool built = m_map->buildTerrainRelief(relief, width, height)
-		&& Direct3D11_Set_Terrain_Relief_Map(relief.data(), (unsigned)width, (unsigned)height);
-	DEBUG_LOG(("TERRAIN RELIEF: %dx%d %s in %d ms\n", width, height, built ? "made" : "refused",
-		(Int)Clock_Milliseconds_Coarse() - start));
-	m_reliefAtlas = m_stageZeroTexture;
-	m_reliefBuilt = built;
-	return built;
+	// the cliffs' ledges follow the heights as well as the atlas
+	if (m_reliefBuilt && m_ledgesVersion != m_terrainContentVersion) {
+		const Int start = (Int)Clock_Milliseconds_Coarse();
+		std::vector<UnsignedInt> ledges;
+		Int width = 0, height = 0;
+		const Bool built = m_map->buildTerrainLedges(ledges, width, height)
+			&& Direct3D11_Set_Terrain_Ledges_Map(ledges.data(), (unsigned)width, (unsigned)height);
+		DEBUG_LOG(("TERRAIN LEDGES: %dx%d %s in %d ms\n", width, height, built ? "made" : "refused",
+			(Int)Clock_Milliseconds_Coarse() - start));
+		m_ledgesVersion = m_terrainContentVersion;
+	}
+	return m_reliefBuilt;
 }
 
 

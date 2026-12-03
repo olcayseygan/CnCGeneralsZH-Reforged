@@ -728,6 +728,11 @@ bool Direct3D11_Holds_Terrain_Relief()
 	return Active && Backend.Holds_Terrain_Relief();
 }
 
+bool Direct3D11_Set_Terrain_Ledges_Map(const unsigned int * texels, unsigned width, unsigned height)
+{
+	return Active && Backend.Set_Terrain_Ledges_Map(texels, width, height);
+}
+
 void Direct3D11_Set_Soft_Particles(bool soft)
 {
 	if (Active) {

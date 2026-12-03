@@ -108,3 +108,50 @@ TEST(terrain_relief_border_repeats_the_far_side)
 	// and outside the class's border nothing is touched
 	CHECK_EQ(at(relief, X0 - BORDER - 1, Y0 + 7)[2], 128);
 }
+
+// A plateau of grass, a cliff two cells wide painted rock, grass below: the ledges the program reads.
+TEST(terrain_ledges_lid_rock_zone_and_top_edge)
+{
+	const int w = 24, h = 12;
+	std::vector<unsigned char> heights((size_t)w * h);
+	std::vector<int> cls((size_t)w * h, 0);
+	for (int y = 0; y < h; ++y)
+		for (int x = 0; x < w; ++x) {
+			heights[y * w + x] = (unsigned char)(x <= 8 ? 60 : (x == 9 ? 30 : 0));
+			if (x == 8 || x == 9) cls[y * w + x] = 1;
+		}
+	cls[5 * w + 6] = 1;		// rock painted on the flat lid beside the drop
+	cls[2 * w + 9] = 0;		// grass painted on the riser
+	std::vector<TerrainLedges::Class> classes(3);
+	classes[0].x = 8; classes[0].y = 8; classes[0].tiles = 4;		// grass
+	classes[1].x = 300; classes[1].y = 8; classes[1].tiles = 2;	// rock
+	classes[2].x = 0; classes[2].y = 0; classes[2].tiles = 1;		// no room in the atlas
+	std::vector<unsigned int> out;
+	TerrainLedges::build(w, h, heights.data(), 1.0f, 10.0f, cls.data(), classes, 64, 1536, out);
+	CHECK_EQ(out.size(), (size_t)w * h * 4);
+	const unsigned int grass = 8u | (8u << 16), rock = 300u | (8u << 16);
+	const unsigned int *far = &out[(5 * w + 0) * 4];
+	CHECK_EQ(far[0], 0u);						// a grass cell's lid is its own painting
+	CHECK_EQ(far[1], rock);						// and its riser, should it steepen, the cliff's rock
+	CHECK_EQ(far[3] & 255u, 0u);				// and far from the cliff the painting stands
+	CHECK_EQ(far[2] >> 16, 64u);
+	CHECK_EQ(far[3] >> 16, 1536u);
+	const unsigned int *riser = &out[(5 * w + 8) * 4];
+	CHECK_EQ(riser[0], grass);					// a rock riser's lid is the grass round it
+	CHECK_EQ(riser[1], 0u);						// and its rock its own painting
+	CHECK_EQ(riser[2] & 255u, 4u);
+	CHECK_EQ((riser[2] >> 8) & 255u, 0u);
+	CHECK_EQ(riser[3] & 255u, 255u);
+	const unsigned int *grassRiser = &out[(2 * w + 9) * 4];
+	CHECK_EQ(grassRiser[1], rock);				// grass painted on a riser is drawn as the rock
+	const unsigned int *rockLid = &out[(5 * w + 6) * 4];
+	CHECK_EQ(rockLid[0], grass);				// rock painted on the flat takes the grass lid round it
+	CHECK_EQ(rockLid[3] & 255u, 255u);
+	// the zone fades away from the foot, and is gone past ZONE_FULL + ZONE_FADE
+	CHECK_EQ(out[(5 * w + 13) * 4 + 3] & 255u, 127u);
+	CHECK_EQ(out[(5 * w + 16) * 4 + 3] & 255u, 0u);
+	// the top edge stands over the ground round it, the foot under it
+	CHECK(((out[(5 * w + 7) * 4 + 3] >> 8) & 255u) > 160u);
+	CHECK(((out[(5 * w + 10) * 4 + 3] >> 8) & 255u) < 100u);
+	CHECK_EQ((out[(5 * w + 2) * 4 + 3] >> 8) & 255u, 128u);	// flat ground, neither
+}

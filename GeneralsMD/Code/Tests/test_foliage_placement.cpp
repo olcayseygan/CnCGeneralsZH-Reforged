@@ -243,10 +243,11 @@ TEST(foliage_boulders_rest_at_cliff_feet_and_never_on_the_face)
 			CHECK_EQ(countPiece((Piece)p, bare), 0);
 }
 
-TEST(foliage_cliff_scatter_grows_on_rims_and_shelves_and_never_on_a_face)
+TEST(foliage_cliff_scatter_keeps_to_the_lids_and_never_a_riser)
 {
 	// grass, stones, twigs, flags, canopy, kind, light, scatter: olive rock under a grass apron
 	const unsigned char shelf[CELL_BYTES] = { 0, 0, 0, CF_CLIFF | CF_LEDGE, 0, BARE_ROCKY, 90, 255 };
+	const unsigned char steepLid[CELL_BYTES] = { 0, 0, 0, CF_STEEP | CF_LEDGE, 0, BARE_ROCKY, 90, 255 };
 	const unsigned char steep[CELL_BYTES] = { 0, 0, 0, CF_STEEP, 0, BARE_ROCKY, 90, 255 };
 	const unsigned char rock[CELL_BYTES] = { 0, 0, 0, CF_CLIFF, 0, BARE_ROCKY, 90, 255 };
 	const unsigned char face[CELL_BYTES] = { 0, 0, 0, CF_CLIFF, 0, BARE_ROCKY | KIND_FACE, 90, 255 };
@@ -257,28 +258,32 @@ TEST(foliage_cliff_scatter_grows_on_rims_and_shelves_and_never_on_a_face)
 	const unsigned char foot[CELL_BYTES] = { 0, 0, 0, CF_CLIFF_FOOT };
 	const unsigned char bare[CELL_BYTES] = { 0, 0, 0, 0 };
 	CHECK_EQ((int)scatterTier(shelf), (int)SCATTER_SHELF);
-	CHECK_EQ((int)scatterTier(steep), (int)SCATTER_SHELF);
+	CHECK_EQ((int)scatterTier(steepLid), (int)SCATTER_SHELF);
+	CHECK_EQ((int)scatterTier(steep), (int)SCATTER_ROCK);
 	CHECK_EQ((int)scatterTier(rock), (int)SCATTER_ROCK);
 	CHECK_EQ((int)scatterTier(face), (int)SCATTER_FACE);
 	CHECK_EQ((int)scatterTier(rim), (int)SCATTER_RIM);
 	CHECK_EQ((int)scatterTier(top), (int)SCATTER_NONE);
-	// grass caps the rim and grows on the shelves, thins on moderate rock, and the face holds nothing
-	CHECK((int)tuftDensity(rim) > (int)tuftDensity(shelf));
-	CHECK((int)tuftDensity(shelf) > (int)tuftDensity(rock));
-	CHECK((int)tuftDensity(rock) > 0);
-	CHECK_EQ((int)tuftDensity(steep), (int)tuftDensity(shelf));
+	// grass caps the rim and every lid alike, and a riser or a face holds nothing: bare rock
+	CHECK((int)tuftDensity(rim) > 0);
+	CHECK_EQ((int)tuftDensity(shelf), (int)tuftDensity(rim));
+	CHECK_EQ((int)tuftDensity(steepLid), (int)tuftDensity(shelf));
+	CHECK_EQ((int)tuftDensity(rock), 0);
+	CHECK_EQ((int)tuftDensity(steep), 0);
 	CHECK_EQ((int)tuftDensity(top), 0);			// rock away from the edge keeps its own bare look
 	CHECK_EQ((int)tuftDensity(face), 0);
 	CHECK_EQ((int)tuftDensity(snowShelf), 0);	// no black specks on white snow
 	const unsigned char rimNoGrassRound[CELL_BYTES] = { 0, 255, 0, 0, 0, BARE_ROCKY | KIND_RIM, 90, 0 };
 	CHECK_EQ((int)tuftDensity(rimNoGrassRound), 0);	// a desert cliff grows none
-	// pebbles off the rock: the shelves more than moderate rock, none on a face or a grass-painted slope
-	CHECK(countPiece(PIECE_PEBBLES, shelf) > countPiece(PIECE_PEBBLES, rock));
-	CHECK(countPiece(PIECE_PEBBLES, rock) > 250);
+	// pebbles off the rock on the lids, none on a riser, a face or a grass-painted lid
+	CHECK(countPiece(PIECE_PEBBLES, shelf) > 250);
 	CHECK(countPiece(PIECE_PEBBLES, shelf) < 900);		// gravel, not a carpet of it
+	CHECK_EQ(countPiece(PIECE_PEBBLES, rock), 0);
+	CHECK_EQ(countPiece(PIECE_PEBBLES, steep), 0);
 	CHECK_EQ(countPiece(PIECE_PEBBLES, grassSlope), 0);
-	CHECK(countPiece(PIECE_STONE, steep) > 75);
-	CHECK(countPiece(PIECE_STONE, steep) < 250);			// the odd one, not loaves all down the slope
+	CHECK(countPiece(PIECE_STONE, steepLid) > 75);
+	CHECK(countPiece(PIECE_STONE, steepLid) < 250);		// the odd one, not loaves all over the lid
+	CHECK_EQ(countPiece(PIECE_STONE, steep), 0);
 	CHECK(SCATTER_PEBBLE_SIZE < 1.0f && SCATTER_STONE_SIZE < 1.0f);
 	for (int p = PIECE_SHRUB; p <= PIECE_FIR; ++p)
 		CHECK_EQ(countPiece((Piece)p, face), 0);
@@ -447,7 +452,6 @@ TEST(foliage_cliff_scatter_grows_on_rims_and_shelves_and_never_on_a_face)
 		CHECK(luminance(floor) >= luminance(meadows[g]) * 0.45f);	// the old tint: 0.26 to 0.31
 		CHECK(luminance(floor) <= luminance(meadows[g]) * 0.801f);
 	}
-	CHECK(placeCellTuft(4, 7, 1, rock).scale < placeTuft(4, 7, 1).scale);
 	// open ground keeps its tufts where they were
 	const Tuft plain = placeCellTuft(4, 7, 1, top), was = placeTuft(4, 7, 1);
 	CHECK(plain.fx == was.fx && plain.fy == was.fy && plain.atlasCell == was.atlasCell);

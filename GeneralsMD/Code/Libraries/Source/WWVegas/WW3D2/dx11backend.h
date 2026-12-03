@@ -137,6 +137,9 @@ public:
 	void Set_Terrain_Relief(bool on);
 	bool Set_Terrain_Relief_Map(const unsigned char * rgba, unsigned width, unsigned height);
 	bool Holds_Terrain_Relief() const { return TerrainReliefView != NULL; }
+	// And the cliffs' ledges beside it at t11, four 32 bit words a height sample (TerrainLedges in
+	// TerrainRelief.h), read with Load.  Made again whole each time.
+	bool Set_Terrain_Ledges_Map(const unsigned int * texels, unsigned width, unsigned height);
 	// The heights for a post pass that wants the ground (the sun shafts tell casters from terrain by it),
 	// and how a world point finds its texel: cells a world unit, the border in cells, world units a byte.
 	ID3D11ShaderResourceView * Terrain_Heights_View() const { return TerrainHeightsView; }
@@ -1007,8 +1010,11 @@ private:
 	bool TerrainReliefOn;
 	ID3D11Texture2D * TerrainReliefTexture;
 	ID3D11ShaderResourceView * TerrainReliefView;
+	ID3D11Texture2D * TerrainLedgesTexture;
+	ID3D11ShaderResourceView * TerrainLedgesView;
 	bool Terrain_Relief() const;
 	void Release_Terrain_Relief();
+	void Release_Terrain_Ledges();
 	// Set_Soft_Particles, and which fade the current draw takes (a SOFT_PARTICLE_* value).
 	bool SoftParticles;
 	bool SoftParticlesAllowed;
@@ -1343,8 +1349,9 @@ private:
 		ID3D11ShaderResourceView * SceneColour;
 		// The map's heights at t4, for the ground's sun.
 		ID3D11ShaderResourceView * TerrainHeights;
-		// The atlas's relief at t10, for the Ground Relief option.
+		// The atlas's relief at t10 and the cliffs' ledges at t11, for the Ground Relief option.
 		ID3D11ShaderResourceView * TerrainRelief;
+		ID3D11ShaderResourceView * TerrainLedges;
 		ID3D11InputLayout * Layout;
 		ID3D11Buffer * VertexBuffer;
 		UINT VertexStride;

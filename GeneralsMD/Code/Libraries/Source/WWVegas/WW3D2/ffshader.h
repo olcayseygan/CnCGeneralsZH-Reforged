@@ -711,11 +711,119 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"    return normalize(normal - gradient);\n" \
 	"}\n" \
 	"\n"
+// The cliffs as ledges, with the relief: flat ground capped by a lid of the grass, sand or snow round
+// it, rock on every riser, decided per pixel by the heights' own slope (the patch normal, before the
+// relief bends it).  Which atlas classes the lid and the rock are, how near the pixel is to a cliff
+// and how far its cell stands over the ground round it come from the map's ledges at t11, one uint4 a
+// height sample (TerrainLedges in TerrainRelief.h).  The lid ends where the slope passes
+// TERRAIN_LEDGE_EDGE, TERRAIN_LEDGE_LAP further over a cliff's top edge so the grass laps over the
+// rock, broken by world-space value noise TERRAIN_LEDGE_RAGGED wide; the rock right under a lapped
+// edge is shaded by up to TERRAIN_LEDGE_SHADE over TERRAIN_LEDGE_SHADE_REACH of slope, and the lid's
+// own edge darkened by TERRAIN_LEDGE_RIM.  The lid is its class laid flat as the painting lays it, the
+// rock its class laid three ways by the normal so a riser is not stretched; away from the cliffs the
+// zone falls to nought and the painting stands.  terrain_relight sets the statics; the opening reads
+// them through terrain_ledge.  A map without ledges binds none and reads nought: the painting.
+#define TERRAIN_LEDGE_EDGE "0.7"
+#define TERRAIN_LEDGE_LAP "0.9"
+#define TERRAIN_LEDGE_RAGGED "0.7"
+#define TERRAIN_LEDGE_SHADE "0.45"
+#define TERRAIN_LEDGE_SHADE_REACH "1.2"
+#define TERRAIN_LEDGE_RIM "0.15"
+#define TERRAIN_LEDGE_FUNCTIONS \
+	"Texture2D<uint4> TerrainLedges : register(t11);\n" \
+	"static float3 ledge_world;\n" \
+	"static float2 ledge_grid;\n" \
+	"static float3 ledge_normal;\n" \
+	"static float ledge_zone;\n" \
+	"static float ledge_convex;\n" \
+	"static uint4 ledge_cell;\n" \
+	"\n" \
+	"float terrain_ledge_prepare(float3 world, float2 grid, float3 normal)\n" \
+	"{\n" \
+	"    ledge_world = world;\n" \
+	"    ledge_grid = grid;\n" \
+	"    ledge_normal = normal;\n" \
+	"    ledge_zone = 0.0;\n" \
+	"    ledge_convex = 0.0;\n" \
+	"    ledge_cell = uint4(0, 0, 0, 0);\n" \
+	"    uint width, height;\n" \
+	"    TerrainLedges.GetDimensions(width, height);\n" \
+	"    if (width == 0) return 0.0;\n" \
+	"    int2 last = int2(width, height) - 1;\n" \
+	"    float2 at = grid - 0.5;\n" \
+	"    int2 c = int2(floor(at));\n" \
+	"    float2 t = at - floor(at);\n" \
+	"    uint4 w = uint4(TerrainLedges.Load(int3(clamp(c, 0, last), 0)).w,\n" \
+	"                    TerrainLedges.Load(int3(clamp(c + int2(1, 0), 0, last), 0)).w,\n" \
+	"                    TerrainLedges.Load(int3(clamp(c + int2(0, 1), 0, last), 0)).w,\n" \
+	"                    TerrainLedges.Load(int3(clamp(c + int2(1, 1), 0, last), 0)).w);\n" \
+	"    float4 zone = float4(w & 255u) / 255.0;\n" \
+	"    float4 convex = (float4((w >> 8) & 255u) - 128.0) / 127.0;\n" \
+	"    ledge_zone = lerp(lerp(zone.x, zone.y, t.x), lerp(zone.z, zone.w, t.x), t.y);\n" \
+	"    ledge_convex = lerp(lerp(convex.x, convex.y, t.x), lerp(convex.z, convex.w, t.x), t.y);\n" \
+	"    ledge_cell = TerrainLedges.Load(int3(clamp(int2(floor(grid)), 0, last), 0));\n" \
+	"    return ledge_zone;\n" \
+	"}\n" \
+	"\n" \
+	"float4 terrain_ledge_tile(uint origin, uint tiles, float ppc, float2 atlas, float2 cells,\n" \
+	"                          float2 dx, float2 dy)\n" \
+	"{\n" \
+	"    float period = 2.0 * (float)max(tiles, 1u);\n" \
+	"    float2 local = cells - period * floor(cells / period);\n" \
+	"    float2 texel = float2(origin & 0xffffu, origin >> 16) + float2(local.x, period - local.y) * ppc;\n" \
+	"    float2 scale = float2(ppc, -ppc) / atlas;\n" \
+	"    return Texture0.SampleGrad(Sampler0, texel / atlas, dx * scale, dy * scale);\n" \
+	"}\n" \
+	"\n" \
+	"float4 terrain_ledge(float4 painted)\n" \
+	"{\n" \
+	"    float2 gdx = ddx(ledge_grid);\n" \
+	"    float2 gdy = ddy(ledge_grid);\n" \
+	"    float up = ledge_world.z * NormalMapParameters.y;\n" \
+	"    float udx = ddx(up);\n" \
+	"    float udy = ddy(up);\n" \
+	"    if (ledge_zone <= 0.0) return painted;\n" \
+	"    uint4 cell = ledge_cell;\n" \
+	"    float ppc = (float)(cell.z >> 16);\n" \
+	"    float2 atlas = float2(64.0 * ppc, (float)(cell.w >> 16));\n" \
+	"    if (ppc <= 0.0 || atlas.y <= 0.0) return painted;\n" \
+	"    float3 n = ledge_normal;\n" \
+	"    float slope = length(n.xy) / max(n.z, 0.05);\n" \
+	"    float ragged = 0.55 * terrain_value_noise(ledge_world.xy / 7.0)\n" \
+	"                 + 0.3 * terrain_value_noise(ledge_world.xy / 2.6 + 41.3)\n" \
+	"                 + 0.15 * terrain_value_noise(ledge_world.xy / 1.1 + 7.7);\n" \
+	"    float top = saturate(ledge_convex * 2.0);\n" \
+	"    float edge = " TERRAIN_LEDGE_EDGE " + " TERRAIN_LEDGE_LAP " * top + " TERRAIN_LEDGE_RAGGED " * (ragged - 0.5);\n" \
+	"    float lid = 1.0 - smoothstep(edge - 0.05, edge + 0.05, slope);\n" \
+	"    float4 lid_texel = painted;\n" \
+	"    if (cell.x != 0u) {\n" \
+	"        lid_texel = terrain_ledge_tile(cell.x, cell.z & 255u, ppc, atlas, ledge_grid, gdx, gdy);\n" \
+	"    }\n" \
+	"    float4 rock_texel = painted;\n" \
+	"    if (cell.y != 0u) {\n" \
+	"        float3 w = pow(abs(n), 4.0);\n" \
+	"        w /= w.x + w.y + w.z;\n" \
+	"        uint tiles = (cell.z >> 8) & 255u;\n" \
+	"        rock_texel = w.z * terrain_ledge_tile(cell.y, tiles, ppc, atlas, ledge_grid, gdx, gdy)\n" \
+	"            + w.y * terrain_ledge_tile(cell.y, tiles, ppc, atlas, float2(ledge_grid.x, up),\n" \
+	"                                       float2(gdx.x, udx), float2(gdy.x, udy))\n" \
+	"            + w.x * terrain_ledge_tile(cell.y, tiles, ppc, atlas, float2(ledge_grid.y, up),\n" \
+	"                                       float2(gdx.y, udx), float2(gdy.y, udy));\n" \
+	"    }\n" \
+	"    float under = (1.0 - lid) * top * (1.0 - smoothstep(edge, edge + " TERRAIN_LEDGE_SHADE_REACH ", slope));\n" \
+	"    float rim = lid * top * smoothstep(edge - 0.3, edge, slope);\n" \
+	"    float3 target = lerp(rock_texel.rgb * (1.0 - " TERRAIN_LEDGE_SHADE " * under),\n" \
+	"                         lid_texel.rgb * (1.0 - " TERRAIN_LEDGE_RIM " * rim), lid);\n" \
+	"    return float4(lerp(painted.rgb, target, ledge_zone), painted.a);\n" \
+	"}\n" \
+	"\n"
 #define TERRAIN_RELIEF_SAMPLING \
 	TERRAIN_RELIGHT_HEAD \
 	TERRAIN_RELIEF_FUNCTIONS \
+	TERRAIN_LEDGE_FUNCTIONS \
 	"float3 terrain_relight(float4 position, float3 base, float2 relief_uv, float2 relief_slope)\n" \
 	TERRAIN_RELIGHT_NORMAL \
+	"    relief_slope *= 1.0 - terrain_ledge_prepare(world.xyz, grid, normal);\n" \
 	"    normal = terrain_relief_bend(normal, world.xyz, relief_uv, relief_slope);\n" \
 	TERRAIN_RELIGHT_LIGHT
 // The two layer ground: both texels' relief, the height blend, the light from the blended slope.
@@ -726,7 +834,7 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"    float relief_weight = terrain_relief_blend(relief0.z, relief1.z, input.Diffuse.a);\n" \
 	"    input.Diffuse.rgb = terrain_relight(input.Position, input.Diffuse.rgb, input.TexCoord0,\n" \
 	"        lerp(relief0.xy, relief1.xy, relief_weight));\n"
-#define TERRAIN_RELIEF_OPENING "lerp(texel0, texel1, relief_weight)"
+#define TERRAIN_RELIEF_OPENING "terrain_ledge(lerp(texel0, texel1, relief_weight))"
 // One layer (the 3-way tiles' generated programs): stage 0's texel's relief, no blend.
 #define TERRAIN_RELIEF_APPLY_ONE_LAYER \
 	"    float3 relief0 = terrain_relief_texel(input.TexCoord0);\n" \

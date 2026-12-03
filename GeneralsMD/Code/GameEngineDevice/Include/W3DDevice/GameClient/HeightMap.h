@@ -179,6 +179,7 @@ protected:
 	Bool prepareSunPerPixel(void);	///< heights and light up for this frame; whether the draws add the sun
 	TextureClass *m_reliefAtlas;		///< the atlas the Ground Relief option's relief was last made from
 	Bool m_reliefBuilt;							///< and whether the backend took it
+	Int m_ledgesVersion;						///< the terrain content the cliffs' ledges were last made from, -1 for none
 	Bool prepareRelief(void);				///< the relief up for this frame's atlas; whether the ground takes it
 public:
 	virtual Bool sunPerPixelBaked(void) const { return m_sunPerPixel; }

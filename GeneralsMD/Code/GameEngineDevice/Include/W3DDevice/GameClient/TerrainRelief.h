@@ -168,3 +168,174 @@ inline void build(const unsigned char *atlas, int width, int height, int pitch, 
 }
 
 }	// namespace TerrainRelief
+
+// The ledges the Ground Relief option draws a cliff as (TERRAIN_LEDGE_FUNCTIONS in ffshader.h): flat
+// ground capped by a lid of the grass, sand or snow the map lays round it, its ragged edge lapping
+// over the rock, and rock on every riser whatever was painted there.  The program decides lid or
+// rock per pixel by the heights' own slope; what it cannot know is which of the atlas's texture
+// classes the lid and the rock are, and that is this map, one texel a height sample, made as the
+// atlas is.
+//
+// A class is rock when the map paints it on more steep cells (corners further apart than
+// STEEP_SPAN cell sides) than flat ones (under FLAT_SPAN); every other class is ground.  A cell
+// takes the ground class of the nearest flat ground cell as its lid and the rock class of the nearest
+// steep rock cell as its rock, both within REACH cells (the map's commonest rock past that), but a
+// cell painted ground keeps its painting as its lid and one painted rock its painting as its rock
+// (nought in the word): only rock painted on the flat and ground painted on a riser are swapped, so
+// the painting's blends stand and no two classes meet on a cell's straight edge.  The zone is
+// where the program draws ledges at all: full within ZONE_FULL cells of a steep cell, nothing past
+// ZONE_FULL + ZONE_FADE, so the painting away from the cliffs, its blends and paths included, stays
+// what it was.  Convex is how far a cell stands over the mean of the 5 by 5 cells round it, over
+// CONVEX_RANGE world units: a cliff's top edge, where the lid laps over and shades the rock under it.
+//
+// Out, four 32 bit words a sample, row after row: the lid's class origin in the atlas (x | y << 16,
+// nought for none), the rock's, the lid's width in tiles | the rock's << 8 | pixels a cell << 16,
+// and the zone (0 to 255) | the convexity << 8 (128 plus 127 times -1 to 1) | the atlas's height in
+// texels << 16, its width being 32 tiles, 64 cells' pixels, at full size.  A cell is a quarter of
+// a tile: WorldBuilder lays a class as tile (x / 2 % width, y / 2 % width) with the cell's quarter by
+// x & 1 and y & 1, so a class repeats every 2 * width cells.
+namespace TerrainLedges
+{
+
+const float STEEP_SPAN = 1.0f;
+const float FLAT_SPAN = 0.4f;
+const int REACH = 10;
+const int ZONE_FULL = 2;
+const int ZONE_FADE = 3;
+const float CONVEX_RANGE = 15.0f;
+const int MIN_ROCK_CELLS = 4;
+
+// One texture class in the atlas: its top left texel inside the border and its width in tiles; x of
+// nought or less is a class the atlas has no room for.
+struct Class
+{
+	int x;
+	int y;
+	int tiles;
+};
+
+// From every cell whose seed is not -1 outward over the eight neighbours, at most reach steps: each
+// cell takes the seed of the nearest one (first come in scan order on a tie) and its distance, or
+// -1 and -1.
+inline void flood(int w, int h, const std::vector<int> &seed, int reach, std::vector<int> &nearest,
+	std::vector<int> &distance)
+{
+	nearest.assign((size_t)w * h, -1);
+	distance.assign((size_t)w * h, -1);
+	std::vector<int> queue;
+	queue.reserve((size_t)w * h);
+	for (int i = 0; i < w * h; ++i)
+		if (seed[i] >= 0) {
+			nearest[i] = seed[i];
+			distance[i] = 0;
+			queue.push_back(i);
+		}
+	for (size_t head = 0; head < queue.size(); ++head) {
+		const int at = queue[head];
+		if (distance[at] >= reach)
+			continue;
+		const int x = at % w, y = at / w;
+		for (int dy = -1; dy <= 1; ++dy)
+			for (int dx = -1; dx <= 1; ++dx) {
+				const int nx = x + dx, ny = y + dy;
+				if (nx < 0 || ny < 0 || nx >= w || ny >= h)
+					continue;
+				const int next = ny * w + nx;
+				if (distance[next] >= 0)
+					continue;
+				distance[next] = distance[at] + 1;
+				nearest[next] = nearest[at];
+				queue.push_back(next);
+			}
+	}
+}
+
+// heights: width by height samples, a byte each, heightScale world units a byte, cellSize world
+// units a cell side; cellClass: the base tile's class of each sample's cell (the cell it is the low
+// corner of), -1 for none.
+inline void build(int width, int height, const unsigned char *heights, float heightScale, float cellSize,
+	const int *cellClass, const std::vector<Class> &classes, int pixelsPerCell, int atlasHeight,
+	std::vector<unsigned int> &out)
+{
+	out.assign((size_t)width * height * 4, 0);
+	if (width < 2 || height < 2)
+		return;
+	const int cw = width - 1, ch = height - 1;
+	const int classCount = (int)classes.size();
+	std::vector<float> span((size_t)cw * ch), mean((size_t)cw * ch);
+	std::vector<int> steepVotes(classCount, 0), flatVotes(classCount, 0);
+	for (int y = 0; y < ch; ++y)
+		for (int x = 0; x < cw; ++x) {
+			const int c[4] = { heights[y * width + x], heights[y * width + x + 1],
+				heights[(y + 1) * width + x], heights[(y + 1) * width + x + 1] };
+			int lo = c[0], hi = c[0];
+			for (int k = 1; k < 4; ++k) {
+				lo = c[k] < lo ? c[k] : lo;
+				hi = c[k] > hi ? c[k] : hi;
+			}
+			const int i = y * cw + x;
+			span[i] = (hi - lo) * heightScale / cellSize;
+			mean[i] = (c[0] + c[1] + c[2] + c[3]) * 0.25f * heightScale;
+			const int k = cellClass[y * width + x];
+			if (k >= 0 && k < classCount && classes[k].x > 0) {
+				if (span[i] > STEEP_SPAN) ++steepVotes[k];
+				else if (span[i] < FLAT_SPAN) ++flatVotes[k];
+			}
+		}
+	std::vector<bool> rock(classCount, false);
+	int commonRock = -1;
+	for (int k = 0; k < classCount; ++k) {
+		rock[k] = steepVotes[k] >= MIN_ROCK_CELLS && steepVotes[k] > flatVotes[k];
+		if (rock[k] && (commonRock < 0 || steepVotes[k] > steepVotes[commonRock]))
+			commonRock = k;
+	}
+	std::vector<int> lidSeed((size_t)cw * ch, -1), rockSeed((size_t)cw * ch, -1), steepSeed((size_t)cw * ch, -1);
+	for (int y = 0; y < ch; ++y)
+		for (int x = 0; x < cw; ++x) {
+			const int i = y * cw + x;
+			const int k = cellClass[y * width + x];
+			const bool known = k >= 0 && k < classCount && classes[k].x > 0;
+			if (span[i] > STEEP_SPAN) {
+				steepSeed[i] = 0;
+				if (known && rock[k]) rockSeed[i] = k;
+			} else if (span[i] < FLAT_SPAN && known && !rock[k]) {
+				lidSeed[i] = k;
+			}
+		}
+	std::vector<int> lid, rockOf, zone, unused;
+	flood(cw, ch, lidSeed, REACH, lid, unused);
+	flood(cw, ch, rockSeed, REACH, rockOf, unused);
+	flood(cw, ch, steepSeed, ZONE_FULL + ZONE_FADE, unused, zone);
+	for (int y = 0; y < height; ++y)
+		for (int x = 0; x < width; ++x) {
+			const int cx = x < cw ? x : cw - 1, cy = y < ch ? y : ch - 1;
+			const int i = cy * cw + cx;
+			unsigned int *texel = &out[((size_t)y * width + x) * 4];
+			const int own = cellClass[cy * width + cx];
+			const bool ownKnown = own >= 0 && own < classCount && classes[own].x > 0;
+			const int l = ownKnown && !rock[own] ? -1 : lid[i];
+			const int r = ownKnown && rock[own] ? -1 : (rockOf[i] >= 0 ? rockOf[i] : commonRock);
+			if (l >= 0) texel[0] = (unsigned int)classes[l].x | ((unsigned int)classes[l].y << 16);
+			if (r >= 0) texel[1] = (unsigned int)classes[r].x | ((unsigned int)classes[r].y << 16);
+			texel[2] = (unsigned int)(l >= 0 ? classes[l].tiles & 255 : 0)
+				| ((unsigned int)(r >= 0 ? classes[r].tiles & 255 : 0) << 8)
+				| ((unsigned int)(pixelsPerCell & 0xffff) << 16);
+			int z = 0;
+			if (zone[i] >= 0)
+				z = zone[i] <= ZONE_FULL ? 255 : 255 * (ZONE_FULL + ZONE_FADE + 1 - zone[i]) / (ZONE_FADE + 1);
+			float sum = 0.0f;
+			int count = 0;
+			for (int ny = cy - 2; ny <= cy + 2; ++ny)
+				for (int nx = cx - 2; nx <= cx + 2; ++nx)
+					if (nx >= 0 && ny >= 0 && nx < cw && ny < ch) {
+						sum += mean[ny * cw + nx];
+						++count;
+					}
+			float convex = (mean[i] - sum / count) / CONVEX_RANGE;
+			convex = convex < -1.0f ? -1.0f : (convex > 1.0f ? 1.0f : convex);
+			texel[3] = (unsigned int)z | ((unsigned int)TerrainRelief::signedByte(convex) << 8)
+				| ((unsigned int)(atlasHeight & 0xffff) << 16);
+		}
+}
+
+}	// namespace TerrainLedges

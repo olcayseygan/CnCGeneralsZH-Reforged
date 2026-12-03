@@ -251,6 +251,8 @@ public:  // tile and texture info.
 	TextureClass *getTerrainTexture(void);  //< generates if needed and returns the terrain texture
 	/// the Ground Relief option's relief of the terrain texture (TerrainTextureClass::buildRelief)
 	Bool buildTerrainRelief(std::vector<UnsignedByte> &relief, Int &width, Int &height);
+	/// and the ledges it draws the cliffs as, one texel a height sample (TerrainLedges in TerrainRelief.h)
+	Bool buildTerrainLedges(std::vector<UnsignedInt> &ledges, Int &width, Int &height);
 	TextureClass *getAlphaTerrainTexture(void); //< generates if needed and returns alpha terrain texture
 	TextureClass *getEdgeTerrainTexture(void); //< generates if needed and returns blend edge texture
 	/// UV mapping data for a cell to map into the terrain texture.  Returns true if the textures had to be stretched for cliffs.

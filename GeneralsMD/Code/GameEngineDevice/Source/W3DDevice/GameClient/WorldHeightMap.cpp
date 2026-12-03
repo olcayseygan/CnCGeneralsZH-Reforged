@@ -53,6 +53,7 @@
 #include "W3DDevice/GameClient/TileData.h"
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "W3DDevice/GameClient/TerrainTex.h"
+#include "W3DDevice/GameClient/TerrainRelief.h"
 #include "W3DDevice/GameClient/TerrainSkirt.h"
 #include "W3DDevice/GameClient/W3DShadow.h"
 
@@ -1768,6 +1769,35 @@ Bool WorldHeightMap::buildTerrainRelief(std::vector<UnsignedByte> &relief, Int &
 {
 	getTerrainTexture();
 	return m_terrainTex != NULL && m_terrainTex->buildRelief(this, relief, width, height);
+}
+
+Bool WorldHeightMap::buildTerrainLedges(std::vector<UnsignedInt> &ledges, Int &width, Int &height)
+{
+	getTerrainTexture();
+	if (m_terrainTex == NULL || m_data == NULL || m_tileNdxes == NULL || m_width < 2 || m_height < 2) {
+		return false;
+	}
+	std::vector<TerrainLedges::Class> classes(m_numTextureClasses);
+	for (Int k = 0; k < m_numTextureClasses; k++) {
+		classes[k].x = m_textureClasses[k].positionInTexture.x;
+		classes[k].y = m_textureClasses[k].positionInTexture.y;
+		classes[k].tiles = m_textureClasses[k].width;
+	}
+	std::vector<int> cellClass((size_t)m_width * m_height, -1);
+	for (Int i = 0; i < m_width * m_height; i++) {
+		const Int tile = m_tileNdxes[i] >> 2;
+		for (Int k = 0; k < m_numTextureClasses; k++) {
+			if (tile >= m_textureClasses[k].firstTile && tile < m_textureClasses[k].firstTile + m_textureClasses[k].numTiles) {
+				cellClass[i] = k;
+				break;
+			}
+		}
+	}
+	TerrainLedges::build(m_width, m_height, m_data, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, cellClass.data(), classes,
+		TILE_PIXEL_EXTENT / 2, m_terrainTexHeight, ledges);
+	width = m_width;
+	height = m_height;
+	return true;
 }
 
 TextureClass *WorldHeightMap::getTerrainTexture(void)

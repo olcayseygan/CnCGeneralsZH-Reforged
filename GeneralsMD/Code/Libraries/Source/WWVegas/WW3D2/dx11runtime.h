@@ -173,6 +173,9 @@ bool Direct3D11_Holds_Terrain_Heights();
 void Direct3D11_Set_Terrain_Relief(bool on);
 bool Direct3D11_Set_Terrain_Relief_Map(const unsigned char * rgba, unsigned width, unsigned height);
 bool Direct3D11_Holds_Terrain_Relief();
+// The cliffs' ledges the same draws take beside the relief (TerrainLedges in TerrainRelief.h): four
+// 32 bit words a height sample.  Dropped with the device, so a caller makes it again with the relief.
+bool Direct3D11_Set_Terrain_Ledges_Map(const unsigned int * texels, unsigned width, unsigned height);
 
 // The draws that follow are sorted particle billboards, which fade where they meet the scene's
 // depth.  The sorting pool sets it around the billboards' runs.

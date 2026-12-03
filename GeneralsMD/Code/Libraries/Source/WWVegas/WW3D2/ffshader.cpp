@@ -318,6 +318,10 @@ static bool generate_combiners(const CombinerDescription & description,
 			snprintf(line, sizeof(line), "    texel = float4(1.0, 1.0, 1.0, 1.0);\n");
 		}
 		body += line;
+		// The Ground Relief option's ledges over the atlas's texel, as the two layer ground draws them.
+		if (stage == 0 && relief && source.TextureBound) {
+			body += "    texel = terrain_ledge(texel);\n";
+		}
 		// The paint, kept for the team glow's brightness: a later stage's texel is a detail or an
 		// environment map, not the house colour's pattern.
 		if (stage == 0 && description.TeamGlow) {

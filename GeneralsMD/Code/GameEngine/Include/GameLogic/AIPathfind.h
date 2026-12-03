@@ -1238,7 +1238,8 @@ public:
 		const ICoord2D &anchorGoal,
 		PathfindLayerEnum goalLayer,
 		UnsignedByte locoClass,
-		ClosestPointOnPathInfo &out
+		ClosestPointOnPathInfo &out,
+		Bool *deferred = NULL		///< set when the unit's field waits for a later frame's build budget
 	);
 
 	Bool findBrokenBridge(const LocomotorSet &locomotorSet, const Coord3D *from, const Coord3D *to, ObjectID *bridgeID);

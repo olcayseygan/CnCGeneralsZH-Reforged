@@ -35049,6 +35049,57 @@ TEST(flowfield_dirty_region_invalidates_and_reroutes)
 	CHECK(s.steerPos.y > unitPos.y);
 }
 
+/* #984: a density refresh used to drop every field it touched, so the next frame rebuilt them all
+	 at once. Now the field stays cached and is rebuilt once, in its turn. */
+TEST(flowfield_density_refresh_keeps_field_and_rebuilds_in_turn)
+{
+	FlowFieldEngine engine;
+	engine.initBlankForTest(64, 64);
+	engine.finalizeTestMap();
+
+	ICoord2D anchor = { 0, 0 };
+	CHECK(engine.ensureReachable(4, 10, LAYER_GROUND, 58, 10, LAYER_GROUND, FLOW_LOCO_VEHICLE, 0, &anchor));
+	CHECK_EQ(engine.getCacheMisses(), 1u);
+
+	const Coord3D crowd = { 305.0f, 105.0f, 0.0f };
+	engine.noteCongestion(crowd);
+	engine.updateCongestion(1);		// phase 1: the stamp reaches the fields
+	CHECK(engine.ensureReachable(4, 10, LAYER_GROUND, 58, 10, LAYER_GROUND, FLOW_LOCO_VEHICLE, 2, &anchor));
+	CHECK_EQ(engine.getCacheMisses(), 1u);
+	CHECK_EQ(engine.getFieldRefreshes(), 0u);
+
+	const uint32_t workBefore = engine.getTotalWork();
+	engine.updateCongestion(2);
+	engine.refreshStaleFields(2);
+	CHECK_EQ(engine.getFieldRefreshes(), 1u);
+	CHECK(engine.getTotalWork() > workBefore);
+	engine.refreshStaleFields(3);
+	CHECK_EQ(engine.getFieldRefreshes(), 1u);
+
+	Coord3D unitPos = { 45.0f, 105.0f, 0.0f };
+	Coord3D goalPos = { 585.0f, 105.0f, 0.0f };
+	FlowSampleResult s = engine.sampleDirection(unitPos, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, 4);
+	CHECK(s.valid);
+	CHECK(s.steerPos.x > unitPos.x);
+	CHECK_EQ(engine.getCacheMisses(), 1u);
+}
+
+/* #984: a second start outside the first corridor widens the field from the goal; seeding the old
+	 edge used to lose its far seeds in the Dial buckets and fall back to the whole map. */
+TEST(flowfield_expansion_reaches_new_start_without_whole_map)
+{
+	FlowFieldEngine engine;
+	engine.initBlankForTest(160, 160);
+	engine.finalizeTestMap();
+
+	ICoord2D anchor = { 0, 0 };
+	CHECK(engine.ensureReachable(4, 8, LAYER_GROUND, 150, 150, LAYER_GROUND, FLOW_LOCO_VEHICLE, 0, &anchor));
+	CHECK(engine.ensureReachable(150, 4, LAYER_GROUND, 150, 150, LAYER_GROUND, FLOW_LOCO_VEHICLE, 1, &anchor));
+	CHECK(engine.ensureReachable(4, 150, LAYER_GROUND, 150, 150, LAYER_GROUND, FLOW_LOCO_VEHICLE, 2, &anchor));
+	CHECK_EQ(engine.getCacheMisses(), 1u);
+	CHECK_EQ(engine.getFullMapBuilds(), 0u);
+}
+
 TEST(flowfield_crosses_bridge_over_water)
 {
 	FlowFieldEngine engine;

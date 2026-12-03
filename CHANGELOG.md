@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## A far move order no longer freezes the game
+
+Since the new group pathfinding came in, sending a big army across the map froze the picture for a moment, and a match against the computer kept freezing every few seconds while its armies were on the move. Two things did it. The ground map each group steers by was thrown away and rebuilt for every unit at once every third of a second, as soon as any unit moved. And the moment you gave the order, the routes for every corner of the target were all worked out in that one frame. Now a map in use is kept and refreshed a slice at a time, and the work the order brings is spread over the next frames instead of landing on one.
+
+Measured on a large random map with 120 Crusaders and 60 Rangers sent to the far base: the worst frame went from 139 ms to 7 ms, and the slowest one frame in a hundred from 139 ms to 4 ms. In a four-computer match on Twilight Flame, frames slower than 33 ms (a visible stutter) went from 1,890 to none in six and a half minutes of play. The traffic a group steers around now shows up on its map a few frames later than before. Replays recorded with the earlier build of the new pathfinding play differently.
+
 ## Cliffs with grass on every ledge
 
 With Ground Relief on, a cliff is drawn as stacked shelves instead of one painted sheet. The ground decides it pixel by pixel from its own slope: every flat ledge and the top of the cliff wear the grass or snow of the ground round them, the rock shows only where the ground drops away, and along the top the grass laps over the edge with a ragged lip that throws a little shade on the rock under it. Mapmakers often painted rock out over the flat at a cliff's foot and top, and grass down the face; on those cells the game now swaps in the right one, while ground that was already painted right keeps its painting and its blends. Grass tufts, flowers and pebbles grow on the lids alone now, never on a riser, so a cliff reads as rock between green shelves rather than rock with grass sprinkled down it. It needs Direct3D 11 and Ground Relief; Classic Graphics and Direct3D 9 draw the cliffs as before. Looks only: nothing in the match changes.

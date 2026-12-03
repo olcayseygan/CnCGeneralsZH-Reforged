@@ -1123,6 +1123,7 @@ void Path::computePointOnPath(
 			}
 		}
 		const PathfindLayerEnum unitLayer = obj ? obj->getLayer() : m_path->getLayer();
+		Bool deferred = FALSE;
 		if (TheAI->pathfinder()->sampleFlowField(
 			obj,
 			pos,
@@ -1131,12 +1132,19 @@ void Path::computePointOnPath(
 			m_flowAnchorGoal,
 			m_flowGoalLayer,
 			m_flowLocoClass,
-			out))
+			out,
+			&deferred))
 		{
 			m_cpopIn = pos;
 			m_cpopOut = out;
 			m_cpopValid = TRUE;
 			m_cpopCountdown = 3;
+			return;
+		}
+		// its field is built on a later frame: keep driving at the last point the field gave
+		if (deferred && m_cpopValid)
+		{
+			out = m_cpopOut;
 			return;
 		}
 	}
@@ -5947,6 +5955,12 @@ const char *Pathfinder::getMatchProfileReport( void )
 	len = strlen( thePFMatchReport );
 	if( thePFQHumanServed > 0 && len < (Int)sizeof( thePFMatchReport ) - 48 )
 		sprintf( thePFMatchReport + len, " human %d humanlongest %d", thePFQHumanServed, thePFQHumanWaitMax );
+	len = strlen( thePFMatchReport );
+	const FlowFieldEngine *flow = ( TheAI && TheAI->pathfinder() ) ? TheAI->pathfinder()->m_flowField : NULL;
+	if( flow && flow->isReady() && len < (Int)sizeof( thePFMatchReport ) - 128 )
+		sprintf( thePFMatchReport + len, " | flow hits %u misses %u expansions %u refreshes %u fullmap %u clusters %u",
+						 flow->getCacheHits(), flow->getCacheMisses(), flow->getFieldExpansions(), flow->getFieldRefreshes(),
+						 flow->getFullMapBuilds(), flow->getTotalWork() );
 	return thePFMatchReport;
 }
 
@@ -8727,7 +8741,16 @@ struct Pathfinder::QueueServer
 {
 	Pathfinder *pathfinder;
 	UnsignedInt now;
-	Bool hasBudget( void ) const { return pathfinder->m_cumulativeCellsAllocated < pathfinder->m_queueCellBudget; }
+	/* A flow field build is its own kind of work: a cross-map corridor is about a hundred and fifty
+		 clusters, and a 180-unit order lays out a field for every 8x8 block its formation's goals fall
+		 in, which all landed on the order's frame (90 ms). The frame stops starting requests once its
+		 clusters are spent, and the rest find their fields on the next one. */
+	Bool hasBudget( void ) const
+	{
+		if( pathfinder->m_flowField && pathfinder->m_flowField->getFrameWork() >= FlowFieldEngine::kQueueWorkPerFrame )
+			return FALSE;
+		return pathfinder->m_cumulativeCellsAllocated < pathfinder->m_queueCellBudget;
+	}
 	Bool serve( PathRequestRing &ring ) { return pathfinder->serveQueuedRequest( ring, now ); }
 };
 
@@ -8892,6 +8915,8 @@ void Pathfinder::processPathfindQueue(void)
 	server.pathfinder = this;
 	server.now = TheGameLogic->getFrame();
 	const Int pathsFound = Pathfinder_servePathQueues( m_humanQueue, m_computerQueue, stoppedOwner, requestCap, server );
+	if (m_flowField)
+		m_flowField->refreshStaleFields(server.now);
 	if (!m_humanQueue.isEmpty() || !m_computerQueue.isEmpty()) {
 		if (m_cumulativeCellsAllocated >= m_queueCellBudget)
 			thePFQCellFrames++;
@@ -9509,10 +9534,13 @@ Bool Pathfinder::sampleFlowField(
 	const ICoord2D &anchorGoal,
 	PathfindLayerEnum goalLayer,
 	UnsignedByte locoClass,
-	ClosestPointOnPathInfo &out
+	ClosestPointOnPathInfo &out,
+	Bool *deferred
 )
 {
 	(void)obj;
+	if (deferred)
+		*deferred = FALSE;
 	if (!m_flowField || !m_flowField->isReady())
 		return FALSE;
 
@@ -9545,6 +9573,8 @@ Bool Pathfinder::sampleFlowField(
 		currentFrame,
 		laneFrac
 	);
+	if (deferred)
+		*deferred = sample.deferred;
 	if (!sample.valid)
 		return FALSE;
 

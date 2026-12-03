@@ -27,6 +27,12 @@ namespace
 	constexpr Real kDirectGoalSnapDist = PATHFIND_CELL_SIZE_F * 1.5f;
 	constexpr Real kCellHalfOffset = 0.5f;
 	constexpr int32_t kBridgeApproachMargin = 2;
+	constexpr UnsignedInt kStaleIdleFrames = 2 * LOGICFRAMES_PER_SECOND;
+	constexpr UnsignedInt kDensityPeriod = 10u;	///< stamped on phase 0, cleared on the last phase
+	constexpr uint32_t kClearanceWallMax = 20;
+	constexpr uint32_t kClearancePenaltyPeak = 32;
+	constexpr int32_t kClusterShift = 4;
+	static_assert((1 << kClusterShift) == FlowFieldEngine::kClusterSize, "kClusterShift follows kClusterSize");
 
 	inline int32_t octileHeuristic(int32_t ax, int32_t ay, int32_t bx, int32_t by)
 	{
@@ -68,6 +74,12 @@ FlowFieldEngine::FlowFieldEngine()
 	, cacheHits_(0)
 	, cacheMisses_(0)
 	, fieldExpansions_(0)
+	, fieldRefreshes_(0)
+	, fullMapBuilds_(0)
+	, totalWork_(0)
+	, frameWork_(0)
+	, refreshCredit_(0)
+	, refreshCursor_(0)
 	, congestionDirty_(FALSE)
 	, congestionDirtyBounds_{ 0, 0, -1, -1 }
 	, lastCongestionDecayFrame_(0)
@@ -80,6 +92,7 @@ FlowFieldEngine::FlowFieldEngine()
 		cache_[i].topologyEpoch = 0;
 		cache_[i].lastUsedFrame = 0;
 		cache_[i].fullMapComputed = FALSE;
+		cache_[i].stale = FALSE;
 	}
 }
 
@@ -104,6 +117,12 @@ void FlowFieldEngine::reset()
 	cacheHits_ = 0;
 	cacheMisses_ = 0;
 	fieldExpansions_ = 0;
+	fieldRefreshes_ = 0;
+	fullMapBuilds_ = 0;
+	totalWork_ = 0;
+	frameWork_ = 0;
+	refreshCredit_ = 0;
+	refreshCursor_ = 0;
 	astarStamp_ = 1;
 
 	for (uint8_t c = 0; c < FLOW_LOCO_CLASS_COUNT; ++c)
@@ -128,6 +147,7 @@ void FlowFieldEngine::reset()
 	lastCongestionDecayFrame_ = 0;
 	lastCongestionRefreshFrame_ = 0;
 	scratchAllowedClusters_.clear();
+	scratchSmoothCells_.clear();
 	scratchAstarG_.clear();
 	scratchAstarStamp_.clear();
 	scratchAstarParent_.clear();
@@ -141,6 +161,7 @@ void FlowFieldEngine::reset()
 		cache_[i].integration.clear();
 		cache_[i].direction.clear();
 		cache_[i].fullMapComputed = FALSE;
+		cache_[i].stale = FALSE;
 	}
 }
 
@@ -182,8 +203,6 @@ uint16_t FlowFieldEngine::computeStepCost(uint8_t loco, int32_t x, int32_t y, Bo
 		return kUnreachableCost;
 
 	uint32_t step = static_cast<uint32_t>(diagonal ? kDiagonalCost : kCardinalCost) * static_cast<uint32_t>(baseCost);
-	static constexpr uint32_t kClearanceWallMax = 20;
-	static constexpr uint32_t kClearancePenaltyPeak = 32;
 	if (loco != FLOW_LOCO_INFANTRY)
 	{
 		const uint32_t clr = static_cast<uint32_t>(clearance_[loco][idx]);
@@ -695,10 +714,10 @@ void FlowFieldEngine::noteCongestion(const Coord3D &worldPos)
 
 void FlowFieldEngine::updateCongestion(UnsignedInt currentFrame)
 {
+	frameWork_ = 0;
 	if (!ready_ || congestion_.empty())
 		return;
 
-	static constexpr UnsignedInt kDensityPeriod = 10u;
 	const UnsignedInt phase = currentFrame % kDensityPeriod;
 
 	if (phase == (kDensityPeriod - 1u))
@@ -728,14 +747,65 @@ void FlowFieldEngine::updateCongestion(UnsignedInt currentFrame)
 		return;
 	}
 
+	/* The density is a soft cost, so a field it changed under stays good to steer by until its turn
+		 to be rebuilt (refreshStaleFields). Dropping them all here is what made every tenth frame
+		 rebuild every moving army's field at once: 90-140 ms on a 180-unit cross-map order. */
 	if (phase == 1u && congestionDirty_)
 	{
 		lastCongestionRefreshFrame_ = currentFrame;
 		congestionDirty_ = FALSE;
-		++topologyEpoch_;
-		invalidateIntersectingFields(congestionDirtyBounds_);
+		markIntersectingFieldsStale(congestionDirtyBounds_);
 		congestionDirtyBounds_ = { 0, 0, -1, -1 };
 	}
+}
+
+/* Stale fields in use are rebuilt in slot order from where the last frame stopped. Every frame earns
+	 kRefreshWorkPerFrame clusters of credit and a field is rebuilt once the credit covers all of it, so
+	 the cost averages out to the credit whatever size the fields are. One that nobody has steered by
+	 for a while waits until someone does. */
+void FlowFieldEngine::refreshStaleFields(UnsignedInt currentFrame)
+{
+	// the last phase has just wiped the density for the next stamp: a field rebuilt now would see none
+	if (ready_ && currentFrame % kDensityPeriod != kDensityPeriod - 1u)
+	{
+		refreshCredit_ += kRefreshWorkPerFrame;
+		Bool waiting = FALSE;
+		for (int32_t n = 0; n < kMaxCachedFields && !waiting; ++n)
+		{
+			CachedField &cf = cache_[refreshCursor_];
+			if (cf.inUse && cf.stale && currentFrame - cf.lastUsedFrame <= kStaleIdleFrames)
+			{
+				if (refreshCredit_ < cf.clusterCount)
+				{
+					waiting = TRUE;	// it goes first once the credit covers it
+					continue;
+				}
+				refreshCredit_ -= cf.clusterCount;
+				rebuildFieldInPlace(cf);
+			}
+			refreshCursor_ = (refreshCursor_ + 1) % kMaxCachedFields;
+		}
+		// nothing waiting: no credit is banked for a burst later
+		if (!waiting && refreshCredit_ > kRefreshWorkPerFrame)
+			refreshCredit_ = kRefreshWorkPerFrame;
+	}
+	// from here to the next queue the count is the object walk's, which sampleDirection budgets
+	frameWork_ = 0;
+}
+
+void FlowFieldEngine::rebuildFieldInPlace(CachedField &field)
+{
+	++fieldRefreshes_;
+	field.stale = FALSE;
+	field.topologyEpoch = topologyEpoch_;
+	if (field.fullMapComputed)
+	{
+		runCorridorDijkstra(field, scratchAllowedClusters_, TRUE);
+		return;
+	}
+	scratchAllowedClusters_ = field.clusterComputed;
+	clearComputedClusters(field);
+	runCorridorDijkstra(field, scratchAllowedClusters_, FALSE);
 }
 
 void FlowFieldEngine::onBridgeStateChanged(PathfindLayerEnum layer, Bool repaired, PathfindLayer layers[])
@@ -1501,6 +1571,11 @@ FlowFieldEngine::CachedField *FlowFieldEngine::findOrAllocateField(
 		}
 	}
 
+	/* Every slot steered by in the last two seconds: evicting one only moved the build to its units on
+		 the next frame, which evicted another (874 of 2460 evictions in a 4-AI match took a field used
+		 within the second). No field instead; the request takes the classic search. */
+	if (freeSlot < 0 && currentFrame - oldestFrame <= kStaleIdleFrames)
+		return NULL;
 	const int32_t slot = (freeSlot >= 0) ? freeSlot : lruSlot;
 	CachedField &cf = cache_[slot];
 	clearComputedClusters(cf);
@@ -1513,6 +1588,8 @@ FlowFieldEngine::CachedField *FlowFieldEngine::findOrAllocateField(
 	cf.lastUsedFrame = currentFrame;
 	cf.activeBounds = { goalX, goalY, goalX, goalY };
 	cf.fullMapComputed = FALSE;
+	cf.stale = FALSE;
+	cf.clusterCount = 0;
 
 	outCreated = TRUE;
 	++cacheMisses_;
@@ -1526,18 +1603,45 @@ void FlowFieldEngine::invalidateIntersectingFields(const FlowGridRect &dirty)
 		CachedField &cf = cache_[i];
 		if (!cf.inUse)
 			continue;
-
-		const Bool intersects = !(
-			dirty.maxX < cf.activeBounds.minX ||
-			dirty.minX > cf.activeBounds.maxX ||
-			dirty.maxY < cf.activeBounds.minY ||
-			dirty.minY > cf.activeBounds.maxY
-		);
-		if (intersects)
+		if (fieldTouches(cf, dirty))
 			cf.inUse = FALSE;
 		else
 			cf.topologyEpoch = topologyEpoch_;
 	}
+}
+
+void FlowFieldEngine::markIntersectingFieldsStale(const FlowGridRect &dirty)
+{
+	for (int32_t i = 0; i < kMaxCachedFields; ++i)
+	{
+		CachedField &cf = cache_[i];
+		if (cf.inUse && fieldTouches(cf, dirty))
+			cf.stale = TRUE;
+	}
+}
+
+/* Whether a change in the rect reaches anything the field laid out. The bounding box of a corridor
+	 that runs diagonally across the map is most of the map, so every building placed anywhere dropped it;
+	 the clusters it computed are the real test. */
+Bool FlowFieldEngine::fieldTouches(const CachedField &cf, const FlowGridRect &dirty) const
+{
+	if (dirty.maxX < cf.activeBounds.minX || dirty.minX > cf.activeBounds.maxX ||
+		dirty.maxY < cf.activeBounds.minY || dirty.minY > cf.activeBounds.maxY)
+		return FALSE;
+	if (cf.fullMapComputed)
+		return TRUE;
+	const FlowGridRect r = clampRect(dirty);
+	if (r.minX > r.maxX || r.minY > r.maxY || cf.clusterComputed.empty())
+		return FALSE;
+	for (int32_t cy = r.minY >> kClusterShift; cy <= (r.maxY >> kClusterShift); ++cy)
+	{
+		for (int32_t cx = r.minX >> kClusterShift; cx <= (r.maxX >> kClusterShift); ++cx)
+		{
+			if (cf.clusterComputed[clusterIndex(cx, cy)])
+				return TRUE;
+		}
+	}
+	return FALSE;
 }
 
 void FlowFieldEngine::invalidateAllFields()
@@ -1549,7 +1653,6 @@ void FlowFieldEngine::invalidateAllFields()
 void FlowFieldEngine::runCorridorDijkstra(
 	CachedField &field,
 	const std::vector<uint8_t> &allowedClusters,
-	Bool initialBuild,
 	Bool unrestrictedFallback
 )
 {
@@ -1561,79 +1664,35 @@ void FlowFieldEngine::runCorridorDijkstra(
 	if (goalNode < 0)
 		return;
 
-	uint32_t minCost = 0;
-	int32_t queuedCount = 0;
-
-	if (initialBuild || unrestrictedFallback)
+	/* Always one source, the goal, so every queued cost sits within kBucketCount of the one being
+		 settled. An expansion used to seed the edge of the old field with its smoothed costs, spread
+		 over thousands; the Dial buckets then dropped every seed more than 256 above the lowest, the
+		 new start was never reached, and the field fell back to the whole map (1245 whole-map builds
+		 in one 180-unit order and its refreshes). */
+	if (unrestrictedFallback)
 	{
-		if (unrestrictedFallback)
-		{
-			std::fill(field.integration.begin(), field.integration.end(), kUnreachableCost);
-			std::fill(field.direction.begin(), field.direction.end(), kDirGoal);
-			std::fill(field.clusterComputed.begin(), field.clusterComputed.end(), 1);
-			field.fullMapComputed = TRUE;
-			field.activeBounds = { 0, 0, width_ - 1, height_ - 1 };
-		}
-		field.integration[goalNode] = 0;
-		field.direction[goalNode] = kDirGoal;
-		scratchBuckets_[0].push_back(goalNode);
-		queuedCount = 1;
+		std::fill(field.integration.begin(), field.integration.end(), kUnreachableCost);
+		std::fill(field.direction.begin(), field.direction.end(), kDirGoal);
+		std::fill(field.clusterComputed.begin(), field.clusterComputed.end(), 1);
+		field.fullMapComputed = TRUE;
+		field.activeBounds = { 0, 0, width_ - 1, height_ - 1 };
+	}
+	field.integration[goalNode] = 0;
+	field.direction[goalNode] = kDirGoal;
+	scratchBuckets_[0].push_back(goalNode);
+	const uint32_t minCost = 0;
+	int32_t queuedCount = 1;
+
+	if (unrestrictedFallback)
+	{
+		++fullMapBuilds_;
+		field.clusterCount = static_cast<uint32_t>(totalClusters_);
+		frameWork_ += field.clusterCount;
+		totalWork_ += field.clusterCount;
 	}
 	else
 	{
-		minCost = kUnreachableCost;
-		for (int32_t cy = 0; cy < clustersY_; ++cy)
-		{
-			for (int32_t cx = 0; cx < clustersX_; ++cx)
-			{
-				const int32_t cIdx = clusterIndex(cx, cy);
-				if (!field.clusterComputed[cIdx])
-					continue;
-
-				const Bool adjNew =
-					(cx > 0 && allowedClusters[clusterIndex(cx - 1, cy)] && !field.clusterComputed[clusterIndex(cx - 1, cy)]) ||
-					(cx + 1 < clustersX_ && allowedClusters[clusterIndex(cx + 1, cy)] && !field.clusterComputed[clusterIndex(cx + 1, cy)]) ||
-					(cy > 0 && allowedClusters[clusterIndex(cx, cy - 1)] && !field.clusterComputed[clusterIndex(cx, cy - 1)]) ||
-					(cy + 1 < clustersY_ && allowedClusters[clusterIndex(cx, cy + 1)] && !field.clusterComputed[clusterIndex(cx, cy + 1)]);
-				if (!adjNew)
-					continue;
-
-				const int32_t x0 = cx * kClusterSize;
-				const int32_t y0 = cy * kClusterSize;
-				const int32_t x1 = std::min<int32_t>(width_ - 1, x0 + kClusterSize - 1);
-				const int32_t y1 = std::min<int32_t>(height_ - 1, y0 + kClusterSize - 1);
-				for (int32_t y = y0; y <= y1; ++y)
-				{
-					for (int32_t x = x0; x <= x1; ++x)
-					{
-						if (x != x0 && x != x1 && y != y0 && y != y1)
-							continue;
-						const int32_t nIdx = cellIndex(x, y);
-						const uint16_t cVal = field.integration[nIdx];
-						if (cVal < kUnreachableCost)
-						{
-							scratchBuckets_[cVal % kBucketCount].push_back(nIdx);
-							if (cVal < minCost)
-								minCost = cVal;
-							++queuedCount;
-						}
-					}
-				}
-			}
-		}
-
-		if (queuedCount == 0)
-		{
-			field.integration[goalNode] = 0;
-			field.direction[goalNode] = kDirGoal;
-			scratchBuckets_[0].push_back(goalNode);
-			minCost = 0;
-			queuedCount = 1;
-		}
-	}
-
-	if (!unrestrictedFallback)
-	{
+		field.clusterCount = 0;
 		for (int32_t cy = 0; cy < clustersY_; ++cy)
 		{
 			for (int32_t cx = 0; cx < clustersX_; ++cx)
@@ -1641,6 +1700,9 @@ void FlowFieldEngine::runCorridorDijkstra(
 				const int32_t cIdx = clusterIndex(cx, cy);
 				if (allowedClusters[cIdx])
 				{
+					++frameWork_;
+					++totalWork_;
+					++field.clusterCount;
 					field.clusterComputed[cIdx] = 1;
 					const int32_t x0 = cx * kClusterSize;
 					const int32_t y0 = cy * kClusterSize;
@@ -1665,6 +1727,15 @@ void FlowFieldEngine::runCorridorDijkstra(
 			++queuedCount;
 		}
 	};
+
+	const uint8_t *costRow = cost_[loco].data();
+	const uint8_t *clearRow = clearance_[loco].data();
+	const uint8_t *congestionRow = congestion_.empty() ? NULL : congestion_.data();
+	const uint8_t *computedRow = field.clusterComputed.data();
+	const Bool clearPenalty = (loco != FLOW_LOCO_INFANTRY);
+	uint32_t clearPenaltyOf[kClearanceWallMax];
+	for (uint32_t clr = 0; clr < kClearanceWallMax; ++clr)
+		clearPenaltyOf[clr] = (kClearancePenaltyPeak * (kClearanceWallMax - clr) * (kClearanceWallMax - clr)) / (kClearanceWallMax * kClearanceWallMax);
 
 	uint32_t curCost = minCost;
 	while (queuedCount > 0)
@@ -1692,32 +1763,41 @@ void FlowFieldEngine::runCorridorDijkstra(
 
 		if (cLayer == LAYER_GROUND)
 		{
+			// computeStepCost and isGroundPassable written out over raw rows: the same arithmetic, the
+			// hottest loop of every field build
 			for (int32_t dir = 0; dir < kDirCount; ++dir)
 			{
 				const int32_t nx = cx + kDx[dir];
 				const int32_t ny = cy + kDy[dir];
-				if (!inBounds(nx, ny))
+				if (nx < 0 || nx >= width_ || ny < 0 || ny >= height_)
 					continue;
 
-				if (!unrestrictedFallback)
-				{
-					const int32_t nCluster = clusterIndex(nx / kClusterSize, ny / kClusterSize);
-					if (!field.clusterComputed[nCluster])
-						continue;
-				}
+				if (!unrestrictedFallback && !computedRow[(ny >> kClusterShift) * clustersX_ + (nx >> kClusterShift)])
+					continue;
 
 				const Bool isDiag = (dir >= kCardinalCount);
 				if (isDiag)
 				{
-					if (!isGroundPassable(loco, cx + kDx[dir], cy) || !isGroundPassable(loco, cx, cy + kDy[dir]))
+					// both side cells are in bounds whenever the diagonal one is
+					if (costRow[currNode + kDx[dir]] == kBlockedCost || costRow[currNode + kDy[dir] * width_] == kBlockedCost)
 						continue;
 				}
 
-				const uint16_t stepCost = computeStepCost(loco, nx, ny, isDiag);
-				if (stepCost == kUnreachableCost)
+				const int32_t nIdx = ny * width_ + nx;
+				const uint8_t baseCost = costRow[nIdx];
+				if (baseCost == kBlockedCost)
 					continue;
+				uint32_t step = static_cast<uint32_t>(isDiag ? kDiagonalCost : kCardinalCost) * static_cast<uint32_t>(baseCost);
+				if (clearPenalty)
+				{
+					const uint32_t clr = clearRow[nIdx];
+					if (clr < kClearanceWallMax)
+						step += clearPenaltyOf[clr];
+				}
+				if (congestionRow)
+					step += congestionRow[nIdx];
 
-				relaxNode(cellIndex(nx, ny), static_cast<uint32_t>(currDist) + stepCost);
+				relaxNode(nIdx, static_cast<uint32_t>(currDist) + step);
 			}
 
 			if (!bridges_.empty() && groundBridgePortal_[currNode] >= 0)
@@ -1796,60 +1876,70 @@ void FlowFieldEngine::smoothPotentialField(
 	static constexpr int32_t kFluidPasses = 16;
 	static constexpr uint32_t kWallReflectPush = 28;
 
-	for (int32_t pass = 0; pass < kFluidPasses; ++pass)
+	/* Which cells a pass averages, and which of their four sides lead to a reachable passable cell,
+		 cannot change between passes (an average stays under kUnreachableCost), so they are found once
+		 and the sixteen passes walk the list in the order the cluster loop visits them: the same
+		 Gauss-Seidel sweep, the same integers, a third of the time. */
+	scratchSmoothCells_.clear();
+	for (int32_t cy = 0; cy < clustersY_; ++cy)
 	{
-		for (int32_t cy = 0; cy < clustersY_; ++cy)
+		for (int32_t cx = 0; cx < clustersX_; ++cx)
 		{
-			for (int32_t cx = 0; cx < clustersX_; ++cx)
+			const int32_t cIdx = clusterIndex(cx, cy);
+			if (!allClusters && !clustersToUpdate[cIdx])
+				continue;
+
+			const int32_t x0 = cx * kClusterSize;
+			const int32_t y0 = cy * kClusterSize;
+			const int32_t x1 = std::min<int32_t>(width_ - 1, x0 + kClusterSize - 1);
+			const int32_t y1 = std::min<int32_t>(height_ - 1, y0 + kClusterSize - 1);
+
+			for (int32_t y = y0; y <= y1; ++y)
 			{
-				const int32_t cIdx = clusterIndex(cx, cy);
-				if (!allClusters && !clustersToUpdate[cIdx])
-					continue;
-
-				const int32_t x0 = cx * kClusterSize;
-				const int32_t y0 = cy * kClusterSize;
-				const int32_t x1 = std::min<int32_t>(width_ - 1, x0 + kClusterSize - 1);
-				const int32_t y1 = std::min<int32_t>(height_ - 1, y0 + kClusterSize - 1);
-
-				for (int32_t y = y0; y <= y1; ++y)
+				for (int32_t x = x0; x <= x1; ++x)
 				{
-					for (int32_t x = x0; x <= x1; ++x)
+					const int32_t idx = cellIndex(x, y);
+					if (idx == goalNode || field.integration[idx] == kUnreachableCost)
+						continue;
+					if (!bridges_.empty() && groundBridgePortal_[idx] >= 0)
+						continue;
+
+					uint32_t open = 0;
+					for (int32_t dir = 0; dir < kCardinalCount; ++dir)
 					{
-						const int32_t idx = cellIndex(x, y);
-						if (idx == goalNode)
-							continue;
-						const uint16_t selfVal = field.integration[idx];
-						if (selfVal == kUnreachableCost)
-							continue;
-						if (!bridges_.empty() && groundBridgePortal_[idx] >= 0)
-							continue;
-
-						uint32_t sum = 0;
-						for (int32_t dir = 0; dir < kCardinalCount; ++dir)
-						{
-							const int32_t nx = x + kDx[dir];
-							const int32_t ny = y + kDy[dir];
-							if (inBounds(nx, ny) && isGroundPassable(loco, nx, ny))
-							{
-								const uint16_t nv = field.integration[cellIndex(nx, ny)];
-								if (nv < kUnreachableCost)
-								{
-									sum += static_cast<uint32_t>(nv);
-									continue;
-								}
-							}
-							sum += static_cast<uint32_t>(selfVal) + kWallReflectPush;
-						}
-
-						uint32_t avg = (sum + 2u) >> 2;
-						if (avg < 1u)
-							avg = 1u;
-						if (avg > kMaxValidCost)
-							avg = kMaxValidCost;
-						field.integration[idx] = static_cast<uint16_t>(avg);
+						const int32_t nx = x + kDx[dir];
+						const int32_t ny = y + kDy[dir];
+						if (inBounds(nx, ny) && isGroundPassable(loco, nx, ny) && field.integration[cellIndex(nx, ny)] < kUnreachableCost)
+							open |= 1u << dir;
 					}
+					// the cell index in the low 28 bits, its open sides above (maps stay far under 2^28 cells)
+					scratchSmoothCells_.push_back(static_cast<uint32_t>(idx) | (open << 28));
 				}
 			}
+		}
+	}
+
+	const int32_t sideStep[kCardinalCount] = { -width_, 1, width_, -1 };	// kDx/kDy order
+	uint16_t *integ = field.integration.data();
+	const size_t count = scratchSmoothCells_.size();
+	for (int32_t pass = 0; pass < kFluidPasses; ++pass)
+	{
+		for (size_t i = 0; i < count; ++i)
+		{
+			const uint32_t packed = scratchSmoothCells_[i];
+			const int32_t idx = static_cast<int32_t>(packed & 0x0FFFFFFFu);
+			const uint32_t open = packed >> 28;
+			const uint32_t wall = static_cast<uint32_t>(integ[idx]) + kWallReflectPush;
+			uint32_t sum = 0;
+			for (int32_t dir = 0; dir < kCardinalCount; ++dir)
+				sum += (open & (1u << dir)) ? static_cast<uint32_t>(integ[idx + sideStep[dir]]) : wall;
+
+			uint32_t avg = (sum + 2u) >> 2;
+			if (avg < 1u)
+				avg = 1u;
+			if (avg > kMaxValidCost)
+				avg = kMaxValidCost;
+			integ[idx] = static_cast<uint16_t>(avg);
 		}
 	}
 }
@@ -1862,6 +1952,7 @@ void FlowFieldEngine::buildDirectionsForClusters(
 {
 	const uint8_t loco = static_cast<uint8_t>(field.locoClass);
 	const int32_t goalNode = toNodeIndex(field.goalX, field.goalY, field.goalLayer);
+	const uint8_t *costRow = cost_[loco].data();
 
 	for (int32_t cy = 0; cy < clustersY_; ++cy)
 	{
@@ -1899,15 +1990,16 @@ void FlowFieldEngine::buildDirectionsForClusters(
 					{
 						const int32_t nx = x + kDx[dir];
 						const int32_t ny = y + kDy[dir];
-						if (!inBounds(nx, ny))
+						if (nx < 0 || nx >= width_ || ny < 0 || ny >= height_)
 							continue;
 						const Bool isDiag = (dir >= kCardinalCount);
 						if (isDiag)
 						{
-							if (!isGroundPassable(loco, x + kDx[dir], y) || !isGroundPassable(loco, x, y + kDy[dir]))
+							// both side cells are in bounds whenever the diagonal one is
+							if (costRow[idx + kDx[dir]] == kBlockedCost || costRow[idx + kDy[dir] * width_] == kBlockedCost)
 								continue;
 						}
-						const uint16_t nCost = field.integration[cellIndex(nx, ny)];
+						const uint16_t nCost = field.integration[ny * width_ + nx];
 						if (nCost < bestCost)
 						{
 							bestCost = nCost;
@@ -2030,23 +2122,31 @@ void FlowFieldEngine::ensureStartCoveredInField(
 		return;
 	if (field.fullMapComputed)
 		return;
+	/* A unit standing on a cell its locomotor cannot enter (pushed onto a cliff edge or into a
+		 footprint) is never reached from the goal, so neither search below can answer it: it used to
+		 cost a whole-map build every time it asked. sampleDirection moves it to the nearest open cell. */
+	if (startLayer == LAYER_GROUND && !isGroundPassable(static_cast<uint8_t>(field.locoClass), startX, startY))
+		return;
 
 	const int32_t startCx = startX / kClusterSize;
 	const int32_t startCy = startY / kClusterSize;
 	const int32_t goalCx = field.goalX / kClusterSize;
 	const int32_t goalCy = field.goalY / kClusterSize;
-	const Bool initialBuild = !field.clusterComputed[clusterIndex(goalCx, goalCy)];
 
 	if (findClusterCorridor(static_cast<uint8_t>(field.locoClass), startCx, startCy, goalCx, goalCy, scratchAllowedClusters_))
 	{
 		++fieldExpansions_;
-		runCorridorDijkstra(field, scratchAllowedClusters_, initialBuild, FALSE);
+		// what the field already covers is laid out again with the new corridor, from the goal
+		for (int32_t c = 0; c < totalClusters_; ++c)
+			scratchAllowedClusters_[c] |= field.clusterComputed[c];
+		clearComputedClusters(field);
+		runCorridorDijkstra(field, scratchAllowedClusters_, FALSE);
 		if (field.integration[startNode] != kUnreachableCost)
 			return;
 	}
 
 	++fieldExpansions_;
-	runCorridorDijkstra(field, scratchAllowedClusters_, TRUE, TRUE);
+	runCorridorDijkstra(field, scratchAllowedClusters_, TRUE);
 }
 
 Bool FlowFieldEngine::ensureReachable(
@@ -2153,6 +2253,7 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 {
 	FlowSampleResult res;
 	res.valid = FALSE;
+	res.deferred = FALSE;
 	res.atGoal = FALSE;
 	res.steerPos = exactGoalPos;
 	res.distRemaining = 0.0f;
@@ -2207,9 +2308,17 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 		return res;
 
 	Bool created = FALSE;
+	/* A field this unit steers by that is gone (dropped by a building, or never built) is laid out here,
+		 in the object walk, so the frame's walk shares kSampleWorkPerFrame clusters: the first build
+		 always runs, and the units after it keep their last steering point until a later frame. */
 	CachedField *field = findOrAllocateField(anchorGoalX, anchorGoalY, goalLayer, locoClass, currentFrame, created);
 	if (!field)
 		return res;
+	if (field->integration[startNode] == kUnreachableCost && !field->fullMapComputed && frameWork_ >= kSampleWorkPerFrame)
+	{
+		res.deferred = TRUE;
+		return res;
+	}
 
 	ensureStartCoveredInField(*field, ux, uy, effLayer);
 	if (field->integration[startNode] == kUnreachableCost)
@@ -2221,6 +2330,11 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 			uy = nearCell.y;
 			effLayer = LAYER_GROUND;
 			startNode = cellIndex(ux, uy);
+			if (field->integration[startNode] == kUnreachableCost && !field->fullMapComputed && frameWork_ >= kSampleWorkPerFrame)
+			{
+				res.deferred = TRUE;
+				return res;
+			}
 			ensureStartCoveredInField(*field, ux, uy, effLayer);
 		}
 		if (field->integration[startNode] == kUnreachableCost)

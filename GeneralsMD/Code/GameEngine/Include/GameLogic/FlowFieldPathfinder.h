@@ -33,6 +33,7 @@ struct FlowGridRect
 struct FlowSampleResult
 {
 	Bool              valid;
+	Bool              deferred;	///< its field waits for a later frame's build budget
 	Bool              atGoal;
 	Coord3D           steerPos;
 	Real              distRemaining;
@@ -76,6 +77,11 @@ public:
 	static constexpr uint8_t  kCongestionDecay   = 12;
 	static constexpr UnsignedInt kCongestionDecayInterval   = 15;
 	static constexpr UnsignedInt kCongestionRefreshInterval = 15;
+	/* Field work is counted in clusters a build lays out (Dijkstra, the smoothing passes and the
+		 directions over 256 cells each), never in time, so every machine stops on the same field. */
+	static constexpr uint32_t kQueueWorkPerFrame   = 64;
+	static constexpr uint32_t kRefreshWorkPerFrame = 64;
+	static constexpr uint32_t kSampleWorkPerFrame  = 64;
 
 	FlowFieldEngine();
 	~FlowFieldEngine();
@@ -102,6 +108,11 @@ public:
 	void onTestDirtyRegion(const FlowGridRect &dirty);
 	void noteCongestion(const Coord3D &worldPos);
 	void updateCongestion(UnsignedInt currentFrame);
+	void refreshStaleFields(UnsignedInt currentFrame);
+	uint32_t getFrameWork() const { return frameWork_; }
+	uint32_t getFieldRefreshes() const { return fieldRefreshes_; }
+	uint32_t getFullMapBuilds() const { return fullMapBuilds_; }
+	uint32_t getTotalWork() const { return totalWork_; }
 
 	static FlowLocoClass classifyUnit(const Object *obj, const LocomotorSet &locomotorSet);
 
@@ -234,6 +245,8 @@ private:
 		UnsignedInt       lastUsedFrame;
 		FlowGridRect      activeBounds;
 		Bool              fullMapComputed;
+		Bool              stale;	///< density or ground changed under it: still steered by, rebuilt in turn
+		uint32_t          clusterCount;	///< clusters its last build laid out, what rebuilding it costs
 		std::vector<uint8_t>  clusterComputed;
 		std::vector<uint16_t> integration;
 		std::vector<uint8_t>  direction;
@@ -251,6 +264,12 @@ private:
 	uint32_t cacheHits_;
 	uint32_t cacheMisses_;
 	uint32_t fieldExpansions_;
+	uint32_t fieldRefreshes_;
+	uint32_t fullMapBuilds_;
+	uint32_t totalWork_;
+	uint32_t frameWork_;		///< clusters built since updateCongestion opened the frame's queue
+	uint32_t refreshCredit_;	///< clusters refreshStaleFields may still spend
+	int32_t  refreshCursor_;
 
 	std::array<std::vector<uint8_t>, FLOW_LOCO_CLASS_COUNT> cost_;
 	std::array<std::vector<uint8_t>, FLOW_LOCO_CLASS_COUNT> clearance_;
@@ -269,6 +288,7 @@ private:
 
 	std::array<std::vector<int32_t>, kBucketCount> scratchBuckets_;
 	std::vector<uint8_t>  scratchAllowedClusters_;
+	std::vector<uint32_t> scratchSmoothCells_;
 	std::vector<uint32_t> scratchAstarG_;
 	std::vector<uint32_t> scratchAstarStamp_;
 	std::vector<int32_t>  scratchAstarParent_;
@@ -337,6 +357,9 @@ private:
 		Bool &outCreated
 	);
 	void invalidateIntersectingFields(const FlowGridRect &dirty);
+	void markIntersectingFieldsStale(const FlowGridRect &dirty);
+	Bool fieldTouches(const CachedField &cf, const FlowGridRect &dirty) const;
+	void rebuildFieldInPlace(CachedField &field);
 	void invalidateAllFields();
 	void clearComputedClusters(CachedField &field);
 
@@ -349,7 +372,6 @@ private:
 	void runCorridorDijkstra(
 		CachedField &field,
 		const std::vector<uint8_t> &allowedClusters,
-		Bool initialBuild,
 		Bool unrestrictedFallback
 	);
 	void buildDirectionsForClusters(

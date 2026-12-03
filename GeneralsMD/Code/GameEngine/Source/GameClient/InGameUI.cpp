@@ -128,6 +128,7 @@
 #include "GameLogic/AI.h"
 #include "GameLogic/AIGuard.h"
 #include "GameLogic/ApocalypseDirector.h"
+#include "GameLogic/FlowFieldPathfinder.h"
 #include "GameLogic/AodDirector.h"
 #include "GameLogic/VictoryConditions.h"
 #include "GameNetwork/GameInfo.h"
@@ -8902,6 +8903,100 @@ static void drawIncomeReadout( void )
 //-------------------------------------------------------------------------------------------------
 /** This is called after the UI has been drawn. */
 //-------------------------------------------------------------------------------------------------
+Bool g_showFlowFieldDebug = FALSE;
+
+static void drawFlowFieldDebugOverlay()
+{
+	if (!g_showFlowFieldDebug || !TheTacticalView || !TheDisplay || !TheTerrainLogic)
+		return;
+	const FlowFieldEngine *ff = FlowFieldEngine::getActiveDebugInstance();
+	if (!ff || !ff->isReady())
+		return;
+
+	const Int screenW = TheDisplay->getWidth();
+	const Int screenH = TheDisplay->getHeight();
+	ICoord2D screenCenter;
+	screenCenter.x = screenW / 2;
+	screenCenter.y = screenH / 2;
+	Coord3D camPos;
+	if (!TheTacticalView->screenToTerrain(&screenCenter, &camPos))
+		return;
+
+	const Int cx = REAL_TO_INT_FLOOR(camPos.x / PATHFIND_CELL_SIZE_F);
+	const Int cy = REAL_TO_INT_FLOOR(camPos.y / PATHFIND_CELL_SIZE_F);
+	static constexpr Int kRadiusCells = 48;
+	static constexpr Int kStrideCells = 2;
+
+	static std::vector<FlowFieldEngine::FlowDebugArrow> s_arrows;
+	Real goalX = 0.0f;
+	Real goalY = 0.0f;
+	if (!ff->collectDebugArrows(cx - kRadiusCells, cy - kRadiusCells, cx + kRadiusCells, cy + kRadiusCells, kStrideCells, s_arrows, goalX, goalY))
+		return;
+
+	const Real kShaftLen = 14.0f;
+	const Real kHeadLen = 4.5f;
+	const Real kHeadSide = 3.0f;
+
+	for (size_t i = 0; i < s_arrows.size(); ++i)
+	{
+		const FlowFieldEngine::FlowDebugArrow &a = s_arrows[i];
+		Coord3D w0;
+		w0.x = a.worldX;
+		w0.y = a.worldY;
+		w0.z = TheTerrainLogic->getGroundHeight(w0.x, w0.y) + 2.0f;
+
+		Coord3D w1;
+		w1.x = a.worldX + a.dirX * kShaftLen;
+		w1.y = a.worldY + a.dirY * kShaftLen;
+		w1.z = TheTerrainLogic->getGroundHeight(w1.x, w1.y) + 2.0f;
+
+		ICoord2D s0, s1;
+		if (!TheTacticalView->worldToScreen(&w0, &s0) || !TheTacticalView->worldToScreen(&w1, &s1))
+			continue;
+		if ((s0.x < 0 && s1.x < 0) || (s0.x > screenW && s1.x > screenW) ||
+			(s0.y < 0 && s1.y < 0) || (s0.y > screenH && s1.y > screenH))
+			continue;
+
+		Color c = GameMakeColor(0, 230, 255, 200);
+		if (a.density >= 48)
+			c = GameMakeColor(255, 50, 50, 240);
+		else if (a.density > 0)
+			c = GameMakeColor(255, 200, 0, 220);
+
+		TheDisplay->drawLine(s0.x, s0.y, s1.x, s1.y, 1.5f, c);
+
+		const Real px = -a.dirY;
+		const Real py = a.dirX;
+		Coord3D wl;
+		wl.x = w1.x - a.dirX * kHeadLen + px * kHeadSide;
+		wl.y = w1.y - a.dirY * kHeadLen + py * kHeadSide;
+		wl.z = w1.z;
+		Coord3D wr;
+		wr.x = w1.x - a.dirX * kHeadLen - px * kHeadSide;
+		wr.y = w1.y - a.dirY * kHeadLen - py * kHeadSide;
+		wr.z = w1.z;
+		ICoord2D sl, sr;
+		if (TheTacticalView->worldToScreen(&wl, &sl))
+			TheDisplay->drawLine(s1.x, s1.y, sl.x, sl.y, 1.5f, c);
+		if (TheTacticalView->worldToScreen(&wr, &sr))
+			TheDisplay->drawLine(s1.x, s1.y, sr.x, sr.y, 1.5f, c);
+	}
+
+	Coord3D wg;
+	wg.x = goalX;
+	wg.y = goalY;
+	wg.z = TheTerrainLogic->getGroundHeight(goalX, goalY) + 3.0f;
+	ICoord2D sg;
+	if (TheTacticalView->worldToScreen(&wg, &sg))
+	{
+		const Color gc = GameMakeColor(50, 255, 80, 255);
+		TheDisplay->drawLine(sg.x - 10, sg.y, sg.x, sg.y - 10, 2.5f, gc);
+		TheDisplay->drawLine(sg.x, sg.y - 10, sg.x + 10, sg.y, 2.5f, gc);
+		TheDisplay->drawLine(sg.x + 10, sg.y, sg.x, sg.y + 10, 2.5f, gc);
+		TheDisplay->drawLine(sg.x, sg.y + 10, sg.x - 10, sg.y, 2.5f, gc);
+	}
+}
+
 void InGameUI::postDraw( void )
 {
 	// drawHudOverlay is NOT called here - it goes on top of everything, see W3DInGameUI::draw
@@ -9551,6 +9646,8 @@ void InGameUI::postDraw( void )
 
 	// an airlift power's load being picked, over everything else at its spot
 	AirliftPanel_draw();
+
+	drawFlowFieldDebugOverlay();
 
 	// draw named timers
 	if (TheGameLogic->getFrame() > 0 && m_showNamedTimers)
@@ -12994,38 +13091,35 @@ void InGameUI::drawGGSurrenderBanner( void )
 	text.format( TheGameText->fetch( "GUI:GGSurrenderCountdown" ), secs );
 	DisplayString *label = broadcastText( "ggsurrender", text, m_superweaponNormalFont.str(),
 		TheGlobalLanguageData->adjustFontSize( HUD_OVERLAY_POINT_SIZE + 2 ), TRUE );
+	const Int btnPadX = UIStyle::px( 18.0f );
+	const Int btnPadY = UIStyle::px( 8.0f );
 	DisplayString *cancelStr = broadcastText( "ggcancel", UIStyle::capitals( TheGameText->fetch( "GUI:Cancel" ) ),
-		m_superweaponNormalFont.str(), TheGlobalLanguageData->adjustFontSize( HUD_OVERLAY_POINT_SIZE ), TRUE );
-
+		"Arial", TheGlobalLanguageData->adjustFontSize( HUD_OVERLAY_POINT_SIZE ), TRUE );
+	cancelStr->setFont( UIStyle::menuFont( UIStyle::MENU_TEXT_KEY, TRUE ) );
 	Int lw = 0, lh = 0, cw = 0, ch = 0;
 	label->getSize( &lw, &lh );
 	cancelStr->getSize( &cw, &ch );
 
 	const UIRect box = TheUIRect();
-	const Int padX = stripPixels( 16 );
-	const Int padY = stripPixels( 10 );
-	const Int btnPadX = stripPixels( 16 );
-	const Int btnPadY = stripPixels( 6 );
-	const Int btnW = max( stripPixels( 96 ), cw + btnPadX * 2 );
-	const Int btnH = max( stripPixels( 28 ), ch + btnPadY * 2 );
-	const Int gap = stripPixels( 16 );
-	const Int barH = stripPixels( 4 );
-	const Int panelW = max( stripPixels( 340 ), lw + gap + btnW + padX * 2 );
-	const Int panelH = max( lh, btnH ) + padY * 2 + barH + stripPixels( 6 );
+	const Int padX = UIStyle::px( 20.0f );
+	const Int padY = UIStyle::px( 12.0f );
+	const Int btnW = max( UIStyle::px( 120.0f ), cw + btnPadX * 2 );
+	const Int btnH = max( UIStyle::px( 36.0f ), ch + btnPadY * 2 );
+	const Int gap = UIStyle::px( 20.0f );
+	const Int barH = max( 2, UIStyle::px( 4.0f ) );
+	const Int panelW = max( UIStyle::px( 380.0f ), lw + gap + btnW + padX * 2 );
+	const Int panelH = max( lh, btnH ) + padY * 2 + barH + UIStyle::px( 8.0f );
 	const Int x = box.x + ( box.w - panelW ) / 2;
 	const Int y = max( box.y + stripPixels( 56 ), m_noticeTop + stripPixels( 8 ) );
 
-	// Panel backdrop + amber/red top accent
-	TheDisplay->drawFillRect( x, y, panelW, panelH, GameMakeColor( 16, 12, 14, 225 ) );
-	TheDisplay->drawOpenRect( x, y, panelW, panelH, 1.0f, GameMakeColor( 235, 110, 72, 230 ) );
-	TheDisplay->drawFillRect( x, y, panelW, stripPixels( 3 ), GameMakeColor( 240, 88, 60, 255 ) );
+	IRegion2D panelRect = { { x, y }, { x + panelW, y + panelH } };
+	UIStyle::glass( panelRect, 205 );
+	UIStyle::litEdge( panelRect, GameMakeColor( 240, 88, 60, 255 ) );
 
-	// Countdown text
 	const Int contentY = y + padY;
 	const Int contentH = max( lh, btnH );
-	label->draw( x + padX, contentY + (contentH - lh) / 2, GameMakeColor( 255, 220, 140, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
+	label->draw( x + padX, contentY + (contentH - lh) / 2, UIStyle::INK, UIStyle::SHADOW );
 
-	// Cancel button
 	const Int btnX = x + panelW - padX - btnW;
 	const Int btnY = contentY + (contentH - btnH) / 2;
 	m_ggCancelRect.lo.x = btnX;
@@ -13040,16 +13134,16 @@ void InGameUI::drawGGSurrenderBanner( void )
 		if( mio && mio->pos.x >= btnX && mio->pos.x < btnX + btnW && mio->pos.y >= btnY && mio->pos.y < btnY + btnH )
 			hovered = TRUE;
 	}
-	UIStyle::pushButton( btnX, btnY, btnW, btnH, hovered ? UIStyle::BUTTON_LIT : UIStyle::BUTTON_IDLE );
-	cancelStr->draw( btnX + (btnW - cw) / 2, btnY + (btnH - ch) / 2,
-		hovered ? UIStyle::ACTIVE : UIStyle::INK, GameMakeColor( 0, 0, 0, 255 ) );
+	UIStyle::menuKey( m_ggCancelRect, cancelStr, hovered ? UIStyle::KEY_HOVER : UIStyle::KEY_NORMAL, FALSE );
 
-	// Smooth 10-second progress bar along the bottom
 	const Int barX = x + padX;
-	const Int barY = y + panelH - barH - stripPixels( 4 );
+	const Int barY = y + panelH - barH - UIStyle::px( 6.0f );
 	const Int barW = panelW - padX * 2;
 	const Real frac = max( 0.0f, min( 1.0f, (Real)remMs / 10000.0f ) );
-	UIStyle::track( barX, barY, barW, barH, frac, GameMakeColor( 240, 88, 60, 255 ) );
+	TheDisplay->drawFillRect( barX, barY, barW, barH, UIStyle::withAlpha( UIStyle::FRAME, 80 ) );
+	const Int fillW = (Int)( (Real)barW * frac + 0.5f );
+	if( fillW > 0 )
+		UIStyle::litLine( barX, barY, fillW, barH, GameMakeColor( 240, 88, 60, 255 ) );
 
 	m_noticeTop = max( m_noticeTop, y + panelH + stripPixels( 4 ) );
 }
@@ -13078,7 +13172,8 @@ void InGameUI::drawMatchPauseBanner( void )
 	DisplayString *label = broadcastText( "matchpause", text, m_superweaponNormalFont.str(),
 		TheGlobalLanguageData->adjustFontSize( HUD_OVERLAY_POINT_SIZE + 2 ), TRUE );
 	DisplayString *resumeStr = broadcastText( "matchresume", UIStyle::capitals( TheGameText->fetch( "GUI:MatchResume" ) ),
-		m_superweaponNormalFont.str(), TheGlobalLanguageData->adjustFontSize( HUD_OVERLAY_POINT_SIZE ), TRUE );
+		"Arial", TheGlobalLanguageData->adjustFontSize( HUD_OVERLAY_POINT_SIZE ), TRUE );
+	resumeStr->setFont( UIStyle::menuFont( UIStyle::MENU_TEXT_KEY, TRUE ) );
 
 	Int lw = 0, lh = 0, rw = 0, rh = 0;
 	label->getSize( &lw, &lh );
@@ -13088,26 +13183,25 @@ void InGameUI::drawMatchPauseBanner( void )
 	const Bool canResume = local && local->getPlayerType() == PLAYER_HUMAN && local->isPlayableSide() && local->isPlayerActive();
 
 	const UIRect box = TheUIRect();
-	const Int padX = stripPixels( 16 );
-	const Int padY = stripPixels( 10 );
-	const Int btnPadX = stripPixels( 16 );
-	const Int btnPadY = stripPixels( 6 );
-	const Int btnW = canResume ? max( stripPixels( 96 ), rw + btnPadX * 2 ) : 0;
-	const Int btnH = max( stripPixels( 28 ), rh + btnPadY * 2 );
-	const Int gap = canResume ? stripPixels( 16 ) : 0;
-	const Int panelW = max( stripPixels( 340 ), lw + gap + btnW + padX * 2 );
+	const Int padX = UIStyle::px( 20.0f );
+	const Int padY = UIStyle::px( 12.0f );
+	const Int btnPadX = UIStyle::px( 18.0f );
+	const Int btnPadY = UIStyle::px( 8.0f );
+	const Int btnW = canResume ? max( UIStyle::px( 120.0f ), rw + btnPadX * 2 ) : 0;
+	const Int btnH = max( UIStyle::px( 36.0f ), rh + btnPadY * 2 );
+	const Int gap = canResume ? UIStyle::px( 20.0f ) : 0;
+	const Int panelW = max( UIStyle::px( 380.0f ), lw + gap + btnW + padX * 2 );
 	const Int panelH = max( lh, btnH ) + padY * 2;
 	const Int x = box.x + ( box.w - panelW ) / 2;
 	const Int y = max( box.y + stripPixels( 56 ), m_noticeTop + stripPixels( 8 ) );
 
-	// Panel backdrop + blue/gold top bar
-	TheDisplay->drawFillRect( x, y, panelW, panelH, GameMakeColor( 10, 16, 26, 230 ) );
-	TheDisplay->drawOpenRect( x, y, panelW, panelH, 1.0f, UIStyle::EDGE_LIT );
-	TheDisplay->drawFillRect( x, y, panelW, stripPixels( 3 ), UIStyle::GOLD );
+	IRegion2D panelRect = { { x, y }, { x + panelW, y + panelH } };
+	UIStyle::glass( panelRect, 205 );
+	UIStyle::litEdge( panelRect, UIStyle::EDGE_LIT );
 
 	const Int contentH = max( lh, btnH );
 	const Int contentY = y + padY;
-	label->draw( x + padX, contentY + (contentH - lh) / 2, UIStyle::GOLD, GameMakeColor( 0, 0, 0, 255 ) );
+	label->draw( x + padX, contentY + (contentH - lh) / 2, UIStyle::INK, UIStyle::SHADOW );
 
 	if( canResume )
 	{
@@ -13125,9 +13219,7 @@ void InGameUI::drawMatchPauseBanner( void )
 			if( mio && mio->pos.x >= btnX && mio->pos.x < btnX + btnW && mio->pos.y >= btnY && mio->pos.y < btnY + btnH )
 				hovered = TRUE;
 		}
-		UIStyle::pushButton( btnX, btnY, btnW, btnH, hovered ? UIStyle::BUTTON_LIT : UIStyle::BUTTON_IDLE );
-		resumeStr->draw( btnX + (btnW - rw) / 2, btnY + (btnH - rh) / 2,
-			hovered ? UIStyle::ACTIVE : UIStyle::INK, GameMakeColor( 0, 0, 0, 255 ) );
+		UIStyle::menuKey( m_pauseResumeRect, resumeStr, hovered ? UIStyle::KEY_HOVER : UIStyle::KEY_NORMAL, TRUE );
 	}
 
 	m_noticeTop = max( m_noticeTop, y + panelH + stripPixels( 4 ) );

@@ -34,6 +34,8 @@
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "Common/Recorder.h"
+#include "Common/ThingFactory.h"
+#include "Common/ThingTemplate.h"
 #include "Common/UserPreferences.h"
 #include "Common/version.h"
 #include "GameLogic/GameLogic.h"
@@ -44,6 +46,7 @@
 #include "GameClient/Color.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/ControlBarScheme.h"
+#include "GameClient/Drawable.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
@@ -165,7 +168,7 @@ static const ConsoleHelpLine CONSOLE_HELP[] =
 };
 
 static const char *const MATCH_ONLY_COMMANDS[] =
-	{ "speed", "freecam", "director", "pause", "resume", "hidehud", "cheats", "trainer" };
+	{ "speed", "freecam", "director", "pause", "resume", "hidehud", "cheats", "trainer", "spawn" };
 
 static Bool isMatchOnlyCommand( const AsciiString &command )
 {
@@ -198,6 +201,64 @@ static AsciiString runCheat( const ConsoleCheat &cheat, AsciiString arguments )
 		result.format( "%s %s", cheat.name, ThePlayerList->getLocalPlayer()->hasCheat( cheat.kind ) ? "off" : "on" );
 	else
 		result.format( "%s done", cheat.name );
+	return result;
+}
+
+static AsciiString runSpawn( AsciiString arguments )
+{
+	AsciiString result;
+	AsciiString countTok, nameTok;
+	arguments.nextToken( &countTok );
+	arguments.nextToken( &nameTok );
+
+	Int count = countTok.isEmpty() ? 10 : atoi( countTok.str() );
+	if( count < 1 ) count = 1;
+	if( count > 200 ) count = 200;
+
+	const ThingTemplate *tmpl = NULL;
+	if( !nameTok.isEmpty() )
+	{
+		tmpl = TheThingFactory ? TheThingFactory->findTemplate( nameTok ) : NULL;
+		if( tmpl == NULL )
+		{
+			result.format( "spawn: unknown unit '%s'", nameTok.str() );
+			return result;
+		}
+	}
+	else
+	{
+		if( TheInGameUI )
+		{
+			const DrawableList *sel = TheInGameUI->getAllSelectedDrawables();
+			if( sel && !sel->empty() && sel->front() )
+				tmpl = sel->front()->getTemplate();
+		}
+		if( tmpl == NULL && TheThingFactory )
+			tmpl = TheThingFactory->findTemplate( AsciiString( "AmericaTankCrusader" ) );
+		if( tmpl == NULL )
+		{
+			result = "spawn: no unit template found";
+			return result;
+		}
+	}
+
+	if( TheMouse == NULL || TheTacticalView == NULL )
+	{
+		result = "spawn: no mouse or view";
+		return result;
+	}
+
+	const ICoord2D mousePos = TheMouse->getMouseStatus()->pos;
+	Coord3D worldPos;
+	TheTacticalView->screenToTerrain( &mousePos, &worldPos );
+
+	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_CHEAT );
+	msg->appendIntegerArgument( CHEAT_SPAWN_UNITS );
+	msg->appendIntegerArgument( count );
+	msg->appendLocationArgument( worldPos );
+	msg->appendIntegerArgument( (Int)tmpl->getTemplateID() );
+
+	result.format( "spawned %dx %s at (%.0f, %.0f)", count, tmpl->getName().str(), worldPos.x, worldPos.y );
 	return result;
 }
 
@@ -669,7 +730,22 @@ void GameConsole::runCommand( AsciiString commandLine )
 	{
 		for( Int i = 0; i < CONSOLE_CHEAT_COUNT; ++i )
 			printLine( AsciiString( CONSOLE_CHEATS[ i ].help ) );
+		printLine( AsciiString( "spawn <n> [unit] spawn n units at cursor (selected unit or Crusader by default)" ) );
 		printLine( AsciiString( "trainer         all of these on a panel; trainer again, X or Esc closes it" ) );
+		return;
+	}
+
+	if( command == "flowdebug" )
+	{
+		extern Bool g_showFlowFieldDebug;
+		g_showFlowFieldDebug = !g_showFlowFieldDebug;
+		printLine( g_showFlowFieldDebug ? "Flow field arrows: ON" : "Flow field arrows: OFF" );
+		return;
+	}
+
+	if( cheatsAvailable && command == "spawn" )
+	{
+		printLine( runSpawn( arguments ) );
 		return;
 	}
 

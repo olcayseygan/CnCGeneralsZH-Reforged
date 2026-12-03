@@ -517,6 +517,8 @@ public:
 		 needs: the width itself is measured off the map where the unit is, never stored. */
 	Bool hasLaneFraction(void) const {return m_laneFractionValid;}
 	Real getLaneFraction(void) const {return m_laneFraction;}
+	Int getCrowdLaneIdx(void) const {return m_crowdLaneIdx;}
+	Int getCrowdLaneOf(void) const {return m_crowdLaneOf;}
 
 	/** Told by the group that issued the order where this member sat across the group, as a
 			fraction of the group's own width.  It has to come from outside: every member is handed

@@ -45,6 +45,7 @@ class Object;
 class Weapon;
 class PathfindZoneManager;
 class PathfindCell;		// PathfindCellInfo names it before its definition; a friend declaration alone does not declare it
+class FlowFieldEngine;
 
 // How close is close enough when moving.
 
@@ -265,6 +266,18 @@ public:
 	/// Given a location, return closest location on path, and along-path dist to end as function result
 	void markOptimized(void) {m_isOptimized = true;}
 
+	Bool isFlowFieldPath(void) const { return m_isFlowFieldPath; }
+	void setFlowFieldInfo(const ICoord2D &anchorGoal, PathfindLayerEnum goalLayer, UnsignedByte locoClass)
+	{
+		m_isFlowFieldPath = TRUE;
+		m_flowAnchorGoal = anchorGoal;
+		m_flowGoalLayer = goalLayer;
+		m_flowLocoClass = locoClass;
+	}
+	const ICoord2D &getFlowAnchorGoal(void) const { return m_flowAnchorGoal; }
+	PathfindLayerEnum getFlowGoalLayer(void) const { return m_flowGoalLayer; }
+	UnsignedByte getFlowLocoClass(void) const { return m_flowLocoClass; }
+
 protected:
 	// snapshot interface
 	virtual void crc( Xfer *xfer );
@@ -288,6 +301,10 @@ protected:
 	Coord3D									m_cpopIn;
 	ClosestPointOnPathInfo	m_cpopOut;
 	const PathNode*					m_cpopRecentStart;
+	Bool										m_isFlowFieldPath;
+	ICoord2D								m_flowAnchorGoal;
+	PathfindLayerEnum				m_flowGoalLayer;
+	UnsignedByte						m_flowLocoClass;
 };
 
 //----------------------------------------------------------------------------------------------------------
@@ -566,6 +583,10 @@ public:
 	void collectCells( std::vector<PathfindCell *> &cells );
 	void getStartCellIndex(ICoord2D *start) {*start = m_startCell;}
 	void getEndCellIndex(ICoord2D *end) {*end = m_endCell;}
+	Int getOriginX(void) const { return m_xOrigin; }
+	Int getOriginY(void) const { return m_yOrigin; }
+	Int getWidth(void) const { return m_width; }
+	Int getHeight(void) const { return m_height; }
 
 	ObjectID getBridgeID(void);
 	Bool connectsZones(PathfindZoneManager *zm, const LocomotorSet& locomotorSet,Int zone1, Int zone2);
@@ -1198,6 +1219,28 @@ public:
 
 	void changeBridgeState( PathfindLayerEnum layer, Bool repaired );
 
+	FlowFieldEngine *getFlowFieldEngine( void ) { return m_flowField; }
+	const FlowFieldEngine *getFlowFieldEngine( void ) const { return m_flowField; }
+	void noteFlowCongestion( const Coord3D &pos );
+	Path *createFlowFieldPath(
+		const Object *obj,
+		const LocomotorSet &locomotorSet,
+		const Coord3D *from,
+		const Coord3D *to,
+		Bool snapToClosest,
+		Coord3D *adjustedTo
+	);
+	Bool sampleFlowField(
+		const Object *obj,
+		const Coord3D &unitPos,
+		PathfindLayerEnum unitLayer,
+		const Coord3D &exactGoalPos,
+		const ICoord2D &anchorGoal,
+		PathfindLayerEnum goalLayer,
+		UnsignedByte locoClass,
+		ClosestPointOnPathInfo &out
+	);
+
 	Bool findBrokenBridge(const LocomotorSet &locomotorSet, const Coord3D *from, const Coord3D *to, ObjectID *bridgeID);
 
 	void newMap(void);
@@ -1626,6 +1669,7 @@ private:
 		 loose on the whole map, so the slow-search log can say which of the two is costing the
 		 frame. */
 	Bool					m_lastSearchRestricted;
+	FlowFieldEngine *m_flowField;
 };
 
 

@@ -1,0 +1,367 @@
+#pragma once
+
+#ifndef _FLOW_FIELD_PATHFINDER_H_
+#define _FLOW_FIELD_PATHFINDER_H_
+
+#include "Common/GameType.h"
+#include "GameLogic/LocomotorSet.h"
+#include <array>
+#include <cstdint>
+#include <vector>
+
+class PathfindCell;
+class PathfindLayer;
+class Object;
+
+enum FlowLocoClass : uint8_t
+{
+	FLOW_LOCO_INFANTRY      = 0,
+	FLOW_LOCO_VEHICLE       = 1,
+	FLOW_LOCO_HEAVY_CRUSHER = 2,
+	FLOW_LOCO_AMPHIBIOUS    = 3,
+	FLOW_LOCO_CLASS_COUNT   = 4
+};
+
+struct FlowGridRect
+{
+	int32_t minX;
+	int32_t minY;
+	int32_t maxX;
+	int32_t maxY;
+};
+
+struct FlowSampleResult
+{
+	Bool              valid;
+	Bool              atGoal;
+	Coord3D           steerPos;
+	Real              distRemaining;
+	Real              bendDist;
+	Real              bendCos;
+	PathfindLayerEnum layer;
+};
+
+struct FlowBridgeDesc
+{
+	PathfindLayerEnum layer;
+	int32_t           x0;
+	int32_t           y0;
+	int32_t           width;
+	int32_t           height;
+	Bool              destroyed;
+	ICoord2D          startCell;
+	ICoord2D          endCell;
+	std::vector<uint8_t> passable;
+};
+
+class FlowFieldEngine
+{
+public:
+	static constexpr int32_t  kClusterSize       = 16;
+	static constexpr int32_t  kMaxPortalSpan     = 6;
+	static constexpr uint16_t kUnreachableCost   = 0xFFFF;
+	static constexpr uint16_t kMaxValidCost      = 0xFFFE;
+	static constexpr uint16_t kCardinalCost      = 10;
+	static constexpr uint16_t kDiagonalCost      = 14;
+	static constexpr uint8_t  kBlockedCost       = 255;
+	static constexpr uint8_t  kDirGoal           = 255;
+	static constexpr uint8_t  kDirLayerSwapOnly  = 16;
+	static constexpr int32_t  kMaxCachedFields   = 128;
+	static constexpr int32_t  kBucketCount       = 256;
+	static constexpr int32_t  kSnapBlockMask     = ~7;
+	static constexpr int32_t  kSnapBlockHalf     = 4;
+	static constexpr int32_t  kLookaheadSteps    = 6;
+	static constexpr uint8_t  kMaxCongestion     = 140;
+	static constexpr uint8_t  kCongestionAdd     = 35;
+	static constexpr uint8_t  kCongestionDecay   = 12;
+	static constexpr UnsignedInt kCongestionDecayInterval   = 15;
+	static constexpr UnsignedInt kCongestionRefreshInterval = 15;
+
+	FlowFieldEngine();
+	~FlowFieldEngine();
+
+	void reset();
+	void initFromMap(
+		PathfindCell **map,
+		PathfindLayer layers[],
+		const IRegion2D &extent,
+		const UnsignedByte *clearance
+	);
+	void initBlankForTest(int32_t width, int32_t height);
+	void setTestCellCost(uint8_t locoClass, int32_t x, int32_t y, uint8_t cost, uint8_t clearance);
+	void addTestBridge(const FlowBridgeDesc &bridge);
+	void finalizeTestMap();
+
+	void onDirtyRegion(
+		PathfindCell **map,
+		PathfindLayer layers[],
+		const IRegion2D &dirtyBounds,
+		const UnsignedByte *clearance
+	);
+	void onBridgeStateChanged(PathfindLayerEnum layer, Bool repaired, PathfindLayer layers[]);
+	void onTestDirtyRegion(const FlowGridRect &dirty);
+	void noteCongestion(const Coord3D &worldPos);
+	void updateCongestion(UnsignedInt currentFrame);
+
+	static FlowLocoClass classifyUnit(const Object *obj, const LocomotorSet &locomotorSet);
+
+	Bool ensureReachable(
+		int32_t startX,
+		int32_t startY,
+		PathfindLayerEnum startLayer,
+		int32_t goalX,
+		int32_t goalY,
+		PathfindLayerEnum goalLayer,
+		FlowLocoClass locoClass,
+		UnsignedInt currentFrame,
+		ICoord2D *outAnchorGoal
+	);
+
+	Bool findNearestPassableCell(
+		int32_t targetX,
+		int32_t targetY,
+		PathfindLayerEnum targetLayer,
+		FlowLocoClass locoClass,
+		int32_t maxRadius,
+		ICoord2D &outCell
+	) const;
+
+	FlowSampleResult sampleDirection(
+		const Coord3D &unitPos,
+		PathfindLayerEnum unitLayer,
+		const Coord3D &exactGoalPos,
+		int32_t anchorGoalX,
+		int32_t anchorGoalY,
+		PathfindLayerEnum goalLayer,
+		FlowLocoClass locoClass,
+		UnsignedInt currentFrame,
+		Real laneFrac = 0.5f
+	);
+
+	Bool isReady() const { return ready_; }
+	int32_t getWidth() const { return width_; }
+	int32_t getHeight() const { return height_; }
+	uint32_t getTopologyEpoch() const { return topologyEpoch_; }
+	uint32_t getCacheHits() const { return cacheHits_; }
+	uint32_t getCacheMisses() const { return cacheMisses_; }
+	uint32_t getFieldExpansions() const { return fieldExpansions_; }
+
+	struct FlowDebugArrow
+	{
+		Real worldX;
+		Real worldY;
+		Real dirX;
+		Real dirY;
+		uint8_t density;
+	};
+
+	static const FlowFieldEngine *getActiveDebugInstance();
+	Bool collectDebugArrows(
+		int32_t minX,
+		int32_t minY,
+		int32_t maxX,
+		int32_t maxY,
+		int32_t stride,
+		std::vector<FlowDebugArrow> &outArrows,
+		Real &outGoalX,
+		Real &outGoalY
+	) const;
+
+private:
+	struct AbstractEdge
+	{
+		int32_t  targetNode;
+		uint16_t cost;
+		uint8_t  minClearance;
+		uint8_t  isInterCluster;
+	};
+
+	struct AbstractNode
+	{
+		int32_t  x;
+		int32_t  y;
+		uint16_t clusterId;
+		uint8_t  clearance;
+		uint8_t  active;
+		std::vector<AbstractEdge> edges;
+	};
+
+	struct PortalSpan
+	{
+		int32_t nodeA;
+		int32_t nodeB;
+		uint8_t width;
+	};
+
+	struct Border
+	{
+		std::vector<PortalSpan> portals;
+		uint8_t dirty;
+	};
+
+	struct HpaLayer
+	{
+		std::vector<AbstractNode> nodes;
+		std::vector<int32_t>      freeNodeIds;
+		std::vector<Border>       hBorders;
+		std::vector<Border>       vBorders;
+		std::vector<uint8_t>      clusterDirty;
+	};
+
+	struct BridgeData
+	{
+		PathfindLayerEnum layer;
+		int32_t           x0;
+		int32_t           y0;
+		int32_t           width;
+		int32_t           height;
+		int32_t           nodeBase;
+		Bool              destroyed;
+		ICoord2D          startCell;
+		ICoord2D          endCell;
+		std::vector<uint8_t> passable;
+		std::vector<int32_t> groundPortals;
+	};
+
+	struct CachedField
+	{
+		Bool              inUse;
+		int32_t           goalX;
+		int32_t           goalY;
+		PathfindLayerEnum goalLayer;
+		FlowLocoClass     locoClass;
+		uint32_t          topologyEpoch;
+		UnsignedInt       lastUsedFrame;
+		FlowGridRect      activeBounds;
+		Bool              fullMapComputed;
+		std::vector<uint8_t>  clusterComputed;
+		std::vector<uint16_t> integration;
+		std::vector<uint8_t>  direction;
+	};
+
+	int32_t  width_;
+	int32_t  height_;
+	int32_t  groundCellCount_;
+	int32_t  totalNodeCount_;
+	int32_t  clustersX_;
+	int32_t  clustersY_;
+	int32_t  totalClusters_;
+	Bool     ready_;
+	uint32_t topologyEpoch_;
+	uint32_t cacheHits_;
+	uint32_t cacheMisses_;
+	uint32_t fieldExpansions_;
+
+	std::array<std::vector<uint8_t>, FLOW_LOCO_CLASS_COUNT> cost_;
+	std::array<std::vector<uint8_t>, FLOW_LOCO_CLASS_COUNT> clearance_;
+	std::vector<BridgeData> bridges_;
+	std::vector<int8_t>     groundBridgeIndex_;
+	std::vector<uint8_t>    groundNearBridge_;
+	std::vector<int8_t>     groundBridgePortal_;
+	std::vector<uint8_t>    congestion_;
+	std::vector<int32_t>    activeCongestionCells_;
+	Bool                    congestionDirty_;
+	FlowGridRect            congestionDirtyBounds_;
+	UnsignedInt             lastCongestionDecayFrame_;
+	UnsignedInt             lastCongestionRefreshFrame_;
+	std::array<HpaLayer, FLOW_LOCO_CLASS_COUNT> hpaLayers_;
+	std::array<CachedField, kMaxCachedFields>   cache_;
+
+	std::array<std::vector<int32_t>, kBucketCount> scratchBuckets_;
+	std::vector<uint8_t>  scratchAllowedClusters_;
+	std::vector<uint32_t> scratchAstarG_;
+	std::vector<uint32_t> scratchAstarStamp_;
+	std::vector<int32_t>  scratchAstarParent_;
+	uint32_t              astarStamp_;
+
+	inline int32_t cellIndex(int32_t x, int32_t y) const { return y * width_ + x; }
+	inline int32_t clusterIndex(int32_t cx, int32_t cy) const { return cy * clustersX_ + cx; }
+	inline int32_t hBorderIndex(int32_t cx, int32_t cy) const { return cy * clustersX_ + cx; }
+	inline int32_t vBorderIndex(int32_t cx, int32_t cy) const { return cy * (clustersX_ - 1) + cx; }
+
+	Bool inBounds(int32_t x, int32_t y) const
+	{
+		return x >= 0 && x < width_ && y >= 0 && y < height_;
+	}
+
+	FlowGridRect clampRect(const FlowGridRect &r) const;
+	static uint8_t requiredClearance(uint8_t loco);
+	uint16_t computeStepCost(uint8_t loco, int32_t x, int32_t y, Bool diagonal) const;
+	Bool isGroundPassable(uint8_t loco, int32_t x, int32_t y) const;
+	Bool isGroundLineClear(uint8_t loco, int32_t x0, int32_t y0, int32_t x1, int32_t y1) const;
+	int32_t toNodeIndex(int32_t x, int32_t y, PathfindLayerEnum layer) const;
+	void fromNodeIndex(int32_t nodeIdx, int32_t &outX, int32_t &outY, PathfindLayerEnum &outLayer, int32_t &outBridgeSlot) const;
+	int32_t findBridgeSlot(PathfindLayerEnum layer) const;
+
+	void syncCellsFromMap(
+		PathfindCell **map,
+		const FlowGridRect &rect,
+		const UnsignedByte *clearance
+	);
+	void rebuildBridgeLookup();
+	void buildFullHpaGraph();
+	void updateHpaInDirtyRect(const FlowGridRect &dirty);
+	void updateHpaLayerInRegion(uint8_t loco, int32_t minCx, int32_t minCy, int32_t maxCx, int32_t maxCy);
+	int32_t allocateHpaNode(HpaLayer &layer, int32_t x, int32_t y, uint16_t clusterId, uint8_t clr);
+	void releaseHpaNode(HpaLayer &layer, int32_t nodeId);
+	void rebuildBorderPortals(HpaLayer &layer, uint8_t loco, int32_t cx, int32_t cy, Bool horizontal);
+	void emitPortalsForSpan(
+		HpaLayer &layer,
+		int32_t cx,
+		int32_t cy,
+		Bool horizontal,
+		int32_t fixedA,
+		int32_t fixedB,
+		int32_t spanStart,
+		int32_t spanEnd,
+		uint8_t loco
+	);
+	void rebuildIntraClusterEdges(HpaLayer &layer, uint8_t loco, int32_t cx, int32_t cy);
+
+	Bool findClusterCorridor(
+		uint8_t loco,
+		int32_t startCx,
+		int32_t startCy,
+		int32_t goalCx,
+		int32_t goalCy,
+		std::vector<uint8_t> &outAllowedClusters
+	);
+
+	ICoord2D quantizeGoalCell(int32_t goalX, int32_t goalY, PathfindLayerEnum goalLayer, FlowLocoClass loco) const;
+	CachedField *findOrAllocateField(
+		int32_t goalX,
+		int32_t goalY,
+		PathfindLayerEnum goalLayer,
+		FlowLocoClass loco,
+		UnsignedInt currentFrame,
+		Bool &outCreated
+	);
+	void invalidateIntersectingFields(const FlowGridRect &dirty);
+	void invalidateAllFields();
+	void clearComputedClusters(CachedField &field);
+
+	void ensureStartCoveredInField(
+		CachedField &field,
+		int32_t startX,
+		int32_t startY,
+		PathfindLayerEnum startLayer
+	);
+	void runCorridorDijkstra(
+		CachedField &field,
+		const std::vector<uint8_t> &allowedClusters,
+		Bool initialBuild,
+		Bool unrestrictedFallback
+	);
+	void buildDirectionsForClusters(
+		CachedField &field,
+		const std::vector<uint8_t> &clustersToUpdate,
+		Bool allClusters
+	);
+	void smoothPotentialField(
+		CachedField &field,
+		const std::vector<uint8_t> &clustersToUpdate,
+		Bool allClusters
+	);
+};
+
+#endif

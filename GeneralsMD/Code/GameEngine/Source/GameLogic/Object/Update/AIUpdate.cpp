@@ -2028,6 +2028,19 @@ Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other
 				return FALSE;
 			}
 		}
+		if (getPath() && getPath()->isFlowFieldPath() &&
+			getObject()->isKindOf(KINDOF_VEHICLE) && other->isKindOf(KINDOF_VEHICLE))
+		{
+			Real ax = getObject()->getPosition()->x - other->getPosition()->x;
+			Real ay = getObject()->getPosition()->y - other->getPosition()->y;
+			const Real len = sqrtf(ax*ax + ay*ay);
+			if (len > 0.01f)
+			{
+				m_sideStep.x += ax / len;
+				m_sideStep.y += ay / len;
+				m_sideStepSeen = TRUE;
+			}
+		}
 		Bool blocked = blockedBy(other);
 		if (blocked) 
 		{
@@ -2187,6 +2200,34 @@ Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other
 		Real dx = getObject()->getPosition()->x - otherPos.x;
 		Real dy = getObject()->getPosition()->y - otherPos.y;
 		Real curDSqr = dx*dx+dy*dy;
+		if (!otherMoving && isIdle() && !getObject()->isKindOf(KINDOF_IMMOBILE) && !other->isKindOf(KINDOF_IMMOBILE) &&
+			getObject()->isKindOf(KINDOF_VEHICLE) && other->isKindOf(KINDOF_VEHICLE))
+		{
+			const Real minSep = (getObject()->getGeometryInfo().getBoundingCircleRadius() +
+				other->getGeometryInfo().getBoundingCircleRadius()) * 0.72f;
+			if (curDSqr < minSep * minSep && getObject()->getID() > other->getID())
+			{
+				Real nx = 1.0f;
+				Real ny = 0.0f;
+				const Real dist = sqrtf(curDSqr);
+				if (dist > 0.01f)
+				{
+					nx = dx / dist;
+					ny = dy / dist;
+				}
+				const Real push = std::min<Real>(1.0f, (minSep - dist) * 0.35f);
+				Coord3D nudged = *getObject()->getPosition();
+				nudged.x += nx * push;
+				nudged.y += ny * push;
+				if (TheAI->pathfinder()->validMovementPosition(getObject()->getCrusherLevel() > 0, getObject()->getLayer(), m_locomotorSet, &nudged))
+				{
+					if (TheTerrainLogic)
+						nudged.z = TheTerrainLogic->getLayerHeight(nudged.x, nudged.y, getObject()->getLayer());
+					getObject()->setPosition(&nudged);
+				}
+				return FALSE;
+			}
+		}
 		// (a footprint-scaled threshold was tried here and reverted: tanks parked closer than
 		// it by the group's own formation kept being pulled apart and never came to rest)
 		if (!otherMoving && curDSqr < PATHFIND_CELL_SIZE_F*PATHFIND_CELL_SIZE_F*0.25f)
@@ -2310,6 +2351,12 @@ Bool AIUpdateInterface::computeQuickPath( const Coord3D *destination )
 Bool AIUpdateInterface::computePath( PathfindServicesInterface *pathServices, Coord3D *destination )
 {
 
+	if (m_isBlockedAndStuck && m_path && m_path->isFlowFieldPath())
+	{
+		m_isBlockedAndStuck = FALSE;
+		setLocomotorGoalPositionOnPath();
+		return TRUE;
+	}
 	if (!m_isBlockedAndStuck)	{
 		destroyPath();
 	}
@@ -2405,7 +2452,7 @@ Bool AIUpdateInterface::computePath( PathfindServicesInterface *pathServices, Co
 			theNewPath->updateLastNode(&originalDestination);
 		}
 		setLocomotorGoalPositionOnPath();
- 		if( !getObject()->isKindOf(KINDOF_NO_COLLIDE))// If I don't collide with things, I don't need to tell them to get out of the way
+		if( !theNewPath->isFlowFieldPath() && !getObject()->isKindOf(KINDOF_NO_COLLIDE))// If I don't collide with things, I don't need to tell them to get out of the way
 			TheAI->pathfinder()->moveAllies(getObject(), theNewPath);
 	} else {
 		// Keep using the old path.
@@ -4229,26 +4276,20 @@ UpdateSleepTime AIUpdateInterface::doLocomotor( void )
 		// collision pair, so it is where the traffic-jam number for the headless run comes from
 		Pathfinder::bumpBlockedFrame( m_isBlockedAndStuck );
 
-		/* And it is where the traffic map is written.  A unit that is stopped is the definition of
-			 traffic; a unit that is merely slow is not, and neither is a unit parked because it has
-			 arrived.  The cell it is standing in gets more expensive for about a second, which is
-			 long enough for whoever repaths next to be handed a way round the line instead of a
-			 place in it. */
-		Int trafficRadius = 0;
-		Bool trafficCenter = true;
-		TheAI->pathfinder()->getRadiusAndCenter(getObject(), trafficRadius, trafficCenter);
-		TheAI->pathfinder()->noteTraffic(getObject()->getPosition(), trafficRadius);
+		if (getPath() == NULL || !getPath()->isFlowFieldPath())
+		{
+			Int trafficRadius = 0;
+			Bool trafficCenter = true;
+			TheAI->pathfinder()->getRadiusAndCenter(getObject(), trafficRadius, trafficCenter);
+			TheAI->pathfinder()->noteTraffic(getObject()->getPosition(), trafficRadius);
+		}
 	}
 	else
 	{
 		m_blockedFrames = 0;
 	}
 
-	/* Re-stamp where this unit expects to be over the next few seconds, once a second, offset by
-		 its own id so the whole army does not do it on one frame.  Always from where the unit
-		 actually is - a claim made a second ago against a plan that has since been held up is
-		 exactly the claim that would send somebody else round a crossing that is no longer there. */
-	if (getPath() != NULL)
+	if (getPath() != NULL && !getPath()->isFlowFieldPath())
 	{
 		UnsignedInt stagger = TheGameLogic->getFrame() + (UnsignedInt)getObject()->getID();
 		if ((stagger % PF_CLAIM_REFRESH_FRAMES) == 0)
@@ -4422,7 +4463,113 @@ UpdateSleepTime AIUpdateInterface::doLocomotor( void )
 						if( speed == FAST_AS_POSSIBLE || speed > myMaxSpeed )
 							speed = myMaxSpeed;
 
-						if (blocked && speed>m_curMaxBlockedSpeed) 
+						if (getPath()->isFlowFieldPath())
+						{
+							if (blocked && speed > m_curMaxBlockedSpeed)
+							{
+								speed = m_curMaxBlockedSpeed;
+								if (onPathDistToGoal <= PATHFIND_CELL_SIZE_F * 6.0f && m_blockedFrames >= 12 && m_curMaxBlockedSpeed < 0.1f)
+								{
+									getPath()->updateLastNode(getObject()->getPosition());
+									m_crowdAimValid = FALSE;
+									m_crowdSepSmooth = 0.0f;
+									speed = 0.0f;
+								}
+								else if (onPathDistToGoal > PATHFIND_CELL_SIZE_F * 8.0f && m_blockedFrames > 6 && speed < myMaxSpeed * 0.25f)
+								{
+									speed = myMaxSpeed * 0.25f;
+								}
+							}
+							else
+							{
+								blocked = FALSE;
+							}
+							m_bumpSpeedLimit = FAST_AS_POSSIBLE;
+
+							const Bool onBridge = (getObject()->getLayer() > LAYER_GROUND);
+							if (!onBridge && TheGameLogic && (TheGameLogic->getFrame() % 10u) == 0u && onPathDistToGoal > PATHFIND_CELL_SIZE_F * 5.0f)
+								TheAI->pathfinder()->noteFlowCongestion(*getObject()->getPosition());
+							if (!onBridge && getObject()->isKindOf(KINDOF_VEHICLE) && onPathDistToGoal > PATHFIND_CELL_SIZE_F * 3.0f)
+							{
+								const Coord3D *here = getObject()->getPosition();
+								Real vx = goalPos.x - here->x;
+								Real vy = goalPos.y - here->y;
+								Real vLen = sqrtf(vx * vx + vy * vy);
+								if (vLen > 1.0f)
+								{
+									const Real fwdX = vx / vLen;
+									const Real fwdY = vy / vLen;
+									const Real perpX = -fwdY;
+									const Real perpY = fwdX;
+
+									m_crowdSepSmooth *= 0.88f;
+									if (sideStep)
+									{
+										const Real sLen = sqrtf(sideAway.x * sideAway.x + sideAway.y * sideAway.y);
+										if (sLen > 0.01f)
+										{
+											const Real snx = sideAway.x / sLen;
+											const Real sny = sideAway.y / sLen;
+											Real lat = snx * perpX + sny * perpY;
+											if (blocked && fabsf(lat) < 0.20f)
+												lat = (getObject()->getID() & 1) ? 0.50f : -0.50f;
+											const Real addGain = blocked ? 0.25f : 0.08f;
+											const Real maxLat = blocked ? 0.60f : 0.22f;
+											m_crowdSepSmooth += lat * addGain;
+											if (m_crowdSepSmooth > maxLat)
+												m_crowdSepSmooth = maxLat;
+											else if (m_crowdSepSmooth < -maxLat)
+												m_crowdSepSmooth = -maxLat;
+										}
+									}
+
+									if (fabsf(m_crowdSepSmooth) > 0.03f)
+									{
+										const Real pushScale = vLen * 0.95f;
+										Coord3D cand;
+										cand.x = here->x + vx + perpX * m_crowdSepSmooth * pushScale;
+										cand.y = here->y + vy + perpY * m_crowdSepSmooth * pushScale;
+										cand.z = goalPos.z;
+										if (TheAI->pathfinder()->validMovementPosition(getObject()->getCrusherLevel() > 0, getObject()->getLayer(), m_locomotorSet, &cand))
+										{
+											vx = cand.x - here->x;
+											vy = cand.y - here->y;
+											vLen = sqrtf(vx * vx + vy * vy);
+										}
+										else
+										{
+											m_crowdSepSmooth *= -0.5f;
+										}
+									}
+
+									const Real targetAngle = WWMath::Atan2(vy, vx);
+									if (!m_crowdAimValid)
+									{
+										m_crowdAim = targetAngle;
+										m_crowdAimValid = TRUE;
+									}
+									else
+									{
+										Real diff = normalizeAngle(targetAngle - m_crowdAim);
+										const Real kMaxStep = 0.14f;
+										Real step = diff * 0.30f;
+										if (step > kMaxStep)
+											step = kMaxStep;
+										else if (step < -kMaxStep)
+											step = -kMaxStep;
+										m_crowdAim = normalizeAngle(m_crowdAim + step);
+									}
+									goalPos.x = here->x + Cos(m_crowdAim) * vLen;
+									goalPos.y = here->y + Sin(m_crowdAim) * vLen;
+								}
+							}
+							else
+							{
+								m_crowdAimValid = FALSE;
+								m_crowdSepSmooth = 0.0f;
+							}
+						}
+						else if (blocked && speed>m_curMaxBlockedSpeed) 
 						{
 							speed = m_curMaxBlockedSpeed;
 							/* The bump limit used to shrink by 5% every frame of contact and never grow while
@@ -4463,18 +4610,17 @@ UpdateSleepTime AIUpdateInterface::doLocomotor( void )
 							 nothing else may touch the point it is being sent to.  This is the one rung of
 							 the rescue ladder that has to steer rather than ask, and it is here rather than
 							 inside the crowd model because being wedged is not a crowd problem. */
-						if (!rescueSteer(goalPos))
+						if (!getPath()->isFlowFieldPath())
 						{
-							/* The crowd model hangs here, on the two numbers about to be handed to the
-								 locomotor.  The point on the route has already been worked out; the crowd model
-								 moves it sideways across the width of the road and takes speed off for whatever is
-								 in the way.  Ground movement only - an aircraft has no road and no traffic. */
-							if (isDoingGroundMovement())
-								crowdSteer(goalPos, speed);
+							if (!rescueSteer(goalPos))
+							{
+								if (isDoingGroundMovement())
+									crowdSteer(goalPos, speed);
+							}
 						}
 
 						// a soldier touching a vehicle (processCollision): walk along its side, never into it
-						if (sideStep)
+						if (sideStep && !getObject()->isKindOf(KINDOF_VEHICLE))
 						{
 							const Real len = sqrtf(sideAway.x*sideAway.x + sideAway.y*sideAway.y);
 							const Coord3D *here = getObject()->getPosition();

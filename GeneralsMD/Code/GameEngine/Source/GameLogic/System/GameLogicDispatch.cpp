@@ -3017,6 +3017,46 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 					thisPlayer->toggleCheat( kind );
 					break;
 
+				case CHEAT_SPAWN_UNITS:
+				{
+					if( msg->getArgumentCount() < 4 )
+						break;
+					Int count = amount;
+					if( count < 1 ) count = 1;
+					if( count > 200 ) count = 200;
+					const Coord3D center = msg->getArgument( 2 )->location;
+					const UnsignedShort tmplID = (UnsignedShort)msg->getArgument( 3 )->integer;
+					const ThingTemplate *tmpl = TheThingFactory ? TheThingFactory->findByTemplateID( tmplID ) : NULL;
+					if( tmpl == NULL )
+						break;
+					Team *team = thisPlayer->getDefaultTeam();
+					if( team == NULL )
+						break;
+					Real spacing = tmpl->getTemplateGeometryInfo().getBoundingCircleRadius() * 2.3f;
+					if( spacing < 24.0f )
+						spacing = 24.0f;
+					Int cols = 1;
+					while( cols * cols < count )
+						++cols;
+					const Int rows = (count + cols - 1) / cols;
+					for( Int i = 0; i < count; ++i )
+					{
+						const Int col = i % cols;
+						const Int row = i / cols;
+						Coord3D pos;
+						pos.x = center.x + ( (Real)col - (Real)(cols - 1) * 0.5f ) * spacing;
+						pos.y = center.y + ( (Real)row - (Real)(rows - 1) * 0.5f ) * spacing;
+						pos.z = TheTerrainLogic ? TheTerrainLogic->getGroundHeight( pos.x, pos.y ) : center.z;
+						Object *obj = TheThingFactory->newObject( tmpl, team );
+						if( obj )
+						{
+							obj->setPosition( &pos );
+							obj->setOrientation( 0.0f );
+						}
+					}
+					break;
+				}
+
 				// a point in hand on the way in, so the general's button lights; purchases then spend none
 				case CHEAT_UNLIMITED_POINTS:
 					thisPlayer->toggleCheat( kind );

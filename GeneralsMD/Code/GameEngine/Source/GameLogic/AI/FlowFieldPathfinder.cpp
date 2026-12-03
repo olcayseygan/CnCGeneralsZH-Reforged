@@ -1,0 +1,2581 @@
+#include "PreRTS.h"
+#include "GameLogic/FlowFieldPathfinder.h"
+#include "GameLogic/AIPathfind.h"
+#include "GameLogic/Object.h"
+#include "GameLogic/TerrainLogic.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+namespace
+{
+	constexpr int32_t kDirCount = 8;
+	constexpr int32_t kCardinalCount = 4;
+	constexpr int32_t kDx[kDirCount] = { 0, 1, 0, -1, 1, 1, -1, -1 };
+	constexpr int32_t kDy[kDirCount] = { -1, 0, 1, 0, -1, 1, 1, -1 };
+	constexpr uint8_t kWallEdgePenalty = 35;
+	constexpr uint8_t kWallNearPenalty = 22;
+	constexpr uint8_t kWallOuterPenalty = 12;
+	constexpr uint8_t kWallFarPenalty = 5;
+	constexpr uint8_t kCrushFenceCost = 3;
+	constexpr uint8_t kRubbleCost = 2;
+	constexpr uint8_t kWaterCost = 2;
+	constexpr uint8_t kNormalCost = 1;
+	constexpr int32_t kClusterCellCount = FlowFieldEngine::kClusterSize * FlowFieldEngine::kClusterSize;
+	constexpr int32_t kMaxClusterNodes = 64;
+	constexpr int32_t kShortRangeClusterDist = 2;
+	constexpr Real kDirectGoalSnapDist = PATHFIND_CELL_SIZE_F * 1.5f;
+	constexpr Real kCellHalfOffset = 0.5f;
+	constexpr int32_t kBridgeApproachMargin = 2;
+
+	inline int32_t octileHeuristic(int32_t ax, int32_t ay, int32_t bx, int32_t by)
+	{
+		const int32_t dx = std::abs(ax - bx);
+		const int32_t dy = std::abs(ay - by);
+		const int32_t hi = (dx > dy) ? dx : dy;
+		const int32_t lo = (dx < dy) ? dx : dy;
+		return hi * FlowFieldEngine::kCardinalCost + lo * (FlowFieldEngine::kDiagonalCost - FlowFieldEngine::kCardinalCost);
+	}
+
+	inline int32_t directionFromDelta(int32_t dx, int32_t dy)
+	{
+		for (int32_t d = 0; d < kDirCount; ++d)
+		{
+			if (kDx[d] == dx && kDy[d] == dy)
+				return d;
+		}
+		return -1;
+	}
+}
+
+static const FlowFieldEngine *s_activeDebugFlowEngine = nullptr;
+
+const FlowFieldEngine *FlowFieldEngine::getActiveDebugInstance()
+{
+	return s_activeDebugFlowEngine;
+}
+
+FlowFieldEngine::FlowFieldEngine()
+	: width_(0)
+	, height_(0)
+	, groundCellCount_(0)
+	, totalNodeCount_(0)
+	, clustersX_(0)
+	, clustersY_(0)
+	, totalClusters_(0)
+	, ready_(FALSE)
+	, topologyEpoch_(1)
+	, cacheHits_(0)
+	, cacheMisses_(0)
+	, fieldExpansions_(0)
+	, congestionDirty_(FALSE)
+	, congestionDirtyBounds_{ 0, 0, -1, -1 }
+	, lastCongestionDecayFrame_(0)
+	, lastCongestionRefreshFrame_(0)
+	, astarStamp_(1)
+{
+	for (int32_t i = 0; i < kMaxCachedFields; ++i)
+	{
+		cache_[i].inUse = FALSE;
+		cache_[i].topologyEpoch = 0;
+		cache_[i].lastUsedFrame = 0;
+		cache_[i].fullMapComputed = FALSE;
+	}
+}
+
+FlowFieldEngine::~FlowFieldEngine()
+{
+	reset();
+}
+
+void FlowFieldEngine::reset()
+{
+	if (s_activeDebugFlowEngine == this)
+		s_activeDebugFlowEngine = nullptr;
+	width_ = 0;
+	height_ = 0;
+	groundCellCount_ = 0;
+	totalNodeCount_ = 0;
+	clustersX_ = 0;
+	clustersY_ = 0;
+	totalClusters_ = 0;
+	ready_ = FALSE;
+	topologyEpoch_ = 1;
+	cacheHits_ = 0;
+	cacheMisses_ = 0;
+	fieldExpansions_ = 0;
+	astarStamp_ = 1;
+
+	for (uint8_t c = 0; c < FLOW_LOCO_CLASS_COUNT; ++c)
+	{
+		cost_[c].clear();
+		clearance_[c].clear();
+		hpaLayers_[c].nodes.clear();
+		hpaLayers_[c].freeNodeIds.clear();
+		hpaLayers_[c].hBorders.clear();
+		hpaLayers_[c].vBorders.clear();
+		hpaLayers_[c].clusterDirty.clear();
+	}
+
+	bridges_.clear();
+	groundBridgeIndex_.clear();
+	groundNearBridge_.clear();
+	groundBridgePortal_.clear();
+	congestion_.clear();
+	activeCongestionCells_.clear();
+	congestionDirty_ = FALSE;
+	congestionDirtyBounds_ = { 0, 0, -1, -1 };
+	lastCongestionDecayFrame_ = 0;
+	lastCongestionRefreshFrame_ = 0;
+	scratchAllowedClusters_.clear();
+	scratchAstarG_.clear();
+	scratchAstarStamp_.clear();
+	scratchAstarParent_.clear();
+	for (auto &b : scratchBuckets_)
+		b.clear();
+
+	for (int32_t i = 0; i < kMaxCachedFields; ++i)
+	{
+		cache_[i].inUse = FALSE;
+		cache_[i].clusterComputed.clear();
+		cache_[i].integration.clear();
+		cache_[i].direction.clear();
+		cache_[i].fullMapComputed = FALSE;
+	}
+}
+
+FlowLocoClass FlowFieldEngine::classifyUnit(const Object *obj, const LocomotorSet &locomotorSet)
+{
+	const LocomotorSurfaceTypeMask surfaces = locomotorSet.getValidSurfaces();
+	if ((surfaces & LOCOMOTORSURFACE_WATER) && (surfaces & LOCOMOTORSURFACE_GROUND))
+		return FLOW_LOCO_AMPHIBIOUS;
+
+	if (obj && obj->isKindOf(KINDOF_INFANTRY))
+		return FLOW_LOCO_INFANTRY;
+
+	if (obj && obj->getCrusherLevel() > 0)
+		return FLOW_LOCO_HEAVY_CRUSHER;
+
+	return FLOW_LOCO_VEHICLE;
+}
+
+uint8_t FlowFieldEngine::requiredClearance(uint8_t loco)
+{
+	return (loco == FLOW_LOCO_HEAVY_CRUSHER) ? 1 : 1;
+}
+
+FlowGridRect FlowFieldEngine::clampRect(const FlowGridRect &r) const
+{
+	FlowGridRect out;
+	out.minX = std::max<int32_t>(0, r.minX);
+	out.minY = std::max<int32_t>(0, r.minY);
+	out.maxX = std::min<int32_t>(width_ - 1, r.maxX);
+	out.maxY = std::min<int32_t>(height_ - 1, r.maxY);
+	return out;
+}
+
+uint16_t FlowFieldEngine::computeStepCost(uint8_t loco, int32_t x, int32_t y, Bool diagonal) const
+{
+	const int32_t idx = cellIndex(x, y);
+	const uint8_t baseCost = cost_[loco][idx];
+	if (baseCost == kBlockedCost)
+		return kUnreachableCost;
+
+	uint32_t step = static_cast<uint32_t>(diagonal ? kDiagonalCost : kCardinalCost) * static_cast<uint32_t>(baseCost);
+	static constexpr uint32_t kClearanceWallMax = 20;
+	static constexpr uint32_t kClearancePenaltyPeak = 32;
+	if (loco != FLOW_LOCO_INFANTRY)
+	{
+		const uint32_t clr = static_cast<uint32_t>(clearance_[loco][idx]);
+		if (clr < kClearanceWallMax)
+		{
+			const uint32_t deficit = kClearanceWallMax - clr;
+			step += (kClearancePenaltyPeak * deficit * deficit) / (kClearanceWallMax * kClearanceWallMax);
+		}
+	}
+	if (!congestion_.empty())
+		step += static_cast<uint32_t>(congestion_[idx]);
+
+	return (step > kMaxValidCost) ? kMaxValidCost : static_cast<uint16_t>(step);
+}
+
+Bool FlowFieldEngine::isGroundPassable(uint8_t loco, int32_t x, int32_t y) const
+{
+	if (!inBounds(x, y))
+		return FALSE;
+	return cost_[loco][cellIndex(x, y)] != kBlockedCost;
+}
+
+Bool FlowFieldEngine::isGroundLineClear(uint8_t loco, int32_t x0, int32_t y0, int32_t x1, int32_t y1) const
+{
+	int32_t dx = std::abs(x1 - x0);
+	int32_t dy = std::abs(y1 - y0);
+	const int32_t sx = (x0 < x1) ? 1 : -1;
+	const int32_t sy = (y0 < y1) ? 1 : -1;
+	int32_t err = dx - dy;
+	int32_t cx = x0;
+	int32_t cy = y0;
+
+	while (cx != x1 || cy != y1)
+	{
+		const int32_t e2 = err << 1;
+		const Bool stepX = (e2 > -dy);
+		const Bool stepY = (e2 < dx);
+		if (stepX && stepY)
+		{
+			if (!isGroundPassable(loco, cx + sx, cy) || !isGroundPassable(loco, cx, cy + sy))
+				return FALSE;
+		}
+		if (stepX)
+		{
+			err -= dy;
+			cx += sx;
+		}
+		if (stepY)
+		{
+			err += dx;
+			cy += sy;
+		}
+		if (!isGroundPassable(loco, cx, cy))
+			return FALSE;
+	}
+	return TRUE;
+}
+
+int32_t FlowFieldEngine::findBridgeSlot(PathfindLayerEnum layer) const
+{
+	if (layer <= LAYER_GROUND)
+		return -1;
+	for (size_t i = 0; i < bridges_.size(); ++i)
+	{
+		if (bridges_[i].layer == layer)
+			return static_cast<int32_t>(i);
+	}
+	return -1;
+}
+
+int32_t FlowFieldEngine::toNodeIndex(int32_t x, int32_t y, PathfindLayerEnum layer) const
+{
+	if (!inBounds(x, y))
+		return -1;
+	if (layer == LAYER_GROUND)
+		return cellIndex(x, y);
+
+	const int32_t slot = findBridgeSlot(layer);
+	if (slot < 0)
+		return -1;
+
+	const BridgeData &b = bridges_[slot];
+	if (b.destroyed)
+		return -1;
+	if (x < b.x0 || x >= b.x0 + b.width || y < b.y0 || y >= b.y0 + b.height)
+		return -1;
+
+	const int32_t localIdx = (y - b.y0) * b.width + (x - b.x0);
+	if (!b.passable[localIdx])
+		return -1;
+
+	return b.nodeBase + localIdx;
+}
+
+void FlowFieldEngine::fromNodeIndex(
+	int32_t nodeIdx,
+	int32_t &outX,
+	int32_t &outY,
+	PathfindLayerEnum &outLayer,
+	int32_t &outBridgeSlot
+) const
+{
+	if (nodeIdx < groundCellCount_)
+	{
+		outX = nodeIdx % width_;
+		outY = nodeIdx / width_;
+		outLayer = LAYER_GROUND;
+		outBridgeSlot = -1;
+		return;
+	}
+
+	for (size_t i = 0; i < bridges_.size(); ++i)
+	{
+		const BridgeData &b = bridges_[i];
+		const int32_t count = b.width * b.height;
+		if (nodeIdx >= b.nodeBase && nodeIdx < b.nodeBase + count)
+		{
+			const int32_t localIdx = nodeIdx - b.nodeBase;
+			outX = b.x0 + (localIdx % b.width);
+			outY = b.y0 + (localIdx / b.width);
+			outLayer = b.layer;
+			outBridgeSlot = static_cast<int32_t>(i);
+			return;
+		}
+	}
+
+	outX = 0;
+	outY = 0;
+	outLayer = LAYER_GROUND;
+	outBridgeSlot = -1;
+}
+
+void FlowFieldEngine::syncCellsFromMap(
+	PathfindCell **map,
+	const FlowGridRect &rect,
+	const UnsignedByte *clearance
+)
+{
+	if (!map)
+		return;
+
+	const FlowGridRect r = clampRect(rect);
+	for (int32_t y = r.minY; y <= r.maxY; ++y)
+	{
+		for (int32_t x = r.minX; x <= r.maxX; ++x)
+		{
+			const PathfindCell &cell = map[x][y];
+			const PathfindCell::CellType type = cell.getType();
+			const Bool isFence = cell.isObstacleFence();
+			const int32_t idx = cellIndex(x, y);
+			const uint8_t clr = clearance ? static_cast<uint8_t>(clearance[x * height_ + y]) : 60;
+
+			uint8_t cInf = kBlockedCost;
+			uint8_t cVeh = kBlockedCost;
+			uint8_t cHvy = kBlockedCost;
+			uint8_t cAmp = kBlockedCost;
+
+			switch (type)
+			{
+				case PathfindCell::CELL_CLEAR:
+					cInf = kNormalCost;
+					cVeh = kNormalCost;
+					cHvy = kNormalCost;
+					cAmp = kNormalCost;
+					break;
+				case PathfindCell::CELL_RUBBLE:
+					cInf = kRubbleCost;
+					cVeh = kRubbleCost;
+					cHvy = kRubbleCost;
+					cAmp = kRubbleCost;
+					break;
+				case PathfindCell::CELL_WATER:
+					cAmp = kWaterCost;
+					break;
+				case PathfindCell::CELL_OBSTACLE:
+					if (isFence)
+						cHvy = kCrushFenceCost;
+					break;
+				case PathfindCell::CELL_CLIFF:
+				case PathfindCell::CELL_BRIDGE_IMPASSABLE:
+				case PathfindCell::CELL_IMPASSABLE:
+				default:
+					break;
+			}
+
+			cost_[FLOW_LOCO_INFANTRY][idx] = cInf;
+			cost_[FLOW_LOCO_VEHICLE][idx] = cVeh;
+			cost_[FLOW_LOCO_HEAVY_CRUSHER][idx] = cHvy;
+			cost_[FLOW_LOCO_AMPHIBIOUS][idx] = cAmp;
+
+			clearance_[FLOW_LOCO_INFANTRY][idx] = (cInf == kBlockedCost) ? 0 : clr;
+			clearance_[FLOW_LOCO_VEHICLE][idx] = (cVeh == kBlockedCost) ? 0 : clr;
+			clearance_[FLOW_LOCO_HEAVY_CRUSHER][idx] = (cHvy == kBlockedCost) ? 0 : clr;
+			clearance_[FLOW_LOCO_AMPHIBIOUS][idx] = (cAmp == kBlockedCost) ? 0 : clr;
+		}
+	}
+}
+
+void FlowFieldEngine::rebuildBridgeLookup()
+{
+	groundBridgeIndex_.assign(groundCellCount_, -1);
+	groundNearBridge_.assign(groundCellCount_, 0);
+	groundBridgePortal_.assign(groundCellCount_, -1);
+	totalNodeCount_ = groundCellCount_;
+
+	for (size_t i = 0; i < bridges_.size(); ++i)
+	{
+		BridgeData &b = bridges_[i];
+		b.nodeBase = totalNodeCount_;
+		totalNodeCount_ += b.width * b.height;
+
+		for (int32_t portalIdx : b.groundPortals)
+		{
+			if (portalIdx >= 0 && portalIdx < groundCellCount_)
+			{
+				groundBridgePortal_[portalIdx] = static_cast<int8_t>(i);
+				groundNearBridge_[portalIdx] = 1;
+			}
+		}
+
+		for (int32_t ly = 0; ly < b.height; ++ly)
+		{
+			for (int32_t lx = 0; lx < b.width; ++lx)
+			{
+				if (!b.passable[ly * b.width + lx])
+					continue;
+				const int32_t gx = b.x0 + lx;
+				const int32_t gy = b.y0 + ly;
+				if (inBounds(gx, gy))
+					groundBridgeIndex_[cellIndex(gx, gy)] = static_cast<int8_t>(i);
+			}
+		}
+	}
+}
+
+void FlowFieldEngine::initFromMap(
+	PathfindCell **map,
+	PathfindLayer layers[],
+	const IRegion2D &extent,
+	const UnsignedByte *clearance
+)
+{
+	reset();
+	width_ = extent.hi.x + 1;
+	height_ = extent.hi.y + 1;
+	if (width_ <= 0 || height_ <= 0 || !map)
+		return;
+
+	groundCellCount_ = width_ * height_;
+	clustersX_ = (width_ + kClusterSize - 1) / kClusterSize;
+	clustersY_ = (height_ + kClusterSize - 1) / kClusterSize;
+	totalClusters_ = clustersX_ * clustersY_;
+
+	for (uint8_t c = 0; c < FLOW_LOCO_CLASS_COUNT; ++c)
+	{
+		cost_[c].assign(groundCellCount_, kBlockedCost);
+		clearance_[c].assign(groundCellCount_, 0);
+	}
+	congestion_.assign(groundCellCount_, 0);
+	activeCongestionCells_.clear();
+	congestionDirty_ = FALSE;
+	congestionDirtyBounds_ = { 0, 0, -1, -1 };
+
+	FlowGridRect fullRect{ 0, 0, width_ - 1, height_ - 1 };
+	syncCellsFromMap(map, fullRect, clearance);
+
+	if (layers)
+	{
+		for (Int l = LAYER_GROUND + 1; l < LAYER_WALL; ++l)
+		{
+			PathfindLayer &pl = layers[l];
+			if (pl.isUnused() || !pl.hasCells())
+				continue;
+
+			BridgeData b;
+			b.layer = static_cast<PathfindLayerEnum>(l);
+			b.x0 = pl.getOriginX();
+			b.y0 = pl.getOriginY();
+			b.width = pl.getWidth();
+			b.height = pl.getHeight();
+			b.destroyed = pl.isDestroyed();
+			pl.getStartCellIndex(&b.startCell);
+			pl.getEndCellIndex(&b.endCell);
+			if (b.width <= 0 || b.height <= 0)
+				continue;
+
+			b.passable.assign(b.width * b.height, 0);
+			for (int32_t ly = 0; ly < b.height; ++ly)
+			{
+				for (int32_t lx = 0; lx < b.width; ++lx)
+				{
+					const int32_t gx = b.x0 + lx;
+					const int32_t gy = b.y0 + ly;
+					PathfindCell *bc = pl.getCell(gx, gy);
+					if (bc && bc->getType() == PathfindCell::CELL_CLEAR)
+						b.passable[ly * b.width + lx] = 1;
+				}
+			}
+
+			const int32_t pMinX = std::max<int32_t>(0, b.x0 - kBridgeApproachMargin);
+			const int32_t pMaxX = std::min<int32_t>(width_ - 1, b.x0 + b.width + kBridgeApproachMargin);
+			const int32_t pMinY = std::max<int32_t>(0, b.y0 - kBridgeApproachMargin);
+			const int32_t pMaxY = std::min<int32_t>(height_ - 1, b.y0 + b.height + kBridgeApproachMargin);
+			for (int32_t gy = pMinY; gy <= pMaxY; ++gy)
+			{
+				for (int32_t gx = pMinX; gx <= pMaxX; ++gx)
+				{
+					if (map[gx][gy].getConnectLayer() == b.layer)
+						b.groundPortals.push_back(cellIndex(gx, gy));
+				}
+			}
+
+			if (b.groundPortals.empty())
+			{
+				if (inBounds(b.startCell.x, b.startCell.y))
+					b.groundPortals.push_back(cellIndex(b.startCell.x, b.startCell.y));
+				if (inBounds(b.endCell.x, b.endCell.y))
+					b.groundPortals.push_back(cellIndex(b.endCell.x, b.endCell.y));
+			}
+
+			bridges_.push_back(std::move(b));
+		}
+	}
+
+	rebuildBridgeLookup();
+
+	const int32_t hBorderCount = clustersX_ * std::max<int32_t>(0, clustersY_ - 1);
+	const int32_t vBorderCount = std::max<int32_t>(0, clustersX_ - 1) * clustersY_;
+	for (uint8_t c = 0; c < FLOW_LOCO_CLASS_COUNT; ++c)
+	{
+		hpaLayers_[c].clusterDirty.assign(totalClusters_, 0);
+		hpaLayers_[c].hBorders.resize(hBorderCount);
+		hpaLayers_[c].vBorders.resize(vBorderCount);
+		hpaLayers_[c].nodes.reserve(totalClusters_ * 6);
+	}
+
+	scratchAllowedClusters_.assign(totalClusters_, 0);
+	buildFullHpaGraph();
+	ready_ = TRUE;
+	++topologyEpoch_;
+	s_activeDebugFlowEngine = this;
+}
+
+void FlowFieldEngine::initBlankForTest(int32_t width, int32_t height)
+{
+	reset();
+	width_ = width;
+	height_ = height;
+	groundCellCount_ = width_ * height_;
+	clustersX_ = (width_ + kClusterSize - 1) / kClusterSize;
+	clustersY_ = (height_ + kClusterSize - 1) / kClusterSize;
+	totalClusters_ = clustersX_ * clustersY_;
+
+	for (uint8_t c = 0; c < FLOW_LOCO_CLASS_COUNT; ++c)
+	{
+		cost_[c].assign(groundCellCount_, kNormalCost);
+		clearance_[c].assign(groundCellCount_, 8);
+	}
+	congestion_.assign(groundCellCount_, 0);
+	activeCongestionCells_.clear();
+	congestionDirty_ = FALSE;
+	congestionDirtyBounds_ = { 0, 0, -1, -1 };
+}
+
+void FlowFieldEngine::setTestCellCost(uint8_t locoClass, int32_t x, int32_t y, uint8_t cost, uint8_t clearance)
+{
+	if (locoClass >= FLOW_LOCO_CLASS_COUNT || !inBounds(x, y))
+		return;
+	const int32_t idx = cellIndex(x, y);
+	cost_[locoClass][idx] = cost;
+	clearance_[locoClass][idx] = clearance;
+}
+
+void FlowFieldEngine::addTestBridge(const FlowBridgeDesc &desc)
+{
+	BridgeData b;
+	b.layer = desc.layer;
+	b.x0 = desc.x0;
+	b.y0 = desc.y0;
+	b.width = desc.width;
+	b.height = desc.height;
+	b.destroyed = desc.destroyed;
+	b.startCell = desc.startCell;
+	b.endCell = desc.endCell;
+	b.passable = desc.passable;
+	if (inBounds(b.startCell.x, b.startCell.y))
+		b.groundPortals.push_back(cellIndex(b.startCell.x, b.startCell.y));
+	if (inBounds(b.endCell.x, b.endCell.y))
+		b.groundPortals.push_back(cellIndex(b.endCell.x, b.endCell.y));
+	bridges_.push_back(std::move(b));
+}
+
+void FlowFieldEngine::finalizeTestMap()
+{
+	rebuildBridgeLookup();
+
+	const int32_t hBorderCount = clustersX_ * std::max<int32_t>(0, clustersY_ - 1);
+	const int32_t vBorderCount = std::max<int32_t>(0, clustersX_ - 1) * clustersY_;
+	for (uint8_t c = 0; c < FLOW_LOCO_CLASS_COUNT; ++c)
+	{
+		hpaLayers_[c].clusterDirty.assign(totalClusters_, 0);
+		hpaLayers_[c].hBorders.resize(hBorderCount);
+		hpaLayers_[c].vBorders.resize(vBorderCount);
+		hpaLayers_[c].nodes.reserve(totalClusters_ * 6);
+	}
+
+	scratchAllowedClusters_.assign(totalClusters_, 0);
+	buildFullHpaGraph();
+	ready_ = TRUE;
+	++topologyEpoch_;
+	s_activeDebugFlowEngine = this;
+}
+
+void FlowFieldEngine::onDirtyRegion(
+	PathfindCell **map,
+	PathfindLayer layers[],
+	const IRegion2D &dirtyBounds,
+	const UnsignedByte *clearance
+)
+{
+	(void)layers;
+	if (!ready_ || !map)
+		return;
+
+	FlowGridRect dirty = clampRect({ dirtyBounds.lo.x - 1, dirtyBounds.lo.y - 1, dirtyBounds.hi.x + 1, dirtyBounds.hi.y + 1 });
+	if (dirty.minX > dirty.maxX || dirty.minY > dirty.maxY)
+		return;
+
+	syncCellsFromMap(map, dirty, clearance);
+	updateHpaInDirtyRect(dirty);
+	++topologyEpoch_;
+	invalidateIntersectingFields(dirty);
+}
+
+void FlowFieldEngine::onTestDirtyRegion(const FlowGridRect &dirtyBounds)
+{
+	if (!ready_)
+		return;
+
+	FlowGridRect dirty = clampRect(dirtyBounds);
+	if (dirty.minX > dirty.maxX || dirty.minY > dirty.maxY)
+		return;
+
+	updateHpaInDirtyRect(dirty);
+	++topologyEpoch_;
+	invalidateIntersectingFields(dirty);
+}
+
+void FlowFieldEngine::noteCongestion(const Coord3D &worldPos)
+{
+	if (!ready_ || congestion_.empty())
+		return;
+
+	const int32_t cx = REAL_TO_INT_FLOOR(worldPos.x / PATHFIND_CELL_SIZE_F);
+	const int32_t cy = REAL_TO_INT_FLOOR(worldPos.y / PATHFIND_CELL_SIZE_F);
+	if (!inBounds(cx, cy))
+		return;
+
+	static constexpr uint8_t kMaxDensity = 96;
+	static constexpr uint8_t kCenterDensity = 24;
+	static constexpr uint8_t kRing1Ortho = 18;
+	static constexpr uint8_t kRing1Diag = 14;
+	static constexpr uint8_t kRing2Ortho = 8;
+	static constexpr uint8_t kRing2Knight = 5;
+
+	auto bumpCell = [&](int32_t x, int32_t y, uint8_t amount)
+	{
+		if (!inBounds(x, y))
+			return;
+		const int32_t idx = cellIndex(x, y);
+		const uint8_t prev = congestion_[idx];
+		const uint8_t next = (prev + amount > kMaxDensity) ? kMaxDensity : static_cast<uint8_t>(prev + amount);
+		if (next != prev)
+		{
+			if (prev == 0)
+				activeCongestionCells_.push_back(idx);
+			congestion_[idx] = next;
+			if (!congestionDirty_)
+			{
+				congestionDirtyBounds_ = { x, y, x, y };
+				congestionDirty_ = TRUE;
+			}
+			else
+			{
+				if (x < congestionDirtyBounds_.minX) congestionDirtyBounds_.minX = x;
+				if (y < congestionDirtyBounds_.minY) congestionDirtyBounds_.minY = y;
+				if (x > congestionDirtyBounds_.maxX) congestionDirtyBounds_.maxX = x;
+				if (y > congestionDirtyBounds_.maxY) congestionDirtyBounds_.maxY = y;
+			}
+		}
+	};
+
+	for (int32_t dy = -2; dy <= 2; ++dy)
+	{
+		for (int32_t dx = -2; dx <= 2; ++dx)
+		{
+			const int32_t dSq = dx * dx + dy * dy;
+			if (dSq > 5)
+				continue;
+			uint8_t amount = kRing2Knight;
+			if (dSq == 0) amount = kCenterDensity;
+			else if (dSq == 1) amount = kRing1Ortho;
+			else if (dSq == 2) amount = kRing1Diag;
+			else if (dSq == 4) amount = kRing2Ortho;
+			bumpCell(cx + dx, cy + dy, amount);
+		}
+	}
+}
+
+void FlowFieldEngine::updateCongestion(UnsignedInt currentFrame)
+{
+	if (!ready_ || congestion_.empty())
+		return;
+
+	static constexpr UnsignedInt kDensityPeriod = 10u;
+	const UnsignedInt phase = currentFrame % kDensityPeriod;
+
+	if (phase == (kDensityPeriod - 1u))
+	{
+		if (!activeCongestionCells_.empty())
+		{
+			for (int32_t idx : activeCongestionCells_)
+			{
+				const int32_t x = idx % width_;
+				const int32_t y = idx / width_;
+				congestion_[idx] = 0;
+				if (!congestionDirty_)
+				{
+					congestionDirtyBounds_ = { x, y, x, y };
+					congestionDirty_ = TRUE;
+				}
+				else
+				{
+					if (x < congestionDirtyBounds_.minX) congestionDirtyBounds_.minX = x;
+					if (y < congestionDirtyBounds_.minY) congestionDirtyBounds_.minY = y;
+					if (x > congestionDirtyBounds_.maxX) congestionDirtyBounds_.maxX = x;
+					if (y > congestionDirtyBounds_.maxY) congestionDirtyBounds_.maxY = y;
+				}
+			}
+			activeCongestionCells_.clear();
+		}
+		return;
+	}
+
+	if (phase == 1u && congestionDirty_)
+	{
+		lastCongestionRefreshFrame_ = currentFrame;
+		congestionDirty_ = FALSE;
+		++topologyEpoch_;
+		invalidateIntersectingFields(congestionDirtyBounds_);
+		congestionDirtyBounds_ = { 0, 0, -1, -1 };
+	}
+}
+
+void FlowFieldEngine::onBridgeStateChanged(PathfindLayerEnum layer, Bool repaired, PathfindLayer layers[])
+{
+	if (!ready_)
+		return;
+
+	const int32_t slot = findBridgeSlot(layer);
+	if (slot < 0)
+		return;
+
+	BridgeData &b = bridges_[slot];
+	b.destroyed = !repaired;
+	if (layers && !layers[layer].isUnused() && layers[layer].hasCells())
+	{
+		for (int32_t ly = 0; ly < b.height; ++ly)
+		{
+			for (int32_t lx = 0; lx < b.width; ++lx)
+			{
+				PathfindCell *bc = layers[layer].getCell(b.x0 + lx, b.y0 + ly);
+				b.passable[ly * b.width + lx] = (repaired && bc && bc->getType() == PathfindCell::CELL_CLEAR) ? 1 : 0;
+			}
+		}
+	}
+
+	++topologyEpoch_;
+	FlowGridRect dirty = clampRect({
+		b.x0 - kBridgeApproachMargin,
+		b.y0 - kBridgeApproachMargin,
+		b.x0 + b.width + kBridgeApproachMargin,
+		b.y0 + b.height + kBridgeApproachMargin
+	});
+	invalidateIntersectingFields(dirty);
+}
+
+int32_t FlowFieldEngine::allocateHpaNode(HpaLayer &layer, int32_t x, int32_t y, uint16_t clusterId, uint8_t clr)
+{
+	int32_t id = -1;
+	if (!layer.freeNodeIds.empty())
+	{
+		id = layer.freeNodeIds.back();
+		layer.freeNodeIds.pop_back();
+	}
+	else
+	{
+		id = static_cast<int32_t>(layer.nodes.size());
+		layer.nodes.emplace_back();
+	}
+	AbstractNode &n = layer.nodes[id];
+	n.x = x;
+	n.y = y;
+	n.clusterId = clusterId;
+	n.clearance = clr;
+	n.active = 1;
+	n.edges.clear();
+	return id;
+}
+
+void FlowFieldEngine::releaseHpaNode(HpaLayer &layer, int32_t nodeId)
+{
+	if (nodeId < 0 || nodeId >= static_cast<int32_t>(layer.nodes.size()))
+		return;
+	AbstractNode &n = layer.nodes[nodeId];
+	if (!n.active)
+		return;
+	n.active = 0;
+	n.edges.clear();
+	layer.freeNodeIds.push_back(nodeId);
+}
+
+void FlowFieldEngine::buildFullHpaGraph()
+{
+	FlowGridRect full{ 0, 0, width_ - 1, height_ - 1 };
+	updateHpaInDirtyRect(full);
+}
+
+void FlowFieldEngine::updateHpaInDirtyRect(const FlowGridRect &dirty)
+{
+	if (dirty.minX > dirty.maxX || dirty.minY > dirty.maxY)
+		return;
+
+	const int32_t minCx = std::max<int32_t>(0, dirty.minX / kClusterSize);
+	const int32_t maxCx = std::min<int32_t>(clustersX_ - 1, dirty.maxX / kClusterSize);
+	const int32_t minCy = std::max<int32_t>(0, dirty.minY / kClusterSize);
+	const int32_t maxCy = std::min<int32_t>(clustersY_ - 1, dirty.maxY / kClusterSize);
+
+	for (uint8_t loco = 0; loco < FLOW_LOCO_CLASS_COUNT; ++loco)
+		updateHpaLayerInRegion(loco, minCx, minCy, maxCx, maxCy);
+}
+
+void FlowFieldEngine::updateHpaLayerInRegion(uint8_t loco, int32_t minCx, int32_t minCy, int32_t maxCx, int32_t maxCy)
+{
+	HpaLayer &layer = hpaLayers_[loco];
+
+	for (int32_t cy = minCy; cy <= maxCy; ++cy)
+	{
+		for (int32_t cx = minCx; cx <= maxCx; ++cx)
+		{
+			layer.clusterDirty[clusterIndex(cx, cy)] = 1;
+			if (cy > 0)
+				layer.hBorders[hBorderIndex(cx, cy - 1)].dirty = 1;
+			if (cy < clustersY_ - 1)
+				layer.hBorders[hBorderIndex(cx, cy)].dirty = 1;
+			if (cx > 0)
+				layer.vBorders[vBorderIndex(cx - 1, cy)].dirty = 1;
+			if (cx < clustersX_ - 1)
+				layer.vBorders[vBorderIndex(cx, cy)].dirty = 1;
+		}
+	}
+
+	const int32_t hMinCy = std::max<int32_t>(0, minCy - 1);
+	const int32_t hMaxCy = std::min<int32_t>(clustersY_ - 2, maxCy);
+	for (int32_t cy = hMinCy; cy <= hMaxCy; ++cy)
+	{
+		for (int32_t cx = minCx; cx <= maxCx; ++cx)
+		{
+			Border &b = layer.hBorders[hBorderIndex(cx, cy)];
+			if (!b.dirty)
+				continue;
+			b.dirty = 0;
+			rebuildBorderPortals(layer, loco, cx, cy, TRUE);
+			layer.clusterDirty[clusterIndex(cx, cy)] = 1;
+			layer.clusterDirty[clusterIndex(cx, cy + 1)] = 1;
+		}
+	}
+
+	const int32_t vMinCx = std::max<int32_t>(0, minCx - 1);
+	const int32_t vMaxCx = std::min<int32_t>(clustersX_ - 2, maxCx);
+	for (int32_t cy = minCy; cy <= maxCy; ++cy)
+	{
+		for (int32_t cx = vMinCx; cx <= vMaxCx; ++cx)
+		{
+			Border &b = layer.vBorders[vBorderIndex(cx, cy)];
+			if (!b.dirty)
+				continue;
+			b.dirty = 0;
+			rebuildBorderPortals(layer, loco, cx, cy, FALSE);
+			layer.clusterDirty[clusterIndex(cx, cy)] = 1;
+			layer.clusterDirty[clusterIndex(cx + 1, cy)] = 1;
+		}
+	}
+
+	const int32_t extMinCx = std::max<int32_t>(0, minCx - 1);
+	const int32_t extMaxCx = std::min<int32_t>(clustersX_ - 1, maxCx + 1);
+	const int32_t extMinCy = std::max<int32_t>(0, minCy - 1);
+	const int32_t extMaxCy = std::min<int32_t>(clustersY_ - 1, maxCy + 1);
+	for (int32_t cy = extMinCy; cy <= extMaxCy; ++cy)
+	{
+		for (int32_t cx = extMinCx; cx <= extMaxCx; ++cx)
+		{
+			const int32_t cIdx = clusterIndex(cx, cy);
+			if (!layer.clusterDirty[cIdx])
+				continue;
+			layer.clusterDirty[cIdx] = 0;
+			rebuildIntraClusterEdges(layer, loco, cx, cy);
+		}
+	}
+}
+
+void FlowFieldEngine::rebuildBorderPortals(HpaLayer &layer, uint8_t loco, int32_t cx, int32_t cy, Bool horizontal)
+{
+	Border &border = horizontal
+		? layer.hBorders[hBorderIndex(cx, cy)]
+		: layer.vBorders[vBorderIndex(cx, cy)];
+
+	for (const PortalSpan &oldP : border.portals)
+	{
+		releaseHpaNode(layer, oldP.nodeA);
+		releaseHpaNode(layer, oldP.nodeB);
+	}
+	border.portals.clear();
+
+	const uint8_t reqClr = requiredClearance(loco);
+	const int32_t startCoord = horizontal ? (cx * kClusterSize) : (cy * kClusterSize);
+	const int32_t endCoord = std::min<int32_t>(horizontal ? width_ : height_, startCoord + kClusterSize);
+	const int32_t fixedA = horizontal ? ((cy + 1) * kClusterSize - 1) : ((cx + 1) * kClusterSize - 1);
+	const int32_t fixedB = fixedA + 1;
+
+	auto isBridgeable = [&](int32_t t) -> Bool
+	{
+		const int32_t ax = horizontal ? t : fixedA;
+		const int32_t ay = horizontal ? fixedA : t;
+		const int32_t bx = horizontal ? t : fixedB;
+		const int32_t by = horizontal ? fixedB : t;
+		if (!isGroundPassable(loco, ax, ay) || !isGroundPassable(loco, bx, by))
+			return FALSE;
+		const uint8_t cA = clearance_[loco][cellIndex(ax, ay)];
+		const uint8_t cB = clearance_[loco][cellIndex(bx, by)];
+		return (std::min(cA, cB) >= reqClr) ? TRUE : FALSE;
+	};
+
+	int32_t runStart = -1;
+	for (int32_t t = startCoord; t <= endCoord; ++t)
+	{
+		const Bool passable = (t < endCoord) && isBridgeable(t);
+		if (passable)
+		{
+			if (runStart < 0)
+				runStart = t;
+		}
+		else if (runStart >= 0)
+		{
+			emitPortalsForSpan(layer, cx, cy, horizontal, fixedA, fixedB, runStart, t - 1, loco);
+			runStart = -1;
+		}
+	}
+}
+
+void FlowFieldEngine::emitPortalsForSpan(
+	HpaLayer &layer,
+	int32_t cx,
+	int32_t cy,
+	Bool horizontal,
+	int32_t fixedA,
+	int32_t fixedB,
+	int32_t spanStart,
+	int32_t spanEnd,
+	uint8_t loco
+)
+{
+	const uint16_t clusterA = static_cast<uint16_t>(clusterIndex(cx, cy));
+	const uint16_t clusterB = static_cast<uint16_t>(
+		horizontal ? clusterIndex(cx, cy + 1) : clusterIndex(cx + 1, cy)
+	);
+
+	for (int32_t segStart = spanStart; segStart <= spanEnd; segStart += kMaxPortalSpan)
+	{
+		const int32_t segEnd = std::min<int32_t>(spanEnd, segStart + kMaxPortalSpan - 1);
+		const int32_t mid = (segStart + segEnd) / 2;
+
+		int32_t bestT = mid;
+		uint8_t bestClr = 0;
+		for (int32_t t = segStart; t <= segEnd; ++t)
+		{
+			const int32_t ax = horizontal ? t : fixedA;
+			const int32_t ay = horizontal ? fixedA : t;
+			const int32_t bx = horizontal ? t : fixedB;
+			const int32_t by = horizontal ? fixedB : t;
+			const uint8_t c = std::min(clearance_[loco][cellIndex(ax, ay)], clearance_[loco][cellIndex(bx, by)]);
+			if (c > bestClr || (c == bestClr && std::abs(t - mid) < std::abs(bestT - mid)))
+			{
+				bestClr = c;
+				bestT = t;
+			}
+		}
+
+		const int32_t ax = horizontal ? bestT : fixedA;
+		const int32_t ay = horizontal ? fixedA : bestT;
+		const int32_t bx = horizontal ? bestT : fixedB;
+		const int32_t by = horizontal ? fixedB : bestT;
+
+		const int32_t nodeA = allocateHpaNode(layer, ax, ay, clusterA, bestClr);
+		const int32_t nodeB = allocateHpaNode(layer, bx, by, clusterB, bestClr);
+
+		layer.nodes[nodeA].edges.push_back({ nodeB, kCardinalCost, bestClr, 1 });
+		layer.nodes[nodeB].edges.push_back({ nodeA, kCardinalCost, bestClr, 1 });
+
+		Border &b = horizontal
+			? layer.hBorders[hBorderIndex(cx, cy)]
+			: layer.vBorders[vBorderIndex(cx, cy)];
+		b.portals.push_back({ nodeA, nodeB, static_cast<uint8_t>(segEnd - segStart + 1) });
+	}
+}
+
+void FlowFieldEngine::rebuildIntraClusterEdges(HpaLayer &layer, uint8_t loco, int32_t cx, int32_t cy)
+{
+	std::array<int32_t, kMaxClusterNodes> clusterNodes;
+	int32_t nodeCount = 0;
+
+	auto collectNode = [&](int32_t nodeId)
+	{
+		if (nodeId >= 0 && layer.nodes[nodeId].active && nodeCount < kMaxClusterNodes)
+			clusterNodes[nodeCount++] = nodeId;
+	};
+
+	if (cy > 0)
+	{
+		for (const auto &p : layer.hBorders[hBorderIndex(cx, cy - 1)].portals)
+			collectNode(p.nodeB);
+	}
+	if (cy < clustersY_ - 1)
+	{
+		for (const auto &p : layer.hBorders[hBorderIndex(cx, cy)].portals)
+			collectNode(p.nodeA);
+	}
+	if (cx > 0)
+	{
+		for (const auto &p : layer.vBorders[vBorderIndex(cx - 1, cy)].portals)
+			collectNode(p.nodeB);
+	}
+	if (cx < clustersX_ - 1)
+	{
+		for (const auto &p : layer.vBorders[vBorderIndex(cx, cy)].portals)
+			collectNode(p.nodeA);
+	}
+
+	for (int32_t i = 0; i < nodeCount; ++i)
+	{
+		auto &edges = layer.nodes[clusterNodes[i]].edges;
+		edges.erase(
+			std::remove_if(
+				edges.begin(),
+				edges.end(),
+				[&](const AbstractEdge &e)
+				{
+					return !e.isInterCluster || e.targetNode < 0 || !layer.nodes[e.targetNode].active;
+				}
+			),
+			edges.end()
+		);
+	}
+
+	if (nodeCount < 2)
+		return;
+
+	const int32_t x0 = cx * kClusterSize;
+	const int32_t y0 = cy * kClusterSize;
+	const int32_t x1 = std::min<int32_t>(width_ - 1, x0 + kClusterSize - 1);
+	const int32_t y1 = std::min<int32_t>(height_ - 1, y0 + kClusterSize - 1);
+
+	std::array<uint16_t, kClusterCellCount> dist;
+	std::array<uint8_t,  kClusterCellCount> minClr;
+	std::array<uint8_t,  kClusterCellCount> closed;
+	std::array<int32_t,  kClusterCellCount> targetSlot;
+	std::array<uint8_t,  kClusterCellCount> heap;
+	std::array<int16_t,  kClusterCellCount> heapPos;
+
+	for (int32_t srcIdx = 0; srcIdx < nodeCount - 1; ++srcIdx)
+	{
+		dist.fill(kUnreachableCost);
+		minClr.fill(0);
+		closed.fill(0);
+		targetSlot.fill(-1);
+		heapPos.fill(-1);
+
+		int32_t remainingTargets = 0;
+		for (int32_t dstIdx = srcIdx + 1; dstIdx < nodeCount; ++dstIdx)
+		{
+			const AbstractNode &dstNode = layer.nodes[clusterNodes[dstIdx]];
+			const int32_t lIdx = (dstNode.y - y0) * kClusterSize + (dstNode.x - x0);
+			if (targetSlot[lIdx] == -1)
+			{
+				targetSlot[lIdx] = dstIdx;
+				++remainingTargets;
+			}
+		}
+
+		const AbstractNode &srcNode = layer.nodes[clusterNodes[srcIdx]];
+		const uint8_t startLocal = static_cast<uint8_t>((srcNode.y - y0) * kClusterSize + (srcNode.x - x0));
+		dist[startLocal] = 0;
+		minClr[startLocal] = srcNode.clearance;
+
+		int32_t heapSize = 0;
+		auto lessCell = [&](uint8_t a, uint8_t b) -> Bool
+		{
+			if (dist[a] != dist[b])
+				return dist[a] < dist[b];
+			return a < b;
+		};
+
+		auto siftUp = [&](int32_t pos)
+		{
+			const uint8_t item = heap[pos];
+			while (pos > 0)
+			{
+				const int32_t parent = (pos - 1) >> 1;
+				if (!lessCell(item, heap[parent]))
+					break;
+				heap[pos] = heap[parent];
+				heapPos[heap[pos]] = static_cast<int16_t>(pos);
+				pos = parent;
+			}
+			heap[pos] = item;
+			heapPos[item] = static_cast<int16_t>(pos);
+		};
+
+		auto pushOrDecrease = [&](uint8_t cell)
+		{
+			if (heapPos[cell] >= 0)
+			{
+				siftUp(heapPos[cell]);
+			}
+			else
+			{
+				const int32_t pos = heapSize++;
+				heap[pos] = cell;
+				heapPos[cell] = static_cast<int16_t>(pos);
+				siftUp(pos);
+			}
+		};
+
+		auto popHeap = [&]() -> uint8_t
+		{
+			const uint8_t top = heap[0];
+			heapPos[top] = -1;
+			const uint8_t last = heap[--heapSize];
+			if (heapSize > 0)
+			{
+				int32_t pos = 0;
+				while (true)
+				{
+					const int32_t left = (pos << 1) + 1;
+					if (left >= heapSize)
+						break;
+					const int32_t right = left + 1;
+					int32_t smallest = left;
+					if (right < heapSize && lessCell(heap[right], heap[left]))
+						smallest = right;
+					if (!lessCell(heap[smallest], last))
+						break;
+					heap[pos] = heap[smallest];
+					heapPos[heap[pos]] = static_cast<int16_t>(pos);
+					pos = smallest;
+				}
+				heap[pos] = last;
+				heapPos[last] = static_cast<int16_t>(pos);
+			}
+			return top;
+		};
+
+		pushOrDecrease(startLocal);
+
+		while (heapSize > 0 && remainingTargets > 0)
+		{
+			const uint8_t currLocal = popHeap();
+			if (closed[currLocal])
+				continue;
+			closed[currLocal] = 1;
+
+			if (targetSlot[currLocal] != -1)
+			{
+				const int32_t dstNodeId = clusterNodes[targetSlot[currLocal]];
+				const int32_t srcNodeId = clusterNodes[srcIdx];
+				layer.nodes[srcNodeId].edges.push_back({ dstNodeId, dist[currLocal], minClr[currLocal], 0 });
+				layer.nodes[dstNodeId].edges.push_back({ srcNodeId, dist[currLocal], minClr[currLocal], 0 });
+				--remainingTargets;
+				if (remainingTargets == 0)
+					break;
+			}
+
+			const int32_t lx = currLocal % kClusterSize;
+			const int32_t ly = currLocal / kClusterSize;
+			const int32_t gx = x0 + lx;
+			const int32_t gy = y0 + ly;
+
+			for (int32_t dir = 0; dir < kDirCount; ++dir)
+			{
+				const int32_t nx = gx + kDx[dir];
+				const int32_t ny = gy + kDy[dir];
+				if (nx < x0 || nx > x1 || ny < y0 || ny > y1)
+					continue;
+
+				const Bool isDiag = (dir >= kCardinalCount);
+				if (isDiag)
+				{
+					if (!isGroundPassable(loco, gx + kDx[dir], gy) || !isGroundPassable(loco, gx, gy + kDy[dir]))
+						continue;
+				}
+
+				const uint16_t stepCost = computeStepCost(loco, nx, ny, isDiag);
+				if (stepCost == kUnreachableCost)
+					continue;
+
+				const uint8_t nLocal = static_cast<uint8_t>((ny - y0) * kClusterSize + (nx - x0));
+				if (closed[nLocal])
+					continue;
+
+				const uint32_t candDist = static_cast<uint32_t>(dist[currLocal]) + static_cast<uint32_t>(stepCost);
+				const uint16_t clampedDist = (candDist > kMaxValidCost) ? kMaxValidCost : static_cast<uint16_t>(candDist);
+				if (clampedDist < dist[nLocal])
+				{
+					dist[nLocal] = clampedDist;
+					minClr[nLocal] = std::min(minClr[currLocal], clearance_[loco][cellIndex(nx, ny)]);
+					pushOrDecrease(nLocal);
+				}
+			}
+		}
+	}
+}
+
+Bool FlowFieldEngine::findClusterCorridor(
+	uint8_t loco,
+	int32_t startCx,
+	int32_t startCy,
+	int32_t goalCx,
+	int32_t goalCy,
+	std::vector<uint8_t> &outAllowedClusters
+)
+{
+	outAllowedClusters.assign(totalClusters_, 0);
+
+	auto markPaddedCluster = [&](int32_t cx, int32_t cy)
+	{
+		for (int32_t dy = -2; dy <= 2; ++dy)
+		{
+			const int32_t ny = cy + dy;
+			if (ny < 0 || ny >= clustersY_)
+				continue;
+			for (int32_t dx = -2; dx <= 2; ++dx)
+			{
+				const int32_t nx = cx + dx;
+				if (nx < 0 || nx >= clustersX_)
+					continue;
+				outAllowedClusters[clusterIndex(nx, ny)] = 1;
+			}
+		}
+	};
+
+	if (std::abs(startCx - goalCx) <= kShortRangeClusterDist && std::abs(startCy - goalCy) <= kShortRangeClusterDist)
+	{
+		const int32_t loX = std::max<int32_t>(0, std::min(startCx, goalCx) - 2);
+		const int32_t hiX = std::min<int32_t>(clustersX_ - 1, std::max(startCx, goalCx) + 2);
+		const int32_t loY = std::max<int32_t>(0, std::min(startCy, goalCy) - 2);
+		const int32_t hiY = std::min<int32_t>(clustersY_ - 1, std::max(startCy, goalCy) + 2);
+		for (int32_t cy = loY; cy <= hiY; ++cy)
+		{
+			for (int32_t cx = loX; cx <= hiX; ++cx)
+				outAllowedClusters[clusterIndex(cx, cy)] = 1;
+		}
+		return TRUE;
+	}
+
+	const HpaLayer &layer = hpaLayers_[loco];
+	const int32_t nodeCount = static_cast<int32_t>(layer.nodes.size());
+	if (nodeCount == 0)
+		return FALSE;
+
+	if (static_cast<int32_t>(scratchAstarG_.size()) < nodeCount)
+	{
+		scratchAstarG_.resize(nodeCount, 0);
+		scratchAstarStamp_.resize(nodeCount, 0);
+		scratchAstarParent_.resize(nodeCount, -1);
+	}
+	++astarStamp_;
+	if (astarStamp_ == 0)
+	{
+		scratchAstarStamp_.assign(scratchAstarStamp_.size(), 0);
+		astarStamp_ = 1;
+	}
+
+	const uint16_t startClusterId = static_cast<uint16_t>(clusterIndex(startCx, startCy));
+	const uint16_t goalClusterId = static_cast<uint16_t>(clusterIndex(goalCx, goalCy));
+	const int32_t goalCenterX = goalCx * kClusterSize + kClusterSize / 2;
+	const int32_t goalCenterY = goalCy * kClusterSize + kClusterSize / 2;
+
+	struct OpenItem
+	{
+		uint32_t f;
+		int32_t  nodeId;
+	};
+	std::vector<OpenItem> open;
+	open.reserve(128);
+
+	auto cmpOpen = [](const OpenItem &a, const OpenItem &b) -> Bool
+	{
+		if (a.f != b.f)
+			return a.f > b.f;
+		return a.nodeId > b.nodeId;
+	};
+
+	for (int32_t i = 0; i < nodeCount; ++i)
+	{
+		const AbstractNode &n = layer.nodes[i];
+		if (!n.active || n.clusterId != startClusterId)
+			continue;
+		scratchAstarStamp_[i] = astarStamp_;
+		scratchAstarG_[i] = 0;
+		scratchAstarParent_[i] = -1;
+		const uint32_t h = static_cast<uint32_t>(octileHeuristic(n.x, n.y, goalCenterX, goalCenterY));
+		open.push_back({ h, i });
+		std::push_heap(open.begin(), open.end(), cmpOpen);
+	}
+
+	int32_t reachedGoalNode = -1;
+	while (!open.empty())
+	{
+		std::pop_heap(open.begin(), open.end(), cmpOpen);
+		const OpenItem curr = open.back();
+		open.pop_back();
+
+		const AbstractNode &currNode = layer.nodes[curr.nodeId];
+		if (currNode.clusterId == goalClusterId)
+		{
+			reachedGoalNode = curr.nodeId;
+			break;
+		}
+
+		const uint32_t currG = scratchAstarG_[curr.nodeId];
+		for (const AbstractEdge &e : currNode.edges)
+		{
+			if (e.targetNode < 0 || !layer.nodes[e.targetNode].active)
+				continue;
+			const uint32_t nextG = currG + static_cast<uint32_t>(e.cost);
+			if (scratchAstarStamp_[e.targetNode] != astarStamp_ || nextG < scratchAstarG_[e.targetNode])
+			{
+				scratchAstarStamp_[e.targetNode] = astarStamp_;
+				scratchAstarG_[e.targetNode] = nextG;
+				scratchAstarParent_[e.targetNode] = curr.nodeId;
+				const AbstractNode &tn = layer.nodes[e.targetNode];
+				const uint32_t f = nextG + static_cast<uint32_t>(octileHeuristic(tn.x, tn.y, goalCenterX, goalCenterY));
+				open.push_back({ f, e.targetNode });
+				std::push_heap(open.begin(), open.end(), cmpOpen);
+			}
+		}
+
+		for (const BridgeData &b : bridges_)
+		{
+			if (b.destroyed)
+				continue;
+			const int32_t bStartCx = b.startCell.x / kClusterSize;
+			const int32_t bStartCy = b.startCell.y / kClusterSize;
+			const int32_t bEndCx = b.endCell.x / kClusterSize;
+			const int32_t bEndCy = b.endCell.y / kClusterSize;
+			const uint16_t cA = static_cast<uint16_t>(clusterIndex(bStartCx, bStartCy));
+			const uint16_t cB = static_cast<uint16_t>(clusterIndex(bEndCx, bEndCy));
+			if (currNode.clusterId != cA && currNode.clusterId != cB)
+				continue;
+
+			const uint16_t destCluster = (currNode.clusterId == cA) ? cB : cA;
+			const uint32_t bridgeCost = static_cast<uint32_t>(
+				octileHeuristic(b.startCell.x, b.startCell.y, b.endCell.x, b.endCell.y)
+			) + kCardinalCost;
+			for (int32_t i = 0; i < nodeCount; ++i)
+			{
+				const AbstractNode &tn = layer.nodes[i];
+				if (!tn.active || tn.clusterId != destCluster)
+					continue;
+				const uint32_t nextG = currG + bridgeCost;
+				if (scratchAstarStamp_[i] != astarStamp_ || nextG < scratchAstarG_[i])
+				{
+					scratchAstarStamp_[i] = astarStamp_;
+					scratchAstarG_[i] = nextG;
+					scratchAstarParent_[i] = curr.nodeId;
+					const uint32_t f = nextG + static_cast<uint32_t>(octileHeuristic(tn.x, tn.y, goalCenterX, goalCenterY));
+					open.push_back({ f, i });
+					std::push_heap(open.begin(), open.end(), cmpOpen);
+				}
+			}
+		}
+	}
+
+	if (reachedGoalNode < 0)
+		return FALSE;
+
+	markPaddedCluster(startCx, startCy);
+	markPaddedCluster(goalCx, goalCy);
+	int32_t trace = reachedGoalNode;
+	while (trace >= 0)
+	{
+		const uint16_t cId = layer.nodes[trace].clusterId;
+		markPaddedCluster(cId % clustersX_, cId / clustersX_);
+		trace = scratchAstarParent_[trace];
+	}
+
+	return TRUE;
+}
+
+ICoord2D FlowFieldEngine::quantizeGoalCell(
+	int32_t goalX,
+	int32_t goalY,
+	PathfindLayerEnum goalLayer,
+	FlowLocoClass loco
+) const
+{
+	ICoord2D out;
+	out.x = goalX;
+	out.y = goalY;
+	if (goalLayer != LAYER_GROUND)
+		return out;
+
+	const int32_t ax = std::min<int32_t>(width_ - 1, (goalX & kSnapBlockMask) + kSnapBlockHalf);
+	const int32_t ay = std::min<int32_t>(height_ - 1, (goalY & kSnapBlockMask) + kSnapBlockHalf);
+	if (inBounds(ax, ay) && isGroundPassable(loco, ax, ay) && isGroundLineClear(static_cast<uint8_t>(loco), goalX, goalY, ax, ay))
+	{
+		out.x = ax;
+		out.y = ay;
+	}
+	return out;
+}
+
+void FlowFieldEngine::clearComputedClusters(CachedField &field)
+{
+	if (static_cast<int32_t>(field.integration.size()) != totalNodeCount_)
+	{
+		field.integration.assign(totalNodeCount_, kUnreachableCost);
+		field.direction.assign(totalNodeCount_, kDirGoal);
+		field.clusterComputed.assign(totalClusters_, 0);
+		return;
+	}
+
+	if (field.fullMapComputed)
+	{
+		std::fill(field.integration.begin(), field.integration.end(), kUnreachableCost);
+		std::fill(field.direction.begin(), field.direction.end(), kDirGoal);
+		std::fill(field.clusterComputed.begin(), field.clusterComputed.end(), 0);
+		return;
+	}
+
+	for (int32_t cy = 0; cy < clustersY_; ++cy)
+	{
+		for (int32_t cx = 0; cx < clustersX_; ++cx)
+		{
+			const int32_t cIdx = clusterIndex(cx, cy);
+			if (!field.clusterComputed[cIdx])
+				continue;
+			field.clusterComputed[cIdx] = 0;
+			const int32_t x0 = cx * kClusterSize;
+			const int32_t y0 = cy * kClusterSize;
+			const int32_t x1 = std::min<int32_t>(width_ - 1, x0 + kClusterSize - 1);
+			const int32_t y1 = std::min<int32_t>(height_ - 1, y0 + kClusterSize - 1);
+			for (int32_t y = y0; y <= y1; ++y)
+			{
+				const int32_t rowBase = y * width_ + x0;
+				const int32_t rowLen = x1 - x0 + 1;
+				std::fill_n(&field.integration[rowBase], rowLen, kUnreachableCost);
+				std::fill_n(&field.direction[rowBase], rowLen, kDirGoal);
+			}
+		}
+	}
+
+	if (totalNodeCount_ > groundCellCount_)
+	{
+		const int32_t bridgeNodes = totalNodeCount_ - groundCellCount_;
+		std::fill_n(&field.integration[groundCellCount_], bridgeNodes, kUnreachableCost);
+		std::fill_n(&field.direction[groundCellCount_], bridgeNodes, kDirGoal);
+	}
+}
+
+FlowFieldEngine::CachedField *FlowFieldEngine::findOrAllocateField(
+	int32_t goalX,
+	int32_t goalY,
+	PathfindLayerEnum goalLayer,
+	FlowLocoClass loco,
+	UnsignedInt currentFrame,
+	Bool &outCreated
+)
+{
+	outCreated = FALSE;
+	int32_t freeSlot = -1;
+	int32_t lruSlot = 0;
+	UnsignedInt oldestFrame = 0xFFFFFFFFu;
+
+	for (int32_t i = 0; i < kMaxCachedFields; ++i)
+	{
+		CachedField &cf = cache_[i];
+		if (cf.inUse &&
+			cf.goalX == goalX &&
+			cf.goalY == goalY &&
+			cf.goalLayer == goalLayer &&
+			cf.locoClass == loco &&
+			cf.topologyEpoch == topologyEpoch_)
+		{
+			cf.lastUsedFrame = currentFrame;
+			++cacheHits_;
+			return &cf;
+		}
+		if (!cf.inUse && freeSlot < 0)
+			freeSlot = i;
+		if (cf.inUse && cf.lastUsedFrame < oldestFrame)
+		{
+			oldestFrame = cf.lastUsedFrame;
+			lruSlot = i;
+		}
+	}
+
+	const int32_t slot = (freeSlot >= 0) ? freeSlot : lruSlot;
+	CachedField &cf = cache_[slot];
+	clearComputedClusters(cf);
+	cf.inUse = TRUE;
+	cf.goalX = goalX;
+	cf.goalY = goalY;
+	cf.goalLayer = goalLayer;
+	cf.locoClass = loco;
+	cf.topologyEpoch = topologyEpoch_;
+	cf.lastUsedFrame = currentFrame;
+	cf.activeBounds = { goalX, goalY, goalX, goalY };
+	cf.fullMapComputed = FALSE;
+
+	outCreated = TRUE;
+	++cacheMisses_;
+	return &cf;
+}
+
+void FlowFieldEngine::invalidateIntersectingFields(const FlowGridRect &dirty)
+{
+	for (int32_t i = 0; i < kMaxCachedFields; ++i)
+	{
+		CachedField &cf = cache_[i];
+		if (!cf.inUse)
+			continue;
+
+		const Bool intersects = !(
+			dirty.maxX < cf.activeBounds.minX ||
+			dirty.minX > cf.activeBounds.maxX ||
+			dirty.maxY < cf.activeBounds.minY ||
+			dirty.minY > cf.activeBounds.maxY
+		);
+		if (intersects)
+			cf.inUse = FALSE;
+		else
+			cf.topologyEpoch = topologyEpoch_;
+	}
+}
+
+void FlowFieldEngine::invalidateAllFields()
+{
+	for (int32_t i = 0; i < kMaxCachedFields; ++i)
+		cache_[i].inUse = FALSE;
+}
+
+void FlowFieldEngine::runCorridorDijkstra(
+	CachedField &field,
+	const std::vector<uint8_t> &allowedClusters,
+	Bool initialBuild,
+	Bool unrestrictedFallback
+)
+{
+	const uint8_t loco = static_cast<uint8_t>(field.locoClass);
+	for (auto &b : scratchBuckets_)
+		b.clear();
+
+	const int32_t goalNode = toNodeIndex(field.goalX, field.goalY, field.goalLayer);
+	if (goalNode < 0)
+		return;
+
+	uint32_t minCost = 0;
+	int32_t queuedCount = 0;
+
+	if (initialBuild || unrestrictedFallback)
+	{
+		if (unrestrictedFallback)
+		{
+			std::fill(field.integration.begin(), field.integration.end(), kUnreachableCost);
+			std::fill(field.direction.begin(), field.direction.end(), kDirGoal);
+			std::fill(field.clusterComputed.begin(), field.clusterComputed.end(), 1);
+			field.fullMapComputed = TRUE;
+			field.activeBounds = { 0, 0, width_ - 1, height_ - 1 };
+		}
+		field.integration[goalNode] = 0;
+		field.direction[goalNode] = kDirGoal;
+		scratchBuckets_[0].push_back(goalNode);
+		queuedCount = 1;
+	}
+	else
+	{
+		minCost = kUnreachableCost;
+		for (int32_t cy = 0; cy < clustersY_; ++cy)
+		{
+			for (int32_t cx = 0; cx < clustersX_; ++cx)
+			{
+				const int32_t cIdx = clusterIndex(cx, cy);
+				if (!field.clusterComputed[cIdx])
+					continue;
+
+				const Bool adjNew =
+					(cx > 0 && allowedClusters[clusterIndex(cx - 1, cy)] && !field.clusterComputed[clusterIndex(cx - 1, cy)]) ||
+					(cx + 1 < clustersX_ && allowedClusters[clusterIndex(cx + 1, cy)] && !field.clusterComputed[clusterIndex(cx + 1, cy)]) ||
+					(cy > 0 && allowedClusters[clusterIndex(cx, cy - 1)] && !field.clusterComputed[clusterIndex(cx, cy - 1)]) ||
+					(cy + 1 < clustersY_ && allowedClusters[clusterIndex(cx, cy + 1)] && !field.clusterComputed[clusterIndex(cx, cy + 1)]);
+				if (!adjNew)
+					continue;
+
+				const int32_t x0 = cx * kClusterSize;
+				const int32_t y0 = cy * kClusterSize;
+				const int32_t x1 = std::min<int32_t>(width_ - 1, x0 + kClusterSize - 1);
+				const int32_t y1 = std::min<int32_t>(height_ - 1, y0 + kClusterSize - 1);
+				for (int32_t y = y0; y <= y1; ++y)
+				{
+					for (int32_t x = x0; x <= x1; ++x)
+					{
+						if (x != x0 && x != x1 && y != y0 && y != y1)
+							continue;
+						const int32_t nIdx = cellIndex(x, y);
+						const uint16_t cVal = field.integration[nIdx];
+						if (cVal < kUnreachableCost)
+						{
+							scratchBuckets_[cVal % kBucketCount].push_back(nIdx);
+							if (cVal < minCost)
+								minCost = cVal;
+							++queuedCount;
+						}
+					}
+				}
+			}
+		}
+
+		if (queuedCount == 0)
+		{
+			field.integration[goalNode] = 0;
+			field.direction[goalNode] = kDirGoal;
+			scratchBuckets_[0].push_back(goalNode);
+			minCost = 0;
+			queuedCount = 1;
+		}
+	}
+
+	if (!unrestrictedFallback)
+	{
+		for (int32_t cy = 0; cy < clustersY_; ++cy)
+		{
+			for (int32_t cx = 0; cx < clustersX_; ++cx)
+			{
+				const int32_t cIdx = clusterIndex(cx, cy);
+				if (allowedClusters[cIdx])
+				{
+					field.clusterComputed[cIdx] = 1;
+					const int32_t x0 = cx * kClusterSize;
+					const int32_t y0 = cy * kClusterSize;
+					const int32_t x1 = std::min<int32_t>(width_ - 1, x0 + kClusterSize - 1);
+					const int32_t y1 = std::min<int32_t>(height_ - 1, y0 + kClusterSize - 1);
+					if (x0 < field.activeBounds.minX) field.activeBounds.minX = x0;
+					if (y0 < field.activeBounds.minY) field.activeBounds.minY = y0;
+					if (x1 > field.activeBounds.maxX) field.activeBounds.maxX = x1;
+					if (y1 > field.activeBounds.maxY) field.activeBounds.maxY = y1;
+				}
+			}
+		}
+	}
+
+	auto relaxNode = [&](int32_t nextNode, uint32_t candCost)
+	{
+		const uint16_t clamped = (candCost > kMaxValidCost) ? kMaxValidCost : static_cast<uint16_t>(candCost);
+		if (clamped < field.integration[nextNode])
+		{
+			field.integration[nextNode] = clamped;
+			scratchBuckets_[clamped % kBucketCount].push_back(nextNode);
+			++queuedCount;
+		}
+	};
+
+	uint32_t curCost = minCost;
+	while (queuedCount > 0)
+	{
+		auto &bucket = scratchBuckets_[curCost % kBucketCount];
+		if (bucket.empty())
+		{
+			++curCost;
+			if (curCost > kMaxValidCost)
+				break;
+			continue;
+		}
+
+		const int32_t currNode = bucket.back();
+		bucket.pop_back();
+		--queuedCount;
+
+		const uint16_t currDist = field.integration[currNode];
+		if (currDist > curCost)
+			continue;
+
+		int32_t cx, cy, bridgeSlot;
+		PathfindLayerEnum cLayer;
+		fromNodeIndex(currNode, cx, cy, cLayer, bridgeSlot);
+
+		if (cLayer == LAYER_GROUND)
+		{
+			for (int32_t dir = 0; dir < kDirCount; ++dir)
+			{
+				const int32_t nx = cx + kDx[dir];
+				const int32_t ny = cy + kDy[dir];
+				if (!inBounds(nx, ny))
+					continue;
+
+				if (!unrestrictedFallback)
+				{
+					const int32_t nCluster = clusterIndex(nx / kClusterSize, ny / kClusterSize);
+					if (!field.clusterComputed[nCluster])
+						continue;
+				}
+
+				const Bool isDiag = (dir >= kCardinalCount);
+				if (isDiag)
+				{
+					if (!isGroundPassable(loco, cx + kDx[dir], cy) || !isGroundPassable(loco, cx, cy + kDy[dir]))
+						continue;
+				}
+
+				const uint16_t stepCost = computeStepCost(loco, nx, ny, isDiag);
+				if (stepCost == kUnreachableCost)
+					continue;
+
+				relaxNode(cellIndex(nx, ny), static_cast<uint32_t>(currDist) + stepCost);
+			}
+
+			if (!bridges_.empty() && groundBridgePortal_[currNode] >= 0)
+			{
+				const int32_t bi = groundBridgePortal_[currNode];
+				const BridgeData &b = bridges_[bi];
+				if (!b.destroyed)
+				{
+					for (int32_t dir = 0; dir < kCardinalCount; ++dir)
+					{
+						const int32_t bx = cx + kDx[dir];
+						const int32_t by = cy + kDy[dir];
+						const int32_t bNode = toNodeIndex(bx, by, b.layer);
+						if (bNode >= 0)
+							relaxNode(bNode, static_cast<uint32_t>(currDist) + kCardinalCost);
+					}
+					const int32_t sameNode = toNodeIndex(cx, cy, b.layer);
+					if (sameNode >= 0)
+						relaxNode(sameNode, static_cast<uint32_t>(currDist) + kCardinalCost);
+				}
+			}
+		}
+		else if (bridgeSlot >= 0)
+		{
+			const BridgeData &b = bridges_[bridgeSlot];
+			for (int32_t dir = 0; dir < kDirCount; ++dir)
+			{
+				const int32_t nx = cx + kDx[dir];
+				const int32_t ny = cy + kDy[dir];
+				const Bool isDiag = (dir >= kCardinalCount);
+				const int32_t bNode = toNodeIndex(nx, ny, b.layer);
+				if (bNode >= 0)
+				{
+					if (isDiag)
+					{
+						if (toNodeIndex(cx + kDx[dir], cy, b.layer) < 0 || toNodeIndex(cx, cy + kDy[dir], b.layer) < 0)
+							continue;
+					}
+					relaxNode(bNode, static_cast<uint32_t>(currDist) + (isDiag ? kDiagonalCost : kCardinalCost));
+				}
+				else if (!isDiag && isGroundPassable(loco, nx, ny) && groundBridgePortal_[cellIndex(nx, ny)] == bridgeSlot)
+				{
+					if (unrestrictedFallback || field.clusterComputed[clusterIndex(nx / kClusterSize, ny / kClusterSize)])
+					{
+						const uint16_t stepCost = computeStepCost(loco, nx, ny, FALSE);
+						if (stepCost != kUnreachableCost)
+							relaxNode(cellIndex(nx, ny), static_cast<uint32_t>(currDist) + stepCost);
+					}
+				}
+			}
+
+			if (isGroundPassable(loco, cx, cy) && groundBridgePortal_[cellIndex(cx, cy)] == bridgeSlot)
+			{
+				if (unrestrictedFallback || field.clusterComputed[clusterIndex(cx / kClusterSize, cy / kClusterSize)])
+				{
+					const uint16_t stepCost = computeStepCost(loco, cx, cy, FALSE);
+					if (stepCost != kUnreachableCost)
+						relaxNode(cellIndex(cx, cy), static_cast<uint32_t>(currDist) + stepCost);
+				}
+			}
+		}
+	}
+
+	smoothPotentialField(field, allowedClusters, unrestrictedFallback);
+	buildDirectionsForClusters(field, allowedClusters, unrestrictedFallback);
+}
+
+void FlowFieldEngine::smoothPotentialField(
+	CachedField &field,
+	const std::vector<uint8_t> &clustersToUpdate,
+	Bool allClusters
+)
+{
+	const uint8_t loco = static_cast<uint8_t>(field.locoClass);
+	const int32_t goalNode = toNodeIndex(field.goalX, field.goalY, field.goalLayer);
+	static constexpr int32_t kFluidPasses = 16;
+	static constexpr uint32_t kWallReflectPush = 28;
+
+	for (int32_t pass = 0; pass < kFluidPasses; ++pass)
+	{
+		for (int32_t cy = 0; cy < clustersY_; ++cy)
+		{
+			for (int32_t cx = 0; cx < clustersX_; ++cx)
+			{
+				const int32_t cIdx = clusterIndex(cx, cy);
+				if (!allClusters && !clustersToUpdate[cIdx])
+					continue;
+
+				const int32_t x0 = cx * kClusterSize;
+				const int32_t y0 = cy * kClusterSize;
+				const int32_t x1 = std::min<int32_t>(width_ - 1, x0 + kClusterSize - 1);
+				const int32_t y1 = std::min<int32_t>(height_ - 1, y0 + kClusterSize - 1);
+
+				for (int32_t y = y0; y <= y1; ++y)
+				{
+					for (int32_t x = x0; x <= x1; ++x)
+					{
+						const int32_t idx = cellIndex(x, y);
+						if (idx == goalNode)
+							continue;
+						const uint16_t selfVal = field.integration[idx];
+						if (selfVal == kUnreachableCost)
+							continue;
+						if (!bridges_.empty() && groundBridgePortal_[idx] >= 0)
+							continue;
+
+						uint32_t sum = 0;
+						for (int32_t dir = 0; dir < kCardinalCount; ++dir)
+						{
+							const int32_t nx = x + kDx[dir];
+							const int32_t ny = y + kDy[dir];
+							if (inBounds(nx, ny) && isGroundPassable(loco, nx, ny))
+							{
+								const uint16_t nv = field.integration[cellIndex(nx, ny)];
+								if (nv < kUnreachableCost)
+								{
+									sum += static_cast<uint32_t>(nv);
+									continue;
+								}
+							}
+							sum += static_cast<uint32_t>(selfVal) + kWallReflectPush;
+						}
+
+						uint32_t avg = (sum + 2u) >> 2;
+						if (avg < 1u)
+							avg = 1u;
+						if (avg > kMaxValidCost)
+							avg = kMaxValidCost;
+						field.integration[idx] = static_cast<uint16_t>(avg);
+					}
+				}
+			}
+		}
+	}
+}
+
+void FlowFieldEngine::buildDirectionsForClusters(
+	CachedField &field,
+	const std::vector<uint8_t> &clustersToUpdate,
+	Bool allClusters
+)
+{
+	const uint8_t loco = static_cast<uint8_t>(field.locoClass);
+	const int32_t goalNode = toNodeIndex(field.goalX, field.goalY, field.goalLayer);
+
+	for (int32_t cy = 0; cy < clustersY_; ++cy)
+	{
+		for (int32_t cx = 0; cx < clustersX_; ++cx)
+		{
+			const int32_t cIdx = clusterIndex(cx, cy);
+			if (!allClusters && !clustersToUpdate[cIdx])
+				continue;
+
+			const int32_t x0 = cx * kClusterSize;
+			const int32_t y0 = cy * kClusterSize;
+			const int32_t x1 = std::min<int32_t>(width_ - 1, x0 + kClusterSize - 1);
+			const int32_t y1 = std::min<int32_t>(height_ - 1, y0 + kClusterSize - 1);
+
+			for (int32_t y = y0; y <= y1; ++y)
+			{
+				for (int32_t x = x0; x <= x1; ++x)
+				{
+					const int32_t idx = cellIndex(x, y);
+					if (idx == goalNode)
+					{
+						field.direction[idx] = kDirGoal;
+						continue;
+					}
+					if (field.integration[idx] == kUnreachableCost)
+					{
+						field.direction[idx] = kDirGoal;
+						continue;
+					}
+
+					uint16_t bestCost = field.integration[idx];
+					uint8_t bestDir = kDirGoal;
+
+					for (int32_t dir = 0; dir < kDirCount; ++dir)
+					{
+						const int32_t nx = x + kDx[dir];
+						const int32_t ny = y + kDy[dir];
+						if (!inBounds(nx, ny))
+							continue;
+						const Bool isDiag = (dir >= kCardinalCount);
+						if (isDiag)
+						{
+							if (!isGroundPassable(loco, x + kDx[dir], y) || !isGroundPassable(loco, x, y + kDy[dir]))
+								continue;
+						}
+						const uint16_t nCost = field.integration[cellIndex(nx, ny)];
+						if (nCost < bestCost)
+						{
+							bestCost = nCost;
+							bestDir = static_cast<uint8_t>(dir);
+						}
+					}
+
+					if (!bridges_.empty() && groundBridgePortal_[idx] >= 0)
+					{
+						const int32_t bi = groundBridgePortal_[idx];
+						const BridgeData &b = bridges_[bi];
+						if (!b.destroyed)
+						{
+							const int32_t sameNode = toNodeIndex(x, y, b.layer);
+							if (sameNode >= 0 && field.integration[sameNode] < bestCost)
+							{
+								bestCost = field.integration[sameNode];
+								bestDir = kDirLayerSwapOnly;
+							}
+							for (int32_t dir = 0; dir < kCardinalCount; ++dir)
+							{
+								const int32_t bNode = toNodeIndex(x + kDx[dir], y + kDy[dir], b.layer);
+								if (bNode >= 0 && field.integration[bNode] < bestCost)
+								{
+									bestCost = field.integration[bNode];
+									bestDir = static_cast<uint8_t>(dir + kDirCount);
+								}
+							}
+						}
+					}
+
+					field.direction[idx] = bestDir;
+				}
+			}
+		}
+	}
+
+	for (size_t bi = 0; bi < bridges_.size(); ++bi)
+	{
+		const BridgeData &b = bridges_[bi];
+		if (b.destroyed)
+			continue;
+		for (int32_t ly = 0; ly < b.height; ++ly)
+		{
+			for (int32_t lx = 0; lx < b.width; ++lx)
+			{
+				if (!b.passable[ly * b.width + lx])
+					continue;
+				const int32_t gx = b.x0 + lx;
+				const int32_t gy = b.y0 + ly;
+				const int32_t bNode = b.nodeBase + ly * b.width + lx;
+				if (bNode == goalNode)
+				{
+					field.direction[bNode] = kDirGoal;
+					continue;
+				}
+				if (field.integration[bNode] == kUnreachableCost)
+				{
+					field.direction[bNode] = kDirGoal;
+					continue;
+				}
+
+				uint16_t bestCost = field.integration[bNode];
+				uint8_t bestDir = kDirGoal;
+
+				for (int32_t dir = 0; dir < kDirCount; ++dir)
+				{
+					const int32_t nx = gx + kDx[dir];
+					const int32_t ny = gy + kDy[dir];
+					const Bool isDiag = (dir >= kCardinalCount);
+					const int32_t nbNode = toNodeIndex(nx, ny, b.layer);
+					if (nbNode >= 0)
+					{
+						if (isDiag && (toNodeIndex(gx + kDx[dir], gy, b.layer) < 0 || toNodeIndex(gx, gy + kDy[dir], b.layer) < 0))
+							continue;
+						if (field.integration[nbNode] < bestCost)
+						{
+							bestCost = field.integration[nbNode];
+							bestDir = static_cast<uint8_t>(dir);
+						}
+					}
+					else if (!isDiag && isGroundPassable(loco, nx, ny) && groundBridgePortal_[cellIndex(nx, ny)] == static_cast<int32_t>(bi))
+					{
+						const int32_t gNode = cellIndex(nx, ny);
+						if (field.integration[gNode] < bestCost)
+						{
+							bestCost = field.integration[gNode];
+							bestDir = static_cast<uint8_t>(dir + kDirCount);
+						}
+					}
+				}
+
+				if (isGroundPassable(loco, gx, gy) && groundBridgePortal_[cellIndex(gx, gy)] == static_cast<int32_t>(bi))
+				{
+					const int32_t gNode = cellIndex(gx, gy);
+					if (field.integration[gNode] < bestCost)
+					{
+						bestCost = field.integration[gNode];
+						bestDir = kDirLayerSwapOnly;
+					}
+				}
+
+				field.direction[bNode] = bestDir;
+			}
+		}
+	}
+}
+
+void FlowFieldEngine::ensureStartCoveredInField(
+	CachedField &field,
+	int32_t startX,
+	int32_t startY,
+	PathfindLayerEnum startLayer
+)
+{
+	const int32_t startNode = toNodeIndex(startX, startY, startLayer);
+	if (startNode < 0)
+		return;
+	if (field.integration[startNode] != kUnreachableCost)
+		return;
+	if (field.fullMapComputed)
+		return;
+
+	const int32_t startCx = startX / kClusterSize;
+	const int32_t startCy = startY / kClusterSize;
+	const int32_t goalCx = field.goalX / kClusterSize;
+	const int32_t goalCy = field.goalY / kClusterSize;
+	const Bool initialBuild = !field.clusterComputed[clusterIndex(goalCx, goalCy)];
+
+	if (findClusterCorridor(static_cast<uint8_t>(field.locoClass), startCx, startCy, goalCx, goalCy, scratchAllowedClusters_))
+	{
+		++fieldExpansions_;
+		runCorridorDijkstra(field, scratchAllowedClusters_, initialBuild, FALSE);
+		if (field.integration[startNode] != kUnreachableCost)
+			return;
+	}
+
+	++fieldExpansions_;
+	runCorridorDijkstra(field, scratchAllowedClusters_, TRUE, TRUE);
+}
+
+Bool FlowFieldEngine::ensureReachable(
+	int32_t startX,
+	int32_t startY,
+	PathfindLayerEnum startLayer,
+	int32_t goalX,
+	int32_t goalY,
+	PathfindLayerEnum goalLayer,
+	FlowLocoClass locoClass,
+	UnsignedInt currentFrame,
+	ICoord2D *outAnchorGoal
+)
+{
+	if (!ready_ || !inBounds(startX, startY) || !inBounds(goalX, goalY))
+		return FALSE;
+
+	const ICoord2D anchor = quantizeGoalCell(goalX, goalY, goalLayer, locoClass);
+	if (outAnchorGoal)
+		*outAnchorGoal = anchor;
+
+	if (toNodeIndex(anchor.x, anchor.y, goalLayer) < 0)
+		return FALSE;
+
+	const int32_t startNode = toNodeIndex(startX, startY, startLayer);
+	if (startNode < 0)
+		return FALSE;
+
+	Bool created = FALSE;
+	CachedField *field = findOrAllocateField(anchor.x, anchor.y, goalLayer, locoClass, currentFrame, created);
+	if (!field)
+		return FALSE;
+
+	ensureStartCoveredInField(*field, startX, startY, startLayer);
+	return (field->integration[startNode] != kUnreachableCost) ? TRUE : FALSE;
+}
+
+Bool FlowFieldEngine::findNearestPassableCell(
+	int32_t targetX,
+	int32_t targetY,
+	PathfindLayerEnum targetLayer,
+	FlowLocoClass locoClass,
+	int32_t maxRadius,
+	ICoord2D &outCell
+) const
+{
+	if (!ready_)
+		return FALSE;
+
+	const int32_t cx = std::max<int32_t>(0, std::min<int32_t>(width_ - 1, targetX));
+	const int32_t cy = std::max<int32_t>(0, std::min<int32_t>(height_ - 1, targetY));
+	if (toNodeIndex(cx, cy, targetLayer) >= 0 && (targetLayer != LAYER_GROUND || isGroundPassable(locoClass, cx, cy)))
+	{
+		outCell.x = cx;
+		outCell.y = cy;
+		return TRUE;
+	}
+
+	for (int32_t r = 1; r <= maxRadius; ++r)
+	{
+		int32_t bestDistSq = 0x7FFFFFFF;
+		Bool found = FALSE;
+		for (int32_t dy = -r; dy <= r; ++dy)
+		{
+			for (int32_t dx = -r; dx <= r; ++dx)
+			{
+				if (std::abs(dx) != r && std::abs(dy) != r)
+					continue;
+				const int32_t nx = cx + dx;
+				const int32_t ny = cy + dy;
+				if (!inBounds(nx, ny))
+					continue;
+				if (isGroundPassable(locoClass, nx, ny))
+				{
+					const int32_t dSq = dx * dx + dy * dy;
+					if (dSq < bestDistSq)
+					{
+						bestDistSq = dSq;
+						outCell.x = nx;
+						outCell.y = ny;
+						found = TRUE;
+					}
+				}
+			}
+		}
+		if (found)
+			return TRUE;
+	}
+
+	return FALSE;
+}
+
+FlowSampleResult FlowFieldEngine::sampleDirection(
+	const Coord3D &unitPos,
+	PathfindLayerEnum unitLayer,
+	const Coord3D &exactGoalPos,
+	int32_t anchorGoalX,
+	int32_t anchorGoalY,
+	PathfindLayerEnum goalLayer,
+	FlowLocoClass locoClass,
+	UnsignedInt currentFrame,
+	Real laneFrac
+)
+{
+	FlowSampleResult res;
+	res.valid = FALSE;
+	res.atGoal = FALSE;
+	res.steerPos = exactGoalPos;
+	res.distRemaining = 0.0f;
+	res.bendDist = 0.0f;
+	res.bendCos = 1.0f;
+	res.layer = unitLayer;
+
+	if (!ready_)
+		return res;
+
+	const Real dxGoal = exactGoalPos.x - unitPos.x;
+	const Real dyGoal = exactGoalPos.y - unitPos.y;
+	const Real distGoalSq = dxGoal * dxGoal + dyGoal * dyGoal;
+	if (unitLayer == goalLayer && distGoalSq <= kDirectGoalSnapDist * kDirectGoalSnapDist)
+	{
+		res.valid = TRUE;
+		res.atGoal = (distGoalSq <= (PATHFIND_CELL_SIZE_F * 0.5f) * (PATHFIND_CELL_SIZE_F * 0.5f));
+		res.steerPos = exactGoalPos;
+		res.distRemaining = sqrtf(distGoalSq);
+		res.layer = goalLayer;
+		return res;
+	}
+
+	int32_t ux = REAL_TO_INT_FLOOR(unitPos.x / PATHFIND_CELL_SIZE_F);
+	int32_t uy = REAL_TO_INT_FLOOR(unitPos.y / PATHFIND_CELL_SIZE_F);
+	ux = std::max<int32_t>(0, std::min<int32_t>(width_ - 1, ux));
+	uy = std::max<int32_t>(0, std::min<int32_t>(height_ - 1, uy));
+
+	const Real kDirectApproachDist = PATHFIND_CELL_SIZE_F * 4.0f;
+	if (unitLayer == LAYER_GROUND && goalLayer == LAYER_GROUND && distGoalSq <= kDirectApproachDist * kDirectApproachDist)
+	{
+		int32_t egx = std::max<int32_t>(0, std::min<int32_t>(width_ - 1, REAL_TO_INT_FLOOR(exactGoalPos.x / PATHFIND_CELL_SIZE_F)));
+		int32_t egy = std::max<int32_t>(0, std::min<int32_t>(height_ - 1, REAL_TO_INT_FLOOR(exactGoalPos.y / PATHFIND_CELL_SIZE_F)));
+		if (isGroundLineClear(static_cast<uint8_t>(locoClass), ux, uy, egx, egy))
+		{
+			res.valid = TRUE;
+			res.steerPos = exactGoalPos;
+			res.distRemaining = sqrtf(distGoalSq);
+			res.layer = LAYER_GROUND;
+			return res;
+		}
+	}
+
+	PathfindLayerEnum effLayer = unitLayer;
+	int32_t startNode = toNodeIndex(ux, uy, effLayer);
+	if (startNode < 0 && effLayer != LAYER_GROUND)
+	{
+		effLayer = LAYER_GROUND;
+		startNode = toNodeIndex(ux, uy, LAYER_GROUND);
+	}
+	if (startNode < 0)
+		return res;
+
+	Bool created = FALSE;
+	CachedField *field = findOrAllocateField(anchorGoalX, anchorGoalY, goalLayer, locoClass, currentFrame, created);
+	if (!field)
+		return res;
+
+	ensureStartCoveredInField(*field, ux, uy, effLayer);
+	if (field->integration[startNode] == kUnreachableCost)
+	{
+		ICoord2D nearCell;
+		if (findNearestPassableCell(ux, uy, LAYER_GROUND, locoClass, 2, nearCell))
+		{
+			ux = nearCell.x;
+			uy = nearCell.y;
+			effLayer = LAYER_GROUND;
+			startNode = cellIndex(ux, uy);
+			ensureStartCoveredInField(*field, ux, uy, effLayer);
+		}
+		if (field->integration[startNode] == kUnreachableCost)
+			return res;
+	}
+
+	int32_t curX = ux;
+	int32_t curY = uy;
+	PathfindLayerEnum curLayer = effLayer;
+	int32_t curNode = startNode;
+	int32_t chainX[kLookaheadSteps];
+	int32_t chainY[kLookaheadSteps];
+	PathfindLayerEnum chainLayer[kLookaheadSteps];
+	int32_t chainLen = 0;
+	Bool hitGoal = FALSE;
+	Bool endedOnLayerSwap = FALSE;
+
+	for (int32_t s = 0; s < kLookaheadSteps; ++s)
+	{
+		const uint8_t d = field->direction[curNode];
+		if (d == kDirGoal)
+		{
+			hitGoal = TRUE;
+			break;
+		}
+
+		int32_t nx = curX;
+		int32_t ny = curY;
+		PathfindLayerEnum nLayer = curLayer;
+		Bool swappedLayer = FALSE;
+
+		if (d < kDirCount)
+		{
+			nx = curX + kDx[d];
+			ny = curY + kDy[d];
+		}
+		else if (d >= kDirCount && d < kDirCount * 2)
+		{
+			const int32_t baseDir = d - kDirCount;
+			nx = curX + kDx[baseDir];
+			ny = curY + kDy[baseDir];
+			if (curLayer == LAYER_GROUND)
+			{
+				const int8_t bSlot = inBounds(nx, ny) ? groundBridgeIndex_[cellIndex(nx, ny)] : -1;
+				if (bSlot >= 0 && !bridges_[bSlot].destroyed)
+					nLayer = bridges_[bSlot].layer;
+			}
+			else
+			{
+				nLayer = LAYER_GROUND;
+			}
+			swappedLayer = TRUE;
+		}
+		else if (d == kDirLayerSwapOnly)
+		{
+			if (curLayer == LAYER_GROUND)
+			{
+				const int8_t bSlot = groundBridgeIndex_[cellIndex(curX, curY)];
+				if (bSlot >= 0 && !bridges_[bSlot].destroyed)
+					nLayer = bridges_[bSlot].layer;
+			}
+			else
+			{
+				nLayer = LAYER_GROUND;
+			}
+			swappedLayer = TRUE;
+		}
+
+		const int32_t nextNode = toNodeIndex(nx, ny, nLayer);
+		if (nextNode < 0)
+			break;
+
+		curX = nx;
+		curY = ny;
+		curLayer = nLayer;
+		curNode = nextNode;
+
+		chainX[chainLen] = curX;
+		chainY[chainLen] = curY;
+		chainLayer[chainLen] = curLayer;
+		++chainLen;
+
+		if (swappedLayer)
+		{
+			endedOnLayerSwap = TRUE;
+			break;
+		}
+	}
+
+	int32_t bestX = ux;
+	int32_t bestY = uy;
+	PathfindLayerEnum bestLayer = effLayer;
+	if (chainLen > 0)
+	{
+		if (endedOnLayerSwap || effLayer != LAYER_GROUND)
+		{
+			bestX = chainX[chainLen - 1];
+			bestY = chainY[chainLen - 1];
+			bestLayer = chainLayer[chainLen - 1];
+		}
+		else
+		{
+			bestX = chainX[0];
+			bestY = chainY[0];
+			bestLayer = chainLayer[0];
+			for (int32_t k = chainLen - 1; k >= 1; --k)
+			{
+				if (isGroundLineClear(static_cast<uint8_t>(locoClass), ux, uy, chainX[k], chainY[k]))
+				{
+					bestX = chainX[k];
+					bestY = chainY[k];
+					bestLayer = chainLayer[k];
+					break;
+				}
+			}
+		}
+	}
+
+	res.valid = TRUE;
+	res.layer = bestLayer;
+	res.bendDist = 0.0f;
+	res.bendCos = 1.0f;
+
+	if (hitGoal && effLayer == goalLayer &&
+		(effLayer != LAYER_GROUND || isGroundLineClear(static_cast<uint8_t>(locoClass), ux, uy, anchorGoalX, anchorGoalY)))
+	{
+		res.steerPos = exactGoalPos;
+		res.distRemaining = sqrtf(distGoalSq);
+		return res;
+	}
+
+	if (effLayer == LAYER_GROUND && !endedOnLayerSwap)
+	{
+		Real dirX = 0.0f;
+		Real dirY = 0.0f;
+		const Real chX = static_cast<Real>(bestX - ux);
+		const Real chY = static_cast<Real>(bestY - uy);
+		const Real chLen = sqrtf(chX * chX + chY * chY);
+		if (chLen > 0.01f)
+		{
+			dirX = chX / chLen;
+			dirY = chY / chLen;
+		}
+
+		if (clearance_[locoClass][startNode] >= 10)
+		{
+			const int32_t cC = field->integration[startNode];
+			const int32_t cL = (ux > 0 && isGroundPassable(static_cast<uint8_t>(locoClass), ux - 1, uy) && field->integration[startNode - 1] < kUnreachableCost) ? field->integration[startNode - 1] : cC;
+			const int32_t cR = (ux + 1 < width_ && isGroundPassable(static_cast<uint8_t>(locoClass), ux + 1, uy) && field->integration[startNode + 1] < kUnreachableCost) ? field->integration[startNode + 1] : cC;
+			const int32_t cU = (uy > 0 && isGroundPassable(static_cast<uint8_t>(locoClass), ux, uy - 1) && field->integration[startNode - width_] < kUnreachableCost) ? field->integration[startNode - width_] : cC;
+			const int32_t cD = (uy + 1 < height_ && isGroundPassable(static_cast<uint8_t>(locoClass), ux, uy + 1) && field->integration[startNode + width_] < kUnreachableCost) ? field->integration[startNode + width_] : cC;
+			const Real gx = static_cast<Real>(cL - cR);
+			const Real gy = static_cast<Real>(cU - cD);
+			const Real gLen = sqrtf(gx * gx + gy * gy);
+			if (gLen > 0.01f)
+			{
+				const Real gdx = gx / gLen;
+				const Real gdy = gy / gLen;
+				if (chLen < 0.01f || (gdx * dirX + gdy * dirY) >= 0.5f)
+				{
+					dirX = gdx;
+					dirY = gdy;
+				}
+			}
+		}
+
+		if (dirX != 0.0f || dirY != 0.0f)
+		{
+			const Real distRem = static_cast<Real>(field->integration[startNode]) * (PATHFIND_CELL_SIZE_F / static_cast<Real>(kCardinalCost));
+			const Real kLookahead = PATHFIND_CELL_SIZE_F * 5.0f;
+			Real baseX = unitPos.x + dirX * kLookahead;
+			Real baseY = unitPos.y + dirY * kLookahead;
+			int32_t bx = std::max<int32_t>(0, std::min<int32_t>(width_ - 1, REAL_TO_INT_FLOOR(baseX / PATHFIND_CELL_SIZE_F)));
+			int32_t by = std::max<int32_t>(0, std::min<int32_t>(height_ - 1, REAL_TO_INT_FLOOR(baseY / PATHFIND_CELL_SIZE_F)));
+			if (!isGroundPassable(static_cast<uint8_t>(locoClass), bx, by))
+			{
+				baseX = (static_cast<Real>(bestX) + kCellHalfOffset) * PATHFIND_CELL_SIZE_F;
+				baseY = (static_cast<Real>(bestY) + kCellHalfOffset) * PATHFIND_CELL_SIZE_F;
+			}
+
+			Real candX = baseX;
+			Real candY = baseY;
+
+			if (distRem > PATHFIND_CELL_SIZE_F * 5.0f)
+			{
+				(void)laneFrac;
+				const Real perpX = -dirY;
+				const Real perpY = dirX;
+				static constexpr int32_t kWallProbe = 3;
+				const Real kWallMargin = PATHFIND_CELL_SIZE_F * 2.5f;
+
+				Real leftSpan = static_cast<Real>(kWallProbe + 1) * PATHFIND_CELL_SIZE_F;
+				for (int32_t s = 1; s <= kWallProbe; ++s)
+				{
+					const int32_t cx = REAL_TO_INT_FLOOR((baseX + perpX * (static_cast<Real>(s) * PATHFIND_CELL_SIZE_F)) / PATHFIND_CELL_SIZE_F);
+					const int32_t cy = REAL_TO_INT_FLOOR((baseY + perpY * (static_cast<Real>(s) * PATHFIND_CELL_SIZE_F)) / PATHFIND_CELL_SIZE_F);
+					if (!isGroundPassable(static_cast<uint8_t>(locoClass), cx, cy))
+					{
+						leftSpan = static_cast<Real>(s - 1) * PATHFIND_CELL_SIZE_F;
+						break;
+					}
+				}
+
+				Real rightSpan = static_cast<Real>(kWallProbe + 1) * PATHFIND_CELL_SIZE_F;
+				for (int32_t s = 1; s <= kWallProbe; ++s)
+				{
+					const int32_t cx = REAL_TO_INT_FLOOR((baseX - perpX * (static_cast<Real>(s) * PATHFIND_CELL_SIZE_F)) / PATHFIND_CELL_SIZE_F);
+					const int32_t cy = REAL_TO_INT_FLOOR((baseY - perpY * (static_cast<Real>(s) * PATHFIND_CELL_SIZE_F)) / PATHFIND_CELL_SIZE_F);
+					if (!isGroundPassable(static_cast<uint8_t>(locoClass), cx, cy))
+					{
+						rightSpan = static_cast<Real>(s - 1) * PATHFIND_CELL_SIZE_F;
+						break;
+					}
+				}
+
+				Real wallPush = 0.0f;
+				if (leftSpan < kWallMargin && rightSpan >= kWallMargin)
+					wallPush = -(kWallMargin - leftSpan);
+				else if (rightSpan < kWallMargin && leftSpan >= kWallMargin)
+					wallPush = (kWallMargin - rightSpan);
+
+				if (wallPush != 0.0f)
+				{
+					const Real sx = baseX + perpX * wallPush;
+					const Real sy = baseY + perpY * wallPush;
+					const int32_t sgx = std::max<int32_t>(0, std::min<int32_t>(width_ - 1, REAL_TO_INT_FLOOR(sx / PATHFIND_CELL_SIZE_F)));
+					const int32_t sgy = std::max<int32_t>(0, std::min<int32_t>(height_ - 1, REAL_TO_INT_FLOOR(sy / PATHFIND_CELL_SIZE_F)));
+					if (isGroundLineClear(static_cast<uint8_t>(locoClass), ux, uy, sgx, sgy))
+					{
+						candX = sx;
+						candY = sy;
+					}
+				}
+			}
+
+			const int32_t cgx = std::max<int32_t>(0, std::min<int32_t>(width_ - 1, REAL_TO_INT_FLOOR(candX / PATHFIND_CELL_SIZE_F)));
+			const int32_t cgy = std::max<int32_t>(0, std::min<int32_t>(height_ - 1, REAL_TO_INT_FLOOR(candY / PATHFIND_CELL_SIZE_F)));
+			if (isGroundLineClear(static_cast<uint8_t>(locoClass), ux, uy, cgx, cgy))
+			{
+				res.steerPos.x = candX;
+				res.steerPos.y = candY;
+				res.steerPos.z = TheTerrainLogic ? TheTerrainLogic->getLayerHeight(candX, candY, LAYER_GROUND) : 0.0f;
+				res.distRemaining = distRem;
+				return res;
+			}
+		}
+	}
+
+	res.steerPos.x = (static_cast<Real>(bestX) + kCellHalfOffset) * PATHFIND_CELL_SIZE_F;
+	res.steerPos.y = (static_cast<Real>(bestY) + kCellHalfOffset) * PATHFIND_CELL_SIZE_F;
+	res.steerPos.z = TheTerrainLogic ? TheTerrainLogic->getLayerHeight(res.steerPos.x, res.steerPos.y, bestLayer) : 0.0f;
+	res.distRemaining = static_cast<Real>(field->integration[startNode]) * (PATHFIND_CELL_SIZE_F / static_cast<Real>(kCardinalCost));
+
+	return res;
+}
+
+Bool FlowFieldEngine::collectDebugArrows(
+	int32_t minX,
+	int32_t minY,
+	int32_t maxX,
+	int32_t maxY,
+	int32_t stride,
+	std::vector<FlowDebugArrow> &outArrows,
+	Real &outGoalX,
+	Real &outGoalY
+) const
+{
+	outArrows.clear();
+	if (!ready_ || stride < 1)
+		return FALSE;
+
+	const CachedField *bestField = nullptr;
+	UnsignedInt bestFrame = 0;
+	for (int32_t i = 0; i < kMaxCachedFields; ++i)
+	{
+		const CachedField &cf = cache_[i];
+		if (!cf.inUse)
+			continue;
+		if (!bestField || cf.lastUsedFrame >= bestFrame)
+		{
+			bestField = &cf;
+			bestFrame = cf.lastUsedFrame;
+		}
+	}
+	if (!bestField)
+		return FALSE;
+
+	outGoalX = (static_cast<Real>(bestField->goalX) + kCellHalfOffset) * PATHFIND_CELL_SIZE_F;
+	outGoalY = (static_cast<Real>(bestField->goalY) + kCellHalfOffset) * PATHFIND_CELL_SIZE_F;
+
+	const uint8_t loco = static_cast<uint8_t>(bestField->locoClass);
+	const int32_t x0 = std::max<int32_t>(0, minX);
+	const int32_t y0 = std::max<int32_t>(0, minY);
+	const int32_t x1 = std::min<int32_t>(width_ - 1, maxX);
+	const int32_t y1 = std::min<int32_t>(height_ - 1, maxY);
+
+	for (int32_t y = y0; y <= y1; y += stride)
+	{
+		for (int32_t x = x0; x <= x1; x += stride)
+		{
+			if (!isGroundPassable(loco, x, y))
+				continue;
+			const int32_t idx = cellIndex(x, y);
+			const uint16_t cC = bestField->integration[idx];
+			if (cC == kUnreachableCost)
+				continue;
+
+			Real dirX = 0.0f;
+			Real dirY = 0.0f;
+			const uint8_t d = bestField->direction[idx];
+			if (d < kDirCount)
+			{
+				dirX = static_cast<Real>(kDx[d]);
+				dirY = static_cast<Real>(kDy[d]);
+				const Real dLen = sqrtf(dirX * dirX + dirY * dirY);
+				if (dLen > 0.01f)
+				{
+					dirX /= dLen;
+					dirY /= dLen;
+				}
+			}
+
+			if (clearance_[loco][idx] >= 10)
+			{
+				const int32_t cL = (x > 0 && isGroundPassable(loco, x - 1, y) && bestField->integration[idx - 1] < kUnreachableCost) ? bestField->integration[idx - 1] : cC;
+				const int32_t cR = (x + 1 < width_ && isGroundPassable(loco, x + 1, y) && bestField->integration[idx + 1] < kUnreachableCost) ? bestField->integration[idx + 1] : cC;
+				const int32_t cU = (y > 0 && isGroundPassable(loco, x, y - 1) && bestField->integration[idx - width_] < kUnreachableCost) ? bestField->integration[idx - width_] : cC;
+				const int32_t cD = (y + 1 < height_ && isGroundPassable(loco, x, y + 1) && bestField->integration[idx + width_] < kUnreachableCost) ? bestField->integration[idx + width_] : cC;
+				const Real gx = static_cast<Real>(cL - cR);
+				const Real gy = static_cast<Real>(cU - cD);
+				const Real gLen = sqrtf(gx * gx + gy * gy);
+				if (gLen > 0.01f)
+				{
+					const Real gdx = gx / gLen;
+					const Real gdy = gy / gLen;
+					if ((dirX == 0.0f && dirY == 0.0f) || (gdx * dirX + gdy * dirY) >= 0.5f)
+					{
+						dirX = gdx;
+						dirY = gdy;
+					}
+				}
+			}
+
+			if (dirX == 0.0f && dirY == 0.0f)
+				continue;
+
+			FlowDebugArrow arrow;
+			arrow.worldX = (static_cast<Real>(x) + kCellHalfOffset) * PATHFIND_CELL_SIZE_F;
+			arrow.worldY = (static_cast<Real>(y) + kCellHalfOffset) * PATHFIND_CELL_SIZE_F;
+			arrow.dirX = dirX;
+			arrow.dirY = dirY;
+			arrow.density = congestion_.empty() ? 0 : congestion_[idx];
+			outArrows.push_back(arrow);
+		}
+	}
+
+	return TRUE;
+}

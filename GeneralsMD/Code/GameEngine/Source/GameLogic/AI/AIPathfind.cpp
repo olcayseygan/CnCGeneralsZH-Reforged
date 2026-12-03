@@ -31,6 +31,7 @@
 #include "Lib/Clock.h"
 
 #include "GameLogic/AIPathfind.h"
+#include "GameLogic/FlowFieldPathfinder.h"
 
 #include "Common/PerfTimer.h"
 #include "Common/Player.h"
@@ -385,8 +386,13 @@ m_isOptimized(FALSE),
 m_blockedByAlly(FALSE),
 m_cpopRecentStart(NULL),
 m_cpopCountdown(MAX_CPOP),
-m_cpopValid(FALSE)
+m_cpopValid(FALSE),
+m_isFlowFieldPath(FALSE),
+m_flowGoalLayer(LAYER_GROUND),
+m_flowLocoClass(0)
 {
+	m_flowAnchorGoal.x = 0;
+	m_flowAnchorGoal.y = 0;
 	m_cpopIn.zero();
 	m_cpopOut.distAlongPath=0;
 	m_cpopOut.layer = LAYER_GROUND;
@@ -423,7 +429,8 @@ void Path::xfer( Xfer *xfer )
 	// 2: the cached point on the path
 	// 3: each node's direction and distance to its next optimized node, as cached.  A node moved
 	//    after its link was set keeps the old values, and computePointOnPath reads them.
-  XferVersion currentVersion = 3;
+	// 4: flow field path metadata (anchor goal cell, goal layer, loco class)
+  XferVersion currentVersion = 4;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
@@ -540,6 +547,22 @@ void Path::xfer( Xfer *xfer )
 				}
 			}
 		}
+	}
+	if (version >= 4)
+	{
+		xfer->xferBool(&m_isFlowFieldPath);
+		xfer->xferInt(&m_flowAnchorGoal.x);
+		xfer->xferInt(&m_flowAnchorGoal.y);
+		xfer->xferUser(&m_flowGoalLayer, sizeof(m_flowGoalLayer));
+		xfer->xferUnsignedByte(&m_flowLocoClass);
+	}
+	else if (xfer->getXferMode() == XFER_LOAD)
+	{
+		m_isFlowFieldPath = FALSE;
+		m_flowAnchorGoal.x = 0;
+		m_flowAnchorGoal.y = 0;
+		m_flowGoalLayer = LAYER_GROUND;
+		m_flowLocoClass = 0;
 	}
 
 
@@ -1080,6 +1103,42 @@ void Path::computePointOnPath(
 	{
 		m_cpopValid = false;
 		return;
+	}
+	if (m_isFlowFieldPath && m_pathTail != NULL && TheAI && TheAI->pathfinder())
+	{
+		if (m_cpopValid && m_cpopCountdown > 0 && m_cpopOut.distAlongPath > PATHFIND_CELL_SIZE_F * 3.0f)
+		{
+			const Real dx = pos.x - m_cpopIn.x;
+			const Real dy = pos.y - m_cpopIn.y;
+			const Real dSq = dx * dx + dy * dy;
+			const Real kFlowReuseDist = PATHFIND_CELL_SIZE_F * 0.6f;
+			if (dSq < kFlowReuseDist * kFlowReuseDist)
+			{
+				out = m_cpopOut;
+				out.distAlongPath -= sqrtf(dSq);
+				if (out.distAlongPath < 0.0f)
+					out.distAlongPath = 0.0f;
+				--m_cpopCountdown;
+				return;
+			}
+		}
+		const PathfindLayerEnum unitLayer = obj ? obj->getLayer() : m_path->getLayer();
+		if (TheAI->pathfinder()->sampleFlowField(
+			obj,
+			pos,
+			unitLayer,
+			*m_pathTail->getPosition(),
+			m_flowAnchorGoal,
+			m_flowGoalLayer,
+			m_flowLocoClass,
+			out))
+		{
+			m_cpopIn = pos;
+			m_cpopOut = out;
+			m_cpopValid = TRUE;
+			m_cpopCountdown = 3;
+			return;
+		}
 	}
 	out.layer = m_path->getLayer();
 
@@ -4938,8 +4997,10 @@ Pathfinder::Pathfinder( void ) :m_map(NULL),
 	m_traffic(NULL), m_trafficCells(NULL), m_numTrafficCells(0), m_trafficDecayFrame(0),
 	m_claims(NULL), m_claimTouch(NULL),
 	m_flowCosts(false), m_flowSpeed(0), m_flowNow(0), m_flowNowBucket(0),
-	m_queueOwnerID(INVALID_ID), m_infoCellsFromSave(FALSE), m_cellGroundFromSave(FALSE), m_unitMapFromSave(FALSE)
+	m_queueOwnerID(INVALID_ID), m_infoCellsFromSave(FALSE), m_cellGroundFromSave(FALSE), m_unitMapFromSave(FALSE),
+	m_flowField(NULL)
 {
+	m_flowField = new FlowFieldEngine();
 	debugPath = NULL;
 	m_search.owner = INVALID_ID;
 	m_search.done = FALSE;
@@ -4953,6 +5014,8 @@ Pathfinder::Pathfinder( void ) :m_map(NULL),
 
 Pathfinder::~Pathfinder( void )
 {
+	delete m_flowField;
+	m_flowField = NULL;
 	PathfindCellInfo::releaseCellInfos();
 	freeFlowMaps();
 	freeRoadBlocks();
@@ -5941,6 +6004,8 @@ void Pathfinder::reset( void )
 	}
 	freeFlowMaps();
 	freeRoadBlocks();
+	if (m_flowField)
+		m_flowField->reset();
 	m_flowCosts = false;
 	m_flowSpeed = 0;
 
@@ -6191,6 +6256,12 @@ void Pathfinder::classifyFence( Object *obj, Bool insert )
 	tail.sub( &halfLength );
 
 	Real stepLength = 1.0f / ((halfLength.length()*2.0f) / PATHFIND_CELL_SIZE_F);
+	IRegion2D fenceBounds;
+	fenceBounds.lo.x = m_extent.hi.x;
+	fenceBounds.lo.y = m_extent.hi.y;
+	fenceBounds.hi.x = m_extent.lo.x;
+	fenceBounds.hi.y = m_extent.lo.y;
+	Bool touchedFence = FALSE;
 
 	for ( Real t = 0.0f; t <= 1.0f; t += stepLength )
 	{
@@ -6207,8 +6278,15 @@ void Pathfinder::classifyFence( Object *obj, Bool insert )
 			}
 			else
 				m_map[cx][cy].removeObstacle(obj);
+			if (cx < fenceBounds.lo.x) fenceBounds.lo.x = cx;
+			if (cy < fenceBounds.lo.y) fenceBounds.lo.y = cy;
+			if (cx > fenceBounds.hi.x) fenceBounds.hi.x = cx;
+			if (cy > fenceBounds.hi.y) fenceBounds.hi.y = cy;
+			touchedFence = TRUE;
 		}
 	}
+	if (touchedFence && m_flowField)
+		m_flowField->onDirtyRegion(m_map, m_layers, fenceBounds, m_clearance);
 #endif
 
 }
@@ -6430,6 +6508,8 @@ void Pathfinder::internal_classifyObjectFootprint( Object *obj, Bool insert )
 	} // switch
 	m_zoneManager.updateZonesForModify(m_map, m_layers, cellBounds, m_extent);
 	markClearanceDirty();
+	if (m_flowField)
+		m_flowField->onDirtyRegion(m_map, m_layers, cellBounds, m_clearance);
 	// the Apocalypse dead walk a field laid over this ground; the pinched marks below reach two cells out
 	if (TheApocalypseDirector->isActive()) {
 		IRegion2D changed = cellBounds;
@@ -6714,6 +6794,8 @@ void Pathfinder::newMap( void )
 
 	// only now does the map hold the buildings, and clearance is a measure of the buildings
 	buildClearance();
+	if (m_flowField)
+		m_flowField->initFromMap(m_map, m_layers, m_extent, m_clearance);
 
 	m_isMapReady = true;
 }
@@ -8706,6 +8788,8 @@ void Pathfinder::processPathfindQueue(void)
 	if (!m_isMapReady) {
 		return;
 	}
+	if (m_flowField && TheGameLogic)
+		m_flowField->updateCongestion(TheGameLogic->getFrame());
 #ifdef DEBUG_QPF
 #if defined _DEBUG || defined _INTERNAL
 	Int startTimeMS = Clock_Milliseconds_Coarse();
@@ -8778,15 +8862,18 @@ void Pathfinder::processPathfindQueue(void)
 		 the box (a one-frame control moved it to 34.6). Medium likewise, Easy never gets that deep.
 		 Up to twelve a frame cut the wait further and drove worse (blocked 3,814 to 5,402). The
 		 841-unit order is held by the cell budget, not by this, and leaves as it did. */
-	enum { PATHFIND_REQUESTS_PER_FRAME = 3, PATHFIND_REQUESTS_PER_FRAME_DEEP = 6 };
-	Int requestCap = PATHFIND_REQUESTS_PER_FRAME;
+	enum { PATHFIND_REQUESTS_PER_FRAME = 3, PATHFIND_REQUESTS_PER_FRAME_DEEP = 6, FLOWFIELD_REQUESTS_PER_FRAME = 128 };
+	Int requestCap = (m_flowField && m_flowField->isReady()) ? FLOWFIELD_REQUESTS_PER_FRAME : PATHFIND_REQUESTS_PER_FRAME;
 	/* Both lines count towards the depth and share the cap.  With no human player's unit waiting it
 		 is the one queue it always was, in the same order. */
 	const Int depth = m_humanQueue.depth() + m_computerQueue.depth();
-	if (depth > PATHFIND_DEEP_QUEUE)
-		requestCap += (depth - PATHFIND_DEEP_QUEUE) / PATHFIND_DEEP_STEP;
-	if (requestCap > PATHFIND_REQUESTS_PER_FRAME_DEEP)
-		requestCap = PATHFIND_REQUESTS_PER_FRAME_DEEP;
+	if (!(m_flowField && m_flowField->isReady()))
+	{
+		if (depth > PATHFIND_DEEP_QUEUE)
+			requestCap += (depth - PATHFIND_DEEP_QUEUE) / PATHFIND_DEEP_STEP;
+		if (requestCap > PATHFIND_REQUESTS_PER_FRAME_DEEP)
+			requestCap = PATHFIND_REQUESTS_PER_FRAME_DEEP;
+	}
 
 	const ObjectID stoppedOwner = (m_search.owner != INVALID_ID && !m_search.done) ? m_search.owner : INVALID_ID;
 	/* Since searches stop on the frame's cells and carry on next frame, the cells are what drains a
@@ -9322,6 +9409,153 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
  * Find a short, valid path between given locations.
  * Uses A* algorithm.
  */
+void Pathfinder::noteFlowCongestion( const Coord3D &pos )
+{
+	if (m_flowField)
+		m_flowField->noteCongestion(pos);
+}
+
+Path *Pathfinder::createFlowFieldPath(
+	const Object *obj,
+	const LocomotorSet &locomotorSet,
+	const Coord3D *from,
+	const Coord3D *to,
+	Bool snapToClosest,
+	Coord3D *adjustedTo
+)
+{
+	if (!m_isMapReady || !m_flowField || !m_flowField->isReady() || !from || !to)
+		return NULL;
+
+	const LocomotorSurfaceTypeMask surfaces = locomotorSet.getValidSurfaces();
+	if ((surfaces & (LOCOMOTORSURFACE_GROUND | LOCOMOTORSURFACE_WATER)) == 0)
+		return NULL;
+	if ((surfaces & LOCOMOTORSURFACE_AIR) && !(surfaces & LOCOMOTORSURFACE_GROUND))
+		return NULL;
+
+	Coord3D clippedFrom = *from;
+	Coord3D clippedTo = *to;
+	clip(&clippedFrom, &clippedTo);
+
+	PathfindLayerEnum startLayer = obj ? obj->getLayer() : LAYER_GROUND;
+	PathfindLayerEnum goalLayer = TheTerrainLogic ? TheTerrainLogic->getLayerForDestination(&clippedTo) : LAYER_GROUND;
+	if (startLayer == LAYER_WALL || goalLayer == LAYER_WALL)
+		return NULL;
+
+	ICoord2D startCell, goalCell;
+	worldToCell(&clippedFrom, &startCell);
+	worldToCell(&clippedTo, &goalCell);
+
+	const FlowLocoClass locoClass = FlowFieldEngine::classifyUnit(obj, locomotorSet);
+	const UnsignedInt currentFrame = TheGameLogic ? TheGameLogic->getFrame() : 0;
+
+	ICoord2D nearStart;
+	if (m_flowField->findNearestPassableCell(startCell.x, startCell.y, startLayer, locoClass, 2, nearStart))
+	{
+		if (nearStart.x != startCell.x || nearStart.y != startCell.y)
+		{
+			startCell = nearStart;
+			startLayer = LAYER_GROUND;
+		}
+	}
+
+	const Bool allowSnap = snapToClosest || (m_ignoreObstacleID != INVALID_ID) || m_ignoreUnderConstruction;
+	ICoord2D nearGoal = goalCell;
+	if (allowSnap)
+	{
+		if (!m_flowField->findNearestPassableCell(goalCell.x, goalCell.y, goalLayer, locoClass, 8, nearGoal))
+			return NULL;
+		if (nearGoal.x != goalCell.x || nearGoal.y != goalCell.y)
+		{
+			goalCell = nearGoal;
+			goalLayer = LAYER_GROUND;
+			clippedTo.x = (static_cast<Real>(goalCell.x) + 0.5f) * PATHFIND_CELL_SIZE_F;
+			clippedTo.y = (static_cast<Real>(goalCell.y) + 0.5f) * PATHFIND_CELL_SIZE_F;
+			if (TheTerrainLogic)
+				clippedTo.z = TheTerrainLogic->getLayerHeight(clippedTo.x, clippedTo.y, goalLayer);
+			if (adjustedTo)
+				*adjustedTo = clippedTo;
+		}
+	}
+
+	ICoord2D anchorGoal = goalCell;
+	if (!m_flowField->ensureReachable(
+		startCell.x,
+		startCell.y,
+		startLayer,
+		goalCell.x,
+		goalCell.y,
+		goalLayer,
+		locoClass,
+		currentFrame,
+		&anchorGoal))
+	{
+		return NULL;
+	}
+
+	Path *path = newInstance(Path);
+	path->prependNode(&clippedTo, goalLayer);
+	path->prependNode(&clippedFrom, startLayer);
+	path->setFlowFieldInfo(anchorGoal, goalLayer, static_cast<UnsignedByte>(locoClass));
+	path->markOptimized();
+	return path;
+}
+
+Bool Pathfinder::sampleFlowField(
+	const Object *obj,
+	const Coord3D &unitPos,
+	PathfindLayerEnum unitLayer,
+	const Coord3D &exactGoalPos,
+	const ICoord2D &anchorGoal,
+	PathfindLayerEnum goalLayer,
+	UnsignedByte locoClass,
+	ClosestPointOnPathInfo &out
+)
+{
+	(void)obj;
+	if (!m_flowField || !m_flowField->isReady())
+		return FALSE;
+
+	Real laneFrac = 0.5f;
+	if (obj && obj->getAI())
+	{
+		const AIUpdateInterface *ai = obj->getAI();
+		const Int crowdOf = ai->getCrowdLaneOf();
+		if (crowdOf > 1)
+		{
+			const Int crowdIdx = ai->getCrowdLaneIdx();
+			const Real t = static_cast<Real>(crowdIdx) / static_cast<Real>(crowdOf - 1);
+			laneFrac = 0.12f + 0.76f * t;
+		}
+		else if (ai->hasLaneFraction())
+		{
+			laneFrac = ai->getLaneFraction();
+		}
+	}
+
+	const UnsignedInt currentFrame = TheGameLogic ? TheGameLogic->getFrame() : 0;
+	const FlowSampleResult sample = m_flowField->sampleDirection(
+		unitPos,
+		unitLayer,
+		exactGoalPos,
+		anchorGoal.x,
+		anchorGoal.y,
+		goalLayer,
+		static_cast<FlowLocoClass>(locoClass),
+		currentFrame,
+		laneFrac
+	);
+	if (!sample.valid)
+		return FALSE;
+
+	out.posOnPath = sample.steerPos;
+	out.distAlongPath = sample.distRemaining;
+	out.layer = sample.layer;
+	out.bendDist = sample.bendDist;
+	out.bendCos = sample.bendCos;
+	return TRUE;
+}
+
 Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, 
 													 const Coord3D *rawTo)
 {
@@ -9354,6 +9588,10 @@ Path *Pathfinder::findPath( Object *obj, const LocomotorSet& locomotorSet, const
 	// is held is the head unit's and it has just asked for something else (or an answer another
 	// search finished for a computer player's unit, which then asks again at its turn)
 	dropSuspendedSearch();
+	Path *flowPath = createFlowFieldPath(obj, locomotorSet, from, rawTo, FALSE, NULL);
+	if (flowPath != NULL) {
+		return flowPath;
+	}
 	if (!clientSafeQuickDoesPathExist(locomotorSet, from, rawTo)) {
 		return NULL;
 	}
@@ -11993,6 +12231,11 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 
 	if (!obj) return NULL;
 
+	Path *flowClosest = createFlowFieldPath(obj, locomotorSet, from, rawTo, TRUE, rawTo);
+	if (flowClosest != NULL) {
+		return flowClosest;
+	}
+
 	Bool canPathThroughUnits = false;
 	if (obj && obj->getAIUpdateInterface()) {
 		canPathThroughUnits = obj->getAIUpdateInterface()->canPathThroughUnits();
@@ -13125,6 +13368,8 @@ void Pathfinder::changeBridgeState( PathfindLayerEnum layer, Bool repaired)
 	dropSuspendedSearch();		// the bridge's cells are reset, infos and all
 	if (m_layers[layer].setDestroyed(!repaired)) {
 		m_zoneManager.markZonesDirty( repaired );
+		if (m_flowField)
+			m_flowField->onBridgeStateChanged(layer, repaired, m_layers);
 	}
 }
 
@@ -13873,6 +14118,19 @@ Path *Pathfinder::patchPath( const Object *obj, const LocomotorSet& locomotorSet
 	Int startTimeMS = Clock_Milliseconds_Coarse();
 #endif
 	if (originalPath==NULL) return NULL;
+	if (obj && originalPath->getLastNode()) {
+		Path *flowPatch = createFlowFieldPath(
+			obj,
+			locomotorSet,
+			obj->getPosition(),
+			originalPath->getLastNode()->getPosition(),
+			TRUE,
+			NULL
+		);
+		if (flowPatch != NULL) {
+			return flowPatch;
+		}
+	}
 	Bool centerInCell;
 	Int radius;
 	getRadiusAndCenter(obj, radius, centerInCell);
@@ -14964,6 +15222,8 @@ void Pathfinder::restoreCellGround( void )
 void Pathfinder::loadPostProcess( void )
 {
 	restoreCellGround();
+	if (m_flowField && m_map)
+		m_flowField->initFromMap(m_map, m_layers, m_extent, m_clearance);
 	m_zoneManager.loadPostProcess();
 	m_loadedQueueLine.clear();
 

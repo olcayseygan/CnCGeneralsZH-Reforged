@@ -34974,6 +34974,140 @@ TEST(lobby_change_log_diffs_rules_and_slots)
 	log.diffAndUpdate( &game, lines );
 	CHECK_EQ( (Int)lines.size(), 0 );
 
+	// Map change resizing empty slots (Closed <-> Open) must not spam slot lines
+	for ( Int i = 2; i < 8; ++i )
+		slots[i].setState( SLOT_CLOSED );
+	lines.clear();
+	game.setMap( AsciiString( "Maps\\Barren Badlands\\Barren Badlands.map" ) );
+	log.diffAndUpdate( &game, lines );
+	CHECK_EQ( (Int)lines.size(), 1 );
+
+	// Manual slot open/close without map change still logs
+	lines.clear();
+	slots[2].setState( SLOT_OPEN );
+	log.diffAndUpdate( &game, lines );
+	CHECK_EQ( (Int)lines.size(), 1 );
+
 	TheGameText = savedText;
 	TheWritableGlobalData = savedGlobal;
+}
+
+#include "GameLogic/FlowFieldPathfinder.h"
+
+TEST(flowfield_routes_around_wall_and_reuses_cache)
+{
+	FlowFieldEngine engine;
+	engine.initBlankForTest(64, 64);
+	for (int32_t y = 0; y < 56; ++y)
+		engine.setTestCellCost(FLOW_LOCO_VEHICLE, 32, y, FlowFieldEngine::kBlockedCost, 0);
+	engine.finalizeTestMap();
+
+	ICoord2D anchor = { 0, 0 };
+	CHECK(engine.ensureReachable(4, 10, LAYER_GROUND, 58, 10, LAYER_GROUND, FLOW_LOCO_VEHICLE, 1, &anchor));
+	CHECK_EQ(engine.getCacheMisses(), 1u);
+
+	for (int32_t sy = 4; sy < 24; ++sy)
+	{
+		ICoord2D a2 = { 0, 0 };
+		CHECK(engine.ensureReachable(4, sy, LAYER_GROUND, 58, 10, LAYER_GROUND, FLOW_LOCO_VEHICLE, 2, &a2));
+		CHECK_EQ(a2.x, anchor.x);
+		CHECK_EQ(a2.y, anchor.y);
+	}
+	CHECK(engine.getCacheHits() >= 20u);
+
+	Coord3D unitPos = { 45.0f, 105.0f, 0.0f };
+	Coord3D goalPos = { 585.0f, 105.0f, 0.0f };
+	FlowSampleResult s = engine.sampleDirection(unitPos, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, 3);
+	CHECK(s.valid);
+	CHECK(s.distRemaining > 0.0f);
+}
+
+TEST(flowfield_dirty_region_invalidates_and_reroutes)
+{
+	FlowFieldEngine engine;
+	engine.initBlankForTest(48, 48);
+	for (int32_t y = 0; y < 48; ++y)
+	{
+		if (y != 10 && y != 40)
+			engine.setTestCellCost(FLOW_LOCO_VEHICLE, 24, y, FlowFieldEngine::kBlockedCost, 0);
+	}
+	engine.finalizeTestMap();
+
+	ICoord2D anchor = { 0, 0 };
+	CHECK(engine.ensureReachable(4, 10, LAYER_GROUND, 40, 10, LAYER_GROUND, FLOW_LOCO_VEHICLE, 1, &anchor));
+	const uint32_t epochBefore = engine.getTopologyEpoch();
+
+	engine.setTestCellCost(FLOW_LOCO_VEHICLE, 24, 10, FlowFieldEngine::kBlockedCost, 0);
+	engine.onTestDirtyRegion({ 23, 9, 25, 11 });
+	CHECK(engine.getTopologyEpoch() > epochBefore);
+
+	CHECK(engine.ensureReachable(4, 10, LAYER_GROUND, 40, 10, LAYER_GROUND, FLOW_LOCO_VEHICLE, 2, &anchor));
+	Coord3D unitPos = { 235.0f, 105.0f, 0.0f };
+	Coord3D goalPos = { 405.0f, 105.0f, 0.0f };
+	FlowSampleResult s = engine.sampleDirection(unitPos, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, 2);
+	CHECK(s.valid);
+	CHECK(s.steerPos.y > unitPos.y);
+}
+
+TEST(flowfield_crosses_bridge_over_water)
+{
+	FlowFieldEngine engine;
+	engine.initBlankForTest(48, 32);
+	for (int32_t y = 0; y < 32; ++y)
+	{
+		for (int32_t x = 20; x <= 26; ++x)
+			engine.setTestCellCost(FLOW_LOCO_VEHICLE, x, y, FlowFieldEngine::kBlockedCost, 0);
+	}
+
+	FlowBridgeDesc bridge;
+	bridge.layer = static_cast<PathfindLayerEnum>(LAYER_GROUND + 1);
+	bridge.x0 = 20;
+	bridge.y0 = 15;
+	bridge.width = 7;
+	bridge.height = 2;
+	bridge.destroyed = FALSE;
+	bridge.startCell = { 19, 15 };
+	bridge.endCell = { 27, 15 };
+	bridge.passable.assign(bridge.width * bridge.height, 1);
+	engine.addTestBridge(bridge);
+	engine.finalizeTestMap();
+
+	ICoord2D anchor = { 0, 0 };
+	CHECK(engine.ensureReachable(10, 15, LAYER_GROUND, 35, 15, LAYER_GROUND, FLOW_LOCO_VEHICLE, 1, &anchor));
+
+	Coord3D approachPos = { 195.0f, 155.0f, 0.0f };
+	Coord3D goalPos = { 355.0f, 155.0f, 0.0f };
+	FlowSampleResult s = engine.sampleDirection(approachPos, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, 2);
+	CHECK(s.valid);
+	CHECK_EQ(s.layer, bridge.layer);
+}
+
+TEST(flowfield_deterministic_across_runs)
+{
+	FlowFieldEngine a, b;
+	a.initBlankForTest(64, 64);
+	b.initBlankForTest(64, 64);
+	for (int32_t y = 5; y < 55; ++y)
+	{
+		a.setTestCellCost(FLOW_LOCO_INFANTRY, 30, y, FlowFieldEngine::kBlockedCost, 0);
+		b.setTestCellCost(FLOW_LOCO_INFANTRY, 30, y, FlowFieldEngine::kBlockedCost, 0);
+	}
+	a.finalizeTestMap();
+	b.finalizeTestMap();
+
+	ICoord2D anchorA = { 0, 0 }, anchorB = { 0, 0 };
+	CHECK(a.ensureReachable(5, 30, LAYER_GROUND, 55, 30, LAYER_GROUND, FLOW_LOCO_INFANTRY, 10, &anchorA));
+	CHECK(b.ensureReachable(5, 30, LAYER_GROUND, 55, 30, LAYER_GROUND, FLOW_LOCO_INFANTRY, 10, &anchorB));
+	CHECK_EQ(anchorA.x, anchorB.x);
+	CHECK_EQ(anchorA.y, anchorB.y);
+
+	Coord3D unitPos = { 55.0f, 305.0f, 0.0f };
+	Coord3D goalPos = { 555.0f, 305.0f, 0.0f };
+	FlowSampleResult sa = a.sampleDirection(unitPos, LAYER_GROUND, goalPos, anchorA.x, anchorA.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 11);
+	FlowSampleResult sb = b.sampleDirection(unitPos, LAYER_GROUND, goalPos, anchorB.x, anchorB.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 11);
+	CHECK_EQ(sa.valid, sb.valid);
+	CHECK_EQ(sa.layer, sb.layer);
+	CHECK_EQ(sa.steerPos.x, sb.steerPos.x);
+	CHECK_EQ(sa.steerPos.y, sb.steerPos.y);
+	CHECK_EQ(sa.distRemaining, sb.distRemaining);
 }

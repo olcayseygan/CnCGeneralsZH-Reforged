@@ -11,6 +11,9 @@ if(CMAKE_HOST_APPLE AND "${CMAKE_OSX_DEPLOYMENT_TARGET}" STREQUAL "")
 endif()
 
 project(GeneralsMD CXX C)
+if(APPLE)
+  enable_language(OBJCXX)
+endif()
 
 # Which operating system this build is for.  MSVC used to answer that question too, because for
 # twenty years there was only one answer, and this file used the two interchangeably from its first
@@ -32,6 +35,36 @@ else()
     set(ZH_PLATFORM_MACOS TRUE)
   elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(ZH_PLATFORM_LINUX TRUE)
+  endif()
+endif()
+
+# Optional fixed scheduling target for experiments on Apple silicon. Keep the
+# compiler's default when unset so release builds do not depend on the build Mac.
+if(ZH_PLATFORM_MACOS)
+  set(ZH_MACOS_TUNE_CPU "" CACHE STRING "Explicit Apple silicon scheduling target (apple-m1 through apple-m5)")
+  if(NOT "${ZH_MACOS_TUNE_CPU}" STREQUAL "")
+    if(NOT ZH_MACOS_TUNE_CPU MATCHES "^apple-m[1-5]$")
+      message(FATAL_ERROR "ZH_MACOS_TUNE_CPU must be empty or apple-m1 through apple-m5.")
+    endif()
+
+    set(_zh_macos_arch "${CMAKE_OSX_ARCHITECTURES}")
+    if("${_zh_macos_arch}" STREQUAL "")
+      set(_zh_macos_arch "${CMAKE_SYSTEM_PROCESSOR}")
+    endif()
+    if(NOT _zh_macos_arch MATCHES "^(arm64|aarch64)$")
+      message(FATAL_ERROR "ZH_MACOS_TUNE_CPU requires a single arm64 macOS target.")
+    endif()
+
+    include(CheckCCompilerFlag)
+    include(CheckCXXCompilerFlag)
+    set(_zh_macos_tune_flag "-mtune=${ZH_MACOS_TUNE_CPU}")
+    string(MAKE_C_IDENTIFIER "ZH_HAS_${ZH_MACOS_TUNE_CPU}_TUNING" _zh_macos_tune_check)
+    check_c_compiler_flag("${_zh_macos_tune_flag}" "${_zh_macos_tune_check}_C")
+    check_cxx_compiler_flag("${_zh_macos_tune_flag}" "${_zh_macos_tune_check}_CXX")
+    if(NOT ${_zh_macos_tune_check}_C OR NOT ${_zh_macos_tune_check}_CXX)
+      message(FATAL_ERROR "Both C and C++ compilers must support ${_zh_macos_tune_flag}.")
+    endif()
+    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:${_zh_macos_tune_flag}>")
   endif()
 endif()
 
@@ -1657,6 +1690,17 @@ if(ZH_PLATFORM_POSIX)
   target_link_libraries(sdl_gpu_frame_selfcheck PRIVATE posixd3d9 SDL3::SDL3-static)
   add_test(NAME sdl_gpu_frame_selfcheck COMMAND sdl_gpu_frame_selfcheck)
 
+  if(APPLE)
+    # Opt-in Metal benchmarks use synthetic data and the production renderer.
+    foreach(benchmark sdl_draw_bench sdl_mip_bench)
+      add_executable(${benchmark} EXCLUDE_FROM_ALL ${CMAKE_CURRENT_SOURCE_DIR}/Tools/${benchmark}.cpp)
+      set_target_properties(${benchmark} PROPERTIES CXX_STANDARD 17)
+      target_include_directories(${benchmark} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/PosixDevice/Render ${WW}/WW3D2)
+      target_link_libraries(${benchmark} PRIVATE posixd3d9 SDL3::SDL3-static)
+    endforeach()
+  endif()
+
   # A3c's resolve: the device's state into the generators' descriptions and the constants their
   # programs read, on a headless device.  No GPU.
   add_executable(posix_draw_resolve_selfcheck ${CMAKE_CURRENT_SOURCE_DIR}/Tests/test_posix_draw_resolve.cpp)
@@ -2169,6 +2213,11 @@ if(ZH_PLATFORM_POSIX)
   target_include_directories(sdlinput PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Include)
   set_target_properties(sdlinput PROPERTIES CXX_STANDARD 17)
   target_link_libraries(sdlinput PUBLIC gameengine SDL3::SDL3-static)
+  if(APPLE)
+    target_sources(sdlinput PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/SdlDevice/GameClient/SdlMacGesture.mm)
+    set_target_properties(sdlinput PROPERTIES OBJCXX_STANDARD 17 OBJCXX_STANDARD_REQUIRED YES)
+    target_link_libraries(sdlinput PRIVATE "-framework AppKit")
+  endif()
 
   file(GLOB_RECURSE SDLDEVICE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/SdlDevice/*.cpp)
   list(FILTER SDLDEVICE_SOURCES EXCLUDE REGEX "/SdlDevice/GameClient/")
@@ -2178,6 +2227,11 @@ if(ZH_PLATFORM_POSIX)
   set_target_properties(sdldevice PROPERTIES CXX_STANDARD 17)
   target_link_libraries(sdldevice PUBLIC posixdevice w3ddevice SDL3::SDL3-static milesaudiomanager sdlinput)
   if(APPLE)
+    target_sources(sdldevice PRIVATE
+      ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/SdlDevice/Common/SdlMacPresentation.mm
+      ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/SdlDevice/Common/SdlMacWindow.mm)
+    set_target_properties(sdldevice PROPERTIES OBJCXX_STANDARD 17 OBJCXX_STANDARD_REQUIRED YES)
+    target_link_libraries(sdldevice PRIVATE "-framework AppKit")
     target_link_libraries(sdldevice PRIVATE "-framework CoreGraphics")		# SdlDisplays' panel size
   endif()
   # Linux has no icon in the executable: the window sets Generals.ico's pixels on itself (SdlGameEngine).

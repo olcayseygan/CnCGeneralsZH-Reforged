@@ -1,0 +1,92 @@
+name: macOS release archives
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-release-${{ github.ref }}
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'v')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Build the release app
+        env:
+          ZHR_NO_ART: '1'
+        run: ./build-macos.sh Release
+
+      - name: Package and verify the app
+        shell: bash
+        env:
+          MACOS_ARCH: ${{ matrix.arch }}
+        run: |
+          app='Zero Hour Reforged.app'
+          output="$RUNNER_TEMP/macos-release"
+          archive="$output/ZeroHourReforged-macOS-$MACOS_ARCH.zip"
+          mkdir -p "$output"
+          ditto -c -k --sequesterRsrc --keepParent "build-mac/$app" "$archive"
+
+          extracted=$(mktemp -d "$RUNNER_TEMP/macos-verify.XXXXXX")
+          trap 'rm -rf -- "$extracted"' EXIT
+          ditto -x -k "$archive" "$extracted"
+          test "$(lipo -archs "$extracted/$app/Contents/MacOS/generals")" = "$MACOS_ARCH"
+          codesign --verify --deep --strict "$extracted/$app"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: macos-${{ matrix.arch }}
+          path: ${{ runner.temp }}/macos-release/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: macos-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Attach the archives to the published release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          archives=(ZeroHourReforged-macOS-arm64.zip ZeroHourReforged-macOS-x86_64.zip)
+          for archive in "${archives[@]}"; do
+            test -s "release-assets/$archive"
+          done
+
+          uploaded=$(gh release view --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | select(.state == "uploaded" and .size > 0) | .name' -- "$RELEASE_TAG")
+          for archive in "${archives[@]}"; do
+            if ! grep -Fxq -- "$archive" <<< "$uploaded"; then
+              gh release upload --repo "$GITHUB_REPOSITORY" -- "$RELEASE_TAG" "release-assets/$archive"
+            fi
+          done

@@ -2244,6 +2244,7 @@ GameEngine/Include/GameClient/DirectStrikeLayout.h
 GameEngine/Include/GameClient/DirectStrikeTheme.h
 GameEngine/Include/GameClient/DisconnectMenu.h
 GameEngine/Include/GameClient/Display.h
+GameEngine/Include/GameClient/DisplayCutout.h
 GameEngine/Include/GameClient/DisplayString.h
 GameEngine/Include/GameClient/DisplayStringManager.h
 GameEngine/Include/GameClient/DrawGroupInfo.h
@@ -2889,6 +2890,7 @@ GameEngine/Source/GameClient/DirectStrikeEndScreen.cpp
 GameEngine/Source/GameClient/DirectStrikeHud.cpp
 GameEngine/Source/GameClient/DirectStrikeTheme.cpp
 GameEngine/Source/GameClient/Display.cpp
+GameEngine/Source/GameClient/DisplayCutout.cpp
 GameEngine/Source/GameClient/DisplayString.cpp
 GameEngine/Source/GameClient/DisplayStringManager.cpp
 GameEngine/Source/GameClient/DrawGroupInfo.cpp
@@ -3422,12 +3424,16 @@ GameEngineDevice/Include/PosixDevice/Common/PosixLocalFile.h
 GameEngineDevice/Include/PosixDevice/Common/PosixLocalFileSystem.h
 GameEngineDevice/Include/SdlDevice/Common/SdlDisplays.h
 GameEngineDevice/Include/SdlDevice/Common/SdlGameEngine.h
+GameEngineDevice/Include/SdlDevice/Common/SdlMacPresentation.h
+GameEngineDevice/Include/SdlDevice/Common/SdlMacWindow.h
 GameEngineDevice/Include/SdlDevice/Common/SdlMessageBox.h
 GameEngineDevice/Include/SdlDevice/Common/SdlPanel.h
+GameEngineDevice/Include/SdlDevice/Common/SdlWindowPolicy.h
 GameEngineDevice/Include/SdlDevice/GameClient/AniCursor.h
 GameEngineDevice/Include/SdlDevice/GameClient/SdlInput.h
 GameEngineDevice/Include/SdlDevice/GameClient/SdlKeyTable.h
 GameEngineDevice/Include/SdlDevice/GameClient/SdlKeyboard.h
+GameEngineDevice/Include/SdlDevice/GameClient/SdlMacGesture.h
 GameEngineDevice/Include/SdlDevice/GameClient/SdlMouse.h
 GameEngineDevice/Include/VideoDevice/Bink/BinkVideoPlayer.h
 GameEngineDevice/Include/W3DDevice/Common/W3DConvert.h
@@ -3625,12 +3631,16 @@ GameEngineDevice/Source/PosixDevice/Render/SdlSceneContext.h
 GameEngineDevice/Source/PosixDevice/Render/SdlSunShadowDebug.h
 GameEngineDevice/Source/SdlDevice/Common/SdlDisplays.cpp
 GameEngineDevice/Source/SdlDevice/Common/SdlGameEngine.cpp
+GameEngineDevice/Source/SdlDevice/Common/SdlMacPresentation.mm
+GameEngineDevice/Source/SdlDevice/Common/SdlMacWindow.mm
 GameEngineDevice/Source/SdlDevice/Common/SdlMessageBox.cpp
 GameEngineDevice/Source/SdlDevice/Common/SdlPanel.cpp
+GameEngineDevice/Source/SdlDevice/Common/SdlWindowPolicy.cpp
 GameEngineDevice/Source/SdlDevice/GameClient/AniCursor.cpp
 GameEngineDevice/Source/SdlDevice/GameClient/SdlInput.cpp
 GameEngineDevice/Source/SdlDevice/GameClient/SdlKeyTable.cpp
 GameEngineDevice/Source/SdlDevice/GameClient/SdlKeyboard.cpp
+GameEngineDevice/Source/SdlDevice/GameClient/SdlMacGesture.mm
 GameEngineDevice/Source/SdlDevice/GameClient/SdlMouse.cpp
 GameEngineDevice/Source/VideoDevice/Bink/BinkVideoPlayer.cpp
 GameEngineDevice/Source/W3DDevice/Common/System/W3DFunctionLexicon.cpp
@@ -4957,6 +4967,7 @@ Tests/test_bigfilesystem.cpp
 Tests/test_bigfilesystem_stubs.cpp
 Tests/test_binkvideo.cpp
 Tests/test_camera_behavior.inc
+Tests/test_camera_gestures.inc
 Tests/test_cinema.inc
 Tests/test_cinematic_camera.cpp
 Tests/test_clean_fft_gpu.cpp
@@ -4975,6 +4986,7 @@ Tests/test_d3dxportable.cpp
 Tests/test_debug.cpp
 Tests/test_detround.cpp
 Tests/test_directstrikehud.cpp
+Tests/test_display_cutout.inc
 Tests/test_dx11backend.cpp
 Tests/test_dx11device.cpp
 Tests/test_dx11layout.cpp
@@ -5457,6 +5469,7 @@ Tools/ParticleEditor/post-build-Release.bat
 Tools/ParticleEditor/post-build.bat
 Tools/ParticleEditor/res/ParticleEditor.rc2
 Tools/ProfileSampler/eip_sampler.cpp
+Tools/RenderBenchTiming.h
 Tools/WW3D/max2w3d/AlphaModifier.cpp
 Tools/WW3D/max2w3d/AlphaModifier.h
 Tools/WW3D/max2w3d/AppData.cpp
@@ -5927,6 +5940,7 @@ Tools/buildVersionUpdate/buildVersionUpdate.cpp
 Tools/buildVersionUpdate/buildVersionUpdate.dsp
 Tools/cheat_check.py
 Tools/china_beacon.py
+Tools/compare-render-bench.py
 Tools/control_client.py
 Tools/cursors.py
 Tools/d3d9posix_check.py
@@ -6105,8 +6119,11 @@ Tools/rejoin_check.py
 Tools/relay/README.md
 Tools/relay/relay.js
 Tools/relay/test.js
+Tools/relink-render-bench.py
 Tools/replay-check.sh
 Tools/root-readonly-check.sh
+Tools/sdl_draw_bench.cpp
+Tools/sdl_mip_bench.cpp
 Tools/signal_marks.py
 Tools/singleplayer_layout.py
 Tools/sprite_flipbook.py

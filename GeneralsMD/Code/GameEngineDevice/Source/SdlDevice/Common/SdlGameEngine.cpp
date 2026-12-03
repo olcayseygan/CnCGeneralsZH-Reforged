@@ -24,10 +24,19 @@
 #include "Common/PlayerList.h"
 #include "Common/Player.h"
 #include "GameClient/ApplicationWindowTitle.h"
+#if defined(__APPLE__)
+#include "GameClient/Display.h"
+#include "GameClient/DisplayCutout.h"
+#endif
 #include "GameNetwork/Online/OnlineQueues.h"
 #include "GameLogic/GameLogic.h"
 #include "SdlDevice/Common/SdlDisplays.h"
 #include "SdlDevice/Common/SdlGameEngine.h"
+#include "SdlDevice/Common/SdlWindowPolicy.h"
+#if defined(__APPLE__)
+#include "SdlDevice/Common/SdlMacPresentation.h"
+#include "SdlDevice/Common/SdlMacWindow.h"
+#endif
 #include "SdlDevice/Common/SdlMessageBox.h"
 #include "SdlDevice/GameClient/SdlInput.h"
 #include "SdlDevice/GameClient/SdlMouse.h"
@@ -63,6 +72,28 @@ static const int INITIAL_WINDOW_HEIGHT = 600;
 // The window GameText's title hook names.  One window per process, as on Windows (ApplicationHWnd).
 static SDL_Window *s_titledWindow = NULL;
 
+#if defined(__APPLE__)
+static Bool displayCutoutInGamePixels( Int &x, Int &y, Int &width, Int &height )
+{
+	SDL_Rect cutout;
+	if (s_titledWindow == NULL || !SdlMacWindow_getDisplayCutout( s_titledWindow, &cutout ))
+		return FALSE;
+	Int windowWidth = 0, windowHeight = 0;
+	SDL_GetWindowSize( s_titledWindow, &windowWidth, &windowHeight );
+	const Int gameWidth = TheDisplay ? (Int)TheDisplay->getWidth() : windowWidth;
+	const Int gameHeight = TheDisplay ? (Int)TheDisplay->getHeight() : windowHeight;
+	if (windowWidth <= 0 || windowHeight <= 0 || gameWidth <= 0 || gameHeight <= 0)
+		return FALSE;
+	const double sx = (double)gameWidth / windowWidth;
+	const double sy = (double)gameHeight / windowHeight;
+	x = (Int)floor( cutout.x * sx );
+	y = (Int)floor( cutout.y * sy );
+	width = (Int)ceil( (cutout.x + cutout.w) * sx ) - x;
+	height = (Int)ceil( (cutout.y + cutout.h) * sy ) - y;
+	return width > 0 && height > 0;
+}
+#endif
+
 static void setTitleOfWindow( const char *utf8Title )
 {
 	if (s_titledWindow != NULL)
@@ -80,6 +111,19 @@ static Bool canPostQuitMessage( void )
 extern RenderWindow ApplicationHWnd;
 extern Bool ApplicationIsBorderless;
 
+// Native macOS fullscreen changes Spaces asynchronously. W3D resets its render
+// device immediately after these hooks, so finish the window transition first.
+static void syncWindow( SDL_Window *window )
+{
+#if defined(__APPLE__)
+	if (SDL_GetHintBoolean( SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES, false ) && !SDL_SyncWindow( window ))
+		DEBUG_LOG(( "SdlGameEngine: window transition: %s\n", SDL_GetError() ));
+	SdlMacPresentation_updatePresentation( window );
+#else
+	(void)window;
+#endif
+}
+
 /** W3DDisplay's applyWindowFrame, for SDL's window: WinMain's rules, a frame and a caption for a plain
 	* window and none for the two that own the screen. */
 static void dressWindow( Int mode )
@@ -90,9 +134,11 @@ static void dressWindow( Int mode )
 	if (mode == WINDOW_MODE_FULLSCREEN)
 	{
 		SDL_SetWindowFullscreen( window, true );
+		syncWindow( window );
 		return;
 	}
 	SDL_SetWindowFullscreen( window, false );
+	syncWindow( window );
 	SDL_SetWindowBordered( window, mode == WINDOW_MODE_WINDOWED );
 }
 
@@ -119,6 +165,7 @@ static void sizeWindow( Int mode, Int width, Int height, const MonitorRect &scre
 		y += ((int)lround( (screen.bottom - screen.top) / density ) - pointsHeight) / 2;
 	}
 	SDL_SetWindowPosition( window, x, y );
+	syncWindow( window );
 
 	int pixelWidth = 0, pixelHeight = 0;
 	SDL_GetWindowSizeInPixels( window, &pixelWidth, &pixelHeight );
@@ -144,6 +191,9 @@ static Bool s_pendingVideo = FALSE;
 
 SdlGameEngine::~SdlGameEngine()
 {
+#if defined(__APPLE__)
+	SdlInput_setGestureWindow( NULL );
+#endif
 	s_pendingWindow = m_window;
 	s_pendingVideo = m_sdlVideoStarted;
 	m_window = NULL;
@@ -181,11 +231,8 @@ void SdlGameEngine::createWindow( void )
 		return;
 	}
 
-	// Fullscreen as the game has it on Windows: the display is the game's.  macOS would otherwise put the
-	// window in a fullscreen Space, whose menu bar and Dock slide in when the pointer reaches the top or
-	// bottom edge - where the game scrolls the view.  SDL reads this once, when its video starts.
 	if (!m_request.windowed)
-		SDL_SetHint( SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES, "0" );
+		SdlWindowPolicy_configure();
 
 	if (!SDL_Init( SDL_INIT_VIDEO ))
 	{
@@ -226,6 +273,11 @@ void SdlGameEngine::createWindow( void )
 		RELEASE_CRASH( why );
 		return;
 	}
+	syncWindow( m_window );
+#if defined(__APPLE__)
+	SdlInput_setGestureWindow( m_window );
+#endif
+	SdlWindowPolicy_updateScreenSaver( SDL_GetWindowFlags( m_window ) );
 #ifdef ZH_WINDOW_ICON
 	// a Linux executable carries no icon, so the window brings its own for the taskbar and alt-tab;
 	// GNOME on Wayland ignores it and takes zero-hour-reforged.desktop's, by the app id (PosixMain.cpp)
@@ -242,6 +294,9 @@ void SdlGameEngine::createWindow( void )
 		m_request.hidden ? ", hidden" : "" ));
 
 	s_titledWindow = m_window;
+#if defined(__APPLE__)
+	TheDisplayCutoutQuery = displayCutoutInGamePixels;
+#endif
 	TheApplicationWindowTitleHook = setTitleOfWindow;
 	setSdlMessageBoxOwner( m_window );
 	TheOnlineOpenURLHook = []( const char *url ) { return SDL_OpenURL( url ); };	// the online login's Create Account
@@ -299,12 +354,18 @@ void SdlGameEngine_releaseWindow( void )
 {
 	if (s_pendingWindow != NULL)
 	{
+#if defined(__APPLE__)
+		SdlMacPresentation_updatePresentation( NULL );
+#endif
 		if (s_titledWindow == s_pendingWindow)
 		{
 			TheApplicationWindowTitleHook = NULL;
 			TheW3DWindowFrameHook = NULL;
 			TheW3DWindowSizeHook = NULL;
 			s_titledWindow = NULL;
+#if defined(__APPLE__)
+			TheDisplayCutoutQuery = NULL;
+#endif
 		}
 		if (ApplicationHWnd == (RenderWindow)s_pendingWindow)
 			ApplicationHWnd = NULL;
@@ -356,6 +417,9 @@ void SdlGameEngine::serviceWindowsOS( void )
 				break;
 
 			case SDL_EVENT_WINDOW_FOCUS_LOST:
+#if defined(__APPLE__)
+				SdlInput_cancelGestures();
+#endif
 				// WinMain's WM_ACTIVATE rule: silent behind another window unless MuteInBackground is
 				// off, and never in a -wav run.  Once a loss, since loseFocus keeps one set of volumes.
 				if (TheAudio && isActive() && TheGlobalData->m_wavEndFrame <= 0 && TheGlobalData->m_muteInBackground)
@@ -363,10 +427,24 @@ void SdlGameEngine::serviceWindowsOS( void )
 				setIsActive( FALSE );
 				break;
 
+#if defined(__APPLE__)
+			case SDL_EVENT_WINDOW_HIDDEN:
+			case SDL_EVENT_WINDOW_MINIMIZED:
+				SdlInput_cancelGestures();
+				break;
+#endif
+
 			default:
 				SdlInput_dispatch( event );		// keys, text and the mouse (C3): SdlInput.h
 				break;
 		}
+	}
+	if (m_window != NULL)
+	{
+		SdlWindowPolicy_updateScreenSaver( SDL_GetWindowFlags( m_window ) );
+#if defined(__APPLE__)
+		SdlMacPresentation_updatePresentation( m_window );
+#endif
 	}
 }
 

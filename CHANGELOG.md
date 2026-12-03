@@ -164,6 +164,11 @@ Units on the aggressive stance used to chase whatever wandered into sight and ne
 
 Put a factory's rally point on one of your bunkers, a building men can garrison, a tunnel or a transport, and what it trains walks over and gets in. Select the Barracks and click the building: the rally flag goes up on it and the line runs from the door to it. Seven Tank Hunters out of a Barracks rallied on a five-seat Bunker: five go in, and the two it turns away wait beside it instead of standing at the Barracks door. A unit that cannot get in, a tank at a garrison, a soldier at a building the enemy took or one already full, walks to the spot as it always did. The click works on your own and your allies' buildings and empty civilian ones, never on the enemy's. Replays of earlier matches still play; the new rally point needs this build on every machine.
 
+## macOS release downloads
+
+Releases include a ready-to-run macOS app for Apple silicon and Intel Macs. Unzip the app for your
+Mac and point it at your existing Zero Hour installation on first launch.
+
 ## Key Grid: the command bar laid out like your keyboard
 
 Layout under Options > Interface has a fourth choice, Key Grid. The commands stand in three staggered rows of six at full size, Q W E R T Y over A S D F G H over Z X C V B N, the way your left hand lies on the keys, and with Grid Keys ticked every button wears its letter and that letter presses it. You read the key off the bar instead of learning one per unit.

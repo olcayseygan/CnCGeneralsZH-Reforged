@@ -127,12 +127,6 @@ public:
 		exe rather than read from a file, because every machine rebuilds the map from its name. */
 	static Int styleNamed( const char *name );
 
-	/** A ranked Quick Match's map, from the match seed the server handed every player and the number
-		of seats: no template, so nothing hangs on which shipped maps a machine has installed, the seed
-		picking the kind of map, Medium for that many players. Every peer derives the same settings and
-		so stages the same name and bytes. */
-	static RandomMapSettings quickMatchSettings( Int matchSeed, Int numPlayers );
-
 	/** The Art of Defense style's lane families (RMGLayout::buildAod): how many, each one's name, the one an
 		aod map's settings came out with (-1 for any other map), and its theme in words, ground and hour. */
 	static Int aodFamilyCount( void );

@@ -1,0 +1,214 @@
+# The Mac and Linux builds of a release, made on GitHub's runners and attached to the tag's release.
+# A version tag (v4.6.0) runs it; so does Run workflow, which attaches only when given a tag.
+#
+#   zero-hour-reforged-<ver>-x86_64.AppImage        Linux, the portable folder as one file
+#   zero-hour-reforged-<ver>-linux-x86_64.tar.zst   Linux, the portable folder itself
+#   zero-hour-reforged-<ver>-macos.zip              Zero Hour Reforged.app, ad-hoc signed, not notarised;
+#                                                   universal2 when the Intel build succeeds, else arm64
+#   SHA256SUMS                                      the three above
+#
+# Linux is built by Tools/linux-packages.sh in Valve's sniper SDK, the route PORTING.md's "Linux
+# packages" describes; ctest runs on a native Ubuntu build beside it. The Mac app is build-macos.sh's,
+# with its ctest. No upscaled art goes into either: the checkout knows no release channel.
+
+name: Mac and Linux release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Attach the files to this tag's release (v4.6.0); empty builds them only
+        type: string
+        default: ''
+      universal:
+        description: Make the Mac app universal2 (an Intel build of generals beside the arm64 one)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-mac-linux-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+env:
+  ZH_CHECKOUT: ${{ inputs.tag || github.ref }}
+
+jobs:
+  linux-test:
+    name: Linux ctest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.ZH_CHECKOUT }}
+      - name: Toolchain and SDL3's headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ git curl unzip xz-utils make pkg-config python3 \
+            libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev libxrandr-dev libxss-dev libxtst-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libdrm-dev libgbm-dev libvulkan-dev \
+            libfontconfig-dev lld unifdef spirv-tools
+      - name: Build and ctest
+        run: ./build-linux.sh Release test
+
+  linux-package:
+    name: Linux AppImage and tarball
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      ZH_PACKAGE_MAINTAINER: ${{ github.repository_owner }} <${{ github.repository_owner }}@users.noreply.github.com>
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.ZH_CHECKOUT }}
+      - name: Room for the sniper SDK image
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl unzip xz-utils python3 rsync zstd
+      - name: Third-party sources
+        run: GeneralsMD/Code/Tools/vendor.sh
+      # Pinned with their sha256: Kitware's CMake (the SDK's own 3.25 cannot configure the project),
+      # appimagetool, extracted since the runner has no FUSE, and the type-2 runtime it embeds.
+      - name: CMake, appimagetool and the AppImage runtime
+        working-directory: ${{ runner.temp }}
+        run: |
+          fetch() { curl -fsSL "$1" -o "$2" && echo "$3  $2" | sha256sum -c -; }
+          fetch https://github.com/Kitware/CMake/releases/download/v3.31.10/cmake-3.31.10-linux-x86_64.tar.gz cmake.tar.gz \
+            3cb3dd247b6a1de2d0f4b20c6fd4326c9024e894cebc9dc8699758887e566ca7
+          fetch https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage appimagetool.AppImage \
+            ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+          fetch https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64 runtime-x86_64 \
+            2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+          tar -xzf cmake.tar.gz
+          chmod +x appimagetool.AppImage
+          ./appimagetool.AppImage --appimage-extract > /dev/null
+      - name: Package
+        run: |
+          out="$RUNNER_TEMP/out"
+          GeneralsMD/Code/Tools/linux-packages.sh --build "$RUNNER_TEMP/build" --out "$out" --formats appimage \
+            --cmake "$RUNNER_TEMP/cmake-3.31.10-linux-x86_64/bin/cmake" \
+            --appimagetool "$RUNNER_TEMP/squashfs-root/AppRun" --runtime "$RUNNER_TEMP/runtime-x86_64"
+          cd "$out"
+          appimage=$(ls zero-hour-reforged-*-x86_64.AppImage)
+          version=${appimage#zero-hour-reforged-}
+          version=${version%-x86_64.AppImage}
+          mv ZeroHourReforged-linux-x86_64.tar.zst "zero-hour-reforged-$version-linux-x86_64.tar.zst"
+          rm -f SHA256SUMS
+          ls -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: ${{ runner.temp }}/out/*
+          if-no-files-found: error
+
+  # The Intel half of a universal2 app: generals alone, for make-macos-app.sh to lipo with the arm64 one.
+  # When it fails the app ships arm64 only.
+  macos-x86_64:
+    name: macOS x86_64 generals
+    if: ${{ github.event_name == 'push' || inputs.universal }}
+    runs-on: macos-15-intel
+    timeout-minutes: 180
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.ZH_CHECKOUT }}
+      - run: brew install cmake ninja
+      - name: Build generals
+        run: ./build-macos.sh Release generals
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-x86_64-generals
+          path: build-mac/generals
+          if-no-files-found: error
+
+  macos:
+    name: macOS app and ctest
+    needs: macos-x86_64
+    if: ${{ !cancelled() }}
+    runs-on: macos-15
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.ZH_CHECKOUT }}
+      - run: brew install cmake ninja
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: macos-x86_64-generals
+          path: ${{ runner.temp }}/x86_64
+      # build-posix.sh configures only when build-mac has no cache, so ZH_X86_64_GENERALS set here stays.
+      - name: Configure
+        run: |
+          GeneralsMD/Code/Tools/vendor.sh
+          universal=
+          if [ -f "$RUNNER_TEMP/x86_64/generals" ]; then
+            chmod +x "$RUNNER_TEMP/x86_64/generals"
+            universal="-DZH_X86_64_GENERALS=$RUNNER_TEMP/x86_64/generals"
+          fi
+          cmake -S GeneralsMD/Code -B build-mac -G Ninja -DCMAKE_BUILD_TYPE=Release $universal
+      - name: Build, ctest and the app
+        run: ./build-macos.sh Release test
+      - name: Zip the app
+        run: |
+          version=$(awk '/#define VERSION_MAJOR/ {a=$3} /#define VERSION_MINOR/ {b=$3} /#define VERSION_BUILDNUM/ {c=$3} END {print a"."b"."c}' build-mac/generated/BuildVersion.h)
+          lipo -archs "build-mac/Zero Hour Reforged.app/Contents/MacOS/generals"
+          codesign --verify --deep --strict "build-mac/Zero Hour Reforged.app"
+          mkdir -p "$RUNNER_TEMP/out"
+          # ditto keeps the signature and the bundle's attributes, which zip does not
+          ditto -c -k --keepParent "build-mac/Zero Hour Reforged.app" "$RUNNER_TEMP/out/zero-hour-reforged-$version-macos.zip"
+          ditto -c -k --keepParent "build-mac/Zero Hour Reforged.app.dSYM" "$RUNNER_TEMP/zero-hour-reforged-$version-macos-dSYM.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: ${{ runner.temp }}/out/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: symbols-macos
+          path: ${{ runner.temp }}/*-dSYM.zip
+          retention-days: 90
+
+  release:
+    name: Attach to the release
+    needs: [linux-test, linux-package, macos]
+    # Spelled out: a skipped or failed macos-x86_64 two jobs up would otherwise skip this one too.
+    if: >-
+      ${{ !cancelled() && needs.linux-test.result == 'success' && needs.linux-package.result == 'success'
+      && needs.macos.result == 'success' && (github.event_name == 'push' || inputs.tag != '') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+      - name: Check the version and write SHA256SUMS
+        working-directory: dist
+        run: |
+          version=${TAG#v}
+          for file in "zero-hour-reforged-$version-x86_64.AppImage" "zero-hour-reforged-$version-linux-x86_64.tar.zst" \
+            "zero-hour-reforged-$version-macos.zip"; do
+            [ -f "$file" ] || { echo "::error::$file is missing: the build is not $TAG"; ls -l; exit 1; }
+          done
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+      - name: Upload
+        working-directory: dist
+        run: |
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
+            || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes "Mac and Linux builds of $TAG."
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber -- *

@@ -88,6 +88,12 @@ an AppImage, a `.deb`, an `.rpm`, an Arch `.pkg.tar.zst` and a single-file `.fla
 portable folder as a `.tar.zst`, and `SHA256SUMS`. They are meant to be attached to a GitHub release; no
 repository (Flathub, AUR, a PPA or COPR) is involved.
 
+A version tag does that on GitHub's runners: `.github/workflows/release-mac-linux.yml` makes the AppImage
+and the tarball through this script, the macOS app through `build-macos.sh` (universal2 when the Intel
+runner's build of `generals` succeeds, arm64 alone when it does not), runs ctest on Ubuntu and on the Mac,
+and attaches the three files and a `SHA256SUMS` to the tag's release. Run workflow with a tag does the same
+for a tag already pushed, and without one only builds.
+
 ```
 GeneralsMD/Code/Tools/linux-packages.sh --build <build folder> --out <out folder> \
   --cmake <Kitware's CMake 3.29+ for Linux>/bin/cmake --appimagetool <appimagetool> --runtime <type-2 runtime>

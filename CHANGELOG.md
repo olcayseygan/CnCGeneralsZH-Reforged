@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Mac and Linux builds on the download page
+
+Playing on a Mac or on Linux used to mean building the game from source. Every release now comes with a ready Mac app and a Linux AppImage that runs on the Steam Deck and any desktop Linux of the last five years, both on the download page and on the GitHub release. They play the same matches, replays and LAN games as Windows and find your Zero Hour by themselves. The Mac app is not notarised by Apple, so the first start needs one extra click, which the download page shows. The upscaled art is not part of either yet.
+
 ## Online sign-in on networks that block the game's ports
 
 Some players sat on "Connecting to the server..." for twenty seconds and got "The server cannot be reached", while a VPN got them straight in. The server was up; their network dropped the two ports the game talks to it on, TCP 8095 and UDP 8094. When a port does not answer, the game now tries the same server on 443, the HTTPS port almost no network blocks, for the sign-in and for the match traffic alike. A port that answers costs nothing extra, and one that does not now fails after 6 seconds instead of 10, so the second try fits in the old wait. The old "UDP is blocked" message told you to let generals.exe through your firewall by hand, which never was the fix: Windows lets in the answers to what the game sends. It now says your network blocks the server's port and to try another network or a VPN.

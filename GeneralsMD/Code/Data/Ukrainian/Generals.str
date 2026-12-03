@@ -21498,6 +21498,10 @@ GUI:OnlineLoginUnavailable
 "Служба акаунтів недоступна. Спробуйте трохи згодом."
 END
 
+GUI:OnlineLoginNoUdp
+"UDP заблоковано. Дозвольте generals.exe у брандмауері та антивірусі."
+END
+
 GUI:OnlineLossLabel
 "Поразка"
 END

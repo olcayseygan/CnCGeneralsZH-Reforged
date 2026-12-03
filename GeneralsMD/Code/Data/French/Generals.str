@@ -21789,6 +21789,10 @@ GUI:OnlineLoginUnavailable
 "Le service de comptes est injoignable. Réessayez sous peu."
 END
 
+GUI:OnlineLoginNoUdp
+"L'UDP est bloqué. Autorisez generals.exe dans votre pare-feu et votre antivirus."
+END
+
 GUI:OnlineLossLabel
 "Défaite"
 END

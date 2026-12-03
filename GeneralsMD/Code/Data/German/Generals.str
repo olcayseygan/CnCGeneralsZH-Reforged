@@ -19766,6 +19766,10 @@ GUI:OnlineLoginUnavailable
 "Der Kontodienst ist nicht erreichbar. Versuch es gleich noch einmal."
 END
 
+GUI:OnlineLoginNoUdp
+"UDP wird blockiert. Lass generals.exe durch Firewall und Virenschutz."
+END
+
 GUI:OnlineLossLabel
 "Niederlage"
 END

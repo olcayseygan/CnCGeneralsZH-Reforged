@@ -21694,6 +21694,10 @@ GUI:OnlineLoginUnavailable
 "Сервис аккаунтов недоступен. Попробуйте чуть позже."
 END
 
+GUI:OnlineLoginNoUdp
+"UDP заблокирован. Разрешите generals.exe в брандмауэре и антивирусе."
+END
+
 GUI:OnlineLossLabel
 "Поражение"
 END

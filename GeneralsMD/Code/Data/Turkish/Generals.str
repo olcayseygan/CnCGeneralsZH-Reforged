@@ -10753,6 +10753,10 @@ GUI:OnlineLoginUnavailable
 "Hesap servisine ulaşılamıyor. Birazdan tekrar dene."
 END
 
+GUI:OnlineLoginNoUdp
+"UDP engelleniyor. generals.exe'ye güvenlik duvarından ve antivirüsten izin ver."
+END
+
 GUI:OnlineLoginExpired
 "Şifren değişmiş. Yeniden gir."
 END

@@ -5088,6 +5088,10 @@ GUI:OnlineLoginUnavailable
 "The account service cannot be reached. Try again shortly."
 END
 
+GUI:OnlineLoginNoUdp
+"UDP is blocked. Allow generals.exe through your firewall and antivirus."
+END
+
 GUI:OnlineLoginExpired
 "Your password has changed. Enter it again."
 END

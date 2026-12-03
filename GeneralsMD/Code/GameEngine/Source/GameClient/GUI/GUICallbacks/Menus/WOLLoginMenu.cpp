@@ -98,7 +98,10 @@ static Bool isShuttingDown = false;
 static Bool buttonPushed = false;
 static const char *nextScreen = NULL;
 
-static const UnsignedInt loginTimeoutInMS = 10000;
+// -online: the server waits up to 10 s on each of two site asks (the release list, then the login) before it
+// answers "unavailable", so the client outwaits both.  Once auth.ok is in, the UDP relay gets its own window.
+static const UnsignedInt loginTimeoutInMS = 25000;
+static const UnsignedInt relayTimeoutInMS = 10000;
 static UnsignedInt loginAttemptTime = 0;
 
 class GameSpyLoginPreferences : public UserPreferences
@@ -330,6 +333,8 @@ static void onlineOpenRelayWhenTicketed( void )
 		return;
 	memcpy( s_onlineUsedTicket, ticket, sizeof(ticket) );
 	s_onlineRelayTried = TRUE;
+	if (loginAttemptTime)
+		loginAttemptTime = Clock_Milliseconds();		// the relay's window starts at auth.ok
 	if (Transport::openOnlineRelay())
 	{
 		const UnsignedInt vip = Transport::getRelayIP();
@@ -337,7 +342,7 @@ static void onlineOpenRelayWhenTicketed( void )
 	}
 	else
 	{
-		DEBUG_LOG(("ONLINE RELAY fail\n"));		// the login then times out and says it could not connect
+		DEBUG_LOG(("ONLINE RELAY fail\n"));		// the login then times out and says UDP is blocked
 	}
 }
 
@@ -1237,8 +1242,8 @@ static UnicodeString onlineBannedText( const AsciiString &until, const AsciiStri
 
 /* A refused or failed sign-in: the server's code worded honestly (a wrong password and an unknown login
 	 read the same), EA's disconnect text when no refusal arrived.  The password is cleared and focused for
-	 the next try; a token the server no longer takes is forgotten. */
-static void onlineLoginFailed( Int reason )
+	 the next try; a token the server no longer takes is forgotten.  A login that timed out names its own text. */
+static void onlineLoginFailed( Int reason, const char *timeoutKey = NULL )
 {
 	Int retry = 0;
 	AsciiString file, until, banReason;
@@ -1268,6 +1273,8 @@ static void onlineLoginFailed( Int reason )
 		text = onlineBannedText( until, banReason );
 	else if (code == "elsewhere")
 		text = TheGameText->fetch( "GUI:OnlineLoginElsewhere" );
+	else if (timeoutKey)
+		text = TheGameText->fetch( timeoutKey );
 	else
 	{
 		AsciiString key;
@@ -1690,16 +1697,18 @@ void WOLLoginMenuUpdate( WindowLayout * layout, void *userData)
 		onlineStatus( checkingFiles ? TheGameText->fetch( "GUI:OnlineCheckingFiles" ) : UnicodeString::TheEmptyString );
 	}
 
-	if (TheGameSpyInfo && !buttonPushed && loginAttemptTime && (loginAttemptTime + loginTimeoutInMS < Clock_Milliseconds()))
+	const UnsignedInt loginWaitMS = s_onlineRelayTried ? relayTimeoutInMS : loginTimeoutInMS;
+	if (TheGameSpyInfo && !buttonPushed && loginAttemptTime && (loginAttemptTime + loginWaitMS < Clock_Milliseconds()))
 	{
 		// timed out a login attempt, so say so
 		loginAttemptTime = 0;
 		if (OnlineIsEnabled())
 		{
 			s_onlineLoginPending = FALSE;
-			DEBUG_LOG(("ONLINE LOGIN fail reason=timeout\n"));
+			// with the relay tried, auth.ok came and relay.ok never did: this machine's UDP is blocked
+			DEBUG_LOG(("ONLINE LOGIN fail reason=timeout relay=%d\n", (Int)s_onlineRelayTried));
 			EnableLoginControls( TRUE );
-			onlineLoginFailed( DISCONNECT_COULDNOTCONNECT );
+			onlineLoginFailed( DISCONNECT_COULDNOTCONNECT, s_onlineRelayTried ? "GUI:OnlineLoginNoUdp" : "GUI:OnlineCannotReachServer" );
 		}
 		else
 		{

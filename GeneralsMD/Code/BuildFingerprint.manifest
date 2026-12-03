@@ -3924,6 +3924,7 @@ Libraries/Source/WPAudio/AUD_Windows.cpp
 Libraries/Source/WPAudio/WPAudio.dsp
 Libraries/Source/WWVegas/Bink/ffmpeg/bink_ffmpeg.cpp
 Libraries/Source/WWVegas/Bink/include/bink.h
+Libraries/Source/WWVegas/Bink/none/bink_none.cpp
 Libraries/Source/WWVegas/Miles6/.gitignore
 Libraries/Source/WWVegas/Miles6/include/MSS/MSS.h
 Libraries/Source/WWVegas/Miles6/include/MSS/mss_backend_names.h

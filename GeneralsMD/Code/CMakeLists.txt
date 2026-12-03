@@ -32,6 +32,11 @@ else()
     set(ZH_PLATFORM_MACOS TRUE)
   elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(ZH_PLATFORM_LINUX TRUE)
+  elseif(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    # Android (build-android.sh, the NDK's toolchain): Linux's kernel and Bionic, Vulkan under SDL3's GPU,
+    # the game a shared library SDL's Java activity loads.  Its compiler defines __linux__ as well, so the
+    # sources take Linux's branches; what Android lacks (fontconfig, FFmpeg's build) is keyed on this.
+    set(ZH_PLATFORM_ANDROID TRUE)
   endif()
 endif()
 
@@ -903,9 +908,14 @@ if(ZH_PLATFORM_POSIX)
   # Off: audio (miniaudio has that job), render (SDL's 2D renderer; D4 uses the GPU API directly),
   # camera, joystick, haptic, hidapi, power, sensor and tray, and the OpenGL/GLES video drivers, which
   # the GPU API does not use.  Tests, examples and install are off.
-  foreach(_sdl_off SDL_SHARED SDL_TEST_LIBRARY SDL_TESTS SDL_EXAMPLES SDL_INSTALL SDL_UNINSTALL
-                   SDL_AUDIO SDL_RENDER SDL_CAMERA SDL_JOYSTICK SDL_HAPTIC SDL_HIDAPI SDL_POWER
-                   SDL_SENSOR SDL_TRAY SDL_OPENGL SDL_OPENGLES)
+  # Android keeps SDL's subsystems at their defaults: SDLActivity's Java side calls the audio, controller
+  # and HID natives at start, and a library built without them leaves those calls with nothing to bind.
+  set(_sdl_off_list SDL_SHARED SDL_TEST_LIBRARY SDL_TESTS SDL_EXAMPLES SDL_INSTALL SDL_UNINSTALL)
+  if(NOT ZH_PLATFORM_ANDROID)
+    list(APPEND _sdl_off_list SDL_AUDIO SDL_RENDER SDL_CAMERA SDL_JOYSTICK SDL_HAPTIC SDL_HIDAPI SDL_POWER
+                              SDL_SENSOR SDL_TRAY SDL_OPENGL SDL_OPENGLES)
+  endif()
+  foreach(_sdl_off ${_sdl_off_list})
     set(${_sdl_off} OFF CACHE BOOL "" FORCE)
   endforeach()
   foreach(_sdl_on SDL_STATIC SDL_VIDEO SDL_GPU SDL_DIALOG)
@@ -1180,7 +1190,20 @@ endif()
 # the files BuildFingerprint.manifest lists (the tracked sources: Tools/fingerprint-manifest.sh writes it,
 # build_fingerprint_manifest checks it), line endings normalised.  The header is rewritten only when the
 # value changes, so a rebuild with nothing changed runs nothing and recompiles nothing.
-add_executable(build_fingerprint ${CMAKE_CURRENT_SOURCE_DIR}/Tools/fingerprint/build_fingerprint.cpp)
+if(CMAKE_CROSSCOMPILING)
+  # A cross build (Android) cannot run what it compiles, so the build machine's own build_fingerprint does
+  # the hashing: any native build has one, and build-android.sh makes or finds it.
+  set(ZH_HOST_BUILD_FINGERPRINT "" CACHE FILEPATH "build_fingerprint built for the build machine (cross builds)")
+  if(NOT EXISTS "${ZH_HOST_BUILD_FINGERPRINT}")
+    message(FATAL_ERROR "A cross build needs -DZH_HOST_BUILD_FINGERPRINT=<the build machine's build_fingerprint>.")
+  endif()
+  add_executable(build_fingerprint IMPORTED)
+  set_target_properties(build_fingerprint PROPERTIES IMPORTED_LOCATION ${ZH_HOST_BUILD_FINGERPRINT})
+  set(ZH_FINGERPRINT_TOOL ${ZH_HOST_BUILD_FINGERPRINT})
+else()
+  add_executable(build_fingerprint ${CMAKE_CURRENT_SOURCE_DIR}/Tools/fingerprint/build_fingerprint.cpp)
+  set(ZH_FINGERPRINT_TOOL build_fingerprint)
+endif()
 set(ZH_FINGERPRINT_MANIFEST ${CMAKE_CURRENT_SOURCE_DIR}/BuildFingerprint.manifest)
 set(ZH_FINGERPRINT_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/fingerprint)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ZH_FINGERPRINT_MANIFEST})
@@ -1190,9 +1213,9 @@ add_custom_command(
   OUTPUT ${ZH_FINGERPRINT_DIR}/BuildFingerprint.stamp
   BYPRODUCTS ${ZH_FINGERPRINT_DIR}/BuildFingerprint.h
   COMMAND ${CMAKE_COMMAND} -E make_directory ${ZH_FINGERPRINT_DIR}
-  COMMAND build_fingerprint ${CMAKE_CURRENT_SOURCE_DIR} ${ZH_FINGERPRINT_MANIFEST} ${ZH_FINGERPRINT_DIR}/BuildFingerprint.h
+  COMMAND ${ZH_FINGERPRINT_TOOL} ${CMAKE_CURRENT_SOURCE_DIR} ${ZH_FINGERPRINT_MANIFEST} ${ZH_FINGERPRINT_DIR}/BuildFingerprint.h
   COMMAND ${CMAKE_COMMAND} -E touch ${ZH_FINGERPRINT_DIR}/BuildFingerprint.stamp
-  DEPENDS build_fingerprint ${ZH_FINGERPRINT_MANIFEST} ${ZH_FINGERPRINT_FILES}
+  DEPENDS ${ZH_FINGERPRINT_TOOL} ${ZH_FINGERPRINT_MANIFEST} ${ZH_FINGERPRINT_FILES}
   COMMENT "Build fingerprint over the tracked sources (N1)" VERBATIM)
 add_custom_target(build_fingerprint_header DEPENDS ${ZH_FINGERPRINT_DIR}/BuildFingerprint.stamp)
 add_dependencies(gameengine build_fingerprint_header)
@@ -1793,6 +1816,12 @@ if(ZH_PLATFORM_POSIX)
   # FFmpeg is built from the tarball Tools/vendor.sh keeps, into the build tree, with the Bink demuxer
   # and decoders only; the script deletes its 110MB of unpacked source afterwards (it says why).  It
   # reruns when the tarball or the script changes, and takes ~30s.
+  # Android links the Bink API with no decoder (Bink/none): the script's configure is not set up for the NDK
+  # yet, and a Windows build machine has no make to run it.  The game plays without its movies there.
+  if(ZH_PLATFORM_ANDROID)
+  add_library(binkvideo STATIC ${WW}/Bink/none/bink_none.cpp)
+  target_include_directories(binkvideo PUBLIC ${WW}/Bink/include)
+  else()
   set(FFMPEG_TARBALL ${LIBSRC}/FFmpeg/ffmpeg-8.1.2.tar.xz)
   if(NOT EXISTS ${FFMPEG_TARBALL})
     message(FATAL_ERROR "The FFmpeg source tarball is missing from Libraries/Source/FFmpeg - run Tools/vendor.sh.")
@@ -1847,6 +1876,7 @@ if(ZH_PLATFORM_POSIX)
   target_include_directories(binkvideo PUBLIC ${WW}/Bink/include
     PRIVATE ${FFMPEG_POSIX}/include ${WW}/Miles6/include ${WW}/WWLib)
   target_link_libraries(binkvideo PRIVATE ${FFMPEG_POSIX_LIBS} milesaudio wwlib m Threads::Threads)
+  endif()
 
   # BinkVideoPlayer.cpp, unchanged: W3DGameClient makes it on every platform, so it lives with w3ddevice
   list(APPEND W3DDEVICE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/VideoDevice/Bink/BinkVideoPlayer.cpp)
@@ -2196,7 +2226,14 @@ if(ZH_PLATFORM_POSIX)
     target_compile_definitions(sdldevice PRIVATE ZH_WINDOW_ICON)
   endif()
 
-  add_executable(generals ${CMAKE_CURRENT_SOURCE_DIR}/Main/PosixMain.cpp)
+  if(ZH_PLATFORM_ANDROID)
+    # libmain.so: SDLActivity loads it and calls the SDL_main that SDL_main.h makes of PosixMain's main.
+    add_library(generals SHARED ${CMAKE_CURRENT_SOURCE_DIR}/Main/PosixMain.cpp)
+    set_target_properties(generals PROPERTIES OUTPUT_NAME main)
+    target_link_libraries(generals PRIVATE android log)
+  else()
+    add_executable(generals ${CMAKE_CURRENT_SOURCE_DIR}/Main/PosixMain.cpp)
+  endif()
   target_include_directories(generals PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Main ${GENERATED})
   set_target_properties(generals PROPERTIES CXX_STANDARD 17)
   target_link_libraries(generals PRIVATE sdldevice installroot)

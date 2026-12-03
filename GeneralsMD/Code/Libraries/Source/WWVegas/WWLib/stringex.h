@@ -42,7 +42,9 @@
 // GCC reports it ("redeclared inline without 'gnu_inline' attribute"); Clang, which does not
 // fortify by default, never sees it.  Found by the Linux GCC rows of Tools/linux-check.sh.  Where
 // the C library has them, its are the ones, and test_wwlib's strlcpy tests run against them.
-#if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 38))
+// Android's Bionic has had all four from the start, and under the NDK's default _FORTIFY_SOURCE its
+// strlcpy and strlcat are header definitions as well.
+#if (defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 38))) || defined(__BIONIC__)
 #define STRINGEX_LIBC_HAS_STRLCPY 1
 #endif
 

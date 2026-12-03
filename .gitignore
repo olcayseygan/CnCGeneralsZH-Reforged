@@ -6,6 +6,8 @@ build-fx/
 # build-mac/ and build-linux/ are build-macos.sh's and build-linux.sh's trees (see PORTING.md).
 build-mac/
 build-linux/
+# build-android.sh's tree (libmain.so, the staged overlay, the Gradle project and the APK)
+build-android/
 
 # Build/test logs from the CMake port loop
 *.log

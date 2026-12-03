@@ -1,0 +1,33 @@
+// The app module build-android.sh lays over a copy of SDL3's android-project (Libraries/Source/SDL3).
+// The game is libmain.so, built by CMake beforehand and copied into src/main/jniLibs, so Gradle compiles
+// only SDL's Java and ZeroHourActivity and packs the APK. The -P values come from build-android.sh.
+apply plugin: 'com.android.application'
+
+def prop = { String name, String fallback -> project.hasProperty(name) ? project.property(name).toString() : fallback }
+
+android {
+    namespace 'org.libsdl.app'
+    compileSdk Integer.parseInt(prop('zhCompileSdk', '35'))
+    if (project.hasProperty('zhNdkVersion')) {
+        ndkVersion project.property('zhNdkVersion').toString()
+    }
+    defaultConfig {
+        applicationId prop('zhApplicationId', 'io.github.olcayseygan.zerohourreforged')
+        minSdk Integer.parseInt(prop('zhMinSdk', '33'))
+        targetSdk Integer.parseInt(prop('zhCompileSdk', '35'))
+        versionCode Integer.parseInt(prop('zhVersionCode', '1'))
+        versionName prop('zhVersionName', 'dev')
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

@@ -400,22 +400,53 @@ TEST(foliage_cliff_scatter_grows_on_rims_and_shelves_and_never_on_a_face)
 	CHECK(scrubSand > 1600 / 2);
 	CHECK_EQ((int)cellBare(rockEdge), (int)BARE_NONE);
 	// Alpine Assault's meadow is thin cobblestone grass, which shrubCell calls dry: scrub only on tan ground
-	// and bare earth with no grass keeps its scrub whatever its colour
+	// and bare earth with no grass keeps its scrub whatever its colour; on green the scrub is a leafy bush of
+	// cards, about one in five with berries, never the dome that read as a lime ball
 	const unsigned char bareEarth[CELL_BYTES] = { 0, 128, 0, CF_EDGE, 0, BARE_DIRT };
-	int scrubGreen = 0, scrubTan = 0, scrubBare = 0;
+	int scrubGreen = 0, scrubTan = 0, scrubBare = 0, leafy = 0, berry = 0;
 	for (int y = 0; y < 40; ++y)
 		for (int x = 0; x < 40; ++x)
 		{
 			const int bush = shrubCell(x, y, sandEdge);
-			scrubGreen += groundShrubCell(bush, sandEdge, 81, 96, 36) == ATLAS_SHRUB_SCRUB ? 1 : 0;
-			scrubGreen += groundShrubCell(bush, sandEdge, 139, 137, 51) == ATLAS_SHRUB_SCRUB ? 1 : 0;	// olive, filed as desert
-			scrubTan += groundShrubCell(bush, sandEdge, 185, 160, 107) == ATLAS_SHRUB_SCRUB ? 1 : 0;
-			scrubBare += groundShrubCell(bush, bareEarth, 110, 110, 110) == ATLAS_SHRUB_SCRUB ? 1 : 0;
-			CHECK(groundShrubCell(bush, sandEdge, 81, 96, 36) == (bush == ATLAS_SHRUB_SCRUB ? ATLAS_BUSH_GREEN : bush));
+			scrubGreen += groundShrubCell(bush, x, y, sandEdge, 81, 96, 36) == ATLAS_SHRUB_SCRUB ? 1 : 0;
+			scrubGreen += groundShrubCell(bush, x, y, sandEdge, 139, 137, 51) == ATLAS_SHRUB_SCRUB ? 1 : 0;	// olive, filed as desert
+			scrubTan += groundShrubCell(bush, x, y, sandEdge, 185, 160, 107) == ATLAS_SHRUB_SCRUB ? 1 : 0;
+			scrubBare += groundShrubCell(bush, x, y, bareEarth, 110, 110, 110) == ATLAS_SHRUB_SCRUB ? 1 : 0;
+			const int green = groundShrubCell(bush, x, y, sandEdge, 81, 96, 36);
+			leafy += green == ATLAS_SHRUB_LEAFY ? 1 : 0;
+			berry += green == ATLAS_SHRUB_BERRY ? 1 : 0;
+			CHECK(bush == ATLAS_SHRUB_SCRUB ? shrubCards(green) && green != ATLAS_SHRUB_SCRUB : green == bush);
 		}
 	CHECK_EQ(scrubGreen, 0);
 	CHECK_EQ(scrubTan, scrubSand);
 	CHECK_EQ(scrubBare, scrubSand);
+	CHECK_EQ(leafy + berry, scrubSand);
+	CHECK(berry > scrubSand / 10 && berry < scrubSand * 3 / 10);
+	CHECK(!shrubCards(ATLAS_BUSH_GREEN));
+	// a leafy card on the meadow (Alpine Assault's and Bombardment Beach's grass) takes the grass's hue and
+	// stays under its brightness; litter under trees reads as the ground in shade, not a dark disc (the old
+	// tint left it at a third of the ground)
+	const float meadows[][3] = { { 103 / 255.0f, 110 / 255.0f, 58 / 255.0f }, { 81 / 255.0f, 96 / 255.0f, 36 / 255.0f },
+		{ 139 / 255.0f, 137 / 255.0f, 51 / 255.0f } };
+	const float leafPaint[3] = { 0.293f, 0.341f, 0.156f }, litterPaint[3] = { 0.275f, 0.216f, 0.133f };
+	for (int g = 0; g < 3; ++g)
+	{
+		float tint[3], card[3], floor[3];
+		paintingTint(meadows[g], leafPaint, 0.6f, 0.85f, tint);
+		for (int i = 0; i < 3; ++i)
+		{
+			card[i] = leafPaint[i] * tint[i];
+			CHECK(tint[i] > 0.0f && tint[i] <= PAINTING_TINT_MOST + 1e-5f);
+		}
+		CHECK(luminance(card) <= luminance(meadows[g]) * 0.851f);
+		CHECK(luminance(card) >= luminance(meadows[g]) * 0.6f);
+		CHECK(card[1] >= card[0] && card[1] > card[2]);			// green, not lime or olive-brown
+		paintingTint(meadows[g], litterPaint, 0.65f, 0.8f, tint);
+		for (int i = 0; i < 3; ++i)
+			floor[i] = litterPaint[i] * tint[i];
+		CHECK(luminance(floor) >= luminance(meadows[g]) * 0.45f);	// the old tint: 0.26 to 0.31
+		CHECK(luminance(floor) <= luminance(meadows[g]) * 0.801f);
+	}
 	CHECK(placeCellTuft(4, 7, 1, rock).scale < placeTuft(4, 7, 1).scale);
 	// open ground keeps its tufts where they were
 	const Tuft plain = placeCellTuft(4, 7, 1, top), was = placeTuft(4, 7, 1);

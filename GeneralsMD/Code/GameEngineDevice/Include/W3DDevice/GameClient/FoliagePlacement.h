@@ -495,6 +495,31 @@ namespace FoliagePlacement
 		}
 	}
 
+	/// The most a channel of paintingTint goes over one: the vertex colour it multiplies clamps at one, and the
+	/// lit colour's green clamps first, so past about this the tint bends the hue and adds no light.
+	const float PAINTING_TINT_MOST = 1.2f;
+
+	/// The tint that sets a painting into the ground under it (both 0..1, paint its opaque texels' mean):
+	/// toward of the way from the painting's hue to the ground's, then the painting's mean at level of the
+	/// ground's luminance, no channel past PAINTING_TINT_MOST.  A leafy bush card at a level under one
+	/// stands in a meadow as a clump darker than its grass, never a lime spot; litter as the ground in shade.
+	inline void paintingTint(const float ground[3], const float paint[3], float toward, float level, float out[3])
+	{
+		float lit[3];
+		for (int i = 0; i < 3; ++i)
+		{
+			out[i] = 1.0f - toward + toward * ground[i] / (paint[i] > 0.02f ? paint[i] : 0.02f);
+			lit[i] = paint[i] * out[i];
+		}
+		const float now = luminance(lit);
+		float scale = now > 0.001f ? level * luminance(ground) / now : 0.0f;
+		const float most = (out[0] > out[1] ? (out[0] > out[2] ? out[0] : out[2]) : (out[1] > out[2] ? out[1] : out[2])) * scale;
+		if (most > PAINTING_TINT_MOST)
+			scale *= PAINTING_TINT_MOST / most;
+		for (int i = 0; i < 3; ++i)
+			out[i] *= scale;
+	}
+
 	/// The tuft density: the grove's grass, or on a cliff, its shelves and its rim the tier's share of
 	/// the grass round it, whichever is more.  Open white snow takes no cap, or the tufts sit on it as
 	/// black specks; a rim of pavement none either.
@@ -752,12 +777,20 @@ namespace FoliagePlacement
 
 	/// A bush on the ground under it, (r, g, b) that ground's painting: dry scrub only where it reads tan, as
 	/// groundTuftCell keeps straw.  Alpine Assault's meadow is filed as cobblestone grass, thin enough for
-	/// shrubCell to call it dry, and its scrub stood in the green as brown crossed twigs; there it is a green
-	/// dome, as on a field.  Bare ground with no grass keeps its scrub: a living dome on bare earth.
-	inline int groundShrubCell(int bush, const unsigned char *cell, int r, int g, int b)
+	/// shrubCell to call it dry, and its scrub stood in the green as brown crossed twigs.  There it is a leafy
+	/// bush of upright cards, one in five with berries: as a green dome it read as a smooth lime ball.  Bare
+	/// ground with no grass keeps its scrub: a living bush on bare earth.
+	inline int groundShrubCell(int bush, int x, int y, const unsigned char *cell, int r, int g, int b)
 	{
-		const bool green = cell[BYTE_GRASS] != 0 && cliffRock(r, g, b) != ROCK_SANDSTONE;
-		return (bush == ATLAS_SHRUB_SCRUB && green) ? ATLAS_BUSH_GREEN : bush;
+		if (bush != ATLAS_SHRUB_SCRUB || cell[BYTE_GRASS] == 0 || cliffRock(r, g, b) == ROCK_SANDSTONE)
+			return bush;
+		return unit(hash(x, y, SALT_KIND + 0x48)) < 0.2f ? ATLAS_SHRUB_BERRY : ATLAS_SHRUB_LEAFY;
+	}
+
+	/// The bushes drawn as upright cards rather than a dome.
+	inline bool shrubCards(int bush)
+	{
+		return bush == ATLAS_SHRUB_SCRUB || bush == ATLAS_SHRUB_LEAFY || bush == ATLAS_SHRUB_BERRY;
 	}
 
 	/// The bush meshes: a squashed dome of three rings of BUSH_RING corners (on the ground, half way up

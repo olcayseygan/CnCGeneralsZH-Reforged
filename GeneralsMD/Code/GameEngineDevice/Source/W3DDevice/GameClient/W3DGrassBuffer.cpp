@@ -86,9 +86,10 @@ static_assert(BUSH_VARIANTS == 6 && BUSH_CORNERS == 37, "W3DGrassBuffer::m_bushC
 #define SAPLING_HEIGHT			13.0f
 #define STUMP_HEIGHT				3.5f
 #define LITTER_HALF					3.5f		///< at the largest; a patch is 0.6 to 1 of it
-#define LITTER_TINT					0.65f		///< how far litter goes toward the ground's own colour, darkened: shaded ground, not a spot
-#define LITTER_SHADE				0.7f		///< that colour's darkening
-#define LITTER_GREY					0.4f		///< and how much of its saturation it loses
+#define LITTER_TOWARD				0.65f		///< how far litter's hue goes toward the ground's own: shaded ground, not a spot
+#define LITTER_LEVEL				0.8f		///< and its brightness, of the ground's
+#define LEAFY_TOWARD				0.6f		///< how far a leafy bush card's hue goes toward the grass under it
+#define LEAFY_LEVEL					0.85f		///< and its brightness, of the grass's: a darker clump, never lighter
 #define LOG_HALF						6.0f		///< the log lies corner to corner, so about seventeen long
 #define DEAD_TREE_HEIGHT		29.0f		///< at scale one: two to three tanks, so it reads from the default camera
 // The whorl painting is the retail pines' olive as it stands (opaque mean about 120/130/68).  On white
@@ -357,17 +358,24 @@ namespace
 		return (Vector3(1.0f, 1.0f, 1.0f) * (1.0f - BUSH_TINT) + hue * BUSH_TINT) * BUSH_BRIGHT;
 	}
 
-	/// Leaf and needle litter's tint: LITTER_TINT of the way toward the ground's own colour, darkened
-	/// and greyed, so a grove's floor reads as the same ground in shade.  Taken raw, the painted
-	/// red-brown leaves were rust spots at the default camera.
-	Vector3 litterTint(WorldHeightMap *map, Real x, Real y)
+	/// A card painting's tint on the ground under it (FoliagePlacement::paintingTint), from that painting's
+	/// opaque mean, measured off the atlas 2026-12-03.  Leaf and needle litter at LITTER_LEVEL, so a grove's
+	/// floor reads as the same ground in shade: the old tint (white towards the ground darkened to 0.7)
+	/// left the leaves at about a third of the ground's brightness, dark discs under every tree.  A leafy
+	/// or berry bush card at LEAFY_LEVEL of its grass.
+	Vector3 cardTint(WorldHeightMap *map, Real x, Real y, Int atlasCell)
 	{
+		static const float leafy[3] = { 0.293f, 0.341f, 0.156f }, berry[3] = { 0.280f, 0.325f, 0.168f };
+		static const float leaves[3] = { 0.275f, 0.216f, 0.133f }, needles[3] = { 0.346f, 0.230f, 0.139f };
+		const float *paint = atlasCell == ATLAS_SHRUB_LEAFY ? leafy : (atlasCell == ATLAS_SHRUB_BERRY ? berry
+			: (atlasCell == ATLAS_NEEDLE_LITTER ? needles : leaves));
+		const Bool litter = atlasCell == ATLAS_LEAF_LITTER || atlasCell == ATLAS_NEEDLE_LITTER;
 		RGBColor c;
 		map->getTerrainColorAt(x, y, &c);
-		const Real grey = 0.3f * c.red + 0.59f * c.green + 0.11f * c.blue;
-		const Vector3 ground((c.red + (grey - c.red) * LITTER_GREY) * LITTER_SHADE,
-			(c.green + (grey - c.green) * LITTER_GREY) * LITTER_SHADE, (c.blue + (grey - c.blue) * LITTER_GREY) * LITTER_SHADE);
-		return Vector3(1.0f, 1.0f, 1.0f) * (1.0f - LITTER_TINT) + ground * LITTER_TINT;
+		const float ground[3] = { c.red, c.green, c.blue };
+		float out[3];
+		paintingTint(ground, paint, litter ? LITTER_TOWARD : LEAFY_TOWARD, litter ? LITTER_LEVEL : LEAFY_LEVEL, out);
+		return Vector3(out[0], out[1], out[2]);
 	}
 
 	/// A rock face: the ground's own light, falling to ROCK_DARK of it on the side away from the sun,
@@ -1465,16 +1473,17 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 		case PIECE_SHRUB: {
 			RGBColor ground;
 			map->getTerrainColorAt(wx, wy, &ground);
-			const Int bush = groundShrubCell(shrubCell(cp.x, cp.y, cell), cell, REAL_TO_INT(ground.red * 255.0f),
+			const Int bush = groundShrubCell(shrubCell(cp.x, cp.y, cell), cp.x, cp.y, cell, REAL_TO_INT(ground.red * 255.0f),
 				REAL_TO_INT(ground.green * 255.0f), REAL_TO_INT(ground.blue * 255.0f));
 			const Real sway = (Real)swayType(wx, wy, m_swayDirX, m_swayDirY, GUST_WAVE);
 			// each a little lighter or darker than the next, and 0.6 to 1.4 of its size
 			const Real shade = 0.9f + 0.2f * unit(hash(cp.x, cp.y, SALT_KIND + 0x41));
 			const Real size = 0.6f + 1.6f * (t.scale - 0.75f);
-			if (bush == ATLAS_SHRUB_SCRUB) {
-				// dry scrub stays upright cards: as a dark dome on sand it read as a burnt hole
+			if (shrubCards(bush)) {
+				// dry scrub stays upright cards: as a dark dome on sand it read as a burnt hole.  A leafy bush
+				// on green ground takes the grass's hue under its brightness: a dome there read as a lime ball
 				const Vector3 normal = cellNormal(map, cp.x, cp.y, NORMAL_TO_UP);
-				const Vector3 dim(shade, shade, shade);
+				const Vector3 dim = bush == ATLAS_SHRUB_SCRUB ? Vector3(shade, shade, shade) : cardTint(map, wx, wy, bush) * shade;
 				const Real h = SCRUB_HEIGHT * size;
 				added = addCards(wx, wy, t.yaw, 3, h, h * SCRUB_HALF_WIDTH, SCRUB_SINK, bush, t.mirror, sway,
 					tinted(lightOn(normal, 1.0f), dim), tinted(lightOn(normal, ROOT_SHADE), dim));
@@ -1485,12 +1494,13 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 			}
 			break;
 		}
-		case PIECE_LITTER:
+		case PIECE_LITTER: {
 			// 0.6 to 1 of LITTER_HALF, any turn, so the patches do not tile into a pattern
-			added = addFlat(wx, wy, t.yaw * 4.0f, LITTER_HALF * (0.6f + 0.8f * (t.scale - 0.75f)),
-				(cell[BYTE_FLAGS] & CF_CONIFER) ? ATLAS_NEEDLE_LITTER : ATLAS_LEAF_LITTER,
-				tinted(lightOn(cellNormal(map, cp.x, cp.y, 0.0f), 1.0f), litterTint(map, wx, wy)));
+			const Int litter = (cell[BYTE_FLAGS] & CF_CONIFER) ? ATLAS_NEEDLE_LITTER : ATLAS_LEAF_LITTER;
+			added = addFlat(wx, wy, t.yaw * 4.0f, LITTER_HALF * (0.6f + 0.8f * (t.scale - 0.75f)), litter,
+				tinted(lightOn(cellNormal(map, cp.x, cp.y, 0.0f), 1.0f), cardTint(map, wx, wy, litter)));
 			break;
+		}
 		case PIECE_DEAD_TREE:
 			added = addTreeMesh(m_deadTrees[variant % DEAD_TREE_VARIANTS], wx, wy, t.yaw * 4.0f, DEAD_TREE_HEIGHT * t.scale,
 				Vector3(DEAD_BLEACH, DEAD_BLEACH, DEAD_BLEACH), Vector3(DEAD_BLEACH, DEAD_BLEACH, DEAD_BLEACH), ROCK_DARK);

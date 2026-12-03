@@ -19767,7 +19767,7 @@ GUI:OnlineLoginUnavailable
 END
 
 GUI:OnlineLoginNoUdp
-"UDP wird blockiert. Lass generals.exe durch Firewall und Virenschutz."
+"Dein Netzwerk blockiert UDP zum Server. Versuch ein anderes Netz oder ein VPN."
 END
 
 GUI:OnlineLossLabel

@@ -149,7 +149,7 @@ private:
 	void resetQueues( UnsignedShort port );
 	void receivePacket( TransportMessage &msg, Int len, UnsignedInt addr, UnsignedShort port, UnsignedInt now );
 	Bool initRelayed( UnsignedInt ip, UnsignedShort port );
-	static Bool connectRelay( const AsciiString &host, UnsignedShort relayPort );
+	static Bool connectRelay( const AsciiString &host, UnsignedShort relayPort, Int tries );
 	void detachRelay( void );
 	Int writeRelayed( TransportMessage &msg );
 	static void pumpRelay( void );

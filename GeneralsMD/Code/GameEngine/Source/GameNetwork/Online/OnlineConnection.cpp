@@ -778,7 +778,7 @@ OnlineLineReader::Result OnlineLineReader::next( std::string &line )
 	 and this client each run on their own.  TLS 1.2 keeps every piece of state in the connection's own
 	 contexts.  Lift it with MBEDTLS_THREADING_C (an ALT mutex on Windows, which has no pthread). */
 static const int READ_SLICE_MS = 20;				// how long a read waits before the queue to send is looked at again
-static const int CONNECT_TIMEOUT_MS = 10000;
+static const int CONNECT_TIMEOUT_MS = 6000;			// per port: a SYN lost once is resent at 3 s, so a live path is in by then
 static const int HANDSHAKE_TIMEOUT_MS = 10000;
 
 struct OnlineConnection::Impl
@@ -794,9 +794,10 @@ struct OnlineConnection::Impl
 	unsigned unsent;				///< outgoing plus the lines the thread took and has not finished writing
 	std::string host;
 	unsigned short port;
+	unsigned short fallbackPort;		///< tried when port cannot be reached; 0 for none
 	mbedtls_x509_crt ca;
 
-	Impl() : stop( false ), state( IDLE ), dropped( 0 ), unsent( 0 ), port( 0 ) { mbedtls_x509_crt_init( &ca ); }
+	Impl() : stop( false ), state( IDLE ), dropped( 0 ), unsent( 0 ), port( 0 ), fallbackPort( 0 ) { mbedtls_x509_crt_init( &ca ); }
 	~Impl() { mbedtls_x509_crt_free( &ca ); }
 
 	void finish( const std::string &why )
@@ -940,6 +941,12 @@ void OnlineConnection::Impl::run()
 			break;
 		}
 		why = openSocket( host, port, stop, net.fd );
+		// a name that resolves and a port that does not answer: the network filters that port, so the fallback
+		if (!why.empty() && fallbackPort != 0 && fallbackPort != port && !stop && why.compare( 0, 15, "could not reach" ) == 0)
+		{
+			const std::string second = openSocket( host, fallbackPort, stop, net.fd );
+			why = second.empty() ? second : why + ", " + second;
+		}
 		if (!why.empty())
 			break;
 
@@ -1067,7 +1074,7 @@ OnlineConnection::~OnlineConnection()
 	delete m_impl;
 }
 
-bool OnlineConnection::connect( const std::string &host, unsigned short port, const std::string &caPem )
+bool OnlineConnection::connect( const std::string &host, unsigned short port, const std::string &caPem, unsigned short fallbackPort )
 {
 	if (m_impl->thread.joinable())
 	{
@@ -1103,6 +1110,7 @@ bool OnlineConnection::connect( const std::string &host, unsigned short port, co
 
 	m_impl->host = host;
 	m_impl->port = port;
+	m_impl->fallbackPort = fallbackPort;
 	m_impl->state = CONNECTING;
 	m_impl->thread = std::thread( &Impl::run, m_impl );
 	return true;

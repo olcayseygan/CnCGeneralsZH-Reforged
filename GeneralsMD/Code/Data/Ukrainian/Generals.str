@@ -21499,7 +21499,7 @@ GUI:OnlineLoginUnavailable
 END
 
 GUI:OnlineLoginNoUdp
-"UDP заблоковано. Дозвольте generals.exe у брандмауері та антивірусі."
+"Ваша мережа блокує UDP до сервера. Спробуйте іншу мережу або VPN."
 END
 
 GUI:OnlineLossLabel

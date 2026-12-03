@@ -5089,7 +5089,7 @@ GUI:OnlineLoginUnavailable
 END
 
 GUI:OnlineLoginNoUdp
-"UDP is blocked. Allow generals.exe through your firewall and antivirus."
+"Your network blocks UDP to the server. Try another network or a VPN."
 END
 
 GUI:OnlineLoginExpired

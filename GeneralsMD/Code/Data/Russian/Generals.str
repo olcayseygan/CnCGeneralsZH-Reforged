@@ -21695,7 +21695,7 @@ GUI:OnlineLoginUnavailable
 END
 
 GUI:OnlineLoginNoUdp
-"UDP заблокирован. Разрешите generals.exe в брандмауэре и антивирусе."
+"Ваша сеть блокирует UDP к серверу. Попробуйте другую сеть или VPN."
 END
 
 GUI:OnlineLossLabel

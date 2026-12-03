@@ -139,8 +139,11 @@ public:
 
 	/* Starts the thread.  False when a connection is already running (error() is then left alone), and
 		 false with error() set when the address is empty or the CA does not parse; nothing has touched the
-		 network then. */
-	bool connect( const std::string &host, unsigned short port, const std::string &caPem );
+		 network then.  A port the network will not let through (no answer, or refused) is followed by
+		 fallbackPort on the same host, 0 for none: a filter that drops the service's own port mostly lets
+		 HTTPS's through, and the server can take it as well. */
+	enum { FALLBACK_PORT = 443 };
+	bool connect( const std::string &host, unsigned short port, const std::string &caPem, unsigned short fallbackPort = FALLBACK_PORT );
 
 	bool send( const OnlineMessage &message );		///< queued; false when not CONNECTING or OPEN, or toLine() refuses it
 	bool receive( OnlineMessage &message );				///< the next message that arrived, if any

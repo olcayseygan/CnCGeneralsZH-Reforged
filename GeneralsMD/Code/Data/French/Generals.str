@@ -21790,7 +21790,7 @@ GUI:OnlineLoginUnavailable
 END
 
 GUI:OnlineLoginNoUdp
-"L'UDP est bloqué. Autorisez generals.exe dans votre pare-feu et votre antivirus."
+"Votre réseau bloque l'UDP vers le serveur. Essayez un autre réseau ou un VPN."
 END
 
 GUI:OnlineLossLabel

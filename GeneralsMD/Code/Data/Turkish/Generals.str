@@ -10754,7 +10754,7 @@ GUI:OnlineLoginUnavailable
 END
 
 GUI:OnlineLoginNoUdp
-"UDP engelleniyor. generals.exe'ye güvenlik duvarından ve antivirüsten izin ver."
+"Ağın sunucuya UDP'yi engelliyor. Başka bir ağ ya da VPN dene."
 END
 
 GUI:OnlineLoginExpired

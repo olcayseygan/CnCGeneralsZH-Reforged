@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Online sign-in on networks that block the game's ports
+
+Some players sat on "Connecting to the server..." for twenty seconds and got "The server cannot be reached", while a VPN got them straight in. The server was up; their network dropped the two ports the game talks to it on, TCP 8095 and UDP 8094. When a port does not answer, the game now tries the same server on 443, the HTTPS port almost no network blocks, for the sign-in and for the match traffic alike. A port that answers costs nothing extra, and one that does not now fails after 6 seconds instead of 10, so the second try fits in the old wait. The old "UDP is blocked" message told you to let generals.exe through your firewall by hand, which never was the fix: Windows lets in the answers to what the game sends. It now says your network blocks the server's port and to try another network or a VPN.
+
 ## A far move order no longer freezes the game
 
 Since the new group pathfinding came in, sending a big army across the map froze the picture for a moment, and a match against the computer kept freezing every few seconds while its armies were on the move. Two things did it. The ground map each group steers by was thrown away and rebuilt for every unit at once every third of a second, as soon as any unit moved. And the moment you gave the order, the routes for every corner of the target were all worked out in that one frame. Now a map in use is kept and refreshed a slice at a time, and the work the order brings is spread over the next frames instead of landing on one.

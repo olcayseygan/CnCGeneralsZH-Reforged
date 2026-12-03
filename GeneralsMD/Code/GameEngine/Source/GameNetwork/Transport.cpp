@@ -119,6 +119,8 @@ namespace
 	const Int RELAY_NAME_BYTES = 32;
 	const UnsignedInt RELAY_KEEPALIVE_MS = 10000;
 	const Int RELAY_HELLO_TRIES = 10;					///< one HELLO every 500 ms: five seconds, then a socket error
+	const Int RELAY_ONLINE_TRIES = 6;					///< -online: three seconds a port, the login screen frozen meanwhile
+	const UnsignedShort RELAY_FALLBACK_PORT = 443;	///< -online: a network that drops the relay's port mostly passes UDP 443 (QUIC)
 	const UnsignedInt RELAY_RETRY_AFTER_MS = 10000;	///< a failed handshake is not tried again for this long
 	const Int RELAY_MAX_TRANSPORTS = 4;
 
@@ -265,8 +267,8 @@ void Transport::pumpRelay( void )
 	}
 }
 
-/// Opens the relay socket and waits for a WELCOME (at most five seconds); s_relay.wantVip and authed are the caller's
-Bool Transport::connectRelay( const AsciiString &host, UnsignedShort relayPort )
+/// Opens the relay socket and waits for a WELCOME (a HELLO every 500 ms, tries of them); s_relay.wantVip and authed are the caller's
+Bool Transport::connectRelay( const AsciiString &host, UnsignedShort relayPort, Int tries )
 {
 	if (s_relay.failedAt && Clock_Milliseconds() - s_relay.failedAt < RELAY_RETRY_AFTER_MS)
 		return false;
@@ -301,7 +303,7 @@ Bool Transport::connectRelay( const AsciiString &host, UnsignedShort relayPort )
 		}
 	}
 	const UnsignedInt asked = s_relay.wantVip;
-	for (Int tries = 0; tries < RELAY_HELLO_TRIES && !s_relay.vip; ++tries)
+	for (Int tried = 0; tried < tries && !s_relay.vip; ++tried)
 	{
 		relaySendHello();
 		for (Int wait = 0; wait < 10 && !s_relay.vip; ++wait)
@@ -312,8 +314,8 @@ Bool Transport::connectRelay( const AsciiString &host, UnsignedShort relayPort )
 	}
 	if (!s_relay.vip)
 	{
-		DEBUG_LOG(("Transport: no WELCOME from the relay at %d.%d.%d.%d:%d in five seconds\n",
-			s_relay.ip >> 24, (s_relay.ip >> 16) & 0xff, (s_relay.ip >> 8) & 0xff, s_relay.ip & 0xff, s_relay.port));
+		DEBUG_LOG(("Transport: no WELCOME from the relay at %d.%d.%d.%d:%d in %d ms\n",
+			s_relay.ip >> 24, (s_relay.ip >> 16) & 0xff, (s_relay.ip >> 8) & 0xff, s_relay.ip & 0xff, s_relay.port, tries * 500));
 		s_relay.failedAt = Clock_Milliseconds();
 		return false;
 	}
@@ -338,7 +340,10 @@ Bool Transport::openOnlineRelay( void )
 	s_relay.wantVip = 0;
 	s_relay.failedAt = 0;	// a login is a person asking; do not hold the last failure against it
 	s_relay.nameLength = 0;
-	return connectRelay( host, relayPort );
+	if (connectRelay( host, relayPort, RELAY_ONLINE_TRIES ) || relayPort == RELAY_FALLBACK_PORT)
+		return s_relay.vip != 0;
+	s_relay.failedAt = 0;
+	return connectRelay( host, RELAY_FALLBACK_PORT, RELAY_ONLINE_TRIES );
 }
 
 /// -online: the relay keepalive while the lobby and staging room have no Transport to pump it
@@ -378,7 +383,7 @@ Bool Transport::initRelayed( UnsignedInt ip, UnsignedShort port )
 			return false;		// -online: the login's handshake failed or the session was closed
 		s_relay.wantVip = (ip >> 24) == 10 ? ip : 0;
 		relayTakeName();
-		if (!connectRelay( TheGlobalData->m_relayHost, TheGlobalData->m_relayPort ))
+		if (!connectRelay( TheGlobalData->m_relayHost, TheGlobalData->m_relayPort, RELAY_HELLO_TRIES ))
 			return false;
 	}
 

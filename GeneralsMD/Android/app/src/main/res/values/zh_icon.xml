@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the app icon's ground: the brand's graphite -->
+    <color name="zh_icon_ground">#111213</color>
+</resources>

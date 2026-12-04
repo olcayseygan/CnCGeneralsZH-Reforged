@@ -3190,12 +3190,41 @@ void AIGroup::groupGetRepaired( Object *repairDepot, CommandSourceType cmdSource
  */
 void AIGroup::groupEnter( Object *obj, CommandSourceType cmdSource )
 {
+	// through the tunnel network when that is shorter, and in at the far end; the same rules as
+	// groupAttackMoveToPosition.  Not into a tunnel, which is the network itself.
+	const ContainModuleInterface *contain = obj->getContain();
+	const Bool tunnels = (cmdSource == CMD_FROM_PLAYER || cmdSource == CMD_FROM_AI) && (contain == NULL || !contain->isTunnelContain());
+	const Object *walker = tunnels ? tunnelWalker( m_memberList ) : NULL;
+	Object *tunnelEntrance = NULL;
+	if (walker != NULL)
+	{
+		Coord2D min, max;
+		Coord3D center;
+		getMinMaxAndCenter( &min, &max, &center );
+		const Real walkX = obj->getPosition()->x - center.x;
+		const Real walkY = obj->getPosition()->y - center.y;
+		const Real walk = (Real)sqrt( walkX * walkX + walkY * walkY );
+		tunnelEntrance = TunnelTracker::findTunnelShortcut( walker, &center, obj->getPosition(), walk );
+	}
+
 	std::list<Object *>::iterator i;
 	for( i = m_memberList.begin(); i != m_memberList.end(); ++i )
 	{
 		AIUpdateInterface *ai = (*i)->getAIUpdateInterface();
 		if (ai)
 		{
+			// already underground on a trip: it comes up near the building instead and goes in
+			if (tunnels && (*i)->isDisabledByType( DISABLED_HELD ) && ai->hasTunnelTrip())
+			{
+				ai->redirectTunnelTrip( obj->getPosition(), TUNNEL_TRIP_ENTER, cmdSource, obj->getID() );
+				continue;
+			}
+			if (tunnelEntrance != NULL && tunnelPaysFor( *i, tunnelEntrance, obj->getPosition() )
+					&& ai->takeTunnelTrip( tunnelEntrance, obj->getPosition(), TUNNEL_TRIP_ENTER, cmdSource, obj->getID() ))
+			{
+				ai->clearCrowdLane();
+				continue;
+			}
 			ai->aiEnter( obj, cmdSource );
 		}
 	}

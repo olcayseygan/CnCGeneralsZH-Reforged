@@ -35209,3 +35209,42 @@ TEST(flowfield_deterministic_across_runs)
 	CHECK_EQ(sa.steerPos.y, sb.steerPos.y);
 	CHECK_EQ(sa.distRemaining, sb.distRemaining);
 }
+
+/* A goal inside a footprint comes out on the walker's side, not the low-y side the scan meets first. */
+TEST(flowfield_goal_in_footprint_relaxes_toward_walker)
+{
+	FlowFieldEngine engine;
+	engine.initBlankForTest(64, 64);
+	for (int32_t y = 30; y <= 34; ++y)
+		for (int32_t x = 30; x <= 34; ++x)
+			engine.setTestCellCost(FLOW_LOCO_VEHICLE, x, y, FlowFieldEngine::kBlockedCost, 0);
+	engine.finalizeTestMap();
+
+	ICoord2D out = { 0, 0 };
+	CHECK(engine.findNearestPassableCell(32, 32, LAYER_GROUND, FLOW_LOCO_VEHICLE, 8, out));
+	CHECK_EQ(out.y, 29);
+	const ICoord2D walker = { 32, 50 };
+	CHECK(engine.findNearestPassableCell(32, 32, LAYER_GROUND, FLOW_LOCO_VEHICLE, 8, out, &walker));
+	CHECK_EQ(out.x, 32);
+	CHECK_EQ(out.y, 35);
+}
+
+/* The tunnel test's walk: a wall between start and goal makes it long, open ground does not. */
+TEST(flowfield_walk_estimate_counts_the_way_round)
+{
+	FlowFieldEngine open, walled;
+	open.initBlankForTest(64, 64);
+	walled.initBlankForTest(64, 64);
+	for (int32_t y = 0; y < 56; ++y)
+		walled.setTestCellCost(FLOW_LOCO_VEHICLE, 32, y, FlowFieldEngine::kBlockedCost, 0);
+	open.finalizeTestMap();
+	walled.finalizeTestMap();
+
+	const Coord3D from = { 45.0f, 105.0f, 0.0f };
+	const Coord3D to = { 585.0f, 105.0f, 0.0f };
+	const Real openWalk = open.estimateWalkDistance(FLOW_LOCO_VEHICLE, from, to);
+	const Real walledWalk = walled.estimateWalkDistance(FLOW_LOCO_VEHICLE, from, to);
+	CHECK(openWalk >= 540.0f);
+	CHECK(walledWalk > openWalk + 500.0f);
+	CHECK(walledWalk == walled.estimateWalkDistance(FLOW_LOCO_VEHICLE, from, to));
+}

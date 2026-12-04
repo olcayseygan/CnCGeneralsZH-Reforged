@@ -29,8 +29,12 @@ namespace
 	constexpr int32_t kBridgeApproachMargin = 2;
 	constexpr UnsignedInt kStaleIdleFrames = 2 * LOGICFRAMES_PER_SECOND;
 	constexpr UnsignedInt kDensityPeriod = 10u;	///< stamped on phase 0, cleared on the last phase
-	constexpr uint32_t kClearanceWallMax = 20;
-	constexpr uint32_t kClearancePenaltyPeak = 32;
+	/* A vehicle's step costs more within three cells (clearance is 5 a cell) of a blocked one, +7 of a
+		 10 step beside the wall, +1 two cells out: about classic A*'s 1.6x wall hug.  Four cells and a
+		 peak of 32 (+18 beside the wall, +8 in a three-cell gap) priced every building face and the
+		 lane between two buildings so high that orders swung wide round the outside of a base. */
+	constexpr uint32_t kClearanceWallMax = 15;
+	constexpr uint32_t kClearancePenaltyPeak = 16;
 	constexpr int32_t kClusterShift = 4;
 	static_assert((1 << kClusterShift) == FlowFieldEngine::kClusterSize, "kClusterShift follows kClusterSize");
 
@@ -195,7 +199,7 @@ FlowGridRect FlowFieldEngine::clampRect(const FlowGridRect &r) const
 	return out;
 }
 
-uint16_t FlowFieldEngine::computeStepCost(uint8_t loco, int32_t x, int32_t y, Bool diagonal) const
+uint16_t FlowFieldEngine::computeStepCost(uint8_t loco, int32_t x, int32_t y, Bool diagonal, Bool withCongestion) const
 {
 	const int32_t idx = cellIndex(x, y);
 	const uint8_t baseCost = cost_[loco][idx];
@@ -212,7 +216,7 @@ uint16_t FlowFieldEngine::computeStepCost(uint8_t loco, int32_t x, int32_t y, Bo
 			step += (kClearancePenaltyPeak * deficit * deficit) / (kClearanceWallMax * kClearanceWallMax);
 		}
 	}
-	if (!congestion_.empty())
+	if (withCongestion && !congestion_.empty())
 		step += static_cast<uint32_t>(congestion_[idx]);
 
 	return (step > kMaxValidCost) ? kMaxValidCost : static_cast<uint16_t>(step);
@@ -1265,7 +1269,9 @@ void FlowFieldEngine::rebuildIntraClusterEdges(HpaLayer &layer, uint8_t loco, in
 						continue;
 				}
 
-				const uint16_t stepCost = computeStepCost(loco, nx, ny, isDiag);
+				// no congestion: it is not saved, and a loaded game rebuilds these edges at zero, so an
+				// edge priced with it would route the corridor and the walk estimate differently after a load
+				const uint16_t stepCost = computeStepCost(loco, nx, ny, isDiag, FALSE);
 				if (stepCost == kUnreachableCost)
 					continue;
 
@@ -1292,10 +1298,16 @@ Bool FlowFieldEngine::findClusterCorridor(
 	int32_t startCy,
 	int32_t goalCx,
 	int32_t goalCy,
-	std::vector<uint8_t> &outAllowedClusters
+	std::vector<uint8_t> &outAllowedClusters,
+	int32_t *outFirstNode,
+	int32_t *outLastNode
 )
 {
 	outAllowedClusters.assign(totalClusters_, 0);
+	if (outFirstNode)
+		*outFirstNode = -1;
+	if (outLastNode)
+		*outLastNode = -1;
 
 	auto markPaddedCluster = [&](int32_t cx, int32_t cy)
 	{
@@ -1453,14 +1465,54 @@ Bool FlowFieldEngine::findClusterCorridor(
 	markPaddedCluster(startCx, startCy);
 	markPaddedCluster(goalCx, goalCy);
 	int32_t trace = reachedGoalNode;
+	if (outLastNode)
+		*outLastNode = reachedGoalNode;
 	while (trace >= 0)
 	{
 		const uint16_t cId = layer.nodes[trace].clusterId;
 		markPaddedCluster(cId % clustersX_, cId / clustersX_);
+		if (outFirstNode)
+			*outFirstNode = trace;
 		trace = scratchAstarParent_[trace];
 	}
 
 	return TRUE;
+}
+
+/* How far a walk from `from` to `to` is on the cluster graph, in world units: findClusterCorridor's
+	 portal-to-portal cost plus straight legs from the two cells to the first and last portal, or the
+	 straight line within two clusters.  Negative when it cannot say (off the map, no route on the
+	 graph).  Integer costs and one scale at the end, so every machine reads the same number.
+	 ponytail: the portal costs carry the vehicle wall band and congestion, so beside buildings it
+	 reads a little long, and within two clusters a river or a block of buildings is not seen; exact
+	 would be a field build per question. */
+Real FlowFieldEngine::estimateWalkDistance(FlowLocoClass loco, const Coord3D &from, const Coord3D &to)
+{
+	if (!ready_)
+		return -1.0f;
+	const int32_t sx = REAL_TO_INT_FLOOR(from.x / PATHFIND_CELL_SIZE_F);
+	const int32_t sy = REAL_TO_INT_FLOOR(from.y / PATHFIND_CELL_SIZE_F);
+	const int32_t gx = REAL_TO_INT_FLOOR(to.x / PATHFIND_CELL_SIZE_F);
+	const int32_t gy = REAL_TO_INT_FLOOR(to.y / PATHFIND_CELL_SIZE_F);
+	if (!inBounds(sx, sy) || !inBounds(gx, gy))
+		return -1.0f;
+
+	const uint8_t l = static_cast<uint8_t>(loco);
+	int32_t firstNode = -1;
+	int32_t lastNode = -1;
+	if (!findClusterCorridor(l, sx >> kClusterShift, sy >> kClusterShift, gx >> kClusterShift, gy >> kClusterShift,
+			scratchAllowedClusters_, &firstNode, &lastNode))
+		return -1.0f;
+
+	uint32_t cost = static_cast<uint32_t>(octileHeuristic(sx, sy, gx, gy));
+	if (firstNode >= 0 && lastNode >= 0)
+	{
+		const AbstractNode &a = hpaLayers_[l].nodes[firstNode];
+		const AbstractNode &b = hpaLayers_[l].nodes[lastNode];
+		cost = static_cast<uint32_t>(octileHeuristic(sx, sy, a.x, a.y)) + scratchAstarG_[lastNode] +
+			static_cast<uint32_t>(octileHeuristic(b.x, b.y, gx, gy));
+	}
+	return static_cast<Real>(cost) * PATHFIND_CELL_SIZE_F / static_cast<Real>(kCardinalCost);
 }
 
 ICoord2D FlowFieldEngine::quantizeGoalCell(
@@ -2190,12 +2242,16 @@ Bool FlowFieldEngine::findNearestPassableCell(
 	PathfindLayerEnum targetLayer,
 	FlowLocoClass locoClass,
 	int32_t maxRadius,
-	ICoord2D &outCell
+	ICoord2D &outCell,
+	const ICoord2D *toward
 ) const
 {
 	if (!ready_)
 		return FALSE;
 
+	/* `toward` (the walker's own cell) picks, on the first ring with an open cell, the one nearest the
+		 walker: a goal inside a footprint used to come out on whichever side the scan met first, low y
+		 then low x, and the unit walked round the building to reach it. */
 	const int32_t cx = std::max<int32_t>(0, std::min<int32_t>(width_ - 1, targetX));
 	const int32_t cy = std::max<int32_t>(0, std::min<int32_t>(height_ - 1, targetY));
 	if (toNodeIndex(cx, cy, targetLayer) >= 0 && (targetLayer != LAYER_GROUND || isGroundPassable(locoClass, cx, cy)))
@@ -2207,6 +2263,7 @@ Bool FlowFieldEngine::findNearestPassableCell(
 
 	for (int32_t r = 1; r <= maxRadius; ++r)
 	{
+		int32_t bestTowardSq = 0x7FFFFFFF;
 		int32_t bestDistSq = 0x7FFFFFFF;
 		Bool found = FALSE;
 		for (int32_t dy = -r; dy <= r; ++dy)
@@ -2222,8 +2279,10 @@ Bool FlowFieldEngine::findNearestPassableCell(
 				if (isGroundPassable(locoClass, nx, ny))
 				{
 					const int32_t dSq = dx * dx + dy * dy;
-					if (dSq < bestDistSq)
+					const int32_t tSq = toward ? (nx - toward->x) * (nx - toward->x) + (ny - toward->y) * (ny - toward->y) : 0;
+					if (tSq < bestTowardSq || (tSq == bestTowardSq && dSq < bestDistSq))
 					{
+						bestTowardSq = tSq;
 						bestDistSq = dSq;
 						outCell.x = nx;
 						outCell.y = ny;

@@ -9451,6 +9451,11 @@ Path *Pathfinder::createFlowFieldPath(
 {
 	if (!m_isMapReady || !m_flowField || !m_flowField->isReady() || !from || !to)
 		return NULL;
+	/* A path into a building (enter, garrison, dock, a tunnel mouth, a dozer to its site) is classic
+		 A*'s, which walks into the ignored footprint.  The flow grid holds every footprint shut, so the
+		 goal was moved out of it, and the unit circled the building and barely got in. */
+	if (m_ignoreObstacleID != INVALID_ID)
+		return NULL;
 
 	const LocomotorSurfaceTypeMask surfaces = locomotorSet.getValidSurfaces();
 	if ((surfaces & (LOCOMOTORSURFACE_GROUND | LOCOMOTORSURFACE_WATER)) == 0)
@@ -9470,6 +9475,9 @@ Path *Pathfinder::createFlowFieldPath(
 	ICoord2D startCell, goalCell;
 	worldToCell(&clippedFrom, &startCell);
 	worldToCell(&clippedTo, &goalCell);
+	// and so is a builder's way onto or off a site still going up (builderMayCross)
+	if (builderMayCross(getCell(startLayer, startCell.x, startCell.y)) || builderMayCross(getCell(goalLayer, goalCell.x, goalCell.y)))
+		return NULL;
 
 	const FlowLocoClass locoClass = FlowFieldEngine::classifyUnit(obj, locomotorSet);
 	const UnsignedInt currentFrame = TheGameLogic ? TheGameLogic->getFrame() : 0;
@@ -9484,11 +9492,11 @@ Path *Pathfinder::createFlowFieldPath(
 		}
 	}
 
-	const Bool allowSnap = snapToClosest || (m_ignoreObstacleID != INVALID_ID) || m_ignoreUnderConstruction;
+	const Bool allowSnap = snapToClosest || m_ignoreUnderConstruction;
 	ICoord2D nearGoal = goalCell;
 	if (allowSnap)
 	{
-		if (!m_flowField->findNearestPassableCell(goalCell.x, goalCell.y, goalLayer, locoClass, 8, nearGoal))
+		if (!m_flowField->findNearestPassableCell(goalCell.x, goalCell.y, goalLayer, locoClass, 8, nearGoal, &startCell))
 			return NULL;
 		if (nearGoal.x != goalCell.x || nearGoal.y != goalCell.y)
 		{

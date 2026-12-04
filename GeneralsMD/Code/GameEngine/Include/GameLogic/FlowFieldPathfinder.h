@@ -134,8 +134,11 @@ public:
 		PathfindLayerEnum targetLayer,
 		FlowLocoClass locoClass,
 		int32_t maxRadius,
-		ICoord2D &outCell
+		ICoord2D &outCell,
+		const ICoord2D *toward = nullptr
 	) const;
+
+	Real estimateWalkDistance(FlowLocoClass loco, const Coord3D &from, const Coord3D &to);
 
 	FlowSampleResult sampleDirection(
 		const Coord3D &unitPos,
@@ -306,7 +309,7 @@ private:
 
 	FlowGridRect clampRect(const FlowGridRect &r) const;
 	static uint8_t requiredClearance(uint8_t loco);
-	uint16_t computeStepCost(uint8_t loco, int32_t x, int32_t y, Bool diagonal) const;
+	uint16_t computeStepCost(uint8_t loco, int32_t x, int32_t y, Bool diagonal, Bool withCongestion = TRUE) const;
 	Bool isGroundPassable(uint8_t loco, int32_t x, int32_t y) const;
 	Bool isGroundLineClear(uint8_t loco, int32_t x0, int32_t y0, int32_t x1, int32_t y1) const;
 	int32_t toNodeIndex(int32_t x, int32_t y, PathfindLayerEnum layer) const;
@@ -344,7 +347,9 @@ private:
 		int32_t startCy,
 		int32_t goalCx,
 		int32_t goalCy,
-		std::vector<uint8_t> &outAllowedClusters
+		std::vector<uint8_t> &outAllowedClusters,
+		int32_t *outFirstNode = nullptr,
+		int32_t *outLastNode = nullptr
 	);
 
 	ICoord2D quantizeGoalCell(int32_t goalX, int32_t goalY, PathfindLayerEnum goalLayer, FlowLocoClass loco) const;

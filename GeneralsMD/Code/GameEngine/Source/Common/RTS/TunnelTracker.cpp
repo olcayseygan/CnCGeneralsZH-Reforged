@@ -41,6 +41,7 @@
 
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
+#include "GameLogic/FlowFieldPathfinder.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
@@ -355,11 +356,11 @@ Int TunnelTracker::getResidentCount() const
 		campaign's plateaus - any such pair wins, and before that the order walked into the wall while the
 		tunnels it was meant to use stood on both sides of it.  Otherwise the legs to and from the tunnels
 		are straight lines, and `walk` is the caller's to measure: the straight line for a move order, the
-		length of the path for a wave that follows one.  The trip leaves by the same far mouth
-		(AIUpdateInterface::update asks findTunnelNear the same question).
-		ponytail: straight lines, not path lengths; a tunnel across a river the walk has to go round
-		looks no better than one across open ground.  A path search when that matters.  The walker is
-		one member of a group, so a mixed group is judged by that member's feet.
+		length of the path for a wave that follows one.  When that loses, isTunnelShortcut asks the
+		flow field's cluster graph how far the walk really is (FlowFieldEngine::estimateWalkDistance),
+		so a goal across a river or behind a cliff the walk has to go round counts its detour.  The
+		trip leaves by the same far mouth (AIUpdateInterface::update asks findTunnelNear the same
+		question).  The walker is one member of a group, so a mixed group is judged by that member's feet.
 		The network is the walker's controlling player's.  The neutral player has none
 		(Player::initFromDict makes it, and the neutral player never goes through that), and a vehicle
 		whose driver was sniped, or a map's civilian, belongs to it: a sniped dozer picking up its
@@ -401,7 +402,17 @@ Bool TunnelTracker::isTunnelShortcut( const Object *walker, const Object *entran
 
 	const Real toEntrance = (Real)sqrt( ThePartitionManager->getDistanceSquared( entrance, from, FROM_CENTER_2D ) );
 	const Real fromExit = (Real)sqrt( ThePartitionManager->getDistanceSquared( exit, to, FROM_CENTER_2D ) );
-	return toEntrance + fromExit < walk;
+	const Real legs = toEntrance + fromExit;
+	if( legs < walk )
+		return TRUE;
+
+	// the walk the ground makes of it, which a straight `walk` never is behind a cliff, a river or a
+	// block of buildings: the flow field's cluster graph, asked only when the caller's figure lost
+	FlowFieldEngine *flow = TheAI->pathfinder()->getFlowFieldEngine();
+	if( flow == NULL || !flow->isReady() )
+		return FALSE;
+	const FlowLocoClass loco = FlowFieldEngine::classifyUnit( walker, walker->getAI()->getLocomotorSet() );
+	return legs < flow->estimateWalkDistance( loco, *from, *to );
 }
 
 // ------------------------------------------------------------------------

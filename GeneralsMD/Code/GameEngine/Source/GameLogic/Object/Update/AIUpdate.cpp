@@ -424,6 +424,7 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_tunnelTripGoal.zero();
 	m_hasTunnelTrip = FALSE;
 	m_tunnelTripEnd = TUNNEL_TRIP_MOVE;
+	m_tunnelTripTarget = INVALID_ID;
 	m_isSeekingGarrison = FALSE;
 	m_garrisonSearchCenter.zero();
 	m_locomotorSet.clear();
@@ -1460,14 +1461,26 @@ UpdateSleepTime AIUpdateInterface::update( void )
 		// what holds it can have no contain module (v4.2.0, frame 30495); Object::onDestroy asks the same
 		if (tunnel != NULL && tunnel->getContain() != NULL && tunnel->getContain()->isTunnelContain())
 		{
-			Object *exit = me->getControllingPlayer()->getTunnelSystem()->findTunnelNear( &m_tunnelTripGoal, me );
+			// a transport the trip goes into may have driven off since
+			const Object *target = m_tunnelTripEnd == TUNNEL_TRIP_ENTER ? TheGameLogic->findObjectByID( m_tunnelTripTarget ) : NULL;
+			if (target != NULL)
+				m_tunnelTripGoal = *target->getPosition();
+			Object *exit =me->getControllingPlayer()->getTunnelSystem()->findTunnelNear( &m_tunnelTripGoal, me );
 			privateExit( exit != NULL ? exit : tunnel, CMD_FROM_AI );
 		}
 		else
 		{
 			Coord3D goal = m_tunnelTripGoal;
 			m_hasTunnelTrip = FALSE;
-			if (m_tunnelTripEnd == TUNNEL_TRIP_ATTACK_MOVE && me->isAbleToAttack() && hasFightingWeapon(me))
+			if (m_tunnelTripEnd == TUNNEL_TRIP_ENTER)
+			{
+				// in, with the checks a player's enter makes; a building that died, filled or changed
+				// hands on the way leaves the unit standing at the mouth
+				Object *target = TheGameLogic->findObjectByID( m_tunnelTripTarget );
+				if (target != NULL)
+					privateEnter( target, CMD_FROM_PLAYER );
+			}
+			else if (m_tunnelTripEnd == TUNNEL_TRIP_ATTACK_MOVE && me->isAbleToAttack() && hasFightingWeapon(me))
 				privateAttackMoveToPosition( &goal, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
 			else
 				privateMoveToPosition( &goal, CMD_FROM_AI );
@@ -5947,7 +5960,7 @@ Bool AIUpdateInterface::isPastLeash( const Object *victim ) const
  * Turn an order to go to `goal` into an enter into `entrance`.  update() takes it from there: out of
  * the mouth nearest the goal, then the last leg to it.
  */
-Bool AIUpdateInterface::takeTunnelTrip( Object *entrance, const Coord3D *goal, TunnelTripEnd end, CommandSourceType cmdSource )
+Bool AIUpdateInterface::takeTunnelTrip( Object *entrance, const Coord3D *goal, TunnelTripEnd end, CommandSourceType cmdSource, ObjectID target )
 {
 	if (!isDoingGroundMovement() || !TheActionManager->canEnterObject( getObject(), entrance, cmdSource, DONT_CHECK_CAPACITY ))
 		return FALSE;
@@ -5956,6 +5969,7 @@ Bool AIUpdateInterface::takeTunnelTrip( Object *entrance, const Coord3D *goal, T
 	aiEnter( entrance, cmdSource );
 	m_tunnelTripGoal = *goal;
 	m_tunnelTripEnd = end;
+	m_tunnelTripTarget = target;
 	m_hasTunnelTrip = TRUE;
 	return TRUE;
 }
@@ -5967,13 +5981,14 @@ Bool AIUpdateInterface::takeTunnelTrip( Object *entrance, const Coord3D *goal, T
  * also drops the reinforcement tag, or the idle retarget would send the unit on again after it
  * arrived where the player told it to go.
  */
-void AIUpdateInterface::redirectTunnelTrip( const Coord3D *goal, TunnelTripEnd end, CommandSourceType cmdSource )
+void AIUpdateInterface::redirectTunnelTrip( const Coord3D *goal, TunnelTripEnd end, CommandSourceType cmdSource, ObjectID target )
 {
 	if (goal == NULL || !m_hasTunnelTrip)
 		return;
 
 	m_tunnelTripGoal = *goal;
 	m_tunnelTripEnd = end;
+	m_tunnelTripTarget = target;
 	if (cmdSource != CMD_FROM_AI)
 		getObject()->setReinforcement( -1, NULL, FALSE );
 }
@@ -8353,7 +8368,8 @@ void AIUpdateInterface::crc( Xfer *x )
 	* 25: the last path's frame, the blocked state, the bump cap, the goal path index, the crowd
 	*     filters and the route's band, none of them in the CRC (see the version line)
 	* 26: the building or transport the production rally point sends the unit into, not in the CRC either
-	* 27: the aggressive stance's post and its flag, not in the CRC either */
+	* 27: the aggressive stance's post and its flag, not in the CRC either
+	* 28: what an enter order's tunnel trip goes into, not in the CRC either */
 // ------------------------------------------------------------------------------------------------
 void AIUpdateInterface::xfer( Xfer *xfer )
 {
@@ -8361,7 +8377,7 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 	/* crc() runs this same function, so every byte written here is also the object's CRC, and a new
 		 field would split the CRC from every replay and pin recorded before it.  The CRC therefore sees
 		 version 24 and none of what 25 adds, which is movement state the CRC'd positions already follow. */
-  const XferVersion currentVersion = ( xfer->getXferMode() == XFER_CRC ) ? 24 : 27;
+  const XferVersion currentVersion = ( xfer->getXferMode() == XFER_CRC ) ? 24 : 28;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
  
@@ -8823,6 +8839,12 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 		// a save made mid-chase on the aggressive stance owes the unit its walk home
 		xfer->xferCoord3D(&m_leashPost);
 		xfer->xferBool(&m_hasLeashPost);
+	}
+
+	if (version >= 28)
+	{
+		// a save made underground on the way to a building owes the unit its way in
+		xfer->xferObjectID(&m_tunnelTripTarget);
 	}
 
 }  // end xfer

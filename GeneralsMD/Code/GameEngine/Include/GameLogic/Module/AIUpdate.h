@@ -107,7 +107,8 @@ enum GuardTargetType
 enum TunnelTripEnd
 {
 	TUNNEL_TRIP_MOVE = 0,					// a move order: walk there
-	TUNNEL_TRIP_ATTACK_MOVE = 1		// a computer's attack: fight whatever is on the way
+	TUNNEL_TRIP_ATTACK_MOVE = 1,	// a computer's attack: fight whatever is on the way
+	TUNNEL_TRIP_ENTER = 2					// an enter order: go into the building or transport the trip was for
 };
 
 #ifdef DEFINE_LOCOMOTORSET_NAMES
@@ -796,11 +797,11 @@ public:
 
 	/** Down `entrance`, out of the mouth nearest `goal`, and on to `goal` the way `end` says.  FALSE,
 			and nothing ordered, for a unit that cannot go into a tunnel. */
-	Bool takeTunnelTrip( Object *entrance, const Coord3D *goal, TunnelTripEnd end, CommandSourceType cmdSource );
+	Bool takeTunnelTrip( Object *entrance, const Coord3D *goal, TunnelTripEnd end, CommandSourceType cmdSource, ObjectID target = INVALID_ID );
 	/** Already on a trip: the goal changes and the trip stays.  Calling the order on a unit that is
 			held would end the trip and leave it at the mouth.  A computer's order leaves a reinforcement
 			tag; anyone else's clears it, as aiDoCommand would. */
-	void redirectTunnelTrip( const Coord3D *goal, TunnelTripEnd end, CommandSourceType cmdSource );
+	void redirectTunnelTrip( const Coord3D *goal, TunnelTripEnd end, CommandSourceType cmdSource, ObjectID target = INVALID_ID );
 	Bool hasTunnelTrip() const { return m_hasTunnelTrip; }	///< on its way through the tunnel network to a move order's goal
 	void endTunnelTrip();	///< what the trip was for is gone: forget it, unless the unit is already underground
 	const Coord3D *getTunnelTripGoal() const { return &m_tunnelTripGoal; }	///< where the trip ends, once out of the far mouth
@@ -1032,6 +1033,7 @@ private:
 	Coord3D			m_tunnelTripGoal;						///< Where a move order sent us before a tunnel shortened the way there.
 	Bool				m_hasTunnelTrip;						///< True from the order to enter a tunnel until the walk from the exit to m_tunnelTripGoal is ordered.
 	TunnelTripEnd	m_tunnelTripEnd;					///< How the last leg from the far mouth to m_tunnelTripGoal is walked.
+	ObjectID		m_tunnelTripTarget;					///< What a TUNNEL_TRIP_ENTER goes into once out of the far mouth.
 	Bool				m_isSeekingGarrison;				///< True from the auto garrison key until the unit is inside, is out of seats or is given another order.
 	Coord3D			m_garrisonSearchCenter;			///< Where the unit stood when the key was pressed; the area it searches is around this.
 	std::vector<ObjectID>	m_garrisonSearchTried;	///< The buildings this search has walked to, each only once, which is what ends it.

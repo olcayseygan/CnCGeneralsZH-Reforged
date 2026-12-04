@@ -43,6 +43,10 @@ Q once takes the army on screen and Q again takes the rest of it across the map.
 
 E is back for selecting the same kind under Key Grid. Grid Keys gave E to the third cell of the top row and moved select matching to U, so E on a Power Plant did nothing at all. When nothing stands in E's cell, E selects every building or unit of the kind you have picked, as it always did: one Power Plant picked, E took all seven. A War Factory's E still builds what stands there, and U still selects the same kind everywhere.
 
+## Into a building by tunnel
+
+Units you send into a building walk straight up to it and go in, and they use your tunnels better on the way there. Vehicles also stop swinging wide around your buildings and take the gaps between them again. Tell GLA soldiers to garrison a building across the map and they go down the nearest Tunnel Network when that is the shorter way, come up at the mouth closest to the building and walk in; they used to walk the whole map with a tunnel standing at each end. If the building falls or fills up while they are underground, they come up beside it and wait for orders. Replays recorded before this change with such an order in them no longer play back the same.
+
 ## A control group keeps its order through a tunnel
 
 A GLA unit built into a control group was taking the tunnel and coming out on its own. An order you gave the group while it was underground never reached it, so it walked on to the spot the group had been standing on when it left the factory. When the whole group was still on its way, or already underground, the next unit out was never put in the group, or it was sent to the tunnel mouth beside your base. It stepped out unselected even with that group's panel still open.

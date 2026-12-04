@@ -1062,27 +1062,24 @@ static void prepareStandings( void )
 	s_banded = !s_campaign && ScoreScreen_banded( s_order );
 
 	// two seats of one name (eight "Hard AI") are numbered in standings order: "Hard AI (2)"
-	std::vector< UnicodeString > seen;
-	std::vector< Int > times;
+	std::vector< GraphPlayer * > listed;
+	std::vector< UnicodeString > names;
 	for( size_t t = 0; t < s_order.size(); t++ )
 	{
 		for( size_t m = 0; m < s_order[ t ].members.size(); m++ )
 		{
-			GraphPlayer &player = s_players[ s_order[ t ].members[ m ] ];
-			size_t which = 0;
-			while( which < seen.size() && !( seen[ which ] == player.name ) )
-				which++;
-			if( which == seen.size() )
-			{
-				seen.push_back( player.name );
-				times.push_back( 0 );
-			}
-			if( ++times[ which ] > 1 )
-			{
-				UnicodeString number;
-				number.format( u" (%d)", times[ which ] );
-				player.name.concat( number );
-			}
+			listed.push_back( &s_players[ s_order[ t ].members[ m ] ] );
+			names.push_back( listed.back()->name );
+		}
+	}
+	const std::vector< Int > repeat = ScoreScreen_nameRepeats( names );
+	for( size_t each = 0; each < listed.size(); each++ )
+	{
+		if( repeat[ each ] > 1 )
+		{
+			UnicodeString number;
+			number.format( u" (%d)", repeat[ each ] );
+			listed[ each ]->name.concat( number );
 		}
 	}
 

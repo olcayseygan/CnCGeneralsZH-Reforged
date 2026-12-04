@@ -58,6 +58,7 @@
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/Keyboard.h"
+#include "GameClient/TouchBox.h"
 #include "GameClient/TouchControls.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
@@ -326,6 +327,9 @@ static Int moneyRowAt( Int x, Int y )
 // players, a column a team for up to 32 seats, are drawn over it by InGameUI::drawObserverTab; the In Game
 // page's eight rows stay hidden.  Every other player keeps the page as it is.
 static GameWinDrawFunc theDefaultDraw = NULL;
+/// a phone's Tab screen: its title fitted once at open, and BACK held down
+static DisplayString *theTabTitle = NULL;
+static Bool theTabBackDown = FALSE;
 
 static Bool watchingTab( void )
 {
@@ -336,7 +340,10 @@ static Bool watchingTab( void )
 
 static void observerTabDraw( GameWindow *window, WinInstanceData *instData )
 {
-	if (theDefaultDraw)
+	// a phone's is the menus' sheet over the whole safe area, BACK in its bar, no painting
+	if (TouchUI_enabled())
+		TouchBox::drawSheet(TouchBox::sheet(TRUE), theTabTitle, theTabBackDown ? UIStyle::KEY_PRESSED : UIStyle::KEY_NORMAL, FALSE);
+	else if (theDefaultDraw)
 		theDefaultDraw(window, instData);
 	IRegion2D panel;
 	Int width, height;
@@ -347,28 +354,22 @@ static void observerTabDraw( GameWindow *window, WinInstanceData *instData )
 	TheInGameUI->drawObserverTab(panel);
 }
 
-/// A watcher's Tab screen on a phone: the painting as large as the safe area holds it, centred, so its words
-/// take the touch sizes (drawObserverTab), and Main Menu's socket (1160,650 to 1326,699 of the 1379x714)
-/// carries a CLOSE key a thumb's size
+/// A watcher's Tab screen on a phone: the window over the sheet's whole safe area (TouchBox), the title fitted
+/// after BACK, which stands in for the painting's Main Menu key (DiplomacyInput); the players and the match's
+/// facts are drawn by drawObserverTab
 static void fitTabForTouch( void )
 {
-	const Int left = TouchUI_insetLeft(), top = TouchUI_insetTop();
-	const Int roomW = TheDisplay->getWidth() - TouchUI_insetRight() - left;
-	const Int roomH = TheDisplay->getHeight() - TouchUI_insetBottom() - top;
-	const Real k = min( (Real)roomW / 1379.0f, (Real)roomH / 714.0f );
-	const Int width = REAL_TO_INT_FLOOR( 1379.0f * k ), height = REAL_TO_INT_FLOOR( 714.0f * k );
-	theWindow->winSetSize(width, height);
-	theWindow->winSetPosition(left + (roomW - width) / 2, top + (roomH - height) / 2);
-
+	const TouchBox::Sheet s = TouchBox::sheet(TRUE);
+	TouchBox::place(theWindow, s.whole);
 	GameWindow *hide = TheWindowManager->winGetWindowFromId(theWindow, NAMEKEY("Diplomacy.wnd:ButtonHide"));
-	if (hide == NULL)
-		return;
-	const Int w = max( REAL_TO_INT( 166.0f * k ), TouchUI_target() ), h = max( REAL_TO_INT( 49.0f * k ), TouchUI_target() );
-	const Int x = REAL_TO_INT( 1243.0f * k ) - w / 2, y = REAL_TO_INT( 674.5f * k ) - h / 2;
-	hide->winSetSize(w, h);
-	hide->winSetPosition(max( 0, min( x, width - w ) ), max( 0, min( y, height - h ) ));
-	hide->winSetFont(TouchUI_font(TOUCH_TEXT_BODY_DP, TRUE));
-	GadgetButtonSetText(hide, TheGameText->fetch("GUI:TouchClose"));
+	if (hide)
+		hide->winHide(TRUE);
+	if (theTabTitle == NULL)
+		theTabTitle = TheDisplayStringManager->newDisplayString();
+	GameFont *font = TouchUI_font(TOUCH_TEXT_TITLE_DP, TRUE);
+	theTabTitle->setFont(font);
+	theTabTitle->setText(UIStyle::fitText(UIStyle::capitals(TheGameText->fetch("GUI:ObsConPlayers")), font, s.title.hi.x - s.title.lo.x));
+	theTabBackDown = FALSE;
 }
 
 Bool Diplomacy_isShown( void )
@@ -730,6 +731,9 @@ void ResetDiplomacy( void )
 	}
 	theLayout = NULL;
 	theWindow = NULL;
+	if (theTabTitle && TheDisplayStringManager)
+		TheDisplayStringManager->freeDisplayString(theTabTitle);
+	theTabTitle = NULL;
 	if (theAnimateWindowManager)
 		delete theAnimateWindowManager;
 	theAnimateWindowManager = NULL;
@@ -816,8 +820,26 @@ WindowMsgHandledType DiplomacyInput( GameWindow *window, UnsignedInt msg,
 		{
 			if (!watchingTab())
 				return MSG_IGNORED;
+			const Int x = LOLONGTOSHORT(mData1), y = HILONGTOSHORT(mData1);
+			// a phone's BACK, the sheet's and no window's: pressed and lifted on it, the screen closes as Escape closes it
+			if (TouchUI_enabled())
+			{
+				const Bool onBack = TouchBox::holds(TouchBox::sheet(TRUE).back, x, y);
+				if (msg == GWM_LEFT_DOWN)
+				{
+					theTabBackDown = onBack;
+					return MSG_HANDLED;
+				}
+				const Bool close = theTabBackDown && onBack;
+				theTabBackDown = FALSE;
+				if (close)
+				{
+					HideDiplomacy();
+					return MSG_HANDLED;
+				}
+			}
 			if (msg == GWM_LEFT_UP)
-				TheInGameUI->clickObserverTab(LOLONGTOSHORT(mData1), HILONGTOSHORT(mData1));
+				TheInGameUI->clickObserverTab(x, y);
 			return MSG_HANDLED;
 		}
 

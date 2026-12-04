@@ -553,10 +553,12 @@ namespace EndScreen
 	/** The Summary's columns on a phone between left and right, as summaryColumns lays them, leaving out the
 		* least read first (money spent, buildings built, units built, buildings lost, money earned, units
 		* lost, buildings destroyed) until the place, stripe and name keep nameLeast.  The score and the units
-		* destroyed always stand.  shown says which; returns where the leftmost shown column starts. */
+		* destroyed always stand.  shown says which; returns where the leftmost shown column starts.  The
+		* buildings' columns are as wide as the units': their heads are the same words in the phone's
+		* capitals, and LOST and DESTR. want the units' room (36 and 48 cut them to LO... and DES...). */
 	inline Int touchSummaryColumns( Int left, Int right, Int nameLeast, Bool shown[ COLUMNS ], Int x0[ COLUMNS ], Int x1[ COLUMNS ] )
 	{
-		static const Int widths[ COLUMNS ] = { 80, 50, 46, 54, 36, 36, 48, 76, 76 };
+		static const Int widths[ COLUMNS ] = { 80, 50, 46, 54, 50, 46, 54, 76, 76 };
 		static const Int group[ COLUMNS ] = { 0, 1, 1, 1, 2, 2, 2, 3, 3 };
 		static const Int dropOrder[] = { 8, 4, 1, 5, 7, 2, 6 };
 		const Int drops = (Int)( sizeof( dropOrder ) / sizeof( dropOrder[ 0 ] ) );

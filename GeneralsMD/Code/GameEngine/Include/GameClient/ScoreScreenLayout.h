@@ -240,6 +240,19 @@ inline Int ScoreScreen_bandCount( const std::vector< ScoreTeam > &teams )
 	return ScoreScreen_banded( teams ) ? (Int)teams.size() : 0;
 }
 
+/** Each name's count so far in the order given, 1 at its first: a seat whose name a seat before it had
+	* reads "Hard AI (2)", the score screen in standings order and the watcher's Tab screen in its own. */
+template< class Name >
+inline std::vector< Int > ScoreScreen_nameRepeats( const std::vector< Name > &names )
+{
+	std::vector< Int > repeat( names.size(), 1 );
+	for( size_t each = 0; each < names.size(); each++ )
+		for( size_t before = 0; before < each; before++ )
+			if( names[ before ] == names[ each ] )
+				repeat[ each ]++;
+	return repeat;
+}
+
 /** The number each team is called by, from 1, the score screen's and the load board's "Team N".
 	* sharedLobbyTeam[ t ] is the lobby team every member of team t shares, -1 where they share none
 	* or have none; firstSlot[ t ] the lowest lobby seat in team t.  The teams are taken in seat order,

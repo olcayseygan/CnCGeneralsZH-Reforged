@@ -191,6 +191,19 @@ TEST(score_screen_with_no_winner_keeps_the_standing_over_the_fallen)
 	CHECK( !freeForAll );
 }
 
+TEST(score_screen_numbers_a_repeated_name_from_its_second)
+{
+	// six seats, three "Hard AI" among them: the first stays plain, the next read (2) and (3)
+	const char *const given[] = { "Hard AI", "Kaan", "Hard AI", "Easy AI", "Hard AI", "Easy AI" };
+	const std::vector< std::string > names( given, given + 6 );
+	const std::vector< Int > repeat = ScoreScreen_nameRepeats( names );
+	const Int expected[] = { 1, 1, 2, 1, 3, 2 };
+	CHECK_EQ( (Int)repeat.size(), 6 );
+	for( Int each = 0; each < 6; each++ )
+		CHECK_EQ( repeat[ each ], expected[ each ] );
+	CHECK( ScoreScreen_nameRepeats( std::vector< std::string >() ).empty() );
+}
+
 TEST(score_screen_a_team_still_standing_ranks_over_one_that_fell)
 {
 	// three-way free-for-all, seat 2 won; seat 0 fell last, seat 1 first

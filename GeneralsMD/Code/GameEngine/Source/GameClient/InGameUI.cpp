@@ -112,6 +112,7 @@
 #include "GameClient/SelectionXlat.h"
 #include "GameClient/Shadow.h"
 #include "GameClient/TouchControls.h"
+#include "GameClient/TouchBox.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/GlobalLanguage.h"
 #include "GameClient/GroupPanel.h"
@@ -15199,6 +15200,192 @@ void InGameUI::drawObserverConsole( void )
 	}
 }
 
+/// the Tab screen's facts at its foot: the map, the match's length, its speed, how many watch
+static const char *const OBS_TAB_FACT_WORDS[ 4 ] = { "GUI:ObsConMap", "GUI:ObsConLength", "GUI:ObsConSpeed", "GUI:ObsConObservers" };
+
+/// what a watcher wants of the match that the HUD shows nowhere else but the clock, in OBS_TAB_FACT_WORDS's order
+static void obsTabFacts( UnicodeString values[ 4 ] )
+{
+	const MapMetaData *map = TheMapCache != NULL ? TheMapCache->findMap( TheGlobalData->m_mapName ) : NULL;
+	if( map != NULL )
+		values[ 0 ] = map->m_displayName;
+	else
+	{
+		AsciiString file = TheGlobalData->m_mapName;
+		const char *slash = strrchr( file.str(), '\\' );
+		values[ 0 ].translate( AsciiString( slash != NULL ? slash + 1 : file.str() ) );
+	}
+	values[ 1 ].translate( AsciiString( spectatorClock( TheGameLogic->getFrame() ).c_str() ) );
+	const Real pace = (Real)TheGameEngine->getFramesPerSecondLimit() / LOGICFRAMES_PER_SECOND * GAME_SPEED_PERCENT / 100.0f;
+	const Int hundredths = REAL_TO_INT( pace * 100.0f + 0.5f );
+	if( hundredths % 10 == 0 )
+		values[ 2 ].format( u"%d.%dx", hundredths / 100, hundredths / 10 % 10 );
+	else
+		values[ 2 ].format( u"%d.%02dx", hundredths / 100, hundredths % 100 );
+	Int watchers = 0;
+	for( Int slot = 0; slot < MAX_SLOTS && TheGameInfo != NULL; slot++ )
+	{
+		const GameSlot *s = TheGameInfo->getConstSlot( slot );
+		watchers += s != NULL && s->isOccupied() && s->getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER ? 1 : 0;
+	}
+	values[ 3 ].format( u"%d", max( watchers, 1 ) );
+}
+
+/** The Tab screen on a phone, in the menus' blue lines over the sheet Diplomacy.cpp draws (TouchBox: BACK, the
+	* title, the glass over the safe area): a column a team in the sheet's body under its colour, number and money
+	* on a lit rule, a row a seat with his picture, colour, name, money and kills and another human's mute key, and
+	* the match's facts across the key row, the map's name taking all the other three leave.  A seat whose name a
+	* seat before it had is numbered as the score screen numbers it, "Hard AI (2)". */
+static void drawObserverTabTouch( std::vector< ConsoleSeat > &seats, const std::vector< std::vector< const ConsoleSeat * > > &cells,
+	const std::vector< Int > &columnTeam, Bool byTeam, Int rows )
+{
+	using namespace DirectStrikeTheme;
+	const TouchBox::Sheet s = TouchBox::sheet( TRUE );
+	auto dp = []( Real v ) { return TouchUI_dp( v ); };
+	GameFont *nameFont = TouchUI_font( TOUCH_TEXT_BODY_DP, TRUE ), *valueFont = TouchUI_font( TOUCH_TEXT_BODY_DP, FALSE );
+	GameFont *labelFont = TouchUI_font( TOUCH_TEXT_SMALL_DP, TRUE );
+	const Color hair = UIStyle::withAlpha( UIStyle::FRAME, 90 );
+
+	std::vector< UnicodeString > names;
+	for( size_t each = 0; each < seats.size(); each++ )
+		names.push_back( seats[ each ].player->getPlayerDisplayName() );
+	const std::vector< Int > repeat = ScoreScreen_nameRepeats( names );
+	for( size_t each = 0; each < seats.size(); each++ )
+	{
+		seats[ each ].label = names[ each ];
+		if( repeat[ each ] > 1 )
+		{
+			UnicodeString number;
+			number.format( u" (%d)", repeat[ each ] );
+			seats[ each ].label.concat( number );
+		}
+	}
+
+	// the columns across the body, a team's head over each; the rows share what is left, 72 dp at most and never
+	// under a thumb's 48, so the mute key keeps its square: a column longer than that many runs on into the next,
+	// its team's head over both (seven seats against one: five and two beside the one)
+	const Int colGap = dp( 24.0f ), headH = dp( 40.0f ), target = TouchUI_target();
+	const Int rowsTop = s.body.lo.y + headH + s.gap;
+	const size_t fitRows = (size_t)max( ( s.body.hi.y - rowsTop ) / max( target, 1 ), 1 );
+	std::vector< std::vector< const ConsoleSeat * > > grid;
+	std::vector< Int > gridTeam;
+	for( size_t c = 0; c < cells.size(); c++ )
+	{
+		const size_t size = cells[ c ].size();
+		for( size_t j = 0; j == 0 || j < size; j += fitRows )
+		{
+			grid.push_back( std::vector< const ConsoleSeat * >( cells[ c ].begin() + min( j, size ), cells[ c ].begin() + min( j + fitRows, size ) ) );
+			gridTeam.push_back( columnTeam[ c ] );
+		}
+	}
+	rows = min( rows, (Int)fitRows );
+	const Int columns = max( (Int)grid.size(), 1 );
+	const Int colW = ( s.body.hi.x - s.body.lo.x - ( columns - 1 ) * colGap ) / columns;
+	const Int rowH = min( ( s.body.hi.y - rowsTop ) / max( rows, 1 ), dp( 72.0f ) );
+	const Int pad = dp( 6.0f ), swatch = dp( 10.0f );
+	// the picture a thumb's size at most, and only where it still leaves a name 72 dp before another human's mute key
+	const Int ps = min( rowH - 2 * pad, dp( 48.0f ) );
+	const Bool portrait = colW - ( 2 * pad + ps + dp( 6.0f ) ) - ( swatch + dp( 8.0f ) ) - s.gap - target >= dp( 72.0f );
+	for( Int c = 0; c < (Int)grid.size(); c++ )
+	{
+		const Int x0 = s.body.lo.x + c * ( colW + colGap ), x1 = x0 + colW;
+		if( c > 0 )
+			obsFill( x0 - colGap / 2, s.body.lo.y, x0 - colGap / 2 + 1, s.body.hi.y, hair );
+		if( byTeam )
+		{
+			const Int t = gridTeam[ c ], ym = s.body.lo.y + headH / 2, sw = dp( 12.0f );
+			obsSwatch( x0, ym - sw / 2, x0 + sw, ym + sw / 2, consoleTeamColour( t ) );
+			UnicodeString team;
+			team.format( TheGameText->fetch( "GUI:ObsConTeam" ), t + 1 );
+			drawSpaced( team, nameFont, x0 + sw + dp( 10.0f ), s.body.lo.y, headH, 2.6f, UIStyle::INK );
+			Int money = 0;
+			for( size_t each = 0; each < seats.size(); each++ )
+				money += seats[ each ].stats->team == t ? seats[ each ].value[ 0 ] : 0;
+			drawText( consoleMoney( money ), valueFont, x1, s.body.lo.y, headH, UIStyle::MUTED, 1 );
+		}
+		UIStyle::litLine( x0, s.body.lo.y + headH - 1, colW, max( 1, dp( 1.0f ) ), UIStyle::FRAME );
+
+		for( size_t j = 0; j < grid[ c ].size(); j++ )
+		{
+			const ConsoleSeat &seat = *grid[ c ][ j ];
+			const Int y0 = rowsTop + (Int)j * rowH, ym = y0 + rowH / 2;
+			if( j % 2 )
+				obsFill( x0, y0, x1, y0 + rowH, GameMakeColor( 255, 255, 255, 10 ) );
+			if( portrait )
+				obsSlot( ObsMap::box( x0 + pad, ym - ps / 2, x0 + pad + ps, ym - ps / 2 + ps ), obsPortrait( seat.player ), seat.out, UIStyle::FRAME );
+			const Int sx = portrait ? x0 + 2 * pad + ps + dp( 6.0f ) : x0 + pad, nameX = sx + swatch + dp( 8.0f );
+			const Int nameY = ym - dp( 20.0f ), nameH = dp( 20.0f ), lineY = ym, lineH = dp( 18.0f );
+			obsSwatch( sx, nameY + nameH / 2 - swatch / 2, sx + swatch, nameY + nameH / 2 + swatch / 2, rackColour( seat.player ) );
+			// another human still in the game: his mute key, a thumb's square at the row's right, on this machine's chat alone
+			const Int slot = seat.seat - 1;
+			const GameSlot *gameSlot = TheGameInfo != NULL && slot >= 0 && slot < MAX_SLOTS ? TheGameInfo->getConstSlot( slot ) : NULL;
+			const Bool mutable_ = gameSlot != NULL && gameSlot->isHuman() && slot != TheGameInfo->getLocalSlotNum()
+				&& ( TheNetwork == NULL || TheNetwork->isPlayerConnected( slot ) );
+			const Int side = target;
+			const IRegion2D key = ObsMap::box( x1 - side, ym - side / 2, x1, ym - side / 2 + side );
+			const Int end = mutable_ ? key.lo.x - s.gap : x1;
+			if( seat.out )
+			{
+				drawObsStruck( seat.label, nameFont, nameX, nameY, nameH, end - nameX );
+				drawText( UIStyle::fitKey( "GUI:ObsConOut", labelFont, max( end - sx, 1 ) ), labelFont, sx, lineY, lineH, TEXT_RED );
+			}
+			else
+			{
+				drawObsName( seat, seat.label, nameFont, nameX, nameY, nameH, end - nameX, UIStyle::INK );
+				const Int moneyW = drawText( seat.stats->unlimited ? UIStyle::fitKey( "GUI:StartingMoneyUnlimited", labelFont, max( end - sx, 1 ) )
+					: consoleMoney( seat.value[ 0 ] ), labelFont, sx, lineY, lineH, UIStyle::INK );
+				// the kills after the money and before the key: the word shortened, then gone, never the number cut
+				UnicodeString kills;
+				kills.format( u"%d", seat.stats->kills );
+				const Int killsW = textWidth( kills, labelFont );
+				Int killsX = sx + moneyW + dp( 16.0f );
+				if( killsX + killsW <= end )
+				{
+					const Int wordRoom = end - killsX - killsW - dp( 6.0f );
+					const UnicodeString word = wordRoom > 0 ? UIStyle::fitText( UIStyle::capitals( TheGameText->fetch( "GUI:ObsConStatKills" ) ), labelFont, wordRoom )
+						: UnicodeString::TheEmptyString;
+					if( !word.isEmpty() && textWidth( word, labelFont ) <= wordRoom )
+						killsX += drawText( word, labelFont, killsX, lineY, lineH, UIStyle::MUTED ) + dp( 6.0f );
+					drawText( kills, labelFont, killsX, lineY, lineH, UIStyle::INK );
+				}
+			}
+			if( mutable_ )
+			{
+				const Bool held = consoleHot( key ) && TheMouse->getMouseStatus()->leftState != MBS_Up;
+				UIStyle::menuKey( key, NULL, held ? UIStyle::KEY_PRESSED : UIStyle::KEY_NORMAL, FALSE );
+				if( const Image *image = TheControlBar->getControlBarSchemeManager()->getTabImage( gameSlot->isMuted() ? "Unmute" : "Mute" ) )
+					TheDisplay->drawImage( image, key.lo.x + side / 6, key.lo.y + side / 6, key.hi.x - side / 6, key.hi.y - side / 6 );
+				const ObsTabMute mute = { key, slot };
+				theTabMutes.push_back( mute );
+			}
+		}
+	}
+
+	// the facts across the key row: each of the last three as wide as its words, the map's name the rest, cut only
+	// where even that is short
+	UnicodeString values[ 4 ], words[ 4 ];
+	obsTabFacts( values );
+	const Int sep = dp( 24.0f ), lead = dp( 8.0f ), fh = s.keys.hi.y - s.keys.lo.y;
+	Int need[ 4 ], others = 0;
+	for( Int each = 0; each < 4; each++ )
+	{
+		words[ each ] = UIStyle::capitals( TheGameText->fetch( OBS_TAB_FACT_WORDS[ each ] ) );
+		need[ each ] = textWidth( words[ each ], labelFont ) + lead + textWidth( values[ each ], valueFont );
+		others += each > 0 ? need[ each ] + sep : 0;
+	}
+	Int x = s.body.lo.x;
+	for( Int each = 0; each < 4; each++ )
+	{
+		const Int width = each == 0 ? max( s.body.hi.x - s.body.lo.x - others, 1 ) : need[ each ];
+		if( each > 0 )
+			obsFill( x - sep / 2, s.keys.lo.y + dp( 12.0f ), x - sep / 2 + 1, s.keys.hi.y - dp( 12.0f ), hair );
+		const Int lw = drawText( words[ each ], labelFont, x, s.keys.lo.y, fh, UIStyle::MUTED );
+		const UnicodeString shown = each == 0 ? UIStyle::fitName( values[ 0 ], valueFont, max( width - lw - lead, 1 ) ) : values[ each ];
+		drawText( shown, valueFont, x + lw + lead, s.keys.lo.y, fh, UIStyle::INK );
+		x += width + sep;
+	}
+}
+
 //-------------------------------------------------------------------------------------------------
 /** The watcher's Tab screen over its painting (Diplomacy.cpp draws the painting and calls this with the
 	* window's rect, 1379x714 at 1080): the teams' titles, a column a team in the table (four columns of eight
@@ -15266,15 +15453,15 @@ void InGameUI::drawObserverTab( const IRegion2D &panel )
 		for( Int each = 0; each < n && !byTeam; each++ )
 			cells[ min( each / max( rows, 1 ), columns - 1 ) ].push_back( &seats[ each ] );
 	}
+	if( TouchUI_enabled() )
+	{
+		drawObserverTabTouch( seats, cells, columnTeam, byTeam, rows );
+		return;
+	}
 
 	const ObsRect titles = ObsHud_tabTitles(), table = ObsHud_tabTable();
-	// on a phone its words at the touch sizes, 16 dp a name or a figure and 13 dp the least; the painting is
-	// as large as the screen holds it there (Diplomacy.cpp), so the rows have the room
-	const Bool touch = TouchUI_enabled();
-	auto tabFont = [ & ]( Real em1080, Real dp ) { return touch ? TouchUI_font( dp, TRUE ) : font( em1080 ); };
-	GameFont *nameFont = tabFont( 16, TOUCH_TEXT_BODY_DP ), *labelFont = tabFont( OBSHUD_FLOOR, TOUCH_TEXT_SMALL_DP );
-	GameFont *teamFont = tabFont( 17, TOUCH_TEXT_BODY_DP ), *sumFont = tabFont( 15, TOUCH_TEXT_SMALL_DP );
-	const UnsignedInt frame = TheGameLogic->getFrame();
+	GameFont *nameFont = font( 16 ), *labelFont = font( OBSHUD_FLOOR );
+	GameFont *teamFont = font( 17 ), *sumFont = font( 15 );
 	for( Int c = 0; c < columns; c++ )
 	{
 		const IRegion2D head = at( ObsHud_tabColumn( c, columns, titles ) );
@@ -15318,14 +15505,8 @@ void InGameUI::drawObserverTab( const IRegion2D &panel )
 			const GameSlot *gameSlot = TheGameInfo != NULL && slot >= 0 && slot < MAX_SLOTS ? TheGameInfo->getConstSlot( slot ) : NULL;
 			const Bool mutable_ = gameSlot != NULL && gameSlot->isHuman() && slot != TheGameInfo->getLocalSlotNum()
 				&& ( TheNetwork == NULL || TheNetwork->isPlayerConnected( slot ) );
-			// on a phone the mute key a thumb's square, as tall as the row lets it, on the row's right
-			IRegion2D key = at( ObsHud_tabMute( rowRect ) );
-			if( touch )
-			{
-				const Int side = min( TouchUI_target(), r.hi.y - r.lo.y );
-				key = ObsMap::box( r.hi.x - S( 6 ) - side, ym - side / 2, r.hi.x - S( 6 ), ym - side / 2 + side );
-			}
-			const Int end = touch && mutable_ ? key.lo.x - S( 8 ) : r.hi.x - S( mutable_ ? 48 : 8 );
+			const IRegion2D key = at( ObsHud_tabMute( rowRect ) );
+			const Int end = r.hi.x - S( mutable_ ? 48 : 8 );
 			// the name and the line under it stand round the row's middle, whatever the row's height
 			const Int nameY = ym - S( 30 ), nameH = S( 30 );
 			if( seat.out )
@@ -15337,13 +15518,11 @@ void InGameUI::drawObserverTab( const IRegion2D &panel )
 			{
 				drawObsName( seat, seat.label, nameFont, sx + S( 18 ), nameY, nameH, end - sx - S( 18 ), TEXT_WHITE );
 				const Int lineY = ym + S( 2 ), lineH = S( 26 );
-				const Int moneyW = drawText( seat.stats->unlimited ? TheGameText->fetch( "GUI:StartingMoneyUnlimited" ) : consoleMoney( seat.value[ 0 ] ), labelFont,sx, lineY, lineH, TEXT_WHITE );
-				// the touch sizes are wider than the places at 1080: each word then starts past the last one
-				const Int killsX = touch ? sx + max( S( 78 ), moneyW + S( 12 ) ) : sx + S( 78 );
-				const Int killsW = drawText( TheGameText->fetch( "GUI:ObsConStatKills" ), labelFont,killsX, lineY, lineH, TEXT_GREY );
+				drawText( seat.stats->unlimited ? TheGameText->fetch( "GUI:StartingMoneyUnlimited" ) : consoleMoney( seat.value[ 0 ] ), labelFont,sx, lineY, lineH, TEXT_WHITE );
+				drawText( TheGameText->fetch( "GUI:ObsConStatKills" ), labelFont,sx + S( 78 ), lineY, lineH, TEXT_GREY );
 				UnicodeString kills;
 				kills.format( u"%d", seat.stats->kills );
-				drawText( kills, labelFont,touch ? max( sx + S( 138 ), killsX + killsW + S( 8 ) ) : sx + S( 138 ), lineY, lineH, TEXT_WHITE );
+				drawText( kills, labelFont,sx + S( 138 ), lineY, lineH, TEXT_WHITE );
 			}
 			if( mutable_ )
 			{
@@ -15362,37 +15541,14 @@ void InGameUI::drawObserverTab( const IRegion2D &panel )
 	// the foot: what a watcher wants of the match that the HUD shows nowhere else but the clock
 	const IRegion2D facts = at( ObsHud_tabFacts() );
 	UnicodeString values[ 4 ];
-	const MapMetaData *map = TheMapCache != NULL ? TheMapCache->findMap( TheGlobalData->m_mapName ) : NULL;
-	if( map != NULL )
-		values[ 0 ] = map->m_displayName;
-	else
-	{
-		AsciiString file = TheGlobalData->m_mapName;
-		const char *slash = strrchr( file.str(), '\\' );
-		values[ 0 ].translate( AsciiString( slash != NULL ? slash + 1 : file.str() ) );
-	}
-	values[ 1 ].translate( AsciiString( spectatorClock( frame ).c_str() ) );
-	const Real pace = (Real)TheGameEngine->getFramesPerSecondLimit() / LOGICFRAMES_PER_SECOND * GAME_SPEED_PERCENT / 100.0f;
-	const Int hundredths = REAL_TO_INT( pace * 100.0f + 0.5f );
-	if( hundredths % 10 == 0 )
-		values[ 2 ].format( u"%d.%dx", hundredths / 100, hundredths / 10 % 10 );
-	else
-		values[ 2 ].format( u"%d.%02dx", hundredths / 100, hundredths % 100 );
-	Int watchers = 0;
-	for( Int slot = 0; slot < MAX_SLOTS && TheGameInfo != NULL; slot++ )
-	{
-		const GameSlot *s = TheGameInfo->getConstSlot( slot );
-		watchers += s != NULL && s->isOccupied() && s->getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER ? 1 : 0;
-	}
-	values[ 3 ].format( u"%d", max( watchers, 1 ) );
-	static const char *const FACT_WORDS[ 4 ] = { "GUI:ObsConMap", "GUI:ObsConLength", "GUI:ObsConSpeed", "GUI:ObsConObservers" };
+	obsTabFacts( values );
 	const Int fw = ( facts.hi.x - facts.lo.x - S( 16 ) ) / 4, fh = facts.hi.y - facts.lo.y;
 	for( Int each = 0; each < 4; each++ )
 	{
 		const Int fx = facts.lo.x + S( 8 ) + each * fw;
 		if( each > 0 )
 			obsFill( fx - S( 4 ), facts.lo.y + S( 10 ), fx - S( 4 ) + 1, facts.hi.y - S( 10 ), OBS_HAIR );
-		const Int lw = drawText( TheGameText->fetch( FACT_WORDS[ each ] ), labelFont,fx + S( 10 ), facts.lo.y, fh, TEXT_GREY );
+		const Int lw = drawText( TheGameText->fetch( OBS_TAB_FACT_WORDS[ each ] ), labelFont,fx + S( 10 ), facts.lo.y, fh, TEXT_GREY );
 		drawText( UIStyle::fitName( values[ each ], nameFont, max( fw - lw - S( 28 ), 1 ) ), nameFont, fx + S( 18 ) + lw, facts.lo.y, fh, TEXT_WHITE );
 	}
 }

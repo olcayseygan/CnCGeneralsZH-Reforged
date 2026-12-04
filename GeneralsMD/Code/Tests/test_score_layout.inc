@@ -359,6 +359,11 @@ TEST(end_screen_touch_columns_drop_the_least_read)
 	const TouchBoard wide = touchPhone( 2400 );
 	const Int first = touchSummaryColumns( wide.left, wide.right, TOUCH_NAME_LEAST, shown, x0, x1 );
 	CHECK( first - wide.left >= TOUCH_NAME_LEAST );
+	for( Int col = 0; col < COLUMNS; col++ )
+		CHECK( shown[ col ] );
+	// the buildings' built, lost and destroyed as wide as the units': one head word fits both (LOST, DESTR.)
+	for( Int col = 1; col <= 3; col++ )
+		CHECK_EQ( x1[ col + 3 ] - x0[ col + 3 ], x1[ col ] - x0[ col ] );
 	// a board too narrow for any drops everything but the score and the units destroyed, which always stand
 	touchSummaryColumns( 0, 300, TOUCH_NAME_LEAST, shown, x0, x1 );
 	CHECK( shown[ 0 ] );

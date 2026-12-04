@@ -1556,7 +1556,7 @@ TOOLTIP:SupplyRegrow
 END
 
 GUI:ExtremeAI
-"Extreme AI"
+"AI Bonus Income"
 END
 
 TOOLTIP:ExtremeAI

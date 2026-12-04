@@ -1636,13 +1636,16 @@ WindowMsgHandledType LanGameOptionsMenuInput( GameWindow *window, UnsignedInt ms
 				// ----------------------------------------------------------------------------------------
 				case KEY_ESC:
 				{
+					// a touch room's open seat sheet closes first (the phone's Back is Escape)
+					if( LobbySeatSheetEscape( BitTest( state, KEY_STATE_UP ) ) )
+						return MSG_HANDLED;
 					//
 					// send a simulated selected event to the parent window of the
 					// back/exit button
 					//
 					if( BitTest( state, KEY_STATE_UP ) )
 					{
-						TheWindowManager->winSendSystemMsg( window, GBM_SELECTED, 
+						TheWindowManager->winSendSystemMsg( window, GBM_SELECTED,
 																							(WindowMsgData)buttonBack, buttonBackID );
 					}  // end if
 					// don't let key fall through anywhere else

@@ -49,8 +49,11 @@ the desktop master: every rectangle goes through the room's lens, the knots GUIU
 through, read out of that file so the two cannot part. Then the touch room's own parts: BACK top left,
 PLAYERS, RULES and (in a network room) CHAT as 48 dp tabs in the foot, Start the 64 dp key under the
 map, the rules four to a row on their page over the seat column, the chat on its page with its entry
-48 dp tall, the record and presets boxes half as large again with 48 dp keys. The selfcheck holds the
-touch masters to the same rules and to 48 dp for every key on show.
+48 dp tall, the record and presets boxes half as large again with 48 dp keys. The right column is 520
+wide from 1796, so the seat rows (drawn by the code: name, army, colour) have the rest; a row's tap
+opens SeatSheet, a hidden window last in the container that the code draws as a full-screen sheet with
+the seat's own boxes on it. The selfcheck holds the touch masters to the same rules and to 48 dp for
+every key on show.
 """
 
 import os
@@ -888,8 +891,11 @@ TOUCH_GAP = 24
 # the header row and the foot band, as GUIUtil.cpp's touch room draws them (its title from 344)
 TOUCH_HEADER_TOP, TOUCH_FOOT_TOP, TOUCH_FOOT_BOTTOM = 14, 911, 1061
 TOUCH_TAB_WIDTH = 300
-TOUCH_COLUMN_LEFT = 1616                   # the right column, map to Start
-TOUCH_PAGE = (TOUCH_INSET, 166, 1596, 896)  # the rules and chat pages over the seat column
+TOUCH_COLUMN_LEFT = 1796                   # the right column, map to Start (GUIUtil.cpp's ROOM_TOUCH_COLUMN)
+TOUCH_PAGE = (TOUCH_INSET, 166, 1772, 896)  # the rules and chat pages over the seat column (ROOM_TOUCH_PAGE_RIGHT)
+# the seat sheet a touch row's tap opens (GUIUtil.cpp, openSeatSheet): the code draws it and lays the
+# seat's own boxes out on it, so the file holds only the hidden window, last so it stands over the room
+SEAT_SHEET = "SeatSheet"
 TOUCH_SPOT = 2 * SPOT
 TOUCH_PLACE = {
     "ButtonBack": (TOUCH_INSET, TOUCH_HEADER_TOP, 240, TOUCH_TARGET),
@@ -931,6 +937,10 @@ def room_lens(path=GUIUTIL):
     if column is None:
         raise ValueError("GUIUtil.cpp has no ROOM_LENS_COLUMN")
     lens["column"] = int(column.group(1))
+    for name, value in (("ROOM_TOUCH_COLUMN", TOUCH_COLUMN_LEFT), ("ROOM_TOUCH_PAGE_RIGHT", TOUCH_PAGE[2])):
+        found = re.search(r"%s\s*=\s*(\d+)" % name, text)
+        if found is None or int(found.group(1)) != value:
+            raise ValueError("GUIUtil.cpp's %s is not this script's %d" % (name, value))
     for key in ("LEFT", "TOP", "CELL", "GAP", "BAND", "BOX"):
         value = re.search(r"RULE_TOUCH_%s\s*=\s*(\d+)" % key, text)
         if value is None:
@@ -1045,6 +1055,12 @@ def touch_build(layout, menu, lens):
     touch_rules(layout, lens, spec["touch_rules"])
     if "chat" in spec:
         touch_chat(layout, spec["chat"])
+    sheet = layout.find(SEAT_SHEET)
+    if sheet is None:
+        sheet = plain_window(container, "%s.wnd:%s" % (menu, SEAT_SHEET), False, (0, 0, 0, 0), (0, 0, 0, 0))
+        container.children.append(sheet)
+    sheet.set_prop("STATUS", "ENABLED+HIDDEN+NOFOCUS")
+    sheet.place(0, 0, TOUCH_BOARD[0], TOUCH_BOARD[1])
     return layout
 
 
@@ -1065,7 +1081,7 @@ def touch_problems(menu, desktop_text, lens):
         problems.append("%sTouch.wnd is not what lobbyroom_layout.py writes; regenerate it" % menu)
     layout = wndlayout.parse(tracked)
     desktop = wndlayout.parse(desktop_text)
-    names = set(short(node) for node in desktop.root.walk() if short(node)) | {"TabSeats", "TabLobbySettings"}
+    names = set(short(node) for node in desktop.root.walk() if short(node)) | {"TabSeats", "TabLobbySettings", SEAT_SHEET}
     problems.extend("%sTouch.wnd has no %s" % (menu, name) for name in sorted(names) if layout.find(name) is None)
     if any(tuple(node.rect[4:]) != TOUCH_BOARD for node in layout.root.walk()):
         problems.append("%sTouch.wnd has windows not authored at 2400x1080" % menu)

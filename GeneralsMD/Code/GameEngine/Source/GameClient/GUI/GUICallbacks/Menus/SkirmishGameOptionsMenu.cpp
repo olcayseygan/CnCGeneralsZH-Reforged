@@ -2413,6 +2413,9 @@ WindowMsgHandledType SkirmishGameOptionsMenuInput( GameWindow *window, UnsignedI
 					// send a simulated selected event to the parent window of the
 					// back/exit button
 					//
+					// a touch room's open seat sheet closes first (the phone's Back is Escape)
+					if( LobbySeatSheetEscape( BitTest( state, KEY_STATE_UP ) ) )
+						return MSG_HANDLED;
 					// an open record closes first
 					if( BitTest( state, KEY_STATE_UP ) && recordPopover && !recordPopover->winIsHidden() )
 						showRecord( FALSE );

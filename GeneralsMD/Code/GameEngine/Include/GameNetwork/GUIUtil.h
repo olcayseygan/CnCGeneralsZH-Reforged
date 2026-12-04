@@ -399,6 +399,23 @@ GameFont *LobbyMenuFont( Int px1080, Bool bold = FALSE );
 /// UIStyle::menuHeader; with the lens on, the title from touchLeft on the touch board's top bar
 void LobbyMenuHeader( DisplayString *title, DisplayString *subtitle, Int touchLeft );
 
+// The touch room's seat sheet (the owner's 2026-12-04 decision): a seat's row shows its name, army and
+// colour; a tap on it opens a sheet over the whole safe area with the row's own boxes in it, so every
+// pick still goes through the room's handlers.  BACK, Escape or the phone's Back close it.
+/// the boxes a seat's sheet can hold, in the order it lays them out
+enum { LOBBY_SHEET_PLAYER, LOBBY_SHEET_PERSONA, LOBBY_SHEET_ARMY, LOBBY_SHEET_COLOUR, LOBBY_SHEET_TEAM,
+	LOBBY_SHEET_HANDICAP, LOBBY_SHEET_FIELDS };
+/// the room's mode, as far as a seat's boxes go: Apocalypse has no team, Art of Defense neither team nor
+/// handicap, Direct Strike no handicap
+enum { LOBBY_SEATS_CLASSIC, LOBBY_SEATS_APOCALYPSE, LOBBY_SEATS_AOD, LOBBY_SEATS_DIRECT_STRIKE };
+/// which boxes a seat's sheet holds, LOBBY_SHEET_* in order into fields; their count
+Int LobbySeatSheetFields( Bool seated, Bool persona, Int mode, Int fields[ LOBBY_SHEET_FIELDS ] );
+/// field index's label band and box in a sheet's body: two a line, band then box tall, gap between
+void LobbySeatSheetSpot( const IRegion2D &body, Int index, Int gap, Int band, Int box, IRegion2D *label, IRegion2D *field );
+/// Escape or the phone's Back while a seat sheet is open: closes it on the key's release; TRUE when a
+/// sheet was open, so the room's own Escape (leaving the room) is not run
+Bool LobbySeatSheetEscape( Bool released );
+
 // The mode a host's room is for, the Create Game and Host buttons' question.  Set by the lobby that
 // asked, read by the room it opens: LAN spends it at room init, online keeps it while hosting
 // (OnlinePeer's game.host and the options it holds back until the mode's map is staged).

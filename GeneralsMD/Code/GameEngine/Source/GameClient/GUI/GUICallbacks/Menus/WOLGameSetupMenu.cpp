@@ -3491,6 +3491,9 @@ WindowMsgHandledType WOLGameSetupMenuInput( GameWindow *window, UnsignedInt msg,
 	if ( ( msg == GWM_WHEEL_UP || msg == GWM_WHEEL_DOWN || msg == GWM_LEFT_DOWN || msg == GWM_LEFT_DRAG || msg == GWM_LEFT_UP )
 		&& LobbyRoomInput( msg, mData1 ) )
 		return MSG_HANDLED;
+	// a touch room's open seat sheet closes on Escape (the phone's Back) before anything else hears it
+	if ( msg == GWM_CHAR && mData1 == KEY_ESC && LobbySeatSheetEscape( BitTest( mData2, KEY_STATE_UP ) ) )
+		return MSG_HANDLED;
 	/*
 	switch( msg )
 	{

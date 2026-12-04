@@ -1449,8 +1449,43 @@ OptionsFlowResult optionsFlow( OptionsFlowItem *items, Int count, const OptionsF
 			lastFoot = max( lastFoot, at + item.drawnHeight );
 		}
 	}
+	// the phone's: a head never stands alone on the foot with its first row past it.  Only a page that
+	// scrolls drops anything, and out.end is then the body's foot, so lastFoot needs no second look.
+	if( m.headWithRow )
+		for( Int i = 0; i < count; ++i )
+		{
+			if( items[ i ].kind != OPTIONS_FLOW_HEAD || items[ i ].top < 0 )
+				continue;
+			for( Int j = i + 1; j < count && items[ j ].kind != OPTIONS_FLOW_HEAD; ++j )
+				if( items[ j ].shown )
+				{
+					if( items[ j ].top < 0 )
+						items[ i ].top = -1;
+					break;
+				}
+		}
 	out.end = scrolls ? m.bottom : lastFoot;
 	return out;
+}
+
+//-----------------------------------------------------------------------------
+Int optionsTouchX( Int boardX, Real scale, Int screenWidth, Int insetLeft, Int insetRight )
+{
+	// the board's 0 on the screen held to either inset
+	const Real fromLeft = (Real)insetLeft - OPTIONS_TOUCH_EDGE_LEFT * scale;
+	const Real fromRight = (Real)( screenWidth - insetRight ) - OPTIONS_TOUCH_EDGE_RIGHT * scale;
+	Real x;
+	if( boardX <= OPTIONS_TOUCH_STRETCH_LEFT )
+		x = fromLeft + boardX * scale;
+	else if( boardX >= OPTIONS_TOUCH_STRETCH_RIGHT )
+		x = fromRight + boardX * scale;
+	else
+	{
+		const Real a = fromLeft + OPTIONS_TOUCH_STRETCH_LEFT * scale;
+		const Real b = fromRight + OPTIONS_TOUCH_STRETCH_RIGHT * scale;
+		x = a + ( b - a ) * (Real)( boardX - OPTIONS_TOUCH_STRETCH_LEFT ) / (Real)( OPTIONS_TOUCH_STRETCH_RIGHT - OPTIONS_TOUCH_STRETCH_LEFT );
+	}
+	return (Int)floorf( x + 0.5f );
 }
 
 //-----------------------------------------------------------------------------

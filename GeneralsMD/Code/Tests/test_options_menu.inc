@@ -140,3 +140,69 @@ TEST( options_menu_faders_take_what_the_rows_leave )
 	CHECK_EQ( page.end, 954 );
 	CHECK_EQ( page.maxScroll, 0 );
 }
+
+TEST( options_menu_phone_head_goes_with_its_first_row )
+{
+	// the phone's System at 1080: Screen and Brightness, Frame rate and two rows, Network and its four,
+	// in a body of 152 to 838 (the cue's band under it), heads 64, rows 131, gaps 19
+	OptionsFlowMetrics m;
+	m.top = 152;
+	m.bottom = 838;
+	m.groupGap = 19;
+	m.faderMin = 330;
+	OptionsFlowItem items[ 11 ];
+	Int n = 0;
+	const Int groupRows[] = { 1, 2, 4 };
+	for( Int group = 0; group < 3; ++group )
+	{
+		optionsTestItem( items[ n ], OPTIONS_FLOW_HEAD, FALSE );
+		items[ n++ ].height = 64;
+		for( Int r = 0; r < groupRows[ group ]; ++r )
+		{
+			optionsTestItem( items[ n ], OPTIONS_FLOW_ROW, TRUE );
+			items[ n++ ].height = 131;
+		}
+	}
+	// the desktop's rule as it always was: Network's head stands on the foot alone, LAN IP past it
+	optionsFlow( items, n, m, 0 );
+	CHECK_EQ( items[ 5 ].top, 711 );
+	CHECK_EQ( items[ 6 ].top, -1 );
+	// the phone's: the head goes with it, the groups above stay where they were
+	m.headWithRow = TRUE;
+	OptionsFlowResult page = optionsFlow( items, n, m, 0 );
+	CHECK_EQ( items[ 5 ].top, -1 );
+	CHECK_EQ( items[ 6 ].top, -1 );
+	CHECK_EQ( items[ 2 ].top, 366 );
+	CHECK_EQ( items[ 4 ].top, 561 );
+	CHECK_EQ( page.end, 838 );
+	// scrolled a row down, Network and LAN IP stand together
+	optionsFlow( items, n, m, 131 );
+	CHECK( items[ 5 ].top >= 0 );
+	CHECK_EQ( items[ 6 ].top, items[ 5 ].top + 64 );
+}
+
+TEST( options_menu_phone_stretches_across_a_wide_screen )
+{
+	// a 1920 wide screen with 36 dp insets is the board itself
+	const Int edges[] = { 0, 84, 112, 400, 412, 424, 768, 1160, 1184, 1339, 1808, 1836, 1919 };
+	for( Int i = 0; i < (Int)( sizeof( edges ) / sizeof( edges[ 0 ] ) ); ++i )
+		CHECK_EQ( optionsTouchX( edges[ i ], 1.0f, 1920, 84, 84 ), edges[ i ] );
+	// 2400x1080, the same insets: the rail keeps to the left, the pane's right to the right inset's air,
+	// the rows and the pane between take the 480 more
+	CHECK_EQ( optionsTouchX( 84, 1.0f, 2400, 84, 84 ), 84 );
+	CHECK_EQ( optionsTouchX( 112, 1.0f, 2400, 84, 84 ), 112 );
+	CHECK_EQ( optionsTouchX( 412, 1.0f, 2400, 84, 84 ), 412 );
+	CHECK_EQ( optionsTouchX( 1808, 1.0f, 2400, 84, 84 ), 2288 );
+	CHECK_EQ( optionsTouchX( 1836, 1.0f, 2400, 84, 84 ), 2316 );
+	CHECK_EQ( optionsTouchX( 1160, 1.0f, 2400, 84, 84 ), 1417 );	// 412 + 748 * 1876 / 1396
+	// never backwards, and a 3120x1440 phone with 113 px insets fills its safe area
+	Int last = optionsTouchX( 0, 1.0f, 2400, 84, 84 );
+	for( Int x = 1; x <= 1919; ++x )
+	{
+		const Int at = optionsTouchX( x, 1.0f, 2400, 84, 84 );
+		CHECK( at >= last );
+		last = at;
+	}
+	CHECK_EQ( optionsTouchX( 84, 1440.0f / 1080.0f, 3120, 113, 113 ), 113 );
+	CHECK_EQ( optionsTouchX( 1836, 1440.0f / 1080.0f, 3120, 113, 113 ), 3120 - 113 );
+}

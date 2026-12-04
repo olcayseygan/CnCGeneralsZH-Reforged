@@ -2748,7 +2748,7 @@ namespace
 	const Int LOOK_ROWS_LEFT = 372;
 	Int LOOK_ROWS_RIGHT = 1124;
 	const Int LOOK_LABEL_INSET = 16;			///< the label's left inside a row
-	const Int LOOK_CONTROL_INSET = 452;		///< the control column's left inside a row (824)
+	Int LOOK_CONTROL_INSET = 452;					///< the control column's left inside a row (824; the phone's 768)
 	Int LOOK_PANE_LEFT = 1156;
 	Int LOOK_PANE_RIGHT = 1860;
 	Int LOOK_PANE_INNER_LEFT = 1178;
@@ -2760,12 +2760,17 @@ namespace
 	// The phone's screen (docs/plans/ANDROID-TOUCH-MENUS.md): the BACK key at the top left beside the
 	// title, the rail of tabs 43 dp tall, rows 56 dp, Look and Quality in the foot between Defaults and
 	// Accept, every window inside a 1920 wide screen's 36 dp side insets.  Its own rects at 1080, the
-	// script's TOUCH; the panel itself spans the screen between the insets (lookTouchPanel).
+	// script's TOUCH; the panel itself spans the screen between the insets (lookTouchPanel).  A wider
+	// screen stretches the board's x between the rail and the pane's right (optionsTouchX, lookX), and
+	// Accept keeps its 200 dp at the right with Quality's track running up to it.
 	const Int TOUCH_PANEL_TOP = 8, TOUCH_PANEL_BOTTOM = 1072;
 	const Int TOUCH_TITLE_LEFT = 400, TOUCH_TITLE_MIDDLE = 72, TOUCH_HEADER_RULE = 140;
 	const Int TOUCH_LOOK_LEFT = 424, TOUCH_LOOK_RIGHT = 840;
 	const Int TOUCH_QUALITY_LEFT = 872, TOUCH_QUALITY_RIGHT = 1307;
-	const Int TOUCH_FOOT_CAPTION = 921;		///< Look's and Quality's captions over their controls
+	const Int TOUCH_ACCEPT_LEFT = 1339, TOUCH_RIGHT = 1808;
+	/// Look's and Quality's captions over their controls: halfway from the foot's rule (886) to Look's
+	/// boxes (944), so the RESTART badge's box touches neither
+	const Int TOUCH_FOOT_CAPTION = 915;
 	const Int TOUCH_KEYS_TOP = 906, TOUCH_KEYS_BOTTOM = 1056;
 	const Int TOUCH_CUE = 44;							///< the band under a long page's rows: how many more, and which way
 
@@ -2910,17 +2915,47 @@ static void lookUseTouchGeometry( void )
 	LOOK_ROWS_RIGHT = touch ? 1160 : 1124;
 	LOOK_PANE_LEFT = touch ? 1184 : 1156;
 	LOOK_PANE_RIGHT = touch ? 1808 : 1860;
+	LOOK_CONTROL_INSET = touch ? 768 - 424 : 452;
 	LOOK_PANE_INNER_LEFT = LOOK_PANE_LEFT + 22;
 	LOOK_PANE_INNER_RIGHT = LOOK_PANE_RIGHT - 22;
-	LOOK_FOOT_RULE = touch ? 894 : 966;
+	LOOK_FOOT_RULE = touch ? 886 : 966;
 	LOOK_KEYS_MIDDLE = touch ? ( TOUCH_KEYS_TOP + TOUCH_KEYS_BOTTOM ) / 2 : 1006;
 	LOOK_WHEEL_STEP = touch ? 131 : 3 * 34;
 }
 
-static IRegion2D lookRect( Int l, Int t, Int r, Int b ) { return UIStyle::boardRect( l, t, r, b ); }
-static Int lookX( Int x ) { return UIStyle::boardRect( x, 0, x, 0 ).lo.x; }
+/// a board x on the screen: the board's own on the desktop, the phone's stretched across a wide screen
+static Int lookX( Int x )
+{
+	if( TouchUI_enabled() )
+	{
+		const Int w = TheDisplay->getWidth();
+		return optionsTouchX( x, UIStyle::boardFit( w, TheDisplay->getHeight() ).scale, w, TouchUI_insetLeft(), TouchUI_insetRight() );
+	}
+	return UIStyle::boardRect( x, 0, x, 0 ).lo.x;
+}
+static IRegion2D lookRect( Int l, Int t, Int r, Int b )
+{
+	IRegion2D box = UIStyle::boardRect( l, t, r, b );
+	if( TouchUI_enabled() )
+	{
+		box.lo.x = lookX( l );
+		box.hi.x = lookX( r );
+	}
+	return box;
+}
 static Int lookY( Int y ) { return UIStyle::boardRect( 0, y, 0, y ).lo.y; }
 static Int lookPx( Real length ) { return UIStyle::pxOn( length, TheDisplay->getWidth(), TheDisplay->getHeight() ); }
+/// the screen width between two board x: the desktop's a length at its scale, as it always was
+static Int lookSpan( Int l, Int r ) { return TouchUI_enabled() ? lookX( r ) - lookX( l ) : lookPx( (Real)( r - l ) ); }
+/// a screen length back on the board, the scale undone
+static Int lookBoardLength( Int screen )
+{
+	const Real scale = UIStyle::boardFit( TheDisplay->getWidth(), TheDisplay->getHeight() ).scale;
+	return REAL_TO_INT_FLOOR( (Real)screen / ( scale > 0.0f ? scale : 1.0f ) + 0.5f );
+}
+/// the phone's Accept, 200 dp at the right whatever the stretch, and the quality track's right 32 short of it
+static Int lookTouchAcceptLeft( void ) { return lookX( TOUCH_RIGHT ) - lookPx( (Real)( TOUCH_RIGHT - TOUCH_ACCEPT_LEFT ) ); }
+static Int lookTouchQualityRight( void ) { return lookTouchAcceptLeft() - lookPx( (Real)( TOUCH_ACCEPT_LEFT - TOUCH_QUALITY_RIGHT ) ); }
 /// a check box, a thumb or a mark grows this much on a phone, where a finger has to see it
 static Real lookMarkScale( void ) { return TouchUI_enabled() ? 2.2f : 1.0f; }
 
@@ -3260,10 +3295,9 @@ static void lookBuildPages( void )
 	s_lookBuilt = TRUE;
 }
 
-/// a window to a board rectangle, its parent's offset taken off
-static void lookPlace( GameWindow *window, Int l, Int t, Int r, Int b )
+/// a window to a screen rectangle, its parent's offset taken off
+static void lookPlaceOnScreen( GameWindow *window, const IRegion2D &box )
 {
-	const IRegion2D box = lookRect( l, t, r, b );
 	Int parentX = 0, parentY = 0;
 	if( GameWindow *parent = window->winGetParent() )
 		parent->winGetScreenPosition( &parentX, &parentY );
@@ -3272,6 +3306,77 @@ static void lookPlace( GameWindow *window, Int l, Int t, Int r, Int b )
 	window->winGetSize( &w, &h );
 	if( w != box.hi.x - box.lo.x || h != box.hi.y - box.lo.y )
 		window->winSetSize( box.hi.x - box.lo.x, box.hi.y - box.lo.y );
+}
+
+/// a window to a board rectangle
+static void lookPlace( GameWindow *window, Int l, Int t, Int r, Int b )
+{
+	lookPlaceOnScreen( window, lookRect( l, t, r, b ) );
+}
+
+/// a window and every window under it but a gadget's own parts, each with its rect on the board as the
+/// loader put it, parents first
+struct LookAuthored
+{
+	GameWindow *window;
+	Int left, top, right, bottom;
+};
+
+static void lookCollectAuthored( GameWindow *parent, std::vector< LookAuthored > &out )
+{
+	for( GameWindow *child = parent->winGetChild(); child; child = child->winGetNext() )
+	{
+		const IRegion2D r = lookWindowRect( child );
+		LookAuthored a;
+		a.window = child;
+		a.left = lookBoardOf( r.lo.x, FALSE );
+		a.top = lookBoardOf( r.lo.y, TRUE );
+		a.right = lookBoardOf( r.hi.x, FALSE );
+		a.bottom = lookBoardOf( r.hi.y, TRUE );
+		out.push_back( a );
+		// a combo's field, arrow and list and a slider's thumb follow their gadget's resize (GGM_RESIZED)
+		if( !BitTest( child->winGetStyle(), GWS_GADGET_WINDOW ) )
+			lookCollectAuthored( child, out );
+	}
+}
+
+/** The phone's screen across a screen wider than its board: every window under the layout's root again
+	* at its authored rect through lookX, so the rows and the pane take the width and nothing leaves an
+	* empty strip inside the panel.  The loader put them on the plain board, which lookBuildPages has read;
+	* the rows' later moves (lookLayoutPage) go through lookX as well.  Accept keeps its 200 dp at the right
+	* and the quality track runs up to 32 short of it.  At 1920 with 36 dp insets nothing moves. */
+static void lookStretchForTouch( void )
+{
+	if( !TouchUI_enabled() )
+		return;
+	GameWindow *root = lookFind( "OptionsMenuParent" );
+	while( root && root->winGetParent() )
+		root = root->winGetParent();
+	if( root == NULL )
+		return;
+	std::vector< LookAuthored > all;
+	lookCollectAuthored( root, all );
+	// the root takes the whole screen, so a finger on BACK or Defaults left of the plain board still lands in it
+	IRegion2D screen;
+	screen.lo.x = screen.lo.y = 0;
+	screen.hi.x = TheDisplay->getWidth();
+	screen.hi.y = TheDisplay->getHeight();
+	lookPlaceOnScreen( root, screen );
+	for( Int i = 0; i < (Int)all.size(); ++i )
+		lookPlace( all[ i ].window, all[ i ].left, all[ i ].top, all[ i ].right, all[ i ].bottom );
+	if( GameWindow *accept = lookFind( "ButtonAccept" ) )
+	{
+		IRegion2D box = lookWindowRect( accept );
+		box.lo.x = lookTouchAcceptLeft();
+		box.hi.x = lookX( TOUCH_RIGHT );
+		lookPlaceOnScreen( accept, box );
+	}
+	if( s_lookQuality )
+	{
+		IRegion2D box = lookWindowRect( s_lookQuality );
+		box.hi.x = lookTouchQualityRight();
+		lookPlaceOnScreen( s_lookQuality, box );
+	}
 }
 
 static void lookLayoutPage( Int page )
@@ -3298,6 +3403,8 @@ static void lookLayoutPage( Int page )
 	m.bottom = LOOK_BODY_BOTTOM;
 	m.groupGap = 4;
 	m.faderMin = 330;
+	// the phone's NETWORK never stands on the foot with LAN IP under the cue
+	m.headWithRow = TouchUI_enabled();
 	p.flow = optionsFlow( flow.empty() ? NULL : &flow[ 0 ], (Int)flow.size(), m, p.scroll );
 	// a phone's long page keeps a band at the body's foot for its cue (lookPageDraw), clear of every row
 	if( TouchUI_enabled() && p.flow.maxScroll > 0 )
@@ -3601,16 +3708,21 @@ static void lookCheckDraw( GameWindow *window, WinInstanceData *instData )
 	}
 }
 
-/** A slider's thumb on cx: 10 by 22 with a cyan edge; on the phone finger-sized, 20 dp by 40 (never
-	* taller than its slider, height), edged twice.  The window system already takes a finger 48 dp round
-	* the thumb's middle (GameWindow::winPointInChild). */
+/// the phone's thumb on a slider: 24 dp wide and as tall as its 48 dp slider, which a finger takes whole
+static const Real LOOK_TOUCH_THUMB_W_DP = 24.0f, LOOK_TOUCH_THUMB_H_DP = 48.0f;
+/// the phone's cap on a fader: 48 dp across, 24 tall; the whole fader takes the finger (lookFaderInput)
+static const Real LOOK_TOUCH_CAP_W_DP = 48.0f, LOOK_TOUCH_CAP_H_DP = 24.0f;
+
+/** A slider's thumb on cx: 10 by 22 with a cyan edge; on the phone finger-sized, 24 dp by 48 (never
+	* taller than its slider, height), edged twice.  The slider window under it is 48 dp tall and takes the
+	* finger anywhere along it. */
 static void lookThumb( Int cx, Int middle, Int height, Bool enabled )
 {
 	IRegion2D mark;
 	const Color edge = enabled ? UIStyle::EDGE_LIT : UIStyle::FRAME;
 	if( TouchUI_enabled() )
 	{
-		const Int w = TouchUI_dp( 20.0f ), h = min( height, TouchUI_dp( 40.0f ) );
+		const Int w = TouchUI_dp( LOOK_TOUCH_THUMB_W_DP ), h = min( height, TouchUI_dp( LOOK_TOUCH_THUMB_H_DP ) );
 		mark.lo.x = cx - w / 2;
 		mark.hi.x = mark.lo.x + w;
 		mark.lo.y = middle - h / 2;
@@ -3642,7 +3754,7 @@ static void lookTouchTrack( GameWindow *slider, const IRegion2D &r, Int *x0, Int
 {
 	if( !TouchUI_enabled() )
 		return;
-	const Int half = TouchUI_dp( 10.0f );
+	const Int half = TouchUI_dp( LOOK_TOUCH_THUMB_W_DP ) / 2;
 	*x0 = r.lo.x + half;
 	*x1 = max( *x0 + 1, r.hi.x - half );
 	Int lo = 0, hi = 100;
@@ -3723,7 +3835,8 @@ static void lookRowDraw( GameWindow *window, WinInstanceData *instData )
 		lookDraw( UIStyle::fitText( result, body, r.hi.x - key.hi.x - lookPx( 32.0f ) ), body, key.hi.x + lookPx( 16.0f ), middle, UIStyle::MUTED );
 		return;
 	}
-	const Int controlX = r.lo.x + lookPx( (Real)LOOK_CONTROL_INSET );
+	// the phone's control column stretches with the row across a wide screen, where its controls stand
+	const Int controlX = TouchUI_enabled() ? lookX( item->left + LOOK_CONTROL_INSET ) : r.lo.x + lookPx( (Real)LOOK_CONTROL_INSET );
 	const Int labelRoom = controlX - labelX - lookPx( 12.0f );
 	const UnicodeString label = UIStyle::fitText( window->winGetText(), body, labelRoom );
 	const Int w = lookDraw( label, body, labelX, middle, enabled ? UIStyle::INK : UIStyle::MUTED );
@@ -3789,20 +3902,20 @@ static void lookFaderSpan( const IRegion2D &r, Int *valueMiddle, Int *top, Int *
 	GameFont *figure = UIStyle::menuFont( UIStyle::MENU_TEXT_ROW_FIGURE, TRUE );
 	GameFont *caps = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
 	const Int figureH = figure ? figure->height : 0, capsH = caps ? caps->height : 0;
-	const Int capH = TouchUI_dp( 16.0f ), air = lookPx( 8.0f );
+	const Int capH = TouchUI_dp( LOOK_TOUCH_CAP_H_DP ), air = lookPx( 8.0f );
 	*valueMiddle = r.lo.y + air + figureH / 2;
 	*top = r.lo.y + 2 * air + figureH + capH / 2;
 	*labelMiddle = r.hi.y - lookPx( 34.0f );
 	*bottom = max( *top + 1, *labelMiddle - capsH / 2 - air - capH / 2 );
 }
 
-/// a fader's cap on x, y: 22 by 10; on the phone 40 dp by 16 (never wider than its fader), edged twice
+/// a fader's cap on x, y: 22 by 10; on the phone 48 dp by 24 (never wider than its fader), edged twice
 static void lookFaderCap( Int x, Int y, Int faderWidth )
 {
 	IRegion2D mark;
 	const Bool touch = TouchUI_enabled();
-	const Int w = touch ? min( faderWidth - lookPx( 24.0f ), TouchUI_dp( 40.0f ) ) : 2 * lookPx( 11.0f );
-	const Int h = touch ? TouchUI_dp( 16.0f ) : 2 * lookPx( 5.0f );
+	const Int w = touch ? min( faderWidth - lookPx( 24.0f ), TouchUI_dp( LOOK_TOUCH_CAP_W_DP ) ) : 2 * lookPx( 11.0f );
+	const Int h = touch ? TouchUI_dp( LOOK_TOUCH_CAP_H_DP ) : 2 * lookPx( 5.0f );
 	mark.lo.x = x - w / 2;
 	mark.hi.x = mark.lo.x + w;
 	mark.lo.y = y - h / 2;
@@ -4071,9 +4184,13 @@ static WindowMsgHandledType lookPageInput( GameWindow *window, UnsignedInt msg, 
 	}
 	if( msg == GWM_LEFT_DOWN )
 	{
-		const Int x = lookBoardOf( (Int)( mData1 & 0xFFFF ), FALSE );
+		const Int screenX = (Int)( mData1 & 0xFFFF );
+		const Int x = lookBoardOf( screenX, FALSE );
 		const Int y = lookBoardOf( (Int)( ( mData1 >> 16 ) & 0xFFFF ), TRUE );
-		if( x < LOOK_ROWS_RIGHT - 14 || x > LOOK_ROWS_RIGHT + 4 )
+		// the phone's x is stretched (lookX), so its track is found on the screen
+		const Bool onTrack = TouchUI_enabled() ? screenX >= lookX( LOOK_ROWS_RIGHT - 14 ) && screenX <= lookX( LOOK_ROWS_RIGHT + 4 )
+			: !( x < LOOK_ROWS_RIGHT - 14 || x > LOOK_ROWS_RIGHT + 4 );
+		if( !onTrack )
 			return MSG_IGNORED;
 		const Int height = max( 1, LOOK_BODY_BOTTOM - LOOK_BODY_TOP );
 		p.scroll = p.flow.maxScroll * ( y - LOOK_BODY_TOP ) / height;
@@ -4513,10 +4630,15 @@ static Int lookPanePictures( const AsciiString &stem, const LookItem *item, Int 
 	// a before and after, both stills of the same moment: one frame the pane's width, the first value
 	// left of a line that sweeps slowly across and the second right of it, so every spot shows both;
 	// the first value's words under the left edge, the second's under the right, the one in use green
+	// the phone's pane stretches across a wide screen (lookX), so its frames are 16:9 of the width on screen
+	const Bool touch = TouchUI_enabled();
+	const Int innerPx = lookSpan( LOOK_PANE_INNER_LEFT, LOOK_PANE_INNER_RIGHT );
 	if( shots.size() == 2 && shots[ 0 ].image && shots[ 1 ].image )
 	{
-		const Int height = ( LOOK_PANE_INNER_RIGHT - LOOK_PANE_INNER_LEFT ) * 9 / 16;
-		const IRegion2D box = lookRect( LOOK_PANE_INNER_LEFT, y, LOOK_PANE_INNER_RIGHT, y + height );
+		const Int height = touch ? lookBoardLength( innerPx * 9 / 16 ) : ( LOOK_PANE_INNER_RIGHT - LOOK_PANE_INNER_LEFT ) * 9 / 16;
+		IRegion2D box = lookRect( LOOK_PANE_INNER_LEFT, y, LOOK_PANE_INNER_RIGHT, y + height );
+		if( touch )
+			box.hi.y = box.lo.y + innerPx * 9 / 16;
 		const Real seconds = (Real)std::chrono::duration< double >( std::chrono::steady_clock::now().time_since_epoch() ).count();
 		const Real at = 0.5f + 0.42f * sinf( seconds * 6.2831853f / LOOK_SWEEP_SECONDS );
 		const Int split = box.lo.x + REAL_TO_INT_FLOOR( at * ( box.hi.x - box.lo.x ) );
@@ -4528,7 +4650,7 @@ static Int lookPanePictures( const AsciiString &stem, const LookItem *item, Int 
 		TheDisplay->enableClipping( FALSE );
 		UIStyle::litLine( split, box.lo.y, 1, box.hi.y - box.lo.y, UIStyle::EDGE_LIT );
 		lookOutline( box, UIStyle::FRAME );
-		const Int half = lookPx( (Real)( LOOK_PANE_INNER_RIGHT - LOOK_PANE_INNER_LEFT ) * 0.5f - 8.0f );
+		const Int half = touch ? innerPx / 2 - lookPx( 8.0f ) : lookPx( (Real)( LOOK_PANE_INNER_RIGHT - LOOK_PANE_INNER_LEFT ) * 0.5f - 8.0f );
 		const Int middle = lookY( y + height + 16 );
 		for( Int i = 0; i < 2; ++i )
 			lookDraw( UIStyle::fitText( shots[ i ].words, hint, half ), hint, i ? box.hi.x : box.lo.x, middle,
@@ -4539,12 +4661,14 @@ static Int lookPanePictures( const AsciiString &stem, const LookItem *item, Int 
 	// two a row, 16:9, the words under each; on the phone they fill the pane's width, one alone the
 	// whole of it, the words under it at their own height
 	Int shotW = LOOK_SHOT_W, shotH = LOOK_SHOT_H, shotPitch = LOOK_SHOT_PITCH, wordsBelow = 16;
-	if( TouchUI_enabled() )
+	Int shotWPx = 0, gapPx = 0;		///< the phone's, on screen
+	if( touch )
 	{
-		const Int inner = LOOK_PANE_INNER_RIGHT - LOOK_PANE_INNER_LEFT;
-		shotW = shots.size() == 1 ? inner : ( inner - LOOK_SHOT_GAP ) / 2;
-		shotH = shotW * 9 / 16;
-		const Int hintH = hint ? lookBoardOf( lookX( 0 ) + hint->height, FALSE ) : 26;
+		gapPx = lookPx( (Real)LOOK_SHOT_GAP );
+		shotWPx = shots.size() == 1 ? innerPx : ( innerPx - gapPx ) / 2;
+		shotW = lookBoardLength( shotWPx );
+		shotH = lookBoardLength( shotWPx * 9 / 16 );
+		const Int hintH = hint ? lookBoardLength( hint->height ) : 26;
 		wordsBelow = hintH / 2 + 6;
 		shotPitch = shotH + hintH + 18;
 	}
@@ -4552,7 +4676,13 @@ static Int lookPanePictures( const AsciiString &stem, const LookItem *item, Int 
 	{
 		const Int left = LOOK_PANE_INNER_LEFT + ( i % 2 ) * ( shotW + LOOK_SHOT_GAP );
 		const Int top = y + ( i / 2 ) * shotPitch;
-		const IRegion2D box = lookRect( left, top, left + shotW, top + shotH );
+		IRegion2D box = lookRect( left, top, left + shotW, top + shotH );
+		if( touch )
+		{
+			box.lo.x = lookX( LOOK_PANE_INNER_LEFT ) + ( i % 2 ) * ( shotWPx + gapPx );
+			box.hi.x = box.lo.x + shotWPx;
+			box.hi.y = box.lo.y + shotWPx * 9 / 16;
+		}
 		if( shots[ i ].image )
 			TheDisplay->drawImage( shots[ i ].image, box.lo.x, box.lo.y, box.hi.x, box.hi.y );
 		else
@@ -4562,7 +4692,7 @@ static Int lookPanePictures( const AsciiString &stem, const LookItem *item, Int 
 			UIStyle::litEdge( box, UIStyle::ACTIVE );
 		else
 			lookOutline( box, UIStyle::FRAME );
-		lookDraw( UIStyle::fitText( shots[ i ].words, hint, lookPx( (Real)shotW ) ), hint, lookX( left ), lookY( top + shotH + wordsBelow ),
+		lookDraw( UIStyle::fitText( shots[ i ].words, hint, touch ? shotWPx : lookPx( (Real)shotW ) ), hint, touch ? box.lo.x : lookX( left ), lookY( top + shotH + wordsBelow ),
 			inUse ? UIStyle::ACTIVE : UIStyle::INK );
 	}
 	return y + ( ( (Int)shots.size() + 1 ) / 2 ) * shotPitch + 8;
@@ -4611,11 +4741,11 @@ static void lookPaneDraw( GameWindow *window, WinInstanceData *instData )
 	GameFont *title = UIStyle::menuFont( UIStyle::MENU_TEXT_ROW_FIGURE, TRUE );
 	GameFont *body = UIStyle::menuFont( UIStyle::MENU_TEXT_BODY );
 	const Bool touch = TouchUI_enabled();
-	const Int innerW = lookPx( (Real)( LOOK_PANE_INNER_RIGHT - LOOK_PANE_INNER_LEFT ) );
+	const Int innerW = lookSpan( LOOK_PANE_INNER_LEFT, LOOK_PANE_INNER_RIGHT );
 	// the line pitch on the board: 26 at the desktop's type, and the phone's bigger type its own height and
 	// a little air, so two lines never touch
-	const Int pitch = touch ? max( 26, lookBoardOf( lookX( 0 ) + ( body ? body->height : 0 ), FALSE ) + 6 ) : 26;
-	const Int titleStep = touch ? max( 44, lookBoardOf( lookX( 0 ) + ( title ? title->height : 0 ), FALSE ) + 12 ) : 44;
+	const Int pitch = touch ? max( 26, lookBoardLength( body ? body->height : 0 ) + 6 ) : 26;
+	const Int titleStep = touch ? max( 44, lookBoardLength( title ? title->height : 0 ) + 12 ) : 44;
 	Int y = LOOK_BODY_TOP + 22;
 	const Int tw = lookDraw( UIStyle::fitText( label, title, innerW ), title, lookX( LOOK_PANE_INNER_LEFT ), lookY( y + titleStep / 2 - 8 ), UIStyle::INK );
 	lookBadges( flags, lookX( LOOK_PANE_INNER_LEFT ) + tw + lookPx( 12.0f ), lookY( y + titleStep / 2 - 8 ) );
@@ -4810,8 +4940,11 @@ static void lookFrameDraw( GameWindow *window, WinInstanceData *instData )
 	}
 	const IRegion2D look = touch ? lookRect( TOUCH_LOOK_LEFT, TOUCH_KEYS_TOP, TOUCH_LOOK_RIGHT, TOUCH_KEYS_BOTTOM )
 		: lookRect( LOOK_RAIL_LEFT, 774, LOOK_RAIL_RIGHT, 840 );
-	const IRegion2D quality = touch ? lookRect( TOUCH_QUALITY_LEFT, TOUCH_KEYS_TOP, TOUCH_QUALITY_RIGHT, TOUCH_KEYS_BOTTOM )
+	IRegion2D quality = touch ? lookRect( TOUCH_QUALITY_LEFT, TOUCH_KEYS_TOP, TOUCH_QUALITY_RIGHT, TOUCH_KEYS_BOTTOM )
 		: lookRect( LOOK_RAIL_LEFT, 858, LOOK_RAIL_RIGHT, 926 );
+	// the phone's track runs up to Accept, which keeps its width at the right (lookStretchForTouch)
+	if( touch )
+		quality.hi.x = lookTouchQualityRight();
 	const Bool inLook = mouse.x >= look.lo.x && mouse.x < look.hi.x && mouse.y >= look.lo.y && mouse.y < look.hi.y;
 	const Bool inQuality = mouse.x >= quality.lo.x && mouse.x < quality.hi.x && mouse.y >= quality.lo.y && mouse.y < quality.hi.y;
 	if( inLook || inQuality )
@@ -4847,10 +4980,10 @@ static void lookFrameDraw( GameWindow *window, WinInstanceData *instData )
 	if( touch )
 	{
 		// the preset right of the word with air between, shortened by the language's rule before they touch
-		const Int room = lookX( TOUCH_QUALITY_RIGHT ) - lookX( TOUCH_QUALITY_LEFT ) - qualityWord - lookPx( 16.0f );
+		const Int room = quality.hi.x - quality.lo.x - qualityWord - lookPx( 16.0f );
 		preset = UIStyle::abbreviate( UIStyle::capitals( preset ), UnicodeString::TheEmptyString, room, TheGlobalData->m_textLanguage, lookCapsMeasure, NULL );
 	}
-	lookCaps( preset, lookX( touch ? TOUCH_QUALITY_RIGHT : LOOK_RAIL_RIGHT ), qualityCaption, UIStyle::INK, 2 );
+	lookCaps( preset, touch ? quality.hi.x : lookX( LOOK_RAIL_RIGHT ), qualityCaption, UIStyle::INK, 2 );
 	if( s_lookQuality && !touch )
 	{
 		const IRegion2D r = lookWindowRect( s_lookQuality );
@@ -4980,6 +5113,8 @@ static void lookStyle( void )
 		comboBoxMonitor->winHide( TRUE );
 
 	lookBuildPages();
+	// after the pages read their rows where the loader put them
+	lookStretchForTouch();
 	GameFont *body = UIStyle::menuFont( UIStyle::MENU_TEXT_BODY );
 	for( Int page = 0; page < OPTIONS_PAGE_COUNT; ++page )
 		for( Int i = 0; i < (Int)s_lookPage[ page ].items.size(); ++i )

@@ -92,6 +92,8 @@ DESKTOP = Geometry(
     BUTTON_ROW_HEIGHT=BUTTON_ROW_HEIGHT, FADER_MIN=FADER_MIN, PANE=PANE,
     # a combo or an entry, a slider and the test's key inside their row; the test key's width
     CONTROL_INSET=2, SLIDER_INSET=5, BUTTON_INSET=4, BUTTON_WIDTH=160,
+    # the air the last fader leaves before the column's right edge, where a long page's track runs
+    FADER_END_AIR=0,
     DEFAULTS=(DEFAULTS_KEY[0], KEYS_TOP, DEFAULTS_KEY[1], KEYS_BOTTOM),
     BACK=(BACK_KEY[0], KEYS_TOP, BACK_KEY[1], KEYS_BOTTOM),
     ACCEPT=(ACCEPT_KEY[0], KEYS_TOP, ACCEPT_KEY[1], KEYS_BOTTOM),
@@ -115,17 +117,23 @@ TOUCH_GAP = 19                      # 8 dp
 TOUCH_TAB, TOUCH_TAB_PITCH = 100, 104
 TOUCH_KEYS_TOP, TOUCH_KEYS_BOTTOM = 906, 1056   # 64 dp
 TOUCH_LEFT, TOUCH_RIGHT = 112, 1808             # the 84 px inset and 28 of air, both sides
+#
+# The control column starts at 768, not the desktop's proportion: a combo 382 wide keeps 269 for its words
+# beside the 113 square of its arrow, so an IP address or Stereo Speakers stands whole, and a slider runs
+# 256 to the readout.  Look's boxes and the quality track are 48 dp, 944 to 1056, so Look's caption and its
+# RESTART badge stand clear between the foot's rule (886, OptionsMenu.cpp) and them.  On a screen wider
+# than the board OptionsMenu.cpp stretches everything between the rail and the pane's right (optionsTouchX).
 TOUCH = Geometry(
     PANEL=(84, 8, 1836, 1072), TITLE=(400, 16, 1000, 128), VERSION=(1300, 16, TOUCH_RIGHT, 128), RULE=(86, 140, 1834, 142),
     BODY_TOP=152, BODY_BOTTOM=882,
     RAIL_LEFT=TOUCH_LEFT, RAIL_RIGHT=400, TAB_HEIGHT=TOUCH_TAB, TAB_PITCH=TOUCH_TAB_PITCH,
-    LOOK_TOP=940, LOOK_BOTTOM=1056, LOOK_BOXES=((424, 624), (640, 840)), QUALITY_SLIDER=(872, 940, 1307, 1056),
+    LOOK_TOP=944, LOOK_BOTTOM=1056, LOOK_BOXES=((424, 624), (640, 840)), QUALITY_SLIDER=(872, 944, 1307, 1056),
     # the readout 110 wide, so 1500 and 100% stand whole in the body type
-    ROWS_LEFT=424, ROWS_RIGHT=1160, LABEL_LEFT=440, LABEL_RIGHT=868,
-    CONTROL_LEFT=876, CONTROL_RIGHT=1150, SLIDER_LEFT=880, SLIDER_RIGHT=1028,
+    ROWS_LEFT=424, ROWS_RIGHT=1160, LABEL_LEFT=440, LABEL_RIGHT=760,
+    CONTROL_LEFT=768, CONTROL_RIGHT=1150, SLIDER_LEFT=772, SLIDER_RIGHT=1028,
     READOUT_LEFT=1040, ROW_HEIGHT=TOUCH_ROW, HEAD_HEIGHT=64, GROUP_GAP=TOUCH_GAP,
     BUTTON_ROW_HEIGHT=TOUCH_ROW, FADER_MIN=FADER_MIN, PANE=(1184, 152, TOUCH_RIGHT, 882),
-    CONTROL_INSET=9, SLIDER_INSET=9, BUTTON_INSET=9, BUTTON_WIDTH=240,
+    CONTROL_INSET=9, SLIDER_INSET=9, BUTTON_INSET=9, BUTTON_WIDTH=240, FADER_END_AIR=24,
     DEFAULTS=(TOUCH_LEFT, TOUCH_KEYS_TOP, 400, TOUCH_KEYS_BOTTOM),
     BACK=(TOUCH_LEFT, 16, 376, 128),
     ACCEPT=(1339, TOUCH_KEYS_TOP, TOUCH_RIGHT, TOUCH_KEYS_BOTTOM),
@@ -662,7 +670,7 @@ def build(layout, g=DESKTOP):
             y += g.HEAD_HEIGHT
             faders = [row for row in rows if row[1] == "fader"]
             if faders:
-                width = (g.ROWS_RIGHT - g.ROWS_LEFT) // len(faders)
+                width = (g.ROWS_RIGHT - g.FADER_END_AIR - g.ROWS_LEFT) // len(faders)
                 for at, row in enumerate(faders):
                     stem, _kind, label, control, readout = row
                     fader = container(page_template, "Fader%s" % stem)

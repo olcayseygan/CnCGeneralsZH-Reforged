@@ -320,6 +320,8 @@ struct OptionsFlowMetrics
 	Int top, bottom;					///< the body
 	Int groupGap;
 	Int faderMin;
+	Bool headWithRow;					///< the phone's: a head whose first row is past the foot goes with it
+	OptionsFlowMetrics() : top( 0 ), bottom( 0 ), groupGap( 0 ), faderMin( 0 ), headWithRow( FALSE ) {}
 };
 
 struct OptionsFlowResult
@@ -330,6 +332,23 @@ struct OptionsFlowResult
 };
 
 extern OptionsFlowResult optionsFlow( OptionsFlowItem *items, Int count, const OptionsFlowMetrics &m, Int scroll );
+
+//-----------------------------------------------------------------------------
+// The phone's options screen (OptionsMenuClassicTouch.wnd, authored on the 1920 board) across a screen
+// wider than that board: what stands left of the stretch keeps to the screen's left inset, what stands
+// right of it to the right one, as on a 1920 wide screen with its 36 dp (84 px) insets, and the rows and
+// the pane between stretch, so a wide phone shows no empty strip inside the panel.  The board's x to the
+// screen's at this board scale; pure, for the test.
+//-----------------------------------------------------------------------------
+enum
+{
+	OPTIONS_TOUCH_EDGE_LEFT = 84,				///< a 1920 wide screen's left inset on the board
+	OPTIONS_TOUCH_EDGE_RIGHT = 1836,			///< and its right one
+	OPTIONS_TOUCH_STRETCH_LEFT = 412,			///< the rail's right and its air
+	OPTIONS_TOUCH_STRETCH_RIGHT = 1808,		///< the pane's right
+};
+
+extern Int optionsTouchX( Int boardX, Real scale, Int screenWidth, Int insetLeft, Int insetRight );
 
 /** Options.ini -> TheWritableGlobalData, for every row.  A key that is absent leaves the field at
 	* whatever GlobalData's constructor put there, which is off for everything the fork added: a detail

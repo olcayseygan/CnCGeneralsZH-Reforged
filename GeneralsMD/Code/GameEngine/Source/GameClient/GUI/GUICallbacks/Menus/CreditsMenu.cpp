@@ -75,6 +75,7 @@
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GameText.h"
 #include "GameClient/UIStyle.h"
+#include "GameClient/TouchUI.h"
 #include "Common/version.h"
 
 //-----------------------------------------------------------------------------
@@ -97,6 +98,44 @@ enum
 	CREDITS_PAD = 32, CREDITS_HEAD = 82, CREDITS_FOOT = 84,
 	CREDITS_BACK_WIDTH = 220, CREDITS_BACK_TOP = 68, CREDITS_BACK_BOTTOM = 20,
 };
+
+/* On a touch phone (TouchUI_enabled) the column's head is the spec's top bar: BACK, a 48 dp key, at
+	 its top left with the title beside it at 24 dp and the version at its right; the roll runs from
+	 the head's rule to the column's foot, which loses its Esc hint and its key.  The column runs
+	 across the safe area: the board's 800 px are 341 dp on a phone and 256 on a 4:3 tablet, too
+	 narrow for BACK, a title and the version on one row. */
+const Real CREDITS_TOUCH_PAD = 16.0f;				///< dp: in from the column's edges
+const Real CREDITS_TOUCH_BACK_WIDTH = 120.0f;	///< dp
+
+/// the column on the screen
+static IRegion2D creditsColumn( void )
+{
+	IRegion2D column = UIStyle::boardRect( CREDITS_LEFT, CREDITS_TOP, CREDITS_RIGHT, CREDITS_BOTTOM );
+	if( TouchUI_enabled() )
+	{
+		column.lo.x = TouchUI_insetLeft();
+		column.hi.x = (Int)TheDisplay->getWidth() - TouchUI_insetRight();
+	}
+	return column;
+}
+
+/// the phone's BACK key on the screen
+static IRegion2D creditsTouchBack( void )
+{
+	const IRegion2D column = creditsColumn();
+	IRegion2D key;
+	key.lo.x = column.lo.x + TouchUI_dp( CREDITS_TOUCH_PAD );
+	key.lo.y = column.lo.y + TouchUI_gap();
+	key.hi.x = key.lo.x + TouchUI_dp( CREDITS_TOUCH_BACK_WIDTH );
+	key.hi.y = key.lo.y + TouchUI_target();
+	return key;
+}
+
+/// the phone's head rule: a gap under the BACK key
+static Int creditsTouchHeadRule( void )
+{
+	return creditsTouchBack().hi.y + TouchUI_gap();
+}
 
 static DisplayString *creditsTitle = NULL;
 static DisplayString *creditsVersion = NULL;
@@ -130,9 +169,34 @@ static void drawCreditsColumn( GameWindow *, WinInstanceData * )
 {
 	using namespace UIStyle;
 	veil( 90 );
-	const IRegion2D column = boardRect( CREDITS_LEFT, CREDITS_TOP, CREDITS_RIGHT, CREDITS_BOTTOM );
+	const IRegion2D column = creditsColumn();
 	glass( column, 168 );
 	frameA( column );
+
+	if( TouchUI_enabled() )
+	{
+		const IRegion2D back = creditsTouchBack();
+		const Int pad = TouchUI_dp( CREDITS_TOUCH_PAD );
+		const Int middle = ( back.lo.y + back.hi.y ) / 2;
+		Int w, h;
+		UnicodeString version;
+		if( TheVersion )
+			version.translate( TheVersion->getReleaseVersion() );
+		DisplayString *mark = creditsText( creditsVersion, version, TouchUI_font( TOUCH_TEXT_SMALL_DP ) );
+		mark->getSize( &w, &h );
+		const Int markLeft = column.hi.x - pad - w;
+		mark->draw( markLeft, middle - h / 2, MUTED, GameMakeColor( 0, 0, 0, 160 ) );
+		// the title between BACK and the version, shortened rather than run over it
+		GameFont *titleFont = TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE );
+		const Int titleLeft = back.hi.x + pad;
+		DisplayString *title = creditsText( creditsTitle,
+			fitText( capitals( TheGameText->fetch( "GUI:Credits" ) ), titleFont, max( 0, markLeft - pad - titleLeft ) ), titleFont );
+		title->getSize( &w, &h );
+		title->draw( titleLeft, middle - h / 2, INK, GameMakeColor( 0, 0, 0, 160 ) );
+		const Int rule = creditsTouchHeadRule();
+		litLine( column.lo.x + 2, rule, column.hi.x - column.lo.x - 4, max( 1, TouchUI_dp( 1.0f ) ), FRAME );
+		return;
+	}
 
 	DisplayString *title = creditsText( creditsTitle, capitals( TheGameText->fetch( "GUI:Credits" ) ), menuFont( MENU_TEXT_BOX_TITLE, TRUE ) );
 	const IRegion2D head = boardRect( CREDITS_LEFT + CREDITS_PAD, CREDITS_TOP + 24, CREDITS_RIGHT - CREDITS_PAD, CREDITS_TOP + 64 );
@@ -170,7 +234,19 @@ void CreditsMenuInit( WindowLayout *layout, void *userData )
 	TheCredits = new CreditsManager;
 	TheCredits->load();
 	TheCredits->init();
-	TheCredits->setRegion( UIStyle::boardRect( CREDITS_LEFT + 2, CREDITS_TOP + CREDITS_HEAD, CREDITS_RIGHT - 2, CREDITS_BOTTOM - CREDITS_FOOT ) );
+	if( TouchUI_enabled() )
+	{
+		// the roll from the head's rule to the column's foot: the phone's foot has no key
+		const IRegion2D column = creditsColumn();
+		IRegion2D roll;
+		roll.lo.x = column.lo.x + 2;
+		roll.lo.y = creditsTouchHeadRule() + 2;
+		roll.hi.x = column.hi.x - 2;
+		roll.hi.y = column.hi.y - TouchUI_gap();
+		TheCredits->setRegion( roll );
+	}
+	else
+		TheCredits->setRegion( UIStyle::boardRect( CREDITS_LEFT + 2, CREDITS_TOP + CREDITS_HEAD, CREDITS_RIGHT - 2, CREDITS_BOTTOM - CREDITS_FOOT ) );
 
 	parentMainMenuID = TheNameKeyGenerator->nameToKey( AsciiString("CreditsMenu.wnd:ParentCreditsWindow") );
 	parentMainMenu = TheWindowManager->winGetWindowFromId( NULL, parentMainMenuID );
@@ -182,8 +258,9 @@ void CreditsMenuInit( WindowLayout *layout, void *userData )
 	buttonBack = TheWindowManager->winGetWindowFromId( parentMainMenu, TheNameKeyGenerator->nameToKey( "CreditsMenu.wnd:ButtonBack" ) );
 	if( buttonBack )
 	{
-		const IRegion2D key = UIStyle::boardRect( CREDITS_RIGHT - CREDITS_PAD - CREDITS_BACK_WIDTH, CREDITS_BOTTOM - CREDITS_BACK_TOP,
-			CREDITS_RIGHT - CREDITS_PAD, CREDITS_BOTTOM - CREDITS_BACK_BOTTOM );
+		const IRegion2D key = TouchUI_enabled() ? creditsTouchBack()
+			: UIStyle::boardRect( CREDITS_RIGHT - CREDITS_PAD - CREDITS_BACK_WIDTH, CREDITS_BOTTOM - CREDITS_BACK_TOP,
+				CREDITS_RIGHT - CREDITS_PAD, CREDITS_BOTTOM - CREDITS_BACK_BOTTOM );
 		buttonBack->winSetPosition( key.lo.x, key.lo.y );
 		buttonBack->winSetSize( key.hi.x - key.lo.x, key.hi.y - key.lo.y );
 		buttonBack->winSetTooltip( UnicodeString::TheEmptyString );

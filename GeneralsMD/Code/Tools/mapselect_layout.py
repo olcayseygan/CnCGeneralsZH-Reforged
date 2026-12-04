@@ -33,6 +33,12 @@ file byte for byte, everything is authored at 1920x1080, the list stays inside t
 preview sits exactly where the room's own preview does, and Cancel and Accept stand inside the
 room's Play Game rectangle, Cancel at its left end and Accept at its right.
 Run by CTest as mapselect_selfcheck. Layouts are not in the multiplayer INI checksum.
+
+Each picker also gets its touch form, <Picker>Touch.wnd, made from the desktop one through the
+picker's lens in GUIUtil.cpp (one scale both ways over the seat column, so a map's picture keeps its
+shape) and laid over its room's touch form: the tabs and the Random panel's size keys 48 dp, the grid
+to MapPicker.cpp's touch foot, Cancel and a 200 dp Accept on the touch room's Start. Run this script
+after lobbyroom_layout.py has written the touch rooms; the selfcheck checks the touch pickers too.
 """
 
 import os
@@ -215,6 +221,108 @@ def load_room(menu):
 
 
 # ---------------------------------------------------------------------------
+# the touch form: <Picker>Touch.wnd over its room's touch form, through the picker's lens
+# (GUIUtil.cpp's theRoomLensPicker*, MapPicker.cpp draws the grid through the same)
+# ---------------------------------------------------------------------------
+
+TOUCH_TABLE = (room.TOUCH_INSET, 140, 1596, 896)   # tabs 48 dp from 140, the grid to MapPicker's touch foot
+TOUCH_SIZE_HEAD_TOP, TOUCH_SIZE_TOP, TOUCH_TYPE_HEAD_TOP = 268, 306, 434
+TOUCH_TYPE_TOP = 474                     # MapPicker.cpp's PICK_TOUCH_TYPES_TOP through the lens
+TOUCH_HEAD_HEIGHT = 30
+TOUCH_CANCEL_WIDTH = 206                # Accept keeps the 200 dp of a main key beside it
+MAPPICKER = os.path.join(HERE, "..", "GameEngine", "Source", "GameClient", "GUI", "MapPicker.cpp")
+
+
+def place_row_apart(windows, left, top, width, height, gap):
+    each = (width - gap * (len(windows) - 1)) // len(windows)
+    for at, window in enumerate(windows):
+        x = left + at * (each + gap)
+        window.place(x, top, left + width - x if at == len(windows) - 1 else each, height)
+
+
+def touch_build(layout, touch_room, lens):
+    """The touch picker from the desktop one, in place: every rectangle through the picker's lens, then
+    the grid to the touch foot, the Random panel's size keys 48 dp, the preview on the touch room's map,
+    Cancel and Accept on its Start."""
+    for node in layout.root.walk():
+        node.rect = room.lens_rect(lens, *node.rect[:4], across="theRoomLensPickerX",
+                                   seats_down="theRoomLensPickerY") + room.TOUCH_BOARD
+    left, top, right, bottom = TOUCH_TABLE
+    width = right - left
+    find = lambda name: room.need(layout, name)
+    place_row_apart([find(name) for name in ("RadioButtonSystemMaps", "RadioButtonUserMaps", RANDOM_TAB)],
+                    left, top, width, room.TOUCH_TARGET, room.TOUCH_GAP)
+    find("ListboxMap").place(left, TOUCH_SIZE_HEAD_TOP, width, bottom - TOUCH_SIZE_HEAD_TOP)
+    find("StaticTextRandomSize").place(left, TOUCH_SIZE_HEAD_TOP, width, TOUCH_HEAD_HEIGHT)
+    place_row_apart([find("RadioButtonRandomSize%d" % size) for size in range(len(RANDOM_SIZES))],
+                    left, TOUCH_SIZE_TOP, width, room.TOUCH_TARGET, room.TOUCH_GAP)
+    find("StaticTextRandomTemplate").place(left, TOUCH_TYPE_HEAD_TOP, width, TOUCH_HEAD_HEIGHT)
+    find("ListboxRandomTemplate").place(left, TOUCH_TYPE_TOP, width, bottom - TOUCH_TYPE_TOP)
+
+    preview = box(room.need(touch_room, "MapWindow"))
+    find("WinMapPreview").place(*preview)
+    for spot in find("WinMapPreview").children:
+        spot.place(preview[0], preview[1], room.TOUCH_SPOT, room.TOUCH_SPOT)
+    play_left, play_top, play_width, play_height = box(room.need(touch_room, "ButtonStart"))
+    find("ButtonBack").place(play_left, play_top, TOUCH_CANCEL_WIDTH, play_height)
+    accept_left = play_left + TOUCH_CANCEL_WIDTH + room.TOUCH_GAP
+    find("ButtonOK").place(accept_left, play_top, play_left + play_width - accept_left, play_height)
+    return layout
+
+
+def load_touch_room(menu):
+    return wndlayout.load(os.path.join(MENUS, PICKERS[menu] + "Touch.wnd"))
+
+
+def touch_text(desktop_text, menu, lens):
+    return touch_build(wndlayout.parse(desktop_text), load_touch_room(menu), lens).text()
+
+
+def touch_problems(menu, desktop_text, lens):
+    """The touch picker: tracked, what touch_build writes, at 2400x1080, every named window, the list,
+    tabs and Random panel inside the touch seat column, the preview on the touch room's map, Cancel and
+    Accept on its Start, every key 48 dp both ways, and the type grid where MapPicker.cpp draws it."""
+    path = os.path.join(MENUS, menu + "Touch.wnd")
+    if not os.path.exists(path):
+        return ["%sTouch.wnd is not tracked under Data/Window/Menus" % menu]
+    with open(path, "rb") as fp:
+        tracked = fp.read().decode("latin-1")
+    problems = []
+    if touch_text(desktop_text, menu, lens).replace("\r\n", "\n") != tracked.replace("\r\n", "\n"):
+        problems.append("%sTouch.wnd is not what mapselect_layout.py writes; regenerate it" % menu)
+    layout = wndlayout.parse(tracked)
+    missing = [name for name in NAMED if layout.find(name) is None]
+    problems.extend("%sTouch.wnd has no %s" % (menu, name) for name in missing)
+    if any(tuple(node.rect[4:]) != room.TOUCH_BOARD for node in layout.root.walk()):
+        problems.append("%sTouch.wnd has windows not authored at 2400x1080" % menu)
+    if missing:
+        return problems
+    touch_room = load_touch_room(menu)
+    left, top, right, bottom = TOUCH_TABLE
+    table = (left, top, right - left, bottom - top)
+    for name in ["ListboxMap", "RadioButtonSystemMaps", "RadioButtonUserMaps", RANDOM_TAB] + RANDOM_PANEL:
+        if not inside(box(layout.find(name)), table):
+            problems.append("%sTouch.wnd: %s runs out of the touch seat column" % (menu, name))
+    if box(layout.find("WinMapPreview")) != box(room.need(touch_room, "MapWindow")):
+        problems.append("%sTouch.wnd: the preview is not where %sTouch.wnd draws its map" % (menu, PICKERS[menu]))
+    play = box(room.need(touch_room, "ButtonStart"))
+    accept, cancel = box(layout.find("ButtonOK")), box(layout.find("ButtonBack"))
+    if not inside(accept, play) or accept[0] + accept[2] != play[0] + play[2] or accept[2] < int(round(200 * room.DP)):
+        problems.append("%sTouch.wnd: Accept is not the 200 dp key ending where Start does" % menu)
+    if not inside(cancel, play) or cancel[0] != play[0]:
+        problems.append("%sTouch.wnd: Cancel is not at the left of Start" % menu)
+    for child in layout.root.children:
+        pressed = any(kind in (child.prop("WINDOWTYPE") or "") for kind in room.PRESSED)
+        if pressed and (box(child)[2] < room.TOUCH_TARGET or box(child)[3] < room.TOUCH_TARGET):
+            problems.append("%sTouch.wnd: %s is %dx%d, under 48 dp" % ((menu, room.short(child)) + box(child)[2:]))
+    with open(MAPPICKER, "rb") as fp:
+        types_top = re.search(r"PICK_TOUCH_TYPES_TOP\s*=\s*(\d+)", fp.read().decode("latin-1"))
+    if types_top is None or int(room.lens_map(lens["theRoomLensPickerY"], int(types_top.group(1))) + 0.5) != TOUCH_TYPE_TOP:
+        problems.append("MapPicker.cpp's PICK_TOUCH_TYPES_TOP does not land on %d under the lens" % TOUCH_TYPE_TOP)
+    return problems
+
+
+# ---------------------------------------------------------------------------
 # selfcheck
 # ---------------------------------------------------------------------------
 
@@ -226,6 +334,7 @@ def inside(inner, outer):
 
 def selfcheck():
     problems = []
+    lens = room.room_lens()
     for menu in sorted(PICKERS):
         path = os.path.join(MENUS, menu + ".wnd")
         if not os.path.exists(path):
@@ -249,6 +358,7 @@ def selfcheck():
             problems.append("%s.wnd no longer builds: %s" % (menu, error))
         if missing:
             continue
+        problems.extend(touch_problems(menu, tracked, lens))
         table, preview, play = room_geometry(load_room(menu))
         for name in ["ListboxMap", "RadioButtonSystemMaps", "RadioButtonUserMaps", RANDOM_TAB] + RANDOM_PANEL:
             if not inside(box(layout.find(name)), table):
@@ -269,7 +379,7 @@ def selfcheck():
         print("mapselect: %s" % problem)
     if problems:
         return 1
-    print("mapselect: %d pickers in their rooms' seat tables" % len(PICKERS))
+    print("mapselect: %d pickers in their rooms' seat tables, their touch forms in the touch rooms'" % len(PICKERS))
     return 0
 
 
@@ -280,11 +390,16 @@ def main(argv):
         print(__doc__)
         return 2
     source, target = argv[1], argv[2]
+    lens = room.room_lens()
     for menu in sorted(PICKERS):
         layout = wndlayout.load(os.path.join(source, menu + ".wnd"))
         out = os.path.join(target, menu + ".wnd")
         wndlayout.save(build(layout, load_room(menu)), out)
         print("%s: %d windows" % (out, sum(1 for _ in layout.root.walk())))
+        touch_out = os.path.join(target, menu + "Touch.wnd")
+        with open(touch_out, "wb") as fp:
+            fp.write(touch_text(layout.text(), menu, lens).encode("latin-1"))
+        print("%s written" % touch_out)
     return 0
 
 

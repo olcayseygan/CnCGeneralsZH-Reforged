@@ -42,9 +42,19 @@ reads the tracked layouts back and checks that every window the menu code names 
 script reproduces the tracked file byte for byte, that every window is authored at 1920x1080 and
 that no two visible controls in one container overlap. Run by CTest as lobbyroom_selfcheck. Layouts
 are not in the multiplayer INI checksum.
+
+Each room also gets its touch form, <Menu>Touch.wnd (the wrapper's docs/plans/ANDROID-TOUCH-MENUS.md),
+which the loader takes in its place while the phone UI is on. It is authored at 2400x1080 and made from
+the desktop master: every rectangle goes through the room's lens, the knots GUIUtil.cpp draws the room
+through, read out of that file so the two cannot part. Then the touch room's own parts: BACK top left,
+PLAYERS, RULES and (in a network room) CHAT as 48 dp tabs in the foot, Start the 64 dp key under the
+map, the rules four to a row on their page over the seat column, the chat on its page with its entry
+48 dp tall, the record and presets boxes half as large again with 48 dp keys. The selfcheck holds the
+touch masters to the same rules and to 48 dp for every key on show.
 """
 
 import os
+import re
 import sys
 
 import wndlayout
@@ -252,15 +262,23 @@ SKIRMISH_GRID = [[GAME_SPEED_DROPDOWN], [CASH, PILE], [TECH, SUPERWEAPONS], [INC
 LAN_GRID = [[GAME_SPEED_DROPDOWN, CASH], [PEACE, PILE], [TECH, SUPERWEAPONS], [INCOME, UNIT_LIMIT],
             [DAY_NIGHT[0], "CheckBoxProRules", SUPPLY_REGROW[0]]]
 GAMESPY_GRID = LAN_GRID + [["CheckBoxUseStats", "CheckBoxLimitArmies"]]
+# the touch RULES page, four cells a row (GUIUtil.cpp's RULE_TOUCH_*); game speed's keys take two
+TOUCH_SKIRMISH_RULES = [[GAME_SPEED_DROPDOWN, CASH, PILE], [TECH, SUPERWEAPONS, INCOME, UNIT_LIMIT],
+                        [DAY_NIGHT[0], SUPPLY_REGROW[0]]]
+TOUCH_LAN_RULES = [[GAME_SPEED_DROPDOWN, CASH, PEACE], [PILE, TECH, SUPERWEAPONS, INCOME],
+                   [UNIT_LIMIT, DAY_NIGHT[0], "CheckBoxProRules", SUPPLY_REGROW[0]]]
+TOUCH_GAMESPY_RULES = TOUCH_LAN_RULES + [["CheckBoxUseStats", "CheckBoxLimitArmies"]]
 
 ROOMS = {
     "SkirmishGameOptionsMenu": dict(container="SubParent", rule="Line", title="StaticTextTitle",
-                                    columns=SEAT_COLUMNS, rules=SKIRMISH_GRID, seat_rows=SKIRMISH_SEAT_ROWS),
+                                    columns=SEAT_COLUMNS, rules=SKIRMISH_GRID, seat_rows=SKIRMISH_SEAT_ROWS,
+                                    touch_rules=TOUCH_SKIRMISH_RULES),
     "LanGameOptionsMenu": dict(container="GadgetParent", rule="LINE", title="StaticTextTitle",
-                               columns=SEAT_COLUMNS, rules=LAN_GRID, chat="ListboxChatWindowLanGame"),
+                               columns=SEAT_COLUMNS, rules=LAN_GRID, chat="ListboxChatWindowLanGame",
+                               touch_rules=TOUCH_LAN_RULES),
     "GameSpyGameOptionsMenu": dict(container="FadeParent", rule="LINE", title="StaticTextGameName",
                                    columns=GAMESPY_COLUMNS, rules=GAMESPY_GRID,
-                                   chat="ListboxChatWindowGameSpyGameSetup"),
+                                   chat="ListboxChatWindowGameSpyGameSetup", touch_rules=TOUCH_GAMESPY_RULES),
 }
 
 # every window the menu code looks up, besides the per-seat ones in the columns
@@ -849,17 +867,228 @@ def build(layout, menu):
 
 
 # ---------------------------------------------------------------------------
+# the touch form
+# ---------------------------------------------------------------------------
+
+TOUCH_BOARD = (2400, 1080)
+GUIUTIL = os.path.join(HERE, "..", "GameEngine", "Source", "GameNetwork", "GUIUtil.cpp")
+LENS_TABLES = ("theRoomLensX", "theRoomLensSeatY", "theRoomLensColumnY", "theRoomLensPickerX", "theRoomLensPickerY")
+DP = 1080.0 / 460.8
+TOUCH_TARGET = int(round(48 * DP))         # 112, a key, a tab, a field
+TOUCH_PRIMARY = int(round(64 * DP))        # 150, Start
+TOUCH_INSET, TOUCH_RIGHT = 84, 2316        # the 36 dp side inset
+TOUCH_GAP = 24
+# the header row and the foot band, as GUIUtil.cpp's touch room draws them (its title from 344)
+TOUCH_HEADER_TOP, TOUCH_FOOT_TOP, TOUCH_FOOT_BOTTOM = 14, 911, 1061
+TOUCH_TAB_WIDTH = 300
+TOUCH_COLUMN_LEFT = 1616                   # the right column, map to Start
+TOUCH_PAGE = (TOUCH_INSET, 166, 1596, 896)  # the rules and chat pages over the seat column
+TOUCH_SPOT = 2 * SPOT
+TOUCH_PLACE = {
+    "ButtonBack": (TOUCH_INSET, TOUCH_HEADER_TOP, 240, TOUCH_TARGET),
+    "ButtonStart": (TOUCH_COLUMN_LEFT, TOUCH_FOOT_TOP, TOUCH_RIGHT - TOUCH_COLUMN_LEFT, TOUCH_PRIMARY),
+    # FitLobbyRoomMap's touch places: the map in 700 by 359, its name, Select Map
+    "MapWindow": (TOUCH_COLUMN_LEFT, 166, TOUCH_RIGHT - TOUCH_COLUMN_LEFT, 359),
+    "TextEntryMapDisplay": (TOUCH_COLUMN_LEFT, 537, TOUCH_RIGHT - TOUCH_COLUMN_LEFT, 43),
+    "ButtonSelectMap": (TOUCH_COLUMN_LEFT, 624, TOUCH_RIGHT - TOUCH_COLUMN_LEFT, TOUCH_TARGET),
+    "PageLobbySettings": (TOUCH_PAGE[0], TOUCH_PAGE[1], TOUCH_PAGE[2] - TOUCH_PAGE[0], TOUCH_PAGE[3] - TOUCH_PAGE[1]),
+    # the skirmish room's presets key where the desktop header has it, 48 dp tall
+    "ButtonPresets": (1851, TOUCH_HEADER_TOP, TOUCH_RIGHT - 1851, TOUCH_TARGET),
+    "RecordVeil": (0, 0) + TOUCH_BOARD,
+}
+# the foot's tabs and second keys, left to right from the inset; PLAYERS is the touch room's own tab
+TOUCH_SEATS_TAB = ("TabSeats", "GUI:RoomPlayersTab")
+TOUCH_SKIRMISH_FOOT = (TOUCH_SEATS_TAB, ("TabLobbySettings", "GUI:RoomRules"), ("ButtonRecord", None))
+TOUCH_NETWORK_FOOT = (TOUCH_SEATS_TAB, ("TabLobbySettings", None), ("TabChat", None), ("ButtonCommunicator", None))
+TOUCH_SEND_WIDTH = 300
+# the record and presets boxes stay centred and grow half again; their keys rise to 48 dp
+TOUCH_POPOVERS = ("RecordPopover", "PresetPopover")
+TOUCH_POPOVER_SCALE = 1.5
+POPOVER_CENTRE = (960, 540)
+PRESSED = ("PUSHBUTTON", "CHECKBOX", "RADIOBUTTON", "ENTRYFIELD", "COMBOBOX")
+
+
+def room_lens(path=GUIUTIL):
+    """The room's lens out of GUIUtil.cpp: its knots across and down each column, the column's edge
+    and the touch rules page's cells."""
+    with open(path, "rb") as fp:
+        text = fp.read().decode("latin-1")
+    lens = {}
+    for name in LENS_TABLES:
+        body = re.search(r"%s\[\]\s*=\s*\{(.*?)\};" % name, text, re.S)
+        if body is None:
+            raise ValueError("GUIUtil.cpp has no %s table" % name)
+        lens[name] = [(int(a), int(b)) for a, b in re.findall(r"\{\s*(-?\d+),\s*(-?\d+)\s*\}", body.group(1))]
+    column = re.search(r"ROOM_LENS_COLUMN\s*=\s*(\d+)", text)
+    if column is None:
+        raise ValueError("GUIUtil.cpp has no ROOM_LENS_COLUMN")
+    lens["column"] = int(column.group(1))
+    for key in ("LEFT", "TOP", "CELL", "GAP", "BAND", "BOX"):
+        value = re.search(r"RULE_TOUCH_%s\s*=\s*(\d+)" % key, text)
+        if value is None:
+            raise ValueError("GUIUtil.cpp has no RULE_TOUCH_%s" % key)
+        lens["rule_" + key.lower()] = int(value.group(1))
+    return lens
+
+
+def lens_map(knots, value):
+    """roomLensMap: straight between the knots, the last stretch carried on past them."""
+    stretches = list(zip(knots, knots[1:]))
+    for index, ((start, start_to), (end, end_to)) in enumerate(stretches):
+        if value <= end or index == len(stretches) - 1:
+            return start_to + (value - start) * (end_to - start_to) / (end - start) if end > start else start_to
+    return value
+
+
+def lens_rect(lens, left, top, right, bottom, across="theRoomLensX", seats_down="theRoomLensSeatY"):
+    """LobbyLensRect on the touch board, the room's lens unless told the picker's: the right column's
+    knots down from its edge, the seat column's left of it."""
+    down = lens["theRoomLensColumnY"] if left >= lens["column"] else lens[seats_down]
+    across = lens[across]
+    return tuple(int(lens_map(knots, value) + 0.5)
+                 for knots, value in ((across, left), (down, top), (across, right), (down, bottom)))
+
+
+def touch_popover(popover):
+    """Half as large again about the room's centre, the touch board's; its keys 48 dp from their foot,
+    what stood on them ending a gap over them."""
+    scale = TOUCH_POPOVER_SCALE
+    centre = (TOUCH_BOARD[0] // 2, TOUCH_BOARD[1] // 2)
+    for node in popover.walk():
+        left, top, right, bottom = node.rect[:4]
+        node.rect = tuple(int(round(centre[axis] + (value - POPOVER_CENTRE[axis]) * scale))
+                          for axis, value in ((0, left), (1, top), (0, right), (1, bottom))) + TOUCH_BOARD
+    keys = [child for child in popover.children if short(child).startswith("Button")]
+    for key in keys:
+        left, _top, right, bottom = key.rect[:4]
+        key.rect = (left, bottom - TOUCH_TARGET, right, bottom) + TOUCH_BOARD
+    keys_top = min(key.rect[1] for key in keys)
+    for child in popover.children:
+        left, top, right, bottom = child.rect[:4]
+        if child not in keys and bottom > keys_top - TOUCH_GAP:
+            child.rect = (left, top, right, keys_top - TOUCH_GAP) + TOUCH_BOARD
+
+
+def touch_foot(layout, menu, container, foot):
+    """The foot's tabs and keys, a tab cloned from Back where the desktop room has none."""
+    for index, (name, text) in enumerate(foot):
+        window = layout.find(name)
+        if window is None and not name.startswith("Tab"):
+            continue
+        if window is None:
+            window = clone(need(layout, "ButtonBack"), "%s.wnd:%s" % (menu, name))
+            drop_prop(window, "TOOLTIPTEXT")
+            container.children.append(window)
+        if text is not None:
+            window.set_prop("TEXT", '"%s"' % text)
+        window.place(TOUCH_INSET + index * (TOUCH_TAB_WIDTH + TOUCH_GAP), TOUCH_FOOT_TOP + (TOUCH_PRIMARY - TOUCH_TARGET) // 2,
+                     TOUCH_TAB_WIDTH, TOUCH_TARGET)
+
+
+def touch_rules(layout, lens, grid):
+    """placeRuleTouch for every rule of the page: a combo's label in the band over its box, a check box
+    the box alone under the band."""
+    pitch = lens["rule_band"] + lens["rule_box"] + lens["rule_gap"]
+    for row, items in enumerate(grid):
+        top = lens["rule_top"] + row * pitch
+        col = 0
+        for item in items:
+            span = 2 if item == GAME_SPEED_DROPDOWN else 1
+            left = lens["rule_left"] + col * (lens["rule_cell"] + lens["rule_gap"])
+            width = span * lens["rule_cell"] + (span - 1) * lens["rule_gap"]
+            if isinstance(item, tuple):
+                need(layout, item[0]).place(left, top, width, lens["rule_band"])
+                item = item[1]
+            need(layout, item).place(left, top + lens["rule_band"], width, lens["rule_box"])
+            col += span
+
+
+def touch_chat(layout, listbox):
+    """The chat on its page over the seats, the line to write in and SEND 48 dp at the page's foot."""
+    left, top, right, bottom = TOUCH_PAGE
+    entry_top = bottom - TOUCH_TARGET
+    need(layout, listbox).place(left, top, right - left, entry_top - TOUCH_GAP - top)
+    send_left = right - TOUCH_SEND_WIDTH
+    need(layout, "TextEntryChat").place(left, entry_top, send_left - TOUCH_GAP - left, TOUCH_TARGET)
+    need(layout, "ButtonEmote").place(send_left, entry_top, TOUCH_SEND_WIDTH, TOUCH_TARGET)
+
+
+def touch_build(layout, menu, lens):
+    """The touch master from the desktop one, in place."""
+    spec = ROOMS[menu]
+    popovers = [window for window in (layout.find(name) for name in TOUCH_POPOVERS) if window is not None]
+    boxed = set(id(node) for popover in popovers for node in popover.walk())
+    for node in layout.root.walk():
+        if id(node) not in boxed:
+            node.rect = lens_rect(lens, *node.rect[:4]) + TOUCH_BOARD
+    layout.root.rect = (0, 0) + TOUCH_BOARD + TOUCH_BOARD
+    for popover in popovers:
+        touch_popover(popover)
+    for name, rect in TOUCH_PLACE.items():
+        window = layout.find(name)
+        if window is not None:
+            window.place(*rect)
+    for spot in need(layout, "MapWindow").children:
+        spot.place(TOUCH_COLUMN_LEFT, 166, TOUCH_SPOT, TOUCH_SPOT)
+    container = need(layout, spec["container"])
+    touch_foot(layout, menu, container, TOUCH_NETWORK_FOOT if "chat" in spec else TOUCH_SKIRMISH_FOOT)
+    touch_rules(layout, lens, spec["touch_rules"])
+    if "chat" in spec:
+        touch_chat(layout, spec["chat"])
+    return layout
+
+
+def touch_text(desktop_text, menu, lens):
+    return touch_build(wndlayout.parse(desktop_text), menu, lens).text()
+
+
+def touch_problems(menu, desktop_text, lens):
+    """The touch master: tracked, what touch_build writes, at 2400x1080, every window of the desktop one
+    and the tabs, nothing on show overlapping, every key on show 48 dp both ways."""
+    path = os.path.join(MENUS, menu + "Touch.wnd")
+    if not os.path.exists(path):
+        return ["%sTouch.wnd is not tracked under Data/Window/Menus" % menu]
+    with open(path, "rb") as fp:
+        tracked = fp.read().decode("latin-1")
+    problems = []
+    if touch_text(desktop_text, menu, lens).replace("\r\n", "\n") != tracked.replace("\r\n", "\n"):
+        problems.append("%sTouch.wnd is not what lobbyroom_layout.py writes; regenerate it" % menu)
+    layout = wndlayout.parse(tracked)
+    desktop = wndlayout.parse(desktop_text)
+    names = set(short(node) for node in desktop.root.walk() if short(node)) | {"TabSeats", "TabLobbySettings"}
+    problems.extend("%sTouch.wnd has no %s" % (menu, name) for name in sorted(names) if layout.find(name) is None)
+    if any(tuple(node.rect[4:]) != TOUCH_BOARD for node in layout.root.walk()):
+        problems.append("%sTouch.wnd has windows not authored at 2400x1080" % menu)
+    container = layout.find(ROOMS[menu]["container"])
+    if container is not None:
+        problems.extend("%sTouch.wnd: %s" % (menu, problem) for problem in overlaps(container))
+        for child in container.children:
+            left, top, right, bottom = child.rect[:4]
+            pressed = any(kind in (child.prop("WINDOWTYPE") or "") for kind in PRESSED)
+            shown = "HIDDEN" not in (child.prop("STATUS") or "")
+            if pressed and shown and not placed_by_code(child) and (right - left < TOUCH_TARGET or bottom - top < TOUCH_TARGET):
+                problems.append("%sTouch.wnd: %s is %dx%d, under 48 dp" % (menu, short(child), right - left, bottom - top))
+    return problems
+
+
+# ---------------------------------------------------------------------------
 # selfcheck
 # ---------------------------------------------------------------------------
+
+SEAT_CONTROLS = SEAT_ROW_PREFIXES + ("StaticTextPlayer", "GenericPing", "ButtonAccept", "TextEntryPlayerName")
+
+
+def placed_by_code(window):
+    """A seat row's window: the code places the rows on every update, so the file's place is a stand-in."""
+    return short(window).startswith(SEAT_WINDOWS + SEAT_CONTROLS)
+
 
 def overlaps(container):
     """Visible controls in one container drawn over each other. The seat rows are placed by the code
     on every update, so their file places are left out; the chat and the rules page swap places by
     their tabs."""
-    seat_controls = SEAT_ROW_PREFIXES + ("StaticTextPlayer", "GenericPing", "ButtonAccept", "TextEntryPlayerName")
     visible = [(short(child), child.rect[:4]) for child in container.children
-               if short(child) and "HIDDEN" not in (child.prop("STATUS") or "")
-               and not short(child).startswith(SEAT_WINDOWS + seat_controls)]
+               if short(child) and "HIDDEN" not in (child.prop("STATUS") or "") and not placed_by_code(child)]
     swapping = {"PageLobbySettings", "ListboxChatWindowLanGame", "ListboxChatWindowGameSpyGameSetup",
                 "TextEntryChat", "ButtonEmote"}
     found = []
@@ -874,6 +1103,7 @@ def overlaps(container):
 
 def selfcheck():
     problems = []
+    lens = room_lens()
     for menu, spec in sorted(ROOMS.items()):
         path = os.path.join(MENUS, menu + ".wnd")
         with open(path, "rb") as fp:
@@ -922,12 +1152,13 @@ def selfcheck():
         container = layout.find(spec["container"])
         if container is not None:
             problems.extend("%s.wnd: %s" % (menu, problem) for problem in overlaps(container))
+        problems.extend(touch_problems(menu, tracked, lens))
 
     for problem in problems:
         print("lobbyroom: %s" % problem)
     if problems:
         return 1
-    print("lobbyroom: %d rooms on the 1920x1080 grid" % len(ROOMS))
+    print("lobbyroom: %d rooms on the 1920x1080 grid, their touch forms on 2400x1080" % len(ROOMS))
     return 0
 
 
@@ -938,11 +1169,16 @@ def main(argv):
         print(__doc__)
         return 2
     source, target = argv[1], argv[2]
+    lens = room_lens()
     for menu in sorted(ROOMS):
         layout = wndlayout.load(os.path.join(source, menu + ".wnd"))
         out = os.path.join(target, menu + ".wnd")
         wndlayout.save(build(layout, menu), out)
         print("%s: %d windows" % (out, sum(1 for _ in layout.root.walk())))
+        touch_out = os.path.join(target, menu + "Touch.wnd")
+        with open(touch_out, "wb") as fp:
+            fp.write(touch_text(layout.text(), menu, lens).encode("latin-1"))
+        print("%s written" % touch_out)
     return 0
 
 

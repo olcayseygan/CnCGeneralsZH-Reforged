@@ -67,7 +67,10 @@ static const Int PICK_RIGHT = 1294;					///< the seat column's right edge
 static const Int PICK_TABS_BOTTOM = 166;
 static const Int PICK_MAPS_TOP = 182;
 static const Int PICK_TYPES_TOP = 306;			///< Tools/mapselect_layout.py's TYPE_TOP
-static const Int PICK_BOTTOM = 952;
+static const Int PICK_TOUCH_TYPES_TOP = 350;	///< under the touch lens its TOUCH_TYPE_TOP, 474: the size keys 48 dp over it
+/// the grid's foot: 952, or 695 under a touch room's lens, where the touch board's seat column ends and the
+/// grid keeps one scale both ways (GUIUtil.cpp's picker lens)
+static Int pickBottom( void ) { return LobbyRoomTouch() ? 695 : 952; }
 static const Int PICK_CROWD_LINE = 44;			///< a crowded room's line under the tabs moves the grid down
 static const Int PICK_COLUMN_LEFT = 1318;		///< the room's map and rules column
 static const Int PICK_COLUMN_RIGHT = 1860;
@@ -185,8 +188,10 @@ static Int lineHeight( GameFont *font )
 	return h;
 }
 
-static Int pickPx( Int length ) { return UIStyle::pxOn( (Real)length, TheDisplay->getWidth(), TheDisplay->getHeight() ); }
-static IRegion2D board( Int l, Int t, Int r, Int b ) { return UIStyle::boardRect( l, t, r, b ); }
+// a touch room's picker (GUIUtil.cpp, "The phone's room") draws through the picker's lens: its tabs 48 dp
+// tall, its grid at one scale both ways over the touch room's seat column
+static Int pickPx( Int length ) { return LobbyRoomPx( (Real)length ); }
+static IRegion2D board( Int l, Int t, Int r, Int b ) { return LobbyLensRect( LOBBY_LENS_PICKER, l, t, r, b ); }
 static Int boxW( const IRegion2D &b ) { return b.hi.x - b.lo.x; }
 static Int boxH( const IRegion2D &b ) { return b.hi.y - b.lo.y; }
 static Bool inside( const IRegion2D &b, Int x, Int y ) { return x >= b.lo.x && x < b.hi.x && y >= b.lo.y && y < b.hi.y; }
@@ -378,7 +383,7 @@ static Bool crowded( const PickerGrid &g )
 static Int gridTop( const PickerGrid &g )
 {
 	if( kindOf( g ) == GRID_TYPES )
-		return PICK_TYPES_TOP;
+		return LobbyRoomTouch() ? PICK_TOUCH_TYPES_TOP : PICK_TYPES_TOP;
 	return PICK_MAPS_TOP + ( crowded( g ) ? PICK_CROWD_LINE : 0 );
 }
 
@@ -460,7 +465,7 @@ static void placeTiles( std::vector< PickerCell > &cells, const MapPickerShape &
 void MapPickerPlaceTiles( Int total, Int first, Int top, Int startColumns, std::vector< MapPickerTile > &tiles )
 {
 	// through the grid's own cells, growing its vector as layoutCells does
-	const MapPickerShape shape = MapPickerGridShape( PICK_LEFT, PICK_GRID_RIGHT, top, PICK_BOTTOM, startColumns );
+	const MapPickerShape shape = MapPickerGridShape( PICK_LEFT, PICK_GRID_RIGHT, top, pickBottom(), startColumns );
 	const Int allRows = ( total + shape.columns - 1 ) / shape.columns;
 	first = max( 0, min( first, allRows - shape.rows ) );
 	std::vector< PickerCell > cells;
@@ -483,7 +488,7 @@ static void layoutCells( PickerGrid &g, std::vector< PickerCell > &cells, MapPic
 	cells.clear();
 	const Int top = gridTop( g );
 	const Int startColumns = kindOf( g ) == GRID_TYPES ? 9 : 8;
-	shape = MapPickerGridShape( PICK_LEFT, PICK_GRID_RIGHT, top, PICK_BOTTOM, startColumns );
+	shape = MapPickerGridShape( PICK_LEFT, PICK_GRID_RIGHT, top, pickBottom(), startColumns );
 	takeRows( g, shape );
 	const Int total = (Int)g.rows.size();
 	allRows = ( total + shape.columns - 1 ) / shape.columns;
@@ -498,7 +503,7 @@ static void layoutCells( PickerGrid &g, std::vector< PickerCell > &cells, MapPic
 		for( Int k = 0; k < tenantCount; k++ )
 		{
 			PickerCell c = { PICK_LEFT + k * ( width + MAP_PICKER_GAP ), top + 100, PICK_LEFT + k * ( width + MAP_PICKER_GAP ) + width,
-				PICK_BOTTOM, CELL_TENANT, tenants[ k ], 0 };
+				pickBottom(), CELL_TENANT, tenants[ k ], 0 };
 			cells.push_back( c );
 		}
 		allRows = 0;
@@ -509,12 +514,12 @@ static void layoutCells( PickerGrid &g, std::vector< PickerCell > &cells, MapPic
 		// one row, no scroll bar: the maps, the tenants, ADD YOUR OWN
 		const Int places = max( 3, total + tenantCount + 1 );
 		const Int width = ( PICK_RIGHT - PICK_LEFT - ( places - 1 ) * MAP_PICKER_GAP ) / places;
-		const Int picture = max( 16, min( width - 2 * MAP_PICKER_INSET, PICK_BOTTOM - top - MAP_PICKER_NAME_ROOM ) );
+		const Int picture = max( 16, min( width - 2 * MAP_PICKER_INSET, pickBottom() - top - MAP_PICKER_NAME_ROOM ) );
 		for( Int k = 0; k < total + tenantCount + 1; k++ )
 		{
 			const Int left = PICK_LEFT + k * ( width + MAP_PICKER_GAP );
 			const Int right = k == total + tenantCount ? PICK_RIGHT : left + width;
-			PickerCell c = { left, top, right, PICK_BOTTOM, CELL_TILE, k, picture };
+			PickerCell c = { left, top, right, pickBottom(), CELL_TILE, k, picture };
 			if( k >= total )
 			{
 				c.kind = k < total + tenantCount ? CELL_TENANT : CELL_ADD;
@@ -562,7 +567,7 @@ static void breakName( const UnicodeString &name, Int widest, PickerRow &row )
 	row.width = widest;
 	for( Int s = 0; s < (Int)ARRAY_SIZE( sizes ); s++ )
 	{
-		GameFont *font = UIStyle::menuFont( sizes[ s ] );
+		GameFont *font = LobbyMenuFont( sizes[ s ] );
 		row.size = sizes[ s ];
 		if( measureIn( name, font ) <= widest )
 		{
@@ -586,7 +591,7 @@ static void breakName( const UnicodeString &name, Int widest, PickerRow &row )
 		}
 	}
 	row.lines = 1;
-	row.line[ 0 ] = UIStyle::fitText( name, UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL ), widest );
+	row.line[ 0 ] = UIStyle::fitText( name, LobbyMenuFont( UIStyle::MENU_TEXT_LABEL ), widest );
 }
 
 /// a map's picture letterboxed at its own shape in a square, the shape its extent says
@@ -606,7 +611,7 @@ static void drawMapPicture( const Image *image, const MapMetaData *md, const IRe
 /// a chip on a picture: words in 14 px bold capitals on black; a star before them when star
 static void drawChip( Int key, const UnicodeString &words, Int x, Int y, Bool star )
 {
-	GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
+	GameFont *font = LobbyMenuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
 	DisplayString *s = pickText( key, words, font );
 	if( s == NULL )
 		return;
@@ -700,7 +705,7 @@ static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked,
 	{
 		fillBox( pr, GameMakeColor( 10, 12, 20, 230 ) );
 		if( row.asked )
-			drawIn( TEXT_TILES + slot * TILE_TEXTS + 4, UnicodeString( u"?" ), UIStyle::menuFont( UIStyle::MENU_TEXT_TITLE + 8 ), pr, UIStyle::MUTED, TRUE );
+			drawIn( TEXT_TILES + slot * TILE_TEXTS + 4, UnicodeString( u"?" ), LobbyMenuFont( UIStyle::MENU_TEXT_TITLE + 8 ), pr, UIStyle::MUTED, TRUE );
 	}
 	frameBox( pr, UIStyle::withAlpha( UIStyle::FRAME, 200 ) );
 
@@ -720,7 +725,7 @@ static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked,
 	const Int widest = pickPx( c.right - c.left - 14 );
 	if( row.width != widest )
 		breakName( GadgetListBoxGetText( g.list, c.index, textColumn( g.list ) ), widest, row );
-	GameFont *font = UIStyle::menuFont( row.size );
+	GameFont *font = LobbyMenuFont( row.size );
 	const Int nameTop = c.top + MAP_PICKER_INSET + c.picture + 4;
 	const Int pitch = row.size + 3;
 	const Int linesTop = nameTop + ( c.bottom - 3 - nameTop - pitch * row.lines ) / 2;
@@ -784,7 +789,7 @@ static void drawTenant( const PickerCell &c, Int slot, Bool hovered )
 	const Int key = TEXT_TENANTS + 4 * ( slot % 2 );
 	const Int labelTop = c.top + ( c.bottom - c.top ) * 58 / 100;
 	std::vector< UnicodeString > lines;
-	GameFont *labelFont = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL + 1, TRUE );
+	GameFont *labelFont = LobbyMenuFont( UIStyle::MENU_TEXT_LABEL + 1, TRUE );
 	UIStyle::wrapLines( label, pickPx( c.right - c.left - 16 ), measureIn, labelFont, lines );
 	Int y = labelTop;
 	for( Int k = 0; k < (Int)lines.size() && k < 2; k++ )
@@ -792,7 +797,7 @@ static void drawTenant( const PickerCell &c, Int slot, Bool hovered )
 		drawIn( key + k, lines[ k ], labelFont, board( c.left + 8, y, c.right - 8, y + 18 ), UIStyle::INK, TRUE );
 		y += 18;
 	}
-	GameFont *lineFont = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL );
+	GameFont *lineFont = LobbyMenuFont( UIStyle::MENU_TEXT_LABEL );
 	lines.clear();	// wrapLines adds to what the vector holds
 	UIStyle::wrapLines( words, pickPx( c.right - c.left - 16 ), measureIn, lineFont, lines );
 	y += 4;
@@ -812,7 +817,7 @@ static Int drawFolderLine( Int key, Int lines, Int left, Int top, Int right, Int
 	where.translate( folder );
 	UnicodeString words;
 	words.format( TheGameText->fetch( "GUI:MapFolderLine" ).str(), where.str() );
-	GameFont *font = UIStyle::menuFont( size );
+	GameFont *font = LobbyMenuFont( size );
 	std::vector< UnicodeString > wrapped;
 	UIStyle::wrapLines( words, pickPx( right - left ), measureIn, font, wrapped );
 	const Int pitch = size + 6;
@@ -830,7 +835,7 @@ static void drawAddOwn( const PickerCell &c )
 	fillBox( r, GameMakeColor( 0, 0, 0, 90 ) );
 	frameBox( r, UIStyle::withAlpha( UIStyle::FRAME, 140 ) );
 	const Int y = ( c.top + c.bottom ) / 2 - 50;
-	GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL + 2, TRUE );
+	GameFont *font = LobbyMenuFont( UIStyle::MENU_TEXT_LABEL + 2, TRUE );
 	const IRegion2D at = board( c.left + 20, y, c.right - 20, y + 26 );
 	UIStyle::drawTracked( TheGameText->fetch( "GUI:MapAddOwn" ), font, at.lo.x, at.lo.y, UIStyle::INK, UIStyle::MENU_LABEL_TRACKING );
 	drawFolderLine( TEXT_EMPTY + 1, 3, c.left + 20, y + 36, c.right - 20, UIStyle::MENU_TEXT_HINT, FALSE );
@@ -839,12 +844,12 @@ static void drawAddOwn( const PickerCell &c )
 /// the list's track at the grid's right: the window's share of the rows lit
 static void drawGroove( const PickerGrid &g, Int top, Int rows, Int allRows )
 {
-	const IRegion2D groove = board( PICK_GROOVE_LEFT, top, PICK_RIGHT, PICK_BOTTOM );
+	const IRegion2D groove = board( PICK_GROOVE_LEFT, top, PICK_RIGHT, pickBottom() );
 	fillBox( groove, GameMakeColor( 0, 0, 0, 140 ) );
 	frameBox( groove, UIStyle::withAlpha( UIStyle::FRAME, 180 ) );
 	if( allRows <= rows )
 		return;
-	const Int span = PICK_BOTTOM - top;
+	const Int span = pickBottom() - top;
 	const Int t0 = top + span * g.first / allRows;
 	const Int t1 = top + span * min( allRows, g.first + rows ) / allRows;
 	const IRegion2D thumb = board( PICK_GROOVE_LEFT + 1, t0, PICK_RIGHT - 1, t1 );
@@ -860,7 +865,7 @@ static void drawTooltip( const PickerGrid &g, const PickerCell &c )
 	if( md == NULL )
 		return;
 	std::vector< UnicodeString > lines;
-	GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_HINT );
+	GameFont *font = LobbyMenuFont( UIStyle::MENU_TEXT_HINT );
 	const Int widest = pickPx( PICK_TIP_WIDTH - 28 );
 	UIStyle::wrapLines( mapFacts( md ), widest, measureIn, font, lines );
 	const Int medal = rowMedal( g, c.index );
@@ -881,7 +886,7 @@ static void drawTooltip( const PickerGrid &g, const PickerCell &c )
 	const IRegion2D r = board( x, y, x + PICK_TIP_WIDTH, y + height );
 	fillBox( r, GameMakeColor( 4, 6, 12, 240 ) );
 	frameBox( r, UIStyle::EDGE );
-	drawIn( TEXT_TIP, GadgetListBoxGetText( g.list, c.index, textColumn( g.list ) ), UIStyle::menuFont( UIStyle::MENU_TEXT_BODY ),
+	drawIn( TEXT_TIP, GadgetListBoxGetText( g.list, c.index, textColumn( g.list ) ), LobbyMenuFont( UIStyle::MENU_TEXT_BODY ),
 		board( x + 14, y + 10, x + PICK_TIP_WIDTH - 14, y + 36 ), UIStyle::INK, FALSE );
 	for( Int k = 0; k < count; k++ )
 		drawIn( TEXT_TIP + 1 + k, lines[ k ], font, board( x + 14, y + 40 + k * 21, x + PICK_TIP_WIDTH - 14, y + 40 + ( k + 1 ) * 21 ),
@@ -894,12 +899,8 @@ static void previewOnBoard( Int &left, Int &top, Int &right, Int &bottom )
 	Int x = 0, y = 0, w = 0, h = 0;
 	thePickerPreview->winGetScreenPosition( &x, &y );
 	thePickerPreview->winGetSize( &w, &h );
-	const UIStyle::BoardFit fit = UIStyle::boardFit( TheDisplay->getWidth(), TheDisplay->getHeight() );
-	const Real scale = fit.scale > 0.0f ? fit.scale : 1.0f;
-	left = REAL_TO_INT( ( x - fit.x ) / scale + 0.5f );
-	top = REAL_TO_INT( ( y - fit.y ) / scale + 0.5f );
-	right = REAL_TO_INT( ( x + w - fit.x ) / scale + 0.5f );
-	bottom = REAL_TO_INT( ( y + h - fit.y ) / scale + 0.5f );
+	LobbyLensUnmap( LOBBY_LENS_PICKER, x, y, &left, &top );
+	LobbyLensUnmap( LOBBY_LENS_PICKER, x + w, y + h, &right, &bottom );
 }
 
 /** The picked map's words, as the room shows its own map's: under a wide preview in the band the
@@ -913,9 +914,9 @@ static void drawPickedWords( const UnicodeString &name, const std::vector< Unico
 		return;
 	Int left, top, right, bottom;
 	previewOnBoard( left, top, right, bottom );
-	GameFont *nameFont = UIStyle::menuFont( UIStyle::MENU_TEXT_ROW_FIGURE );
-	GameFont *factFont = UIStyle::menuFont( UIStyle::MENU_TEXT_HINT );
-	GameFont *badgeFont = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
+	GameFont *nameFont = LobbyMenuFont( UIStyle::MENU_TEXT_ROW_FIGURE );
+	GameFont *factFont = LobbyMenuFont( UIStyle::MENU_TEXT_HINT );
+	GameFont *badgeFont = LobbyMenuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
 	if( right < PICK_COLUMN_RIGHT - 160 )
 	{
 		// beside a square preview: everything stacked down to the rules
@@ -1044,7 +1045,7 @@ static void drawPickedType( void )
 	{
 		Int left, top, right, bottom;
 		previewOnBoard( left, top, right, bottom );
-		GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
+		GameFont *font = LobbyMenuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
 		const UnicodeString tag = TheGameText->fetch( "GUI:MapStyleTag" );
 		const Int width = UIStyle::trackedWidth( tag, font, UIStyle::MENU_LABEL_TRACKING );
 		const IRegion2D chip = board( left, top, left, top + 24 );
@@ -1058,7 +1059,10 @@ static void drawPickedType( void )
 /// the foot's left: in skirmish's map lists the medal's legend with its star, then how to accept
 static void drawFoot( const PickerGrid &g )
 {
-	GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_HINT );
+	// the touch room's foot is its keys: a tap picks and ACCEPT takes it, nothing to explain
+	if( LobbyRoomTouch() )
+		return;
+	GameFont *font = LobbyMenuFont( UIStyle::MENU_TEXT_HINT );
 	const char *hintKey = kindOf( g ) == GRID_TYPES ? "GUI:MapHintAcceptType" : "GUI:MapHintAccept";
 	const UnicodeString hint = UIStyle::fitKey( hintKey, font, pickPx( 420 ) );
 	const IRegion2D foot = board( PICK_LEFT, PICK_FOOT_MIDDLE - 12, PICK_FOOT_RIGHT, PICK_FOOT_MIDDLE + 12 );
@@ -1081,7 +1085,7 @@ static void drawFoot( const PickerGrid &g )
 /// TOOLTIP:MapListCrowded, on the screen: the line under the tabs past eight seats
 static void drawCrowdLine( void )
 {
-	GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_HINT );
+	GameFont *font = LobbyMenuFont( UIStyle::MENU_TEXT_HINT );
 	UnicodeString words = TheGameText->fetch( "TOOLTIP:MapListCrowded" );
 	words.concat( u'.' );
 	std::vector< UnicodeString > lines;
@@ -1108,7 +1112,7 @@ static void drawGrid( GameWindow *window, WinInstanceData *instData )
 	if( kindOf( *g ) == GRID_MAPS && g->rows.empty() )
 	{
 		const IRegion2D head = board( PICK_LEFT, top + 10, PICK_RIGHT, top + 44 );
-		GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_ROW_FIGURE, TRUE );
+		GameFont *font = LobbyMenuFont( UIStyle::MENU_TEXT_ROW_FIGURE, TRUE );
 		const UnicodeString words = TheGameText->fetch( "GUI:MapNoneOwn" );
 		const Int width = UIStyle::trackedWidth( words, font, 2.0f );
 		UIStyle::drawTracked( words, font, ( head.lo.x + head.hi.x - width ) / 2, head.lo.y + ( boxH( head ) - lineHeight( font ) ) / 2,
@@ -1259,10 +1263,10 @@ static WindowMsgHandledType gridInput( GameWindow *window, UnsignedInt msg, Wind
 		{
 			g->pressed = TRUE;
 			// the groove: a press on the thumb takes it, one beside it moves a window's worth
-			const IRegion2D groove = board( PICK_GROOVE_LEFT - 6, top, PICK_RIGHT, PICK_BOTTOM );
+			const IRegion2D groove = board( PICK_GROOVE_LEFT - 6, top, PICK_RIGHT, pickBottom() );
 			if( allRows > shape.rows && inside( groove, x, y ) )
 			{
-				const Int span = PICK_BOTTOM - top;
+				const Int span = pickBottom() - top;
 				const Int t0 = top + span * g->first / allRows;
 				const Int t1 = top + span * min( allRows, g->first + shape.rows ) / allRows;
 				const IRegion2D thumb = board( PICK_GROOVE_LEFT - 6, t0, PICK_RIGHT, t1 );
@@ -1277,7 +1281,7 @@ static WindowMsgHandledType gridInput( GameWindow *window, UnsignedInt msg, Wind
 		case GWM_LEFT_DRAG:
 			if( g->grab >= 0 && allRows > shape.rows )
 			{
-				const IRegion2D track = board( PICK_GROOVE_LEFT, top, PICK_RIGHT, PICK_BOTTOM );
+				const IRegion2D track = board( PICK_GROOVE_LEFT, top, PICK_RIGHT, pickBottom() );
 				const Int span = max( 1, boxH( track ) );
 				scrollTo( *g, ( ( y - g->grab - track.lo.y ) * allRows + span / 2 ) / span );
 			}
@@ -1358,7 +1362,7 @@ static void drawHead( GameWindow *window, WinInstanceData *instData )
 {
 	Int x = 0, y = 0;
 	window->winGetScreenPosition( &x, &y );
-	GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
+	GameFont *font = LobbyMenuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
 	UIStyle::drawTracked( UIStyle::capitals( GadgetStaticTextGetText( window ) ), font, x, y, UIStyle::ACTIVE, UIStyle::MENU_LABEL_TRACKING );
 }
 
@@ -1485,8 +1489,8 @@ void MapPickerDrawTab( GameWindow *window, WinInstanceData *instData )
 
 	// the button's own words, put in capitals once; a list tab's count after them in its own string
 	UIStyle::menuTab( box, NULL, isOpen, hovered );
-	GameFont *labelFont = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL + 2, TRUE );
-	GameFont *tailFont = UIStyle::menuFont( UIStyle::MENU_TEXT_HINT );
+	GameFont *labelFont = LobbyMenuFont( UIStyle::MENU_TEXT_LABEL + 2, TRUE );
+	GameFont *tailFont = LobbyMenuFont( UIStyle::MENU_TEXT_HINT );
 	const UnicodeString words = lead->getText();
 	const UnicodeString capital = UIStyle::capitals( words );
 	if( capital.compare( words ) != 0 )

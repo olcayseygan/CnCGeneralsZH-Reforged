@@ -36,6 +36,10 @@
 // is placed here at one scale from the screen's right edge (GameClient/MainMenuLayout.h) and drawn
 // here.  Multiplayer opens the LAN lobby; online play is entered from the launcher, which starts the
 // game with -online and -onlinelogin (Shell::showShell), and only such a game has an ONLINE key.
+//
+// On a touch phone (TouchUI_enabled) the same windows re-flow to the phone's sizes: the rail at the
+// bottom right with its buttons two to a row, the leaving key at the top left with the list's title
+// beside it, the panels to the rail's left on its foot, no hover card.  See "The phone's menu" below.
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
@@ -73,6 +77,7 @@
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/UIStyle.h"
+#include "GameClient/TouchUI.h"
 #include "GameClient/Image.h"
 #include "GameNetwork/GUIUtil.h"
 #include "GameClient/Mouse.h"
@@ -406,9 +411,16 @@ static IRegion2D windowRegion( GameWindow *window )
 
 /** Arial at a size given at 1080, on the menu's scale (the height's), never under the menu
 	* language's floor.  UIStyle::menuFont scales by the smaller axis, which at 4:3 would set the
-	* rail's words a quarter smaller than its boxes. */
+	* rail's words a quarter smaller than its boxes.  On a phone the desktop's sizes map onto the
+	* touch spec's: a label 13 dp, body 16, a key 18, a title 24, the wordmark 28. */
 static GameFont *railFont( Int px1080, Bool bold )
 {
+	if( TouchUI_enabled() )
+	{
+		const Real dp = px1080 >= 45 ? 28.0f : px1080 >= 25 ? TOUCH_TEXT_TITLE_DP : px1080 >= 20 ? 18.0f
+			: px1080 >= 16 ? TOUCH_TEXT_BODY_DP : TOUCH_TEXT_SMALL_DP;
+		return TouchUI_font( dp, bold );
+	}
 	const Int em = max( (Int)UIStyle::MENU_TEXT_FLOOR, len( (Real)px1080 ) );
 	return TheFontLibrary->getFont( AsciiString( "Arial" ), UIStyle::menuFontPoints( em ), bold );
 }
@@ -474,7 +486,8 @@ static DisplayString *textPanelTitle = NULL;
 static DisplayString *textMissionLabel = NULL;
 static DisplayString *textDifficultyLabel = NULL;
 static DisplayString *textTip = NULL;
-static DisplayString *textCard[ 3 ][ 3 ] = { { NULL, NULL, NULL }, { NULL, NULL, NULL }, { NULL, NULL, NULL } };
+/// a Mods card's name, version tag, fact line, and on the phone the fact's second line
+static DisplayString *textCard[ 3 ][ 4 ] = { { NULL, NULL, NULL, NULL }, { NULL, NULL, NULL, NULL }, { NULL, NULL, NULL, NULL } };
 
 static void freeMenuTexts( void )
 {
@@ -487,7 +500,7 @@ static void freeMenuTexts( void )
 	freeText( textDifficultyLabel );
 	freeText( textTip );
 	for( Int c = 0; c < 3; ++c )
-		for( Int i = 0; i < 3; ++i )
+		for( Int i = 0; i < 4; ++i )
 			freeText( textCard[ c ][ i ] );
 }
 
@@ -591,10 +604,200 @@ static Bool railCaption( void )
 	return railList != RAIL_MAIN;
 }
 
+//-------------------------------------------------------------------------------------------------
+// The phone's menu (docs/plans/ANDROID-TOUCH-MENUS.md in the wrapper).  Still the 1080 board on the
+// height's scale, so place, onScreen and the draw helpers serve both; only the numbers change, given
+// here in dp.  A dp is the height over 460.8 and a board unit the height over 1080, so a dp is
+// 2.34 units on every screen.  The rail stands on the safe area's bottom right, its buttons 56 dp
+// rows two to a row (an odd last one across both); the leaving key (EXIT, BACK) is a 48 dp key at
+// the top left inside the safe area with the list's title beside it; a panel opens to the rail's
+// left with its foot on the rail's.
+//-------------------------------------------------------------------------------------------------
+namespace TouchMenu
+{
+	const Real PAD = 16.0f;							///< inside the rail and a panel
+	const Real COLUMN = 180.0f;					///< a rail button's width, two to a row
+	const Real HEAD = 100.0f;						///< the rail's name over its buttons
+	const Real FAMILY_TOP = 16.0f;			///< the family line and the version
+	const Real FAMILY = 18.0f;
+	const Real WORDMARK_TOP = 38.0f;
+	const Real WORDMARK = 40.0f;
+	const Real HEADER_RULE = 82.0f;
+	const Real EDGE = 12.0f;						///< off the top and the foot where the OS asks for no inset
+	const Real LEAVE_WIDTH = 140.0f;		///< the leaving key
+	const Real PANEL_GAP = 12.0f;				///< between a panel and the rail
+	const Real PANEL_WIDTH = 500.0f;		///< a panel at most; less on a screen narrower than 20:9
+	const Real PANEL_LEAST = 300.0f;		///< and at least; under it, or too tall, the panel stands over the rail
+	const Real PANEL_TITLE = 40.0f;			///< its title's row, then the rule under it
+	const Real PANEL_TITLE_STEP = 48.0f;
+	const Real PANEL_HEAD = 78.0f;			///< the first row's top
+	const Real LABEL = 22.0f;						///< MISSION, DIFFICULTY and the air under them
+	const Real SECTION = 12.0f;
+	const Real TILE_LEAST = 56.0f;			///< a mission tile's least width; tiles wrap to more rows under it
+	const Real CARD_GAP = 12.0f;
+	const Real MODE_ROW = 80.0f;				///< a Mods card on the phone: a row, the picture at its left
+}
+
+static Bool touchMenu( void )
+{
+	return TouchUI_enabled();
+}
+
+/// a length in dp in board units
+static Int dpUnits( Real dp )
+{
+	return (Int)( dp * MainMenuLayout::BOARD_HEIGHT / TOUCH_DP_PER_HEIGHT + 0.5f );
+}
+
+/// screen pixels in board units
+static Int pixelUnits( Int pixels )
+{
+	const Int h = TheDisplay->getHeight();
+	return h > 0 ? (Int)( pixels * (Real)MainMenuLayout::BOARD_HEIGHT / h + 0.5f ) : pixels;
+}
+
+/// the safe area's edges on the board: the board's x 1920 is the screen's right edge
+static Int touchLeft( void )
+{
+	return MainMenuLayout::BOARD_WIDTH - pixelUnits( TheDisplay->getWidth() ) + pixelUnits( TouchUI_insetLeft() );
+}
+
+static Int touchRight( void )
+{
+	return MainMenuLayout::BOARD_WIDTH - pixelUnits( TouchUI_insetRight() );
+}
+
+static Int touchTop( void )
+{
+	return max( pixelUnits( TouchUI_insetTop() ), dpUnits( TouchMenu::EDGE ) );
+}
+
+static Int touchBottom( void )
+{
+	return MainMenuLayout::BOARD_HEIGHT - max( pixelUnits( TouchUI_insetBottom() ), dpUnits( TouchMenu::EDGE ) );
+}
+
+static Rect touchRailRect( Int items )
+{
+	using namespace TouchMenu;
+	const Int rows = max( 1, ( items + 1 ) / 2 );
+	const Int right = touchRight(), bottom = touchBottom();
+	const Int height = dpUnits( HEAD + rows * TOUCH_LIST_ROW_DP + ( rows - 1 ) * TOUCH_GAP_DP + PAD );
+	return MainMenuLayout::rect( right - dpUnits( 2 * PAD + 2 * COLUMN + TOUCH_GAP_DP ), bottom - height, right, bottom );
+}
+
+/// button index of items; index == items is the leaving key, at the top left
+static Rect touchRailButton( Int index, Int items )
+{
+	using namespace TouchMenu;
+	if( index >= items )
+	{
+		const Int left = touchLeft(), top = touchTop();
+		return MainMenuLayout::rect( left, top, left + dpUnits( LEAVE_WIDTH ), top + dpUnits( TOUCH_TARGET_DP ) );
+	}
+	const Rect rail = touchRailRect( items );
+	const Int row = index / 2, column = index % 2;
+	const Int top = rail.top + dpUnits( HEAD + row * ( TOUCH_LIST_ROW_DP + TOUCH_GAP_DP ) );
+	Int left = rail.left + dpUnits( PAD + column * ( COLUMN + TOUCH_GAP_DP ) );
+	Int right = left + dpUnits( COLUMN );
+	if( items % 2 == 1 && index == items - 1 )
+	{
+		left = rail.left + dpUnits( PAD );
+		right = rail.right - dpUnits( PAD );
+	}
+	return MainMenuLayout::rect( left, top, right, top + dpUnits( TOUCH_LIST_ROW_DP ) );
+}
+
 static Rect railRect( void )
 {
 	GameWindow *list[ 8 ];
-	return MainMenuLayout::railRect( railCaption(), railButtons( list ) - 1 );
+	const Int items = railButtons( list ) - 1;
+	if( touchMenu() )
+		return touchRailRect( items );
+	return MainMenuLayout::railRect( railCaption(), items );
+}
+
+static Rect railButtonRect( Int index, Int items )
+{
+	if( touchMenu() )
+		return touchRailButton( index, items );
+	return MainMenuLayout::railButton( railCaption(), index, items );
+}
+
+/// a panel's sides on the phone: left of the rail inside the safe area, or over the rail, the safe
+/// area's left to the rail's right, where it is narrower than PANEL_LEAST beside it (16:10 and
+/// squarer) or too tall to clear the leaving key; the rail then hides while the panel is open
+static void touchPanelSides( Int &left, Int &right, Bool overRail )
+{
+	const Rect rail = railRect();
+	if( overRail )
+	{
+		left = touchLeft();
+		right = rail.right;
+		return;
+	}
+	right = rail.left - dpUnits( TouchMenu::PANEL_GAP );
+	left = max( touchLeft(), right - dpUnits( TouchMenu::PANEL_WIDTH ) );
+}
+
+/// whether a panel of sides left..right whose top is top has to stand over the rail instead
+static Bool touchPanelCramped( Int left, Int right, Int top )
+{
+	return right - left < dpUnits( TouchMenu::PANEL_LEAST ) || top < touchTop() + dpUnits( TOUCH_TARGET_DP + TOUCH_GAP_DP );
+}
+
+/// mission tiles to a row on the phone: as many as stay TILE_LEAST wide, every one when they fit
+static Int touchTilesPerRow( Int count, Int width )
+{
+	const Int gap = dpUnits( TOUCH_GAP_DP );
+	const Int fit = ( width + gap ) / ( dpUnits( TouchMenu::TILE_LEAST ) + gap );
+	return max( 1, min( max( 1, count ), fit ) );
+}
+
+static Int panelPad( void )
+{
+	return touchMenu() ? dpUnits( TouchMenu::PAD ) : MainMenuLayout::PANEL_PAD;
+}
+
+static MainMenuLayout::CampaignPanel touchCampaignPanel( Bool tabs, Bool tiles, Bool overRail = FALSE )
+{
+	using namespace TouchMenu;
+	Int left, right;
+	touchPanelSides( left, right, overRail );
+	MainMenuLayout::CampaignPanel p;
+	p.tabsTop = p.missionLabel = p.tilesTop = -1;
+	// from the panel's top first, moved onto the rail's foot once the height is known
+	Int y = dpUnits( PANEL_HEAD );
+	if( tabs )
+	{
+		p.tabsTop = y;
+		y += dpUnits( TOUCH_TARGET_DP + SECTION );
+	}
+	if( tiles )
+	{
+		const Int perRow = touchTilesPerRow( missionCount, right - left - 2 * dpUnits( PAD ) );
+		const Int rows = ( max( 1, missionCount ) + perRow - 1 ) / perRow;
+		p.missionLabel = y;
+		p.tilesTop = y + dpUnits( LABEL );
+		y = p.tilesTop + rows * dpUnits( TOUCH_LIST_ROW_DP ) + ( rows - 1 ) * dpUnits( TOUCH_GAP_DP ) + dpUnits( SECTION );
+	}
+	p.difficultyLabel = y;
+	p.keysTop = y + dpUnits( LABEL );
+	const Int height = p.keysTop + dpUnits( TOUCH_PRIMARY_KEY_DP + PAD );
+	const Int top = touchBottom() - height;
+	if( !overRail && touchPanelCramped( left, right, top ) )
+		return touchCampaignPanel( tabs, tiles, TRUE );
+	if( p.tabsTop >= 0 )
+		p.tabsTop += top;
+	if( p.missionLabel >= 0 )
+	{
+		p.missionLabel += top;
+		p.tilesTop += top;
+	}
+	p.difficultyLabel += top;
+	p.keysTop += top;
+	p.panel = MainMenuLayout::rect( left, top, right, top + height );
+	return p;
 }
 
 /// the lit key Enter presses on the rail; Medium and Direct Strike light themselves in their panels
@@ -631,7 +834,91 @@ static GameWindow *railOpen( void )
 static MainMenuLayout::CampaignPanel campaignPanel( void )
 {
 	const Bool challenge = railSide == SIDE_CHALLENGE;
+	if( touchMenu() )
+		return touchCampaignPanel( campaignTabs && !challenge, !challenge );
 	return MainMenuLayout::campaignPanel( campaignTabs && !challenge, !challenge );
+}
+
+/// the panel's content between its pads
+static void panelContent( const MainMenuLayout::CampaignPanel &p, Int &left, Int &right )
+{
+	left = p.panel.left + panelPad();
+	right = p.panel.right - panelPad();
+}
+
+/// the two tabs, Generals then Zero Hour
+static Rect campaignTabRect( const MainMenuLayout::CampaignPanel &p, Int index )
+{
+	if( !touchMenu() )
+		return MainMenuLayout::campaignTab( index, p.tabsTop );
+	Int left, right;
+	panelContent( p, left, right );
+	const Int half = ( right - left - dpUnits( TOUCH_GAP_DP ) ) / 2;
+	const Int bottom = p.tabsTop + dpUnits( TOUCH_TARGET_DP );
+	return index == 0 ? MainMenuLayout::rect( left, p.tabsTop, left + half, bottom )
+		: MainMenuLayout::rect( right - half, p.tabsTop, right, bottom );
+}
+
+/// mission tile index of count: one row on the desktop, rows of touchTilesPerRow on the phone
+static Rect missionTileRect( const MainMenuLayout::CampaignPanel &p, Int index, Int count )
+{
+	if( !touchMenu() )
+		return MainMenuLayout::missionTile( index, count, p.tilesTop );
+	Int left, right;
+	panelContent( p, left, right );
+	const Int gap = dpUnits( TOUCH_GAP_DP ), height = dpUnits( TOUCH_LIST_ROW_DP );
+	const Int perRow = touchTilesPerRow( count, right - left );
+	const Real width = ( right - left - gap * ( perRow - 1 ) ) / (Real)perRow;
+	const Int column = index % perRow, row = index / perRow;
+	const Int x0 = left + (Int)( column * ( width + gap ) + 0.5f );
+	const Int x1 = left + (Int)( column * ( width + gap ) + width + 0.5f );
+	const Int y0 = p.tilesTop + row * ( height + gap );
+	return MainMenuLayout::rect( x0, y0, x1, y0 + height );
+}
+
+/// Easy, Medium, Hard in one row; on the phone Medium, the panel's primary, is the widest
+static Rect difficultyKeyRect( const MainMenuLayout::CampaignPanel &p, Int index )
+{
+	if( !touchMenu() )
+		return MainMenuLayout::difficultyKey( index, p.keysTop );
+	Int left, right;
+	panelContent( p, left, right );
+	const Int gap = dpUnits( TOUCH_GAP_DP ), height = dpUnits( TOUCH_PRIMARY_KEY_DP );
+	const Int keys = right - left - 2 * gap;
+	const Int primary = min( dpUnits( TOUCH_PRIMARY_KEY_WIDTH_DP ), (Int)( keys * 0.42f ) );
+	const Int side = ( keys - primary ) / 2;
+	if( index == 0 )
+		return MainMenuLayout::rect( left, p.keysTop, left + side, p.keysTop + height );
+	if( index == 2 )
+		return MainMenuLayout::rect( right - side, p.keysTop, right, p.keysTop + height );
+	return MainMenuLayout::rect( left + side + gap, p.keysTop, right - side - gap, p.keysTop + height );
+}
+
+/// the Mods panel and its three cards; on the phone the cards are rows down the panel, a third of
+/// its width being too narrow for a name at the touch text floor
+static Rect modsPanelRect( void )
+{
+	if( !touchMenu() )
+		return MainMenuLayout::modsPanel( railRect().bottom );
+	using namespace TouchMenu;
+	Int left, right;
+	touchPanelSides( left, right, FALSE );
+	const Int height = dpUnits( PANEL_HEAD ) + MainMenuLayout::MODE_CARDS * dpUnits( MODE_ROW )
+		+ ( MainMenuLayout::MODE_CARDS - 1 ) * dpUnits( CARD_GAP ) + dpUnits( PAD );
+	const Int bottom = touchBottom();
+	if( touchPanelCramped( left, right, bottom - height ) )
+		touchPanelSides( left, right, TRUE );
+	return MainMenuLayout::rect( left, bottom - height, right, bottom );
+}
+
+static Rect modeCardRect( Int index )
+{
+	if( !touchMenu() )
+		return MainMenuLayout::modeCard( index, railRect().bottom );
+	using namespace TouchMenu;
+	const Rect p = modsPanelRect();
+	const Int top = p.top + dpUnits( PANEL_HEAD ) + index * ( dpUnits( MODE_ROW ) + dpUnits( CARD_GAP ) );
+	return MainMenuLayout::rect( p.left + dpUnits( PAD ), top, p.right - dpUnits( PAD ), top + dpUnits( MODE_ROW ) );
 }
 
 /// the open panel on the board, FALSE with none
@@ -644,10 +931,17 @@ static Bool panelRect( Rect &r )
 	}
 	if( railPanel == PANEL_MODS )
 	{
-		r = MainMenuLayout::modsPanel( railRect().bottom );
+		r = modsPanelRect();
 		return TRUE;
 	}
 	return FALSE;
+}
+
+/// the phone's open panel stands over the rail (touchPanelSides): the rail hides but its leaving key
+static Bool panelOverRail( void )
+{
+	Rect r;
+	return touchMenu() && panelRect( r ) && r.right > railRect().left;
 }
 
 /// a check-like button's pushed state, the open side's and the picked mission's
@@ -684,40 +978,59 @@ static void layOutMenu( void )
 		showFrame( f, FALSE );
 	if( buttonOnline )
 		buttonOnline->winHide( TRUE );
+	// on the phone the leaving keys stand on the menu's parent, out of their frames (dressMenu)
+	if( touchMenu() )
+	{
+		GameWindow *leaving[] = { buttonExit, buttonSingleBack, buttonLoadReplayBack };
+		for( Int i = 0; i < (Int)ARRAY_SIZE( leaving ); ++i )
+			if( leaving[ i ] )
+				leaving[ i ]->winHide( TRUE );
+	}
 
 	// the rail
 	const Int railFrame = railList == RAIL_SOLO ? FRAME_SOLO : railList == RAIL_LOAD ? FRAME_LOAD : FRAME_MAIN;
 	GameWindow *list[ 8 ];
 	const Int count = railButtons( list );
+	const Bool overRail = panelOverRail();
 	placeFrame( railFrame, railRect() );
-	showFrame( railFrame, TRUE );
+	showFrame( railFrame, !overRail );
 	for( Int b = 0; b < count; ++b )
 	{
-		place( list[ b ], MainMenuLayout::railButton( railCaption(), b, count - 1 ) );
+		place( list[ b ], railButtonRect( b, count - 1 ) );
 		if( list[ b ] )
-			list[ b ]->winHide( FALSE );
+			list[ b ]->winHide( overRail && b < count - 1 );
 	}
 	if( labelVersion )
 	{
-		place( labelVersion, MainMenuLayout::rect( MainMenuLayout::CONTENT_RIGHT - 240, MainMenuLayout::FAMILY_TOP,
-			MainMenuLayout::CONTENT_RIGHT, MainMenuLayout::FAMILY_TOP + 18 ) );
-		labelVersion->winHide( FALSE );
+		if( touchMenu() )
+		{
+			const Rect rail = railRect();
+			const Int right = rail.right - dpUnits( TouchMenu::PAD ), top = rail.top + dpUnits( TouchMenu::FAMILY_TOP );
+			place( labelVersion, MainMenuLayout::rect( right - dpUnits( 110.0f ), top, right, top + dpUnits( TouchMenu::FAMILY ) ) );
+		}
+		else
+			place( labelVersion, MainMenuLayout::rect( MainMenuLayout::CONTENT_RIGHT - 240, MainMenuLayout::FAMILY_TOP,
+				MainMenuLayout::CONTENT_RIGHT, MainMenuLayout::FAMILY_TOP + 18 ) );
+		labelVersion->winHide( overRail );
 	}
 
 	if( railPanel == PANEL_CAMPAIGN )
 	{
 		const MainMenuLayout::CampaignPanel p = campaignPanel();
-		const Int left = p.panel.left + MainMenuLayout::PANEL_PAD, right = p.panel.right - MainMenuLayout::PANEL_PAD;
+		Int left, right;
+		panelContent( p, left, right );
 		if( p.tabsTop >= 0 )
 		{
-			placeFrame( FRAME_TABS, MainMenuLayout::rect( left, p.tabsTop, right, p.tabsTop + MainMenuLayout::TAB_HEIGHT ) );
+			const Rect tab = campaignTabRect( p, 0 );
+			placeFrame( FRAME_TABS, MainMenuLayout::rect( left, tab.top, right, tab.bottom ) );
 			showFrame( FRAME_TABS, TRUE );
-			place( buttonCampaignGenerals, MainMenuLayout::campaignTab( 0, p.tabsTop ) );
-			place( buttonCampaignZH, MainMenuLayout::campaignTab( 1, p.tabsTop ) );
+			place( buttonCampaignGenerals, tab );
+			place( buttonCampaignZH, campaignTabRect( p, 1 ) );
 		}
 		if( p.tilesTop >= 0 )
 		{
-			placeFrame( FRAME_TILES, MainMenuLayout::rect( left, p.tilesTop, right, p.tilesTop + MainMenuLayout::TILE_HEIGHT ) );
+			const Rect last = missionTileRect( p, max( 0, missionCount - 1 ), missionCount );
+			placeFrame( FRAME_TILES, MainMenuLayout::rect( left, p.tilesTop, right, last.bottom ) );
 			showFrame( FRAME_TILES, TRUE );
 			for( Int m = 0; m < MISSION_BUTTONS; ++m )
 			{
@@ -725,19 +1038,19 @@ static void layOutMenu( void )
 					continue;
 				buttonMission[ m ]->winHide( m >= missionCount );
 				if( m < missionCount )
-					place( buttonMission[ m ], MainMenuLayout::missionTile( m, missionCount, p.tilesTop ) );
+					place( buttonMission[ m ], missionTileRect( p, m, missionCount ) );
 			}
 		}
-		placeFrame( FRAME_KEYS, MainMenuLayout::rect( left, p.keysTop, right, p.keysTop + MainMenuLayout::BUTTON_HEIGHT ) );
+		const Rect easy = difficultyKeyRect( p, 0 );
+		placeFrame( FRAME_KEYS, MainMenuLayout::rect( left, easy.top, right, easy.bottom ) );
 		showFrame( FRAME_KEYS, TRUE );
-		place( buttonEasy, MainMenuLayout::difficultyKey( 0, p.keysTop ) );
-		place( buttonMedium, MainMenuLayout::difficultyKey( 1, p.keysTop ) );
-		place( buttonHard, MainMenuLayout::difficultyKey( 2, p.keysTop ) );
+		place( buttonEasy, easy );
+		place( buttonMedium, difficultyKeyRect( p, 1 ) );
+		place( buttonHard, difficultyKeyRect( p, 2 ) );
 	}
 	else if( railPanel == PANEL_MODS )
 	{
-		const Int foot = railRect().bottom;
-		const Rect a = MainMenuLayout::modeCard( 0, foot ), b = MainMenuLayout::modeCard( 1, foot ), c = MainMenuLayout::modeCard( 2, foot );
+		const Rect a = modeCardRect( 0 ), b = modeCardRect( 1 ), c = modeCardRect( 2 );
 		placeFrame( FRAME_MODS, MainMenuLayout::rect( a.left, a.top, c.right, c.bottom ) );
 		showFrame( FRAME_MODS, TRUE );
 		place( buttonModeDirectStrike, a );
@@ -946,10 +1259,12 @@ static void drawPanel( const Rect &panel1080, const UnicodeString &title )
 	const IRegion2D panel = onScreen( panel1080 );
 	UIStyle::glass( panel, 168 );
 	UIStyle::litEdge( panel, UIStyle::withAlpha( UIStyle::EDGE, 200 ) );
-	const Int left = panel1080.left + MainMenuLayout::PANEL_PAD, right = panel1080.right - MainMenuLayout::PANEL_PAD;
+	const Int left = panel1080.left + panelPad(), right = panel1080.right - panelPad();
+	const Bool touch = touchMenu();
 	drawWords( menuText( textPanelTitle, UIStyle::capitals( title ), railFont( UIStyle::MENU_TEXT_TITLE, TRUE ) ),
-		left, panel1080.top + MainMenuLayout::PANEL_PAD, 50, UIStyle::INK );
-	rule( left, right, panel1080.top + MainMenuLayout::PANEL_PAD + MainMenuLayout::PANEL_TITLE_STEP, UIStyle::FRAME );
+		left, panel1080.top + panelPad(), touch ? dpUnits( TouchMenu::PANEL_TITLE ) : 50, UIStyle::INK );
+	rule( left, right, panel1080.top + panelPad() + ( touch ? dpUnits( TouchMenu::PANEL_TITLE_STEP ) : MainMenuLayout::PANEL_TITLE_STEP ),
+		UIStyle::FRAME );
 }
 
 /// the hovered button's one line: left of the rail (or of the panel it opened) for a rail button,
@@ -1004,35 +1319,72 @@ static void drawMenu( GameWindow *, WinInstanceData * )
 	using namespace MainMenuLayout;
 	const Rect rail1080 = railRect();
 	const IRegion2D rail = onScreen( rail1080 );
-	UIStyle::glass( rail, 168 );
-	dimNear( rail );
-	railFrame( rail );
-
-	// the game's name: the family line (the version is LabelVersion at its right), the wordmark
-	drawWords( menuText( textFamily, UnicodeString( u"COMMAND & CONQUER GENERALS" ), railFont( UIStyle::MENU_TEXT_LABEL, TRUE ) ),
-		CONTENT_LEFT, FAMILY_TOP, 18, UIStyle::MUTED );
-	GameFont *wordmarkFont = railFont( 50, TRUE );
-	menuText( textWordmark[ 0 ], UnicodeString( u"Zero Hour" ), wordmarkFont );
-	menuText( textWordmark[ 1 ], UnicodeString( u" Reforged" ), wordmarkFont );
-	Int first, second, height;
-	textWordmark[ 0 ]->getSize( &first, &height );
-	textWordmark[ 1 ]->getSize( &second, &height );
-	const IRegion2D mark = onScreen( rect( CONTENT_LEFT - 2, WORDMARK_TOP, CONTENT_RIGHT, WORDMARK_TOP + 60 ) );
-	UIStyle::wordmark( textWordmark, mark.lo.x + first + second, ( mark.lo.y + mark.hi.y - height ) / 2 );
-	rule( CONTENT_LEFT, CONTENT_RIGHT, HEADER_RULE, UIStyle::FRAME );
-
-	if( railCaption() )
+	const Bool touch = touchMenu();
+	// the phone's panel over the rail hides it, head and all
+	if( !panelOverRail() )
 	{
-		const char *key = railList == RAIL_SOLO ? "GUI:SinglePlayer" : "GUI:ReplayMenu";
-		drawWords( menuText( textCaption, UIStyle::capitals( TheGameText->fetch( key ) ), railFont( UIStyle::MENU_TEXT_LABEL, TRUE ) ),
-			CONTENT_LEFT, LIST_TOP, 20, UIStyle::ACTIVE );
+		UIStyle::glass( rail, 168 );
+		dimNear( rail );
+		railFrame( rail );
+
+		// the rail's head, at the desktop's numbers or the phone's
+		const Int contentLeft = touch ? rail1080.left + dpUnits( TouchMenu::PAD ) : CONTENT_LEFT;
+		const Int contentRight = touch ? rail1080.right - dpUnits( TouchMenu::PAD ) : CONTENT_RIGHT;
+		const Int familyTop = touch ? rail1080.top + dpUnits( TouchMenu::FAMILY_TOP ) : FAMILY_TOP;
+		const Int familyHeight = touch ? dpUnits( TouchMenu::FAMILY ) : 18;
+		const Int wordmarkTop = touch ? rail1080.top + dpUnits( TouchMenu::WORDMARK_TOP ) : WORDMARK_TOP;
+		const Int wordmarkHeight = touch ? dpUnits( TouchMenu::WORDMARK ) : 60;
+		const Int headerRule = touch ? rail1080.top + dpUnits( TouchMenu::HEADER_RULE ) : HEADER_RULE;
+
+		// the game's name: the family line (the version is LabelVersion at its right), the wordmark
+		drawWords( menuText( textFamily, UnicodeString( u"COMMAND & CONQUER GENERALS" ), railFont( UIStyle::MENU_TEXT_LABEL, TRUE ) ),
+			contentLeft, familyTop, familyHeight, UIStyle::MUTED );
+		GameFont *wordmarkFont = railFont( 50, TRUE );
+		menuText( textWordmark[ 0 ], UnicodeString( u"Zero Hour" ), wordmarkFont );
+		menuText( textWordmark[ 1 ], UnicodeString( u" Reforged" ), wordmarkFont );
+		Int first, second, height;
+		textWordmark[ 0 ]->getSize( &first, &height );
+		textWordmark[ 1 ]->getSize( &second, &height );
+		const IRegion2D mark = onScreen( rect( contentLeft - 2, wordmarkTop, contentRight, wordmarkTop + wordmarkHeight ) );
+		UIStyle::wordmark( textWordmark, mark.lo.x + first + second, ( mark.lo.y + mark.hi.y - height ) / 2 );
+		rule( contentLeft, contentRight, headerRule, UIStyle::FRAME );
 	}
-	// the faint rule over the leaving button
+
 	GameWindow *list[ 8 ];
 	const Int count = railButtons( list );
-	const Int split = railButton( railCaption(), count - 1, count - 1 ).top - SPLIT / 2;
-	const IRegion2D faint = onScreen( rect( CONTENT_LEFT, split, CONTENT_RIGHT, split ) );
-	TheDisplay->drawFillRect( faint.lo.x, faint.lo.y, faint.hi.x - faint.lo.x, 1, UIStyle::withAlpha( UIStyle::FRAME, 110 ) );
+	if( touch )
+	{
+		// the list's title beside the leaving key, on a plate of its own over the shell map
+		if( railCaption() )
+		{
+			const char *key = railList == RAIL_SOLO ? "GUI:SinglePlayer" : "GUI:ReplayMenu";
+			DisplayString *title = menuText( textCaption, UIStyle::capitals( TheGameText->fetch( key ) ), railFont( UIStyle::MENU_TEXT_TITLE, TRUE ) );
+			Int tw, th;
+			title->getSize( &tw, &th );
+			const IRegion2D leave = onScreen( railButtonRect( count - 1, count - 1 ) );
+			IRegion2D plate;
+			plate.lo.x = leave.hi.x + TouchUI_gap();
+			plate.lo.y = leave.lo.y;
+			plate.hi.x = plate.lo.x + tw + 2 * TouchUI_dp( TouchMenu::PAD );
+			plate.hi.y = leave.hi.y;
+			UIStyle::glass( plate, 168 );
+			outlineRegion( plate, UIStyle::FRAME );
+			title->draw( plate.lo.x + TouchUI_dp( TouchMenu::PAD ), ( plate.lo.y + plate.hi.y - th ) / 2, UIStyle::INK, shadowColor() );
+		}
+	}
+	else
+	{
+		if( railCaption() )
+		{
+			const char *key = railList == RAIL_SOLO ? "GUI:SinglePlayer" : "GUI:ReplayMenu";
+			drawWords( menuText( textCaption, UIStyle::capitals( TheGameText->fetch( key ) ), railFont( UIStyle::MENU_TEXT_LABEL, TRUE ) ),
+				CONTENT_LEFT, LIST_TOP, 20, UIStyle::ACTIVE );
+		}
+		// the faint rule over the leaving button
+		const Int split = railButton( railCaption(), count - 1, count - 1 ).top - SPLIT / 2;
+		const IRegion2D faint = onScreen( rect( CONTENT_LEFT, split, CONTENT_RIGHT, split ) );
+		TheDisplay->drawFillRect( faint.lo.x, faint.lo.y, faint.hi.x - faint.lo.x, 1, UIStyle::withAlpha( UIStyle::FRAME, 110 ) );
+	}
 
 	Rect panel1080;
 	if( panelRect( panel1080 ) )
@@ -1042,19 +1394,21 @@ static void drawMenu( GameWindow *, WinInstanceData * )
 			GameWindow *open = railOpen();
 			drawPanel( panel1080, open ? open->winGetText() : UnicodeString::TheEmptyString );
 			const CampaignPanel p = campaignPanel();
-			const Int left = panel1080.left + PANEL_PAD;
+			const Int left = panel1080.left + panelPad();
+			const Int labelHeight = touch ? dpUnits( TouchMenu::LABEL ) : 20;
 			if( p.missionLabel >= 0 )
 				drawWords( menuText( textMissionLabel, UIStyle::capitals( TheGameText->fetch( "GUI:MainMenuMission" ) ),
-					railFont( UIStyle::MENU_TEXT_LABEL, TRUE ) ), left, p.missionLabel, 20, UIStyle::MUTED );
+					railFont( UIStyle::MENU_TEXT_LABEL, TRUE ) ), left, p.missionLabel, labelHeight, UIStyle::MUTED );
 			drawWords( menuText( textDifficultyLabel, UIStyle::capitals( TheGameText->fetch( "GUI:MainMenuDifficulty" ) ),
-				railFont( UIStyle::MENU_TEXT_LABEL, TRUE ) ), left, p.difficultyLabel, 20, UIStyle::MUTED );
+				railFont( UIStyle::MENU_TEXT_LABEL, TRUE ) ), left, p.difficultyLabel, labelHeight, UIStyle::MUTED );
 		}
 		else
 			drawPanel( panel1080, TheGameText->fetch( "GUI:Mods" ) );
 
-		// the open button's green line, run across to the panel it opened
+		// the open button's green line, run across to the panel it opened; on the phone the button's own
+		// green says it, a line from the right column would cross the left one
 		GameWindow *open = railOpen();
-		if( open )
+		if( open && !touch )
 		{
 			const IRegion2D b = windowRegion( open );
 			const IRegion2D panel = onScreen( panel1080 );
@@ -1062,7 +1416,9 @@ static void drawMenu( GameWindow *, WinInstanceData * )
 			UIStyle::litLine( panel.hi.x, y, b.lo.x - panel.hi.x, max( 1, len( 2.0f ) ), UIStyle::ACTIVE );
 		}
 	}
-	drawTooltip();
+	// a finger has no hover: nothing waits on it on the phone
+	if( !touch )
+		drawTooltip();
 }
 
 /** A rail button, menu_button in the design: black over the glass and a FRAME edge; the lit one an
@@ -1234,6 +1590,81 @@ static void drawModePicture( Int mode, const IRegion2D &b )
 	}
 }
 
+/// the mode's painting, the picker's (ReforgedModeArt.ini); the flat picture when it is missing
+static void drawModePainting( Int card, Int mode, const IRegion2D &picture )
+{
+	static const char *const paintings[ 3 ] = { "ReforgedModeDirectStrike", "ReforgedModeApocalypse", "ReforgedModeAod" };
+	const Bool allowArt = TheGlobalData == NULL || !TheGlobalData->m_disableAIContent;
+	if( const Image *painting = allowArt && TheMappedImageCollection ? TheMappedImageCollection->findImageByName( paintings[ card ] ) : NULL )
+		UIStyle::coverImage( painting, picture.lo.x, picture.lo.y, picture.hi.x - picture.lo.x, picture.hi.y - picture.lo.y );
+	else
+		drawModePicture( mode, picture );
+}
+
+static Int measureCardWords( const UnicodeString &text, void *font )
+{
+	return UIStyle::trackedWidth( text, (GameFont *)font, 0.0f );
+}
+
+/// a Mods card on the phone, a row: the painting at its left in the desktop card's picture shape
+/// (212 by 174), beside it the name with its tag, then the fact in at most two lines, all fitted
+static void drawModeRow( Int card, Int mode, const IRegion2D &r, const char *const keys[ 3 ] )
+{
+	const Int inset = TouchUI_dp( 4.0f ), pad = TouchUI_dp( TouchMenu::CARD_GAP ), step = TouchUI_dp( 4.0f );
+	IRegion2D picture;
+	picture.lo.x = r.lo.x + inset;
+	picture.lo.y = r.lo.y + inset;
+	picture.hi.y = r.hi.y - inset;
+	picture.hi.x = picture.lo.x + ( picture.hi.y - picture.lo.y ) * 212 / 174;
+	drawModePainting( card, mode, picture );
+	const Int left = picture.hi.x + pad, widest = r.hi.x - pad - left;
+
+	Bool tagged = FALSE;
+	const UnicodeString tag = TheGameText->fetch( keys[ 1 ], &tagged );
+	DisplayString *version = menuText( textCard[ card ][ 1 ], tagged ? tag : UnicodeString::TheEmptyString, railFont( UIStyle::MENU_TEXT_LABEL, FALSE ) );
+	Int vw = 0, vh = 0;
+	if( version->getTextLength() )
+		version->getSize( &vw, &vh );
+	const Int gap = vw ? TouchUI_dp( 6.0f ) : 0;
+	// the name a size down when it and the tag do not fit, then shortened
+	const UnicodeString full = UIStyle::capitals( TheGameText->fetch( keys[ 0 ] ) );
+	GameFont *nameFont = railFont( UIStyle::MENU_TEXT_KEY, TRUE );
+	if( UIStyle::trackedWidth( full, nameFont, 0.0f ) + gap + vw > widest )
+		nameFont = railFont( UIStyle::MENU_TEXT_LABEL, TRUE );
+	DisplayString *name = menuText( textCard[ card ][ 0 ], UIStyle::fitText( full, nameFont, widest - gap - vw ), nameFont );
+	Int nw, nh;
+	name->getSize( &nw, &nh );
+
+	// the fact broken to the row, the rest of it shortened onto the second line
+	GameFont *factFont = railFont( UIStyle::MENU_TEXT_BODY - 2, FALSE );
+	std::vector< UnicodeString > lines;
+	UIStyle::wrapLines( TheGameText->fetch( keys[ 2 ] ), widest, measureCardWords, factFont, lines );
+	UnicodeString rest;
+	for( size_t each = 1; each < lines.size(); ++each )
+	{
+		if( each > 1 )
+			rest.concat( u' ' );
+		rest.concat( lines[ each ] );
+	}
+	DisplayString *fact = menuText( textCard[ card ][ 2 ],
+		lines.empty() ? UnicodeString::TheEmptyString : UIStyle::fitText( lines[ 0 ], factFont, widest ), factFont );
+	DisplayString *more = menuText( textCard[ card ][ 3 ], UIStyle::fitText( rest, factFont, widest ), factFont );
+	Int fw = 0, fh = 0;
+	const Int factLines = fact->getTextLength() ? ( more->getTextLength() ? 2 : 1 ) : 0;
+	if( factLines )
+		fact->getSize( &fw, &fh );
+
+	Int y = ( r.lo.y + r.hi.y - nh - ( factLines ? step + factLines * fh : 0 ) ) / 2;
+	name->draw( left, y, UIStyle::INK, shadowColor() );
+	if( vw )
+		version->draw( left + nw + gap, y + nh - vh, UIStyle::MUTED, shadowColor() );
+	y += nh + step;
+	if( factLines )
+		fact->draw( left, y, UIStyle::MUTED, shadowColor() );
+	if( factLines == 2 )
+		more->draw( left, y + fh, UIStyle::MUTED, shadowColor() );
+}
+
 /// a Mods card, mode.py's: the picture, the name with its version tag, the fact line; Direct
 /// Strike lit as the card Enter picks
 static void drawModeCard( GameWindow *window, WinInstanceData *instData )
@@ -1269,18 +1700,17 @@ static void drawModeCard( GameWindow *window, WinInstanceData *instData )
 	else
 		outlineRegion( r, UIStyle::EDGE );
 
+	if( touchMenu() )
+	{
+		drawModeRow( card, mode, r, keys[ card ] );
+		return;
+	}
 	IRegion2D picture;
 	picture.lo.x = r.lo.x + len( 10.0f );
 	picture.lo.y = r.lo.y + len( 10.0f );
 	picture.hi.x = r.hi.x - len( 10.0f );
 	picture.hi.y = r.lo.y + len( 184.0f );
-	// the mode's painting, the picker's (ReforgedModeArt.ini); the flat picture when it is missing
-	static const char *const paintings[ 3 ] = { "ReforgedModeDirectStrike", "ReforgedModeApocalypse", "ReforgedModeAod" };
-	const Bool allowArt = TheGlobalData == NULL || !TheGlobalData->m_disableAIContent;
-	if( const Image *painting = allowArt && TheMappedImageCollection ? TheMappedImageCollection->findImageByName( paintings[ card ] ) : NULL )
-		UIStyle::coverImage( painting, picture.lo.x, picture.lo.y, picture.hi.x - picture.lo.x, picture.hi.y - picture.lo.y );
-	else
-		drawModePicture( mode, picture );
+	drawModePainting( card, mode, picture );
 
 	Bool tagged = FALSE;
 	const UnicodeString tag = TheGameText->fetch( keys[ card ][ 1 ], &tagged );
@@ -1352,6 +1782,15 @@ static void dressMenu( void )
 			button->winSetDrawFunc( drawRailButton );
 			GadgetButtonSetText( button, UIStyle::capitals( button->winGetText() ) );
 		}
+	}
+	// on the phone the leaving keys stand at the screen's top left, out of their frames: a window is
+	// hit only inside its parent, so each moves onto the menu's parent (layOutMenu shows the list's own)
+	if( touchMenu() )
+	{
+		GameWindow *leaving[] = { buttonExit, buttonSingleBack, buttonLoadReplayBack };
+		for( Int i = 0; i < (Int)ARRAY_SIZE( leaving ); ++i )
+			if( leaving[ i ] && leaving[ i ]->winGetParent() != parentMainMenu )
+				leaving[ i ]->winSetParent( parentMainMenu );
 	}
 	// a side and a mission tile stay pushed while picked (showPicked); they answer on the press
 	GameWindow *picks[] = { buttonUSA, buttonGLA, buttonChina, buttonChallenge, buttonMods };
@@ -1880,6 +2319,8 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 				showList( RAIL_LOAD );
 			else if( control == buttonSingleBack || control == buttonLoadReplayBack )
 				menuBack();
+			else if( control == buttonExit && panelOverRail() )
+				closePanel();		// the panel hides the rail: the leaving key goes up one first
 			else if( multiplayerLocked( control ) )
 				DEBUG_LOG(( "NOMULTIPLAYER: Multiplayer pressed, refused\n" ));
 			else if( control == buttonMultiPlayer )

@@ -38,6 +38,8 @@
 #include "GameNetwork/NetworkDefs.h"		// MAX_SLOTS, which the room plan holds
 
 class GameWindow;
+class GameFont;
+class DisplayString;
 class GameInfo;
 class GameSlot;
 class MapMetaData;
@@ -369,6 +371,31 @@ void LobbyRoomUpdate( void );
 /// on the track's thumb drags it (the room passes its GWM_LEFT_DRAG and GWM_LEFT_UP too); TRUE when
 /// it took the message
 Bool LobbyRoomInput( UnsignedInt msg, UnsignedIntPtr mData1 );
+
+// The phone's room (GUIUtil.cpp, "The phone's room"): with the touch flag on and a room's Touch master
+// loaded, the room and its pickers draw through a lens from the 1920x1080 design onto a 2400x1080
+// touch board.  With it off these are UIStyle's boardRect, pxOn and menuFont.
+/// the lens is on: a touch room is up
+Bool LobbyRoomTouch( void );
+/// the lenses: the room's (seat rows 56 to 131), the map picker's over the seat column (its grid at one
+/// scale both ways) and the army picker's over the whole room
+enum { LOBBY_LENS_ROOM, LOBBY_LENS_PICKER, LOBBY_LENS_PANEL };
+/// a 1080 design rectangle on screen, through that lens when the lens is on
+IRegion2D LobbyLensRect( Int lens, Int left, Int top, Int right, Int bottom );
+/// a screen point back to the 1080 design through that lens
+void LobbyLensUnmap( Int lens, Int screenX, Int screenY, Int *x, Int *y );
+/// LobbyLensRect through the room's lens
+IRegion2D LobbyRoomRect( Int left, Int top, Int right, Int bottom );
+/// a rectangle of the 2400x1080 touch board on screen, as the window loader fits a touch master
+IRegion2D LobbyTouchRect( Int left, Int top, Int right, Int bottom );
+/// a design length (a padding, a line) on screen
+Int LobbyRoomPx( Real at1080 );
+/// a touch board length on screen
+Int LobbyTouchPx( Int touchLength );
+/// a menu font at a 1080 size; the spec's dp sizes while the lens is on
+GameFont *LobbyMenuFont( Int px1080, Bool bold = FALSE );
+/// UIStyle::menuHeader; with the lens on, the title from touchLeft on the touch board's top bar
+void LobbyMenuHeader( DisplayString *title, DisplayString *subtitle, Int touchLeft );
 
 // The mode a host's room is for, the Create Game and Host buttons' question.  Set by the lobby that
 // asked, read by the room it opens: LAN spends it at room init, online keeps it while hosting

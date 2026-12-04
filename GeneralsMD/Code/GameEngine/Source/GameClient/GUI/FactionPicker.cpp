@@ -61,6 +61,7 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/UIStyle.h"
 #include "GameNetwork/GameInfo.h"
+#include "GameNetwork/GUIUtil.h"
 
 #include <vector>
 
@@ -194,8 +195,10 @@ static Int heightOf( GameFont *font )
 	return h;
 }
 
-static Int fpx( Int length ) { return UIStyle::pxOn( (Real)length, TheDisplay->getWidth(), TheDisplay->getHeight() ); }
-static IRegion2D board( Int l, Int t, Int r, Int b ) { return UIStyle::boardRect( l, t, r, b ); }
+// opened from a phone room the picker spreads over the touch board through the room's panel lens
+static Int fpx( Int length ) { return LobbyRoomPx( (Real)length ); }
+static const Int PICKER_TOUCH_TITLE_LEFT = 84;		///< the picker has no top-left BACK, its title starts at the inset
+static IRegion2D board( Int l, Int t, Int r, Int b ) { return LobbyLensRect( LOBBY_LENS_PANEL, l, t, r, b ); }
 static Int boxWidth( const IRegion2D &box ) { return box.hi.x - box.lo.x; }
 static Int boxHeight( const IRegion2D &box ) { return box.hi.y - box.lo.y; }
 static const Color SHADE = GameMakeColor( 0, 0, 0, 160 );
@@ -567,7 +570,7 @@ static void drawTile( Int index, Bool hovered )
 	}
 
 	// the name, broken at a space onto two lines when one is too narrow, the last cut at its end
-	GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_HINT + 1 );
+	GameFont *font = LobbyMenuFont( UIStyle::MENU_TEXT_HINT + 1 );
 	std::vector<UnicodeString> lines;
 	UIStyle::wrapLines( cell.name, boxWidth( r ) - fpx( 14 ), measureIn, font, lines );
 	if( lines.size() > 2 )
@@ -629,7 +632,7 @@ static void drawGroupHead( Int group, const ICoord2D &mouse )
 		drawTickBox( g.tickBox, FactionPickerSideTicked( s_mask, g.mask ), isInside( g.tickBox, mouse.x, mouse.y ) );
 		x = LEFT + 34;
 	}
-	GameFont *nameFont = UIStyle::menuFont( UIStyle::MENU_TEXT_BODY, TRUE );
+	GameFont *nameFont = LobbyMenuFont( UIStyle::MENU_TEXT_BODY, TRUE );
 	const UnicodeString name = UIStyle::capitals( observer ? TheGameText->fetch( "GUI:Observer" ) : g.name );
 	drawIn( key, UIStyle::fitText( name, nameFont, fpx( LEFT + HEAD_WIDTH - 8 - x ) ), nameFont, board( x, g.top + 2, LEFT + HEAD_WIDTH - 8, g.top + 30 ),
 		UIStyle::ACTIVE );
@@ -646,11 +649,11 @@ static void drawGroupHead( Int group, const ICoord2D &mouse )
 		count = TheGameText->fetch( "GUI:FactionPickObserverHead" );
 	else
 		count.format( TheGameText->fetch( "GUI:FactionPickInDraw" ).str(), inDraw, drawable );
-	GameFont *line = UIStyle::menuFont( UIStyle::MENU_TEXT_HINT );
+	GameFont *line = LobbyMenuFont( UIStyle::MENU_TEXT_HINT );
 	drawIn( key + 1, UIStyle::fitText( count, line, fpx( LEFT + HEAD_WIDTH - 8 - x ) ), line, board( x, g.top + 32, LEFT + HEAD_WIDTH - 8, g.top + 52 ),
 		inDraw > 0 || observer ? UIStyle::INK : UIStyle::MUTED );
 
-	GameFont *caps = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
+	GameFont *caps = LobbyMenuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
 	if( isExperimental( g ) )
 	{
 		const IRegion2D at = board( LEFT, g.top + 60, LEFT + HEAD_WIDTH - 8, g.top + 80 );
@@ -682,7 +685,7 @@ static void drawGroupHead( Int group, const ICoord2D &mouse )
 		// the side's own line from the game in the head's free height
 		const PickerCell &lead = s_cells[ g.cells[ 0 ] ];
 		const Int top = g.top + 60 + KEY_HEIGHT + 10;
-		GameFont *note = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL );
+		GameFont *note = LobbyMenuFont( UIStyle::MENU_TEXT_LABEL );
 		const Int lines = max( 0, ( g.bottom - top ) / 19 );
 		if( lines > 0 && !lead.strategy.isEmpty() )
 			drawWrapped( key + 4, sentence( lead.strategy ), note, LEFT, top, LEFT + HEAD_WIDTH - 12, 19, min( 3, lines ), UIStyle::MUTED );
@@ -693,14 +696,11 @@ static void drawGroupHead( Int group, const ICoord2D &mouse )
 	if( g.cells.size() == 1 )
 	{
 		const PickerCell &only = s_cells[ g.cells[ 0 ] ];
-		Int fx = 0, fy = 0;
-		{
-			const UIStyle::BoardFit fit = UIStyle::boardFit( TheDisplay->getWidth(), TheDisplay->getHeight() );
-			const Real scale = fit.scale > 0.0f ? fit.scale : 1.0f;
-			fx = REAL_TO_INT( ( only.box.hi.x - fit.x ) / scale + 0.5f ) + 24;
-			fy = g.top + 8;
-		}
-		GameFont *body = UIStyle::menuFont( UIStyle::MENU_TEXT_HINT );
+		Int fx = 0, unusedY = 0;
+		LobbyLensUnmap( LOBBY_LENS_PANEL, only.box.hi.x, only.box.lo.y, &fx, &unusedY );
+		fx += 24;
+		const Int fy = g.top + 8;
+		GameFont *body = LobbyMenuFont( UIStyle::MENU_TEXT_HINT );
 		const Int lines = max( 1, ( g.bottom - fy ) / 22 );
 		if( observer )
 		{
@@ -719,7 +719,7 @@ static void drawGroupHead( Int group, const ICoord2D &mouse )
 /// a section head: 14 px bold capitals in green, a lit rule under it when rule
 static Int drawSectionHead( const UnicodeString &words, Int left, Int top, Int right, Bool rule )
 {
-	GameFont *caps = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
+	GameFont *caps = LobbyMenuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
 	const IRegion2D at = board( left, top, right, top + 22 );
 	tracked( UIStyle::capitals( words ), caps, at.lo.x, at.lo.y + ( boxHeight( at ) - heightOf( caps ) ) / 2, UIStyle::ACTIVE,
 		UIStyle::MENU_LABEL_TRACKING );
@@ -749,7 +749,7 @@ static void drawTheDraw( void )
 	}
 	UnicodeString figure;
 	figure.format( u"%d", (Int)drawn.size() );
-	GameFont *figureFont = UIStyle::menuFont( UIStyle::MENU_TEXT_TEAM_FIGURE );
+	GameFont *figureFont = LobbyMenuFont( UIStyle::MENU_TEXT_TEAM_FIGURE );
 	DisplayString *s = text( key++, figure, figureFont );
 	const IRegion2D figureAt = board( DETAIL_LEFT, figureTop, DETAIL_LEFT + 120, figureTop + 48 );
 	Int figureW = 0, figureH = 0;
@@ -757,7 +757,7 @@ static void drawTheDraw( void )
 	s->draw( figureAt.lo.x, ( figureAt.lo.y + figureAt.hi.y - figureH ) / 2, UIStyle::INK, SHADE );
 	UnicodeString of;
 	of.format( TheGameText->fetch( "GUI:FactionPickOfArmies" ).str(), (Int)drawable.size() );
-	GameFont *body = UIStyle::menuFont( UIStyle::MENU_TEXT_BODY );
+	GameFont *body = LobbyMenuFont( UIStyle::MENU_TEXT_BODY );
 	const IRegion2D ofAt = { { figureAt.lo.x + figureW + fpx( 12 ), board( 0, figureTop + 14, 0, 0 ).lo.y }, { board( DETAIL_LEFT + 300, 0, 0, 0 ).lo.x, board( 0, figureTop + 40, 0, 0 ).lo.y } };
 	drawIn( key++, of, body, ofAt, UIStyle::MUTED );
 
@@ -785,7 +785,7 @@ static void drawTheDraw( void )
 
 	// the pick's name in spaced capitals, and the line that says how the draw goes
 	const Int nameTop = figureTop + 78;
-	GameFont *nameFont = UIStyle::menuFont( UIStyle::MENU_TEXT_ROW_FIGURE + 8, TRUE );
+	GameFont *nameFont = LobbyMenuFont( UIStyle::MENU_TEXT_ROW_FIGURE + 8, TRUE );
 	const IRegion2D nameAt = board( DETAIL_LEFT, nameTop, RIGHT, nameTop + 44 );
 	const UnicodeString name = UIStyle::fitText( UIStyle::capitals( pickName() ), nameFont, boxWidth( nameAt ) );
 	tracked( name, nameFont, nameAt.lo.x, nameAt.lo.y + ( boxHeight( nameAt ) - heightOf( nameFont ) ) / 2, UIStyle::INK, 2.0f );
@@ -800,8 +800,8 @@ static void drawTheDraw( void )
 	const Int perColumn = ( (Int)drawn.size() + columns - 1 ) / columns;
 	const Int rowHeight = min( 120, ( BODY_BOTTOM - listTop ) / perColumn );
 	const Int columnWidth = ( RIGHT - DETAIL_LEFT - ( columns - 1 ) * 20 ) / columns;
-	GameFont *rowName = UIStyle::menuFont( columns == 1 ? UIStyle::MENU_TEXT_ROW_FIGURE : UIStyle::MENU_TEXT_BODY );
-	GameFont *rowLine = UIStyle::menuFont( columns == 1 ? UIStyle::MENU_TEXT_HINT : UIStyle::MENU_TEXT_LABEL );
+	GameFont *rowName = LobbyMenuFont( columns == 1 ? UIStyle::MENU_TEXT_ROW_FIGURE : UIStyle::MENU_TEXT_BODY );
+	GameFont *rowLine = LobbyMenuFont( columns == 1 ? UIStyle::MENU_TEXT_HINT : UIStyle::MENU_TEXT_LABEL );
 	for( Int k = 0; k < (Int)drawn.size() && key < TEXT_DETAIL + DETAIL_TEXTS - 4; k++ )
 	{
 		const PickerCell &cell = s_cells[ drawn[ k ] ];
@@ -849,7 +849,7 @@ static void drawGeneral( void )
 	const PickerCell &cell = s_cells[ s_focus ];
 	drawPicture( cell.portrait ? cell.portrait : cell.icon, board( DETAIL_LEFT, TABS_TOP, DETAIL_LEFT + PORTRAIT, TABS_TOP + PORTRAIT ) );
 	const Int x = DETAIL_LEFT + PORTRAIT + 24;
-	GameFont *nameFont = UIStyle::menuFont( UIStyle::MENU_TEXT_ROW_FIGURE + 4, TRUE );
+	GameFont *nameFont = LobbyMenuFont( UIStyle::MENU_TEXT_ROW_FIGURE + 4, TRUE );
 	std::vector<UnicodeString> lines;
 	UIStyle::wrapLines( UIStyle::capitals( cell.name ), fpx( RIGHT - x ), measureIn, nameFont, lines );
 	Int y = TABS_TOP - 4;
@@ -859,7 +859,7 @@ static void drawGeneral( void )
 		tracked( lines[ k ], nameFont, at.lo.x, at.lo.y + ( boxHeight( at ) - heightOf( nameFont ) ) / 2, UIStyle::INK, 1.6f );
 		y += 36;
 	}
-	GameFont *body = UIStyle::menuFont( UIStyle::MENU_TEXT_BODY );
+	GameFont *body = LobbyMenuFont( UIStyle::MENU_TEXT_BODY );
 	if( !cell.strategy.isEmpty() )
 	{
 		y = drawWrapped( key, sentence( cell.strategy ), body, x, y + 6, RIGHT, 25, 4, UIStyle::INK ) + 14;
@@ -871,7 +871,7 @@ static void drawGeneral( void )
 	{
 		y = drawSectionHead( TheGameText->fetch( "GUI:FactionPickFeatures" ), x, y, RIGHT, TRUE ) + 2;
 		const Int rowHeight = max( 20, min( 30, ( TABS_TOP + PORTRAIT - y ) / (Int)features.size() ) );
-		GameFont *featureFont = UIStyle::menuFont( UIStyle::MENU_TEXT_HINT + 1 );
+		GameFont *featureFont = LobbyMenuFont( UIStyle::MENU_TEXT_HINT + 1 );
 		for( size_t f = 0; f < features.size() && key < TEXT_DETAIL + 40; f++ )
 		{
 			const IRegion2D dot = board( x + 2, y + rowHeight / 2 - 2, x + 8, y + rowHeight / 2 + 2 );
@@ -894,8 +894,8 @@ static void drawGeneral( void )
 	const Int listTop = drawSectionHead( head, DETAIL_LEFT, TABS_TOP + PORTRAIT + 22, RIGHT, TRUE );
 	const Int others = (Int)side->cells.size() - 1;
 	const Int rowHeight = min( 90, ( BODY_BOTTOM - listTop ) / others );
-	GameFont *rowName = UIStyle::menuFont( UIStyle::MENU_TEXT_BODY + 2 );
-	GameFont *rowLine = UIStyle::menuFont( UIStyle::MENU_TEXT_HINT );
+	GameFont *rowName = LobbyMenuFont( UIStyle::MENU_TEXT_BODY + 2 );
+	GameFont *rowLine = LobbyMenuFont( UIStyle::MENU_TEXT_HINT );
 	Int row = 0;
 	key = TEXT_DETAIL + 48;
 	for( size_t each = 0; each < side->cells.size(); each++ )
@@ -920,15 +920,13 @@ static void drawTooltip( Int index )
 {
 	const PickerCell &cell = s_cells[ index ];
 	const UnicodeString words = cell.strategy.isEmpty() ? TheGameText->fetch( "GUI:FactionPickObserverLine" ) : sentence( cell.strategy );
-	GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_HINT );
+	GameFont *font = LobbyMenuFont( UIStyle::MENU_TEXT_HINT );
 	std::vector<UnicodeString> lines;
 	UIStyle::wrapLines( words, fpx( TIP_WIDTH - 28 ), measureIn, font, lines );
 	const Int count = min( 6, (Int)lines.size() );
-	const UIStyle::BoardFit fit = UIStyle::boardFit( TheDisplay->getWidth(), TheDisplay->getHeight() );
-	const Real scale = fit.scale > 0.0f ? fit.scale : 1.0f;
-	const Int tileLeft = REAL_TO_INT( ( cell.box.lo.x - fit.x ) / scale + 0.5f );
-	const Int tileTop = REAL_TO_INT( ( cell.box.lo.y - fit.y ) / scale + 0.5f );
-	const Int tileBottom = REAL_TO_INT( ( cell.box.hi.y - fit.y ) / scale + 0.5f );
+	Int tileLeft = 0, tileTop = 0, tileRight = 0, tileBottom = 0;
+	LobbyLensUnmap( LOBBY_LENS_PANEL, cell.box.lo.x, cell.box.lo.y, &tileLeft, &tileTop );
+	LobbyLensUnmap( LOBBY_LENS_PANEL, cell.box.hi.x, cell.box.hi.y, &tileRight, &tileBottom );
 	const Int height = 14 + 26 + 21 * count + 10;
 	const Int x = min( tileLeft, PANEL_RIGHT - 20 - TIP_WIDTH );
 	const Int y = tileTop - height - 8 > TABS_BOTTOM ? tileTop - height - 8 : tileBottom + 8;
@@ -936,14 +934,14 @@ static void drawTooltip( Int index )
 	const IRegion2D r = board( x, y, x + TIP_WIDTH, y + height );
 	fillBox( r, GameMakeColor( 4, 6, 12, 240 ) );
 	frameBox( r, UIStyle::EDGE );
-	drawIn( TEXT_TIP, cell.name, UIStyle::menuFont( UIStyle::MENU_TEXT_BODY ), board( x + 14, y + 10, x + TIP_WIDTH - 14, y + 36 ), UIStyle::INK );
+	drawIn( TEXT_TIP, cell.name, LobbyMenuFont( UIStyle::MENU_TEXT_BODY ), board( x + 14, y + 10, x + TIP_WIDTH - 14, y + 36 ), UIStyle::INK );
 	for( Int k = 0; k < count; k++ )
 		drawIn( TEXT_TIP + 1 + k, lines[ k ], font, board( x + 14, y + 40 + k * 21, x + TIP_WIDTH - 14, y + 40 + ( k + 1 ) * 21 ), UIStyle::MUTED );
 }
 
 static void drawKey( Int key, const IRegion2D &box, const UnicodeString &words, Bool enabled, Bool primary, const ICoord2D &mouse )
 {
-	DisplayString *label = text( key, words, UIStyle::menuFont( UIStyle::MENU_TEXT_KEY, TRUE ) );
+	DisplayString *label = text( key, words, LobbyMenuFont( UIStyle::MENU_TEXT_KEY, TRUE ) );
 	const UIStyle::KeyState state = !enabled ? UIStyle::KEY_DISABLED : ( isInside( box, mouse.x, mouse.y ) ? UIStyle::KEY_HOVER : UIStyle::KEY_NORMAL );
 	UIStyle::menuKey( box, label, state, primary );
 }
@@ -963,8 +961,8 @@ static void drawPicker( GameWindow *window, WinInstanceData *instData )
 	const IRegion2D panel = board( PANEL_LEFT, PANEL_TOP, PANEL_RIGHT, PANEL_BOTTOM );
 	UIStyle::glass( panel, 230 );
 	UIStyle::frameA( panel );
-	UIStyle::menuHeader( text( TEXT_TITLE, UIStyle::capitals( TheGameText->fetch( "GUI:FactionPickTitle" ) ),
-		UIStyle::menuFont( UIStyle::MENU_TEXT_TITLE, TRUE ) ), NULL );
+	LobbyMenuHeader( text( TEXT_TITLE, UIStyle::capitals( TheGameText->fetch( "GUI:FactionPickTitle" ) ),
+		LobbyMenuFont( UIStyle::MENU_TEXT_TITLE, TRUE ) ), NULL, PICKER_TOUCH_TITLE_LEFT );
 
 	const ICoord2D mouse = TheMouse->getMouseStatus()->pos;
 	static const char *const tabs[] = { "GUI:FactionPickRandomAll", "GUI:FactionPickCustom" };
@@ -972,7 +970,7 @@ static void drawPicker( GameWindow *window, WinInstanceData *instData )
 	for( Int tab = 0; tab < 2; tab++ )
 	{
 		DisplayString *label = text( TEXT_TABS + tab, UIStyle::capitals( TheGameText->fetch( tabs[ tab ] ) ),
-			UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL + 2, TRUE ) );
+			LobbyMenuFont( UIStyle::MENU_TEXT_LABEL + 2, TRUE ) );
 		UIStyle::menuTab( s_tabBox[ tab ], label, tabOn[ tab ], !tabOn[ tab ] && isInside( s_tabBox[ tab ], mouse.x, mouse.y ) );
 	}
 
@@ -998,7 +996,7 @@ static void drawPicker( GameWindow *window, WinInstanceData *instData )
 	const IRegion2D rule = board( LEFT, FOOT_RULE, RIGHT, FOOT_RULE + 1 );
 	fillBox( rule, UIStyle::withAlpha( UIStyle::FRAME, 110 ) );
 	drawKey( TEXT_BACK, s_backBox, UIStyle::capitals( TheGameText->fetch( "GUI:Back" ) ), TRUE, FALSE, mouse );
-	GameFont *keyFont = UIStyle::menuFont( UIStyle::MENU_TEXT_KEY, TRUE );
+	GameFont *keyFont = LobbyMenuFont( UIStyle::MENU_TEXT_KEY, TRUE );
 	UnicodeString confirm;
 	confirm.format( TheGameText->fetch( "GUI:FactionPickConfirm" ).str(), pickName().str() );
 	confirm = UIStyle::capitals( confirm );
@@ -1010,7 +1008,7 @@ static void drawPicker( GameWindow *window, WinInstanceData *instData )
 		confirm = UIStyle::capitals( confirm );
 	}
 	drawKey( TEXT_CONFIRM, s_confirmBox, confirm, canConfirm(), TRUE, mouse );
-	GameFont *hintFont = UIStyle::menuFont( UIStyle::MENU_TEXT_HINT );
+	GameFont *hintFont = LobbyMenuFont( UIStyle::MENU_TEXT_HINT );
 	const Int hintLeft = BACK_RIGHT + 16;
 	drawIn( TEXT_HINT, UIStyle::fitKey( s_custom ? "GUI:FactionPickHintTick" : "GUI:FactionPickHintPlay", hintFont, fpx( CONFIRM_LEFT - 12 - hintLeft ) ),
 		hintFont, board( hintLeft, FOOT_MIDDLE - 12, CONFIRM_LEFT - 12, FOOT_MIDDLE + 12 ), UIStyle::MUTED );

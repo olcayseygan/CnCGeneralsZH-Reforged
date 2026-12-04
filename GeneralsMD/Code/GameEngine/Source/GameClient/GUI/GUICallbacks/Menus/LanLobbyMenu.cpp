@@ -430,6 +430,31 @@ static void drawLanPlayers( GameWindow *window, WinInstanceData * )
 	LobbyDrawRows( window, drawLanPlayerRow, local );
 }
 
+/* The phone's games head (LanLobbyMenuTouch.wnd): GAMES and its count at 180 beside the players' head, the
+	 column words a line under them at 238, the rule at 260 over the list's 264.  LobbyDrawGameHead's 33 between
+	 its two lines holds desktop type, not the 13 dp floor's 30 px.
+	 ponytail: the LAN column words copied from LobbyUtils.cpp's HEAD_KEYS; LobbyDrawGameHead taking the touch
+	 spacing itself would retire this and fix the online list's head too */
+static void drawLanTouchGameHead( const UnicodeString &count )
+{
+	LobbyDrawSection( TheGameText->fetch( "GUI:Games" ), count, UIStyle::ONLINE_LEFT, 180, 1310, 0 );
+	static const struct { Int column; const char *key; } HEADS[] = {
+		{ LOBBY_COL_GAME, "GUI:OnlineLobbyColGame" }, { LOBBY_COL_MODE, "GUI:OnlineHeadMode" },
+		{ LOBBY_COL_MAP, "GUI:OnlineMapLabel" }, { LOBBY_COL_PLAYERS, "GUI:OnlineLobbyColPlayers" },
+		{ LOBBY_COL_STATE, "GUI:DisconnectState" } };
+	GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
+	const Int middle = UIStyle::boardY( 238.0f );
+	for (Int i = 0; i < (Int)ARRAY_SIZE( HEADS ); ++i)
+	{
+		Int left, right;
+		if (LobbyGameColumnSpan( HEADS[ i ].column, TRUE, left, right ))
+			UIStyle::drawTracked( UIStyle::capitals( TheGameText->fetch( HEADS[ i ].key ) ), font, UIStyle::boardX( (Real)left ),
+				middle - font->height / 2, UIStyle::MUTED, UIStyle::MENU_LABEL_TRACKING );
+	}
+	UIStyle::litLine( UIStyle::boardX( (Real)UIStyle::ONLINE_LEFT ), UIStyle::boardY( 260.0f ),
+		UIStyle::boardX( 1286.0f ) - UIStyle::boardX( (Real)UIStyle::ONLINE_LEFT ), 1, UIStyle::FRAME );
+}
+
 /// the panel: frame A on its glass, the head, the games', the chat's and the players' heads, the foot's hint
 static void drawLanPanel( GameWindow *window, WinInstanceData *instData )
 {
@@ -439,14 +464,16 @@ static void drawLanPanel( GameWindow *window, WinInstanceData *instData )
 	UIStyle::frameA( panel );
 
 	// the title in 40 px bold spaced capitals from the content's 60, "Local network" after it, the lit rule.
-	// On a phone the row is 40 to 152 for the 48 dp name field, the rule at 166 (LanLobbyMenuTouch.wnd)
+	// On a phone the row is 40 to 152 for the 48 dp name field, BACK at 60 to 300 with the title 24 after it, the
+	// rule at 166 (LanLobbyMenuTouch.wnd)
 	const Bool touch = TouchUI_enabled();
 	GameFont *titleFont = UIStyle::menuFont( UIStyle::MENU_TEXT_TITLE, TRUE );
 	const Int titleMiddle = UIStyle::boardY( touch ? 96.0f : 70.0f );
+	const Int titleLeft = UIStyle::boardX( touch ? 324.0f : 60.0f );
 	const UnicodeString title = UIStyle::capitals( TheGameText->fetch( "GUI:LANLobby" ) );
-	const Int titleWidth = UIStyle::drawTracked( title, titleFont, UIStyle::boardX( 60.0f ), titleMiddle - titleFont->height / 2,
+	const Int titleWidth = UIStyle::drawTracked( title, titleFont, titleLeft, titleMiddle - titleFont->height / 2,
 		UIStyle::INK, 4.0f );
-	LobbyDrawWords( 13, TheGameText->fetch( "GUI:LocalNetwork" ), 20, FALSE, UIStyle::boardX( 60.0f ) + titleWidth + UIStyle::px( 24.0f ),
+	LobbyDrawWords( 13, TheGameText->fetch( "GUI:LocalNetwork" ), 20, FALSE, titleLeft + titleWidth + UIStyle::px( 24.0f ),
 		titleMiddle + UIStyle::px( 4.0f ), UIStyle::MUTED );
 	UIStyle::litLine( panel.lo.x, UIStyle::boardY( touch ? 166.0f : (Real)UIStyle::MENU_HEADER_RULE ), panel.hi.x - panel.lo.x,
 		max( 1, UIStyle::px( 2.0f ) ), UIStyle::FRAME );
@@ -472,8 +499,11 @@ static void drawLanPanel( GameWindow *window, WinInstanceData *instData )
 	else
 		count.format( TheGameText->fetch( "GUI:OnlineLobbyCountOpen" ), open );
 	// the heads stand 62 and 28 over their lists, wherever the master put them
-	LobbyDrawGameHead( touch ? 182 : 132, TRUE, count, -1 );
-	LobbyDrawSection( TheGameText->fetch( "GUI:RoomChat" ), UnicodeString::TheEmptyString, UIStyle::ONLINE_LEFT, touch ? 530 : 454, 1310, 14 );
+	if (touch)
+		drawLanTouchGameHead( count );
+	else
+		LobbyDrawGameHead( 132, TRUE, count, -1 );
+	LobbyDrawSection( TheGameText->fetch( "GUI:RoomChat" ), UnicodeString::TheEmptyString, UIStyle::ONLINE_LEFT, touch ? 548 : 454, 1310, 14 );
 	count.format( u"%d", listboxPlayers ? GadgetListBoxGetNumEntries( listboxPlayers ) : 0 );
 	LobbyDrawSection( TheGameText->fetch( "GUI:Players" ), count, 1334, s_playersTop, 1860, 15 );
 

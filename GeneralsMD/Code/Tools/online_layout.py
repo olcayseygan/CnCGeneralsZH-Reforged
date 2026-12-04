@@ -732,52 +732,77 @@ def tbox_key(box, index, width=300):
     return (right - width, top + height - 20 - TARGET, width, TARGET)
 
 
-# The login takes frame A's whole panel on a phone (UIStyle::onlinePanel's touch dialog): the server column
-# 60 to 900, the sign-in column 940 to 1860, both heads at 130 (WOLLoginMenu.cpp's touch LOGIN_*)
+# The login takes frame A's whole panel on a phone (UIStyle::onlinePanel's touch dialog): BACK at the content's
+# top left, the server column 60 to 900 under it from 262, the sign-in column 940 to 1860 from 130, so both
+# columns end level over the foot (WOLLoginMenu.cpp's TOUCH_LOGIN)
 T_LOGIN_SIGN_X, T_LOGIN_SIGN_W = 940, INSET_RIGHT - 940
 T_LOGIN_FIELDS = 130 + 26
+T_LOGIN_BACK = (INSET, 130, KEY, TARGET)
+T_LOGIN_SERVER_TOP = 130 + TARGET + GAP                # 262
+T_LOGIN_SERVER_FIELDS = T_LOGIN_SERVER_TOP + 26
 # the hub's cards 418 high so a 48 dp key fits under the facts; the recent matches and the server under them
 T_HUB_CARDS = [(60, TOP, 660, 418), (744, TOP, 660, 418), (1428, TOP, 432, 418)]
 T_HUB_RECENT = (MAIN[0], 620, 1256, T_BOTTOM - 620)
 T_HUB_MOTD = (1340, 620, INSET_RIGHT - 1340, T_BOTTOM - 620)
-# Quick Match: the army box to 722 (two rows of six cards, WOLQuickMatchMenu.cpp's touch armyCardRect), the
-# colour box 738 to 896, the picks box at the side to 870 (its sixth row sits on the main key's top)
+# Quick Match: the army box to 722 (Random and three rows of four cards, WOLQuickMatchMenu.cpp's touch
+# armyCardRect), the picks box at the side to 870 (its sixth row sits on the main key's top). The colour box
+# holds Random and the thirteen colours as two rows of seven 48 dp squares, 8 apart and 16 in, under its head
+# (colorBoxRect): too tall for the main column under the army, so while picking (BACK and Search alone on the
+# foot) it stands between them, from the army's foot down to the foot's; Widen takes that place only while
+# searching, when the box is hidden
 T_QM_ARMY = (MAIN[0], TOP, MAIN[1], 722 - TOP)
-T_QM_COLOUR = (MAIN[0], 738, MAIN[1], T_BOTTOM - 738)
+QM_SWATCHES = 7
+T_QM_COLOUR_W = QM_SWATCHES * TARGET + (QM_SWATCHES - 1) * 8 + 2 * 16         # 864
+T_QM_COLOUR = (MAIN[0] + MAIN[1] - T_QM_COLOUR_W, 730, T_QM_COLOUR_W, T_FOOT - 730)
 T_QM_PICKS = (SIDE[0], TOP, SIDE[1], 870 - TOP)
 T_QM_SEARCH = (MAIN[0], TOP, MAIN[1], T_BOTTOM - TOP)
+# the maps box while picking: the vetoes' list, the Speed row around its combo (drawMapsPanel follows the
+# combo), All and None at 48 dp on the box's foot, all over the main key
+T_QM_SPEED = (SIDE[0] + SIDE[1] - 24 - 120, 692, 120, 32)
+T_QM_MAP_LIST = (SIDE[0] + 24, 324, SIDE[1] - 48, 672 - 324)
+T_QM_MAPS_KEY_W = (SIDE[1] - 48 - 16) // 2
+T_QM_ALL = (SIDE[0] + 24, 870 - 16 - TARGET, T_QM_MAPS_KEY_W, TARGET)
+T_QM_NONE = (SIDE[0] + SIDE[1] - 24 - T_QM_MAPS_KEY_W, 870 - 16 - TARGET, T_QM_MAPS_KEY_W, TARGET)
 # the custom lobby's chat over a 48 dp entry and SEND; the players end over the main key (WOLLobbyMenu.cpp)
 T_LOBBY_CHAT = (INSET, 644, LOBBY_LEFT_W, 776 - 644)
 T_LOBBY_ENTRY = (INSET, 784, LOBBY_LEFT_W - SEND_W - 8, TARGET)
 T_LOBBY_SEND = (1310 - SEND_W, 784, SEND_W, TARGET)
 T_LOBBY_PLAYERS = (LOBBY_RIGHT_X, 558, LOBBY_RIGHT_W, T_SIDE_BOTTOM - 558)
-# the popups at 48 dp: Host Game 1000 by 740 (fields 142 and 312 under its top, the armies' check at 448;
-# PopupHostGame.cpp's touch labels at 120 and 290), Join Game 1000 by 480, the card's keys at its foot
-T_HOST_CARD = (460, 170, 1000, 740)
-T_JOIN_CARD = (460, 300, 1000, 480)
+# the popups at 48 dp, centred: TouchBox's shell draws a 64 dp head (its lit rule 148 under the top) and a
+# 96 dp key band (its rule 225 over the foot), and PopupHostGame.cpp and PopupJoinGame.cpp draw each field's
+# label 33 over the field's top, so a field starts 210 under the top. Host Game 1000 by 910: the name at 210,
+# the password at 380, the armies' check at 512 with its line under it, all over the band; Join Game 1000 by
+# 576, the password at 210; the card's keys at its foot
+T_HOST_CARD = (460, 85, 1000, 910)
+T_JOIN_CARD = (460, 252, 1000, 576)
 T_BOX_X0, T_BOX_W = 492, 936
+T_FIELD_TOP = 210
 
-# Per screen: place (rects), keys (the foot's: name -> tkey args), adds (touch-only gadgets), labels, hide,
+# Per screen: place (rects), keys (the foot's: name -> tkey args), adds (touch-only gadgets), labels (a kept
+# gadget's touch label: name -> string key), hide,
 # frame (the panel the selfcheck holds gadgets in), small (gadgets the code sizes, or a value in a code-drawn
 # row, allowed under 48 dp), foot (FALSE for a popup with no foot row)
 TOUCH = {
     "GameSpyLoginProfile": dict(
         frame=FRAME,
-        place={"GadgetParent": FRAME, "PanelServer": (INSET, 130, 840, 700),
+        place={"GadgetParent": FRAME, "PanelServer": (INSET, T_LOGIN_SERVER_TOP, 840, T_BOTTOM - T_LOGIN_SERVER_TOP),
                "PanelSignIn": (T_LOGIN_SIGN_X, 130, T_LOGIN_SIGN_W, 700),
                "StaticTextSignIn": (T_LOGIN_SIGN_X, 130, T_LOGIN_SIGN_W, 20),
-               "StaticTextServer": (INSET, T_LOGIN_FIELDS + 12, 840, 34),
-               "StaticTextMOTD": (INSET, T_LOGIN_FIELDS + 162, 840, 70),
+               "StaticTextServer": (INSET, T_LOGIN_SERVER_FIELDS + 12, 840, 34),
+               "StaticTextMOTD": (INSET, T_LOGIN_SERVER_FIELDS + 162, 840, 70),
                "StaticTextEmail": (T_LOGIN_SIGN_X, T_LOGIN_FIELDS + 16, T_LOGIN_SIGN_W, 34),
                "ComboBoxEmail": (T_LOGIN_SIGN_X, T_LOGIN_FIELDS + 58, T_LOGIN_SIGN_W, TARGET),
                "StaticTextPassword": (T_LOGIN_SIGN_X, T_LOGIN_FIELDS + 186, T_LOGIN_SIGN_W, 34),
                "TextEntryPassword": (T_LOGIN_SIGN_X, T_LOGIN_FIELDS + 228, T_LOGIN_SIGN_W, TARGET),
-               "CheckBoxRememberInfo": (T_LOGIN_SIGN_X, T_LOGIN_FIELDS + 356, 460, TARGET),
+               # the whole row takes the tap, its words included
+               "CheckBoxRememberInfo": (T_LOGIN_SIGN_X, T_LOGIN_FIELDS + 356, T_LOGIN_SIGN_W, TARGET),
                "StaticTextStatus": (T_LOGIN_SIGN_X, T_LOGIN_FIELDS + 484, T_LOGIN_SIGN_W, 34),
+               "ButtonBack": T_LOGIN_BACK,
                # create an account and the forgotten password are the sign-in's second keys, at the left
-               "ButtonCreateAccount": (INSET + KEY + GAP, T_KEY_TOP, 420, TARGET),
-               "ButtonTOS": (INSET + KEY + GAP + 420 + GAP, T_KEY_TOP, 420, TARGET)},
-        keys={"ButtonBack": ("left",), "ButtonLogin": ("primary",)},
+               "ButtonCreateAccount": (INSET, T_KEY_TOP, 420, TARGET),
+               "ButtonTOS": (INSET + 420 + GAP, T_KEY_TOP, 420, TARGET)},
+        labels={"ButtonBack": "GUI:Back"},
+        keys={"ButtonLogin": ("primary",)},
         secondary=["ButtonCreateAccount", "ButtonTOS"]),
 
     "WOLWelcomeMenu": dict(
@@ -795,7 +820,8 @@ TOUCH = {
 
     "WOLQuickMatchMenu": dict(
         place={"PanelArmy": T_QM_ARMY, "PanelColor": T_QM_COLOUR, "PanelMaps": T_QM_PICKS,
-               "PanelPicks": T_QM_PICKS, "PanelSearch": T_QM_SEARCH},
+               "PanelPicks": T_QM_PICKS, "PanelSearch": T_QM_SEARCH, "ComboBoxGameSpeed": T_QM_SPEED,
+               "ListBoxMapSelect": T_QM_MAP_LIST, "ButtonSelectAllMaps": T_QM_ALL, "ButtonSelectNoMaps": T_QM_NONE},
         keys={"ButtonBack": ("left",), "ButtonWiden": ("beside", 0), "ButtonStart": ("primary",),
               "ButtonStop": ("primary",)},
         # the speed is the picks box's last row's value
@@ -826,21 +852,21 @@ TOUCH = {
 
     "PopupHostGame": dict(
         place={"ParentHostPopUp": T_HOST_CARD,
-               "StaticTextGameName": (T_BOX_X0, T_HOST_CARD[1] + 100, T_BOX_W, 34),
-               "TextEntryGameName": (T_BOX_X0, T_HOST_CARD[1] + 142, T_BOX_W, TARGET),
-               "StaticTextPassword": (T_BOX_X0, T_HOST_CARD[1] + 270, T_BOX_W, 34),
-               "TextEntryGamePassword": (T_BOX_X0, T_HOST_CARD[1] + 312, T_BOX_W, TARGET),
-               "CheckBoxLimitArmies": (T_BOX_X0, T_HOST_CARD[1] + 448, T_BOX_W, TARGET),
-               "CheckBoxUseStats": (T_BOX_X0, T_HOST_CARD[1] + 448, T_BOX_W, TARGET),
+               "StaticTextGameName": (T_BOX_X0, T_HOST_CARD[1] + T_FIELD_TOP - 42, T_BOX_W, 34),
+               "TextEntryGameName": (T_BOX_X0, T_HOST_CARD[1] + T_FIELD_TOP, T_BOX_W, TARGET),
+               "StaticTextPassword": (T_BOX_X0, T_HOST_CARD[1] + 338, T_BOX_W, 34),
+               "TextEntryGamePassword": (T_BOX_X0, T_HOST_CARD[1] + 380, T_BOX_W, TARGET),
+               "CheckBoxLimitArmies": (T_BOX_X0, T_HOST_CARD[1] + 512, T_BOX_W, TARGET),
+               "CheckBoxUseStats": (T_BOX_X0, T_HOST_CARD[1] + 512, T_BOX_W, TARGET),
                "ButtonCancel": tbox_key(T_HOST_CARD, 1), "ButtonCreateGame": tbox_key(T_HOST_CARD, 0)},
         keys={}, foot=False),
 
     "PopupJoinGame": dict(
         place={"ParentJoinPopUp": T_JOIN_CARD,
                "StaticTextGameName": (T_BOX_X0, T_JOIN_CARD[1] + 46, T_BOX_W, 26),
-               "StaticTextGameLabel": (T_BOX_X0, T_JOIN_CARD[1] + 104, T_BOX_W, 26),
-               "StaticTextPassword": (T_BOX_X0, T_JOIN_CARD[1] + 104, T_BOX_W, 26),
-               "TextEntryGamePassword": (T_BOX_X0, T_JOIN_CARD[1] + 142, T_BOX_W, TARGET),
+               "StaticTextGameLabel": (T_BOX_X0, T_JOIN_CARD[1] + T_FIELD_TOP - 42, T_BOX_W, 26),
+               "StaticTextPassword": (T_BOX_X0, T_JOIN_CARD[1] + T_FIELD_TOP - 42, T_BOX_W, 26),
+               "TextEntryGamePassword": (T_BOX_X0, T_JOIN_CARD[1] + T_FIELD_TOP, T_BOX_W, TARGET),
                "ButtonCancel": tbox_key(T_JOIN_CARD, 1), "ButtonJoin": tbox_key(T_JOIN_CARD, 0)},
         keys={}, foot=False),
 }
@@ -855,6 +881,8 @@ def touch_build(layout, menu):
     add_gadgets(layout, menu, home, spec.get("adds", []))
     for name, rect in spec["place"].items():
         room.need(layout, name).place(*rect)
+    for name, label in sorted(spec.get("labels", {}).items()):
+        room.need(layout, name).put_prop("TEXT", '"%s"' % label)
     for name, where in spec["keys"].items():
         room.need(layout, name).place(*tkey(*where))
     return layout

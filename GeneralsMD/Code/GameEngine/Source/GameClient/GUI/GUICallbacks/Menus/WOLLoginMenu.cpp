@@ -927,13 +927,14 @@ static UnsignedInt s_noticeSerial = 0;
 
 /// the dialog's columns at 1080 (online_layout.py LOGIN_*): the server from 368 to 928, the sign-in from 976
 /// to 1552, both from 343 (the online head draws the foot's rule at 749); touch spreads them over the whole
-/// board from 130, the server from 60 to 900 and the sign-in from 940 to 1860 (online_layout.py T_LOGIN_*)
+/// board, the server from 60 to 900 under BACK (from 262), the sign-in from 940 to 1860 from 130
+/// (online_layout.py T_LOGIN_*)
 struct LoginColumns
 {
-	Int left, serverRight, signInLeft, right, top;
+	Int left, serverRight, signInLeft, right, top, serverTop;
 };
-static const LoginColumns DESKTOP_LOGIN = { 368, 928, 976, 1552, 343 };
-static const LoginColumns TOUCH_LOGIN = { 60, 900, 940, 1860, 130 };
+static const LoginColumns DESKTOP_LOGIN = { 368, 928, 976, 1552, 343, 343 };
+static const LoginColumns TOUCH_LOGIN = { 60, 900, 940, 1860, 130, 262 };
 
 static const LoginColumns &loginColumns()
 {
@@ -1022,7 +1023,7 @@ static void drawLoginPage( GameWindow *window, WinInstanceData *instData )
 		return;
 	const LoginColumns &columns = loginColumns();
 	const Int left = UIStyle::boardX( (Real)columns.left ), right = UIStyle::boardX( (Real)columns.serverRight );
-	const Int top = UIStyle::onlineSection( s_loginWords[WORD_SERVER_HEAD], left, right, UIStyle::boardY( (Real)columns.top ) );
+	const Int top = UIStyle::onlineSection( s_loginWords[WORD_SERVER_HEAD], left, right, UIStyle::boardY( (Real)columns.serverTop ) );
 	UIStyle::onlineSection( s_loginWords[WORD_SIGN_IN_HEAD], UIStyle::boardX( (Real)columns.signInLeft ),
 		UIStyle::boardX( (Real)columns.right ), UIStyle::boardY( (Real)columns.top ) );
 

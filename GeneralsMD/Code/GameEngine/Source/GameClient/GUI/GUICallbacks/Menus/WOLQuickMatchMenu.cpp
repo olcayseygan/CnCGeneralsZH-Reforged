@@ -827,8 +827,9 @@ static Bool armyCardRect( GameWindow *panel, Int card, IRegion2D &r )
 static const Int QM_COLORS = 13;
 
 /// a colour box, in the colour combo's order: Random, then the Quick Match colours, 64 by 84 and 80 apart;
-/// touch 96 high from 54 so they stay in the touch master's 158 high box, the row of Random and every colour
-/// spread over the panel's width less 24 each side, 8 apart
+/// touch: two rows of seven squares, 8 apart and 16 in, from 54 with 12 between the rows, each as wide as
+/// the panel gives (the touch master's box is 864 wide, so 112: 48 dp; online_layout.py T_QM_COLOUR)
+static const Int QM_TOUCH_SWATCH_COLUMNS = (QM_COLORS + 2) / 2;
 static void colorBoxRect( GameWindow *panel, Int box, IRegion2D &r )
 {
 	Int x, y;
@@ -837,11 +838,12 @@ static void colorBoxRect( GameWindow *panel, Int box, IRegion2D &r )
 	{
 		Int width, height;
 		panel->winGetSize( &width, &height );
-		const Int pitch = (width - qpx( 48 ) + qpx( 8 )) / (QM_COLORS + 1);
-		r.lo.x = x + qpx( 24 ) + box * pitch;
-		r.lo.y = y + qpx( 54 );
-		r.hi.x = r.lo.x + pitch - qpx( 8 );
-		r.hi.y = r.lo.y + qpx( 96 );
+		const Int gap = qpx( 8 );
+		const Int size = (width - 2 * qpx( 16 ) - (QM_TOUCH_SWATCH_COLUMNS - 1) * gap) / QM_TOUCH_SWATCH_COLUMNS;
+		r.lo.x = x + qpx( 16 ) + (box % QM_TOUCH_SWATCH_COLUMNS) * (size + gap);
+		r.lo.y = y + qpx( 54 ) + (box / QM_TOUCH_SWATCH_COLUMNS) * (size + qpx( 12 ));
+		r.hi.x = r.lo.x + size;
+		r.hi.y = r.lo.y + size;
 		return;
 	}
 	r.lo.x = x + qpx( 24.0f + box * 80.0f );
@@ -978,9 +980,10 @@ static void drawColorPanel( GameWindow *window, WinInstanceData * )
 	const Int picked = pickedColorPos();
 	DisplayString *heading = words.get( s_face[QM_FACE_SECTION], capsWord( word( "GUI:Color" ) ), qpx( 200 ) );
 	const Int headMiddle = y + qpx( 29 );
-	const Int headWidth = putAt( heading, x + qpx( 24 ), headMiddle, UIStyle::ACTIVE );
-	putAt( words.get( bodyFont(), colorName( colorAt( picked ) ), qpx( 400 ) ), x + qpx( 40 ) + headWidth, headMiddle, UIStyle::INK );
-	UIStyle::litLine( x + qpx( 24 ), y + qpx( 46 ), width - qpx( 48 ), 1, UIStyle::FRAME );
+	const Int pad = qpx( TouchUI_enabled() ? 16 : 24 );		// touch: the squares' inset (colorBoxRect)
+	const Int headWidth = putAt( heading, x + pad, headMiddle, UIStyle::ACTIVE );
+	putAt( words.get( bodyFont(), colorName( colorAt( picked ) ), qpx( 400 ) ), x + pad + qpx( 16 ) + headWidth, headMiddle, UIStyle::INK );
+	UIStyle::litLine( x + pad, y + qpx( 46 ), width - 2 * pad, 1, UIStyle::FRAME );
 	const Int boxes = comboBoxColor ? GadgetComboBoxGetLength( comboBoxColor ) : 0;
 	const Int ring = qpx( 6 );
 	for (Int box = 0; box < boxes; ++box)
@@ -1115,8 +1118,16 @@ static void drawMapsPanel( GameWindow *window, WinInstanceData * )
 		TheDisplay->drawImage( me.portrait, right - valueWidth - qpx( 12 ) - rank, rowTop + qpx( 6 ),
 			right - valueWidth - qpx( 12 ), rowTop + qpx( 6 ) + rank );
 
-	// the Speed row: the master's combo stands at 836 to 868, the value's place
-	pickRow( words, word( "GUI:OnlineSpeedLabel" ), UnicodeString::TheEmptyString, left, right, y + qpx( 826 - 182 ) );
+	// the Speed row around the master's combo, the value's place (the desktop's at 836 to 868, the touch
+	// master's higher, over All and None)
+	Int speedTop = y + qpx( 826 - 182 );
+	if (comboBoxGameSpeed)
+	{
+		Int comboX, comboY;
+		comboBoxGameSpeed->winGetScreenPosition( &comboX, &comboY );
+		speedTop = comboY - qpx( 10 );
+	}
+	pickRow( words, word( "GUI:OnlineSpeedLabel" ), UnicodeString::TheEmptyString, left, right, speedTop );
 }
 
 /// searching: the clock, the players searching here, and the window of win chances on a 0 to 100 scale

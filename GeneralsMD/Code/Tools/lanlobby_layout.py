@@ -135,33 +135,38 @@ def build(layout):
 
 # The touch form, LanLobbyMenuTouch.wnd (the wrapper's docs/plans/ANDROID-TOUCH-MENUS.md): the master with what
 # a finger presses at 48 dp (1080 / 460.8 board units a dp), loaded in its place while the phone UI is on. The
-# title row grows to 40..152 for the name field (LanLobbyMenu.cpp draws the rule at 166 and the games' head at
-# 182 then); two games' rows of 56 dp, the chat over a 48 dp entry, the picked game to 596 with the players
-# under it to 858; the foot's keys 48 dp high, JOIN GAME the 64 by 200 dp main key at the right, 8 dp apart.
+# title row grows to 40..152 for BACK at its left (the spec's top bar, GUI:Back) and the name field at its right;
+# LanLobbyMenu.cpp draws the title 24 after BACK, the rule at 166, GAMES at 180 with its column words at 238 and
+# their rule at 260 over the list; two games' rows of 56 dp, the chat's head at 548 over its log and a 48 dp
+# entry, the picked game to 596 with the players under it to 858; the foot's keys 48 dp high and wide enough for
+# DIRECT CONNECT whole, JOIN GAME the 64 by 200 dp main key at the right, 8 dp apart.
 DP = 1080.0 / 460.8
 TARGET = int(round(48 * DP))                       # 112
 PRIMARY_H, PRIMARY_W, GAP = int(round(64 * DP)), 470, 20
 T_FOOT = ROW_TOP + ROW_HEIGHT                      # 1028
 T_KEY_TOP, T_PRIMARY_TOP = T_FOOT - TARGET, T_FOOT - PRIMARY_H
+T_KEY, T_BACK, T_SEND = 420, 240, 200
 
 
 def tkey(kind, index=0):
     if kind == "primary":
         return (X1 - PRIMARY_W, T_PRIMARY_TOP, PRIMARY_W, PRIMARY_H)
     if kind == "left":
-        return (X0 + index * (KEY + GAP), T_KEY_TOP, KEY, TARGET)
-    right = X1 - PRIMARY_W - GAP - index * (KEY + GAP)
-    return (right - KEY, T_KEY_TOP, KEY, TARGET)
+        return (X0 + index * (T_KEY + GAP), T_KEY_TOP, T_KEY, TARGET)
+    right = X1 - PRIMARY_W - GAP - index * (T_KEY + GAP)
+    return (right - T_KEY, T_KEY_TOP, T_KEY, TARGET)
 
 
 TOUCH_PLACE = {
-    "TextEntryPlayerName": (1358, 40, 332, TARGET), "ButtonClear": (1710, 40, 150, TARGET),
-    "ListboxGames": (X0, 244, LEFT_RIGHT - X0, 270), "StaticTextGameInfo": (RIGHT_LEFT, 180, X1 - RIGHT_LEFT, 416),
+    "ButtonBack": (X0, 40, T_BACK, TARGET),
+    "TextEntryPlayerName": (1358, 40, 300, TARGET), "ButtonClear": (1678, 40, X1 - 1678, TARGET),
+    "ListboxGames": (X0, 264, LEFT_RIGHT - X0, 270), "StaticTextGameInfo": (RIGHT_LEFT, 180, X1 - RIGHT_LEFT, 416),
     "ListboxPlayers": (RIGHT_LEFT, 640, X1 - RIGHT_LEFT, T_PRIMARY_TOP - GAP - 640),
-    "ListboxChatWindowLanLobby": (X0, 558, LEFT_RIGHT - X0, 218),
-    "TextEntryChat": (X0, 784, LEFT_RIGHT - X0 - SEND_W - 8, TARGET), "ButtonEmote": (LEFT_RIGHT - SEND_W, 784, SEND_W, TARGET),
+    "ListboxChatWindowLanLobby": (X0, 582, LEFT_RIGHT - X0, 776 - 582),
+    "TextEntryChat": (X0, 784, LEFT_RIGHT - X0 - T_SEND - 8, TARGET), "ButtonEmote": (LEFT_RIGHT - T_SEND, 784, T_SEND, TARGET),
 }
-TOUCH_KEYS = {"ButtonBack": ("left", 0), "ButtonDirectConnect": ("left", 1), "ButtonHost": ("beside", 0),
+TOUCH_LABELS = {"ButtonBack": "GUI:Back"}
+TOUCH_KEYS = {"ButtonDirectConnect": ("left", 0), "ButtonHost": ("beside", 0),
               "ButtonJoin": ("primary",), MODS: ("beside", 1)}
 PRESSED = ("PUSHBUTTON", "CHECKBOX", "RADIOBUTTON", "ENTRYFIELD", "COMBOBOX")
 
@@ -171,6 +176,8 @@ def touch_build(layout):
         room.need(layout, name).place(*rect)
     for name, where in TOUCH_KEYS.items():
         room.need(layout, name).place(*tkey(*where))
+    for name, label in TOUCH_LABELS.items():
+        room.need(layout, name).put_prop("TEXT", '"%s"' % label)
     return layout
 
 

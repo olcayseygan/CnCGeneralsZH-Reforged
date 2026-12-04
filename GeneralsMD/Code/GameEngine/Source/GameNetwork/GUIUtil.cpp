@@ -96,10 +96,11 @@ struct RoomLensKnot
 	Int from, to;
 };
 // across: the seat column's cells (portrait, player, level and personality, army, colour, team,
-// handicap), then the map and rules column
+// handicap), then the map and rules column.  Each cell is as wide as its usual value in body type
+// ("Easy AI", "Normal", "Random", "Rastgele" after the colour's swatch, "None", "100%") plus the 44 caret
 static const RoomLensKnot theRoomLensX[] = { { 0, 0 }, { 32, 44 }, { 60, 84 }, { 96, 128 }, { 140, 228 },
-	{ 152, 244 }, { 292, 470 }, { 300, 489 }, { 444, 700 }, { 460, 719 }, { 780, 1029 }, { 796, 1048 },
-	{ 976, 1238 }, { 992, 1257 }, { 1104, 1387 }, { 1120, 1406 }, { 1262, 1556 }, { 1294, 1596 },
+	{ 152, 244 }, { 292, 451 }, { 300, 459 }, { 444, 657 }, { 460, 673 }, { 780, 896 }, { 796, 912 },
+	{ 976, 1185 }, { 992, 1201 }, { 1104, 1367 }, { 1120, 1383 }, { 1262, 1556 }, { 1294, 1596 },
 	{ 1318, 1616 }, { 1860, 2316 }, { 1888, 2356 }, { 1920, 2400 } };
 // down the seat column: the header, then the seats' window (312 board pixels, a head and five rows, at
 // 131 a row), the foot's keys 150 tall
@@ -3393,8 +3394,10 @@ namespace
 		RULE_CONTROLS = 28, RULE_WORDS = 6,		///< the online room's fourteen rules and eight labels, the Direct Strike and Art of Defense ones with them
 		// a Direct Strike room's TAKE SEAT on each open seat's row
 		TEXT_DS_TAKE = TEXT_RULES + RULE_CONTROLS * RULE_WORDS,
+		// a seat row's field cut to its box (player, personality, army, colour, team, handicap): ROOM_FIELDS a row
+		TEXT_FIELDS = TEXT_DS_TAKE + DSLOBBY_SEATS, ROOM_FIELDS = 6,
 
-		TEXT_COUNT = TEXT_DS_TAKE + DSLOBBY_SEATS
+		TEXT_COUNT = TEXT_FIELDS + ROOM_FIELDS * MAX_SLOTS
 	};
 	DisplayString *theRoomTexts[TEXT_COUNT];
 
@@ -3474,7 +3477,8 @@ namespace
 	/// narrow box keeps room for its value), the field the rest
 	void roomSizeCombo(GameWindow *combo, Int width, Int height)
 	{
-		const Int caret = min(height, roomPx(28));
+		// the touch room's whole box is the key, so its caret is a mark (44 on the board), the cells' words wider
+		const Int caret = min(height, roomPx(LobbyRoomTouch() ? 22 : 28));
 		combo->winSetSize(width, height);
 		if (GameWindow *button = GadgetComboBoxGetDropDownButton(combo))
 		{
@@ -3626,6 +3630,20 @@ namespace
 		return -1;
 	}
 
+	/// the display string a seat row's combo draws its cut words with, -1 for any other combo
+	Int roomFieldKey(GameWindow *combo)
+	{
+		for (Int row = 0; row < theRoomRowCount; ++row)
+		{
+			const RoomRow &w = theRoomRows[row];
+			GameWindow *const fields[ROOM_FIELDS] = { w.player, w.persona, w.army, w.colour, w.team, w.handicap };
+			for (Int f = 0; f < ROOM_FIELDS; ++f)
+				if (combo == fields[f])
+					return TEXT_FIELDS + row * ROOM_FIELDS + f;
+		}
+		return -1;
+	}
+
 	/// a combo's field, the room's way: its words in body type, a colour's swatch before them, the local
 	/// player's name in gold; nothing of EA's art (the team's flag went on the owner's word, 2026-11-28)
 	void drawRoomField(GameWindow *window, WinInstanceData *)
@@ -3664,7 +3682,17 @@ namespace
 		const Color ink = local ? UIStyle::GOLD : UIStyle::INK;
 		if (kind != 2 || slot == NULL || !slot->isHuman() || theRoomKind == ROOM_SKIRMISH)
 		{
-			e->text->draw(left, y + (h - textH) / 2, ink, GameMakeColor(0, 0, 0, 160));
+			// on the touch board words wider than the box are cut by the language's own rule, never mid-glyph
+			DisplayString *words = e->text;
+			const Int room = max(0, x + w - roomPx(4) - left);
+			const Int key = textW > room && combo != NULL && LobbyRoomTouch() ? roomFieldKey(combo) : -1;
+			if (key >= 0)
+			{
+				words = roomText(key, UIStyle::fitName(e->text->getText(), font, room), font);
+				words->setClipRegion(&clip);
+				words->getSize(&textW, &textH);
+			}
+			words->draw(left, y + (h - textH) / 2, ink, GameMakeColor(0, 0, 0, 160));
 			return;
 		}
 
@@ -5111,7 +5139,8 @@ namespace
 		GameFont *label = LobbyMenuFont(UIStyle::MENU_TEXT_LABEL, TRUE);
 		if (theRoomKind == ROOM_SKIRMISH)
 		{
-			if (theRoomPresets && !theRoomPresets->winIsHidden() && !apocalypse)
+			// the touch room's PRESETS key says it alone
+			if (theRoomPresets && !theRoomPresets->winIsHidden() && !apocalypse && !LobbyRoomTouch())
 				roomDraw(TEXT_TENANT, TheGameText->fetch("GUI:RoomPreset"), label, 1486, 71, UIStyle::MUTED, 2);
 		}
 		else
@@ -5376,7 +5405,8 @@ namespace
 			roomPlace(w.player, ROOM_PLAYER_LEFT, boxTop, ROOM_PLAYER_RIGHT, boxBottom);
 			roomPark(w.persona);
 		}
-		roomFont(w.persona, UIStyle::MENU_TEXT_HINT);
+		// on the touch board a row is one size: the personality in body type like its neighbours
+		roomFont(w.persona, touch ? UIStyle::MENU_TEXT_BODY : UIStyle::MENU_TEXT_HINT);
 		if (w.ping && theRoomKind == ROOM_ONLINE && slot->isHuman())
 		{
 			const Int pingRight = ROW_PORTRAIT_LEFT + ROW_PORTRAIT_SIZE - 1;
@@ -5662,7 +5692,7 @@ namespace
 			w.ping = findSeatWindow(parent, layoutFilename, "GenericPing", row);
 			GameWindow *combos[] = { w.persona, w.army, w.colour, w.team, w.handicap };
 			for (Int c = 0; c < (Int)ARRAY_SIZE(combos); ++c)
-				styleRoomCombo(combos[c], combos[c] == w.persona ? UIStyle::MENU_TEXT_HINT : UIStyle::MENU_TEXT_BODY);
+				styleRoomCombo(combos[c], combos[c] == w.persona && !LobbyRoomTouch() ? UIStyle::MENU_TEXT_HINT : UIStyle::MENU_TEXT_BODY);
 			if (w.player && BitTest(w.player->winGetStyle(), GWS_COMBO_BOX))
 				styleRoomCombo(w.player, UIStyle::MENU_TEXT_BODY);
 			else if (w.player)

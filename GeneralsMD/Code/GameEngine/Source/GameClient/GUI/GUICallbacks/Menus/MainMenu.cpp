@@ -662,9 +662,11 @@ static Int touchLeft( void )
 	return MainMenuLayout::BOARD_WIDTH - pixelUnits( TheDisplay->getWidth() ) + pixelUnits( TouchUI_insetLeft() );
 }
 
+/// the rail's right and foot leave room for railFrame's corner returns, which stand FRAME_RETURN
+/// outside the rail (its ticks less), so the whole frame keeps inside the safe area
 static Int touchRight( void )
 {
-	return MainMenuLayout::BOARD_WIDTH - pixelUnits( TouchUI_insetRight() );
+	return MainMenuLayout::BOARD_WIDTH - max( pixelUnits( TouchUI_insetRight() ) + UIStyle::FRAME_RETURN, dpUnits( TouchMenu::EDGE ) );
 }
 
 static Int touchTop( void )
@@ -674,7 +676,7 @@ static Int touchTop( void )
 
 static Int touchBottom( void )
 {
-	return MainMenuLayout::BOARD_HEIGHT - max( pixelUnits( TouchUI_insetBottom() ), dpUnits( TouchMenu::EDGE ) );
+	return MainMenuLayout::BOARD_HEIGHT - max( pixelUnits( TouchUI_insetBottom() ) + UIStyle::FRAME_RETURN, dpUnits( TouchMenu::EDGE ) );
 }
 
 static Rect touchRailRect( Int items )
@@ -1354,7 +1356,7 @@ static void drawMenu( GameWindow *, WinInstanceData * )
 	const Int count = railButtons( list );
 	if( touch )
 	{
-		// the list's title beside the leaving key, on a plate of its own over the shell map
+		// the list's title beside the leaving key, plain 24 dp words; a plate read as a second key
 		if( railCaption() )
 		{
 			const char *key = railList == RAIL_SOLO ? "GUI:SinglePlayer" : "GUI:ReplayMenu";
@@ -1362,14 +1364,7 @@ static void drawMenu( GameWindow *, WinInstanceData * )
 			Int tw, th;
 			title->getSize( &tw, &th );
 			const IRegion2D leave = onScreen( railButtonRect( count - 1, count - 1 ) );
-			IRegion2D plate;
-			plate.lo.x = leave.hi.x + TouchUI_gap();
-			plate.lo.y = leave.lo.y;
-			plate.hi.x = plate.lo.x + tw + 2 * TouchUI_dp( TouchMenu::PAD );
-			plate.hi.y = leave.hi.y;
-			UIStyle::glass( plate, 168 );
-			outlineRegion( plate, UIStyle::FRAME );
-			title->draw( plate.lo.x + TouchUI_dp( TouchMenu::PAD ), ( plate.lo.y + plate.hi.y - th ) / 2, UIStyle::INK, shadowColor() );
+			title->draw( leave.hi.x + TouchUI_dp( TouchMenu::PAD ), ( leave.lo.y + leave.hi.y - th ) / 2, UIStyle::INK, shadowColor() );
 		}
 	}
 	else
@@ -1431,7 +1426,8 @@ static void drawRailButton( GameWindow *window, WinInstanceData *instData )
 	const Bool enabled = BitTest( window->winGetStatus(), WIN_STATUS_ENABLED ) && !multiplayerLocked( window );
 	const Bool hover = BitTest( instData->getState(), WIN_STATE_HILITED );
 	const Bool pressed = BitTest( instData->getState(), WIN_STATE_SELECTED );
-	const Bool primary = window == railPrimary();
+	// Enter's key is a keyboard cue; a finger has no Enter, so on the phone it is a plain key
+	const Bool primary = window == railPrimary() && !touchMenu();
 	const Bool open = window == railOpen();
 	const Int w = r.hi.x - r.lo.x, h = r.hi.y - r.lo.y;
 	const Int bar = max( 2, len( 3.0f ) );
@@ -1683,7 +1679,8 @@ static void drawModeCard( GameWindow *window, WinInstanceData *instData )
 	const Bool pressed = BitTest( instData->getState(), WIN_STATE_SELECTED );
 	const Int w = r.hi.x - r.lo.x, h = r.hi.y - r.lo.y;
 	fillRegion( r, GameMakeColor( 0, 0, 0, 150 ) );
-	if( strike )
+	// Enter's card; on the phone a plain card like the others (drawRailButton's primary)
+	if( strike && !touchMenu() )
 	{
 		fillRegion( r, UIStyle::withAlpha( UIStyle::EDGE, pressed ? 110 : 60 ) );
 		const Int line = max( 1, len( 2.0f ) );

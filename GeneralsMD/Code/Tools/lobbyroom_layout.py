@@ -901,6 +901,7 @@ TOUCH_SEATS_TAB = ("TabSeats", "GUI:RoomPlayersTab")
 TOUCH_SKIRMISH_FOOT = (TOUCH_SEATS_TAB, ("TabLobbySettings", "GUI:RoomRules"), ("ButtonRecord", None))
 TOUCH_NETWORK_FOOT = (TOUCH_SEATS_TAB, ("TabLobbySettings", None), ("TabChat", None), ("ButtonCommunicator", None))
 TOUCH_SEND_WIDTH = 300
+TOUCH_BACK_TEXT = "GUI:Back"
 # the record and presets boxes stay centred and grow half again; their keys rise to 48 dp
 TOUCH_POPOVERS = ("RecordPopover", "PresetPopover")
 TOUCH_POPOVER_SCALE = 1.5
@@ -1032,6 +1033,8 @@ def touch_build(layout, menu, lens):
         spot.place(TOUCH_COLUMN_LEFT, 166, TOUCH_SPOT, TOUCH_SPOT)
     container = need(layout, spec["container"])
     touch_foot(layout, menu, container, TOUCH_NETWORK_FOOT if "chat" in spec else TOUCH_SKIRMISH_FOOT)
+    # the spec's BACK, top left; MAIN MENU filled the key edge to edge
+    need(layout, "ButtonBack").set_prop("TEXT", '"%s"' % TOUCH_BACK_TEXT)
     touch_rules(layout, lens, spec["touch_rules"])
     if "chat" in spec:
         touch_chat(layout, spec["chat"])

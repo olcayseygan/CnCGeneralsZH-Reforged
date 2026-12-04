@@ -1549,6 +1549,103 @@ static void logResponses( void )
 	}
 }
 
+/** Jitter, for HEADLESS JITTER beside every tally: a hull that turns one way and then back inside
+	  JITTER_WINDOW frames, or steps one way and then back, has wiggled once.  A tank driving a bend turns
+	  the same way frame after frame and counts nothing; one swinging on the spot or shuffling against a
+	  neighbour counts every swing.  Kept for ground vehicles and soldiers, read-only, and only when the
+	  file has a tally line. */
+struct JitterTrack
+{
+	Coord3D lastPos;
+	Real lastAngle;
+	Real lastStepX, lastStepY;
+	Real lastTurn;
+	UnsignedInt lastStepFrame;
+	UnsignedInt lastTurnFrame;
+	Int turnFlips;
+	Int stepFlips;
+	Int turnReported;
+	Int stepReported;
+	Bool seen;
+};
+static const UnsignedInt JITTER_WINDOW = 3;				///< frames between two moves for the second to undo the first
+static const Real JITTER_TURN = 0.01f;						///< about half a degree: less than this a frame is not a turn
+#define JITTER_STEP ((Real)(ConvertRetailPerFrameRate( 0.05f )))	///< and less than this is not a step
+static const Int JITTER_UNIT_FLIPS = 10;					///< a unit with this many in one tally window is a jittering one
+static std::map<ObjectID, JitterTrack> theJitterTracks;
+static Bool theJitterWanted = FALSE;
+// and every frame, not only on the tally's: vehicle pairs closer than their two bounding radii, and closer
+// than half of that, counted once a frame each, and the closest any two came, since the last tally
+static Int theOverlapFrames = 0;
+static Int theDeepOverlapFrames = 0;
+static Real theClosestPair = 1.0e9f;
+
+static void updateJitter( UnsignedInt now )
+{
+	std::vector<const Object *> hulls;
+	for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
+	{
+		if (!(obj->isKindOf( KINDOF_INFANTRY ) || obj->isKindOf( KINDOF_VEHICLE )) || obj->isKindOf( KINDOF_AIRCRAFT ))
+			continue;
+		if (obj->isEffectivelyDead() || obj->getAIUpdateInterface() == NULL)
+			continue;
+		if (obj->isKindOf( KINDOF_VEHICLE ) && !obj->isAboveTerrain() && obj->getContainedBy() == NULL)
+			hulls.push_back( obj );
+
+		JitterTrack &t = theJitterTracks[ obj->getID() ];
+		const Coord3D *pos = obj->getPosition();
+		const Real angle = obj->getOrientation();
+		if (!t.seen)
+		{
+			t.seen = TRUE;
+			t.lastPos = *pos;
+			t.lastAngle = angle;
+			t.lastStepX = t.lastStepY = t.lastTurn = 0.0f;
+			t.lastStepFrame = t.lastTurnFrame = 0;
+			t.turnFlips = t.stepFlips = t.turnReported = t.stepReported = 0;
+			continue;
+		}
+
+		const Real turn = normalizeAngle( angle - t.lastAngle );
+		if (fabs( turn ) > JITTER_TURN)
+		{
+			if (t.lastTurnFrame != 0 && now - t.lastTurnFrame <= JITTER_WINDOW && turn * t.lastTurn < 0.0f)
+				++t.turnFlips;
+			t.lastTurn = turn;
+			t.lastTurnFrame = now;
+		}
+
+		const Real sx = pos->x - t.lastPos.x;
+		const Real sy = pos->y - t.lastPos.y;
+		if (sx * sx + sy * sy > JITTER_STEP * JITTER_STEP)
+		{
+			if (t.lastStepFrame != 0 && now - t.lastStepFrame <= JITTER_WINDOW && sx * t.lastStepX + sy * t.lastStepY < 0.0f)
+				++t.stepFlips;
+			t.lastStepX = sx;
+			t.lastStepY = sy;
+			t.lastStepFrame = now;
+		}
+		t.lastPos = *pos;
+		t.lastAngle = angle;
+	}
+
+	for (size_t i = 0; i < hulls.size(); ++i)
+	{
+		for (size_t j = i + 1; j < hulls.size(); ++j)
+		{
+			const Real dx = hulls[ i ]->getPosition()->x - hulls[ j ]->getPosition()->x;
+			const Real dy = hulls[ i ]->getPosition()->y - hulls[ j ]->getPosition()->y;
+			const Real d = sqrtf( dx * dx + dy * dy );
+			const Real reach = hulls[ i ]->getGeometryInfo().getBoundingCircleRadius() + hulls[ j ]->getGeometryInfo().getBoundingCircleRadius();
+			theClosestPair = MIN( theClosestPair, d );
+			if (d < reach)
+				++theOverlapFrames;
+			if (d < 0.5f * reach)
+				++theDeepOverlapFrames;
+		}
+	}
+}
+
 /** Statues: a unit with an enemy it could shoot inside its own reach that has neither moved nor fired
 	  for STATUE_FRAMES.  Counted once per stop, by what the unit was doing when it reached the mark,
 	  and per second for as long as it keeps standing there.  Read-only, and only when the scenario file
@@ -1830,6 +1927,9 @@ static Bool executeTally( const ScenarioAction &action, Player *player )
 	// stops veterancy (Direct Strike's) is read here
 	Int ranks[ LEVEL_COUNT ] = { 0 };
 	Int experience = 0;
+	// and how much they have swung and shuffled since the last tally (HEADLESS JITTER)
+	Int turnFlips = 0, stepFlips = 0, jitterers = 0, worstFlips = 0;
+	ObjectID worstID = INVALID_ID;
 	for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
 	{
 		if (obj->getControllingPlayer() != player || obj->isEffectivelyDead() || !selectorMatches( action.selector, obj ))
@@ -1856,8 +1956,36 @@ static Bool executeTally( const ScenarioAction &action, Player *player )
 		health += obj->getBodyModule()->getHealth();
 		maxHealth += obj->getBodyModule()->getMaxHealth();
 		worth += obj->getTemplate()->friend_getBuildCost();
+
+		// the swings and shuffles since this unit was last tallied
+		std::map<ObjectID, JitterTrack>::iterator jt = theJitterTracks.find( obj->getID() );
+		if (jt != theJitterTracks.end())
+		{
+			const Int turns = jt->second.turnFlips - jt->second.turnReported;
+			const Int steps = jt->second.stepFlips - jt->second.stepReported;
+			jt->second.turnReported = jt->second.turnFlips;
+			jt->second.stepReported = jt->second.stepFlips;
+			turnFlips += turns;
+			stepFlips += steps;
+			if (turns + steps >= JITTER_UNIT_FLIPS)
+				++jitterers;
+			if (turns + steps > worstFlips)
+			{
+				worstFlips = turns + steps;
+				worstID = obj->getID();
+			}
+		}
 	}
 
+	if (theJitterWanted)
+	{
+		DEBUG_LOG(("HEADLESS JITTER: frame %d slot %d '%s': %d turn reversals, %d step reversals since the last tally, %d units with %d or more, worst %d (unit %d); every vehicle on the map, every frame: %d pair-frames overlapping (%d deep), closest %.1f\n",
+							 action.frame, action.slot, action.selector.str(), turnFlips, stepFlips, jitterers, JITTER_UNIT_FLIPS,
+							 worstFlips, (Int)worstID, theOverlapFrames, theDeepOverlapFrames, theClosestPair));
+		theOverlapFrames = 0;
+		theDeepOverlapFrames = 0;
+		theClosestPair = 1.0e9f;
+	}
 	DEBUG_LOG(("HEADLESS TALLY: frame %d slot %d '%s': %d alive, health %.0f of %.0f, worth %d, %d inside, money %d, %d selectable\n",
 						 action.frame, action.slot, action.selector.str(), alive, health, maxHealth, worth, inside,
 						 player->getMoney()->countMoney(), selectable));
@@ -1887,7 +2015,8 @@ static Bool executeTally( const ScenarioAction &action, Player *player )
 				{
 					++overlaps;
 					if (d < 0.5f * (reach[ i ] + reach[ j ]))
-						++deepOverlaps;				}
+						++deepOverlaps;
+				}
 			}
 			closest = MIN( closest, nearest );
 			sum += nearest;
@@ -3137,7 +3266,16 @@ void ScenarioDrill_tick( void )
 		return;
 
 	if (!theScenarioLoaded)
+	{
 		loadScenario();
+		theJitterTracks.clear();
+		theJitterWanted = FALSE;
+		for (size_t i = 0; i < theScenarioActions.size(); ++i)
+			if (theScenarioActions[ i ].action == SCENARIO_ACTION_TALLY)
+				theJitterWanted = TRUE;
+	}
+	if (theJitterWanted)
+		updateJitter( now );
 
 	/* Only a file that asks for it (statues).  The count walks every unit every frame through a map and
 		 sends a range query a game second for each one standing still: 3.25 ms of gxcompare's 25 ms tick,

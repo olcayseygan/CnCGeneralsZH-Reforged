@@ -26,6 +26,19 @@
 # tallies, closest pair 15.5. The Microwaves wedged in the parked block now ask the parked tank in
 # their road to move and climb the whole rescue ladder; before that, one sat 1067 frames on a no-op
 # repath every other frame.
+#
+# HEADLESS JITTER, beside every tally, counts heading and step reversals inside three frames since
+# the last tally, the worst unit, and over every frame (not only the tally's) the vehicle pairs
+# overlapping, deep ones, and the closest any two came. The 0xAC66932F build: 3128 turn reversals
+# over the run, worst tank 338 in the last window; 40856 pair-frames overlapping after frame 89, 657
+# deep, closest 3.2. Tanks swung 13.5 degrees one way and back every frame: physics reports a touch
+# only while the unit moves, so the slide along a hull came and went, or changed hulls, each frame.
+#
+# Jitter fix (seed 1, CRC 0xE1C6FF4D): a flow tank remembers its touches, fading, and slides only
+# while it drives short of the stop band. 620 turn reversals, worst tank 50; 37230 pair-frames, 495
+# deep, closest 6.7. Paladins 10 of 10, mean 154; Microwaves 10 of 10, mean 442, last 674.
+# Overlapping pairs at the tallies 13(0) / 22(0) / 40(0) / 47(2) / 50(0) / 37(4) / 26(0) / 25(0),
+# closest at a tally 9.1: the tally snapshot moves with timing, so judge by the every-frame count.
 
 30    spawn       0  AmericaTankCrusader   10  start0:-400:-600  35
 30    spawn       0  AmericaTankPaladin    10  start0:0:-600     40

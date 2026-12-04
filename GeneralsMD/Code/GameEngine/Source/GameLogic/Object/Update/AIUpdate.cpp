@@ -4359,10 +4359,24 @@ UpdateSleepTime AIUpdateInterface::doLocomotor( void )
 	const Bool traceWasBlocked = m_isBlocked;	// -tracemove: the flag is cleared on the next line
 	const Coord3D tracePos = *getObject()->getPosition();	// -tracemove: where the last whole frame left it
 	m_isBlocked = FALSE;
-	const Bool sideStep = m_sideStepSeen;
 	const Coord2D sideAway = m_sideStep;
+	Bool sideStep = m_sideStepSeen;
 	m_sideStepSeen = FALSE;
 	m_sideStep.x = m_sideStep.y = 0.0f;
+	/* A tank on a flow route keeps the hulls it touched for a few frames, fading.  Physics reports a
+		 contact only while the unit moves, so one held against a hull touched it every other frame, and
+		 between two hulls it touched each in turn: the slide along the hull came and went or changed
+		 sides each frame and the tank swung 13 degrees to and fro (HEADLESS JITTER in crowdfill.txt,
+		 3128 reversals).  Remembered, the hulls add up to one steady way out. */
+	if (getObject()->isKindOf(KINDOF_VEHICLE) && getPath() && getPath()->isFlowFieldPath())
+	{
+		const Real SIDE_STEP_FADE = 0.8f;
+		const Real SIDE_STEP_REMEMBERED = 0.25f;
+		m_sideStep.x = sideAway.x * SIDE_STEP_FADE;
+		m_sideStep.y = sideAway.y * SIDE_STEP_FADE;
+		if (sideAway.x * sideAway.x + sideAway.y * sideAway.y > SIDE_STEP_REMEMBERED * SIDE_STEP_REMEMBERED)
+			sideStep = TRUE;
+	}
 
 	Bool blocked = m_blockedFrames > 0;
 	Bool requiresConstantCalling = TRUE;	// assume the worst.
@@ -4527,9 +4541,12 @@ UpdateSleepTime AIUpdateInterface::doLocomotor( void )
 								/* Held up on the way: creep on at a quarter speed, but only along the hull in the
 									 way (the slide below), never into it.  It used to creep straight on, and with
 									 nothing pushing two live units apart a tank went through a parked one.  From
-									 six cells out, where the stop above ends, so no band is left to stall in. */
+									 six cells out, where the stop above ends, so no band is left to stall in.  Not
+									 with its nose into the hull: there the creep only pressed on it. */
 								else if (sideStep && onPathDistToGoal > PATHFIND_CELL_SIZE_F * 6.0f && speed < myMaxSpeed * 0.25f
-									&& (m_blockedFrames > 6 || m_noProgress > STUCK_PRESS_FRAMES))
+									&& (m_blockedFrames > 6 || m_noProgress > STUCK_PRESS_FRAMES)
+									&& (getObject()->getUnitDirectionVector2D()->x * sideAway.x
+										+ getObject()->getUnitDirectionVector2D()->y * sideAway.y >= 0.0f))
 								{
 									speed = myMaxSpeed * 0.25f;
 								}
@@ -4669,9 +4686,13 @@ UpdateSleepTime AIUpdateInterface::doLocomotor( void )
 						if (!rescueSteer(goalPos) && !getPath()->isFlowFieldPath() && isDoingGroundMovement())
 							crowdSteer(goalPos, speed);
 
-						// a soldier touching a vehicle (processCollision): walk along its side, never into it;
-						// a vehicle on a flow route touching another vehicle the same, as nothing else steers it off
-						if (sideStep && (!getObject()->isKindOf(KINDOF_VEHICLE) || getPath()->isFlowFieldPath()))
+						/* A soldier touching a vehicle (processCollision): walk along its side, never into it.  A
+							 tank on a flow route does the same against another hull while it drives, short of the
+							 stop band.  Held at a standstill it keeps its aim instead: sliding there only turned it
+							 on the spot toward a side that changed with every contact, and in the stop band the
+							 slide kept arrivals swinging so they never settled (HEADLESS JITTER, crowdfill.txt). */
+						if (sideStep && (!getObject()->isKindOf(KINDOF_VEHICLE)
+							|| (getPath()->isFlowFieldPath() && speed > 0.0f && onPathDistToGoal > PATHFIND_CELL_SIZE_F * 6.0f)))
 						{
 							const Real len = sqrtf(sideAway.x*sideAway.x + sideAway.y*sideAway.y);
 							const Coord3D *here = getObject()->getPosition();
@@ -4701,9 +4722,14 @@ UpdateSleepTime AIUpdateInterface::doLocomotor( void )
 								}
 								/* and half a step out from it, so a tank coming past moves him over rather than
 									 driving through him: with the slide alone a soldier and a tank going the same way
-									 overlapped 31% more often than before in squad30.txt, with this 22% less */
-								goalPos.x += nx*dist*0.5f;
-								goalPos.y += ny*dist*0.5f;
+									 overlapped 31% more often than before in squad30.txt, with this 22% less.  Not a
+								 tank: half a step out aimed it back off the hull, against its route, every frame
+								 it touched one, which doubled the swing */
+								if (!getObject()->isKindOf(KINDOF_VEHICLE))
+								{
+									goalPos.x += nx*dist*0.5f;
+									goalPos.y += ny*dist*0.5f;
+								}
 							}
 						}
 

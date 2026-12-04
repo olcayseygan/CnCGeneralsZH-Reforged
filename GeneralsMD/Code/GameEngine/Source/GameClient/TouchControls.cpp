@@ -81,8 +81,8 @@ const Real REACH = 1.1f;							///< a thumb on a key's rim still counts; at 1.1 
 const Real PLATE_GAP = 12.0f;					///< steel between a plate's edge and what it carries
 const Real MINIMAP_LEFT = SAFE_SIDE + 6.0f, MINIMAP_TOP = 10.0f, MINIMAP_SIZE = 118.0f;
 const Real COLUMN_WIDTH = 150.0f;			///< the money, power and points beside the big map
-const Real MINIMAP_PLATE_WIDTH = 232.3f, MINIMAP_PLATE_HEIGHT = 142.4f;	///< TouchMinimapPower: the minimap and the power bar standing beside it
-const Real MONEY_PLATE_LEFT = 240.3f, MONEY_PLATE_WIDTH = 160.3f, MONEY_PLATE_HEIGHT = 58.2f;	///< TouchMoneyPlate
+const Real MINIMAP_PLATE_WIDTH = 198.1f, MINIMAP_PLATE_HEIGHT = 140.0f;	///< TouchMinimapPower: the minimap and the power bar standing beside it
+const Real MONEY_PLATE_LEFT = 194.1f, MONEY_PLATE_RIGHT = 354.2f, MONEY_PLATE_HEIGHT = 56.0f;	///< TouchMoneyPlate, its art starting under the minimap plate's edge
 const Real MONEY_INSET_DP = 8.0f;			///< from the glass's left edge to the $
 const Real POINTS_PLATE_INSET = 407.3f, POINTS_PLATE_WIDTH = 181.8f, POINTS_PLATE_HEIGHT = 76.2f;	///< TouchPointsPlate, its left edge that far from the screen's right
 const Real POINTS_KEY_INSET = 393.3f, POINTS_KEY_RIGHT_INSET = 253.8f;	///< its key's left and right edges, from the screen's right
@@ -269,12 +269,11 @@ Bool arcShifted( void )
 IRegion2D topLeftPlate( void ) { return boxAt( 0.0f, 0.0f, MINIMAP_PLATE_WIDTH, MINIMAP_PLATE_HEIGHT ); }
 IRegion2D minimapBox( void ) { return boxAt( MINIMAP_LEFT, MINIMAP_TOP, MINIMAP_LEFT + MINIMAP_SIZE, MINIMAP_TOP + MINIMAP_SIZE ); }
 
-/// TouchMinimapPower's ENERJİ word and the channel its bar fills up, at the art's own measures
-IRegion2D powerWordBox( void ) { return boxAt( 166.1f, 6.1f, 226.2f, 25.9f ); }
-IRegion2D powerChannel( void ) { return boxAt( 190.1f, 32.0f, 202.2f, 128.0f ); }
+/// the channel TouchMinimapPower's bar fills up, right of its divider, at the art's own measures
+IRegion2D powerChannel( void ) { return boxAt( 174.1f, 9.9f, 185.9f, 128.0f ); }
 
-IRegion2D moneyPlate( void ) { return boxAt( MONEY_PLATE_LEFT, 0.0f, MONEY_PLATE_LEFT + MONEY_PLATE_WIDTH, MONEY_PLATE_HEIGHT ); }
-IRegion2D moneyGlass( void ) { return boxAt( 254.4f, 9.9f, 386.2f, 46.1f ); }
+IRegion2D moneyPlate( void ) { return boxAt( MONEY_PLATE_LEFT, 0.0f, MONEY_PLATE_RIGHT, MONEY_PLATE_HEIGHT ); }
+IRegion2D moneyGlass( void ) { return boxAt( 210.2f, 9.9f, 342.1f, 46.1f ); }
 
 /// TouchPointsPlate runs under the top right plate, so it is drawn first
 IRegion2D pointsPlate( void )
@@ -1442,18 +1441,16 @@ Bool drawPlatePiece( const char *name, const IRegion2D &box )
 	return FALSE;
 }
 
-/* The minimap top left with the power bar standing beside it, the money on its own plate to their
-	 right, and the points key on a plate that runs under the top right one, so drawn before it. */
+/* The minimap top left with the power bar standing beside it, the money on a plate flush against
+	 theirs and tucked under its edge (so drawn first), and the points key on a plate that runs under
+	 the top right one, so drawn before it. */
 void drawTopHud( Player *player )
 {
+	const Bool moneyArt = drawPlatePiece( "TouchMoneyPlate", moneyPlate() );
 	const Bool minimapArt = drawPlatePiece( "TouchMinimapPower", topLeftPlate() );
 	drawMinimap( minimapBox(), player );
-	const IRegion2D wordBox = powerWordBox();
-	drawText( TEXT_POWER, word( "GUI:TouchPower" ), LABEL_DP, (wordBox.lo.x + wordBox.hi.x) / 2, (wordBox.lo.y + wordBox.hi.y) / 2,
-		ALIGN_MIDDLE, ALIGN_MIDDLE, POWER_WORD_COLOUR );
 	drawPowerBar( powerChannel(), player, TRUE, minimapArt );
-
-	drawMoney( moneyGlass(), MONEY_INSET_DP, player, drawPlatePiece( "TouchMoneyPlate", moneyPlate() ) );
+	drawMoney( moneyGlass(), MONEY_INSET_DP, player, moneyArt );
 
 	drawPlatePiece( "TouchPointsPlate", pointsPlate() );
 	drawPointsKey( pointsKey(), player );

@@ -3047,9 +3047,24 @@ Int aiPurchaseScore( AIPurchaseKind kind, Bool earlyGame )
 //-------------------------------------------------------------------------------------------------
 AIPurchaseQueue::Lapse AIPurchaseQueue::expire( UnsignedInt frame )
 {
+	return expire( frame, AI_PURCHASE_HOLD_FRAMES );
+}
+
+UnsignedInt aiPurchaseHoldFrames( Int cost, Real incomePerSecond )
+{
+	const UnsignedInt least = AI_PURCHASE_HOLD_FRAMES;
+	if( incomePerSecond <= 0.0f || cost <= 0 )
+		return least;
+	const Real seconds = 1.5f * INT_TO_REAL( cost ) / incomePerSecond;
+	const UnsignedInt frames = (UnsignedInt)REAL_TO_INT_CEIL( ( seconds < 120.0f ? seconds : 120.0f ) * LOGICFRAMES_PER_GAME_SECOND );
+	return frames > least ? frames : least;
+}
+
+AIPurchaseQueue::Lapse AIPurchaseQueue::expire( UnsignedInt frame, UnsignedInt holdFrames )
+{
 	if( m_key == NONE )
 		return KEPT;
-	if( frame - m_since >= AI_PURCHASE_HOLD_FRAMES )
+	if( frame - m_since >= holdFrames )
 	{
 		m_lapsedKey = m_key;
 		m_lapsedUntil = frame + AI_PURCHASE_HOLD_FRAMES;

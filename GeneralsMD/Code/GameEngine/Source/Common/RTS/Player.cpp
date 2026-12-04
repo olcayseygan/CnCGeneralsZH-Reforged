@@ -3610,7 +3610,9 @@ Bool UnitCapRefuses( Int unitsTowardCap, Int unitsItAdds, UnsignedInt unitCap )
 //=============================================================================
 Bool SuperweaponDefenseCapRefuses( Int finishedDefenses, Int superweapons, Int defensesPerSuperweapon )
 {
-  return defensesPerSuperweapon > 0 && superweapons >= finishedDefenses / defensesPerSuperweapon;
+  // the first comes free and every one after it asks the ration again (the AI roadmap's 1 + defences / ration):
+  // asked for four finished guns first, the superweapon waited on the defence clock however rich the seat was
+  return defensesPerSuperweapon > 0 && superweapons >= 1 + finishedDefenses / defensesPerSuperweapon;
 }
 
 Bool DefenseCountsForSuperweapons( Int buildCost )

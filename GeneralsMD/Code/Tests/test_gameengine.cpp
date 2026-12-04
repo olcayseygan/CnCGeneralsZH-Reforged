@@ -22730,6 +22730,20 @@ TEST(the_purchase_queue_saves_for_the_best_thing_it_cannot_afford)
 	v = q.ask( 12, 500, 50, TRUE, 1000, HOARD, frame + AI_PURCHASE_HOLD_FRAMES );
 	CHECK_EQ( AIPurchaseQueue::HELD, v );
 
+	// a price the income earns inside the hold keeps the hold; a 5,000 silo at 120 a second is held half again
+	// the 42 seconds it takes to earn, and nothing is held more than three holds or with no income known
+	CHECK_EQ( AI_PURCHASE_HOLD_FRAMES, aiPurchaseHoldFrames( 1000, 120.0f ) );
+	CHECK_EQ( AI_PURCHASE_HOLD_FRAMES, aiPurchaseHoldFrames( 5000, 0.0f ) );
+	CHECK_EQ( (UnsignedInt)REAL_TO_INT_CEIL( 62.5f * LOGICFRAMES_PER_GAME_SECOND ), aiPurchaseHoldFrames( 5000, 120.0f ) );
+	CHECK_EQ( 3 * AI_PURCHASE_HOLD_FRAMES, aiPurchaseHoldFrames( 5000, 10.0f ) );
+	const UnsignedInt siloHold = aiPurchaseHoldFrames( 5000, 120.0f );
+	v = q.ask( 20, 5000, 60, TRUE, 100, HOARD, 50000 );
+	CHECK_EQ( AIPurchaseQueue::RESERVED, v );
+	CHECK_EQ( AIPurchaseQueue::SAVING, q.ask( 20, 5000, 60, TRUE, 4900, HOARD, 50000 + AI_PURCHASE_HOLD_FRAMES - 1 ) );
+	CHECK_EQ( AIPurchaseQueue::KEPT, q.expire( 50000 + AI_PURCHASE_HOLD_FRAMES, siloHold ) );
+	CHECK_EQ( AIPurchaseQueue::SAVING, q.ask( 20, 5000, 60, TRUE, 4900, HOARD, 50000 + siloHold - 1 ) );
+	CHECK_EQ( AIPurchaseQueue::TIMED_OUT, q.expire( 50000 + siloHold, siloHold ) );
+
 	// early on income and power outrank the army; later the army climbs past income
 	CHECK( aiPurchaseScore( AIBUY_ECONOMY, TRUE ) > aiPurchaseScore( AIBUY_ARMY, TRUE ) );
 	CHECK( aiPurchaseScore( AIBUY_POWER, TRUE ) > aiPurchaseScore( AIBUY_ARMY, TRUE ) );
@@ -27779,36 +27793,36 @@ TEST(an_open_dropdown_owns_the_rows_that_hang_past_its_panel)
 	CHECK( !OpenWindowOwnsPoint( TRUE, boxX, boxY, boxWidth, boxHeightOpen, 900, 660 ) );
 }
 
-/* At a ration of twelve, twelve finished base defences buy one superweapon and twenty-four buy two,
-	 whatever mix of silo, uplink and storm they go to.  Twelve is the defence clock's measure; every
-	 rung's skill profile now asks AI_HARD_DEFENSES_PER_SUPERWEAPON (4), and this pins the arithmetic.
-	 Player::canBuildMoreOfType counts and asks this; the lobby's cap is checked beside it and still
-	 refuses on its own. */
+/* The first superweapon asks no defences; at a ration of twelve, twelve finished base defences buy the
+	 second and twenty-four the third, whatever mix of silo, uplink and storm they go to.  Twelve is the
+	 defence clock's measure; every rung's skill profile now asks AI_HARD_DEFENSES_PER_SUPERWEAPON (4), and
+	 this pins the arithmetic.  Player::canBuildMoreOfType counts and asks this; the lobby's cap is checked
+	 beside it and still refuses on its own. */
 TEST(twelve_finished_defenses_pay_for_each_superweapon)
 {
 	const Int H = DEFENSES_PER_SUPERWEAPON;
 	CHECK_EQ( H, 12 );
 
-	// fewer than twelve buys nothing, four included, which bought one before
-	CHECK( SuperweaponDefenseCapRefuses( 0, 0, H ) );
-	CHECK( SuperweaponDefenseCapRefuses( 4, 0, H ) );
-	CHECK( SuperweaponDefenseCapRefuses( 11, 0, H ) );
+	// the first is free: a seat with no gun up yet buys it (it waited for the ration before 2026-12-04)
+	CHECK( !SuperweaponDefenseCapRefuses( 0, 0, H ) );
+	CHECK( !SuperweaponDefenseCapRefuses( 11, 0, H ) );
 
-	// twelve buy the first, and a foundation already down spends it
-	CHECK( !SuperweaponDefenseCapRefuses( 12, 0, H ) );
-	CHECK( SuperweaponDefenseCapRefuses( 12, 1, H ) );
-	CHECK( SuperweaponDefenseCapRefuses( 23, 1, H ) );
+	// a foundation already down spends it, and fewer than twelve buy no second
+	CHECK( SuperweaponDefenseCapRefuses( 0, 1, H ) );
+	CHECK( SuperweaponDefenseCapRefuses( 11, 1, H ) );
 
-	// twenty-four the second
-	CHECK( !SuperweaponDefenseCapRefuses( 24, 1, H ) );
-	CHECK( SuperweaponDefenseCapRefuses( 24, 2, H ) );
+	// twelve buy the second, twenty-four the third
+	CHECK( !SuperweaponDefenseCapRefuses( 12, 1, H ) );
+	CHECK( SuperweaponDefenseCapRefuses( 23, 2, H ) );
+	CHECK( !SuperweaponDefenseCapRefuses( 24, 2, H ) );
+	CHECK( SuperweaponDefenseCapRefuses( 24, 3, H ) );
 
 	// losing defences never pulls a standing superweapon down, it only stops the next one
-	CHECK( SuperweaponDefenseCapRefuses( 12, 2, H ) );
+	CHECK( SuperweaponDefenseCapRefuses( 12, 3, H ) );
 
 	// a smaller ration buys sooner, and none asks for nothing
-	CHECK( !SuperweaponDefenseCapRefuses( 4, 0, 4 ) );
-	CHECK( SuperweaponDefenseCapRefuses( 4, 1, 4 ) );
+	CHECK( !SuperweaponDefenseCapRefuses( 4, 1, 4 ) );
+	CHECK( SuperweaponDefenseCapRefuses( 4, 2, 4 ) );
 	CHECK( !SuperweaponDefenseCapRefuses( 0, 0, 0 ) );
 	CHECK( !SuperweaponDefenseCapRefuses( 0, 5, 0 ) );
 
@@ -27885,8 +27899,8 @@ TEST(superweapon_defense_allowance_binds_computer_players_only)
 	CHECK( SuperweaponNeedsDefenses( AsciiString( "AmericaParticleCannonUplink" ), FALSE, SUPERWEAPONS_LIMIT, TRUE ) );
 
 	// and for a computer a storm's waiting hole still spends the twelve towers it stood on
-	CHECK( SuperweaponDefenseCapRefuses( 12, RebuildHoleHoldsSuperweapon( TRUE, FALSE ) ? 1 : 0, DEFENSES_PER_SUPERWEAPON ) );
-	CHECK( !SuperweaponDefenseCapRefuses( 12, RebuildHoleHoldsSuperweapon( FALSE, FALSE ) ? 1 : 0, DEFENSES_PER_SUPERWEAPON ) );
+	CHECK( SuperweaponDefenseCapRefuses( 11, RebuildHoleHoldsSuperweapon( TRUE, FALSE ) ? 1 : 0, DEFENSES_PER_SUPERWEAPON ) );
+	CHECK( !SuperweaponDefenseCapRefuses( 11, RebuildHoleHoldsSuperweapon( FALSE, FALSE ) ? 1 : 0, DEFENSES_PER_SUPERWEAPON ) );
 }
 
 /* The superweapon rule is a mode, and what a mode leaves you depends on who you are playing.  The

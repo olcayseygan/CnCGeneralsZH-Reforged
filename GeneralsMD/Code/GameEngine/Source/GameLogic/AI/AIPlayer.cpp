@@ -1311,6 +1311,9 @@ static const Real BASE_EDGE_REACH = 2.0f;
 /** ... and how far past that a superweapon may go once nothing inside it fits (buildAsap), behind the base
 	* only: 3.5 base radii, and its rings stretched alike. */
 static const Real SUPERWEAPON_REACH_SCALE = 1.75f;
+/** ... and the band past the edge a rich seat (richRoom) or a superweapon with no room nearer (buildAsap) may
+	* still take, on any side but the enemy's: out to 2.5 times the edge, 5 base radii. */
+static const Real RICH_REACH_SCALE = 2.5f;
 /** The banks over its target past which an extra factory may take that stretched edge too (queueExtraFactory). */
 static const Int FACTORY_STRETCH_BANKS = 3;
 
@@ -2630,12 +2633,14 @@ Bool AIPlayer::isLocationSafe(const Coord3D *pos, const ThingTemplate *tthing )
 	// ring, 350 to 400 from a China's base, made its plan spots and every ring spot facing him unsafe for the
 	// whole match: 13 of the 44 defences it wanted, no War Factory, 100,000 in the bank at the push.  Only
 	// inside its own base's edge: a dock in the enemy's base stays unsafe for a supply center.  An Apocalypse
-	// seat plays as it did.
+	// seat plays as it did.  A building that stays home (a superweapon, its tech building) may be put out to the
+	// rich band (buildAsap), and the same holds there: a turtle's power plants left that band unsafe for it.
 	KindOfMaskType armedStructure = MAKE_KINDOF_MASK(KINDOF_FS_BASE_DEFENSE);
 	armedStructure.set(KINDOF_TECH_BASE_DEFENSE);
 	PartitionFilterRejectByKindOf filterHarmless(MAKE_KINDOF_MASK(KINDOF_STRUCTURE), armedStructure);
+	const Real harmlessReach = BASE_EDGE_REACH * (staysHome(tthing) ? RICH_REACH_SCALE : 1.0f) * m_baseRadius;
 	if (runsOwnAI() && m_baseCenterSet && !(TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) &&
-			sqr(pos->x - m_baseCenter.x) + sqr(pos->y - m_baseCenter.y) <= sqr(BASE_EDGE_REACH * m_baseRadius))
+			sqr(pos->x - m_baseCenter.x) + sqr(pos->y - m_baseCenter.y) <= sqr(harmlessReach))
 		filters[numFilters++] = &filterHarmless;
 	// Nor is a marker: an America's Spy Satellite, aimed at a China's start from frame 1 and every 30 seconds after,
 	// left its INERT ping there and made the China's own plan spots unsafe while it showed (seed 306, 2026-11-24).
@@ -10049,22 +10054,27 @@ Bool AIPlayer::isOurSideOfMap( const Coord3D *pos )
 	return TRUE;
 }
 
-/** The plan has an entry for this building that is not standing and not yet asked for. */
-static Bool hasUnbuiltPlanEntry( Player *player, const ThingTemplate *tmpl )
+/** The plan's entry for this building that is not standing and not yet asked for, the first in the list; NULL for none. */
+static BuildListInfo *unbuiltPlanEntry( Player *player, const ThingTemplate *tmpl )
 {
 	for( BuildListInfo *info = player->getBuildList(); info; info = info->getNext() )
 	{
 		if( info->getTemplateName() != tmpl->getName() || info->isPriorityBuild() )
 			continue;
 		if( TheGameLogic->findObjectByID( info->getObjectID() ) == NULL )
-			return TRUE;
+			return info;
 	}
-	return FALSE;
+	return NULL;
 }
 
 void AIPlayer::buildAsap( const ThingTemplate *tmpl )
 {
-	if( hasUnbuiltPlanEntry( m_player, tmpl ) )
+	/* The plan's own entry first, while its spot is safe.  One whose spot is not waits for doBaseBuilding to
+		 move it inside the base (homeSpotFor), and in a full base that never happens: an America on turtle bench
+		 seed 6 was told "no room for 'AmericaStrategyCenter' within 809 of its base" every pass of a 30 minute
+		 match and built no superweapon.  Such an entry is passed over here, and the request below looks further. */
+	const BuildListInfo *plan = unbuiltPlanEntry( m_player, tmpl );
+	if( plan && isLocationSafe( plan->getLocation(), tmpl ) )
 	{
 		DEBUG_LOG(("AI SUPERWEAPON frame %d player %d asks for the plan's '%s', %d in the bank\n", TheGameLogic->getFrame(),
 			m_player->getPlayerIndex(), tmpl->getName().str(), m_player->getMoney()->countMoney()));
@@ -10082,9 +10092,13 @@ void AIPlayer::buildAsap( const ThingTemplate *tmpl )
 		return;
 	// A walled-in base has no room for one inside its edge: on the 128-cell turtle bench a Hard GLA asked
 	// 69 to 300 times a match, every ask "has no room for 'GLAScudStorm' within 726 of its base", with
-	// 108,000 in the bank, and never built one.  The superweapon alone may then go out to
-	// SUPERWEAPON_REACH_SCALE times the edge, behind the base and never towards the enemy.
-	if( tmpl->isKindOf( KINDOF_FS_SUPERWEAPON ) && placeNear( tmpl, &spot, 0.0f, FALSE, NULL, FALSE, SUPERWEAPON_REACH_SCALE ) )
+	// 108,000 in the bank, and never built one.  The superweapon may then go out to
+	// SUPERWEAPON_REACH_SCALE times the edge, behind the base and never towards the enemy, and so may the tech
+	// building it waits on.  Past that it takes the rich seat's band on any side but the enemy's (richRoom), with
+	// no bank to clear: the money for it is already set aside.  Against a walled-in human (turtle bench seed 2) a
+	// GLA's stretched edge behind the base turned 361 spots away as towards the enemy and held no room for its Scud
+	// Storm either.
+	if( placeNear( tmpl, &spot, 0.0f, FALSE, NULL, FALSE, SUPERWEAPON_REACH_SCALE ) || richRoom( tmpl, NULL, TRUE ) )
 		return;
 
 	/* A superweapon's footprint rarely fits one of placeNear's tries in a grown base, so the request
@@ -10104,14 +10118,14 @@ void AIPlayer::buildAsap( const ThingTemplate *tmpl )
 /** The skirmish scripts hold a Hard AI's superweapon back until an escalation counter, one point every
 	* ten seconds, reaches 75: twelve and a half minutes, or seven and a half once the enemy owns a tech
 	* building, and then one copy. A player who went seven Hard AIs against one saw a single nuke in the
-	* whole match. The owner's call: no clock. As soon as a dozer can build a superweapon, the money
-	* is in the bank and the rung's ration of guns stands (m_superweaponDefenses, DEFENSES_PER_SUPERWEAPON
-	* here), the first one goes up. More follow as the
+	* whole match. The owner's call: no clock. As soon as a dozer can build a superweapon and the money
+	* is in the bank, the first one goes up; each one after it asks the rung's ration of guns
+	* (m_superweaponDefenses, AI_HARD_DEFENSES_PER_SUPERWEAPON here). More follow as the
 	* base grows, one per that many guns, as the guns grow with the army; unrationed, they took the money
 	* the army needed. That ration binds computer players only (Player::canBuildMoreOfType), and the
 	* lobby's superweapon setting and Pro Rules still bind beside it; canMakeUnit asks all three.
 	* If the tech building it needs is missing, that goes up first, and copies follow once the first
-	* superweapon is standing, up to AI_TECH_BUILDING_COPIES, so one of them blowing up leaves the tree
+	* superweapon is standing, on the checks that ask for no superweapon, up to AI_TECH_BUILDING_COPIES, so one of them blowing up leaves the tree
 	* standing. Hard only, like the rest of the economy, except for a side whose scripts cannot build its
 	* superweapon (planNamesSuperweapon): Easy and Medium put that one up here too, as late as the scripts
 	* put up America's uplink. */
@@ -10180,14 +10194,14 @@ void AIPlayer::doSuperweapons( void )
 	if( techBuilding && priorityBuildPending( m_player, techBuilding ) )
 		++tech.onTheWay;
 
-	/* The first tech building before any superweapon, the first superweapon before the spares, then
-		 the tech building up to AI_TECH_BUILDING_COPIES, then more superweapons by the gun ratio.  A
-		 faction that cannot buy the tech building falls straight through to the superweapon. */
+	/* The first tech building before any superweapon, then the superweapons by the gun ratio, and the
+		 tech building's copies up to AI_TECH_BUILDING_COPIES on a check that asks for no superweapon.  A
+		 faction that cannot buy the tech building falls straight through to the superweapon.  The copies
+		 used to come before every spare superweapon: in a cramped base each one took the check and the
+		 room, and the spare superweapon waited behind three tech buildings. */
 	const BaseTally tally = tallyBase( m_player );
 	const Bool wantTech = techBuilding && aiWantsAnotherTechBuilding( tech.standing, tech.onTheWay );
-	const Bool firstTech = wantTech && tech.standing < 1;
-	const Bool spareTech = wantTech && tally.superweapons >= 1;
-	if( firstTech || spareTech )
+	if( wantTech && tech.standing < 1 )
 	{
 		buildAsap( techBuilding );
 		return;
@@ -10206,6 +10220,8 @@ void AIPlayer::doSuperweapons( void )
 			m_player->getPlayerIndex(), superweapon->getName().str(), tally.superweapons, (Int)m_player->getMoney()->countMoney(), spareShare ));
 		buildAsap( superweapon );
 	}
+	else if( wantTech && tally.superweapons >= 1 )
+		buildAsap( techBuilding );
 }
 
 static void findParticleCannons( Object *obj, void *userData )
@@ -10404,7 +10420,7 @@ Bool AIPlayer::purchaseAllowed( Int key, Int cost, AIPurchaseKind kind, Bool sta
 	const UnsignedInt now = TheGameLogic->getFrame();
 	const Int money = (Int)m_player->getMoney()->countMoney();
 	const Int held = m_purchases.m_held;
-	const AIPurchaseQueue::Lapse lapse = m_purchases.expire( now );
+	const AIPurchaseQueue::Lapse lapse = m_purchases.expire( now, aiPurchaseHoldFrames( m_purchases.m_cost, m_incomePerSecond ) );
 	if( lapse != AIPurchaseQueue::KEPT )
 		DEBUG_LOG(("AI QUEUE frame %d player %d stops saving for '%s', %s, %d held back for it, %d in the bank\n", now,
 			m_player->getPlayerIndex(), m_purchaseSavingFor.str(), lapse == AIPurchaseQueue::STALE ? "no longer asked for" : "timed out",
@@ -10824,12 +10840,11 @@ Bool AIPlayer::homeSpotFor( const ThingTemplate *tmpl, Coord3D *spot )
 	* the full base nearest it first, so with FACTORY_STRETCH_BANKS times its bank target in hand it looks once
 	* more in the band from the base's edge out to RICH_REACH_SCALE times it, on every side but the enemy's:
 	* onEnemySide still keeps the spot nearer its own base than any enemy start, and isLocationSafe off the guns it
-	* knows.  An Apocalypse seat builds as it did. */
-static const Real RICH_REACH_SCALE = 2.5f;
+	* knows (RICH_REACH_SCALE, at the top of the file).  An Apocalypse seat builds as it did. */
 
-Bool AIPlayer::richRoom( const ThingTemplate *tmpl, Coord3D *spotOnly )
+Bool AIPlayer::richRoom( const ThingTemplate *tmpl, Coord3D *spotOnly, Bool anyBank )
 {
-	if( !m_baseCenterSet || (Int)m_player->getMoney()->countMoney() < FACTORY_STRETCH_BANKS * bankTarget() ||
+	if( !m_baseCenterSet || ( !anyBank && (Int)m_player->getMoney()->countMoney() < FACTORY_STRETCH_BANKS * bankTarget() ) ||
 			(TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) )
 		return FALSE;
 	return placeNear( tmpl, &m_baseCenter, BASE_EDGE_REACH * m_baseRadius, FALSE, spotOnly, TRUE, RICH_REACH_SCALE, TRUE );

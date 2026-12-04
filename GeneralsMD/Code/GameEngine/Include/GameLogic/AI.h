@@ -1091,13 +1091,18 @@ struct AIPurchaseQueue
 	AIPurchaseQueue() : m_key( NONE ), m_cost( 0 ), m_score( 0 ), m_since( 0 ), m_seen( 0 ), m_held( 0 ),
 											m_lapsedKey( NONE ), m_lapsedUntil( 0 ) {}
 
-	Lapse expire( UnsignedInt frame );
+	Lapse expire( UnsignedInt frame );		///< with AI_PURCHASE_HOLD_FRAMES
+	Lapse expire( UnsignedInt frame, UnsignedInt holdFrames );
 	Verdict ask( Int key, Int cost, Int score, Bool startable, Int money, Int hoardAt, UnsignedInt frame );
 	void bought( Int key ) { if( key == m_key ) m_key = NONE; }
 };
 
 #define AI_PURCHASE_STALE_FRAMES ((UnsignedInt)(20 * LOGICFRAMES_PER_GAME_SECOND))
 #define AI_PURCHASE_HOLD_FRAMES ((UnsignedInt)(40 * LOGICFRAMES_PER_GAME_SECOND))
+/** How long a reservation of this price is held at this income (per game second): AI_PURCHASE_HOLD_FRAMES, or half
+	* again the time the income takes to earn the price when that is longer, up to three times as long.  A 5,000
+	* silo at 120 a second timed out at 4,885, 4,765 and 4,960 in the bank, six times in a row on the turtle bench. */
+UnsignedInt aiPurchaseHoldFrames( Int cost, Real incomePerSecond );
 
 /** How long a stretch of income is measured over before the rate is taken again. */
 #define AI_INCOME_WINDOW_FRAMES ((UnsignedInt)(30 * LOGICFRAMES_PER_GAME_SECOND))

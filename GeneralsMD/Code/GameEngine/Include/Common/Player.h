@@ -162,8 +162,8 @@ Int UnitLimitCapForSetting( Int setting, Int nonObserverPlayers );
 // Whether a build that adds unitsItAdds (a transport and its payload) goes past the share.  0 is no cap.
 Bool UnitCapRefuses( Int unitsTowardCap, Int unitsItAdds, UnsignedInt unitCap );
 
-// A computer player's superweapons are paid for in base defences: every defensesPerSuperweapon
-// finished defences it stands allow it one superweapon, counted across every type.  The number is
+// A computer player's superweapons are paid for in base defences: the first is free, and every
+// defensesPerSuperweapon finished defences it stands allow it one more, counted across every type.  The number is
 // the rung's (AIDifficultyProfile::m_superweaponDefenses), DEFENSES_PER_SUPERWEAPON on Hard, and
 // 0 asks for none.  A human is held only by the lobby's rule and Pro Rules.  Whether one more is
 // refused, given the finished defences and the superweapons he already has, foundations included.
@@ -173,7 +173,8 @@ enum { DEFENSES_PER_SUPERWEAPON = 12 };
 // (a rising Int extrapolates: Easy 3 to Hard 12 asked 21 guns a superweapon at Elo 2800, 34 at 4200).
 // The owner, 2026-11-21: turtles win on many superweapons while the AI put up one or two.  Twelve made
 // Hard's first wait for the twelfth gun, six minutes on the defence clock, and the clock's 24 held it to
-// two; four puts the first up at the fourth and lets the clock alone pay for six.  Easy and Medium build
+// two; four put the first up at the fourth and let the clock alone pay for six.  Since 2026-12-04 the first
+// asks for none and the clock pays for seven (turtles stacked five while the AI waited).  Easy and Medium build
 // theirs from the scripts' once-only lines, so the ration does not make them build more.
 // DEFENSES_PER_SUPERWEAPON stays the defence clock's measure (aiDefenseAllowance).
 enum { AI_HARD_DEFENSES_PER_SUPERWEAPON = 4 };

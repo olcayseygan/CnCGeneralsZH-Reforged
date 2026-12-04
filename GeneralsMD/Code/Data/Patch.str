@@ -10947,6 +10947,10 @@ GUI:TouchLegendEnemy
 "Enemy"
 END
 
+GUI:TouchUnits
+"%d units"
+END
+
 GUI:TouchThousands
 ","
 END
@@ -10967,6 +10971,14 @@ GUI:TouchStrikeSelected
 "Selected"
 END
 
-GUI:TouchUnits
-"%d units"
+GUI:TouchCapture
+"CAPTURE"
+END
+
+GUI:TouchCaptureGoing
+"On its way"
+END
+
+GUI:TouchMore
+"MORE"
 END

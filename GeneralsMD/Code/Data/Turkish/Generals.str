@@ -25121,6 +25121,10 @@ GUI:TouchLegendEnemy
 "Düşman"
 END
 
+GUI:TouchUnits
+"%d birim"
+END
+
 GUI:TouchThousands
 "."
 END
@@ -25141,6 +25145,14 @@ GUI:TouchStrikeSelected
 "Seçililer"
 END
 
-GUI:TouchUnits
-"%d birim"
+GUI:TouchCapture
+"ELE GEÇİR"
+END
+
+GUI:TouchCaptureGoing
+"Gidiyor"
+END
+
+GUI:TouchMore
+"DAHA"
 END

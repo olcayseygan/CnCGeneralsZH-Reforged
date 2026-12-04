@@ -177,7 +177,11 @@ inline void build(const unsigned char *atlas, int width, int height, int pitch, 
 // texel a height sample, made as the atlas is.
 //
 // A class is rock when the map paints it on more steep cells (corners further apart than
-// STEEP_SPAN cell sides) than flat ones (under FLAT_SPAN); every other class is ground.  A cell
+// STEEP_SPAN cell sides) than flat ones (under FLAT_SPAN), or when at least ROCK_SHARE_FLOOR of its
+// cells are steep and that share is ROCK_SHARE_RATIO times the map's own; every other class is
+// ground.  The second rule is the random maps': seed 5 at 128 cells paints CliffLargeType3 over its
+// ridge and the gentler ground round it alike, so more of its cells were flat than steep and the
+// map had no rock at all, every word nought and the ridge's terraces the painting on the painting.  A cell
 // takes the ground class of the nearest flat ground cell as its lid and the rock class of the nearest
 // steep rock cell as its rock, both within REACH cells (the map's commonest rock past that), but a
 // cell painted ground keeps its painting as its lid (nought in the word) and one painted rock its
@@ -185,12 +189,14 @@ inline void build(const unsigned char *atlas, int width, int height, int pitch, 
 // The rock is always a class, never the painting, because the program lays rock three ways and the
 // painting only flat: a painted rock cell beside a swapped one drew a straight seam down the face.
 // The program blends the classes of the four samples round a pixel, so no class ends on a cell's
-// edge.  The zone is where the program draws terraces at all: full within ZONE_FULL cells of a steep
+// edge.  The zone is where the program draws terraces at all: full within ZONE_FULL cells of a cliff
 // cell, nothing past ZONE_FULL + ZONE_FADE, so the painting away from the slopes, its blends and
-// paths included, stays what it was.  STEEP_SPAN was a whole cell side until 2026-12-04, and the
+// paths included, stays what it was.  A cliff cell is a steep cell in a run of at least
+// MIN_CLIFF_CELLS touching steep cells; a knoll of fewer stood in an Alpine meadow as a lone islet
+// of rock.  STEEP_SPAN was a whole cell side until 2026-12-04, and the
 // random maps' ridges, whose land falls only a few height bytes a cell, showed almost no terraces;
-// the program itself leaves gentle ground plain.  Convex is how far a cell stands over the mean of the 5 by 5 cells round it, over
-// CONVEX_RANGE world units: a cliff's top edge.  The terraces do not read it since 2026-12-04; it
+// the program itself leaves gentle ground plain.  Convex is how far a cell stands over the mean of
+// the 5 by 5 cells round it, over CONVEX_RANGE world units: a cliff's top edge.  The terraces do not read it since 2026-12-04; it
 // stays in the word for a later look at the top edge.
 //
 // Out, four 32 bit words a sample, row after row: the lid's class origin in the atlas (x | y << 16,
@@ -209,6 +215,9 @@ const int ZONE_FULL = 2;
 const int ZONE_FADE = 3;
 const float CONVEX_RANGE = 15.0f;
 const int MIN_ROCK_CELLS = 4;
+const int MIN_CLIFF_CELLS = 8;
+const float ROCK_SHARE_FLOOR = 0.2f;
+const float ROCK_SHARE_RATIO = 3.0f;
 
 // One texture class in the atlas: its top left texel inside the border and its width in tiles; x of
 // nought or less is a class the atlas has no room for.
@@ -268,7 +277,8 @@ inline void build(int width, int height, const unsigned char *heights, float hei
 	const int cw = width - 1, ch = height - 1;
 	const int classCount = (int)classes.size();
 	std::vector<float> span((size_t)cw * ch), mean((size_t)cw * ch);
-	std::vector<int> steepVotes(classCount, 0), flatVotes(classCount, 0);
+	std::vector<int> steepVotes(classCount, 0), flatVotes(classCount, 0), cells(classCount, 0);
+	int knownCells = 0, steepCells = 0;
 	for (int y = 0; y < ch; ++y)
 		for (int x = 0; x < cw; ++x) {
 			const int c[4] = { heights[y * width + x], heights[y * width + x + 1],
@@ -283,14 +293,56 @@ inline void build(int width, int height, const unsigned char *heights, float hei
 			mean[i] = (c[0] + c[1] + c[2] + c[3]) * 0.25f * heightScale;
 			const int k = cellClass[y * width + x];
 			if (k >= 0 && k < classCount && classes[k].x > 0) {
-				if (span[i] > STEEP_SPAN) ++steepVotes[k];
-				else if (span[i] < FLAT_SPAN) ++flatVotes[k];
+				++cells[k];
+				++knownCells;
+				if (span[i] > STEEP_SPAN) {
+					++steepVotes[k];
+					++steepCells;
+				} else if (span[i] < FLAT_SPAN) {
+					++flatVotes[k];
+				}
 			}
 		}
+	// a cliff is a run of steep cells: a lone knoll of a few is left out, or it stands in a meadow as
+	// an islet of rock
+	std::vector<bool> cliff((size_t)cw * ch, false);
+	std::vector<int> group, queue;
+	group.reserve((size_t)cw * ch);
+	queue.reserve((size_t)cw * ch);
+	std::vector<bool> seen((size_t)cw * ch, false);
+	for (int start = 0; start < cw * ch; ++start) {
+		if (seen[start] || span[start] <= STEEP_SPAN)
+			continue;
+		group.clear();
+		queue.assign(1, start);
+		seen[start] = true;
+		for (size_t head = 0; head < queue.size(); ++head) {
+			const int at = queue[head];
+			group.push_back(at);
+			const int x = at % cw, y = at / cw;
+			for (int dy = -1; dy <= 1; ++dy)
+				for (int dx = -1; dx <= 1; ++dx) {
+					const int nx = x + dx, ny = y + dy;
+					if (nx < 0 || ny < 0 || nx >= cw || ny >= ch)
+						continue;
+					const int next = ny * cw + nx;
+					if (seen[next] || span[next] <= STEEP_SPAN)
+						continue;
+					seen[next] = true;
+					queue.push_back(next);
+				}
+		}
+		if ((int)group.size() >= MIN_CLIFF_CELLS)
+			for (int member : group)
+				cliff[member] = true;
+	}
+	const float mapShare = knownCells > 0 ? (float)steepCells / knownCells : 0.0f;
 	std::vector<bool> rock(classCount, false);
 	int commonRock = -1;
 	for (int k = 0; k < classCount; ++k) {
-		rock[k] = steepVotes[k] >= MIN_ROCK_CELLS && steepVotes[k] > flatVotes[k];
+		const float share = cells[k] > 0 ? (float)steepVotes[k] / cells[k] : 0.0f;
+		rock[k] = steepVotes[k] >= MIN_ROCK_CELLS
+			&& (steepVotes[k] > flatVotes[k] || (share >= ROCK_SHARE_FLOOR && share >= ROCK_SHARE_RATIO * mapShare));
 		if (rock[k] && (commonRock < 0 || steepVotes[k] > steepVotes[commonRock]))
 			commonRock = k;
 	}
@@ -300,7 +352,7 @@ inline void build(int width, int height, const unsigned char *heights, float hei
 			const int i = y * cw + x;
 			const int k = cellClass[y * width + x];
 			const bool known = k >= 0 && k < classCount && classes[k].x > 0;
-			if (span[i] > STEEP_SPAN) {
+			if (cliff[i]) {
 				steepSeed[i] = 0;
 				if (known && rock[k]) rockSeed[i] = k;
 			} else if (span[i] < FLAT_SPAN && known && !rock[k]) {

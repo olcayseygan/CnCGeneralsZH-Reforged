@@ -83,6 +83,8 @@ Data/Art/Textures/ReforgedHudObsPlayerWindow.dds
 Data/Art/Textures/ReforgedHudObsSpec.dds
 Data/Art/Textures/ReforgedHudObsTabComm.dds
 Data/Art/Textures/ReforgedHudObsTabPanel.dds
+Data/Art/Textures/ReforgedHudTouchKeys.dds
+Data/Art/Textures/ReforgedHudTouchPlates.dds
 Data/Art/Textures/ReforgedHudTurkiyeCommandBar.dds
 Data/Art/Textures/ReforgedHudTurkiyeCommandBarNoTabs.dds
 Data/Art/Textures/ReforgedHudTurkiyeKeyGrid.dds
@@ -1555,6 +1557,8 @@ Data/INI/MappedImages/HandCreated/ReforgedHudObsPieces.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudObsPlayerWindow.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudObsSpec.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudObsTabPanel.ini
+Data/INI/MappedImages/HandCreated/ReforgedHudTouchKeys.ini
+Data/INI/MappedImages/HandCreated/ReforgedHudTouchPlates.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTurkiyeCommandBar.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTurkiyeKeyGrid.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTurkiyePowers.ini

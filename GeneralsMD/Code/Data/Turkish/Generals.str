@@ -25125,6 +25125,22 @@ GUI:TouchThousands
 "."
 END
 
+GUI:TouchProduce
+"ÜRET"
+END
+
+GUI:TouchBuild
+"İNŞA"
+END
+
+GUI:TouchStrike
+"HAVA SALDIRISI"
+END
+
+GUI:TouchStrikeSelected
+"Seçililer"
+END
+
 GUI:TouchUnits
 "%d birim"
 END

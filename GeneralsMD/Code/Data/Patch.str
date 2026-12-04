@@ -10951,6 +10951,22 @@ GUI:TouchThousands
 ","
 END
 
+GUI:TouchProduce
+"PRODUCE"
+END
+
+GUI:TouchBuild
+"BUILD"
+END
+
+GUI:TouchStrike
+"AIR STRIKE"
+END
+
+GUI:TouchStrikeSelected
+"Selected"
+END
+
 GUI:TouchUnits
 "%d units"
 END

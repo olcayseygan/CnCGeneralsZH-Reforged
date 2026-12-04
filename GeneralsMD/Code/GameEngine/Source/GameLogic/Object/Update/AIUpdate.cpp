@@ -7284,6 +7284,19 @@ void AIUpdateInterface::setNextMoodCheckTime( UnsignedInt frame )
 	m_randomlyOffsetMoodCheck = false;
 }
 
+//----------------------------------------------------------------------------------------------
+// The mood clock of a halted AI stood where the disable stopped it, long past by the time the power
+// comes back, so every defence of the base searched on the restore frame: 15 Laser Defense turrets
+// over a crowd of 600 were 9 ms of one tick (GitHub #216). The object's ID spreads them over one
+// check, no later than any of them would have looked again had it never gone dark.
+void AIUpdateInterface::spreadMoodCheckAfterDisable( void )
+{
+	const Int checkRate = getAIUpdateModuleData()->m_moodAttackCheckRate;
+	if( checkRate <= 1 )
+		return;
+	m_nextMoodCheckTime = TheGameLogic->getFrame() + (UnsignedInt)getObject()->getID() % (UnsignedInt)checkRate;
+}
+
 
 
 Bool AIUpdateInterface::canAutoAcquireWhileStealthed() const 
@@ -7828,6 +7841,12 @@ namespace
 					o->getUnitDirectionVector2D();
 				continue;
 			}
+			// An AI a disable halts (a building out of power, anything EMPed or hacked) does not update, so it
+			// never takes an answer, and its mood clock stands where it stopped: every frame of a brownout
+			// searched for each dark Laser Defense turret all over again. 15 of them over a crowd of 600
+			// were 6.4 ms of every frame (GitHub #216).
+			if( o->isAIHaltedByDisable() )
+				continue;
 			// an attack move scans on its own clock (AIAttackMoveToState::update), an idle unit on the mood clock
 			const Bool attackMove = ai->attackMoveScansThisFrame( now );
 			if( !attackMove && ( ai->getNextMoodCheckTime() > now || !ai->isIdle() ) )

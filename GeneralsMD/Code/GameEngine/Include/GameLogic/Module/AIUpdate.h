@@ -640,6 +640,10 @@ public:
 	//we will instead delay the autoacquire until later to give him enough time to stealth properly.
 	void setNextMoodCheckTime( UnsignedInt frame );
 
+	/// An AI a disable halted is running again: its first look round lands at a spot of its own inside
+	/// one mood check, so a base whose power comes back does not search with every defence on one frame.
+	void spreadMoodCheckAfterDisable( void );
+
 	///< States should call this with calledByAI set true to prevent them from checking every frame
 	///< States that are doing idle checks should call with calledDuringIdle set true so that they check their
 	///< States that will actually close with what they find (attack move) should call with allowOutOfWeaponRangeTargets

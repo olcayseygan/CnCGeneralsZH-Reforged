@@ -2630,6 +2630,8 @@ Bool Object::clearDisabled( DisabledType type )
 		return FALSE;
 	}
 
+	const Bool aiWasHalted = isAIHaltedByDisable();
+
 	if (m_physics)
 		m_physics->wakeIfDormant();	// a dormant body reads the disabled bits (PhysicsBehavior::mayGoDormant)
 
@@ -2710,6 +2712,10 @@ Bool Object::clearDisabled( DisabledType type )
 	}
 
 	checkDisabledStatus();// in case we just edged
+
+	// the AI runs again from here; a load keeps the clock its save holds
+	if( aiWasHalted && !isAIHaltedByDisable() && !TheGameState->isInLoadGame() )
+		m_ai->spreadMoodCheckAfterDisable();
 
 	// if we're no longer disabled by anything, then call the edge function.
 	if (!isDisabled()) {

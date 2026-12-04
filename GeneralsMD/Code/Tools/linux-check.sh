@@ -55,8 +55,10 @@
 # =============================================================================================
 #
 #   linux-check.sh                           all five rows
-#   linux-check.sh arm64/gcc amd64/clang/Debug  only the named rows: arch/compiler[/config], with
-#                                               arm64|amd64, gcc|clang, Release (default)|Debug
+#   linux-check.sh arm64/gcc amd64/clang/Debug  only the named rows: arch/compiler[/config[/distro]],
+#                                               with arm64|amd64, gcc|clang, Release (default)|Debug,
+#                                               ubuntu (default)|arch.  amd64/gcc/Release/arch is the
+#                                               sixth default row: Arch's rolling GCC and CMake (issue 298)
 #
 # Logs go to $ZH_LINUX_CHECK_WORK (default ${TMPDIR:-/tmp}/zhr-linux-check), one per row.
 # Run Tools/vendor.sh on the host first: the repository is mounted read-only and the vendored
@@ -133,7 +135,7 @@ PY
 [ "$(tr -cd '\0' < "$filelist" | wc -c)" -gt 1000 ] || fail "the file list is nearly empty; refusing to test nothing"
 
 rows=("$@")
-[ ${#rows[@]} -gt 0 ] || rows=(arm64/gcc arm64/clang amd64/gcc amd64/clang arm64/gcc/Debug)
+[ ${#rows[@]} -gt 0 ] || rows=(arm64/gcc arm64/clang amd64/gcc amd64/clang arm64/gcc/Debug amd64/gcc/Release/arch)
 
 # --- one image per architecture, built on first use --------------------------------------------
 # The X11, Wayland, EGL, DRM and Vulkan headers are SDL3's: without them its configure stops with
@@ -146,13 +148,25 @@ RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq 
       libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev libxrandr-dev libxss-dev \
       libxtst-dev libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libdrm-dev \
       libgbm-dev libvulkan-dev spirv-tools >/dev/null && rm -rf /var/lib/apt/lists/*'
+# The Arch row (GitHub issue 298: Arch, GCC 15, CMake 4, the build died with ninja "subcommand
+# failed"): a rolling release, so it moves on its own and a failure here may be a new compiler, not
+# a change of ours.  The official archlinux image is amd64 only.
+DOCKERFILE_ARCH='FROM archlinux:latest
+RUN pacman -Syu --noconfirm --needed cmake ninja gcc clang python git pkgconf \
+      libx11 libxext libxcursor libxi libxfixes libxrandr libxss libxtst wayland libxkbcommon \
+      wayland-protocols libglvnd libdrm mesa vulkan-headers spirv-tools >/dev/null \
+    && pacman -Scc --noconfirm >/dev/null'
 IMAGE_HASH=$(printf '%s' "$DOCKERFILE" | shasum | cut -c1-12)
+IMAGE_HASH_ARCH=$(printf '%s' "$DOCKERFILE_ARCH" | shasum | cut -c1-12)
 
-ensure_image() { # arch
-  local image="zhr-linux-check:ubuntu24.04-$1-$IMAGE_HASH"
+ensure_image() { # arch [distro]
+  local image="zhr-linux-check:ubuntu24.04-$1-$IMAGE_HASH" df="$DOCKERFILE"
+  if [ "${2:-ubuntu}" = arch ]; then
+    image="zhr-linux-check:arch-$1-$IMAGE_HASH_ARCH"; df="$DOCKERFILE_ARCH"
+  fi
   if ! docker image inspect "$image" >/dev/null 2>&1; then
     say "building $image (first run with this package list)" >&2
-    printf '%s\n' "$DOCKERFILE" | docker build -q --platform "linux/$1" -t "$image" - >/dev/null \
+    printf '%s\n' "$df" | docker build -q --platform "linux/$1" -t "$image" - >/dev/null \
       || fail "could not build $image"
     remove_superseded_images >&2
   fi
@@ -177,9 +191,9 @@ remove_superseded_images() {
 
 # --- one row: configure, build, ctest inside a throwaway container ----------------------------
 # The container prints @@ marker lines; everything else is the log.
-run_row() { # arch compiler config logfile
-  local arch="$1" compiler="$2" config="$3" log="$4" image cc cxx
-  image=$(ensure_image "$arch") || exit 2
+run_row() { # arch compiler config logfile [distro]
+  local arch="$1" compiler="$2" config="$3" log="$4" distro="${5:-ubuntu}" image cc cxx
+  image=$(ensure_image "$arch" "$distro") || exit 2
   case "$compiler" in
     gcc)   cc=gcc   cxx=g++ ;;
     clang) cc=clang cxx=clang++ ;;
@@ -234,15 +248,18 @@ list()  { sed -n "s/^@@$2 //p" "$1" | tr '\n' ' ' | sed 's/ $//'; }
 overall=0
 table=()
 for row in "${rows[@]}"; do
-  IFS=/ read -r arch compiler config <<<"$row"
-  config="${config:-Release}"
+  IFS=/ read -r arch compiler config distro <<<"$row"
+  config="${config:-Release}"; distro="${distro:-ubuntu}"
   case "$arch" in arm64|amd64) ;; *) fail "unknown architecture in '$row' (arm64|amd64)";; esac
   case "$config" in Release|Debug) ;; *) fail "unknown configuration in '$row' (Release|Debug)";; esac
+  case "$distro" in ubuntu|arch) ;; *) fail "unknown distro in '$row' (ubuntu|arch)";; esac
+  [ "$distro" = ubuntu ] || [ "$arch" = amd64 ] || fail "the arch image is amd64 only: '$row'"
   suffix=""; [ "$config" = Release ] || suffix="-$config"
+  [ "$distro" = ubuntu ] || suffix="$suffix-$distro"
   log="$work/$arch-$compiler$suffix.log"
-  say "linux/$arch $compiler $config ... (log: $log)"
+  say "linux/$arch $compiler $config $distro ... (log: $log)"
   start=$(date +%s)
-  run_row "$arch" "$compiler" "$config" "$log"
+  run_row "$arch" "$compiler" "$config" "$log" "$distro"
   secs=$(( $(date +%s) - start ))
 
   cfg=$(field "$log" configure); cfg=${cfg:-none}

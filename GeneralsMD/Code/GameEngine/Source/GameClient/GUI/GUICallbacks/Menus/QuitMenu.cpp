@@ -60,6 +60,7 @@
 #include "GameClient/CampaignManager.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/MenuBoxParts.h"
+#include "GameClient/TouchBox.h"
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -134,6 +135,7 @@ static DisplayString *quitTitle = NULL;
 static DisplayString *quitFacts = NULL;
 static DisplayString *quitHint = NULL;
 static Int quitRuleY1080 = 0;		///< the faint rule between the keys that stay and the keys that leave
+static Int quitTouchRuleX = 0;	///< touch: the same rule upright, between the two columns, in screen pixels
 
 /// the box's height for that many keys: the head, 24 of air, the keys, the split, the hint
 Int QuitMenuBoxHeight( Int keys )
@@ -209,12 +211,14 @@ static void railKey( GameWindow *window, WinInstanceData *instData, Bool primary
 	}
 	else
 		MenuBox::outline( r, UIStyle::FRAME );
-	MenuBox::words( instData->getTextDisplayString(), UIStyle::menuFont( RAIL_TEXT, TRUE ), r.lo.x + UIStyle::px( 28.0f ),
-		( r.lo.y + r.hi.y ) / 2, ink );
+	const Bool touch = TouchUI_enabled();
+	MenuBox::words( instData->getTextDisplayString(), touch ? TouchBox::body( TRUE ) : UIStyle::menuFont( RAIL_TEXT, TRUE ),
+		r.lo.x + ( touch ? TouchBox::dp( 20.0f ) : UIStyle::px( 28.0f ) ), ( r.lo.y + r.hi.y ) / 2, ink );
 	if( window == buttonSaveLoadWin )
 	{
-		const Int cx = r.hi.x - UIStyle::px( 28.0f ), cy = ( r.lo.y + r.hi.y ) / 2, s = UIStyle::px( 6.0f );
-		const Real line = (Real)max( 1, UIStyle::px( 2.0f ) );
+		const Int cx = r.hi.x - ( touch ? TouchBox::dp( 20.0f ) : UIStyle::px( 28.0f ) ), cy = ( r.lo.y + r.hi.y ) / 2;
+		const Int s = touch ? TouchBox::dp( 6.0f ) : UIStyle::px( 6.0f );
+		const Real line = (Real)max( 1, touch ? TouchBox::dp( 1.5f ) : UIStyle::px( 2.0f ) );
 		TheDisplay->drawLine( cx - s / 2, cy - s, cx + s / 2, cy, line, UIStyle::MUTED );
 		TheDisplay->drawLine( cx + s / 2, cy, cx - s / 2, cy + s, line, UIStyle::MUTED );
 	}
@@ -233,6 +237,21 @@ static void railPrimaryDraw( GameWindow *window, WinInstanceData *instData )
 static void quitMenuDraw( GameWindow *window, WinInstanceData * )
 {
 	const IRegion2D r = MenuBox::windowRect( window );
+	if( TouchUI_enabled() )
+	{
+		// touch: the title and the match's facts in the head, the upright rule between the columns; no
+		// Esc hint, the phone's Back key is Escape
+		TouchBox::shell( r, quitTitle, TRUE, FALSE );
+		Int tw = 0, th = 0;
+		if( quitTitle )
+			quitTitle->getSize( &tw, &th );
+		MenuBox::words( quitFacts, TouchBox::body(), r.lo.x + TouchBox::pad() + tw + TouchBox::dp( 12.0f ),
+			r.lo.y + TouchBox::head() / 2, UIStyle::MUTED );
+		const Int top = r.lo.y + TouchBox::head() + TouchBox::dp( 16.0f );
+		TheDisplay->drawFillRect( quitTouchRuleX, top, 1, r.hi.y - TouchBox::dp( 24.0f ) - top,
+			UIStyle::withAlpha( UIStyle::FRAME, 110 ) );
+		return;
+	}
 	UIStyle::boxShell( r, quitTitle, TRUE );
 	Int tw = 0, th = 0;
 	if( quitTitle )
@@ -274,6 +293,41 @@ static void dressQuitMenu( WindowLayout *layout )
 		keys += stay[ each ] ? 1 : 0;
 	keys += 2;
 
+	if( TouchUI_enabled() )
+	{
+		// the phone's pause screen: a 720 dp box in the safe area, the keys that stay in the left column
+		// (RETURN lit on top), the keys that leave in the right, every key 64 dp tall under a thumb
+		const Int keyH = TouchUI_primaryKeyHeight(), gap = TouchUI_gap();
+		const Int rows = max( keys - 2, 2 );
+		const Int column = rows * keyH + ( rows - 1 ) * gap;
+		const IRegion2D box = TouchBox::rect( 720.0f, TouchBox::head() + TouchBox::dp( 16.0f ) + column + TouchBox::dp( 24.0f ) );
+		TouchBox::place( parent, box );
+		const Int split = TouchBox::dp( 24.0f );
+		const Int x0 = box.lo.x + TouchBox::pad(), x3 = box.hi.x - TouchBox::pad();
+		const Int width = ( x3 - x0 - split ) / 2;
+		const Int x1 = x0 + width, x2 = x3 - width;
+		quitTouchRuleX = ( x1 + x2 ) / 2;
+		const Int top = box.lo.y + TouchBox::head() + TouchBox::dp( 16.0f );
+		Int y = top;
+		for( Int each = 0; each < 3; each++ )
+		{
+			if( stay[ each ] == NULL )
+				continue;
+			TouchBox::place( stay[ each ], MenuBox::region( x0, y, x1, y + keyH ) );
+			stay[ each ]->winSetDrawFunc( stay[ each ] == returnWin ? railPrimaryDraw : railKeyDraw );
+			y += keyH + gap;
+		}
+		y = top;
+		for( Int each = 0; each < 2; each++ )
+		{
+			TouchBox::place( leave[ each ], MenuBox::region( x2, y, x3, y + keyH ) );
+			if( leave[ each ] )
+				leave[ each ]->winSetDrawFunc( railKeyDraw );
+			y += keyH + gap;
+		}
+	}
+	else
+	{
 	const IRegion2D box = UIStyle::boxRect1080( UIStyle::BOX_MENU, QuitMenuBoxHeight( keys ), TRUE );
 	MenuBox::place( parent, box );
 	const Int x0 = box.lo.x + UIStyle::BOX_PAD, x1 = box.hi.x - UIStyle::BOX_PAD;
@@ -294,6 +348,7 @@ static void dressQuitMenu( WindowLayout *layout )
 		if( leave[ each ] )
 			leave[ each ]->winSetDrawFunc( railKeyDraw );
 		y += RAIL_KEY + RAIL_GAP;
+	}
 	}
 	// the words in capitals, as the rail draws them; the layout's own art stays hidden
 	GameWindow *all[ 5 ] = { returnWin, buttonSaveLoadWin, buttonOptionsWin, buttonRestartWin, buttonExitWin };
@@ -319,6 +374,16 @@ static void dressQuitMenu( WindowLayout *layout )
 	* MUTED.  Named in each layout's DRAWCALLBACK (Tools/boxes_layout.py); ScriptActions opens them
 	* as it always did. */
 //-------------------------------------------------------------------------------------------------
+/// the phone's band: centred in the safe area, 60% of the screen wide (never under 480 dp), 152 dp tall
+static IRegion2D matchBandTouchRect( void )
+{
+	const IRegion2D s = TouchBox::safe();
+	const Int w = min( max( (Int)TheDisplay->getWidth() * 3 / 5, TouchBox::dp( 480.0f ) ), s.hi.x - s.lo.x );
+	const Int h = min( TouchBox::dp( 152.0f ), s.hi.y - s.lo.y );
+	const Int x0 = s.lo.x + ( s.hi.x - s.lo.x - w ) / 2, y0 = s.lo.y + ( s.hi.y - s.lo.y - h ) / 2;
+	return MenuBox::region( x0, y0, x0 + w, y0 + h );
+}
+
 void MatchBandDraw( GameWindow *window, WinInstanceData * )
 {
 	static const NameKeyType victory = NAMEKEY( "Victorious.wnd:" );
@@ -327,16 +392,20 @@ void MatchBandDraw( GameWindow *window, WinInstanceData * )
 	const NameKeyType id = (NameKeyType)window->winGetWindowId();
 	const char *key = id == victory ? "GUI:Victory" : id == observer ? "GUI:GameOver" : "GUI:Defeat";
 
-	const IRegion2D band = UIStyle::boardRect( 600, 318, 1320, 486 );
+	// touch: the same band in dp, the title at 32 dp bold and the facts at the 16 dp body
+	const Bool touch = TouchUI_enabled();
+	const IRegion2D band = touch ? matchBandTouchRect() : UIStyle::boardRect( 600, 318, 1320, 486 );
 	UIStyle::boxShell( band, NULL, TRUE );
 	const Int cx = ( band.lo.x + band.hi.x ) / 2;
 	pool.begin();
-	MenuBox::words( pool.get( UIStyle::capitals( TheGameText->fetch( key ) ) ), UIStyle::menuFont( UIStyle::MENU_TEXT_TITLE, TRUE ),
-		cx, band.lo.y + UIStyle::px( 65.0f ), id == victory ? UIStyle::GOLD : UIStyle::INK, MenuBox::CENTRE );
-	const Int half = UIStyle::px( 120.0f );
-	UIStyle::litLine( cx - half, band.lo.y + UIStyle::px( 108.0f ), 2 * half, max( 1, UIStyle::px( 2.0f ) ), UIStyle::FRAME );
-	MenuBox::words( pool.get( MatchFactsLine() ), UIStyle::menuFont( UIStyle::MENU_TEXT_BODY ), cx,
-		band.lo.y + UIStyle::px( 132.0f ), UIStyle::MUTED, MenuBox::CENTRE );
+	MenuBox::words( pool.get( UIStyle::capitals( TheGameText->fetch( key ) ) ),
+		touch ? TouchUI_font( 32.0f, TRUE ) : UIStyle::menuFont( UIStyle::MENU_TEXT_TITLE, TRUE ),
+		cx, band.lo.y + ( touch ? TouchBox::dp( 52.0f ) : UIStyle::px( 65.0f ) ), id == victory ? UIStyle::GOLD : UIStyle::INK, MenuBox::CENTRE );
+	const Int half = touch ? TouchBox::dp( 120.0f ) : UIStyle::px( 120.0f );
+	UIStyle::litLine( cx - half, band.lo.y + ( touch ? TouchBox::dp( 92.0f ) : UIStyle::px( 108.0f ) ), 2 * half,
+		max( 1, touch ? TouchBox::dp( 2.0f ) : UIStyle::px( 2.0f ) ), UIStyle::FRAME );
+	MenuBox::words( pool.get( MatchFactsLine() ), touch ? TouchBox::body() : UIStyle::menuFont( UIStyle::MENU_TEXT_BODY ), cx,
+		band.lo.y + ( touch ? TouchBox::dp( 120.0f ) : UIStyle::px( 132.0f ) ), UIStyle::MUTED, MenuBox::CENTRE );
 }
 
 // PUBLIC FUNCTIONS ///////////////////////////////////////////////////////////////////////////////

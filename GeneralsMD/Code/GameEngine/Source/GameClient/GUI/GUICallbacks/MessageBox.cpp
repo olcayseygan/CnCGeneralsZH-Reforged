@@ -60,6 +60,7 @@
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/GameText.h"
 #include "GameClient/UIStyle.h"
+#include "GameClient/TouchBox.h"
 
 //-------------------------------------------------------------------------------------------------
 // The menu language's question box (docs/plans/MENU-REDESIGN.md, package 2; the boxes README's
@@ -69,7 +70,7 @@
 //-------------------------------------------------------------------------------------------------
 
 /// what the box draws beside its gadgets, on MessageBoxParent's user data
-struct MenuBox
+struct QuestionBox
 {
 	DisplayString *title;
 	DisplayString *hint;
@@ -93,7 +94,7 @@ static void drawNothing( GameWindow *, WinInstanceData * )
 
 static void menuBoxDraw( GameWindow *window, WinInstanceData * )
 {
-	MenuBox *box = (MenuBox *)window->winGetUserData();
+	QuestionBox *box = (QuestionBox *)window->winGetUserData();
 	if( box == NULL )
 		return;
 	IRegion2D r;
@@ -103,6 +104,18 @@ static void menuBoxDraw( GameWindow *window, WinInstanceData * )
 	r.hi.x = r.lo.x + w;
 	r.hi.y = r.lo.y + h;
 
+	if( TouchUI_enabled() )
+	{
+		// touch: the box in dp, the body at 16 dp, no key hint (a phone has no Escape or Enter)
+		TouchBox::shell( r, box->title, FALSE );
+		GameFont *font = TouchBox::body();
+		for( size_t each = 0; each < box->lines.size(); each++ )
+		{
+			const Int top = r.lo.y + TouchBox::head() + TouchBox::line() * ( 1 + (Int)each );
+			MenuBox::words( box->lines[ each ], font, r.lo.x + TouchBox::pad(), top + TouchBox::line() / 2, UIStyle::INK );
+		}
+		return;
+	}
 	UIStyle::boxShell( r, box->title, FALSE );
 	const Int x = r.lo.x + UIStyle::px( (Real)UIStyle::BOX_PAD );
 	GameFont *body = UIStyle::menuFont( UIStyle::MENU_TEXT_BODY );
@@ -135,7 +148,7 @@ static WindowMsgHandledType menuBoxParentSystem( GameWindow *window, UnsignedInt
 {
 	if( msg == GWM_DESTROY )
 	{
-		MenuBox *box = (MenuBox *)window->winGetUserData();
+		QuestionBox *box = (QuestionBox *)window->winGetUserData();
 		if( box )
 		{
 			TheDisplayStringManager->freeDisplayString( box->title );
@@ -171,7 +184,7 @@ static WindowMsgHandledType menuBoxInput( GameWindow *window, UnsignedInt msg, W
 	if( !escape && key != KEY_ENTER && key != KEY_KPENTER )
 		return MSG_IGNORED;
 	GameWindow *parent = menuBoxParent( window );
-	MenuBox *box = parent ? (MenuBox *)parent->winGetUserData() : NULL;
+	QuestionBox *box = parent ? (QuestionBox *)parent->winGetUserData() : NULL;
 	if( box == NULL )
 		return MSG_IGNORED;
 	Bool &down = escape ? box->escapeDown : box->enterDown;
@@ -232,7 +245,7 @@ void MessageBoxDress( GameWindow *root, Bool quitLayout, UnsignedShort buttonFla
 			child->winHide( TRUE );
 	}
 
-	MenuBox *box = NEW MenuBox;
+	QuestionBox *box = NEW QuestionBox;
 	box->escapeDown = box->enterDown = FALSE;
 	box->title = TheDisplayStringManager->newDisplayString();
 	box->title->setText( UIStyle::capitals( title ) );
@@ -241,16 +254,23 @@ void MessageBoxDress( GameWindow *root, Bool quitLayout, UnsignedShort buttonFla
 
 	// the body, wrapped to the box's inside in body type
 	std::vector< UnicodeString > words;
+	const Bool touch = TouchUI_enabled();
+	// touch: the question box is 640 dp wide in the safe area; as many lines as the screen's height holds
+	const IRegion2D touchWide = TouchBox::rect( 640.0f, 0 );
+	const Int touchMaxLines = touch ? max( 1, ( TouchBox::safe().hi.y - TouchBox::safe().lo.y - TouchBox::head()
+		- TouchBox::foot() - 2 * TouchBox::line() ) / TouchBox::line() ) : 0;
 	DisplayString *scratch = TheDisplayStringManager->newDisplayString();
-	scratch->setFont( UIStyle::menuFont( UIStyle::MENU_TEXT_BODY ) );
-	UIStyle::wrapLines( body, UIStyle::px( (Real)( UIStyle::BOX_QUESTION - 2 * UIStyle::BOX_PAD ) ), measureLine, scratch, words );
+	scratch->setFont( touch ? TouchBox::body() : UIStyle::menuFont( UIStyle::MENU_TEXT_BODY ) );
+	UIStyle::wrapLines( body, touch ? touchWide.hi.x - touchWide.lo.x - 2 * TouchBox::pad()
+		: UIStyle::px( (Real)( UIStyle::BOX_QUESTION - 2 * UIStyle::BOX_PAD ) ), measureLine, scratch, words );
 	TheDisplayStringManager->freeDisplayString( scratch );
 	while( !words.empty() && words.back().isEmpty() )
 		words.pop_back();
 	if( words.empty() )
 		words.push_back( UnicodeString::TheEmptyString );
-	if( (Int)words.size() > UIStyle::questionBoxMaxLines() )
-		words.resize( UIStyle::questionBoxMaxLines() );
+	const Int maxLines = touch ? touchMaxLines : UIStyle::questionBoxMaxLines();
+	if( (Int)words.size() > maxLines )
+		words.resize( maxLines );
 	for( size_t each = 0; each < words.size(); each++ )
 	{
 		DisplayString *line = TheDisplayStringManager->newDisplayString();
@@ -260,7 +280,12 @@ void MessageBoxDress( GameWindow *root, Bool quitLayout, UnsignedShort buttonFla
 
 	// the box on the board, as tall as its lines
 	const IRegion2D at1080 = UIStyle::boxRect1080( UIStyle::BOX_QUESTION, UIStyle::questionBoxHeight( (Int)words.size() ), FALSE );
-	const IRegion2D onScreen = UIStyle::boardRect( at1080.lo.x, at1080.lo.y, at1080.hi.x, at1080.hi.y );
+	const IRegion2D onScreen = touch
+		? TouchBox::rect( 640.0f, TouchBox::heightFor( TouchBox::line() * ( (Int)words.size() + 2 ) ) )
+		: UIStyle::boardRect( at1080.lo.x, at1080.lo.y, at1080.hi.x, at1080.hi.y );
+	Int shownKeys = 0;
+	for( Int each = 0; each < 4; each++ )
+		shownKeys += keyOf[ each ] && BitTest( buttonFlags, KEY_FLAGS[ each ] ) ? 1 : 0;
 	Int rootX, rootY;
 	root->winGetScreenPosition( &rootX, &rootY );
 	parent->winSetPosition( onScreen.lo.x - rootX, onScreen.lo.y - rootY );
@@ -280,8 +305,10 @@ void MessageBoxDress( GameWindow *root, Bool quitLayout, UnsignedShort buttonFla
 			key->winHide( TRUE );
 			continue;
 		}
-		const IRegion2D k = UIStyle::boxKeyRect1080( at1080, slot++ );
-		const IRegion2D ks = UIStyle::boardRect( k.lo.x, k.lo.y, k.hi.x, k.hi.y );
+		const IRegion2D k = UIStyle::boxKeyRect1080( at1080, slot );
+		const IRegion2D ks = touch ? TouchBox::keyRect( onScreen, slot, shownKeys )
+			: UIStyle::boardRect( k.lo.x, k.lo.y, k.hi.x, k.hi.y );
+		slot++;
 		key->winSetPosition( ks.lo.x - onScreen.lo.x, ks.lo.y - onScreen.lo.y );
 		key->winSetSize( ks.hi.x - ks.lo.x, ks.hi.y - ks.lo.y );
 		key->winHide( FALSE );

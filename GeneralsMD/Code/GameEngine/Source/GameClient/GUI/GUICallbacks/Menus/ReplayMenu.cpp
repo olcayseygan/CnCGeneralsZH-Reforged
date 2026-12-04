@@ -323,13 +323,10 @@ static void replayMenuDraw( GameWindow *, WinInstanceData * )
 {
 	using namespace UIStyle;
 	replayText.begin();
-	const IRegion2D panel = boardRect( MENU_PANEL_LEFT, MENU_PANEL_TOP, MENU_PANEL_RIGHT, MENU_PANEL_BOTTOM );
-	glass( panel, 168 );
-	frameA( panel );
 	GameWindow *list = listboxReplayFiles;
 	UnicodeString count;
 	count.format( TheGameText->fetch( "GUI:SPReplayCount" ), list ? SPP::rowCount( list ) : 0 );
-	menuHeader( replayText.get( capitals( TheGameText->fetch( "GUI:SPReplays" ) ) ), replayText.get( count ) );
+	SPP::screenFrame( replayText.get( capitals( TheGameText->fetch( "GUI:SPReplays" ) ) ), replayText.get( count ) );
 	static const char *heads[ SPL::REPLAY_COLUMNS ] = { "GUI:SPName", "GUI:SPRecorded", "GUI:SPMap", "GUI:SPPlayers", "GUI:SPLength", "GUI:SPVersion" };
 	SPL::Column columns[ SPL::REPLAY_COLUMNS ];
 	UnicodeString labels[ SPL::REPLAY_COLUMNS ];
@@ -343,6 +340,8 @@ static void replayMenuDraw( GameWindow *, WinInstanceData * )
 	SPP::capitalsKey( "GUI:SPOlderLine", legend.lo.x, ( legend.lo.y + legend.hi.y ) / 2, MUTED, MenuBox::LEFT, legend.hi.x - legend.lo.x );
 	if (list)
 		drawReplayDetails( GetReplayRowInfo( list, SPP::selectedRow( list ) ) );
+	if( SPP::fitting() )
+		return;		// touch: the screen's frame draws the rule over its key row
 	const IRegion2D foot = SPP::on( SPL::rect( SPL::LEFT, SPL::FOOT_RULE, SPL::RIGHT, SPL::FOOT_RULE + 1 ) );
 	MenuBox::rule( foot.lo.x, foot.hi.x, foot.lo.y, 110 );
 }
@@ -604,6 +603,19 @@ void ReplayMenuInit( WindowLayout *layout, void *userData )
 		gadgets->winSetDrawFunc( replayNothingDraw );
 	SPP::takeOver( listboxReplayFiles, replayListDraw );
 	GadgetListBoxSetFont( listboxReplayFiles, UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL ) );
+	// touch: the body fitted between the top bar and the key row, BACK up in the bar, WATCH REPLAY at
+	// the bottom right, DELETE at the bottom left; a tap picks a row, WATCH plays it
+	SPP::touchBody( TRUE );
+	if( TouchUI_enabled() )
+	{
+#ifdef __ANDROID__
+		if( buttonCopy )
+			buttonCopy->winHide( TRUE );		// a phone has no desktop to copy to
+#endif
+		SPP::place( listboxReplayFiles, SPL::REPLAY_LIST );
+		GameWindow *others[ 2 ] = { buttonDelete, buttonCopy };
+		SPP::touchKeys( buttonBack, buttonLoad, others, 2 );
+	}
 	SPP::key( buttonBack, "GUI:Back", FALSE );
 	SPP::key( buttonCopy, "GUI:SPCopyToDesktop", FALSE );
 	SPP::key( buttonDelete, "GUI:SPDelete", FALSE );

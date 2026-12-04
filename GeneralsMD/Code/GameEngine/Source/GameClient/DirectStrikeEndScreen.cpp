@@ -58,6 +58,7 @@
 #include "GameClient/DirectStrikeHud.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/Shell.h"
+#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/View.h"
 #include "GameNetwork/GameInfo.h"
@@ -128,6 +129,11 @@ const char *const STAT_LABELS[ STATS ] = { "GUI:LaneEndWaves", "GUI:LaneEndUnits
 	"GUI:LaneEndKills", "GUI:LaneEndDamage", "GUI:LaneEndMiddle" };
 const char *const KEY_LABELS[ KEYS ] = { "GUI:LaneEndRematch", "GUI:LaneEndReplay", "GUI:LaneMenu" };
 
+// a phone's results stand on two tabs, the seats and the timeline, as the score screen's Summary and Graphs
+enum { TOUCH_TAB_RESULTS, TOUCH_TAB_TIMELINE, TOUCH_TABS };
+const char *const TOUCH_TAB_LABELS[ TOUCH_TABS ] = { "GUI:GraphSummary", "GUI:GraphGraphs" };
+const Real TOUCH_PLOT_LABELS = 130.0f;		///< the timeline's names and percents left of its plot, in touch units
+
 // the pacing
 const Real FINALE_CAMERA_MS = 1000.0f, FINALE_CAMERA_EASE_MS = 300.0f;
 const Real FINALE_ZOOM = 0.85f;	///< of the camera's distance it ends the move at
@@ -178,6 +184,17 @@ UnsignedInt s_samplesOf = 0;				///< the end frame s_samples were copied for
 DisplayString *s_pool[ TEXT_POOL ] = { NULL };
 Int s_poolUsed = 0;
 
+/** A phone (TouchUI's flag): the screen is EndScreenLayout.h's touch board, a board number x lands on the
+	* screen at ( x * s_touchScale + s_touchOffsetX ) * unit.  The results lay out on the board itself; the
+	* result card keeps its 1080 rects, moved and scaled onto the board's middle. */
+Bool s_touch = FALSE;
+EndScreen::TouchBoard s_board;
+Real s_touchScale = 1.0f, s_touchOffsetX = 0.0f, s_touchOffsetY = 0.0f;
+Int s_touchTab = TOUCH_TAB_RESULTS;
+
+// the timeline's plot and its labels' column, set by drawTimeline for the board it is drawn on
+Real s_plotLeft = 0.0f, s_plotRight = 1.0f, s_labelLeft = 0.0f;
+
 /** The fall in slow motion: the engine's tick rate, wall pacing only, so the logic and its CRC are the
 	* same as at any speed.  A skirmish alone: a network game is paced by the network and a replay by its
 	* own speed keys. */
@@ -197,11 +214,48 @@ void slowMotion( Bool on )
 }
 
 //-------------------------------------------------------------------------------------------------
-Int bx( Real x ) { return UIStyle::boardX( x ); }
-Int by( Real y ) { return UIStyle::boardY( y ); }
-Int px( Real l ) { return UIStyle::px( l ); }
+Int touchPixels( Real units ) { return REAL_TO_INT_FLOOR( units * s_board.unit + 0.5f ); }
+Int bx( Real x ) { return s_touch ? touchPixels( x * s_touchScale + s_touchOffsetX ) : UIStyle::boardX( x ); }
+Int by( Real y ) { return s_touch ? touchPixels( y * s_touchScale + s_touchOffsetY ) : UIStyle::boardY( y ); }
+Int px( Real l ) { return s_touch ? touchPixels( l * s_touchScale ) : UIStyle::px( l ); }
 /// a width on the screen as a length on the board
-Real bw( Int screen ) { return (Real)screen * 1000.0f / (Real)max( UIStyle::px( 1000.0f ), 1 ); }
+Real bw( Int screen )
+{
+	if( s_touch )
+		return (Real)screen / max( s_board.unit * s_touchScale, 0.01f );
+	return (Real)screen * 1000.0f / (Real)max( UIStyle::px( 1000.0f ), 1 );
+}
+
+/// a board rect on the screen, UIStyle::boardRect's on the desktop
+IRegion2D boardBox( Real x0, Real y0, Real x1, Real y1 )
+{
+	if( !s_touch )
+		return UIStyle::boardRect( (Int)x0, (Int)y0, (Int)x1, (Int)y1 );
+	IRegion2D box;
+	box.lo.x = bx( x0 );
+	box.lo.y = by( y0 );
+	box.hi.x = bx( x1 );
+	box.hi.y = by( y1 );
+	return box;
+}
+
+/// draw on the touch board from here: board x at ( x * scale + offsetX ) units
+void touchPlace( Real scale, Real offsetX, Real offsetY )
+{
+	s_touchScale = scale;
+	s_touchOffsetX = offsetX;
+	s_touchOffsetY = offsetY;
+}
+
+/// the phone's flag and board, read each frame, as the safe area may change with the screen's turn
+void readTouch( void )
+{
+	s_touch = TouchUI_enabled();
+	if( s_touch )
+		s_board = EndScreen::touchBoard( (Int)TheDisplay->getWidth(), (Int)TheDisplay->getHeight(), TouchUI_insetLeft(), TouchUI_insetRight(),
+			TouchUI_insetTop(), TouchUI_insetBottom() );
+	touchPlace( 1.0f, 0.0f, 0.0f );
+}
 
 Real clamp01( Real v ) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
 
@@ -213,6 +267,8 @@ Color withAlpha( Color c, Real a )
 
 GameFont *font( Int px1080, Bool bold = FALSE )
 {
+	if( s_touch )
+		return TouchUI_font( (Real)px1080 * EndScreen::TOUCH_UNIT_DP * s_touchScale, bold );
 	return UIStyle::menuFont( px1080, bold );
 }
 
@@ -393,6 +449,14 @@ Color teamColor( Int team ) { return team == s_ourTeam ? Look::OUR_BLUE : Look::
 void drawResult( Real t )
 {
 	using namespace Look;
+	if( s_touch )
+	{
+		// the card and its backs on the board's middle between the bar's top and the keys' foot, as large as fits
+		const Real room = (Real)( s_board.keysBottom - s_board.top );
+		const Real scale = min( 1.0f, room / ( RESULT_H + BACK_OFFSET_Y ) );
+		touchPlace( scale, ( s_board.left + s_board.right ) * 0.5f - RESULT_CENTRE_X * scale,
+			( s_board.top + s_board.keysBottom ) * 0.5f - RESULT_CENTRE_Y * scale );
+	}
 	const Real backs = clamp01( ( t - BACKS_AT ) / DEAL_SECONDS );
 	for( Int k = -1; k <= 1; k += 2 )
 	{
@@ -409,7 +473,7 @@ void drawResult( Real t )
 	const Bool victory = won();
 	fill( x0, y0, x0 + RESULT_W, y0 + RESULT_H, withAlpha( CARD_GLASS, deal ) );
 	if( deal >= 1.0f )
-		UIStyle::litEdge( UIStyle::boardRect( (Int)x0, (Int)y0, (Int)( x0 + RESULT_W ), (Int)( y0 + RESULT_H ) ), UIStyle::EDGE );
+		UIStyle::litEdge( boardBox( x0, y0, x0 + RESULT_W, y0 + RESULT_H ), UIStyle::EDGE );
 	else
 		frame( x0, y0, x0 + RESULT_W, y0 + RESULT_H, 1.0f, withAlpha( UIStyle::EDGE, deal ) );
 	fillAt( RESULT_PORTRAIT, x0, y0, withAlpha( WELL, deal ) );
@@ -510,8 +574,8 @@ void drawSeatRow( const Seat &s, Real x0, Real y0, Real x1, Real y1, const Int l
 {
 	const Bool winners = s.team == s_winner;
 	const ICoord2D *mouse = &TheMouse->getMouseStatus()->pos;
-	const IRegion2D row = UIStyle::boardRect( (Int)x0, (Int)y0, (Int)x1, (Int)y1 );
-	const Bool hovered = mouse->x >= row.lo.x && mouse->x < row.hi.x && mouse->y >= row.lo.y && mouse->y < row.hi.y;
+	const IRegion2D row = boardBox( x0, y0, x1, y1 );
+	const Bool hovered = !s_touch && mouse->x >= row.lo.x && mouse->x < row.hi.x && mouse->y >= row.lo.y && mouse->y < row.hi.y;
 	UIStyle::menuRow( row, s.local ? UIStyle::ROW_LOCAL : hovered ? UIStyle::ROW_HOVER : UIStyle::ROW_PLAIN );
 
 	const Real pic = y1 - y0 - 16.0f;
@@ -568,16 +632,19 @@ void drawSeatRow( const Seat &s, Real x0, Real y0, Real x1, Real y1, const Int l
 Real timelineX( UnsignedInt frameAt )
 {
 	const Real span = s_endFrame > 0 ? (Real)s_endFrame : 1.0f;
-	return Look::PLOT_LEFT + ( Look::PLOT_RIGHT - Look::PLOT_LEFT ) * clamp01( (Real)frameAt / span );
+	return s_plotLeft + ( s_plotRight - s_plotLeft ) * clamp01( (Real)frameAt / span );
 }
 
 /** The timeline from top to bottom: MIDDLE, each team's hold in its colour from a white centre line, a
 	* column every two seconds, the teams named at the left; FORTRESS, the two health step lines on 0, 50
 	* and 100 % gridlines with a mark where a tower fell; a tick every wave and the minutes under them, the
-	* match's end in bold at the right. */
-void drawTimeline( Real top, Real bottom )
+	* match's end in bold at the right.  The plot runs plotLeft to plotRight, its labels from labelLeft. */
+void drawTimeline( Real top, Real bottom, Real labelLeft, Real plotLeft, Real plotRight )
 {
 	using namespace Look;
+	s_labelLeft = labelLeft;
+	s_plotLeft = plotLeft;
+	s_plotRight = plotRight;
 	GameFont *caps = font( UIStyle::MENU_TEXT_LABEL, TRUE );
 	GameFont *labelFont =font( UIStyle::MENU_TEXT_LABEL );
 	const Real axisY = bottom - 18.0f;
@@ -586,17 +653,17 @@ void drawTimeline( Real top, Real bottom )
 	const Real healthTop = middleBottom + 22.0f, healthBottom = axisY - 6.0f;
 
 	// the bands' names at the left
-	drawCaps( TheGameText->fetch( "GUI:LaneEndTimelineMiddle" ), caps, bx( EndScreen::INSET_LEFT ), by( middleTop + 8.0f ), UIStyle::INK, 1.2f );
+	drawCaps( TheGameText->fetch( "GUI:LaneEndTimelineMiddle" ), caps, bx( s_labelLeft ), by( middleTop + 8.0f ), UIStyle::INK, 1.2f );
 	for( Int t = 0; t < DIRECTSTRIKE_TEAMS; ++t )
 	{
 		UnicodeString name;
 		name.format( TheGameText->fetch( "GUI:LoadTeam" ), t + 1 );
 		const Bool above = t == s_ourTeam;
 		const Real y = above ? middleY - reach * 0.5f : middleY + reach * 0.5f;
-		fill( EndScreen::INSET_LEFT, y - 6.0f, EndScreen::INSET_LEFT + 4.0f, y + 6.0f, teamColor( t ) );
-		drawFitted( name, labelFont,bx( EndScreen::INSET_LEFT + 12.0f ), by( y ), UIStyle::MUTED, -1, px( PLOT_LEFT - EndScreen::INSET_LEFT - 20.0f ) );
+		fill( s_labelLeft, y - 6.0f, s_labelLeft + 4.0f, y + 6.0f, teamColor( t ) );
+		drawFitted( name, labelFont,bx( s_labelLeft + 12.0f ), by( y ), UIStyle::MUTED, -1, px( s_plotLeft - s_labelLeft - 20.0f ) );
 	}
-	drawCaps( TheGameText->fetch( "GUI:DirectStrikeFortress" ), caps, bx( EndScreen::INSET_LEFT ), by( healthTop + 8.0f ), UIStyle::INK, 1.2f );
+	drawCaps( TheGameText->fetch( "GUI:DirectStrikeFortress" ), caps, bx( s_labelLeft ), by( healthTop + 8.0f ), UIStyle::INK, 1.2f );
 
 	// the middle: our share past the line above it in blue, theirs below in red, in columns
 	const UnsignedInt column = MIDDLE_COLUMN_SECONDS * LOGICFRAMES_PER_SECOND;
@@ -620,14 +687,14 @@ void drawTimeline( Real top, Real bottom )
 		else if( share < 0.0f )
 			fill( x0, middleY, x1, middleY - reach * share, withAlpha( THEIR_RED, THEIR_RED_COLUMN_ALPHA ) );
 	}
-	fill( PLOT_LEFT, middleY, PLOT_RIGHT, middleY + 1.0f, UIStyle::INK );
+	fill( s_plotLeft, middleY, s_plotRight, middleY + 1.0f, UIStyle::INK );
 
 	// the fortresses' health on its gridlines, a run drawn once for as long as it holds
 	for( Int step = 0; step <= 2; ++step )
 	{
 		const Real y = healthBottom - ( healthBottom - healthTop ) * step * 0.5f;
-		fill( PLOT_LEFT, y, PLOT_RIGHT, y + 1.0f, UIStyle::GRID );
-		drawText( UIStyle::percentText( step * 50 ), labelFont,bx( PLOT_LEFT - 8.0f ), by( y ), UIStyle::MUTED, 1 );
+		fill( s_plotLeft, y, s_plotRight, y + 1.0f, UIStyle::GRID );
+		drawText( UIStyle::percentText( step * 50 ), labelFont,bx( s_plotLeft - 8.0f ), by( y ), UIStyle::MUTED, 1 );
 	}
 	Int most = 1;
 	for( size_t k = 0; k < s_samples.size(); ++k )
@@ -682,10 +749,16 @@ void drawTimeline( Real top, Real bottom )
 	drawText( clockText( s_matchSeconds ), caps, bx( endX ), by( axisY + 9.0f ), UIStyle::INK, 1 );
 }
 
-/// the key's rect on the key row: Rematch (or Lobby) lit at the right, then Replay, then Back to menu
+/// the key's rect on the key row: Rematch (or Lobby) lit at the right, then Replay, then Back to menu; on a
+/// phone Rematch at the right under the thumb, the other two from the left
 IRegion2D keyRect( Int k )
 {
 	Int x0, x1;
+	if( s_touch )
+	{
+		EndScreen::touchKeyRect( s_board, k, KEYS, x0, x1 );
+		return boardBox( (Real)x0, (Real)s_board.keysTop, (Real)x1, (Real)s_board.keysBottom );
+	}
 	EndScreen::keyRect( k, x0, x1 );
 	return UIStyle::boardRect( x0, EndScreen::KEYS_TOP, x1, EndScreen::KEYS_BOTTOM );
 }
@@ -775,7 +848,8 @@ void drawKeys( void )
 	GameFont *face = font( UIStyle::MENU_TEXT_KEY, TRUE );
 	for( Int k = 0; k < KEYS; ++k )
 	{
-		const Bool live = keyLive( k ), hot = live && overKey( k, mouse );
+		// a finger only stands on a key while it presses it: no hover left behind after the lift
+		const Bool live = keyLive( k ), hot = live && overKey( k, mouse ) && ( !s_touch || down );
 		const UIStyle::KeyState state = !live ? UIStyle::KEY_DISABLED : hot && down ? UIStyle::KEY_PRESSED : hot ? UIStyle::KEY_HOVER : UIStyle::KEY_NORMAL;
 		const char *label = k == KEY_REMATCH && TheGameLogic->isInMultiplayerGame() ? "GUI:LaneEndLobby" : KEY_LABELS[ k ];
 		const IRegion2D box = keyRect( k );
@@ -784,9 +858,215 @@ void drawKeys( void )
 	}
 }
 
+/** A column's best, held by one seat alone, when three seats or more stand (-1 where none), and the most
+	* damage any seat did, which the damage bars are measured on. */
+void bestFigures( Int best[ STATS ], Int &topDamage )
+{
+	topDamage = 0;
+	for( Int col = 0; col < STATS; ++col )
+	{
+		best[ col ] = -1;
+		if( s_seats.size() < 3 || col == 3 )		// money spent is no achievement
+			continue;
+		Int value = -1, holders = 0;
+		for( size_t i = 0; i < s_seats.size(); ++i )
+		{
+			if( s_seats[ i ].stat[ col ] > value )
+			{
+				value = s_seats[ i ].stat[ col ];
+				holders = 1;
+			}
+			else if( s_seats[ i ].stat[ col ] == value )
+				++holders;
+		}
+		if( holders == 1 && value > 0 )
+			best[ col ] = value;
+	}
+	for( size_t i = 0; i < s_seats.size(); ++i )
+		topDamage = max( topDamage, s_seats[ i ].stat[ EndScreen::DS_LEAD_COLUMN ] );
+}
+
+/** A phone's team head: its bar, TEAM n, its verdict and FORTRESS with its end health on the name line,
+	* the shown columns' words over the figures under it, the lit rule at its foot. */
+void drawTeamHeadTouch( Int team, Real x0, Real x1, Real y, const Bool shown[ STATS ], const Int left[ STATS ], const Int right[ STATS ] )
+{
+	const Real nameY = y + 14.0f, wordsY = y + 34.0f;
+	lit( x0, nameY - 10.0f, x0 + 4.0f, nameY + 10.0f, teamColor( team ) );
+	UnicodeString name;
+	name.format( TheGameText->fetch( "GUI:LoadTeam" ), team + 1 );
+	GameFont *caps = font( UIStyle::MENU_TEXT_LABEL, TRUE );
+	Int at = bx( x0 + 14.0f );
+	at += drawCaps( name, font( 22, TRUE ), at, by( nameY ), UIStyle::INK, 2.4f ) + px( 16.0f );
+	if( s_winner >= 0 )
+	{
+		const Bool winners = team == s_winner;
+		at += drawCaps( TheGameText->fetch( winners ? "GUI:Victory" : "GUI:Defeat" ), caps, at, by( nameY ), winners ? UIStyle::ACTIVE : UIStyle::MUTED, 1.4f )
+			+ px( 24.0f );
+	}
+	at += drawCaps( TheGameText->fetch( "GUI:DirectStrikeFortress" ), caps, at, by( nameY ), UIStyle::MUTED, 1.2f ) + px( 8.0f );
+	drawText( UIStyle::percentText( fortressPercent( team ) ), font( 22, TRUE ), at, by( nameY ), UIStyle::INK );
+
+	for( Int col = 0; col < STATS; ++col )
+	{
+		if( !shown[ col ] )
+			continue;
+		const Bool sorted = col == EndScreen::DS_LEAD_COLUMN;
+		const UnicodeString words = UIStyle::capitals( UIStyle::fitKey( STAT_LABELS[ col ], caps, px( (Real)( right[ col ] - left[ col ] + 10 ) ) ) );
+		drawText( words, caps, bx( (Real)right[ col ] + 1.0f ), by( wordsY ), sorted ? UIStyle::ACTIVE : UIStyle::MUTED, 1 );
+	}
+	lit( x0, y + EndScreen::TOUCH_DS_HEAD - 2.0f, x1, y + EndScreen::TOUCH_DS_HEAD - 1.0f, UIStyle::FRAME );
+}
+
+/** A phone's seat line: his army's picture with his colour along its foot, his name (gold for the local
+	* player) and side, his top unit's picture just left of the figures, the shown figures on the line's
+	* middle, the damage larger with its bar; a column's best in cyan. */
+void drawSeatLineTouch( const Seat &s, Real x0, Real y0, Real x1, Real y1, Int figuresLeft, const Bool shown[ STATS ], const Int left[ STATS ],
+	const Int right[ STATS ], const Int best[ STATS ], Int topDamage )
+{
+	const Bool winners = s.team == s_winner;
+	UIStyle::menuRow( boardBox( x0, y0, x1, y1 ), s.local ? UIStyle::ROW_LOCAL : UIStyle::ROW_PLAIN );
+	const Real pic = y1 - y0 - 8.0f;
+	const Real px0 = x0 + 6.0f, py0 = y0 + 4.0f;
+	fill( px0, py0, px0 + pic, py0 + pic, Look::WELL );
+	fitTop( s.portrait, px0, py0, px0 + pic, py0 + pic, winners || s_winner < 0 ? 0xFFFFFFFF : Look::GREYED );
+	fill( px0, py0 + pic - 3.0f, px0 + pic, py0 + pic, s.color );
+
+	const Real middle = ( y0 + y1 ) * 0.5f;
+	const Real mvpW = pic * 1.36f;
+	const Real mvpX1 = (Real)figuresLeft - 12.0f, mvpX0 = mvpX1 - mvpW;
+	fill( mvpX0, py0, mvpX1, py0 + pic, Look::MARK_FILL );
+	if( s.mvp != NULL )
+		TheDisplay->drawImage( s.mvp, bx( mvpX0 ) + 2, by( py0 ) + 2, bx( mvpX1 ) - 2, by( py0 + pic ) - 2 );
+	else
+		drawText( UnicodeString( u"-" ), font( UIStyle::MENU_TEXT_BODY, TRUE ), bx( ( mvpX0 + mvpX1 ) * 0.5f ), by( middle ), UIStyle::MUTED, 0 );
+	frame( mvpX0, py0, mvpX1, py0 + pic, 2.0f, s.local ? UIStyle::GOLD : UIStyle::readable( s.color ) );
+
+	const Real nameX = px0 + pic + 12.0f;
+	const Int room = bx( mvpX0 - 12.0f ) - bx( nameX );
+	const Int nameWidth = drawFitted( s.name, font( UIStyle::MENU_TEXT_ROW_FIGURE ), bx( nameX ), by( middle ), s.local ? UIStyle::GOLD : UIStyle::INK, -1,
+		room / 2 + room / 4, TRUE );
+	const Int sideRoom = room - nameWidth - px( 12.0f );
+	if( sideRoom > px( 40.0f ) )
+		drawFitted( s.side, font( 16 ), bx( nameX ) + nameWidth + px( 12.0f ), by( middle + 2.0f ), UIStyle::MUTED, -1, sideRoom );
+
+	for( Int col = 0; col < STATS; ++col )
+	{
+		if( !shown[ col ] )
+			continue;
+		const Bool lead = col == EndScreen::DS_LEAD_COLUMN;
+		GameFont *face = font( lead ? UIStyle::MENU_TEXT_ROW_FIGURE : UIStyle::MENU_TEXT_BODY );
+		const UnicodeString value = col == STATS - 1 ? clockText( s.stat[ col ] ) : UIStyle::grouped( s.stat[ col ] );
+		const Bool isBest = best[ col ] >= 0 && s.stat[ col ] == best[ col ];
+		const Int width = drawText( value, face, bx( (Real)right[ col ] ), by( middle ), isBest ? UIStyle::EDGE_LIT : UIStyle::INK, 1 );
+		const Int under = min( by( middle ) + face->height / 2 + 1, by( y1 ) - 4 );
+		if( isBest )
+			TheDisplay->drawFillRect( bx( (Real)right[ col ] ) - width, under, width, max( px( 2.0f ), 1 ), UIStyle::EDGE_LIT );
+		if( lead )
+		{
+			const Int barLeft = bx( (Real)left[ col ] );
+			const Real share = topDamage > 0 ? (Real)s.stat[ col ] / topDamage : 0.0f;
+			TheDisplay->drawFillRect( barLeft, under + 1, max( (Int)( ( bx( (Real)right[ col ] ) - barLeft ) * clamp01( share ) ), 1 ), max( px( 3.0f ), 2 ),
+				isBest ? UIStyle::EDGE_LIT : UIStyle::readable( teamColor( s.team ) ) );
+		}
+	}
+}
+
+/// a phone's tab of the results on the title bar's right
+IRegion2D touchTabBox( Int tab )
+{
+	Int x0, x1;
+	EndScreen::touchTabRect( s_board, tab, TOUCH_TABS, x0, x1 );
+	const Int top = EndScreen::touchTabTop( s_board );
+	return boardBox( (Real)x0, (Real)top, (Real)x1, (Real)( top + EndScreen::TOUCH_TARGET ) );
+}
+
+/** The results on a phone: the whole screen's glass, the result as the title with the facts under it and
+	* the two tabs at its right, the lit rule with the middle's share, then the open tab (the teams' heads and
+	* seat lines one under the other, or the timeline), the keys on the key row. */
+void drawResultsTouch( void )
+{
+	using namespace EndScreen;
+	const TouchBoard &b = s_board;
+	IRegion2D screen;
+	screen.lo.x = screen.lo.y = 0;
+	screen.hi.x = (Int)TheDisplay->getWidth();
+	screen.hi.y = (Int)TheDisplay->getHeight();
+	UIStyle::glass( screen, 168 );
+
+	const IRegion2D firstTab = touchTabBox( 0 );
+	const Int titleRoom = firstTab.lo.x - px( 16.0f ) - bx( (Real)b.left );
+	GameFont *titleFace = font( TOUCH_TEXT_TITLE, TRUE );
+	drawCaps( UIStyle::fitText( resultWord(), titleFace, titleRoom * 4 / 5 ), titleFace, bx( (Real)b.left ), by( b.top + 17.0f ), UIStyle::INK,
+		TOUCH_TEXT_TITLE * 0.12f );
+	static const WideChar DOT[] = { u' ', 0x00B7, u' ', 0 };
+	UnicodeString facts = TheGameText->fetch( "GUI:DirectStrikeLower" );
+	UnicodeString format;
+	format.format( u"%dv%d", seatsOf( s_ourTeam ), seatsOf( 1 - s_ourTeam ) );
+	facts.concat( DOT );
+	facts.concat( format );
+	facts.concat( DOT );
+	facts.concat( clockText( s_matchSeconds ) );
+	const UnicodeString reason = reasonText();
+	if( !reason.isEmpty() )
+	{
+		facts.concat( DOT );
+		facts.concat( reason );
+	}
+	drawFitted( facts, font( 16 ), bx( (Real)b.left ), by( b.top + 44.0f ), UIStyle::MUTED, -1, titleRoom );
+
+	GameFont *tabFace = font( UIStyle::MENU_TEXT_BODY, TRUE );
+	for( Int tab = 0; tab < TOUCH_TABS; ++tab )
+	{
+		const IRegion2D box = touchTabBox( tab );
+		const Int width = box.hi.x - box.lo.x, height = box.hi.y - box.lo.y;
+		const Color ink = UIStyle::tab( box.lo.x, box.lo.y, width, height, TRUE, tab == s_touchTab, FALSE );
+		drawText( UIStyle::fitText( UIStyle::capitals( TheGameText->fetch( TOUCH_TAB_LABELS[ tab ] ) ), tabFace, width - px( 16.0f ) ), tabFace,
+			( box.lo.x + box.hi.x ) / 2, ( box.lo.y + box.hi.y ) / 2, ink, 0 );
+	}
+
+	const Real x0 = (Real)b.left, x1 = (Real)b.right;
+	lit( x0, (Real)b.ruleY, x1, b.ruleY + 2.0f, UIStyle::FRAME );
+	const Real split = x0 + ( x1 - x0 ) * ourMiddleShare();
+	lit( x0, b.ruleY + 4.0f, split, b.ruleY + 6.0f, teamColor( s_ourTeam ) );
+	lit( split, b.ruleY + 4.0f, x1, b.ruleY + 6.0f, teamColor( 1 - s_ourTeam ) );
+
+	if( s_touchTab == TOUCH_TAB_TIMELINE )
+		drawTimeline( (Real)b.contentTop, (Real)b.contentBottom, x0, x0 + TOUCH_PLOT_LABELS, x1 - 8.0f );
+	else
+	{
+		Int best[ STATS ];
+		Int topDamage = 0;
+		bestFigures( best, topDamage );
+		Bool shown[ STATS ];
+		Int left[ STATS ], right[ STATS ];
+		const Int figuresLeft = touchDirectStrikeColumns( b.left, b.right, TOUCH_DS_NAME_LEAST, shown, left, right );
+		const Real rowHeight = (Real)touchDirectStrikeRow( (Int)s_seats.size(), b.contentBottom - b.contentTop );
+		Real y = (Real)b.contentTop;
+		for( Int side = 0; side < DIRECTSTRIKE_TEAMS; ++side )
+		{
+			const Int team = side == 0 ? s_ourTeam : 1 - s_ourTeam;
+			drawTeamHeadTouch( team, x0, x1, y, shown, left, right );
+			y += TOUCH_DS_HEAD;
+			for( size_t i = 0; i < s_seats.size(); ++i )
+			{
+				if( s_seats[ i ].team != team )
+					continue;
+				drawSeatLineTouch( s_seats[ i ], x0, y, x1, y + rowHeight, figuresLeft, shown, left, right, best, topDamage );
+				y += rowHeight;
+			}
+		}
+	}
+	drawKeys();
+}
+
 void drawResults( void )
 {
 	using namespace EndScreen;
+	if( s_touch )
+	{
+		drawResultsTouch();
+		return;
+	}
 	const IRegion2D panel = UIStyle::boardRect( PANEL_LEFT, PANEL_TOP, PANEL_RIGHT, PANEL_BOTTOM );
 	UIStyle::glass( panel, 168 );
 	UIStyle::frameA( panel );
@@ -825,27 +1105,7 @@ void drawResults( void )
 	const Real rowHeight = (Real)directStrikeRowHeight( most );
 	Int best[ STATS ];
 	Int topDamage = 0;
-	for( Int col = 0; col < STATS; ++col )
-	{
-		best[ col ] = -1;
-		if( s_seats.size() < 3 || col == 3 )		// money spent is no achievement
-			continue;
-		Int value = -1, holders = 0;
-		for( size_t i = 0; i < s_seats.size(); ++i )
-		{
-			if( s_seats[ i ].stat[ col ] > value )
-			{
-				value = s_seats[ i ].stat[ col ];
-				holders = 1;
-			}
-			else if( s_seats[ i ].stat[ col ] == value )
-				++holders;
-		}
-		if( holders == 1 && value > 0 )
-			best[ col ] = value;
-	}
-	for( size_t i = 0; i < s_seats.size(); ++i )
-		topDamage = max( topDamage, s_seats[ i ].stat[ DS_LEAD_COLUMN ] );
+	bestFigures( best, topDamage );
 	for( Int side = 0; side < DIRECTSTRIKE_TEAMS; ++side )
 	{
 		const Int team = side == 0 ? s_ourTeam : 1 - s_ourTeam;
@@ -870,7 +1130,7 @@ void drawResults( void )
 	for( Real y = CONTENT_TOP; y < timelineTop - DS_TIMELINE_GAP; y += 12.0f )
 		fill( centre, y, centre + 1.0f, min( y + 6.0f, timelineTop - DS_TIMELINE_GAP ), UIStyle::FRAME );
 
-	drawTimeline( timelineTop, (Real)DS_TIMELINE_BOTTOM );
+	drawTimeline( timelineTop, (Real)DS_TIMELINE_BOTTOM, (Real)INSET_LEFT, Look::PLOT_LEFT, Look::PLOT_RIGHT );
 
 	// the foot names the marks, the keys stand on the key row
 	fill( INSET_LEFT, PAGE_FOOT_RULE, INSET_RIGHT, PAGE_FOOT_RULE + 1, UIStyle::withAlpha( UIStyle::FRAME, 110 ) );
@@ -932,6 +1192,7 @@ void DirectStrikeEndScreen_preDraw( void )
 	{
 		s_cameraMoved = s_resultsOpen = s_left = s_barHidden = FALSE;
 		s_samplesOf = 0;
+		s_touchTab = TOUCH_TAB_RESULTS;
 		return;
 	}
 
@@ -1027,6 +1288,7 @@ void DirectStrikeEndScreen_preDraw( void )
 void DirectStrikeEndScreen_draw( void )
 {
 	s_poolUsed = 0;
+	readTouch();
 	if( s_phase == DIRECTSTRIKE_END_COLLAPSE )
 	{
 		// the finale: the edges darken over a second while the fortress comes down
@@ -1058,6 +1320,16 @@ Bool DirectStrikeEndScreen_press( const ICoord2D *mouse, Bool right )
 		// a click on the result opens the results at once
 		s_resultsOpen = TRUE;
 		return TRUE;
+	}
+	readTouch();
+	for( Int tab = 0; s_touch && tab < TOUCH_TABS; ++tab )
+	{
+		const IRegion2D box = touchTabBox( tab );
+		if( mouse->x >= box.lo.x && mouse->x < box.hi.x && mouse->y >= box.lo.y && mouse->y < box.hi.y )
+		{
+			s_touchTab = tab;
+			return TRUE;
+		}
 	}
 	for( Int k = 0; k < KEYS && !s_left; ++k )
 	{

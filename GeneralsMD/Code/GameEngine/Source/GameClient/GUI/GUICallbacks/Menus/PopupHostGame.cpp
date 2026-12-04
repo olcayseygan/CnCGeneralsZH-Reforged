@@ -74,6 +74,7 @@
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameClient/UIStyle.h"
+#include "GameClient/TouchBox.h"
 #include "Common/CustomMatchPreferences.h"
 #include "Common/LadderPreferences.h"
 
@@ -329,6 +330,33 @@ static void drawHostBox( GameWindow *window, WinInstanceData * )
 	box.hi.y = box.lo.y + height;
 	UnicodeString question;
 	question.format( TheGameText->fetch( "GUI:HostQuestion" ), LobbyModeName( TheHostGameMode ).str(), LobbyServerLabel().str() );
+	if( TouchUI_enabled() )
+	{
+		// touch: PopupHostGameTouch.wnd (Tools/online_layout.py) places the fields; each label stands over
+		// its field, the password's hint at the right of its label, the armies' line under its box; no
+		// Esc hint on a phone
+		LobbyDrawBoxHead( box, TheGameText->fetch( "GUI:OnlineLobbyHost" ), question, UnicodeString::TheEmptyString );
+		const Int above = TouchBox::dp( 14.0f );
+		if( textEntryGameName )
+		{
+			const IRegion2D name = MenuBox::windowRect( textEntryGameName );
+			LobbyDrawBoxLabel( TheGameText->fetch( "GUI:LobbyFieldName" ), name.lo.x, name.lo.y - above );
+		}
+		if( textEntryGamePassword )
+		{
+			const IRegion2D pass = MenuBox::windowRect( textEntryGamePassword );
+			LobbyDrawBoxLabel( TheGameText->fetch( "GUI:LobbyPassword" ), pass.lo.x, pass.lo.y - above );
+			LobbyDrawWords( LOBBY_TEXT_BOX + 3, TheGameText->fetch( "GUI:PasswordHint" ), UIStyle::MENU_TEXT_HINT, FALSE,
+				pass.hi.x, pass.lo.y - above, UIStyle::MUTED, TRUE );
+		}
+		if( checkBoxLimitArmies && !checkBoxLimitArmies->winIsHidden() )
+		{
+			const IRegion2D check = MenuBox::windowRect( checkBoxLimitArmies );
+			LobbyDrawWords( LOBBY_TEXT_BOX + 4, TheGameText->fetch( "GUI:LimitArmiesLine" ), UIStyle::MENU_TEXT_HINT, FALSE,
+				check.lo.x, check.hi.y + TouchBox::dp( 12.0f ), UIStyle::MUTED );
+		}
+		return;
+	}
 	LobbyDrawBoxHead( box, TheGameText->fetch( "GUI:OnlineLobbyHost" ), question, TheGameText->fetch( "GUI:HintEscCancel" ) );
 	const Int x = box.lo.x + UIStyle::px( 32.0f );
 	LobbyDrawBoxLabel( TheGameText->fetch( "GUI:LobbyFieldName" ), x, box.lo.y + UIStyle::px( 116.0f ) );
@@ -413,6 +441,14 @@ void PopupHostGameInit( WindowLayout *layout, void *userData )
 		parentPopup->winSetDrawFunc( drawHostBox );
 	LobbyMenuEntry( textEntryGameName, UIStyle::MENU_TEXT_ROW_FIGURE, UIStyle::INK );
 	LobbyMenuEntry( textEntryGamePassword, UIStyle::MENU_TEXT_BODY, UIStyle::INK );
+	if( TouchUI_enabled() )
+	{
+		// touch: the fields' words at body size in their 48 dp boxes
+		if( textEntryGameName )
+			GadgetTextEntrySetFont( textEntryGameName, TouchBox::body() );
+		if( textEntryGamePassword )
+			GadgetTextEntrySetFont( textEntryGamePassword, TouchBox::body() );
+	}
 	UIStyle::setMenuCheckBox( checkBoxLimitArmies );
 	UIStyle::setMenuCheckBox( checkBoxUseStats );
 	LobbyMenuKey( buttonCancel, FALSE );

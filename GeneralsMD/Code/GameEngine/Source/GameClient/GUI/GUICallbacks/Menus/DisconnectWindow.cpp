@@ -83,6 +83,7 @@ static void InitDisconnectWindow( void ) {
 
 	textEntryWindow = TheWindowManager->winGetWindowFromId(NULL, textEntryID);
 	textDisplayWindow = TheWindowManager->winGetWindowFromId(NULL, textDisplayID);
+	GadgetListBoxSetMinRowHeight(textDisplayWindow, 0);		// the chat log keeps text-height rows
 
 	if (textEntryWindow != NULL) {
 		GadgetTextEntrySetText(textEntryWindow, UnicodeString::TheEmptyString);

@@ -38,6 +38,15 @@ reads the masters back and checks that every window the code looks up is there, 
 is authored at 1920x1080, that each box stands on UIStyle's numbers, that the script reproduces each
 master byte for byte from itself, and that Patch.str carries the family's keys.  Run by CTest as
 boxes_selfcheck.  Layouts are not in the multiplayer INI checksum.
+
+Touch mode (docs/plans/ANDROID-TOUCH-MENUS.md) writes no masters for most of this family: its code lays
+every box out again at run time, so in touch mode it lays them out in dp from GameClient/TouchBox.h instead
+(64 dp keys, 56 dp rows, the safe area), and the single player's screens fit their body between a
+top bar with BACK and a 64 dp key row (SinglePlayerParts.h).  A <Name>Touch.wnd for one of them would
+be loaded and then moved unseen, so the selfcheck refuses one.  Host Game and Join Game are the online
+family's masters (online_layout.py writes their Touch forms).  The friends box is placed by its master
+alone, so this script writes WOLBuddyOverlayTouch.wnd beside it (TOUCH_FORMS) and the selfcheck holds it
+to the desktop master and 48 dp; the right-click menus need none, the code makes them a sheet.
 """
 
 import os
@@ -225,27 +234,40 @@ FRIENDS_LIST = 7 * 46
 FRIENDS_BOX = box_rect(BOX_LIST, BOX_HEAD + 20 + 36 + 16 + FRIENDS_LIST + 16 + BOX_FOOT, False)
 
 
-def friends_rects():
-    box = FRIENDS_BOX
+# The phone's form, WOLBuddyOverlayTouch.wnd (the wrapper's docs/plans/ANDROID-TOUCH-MENUS.md), loaded in the
+# desktop master's place while TheGlobalData->m_touchControls is on: the same windows and LAYOUTBLOCK, the
+# tabs, the chat line and CLOSE 48 dp high (a dp is 1080 / 460.8 units, as online_layout.py has it), the
+# list four 56 dp rows, the foot 16 + 48 dp + 20.  "..." left of CLOSE is the code's (WOLBuddyOverlay.cpp)
+DP = 1080.0 / 460.8
+T_TARGET = int(round(48 * DP))                          # 112
+T_LIST = 4 * int(round(56 * DP))                        # four rows of 131
+T_FOOT = 16 + T_TARGET + 20
+FRIENDS_TOUCH_BOX = box_rect(BOX_LIST, BOX_HEAD + 20 + T_TARGET + 16 + T_LIST + 16 + T_FOOT, False)
+
+
+def friends_rects(touch=False):
+    box = FRIENDS_TOUCH_BOX if touch else FRIENDS_BOX
+    tab_h, rows, key_h = (T_TARGET, T_LIST, T_TARGET) if touch else (36, FRIENDS_LIST, KEY_HEIGHT)
     x0, x1 = box[0] + BOX_PAD, box[2] - BOX_PAD
     tabs = box[1] + BOX_HEAD + 20
-    top = tabs + 36 + 16
+    top = tabs + tab_h + 16
     content = (x0, top, x1, box[3] - 20)		# down to the foot: the chat line is a child of it
     lx1 = x0 + 520
     close = key_rect(box, 0)
+    close = (close[0], close[3] - key_h, close[2], close[3])
     # the ignored page holds its list alone, so it stops there, clear of CLOSE in the foot
-    return box, {"RadioButtonBuddies": (x0, tabs, x0 + 190, tabs + 36),
-                 "RadioButtonIgnore": (x0 + 206, tabs, x0 + 366, tabs + 36),
-                 "BuddiesParent": content, "IgnoreParent": (x0, top, x1, top + FRIENDS_LIST),
-                 "ListboxBuddies": (x0, top, lx1, top + FRIENDS_LIST),
-                 "ListboxBuddyChat": (lx1 + 24, top, x1, top + FRIENDS_LIST),
-                 "ListboxIgnore": (x0, top, lx1, top + FRIENDS_LIST),
-                 "TextEntryChat": foot_entry(box, close[0]),
+    return box, {"RadioButtonBuddies": (x0, tabs, x0 + 190, tabs + tab_h),
+                 "RadioButtonIgnore": (x0 + 206, tabs, x0 + 366, tabs + tab_h),
+                 "BuddiesParent": content, "IgnoreParent": (x0, top, x1, top + rows),
+                 "ListboxBuddies": (x0, top, lx1, top + rows),
+                 "ListboxBuddyChat": (lx1 + 24, top, x1, top + rows),
+                 "ListboxIgnore": (x0, top, lx1, top + rows),
+                 "TextEntryChat": (x0, close[1], close[0] - 16, close[3]),
                  "ButtonHide": close}
 
 
-def build_friends(layout):
-    box, rects = friends_rects()
+def build_friends(layout, touch=False):
+    box, rects = friends_rects(touch)
     put(layout.root, box)
     place_tree(layout.root, rects, box)
     set_text(layout.find("ButtonHide"), "GUI:Close")
@@ -446,6 +468,61 @@ KEYS = ["GUI:HintEscNoEnterYes", "GUI:HintEscEnterNo", "GUI:HintEscCancelEnterYe
         "GUI:SPNewSave", "GUI:SPSaveLoad", "GUI:SPHintEscEnterSaves", "GUI:SPDelete"]
 
 
+# laid out in dp by their code in touch mode (TouchBox.h, SinglePlayerParts.h): no Touch master for these
+TOUCH_BY_CODE = ["MessageBox", "QuitMessageBox", "QuitMenu", "QuitNoSave", "DisconnectScreen",
+                 "EstablishConnectionsScreen", "DownloadMenu", "PopupReplay", "PopupSaveLoad",
+                 "ChallengeMenu", "ReplayMenu", "SaveLoad"]
+
+# the phone's masters this script writes beside the desktop one: name -> (builder, the box)
+TOUCH_FORMS = {"WOLBuddyOverlay": (lambda l: build_friends(l, True), FRIENDS_TOUCH_BOX)}
+# what a finger presses, at least 48 dp both ways when shown
+PRESSED = ("PUSHBUTTON", "CHECKBOX", "RADIOBUTTON", "ENTRYFIELD", "COMBOBOX")
+
+
+def touch_build(desktop_text, menu):
+    layout = wndlayout.parse(desktop_text)
+    TOUCH_FORMS[menu][0](layout)
+    return layout
+
+
+def shown_presses(window, hidden_above=False):
+    flags = (window.prop("STATUS") or "").split("=", 1)[-1].strip().rstrip(";").strip().split("+")
+    gone = hidden_above or "HIDDEN" in flags
+    kind = (window.prop("WINDOWTYPE") or "").split("=", 1)[-1].strip().rstrip(";").strip()
+    if not gone and kind in PRESSED:
+        yield window
+    for child in window.children:
+        for node in shown_presses(child, gone):
+            yield node
+
+
+def touch_selfcheck(menu, desktop_text):
+    """The touch master: what touch_build writes from the desktop master, every window the code looks up,
+    at 1920x1080, the box where it stands, each shown press 48 dp both ways."""
+    path = os.path.join(MENUS, menu + "Touch.wnd")
+    if not os.path.exists(path):
+        return ["%sTouch.wnd is not tracked under Data/Window/Menus" % menu]
+    with open(path, "rb") as fp:
+        text = fp.read().decode("latin-1")
+    layout, problems = wndlayout.parse(text), []
+    for name in LAYOUTS[menu][1]:
+        if layout.find(name) is None:
+            problems.append("%sTouch.wnd has no %s" % (menu, name))
+    if any(tuple(w.rect[4:]) != BOARD for w in layout.root.walk()):
+        problems.append("%sTouch.wnd: windows not authored at 1920x1080" % menu)
+    box_name = LAYOUTS[menu][2][0]
+    window = layout.find(box_name) if box_name else layout.root
+    if window is not None and tuple(window.rect[:4]) != TOUCH_FORMS[menu][1]:
+        problems.append("%sTouch.wnd: the box is at %s, the design's is %s" % (menu, window.rect[:4], TOUCH_FORMS[menu][1]))
+    for node in shown_presses(layout.root):
+        l, t, r, b = node.rect[:4]
+        if r - l < T_TARGET or b - t < T_TARGET:
+            problems.append("%sTouch.wnd: %s is %dx%d, under 48 dp" % (menu, short(node), r - l, b - t))
+    if not problems and touch_build(desktop_text, menu).text() != text:
+        problems.append("%sTouch.wnd is not what this script writes from %s.wnd" % (menu, menu))
+    return problems
+
+
 def build(layout, menu):
     LAYOUTS[menu][0](layout)
     return layout
@@ -485,11 +562,16 @@ def selfcheck():
             problems.append("%s.wnd: a box width off frame A's 8 px ticks" % menu)
         if len(problems) == before and build(wndlayout.parse(text), menu).text() != text:
             problems.append("%s.wnd is not what this script writes from it" % menu)
+        if menu in TOUCH_FORMS:
+            problems.extend(touch_selfcheck(menu, text))
     # a box over the match never reaches the bar
     for menu in ("QuitMenu", "QuitNoSave", "DisconnectScreen", "PopupSaveLoad"):
         box = LAYOUTS[menu][2][1]
         if box[3] > BAR_TOP - 44:
             problems.append("%s.wnd reaches the command bar (%d)" % (menu, box[3]))
+    for menu in TOUCH_BY_CODE:
+        if os.path.exists(os.path.join(MENUS, menu + "Touch.wnd")):
+            problems.append("%sTouch.wnd: the code lays %s out in touch mode, a master would be moved unseen" % (menu, menu))
     keys = read_strings()
     for key in KEYS:
         if key not in keys:
@@ -500,7 +582,7 @@ def selfcheck():
     if problems:
         print("%d problem(s)" % len(problems))
         return 1
-    print("boxes: %d layouts, %d strings" % (len(LAYOUTS), len(KEYS)))
+    print("boxes: %d layouts, %d touch forms, %d strings" % (len(LAYOUTS), len(TOUCH_FORMS), len(KEYS)))
     return 0
 
 
@@ -519,6 +601,10 @@ def main(argv):
         out = os.path.join(outdir, menu + ".wnd")
         wndlayout.save(layout, out)
         print("%s: %d windows" % (out, sum(1 for _ in layout.root.walk())))
+        if menu in TOUCH_FORMS:
+            touch_out = os.path.join(outdir, menu + "Touch.wnd")
+            wndlayout.save(touch_build(layout.text(), menu), touch_out)
+            print("%s written" % touch_out)
     return 0
 
 

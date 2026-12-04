@@ -93,6 +93,8 @@
 #include "GameClient/WindowVideoManager.h"
 #include "GameClient/ChallengeGenerals.h"
 #include "GameClient/ScoreScreenLayout.h"
+#include "GameClient/EndScreenLayout.h"
+#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameLogic/AI.h"	// aiPersonalityName, for a computer seat's card
 #include "GameLogic/ApocalypseDirector.h"	// the nights' phases, for its board
@@ -419,12 +421,29 @@ private:
 	Int Y( Real at1080 ) const { return m_fit.y + scaled( at1080 ); }
 	IRegion2D onScreen( const IRegion2D &at1080 ) const;
 	IRegion2D onScreen( Int left, Int top, Int right, Int bottom ) const;
-	GameFont *font( Int px1080, Bool bold = FALSE ) const { return UIStyle::menuFont( px1080, bold ); }
+	/// a 1080 type size: the menu's, or on a phone that size in touch units (EndScreenLayout.h's board)
+	GameFont *font( Int px1080, Bool bold = FALSE ) const
+	{
+		return m_touch ? TouchUI_font( (Real)px1080 * EndScreen::TOUCH_UNIT_DP, bold ) : UIStyle::menuFont( px1080, bold );
+	}
+	Int titleSize( void ) const { return m_touch ? EndScreen::TOUCH_TEXT_TITLE : BOARD_TITLE; }
+	// the phone's form: the board in touch units, a row of lines where the desktop has cards
+	Int U( Real units ) const { return REAL_TO_INT( units * m_board.unit + 0.5f ); }
+	IRegion2D onTouch( Real left, Real top, Real right, Real bottom ) const;
+	void touchLines( Int &left, Int &right, Int &top, Int &bottom, Int &lineHeight ) const;
+	void touchMap( IRegion2D &map ) const;
+	void drawTouchHeader( void );
+	void drawTouchFoot( void );
+	void drawTouchMatch( void );
+	void drawTouchMission( void );
+	void drawTouchTransfer( void );
 	DisplayString *text( const UnicodeString &words, GameFont *font );
 	BoardCard *cardFor( Int slot );
 	UnicodeString tipText( Int number, Bool *exists = NULL ) const;
 
 	Kind m_kind;
+	Bool m_touch;							///< TouchUI's flag: the phone's form on m_board
+	EndScreen::TouchBoard m_board;
 	UIStyle::BoardFit m_fit;
 	Int m_width;							///< the screen
 	Int m_height;
@@ -493,6 +512,8 @@ LoadScreenBoard::LoadScreenBoard( void )
 	m_width = TheDisplay->getWidth();
 	m_height = TheDisplay->getHeight();
 	m_fit = UIStyle::boardFit( m_width, m_height );
+	m_touch = TouchUI_enabled();
+	m_board = EndScreen::touchBoard( m_width, m_height, TouchUI_insetLeft(), TouchUI_insetRight(), TouchUI_insetTop(), TouchUI_insetBottom() );
 	m_middleShown = FALSE;
 	m_wellShown = FALSE;
 	m_mapImage = NULL;
@@ -562,6 +583,50 @@ IRegion2D LoadScreenBoard::onScreen( Int left, Int top, Int right, Int bottom ) 
 IRegion2D LoadScreenBoard::onScreen( const IRegion2D &at1080 ) const
 {
 	return onScreen( at1080.lo.x, at1080.lo.y, at1080.hi.x, at1080.hi.y );
+}
+
+IRegion2D LoadScreenBoard::onTouch( Real left, Real top, Real right, Real bottom ) const
+{
+	IRegion2D box;
+	box.lo.x = U( left );
+	box.lo.y = U( top );
+	box.hi.x = U( right );
+	box.hi.y = U( bottom );
+	return box;
+}
+
+/** A phone's map at the content's left, as large as a third of the board's width and the content's height
+	* allow, its aspect kept; an empty box where the board shows no middle. */
+void LoadScreenBoard::touchMap( IRegion2D &map ) const
+{
+	map.lo.x = map.hi.x = U( (Real)m_board.left );
+	map.lo.y = map.hi.y = U( (Real)m_board.contentTop );
+	if( !m_middleShown )
+		return;
+	const Real size = min( (Real)( m_board.contentBottom - m_board.contentTop ), ( m_board.right - m_board.left ) * 0.34f );
+	const Real wide = (Real)max( m_middle.map.hi.x - m_middle.map.lo.x, 1 );
+	const Real tall = (Real)max( m_middle.map.hi.y - m_middle.map.lo.y, 1 );
+	const Real scale = size / max( wide, tall );
+	map = onTouch( (Real)m_board.left, (Real)m_board.contentTop, m_board.left + wide * scale, m_board.contentTop + tall * scale );
+}
+
+/** A phone's player lines in units: right of the map, a line a player, a little gap between two teams,
+	* each line between 32 and 56 units as the room shares out. */
+void LoadScreenBoard::touchLines( Int &left, Int &right, Int &top, Int &bottom, Int &lineHeight ) const
+{
+	const Real mapRoom = m_middleShown ? min( (Real)( m_board.contentBottom - m_board.contentTop ), ( m_board.right - m_board.left ) * 0.34f ) + 24.0f : 0.0f;
+	left = m_board.left + REAL_TO_INT( mapRoom );
+	right = m_board.right;
+	top = m_board.contentTop;
+	bottom = m_board.contentBottom;
+	Int gaps = 0;
+	for( size_t each = 1; each < m_cards.size(); each++ )
+	{
+		if( m_cards[ each ].team != m_cards[ each - 1 ].team )
+			gaps += 8;
+	}
+	const Int count = max( (Int)m_cards.size(), 1 );
+	lineHeight = max( 32, min( 56, ( bottom - top - gaps ) / count ) );		// eight alone with their gaps fit at 32
 }
 
 /** Tip n of the board's tips (GUI:LoadTip1, GUI:LoadTip2, ..., or a mode's own); exists says whether
@@ -1079,7 +1144,7 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 	for( size_t each = 0; each < m_cards.size(); each++ )
 	{
 		BoardCard &card = m_cards[ each ];
-		const Bool line = card.kind == LOAD_ROW_LINE;
+		const Bool line = card.kind == LOAD_ROW_LINE || m_touch;		// a phone's rows are all lines
 		card.name = text( card.nameWords, font( line ? BOARD_BODY : BOARD_NAME ) );
 		card.army = text( card.armyWords, font( line ? BOARD_SMALL : BOARD_BODY ) );
 		if( !line && !card.personaWords.isEmpty() )
@@ -1176,6 +1241,19 @@ void LoadScreenBoard::fitCard( BoardCard &card )
 	cardFrame( card, portrait, textLeft, textRight, textMiddle );
 	GameFont *nameFont = card.name->getFont();
 	const Int badgeRoom = card.badge ? nameFont->height * 3 / 4 + scaled( 10 ) : 0;
+	if( m_touch )
+	{
+		// a phone's line (touchLines): the name in its first third, the army in the next quarter, the rest
+		// the load or a computer's personality
+		Int left, right, top, bottom, lineHeight;
+		touchLines( left, right, top, bottom, lineHeight );
+		const Real words = (Real)( right - left - lineHeight - 12 );
+		card.name->setText( UIStyle::fitName( card.nameWords, nameFont, U( words * 0.36f - 12.0f ) - badgeRoom ) );
+		card.army->setText( UIStyle::fitText( card.armyWords, card.army->getFont(), U( words * 0.26f - 12.0f ) ) );
+		if( card.detail )
+			card.detail->setText( UIStyle::fitText( card.detailWords, card.detail->getFont(), U( words * 0.38f - ( card.disc ? 30.0f : 0.0f ) ) ) );
+		return;
+	}
 	if( card.kind == LOAD_ROW_LINE )
 	{
 		card.name->setText( UIStyle::fitName( card.nameWords, nameFont, scaled( 168 ) - badgeRoom ) );
@@ -1203,33 +1281,36 @@ void LoadScreenBoard::fitCard( BoardCard &card )
 	* one line. */
 void LoadScreenBoard::prepare( const UnicodeString &titleInCapitals, const UnicodeString &subtitle, Bool titleIsName, const char *tipKey )
 {
-	GameFont *titleFont = font( BOARD_TITLE, TRUE );
-	GameFont *subtitleFont = font( BOARD_SUBTITLE );
+	GameFont *titleFont = font( titleSize(), TRUE );
+	GameFont *subtitleFont = font( m_touch ? BOARD_CAPS : BOARD_SUBTITLE );
 	GameFont *wordmarkFont = font( BOARD_NAME, TRUE );
-	m_showWordmark = m_kind != BOARD_MISSION;	// a mission's picture is the game's own logo art
+	// a mission's picture is the game's own logo art; a phone's title bar has no room for it
+	m_showWordmark = m_kind != BOARD_MISSION && !m_touch;
 	m_wordmark[ 0 ] = text( UnicodeString( u"Zero Hour" ), wordmarkFont );
 	m_wordmark[ 1 ] = text( UnicodeString( u" Reforged" ), wordmarkFont );
 	m_subtitle = text( subtitle, subtitleFont );
 
-	Int right = X( (Real)LOAD_RIGHT );
+	Int right = m_touch ? U( (Real)m_board.right ) : X( (Real)LOAD_RIGHT );
 	if( m_showWordmark )
 		right -= boardStringWidth( m_wordmark[ 0 ] ) + boardStringWidth( m_wordmark[ 1 ] ) + scaled( 48 );
 	// the right edge of a mission's title row is its count and pips, which stand in the last 420
 	if( m_kind == BOARD_MISSION )
-		right -= scaled( 420 );
-	const Int room = right - X( (Real)LOAD_LEFT );
+		right -= m_touch ? U( 300.0f ) : scaled( 420 );
+	const Int room = right - ( m_touch ? U( (Real)m_board.left ) : X( (Real)LOAD_LEFT ) );
 	m_titleWords = titleInCapitals;
-	const Int titleMost = room * 3 / 5;
+	// a phone's subtitle stands under the title, so the title has the whole row
+	const Int titleMost = m_touch ? room : room * 3 / 5;
 	if( UIStyle::trackedWidth( m_titleWords, titleFont, BOARD_TITLE_TRACKING ) > titleMost )
 	{
 		const Int untracked = titleMost - scaled( BOARD_TITLE_TRACKING ) * titleInCapitals.getLength();
 		m_titleWords = titleIsName ? UIStyle::fitName( titleInCapitals, titleFont, untracked ) : UIStyle::fitText( titleInCapitals, titleFont, untracked );
 	}
 	const Int titleWidth = UIStyle::trackedWidth( m_titleWords, titleFont, BOARD_TITLE_TRACKING );
-	m_subtitle->setText( UIStyle::fitText( subtitle, subtitleFont, room - titleWidth - scaled( 24 ) ) );
+	m_subtitle->setText( UIStyle::fitText( subtitle, subtitleFont, m_touch ? room : room - titleWidth - scaled( 24 ) ) );
 
-	// the foot: the TIP chip and a tip on one line beside it; one that wants a second line never shows
-	m_tipKey = tipKey;
+	// the foot: the TIP chip and a tip on one line beside it; one that wants a second line never shows.  A
+	// phone's foot is the load bar alone: its rows need the room a tip line takes
+	m_tipKey = m_touch ? NULL : tipKey;
 	m_tipLabel = UIStyle::capitals( TheGameText->fetch( "GUI:LoadTip" ) );
 	m_tip = text( UnicodeString::TheEmptyString, font( BOARD_BODY ) );
 	m_tips.clear();
@@ -1313,14 +1394,18 @@ GameWindow *LoadScreenBoard::createMission( GameWindow *parent, const UnicodeStr
 	// the briefing the mission's load always had and never showed, on glass over the left of the
 	// picture, a line every 44 and the box grown to hold them
 	m_briefingHead = UIStyle::capitals( TheGameText->fetch( "GUI:LoadBriefing" ) );
-	GameFont *lineFont = font( BOARD_NAME );
+	// a phone's in body type, wrapped to its glass over the left three fifths of the board
+	GameFont *lineFont = font( m_touch ? BOARD_BODY : BOARD_NAME );
 	Int y = LOAD_BRIEFING_TOP + 20 + LOAD_SECTION_HEAD + 4;
 	for( Int line = 0; line < briefingLines; line++ )
 	{
 		if( briefing[ line ].isEmpty() )
 			continue;
 		DisplayString *words = text( briefing[ line ], lineFont );
-		words->setWordWrap( scaled( (Real)( LOAD_BRIEFING_RIGHT - LOAD_LEFT - 48 ) ) );
+		if( m_touch )
+			words->setWordWrap( U( ( m_board.right - m_board.left ) * 0.6f - 48.0f ) );
+		else
+			words->setWordWrap( scaled( (Real)( LOAD_BRIEFING_RIGHT - LOAD_LEFT - 48 ) ) );
 		m_briefing.push_back( words );
 		const Int lines = max( 1, ( boardStringHeight( words ) + lineFont->height / 2 ) / max( 1, lineFont->height ) );
 		y += LOAD_BRIEFING_PITCH * lines;
@@ -1357,7 +1442,8 @@ GameWindow *LoadScreenBoard::createTransfer( GameInfo *game, const char *modeLab
 		row.color = TheMultiplayerSettings->getColor( slot->getApparentColor() )->getColor();
 		row.local = i == game->getLocalSlotNum();
 		row.percent = i == 0 || slot->hasMap() ? -1 : 0;
-		row.name = text( UIStyle::fitName( slot->getName(), font( BOARD_NAME ), scaled( 290 - 22 ) ), font( BOARD_NAME ) );
+		const Int nameRoom = m_touch ? U( ( m_board.right - m_board.left ) * 0.36f - 30.0f ) : scaled( 290 - 22 );
+		row.name = text( UIStyle::fitName( slot->getName(), font( BOARD_NAME ), nameRoom ), font( BOARD_NAME ) );
 		row.state = text( UnicodeString::TheEmptyString, font( BOARD_BODY ) );
 		row.figure = text( UIStyle::percentText( 0 ), font( BOARD_NAME ) );
 		row.zebra = FALSE;
@@ -1395,7 +1481,8 @@ void LoadScreenBoard::setTransfer( Int slot, Int percent, const UnicodeString &s
 		BoardTransfer &row = m_transfers[ each ];
 		if( row.slot != slot )
 			continue;
-		row.state->setText( UIStyle::fitText( state, row.state->getFont(), scaled( 470 - 300 ) ) );
+		const Int stateRoom = m_touch ? U( ( m_board.right - m_board.left ) * 0.26f - 16.0f ) : scaled( 470 - 300 );
+		row.state->setText( UIStyle::fitText( state, row.state->getFont(), stateRoom ) );
 		if( row.percent >= 0 )
 		{
 			row.percent = percent;
@@ -1417,7 +1504,8 @@ void LoadScreenBoard::setTransfer( Int slot, Int percent, const UnicodeString &s
 void LoadScreenBoard::setTransferFoot( const UnicodeString *file, const UnicodeString *timeout )
 {
 	if( file && m_transferFile )
-		m_transferFile->setText( UIStyle::fitText( *file, m_transferFile->getFont(), scaled( (Real)LOAD_TRANSFER_WIDTH ) ) );
+		m_transferFile->setText( UIStyle::fitText( *file, m_transferFile->getFont(),
+			m_touch ? U( ( m_board.right - m_board.left ) * 0.7f ) : scaled( (Real)LOAD_TRANSFER_WIDTH ) ) );
 	if( timeout && m_transferTimeout )
 		m_transferTimeout->setText( *timeout );
 }
@@ -1487,6 +1575,26 @@ void LoadScreenBoard::draw( void )
 		TheDisplay->drawFillRect( 0, 0, m_width, m_height, UIStyle::GROUND );
 	if( m_backdrop )
 		UIStyle::coverImage( m_backdrop, 0, 0, m_width, m_height );
+	if( m_touch )
+	{
+		if( m_kind == BOARD_MISSION )
+			drawTouchMission();
+		else
+		{
+			IRegion2D screen;
+			screen.lo.x = screen.lo.y = 0;
+			screen.hi.x = m_width;
+			screen.hi.y = m_height;
+			UIStyle::glass( screen, 168 );
+			if( m_kind == BOARD_TRANSFER )
+				drawTouchTransfer();
+			else
+				drawTouchMatch();
+		}
+		drawTouchHeader();
+		drawTouchFoot();
+		return;
+	}
 	if( m_kind == BOARD_MISSION )
 		drawMission();
 	else
@@ -1937,6 +2045,205 @@ void LoadScreenBoard::drawTransfer( void )
 		}
 		else if( done )	// had the map: the channel full and dim
 			drawChannel( channelLeft, right - figureRoom - scaled( 12 ), middle, max( 2, scaled( 10 ) ), 100, row.color );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+// The phone's form (the wrapper's docs/plans/ANDROID-TOUCH-MENUS.md): EndScreenLayout.h's touch board,
+// the title with its subtitle under it in the bar, the map at the content's left and a line a player
+// beside it, the load bar on the key row.  The rules, the nights and the tips stay the desktop's: the
+// lines take their room.
+//-------------------------------------------------------------------------------------------------
+void LoadScreenBoard::drawTouchHeader( void )
+{
+	GameFont *titleFont = font( titleSize(), TRUE );
+	const Int left = U( (Real)m_board.left );
+	UIStyle::drawTracked( m_titleWords, titleFont, left, U( m_board.top + 17.0f ) - titleFont->height / 2, UIStyle::INK, BOARD_TITLE_TRACKING );
+	if( m_subtitle && m_subtitle->getTextLength() > 0 )
+		m_subtitle->draw( left, U( m_board.top + 44.0f ) - boardStringHeight( m_subtitle ) / 2, UIStyle::MUTED, BOARD_SHADOW );
+	UIStyle::litLine( left, U( (Real)m_board.ruleY ), U( (Real)m_board.right ) - left, max( 1, U( 2.0f ) ), UIStyle::FRAME );
+}
+
+/** The load bar on the key row; a transfer's file and its time left on a line over it. */
+void LoadScreenBoard::drawTouchFoot( void )
+{
+	if( m_kind == BOARD_TRANSFER )
+	{
+		const Int middle = U( m_board.keysTop - 16.0f );
+		if( m_transferFile )
+			m_transferFile->draw( U( (Real)m_board.left ), middle - boardStringHeight( m_transferFile ) / 2, UIStyle::MUTED, BOARD_SHADOW );
+		if( m_transferTimeout )
+			m_transferTimeout->draw( U( (Real)m_board.right ) - boardStringWidth( m_transferTimeout ), middle - boardStringHeight( m_transferTimeout ) / 2,
+				UIStyle::INK, BOARD_SHADOW );
+	}
+	boardDrawLoadBar( onTouch( (Real)m_board.left, m_board.keysTop + 8.0f, (Real)m_board.right, m_board.keysBottom - 8.0f ), m_localPercent, m_label,
+		font( BOARD_NAME, TRUE ), BOARD_BAR_TRACKING );
+}
+
+void LoadScreenBoard::drawTouchMatch( void )
+{
+	IRegion2D map;
+	touchMap( map );
+	const Int mapWidth = map.hi.x - map.lo.x;
+	const Int mapHeight = map.hi.y - map.lo.y;
+	if( mapWidth > 0 && ( m_wellShown || m_mapImage == NULL ) )
+	{
+		TheDisplay->drawFillRect( map.lo.x, map.lo.y, mapWidth, mapHeight, GameMakeColor( 6, 8, 18, 200 ) );
+		TheDisplay->drawOpenRect( map.lo.x, map.lo.y, mapWidth, mapHeight, 1.0f, UIStyle::FRAME );
+		if( m_unknownSmall )
+			m_unknownSmall->draw( ( map.lo.x + map.hi.x - boardStringWidth( m_unknownSmall ) ) / 2,
+				( map.lo.y + map.hi.y - boardStringHeight( m_unknownSmall ) ) / 2, UIStyle::MUTED, BOARD_SHADOW );
+	}
+	else if( mapWidth > 0 )
+	{
+		TheDisplay->drawImage( m_mapImage, map.lo.x, map.lo.y, map.hi.x, map.hi.y );
+		TheDisplay->drawOpenRect( map.lo.x - 1, map.lo.y - 1, mapWidth + 2, mapHeight + 2, 1.0f, UIStyle::FRAME );
+		// the start spots, from the desktop's map box onto this one
+		const Int wide = max( m_middle.map.hi.x - m_middle.map.lo.x, 1 );
+		const Int tall = max( m_middle.map.hi.y - m_middle.map.lo.y, 1 );
+		for( size_t each = 0; each < m_spotAt.size(); each++ )
+		{
+			const BoardCard &card = m_cards[ m_spotCard[ each ] ];
+			const Int x = map.lo.x + ( m_spotAt[ each ].x - m_middle.map.lo.x ) * mapWidth / wide;
+			const Int y = map.lo.y + ( m_spotAt[ each ].y - m_middle.map.lo.y ) * mapHeight / tall;
+			boardDrawDisc( x, y, U( 13.0f ), card.color, card.disc );
+		}
+	}
+
+	Int left, right, top, bottom, lineHeight;
+	touchLines( left, right, top, bottom, lineHeight );
+	const Real words = (Real)( right - left - lineHeight - 12 );
+	const Real textLeft = (Real)( left + lineHeight + 12 );
+	Real y = (Real)top;
+	for( size_t each = 0; each < m_cards.size(); each++ )
+	{
+		const BoardCard &card = m_cards[ each ];
+		if( each > 0 && card.team != m_cards[ each - 1 ].team )
+			y += 8.0f;
+		const IRegion2D box = onTouch( (Real)left, y, (Real)right, y + lineHeight - 2.0f );
+		const Int middle = ( box.lo.y + box.hi.y ) / 2;
+		UIStyle::menuRow( box, card.local ? UIStyle::ROW_LOCAL : UIStyle::ROW_PLAIN, FALSE );
+		TheDisplay->drawFillRect( box.lo.x + U( 4.0f ), box.lo.y + U( 4.0f ), max( 2, U( 4.0f ) ), max( 1, box.hi.y - box.lo.y - 2 * U( 4.0f ) ), card.color );
+		drawPortrait( card, onTouch( left + 12.0f, y + 3.0f, left + 12.0f + lineHeight - 8.0f, y + lineHeight - 5.0f ), TRUE );
+
+		const Int nameX = U( textLeft );
+		card.name->draw( nameX, middle - boardStringHeight( card.name ) / 2, card.local ? UIStyle::GOLD : UIStyle::INK, BOARD_SHADOW );
+		if( card.badge )
+		{
+			const Int badge = card.name->getFont()->height * 3 / 4;
+			const Int at = nameX + boardStringWidth( card.name ) + U( 6.0f );
+			TheDisplay->drawImage( card.badge, at, middle - badge / 2, at + badge, middle - badge / 2 + badge );
+		}
+		card.army->draw( U( textLeft + words * 0.36f ), middle - boardStringHeight( card.army ) / 2, UIStyle::MUTED, BOARD_SHADOW );
+		Int lineRight = box.hi.x - U( 8.0f );
+		if( card.disc )
+		{
+			boardDrawDisc( lineRight - U( 11.0f ), middle, U( 11.0f ), card.color, card.disc );
+			lineRight -= U( 30.0f );
+		}
+		const Int after = U( textLeft + words * 0.62f );
+		if( card.detail )
+			card.detail->draw( after, middle - boardStringHeight( card.detail ) / 2, UIStyle::MUTED, BOARD_SHADOW );
+		else if( card.percent >= 0 )
+		{
+			const Int figureRoom = boardStringWidth( m_lineFigure ) + U( 2.0f );
+			drawChannel( after, lineRight - figureRoom - U( 12.0f ), middle, max( 2, U( 6.0f ) ), card.percent, card.color );
+			card.figure->draw( lineRight - boardStringWidth( card.figure ), middle - boardStringHeight( card.figure ) / 2,
+				card.percent >= 100 ? UIStyle::MUTED : UIStyle::INK, BOARD_SHADOW );
+		}
+		y += (Real)lineHeight;
+	}
+}
+
+/** A phone's mission: the mission's picture, glass under the bar and the key row, the count's pips at the
+	* bar's right, the briefing on glass over the left three fifths, as many of its lines as fit. */
+void LoadScreenBoard::drawTouchMission( void )
+{
+	UIStyle::glass( onTouch( 0.0f, 0.0f, (Real)m_board.width, m_board.ruleY + 4.0f ), 168 );
+	UIStyle::glass( onTouch( 0.0f, m_board.keysTop - 4.0f, (Real)m_board.width, (Real)m_board.height ), 168 );
+	GameFont *capsFont = font( BOARD_CAPS, TRUE );
+	if( m_missionCount > 0 )
+	{
+		const Real pip = (Real)LOAD_PIP_WIDTH, gap = (Real)LOAD_PIP_GAP;
+		const Real pipsLeft = m_board.right - m_missionCount * pip - ( m_missionCount - 1 ) * gap;
+		for( Int each = 0; each < m_missionCount; each++ )
+		{
+			const IRegion2D box = onTouch( pipsLeft + each * ( pip + gap ), m_board.top + 11.0f, pipsLeft + each * ( pip + gap ) + pip, m_board.top + 23.0f );
+			const Int width = box.hi.x - box.lo.x;
+			const Int height = box.hi.y - box.lo.y;
+			if( each < m_missionNumber - 1 )
+				TheDisplay->drawFillRect( box.lo.x, box.lo.y, width, height, UIStyle::FRAME );
+			else if( each == m_missionNumber - 1 )
+				UIStyle::litLine( box.lo.x, box.lo.y, width, height, UIStyle::EDGE_LIT );
+			else
+				TheDisplay->drawOpenRect( box.lo.x, box.lo.y, width, height, 1.0f, UIStyle::withAlpha( UIStyle::FRAME, 200 ) );
+		}
+		if( !m_missionOf.isEmpty() )
+		{
+			const Int width = UIStyle::trackedWidth( m_missionOf, capsFont, UIStyle::MENU_LABEL_TRACKING );
+			UIStyle::drawTracked( m_missionOf, capsFont, U( (Real)m_board.right ) - width, U( m_board.top + 44.0f ) - capsFont->height / 2, UIStyle::MUTED,
+				UIStyle::MENU_LABEL_TRACKING );
+		}
+	}
+
+	if( m_briefing.empty() )
+		return;
+	const Real left = (Real)m_board.left, right = m_board.left + ( m_board.right - m_board.left ) * 0.6f;
+	const IRegion2D box = onTouch( left, (Real)m_board.contentTop, right, (Real)m_board.contentBottom );
+	UIStyle::glass( box, 168 );
+	TheDisplay->drawOpenRect( box.lo.x, box.lo.y, box.hi.x - box.lo.x, box.hi.y - box.lo.y, 1.0f, UIStyle::FRAME );
+	const Int textLeft = U( left + 24.0f );
+	UIStyle::drawTracked( m_briefingHead, capsFont, textLeft, U( m_board.contentTop + 22.0f ) - capsFont->height / 2, UIStyle::ACTIVE,
+		UIStyle::MENU_LABEL_TRACKING );
+	UIStyle::litLine( textLeft, U( m_board.contentTop + 34.0f ), U( right - 24.0f ) - textLeft, 1, UIStyle::FRAME );
+	Int y = U( m_board.contentTop + 42.0f );
+	for( size_t each = 0; each < m_briefing.size(); each++ )
+	{
+		DisplayString *words = m_briefing[ each ];
+		const Int height = boardStringHeight( words );
+		if( y + height > box.hi.y - U( 8.0f ) )
+			break;
+		words->draw( textLeft, y, UIStyle::INK, BOARD_SHADOW );
+		y += height + U( 8.0f );
+	}
+}
+
+/** A phone's map transfer: PLAYERS and STATUS over one column, a line a human with his colour, his state
+	* and his channel. */
+void LoadScreenBoard::drawTouchTransfer( void )
+{
+	GameFont *capsFont = font( BOARD_CAPS, TRUE );
+	const Real left = (Real)m_board.left, right = (Real)m_board.right, width = right - left;
+	const Real statusLeft = left + width * 0.36f, channelLeft = left + width * 0.64f;
+	const Real headTop = (Real)m_board.contentTop;
+	UIStyle::drawTracked( m_playersHead, capsFont, U( left ), U( headTop + 11.0f ) - capsFont->height / 2, UIStyle::ACTIVE, UIStyle::MENU_LABEL_TRACKING );
+	UIStyle::drawTracked( m_statusHead, capsFont, U( statusLeft ), U( headTop + 11.0f ) - capsFont->height / 2, UIStyle::ACTIVE, UIStyle::MENU_LABEL_TRACKING );
+	UIStyle::litLine( U( left ), U( headTop + 26.0f ), U( right ) - U( left ), 1, UIStyle::FRAME );
+
+	const Real rowsTop = headTop + 34.0f;
+	const Real room = m_board.keysTop - 32.0f - rowsTop;		// the file's line over the bar
+	const Int count = max( (Int)m_transfers.size(), 1 );
+	const Real pitch = (Real)max( 30, min( 56, REAL_TO_INT( room ) / count ) );		// eight humans fit at 30
+	const Int figureRoom = m_cardFigure ? boardStringWidth( m_cardFigure ) + U( 4.0f ) : 0;
+	for( size_t each = 0; each < m_transfers.size(); each++ )
+	{
+		const BoardTransfer &row = m_transfers[ each ];
+		const Real top = rowsTop + (Real)each * pitch;
+		const IRegion2D box = onTouch( left, top, right, top + pitch - 2.0f );
+		const Int middle = ( box.lo.y + box.hi.y ) / 2;
+		UIStyle::menuRow( box, row.local ? UIStyle::ROW_LOCAL : UIStyle::ROW_PLAIN, ( each % 2 ) == 1 );
+		TheDisplay->drawFillRect( box.lo.x + U( 6.0f ), box.lo.y + U( 8.0f ), max( 2, U( 4.0f ) ), max( 1, box.hi.y - box.lo.y - 2 * U( 8.0f ) ), row.color );
+		row.name->draw( box.lo.x + U( 22.0f ), middle - boardStringHeight( row.name ) / 2, row.local ? UIStyle::GOLD : UIStyle::INK, BOARD_SHADOW );
+		const Bool done = row.percent >= 100 || ( row.percent < 0 && row.slot != 0 );
+		row.state->draw( U( statusLeft ), middle - boardStringHeight( row.state ) / 2, done ? UIStyle::MUTED : UIStyle::INK, BOARD_SHADOW );
+		const Int rowRight = box.hi.x - U( 8.0f );
+		if( row.percent >= 0 )
+		{
+			drawChannel( U( channelLeft ), rowRight - figureRoom - U( 12.0f ), middle, max( 2, U( 10.0f ) ), row.percent, row.color );
+			row.figure->draw( rowRight - boardStringWidth( row.figure ), middle - boardStringHeight( row.figure ) / 2, UIStyle::INK, BOARD_SHADOW );
+		}
+		else if( done )
+			drawChannel( U( channelLeft ), rowRight - figureRoom - U( 12.0f ), middle, max( 2, U( 10.0f ) ), 100, row.color );
 	}
 }
 

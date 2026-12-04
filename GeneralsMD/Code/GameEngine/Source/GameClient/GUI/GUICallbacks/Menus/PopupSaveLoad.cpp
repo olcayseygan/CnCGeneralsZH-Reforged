@@ -420,17 +420,16 @@ static void saveScreenDraw( GameWindow *, WinInstanceData * )
 {
 	using namespace UIStyle;
 	saveText.begin();
-	const IRegion2D panel = boardRect( MENU_PANEL_LEFT, MENU_PANEL_TOP, MENU_PANEL_RIGHT, MENU_PANEL_BOTTOM );
-	glass( panel, 168 );
-	frameA( panel );
 	UnicodeString count;
 	count.format( TheGameText->fetch( "GUI:SPSaveCount" ), saveCount() );
-	menuHeader( saveText.get( capitals( TheGameText->fetch( "GUI:LoadGame" ) ) ), saveText.get( count ) );
+	SPP::screenFrame( saveText.get( capitals( TheGameText->fetch( "GUI:LoadGame" ) ) ), saveText.get( count ) );
 	saveHeads( SPL::SAVE_HEADS.lo.y );
 	const Int x = SPP::point( 76.0f, 0.0f ).x, widest = SPP::point( (Real)SPL::SAVE_ROW_RIGHT, 0.0f ).x - x;
 	SPP::capitalsKey( "GUI:SPLegendMissionStart", x, SPP::point( 0.0f, (Real)( SPL::SAVE_LEGEND_TOP + 9 ) ).y, MUTED, MenuBox::LEFT, widest );
 	SPP::capitalsKey( "GUI:SPLegendOlder", x, SPP::point( 0.0f, (Real)( SPL::SAVE_LEGEND_TOP + 35 ) ).y, MUTED, MenuBox::LEFT, widest );
 	drawSaveDetails( saveRow( SPP::selectedRow( listboxGames ) ) );
+	if( SPP::fitting() )
+		return;		// touch: the screen's frame draws the rule over its key row
 	const IRegion2D foot = SPP::on( SPL::rect( SPL::LEFT, SPL::FOOT_RULE, SPL::RIGHT, SPL::FOOT_RULE + 1 ) );
 	MenuBox::rule( foot.lo.x, foot.hi.x, foot.lo.y, 110 );
 }
@@ -444,8 +443,15 @@ static void saveBoxDraw( GameWindow *window, WinInstanceData * )
 	const Bool overMatch = TheShell == NULL || !TheShell->isShellActive();
 	// the in-game menu it opens from stays up under it: the glass alone let its words read through
 	MenuBox::fill( box, GameMakeColor( 0, 0, 0, 190 ) );
-	boxShell( box, saveText.get( capitals( TheGameText->fetch( currentLayoutType == SLLT_LOAD_ONLY ? "GUI:LoadGame" : "GUI:SPSaveLoad" ) ) ),
-		overMatch );
+	DisplayString *title = saveText.get( capitals( TheGameText->fetch( currentLayoutType == SLLT_LOAD_ONLY ? "GUI:LoadGame" : "GUI:SPSaveLoad" ) ) );
+	if( TouchUI_enabled() )
+	{
+		// touch: the heads and the rows fitted into the box (dressSaveLoad set the fit), no Esc hint
+		TouchBox::shell( box, title, overMatch );
+		saveHeads( SPL::SAVE_BOX_HEADS );
+		return;
+	}
+	boxShell( box, title, overMatch );
 	saveHeads( SPL::SAVE_BOX_HEADS );
 	boxFootRule( box );
 	SPP::wordsKey( saveText, "GUI:HintEscCancel", MENU_TEXT_HINT, FALSE, box.lo.x + SPP::px( (Real)BOX_PAD ), box.hi.y - SPP::px( 44.0f ),
@@ -458,6 +464,12 @@ static void saveDescDraw( GameWindow *window, WinInstanceData * )
 	using namespace UIStyle;
 	const IRegion2D box = MenuBox::windowRect( window );
 	MenuBox::fill( box, GameMakeColor( 0, 0, 0, 190 ) );
+	if( TouchUI_enabled() )
+	{
+		// touch: the title and the text box alone; the field's own words say what goes in it
+		TouchBox::shell( box, saveText.get( capitals( TheGameText->fetch( "GUI:SaveGame" ) ) ), FALSE );
+		return;
+	}
 	boxShell( box, saveText.get( capitals( TheGameText->fetch( "GUI:SaveGame" ) ) ), FALSE );
 	SPP::words( saveText, TheGameText->fetch( "GUI:EnterSaveDesc" ), MENU_TEXT_BODY, FALSE, box.lo.x + SPP::px( (Real)BOX_PAD ),
 		box.lo.y + SPP::px( (Real)( BOX_HEAD + 24 + BOX_LINE / 2 ) ), INK, box.hi.x - box.lo.x - 2 * SPP::px( (Real)BOX_PAD ) );
@@ -468,11 +480,80 @@ static void saveNothingDraw( GameWindow *, WinInstanceData * )
 {
 }
 
+/** Touch mode (docs/plans/ANDROID-TOUCH-MENUS.md): Load Game is a screen with BACK in its top bar,
+	* LOAD GAME at the bottom right and DELETE at the left, its body fitted between them.  Save / Load is
+	* a box the safe area's height, its heads and rows fitted into it, SAVE GAME, LOAD GAME, DELETE and
+	* BACK 64 dp tall in its foot.  A tap picks a save, the lit key acts.  The description box stands at
+	* the top of the safe area, its text box clear of the soft keyboard. */
+static void touchLayout( void )
+{
+	GameWindow *back = TheWindowManager->winGetWindowFromId( NULL, buttonBackKey );
+	GameWindow *load = TheWindowManager->winGetWindowFromId( NULL, buttonLoadKey );
+	GameWindow *del = TheWindowManager->winGetWindowFromId( NULL, buttonDeleteKey );
+	GameWindow *save = TheWindowManager->winGetWindowFromId( NULL, buttonSaveKey );
+	if( save && currentLayoutType == SLLT_LOAD_ONLY )
+		save->winHide( TRUE );
+	if( !isPopup )
+	{
+		SPP::place( listboxGames, SPL::SAVE_LIST );
+		GameWindow *others[ 2 ] = { del, save };
+		SPP::touchKeys( back, load, others, 2 );
+		return;
+	}
+	const Int gap = TouchUI_gap();
+	const IRegion2D box = TouchBox::rect( 960.0f, TheDisplay->getHeight() );
+	TouchBox::place( parent, box );
+	SPP::touchArea( MenuBox::region( SPL::SAVE_BOX_LIST.lo.x, SPL::SAVE_BOX_HEADS - 4, SPL::SAVE_BOX_LIST.hi.x, SPL::SAVE_BOX_LIST.hi.y ),
+		MenuBox::region( box.lo.x + TouchBox::pad(), box.lo.y + TouchBox::head() + gap, box.hi.x - TouchBox::pad(),
+			box.hi.y - TouchBox::foot() - gap ) );
+	SPP::place( listboxGames, SPL::SAVE_BOX_LIST );
+	// the keys right to left: SAVE GAME (when saving), LOAD GAME, DELETE, then BACK, which the desktop
+	// box leaves to Escape
+	if( back )
+		back->winHide( FALSE );
+	GameWindow *keys[ 4 ] = { save, load, del, back };
+	Int count = 0;
+	for( Int each = 0; each < 4; each++ )
+		count += keys[ each ] && !keys[ each ]->winIsHidden() ? 1 : 0;
+	Int slot = 0;
+	for( Int each = 0; each < 4; each++ )
+	{
+		if( keys[ each ] == NULL || keys[ each ]->winIsHidden() )
+			continue;
+		const IRegion2D key = TouchBox::keyRect( box, slot++, count );
+		// BACK sits in MenuButtonFrame, hidden and 1x1 in the .wnd: the frame takes BACK's slot alone,
+		// so it neither hides BACK nor swallows the taps meant for the keys beside it
+		if( keys[ each ] == back && buttonFrame && back->winGetParent() == buttonFrame )
+		{
+			TouchBox::place( buttonFrame, key );
+			buttonFrame->winHide( FALSE );
+		}
+		TouchBox::place( keys[ each ], key );
+	}
+	if( saveDesc )
+	{
+		const IRegion2D s = TouchBox::safe();
+		const Int field = TouchBox::dp( 56.0f );
+		const Int h = TouchBox::heightFor( 4 * gap + field );
+		const Int w = min( TouchBox::dp( 640.0f ), s.hi.x - s.lo.x );
+		const Int x0 = s.lo.x + ( s.hi.x - s.lo.x - w ) / 2;
+		const IRegion2D desc = MenuBox::region( x0, s.lo.y, x0 + w, s.lo.y + h );
+		TouchBox::place( saveDesc, desc );
+		const Int top = desc.lo.y + TouchBox::head() + 2 * gap;
+		TouchBox::place( editDesc, MenuBox::region( desc.lo.x + TouchBox::pad(), top, desc.hi.x - TouchBox::pad(), top + field ) );
+		TouchBox::place( TheWindowManager->winGetWindowFromId( NULL, buttonSaveDescConfirm ), TouchBox::keyRect( desc, 0, 2 ) );
+		TouchBox::place( TheWindowManager->winGetWindowFromId( NULL, buttonSaveDescCancel ), TouchBox::keyRect( desc, 1, 2 ) );
+	}
+}
+
 /// the windows the language draws, the keys outline only
 static void dressSaveLoad( WindowLayout *layout )
 {
 	if( parent == NULL || listboxGames == NULL )
 		return;
+	SPP::touchBody( !isPopup );
+	if( TouchUI_enabled() )
+		touchLayout();
 	parent->winSetDrawFunc( isPopup ? saveBoxDraw : saveScreenDraw );
 	if( !isPopup && parent->winGetParent() )
 		parent->winGetParent()->winSetDrawFunc( saveNothingDraw );
@@ -483,6 +564,8 @@ static void dressSaveLoad( WindowLayout *layout )
 	SPP::takeOver( listboxGames, saveListDraw );
 	GadgetListBoxSetFont( listboxGames, UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL ) );
 	SPP::setEntry( editDesc );
+	if( editDesc && TouchUI_enabled() )
+		GadgetTextEntrySetFont( editDesc, TouchBox::body() );
 	SPP::key( TheWindowManager->winGetWindowFromId( NULL, buttonBackKey ), "GUI:Back", FALSE );
 	SPP::key( TheWindowManager->winGetWindowFromId( NULL, buttonDeleteKey ), "GUI:SPDelete", FALSE );
 	SPP::key( TheWindowManager->winGetWindowFromId( NULL, buttonSaveDescCancel ), "GUI:Cancel", FALSE );

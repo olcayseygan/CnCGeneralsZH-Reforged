@@ -452,6 +452,202 @@ namespace EndScreen
 	{
 		return CONTENT_TOP + TEAM_HEAD + max( seatsPerTeam, 1 ) * directStrikeRowHeight( seatsPerTeam ) + DS_TIMELINE_GAP;
 	}
+
+	//-------------------------------------------------------------------------------------------------
+	// The phone's form (the wrapper's docs/plans/ANDROID-TOUCH-MENUS.md), under TheGlobalData's touch flag.
+	// The same screens on a board of touch units: one unit is TOUCH_UNIT_DP dp, so a number written for
+	// the 1080 board reads near its desktop size there (body 18 is 16 dp, a label 14 the 13 dp floor), and
+	// the board is 512 units high on every phone.  It runs the screen's whole width inside the safe
+	// area; its rows are cut for it, not scaled down from 1920.  The title bar holds the title, its facts
+	// under it and the tabs at its right; the key row stands at the foot, the primary key at the right
+	// where the thumb rests and the others from the left.
+	//-------------------------------------------------------------------------------------------------
+	const Real TOUCH_UNIT_DP = 0.9f;
+	const Real TOUCH_DP_PER_SCREEN = 460.8f;	///< TouchUI's dp: the screen's height over this
+	const Int TOUCH_EDGE = 10;						///< inside the top and foot insets
+	const Int TOUCH_BAR = 56;							///< the title bar
+	const Int TOUCH_TARGET = 54;					///< 48 dp, the smallest thing a finger presses
+	const Int TOUCH_GAP = 9;							///< 8 dp between two targets
+	const Int TOUCH_KEY_HEIGHT = 72;			///< 64 dp, the key row
+	const Int TOUCH_KEY_PRIMARY = 224;		///< 200 dp and more, the primary key
+	const Int TOUCH_KEY_SECONDARY = 170;
+	const Int TOUCH_TAB_WIDTH = 150;
+	const Int TOUCH_TAB_LEAST = 96;
+	const Int TOUCH_TITLE_LEAST = 200;		///< the title's room left of the tabs
+	const Int TOUCH_TEXT_TITLE = 27;			///< 24 dp
+	const Int TOUCH_ROW = 44;							///< a Summary line: words alone, nothing to press
+	const Int TOUCH_BAND = 36;						///< a team's band over its lines
+	const Int TOUCH_HEADS = 42;						///< the column heads over the lines
+	const Int TOUCH_NAME_LEAST = 210;			///< a line's place, stripe, name and side before the figures
+
+	struct TouchBoard
+	{
+		Real unit;					///< screen pixels in one unit
+		Int width;					///< units across the screen
+		Int height;					///< units down it, 512
+		Int left;						///< the safe area's left and right
+		Int right;
+		Int top;						///< the title bar's top
+		Int barBottom;
+		Int ruleY;					///< the lit rule under the bar, 2 units
+		Int contentTop;
+		Int contentBottom;
+		Int keysTop;
+		Int keysBottom;
+	};
+
+	/** The board on a screen that many pixels wide and high, the safe area's insets in pixels (the sides
+		* already at least TouchUI's 36 dp). */
+	inline TouchBoard touchBoard( Int screenWidth, Int screenHeight, Int insetLeft, Int insetRight, Int insetTop, Int insetBottom )
+	{
+		TouchBoard b;
+		const Real dp = (Real)max( screenHeight, 1 ) / TOUCH_DP_PER_SCREEN;
+		b.unit = dp * TOUCH_UNIT_DP;
+		b.width = (Int)( (Real)screenWidth / b.unit );
+		b.height = (Int)( (Real)screenHeight / b.unit + 0.5f );
+		b.left = (Int)( (Real)max( insetLeft, 0 ) / b.unit + 0.999f );
+		b.right = b.width - (Int)( (Real)max( insetRight, 0 ) / b.unit + 0.999f );
+		b.top = (Int)( (Real)max( insetTop, 0 ) / b.unit + 0.999f ) + TOUCH_EDGE;
+		b.keysBottom = b.height - (Int)( (Real)max( insetBottom, 0 ) / b.unit + 0.999f ) - TOUCH_EDGE;
+		b.keysTop = b.keysBottom - TOUCH_KEY_HEIGHT;
+		b.barBottom = b.top + TOUCH_BAR;
+		b.ruleY = b.barBottom + 4;
+		b.contentTop = b.ruleY + 12;
+		b.contentBottom = b.keysTop - TOUCH_GAP;
+		return b;
+	}
+
+	/** A key of count on the key row: index 0 the primary, at the safe area's right; the rest from its left
+		* in order, sharing the room left of the primary, never under the target. */
+	inline void touchKeyRect( const TouchBoard &b, Int index, Int count, Int &x0, Int &x1 )
+	{
+		const Int primaryLeft = b.right - TOUCH_KEY_PRIMARY;
+		if( index == 0 )
+		{
+			x0 = primaryLeft;
+			x1 = b.right;
+			return;
+		}
+		const Int others = max( count - 1, 1 );
+		const Int room = primaryLeft - TOUCH_GAP - b.left - ( others - 1 ) * TOUCH_GAP;
+		const Int width = max( TOUCH_TARGET, min( TOUCH_KEY_SECONDARY, room / others ) );
+		x0 = b.left + ( index - 1 ) * ( width + TOUCH_GAP );
+		x1 = x0 + width;
+	}
+
+	/// a tab of count at the title bar's right, right-aligned to the safe area, as wide as the title's room allows
+	inline void touchTabRect( const TouchBoard &b, Int index, Int count, Int &x0, Int &x1 )
+	{
+		const Int room = b.right - b.left - TOUCH_TITLE_LEAST - ( count - 1 ) * TOUCH_GAP;
+		const Int width = max( TOUCH_TAB_LEAST, min( TOUCH_TAB_WIDTH, room / max( count, 1 ) ) );
+		x0 = b.right - ( count - index ) * width - ( count - 1 - index ) * TOUCH_GAP;
+		x1 = x0 + width;
+	}
+
+	/// the tabs' top: the bar's middle less half a target
+	inline Int touchTabTop( const TouchBoard &b )
+	{
+		return b.top + ( TOUCH_BAR - TOUCH_TARGET ) / 2;
+	}
+
+	/** The Summary's columns on a phone between left and right, as summaryColumns lays them, leaving out the
+		* least read first (money spent, buildings built, units built, buildings lost, money earned, units
+		* lost, buildings destroyed) until the place, stripe and name keep nameLeast.  The score and the units
+		* destroyed always stand.  shown says which; returns where the leftmost shown column starts. */
+	inline Int touchSummaryColumns( Int left, Int right, Int nameLeast, Bool shown[ COLUMNS ], Int x0[ COLUMNS ], Int x1[ COLUMNS ] )
+	{
+		static const Int widths[ COLUMNS ] = { 80, 50, 46, 54, 36, 36, 48, 76, 76 };
+		static const Int group[ COLUMNS ] = { 0, 1, 1, 1, 2, 2, 2, 3, 3 };
+		static const Int dropOrder[] = { 8, 4, 1, 5, 7, 2, 6 };
+		const Int drops = (Int)( sizeof( dropOrder ) / sizeof( dropOrder[ 0 ] ) );
+		for( Int col = 0; col < COLUMNS; col++ )
+			shown[ col ] = TRUE;
+		for( Int dropped = 0; ; dropped++ )
+		{
+			Int x = right - 8, previous = -1;
+			for( Int col = COLUMNS - 1; col >= 0; col-- )
+			{
+				x0[ col ] = x1[ col ] = 0;
+				if( !shown[ col ] )
+					continue;
+				if( previous >= 0 )
+					x -= group[ col ] != group[ previous ] ? 22 : 10;
+				x1[ col ] = x;
+				x -= widths[ col ];
+				x0[ col ] = x;
+				previous = col;
+			}
+			if( x - left >= nameLeast || dropped >= drops )
+				return x;
+			shown[ dropOrder[ dropped ] ] = FALSE;
+		}
+	}
+
+	/** Which of entries lines of the given heights a list from top to bottom shows from first on: first
+		* moved back so the last page is full, and how many stand from there. */
+	inline Int touchListFirst( const std::vector< Int > &heights, Int first, Int room )
+	{
+		Int fromEnd = 0, last = (Int)heights.size();
+		while( last > 0 && fromEnd + heights[ last - 1 ] <= room )
+			fromEnd += heights[ --last ];
+		return max( 0, min( first, last ) );
+	}
+
+	inline Int touchListShown( const std::vector< Int > &heights, Int first, Int room )
+	{
+		Int used = 0, count = 0;
+		for( Int each = max( first, 0 ); each < (Int)heights.size() && used + heights[ each ] <= room; each++ )
+		{
+			used += heights[ each ];
+			count++;
+		}
+		return count;
+	}
+
+	/// Direct Strike's results on a phone: a team's head (its name line over its column words) and a seat's
+	/// line, one under the other
+	const Int TOUCH_DS_HEAD = 46;
+	const Int TOUCH_DS_ROW_MOST = 60;
+	const Int TOUCH_DS_ROW_LEAST = 36;		///< six seats and two heads in the 308 units under a 24 dp foot inset
+	const Int TOUCH_DS_NAME_LEAST = 260;	///< a seat line's portrait, name and top unit before the figures
+
+	/// a seat's line when both teams' heads and seats lines stand in room
+	inline Int touchDirectStrikeRow( Int seats, Int room )
+	{
+		const Int rows = max( seats, 1 );
+		return max( TOUCH_DS_ROW_LEAST, min( TOUCH_DS_ROW_MOST, ( room - 2 * TOUCH_DS_HEAD ) / rows ) );
+	}
+
+	/** A seat line's seven figures on a phone between left and right, right to left as directStrikeColumns
+		* lays them, leaving out money spent, units placed, money earned and the waves in that order until the
+		* line keeps nameLeast before them.  The kills, the damage and the middle always stand.  shown says
+		* which; returns where the leftmost shown figure starts. */
+	inline Int touchDirectStrikeColumns( Int left, Int right, Int nameLeast, Bool shown[ DS_COLUMNS ], Int x0[ DS_COLUMNS ], Int x1[ DS_COLUMNS ] )
+	{
+		static const Int widths[ DS_COLUMNS ] = { 56, 60, 84, 84, 60, 104, 70 };
+		static const Int dropOrder[] = { 3, 1, 2, 0 };
+		const Int drops = (Int)( sizeof( dropOrder ) / sizeof( dropOrder[ 0 ] ) );
+		for( Int col = 0; col < DS_COLUMNS; col++ )
+			shown[ col ] = TRUE;
+		for( Int dropped = 0; ; dropped++ )
+		{
+			Int x = right - 8, edge = x;
+			for( Int col = DS_COLUMNS - 1; col >= 0; col-- )
+			{
+				x0[ col ] = x1[ col ] = 0;
+				if( !shown[ col ] )
+					continue;
+				x1[ col ] = x;
+				x -= widths[ col ];
+				x0[ col ] = x;
+				edge = x;
+				x -= 14;
+			}
+			if( edge - left >= nameLeast || dropped >= drops )
+				return edge;
+			shown[ dropOrder[ dropped ] ] = FALSE;
+		}
+	}
 }
 
 #endif // _ENDSCREENLAYOUT_H_

@@ -33,6 +33,7 @@
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GameText.h"
 #include "GameClient/MenuBoxParts.h"
+#include "GameClient/TouchBox.h"
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/StagingRoomGameInfo.h"
 
@@ -228,6 +229,49 @@ static void connectionsBoxDraw( GameWindow *window, WinInstanceData * )
 	Int ready = 0;
 	for( Int i = 0; i < rows; ++i )
 		ready += states[ i ] == NATCONNECTIONSTATE_DONE ? 1 : 0;
+
+	if( TouchUI_enabled() )
+	{
+		// touch: the same rows in dp, 40 dp apart, in a 640 dp box; QUIT 64 dp tall
+		static IRegion2D placedTouch = MenuBox::region( 0, 0, 0, 0 );
+		const Int row = TouchBox::dp( 40.0f ), air = TouchBox::dp( 16.0f );
+		const IRegion2D r = TouchBox::rect( 640.0f, TouchBox::heightFor( 2 * air + rows * row ) );
+		if( window != placedFor || r.lo.x != placedTouch.lo.x || r.lo.y != placedTouch.lo.y || r.hi.x != placedTouch.hi.x
+			|| r.hi.y != placedTouch.hi.y )
+		{
+			placedFor = window;
+			placedTouch = r;
+			placedHeight = -1;
+			TouchBox::place( window, r );
+			TouchBox::place( buttonQuitWindow, TouchBox::keyRect( r, 0, 1 ) );
+		}
+		DisplayString *title = pool.get( UIStyle::capitals( TheGameText->fetch( "GUI:Connecting" ) ) );
+		TouchBox::shell( r, title, FALSE );
+		UnicodeString count;
+		count.format( TheGameText->fetch( "GUI:ReadyCount" ), ready, rows );
+		GameFont *body = TouchBox::body();
+		MenuBox::words( pool.get( count ), body, r.lo.x + TouchBox::pad() + title->getWidth() + TouchBox::dp( 12.0f ),
+			r.lo.y + TouchBox::head() / 2, UIStyle::MUTED );
+		const Int x0 = r.lo.x + TouchBox::pad(), x1 = r.hi.x - TouchBox::pad();
+		const Int nameWidth = TouchBox::dp( 200.0f ), stateX = x0 + nameWidth + TouchBox::dp( 48.0f );
+		Int y = r.lo.y + TouchBox::head() + air;
+		for( Int i = 0; i < rows; ++i )
+		{
+			if( i % 2 )
+				MenuBox::fill( MenuBox::region( x0, y, x1, y + row ), GameMakeColor( 255, 255, 255, 7 ) );
+			const Int cy = y + row / 2, half = TouchBox::dp( 8.0f );
+			MenuBox::stripe( x0 + TouchBox::dp( 2.0f ), cy - half, cy + half, TouchBox::dp( 3.0f ), colours[ i ] );
+			const Bool you = localSlot != NULL && i == 0;
+			const Int nx = x0 + TouchBox::dp( 12.0f );
+			MenuBox::words( pool.get( UIStyle::fitName( names[ i ], body, nameWidth - TouchBox::dp( 12.0f ) ) ), body, nx, cy,
+				you ? UIStyle::GOLD : UIStyle::INK );
+			MenuBox::lamp( stateX - TouchBox::dp( 20.0f ), cy, TouchBox::dp( 4.0f ), connectionLamp( states[ i ] ) );
+			MenuBox::words( pool.get( UIStyle::fitKey( connectionStateKey( states[ i ] ), body, x1 - stateX ) ), body, stateX, cy,
+				states[ i ] == NATCONNECTIONSTATE_WAITINGTOBEGIN ? UIStyle::MUTED : UIStyle::INK );
+			y += row;
+		}
+		return;
+	}
 
 	const Int height = UIStyle::BOX_HEAD + 16 + rows * CONNECTION_ROW + 16 + UIStyle::BOX_FOOT;
 	const IRegion2D at1080 = UIStyle::boxRect1080( UIStyle::BOX_QUESTION, height, FALSE );

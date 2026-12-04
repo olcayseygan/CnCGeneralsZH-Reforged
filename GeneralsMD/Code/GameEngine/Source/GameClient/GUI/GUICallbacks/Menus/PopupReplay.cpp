@@ -105,7 +105,11 @@ static void popupReplayBoxDraw( GameWindow *window, WinInstanceData * )
 	using namespace UIStyle;
 	popupReplayText.begin();
 	const IRegion2D box = MenuBox::windowRect( window );
-	boxShell( box, popupReplayText.get( capitals( TheGameText->fetch( "GUI:SaveReplay" ) ) ), FALSE );
+	const Bool touch = TouchUI_enabled();
+	if( touch )
+		TouchBox::shell( box, popupReplayText.get( capitals( TheGameText->fetch( "GUI:SaveReplay" ) ) ), FALSE );
+	else
+		boxShell( box, popupReplayText.get( capitals( TheGameText->fetch( "GUI:SaveReplay" ) ) ), FALSE );
 	const IRegion2D entry = SPP::on( SPL::REPLAY_BOX_ENTRY );
 	SPP::capitalsKey( "GUI:SPName", SPP::on( SPL::REPLAY_BOX_LIST ).lo.x, ( entry.lo.y + entry.hi.y ) / 2, MUTED, MenuBox::LEFT,
 		entry.lo.x - SPP::on( SPL::REPLAY_BOX_LIST ).lo.x - SPP::px( 12.0f ) );
@@ -119,6 +123,8 @@ static void popupReplayBoxDraw( GameWindow *window, WinInstanceData * )
 	}
 	SPP::heads( columns, labels, SPL::RBOX_COLUMNS, SPL::RBOX_RECORDED, SPL::REPLAY_BOX_HEADS, SPL::REPLAY_BOX_LIST.lo.x,
 		SPL::REPLAY_BOX_LIST.hi.x );
+	if( touch )
+		return;		// touch: no Esc and Enter hint on a phone
 	boxFootRule( box );
 	const Int keysMiddle = box.hi.y - SPP::px( 44.0f );
 	SPP::wordsKey( popupReplayText, "GUI:SPHintEscEnterSaves", MENU_TEXT_HINT, FALSE, box.lo.x + SPP::px( (Real)BOX_PAD ), keysMiddle,
@@ -141,6 +147,13 @@ static void popupReplaySavedDraw( GameWindow *window, WinInstanceData * )
 {
 	using namespace UIStyle;
 	const IRegion2D box = MenuBox::windowRect( window );
+	if( TouchUI_enabled() )
+	{
+		TouchBox::shell( box, popupReplayText.get( capitals( TheGameText->fetch( "GUI:SaveReplay" ) ) ), FALSE, FALSE );
+		MenuBox::words( popupReplayText.get( TheGameText->fetch( "GUI:ReplaySaved" ) ), TouchBox::body(), box.lo.x + TouchBox::pad(),
+			box.lo.y + TouchBox::head() + TouchBox::line() + TouchBox::line() / 2, INK );
+		return;
+	}
 	boxShell( box, popupReplayText.get( capitals( TheGameText->fetch( "GUI:SaveReplay" ) ) ), FALSE );
 	SPP::words( popupReplayText, TheGameText->fetch( "GUI:ReplaySaved" ), MENU_TEXT_BODY, FALSE, box.lo.x + SPP::px( (Real)BOX_PAD ),
 		box.lo.y + SPP::px( (Real)( BOX_HEAD + BOX_LINE + BOX_LINE / 2 ) ), INK, box.hi.x - box.lo.x - 2 * SPP::px( (Real)BOX_PAD ) );
@@ -217,6 +230,30 @@ void PopupReplayInit( WindowLayout *layout, void *userData )
 	SPP::takeOver( listboxGames, popupReplayListDraw );
 	GadgetListBoxSetFont( listboxGames, UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL ) );
 	SPP::setEntry( TheWindowManager->winGetWindowFromId( parent, textEntryReplayNameKey ) );
+	// touch (docs/plans/ANDROID-TOUCH-MENUS.md): the box the safe area's height, the name field at its
+	// top so the soft keyboard leaves it clear, the heads and the first rows fitted under it, the list
+	// down to the foot, CANCEL and SAVE 64 dp tall
+	SPP::touchBody( FALSE );
+	if( TouchUI_enabled() && box )
+	{
+		const Int gap = TouchUI_gap();
+		const IRegion2D r = TouchBox::rect( 960.0f, TheDisplay->getHeight() );
+		TouchBox::place( box, r );
+		const IRegion2D content = MenuBox::region( r.lo.x + TouchBox::pad(), r.lo.y + TouchBox::head() + gap,
+			r.hi.x - TouchBox::pad(), r.hi.y - TouchBox::foot() - gap );
+		SPP::touchArea( MenuBox::region( SPL::REPLAY_BOX_LIST.lo.x, SPL::REPLAY_BOX_ENTRY.lo.y, SPL::REPLAY_BOX_LIST.hi.x,
+			SPL::REPLAY_BOX_LIST.lo.y + 4 * SPL::REPLAY_ROW_HEIGHT ), content );
+		IRegion2D list = SPP::on( SPL::REPLAY_BOX_LIST );
+		list.hi.y = content.hi.y;
+		TouchBox::place( listboxGames, list );
+		GameWindow *entry = TheWindowManager->winGetWindowFromId( parent, textEntryReplayNameKey );
+		SPP::place( entry, SPL::REPLAY_BOX_ENTRY );
+		if( entry )
+			GadgetTextEntrySetFont( entry, TouchBox::body() );
+		TouchBox::place( TheWindowManager->winGetWindowFromId( parent, buttonSaveKey ), TouchBox::keyRect( r, 0, 2 ) );
+		TouchBox::place( TheWindowManager->winGetWindowFromId( parent, buttonBackKey ), TouchBox::keyRect( r, 1, 2 ) );
+		TouchBox::place( replaySavedParent, TouchBox::rect( 640.0f, TouchBox::head() + 3 * TouchBox::line() ) );
+	}
 	SPP::key( TheWindowManager->winGetWindowFromId( parent, buttonBackKey ), "GUI:Cancel", FALSE );
 	SPP::key( TheWindowManager->winGetWindowFromId( parent, buttonSaveKey ), "GUI:Save", TRUE );
 

@@ -56,6 +56,7 @@
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GameText.h"
 #include "GameClient/MenuBoxParts.h"
+#include "GameClient/TouchBox.h"
 #include "GameClient/MessageBox.h"
 
 #include "GameLogic/GameLogic.h"
@@ -93,6 +94,33 @@ static void downloadBoxDraw( GameWindow *window, WinInstanceData * )
 	pool.begin();
 	const IRegion2D r = MenuBox::windowRect( window );
 	DisplayString *title = pool.get( UIStyle::capitals( TheGameText->fetch( "GUI:Downloading" ) ) );
+	if( TouchUI_enabled() )
+	{
+		// touch: the same lines in dp, the box from DownloadMenuInit's touch branch
+		TouchBox::shell( r, title, FALSE );
+		const Int x0 = r.lo.x + TouchBox::pad(), x1 = r.hi.x - TouchBox::pad();
+		if( staticTextFile )
+			MenuBox::words( pool.get( GadgetStaticTextGetText( staticTextFile ) ), TouchBox::body(),
+				x0 + title->getWidth() + TouchBox::dp( 12.0f ), r.lo.y + TouchBox::head() / 2, UIStyle::MUTED );
+		Int y = r.lo.y + TouchBox::head() + TouchBox::dp( 16.0f );
+		const Int line = TouchBox::line();
+		if( staticTextStatus )
+			MenuBox::words( pool.get( GadgetStaticTextGetText( staticTextStatus ) ), TouchBox::body(), x0, y + line / 2, UIStyle::INK );
+		UnicodeString figure;
+		figure.format( u"%d%%", downloadPercent );
+		MenuBox::words( pool.get( figure ), TouchUI_font( 20.0f, TRUE ), x1, y + line / 2, UIStyle::INK, MenuBox::RIGHT );
+		y += line + TouchBox::dp( 8.0f );
+		const Int track = TouchBox::dp( 4.0f );
+		TheDisplay->drawFillRect( x0, y, x1 - x0, track, UIStyle::withAlpha( UIStyle::FRAME, 90 ) );
+		UIStyle::litLine( x0, y, ( x1 - x0 ) * max( 0, min( 100, downloadPercent ) ) / 100, track, UIStyle::INK );
+		const Int under = y + track + TouchBox::dp( 16.0f );
+		if( staticTextSize )
+			MenuBox::words( pool.get( GadgetStaticTextGetText( staticTextSize ) ), TouchBox::label( FALSE ), x0, under, UIStyle::MUTED );
+		if( staticTextTime )
+			MenuBox::words( pool.get( GadgetStaticTextGetText( staticTextTime ) ), TouchBox::label( FALSE ), x1, under, UIStyle::MUTED,
+				MenuBox::RIGHT );
+		return;
+	}
 	UIStyle::boxShell( r, title, FALSE );
 	GameFont *body = UIStyle::menuFont( UIStyle::MENU_TEXT_BODY );
 	GameFont *hintFont = UIStyle::menuFont( UIStyle::MENU_TEXT_HINT );
@@ -317,6 +345,13 @@ void DownloadMenuInit( WindowLayout *layout, void *userData )
 		MenuBox::place( parent, box );
 		GameWindow *cancel = TheWindowManager->winGetWindowFromId( parent, buttonCancelID );
 		MenuBox::place( cancel, UIStyle::boxKeyRect1080( box, 0 ) );
+		if( TouchUI_enabled() )
+		{
+			// touch: 640 dp, the status, the track and the size and time under it, CANCEL 64 dp tall
+			const IRegion2D touchBox = TouchBox::rect( 640.0f, TouchBox::heightFor( TouchBox::dp( 96.0f ) ) );
+			TouchBox::place( parent, touchBox );
+			TouchBox::place( cancel, TouchBox::keyRect( touchBox, 0, 1 ) );
+		}
 		UIStyle::setMenuKey( cancel, FALSE );
 		if( cancel )
 			GadgetButtonSetText( cancel, UIStyle::capitals( cancel->winGetInstanceData()->getText() ) );

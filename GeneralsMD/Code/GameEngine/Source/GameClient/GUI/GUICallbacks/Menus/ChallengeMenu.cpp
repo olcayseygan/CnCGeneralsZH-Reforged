@@ -453,7 +453,13 @@ static void drawLadder( const std::vector< Int > &ladder )
 static void drawDifficulty( void )
 {
 	using namespace UIStyle;
-	const IRegion2D keys = SPP::on( SPL::key( SPL::DIFFICULTY_LEFT, SPL::CHALLENGE_PLAY.lo.x - 30 ) );
+	IRegion2D keys = SPP::on( SPL::key( SPL::DIFFICULTY_LEFT, SPL::CHALLENGE_PLAY.lo.x - 30 ) );
+	if( SPP::fitting() && buttonPlay )
+	{
+		// touch: the key row's left, where BACK stood before it went up to the top bar
+		const IRegion2D play = MenuBox::windowRect( buttonPlay );
+		keys = MenuBox::region( TouchBox::safe().lo.x, play.lo.y, play.lo.x - 2 * TouchUI_gap(), play.hi.y );
+	}
 	const Int middle = ( keys.lo.y + keys.hi.y ) / 2;
 	const Int w = SPP::capitalsKey( "GUI:SPDifficulty", keys.lo.x, middle, MUTED );
 	const GameDifficulty difficulty = TheChallengeGenerals->getCurrentDifficulty();
@@ -469,10 +475,7 @@ static void challengeDraw( GameWindow *, WinInstanceData * )
 {
 	using namespace UIStyle;
 	challengeText.begin();
-	const IRegion2D panel = boardRect( MENU_PANEL_LEFT, MENU_PANEL_TOP, MENU_PANEL_RIGHT, MENU_PANEL_BOTTOM );
-	glass( panel, 168 );
-	frameA( panel );
-	menuHeader( challengeText.get( capitals( TheGameText->fetch( "GUI:SPChallengeTitle" ) ) ),
+	SPP::screenFrame( challengeText.get( capitals( TheGameText->fetch( "GUI:SPChallengeTitle" ) ) ),
 		challengeText.get( TheGameText->fetch( "GUI:SPChooseGeneral" ) ) );
 	static const char *heads[ SPL::SIDES ] = { "GUI:SPSideUSA", "GUI:SPSideChina", "GUI:SPSideGLA" };
 	for( Int side = 0; side < SPL::SIDES; side++ )
@@ -490,6 +493,8 @@ static void challengeDraw( GameWindow *, WinInstanceData * )
 	drawPlaces( who, lastButtonIndex >= 0, ladder );
 	drawLadder( ladder );
 	drawDifficulty();
+	if( SPP::fitting() )
+		return;		// touch: the screen's frame draws the rule over its key row
 	const IRegion2D foot = SPP::on( SPL::rect( SPL::LEFT, SPL::FOOT_RULE, SPL::RIGHT, SPL::FOOT_RULE + 1 ) );
 	MenuBox::rule( foot.lo.x, foot.hi.x, foot.lo.y, 110 );
 }
@@ -581,6 +586,18 @@ void ChallengeMenuInit( WindowLayout *layout, void *userData )
 		}
 	if( previewIndex < 0 )
 		previewIndex = 0;
+	// touch (docs/plans/ANDROID-TOUCH-MENUS.md): the body fitted between the top bar and the key row,
+	// the cards with it (78 dp wide at 2400x1080), BACK in the bar, START at the bottom right; a tap on
+	// a card picks the general, START plays him
+	SinglePlayerParts::touchBody( TRUE );
+	if( TouchUI_enabled() )
+	{
+		for( Int side = 0; side < SinglePlayerLayout::SIDES; side++ )
+			for( Int slot = 0; slot < SinglePlayerLayout::CARDS_PER_SIDE; slot++ )
+				SinglePlayerParts::place( buttonGeneralPosition[ SinglePlayerLayout::sidePersona( side, slot ) ],
+					SinglePlayerLayout::card( side, slot ) );
+		SinglePlayerParts::touchKeys( buttonBack, buttonPlay, NULL, 0 );
+	}
 	SinglePlayerParts::key( buttonBack, "GUI:Back", FALSE );
 	SinglePlayerParts::key( buttonPlay, "GUI:Start", TRUE );
 	buttonPlay->winHide( FALSE );

@@ -68,6 +68,7 @@
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameClient/UIStyle.h"
+#include "GameClient/TouchBox.h"
 
 
 //-----------------------------------------------------------------------------
@@ -110,6 +111,15 @@ static void drawJoinBox( GameWindow *window, WinInstanceData * )
 	window->winGetSize( &width, &height );
 	box.hi.x = box.lo.x + width;
 	box.hi.y = box.lo.y + height;
+	if( TouchUI_enabled() && textEntryGamePassword )
+	{
+		// touch: PopupJoinGameTouch.wnd (Tools/online_layout.py) places the field; its label stands over it,
+		// and a phone has no Esc to hint at
+		LobbyDrawBoxHead( box, TheGameText->fetch( "GUI:LobbyJoinGame" ), s_gameName, UnicodeString::TheEmptyString );
+		const IRegion2D pass = MenuBox::windowRect( textEntryGamePassword );
+		LobbyDrawBoxLabel( TheGameText->fetch( "GUI:JoinPasswordLine" ), pass.lo.x, pass.lo.y - TouchBox::dp( 14.0f ) );
+		return;
+	}
 	LobbyDrawBoxHead( box, TheGameText->fetch( "GUI:LobbyJoinGame" ), s_gameName, TheGameText->fetch( "GUI:HintEscCancel" ) );
 	LobbyDrawBoxLabel( TheGameText->fetch( "GUI:JoinPasswordLine" ), box.lo.x + UIStyle::px( 32.0f ), box.lo.y + UIStyle::px( 120.0f ) );
 }
@@ -149,6 +159,8 @@ void PopupJoinGameInit( WindowLayout *layout, void *userData )
 	if (parentPopup)
 		parentPopup->winSetDrawFunc( drawJoinBox );
 	LobbyMenuEntry( textEntryGamePassword, UIStyle::MENU_TEXT_BODY, UIStyle::INK );
+	if( textEntryGamePassword && TouchUI_enabled() )
+		GadgetTextEntrySetFont( textEntryGamePassword, TouchBox::body() );
 	LobbyMenuKey( TheWindowManager->winGetWindowFromId( parentPopup, buttonCancelID ), FALSE );
 	LobbyMenuKey( TheWindowManager->winGetWindowFromId( parentPopup, buttonJoinID ), TRUE );
 

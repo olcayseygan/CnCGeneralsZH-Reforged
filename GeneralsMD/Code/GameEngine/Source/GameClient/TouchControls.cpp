@@ -16,6 +16,7 @@
 #include "Common/NameKeyGenerator.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/PlayerTemplate.h"
 #include "Common/Radar.h"
 #include "Common/SpecialPower.h"
 #include "Common/ThingTemplate.h"
@@ -39,6 +40,7 @@
 #include "GameClient/SelectionPriority.h"
 #include "GameClient/SelectionXlat.h"
 #include "GameClient/TouchControls.h"
+#include "GameClient/UIStyle.h"
 #include "GameClient/View.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/GameLogic.h"
@@ -56,6 +58,7 @@
 #include <vector>
 
 #include <math.h>
+#include <string.h>
 
 namespace {
 
@@ -183,7 +186,8 @@ const Real SELECT_START_ART_DP = 59.5f;	///< and TouchSelectStart
 
 /* The art is the mapped images of ReforgedHudTouchPlates and ReforgedHudTouchKeys (the wrapper's
 	 experiments/android-touch-mockups/GAME-IMAGES.md), painted at the S25 Ultra's 3.125 pixels a dp
-	 and drawn at their size in this screen's dp.  A name with no image draws the primitive. */
+	 and drawn at their size in this screen's dp; each side has its own pair of sheets of the same
+	 pieces at the same anchors (imageNamed).  A name with no image draws the primitive. */
 const Real ART_PIXELS_PER_DP = 3.125f;
 
 enum Glyph
@@ -239,21 +243,35 @@ struct Item
 	UnicodeString name;
 };
 
-const Image *imageNamed( const AsciiString &name )
-{
-	return TheMappedImageCollection != NULL ? TheMappedImageCollection->findImageByName( name ) : NULL;
-}
-
-UnicodeString word( const char *key )
-{
-	return TheGameText->fetch( key );
-}
-
 AsciiString nameWith( const char *name, const char *suffix )
 {
 	AsciiString full( name );
 	full.concat( suffix );
 	return full;
+}
+
+/* The local player's side's sheets (ReforgedHudTouchPlates<Side>, ReforgedHudTouchKeys<Side>): every
+	 piece carries the side last, after its state and slice (TouchArcKeyIChina, TouchButtonPTLGla).  Read
+	 once a match by noticeNewMatch; empty for a watcher, who draws the shared sheets. */
+const char *theSideSuffix = "";		///< TouchControls_sideSuffix's literal
+
+/// a piece of the side's own sheet first, then the shared one, so a piece a side lacks still draws
+const Image *imageNamed( const AsciiString &name )
+{
+	if (TheMappedImageCollection == NULL)
+		return NULL;
+	if (theSideSuffix[ 0 ] != '\0')
+	{
+		const Image *own = TheMappedImageCollection->findImageByName( nameWith( name.str(), theSideSuffix ) );
+		if (own != NULL)
+			return own;
+	}
+	return TheMappedImageCollection->findImageByName( name );
+}
+
+UnicodeString word( const char *key )
+{
+	return TheGameText->fetch( key );
 }
 
 struct Grab { Int64 id; Control control; ICoord2D from, at; UnsignedInt since; Bool moved; };
@@ -271,8 +289,9 @@ Int theLitTeam = -1;							///< the hotkey squad TAKIM picked last: ÜRET's unit
 
 /* Orders wait for the next frame tick, so a finger SDL hands over between two passes acts where
 	 the mouse's own clicks act, inside the message stream.  A fan's item rides along; `rested` says
-	 the finger rested on it LONG_PRESS_MS before letting go. */
-struct Order { Control control; Real radius; Bool tap; Bool rested; Item item; };
+	 the finger rested on it LONG_PRESS_MS before letting go; `times`, how often its job is done (a unit
+	 held in ÜRET's fan). */
+struct Order { Control control; Real radius; Bool tap; Bool rested; Int times; Item item; };
 enum { MAX_ORDERS = 8 };
 Order theOrders[ MAX_ORDERS ];
 Int theOrderCount = 0;
@@ -295,7 +314,7 @@ enum
 	TEXT_CAMERA = TEXT_KEY + ARC_KEYS,		///< the arc keys' names, one each
 	TEXT_DOLLAR, TEXT_MONEY, TEXT_POWER, TEXT_POINTS, TEXT_CHIP, TEXT_SELL_GLYPH, TEXT_CLOSE,
 	TEXT_LEGEND_CAMERA, TEXT_LEGEND_YOU, TEXT_LEGEND_ALLY, TEXT_LEGEND_ENEMY, TEXT_UNITS,
-	TEXT_TEAM, TEXT_TEAM_LIT, TEXT_TAB,
+	TEXT_TEAM, TEXT_TEAM_LIT, TEXT_TAB, TEXT_NO_RADAR, TEXT_EMPTY_FAN,
 	TEXT_RADIAL_NAME,		///< level one's, then level two's
 	TEXT_RADIAL_BADGE = TEXT_RADIAL_NAME + 2 * RADIAL_MOST,
 	TEXT_TITLE = TEXT_RADIAL_BADGE + 2 * RADIAL_MOST,
@@ -542,7 +561,9 @@ Bool onKey( Control control, Int x, Int y )
 /// The control under a point, a little generous around each key so a thumb that lands on the rim counts
 Control controlAt( Int x, Int y )
 {
-	for (Int i = 0; i < ARC_KEYS; ++i)
+	// a watcher has no arc and no TAKIM: a finger there is the map's
+	const Bool watcher = watching();
+	for (Int i = 0; i < ARC_KEYS && !watcher; ++i)
 		if (onKey( (Control)i, x, y ))
 			return (Control)i;
 
@@ -559,13 +580,12 @@ Control controlAt( Int x, Int y )
 	{
 		if (onKey( CONTROL_STICK, x, y ))
 			return CONTROL_STICK;
-		if (onKey( CONTROL_TEAM, x, y ))
+		if (!watcher && onKey( CONTROL_TEAM, x, y ))
 			return CONTROL_TEAM;
 		if (inside( minimapBox(), x, y ))
 			return CONTROL_MINIMAP;
 		if (inside( topLeftPlate(), x, y ))
 			return CONTROL_PLATE;
-		const Bool watcher = watching();
 		if (!watcher && inside( moneyPlate(), x, y ))
 			return CONTROL_PLATE;
 		if (IsInGameChatAvailable() && inside( chatKey(), x, y ))
@@ -1951,7 +1971,7 @@ struct FanState
 	Int opened;								///< level one's place whose second level is open, -1 for none
 	Int litLevel, litPlace;		///< what the finger points at: level 0 or 1 and its place, -1 for nothing
 	UnsignedInt litSince;
-	Int repeats;							///< units queued since the finger came onto the lit one
+	Int repeats;							///< units the finger holds on the lit one, queued only when it lets go there
 };
 FanState theFan = { CONTROL_NONE, FALSE, { 0, 0 }, -1, -1, -1, 0, 0 };
 
@@ -1988,6 +2008,10 @@ void noticeNewMatch( void )
 		theSpentCount = 0;
 		closeFan();
 		theBigMapOpen = FALSE;
+		// the template's side, not the base side: Türkiye's base side is USA
+		const Player *local = ThePlayerList != NULL ? ThePlayerList->getLocalPlayer() : NULL;
+		const PlayerTemplate *side = local != NULL ? local->getPlayerTemplate() : NULL;
+		theSideSuffix = TouchControls_sideSuffix( side != NULL ? side->getSide().str() : NULL );
 	}
 	theMatchWasShown = shown;
 	theLastFrame = frame;
@@ -2032,6 +2056,13 @@ FanView viewFan( void )
 		view.all[ 1 ] = fanOf( theFan.key, &view.shown[ 0 ].items[ theFan.opened ] );
 		view.shown[ 1 ] = levelShown( view.all[ 1 ], theFan.page[ 1 ] );
 		view.ring[ 1 ] = ringTwo( theFan.key, view.ring[ 0 ], theFan.opened, view.shown[ 1 ].count );
+	}
+	// a unit under a held finger counts what the lift will add to its line
+	if (theFan.repeats > 0 && theFan.litLevel >= 0 && theFan.litPlace >= 0 && theFan.litPlace < view.shown[ theFan.litLevel ].count)
+	{
+		Item &held = view.shown[ theFan.litLevel ].items[ theFan.litPlace ];
+		if (held.job == JOB_QUEUE_UNIT)
+			held.badge = max( held.badge, 0 ) + theFan.repeats;
 	}
 	return view;
 }
@@ -2154,8 +2185,8 @@ Bool sellableSelected( void )
 
 Bool keyUsable( Control control )
 {
-	// a watcher owns nothing: of the arc only SEÇ, to look at a unit, is left
-	if (watching() && control < ARC_KEYS && control != CONTROL_SELECT)
+	// a watcher owns nothing: the arc and TAKIM are not there for them
+	if (watching() && (control < ARC_KEYS || control == CONTROL_TEAM))
 		return FALSE;
 	const Bool any = TheInGameUI->getSelectCount() > 0;
 	switch (control)
@@ -2323,7 +2354,7 @@ void removeMapFinger( Int64 id )
 //-------------------------------------------------------------------------------------------------
 // orders
 
-void queueOrder( Control control, Real radius, Bool tap, const Item *item = NULL, Bool rested = FALSE )
+void queueOrder( Control control, Real radius, Bool tap, const Item *item = NULL, Bool rested = FALSE, Int times = 1 )
 {
 	if (theOrderCount >= MAX_ORDERS)
 		return;
@@ -2332,14 +2363,15 @@ void queueOrder( Control control, Real radius, Bool tap, const Item *item = NULL
 	order.radius = radius;
 	order.tap = tap;
 	order.rested = rested;
+	order.times = times;
 	if (item != NULL)
 		order.item = *item;
 }
 
-/// a fan's item let go on: its job, done on the frame tick
-void queueItem( const Item &item, Bool rested = FALSE )
+/// a fan's item let go on: its job, done `times` over on the frame tick
+void queueItem( const Item &item, Bool rested = FALSE, Int times = 1 )
 {
-	queueOrder( theFan.key, 0.0f, FALSE, &item, rested );
+	queueOrder( theFan.key, 0.0f, FALSE, &item, rested, times );
 }
 
 Real selectRadius( UnsignedInt heldMs )
@@ -2650,7 +2682,8 @@ void giveOrder( const Order &order )
 		if (order.tap)
 			giveKeyDefault( order.control );
 		else
-			doItem( order.item, order.rested );
+			for (Int i = 0; i < order.times; ++i)
+				doItem( order.item, order.rested );
 		return;
 	}
 	switch (order.control)
@@ -2750,8 +2783,16 @@ void tapFanKey( Control key )
 		queueOrder( key, 0.0f, TRUE );
 }
 
+/// the units a finger on `item` since it lit holds now, cut to the purse less what is on its way
+Int unitsHeld( const Item &item, UnsignedInt now )
+{
+	const Int purse = (Int)ThePlayerList->getLocalPlayer()->getMoney()->countMoney() - moneyOnTheWay();
+	return TouchControls_unitsForHold( now - theFan.litSince, item.cost, purse );
+}
+
 /* The finger leaves a held fan key.  A tap is the key's default.  Off an open fan: the lit item's
-	 job; a category or More stays open for a second tap; a unit already repeated adds none. */
+	 job; a category or More stays open for a second tap; a unit goes as many times as the finger held
+	 it.  Let go inside the cancel ring, nothing is lit and nothing goes. */
 void liftFan( const Grab &grab, Int x, Int y )
 {
 	if (!heldPastTap( &grab ))
@@ -2782,8 +2823,8 @@ void liftFan( const Grab &grab, Int x, Int y )
 			theFan.sticky = TRUE;
 			return;
 		case JOB_QUEUE_UNIT:
-			if (theFan.repeats == 0 && lit->usable)
-				queueItem( *lit );
+			if (lit->usable)
+				queueItem( *lit, FALSE, unitsHeld( *lit, Clock_Milliseconds() ) );
 			break;
 		default:
 			if (lit->usable)
@@ -2831,7 +2872,9 @@ Bool tapOpenFan( Int x, Int y )
 }
 
 /* Once a frame tick: a held fan follows its finger, so resting opens a category or turns a page, and
-	 a unit held under it is queued every REPEAT_MS from the first; an open fan with nothing left closes. */
+	 a unit held under it counts one more every REPEAT_MS, shown on its badge and queued as the finger
+	 lets go on it (ANDROID-SMART-COMMANDS.md: let go inside 48 dp of the key is a cancel, so nothing
+	 goes out before then); an open fan with nothing left closes. */
 void followHeldFan( void )
 {
 	if (theFan.key == CONTROL_NONE)
@@ -2854,11 +2897,7 @@ void followHeldFan( void )
 	followFinger( grab->at, now );
 	const FanView view = viewFan();
 	const Item *lit = litItem( view );
-	if (lit == NULL || lit->job != JOB_QUEUE_UNIT || !lit->usable)
-		return;
-	const Int due = (Int)((now - theFan.litSince) / REPEAT_MS);
-	for (; theFan.repeats < due; ++theFan.repeats)
-		doItem( *lit, FALSE );
+	theFan.repeats = lit != NULL && lit->job == JOB_QUEUE_UNIT && lit->usable ? unitsHeld( *lit, now ) : 0;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3362,9 +3401,10 @@ void drawColumn( const Column &column, Player *player, Bool artPlate )
 		drawPointsKey( column.points, player );
 }
 
-/* The map, or without a radar (GLA before its Radar Van, USA and China before the Command Center's
-	 upgrade, a script hiding it) the desktop bar's empty radar glass: dark, its scan lines, a glow
-	 rising from its foot.  Never a black hole. */
+/* The map, or without a radar (GLA before its Radar Van, whose Upgrade_GLARadar is the side's only
+	 radar; USA and China before their Command Center's; a script hiding it) the desktop bar's empty
+	 radar glass: dark, its scan lines, a glow rising from its foot, and the word saying so, since the
+	 dark glass alone reads as a fault.  Never a black hole. */
 void drawMinimap( const IRegion2D &box, Player *player )
 {
 	fillBox( box, GameMakeColor( 6, 10, 12, 255 ) );
@@ -3389,6 +3429,8 @@ void drawMinimap( const IRegion2D &box, Player *player )
 			line.hi.y = y + 1;
 			fillBox( line, GameMakeColor( 0, 0, 0, 110 ) );
 		}
+		drawText( TEXT_NO_RADAR, word( "GUI:TouchNoRadar" ), LABEL_DP, (box.lo.x + box.hi.x) / 2, (box.lo.y + box.hi.y) / 2,
+			ALIGN_MIDDLE, ALIGN_MIDDLE, DIM );
 	}
 	outlineBox( box, lineWidth(), GameMakeColor( 140, 160, 180, 255 ) );
 }
@@ -3696,8 +3738,8 @@ void drawNameplate( Int slot, const UnicodeString &string, Int cx, Int cy, Bool 
 }
 
 /* How BAĞLAM looks for what the crosshair is on: its glyph, its word and whether it acts.  With
-	 nothing to do it is a dim key and no more (`glyph` GLYPH_COUNT, no word), and a watcher always
-	 gets that one: no glyph stands on the key without its word. */
+	 nothing to do, and over your own sound building whose fan it opens, it is BAĞLAM itself, the spec's
+	 name, dim when it does nothing; a watcher has no BAĞLAM (`glyph` GLYPH_COUNT, no word). */
 struct ContextLook { Glyph glyph; UnicodeString label; Bool usable; Target target; };
 
 ContextLook contextLook( void )
@@ -3709,6 +3751,8 @@ ContextLook contextLook( void )
 	look.target.aim = AIM_NONE;
 	if (watching())
 		return look;
+	look.glyph = GLYPH_CONTEXT;
+	look.label = word( "GUI:TouchContext" );
 	look.target = targetUnderCrosshair();
 	Fan fan;
 	fan.count = 0;
@@ -3726,7 +3770,7 @@ ContextLook contextLook( void )
 		// a tap repairs a damaged one; a sound one has no tap of its own, the key opens its fan
 		const Bool repair = damaged( look.target.obj );
 		look.glyph = repair ? GLYPH_REPAIR : GLYPH_CONTEXT;
-		look.label = word( repair ? "GUI:TouchRepair" : "GUI:TouchOwnBuilding" );
+		look.label = word( repair ? "GUI:TouchRepair" : "GUI:TouchContext" );
 	}
 	else if (look.target.aim == AIM_GARRISON && look.usable)
 	{
@@ -3934,16 +3978,23 @@ IRegion2D itemBadgeBox( const Item &item, const ICoord2D &at, Int slot )
 	return badgeBox( TEXT_RADIAL_BADGE + slot, item.badge, at.x + px( RADIAL_ITEM_RADIUS + 4.0f ), at.y - px( RADIAL_ITEM_RADIUS ) + px( 14.0f ) );
 }
 
+/// BAĞLAM's small glyph over its target, where drawContextMark last put it: the fan's names keep off it
+ICoord2D theContextMarkAt;
+Bool theContextMarkShown = FALSE;
+
 /* What a fan's names keep clear of: its items and their counts, the keys still drawn round it, the
-	 top plates, the title and the names already placed. */
+	 crosshair and BAĞLAM's mark, the top plates, the title and the names already placed.  The items'
+	 centres are kept apart too, so a name is never as near another item as its own. */
 struct Clearance
 {
-	enum { DISCS_MOST = 2 * RADIAL_MOST + 4, BOXES_MOST = 4 * RADIAL_MOST + 6 };
+	enum { DISCS_MOST = 2 * RADIAL_MOST + 6, BOXES_MOST = 4 * RADIAL_MOST + 6, ITEMS_MOST = 2 * RADIAL_MOST };
 	ICoord2D disc[ DISCS_MOST ];
 	Int discRadius[ DISCS_MOST ];
 	Int discCount;
 	IRegion2D box[ BOXES_MOST ];
 	Int boxCount;
+	ICoord2D item[ ITEMS_MOST ];
+	Int itemCount;
 };
 
 void keepClearOf( Clearance &clear, const ICoord2D &at, Int radius )
@@ -3965,11 +4016,31 @@ Bool boxesMeet( const IRegion2D &a, const IRegion2D &b )
 	return a.lo.x < b.hi.x && b.lo.x < a.hi.x && a.lo.y < b.hi.y && b.lo.y < a.hi.y;
 }
 
-Bool boxMeetsDisc( const IRegion2D &box, const ICoord2D &at, Int radius )
+/// from `at` to the nearest pixel of `box`, 0 inside it
+Real boxDistance( const IRegion2D &box, const ICoord2D &at )
 {
 	const Real dx = (Real)(max( box.lo.x, min( at.x, box.hi.x ) ) - at.x);
 	const Real dy = (Real)(max( box.lo.y, min( at.y, box.hi.y ) ) - at.y);
-	return dx * dx + dy * dy < (Real)radius * radius;
+	return sqrtf( dx * dx + dy * dy );
+}
+
+Bool boxMeetsDisc( const IRegion2D &box, const ICoord2D &at, Int radius )
+{
+	return boxDistance( box, at ) < (Real)radius;
+}
+
+/// a name's tag that stands nearly as near another item as its own, so it could be either's
+Bool ambiguous( const Clearance &clear, const IRegion2D &box, const ICoord2D &own )
+{
+	const Real ownGap = boxDistance( box, own );
+	const Real apart = (Real)px( RADIAL_NAME_GAP + 6.0f );
+	for (Int i = 0; i < clear.itemCount; ++i)
+	{
+		const ICoord2D &other = clear.item[ i ];
+		if ((other.x != own.x || other.y != own.y) && boxDistance( box, other ) < ownGap + apart)
+			return TRUE;
+	}
+	return FALSE;
 }
 
 Int meetings( const Clearance &clear, const IRegion2D &box )
@@ -3994,26 +4065,35 @@ IRegion2D keptInside( IRegion2D box, const IRegion2D &area )
 	return box;
 }
 
-/* An item's name on its tag beside it, inside the safe area: of its four sides, the one most along
-	 the item's direction from the key that meets nothing in `clear`, else the one meeting least.  The
-	 tag taken joins `clear`. */
+/* An item's name on its tag beside it, inside the safe area: of its four sides and four corners, the
+	 one most along the item's direction from the key that meets nothing in `clear` and stands nearer its
+	 own item than any other, else the one failing least.  A tag the safe area's edge pushed back over its
+	 own item meets it, so another side wins.  The tag taken joins `clear`. */
 IRegion2D placeName( Int slot, const UnicodeString &name, const ICoord2D &at, Real angle, Clearance &clear )
 {
 	const IRegion2D area = boxAt( SAFE_SIDE + leftShift(), RADIAL_TOP + topShift(),
 		screenWidthDp() - SAFE_SIDE - rightShift(), screenHeightDp() - SAFE_FOOT - footShift() );
 	const Int reach = px( RADIAL_ITEM_RADIUS + RADIAL_NAME_GAP );
+	const Int corner = REAL_TO_INT( reach * 0.7071f );	// a corner's tag touches the same circle at 45 degrees
+	enum { SIDES = 8 };
 	struct Side { Int dx, dy; Align across, down; };
-	const Side sides[ 4 ] =
+	const Side sides[ SIDES ] =
 	{
 		{ -1, 0, ALIGN_END, ALIGN_MIDDLE }, { 1, 0, ALIGN_START, ALIGN_MIDDLE },
 		{ 0, -1, ALIGN_MIDDLE, ALIGN_END }, { 0, 1, ALIGN_MIDDLE, ALIGN_START },
+		{ -1, -1, ALIGN_END, ALIGN_END }, { 1, -1, ALIGN_START, ALIGN_END },
+		{ -1, 1, ALIGN_END, ALIGN_START }, { 1, 1, ALIGN_START, ALIGN_START },
 	};
 	// the sides in the order they face away from the key
-	Int order[ 4 ] = { 0, 1, 2, 3 };
-	Real along[ 4 ];
-	for (Int i = 0; i < 4; ++i)
-		along[ i ] = sides[ i ].dx * cosf( angle ) + sides[ i ].dy * sinf( angle );
-	for (Int i = 1; i < 4; ++i)
+	Int order[ SIDES ];
+	Real along[ SIDES ];
+	for (Int i = 0; i < SIDES; ++i)
+	{
+		order[ i ] = i;
+		const Real length = sqrtf( (Real)(sides[ i ].dx * sides[ i ].dx + sides[ i ].dy * sides[ i ].dy) );
+		along[ i ] = (sides[ i ].dx * cosf( angle ) + sides[ i ].dy * sinf( angle )) / length;
+	}
+	for (Int i = 1; i < SIDES; ++i)
 		for (Int j = i; j > 0 && along[ order[ j ] ] > along[ order[ j - 1 ] ]; --j)
 		{
 			const Int swap = order[ j ];
@@ -4021,26 +4101,34 @@ IRegion2D placeName( Int slot, const UnicodeString &name, const ICoord2D &at, Re
 			order[ j - 1 ] = swap;
 		}
 	IRegion2D best = { { 0, 0 }, { 0, 0 } };
-	Int bestMeetings = -1;
-	for (Int i = 0; i < 4 && bestMeetings != 0; ++i)
+	Int bestFaults = -1;
+	for (Int i = 0; i < SIDES && bestFaults != 0; ++i)
 	{
 		const Side &side = sides[ order[ i ] ];
-		const IRegion2D box = keptInside( tagBox( slot, name, at.x + side.dx * reach, at.y + side.dy * reach, side.across, side.down ), area );
-		const Int count = meetings( clear, box );
-		if (bestMeetings < 0 || count < bestMeetings)
+		const Int step = side.dx != 0 && side.dy != 0 ? corner : reach;
+		const IRegion2D box = keptInside( tagBox( slot, name, at.x + side.dx * step, at.y + side.dy * step, side.across, side.down ), area );
+		const Int faults = meetings( clear, box ) + (ambiguous( clear, box, at ) ? 1 : 0);
+		if (bestFaults < 0 || faults < bestFaults)
 		{
 			best = box;
-			bestMeetings = count;
+			bestFaults = faults;
 		}
 	}
 	keepClearOf( clear, best );
 	return best;
 }
 
+/* A fan item's name as it stands on its tag and the title: in capitals, as the categories, the keys'
+	 names and the HUD's other words are, by the language's own rule (Turkish's dotted İ). */
+UnicodeString itemLabel( const Item &item )
+{
+	return UIStyle::capitals( item.name );
+}
+
 /// the lit item's name, and its price when it has one
 UnicodeString fanTitle( const Item &item )
 {
-	UnicodeString title = item.name;
+	UnicodeString title = itemLabel( item );
 	if (item.cost > 0)
 	{
 		title.concat( UnicodeString( u" · $" ) );
@@ -4084,7 +4172,18 @@ void drawFan( void )
 		return;
 	const FanView view = viewFan();
 	if (view.shown[ 0 ].count == 0)
+	{
+		// nothing to offer (GÜÇLER before any power is bought): the cancel ring, and one word where the
+		// items would stand, so the held key is not all there is
+		const ICoord2D origin = keyCentre( theFan.key );
+		if (!drawCentred( "TouchFanCancel", origin.x, origin.y ))
+			drawRing( origin.x, origin.y, px( RADIAL_CANCEL ), lineWidth(), GameMakeColor( 255, 200, 60, 160 ) );
+		const Real axis = directionTo( origin, crosshair() );
+		const Int reach = px( RADIAL_RING );
+		drawTag( TEXT_EMPTY_FAN, word( "GUI:TouchNone" ), origin.x + REAL_TO_INT( reach * cosf( axis ) ),
+			origin.y + REAL_TO_INT( reach * sinf( axis ) ), ALIGN_MIDDLE, ALIGN_MIDDLE, TRUE );
 		return;
+	}
 	const Bool second = view.shown[ 1 ].count > 0;
 	const Ring &one = view.ring[ 0 ];
 	const Int lead = second ? theFan.opened : theFan.litLevel == 0 ? theFan.litPlace : -1;
@@ -4120,19 +4219,26 @@ void drawFan( void )
 
 	// the names keep off every item, count, key, plate and each other, level two's placed first
 	Clearance clear;
-	clear.discCount = clear.boxCount = 0;
+	clear.discCount = clear.boxCount = clear.itemCount = 0;
 	const Int itemReach = px( RADIAL_ITEM_RADIUS + 2.0f );
 	for (Int level = 0; level < 2; ++level)
 		for (Int place = 0; place < view.ring[ level ].count; ++place)
 		{
 			const Item &item = view.shown[ level ].items[ place ];
 			keepClearOf( clear, view.ring[ level ].centre[ place ], itemReach );
+			if (clear.itemCount < Clearance::ITEMS_MOST)
+				clear.item[ clear.itemCount++ ] = view.ring[ level ].centre[ place ];
 			if (item.badge >= 0)
 				keepClearOf( clear, itemBadgeBox( item, view.ring[ level ].centre[ place ], level * RADIAL_MOST + place ) );
 		}
 	keepClearOf( clear, one.origin, px( RADIAL_CANCEL ) );
 	keepClearOf( clear, keyCentre( CONTROL_MAIN ), px( MAIN_RADIUS ) );
 	keepClearOf( clear, keyCentre( CONTROL_STICK ), px( STICK_RADIUS ) );
+	// the crosshair with its ticks, and BAĞLAM's mark over what it is on: where the fan's work lands
+	const Real CROSSHAIR_CLEAR_DP = 28.0f, MARK_CLEAR_DP = 14.0f;
+	keepClearOf( clear, crosshair(), px( CROSSHAIR_CLEAR_DP ) );
+	if (theContextMarkShown)
+		keepClearOf( clear, theContextMarkAt, px( MARK_CLEAR_DP ) );
 	keepClearOf( clear, topLeftPlate() );
 	keepClearOf( clear, topRightPlate() );
 	if (!watching())
@@ -4147,9 +4253,10 @@ void drawFan( void )
 		{
 			const Item &item = view.shown[ level ].items[ place ];
 			const Int slot = level * RADIAL_MOST + place;
-			const IRegion2D tag = placeName( TEXT_RADIAL_NAME + slot, item.name, view.ring[ level ].centre[ place ],
+			const UnicodeString label = itemLabel( item );
+			const IRegion2D tag = placeName( TEXT_RADIAL_NAME + slot, label, view.ring[ level ].centre[ place ],
 				view.ring[ level ].angle[ place ], clear );
-			drawTagIn( TEXT_RADIAL_NAME + slot, item.name, tag, !item.usable || (level == 0 && second) );
+			drawTagIn( TEXT_RADIAL_NAME + slot, label, tag, !item.usable || (level == 0 && second) );
 			if (item.badge >= 0)
 				drawBadge( TEXT_RADIAL_BADGE + slot, item.badge, view.ring[ level ].centre[ place ].x + px( RADIAL_ITEM_RADIUS + 4.0f ),
 					view.ring[ level ].centre[ place ].y - px( RADIAL_ITEM_RADIUS ) + px( 14.0f ) );
@@ -4161,7 +4268,8 @@ void drawFan( void )
 /// BAĞLAM's glyph small over the target it would act on
 void drawContextMark( const ContextLook &context )
 {
-	if (context.target.obj == NULL || !context.usable)
+	theContextMarkShown = FALSE;
+	if (context.target.obj == NULL || !context.usable || context.glyph == GLYPH_COUNT)
 		return;
 	ICoord2D at;
 	if (!TheTacticalView->worldToScreen( context.target.obj->getPosition(), &at ))
@@ -4170,11 +4278,37 @@ void drawContextMark( const ContextLook &context )
 	const Int y = at.y - px( 40.0f );
 	if (!drawCentred( theIcons[ context.glyph ], at.x, y, MARK_SCALE ))
 		drawGlyph( context.glyph, at.x, y, px( 18.0f ), FALSE );
+	theContextMarkShown = TRUE;
+	theContextMarkAt.x = at.x;
+	theContextMarkAt.y = y;
 }
 
 }  // namespace
 
 //-------------------------------------------------------------------------------------------------
+const char *TouchControls_sideSuffix( const char *side )
+{
+	if (side == NULL)
+		return "";
+	if (strncmp( side, "China", 5 ) == 0)
+		return "China";
+	if (strncmp( side, "GLA", 3 ) == 0)
+		return "Gla";
+	if (strcmp( side, "Turkiye" ) == 0)
+		return "Turkiye";
+	if (strncmp( side, "America", 7 ) == 0)
+		return "America";
+	return "";
+}
+
+Int TouchControls_unitsForHold( UnsignedInt heldMs, Int cost, Int purse )
+{
+	Int units = max( 1, (Int)(heldMs / REPEAT_MS) );
+	if (cost > 0)
+		units = min( units, max( 1, purse / cost ) );
+	return units;
+}
+
 Bool TouchControls_enabled( void )
 {
 	return TheGlobalData != NULL && TheGlobalData->m_touchControls;
@@ -4231,8 +4365,6 @@ Bool TouchControls_pointerDown( Int64 id, Int x, Int y )
 		case CONTROL_PLATE:
 			break;		// they act as they lift, or never
 		default:
-			if (watching() && !keyUsable( control ))
-				break;		// a watcher's dim keys take the finger and do nothing
 			if (control == CONTROL_MAIN && placing())
 				break;		// YERLEŞTİR: a drag turns the ghost, the lift places it
 			if (fanKey( control ))
@@ -4440,15 +4572,21 @@ void TouchControls_draw( void )
 		if (!keyboard)
 		{
 			drawStick();
-			drawTeamKey();
+			if (!watching())
+				drawTeamKey();
 		}
 	}
 	drawTopRight();
-	if (keyboard)
+	// a watcher gets the camera, OYUNCULAR, the minimap and the chat: no arc, no fan
+	if (watching())
+		closeFan();
+	if (keyboard || watching())
 		return;
 	const ContextLook context = contextLook();
 	if (!theBigMapOpen)
 		drawContextMark( context );
+	else
+		theContextMarkShown = FALSE;
 	drawArc( context );
 	drawFan();
 }

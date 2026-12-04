@@ -55,6 +55,16 @@ Int TouchControls_topTrayRight( void );
 /// The stick's push, -1..1 on each axis (y down the screen), zero when nobody holds it
 Coord2D TouchControls_stick( void );
 
+/// The suffix of a side's own touch sheets for a player template's side ("AmericaLaserGeneral" is
+/// "America", "GLAToxinGeneral" "Gla"); "" for an observer or a civilian, who draw the shared sheets
+const char *TouchControls_sideSuffix( const char *side );
+
+/// The units a finger held `heldMs` on a unit in ÜRET's fan queues when it lets go there: one, then one
+/// more each REPEAT_MS, no more than `purse` pays for at `cost` each (never fewer than one, which the
+/// queue's own bank check then refuses).  Nothing is sent while the finger is down, so a finger brought
+/// back onto the key, the cancel, queues none
+Int TouchControls_unitsForHold( UnsignedInt heldMs, Int cost, Int purse );
+
 /// Draws the controls over the interface, its windows included; recorded with the HUD overlay (W3DInGameUI)
 void TouchControls_draw( void );
 

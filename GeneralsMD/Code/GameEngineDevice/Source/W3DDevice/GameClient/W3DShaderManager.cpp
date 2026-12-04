@@ -335,6 +335,14 @@ static void setAtmosphere(const float horizon[3], const float tint[3], float sta
 	atmosphere.MapSize[0] = width; atmosphere.MapSize[1] = height; s_nativeEnvironment.Sky = sky;
 #endif
 }
+static void setAtmosphereEdge(float border, float reach)
+{
+#if defined(_WIN32)
+	DX11Post_Set_Atmosphere_Edge(border, reach);
+#else
+	s_nativeEnvironment.Atmosphere.MapSize[2] = border; s_nativeEnvironment.Atmosphere.MapSize[3] = reach;
+#endif
+}
 
 /** The median height of the playable cells, every second cell each way, in world units. */
 static Real protoHazeMiddle(WorldHeightMap *map)
@@ -587,9 +595,7 @@ static Bool pushAtmosphere(Bool weatherHaze)
 			TheTerrainRenderObject->getMinHeight(),
 			(map->getXExtent() - 1 - map->getBorderSizeInline() * 2) * MAP_XY_FACTOR,
 			(map->getYExtent() - 1 - map->getBorderSizeInline() * 2) * MAP_XY_FACTOR, sky->Peek_D3D_Base_Texture());
-#if defined(_WIN32)
-		DX11Post_Set_Atmosphere_Edge(map->getBorderSizeInline() * MAP_XY_FACTOR, TerrainSkirt::REACH);
-#endif
+		setAtmosphereEdge(map->getBorderSizeInline() * MAP_XY_FACTOR, TerrainSkirt::REACH);
 	}
 	else if (s_on)
 	{
@@ -799,6 +805,8 @@ void W3DShaderManager::pushProtoHaze(void)
 		map ? map->getXExtent() : 0, map ? map->getYExtent() : 0)) {
 		s_hazeLevelsMap = NULL; s_hazeLevelsData = NULL; s_hazeLevelsWidth = s_hazeLevelsHeight = 0;
 	}
+	// As on Windows, the skirt's own backdrop and fade (BaseHeightMap) stand down only while the atmosphere draws.
+	m_atmosphereDrawn = FALSE;
 	if (TheGlobalData == NULL || !map || !RenderPost::EnvironmentAvailable() || TheGlobalData->m_classicGraphics) {
 		RenderPost::SetEnvironment(s_nativeEnvironment); return;
 	}
@@ -810,7 +818,7 @@ void W3DShaderManager::pushProtoHaze(void)
 		TheGlobalData->m_mapLight, weatherActive, weatherVisible);
 	if (haze == NativePostEnvironmentPolicy::Weather) pushWeatherHaze();
 	else if (haze == NativePostEnvironmentPolicy::WarmLight) pushProtoHazeFrame();
-	pushAtmosphere(haze == NativePostEnvironmentPolicy::Weather);
+	m_atmosphereDrawn = pushAtmosphere(haze == NativePostEnvironmentPolicy::Weather);
 	// AO can need shroud even when neither atmosphere nor haze is enabled.
 	if (TheGlobalData->m_ambientOcclusion || haze != NativePostEnvironmentPolicy::None || s_nativeEnvironment.Atmosphere.Strength > 0)
 		pushShroudFrame();

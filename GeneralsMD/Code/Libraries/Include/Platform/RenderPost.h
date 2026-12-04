@@ -18,7 +18,9 @@ struct GroundHazeSettings {
 	float TowardSun[3] = {0,0,1}, Warmth = 0;
 };
 struct AtmosphereSettings {
-	float Horizon[3] = {}, Tint[3] = {1,1,1}, Start = 0, Scale = 1, Strength = 0, Ground = 0, MapSize[2] = {};
+	// MapSize is the shader's float4: the playable size, then the border and the skirt's reach past it
+	// (DX11Post_Set_Atmosphere_Edge on Windows); a reach of nought takes the fade's old ending at the map.
+	float Horizon[3] = {}, Tint[3] = {1,1,1}, Start = 0, Scale = 1, Strength = 0, Ground = 0, MapSize[4] = {};
 };
 struct Environment {
 	std::uint64_t MapIdentity = 0, MapGeneration = 0;

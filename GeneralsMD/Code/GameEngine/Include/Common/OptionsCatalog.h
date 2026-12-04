@@ -246,7 +246,8 @@ inline Int hotkeySchemeFor( Int layout, Bool gridKeys )
 // The picture cap: off, 240, 180, 165, 144, 120 or 60 pictures a second, in that order in the combo
 // box.  Options.ini stores the level, and a level never moves: 180 and 165 came later as levels 5 and 6.
 // 30 is level 7, the phone's alone (docs/plans/ANDROID-TOUCH-MENUS.md): the desktop box lists the first
-// seven levels and the phone's box 60 and 30 only.
+// seven levels and the phone's box 60 and 30 only.  Off the phone clampOptionValue reads a stored 7 as 60,
+// the desktop box's last row, so a file a phone wrote opens on a row there and caps at 60.
 enum { FRAME_RATE_LIMIT_60 = 4, FRAME_RATE_LIMIT_30 = 7, FRAME_RATE_LIMIT_COUNT = 8 };
 
 /** Pictures a second for a stored FrameRateLimit level.  0 is no cap. */

@@ -102,9 +102,11 @@ DESKTOP = Geometry(
 # The same windows and names on the same 1920x1080 board, so the code's board rects serve both; sized in
 # dp, the screen's height over 460.8, 2.34 board pixels: a target 48 dp (112), a list row 56 (131), a gap
 # 8 (19), a primary key 64 by 200 (150 by 469).  The BACK key at the top left with the title beside it,
-# the rail of tabs under it (Hotkeys is no phone's page, a tab 43 dp so seven fit the body), Look and Quality in the foot between Defaults
-# and Accept, which stands at the bottom right under the right thumb.  OptionsMenu.cpp holds the same
-# numbers (lookUseTouchGeometry).
+# the rail of tabs under it (Hotkeys is no phone's page, a tab 43 dp so seven fit the body), Defaults
+# under the rail, Look and Quality in the foot between it and Accept, which stands at the bottom right
+# under the right thumb.  Everything stands inside the 36 dp (84 px) side inset of a 1920 wide screen,
+# the camera hole's and the Back swipe's: the panel's edge on it, the windows 28 inside.  OptionsMenu.cpp
+# holds the same numbers (TOUCH_* and lookUseTouchGeometry).
 TOUCH_TARGET = 112                  # 48 dp
 TOUCH_ROW = 131                     # 56 dp
 TOUCH_GAP = 19                      # 8 dp
@@ -112,19 +114,21 @@ TOUCH_GAP = 19                      # 8 dp
 # 100 tall, 43 dp, with 4 between.  48 dp would run the last two into the foot.
 TOUCH_TAB, TOUCH_TAB_PITCH = 100, 104
 TOUCH_KEYS_TOP, TOUCH_KEYS_BOTTOM = 906, 1056   # 64 dp
+TOUCH_LEFT, TOUCH_RIGHT = 112, 1808             # the 84 px inset and 28 of air, both sides
 TOUCH = Geometry(
-    PANEL=(12, 8, 1908, 1072), TITLE=(332, 16, 1000, 128), VERSION=(1300, 16, 1876, 128), RULE=(14, 140, 1906, 142),
+    PANEL=(84, 8, 1836, 1072), TITLE=(400, 16, 1000, 128), VERSION=(1300, 16, TOUCH_RIGHT, 128), RULE=(86, 140, 1834, 142),
     BODY_TOP=152, BODY_BOTTOM=882,
-    RAIL_LEFT=44, RAIL_RIGHT=364, TAB_HEIGHT=TOUCH_TAB, TAB_PITCH=TOUCH_TAB_PITCH,
-    LOOK_TOP=940, LOOK_BOTTOM=1056, LOOK_BOXES=((664, 864), (880, 1080)), QUALITY_SLIDER=(1104, 940, 1383, 1056),
-    ROWS_LEFT=396, ROWS_RIGHT=1148, LABEL_LEFT=412, LABEL_RIGHT=840,
-    CONTROL_LEFT=848, CONTROL_RIGHT=1138, SLIDER_LEFT=852, SLIDER_RIGHT=1052,
-    READOUT_LEFT=1068, ROW_HEIGHT=TOUCH_ROW, HEAD_HEIGHT=64, GROUP_GAP=TOUCH_GAP,
-    BUTTON_ROW_HEIGHT=TOUCH_ROW, FADER_MIN=FADER_MIN, PANE=(1180, 152, 1876, 882),
+    RAIL_LEFT=TOUCH_LEFT, RAIL_RIGHT=400, TAB_HEIGHT=TOUCH_TAB, TAB_PITCH=TOUCH_TAB_PITCH,
+    LOOK_TOP=940, LOOK_BOTTOM=1056, LOOK_BOXES=((424, 624), (640, 840)), QUALITY_SLIDER=(872, 940, 1307, 1056),
+    # the readout 110 wide, so 1500 and 100% stand whole in the body type
+    ROWS_LEFT=424, ROWS_RIGHT=1160, LABEL_LEFT=440, LABEL_RIGHT=868,
+    CONTROL_LEFT=876, CONTROL_RIGHT=1150, SLIDER_LEFT=880, SLIDER_RIGHT=1028,
+    READOUT_LEFT=1040, ROW_HEIGHT=TOUCH_ROW, HEAD_HEIGHT=64, GROUP_GAP=TOUCH_GAP,
+    BUTTON_ROW_HEIGHT=TOUCH_ROW, FADER_MIN=FADER_MIN, PANE=(1184, 152, TOUCH_RIGHT, 882),
     CONTROL_INSET=9, SLIDER_INSET=9, BUTTON_INSET=9, BUTTON_WIDTH=240,
-    DEFAULTS=(396, TOUCH_KEYS_TOP, 640, TOUCH_KEYS_BOTTOM),
-    BACK=(44, 16, 308, 128),
-    ACCEPT=(1407, TOUCH_KEYS_TOP, 1876, TOUCH_KEYS_BOTTOM),
+    DEFAULTS=(TOUCH_LEFT, TOUCH_KEYS_TOP, 400, TOUCH_KEYS_BOTTOM),
+    BACK=(TOUCH_LEFT, 16, 376, 128),
+    ACCEPT=(1339, TOUCH_KEYS_TOP, TOUCH_RIGHT, TOUCH_KEYS_BOTTOM),
     HIDDEN_TABS=("TabHotkeys",))
 
 #   (page, tab, tab caption)

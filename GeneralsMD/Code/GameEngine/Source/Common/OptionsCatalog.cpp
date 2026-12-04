@@ -223,7 +223,7 @@ unsigned msaaSamplesForLevel( Int level )
 //-----------------------------------------------------------------------------
 static const Int TheFrameRateLimits[ FRAME_RATE_LIMIT_COUNT ] = { 0, 240, 144, 120, 60, 180, 165, 30 };
 // the combo box's order, entry to level: Off, 240, 180, 165, 144, 120, 60, and the phone's 30, which the
-// desktop box leaves off its end
+// desktop box leaves off its end (clampOptionValue reads a stored 30 there as 60)
 static const Int TheFrameRateLimitEntries[ FRAME_RATE_LIMIT_COUNT ] = { 0, 1, 5, 6, 2, 3, 4, 7 };
 // the phone's box: 60 and 30
 static const Int ThePhoneFrameRateLimitEntries[] = { FRAME_RATE_LIMIT_60, FRAME_RATE_LIMIT_30 };
@@ -1265,7 +1265,12 @@ Int clampOptionValue( const OptionDef& def, Int value )
 	if( value < def.lo )
 		return def.lo;
 	if( value > def.hi )
-		return def.hi;
+		value = def.hi;
+	// the phone's 30 is no row of the desktop's box: a file a phone wrote shows and caps at the box's
+	// last row, 60, so the box never opens on a blank entry
+	if( value >= FRAME_RATE_LIMIT_30 && !( TheGlobalData && TheGlobalData->m_touchControls )
+		&& strcmp( def.iniKey, "FrameRateLimit" ) == 0 )
+		return FRAME_RATE_LIMIT_60;
 	return value;
 }
 

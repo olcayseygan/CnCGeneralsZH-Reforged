@@ -1864,6 +1864,32 @@ void menuTab( const IRegion2D &box, DisplayString *label, Bool open, Bool hovere
 	drawCentred( label, keyFont( MENU_TEXT_LABEL + 2 ), box, words );
 }
 
+static DisplayString *cachedText( GameFont *font, const UnicodeString &text );
+
+/// label itself when it fits widest in font, else a kept string of it shortened by fitText (the
+/// language's abbreviation, then the ellipsis); the window's own text is never changed
+static DisplayString *fittedLabel( DisplayString *label, GameFont *font, Int widest )
+{
+	if( label == NULL || label->getTextLength() == 0 )
+		return label;
+	if( label->getFont() != font )
+		label->setFont( font );
+	Int w, h;
+	label->getSize( &w, &h );
+	if( w <= widest )
+		return label;
+	// ponytail: kept for the run like cachedText, one entry per label, font and width in use
+	typedef std::pair< std::pair< GameFont *, Int >, std::basic_string< WideChar > > Key;
+	static std::map< Key, DisplayString * > s_fitted;
+	const Key key( std::make_pair( font, widest ), std::basic_string< WideChar >( label->getText().str() ) );
+	std::map< Key, DisplayString * >::iterator found = s_fitted.find( key );
+	if( found != s_fitted.end() )
+		return found->second;
+	DisplayString *fitted = cachedText( font, fitText( label->getText(), font, max( 1, widest ) ) );
+	s_fitted[ key ] = fitted;
+	return fitted;
+}
+
 void menuKey( const IRegion2D &box, DisplayString *label, KeyState state, Bool primary )
 {
 	fill( box, black( 170 ) );
@@ -1905,7 +1931,9 @@ void menuKey( const IRegion2D &box, DisplayString *label, KeyState state, Bool p
 	}
 	else
 		outline( box, EDGE );
-	drawCentred( label, keyFont( MENU_TEXT_KEY ), box, words );
+	// the words inside the key's sides, a side's padding clear of each edge
+	GameFont *font = keyFont( MENU_TEXT_KEY );
+	drawCentred( fittedLabel( label, font, box.hi.x - box.lo.x - 2 * menuPx( 12.0f ) ), font, box, words );
 }
 
 static KeyState keyStateOf( GameWindow *window, WinInstanceData *instData )
@@ -1956,19 +1984,33 @@ static void menuCheckBoxDraw( GameWindow *window, WinInstanceData *instData )
 {
 	const IRegion2D r = windowRegion( window );
 	const KeyState state = keyStateOf( window, instData );
-	const Int side = min( r.hi.y - r.lo.y, menuPx( 22.0f ) );
+	// on the phone a finger-readable 24 dp box, still inside its row
+	const Bool touch = TouchUI_enabled();
+	const Int side = min( r.hi.y - r.lo.y, touch ? max( menuPx( 22.0f ), TouchUI_dp( 24.0f ) ) : menuPx( 22.0f ) );
 	IRegion2D box;
 	box.lo.x = r.lo.x;
 	box.lo.y = ( r.lo.y + r.hi.y - side ) / 2;
 	box.hi.x = box.lo.x + side;
 	box.hi.y = box.lo.y + side;
 	fill( box, black( 170 ) );
-	outline( box, state == KEY_DISABLED ? FRAME : state == KEY_HOVER ? EDGE_LIT : EDGE );
+	const Color edge = state == KEY_DISABLED ? FRAME : state == KEY_HOVER ? EDGE_LIT : EDGE;
+	outline( box, edge );
+	if( touch )
+	{
+		// a second pixel of edge so the bigger box reads at arm's length
+		IRegion2D inner = box;
+		inner.lo.x++;
+		inner.lo.y++;
+		inner.hi.x--;
+		inner.hi.y--;
+		outline( inner, edge );
+	}
 	if( BitTest( instData->getState(), WIN_STATE_SELECTED ) )
 	{
-		// the tick, two strokes, lit green (MUTED when the box cannot be changed)
+		// the tick, two strokes, lit green (MUTED when the box cannot be changed); on the phone as
+		// thick for its box as the desktop's 3 px for 22
 		const Color tick = state == KEY_DISABLED ? MUTED : ACTIVE;
-		const Real width = (Real)max( 2, menuPx( 3.0f ) );
+		const Real width = (Real)( touch ? max( 2, ( side * 3 + 11 ) / 22 ) : max( 2, menuPx( 3.0f ) ) );
 		const Int ax = box.lo.x + side / 5, ay = box.lo.y + side / 2;
 		const Int bx = box.lo.x + side * 2 / 5, by = box.hi.y - side / 4;
 		const Int cx = box.hi.x - side / 5, cy = box.lo.y + side / 4;

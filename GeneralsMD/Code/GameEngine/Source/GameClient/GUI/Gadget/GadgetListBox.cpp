@@ -66,6 +66,7 @@
 #include "GameClient/GadgetSlider.h"
 #include "GameClient/GameWindowGlobal.h"
 #include "GameClient/Keyboard.h"
+#include "GameClient/TouchUI.h"
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -1857,9 +1858,11 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 			ICoord2D sliderChildSize = {0, 0};
 
 			// get needed window sizes
-			if (list->downButton)
+			// the phone UI's lists hide their arrows (GadgetListboxCreateScrollbar): the bar takes their room
+			const Bool touchBar = TouchUI_enabled();
+			if (list->downButton && !( touchBar && list->downButton->winIsHidden() ))
 				list->downButton->winGetSize( &downSize.x, &downSize.y );
-			if (list->upButton)
+			if (list->upButton && !( touchBar && list->upButton->winIsHidden() ))
 				list->upButton->winGetSize( &upSize.x, &upSize.y );
 			if (list->slider)
 			{
@@ -2431,6 +2434,26 @@ void GadgetListboxCreateScrollbar( GameWindow *listbox )
 
 	// we now have all the scrollbar parts, this better be set :)
 	listData->scrollBar = TRUE;
+
+	// The phone UI scrolls a list by drag and fling: its 21 px arrows were targets no finger hits, so
+	// they hide, and the bar is a thin mark of where the rows stand that takes no press, so the rows
+	// get its width.  GGM_RESIZED keeps the hidden arrows out of the bar's length.
+	if( TouchUI_enabled() )
+	{
+		if( listData->upButton )
+			listData->upButton->winHide( TRUE );
+		if( listData->downButton )
+			listData->downButton->winHide( TRUE );
+		if( listData->slider )
+		{
+			const Int thin = max( 2, TouchUI_dp( 3.0f ) );
+			listData->slider->winSetStatus( WIN_STATUS_NO_INPUT );
+			if( listData->slider->winGetChild() )
+				listData->slider->winGetChild()->winSetStatus( WIN_STATUS_NO_INPUT );
+			listData->slider->winSetSize( thin, max( 1, bottom - 4 ) );
+			listData->slider->winSetPosition( width - thin - 2, top + 2 );
+		}
+	}
 
 }  // end GadgetListBoxCreateScrollbar
 

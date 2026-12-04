@@ -48,8 +48,11 @@
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "GameClient/GameWindowGlobal.h"
+#include "GameClient/GadgetComboBox.h"
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/IMEManager.h"
+#include "GameClient/TouchUI.h"
+#include "GameClient/UIStyle.h"
 #include "W3DDevice/GameClient/W3DGadget.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
 
@@ -72,6 +75,44 @@
 ///////////////////////////////////////////////////////////////////////////////
 // PRIVATE FUNCTIONS //////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////
+
+// The phone UI's fitted copies of entries too wide for their room, remembered so a frame does not
+// measure them again.  A slot is found by everything the fit depends on, so a stale window pointer
+// only ever finds its own text again.
+struct EntryFit
+{
+	GameWindow *window;
+	GameFont *font;
+	Int room;
+	Bool name;
+	UnicodeString source;
+	UnicodeString fitted;
+};
+static const Int ENTRY_FITS = 32;
+static EntryFit theEntryFits[ ENTRY_FITS ];
+static Int theEntryFitNext = 0;
+
+static const UnicodeString &fittedEntryText( GameWindow *window, const UnicodeString &source, GameFont *font,
+																						 Int room, Bool name )
+{
+	for( Int i = 0; i < ENTRY_FITS; i++ )
+	{
+		const EntryFit &each = theEntryFits[ i ];
+		if( each.window == window && each.font == font && each.room == room && each.name == name && each.source == source )
+			return each.fitted;
+	}
+	EntryFit &slot = theEntryFits[ theEntryFitNext ];
+	theEntryFitNext = ( theEntryFitNext + 1 ) % ENTRY_FITS;
+	slot.window = window;
+	slot.font = font;
+	slot.room = room;
+	slot.name = name;
+	slot.source = source;
+	// a combo's value is a label, shortened by the language's own rule; a typed field is a name or an
+	// address, only ever cut with an ellipsis
+	slot.fitted = name ? UIStyle::fitName( source, font, room ) : UIStyle::fitText( source, font, room );
+	return slot.fitted;
+}
 
 // drawTextEntryText ==========================================================
 //=============================================================================
@@ -138,7 +179,62 @@ static void drawTextEntryText( GameWindow *window, WinInstanceData *instData,
 	// get the size of our text, and construct text
 	Int textWidth = text->getWidth();
 
-	if (!e->drawTextFromStart)
+	// the combo this entry is the field of, if it is one
+	GameWindow *parent;
+	parent = window->winGetParent();
+	if(parent && !BitTest(parent->winGetStyle(), GWS_COMBO_BOX))
+		parent = NULL;
+	const Bool focused = window == TheWindowManager->winGetFocus() || (parent && parent == TheWindowManager->winGetFocus());
+
+	//
+	// The phone UI: a value wider than its room, not being typed into, is drawn as a fitted copy
+	// whole, abbreviated or cut with an ellipsis, where it used to be clipped mid-letter (or, in a
+	// typed field, scrolled to its end).  The copy lives in sText, which only a secret field draws,
+	// and the entry's own text is never touched: GadgetComboBoxGetText hands that to its callers.
+	// The room ends at the drop-down button, wherever the field itself ends.
+	//
+	Bool fittedDrawn = FALSE;
+	if( TouchUI_enabled() && !e->secretText && e->constructText->getTextLength() == 0
+			&& ( e->drawTextFromStart || !focused ) )
+	{
+		window->winGetScreenPosition( &origin.x, &origin.y );
+		window->winGetSize( &size.x, &size.y );
+		const Int drawX = e->drawTextFromStart ? x + 5 : x + 2;
+		Int right = e->drawTextFromStart ? origin.x + size.x : x + width;
+		GameWindow *button = parent ? GadgetComboBoxGetDropDownButton( parent ) : NULL;
+		if( button && !button->winIsHidden() )
+		{
+			ICoord2D at;
+			button->winGetScreenPosition( &at.x, &at.y );
+			if( at.x > drawX && at.x < right )
+				right = at.x;
+		}
+		const Int room = right - drawX - 2;
+		if( room > 0 && textWidth > room )
+		{
+			const UnicodeString &fitted = fittedEntryText( window, text->getText(), window->winGetFont(), room,
+																										 !e->drawTextFromStart );
+			DisplayString *copy = e->sText;
+			if( copy->getFont() != window->winGetFont() )
+				copy->setFont( window->winGetFont() );
+			if( !( copy->getText() == fitted ) )
+				copy->setText( fitted );
+			clipRegion.lo.x = drawX;
+			clipRegion.hi.x = right;
+			clipRegion.lo.y = e->drawTextFromStart ? origin.y : y;
+			clipRegion.hi.y = e->drawTextFromStart ? origin.y + size.y : y + fontHeight;
+			copy->setClipRegion( &clipRegion );
+			copy->draw( drawX, y, textColor, textDropColor );
+			cursorPos = drawX + copy->getWidth();
+			fittedDrawn = TRUE;
+		}
+	}
+
+	if( fittedDrawn )
+	{
+		// drawn above
+	}
+	else if (!e->drawTextFromStart)
 	{
 		// clip the text to the edit window size
 		window->winGetScreenPosition( &origin.x, &origin.y );
@@ -198,12 +294,7 @@ static void drawTextEntryText( GameWindow *window, WinInstanceData *instData,
 	}
 
 	// draw blinking cursor
-	GameWindow *parent;
-	parent = window->winGetParent();
-	if(parent && !BitTest(parent->winGetStyle(), GWS_COMBO_BOX))
-		parent = NULL;
-
-	if( (window == TheWindowManager->winGetFocus() || (parent && parent == TheWindowManager->winGetFocus())) && ((drawCnt++ >> 3) & 0x1) )
+	if( focused && ((drawCnt++ >> 3) & 0x1) )
 		TheWindowManager->winFillRect( textColor, WIN_DRAW_LINE_WIDTH, 
 																	 cursorPos, origin.y + 3, 
 																	 cursorPos + 2, origin.y + size.y - 3 );

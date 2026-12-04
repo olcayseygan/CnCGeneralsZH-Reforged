@@ -1057,6 +1057,45 @@ void LobbyDrawBoxHead( const IRegion2D &box, const UnicodeString &title, const U
 		box.hi.y - UIStyle::px( 44.0f ), UIStyle::MUTED );
 }
 
+void LobbyDrawSheet( const TouchBox::Sheet &s, const UnicodeString &title, const UnicodeString &question, Bool backDown )
+{
+	// the title is fitted again only when its words or the bar's room change
+	GameFont *font = TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE );
+	const UnicodeString caps = UIStyle::capitals( title );
+	const Int widest = s.title.hi.x - s.title.lo.x;
+	if (s_lobbyText[ LOBBY_TEXT_BOX ] == NULL || s_lobbyWidest[ LOBBY_TEXT_BOX ] != widest
+		|| s_lobbySource[ LOBBY_TEXT_BOX ].compare( caps ) != 0)
+	{
+		lobbyWords( LOBBY_TEXT_BOX, UIStyle::fitText( caps, font, widest ), font );
+		s_lobbySource[ LOBBY_TEXT_BOX ] = caps;
+		s_lobbyWidest[ LOBBY_TEXT_BOX ] = widest;
+	}
+	TouchBox::drawSheet( s, s_lobbyText[ LOBBY_TEXT_BOX ], backDown ? UIStyle::KEY_PRESSED : UIStyle::KEY_NORMAL, FALSE );
+	drawFitted( LOBBY_TEXT_BOX + 1, question, TouchBox::body(), s.body.lo.x, s.body.lo.y + TouchBox::line() / 2,
+		s.body.hi.x - s.body.lo.x, UIStyle::MUTED );
+}
+
+Bool LobbySheetBack( const TouchBox::Sheet &s, UnsignedInt msg, UnsignedIntPtr mData1, Bool &down )
+{
+	const Bool on = TouchBox::holds( s.back, (Int)LOLONGTOSHORT( mData1 ), (Int)HILONGTOSHORT( mData1 ) );
+	if (msg == GWM_LEFT_DOWN)
+		down = on;
+	else if (msg == GWM_LEFT_UP)
+	{
+		const Bool pressed = down && on;
+		down = FALSE;
+		return pressed;
+	}
+	return FALSE;
+}
+
+IRegion2D LobbySheetRow( const TouchBox::Sheet &s, Real topDp, Real heightDp, Real widestDp )
+{
+	const Int top = s.body.lo.y + TouchBox::dp( topDp );
+	const Int right = min( s.body.hi.x, s.body.lo.x + TouchBox::dp( widestDp ) );
+	return MenuBox::region( s.body.lo.x, top, right, top + TouchBox::dp( heightDp ) );
+}
+
 void LobbyDrawBoxLabel( const UnicodeString &words, Int x, Int middle )
 {
 	GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE );

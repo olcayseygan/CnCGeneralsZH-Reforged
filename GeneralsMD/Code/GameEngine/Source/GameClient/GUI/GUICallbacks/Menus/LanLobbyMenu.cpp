@@ -713,6 +713,9 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 		defaultName.translate( TheGlobalData->m_lanPlayerName );
 	else
 		defaultName = prefs.getUserName();
+	// touch: a name past the protocol's 12 letters reads cut with the ellipsis, as the field and the players' list show it
+	if (TouchUI_enabled())
+		defaultName = LobbyCutName( defaultName, g_lanPlayerNameLength );
 	while (defaultName.getLength() > g_lanPlayerNameLength)
 		defaultName.removeLastChar();
 	GadgetTextEntrySetText( textEntryPlayerName, defaultName);

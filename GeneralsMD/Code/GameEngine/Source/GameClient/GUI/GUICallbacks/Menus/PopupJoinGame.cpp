@@ -101,6 +101,22 @@ static void joinWithEntry( void )
 	}
 }
 
+static Bool s_backDown = FALSE;		///< touch: the sheet's BACK went down and is held
+
+/* touch: Join Game on the full-screen sheet (online_layout.py's PopupJoinGame touch form at 1920x1080): the
+	 password's field 64 dp under the body's top, 48 dp high and at most 560 wide; Join the main key; BACK is
+	 Cancel, so Cancel leaves the key row. */
+static void placeJoinSheet( void )
+{
+	const TouchBox::Sheet s = TouchBox::sheet( TRUE );
+	TouchBox::place( parentPopup, s.whole );
+	TouchBox::place( textEntryGamePassword, LobbySheetRow( s, 64.0f, TOUCH_TARGET_DP, 560.0f ) );
+	TouchBox::place( TheWindowManager->winGetWindowFromId( parentPopup, buttonJoinID ), TouchBox::sheetKey( s, 0 ) );
+	if( GameWindow *cancel = TheWindowManager->winGetWindowFromId( parentPopup, buttonCancelID ) )
+		cancel->winHide( TRUE );
+	s_backDown = FALSE;
+}
+
 /* Join Game in the menu language (README-game-lists.md, "lists-join-password"): the box's shell with the game's
 	 name after the title, the field's label and "Esc cancels" at the foot; offsets at 1080 from its top left. */
 static void drawJoinBox( GameWindow *window, WinInstanceData * )
@@ -113,11 +129,11 @@ static void drawJoinBox( GameWindow *window, WinInstanceData * )
 	box.hi.y = box.lo.y + height;
 	if( TouchUI_enabled() && textEntryGamePassword )
 	{
-		// touch: PopupJoinGameTouch.wnd (Tools/online_layout.py) places the field; its label stands over it,
-		// and a phone has no Esc to hint at
-		LobbyDrawBoxHead( box, TheGameText->fetch( "GUI:LobbyJoinGame" ), s_gameName, UnicodeString::TheEmptyString );
+		// touch: the full-screen sheet (placeJoinSheet); the game's name the body's first line, the field's
+		// label 16 dp over it; BACK cancels, and a phone has no Esc to hint at
+		LobbyDrawSheet( TouchBox::sheet( TRUE ), TheGameText->fetch( "GUI:LobbyJoinGame" ), s_gameName, s_backDown );
 		const IRegion2D pass = MenuBox::windowRect( textEntryGamePassword );
-		LobbyDrawBoxLabel( TheGameText->fetch( "GUI:JoinPasswordLine" ), pass.lo.x, pass.lo.y - TouchBox::dp( 14.0f ) );
+		LobbyDrawBoxLabel( TheGameText->fetch( "GUI:JoinPasswordLine" ), pass.lo.x, pass.lo.y - TouchBox::dp( 16.0f ) );
 		return;
 	}
 	LobbyDrawBoxHead( box, TheGameText->fetch( "GUI:LobbyJoinGame" ), s_gameName, TheGameText->fetch( "GUI:HintEscCancel" ) );
@@ -160,7 +176,10 @@ void PopupJoinGameInit( WindowLayout *layout, void *userData )
 		parentPopup->winSetDrawFunc( drawJoinBox );
 	LobbyMenuEntry( textEntryGamePassword, UIStyle::MENU_TEXT_BODY, UIStyle::INK );
 	if( textEntryGamePassword && TouchUI_enabled() )
+	{
 		GadgetTextEntrySetFont( textEntryGamePassword, TouchBox::body() );
+		placeJoinSheet();
+	}
 	LobbyMenuKey( TheWindowManager->winGetWindowFromId( parentPopup, buttonCancelID ), FALSE );
 	LobbyMenuKey( TheWindowManager->winGetWindowFromId( parentPopup, buttonJoinID ), TRUE );
 
@@ -174,7 +193,18 @@ void PopupJoinGameInit( WindowLayout *layout, void *userData )
 //-------------------------------------------------------------------------------------------------
 WindowMsgHandledType PopupJoinGameInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
-	switch( msg ) 
+	// touch: the sheet's BACK presses the hidden Cancel
+	if( TouchUI_enabled() && ( msg == GWM_LEFT_DOWN || msg == GWM_LEFT_UP ) )
+	{
+		const Bool held = s_backDown;
+		if( LobbySheetBack( TouchBox::sheet( TRUE ), msg, mData1, s_backDown ) )
+			TheWindowManager->winSendSystemMsg( window, GBM_SELECTED,
+				(WindowMsgData)TheWindowManager->winGetWindowFromId( window, buttonCancelID ), buttonCancelID );
+		if( held || s_backDown )
+			return MSG_HANDLED;
+	}
+
+	switch( msg )
 	{
 
 		// --------------------------------------------------------------------------------------------

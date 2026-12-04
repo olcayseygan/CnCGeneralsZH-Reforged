@@ -192,4 +192,26 @@ void LobbyDrawWords( Int slot, const UnicodeString &text, Int px1080, Bool bold,
 /// frees the lists' text cache, from a screen's shutdown
 void LobbyFreeText( void );
 
+namespace TouchBox { struct Sheet; }
+/** Touch: a popup on the full-screen sheet (TouchBox::drawSheet under the menu's veil): the title in capitals
+	 fitted to the bar, question the body's first line in MUTED, cut with an ellipsis.  Uses LOBBY_TEXT_BOX and
+	 + 1, as LobbyDrawBoxHead. */
+void LobbyDrawSheet( const TouchBox::Sheet &s, const UnicodeString &title, const UnicodeString &question, Bool backDown );
+/// touch: a sheet's BACK, from its window's input: a press in s.back is kept in down, TRUE on its release there
+Bool LobbySheetBack( const TouchBox::Sheet &s, UnsignedInt msg, UnsignedIntPtr mData1, Bool &down );
+/// touch: a row of the sheet's body topDp under its top, heightDp high, at most widestDp wide, on the screen
+IRegion2D LobbySheetRow( const TouchBox::Sheet &s, Real topDp, Real heightDp, Real widestDp );
+
+/// name as it can be sent when only most letters go: whole, or cut to most with an ellipsis as its last
+inline UnicodeString LobbyCutName( const UnicodeString &name, Int most )
+{
+	if( most < 1 || name.getLength() <= most )
+		return name;
+	UnicodeString cut = name;
+	while( cut.getLength() > most - 1 )
+		cut.removeLastChar();
+	cut.concat( (WideChar)0x2026 );
+	return cut;
+}
+
 #endif // __LOBBYUTILS_H__

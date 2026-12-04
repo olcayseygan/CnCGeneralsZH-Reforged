@@ -54,6 +54,7 @@
 #include "GameClient/Display.h"
 #include "GameClient/MenuBoxParts.h"
 #include "GameClient/TouchUI.h"
+#include "GameClient/TouchBox.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/GameSpy/BuddyDefs.h"
@@ -973,8 +974,28 @@ void PopulateOldBuddyMessages(void)
 static DisplayString *friendsTitle = NULL;
 static DisplayString *friendsOnline = NULL;		///< "3 online" after the title, -online with friends
 
+static Bool s_friendsBackDown = FALSE;		///< touch: the sheet's BACK went down and is held
+
 static void friendsBoxDraw( GameWindow *window, WinInstanceData * )
 {
+	if( TouchUI_enabled() )
+	{
+		// touch: the full-screen sheet (dressFriendsBox lays it out), "3 online" after the title
+		const TouchBox::Sheet s = TouchBox::sheet( TRUE );
+		TouchBox::drawSheet( s, friendsTitle, s_friendsBackDown ? UIStyle::KEY_PRESSED : UIStyle::KEY_NORMAL, FALSE );
+		if( onlineFriends() && friendsTitle && friendsOnline )
+		{
+			UnicodeString words;
+			words.format( TheGameText->fetch( "GUI:FriendsOnline" ), OnlineCountFriendsOnline() );
+			if( words.compare( friendsOnline->getText() ) != 0 )
+				friendsOnline->setText( words );
+			Int titleWidth, titleHeight;
+			friendsTitle->getSize( &titleWidth, &titleHeight );
+			MenuBox::words( friendsOnline, TouchBox::body(), s.title.lo.x + titleWidth + TouchBox::dp( 16.0f ),
+				( s.title.lo.y + s.title.hi.y ) / 2, UIStyle::MUTED );
+		}
+		return;
+	}
 	const IRegion2D r = MenuBox::windowRect( window );
 	UIStyle::boxShell( r, friendsTitle, FALSE );
 	UIStyle::boxFootRule( r );
@@ -1117,24 +1138,45 @@ static void dressFriendsBox( GameWindow *box )
 	// CLOSE takes the player nowhere new: no key of this box is lit
 	UIStyle::setMenuKey( buttonHide, FALSE );
 
-	// a phone: "..." left of CLOSE opens the picked row's choices, as a long press on it does; the chat line
-	// gives it the room
+	/* A phone: the box is the full-screen sheet.  The tabs at the body's top, the friends' (or the ignored)
+		 list over the body's left two fifths and the chat over the rest; in the key row the chat line and, at
+		 its right, "..." that opens the picked row's choices as a long press on it does.  BACK is CLOSE, so
+		 CLOSE leaves the box (its window stays for the lookups and the add-friend key's width). */
 	s_friendMoreKey = NULL;
+	s_friendsBackDown = FALSE;
 	if( TouchUI_enabled() && buttonHide )
 	{
-		const IRegion2D close = MenuBox::windowRect( buttonHide );
-		const Int side = max( close.hi.y - close.lo.y, TouchUI_target() );
-		const Int gap = TouchUI_gap();
-		const IRegion2D more = MenuBox::region( close.lo.x - gap - side, close.lo.y, close.lo.x - gap, close.lo.y + side );
+		const TouchBox::Sheet s = TouchBox::sheet( TRUE );
+		const Int side = TouchUI_target(), gap = s.gap;
+		box->winClearStatus( WIN_STATUS_DRAGABLE );
+		TouchBox::place( box, s.whole );
+		Int x = s.body.lo.x;
+		GameWindow *tabs[] = { radioButtonBuddies, radioButtonIgnore };
+		for( Int t = 0; t < (Int)ARRAY_SIZE( tabs ); ++t )
+		{
+			if( tabs[ t ] == NULL )
+				continue;
+			const IRegion2D was = MenuBox::windowRect( tabs[ t ] );
+			placeOnScreen( tabs[ t ], MenuBox::region( x, s.body.lo.y, x + ( was.hi.x - was.lo.x ), s.body.lo.y + side ) );
+			x += was.hi.x - was.lo.x + gap;
+		}
+		// the pages reach down over the key row: the chat line is the friends page's child
+		const Int listsTop = s.body.lo.y + side + 2 * gap;
+		const IRegion2D page = MenuBox::region( s.body.lo.x, listsTop, s.body.hi.x, s.keys.hi.y );
+		placeOnScreen( parentBuddies, page );
+		placeOnScreen( parentIgnore, page );
+		const Int split = s.body.lo.x + ( s.body.hi.x - s.body.lo.x ) * 2 / 5;
+		placeOnScreen( buddyControls.listboxBuddies, MenuBox::region( s.body.lo.x, listsTop, split - gap, s.body.hi.y ) );
+		placeOnScreen( listboxIgnore, MenuBox::region( s.body.lo.x, listsTop, split - gap, s.body.hi.y ) );
+		placeOnScreen( buddyControls.listboxChat, MenuBox::region( split + gap, listsTop, s.body.hi.x, s.body.hi.y ) );
+		buttonHide->winHide( TRUE );
+
+		const Int top = s.keys.lo.y + ( s.keys.hi.y - s.keys.lo.y - side ) / 2;
+		const IRegion2D more = MenuBox::region( s.body.hi.x - side, top, s.body.hi.x, top + side );
 		s_friendMoreKey = makeFriendsButton( box, buttonHide, more, "WOLBuddyOverlay.wnd:ButtonFriendMore", "GUI:TouchMore" );
 		if( s_friendMoreKey )
 			UIStyle::setMenuKey( s_friendMoreKey, FALSE );
-		if( GameWindow *entry = buddyControls.textEntryEdit )
-		{
-			const IRegion2D line = MenuBox::windowRect( entry );
-			if( line.hi.x > more.lo.x - gap && line.lo.y < more.hi.y && line.hi.y > more.lo.y )
-				placeOnScreen( entry, MenuBox::region( line.lo.x, line.lo.y, more.lo.x - gap, line.hi.y ) );
-		}
+		placeOnScreen( buddyControls.textEntryEdit, MenuBox::region( s.body.lo.x, top, more.lo.x - gap, top + side ) );
 	}
 
 	// -online with friends: the dots and chips over the list, "3 online" after the title, and on the
@@ -1176,24 +1218,55 @@ static void dressFriendsBox( GameWindow *box )
 	* the entries in small capitals (the game's menu, opened on a game, has no name line to fill), an
 	* entry a row, the one under the pointer lifted with the rail's white bar. */
 //-------------------------------------------------------------------------------------------------
-/// a phone's right-click sheet: the name row over the entries, and the sheet's least width
-static const Real RC_SHEET_HEAD_DP = 32.0f;
-static const Real RC_SHEET_WIDTH_DP = 260.0f;
+static Bool s_rcBackDown = FALSE;		///< touch: the right-click sheet's BACK went down and is held
+
+/// touch: the right-click sheet's own input (the RC*Menu.wnd layouts name none): BACK lets the menu go as a
+/// press beside it does on a desktop
+static WindowMsgHandledType rightClickSheetInput( GameWindow *, UnsignedInt msg, WindowMsgData mData1, WindowMsgData )
+{
+	if( msg != GWM_LEFT_DOWN && msg != GWM_LEFT_UP )
+		return MSG_IGNORED;
+	const Bool held = s_rcBackDown;
+	if( LobbySheetBack( TouchBox::sheet( FALSE ), msg, mData1, s_rcBackDown ) )
+		TheWindowManager->winSetLoneWindow( NULL );		// sends the menu its GGM_CLOSE
+	return held || s_rcBackDown ? MSG_HANDLED : MSG_IGNORED;
+}
 
 void RightClickMenuDraw( GameWindow *window, WinInstanceData * )
 {
 	static const NameKeyType gameMenu = NAMEKEY( "RCGameDetailsMenu.wnd:RCParent" );
 	static MenuBox::TextPool pool;
+	if( TouchUI_enabled() )
+	{
+		// touch: the full-screen sheet (WOLTouchRightClickSheet), the player's name its title, cut with the
+		// ellipsis; the game's menu, opened on a game, has none
+		static DisplayString *title = NULL;
+		static UnicodeString titleName;
+		static Int titleWidth = -1;
+		const TouchBox::Sheet s = TouchBox::sheet( FALSE );
+		UnicodeString name;
+		if( (NameKeyType)window->winGetWindowId() != gameMenu && window->winGetUserData() )
+			name.translate( ( (const GameSpyRCMenuData *)window->winGetUserData() )->m_nick );
+		if( title == NULL )
+			title = TheDisplayStringManager->newDisplayString();
+		const Int widest = s.title.hi.x - s.title.lo.x;
+		if( name.compare( titleName ) != 0 || widest != titleWidth )
+		{
+			title->setText( UIStyle::fitName( UIStyle::nameCapitals( name ), TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE ), widest ) );
+			titleName = name;
+			titleWidth = widest;
+		}
+		TouchBox::drawSheet( s, name.isEmpty() ? NULL : title, s_rcBackDown ? UIStyle::KEY_PRESSED : UIStyle::KEY_NORMAL, FALSE );
+		return;
+	}
 	const IRegion2D r = MenuBox::windowRect( window );
 	const Int shadow = UIStyle::px( 6.0f );
 	MenuBox::fill( MenuBox::region( r.lo.x + shadow, r.lo.y + shadow, r.hi.x + shadow, r.hi.y + shadow ), GameMakeColor( 0, 0, 0, 120 ) );
 	MenuBox::fill( r, GameMakeColor( 4, 6, 12, 242 ) );
 	MenuBox::outline( r, UIStyle::EDGE_LIT );
 	pool.begin();
-	// a phone's sheet has a taller name row over its 56 dp entries (WOLTouchRightClickSheet)
-	const Bool sheet = TouchUI_enabled();
-	const Int nameMiddle = sheet ? TouchUI_dp( RC_SHEET_HEAD_DP ) / 2 : UIStyle::px( 18.0f );
-	const Int ruleY = sheet ? TouchUI_dp( RC_SHEET_HEAD_DP ) - 1 : UIStyle::px( 33.0f );
+	const Int nameMiddle = UIStyle::px( 18.0f );
+	const Int ruleY = UIStyle::px( 33.0f );
 	if( (NameKeyType)window->winGetWindowId() != gameMenu && window->winGetUserData() )
 	{
 		const GameSpyRCMenuData *data = (const GameSpyRCMenuData *)window->winGetUserData();
@@ -1232,18 +1305,16 @@ void WOLTouchRightClickSheet( GameWindow *menu )
 	}
 	if( count == 0 )
 		return;
-	const Int head = TouchUI_dp( RC_SHEET_HEAD_DP ), row = TouchUI_listRow();
-	Int width, height;
-	menu->winGetSize( &width, &height );
-	width = max( width, TouchUI_dp( RC_SHEET_WIDTH_DP ) );
+	// the full-screen sheet without keys: the player's name in the bar after BACK, the entries 56 dp rows
+	// across the body from its top; BACK lets the menu go
+	// (rows close to 48 dp when a long menu would run past the body's foot)
+	const TouchBox::Sheet s = TouchBox::sheet( FALSE );
+	const Int row = max( TouchUI_target(), min( TouchUI_listRow(), ( s.body.hi.y - s.body.lo.y ) / count ) );
+	TouchBox::place( menu, s.whole );
 	for( Int i = 0; i < count; ++i )
-	{
-		entries[ i ]->winSetPosition( 0, head + i * row );
-		entries[ i ]->winSetSize( width, row );
-	}
-	height = head + count * row;
-	menu->winSetSize( width, height );
-	menu->winSetPosition( ( TheDisplay->getWidth() - width ) / 2, ( TheDisplay->getHeight() - height ) / 2 );
+		TouchBox::place( entries[ i ], MenuBox::region( s.body.lo.x, s.body.lo.y + i * row, s.body.hi.x, s.body.lo.y + ( i + 1 ) * row ) );
+	menu->winSetInputFunc( rightClickSheetInput );
+	s_rcBackDown = FALSE;
 }
 
 void WOLOpenRowMenu( GameWindow *list )
@@ -1412,7 +1483,17 @@ void WOLBuddyOverlayUpdate( WindowLayout * layout, void *userData)
 WindowMsgHandledType WOLBuddyOverlayInput( GameWindow *window, UnsignedInt msg,
 																			 WindowMsgData mData1, WindowMsgData mData2 )
 {
-	switch( msg ) 
+	// touch: the sheet's BACK presses the hidden CLOSE, as Escape does
+	if( TouchUI_enabled() && buttonHide && ( msg == GWM_LEFT_DOWN || msg == GWM_LEFT_UP ) )
+	{
+		const Bool held = s_friendsBackDown;
+		if( LobbySheetBack( TouchBox::sheet( TRUE ), msg, mData1, s_friendsBackDown ) )
+			TheWindowManager->winSendSystemMsg( window, GBM_SELECTED, (WindowMsgData)buttonHide, buttonHideID );
+		if( held || s_friendsBackDown )
+			return MSG_HANDLED;
+	}
+
+	switch( msg )
 	{
 
 		// --------------------------------------------------------------------------------------------
@@ -1427,14 +1508,14 @@ WindowMsgHandledType WOLBuddyOverlayInput( GameWindow *window, UnsignedInt msg,
 				// ----------------------------------------------------------------------------------------
 				case KEY_ESC:
 				{
-					
+
 					//
 					// send a simulated selected event to the parent window of the
 					// back/exit button
 					//
 					if( BitTest( state, KEY_STATE_UP ) )
 					{
-						TheWindowManager->winSendSystemMsg( window, GBM_SELECTED, 
+						TheWindowManager->winSendSystemMsg( window, GBM_SELECTED,
 																							(WindowMsgData)buttonHide, buttonHideID );
 
 					}  // end if

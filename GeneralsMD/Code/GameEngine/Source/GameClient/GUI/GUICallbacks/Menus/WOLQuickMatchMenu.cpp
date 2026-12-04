@@ -828,7 +828,8 @@ static const Int QM_COLORS = 13;
 
 /// a colour box, in the colour combo's order: Random, then the Quick Match colours, 64 by 84 and 80 apart;
 /// touch: two rows of seven squares, 8 apart and 16 in, from 54 with 12 between the rows, each as wide as
-/// the panel gives (the touch master's box is 864 wide, so 112: 48 dp; online_layout.py T_QM_COLOUR)
+/// the panel gives (the touch master's box is 871 wide, so 113: 48 dp as TouchUI_dp rounds it; online_layout.py
+/// T_QM_COLOUR)
 static const Int QM_TOUCH_SWATCH_COLUMNS = (QM_COLORS + 2) / 2;
 static void colorBoxRect( GameWindow *panel, Int box, IRegion2D &r )
 {

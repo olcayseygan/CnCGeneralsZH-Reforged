@@ -927,14 +927,14 @@ static UnsignedInt s_noticeSerial = 0;
 
 /// the dialog's columns at 1080 (online_layout.py LOGIN_*): the server from 368 to 928, the sign-in from 976
 /// to 1552, both from 343 (the online head draws the foot's rule at 749); touch spreads them over the whole
-/// board, the server from 60 to 900 under BACK (from 262), the sign-in from 940 to 1860 from 130
-/// (online_layout.py T_LOGIN_*)
+/// board, the server a narrow column from 60 to 640 under BACK (from 262), the sign-in from 680 to 1860
+/// from 130 (online_layout.py T_LOGIN_*)
 struct LoginColumns
 {
 	Int left, serverRight, signInLeft, right, top, serverTop;
 };
 static const LoginColumns DESKTOP_LOGIN = { 368, 928, 976, 1552, 343, 343 };
-static const LoginColumns TOUCH_LOGIN = { 60, 900, 940, 1860, 130, 262 };
+static const LoginColumns TOUCH_LOGIN = { 60, 640, 680, 1860, 130, 262 };
 
 static const LoginColumns &loginColumns()
 {
@@ -1013,6 +1013,21 @@ static Int drawWords( DisplayString *words, Int x, Int middle, Color color )
 	return w;
 }
 
+/** A column's head, UIStyle::onlineSection's; touch: the 13 dp floor letters it taller than the rule's 24 under
+	* its top, so the rule goes under the letters' height and what follows starts under it. */
+static Int loginSection( DisplayString *words, Int left, Int right, Int top )
+{
+	if (!TouchUI_enabled())
+		return UIStyle::onlineSection( words, left, right, top );
+	GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
+	if (words->getFont() != font)
+		words->setFont( font );
+	words->draw( left, top, UIStyle::ACTIVE, UIStyle::SHADOW );
+	const Int rule = top + font->height + UIStyle::px( 4.0f );
+	UIStyle::litLine( left, rule, right - left, 1, UIStyle::FRAME );
+	return rule + UIStyle::px( 2.0f );
+}
+
 /** The dialog's panel, before the gadgets over it: the online head (glass, frame A, title, wordmark), the
 	* two columns' heads, the server column and the foot's rule.  While Sign In waits (connecting, signing
 	* in, checking files) a lit segment runs along a track under it. */
@@ -1023,8 +1038,8 @@ static void drawLoginPage( GameWindow *window, WinInstanceData *instData )
 		return;
 	const LoginColumns &columns = loginColumns();
 	const Int left = UIStyle::boardX( (Real)columns.left ), right = UIStyle::boardX( (Real)columns.serverRight );
-	const Int top = UIStyle::onlineSection( s_loginWords[WORD_SERVER_HEAD], left, right, UIStyle::boardY( (Real)columns.serverTop ) );
-	UIStyle::onlineSection( s_loginWords[WORD_SIGN_IN_HEAD], UIStyle::boardX( (Real)columns.signInLeft ),
+	const Int top = loginSection( s_loginWords[WORD_SERVER_HEAD], left, right, UIStyle::boardY( (Real)columns.serverTop ) );
+	loginSection( s_loginWords[WORD_SIGN_IN_HEAD], UIStyle::boardX( (Real)columns.signInLeft ),
 		UIStyle::boardX( (Real)columns.right ), UIStyle::boardY( (Real)columns.top ) );
 
 	// the server, 24, its ping light and its round trip; 29 under the head's rule (header-relative at 1080)
@@ -1057,7 +1072,13 @@ static void drawLoginPage( GameWindow *window, WinInstanceData *instData )
 		const Int chip = UIStyle::onlineChip( s_loginWords[WORD_NOTICE_CHIP], left, middle, TRUE );
 		drawWords( s_loginWords[WORD_NOTICE], left + chip + UIStyle::px( 14.0f ), middle, UIStyle::INK );
 	}
-	s_loginWords[WORD_LAUNCHER]->draw( left, top + UIStyle::px( 338.0f ), UIStyle::MUTED, UIStyle::SHADOW );
+	// touch: with no message of the day and no notice, who picks the server stands under what is shown, not
+	// at the column's foot with the column empty over it
+	Int launcherTop = top + UIStyle::px( 338.0f );
+	if (TouchUI_enabled() && !s_noticeOn
+		&& (s_onlineMOTD == NULL || s_onlineMOTD->winIsHidden() || GadgetStaticTextGetText( s_onlineMOTD ).isEmpty()))
+		launcherTop = top + UIStyle::px( s_countsShown ? 150.0f : 66.0f );
+	s_loginWords[WORD_LAUNCHER]->draw( left, launcherTop, UIStyle::MUTED, UIStyle::SHADOW );
 
 	if (buttonLogin && !buttonLogin->winIsHidden() && !BitTest( buttonLogin->winGetStatus(), WIN_STATUS_ENABLED )
 		&& (s_onlineAwaitWelcome || loginAttemptTime))

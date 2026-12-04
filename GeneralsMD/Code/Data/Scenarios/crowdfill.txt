@@ -1,0 +1,44 @@
+# Crowd fill probe: ten tanks parked on a point, ten more right-clicked onto the same point, then ten
+# more driven straight through the crowd to the far side.
+#
+# All of them steer by the flow field. Before 2026-12-04 the parked tanks held no goal of their own,
+# so the click handed their cells to the arrivals, and an arrival drove into the hull on its spot and
+# kept pushing (physics never pushes two live units apart). Now each arrival is handed the nearest
+# free cell and one held up short of it stops where it stands and keeps that spot. A tank held up on
+# the way crept on at a quarter speed straight into whatever stopped it; now it slides along the hull.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -randommap 3 2 small -autoskirmish 2 -takeover -seed 1 -maxframes 1600
+#     -scenario crowdfill -logPrefix crowdfill_
+#
+# Read HEADLESS ARRIVE for the Paladins and the Microwaves, and the last field of each HEADLESS
+# SPREAD line: pairs of tanks closer than their two bounding radii, and how many of those are deep
+# (closer than half). Frame 89 is the parked block alone, 450 after the Paladins came in, 600 to 1050
+# the Microwaves crossing the crowd, 2200 the end.
+#
+# Before (exe of 2026-12-04 19:19, seed 1, CRC 0xB1343979): Paladins 10 of 10, mean 154 frames, last
+# 199; Microwaves 9 of 10, mean 458, last 620, one still wedged in the crowd at (965,906). Closest pair
+# 35.0 parked, 22.7 at 450, 11.2 / 15.8 / 15.1 / 16.9 / 20.6 while crossing (600 to 1050), 19.8 at the
+# end. The overlap count came in with this change, so the old exe does not print it.
+#
+# After (seed 1, CRC 0xAC66932F): Paladins 10 of 10, mean 156; Microwaves 10 of 10, mean 596, last
+# 1041. Overlapping pairs 13(0) / 23(0) / 40(0) / 44(1) / 45(1) / 41(0) / 39(1) / 26(0) at the eight
+# tallies, closest pair 15.5. The Microwaves wedged in the parked block now ask the parked tank in
+# their road to move and climb the whole rescue ladder; before that, one sat 1067 frames on a no-op
+# repath every other frame.
+
+30    spawn       0  AmericaTankCrusader   10  start0:-400:-600  35
+30    spawn       0  AmericaTankPaladin    10  start0:0:-600     40
+30    spawn       0  AmericaTankMicrowave  10  start0:-650:-600  40
+89    tally       0  AmericaTank*
+90    playermove  0  AmericaTankPaladin    start0:-400:-600
+90    arrive      0  AmericaTankPaladin    start0:-400:-600  200
+450   tally       0  AmericaTank*
+480   playermove  0  AmericaTankMicrowave  start0:0:-600
+480   arrive      0  AmericaTankMicrowave  start0:0:-600  200
+600   tally       0  AmericaTank*
+700   tally       0  AmericaTank*
+800   tally       0  AmericaTank*
+900   tally       0  AmericaTank*
+1050  tally       0  AmericaTank*
+2200  tally       0  AmericaTank*

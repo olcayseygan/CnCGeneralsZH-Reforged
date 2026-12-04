@@ -1822,6 +1822,7 @@ static Bool executeTally( const ScenarioAction &action, Player *player )
 	// where a small group stands, for HEADLESS SPREAD: how far apart a mob's members walk and stand
 	const Int SPREAD_MAX = 32;
 	Coord3D spot[ SPREAD_MAX ];
+	Real reach[ SPREAD_MAX ];		// and each one's body, for the pairs standing inside each other
 	// and how fast the slowest and the fastest of them are moving: an Angry Mob's men keep one pace
 	Real slowest = 1.0e9f;
 	Real fastest = 0.0f;
@@ -1839,7 +1840,10 @@ static Bool executeTally( const ScenarioAction &action, Player *player )
 			experience += obj->getExperienceTracker()->getCurrentExperience();
 
 		if (alive < SPREAD_MAX)
+		{
 			spot[ alive ] = *obj->getPosition();
+			reach[ alive ] = obj->getGeometryInfo().getBoundingCircleRadius();
+		}
 		const PhysicsBehavior *physics = obj->getPhysics();
 		const Real speed = physics ? physics->getVelocityMagnitude() * LOGICFRAMES_PER_GAME_SECOND : 0.0f;
 		slowest = MIN( slowest, speed );
@@ -1866,6 +1870,8 @@ static Bool executeTally( const ScenarioAction &action, Player *player )
 		Real closest = 1.0e9f;
 		Real sum = 0.0f;
 		Real cx = 0.0f, cy = 0.0f;
+		Int overlaps = 0;			// pairs closer than their two bounding radii
+		Int deepOverlaps = 0;	// and closer than half of that: one parked inside the other
 		for (Int i = 0; i < alive; ++i)
 		{
 			Real nearest = 1.0e9f;
@@ -1875,7 +1881,13 @@ static Bool executeTally( const ScenarioAction &action, Player *player )
 					continue;
 				const Real dx = spot[ i ].x - spot[ j ].x;
 				const Real dy = spot[ i ].y - spot[ j ].y;
-				nearest = MIN( nearest, sqrtf( dx * dx + dy * dy ) );
+				const Real d = sqrtf( dx * dx + dy * dy );
+				nearest = MIN( nearest, d );
+				if (j > i && d < reach[ i ] + reach[ j ])
+				{
+					++overlaps;
+					if (d < 0.5f * (reach[ i ] + reach[ j ]))
+						++deepOverlaps;				}
 			}
 			closest = MIN( closest, nearest );
 			sum += nearest;
@@ -1893,8 +1905,9 @@ static Bool executeTally( const ScenarioAction &action, Player *player )
 			const Real dy = spot[ i ].y - cy;
 			widest = MAX( widest, sqrtf( dx * dx + dy * dy ) );
 		}
-		DEBUG_LOG(("HEADLESS SPREAD: frame %d slot %d '%s': %d units around (%.0f,%.0f), nearest neighbour closest %.1f mean %.1f, widest %.1f, speed %.1f to %.1f a second\n",
-							 action.frame, action.slot, action.selector.str(), alive, cx, cy, closest, sum / alive, widest, slowest, fastest));
+		DEBUG_LOG(("HEADLESS SPREAD: frame %d slot %d '%s': %d units around (%.0f,%.0f), nearest neighbour closest %.1f mean %.1f, widest %.1f, speed %.1f to %.1f a second, %d pairs overlapping (%d deep)\n",
+							 action.frame, action.slot, action.selector.str(), alive, cx, cy, closest, sum / alive, widest, slowest, fastest,
+							 overlaps, deepOverlaps));
 		if (action.radius > 0.0f)
 			DEBUG_LOG(("HEADLESS EXPECT: %s: frame %d slot %d '%s': widest %.1f, wanted at most %.0f\n",
 								 widest <= action.radius ? "PASS" : "FAIL",

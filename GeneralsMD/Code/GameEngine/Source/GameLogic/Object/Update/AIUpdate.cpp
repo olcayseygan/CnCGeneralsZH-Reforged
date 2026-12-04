@@ -1804,15 +1804,6 @@ Bool AIUpdateInterface::blockedBy(Object *other)
 	Coord3D pos = *obj->getPosition();
 	ICoord2D goalCell = *getPathfindGoalCell();
 
-	// If we are near our final goal, don't get stuck.
-	if (goalCell.x>0 && goalCell.y>0) {
-		Real dx = fabs(goalPos.x-pos.x);
-		Real dy = fabs(goalPos.y-pos.y);
-		if (dx<PATHFIND_CELL_SIZE_F && dy<PATHFIND_CELL_SIZE_F) {
-			return FALSE; // If we're approaching our goal, ignore obstacles.
-		}
-	}
-
 	Bool canCrush = obj->canCrushOrSquish(other, TEST_CRUSH_OR_SQUISH);
 	if (canCrush) return FALSE; // just run over them.
 
@@ -1827,6 +1818,17 @@ Bool AIUpdateInterface::blockedBy(Object *other)
 		return false; // don't collide.
 	}
 	Bool otherMoving = ( aiOther->m_locomotorGoalType != NONE );
+
+	/* If we are near our final goal, don't get stuck.  A unit steering by the flow field still stops
+		 for one standing still there: nothing pushes two live units apart, so ignoring him drove it into
+		 his hull and it sat inside him for good.  Stopped, it settles where it stands (doLocomotor). */
+	if (goalCell.x>0 && goalCell.y>0 && (otherMoving || getPath() == NULL || !getPath()->isFlowFieldPath())) {
+		Real dx = fabs(goalPos.x-pos.x);
+		Real dy = fabs(goalPos.y-pos.y);
+		if (dx<PATHFIND_CELL_SIZE_F && dy<PATHFIND_CELL_SIZE_F) {
+			return FALSE; // If we're approaching our goal, ignore obstacles.
+		}
+	}
 	Coord3D otherPos = *other->getPosition();
 	Real dx = pos.x-otherPos.x;
 	Real dy = pos.y-otherPos.y;
@@ -2137,7 +2139,20 @@ Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other
 
 			//DEBUG_LOG(("Blocked %s, %x, %s\n", getObject()->getTemplate()->getName().str(), getObject(), other->getTemplate()->getName().str()));
 			if (m_blockedFrames==0) m_blockedFrames = 1;
-			if (!needToRotate()) 
+			/* A flow route runs through whoever is parked on it: the field knows nothing of units and,
+				 unlike a searched path, a flow route never tells the allies on it to move (moveAllies).  One
+				 held up on the way by a parked ally asks him, every third of a second it gets nowhere.  Not
+				 within the last six cells, where it stops short and takes the spot it has instead (doLocomotor). */
+			if (!otherMoving && getPath() && getPath()->isFlowFieldPath()
+				&& m_noProgress > STUCK_PRESS_FRAMES && (m_noProgress - 1) % STUCK_PRESS_FRAMES == 0
+				&& getObject()->getRelationship(other) == ALLIES
+				&& Crowd_remaining(getObject()) > PATHFIND_CELL_SIZE_F * 6.0f
+				&& !aiOther->isBusy() && !aiOther->isAttacking()
+				&& !other->testStatus(OBJECT_STATUS_IS_USING_ABILITY))
+			{
+				aiOther->aiMoveAwayFromUnit(getObject(), CMD_FROM_AI);
+			}
+			if (!needToRotate())
 			{
 				// If we are already pointing in the right direction, we may be stuck.
 				if (!otherMoving)
@@ -2165,7 +2180,12 @@ Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other
 					}
 					// Intense logging jba
 					// DEBUG_LOG(("Blocked&Stuck !otherMoving\n"));
-					m_isBlockedAndStuck = TRUE;
+					/* Not on a flow route: computePath has no patch for one and only clears the flag, so all it
+						 did was put the unit in the path queue every other frame, and a unit waiting for a path
+						 counts as getting somewhere (updateProgress).  A Microwave nose to nose with a parked
+						 Crusader in crowdfill.txt stood 1057 frames that way and the rescue ladder never fired. */
+					if (getPath() == NULL || !getPath()->isFlowFieldPath())
+						m_isBlockedAndStuck = TRUE;
 					return FALSE;
 				}
 
@@ -2969,7 +2989,12 @@ void AIUpdateInterface::updateProgress( void )
 				|| m_curLocomotor == NULL || m_locomotorGoalType != POSITION_ON_PATH)
 	{
 		m_noProgress = 0;
-		m_rescueStage = 0;
+		/* Waiting for a route is not getting out: the ladder's own first rung asks for one, and wiping
+			 the rung here sent every stuck unit back to it, so nothing past a new route was ever tried.
+			 With every ground route a flow field the new route was the old one, and a Microwave wedged
+			 in a parked crowd in crowdfill.txt asked for it every two seconds for 50 seconds. */
+		if (!isWaitingForPath())
+			m_rescueStage = 0;
 		return;
 	}
 
@@ -3008,8 +3033,12 @@ void AIUpdateInterface::updateProgress( void )
 		 a swing, not coming about, and a soldier turns on the spot in a frame or two, so one turning
 		 without moving is not coming about either.  PathLab --dither, source 6187fe7c.  Soldiers only:
 		 a hull weaving in its lane reverses its turn all the time, and on tanks the rule moved
-		 nothing measurable (squad30, six seeds), so it is left where the trap is. */
-	if (self->isKindOf( KINDOF_INFANTRY ) && (reversedTurn || moved < ConvertRetailPerFrameRate(0.01f)))
+		 nothing measurable (squad30, six seeds), so it is left where the trap is.
+		 A hull short of a fifth of its speed that swings back the way it came is in the same trap (a
+		 hull weaving in its lane covers more ground than that and never gets here): a Microwave wedged
+		 between two parked tanks in crowdfill.txt had its slide aim flip between them every frame,
+		 swung 13 degrees to and fro, and stood 1067 frames with the ladder never asked. */
+	if (reversedTurn || (self->isKindOf( KINDOF_INFANTRY ) && moved < ConvertRetailPerFrameRate(0.01f)))
 		comingAbout = FALSE;
 
 	if (moved < asked * 0.2f && !comingAbout)
@@ -4481,14 +4510,26 @@ UpdateSleepTime AIUpdateInterface::doLocomotor( void )
 							if (blocked && speed > m_curMaxBlockedSpeed)
 							{
 								speed = m_curMaxBlockedSpeed;
-								if (onPathDistToGoal <= PATHFIND_CELL_SIZE_F * 6.0f && m_blockedFrames >= 12 && m_curMaxBlockedSpeed < 0.1f)
+								/* Held up short of a goal somebody stands on or in front of: stop here and take this
+									 spot.  The goal it gives up goes back to whoever can still reach it, and the next
+									 arrival is handed another cell rather than this one (checkForAdjust).  Counted on
+									 no progress as well, since the locomotor puts the blocked count back to 1 every
+									 frame it has turned to face its blocker. */
+								if (onPathDistToGoal <= PATHFIND_CELL_SIZE_F * 6.0f && m_curMaxBlockedSpeed < 0.1f
+									&& (m_blockedFrames >= 12 || m_noProgress > STUCK_PRESS_FRAMES))
 								{
 									getPath()->updateLastNode(getObject()->getPosition());
+									TheAI->pathfinder()->updateGoal(getObject(), getObject()->getPosition(), getObject()->getLayer());
 									m_crowdAimValid = FALSE;
 									m_crowdSepSmooth = 0.0f;
 									speed = 0.0f;
 								}
-								else if (onPathDistToGoal > PATHFIND_CELL_SIZE_F * 8.0f && m_blockedFrames > 6 && speed < myMaxSpeed * 0.25f)
+								/* Held up on the way: creep on at a quarter speed, but only along the hull in the
+									 way (the slide below), never into it.  It used to creep straight on, and with
+									 nothing pushing two live units apart a tank went through a parked one.  From
+									 six cells out, where the stop above ends, so no band is left to stall in. */
+								else if (sideStep && onPathDistToGoal > PATHFIND_CELL_SIZE_F * 6.0f && speed < myMaxSpeed * 0.25f
+									&& (m_blockedFrames > 6 || m_noProgress > STUCK_PRESS_FRAMES))
 								{
 									speed = myMaxSpeed * 0.25f;
 								}
@@ -4622,18 +4663,15 @@ UpdateSleepTime AIUpdateInterface::doLocomotor( void )
 						/* A unit backing out of somewhere is not following its route this frame, and
 							 nothing else may touch the point it is being sent to.  This is the one rung of
 							 the rescue ladder that has to steer rather than ask, and it is here rather than
-							 inside the crowd model because being wedged is not a crowd problem. */
-						if (!getPath()->isFlowFieldPath())
-						{
-							if (!rescueSteer(goalPos))
-							{
-								if (isDoingGroundMovement())
-									crowdSteer(goalPos, speed);
-							}
-						}
+							 inside the crowd model because being wedged is not a crowd problem.  A flow route
+							 backs out the same: skipped, the rung that sends it never ended and the ladder,
+							 which waits on it, went quiet for the rest of the match. */
+						if (!rescueSteer(goalPos) && !getPath()->isFlowFieldPath() && isDoingGroundMovement())
+							crowdSteer(goalPos, speed);
 
-						// a soldier touching a vehicle (processCollision): walk along its side, never into it
-						if (sideStep && !getObject()->isKindOf(KINDOF_VEHICLE))
+						// a soldier touching a vehicle (processCollision): walk along its side, never into it;
+						// a vehicle on a flow route touching another vehicle the same, as nothing else steers it off
+						if (sideStep && (!getObject()->isKindOf(KINDOF_VEHICLE) || getPath()->isFlowFieldPath()))
 						{
 							const Real len = sqrtf(sideAway.x*sideAway.x + sideAway.y*sideAway.y);
 							const Coord3D *here = getObject()->getPosition();

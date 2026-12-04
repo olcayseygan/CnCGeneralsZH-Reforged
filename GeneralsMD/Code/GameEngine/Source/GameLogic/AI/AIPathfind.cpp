@@ -7594,7 +7594,31 @@ Bool Pathfinder::checkForAdjust(Object *obj, const LocomotorSet& locomotorSet, B
 				cellX > m_logicalExtent.hi.x || 
 				cellY > m_logicalExtent.hi.y) return false; 
 	}
-	if (checkDestination(obj, cellX, cellY, layer, iRadius, center)) {
+	Bool isFree = checkDestination(obj, cellX, cellY, layer, iRadius, center);
+	/* An ally parked with no goal of its own (spawned there, or stopped short of a goal it gave up)
+		 marks its cells as somebody passing through, and checkDestination hands those out: an order into
+		 a standing crowd got a cell under a parked tank and the arrival drove into it and kept pushing.
+		 Such a stander keeps its cells here, unless it is in this unit's own group and leaving with it. */
+	const Int numCellsAbove = center ? iRadius + 1 : iRadius;
+	const Bool wave = movesAsWave(obj);
+	for (Int i = cellX - iRadius; isFree && i < cellX + numCellsAbove; i++) {
+		for (Int j = cellY - iRadius; isFree && j < cellY + numCellsAbove; j++) {
+			const PathfindCell *cell = getCell(layer, i, j);
+			const ObjectID posID = cell ? cell->getPosUnit() : INVALID_ID;
+			if (posID == INVALID_ID || posID == obj->getID() || cell->getGoalUnit() != INVALID_ID)
+				continue;
+			Object *parked = TheGameLogic->findObjectByID(posID);
+			if (parked == NULL || parked->getAI() == NULL || parked->getAI()->isMoving())
+				continue;
+			if (parked->getGroup() != NULL && parked->getGroup() == obj->getGroup())
+				continue;
+			if (wave && TheAodDirector->passesThrough(obj, parked))
+				continue;
+			if (obj->getRelationship(parked) == ALLIES)
+				isFree = false;
+		}
+	}
+	if (isFree) {
 		adjustCoordToCell(cellX, cellY,  center, adjustDest, cellP->getLayer());
 		Bool adjustedPathExists;
 		if (obj->isKindOf(KINDOF_AIRCRAFT)) {

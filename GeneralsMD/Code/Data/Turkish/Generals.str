@@ -25041,6 +25041,30 @@ GUI:MatchPauseNoRemaining
 "Bu maçtaki %d duraklatma hakkını kullandın."
 END
 
+GUI:TouchAttack
+"SALDIR"
+END
+
+GUI:TouchSelect
+"SEÇ"
+END
+
+GUI:TouchMove
+"HAREKET"
+END
+
+GUI:TouchStop
+"DUR"
+END
+
+GUI:TouchRally
+"TOPLANMA"
+END
+
+GUI:TouchSelectArmy
+"ORDUYU SEÇ"
+END
+
 GUI:MatchResume
 "Devam Et"
 END

@@ -68,6 +68,7 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/ObserverCamera.h"
 #include "GameClient/DirectStrikeHud.h"
+#include "GameClient/TouchControls.h"
 #include "W3DDevice/GameClient/W3DAssetManager.h"
 #include "W3DDevice/GameClient/W3DGUICallbacks.h"
 #include "W3DDevice/GameClient/W3DInGameUI.h"
@@ -513,6 +514,7 @@ void W3DInGameUI::recordDraw( void )
 	TheDisplay->endRecording();
 	TheDisplay->beginRecording( &m_hudOverlayDraw );
 	drawHudOverlay();
+	TouchControls_draw();		// over the command bar's windows too: a thumb's key may not hide under a panel
 	TheDisplay->endRecording();
 }
 

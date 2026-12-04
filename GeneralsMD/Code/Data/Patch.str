@@ -10867,6 +10867,30 @@ GUI:MatchPauseNoRemaining
 "You have used all %d pauses for this match."
 END
 
+GUI:TouchAttack
+"ATTACK"
+END
+
+GUI:TouchSelect
+"SELECT"
+END
+
+GUI:TouchMove
+"MOVE"
+END
+
+GUI:TouchStop
+"STOP"
+END
+
+GUI:TouchRally
+"RALLY"
+END
+
+GUI:TouchSelectArmy
+"SELECT ARMY"
+END
+
 GUI:MatchResume
 "Resume"
 END

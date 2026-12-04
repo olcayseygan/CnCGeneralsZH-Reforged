@@ -54,6 +54,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/LookAtXlat.h"
 #include "GameClient/ObserverCamera.h"
+#include "GameClient/TouchControls.h"
 #include "GameLogic/Module/UpdateModule.h"
 #include "GameLogic/GameLogic.h"
 
@@ -328,7 +329,13 @@ void LookAtTranslator::scrollView( void )
 		TheInGameUI->setScrollAmount(offset);
 	}
 	else	//not scrolling so reset amount
+	{
+		// the touch stick (TouchControls.h): pushed to the rim it pans at the scroll keys' speed
+		const Coord2D stick = TouchControls_stick();
+		offset.x = TheGlobalData->m_horizontalScrollSpeedFactor * SCROLL_AMT * TheGlobalData->m_keyboardScrollFactor * stick.x;
+		offset.y = TheGlobalData->m_verticalScrollSpeedFactor * SCROLL_AMT * TheGlobalData->m_keyboardScrollFactor * stick.y;
 		TheInGameUI->setScrollAmount(offset);
+	}
 
 	// The view turns this into the same number of world units at any height, so a pan crossed
 	// the screen ten times faster right down on the ground than from the farthest zoom, and
@@ -599,7 +606,8 @@ GameMessageDisposition LookAtTranslator::translateGameMessage(const GameMessage 
 			// The Classic mouse honours the box too: it is every player's mouse since the launcher
 			// stopped passing -mouse, and a borderless window has no desktop around it to scroll from.
 			const Bool edgeScrollAllowed = (!TheGlobalData->m_windowed || TheGlobalData->m_edgeScrollInWindowedMode)
-																			&& TheMouse->isCursorInWindow() && !TheObserverCamera.isDriving();
+																			&& TheMouse->isCursorInWindow() && !TheObserverCamera.isDriving()
+																			&& !TouchControls_enabled();	// a finger lifted at the edge leaves the pointer there
 
 			if (m_isScrolling)
 			{

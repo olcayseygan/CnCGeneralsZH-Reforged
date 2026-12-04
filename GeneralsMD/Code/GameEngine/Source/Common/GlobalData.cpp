@@ -1065,6 +1065,12 @@ GlobalData::GlobalData()
 	m_gridKeys = FALSE;
 	// the game's own mouse unless the launcher passes -mouse reforged
 	m_mouseStyle = MOUSE_STYLE_CLASSIC;
+	// a phone has no mouse; anywhere else -touch tries them with one
+#if defined(__ANDROID__)
+	m_touchControls = TRUE;
+#else
+	m_touchControls = FALSE;
+#endif
 	// the lobby's own colours until somebody asks for something else
 	m_playerColorScheme = PLAYER_COLORS_ORIGINAL;
 	// the words the game shipped with until somebody picks a translation

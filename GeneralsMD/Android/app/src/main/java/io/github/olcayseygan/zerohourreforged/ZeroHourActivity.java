@@ -7,6 +7,7 @@ import android.util.Log;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 
 import org.libsdl.app.SDLActivity;
 
@@ -60,6 +61,10 @@ public class ZeroHourActivity extends SDLActivity {
             arguments.add("-overlay");
             arguments.add(overlay.getAbsolutePath());
         }
+        // a test run's own switches: adb shell am start -n <package>/<activity> --es args "-autoskirmish 2"
+        String extra = getIntent() != null ? getIntent().getStringExtra("args") : null;
+        if (extra != null && !extra.trim().isEmpty())
+            arguments.addAll(Arrays.asList(extra.trim().split("\\s+")));
         return arguments.toArray(new String[0]);
     }
 }

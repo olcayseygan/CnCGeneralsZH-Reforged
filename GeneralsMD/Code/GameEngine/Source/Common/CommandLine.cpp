@@ -2021,6 +2021,19 @@ Int parseMouseStyle(char *args[], int num)
 	return 1;
 }
 
+/* -touch: the twin-thumb touch controls Android has by default (TouchControls.h), driven by the
+	 mouse, to try them on a desktop.  -touch off takes them away on a phone. */
+Int parseTouchControls(char *args[], int num)
+{
+	if (TheWritableGlobalData)
+	{
+		const Bool off = num > 1 && strcasecmp(args[1], "off") == 0;
+		TheWritableGlobalData->m_touchControls = !off;
+		return off ? 2 : 1;
+	}
+	return 1;
+}
+
 /* -dx11dump <directory>: write every program the Direct3D 11 backend generates into that
 	 * directory as it is built, named by the order it was built in with the state it came from on
 	 * its first line.  A generated program that draws the wrong thing cannot be read any other way:
@@ -3209,6 +3222,7 @@ static CommandLineParam params[] =
 	{ "-d3d9", parseDirect3D9 },
 	{ "-language", parseTextLanguage },
 	{ "-mouse", parseMouseStyle },
+	{ "-touch", parseTouchControls },
 	{ "-dx11dump", parseDirect3D11Dump },
 	{ "-dx11post", parseDirect3D11Post },
 	{ "-autocamera", parseAutoCamera },

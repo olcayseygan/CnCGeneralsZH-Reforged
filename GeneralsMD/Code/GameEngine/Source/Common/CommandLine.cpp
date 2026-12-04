@@ -2021,8 +2021,9 @@ Int parseMouseStyle(char *args[], int num)
 	return 1;
 }
 
-/* -touch: the twin-thumb touch controls Android has by default (TouchControls.h), driven by the
-	 mouse, to try them on a desktop.  -touch off takes them away on a phone. */
+/* -touch: the twin-thumb touch controls Android has by default (TouchControls.h), to try them on a
+	 desktop.  The mouse's left button is the first finger there on every build, as SDL's first finger is
+	 on a phone; -control's touch verbs put more fingers down.  -touch off takes them away on a phone. */
 Int parseTouchControls(char *args[], int num)
 {
 	if (TheWritableGlobalData)

@@ -58,6 +58,7 @@
 #include "GameClient/KeyDefs.h"
 #include "GameClient/DirectStrikeHud.h"
 #include "GameClient/Shell.h"
+#include "GameClient/TouchControls.h"
 #include "GameClient/View.h"
 #include "GameClient/WindowLayout.h"
 #include "GameClient/MetaEvent.h"
@@ -72,6 +73,7 @@
 #include "GameLogic/VictoryConditions.h"
 #include "GameNetwork/GameInfo.h"		// MAX_SLOTS, for the skirmish command's player count
 #include "GameNetwork/Online/OnlineQueues.h"
+#include "Lib/Clock.h"
 
 #include <vector>
 
@@ -1514,6 +1516,187 @@ static Bool handleUiCommand( const AsciiString &command )
 	return FALSE;
 }
 
+/* The drill's fingers, for touch down|move|up|hold: what a phone's fingers do, on any build.  The first
+	 finger down while no finger is the mouse becomes the mouse, SdlInput's rule (SDL's touch-as-mouse): its
+	 press, drag and lift go down the message stream as the mouse's left button, so it taps a menu's key and
+	 reaches the touch controls through TouchControlsTranslator as TOUCH_POINTER_MOUSE.  Every other finger
+	 goes to TouchControls_pointer* straight, as SDL's other fingers do, which is how one thumb holds the
+	 stick while the other works the arc.  Client only: the controls send their orders as messages. */
+struct DrillFinger
+{
+	Bool down;
+	Int id;									///< the script's number for it
+	ICoord2D at;						///< where it is, in game pixels
+	Bool timed;							///< a hold lets it go at releaseAt (Clock_Milliseconds)
+	UnsignedInt releaseAt;
+};
+static const Int DRILL_FINGERS = 10;
+static DrillFinger theDrillFingers[ DRILL_FINGERS ];
+static Bool theDrillMouseDown = FALSE;	///< a drill finger is the mouse
+static Int theDrillMouseFinger = 0;			///< which, while theDrillMouseDown
+
+static DrillFinger *drillFinger( Int id )
+{
+	for (Int i = 0; i < DRILL_FINGERS; ++i)
+	{
+		if (theDrillFingers[ i ].down && theDrillFingers[ i ].id == id)
+			return &theDrillFingers[ i ];
+	}
+	return NULL;
+}
+
+static Bool isDrillMouse( const DrillFinger &finger )
+{
+	return theDrillMouseDown && theDrillMouseFinger == finger.id;
+}
+
+/// puts a finger down; answers whether it is the mouse, and for another finger whether a control took it
+static Bool drillDown( DrillFinger &finger, Int id, Int x, Int y, Bool *taken )
+{
+	finger.down = TRUE;
+	finger.id = id;
+	finger.at.x = x;
+	finger.at.y = y;
+	finger.timed = FALSE;
+	finger.releaseAt = 0;
+	*taken = FALSE;
+	if (theDrillMouseDown)
+	{
+		*taken = TouchControls_pointerDown( id, x, y );
+		return FALSE;
+	}
+	theDrillMouseDown = TRUE;
+	theDrillMouseFinger = id;
+	if (TheMouse)
+		TheMouse->setPosition( x, y );	// the mouse's own position each pass is the finger's, not the cursor's
+	appendUiMouseButton( GameMessage::MSG_RAW_MOUSE_POSITION, x, y, FALSE );
+	appendUiMouseButton( GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN, x, y, TRUE );
+	return TRUE;
+}
+
+static void drillMove( DrillFinger &finger, Int x, Int y )
+{
+	if (isDrillMouse( finger ))
+	{
+		if (TheMouse)
+			TheMouse->setPosition( x, y );
+		ICoord2D now, delta;
+		now.x = x;
+		now.y = y;
+		delta.x = x - finger.at.x;
+		delta.y = y - finger.at.y;
+		GameMessage *drag = TheMessageStream->appendMessage( GameMessage::MSG_RAW_MOUSE_LEFT_DRAG );
+		drag->appendPixelArgument( now );
+		drag->appendPixelArgument( delta );
+		drag->appendIntegerArgument( KEY_STATE_NONE );
+	}
+	else
+		TouchControls_pointerMove( finger.id, x, y );
+	finger.at.x = x;
+	finger.at.y = y;
+}
+
+static void drillUp( DrillFinger &finger )
+{
+	if (isDrillMouse( finger ))
+	{
+		if (TheMouse)
+			TheMouse->setPosition( finger.at.x, finger.at.y );
+		appendUiMouseButton( GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP, finger.at.x, finger.at.y, TRUE );
+		theDrillMouseDown = FALSE;
+	}
+	else
+		TouchControls_pointerUp( finger.id, finger.at.x, finger.at.y );
+	finger.down = FALSE;
+}
+
+/// lets go the holds that are due, once a pass from ControlServer_poll
+static void releaseDrillHolds( void )
+{
+	const UnsignedInt now = Clock_Milliseconds();
+	for (Int i = 0; i < DRILL_FINGERS; ++i)
+	{
+		DrillFinger &finger = theDrillFingers[ i ];
+		if (finger.down && finger.timed && (Int)( now - finger.releaseAt ) >= 0)
+			drillUp( finger );
+	}
+}
+
+/* touch down <id> <x> <y> | touch move <id> <x> <y> | touch up <id> [<x> <y>] | touch hold <id> <x> <y> <ms>
+	 A finger by the script's number (0 or more) at game pixels.  up lifts where it is, or moves there
+	 first; hold puts it down and lifts it <ms> later without holding the socket, so other fingers keep
+	 moving meanwhile (a tap is a short hold, a radial's open is a long one).  The reply says whether the
+	 finger is the mouse ("mouse":true) or, for another finger, whether a touch control took it. */
+static Bool handleTouchCommand( const AsciiString &command )
+{
+	const char *line = command.str();
+	if (strncmp( line, "touch ", 6 ) != 0)
+		return FALSE;
+
+	char verb[ 8 ] = "";
+	Int id = 0, x = 0, y = 0, ms = 0;
+	const Int read = sscanf( line + 6, "%7s %d %d %d %d", verb, &id, &x, &y, &ms );
+	const Bool isDown = strcmp( verb, "down" ) == 0;
+	const Bool isMove = strcmp( verb, "move" ) == 0;
+	const Bool isUp = strcmp( verb, "up" ) == 0;
+	const Bool isHold = strcmp( verb, "hold" ) == 0;
+	const Bool shaped = ( ( isDown || isMove ) && read == 4 ) || ( isUp && ( read == 2 || read == 4 ) )
+		|| ( isHold && read == 5 && ms >= 0 );
+	if (!shaped || id < 0 || TheMessageStream == NULL)
+	{
+		replyError( "touch down|move <id> <x> <y>, touch up <id> [<x> <y>], touch hold <id> <x> <y> <ms>; id 0 or more" );
+		return TRUE;
+	}
+
+	DrillFinger *finger = drillFinger( id );
+	char members[ 96 ];
+	if (isDown || isHold)
+	{
+		if (finger != NULL)
+		{
+			replyError( "that finger is down already" );
+			return TRUE;
+		}
+		for (Int i = 0; i < DRILL_FINGERS && finger == NULL; ++i)
+		{
+			if (!theDrillFingers[ i ].down)
+				finger = &theDrillFingers[ i ];
+		}
+		if (finger == NULL)
+		{
+			replyError( "ten fingers are down" );
+			return TRUE;
+		}
+		Bool taken = FALSE;
+		const Bool mouse = drillDown( *finger, id, x, y, &taken );
+		if (isHold)
+		{
+			finger->timed = TRUE;
+			finger->releaseAt = Clock_Milliseconds() + (UnsignedInt)ms;
+		}
+		// a direct finger's take is known now; the mouse's only once the stream carries its press
+		if (mouse)
+			snprintf( members, sizeof( members ), "\"finger\":%d,\"mouse\":true", id );
+		else
+			snprintf( members, sizeof( members ), "\"finger\":%d,\"mouse\":false,\"taken\":%s", id, taken ? "true" : "false" );
+		replyOk( members );
+		return TRUE;
+	}
+
+	if (finger == NULL)
+	{
+		replyError( "that finger is not down" );
+		return TRUE;
+	}
+	if (isMove || read == 4)
+		drillMove( *finger, x, y );
+	if (isUp)
+		drillUp( *finger );
+	snprintf( members, sizeof( members ), "\"finger\":%d", id );
+	replyOk( members );
+	return TRUE;
+}
+
 /** Everything that changes the world is queued; see the header for why. */
 static void handleCommand( const AsciiString &command )
 {
@@ -1756,7 +1939,7 @@ static void handleCommand( const AsciiString &command )
 		return;
 	}
 
-	if (handleUiCommand( command ))
+	if (handleUiCommand( command ) || handleTouchCommand( command ))
 		return;
 
 	if (command == "select all")
@@ -2573,6 +2756,7 @@ void ControlServer_poll( void )
 	}
 
 	updateLockstep();
+	releaseDrillHolds();
 
 	// lan host's map, once the room it opened is up
 	extern void LanControl_update( void );

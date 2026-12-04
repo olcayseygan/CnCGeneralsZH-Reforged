@@ -41,6 +41,9 @@ Bool TouchControls_enabled( void );
 /// Where orders land, and where a building being placed stands: the middle of the screen
 ICoord2D TouchControls_crosshair( void );
 
+/// Where the message lines start: under the minimap's plate, clear of the camera hole
+ICoord2D TouchControls_messageCorner( void );
+
 /// The stick's push, -1..1 on each axis (y down the screen), zero when nobody holds it
 Coord2D TouchControls_stick( void );
 

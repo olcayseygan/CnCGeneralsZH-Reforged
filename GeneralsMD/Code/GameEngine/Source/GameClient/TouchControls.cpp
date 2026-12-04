@@ -81,10 +81,12 @@ const Real REACH = 1.1f;							///< a thumb on a key's rim still counts; at 1.1 
 const Real PLATE_GAP = 12.0f;					///< steel between a plate's edge and what it carries
 const Real MINIMAP_LEFT = SAFE_SIDE + 6.0f, MINIMAP_TOP = 10.0f, MINIMAP_SIZE = 118.0f;
 const Real COLUMN_WIDTH = 150.0f;			///< the money, power and points beside the big map
-const Real MINIMAP_PLATE_WIDTH = 174.4f, MINIMAP_PLATE_HEIGHT = 142.4f;	///< TouchMinimap
-const Real STRIP_WIDTH = 474.2f, STRIP_HEIGHT = 58.2f, STRIP_ART_LEFT = -1.9f;	///< TouchTopStrip, drawn from that far left of the strip's origin
-const Real STRIP_HALF = 235.0f;				///< from the strip's origin to its middle
-const Real STRIP_SPAN_LEFT = 172.2f, STRIP_SPAN_RIGHT_INSET = 241.6f;	///< the gap it is centred in: the minimap plate's glass edge to the top right plate
+const Real MINIMAP_PLATE_WIDTH = 232.3f, MINIMAP_PLATE_HEIGHT = 142.4f;	///< TouchMinimapPower: the minimap and the power bar standing beside it
+const Real MONEY_PLATE_LEFT = 240.3f, MONEY_PLATE_WIDTH = 160.3f, MONEY_PLATE_HEIGHT = 58.2f;	///< TouchMoneyPlate
+const Real MONEY_INSET_DP = 8.0f;			///< from the glass's left edge to the $
+const Real POINTS_PLATE_INSET = 407.3f, POINTS_PLATE_WIDTH = 181.8f, POINTS_PLATE_HEIGHT = 76.2f;	///< TouchPointsPlate, its left edge that far from the screen's right
+const Real POINTS_KEY_INSET = 393.3f, POINTS_KEY_RIGHT_INSET = 253.8f;	///< its key's left and right edges, from the screen's right
+const Real MESSAGE_GAP = 6.0f;					///< between the minimap's plate and the messages under it
 const Real SQUARE_KEY = 52.0f;				///< settings and close
 const Real CHIP_WIDTH = 128.0f;
 const Real TOP_RIGHT_FOOT = 74.0f;
@@ -196,6 +198,7 @@ DisplayString *theTexts[ TEXT_COUNT ] = { NULL };
 const Color WHITE = GameMakeColor( 236, 238, 242, 255 );
 const Color DIM = GameMakeColor( 128, 134, 144, 255 );
 const Color GOLD = GameMakeColor( 255, 200, 60, 255 );
+const Color POWER_WORD_COLOUR = GameMakeColor( 190, 198, 210, 255 );
 const Color CYAN = GameMakeColor( 0, 227, 255, 255 );
 const Color SHADOW = GameMakeColor( 0, 0, 0, 255 );
 
@@ -266,8 +269,24 @@ Bool arcShifted( void )
 IRegion2D topLeftPlate( void ) { return boxAt( 0.0f, 0.0f, MINIMAP_PLATE_WIDTH, MINIMAP_PLATE_HEIGHT ); }
 IRegion2D minimapBox( void ) { return boxAt( MINIMAP_LEFT, MINIMAP_TOP, MINIMAP_LEFT + MINIMAP_SIZE, MINIMAP_TOP + MINIMAP_SIZE ); }
 
-/// the money, the power bar and the points key, in a column starting at `left` dp, its top `top` dp down
-struct Column { IRegion2D money, power, powerBar, points; Real moneyInsetDp, labelInsetDp; };
+/// TouchMinimapPower's ENERJİ word and the channel its bar fills up, at the art's own measures
+IRegion2D powerWordBox( void ) { return boxAt( 166.1f, 6.1f, 226.2f, 25.9f ); }
+IRegion2D powerChannel( void ) { return boxAt( 190.1f, 32.0f, 202.2f, 128.0f ); }
+
+IRegion2D moneyPlate( void ) { return boxAt( MONEY_PLATE_LEFT, 0.0f, MONEY_PLATE_LEFT + MONEY_PLATE_WIDTH, MONEY_PLATE_HEIGHT ); }
+IRegion2D moneyGlass( void ) { return boxAt( 254.4f, 9.9f, 386.2f, 46.1f ); }
+
+/// TouchPointsPlate runs under the top right plate, so it is drawn first
+IRegion2D pointsPlate( void )
+{
+	const Real left = screenWidthDp() - POINTS_PLATE_INSET;
+	return boxAt( left, 0.0f, left + POINTS_PLATE_WIDTH, POINTS_PLATE_HEIGHT );
+}
+
+IRegion2D pointsKey( void ) { return boxAt( screenWidthDp() - POINTS_KEY_INSET, 9.9f, screenWidthDp() - POINTS_KEY_RIGHT_INSET, 62.1f ); }
+
+/// the money, the power bar and the points key in a column beside the big map, starting at `left` dp, its top `top` dp down
+struct Column { IRegion2D money, power, powerBar, points; };
 Column columnAt( Real left, Real top )
 {
 	Column column;
@@ -275,41 +294,12 @@ Column columnAt( Real left, Real top )
 	column.power = boxAt( left, top + 46.0f, left + COLUMN_WIDTH, top + 68.0f );
 	column.powerBar = boxAt( left + 62.0f, top + 52.0f, left + COLUMN_WIDTH - 4.0f, top + 62.0f );
 	column.points = boxAt( left, top + 74.0f, left + COLUMN_WIDTH, top + 118.0f );
-	column.moneyInsetDp = 10.0f;
-	column.labelInsetDp = 0.0f;
 	return column;
 }
 
 Real topRightPlateLeftDp( void )
 {
 	return screenWidthDp() - SAFE_SIDE - 4.0f - SQUARE_KEY - 10.0f - CHIP_WIDTH - PLATE_GAP;
-}
-
-/* The same three side by side along the top edge, on TouchTopStrip centred between the minimap's
-	 plate and the top right one, at the strip art's own measures.  ponytail: the strip keeps its
-	 width, so a screen narrower than about 20:9 runs it into the minimap; squeeze it if one matters. */
-Real stripOriginDp( void )
-{
-	return (STRIP_SPAN_LEFT + screenWidthDp() - STRIP_SPAN_RIGHT_INSET) / 2.0f - STRIP_HALF;
-}
-
-Column topRow( void )
-{
-	const Real x = stripOriginDp();
-	Column row;
-	row.money = boxAt( x + 12.2f, 9.9f, x + 144.0f, 46.1f );
-	row.power = boxAt( x + 150.0f, 9.9f, x + 310.0f, 46.1f );
-	row.powerBar = boxAt( x + 218.2f, 23.0f, x + 302.1f, 33.0f );
-	row.points = boxAt( x + 318.1f, 6.1f, x + 457.9f, 49.9f );
-	row.moneyInsetDp = 8.0f;
-	row.labelInsetDp = 6.2f;
-	return row;
-}
-
-IRegion2D topRowPlate( void )
-{
-	const Real left = stripOriginDp() + STRIP_ART_LEFT;
-	return boxAt( left, 0.0f, left + STRIP_WIDTH, STRIP_HEIGHT );
 }
 
 IRegion2D optionsBox( void )
@@ -429,9 +419,11 @@ Control controlAt( Int x, Int y )
 			return CONTROL_MINIMAP;
 		if (inside( topLeftPlate(), x, y ))
 			return CONTROL_PLATE;
-		if (inside( topRow().points, x, y ))
+		if (inside( moneyPlate(), x, y ))
+			return CONTROL_PLATE;
+		if (inside( pointsKey(), x, y ))
 			return CONTROL_POINTS;
-		if (inside( topRowPlate(), x, y ))
+		if (inside( pointsPlate(), x, y ))
 			return CONTROL_PLATE;
 	}
 
@@ -1176,6 +1168,21 @@ Bool drawThree( const char *prefix, const IRegion2D &box )
 	return TRUE;
 }
 
+/// the same standing up: T and B at their height, C stretched between
+Bool drawThreeDown( const char *prefix, const IRegion2D &box )
+{
+	const Image *topEnd = imageNamed( nameWith( prefix, "T" ) );
+	const Image *footEnd = imageNamed( nameWith( prefix, "B" ) );
+	if (topEnd == NULL || footEnd == NULL)
+		return FALSE;
+	const Int top = min( box.lo.y + artPixels( topEnd->getImageHeight() ), (box.lo.y + box.hi.y) / 2 );
+	const Int foot = max( box.hi.y - artPixels( footEnd->getImageHeight() ), top );
+	stretch( topEnd, box.lo.x, box.lo.y, box.hi.x, top );
+	stretch( imageNamed( nameWith( prefix, "C" ) ), box.lo.x, top, box.hi.x, foot );
+	stretch( footEnd, box.lo.x, foot, box.hi.x, box.hi.y );
+	return TRUE;
+}
+
 /// a dark pane with a lit edge, for a plate whose art is missing
 void drawPlate( const IRegion2D &box )
 {
@@ -1352,41 +1359,70 @@ UnicodeString grouped( UnsignedInt value )
 	return out;
 }
 
-/// $ and the money, ENERJİ and its bar, the points key with its stars
-void drawColumn( const Column &column, Player *player, Bool artPlate )
+/// $ and the money in its glass, the $ `insetDp` in from the glass's left edge
+void drawMoney( const IRegion2D &glass, Real insetDp, Player *player, Bool artPlate )
 {
-	drawWell( column.money, artPlate );
-	const Int moneyMid = (column.money.lo.y + column.money.hi.y) / 2;
+	drawWell( glass, artPlate );
+	const Int moneyMid = (glass.lo.y + glass.hi.y) / 2;
 	const Real DOLLAR_WIDTH_DP = 18.0f;
-	drawText( TEXT_DOLLAR, UnicodeString( u"$" ), FIGURE_DP, column.money.lo.x + px( column.moneyInsetDp ), moneyMid, ALIGN_START, ALIGN_MIDDLE, GOLD );
-	drawText( TEXT_MONEY, grouped( player->getMoney()->countMoney() ), FIGURE_DP, column.money.lo.x + px( column.moneyInsetDp + DOLLAR_WIDTH_DP ), moneyMid,
+	drawText( TEXT_DOLLAR, UnicodeString( u"$" ), FIGURE_DP, glass.lo.x + px( insetDp ), moneyMid, ALIGN_START, ALIGN_MIDDLE, GOLD );
+	drawText( TEXT_MONEY, grouped( player->getMoney()->countMoney() ), FIGURE_DP, glass.lo.x + px( insetDp + DOLLAR_WIDTH_DP ), moneyMid,
 		ALIGN_START, ALIGN_MIDDLE, WHITE );
+}
 
-	const Int powerMid = (column.powerBar.lo.y + column.powerBar.hi.y) / 2;
-	drawText( TEXT_POWER, word( "GUI:TouchPower" ), LABEL_DP, column.power.lo.x + px( column.labelInsetDp ), powerMid, ALIGN_START, ALIGN_MIDDLE, GameMakeColor( 190, 198, 210, 255 ) );
+/// the power used over the power made, filling the channel along it or, `standing`, up from its foot
+void drawPowerBar( const IRegion2D &channel, Player *player, Bool standing, Bool artPlate )
+{
 	if (!artPlate)
-		fillBox( column.powerBar, GameMakeColor( 0, 0, 0, 200 ) );
+		fillBox( channel, GameMakeColor( 0, 0, 0, 200 ) );
 	const Energy *energy = player->getEnergy();
 	const Int produced = energy->getProduction(), used = energy->getConsumption();
 	if (used > produced)
-		fillBox( column.powerBar, GameMakeColor( 230, 60, 40, 255 ) );	// short of power: the channel runs red
-	else if (produced > 0)
 	{
-		IRegion2D filled = column.powerBar;
-		filled.hi.x = filled.lo.x + REAL_TO_INT( (column.powerBar.hi.x - column.powerBar.lo.x) * max( (Real)used / produced, 0.02f ) );
-		if (!drawThree( "TouchPowerFill", filled ))
-			fillBox( filled, GameMakeColor( 84, 214, 64, 255 ) );
+		fillBox( channel, GameMakeColor( 230, 60, 40, 255 ) );	// short of power: the channel runs red
+		return;
 	}
+	if (produced <= 0)
+		return;
+	const Real share = max( (Real)used / produced, 0.02f );
+	IRegion2D filled = channel;
+	Bool drawn;
+	if (standing)
+	{
+		filled.lo.y = channel.hi.y - REAL_TO_INT( (channel.hi.y - channel.lo.y) * share );
+		drawn = drawThreeDown( "TouchPowerFillV", filled );
+	}
+	else
+	{
+		filled.hi.x = channel.lo.x + REAL_TO_INT( (channel.hi.x - channel.lo.x) * share );
+		drawn = drawThree( "TouchPowerFill", filled );
+	}
+	if (!drawn)
+		fillBox( filled, GameMakeColor( 84, 214, 64, 255 ) );
+}
 
-	// the points key opens the promotion screen
+/// the points key, which opens the promotion screen, with its stars and count
+void drawPointsKey( const IRegion2D &key, Player *player )
+{
 	const Int points = player->getSciencePurchasePoints();
-	drawButton( column.points, isHeld( CONTROL_POINTS ), FALSE );
-	const Int pointsMid = (column.points.lo.y + column.points.hi.y) / 2;
-	if (!drawCentred( nameWith( "TouchIconPowers", points > 0 ? "" : "I" ), column.points.lo.x + px( 34.0f ), pointsMid ))
-		drawStars( column.points.lo.x + px( 30.0f ), pointsMid, px( 13.0f ), points > 0 ? GOLD : DIM );
+	drawButton( key, isHeld( CONTROL_POINTS ), FALSE );
+	const Int pointsMid = (key.lo.y + key.hi.y) / 2;
+	if (!drawCentred( nameWith( "TouchIconPowers", points > 0 ? "" : "I" ), key.lo.x + px( 34.0f ), pointsMid ))
+		drawStars( key.lo.x + px( 30.0f ), pointsMid, px( 13.0f ), points > 0 ? GOLD : DIM );
 	UnicodeString pointsText;
 	pointsText.format( word( "GUI:TouchPoints" ), points );
-	drawText( TEXT_POINTS, pointsText, LABEL_DP, column.points.lo.x + px( 64.0f ), pointsMid, ALIGN_START, ALIGN_MIDDLE, points > 0 ? GOLD : DIM );
+	drawText( TEXT_POINTS, pointsText, LABEL_DP, key.lo.x + px( 64.0f ), pointsMid, ALIGN_START, ALIGN_MIDDLE, points > 0 ? GOLD : DIM );
+}
+
+/// the big map's column: the money, ENERJİ and its bar, the points key
+void drawColumn( const Column &column, Player *player, Bool artPlate )
+{
+	const Real BIG_MONEY_INSET_DP = 10.0f;
+	drawMoney( column.money, BIG_MONEY_INSET_DP, player, artPlate );
+	drawText( TEXT_POWER, word( "GUI:TouchPower" ), LABEL_DP, column.power.lo.x, (column.powerBar.lo.y + column.powerBar.hi.y) / 2,
+		ALIGN_START, ALIGN_MIDDLE, POWER_WORD_COLOUR );
+	drawPowerBar( column.powerBar, player, FALSE, artPlate );
+	drawPointsKey( column.points, player );
 }
 
 void drawMinimap( const IRegion2D &box, Player *player )
@@ -1397,22 +1433,30 @@ void drawMinimap( const IRegion2D &box, Player *player )
 	outlineBox( box, lineWidth(), GameMakeColor( 140, 160, 180, 255 ) );
 }
 
-/// the minimap alone in the top left corner, and the money, power and points in a strip along the top edge
-void drawTopLeft( Player *player )
+/// a plate's art at its own size, or the plain plate over `box` without it; whether the art drew
+Bool drawPlatePiece( const char *name, const IRegion2D &box )
 {
-	if (!drawPiece( "TouchMinimap", 0, 0 ))
-		drawPlate( topLeftPlate() );
-	drawMinimap( minimapBox(), player );
+	if (drawPiece( name, box.lo.x, box.lo.y ))
+		return TRUE;
+	drawPlate( box );
+	return FALSE;
+}
 
-	const IRegion2D strip = topRowPlate();
-	const Bool artPlate = drawPiece( "TouchTopStrip", strip.lo.x, strip.lo.y );
-	const Column row = topRow();
-	if (!artPlate)
-	{
-		drawPlate( strip );
-		drawWell( row.power, FALSE );
-	}
-	drawColumn( row, player, artPlate );
+/* The minimap top left with the power bar standing beside it, the money on its own plate to their
+	 right, and the points key on a plate that runs under the top right one, so drawn before it. */
+void drawTopHud( Player *player )
+{
+	const Bool minimapArt = drawPlatePiece( "TouchMinimapPower", topLeftPlate() );
+	drawMinimap( minimapBox(), player );
+	const IRegion2D wordBox = powerWordBox();
+	drawText( TEXT_POWER, word( "GUI:TouchPower" ), LABEL_DP, (wordBox.lo.x + wordBox.hi.x) / 2, (wordBox.lo.y + wordBox.hi.y) / 2,
+		ALIGN_MIDDLE, ALIGN_MIDDLE, POWER_WORD_COLOUR );
+	drawPowerBar( powerChannel(), player, TRUE, minimapArt );
+
+	drawMoney( moneyGlass(), MONEY_INSET_DP, player, drawPlatePiece( "TouchMoneyPlate", moneyPlate() ) );
+
+	drawPlatePiece( "TouchPointsPlate", pointsPlate() );
+	drawPointsKey( pointsKey(), player );
 }
 
 /// a piece standing on the screen's right edge, its top `y` pixels down; FALSE when the art is missing
@@ -2064,6 +2108,12 @@ ICoord2D TouchControls_crosshair( void )
 	return crosshair();
 }
 
+ICoord2D TouchControls_messageCorner( void )
+{
+	ICoord2D corner = { px( SAFE_SIDE + MESSAGE_GAP ), px( MINIMAP_PLATE_HEIGHT + MESSAGE_GAP ) };
+	return corner;
+}
+
 Coord2D TouchControls_stick( void )
 {
 	Coord2D push = { 0.0f, 0.0f };
@@ -2105,7 +2155,7 @@ void TouchControls_draw( void )
 	{
 		drawCrosshair();
 		drawSelectCircle();
-		drawTopLeft( player );
+		drawTopHud( player );
 		drawStick();
 	}
 	if (!thePowersOpen)

@@ -4161,9 +4161,10 @@ void InGameUI::drawClassicMessages( void )
 		return;
 
 	// the screen's own top left corner, not the menus' 4:3 box; HudWidth's centred area's on a screen
-	// wider than the choice
-	const Int x = hudPlay().lo.x + m_messagePosition.x;
-	Int y = m_messagePosition.y;
+	// wider than the choice; under touch, below the minimap's plate
+	const Bool touch = TouchControls_enabled();
+	const Int x = touch ? TouchControls_messageCorner().x : hudPlay().lo.x + m_messagePosition.x;
+	Int y = touch ? TouchControls_messageCorner().y : m_messagePosition.y;
 	for( Int i = CLASSIC_MESSAGES - 1; i >= 0; i-- )
 	{
 		ClassicMessage &line = m_classicMessages[ i ];
@@ -4186,7 +4187,8 @@ Int InGameUI::getMessageLinesBottom( void ) const
 {
 	GameFont *font = TheFontLibrary->getFont( m_messageFont,
 		TheGlobalLanguageData->adjustFontSize( m_messagePointSize ), m_messageBold );
-	return m_messagePosition.y + ( font != NULL ? CLASSIC_MESSAGES * font->height : 0 );
+	const Int top = TouchControls_enabled() ? TouchControls_messageCorner().y : m_messagePosition.y;
+	return top + ( font != NULL ? CLASSIC_MESSAGES * font->height : 0 );
 }
 
 //-------------------------------------------------------------------------------------------------

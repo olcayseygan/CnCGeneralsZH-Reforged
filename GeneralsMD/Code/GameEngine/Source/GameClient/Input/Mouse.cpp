@@ -51,6 +51,7 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/GlobalLanguage.h"
 #include "GameClient/Shell.h"
+#include "GameClient/TouchUI.h"
 
 #include "GameLogic/ScriptEngine.h"
 
@@ -863,6 +864,10 @@ void Mouse::setCursorTooltip( UnicodeString tooltip, Int delay, const RGBColor *
 {
 
 	//DEBUG_LOG(("%d Tooltip: %ls\n", TheGameClient->getFrame(), tooltip.str()));
+
+	// No hover on a phone: every cursor tooltip reads as empty, so nothing is ever drawn.
+	if ( TouchUI_enabled() )
+		tooltip.clear();
 
 	m_isTooltipEmpty = tooltip.isEmpty();
   m_tooltipDelay = delay;

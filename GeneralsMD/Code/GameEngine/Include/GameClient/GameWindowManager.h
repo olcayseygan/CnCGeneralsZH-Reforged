@@ -370,6 +370,18 @@ protected:
 
 	void dumpWindow( GameWindow *window );  ///< for debugging
 
+	/** The phone UI's gestures (TouchUI.h), off unless TouchUI_enabled.  touchGesture sees every
+		* mouse event first and returns TRUE when it took the event (*returnCode says how); a list
+		* press waits for its finger to tap, drag or hold, a press on anything else holds for the long
+		* press or turns into a drag scroll.  touchUpdate runs each frame: the long press's timer, the
+		* fling and the keyboard pan. */
+	Bool touchGesture( GameWindowMessage msg, ICoord2D *mousePos, void *data, WinInputReturnCode *returnCode );
+	void touchUpdate( void );
+	void touchCancelPress( const ICoord2D &pos );	///< the pressed window lets go, as a release off it
+	void touchScroll( const ICoord2D &at, Int pixels );	///< a drag of that many pixels at that point
+	void touchKeyboardPan( void );
+	void touchForget( GameWindow *window );				///< a window going away
+
 	GameWindow *m_windowList;			// list of all top level windows
 	GameWindow *m_windowTail;			// last in windowList
 

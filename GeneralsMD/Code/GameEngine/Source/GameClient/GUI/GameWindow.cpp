@@ -63,6 +63,7 @@
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/SelectionXlat.h"
+#include "GameClient/TouchUI.h"
 #ifdef _INTERNAL
 // for occasional debugging...
 //#pragma optimize("", off)
@@ -1396,6 +1397,7 @@ GameWindow *GameWindow::winPointInChild( Int x, Int y, Bool ignoreEnableCheck, B
 	GameWindow *parent;
 	GameWindow *child;
 	ICoord2D origin;
+	Bool underFinger = FALSE;
 
 	for( child = m_child; child; child = child->m_next ) 
 	{
@@ -1417,13 +1419,17 @@ GameWindow *GameWindow::winPointInChild( Int x, Int y, Bool ignoreEnableCheck, B
 		{
 			// the command bar's panes are rectangles over plates that are not
 			if( TheControlBar && TheControlBar->letsClickThrough( child, x, y ) )
+			{
+				underFinger = TRUE;
 				continue;
+			}
 
 			Bool enabled = ignoreEnableCheck || BitTest( child->m_status, WIN_STATUS_ENABLED );
 			Bool cancellable = allowDisabledCancel && BitTest( child->m_status, WIN_STATUS_CANCEL_WHEN_DISABLED );
 			Bool hidden = BitTest( child->m_status, WIN_STATUS_HIDDEN );
 			if( !hidden )
 			{
+				underFinger = TRUE;
 				if( enabled || cancellable )
 				{
 					return child->winPointInChild( x, y, ignoreEnableCheck, playDisabledSound, allowDisabledCancel );
@@ -1440,6 +1446,49 @@ GameWindow *GameWindow::winPointInChild( Int x, Int y, Bool ignoreEnableCheck, B
 		}
 
 	}  // end for child
+
+	// On the phone UI a button, a check box or a radio button drawn smaller than a finger is still hit
+	// at the target size round its middle; the nearest one wins where two such areas meet.  A window
+	// under the finger itself always comes first (the loop above), even a disabled one or one that lets
+	// the click through to the world: no neighbour takes a tap that landed on it.
+	if( TouchUI_enabled() && !underFinger )
+	{
+		const Int target = TouchUI_target();
+		GameWindow *nearest = NULL;
+		Int nearestDistance = 0;
+		for( child = m_child; child; child = child->m_next )
+		{
+			if( !BitTest( child->winGetStyle(), GWS_PUSH_BUTTON | GWS_CHECK_BOX | GWS_RADIO_BUTTON ) )
+				continue;
+			if( child->m_size.x >= target && child->m_size.y >= target )
+				continue;
+			if( BitTest( child->m_status, WIN_STATUS_HIDDEN ) )
+				continue;
+			if( !ignoreEnableCheck && !BitTest( child->m_status, WIN_STATUS_ENABLED )
+					&& !( allowDisabledCancel && BitTest( child->m_status, WIN_STATUS_CANCEL_WHEN_DISABLED ) ) )
+				continue;
+			Int left, top;
+			child->winGetScreenPosition( &left, &top );
+			const Int right = left + child->m_size.x;
+			const Int bottom = top + child->m_size.y;
+			const Int growX = max( 0, ( target - child->m_size.x + 1 ) / 2 );
+			const Int growY = max( 0, ( target - child->m_size.y + 1 ) / 2 );
+			if( x < left - growX || x > right + growX || y < top - growY || y > bottom + growY )
+				continue;
+			if( TheControlBar && TheControlBar->letsClickThrough( child, x, y ) )
+				continue;
+			const Int outX = x < left ? left - x : ( x > right ? x - right : 0 );
+			const Int outY = y < top ? top - y : ( y > bottom ? y - bottom : 0 );
+			const Int distance = outX * outX + outY * outY;
+			if( nearest == NULL || distance < nearestDistance )
+			{
+				nearest = child;
+				nearestDistance = distance;
+			}
+		}
+		if( nearest )
+			return nearest;
+	}
 
 	// not in any children, must be in parent
 	return this;

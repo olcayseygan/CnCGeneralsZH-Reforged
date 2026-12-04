@@ -53,6 +53,7 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Gadget.h"
 #include "GameClient/GadgetSlider.h"
+#include "GameClient/TouchUI.h"
 
 // DEFINES ////////////////////////////////////////////////////////////////////
 
@@ -161,7 +162,26 @@ WindowMsgHandledType GadgetHorizontalSliderInput( GameWindow *window, UnsignedIn
 			Int pageClickSize, clickPos;
 
 			window->winGetScreenPosition( &x, &y );
-	
+
+			// the phone UI: a tap at either end of the track steps the value one step that way
+			if( TouchUI_enabled() )
+			{
+				const Int end = TouchUI_target();
+				const Int step = max( 1, ( s->maxVal - s->minVal ) / 20 );
+				Int stepped = s->position;
+				if( mousex - x < end )
+					stepped -= step;
+				else if( mousex - x > size.x - end )
+					stepped += step;
+				if( stepped != s->position )
+				{
+					TheWindowManager->winSendSystemMsg( window, GSM_SET_SLIDER, stepped, 0 );
+					TheWindowManager->winSendSystemMsg( window->winGetOwner(), GSM_SLIDER_TRACK,
+																							(WindowMsgData)window, s->position );
+					break;
+				}
+			}
+
 			child->winGetSize( &childSize.x, &childSize.y );
 			child->winGetPosition( &childCenter.x, &childCenter.y );
 			childCenter.x += childSize.x / 2;

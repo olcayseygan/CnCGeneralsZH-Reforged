@@ -103,6 +103,13 @@ extern void GadgetListBoxSetBottomVisibleEntry( GameWindow *window, Int newPos )
 extern Int GadgetListBoxGetTopVisibleEntry( GameWindow *window );
 extern void GadgetListBoxSetTopVisibleEntry( GameWindow *window, Int newPos );
 
+/// scroll the list by that many pixels, positive towards its foot, kept inside the list; the
+/// pixels it moved (0 at an end).  The phone UI's drag and fling go through here.
+extern Int GadgetListBoxScrollPixels( GameWindow *listbox, Int pixels );
+/// the least height of a row, 0 for none.  On the phone UI every list is made with TouchUI_listRow;
+/// a list of prose (a chat log) sets 0 to keep its rows at the text's height.
+extern void GadgetListBoxSetMinRowHeight( GameWindow *listbox, Int pixels );
+
 extern void GadgetListBoxSetAudioFeedback( GameWindow *listbox, Bool enable );
 
 //

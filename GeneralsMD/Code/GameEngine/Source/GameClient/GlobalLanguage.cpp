@@ -58,6 +58,7 @@
 #include "Common/INI.h"
 #include "Common/Registry.h"
 #include "GameClient/GlobalLanguage.h"
+#include "GameClient/TouchUI.h"
 #if !defined(_WIN32)
 #include "glyphrasteriser.h"
 #include "posixpath.h"
@@ -227,6 +228,9 @@ Int GlobalLanguage::adjustFontSize(Int theFontSize)
 	const Int size = adjustFontSizeForScreen( theFontSize, TheGlobalData->m_xResolution,
 																						TheGlobalData->m_yResolution,
 																						m_resolutionFontSizeAdjustment );
+	// the phone's menus: no cap, and nothing under the 13 dp floor
+	if( TouchUI_enabled() )
+		return TouchUI_floorPoints( size );
 	// EA's rate (Language.ini's damping) and EA's 2x cap
 	if( size > theFontSize * 2 )
 		return theFontSize * 2;

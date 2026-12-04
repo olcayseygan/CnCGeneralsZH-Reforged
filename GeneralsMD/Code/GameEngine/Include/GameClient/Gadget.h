@@ -388,6 +388,8 @@ typedef struct _ListboxData
 	// pixels - a few thousand chat lines or replays - used to wrap these to a negative number and
 	// the scrollbar jumped to the wrong end of the list.
 	Int					displayPos;				// Position of current display entry in pixels
+	Int					minRowHeight;			// the least height of a row in pixels, 0 for none: the phone UI's
+																// list row (TouchUI.h); set by gogoGadgetListBox, not the template
 
 } ListboxData;
 

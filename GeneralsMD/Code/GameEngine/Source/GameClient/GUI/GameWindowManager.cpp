@@ -53,6 +53,8 @@
 #include "GameClient/GadgetRadioButton.h"
 #include "GameClient/GadgetCheckBox.h"
 #include "GameClient/GlobalLanguage.h"
+#include "GameClient/TouchUI.h"
+#include "Lib/Clock.h"
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/Shell.h"
 #include "Common/NameKeyGenerator.h"
@@ -267,6 +269,8 @@ void GameWindowManager::update( void )
 
 	// after the destroy pass, so a pointer left holding a freed window reads as DESTROYED here
 	logInputOwnersOnChange();
+
+	touchUpdate();
 
 	if(TheTransitionHandler)
 		TheTransitionHandler->update();
@@ -892,11 +896,429 @@ static Bool loneWindowOpen( GameWindow *lone )
 	return TRUE;
 }
 
+//-------------------------------------------------------------------------------------------------
+// The phone UI's gestures (TouchUI.h).  The first finger is the mouse (SdlInput), so a press comes
+// as GWM_LEFT_DOWN, its moves as GWM_LEFT_DRAG and GWM_MOUSE_POS and its lift as GWM_LEFT_UP.  A
+// press on a list waits: a lift within the slop is the click it held, replayed where the finger went
+// down; a move past the slop scrolls the list a pixel at a time and a lift while it moves flings it.
+// A press on anything else goes through at once; held still for TOUCH_LONG_PRESS_MS it lets go and
+// becomes a right click (not on a slider, a field or a draggable window, which keep the drag), and a press on a button, a box or a label that moves past the slop lets go
+// and scrolls whatever is under it by wheel notches, so a pane of rows scrolls from any of them.
+// Nothing here runs with the flag off.
+//-------------------------------------------------------------------------------------------------
+namespace
+{
+
+enum TouchScrollMode { TOUCH_SCROLL_NONE, TOUCH_SCROLL_LIST, TOUCH_SCROLL_WHEEL };
+
+struct TouchPress
+{
+	Bool down;							///< a finger is on the glass
+	Bool held;							///< its GWM_LEFT_DOWN waits: it landed on a list
+	Bool moved;							///< it went past the slop: no long press, and no tap
+	Bool taken;							///< a long press or a scroll: its moves and its lift are eaten
+	Int scroll;							///< TouchScrollMode
+	GameWindow *list;				///< the list it landed on
+	ICoord2D start, last;
+	UnsignedInt startMs;
+	Int sampleY;						///< the velocity's last sample
+	UnsignedInt sampleMs, lastMs;
+	Real velocity;					///< pixels a millisecond the content is pulled towards its foot
+	Real carry;							///< wheel pixels not yet a notch
+};
+
+struct TouchFling
+{
+	Int scroll;							///< TouchScrollMode, NONE when still
+	GameWindow *list;
+	ICoord2D at;
+	Real velocity;
+	Real pixelCarry;
+	Real wheelCarry;
+	UnsignedInt lastMs;
+};
+
+}	// namespace
+
+static TouchPress thePress;
+static TouchFling theFling;
+static Bool theTouchReplay = FALSE;			///< the gesture layer is sending an event of its own
+static Bool theTouchLeaveHover = FALSE;	///< a lift: the next frame drops the hover it left behind
+static GameWindow *thePannedRoot = NULL;	///< the screen the keyboard pan moved up
+static Int thePanShift = 0;
+
+const Real TOUCH_FLING_MIN_DP_PER_MS = 0.15f;	///< slower than this at the lift is no fling
+const Real TOUCH_FLING_STOP_DP_PER_MS = 0.02f;
+const Real TOUCH_FLING_DECAY_MS = 325.0f;				///< the speed falls by e every this long
+const UnsignedInt TOUCH_FLING_LATE_MS = 80;			///< a finger still this long before the lift does not fling
+
+static WinInputReturnCode touchReplay( GameWindowManager *manager, GameWindowMessage msg, ICoord2D at, void *data )
+{
+	theTouchReplay = TRUE;
+	const WinInputReturnCode code = manager->winProcessMouseEvent( msg, &at, data );
+	theTouchReplay = FALSE;
+	return code;
+}
+
+// A list the finger can scroll: the list window itself, not its arrows or its bar.
+static GameWindow *touchListAt( GameWindow *window )
+{
+	if( window == NULL || !BitTest( window->winGetStyle(), GWS_SCROLL_LISTBOX ) )
+		return NULL;
+	if( !BitTest( window->winGetStatus(), WIN_STATUS_ENABLED ) || BitTest( window->winGetStatus(), WIN_STATUS_HIDDEN ) )
+		return NULL;
+	return window;
+}
+
+void GameWindowManager::touchCancelPress( const ICoord2D &pos )
+{
+	GameWindow *window = m_grabWindow;
+	if( window == NULL )
+		return;
+	BitClear( window->m_status, WIN_STATUS_ACTIVE );
+	m_grabWindow = NULL;
+	winSendInputMsg( window, GWM_MOUSE_LEAVING, SHORTTOLONG( pos.x, pos.y ), 0 );
+	if( m_currMouseRgn == window )
+		m_currMouseRgn = NULL;
+}
+
+// Pixels the content moves towards its foot: a list moves itself, anything else gets a wheel notch
+// for every list row of drag.  Returns what a list moved, or the pixels asked for a wheel, or 0 when
+// no window took a notch.
+static Int touchScrollBy( GameWindowManager *manager, Int scroll, GameWindow *list, const ICoord2D &at,
+													Int pixels, Real *wheelCarry )
+{
+	if( pixels == 0 )
+		return 0;
+	if( scroll == TOUCH_SCROLL_LIST )
+		return GadgetListBoxScrollPixels( list, pixels );
+	if( scroll != TOUCH_SCROLL_WHEEL )
+		return 0;
+	const Real notch = (Real)max( 1, TouchUI_listRow() );
+	*wheelCarry += (Real)pixels;
+	Real wheel = 1.0f;
+	Bool taken = TRUE;
+	while( *wheelCarry >= notch )
+	{
+		*wheelCarry -= notch;
+		wheel = -1.0f;
+		taken = touchReplay( manager, GWM_WHEEL_DOWN, at, &wheel ) == WIN_INPUT_USED && taken;
+	}
+	while( *wheelCarry <= -notch )
+	{
+		*wheelCarry += notch;
+		wheel = 1.0f;
+		taken = touchReplay( manager, GWM_WHEEL_UP, at, &wheel ) == WIN_INPUT_USED && taken;
+	}
+	return taken ? pixels : 0;
+}
+
+// A pressed window that keeps the drag for itself: a slider, its thumb, a field, a draggable window.
+static Bool touchKeepsDrag( GameWindow *window )
+{
+	if( window == NULL )
+		return FALSE;
+	GameWindow *parent = window->winGetParent();
+	return BitTest( window->winGetStyle(), GWS_ALL_SLIDER | GWS_ENTRY_FIELD )
+		|| ( parent && BitTest( parent->winGetStyle(), GWS_ALL_SLIDER ) )
+		|| BitTest( window->winGetStatus(), WIN_STATUS_DRAGABLE );
+}
+
+void GameWindowManager::touchScroll( const ICoord2D &at, Int pixels )
+{
+	touchScrollBy( this, thePress.scroll, thePress.list, at, pixels, &thePress.carry );
+}
+
+Bool GameWindowManager::touchGesture( GameWindowMessage msg, ICoord2D *mousePos, void *data,
+																			WinInputReturnCode *returnCode )
+{
+	if( theTouchReplay || !TouchUI_enabled() || mousePos == NULL )
+		return FALSE;
+	const UnsignedInt now = Clock_Milliseconds();
+	const Int slop = TouchUI_tapSlop();
+
+	switch( msg )
+	{
+		case GWM_LEFT_DOWN:
+		{
+			// a press on a moving list only catches it, as on any phone; a press anywhere else, or on
+			// a pane the wheel moves, stops it and goes through
+			Bool caught = FALSE;
+			if( theFling.scroll == TOUCH_SCROLL_LIST && theFling.list )
+			{
+				GameWindow *under = getWindowUnderCursor( mousePos->x, mousePos->y );
+				caught = under == theFling.list || theFling.list->winIsChild( under );
+			}
+			theFling.scroll = TOUCH_SCROLL_NONE;
+
+			memset( &thePress, 0, sizeof( thePress ) );
+			thePress.down = TRUE;
+			thePress.start = thePress.last = *mousePos;
+			thePress.startMs = thePress.sampleMs = thePress.lastMs = now;
+			thePress.sampleY = mousePos->y;
+			if( caught )
+			{
+				thePress.taken = TRUE;
+				thePress.moved = TRUE;
+				*returnCode = WIN_INPUT_USED;
+				return TRUE;
+			}
+			if( m_mouseCaptor == NULL )
+				thePress.list = touchListAt( getWindowUnderCursor( mousePos->x, mousePos->y ) );
+			if( thePress.list )
+			{
+				thePress.held = TRUE;
+				*returnCode = WIN_INPUT_USED;
+				return TRUE;
+			}
+			return FALSE;
+		}
+
+		case GWM_LEFT_DRAG:
+		case GWM_MOUSE_POS:
+		{
+			if( !thePress.down )
+				return FALSE;
+			if( thePress.scroll == TOUCH_SCROLL_NONE )
+			{
+				if( thePress.taken )
+				{
+					*returnCode = WIN_INPUT_USED;
+					return TRUE;
+				}
+				if( !thePress.moved && abs( mousePos->x - thePress.start.x ) <= slop
+						&& abs( mousePos->y - thePress.start.y ) <= slop )
+				{
+					if( thePress.held )
+					{
+						*returnCode = WIN_INPUT_USED;
+						return TRUE;
+					}
+					return FALSE;
+				}
+				if( thePress.moved )
+					return FALSE;		// a drag the pressed window keeps: a slider's thumb, a field
+				thePress.moved = TRUE;
+				if( thePress.held )
+					thePress.scroll = TOUCH_SCROLL_LIST;
+				else
+				{
+					Bool wheel = FALSE;
+					if( m_grabWindow )
+						wheel = !touchKeepsDrag( m_grabWindow ) && BitTest( m_grabWindow->winGetStyle(),
+							GWS_PUSH_BUTTON | GWS_CHECK_BOX | GWS_RADIO_BUTTON | GWS_STATIC_TEXT );
+					else
+						wheel = getWindowUnderCursor( thePress.start.x, thePress.start.y ) != NULL
+							&& TheShell && TheShell->isShellActive();
+					if( !wheel )
+						return FALSE;
+					touchCancelPress( *mousePos );
+					thePress.scroll = TOUCH_SCROLL_WHEEL;
+				}
+				thePress.taken = TRUE;
+				thePress.last = thePress.start;
+			}
+
+			// the finger pulls the content: up shows what is below
+			const Int pixels = thePress.last.y - mousePos->y;
+			touchScroll( thePress.start, pixels );
+			if( now - thePress.sampleMs >= 8 )
+			{
+				const Real sample = (Real)( thePress.sampleY - mousePos->y ) / (Real)( now - thePress.sampleMs );
+				thePress.velocity = thePress.velocity * 0.2f + sample * 0.8f;
+				thePress.sampleY = mousePos->y;
+				thePress.sampleMs = now;
+			}
+			if( pixels != 0 )
+				thePress.lastMs = now;
+			thePress.last = *mousePos;
+			*returnCode = WIN_INPUT_USED;
+			return TRUE;
+		}
+
+		case GWM_LEFT_UP:
+		{
+			if( !thePress.down )
+				return FALSE;
+			thePress.down = FALSE;
+			theTouchLeaveHover = TRUE;
+			if( thePress.scroll != TOUCH_SCROLL_NONE )
+			{
+				const Real dp = TouchUI_pixelsPerDp();
+				if( now - thePress.lastMs <= TOUCH_FLING_LATE_MS
+						&& fabs( thePress.velocity ) >= TOUCH_FLING_MIN_DP_PER_MS * dp )
+				{
+					theFling.scroll = thePress.scroll;
+					theFling.list = thePress.list;
+					theFling.at = thePress.start;
+					theFling.velocity = thePress.velocity;
+					theFling.pixelCarry = 0.0f;
+					theFling.wheelCarry = thePress.carry;
+					theFling.lastMs = now;
+				}
+				*returnCode = WIN_INPUT_USED;
+				return TRUE;
+			}
+			if( thePress.taken )
+			{
+				*returnCode = WIN_INPUT_USED;
+				return TRUE;
+			}
+			if( thePress.held )
+			{
+				// the tap the list waited for, where the finger went down
+				touchReplay( this, GWM_LEFT_DOWN, thePress.start, data );
+				touchReplay( this, GWM_LEFT_UP, thePress.start, data );
+				*returnCode = WIN_INPUT_USED;
+				return TRUE;
+			}
+			return FALSE;
+		}
+
+		default:
+			return FALSE;
+	}
+}
+
+void GameWindowManager::touchForget( GameWindow *window )
+{
+	if( window == NULL )
+		return;
+	if( thePress.list == window )
+	{
+		thePress.list = NULL;
+		thePress.held = FALSE;
+		if( thePress.scroll == TOUCH_SCROLL_LIST )
+			thePress.scroll = TOUCH_SCROLL_NONE;
+	}
+	if( theFling.list == window )
+		theFling.scroll = TOUCH_SCROLL_NONE;
+	if( thePannedRoot == window )
+	{
+		thePannedRoot = NULL;
+		thePanShift = 0;
+	}
+}
+
+// A focused field the soft keyboard would cover lifts its whole screen (its top level window) until
+// the field's foot stands a gap over the keyboard, and the screen goes back when the keyboard hides,
+// the focus leaves or the screen changes.
+void GameWindowManager::touchKeyboardPan( void )
+{
+	const Int keyboardTop = TouchUI_keyboardTop();
+	GameWindow *field = m_keyboardFocus;
+	if( field && ( keyboardTop < 0 || !BitTest( field->winGetStyle(), GWS_ENTRY_FIELD )
+			|| BitTest( field->winGetStatus(), WIN_STATUS_HIDDEN ) ) )
+		field = NULL;
+	GameWindow *root = field;
+	while( root && root->winGetParent() )
+		root = root->winGetParent();
+
+	Int shift = 0;
+	if( root )
+	{
+		Int x, y, width, height;
+		field->winGetScreenPosition( &x, &y );
+		field->winGetSize( &width, &height );
+		if( root == thePannedRoot )
+			y += thePanShift;		// where the field stands with the screen back in place
+		shift = max( 0, y + height + TouchUI_gap() - keyboardTop );
+		shift = min( shift, max( 0, y - TouchUI_insetTop() ) );	// never past the screen's top
+	}
+
+	if( thePannedRoot && ( thePannedRoot != root || shift != thePanShift ) )
+	{
+		Int x, y;
+		thePannedRoot->winGetPosition( &x, &y );
+		thePannedRoot->winSetPosition( x, y + thePanShift );
+		thePannedRoot = NULL;
+		thePanShift = 0;
+	}
+	if( root && shift > 0 && thePannedRoot == NULL )
+	{
+		Int x, y;
+		root->winGetPosition( &x, &y );
+		root->winSetPosition( x, y - shift );
+		thePannedRoot = root;
+		thePanShift = shift;
+	}
+}
+
+void GameWindowManager::touchUpdate( void )
+{
+	if( !TouchUI_enabled() )
+	{
+		theFling.scroll = TOUCH_SCROLL_NONE;
+		return;
+	}
+	const UnsignedInt now = Clock_Milliseconds();
+
+	// A lift the windows never saw (a translator ahead of them kept it) ends the press all the same.
+	// The mouse is read before its messages go round, so the button reads up one pass before the
+	// lift arrives: only a second pass up is a lift that went elsewhere.
+	const Bool lifted = TheMouse && TheMouse->getMouseStatus()->leftState == MBS_Up;
+	static Int theLiftedPasses = 0;
+	theLiftedPasses = thePress.down && lifted ? theLiftedPasses + 1 : 0;
+	if( theLiftedPasses >= 2 )
+	{
+		thePress.down = FALSE;
+		thePress.held = FALSE;
+		theLiftedPasses = 0;
+	}
+
+	// the long press: a right click where the finger is, the press it began as let go
+	if( thePress.down && !lifted && !thePress.moved && !thePress.taken
+			&& now - thePress.startMs >= TOUCH_LONG_PRESS_MS
+			&& ( thePress.held || ( m_grabWindow != NULL && !touchKeepsDrag( m_grabWindow ) ) ) )
+	{
+		thePress.taken = TRUE;
+		if( !thePress.held )
+			touchCancelPress( thePress.start );
+		touchReplay( this, GWM_RIGHT_DOWN, thePress.start, NULL );
+		touchReplay( this, GWM_RIGHT_UP, thePress.start, NULL );
+	}
+
+	// the fling: the lift's speed, falling off
+	if( theFling.scroll != TOUCH_SCROLL_NONE && now != theFling.lastMs )
+	{
+		const Real dt = (Real)min( now - theFling.lastMs, (UnsignedInt)50 );
+		theFling.lastMs = now;
+		const Real move = theFling.velocity * dt + theFling.pixelCarry;
+		const Int pixels = REAL_TO_INT_FLOOR( move );
+		theFling.pixelCarry = move - (Real)pixels;
+		const Int moved = touchScrollBy( this, theFling.scroll, theFling.list, theFling.at, pixels, &theFling.wheelCarry );
+		theFling.velocity *= expf( -dt / TOUCH_FLING_DECAY_MS );
+		if( fabs( theFling.velocity ) < TOUCH_FLING_STOP_DP_PER_MS * TouchUI_pixelsPerDp()
+				|| ( pixels != 0 && moved == 0 ) )
+			theFling.scroll = TOUCH_SCROLL_NONE;
+	}
+
+	// a lifted finger hovers over nothing
+	if( theTouchLeaveHover && !thePress.down )
+	{
+		theTouchLeaveHover = FALSE;
+		if( m_currMouseRgn && m_grabWindow == NULL )
+		{
+			const ICoord2D at = thePress.last;
+			GameWindow *left = m_currMouseRgn;
+			m_currMouseRgn = NULL;
+			winSendInputMsg( left, GWM_MOUSE_LEAVING, SHORTTOLONG( at.x, at.y ), 0 );
+		}
+	}
+
+	touchKeyboardPan();
+}
+
 WinInputReturnCode GameWindowManager::winProcessMouseEvent( GameWindowMessage msg,
 																														ICoord2D *mousePos,
 																														void *data )
 {
 	WinInputReturnCode returnCode = WIN_INPUT_NOT_USED;
+
+	// the phone UI's gestures see the event first; with the flag off this returns FALSE at once
+	if( touchGesture( msg, mousePos, data, &returnCode ) )
+		return returnCode;
+
 	Bool objectTooltip = FALSE;
 	UnsignedInt packedMouseCoords;
 	GameWindow *window = NULL;
@@ -1281,8 +1703,8 @@ WinInputReturnCode GameWindowManager::winProcessMouseEvent( GameWindowMessage ms
 
 			}  // end if
 
-			// if tooltips are on set them into the window
-			Bool tooltipsOn = TRUE;
+			// if tooltips are on set them into the window; a phone has no hover to show one on
+			Bool tooltipsOn = !TouchUI_enabled();
 			if( tooltipsOn )
 			{
 //				if( toolTipWindow && toolTipWindow->winGetParent() && BitTest( toolTipWindow->winGetParent()->winGetInstanceData()->getStyle(), GWS_COMBO_BOX ))
@@ -1586,6 +2008,8 @@ Int GameWindowManager::winDestroy( GameWindow *window )
 	// sent GGM_CLOSE to.  No GGM_CLOSE here, the box is going anyway
 	if( m_loneWindow == window )
 		m_loneWindow = NULL;
+
+	touchForget( window );
 
 	// a menu closed mid-transition: the transition must not run on the window once it is freed
 	if( TheTransitionHandler )
@@ -2360,6 +2784,8 @@ GameWindow *GameWindowManager::gogoGadgetListBox( GameWindow *parent,
 	listboxData = NEW ListboxData;
 	DEBUG_ASSERTCRASH(listboxDataTemplate, ("listboxDataTemplate not initialized"));
 	memcpy( listboxData, listboxDataTemplate, sizeof( ListboxData ) );
+	// the phone UI's list row; no caller's template knows the field
+	listboxData->minRowHeight = TouchUI_enabled() ? TouchUI_listRow() : 0;
 
   // Add the list box data struct to the window's class data
   listbox->winSetUserData( listboxData );

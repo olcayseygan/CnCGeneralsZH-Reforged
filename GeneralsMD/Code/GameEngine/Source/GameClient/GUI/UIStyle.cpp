@@ -24,6 +24,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "GameClient/UIStyle.h"
+#include "GameClient/TouchUI.h"
 #include "Common/GlobalData.h"
 #include "Common/NameKeyGenerator.h"
 #include "Common/PlayerTemplate.h"
@@ -1143,6 +1144,7 @@ static void fill( const IRegion2D &r, Color color );
 static void outline( const IRegion2D &r, Color color );
 static Color black( Int alpha );
 static Int menuPx( Real at1080 );
+static GameFont *keyFont( Int px1080 );
 static void drawCentred( DisplayString *words, GameFont *font, const IRegion2D &box, Color color );
 
 /// a word the strings may not have yet: the key's, else the English
@@ -1184,7 +1186,8 @@ Bool onlinePageShowing( void )
 
 IRegion2D onlinePanel( void )
 {
-	if( s_openTab == ONLINE_TAB_NONE )
+	// the phone's login fills frame A's full panel like every other page
+	if( s_openTab == ONLINE_TAB_NONE && !TouchUI_enabled() )
 		return boardRect( ONLINE_LOGIN_LEFT, ONLINE_LOGIN_TOP, ONLINE_LOGIN_RIGHT, ONLINE_LOGIN_BOTTOM );
 	return boardRect( MENU_PANEL_LEFT, MENU_PANEL_TOP, MENU_PANEL_RIGHT, MENU_PANEL_BOTTOM );
 }
@@ -1427,7 +1430,7 @@ void onlinePageInit( GameWindow *parent, const char *layout, OnlineTab open )
 
 	// the tabs from the content's left edge on the tab row, each its words in capitals plus 28 a side,
 	// 8 apart (header.py); the master only stands them roughly there
-	GameFont *labelFont = menuFont( MENU_TEXT_LABEL + 2, TRUE );
+	GameFont *labelFont = keyFont( MENU_TEXT_LABEL + 2 );
 	const IRegion2D row = boardRect( ONLINE_LEFT, MENU_TABS_TOP, ONLINE_RIGHT, MENU_TABS_BOTTOM );
 	Int x = row.lo.x;
 	for( Int each = 0; each < ONLINE_TAB_COUNT; each++ )
@@ -1495,14 +1498,16 @@ void onlineHeader( const UnicodeString &title, const UnicodeString &subtitle )
 	s_friendsKeyRect.lo.x = s_friendsKeyRect.hi.x = 0;		// stood again by drawServerRow
 	s_friendsKeyRect.lo.y = s_friendsKeyRect.hi.y = 0;
 	const Bool signedOut = s_openTab == ONLINE_TAB_NONE;
+	const Bool touch = TouchUI_enabled();
+	const Bool loginBox = signedOut && !touch;		// the desktop's login dialog; the phone's is the full panel
 	const IRegion2D panel = onlinePanel();
 	glass( panel );
 	frameA( panel );
 
 	// every row keeps its offset from the panel's top left, so the login's dialog carries the same head
-	const Int dy = signedOut ? ONLINE_LOGIN_TOP - MENU_PANEL_TOP : 0;
-	const Int panelLeft = signedOut ? ONLINE_LOGIN_LEFT : MENU_PANEL_LEFT;
-	const Int panelRight = signedOut ? ONLINE_LOGIN_RIGHT : MENU_PANEL_RIGHT;
+	const Int dy = loginBox ? ONLINE_LOGIN_TOP - MENU_PANEL_TOP : 0;
+	const Int panelLeft = loginBox ? ONLINE_LOGIN_LEFT : MENU_PANEL_LEFT;
+	const Int panelRight = loginBox ? ONLINE_LOGIN_RIGHT : MENU_PANEL_RIGHT;
 	const IRegion2D row = boardRect( panelLeft + 28, MENU_TITLE_TOP + dy, panelRight - 28, MENU_TITLE_BOTTOM + dy );
 	const Int middle = ( row.lo.y + row.hi.y ) / 2;
 
@@ -1533,10 +1538,14 @@ void onlineHeader( const UnicodeString &title, const UnicodeString &subtitle )
 
 	const IRegion2D rule = boardRect( panelLeft + 2, MENU_HEADER_RULE + dy, panelRight - 2, MENU_HEADER_RULE + dy + 2 );
 	litLine( rule.lo.x, rule.lo.y, rule.hi.x - rule.lo.x, max( 1, rule.hi.y - rule.lo.y ), FRAME );
-	// the foot's faint rule, 90 over the panel's foot, the keys 14 under it
-	const Int footY = ( signedOut ? ONLINE_LOGIN_BOTTOM : MENU_PANEL_BOTTOM ) - ( MENU_PANEL_BOTTOM - MENU_FOOT_RULE );
-	const IRegion2D foot = boardRect( panelLeft + 28, footY, panelRight - 28, footY + 1 );
-	TheDisplay->drawFillRect( foot.lo.x, foot.lo.y, foot.hi.x - foot.lo.x, 1, withAlpha( FRAME, 110 ) );
+	// the foot's faint rule, 90 over the panel's foot, the keys 14 under it; the phone's taller keys
+	// (916-1028) would be crossed by it, so it has none
+	if( !touch )
+	{
+		const Int footY = ( loginBox ? ONLINE_LOGIN_BOTTOM : MENU_PANEL_BOTTOM ) - ( MENU_PANEL_BOTTOM - MENU_FOOT_RULE );
+		const IRegion2D foot = boardRect( panelLeft + 28, footY, panelRight - 28, footY + 1 );
+		TheDisplay->drawFillRect( foot.lo.x, foot.lo.y, foot.hi.x - foot.lo.x, 1, withAlpha( FRAME, 110 ) );
+	}
 
 	if( signedOut )
 	{
@@ -1635,6 +1644,9 @@ static Int menuPx( Real at1080 )
 Int menuTextPixels( Int px1080, Int screenWidth, Int screenHeight )
 {
 	const Int pixels = REAL_TO_INT( px1080 * boardFit( screenWidth, screenHeight ).scale + 0.5f );
+	// the phone's menus: the 13 dp floor of that screen in place of the desktop's
+	if( TouchUI_enabled() )
+		return max( pixels, TouchUI_dpOn( TOUCH_TEXT_SMALL_DP, screenHeight ) );
 	return max( pixels, MENU_TEXT_FLOOR );
 }
 
@@ -1648,6 +1660,16 @@ GameFont *menuFont( Int px1080, Bool bold )
 {
 	const Int em = menuTextPixels( px1080, TheDisplay->getWidth(), TheDisplay->getHeight() );
 	return TheFontLibrary->getFont( AsciiString( "Arial" ), menuFontPoints( em ), bold );
+}
+
+/// a key's or a tab's words, bold: on the phone at least the 16 dp body size, not the 13 dp floor
+static GameFont *keyFont( Int px1080 )
+{
+	if( !TouchUI_enabled() )
+		return menuFont( px1080, TRUE );
+	const Int screenHeight = TheDisplay->getHeight();
+	const Int em = max( menuTextPixels( px1080, TheDisplay->getWidth(), screenHeight ), TouchUI_dpOn( TOUCH_TEXT_BODY_DP, screenHeight ) );
+	return TheFontLibrary->getFont( AsciiString( "Arial" ), menuFontPoints( em ), TRUE );
 }
 
 static Color black( Int alpha )
@@ -1839,7 +1861,7 @@ void menuTab( const IRegion2D &box, DisplayString *label, Bool open, Bool hovere
 	}
 	else
 		outline( box, hovered ? EDGE_LIT : withAlpha( TAB_EDGE, 150 ) );
-	drawCentred( label, menuFont( MENU_TEXT_LABEL + 2, TRUE ), box, words );
+	drawCentred( label, keyFont( MENU_TEXT_LABEL + 2 ), box, words );
 }
 
 void menuKey( const IRegion2D &box, DisplayString *label, KeyState state, Bool primary )
@@ -1883,7 +1905,7 @@ void menuKey( const IRegion2D &box, DisplayString *label, KeyState state, Bool p
 	}
 	else
 		outline( box, EDGE );
-	drawCentred( label, menuFont( MENU_TEXT_KEY, TRUE ), box, words );
+	drawCentred( label, keyFont( MENU_TEXT_KEY ), box, words );
 }
 
 static KeyState keyStateOf( GameWindow *window, WinInstanceData *instData )
@@ -1927,7 +1949,7 @@ void setMenuKey( GameWindow *button, Bool primary )
 	if( button == NULL )
 		return;
 	button->winSetDrawFunc( primary ? menuPrimaryKeyDraw : menuKeyDraw );
-	button->winSetFont( menuFont( MENU_TEXT_KEY, TRUE ) );
+	button->winSetFont( keyFont( MENU_TEXT_KEY ) );
 }
 
 static void menuCheckBoxDraw( GameWindow *window, WinInstanceData *instData )
@@ -2245,7 +2267,7 @@ void menuTab( const IRegion2D &box, DisplayString *label, Bool open, Bool hovere
 	}
 	// the tab without its words, then the words and the count as one line, centred as menuTab centres
 	menuTab( box, NULL, open, hovered );
-	GameFont *font = menuFont( MENU_TEXT_LABEL + 2, TRUE );
+	GameFont *font = keyFont( MENU_TEXT_LABEL + 2 );
 	if( label->getFont() != font )
 		label->setFont( font );
 	UnicodeString number;

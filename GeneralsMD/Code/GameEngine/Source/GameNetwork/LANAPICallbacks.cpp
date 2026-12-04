@@ -306,6 +306,7 @@ Bool LANAPI::StartAutomatedGame( AsciiString mapName, Int seed, const UnsignedIn
 		 the room keeps a LAN room's own pace. */
 	game->setDayNight( TheGlobalData->m_dayNight );
 	game->setSupplyRegrow( findEarlyCommandLineOption( L"-nosupplyregrow" ) == NULL );	// RG=0 in every copy's string alike
+	game->setExtremeAI( findEarlyCommandLineOption( L"-extremeai" ) != NULL );	// EX=0 in every copy's string alike without it
 	Int speed = theAutomatedGameSpeed;
 	if (speed <= 0)
 		speed = findEarlyCommandLineOption( L"-gamespeed" ) != NULL ? TheGlobalData->m_autoSkirmishGameSpeedPercent : RETAIL_GAME_SPEED_PERCENT;
@@ -413,6 +414,7 @@ void LANAPI::OnGameStart( void )
       pref.setInt( "ProRules", m_currentGame->getProRules() ? 1 : 0 );
       pref.setInt( "DayNight", m_currentGame->getDayNight() ? 1 : 0 );
       pref.setInt( "SupplyRegrow", m_currentGame->getSupplyRegrow() ? 1 : 0 );
+      pref.setInt( "ExtremeAI", m_currentGame->getExtremeAI() ? 1 : 0 );
       pref.setInt( "AodLevel", m_currentGame->getAodLevel() );
       pref.setInt( "IncomeSharing", m_currentGame->getIncomeSharing() );
       pref.setInt( "TechRespawn", m_currentGame->getTechRespawn() );

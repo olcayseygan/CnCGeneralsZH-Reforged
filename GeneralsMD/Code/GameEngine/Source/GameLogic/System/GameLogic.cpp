@@ -296,6 +296,7 @@ GameLogic::GameLogic( void )
 	m_techRespawnDelay = 0;
 	m_supplyPileLimit = 0;
 	m_dayNight = FALSE;
+	m_extremeAI = FALSE;
 	m_supplyRegrow = TRUE;
 	m_loadedRandomPending = FALSE;
 	m_loadedSleepyPending = FALSE;
@@ -499,6 +500,7 @@ void GameLogic::reset( void )
 	TheAodDirector->reset();
 	m_dayNight = FALSE;	// a load sets it from the save before its objects, a new game from its options
 	m_supplyRegrow = TRUE;	// the same
+	m_extremeAI = FALSE;	// the same
 	DayNight_resetPicture();	// the shadow's darkness back; the next map keeps its own light
 
 	// a load that failed part way must not hand its stream or heap order to the next one
@@ -1579,6 +1581,8 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
       m_dayNight = TheGameInfo->getDayNight();
       // the host's box, read from the options every seat and the replay share; no switch reaches it
       m_supplyRegrow = TheGameInfo->getSupplyRegrow();
+      // the host's box the same way; -extremeai reaches it as TheSkirmishGameInfo's box for -autoskirmish
+      m_extremeAI = TheGameInfo->getExtremeAI();
     }
     else
     {
@@ -1591,6 +1595,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
       m_supplyPileLimit = 0;
       m_dayNight = FALSE;
       m_supplyRegrow = TRUE;
+      m_extremeAI = FALSE;
     }
 
     /* Pro Rules hold in the modes people play each other in, when the lobby's check box is ticked,
@@ -7220,13 +7225,15 @@ void GameLogic::prepareLogicForObjectLoad( void )
 	* 24: xfer m_frameObjectsChangedTriggerAreas
 	* 25: xfer TheAodDirector
 	* 26: xfer m_supplyRegrow
+	* 27: xfer the match pause
+	* 28: xfer m_extremeAI
 	*/
 // ------------------------------------------------------------------------------------------------
 void GameLogic::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 27;
+	const XferVersion currentVersion = 28;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -7763,6 +7770,11 @@ void GameLogic::xfer( Xfer *xfer )
     m_matchPausedBy = -1;
     memset( m_matchPausesUsed, 0, sizeof( m_matchPausesUsed ) );
   }
+
+  if ( version >= 28 )
+    xfer->xferBool( &m_extremeAI );
+  else if ( xfer->getXferMode() == XFER_LOAD )
+    m_extremeAI = TRUE;	// a save from before the box had its computers earning the bonus
 
 }  // end xfer
 

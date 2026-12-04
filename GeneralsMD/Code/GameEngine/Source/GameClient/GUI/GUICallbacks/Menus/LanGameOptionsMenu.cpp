@@ -142,6 +142,7 @@ static NameKeyType comboBoxUnitLimitID = NAMEKEY_INVALID;
 static NameKeyType checkBoxProRulesID = NAMEKEY_INVALID;
 static NameKeyType checkBoxDayNightID = NAMEKEY_INVALID;
 static NameKeyType checkBoxSupplyRegrowID = NAMEKEY_INVALID;
+static NameKeyType checkBoxExtremeAIID = NAMEKEY_INVALID;
 static NameKeyType comboBoxIncomeSharingID = NAMEKEY_INVALID;
 static NameKeyType comboBoxTechRespawnID = NAMEKEY_INVALID;
 static NameKeyType comboBoxSupplyPileLimitID = NAMEKEY_INVALID;
@@ -162,6 +163,7 @@ static GameWindow *comboBoxUnitLimit = NULL;
 static GameWindow *checkBoxProRules = NULL;
 static GameWindow *checkBoxDayNight = NULL;
 static GameWindow *checkBoxSupplyRegrow = NULL;
+static GameWindow *checkBoxExtremeAI = NULL;
 static GameWindow *comboBoxIncomeSharing = NULL;
 static GameWindow *comboBoxTechRespawn = NULL;
 static GameWindow *comboBoxSupplyPileLimit = NULL;
@@ -485,7 +487,7 @@ void LANDisableButtons()
 	comboBoxStartingCash->winEnable(false);
 
 	GameWindow *optionalGadgets[] = { comboBoxSuperweapons, comboBoxPeaceTime, comboBoxUnitLimit,
-		checkBoxProRules, checkBoxDayNight, checkBoxSupplyRegrow, comboBoxIncomeSharing, comboBoxTechRespawn, comboBoxSupplyPileLimit,
+		checkBoxProRules, checkBoxDayNight, checkBoxSupplyRegrow, checkBoxExtremeAI, comboBoxIncomeSharing, comboBoxTechRespawn, comboBoxSupplyPileLimit,
 		comboBoxGameSpeed };
 	for (Int i = 0; i < (Int)ARRAY_SIZE(optionalGadgets); ++i)
 	{
@@ -928,6 +930,23 @@ static void handleSupplyRegrowSelection()
   }
 }
 
+static void handleExtremeAISelection()
+{
+  LANGameInfo *myGame = TheLAN->GetMyGame();
+
+  if (myGame == NULL || checkBoxExtremeAI == NULL || myGame->getExtremeAI() == GadgetCheckBoxIsChecked( checkBoxExtremeAI ))
+    return;
+
+  myGame->setExtremeAI( GadgetCheckBoxIsChecked( checkBoxExtremeAI ) );
+  myGame->resetAccepted();
+
+  if (myGame->amIHost() && !s_isIniting)
+  {
+    TheLAN->RequestGameOptions(GenerateGameOptionsString(), true);
+    lanUpdateSlotList(); // Update the accepted button UI
+  }
+}
+
 static void handleUnitLimitSelection()
 {
   LANGameInfo *myGame = TheLAN->GetMyGame();
@@ -1043,6 +1062,7 @@ void InitLanGameGadgets( void )
   checkBoxProRulesID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxProRules" ) );
   checkBoxDayNightID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxDayNight" ) );
   checkBoxSupplyRegrowID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxSupplyRegrow" ) );
+  checkBoxExtremeAIID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxExtremeAI" ) );
   comboBoxIncomeSharingID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxIncomeSharing" ) );
   comboBoxTechRespawnID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxTechRespawn" ) );
   comboBoxSupplyPileLimitID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxSupplyPileLimit" ) );
@@ -1097,6 +1117,10 @@ void InitLanGameGadgets( void )
   DEBUG_ASSERTCRASH(checkBoxSupplyRegrow, ("Could not find the checkBoxSupplyRegrow"));
 	if (checkBoxSupplyRegrow)
 		UpdateSupplyRegrowCheckBox(checkBoxSupplyRegrow, TheLAN->GetMyGame(), TheLAN->AmIHost());
+  checkBoxExtremeAI = TheWindowManager->winGetWindowFromId( parentLanGameOptions, checkBoxExtremeAIID );
+  DEBUG_ASSERTCRASH(checkBoxExtremeAI, ("Could not find the checkBoxExtremeAI"));
+	if (checkBoxExtremeAI)
+		UpdateExtremeAICheckBox(checkBoxExtremeAI, TheLAN->GetMyGame(), TheLAN->AmIHost());
   comboBoxIncomeSharing =TheWindowManager->winGetWindowFromId( parentLanGameOptions, comboBoxIncomeSharingID );
   DEBUG_ASSERTCRASH(comboBoxIncomeSharing, ("Could not find the comboBoxIncomeSharing"));
 	if (comboBoxIncomeSharing)
@@ -1231,6 +1255,7 @@ void DeinitLanGameGadgets( void )
   checkBoxProRules = NULL;
   checkBoxDayNight = NULL;
   checkBoxSupplyRegrow = NULL;
+  checkBoxExtremeAI = NULL;
   comboBoxIncomeSharing = NULL;
   comboBoxTechRespawn = NULL;
   comboBoxSupplyPileLimit = NULL;
@@ -1310,6 +1335,7 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
     game->setStartShrouded( FALSE );	// no room offers Hidden Map; an old StartShrouded line stays unread
     game->setDayNight( pref.getInt( "DayNight", 0 ) != 0 );
     game->setSupplyRegrow( pref.getInt( "SupplyRegrow", 1 ) != 0 );
+    game->setExtremeAI( pref.getInt( "ExtremeAI", 0 ) != 0 );
     game->setAodLevel( Aod_clampLevel( pref.getInt( "AodLevel", AOD_LEVEL_ROOM ) ) );	// written onto an AOD map's string alone
     game->setIncomeSharing( pref.getInt( "IncomeSharing", INCOME_SHARING_OFF ) );
     game->setTechRespawn( pref.getInt( "TechRespawn", 0 ) );
@@ -1484,6 +1510,8 @@ void updateGameOptions( void )
 			UpdateDayNightCheckBox( checkBoxDayNight, theGame, TheLAN->AmIHost() );
 		if (checkBoxSupplyRegrow)
 			UpdateSupplyRegrowCheckBox( checkBoxSupplyRegrow, theGame, TheLAN->AmIHost() );
+		if (checkBoxExtremeAI)
+			UpdateExtremeAICheckBox( checkBoxExtremeAI, theGame, TheLAN->AmIHost() );
 		if (comboBoxIncomeSharing)
 			UpdateIncomeSharingComboBox( comboBoxIncomeSharing, theGame, TheLAN->AmIHost() );
 		if (comboBoxTechRespawn)
@@ -1799,6 +1827,12 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 				if ( controlID == checkBoxSupplyRegrowID )
 				{
 					handleSupplyRegrowSelection();
+					break;
+				}
+
+				if ( controlID == checkBoxExtremeAIID )
+				{
+					handleExtremeAISelection();
 					break;
 				}
 
@@ -2303,6 +2337,7 @@ static void lanRoomStatus( std::string &out )
 	lanMember( out, "prorules", game->getProRules(), TRUE );
 	lanMember( out, "daynight", game->getDayNight(), TRUE );
 	lanMember( out, "regrow", game->getSupplyRegrow(), TRUE );
+	lanMember( out, "extremeai", game->getExtremeAI(), TRUE );
 	lanMember( out, "startEnabled", buttonStart != NULL && buttonStart->winGetEnabled(), TRUE );
 	out += ",\"options\":";
 	lanJson( out, GameInfoToAsciiString( game ).str() );
@@ -2631,6 +2666,8 @@ Bool LanControl_command( const char *args, std::string *out )
 			box = checkBoxDayNight;
 		else if (key == "regrow")
 			box = checkBoxSupplyRegrow;
+		else if (key == "extremeai")
+			box = checkBoxExtremeAI;
 		Bool done = FALSE;
 		if (box != NULL)
 		{
@@ -2645,7 +2682,7 @@ Bool LanControl_command( const char *args, std::string *out )
 		else if (key == "cash")
 			done = lanPick( comboBoxStartingCash, value, "starting cash", &why );
 		else
-			why.format( "lan option knows speed, cash, unitlimit, prorules, daynight and regrow, not '%s'", key.str() );
+			why.format( "lan option knows speed, cash, unitlimit, prorules, daynight, regrow and extremeai, not '%s'", key.str() );
 		if (!done)
 			return lanRefuse( out, why );
 		DEBUG_LOG(("CONTROL: lan option %s %d\n", key.str(), value));

@@ -357,6 +357,13 @@ public:
   Bool getDayNight( void ) const { return m_dayNight; }
   void setDayNight( Bool on ) { m_dayNight = on; }
 
+  // Extreme AI: the host's box in a skirmish, LAN or custom online room, off in a Quick Match and Play
+  // vs AI.  Only with it on does a skirmish computer earn its rung's IncomePercent and the falling-behind
+  // bonus (Player::incomePercent); off it earns what a human does.  Off writes EX=0 and on writes
+  // nothing, so a string without EX (every replay from before the box) plays the bonus it was played with.
+  Bool getExtremeAI( void ) const { return m_extremeAI; }
+  void setExtremeAI( Bool on ) { m_extremeAI = on; }
+
   // Supply piles regrow (SupplyWarehouseDockUpdate::update), the fork's own rule since v0.1.0: the host's
   // box in a skirmish, LAN or custom online room, on in a Quick Match and Play vs AI.  On is the default,
   // so the options string carries RG=0 only when it is off and every string without it, old replays
@@ -418,6 +425,7 @@ protected:
   Int m_supplyPileLimit; // players who may gather from one supply pile at once, 0 = any number
   Bool m_startShrouded; // the map starts black for every player, Hidden Map (-startshrouded, old replays)
   Bool m_dayNight; // the day and night cycle runs, DN in the options string
+  Bool m_extremeAI; // skirmish computers earn their income bonus, EX=0 in the options string when not
   Bool m_supplyRegrow; // supply piles regrow, RG=0 in the options string when not
   Bool m_directStrikeMixed; // Direct Strike's Mixed rosters, MX in the options string
   Int m_aodLevel; // Art of Defense's difficulty, AL in the options string

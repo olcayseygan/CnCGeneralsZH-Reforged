@@ -105,6 +105,8 @@ void UpdateProRulesCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMay
 // The day and night box, the same thing for DN.
 void UpdateDayNightCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit);
 void UpdateSupplyRegrowCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit);
+// The Extreme AI box: the computer players' bonus income, off by default.
+void UpdateExtremeAICheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit);
 
 // The income sharing dropdown, one entry per IncomeSharing in GameInfo.h, travelling as IS.
 void PopulateIncomeSharingComboBox(GameWindow *comboBox, GameInfo *myGame, Bool hostMayEdit);
@@ -457,6 +459,7 @@ private:
 	Int m_supplyPileLimit;
 	Bool m_dayNight;
 	Bool m_supplyRegrow;
+	Bool m_extremeAI;
 	Bool m_directStrikeMixed;
 	Int m_aodLevel;
 	Int m_gameSpeedPercent;

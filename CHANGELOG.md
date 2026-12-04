@@ -20,6 +20,10 @@ A phone has no use for half the options screen, and some of it would melt one. O
 
 Getting the game onto the phone used to mean copying the archives across by cable. Now the app's first screen brings your own Zero Hour and Generals files over: press Send to phone in the PC launcher and scan the code it shows, or pick the folders yourself. Every file is checked against the PC's copy, and a copy cut off halfway picks up where it stopped. The app tells you when a new version is out and installs it when you say so, and after a crash it asks before sending the report.
 
+## Computers earn what you earn, unless you tick Extreme AI
+
+Every computer player used to be paid extra for the money its trucks brought home. A Hard computer banked $1.50 for each dollar, and up to $2.50 once it fell behind the strongest enemy; Insane about $2.70, and up to $5.50. You never saw it, and a computer you had out-played stayed in the match on money it had not gathered. Now a computer earns exactly what a player earns, dollar for dollar, at every level. Its difficulty is how it plays. The skirmish, LAN and online rooms have an Extreme AI box for anyone who wants the old paid computers back; the host ticks it and every computer in the match earns as before. Play vs AI and Team vs AI play without it. Replays and saved games from before the box play back with the computers' old income, as they were played.
+
 ## Mac and Linux builds on the download page
 
 Playing on a Mac or on Linux used to mean building the game from source. Every release now comes with a ready Mac app and a Linux AppImage that runs on the Steam Deck and any desktop Linux of the last five years, both on the download page and on the GitHub release. They play the same matches, replays and LAN games as Windows and find your Zero Hour by themselves. The Mac app is not notarised by Apple, so the first start needs one extra click, which the download page shows. The upscaled art is not part of either yet.

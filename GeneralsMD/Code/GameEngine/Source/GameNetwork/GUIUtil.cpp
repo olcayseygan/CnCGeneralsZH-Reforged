@@ -946,6 +946,15 @@ void UpdateSupplyRegrowCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hos
     GadgetCheckBoxSetChecked( checkBox, regrow );
 }
 
+void UpdateExtremeAICheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit)
+{
+  checkBox->winEnable( hostMayEdit );
+
+  const Bool extreme = myGame->getExtremeAI();
+  if ( GadgetCheckBoxIsChecked( checkBox ) != extreme )
+    GadgetCheckBoxSetChecked( checkBox, extreme );
+}
+
 // -----------------------------------------------------------------------------
 // Income sharing.  The entries are the IncomeSharing values in order, so an entry's position is
 // its value.
@@ -2422,6 +2431,7 @@ Bool FitDirectStrikeRoom(GameInfo *game)
 	if (game->getProRules()) { game->setProRules(FALSE); changed = TRUE; }
 	if (game->getDayNight()) { game->setDayNight(FALSE); changed = TRUE; }	// the lane runs its own light
 	if (!game->getSupplyRegrow()) { game->setSupplyRegrow(TRUE); changed = TRUE; }
+	if (game->getExtremeAI()) { game->setExtremeAI(FALSE); changed = TRUE; }	// the lane pays its own income
 	// the speed is the host's pick on the lobby's own chip, 1.0x when the room opens (the owner, 2026-11-23);
 	// the director's clock is game time, so every speed plays the same match
 	return changed;
@@ -2528,6 +2538,7 @@ Bool FitAodRoom(GameInfo *game, Int seats)
 	if (game->getProRules()) { game->setProRules(FALSE); changed = TRUE; }
 	if (game->getDayNight()) { game->setDayNight(FALSE); changed = TRUE; }
 	if (!game->getSupplyRegrow()) { game->setSupplyRegrow(TRUE); changed = TRUE; }
+	if (game->getExtremeAI()) { game->setExtremeAI(FALSE); changed = TRUE; }
 	return changed;
 }
 
@@ -2578,6 +2589,7 @@ Bool FitApocalypseRoom(GameInfo *game, Int seats)
 	if (game->getProRules()) { game->setProRules(FALSE); changed = TRUE; }
 	if (game->getDayNight()) { game->setDayNight(FALSE); changed = TRUE; }	// the mode runs its own day and night
 	if (!game->getSupplyRegrow()) { game->setSupplyRegrow(TRUE); changed = TRUE; }
+	if (game->getExtremeAI()) { game->setExtremeAI(FALSE); changed = TRUE; }
 	return changed;
 }
 
@@ -3391,7 +3403,7 @@ namespace
 		APOC_COUNT = 162,
 		// the rules' keys: RULE_WORDS a control, its label then a word a key
 		TEXT_RULES = TEXT_APOCALYPSE + APOC_COUNT,
-		RULE_CONTROLS = 28, RULE_WORDS = 6,		///< the online room's fourteen rules and eight labels, the Direct Strike and Art of Defense ones with them
+		RULE_CONTROLS = 28, RULE_WORDS = 6,		///< the online room's fifteen rules and eight labels, the Direct Strike and Art of Defense ones with them
 		// a Direct Strike room's TAKE SEAT on each open seat's row
 		TEXT_DS_TAKE = TEXT_RULES + RULE_CONTROLS * RULE_WORDS,
 		// a seat row's field cut to its box (player, personality, army, colour, team, handicap): ROOM_FIELDS a row
@@ -3575,7 +3587,7 @@ namespace
 		static const char *const pinned[] = { "StartingCashLabel", "ComboBoxStartingCash", "LabelSuperweapons", "ComboBoxSuperweapons",
 			"LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit",
 			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight",
-			"CheckBoxSupplyRegrow" };
+			"CheckBoxSupplyRegrow", "CheckBoxExtremeAI" };
 		for (Int i = 0; theRoomLayout != NULL && i < (Int)ARRAY_SIZE(pinned); ++i)
 			roomPark(roomWindow(theRoomLayout, pinned[i]));
 	}
@@ -4374,7 +4386,7 @@ namespace
 		static const char *const off[] = { "StartingCashLabel", "ComboBoxStartingCash", "LabelSuperweapons", "ComboBoxSuperweapons",
 			"LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit",
 			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight",
-			"CheckBoxSupplyRegrow", "CheckBoxUseStats", "CheckBoxLimitArmies" };
+			"CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxUseStats", "CheckBoxLimitArmies" };
 		for (Int i = 0; i < (Int)ARRAY_SIZE(off); ++i)
 			roomPark(roomWindow(theRoomLayout, off[i]));
 		if (LobbyRoomTouch())
@@ -4920,7 +4932,7 @@ namespace
 		if (theRoomLayout == NULL)
 			return;
 		static const char *const pinned[] = { "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit", "ComboBoxSupplyPileLimit",
-			"LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight", "CheckBoxSupplyRegrow", "TabLobbySettings", "TabChat" };
+			"LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight", "CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "TabLobbySettings", "TabChat" };
 		// a touch room keeps its tabs: its rules and its chat are pages over the seats, as in a classic room
 		const Bool touch = LobbyRoomTouch();
 		for (Int i = 0; i < (Int)ARRAY_SIZE(pinned) - (touch ? 2 : 0); ++i)
@@ -6364,6 +6376,7 @@ void LobbyChangeLog::reset( void )
 	m_supplyPileLimit = 0;
 	m_dayNight = FALSE;
 	m_supplyRegrow = TRUE;
+	m_extremeAI = FALSE;
 	m_directStrikeMixed = FALSE;
 	m_aodLevel = 0;
 	m_gameSpeedPercent = 100;
@@ -6395,6 +6408,7 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 	const Int curSupplyPile = game->getSupplyPileLimit();
 	const Bool curDayNight = game->getDayNight();
 	const Bool curSupplyRegrow = game->getSupplyRegrow();
+	const Bool curExtremeAI = game->getExtremeAI();
 	const Bool curDSMixed = game->getDirectStrikeMixed();
 	const Int curAodLevel = game->getAodLevel();
 	const Int curSpeed = game->getGameSpeedPercent();
@@ -6473,6 +6487,11 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 		if (curSupplyRegrow != m_supplyRegrow)
 		{
 			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:SupplyRegrow" ).str(), (curSupplyRegrow ? onStr : offStr).str() );
+			outLines.push_back( line );
+		}
+		if (curExtremeAI != m_extremeAI)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:ExtremeAI" ).str(), (curExtremeAI ? onStr : offStr).str() );
 			outLines.push_back( line );
 		}
 		if (curDSMixed != m_directStrikeMixed)
@@ -6584,6 +6603,7 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 	m_supplyPileLimit = curSupplyPile;
 	m_dayNight = curDayNight;
 	m_supplyRegrow = curSupplyRegrow;
+	m_extremeAI = curExtremeAI;
 	m_directStrikeMixed = curDSMixed;
 	m_aodLevel = curAodLevel;
 	m_gameSpeedPercent = curSpeed;

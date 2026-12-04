@@ -1555,6 +1555,14 @@ TOOLTIP:SupplyRegrow
 "A mined-out supply pile fills up again over time, faster with a supply centre beside it. Off, an empty pile stays empty."
 END
 
+GUI:ExtremeAI
+"Extreme AI"
+END
+
+TOOLTIP:ExtremeAI
+"Computer players earn bonus income."
+END
+
 GUI:UnitLimit
 "Unit Limit"
 END

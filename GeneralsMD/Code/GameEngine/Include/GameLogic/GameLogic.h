@@ -347,6 +347,12 @@ public:
 			saved ahead of the objects.  DayNight_isOn in DayNightCycle.h is the question to ask. */
 	Bool isDayNight( void ) const { return m_dayNight; }
 
+	/** Extreme AI: the lobby's box (EX=0 in the options string when off, absent meaning on as every
+			string before the box played).  Only then does a skirmish computer bank its rung's IncomePercent
+			and the falling-behind bonus (Player::incomePercent, AIPlayer::stepIncomeBonus); off it earns
+			what a human does.  Fixed when the match starts and carried by a save. */
+	Bool isExtremeAI( void ) const { return m_extremeAI; }
+
 	/** Supply piles regrow: the lobby's box (RG=0 in the options string turns it off), on in every game
 			without options, a campaign or the shell map included.  Fixed when the match starts and saved. */
 	Bool isSupplyRegrow( void ) const { return m_supplyRegrow; }
@@ -539,6 +545,7 @@ private:
 	UnsignedInt m_techRespawnDelay;		///< frames a destroyed tech building stays down, 0 = for good
 	Int m_supplyPileLimit;						///< players who may gather from one supply pile at once, 0 = any number
 	Bool m_dayNight;									///< the lobby's day and night cycle box
+	Bool m_extremeAI;									///< the lobby's Extreme AI box: skirmish computers earn their income bonus
 	Bool m_supplyRegrow;							///< the lobby's supply regrow box, on unless the options say off
 
 	/// a destroyed tech building waiting to stand again

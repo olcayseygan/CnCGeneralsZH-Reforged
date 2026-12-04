@@ -10329,6 +10329,8 @@ static Int incomeStrength( Player *player )
 //----------------------------------------------------------------------------------------------------------
 void AIPlayer::stepIncomeBonus( void )
 {
+	if( !TheGameLogic->isExtremeAI() )
+		return;		// no bonus without the lobby's Extreme AI box (Player::incomePercent); m_incomeBonus stays 0
 	// the living sides in the match that are this player, its allies or its enemies, in player list order
 	Player *seat[ MAX_PLAYER_COUNT ];
 	Int worth[ MAX_PLAYER_COUNT ];

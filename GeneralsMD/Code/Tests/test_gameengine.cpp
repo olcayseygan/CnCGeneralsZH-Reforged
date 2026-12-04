@@ -3065,6 +3065,18 @@ TEST(skirmish_ai_earnings_bonus_when_behind)
 	}
 }
 
+/* Player.cpp: the rung's percent and the bonus only under the lobby's Extreme AI box; off, a computer
+	 banks what a human does whatever its rung and however far behind it is. */
+TEST(skirmish_ai_income_flat_without_extreme_ai)
+{
+	CHECK_EQ( SkirmishAIIncomePercent( FALSE, 150, 0 ), 100 );
+	CHECK_EQ( SkirmishAIIncomePercent( FALSE, 150, 100 ), 100 );
+	CHECK_EQ( SkirmishAIIncomePercent( FALSE, 100, 25 ), 100 );
+	CHECK_EQ( SkirmishAIIncomePercent( TRUE, 150, 100 ), 250 );
+	CHECK_EQ( SkirmishAIIncomePercent( TRUE, 100, 0 ), 100 );
+	CHECK_EQ( EarnedAmount( 1000, SkirmishAIIncomePercent( FALSE, 150, 100 ) ), 1000u );
+}
+
 /* Player.cpp: the bonus weighs whole sides, not one seat against another. */
 TEST(skirmish_ai_earnings_bonus_weighs_sides)
 {
@@ -30150,6 +30162,22 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
 	CHECK( !guest.getDayNight() );
 	TheWritableGlobalData->m_dayNight = savedSwitch;
+
+	/* Extreme AI is off in a new room and writes EX=0; on writes nothing, so a string without EX (every
+		 replay before the box, whose computers had the income bonus) parses on and plays back as it was
+		 played. */
+	CHECK( !host.getExtremeAI() );
+	CHECK( strstr( picked.str(), "EX=0;" ) != NULL );
+	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	CHECK( !guest.getExtremeAI() );
+	host.setExtremeAI( TRUE );
+	const AsciiString extreme = GameInfoOptionsString( &host, mapPath, 0 );
+	host.setExtremeAI( FALSE );
+	CHECK( strstr( extreme.str(), "EX=" ) == NULL );
+	CHECK( ParseAsciiStringToGameInfo( &guest, extreme ) );
+	CHECK( guest.getExtremeAI() );
+	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	CHECK( !guest.getExtremeAI() );
 
 	/* Supply piles regrow by default, so the key is written only when off (RG=0) and a string without it,
 		 every replay and room before the box, parses on. */

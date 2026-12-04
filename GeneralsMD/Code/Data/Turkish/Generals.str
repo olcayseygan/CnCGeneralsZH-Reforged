@@ -16011,6 +16011,14 @@ TOOLTIP:SupplyRegrow
 "Tükenen ikmal yığını zamanla yeniden dolar, yanında ikmal merkezi varsa daha çabuk. Kapalıyken boşalan yığın boş kalır."
 END
 
+GUI:ExtremeAI
+"Ekstrem YZ"
+END
+
+TOOLTIP:ExtremeAI
+"Bilgisayar oyuncuları ek gelir kazanır."
+END
+
 GUI:UnitLimit
 "Birlik Sınırı"
 END

@@ -228,6 +228,9 @@ void IncomeSideWorths( const Int *worth, const PlayerMaskType *allies, Int count
 // One weighing's move from the bonus it has toward that target, at most maxBonus over
 // AI_INCOME_BONUS_STEPS rounded up, so every ceiling is reached in the same number of weighings.
 Int IncomeBonusStep( Int bonus, Int target, Int maxBonus );
+// What a skirmish computer banks in percent: its rung's IncomePercent plus the falling-behind bonus under
+// the lobby's Extreme AI box (GameLogic::isExtremeAI), and 100, a human's, without it.
+Int SkirmishAIIncomePercent( Bool extremeAI, Int ratedPercent, Int bonus );
 
 // Pro Rules, PRO-RULES.md: what every skirmish and network match refuses whoever plays it.
 // GameLogic::isProRules() says whether a match is under them; these say what they cover, by name

@@ -243,8 +243,12 @@ SUPPLY_REGROW = ("CheckBoxSupplyRegrow", "GUI:SupplyRegrow", "TOOLTIP:SupplyRegr
 # The Hidden Map box sat between the two until the owner took it out of every room on 2026-11-25;
 # ranked Quick Match dropped its black start on 2026-12-02 (SH in the options string, old replays).
 RETIRED_HIDDEN_MAP_BOX = "CheckBoxStartShrouded"
+# Extreme AI (the computer players' bonus income, off by default), cloned from the regrow box and put
+# after it; GameInfo's ExtremeAI.
+EXTREME_AI = ("CheckBoxExtremeAI", "GUI:ExtremeAI", "TOOLTIP:ExtremeAI")
 # the skirmish room is the mockup's; the network rooms add peace time and Pro Rules, the online room
-# the two rules its host pins at creation (Record Stats, Original Armies Only) as a sixth row
+# the two rules its host pins at creation (Record Stats, Original Armies Only) as a sixth row, Extreme AI
+# beside them; the LAN room's four boxes go two and two
 # The Direct Strike room's own two rules, in every room and hidden: its team size (a label and a combo
 # cloned from the game speed row, filled by the code) and Mixed (a box cloned from the unit limit one).
 # The code shows them in a Direct Strike room in place of the rules the mode sets itself, and acts on
@@ -258,16 +262,18 @@ DS_MIXED = ("CheckBoxDirectStrikeMixed", "GUI:DirectStrikeMixed", "TOOLTIP:Direc
 AOD_LEVEL = ("LabelAodLevel", "ComboBoxAodLevel")
 AOD_LEVEL_TEXT, AOD_LEVEL_TOOLTIP = "GUI:AodLevelLabel", "TOOLTIP:AodLevel"
 SKIRMISH_GRID = [[GAME_SPEED_DROPDOWN], [CASH, PILE], [TECH, SUPERWEAPONS], [INCOME, UNIT_LIMIT],
-                 [DAY_NIGHT[0], SUPPLY_REGROW[0]]]
-LAN_GRID = [[GAME_SPEED_DROPDOWN, CASH], [PEACE, PILE], [TECH, SUPERWEAPONS], [INCOME, UNIT_LIMIT],
-            [DAY_NIGHT[0], "CheckBoxProRules", SUPPLY_REGROW[0]]]
-GAMESPY_GRID = LAN_GRID + [["CheckBoxUseStats", "CheckBoxLimitArmies"]]
+                 [DAY_NIGHT[0], SUPPLY_REGROW[0], EXTREME_AI[0]]]
+NETWORK_GRID = [[GAME_SPEED_DROPDOWN, CASH], [PEACE, PILE], [TECH, SUPERWEAPONS], [INCOME, UNIT_LIMIT]]
+LAN_GRID = NETWORK_GRID + [[DAY_NIGHT[0], "CheckBoxProRules"], [SUPPLY_REGROW[0], EXTREME_AI[0]]]
+GAMESPY_GRID = NETWORK_GRID + [[DAY_NIGHT[0], "CheckBoxProRules", SUPPLY_REGROW[0]],
+                               ["CheckBoxUseStats", "CheckBoxLimitArmies", EXTREME_AI[0]]]
 # the touch RULES page, four cells a row (GUIUtil.cpp's RULE_TOUCH_*); game speed's keys take two
 TOUCH_SKIRMISH_RULES = [[GAME_SPEED_DROPDOWN, CASH, PILE], [TECH, SUPERWEAPONS, INCOME, UNIT_LIMIT],
-                        [DAY_NIGHT[0], SUPPLY_REGROW[0]]]
-TOUCH_LAN_RULES = [[GAME_SPEED_DROPDOWN, CASH, PEACE], [PILE, TECH, SUPERWEAPONS, INCOME],
-                   [UNIT_LIMIT, DAY_NIGHT[0], "CheckBoxProRules", SUPPLY_REGROW[0]]]
-TOUCH_GAMESPY_RULES = TOUCH_LAN_RULES + [["CheckBoxUseStats", "CheckBoxLimitArmies"]]
+                        [DAY_NIGHT[0], SUPPLY_REGROW[0], EXTREME_AI[0]]]
+TOUCH_NETWORK_RULES = [[GAME_SPEED_DROPDOWN, CASH, PEACE], [PILE, TECH, SUPERWEAPONS, INCOME],
+                       [UNIT_LIMIT, DAY_NIGHT[0], "CheckBoxProRules", SUPPLY_REGROW[0]]]
+TOUCH_LAN_RULES = TOUCH_NETWORK_RULES + [[EXTREME_AI[0]]]
+TOUCH_GAMESPY_RULES = TOUCH_NETWORK_RULES + [["CheckBoxUseStats", "CheckBoxLimitArmies", EXTREME_AI[0]]]
 
 ROOMS = {
     "SkirmishGameOptionsMenu": dict(container="SubParent", rule="Line", title="StaticTextTitle",
@@ -842,6 +848,7 @@ def build(layout, menu):
     add_combo_row(layout, menu, UNIT_LIMIT, UNIT_LIMIT_TEXT, UNIT_LIMIT_TOOLTIP)
     add_check_box(layout, menu, DAY_NIGHT)
     add_check_box(layout, menu, SUPPLY_REGROW, after=DAY_NIGHT[0])
+    add_check_box(layout, menu, EXTREME_AI, after=SUPPLY_REGROW[0])
     remove(layout, (RETIRED_UNIT_LIMIT_BOX,))
     add_direct_strike_rules(layout, menu)
     add_hidden_combo_row(layout, menu, AOD_LEVEL, AOD_LEVEL_TEXT, AOD_LEVEL_TOOLTIP)

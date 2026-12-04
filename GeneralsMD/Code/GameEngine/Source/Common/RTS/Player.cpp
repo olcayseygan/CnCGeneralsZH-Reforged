@@ -3754,9 +3754,16 @@ Int IncomeBonusStep( Int bonus, Int target, Int maxBonus )
   return target;
 }
 
+Int SkirmishAIIncomePercent( Bool extremeAI, Int ratedPercent, Int bonus )
+{
+  return extremeAI ? ratedPercent + bonus : 100;
+}
+
 Int Player::incomePercent( void )
 {
-  return isSkirmishAIPlayer() ? m_ai->ratedProfile()->m_incomePercent + m_ai->getIncomeBonus() : 100;
+  if ( !isSkirmishAIPlayer() )
+    return 100;
+  return SkirmishAIIncomePercent( TheGameLogic->isExtremeAI(), m_ai->ratedProfile()->m_incomePercent, m_ai->getIncomeBonus() );
 }
 
 UnsignedInt Player::earnMoney( UnsignedInt amount )

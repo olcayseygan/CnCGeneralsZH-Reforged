@@ -456,9 +456,9 @@ static void drawDifficulty( void )
 	IRegion2D keys = SPP::on( SPL::key( SPL::DIFFICULTY_LEFT, SPL::CHALLENGE_PLAY.lo.x - 30 ) );
 	if( SPP::fitting() && buttonPlay )
 	{
-		// touch: the key row's left, where BACK stood before it went up to the top bar
+		// touch: the sheet's key row, left of PLAY
 		const IRegion2D play = MenuBox::windowRect( buttonPlay );
-		keys = MenuBox::region( TouchBox::safe().lo.x, play.lo.y, play.lo.x - 2 * TouchUI_gap(), play.hi.y );
+		keys = MenuBox::region( TouchBox::sheet( TRUE ).keys.lo.x, play.lo.y, play.lo.x - 2 * TouchUI_gap(), play.hi.y );
 	}
 	const Int middle = ( keys.lo.y + keys.hi.y ) / 2;
 	const Int w = SPP::capitalsKey( "GUI:SPDifficulty", keys.lo.x, middle, MUTED );

@@ -47,16 +47,16 @@
 namespace SinglePlayerParts
 {
 	//-----------------------------------------------------------------------------------------------
-	// Touch mode (docs/plans/ANDROID-TOUCH-MENUS.md): a full screen's top bar and key row grow to
-	// thumb size, so the body the design draws between them (LEFT to RIGHT, BODY_TOP to FOOT_RULE at
-	// 1080) is fitted whole into the room left, at one scale, centred.  Every mapping below goes
-	// through it while a screen has it on (every Init sets it, on for a screen, off for a box); a box
-	// in touch mode fits its own content the same way with touchArea.
+	// Touch mode (docs/plans/ANDROID-TOUCH-MENUS.md): a full screen is a sheet (TouchBox::Sheet), its
+	// bar and key row at thumb size, so the body the design draws between them (LEFT to RIGHT, BODY_TOP
+	// to FOOT_RULE at 1080) is fitted whole into the sheet's body, at one scale, centred.  Every mapping
+	// below goes through it while a screen has it on (every Init sets it, on for a screen, off for a
+	// box); a box in touch mode fits its own content the same way with touchArea.
 	//-----------------------------------------------------------------------------------------------
 	const Int TOUCH_BODY_TOP = SinglePlayerLayout::BODY_TOP - 8;
 	inline Bool &touchFitOn( void ) { static Bool on = FALSE; return on; }
 	inline IRegion2D &touchFitSource( void ) { static IRegion2D r; return r; }
-	/// on the screen; empty means a screen's body, between its top bar and its key row
+	/// on the screen; empty means a screen's body, the sheet's with keys
 	inline IRegion2D &touchFitTarget( void ) { static IRegion2D r; return r; }
 	inline void touchBody( Bool on )
 	{
@@ -78,10 +78,7 @@ namespace SinglePlayerParts
 	{
 		IRegion2D d = touchFitTarget();
 		if( d.hi.x <= d.lo.x )
-		{
-			const IRegion2D s = TouchBox::safe();
-			d = MenuBox::region( s.lo.x, TouchBox::barBottom() + TouchUI_gap(), s.hi.x, TouchBox::keysTop() - 2 * TouchUI_gap() );
-		}
+			d = TouchBox::sheet( TRUE ).body;
 		const IRegion2D &src = touchFitSource();
 		const Real w = (Real)max( 1, src.hi.x - src.lo.x );
 		const Real h = (Real)max( 1, src.hi.y - src.lo.y );
@@ -239,27 +236,38 @@ namespace SinglePlayerParts
 		return r.lo;
 	}
 
-	/** Touch mode's screen: BACK into the top bar, the primary key to the bottom right (never under
-		* 200 dp), the others along the bottom left at one width, and the windows the code draws over
-		* (lists, cards) to the fitted body.  Nothing when the flag is off. */
+	/** Touch mode's screen, a sheet: BACK in its bar, the primary key at the key row's right (240 dp),
+		* the others along its left at the sheet's key width.  Nothing when the flag is off. */
 	inline void touchKeys( GameWindow *back, GameWindow *primary, GameWindow *const *others, Int count )
 	{
 		if( !TouchUI_enabled() )
 			return;
-		TouchBox::place( back, TouchBox::backRect() );
-		TouchBox::place( primary, TouchBox::screenKeyRect( TRUE, 0, max( TouchUI_primaryKeyWidth(), TouchBox::dp( 240.0f ) ) ) );
+		const TouchBox::Sheet s = TouchBox::sheet( TRUE );
+		TouchBox::place( back, s.back );
+		const Int wide = max( s.keyWidth, TouchBox::dp( 240.0f ) );
+		TouchBox::place( primary, MenuBox::region( s.keys.hi.x - wide, s.keys.lo.y, s.keys.hi.x, s.keys.hi.y ) );
 		Int shown = 0;
 		for( Int each = 0; each < count; each++ )
 			if( others[ each ] && !others[ each ]->winIsHidden() )
-				TouchBox::place( others[ each ], TouchBox::screenKeyRect( FALSE, shown++, TouchUI_primaryKeyWidth() ) );
+			{
+				const Int x0 = s.keys.lo.x + shown++ * ( s.keyWidth + s.gap );
+				TouchBox::place( others[ each ], MenuBox::region( x0, s.keys.lo.y, x0 + s.keyWidth, s.keys.hi.y ) );
+			}
 	}
 
-	/// the screen's frame and title row: touch mode's top bar, else the board's panel and menuHeader
+	/// the screen's frame and title row: touch mode's sheet (its BACK under the screen's own BACK
+	/// window, the subtitle after the title), else the board's panel and menuHeader
 	inline void screenFrame( DisplayString *title, DisplayString *subtitle )
 	{
 		if( TouchUI_enabled() )
 		{
-			TouchBox::screen( title, subtitle );
+			const TouchBox::Sheet s = TouchBox::sheet( TRUE );
+			TouchBox::drawSheet( s, title, UIStyle::KEY_NORMAL, FALSE );
+			Int tw = 0, th = 0;
+			if( title && title->getTextLength() )
+				title->getSize( &tw, &th );
+			MenuBox::words( subtitle, TouchBox::body(), s.title.lo.x + tw + TouchBox::dp( 12.0f ), ( s.title.lo.y + s.title.hi.y ) / 2,
+				UIStyle::MUTED );
 			return;
 		}
 		const IRegion2D panel = UIStyle::boardRect( UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_PANEL_TOP, UIStyle::MENU_PANEL_RIGHT,

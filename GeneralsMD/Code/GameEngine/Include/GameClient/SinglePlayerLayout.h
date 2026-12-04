@@ -338,11 +338,7 @@ namespace SinglePlayerLayout
 	const IRegion2D SAVE_LIST = { { LEFT, 162 }, { SAVE_LIST_RIGHT, 162 + SAVE_ROWS * SAVE_ROW_HEIGHT } };
 	const Int SAVE_ROW_RIGHT = 1160;
 	const Int SAVE_SCROLL_X = 1164;
-	const Int SAVE_LEGEND_TOP = 894;				///< two lines, 26 apart
-	/// touch: a row less, so the legend's two floor-size lines (about 86 at 1080) stand over the foot
-	const Int SAVE_ROWS_TOUCH = SAVE_ROWS - 1;
-	const IRegion2D SAVE_LIST_TOUCH = { { LEFT, 162 }, { SAVE_LIST_RIGHT, 162 + SAVE_ROWS_TOUCH * SAVE_ROW_HEIGHT } };
-	const Int SAVE_LEGEND_TOP_TOUCH = 162 + SAVE_ROWS_TOUCH * SAVE_ROW_HEIGHT + 14;
+	const Int SAVE_LEGEND_TOP = 894;				///< two lines, 26 apart (the desktop's; touch draws the box's list)
 
 	enum SaveColumn { SAVE_NAME, SAVE_CAMPAIGN, SAVE_MISSION, SAVE_KIND, SAVE_SAVED, SAVE_COLUMNS };
 	inline Column saveColumn( Int which, Int x0 = LEFT, Int x1 = SAVE_LIST_RIGHT )

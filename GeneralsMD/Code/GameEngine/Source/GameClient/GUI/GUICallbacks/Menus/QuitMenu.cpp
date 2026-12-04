@@ -130,12 +130,13 @@ static void initGadgetsNoSaveQuit( void )
 //-------------------------------------------------------------------------------------------------
 static const Int RAIL_KEY = 62, RAIL_GAP = 10, RAIL_SPLIT = 24, RAIL_HINT = 60;
 static const Int RAIL_TEXT = 22;
+static const Real QUIT_COLUMN_DP = 360.0f;	///< touch: a column's width at most, the pair centred in the sheet
 
 static DisplayString *quitTitle = NULL;
 static DisplayString *quitFacts = NULL;
 static DisplayString *quitHint = NULL;
 static Int quitRuleY1080 = 0;		///< the faint rule between the keys that stay and the keys that leave
-static Int quitTouchRuleX = 0;	///< touch: the same rule upright, between the two columns, in screen pixels
+static IRegion2D quitTouchRule;	///< touch: the same rule upright, between the two columns, in screen pixels
 
 /// the box's height for that many keys: the head, 24 of air, the keys, the split, the hint
 Int QuitMenuBoxHeight( Int keys )
@@ -234,21 +235,28 @@ static void railPrimaryDraw( GameWindow *window, WinInstanceData *instData )
 	railKey( window, instData, TRUE );
 }
 
+/// touch: RETURN is the sheet's BACK, drawn by quitMenuDraw in its state
+static void quitBackDraw( GameWindow *, WinInstanceData * )
+{
+}
+
 static void quitMenuDraw( GameWindow *window, WinInstanceData * )
 {
 	const IRegion2D r = MenuBox::windowRect( window );
 	if( TouchUI_enabled() )
 	{
-		// touch: the title and the match's facts in the head, the upright rule between the columns; no
-		// Esc hint, the phone's Back key is Escape
-		TouchBox::shell( r, quitTitle, TRUE, FALSE );
+		// touch: a sheet over the match, the facts after the title, the upright rule between the
+		// columns; no Esc hint, the phone's Back key is Escape
+		const TouchBox::Sheet s = TouchBox::sheet( FALSE );
+		GameWindow *back = TheWindowManager->winGetWindowFromId( window, buttonReturn );
+		const Bool pressed = back && BitTest( back->winGetInstanceData()->getState(), WIN_STATE_SELECTED );
+		TouchBox::drawSheet( s, quitTitle, pressed ? UIStyle::KEY_PRESSED : UIStyle::KEY_NORMAL, TRUE );
 		Int tw = 0, th = 0;
 		if( quitTitle )
 			quitTitle->getSize( &tw, &th );
-		MenuBox::words( quitFacts, TouchBox::body(), r.lo.x + TouchBox::pad() + tw + TouchBox::dp( 12.0f ),
-			r.lo.y + TouchBox::head() / 2, UIStyle::MUTED );
-		const Int top = r.lo.y + TouchBox::head() + TouchBox::dp( 16.0f );
-		TheDisplay->drawFillRect( quitTouchRuleX, top, 1, r.hi.y - TouchBox::dp( 24.0f ) - top,
+		MenuBox::words( quitFacts, TouchBox::body(), s.title.lo.x + tw + TouchBox::dp( 12.0f ),
+			( s.title.lo.y + s.title.hi.y ) / 2, UIStyle::MUTED );
+		TheDisplay->drawFillRect( quitTouchRule.lo.x, quitTouchRule.lo.y, 1, quitTouchRule.hi.y - quitTouchRule.lo.y,
 			UIStyle::withAlpha( UIStyle::FRAME, 110 ) );
 		return;
 	}
@@ -295,26 +303,27 @@ static void dressQuitMenu( WindowLayout *layout )
 
 	if( TouchUI_enabled() )
 	{
-		// the phone's pause screen: a 720 dp box in the safe area, the keys that stay in the left column
-		// (RETURN lit on top), the keys that leave in the right, every key 64 dp tall under a thumb
-		const Int keyH = TouchUI_primaryKeyHeight(), gap = TouchUI_gap();
-		const Int rows = max( keys - 2, 2 );
-		const Int column = rows * keyH + ( rows - 1 ) * gap;
-		const IRegion2D box = TouchBox::rect( 720.0f, TouchBox::head() + TouchBox::dp( 16.0f ) + column + TouchBox::dp( 24.0f ) );
-		TouchBox::place( parent, box );
+		// the phone's pause screen, a sheet: RETURN is its BACK, the keys that stay in the left column,
+		// the keys that leave in the right, both columns centred in the body, 64 dp keys under a thumb
+		const TouchBox::Sheet s = TouchBox::sheet( FALSE );
+		TouchBox::place( parent, s.whole );
+		TouchBox::place( returnWin, s.back );
+		if( returnWin )
+			returnWin->winSetDrawFunc( quitBackDraw );
+		const Int keyH = TouchUI_primaryKeyHeight(), gap = s.gap;
 		const Int split = TouchBox::dp( 24.0f );
-		const Int x0 = box.lo.x + TouchBox::pad(), x3 = box.hi.x - TouchBox::pad();
-		const Int width = ( x3 - x0 - split ) / 2;
+		const Int width = min( ( s.body.hi.x - s.body.lo.x - split ) / 2, TouchBox::dp( QUIT_COLUMN_DP ) );
+		const Int x0 = ( s.body.lo.x + s.body.hi.x ) / 2 - width - split / 2, x3 = x0 + 2 * width + split;
 		const Int x1 = x0 + width, x2 = x3 - width;
-		quitTouchRuleX = ( x1 + x2 ) / 2;
-		const Int top = box.lo.y + TouchBox::head() + TouchBox::dp( 16.0f );
+		const Int top = s.body.lo.y;
+		quitTouchRule = MenuBox::region( ( x1 + x2 ) / 2, top, ( x1 + x2 ) / 2 + 1, top + 2 * keyH + gap );
 		Int y = top;
-		for( Int each = 0; each < 3; each++ )
+		for( Int each = 1; each < 3; each++ )
 		{
 			if( stay[ each ] == NULL )
 				continue;
 			TouchBox::place( stay[ each ], MenuBox::region( x0, y, x1, y + keyH ) );
-			stay[ each ]->winSetDrawFunc( stay[ each ] == returnWin ? railPrimaryDraw : railKeyDraw );
+			stay[ each ]->winSetDrawFunc( railKeyDraw );
 			y += keyH + gap;
 		}
 		y = top;

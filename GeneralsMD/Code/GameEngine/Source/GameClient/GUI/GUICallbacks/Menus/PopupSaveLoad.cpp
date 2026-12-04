@@ -187,11 +187,17 @@ static const char *kindKey( const SaveGameInfo &save )
 	return save.saveFileType == SAVE_FILE_TYPE_MISSION ? "GUI:SPKindMissionStart" : "GUI:SPKindSaved";
 }
 
+/// the box's columns: the box's, and in touch mode Load Game's too (both are the same sheet there)
+static Bool boxColumns( void )
+{
+	return isPopup || TouchUI_enabled();
+}
+
 /// the list's columns, where they stand at 1080: the screen's, or squeezed into the box
 static void saveColumns( SPL::Column *columns )
 {
 	for( Int c = 0; c < SPL::SAVE_COLUMNS; c++ )
-		columns[ c ] = isPopup ? SPL::saveColumn( c, SPL::SAVE_BOX_LIST.lo.x, SPL::SAVE_BOX_LIST.hi.x ) : SPL::saveColumn( c );
+		columns[ c ] = boxColumns() ? SPL::saveColumn( c, SPL::SAVE_BOX_LIST.lo.x, SPL::SAVE_BOX_LIST.hi.x ) : SPL::saveColumn( c );
 }
 
 /// the rows over EA's gadget: the new save first in a box that saves, a save this build cannot read MUTED
@@ -201,20 +207,24 @@ static void saveListDraw( GameWindow *list, WinInstanceData * )
 	SPL::Column columns[ SPL::SAVE_COLUMNS ];
 	saveColumns( columns );
 	const IRegion2D box = MenuBox::windowRect( list );
-	const Int right = SPP::point( (Real)( isPopup ? SPL::SAVE_BOX_LIST.hi.x - 8 : SPL::SAVE_ROW_RIGHT ), 0.0f ).x;
-	const Int selected = SPP::selectedRow( list ), hovered = SPP::hoveredRow( list );
+	const Int right = SPP::point( (Real)( boxColumns() ? SPL::SAVE_BOX_LIST.hi.x - 8 : SPL::SAVE_ROW_RIGHT ), 0.0f ).x;
+	// touch: a finger leaves the pointer where it lifted, so no row lights under it
+	const Int selected = SPP::selectedRow( list ), hovered = TouchUI_enabled() ? -1 : SPP::hoveredRow( list );
 	const Int rows = SPP::rowCount( list );
+	const IRegion2D first = SPP::on( SPL::rect( columns[ 0 ].left, 0, columns[ 0 ].right, 1 ) );
+	Bool anySave = FALSE;
+	Int under = box.lo.y;		///< the foot of the last row drawn
 	for( Int row = 0; row < rows; row++ )
 	{
 		const IRegion2D r = SPP::rowRect( list, row, right );
 		if( r.lo.y < box.lo.y || r.hi.y > box.hi.y + 1 )
 			continue;
+		under = r.hi.y;
 		menuRow( r, row == hovered && row != selected ? ROW_HOVER : ROW_PLAIN, ( row & 1 ) != 0 );
 		if( row == selected )
 			SPP::picked( r );
 		const Int middle = ( r.lo.y + r.hi.y ) / 2;
 		const AvailableGameInfo *info = saveRow( row );
-		const IRegion2D first = SPP::on( SPL::rect( columns[ 0 ].left, 0, columns[ 0 ].right, 1 ) );
 		if( info == NULL )
 		{
 			const Int plus = SPP::words( saveText, UnicodeString( u"+" ), MENU_TEXT_ROW_FIGURE, FALSE, first.lo.x, middle, EDGE_LIT, 0 );
@@ -222,6 +232,7 @@ static void saveListDraw( GameWindow *list, WinInstanceData * )
 				right - first.lo.x - plus );
 			continue;
 		}
+		anySave = TRUE;
 		const SaveGameInfo &save = info->saveGameInfo;
 		const Bool loads = save.isLoadable();
 		const Color ink = loads ? INK : MUTED;
@@ -260,7 +271,11 @@ static void saveListDraw( GameWindow *list, WinInstanceData * )
 			}
 		}
 	}
-	SPP::scrollBar( list, SPP::point( (Real)( isPopup ? SPL::SAVE_BOX_LIST.hi.x - 4 : SPL::SAVE_SCROLL_X ), 0.0f ).x );
+	// touch: no save yet says so in a row of its own, under the new save where there is one
+	if( !anySave && TouchUI_enabled() )
+		SPP::wordsKey( saveText, "GUI:SPNoSaves", MENU_TEXT_BODY, FALSE, first.lo.x, under + TouchUI_listRow() / 2, MUTED,
+			right - first.lo.x );
+	SPP::scrollBar( list, SPP::point( (Real)( boxColumns() ? SPL::SAVE_BOX_LIST.hi.x - 4 : SPL::SAVE_SCROLL_X ), 0.0f ).x );
 }
 
 /// the column heads over the list, SAVED sorted (newest first, as GameState lists them)
@@ -272,15 +287,14 @@ static void saveHeads( Int top )
 	saveColumns( columns );
 	for( Int c = 0; c < SPL::SAVE_COLUMNS; c++ )
 		labels[ c ] = TheGameText->fetch( heads[ c ] );
-	SPP::heads( columns, labels, SPL::SAVE_COLUMNS, SPL::SAVE_SAVED, top, isPopup ? SPL::SAVE_BOX_LIST.lo.x : SPL::LEFT,
-		isPopup ? SPL::SAVE_BOX_LIST.hi.x : SPL::SAVE_LIST_RIGHT );
+	SPP::heads( columns, labels, SPL::SAVE_COLUMNS, SPL::SAVE_SAVED, top, boxColumns() ? SPL::SAVE_BOX_LIST.lo.x : SPL::LEFT,
+		boxColumns() ? SPL::SAVE_BOX_LIST.hi.x : SPL::SAVE_LIST_RIGHT );
 }
 
 /// a fact at 1080: its label in capitals, its value under it
 static void saveFact( Int x0, Int y0, Int x1, const char *label, const UnicodeString &value, Color ink = UIStyle::INK )
 {
-	const Int height = SPP::fitting() ? SPL::TOUCH_FACT_PITCH - 8 : 46;
-	SPP::fact( saveText, SPP::on( SPL::rect( x0, y0, x1, y0 + height ) ), TheGameText->fetch( label ), value, ink );
+	SPP::fact( saveText, SPP::on( SPL::rect( x0, y0, x1, y0 + 46 ) ), TheGameText->fetch( label ), value, ink );
 }
 
 /// the picked save's details: name, campaign, the campaign's missions as tiles, the map, the facts
@@ -364,15 +378,12 @@ static void drawSaveDetails( const AvailableGameInfo *info )
 	UnicodeString file;
 	file.translate( info->filename );
 	const Int speed = save.gameSpeedPercent();
-	// touch: the floor-size lines take TOUCH_FACT_PITCH a fact and four fit over MISSION, so FILE stays
-	// off; the name above already says it
-	const Int pitch = SPP::fitting() ? SPL::TOUCH_FACT_PITCH : 54;
+	const Int pitch = 54;
 	saveFact( fx, top, SPL::RIGHT, "GUI:SPSaved", savedWhen( save ) );
 	saveFact( fx, top + pitch, SPL::RIGHT, "GUI:SPKind", TheGameText->fetch( save.saveFileType == SAVE_FILE_TYPE_MISSION ? "GUI:SPKindMissionStart" : "GUI:SPSavedByYou" ) );
 	saveFact( fx, top + 2 * pitch, SPL::RIGHT, "GUI:SPSpeed", speed > 0 ? speedText( speed ) : UnicodeString( u"-" ) );
 	saveFact( fx, top + 3 * pitch, SPL::RIGHT, "GUI:SPLoads", TheGameText->fetch( loads ? "GUI:SPLoadsYes" : "GUI:SPLoadsNo" ), loads ? INK : MUTED );
-	if( !SPP::fitting() )
-		saveFact( fx, top + 4 * pitch, SPL::RIGHT, "GUI:SPFile", file );
+	saveFact( fx, top + 4 * pitch, SPL::RIGHT, "GUI:SPFile", file );
 
 	// the mission's place (a skirmish's map), then how hard and how long, or why it will not load
 	const Int x0 = SPP::point( (Real)SPL::SAVE_DETAILS_LEFT, 0.0f ).x, x1 = SPP::point( (Real)SPL::RIGHT, 0.0f ).x;
@@ -383,11 +394,7 @@ static void drawSaveDetails( const AvailableGameInfo *info )
 	if( !labelled )
 		place.translate( save.mapLabel );
 	const Int placeTop = SPP::point( 0.0f, (Real)( SPL::SAVE_MISSION_TOP + 36 ) ).y;
-	if( SPP::fitting() )		// touch: a second floor-size line would run into DIFFICULTY, so one, cut with the ellipsis
-		SPP::words( saveText, place, MENU_TEXT_BODY, FALSE, x0, placeTop + SPP::textFont( MENU_TEXT_BODY )->height / 2, INK,
-			x1 - x0, MenuBox::LEFT, TRUE );
-	else
-		SPP::wrapped( saveText, place, MENU_TEXT_BODY, x0, placeTop, x1 - x0, 2, INK, SPP::px( 26.0f ) );
+	SPP::wrapped( saveText, place, MENU_TEXT_BODY, x0, placeTop, x1 - x0, 2, INK, SPP::px( 26.0f ) );
 	if( !loads )
 	{
 		SPP::capitalsKey( "GUI:SPLoads", x0, SPP::point( 0.0f, (Real)( SPL::SAVE_DIFFICULTY_TOP + 8 ) ).y, MUTED );
@@ -424,62 +431,59 @@ static Int saveCount( void )
 	return saves;
 }
 
+/// touch: the title touchLayout fitted to the sheet's bar
+static UnicodeString saveSheetTitle;
+
+/** Touch mode: Load Game and Save / Load are one sheet (TouchBox::Sheet), the box's heads across its
+	* body and the rows under them (saveListDraw), BACK and the keys windows of their own over it.  No
+	* details and no legend: a row's KIND says MISSION START or OLDER. */
+static void saveSheetDraw( Bool overMatch )
+{
+	saveText.begin();
+	TouchBox::drawSheet( TouchBox::sheet( TRUE ), saveText.get( saveSheetTitle ), UIStyle::KEY_NORMAL, overMatch );
+	saveHeads( SPL::SAVE_BOX_HEADS );
+}
+
 /// Load Game, the full screen
 static void saveScreenDraw( GameWindow *, WinInstanceData * )
 {
 	using namespace UIStyle;
+	if( TouchUI_enabled() )
+	{
+		saveSheetDraw( FALSE );
+		return;
+	}
 	saveText.begin();
 	UnicodeString count;
 	count.format( TheGameText->fetch( "GUI:SPSaveCount" ), saveCount() );
 	SPP::screenFrame( saveText.get( capitals( TheGameText->fetch( "GUI:LoadGame" ) ) ), saveText.get( count ) );
 	saveHeads( SPL::SAVE_HEADS.lo.y );
 	const Int x = SPP::point( 76.0f, 0.0f ).x, widest = SPP::point( (Real)SPL::SAVE_ROW_RIGHT, 0.0f ).x - x;
-	const Int legendTop = SPP::fitting() ? SPL::SAVE_LEGEND_TOP_TOUCH : SPL::SAVE_LEGEND_TOP;
+	const Int legendTop = SPL::SAVE_LEGEND_TOP;
 	const Int firstY = SPP::point( 0.0f, (Real)( legendTop + 9 ) ).y;
 	SPP::capitalsKey( "GUI:SPLegendMissionStart", x, firstY, MUTED, MenuBox::LEFT, widest );
 	SPP::capitalsKey( "GUI:SPLegendOlder", x, SPP::below( firstY, SPP::point( 0.0f, (Real)( legendTop + 35 ) ).y, MENU_TEXT_LABEL, TRUE,
 		MENU_TEXT_LABEL, TRUE ), MUTED, MenuBox::LEFT, widest );
 	drawSaveDetails( saveRow( SPP::selectedRow( listboxGames ) ) );
-	if( SPP::fitting() )
-		return;		// touch: the screen's frame draws the rule over its key row
 	const IRegion2D foot = SPP::on( SPL::rect( SPL::LEFT, SPL::FOOT_RULE, SPL::RIGHT, SPL::FOOT_RULE + 1 ) );
 	MenuBox::rule( foot.lo.x, foot.hi.x, foot.lo.y, 110 );
-}
-
-/// touch: how far frame A's corner returns stand outside a box, and a pixel
-static Int touchFrameRoom( void )
-{
-	return UIStyle::pxOn( (Real)UIStyle::FRAME_RETURN, TheDisplay->getWidth(), TheDisplay->getHeight() ) + 1;
-}
-
-/// touch: BACK at the left of the box's head, a target tall, the title after it
-static IRegion2D touchBoxBack( const IRegion2D &box )
-{
-	const Int x0 = box.lo.x + TouchBox::pad();
-	const Int y0 = box.lo.y + ( TouchBox::head() - TouchUI_target() ) / 2;
-	return MenuBox::region( x0, y0, x0 + TouchBox::dp( TouchBox::BACK_WIDTH_DP ), y0 + TouchUI_target() );
 }
 
 /// Save / Load, the box over the match
 static void saveBoxDraw( GameWindow *window, WinInstanceData * )
 {
 	using namespace UIStyle;
-	saveText.begin();
 	const IRegion2D box = MenuBox::windowRect( window );
 	const Bool overMatch = TheShell == NULL || !TheShell->isShellActive();
 	// the in-game menu it opens from stays up under it: the glass alone let its words read through
 	MenuBox::fill( box, GameMakeColor( 0, 0, 0, 190 ) );
-	DisplayString *title = saveText.get( capitals( TheGameText->fetch( currentLayoutType == SLLT_LOAD_ONLY ? "GUI:LoadGame" : "GUI:SPSaveLoad" ) ) );
 	if( TouchUI_enabled() )
 	{
-		// touch: BACK at the head's left and the title after it, the heads and the rows fitted into the box
-		// (dressSaveLoad set the fit), no Esc hint
-		TouchBox::shell( box, NULL, overMatch );
-		MenuBox::words( title, TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE ), touchBoxBack( box ).hi.x + TouchBox::dp( 16.0f ),
-			box.lo.y + TouchBox::head() / 2, INK );
-		saveHeads( SPL::SAVE_BOX_HEADS );
+		saveSheetDraw( overMatch );
 		return;
 	}
+	saveText.begin();
+	DisplayString *title = saveText.get( capitals( TheGameText->fetch( currentLayoutType == SLLT_LOAD_ONLY ? "GUI:LoadGame" : "GUI:SPSaveLoad" ) ) );
 	boxShell( box, title, overMatch );
 	saveHeads( SPL::SAVE_BOX_HEADS );
 	boxFootRule( box );
@@ -495,8 +499,10 @@ static void saveDescDraw( GameWindow *window, WinInstanceData * )
 	MenuBox::fill( box, GameMakeColor( 0, 0, 0, 190 ) );
 	if( TouchUI_enabled() )
 	{
-		// touch: the title and the text box alone; the field's own words say what goes in it
-		TouchBox::shell( box, saveText.get( capitals( TheGameText->fetch( "GUI:SaveGame" ) ) ), FALSE );
+		// touch: a sheet of its own, the text box and SAVE GAME at the body's top clear of the soft
+		// keyboard; its Cancel stands in BACK's place (touchLayout) and draws itself over the sheet's
+		TouchBox::drawSheet( TouchBox::sheet( FALSE ), saveText.get( capitals( TheGameText->fetch( "GUI:SaveGame" ) ) ),
+			UIStyle::KEY_NORMAL, TRUE );
 		return;
 	}
 	boxShell( box, saveText.get( capitals( TheGameText->fetch( "GUI:SaveGame" ) ) ), FALSE );
@@ -509,12 +515,12 @@ static void saveNothingDraw( GameWindow *, WinInstanceData * )
 {
 }
 
-/** Touch mode (docs/plans/ANDROID-TOUCH-MENUS.md): Load Game is a screen with BACK in its top bar,
-	* LOAD GAME at the bottom right and DELETE at the left, its body fitted between them.  Save / Load is
-	* a box the safe area's height less frame A's overhang, BACK at its head's left, its heads and rows
-	* fitted into it, SAVE GAME, LOAD GAME and DELETE 64 dp tall in its foot.  A tap picks a save, the lit
-	* key acts.  The description box stands at the top of the safe area, its text box clear of the soft
-	* keyboard. */
+/** Touch mode (docs/plans/ANDROID-TOUCH-MENUS.md, the owner's 2026-12-04 full-screen decision): Load
+	* Game and Save / Load are one sheet over the safe area (saveSheetDraw).  BACK in its bar; the box's
+	* heads across the body, the box's columns at the body's width; the list under them in 56 dp rows; the
+	* keys in the key row right to left: SAVE GAME (when saving), LOAD GAME, DELETE.  A tap picks a save,
+	* the lit key acts.  The description is a sheet of its own over it: Cancel in BACK's place, the text
+	* box and SAVE GAME on one row at the body's top, clear of the soft keyboard. */
 static void touchLayout( void )
 {
 	GameWindow *back = TheWindowManager->winGetWindowFromId( NULL, buttonBackKey );
@@ -523,59 +529,44 @@ static void touchLayout( void )
 	GameWindow *save = TheWindowManager->winGetWindowFromId( NULL, buttonSaveKey );
 	if( save && currentLayoutType == SLLT_LOAD_ONLY )
 		save->winHide( TRUE );
-	if( !isPopup )
-	{
-		SPP::place( listboxGames, SPL::SAVE_LIST_TOUCH );
-		GameWindow *others[ 2 ] = { del, save };
-		SPP::touchKeys( back, load, others, 2 );
-		return;
-	}
-	const Int gap = TouchUI_gap();
-	// frame A's corner returns and ticks stand outside the box: the box keeps that much off the safe area's
-	// top and bottom, or a phone with no top inset cuts them at y 0
-	const IRegion2D s = TouchBox::safe();
-	const Int frame = touchFrameRoom();
-	const IRegion2D box = TouchBox::rect( 960.0f, s.hi.y - s.lo.y - 2 * frame );
-	TouchBox::place( parent, box );
-	SPP::touchArea( MenuBox::region( SPL::SAVE_BOX_LIST.lo.x, SPL::SAVE_BOX_HEADS - 4, SPL::SAVE_BOX_LIST.hi.x, SPL::SAVE_BOX_LIST.hi.y ),
-		MenuBox::region( box.lo.x + TouchBox::pad(), box.lo.y + TouchBox::head() + gap, box.hi.x - TouchBox::pad(),
-			box.hi.y - TouchBox::foot() - gap ) );
-	SPP::place( listboxGames, SPL::SAVE_BOX_LIST );
-	// BACK, which the desktop box leaves to Escape, at the head's left as every touch screen has it; the
-	// foot's keys right to left: SAVE GAME (when saving), LOAD GAME, DELETE
+	const TouchBox::Sheet s = TouchBox::sheet( TRUE );
+	if( isPopup )
+		TouchBox::place( parent, s.whole );
+	saveSheetTitle = UIStyle::fitText( UIStyle::capitals( TheGameText->fetch( currentLayoutType == SLLT_LOAD_ONLY ? "GUI:LoadGame" : "GUI:SPSaveLoad" ) ),
+		TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE ), s.title.hi.x - s.title.lo.x );
+	// the box's heads and columns over the body's width: a source one unit tall, so the width sets the
+	// scale; the list from the box's list top to the body's foot
+	SPP::touchArea( MenuBox::region( SPL::SAVE_BOX_LIST.lo.x, SPL::SAVE_BOX_HEADS - 4, SPL::SAVE_BOX_LIST.hi.x, SPL::SAVE_BOX_HEADS - 3 ),
+		s.body );
+	const IRegion2D list = SPP::on( SPL::SAVE_BOX_LIST );
+	TouchBox::place( listboxGames, MenuBox::region( list.lo.x, list.lo.y, list.hi.x, max( list.lo.y + TouchUI_listRow(), s.body.hi.y ) ) );
 	if( back )
 	{
 		back->winHide( FALSE );
-		const IRegion2D at = touchBoxBack( box );
-		// BACK sits in MenuButtonFrame, hidden and 1x1 in the .wnd: the frame takes BACK's rect alone,
-		// so it neither hides BACK nor swallows the taps meant for the keys beside it
+		// BACK sits in the box's MenuButtonFrame, hidden and 1x1 in the .wnd: the frame takes BACK's rect
+		// alone, so it neither hides BACK nor swallows the taps meant for the keys beside it
 		if( buttonFrame && back->winGetParent() == buttonFrame )
 		{
-			TouchBox::place( buttonFrame, at );
+			TouchBox::place( buttonFrame, s.back );
 			buttonFrame->winHide( FALSE );
 		}
-		TouchBox::place( back, at );
+		TouchBox::place( back, s.back );
 	}
 	GameWindow *keys[ 3 ] = { save, load, del };
-	Int count = 0;
-	for( Int each = 0; each < 3; each++ )
-		count += keys[ each ] && !keys[ each ]->winIsHidden() ? 1 : 0;
 	Int slot = 0;
 	for( Int each = 0; each < 3; each++ )
 		if( keys[ each ] && !keys[ each ]->winIsHidden() )
-			TouchBox::place( keys[ each ], TouchBox::keyRect( box, slot++, count ) );
+			TouchBox::place( keys[ each ], TouchBox::sheetKey( s, slot++ ) );
 	if( saveDesc )
 	{
-		const Int field = TouchBox::dp( 56.0f );
-		const Int h = TouchBox::heightFor( 4 * gap + field );
-		const Int w = min( TouchBox::dp( 640.0f ), s.hi.x - s.lo.x );
-		const Int x0 = s.lo.x + ( s.hi.x - s.lo.x - w ) / 2;
-		const IRegion2D desc = MenuBox::region( x0, s.lo.y + frame, x0 + w, s.lo.y + frame + h );
-		TouchBox::place( saveDesc, desc );
-		const Int top = desc.lo.y + TouchBox::head() + 2 * gap;
-		TouchBox::place( editDesc, MenuBox::region( desc.lo.x + TouchBox::pad(), top, desc.hi.x - TouchBox::pad(), top + field ) );
-		TouchBox::place( TheWindowManager->winGetWindowFromId( NULL, buttonSaveDescConfirm ), TouchBox::keyRect( desc, 0, 2 ) );
-		TouchBox::place( TheWindowManager->winGetWindowFromId( NULL, buttonSaveDescCancel ), TouchBox::keyRect( desc, 1, 2 ) );
+		// over every other window of the box (the keys come after it in the .wnd, so stood over it)
+		saveDesc->winBringToTop();
+		const TouchBox::Sheet d = TouchBox::sheet( FALSE );
+		TouchBox::place( saveDesc, d.whole );
+		const IRegion2D key = MenuBox::region( d.body.hi.x - d.keyWidth, d.body.lo.y, d.body.hi.x, d.body.lo.y + TouchUI_primaryKeyHeight() );
+		TouchBox::place( editDesc, MenuBox::region( d.body.lo.x, key.lo.y, key.lo.x - d.gap, key.hi.y ) );
+		TouchBox::place( TheWindowManager->winGetWindowFromId( NULL, buttonSaveDescConfirm ), key );
+		TouchBox::place( TheWindowManager->winGetWindowFromId( NULL, buttonSaveDescCancel ), d.back );
 	}
 }
 
@@ -601,11 +592,22 @@ static void dressSaveLoad( WindowLayout *layout )
 		GadgetTextEntrySetFont( editDesc, TouchBox::body() );
 	SPP::key( TheWindowManager->winGetWindowFromId( NULL, buttonBackKey ), "GUI:Back", FALSE );
 	SPP::key( TheWindowManager->winGetWindowFromId( NULL, buttonDeleteKey ), "GUI:SPDelete", FALSE );
-	SPP::key( TheWindowManager->winGetWindowFromId( NULL, buttonSaveDescCancel ), "GUI:Cancel", FALSE );
+	// touch: the description's Cancel is its sheet's BACK
+	SPP::key( TheWindowManager->winGetWindowFromId( NULL, buttonSaveDescCancel ), TouchUI_enabled() ? "GUI:Back" : "GUI:Cancel", FALSE );
 	SPP::key( TheWindowManager->winGetWindowFromId( NULL, buttonSaveDescConfirm ), "GUI:SaveGame", TRUE );
 	GameWindow *save = TheWindowManager->winGetWindowFromId( NULL, buttonSaveKey );
 	if( save && currentLayoutType == SLLT_LOAD_ONLY )
 		save->winHide( TRUE );
+}
+
+/// a row's height at 1080: the design's, or in touch mode the 56 dp list row at the sheet's scale
+static Int saveRowUnits( void )
+{
+	if( !SPP::fitting() )
+		return SPL::SAVE_ROW_HEIGHT;
+	Real scale, x0, y0;
+	SPP::touchFit( scale, x0, y0 );
+	return max( (Int)SPL::SAVE_ROW_HEIGHT, (Int)( TouchUI_listRow() / max( 0.01f, scale ) + 0.999f ) );
 }
 
 /// the code draws the rows; each takes its height from an empty picture
@@ -614,8 +616,9 @@ static void saveRowHeights( void )
 	// a cell added to a row drops the list's pick, so the one populate made is put back
 	const Int picked = SPP::selectedRow( listboxGames );
 	const Int rows = SPP::rowCount( listboxGames );
+	const Int height = saveRowUnits();
 	for( Int row = 0; row < rows; row++ )
-		SPP::rowHeight( listboxGames, row, 1, SPL::SAVE_ROW_HEIGHT );
+		SPP::rowHeight( listboxGames, row, 1, height );
 	GadgetListBoxSetSelected( listboxGames, picked >= 0 ? picked : 0 );
 }
 

@@ -141,6 +141,7 @@ TEST(terrain_ledges_lid_rock_zone_and_top_edge)
 	CHECK_EQ(riser[1], rock);					// and its rock its own class, laid three ways like any rock
 	CHECK_EQ(riser[2] & 255u, 4u);
 	CHECK_EQ((riser[2] >> 8) & 255u, 2u);
+	CHECK_EQ(riser[2] >> 24, 0u);				// a cliff's rock, not a low rock
 	CHECK_EQ(riser[3] & 255u, 255u);
 	const unsigned int *grassRiser = &out[(2 * w + 9) * 4];
 	CHECK_EQ(grassRiser[1], rock);				// grass painted on a riser is drawn as the rock
@@ -164,7 +165,10 @@ TEST(terrain_ledges_lid_rock_zone_and_top_edge)
 	CHECK_EQ(out[(5 * w + 12) * 4 + 3] & 255u, 255u);
 	CHECK_EQ(out[(5 * w + 21) * 4 + 3] & 255u, 0u);
 	CHECK_EQ(out[(5 * w + 10) * 4 + 1], rock);
-	CHECK_EQ(out[(5 * w + 10) * 4 + 0], grass);
+	CHECK_EQ(out[(5 * w + 10) * 4 + 0], rock);		// its slope keeps its own rock as the lid
+	CHECK_EQ(out[(5 * w + 8) * 4 + 0], grass);		// and only a flat shelf painted with it takes the grass
+	CHECK_EQ(out[(5 * w + 10) * 4 + 2] >> 24, 1u);	// a low rock: the bands are cut lower
+	CHECK_EQ(out[(5 * w + 2) * 4 + 2] >> 24, 1u);
 	CHECK_EQ((out[(5 * w + 2) * 4 + 3] >> 8) & 255u, 128u);	// flat ground, neither
 	// a lone knoll on flat grass, two by two steep cells, is no cliff: no terraces round it
 	for (int y = 0; y < h; ++y)

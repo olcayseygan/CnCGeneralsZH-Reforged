@@ -722,6 +722,9 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 // they are whole, so a grass apron at a cliff's foot stays plain grass.  Where the painting is rock
 // the risers start sooner, from TERRAIN_TERRACE_FROM_ROCK to TERRAIN_TERRACE_FULL_ROCK: a random
 // map's ridge falls only a few height bytes a cell and under the ground's thresholds stayed plain.
+// Near a rock the map paints over its gentle ground as well (the ledge word's low rock bit, a random
+// map's ridge some forty units tall) a band is TERRAIN_TERRACE_HEIGHT_LOW, or the whole ridge sat in
+// one band and never stepped.
 // A riser under TERRAIN_TERRACE_RISER_LEAST of a band fades out, and so does every riser where the
 // zone is under full, so a knoll in a meadow grows no lone grey islet.  The height is moved by a
 // world-space value noise up to TERRAIN_TERRACE_WANDER world units across the slope, so a shelf's
@@ -729,7 +732,9 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 // slope's own rise, so a band is one band round the hill and never an island.  The light takes the
 // shelves too, gently, so the massif keeps its own sun and shade: a lid lit at TERRAIN_TERRACE_LID_TILT
 // of the slope, a riser at the band's rise over its share but no steeper than
-// TERRAIN_TERRACE_RISER_LIGHT (steeper, the risers turned from the sun and read as black cracks).
+// TERRAIN_TERRACE_RISER_LIGHT (steeper, the risers turned from the sun and read as black cracks),
+// and never with less than TERRAIN_TERRACE_RISER_DARK of the sun the plain slope takes: a ridge's
+// shaded flank one cell wide fell inside a single riser and drew as a black slit down the hill.
 // The riser darkens up to TERRAIN_TERRACE_SHADE toward the lip over it and the back of a lid by
 // TERRAIN_TERRACE_CREASE where the next riser rises.  Where a band is drawn over fewer than about
 // three pixels the shelves fade to their mean mix of lid and rock under a plain light, so a far
@@ -754,6 +759,8 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 // statics and bends the normal; the opening reads them through terrain_ledge.  A map without ledges
 // binds none and reads nought: the painting.
 #define TERRAIN_TERRACE_HEIGHT "22.0"
+#define TERRAIN_TERRACE_HEIGHT_LOW "8.0"
+#define TERRAIN_TERRACE_RISER_DARK "0.5"
 #define TERRAIN_TERRACE_RISER_SLOPE "2.0"
 #define TERRAIN_TERRACE_RISER_MOST "0.85"
 #define TERRAIN_TERRACE_FROM "0.38"
@@ -805,11 +812,9 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"    float slope = length(normal.xy) / max(normal.z, 0.05);\n" \
 	"    float wander = 0.75 * terrain_value_noise(world.xy / 11.0)\n" \
 	"                 + 0.25 * terrain_value_noise(world.xy / 3.5 + 41.3) - 0.5;\n" \
-	"    float band = (world.z + 2.0 * " TERRAIN_TERRACE_WANDER " * slope * wander) / " TERRAIN_TERRACE_HEIGHT ";\n" \
 	"    float2 rise = normal.xy / max(normal.z, 0.05);\n" \
 	"    ledge_rise = rise;\n" \
-	"    float across = (abs(dot(ddx(world.xy), rise)) + abs(dot(ddy(world.xy), rise))) / " TERRAIN_TERRACE_HEIGHT ";\n" \
-	"    float soft = clamp(across, 0.02, 0.3);\n" \
+	"    float run = abs(dot(ddx(world.xy), rise)) + abs(dot(ddy(world.xy), rise));\n" \
 	"    uint width, height;\n" \
 	"    TerrainLedges.GetDimensions(width, height);\n" \
 	"    if (width == 0) return 0.0;\n" \
@@ -826,11 +831,16 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"    ledge_lids = uint4(c00.x, c10.x, c01.x, c11.x);\n" \
 	"    ledge_rocks = uint4(c00.y, c10.y, c01.y, c11.y);\n" \
 	"    ledge_tiles = uint4(c00.z, c10.z, c01.z, c11.z);\n" \
-	"    ledge_ppc = (float)(c00.z >> 16);\n" \
+	"    ledge_ppc = (float)((c00.z >> 16) & 255u);\n" \
 	"    ledge_atlas = float2(64.0 * ledge_ppc, (float)(c00.w >> 16));\n" \
 	"    uint4 w = uint4(c00.w, c10.w, c01.w, c11.w);\n" \
 	"    ledge_zone = dot(float4(w & 255u) / 255.0, ledge_weight);\n" \
 	"    if (ledge_zone <= 0.0) return 0.0;\n" \
+	"    float step_height = lerp(" TERRAIN_TERRACE_HEIGHT ", " TERRAIN_TERRACE_HEIGHT_LOW ",\n" \
+	"                             dot(float4((ledge_tiles >> 24) & 1u), ledge_weight));\n" \
+	"    float band = (world.z + 2.0 * " TERRAIN_TERRACE_WANDER " * slope * wander) / step_height;\n" \
+	"    float across = run / step_height;\n" \
+	"    float soft = clamp(across, 0.02, 0.3);\n" \
 	"    float groundless = dot(float4(ledge_lids != 0u), ledge_weight);\n" \
 	"    ledge_lid_rock = groundless * smoothstep(" TERRAIN_TERRACE_ROCK_LID_FROM ", " TERRAIN_TERRACE_ROCK_LID_FULL ", slope);\n" \
 	"    float from = lerp(" TERRAIN_TERRACE_FROM ", " TERRAIN_TERRACE_FROM_ROCK ", groundless);\n" \
@@ -852,7 +862,16 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"    float stepped = lerp(max(slope, min(slope / max(riser, 0.05), " TERRAIN_TERRACE_RISER_LIGHT ")),\n" \
 	"                         " TERRAIN_TERRACE_LID_TILT " * slope, lid);\n" \
 	"    float bent = lerp(slope, stepped, ledge_zone * cut * sharp);\n" \
-	"    normal = normalize(float3(down * bent, 1.0));\n" \
+	"    float3 turned = normalize(float3(down * bent, 1.0));\n" \
+	"    if (NormalMapParameters.x > 0.5) {\n" \
+	"        float before = dot(NormalLightDirection[0].xyz, normal);\n" \
+	"        float after = dot(NormalLightDirection[0].xyz, turned);\n" \
+	"        float least = " TERRAIN_TERRACE_RISER_DARK " * before;\n" \
+	"        if (before > 0.0 && after < least) {\n" \
+	"            turned = normalize(lerp(normal, turned, (before - least) / max(before - after, 1e-4)));\n" \
+	"        }\n" \
+	"    }\n" \
+	"    normal = turned;\n" \
 	"    return ledge_zone;\n" \
 	"}\n" \
 	"\n" \

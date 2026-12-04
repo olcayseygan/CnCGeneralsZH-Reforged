@@ -181,7 +181,11 @@ inline void build(const unsigned char *atlas, int width, int height, int pitch, 
 // cells are steep and that share is ROCK_SHARE_RATIO times the map's own; every other class is
 // ground.  The second rule is the random maps': seed 5 at 128 cells paints CliffLargeType3 over its
 // ridge and the gentler ground round it alike, so more of its cells were flat than steep and the
-// map had no rock at all, every word nought and the ridge's terraces the painting on the painting.  A cell
+// map had no rock at all, every word nought and the ridge's terraces the painting on the painting.
+// Such a low rock is the ridge's own face, so a cell painted with it keeps it as its lid too unless
+// the cell is a real shelf (corners within SHELF_SPAN); swapped for the grass round it the whole
+// ridge turned into a grassy hill.  Every cell whose rock is a low rock says so in its word, and the
+// program cuts its bands lower there.  A cell
 // takes the ground class of the nearest flat ground cell as its lid and the rock class of the nearest
 // steep rock cell as its rock, both within REACH cells (the map's commonest rock past that), but a
 // cell painted ground keeps its painting as its lid (nought in the word) and one painted rock its
@@ -200,7 +204,8 @@ inline void build(const unsigned char *atlas, int width, int height, int pitch, 
 // stays in the word for a later look at the top edge.
 //
 // Out, four 32 bit words a sample, row after row: the lid's class origin in the atlas (x | y << 16,
-// nought for none), the rock's, the lid's width in tiles | the rock's << 8 | pixels a cell << 16,
+// nought for none), the rock's, the lid's width in tiles | the rock's << 8 | pixels a cell << 16 |
+// the low rock bit << 24,
 // and the zone (0 to 255) | the convexity << 8 (128 plus 127 times -1 to 1) | the atlas's height in
 // texels << 16, its width being 32 tiles, 64 cells' pixels, at full size.  A cell is a quarter of
 // a tile: WorldBuilder lays a class as tile (x / 2 % width, y / 2 % width) with the cell's quarter by
@@ -218,6 +223,7 @@ const int MIN_ROCK_CELLS = 4;
 const int MIN_CLIFF_CELLS = 8;
 const float ROCK_SHARE_FLOOR = 0.2f;
 const float ROCK_SHARE_RATIO = 3.0f;
+const float SHELF_SPAN = 0.15f;
 
 // One texture class in the atlas: its top left texel inside the border and its width in tiles; x of
 // nought or less is a class the atlas has no room for.
@@ -337,12 +343,14 @@ inline void build(int width, int height, const unsigned char *heights, float hei
 				cliff[member] = true;
 	}
 	const float mapShare = knownCells > 0 ? (float)steepCells / knownCells : 0.0f;
-	std::vector<bool> rock(classCount, false);
+	std::vector<bool> rock(classCount, false), lowRock(classCount, false);
 	int commonRock = -1;
 	for (int k = 0; k < classCount; ++k) {
 		const float share = cells[k] > 0 ? (float)steepVotes[k] / cells[k] : 0.0f;
-		rock[k] = steepVotes[k] >= MIN_ROCK_CELLS
-			&& (steepVotes[k] > flatVotes[k] || (share >= ROCK_SHARE_FLOOR && share >= ROCK_SHARE_RATIO * mapShare));
+		const bool enough = steepVotes[k] >= MIN_ROCK_CELLS;
+		rock[k] = enough && steepVotes[k] > flatVotes[k];
+		lowRock[k] = enough && !rock[k] && share >= ROCK_SHARE_FLOOR && share >= ROCK_SHARE_RATIO * mapShare;
+		rock[k] = rock[k] || lowRock[k];
 		if (rock[k] && (commonRock < 0 || steepVotes[k] > steepVotes[commonRock]))
 			commonRock = k;
 	}
@@ -370,13 +378,15 @@ inline void build(int width, int height, const unsigned char *heights, float hei
 			unsigned int *texel = &out[((size_t)y * width + x) * 4];
 			const int own = cellClass[cy * width + cx];
 			const bool ownKnown = own >= 0 && own < classCount && classes[own].x > 0;
-			const int l = ownKnown && !rock[own] ? -1 : lid[i];
+			const bool ownLowSlope = ownKnown && lowRock[own] && span[i] >= SHELF_SPAN;
+			const int l = ownLowSlope ? own : (ownKnown && !rock[own] ? -1 : lid[i]);
 			const int r = ownKnown && rock[own] ? own : (rockOf[i] >= 0 ? rockOf[i] : commonRock);
 			if (l >= 0) texel[0] = (unsigned int)classes[l].x | ((unsigned int)classes[l].y << 16);
 			if (r >= 0) texel[1] = (unsigned int)classes[r].x | ((unsigned int)classes[r].y << 16);
 			texel[2] = (unsigned int)(l >= 0 ? classes[l].tiles & 255 : 0)
 				| ((unsigned int)(r >= 0 ? classes[r].tiles & 255 : 0) << 8)
-				| ((unsigned int)(pixelsPerCell & 0xffff) << 16);
+				| ((unsigned int)(pixelsPerCell & 255) << 16)
+				| ((unsigned int)(r >= 0 && lowRock[r] ? 1 : 0) << 24);
 			int z = 0;
 			if (zone[i] >= 0)
 				z = zone[i] <= ZONE_FULL ? 255 : 255 * (ZONE_FULL + ZONE_FADE + 1 - zone[i]) / (ZONE_FADE + 1);

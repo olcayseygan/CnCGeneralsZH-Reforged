@@ -1,0 +1,29 @@
+# The tunnel garrison of source 8134fbacc on film, flow field arrows on: Scenarios/tunnelgarrison.txt on
+# -randommap 3 2 small, seed 3, GLA against America, -takeover -observer.  Five Rebels at 1640,1750 are
+# told into a Palace at 710,750; they walk to the tunnel at 1390,1750, go down, come up at 460,550 and
+# walk in.  Logic times at 30 Hz, the scenario's frames retail ones (its 400 is logic 267, 8.9 s): at the
+# home tunnel about 15.6 to 16 s, up by 17.3 s, all inside by 26.7 s.
+#
+#   generals_crowd.exe -quickstart -noshellmap -observer -multiInstance -randommap 3 2 small
+#     -autoskirmish 2 -takeover -side 0 FactionGLA -side 1 FactionAmerica -seed 3
+#     -scenario tunnelgarrison -cinema tunnelfilm_garrison -control 8841
+#     -win -borderless -xres 1920 -yres 1080 -recordfps 60
+#     -video 225 840 tunnel_garrison -wav 225 840 tunnel_garrison -maxframes 870
+# with "flowdebug" typed into the console over -control before logic 225 (the overlay has no switch).
+# The arrows are drawn in the interface's post-draw list, which -cinema skips while the interface is
+# off (W3DInGameUI::recordDraw), so the list puts the interface back.  A garrison walk is an enter, and
+# an enter's path is classic A* (Pathfinder::createFlowFieldPath refuses it), so no field is built on
+# either leg of this trip and the overlay has nothing to draw here.
+
+# 1. The home tunnel: heading 180 keeps the map's north edge (y 1840) behind the eye, +x to the left,
+#    so the Rebels walk left to right into the tunnel
+7.0   hud    on
+7.0   cut    1510 1700 0.85 180 -12
+8.0   shot
+15.0  shot
+
+# 2. The far end: tunnel lower left, Palace upper right
+16.2  cut    590 640 0.85 0 -12
+17.5  shot
+22.0  shot
+27.0  shot

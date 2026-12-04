@@ -1,0 +1,28 @@
+# The tunnel shortcut of source 8134fbacc on film, flow field arrows on: Scenarios/tunnelshortcut.txt
+# on -randommap 3 2 small, seed 3, GLA against America, -takeover -observer.  Twelve Rebels at
+# 1640,1750 and two Scorpions at 1140,1750 (two of the four are refused on a cliff) are moved to
+# 610,550 across the map; the trip through the tunnels at 1390,1750 and 460,550 is shorter, so they walk
+# to the near mouth, go down, come up at the far one and walk the last 150 to the goal.  Logic times at
+# 30 Hz (the scenario's 90 is logic 60, 2 s): Scorpions up by 4.9 s, Rebels up 8.2 to 10.8 s.
+#
+#   generals_crowd.exe -quickstart -noshellmap -observer -multiInstance -randommap 3 2 small
+#     -autoskirmish 2 -takeover -side 0 FactionGLA -side 1 FactionAmerica -seed 3
+#     -scenario tunnelshortcut -cinema tunnelfilm_shortcut -control 8841
+#     -win -borderless -xres 1920 -yres 1080 -recordfps 60
+#     -video 66 540 tunnel_shortcut -wav 66 540 tunnel_shortcut -maxframes 570
+# with "flowdebug" typed into the console over -control before logic 66.  The interface is on, since
+# the arrows draw in its post-draw list (see tunnelfilm_garrison.txt).  The walk to a tunnel mouth is an
+# enter and goes by classic A*; the last leg from the far mouth to the goal is a move and uses the field.
+
+# 1. The home tunnel: heading 180, +x to the left, Rebels coming in from the left, Scorpions from the
+#    right
+1.0   hud    on
+1.0   cut    1390 1700 1.0 180 -12
+2.5   shot
+6.0   shot
+
+# 2. The far end: tunnel and goal
+9.3   cut    560 590 0.8 0 -12
+10.5  shot
+14.0  shot
+17.0  shot

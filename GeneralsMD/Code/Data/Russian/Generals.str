@@ -8126,7 +8126,7 @@ GUI:InGameDiplomacy
 END
 
 GUI:MapPreview
-"Предпросмотр карты"
+"Превью карты"
 END
 
 GUI:Error

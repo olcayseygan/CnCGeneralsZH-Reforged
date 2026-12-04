@@ -7870,7 +7870,7 @@ GUI:InGameDiplomacy
 END
 
 GUI:MapPreview
-"Harita Önizlemesi"
+"Harita önizleme"
 END
 
 GUI:Error
@@ -15358,6 +15358,10 @@ GUI:FrameRateLimit6
 "165 FPS"
 END
 
+GUI:FrameRateLimit7
+"30 FPS"
+END
+
 TOOLTIP:FrameRateLimit
 "Maçta ve menülerde saniyede en fazla kaç kare çizileceği. Sınırı düşürürsen ekran kartın daha serin ve sessiz çalışır, oyun da yavaşlamaz. Kapalıyken maç makinenin çizebildiği kadar hızlı akar, menüler 60'ta durur."
 END
@@ -18129,6 +18133,10 @@ END
 
 GUI:GraphBuildOrder
 "Yapım sırası"
+END
+
+GUI:ScoreMatch
+"Maç"
 END
 
 GUI:GraphSuperweaponBuilt
@@ -22543,6 +22551,10 @@ GUI:RoomChat
 "SOHBET"
 END
 
+GUI:RoomPlayersTab
+"OYUNCULAR"
+END
+
 GUI:RoomSend
 "GÖNDER"
 END
@@ -25151,4 +25163,84 @@ END
 
 GUI:TouchMore
 "DAHA"
+END
+
+GUI:TouchPlace
+"YERLEŞTİR"
+END
+
+GUI:TouchTeam
+"TAKIM"
+END
+
+GUI:TouchNewTeam
+"YENİ"
+END
+
+GUI:TouchUnitList
+"BİRİMLER"
+END
+
+GUI:TouchUpgrades
+"GELİŞTİRMELER"
+END
+
+GUI:TouchGarrison
+"BİNAYA GİR"
+END
+
+GUI:TouchEvacuate
+"TAHLİYE"
+END
+
+GUI:TouchFill
+"DOLDUR"
+END
+
+GUI:TouchOne
+"TEK"
+END
+
+GUI:TouchAll
+"HEPSİ"
+END
+
+GUI:TouchBase
+"ÜS"
+END
+
+GUI:TouchProduction
+"ÜRETİM"
+END
+
+GUI:TouchDefence
+"SAVUNMA"
+END
+
+GUI:TouchSupport
+"DESTEK"
+END
+
+GUI:TouchInfantry
+"PİYADE"
+END
+
+GUI:TouchVehicles
+"ARAÇLAR"
+END
+
+GUI:TouchAircraft
+"UÇAKLAR"
+END
+
+GUI:TouchBarracks
+"KIŞLA"
+END
+
+GUI:TouchFactory
+"FABRİKA"
+END
+
+GUI:TouchAirfield
+"HAVA ÜSSÜ"
 END

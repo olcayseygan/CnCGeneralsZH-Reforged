@@ -8034,7 +8034,7 @@ GUI:InGameDiplomacy
 END
 
 GUI:MapPreview
-"Aperçu de la carte"
+"Aperçu carte"
 END
 
 GUI:Error

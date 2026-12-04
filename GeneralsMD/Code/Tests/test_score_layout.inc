@@ -269,3 +269,141 @@ TEST(end_screen_direct_strike_rows_fit_over_the_timeline)
 		CHECK( left[ 0 ] > wings[ w ][ 0 ] + 8 + EndScreen::directStrikeRowHeight( 1 ) - 16 + 16 );
 	}
 }
+
+// the phone's board (docs/plans/ANDROID-TOUCH-MENUS.md in the wrapper): a 2400x1080 phone with its
+// 36 dp side insets, 84 px, and a 1920x1080 one
+static EndScreen::TouchBoard touchPhone( Int width, Int insetBottom = 0 )
+{
+	return EndScreen::touchBoard( width, 1080, 84, 84, 0, insetBottom );
+}
+
+TEST(end_screen_touch_board_meets_the_spec_sizes)
+{
+	using namespace EndScreen;
+	// a unit is 0.9 dp: the target, the key row and the primary key hold the spec's 48, 64 and 200 dp
+	CHECK( TOUCH_TARGET * TOUCH_UNIT_DP >= 48.0f );
+	CHECK( TOUCH_KEY_HEIGHT * TOUCH_UNIT_DP >= 64.0f );
+	CHECK( TOUCH_KEY_PRIMARY * TOUCH_UNIT_DP >= 200.0f );
+	CHECK( TOUCH_GAP * TOUCH_UNIT_DP >= 8.0f );
+	const TouchBoard b = touchPhone( 2400 );
+	CHECK_EQ( b.height, 512 );
+	CHECK_EQ( b.left, 40 );
+	CHECK_EQ( b.right, b.width - 40 );
+	CHECK_EQ( b.top, TOUCH_EDGE );
+	CHECK_EQ( b.keysBottom, b.height - TOUCH_EDGE );
+	CHECK_EQ( b.keysTop, b.keysBottom - TOUCH_KEY_HEIGHT );
+	CHECK( b.contentTop > b.ruleY );
+	CHECK( b.contentBottom + TOUCH_GAP <= b.keysTop );
+	// a foot inset lifts the key row by as much
+	const TouchBoard lifted = touchPhone( 2400, 56 );
+	CHECK( lifted.keysBottom < b.keysBottom );
+	CHECK_EQ( lifted.keysTop, lifted.keysBottom - TOUCH_KEY_HEIGHT );
+}
+
+TEST(end_screen_touch_keys_primary_right_secondaries_left)
+{
+	using namespace EndScreen;
+	for( Int width = 1920; width <= 2400; width += 480 )
+	{
+		const TouchBoard b = touchPhone( width );
+		for( Int count = 1; count <= 5; count++ )
+		{
+			Int x0, x1;
+			touchKeyRect( b, 0, count, x0, x1 );
+			CHECK_EQ( x1, b.right );
+			CHECK_EQ( x1 - x0, TOUCH_KEY_PRIMARY );
+			const Int primaryLeft = x0;
+			Int previous = b.left - TOUCH_GAP;
+			for( Int index = 1; index < count; index++ )
+			{
+				touchKeyRect( b, index, count, x0, x1 );
+				CHECK( x0 >= previous + TOUCH_GAP );
+				CHECK( x1 - x0 >= TOUCH_TARGET );
+				CHECK( x1 - x0 <= TOUCH_KEY_SECONDARY );
+				previous = x1;
+			}
+			CHECK( previous + TOUCH_GAP <= primaryLeft );
+		}
+	}
+}
+
+TEST(end_screen_touch_tabs_leave_the_title_room)
+{
+	using namespace EndScreen;
+	const TouchBoard b = touchPhone( 1920 );
+	for( Int count = 2; count <= 4; count++ )
+	{
+		Int x0, x1, previous = -1;
+		for( Int index = 0; index < count; index++ )
+		{
+			touchTabRect( b, index, count, x0, x1 );
+			if( index == 0 )
+				CHECK( x0 - b.left >= TOUCH_TITLE_LEAST );
+			else
+				CHECK_EQ( x0, previous + TOUCH_GAP );
+			CHECK( x1 - x0 >= TOUCH_TAB_LEAST );
+			previous = x1;
+		}
+		CHECK_EQ( previous, b.right );
+	}
+	CHECK( touchTabTop( b ) >= b.top );
+	CHECK( touchTabTop( b ) + TOUCH_TARGET <= b.barBottom );
+}
+
+TEST(end_screen_touch_columns_drop_the_least_read)
+{
+	using namespace EndScreen;
+	Bool shown[ COLUMNS ];
+	Int x0[ COLUMNS ], x1[ COLUMNS ];
+	// a wide phone keeps every column
+	const TouchBoard wide = touchPhone( 2400 );
+	const Int first = touchSummaryColumns( wide.left, wide.right, TOUCH_NAME_LEAST, shown, x0, x1 );
+	CHECK( first - wide.left >= TOUCH_NAME_LEAST );
+	// a board too narrow for any drops everything but the score and the units destroyed, which always stand
+	touchSummaryColumns( 0, 300, TOUCH_NAME_LEAST, shown, x0, x1 );
+	CHECK( shown[ 0 ] );
+	CHECK( shown[ 3 ] );
+	CHECK( !shown[ 8 ] );
+	CHECK( !shown[ 4 ] );
+	for( Int col = 1; col < COLUMNS; col++ )
+		if( shown[ col ] && shown[ col - 1 ] )
+			CHECK( x1[ col - 1 ] < x0[ col ] );
+
+	// Direct Strike's seat line: a 16:9 phone drops the money spent first and keeps the damage
+	Bool dsShown[ DS_COLUMNS ];
+	Int dsLeft[ DS_COLUMNS ], dsRight[ DS_COLUMNS ];
+	const TouchBoard narrow = touchPhone( 1920 );
+	const Int figures = touchDirectStrikeColumns( narrow.left, narrow.right, TOUCH_DS_NAME_LEAST, dsShown, dsLeft, dsRight );
+	CHECK( figures - narrow.left >= TOUCH_DS_NAME_LEAST );
+	CHECK( !dsShown[ 3 ] );
+	CHECK( dsShown[ DS_LEAD_COLUMN ] );
+	CHECK_EQ( dsRight[ DS_COLUMNS - 1 ], narrow.right - 8 );
+	touchDirectStrikeColumns( wide.left, wide.right, TOUCH_DS_NAME_LEAST, dsShown, dsLeft, dsRight );
+	for( Int col = 0; col < DS_COLUMNS; col++ )
+		CHECK( dsShown[ col ] );
+}
+
+TEST(end_screen_touch_direct_strike_six_seats_fit)
+{
+	using namespace EndScreen;
+	// both heads and six seat lines in the content, under no foot inset and under a 24 dp one
+	const Int rooms[] = { touchPhone( 2400 ).contentBottom - touchPhone( 2400 ).contentTop,
+		touchPhone( 2400, 56 ).contentBottom - touchPhone( 2400, 56 ).contentTop };
+	for( Int each = 0; each < 2; each++ )
+	{
+		const Int row = touchDirectStrikeRow( 6, rooms[ each ] );
+		CHECK( row >= TOUCH_DS_ROW_LEAST );
+		CHECK( 2 * TOUCH_DS_HEAD + 6 * row <= rooms[ each ] );
+	}
+	CHECK_EQ( touchDirectStrikeRow( 2, 400 ), TOUCH_DS_ROW_MOST );
+}
+
+TEST(end_screen_touch_list_pages)
+{
+	std::vector< Int > heights( 4, 44 );
+	// the last page is full: two lines of 44 in 100 start at the third
+	CHECK_EQ( EndScreen::touchListFirst( heights, 5, 100 ), 2 );
+	CHECK_EQ( EndScreen::touchListFirst( heights, 1, 100 ), 1 );
+	CHECK_EQ( EndScreen::touchListShown( heights, 2, 100 ), 2 );
+	CHECK_EQ( EndScreen::touchListShown( heights, 0, 1000 ), 4 );
+}

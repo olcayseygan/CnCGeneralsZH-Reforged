@@ -575,6 +575,10 @@ GUI:FrameRateLimit6
 "165 FPS"
 END
 
+GUI:FrameRateLimit7
+"30 FPS"
+END
+
 TOOLTIP:FrameRateLimit
 "The most pictures a second the game draws, in a match and in the menus. A lower limit keeps the graphics card cooler and quieter and does not slow the game down. Off runs a match as fast as the machine draws and holds the menus at 60."
 END
@@ -3495,6 +3499,10 @@ END
 
 GUI:GraphBuildOrder
 "Build order"
+END
+
+GUI:ScoreMatch
+"Match"
 END
 
 GUI:GraphSuperweaponBuilt
@@ -8330,6 +8338,10 @@ GUI:RoomChat
 "CHAT"
 END
 
+GUI:RoomPlayersTab
+"PLAYERS"
+END
+
 GUI:RoomSend
 "SEND"
 END
@@ -10977,4 +10989,84 @@ END
 
 GUI:TouchMore
 "MORE"
+END
+
+GUI:TouchPlace
+"PLACE"
+END
+
+GUI:TouchTeam
+"TEAM"
+END
+
+GUI:TouchNewTeam
+"NEW"
+END
+
+GUI:TouchUnitList
+"UNITS"
+END
+
+GUI:TouchUpgrades
+"UPGRADES"
+END
+
+GUI:TouchGarrison
+"GARRISON"
+END
+
+GUI:TouchEvacuate
+"EVACUATE"
+END
+
+GUI:TouchFill
+"FILL"
+END
+
+GUI:TouchOne
+"ONE"
+END
+
+GUI:TouchAll
+"ALL"
+END
+
+GUI:TouchBase
+"BASE"
+END
+
+GUI:TouchProduction
+"PRODUCTION"
+END
+
+GUI:TouchDefence
+"DEFENCE"
+END
+
+GUI:TouchSupport
+"SUPPORT"
+END
+
+GUI:TouchInfantry
+"INFANTRY"
+END
+
+GUI:TouchVehicles
+"VEHICLES"
+END
+
+GUI:TouchAircraft
+"AIRCRAFT"
+END
+
+GUI:TouchBarracks
+"BARRACKS"
+END
+
+GUI:TouchFactory
+"FACTORY"
+END
+
+GUI:TouchAirfield
+"AIRFIELD"
 END

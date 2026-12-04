@@ -278,13 +278,22 @@ namespace SinglePlayerLayout
 	const Int REPLAY_FACT_PITCH = 54;
 	const Int REPLAY_PLAYERS_TOP = 628;
 	const Int REPLAY_PLAYER_ROW = 34;				///< at eight seats; more share the height to the foot
-	/// a fact's cell: three a row, 54 apart
-	inline IRegion2D replayFact( Int index )
+	/** Touch mode's fitted body (about 0.82 of 1080 on a landscape phone) draws every label and value
+		* at the 13 dp floor, two lines of about 70 px a fact: a fact's pitch there is 92, and the replay's
+		* preview gives up the height the two rows of facts take over the players' head.  ponytail: one
+		* number for the phones' fit, where the fit and the dp both follow the height; a 4:3 tablet's
+		* narrower fit wants the pitch from the fonts. */
+	const Int TOUCH_FACT_PITCH = 92;
+	const Int REPLAY_FACTS_TOP_TOUCH = REPLAY_PLAYERS_TOP - 2 * TOUCH_FACT_PITCH - 8;
+	const IRegion2D REPLAY_PREVIEW_TOUCH = { { 1268, 192 }, { 1860, REPLAY_FACTS_TOP_TOUCH - 20 } };
+	/// a fact's cell: three a row, 54 apart (touch: TOUCH_FACT_PITCH apart, over the players' head)
+	inline IRegion2D replayFact( Int index, Bool touch = FALSE )
 	{
 		const Int w = ( RIGHT - REPLAY_DETAILS_LEFT ) / 3;
+		const Int pitch = touch ? TOUCH_FACT_PITCH : REPLAY_FACT_PITCH;
 		const Int x0 = REPLAY_DETAILS_LEFT + ( index % 3 ) * w;
-		const Int y0 = REPLAY_FACTS_TOP + ( index / 3 ) * REPLAY_FACT_PITCH;
-		return rect( x0, y0, x0 + w - 12, y0 + 46 );
+		const Int y0 = ( touch ? REPLAY_FACTS_TOP_TOUCH : REPLAY_FACTS_TOP ) + ( index / 3 ) * pitch;
+		return rect( x0, y0, x0 + w - 12, y0 + pitch - 8 );
 	}
 	/// the players stand in one column up to eight seats, in two past that (32 seats: 16 rows of 18)
 	inline Int replayPlayerColumns( Int seats ) { return seats > 8 ? 2 : 1; }
@@ -330,6 +339,10 @@ namespace SinglePlayerLayout
 	const Int SAVE_ROW_RIGHT = 1160;
 	const Int SAVE_SCROLL_X = 1164;
 	const Int SAVE_LEGEND_TOP = 894;				///< two lines, 26 apart
+	/// touch: a row less, so the legend's two floor-size lines (about 86 at 1080) stand over the foot
+	const Int SAVE_ROWS_TOUCH = SAVE_ROWS - 1;
+	const IRegion2D SAVE_LIST_TOUCH = { { LEFT, 162 }, { SAVE_LIST_RIGHT, 162 + SAVE_ROWS_TOUCH * SAVE_ROW_HEIGHT } };
+	const Int SAVE_LEGEND_TOP_TOUCH = 162 + SAVE_ROWS_TOUCH * SAVE_ROW_HEIGHT + 14;
 
 	enum SaveColumn { SAVE_NAME, SAVE_CAMPAIGN, SAVE_MISSION, SAVE_KIND, SAVE_SAVED, SAVE_COLUMNS };
 	inline Column saveColumn( Int which, Int x0 = LEFT, Int x1 = SAVE_LIST_RIGHT )

@@ -210,7 +210,7 @@ static void drawReplayPreview( const ReplayRowInfo &info )
 	}
 	const Real mw = md ? md->m_extent.hi.x - md->m_extent.lo.x : 0.0f;
 	const Real mh = md ? md->m_extent.hi.y - md->m_extent.lo.y : 0.0f;
-	const IRegion2D r = SPP::on( SPL::fitShape( SPL::REPLAY_PREVIEW, mw, mh ) );
+	const IRegion2D r = SPP::on( SPL::fitShape( SPP::fitting() ? SPL::REPLAY_PREVIEW_TOUCH : SPL::REPLAY_PREVIEW, mw, mh ) );
 	MenuBox::fill( r, GameMakeColor( 0, 0, 0, 150 ) );
 	if (s_preview == NULL)
 	{
@@ -267,9 +267,11 @@ static void drawReplayDetails( const ReplayRowInfo *info )
 	};
 	for (Int each = 0; each < 6; ++each)
 	{
-		const IRegion2D cell = SPP::on( SPL::replayFact( each ) );
-		SPP::capitalsKey( labels[each], cell.lo.x, cell.lo.y + SPP::px( 8.0f ), MUTED, MenuBox::LEFT, cell.hi.x - cell.lo.x );
-		SPP::words( replayText, values[each], MENU_TEXT_BODY, FALSE, cell.lo.x, cell.lo.y + SPP::px( 33.0f ),
+		const IRegion2D cell = SPP::on( SPL::replayFact( each, SPP::fitting() ) );
+		const Int labelMiddle = cell.lo.y + SPP::px( 8.0f );
+		SPP::capitalsKey( labels[each], cell.lo.x, labelMiddle, MUTED, MenuBox::LEFT, cell.hi.x - cell.lo.x );
+		SPP::words( replayText, values[each], MENU_TEXT_BODY, FALSE, cell.lo.x,
+			SPP::below( labelMiddle, cell.lo.y + SPP::px( 33.0f ), MENU_TEXT_LABEL, TRUE, MENU_TEXT_BODY, FALSE ),
 			each == 3 && info->older ? MUTED : INK, cell.hi.x - cell.lo.x, MenuBox::LEFT, TRUE );
 	}
 

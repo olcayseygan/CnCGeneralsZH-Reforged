@@ -425,6 +425,14 @@ static ICoord2D s_touchAt = { -1, -1 };
 static ICoord2D s_pressAt = { -1, -1 };
 static Int s_pressScroll = 0;
 static Bool s_dragging = FALSE;
+static Int s_frameTop = 0;			///< the panel frame's top rule on the board: TOUCH_EDGE under the top inset
+
+/// a phone's Summary line, 56 dp (EndScreenLayout.h's TOUCH_ROW is 40 dp)
+static const Int TOUCH_SUMMARY_ROW = 62;
+/// the clear room a column head keeps from the column at its left, about 5 dp
+static const Int TOUCH_HEAD_GAP = 6;
+/// how far the bar stands under the frame's top rule, 8 dp
+static const Int TOUCH_FRAME_DROP = 9;
 
 //-------------------------------------------------------------------------------------------------
 /** A 1920x1080 board length or point as the panel's own pixels.  The panel stands on frame A's
@@ -468,8 +476,17 @@ static void readTouchBoard( void )
 {
 	s_touch = TouchUI_enabled();
 	if( s_touch )
+	{
 		s_board = EndScreen::touchBoard( (Int)TheDisplay->getWidth(), (Int)TheDisplay->getHeight(), TouchUI_insetLeft(), TouchUI_insetRight(),
 			TouchUI_insetTop(), TouchUI_insetBottom() );
+		// the frame's top rule takes the board's top, TOUCH_EDGE under the inset: room for the corner returns
+		// over it (20 at 1080, the edge 21); the bar and the page come down under the rule
+		s_frameTop = s_board.top;
+		s_board.top += TOUCH_FRAME_DROP;
+		s_board.barBottom += TOUCH_FRAME_DROP;
+		s_board.ruleY += TOUCH_FRAME_DROP;
+		s_board.contentTop += TOUCH_FRAME_DROP;
+	}
 }
 
 /// the page the chat, the rating card and the highlights stand on: the Summary's foot, a phone's Match page
@@ -1698,6 +1715,27 @@ static GraphColumns columnsFor( Real right, Bool dense, Real scoreLeft = 0.0f )
 	return cols;
 }
 
+/** A phone's column head, fitted as the capitals it is drawn in: from its column's right edge back to the
+	* shown column at its left (the score's, across a group) less TOUCH_HEAD_GAP, so two heads never touch.
+	* The desktop fits the mixed case and spills 9 into the gap, which the phone's tight columns cannot. */
+static UnicodeString touchColumnHead( const GraphColumns &cols, Int col )
+{
+	Int leftEdge = cols.left[ col ] - 9;
+	for( Int before = col - 1; before >= 0; before-- )
+	{
+		if( cols.shown[ before ] )
+		{
+			leftEdge = cols.right[ before ];
+			break;
+		}
+	}
+	AsciiString shortKey = theColumnLabels[ col ];
+	shortKey.concat( "_Short" );
+	const UnicodeString shortForm = UIStyle::hasText( shortKey.str() ) ? UIStyle::capitals( fetchText( shortKey.str() ) ) : UnicodeString::TheEmptyString;
+	return UIStyle::fitText( UIStyle::capitals( fetchText( theColumnLabels[ col ] ) ), s_fCaps,
+		max( ll( (Real)( cols.right[ col ] - leftEdge - TOUCH_HEAD_GAP ) ), 1 ), shortForm );
+}
+
 /** The column heads in a band from y: a group's word over a hairline over its columns, each column's
 	* word right over its figures, SCORE alone green with its caret, the sorted column. */
 static void columnHeads( const GraphColumns &cols, Real y )
@@ -1731,6 +1769,11 @@ static void columnHeads( const GraphColumns &cols, Real y )
 		{
 			if( theColumnLabels[ col ] == NULL || !cols.shown[ col ] )
 				continue;
+			if( s_touch )
+			{
+				putText( touchColumnHead( cols, col ), s_fCaps, cols.right[ col ] + 1.0f, y + 29.0f, UIStyle::MUTED, 2 );
+				continue;
+			}
 			const Int widest = ll( (Real)( cols.right[ col ] - cols.left[ col ] + 9 ) );
 			putText( UIStyle::capitals( UIStyle::fitKey( theColumnLabels[ col ], s_fCaps, widest ) ), s_fCaps, cols.right[ col ] + 1.0f, y + 29.0f,
 				UIStyle::MUTED, 2 );
@@ -2923,7 +2966,7 @@ static void layoutSummaryTouch( void )
 			place++;
 			Entry entry = { (Int)t, team.members[ m ], s_campaign || band ? 0 : s_freeForAll ? place : (Int)t + 1 };
 			entries.push_back( entry );
-			heights.push_back( TOUCH_ROW );
+			heights.push_back( TOUCH_SUMMARY_ROW );
 		}
 	}
 	const Int listTop = b.contentTop + TOUCH_HEADS;
@@ -3244,6 +3287,9 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 	panel.hi.x = ox + width;
 	panel.hi.y = oy + height;
 	UIStyle::glass( panel, 168 );
+	// a phone's panel is the whole screen: its frame's top rule stands inside the top inset, not on y 0
+	if( s_touch )
+		panel.lo.y = oy + ly( (Real)s_frameTop );
 	UIStyle::frameA( panel );
 
 	// a phone has no hover: what the finger last touched is picked out, its tip shown, until the next touch
@@ -3445,7 +3491,7 @@ static Bool touchPanelInput( UnsignedInt msg, WindowMsgData mData1 )
 	ICoord2D at;
 	at.x = (Int)( mData1 & 0xFFFF );
 	at.y = (Int)( ( mData1 >> 16 ) & 0xFFFF );
-	const Int line = max( ll( (Real)EndScreen::TOUCH_ROW ), 1 );
+	const Int line = max( ll( (Real)TOUCH_SUMMARY_ROW ), 1 );
 	switch( msg )
 	{
 		case GWM_LEFT_DOWN:

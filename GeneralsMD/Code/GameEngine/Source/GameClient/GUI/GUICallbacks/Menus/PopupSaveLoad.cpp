@@ -279,7 +279,8 @@ static void saveHeads( Int top )
 /// a fact at 1080: its label in capitals, its value under it
 static void saveFact( Int x0, Int y0, Int x1, const char *label, const UnicodeString &value, Color ink = UIStyle::INK )
 {
-	SPP::fact( saveText, SPP::on( SPL::rect( x0, y0, x1, y0 + 46 ) ), TheGameText->fetch( label ), value, ink );
+	const Int height = SPP::fitting() ? SPL::TOUCH_FACT_PITCH - 8 : 46;
+	SPP::fact( saveText, SPP::on( SPL::rect( x0, y0, x1, y0 + height ) ), TheGameText->fetch( label ), value, ink );
 }
 
 /// the picked save's details: name, campaign, the campaign's missions as tiles, the map, the facts
@@ -363,11 +364,15 @@ static void drawSaveDetails( const AvailableGameInfo *info )
 	UnicodeString file;
 	file.translate( info->filename );
 	const Int speed = save.gameSpeedPercent();
+	// touch: the floor-size lines take TOUCH_FACT_PITCH a fact and four fit over MISSION, so FILE stays
+	// off; the name above already says it
+	const Int pitch = SPP::fitting() ? SPL::TOUCH_FACT_PITCH : 54;
 	saveFact( fx, top, SPL::RIGHT, "GUI:SPSaved", savedWhen( save ) );
-	saveFact( fx, top + 54, SPL::RIGHT, "GUI:SPKind", TheGameText->fetch( save.saveFileType == SAVE_FILE_TYPE_MISSION ? "GUI:SPKindMissionStart" : "GUI:SPSavedByYou" ) );
-	saveFact( fx, top + 108, SPL::RIGHT, "GUI:SPSpeed", speed > 0 ? speedText( speed ) : UnicodeString( u"-" ) );
-	saveFact( fx, top + 162, SPL::RIGHT, "GUI:SPLoads", TheGameText->fetch( loads ? "GUI:SPLoadsYes" : "GUI:SPLoadsNo" ), loads ? INK : MUTED );
-	saveFact( fx, top + 216, SPL::RIGHT, "GUI:SPFile", file );
+	saveFact( fx, top + pitch, SPL::RIGHT, "GUI:SPKind", TheGameText->fetch( save.saveFileType == SAVE_FILE_TYPE_MISSION ? "GUI:SPKindMissionStart" : "GUI:SPSavedByYou" ) );
+	saveFact( fx, top + 2 * pitch, SPL::RIGHT, "GUI:SPSpeed", speed > 0 ? speedText( speed ) : UnicodeString( u"-" ) );
+	saveFact( fx, top + 3 * pitch, SPL::RIGHT, "GUI:SPLoads", TheGameText->fetch( loads ? "GUI:SPLoadsYes" : "GUI:SPLoadsNo" ), loads ? INK : MUTED );
+	if( !SPP::fitting() )
+		saveFact( fx, top + 4 * pitch, SPL::RIGHT, "GUI:SPFile", file );
 
 	// the mission's place (a skirmish's map), then how hard and how long, or why it will not load
 	const Int x0 = SPP::point( (Real)SPL::SAVE_DETAILS_LEFT, 0.0f ).x, x1 = SPP::point( (Real)SPL::RIGHT, 0.0f ).x;
@@ -377,8 +382,12 @@ static void drawSaveDetails( const AvailableGameInfo *info )
 	UnicodeString place = TheGameText->fetch( save.mapLabel, &labelled );
 	if( !labelled )
 		place.translate( save.mapLabel );
-	SPP::wrapped( saveText, place, MENU_TEXT_BODY, x0, SPP::point( 0.0f, (Real)( SPL::SAVE_MISSION_TOP + 36 ) ).y, x1 - x0, 2, INK,
-		SPP::px( 26.0f ) );
+	const Int placeTop = SPP::point( 0.0f, (Real)( SPL::SAVE_MISSION_TOP + 36 ) ).y;
+	if( SPP::fitting() )		// touch: a second floor-size line would run into DIFFICULTY, so one, cut with the ellipsis
+		SPP::words( saveText, place, MENU_TEXT_BODY, FALSE, x0, placeTop + SPP::textFont( MENU_TEXT_BODY )->height / 2, INK,
+			x1 - x0, MenuBox::LEFT, TRUE );
+	else
+		SPP::wrapped( saveText, place, MENU_TEXT_BODY, x0, placeTop, x1 - x0, 2, INK, SPP::px( 26.0f ) );
 	if( !loads )
 	{
 		SPP::capitalsKey( "GUI:SPLoads", x0, SPP::point( 0.0f, (Real)( SPL::SAVE_DIFFICULTY_TOP + 8 ) ).y, MUTED );
@@ -425,13 +434,30 @@ static void saveScreenDraw( GameWindow *, WinInstanceData * )
 	SPP::screenFrame( saveText.get( capitals( TheGameText->fetch( "GUI:LoadGame" ) ) ), saveText.get( count ) );
 	saveHeads( SPL::SAVE_HEADS.lo.y );
 	const Int x = SPP::point( 76.0f, 0.0f ).x, widest = SPP::point( (Real)SPL::SAVE_ROW_RIGHT, 0.0f ).x - x;
-	SPP::capitalsKey( "GUI:SPLegendMissionStart", x, SPP::point( 0.0f, (Real)( SPL::SAVE_LEGEND_TOP + 9 ) ).y, MUTED, MenuBox::LEFT, widest );
-	SPP::capitalsKey( "GUI:SPLegendOlder", x, SPP::point( 0.0f, (Real)( SPL::SAVE_LEGEND_TOP + 35 ) ).y, MUTED, MenuBox::LEFT, widest );
+	const Int legendTop = SPP::fitting() ? SPL::SAVE_LEGEND_TOP_TOUCH : SPL::SAVE_LEGEND_TOP;
+	const Int firstY = SPP::point( 0.0f, (Real)( legendTop + 9 ) ).y;
+	SPP::capitalsKey( "GUI:SPLegendMissionStart", x, firstY, MUTED, MenuBox::LEFT, widest );
+	SPP::capitalsKey( "GUI:SPLegendOlder", x, SPP::below( firstY, SPP::point( 0.0f, (Real)( legendTop + 35 ) ).y, MENU_TEXT_LABEL, TRUE,
+		MENU_TEXT_LABEL, TRUE ), MUTED, MenuBox::LEFT, widest );
 	drawSaveDetails( saveRow( SPP::selectedRow( listboxGames ) ) );
 	if( SPP::fitting() )
 		return;		// touch: the screen's frame draws the rule over its key row
 	const IRegion2D foot = SPP::on( SPL::rect( SPL::LEFT, SPL::FOOT_RULE, SPL::RIGHT, SPL::FOOT_RULE + 1 ) );
 	MenuBox::rule( foot.lo.x, foot.hi.x, foot.lo.y, 110 );
+}
+
+/// touch: how far frame A's corner returns stand outside a box, and a pixel
+static Int touchFrameRoom( void )
+{
+	return UIStyle::pxOn( (Real)UIStyle::FRAME_RETURN, TheDisplay->getWidth(), TheDisplay->getHeight() ) + 1;
+}
+
+/// touch: BACK at the left of the box's head, a target tall, the title after it
+static IRegion2D touchBoxBack( const IRegion2D &box )
+{
+	const Int x0 = box.lo.x + TouchBox::pad();
+	const Int y0 = box.lo.y + ( TouchBox::head() - TouchUI_target() ) / 2;
+	return MenuBox::region( x0, y0, x0 + TouchBox::dp( TouchBox::BACK_WIDTH_DP ), y0 + TouchUI_target() );
 }
 
 /// Save / Load, the box over the match
@@ -446,8 +472,11 @@ static void saveBoxDraw( GameWindow *window, WinInstanceData * )
 	DisplayString *title = saveText.get( capitals( TheGameText->fetch( currentLayoutType == SLLT_LOAD_ONLY ? "GUI:LoadGame" : "GUI:SPSaveLoad" ) ) );
 	if( TouchUI_enabled() )
 	{
-		// touch: the heads and the rows fitted into the box (dressSaveLoad set the fit), no Esc hint
-		TouchBox::shell( box, title, overMatch );
+		// touch: BACK at the head's left and the title after it, the heads and the rows fitted into the box
+		// (dressSaveLoad set the fit), no Esc hint
+		TouchBox::shell( box, NULL, overMatch );
+		MenuBox::words( title, TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE ), touchBoxBack( box ).hi.x + TouchBox::dp( 16.0f ),
+			box.lo.y + TouchBox::head() / 2, INK );
 		saveHeads( SPL::SAVE_BOX_HEADS );
 		return;
 	}
@@ -482,9 +511,10 @@ static void saveNothingDraw( GameWindow *, WinInstanceData * )
 
 /** Touch mode (docs/plans/ANDROID-TOUCH-MENUS.md): Load Game is a screen with BACK in its top bar,
 	* LOAD GAME at the bottom right and DELETE at the left, its body fitted between them.  Save / Load is
-	* a box the safe area's height, its heads and rows fitted into it, SAVE GAME, LOAD GAME, DELETE and
-	* BACK 64 dp tall in its foot.  A tap picks a save, the lit key acts.  The description box stands at
-	* the top of the safe area, its text box clear of the soft keyboard. */
+	* a box the safe area's height less frame A's overhang, BACK at its head's left, its heads and rows
+	* fitted into it, SAVE GAME, LOAD GAME and DELETE 64 dp tall in its foot.  A tap picks a save, the lit
+	* key acts.  The description box stands at the top of the safe area, its text box clear of the soft
+	* keyboard. */
 static void touchLayout( void )
 {
 	GameWindow *back = TheWindowManager->winGetWindowFromId( NULL, buttonBackKey );
@@ -495,49 +525,52 @@ static void touchLayout( void )
 		save->winHide( TRUE );
 	if( !isPopup )
 	{
-		SPP::place( listboxGames, SPL::SAVE_LIST );
+		SPP::place( listboxGames, SPL::SAVE_LIST_TOUCH );
 		GameWindow *others[ 2 ] = { del, save };
 		SPP::touchKeys( back, load, others, 2 );
 		return;
 	}
 	const Int gap = TouchUI_gap();
-	const IRegion2D box = TouchBox::rect( 960.0f, TheDisplay->getHeight() );
+	// frame A's corner returns and ticks stand outside the box: the box keeps that much off the safe area's
+	// top and bottom, or a phone with no top inset cuts them at y 0
+	const IRegion2D s = TouchBox::safe();
+	const Int frame = touchFrameRoom();
+	const IRegion2D box = TouchBox::rect( 960.0f, s.hi.y - s.lo.y - 2 * frame );
 	TouchBox::place( parent, box );
 	SPP::touchArea( MenuBox::region( SPL::SAVE_BOX_LIST.lo.x, SPL::SAVE_BOX_HEADS - 4, SPL::SAVE_BOX_LIST.hi.x, SPL::SAVE_BOX_LIST.hi.y ),
 		MenuBox::region( box.lo.x + TouchBox::pad(), box.lo.y + TouchBox::head() + gap, box.hi.x - TouchBox::pad(),
 			box.hi.y - TouchBox::foot() - gap ) );
 	SPP::place( listboxGames, SPL::SAVE_BOX_LIST );
-	// the keys right to left: SAVE GAME (when saving), LOAD GAME, DELETE, then BACK, which the desktop
-	// box leaves to Escape
+	// BACK, which the desktop box leaves to Escape, at the head's left as every touch screen has it; the
+	// foot's keys right to left: SAVE GAME (when saving), LOAD GAME, DELETE
 	if( back )
-		back->winHide( FALSE );
-	GameWindow *keys[ 4 ] = { save, load, del, back };
-	Int count = 0;
-	for( Int each = 0; each < 4; each++ )
-		count += keys[ each ] && !keys[ each ]->winIsHidden() ? 1 : 0;
-	Int slot = 0;
-	for( Int each = 0; each < 4; each++ )
 	{
-		if( keys[ each ] == NULL || keys[ each ]->winIsHidden() )
-			continue;
-		const IRegion2D key = TouchBox::keyRect( box, slot++, count );
-		// BACK sits in MenuButtonFrame, hidden and 1x1 in the .wnd: the frame takes BACK's slot alone,
+		back->winHide( FALSE );
+		const IRegion2D at = touchBoxBack( box );
+		// BACK sits in MenuButtonFrame, hidden and 1x1 in the .wnd: the frame takes BACK's rect alone,
 		// so it neither hides BACK nor swallows the taps meant for the keys beside it
-		if( keys[ each ] == back && buttonFrame && back->winGetParent() == buttonFrame )
+		if( buttonFrame && back->winGetParent() == buttonFrame )
 		{
-			TouchBox::place( buttonFrame, key );
+			TouchBox::place( buttonFrame, at );
 			buttonFrame->winHide( FALSE );
 		}
-		TouchBox::place( keys[ each ], key );
+		TouchBox::place( back, at );
 	}
+	GameWindow *keys[ 3 ] = { save, load, del };
+	Int count = 0;
+	for( Int each = 0; each < 3; each++ )
+		count += keys[ each ] && !keys[ each ]->winIsHidden() ? 1 : 0;
+	Int slot = 0;
+	for( Int each = 0; each < 3; each++ )
+		if( keys[ each ] && !keys[ each ]->winIsHidden() )
+			TouchBox::place( keys[ each ], TouchBox::keyRect( box, slot++, count ) );
 	if( saveDesc )
 	{
-		const IRegion2D s = TouchBox::safe();
 		const Int field = TouchBox::dp( 56.0f );
 		const Int h = TouchBox::heightFor( 4 * gap + field );
 		const Int w = min( TouchBox::dp( 640.0f ), s.hi.x - s.lo.x );
 		const Int x0 = s.lo.x + ( s.hi.x - s.lo.x - w ) / 2;
-		const IRegion2D desc = MenuBox::region( x0, s.lo.y, x0 + w, s.lo.y + h );
+		const IRegion2D desc = MenuBox::region( x0, s.lo.y + frame, x0 + w, s.lo.y + frame + h );
 		TouchBox::place( saveDesc, desc );
 		const Int top = desc.lo.y + TouchBox::head() + 2 * gap;
 		TouchBox::place( editDesc, MenuBox::region( desc.lo.x + TouchBox::pad(), top, desc.hi.x - TouchBox::pad(), top + field ) );

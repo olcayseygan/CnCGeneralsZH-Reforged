@@ -169,12 +169,12 @@ inline void build(const unsigned char *atlas, int width, int height, int pitch, 
 
 }	// namespace TerrainRelief
 
-// The ledges the Ground Relief option draws a cliff as (TERRAIN_LEDGE_FUNCTIONS in ffshader.h): flat
-// ground capped by a lid of the grass, sand or snow the map lays round it, its ragged edge lapping
-// over the rock, and rock on every riser whatever was painted there.  The program decides lid or
-// rock per pixel by the heights' own slope; what it cannot know is which of the atlas's texture
-// classes the lid and the rock are, and that is this map, one texel a height sample, made as the
-// atlas is.
+// The terraces the Ground Relief option cuts a cliff's slope into (TERRAIN_LEDGE_FUNCTIONS in
+// ffshader.h): shelves along the contour lines, each lid capped by the grass, sand or snow the map
+// lays round it, its ragged edge lapping over a rock riser whatever was painted there.  The program
+// decides lid or rock per pixel from the pixel's height and the heights' own slope; what it cannot
+// know is which of the atlas's texture classes the lid and the rock are, and that is this map, one
+// texel a height sample, made as the atlas is.
 //
 // A class is rock when the map paints it on more steep cells (corners further apart than
 // STEEP_SPAN cell sides) than flat ones (under FLAT_SPAN); every other class is ground.  A cell
@@ -186,7 +186,8 @@ inline void build(const unsigned char *atlas, int width, int height, int pitch, 
 // where the program draws ledges at all: full within ZONE_FULL cells of a steep cell, nothing past
 // ZONE_FULL + ZONE_FADE, so the painting away from the cliffs, its blends and paths included, stays
 // what it was.  Convex is how far a cell stands over the mean of the 5 by 5 cells round it, over
-// CONVEX_RANGE world units: a cliff's top edge, where the lid laps over and shades the rock under it.
+// CONVEX_RANGE world units: a cliff's top edge.  The terraces do not read it since 2026-12-04; it
+// stays in the word for a later look at the top edge.
 //
 // Out, four 32 bit words a sample, row after row: the lid's class origin in the atlas (x | y << 16,
 // nought for none), the rock's, the lid's width in tiles | the rock's << 8 | pixels a cell << 16,

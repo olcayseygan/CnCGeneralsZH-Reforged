@@ -52,6 +52,7 @@
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/GameWindowManager.h"
+#include "GameClient/IMEManager.h"
 #include "GameClient/GUICallbacks.h"		// ToggleQuitMenu, for quitmenu
 #include "GameClient/InGameUI.h"
 #include "GameClient/KeyDefs.h"
@@ -2033,6 +2034,14 @@ static void handleCommand( const AsciiString &command )
 			GameMessage *press = TheMessageStream->appendMessage( GameMessage::MSG_RAW_KEY_DOWN );
 			press->appendIntegerArgument( key );
 			press->appendIntegerArgument( KEY_STATE_DOWN | modifiers );
+
+			/* A real Enter is two messages: the raw key above, which a text entry ignores, and the WM_CHAR 13
+				 IMEManager hands the attached entry as GWM_IME_CHAR, which is what finishes the edit.  Without
+				 the second a line typed into a chat box with uitype never left it.  Alt and Ctrl+Enter bring no
+				 13 from Windows, so they send none here. */
+			if (( key == KEY_ENTER || key == KEY_KPENTER ) && !( modifiers & ( KEY_STATE_LALT | KEY_STATE_LCONTROL ) )
+					&& TheIMEManager && TheIMEManager->getWindow())
+				TheWindowManager->winSendInputMsg( TheIMEManager->getWindow(), GWM_IME_CHAR, (WindowMsgData)u'\r', 0 );
 		}
 		if (up)
 		{

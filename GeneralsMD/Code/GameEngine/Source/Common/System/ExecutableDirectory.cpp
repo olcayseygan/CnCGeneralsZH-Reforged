@@ -113,7 +113,13 @@ Bool isExecutableInLinuxPackage( void )
 
 Bool isExecutablePackaged( void )
 {
+#if defined(__ANDROID__)
+	// An APK is a package: /proc/self/exe is the zygote's app_process64 in /system/bin, which nothing
+	// may write, so the logs would go nowhere.
+	return TRUE;
+#else
 	return isExecutableInAppBundle() || isExecutableInLinuxPackage();
+#endif
 }
 
 void getLogDirectory( char *buf, size_t size, Bool keepTrailingSeparator )

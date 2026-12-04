@@ -54,7 +54,7 @@ Bool isExecutableInAppBundle( void );
 	 <package>/share/zero-hour-reforged/overlay. */
 Bool isExecutableInLinuxPackage( void );
 
-/* Either of the two: what decides where the logs go and whether PosixMain may look for the player's
+/* Either of the two, or any Android build: what decides where the logs go and whether PosixMain may look for the player's
 	 install and ask for it (P1, P3).  An unpacked build is neither, and runs where it is, as always. */
 Bool isExecutablePackaged( void );
 #endif

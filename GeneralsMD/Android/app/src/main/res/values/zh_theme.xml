@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Both activities: black, no title, drawn under the camera cutout on the short edges. The launcher screen
+         keeps its keys inside the cutout itself (LauncherActivity's insets); the game reads them in C++. -->
+    <style name="ZhTheme" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:colorAccent">#FF00E3FF</item>
+    </style>
+</resources>

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Zero Hour Reforged on Android: SDL3's activity, subclassed to hand the game its folders. The package
-     name is build-android.sh's (ZH_ANDROID_APP_ID); the game data goes in its external files folder. -->
+<!-- Zero Hour Reforged on Android. LauncherActivity opens first (crash report, update, the first run's game
+     files), then SDL3's activity, subclassed to hand the game its folders. The package name is build-android.sh's
+     (ZH_ANDROID_APP_ID); the game data goes in its external files folder. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     android:installLocation="auto">
 
@@ -11,22 +12,47 @@
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-feature android:name="android.hardware.type.pc" android:required="false" />
+    <!-- The QR scan of the first run; a phone without a camera types the address instead. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
-    <!-- LAN games: the lobby's broadcasts and the match's UDP -->
+    <!-- LAN games: the lobby's broadcasts and the match's UDP; the launcher's file transfer and the channel -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Asked only when the player taps the scan key -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- A newer APK from the channel goes to the system installer, which asks the player -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- usesCleartextTraffic: the PC launcher serves the game files over plain HTTP on the local network, with a
+         one-time token and a sha256 per file. The channel and the crash service are https only (Channel.java). -->
     <application
         android:label="@string/zh_app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false"
-        android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+        android:theme="@style/ZhTheme"
+        android:usesCleartextTraffic="true"
         android:hardwareAccelerated="true">
 
+        <activity
+            android:name="io.github.olcayseygan.zerohourreforged.LauncherActivity"
+            android:label="@string/zh_app_name"
+            android:launchMode="singleTop"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:windowSoftInputMode="adjustPan|stateHidden"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Exported for adb: tools/android-push-data.ps1 and test runs start it directly with -es args. -->
         <activity
             android:name="io.github.olcayseygan.zerohourreforged.ZeroHourActivity"
             android:label="@string/zh_app_name"
@@ -35,11 +61,7 @@
             android:screenOrientation="sensorLandscape"
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:preferMinimalPostProcessing="true"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:windowSoftInputMode="adjustNothing|stateHidden"
+            android:exported="true" />
     </application>
 </manifest>

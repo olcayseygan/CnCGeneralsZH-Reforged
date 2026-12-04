@@ -1,5 +1,6 @@
 package io.github.olcayseygan.zerohourreforged;
 
+import android.content.Context;
 import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
@@ -21,17 +22,32 @@ import org.libsdl.app.SDLActivity;
  *   files/Command and Conquer Generals Zero Hour Data/   settings, saves, replays and the logs
  *
  * The game reads HOME and XDG_DATA_HOME as on Linux, so they are set before the native library starts.
+ * LauncherActivity runs first and fills files/ on the first run; adb can still start this one directly.
  */
 public class ZeroHourActivity extends SDLActivity {
     private static final String TAG = "ZeroHourReforged";
 
+    /** A game is up in this process: the launcher icon goes straight back to it. */
+    static volatile boolean running;
+
+    static File dataFolder(Context context) {
+        File folder = context.getExternalFilesDir(null);
+        return folder != null ? folder : context.getFilesDir();
+    }
+
     private File dataFolder() {
-        File folder = getExternalFilesDir(null);
-        return folder != null ? folder : getFilesDir();
+        return dataFolder(this);
+    }
+
+    @Override
+    protected void onDestroy() {
+        running = false;
+        super.onDestroy();
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        running = true;
         String data = dataFolder().getAbsolutePath();
         try {
             Os.setenv("HOME", data, true);
@@ -40,7 +56,7 @@ public class ZeroHourActivity extends SDLActivity {
             Log.e(TAG, "cannot set the game's environment", e);
         }
         if (!new File(data, "INIZH.big").exists())
-            Log.e(TAG, "no INIZH.big in " + data + ": push the game's files there (android-push-data.ps1)");
+            Log.e(TAG, "no INIZH.big in " + data + ": start from the launcher icon, or push the files (android-push-data.ps1)");
         super.onCreate(savedInstanceState);
     }
 

@@ -1,6 +1,9 @@
 // The app module build-android.sh lays over a copy of SDL3's android-project (Libraries/Source/SDL3).
 // The game is libmain.so, built by CMake beforehand and copied into src/main/jniLibs, so Gradle compiles
-// only SDL's Java and ZeroHourActivity and packs the APK. The -P values come from build-android.sh.
+// only SDL's Java, ZeroHourActivity and the launcher screen, and packs the APK. The -P values come from
+// build-android.sh; the channel's address and key and the crash service's address come in the same way and
+// land in generated resources only, never in a tracked file. Without them the update check and the crash
+// report are off.
 apply plugin: 'com.android.application'
 
 def prop = { String name, String fallback -> project.hasProperty(name) ? project.property(name).toString() : fallback }
@@ -17,6 +20,9 @@ android {
         targetSdk Integer.parseInt(prop('zhCompileSdk', '35'))
         versionCode Integer.parseInt(prop('zhVersionCode', '1'))
         versionName prop('zhVersionName', 'dev')
+        resValue 'string', 'zh_channel_url', prop('zhChannelUrl', '')
+        resValue 'string', 'zh_channel_pubkey', prop('zhChannelPubkey', '')
+        resValue 'string', 'zh_crash_url', prop('zhCrashUrl', '')
         ndk {
             abiFilters 'arm64-v8a'
         }
@@ -30,4 +36,10 @@ android {
         abortOnError false
         checkReleaseBuilds false
     }
+}
+
+dependencies {
+    // The QR decoder of the first-run screen (QrScanner.java): the platform has none. Core only, Apache 2.0,
+    // plain Java with no Android parts and no dependencies of its own.
+    implementation 'com.google.zxing:core:3.5.3'
 }

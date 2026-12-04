@@ -15,6 +15,14 @@
 #   ZH_ANDROID_API                      the oldest Android it runs on; default 33 (Android 13: Bionic's
 #                                       backtrace(), which the crash handler takes, arrived there)
 #   ZH_HOST_BUILD_FINGERPRINT           the build machine's own build_fingerprint; else a native build's
+#   ZH_CHANNEL_URL, ZH_CHANNEL_PUBKEY   the release channel and its ed25519 key (the PEM's base64 body) for the
+#                                       APK's update check; else read from the launcher checkout beside this one
+#                                       (launcher/update.js); with neither the check is off
+#   ZH_CRASH_REPORT_URL                 where the APK sends a crash report the player agreed to send; else the
+#                                       launcher checkout's (launcher/main.js); with neither it sends nothing
+#
+# This repository is public and names none of the three: they reach Gradle as -P values, and from there only
+# generated resources in the build tree.
 #
 # The result is <build>/ZeroHourReforged.apk, and <build>/overlay is the fork's data, which goes on the
 # phone beside the game's own files (GeneralsMD/Android/app/src/main/java/.../ZeroHourActivity.java has
@@ -78,10 +86,39 @@ done
 [ -n "$CMAKE" ] || fail "no cmake on PATH, in $SDK/cmake or under Visual Studio 2022."
 [ -n "$NINJA" ] || fail "no ninja on PATH, in $SDK/cmake or under Visual Studio 2022."
 
+# --- the version, as CMakeLists.txt writes it into BuildVersion.h; versionCode is major*10000+minor*100+build,
+# the rule Channel.java reads the channel's version numbers by ---
+version_part() { sed -n "s/^\"#define VERSION_$1 \([0-9]*\).*/\1/p" "$SRC/CMakeLists.txt" | head -n 1; }
+V_MAJOR=$(version_part MAJOR); V_MINOR=$(version_part MINOR); V_BUILD=$(version_part BUILDNUM)
+[ -n "$V_MAJOR" ] && [ -n "$V_MINOR" ] && [ -n "$V_BUILD" ] || fail "no VERSION_MAJOR/MINOR/BUILDNUM in $SRC/CMakeLists.txt."
+VERSION_NAME="$V_MAJOR.$V_MINOR.$V_BUILD"
+VERSION_CODE=$((V_MAJOR * 10000 + V_MINOR * 100 + V_BUILD))
+
+# --- the channel and the crash service, from the environment or the launcher checkout beside source/ ---
+LAUNCHER="$ROOT/../launcher"
+CHANNEL_URL="${ZH_CHANNEL_URL:-}"
+CHANNEL_PUBKEY="${ZH_CHANNEL_PUBKEY:-}"
+CRASH_URL="${ZH_CRASH_REPORT_URL:-}"
+if [ -z "$CHANNEL_URL" ] && [ -e "$LAUNCHER/update.js" ]; then
+  CHANNEL_URL=$(sed -n "s/^const CHANNEL_URL = '\([^']*\)'.*/\1/p" "$LAUNCHER/update.js" | tr -d '\r' | head -n 1)
+fi
+if [ -z "$CHANNEL_PUBKEY" ] && [ -e "$LAUNCHER/update.js" ]; then
+  CHANNEL_PUBKEY=$(sed -n '/BEGIN PUBLIC KEY/,/END PUBLIC KEY/p' "$LAUNCHER/update.js" | grep -v 'PUBLIC KEY' | tr -d '\r\n `')
+fi
+if [ -z "$CRASH_URL" ] && [ -e "$LAUNCHER/main.js" ]; then
+  CRASH_URL=$(sed -n "s/^const CRASH_REPORT_URL = '\([^']*\)'.*/\1/p" "$LAUNCHER/main.js" | tr -d '\r' | head -n 1)
+fi
+channel_args=()
+if [ -n "$CHANNEL_URL" ] && [ -n "$CHANNEL_PUBKEY" ]; then
+  channel_args+=("-PzhChannelUrl=$CHANNEL_URL" "-PzhChannelPubkey=$CHANNEL_PUBKEY")
+fi
+if [ -n "$CRASH_URL" ]; then channel_args+=("-PzhCrashUrl=$CRASH_URL"); fi
+
 echo "[android] sdk:    $SDK"
 echo "[android] ndk:    $NDK ($NDK_VERSION)"
 echo "[android] cmake:  $CMAKE"
-echo "[android] config: $CONFIG, arm64-v8a, android-$API, package $APP_ID"
+echo "[android] config: $CONFIG, arm64-v8a, android-$API, package $APP_ID, version $VERSION_NAME ($VERSION_CODE)"
+echo "[android] update check: $([ -n "$CHANNEL_URL" ] && [ -n "$CHANNEL_PUBKEY" ] && echo on || echo off), crash report: $([ -n "$CRASH_URL" ] && echo on || echo off)"
 echo "[android] tree:   $BUILD"
 
 # --- third-party sources, as for Linux; a phone takes no upscaled art ---
@@ -128,6 +165,16 @@ fi
 # --- the fork's data, as a Linux package carries it, without the art ---
 "$SRC/Tools/stage-overlay.sh" "$SRC/Data" "" "$BUILD/overlay" || fail "staging the overlay failed."
 
+# --- the update check's signature code against RFC 8032's vectors, with the JDK Gradle needs anyway ---
+selfcheck="$BUILD/selfcheck"
+rm -rf "$selfcheck"
+mkdir -p "$selfcheck"
+"javac$exe" -d "$(native "$selfcheck")" \
+    "$(native "$ROOT/GeneralsMD/Android/app/src/main/java/io/github/olcayseygan/zerohourreforged/Ed25519.java")" \
+    "$(native "$ROOT/GeneralsMD/Android/selfcheck/Ed25519Check.java")" \
+  && "java$exe" -cp "$(native "$selfcheck")" io.github.olcayseygan.zerohourreforged.Ed25519Check \
+  || fail "the Ed25519 check failed: the APK would trust a channel it cannot verify."
+
 # --- the APK: SDL3's own android-project (its Java, Gradle wrapper and icons) with our app module over it ---
 project="$BUILD/android-project"
 rm -rf "$project"
@@ -145,11 +192,13 @@ printf 'sdk.dir=%s\n' "$(native "$SDK")" > "$project/local.properties"
 chmod +x "$project/gradlew"
 echo "[android] packing the APK (Gradle; its first run downloads Gradle and the Android plugin)"
 ( cd "$project" && ./gradlew --no-daemon assembleDebug \
-    -PzhApplicationId="$APP_ID" -PzhMinSdk="$API" -PzhCompileSdk="$COMPILE_SDK" -PzhNdkVersion="$NDK_VERSION" ) \
+    -PzhApplicationId="$APP_ID" -PzhMinSdk="$API" -PzhCompileSdk="$COMPILE_SDK" -PzhNdkVersion="$NDK_VERSION" \
+    -PzhVersionCode="$VERSION_CODE" -PzhVersionName="$VERSION_NAME" ${channel_args[@]+"${channel_args[@]}"} ) \
   || fail "Gradle failed."
 apk=$(ls "$project"/app/build/outputs/apk/debug/*.apk 2>/dev/null | head -n 1)
 [ -n "$apk" ] || fail "Gradle made no APK."
 cp -f "$apk" "$BUILD/ZeroHourReforged.apk"
 echo "[android] done: $BUILD/ZeroHourReforged.apk ($(du -h "$BUILD/ZeroHourReforged.apk" | cut -f1))"
-echo "[android] On the phone, in /sdcard/Android/data/$APP_ID/files/: Zero Hour's *.big, the original Generals'"
+echo "[android] The game files reach the phone on its first run: the PC launcher's Send to phone, or a folder."
+echo "[android] By hand, in /sdcard/Android/data/$APP_ID/files/: Zero Hour's *.big, the original Generals'"
 echo "[android] *.big in ZH_Generals/, and $BUILD/overlay as overlay/."

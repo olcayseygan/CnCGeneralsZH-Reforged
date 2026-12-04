@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="zh_files_title">OYUN DOSYALARI</string>
+    <string name="zh_files_sub">Bir kerelik · bilgisayarından</string>
+    <string name="zh_step_1">Bilgisayarda launcher\'ı aç</string>
+    <string name="zh_step_2">Telefona aktar\'a bas</string>
+    <string name="zh_step_3">Çıkan kodu tara</string>
+    <string name="zh_same_wifi">Telefon ve bilgisayar aynı Wi-Fi\'da</string>
+    <string name="zh_scan">KODU TARA</string>
+    <string name="zh_scanning">Kod aranıyor</string>
+    <string name="zh_no_camera">Kamera izni yok</string>
+    <string name="zh_address">ADRES GİR</string>
+    <string name="zh_address_hint">Kodun altındaki adres</string>
+    <string name="zh_connect">BAĞLAN</string>
+    <string name="zh_folder">KLASÖRDEN AL</string>
+    <string name="zh_pick_generals">Şimdi Generals klasörünü seç</string>
+
+    <string name="zh_copying_from">Kopyalanıyor: %1$s</string>
+    <string name="zh_copying_folder">Klasörden kopyalanıyor</string>
+    <string name="zh_total">%1$s / %2$s</string>
+    <string name="zh_speed">%1$s MB/sn · %2$s kaldı</string>
+    <string name="zh_seconds">%1$d sn</string>
+    <string name="zh_minutes">%1$d dk</string>
+    <string name="zh_files_size">%1$d dosya · %2$s</string>
+    <string name="zh_checked">doğrulandı</string>
+    <string name="zh_checked_count">Doğrulanan: %1$d / %2$d</string>
+    <string name="zh_now">şimdi: %1$s</string>
+    <string name="zh_keep_on">Ekranı açık tut, bu Wi-Fi\'da kal</string>
+    <string name="zh_cancel">İPTAL</string>
+    <string name="zh_play">OYNA</string>
+    <string name="zh_retry">TEKRAR</string>
+    <string name="zh_back">GERİ</string>
+
+    <string name="zh_err_connect">Bilgisayara ulaşılamadı. Aynı Wi-Fi mı?</string>
+    <string name="zh_err_token">Kodun süresi doldu. Yeniden tara</string>
+    <string name="zh_err_code">Aktarım kodu değil</string>
+    <string name="zh_err_manifest">Bilgisayar hatalı liste gönderdi</string>
+    <string name="zh_err_check">%1$s doğrulanamadı</string>
+    <string name="zh_err_space">%1$s boş alan gerekli</string>
+    <string name="zh_err_folder">Bu klasörde oyun dosyası yok</string>
+    <string name="zh_err_copy">Kopyalama başarısız</string>
+
+    <string name="zh_crash_title">SON OYUN ÇÖKTÜ</string>
+    <string name="zh_crash_body">Çökme raporu geliştiricilere gönderilsin mi?</string>
+    <string name="zh_send">GÖNDER</string>
+    <string name="zh_dont_send">GÖNDERME</string>
+
+    <string name="zh_update_title">GÜNCELLEME</string>
+    <string name="zh_update_body">%1$s sürümü çıktı · %2$s</string>
+    <string name="zh_update">GÜNCELLE</string>
+    <string name="zh_later">SONRA</string>
+    <string name="zh_downloading">İndiriliyor: %1$s</string>
+    <string name="zh_err_update">Güncelleme başarısız</string>
+    <string name="zh_checking">Denetleniyor</string>
+</resources>

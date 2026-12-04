@@ -1,0 +1,25 @@
+# Direct Strike proof that an Angry Mob bought onto a plot is held from the frame it is bought (the
+# players' report of 2026-11-28: the nexus stood unheld about 500 frames while its ten men came out,
+# five at once and then one every five game seconds, and a man who died before the tenth was out put
+# the hold off until his replacement came, with nothing to stop that repeating). Slot 0 (GLA, team A)
+# buys a Mob at file frame 30 onto A1's plot at (1260,1950); at file frame 45 three of slot 1's Red
+# Guards are put down beside it, before the last five men are out.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -randommap 3 lane -autoskirmish 2 -takeover -side 0 FactionGLA -side 1 FactionChina
+#     -seed 1 -maxframes 1600 -scenario directstrike_mobhold -logPrefix directstrike_mobhold_
+#
+# Passes when both tallies say "HEADLESS EXPECT: PASS": the nexus and its ten men all alive at file 900
+# and 2250, and only the nexus selectable at file 90 while the men are still coming out. The
+# "DIRECTSTRIKE PLACE: ... held on its plot with 10" line comes once, when the tenth man is out (logic
+# 530). Before the fix (2026-12-04) file 90 read 5 alive and 5 selectable, the Red Guards killed every
+# man as he came out, the nexus went with the last, and file 900 read 0 alive (EXPECT: FAIL).
+
+30    lanecash   0  20000
+30    lanetier   0  1 2
+30    laneplace  0  GLAInfantryAngryMobNexus   0 0
+45    spawn      1  ChinaInfantryRedguard   3  1260 2010 15
+90    tally      0  GLAInfantryAngryMob*
+900   tally      0  GLAInfantryAngryMob*  11
+2250  tally      0  GLAInfantryAngryMob*  11
+2250  tally      1  ChinaInfantryRedguard

@@ -1441,6 +1441,21 @@ static Bool madeWhatItMakes( const Object *obj )
 	return TRUE;
 }
 
+/** A spawner on its plot (the Angry Mob's nexus) is held from the frame it is bought, and a held object's
+	  updates do not run, so the two that bring its men out are run here: its SpawnBehavior and the exit
+	  module that paces them (five at once, then one every five game seconds, about 500 frames for ten).
+	  It stood unheld all that time before (the players' report of 2026-11-28), its men open to fire, and
+	  a man who died before the tenth was out put the hold off until his replacement came, with no limit. */
+static void makeWhileHeld( Object *obj )
+{
+	for( BehaviorModule **m = obj->getBehaviorModules(); *m; ++m )
+	{
+		UpdateModuleInterface *update = (*m)->getUpdate();
+		if( update != NULL && ( (*m)->getSpawnBehaviorInterface() != NULL || (*m)->getUpdateExitInterface() != NULL ) )
+			update->update();
+	}
+}
+
 /** A wave copy, a passenger or a jet sent out: DIRECTSTRIKE_COPY_HEALTH_PERCENT of its template's health, full
 	  (the players' suggestion of 2026-11-23, taken on 2026-11-24 for the match length: fights last long
 	  enough for a wave to reach the tower).  Before its rank, so the rank's health comes on top. */
@@ -1524,8 +1539,9 @@ Bool DirectStrikeDirector::placeUnit( Player *player, const ThingTemplate *tmpl,
 	TheAI->pathfinder()->addObjectToPathfindMap( obj );
 
 	// held where it was put, unable to fire, unhurt and unpicked, whatever the ground round it is; one that
-	// makes its men or rider on its own first updates is held with them once they are there (holdSettled)
-	holdOnPlot( obj, madeWhatItMakes( obj ) );
+	// makes its rider or crew on its own first update is held with them once they are there, and a spawner
+	// at once, its men made through the hold (holdSettled)
+	holdOnPlot( obj, madeWhatItMakes( obj ) || obj->getSpawnBehaviorInterface() != NULL );
 
 	PlotUnit entry;
 	entry.id = obj->getID();
@@ -2821,20 +2837,44 @@ void DirectStrikeDirector::adoptStrays( UnsignedInt now )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** A plot unit placeUnit left unheld, so that its own updates make its Crawler's men, its Combat Cycle's
-	  rider or its Mob, is held once they are there, and everything riding with it or made by it with it: held,
-	  unhurt and unpicked as the unit is, so selling and moving it take them along (cargoOf).  Asked of the
-	  object every frame, so a match loaded from a save in between holds it the same way. */
+/** A plot unit placeUnit left unheld, so that its own update makes its Crawler's men or its Combat Cycle's
+	  rider, is held once they are there, and everything riding with it or made by it with it: held, unhurt
+	  and unpicked as the unit is, so selling and moving it take them along (cargoOf).  A Mob's nexus is held
+	  from the start and brings its men out through the hold (makeWhileHeld); each man is unhurt and unpicked
+	  from the frame he is out, free to walk to his place, and held with the rest once the last is out.
+	  Asked of the object every frame, so a match loaded from a save in between holds it the same way. */
 void DirectStrikeDirector::holdSettled( UnsignedInt now )
 {
+	std::vector<Object *> cargo;
 	for( size_t i = 0; i < m_plotUnits.size(); ++i )
 	{
 		Object *obj = TheGameLogic->findObjectByID( m_plotUnits[ i ].id );
-		if( obj == NULL || obj->isDisabledByType( DISABLED_HELD ) || !madeWhatItMakes( obj ) )
+		if( obj == NULL )
 			continue;
-		holdOnPlot( obj );
-		std::vector<Object *> cargo;
+		const Bool spawner = obj->getSpawnBehaviorInterface() != NULL;
+		if( obj->isDisabledByType( DISABLED_HELD ) && !spawner )
+			continue;
+		if( spawner )
+		{
+			if( madeWhatItMakes( obj ) && obj->isDisabledByType( DISABLED_HELD ) )
+				continue;		// settled, its men held the frame the last came out
+			holdOnPlot( obj );
+			makeWhileHeld( obj );
+		}
+		const Bool made = madeWhatItMakes( obj );
+		if( !made && !spawner )
+			continue;
 		cargoOf( obj, &cargo );
+		if( !made )
+		{
+			for( size_t k = 0; k < cargo.size(); ++k )
+			{
+				holdOnPlot( cargo[ k ], FALSE );
+				keepUnselectable( cargo[ k ] );
+			}
+			continue;
+		}
+		holdOnPlot( obj );
 		for( size_t k = 0; k < cargo.size(); ++k )
 		{
 			holdOnPlot( cargo[ k ] );

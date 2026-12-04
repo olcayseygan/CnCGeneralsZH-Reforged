@@ -25001,10 +25001,6 @@ GUI:LobbyStartTitle
 "MAÇ BAŞLIYOR"
 END
 
-GUI:LobbyStartSub
-"Sayaç sıfırlandığında maç başlayacak"
-END
-
 GUI:LobbyStartCancelled
 "%ls maç başlangıcını iptal etti."
 END
@@ -25037,12 +25033,12 @@ GUI:MatchAlreadyPaused
 "Oyun zaten duraklatılmış."
 END
 
-GUI:MatchResume
-"Devam Et"
-END
-
 GUI:MatchPauseNoRemaining
 "Bu maçtaki %d duraklatma hakkını kullandın."
+END
+
+GUI:MatchResume
+"Devam Et"
 END
 
 GUI:TouchAttack
@@ -25073,12 +25069,12 @@ GUI:TouchPowers
 "GÜÇLER"
 END
 
-GUI:TouchRepair
-"ONAR"
-END
-
 GUI:TouchSell
 "SAT"
+END
+
+GUI:TouchRepair
+"ONAR"
 END
 
 GUI:TouchCamera
@@ -25121,12 +25117,12 @@ GUI:TouchLegendEnemy
 "Düşman"
 END
 
-GUI:TouchUnits
-"%d birim"
-END
-
 GUI:TouchThousands
 "."
+END
+
+GUI:TouchUnits
+"%d birim"
 END
 
 GUI:TouchProduce

@@ -116,6 +116,7 @@ private:
 	///< m_ringPoints as a closed loop, without a crack where its ends meet, and an attack order's rising copies
 	void recordRingLoop( const Vector3& color, Real pulse = -1.0f, Bool withGlow = TRUE, Bool withLine = TRUE );
 	Real ringGroundZ( const SelectionCircle& c, Real x, Real y ) const;
+	Real orderGroundZ( Real x, Real y ) const;
 	///< the additive glow under it, then the line, bevelled and cut to length
 	void recordRingLine( Int count, const Vector3 *points, const Vector3& color, Real alpha = 1.0f, Bool withGlow = TRUE, Bool withLine = TRUE );
 	void addSelectionCircle( const Coord3D& pos, Real radius, PathfindLayerEnum layer, const Vector3& color, Real pulse );

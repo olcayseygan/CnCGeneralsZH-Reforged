@@ -5868,7 +5868,8 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 		const UnicodeString offStr = TheGameText->fetch( "GUI:LobbyOptionOff" );
 		UnicodeString line;
 
-		if (curMap.compareNoCase( m_mapName ) != 0 && !curMap.isEmpty())
+		const Bool mapChanged = (curMap.compareNoCase( m_mapName ) != 0 && !curMap.isEmpty());
+		if (mapChanged)
 		{
 			line.format( TheGameText->fetch( "GUI:LobbyChangeMap" ), lobbyMapDisplayName( curMap ).str() );
 			outLines.push_back( line );
@@ -5963,8 +5964,10 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 
 			if (prev.pick != curr.pick)
 			{
-				// Human join/leave already prints its own chat line; announce AI/Open/Closed changes.
-				if (!prevHuman && !currHuman)
+				const Bool emptyResize = mapChanged
+					&& (prev.pick == SLOT_OPEN || prev.pick == SLOT_CLOSED)
+					&& (curr.pick == SLOT_OPEN || curr.pick == SLOT_CLOSED);
+				if (!prevHuman && !currHuman && !emptyResize)
 				{
 					const UnicodeString stateLabel = (curr.pick > SLOT_TAKEOVER)
 						? SlotStateName( SLOT_BRUTAL_AI, curr.pick )
@@ -6033,12 +6036,26 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 
 namespace
 {
+	const Int LOBBY_START_BOX_HEIGHT = 344;
+	const Int LOBBY_START_NUM_PX = 72;
+	const Int LOBBY_START_BAR_H = 6;
+	const Int LOBBY_START_BAR_OFFSET = 148;
+	const Int LOBBY_START_NUM_CENTER_OFFSET = 76;
+	const Int LOBBY_START_FOOT_MID = 44;
+	const Int LOBBY_START_DEFAULT_SEC = 5;
+	const Int LOBBY_START_TEXT_SLOTS = 4;
+	const UnsignedInt LOBBY_START_SEC_MS = 1000;
+	const Color LOBBY_START_SHADOW = GameMakeColor( 0, 0, 0, 160 );
+
 	GameWindow *s_startModalWin = NULL;
 	Int s_startModalSec = 0;
-	Int s_startModalTotalSec = 5;
+	Int s_startModalTotalSec = LOBBY_START_DEFAULT_SEC;
+	UnsignedInt s_startModalTickMs = 0;
 	void (*s_startModalCancel)(void) = NULL;
 	IRegion2D s_startModalCancelRect = { {0, 0}, {0, 0} };
-	DisplayString *s_startModalStr[4] = { NULL, NULL, NULL, NULL };
+	Bool s_startModalCancelDown = FALSE;
+	Bool s_startModalEscDown = FALSE;
+	DisplayString *s_startModalStr[LOBBY_START_TEXT_SLOTS] = { NULL, NULL, NULL, NULL };
 
 	DisplayString *startModalText( Int idx, const UnicodeString &text, GameFont *font )
 	{
@@ -6051,7 +6068,7 @@ namespace
 
 	void freeStartModalStrings( void )
 	{
-		for (Int i = 0; i < 4; ++i)
+		for (Int i = 0; i < LOBBY_START_TEXT_SLOTS; ++i)
 		{
 			if (s_startModalStr[i] && TheDisplayStringManager)
 				TheDisplayStringManager->freeDisplayString( s_startModalStr[i] );
@@ -6059,89 +6076,97 @@ namespace
 		}
 	}
 
+	Bool pointInRegion( Int x, Int y, const IRegion2D &r )
+	{
+		return x >= r.lo.x && x <= r.hi.x && y >= r.lo.y && y <= r.hi.y;
+	}
+
 	void drawLobbyStartModal( GameWindow *, WinInstanceData * )
 	{
 		if (!TheDisplay || !TheGameText || !TheDisplayStringManager)
 			return;
-		const Int sw = (Int)TheDisplay->getWidth();
-		const Int sh = (Int)TheDisplay->getHeight();
 
-		// Dim backdrop
-		TheDisplay->drawFillRect( 0, 0, sw, sh, GameMakeColor( 6, 10, 16, 185 ) );
+		const IRegion2D box1080 = UIStyle::boxRect1080( UIStyle::BOX_MENU, LOBBY_START_BOX_HEIGHT, FALSE );
+		const IRegion2D box = UIStyle::boardRect( box1080.lo.x, box1080.lo.y, box1080.hi.x, box1080.hi.y );
+		const Int boxW = box.hi.x - box.lo.x;
+		const Int pad = UIStyle::px( (Real)UIStyle::BOX_PAD );
+		const Int headBottom = box.lo.y + UIStyle::px( (Real)UIStyle::BOX_HEAD );
 
-		// Centered modal card
-		const Int cardW = UIStyle::px( 460.0f );
-		const Int cardH = UIStyle::px( 290.0f );
-		const Int cardX = (sw - cardW) / 2;
-		const Int cardY = (sh - cardH) / 2;
-
-		TheDisplay->drawFillRect( cardX, cardY, cardW, cardH, GameMakeColor( 12, 17, 25, 245 ) );
-		TheDisplay->drawOpenRect( cardX, cardY, cardW, cardH, 1.0f, UIStyle::EDGE_LIT );
-		TheDisplay->drawFillRect( cardX, cardY, cardW, UIStyle::px( 4.0f ), UIStyle::GOLD );
-
-		// Title
 		DisplayString *title = startModalText( 0, UIStyle::capitals( TheGameText->fetch( "GUI:LobbyStartTitle" ) ),
-			UIStyle::titleFont( 16 ) );
-		Int tw = 0, th = 0;
-		title->getSize( &tw, &th );
-		title->draw( cardX + (cardW - tw) / 2, cardY + UIStyle::px( 24.0f ), UIStyle::INK, UIStyle::SHADOW );
+			UIStyle::menuFont( UIStyle::MENU_TEXT_BOX_TITLE, TRUE ) );
+		UIStyle::boxShell( box, title, FALSE );
 
-		// Large countdown number
 		UnicodeString numText;
 		numText.format( u"%d", max( 0, s_startModalSec ) );
-		DisplayString *num = startModalText( 1, numText, UIStyle::titleFont( 46 ) );
+		DisplayString *num = startModalText( 1, numText, UIStyle::menuFont( LOBBY_START_NUM_PX, TRUE ) );
 		Int nw = 0, nh = 0;
 		num->getSize( &nw, &nh );
-		num->draw( cardX + (cardW - nw) / 2, cardY + UIStyle::px( 70.0f ), UIStyle::GOLD, UIStyle::SHADOW );
+		const Int numMidY = headBottom + UIStyle::px( (Real)LOBBY_START_NUM_CENTER_OFFSET );
+		num->draw( box.lo.x + (boxW - nw) / 2, numMidY - nh / 2, UIStyle::INK, LOBBY_START_SHADOW );
 
-		// Progress bar
-		const Int barW = cardW - UIStyle::px( 80.0f );
-		const Int barH = UIStyle::px( 8.0f );
-		const Int barX = cardX + (cardW - barW) / 2;
-		const Int barY = cardY + UIStyle::px( 160.0f );
-		const Real frac = s_startModalTotalSec > 0 ? (Real)s_startModalSec / (Real)s_startModalTotalSec : 0.0f;
-		UIStyle::track( barX, barY, barW, barH, max( 0.0f, min( 1.0f, frac ) ), UIStyle::GOLD );
+		const Int barX = box.lo.x + pad;
+		const Int barY = headBottom + UIStyle::px( (Real)LOBBY_START_BAR_OFFSET );
+		const Int barW = boxW - pad * 2;
+		const Int barH = max( 2, UIStyle::px( (Real)LOBBY_START_BAR_H ) );
+		TheDisplay->drawFillRect( barX, barY, barW, barH, UIStyle::withAlpha( UIStyle::FRAME, 70 ) );
+		TheDisplay->drawOpenRect( barX, barY, barW, barH, 1.0f, UIStyle::withAlpha( UIStyle::FRAME, 160 ) );
 
-		// Subtitle
-		DisplayString *sub = startModalText( 2, TheGameText->fetch( "GUI:LobbyStartSub" ),
-			UIStyle::readableFont( 10, FALSE ) );
-		Int subW = 0, subH = 0;
-		sub->getSize( &subW, &subH );
-		sub->draw( cardX + (cardW - subW) / 2, cardY + UIStyle::px( 182.0f ), UIStyle::MUTED, UIStyle::SHADOW );
+		Real frac = 0.0f;
+		if (s_startModalTotalSec > 0 && s_startModalSec > 0)
+		{
+			const UnsignedInt elapsedMs = Clock_Milliseconds() - s_startModalTickMs;
+			const Real subSec = min( 1.0f, (Real)elapsedMs / (Real)LOBBY_START_SEC_MS );
+			const Real remSec = max( 0.0f, (Real)s_startModalSec - subSec );
+			frac = max( 0.0f, min( 1.0f, remSec / (Real)s_startModalTotalSec ) );
+		}
+		const Int fillW = (Int)( (Real)barW * frac + 0.5f );
+		if (fillW > 0)
+			UIStyle::litLine( barX, barY, fillW, barH, UIStyle::EDGE_LIT );
 
-		// Cancel button
-		const Int btnW = UIStyle::px( 168.0f );
-		const Int btnH = UIStyle::px( 40.0f );
-		const Int btnX = cardX + (cardW - btnW) / 2;
-		const Int btnY = cardY + cardH - btnH - UIStyle::px( 24.0f );
-		s_startModalCancelRect.lo.x = btnX;
-		s_startModalCancelRect.lo.y = btnY;
-		s_startModalCancelRect.hi.x = btnX + btnW;
-		s_startModalCancelRect.hi.y = btnY + btnH;
+		UIStyle::boxFootRule( box );
+
+		DisplayString *hint = startModalText( 2, TheGameText->fetch( "GUI:HintEscCancel" ),
+			UIStyle::menuFont( UIStyle::MENU_TEXT_HINT ) );
+		Int hw = 0, hh = 0;
+		hint->getSize( &hw, &hh );
+		const Int footMidY = box.hi.y - UIStyle::px( (Real)LOBBY_START_FOOT_MID );
+		hint->draw( box.lo.x + pad, footMidY - hh / 2, UIStyle::MUTED, LOBBY_START_SHADOW );
+
+		const IRegion2D key1080 = UIStyle::boxKeyRect1080( box1080, 0 );
+		const IRegion2D keyBox = UIStyle::boardRect( key1080.lo.x, key1080.lo.y, key1080.hi.x, key1080.hi.y );
+		s_startModalCancelRect = keyBox;
 
 		Bool hovered = FALSE;
 		if (TheMouse)
 		{
 			const MouseIO *mio = TheMouse->getMouseStatus();
-			if (mio && mio->pos.x >= btnX && mio->pos.x <= btnX + btnW && mio->pos.y >= btnY && mio->pos.y <= btnY + btnH)
+			if (mio && pointInRegion( mio->pos.x, mio->pos.y, keyBox ))
 				hovered = TRUE;
 		}
-		UIStyle::pushButton( btnX, btnY, btnW, btnH, hovered ? UIStyle::BUTTON_LIT : UIStyle::BUTTON_IDLE );
+		const UIStyle::KeyState keyState = (s_startModalCancelDown && hovered)
+			? UIStyle::KEY_PRESSED
+			: (hovered ? UIStyle::KEY_HOVER : UIStyle::KEY_NORMAL);
 		DisplayString *cancelTxt = startModalText( 3, UIStyle::capitals( TheGameText->fetch( "GUI:Cancel" ) ),
-			UIStyle::readableFont( 11, TRUE ) );
-		Int cw = 0, ch = 0;
-		cancelTxt->getSize( &cw, &ch );
-		cancelTxt->draw( btnX + (btnW - cw) / 2, btnY + (btnH - ch) / 2, hovered ? UIStyle::ACTIVE : UIStyle::INK, UIStyle::SHADOW );
+			UIStyle::menuFont( UIStyle::MENU_TEXT_KEY, TRUE ) );
+		UIStyle::menuKey( keyBox, cancelTxt, keyState, FALSE );
 	}
 
 	WindowMsgHandledType inputLobbyStartModal( GameWindow *, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 	{
+		if (msg == GWM_LEFT_DOWN)
+		{
+			const Int mx = (Int)(mData1 & 0xFFFF);
+			const Int my = (Int)((mData1 >> 16) & 0xFFFF);
+			s_startModalCancelDown = pointInRegion( mx, my, s_startModalCancelRect );
+			return MSG_HANDLED;
+		}
 		if (msg == GWM_LEFT_UP)
 		{
 			const Int mx = (Int)(mData1 & 0xFFFF);
 			const Int my = (Int)((mData1 >> 16) & 0xFFFF);
-			if (mx >= s_startModalCancelRect.lo.x && mx <= s_startModalCancelRect.hi.x
-				&& my >= s_startModalCancelRect.lo.y && my <= s_startModalCancelRect.hi.y)
+			const Bool wasDown = s_startModalCancelDown;
+			s_startModalCancelDown = FALSE;
+			if (wasDown && pointInRegion( mx, my, s_startModalCancelRect ))
 			{
 				void (*cb)(void) = s_startModalCancel;
 				if (cb)
@@ -6153,11 +6178,19 @@ namespace
 		{
 			const UnsignedByte key = (UnsignedByte)mData1;
 			const UnsignedByte state = (UnsignedByte)mData2;
-			if (key == KEY_ESC && BitTest( state, KEY_STATE_UP ))
+			if (key == KEY_ESC)
 			{
-				void (*cb)(void) = s_startModalCancel;
-				if (cb)
-					cb();
+				if (BitTest( state, KEY_STATE_DOWN ))
+				{
+					s_startModalEscDown = TRUE;
+				}
+				else if (BitTest( state, KEY_STATE_UP ) && s_startModalEscDown)
+				{
+					s_startModalEscDown = FALSE;
+					void (*cb)(void) = s_startModalCancel;
+					if (cb)
+						cb();
+				}
 			}
 			return MSG_HANDLED;
 		}
@@ -6176,10 +6209,14 @@ void LobbyStartModalShow( Int seconds, void (*onCancel)(void) )
 	}
 	if (!s_startModalWin || seconds > s_startModalTotalSec)
 		s_startModalTotalSec = max( 1, seconds );
+	if (!s_startModalWin || seconds != s_startModalSec)
+		s_startModalTickMs = Clock_Milliseconds();
 	s_startModalSec = seconds;
 	s_startModalCancel = onCancel;
 	if (!s_startModalWin)
 	{
+		s_startModalCancelDown = FALSE;
+		s_startModalEscDown = FALSE;
 		s_startModalWin = TheWindowManager->winCreate( NULL, WIN_STATUS_ENABLED,
 			0, 0, (Int)TheDisplay->getWidth(), (Int)TheDisplay->getHeight(), NULL, NULL );
 		if (!s_startModalWin)
@@ -6194,8 +6231,11 @@ void LobbyStartModalShow( Int seconds, void (*onCancel)(void) )
 void LobbyStartModalHide( void )
 {
 	s_startModalSec = 0;
-	s_startModalTotalSec = 5;
+	s_startModalTotalSec = LOBBY_START_DEFAULT_SEC;
+	s_startModalTickMs = 0;
 	s_startModalCancel = NULL;
+	s_startModalCancelDown = FALSE;
+	s_startModalEscDown = FALSE;
 	freeStartModalStrings();
 	if (s_startModalWin && TheWindowManager)
 	{

@@ -10827,10 +10827,6 @@ GUI:LobbyStartTitle
 "MATCH STARTING"
 END
 
-GUI:LobbyStartSub
-"The match will launch when the countdown finishes"
-END
-
 GUI:LobbyStartCancelled
 "%ls cancelled the match start."
 END
@@ -10863,12 +10859,12 @@ GUI:MatchAlreadyPaused
 "The game is already paused."
 END
 
-GUI:MatchResume
-"Resume"
-END
-
 GUI:MatchPauseNoRemaining
 "You have used all %d pauses for this match."
+END
+
+GUI:MatchResume
+"Resume"
 END
 
 GUI:TouchAttack
@@ -10899,12 +10895,12 @@ GUI:TouchPowers
 "POWERS"
 END
 
-GUI:TouchRepair
-"REPAIR"
-END
-
 GUI:TouchSell
 "SELL"
+END
+
+GUI:TouchRepair
+"REPAIR"
 END
 
 GUI:TouchCamera
@@ -10947,12 +10943,12 @@ GUI:TouchLegendEnemy
 "Enemy"
 END
 
-GUI:TouchUnits
-"%d units"
-END
-
 GUI:TouchThousands
 ","
+END
+
+GUI:TouchUnits
+"%d units"
 END
 
 GUI:TouchProduce

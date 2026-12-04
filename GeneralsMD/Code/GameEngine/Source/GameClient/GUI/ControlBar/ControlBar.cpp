@@ -179,7 +179,9 @@ static Int fixedCommandPlace( Int type )
 //-------------------------------------------------------------------------------------------------
 /** What the key of `place` did before the grid took it, MSG_INVALID for a key that pressed a cell
 	already.  The grid keeps it for the place's own order and for a place with nothing in it, so S
-	still stops a selection whose bar has no stop button, and still calls off a building going up. */
+	still stops a selection whose bar has no stop button, and still calls off a building going up.  E
+	selected the matching units before Grid Keys moved that to U, and an empty E cell still does
+	(issue 301): a building's E is mostly empty, and a factory's third unit keeps the key. */
 //-------------------------------------------------------------------------------------------------
 static GameMessage::Type orderAtPlace( Int place )
 {
@@ -191,8 +193,14 @@ static GameMessage::Type orderAtPlace( Int place )
 		case COMMAND_PLACE_GUARD:				return GameMessage::MSG_META_TOGGLE_GUARD;
 		case COMMAND_PLACE_HOLD:				return GameMessage::MSG_META_HOLD_POSITION;
 		case COMMAND_PLACE_MOVE:				return GameMessage::MSG_META_TOGGLE_MOVE;
+		case COMMAND_PLACE_E:						return GameMessage::MSG_META_SELECT_MATCHING_UNITS;
 	}
 	return GameMessage::MSG_INVALID;
+}
+
+Int ControlBar_orderAtPlace( Int place )
+{
+	return (Int)orderAtPlace( place );
 }
 
 //-------------------------------------------------------------------------------------------------

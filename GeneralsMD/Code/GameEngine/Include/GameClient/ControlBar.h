@@ -498,6 +498,10 @@ enum CommandPlace
 	* share a command type with things that flow.  See ControlBar_commandPlaces. */
 Int ControlBar_namedCommandPlace( const char *buttonName );
 
+/** What a place's key does where no button of its own stands (pressCommandButton), a GameMessage::Type:
+	* the order the letter always gave, or E's select matching; MSG_INVALID for a place that does nothing. */
+Int ControlBar_orderAtPlace( Int place );
+
 /** What a command button is for, which picks its row on the grid.  See ControlBar_commandPlaces. */
 enum CommandGroup
 {

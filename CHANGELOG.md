@@ -38,6 +38,8 @@ A tank, a truck or a bike on a road moves half again as fast as it does on open 
 
 Q once takes the army on screen and Q again takes the rest of it across the map. With Grid Keys on, the army the first Q picked up often shows a button on Q itself (a squad of Rangers does), and the second Q pressed that button instead, so the army never grew past the screen. A select key pressed twice inside half a second now belongs to the select command both times: four Rangers on screen and six off it went 4 then 10. A slow second press still goes to the button. Under the Red Alert sidebar select all stays on P and under Key Grid on J; the Select Army button's tooltip names the key.
 
+E is back for selecting the same kind under Key Grid. Grid Keys gave E to the third cell of the top row and moved select matching to U, so E on a Power Plant did nothing at all. When nothing stands in E's cell, E selects every building or unit of the kind you have picked, as it always did: one Power Plant picked, E took all seven. A War Factory's E still builds what stands there, and U still selects the same kind everywhere.
+
 ## A control group keeps its order through a tunnel
 
 A GLA unit built into a control group was taking the tunnel and coming out on its own. An order you gave the group while it was underground never reached it, so it walked on to the spot the group had been standing on when it left the factory. When the whole group was still on its way, or already underground, the next unit out was never put in the group, or it was sent to the tunnel mouth beside your base. It stepped out unselected even with that group's panel still open.

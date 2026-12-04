@@ -6693,6 +6693,17 @@ TEST(hotkeys_select_double_tap_beats_the_bar)
 	CHECK( HotKeyManager::strokePressesBar( Q ) );
 }
 
+/* Issue 301 (v4.5.0): Grid Keys gave E to the grid's third cell and select matching to U, so E on a
+   building selected nothing.  An empty E cell selects the matching units again; the orders' cells keep
+   theirs, and a cell with nothing of its own to do stays quiet */
+TEST(key_grid_empty_e_cell_selects_matching)
+{
+	CHECK_EQ( ControlBar_orderAtPlace( COMMAND_PLACE_E ), (Int)GameMessage::MSG_META_SELECT_MATCHING_UNITS );
+	CHECK_EQ( ControlBar_orderAtPlace( COMMAND_PLACE_STOP ), (Int)GameMessage::MSG_META_STOP );
+	CHECK_EQ( ControlBar_orderAtPlace( COMMAND_PLACE_Q ), (Int)GameMessage::MSG_INVALID );
+	CHECK_EQ( ControlBar_orderAtPlace( COMMAND_PLACE_W ), (Int)GameMessage::MSG_INVALID );
+}
+
 TEST(metamap_format_chord_names_the_hold)
 {
 	CHECK( MetaMap_formatChord( MK_NONE, CTRL, COMMANDUSABLE_GAME ) == UnicodeString( u"Ctrl" ) );

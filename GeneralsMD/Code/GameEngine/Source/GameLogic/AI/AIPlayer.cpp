@@ -17735,10 +17735,14 @@ void AIPlayer::steerAircraft( void )
 	* firing a superweapon on its cooldown, every silo that died fell to tanks and infantry. */
 static const AIRungReal SUPERWEAPON_AIR_SECONDS = { { 60.0f, 30.0f, 15.0f }, AIKNOB_OPEN };
 static const AIRungReal SUPERWEAPON_AIR_SHARE = { { 0.34f, 0.67f, 1.0f }, AIKNOB_SHARE };
+/** ... and the share of its armed ground units out of home within SUPERWEAPON_GROUND_REACH of it that turn on it:
+	* a wave reaching a turtle's walls shot the guns in front of it while the silo behind them fired on. */
+static const AIRungReal SUPERWEAPON_GROUND_SHARE = { { 0.34f, 0.67f, 1.0f }, AIKNOB_SHARE };
+static const Real SUPERWEAPON_GROUND_REACH = 700.0f;
 
 /** The enemy superweapon this player knows of nearest its base, the first in the object list of two as
-	* near; NULL for none.  Only what it has seen: the game tells every player a superweapon went up, not
-	* where. */
+	* near; NULL for none.  Only what it has seen, which is every finished one: the retail superweapons reveal
+	* 60 round themselves to every player (ShroudRevealToAllRange), so the AI knows one from the frame it stands. */
 static Object *nearestKnownSuperweapon( const Player *player, const Coord3D *from )
 {
 	const Int me = player->getPlayerIndex();
@@ -17757,6 +17761,50 @@ static Object *nearestKnownSuperweapon( const Player *player, const Coord3D *fro
 		}
 	}
 	return best;
+}
+
+static Bool nearerFirst( const std::pair<Real, Object *> &a, const std::pair<Real, Object *> &b )
+{
+	return a.first != b.first ? a.first < b.first : a.second->getID() < b.second->getID();
+}
+
+/** The rung's share of its armed ground units out of home and within SUPERWEAPON_GROUND_REACH of a known enemy
+	* superweapon turn on it, nearest first.  Left out: those the retreat pulled out, gatherers, dozers, aircraft
+	* (huntSuperweapon's own) and whatever cannot hit it. */
+void AIPlayer::huntSuperweaponOnGround( Object *silo, const std::vector<Object *> &owned )
+{
+	const Coord3D *at = silo->getPosition();
+	std::vector<std::pair<Real, Object *> > free;
+	Int onIt = 0;
+	for( size_t o = 0; o < owned.size(); ++o )
+	{
+		Object *unit = owned[ o ];
+		AIUpdateInterface *ai = unit->getAI();
+		if( ai == NULL || unit->isEffectivelyDead() || unit->isContained() || unit->isKindOf( KINDOF_STRUCTURE ) ||
+				unit->isKindOf( KINDOF_AIRCRAFT ) || unit->isKindOf( KINDOF_HARVESTER ) || unit->isKindOf( KINDOF_DOZER ) ||
+				!unit->isAbleToAttack() || isAtHome( unit->getPosition() ) )
+			continue;
+		const Real distSqr = sqr( unit->getPosition()->x - at->x ) + sqr( unit->getPosition()->y - at->y );
+		if( distSqr > sqr( SUPERWEAPON_GROUND_REACH ) )
+			continue;
+		const TacticalStep *row = findTacticalStep( unit->getID() );
+		if( ( row && row->fallingBack ) ||
+				unit->getAbleToAttackSpecificObject( ATTACK_NEW_TARGET, silo, CMD_FROM_AI ) < ATTACKRESULT_POSSIBLE_AFTER_MOVING )
+			continue;
+		if( ai->getCurrentVictim() == silo || ai->getGoalObject() == silo )
+			++onIt;
+		else
+			free.push_back( std::make_pair( distSqr, unit ) );
+	}
+	const Int armed = onIt + (Int)free.size();
+	const Int send = min( (Int)free.size(), REAL_TO_INT_CEIL( aiRatingLerp( m_rating, SUPERWEAPON_GROUND_SHARE ) * armed ) - onIt );
+	if( send <= 0 )
+		return;
+	std::sort( free.begin(), free.end(), nearerFirst );
+	for( Int s = 0; s < send; ++s )
+		free[ s ].second->getAI()->aiAttackObject( silo, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+	DEBUG_LOG(("AI SWHUNT frame %d player %d turns %d ground units on '%s' %d (%.0f,%.0f), %d already on it, %d in reach\n",
+		TheGameLogic->getFrame(), m_player->getPlayerIndex(), send, silo->getTemplate()->getName().str(), silo->getID(), at->x, at->y, onIt, armed));
 }
 
 /** The rung's share of its armed aircraft, parked or flying, at the enemy superweapon it knows of: an
@@ -17778,6 +17826,7 @@ void AIPlayer::huntSuperweapon( void )
 
 	std::vector<Object *> owned;
 	m_player->iterateObjects( collectOwned, &owned );
+	huntSuperweaponOnGround( silo, owned );
 	std::vector<Object *> free;
 	Int onIt = 0;
 	for( size_t o = 0; o < owned.size(); ++o )
@@ -28837,6 +28886,7 @@ static const AIRatingTable s_ratingTables[] =
 	AI_TABLE_REAL( AIR_STEER_SECONDS ),
 	AI_TABLE_REAL( SUPERWEAPON_AIR_SECONDS ),
 	AI_TABLE_REAL( SUPERWEAPON_AIR_SHARE ),
+	AI_TABLE_REAL( SUPERWEAPON_GROUND_SHARE ),
 	AI_TABLE_REAL( SUPERWEAPON_STRIKE_WEIGHT ),
 	AI_TABLE_REAL( POWER_WAIT_SECONDS ),
 	AI_TABLE_INT( AMBULANCE_HIT_SECONDS ),

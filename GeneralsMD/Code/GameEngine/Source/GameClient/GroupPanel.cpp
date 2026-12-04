@@ -879,7 +879,7 @@ static void countFreeSlots( Object *obj, void *userData )
 	* send a hundred orders the logic would refuse.  The logic picks the factory for each, unless the
 	* sidebar's picker named one. */
 //-------------------------------------------------------------------------------------------------
-void GroupPanel_queueUnit( const ThingTemplate *thing, Int squad, ObjectID factory )
+Int GroupPanel_queueUnit( const ThingTemplate *thing, Int squad, ObjectID factory )
 {
 	Player *player = ThePlayerList->getLocalPlayer();
 	FreeSlots slots = { thing, 0, factory };
@@ -898,6 +898,7 @@ void GroupPanel_queueUnit( const ThingTemplate *thing, Int squad, ObjectID facto
 		if( factory != INVALID_ID )
 			msg->appendObjectIDArgument( factory );
 	}
+	return max( wanted, 0 );
 }
 
 //-------------------------------------------------------------------------------------------------

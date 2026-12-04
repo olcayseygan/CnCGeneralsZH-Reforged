@@ -22,7 +22,8 @@
 // the safe area instead of on the 1920x1080 board.  A box: a 64 dp head with its title at 24 dp, the
 // content, a 96 dp foot whose keys are 64 dp tall and up to 200 dp wide, Enter's key rightmost.  A
 // screen: a top bar with BACK at its left and the title after it, the main key at the bottom right,
-// the others at the bottom left.  Every rect here is in screen pixels.  Nothing here reads the flag:
+// the others at the bottom left.  A sheet (Sheet, sheet(), drawSheet()): a box or popup that fills the
+// whole safe area, as every one opened in touch mode does.  Every rect here is in screen pixels.  Nothing here reads the flag:
 // the callers branch on TouchUI_enabled() and leave their desktop path as it was.
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -33,6 +34,8 @@
 
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
+#include "GameClient/DisplayStringManager.h"
+#include "GameClient/GameText.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/MenuBoxParts.h"
 #include "GameClient/TouchUI.h"
@@ -174,6 +177,105 @@ namespace TouchBox
 		const Int edge = max( 1, dp( 1.0f ) );
 		UIStyle::litLine( s.lo.x, barBottom() - edge, s.hi.x - s.lo.x, edge, UIStyle::FRAME );
 		MenuBox::rule( s.lo.x, s.hi.x, keysTop() - TouchUI_gap(), 110 );
+	}
+
+	//---------------------------------------------------------------------------------------------
+	// a sheet: every box, popup and choice list touch mode opens takes the whole safe area
+	//---------------------------------------------------------------------------------------------
+
+	/** The full-screen sheet (the owner's 2026-12-04 decision: in touch mode an opened panel fills the
+		* safe area, nothing of the screen beneath at its sides).  Glass and frame A over the safe area, a
+		* 64 dp bar with BACK at its left and the title after it, the body, and a 64 dp key row whose right
+		* end is the main key's.  A screen opts in by laying its windows out on sheet() and drawing
+		* drawSheet() from its panel's draw; it wires BACK itself (a press in back), since a sheet has no
+		* window of its own.  The body scrolls as its content does: a list window in it scrolls by drag,
+		* drawn rows step their first row with scrolled(). */
+	struct Sheet
+	{
+		IRegion2D whole;		///< the safe area: the glass and frame A
+		IRegion2D back;			///< BACK at the bar's left, 144 by 48 dp
+		IRegion2D title;		///< the title's room after BACK, as tall as BACK
+		IRegion2D body;			///< the content: pad in from the sides, under the bar, over the key row
+		IRegion2D keys;			///< the 64 dp key row; no height without keys
+		Int barBottom;			///< the lit rule under the bar
+		Int keyWidth;				///< a key in the row, 200 dp
+		Int gap;
+	};
+
+	/// the sheet on a screen width by height with those safe-area insets; pure, for tests
+	inline Sheet sheetOn( Int width, Int height, Int left, Int top, Int right, Int bottom, Bool withKeys )
+	{
+		Sheet s;
+		s.gap = TouchUI_dpOn( TOUCH_GAP_DP, height );
+		s.keyWidth = TouchUI_dpOn( TOUCH_PRIMARY_KEY_WIDTH_DP, height );
+		const Int inset = TouchUI_dpOn( PAD_DP, height );
+		s.whole = MenuBox::region( left, top, width - right, height - bottom );
+		s.back = MenuBox::region( s.whole.lo.x + s.gap, s.whole.lo.y + s.gap,
+			s.whole.lo.x + s.gap + TouchUI_dpOn( BACK_WIDTH_DP, height ), s.whole.lo.y + s.gap + TouchUI_dpOn( TOUCH_TARGET_DP, height ) );
+		s.barBottom = s.whole.lo.y + TouchUI_dpOn( BAR_DP, height );
+		s.title = MenuBox::region( s.back.hi.x + TouchUI_dpOn( 16.0f, height ), s.back.lo.y, s.whole.hi.x - inset, s.back.hi.y );
+		const Int keyBottom = withKeys ? s.whole.hi.y - TouchUI_dpOn( KEY_FOOT_DP, height ) : s.whole.hi.y;
+		const Int keyTop = withKeys ? keyBottom - TouchUI_dpOn( TOUCH_PRIMARY_KEY_DP, height ) : s.whole.hi.y;
+		s.keys = MenuBox::region( s.whole.lo.x + s.gap, keyTop, s.whole.hi.x - s.gap, keyBottom );
+		const Int bodyTop = s.barBottom + s.gap;
+		const Int bodyBottom = withKeys ? keyTop - 2 * s.gap : s.whole.hi.y - s.gap;
+		s.body = MenuBox::region( s.whole.lo.x + inset, bodyTop, s.whole.hi.x - inset, max( bodyTop, bodyBottom ) );
+		return s;
+	}
+
+	/// the sheet on this display, in its safe area
+	inline Sheet sheet( Bool withKeys )
+	{
+		return sheetOn( TheDisplay->getWidth(), TheDisplay->getHeight(), TouchUI_insetLeft(), TouchUI_insetTop(),
+			TouchUI_insetRight(), TouchUI_insetBottom(), withKeys );
+	}
+
+	/// key index in the sheet's key row, 0 the rightmost (the main key), the next to its left
+	inline IRegion2D sheetKey( const Sheet &s, Int index )
+	{
+		const Int right = s.keys.hi.x - index * ( s.keyWidth + s.gap );
+		return MenuBox::region( right - s.keyWidth, s.keys.lo.y, right, s.keys.hi.y );
+	}
+
+	inline Bool holds( const IRegion2D &r, Int x, Int y )
+	{
+		return x >= r.lo.x && x < r.hi.x && y >= r.lo.y && y < r.hi.y;
+	}
+
+	/// the first of count rows when shown of them fit, moved by step, never past either end
+	inline Int scrolled( Int first, Int step, Int count, Int shown )
+	{
+		return max( 0, min( first + step, count - shown ) );
+	}
+
+	/// BACK's word, in capitals as every key reads
+	inline DisplayString *backWords( void )
+	{
+		static DisplayString *words = NULL;
+		if( words == NULL )
+			words = TheDisplayStringManager->newDisplayString();
+		const UnicodeString text = UIStyle::capitals( TheGameText->fetch( "GUI:Back" ) );
+		if( words->getText().compare( text ) != 0 )
+			words->setText( text );
+		return words;
+	}
+
+	/** The sheet's frame: over a menu the screen steps back first; the glass and frame A over the safe
+		* area, BACK in back's state, the title (fitted by the caller to s.title, may be NULL), the lit
+		* rule under the bar and, with keys, the faint rule over the key row. */
+	inline void drawSheet( const Sheet &s, DisplayString *words, UIStyle::KeyState back, Bool overMatch )
+	{
+		if( !overMatch )
+			UIStyle::veil( 150 );
+		UIStyle::glass( s.whole, 216 );
+		UIStyle::frameA( s.whole );
+		UIStyle::menuKey( s.back, backWords(), back, FALSE );
+		MenuBox::words( words, TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE ), s.title.lo.x, ( s.title.lo.y + s.title.hi.y ) / 2,
+			UIStyle::INK );
+		const Int edge = max( 1, dp( 1.0f ) );
+		UIStyle::litLine( s.whole.lo.x + edge, s.barBottom - edge, s.whole.hi.x - s.whole.lo.x - 2 * edge, edge, UIStyle::FRAME );
+		if( s.keys.hi.y > s.keys.lo.y )
+			MenuBox::rule( s.whole.lo.x + pad(), s.whole.hi.x - pad(), s.keys.lo.y - s.gap, 110 );
 	}
 }
 

@@ -64,6 +64,7 @@
 #include "GameClient/GadgetSlider.h"
 #include "GameClient/GameWindowGlobal.h"
 #include "GameClient/Display.h"
+#include "GameClient/TouchBox.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 
@@ -162,13 +163,13 @@ static void placeOpenList( GameWindow *window, ComboBoxData *comboData, GameWind
 
 static void bringComboToFront(GameWindow *window);
 
-// The phone UI's combo: its list opens as a sheet of TouchUI_listRow rows in the middle of the
-// screen, over a veil, instead of a dropdown under a box a finger can barely hit.  The combo window
-// itself grows to the whole screen while the sheet is up, so the window manager asks it first for
-// every press (it is the lone window): a press on a row picks it, a press on the veil is the box's
-// own release and closes the sheet.  Its field and caret hide and its draw is the veil and the
-// sheet's frame; all of it comes back as it was when the list hides.  One sheet at a time, as one
-// combo at a time is the lone window.
+// The phone UI's combo: its list opens as a full-screen sheet (TouchBox::Sheet) of TouchUI_listRow
+// rows, instead of a dropdown under a box a finger can barely hit.  The combo window itself grows to
+// the whole screen while the sheet is up, so the window manager asks it first for every press (it is
+// the lone window): a press on a row picks it, a press anywhere else (BACK among it) is the box's own
+// release and closes the sheet.  Its field and caret hide and its draw is the sheet's frame; all of
+// it comes back as it was when the list hides.  One sheet at a time, as one combo at a time is the
+// lone window.
 static GameWindow *theSheetCombo = NULL;
 static GameWinDrawFunc theSheetComboDraw = NULL;
 static ICoord2D theSheetComboPosition;
@@ -178,20 +179,7 @@ static Bool theSheetButtonHidden = FALSE;
 
 static void drawComboSheet( GameWindow *window, WinInstanceData *instData )
 {
-	GameWindow *listBox = GadgetComboBoxGetListBox( window );
-	UIStyle::veil( 150 );
-	if( listBox == NULL || listBox->winIsHidden() )
-		return;
-	IRegion2D sheet;
-	listBox->winGetScreenPosition( &sheet.lo.x, &sheet.lo.y );
-	listBox->winGetSize( &sheet.hi.x, &sheet.hi.y );
-	const Int pad = TouchUI_gap();
-	sheet.lo.x -= pad;
-	sheet.lo.y -= pad;
-	sheet.hi.x += sheet.lo.x + 2 * pad;
-	sheet.hi.y += sheet.lo.y + 2 * pad;
-	UIStyle::glass( sheet, 220 );
-	UIStyle::litEdge( sheet, UIStyle::EDGE );
+	TouchBox::drawSheet( TouchBox::sheet( FALSE ), NULL, UIStyle::KEY_NORMAL, FALSE );
 }
 
 static void openComboSheet( GameWindow *window, GameWindow *listBox )
@@ -232,19 +220,15 @@ static void openComboSheet( GameWindow *window, GameWindow *listBox )
 	window->winSetSize( screenWidth, screenHeight );
 	window->winSetDrawFunc( drawComboSheet );
 
-	// the sheet: as wide as the box or a phone's column, whole rows, inside the safe area
-	const Int pad = TouchUI_gap();
-	const Int roomWidth = screenWidth - TouchUI_insetLeft() - TouchUI_insetRight() - 2 * pad;
-	const Int roomHeight = screenHeight - TouchUI_insetTop() - TouchUI_insetBottom() - 2 * TouchUI_target();
-	const Int width = min( roomWidth, max( theSheetComboSize.x, TouchUI_dp( 360.0f ) ) );
+	// the rows fill the sheet's body from its top, whole rows
+	const TouchBox::Sheet sheet = TouchBox::sheet( FALSE );
+	const Int roomHeight = sheet.body.hi.y - sheet.body.lo.y;
 	const Int row = max( 1, listData->minRowHeight ) + 1;
 	Int height = listData->totalHeight + 4;
 	if( height > roomHeight )
-		height = max( row, roomHeight / row * row ) + 4;
-	const Int left = TouchUI_insetLeft() + pad + ( roomWidth - width ) / 2;
-	const Int top = TouchUI_insetTop() + ( screenHeight - TouchUI_insetTop() - TouchUI_insetBottom() - height ) / 2;
-	listBox->winSetSize( width, height );
-	listBox->winSetPosition( left, top );
+		height = max( row, ( roomHeight - 4 ) / row * row ) + 4;
+	listBox->winSetSize( sheet.body.hi.x - sheet.body.lo.x, height );
+	listBox->winSetPosition( sheet.body.lo.x, sheet.body.lo.y );
 
 	// the picked row in sight
 	Int picked = -1;

@@ -79,7 +79,16 @@ struct QuestionBox
 	GameWindow *enterKey;
 	Bool escapeDown;		///< a key acts on its release only when the box saw it go down too, so the
 	Bool enterDown;			///< Enter that opened a box from a text entry does not answer it at once
+	Bool backDown;			///< touch: a finger went down on the sheet's BACK
+	Bool rowKeys;				///< touch: the sheet has a key row (Cancel is BACK's, never in the row)
+	Int first;					///< touch: the first body line the sheet shows
 };
+
+/// touch: the body lines the sheet shows at once
+static Int sheetLines( const TouchBox::Sheet &s )
+{
+	return max( 1, ( s.body.hi.y - s.body.lo.y - TouchBox::line() / 2 ) / TouchBox::line() );
+}
 
 static Int measureLine( const UnicodeString &text, void *context )
 {
@@ -106,14 +115,15 @@ static void menuBoxDraw( GameWindow *window, WinInstanceData * )
 
 	if( TouchUI_enabled() )
 	{
-		// touch: the box in dp, the body at 16 dp, no key hint (a phone has no Escape or Enter)
-		TouchBox::shell( r, box->title, FALSE );
+		// touch: the sheet over the safe area, the body at 16 dp from its first shown line, no key hint
+		// (a phone has no Escape or Enter)
+		const TouchBox::Sheet s = TouchBox::sheet( box->rowKeys );
+		TouchBox::drawSheet( s, box->title, box->backDown ? UIStyle::KEY_PRESSED : UIStyle::KEY_NORMAL, FALSE );
 		GameFont *font = TouchBox::body();
-		for( size_t each = 0; each < box->lines.size(); each++ )
-		{
-			const Int top = r.lo.y + TouchBox::head() + TouchBox::line() * ( 1 + (Int)each );
-			MenuBox::words( box->lines[ each ], font, r.lo.x + TouchBox::pad(), top + TouchBox::line() / 2, UIStyle::INK );
-		}
+		const Int shown = sheetLines( s );
+		for( Int each = 0; each < shown && box->first + each < (Int)box->lines.size(); each++ )
+			MenuBox::words( box->lines[ box->first + each ], font, s.body.lo.x, s.body.lo.y + TouchBox::line() * ( 1 + each ),
+				UIStyle::INK );
 		return;
 	}
 	UIStyle::boxShell( r, box->title, FALSE );
@@ -176,6 +186,37 @@ static GameWindow *menuBoxParent( GameWindow *root )
 /// Escape and Enter, on the root: a key's release presses its key, when the box saw it go down
 static WindowMsgHandledType menuBoxInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
+	// touch: the sheet's BACK presses what Escape would, on a release where it went down; a drag
+	// (the window manager's wheel) or the wheel steps the body's lines
+	if( TouchUI_enabled() && msg != GWM_CHAR )
+	{
+		GameWindow *parent = menuBoxParent( window );
+		QuestionBox *box = parent ? (QuestionBox *)parent->winGetUserData() : NULL;
+		if( box == NULL )
+			return MSG_IGNORED;
+		const TouchBox::Sheet s = TouchBox::sheet( box->rowKeys );
+		const Bool onBack = TouchBox::holds( s.back, (Int)LOLONGTOSHORT( mData1 ), (Int)HILONGTOSHORT( mData1 ) );
+		switch( msg )
+		{
+			case GWM_LEFT_DOWN:
+				box->backDown = onBack;
+				return onBack ? MSG_HANDLED : MSG_IGNORED;
+			case GWM_LEFT_UP:
+			{
+				const Bool pressed = box->backDown && onBack;
+				box->backDown = FALSE;
+				if( pressed && box->escapeKey && box->escapeKey->winGetEnabled() )
+					TheWindowManager->winSendSystemMsg( window, GBM_SELECTED, (WindowMsgData)box->escapeKey,
+						box->escapeKey->winGetWindowId() );
+				return pressed ? MSG_HANDLED : MSG_IGNORED;
+			}
+			case GWM_WHEEL_UP:
+			case GWM_WHEEL_DOWN:
+				box->first = TouchBox::scrolled( box->first, msg == GWM_WHEEL_DOWN ? 1 : -1, (Int)box->lines.size(), sheetLines( s ) );
+				return MSG_HANDLED;
+		}
+		return MSG_IGNORED;
+	}
 	if( msg != GWM_CHAR )
 		return MSG_IGNORED;
 	const UnsignedByte key = (UnsignedByte)mData1;
@@ -197,7 +238,8 @@ static WindowMsgHandledType menuBoxInput( GameWindow *window, UnsignedInt msg, W
 		return MSG_HANDLED;
 	down = FALSE;
 	GameWindow *pressed = escape ? box->escapeKey : box->enterKey;
-	if( pressed && !pressed->winIsHidden() && pressed->winGetEnabled() )
+	// touch hides Cancel from the key row (BACK stands for it), and Escape, the phone's Back, still presses it
+	if( pressed && ( !pressed->winIsHidden() || ( escape && TouchUI_enabled() ) ) && pressed->winGetEnabled() )
 		TheWindowManager->winSendSystemMsg( window, GBM_SELECTED, (WindowMsgData)pressed, pressed->winGetWindowId() );
 	return MSG_HANDLED;
 }
@@ -245,32 +287,37 @@ void MessageBoxDress( GameWindow *root, Bool quitLayout, UnsignedShort buttonFla
 			child->winHide( TRUE );
 	}
 
+	const Bool touch = TouchUI_enabled();
+	// touch: the sheet over the whole safe area; Cancel is its BACK, so a row only for the other keys
+	Bool rowKeys = FALSE;
+	for( Int each = 0; each < 3; each++ )
+		rowKeys = rowKeys || ( keyOf[ each ] && BitTest( buttonFlags, KEY_FLAGS[ each ] ) );
+	const TouchBox::Sheet sheet = touch ? TouchBox::sheet( rowKeys ) : TouchBox::Sheet();
+
 	QuestionBox *box = NEW QuestionBox;
-	box->escapeDown = box->enterDown = FALSE;
+	box->escapeDown = box->enterDown = box->backDown = FALSE;
+	box->rowKeys = rowKeys;
+	box->first = 0;
 	box->title = TheDisplayStringManager->newDisplayString();
-	box->title->setText( UIStyle::capitals( title ) );
+	box->title->setText( touch ? UIStyle::fitText( UIStyle::capitals( title ), TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE ),
+		sheet.title.hi.x - sheet.title.lo.x ) : UIStyle::capitals( title ) );
 	box->hint = TheDisplayStringManager->newDisplayString();
 	box->hint->setText( TheGameText->fetch( hintKey( buttonFlags, lit ) ) );
 
-	// the body, wrapped to the box's inside in body type
+	// the body, wrapped to the box's inside in body type; touch wraps to the sheet's body and keeps
+	// every line, the sheet scrolls them
 	std::vector< UnicodeString > words;
-	const Bool touch = TouchUI_enabled();
-	// touch: the question box is 640 dp wide in the safe area; as many lines as the screen's height holds
-	const IRegion2D touchWide = TouchBox::rect( 640.0f, 0 );
-	const Int touchMaxLines = touch ? max( 1, ( TouchBox::safe().hi.y - TouchBox::safe().lo.y - TouchBox::head()
-		- TouchBox::foot() - 2 * TouchBox::line() ) / TouchBox::line() ) : 0;
 	DisplayString *scratch = TheDisplayStringManager->newDisplayString();
 	scratch->setFont( touch ? TouchBox::body() : UIStyle::menuFont( UIStyle::MENU_TEXT_BODY ) );
-	UIStyle::wrapLines( body, touch ? touchWide.hi.x - touchWide.lo.x - 2 * TouchBox::pad()
+	UIStyle::wrapLines( body, touch ? sheet.body.hi.x - sheet.body.lo.x
 		: UIStyle::px( (Real)( UIStyle::BOX_QUESTION - 2 * UIStyle::BOX_PAD ) ), measureLine, scratch, words );
 	TheDisplayStringManager->freeDisplayString( scratch );
 	while( !words.empty() && words.back().isEmpty() )
 		words.pop_back();
 	if( words.empty() )
 		words.push_back( UnicodeString::TheEmptyString );
-	const Int maxLines = touch ? touchMaxLines : UIStyle::questionBoxMaxLines();
-	if( (Int)words.size() > maxLines )
-		words.resize( maxLines );
+	if( !touch && (Int)words.size() > UIStyle::questionBoxMaxLines() )
+		words.resize( UIStyle::questionBoxMaxLines() );
 	for( size_t each = 0; each < words.size(); each++ )
 	{
 		DisplayString *line = TheDisplayStringManager->newDisplayString();
@@ -280,12 +327,7 @@ void MessageBoxDress( GameWindow *root, Bool quitLayout, UnsignedShort buttonFla
 
 	// the box on the board, as tall as its lines
 	const IRegion2D at1080 = UIStyle::boxRect1080( UIStyle::BOX_QUESTION, UIStyle::questionBoxHeight( (Int)words.size() ), FALSE );
-	const IRegion2D onScreen = touch
-		? TouchBox::rect( 640.0f, TouchBox::heightFor( TouchBox::line() * ( (Int)words.size() + 2 ) ) )
-		: UIStyle::boardRect( at1080.lo.x, at1080.lo.y, at1080.hi.x, at1080.hi.y );
-	Int shownKeys = 0;
-	for( Int each = 0; each < 4; each++ )
-		shownKeys += keyOf[ each ] && BitTest( buttonFlags, KEY_FLAGS[ each ] ) ? 1 : 0;
+	const IRegion2D onScreen = touch ? sheet.whole : UIStyle::boardRect( at1080.lo.x, at1080.lo.y, at1080.hi.x, at1080.hi.y );
 	Int rootX, rootY;
 	root->winGetScreenPosition( &rootX, &rootY );
 	parent->winSetPosition( onScreen.lo.x - rootX, onScreen.lo.y - rootY );
@@ -300,14 +342,13 @@ void MessageBoxDress( GameWindow *root, Bool quitLayout, UnsignedShort buttonFla
 		GameWindow *key = keyOf[ each ];
 		if( key == NULL )
 			continue;
-		if( !BitTest( buttonFlags, KEY_FLAGS[ each ] ) )
+		if( !BitTest( buttonFlags, KEY_FLAGS[ each ] ) || ( touch && KEY_FLAGS[ each ] == MSG_BOX_CANCEL ) )
 		{
 			key->winHide( TRUE );
 			continue;
 		}
 		const IRegion2D k = UIStyle::boxKeyRect1080( at1080, slot );
-		const IRegion2D ks = touch ? TouchBox::keyRect( onScreen, slot, shownKeys )
-			: UIStyle::boardRect( k.lo.x, k.lo.y, k.hi.x, k.hi.y );
+		const IRegion2D ks = touch ? TouchBox::sheetKey( sheet, slot ) : UIStyle::boardRect( k.lo.x, k.lo.y, k.hi.x, k.hi.y );
 		slot++;
 		key->winSetPosition( ks.lo.x - onScreen.lo.x, ks.lo.y - onScreen.lo.y );
 		key->winSetSize( ks.hi.x - ks.lo.x, ks.hi.y - ks.lo.y );

@@ -41,7 +41,8 @@ boxes_selfcheck.  Layouts are not in the multiplayer INI checksum.
 
 Touch mode (docs/plans/ANDROID-TOUCH-MENUS.md) writes no masters for most of this family: its code lays
 every box out again at run time, so in touch mode it lays them out in dp from GameClient/TouchBox.h instead
-(64 dp keys, 56 dp rows, the safe area), and the single player's screens fit their body between a
+(64 dp keys, 56 dp rows, the safe area; the question boxes and the combo's choice list fill the whole safe
+area as a TouchBox::Sheet, BACK top left), and the single player's screens fit their body between a
 top bar with BACK and a 64 dp key row (SinglePlayerParts.h).  A <Name>Touch.wnd for one of them would
 be loaded and then moved unseen, so the selfcheck refuses one.  Host Game and Join Game are the online
 family's masters (online_layout.py writes their Touch forms).  The friends box is placed by its master

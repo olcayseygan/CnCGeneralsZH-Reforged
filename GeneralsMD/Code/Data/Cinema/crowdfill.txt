@@ -1,0 +1,32 @@
+# The crowd fix of source 39a3264b7 on film: Scenarios/crowdfill.txt on -randommap 3 2 small,
+# seed 1, -takeover -observer. All the action runs along y 850: 10 Crusaders parked at 990, 10
+# Paladins sent from 1390 into them, then 10 Microwaves from 740 driven through the lot to 1390.
+# Logic times at 30 Hz and 150% game speed (the scenario's frame 480 is logic 320): Paladins
+# ordered at 2.0 s, all in by about 8.7 s; Microwaves ordered at 10.7 s, the last in at 45.4 s.
+# Heading 0 puts x left to right with the base to the north; pitch -20 looks down on the hulls.
+#
+#   generals_crowd.exe -quickstart -noshellmap -observer -multiInstance -randommap 3 2 small
+#     -autoskirmish 2 -takeover -seed 1 -scenario crowdfill -cinema crowdfill
+#     -win -borderless -xres 1920 -yres 1080 -recordfps 60
+#     -video 60 1410 crowdfill_film -wav 60 1410 crowdfill_film -maxframes 1440
+
+# A first pass at cut 1150 830 0.75 0 -20 then zoom 0.55 was too tight: 0.75 holds about 590
+# units across and 0.55 barely closer (the closest zoom clamps), so the crossing ran off the right
+# edge. At 1.0 the frame holds the whole 740 to 1390 run.
+
+# 1. Paladins drive in from the right and settle into the gaps round the parked block
+1.5   cut    1150 840 1.0 0 -12
+3.0   shot
+6.0   move   1010 840 3
+9.5   shot
+
+# 2. Microwaves come in from the left and cross the block; a slow push in while they are in it
+13.0  zoom   0.85 8
+13.0  move   1040 840 8
+22.0  shot
+30.0  shot
+
+# 3. The last ones leave to the right; the block they left behind
+33.0  zoom   1.0 6
+33.0  move   1100 840 6
+42.0  shot

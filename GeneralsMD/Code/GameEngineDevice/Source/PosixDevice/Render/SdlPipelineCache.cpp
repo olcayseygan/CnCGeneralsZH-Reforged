@@ -463,10 +463,12 @@ bool Sdl_Sampler_Description(const RenderUInt32 ss[14], void *create_info, std::
 		refusal = "a pyramidal or gaussian filter";
 		return false;
 	}
-	const bool anisotropic = (minification == D3DTEXF_ANISOTROPIC || magnification == D3DTEXF_ANISOTROPIC)
-		&& SdlGpuFrame::Anisotropy_Supported();
-	info.min_filter = (minification == D3DTEXF_LINEAR || anisotropic) ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
-	info.mag_filter = (magnification == D3DTEXF_LINEAR || anisotropic) ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
+	// An anisotropic request samples linear whether or not the GPU has samplerAnisotropy (Mali has
+	// none): only the anisotropy itself waits on the device, or the option falls to nearest.
+	const bool anisotropy_requested = minification == D3DTEXF_ANISOTROPIC || magnification == D3DTEXF_ANISOTROPIC;
+	const bool anisotropic = anisotropy_requested && SdlGpuFrame::Anisotropy_Supported();
+	info.min_filter = (minification == D3DTEXF_LINEAR || anisotropy_requested) ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
+	info.mag_filter = (magnification == D3DTEXF_LINEAR || anisotropy_requested) ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
 	info.mipmap_mode = (mip == D3DTEXF_LINEAR || mip == D3DTEXF_ANISOTROPIC)
 		? SDL_GPU_SAMPLERMIPMAPMODE_LINEAR : SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
 	if (!address_mode(ss[D3DSAMP_ADDRESSU], info.address_mode_u)

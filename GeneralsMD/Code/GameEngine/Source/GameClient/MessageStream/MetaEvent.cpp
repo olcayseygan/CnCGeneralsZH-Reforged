@@ -54,6 +54,7 @@
 #include "GameClient/HotkeyScheme.h"
 #include "GameClient/MetaEvent.h"
 #include "GameClient/DirectStrikeHud.h"
+#include "Lib/Clock.h"
 
 #include "GameLogic/GameLogic.h" // for TheGameLogic->getFrame()
 
@@ -556,6 +557,13 @@ static Bool isObserverMeta( GameMessage::Type meta )
 	return meta >= GameMessage::MSG_META_OBSERVER_CAMERA_FREE && meta <= GameMessage::MSG_META_OBSERVER_VISION_CYCLE;
 }
 
+/// the select commands whose second press widens to the whole map (CommandXlat)
+static Bool widensOnSecondTap( GameMessage::Type meta )
+{
+	return meta == GameMessage::MSG_META_SELECT_MATCHING_UNITS ||
+		( meta >= GameMessage::MSG_META_SELECT_ALL && meta <= GameMessage::MSG_META_SELECT_ALL_IDLE_VEHICLES );
+}
+
 /// an observer, or knocked out and stayed (InGameUI's localPlayerWatching)
 static Bool localPlayerWatches( void )
 {
@@ -613,7 +621,7 @@ GameMessageDisposition MetaEventTranslator::translateGameMessage(const GameMessa
 		if( !isModifierKey )
 		{
 			if( t == GameMessage::MSG_RAW_KEY_DOWN && ( keyState & KEY_STATE_DOWN ) && !( keyState & KEY_STATE_AUTOREPEAT ) )
-				HotKeyManager::strokeDown( key, HotKeyManager::barHoldsKey( key, newModState ) );
+				HotKeyManager::strokeDown( key, HotKeyManager::barHoldsKey( key, newModState ), Clock_Milliseconds() );
 			barKey = HotKeyManager::strokeToBar( key );
 		}
 
@@ -783,9 +791,10 @@ GameMessageDisposition MetaEventTranslator::translateGameMessage(const GameMessa
 					/*GameMessage *metaMsg =*/ TheMessageStream->appendMessage(map->m_meta);
 					//DEBUG_LOG(("Frame %d: MetaEventTranslator::translateGameMessage() normal: %s\n", TheGameLogic->getFrame(), findGameMessageNameByType(map->m_meta)));
 				}
-				// the press is the command's: its release presses no button
+				// the press is the command's: its release presses no button, and a select command's
+				// second tap is its own too, whatever button its first put on the letter (todo 930)
 				if( keyState & KEY_STATE_DOWN )
-					HotKeyManager::strokeToCommand( key );
+					HotKeyManager::strokeToCommand( key, widensOnSecondTap( map->m_meta ), Clock_Milliseconds() );
 				disp = DESTROY_MESSAGE;
 				keyTaken = TRUE;
 				break;

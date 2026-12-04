@@ -147,10 +147,13 @@ public:
 		* (strokeToBar) the command map lets the key alone, press and release.  A press the command map
 		* did take is marked with strokeToCommand, and strokePressesBar on the release then says FALSE,
 		* so the button the press's command put on the bar is not pressed too.  strokePressesBar ends
-		* the stroke. */
-	static void strokeDown( Int key, Bool barHolds );
+		* the stroke.  A select command that widens on its second press (doubleTaps) keeps that press
+		* when it comes inside half a second and no other key went down between: the army the first
+		* press selected may show a button on the same letter, and the double tap is still the command's
+		* (todo 930).  nowMs is real time, Clock_Milliseconds. */
+	static void strokeDown( Int key, Bool barHolds, UnsignedInt nowMs = 0 );
 	static Bool strokeToBar( Int key );
-	static void strokeToCommand( Int key );
+	static void strokeToCommand( Int key, Bool doubleTaps = FALSE, UnsignedInt nowMs = 0 );
 	static Bool strokePressesBar( Int key );
 	/// a showing button in the hotkey map holds the letter this key types, pressed bare or with shift
 	static Bool barHoldsKey( Int key, Int modState );

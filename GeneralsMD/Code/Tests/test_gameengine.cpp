@@ -6657,6 +6657,42 @@ TEST(hotkeys_one_keystroke_does_one_thing)
 	CHECK( HotKeyManager::strokePressesBar( 4096 ) );
 }
 
+/* Todo 930 (v4.5.0): Q twice selected the screen's army and then pressed the button that army showed
+   on Q, so select all never widened to the map.  A select command's second tap stays the command's */
+TEST(hotkeys_select_double_tap_beats_the_bar)
+{
+	enum { Q = 0x10, W = 0x11 };
+
+	// Q selects all; the army's bar shows a button on Q; Q again inside half a second is still select all
+	HotKeyManager::strokeDown( Q, FALSE, 1000 );
+	HotKeyManager::strokeToCommand( Q, TRUE, 1000 );
+	CHECK( !HotKeyManager::strokePressesBar( Q ) );
+	HotKeyManager::strokeDown( Q, TRUE, 1400 );
+	CHECK( !HotKeyManager::strokeToBar( Q ) );
+	HotKeyManager::strokeToCommand( Q, TRUE, 1400 );
+	CHECK( !HotKeyManager::strokePressesBar( Q ) );
+
+	// a third tap after a slow pause is the button's
+	HotKeyManager::strokeDown( Q, TRUE, 2000 );
+	CHECK( HotKeyManager::strokeToBar( Q ) );
+	CHECK( HotKeyManager::strokePressesBar( Q ) );
+
+	// another key between the taps ends the double tap
+	HotKeyManager::strokeDown( Q, FALSE, 3000 );
+	HotKeyManager::strokeToCommand( Q, TRUE, 3000 );
+	HotKeyManager::strokeDown( W, FALSE, 3100 );
+	HotKeyManager::strokeDown( Q, TRUE, 3200 );
+	CHECK( HotKeyManager::strokeToBar( Q ) );
+	CHECK( HotKeyManager::strokePressesBar( Q ) );
+
+	// a command that does not widen leaves its key's next press to the bar
+	HotKeyManager::strokeDown( Q, FALSE, 4000 );
+	HotKeyManager::strokeToCommand( Q, FALSE, 4000 );
+	HotKeyManager::strokeDown( Q, TRUE, 4100 );
+	CHECK( HotKeyManager::strokeToBar( Q ) );
+	CHECK( HotKeyManager::strokePressesBar( Q ) );
+}
+
 TEST(metamap_format_chord_names_the_hold)
 {
 	CHECK( MetaMap_formatChord( MK_NONE, CTRL, COMMANDUSABLE_GAME ) == UnicodeString( u"Ctrl" ) );

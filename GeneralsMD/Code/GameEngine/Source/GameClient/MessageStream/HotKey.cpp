@@ -112,12 +112,18 @@ static WideChar typedLetter( UnsignedByte scanCode )
 enum { STROKE_KEYS = 256 };
 static Bool s_strokeToBar[ STROKE_KEYS ];
 static Bool s_strokeToCommand[ STROKE_KEYS ];
+/// the key whose last press fired a select command that widens on a second one, and when
+enum { DOUBLE_TAP_MS = 500 };
+static Int s_tapKey = -1;
+static UnsignedInt s_tapMs = 0;
 
-void HotKeyManager::strokeDown( Int key, Bool barHolds )
+void HotKeyManager::strokeDown( Int key, Bool barHolds, UnsignedInt nowMs )
 {
 	if( key < 0 || key >= STROKE_KEYS )
 		return;
-	s_strokeToBar[ key ] = barHolds;
+	const Bool secondTap = key == s_tapKey && nowMs - s_tapMs <= DOUBLE_TAP_MS;
+	s_tapKey = -1;
+	s_strokeToBar[ key ] = barHolds && !secondTap;
 	s_strokeToCommand[ key ] = FALSE;
 }
 
@@ -126,10 +132,16 @@ Bool HotKeyManager::strokeToBar( Int key )
 	return key >= 0 && key < STROKE_KEYS && s_strokeToBar[ key ];
 }
 
-void HotKeyManager::strokeToCommand( Int key )
+void HotKeyManager::strokeToCommand( Int key, Bool doubleTaps, UnsignedInt nowMs )
 {
-	if( key >= 0 && key < STROKE_KEYS )
-		s_strokeToCommand[ key ] = TRUE;
+	if( key < 0 || key >= STROKE_KEYS )
+		return;
+	s_strokeToCommand[ key ] = TRUE;
+	if( doubleTaps )
+	{
+		s_tapKey = key;
+		s_tapMs = nowMs;
+	}
 }
 
 Bool HotKeyManager::strokePressesBar( Int key )

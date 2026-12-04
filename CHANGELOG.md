@@ -34,6 +34,10 @@ With Ground Foliage on, a cliff used to be the one place nothing grew: bare rock
 
 A tank, a truck or a bike on a road moves half again as fast as it does on open ground. Soldiers do not. Those same vehicles prefer a road when they plot a route, and will take one that runs up to half again as long as the straight line across the field. A mixed group of soldiers and vehicles still takes the straight ground path, because the soldiers would be pulled onto the detour. Older replays of a match in which a vehicle plotted a route can play differently.
 
+## Select all twice reaches the whole map under Grid Keys
+
+Q once takes the army on screen and Q again takes the rest of it across the map. With Grid Keys on, the army the first Q picked up often shows a button on Q itself (a squad of Rangers does), and the second Q pressed that button instead, so the army never grew past the screen. A select key pressed twice inside half a second now belongs to the select command both times: four Rangers on screen and six off it went 4 then 10. A slow second press still goes to the button. Under the Red Alert sidebar select all stays on P and under Key Grid on J; the Select Army button's tooltip names the key.
+
 ## A control group keeps its order through a tunnel
 
 A GLA unit built into a control group was taking the tunnel and coming out on its own. An order you gave the group while it was underground never reached it, so it walked on to the spot the group had been standing on when it left the factory. When the whole group was still on its way, or already underground, the next unit out was never put in the group, or it was sent to the tunnel mouth beside your base. It stepped out unselected even with that group's panel still open.

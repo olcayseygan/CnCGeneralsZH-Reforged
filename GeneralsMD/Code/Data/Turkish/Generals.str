@@ -23899,6 +23899,10 @@ OPTIONTIP:ScrollSpeed
 "Kameranın ekran kenarında, ok tuşlarıyla ve sağ tuşla sürüklerken kayma hızı."
 END
 
+OPTIONTIP:ScrollSpeed_Touch
+"Kamera çubuğuyla ve parmakla sürüklerken kameranın kayma hızı."
+END
+
 OPTIONTIP:ZoomSpeed
 "Fare tekerleğinin bir çentiğinin ne kadar yakınlaştırdığı. 100 özgün oyundur."
 END
@@ -23989,6 +23993,10 @@ END
 
 OPTIONTIP:MinimapSize
 "Mini haritayı sol alt köşeden savaş alanına doğru büyüterek çizer."
+END
+
+OPTIONTIP:MinimapSize_Touch
+"Mini haritayı sol üst köşeden büyüterek çizer."
 END
 
 OPTIONTIP:NetBox
@@ -25101,6 +25109,10 @@ GUI:TouchPower
 "ENERJİ"
 END
 
+GUI:TouchPoint
+"%d PUAN"
+END
+
 GUI:TouchPoints
 "%d PUAN"
 END
@@ -25243,4 +25255,16 @@ END
 
 GUI:TouchAirfield
 "HAVA ÜSSÜ"
+END
+
+GUI:TouchOwnBuilding
+"BİNA"
+END
+
+GUI:OptionsRowsBelow
+"%d AYAR DAHA AŞAĞIDA"
+END
+
+GUI:OptionsRowsAbove
+"%d AYAR DAHA YUKARIDA"
 END

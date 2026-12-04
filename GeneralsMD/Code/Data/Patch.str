@@ -757,7 +757,7 @@ GUI:MusicVolume_Short
 END
 
 GUI:SFXVolume_Short
-"Sound FX"
+"SFX"
 END
 
 GUI:VoiceVolume_Short
@@ -9718,6 +9718,10 @@ OPTIONTIP:ScrollSpeed
 "How fast the camera pans at the screen edge, with the arrow keys and on a right-drag."
 END
 
+OPTIONTIP:ScrollSpeed_Touch
+"How fast the camera pans with the camera stick and a finger drag."
+END
+
 OPTIONTIP:ZoomSpeed
 "How far one mouse-wheel notch zooms. 100 is the original game."
 END
@@ -9808,6 +9812,10 @@ END
 
 OPTIONTIP:MinimapSize
 "Draws the minimap larger, growing up from the bottom left corner over the battlefield."
+END
+
+OPTIONTIP:MinimapSize_Touch
+"Draws the minimap larger, growing from the top left corner."
 END
 
 OPTIONTIP:NetBox
@@ -10927,6 +10935,10 @@ GUI:TouchPower
 "POWER"
 END
 
+GUI:TouchPoint
+"%d POINT"
+END
+
 GUI:TouchPoints
 "%d POINTS"
 END
@@ -11040,7 +11052,7 @@ GUI:TouchProduction
 END
 
 GUI:TouchDefence
-"DEFENCE"
+"DEFENSE"
 END
 
 GUI:TouchSupport
@@ -11069,4 +11081,16 @@ END
 
 GUI:TouchAirfield
 "AIRFIELD"
+END
+
+GUI:TouchOwnBuilding
+"BUILDING"
+END
+
+GUI:OptionsRowsBelow
+"%d MORE BELOW"
+END
+
+GUI:OptionsRowsAbove
+"%d MORE ABOVE"
 END

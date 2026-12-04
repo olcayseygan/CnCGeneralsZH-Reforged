@@ -12136,6 +12136,19 @@ TEST(frame_rate_limit_round_trips_through_options_ini)
 	loadOptionsFromPreferences( pref );
 	CHECK_EQ( frameRateLimitForLevel( TheGlobalData->m_frameRateLimit ), 60 );
 
+	// past the last level is the last, the phone's 30, which the desktop's box has no row for: there
+	// it reads as 60, the box's last row; the phone keeps it
+	TheWritableGlobalData->m_touchControls = FALSE;
+	pref[ AsciiString( "FrameRateLimit" ) ] = AsciiString( "9" );
+	loadOptionsFromPreferences( pref );
+	CHECK_EQ( TheGlobalData->m_frameRateLimit, (Int)FRAME_RATE_LIMIT_60 );
+	pref[ AsciiString( "FrameRateLimit" ) ] = AsciiString( "7" );
+	loadOptionsFromPreferences( pref );
+	CHECK_EQ( TheGlobalData->m_frameRateLimit, (Int)FRAME_RATE_LIMIT_60 );
+	CHECK_EQ( optionEntryForValue( *def, clampOptionValue( *def, FRAME_RATE_LIMIT_30 ) ), (Int)FRAME_RATE_LIMIT_30 - 1 );
+	TheWritableGlobalData->m_touchControls = TRUE;
+	loadOptionsFromPreferences( pref );
+	CHECK_EQ( TheGlobalData->m_frameRateLimit, (Int)FRAME_RATE_LIMIT_30 );
 	pref[ AsciiString( "FrameRateLimit" ) ] = AsciiString( "9" );
 	loadOptionsFromPreferences( pref );
 	CHECK_EQ( TheGlobalData->m_frameRateLimit, FRAME_RATE_LIMIT_COUNT - 1 );
@@ -25598,21 +25611,28 @@ TEST(option_catalog_round_trips_every_key_through_options_ini)
 
 	UserPreferences pref;
 
-	for( Int i = 0; i < TheOptionCatalogCount; ++i )
+	// Both machines: the phone keeps every row's top as written, the desktop reads FrameRateLimit's top,
+	// the phone's 30, as its box's last row, 60 (clampOptionValue); every other row keeps its top on both.
+	for( Int touch = 0; touch < 2; ++touch )
 	{
-		const OptionDef& def = TheOptionCatalog[ i ];
+		scratch->m_touchControls = touch != 0;
+		for( Int i = 0; i < TheOptionCatalogCount; ++i )
+		{
+			const OptionDef& def = TheOptionCatalog[ i ];
 
-		def.set( def.lo );
-		saveOptionsToPreferences( pref );
-		def.set( def.hi );	// scribble over it, so a load that does nothing cannot pass
-		loadOptionsFromPreferences( pref );
-		CHECK_EQ( def.get(), def.lo );
+			def.set( def.lo );
+			saveOptionsToPreferences( pref );
+			def.set( def.hi );	// scribble over it, so a load that does nothing cannot pass
+			loadOptionsFromPreferences( pref );
+			CHECK_EQ( def.get(), def.lo );
 
-		def.set( def.hi );
-		saveOptionsToPreferences( pref );
-		def.set( def.lo );
-		loadOptionsFromPreferences( pref );
-		CHECK_EQ( def.get(), def.hi );
+			def.set( def.hi );
+			saveOptionsToPreferences( pref );
+			def.set( def.lo );
+			loadOptionsFromPreferences( pref );
+			const Int top = ( touch == 0 && strcmp( def.iniKey, "FrameRateLimit" ) == 0 ) ? (Int)FRAME_RATE_LIMIT_60 : def.hi;
+			CHECK_EQ( def.get(), top );
+		}
 	}
 
 	delete scratch;					// while it is the current one: a Debug build's ~GlobalData reads TheWritableGlobalData

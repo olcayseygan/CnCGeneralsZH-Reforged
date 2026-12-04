@@ -719,32 +719,44 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 // laid over it with risers TERRAIN_TERRACE_RISER_SLOPE steep (never more than TERRAIN_TERRACE_RISER_MOST
 // of a band), so a gentle slope is broad lids and short risers and a sheer face tall rock with thin
 // ledges; under a slope of TERRAIN_TERRACE_FROM there are no risers, and from TERRAIN_TERRACE_FULL
-// they are whole.  The height is moved by a world-space value noise up to TERRAIN_TERRACE_WANDER
-// world units across the slope, so a shelf's edge wanders, and the lip again by
-// TERRAIN_TERRACE_FRINGE of a band; both are kept under the slope's own rise, so a band is one band
-// round the hill and never an island.  The light takes the shelves too: a lid lit as nearly flat, a
-// riser as steep as the band's rise over its share.  The riser darkens up to TERRAIN_TERRACE_SHADE
-// toward the lip over it and the back of a lid by TERRAIN_TERRACE_CREASE where the next riser rises.
-// Where a band is drawn over fewer than about three pixels the shelves fade to their mean mix of lid
-// and rock under a plain light, so a far slope does not shimmer.  A band's width on screen is the
-// smooth slope over the ground's footprint, never the derivatives of the height itself: those are one
-// triangle's plane at a time and would step at every cell diagonal.  The slope is the heights' own (the
-// patch normal, before the relief bends it).  Which atlas classes the lid and the rock are and how
-// near the pixel is to a cliff come from the map's ledges at t11, one uint4 a height sample
-// (TerrainLedges in TerrainRelief.h).  The lid is its class laid flat as the
-// painting lays it, the rock its class laid three ways by the normal so a riser is not stretched;
-// away from the cliffs the zone falls to nought and the painting stands.  terrain_relight sets the
+// they are whole, so a grass apron at a cliff's foot stays plain grass.  The height is moved by a
+// world-space value noise up to TERRAIN_TERRACE_WANDER world units across the slope, so a shelf's
+// edge wanders, and the lip again by TERRAIN_TERRACE_FRINGE of a band; both are kept under the
+// slope's own rise, so a band is one band round the hill and never an island.  The light takes the
+// shelves too, gently, so the massif keeps its own sun and shade: a lid lit at TERRAIN_TERRACE_LID_TILT
+// of the slope, a riser at the band's rise over its share but no steeper than
+// TERRAIN_TERRACE_RISER_LIGHT (steeper, the risers turned from the sun and read as black cracks).
+// The riser darkens up to TERRAIN_TERRACE_SHADE toward the lip over it and the back of a lid by
+// TERRAIN_TERRACE_CREASE where the next riser rises.  Where a band is drawn over fewer than about
+// three pixels the shelves fade to their mean mix of lid and rock under a plain light, so a far
+// slope does not shimmer.  A band's width on screen is the smooth slope over the ground's footprint,
+// never the derivatives of the height itself: those are one triangle's plane at a time and would
+// step at every cell diagonal.  The slope is the heights' own (the patch normal, before the relief
+// bends it).
+// Which atlas classes the lid and the rock are and how near the pixel is to a cliff come from the
+// map's ledges at t11, one uint4 a height sample (TerrainLedges in TerrainRelief.h).  The four
+// samples round the pixel are read at a point a slow noise moves by up to a quarter of a cell, and
+// the two classes with the most weight among them are blended by it, so a class ends in a soft
+// ragged line and never on a cell's square edge.  Lid and rock are both laid three ways by the
+// normal, so neither is stretched down a face.  Where the painting is rock a lid turns to rock too
+// as the slope goes from TERRAIN_TERRACE_ROCK_LID_FROM to TERRAIN_TERRACE_ROCK_LID_FULL, so a sheer
+// rock face stays rock with lit ledges and only the gentler shelves wear the ground round them.
+// Away from the cliffs the zone falls to nought and the painting stands.  terrain_relight sets the
 // statics and bends the normal; the opening reads them through terrain_ledge.  A map without ledges
 // binds none and reads nought: the painting.
-#define TERRAIN_TERRACE_HEIGHT "12.0"
-#define TERRAIN_TERRACE_RISER_SLOPE "3.5"
-#define TERRAIN_TERRACE_RISER_MOST "0.55"
-#define TERRAIN_TERRACE_FROM "0.2"
-#define TERRAIN_TERRACE_FULL "0.6"
+#define TERRAIN_TERRACE_HEIGHT "22.0"
+#define TERRAIN_TERRACE_RISER_SLOPE "2.0"
+#define TERRAIN_TERRACE_RISER_MOST "0.85"
+#define TERRAIN_TERRACE_FROM "0.38"
+#define TERRAIN_TERRACE_FULL "0.8"
 #define TERRAIN_TERRACE_WANDER "3.0"
 #define TERRAIN_TERRACE_FRINGE "0.08"
-#define TERRAIN_TERRACE_SHADE "0.4"
+#define TERRAIN_TERRACE_LID_TILT "0.5"
+#define TERRAIN_TERRACE_RISER_LIGHT "2.0"
+#define TERRAIN_TERRACE_SHADE "0.15"
 #define TERRAIN_TERRACE_CREASE "0.2"
+#define TERRAIN_TERRACE_ROCK_LID_FROM "1.2"
+#define TERRAIN_TERRACE_ROCK_LID_FULL "2.0"
 #define TERRAIN_LEDGE_FUNCTIONS \
 	"Texture2D<uint4> TerrainLedges : register(t11);\n" \
 	"static float3 ledge_world;\n" \
@@ -753,7 +765,18 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"static float ledge_zone;\n" \
 	"static float ledge_lid;\n" \
 	"static float ledge_shade;\n" \
-	"static uint4 ledge_cell;\n" \
+	"static float ledge_lid_rock;\n" \
+	"static uint4 ledge_lids;\n" \
+	"static uint4 ledge_rocks;\n" \
+	"static uint4 ledge_tiles;\n" \
+	"static float4 ledge_weight;\n" \
+	"static float2 ledge_atlas;\n" \
+	"static float ledge_ppc;\n" \
+	"static float2 ledge_gdx;\n" \
+	"static float2 ledge_gdy;\n" \
+	"static float ledge_up;\n" \
+	"static float ledge_udx;\n" \
+	"static float ledge_udy;\n" \
 	"\n" \
 	"float terrain_ledge_prepare(float3 world, float2 grid, inout float3 normal)\n" \
 	"{\n" \
@@ -763,7 +786,8 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"    ledge_zone = 0.0;\n" \
 	"    ledge_lid = 1.0;\n" \
 	"    ledge_shade = 1.0;\n" \
-	"    ledge_cell = uint4(0, 0, 0, 0);\n" \
+	"    ledge_lid_rock = 0.0;\n" \
+	"    ledge_ppc = 0.0;\n" \
 	"    float slope = length(normal.xy) / max(normal.z, 0.05);\n" \
 	"    float wander = 0.75 * terrain_value_noise(world.xy / 11.0)\n" \
 	"                 + 0.25 * terrain_value_noise(world.xy / 3.5 + 41.3) - 0.5;\n" \
@@ -775,17 +799,25 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"    TerrainLedges.GetDimensions(width, height);\n" \
 	"    if (width == 0) return 0.0;\n" \
 	"    int2 last = int2(width, height) - 1;\n" \
-	"    float2 at = grid - 0.5;\n" \
+	"    float2 at = grid - 0.5 + 0.5 * (float2(terrain_value_noise(world.xy / 6.0 + 3.1),\n" \
+	"                                           terrain_value_noise(world.xy / 6.0 + 17.9)) - 0.5);\n" \
 	"    int2 c = int2(floor(at));\n" \
 	"    float2 t = at - floor(at);\n" \
-	"    uint4 w = uint4(TerrainLedges.Load(int3(clamp(c, 0, last), 0)).w,\n" \
-	"                    TerrainLedges.Load(int3(clamp(c + int2(1, 0), 0, last), 0)).w,\n" \
-	"                    TerrainLedges.Load(int3(clamp(c + int2(0, 1), 0, last), 0)).w,\n" \
-	"                    TerrainLedges.Load(int3(clamp(c + int2(1, 1), 0, last), 0)).w);\n" \
-	"    float4 zone = float4(w & 255u) / 255.0;\n" \
-	"    ledge_zone = lerp(lerp(zone.x, zone.y, t.x), lerp(zone.z, zone.w, t.x), t.y);\n" \
-	"    ledge_cell = TerrainLedges.Load(int3(clamp(int2(floor(grid)), 0, last), 0));\n" \
+	"    uint4 c00 = TerrainLedges.Load(int3(clamp(c, 0, last), 0));\n" \
+	"    uint4 c10 = TerrainLedges.Load(int3(clamp(c + int2(1, 0), 0, last), 0));\n" \
+	"    uint4 c01 = TerrainLedges.Load(int3(clamp(c + int2(0, 1), 0, last), 0));\n" \
+	"    uint4 c11 = TerrainLedges.Load(int3(clamp(c + int2(1, 1), 0, last), 0));\n" \
+	"    ledge_weight = float4((1.0 - t.x) * (1.0 - t.y), t.x * (1.0 - t.y), (1.0 - t.x) * t.y, t.x * t.y);\n" \
+	"    ledge_lids = uint4(c00.x, c10.x, c01.x, c11.x);\n" \
+	"    ledge_rocks = uint4(c00.y, c10.y, c01.y, c11.y);\n" \
+	"    ledge_tiles = uint4(c00.z, c10.z, c01.z, c11.z);\n" \
+	"    ledge_ppc = (float)(c00.z >> 16);\n" \
+	"    ledge_atlas = float2(64.0 * ledge_ppc, (float)(c00.w >> 16));\n" \
+	"    uint4 w = uint4(c00.w, c10.w, c01.w, c11.w);\n" \
+	"    ledge_zone = dot(float4(w & 255u) / 255.0, ledge_weight);\n" \
 	"    if (ledge_zone <= 0.0) return 0.0;\n" \
+	"    float groundless = dot(float4(ledge_lids != 0u), ledge_weight);\n" \
+	"    ledge_lid_rock = groundless * smoothstep(" TERRAIN_TERRACE_ROCK_LID_FROM ", " TERRAIN_TERRACE_ROCK_LID_FULL ", slope);\n" \
 	"    float riser = min(slope / " TERRAIN_TERRACE_RISER_SLOPE ", " TERRAIN_TERRACE_RISER_MOST ")\n" \
 	"                * smoothstep(" TERRAIN_TERRACE_FROM ", " TERRAIN_TERRACE_FULL ", slope);\n" \
 	"    float cut = saturate(riser / 0.1);\n" \
@@ -799,7 +831,8 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"    ledge_lid = lid;\n" \
 	"    ledge_shade = 1.0 - cut * sharp * (" TERRAIN_TERRACE_SHADE " * under + " TERRAIN_TERRACE_CREASE " * crease);\n" \
 	"    float2 down = normal.xy / max(length(normal.xy), 1e-4);\n" \
-	"    float stepped = lerp(max(slope, min(slope / max(riser, 0.05), 5.0)), 0.15 * slope, lid);\n" \
+	"    float stepped = lerp(max(slope, min(slope / max(riser, 0.05), " TERRAIN_TERRACE_RISER_LIGHT ")),\n" \
+	"                         " TERRAIN_TERRACE_LID_TILT " * slope, lid);\n" \
 	"    float bent = lerp(slope, stepped, ledge_zone * cut * sharp);\n" \
 	"    normal = normalize(float3(down * bent, 1.0));\n" \
 	"    return ledge_zone;\n" \
@@ -815,34 +848,75 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"    return Texture0.SampleGrad(Sampler0, texel / atlas, dx * scale, dy * scale);\n" \
 	"}\n" \
 	"\n" \
+	"float4 terrain_ledge_class(uint origin, uint tiles, float4 painted, float3 w)\n" \
+	"{\n" \
+	"    if (origin == 0u) return painted;\n" \
+	"    float4 texel = float4(0.0, 0.0, 0.0, 0.0);\n" \
+	"    if (w.z > 0.0) {\n" \
+	"        texel += w.z * terrain_ledge_tile(origin, tiles, ledge_ppc, ledge_atlas, ledge_grid, ledge_gdx, ledge_gdy);\n" \
+	"    }\n" \
+	"    if (w.y > 0.0) {\n" \
+	"        texel += w.y * terrain_ledge_tile(origin, tiles, ledge_ppc, ledge_atlas, float2(ledge_grid.x, ledge_up),\n" \
+	"                                          float2(ledge_gdx.x, ledge_udx), float2(ledge_gdy.x, ledge_udy));\n" \
+	"    }\n" \
+	"    if (w.x > 0.0) {\n" \
+	"        texel += w.x * terrain_ledge_tile(origin, tiles, ledge_ppc, ledge_atlas, float2(ledge_grid.y, ledge_up),\n" \
+	"                                          float2(ledge_gdx.y, ledge_udx), float2(ledge_gdy.y, ledge_udy));\n" \
+	"    }\n" \
+	"    return texel;\n" \
+	"}\n" \
+	"\n" \
+	"float4 terrain_ledge_blend(uint4 origins, uint4 tiles, float4 painted, float3 w)\n" \
+	"{\n" \
+	"    float4 weight = ledge_weight;\n" \
+	"    uint a = origins.x;\n" \
+	"    uint a_tiles = tiles.x;\n" \
+	"    float best = weight.x;\n" \
+	"    [unroll] for (int i = 1; i < 4; ++i) {\n" \
+	"        if (weight[i] > best) {\n" \
+	"            best = weight[i];\n" \
+	"            a = origins[i];\n" \
+	"            a_tiles = tiles[i];\n" \
+	"        }\n" \
+	"    }\n" \
+	"    uint b = a;\n" \
+	"    uint b_tiles = a_tiles;\n" \
+	"    float wa = 0.0;\n" \
+	"    float wb = 0.0;\n" \
+	"    [unroll] for (int j = 0; j < 4; ++j) {\n" \
+	"        if (origins[j] == a) {\n" \
+	"            wa += weight[j];\n" \
+	"        } else {\n" \
+	"            if (b == a) {\n" \
+	"                b = origins[j];\n" \
+	"                b_tiles = tiles[j];\n" \
+	"            }\n" \
+	"            if (origins[j] == b) wb += weight[j];\n" \
+	"        }\n" \
+	"    }\n" \
+	"    float4 texel = terrain_ledge_class(a, a_tiles, painted, w);\n" \
+	"    if (wb > 0.001) {\n" \
+	"        texel = lerp(texel, terrain_ledge_class(b, b_tiles, painted, w), wb / (wa + wb));\n" \
+	"    }\n" \
+	"    return texel;\n" \
+	"}\n" \
+	"\n" \
 	"float4 terrain_ledge(float4 painted)\n" \
 	"{\n" \
-	"    float2 gdx = ddx(ledge_grid);\n" \
-	"    float2 gdy = ddy(ledge_grid);\n" \
-	"    float up = ledge_world.z * NormalMapParameters.y;\n" \
-	"    float udx = ddx(up);\n" \
-	"    float udy = ddy(up);\n" \
+	"    ledge_gdx = ddx(ledge_grid);\n" \
+	"    ledge_gdy = ddy(ledge_grid);\n" \
+	"    ledge_up = ledge_world.z * NormalMapParameters.y;\n" \
+	"    ledge_udx = ddx(ledge_up);\n" \
+	"    ledge_udy = ddy(ledge_up);\n" \
 	"    if (ledge_zone <= 0.0) return painted;\n" \
-	"    uint4 cell = ledge_cell;\n" \
-	"    float ppc = (float)(cell.z >> 16);\n" \
-	"    float2 atlas = float2(64.0 * ppc, (float)(cell.w >> 16));\n" \
-	"    if (ppc <= 0.0 || atlas.y <= 0.0) return painted;\n" \
-	"    float3 n = ledge_normal;\n" \
-	"    float4 lid_texel = painted;\n" \
-	"    if (cell.x != 0u) {\n" \
-	"        lid_texel = terrain_ledge_tile(cell.x, cell.z & 255u, ppc, atlas, ledge_grid, gdx, gdy);\n" \
-	"    }\n" \
-	"    float4 rock_texel = painted;\n" \
-	"    if (cell.y != 0u) {\n" \
-	"        float3 w = pow(abs(n), 4.0);\n" \
-	"        w /= w.x + w.y + w.z;\n" \
-	"        uint tiles = (cell.z >> 8) & 255u;\n" \
-	"        rock_texel = w.z * terrain_ledge_tile(cell.y, tiles, ppc, atlas, ledge_grid, gdx, gdy)\n" \
-	"            + w.y * terrain_ledge_tile(cell.y, tiles, ppc, atlas, float2(ledge_grid.x, up),\n" \
-	"                                       float2(gdx.x, udx), float2(gdy.x, udy))\n" \
-	"            + w.x * terrain_ledge_tile(cell.y, tiles, ppc, atlas, float2(ledge_grid.y, up),\n" \
-	"                                       float2(gdx.y, udx), float2(gdy.y, udy));\n" \
-	"    }\n" \
+	"    if (ledge_ppc <= 0.0 || ledge_atlas.y <= 0.0) return painted;\n" \
+	"    float3 w = pow(abs(ledge_normal), 4.0);\n" \
+	"    w /= w.x + w.y + w.z;\n" \
+	"    w *= smoothstep(0.02, 0.08, w);\n" \
+	"    w /= w.x + w.y + w.z;\n" \
+	"    float4 lid_texel = terrain_ledge_blend(ledge_lids, ledge_tiles & 255u, painted, w);\n" \
+	"    float4 rock_texel = terrain_ledge_blend(ledge_rocks, (ledge_tiles >> 8) & 255u, painted, w);\n" \
+	"    lid_texel = lerp(lid_texel, rock_texel, ledge_lid_rock);\n" \
 	"    float3 target = lerp(rock_texel.rgb, lid_texel.rgb, ledge_lid) * ledge_shade;\n" \
 	"    return float4(lerp(painted.rgb, target, ledge_zone), painted.a);\n" \
 	"}\n" \

@@ -180,12 +180,16 @@ inline void build(const unsigned char *atlas, int width, int height, int pitch, 
 // STEEP_SPAN cell sides) than flat ones (under FLAT_SPAN); every other class is ground.  A cell
 // takes the ground class of the nearest flat ground cell as its lid and the rock class of the nearest
 // steep rock cell as its rock, both within REACH cells (the map's commonest rock past that), but a
-// cell painted ground keeps its painting as its lid and one painted rock its painting as its rock
-// (nought in the word): only rock painted on the flat and ground painted on a riser are swapped, so
-// the painting's blends stand and no two classes meet on a cell's straight edge.  The zone is
-// where the program draws ledges at all: full within ZONE_FULL cells of a steep cell, nothing past
-// ZONE_FULL + ZONE_FADE, so the painting away from the cliffs, its blends and paths included, stays
-// what it was.  Convex is how far a cell stands over the mean of the 5 by 5 cells round it, over
+// cell painted ground keeps its painting as its lid (nought in the word) and one painted rock its
+// own class as its rock: only rock painted on the flat and ground painted on a riser are swapped.
+// The rock is always a class, never the painting, because the program lays rock three ways and the
+// painting only flat: a painted rock cell beside a swapped one drew a straight seam down the face.
+// The program blends the classes of the four samples round a pixel, so no class ends on a cell's
+// edge.  The zone is where the program draws terraces at all: full within ZONE_FULL cells of a steep
+// cell, nothing past ZONE_FULL + ZONE_FADE, so the painting away from the slopes, its blends and
+// paths included, stays what it was.  STEEP_SPAN was a whole cell side until 2026-12-04, and the
+// random maps' ridges, whose land falls only a few height bytes a cell, showed almost no terraces;
+// the program itself leaves gentle ground plain.  Convex is how far a cell stands over the mean of the 5 by 5 cells round it, over
 // CONVEX_RANGE world units: a cliff's top edge.  The terraces do not read it since 2026-12-04; it
 // stays in the word for a later look at the top edge.
 //
@@ -198,7 +202,7 @@ inline void build(const unsigned char *atlas, int width, int height, int pitch, 
 namespace TerrainLedges
 {
 
-const float STEEP_SPAN = 1.0f;
+const float STEEP_SPAN = 0.6f;
 const float FLAT_SPAN = 0.4f;
 const int REACH = 10;
 const int ZONE_FULL = 2;
@@ -315,7 +319,7 @@ inline void build(int width, int height, const unsigned char *heights, float hei
 			const int own = cellClass[cy * width + cx];
 			const bool ownKnown = own >= 0 && own < classCount && classes[own].x > 0;
 			const int l = ownKnown && !rock[own] ? -1 : lid[i];
-			const int r = ownKnown && rock[own] ? -1 : (rockOf[i] >= 0 ? rockOf[i] : commonRock);
+			const int r = ownKnown && rock[own] ? own : (rockOf[i] >= 0 ? rockOf[i] : commonRock);
 			if (l >= 0) texel[0] = (unsigned int)classes[l].x | ((unsigned int)classes[l].y << 16);
 			if (r >= 0) texel[1] = (unsigned int)classes[r].x | ((unsigned int)classes[r].y << 16);
 			texel[2] = (unsigned int)(l >= 0 ? classes[l].tiles & 255 : 0)

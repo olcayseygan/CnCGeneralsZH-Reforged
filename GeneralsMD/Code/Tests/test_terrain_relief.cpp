@@ -138,9 +138,9 @@ TEST(terrain_ledges_lid_rock_zone_and_top_edge)
 	CHECK_EQ(far[3] >> 16, 1536u);
 	const unsigned int *riser = &out[(5 * w + 8) * 4];
 	CHECK_EQ(riser[0], grass);					// a rock riser's lid is the grass round it
-	CHECK_EQ(riser[1], 0u);						// and its rock its own painting
+	CHECK_EQ(riser[1], rock);					// and its rock its own class, laid three ways like any rock
 	CHECK_EQ(riser[2] & 255u, 4u);
-	CHECK_EQ((riser[2] >> 8) & 255u, 0u);
+	CHECK_EQ((riser[2] >> 8) & 255u, 2u);
 	CHECK_EQ(riser[3] & 255u, 255u);
 	const unsigned int *grassRiser = &out[(2 * w + 9) * 4];
 	CHECK_EQ(grassRiser[1], rock);				// grass painted on a riser is drawn as the rock
@@ -153,5 +153,12 @@ TEST(terrain_ledges_lid_rock_zone_and_top_edge)
 	// the top edge stands over the ground round it, the foot under it
 	CHECK(((out[(5 * w + 7) * 4 + 3] >> 8) & 255u) > 160u);
 	CHECK(((out[(5 * w + 10) * 4 + 3] >> 8) & 255u) < 100u);
+	// a random map's ridge, eight height steps a ten unit cell, is a slope the terraces cover
+	for (int y = 0; y < h; ++y)
+		for (int x = 0; x < w; ++x)
+			heights[y * w + x] = (unsigned char)(x >= 10 && x <= 14 ? (x - 10) * 8 : (x > 14 ? 32 : 0));
+	TerrainLedges::build(w, h, heights.data(), 1.0f, 10.0f, cls.data(), classes, 64, 1536, out);
+	CHECK_EQ(out[(5 * w + 12) * 4 + 3] & 255u, 255u);
+	CHECK_EQ(out[(5 * w + 21) * 4 + 3] & 255u, 0u);
 	CHECK_EQ((out[(5 * w + 2) * 4 + 3] >> 8) & 255u, 128u);	// flat ground, neither
 }

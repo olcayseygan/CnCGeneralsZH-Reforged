@@ -3216,8 +3216,8 @@ void InGameUI::handleBuildPlacements( void )
 		{
 			const MouseIO *mouseIO = TheMouse->getMouseStatus();
 
-			// location is the mouse position
-			loc = mouseIO->pos;
+			// location is the mouse position, or the touch controls' crosshair, which the camera carries
+			loc = TouchControls_enabled() ? TouchControls_crosshair() : mouseIO->pos;
 
 		}  // end else
 

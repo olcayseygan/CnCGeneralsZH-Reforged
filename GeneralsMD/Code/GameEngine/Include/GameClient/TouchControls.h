@@ -7,9 +7,10 @@
 // power and points stands top left, the selection and settings top right, and a builder's or a
 // factory's buttons in a grid down the right edge, pressed through the hidden bar's own buttons.
 // On by default on Android, -touch on any other build.  It lives in the client only and sends
-// nothing a mouse cannot: selections, MSG_DO_ATTACKMOVETO, MSG_DO_MOVETO, MSG_SET_RALLY_POINT, the
-// stop, options and promotion keys' messages and the bar's button clicks.  A single touch that
-// misses every control is the mouse it always was.
+// nothing a mouse cannot: selections, MSG_DO_ATTACKMOVETO, MSG_DO_MOVETO, MSG_SET_RALLY_POINT,
+// MSG_DO_REPAIR, the stop, options and promotion keys' messages, the bar's button clicks, and a
+// click at the crosshair to put down a building being placed.  A single touch that misses every
+// control is the mouse it always was, except while a building is placed: then the map ignores it.
 
 #pragma once
 
@@ -36,6 +37,9 @@ void TouchControls_pointerUp( Int64 id, Int x, Int y );
 
 /// Whether the controls are switched on for this run (Android, or -touch); drawn only in a match
 Bool TouchControls_enabled( void );
+
+/// Where orders land, and where a building being placed stands: the middle of the screen
+ICoord2D TouchControls_crosshair( void );
 
 /// The stick's push, -1..1 on each axis (y down the screen), zero when nobody holds it
 Coord2D TouchControls_stick( void );

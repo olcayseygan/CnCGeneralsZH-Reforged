@@ -28,6 +28,7 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Image.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/Mouse.h"
 #include "GameClient/SelectionPriority.h"
 #include "GameClient/SelectionXlat.h"
 #include "GameClient/TouchControls.h"
@@ -79,8 +80,11 @@ const Real REACH = 1.1f;							///< a thumb on a key's rim still counts; at 1.1 
 
 const Real PLATE_GAP = 12.0f;					///< steel between a plate's edge and what it carries
 const Real MINIMAP_LEFT = SAFE_SIDE + 6.0f, MINIMAP_TOP = 10.0f, MINIMAP_SIZE = 118.0f;
-const Real COLUMN_WIDTH = 150.0f;			///< the money, power and points beside a minimap
-const Real TOP_LEFT_FOOT = 140.0f;
+const Real COLUMN_WIDTH = 150.0f;			///< the money, power and points beside the big map
+const Real MINIMAP_PLATE_WIDTH = 174.4f, MINIMAP_PLATE_HEIGHT = 142.4f;	///< TouchMinimap
+const Real STRIP_WIDTH = 474.2f, STRIP_HEIGHT = 58.2f, STRIP_ART_LEFT = -1.9f;	///< TouchTopStrip, drawn from that far left of the strip's origin
+const Real STRIP_HALF = 235.0f;				///< from the strip's origin to its middle
+const Real STRIP_SPAN_LEFT = 172.2f, STRIP_SPAN_RIGHT_INSET = 241.6f;	///< the gap it is centred in: the minimap plate's glass edge to the top right plate
 const Real SQUARE_KEY = 52.0f;				///< settings and close
 const Real CHIP_WIDTH = 128.0f;
 const Real TOP_RIGHT_FOOT = 74.0f;
@@ -105,6 +109,7 @@ const UnsignedInt MINIMAP_HOLD_MS = 450;	///< a press on the small minimap this 
 const UnsignedInt MINIMAP_AGAIN_MS = 600;	///< and so does a second tap this soon after the first
 const Real STICK_DEAD = 0.12f;					///< of the stick's radius, so a resting thumb does not drift the camera
 const Real GRID_SCROLL_SLOP = 0.33f;		///< of a row: a finger that moved less pressed the key it went down on
+const Real TURN_SLOP_DP = 12.0f;				///< a finger on the placed building's key that moved further turns the building instead of tapping
 
 const Real SELECT_SQUASH = 0.56f;				///< the circle lies on the ground: its height on the screen over its width
 const Real SELECT_RING_ART_DP = 170.0f;	///< the radius TouchSelectRing is painted at
@@ -258,16 +263,11 @@ Bool arcShifted( void )
 	return gridOpen() || thePowersOpen;
 }
 
-Real columnRightDp( void )
-{
-	return MINIMAP_LEFT + MINIMAP_SIZE + PLATE_GAP + COLUMN_WIDTH;
-}
-
-IRegion2D topLeftPlate( void ) { return boxAt( 0.0f, 0.0f, columnRightDp() + PLATE_GAP, TOP_LEFT_FOOT ); }
+IRegion2D topLeftPlate( void ) { return boxAt( 0.0f, 0.0f, MINIMAP_PLATE_WIDTH, MINIMAP_PLATE_HEIGHT ); }
 IRegion2D minimapBox( void ) { return boxAt( MINIMAP_LEFT, MINIMAP_TOP, MINIMAP_LEFT + MINIMAP_SIZE, MINIMAP_TOP + MINIMAP_SIZE ); }
 
 /// the money, the power bar and the points key, in a column starting at `left` dp, its top `top` dp down
-struct Column { IRegion2D money, power, powerBar, points; };
+struct Column { IRegion2D money, power, powerBar, points; Real moneyInsetDp, labelInsetDp; };
 Column columnAt( Real left, Real top )
 {
 	Column column;
@@ -275,10 +275,42 @@ Column columnAt( Real left, Real top )
 	column.power = boxAt( left, top + 46.0f, left + COLUMN_WIDTH, top + 68.0f );
 	column.powerBar = boxAt( left + 62.0f, top + 52.0f, left + COLUMN_WIDTH - 4.0f, top + 62.0f );
 	column.points = boxAt( left, top + 74.0f, left + COLUMN_WIDTH, top + 118.0f );
+	column.moneyInsetDp = 10.0f;
+	column.labelInsetDp = 0.0f;
 	return column;
 }
 
-Column smallColumn( void ) { return columnAt( MINIMAP_LEFT + MINIMAP_SIZE + PLATE_GAP, MINIMAP_TOP ); }
+Real topRightPlateLeftDp( void )
+{
+	return screenWidthDp() - SAFE_SIDE - 4.0f - SQUARE_KEY - 10.0f - CHIP_WIDTH - PLATE_GAP;
+}
+
+/* The same three side by side along the top edge, on TouchTopStrip centred between the minimap's
+	 plate and the top right one, at the strip art's own measures.  ponytail: the strip keeps its
+	 width, so a screen narrower than about 20:9 runs it into the minimap; squeeze it if one matters. */
+Real stripOriginDp( void )
+{
+	return (STRIP_SPAN_LEFT + screenWidthDp() - STRIP_SPAN_RIGHT_INSET) / 2.0f - STRIP_HALF;
+}
+
+Column topRow( void )
+{
+	const Real x = stripOriginDp();
+	Column row;
+	row.money = boxAt( x + 12.2f, 9.9f, x + 144.0f, 46.1f );
+	row.power = boxAt( x + 150.0f, 9.9f, x + 310.0f, 46.1f );
+	row.powerBar = boxAt( x + 218.2f, 23.0f, x + 302.1f, 33.0f );
+	row.points = boxAt( x + 318.1f, 6.1f, x + 457.9f, 49.9f );
+	row.moneyInsetDp = 8.0f;
+	row.labelInsetDp = 6.2f;
+	return row;
+}
+
+IRegion2D topRowPlate( void )
+{
+	const Real left = stripOriginDp() + STRIP_ART_LEFT;
+	return boxAt( left, 0.0f, left + STRIP_WIDTH, STRIP_HEIGHT );
+}
 
 IRegion2D optionsBox( void )
 {
@@ -294,8 +326,7 @@ IRegion2D chipBox( void )
 
 IRegion2D topRightPlate( void )
 {
-	const Real left = screenWidthDp() - SAFE_SIDE - 4.0f - SQUARE_KEY - 10.0f - CHIP_WIDTH - PLATE_GAP;
-	return boxAt( left, 0.0f, screenWidthDp(), TOP_RIGHT_FOOT );
+	return boxAt( topRightPlateLeftDp(), 0.0f, screenWidthDp(), TOP_RIGHT_FOOT );
 }
 
 Real gridKeysLeftDp( void )
@@ -396,9 +427,11 @@ Control controlAt( Int x, Int y )
 			return CONTROL_STICK;
 		if (inside( minimapBox(), x, y ))
 			return CONTROL_MINIMAP;
-		if (inside( smallColumn().points, x, y ))
-			return CONTROL_POINTS;
 		if (inside( topLeftPlate(), x, y ))
+			return CONTROL_PLATE;
+		if (inside( topRow().points, x, y ))
+			return CONTROL_POINTS;
+		if (inside( topRowPlate(), x, y ))
 			return CONTROL_PLATE;
 	}
 
@@ -593,6 +626,43 @@ void pressCommandSlot( Int slot, const CommandButton *button )
 	if (window == NULL || window->winIsHidden() || !window->winGetEnabled() || GadgetButtonGetData( window ) != button)
 		return;
 	TheControlBar->processContextSensitiveButtonClick( window, GBM_SELECTED );
+}
+
+/// the grid key whose building stands as a ghost on the crosshair, waiting to go down
+Bool placingWith( const CommandButton *button )
+{
+	const ThingTemplate *pending = TheInGameUI->getPendingPlaceType();
+	return pending != NULL && button != NULL && button->getCommandType() == GUI_COMMAND_DOZER_CONSTRUCT
+		&& button->getThingTemplate() == pending;
+}
+
+Int theCrosshairPresses = 0;		///< mouse messages of ours the map must let through while a building is placed
+
+/* The ghost's key pressed again puts it down at the crosshair: a press and release there, as a
+	 mouse click on the map, so the placement translator checks the spot and sends the order
+	 exactly as it does on the desktop, the red ghost's refusal and its sound included. */
+void placeAtCrosshair( void )
+{
+	const ICoord2D centre = crosshair();
+	const GameMessage::Type presses[] = { GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN, GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP };
+	for (Int i = 0; i < 2; ++i)
+	{
+		GameMessage *msg = TheMessageStream->appendMessage( presses[ i ] );
+		msg->appendPixelArgument( centre );
+		msg->appendIntegerArgument( 0 );
+		msg->appendIntegerArgument( TheMouse->getMouseStatus()->time );
+	}
+	theCrosshairPresses = 2;
+}
+
+/// one of placeAtCrosshair's own press or release, which the map lets through
+Bool isCrosshairPress( const ICoord2D &at )
+{
+	const ICoord2D centre = crosshair();
+	if (theCrosshairPresses == 0 || at.x != centre.x || at.y != centre.y)
+		return FALSE;
+	--theCrosshairPresses;
+	return TRUE;
 }
 
 void togglePowers( void )
@@ -897,10 +967,15 @@ void giveOrder( const Order &order )
 			TheMessageStream->appendMessage( GameMessage::MSG_META_OPTIONS );
 			return;
 		case CONTROL_GRID:
-			pressCommandSlot( order.slot, order.button );
+			if (placingWith( order.button ))
+				placeAtCrosshair();
+			else
+				pressCommandSlot( order.slot, order.button );
 			return;
 		case CONTROL_STOP:
-			if (buildingSelected())
+			if (TheInGameUI->getPendingPlaceType() != NULL)
+				TheInGameUI->placeBuildAvailable( NULL, NULL );
+			else if (buildingSelected())
 				pressCommandSlot( theSellSlot, theSellButton );
 			else
 				TheMessageStream->appendMessage( GameMessage::MSG_META_STOP );	// the stop key's own message, so a building still going up is cancelled as the key does
@@ -1282,12 +1357,13 @@ void drawColumn( const Column &column, Player *player, Bool artPlate )
 {
 	drawWell( column.money, artPlate );
 	const Int moneyMid = (column.money.lo.y + column.money.hi.y) / 2;
-	drawText( TEXT_DOLLAR, UnicodeString( u"$" ), FIGURE_DP, column.money.lo.x + px( 10.0f ), moneyMid, ALIGN_START, ALIGN_MIDDLE, GOLD );
-	drawText( TEXT_MONEY, grouped( player->getMoney()->countMoney() ), FIGURE_DP, column.money.lo.x + px( 28.0f ), moneyMid,
+	const Real DOLLAR_WIDTH_DP = 18.0f;
+	drawText( TEXT_DOLLAR, UnicodeString( u"$" ), FIGURE_DP, column.money.lo.x + px( column.moneyInsetDp ), moneyMid, ALIGN_START, ALIGN_MIDDLE, GOLD );
+	drawText( TEXT_MONEY, grouped( player->getMoney()->countMoney() ), FIGURE_DP, column.money.lo.x + px( column.moneyInsetDp + DOLLAR_WIDTH_DP ), moneyMid,
 		ALIGN_START, ALIGN_MIDDLE, WHITE );
 
 	const Int powerMid = (column.powerBar.lo.y + column.powerBar.hi.y) / 2;
-	drawText( TEXT_POWER, word( "GUI:TouchPower" ), LABEL_DP, column.power.lo.x, powerMid, ALIGN_START, ALIGN_MIDDLE, GameMakeColor( 190, 198, 210, 255 ) );
+	drawText( TEXT_POWER, word( "GUI:TouchPower" ), LABEL_DP, column.power.lo.x + px( column.labelInsetDp ), powerMid, ALIGN_START, ALIGN_MIDDLE, GameMakeColor( 190, 198, 210, 255 ) );
 	if (!artPlate)
 		fillBox( column.powerBar, GameMakeColor( 0, 0, 0, 200 ) );
 	const Energy *energy = player->getEnergy();
@@ -1321,13 +1397,22 @@ void drawMinimap( const IRegion2D &box, Player *player )
 	outlineBox( box, lineWidth(), GameMakeColor( 140, 160, 180, 255 ) );
 }
 
+/// the minimap alone in the top left corner, and the money, power and points in a strip along the top edge
 void drawTopLeft( Player *player )
 {
-	const Bool artPlate = drawPiece( "TouchTopLeft", 0, 0 );
-	if (!artPlate)
+	if (!drawPiece( "TouchMinimap", 0, 0 ))
 		drawPlate( topLeftPlate() );
 	drawMinimap( minimapBox(), player );
-	drawColumn( smallColumn(), player, artPlate );
+
+	const IRegion2D strip = topRowPlate();
+	const Bool artPlate = drawPiece( "TouchTopStrip", strip.lo.x, strip.lo.y );
+	const Column row = topRow();
+	if (!artPlate)
+	{
+		drawPlate( strip );
+		drawWell( row.power, FALSE );
+	}
+	drawColumn( row, player, artPlate );
 }
 
 /// a piece standing on the screen's right edge, its top `y` pixels down; FALSE when the art is missing
@@ -1895,6 +1980,22 @@ void TouchControls_pointerMove( Int64 id, Int x, Int y )
 	}
 	else if (grab->control == CONTROL_GRID && TheDisplay != NULL)
 	{
+		// on the key of the building being placed a drag turns it to face the way the finger went,
+		// as the desktop's drag does; letting go keeps the heading and builds nothing
+		const Int index = cellAt( grab->from.x, grab->from.y, grab->gridRowFrom );
+		if (index >= 0 && placingWith( theCells[ index ].button ))
+		{
+			const Real dx = (Real)(x - grab->from.x), dy = (Real)(y - grab->from.y);
+			const Real slop = TURN_SLOP_DP * dpPixels();
+			if (dx * dx + dy * dy > slop * slop)
+				grab->moved = TRUE;
+			if (grab->moved)
+			{
+				const ICoord2D finger = { x, y };
+				TheInGameUI->setPlacementAngle( TheInGameUI->computePlacementAngle( &grab->from, &finger ) );
+			}
+			return;
+		}
 		// a drag of the grid scrolls it a whole row at a time
 		const Real pitch = (CELL_HEIGHT + CELL_GAP) * dpPixels();
 		const Real rows = (grab->from.y - y) / pitch;
@@ -1956,6 +2057,11 @@ void TouchControls_pointerUp( Int64 id, Int x, Int y )
 			break;
 	}
 	*grab = theGrabs[ --theGrabCount ];
+}
+
+ICoord2D TouchControls_crosshair( void )
+{
+	return crosshair();
 }
 
 Coord2D TouchControls_stick( void )
@@ -2032,11 +2138,16 @@ GameMessageDisposition TouchControlsTranslator::translateGameMessage( const Game
 			return KEEP_MESSAGE;
 		}
 
+		// while a building is placed it goes down only at the crosshair (placeAtCrosshair): a tap on
+		// the map neither places it nor selects
 		case GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN:
 		case GameMessage::MSG_RAW_MOUSE_LEFT_DOUBLE_CLICK:
 		{
 			const ICoord2D &at = msg->getArgument( 0 )->pixel;
-			return TouchControls_pointerDown( TOUCH_POINTER_MOUSE, at.x, at.y ) ? DESTROY_MESSAGE : KEEP_MESSAGE;
+			if (isCrosshairPress( at ))
+				return KEEP_MESSAGE;
+			const Bool taken = TouchControls_pointerDown( TOUCH_POINTER_MOUSE, at.x, at.y );
+			return taken || TheInGameUI->getPendingPlaceType() != NULL ? DESTROY_MESSAGE : KEEP_MESSAGE;
 		}
 
 		case GameMessage::MSG_RAW_MOUSE_POSITION:
@@ -2046,15 +2157,17 @@ GameMessageDisposition TouchControlsTranslator::translateGameMessage( const Game
 			const Bool held = grabOf( TOUCH_POINTER_MOUSE ) != NULL;
 			const ICoord2D &at = msg->getArgument( 0 )->pixel;
 			TouchControls_pointerMove( TOUCH_POINTER_MOUSE, at.x, at.y );
-			return held ? DESTROY_MESSAGE : KEEP_MESSAGE;
+			return held || TheInGameUI->getPendingPlaceType() != NULL ? DESTROY_MESSAGE : KEEP_MESSAGE;
 		}
 
 		case GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP:
 		{
-			const Bool held = grabOf( TOUCH_POINTER_MOUSE ) != NULL;
 			const ICoord2D &at = msg->getArgument( 0 )->pixel;
+			if (isCrosshairPress( at ))
+				return KEEP_MESSAGE;
+			const Bool held = grabOf( TOUCH_POINTER_MOUSE ) != NULL;
 			TouchControls_pointerUp( TOUCH_POINTER_MOUSE, at.x, at.y );
-			return held ? DESTROY_MESSAGE : KEEP_MESSAGE;
+			return held || TheInGameUI->getPendingPlaceType() != NULL ? DESTROY_MESSAGE : KEEP_MESSAGE;
 		}
 
 		default:

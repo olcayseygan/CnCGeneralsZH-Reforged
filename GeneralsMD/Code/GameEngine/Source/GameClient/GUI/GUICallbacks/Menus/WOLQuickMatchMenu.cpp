@@ -58,6 +58,7 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetComboBox.h"
 #include "GameClient/GadgetPushButton.h"
+#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/GadgetTextEntry.h"
@@ -606,6 +607,7 @@ static const Int QM_WINDOW_WIDEST_LOW = 30;
 static const Int QM_WINDOW_WIDEST_HIGH = 70;
 
 /// the army cards: Random across the top, then a row per side, the side and its three generals
+static const Real TOUCH_KEYS_TOP = 916.0f, TOUCH_KEYS_BOTTOM = 1028.0f;		///< the touch master's foot keys at 1080
 enum { QM_ARMY_COLUMNS = 4, QM_ARMY_ROWS = 3, QM_ARMY_CARDS = 1 + QM_ARMY_COLUMNS * QM_ARMY_ROWS, QM_NO_ARMY = -2 };
 static const struct { const char *side; const char *general; } QM_ARMY[QM_ARMY_COLUMNS * QM_ARMY_ROWS] = {
 	{ "America", NULL }, { "AmericaSuperWeaponGeneral", "GUI:OnlineGeneralSuper" },
@@ -801,27 +803,47 @@ static Bool armyCardRect( GameWindow *panel, Int card, IRegion2D &r )
 	Int x, y, width, height;
 	panel->winGetScreenPosition( &x, &y );
 	panel->winGetSize( &width, &height );
+	// touch: Random 112 high (48 dp), the cards 112 high and 8 apart, so the three rows still end in the
+	// touch master's shorter box (540)
+	const Bool touch = TouchUI_enabled();
 	if (card == 0)
 	{
 		r.lo.x = x + qpx( 24 );
 		r.lo.y = y + qpx( 62 );
 		r.hi.x = x + width - qpx( 24 );
-		r.hi.y = y + qpx( 114 );
+		r.hi.y = y + qpx( touch ? 174 : 114 );
 		return TRUE;
 	}
 	const Int column = (card - 1) % QM_ARMY_COLUMNS, row = (card - 1) / QM_ARMY_COLUMNS;
 	r.lo.x = x + qpx( 24.0f + column * 286.0f );
-	r.lo.y = y + qpx( 130.0f + row * 136.0f );
+	r.lo.y = y + qpx( touch ? 182.0f + row * 120.0f : 130.0f + row * 136.0f );
 	r.hi.x = r.lo.x + qpx( 270 );
-	r.hi.y = r.lo.y + qpx( 120 );
+	r.hi.y = r.lo.y + qpx( touch ? 112 : 120 );
 	return TRUE;
 }
 
-/// a colour box, in the colour combo's order: Random, then the Quick Match colours, 64 by 84 and 80 apart
+/// qm.join's colour is a MultiplayerColor under this, EA's eight and the five Reforged added; the server
+/// turns any other into Random (online/server.js QM_COLORS), and the colour box holds one row of them
+static const Int QM_COLORS = 13;
+
+/// a colour box, in the colour combo's order: Random, then the Quick Match colours, 64 by 84 and 80 apart;
+/// touch 96 high from 54 so they stay in the touch master's 158 high box, the row of Random and every colour
+/// spread over the panel's width less 24 each side, 8 apart
 static void colorBoxRect( GameWindow *panel, Int box, IRegion2D &r )
 {
 	Int x, y;
 	panel->winGetScreenPosition( &x, &y );
+	if (TouchUI_enabled())
+	{
+		Int width, height;
+		panel->winGetSize( &width, &height );
+		const Int pitch = (width - qpx( 48 ) + qpx( 8 )) / (QM_COLORS + 1);
+		r.lo.x = x + qpx( 24 ) + box * pitch;
+		r.lo.y = y + qpx( 54 );
+		r.hi.x = r.lo.x + pitch - qpx( 8 );
+		r.hi.y = r.lo.y + qpx( 96 );
+		return;
+	}
 	r.lo.x = x + qpx( 24.0f + box * 80.0f );
 	r.lo.y = y + qpx( 66 );
 	r.hi.x = r.lo.x + qpx( 64 );
@@ -1421,9 +1443,12 @@ static void drawFound( QMWords &words )
 	}
 
 	// the key row as one wide outline filling with EDGE as the load screen's bar fills
-	const Int barX = UIStyle::boardX( (Real)UIStyle::ONLINE_LEFT ), barY = UIStyle::boardY( (Real)UIStyle::MENU_KEYS_TOP );
+	// touch: the touch master's foot keys, 916 to 1028 (online_layout.py T_KEY_TOP, T_FOOT)
+	const Bool touch = TouchUI_enabled();
+	const Int barX = UIStyle::boardX( (Real)UIStyle::ONLINE_LEFT );
+	const Int barY = UIStyle::boardY( touch ? TOUCH_KEYS_TOP : (Real)UIStyle::MENU_KEYS_TOP );
 	const Int barWidth = UIStyle::boardX( (Real)UIStyle::ONLINE_RIGHT ) - barX;
-	const Int barHeight = UIStyle::boardY( (Real)UIStyle::MENU_KEYS_BOTTOM ) - barY;
+	const Int barHeight = UIStyle::boardY( touch ? TOUCH_KEYS_BOTTOM : (Real)UIStyle::MENU_KEYS_BOTTOM ) - barY;
 	const UnsignedInt now = Clock_Milliseconds();
 	Real done;
 	UnicodeString label;
@@ -1533,10 +1558,6 @@ void UpdateStartButton(void)
 }
 
 // -----------------------------------------------------------------------------
-
-/// qm.join's colour is a MultiplayerColor under this, EA's eight and the five Reforged added; the server
-/// turns any other into Random (online/server.js QM_COLORS), and the colour box holds one row of them
-static const Int QM_COLORS = 13;
 
 static void populateQMColorComboBox(QuickMatchPreferences& pref)
 {

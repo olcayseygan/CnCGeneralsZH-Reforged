@@ -55,6 +55,7 @@
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/MessageBox.h"
+#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 
 #ifdef _INTERNAL
@@ -278,23 +279,43 @@ void JoinDirectConnectGame()
 	 with its hint and THEIR ADDRESS down its left, the fields at 852 to 1308, BACK, HOST and JOIN at its foot
 	 (616, 852 and 1088, 220 wide, 16 apart), JOIN lit.  EA's screen stays a screen; its parents are fitted to the
 	 box so every gadget inside takes clicks. */
-enum { DC_LEFT = 580, DC_TOP = 295, DC_RIGHT = 1340, DC_BOTTOM = 785, DC_FIELD = 852, DC_KEY_TOP = 717 };
+struct DirectConnectBox
+{
+	Int left, top, right, bottom;					///< the box
+	Int labelX, field, fieldRight, half;	///< the labels' left, the fields' span and half their height
+	Int nameMiddle, localMiddle, remoteMiddle;
+	Int backLeft, hostLeft, keyWidth, keyTop, keyBottom;
+	Int joinLeft, joinTop;								///< JOIN ends at fieldRight and keyBottom
+};
+static const DirectConnectBox DESKTOP_BOX = { 580, 295, 1340, 785, 612, 852, 1308, 24, 425, 497, 569,
+	616, 852, 220, 717, 765, 1088, 717 };
+/* A phone's box (the wrapper's docs/plans/ANDROID-TOUCH-MENUS.md, a dp 2.34 board units): 1240 by 810, fields
+	 and BACK and HOST 48 dp high, JOIN the main key, 64 by 200 dp, at the foot's right, 8 dp apart.  The rows start
+	 under the 64 dp head (150 board, its rule at 298), the name field's top at 324; the last ends at 676, over the foot's rule at 735. */
+static const DirectConnectBox TOUCH_BOX = { 340, 150, 1580, 960, 388, 760, 1532, 56, 380, 500, 620,
+	388, 708, 300, 824, 936, 1062, 786 };
+
+static const DirectConnectBox &dcBox( void )
+{
+	return TouchUI_enabled() ? TOUCH_BOX : DESKTOP_BOX;
+}
 
 static void drawDirectConnect( GameWindow *window, WinInstanceData * )
 {
 	(void)window;
-	const IRegion2D box = UIStyle::boardRect( DC_LEFT, DC_TOP, DC_RIGHT, DC_BOTTOM );
+	const DirectConnectBox &b = dcBox();
+	const IRegion2D box = UIStyle::boardRect( b.left, b.top, b.right, b.bottom );
 	LobbyDrawBoxHead( box, TheGameText->fetch( "GUI:DirectConnect" ), TheGameText->fetch( "GUI:DirectConnectQuestion" ),
 		UnicodeString::TheEmptyString );
-	const Int x = UIStyle::boardX( 612.0f );
-	LobbyDrawBoxLabel( TheGameText->fetch( "GUI:YourName" ), x, UIStyle::boardY( 425.0f ) );
-	LobbyDrawBoxLabel( TheGameText->fetch( "GUI:YourAddress" ), x, UIStyle::boardY( 497.0f ) );
-	LobbyDrawBoxLabel( TheGameText->fetch( "GUI:TheirAddress" ), x, UIStyle::boardY( 569.0f ) );
+	const Int x = UIStyle::boardX( (Real)b.labelX );
+	LobbyDrawBoxLabel( TheGameText->fetch( "GUI:YourName" ), x, UIStyle::boardY( (Real)b.nameMiddle ) );
+	LobbyDrawBoxLabel( TheGameText->fetch( "GUI:YourAddress" ), x, UIStyle::boardY( (Real)b.localMiddle ) );
+	LobbyDrawBoxLabel( TheGameText->fetch( "GUI:TheirAddress" ), x, UIStyle::boardY( (Real)b.remoteMiddle ) );
 	if (staticLocalIP)
 		LobbyDrawWords( LOBBY_TEXT_BOX + 3, GadgetStaticTextGetText( staticLocalIP ), UIStyle::MENU_TEXT_ROW_FIGURE, FALSE,
-			UIStyle::boardX( 864.0f ), UIStyle::boardY( 497.0f ), UIStyle::INK );
+			UIStyle::boardX( (Real)( b.field + 12 ) ), UIStyle::boardY( (Real)b.localMiddle ), UIStyle::INK );
 	LobbyDrawWords( LOBBY_TEXT_BOX + 4, TheGameText->fetch( "GUI:AddressHint" ), UIStyle::MENU_TEXT_HINT, FALSE,
-		UIStyle::boardX( 1308.0f ), UIStyle::boardY( 497.0f ), UIStyle::MUTED, TRUE );
+		UIStyle::boardX( (Real)b.fieldRight ), UIStyle::boardY( (Real)b.localMiddle ), UIStyle::MUTED, TRUE );
 }
 
 /// EA's screen fitted into the box, its labels and rule hidden for the code's, its gadgets in the language
@@ -302,17 +323,18 @@ static void initDirectConnectLook( GameWindow *root )
 {
 	if (root)
 		root->winSetDrawFunc( drawDirectConnect );
+	const DirectConnectBox &b = dcBox();
 	GameWindow *gadgets = TheWindowManager->winGetWindowFromId( NULL, NAMEKEY( "NetworkDirectConnect.wnd:GadgetParent" ) );
 	GameWindow *inner = buttonHost ? buttonHost->winGetParent() : NULL;
-	LobbyPlaceOnBoard( gadgets, DC_LEFT, DC_TOP, DC_RIGHT, DC_BOTTOM );
+	LobbyPlaceOnBoard( gadgets, b.left, b.top, b.right, b.bottom );
 	if (inner && inner != gadgets)
-		LobbyPlaceOnBoard( inner, DC_LEFT, DC_TOP, DC_RIGHT, DC_BOTTOM );
-	LobbyPlaceOnBoard( editPlayerName, DC_FIELD, 401, 1308, 449 );
-	LobbyPlaceOnBoard( comboboxRemoteIP, DC_FIELD, 545, 1308, 593 );
-	// 16 apart on the 8 grid, HOST's left edge on the fields'
-	LobbyPlaceOnBoard( buttonBack, DC_FIELD - 16 - 220, DC_KEY_TOP, DC_FIELD - 16, DC_KEY_TOP + 48 );
-	LobbyPlaceOnBoard( buttonHost, DC_FIELD, DC_KEY_TOP, DC_FIELD + 220, DC_KEY_TOP + 48 );
-	LobbyPlaceOnBoard( buttonJoin, 1088, DC_KEY_TOP, 1308, DC_KEY_TOP + 48 );
+		LobbyPlaceOnBoard( inner, b.left, b.top, b.right, b.bottom );
+	LobbyPlaceOnBoard( editPlayerName, b.field, b.nameMiddle - b.half, b.fieldRight, b.nameMiddle + b.half );
+	LobbyPlaceOnBoard( comboboxRemoteIP, b.field, b.remoteMiddle - b.half, b.fieldRight, b.remoteMiddle + b.half );
+	// 16 apart on the 8 grid, HOST's left edge on the fields' (on a phone BACK's on the labels')
+	LobbyPlaceOnBoard( buttonBack, b.backLeft, b.keyTop, b.backLeft + b.keyWidth, b.keyBottom );
+	LobbyPlaceOnBoard( buttonHost, b.hostLeft, b.keyTop, b.hostLeft + b.keyWidth, b.keyBottom );
+	LobbyPlaceOnBoard( buttonJoin, b.joinLeft, b.joinTop, b.fieldRight, b.keyBottom );
 	static const char *const drawn[] = { "StaticRemoteIPDescription", "StaticLocalIPDescription", "StaticPlayerNameDescription",
 		"Line", "StaticWindowLabel", "StaticLocalIP" };
 	for (Int i = 0; i < (Int)ARRAY_SIZE( drawn ); ++i)

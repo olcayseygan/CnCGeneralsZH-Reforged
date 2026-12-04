@@ -40,6 +40,7 @@
 #include "Common/PlayerList.h"
 #include "Common/Player.h"
 #include "GameClient/GameText.h"
+#include "GameClient/GUICallbacks.h"
 #include "GameClient/WindowLayout.h"
 #include "GameClient/Gadget.h"
 #include "GameClient/Shell.h"
@@ -52,6 +53,7 @@
 #include "GameClient/GadgetRadioButton.h"
 #include "GameClient/Display.h"
 #include "GameClient/MenuBoxParts.h"
+#include "GameClient/TouchUI.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/GameSpy/BuddyDefs.h"
@@ -227,7 +229,9 @@ void InitBuddyControls(Int type)
 	default:
 		DEBUG_ASSERTCRASH(FALSE, ("Well, you really shouldn't have gotten here, if you really care about GUI Bugs, search for this string, you you don't care, call chris (who probably doesn't care either"));
 	}
-	
+	// the chat is prose: on a phone its lines keep the font's height, not a list's 56 dp rows
+	if (TouchUI_enabled() && buddyControls.listboxChat)
+		GadgetListBoxSetMinRowHeight( buddyControls.listboxChat, 0 );
 }
 
 WindowMsgHandledType BuddyControlSystem( GameWindow *window, UnsignedInt msg, 
@@ -296,6 +300,7 @@ WindowMsgHandledType BuddyControlSystem( GameWindow *window, UnsignedInt msg,
 					rcData->m_itemType = itemType;
 					setUnignoreText(rcLayout, rcData->m_nick, rcData->m_id);
 					rcMenu->winSetUserData((void *)rcData);
+					WOLTouchRightClickSheet(rcMenu);
 					TheWindowManager->winSetLoneWindow(rcMenu);
 				}
 				else
@@ -437,6 +442,7 @@ static UnsignedInt s_friendRowsSerial = 0;
 static GameWinDrawFunc s_friendsListDraw = NULL;	///< the list box's own draw, under the dots
 static GameWindow *s_friendNameEntry = NULL;			///< the tab row's name field
 static GameWindow *s_friendAddKey = NULL;					///< ADD FRIEND beside it
+static GameWindow *s_friendMoreKey = NULL;				///< a phone's "...": the picked row's right-click choices
 static const char *const INVITE_ENTRY = "RCBuddiesMenu.wnd:ButtonInvite";
 /// the name column starts this many spaces in, clear of the presence dot the list draws before it
 static const WideChar *const DOT_ROOM = u"     ";
@@ -1111,6 +1117,26 @@ static void dressFriendsBox( GameWindow *box )
 	// CLOSE takes the player nowhere new: no key of this box is lit
 	UIStyle::setMenuKey( buttonHide, FALSE );
 
+	// a phone: "..." left of CLOSE opens the picked row's choices, as a long press on it does; the chat line
+	// gives it the room
+	s_friendMoreKey = NULL;
+	if( TouchUI_enabled() && buttonHide )
+	{
+		const IRegion2D close = MenuBox::windowRect( buttonHide );
+		const Int side = max( close.hi.y - close.lo.y, TouchUI_target() );
+		const Int gap = TouchUI_gap();
+		const IRegion2D more = MenuBox::region( close.lo.x - gap - side, close.lo.y, close.lo.x - gap, close.lo.y + side );
+		s_friendMoreKey = makeFriendsButton( box, buttonHide, more, "WOLBuddyOverlay.wnd:ButtonFriendMore", "GUI:TouchMore" );
+		if( s_friendMoreKey )
+			UIStyle::setMenuKey( s_friendMoreKey, FALSE );
+		if( GameWindow *entry = buddyControls.textEntryEdit )
+		{
+			const IRegion2D line = MenuBox::windowRect( entry );
+			if( line.hi.x > more.lo.x - gap && line.lo.y < more.hi.y && line.hi.y > more.lo.y )
+				placeOnScreen( entry, MenuBox::region( line.lo.x, line.lo.y, more.lo.x - gap, line.hi.y ) );
+		}
+	}
+
 	// -online with friends: the dots and chips over the list, "3 online" after the title, and on the
 	// tab row's right a name field and ADD FRIEND (the chat's head the design puts there has no window)
 	s_friendNameEntry = NULL;
@@ -1150,6 +1176,10 @@ static void dressFriendsBox( GameWindow *box )
 	* the entries in small capitals (the game's menu, opened on a game, has no name line to fill), an
 	* entry a row, the one under the pointer lifted with the rail's white bar. */
 //-------------------------------------------------------------------------------------------------
+/// a phone's right-click sheet: the name row over the entries, and the sheet's least width
+static const Real RC_SHEET_HEAD_DP = 32.0f;
+static const Real RC_SHEET_WIDTH_DP = 260.0f;
+
 void RightClickMenuDraw( GameWindow *window, WinInstanceData * )
 {
 	static const NameKeyType gameMenu = NAMEKEY( "RCGameDetailsMenu.wnd:RCParent" );
@@ -1160,15 +1190,89 @@ void RightClickMenuDraw( GameWindow *window, WinInstanceData * )
 	MenuBox::fill( r, GameMakeColor( 4, 6, 12, 242 ) );
 	MenuBox::outline( r, UIStyle::EDGE_LIT );
 	pool.begin();
+	// a phone's sheet has a taller name row over its 56 dp entries (WOLTouchRightClickSheet)
+	const Bool sheet = TouchUI_enabled();
+	const Int nameMiddle = sheet ? TouchUI_dp( RC_SHEET_HEAD_DP ) / 2 : UIStyle::px( 18.0f );
+	const Int ruleY = sheet ? TouchUI_dp( RC_SHEET_HEAD_DP ) - 1 : UIStyle::px( 33.0f );
 	if( (NameKeyType)window->winGetWindowId() != gameMenu && window->winGetUserData() )
 	{
 		const GameSpyRCMenuData *data = (const GameSpyRCMenuData *)window->winGetUserData();
 		UnicodeString name;
 		name.translate( data->m_nick );
 		MenuBox::words( pool.get( UIStyle::nameCapitals( name ) ), UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE ),
-			r.lo.x + UIStyle::px( 16.0f ), r.lo.y + UIStyle::px( 18.0f ), UIStyle::MUTED );
+			r.lo.x + UIStyle::px( 16.0f ), r.lo.y + nameMiddle, UIStyle::MUTED );
 	}
-	MenuBox::rule( r.lo.x + 1, r.hi.x - 1, r.lo.y + UIStyle::px( 33.0f ), 160 );
+	MenuBox::rule( r.lo.x + 1, r.hi.x - 1, r.lo.y + ruleY, 160 );
+}
+
+void WOLTouchRightClickSheet( GameWindow *menu )
+{
+	if( menu == NULL || !TouchUI_enabled() )
+		return;
+	// the shown entries top to bottom, as the layout and addInviteEntry stood them
+	enum { MOST = 8 };
+	GameWindow *entries[ MOST ];
+	Int count = 0;
+	for( GameWindow *child = menu->winGetChild(); child && count < MOST; child = child->winGetNext() )
+	{
+		if( child->winIsHidden() || !BitTest( child->winGetStyle(), GWS_PUSH_BUTTON ) )
+			continue;
+		Int x, y;
+		child->winGetPosition( &x, &y );
+		Int at = count++;
+		for( ; at > 0; --at )
+		{
+			Int ox, oy;
+			entries[ at - 1 ]->winGetPosition( &ox, &oy );
+			if( oy <= y )
+				break;
+			entries[ at ] = entries[ at - 1 ];
+		}
+		entries[ at ] = child;
+	}
+	if( count == 0 )
+		return;
+	const Int head = TouchUI_dp( RC_SHEET_HEAD_DP ), row = TouchUI_listRow();
+	Int width, height;
+	menu->winGetSize( &width, &height );
+	width = max( width, TouchUI_dp( RC_SHEET_WIDTH_DP ) );
+	for( Int i = 0; i < count; ++i )
+	{
+		entries[ i ]->winSetPosition( 0, head + i * row );
+		entries[ i ]->winSetSize( width, row );
+	}
+	height = head + count * row;
+	menu->winSetSize( width, height );
+	menu->winSetPosition( ( TheDisplay->getWidth() - width ) / 2, ( TheDisplay->getHeight() - height ) / 2 );
+}
+
+void WOLOpenRowMenu( GameWindow *list )
+{
+	if( list == NULL || list->winGetOwner() == NULL )
+		return;
+	// a multi-select list (the lobby's players) hands back a pointer to its -1 terminated array, not a row
+	Int selected = -1;
+	const ListboxData *data = (const ListboxData *)list->winGetUserData();
+	if( data && data->multiSelect )
+	{
+		Int *rows = NULL;
+		GadgetListBoxGetSelected( list, (Int *)&rows );
+		if( rows )
+			selected = rows[ 0 ];
+	}
+	else
+		GadgetListBoxGetSelected( list, &selected );
+	if( selected < 0 )
+		return;
+	// where the long press would have been: the list's middle; the sheet stands itself in the screen's
+	Int x, y, width, height;
+	list->winGetScreenPosition( &x, &y );
+	list->winGetSize( &width, &height );
+	RightClickStruct rc;
+	rc.mouseX = x + width / 2;
+	rc.mouseY = y + height / 2;
+	rc.pos = selected;
+	TheWindowManager->winSendSystemMsg( list->winGetOwner(), GLM_RIGHT_CLICKED, (WindowMsgData)list, (WindowMsgData)&rc );
 }
 
 void RightClickEntryDraw( GameWindow *window, WinInstanceData *instData )
@@ -1255,6 +1359,7 @@ void WOLBuddyOverlayShutdown( WindowLayout *layout, void *userData )
 	listboxIgnore = NULL;
 	s_friendNameEntry = NULL;		// the box's own children, destroyed with it
 	s_friendAddKey = NULL;
+	s_friendMoreKey = NULL;
 
 	// hide menu
 	layout->hide( TRUE );
@@ -1440,6 +1545,7 @@ WindowMsgHandledType WOLBuddyOverlaySystem( GameWindow *window, UnsignedInt msg,
 					rcData->m_itemType = (isBuddy)?ITEM_BUDDY:((isRequest)?ITEM_REQUEST:ITEM_NONBUDDY);
 					setUnignoreText(rcLayout, rcData->m_nick, rcData->m_id);
 					rcMenu->winSetUserData((void *)rcData);
+					WOLTouchRightClickSheet(rcMenu);
 					TheWindowManager->winSetLoneWindow(rcMenu);
 				}
 				break;
@@ -1456,6 +1562,11 @@ WindowMsgHandledType WOLBuddyOverlaySystem( GameWindow *window, UnsignedInt msg,
 				else if (control == s_friendAddKey && s_friendAddKey != NULL)
 				{
 					addFriendFromField();
+				}
+				else if (control == s_friendMoreKey && s_friendMoreKey != NULL)
+				{
+					// the shown page's list: the friends' or the ignored names'
+					WOLOpenRowMenu( (parentIgnore && !parentIgnore->winIsHidden()) ? listboxIgnore : buddyControls.listboxBuddies );
 				}
 				else if (controlID == radioButtonBuddiesID)
 				{

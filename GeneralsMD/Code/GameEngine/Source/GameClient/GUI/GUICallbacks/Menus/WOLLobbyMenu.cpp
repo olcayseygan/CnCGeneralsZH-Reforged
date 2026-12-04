@@ -54,12 +54,14 @@
 #include "GameClient/GadgetSlider.h"
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GameText.h"
+#include "GameClient/GUICallbacks.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/Online/OnlineQueues.h"
@@ -149,6 +151,8 @@ static NameKeyType textEntryChatID = NAMEKEY_INVALID;
 static NameKeyType listboxLobbyPlayersID = NAMEKEY_INVALID;
 static NameKeyType listboxLobbyChatID = NAMEKEY_INVALID;
 static NameKeyType comboLobbyGroupRoomsID = NAMEKEY_INVALID;
+static NameKeyType buttonPlayerMoreID = NAMEKEY_INVALID;
+static GameWindow *buttonPlayerMore = NULL;
 //static NameKeyType // sliderChatAdjustID = NAMEKEY_INVALID;
 
 // Window Pointers ------------------------------------------------------------------------
@@ -942,7 +946,8 @@ static void drawGadgetParent( GameWindow *window, WinInstanceData *instData )
 		s_gadgetParentDraw( window, instData );
 	UIStyle::onlineHeader( TheGameText->fetch( "GUI:OnlineTabCustom" ) );
 	drawRoomTabs();
-	if (!s_tryingToHostOrJoin)
+	// a phone's foot has "..." where the hint stood, and a tap on a game and JOIN need no hint
+	if (!s_tryingToHostOrJoin && !TouchUI_enabled())
 		LobbyDrawWords( 12, TheGameText->fetch( s_joinLit ? "GUI:LobbyHintJoin" : "GUI:LobbyHintHost" ), UIStyle::MENU_TEXT_HINT, FALSE,
 			UIStyle::boardX( 384.0f ), UIStyle::boardY( 1002.0f ), UIStyle::MUTED );
 }
@@ -1055,9 +1060,11 @@ static GameWindow *lobbyWindow( const char *name )
 /// the players under the picked game, or the whole column while nothing is picked
 static void placeSideColumn( Bool picked )
 {
+	// 32 over the keys, online_layout.py; on a phone 20 over the main key's 878 (WOLCustomLobbyTouch.wnd)
+	const Int foot = TouchUI_enabled() ? 858 : 944;
 	s_playersTop = picked ? 558 : UIStyle::MENU_CONTENT_TOP;
-	LobbyPlaceOnBoard( lobbyWindow( "PanelPlayers" ), 1334, s_playersTop, 1860, 946 );
-	LobbyPlaceOnBoard( listboxLobbyPlayers, 1334, s_playersTop + 60, 1860, 944 );		// 32 over the keys, online_layout.py
+	LobbyPlaceOnBoard( lobbyWindow( "PanelPlayers" ), 1334, s_playersTop, 1860, foot + 2 );
+	LobbyPlaceOnBoard( listboxLobbyPlayers, 1334, s_playersTop + 60, 1860, foot );
 	if (GameWindow *box = lobbyWindow( "PanelPicked" ))
 		box->winHide( !picked );
 }
@@ -1225,6 +1232,14 @@ void WOLLobbyMenuInit( WindowLayout *layout, void *userData )
 	listboxLobbyChatID = TheNameKeyGenerator->nameToKey(AsciiString("WOLCustomLobby.wnd:ListboxChat"));
 	listboxLobbyChat = TheWindowManager->winGetWindowFromId(parent, listboxLobbyChatID);
 	TheGameSpyInfo->registerTextWindow(listboxLobbyChat);
+	// a phone: the chat's lines keep the font's height (not a list's 56 dp rows), and "..." (only in
+	// WOLCustomLobbyTouch.wnd) opens the picked player's choices as a long press does
+	buttonPlayerMoreID = TheNameKeyGenerator->nameToKey(AsciiString("WOLCustomLobby.wnd:ButtonPlayerMore"));
+	buttonPlayerMore = TheWindowManager->winGetWindowFromId(parent, buttonPlayerMoreID);
+	if (TouchUI_enabled() && listboxLobbyChat)
+		GadgetListBoxSetMinRowHeight(listboxLobbyChat, 0);
+	if (buttonPlayerMore)
+		LobbyMenuKey(buttonPlayerMore, FALSE);
 
 	comboLobbyGroupRoomsID = TheNameKeyGenerator->nameToKey(AsciiString("WOLCustomLobby.wnd:ComboBoxGroupRooms"));
 	comboLobbyGroupRooms = TheWindowManager->winGetWindowFromId(parent, comboLobbyGroupRoomsID);
@@ -2158,6 +2173,10 @@ WindowMsgHandledType WOLLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 				{
 					leaveLobby( UIStyle::ONLINE_TAB_HOME );
 				} //if ( controlID == buttonBack )
+				else if ( buttonPlayerMore != NULL && control == buttonPlayerMore )
+				{
+					WOLOpenRowMenu( listboxLobbyPlayers );
+				}
 				else if ( controlID == buttonRefreshID )
 				{
 					// Added 2/17/03 added the game refresh button
@@ -2394,6 +2413,7 @@ WindowMsgHandledType WOLLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 					rcData->m_nick = aName;
 					rcData->m_itemType = (isBuddy)?ITEM_BUDDY:ITEM_NONBUDDY;
 					rcMenu->winSetUserData((void *)rcData);
+					WOLTouchRightClickSheet(rcMenu);
 					TheWindowManager->winSetLoneWindow(rcMenu);
 				}
 				else if( controlID == GetGameListBoxID() ) 
@@ -2433,6 +2453,7 @@ WindowMsgHandledType WOLLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 								rcMenu->winSetPosition(rc->mouseX, rc->mouseY);
 								
 								rcMenu->winSetUserData((void *)(intptr_t)selectedID);
+								WOLTouchRightClickSheet(rcMenu);
 								TheWindowManager->winSetLoneWindow(rcMenu);
 							}
 						}

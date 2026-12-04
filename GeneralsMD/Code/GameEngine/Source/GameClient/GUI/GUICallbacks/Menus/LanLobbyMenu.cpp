@@ -65,6 +65,7 @@
 #include "GameNetwork/LANGameInfo.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameClient/Display.h"
+#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 
 Bool LANisShuttingDown = false;
@@ -437,16 +438,18 @@ static void drawLanPanel( GameWindow *window, WinInstanceData *instData )
 	UIStyle::glass( panel, 168 );
 	UIStyle::frameA( panel );
 
-	// the title in 40 px bold spaced capitals from the content's 60, "Local network" after it, the lit rule
+	// the title in 40 px bold spaced capitals from the content's 60, "Local network" after it, the lit rule.
+	// On a phone the row is 40 to 152 for the 48 dp name field, the rule at 166 (LanLobbyMenuTouch.wnd)
+	const Bool touch = TouchUI_enabled();
 	GameFont *titleFont = UIStyle::menuFont( UIStyle::MENU_TEXT_TITLE, TRUE );
-	const Int titleMiddle = UIStyle::boardY( 70.0f );
+	const Int titleMiddle = UIStyle::boardY( touch ? 96.0f : 70.0f );
 	const UnicodeString title = UIStyle::capitals( TheGameText->fetch( "GUI:LANLobby" ) );
 	const Int titleWidth = UIStyle::drawTracked( title, titleFont, UIStyle::boardX( 60.0f ), titleMiddle - titleFont->height / 2,
 		UIStyle::INK, 4.0f );
 	LobbyDrawWords( 13, TheGameText->fetch( "GUI:LocalNetwork" ), 20, FALSE, UIStyle::boardX( 60.0f ) + titleWidth + UIStyle::px( 24.0f ),
 		titleMiddle + UIStyle::px( 4.0f ), UIStyle::MUTED );
-	UIStyle::litLine( panel.lo.x, UIStyle::boardY( (Real)UIStyle::MENU_HEADER_RULE ), panel.hi.x - panel.lo.x, max( 1, UIStyle::px( 2.0f ) ),
-		UIStyle::FRAME );
+	UIStyle::litLine( panel.lo.x, UIStyle::boardY( touch ? 166.0f : (Real)UIStyle::MENU_HEADER_RULE ), panel.hi.x - panel.lo.x,
+		max( 1, UIStyle::px( 2.0f ) ), UIStyle::FRAME );
 	GameFont *label = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
 	const UnicodeString nameLabel = UIStyle::capitals( TheGameText->fetch( "GUI:LobbyPlayerName" ) );
 	UIStyle::drawTracked( nameLabel, label, UIStyle::boardX( 1346.0f ) - UIStyle::trackedWidth( nameLabel, label, UIStyle::MENU_LABEL_TRACKING ),
@@ -468,13 +471,15 @@ static void drawLanPanel( GameWindow *window, WinInstanceData *instData )
 		count.format( TheGameText->fetch( "GUI:OnlineLobbyCount" ), open, playing );
 	else
 		count.format( TheGameText->fetch( "GUI:OnlineLobbyCountOpen" ), open );
-	LobbyDrawGameHead( 132, TRUE, count, -1 );
-	LobbyDrawSection( TheGameText->fetch( "GUI:RoomChat" ), UnicodeString::TheEmptyString, UIStyle::ONLINE_LEFT, 454, 1310, 14 );
+	// the heads stand 62 and 28 over their lists, wherever the master put them
+	LobbyDrawGameHead( touch ? 182 : 132, TRUE, count, -1 );
+	LobbyDrawSection( TheGameText->fetch( "GUI:RoomChat" ), UnicodeString::TheEmptyString, UIStyle::ONLINE_LEFT, touch ? 530 : 454, 1310, 14 );
 	count.format( u"%d", listboxPlayers ? GadgetListBoxGetNumEntries( listboxPlayers ) : 0 );
 	LobbyDrawSection( TheGameText->fetch( "GUI:Players" ), count, 1334, s_playersTop, 1860, 15 );
 
+	// a phone's foot has no room for the hint, and a tap on the list and JOIN GAME need none
 	const Int hintLeft = 684;
-	if (!LANbuttonPushed)
+	if (!LANbuttonPushed && !touch)
 		LobbyDrawWords( 12, TheGameText->fetch( s_joinLit ? "GUI:LobbyHintJoin" : "GUI:LobbyHintHost" ), UIStyle::MENU_TEXT_HINT, FALSE,
 			UIStyle::boardX( (Real)hintLeft ), UIStyle::boardY( 1002.0f ), UIStyle::MUTED );
 	(void)window;
@@ -484,8 +489,15 @@ static void drawLanPanel( GameWindow *window, WinInstanceData *instData )
 /// the players under the picked game, or the whole column while nothing is picked
 static void placeLanPlayers( Bool picked )
 {
+	// 32 over the foot's keys at 976; on a phone under the picked game's 596, 20 over the main key at 878
+	if (TouchUI_enabled())
+	{
+		s_playersTop = picked ? 606 : 180;
+		LobbyPlaceOnBoard( listboxPlayers, 1334, s_playersTop + 34, 1860, 858 );
+		return;
+	}
 	s_playersTop = picked ? 752 : 130;
-	LobbyPlaceOnBoard( listboxPlayers, 1334, s_playersTop + 34, 1860, 944 );		// 32 over the foot's keys at 976
+	LobbyPlaceOnBoard( listboxPlayers, 1334, s_playersTop + 34, 1860, 944 );
 }
 
 /* Each frame: the first game is picked while games exist and none is; the picked block follows the pick; Join
@@ -598,6 +610,9 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 	listboxGames = TheWindowManager->winGetWindowFromId( NULL, listboxGamesID );
 	staticTextGameInfo = TheWindowManager->winGetWindowFromId( NULL, staticTextGameInfoID );
 	listboxPlayers->winSetTooltipFunc(playerTooltip);
+	// the chat is prose: its lines keep the font's height, not a list's 56 dp touch rows
+	if (TouchUI_enabled() && listboxChatWindow)
+		GadgetListBoxSetMinRowHeight( listboxChatWindow, 0 );
 	initLanLook();
 
 	// Show Menu

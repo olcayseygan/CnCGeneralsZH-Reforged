@@ -133,6 +133,88 @@ def build(layout):
     return layout
 
 
+# The touch form, LanLobbyMenuTouch.wnd (the wrapper's docs/plans/ANDROID-TOUCH-MENUS.md): the master with what
+# a finger presses at 48 dp (1080 / 460.8 board units a dp), loaded in its place while the phone UI is on. The
+# title row grows to 40..152 for the name field (LanLobbyMenu.cpp draws the rule at 166 and the games' head at
+# 182 then); two games' rows of 56 dp, the chat over a 48 dp entry, the picked game to 596 with the players
+# under it to 858; the foot's keys 48 dp high, JOIN GAME the 64 by 200 dp main key at the right, 8 dp apart.
+DP = 1080.0 / 460.8
+TARGET = int(round(48 * DP))                       # 112
+PRIMARY_H, PRIMARY_W, GAP = int(round(64 * DP)), 470, 20
+T_FOOT = ROW_TOP + ROW_HEIGHT                      # 1028
+T_KEY_TOP, T_PRIMARY_TOP = T_FOOT - TARGET, T_FOOT - PRIMARY_H
+
+
+def tkey(kind, index=0):
+    if kind == "primary":
+        return (X1 - PRIMARY_W, T_PRIMARY_TOP, PRIMARY_W, PRIMARY_H)
+    if kind == "left":
+        return (X0 + index * (KEY + GAP), T_KEY_TOP, KEY, TARGET)
+    right = X1 - PRIMARY_W - GAP - index * (KEY + GAP)
+    return (right - KEY, T_KEY_TOP, KEY, TARGET)
+
+
+TOUCH_PLACE = {
+    "TextEntryPlayerName": (1358, 40, 332, TARGET), "ButtonClear": (1710, 40, 150, TARGET),
+    "ListboxGames": (X0, 244, LEFT_RIGHT - X0, 270), "StaticTextGameInfo": (RIGHT_LEFT, 180, X1 - RIGHT_LEFT, 416),
+    "ListboxPlayers": (RIGHT_LEFT, 640, X1 - RIGHT_LEFT, T_PRIMARY_TOP - GAP - 640),
+    "ListboxChatWindowLanLobby": (X0, 558, LEFT_RIGHT - X0, 218),
+    "TextEntryChat": (X0, 784, LEFT_RIGHT - X0 - SEND_W - 8, TARGET), "ButtonEmote": (LEFT_RIGHT - SEND_W, 784, SEND_W, TARGET),
+}
+TOUCH_KEYS = {"ButtonBack": ("left", 0), "ButtonDirectConnect": ("left", 1), "ButtonHost": ("beside", 0),
+              "ButtonJoin": ("primary",), MODS: ("beside", 1)}
+PRESSED = ("PUSHBUTTON", "CHECKBOX", "RADIOBUTTON", "ENTRYFIELD", "COMBOBOX")
+
+
+def touch_build(layout):
+    for name, rect in TOUCH_PLACE.items():
+        room.need(layout, name).place(*rect)
+    for name, where in TOUCH_KEYS.items():
+        room.need(layout, name).place(*tkey(*where))
+    return layout
+
+
+def touch_selfcheck(tracked):
+    """The touch master: every window of the master, what touch_build writes, at 1920x1080, nothing overlapping
+    or out of the panel, each pressed gadget 48 dp both ways, the keys on the touch foot."""
+    problems = []
+    path = os.path.join(MENUS, MENU + "Touch.wnd")
+    if not os.path.exists(path):
+        return ["%sTouch.wnd is not tracked under Data/Window/Menus" % MENU]
+    with open(path, "rb") as fp:
+        touch = fp.read().decode("latin-1")
+    layout = wndlayout.parse(touch)
+    for node in wndlayout.parse(tracked).root.walk():
+        if room.short(node) and layout.find(room.short(node)) is None:
+            problems.append("%sTouch.wnd has no %s" % (MENU, room.short(node)))
+    try:
+        if touch_build(wndlayout.parse(tracked)).text().replace("\r\n", "\n") != touch.replace("\r\n", "\n"):
+            problems.append("%sTouch.wnd is not what lanlobby_layout.py writes; run it with rebuild" % MENU)
+    except KeyError as error:
+        problems.append("%sTouch.wnd no longer builds: %s" % (MENU, error))
+    if any(tuple(node.rect[4:]) != WIDE for node in layout.root.walk()):
+        problems.append("%sTouch.wnd has windows not authored at 1920x1080" % MENU)
+    gadgets = list(visible_gadgets(layout.root))
+    for index, a in enumerate(gadgets):
+        for b in gadgets[index + 1:]:
+            if meets(a.rect, b.rect):
+                problems.append("touch: %s and %s overlap" % (room.short(a), room.short(b)))
+    left, top, width, height = FRAME
+    for node in gadgets:
+        l, t, r, b = node.rect[:4]
+        name = room.short(node) or "(unnamed)"
+        if l < left or t < top or r > left + width or b > top + height:
+            problems.append("touch: %s runs out of the panel" % name)
+        kind = node.prop("WINDOWTYPE").split("=", 1)[1].strip().rstrip(";").strip()
+        if kind in PRESSED and (r - l < TARGET or b - t < TARGET):
+            problems.append("touch: %s is %dx%d, under 48 dp" % (name, r - l, b - t))
+    for name, where in TOUCH_KEYS.items():
+        l, t, r, b = room.need(layout, name).rect[:4]
+        if (l, t, r - l, b - t) != tkey(*where):
+            problems.append("touch: %s is not on the touch foot" % name)
+    return problems
+
+
 def visible_gadgets(window, gone=False):
     gone = gone or hidden(window)
     if not gone and window.prop("WINDOWTYPE") != "WINDOWTYPE = USER;":
@@ -184,13 +266,20 @@ def selfcheck():
             problems.append("%s is not a key on the foot row" % name)
         elif (l - X0) % pitch and (X1 - r) % pitch:
             problems.append("%s is off the keys' pitch" % name)
+    problems.extend(touch_selfcheck(tracked))
     for problem in problems:
         print("  %s" % problem)
     if problems:
         print("%d problem(s)" % len(problems))
         return 1
-    print("lan lobby: %d windows checked, %d gadgets shown" % (len(LOOKUPS), len(gadgets)))
+    print("lan lobby: %d windows checked, %d gadgets shown, touch form checked" % (len(LOOKUPS), len(gadgets)))
     return 0
+
+
+def save_touch(path, outdir):
+    out = os.path.join(outdir, MENU + "Touch.wnd")
+    wndlayout.save(touch_build(wndlayout.load(path)), out)
+    return out
 
 
 def main(argv):
@@ -200,6 +289,7 @@ def main(argv):
         path = os.path.join(MENUS, MENU + ".wnd")
         wndlayout.save(build(wndlayout.load(path)), path)
         print("%s rebuilt" % path)
+        print("%s rebuilt" % save_touch(path, MENUS))
         return 0
     if len(argv) != 3:
         print(__doc__)
@@ -209,6 +299,7 @@ def main(argv):
     out = os.path.join(outdir, MENU + ".wnd")
     wndlayout.save(layout, out)
     print("%s: %d windows" % (out, sum(1 for _ in layout.root.walk())))
+    print("%s written" % save_touch(out, outdir))
     return 0
 
 

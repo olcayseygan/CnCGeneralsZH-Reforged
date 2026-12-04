@@ -62,6 +62,7 @@
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
+#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/ShellHooks.h"
@@ -537,6 +538,8 @@ void WOLLoginMenuInit( WindowLayout *layout, void *userData )
 	parentTOS =										TheWindowManager->winGetWindowFromId( NULL,  parentTOSID);
 	buttonTOSOK =									TheWindowManager->winGetWindowFromId( NULL,  buttonTOSOKID);
 	listboxTOS =									TheWindowManager->winGetWindowFromId( NULL,  listboxTOSID);
+	if (TouchUI_enabled() && listboxTOS)
+		GadgetListBoxSetMinRowHeight( listboxTOS, 0 );		// the terms are prose, not tap rows
 	comboBoxEmail =								TheWindowManager->winGetWindowFromId( NULL,  comboBoxEmailID);
 	comboBoxLoginName =						TheWindowManager->winGetWindowFromId( NULL,  comboBoxLoginNameID);
 	textEntryLoginName =					TheWindowManager->winGetWindowFromId( NULL,  textEntryLoginNameID);
@@ -923,9 +926,19 @@ static Bool s_noticeOn = FALSE;
 static UnsignedInt s_noticeSerial = 0;
 
 /// the dialog's columns at 1080 (online_layout.py LOGIN_*): the server from 368 to 928, the sign-in from 976
-/// to 1552, both from 343 (the online head draws the foot's rule at 749)
-static const Int LOGIN_LEFT = 368, LOGIN_SERVER_RIGHT = 928, LOGIN_SIGN_IN_LEFT = 976, LOGIN_RIGHT = 1552;
-static const Int LOGIN_TOP = 343;
+/// to 1552, both from 343 (the online head draws the foot's rule at 749); touch spreads them over the whole
+/// board from 130, the server from 60 to 900 and the sign-in from 940 to 1860 (online_layout.py T_LOGIN_*)
+struct LoginColumns
+{
+	Int left, serverRight, signInLeft, right, top;
+};
+static const LoginColumns DESKTOP_LOGIN = { 368, 928, 976, 1552, 343 };
+static const LoginColumns TOUCH_LOGIN = { 60, 900, 940, 1860, 130 };
+
+static const LoginColumns &loginColumns()
+{
+	return TouchUI_enabled() ? TOUCH_LOGIN : DESKTOP_LOGIN;
+}
 
 static const Color STATUS_ERROR = GameMakeColor( 255, 96, 96, 255 );
 
@@ -1007,10 +1020,11 @@ static void drawLoginPage( GameWindow *window, WinInstanceData *instData )
 	UIStyle::onlineHeader( UnicodeString::TheEmptyString );
 	if (s_loginWords[WORD_SERVER_HEAD] == NULL)
 		return;
-	const Int left = UIStyle::boardX( (Real)LOGIN_LEFT ), right = UIStyle::boardX( (Real)LOGIN_SERVER_RIGHT );
-	const Int top = UIStyle::onlineSection( s_loginWords[WORD_SERVER_HEAD], left, right, UIStyle::boardY( (Real)LOGIN_TOP ) );
-	UIStyle::onlineSection( s_loginWords[WORD_SIGN_IN_HEAD], UIStyle::boardX( (Real)LOGIN_SIGN_IN_LEFT ),
-		UIStyle::boardX( (Real)LOGIN_RIGHT ), UIStyle::boardY( (Real)LOGIN_TOP ) );
+	const LoginColumns &columns = loginColumns();
+	const Int left = UIStyle::boardX( (Real)columns.left ), right = UIStyle::boardX( (Real)columns.serverRight );
+	const Int top = UIStyle::onlineSection( s_loginWords[WORD_SERVER_HEAD], left, right, UIStyle::boardY( (Real)columns.top ) );
+	UIStyle::onlineSection( s_loginWords[WORD_SIGN_IN_HEAD], UIStyle::boardX( (Real)columns.signInLeft ),
+		UIStyle::boardX( (Real)columns.right ), UIStyle::boardY( (Real)columns.top ) );
 
 	// the server, 24, its ping light and its round trip; 29 under the head's rule (header-relative at 1080)
 	const Int nameMiddle = top + UIStyle::px( 29.0f );
@@ -1095,7 +1109,7 @@ static void onlineServerHeading( void )
 	if (heading.isEmpty())
 		heading.translate( TheGlobalData->m_onlineHost );
 	s_loginWords[WORD_SERVER]->setText( UIStyle::fitName( heading, s_loginWords[WORD_SERVER]->getFont(),
-		UIStyle::px( (Real)( LOGIN_SERVER_RIGHT - LOGIN_LEFT - 160 ) ) ) );
+		UIStyle::px( (Real)( loginColumns().serverRight - loginColumns().left - 160 ) ) ) );
 }
 
 /// the notice in the server column: its chip and its words with when it ends, as the online head has it
@@ -1122,7 +1136,7 @@ static void onlineNoticeLine( void )
 	}
 	Int chipWidth, chipHeight;
 	s_loginWords[WORD_NOTICE_CHIP]->getSize( &chipWidth, &chipHeight );
-	const Int room = UIStyle::px( (Real)( LOGIN_SERVER_RIGHT - LOGIN_LEFT - 32 ) ) - chipWidth;
+	const Int room = UIStyle::px( (Real)( loginColumns().serverRight - loginColumns().left - 32 ) ) - chipWidth;
 	s_loginWords[WORD_NOTICE]->setText( UIStyle::fitText( words, s_loginWords[WORD_NOTICE]->getFont(), room ) );
 }
 

@@ -41,6 +41,7 @@
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
+#include "GameClient/TouchBox.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/WindowLayout.h"
 #include "GameClient/Gadget.h"
@@ -389,12 +390,11 @@ void LobbyDrawWords( Int slot, const UnicodeString &text, Int px1080, Bool bold,
 }
 
 /// words cut to a width with an ellipsis (a name never shortens otherwise), at a board point
-static void drawFitted( Int slot, const UnicodeString &text, Int px1080, Bool bold, Int x, Int middle, Int widest, Color color )
+static void drawFitted( Int slot, const UnicodeString &text, GameFont *font, Int x, Int middle, Int widest, Color color )
 {
 	if (text.isEmpty())
 		return;
-	GameFont *font = UIStyle::menuFont( px1080, bold );
-	slot = ( slot % LOBBY_TEXTS + LOBBY_TEXTS ) % LOBBY_TEXTS;
+	slot =( slot % LOBBY_TEXTS + LOBBY_TEXTS ) % LOBBY_TEXTS;
 	DisplayString *s = s_lobbyText[ slot ];
 	// measuring the cut is the dear part: done again only when the words, the width or the face change
 	if (s == NULL || s->getFont() != font || s_lobbyWidest[ slot ] != widest || s_lobbySource[ slot ].compare( text ) != 0)
@@ -406,6 +406,13 @@ static void drawFitted( Int slot, const UnicodeString &text, Int px1080, Bool bo
 	Int w, h;
 	s->getSize( &w, &h );
 	s->draw( x, middle - h / 2, color, UIStyle::withAlpha( GameMakeColor( 0, 0, 0, 255 ), 160 ) );
+}
+
+static void drawFitted( Int slot, const UnicodeString &text, Int px1080, Bool bold, Int x, Int middle, Int widest, Color color )
+{
+	if (text.isEmpty())
+		return;
+	drawFitted( slot, text, UIStyle::menuFont( px1080, bold ), x, middle, widest, color );
 }
 
 void LobbyFreeText( void )
@@ -1024,6 +1031,21 @@ void LobbyPlaceOnBoard( GameWindow *window, Int left, Int top, Int right, Int bo
 
 void LobbyDrawBoxHead( const IRegion2D &box, const UnicodeString &title, const UnicodeString &question, const UnicodeString &hint )
 {
+	if (TouchUI_enabled())
+	{
+		// touch: TouchBox's shell (24 dp title in its 64 dp head, the lit rule under it, the foot rule over
+		// its 96 dp key band); the question at 16 dp after the title, cut to the box; the hint in the foot
+		DisplayString *words = lobbyWords( LOBBY_TEXT_BOX, UIStyle::capitals( title ), TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE ) );
+		TouchBox::shell( box, words, FALSE, TRUE );
+		Int w, h;
+		words->getSize( &w, &h );
+		const Int x = box.lo.x + TouchBox::pad() + w + TouchBox::dp( 16.0f );
+		drawFitted( LOBBY_TEXT_BOX + 1, question, TouchBox::body(), x, box.lo.y + TouchBox::head() / 2,
+			box.hi.x - TouchBox::pad() - x, UIStyle::INK );
+		drawFitted( LOBBY_TEXT_BOX + 2, hint, TouchBox::body(), box.lo.x + TouchBox::pad(), box.hi.y - TouchBox::foot() / 2,
+			box.hi.x - box.lo.x - 2 * TouchBox::pad(), UIStyle::MUTED );
+		return;
+	}
 	DisplayString *words = lobbyWords( LOBBY_TEXT_BOX, UIStyle::capitals( title ), UIStyle::menuFont( UIStyle::MENU_TEXT_BOX_TITLE, TRUE ) );
 	UIStyle::boxShell( box, words, FALSE );
 	Int w, h;

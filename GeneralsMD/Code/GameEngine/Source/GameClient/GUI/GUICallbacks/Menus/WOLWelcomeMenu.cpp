@@ -71,6 +71,7 @@
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 
 #include "GameNetwork/FirewallHelper.h"
@@ -513,6 +514,15 @@ static Int s_teamListSmallest = -1;				///< the smallest size the Team combo lis
 static GameFont *labelFont( void );		// the cards' faces and lengths, further down
 static Int hpx( Real at1080 );
 
+/// a mode card's status line over its foot key, at 1080: 22 over the key's top (52 high on the desktop,
+/// 112 at touch's 48 dp), 24 over the card's foot
+static const Real CARD_STATUS_RISE = 98.0f, TOUCH_CARD_STATUS_RISE = 158.0f;
+
+static Real cardStatusRise()
+{
+	return TouchUI_enabled() ? TOUCH_CARD_STATUS_RISE : CARD_STATUS_RISE;
+}
+
 static Int partySize( void )
 {
 	std::vector<OnlinePartyMember> party;
@@ -624,7 +634,7 @@ static void updateTeam( GameWindow *card )
 		card->winGetScreenPosition( &x, &y );
 		card->winGetSize( &w, &h );
 		const Int right = x + w - hpx( 24.0f ), keyWidth = hpx( 110.0f );
-		placeTeamKey( buttonLeaveParty, right - keyWidth, y + h - hpx( 98.0f ) - hpx( 14.0f ), keyWidth, hpx( 28.0f ) );
+		placeTeamKey( buttonLeaveParty, right - keyWidth, y + h - hpx( cardStatusRise() ) - hpx( 14.0f ), keyWidth, hpx( 28.0f ) );
 		buttonLeaveParty->winHide( members < 2 );
 	}
 	if (serial == s_teamSerial && queued == s_teamQueued && second == s_teamSecond && s_teamSize == s_teamShownSize)
@@ -960,7 +970,7 @@ static void drawModeCard( const HubCard &card, Int x, Int y, Int w, Int h )
 			cx += UIStyle::onlineChip( card.formWon[ i ] ? card.formWin : card.formLoss, cx, middle, card.formWon[ i ] ) + hpx( 6.0f );
 	}
 	if (card.status->getTextLength())
-		drawAt( card.status, left, y + h - hpx( 98.0f ), UIStyle::INK );
+		drawAt( card.status, left, y + h - hpx( cardStatusRise() ), UIStyle::INK );
 }
 
 /// Custom games: the two figures side by side, then the first open games (name, map, seats)
@@ -992,7 +1002,15 @@ static void drawHead( DisplayString *head, Int x, Int middle, Bool right = FALSE
 
 /** The recent matches: heads over one lit rule, five rows 54 high with a faint zebra, the result's chip,
 	* the mode, the opponent and his rating, the map, the change as the row's figure with its bar, when. */
-static void drawRecent( Int x, Int y, Int w )
+/// rows of pitch from first under a box's top that its height holds; touch only, the desktop's boxes hold all five
+static Int rowsThatFit( Int rows, Int boxHeight, Int first, Int pitch )
+{
+	if (!TouchUI_enabled())
+		return rows;
+	return min( rows, max( 0, ( boxHeight - first - hpx( 8.0f ) ) / pitch ) );
+}
+
+static void drawRecent( Int x, Int y, Int w, Int h )
 {
 	const Int left = x + hpx( 24.0f ), right = x + w - hpx( 24.0f );
 	drawBoxName( s_recentTitle, NULL, left, y );
@@ -1016,7 +1034,8 @@ static void drawRecent( Int x, Int y, Int w )
 	}
 	UIStyle::litLine( left, y + hpx( 88.0f ), right - left, 1, UIStyle::FRAME );
 	const Int pitch = hpx( 54.0f );
-	for (Int r = 0; r < s_recentRows; ++r)
+	const Int shown = rowsThatFit( s_recentRows, h, hpx( 94.0f ), pitch );
+	for (Int r = 0; r < shown; ++r)
 	{
 		DisplayString **cell = s_recent[ r ];
 		const Int top = y + hpx( 94.0f ) + r * pitch, middle = top + pitch / 2;
@@ -1035,7 +1054,7 @@ static void drawRecent( Int x, Int y, Int w )
 
 /** A new player: one line says there is no history yet, and the ladder's top five take the box under
 	* LADDER · TOP 5: place, rank portrait, name, ELO with its bar, W–L. */
-static void drawLadderTop( Int x, Int y, Int w )
+static void drawLadderTop( Int x, Int y, Int w, Int h )
 {
 	const Int left = x + hpx( 24.0f ), right = x + w - hpx( 24.0f );
 	Int titleWidth, titleHeight;
@@ -1050,7 +1069,8 @@ static void drawLadderTop( Int x, Int y, Int w )
 	drawHead( s_ladderColumn[ 3 ], right, headMiddle, TRUE );
 	const Int pitch = hpx( 52.0f );
 	const Real best = s_ladderRows > 0 ? s_ladderElo[ 0 ] : 0.0f;
-	for (Int r = 0; r < s_ladderRows; ++r)
+	const Int shown = rowsThatFit( s_ladderRows, h, top - y + hpx( 34.0f ), pitch );
+	for (Int r = 0; r < shown; ++r)
 	{
 		const Int rowTop = top + hpx( 34.0f ) + r * pitch, middle = rowTop + pitch / 2;
 		if (r % 2)
@@ -1139,9 +1159,9 @@ static void drawHubCard( GameWindow *window, WinInstanceData *instData )
 	else if (window == s_cardRecent && s_rejoinShown)
 		drawRejoin( x, y, w, h );
 	else if (window == s_cardRecent && s_ladderShown)
-		drawLadderTop( x, y, w );
+		drawLadderTop( x, y, w, h );
 	else if (window == s_cardRecent)
-		drawRecent( x, y, w );
+		drawRecent( x, y, w, h );
 	else if (window == s_cardMOTD)
 		drawServerBox( x, y, w, h );
 }
@@ -1842,6 +1862,8 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 		listboxInfo->winSetEnabledBorderColor( 0, none );
 		listboxInfo->winSetHiliteColor( 0, none );
 		listboxInfo->winSetHiliteBorderColor( 0, none );
+		if (TouchUI_enabled())
+			GadgetListBoxSetMinRowHeight( listboxInfo, 0 );		// the message of the day is prose
 	}
 	// Play vs AI and Sign out belong to the -online service
 	if (buttonPlayAI)

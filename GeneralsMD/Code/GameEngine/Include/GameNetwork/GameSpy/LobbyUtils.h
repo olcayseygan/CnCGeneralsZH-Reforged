@@ -179,7 +179,8 @@ void LobbyChatBadges( GameWindow *list );
 /// the text cache's 32 slots for a box drawn over a list screen (Host Game, Join Game, Direct Connect)
 enum { LOBBY_TEXT_BOX = 256 };
 /** A box of the message box's pattern on its screen rectangle: UIStyle::boxShell with title, the question after
-	 the title on its line, the foot rule and the hint at the foot's left.  Uses LOBBY_TEXT_BOX to + 2. */
+	 the title on its line, the foot rule and the hint at the foot's left.  Uses LOBBY_TEXT_BOX to + 2.  In touch
+	 mode TouchBox::shell's head and foot at dp sizes, the question cut to the box. */
 void LobbyDrawBoxHead( const IRegion2D &box, const UnicodeString &title, const UnicodeString &question, const UnicodeString &hint );
 /// a box's field label, 14 px bold tracked capitals, from x centred on middle (screen)
 void LobbyDrawBoxLabel( const UnicodeString &words, Int x, Int middle );

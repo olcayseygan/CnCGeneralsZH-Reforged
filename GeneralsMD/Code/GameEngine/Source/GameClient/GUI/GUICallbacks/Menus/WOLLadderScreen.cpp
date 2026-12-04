@@ -46,6 +46,7 @@
 #include "GameClient/Image.h"
 #include "GameClient/OnlineSelfLayout.h"
 #include "GameClient/TankSkin.h"
+#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
@@ -358,6 +359,18 @@ static Bool s_hasMe = FALSE;
 /// the table's box and the side column's, at 1080
 static const Real TABLE_LEFT = 60.0f, TABLE_RIGHT = 1296.0f, SIDE_LEFT = 1320.0f, SIDE_RIGHT = 1860.0f;
 static const Real BOX_TOP = 182.0f, BOX_BOTTOM = 946.0f, PLACE_BOTTOM = 516.0f, RANKS_TOP = 532.0f;
+/// touch: the foot keys stand from 916, so the ladder's boxes end at 904 and its rows are 30 high
+static const Real TOUCH_BOX_BOTTOM = 904.0f, TOUCH_ROW_HEIGHT = 30.0f;
+
+static Real ladderBoxBottom()
+{
+	return TouchUI_enabled() ? TOUCH_BOX_BOTTOM : BOX_BOTTOM;
+}
+
+static Real ladderRowHeight()
+{
+	return TouchUI_enabled() ? TOUCH_ROW_HEIGHT : ONLINE_LADDER_ROW_HEIGHT;
+}
 /// the columns at 1080 (README-online-self.md): right edges of the figures, the left of the words
 static const Real COL_RANK_RIGHT = 112.0f, COL_PLAYER = 128.0f, COL_PLAYER_END = 520.0f, COL_TIER = 540.0f,
 	COL_TIER_END = 760.0f, COL_ELO = 970.0f, COL_WINS = 1080.0f, COL_LOSSES = 1190.0f, COL_PCT = 1280.0f;
@@ -488,7 +501,7 @@ static void placeRow( Int index, Int x, Int y, Int width, Int height, const Asci
 /// and the player's row pinned under a dotted gap when the page does not hold him
 static void layoutLadderTable( OnlineLadderState state, Int offset, const std::vector<OnlineLadderRow> &rows, Bool answerHasMe )
 {
-	addBox( TABLE_LEFT, BOX_TOP, TABLE_RIGHT, BOX_BOTTOM );
+	addBox( TABLE_LEFT, BOX_TOP, TABLE_RIGHT, ladderBoxBottom() );
 	addSection( "GUI:OnlineLadderButton", TABLE_LEFT, BOX_TOP, TABLE_LEFT + 300.0f );
 	const Int shown = state == ONLINE_LADDER_READY ? min( (Int)rows.size(), (Int)LADDER_PAGE ) : 0;
 	if (shown > 0)
@@ -518,7 +531,7 @@ static void layoutLadderTable( OnlineLadderState state, Int offset, const std::v
 	for (Int i = 0; i < shown; ++i)
 		meInPage = meInPage || ( self.isNotEmpty() && rows[ i ].nick.compareNoCase( self ) == 0 );
 	const Bool pinned = shown > 0 && answerHasMe && !meInPage && s_me.rank > 0;
-	const Real rowHeight = ONLINE_LADDER_ROW_HEIGHT;
+	const Real rowHeight = ladderRowHeight();
 	Real best = 1001.0f;
 	for (Int i = 0; i < shown; ++i)
 		if (rows[ i ].hasElo)
@@ -555,7 +568,7 @@ static void layoutLadderTable( OnlineLadderState state, Int offset, const std::v
 		for (Real x = TABLE_LEFT + 28.0f; x < TABLE_RIGHT - 28.0f; x += 12.0f)
 			addPiece( PIECE_FILL, bx( x ), by( gap + ONLINE_LADDER_PINNED_GAP / 2.0f ), bp( 4.0f ), 1, UIStyle::withAlpha( UIStyle::FRAME, 200 ) );
 		const Int top = by( gap + ONLINE_LADDER_PINNED_GAP );
-		const Int height = by( gap + ONLINE_LADDER_PINNED_GAP + ONLINE_LADDER_PINNED_HEIGHT ) - top;
+		const Int height = by( gap + ONLINE_LADDER_PINNED_GAP + ( TouchUI_enabled() ? rowHeight : ONLINE_LADDER_PINNED_HEIGHT ) ) - top;
 		addRow( rowLeft, top, rowWidth, height, UIStyle::ROW_LOCAL, FALSE );
 		addLadderRow( s_me, top, height, TRUE, best );
 		placeRow( LADDER_PAGE, rowLeft, top, rowWidth, height, s_me.nick, TRUE );
@@ -649,7 +662,7 @@ static void layoutLadderSide( OnlineLadderState state )
 	}
 
 	// the ranks with their portraits and ranges, his own on the gold edge
-	addBox( SIDE_LEFT, RANKS_TOP, SIDE_RIGHT, BOX_BOTTOM );
+	addBox( SIDE_LEFT, RANKS_TOP, SIDE_RIGHT, ladderBoxBottom() );
 	addSection( "GUI:OnlineLadderTiers", SIDE_LEFT + 8.0f, RANKS_TOP, SIDE_RIGHT - 220.0f );
 	addCaps( UIStyle::capitals( TheGameText->fetch( "GUI:OnlineLadderShort" ) ), bx( right ), by( RANKS_TOP + 16.0f ), bp( 18.0f ), UIStyle::MUTED,
 		ALIGN_RIGHT );
@@ -899,6 +912,19 @@ static const Color SKIN_CARD_GROUND = GameMakeColor( 0x09, 0x0b, 0x13, 0xff );
 static const Real LIST_LEFT = 60.0f, LIST_RIGHT = 420.0f, MID_LEFT = 444.0f, MID_RIGHT = 1316.0f,
 	PLATFORM_LEFT = 1340.0f, PLATFORM_RIGHT = 1860.0f;
 static const Real CARDS_TOP = ONLINE_SKINS_CARDS_TOP, CARDS_BOTTOM = ONLINE_SKINS_CARDS_BOTTOM;
+/// touch: the cards and the list end 16 over the boxes' 904, and the look's name moves up over the 112 high key
+static const Real TOUCH_SKINS_BOTTOM = 888.0f, TOUCH_HERO_BOTTOM = 662.0f, TOUCH_NAME_TOP = 672.0f;
+static const Real HERO_BOTTOM = 774.0f, NAME_TOP = 784.0f;
+
+static Real cardsBottom()
+{
+	return TouchUI_enabled() ? TOUCH_SKINS_BOTTOM : CARDS_BOTTOM;
+}
+
+static Real unitsBottom()
+{
+	return TouchUI_enabled() ? TOUCH_SKINS_BOTTOM : ONLINE_SKINS_UNITS_BOTTOM;
+}
 
 /// a five-pointed star, its points on a circle of size across centred in the size-square box at x, y:
 /// a rare look's mark, white on the cyan edge (gold is the local player's alone)
@@ -968,7 +994,7 @@ static void unitPlace( size_t r, Real &x, Real &y, Real &width, Real &height, Re
 	const Int heads = sideHeads();
 	const Int units = max( 1, (Int)s_skinRows.size() );
 	const Real gaps = ONLINE_SKINS_UNIT_GAP * max( 0, units - max( 1, heads ) ) + ONLINE_SKINS_SIDE_GAP * max( 0, heads - 1 );
-	height = min( ONLINE_SKINS_UNIT_HEIGHT, (Real)(Int)( ( ONLINE_SKINS_UNITS_BOTTOM - ONLINE_SKINS_UNITS_TOP - gaps ) / units ) );
+	height = min( ONLINE_SKINS_UNIT_HEIGHT, (Real)(Int)( ( unitsBottom() - ONLINE_SKINS_UNITS_TOP - gaps ) / units ) );
 	Real top = ONLINE_SKINS_UNITS_TOP;
 	Int side = -1;
 	headTop = -1.0f;
@@ -1376,9 +1402,9 @@ static void layoutSkins( OnlineSkinsState state, UnsignedInt64 owned, const Asci
 	clearPieces();
 	s_hero.lo.x = s_hero.hi.x = s_hero.lo.y = s_hero.hi.y = 0;
 
-	addBox( LIST_LEFT, BOX_TOP, LIST_RIGHT, BOX_BOTTOM );
-	addBox( MID_LEFT, BOX_TOP, MID_RIGHT, BOX_BOTTOM );
-	addBox( PLATFORM_LEFT, BOX_TOP, PLATFORM_RIGHT, BOX_BOTTOM );
+	addBox( LIST_LEFT, BOX_TOP, LIST_RIGHT, ladderBoxBottom() );
+	addBox( MID_LEFT, BOX_TOP, MID_RIGHT, ladderBoxBottom() );
+	addBox( PLATFORM_LEFT, BOX_TOP, PLATFORM_RIGHT, ladderBoxBottom() );
 
 	// every look's state, every unit's count; a side's head over its first unit
 	for (size_t r = 0; r < s_skinRows.size(); ++r)
@@ -1450,7 +1476,7 @@ static void layoutSkins( OnlineSkinsState state, UnsignedInt64 owned, const Asci
 				continue;
 			}
 			Real x, y, width, height;
-			OnlineSkinsCardPlace( slot++, shown, midRight - midLeft, CARDS_BOTTOM - CARDS_TOP, x, y, width, height );
+			OnlineSkinsCardPlace( slot++, shown, midRight - midLeft, cardsBottom() - CARDS_TOP, x, y, width, height );
 			const Int left = bx( midLeft + x ), top = by( CARDS_TOP + y );
 			choice.button->winSetPosition( left, top );
 			choice.button->winSetSize( bx( midLeft + x + width ) - left, by( CARDS_TOP + y + height ) - top );
@@ -1469,8 +1495,9 @@ static void layoutSkins( OnlineSkinsState state, UnsignedInt64 owned, const Asci
 		const UnicodeString name = TheGameText->fetch( label.isEmpty() ? "GUI:OnlineSkinsDefault" : label.str() );
 		GameFont *big = UIStyle::menuFont( UIStyle::MENU_TEXT_TITLE );
 		addWords( UIStyle::fitText( name, big, bx( PLATFORM_RIGHT - 24.0f ) - bx( PLATFORM_LEFT + 24.0f ) ), big, bx( PLATFORM_LEFT + 24.0f ),
-			by( 784.0f ), focus->owned ? UIStyle::INK : UIStyle::MUTED, ALIGN_LEFT, bp( 52.0f ) );
-		s_hero = UIStyle::boardRect( (Int)PLATFORM_LEFT + 8, (Int)BOX_TOP + 8, (Int)PLATFORM_RIGHT - 8, 774 );
+			by( TouchUI_enabled() ? TOUCH_NAME_TOP : NAME_TOP ), focus->owned ? UIStyle::INK : UIStyle::MUTED, ALIGN_LEFT, bp( 52.0f ) );
+		s_hero = UIStyle::boardRect( (Int)PLATFORM_LEFT + 8, (Int)BOX_TOP + 8, (Int)PLATFORM_RIGHT - 8,
+			(Int)( TouchUI_enabled() ? TOUCH_HERO_BOTTOM : HERO_BOTTOM ) );
 		s_heroOwned = focus->owned;
 
 		if (buttonAction)

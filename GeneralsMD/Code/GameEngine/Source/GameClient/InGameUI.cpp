@@ -112,6 +112,7 @@
 #include "GameClient/SelectionXlat.h"
 #include "GameClient/Shadow.h"
 #include "GameClient/TouchControls.h"
+#include "GameClient/TouchUI.h"
 #include "GameClient/GlobalLanguage.h"
 #include "GameClient/GroupPanel.h"
 #include "GameClient/DirectStrikeHud.h"
@@ -4165,7 +4166,24 @@ void InGameUI::drawClassicMessages( void )
 	const Bool touch = TouchControls_enabled();
 	const Int x = touch ? TouchControls_messageCorner().x : hudPlay().lo.x + m_messagePosition.x;
 	Int y = touch ? TouchControls_messageCorner().y : m_messagePosition.y;
-	for( Int i = CLASSIC_MESSAGES - 1; i >= 0; i-- )
+	Int oldest = CLASSIC_MESSAGES - 1;
+	if( touch )
+	{
+		// the newest lines keep to the top; past TAKIM's reach the oldest go first
+		const Int foot = TouchControls_messageFoot();
+		Int stacked = y;
+		oldest = -1;
+		for( Int i = 0; i < CLASSIC_MESSAGES; i++ )
+		{
+			if( m_classicMessages[ i ].text == NULL )
+				continue;
+			stacked += m_classicMessages[ i ].text->getFont()->height;
+			if( stacked > foot )
+				break;
+			oldest = i;
+		}
+	}
+	for( Int i = oldest; i >= 0; i-- )
 	{
 		ClassicMessage &line = m_classicMessages[ i ];
 		if( line.text == NULL )
@@ -4187,8 +4205,10 @@ Int InGameUI::getMessageLinesBottom( void ) const
 {
 	GameFont *font = TheFontLibrary->getFont( m_messageFont,
 		TheGlobalLanguageData->adjustFontSize( m_messagePointSize ), m_messageBold );
-	const Int top = TouchControls_enabled() ? TouchControls_messageCorner().y : m_messagePosition.y;
-	return top + ( font != NULL ? CLASSIC_MESSAGES * font->height : 0 );
+	const Bool touch = TouchControls_enabled();
+	const Int top = touch ? TouchControls_messageCorner().y : m_messagePosition.y;
+	const Int bottom = top + ( font != NULL ? CLASSIC_MESSAGES * font->height : 0 );
+	return touch ? MIN( bottom, TouchControls_messageFoot() ) : bottom;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -9498,8 +9518,10 @@ void InGameUI::postDraw( void )
 				// from the tray
 				const Int cameoW = style.cameoW;
 				const Int cameoH = style.cameoH;
-				// the cells stand the tray's closing edge in from the screen's edge (drawHudTray)
-				const Int right = rects.play.hi.x - ( style.superweapon.close != NULL ? style.superweapon.openW : 0 );
+				// the cells stand the tray's closing edge in from the screen's edge (drawHudTray); under
+				// touch left of the points plate, the top right corner being the touch HUD's
+				const Int edge = TouchControls_enabled() ? MIN( rects.play.hi.x, TouchControls_topTrayRight() ) : rects.play.hi.x;
+				const Int right = edge - ( style.superweapon.close != NULL ? style.superweapon.openW : 0 );
 				const Int top = max( hudStripBottom(), TheUIRect().y ) + stripPixels( SUPERWEAPON_TRAY_DROP ) + style.superweapon.footH;
 				const Bool more = (Int)listed.size() > SUPERWEAPON_LIST_CELLS;
 				const Int cameos = more ? SUPERWEAPON_LIST_CELLS : (Int)listed.size();
@@ -15246,7 +15268,12 @@ void InGameUI::drawObserverTab( const IRegion2D &panel )
 	}
 
 	const ObsRect titles = ObsHud_tabTitles(), table = ObsHud_tabTable();
-	GameFont *nameFont = font( 16 ), *labelFont= font( OBSHUD_FLOOR ), *teamFont = font( 17 ), *sumFont = font( 15 );
+	// on a phone its words at the touch sizes, 16 dp a name or a figure and 13 dp the least; the painting is
+	// as large as the screen holds it there (Diplomacy.cpp), so the rows have the room
+	const Bool touch = TouchUI_enabled();
+	auto tabFont = [ & ]( Real em1080, Real dp ) { return touch ? TouchUI_font( dp, TRUE ) : font( em1080 ); };
+	GameFont *nameFont = tabFont( 16, TOUCH_TEXT_BODY_DP ), *labelFont = tabFont( OBSHUD_FLOOR, TOUCH_TEXT_SMALL_DP );
+	GameFont *teamFont = tabFont( 17, TOUCH_TEXT_BODY_DP ), *sumFont = tabFont( 15, TOUCH_TEXT_SMALL_DP );
 	const UnsignedInt frame = TheGameLogic->getFrame();
 	for( Int c = 0; c < columns; c++ )
 	{
@@ -15291,7 +15318,14 @@ void InGameUI::drawObserverTab( const IRegion2D &panel )
 			const GameSlot *gameSlot = TheGameInfo != NULL && slot >= 0 && slot < MAX_SLOTS ? TheGameInfo->getConstSlot( slot ) : NULL;
 			const Bool mutable_ = gameSlot != NULL && gameSlot->isHuman() && slot != TheGameInfo->getLocalSlotNum()
 				&& ( TheNetwork == NULL || TheNetwork->isPlayerConnected( slot ) );
-			const Int end = r.hi.x - S( mutable_ ? 48 : 8 );
+			// on a phone the mute key a thumb's square, as tall as the row lets it, on the row's right
+			IRegion2D key = at( ObsHud_tabMute( rowRect ) );
+			if( touch )
+			{
+				const Int side = min( TouchUI_target(), r.hi.y - r.lo.y );
+				key = ObsMap::box( r.hi.x - S( 6 ) - side, ym - side / 2, r.hi.x - S( 6 ), ym - side / 2 + side );
+			}
+			const Int end = touch && mutable_ ? key.lo.x - S( 8 ) : r.hi.x - S( mutable_ ? 48 : 8 );
 			// the name and the line under it stand round the row's middle, whatever the row's height
 			const Int nameY = ym - S( 30 ), nameH = S( 30 );
 			if( seat.out )
@@ -15303,15 +15337,16 @@ void InGameUI::drawObserverTab( const IRegion2D &panel )
 			{
 				drawObsName( seat, seat.label, nameFont, sx + S( 18 ), nameY, nameH, end - sx - S( 18 ), TEXT_WHITE );
 				const Int lineY = ym + S( 2 ), lineH = S( 26 );
-				drawText( seat.stats->unlimited ? TheGameText->fetch( "GUI:StartingMoneyUnlimited" ) : consoleMoney( seat.value[ 0 ] ), labelFont,sx, lineY, lineH, TEXT_WHITE );
-				drawText( TheGameText->fetch( "GUI:ObsConStatKills" ), labelFont,sx + S( 78 ), lineY, lineH, TEXT_GREY );
+				const Int moneyW = drawText( seat.stats->unlimited ? TheGameText->fetch( "GUI:StartingMoneyUnlimited" ) : consoleMoney( seat.value[ 0 ] ), labelFont,sx, lineY, lineH, TEXT_WHITE );
+				// the touch sizes are wider than the places at 1080: each word then starts past the last one
+				const Int killsX = touch ? sx + max( S( 78 ), moneyW + S( 12 ) ) : sx + S( 78 );
+				const Int killsW = drawText( TheGameText->fetch( "GUI:ObsConStatKills" ), labelFont,killsX, lineY, lineH, TEXT_GREY );
 				UnicodeString kills;
 				kills.format( u"%d", seat.stats->kills );
-				drawText( kills, labelFont,sx + S( 138 ), lineY, lineH, TEXT_WHITE );
+				drawText( kills, labelFont,touch ? max( sx + S( 138 ), killsX + killsW + S( 8 ) ) : sx + S( 138 ), lineY, lineH, TEXT_WHITE );
 			}
 			if( mutable_ )
 			{
-				const IRegion2D key = at( ObsHud_tabMute( rowRect ) );
 				const Bool hot = consoleHot( key );
 				const Bool held = hot && TheMouse->getMouseStatus()->leftState != MBS_Up;
 				AsciiString piece;

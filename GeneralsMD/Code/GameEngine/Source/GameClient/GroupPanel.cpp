@@ -1725,9 +1725,11 @@ void GroupPanel_draw( Int rightTop )
 	}
 
 	// a watcher, a replay, a hidden command bar (cinematics), the Classic layout and the Red Alert style
-	// sidebar get neither half; the squads' keys are the command map's and work without it
+	// sidebar get neither half; the squads' keys are the command map's and work without it. Under touch
+	// the TEAM key and the message lines stand where both halves would
 	Player *player = ThePlayerList->getLocalPlayer();
-	if( player == NULL || !player->isPlayerActive() || TheGameLogic->isInReplayGame() || TheInGameUI->isQuitMenuVisible()
+	if( TheGlobalData->m_touchControls
+			|| player == NULL || !player->isPlayerActive() || TheGameLogic->isInReplayGame() || TheInGameUI->isQuitMenuVisible()
 			|| TheGlobalData->m_hudLayout == HUD_LAYOUT_RETAIL || TheControlBar->isSidebarLayout()
 			|| controlBarTop( ControlBar::CB_PANEL_LEFT ) >= (Int)TheDisplay->getHeight() )
 	{
@@ -1826,6 +1828,8 @@ void GroupPanel_pressTrayEntry( Int index )
 //-------------------------------------------------------------------------------------------------
 void GroupPanel_squadChosen( Int squad )
 {
+	if( TheGlobalData->m_touchControls )
+		return;		// no tray under touch: the TEAM key builds for the squad
 	s_chosenSquad = isValidHotkeySquadIndex( squad ) ? squad : -1;
 	s_chosenFrame = TheGameLogic->getFrame();
 }

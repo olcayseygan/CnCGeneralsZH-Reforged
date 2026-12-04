@@ -47,6 +47,7 @@
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/LanguageFilter.h"
+#include "GameClient/TouchControls.h"
 #include "GameClient/View.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/GameLogic.h"
@@ -171,6 +172,49 @@ Bool GetInGameChatEntry( UnicodeString &typed, UnicodeString &audience, Int x, I
 		child->winSetSize( child == chatTextEntry ? width : 0, child == chatTextEntry ? height : 0 );
 	}
 	return TRUE;
+}
+
+// ------------------------------------------------------------------------------------------------
+/** Under touch, once a frame while the chat is open: its windows on `bar` (TouchControls' chat line,
+	* above the soft keyboard while that shows), the audience on the left, the clear key on the right,
+	* the field between them, all at the bar's height and in body text of CHAT_TEXT_DP. */
+// ------------------------------------------------------------------------------------------------
+void InGameChat_touchLayout( const IRegion2D &bar, Real pixelsPerDp )
+{
+	if( !IsInGameChatActive() )
+		return;
+
+	const Real CHAT_TEXT_DP = 16.0f;
+	const Real POINTS_PER_PIXEL = 0.75f;
+	const Int height = bar.height(), width = bar.width();
+	const Int gap = height / 6;
+	const Int audienceWidth = height * 3, clearWidth = height * 2;
+	chatWindow->winSetPosition( bar.lo.x, bar.lo.y );
+	chatWindow->winSetSize( width, height );
+
+	static const NameKeyType clearID = NAMEKEY( "InGameChat.wnd:ButtonClear" );
+	GameFont *font = TheWindowManager->winFindFont( AsciiString( "Arial" ),
+		REAL_TO_INT( CHAT_TEXT_DP * pixelsPerDp * POINTS_PER_PIXEL ), FALSE );
+	for( GameWindow *child = chatWindow->winGetChild(); child; child = child->winGetNext() )
+	{
+		if( child == chatTypeStaticText )
+		{
+			child->winSetPosition( 0, 0 );
+			child->winSetSize( audienceWidth, height );
+		}
+		else if( child == chatTextEntry )
+		{
+			child->winSetPosition( audienceWidth + gap, 0 );
+			child->winSetSize( width - audienceWidth - clearWidth - 2 * gap, height );
+		}
+		else if( child->winGetWindowId() == clearID )
+		{
+			child->winSetPosition( width - clearWidth, 0 );
+			child->winSetSize( clearWidth, height );
+		}
+		if( font != NULL && child->winGetFont() != font )
+			child->winSetFont( font );
+	}
 }
 
 // ------------------------------------------------------------------------------------------------

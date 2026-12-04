@@ -1,16 +1,18 @@
 /* Command & Conquer Generals Zero Hour - GPL-3.0-or-later */
 
-// TouchControls.h: the twin-thumb touch layer (docs/plans/ANDROID-UI.md in the wrapper).  A stick on
-// the left pans the camera, a crosshair in the middle of the screen is where every order lands, and
-// a thumb arc on the right selects under the crosshair and gives the orders.  Two fingers on the map
-// pan and pinch the camera.  The desktop command bar is hidden under it: a minimap with the money,
-// power and points stands top left, the selection and settings top right, and a builder's or a
-// factory's buttons in a grid down the right edge, pressed through the hidden bar's own buttons.
-// On by default on Android, -touch on any other build.  It lives in the client only and sends
-// nothing a mouse cannot: selections, MSG_DO_ATTACKMOVETO, MSG_DO_MOVETO, MSG_SET_RALLY_POINT,
-// MSG_DO_REPAIR, the stop, options and promotion keys' messages, the bar's button clicks, and a
-// click at the crosshair to put down a building being placed.  A single touch that misses every
-// control is the mouse it always was, except while a building is placed: then the map ignores it.
+// TouchControls.h: the twin-thumb touch layer (docs/plans/ANDROID-UI.md and ANDROID-SMART-COMMANDS.md
+// in the wrapper).  A stick on the left pans the camera and TAKIM over it picks hotkey squads; a
+// crosshair in the middle of the screen is where every order lands, and a thumb arc on the right
+// selects under the crosshair and gives the orders.  BAĞLAM, ÜRET, İNŞA, GÜÇLER, TOPLANMA and TAKIM
+// each open a radial under the thumb.  Two fingers on the map pan and pinch the camera.  The desktop
+// command bar and powers tray are hidden under it: a minimap with the money, power and points stands
+// top left with the chat key beside it, the selection and settings top right.  On by default on
+// Android, -touch on any other build.  It lives in the client only and sends nothing a mouse or a key
+// cannot: selections, the orders a right click gives, MSG_QUEUE_UNIT_FOR_GROUP, MSG_QUEUE_UPGRADE,
+// MSG_SELL, MSG_DO_REPAIR, MSG_ENTER, MSG_EVACUATE, the team keys' messages, the hidden tray's power
+// buttons, and a click at the crosshair to put down a building or aim a power.  A single touch that
+// misses every control is the mouse it always was, except while a building is placed: then the map
+// ignores it.
 
 #pragma once
 
@@ -44,10 +46,25 @@ ICoord2D TouchControls_crosshair( void );
 /// Where the message lines start: under the minimap's plate, clear of the camera hole
 ICoord2D TouchControls_messageCorner( void );
 
+/// The lowest pixel a message line may reach: above TAKIM and its reach
+Int TouchControls_messageFoot( void );
+
+/// The right edge, in pixels, of the superweapon timers along the top: left of the points plate
+Int TouchControls_topTrayRight( void );
+
 /// The stick's push, -1..1 on each axis (y down the screen), zero when nobody holds it
 Coord2D TouchControls_stick( void );
 
 /// Draws the controls over the interface, its windows included; recorded with the HUD overlay (W3DInGameUI)
 void TouchControls_draw( void );
+
+/// The chat line onto `bar` (pixels) at touch sizes, its text `pixelsPerDp` times 16 dp (InGameChat.cpp)
+void InGameChat_touchLayout( const IRegion2D &bar, Real pixelsPerDp );
+
+/// The science purchase screen fitted into `area` (pixels), its close key at least 48 dp (GeneralsExpPoints.cpp)
+void GeneralsExpPoints_touchLayout( const IRegion2D &area, Real pixelsPerDp );
+
+/// The Tab screen (Diplomacy.wnd) is up: the controls stand aside for it until its CLOSE (Diplomacy.cpp)
+Bool Diplomacy_isShown( void );
 
 #endif

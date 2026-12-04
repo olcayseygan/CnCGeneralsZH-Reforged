@@ -58,10 +58,19 @@
 #include "GameClient/KeyDefs.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/ControlBarSidebar.h"
+#include "GameClient/GameWindowManager.h"
+#include "GameClient/TouchControls.h"
+#include "Common/GlobalData.h"
 //-----------------------------------------------------------------------------
 // DEFINES ////////////////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
 
+/// under touch a point is bought in two taps on the same cameo, as the number keys buy in two presses:
+/// this is the cameo the first one marked, NULL for none
+static GameWindow *theArmedCameo = NULL;
+
+static const Real CLOSE_KEY_DP = 48.0f;		///< the smallest target a thumb gets
 //-------------------------------------------------------------------------------------------------
 WindowMsgHandledType GeneralsExpPointsInput( GameWindow *window, UnsignedInt msg,
 																			WindowMsgData mData1, WindowMsgData mData2 )
@@ -145,12 +154,21 @@ WindowMsgHandledType GeneralsExpPointsSystem( GameWindow *window, UnsignedInt ms
 			static NameKeyType buttonExitID = NAMEKEY( "GeneralsExpPoints.wnd:ButtonExit" );
 			if (controlID == buttonExitID)
 			{
+				theArmedCameo = NULL;
 				TheControlBar->hidePurchaseScience();
-			}
-			else if (TheControlBar->purchaseTalent( control ))
 				break;
-			else
-				TheControlBar->processContextSensitiveButtonClick( control, (GadgetGameMessage)msg );
+			}
+			if (TheGlobalData->m_touchControls && control != theArmedCameo)
+			{
+				// a finger has no hover to read a cameo by and slips more than a mouse: the first tap
+				// marks it, lit under the resting pointer, and the same cameo again buys it
+				theArmedCameo = control;
+				break;
+			}
+			theArmedCameo = NULL;
+			if (TheControlBar->purchaseTalent( control ))
+				break;
+			TheControlBar->processContextSensitiveButtonClick( control, (GadgetGameMessage)msg );
 			break;
 
 		}  // end button selected
@@ -164,6 +182,56 @@ WindowMsgHandledType GeneralsExpPointsSystem( GameWindow *window, UnsignedInt ms
 	return MSG_HANDLED;
 
 }  // end GeneralsExpPointsSystem
+
+//-----------------------------------------------------------------------------
+/** Under touch, once a frame while a match shows: the promotion screen as large as `area` lets it
+	* stand at its own shape, centred, so its cameos and talent plates grow with it, and its close key
+	* at least CLOSE_KEY_DP wide and tall from its top right corner.  Nothing while it is already there. */
+//-----------------------------------------------------------------------------
+void GeneralsExpPoints_touchLayout( const IRegion2D &area, Real pixelsPerDp )
+{
+	static const NameKeyType screenID = NAMEKEY( "GeneralsExpPoints.wnd:GenExpParent" );
+	static const NameKeyType exitID = NAMEKEY( "GeneralsExpPoints.wnd:ButtonExit" );
+	GameWindow *screen = TheWindowManager->winGetWindowFromId( NULL, screenID );
+	if (screen == NULL || TheControlBar == NULL || !TheControlBar->isPurchaseScienceVisible())
+	{
+		theArmedCameo = NULL;
+		return;
+	}
+
+	ICoord2D size;
+	screen->winGetSize( &size.x, &size.y );
+	if (size.x <= 0 || size.y <= 0)
+		return;
+	const Real scale = MIN( (Real)area.width() / size.x, (Real)area.height() / size.y );
+	const ICoord2D fitted = { REAL_TO_INT_FLOOR( size.x * scale ), REAL_TO_INT_FLOOR( size.y * scale ) };
+	IRegion2D to;
+	to.lo.x = area.lo.x + (area.width() - fitted.x) / 2;
+	to.lo.y = area.lo.y + (area.height() - fitted.y) / 2;
+	to.hi.x = to.lo.x + fitted.x;
+	to.hi.y = to.lo.y + fitted.y;
+
+	ICoord2D at;
+	screen->winGetScreenPosition( &at.x, &at.y );
+	if (at.x == to.lo.x && at.y == to.lo.y && size.x == fitted.x && size.y == fitted.y)
+		return;
+	ControlBar_fitWindowTree( TheControlBar, screen, to );
+
+	GameWindow *exit = TheWindowManager->winGetWindowFromId( screen, exitID );
+	if (exit == NULL)
+		return;
+	const Int least = REAL_TO_INT_CEIL( CLOSE_KEY_DP * pixelsPerDp );
+	IRegion2D key;
+	exit->winGetScreenPosition( &key.lo.x, &key.lo.y );
+	exit->winGetSize( &key.hi.x, &key.hi.y );
+	key.hi.x += key.lo.x;
+	key.hi.y += key.lo.y;
+	if (key.width() >= least && key.height() >= least)
+		return;
+	key.lo.x = key.hi.x - MAX( least, key.width() );
+	key.hi.y = key.lo.y + MAX( least, key.height() );
+	TheControlBar->placeWindowAt( exit, key );
+}
 
 //-----------------------------------------------------------------------------
 // PRIVATE FUNCTIONS //////////////////////////////////////////////////////////

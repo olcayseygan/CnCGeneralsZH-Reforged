@@ -160,6 +160,13 @@ Bool Sidebar_cancelCursorMode( void );
 void Sidebar_pressSell( void );
 void Sidebar_pressRepair( void );
 
+class Object;
+class ThingTemplate;
+/** The builder to place `thing` for: the bar's stand-in when it offers it, a free one first, else the
+	* first of the player's builders that does (a captured one for a structure only it offers); NULL
+	* when none can.  The Bina tab's and the touch BUILD radial's. */
+Object *Sidebar_builderFor( const ThingTemplate *thing );
+
 class GameMessage;
 /** GUICommandTranslator's first look at every message: TRUE when the mode used it (destroy it).  The
 	* left button is the mode's while it is on; the right release ends it (Sidebar_takeRightRelease). */

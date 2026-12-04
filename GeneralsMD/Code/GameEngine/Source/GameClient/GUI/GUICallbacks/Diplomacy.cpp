@@ -43,6 +43,7 @@
 #include "GameClient/ControlBarScheme.h"
 #include "GameClient/Diplomacy.h"
 #include "GameClient/DisconnectMenu.h"
+#include "GameClient/Display.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/Gadget.h"
 #include "GameClient/GadgetCheckBox.h"
@@ -57,6 +58,8 @@
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/Keyboard.h"
+#include "GameClient/TouchControls.h"
+#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameLogic/ApocalypseDirector.h"
 #include "GameLogic/GameLogic.h"
@@ -344,6 +347,35 @@ static void observerTabDraw( GameWindow *window, WinInstanceData *instData )
 	TheInGameUI->drawObserverTab(panel);
 }
 
+/// A watcher's Tab screen on a phone: the painting as large as the safe area holds it, centred, so its words
+/// take the touch sizes (drawObserverTab), and Main Menu's socket (1160,650 to 1326,699 of the 1379x714)
+/// carries a CLOSE key a thumb's size
+static void fitTabForTouch( void )
+{
+	const Int left = TouchUI_insetLeft(), top = TouchUI_insetTop();
+	const Int roomW = TheDisplay->getWidth() - TouchUI_insetRight() - left;
+	const Int roomH = TheDisplay->getHeight() - TouchUI_insetBottom() - top;
+	const Real k = min( (Real)roomW / 1379.0f, (Real)roomH / 714.0f );
+	const Int width = REAL_TO_INT_FLOOR( 1379.0f * k ), height = REAL_TO_INT_FLOOR( 714.0f * k );
+	theWindow->winSetSize(width, height);
+	theWindow->winSetPosition(left + (roomW - width) / 2, top + (roomH - height) / 2);
+
+	GameWindow *hide = TheWindowManager->winGetWindowFromId(theWindow, NAMEKEY("Diplomacy.wnd:ButtonHide"));
+	if (hide == NULL)
+		return;
+	const Int w = max( REAL_TO_INT( 166.0f * k ), TouchUI_target() ), h = max( REAL_TO_INT( 49.0f * k ), TouchUI_target() );
+	const Int x = REAL_TO_INT( 1243.0f * k ) - w / 2, y = REAL_TO_INT( 674.5f * k ) - h / 2;
+	hide->winSetSize(w, h);
+	hide->winSetPosition(max( 0, min( x, width - w ) ), max( 0, min( y, height - h ) ));
+	hide->winSetFont(TouchUI_font(TOUCH_TEXT_BODY_DP, TRUE));
+	GadgetButtonSetText(hide, TheGameText->fetch("GUI:TouchClose"));
+}
+
+Bool Diplomacy_isShown( void )
+{
+	return theWindow != NULL && !theWindow->winIsHidden();
+}
+
 static void updateFunc( WindowLayout *layout, void *param )
 {
 	if (theAnimateWindowManager && TheGlobalData->m_animateWindows)
@@ -593,6 +625,13 @@ void ShowDiplomacy( Bool immediate )
 		winBuddies = TheWindowManager->winGetWindowFromId(NULL, winBuddiesID);
 		winSolo = TheWindowManager->winGetWindowFromId(NULL, winSoloID);
 
+		// on a phone the chat and the briefing are prose: their lines keep their own height, not a tap row's
+		if (TouchUI_enabled())
+		{
+			GadgetListBoxSetMinRowHeight(TheWindowManager->winGetWindowFromId(theWindow, NAMEKEY("Diplomacy.wnd:ListboxBuddyChat")), 0);
+			GadgetListBoxSetMinRowHeight(TheWindowManager->winGetWindowFromId(theWindow, NAMEKEY("Diplomacy.wnd:ListboxSolo")), 0);
+		}
+
 		if (!TheRecorder->isMultiplayer())
 		{
 			GameWindow *listboxSolo = TheWindowManager->winGetWindowFromId(theWindow, NAMEKEY("Diplomacy.wnd:ListboxSolo"));
@@ -627,6 +666,8 @@ void ShowDiplomacy( Bool immediate )
 		GameWindow *hide = TheWindowManager->winGetWindowFromId(theWindow, NAMEKEY("Diplomacy.wnd:ButtonHide"));
 		if (hide)
 			hide->winSetPosition(width * 1160 / 1379, height * 650 / 714);
+		if (TouchUI_enabled() && watchingTab())
+			fitTabForTouch();
 	}
 
 	radioButtonInGame->winHide(TRUE);

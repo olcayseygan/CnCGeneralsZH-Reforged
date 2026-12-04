@@ -867,9 +867,8 @@ static void findBuilder( Object *obj, void *userData )
 		s->found = obj;
 }
 
-/// the builder to place `thing` for: the bar's stand-in when it offers it, free one first, else the
-/// first of the player's builders that does (a captured one for a structure only it offers)
-static Object *builderFor( const ThingTemplate *thing )
+//-------------------------------------------------------------------------------------------------
+Object *Sidebar_builderFor( const ThingTemplate *thing )
 {
 	for( Int freeOnly = 1; freeOnly >= 0; freeOnly-- )
 	{
@@ -1084,7 +1083,7 @@ static void clickCameo( GameWindow *control, const CommandButton *command, Bool 
 				s_placingBuilders.push_back( picks[ p ] );
 		if( !picks.empty() && s_placingBuilders.empty() )
 			return;
-		Object *builder = s_placingBuilders.empty() ? builderFor( thing ) : TheGameLogic->findObjectByID( s_placingBuilders[ 0 ] );
+		Object *builder = s_placingBuilders.empty() ? Sidebar_builderFor( thing ) : TheGameLogic->findObjectByID( s_placingBuilders[ 0 ] );
 		if( builder != NULL )
 			ControlBar::startStructurePlacement( command, builder );
 	}

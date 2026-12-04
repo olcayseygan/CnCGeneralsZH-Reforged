@@ -182,10 +182,13 @@ inline void build(const unsigned char *atlas, int width, int height, int pitch, 
 // ground.  The second rule is the random maps': seed 5 at 128 cells paints CliffLargeType3 over its
 // ridge and the gentler ground round it alike, so more of its cells were flat than steep and the
 // map had no rock at all, every word nought and the ridge's terraces the painting on the painting.
-// Such a low rock is the ridge's own face, so a cell painted with it keeps it as its lid too unless
+// On a generated map such a rock is a low rock, the ridge's own face, so a cell painted with it keeps
+// it as its lid too unless
 // the cell is a real shelf (corners within SHELF_SPAN); swapped for the grass round it the whole
 // ridge turned into a grassy hill.  Every cell whose rock is a low rock says so in its word, and the
-// program cuts its bands lower there.  A cell
+// program cuts its bands lower there.  Bombardment Beach paints its massif's rock over gentle ground
+// the same way, and as a low rock its grass shelves went to rock under tight bands that read as
+// wood grain; a shipped map's rock is never low.  A cell
 // takes the ground class of the nearest flat ground cell as its lid and the rock class of the nearest
 // steep rock cell as its rock, both within REACH cells (the map's commonest rock past that), but a
 // cell painted ground keeps its painting as its lid (nought in the word) and one painted rock its
@@ -272,10 +275,11 @@ inline void flood(int w, int h, const std::vector<int> &seed, int reach, std::ve
 
 // heights: width by height samples, a byte each, heightScale world units a byte, cellSize world
 // units a cell side; cellClass: the base tile's class of each sample's cell (the cell it is the low
-// corner of), -1 for none.
+// corner of), -1 for none; generated: the map is the random map generator's, the only maps whose
+// rock may be a low rock.
 inline void build(int width, int height, const unsigned char *heights, float heightScale, float cellSize,
 	const int *cellClass, const std::vector<Class> &classes, int pixelsPerCell, int atlasHeight,
-	std::vector<unsigned int> &out)
+	bool generated, std::vector<unsigned int> &out)
 {
 	out.assign((size_t)width * height * 4, 0);
 	if (width < 2 || height < 2)
@@ -349,8 +353,9 @@ inline void build(int width, int height, const unsigned char *heights, float hei
 		const float share = cells[k] > 0 ? (float)steepVotes[k] / cells[k] : 0.0f;
 		const bool enough = steepVotes[k] >= MIN_ROCK_CELLS;
 		rock[k] = enough && steepVotes[k] > flatVotes[k];
-		lowRock[k] = enough && !rock[k] && share >= ROCK_SHARE_FLOOR && share >= ROCK_SHARE_RATIO * mapShare;
-		rock[k] = rock[k] || lowRock[k];
+		const bool byShare = enough && !rock[k] && share >= ROCK_SHARE_FLOOR && share >= ROCK_SHARE_RATIO * mapShare;
+		lowRock[k] = generated && byShare;
+		rock[k] = rock[k] || byShare;
 		if (rock[k] && (commonRock < 0 || steepVotes[k] > steepVotes[commonRock]))
 			commonRock = k;
 	}

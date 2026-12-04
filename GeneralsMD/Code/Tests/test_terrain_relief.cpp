@@ -127,7 +127,7 @@ TEST(terrain_ledges_lid_rock_zone_and_top_edge)
 	classes[1].x = 300; classes[1].y = 8; classes[1].tiles = 2;	// rock
 	classes[2].x = 0; classes[2].y = 0; classes[2].tiles = 1;		// no room in the atlas
 	std::vector<unsigned int> out;
-	TerrainLedges::build(w, h, heights.data(), 1.0f, 10.0f, cls.data(), classes, 64, 1536, out);
+	TerrainLedges::build(w, h, heights.data(), 1.0f, 10.0f, cls.data(), classes, 64, 1536, false, out);
 	CHECK_EQ(out.size(), (size_t)w * h * 4);
 	const unsigned int grass = 8u | (8u << 16), rock = 300u | (8u << 16);
 	const unsigned int *far = &out[(5 * w + 0) * 4];
@@ -161,7 +161,7 @@ TEST(terrain_ledges_lid_rock_zone_and_top_edge)
 			heights[y * w + x] = (unsigned char)(x >= 10 && x <= 12 ? (x - 10) * 8 : (x > 12 ? 16 : 0));
 			cls[y * w + x] = x >= 8 && x <= 14 ? 1 : 0;
 		}
-	TerrainLedges::build(w, h, heights.data(), 1.0f, 10.0f, cls.data(), classes, 64, 1536, out);
+	TerrainLedges::build(w, h, heights.data(), 1.0f, 10.0f, cls.data(), classes, 64, 1536, true, out);
 	CHECK_EQ(out[(5 * w + 12) * 4 + 3] & 255u, 255u);
 	CHECK_EQ(out[(5 * w + 21) * 4 + 3] & 255u, 0u);
 	CHECK_EQ(out[(5 * w + 10) * 4 + 1], rock);
@@ -170,13 +170,18 @@ TEST(terrain_ledges_lid_rock_zone_and_top_edge)
 	CHECK_EQ(out[(5 * w + 10) * 4 + 2] >> 24, 1u);	// a low rock: the bands are cut lower
 	CHECK_EQ(out[(5 * w + 2) * 4 + 2] >> 24, 1u);
 	CHECK_EQ((out[(5 * w + 2) * 4 + 3] >> 8) & 255u, 128u);	// flat ground, neither
+	// the same ridge on a shipped map: still rock, but never a low rock, so its lids are the grass
+	TerrainLedges::build(w, h, heights.data(), 1.0f, 10.0f, cls.data(), classes, 64, 1536, false, out);
+	CHECK_EQ(out[(5 * w + 10) * 4 + 1], rock);
+	CHECK_EQ(out[(5 * w + 10) * 4 + 0], grass);
+	CHECK_EQ(out[(5 * w + 10) * 4 + 2] >> 24, 0u);
 	// a lone knoll on flat grass, two by two steep cells, is no cliff: no terraces round it
 	for (int y = 0; y < h; ++y)
 		for (int x = 0; x < w; ++x) {
 			heights[y * w + x] = (unsigned char)(x == 6 && y == 6 ? 16 : 0);
 			cls[y * w + x] = 0;
 		}
-	TerrainLedges::build(w, h, heights.data(), 1.0f, 10.0f, cls.data(), classes, 64, 1536, out);
+	TerrainLedges::build(w, h, heights.data(), 1.0f, 10.0f, cls.data(), classes, 64, 1536, false, out);
 	CHECK_EQ(out[(6 * w + 6) * 4 + 3] & 255u, 0u);
 	CHECK_EQ(out[(5 * w + 5) * 4 + 3] & 255u, 0u);
 }

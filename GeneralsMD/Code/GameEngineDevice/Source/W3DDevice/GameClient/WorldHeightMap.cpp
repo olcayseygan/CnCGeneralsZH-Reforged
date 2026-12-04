@@ -41,6 +41,7 @@
 #include "Common/FileSystem.h" // for LOAD_TEST_ASSETS
 #include "Common/GlobalData.h"
 #include "Common/MapReaderWriterInfo.h"
+#include "Common/RandomMapGenerator.h"
 #include "Common/TerrainTypes.h"
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
@@ -1794,7 +1795,7 @@ Bool WorldHeightMap::buildTerrainLedges(std::vector<UnsignedInt> &ledges, Int &w
 		}
 	}
 	TerrainLedges::build(m_width, m_height, m_data, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, cellClass.data(), classes,
-		TILE_PIXEL_EXTENT / 2, m_terrainTexHeight, ledges);
+		TILE_PIXEL_EXTENT / 2, m_terrainTexHeight, isGeneratedMapPath(TheGlobalData->m_mapName), ledges);
 	width = m_width;
 	height = m_height;
 	return true;

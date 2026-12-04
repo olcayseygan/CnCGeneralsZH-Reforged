@@ -724,7 +724,10 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 // map's ridge falls only a few height bytes a cell and under the ground's thresholds stayed plain.
 // Near a rock the map paints over its gentle ground as well (the ledge word's low rock bit, a random
 // map's ridge some forty units tall) a band is TERRAIN_TERRACE_HEIGHT_LOW, or the whole ridge sat in
-// one band and never stepped.
+// one band and never stepped.  Its risers start from TERRAIN_TERRACE_FROM_LOW to
+// TERRAIN_TERRACE_FULL_LOW and fade only under TERRAIN_TERRACE_RISER_LEAST_LOW of a band: a third of
+// seed 5's ridge cells span between a quarter and 0.45 of a cell side, where the rock's own
+// thresholds left no riser at all.  Only a generated map's ledges carry the bit.
 // A riser under TERRAIN_TERRACE_RISER_LEAST of a band fades out, and so does every riser where the
 // zone is under full, so a knoll in a meadow grows no lone grey islet.  The height is moved by a
 // world-space value noise up to TERRAIN_TERRACE_WANDER world units across the slope, so a shelf's
@@ -760,6 +763,9 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 // binds none and reads nought: the painting.
 #define TERRAIN_TERRACE_HEIGHT "22.0"
 #define TERRAIN_TERRACE_HEIGHT_LOW "8.0"
+#define TERRAIN_TERRACE_FROM_LOW "0.1"
+#define TERRAIN_TERRACE_FULL_LOW "0.3"
+#define TERRAIN_TERRACE_RISER_LEAST_LOW "0.05"
 #define TERRAIN_TERRACE_RISER_DARK "0.5"
 #define TERRAIN_TERRACE_RISER_SLOPE "2.0"
 #define TERRAIN_TERRACE_RISER_MOST "0.85"
@@ -836,18 +842,19 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"    uint4 w = uint4(c00.w, c10.w, c01.w, c11.w);\n" \
 	"    ledge_zone = dot(float4(w & 255u) / 255.0, ledge_weight);\n" \
 	"    if (ledge_zone <= 0.0) return 0.0;\n" \
-	"    float step_height = lerp(" TERRAIN_TERRACE_HEIGHT ", " TERRAIN_TERRACE_HEIGHT_LOW ",\n" \
-	"                             dot(float4((ledge_tiles >> 24) & 1u), ledge_weight));\n" \
+	"    float low = dot(float4((ledge_tiles >> 24) & 1u), ledge_weight);\n" \
+	"    float step_height = lerp(" TERRAIN_TERRACE_HEIGHT ", " TERRAIN_TERRACE_HEIGHT_LOW ", low);\n" \
 	"    float band = (world.z + 2.0 * " TERRAIN_TERRACE_WANDER " * slope * wander) / step_height;\n" \
 	"    float across = run / step_height;\n" \
 	"    float soft = clamp(across, 0.02, 0.3);\n" \
 	"    float groundless = dot(float4(ledge_lids != 0u), ledge_weight);\n" \
 	"    ledge_lid_rock = groundless * smoothstep(" TERRAIN_TERRACE_ROCK_LID_FROM ", " TERRAIN_TERRACE_ROCK_LID_FULL ", slope);\n" \
-	"    float from = lerp(" TERRAIN_TERRACE_FROM ", " TERRAIN_TERRACE_FROM_ROCK ", groundless);\n" \
-	"    float full = lerp(" TERRAIN_TERRACE_FULL ", " TERRAIN_TERRACE_FULL_ROCK ", groundless);\n" \
+	"    float from = lerp(lerp(" TERRAIN_TERRACE_FROM ", " TERRAIN_TERRACE_FROM_ROCK ", groundless), " TERRAIN_TERRACE_FROM_LOW ", low);\n" \
+	"    float full = lerp(lerp(" TERRAIN_TERRACE_FULL ", " TERRAIN_TERRACE_FULL_ROCK ", groundless), " TERRAIN_TERRACE_FULL_LOW ", low);\n" \
+	"    float least = lerp(" TERRAIN_TERRACE_RISER_LEAST ", " TERRAIN_TERRACE_RISER_LEAST_LOW ", low);\n" \
 	"    float riser = min(slope / " TERRAIN_TERRACE_RISER_SLOPE ", " TERRAIN_TERRACE_RISER_MOST ")\n" \
 	"                * smoothstep(from, full, slope) * smoothstep(0.4, 1.0, ledge_zone);\n" \
-	"    float cut = smoothstep(" TERRAIN_TERRACE_RISER_LEAST ", 2.0 * " TERRAIN_TERRACE_RISER_LEAST ", riser);\n" \
+	"    float cut = smoothstep(least, 2.0 * least, riser);\n" \
 	"    riser *= cut;\n" \
 	"    float sharp = 1.0 - smoothstep(0.2, 0.45, across);\n" \
 	"    float f = frac(band);\n" \

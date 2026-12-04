@@ -3,10 +3,13 @@
 // TouchControls.h: the twin-thumb touch layer (docs/plans/ANDROID-UI.md in the wrapper).  A stick on
 // the left pans the camera, a crosshair in the middle of the screen is where every order lands, and
 // a thumb arc on the right selects under the crosshair and gives the orders.  Two fingers on the map
-// pan and pinch the camera.  On by default on Android, -touch on any other build.  It lives in the
-// client only and sends nothing a mouse cannot: selections, MSG_DO_ATTACKMOVETO, MSG_DO_MOVETO,
-// MSG_SET_RALLY_POINT and the stop key's MSG_META_STOP.  A single touch that misses every control is
-// the mouse it always was.
+// pan and pinch the camera.  The desktop command bar is hidden under it: a minimap with the money,
+// power and points stands top left, the selection and settings top right, and a builder's or a
+// factory's buttons in a grid down the right edge, pressed through the hidden bar's own buttons.
+// On by default on Android, -touch on any other build.  It lives in the client only and sends
+// nothing a mouse cannot: selections, MSG_DO_ATTACKMOVETO, MSG_DO_MOVETO, MSG_SET_RALLY_POINT, the
+// stop, options and promotion keys' messages and the bar's button clicks.  A single touch that
+// misses every control is the mouse it always was.
 
 #pragma once
 

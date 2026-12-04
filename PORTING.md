@@ -143,9 +143,12 @@ it). Android differs from Linux in three places: fonts are Roboto from `/system/
 metric-compatible families, so text may sit differently), the Bink API has no decoder (`Bink/none`, so no
 movies yet), and SDL keeps its default subsystems, which its Java side expects. Mouse and keyboard work
 through SDL (Bluetooth, USB, DeX); the first finger is SDL's touch-as-mouse, and in a match `GameClient/TouchControls.cpp` draws a stick, a
-crosshair and a thumb arc that take the fingers landing on them (every other finger comes to it straight from
-`SdlInput.cpp`, and two on the map pan and pinch the camera). They send only the messages a mouse sends, and
-`-touch` puts them on any other build.
+crosshair, a thumb arc, a money and minimap plate, a big map and a build grid that take the fingers landing on
+them (every other finger comes to it straight from `SdlInput.cpp`, and two on the map pan and pinch the camera).
+The desktop control bar stays alive but hidden; the grid reads its command windows and presses them through
+`ControlBar::processContextSensitiveButtonClick`, so they send only the messages a mouse sends. The art is the
+`ReforgedHudTouchPlates` and `ReforgedHudTouchKeys` sheets, each piece drawn with a primitive fallback. `-touch`
+puts them on any other build.
 
 Two things only a phone showed. The logs go to `Logs/` in the user data folder, as in a Linux package: the
 executable an APK runs under is the zygote's `/system/bin/app_process64`, so the folder beside it takes no

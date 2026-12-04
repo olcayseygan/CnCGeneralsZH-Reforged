@@ -18,8 +18,8 @@
 #
 # The result is <build>/ZeroHourReforged.apk, and <build>/overlay is the fork's data, which goes on the
 # phone beside the game's own files (GeneralsMD/Android/app/src/main/java/.../ZeroHourActivity.java has
-# the folders). No game data is in the APK. Touch controls do not exist yet: play with a mouse and keyboard
-# (Bluetooth, USB or DeX), or SDL's touch-as-mouse.
+# the folders). No game data is in the APK. A match plays with the twin-thumb touch controls
+# (GameClient/TouchControls.cpp), or a mouse and keyboard (Bluetooth, USB or DeX).
 
 set -euo pipefail
 

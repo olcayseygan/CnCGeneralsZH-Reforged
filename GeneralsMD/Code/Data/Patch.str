@@ -10863,6 +10863,10 @@ GUI:MatchAlreadyPaused
 "The game is already paused."
 END
 
+GUI:MatchResume
+"Resume"
+END
+
 GUI:MatchPauseNoRemaining
 "You have used all %d pauses for this match."
 END
@@ -10891,6 +10895,58 @@ GUI:TouchSelectArmy
 "SELECT ARMY"
 END
 
-GUI:MatchResume
-"Resume"
+GUI:TouchPowers
+"POWERS"
+END
+
+GUI:TouchSell
+"SELL"
+END
+
+GUI:TouchCamera
+"CAMERA"
+END
+
+GUI:TouchClose
+"CLOSE"
+END
+
+GUI:TouchPower
+"POWER"
+END
+
+GUI:TouchPoints
+"%d POINTS"
+END
+
+GUI:TouchNoneSelected
+"None selected"
+END
+
+GUI:TouchSelected
+"%d selected"
+END
+
+GUI:TouchLegendCamera
+"Camera"
+END
+
+GUI:TouchLegendYou
+"You"
+END
+
+GUI:TouchLegendAlly
+"Ally"
+END
+
+GUI:TouchLegendEnemy
+"Enemy"
+END
+
+GUI:TouchThousands
+","
+END
+
+GUI:TouchUnits
+"%d units"
 END

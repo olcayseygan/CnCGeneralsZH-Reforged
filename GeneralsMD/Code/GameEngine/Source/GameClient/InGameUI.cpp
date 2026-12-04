@@ -111,6 +111,7 @@
 #include "GameClient/ReachOverlay.h"
 #include "GameClient/SelectionXlat.h"
 #include "GameClient/Shadow.h"
+#include "GameClient/TouchControls.h"
 #include "GameClient/GlobalLanguage.h"
 #include "GameClient/GroupPanel.h"
 #include "GameClient/DirectStrikeHud.h"
@@ -13856,6 +13857,10 @@ void InGameUI::drawProductionList( void )
 
 	// the Classic layout (HUD_LAYOUT_RETAIL) has neither the list nor the hero's cell over it
 	if( TheGlobalData->m_hudLayout == HUD_LAYOUT_RETAIL )
+		return;
+
+	// the touch HUD's grid wears the queue on its own keys, and the strip would sit over the stick
+	if( TouchControls_enabled() )
 		return;
 
 	// a watcher has no queue of his own

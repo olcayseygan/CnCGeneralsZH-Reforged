@@ -25037,6 +25037,10 @@ GUI:MatchAlreadyPaused
 "Oyun zaten duraklatılmış."
 END
 
+GUI:MatchResume
+"Devam Et"
+END
+
 GUI:MatchPauseNoRemaining
 "Bu maçtaki %d duraklatma hakkını kullandın."
 END
@@ -25065,6 +25069,58 @@ GUI:TouchSelectArmy
 "ORDUYU SEÇ"
 END
 
-GUI:MatchResume
-"Devam Et"
+GUI:TouchPowers
+"GÜÇLER"
+END
+
+GUI:TouchSell
+"SAT"
+END
+
+GUI:TouchCamera
+"KAMERA"
+END
+
+GUI:TouchClose
+"KAPAT"
+END
+
+GUI:TouchPower
+"ENERJİ"
+END
+
+GUI:TouchPoints
+"%d PUAN"
+END
+
+GUI:TouchNoneSelected
+"Seçim yok"
+END
+
+GUI:TouchSelected
+"%d seçili"
+END
+
+GUI:TouchLegendCamera
+"Kamera"
+END
+
+GUI:TouchLegendYou
+"Sen"
+END
+
+GUI:TouchLegendAlly
+"Müttefik"
+END
+
+GUI:TouchLegendEnemy
+"Düşman"
+END
+
+GUI:TouchThousands
+"."
+END
+
+GUI:TouchUnits
+"%d birim"
 END

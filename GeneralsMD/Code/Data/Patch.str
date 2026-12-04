@@ -10899,6 +10899,10 @@ GUI:TouchPowers
 "POWERS"
 END
 
+GUI:TouchRepair
+"REPAIR"
+END
+
 GUI:TouchSell
 "SELL"
 END

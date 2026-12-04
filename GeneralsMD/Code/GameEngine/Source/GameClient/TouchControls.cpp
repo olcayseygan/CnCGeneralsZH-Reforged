@@ -115,11 +115,11 @@ const Real SELECT_START_ART_DP = 59.5f;	///< and TouchSelectStart
 	 and drawn at their size in this screen's dp.  A name with no image draws the primitive. */
 const Real ART_PIXELS_PER_DP = 3.125f;
 
-enum Glyph { GLYPH_ATTACK, GLYPH_ARMY, GLYPH_RALLY, GLYPH_SELECT, GLYPH_MOVE, GLYPH_STOP, GLYPH_SELL, GLYPH_POWERS, GLYPH_OPTIONS, GLYPH_CLOSE, GLYPH_COUNT };
+enum Glyph { GLYPH_ATTACK, GLYPH_ARMY, GLYPH_RALLY, GLYPH_SELECT, GLYPH_MOVE, GLYPH_STOP, GLYPH_SELL, GLYPH_POWERS, GLYPH_OPTIONS, GLYPH_CLOSE, GLYPH_REPAIR, GLYPH_COUNT };
 const char *const theIcons[ GLYPH_COUNT ] =
 {
 	"TouchIconAttack", "TouchIconSelectArmy", "TouchIconRally", "TouchIconSelect", "TouchIconMove", "TouchIconStop",
-	"TouchIconSell", "TouchIconPowers", "TouchIconOptions", "TouchIconClose",
+	"TouchIconSell", "TouchIconPowers", "TouchIconOptions", "TouchIconClose", "TouchIconRepair",
 };
 
 const Image *imageNamed( const AsciiString &name )
@@ -476,12 +476,36 @@ Bool buildingSelected( void )
 	return obj != NULL && obj->isKindOf( KINDOF_STRUCTURE );
 }
 
+/* Dozers and workers only: the main key repairs. A selection mixing them with an army keeps
+	 ATTACK, the army's key, and the dozers ride along on the attack move. */
+Bool mainIsRepair( void )
+{
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	if (selected == NULL || selected->empty())
+		return FALSE;
+	for (DrawableList::const_iterator it = selected->begin(); it != selected->end(); ++it)
+		if ((*it)->getObject() == NULL || !(*it)->getObject()->isKindOf( KINDOF_DOZER ))
+			return FALSE;
+	return TRUE;
+}
+
+/// the structure under the crosshair the selection can repair (own or allied, damaged), or none
+Object *repairTarget( void )
+{
+	const ICoord2D centre = crosshair();
+	Drawable *underCrosshair = TheTacticalView->pickDrawable( &centre, FALSE, PICK_TYPE_SELECTABLE );
+	Object *obj = underCrosshair != NULL ? underCrosshair->getObject() : NULL;
+	if (obj == NULL || !TheInGameUI->canSelectedObjectsDoAction( InGameUI::ACTIONTYPE_REPAIR_OBJECT, obj, InGameUI::SELECTION_ANY ))
+		return NULL;
+	return obj;
+}
+
 Bool keyUsable( Control control )
 {
 	const Bool any = TheInGameUI->getSelectCount() > 0;
 	switch (control)
 	{
-		case CONTROL_MAIN:		return !buildingSelected() || mainIsRally();
+		case CONTROL_MAIN:		return mainIsRepair() ? repairTarget() != NULL : !buildingSelected() || mainIsRally();
 		case CONTROL_MOVE:		return any && !buildingSelected();
 		case CONTROL_STOP:		return buildingSelected() ? theSellSlot >= 0 : any;
 		case CONTROL_POWERS:	return ThePlayerList->getLocalPlayer()->hasAnyShortcutSpecialPower();
@@ -892,6 +916,17 @@ void giveOrder( const Order &order )
 			selectArmyOnScreen();
 		return;
 	}
+	if (order.control == CONTROL_MAIN && mainIsRepair())
+	{
+		// the order a right click on the damaged building gives (CommandTranslator::evaluateContextCommand)
+		Object *target = repairTarget();
+		if (target == NULL)
+			return;
+		GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_DO_REPAIR );
+		msg->appendObjectIDArgument( target->getID() );
+		pickAndPlayUnitVoiceResponse( selected, GameMessage::MSG_DO_REPAIR );
+		return;
+	}
 	const ICoord2D centre = crosshair();
 	Coord3D world;
 	if (!TheTacticalView->screenToTerrain( &centre, &world ))
@@ -1199,6 +1234,10 @@ void drawGlyph( Glyph art, Int cx, Int cy, Int size, Bool dim )
 		case GLYPH_CLOSE:
 			TheDisplay->drawLine( cx - h, cy - h, cx + h, cy + h, width * 1.4f, color );
 			TheDisplay->drawLine( cx - h, cy + h, cx + h, cy - h, width * 1.4f, color );
+			break;
+		case GLYPH_REPAIR:
+			TheDisplay->drawLine( cx - h, cy + h, cx + h / 3, cy - h / 3, width * 1.4f, color );
+			drawRing( cx + h / 2, cy - h / 2, h / 2, width, color );
 			break;
 		default:
 			break;
@@ -1714,6 +1753,7 @@ void drawArc( void )
 	const Bool building = buildingSelected();
 	const Bool rally = mainIsRally();
 	const Bool army = TheInGameUI->getSelectCount() == 0;
+	const Bool repair = mainIsRepair();
 	for (Int i = 0; i < ARC_KEYS; ++i)
 	{
 		const Control control = (Control)i;
@@ -1727,8 +1767,8 @@ void drawArc( void )
 		if (control == CONTROL_MAIN)
 		{
 			// the icon over the middle, the word under it, two lines for ORDUYU SEÇ and never smaller
-			const Glyph glyph = army ? GLYPH_ARMY : (building || rally) ? GLYPH_RALLY : GLYPH_ATTACK;
-			const char *key = army ? "GUI:TouchSelectArmy" : (building || rally) ? "GUI:TouchRally" : "GUI:TouchAttack";
+			const Glyph glyph = army ? GLYPH_ARMY : repair ? GLYPH_REPAIR : (building || rally) ? GLYPH_RALLY : GLYPH_ATTACK;
+			const char *key = army ? "GUI:TouchSelectArmy" : repair ? "GUI:TouchRepair" : (building || rally) ? "GUI:TouchRally" : "GUI:TouchAttack";
 			drawGlyph( glyph, at.x, at.y - px( army ? 22.0f : 18.0f ), px( 30.0f ), !usable );
 			DisplayString *text = textOf( TEXT_MAIN, word( key ), MAIN_LABEL_DP );
 			text->setWordWrapCentered( TRUE );

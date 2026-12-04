@@ -25073,6 +25073,10 @@ GUI:TouchPowers
 "GÜÇLER"
 END
 
+GUI:TouchRepair
+"ONAR"
+END
+
 GUI:TouchSell
 "SAT"
 END

@@ -185,14 +185,45 @@ SdlGpuFrame::SdlGpuFrame() :
 	TargetSet = false;
 }
 
+static bool s_anisotropySupported = true;
+
+bool SdlGpuFrame::Anisotropy_Supported()
+{
+	return s_anisotropySupported;
+}
+
+// SDL's Vulkan backend wants four optional features by default and passes over a GPU missing any of
+// them.  The game uses none but anisotropy (no clip distances, depth clip always on, no indirect
+// draws), so those three are never asked for, and anisotropy is dropped on a second try.
+static SDL_GPUDevice * Create_Gpu_Device(bool debug, bool anisotropy)
+{
+	const SDL_PropertiesID properties = SDL_CreateProperties();
+	SDL_SetBooleanProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
+	SDL_SetBooleanProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_MSL_BOOLEAN, true);
+	SDL_SetBooleanProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, debug);
+	SDL_SetBooleanProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_CLIP_DISTANCE_BOOLEAN, false);
+	SDL_SetBooleanProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_DEPTH_CLAMPING_BOOLEAN, false);
+	SDL_SetBooleanProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_INDIRECT_DRAW_FIRST_INSTANCE_BOOLEAN, false);
+	SDL_SetBooleanProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_ANISOTROPY_BOOLEAN, anisotropy);
+	SDL_GPUDevice * device = SDL_CreateGPUDeviceWithProperties(properties);
+	SDL_DestroyProperties(properties);
+	return device;
+}
+
 SdlGpuFrame * SdlGpuFrame::Create(RenderWindow window, unsigned int width, unsigned int height, std::string & error)
 {
 	SdlGpuFrame * frame = new SdlGpuFrame();
 	// Debug validation only when asked: it is slow, and the game runs without it.
 	const bool debug = getenv("ZH_GPU_DEBUG") != NULL;
-	frame->GpuDevice = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_MSL, debug, NULL);
+	frame->GpuDevice = Create_Gpu_Device(debug, true);
+	s_anisotropySupported = frame->GpuDevice != NULL;
+	if (frame->GpuDevice == NULL) {
+		SDL_Log("SdlGpuFrame: no GPU device with anisotropy (%s), trying without", SDL_GetError());
+		frame->GpuDevice = Create_Gpu_Device(debug, false);
+	}
 	if (frame->GpuDevice == NULL) {
 		error = std::string("SDL_CreateGPUDevice: ") + SDL_GetError();
+		SDL_Log("SdlGpuFrame: %s", error.c_str());
 		delete frame;
 		return NULL;
 	}

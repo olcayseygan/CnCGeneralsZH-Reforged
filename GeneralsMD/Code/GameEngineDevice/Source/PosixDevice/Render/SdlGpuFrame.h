@@ -147,6 +147,11 @@ public:
 	static SdlGpuFrame * Create(RenderWindow window, unsigned int width, unsigned int height, std::string & error);
 	~SdlGpuFrame();
 
+	/// Whether the last device made has Vulkan's samplerAnisotropy.  Some Mali drivers lack it, and SDL
+	/// refuses such a GPU outright unless the device is asked for without it; the samplers then filter
+	/// linearly where the game asked for anisotropy.
+	static bool Anisotropy_Supported();
+
 	/// A failed flush or allocation retains the old attachments and dimensions.
 	/// Recording/submission failures still have Flush's batch-consumption semantics.
 	enum ResizeFailure { RESIZE_NONE, RESIZE_INVALID_SIZE, RESIZE_FLUSH_FAILED, RESIZE_ALLOCATION_FAILED };

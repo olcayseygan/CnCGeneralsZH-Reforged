@@ -19,6 +19,7 @@
 // Pipelines and samplers on SDL3 GPU (decision 7, phase A3c).  See SdlPipelineCache.h.
 
 #include "SdlPipelineCache.h"
+#include "SdlGpuFrame.h"
 #include "SdlSunShadowDebug.h"
 #include "SdlCreationLog.h"
 
@@ -462,7 +463,8 @@ bool Sdl_Sampler_Description(const RenderUInt32 ss[14], void *create_info, std::
 		refusal = "a pyramidal or gaussian filter";
 		return false;
 	}
-	const bool anisotropic = minification == D3DTEXF_ANISOTROPIC || magnification == D3DTEXF_ANISOTROPIC;
+	const bool anisotropic = (minification == D3DTEXF_ANISOTROPIC || magnification == D3DTEXF_ANISOTROPIC)
+		&& SdlGpuFrame::Anisotropy_Supported();
 	info.min_filter = (minification == D3DTEXF_LINEAR || anisotropic) ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
 	info.mag_filter = (magnification == D3DTEXF_LINEAR || anisotropic) ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
 	info.mipmap_mode = (mip == D3DTEXF_LINEAR || mip == D3DTEXF_ANISOTROPIC)

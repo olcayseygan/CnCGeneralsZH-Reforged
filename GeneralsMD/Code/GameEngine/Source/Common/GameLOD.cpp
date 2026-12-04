@@ -391,6 +391,10 @@ void GameLODManager::init(void)
 	// this function runs after it, and anything it wrote would overrule the command line.
 
 	setStaticLODLevel(userSetDetail);
+
+	// The phone's ceilings, after Options.ini, the preset and the command line (OptionsCatalog.h).  A
+	// first run applies no preset here, so applyStaticLODLevel's own call is not enough.
+	forcePhoneOptions();
 }
 
 /** The detail preset whose step on the quality slider is this one or the nearest one below it. */
@@ -635,6 +639,9 @@ void GameLODManager::applyStaticLODLevel(StaticGameLODLevel level)
 	if (!m_memPassed || isReallyLowMHz()) {
 		TheWritableGlobalData->m_shellMapOn = false;
 	}
+	// a preset's particle cap and GPU ring held to the phone's (OptionsCatalog.h); trees, shadow volumes
+	// and the level itself stay the preset's, since a campaign map's props depend on them
+	forcePhoneOptions();
 	if (TheTerrainVisual)
 		TheTerrainVisual->setTerrainTracksDetail();
 

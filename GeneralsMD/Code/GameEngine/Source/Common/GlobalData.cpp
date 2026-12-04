@@ -1825,6 +1825,10 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 		TheWritableGlobalData->m_direct3D11PostChain = "off";
 	}
 
+	// a phone holds the heavy looks off whatever Options.ini says (OptionsCatalog.h); -touch is not read
+	// yet, so a desktop preview gets this from GameLODManager::init, after the command line
+	forcePhoneOptions();
+
 	applyWindowMode();
 }
 

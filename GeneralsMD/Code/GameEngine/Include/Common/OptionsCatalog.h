@@ -245,7 +245,9 @@ inline Int hotkeySchemeFor( Int layout, Bool gridKeys )
 
 // The picture cap: off, 240, 180, 165, 144, 120 or 60 pictures a second, in that order in the combo
 // box.  Options.ini stores the level, and a level never moves: 180 and 165 came later as levels 5 and 6.
-enum { FRAME_RATE_LIMIT_COUNT = 7 };
+// 30 is level 7, the phone's alone (docs/plans/ANDROID-TOUCH-MENUS.md): the desktop box lists the first
+// seven levels and the phone's box 60 and 30 only.
+enum { FRAME_RATE_LIMIT_60 = 4, FRAME_RATE_LIMIT_30 = 7, FRAME_RATE_LIMIT_COUNT = 8 };
 
 /** Pictures a second for a stored FrameRateLimit level.  0 is no cap. */
 extern Int frameRateLimitForLevel( Int level );
@@ -344,5 +346,31 @@ extern void logOptionCatalog( void );
 	* player changed instead, so a value the command line or ClassicGraphics put in GlobalData for one
 	* run does not end up on disk. */
 extern void saveOptionsToPreferences( UserPreferences& pref );
+
+//-----------------------------------------------------------------------------
+// The phone (TheGlobalData->m_touchControls, docs/plans/ANDROID-TOUCH-MENUS.md, "Phone options").  A
+// phone never draws the heavy looks and has no use for the desktop's screen, mouse and HUD rows: the
+// options screen hides them, Accept leaves their lines in Options.ini alone, and forcePhoneOptions holds
+// them off in memory after Options.ini, after every detail preset and after the command line, so a
+// copied Options.ini or a switch cannot turn one on.  Nothing here reaches GameLogic: trees, the static
+// detail level and the shadow volumes, which decide a campaign map's props, are left as they are.
+enum
+{
+	PHONE_MAX_SHADOW_QUALITY = 1,						///< Medium, the 2048 map; High and Ray Traced are a desktop's
+	PHONE_MAX_ANISOTROPY = 4,								///< anisotropic filtering at 4x at most
+	PHONE_TEXTURE_FILTERING_ENTRY_COUNT = 3,	///< the filtering list stops at Anisotropic 4x
+	PHONE_MAX_PARTICLE_COUNT = 1500,				///< the particle slider's ceiling, the High column's middle
+	PHONE_GPU_PARTICLE_CAPACITY = 131072,		///< the GPU particle ring at the Low preset's size
+};
+
+/** A row the phone does not show and Accept does not write. */
+extern Bool optionHiddenOnPhone( const OptionDef& def );
+
+/** The phone's ceilings over TheWritableGlobalData; nothing unless TheGlobalData->m_touchControls. */
+extern void forcePhoneOptions( void );
+
+/** A quality slider column's value held to the phone's ceiling (particle cap, shadow quality,
+	* anisotropy); every other row's value as it is. */
+extern Int phoneGraphicsQualityValue( const GraphicsQualityRow &row, Int value );
 
 #endif // __OPTIONSCATALOG_H_

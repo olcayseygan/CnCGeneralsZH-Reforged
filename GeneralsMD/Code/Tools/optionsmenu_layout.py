@@ -21,8 +21,10 @@ window owning edge scrolling) or the page scrolls under the wheel, taking the ro
 their top edges here.
 
     python optionsmenu_layout.py <OptionsMenuClassic.wnd in> <out>
+    python optionsmenu_layout.py touch <OptionsMenuClassic.wnd in> <OptionsMenuClassicTouch.wnd out>
 
-The input is the tracked master (Shell.cpp opens OptionsMenuClassic.wnd), at 800x600 before package
+The second is the phone's screen (TOUCH below), made from the desktop's master; the window manager
+opens it in its place while TheGlobalData->m_touchControls is on.  The input is the tracked master (Shell.cpp opens OptionsMenuClassic.wnd), at 800x600 before package
 8 and at 1920x1080 since; a layout still at 800x600 is first scaled to the 1920x1080 grid.  Running
 it on its own output changes nothing.  The retail OptionsMenu.wnd in WindowZH.big was the input of
 the tabbed layout before this one (git history of this file).
@@ -71,6 +73,59 @@ KEYS_TOP, KEYS_BOTTOM = 980, 1032
 DEFAULTS_KEY = (60, 340)
 BACK_KEY = (1296, 1536)
 ACCEPT_KEY = (1560, 1860)
+
+
+class Geometry(object):
+    """Where the windows stand on the 1920x1080 board: the desktop's, or the phone's."""
+
+    def __init__(self, **values):
+        self.__dict__.update(values)
+
+
+DESKTOP = Geometry(
+    PANEL=PANEL, TITLE=TITLE, VERSION=VERSION, RULE=RULE, BODY_TOP=BODY_TOP, BODY_BOTTOM=BODY_BOTTOM,
+    RAIL_LEFT=RAIL_LEFT, RAIL_RIGHT=RAIL_RIGHT, TAB_HEIGHT=TAB_HEIGHT, TAB_PITCH=TAB_PITCH,
+    LOOK_TOP=LOOK_TOP, LOOK_BOTTOM=LOOK_BOTTOM, LOOK_BOXES=LOOK_BOXES, QUALITY_SLIDER=QUALITY_SLIDER,
+    ROWS_LEFT=ROWS_LEFT, ROWS_RIGHT=ROWS_RIGHT, LABEL_LEFT=LABEL_LEFT, LABEL_RIGHT=LABEL_RIGHT,
+    CONTROL_LEFT=CONTROL_LEFT, CONTROL_RIGHT=CONTROL_RIGHT, SLIDER_LEFT=SLIDER_LEFT, SLIDER_RIGHT=SLIDER_RIGHT,
+    READOUT_LEFT=READOUT_LEFT, ROW_HEIGHT=ROW_HEIGHT, HEAD_HEIGHT=HEAD_HEIGHT, GROUP_GAP=GROUP_GAP,
+    BUTTON_ROW_HEIGHT=BUTTON_ROW_HEIGHT, FADER_MIN=FADER_MIN, PANE=PANE,
+    # a combo or an entry, a slider and the test's key inside their row; the test key's width
+    CONTROL_INSET=2, SLIDER_INSET=5, BUTTON_INSET=4, BUTTON_WIDTH=160,
+    DEFAULTS=(DEFAULTS_KEY[0], KEYS_TOP, DEFAULTS_KEY[1], KEYS_BOTTOM),
+    BACK=(BACK_KEY[0], KEYS_TOP, BACK_KEY[1], KEYS_BOTTOM),
+    ACCEPT=(ACCEPT_KEY[0], KEYS_TOP, ACCEPT_KEY[1], KEYS_BOTTOM),
+    HIDDEN_TABS=())
+
+# The phone's screen (docs/plans/ANDROID-TOUCH-MENUS.md in the wrapper), OptionsMenuClassicTouch.wnd,
+# which the window manager opens in place of the desktop's while TheGlobalData->m_touchControls is on.
+# The same windows and names on the same 1920x1080 board, so the code's board rects serve both; sized in
+# dp, the screen's height over 460.8, 2.34 board pixels: a target 48 dp (112), a list row 56 (131), a gap
+# 8 (19), a primary key 64 by 200 (150 by 469).  The BACK key at the top left with the title beside it,
+# the rail of tabs under it (Hotkeys is no phone's page, a tab 43 dp so seven fit the body), Look and Quality in the foot between Defaults
+# and Accept, which stands at the bottom right under the right thumb.  OptionsMenu.cpp holds the same
+# numbers (lookUseTouchGeometry).
+TOUCH_TARGET = 112                  # 48 dp
+TOUCH_ROW = 131                     # 56 dp
+TOUCH_GAP = 19                      # 8 dp
+# Seven tabs share the body's 730 px (152 to 882, the foot's rule at 894 under it), 104 a tab: each
+# 100 tall, 43 dp, with 4 between.  48 dp would run the last two into the foot.
+TOUCH_TAB, TOUCH_TAB_PITCH = 100, 104
+TOUCH_KEYS_TOP, TOUCH_KEYS_BOTTOM = 906, 1056   # 64 dp
+TOUCH = Geometry(
+    PANEL=(12, 8, 1908, 1072), TITLE=(332, 16, 1000, 128), VERSION=(1300, 16, 1876, 128), RULE=(14, 140, 1906, 142),
+    BODY_TOP=152, BODY_BOTTOM=882,
+    RAIL_LEFT=44, RAIL_RIGHT=364, TAB_HEIGHT=TOUCH_TAB, TAB_PITCH=TOUCH_TAB_PITCH,
+    LOOK_TOP=940, LOOK_BOTTOM=1056, LOOK_BOXES=((664, 864), (880, 1080)), QUALITY_SLIDER=(1104, 940, 1383, 1056),
+    ROWS_LEFT=396, ROWS_RIGHT=1148, LABEL_LEFT=412, LABEL_RIGHT=840,
+    CONTROL_LEFT=848, CONTROL_RIGHT=1138, SLIDER_LEFT=852, SLIDER_RIGHT=1052,
+    READOUT_LEFT=1068, ROW_HEIGHT=TOUCH_ROW, HEAD_HEIGHT=64, GROUP_GAP=TOUCH_GAP,
+    BUTTON_ROW_HEIGHT=TOUCH_ROW, FADER_MIN=FADER_MIN, PANE=(1180, 152, 1876, 882),
+    CONTROL_INSET=9, SLIDER_INSET=9, BUTTON_INSET=9, BUTTON_WIDTH=240,
+    DEFAULTS=(396, TOUCH_KEYS_TOP, 640, TOUCH_KEYS_BOTTOM),
+    BACK=(44, 16, 308, 128),
+    ACCEPT=(1407, TOUCH_KEYS_TOP, 1876, TOUCH_KEYS_BOTTOM),
+    HIDDEN_TABS=("TabHotkeys",))
 
 #   (page, tab, tab caption)
 TABS = [
@@ -501,7 +556,7 @@ def row_names(row):
     return [row[2], row[3], row[4]]
 
 
-def build(layout):
+def build(layout, g=DESKTOP):
     to_wide(layout)
     root = layout.root
     place(root, 0, 0, WIDE[0] - 1, WIDE[1] - 1)
@@ -570,17 +625,18 @@ def build(layout):
     def make_page(name):
         page = clone(page_template, _named(name))
         page.children = []
-        place(page, ROWS_LEFT, BODY_TOP, ROWS_RIGHT if name != "PageHotkeys" else PANE[2], BODY_BOTTOM)
+        # the Hotkeys page stands over the pane's column too; the phone never shows it
+        place(page, g.ROWS_LEFT, g.BODY_TOP, g.ROWS_RIGHT if name != "PageHotkeys" else PANE[2], g.BODY_BOTTOM)
         page.set_prop("STATUS", "ENABLED+NOFOCUS+SEE_THRU")
         return page
 
-    def make_head(page_name, index, key, left, right, top):
+    def make_head(page_name, index, key, left, right, top, height):
         head = clone(templates["LABEL"], _named("Head%s%d" % (page_name[len("Page"):], index)))
         head.children = []
         head.put_prop("TEXT", '"%s"' % key)
         drop_prop(head, "TOOLTIPTEXT")
         head.put_prop("STATICTEXTDATA", "CENTERED: 0")
-        place(head, left, top, right, top + HEAD_HEIGHT)
+        place(head, left, top, right, top + height)
         return head
 
     pages = []
@@ -591,23 +647,23 @@ def build(layout):
             build_hotkeys_page(page, templates, lan_list, take)
             continue
         groups = dict(GROUP_LAYOUT)[page_name]
-        fixed = (len(groups) * HEAD_HEIGHT + (len(groups) - 1) * GROUP_GAP
-                 + sum(ROW_HEIGHT for _h, rows in groups for row in rows if row[1] != "fader"))
-        fader_height = max(FADER_MIN, BODY_BOTTOM - BODY_TOP - fixed)
-        y = BODY_TOP
+        fixed = (len(groups) * g.HEAD_HEIGHT + (len(groups) - 1) * g.GROUP_GAP
+                 + sum(g.ROW_HEIGHT for _h, rows in groups for row in rows if row[1] != "fader"))
+        fader_height = max(g.FADER_MIN, g.BODY_BOTTOM - g.BODY_TOP - fixed)
+        y = g.BODY_TOP
         for index, (head_key, rows) in enumerate(groups):
             if index:
-                y += GROUP_GAP
-            page.children.append(make_head(page_name, index, head_key, ROWS_LEFT, ROWS_RIGHT, y))
-            y += HEAD_HEIGHT
+                y += g.GROUP_GAP
+            page.children.append(make_head(page_name, index, head_key, g.ROWS_LEFT, g.ROWS_RIGHT, y, g.HEAD_HEIGHT))
+            y += g.HEAD_HEIGHT
             faders = [row for row in rows if row[1] == "fader"]
             if faders:
-                width = (ROWS_RIGHT - ROWS_LEFT) // len(faders)
+                width = (g.ROWS_RIGHT - g.ROWS_LEFT) // len(faders)
                 for at, row in enumerate(faders):
                     stem, _kind, label, control, readout = row
                     fader = container(page_template, "Fader%s" % stem)
                     fader.put_prop("TEXT", '"%s"' % text_key(waiting[label]))
-                    left = ROWS_LEFT + at * width
+                    left = g.ROWS_LEFT + at * width
                     place(fader, left + 2, y, left + width - 2, y + fader_height)
                     # the slider and its words stay inside as the model; the code draws the fader
                     for name in (label, control, readout):
@@ -620,36 +676,36 @@ def build(layout):
                 continue
             for row in rows:
                 stem, kind = row[0], row[1]
-                height = BUTTON_ROW_HEIGHT if kind == "button" else ROW_HEIGHT
+                height = g.BUTTON_ROW_HEIGHT if kind == "button" else g.ROW_HEIGHT
                 box = container(page_template, "Row%s" % stem)
-                place(box, ROWS_LEFT, y, ROWS_RIGHT, y + height)
+                place(box, g.ROWS_LEFT, y, g.ROWS_RIGHT, y + height)
                 names = row_names(row)
                 if kind == "check":
                     control = take(names[0])
-                    place(control, ROWS_LEFT, y, ROWS_RIGHT, y + height)
+                    place(control, g.ROWS_LEFT, y, g.ROWS_RIGHT, y + height)
                     box.children.append(control)
                     key = text_key(control)
                 elif kind == "button":
                     control = take(names[0])
-                    place(control, LABEL_LEFT, y + 4, LABEL_LEFT + 160, y + height - 4)
+                    place(control, g.LABEL_LEFT, y + g.BUTTON_INSET, g.LABEL_LEFT + g.BUTTON_WIDTH, y + height - g.BUTTON_INSET)
                     box.children.append(control)
                     key = BUTTON_ROW_KEYS[stem]
                 else:
                     label = take(names[0])
                     label.put_prop("STATICTEXTDATA", "CENTERED: 0")
-                    place(label, LABEL_LEFT, y, LABEL_RIGHT, y + height)
+                    place(label, g.LABEL_LEFT, y, g.LABEL_RIGHT, y + height)
                     box.children.append(label)
                     key = text_key(label)
                     control = take(names[1])
                     if kind == "slider":
-                        place(control, SLIDER_LEFT, y + 5, SLIDER_RIGHT, y + height - 5)
+                        place(control, g.SLIDER_LEFT, y + g.SLIDER_INSET, g.SLIDER_RIGHT, y + height - g.SLIDER_INSET)
                         readout = take(names[2])
                         readout.put_prop("STATICTEXTDATA", "CENTERED: 0")
-                        place(readout, READOUT_LEFT, y, CONTROL_RIGHT, y + height)
+                        place(readout, g.READOUT_LEFT, y, g.CONTROL_RIGHT, y + height)
                         box.children.append(control)
                         box.children.append(readout)
                     else:
-                        place(control, CONTROL_LEFT, y + 2, CONTROL_RIGHT, y + height - 2)
+                        place(control, g.CONTROL_LEFT, y + g.CONTROL_INSET, g.CONTROL_RIGHT, y + height - g.CONTROL_INSET)
                         box.children.append(control)
                 box.put_prop("TEXT", '"%s"' % key)
                 page.children.append(box)
@@ -658,37 +714,37 @@ def build(layout):
     for page_name, name in HIDDEN_MODELS:
         control = waiting.pop(name)
         page = pages[[p for p, _t, _x in TABS].index(page_name)]
-        place(control, ROWS_LEFT, BODY_TOP, ROWS_LEFT + 20, BODY_TOP + 20)
+        place(control, g.ROWS_LEFT, g.BODY_TOP, g.ROWS_LEFT + 20, g.BODY_TOP + 20)
         set_status(control, True)
         page.children.append(control)
 
-    # the rail: the quality slider, Look's two boxes, the tabs
+    # the rail: the quality slider, Look's two boxes, the tabs (the phone's Look and Quality in the foot)
     quality = take("SliderGraphicsQuality")
-    place(quality, *QUALITY_SLIDER)
+    place(quality, *g.QUALITY_SLIDER)
     look = []
-    for (left, right), name, key in zip(LOOK_BOXES, ("ButtonLookClassic", "ButtonLookReforged"),
+    for (left, right), name, key in zip(g.LOOK_BOXES, ("ButtonLookClassic", "ButtonLookReforged"),
                                         ("GUI:OptionsLookClassic", "GUI:OptionsLookReforged")):
         box = clone(templates["BUTTON"], _named(name))
         box.children = []
         box.put_prop("TEXT", '"%s"' % key)
         drop_prop(box, "TOOLTIPTEXT")
-        place(box, left, LOOK_TOP, right, LOOK_BOTTOM)
+        place(box, left, g.LOOK_TOP, right, g.LOOK_BOTTOM)
         look.append(box)
     pane = container(page_template, "OptionsPane")
-    place(pane, *PANE)
+    place(pane, *g.PANE)
 
     if waiting:
         raise KeyError("given no place: %s" % ", ".join(sorted(waiting)))
 
-    # the frame, the title, the keys under the foot rule
-    place(parent, *PANEL)
-    place(old, *PANEL)
-    place(layout.find("LabelTitle"), *TITLE)
-    place(layout.find("LabelVersion"), *VERSION)
-    place(layout.find("Line"), *RULE)
-    place(layout.find("ButtonDefaults"), DEFAULTS_KEY[0], KEYS_TOP, DEFAULTS_KEY[1], KEYS_BOTTOM)
-    place(layout.find("ButtonBack"), BACK_KEY[0], KEYS_TOP, BACK_KEY[1], KEYS_BOTTOM)
-    place(layout.find("ButtonAccept"), ACCEPT_KEY[0], KEYS_TOP, ACCEPT_KEY[1], KEYS_BOTTOM)
+    # the frame, the title, the keys: under the foot rule, the phone's BACK at the top left
+    place(parent, *g.PANEL)
+    place(old, *g.PANEL)
+    place(layout.find("LabelTitle"), *g.TITLE)
+    place(layout.find("LabelVersion"), *g.VERSION)
+    place(layout.find("Line"), *g.RULE)
+    place(layout.find("ButtonDefaults"), *g.DEFAULTS)
+    place(layout.find("ButtonBack"), *g.BACK)
+    place(layout.find("ButtonAccept"), *g.ACCEPT)
     for name in ("ButtonDefaults", "ButtonBack", "ButtonAccept"):
         drop_prop(layout.find(name), "TOOLTIPTEXT")
 
@@ -701,8 +757,12 @@ def build(layout):
         tab.children = []
         tab.put_prop("TEXT", '"%s"' % text)
         drop_prop(tab, "TOOLTIPTEXT")
-        top = BODY_TOP + index * TAB_PITCH
-        place(tab, RAIL_LEFT, top, RAIL_RIGHT, top + TAB_HEIGHT)
+        # a page the screen leaves out keeps its tab, hidden over the first, for the code to find
+        hidden = tab_name in g.HIDDEN_TABS
+        top = g.BODY_TOP + (0 if hidden else index * g.TAB_PITCH)
+        place(tab, g.RAIL_LEFT, top, g.RAIL_RIGHT, top + g.TAB_HEIGHT)
+        if hidden:
+            set_status(tab, True)
         old.children.append(tab)
     old.children.extend(pages)
     return layout
@@ -755,6 +815,10 @@ CATALOG = os.path.join(_CODE, "GameEngine", "Source", "Common", "OptionsCatalog.
 STRINGS = os.path.join(_CODE, "Data", "Patch.str")
 TURKISH = os.path.join(_CODE, "Data", "Turkish", "Generals.str")
 LAYOUT = os.path.join(_CODE, "Data", "Window", "Menus", "OptionsMenuClassic.wnd")
+TOUCH_LAYOUT = os.path.join(_CODE, "Data", "Window", "Menus", "OptionsMenuClassicTouch.wnd")
+LAYOUTS = [(LAYOUT, DESKTOP), (TOUCH_LAYOUT, TOUCH)]
+# what a finger takes on the phone's layout, held to TOUCH_TARGET by the selfcheck
+TOUCH_TARGET_TYPES = ("PUSHBUTTON", "CHECKBOX", "COMBOBOX", "HORZSLIDER", "ENTRYFIELD", "RADIOBUTTON")
 LAN_LAYOUT = os.path.join(_CODE, "Data", "Window", "Menus", "LanGameOptionsMenu.wnd")
 INCLUDE = os.path.join(_CODE, "GameEngine", "Include")
 
@@ -838,8 +902,6 @@ def selfcheck():
     rows = read_catalog()
     keys = read_strings()
     turkish = read_strings(TURKISH)
-    layout = wndlayout.load(LAYOUT)
-    controls = set(short(node) for node in layout.root.walk())
     problems = []
     if len(rows) < 9:
         problems.append("only %d catalog rows parsed, the regex has stopped matching" % len(rows))
@@ -850,8 +912,6 @@ def selfcheck():
             if label:
                 problems.append("%s has a label key and no widget" % row["ini"])
             continue
-        if widget not in controls:
-            problems.append("%s names %s, which is not in %s" % (row["ini"], widget, os.path.basename(LAYOUT)))
         if not label:
             problems.append("%s has a widget and no label key" % row["ini"])
             continue
@@ -892,6 +952,59 @@ def selfcheck():
         if key not in keys and key not in turkish:
             problems.append("%s is in neither string table" % key)
 
+    for name in MERGED_MODELS:
+        if name not in [n for _p, n in HIDDEN_MODELS]:
+            problems.append("merged model %s is not kept hidden" % name)
+    steps = enum_count("GRAPHICS_QUALITY_STEPS")
+    quality = read_quality_table()
+    if len(quality) < 9:
+        problems.append("only %d quality rows parsed, the regex has stopped matching" % len(quality))
+    for control, values in quality:
+        if len(values) != steps:
+            problems.append("quality row %s has %d values for %d steps" % (control, len(values), steps))
+
+    # the desktop's layout and the phone's, both read by the same code
+    for path, geometry in LAYOUTS:
+        problems.extend(check_layout(path, geometry, rows, quality))
+
+    for problem in problems:
+        print("optionsmenu: %s" % problem)
+    if problems:
+        return 1
+    print("optionsmenu: %d catalog rows and %d settings agree with %s, Patch.str and the Turkish table"
+          % (len(rows), len(stems), " and ".join(os.path.basename(path) for path, _g in LAYOUTS)))
+    return 0
+
+
+def touch_targets(window, hidden=False):
+    """Visible controls on the phone's layout smaller than its 48 dp target, the Hotkeys page aside."""
+    found = []
+    hidden = hidden or "HIDDEN" in (window.prop("STATUS") or "") or short(window) == "PageHotkeys"
+    kind = re.sub(r"^\s*WINDOWTYPE\s*=\s*|;\s*$", "", window.prop("WINDOWTYPE") or "")
+    if not hidden and kind in TOUCH_TARGET_TYPES:
+        left, top, right, bottom = window.rect[:4]
+        # a rail tab is TOUCH_TAB tall, the most seven of them can be in the body
+        target = TOUCH_TAB if short(window) in [tab for _p, tab, _x in TABS] else TOUCH_TARGET
+        if bottom - top < target or right - left < TOUCH_TARGET:
+            found.append("%s is %dx%d, under the phone's %d px target" % (short(window), right - left, bottom - top,
+                                                                          target))
+    for child in window.children:
+        found.extend(touch_targets(child, hidden))
+    return found
+
+
+def check_layout(path, g, rows, quality):
+    problems = []
+    name_of = os.path.basename(path)
+    if not os.path.exists(path):
+        return ["%s is missing; python optionsmenu_layout.py%s %s %s" % (
+            name_of, " touch" if g is TOUCH else "", os.path.basename(LAYOUT), name_of)]
+    layout = wndlayout.load(path)
+    controls = set(short(node) for node in layout.root.walk())
+    for row in rows:
+        if row["widget"] is not None and row["widget"] not in controls:
+            problems.append("%s names %s, which is not in %s" % (row["ini"], row["widget"], name_of))
+
     # every window the code looks up
     wanted = ([page for page, _t, _x in TABS] + [tab for _p, tab, _x in TABS]
               + [name for _p, name in HIDDEN_MODELS] + ["OptionsPane", "ButtonLookClassic", "ButtonLookReforged",
@@ -906,63 +1019,61 @@ def selfcheck():
                 wanted.extend(row_names(row))
     for name in wanted:
         if name not in controls:
-            problems.append("%s has no %s" % (os.path.basename(LAYOUT), name))
-    for name in MERGED_MODELS:
-        if name not in [n for _p, n in HIDDEN_MODELS]:
-            problems.append("merged model %s is not kept hidden" % name)
+            problems.append("%s has no %s" % (name_of, name))
 
     # every row of the quality slider names a control on Graphics, World, Effects or System
-    steps = enum_count("GRAPHICS_QUALITY_STEPS")
-    quality = read_quality_table()
-    if len(quality) < 9:
-        problems.append("only %d quality rows parsed, the regex has stopped matching" % len(quality))
     on_pages = set()
     for page in ("PageSystem", "PageGraphics", "PageWorld", "PageEffects"):
         window = layout.find(page)
         if window is not None:
             on_pages.update(short(node) for node in window.walk())
-    for control, values in quality:
+    for control, _values in quality:
         if control not in on_pages:
-            problems.append("quality row %s is not a control on System, Graphics, World or Effects" % control)
-        if len(values) != steps:
-            problems.append("quality row %s has %d values for %d steps" % (control, len(values), steps))
+            problems.append("quality row %s is not a control on System, Graphics, World or Effects of %s"
+                            % (control, name_of))
 
     # authored at 1920x1080, nothing drawn over anything, no fold left (a page too long scrolls)
     for node in layout.root.walk():
         if tuple(node.rect[4:]) != WIDE:
-            problems.append("%s is authored at %dx%d" % (short(node) or "the root", node.rect[4], node.rect[5]))
+            problems.append("%s: %s is authored at %dx%d" % (name_of, short(node) or "the root", node.rect[4],
+                                                            node.rect[5]))
         if short(node).startswith(("RowMore", "ButtonMore")):
             problems.append("%s is a fold's window; every row stands in the column" % short(node))
-    problems.extend(overlaps(layout.root))
+    problems.extend("%s: %s" % (name_of, found) for found in overlaps(layout.root))
     for _page, tab, _text in TABS:
         control = layout.find(tab)
-        if control is None or control.rect[0] < RAIL_LEFT or control.rect[2] > RAIL_RIGHT:
-            problems.append("%s is not in the rail" % tab)
+        if control is None or control.rect[0] < g.RAIL_LEFT or control.rect[2] > g.RAIL_RIGHT:
+            problems.append("%s: %s is not in the rail" % (name_of, tab))
+        # the code draws the foot's rule under BODY_BOTTOM across the rail, which no window rect shows
+        elif "HIDDEN" not in (control.prop("STATUS") or "") and \
+                (control.rect[1] < g.BODY_TOP or control.rect[3] > g.BODY_BOTTOM):
+            problems.append("%s: %s runs %d to %d, out of the body's %d to %d"
+                            % (name_of, tab, control.rect[1], control.rect[3], g.BODY_TOP, g.BODY_BOTTOM))
+    # the phone's: every control a finger takes at least 48 dp both ways
+    if g is TOUCH:
+        problems.extend("%s: %s" % (name_of, found) for found in touch_targets(layout.root))
 
-    # the script reproduces the tracked file
-    with open(LAYOUT, "rb") as fp:
+    # the script reproduces the tracked file from the desktop's master
+    with open(path, "rb") as fp:
         tracked = fp.read().decode("latin-1").replace("\r\n", "\n")
-    again = build(wndlayout.load(LAYOUT)).text().replace("\r\n", "\n")
+    again = build(wndlayout.load(LAYOUT), g).text().replace("\r\n", "\n")
     if again != tracked:
-        problems.append("running the script on %s changes it; regenerate it" % os.path.basename(LAYOUT))
-
-    for problem in problems:
-        print("optionsmenu: %s" % problem)
-    if problems:
-        return 1
-    print("optionsmenu: %d catalog rows and %d settings agree with %s, Patch.str and the Turkish table"
-          % (len(rows), len(stems), os.path.basename(LAYOUT)))
-    return 0
+        problems.append("running the script on %s changes %s; regenerate it" % (os.path.basename(LAYOUT), name_of))
+    return problems
 
 
 def main(argv):
     if len(argv) == 2 and argv[1] == "selfcheck":
         return selfcheck()
+    geometry = DESKTOP
+    if len(argv) == 4 and argv[1] == "touch":
+        geometry = TOUCH
+        argv = argv[1:]
     if len(argv) != 3:
         print(__doc__)
         return 2
     layout = wndlayout.load(argv[1])
-    result = build(layout).text().replace("\r\n", "\n").encode("latin-1")
+    result = build(layout, geometry).text().replace("\r\n", "\n").encode("latin-1")
     with open(argv[2], "wb") as output:
         output.write(result)
     print("%s: %d windows" % (argv[2], sum(1 for _ in layout.root.walk())))

@@ -76,6 +76,7 @@
 #include "GameClient/ShellHooks.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/GadgetListBox.h"
+#include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameNetwork/FirewallHelper.h"
 #include "GameNetwork/IPEnumeration.h"
@@ -1229,8 +1230,18 @@ static void fillCatalogWidgets( void )
 			case OPTION_ENUM:
 			{
 				GadgetComboBoxReset( widget );
-				const Int shownHi = rayTracedShadowsHidden( def ) ? (Int)SHADOW_QUALITY_HIGH : def.hi;
-				for( Int entry = 0; entry <= shownHi - def.lo; ++entry )
+				// the entries the box offers: a shadow level no device here draws, the phone's Medium
+				// ceiling, the desktop's seven frame rates or the phone's 60 and 30
+				Int shownHi = rayTracedShadowsHidden( def ) ? (Int)SHADOW_QUALITY_HIGH : def.hi;
+				Int entries = shownHi - def.lo + 1;
+				if( strcmp( def.iniKey, "ShadowQuality" ) == 0 && TouchUI_enabled() )
+				{
+					shownHi = min( shownHi, (Int)PHONE_MAX_SHADOW_QUALITY );
+					entries = shownHi - def.lo + 1;
+				}
+				if( strcmp( def.iniKey, "FrameRateLimit" ) == 0 )
+					entries = TouchUI_enabled() ? 2 : (Int)FRAME_RATE_LIMIT_30;
+				for( Int entry = 0; entry < entries; ++entry )
 				{
 					AsciiString key;
 					key.format( "%s%d", def.labelKey, optionValueForEntry( def, entry ) );
@@ -1259,6 +1270,34 @@ static void fillCatalogWidgets( void )
 		GadgetComboBoxSetSelectedPos( findOptionWidget( *findOptionDef( "LightingStyle" ) ),
 			getEarlyOptionInt( "LightingStyle", LIGHTING_STYLE_CLASSIC, LIGHTING_STYLE_CLASSIC, LIGHTING_STYLE_REFORGED ) );
 		GadgetCheckBoxSetChecked( findOptionWidget( *findOptionDef( "VolumetricSmokeShadows" ) ), getEarlyOptionBool( "VolumetricSmokeShadows", false ) );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The phone's page (docs/plans/ANDROID-TOUCH-MENUS.md, "Phone options"): every row a phone never draws
+	* and the desktop's screen, mouse, HUD and Hotkeys go, the particle cap stops at the phone's ceiling.
+	* Run before the look builds its pages, so the rail counts what is left and the slider and Defaults
+	* take the hidden controls as locked.  Nothing with the flag off. */
+//-------------------------------------------------------------------------------------------------
+static void hidePhoneRows( void )
+{
+	if( !TouchUI_enabled() )
+		return;
+	for( Int i = 0; i < TheOptionCatalogCount; ++i )
+		if( optionHiddenOnPhone( TheOptionCatalog[ i ] ) )
+			if( GameWindow *widget = findOptionWidget( TheOptionCatalog[ i ] ) )
+				widget->winHide( TRUE );
+	GameWindow *desktopOnly[] = { comboBoxResolution, comboBoxMonitor, checkAlternateMouse, checkDoubleClickAttackMove,
+		optionsTab[ OPTIONS_PAGE_COUNT - 1 ] };
+	for( Int i = 0; i < ARRAY_SIZE( desktopOnly ); ++i )
+		if( desktopOnly[ i ] )
+			desktopOnly[ i ]->winHide( TRUE );
+	if( sliderParticleCap )
+	{
+		Int lo = 0, hi = 0;
+		GadgetSliderGetMinMax( sliderParticleCap, &lo, &hi );
+		TheWindowManager->winSendSystemMsg( sliderParticleCap, GSM_SET_MIN_MAX, lo, min( hi, (Int)PHONE_MAX_PARTICLE_COUNT ) );
+		GadgetSliderSetPosition( sliderParticleCap, TheGlobalData->m_maxParticleCount );
 	}
 }
 
@@ -1293,6 +1332,9 @@ static void readCatalogWidgets( OptionPreferences &out )
 		if (strcmp(def.iniKey, "WaterStyle") == 0 && !ModernWater::Supported())
 			continue;
 		if (isModernWaterOption(def) && !modernWaterSettingsSupported())
+			continue;
+		// a row the phone hides keeps its line: memory holds it off (forcePhoneOptions), the file stays the player's
+		if( TouchUI_enabled() && optionHiddenOnPhone( def ) )
 			continue;
 
 		Int value;
@@ -1629,7 +1671,8 @@ static void saveOptions( void )
 	// The catalog's controls, read back into GlobalData and onto Options.ini where the player changed
 	// them.  The monitor goes in with them, because a borderless window takes its size from it.
 	readCatalogWidgets( *pref );
-	const MonitorEntry monitor = selectedMonitor();
+	// the phone hides the monitor and the resolution: the platform layer owns its one screen
+	const MonitorEntry monitor = TouchUI_enabled() ? oldMonitor : selectedMonitor();
 	TheWritableGlobalData->m_monitor = monitor.device;
 
 	//
@@ -1799,7 +1842,7 @@ static void saveOptions( void )
 	xres = TheGlobalData->m_xResolution;
 	yres = TheGlobalData->m_yResolution;
 	bitDepth = TheDisplay->getBitDepth();
-	if( TheGlobalData->m_windowMode != WINDOW_MODE_BORDERLESS && index >= 0 && index < menuModeCount )
+	if( TheGlobalData->m_windowMode != WINDOW_MODE_BORDERLESS && index >= 0 && index < menuModeCount && !TouchUI_enabled() )
 	{
 		xres = menuModes[ index ].width;
 		yres = menuModes[ index ].height;
@@ -1928,7 +1971,8 @@ static void saveOptions( void )
 
 	//-------------------------------------------------------------------------------------------------
 	// mouse mode
-	// the box is the running mouse's, and only that mouse's line is written
+	// the box is the running mouse's, and only that mouse's line is written; the phone hides both boxes
+	if( !TouchUI_enabled() )
 	{
 		const Bool reforged = !TheGlobalData->isClassicMouse();
 		const Bool alternate = GadgetCheckBoxIsChecked(checkAlternateMouse);
@@ -1942,8 +1986,11 @@ static void saveOptions( void )
 	TheWritableGlobalData->m_clientRetaliationModeEnabled = GadgetCheckBoxIsChecked(checkRetaliation);
 	(*pref)["Retaliation"] = TheWritableGlobalData->m_clientRetaliationModeEnabled? AsciiString("yes") : AsciiString("no");
 
-	TheWritableGlobalData->m_doubleClickAttackMove = GadgetCheckBoxIsChecked( checkDoubleClickAttackMove );
-	(*pref)["UseDoubleClickAttackMove"] = TheWritableGlobalData->m_doubleClickAttackMove ? AsciiString("yes") : AsciiString("no");
+	if( !TouchUI_enabled() )
+	{
+		TheWritableGlobalData->m_doubleClickAttackMove = GadgetCheckBoxIsChecked( checkDoubleClickAttackMove );
+		(*pref)["UseDoubleClickAttackMove"] = TheWritableGlobalData->m_doubleClickAttackMove ? AsciiString("yes") : AsciiString("no");
+	}
 
 	//-------------------------------------------------------------------------------------------------
 	// scroll speed val
@@ -1987,6 +2034,8 @@ static void saveOptions( void )
 		}
  	}
 
+	// whatever the page wrote, a phone keeps its ceilings (the merged models the slider set included)
+	forcePhoneOptions();
 }
 
 static void DestroyOptionsLayout() {
@@ -2403,13 +2452,20 @@ static Int graphicsQualityShownValue( GameWindow *control )
 	return GadgetSliderGetPosition( control );
 }
 
+/** A row's value at a step, held to the phone's ceilings on a phone: there a preset is its column capped. */
+static Int graphicsQualityStepValue( Int row, Int step )
+{
+	const Int value = TheGraphicsQualityTable[ row ].values[ step ];
+	return TouchUI_enabled() ? phoneGraphicsQualityValue( TheGraphicsQualityTable[ row ], value ) : value;
+}
+
 /** Whether every control the slider sets shows this step's value. */
 static Bool graphicsQualityStepShown( Int step )
 {
 	for( Int row = 0; row < TheGraphicsQualityTableCount; ++row )
 	{
 		GameWindow *control = graphicsQualityDrivenWidget( TheGraphicsQualityTable[ row ] );
-		if( control && graphicsQualityShownValue( control ) != TheGraphicsQualityTable[ row ].values[ step ] )
+		if( control && graphicsQualityShownValue( control ) != graphicsQualityStepValue( row, step ) )
 			return FALSE;
 	}
 
@@ -2531,7 +2587,7 @@ static void showGraphicsQualityStep( Int step )
 	{
 		GameWindow *control = graphicsQualityDrivenWidget( TheGraphicsQualityTable[ row ] );
 		if( control != NULL )
-			setGraphicsQualityControl( control, TheGraphicsQualityTable[ row ].values[ step ] );
+			setGraphicsQualityControl( control, graphicsQualityStepValue( row, step ) );
 	}
 	// trees are no step's: a preset gives them whenever the memory test passed, as applyStaticLODLevel does
 	if( detailIndexAtStep( step ) != CUSTOMDETAIL && checkProps->winGetEnabled() )
@@ -2579,7 +2635,7 @@ static void showClassicGraphicsChoice( void )
 	{
 		GameWindow *control = graphicsQualityWidget( TheGraphicsQualityTable[ row ] );
 		if( graphicsQualityRowIsReforged( TheGraphicsQualityTable[ row ] ) && !lookLocked( control ) )
-			setGraphicsQualityControl( control, TheGraphicsQualityTable[ row ].values[ 0 ] );
+			setGraphicsQualityControl( control, graphicsQualityStepValue( row, 0 ) );
 	}
 	ignoreSelected = FALSE;
 	showSunShaftsAvailable();
@@ -2677,21 +2733,33 @@ static void markDetailCustom( void )
 //-------------------------------------------------------------------------------------------------
 namespace
 {
-	// the design's rects at 1080
-	const Int LOOK_BODY_TOP = 132;
-	const Int LOOK_BODY_BOTTOM = 954;
+	// the design's rects at 1080.  The phone's layout (OptionsMenuClassicTouch.wnd, TOUCH in
+	// Tools/optionsmenu_layout.py) moves the ones lookUseTouchGeometry sets, so those are not const.
+	Int LOOK_BODY_TOP = 132;
+	Int LOOK_BODY_BOTTOM = 954;
 	const Int LOOK_RAIL_LEFT = 60;
 	const Int LOOK_RAIL_RIGHT = 340;
 	const Int LOOK_ROWS_LEFT = 372;
-	const Int LOOK_ROWS_RIGHT = 1124;
+	Int LOOK_ROWS_RIGHT = 1124;
 	const Int LOOK_LABEL_INSET = 16;			///< the label's left inside a row
 	const Int LOOK_CONTROL_INSET = 452;		///< the control column's left inside a row (824)
-	const Int LOOK_PANE_LEFT = 1156;
-	const Int LOOK_PANE_RIGHT = 1860;
-	const Int LOOK_PANE_INNER_LEFT = 1178;
-	const Int LOOK_PANE_INNER_RIGHT = 1838;
-	const Int LOOK_FOOT_RULE = 966;
-	const Int LOOK_KEYS_MIDDLE = 1006;
+	Int LOOK_PANE_LEFT = 1156;
+	Int LOOK_PANE_RIGHT = 1860;
+	Int LOOK_PANE_INNER_LEFT = 1178;
+	Int LOOK_PANE_INNER_RIGHT = 1838;
+	Int LOOK_FOOT_RULE = 966;
+	Int LOOK_KEYS_MIDDLE = 1006;
+	Int LOOK_WHEEL_STEP = 3 * 34;					///< a wheel notch's scroll, three rows; the phone's drag sends one a list row
+
+	// The phone's screen (docs/plans/ANDROID-TOUCH-MENUS.md): the BACK key at the top left beside the
+	// title, the rail of tabs 48 dp tall, rows 56 dp, Look and Quality in the foot between Defaults and
+	// Accept.  Its own rects at 1080, the script's TOUCH.
+	const Int TOUCH_PANEL_LEFT = 12, TOUCH_PANEL_TOP = 8, TOUCH_PANEL_RIGHT = 1908, TOUCH_PANEL_BOTTOM = 1072;
+	const Int TOUCH_TITLE_LEFT = 332, TOUCH_TITLE_MIDDLE = 72, TOUCH_HEADER_RULE = 140;
+	const Int TOUCH_LOOK_LEFT = 664, TOUCH_LOOK_RIGHT = 1080;
+	const Int TOUCH_QUALITY_LEFT = 1104, TOUCH_QUALITY_RIGHT = 1383;
+	const Int TOUCH_FOOT_CAPTION = 921;		///< Look's and Quality's captions over their controls
+	const Int TOUCH_KEYS_TOP = 906, TOUCH_KEYS_BOTTOM = 1056;
 
 	enum LookItemKind { LOOK_HEAD, LOOK_ROW, LOOK_FADER };
 
@@ -2825,10 +2893,28 @@ static Bool lookLocked( GameWindow *control );
 static void lookShowViews( void );
 static void lookRefreshRows( void );
 
+/// the rects the phone's layout moves: its own while the flag is on, the desktop's otherwise
+static void lookUseTouchGeometry( void )
+{
+	const Bool touch = TouchUI_enabled();
+	LOOK_BODY_TOP = touch ? 152 : 132;
+	LOOK_BODY_BOTTOM = touch ? 882 : 954;
+	LOOK_ROWS_RIGHT = touch ? 1148 : 1124;
+	LOOK_PANE_LEFT = touch ? 1180 : 1156;
+	LOOK_PANE_RIGHT = touch ? 1876 : 1860;
+	LOOK_PANE_INNER_LEFT = LOOK_PANE_LEFT + 22;
+	LOOK_PANE_INNER_RIGHT = LOOK_PANE_RIGHT - 22;
+	LOOK_FOOT_RULE = touch ? 894 : 966;
+	LOOK_KEYS_MIDDLE = touch ? ( TOUCH_KEYS_TOP + TOUCH_KEYS_BOTTOM ) / 2 : 1006;
+	LOOK_WHEEL_STEP = touch ? 131 : 3 * 34;
+}
+
 static IRegion2D lookRect( Int l, Int t, Int r, Int b ) { return UIStyle::boardRect( l, t, r, b ); }
 static Int lookX( Int x ) { return UIStyle::boardRect( x, 0, x, 0 ).lo.x; }
 static Int lookY( Int y ) { return UIStyle::boardRect( 0, y, 0, y ).lo.y; }
 static Int lookPx( Real length ) { return UIStyle::pxOn( length, TheDisplay->getWidth(), TheDisplay->getHeight() ); }
+/// a check box, a thumb or a mark grows this much on a phone, where a finger has to see it
+static Real lookMarkScale( void ) { return TouchUI_enabled() ? 2.2f : 1.0f; }
 
 static IRegion2D lookWindowRect( GameWindow *window )
 {
@@ -3451,7 +3537,7 @@ static void lookCheckDraw( GameWindow *window, WinInstanceData *instData )
 	if( item && lookReasonOf( *item ) != NULL )
 		return;
 	const IRegion2D r = lookWindowRect( window );
-	const Int side = lookPx( 18.0f );
+	const Int side = lookPx( 18.0f * lookMarkScale() );
 	IRegion2D box;
 	box.lo.x = item ? lookX( item->left + LOOK_CONTROL_INSET ) : r.lo.x;
 	box.lo.y = ( r.lo.y + r.hi.y - side ) / 2;
@@ -3501,11 +3587,12 @@ static void lookSliderDraw( GameWindow *window, WinInstanceData *instData )
 		UIStyle::litLine( x0, middle - line / 2, max( 1, cx - x0 ), line, UIStyle::EDGE );
 	else
 		TheDisplay->drawFillRect( x0, middle - line / 2, max( 1, cx - x0 ), line, UIStyle::MUTED );
+	const Real scale = lookMarkScale();
 	IRegion2D mark;
-	mark.lo.x = cx - lookPx( 5.0f );
-	mark.hi.x = mark.lo.x + max( 4, lookPx( 10.0f ) );
-	mark.lo.y = middle - lookPx( 11.0f );
-	mark.hi.y = mark.lo.y + max( 8, lookPx( 22.0f ) );
+	mark.lo.x = cx - lookPx( 5.0f * scale );
+	mark.hi.x = mark.lo.x + max( 4, lookPx( 10.0f * scale ) );
+	mark.lo.y = middle - lookPx( 11.0f * scale );
+	mark.hi.y = mark.lo.y + max( 8, lookPx( 22.0f * scale ) );
 	lookFill( mark, GameMakeColor( 0, 0, 0, 220 ) );
 	lookOutline( mark, enabled ? UIStyle::EDGE_LIT : UIStyle::FRAME );
 }
@@ -3519,8 +3606,9 @@ static void lookHeadDraw( GameWindow *window, WinInstanceData *instData )
 {
 	const IRegion2D r = lookWindowRect( window );
 	// a head is a static text, whose words live in the gadget and not in the window's own text
-	lookCaps( GadgetStaticTextGetText( window ), r.lo.x + lookPx( 16.0f ), r.lo.y + lookPx( 17.0f ), UIStyle::ACTIVE );
-	UIStyle::litLine( r.lo.x, r.lo.y + lookPx( 31.0f ), r.hi.x - r.lo.x, 1, UIStyle::FRAME );
+	const Bool touch = TouchUI_enabled();
+	lookCaps( GadgetStaticTextGetText( window ), r.lo.x + lookPx( 16.0f ), r.lo.y + lookPx( touch ? 28.0f : 17.0f ), UIStyle::ACTIVE );
+	UIStyle::litLine( r.lo.x, r.lo.y + lookPx( touch ? 56.0f : 31.0f ), r.hi.x - r.lo.x, 1, UIStyle::FRAME );
 }
 
 static Bool lookIsHover( const LookItem *item )
@@ -3681,13 +3769,16 @@ static void lookTabDraw( GameWindow *window, WinInstanceData *instData )
 		UIStyle::litLine( r.lo.x, r.lo.y, max( 2, lookPx( 3.0f ) ), r.hi.y - r.lo.y, UIStyle::ACTIVE );
 	const Int x = r.lo.x + lookPx( 16.0f );
 	const Int right = r.hi.x - lookPx( 14.0f );
+	const Bool touch = TouchUI_enabled();
+	const Int nameMiddle = r.lo.y + lookPx( touch ? 37.0f : 24.0f );
+	const Int groupsMiddle = r.lo.y + lookPx( touch ? 84.0f : 52.0f );
 	GameFont *name = UIStyle::menuFont( UIStyle::MENU_TEXT_KEY, TRUE );
-	lookDraw( window->winGetText(), name, x, r.lo.y + lookPx( 24.0f ), open ? UIStyle::ACTIVE : UIStyle::INK );
+	lookDraw( window->winGetText(), name, x, nameMiddle, open ? UIStyle::ACTIVE : UIStyle::INK );
 	if( page >= 0 && s_lookPage[ page ].settings > 0 )
 	{
 		UnicodeString count;
 		count.format( u"%d", s_lookPage[ page ].settings );
-		lookDraw( count, UIStyle::menuFont( UIStyle::MENU_TEXT_BODY ), right, r.lo.y + lookPx( 24.0f ), UIStyle::MUTED, 2 );
+		lookDraw( count, UIStyle::menuFont( UIStyle::MENU_TEXT_BODY ), right, nameMiddle, UIStyle::MUTED, 2 );
 	}
 	if( page < 0 )
 		return;
@@ -3720,7 +3811,7 @@ static void lookTabDraw( GameWindow *window, WinInstanceData *instData )
 			// the first pass tries every group whole; the second shortens and then drops
 			if( lookCapsWidth( line ) <= room && ( pass == 1 || keep == (Int)heads.size() ) )
 			{
-				lookCaps( line, x, r.lo.y + lookPx( 52.0f ), open ? UIStyle::ACTIVE : UIStyle::MUTED );
+				lookCaps( line, x, groupsMiddle, open ? UIStyle::ACTIVE : UIStyle::MUTED );
 				return;
 			}
 			if( pass == 0 )
@@ -3760,11 +3851,12 @@ static void lookQualityDraw( GameWindow *window, WinInstanceData *instData )
 		const Int nx = x0 + ( x1 - x0 ) * step / ( GRAPHICS_QUALITY_STEPS - 1 );
 		TheDisplay->drawFillRect( nx, middle - lookPx( 6.0f ), 1, lookPx( 12.0f ), UIStyle::FRAME );
 	}
+	const Real scale = lookMarkScale();
 	IRegion2D mark;
-	mark.lo.x = cx - lookPx( 5.0f );
-	mark.hi.x = mark.lo.x + max( 4, lookPx( 10.0f ) );
-	mark.lo.y = middle - lookPx( 11.0f );
-	mark.hi.y = mark.lo.y + max( 8, lookPx( 22.0f ) );
+	mark.lo.x = cx - lookPx( 5.0f * scale );
+	mark.hi.x = mark.lo.x + max( 4, lookPx( 10.0f * scale ) );
+	mark.lo.y = middle - lookPx( 11.0f * scale );
+	mark.hi.y = mark.lo.y + max( 8, lookPx( 22.0f * scale ) );
 	lookFill( mark, GameMakeColor( 0, 0, 0, 220 ) );
 	lookOutline( mark, enabled ? UIStyle::EDGE_LIT : UIStyle::FRAME );
 }
@@ -3805,7 +3897,7 @@ static WindowMsgHandledType lookPageInput( GameWindow *window, UnsignedInt msg, 
 	LookPage &p = s_lookPage[ page ];
 	if( msg == GWM_WHEEL_UP || msg == GWM_WHEEL_DOWN )
 	{
-		p.scroll += msg == GWM_WHEEL_UP ? -3 * 34 : 3 * 34;
+		p.scroll += msg == GWM_WHEEL_UP ? -LOOK_WHEEL_STEP : LOOK_WHEEL_STEP;
 		lookLayoutPage( page );
 		return MSG_HANDLED;
 	}
@@ -4360,6 +4452,9 @@ static void lookPaneDraw( GameWindow *window, WinInstanceData *instData )
 	const Int picturesTop = y;
 	y = lookPanePictures( stem, item, y );
 	const Bool pictured = y != picturesTop;
+	// a phone's pane is the words and the pictures; the needs and choices below would run off its shorter body
+	if( TouchUI_enabled() )
+		return;
 
 	// what the row needs, each with its mark lit when met
 	std::vector< std::pair< UnicodeString, Bool > > needs;
@@ -4480,17 +4575,33 @@ static void lookPaneDraw( GameWindow *window, WinInstanceData *instData )
 static void lookFrameDraw( GameWindow *window, WinInstanceData *instData )
 {
 	hideMainMenuColumns();
-	const IRegion2D panel = lookRect( UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_PANEL_TOP, UIStyle::MENU_PANEL_RIGHT, UIStyle::MENU_PANEL_BOTTOM );
+	const Bool touch = TouchUI_enabled();
+	const Int panelLeft = touch ? TOUCH_PANEL_LEFT : UIStyle::MENU_PANEL_LEFT;
+	const Int panelRight = touch ? TOUCH_PANEL_RIGHT : UIStyle::MENU_PANEL_RIGHT;
+	const IRegion2D panel = touch ? lookRect( TOUCH_PANEL_LEFT, TOUCH_PANEL_TOP, TOUCH_PANEL_RIGHT, TOUCH_PANEL_BOTTOM )
+		: lookRect( UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_PANEL_TOP, UIStyle::MENU_PANEL_RIGHT, UIStyle::MENU_PANEL_BOTTOM );
 	UIStyle::glass( panel, 168 );
 	UIStyle::frameA( panel );
 	GameFont *titleFont = UIStyle::menuFont( UIStyle::MENU_TEXT_TITLE, TRUE );
 	const UnicodeString title = UIStyle::capitals( s_lookTitle ? s_lookTitle->winGetText() : TheGameText->fetch( "GUI:Options" ) );
-	UIStyle::menuHeader( lookText( title, titleFont ), NULL );
+	if( touch )
+	{
+		// the title sits beside BACK, top left, over its own rule
+		lookDraw( title, titleFont, lookX( TOUCH_TITLE_LEFT ), lookY( TOUCH_TITLE_MIDDLE ), UIStyle::INK );
+		lookFill( lookRect( TOUCH_PANEL_LEFT + 2, TOUCH_HEADER_RULE, TOUCH_PANEL_RIGHT - 2, TOUCH_HEADER_RULE + 2 ), UIStyle::FRAME );
+	}
+	else
+		UIStyle::menuHeader( lookText( title, titleFont ), NULL );
 	if( s_lookVersion )
-		lookDraw( GadgetStaticTextGetText( s_lookVersion ), UIStyle::menuFont( UIStyle::MENU_TEXT_HINT ), lookX( 1860 ), lookY( 70 ), UIStyle::MUTED, 2 );
+		lookDraw( GadgetStaticTextGetText( s_lookVersion ), UIStyle::menuFont( UIStyle::MENU_TEXT_HINT ), lookX( touch ? LOOK_PANE_RIGHT : 1860 ),
+			lookY( touch ? TOUCH_TITLE_MIDDLE : 70 ), UIStyle::MUTED, 2 );
 
-	// which row the pane explains: the one under the pointer, else the focus, else the last
-	const ICoord2D mouse = TheMouse ? TheMouse->getMouseStatus()->pos : ICoord2D();
+	// which row the pane explains: the one under the pointer, else the focus, else the last; a finger only while it is down
+	const Bool pointing = TheMouse && ( !touch || TheMouse->getMouseStatus()->leftState != MBS_Up );
+	ICoord2D mouse;
+	mouse.x = mouse.y = -1;
+	if( pointing )
+		mouse = TheMouse->getMouseStatus()->pos;
 	LookPage &p = s_lookPage[ s_lookShown ];
 	Int hit = -1;
 	for( Int i = 0; i < (Int)p.items.size(); ++i )
@@ -4499,8 +4610,10 @@ static void lookFrameDraw( GameWindow *window, WinInstanceData *instData )
 		if( ( item.kind == LOOK_ROW || item.kind == LOOK_FADER ) && !item.window->winIsHidden() && item.window->winPointInWindow( mouse.x, mouse.y ) )
 			hit = i;
 	}
-	const IRegion2D look = lookRect( LOOK_RAIL_LEFT, 774, LOOK_RAIL_RIGHT, 840 );
-	const IRegion2D quality = lookRect( LOOK_RAIL_LEFT, 858, LOOK_RAIL_RIGHT, 926 );
+	const IRegion2D look = touch ? lookRect( TOUCH_LOOK_LEFT, TOUCH_KEYS_TOP, TOUCH_LOOK_RIGHT, TOUCH_KEYS_BOTTOM )
+		: lookRect( LOOK_RAIL_LEFT, 774, LOOK_RAIL_RIGHT, 840 );
+	const IRegion2D quality = touch ? lookRect( TOUCH_QUALITY_LEFT, TOUCH_KEYS_TOP, TOUCH_QUALITY_RIGHT, TOUCH_KEYS_BOTTOM )
+		: lookRect( LOOK_RAIL_LEFT, 858, LOOK_RAIL_RIGHT, 926 );
 	const Bool inLook = mouse.x >= look.lo.x && mouse.x < look.hi.x && mouse.y >= look.lo.y && mouse.y < look.hi.y;
 	const Bool inQuality = mouse.x >= quality.lo.x && mouse.x < quality.hi.x && mouse.y >= quality.lo.y && mouse.y < quality.hi.y;
 	if( inLook || inQuality )
@@ -4523,16 +4636,18 @@ static void lookFrameDraw( GameWindow *window, WinInstanceData *instData )
 				s_lookHover = i;
 
 	// Look, with its badge; Quality with its word, its notch words, and LOCKED IN A MATCH in one
-	Int x = lookX( LOOK_RAIL_LEFT );
-	x += lookCaps( TheGameText->fetch( "GUI:OptionsLook" ), x, lookY( 784 ), UIStyle::MUTED ) + lookPx( 12.0f );
-	lookBadges( ROW_RESTART, x, lookY( 784 ) );
-	lookCaps( TheGameText->fetch( "GUI:OptionsQuality" ), lookX( LOOK_RAIL_LEFT ), lookY( 868 ), UIStyle::MUTED );
+	const Int lookCaption = lookY( touch ? TOUCH_FOOT_CAPTION : 784 );
+	const Int qualityCaption = lookY( touch ? TOUCH_FOOT_CAPTION : 868 );
+	Int x = lookX( touch ? TOUCH_LOOK_LEFT : LOOK_RAIL_LEFT );
+	x += lookCaps( TheGameText->fetch( "GUI:OptionsLook" ), x, lookCaption, UIStyle::MUTED ) + lookPx( 12.0f );
+	lookBadges( ROW_RESTART, x, lookCaption );
+	lookCaps( TheGameText->fetch( "GUI:OptionsQuality" ), lookX( touch ? TOUCH_QUALITY_LEFT : LOOK_RAIL_LEFT ), qualityCaption, UIStyle::MUTED );
 	Int detail = CUSTOMDETAIL;
 	if( comboBoxDetail )
 		GadgetComboBoxGetSelectedPos( comboBoxDetail, &detail );
 	lookCaps( TheGameText->fetch( detail >= ULTRADETAIL && detail < CUSTOMDETAIL ? TheDetailCaptions[ detail ] : "GUI:Custom" ),
-		lookX( LOOK_RAIL_RIGHT ), lookY( 868 ), UIStyle::INK, 2 );
-	if( s_lookQuality )
+		lookX( touch ? TOUCH_QUALITY_RIGHT : LOOK_RAIL_RIGHT ), qualityCaption, UIStyle::INK, 2 );
+	if( s_lookQuality && !touch )
 	{
 		const IRegion2D r = lookWindowRect( s_lookQuality );
 		GameWindow *thumb = GadgetSliderGetThumb( s_lookQuality );
@@ -4560,12 +4675,14 @@ static void lookFrameDraw( GameWindow *window, WinInstanceData *instData )
 			if( level != dropped )
 				lookCaps( TheGameText->fetch( steps[ level ] ), lefts[ level ], lookY( 914 ), level == lit ? UIStyle::ACTIVE : UIStyle::MUTED );
 	}
-	if( s_lookInMatch )
+	if( s_lookInMatch && !touch )
 		lookCaps( TheGameText->fetch( "GUI:OptionsLocked" ), lookX( LOOK_RAIL_LEFT ), lookY( 938 ), UIStyle::MUTED );
 
-	// the foot: a faint rule, the badges' legend beside the keys
-	const IRegion2D foot = lookRect( UIStyle::MENU_PANEL_LEFT + 2, LOOK_FOOT_RULE, UIStyle::MENU_PANEL_RIGHT - 2, LOOK_FOOT_RULE + 1 );
+	// the foot: a faint rule, the badges' legend beside the keys; a phone's foot holds Look and Quality instead
+	const IRegion2D foot = lookRect( panelLeft + 2, LOOK_FOOT_RULE, panelRight - 2, LOOK_FOOT_RULE + 1 );
 	lookFill( foot, UIStyle::withAlpha( UIStyle::FRAME, 160 ) );
+	if( touch )
+		return;
 	GameFont *hint = UIStyle::menuFont( UIStyle::MENU_TEXT_HINT );
 	const Int middle = lookY( LOOK_KEYS_MIDDLE );
 	x = lookX( LOOK_ROWS_LEFT );
@@ -4578,6 +4695,7 @@ static void lookFrameDraw( GameWindow *window, WinInstanceData *instData )
 /// the screen's look, once its layout is up: fonts, draws, the pages as items
 static void lookStyle( void )
 {
+	lookUseTouchGeometry();
 	s_lookTitle = lookFind( "LabelTitle" );
 	s_lookVersion = lookFind( "LabelVersion" );
 	s_lookPane = lookFind( "OptionsPane" );
@@ -4638,10 +4756,12 @@ static void lookStyle( void )
 	UIStyle::setMenuKey( lookFind( "ButtonAccept" ), TRUE );
 
 	// the merged views' entries; Reflections only where Modern water's reflections draw
-	lookFillView( s_lookFiltering, "GUI:OptionsFiltering%d", TEXTURE_FILTERING_ENTRY_COUNT );
+	// the phone's list stops at Anisotropic 4x, and its water is Classic, which has no reflections
+	lookFillView( s_lookFiltering, "GUI:OptionsFiltering%d",
+		TouchUI_enabled() ? (Int)PHONE_TEXTURE_FILTERING_ENTRY_COUNT : (Int)TEXTURE_FILTERING_ENTRY_COUNT );
 	lookFillView( s_lookReflections, "GUI:OptionsReflections%d", WATER_REFLECTIONS_ENTRY_COUNT );
 	if( s_lookReflections )
-		s_lookReflections->winHide( !modernWaterSettingsSupported() );
+		s_lookReflections->winHide( !modernWaterSettingsSupported() || TouchUI_enabled() );
 	// one monitor is no choice
 	if( comboBoxMonitor && menuMonitorCount < 2 )
 		comboBoxMonitor->winHide( TRUE );
@@ -5200,6 +5320,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	}
 
 	fillCatalogWidgets();
+	hidePhoneRows();
 	OptionsHotkeysInit();
 	s_lookInMatch = ( TheGameLogic->isInGame() && TheGameLogic->getGameMode() != GAME_SHELL ) || TheGameSpyInfo;
 	lookStyle();

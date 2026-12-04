@@ -221,9 +221,12 @@ unsigned msaaSamplesForLevel( Int level )
 }
 
 //-----------------------------------------------------------------------------
-static const Int TheFrameRateLimits[ FRAME_RATE_LIMIT_COUNT ] = { 0, 240, 144, 120, 60, 180, 165 };
-// the combo box's order, entry to level: Off, 240, 180, 165, 144, 120, 60
-static const Int TheFrameRateLimitEntries[ FRAME_RATE_LIMIT_COUNT ] = { 0, 1, 5, 6, 2, 3, 4 };
+static const Int TheFrameRateLimits[ FRAME_RATE_LIMIT_COUNT ] = { 0, 240, 144, 120, 60, 180, 165, 30 };
+// the combo box's order, entry to level: Off, 240, 180, 165, 144, 120, 60, and the phone's 30, which the
+// desktop box leaves off its end
+static const Int TheFrameRateLimitEntries[ FRAME_RATE_LIMIT_COUNT ] = { 0, 1, 5, 6, 2, 3, 4, 7 };
+// the phone's box: 60 and 30
+static const Int ThePhoneFrameRateLimitEntries[] = { FRAME_RATE_LIMIT_60, FRAME_RATE_LIMIT_30 };
 
 Int frameRateLimitForLevel( Int level )
 {
@@ -240,6 +243,11 @@ static const Int *optionEntryOrder( const OptionDef& def, Int *count )
 {
 	if( strcmp( def.iniKey, "FrameRateLimit" ) == 0 )
 	{
+		if( TheGlobalData && TheGlobalData->m_touchControls )
+		{
+			*count = (Int)( sizeof( ThePhoneFrameRateLimitEntries ) / sizeof( ThePhoneFrameRateLimitEntries[ 0 ] ) );
+			return ThePhoneFrameRateLimitEntries;
+		}
 		*count = FRAME_RATE_LIMIT_COUNT;
 		return TheFrameRateLimitEntries;
 	}
@@ -1494,4 +1502,106 @@ void saveOptionsToPreferences( UserPreferences& pref )
 		const OptionDef& def = TheOptionCatalog[ i ];
 		pref[ AsciiString( def.iniKey ) ] = formatOptionValue( def, def.get() );
 	}
+}
+
+//-----------------------------------------------------------------------------
+// The phone's rows (OptionsCatalog.h).  forcedOff: held at 0 in memory, the row's off (Classic water and
+// clouds, no glow, no multisampling, the Reforged bar across the whole screen).  The rest are the
+// desktop's screen and mouse, hidden and left as they are: the platform layer owns the phone's window,
+// and a desktop -touch run keeps its own.
+struct PhoneOptionRow
+{
+	const char *iniKey;
+	Bool forcedOff;
+};
+
+static const PhoneOptionRow ThePhoneOptionRows[] =
+{
+	// what a phone never draws
+	{ "AmbientOcclusion", TRUE },
+	{ "SunShafts", TRUE },
+	{ "InternalHdr", TRUE },
+	{ "Firelight", TRUE },
+	{ "HeatHaze", TRUE },
+	{ "SmokeFireLighting", TRUE },
+	{ "VolumetricSmokeShadows", TRUE },
+	{ "ShadowsForParticles", TRUE },
+	{ "GroundFoliage", TRUE },
+	{ "TerrainRelief", TRUE },
+	{ "Weather", TRUE },
+	{ "Atmosphere", TRUE },
+	{ "MapLight", TRUE },
+	{ "WaterStyle", TRUE },
+	{ "CloudStyle", TRUE },
+	{ "MSAA", TRUE },
+	{ "FullDetailAtDistance", TRUE },
+	{ "ParticleBounce", TRUE },
+	{ "Bloom", TRUE },
+	// Modern water's own rows: nothing reads them under Classic water
+	{ "WaterReflection", FALSE },
+	{ "WaterReflectionEnabled", FALSE },
+	{ "WaterFftResolution", FALSE },
+	{ "WaterRefractionQuality", FALSE },
+	{ "WaterReflectionDetail", FALSE },
+	{ "MapAwareWaveHeading", FALSE },
+	{ "UnderwaterClarity", FALSE },
+	// the desktop's: keyboard light, mouse, the window and the HUD the touch controls replace
+	{ "ChromaLighting", TRUE },
+	{ "EdgeScrollInWindowedMode", TRUE },
+	{ "HudLayout", TRUE },
+	{ "HudWidth", TRUE },
+	{ "GridKeys", TRUE },
+	{ "WheelZoomToCursor", FALSE },
+	{ "WindowMode", FALSE },
+	{ "FullscreenScaling", FALSE },
+	{ "VSync", FALSE },
+};
+
+Bool optionHiddenOnPhone( const OptionDef& def )
+{
+	for( Int i = 0; i < (Int)( sizeof( ThePhoneOptionRows ) / sizeof( ThePhoneOptionRows[ 0 ] ) ); ++i )
+		if( strcmp( def.iniKey, ThePhoneOptionRows[ i ].iniKey ) == 0 )
+			return TRUE;
+	return FALSE;
+}
+
+void forcePhoneOptions( void )
+{
+	if( TheWritableGlobalData == NULL || !TheGlobalData->m_touchControls )
+		return;
+
+	for( Int i = 0; i < (Int)( sizeof( ThePhoneOptionRows ) / sizeof( ThePhoneOptionRows[ 0 ] ) ); ++i )
+	{
+		const OptionDef *def = ThePhoneOptionRows[ i ].forcedOff ? findOptionDef( ThePhoneOptionRows[ i ].iniKey ) : NULL;
+		if( def && def->get() != 0 )
+			def->set( 0 );
+	}
+
+	GlobalData *data = TheWritableGlobalData;
+	// EA's heat shimmer is Heat Haze's other half on the screen; -rtShadows traces over any level
+	data->m_useHeatEffects = FALSE;
+	data->m_rtShadows = FALSE;
+	data->m_shadowQuality = min( data->m_shadowQuality, (Int)PHONE_MAX_SHADOW_QUALITY );
+	// 0 is the card's own choice, which a recent one makes 16x
+	if( data->m_anisotropyLevel <= 0 || data->m_anisotropyLevel > PHONE_MAX_ANISOTROPY )
+		data->m_anisotropyLevel = PHONE_MAX_ANISOTROPY;
+	if( data->m_frameRateLimit != FRAME_RATE_LIMIT_30 )
+		data->m_frameRateLimit = FRAME_RATE_LIMIT_60;
+	data->m_maxParticleCount = min( data->m_maxParticleCount, (Int)PHONE_MAX_PARTICLE_COUNT );
+	if( data->m_particleCapOverride > PHONE_MAX_PARTICLE_COUNT )
+		data->m_particleCapOverride = PHONE_MAX_PARTICLE_COUNT;
+	data->m_gpuParticleCapacity = min( data->m_gpuParticleCapacity, (Int)PHONE_GPU_PARTICLE_CAPACITY );
+	if( data->m_gpuParticleCapacityOverride > PHONE_GPU_PARTICLE_CAPACITY )
+		data->m_gpuParticleCapacityOverride = PHONE_GPU_PARTICLE_CAPACITY;
+}
+
+Int phoneGraphicsQualityValue( const GraphicsQualityRow &row, Int value )
+{
+	if( strcmp( row.control, "ParticleCapSlider" ) == 0 )
+		return min( value, (Int)PHONE_MAX_PARTICLE_COUNT );
+	if( strcmp( row.control, "ComboBoxShadowQuality" ) == 0 )
+		return min( value, (Int)PHONE_MAX_SHADOW_QUALITY );
+	if( strcmp( row.control, "SliderAnisotropy" ) == 0 && ( value <= 0 || value > PHONE_MAX_ANISOTROPY ) )
+		return PHONE_MAX_ANISOTROPY;
+	return value;
 }

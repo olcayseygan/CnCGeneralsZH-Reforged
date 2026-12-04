@@ -203,7 +203,13 @@ Bool SdlInput_dispatch( const SDL_Event &event )
 			if (down && (event.key.scancode == SDL_SCANCODE_RETURN || event.key.scancode == SDL_SCANCODE_KP_ENTER)
 					&& theIME() != NULL)
 				theIME()->enterPressed();
-			const UnsignedByte dik = SdlKeyTable_dikFor( event.key.scancode );
+			UnsignedByte dik = SdlKeyTable_dikFor( event.key.scancode );
+#ifdef __ANDROID__
+			// Back, trapped (SdlGameEngine.cpp), is Escape: every screen's way out.  Not in SdlKeyTable, where
+			// a desktop keyboard's browser Back key would have become Escape as well.
+			if (event.key.scancode == SDL_SCANCODE_AC_BACK)
+				dik = DIK_ESCAPE;
+#endif
 			if (dik != 0 && SdlKeyboard::active() != NULL)
 				SdlKeyboard::active()->addKey( dik, down );
 			return TRUE;

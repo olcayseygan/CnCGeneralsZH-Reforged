@@ -249,6 +249,11 @@ public:
 	bool Configure_Presentation(bool vsync);
 	bool Presentation_Ready() const { return Window == NULL || PresentationKnown; }
 	bool Using_VSync() const { return Window != NULL && VSync; }
+	/// Android's lifecycle (SdlGameEngine): an app in the background has no surface to show on, so the
+	/// window is let go of at once, and the first Present after the app comes back claims it again, which
+	/// has SDL make a swapchain on the new surface.  Presents between show nothing (not_shown).  Nothing
+	/// calls it off Android, where the window stays claimed from Create to the end.
+	static void Set_Window_Suspended(bool suspended);
 
 	/// PERF1's timing aid (PosixDevice9's ZH_GPU_TIMING): with Serialize_Submits, every submit waits for
 	/// its fence, so the waits add up to the GPU's time for the work (CPU and GPU no longer overlap, so a
@@ -386,6 +391,9 @@ private:
 
 	SDL_GPUDevice * GpuDevice;
 	SDL_Window * Window;				///< C2's, claimed; null for an offscreen frame
+	bool WindowClaimed;			///< Window is claimed for GpuDevice now: false only while Set_Window_Suspended holds it
+	/// Lets go of Window while suspended, claims it back once not; true when Present may acquire from it.
+	bool Hold_Window();
 	bool VSync;					///< last confirmed swapchain mode; SDL claims a window with VSYNC
 	bool PresentationKnown;		///< a failed backend change must be retried, never treated as a cache hit
 	SDL_GPUTexture * BackBuffer;
@@ -517,5 +525,8 @@ private:
 
 /// Whether the three ramps are D3D9's identity, value i as i * 257, which Present takes as a blit.
 bool Sdl_Gamma_Is_Identity(const uint16_t (*ramp)[256]);
+
+/// SdlGpuFrame::Set_Window_Suspended under a plain name, for SdlGameEngine.cpp, which declares it itself.
+void SdlGpuFrame_SetWindowSuspended(bool suspended);
 
 #endif // SDLGPUFRAME_H

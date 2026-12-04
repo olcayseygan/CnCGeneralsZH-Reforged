@@ -45,7 +45,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
     private File root;
     private FrameLayout screen;
     private LinearLayout panel;
-    private int insetLeft, insetTop, insetRight, insetBottom;
+    private int insetLeft, insetTop, insetRight, insetBottom, screenWidth;
     private long installedCode;
     private String installedVersion = "unknown";
 
@@ -86,9 +86,9 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
         } catch (PackageManager.NameNotFoundException e) {
             installedCode = Long.MAX_VALUE;
         }
-        int height = Math.min(getWindowManager().getCurrentWindowMetrics().getBounds().width(),
-            getWindowManager().getCurrentWindowMetrics().getBounds().height());
-        look = new Look(height);
+        android.graphics.Rect bounds = getWindowManager().getCurrentWindowMetrics().getBounds();
+        screenWidth = Math.max(bounds.width(), bounds.height());
+        look = new Look(Math.min(bounds.width(), bounds.height()));
         screen = new FrameLayout(this);
         screen.setBackground(look.backdrop());
         screen.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
@@ -353,17 +353,33 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
 
     // ---------------------------------------------------------------------------------- layout
 
-    /** The panel inside the safe area: the OS cutout, never less than the spec's 36 u at the sides. */
+    /**
+     * The panel is the whole safe area, as the game's touch sheets are (TouchBox::sheet, the owner's
+     * 2026-12-04 decision): the OS cutout, never less than the spec's 36 u at the sides, top to bottom
+     * inside the cutout, nothing of the backdrop showing between it and the inset.
+     */
     private void placePanel() {
         if (panel == null)
             return;
         FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) panel.getLayoutParams();
-        p.leftMargin = Math.max(insetLeft, look.px(Look.INSET)) + look.px(17);
-        p.rightMargin = Math.max(insetRight, look.px(Look.INSET)) + look.px(17);
-        p.topMargin = insetTop + look.px(19);
-        p.bottomMargin = Math.max(insetBottom, look.px(18)) + look.px(9);
+        p.leftMargin = sideInset(insetLeft);
+        p.rightMargin = sideInset(insetRight);
+        p.topMargin = insetTop;
+        p.bottomMargin = insetBottom;
         panel.setLayoutParams(p);
     }
+
+    private int sideInset(int cutout) {
+        return Math.max(cutout, look.px(Look.INSET));
+    }
+
+    /** The panel's inner width in px: the safe area less the body's 24 u at each side. */
+    private int bodyWidth() {
+        return screenWidth - sideInset(insetLeft) - sideInset(insetRight) - 2 * look.px(PAD_SIDE);
+    }
+
+    // The sheet's measures: the body 24 u in from the sides, the key row 16 u off the foot.
+    private static final float PAD_SIDE = 24, PAD_TOP = 20, PAD_FOOT = 16;
 
     /** A new panel with the title and its line; returns it for the body to go under. */
     private LinearLayout newPanel(String title, String subtitle) {
@@ -375,7 +391,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackground(look.panel());
-        panel.setPadding(look.px(20), look.px(14), look.px(20), look.px(16));
+        panel.setPadding(look.px(PAD_SIDE), look.px(PAD_TOP), look.px(PAD_SIDE), look.px(PAD_FOOT));
         screen.addView(panel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         placePanel();
         panel.addView(look.caps(this, title, Look.TITLE, Look.WHITE), wrap());
@@ -457,7 +473,8 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
         FrameLayout finder = new FrameLayout(this);
         finder.setBackgroundColor(0xFF22242A);
         finder.setForeground(look.outline(Look.FRAME));
-        body.addView(finder, new LinearLayout.LayoutParams(look.px(300), ViewGroup.LayoutParams.MATCH_PARENT));
+        // 300 u on a phone; on a 16:10 or 4:3 tablet no more than 40% of the body, so the steps keep their words.
+        body.addView(finder, new LinearLayout.LayoutParams(Math.min(look.px(300), bodyWidth() * 2 / 5), ViewGroup.LayoutParams.MATCH_PARENT));
         preview = new TextureView(this);
         preview.setVisibility(View.GONE);
         finder.addView(preview, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -529,6 +546,8 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
         folderNote = look.text(this, "", Look.BODY, Look.ACTIVE, false);
         steps.addView(folderNote, row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 0));
 
+        // The key row runs the panel's whole width under the body, as on every other screen: secondary
+        // bottom left, the folder import bottom right, never squeezed by the viewfinder.
         LinearLayout foot = foot();
         addKey(foot, getString(R.string.zh_address), false, false, new Runnable() {
             @Override
@@ -546,7 +565,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
                 pickFolder();
             }
         });
-        steps.addView(foot, row(ViewGroup.LayoutParams.MATCH_PARENT, Look.PRIMARY_KEY, 12));
+        panel.addView(foot, row(ViewGroup.LayoutParams.MATCH_PARENT, Look.PRIMARY_KEY, 12));
     }
 
     private void scan() {
@@ -703,14 +722,16 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
     private TextView[] gameRow(String name) {
         LinearLayout line = new LinearLayout(this);
         line.setGravity(Gravity.CENTER_VERTICAL);
-        line.addView(look.caps(this, name, Look.SMALL, Look.ACTIVE), new LinearLayout.LayoutParams(look.px(130), ViewGroup.LayoutParams.WRAP_CONTENT));
+        // Fixed columns so the three bars start and end together; on a 4:3 tablet the counts column
+        // gives way first, to 30% of the body, still wide enough for "23 files · 1.6 GB", and the bar keeps the rest.
+        line.addView(look.caps(this, name, Look.SMALL, Look.ACTIVE), new LinearLayout.LayoutParams(look.px(120), ViewGroup.LayoutParams.WRAP_CONTENT));
         TextView what = look.text(this, "", Look.BODY, Look.SOFT, false);
-        line.addView(what, new LinearLayout.LayoutParams(look.px(250), ViewGroup.LayoutParams.WRAP_CONTENT));
+        line.addView(what, new LinearLayout.LayoutParams(Math.min(look.px(250), bodyWidth() * 3 / 10), ViewGroup.LayoutParams.WRAP_CONTENT));
         lastBar = look.new Meter(this, Look.EDGE);
         line.addView(lastBar, new LinearLayout.LayoutParams(0, look.px(12), 1));
         TextView state = look.text(this, "", Look.SMALL, Look.MUTED, false);
         state.setGravity(Gravity.END);
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(look.px(150), ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(look.px(130), ViewGroup.LayoutParams.WRAP_CONTENT);
         sp.leftMargin = look.px(Look.GAP * 2);
         line.addView(state, sp);
         panel.addView(line, row(ViewGroup.LayoutParams.MATCH_PARENT, 36, 8));

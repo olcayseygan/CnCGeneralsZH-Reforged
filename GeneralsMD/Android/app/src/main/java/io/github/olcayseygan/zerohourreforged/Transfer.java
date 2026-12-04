@@ -38,7 +38,8 @@ import org.libsdl.app.R;
  * The PC launcher's "Send to phone" (the contract both sides build to): its QR code reads
  * zhr-transfer://<lan-ip>:<port>/<token>; GET /manifest?t=<token> answers
  * {"version":1,"files":[{"name":"INIZH.big","dir":"","size":123,"sha256":"hex"}, ...]}, GET /file?t=<token>&i=<n>
- * streams file n and honours Range, and a wrong token is a 403. Each file lands as <name>.part, resumes from
+ * streams file n and honours Range, GET /done?t=<token> ends the session once every file is in, and a wrong token
+ * is a 403. Each file lands as <name>.part, resumes from
  * its length after a break, and is renamed only when its sha256 matches the manifest.
  *
  * Or a folder the player picks with the system file picker (SAF): its retail *.big, and a ZH_Generals folder in
@@ -144,6 +145,15 @@ final class Transfer implements Runnable {
     private static boolean retail(Item item) {
         return RETAIL.contains(item.name.toLowerCase(Locale.ROOT)) || KNOWN_PATHS.contains(knownPath(item));
     }
+
+    /** launcher/transfer.js isBaseGameArchive: no ZH in the name and not one of Zero Hour's unsuffixed four. */
+    private static boolean baseGame(String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        return !lower.endsWith("zh.big") && !ZH_UNSUFFIXED.contains(lower);
+    }
+
+    private static final Set<String> ZH_UNSUFFIXED = new HashSet<>(java.util.Arrays.asList(
+        "music.big", "patchdata.big", "patchini.big", "patchwindow.big"));
 
     private static boolean known(Item item, String sha256) {
         return KNOWN.contains(knownPath(item) + " " + sha256);
@@ -260,6 +270,8 @@ final class Transfer implements Runnable {
         if (error == 0)
             prefs.edit().putBoolean("importOpen", false).apply();
         listener.onFinished(this, error, detail);
+        if (error == 0 && fromPc)
+            done(); // after the screen has its answer: a PC gone quiet must not hold up PLAY
     }
 
     // ---------------------------------------------------------------------------------- the list
@@ -323,13 +335,16 @@ final class Transfer implements Runnable {
             zeroHour |= item.name.equalsIgnoreCase("INIZH.big");
             generals |= item.name.equalsIgnoreCase("INI.big");
         }
-        String dir = zeroHour ? "" : generals ? BASE_DIR : null;
-        if (dir == null)
+        if (!zeroHour && !generals)
             return R.string.zh_err_folder;
-        List<Item> base = zeroHour && baseFolder != null ? children(DocumentsContract.getDocumentId(baseFolder.document))
-            : new ArrayList<>();
+        // A copied install keeps both games' archives side by side (INIZH.big and INI.big): the base game's go to
+        // ZH_Generals all the same, split by name as launcher/transfer.js isBaseGameArchive does, and a
+        // ZH_Generals folder beside them is not read twice.
+        boolean copied = zeroHour && generals;
+        List<Item> base = zeroHour && !copied && baseFolder != null
+            ? children(DocumentsContract.getDocumentId(baseFolder.document)) : new ArrayList<>();
         for (Item item : top)
-            item.dir = dir;
+            item.dir = !zeroHour || (copied && baseGame(item.name)) ? BASE_DIR : "";
         for (Item item : base)
             item.dir = BASE_DIR;
         top.addAll(base);
@@ -553,6 +568,20 @@ final class Transfer implements Runnable {
         c.setUseCaches(false);
         c.setRequestProperty("Accept-Encoding", "identity");
         return c;
+    }
+
+    /** Every file in and checked: the PC ends its session now rather than after a quiet minute. Best effort. */
+    private void done() {
+        try {
+            HttpURLConnection c = open("/done?t=" + token);
+            try {
+                c.getResponseCode();
+            } finally {
+                c.disconnect();
+            }
+        } catch (IOException e) {
+            // the PC times the session out by itself
+        }
     }
 
     private static MessageDigest hash(File file, MessageDigest sha) throws IOException {

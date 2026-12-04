@@ -26,6 +26,19 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- A newer APK from the channel goes to the system installer, which asks the player -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- A network match behind another app plays on under MatchKeepAliveService; the notification is asked for
+         once before the first game, and refused it only hides the notice. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- The installer's confirm screen: package visibility (API 30+) would hide it from resolveActivity, and
+         LauncherActivity.pinToInstaller would refuse every update. -->
+    <queries>
+        <intent>
+            <action android:name="android.content.pm.action.CONFIRM_INSTALL" />
+        </intent>
+    </queries>
 
     <!-- usesCleartextTraffic: the PC launcher serves the game files over plain HTTP on the local network, with a
          one-time token and a sha256 per file. The channel and the crash service are https only (Channel.java). -->
@@ -63,5 +76,16 @@
             android:preferMinimalPostProcessing="true"
             android:windowSoftInputMode="adjustNothing|stateHidden"
             android:exported="true" />
+
+        <!-- stopWithTask: the player swiping the game away ends the match's hold too. -->
+        <service
+            android:name="io.github.olcayseygan.zerohourreforged.MatchKeepAliveService"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="true"
+            android:exported="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps a live multiplayer match connected to its peers while the player is briefly in another app; started only during a network match, stopped when the player returns or the match ends." />
+        </service>
     </application>
 </manifest>

@@ -37,7 +37,7 @@ import org.libsdl.app.R;
  */
 public class LauncherActivity extends Activity implements Transfer.Listener, QrScanner.Listener {
     static final String ACTION_INSTALL_STATUS = "io.github.olcayseygan.zerohourreforged.INSTALL_STATUS";
-    private static final int PICK_FOLDER = 1, CAMERA = 2;
+    private static final int PICK_FOLDER = 1, CAMERA = 2, NOTIFICATIONS = 3;
     private static final String USER_DATA = "Command and Conquer Generals Zero Hour Data";
 
     private Look look;
@@ -335,6 +335,14 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
     }
 
     private void startGame() {
+        // Once, before the first game: the notice a network match shows while it plays on behind another app
+        // (MatchKeepAliveService). Refused, the match still plays on; only the notice is hidden.
+        if (prefs != null && !prefs.getBoolean("askedNotifications", false)
+            && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            prefs.edit().putBoolean("askedNotifications", true).apply();
+            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, NOTIFICATIONS);
+            return;
+        }
         Intent game = new Intent(this, ZeroHourActivity.class);
         String args = getIntent() != null ? getIntent().getStringExtra("args") : null;
         if (args != null)
@@ -556,6 +564,10 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == NOTIFICATIONS) {
+            startGame();
+            return;
+        }
         if (requestCode != CAMERA || scanKey == null)
             return;
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED)
@@ -656,15 +668,11 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
         generalsWhat = gen[0];
         generalsState = gen[1];
         generalsBar = lastBar;
-        if (t.fromPc) {
-            TextView[] sha = gameRow(getString(R.string.zh_sha));
-            shaWhat = sha[0];
-            shaState = sha[1];
-            shaBar = lastBar;
-        } else {
-            shaWhat = shaState = null;
-            shaBar = null;
-        }
+        // Both sources hash every file against known-files.json's list.
+        TextView[] sha = gameRow(getString(R.string.zh_sha));
+        shaWhat = sha[0];
+        shaState = sha[1];
+        shaBar = lastBar;
 
         panel.addView(spacer());
         LinearLayout foot = foot();
@@ -742,8 +750,8 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
         what.setText(getString(R.string.zh_files_size, files, Transfer.size(bytes)));
         bar.set(bytes > 0 ? done / (float) bytes : 0);
         if (bytes > 0 && done >= bytes) {
-            // A folder copy has no list to check against: the tick alone.
-            state.setText(t.fromPc ? "✓ " + getString(R.string.zh_checked) : "✓");
+            // "checked" only once every file matched known-files.json; an edition not on it gets the tick alone.
+            state.setText(t.fileCount > 0 && t.checked == t.fileCount ? "✓ " + getString(R.string.zh_checked) : "✓");
             state.setTextColor(Look.ACTIVE);
         } else if (done > 0) {
             state.setText(getString(R.string.zh_now, t.current));

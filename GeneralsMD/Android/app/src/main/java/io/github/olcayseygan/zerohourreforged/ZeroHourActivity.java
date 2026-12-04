@@ -1,6 +1,7 @@
 package io.github.olcayseygan.zerohourreforged;
 
 import android.content.Context;
+import android.content.Intent;
 import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
@@ -58,6 +59,25 @@ public class ZeroHourActivity extends SDLActivity {
         if (!new File(data, "INIZH.big").exists())
             Log.e(TAG, "no INIZH.big in " + data + ": start from the launcher icon, or push the files (android-push-data.ps1)");
         super.onCreate(savedInstanceState);
+    }
+
+    /**
+     * A network match behind another app keeps the process runnable (MatchKeepAliveService). Called by
+     * SdlGameEngine.cpp's setMatchKeepAlive over JNI, "(Z)V", from the game's thread, only on a change.
+     * Starting from the background needs Android's short grace after the activity left the screen; outside it
+     * the start is refused and the match runs on as before.
+     */
+    public void setMatchKeepAlive(boolean on) {
+        Intent service = new Intent(this, MatchKeepAliveService.class);
+        try {
+            if (on)
+                startForegroundService(service);
+            else
+                startService(service.setAction(MatchKeepAliveService.ACTION_STOP));
+        } catch (RuntimeException e) {
+            // ForegroundServiceStartNotAllowedException, or a background start of the stop with no service running
+            Log.w(TAG, "match keep-alive " + (on ? "on" : "off") + " refused", e);
+        }
     }
 
     /** SDL3 is linked into libmain.so, so there is no libSDL3.so to load first. */

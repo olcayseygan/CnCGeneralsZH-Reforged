@@ -24527,6 +24527,10 @@ GUI:SPNoPreview
 "Önizleme yok"
 END
 
+GUI:SPNoSaves
+"Kayıtlı oyun yok"
+END
+
 GUI:SPNewSave
 "Yeni kayıt"
 END
@@ -25267,6 +25271,18 @@ END
 
 GUI:TouchOwnBuilding
 "BİNA"
+END
+
+GUI:TouchContext
+"BAĞLAM"
+END
+
+GUI:TouchNone
+"YOK"
+END
+
+GUI:TouchNoRadar
+"RADAR YOK"
 END
 
 GUI:OptionsRowsBelow

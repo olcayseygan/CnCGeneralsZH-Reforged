@@ -141,6 +141,8 @@ static int GetSystemMetrics( int which )
 #endif
 #include "Common/OptionsCatalog.h"
 #include "GameClient/TouchUI.h"
+#include "GameClient/TouchBox.h"
+#include "GameClient/TouchControls.h"
 #include "Platform/WaterScreenReflection.h"
 #include "Common/SubsystemInterface.h"
 #include "GameClient/GameText.h"
@@ -12251,6 +12253,126 @@ TEST(touch_ui_dp_points_and_layout_names)
 	CHECK_STR( TouchUI_layoutName( "Menus/MainMenuTouch.wnd" ).str(), "Menus/MainMenuTouch.wnd" );
 	CHECK_STR( TouchUI_layoutName( "foo.ini" ).str(), "foo.ini" );
 	CHECK_STR( TouchUI_layoutName( ".wnd" ).str(), ".wnd" );
+}
+
+/** The in-match touch HUD's side sheets are picked by the template's side, generals included and
+	 Türkiye by its own name (its base side is USA); an observer or a civilian draws the shared set.  A
+	 unit held in ÜRET's fan is one under 250 ms, one more each 250 ms after, cut to the purse but never
+	 to none; the count only goes out on the lift, so the cancel queues nothing. */
+TEST(touch_hud_side_suffix_and_held_unit_count)
+{
+	CHECK_STR( TouchControls_sideSuffix( "America" ), "America" );
+	CHECK_STR( TouchControls_sideSuffix( "AmericaLaserGeneral" ), "America" );
+	CHECK_STR( TouchControls_sideSuffix( "ChinaNukeGeneral" ), "China" );
+	CHECK_STR( TouchControls_sideSuffix( "GLAToxinGeneral" ), "Gla" );
+	CHECK_STR( TouchControls_sideSuffix( "GLA" ), "Gla" );
+	CHECK_STR( TouchControls_sideSuffix( "Turkiye" ), "Turkiye" );
+	CHECK_STR( TouchControls_sideSuffix( "USA" ), "" );
+	CHECK_STR( TouchControls_sideSuffix( "Observer" ), "" );
+	CHECK_STR( TouchControls_sideSuffix( "Civilian" ), "" );
+	CHECK_STR( TouchControls_sideSuffix( NULL ), "" );
+
+	CHECK_EQ( TouchControls_unitsForHold( 0, 200, 10000 ), 1 );
+	CHECK_EQ( TouchControls_unitsForHold( 249, 200, 10000 ), 1 );
+	CHECK_EQ( TouchControls_unitsForHold( 500, 200, 10000 ), 2 );
+	CHECK_EQ( TouchControls_unitsForHold( 1400, 200, 10000 ), 5 );
+	CHECK_EQ( TouchControls_unitsForHold( 2000, 200, 10000 ), 8 );
+	CHECK_EQ( TouchControls_unitsForHold( 2000, 200, 700 ), 3 );
+	CHECK_EQ( TouchControls_unitsForHold( 2000, 200, 100 ), 1 );
+	CHECK_EQ( TouchControls_unitsForHold( 2000, 200, -50 ), 1 );
+	CHECK_EQ( TouchControls_unitsForHold( 1000, 0, 0 ), 4 );
+}
+
+/** The touch sheet every opened box fills the screen with (TouchBox::Sheet): the whole safe area, BACK
+	 48 dp tall at the bar's left, the body between the bar and the 64 dp key row, the main key at the
+	 row's right end and the next one a gap to its left; without keys the body runs to the foot.  A
+	 drawn body scrolls its rows without passing either end. */
+TEST(touch_sheet_fills_the_safe_area)
+{
+	const TouchBox::Sheet s = TouchBox::sheetOn( 2400, 1080, 84, 0, 84, 0, TRUE );
+	CHECK_EQ( s.whole.lo.x, 84 );
+	CHECK_EQ( s.whole.hi.x, 2316 );
+	CHECK_EQ( s.whole.lo.y, 0 );
+	CHECK_EQ( s.whole.hi.y, 1080 );
+	CHECK_EQ( s.back.lo.x, 103 );
+	CHECK_EQ( s.back.hi.x, 441 );
+	CHECK_EQ( s.back.hi.y - s.back.lo.y, TouchUI_dpOn( TOUCH_TARGET_DP, 1080 ) );
+	CHECK_EQ( s.barBottom, 150 );
+	CHECK_EQ( s.title.lo.x, 479 );
+	CHECK_EQ( s.title.hi.x, 2260 );
+	CHECK_EQ( s.body.lo.x, 140 );
+	CHECK_EQ( s.body.hi.x, 2260 );
+	CHECK_EQ( s.body.lo.y, 169 );
+	CHECK_EQ( s.body.hi.y, 854 );
+	CHECK_EQ( s.keys.lo.y, 892 );
+	CHECK_EQ( s.keys.hi.y, 1042 );
+	const IRegion2D primary = TouchBox::sheetKey( s, 0 );
+	const IRegion2D next = TouchBox::sheetKey( s, 1 );
+	CHECK_EQ( primary.hi.x, 2297 );
+	CHECK_EQ( primary.hi.x - primary.lo.x, TouchUI_dpOn( TOUCH_PRIMARY_KEY_WIDTH_DP, 1080 ) );
+	CHECK_EQ( next.hi.x, primary.lo.x - s.gap );
+	CHECK( TouchBox::holds( s.back, 103, 19 ) );
+	CHECK( !TouchBox::holds( s.back, 441, 19 ) );
+
+	// 16:9 has the same bar and rows, the safe area's own width
+	const TouchBox::Sheet n = TouchBox::sheetOn( 1920, 1080, 84, 0, 84, 0, TRUE );
+	CHECK_EQ( n.whole.hi.x, 1836 );
+	CHECK_EQ( n.body.hi.x, 1780 );
+	CHECK_EQ( TouchBox::sheetKey( n, 0 ).hi.x, 1817 );
+
+	// no keys: the body runs to the foot and the row has no height
+	const TouchBox::Sheet bare = TouchBox::sheetOn( 2400, 1080, 84, 0, 84, 0, FALSE );
+	CHECK_EQ( bare.body.hi.y, 1061 );
+	CHECK_EQ( bare.keys.hi.y - bare.keys.lo.y, 0 );
+
+	CHECK_EQ( TouchBox::scrolled( 0, 1, 10, 4 ), 1 );
+	CHECK_EQ( TouchBox::scrolled( 6, 1, 10, 4 ), 6 );
+	CHECK_EQ( TouchBox::scrolled( 0, -1, 10, 4 ), 0 );
+	CHECK_EQ( TouchBox::scrolled( 0, 1, 3, 4 ), 0 );
+}
+
+/** The touch room's seat sheet (GUIUtil.cpp, openSeatSheet): the boxes a seat's sheet holds in each
+	 mode, as its row on the desktop holds them, and their places two a line in a 2400x1080 sheet's body. */
+TEST(touch_seat_sheet_holds_the_rows_boxes)
+{
+	Int f[ LOBBY_SHEET_FIELDS ];
+	// an open or closed seat: who sits there, nothing else
+	CHECK_EQ( LobbySeatSheetFields( FALSE, TRUE, LOBBY_SEATS_CLASSIC, f ), 1 );
+	CHECK_EQ( f[ 0 ], (Int)LOBBY_SHEET_PLAYER );
+	// a classic computer: all six, its personality after its level
+	CHECK_EQ( LobbySeatSheetFields( TRUE, TRUE, LOBBY_SEATS_CLASSIC, f ), 6 );
+	CHECK_EQ( f[ 1 ], (Int)LOBBY_SHEET_PERSONA );
+	CHECK_EQ( f[ 5 ], (Int)LOBBY_SHEET_HANDICAP );
+	// a player: no personality
+	CHECK_EQ( LobbySeatSheetFields( TRUE, FALSE, LOBBY_SEATS_CLASSIC, f ), 5 );
+	CHECK_EQ( f[ 1 ], (Int)LOBBY_SHEET_ARMY );
+	// Apocalypse has no team, Direct Strike no handicap, Art of Defense neither
+	CHECK_EQ( LobbySeatSheetFields( TRUE, FALSE, LOBBY_SEATS_APOCALYPSE, f ), 4 );
+	CHECK_EQ( f[ 3 ], (Int)LOBBY_SHEET_HANDICAP );
+	CHECK_EQ( LobbySeatSheetFields( TRUE, FALSE, LOBBY_SEATS_DIRECT_STRIKE, f ), 4 );
+	CHECK_EQ( f[ 3 ], (Int)LOBBY_SHEET_TEAM );
+	CHECK_EQ( LobbySeatSheetFields( TRUE, FALSE, LOBBY_SEATS_AOD, f ), 3 );
+	CHECK_EQ( f[ 2 ], (Int)LOBBY_SHEET_COLOUR );
+
+	// two a line in the body of a key-less sheet, a 28 dp band over a 48 dp box, 8 dp apart
+	const TouchBox::Sheet s = TouchBox::sheetOn( 2400, 1080, 84, 0, 84, 0, FALSE );
+	const Int band = TouchUI_dpOn( 28.0f, 1080 ), box = TouchUI_dpOn( TOUCH_TARGET_DP, 1080 );
+	IRegion2D label, field;
+	LobbySeatSheetSpot( s.body, 0, s.gap, band, box, &label, &field );
+	CHECK_EQ( label.lo.x, s.body.lo.x );
+	CHECK_EQ( label.lo.y, s.body.lo.y );
+	CHECK_EQ( field.lo.y, label.hi.y );
+	CHECK_EQ( field.hi.y - field.lo.y, box );
+	IRegion2D right, rightField;
+	LobbySeatSheetSpot( s.body, 1, s.gap, band, box, &right, &rightField );
+	CHECK_EQ( right.lo.x, label.hi.x + s.gap );
+	CHECK( right.hi.x <= s.body.hi.x );
+	CHECK_EQ( right.lo.y, label.lo.y );
+	// the sixth box's foot stays inside the body: six fit without a scroll
+	LobbySeatSheetSpot( s.body, 5, s.gap, band, box, &label, &field );
+	CHECK_EQ( label.lo.x, right.lo.x );
+	CHECK_EQ( label.lo.y, s.body.lo.y + 2 * ( band + box + s.gap ) );
+	CHECK( field.hi.y <= s.body.hi.y );
 }
 
 /** The interface's layout and width: Classic and the whole screen with no line, so a key-less file
@@ -31354,6 +31476,21 @@ TEST(reforged_lod_copy_is_drawn_only_when_it_keeps_what_the_logic_reads)
 	 the user folder, or a stray archive that sorts before TexturesZH.big.  None of them is drawn.  The
 	 stray's copy goes back to EA's, its other extension and its copy in a language folder go, a name of
 	 its own stays; a loose copy loses everywhere but Art\Textures under a name the fork ships. */
+/* The touch HUD's sheets a side are the phone's art alone, so CMakeLists.txt keeps them off the fork's texture list
+	 and the INI CRC does not hash them: a phone and a desktop join each other.  The shared sheets stay on it. */
+TEST(the_touch_hud_side_sheets_stay_out_of_the_ini_crc)
+{
+	const std::set<std::string> &forks = FileSystem::forkTextures();
+	CHECK( forks.count( "reforgedhudtouchkeys.dds" ) == 1 );
+	CHECK( forks.count( "reforgedhudtouchplates.dds" ) == 1 );
+	static const char *const sides[] = { "america", "china", "gla", "turkiye" };
+	for( Int i = 0; i < 4; ++i )
+	{
+		CHECK( forks.count( std::string( "reforgedhudtouchkeys" ) + sides[i] + ".dds" ) == 0 );
+		CHECK( forks.count( std::string( "reforgedhudtouchplates" ) + sides[i] + ".dds" ) == 0 );
+	}
+}
+
 TEST(a_retail_texture_comes_only_from_the_games_own_sources)
 {
 	CHECK( bootOnce() );
@@ -35394,4 +35531,14 @@ TEST(flowfield_walk_estimate_counts_the_way_round)
 	CHECK(openWalk >= 540.0f);
 	CHECK(walledWalk > openWalk + 500.0f);
 	CHECK(walledWalk == walled.estimateWalkDistance(FLOW_LOCO_VEHICLE, from, to));
+}
+
+#include "GameNetwork/GameSpy/LobbyUtils.h"
+
+/* A LAN name past the protocol's 12 letters is sent cut with the ellipsis as its twelfth, never chopped bare. */
+TEST(lan_name_past_its_limit_is_cut_with_an_ellipsis)
+{
+	CHECK( LobbyCutName( UnicodeString( u"DESKTOP-A6QKV3R" ), 12 ) == UnicodeString( u"DESKTOP-A6Q…" ) );
+	CHECK( LobbyCutName( UnicodeString( u"DESKTOP-A6QK" ), 12 ) == UnicodeString( u"DESKTOP-A6QK" ) );
+	CHECK( LobbyCutName( UnicodeString( u"Tank" ), 12 ) == UnicodeString( u"Tank" ) );
 }

@@ -10350,6 +10350,10 @@ GUI:SPNoPreview
 "No preview"
 END
 
+GUI:SPNoSaves
+"No saved games"
+END
+
 GUI:SPNewSave
 "New save"
 END
@@ -11093,6 +11097,18 @@ END
 
 GUI:TouchOwnBuilding
 "BUILDING"
+END
+
+GUI:TouchContext
+"CONTEXT"
+END
+
+GUI:TouchNone
+"NONE"
+END
+
+GUI:TouchNoRadar
+"NO RADAR"
 END
 
 GUI:OptionsRowsBelow

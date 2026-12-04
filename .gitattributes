@@ -11,6 +11,9 @@ GeneralsMD/Code/Libraries/Source/lzhl-*.patch text eol=lf
 # So are SDL3's, and the same holds for its patches.
 GeneralsMD/Code/Libraries/Source/sdl3-*.patch text eol=lf
 
+# And the GameSpy SDK's, which vendor.sh applies in Git Bash too.
+GeneralsMD/Code/Libraries/Source/gamespy-*.patch text eol=lf
+
 # FFmpeg's own files, committed as they came out of its build: no line ending conversion on the
 # headers, and the DLLs and import libraries are binary.
 GeneralsMD/Code/Libraries/Source/FFmpeg/dist/** -text

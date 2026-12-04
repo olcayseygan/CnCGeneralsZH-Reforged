@@ -4849,6 +4849,7 @@ Libraries/Source/debug/test5/test5.dsp
 Libraries/Source/debug/test6/test6.cpp
 Libraries/Source/debug/test6/test6.dsp
 Libraries/Source/freetype/.gitignore
+Libraries/Source/gamespy-android-no-cancel.patch
 Libraries/Source/gamespy-gsi-unix.patch
 Libraries/Source/gamespy-strlwr-c-only.patch
 Libraries/Source/glslang/.gitignore

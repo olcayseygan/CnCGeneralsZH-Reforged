@@ -1,0 +1,18 @@
+diff --git a/src/common/linux/gsthreadlinux.c b/src/common/linux/gsthreadlinux.c
+--- a/src/common/linux/gsthreadlinux.c
++++ b/src/common/linux/gsthreadlinux.c
+@@ -69,7 +69,14 @@ void gsiCancelThread(GSIThreadID id)
+     //should i destroy the attributes here?
+     pthread_attr_destroy(&id.attr);
+
++#if defined(__ANDROID__)
++    // Zero Hour Reforged: Android.  Bionic has no pthread_cancel, so the thread is detached and left
++    // to finish on its own.  The GameSpy services are gone and this only cancels a DNS lookup.
++    // Applied by Tools/vendor.sh; see Libraries/Source/gamespy-android-no-cancel.patch.
++    if (pthread_detach(id.thread) != PTHREAD_NO_ERROR) {
++#else
+     if (pthread_cancel(id.thread) != PTHREAD_NO_ERROR) {
++#endif
+         //there was an error - how should we handle these? or should we?
+         gsDebugFormat(GSIDebugCat_Common, GSIDebugType_Misc, GSIDebugLevel_WarmError, "Failed to cancel thread\r\n");
+     }

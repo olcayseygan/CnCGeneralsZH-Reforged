@@ -82,6 +82,13 @@ if(ZH_PLATFORM_LINUX)
   endif()
 endif()
 
+# The NDK's Clang turns MSVC's `#pragma comment(lib, ...)` (GameMemory.cpp's GameEngine, profile.h's
+# profile.lib) into ELF dependent-library entries, and its LLD then refuses to link without libraries
+# that exist only as Windows names.
+if(ZH_PLATFORM_ANDROID)
+  add_link_options(-Wl,--no-dependent-libraries)
+endif()
+
 # compile_commands.json: every source's exact compile command, which Tools/syntax_sweep.py and
 # clangd read.  Ninja can produce it on demand; a Makefiles tree has nothing else that carries each
 # target's own -D flags.  POSIX only because only the POSIX tooling reads it - include_case_check
@@ -866,8 +873,9 @@ endif()  # ZH_PLATFORM_WINDOWS - MIDL-generated browser dispatch
 # ---- gamespy --------------------------------------------------------------
 # Every platform (B6): the SDK is CMake-based and portable, and gameengine's online code - PeerThread,
 # BuddyThread, PersistentStorageThread, MainMenuUtils - calls 89 of its entry points.  Built for real
-# rather than stubbed, with Tools/vendor.sh's two patches applied (gamespy-strlwr-c-only.patch, and
-# gamespy-gsi-unix.patch, which renames its _UNIX to GSI_UNIX so no engine file sees _UNIX).  Nothing
+# rather than stubbed, with Tools/vendor.sh's three patches applied (gamespy-strlwr-c-only.patch,
+# gamespy-gsi-unix.patch, which renames its _UNIX to GSI_UNIX so no engine file sees _UNIX, and
+# gamespy-android-no-cancel.patch, since Bionic has no pthread_cancel).  Nothing
 # in it runs until a player opens the online menus, and the services it would reach are gone.
 # PLAN.md called for hand-written stubs behind the five GameSpy* libs, but the
 # real SDK is open source (TheSuperHackers/GamespySDK, itself CMake-based), so
@@ -881,6 +889,16 @@ set(GS_SECURESECONNECT  OFF CACHE BOOL "" FORCE)
 set(GS_BUILD_TESTS      OFF CACHE BOOL "" FORCE)
 set(GS_INCLUDE_VOICE    OFF CACHE BOOL "" FORCE)
 add_subdirectory(${LIBSRC}/GameSpy ${CMAKE_CURRENT_BINARY_DIR}/gamespy)
+# Each SDK library sets POSITION_INDEPENDENT_CODE to BUILD_SHARED_LIBS, off here, which overrides the
+# NDK's default; Android's game is a shared library (libmain.so), and LLD refuses non-PIC code in one.
+if(ZH_PLATFORM_ANDROID)
+  foreach(gs_target gschat gscommon gscdkey gshttp gsgp gsgstats gsgt2 gsnatneg gspeer gspinger gspt gsqr
+      gsqr2 gssake gssc gsserverbrowsing gsvoice2 gswebservices)
+    if(TARGET ${gs_target})
+      set_target_properties(${gs_target} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    endif()
+  endforeach()
+endif()
 
 # ---- mbedtls --------------------------------------------------------------
 # mbedTLS 3.6.7 (Apache-2.0), fetched by both vendor scripts: the TLS under the online service's lobby

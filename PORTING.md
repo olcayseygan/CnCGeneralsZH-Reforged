@@ -14,7 +14,7 @@ with its verification status, in [docs/porting/windows-impact.md](docs/porting/w
 | macOS x86_64 | AppleClang (Intel Macs, or Rosetta) | the same, on Metal | builds and runs; a universal2 app can be made at release time |
 | Linux x86_64, including the Steam Deck | GCC or Clang, glibc 2.31 or later for the portable package | the same device, Vulkan underneath | playable; engine-only AppImage, `.deb`, `.rpm`, Arch package and Flatpak, and a portable folder |
 | Linux arm64 | GCC or Clang | Vulkan | builds and passes ctest; no packaging yet |
-| Android arm64-v8a | the NDK's Clang, Android 13 (API 33) or later | the same device, Vulkan underneath | first build scripted (`build-android.sh`), not yet compiled; no movies, no touch controls |
+| Android arm64-v8a | the NDK's Clang, Android 13 (API 33) or later | the same device, Vulkan underneath | `build-android.sh` makes a debug APK (first built on Windows in Git Bash, 2026-12-04); not yet run on a phone; no movies, no touch controls |
 | Windows x64 | MSVC (Visual Studio 2022) | unchanged: Direct3D 9, or the Direct3D 11 twin | unchanged, plus the port's fixes |
 | Windows ARM64 | MSVC | as x64: the Direct3D 11 twin by default, `-d3d9` for Direct3D 9 (Windows' own Direct3D 9 on 12 there). There is no `d3dx9_43.dll` for ARM64, so it binds the port's own D3DX: the macOS and Linux texture code over the real device, and `d3dcompiler_47.dll` for shaders | builds; its D3DX has not yet run on an ARM64 machine. The same code, forced on x64 with `ZH_D3DX_PORTABLE=1`, draws what the DLL draws |
 

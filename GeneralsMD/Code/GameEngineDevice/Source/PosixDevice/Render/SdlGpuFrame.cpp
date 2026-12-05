@@ -44,6 +44,13 @@ std::map<SdlGpuFrame *, FrameOwnerHooks> NativeOwnerHooks;
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __ANDROID__
+#include <jni.h>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#endif
 
 // The back buffer's format.  D3D9's X8R8G8B8 and A8R8G8B8 are these bytes in this order.
 static const SDL_GPUTextureFormat BACK_BUFFER_FORMAT = SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
@@ -191,6 +198,43 @@ SdlGpuFrame::SdlGpuFrame() :
 static SdlGpuFrame * s_windowFrame = NULL;
 static bool s_windowSuspended = false;
 
+#ifdef __ANDROID__
+// Android takes the surface away on its UI thread (SDLSurface.surfaceDestroyed), and for a Vulkan window SDL
+// releases the ANativeWindow there without waiting for this thread: a frame drawn in between met
+// VK_ERROR_SURFACE_LOST, and the next acquire destroyed the VkSurface over a dead window (SIGSEGV at 0, or
+// FORTIFY's destroyed mutex in Surface::hook_perform, each time the app went behind another one, 2026-12-05).
+// So ZeroHourActivity's surface asks first, nativeSurfaceGoing, and waits until Hold_Window has let the
+// window go; nativeSurfaceBack, after SDL has the new surface, lets it be claimed again.
+static std::atomic<bool> s_surfaceGoing(false);
+static std::mutex s_surfaceMutex;
+static std::condition_variable s_surfaceLetGo;
+static bool s_surfaceReleased = false;	// under s_surfaceMutex
+// ponytail: a UI thread waits this long at most, as a map load draws no frame to answer it; a load past it
+// keeps the old race.  A Hold_Window between the load's steps is the upgrade.
+static const int SURFACE_WAIT_MS = 2000;
+
+static void surfaceReleased()
+{
+	std::lock_guard<std::mutex> lock(s_surfaceMutex);
+	s_surfaceReleased = true;
+	s_surfaceLetGo.notify_all();
+}
+
+extern "C" JNIEXPORT void JNICALL Java_io_github_olcayseygan_zerohourreforged_ZeroHourActivity_nativeSurfaceGoing(JNIEnv *, jclass)
+{
+	std::unique_lock<std::mutex> lock(s_surfaceMutex);
+	s_surfaceReleased = false;
+	s_surfaceGoing = true;
+	if (!s_surfaceLetGo.wait_for(lock, std::chrono::milliseconds(SURFACE_WAIT_MS), [] { return s_surfaceReleased; }))
+		fprintf(stderr, "SdlGpuFrame: the surface went before the game let go of it\n");
+}
+
+extern "C" JNIEXPORT void JNICALL Java_io_github_olcayseygan_zerohourreforged_ZeroHourActivity_nativeSurfaceBack(JNIEnv *, jclass)
+{
+	s_surfaceGoing = false;
+}
+#endif
+
 static bool s_anisotropySupported = true;
 
 bool SdlGpuFrame::Anisotropy_Supported()
@@ -283,13 +327,21 @@ bool SdlGpuFrame::Hold_Window()
 	if (Window == NULL) {
 		return false;
 	}
-	if (s_windowSuspended) {
+#ifdef __ANDROID__
+	const bool suspended = s_windowSuspended || s_surfaceGoing;
+#else
+	const bool suspended = s_windowSuspended;
+#endif
+	if (suspended) {
 		if (WindowClaimed) {
 			SDL_WaitForGPUIdle(GpuDevice);
 			SDL_ReleaseWindowFromGPUDevice(GpuDevice, Window);
 			WindowClaimed = false;
 			fprintf(stderr, "SdlGpuFrame: the window is let go of while the app is in the background\n");
 		}
+#ifdef __ANDROID__
+		surfaceReleased();
+#endif
 		return false;
 	}
 	if (!WindowClaimed) {

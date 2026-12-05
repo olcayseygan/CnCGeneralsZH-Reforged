@@ -6,12 +6,14 @@ import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
+import android.view.SurfaceHolder;
 
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 
 import org.libsdl.app.SDLActivity;
+import org.libsdl.app.SDLSurface;
 
 /**
  * SDL's activity with the game's folders filled in. Everything lives in the app's external files folder
@@ -58,7 +60,39 @@ public class ZeroHourActivity extends SDLActivity {
         }
         if (!new File(data, "INIZH.big").exists())
             Log.e(TAG, "no INIZH.big in " + data + ": start from the launcher icon, or push the files (android-push-data.ps1)");
+        // without it the game runs retail's menus, which the fork's shell code neither lays out nor answers
+        if (!new File(data, "overlay").isDirectory())
+            Log.e(TAG, "no overlay/ in " + data + ": push build-android.sh's overlay folder (android-push-data.ps1)");
         super.onCreate(savedInstanceState);
+    }
+
+    /** SdlGpuFrame.cpp: the game lets go of the surface before SDL releases its window, and claims the new one. */
+    private static native void nativeSurfaceGoing();
+    private static native void nativeSurfaceBack();
+
+    @Override
+    protected SDLSurface createSDLSurface(Context context) {
+        return new SDLSurface(context) {
+            @Override
+            public void surfaceDestroyed(SurfaceHolder holder) {
+                try {
+                    nativeSurfaceGoing();
+                } catch (UnsatisfiedLinkError e) {
+                    Log.w(TAG, "no nativeSurfaceGoing in libmain.so", e);
+                }
+                super.surfaceDestroyed(holder);
+            }
+
+            @Override
+            public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+                super.surfaceChanged(holder, format, width, height);
+                try {
+                    nativeSurfaceBack();
+                } catch (UnsatisfiedLinkError e) {
+                    Log.w(TAG, "no nativeSurfaceBack in libmain.so", e);
+                }
+            }
+        };
     }
 
     /**

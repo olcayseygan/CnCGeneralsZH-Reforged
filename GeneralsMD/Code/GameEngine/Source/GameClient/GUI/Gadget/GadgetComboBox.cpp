@@ -176,10 +176,117 @@ static ICoord2D theSheetComboPosition;
 static ICoord2D theSheetComboSize;
 static Bool theSheetEditHidden = FALSE;
 static Bool theSheetButtonHidden = FALSE;
+static GameWinDrawFunc theSheetListDraw = NULL;		///< the list's own draw, back when the sheet closes
+static DisplayString *theSheetTitle = NULL;				///< the sheet's title: the box's own text, when it has one
+
+/// a sheet row's words stand this far in from the row's left
+static const Real SHEET_ROW_TEXT_INSET_DP = 12.0f;
+static const Int SHEET_PICKED_FILL_ALPHA = 110;
+static const Int SHEET_ROW_RULE_ALPHA = 90;
+static const Int SHEET_TEXT_SHADOW_ALPHA = 160;
+/// a long list's thumb: this wide at the rows' right edge, never shorter than the least
+static const Real SHEET_THUMB_DP = 3.0f;
+static const Real SHEET_THUMB_LEAST_DP = 24.0f;
 
 static void drawComboSheet( GameWindow *window, WinInstanceData *instData )
 {
-	TouchBox::drawSheet( TouchBox::sheet( FALSE ), NULL, UIStyle::KEY_NORMAL, FALSE );
+	// opaque to the screen's edges: a box opened from another sheet (a room seat's) hides that sheet whole
+	TheDisplay->drawFillRect( 0, 0, TheDisplay->getWidth(), TheDisplay->getHeight(), UIStyle::GROUND );
+	const TouchBox::Sheet sheet = TouchBox::sheet( FALSE );
+	// a box that carries words of its own (a room seat's, its field's label) names the sheet with them
+	const UnicodeString words = window->winGetText();
+	DisplayString *title = NULL;
+	if( theSheetTitle && !words.isEmpty() )
+	{
+		GameFont *font = TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE );
+		const UnicodeString fitted = UIStyle::fitText( UIStyle::capitals( words ), font, sheet.title.hi.x - sheet.title.lo.x );
+		if( theSheetTitle->getFont() != font )
+			theSheetTitle->setFont( font );
+		if( theSheetTitle->getText().compare( fitted ) != 0 )
+			theSheetTitle->setText( fitted );
+		title = theSheetTitle;
+	}
+	TouchBox::drawSheet( sheet, title, UIStyle::KEY_NORMAL, FALSE );
+}
+
+/* The sheet's rows, flat on the sheet: a faint rule under each, the picked one lit as a sheet's picked key is,
+	 the words a finger's width in from the row's left and on its middle.  The list's own draw put EA's glossy
+	 bar under the pick, its words 5 to 9 pixels from a border that doubled the sheet's rule under its bar. */
+static void drawComboSheetList( GameWindow *window, WinInstanceData *instData )
+{
+	ListboxData *list = (ListboxData *)window->winGetUserData();
+	if( list == NULL || list->listData == NULL )
+		return;
+	Int x, y, width, height;
+	window->winGetScreenPosition( &x, &y );
+	window->winGetSize( &width, &height );
+	IRegion2D clip;
+	clip.lo.x = x;
+	clip.lo.y = y;
+	clip.hi.x = x + width;
+	clip.hi.y = y + height;
+	const Int inset = TouchUI_dp( SHEET_ROW_TEXT_INSET_DP );
+	const Color shadow = GameMakeColor( 0, 0, 0, SHEET_TEXT_SHADOW_ALPHA );
+	Int drawY = y - list->displayPos;
+	for( Int i = 0; i < list->endPos; drawY += list->listData[ i ].height + 1, i++ )
+	{
+		const Int rowHeight = list->listData[ i ].height + 1;
+		if( drawY + rowHeight <= clip.lo.y )
+			continue;
+		if( drawY >= clip.hi.y )
+			break;
+		const Int top = max( drawY, clip.lo.y ), bottom = min( drawY + rowHeight, clip.hi.y );
+		Bool picked = !list->multiSelect && i == list->selectPos;
+		for( Int s = 0; list->multiSelect && list->selections && list->selections[ s ] >= 0 && !picked; s++ )
+			picked = list->selections[ s ] == i;
+		if( picked )
+		{
+			TheDisplay->drawFillRect( x, top, width, bottom - top, UIStyle::withAlpha( UIStyle::EDGE, SHEET_PICKED_FILL_ALPHA ) );
+			TheDisplay->drawOpenRect( x, top, width, bottom - top, 1.0f, UIStyle::EDGE_LIT );
+		}
+		else if( drawY + rowHeight - 1 < clip.hi.y )
+			TheDisplay->drawFillRect( x, drawY + rowHeight - 1, width, 1, UIStyle::withAlpha( UIStyle::FRAME, SHEET_ROW_RULE_ALPHA ) );
+		ListEntryCell *cells = list->listData[ i ].cell;
+		Int columnX = x;
+		for( Int c = 0; cells && c < list->columns; c++ )
+		{
+			const Int columnWidth = list->columns == 1 ? width : list->columnWidth[ c ];
+			IRegion2D cell;
+			cell.lo.x = columnX;
+			cell.lo.y = top;
+			cell.hi.x = min( columnX + columnWidth, clip.hi.x );
+			cell.hi.y = bottom;
+			if( cells[ c ].cellType == LISTBOX_TEXT && cells[ c ].data )
+			{
+				DisplayString *words = (DisplayString *)cells[ c ].data;
+				if( words->getFont() != window->winGetFont() )
+					words->setFont( window->winGetFont() );
+				Int textWidth, textHeight;
+				words->getSize( &textWidth, &textHeight );
+				words->setClipRegion( &cell );
+				words->draw( columnX + inset, drawY + ( rowHeight - textHeight ) / 2, cells[ c ].color, shadow );
+			}
+			else if( cells[ c ].cellType == LISTBOX_IMAGE && cells[ c ].data )
+			{
+				const Int side = min( rowHeight - 2, cells[ c ].height > 0 ? cells[ c ].height : rowHeight - 2 );
+				const Int imageTop = drawY + ( rowHeight - side ) / 2;
+				if( imageTop >= clip.lo.y && imageTop + side <= clip.hi.y )
+					TheDisplay->drawImage( (const Image *)cells[ c ].data, columnX + inset, imageTop, columnX + inset + side, imageTop + side );
+			}
+			columnX += columnWidth;
+		}
+	}
+	// a list longer than the sheet: a thin thumb at its right edge says how much there is and where the finger is
+	const Int total = list->totalHeight + 4;
+	if( total > height )
+	{
+		const Int bar = max( 2, TouchUI_dp( SHEET_THUMB_DP ) );
+		const Int thumb = max( TouchUI_dp( SHEET_THUMB_LEAST_DP ), height * height / total );
+		const Int travel = max( 1, total - height );
+		const Int thumbTop = y + ( height - thumb ) * min( max( 0, list->displayPos ), travel ) / travel;
+		TheDisplay->drawFillRect( x + width - bar, y, bar, height, UIStyle::withAlpha( UIStyle::FRAME, SHEET_ROW_RULE_ALPHA ) );
+		TheDisplay->drawFillRect( x + width - bar, thumbTop, bar, thumb, UIStyle::EDGE_LIT );
+	}
 }
 
 static void openComboSheet( GameWindow *window, GameWindow *listBox )
@@ -219,14 +326,19 @@ static void openComboSheet( GameWindow *window, GameWindow *listBox )
 	window->winSetPosition( -parentAt.x, -parentAt.y );
 	window->winSetSize( screenWidth, screenHeight );
 	window->winSetDrawFunc( drawComboSheet );
+	if( theSheetTitle == NULL )
+		theSheetTitle = TheDisplayStringManager->newDisplayString();
+	theSheetListDraw = listBox->winGetDrawFunc();
+	listBox->winSetDrawFunc( drawComboSheetList );
 
-	// the rows fill the sheet's body from its top, whole rows
+	/* the rows fill the sheet's body from its top, whole rows; a list longer than the body ends on half a row, so
+		 the cut row says more lie under it (17 teams showed None to 5 as whole rows, a list that looked complete) */
 	const TouchBox::Sheet sheet = TouchBox::sheet( FALSE );
 	const Int roomHeight = sheet.body.hi.y - sheet.body.lo.y;
 	const Int row = max( 1, listData->minRowHeight ) + 1;
 	Int height = listData->totalHeight + 4;
 	if( height > roomHeight )
-		height = max( row, ( roomHeight - 4 ) / row * row ) + 4;
+		height = max( row, ( roomHeight - 4 ) / row * row - row / 2 ) + 4;
 	listBox->winSetSize( sheet.body.hi.x - sheet.body.lo.x, height );
 	listBox->winSetPosition( sheet.body.lo.x, sheet.body.lo.y );
 
@@ -245,7 +357,16 @@ static Bool closeComboSheet( GameWindow *window )
 	ComboBoxData *comboData = (ComboBoxData *)window->winGetUserData();
 	GameWindow *listBox = GadgetComboBoxGetListBox( window );
 	if( listBox )
+	{
 		listBox->winHide( TRUE );
+		listBox->winSetDrawFunc( theSheetListDraw );
+	}
+	theSheetListDraw = NULL;
+	if( theSheetTitle )
+	{
+		TheDisplayStringManager->freeDisplayString( theSheetTitle );
+		theSheetTitle = NULL;
+	}
 	window->winSetDrawFunc( theSheetComboDraw );
 	window->winSetPosition( theSheetComboPosition.x, theSheetComboPosition.y );
 	// GGM_RESIZED, with the list hidden, puts the list, the field and the caret back on the box
@@ -257,6 +378,14 @@ static Bool closeComboSheet( GameWindow *window )
 	if( TheWindowManager && TheWindowManager->winGetLoneWindow() == window )
 		TheWindowManager->winSetLoneWindow( NULL );
 	return TRUE;
+}
+
+/// no window, or one whose user data is no ComboBoxData (a text entry standing where a box stands, as
+/// a skirmish room's first seat does): every public call below leaves it alone instead of reading
+/// that data as a combo's
+static Bool notCombo( GameWindow *window )
+{
+	return window == NULL || BitTest( window->winGetStyle(), GWS_COMBO_BOX ) == FALSE;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -492,6 +621,8 @@ void HideListBox(GameWindow * window)
 {
 	ICoord2D winSize;
 	ICoord2D newSize;
+	if( notCombo( window ) )
+		return;
 	GameWindow *listBox = GadgetComboBoxGetListBox(window);
 	if (!listBox)
 		return;
@@ -956,8 +1087,8 @@ void GadgetComboBoxSetColors( GameWindow *comboBox,
 														 Color hiliteSelectedItemColor, 
 														 Color hiliteSelectedItemBorderColor )
 {
-//	ComboBoxData *comboBoxData = (ComboBoxData *)comboBox->winGetUserData();
-	// enabled
+	if( notCombo( comboBox ) )
+		return;
 
 // enabled
 		GadgetComboBoxSetEnabledColor( comboBox, enabledColor);
@@ -1039,6 +1170,8 @@ void GadgetComboBoxSetColors( GameWindow *comboBox,
 //=============================================================================
 void GadgetComboBoxSetIsEditable(GameWindow *comboBox, Bool isEditable  )
 {
+	if( notCombo( comboBox ) )
+		return;
 	ComboBoxData *comboData = (ComboBoxData *)comboBox->winGetUserData();	
 	GameWindow *editBox = GadgetComboBoxGetEditBox(comboBox);
 	UnsignedInt status ;
@@ -1068,9 +1201,8 @@ void GadgetComboBoxSetIsEditable(GameWindow *comboBox, Bool isEditable  )
 /** Get the text the Combo Box */
 //=============================================================================
 void GadgetComboBoxSetLettersAndNumbersOnly(GameWindow *comboBox, Bool isLettersAndNumbersOnly)
-{	
-	//sanity
-	if(comboBox == NULL)
+{
+	if( notCombo( comboBox ) )
 		return;
 	ComboBoxData *comboData = (ComboBoxData *)comboBox->winGetUserData();
 
@@ -1085,8 +1217,7 @@ void GadgetComboBoxSetLettersAndNumbersOnly(GameWindow *comboBox, Bool isLetters
 //=============================================================================
 void GadgetComboBoxSetAsciiOnly(GameWindow *comboBox, Bool isAsciiOnly  )
 {
-	//sanity
-	if(comboBox == NULL)
+	if( notCombo( comboBox ) )
 		return;
 	ComboBoxData *comboData = (ComboBoxData *)comboBox->winGetUserData();
 
@@ -1101,8 +1232,7 @@ void GadgetComboBoxSetAsciiOnly(GameWindow *comboBox, Bool isAsciiOnly  )
 //=============================================================================
 void GadgetComboBoxSetMaxChars( GameWindow *comboBox, Int maxChars )
 {
-	//sanity
-	if(comboBox == NULL)
+	if( notCombo( comboBox ) )
 		return;
 
 	ComboBoxData *comboData = (ComboBoxData *)comboBox->winGetUserData();
@@ -1116,6 +1246,8 @@ void GadgetComboBoxSetMaxChars( GameWindow *comboBox, Int maxChars )
 //=============================================================================
 void GadgetComboBoxSetMaxDisplay( GameWindow *comboBox, Int maxDisplay )
 {
+	if( notCombo( comboBox ) )
+		return;
 	ComboBoxData *comboData = (ComboBoxData *)comboBox->winGetUserData();
 	comboData->maxDisplay = maxDisplay;
 
@@ -1130,6 +1262,8 @@ void GadgetComboBoxSetMaxDisplay( GameWindow *comboBox, Int maxDisplay )
 //=============================================================================
 void GadgetComboBoxSetDropDownPitch( GameWindow *comboBox, Int pitch, Int room, Int roomAbove )
 {
+	if( notCombo( comboBox ) )
+		return;
 	ComboBoxData *comboData = (ComboBoxData *)comboBox->winGetUserData();
 	comboData->dropDownPitch = pitch;
 	comboData->dropDownRoom = room;
@@ -1142,12 +1276,7 @@ void GadgetComboBoxSetDropDownPitch( GameWindow *comboBox, Int pitch, Int room, 
 UnicodeString GadgetComboBoxGetText( GameWindow *comboBox )
 {
 
-	// sanity
-	if( comboBox == NULL )
-		return UnicodeString::TheEmptyString;
-
-	// verify that this is a combo box
-	if( BitTest( comboBox->winGetStyle(), GWS_COMBO_BOX ) == FALSE )
+	if( notCombo( comboBox ) )
 		return UnicodeString::TheEmptyString;
 	
 	return GadgetTextEntryGetText( GadgetComboBoxGetEditBox(comboBox) );
@@ -1158,7 +1287,7 @@ UnicodeString GadgetComboBoxGetText( GameWindow *comboBox )
 //=============================================================================
 void GadgetComboBoxSetText( GameWindow *comboBox, UnicodeString text )
 {
-	if( comboBox == NULL )
+	if( notCombo( comboBox ) )
 		return;
 
 	GadgetTextEntrySetText(GadgetComboBoxGetEditBox(comboBox), text);
@@ -1169,8 +1298,7 @@ void GadgetComboBoxSetText( GameWindow *comboBox, UnicodeString text )
 //=============================================================================
 Int GadgetComboBoxAddEntry( GameWindow *comboBox, UnicodeString text, Color color )
 {
-	// sanity
-	if( comboBox == NULL )
+	if( notCombo( comboBox ) )
 		return -1;
 	return (Int)TheWindowManager->winSendSystemMsg( comboBox, GCM_ADD_ENTRY, (WindowMsgData)&text, color );
 }
@@ -1179,8 +1307,7 @@ Int GadgetComboBoxAddEntry( GameWindow *comboBox, UnicodeString text, Color colo
 //=============================================================================
 void GadgetComboBoxReset( GameWindow *comboBox )
 {
-	// sanity
-	if( comboBox == NULL )
+	if( notCombo( comboBox ) )
 		return;
 	// reset via system message
 	TheWindowManager->winSendSystemMsg( comboBox, GCM_DEL_ALL, 0, 0 );
@@ -1190,8 +1317,7 @@ void GadgetComboBoxReset( GameWindow *comboBox )
 //=============================================================================
 void GadgetComboBoxHideList( GameWindow *comboBox )
 {
-	// sanity
-	if( comboBox == NULL )
+	if( notCombo( comboBox ) )
 		return;
 	// reset via system message
 	TheWindowManager->winSendSystemMsg( comboBox, GGM_CLOSE, 0, 0 );
@@ -1201,8 +1327,7 @@ void GadgetComboBoxHideList( GameWindow *comboBox )
 //=============================================================================
 void GadgetComboBoxSetFont( GameWindow *comboBox, GameFont *font )
 {
-	// sanity
-	if( comboBox == NULL )
+	if( notCombo( comboBox ) )
 		return;
 
 	// set the ListBox gadget's font
@@ -1232,8 +1357,7 @@ void GadgetComboBoxSetFont( GameWindow *comboBox, GameFont *font )
 //=============================================================================
 void GadgetComboBoxSetEnabledTextColors(GameWindow *comboBox, Color color, Color borderColor )
 {
-	// sanity
-	if( comboBox == NULL )
+	if( notCombo( comboBox ) )
 		return;
 	
 	ComboBoxData *comboBoxData = (ComboBoxData *)comboBox->winGetUserData();
@@ -1247,8 +1371,7 @@ void GadgetComboBoxSetEnabledTextColors(GameWindow *comboBox, Color color, Color
 //=============================================================================
 void GadgetComboBoxSetDisabledTextColors(GameWindow *comboBox, Color color, Color borderColor )
 {
-	// sanity
-	if( comboBox == NULL )
+	if( notCombo( comboBox ) )
 		return;
 	ComboBoxData *comboBoxData = (ComboBoxData *)comboBox->winGetUserData();
 
@@ -1262,8 +1385,7 @@ void GadgetComboBoxSetDisabledTextColors(GameWindow *comboBox, Color color, Colo
 //=============================================================================
 void GadgetComboBoxSetHiliteTextColors( GameWindow *comboBox,Color color, Color borderColor )
 {
-	// sanity
-	if( comboBox == NULL )
+	if( notCombo( comboBox ) )
 		return;
 	
 	ComboBoxData *comboBoxData = (ComboBoxData *)comboBox->winGetUserData();
@@ -1278,8 +1400,7 @@ void GadgetComboBoxSetHiliteTextColors( GameWindow *comboBox,Color color, Color 
 //=============================================================================
 void GadgetComboBoxSetIMECompositeTextColors(GameWindow *comboBox, Color color, Color borderColor )
 {
-	// sanity
-	if( comboBox == NULL )
+	if( notCombo( comboBox ) )
 		return;
 	
 	ComboBoxData *comboBoxData = (ComboBoxData *)comboBox->winGetUserData();
@@ -1295,8 +1416,8 @@ void GadgetComboBoxSetIMECompositeTextColors(GameWindow *comboBox, Color color, 
 //=============================================================================
 void GadgetComboBoxGetSelectedPos( GameWindow *comboBox, Int *selectedIndex )
 {
-	// sanity: a seat row the layout does not have reads as nothing selected
-	if( comboBox == NULL )
+	// a seat row the layout does not have, or a text entry in a box's place, reads as nothing selected
+	if( notCombo( comboBox ) )
 	{
 		if( selectedIndex )
 			*selectedIndex = -1;
@@ -1314,8 +1435,7 @@ void GadgetComboBoxGetSelectedPos( GameWindow *comboBox, Int *selectedIndex )
 //=============================================================================
 void GadgetComboBoxSetSelectedPos( GameWindow *comboBox, Int selectedIndex, Bool dontHide )
 {
-	// sanity
-	if( comboBox == NULL )
+	if( notCombo( comboBox ) )
 		return;
 
 	// get selected indeces via system message
@@ -1326,7 +1446,7 @@ void GadgetComboBoxSetSelectedPos( GameWindow *comboBox, Int selectedIndex, Bool
 //=============================================================================
 void GadgetComboBoxSetItemData( GameWindow *comboBox, Int index, void *data )
 {
-	if (comboBox)
+	if( !notCombo( comboBox ) )
 		TheWindowManager->winSendSystemMsg( comboBox, GCM_SET_ITEM_DATA, index, (WindowMsgData)data);
 }
 // GadgetComboBoxGetItemData ==================================================
@@ -1336,7 +1456,7 @@ void *GadgetComboBoxGetItemData( GameWindow *comboBox, Int index )
 {
 	void *data = NULL;
 	
-	if (comboBox)
+	if( !notCombo( comboBox ) )
 	{
 		TheWindowManager->winSendSystemMsg( comboBox, GCM_GET_ITEM_DATA, index, (WindowMsgData)&data);
 	}
@@ -1349,7 +1469,7 @@ void *GadgetComboBoxGetItemData( GameWindow *comboBox, Int index )
 //=============================================================================
 Int GadgetComboBoxGetLength( GameWindow *combobox )
 {
-	ComboBoxData *comboboxData = combobox ? (ComboBoxData *)combobox->winGetUserData() : NULL;
+	ComboBoxData *comboboxData = notCombo( combobox ) ? NULL : (ComboBoxData *)combobox->winGetUserData();
 	if (comboboxData)
 		return comboboxData->entryCount;
 

@@ -695,7 +695,16 @@ static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked,
 		}
 	}
 	const Int pictureLeft = ( c.left + c.right - c.picture ) / 2;
-	const IRegion2D pr = board( pictureLeft, c.top + MAP_PICKER_INSET, pictureLeft + c.picture, c.top + MAP_PICKER_INSET + c.picture );
+	IRegion2D pr = board( pictureLeft, c.top + MAP_PICKER_INSET, pictureLeft + c.picture, c.top + MAP_PICKER_INSET + c.picture );
+	if( LobbyRoomTouch() )
+	{
+		// the touch board stretches each axis apart off 20:9: the square is its shorter side on the screen,
+		// centred across, its top kept
+		const Int side = min( boxW( pr ), boxH( pr ) );
+		pr.lo.x += ( boxW( pr ) - side ) / 2;
+		pr.hi.x = pr.lo.x + side;
+		pr.hi.y = pr.lo.y + side;
+	}
 	if( row.picture )
 	{
 		fillBox( pr, GameMakeColor( 6, 8, 12, 255 ) );
@@ -719,7 +728,19 @@ static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked,
 			drawChip( TEXT_TILES + slot * TILE_TEXTS + 3, medalWord( medal, md->m_numPlayers ), pr.lo.x, pr.hi.y - pickPx( 22 ), TRUE );
 	}
 	if( picked )
-		drawTickSquare( board( pictureLeft + c.picture - 22, c.top + MAP_PICKER_INSET, pictureLeft + c.picture, c.top + MAP_PICKER_INSET + 22 ) );
+	{
+		IRegion2D tick = board( pictureLeft + c.picture - 22, c.top + MAP_PICKER_INSET, pictureLeft + c.picture, c.top + MAP_PICKER_INSET + 22 );
+		if( LobbyRoomTouch() )
+		{
+			// square on the screen too, on the picture's top right
+			const Int side = min( boxW( tick ), boxH( tick ) );
+			tick.hi.x = pr.hi.x;
+			tick.lo.x = pr.hi.x - side;
+			tick.lo.y = pr.lo.y;
+			tick.hi.y = pr.lo.y + side;
+		}
+		drawTickSquare( tick );
+	}
 
 	// the name, one line or two, centred in the room under the picture
 	const Int widest = pickPx( c.right - c.left - 14 );
@@ -778,8 +799,21 @@ static void drawTenant( const PickerCell &c, Int slot, Bool hovered )
 	const Int cx = ( c.left + c.right ) / 2;
 	const Int cy = c.top + ( c.bottom - c.top ) * 36 / 100;
 	const Real line = (Real)max( 2, pickPx( 3 ) );
-	const IRegion2D shaft = board( cx - 22, cy, cx + 18, cy );
-	const IRegion2D head = board( cx + 6, cy - 12, cx + 20, cy + 12 );
+	IRegion2D shaft = board( cx - 22, cy, cx + 18, cy );
+	IRegion2D head = board( cx + 6, cy - 12, cx + 20, cy + 12 );
+	if( LobbyRoomTouch() )
+	{
+		// one scale both ways (the smaller of the stretched board's two) about the arrow's point on the screen
+		const IRegion2D span = board( cx - 22, cy - 12, cx + 20, cy + 12 );
+		const Real s = min( boxW( span ) / 42.0f, boxH( span ) / 24.0f );
+		const Int ox = board( cx, cy, cx, cy ).lo.x, oy = shaft.lo.y;
+		shaft.lo.x = ox - REAL_TO_INT( 22.0f * s + 0.5f );
+		shaft.hi.x = ox + REAL_TO_INT( 18.0f * s + 0.5f );
+		head.lo.x = ox + REAL_TO_INT( 6.0f * s + 0.5f );
+		head.hi.x = ox + REAL_TO_INT( 20.0f * s + 0.5f );
+		head.lo.y = oy - REAL_TO_INT( 12.0f * s + 0.5f );
+		head.hi.y = oy + REAL_TO_INT( 12.0f * s + 0.5f );
+	}
 	TheDisplay->drawLine( shaft.lo.x, shaft.lo.y, shaft.hi.x, shaft.lo.y, line, UIStyle::EDGE_LIT );
 	TheDisplay->drawLine( head.lo.x, head.lo.y, head.hi.x, shaft.lo.y, line, UIStyle::EDGE_LIT );
 	TheDisplay->drawLine( head.hi.x, shaft.lo.y, head.lo.x, head.hi.y, line, UIStyle::EDGE_LIT );

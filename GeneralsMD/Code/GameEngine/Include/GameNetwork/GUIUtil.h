@@ -358,6 +358,9 @@ void LobbyPlanRoom( const LobbySeatState seats[], Int count, Int scroll, Int hei
 /// row a seated row's height (an open seat says what it adds), at most mostShown and `seats`, no scroll.
 /// The Art of Defense room takes it too with its six seats: one team, no groups to sort by
 void ApocalypsePlanRoom( Int count, Int mostShown, LobbyRoomPlan &plan, Int seats = APOCALYPSE_SEATS );
+/// a plan whose every seat shows, in height pixels: each seat's row grown by the same amount, at most
+/// grow, and the list stood on the middle of what is left.  A plan that scrolls is left as it is
+void LobbyGrowRoomPlan( LobbyRoomPlan &plan, Int height, Int grow );
 /// The skirmish room has fewer rows than seats: the plan hands it the seats the window shows (seat 0
 /// first when shown), and it points its rows at them and repaints them.  The network rooms have a row
 /// a seat and set none.
@@ -412,6 +415,9 @@ enum { LOBBY_SEATS_CLASSIC, LOBBY_SEATS_APOCALYPSE, LOBBY_SEATS_AOD, LOBBY_SEATS
 Int LobbySeatSheetFields( Bool seated, Bool persona, Int mode, Int fields[ LOBBY_SHEET_FIELDS ] );
 /// field index's label band and box in a sheet's body: two a line, band then box tall, gap between
 void LobbySeatSheetSpot( const IRegion2D &body, Int index, Int gap, Int band, Int box, IRegion2D *label, IRegion2D *field );
+/// the same for a sheet of count fields as it is drawn: an odd count's first field across the whole body,
+/// the lines spread evenly down the body's height (never closer than gap), so no sheet leaves an empty half
+void LobbySeatSheetPlace( const IRegion2D &body, Int index, Int count, Int gap, Int band, Int box, IRegion2D *label, IRegion2D *field );
 /// Escape or the phone's Back while a seat sheet is open: closes it on the key's release; TRUE when a
 /// sheet was open, so the room's own Escape (leaving the room) is not run
 Bool LobbySeatSheetEscape( Bool released );

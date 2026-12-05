@@ -1007,6 +1007,13 @@ static Player *findPlayerForSlot( Int slot )
 		if (ThePlayerList->getSlotIndex( i ) == slot)
 			return ThePlayerList->getNthPlayer( i );
 	}
+	// a co-op mission's second seat has no Player of its own: "player<slot>" names the shared one
+	if (ThePlayerList->getCoopPlayer() != NULL)
+	{
+		AsciiString seatName;
+		seatName.format( "player%d", slot );
+		return ThePlayerList->findPlayerWithNameKey( NAMEKEY( seatName ) );
+	}
 	return NULL;
 }
 
@@ -4975,6 +4982,34 @@ static Bool cmdBuild( const Player *constPlayer, const AsciiString *tokens, Int 
 	Coord3D pos;
 	pos.zero();
 	*queued = 1;
+
+	/* A selection alone, and a move for whatever the seat has selected: two clicks apart, as a player makes
+		 them.  A co-op mission keeps a selection per seat, which these two are how a script proves. */
+	if (order == "select")
+	{
+		if (count != 2)
+		{
+			why->set( "select <ids>" );
+			return FALSE;
+		}
+		if (!cmdGatherUnits( player, tokens[ 1 ], &ids, why ))
+			return FALSE;
+		cmdSelect( out, player, ids );
+		*queued = 0;
+		return TRUE;
+	}
+	if (order == "moveselected")
+	{
+		if (count != 3)
+		{
+			why->set( "moveselected <x> <y>" );
+			return FALSE;
+		}
+		if (!cmdParsePoint( tokens[ 1 ], tokens[ 2 ], &pos, why ))
+			return FALSE;
+		cmdAppend( out, GameMessage::MSG_DO_MOVETO, player )->appendLocationArgument( pos );
+		return TRUE;
+	}
 
 	// the group orders: a selection, then one message for all of it
 	const Bool isMove = order == "move", isAttackMove = order == "attackmove", isForceGround = order == "forceattack";

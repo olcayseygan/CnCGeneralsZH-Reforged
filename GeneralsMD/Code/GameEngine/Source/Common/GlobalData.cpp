@@ -819,6 +819,10 @@ GlobalData::GlobalData()
 	m_netGameStarted = FALSE;
 	m_netGameLocalSlot = 0;
 	m_netGameAISlots = 0;
+	m_coopKind = 0;
+	m_coopMission = 0;
+	m_coopDifficulty = 1;
+	m_coopGeneral = 0;
 	m_rejoinReplay.clear(); // a -netgame match starts from frame 0
 	m_rejoinFromSlot = -1;
 	m_onlineAutoRejoin = FALSE;

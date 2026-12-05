@@ -618,6 +618,11 @@ public:
 	Bool m_netGameStarted;						///< that -netgame passed its checks and StartAutomatedGame ran, so every seat has this command line
 	Int m_netGameLocalSlot;						///< -netslot <n>: which of those addresses this copy of the game is
 	Int m_netGameAISlots;							///< -netai <n>: that many AI seats after the addresses, at the -aidiff rung
+	Int m_coopKind;										///< -coop / -coopchallenge: GameInfo::COOP_KIND_* of the -netgame match, 0 = an ordinary one
+	AsciiString m_coopCampaign;				///< -coop's campaign name
+	Int m_coopMission;								///< its 0-based mission
+	Int m_coopDifficulty;							///< GameDifficulty 0..2
+	Int m_coopGeneral;								///< -coopchallenge's general index
 	AsciiString m_rejoinReplay;				///< -rejoin <file>: the -netgame match is already under way; play it from this replay a seat in it is writing, then join (empty = off)
 	Int m_rejoinFromSlot;							///< -rejoinfrom <slot>: the same, with the replay sent by that seat over the network (-1 = off)
 	Bool m_onlineAutoRejoin;						///< -onlinerejoin: press the online hub's Rejoin once its card offers a match

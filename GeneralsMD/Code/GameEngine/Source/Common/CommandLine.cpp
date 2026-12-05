@@ -3005,6 +3005,45 @@ Int parseNetAI(char *args[], int num)
 	return 2;
 }
 
+// the next argument is a number (an optional one of -coop's and -coopchallenge's)
+static Bool coopNumberAt( char *args[], int num, int i )
+{
+	return i < num && args[i] != NULL && args[i][0] >= '0' && args[i][0] <= '9';
+}
+
+/* -coop <campaign> <missionIndex> [difficulty] and -coopchallenge <general> [missionIndex] [difficulty]
+	 make a -netgame match a co-op mission (COOP-MISSIONS.md): every copy's human seat commands the
+	 mission's one country.  The campaign is a Campaign.ini name (usa, china, gla, gen_usa ...), the
+	 mission its 0-based place in that campaign, the general a Generals Challenge index (0 to 11), the
+	 difficulty 0 easy, 1 normal (the default), 2 hard.  The map is the mission's, so no -map; every copy
+	 is given the same line, as with the rest of -netgame's. */
+Int parseCoop(char *args[], int num)
+{
+	if (TheWritableGlobalData && num > 2)
+	{
+		TheWritableGlobalData->m_coopKind = 1;
+		TheWritableGlobalData->m_coopCampaign = args[1];
+		TheWritableGlobalData->m_coopMission = max( 0, atoi(args[2]) );
+		TheWritableGlobalData->m_coopDifficulty = coopNumberAt( args, num, 3 ) ? atoi(args[3]) : 1;
+		return coopNumberAt( args, num, 3 ) ? 4 : 3;
+	}
+	return 1;
+}
+
+Int parseCoopChallenge(char *args[], int num)
+{
+	if (TheWritableGlobalData && num > 1)
+	{
+		TheWritableGlobalData->m_coopKind = 2;
+		TheWritableGlobalData->m_coopGeneral = max( 0, atoi(args[1]) );
+		Int used = 2;
+		TheWritableGlobalData->m_coopMission = coopNumberAt( args, num, used ) ? atoi(args[used++]) : 0;
+		TheWritableGlobalData->m_coopDifficulty = coopNumberAt( args, num, used ) ? atoi(args[used++]) : 1;
+		return used;
+	}
+	return 1;
+}
+
 /* -replay <file> plays a replay back without the menus, the way -autoskirmish starts a match
 	 without them.  The only route into playback was ReplayMenu's list box and the _DEBUG/_INTERNAL
 	 -file switch, so a Release build could record a game and then had no way to play it back
@@ -3264,6 +3303,8 @@ static CommandLineParam params[] =
 	{ "-campaign", parseCampaign },
 	{ "-netgame", parseNetGame },
 	{ "-netslot", parseNetSlot },
+	{ "-coop", parseCoop },
+	{ "-coopchallenge", parseCoopChallenge },
 	{ "-netai", parseNetAI },
 	{ "-rejoin", parseRejoin },
 	{ "-rejoinfrom", parseRejoinFrom },

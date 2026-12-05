@@ -1028,10 +1028,17 @@ void GameEngine_startSkirmish( Int numPlayers )
  */
 static void startAutoNetGame( void )
 {
+	// -coop / -coopchallenge: the mission names the map, which is no multiplayer map and seats any count
+	const Bool coop = TheGlobalData->m_coopKind != GameInfo::COOP_KIND_NONE;
 	AsciiString mapName = TheGlobalData->m_mapName;
+	if (coop)
+	{
+		mapName = GameLogic_setUpCoopMission( TheGlobalData->m_coopKind, TheGlobalData->m_coopCampaign,
+			TheGlobalData->m_coopMission, TheGlobalData->m_coopDifficulty, TheGlobalData->m_coopGeneral );
+	}
 	if (mapName.isEmpty())
 	{
-		DEBUG_LOG(("-netgame: no -map was given\n"));
+		DEBUG_LOG(("-netgame: no -map was given, or -coop named no mission\n"));
 		return;
 	}
 
@@ -1041,7 +1048,7 @@ static void startAutoNetGame( void )
 		DEBUG_LOG(("-netgame: '%s' is not in the map cache\n", mapName.str()));
 		return;
 	}
-	if (!md->m_isMultiplayer)
+	if (!md->m_isMultiplayer && !coop)
 	{
 		DEBUG_LOG(("-netgame: '%s' is not a multiplayer map\n", mapName.str()));
 		return;
@@ -1057,7 +1064,7 @@ static void startAutoNetGame( void )
 	}
 
 	const Int numSeats = numSlots + TheGlobalData->m_netGameAISlots;
-	if (numSeats > md->m_numPlayers || numSeats > MAX_SLOTS)
+	if ((numSeats > md->m_numPlayers && !coop) || numSeats > MAX_SLOTS)
 	{
 		DEBUG_LOG(("-netgame: '%s' holds %d players, not %d\n", mapName.str(), md->m_numPlayers, numSeats));
 		return;
@@ -1077,6 +1084,12 @@ static void startAutoNetGame( void )
 	const Bool started = TheLAN->StartAutomatedGame( mapName, TheGlobalData->m_fixedSeed, slotIPs, numSlots,
 		TheGlobalData->m_netGameLocalSlot );
 	TheWritableGlobalData->m_netGameStarted = TRUE;
+	// the MSG_NEW_GAME it queued runs on a later pass, so the room is a co-op one by the time the logic reads it
+	if (started && coop)
+	{
+		TheLAN->GetMyGame()->setCoop( TheGlobalData->m_coopKind, TheGlobalData->m_coopCampaign,
+			TheGlobalData->m_coopMission, TheGlobalData->m_coopDifficulty, TheGlobalData->m_coopGeneral );
+	}
 
 	/* -rejoin <file> plays the match from a replay on this disk, -rejoinfrom <slot> from the one that seat
 		 sends once the room has taken this seat back.  A refused replay would start the match from frame 0

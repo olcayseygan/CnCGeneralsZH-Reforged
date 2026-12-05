@@ -109,6 +109,9 @@ public:
 
 	Bool playerHasPrereqsForScience(const Player* player, ScienceType st) const;
 
+	/// prereq is one of the sciences st lists as needed first (the level under it, for a power's line)
+	Bool isPrereqOf(ScienceType prereq, ScienceType st) const;
+
 	/**
 		this is a subtle call, and should ALMOST NEVER be called by external code...
 		this is used to determine if you have the "root" requirements for a given science,

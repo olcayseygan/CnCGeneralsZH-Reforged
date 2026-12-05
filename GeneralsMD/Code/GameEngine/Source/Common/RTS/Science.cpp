@@ -332,6 +332,13 @@ Bool ScienceStore::getNameAndDescription(ScienceType st, UnicodeString& name, Un
 }
 
 //-----------------------------------------------------------------------------
+Bool ScienceStore::isPrereqOf(ScienceType prereq, ScienceType st) const
+{
+	const ScienceInfo* si = findScienceInfo(st);
+	return si != NULL && std::find(si->m_prereqSciences.begin(), si->m_prereqSciences.end(), prereq) != si->m_prereqSciences.end();
+}
+
+//-----------------------------------------------------------------------------
 Bool ScienceStore::playerHasPrereqsForScience(const Player* player, ScienceType st) const
 {
 	const ScienceInfo* si = findScienceInfo(st);

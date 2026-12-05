@@ -69,6 +69,8 @@
 #include "Common/PlayerTemplate.h"
 #include "Common/Science.h"
 #include "Lib/Clock.h"
+#include <algorithm>
+#include <map>
 //-----------------------------------------------------------------------------
 // DEFINES ////////////////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
@@ -121,13 +123,16 @@ struct Page
 
 Page thePage;
 
+/// each child's place in the desktop window, taken before the page parks it: the powers' grid is read off it
+std::map< GameWindow *, ICoord2D > theDesktopAt;
+
 const Real FLING_MIN_DP_PER_MS = 0.15f;		///< GameWindowManager's list fling, so both feel alike
 const Real FLING_STOP_DP_PER_MS = 0.02f;
 const Real FLING_DECAY_MS = 325.0f;
 const UnsignedInt FLING_LATE_MS = 80;
 const Real CARD_DP = 64.0f;
-const Real CARD_MIN_DP = 200.0f;
 const Color OPEN_INK = GameMakeColor( 0, 227, 255, 255 );		///< the menu's cyan: buyable now
+const Color LEVEL_PLATE = GameMakeColor( 0, 0, 0, 200 );		///< under a card's level numeral
 
 Int px( Real dp ) { return TouchUI_dp( dp ); }
 
@@ -328,6 +333,8 @@ struct CardView
 	UnicodeString name, effect;
 	Int state;
 	Int value;				///< the cost, or the rank a locked card waits for
+	Int level;				///< its place in its power's line, 1 to 3; 0 for a power of one level
+	ScienceType science;
 };
 
 /// one card: the picture, the name (and a talent's effect), its state drawn: a tick bought, the cost lit
@@ -356,6 +363,17 @@ void drawCard( const IRegion2D &r, const CardView &c, const IRegion2D &view )
 		const Int w = h * 5 / 4;
 		TheDisplay->drawImage( c.picture, x, r.lo.y + pad, x + w, r.hi.y - pad,
 			dim ? GameMakeColor( 110, 110, 110, 255 ) : 0xFFFFFFFF );
+		if( c.level > 0 )
+		{
+			// the level large on the picture's foot right corner, on a dark square
+			const Int side = px( 26.0f );
+			const IRegion2D plate = box( x + w - side, r.hi.y - pad - side, x + w, r.hi.y - pad );
+			fillIn( plate, LEVEL_PLATE, view );
+			UnicodeString n;
+			n.format( u"%d", c.level );
+			text( n, 22.0f, TRUE, ( plate.lo.x + plate.hi.x ) / 2, ( plate.lo.y + plate.hi.y ) / 2, MIDDLE, MIDDLE,
+				dim ? UIStyle::MUTED : UIStyle::INK, meet( plate, view ) );
+		}
 		x += w + pad;
 	}
 
@@ -432,6 +450,8 @@ Bool powerView( Player *player, GameWindow *window, Int tierRank, CardView &c )
 	c.window = window;
 	c.picture = command->getButtonImage();
 	c.effect.clear();
+	c.level = 0;
+	c.science = science;
 	c.value = TheScienceStore->getSciencePurchaseCost( science );
 	if( player->hasScience( science ) )
 		c.state = CARD_BOUGHT;
@@ -484,26 +504,102 @@ Int drawPowers( Player *player, Int y, const IRegion2D &view )
 	const Int width = view.hi.x - view.lo.x - px( 12.0f );		// the scroll bar's lane at the right
 	for( Int tier = 0; tier < 3; tier++ )
 	{
-		// the rank 3 tier is five chains read down the .wnd's columns, so slot order keeps a chain's
-		// levels side by side
+		/* The desktop window's own grid, read off where its buttons stand: a tier of one row holds
+			 separate powers side by side, kept as that row; a tier of several rows stacks a power's
+			 levels down a column (rank 3), each level under the science it needs.  There every run of
+			 a column whose card needs the one above it is one power's line, and each line takes a row
+			 of its own, its first level at the left and the next ones after it, in the desktop's
+			 column order; a power of one level is a line of one, its other cells empty.  A line
+			 never breaks and two never mix.  On a narrow screen the cards shrink rather than wrap. */
 		std::vector< CardView > cards;
+		std::vector< ICoord2D > places;
+		std::vector< Int > xs, ys;
 		for( Int i = 0; i < counts[ tier ]; i++ )
 		{
+			GameWindow *window = windowNamed( names[ tier ], i );
+			if( window == NULL )
+				continue;
+			ICoord2D at;
+			at.x = i;
+			at.y = 0;
+			const std::map< GameWindow *, ICoord2D >::const_iterator known = theDesktopAt.find( window );
+			if( known != theDesktopAt.end() )
+				at = known->second;
+			xs.push_back( at.x );
+			ys.push_back( at.y );
 			CardView c;
-			if( powerView( player, windowNamed( names[ tier ], i ), ranks[ tier ], c ) )
+			if( powerView( player, window, ranks[ tier ], c ) )
+			{
 				cards.push_back( c );
+				places.push_back( at );
+			}
 		}
 		if( cards.empty() )
 			continue;
-		y = section( word( heads[ tier ] ), UnicodeString::TheEmptyString, y, view );
-		// as many to a row as fit at their least width, never more than there are: no empty column
-		const Int columns = max( 1, min( (Int)cards.size(), min( 4, ( width + gap ) / ( px( CARD_MIN_DP ) + gap ) ) ) );
-		const Int cardW = ( width - ( columns - 1 ) * gap ) / columns;
-		const Int rows = ( (Int)cards.size() + columns - 1 ) / columns;
-		for( Int i = 0; i < (Int)cards.size(); i++ )
+		std::sort( xs.begin(), xs.end() );
+		xs.erase( std::unique( xs.begin(), xs.end() ), xs.end() );
+		std::sort( ys.begin(), ys.end() );
+		ys.erase( std::unique( ys.begin(), ys.end() ), ys.end() );
+		const Int count = (Int)cards.size();
+		std::vector< Int > across( count ), down( count ), order( count );
+		for( Int i = 0; i < count; i++ )
 		{
-			const Int x = view.lo.x + ( i % columns ) * ( cardW + gap );
-			const Int top = y + ( i / columns ) * ( cardH + gap );
+			across[ i ] = (Int)( std::lower_bound( xs.begin(), xs.end(), places[ i ].x ) - xs.begin() );
+			down[ i ] = (Int)( std::lower_bound( ys.begin(), ys.end(), places[ i ].y ) - ys.begin() );
+			order[ i ] = i;
+		}
+		std::vector< Int > row( count ), column( count );
+		Int rows = 0, columns = 0;
+		if( ys.size() <= 1 )
+		{
+			rows = 1;
+			columns = (Int)xs.size();
+			for( Int i = 0; i < count; i++ )
+			{
+				row[ i ] = 0;
+				column[ i ] = across[ i ];
+			}
+		}
+		else
+		{
+			// down each desktop column in turn; a card that needs the card right above it carries its line on
+			for( Int a = 1; a < count; a++ )
+				for( Int b = a; b > 0; b-- )
+				{
+					const Int p = order[ b - 1 ], q = order[ b ];
+					if( across[ p ] < across[ q ] || ( across[ p ] == across[ q ] && down[ p ] <= down[ q ] ) )
+						break;
+					std::swap( order[ b - 1 ], order[ b ] );
+				}
+			for( Int k = 0; k < count; k++ )
+			{
+				const Int i = order[ k ];
+				const Int above = k > 0 ? order[ k - 1 ] : -1;
+				const Bool carries = above >= 0 && across[ above ] == across[ i ] && down[ above ] + 1 == down[ i ]
+					&& TheScienceStore->isPrereqOf( cards[ above ].science, cards[ i ].science );
+				if( carries )
+				{
+					row[ i ] = row[ above ];
+					column[ i ] = column[ above ] + 1;
+					cards[ i ].level = column[ i ] + 1;
+					cards[ above ].level = column[ above ] + 1;
+				}
+				else
+				{
+					row[ i ] = rows++;
+					column[ i ] = 0;
+				}
+				columns = max( columns, column[ i ] + 1 );
+			}
+			columns = max( columns, (Int)ys.size() );
+		}
+
+		y = section( word( heads[ tier ] ), UnicodeString::TheEmptyString, y, view );
+		const Int cardW = ( width - ( columns - 1 ) * gap ) / max( 1, columns );
+		for( Int i = 0; i < count; i++ )
+		{
+			const Int x = view.lo.x + column[ i ] * ( cardW + gap );
+			const Int top = y + row[ i ] * ( cardH + gap );
 			drawCard( box( x, top, x + cardW, top + cardH ), cards[ i ], view );
 		}
 		y += rows * ( cardH + gap ) + px( 4.0f );
@@ -549,6 +645,8 @@ Int drawTalents( Player *player, Int y, const IRegion2D &view )
 			c.name = v.name[ i ];
 			c.effect = v.shortLine[ i ];
 			c.value = row + 6;
+			c.level = 0;
+			c.science = i < (Int)talents.size() ? talents[ i ] : SCIENCE_INVALID;
 			switch( v.state[ i ] )
 			{
 				case 2: c.state = CARD_BOUGHT; break;
@@ -978,7 +1076,13 @@ void GeneralsExpPoints_touchLayout( const IRegion2D &, Real )
 		Int cx, cy;
 		child->winGetPosition( &cx, &cy );
 		if (cx != away || cy != away)
+		{
+			ICoord2D desktop;
+			desktop.x = cx;
+			desktop.y = cy;
+			theDesktopAt[ child ] = desktop;
 			child->winSetPosition( away, away );
+		}
 	}
 
 	GameWindow *exit = TheWindowManager->winGetWindowFromId( screen, exitID );

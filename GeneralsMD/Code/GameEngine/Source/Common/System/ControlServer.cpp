@@ -1551,6 +1551,11 @@ static Bool isDrillMouse( const DrillFinger &finger )
 	return theDrillMouseDown && theDrillMouseFinger == finger.id;
 }
 
+Bool ControlServer_drillMouseDown( void )
+{
+	return theDrillMouseDown;
+}
+
 /// puts a finger down; answers whether it is the mouse, and for another finger whether a control took it
 static Bool drillDown( DrillFinger &finger, Int id, Int x, Int y, Bool *taken )
 {

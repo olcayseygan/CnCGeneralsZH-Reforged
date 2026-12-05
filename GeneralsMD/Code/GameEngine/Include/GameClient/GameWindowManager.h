@@ -381,6 +381,10 @@ protected:
 	void touchScroll( const ICoord2D &at, Int pixels );	///< a drag of that many pixels at that point
 	void touchKeyboardPan( void );
 	void touchForget( GameWindow *window );				///< a window going away
+public:
+	/// a finger resting on a list, not yet a tap or a scroll (the list sees its press only at the lift): where
+	Bool touchListPress( GameWindow *list, ICoord2D *at ) const;
+protected:
 
 	GameWindow *m_windowList;			// list of all top level windows
 	GameWindow *m_windowTail;			// last in windowList

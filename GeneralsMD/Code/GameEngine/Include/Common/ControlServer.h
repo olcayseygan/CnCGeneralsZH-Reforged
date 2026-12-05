@@ -180,6 +180,10 @@ extern Bool ControlServer_isLockstep( void );
 /** How many logic frames the running step still owes, 0 between steps. */
 extern Int ControlServer_stepFramesOwed( void );
 
+/** Whether a script's touch finger is the mouse and is down.  Its press goes down the message stream
+	  only, so the mouse's own button reads up all the while; the touch gestures ask this instead. */
+extern Bool ControlServer_drillMouseDown( void );
+
 /** Close the socket.  Called when the engine shuts down. */
 extern void ControlServer_shutdown( void );
 

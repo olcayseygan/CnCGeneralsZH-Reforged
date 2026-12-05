@@ -115,7 +115,8 @@ struct PickerGrid
 	UnsignedInt pressTime;
 	Int grab;						///< board pixels between the pointer and the thumb's top while it is dragged, -1 none
 	Bool pressed;				///< the left press this release ends came to the grid
-	Int carry;					///< a finger's drag in screen pixels not yet a row (GWM_TOUCH_SCROLL)
+	Int carry;					///< a finger's drag not yet a board pixel, in screen pixels times the board's pitch (GWM_TOUCH_SCROLL)
+	Int shift;					///< board pixels the tiles stand above their first row's place: a finger scrolls by pixel
 	std::vector< PickerRow > rows;
 };
 
@@ -157,6 +158,8 @@ enum
 };
 static DisplayString *thePickerTexts[ TEXT_COUNT ];
 static DisplayString *thePickerMeasure = NULL;
+/// the grid's area on the screen while its tiles draw, a part of a row scrolled past its edge cut off; NULL else
+static const IRegion2D *thePickerClip = NULL;
 
 //-------------------------------------------------------------------------------------------------
 static DisplayString *pickText( Int key, const UnicodeString &words, GameFont *font )
@@ -170,6 +173,8 @@ static DisplayString *pickText( Int key, const UnicodeString &words, GameFont *f
 		s->setFont( font );
 	if( s->getText().compare( words ) != 0 )
 		s->setText( words );
+	IRegion2D screen = { { 0, 0 }, { TheDisplay->getWidth(), TheDisplay->getHeight() } };
+	s->setClipRegion( thePickerClip ? const_cast< IRegion2D * >( thePickerClip ) : &screen );
 	return s;
 }
 
@@ -203,8 +208,17 @@ static Int boxH( const IRegion2D &b ) { return b.hi.y - b.lo.y; }
 static Bool inside( const IRegion2D &b, Int x, Int y ) { return x >= b.lo.x && x < b.hi.x && y >= b.lo.y && y < b.hi.y; }
 static const Color PICK_SHADOW = GameMakeColor( 0, 0, 0, 160 );
 
-static void fillBox( const IRegion2D &b, Color color )
+static void fillBox( const IRegion2D &box, Color color )
 {
+	// the display clips lines and pictures, not fills
+	IRegion2D b = box;
+	if( thePickerClip )
+	{
+		b.lo.x = max( b.lo.x, thePickerClip->lo.x );
+		b.lo.y = max( b.lo.y, thePickerClip->lo.y );
+		b.hi.x = min( b.hi.x, thePickerClip->hi.x );
+		b.hi.y = min( b.hi.y, thePickerClip->hi.y );
+	}
 	if( boxW( b ) > 0 && boxH( b ) > 0 )
 		TheDisplay->drawFillRect( b.lo.x, b.lo.y, boxW( b ), boxH( b ), color );
 }
@@ -502,6 +516,7 @@ static void takeRows( PickerGrid &g, const MapPickerShape &shape )
 	blank.lines = 0;
 	g.rows.resize( entries, blank );
 	g.first = MapPickerFirstRow( selectedRow( g ), shape.columns, shape.rows, entries );
+	g.shift = 0;
 	g.pressRow = -1;
 	// the list's own position follows the grid's (scrollTo says why)
 	if( entries > 0 )
@@ -548,7 +563,7 @@ void MapPickerPlaceTiles( Int total, Int first, Int top, Int startColumns, std::
 static void layoutCells( PickerGrid &g, std::vector< PickerCell > &cells, MapPickerShape &shape, Int &allRows )
 {
 	cells.clear();
-	const Int top = gridTop( g );
+	Int top = gridTop( g );
 	const Int startColumns = kindOf( g ) == GRID_TYPES ? 9 : 8;
 	shape = gridShape( top, startColumns );
 	takeRows( g, shape );
@@ -591,18 +606,25 @@ static void layoutCells( PickerGrid &g, std::vector< PickerCell > &cells, MapPic
 			cells.push_back( c );
 		}
 		g.first = 0;
+		g.shift = 0;
 		allRows = 1;
 		return;
 	}
 
 	g.first = max( 0, min( g.first, allRows - shape.rows ) );
-	const Int firstRow = g.first * shape.columns;
-	const Int lastRow = min( total, ( g.first + shape.rows ) * shape.columns );
 	const Int step = shape.tileWidth + MAP_PICKER_GAP;
 	const Int pitch = shape.tileHeight + MAP_PICKER_GAP;
+	// a finger's part of a row: the tiles stand that far up and one more row shows at the foot
+	if( g.first >= allRows - shape.rows )
+		g.shift = 0;
+	g.shift = max( 0, min( g.shift, pitch - 1 ) );
+	const Int shown = shape.rows + ( g.shift > 0 ? 1 : 0 );
+	top -= g.shift;
+	const Int firstRow = g.first * shape.columns;
+	const Int lastRow = min( total, ( g.first + shown ) * shape.columns );
 	placeTiles( cells, shape, top, firstRow, lastRow );
 	// the last row on screen and short: its empty places are the tenants'
-	const Int spare = lastRow == total ? ( g.first + shape.rows ) * shape.columns - total : 0;
+	const Int spare = lastRow == total ? ( g.first + shown ) * shape.columns - total : 0;
 	const Int onLastRow = total % shape.columns == 0 ? 0 : shape.columns - total % shape.columns;
 	const Int places = min( spare, onLastRow );
 	if( places > 0 && tenantCount > 0 )
@@ -727,14 +749,95 @@ static UnicodeString mapFacts( const MapMetaData *md )
 enum { MAP_PICKER_PREVIEWS_PER_FRAME = 3 };
 
 /// one tile: the picture square at its top (or a "?" well), its chips, its name under it, its state
-static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked, Bool hovered, Int &previewBudget )
+/// "Alpine Assault (2)" without its " (2)": the tile's chip says how many play it
+static UnicodeString withoutSeatCount( const UnicodeString &name )
+{
+	const Int length = name.getLength();
+	if( length < 4 || name.getCharAt( length - 1 ) != u')' )
+		return name;
+	Int open = length - 2;
+	while( open > 0 && name.getCharAt( open ) >= u'0' && name.getCharAt( open ) <= u'9' )
+		open--;
+	if( open == length - 2 || name.getCharAt( open ) != u'(' )
+		return name;
+	Int end = open;
+	while( end > 0 && name.getCharAt( end - 1 ) == u' ' )
+		end--;
+	return end > 0 ? partOf( name, 0, end ) : name;
+}
+
+/** The touch tile: the map fills the whole tile, its seat chip on its top left, its medal under that, its
+	* name on a dark band across its foot.  Four states: plain, hovered (a mouse), pressed (a finger resting on
+	* it) and picked (lit frame, tick, the band in the edge's blue). */
+static void drawTouchTile( PickerGrid &g, const PickerCell &c, Int slot, const IRegion2D &r, const MapMetaData *md,
+	Bool picked, Bool hovered, Bool pressed )
+{
+	PickerRow &row = g.rows[ c.index ];
+	if( row.picture )
+		TheDisplay->drawImage( row.picture, r.lo.x, r.lo.y, r.hi.x, r.hi.y );
+	else
+	{
+		fillBox( r, GameMakeColor( 10, 12, 20, 230 ) );
+		if( row.asked )
+			drawIn( TEXT_TILES + slot * TILE_TEXTS + 4, UnicodeString( u"?" ), LobbyMenuFont( UIStyle::MENU_TEXT_TITLE + 8 ), r, UIStyle::MUTED, TRUE );
+	}
+	if( pressed )
+		fillBox( r, GameMakeColor( 0, 0, 0, 110 ) );
+	else if( hovered && !picked )
+		fillBox( r, GameMakeColor( 255, 255, 255, 22 ) );
+
+	if( kindOf( g ) == GRID_MAPS && md )
+	{
+		drawChip( TEXT_TILES + slot * TILE_TEXTS + 2, formatted( "GUI:MapPlayersChip", md->m_numPlayers ), r.lo.x, r.lo.y, FALSE, boxW( r ) * 3 / 4 );
+		const Int medal = rowMedal( g, c.index );
+		if( medal > 0 )
+			drawChip( TEXT_TILES + slot * TILE_TEXTS + 3, medalWord( medal, md->m_numPlayers ), r.lo.x, r.lo.y + pickPx( 24 ), TRUE, boxW( r ) );
+	}
+
+	// the name's band: one line or two, as wide as the tile less a margin each side
+	const Int widest = boxW( r ) - pickPx( 16 );
+	if( row.width != widest )
+		breakName( withoutSeatCount( GadgetListBoxGetText( g.list, c.index, textColumn( g.list ) ) ), widest, row );
+	GameFont *font = LobbyMenuFont( row.size );
+	const Int pitch = lineHeight( font );
+	const Int bandTop = r.hi.y - pitch * row.lines - pickPx( 10 );
+	const IRegion2D band = { { r.lo.x, bandTop }, r.hi };
+	fillBox( band, picked ? UIStyle::withAlpha( UIStyle::EDGE, 210 ) : GameMakeColor( 0, 0, 0, 175 ) );
+	for( Int k = 0; k < row.lines; k++ )
+	{
+		const Int lineTop = bandTop + pickPx( 5 ) + k * pitch;
+		const IRegion2D line = { { r.lo.x, lineTop }, { r.hi.x, lineTop + pitch } };
+		drawIn( TEXT_TILES + slot * TILE_TEXTS + k, row.line[ k ], font, line, UIStyle::INK, TRUE );
+	}
+
+	if( picked )
+	{
+		const Int side = pickPx( 26 );
+		const IRegion2D tick = { { r.hi.x - side, r.lo.y }, { r.hi.x, r.lo.y + side } };
+		drawTickSquare( tick );
+		const Int line = max( 2, pickPx( 3 ) );
+		UIStyle::litLine( r.lo.x, r.lo.y, boxW( r ), line, UIStyle::EDGE_LIT );
+		UIStyle::litLine( r.lo.x, r.hi.y - line, boxW( r ), line, UIStyle::EDGE_LIT );
+		UIStyle::litLine( r.lo.x, r.lo.y, line, boxH( r ), UIStyle::EDGE_LIT );
+		UIStyle::litLine( r.hi.x - line, r.lo.y, line, boxH( r ), UIStyle::EDGE_LIT );
+	}
+	else if( pressed || hovered )
+		UIStyle::litEdge( r, UIStyle::EDGE_LIT );
+	else
+		frameBox( r, UIStyle::withAlpha( UIStyle::FRAME, 150 ) );
+}
+
+static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked, Bool hovered, Bool pressed, Int &previewBudget )
 {
 	const IRegion2D r = board( c.left, c.top, c.right, c.bottom );
-	fillBox( r, GameMakeColor( 255, 255, 255, 8 ) );
-	if( picked )
-		fillBox( r, UIStyle::withAlpha( UIStyle::EDGE, 100 ) );
-	else if( hovered )
-		fillBox( r, GameMakeColor( 255, 255, 255, 24 ) );
+	if( !LobbyRoomTouch() )
+	{
+		fillBox( r, GameMakeColor( 255, 255, 255, 8 ) );
+		if( picked )
+			fillBox( r, UIStyle::withAlpha( UIStyle::EDGE, 100 ) );
+		else if( hovered )
+			fillBox( r, GameMakeColor( 255, 255, 255, 24 ) );
+	}
 
 	PickerRow &row = g.rows[ c.index ];
 	const AsciiString path = rowMap( g, c.index );
@@ -757,6 +860,11 @@ static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked,
 			row.asked = TRUE;
 			row.picture = getMapPreviewImage( path );
 		}
+	}
+	if( LobbyRoomTouch() )
+	{
+		drawTouchTile( g, c, slot, r, md, picked, hovered, pressed );
+		return;
 	}
 	const Int pictureLeft = ( c.left + c.right - c.picture ) / 2;
 	IRegion2D pr = board( pictureLeft, c.top + MAP_PICKER_INSET, pictureLeft + c.picture, c.top + MAP_PICKER_INSET + c.picture );
@@ -1298,13 +1406,25 @@ static void drawGrid( GameWindow *window, WinInstanceData *instData )
 	const Int picked = selectedRow( *g );
 	const PickerCell *tip = NULL;
 	Int previewBudget = MAP_PICKER_PREVIEWS_PER_FRAME;
+	// a finger's part of a row: what stands past the grid's edges is cut there
+	IRegion2D area = board( PICK_LEFT, top, PICK_RIGHT, pickBottom() );
+	if( g->shift > 0 )
+	{
+		thePickerClip = &area;
+		TheDisplay->setClipRegion( &area );
+	}
+	// a finger resting on the grid: the list sees its press only at the lift, so the window manager says where
+	ICoord2D fingerAt;
+	const Bool fingerDown = TheWindowManager->touchListPress( window, &fingerAt );
 	for( Int k = 0; k < (Int)cells.size(); k++ )
 	{
 		const PickerCell &c = cells[ k ];
-		const Bool hovered = pointerHere && inside( board( c.left, c.top, c.right, c.bottom ), mouse.x, mouse.y );
+		const IRegion2D place = board( c.left, c.top, c.right, c.bottom );
+		const Bool hovered = pointerHere && inside( place, mouse.x, mouse.y );
+		const Bool pressed = fingerDown && inside( place, fingerAt.x, fingerAt.y );
 		if( c.kind == CELL_TILE )
 		{
-			drawTile( *g, c, min( k, (Int)TILE_SLOTS - 1 ), c.index == picked, hovered, previewBudget );
+			drawTile( *g, c, min( k, (Int)TILE_SLOTS - 1 ), c.index == picked, hovered, pressed, previewBudget );
 			if( hovered && kindOf( *g ) == GRID_MAPS )
 				tip = &c;
 		}
@@ -1312,6 +1432,11 @@ static void drawGrid( GameWindow *window, WinInstanceData *instData )
 			drawTenant( c, k, hovered );
 		else
 			drawAddOwn( c );
+	}
+	if( thePickerClip )
+	{
+		thePickerClip = NULL;
+		TheDisplay->enableClipping( FALSE );
 	}
 	// a list that can scroll has its track; one row or none has nothing to scroll
 	if( allRows > 1 || ( allRows == 1 && (Int)g->rows.size() >= shape.columns ) )
@@ -1335,6 +1460,7 @@ static void scrollTo( PickerGrid &g, Int first )
 	Int allRows = 0;
 	layoutCells( g, cells, shape, allRows );
 	g.first = max( 0, min( first, allRows - shape.rows ) );
+	g.shift = 0;
 	/* The list behind the grid follows to the grid's first row on screen, so the list's own position
 		 (what Tools/ui_walk.py reads as a list's scroll, through ControlServer's uitree) says the grid
 		 moved: the wheel was turning the tiles while the walker saw a list that never scrolled. */
@@ -1434,36 +1560,26 @@ static WindowMsgHandledType gridInput( GameWindow *window, UnsignedInt msg, Wind
 
 		case GWM_TOUCH_SCROLL:
 		{
-			/* A finger's drag and fling (GameWindowManager::touchGesture), in screen pixels: a row of tiles moves
-				 once the finger has gone half a row's pitch, so the grid keeps with it.  ponytail: whole rows, no
-				 partial row on screen; a pixel offset needs clipped tiles and words. */
+			/* A finger's drag and fling (GameWindowManager::touchGesture), in screen pixels: the tiles go with
+				 the finger pixel for pixel, a row cut at the grid's edges (drawGrid's clip).  The board's pitch
+				 and the screen's differ, so what is short of a board pixel is carried. */
 			const Int pixels = (Int)mData1;
 			Int *taken = (Int *)mData2;
-			const Int pitch = max( 2, boxH( board( PICK_LEFT, top, PICK_LEFT, top + shape.tileHeight + MAP_PICKER_GAP ) ) );
-			const Int last = max( 0, allRows - shape.rows );
-			if( ( pixels > 0 && g->first >= last ) || ( pixels < 0 && g->first <= 0 ) )
-			{
-				g->carry = 0;
-				if( taken )
-					*taken = 0;		// at an end: the fling stops
-				return MSG_HANDLED;
-			}
-			g->carry += pixels;
-			Int first = g->first;
-			while( g->carry >= pitch / 2 && first < last )
-			{
-				first++;
-				g->carry -= pitch;
-			}
-			while( g->carry <= -pitch / 2 && first > 0 )
-			{
-				first--;
-				g->carry += pitch;
-			}
-			if( first != g->first )
-				scrollTo( *g, first );
+			const Int boardPitch = shape.tileHeight + MAP_PICKER_GAP;
+			const Int screenPitch = max( 1, boxH( board( PICK_LEFT, top, PICK_LEFT, top + boardPitch ) ) );
+			const Int end = max( 0, allRows - shape.rows ) * boardPitch;
+			const Int was = g->first * boardPitch + g->shift;
+			g->carry += pixels * boardPitch;
+			const Int boardMove = g->carry / screenPitch;
+			g->carry -= boardMove * screenPitch;
+			const Int now = max( 0, min( end, was + boardMove ) );
+			if( now == was && boardMove != 0 )
+				g->carry = 0;		// at an end
+			if( now / boardPitch != g->first )
+				scrollTo( *g, now / boardPitch );
+			g->shift = now % boardPitch;
 			if( taken )
-				*taken = pixels;
+				*taken = ( now == was && boardMove != 0 ) ? 0 : pixels;		// at an end: the fling stops
 			return MSG_HANDLED;
 		}
 

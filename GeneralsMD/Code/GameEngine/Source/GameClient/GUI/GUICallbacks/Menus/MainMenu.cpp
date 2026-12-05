@@ -1517,12 +1517,14 @@ static void drawRailButton( GameWindow *window, WinInstanceData *instData )
 		const Int left = r.lo.x + ( tile ? TouchUI_dp( 24.0f ) : len( 28.0f ) );
 		GameFont *font = railFont( 22, TRUE );
 		DisplayString *drawn = words;
-		if( tile || railLead )
+		// the phone's EXIT has no chevron, but its word ("OYUNDAN ÇIK") still has to stay inside the key
+		const Bool railExit = touchMenu() && !tile && entry && entry->onRail && window == buttonExit;
+		if( tile || railLead || railExit )
 		{
 			// the word fitted to the room before its chevron, a chevron's height clear of it: the tile at
 			// the title size, else the rail's; the rail's a step down to the body size; and the step
 			// shortened (a language's long word) rather than run under the chevron
-			const Int room = x - c * 3 / 5 - c - left;
+			const Int room = railExit ? r.hi.x - ( left - r.lo.x ) - left : x - c * 3 / 5 - c - left;
 			const UnicodeString text = words->getText();
 			GameFont *first = tile ? TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE ) : font;
 			GameFont *second = tile ? font : railFont( 16, TRUE );

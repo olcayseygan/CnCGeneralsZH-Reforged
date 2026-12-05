@@ -54,6 +54,7 @@
 #include "GameClient/GadgetCheckBox.h"
 #include "GameClient/GlobalLanguage.h"
 #include "GameClient/TouchUI.h"
+#include "Common/ControlServer.h"
 #include "Lib/Clock.h"
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/Shell.h"
@@ -1180,6 +1181,14 @@ Bool GameWindowManager::touchGesture( GameWindowMessage msg, ICoord2D *mousePos,
 	}
 }
 
+Bool GameWindowManager::touchListPress( GameWindow *list, ICoord2D *at ) const
+{
+	if( !thePress.down || !thePress.held || thePress.moved || thePress.list != list )
+		return FALSE;
+	*at = thePress.start;
+	return TRUE;
+}
+
 void GameWindowManager::touchForget( GameWindow *window )
 {
 	if( window == NULL )
@@ -1256,7 +1265,7 @@ void GameWindowManager::touchUpdate( void )
 	// A lift the windows never saw (a translator ahead of them kept it) ends the press all the same.
 	// The mouse is read before its messages go round, so the button reads up one pass before the
 	// lift arrives: only a second pass up is a lift that went elsewhere.
-	const Bool lifted = TheMouse && TheMouse->getMouseStatus()->leftState == MBS_Up;
+	const Bool lifted = TheMouse && TheMouse->getMouseStatus()->leftState == MBS_Up && !ControlServer_drillMouseDown();
 	static Int theLiftedPasses = 0;
 	theLiftedPasses = thePress.down && lifted ? theLiftedPasses + 1 : 0;
 	if( theLiftedPasses >= 2 )

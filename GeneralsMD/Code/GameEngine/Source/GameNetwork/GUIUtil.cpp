@@ -4740,6 +4740,8 @@ namespace
 		return words;
 	}
 
+	Int touchRowLeft(void);
+
 	/// a group's head: TEAM n or the no-team words, the seat count, a faint rule
 	void drawRoomHead(Int index, const LobbyRoomItem &item, Int top)
 	{
@@ -4753,9 +4755,21 @@ namespace
 			name = TheGameText->fetch(item.group == LOBBY_GROUP_ALONE ? "GUI:RoomNoTeam" : "GUI:RoomNoTeamYet");
 		GameFont *label = LobbyMenuFont(UIStyle::MENU_TEXT_LABEL, TRUE);
 		const Int nameX = ROOM_LEFT + 8;
-		const Int nameW = roomDraw(TEXT_GROUPS + 2 * index, name, label, nameX, middle, UIStyle::INK);
+		// on touch the head starts where its rows' wash and stripe do, not a few pixels left of them
+		Int nameLeft = roomX(nameX);
+		Int nameW = 0;
+		if (LobbyRoomTouch())
+		{
+			nameLeft = max(nameLeft, touchRowLeft());
+			DisplayString *n = roomText(TEXT_GROUPS + 2 * index, name, label);
+			Int nh;
+			n->getSize(&nameW, &nh);
+			n->draw(nameLeft, roomY(middle) - nh / 2, UIStyle::INK, GameMakeColor(0, 0, 0, 160));
+		}
+		else
+			nameW = roomDraw(TEXT_GROUPS + 2 * index, name, label, nameX, middle, UIStyle::INK);
 		const UnicodeString seats = roomCountText(item.count == 1 ? "GUI:RoomSeat" : "GUI:RoomSeats", item.count);
-		const Int seatsX = roomX(nameX) + nameW + roomPx(14);
+		const Int seatsX = nameLeft + nameW + roomPx(14);
 		DisplayString *s = roomText(TEXT_GROUPS + 2 * index + 1, seats, label);
 		Int w, h;
 		s->getSize(&w, &h);
@@ -4796,6 +4810,7 @@ namespace
 		Int side;				///< a portrait's and a swatch's side, 48 dp
 	};
 	TouchColumns theTouchColumns = { 0, 0, 0, 0, 0, 0, 0 };
+	Int touchRowLeft(void) { return theTouchColumns.rowLeft; }
 	void placeTouchColumns(void);
 	void drawTouchSeatCells(const LobbyRoomItem &item, Int top);
 	UnicodeString touchHumanName(Int seat, const GameSlot *slot);

@@ -359,7 +359,7 @@ void LobbyPlanRoom( const LobbySeatState seats[], Int count, Int scroll, Int hei
 /// The Art of Defense room takes it too with its six seats: one team, no groups to sort by
 void ApocalypsePlanRoom( Int count, Int mostShown, LobbyRoomPlan &plan, Int seats = APOCALYPSE_SEATS );
 /// a plan whose every seat shows, in height pixels: each seat's row grown by the same amount, at most
-/// grow, and the list stood on the middle of what is left.  A plan that scrolls is left as it is
+/// grow, and the list stood at the top, what is left under it.  A plan that scrolls is left as it is
 void LobbyGrowRoomPlan( LobbyRoomPlan &plan, Int height, Int grow );
 /// The skirmish room has fewer rows than seats: the plan hands it the seats the window shows (seat 0
 /// first when shown), and it points its rows at them and repaints them.  The network rooms have a row

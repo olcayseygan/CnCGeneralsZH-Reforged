@@ -22,7 +22,8 @@
 // docs/plans/ANDROID-TOUCH-MENUS.md).  The flag is TheGlobalData->m_touchControls, TRUE on Android
 // and under -touch on a desktop, so a desktop run shows what the phone shows.  The unit is the dp the
 // in-match touch controls already use, the screen's height over 460.8: 2.34 pixels on a 2400x1080
-// phone, 3.125 on a 1440 high one.  With the flag off nothing here changes a pixel.
+// phone, 3.125 on a 1440 high one, capped at the width over 819.2 so a 4:3 tablet is laid out as wide
+// as a phone (2.5 pixels on 2048x1536) rather than 614 dp across.  With the flag off nothing here changes a pixel.
 //
 // The window system does the generic part itself when the flag is on: a <Name>Touch.wnd master is
 // loaded in place of <Name>.wnd when it exists, fonts have a 13 dp floor, lists scroll by dragging
@@ -41,8 +42,11 @@
 class AsciiString;
 class GameFont;
 
-/// the dp per screen height: a dp is the height over this
+/** The dp per screen height: a dp is the height over this, and never more than the width over
+	* TOUCH_DP_PER_WIDTH, the width of a 16:9 screen that high.  So a screen squarer than 16:9 (a 4:3
+	* tablet) is 819 dp wide like a phone and taller than 460.8 dp: the same corners, more map between. */
 const Real TOUCH_DP_PER_HEIGHT = 460.8f;
+const Real TOUCH_DP_PER_WIDTH = 819.2f;
 
 /// The spec's sizes, in dp.
 const Real TOUCH_TARGET_DP = 48.0f;							///< the smallest target, any control, both ways
@@ -60,12 +64,12 @@ const UnsignedInt TOUCH_LONG_PRESS_MS = 500;		///< a press held this long is a r
 /// the phone UI is on: TheGlobalData->m_touchControls (FALSE before GlobalData exists)
 Bool TouchUI_enabled( void );
 
-/// pixels in one dp on this display, and on a screen that many pixels high
+/// pixels in one dp on this display, and on a screen that many pixels wide and high
 Real TouchUI_pixelsPerDp( void );
-Real TouchUI_pixelsPerDpOn( Int screenHeight );
+Real TouchUI_pixelsPerDpOn( Int screenWidth, Int screenHeight );
 /// a length in dp as whole pixels on this display, never 0 for a length that is not 0
 Int TouchUI_dp( Real dp );
-Int TouchUI_dpOn( Real dp, Int screenHeight );
+Int TouchUI_dpOn( Real dp, Int screenWidth, Int screenHeight );
 
 /// the spec's sizes in pixels on this display
 inline Int TouchUI_target( void )						{ return TouchUI_dp( TOUCH_TARGET_DP ); }

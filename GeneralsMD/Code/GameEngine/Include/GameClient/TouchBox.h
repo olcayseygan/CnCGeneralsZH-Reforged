@@ -209,17 +209,17 @@ namespace TouchBox
 	inline Sheet sheetOn( Int width, Int height, Int left, Int top, Int right, Int bottom, Bool withKeys )
 	{
 		Sheet s;
-		s.gap = TouchUI_dpOn( TOUCH_GAP_DP, height );
-		s.keyWidth = TouchUI_dpOn( TOUCH_PRIMARY_KEY_WIDTH_DP, height );
-		const Int inset = TouchUI_dpOn( PAD_DP, height );
+		s.gap = TouchUI_dpOn( TOUCH_GAP_DP, width, height );
+		s.keyWidth = TouchUI_dpOn( TOUCH_PRIMARY_KEY_WIDTH_DP, width, height );
+		const Int inset = TouchUI_dpOn( PAD_DP, width, height );
 		s.whole = MenuBox::region( left, top, width - right, height - bottom );
 		// BACK, the title, the body, the key row and the rules all stand pad in from the safe area's sides
 		s.back = MenuBox::region( s.whole.lo.x + inset, s.whole.lo.y + s.gap,
-			s.whole.lo.x + inset + TouchUI_dpOn( BACK_WIDTH_DP, height ), s.whole.lo.y + s.gap + TouchUI_dpOn( TOUCH_TARGET_DP, height ) );
-		s.barBottom = s.whole.lo.y + TouchUI_dpOn( BAR_DP, height );
-		s.title = MenuBox::region( s.back.hi.x + TouchUI_dpOn( 16.0f, height ), s.back.lo.y, s.whole.hi.x - inset, s.back.hi.y );
-		const Int keyBottom = withKeys ? s.whole.hi.y - TouchUI_dpOn( KEY_FOOT_DP, height ) : s.whole.hi.y;
-		const Int keyTop = withKeys ? keyBottom - TouchUI_dpOn( TOUCH_PRIMARY_KEY_DP, height ) : s.whole.hi.y;
+			s.whole.lo.x + inset + TouchUI_dpOn( BACK_WIDTH_DP, width, height ), s.whole.lo.y + s.gap + TouchUI_dpOn( TOUCH_TARGET_DP, width, height ) );
+		s.barBottom = s.whole.lo.y + TouchUI_dpOn( BAR_DP, width, height );
+		s.title = MenuBox::region( s.back.hi.x + TouchUI_dpOn( 16.0f, width, height ), s.back.lo.y, s.whole.hi.x - inset, s.back.hi.y );
+		const Int keyBottom = withKeys ? s.whole.hi.y - TouchUI_dpOn( KEY_FOOT_DP, width, height ) : s.whole.hi.y;
+		const Int keyTop = withKeys ? keyBottom - TouchUI_dpOn( TOUCH_PRIMARY_KEY_DP, width, height ) : s.whole.hi.y;
 		// the key row, its rule, the body and its rows share one left and one right edge
 		s.keys = MenuBox::region( s.whole.lo.x + inset, keyTop, s.whole.hi.x - inset, keyBottom );
 		const Int bodyTop = s.barBottom + s.gap;

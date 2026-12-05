@@ -35,21 +35,23 @@ Bool TouchUI_enabled( void )
 	return TheGlobalData != NULL && TheGlobalData->m_touchControls;
 }
 
-Real TouchUI_pixelsPerDpOn( Int screenHeight )
+Real TouchUI_pixelsPerDpOn( Int screenWidth, Int screenHeight )
 {
-	return (Real)screenHeight / TOUCH_DP_PER_HEIGHT;
+	return min( (Real)screenHeight / TOUCH_DP_PER_HEIGHT, (Real)screenWidth / TOUCH_DP_PER_WIDTH );
 }
 
 Real TouchUI_pixelsPerDp( void )
 {
-	return TouchUI_pixelsPerDpOn( TheDisplay ? (Int)TheDisplay->getHeight() : 1080 );
+	if( TheDisplay == NULL )
+		return TouchUI_pixelsPerDpOn( 1920, 1080 );
+	return TouchUI_pixelsPerDpOn( (Int)TheDisplay->getWidth(), (Int)TheDisplay->getHeight() );
 }
 
-Int TouchUI_dpOn( Real dp, Int screenHeight )
+Int TouchUI_dpOn( Real dp, Int screenWidth, Int screenHeight )
 {
 	if( dp == 0.0f )
 		return 0;
-	const Int pixels = REAL_TO_INT_FLOOR( dp * TouchUI_pixelsPerDpOn( screenHeight ) + 0.5f );
+	const Int pixels = REAL_TO_INT_FLOOR( dp * TouchUI_pixelsPerDpOn( screenWidth, screenHeight ) + 0.5f );
 	if( pixels == 0 )
 		return dp > 0.0f ? 1 : -1;
 	return pixels;
@@ -57,7 +59,9 @@ Int TouchUI_dpOn( Real dp, Int screenHeight )
 
 Int TouchUI_dp( Real dp )
 {
-	return TouchUI_dpOn( dp, TheDisplay ? (Int)TheDisplay->getHeight() : 1080 );
+	if( TheDisplay == NULL )
+		return TouchUI_dpOn( dp, 1920, 1080 );
+	return TouchUI_dpOn( dp, (Int)TheDisplay->getWidth(), (Int)TheDisplay->getHeight() );
 }
 
 Int TouchUI_insetLeft( void )

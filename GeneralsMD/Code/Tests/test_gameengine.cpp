@@ -12235,10 +12235,14 @@ TEST(phone_options_hide_cap_and_leave_the_desktop_alone)
 	 name with Touch before .wnd. */
 TEST(touch_ui_dp_points_and_layout_names)
 {
-	CHECK_EQ( TouchUI_dpOn( 48.0f, 1080 ), 113 );
-	CHECK_EQ( TouchUI_dpOn( 56.0f, 1440 ), 175 );
-	CHECK_EQ( TouchUI_dpOn( 0.0f, 1080 ), 0 );
-	CHECK_EQ( TouchUI_dpOn( 0.1f, 1080 ), 1 );
+	CHECK_EQ( TouchUI_dpOn( 48.0f, 2400, 1080 ), 113 );
+	CHECK_EQ( TouchUI_dpOn( 56.0f, 3200, 1440 ), 175 );
+	CHECK_EQ( TouchUI_dpOn( 0.0f, 2400, 1080 ), 0 );
+	CHECK_EQ( TouchUI_dpOn( 0.1f, 2400, 1080 ), 1 );
+	// a screen squarer than 16:9 takes its dp from the width: 2048x1536 is 819.2 dp wide, not 614
+	CHECK_EQ( TouchUI_dpOn( 48.0f, 2048, 1536 ), 120 );
+	CHECK_EQ( TouchUI_dpOn( 819.2f, 2048, 1536 ), 2048 );
+	CHECK_EQ( TouchUI_dpOn( 48.0f, 1920, 1080 ), TouchUI_dpOn( 48.0f, 2520, 1080 ) );
 	CHECK_EQ( TouchUI_pointsForPixels( 30 ), 23 );
 	CHECK_EQ( TouchUI_pointsForPixels( 0 ), 1 );
 
@@ -12305,7 +12309,7 @@ TEST(touch_sheet_fills_the_safe_area)
 	CHECK_EQ( s.whole.hi.y, 1080 );
 	CHECK_EQ( s.back.lo.x, 140 );
 	CHECK_EQ( s.back.hi.x, 478 );
-	CHECK_EQ( s.back.hi.y - s.back.lo.y, TouchUI_dpOn( TOUCH_TARGET_DP, 1080 ) );
+	CHECK_EQ( s.back.hi.y - s.back.lo.y, TouchUI_dpOn( TOUCH_TARGET_DP, 2400, 1080 ) );
 	CHECK_EQ( s.barBottom, 150 );
 	CHECK_EQ( s.title.lo.x, 516 );
 	CHECK_EQ( s.title.hi.x, 2260 );
@@ -12320,7 +12324,7 @@ TEST(touch_sheet_fills_the_safe_area)
 	const IRegion2D primary = TouchBox::sheetKey( s, 0 );
 	const IRegion2D next = TouchBox::sheetKey( s, 1 );
 	CHECK_EQ( primary.hi.x, 2260 );
-	CHECK_EQ( primary.hi.x - primary.lo.x, TouchUI_dpOn( TOUCH_PRIMARY_KEY_WIDTH_DP, 1080 ) );
+	CHECK_EQ( primary.hi.x - primary.lo.x, TouchUI_dpOn( TOUCH_PRIMARY_KEY_WIDTH_DP, 2400, 1080 ) );
 	CHECK_EQ( next.hi.x, primary.lo.x - s.gap );
 	CHECK( TouchBox::holds( s.back, 140, 19 ) );
 	CHECK( !TouchBox::holds( s.back, 478, 19 ) );
@@ -12382,7 +12386,7 @@ TEST(touch_seat_sheet_holds_the_rows_boxes)
 
 	// two a line in the body of a key-less sheet, a 28 dp band over a 48 dp box, 8 dp apart
 	const TouchBox::Sheet s = TouchBox::sheetOn( 2400, 1080, 84, 0, 84, 0, FALSE );
-	const Int band = TouchUI_dpOn( 28.0f, 1080 ), box = TouchUI_dpOn( TOUCH_TARGET_DP, 1080 );
+	const Int band = TouchUI_dpOn( 28.0f, 2400, 1080 ), box = TouchUI_dpOn( TOUCH_TARGET_DP, 2400, 1080 );
 	IRegion2D label, field;
 	LobbySeatSheetSpot( s.body, 0, s.gap, band, box, &label, &field );
 	CHECK_EQ( label.lo.x, s.body.lo.x );
@@ -12452,6 +12456,9 @@ TEST(touch_seat_sheet_place_spans_odd_first_and_spreads)
 	CHECK( leftField.hi.x < 2000 );
 	CHECK( rightField.lo.x > leftField.hi.x );
 	CHECK_EQ( right.lo.y, left.lo.y );
+	// a tall body grows the boxes, never past half again, before it spreads the lines
+	CHECK( leftField.hi.y - leftField.lo.y > box );
+	CHECK( leftField.hi.y - leftField.lo.y <= box + box / 2 );
 
 	// a body too short to spread: lines step band + box + gap from its top, no centring
 	IRegion2D shallow = body;
@@ -35803,33 +35810,32 @@ static LobbyRoomPlan growPlanOfTwoRows()
 	return plan;
 }
 
-/* A touch room with few seats: every seat row grows by the same amount and the list stands on the middle
-   of the column.  312 tall, 168 spare, grow 28: rows 84 tall, 112 left split 56 over and 56 under. */
-TEST(lobby_grow_room_plan_grows_and_centres)
+/* A touch room with few seats: every seat row grows by the same amount and the list stands at the column's
+   top, no band over its first head.  312 tall, 168 spare, grow 28: rows 84 tall, 112 left under them. */
+TEST(lobby_grow_room_plan_grows_from_the_top)
 {
 	LobbyRoomPlan plan = growPlanOfTwoRows();
 	LobbyGrowRoomPlan( plan, 312, 28 );
-	CHECK_EQ( plan.items[ 0 ].top, 56 );
+	CHECK_EQ( plan.items[ 0 ].top, 0 );
 	CHECK_EQ( plan.items[ 0 ].height, 32 );
-	CHECK_EQ( plan.items[ 1 ].top, 88 );
+	CHECK_EQ( plan.items[ 1 ].top, 32 );
 	CHECK_EQ( plan.items[ 1 ].height, 84 );
-	CHECK_EQ( plan.items[ 2 ].top, 172 );
+	CHECK_EQ( plan.items[ 2 ].top, 116 );
 	CHECK_EQ( plan.items[ 2 ].height, 84 );
-	CHECK_EQ( plan.items[ 2 ].top + plan.items[ 2 ].height, 256 );
-	CHECK_EQ( 312 - 256, plan.items[ 0 ].top );
+	CHECK_EQ( 312 - ( plan.items[ 2 ].top + plan.items[ 2 ].height ), 112 );
 }
 
-/* Growth stops at grow; what is left still splits evenly over and under: 10 a row, head at (312-164)/2. */
+/* Growth stops at grow; what is left stays under the list: 10 a row. */
 TEST(lobby_grow_room_plan_caps_growth)
 {
 	LobbyRoomPlan plan = growPlanOfTwoRows();
 	LobbyGrowRoomPlan( plan, 312, 10 );
 	CHECK_EQ( plan.items[ 1 ].height, 66 );
 	CHECK_EQ( plan.items[ 2 ].height, 66 );
-	CHECK_EQ( plan.items[ 0 ].top, 74 );
-	CHECK_EQ( plan.items[ 1 ].top, 106 );
-	CHECK_EQ( plan.items[ 2 ].top, 172 );
-	CHECK_EQ( 312 - ( plan.items[ 2 ].top + plan.items[ 2 ].height ), 74 );
+	CHECK_EQ( plan.items[ 0 ].top, 0 );
+	CHECK_EQ( plan.items[ 1 ].top, 32 );
+	CHECK_EQ( plan.items[ 2 ].top, 98 );
+	CHECK_EQ( 312 - ( plan.items[ 2 ].top + plan.items[ 2 ].height ), 148 );
 }
 
 static Bool growPlanUnchanged( const LobbyRoomPlan &a, const LobbyRoomPlan &b )

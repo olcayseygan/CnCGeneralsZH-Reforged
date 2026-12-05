@@ -44,6 +44,10 @@ Bool TouchControls_enabled( void );
 /// Where orders land, and where a building being placed stands: the middle of the screen
 ICoord2D TouchControls_crosshair( void );
 
+/// The screen's columns no key stands in, in pixels: from the camera stick's right edge to the left edge of
+/// the leftmost arc key shown.  FALSE when the controls are off
+Bool TouchControls_openColumns( Int *left, Int *right );
+
 /// Where the message lines start: under the minimap's plate, clear of the camera hole
 ICoord2D TouchControls_messageCorner( void );
 

@@ -478,6 +478,7 @@ namespace EndScreen
 	//-------------------------------------------------------------------------------------------------
 	const Real TOUCH_UNIT_DP = 0.9f;
 	const Real TOUCH_DP_PER_SCREEN = 460.8f;	///< TouchUI's dp: the screen's height over this
+	const Real TOUCH_DP_PER_SCREEN_WIDTH = 819.2f;	///< and never more than its width over this
 	const Int TOUCH_EDGE = 10;						///< inside the top and foot insets
 	const Int TOUCH_BAR = 56;							///< the title bar
 	const Int TOUCH_TARGET = 54;					///< 48 dp, the smallest thing a finger presses
@@ -515,7 +516,8 @@ namespace EndScreen
 	inline TouchBoard touchBoard( Int screenWidth, Int screenHeight, Int insetLeft, Int insetRight, Int insetTop, Int insetBottom )
 	{
 		TouchBoard b;
-		const Real dp = (Real)max( screenHeight, 1 ) / TOUCH_DP_PER_SCREEN;
+		// TouchUI's dp, capped by the width so a 4:3 board is as wide as a phone's and taller
+		const Real dp = min( (Real)max( screenHeight, 1 ) / TOUCH_DP_PER_SCREEN, (Real)max( screenWidth, 1 ) / TOUCH_DP_PER_SCREEN_WIDTH );
 		b.unit = dp * TOUCH_UNIT_DP;
 		b.width = (Int)( (Real)screenWidth / b.unit );
 		b.height = (Int)( (Real)screenHeight / b.unit + 0.5f );

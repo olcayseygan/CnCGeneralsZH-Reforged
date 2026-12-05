@@ -1649,7 +1649,7 @@ Int menuTextPixels( Int px1080, Int screenWidth, Int screenHeight )
 	const Int pixels = REAL_TO_INT( px1080 * boardFit( screenWidth, screenHeight ).scale + 0.5f );
 	// the phone's menus: the 13 dp floor of that screen in place of the desktop's
 	if( TouchUI_enabled() )
-		return max( pixels, TouchUI_dpOn( TOUCH_TEXT_SMALL_DP, screenHeight ) );
+		return max( pixels, TouchUI_dpOn( TOUCH_TEXT_SMALL_DP, screenWidth, screenHeight ) );
 	return max( pixels, MENU_TEXT_FLOOR );
 }
 
@@ -1670,8 +1670,8 @@ static GameFont *keyFont( Int px1080 )
 {
 	if( !TouchUI_enabled() )
 		return menuFont( px1080, TRUE );
-	const Int screenHeight = TheDisplay->getHeight();
-	const Int em = max( menuTextPixels( px1080, TheDisplay->getWidth(), screenHeight ), TouchUI_dpOn( TOUCH_TEXT_BODY_DP, screenHeight ) );
+	const Int screenWidth = TheDisplay->getWidth(), screenHeight = TheDisplay->getHeight();
+	const Int em = max( menuTextPixels( px1080, screenWidth, screenHeight ), TouchUI_dpOn( TOUCH_TEXT_BODY_DP, screenWidth, screenHeight ) );
 	return TheFontLibrary->getFont( AsciiString( "Arial" ), menuFontPoints( em ), TRUE );
 }
 

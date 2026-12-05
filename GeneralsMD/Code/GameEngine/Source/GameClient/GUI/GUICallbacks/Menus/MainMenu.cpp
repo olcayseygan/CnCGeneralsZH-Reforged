@@ -649,7 +649,11 @@ static Bool touchMenu( void )
 /// a length in dp in board units
 static Int dpUnits( Real dp )
 {
-	return (Int)( dp * MainMenuLayout::BOARD_HEIGHT / TOUCH_DP_PER_HEIGHT + 0.5f );
+	// a dp is at most the height over 460.8 (TouchUI caps it by the width), so ask TouchUI's own
+	const Int h = TheDisplay->getHeight();
+	if( h <= 0 )
+		return (Int)( dp * MainMenuLayout::BOARD_HEIGHT / TOUCH_DP_PER_HEIGHT + 0.5f );
+	return (Int)( dp * TouchUI_pixelsPerDp() * MainMenuLayout::BOARD_HEIGHT / h + 0.5f );
 }
 
 /// screen pixels in board units

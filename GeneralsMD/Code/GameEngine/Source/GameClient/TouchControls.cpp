@@ -84,10 +84,11 @@ enum Control
 enum { ARC_KEYS = CONTROL_STICK };
 
 /* Where everything sits, in dp from the screen's edges as the mockups in the wrapper's
-	 experiments/android-touch-mockups/ (thumb.py) give it.  A dp is 1/460.8 of the screen's height,
-	 3.125 pixels on the 1440 high phone they were drawn for, so a key keeps its size under the thumb
-	 at any width; a narrower screen gets less room, never smaller keys. */
-const Real DP_PER_HEIGHT = 460.8f;
+	 experiments/android-touch-mockups/ (thumb.py) give it.  A dp is TouchUI's: 1/460.8 of the screen's
+	 height, 3.125 pixels on the 1440 high phone they were drawn for, and never more than 1/819.2 of its
+	 width.  So every cluster stands at its own corner or edge at the size it has on a 16:9 phone: a
+	 wider screen gets more room between them, a squarer one (a 4:3 tablet) more map above them, and
+	 neither grows a cluster past what the short side allows. */
 const Real SAFE_SIDE = 36.0f;					///< the camera hole and the edge swipe for Back
 const Real SAFE_FOOT = 18.0f;
 
@@ -389,7 +390,7 @@ Bool controlsLive( void )
 
 Real dpPixels( void )
 {
-	return TheDisplay->getHeight() / DP_PER_HEIGHT;
+	return TouchUI_pixelsPerDp();
 }
 
 Int px( Real dp )
@@ -415,7 +416,7 @@ Real screenWidthDp( void )
 
 Real screenHeightDp( void )
 {
-	return DP_PER_HEIGHT;
+	return TheDisplay->getHeight() / dpPixels();
 }
 
 Bool inside( const IRegion2D &box, Int x, Int y )
@@ -2088,6 +2089,28 @@ Ring ringOne( Control key, Int count )
 				found = ring;
 				fits = TRUE;
 			}
+		}
+	/* A screen taller than 16:9 (a 4:3 tablet) stands the crosshair as far from GÜÇLER as the fan's own radius,
+		 and no turn of a full fan kept off it: the fan fell off the screen's foot.  A wider fan, its items the
+		 same step apart, is tried first, up to 60 dp more; then the screen alone counts, the crosshair's
+		 clearance given up, since GÜÇLER's own aim mode moves the fan aside anyway. */
+	for (Int pass = 0; pass < 2 && !fits && powers; ++pass)
+		for (Real wider = 0.0f; wider <= 60.0f && !fits; wider += 10.0f)
+		{
+			const Real r = radius + (pass == 0 ? wider : 0.0f);
+			const Real s = 2.0f * asinf( (RADIAL_ITEM_RADIUS + RADIAL_ITEM_GAP * 0.5f) / r );
+			for (Int turn = 0; turn <= MOST_TURN && !fits; ++turn)
+				for (Int side = 1; side >= -1 && !fits; side -= 2)
+				{
+					const Ring ring = layRing( origin, r * dpPixels(), axis + side * turn * degree, s, count );
+					if (ringOnScreen( ring ) && (pass == 1 || ringClearOfCrosshair( ring )))
+					{
+						found = ring;
+						fits = TRUE;
+					}
+				}
+			if (pass == 1)
+				break;
 		}
 	if (powers && found.count > 1
 		&& distanceBetween( found.centre[ 0 ], thumbPivot() ) > distanceBetween( found.centre[ found.count - 1 ], thumbPivot() ))
@@ -5002,8 +5025,9 @@ void sheetStat( const IRegion2D &box, const UnicodeString &label, const UnicodeS
 {
 	sheetCard( box, edge );
 	sheetText( UIStyle::capitals( label ), TOUCH_TEXT_SMALL_DP, TRUE, box.lo.x + px( 10.0f ), box.lo.y + px( 6.0f ), ALIGN_START, ALIGN_START, UIStyle::MUTED );
-	// the value as large as its tile's width lets it, 30 dp down to the body's 16
-	Real size = 30.0f;
+	// the value as large as its tile lets it: 30 dp in a 64 dp tile, more in a taller one, down to the body's 16
+	const Real tallDp = (box.hi.y - box.lo.y) / dpPixels();
+	Real size = min( 48.0f, max( 30.0f, (Real)REAL_TO_INT( (tallDp - 34.0f) / 2.0f ) * 2.0f ) );
 	while (size > TOUCH_TEXT_BODY_DP && UIStyle::fitText( value, TouchUI_font( size, TRUE ), box.hi.x - box.lo.x - px( 20.0f ) ).compare( value ) != 0)
 		size -= 2.0f;
 	sheetText( value, size, TRUE, box.lo.x + px( 10.0f ), box.hi.y - px( 6.0f ), ALIGN_START, ALIGN_END, ink );
@@ -5049,7 +5073,9 @@ void aodKindCard( const IRegion2D &box, Int kind, Int count, Int wave, Int plain
 	const Int x = box.lo.x + pad + cameo * 4 / 3 + pad;
 	UnicodeString text;
 	text.format( u"x%d", count );
-	const IRegion2D countBox = sheetText( text, 24.0f, TRUE, x, box.lo.y + pad, ALIGN_START, ALIGN_START, boss ? ALARM : UIStyle::INK );
+	// the count 24 dp on a 62 dp card, larger on a card grown to fill the sheet
+	const Real countDp = min( 48.0f, max( 24.0f, (Real)REAL_TO_INT( (box.hi.y - box.lo.y) / dpPixels() * 0.38f ) ) );
+	const IRegion2D countBox = sheetText( text, countDp, TRUE, x, box.lo.y + pad, ALIGN_START, ALIGN_START, boss ? ALARM : UIStyle::INK );
 	const Int level = TheAodDirector->getLevel();
 	const Int rank = Aod_waveRank( wave, level );
 	Real hp = thing != NULL ? thing->calcMaxHealth( TRUE ) * TheGlobalData->m_healthBonus[ rank >= 0 && rank < LEVEL_COUNT ? rank : 0 ] : 0.0f;
@@ -5074,26 +5100,54 @@ void aodKindCard( const IRegion2D &box, Int kind, Int count, Int wave, Int plain
 			tx = sheetTag( word( Aod_buffLabel( k ) ), tx, middle, BUFF_INK[ k ] );
 }
 
-/// a row of kind cards under `top`, as many as fit two a line; the y under it
-Int aodKindRow( const IRegion2D &body, Int top, Int wave, const std::vector< Int > *kinds, Int lane, Int lines )
+/// how many of `kind` a row shows: the next wave's drawn kinds, or what is left of them in the lane
+Int aodKindCount( Int kind, const std::vector< Int > *kinds, Int lane )
+{
+	if (TheAodDirector->kindTemplate( kind ) == NULL)
+		return 0;
+	Int count = 0;
+	if (kinds != NULL)
+	{
+		for (size_t i = 0; i < kinds->size(); ++i)
+			count += (*kinds)[ i ] == kind ? 1 : 0;
+	}
+	else
+		count = TheAodDirector->countLeft( lane, kind );
+	return count;
+}
+
+/// the columns a kind row lays its cards in: as many as 230 dp cards fit across the body, never more than it has cards
+Int aodKindColumns( const IRegion2D &body, Int cards )
 {
 	const Int gap = px( 8.0f );
-	const Int cardH = px( 62.0f );
-	const Int columns = max( 1, (body.hi.x - body.lo.x + gap) / (px( 230.0f ) + gap) );
+	return max( 1, min( max( 1, cards ), (body.hi.x - body.lo.x + gap) / (px( 230.0f ) + gap) ) );
+}
+
+/// the lines a kind row takes, at most `lines`; 1 for the "clear" line when it has no card
+Int aodKindLines( const IRegion2D &body, const std::vector< Int > *kinds, Int lane, Int lines )
+{
+	Int cards = 0;
+	for (Int kind = -1; kind < Aod_kindCount(); ++kind)
+		cards += aodKindCount( kind, kinds, lane ) > 0 ? 1 : 0;
+	const Int columns = aodKindColumns( body, cards );
+	return max( 1, min( lines, (cards + columns - 1) / columns ) );
+}
+
+/// a row of kind cards `cardH` tall under `top`, as many as fit, the cards across the body's width; the y under it
+Int aodKindRow( const IRegion2D &body, Int top, Int wave, const std::vector< Int > *kinds, Int lane, Int lines, Int cardH )
+{
+	const Int gap = px( 8.0f );
+	Int cards = 0;
+	for (Int kind = -1; kind < Aod_kindCount(); ++kind)
+		cards += aodKindCount( kind, kinds, lane ) > 0 ? 1 : 0;
+	const Int columns = aodKindColumns( body, cards );
 	const Int cardW = (body.hi.x - body.lo.x - (columns - 1) * gap) / columns;
 	const Int plain = TheAodDirector->getBuffs( wave, FALSE );
 	Int shown = 0;
 	for (Int kind = -1; kind < Aod_kindCount() && shown < columns * lines; ++kind)
 	{
-		Int count = 0;
-		if (kinds != NULL)
-		{
-			for (size_t i = 0; i < kinds->size(); ++i)
-				count += (*kinds)[ i ] == kind ? 1 : 0;
-		}
-		else
-			count = TheAodDirector->countLeft( lane, kind );
-		if (count <= 0 || TheAodDirector->kindTemplate( kind ) == NULL)
+		const Int count = aodKindCount( kind, kinds, lane );
+		if (count <= 0)
 			continue;
 		const Int x = body.lo.x + (shown % columns) * (cardW + gap);
 		const Int y = top + (shown / columns) * (cardH + gap);
@@ -5124,8 +5178,21 @@ void drawAodSheet( const IRegion2D &body )
 	const Int coming = TheAodDirector->getNextWave();
 	const UnsignedInt frame = TheGameLogic->getFrame(), at = TheAodDirector->getNextWaveFrame();
 
+	/* The page fills its body at every aspect (the owner, 2026-12-05: a 4:3 tablet showed 60% of it empty): the
+		 lanes' strip stands on the body's foot, the tiles grow with the body's height and the kind cards share what
+		 is between, from 62 dp up to 150 a line. */
+	const Int bodyH = body.hi.y - body.lo.y;
+	const Bool laneStrip = lanes > 1;
+	const Int stripH = laneStrip ? px( 20.0f ) + px( 6.0f ) + px( 48.0f ) : 0;
+	const Int gap = px( 8.0f ), tileH = max( px( 64.0f ), min( px( 130.0f ), bodyH / 4 ) );
+	const Int yourLines = wave > 0 ? aodKindLines( body, NULL, lane, 2 ) : 0;
+	const Int comingLines = coming > 0 ? aodKindLines( body, &TheAodDirector->getNextKinds(), lane, 2 ) : 0;
+	const Int sections = (wave > 0 ? 1 : 0) + (coming > 0 ? 1 : 0);
+	const Int lines = yourLines + comingLines;
+	const Int cardRoom = bodyH - tileH - px( 12.0f ) - stripH - sections * (px( 26.0f ) + px( 4.0f )) - lines * gap;
+	const Int cardH = lines > 0 ? max( px( 62.0f ), min( px( 150.0f ), cardRoom / lines ) ) : px( 62.0f );
+
 	// the stat tiles
-	const Int gap = px( 8.0f ), tileH = px( 64.0f );
 	const Int tileW = (body.hi.x - body.lo.x - 3 * gap) / 4;
 	IRegion2D tile = { { body.lo.x, body.lo.y }, { body.lo.x + tileW, body.lo.y + tileH } };
 	UnicodeString value;
@@ -5147,19 +5214,19 @@ void drawAodSheet( const IRegion2D &body )
 	if (wave > 0)
 	{
 		y = sheetSection( "GUI:TouchSheetYourLane", body, y );
-		y = aodKindRow( body, y, wave, NULL, lane, 2 ) + px( 4.0f );
+		y = aodKindRow( body, y, wave, NULL, lane, 2, cardH ) + px( 4.0f );
 	}
 	if (coming > 0)
 	{
 		y = sheetSection( "GUI:TouchSheetComing", body, y );
-		y = aodKindRow( body, y, coming, &TheAodDirector->getNextKinds(), lane, 2 ) + px( 4.0f );
+		y = aodKindRow( body, y, coming, &TheAodDirector->getNextKinds(), lane, 2, cardH ) + px( 4.0f );
 	}
 
-	// every lane's units left, its seat's colour, along the foot
-	if (lanes > 1 && wave > 0 && y + px( 60.0f ) <= body.hi.y)
+	// every lane's units left, its seat's colour, on the body's foot
+	if (laneStrip && max( y, body.hi.y - stripH ) + stripH <= body.hi.y)
 	{
-		y = sheetSection( "GUI:TouchSheetLanes", body, y );
-		const Int chipW = min( px( 150.0f ), (body.hi.x - body.lo.x - (lanes - 1) * gap) / lanes );
+		y = sheetSection( "GUI:TouchSheetLanes", body, max( y, body.hi.y - stripH ) );
+		const Int chipW = min( px( 320.0f ), (body.hi.x - body.lo.x - (lanes - 1) * gap) / lanes );
 		for (Int l = 0; l < lanes; ++l)
 		{
 			Color seat = UIStyle::MUTED;
@@ -5172,7 +5239,7 @@ void drawAodSheet( const IRegion2D &body )
 			Int left = 0;
 			for (Int kind = -1; kind < Aod_kindCount(); ++kind)
 				left += TheAodDirector->countLeft( l, kind );
-			const IRegion2D chip = { { body.lo.x + l * (chipW + gap), y }, { body.lo.x + l * (chipW + gap) + chipW, y + px( 34.0f ) } };
+			const IRegion2D chip = { { body.lo.x + l * (chipW + gap), y }, { body.lo.x + l * (chipW + gap) + chipW, y + px( 44.0f ) } };
 			sheetCard( chip, l == lane ? UIStyle::EDGE_LIT : UIStyle::FRAME );
 			TheDisplay->drawFillRect( chip.lo.x, chip.lo.y, px( 6.0f ), chip.hi.y - chip.lo.y, seat );
 			value.format( u"%d", left );
@@ -5217,8 +5284,19 @@ void drawApocalypseSheet( const IRegion2D &body )
 	static const char *const PHASE_KEYS[ MATCHCLOCK_PHASES ] = { "GUI:TouchPhaseDay", "GUI:TouchPhaseDusk", "GUI:TouchPhaseNight", "GUI:TouchPhaseDawn" };
 	const Color phaseInk = s.phase == 2 ? (s.bloodMoon ? ALARM : GameMakeColor( 150, 170, 255, 255 )) : GOLD;
 
+	/* The page fills its body at every aspect (the owner, 2026-12-05: 40 to 50% of it stood empty): the seats
+		 stand on the body's foot, the two cards take the height over them, the survived tile a share of the left
+		 one's, and the clocks and the compass grow with the cards. */
+	const Bool seatStrip = s.seats > 0;
+	const Int seatsH = seatStrip ? px( 26.0f ) + px( 48.0f ) : 0;
+	const Int cardsBottom = max( body.lo.y + px( 224.0f ), body.hi.y - seatsH - (seatStrip ? px( 14.0f ) : 0) );
+	const Int cardsH = cardsBottom - body.lo.y;
+	const Int survivedH = max( px( 64.0f ), min( px( 110.0f ), cardsH * 3 / 10 ) );
+	const Int phaseBottom = cardsBottom - gap - survivedH;
+	const Real clockDp = min( 80.0f, max( 48.0f, (Real)REAL_TO_INT( (phaseBottom - body.lo.y) / dpPixels() * 0.32f ) ) );
+
 	// the phase card, left
-	const IRegion2D phase = { { body.lo.x, body.lo.y }, { mid - gap / 2, body.lo.y + px( 150.0f ) } };
+	const IRegion2D phase = { { body.lo.x, body.lo.y }, { mid - gap / 2, phaseBottom } };
 	sheetCard( phase, s.bloodMoon ? ALARM : UIStyle::FRAME );
 	const Int pad = px( 12.0f );
 	UnicodeString text = UIStyle::capitals( word( PHASE_KEYS[ s.phase >= 0 && s.phase < MATCHCLOCK_PHASES ? s.phase : 0 ] ) );
@@ -5230,7 +5308,7 @@ void drawApocalypseSheet( const IRegion2D &body )
 	}
 	sheetText( text, 22.0f, TRUE, phase.lo.x + pad, phase.lo.y + pad, ALIGN_START, ALIGN_START, phaseInk );
 	const UnsignedInt left = s.phaseFrames[ s.phase ] > s.intoPhase ? s.phaseFrames[ s.phase ] - s.intoPhase : 0;
-	sheetText( secondsText( left, fps ), 48.0f, TRUE, phase.lo.x + pad, phase.lo.y + px( 40.0f ), ALIGN_START, ALIGN_START, UIStyle::INK );
+	sheetText( secondsText( left, fps ), clockDp, TRUE, phase.lo.x + pad, phase.lo.y + px( 40.0f ), ALIGN_START, ALIGN_START, UIStyle::INK );
 	// the cycle: each phase's share of the bar in its colour, the part gone by shaded, a mark at now
 	if (s.hasCycle)
 	{
@@ -5257,19 +5335,22 @@ void drawApocalypseSheet( const IRegion2D &body )
 		TheDisplay->drawFillRect( now - px( 2.0f ), barY - px( 4.0f ), px( 4.0f ), barH + px( 8.0f ), UIStyle::INK );
 	}
 	// survived, under the phase card
-	const IRegion2D survived = { { body.lo.x, phase.hi.y + gap }, { mid - gap / 2, phase.hi.y + gap + px( 64.0f ) } };
+	const IRegion2D survived = { { body.lo.x, phase.hi.y + gap }, { mid - gap / 2, cardsBottom } };
 	sheetStat( survived, word( "GUI:TouchSheetSurvived" ), secondsText( s.matchFrames, fps ), UIStyle::INK );
 
-	// the next wave, right: its number and clock, the gate's compass beside them
-	const IRegion2D next = { { mid + gap / 2, body.lo.y }, { body.hi.x, body.lo.y + px( 150.0f ) + gap + px( 64.0f ) } };
+	// the next wave, right: its number and clock, the gate's compass beside them, as tall as the left column
+	const IRegion2D next = { { mid + gap / 2, body.lo.y }, { body.hi.x, cardsBottom } };
 	sheetCard( next, s.bosses > 0 ? ALARM : UIStyle::FRAME );
 	if (s.wave > 0)
 	{
 		sheetText( counted( "GUI:ApocalypseHudWave", s.wave ), 22.0f, TRUE, next.lo.x + pad, next.lo.y + pad, ALIGN_START, ALIGN_START, UIStyle::INK );
-		sheetText( secondsText( s.waveFrames, fps ), 48.0f, TRUE, next.lo.x + pad, next.lo.y + px( 40.0f ), ALIGN_START, ALIGN_START, GOLD );
+		sheetText( secondsText( s.waveFrames, fps ), clockDp, TRUE, next.lo.x + pad, next.lo.y + px( 40.0f ), ALIGN_START, ALIGN_START, GOLD );
 	}
-	const Int radius = px( 46.0f );
-	const Int cx = next.hi.x - pad - radius, cy = next.lo.y + pad + px( 14.0f ) + radius;
+	// the compass in the card's right part, as large as it leaves room for the clock and the gate's line under it
+	const Int compassRoom = min( (next.hi.x - next.lo.x) * 2 / 5, next.hi.y - next.lo.y - 2 * pad - px( 14.0f ) - px( 30.0f ) );
+	const Int radius = max( px( 46.0f ), min( px( 110.0f ), compassRoom / 2 ) );
+	const Int cx = next.hi.x - pad - radius;
+	const Int cy = max( next.lo.y + pad + px( 14.0f ) + radius, (next.lo.y + next.hi.y) / 2 - px( 12.0f ) );
 	drawCompass( cx, cy, radius, s.gateStep, s.gate >= 0 );
 	text = s.gate >= 0 ? counted( "GUI:ApocalypseHudGate", s.gate + 1 ) : word( "GUI:TouchSheetNoGate" );
 	if (s.moreGates > 0)
@@ -5295,10 +5376,10 @@ void drawApocalypseSheet( const IRegion2D &body )
 
 	// every seat, along the foot: its colour, alive or fallen
 	Int top = next.hi.y + px( 14.0f );
-	if (s.seats > 0 && top + px( 60.0f ) <= body.hi.y)
+	if (seatStrip && top + seatsH <= body.hi.y)
 	{
 		top = sheetSection( "GUI:TouchSheetSeats", body, top );
-		const Int chipW = min( px( 140.0f ), (body.hi.x - body.lo.x - (s.seats - 1) * gap) / s.seats );
+		const Int chipW = min( px( 260.0f ), (body.hi.x - body.lo.x - (s.seats - 1) * gap) / s.seats );
 		Int shown = 0;
 		for (Int i = 0; i < ThePlayerList->getPlayerCount() && shown < s.seats; ++i)
 		{
@@ -5306,7 +5387,7 @@ void drawApocalypseSheet( const IRegion2D &body )
 			if (p == NULL || !p->isPlayableSide() || p->isPlayerObserver())
 				continue;
 			const Bool alive = s.seatAlive[ shown ];
-			const IRegion2D chip = { { body.lo.x + shown * (chipW + gap), top }, { body.lo.x + shown * (chipW + gap) + chipW, top + px( 40.0f ) } };
+			const IRegion2D chip = { { body.lo.x + shown * (chipW + gap), top }, { body.lo.x + shown * (chipW + gap) + chipW, top + px( 48.0f ) } };
 			sheetCard( chip, alive ? UIStyle::FRAME : ALARM );
 			TheDisplay->drawFillRect( chip.lo.x, chip.lo.y, px( 6.0f ), chip.hi.y - chip.lo.y, alive ? s.seatColor[ shown ] : UIStyle::MUTED );
 			const UnicodeString name = UIStyle::fitName( p->getPlayerDisplayName(), TouchUI_font( TOUCH_TEXT_SMALL_DP, TRUE ), chipW - px( 20.0f ) );
@@ -5559,6 +5640,26 @@ void TouchControls_pointerUp( Int64 id, Int x, Int y )
 ICoord2D TouchControls_crosshair( void )
 {
 	return crosshair();
+}
+
+Bool TouchControls_openColumns( Int *left, Int *right )
+{
+	if (!TouchControls_enabled() || TheDisplay == NULL)
+		return FALSE;
+	ICoord2D centre;
+	Int radius;
+	spotOf( CONTROL_STICK, centre, radius );
+	*left = centre.x + radius;
+	spotOf( CONTROL_MAIN, centre, radius );
+	*right = centre.x - radius;
+	for (Int i = 0; i < ARC_KEYS; ++i)
+	{
+		if (i == CONTROL_MAIN || laneHides( (Control)i ))
+			continue;
+		spotOf( (Control)i, centre, radius );
+		*right = min( *right, centre.x - radius );
+	}
+	return *right > *left;
 }
 
 ICoord2D TouchControls_messageCorner( void )

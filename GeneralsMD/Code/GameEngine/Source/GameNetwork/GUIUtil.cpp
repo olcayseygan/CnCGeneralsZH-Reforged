@@ -3445,8 +3445,9 @@ void LobbyGrowRoomPlan(LobbyRoomPlan &plan, Int height, Int grow)
 	if (rows == 0 || spare <= 0)
 		return;
 	const Int each = min(spare / rows, max(0, grow));
-	spare -= each * rows;
-	Int y = spare / 2;
+	// the rows stand under the column's heads: stood on the column's middle they left an empty band over the
+	// first team's head, which read as a broken room (the owner, 2026-12-05); what is left is the list's end
+	Int y = 0;
 	for (Int i = 0; i < plan.itemCount; ++i)
 	{
 		LobbyRoomItem &item = plan.items[i];
@@ -4775,6 +4776,8 @@ namespace
 	/* The touch frame's tick ruler stands some 19 board pixels inside the safe area's edge: a row's wash, the own
 		 seat's gold stripe and the seat's number start 12 dp in, its number 8 dp past that. */
 	const Real ROW_TOUCH_FRAME_CLEAR_DP = 12.0f, ROW_TOUCH_NUMBER_INSET_DP = 8.0f;
+	/// the name's and the army name's cells at least this wide, so the cells after them stay put
+	const Real ROW_TOUCH_NAME_LEAST_DP = 180.0f, ROW_TOUCH_ARMY_LEAST_DP = 140.0f;
 	/* A touch row's cells on the screen, placed once a frame over the seats shown (placeTouchColumns).  Fixed
 		 board places put the 48 dp swatch, sized by the screen's height, under the track at 1920 and 2560 wide
 		 and left the names a fixed share of the row whatever they held: the swatch now stands against the cells'
@@ -5845,12 +5848,19 @@ namespace
 			if (slot->isOccupied())
 				widestArmy = max(widestArmy, UIStyle::trackedWidth(touchArmyName(item.slot), body, 0.0f));
 		}
-		// the army's cell past the widest name, the slack shared between the names' end and the army names' end
+		/* The army's cell close past the widest name and the swatch close past the widest army name: spread across
+			 a 21:9 row they stood half a screen apart (the owner, 2026-12-05).  The spare width stays at the row's
+			 right, inside its wash.  A floor under each width keeps the cells still while a name is typed. */
+		widestName = max(widestName, TouchUI_dp(ROW_TOUCH_NAME_LEAST_DP));
+		widestArmy = max(widestArmy, TouchUI_dp(ROW_TOUCH_ARMY_LEAST_DP));
 		const Int armyAsk = c.side + gap + widestArmy + gap;
 		const Int earliest = c.name + widestName + gap;
 		const Int latest = c.colour - armyAsk;
 		if (earliest <= latest)
-			c.army = earliest + (latest - earliest) / 2;
+		{
+			c.army = earliest + min((latest - earliest) / 2, gap);
+			c.colour = min(c.colour, c.army + armyAsk + gap);
+		}
 		else
 		{
 			// both too wide for the row: each gets its share of what it asks, cut there with the ellipsis
@@ -6456,10 +6466,10 @@ namespace
 			theRoomMovedUntil = Clock_Milliseconds() + 1000;
 		}
 		theRoomScroll = theRoomPlan.scroll;
-		/* A touch room whose seats all show grows its rows by half a row at most and stands them on the column's
-			 middle: a two-seat room ended its rows 38% down the column, 400 pixels of nothing under them */
+		/* A touch room whose seats all show grows its rows by a row at most, from the column's top: a two-seat room
+			 ended its rows 38% down the column, 400 pixels of nothing under them */
 		if (LobbyRoomTouch())
-			LobbyGrowRoomPlan(theRoomPlan, roomSeatsBottom() - LOBBY_SEATS_TOP, LOBBY_ROW_SEAT / 2);
+			LobbyGrowRoomPlan(theRoomPlan, roomSeatsBottom() - LOBBY_SEATS_TOP, LOBBY_ROW_SEAT);
 
 		if (theRoomBinder)
 		{
@@ -6794,7 +6804,15 @@ void LobbySeatSheetPlace(const IRegion2D &body, Int index, Int count, Int gap, I
 	const Int line = alone ? (index + 1) / 2 : index / 2;
 	const Int column = whole ? 0 : alone ? (index - 1) % 2 : index % 2;
 	const Int lines = (count + 1) / 2;
-	// the lines spread over the body's height, as much room over the first as between two and under the last
+	/* A tall body (a 4:3 tablet) grows the boxes first, up to half again, keeping two gaps round each line, so the
+		 sheet fills rather than leaving its lower part empty; then the lines spread over the body's height, as much
+		 room over the first as between two and under the last. */
+	const Int roomy = body.hi.y - body.lo.y - lines * (band + box) - 2 * gap * (lines + 1);
+	Int grow = lines > 0 ? max(0, min(box / 2, roomy / lines)) : 0;
+	// each pixel less of growth gives the spaces `lines` more: take back what leaves the spaces even to the pixel
+	if (grow > 0)
+		grow = max(0, grow - (body.hi.y - body.lo.y - lines * (band + box + grow)) % (lines + 1));
+	box += grow;
 	const Int free = body.hi.y - body.lo.y - lines * (band + box);
 	const Int space = max(gap, free / (lines + 1));
 	const Int top = body.lo.y + (free >= space * (lines + 1) ? space : 0) + line * (band + box + space);

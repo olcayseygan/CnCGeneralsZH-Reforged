@@ -12866,25 +12866,18 @@ void InGameUI::drawHudOverlay( void )
 
 	// the match clock at the top middle, under the readout strip while that is up; a watcher's is on his
 	// console, and the top of his screen stays clear
-	// under touch both stand in the window the touch HUD's chip opens, drawn only while it is open
-	IRegion2D touchWindow;
+	// under touch both are the touch HUD's own sheets, which its chip opens (TouchControls.cpp)
 	const Bool touch = TouchControls_enabled();
-	const Bool touchOpen = touch && TouchControls_drawModeWindow( &touchWindow );
-	if( MatchClock_wanted() && !localPlayerWatching() && ( !touch || touchOpen ) )
+	if( MatchClock_wanted() && !localPlayerWatching() && !touch )
 	{
 		MatchClockState clock;
 		MatchClock_gather( TheGameLogic->getFrame(), clock );
-		if( touch )
-			MatchClock_drawIn( clock, touchWindow );
-		else
-			MatchClock_draw( clock, hudStripBottom() );
+		MatchClock_draw( clock, hudStripBottom() );
 	}
 
 	// Art of Defense: the waves at the top middle, the online notice under them
 	if( !localPlayerWatching() && !touch )
 		m_noticeTop = max( m_noticeTop, drawAodPanel( hudStripBottom(), m_superweaponNormalFont ) );
-	else if( touchOpen )
-		drawAodPanel( touchWindow.lo.y, m_superweaponNormalFont );
 
 	// on top of the battlefield like this strip, but never behind the ShowNetBox switch
 	drawKickVoteBanner();

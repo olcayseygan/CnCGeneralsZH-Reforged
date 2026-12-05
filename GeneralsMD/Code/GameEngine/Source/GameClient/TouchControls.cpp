@@ -37,6 +37,7 @@
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/Image.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/KeyDefs.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/SelectionPriority.h"
 #include "GameClient/MatchClock.h"
@@ -4771,24 +4772,390 @@ void drawModeChip( void )
 	drawText( TEXT_MODE_CHIP, text, FIGURE_DP, (box.lo.x + box.hi.x) / 2, (box.lo.y + box.hi.y) / 2, ALIGN_MIDDLE, ALIGN_MIDDLE, ink );
 }
 
-}  // namespace
-
 //-------------------------------------------------------------------------------------------------
-Bool TouchControls_drawModeWindow( IRegion2D *body )
+/* The mode's sheet (the owner, 2026-12-05: a real touch screen, sections and no void): the full safe area in
+	 the menus' touch language (TouchBox::drawSheet, UIStyle's cards), laid out in dp from the sheet's body.
+	 Its strings come from a pool used in order every draw, as many as the page needs. */
+std::vector< DisplayString * > theSheetStrings;
+size_t theSheetStringsUsed = 0;
+
+/// a string of the page at `sizeDp`, drawn with its `across` and `down` edge on x, y; its box
+IRegion2D sheetText( const UnicodeString &text, Real sizeDp, Bool bold, Int x, Int y, Align across, Align down, Color color )
 {
-	if (!controlsLive() || !modeWindowShown())
-		return FALSE;
+	if (theSheetStringsUsed == theSheetStrings.size())
+		theSheetStrings.push_back( TheDisplayStringManager->newDisplayString() );
+	DisplayString *string = theSheetStrings[ theSheetStringsUsed++ ];
+	GameFont *font = TouchUI_font( sizeDp, bold );
+	if (string->getFont() != font)
+		string->setFont( font );
+	if (string->getText().compare( text ) != 0)
+		string->setText( text );
+	Int w = 0, h = 0;
+	string->getSize( &w, &h );
+	const Int left = across == ALIGN_START ? x : across == ALIGN_END ? x - w : x - w / 2;
+	const Int top = down == ALIGN_START ? y : down == ALIGN_END ? y - h : y - h / 2;
+	string->draw( left, top, color, UIStyle::SHADOW );
+	IRegion2D box = { { left, top }, { left + w, top + h } };
+	return box;
+}
+
+/// a card of the page: UIStyle's card fill and frame
+void sheetCard( const IRegion2D &box, Color edge = UIStyle::FRAME )
+{
+	TheDisplay->drawFillRect( box.lo.x, box.lo.y, box.hi.x - box.lo.x, box.hi.y - box.lo.y, UIStyle::CARD );
+	TheDisplay->drawOpenRect( box.lo.x, box.lo.y, box.hi.x - box.lo.x, box.hi.y - box.lo.y, max( 1.0f, (Real)px( 1.0f ) ), edge );
+}
+
+/// a section's head: its word in the layouts' green and a faint rule under it across the body; the y under it
+Int sheetSection( const char *key, const IRegion2D &body, Int top )
+{
+	sheetText( UIStyle::capitals( word( key ) ), TOUCH_TEXT_SMALL_DP, TRUE, body.lo.x, top, ALIGN_START, ALIGN_START, UIStyle::ACTIVE );
+	const Int rule = top + px( 20.0f );
+	TheDisplay->drawFillRect( body.lo.x, rule, body.hi.x - body.lo.x, max( 1, px( 1.0f ) ), UIStyle::GRID );
+	return rule + px( 6.0f );
+}
+
+/// a stat tile: its label small and muted at the top, its value large under it
+void sheetStat( const IRegion2D &box, const UnicodeString &label, const UnicodeString &value, Color ink, Color edge = UIStyle::FRAME )
+{
+	sheetCard( box, edge );
+	sheetText( UIStyle::capitals( label ), TOUCH_TEXT_SMALL_DP, TRUE, box.lo.x + px( 10.0f ), box.lo.y + px( 6.0f ), ALIGN_START, ALIGN_START, UIStyle::MUTED );
+	// the value as large as its tile's width lets it, 30 dp down to the body's 16
+	Real size = 30.0f;
+	while (size > TOUCH_TEXT_BODY_DP && UIStyle::fitText( value, TouchUI_font( size, TRUE ), box.hi.x - box.lo.x - px( 20.0f ) ).compare( value ) != 0)
+		size -= 2.0f;
+	sheetText( value, size, TRUE, box.lo.x + px( 10.0f ), box.hi.y - px( 6.0f ), ALIGN_START, ALIGN_END, ink );
+}
+
+UnicodeString counted( const char *key, Int n )
+{
+	UnicodeString text;
+	text.format( word( key ).str(), n );
+	return text;
+}
+
+const Color ALARM = GameMakeColor( 240, 70, 50, 255 );
+const Color AIR_INK = GameMakeColor( 110, 200, 255, 255 );
+const Color DANGER_INK = GameMakeColor( 255, 150, 40, 255 );
+const Color HEALTH_INK = GameMakeColor( 120, 230, 110, 255 );
+const Color GATE_INK = GameMakeColor( 255, 150, 140, 255 );
+const Color BUFF_INK[ AOD_BUFF_COUNT ] =
+{
+	GameMakeColor( 90, 200, 255, 255 ), GameMakeColor( 120, 220, 70, 255 ), GameMakeColor( 255, 140, 40, 255 ),
+	GameMakeColor( 200, 150, 255, 255 ), GameMakeColor( 205, 210, 220, 255 ), GameMakeColor( 240, 225, 60, 255 )
+};
+
+/// a tag in its colour, its left edge at x; the x after it
+Int sheetTag( const UnicodeString &text, Int x, Int middle, Color ink )
+{
+	const IRegion2D box = sheetText( text, TOUCH_TEXT_SMALL_DP, TRUE, x + px( 4.0f ), middle, ALIGN_START, ALIGN_MIDDLE, ink );
+	TheDisplay->drawOpenRect( box.lo.x - px( 3.0f ), box.lo.y - px( 1.0f ), box.hi.x - box.lo.x + px( 6.0f ), box.hi.y - box.lo.y + px( 2.0f ), 1.0f, ink );
+	return box.hi.x + px( 7.0f );
+}
+
+/// one wave kind's card: its cameo, how many, its health as it comes, its tags and resistances
+void aodKindCard( const IRegion2D &box, Int kind, Int count, Int wave, Int plainBuffs )
+{
+	const ThingTemplate *thing = TheAodDirector->kindTemplate( kind );
+	const Bool boss = kind < 0;
+	sheetCard( box, boss ? ALARM : UIStyle::FRAME );
+	const Int pad = px( 8.0f );
+	const Int cameo = box.hi.y - box.lo.y - 2 * pad;
+	const Image *picture = thing != NULL ? thing->getButtonImage() : NULL;
+	if (picture != NULL)
+		TheDisplay->drawImage( picture, box.lo.x + pad, box.lo.y + pad, box.lo.x + pad + cameo * 4 / 3, box.hi.y - pad );
+	const Int x = box.lo.x + pad + cameo * 4 / 3 + pad;
+	UnicodeString text;
+	text.format( u"x%d", count );
+	const IRegion2D countBox = sheetText( text, 24.0f, TRUE, x, box.lo.y + pad, ALIGN_START, ALIGN_START, boss ? ALARM : UIStyle::INK );
+	const Int level = TheAodDirector->getLevel();
+	const Int rank = Aod_waveRank( wave, level );
+	Real hp = thing != NULL ? thing->calcMaxHealth( TRUE ) * TheGlobalData->m_healthBonus[ rank >= 0 && rank < LEVEL_COUNT ? rank : 0 ] : 0.0f;
+	hp = hp * (Real)Aod_unitHealthPercent( wave, boss, level ) / 100.0f;
+	if (hp > 0.0f)
+	{
+		text.format( u"%d HP", REAL_TO_INT( hp + 0.5f ) );
+		sheetText( text, TOUCH_TEXT_BODY_DP, TRUE, countBox.hi.x + px( 10.0f ), (countBox.lo.y + countBox.hi.y) / 2, ALIGN_START, ALIGN_MIDDLE, HEALTH_INK );
+	}
+	// the tags along the foot: the boss, what flies, what shoots on the move, then the resistances
+	Int tx = x;
+	const Int middle = box.hi.y - pad - px( 9.0f );
+	if (boss)
+		tx = sheetTag( word( "GUI:AodBoss" ), tx, middle, ALARM );
+	if (thing != NULL && thing->isKindOf( KINDOF_AIRCRAFT ))
+		tx = sheetTag( word( "GUI:AodAir" ), tx, middle, AIR_INK );
+	else if (thing != NULL && Aod_firesOnTheMove( thing ))
+		tx = sheetTag( word( "GUI:AodDanger" ), tx, middle, DANGER_INK );
+	const Int buffs = boss ? TheAodDirector->getBuffs( wave, TRUE ) : plainBuffs;
+	for (Int k = 0; k < AOD_BUFF_COUNT; ++k)
+		if (buffs & (1 << k))
+			tx = sheetTag( word( Aod_buffLabel( k ) ), tx, middle, BUFF_INK[ k ] );
+}
+
+/// a row of kind cards under `top`, as many as fit two a line; the y under it
+Int aodKindRow( const IRegion2D &body, Int top, Int wave, const std::vector< Int > *kinds, Int lane, Int lines )
+{
+	const Int gap = px( 8.0f );
+	const Int cardH = px( 62.0f );
+	const Int columns = max( 1, (body.hi.x - body.lo.x + gap) / (px( 230.0f ) + gap) );
+	const Int cardW = (body.hi.x - body.lo.x - (columns - 1) * gap) / columns;
+	const Int plain = TheAodDirector->getBuffs( wave, FALSE );
+	Int shown = 0;
+	for (Int kind = -1; kind < Aod_kindCount() && shown < columns * lines; ++kind)
+	{
+		Int count = 0;
+		if (kinds != NULL)
+		{
+			for (size_t i = 0; i < kinds->size(); ++i)
+				count += (*kinds)[ i ] == kind ? 1 : 0;
+		}
+		else
+			count = TheAodDirector->countLeft( lane, kind );
+		if (count <= 0 || TheAodDirector->kindTemplate( kind ) == NULL)
+			continue;
+		const Int x = body.lo.x + (shown % columns) * (cardW + gap);
+		const Int y = top + (shown / columns) * (cardH + gap);
+		const IRegion2D card = { { x, y }, { x + cardW, y + cardH } };
+		aodKindCard( card, kind, count, wave, plain );
+		++shown;
+	}
+	if (shown == 0)
+	{
+		sheetText( word( "GUI:TouchSheetClear" ), TOUCH_TEXT_BODY_DP, FALSE, body.lo.x, top + px( 4.0f ), ALIGN_START, ALIGN_START, UIStyle::MUTED );
+		return top + px( 28.0f );
+	}
+	return top + ((shown + columns - 1) / columns) * (cardH + gap);
+}
+
+UnicodeString secondsText( UnsignedInt frames, UnsignedInt perSecond )
+{
+	return clockOf( (Int)((frames + perSecond - 1) / max( 1u, perSecond )) );
+}
+
+/// the waves: lives, wave, the next one's clock and the pay along the top; this lane's units left; the next wave's; every lane's count
+void drawAodSheet( const IRegion2D &body )
+{
+	Player *local = ThePlayerList->getLocalPlayer();
+	const Int lanes = TheAodDirector->getLaneCount();
+	const Int lane = lanes > 0 ? max( 0, min( local->getMpStartIndex(), lanes - 1 ) ) : 0;
+	const Int wave = TheAodDirector->getWave();
+	const Int coming = TheAodDirector->getNextWave();
+	const UnsignedInt frame = TheGameLogic->getFrame(), at = TheAodDirector->getNextWaveFrame();
+
+	// the stat tiles
+	const Int gap = px( 8.0f ), tileH = px( 64.0f );
+	const Int tileW = (body.hi.x - body.lo.x - 3 * gap) / 4;
+	IRegion2D tile = { { body.lo.x, body.lo.y }, { body.lo.x + tileW, body.lo.y + tileH } };
+	UnicodeString value;
+	value.format( u"%d", TheAodDirector->getLives() );
+	sheetStat( tile, word( "GUI:AodLives" ), value, TheAodDirector->getLives() <= 5 ? ALARM : UIStyle::INK, TheAodDirector->getLives() <= 5 ? ALARM : UIStyle::FRAME );
+	tile.lo.x += tileW + gap; tile.hi.x += tileW + gap;
+	value.format( u"%d", max( 0, wave ) );
+	sheetStat( tile, word( "GUI:AodWave" ), value, Aod_isBossWave( wave ) ? ALARM : UIStyle::INK );
+	tile.lo.x += tileW + gap; tile.hi.x += tileW + gap;
+	value = at > frame ? secondsText( at - frame, LOGICFRAMES_PER_SECOND ) : UnicodeString( u"-" );
+	sheetStat( tile, word( "GUI:TouchSheetNextWave" ), value, UIStyle::GOLD );
+	tile.lo.x += tileW + gap; tile.hi.x = body.hi.x;
+	const Int perPoint = AOD_KILL_PAY_PER_POINT * Aod_killPayPercent( lanes, TheAodDirector->getLevel() ) / 100;
+	value.format( word( "GUI:TouchSheetPerPoint" ).str(), Aod_wavePay( max( 1, wave ), perPoint ) );
+	sheetStat( tile, word( "GUI:TouchSheetKillPay" ), value, HEALTH_INK );
+
+	// this lane now, then the next wave as drawn
+	Int y = body.lo.y + tileH + px( 12.0f );
+	if (wave > 0)
+	{
+		y = sheetSection( "GUI:TouchSheetYourLane", body, y );
+		y = aodKindRow( body, y, wave, NULL, lane, 2 ) + px( 4.0f );
+	}
+	if (coming > 0)
+	{
+		y = sheetSection( "GUI:TouchSheetComing", body, y );
+		y = aodKindRow( body, y, coming, &TheAodDirector->getNextKinds(), lane, 2 ) + px( 4.0f );
+	}
+
+	// every lane's units left, its seat's colour, along the foot
+	if (lanes > 1 && wave > 0 && y + px( 60.0f ) <= body.hi.y)
+	{
+		y = sheetSection( "GUI:TouchSheetLanes", body, y );
+		const Int chipW = min( px( 150.0f ), (body.hi.x - body.lo.x - (lanes - 1) * gap) / lanes );
+		for (Int l = 0; l < lanes; ++l)
+		{
+			Color seat = UIStyle::MUTED;
+			for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
+			{
+				Player *p = ThePlayerList->getNthPlayer( i );
+				if (p != NULL && p->isPlayableSide() && !p->isPlayerObserver() && p->getMpStartIndex() == l)
+					seat = p->getPlayerColor();
+			}
+			Int left = 0;
+			for (Int kind = -1; kind < Aod_kindCount(); ++kind)
+				left += TheAodDirector->countLeft( l, kind );
+			const IRegion2D chip = { { body.lo.x + l * (chipW + gap), y }, { body.lo.x + l * (chipW + gap) + chipW, y + px( 34.0f ) } };
+			sheetCard( chip, l == lane ? UIStyle::EDGE_LIT : UIStyle::FRAME );
+			TheDisplay->drawFillRect( chip.lo.x, chip.lo.y, px( 6.0f ), chip.hi.y - chip.lo.y, seat );
+			value.format( u"%d", left );
+			sheetText( value, 20.0f, TRUE, chip.hi.x - px( 10.0f ), (chip.lo.y + chip.hi.y) / 2, ALIGN_END, ALIGN_MIDDLE, left > 0 ? UIStyle::INK : UIStyle::MUTED );
+			value.format( u"%d", l + 1 );
+			sheetText( value, TOUCH_TEXT_BODY_DP, TRUE, chip.lo.x + px( 14.0f ), (chip.lo.y + chip.hi.y) / 2, ALIGN_START, ALIGN_MIDDLE, UIStyle::MUTED );
+		}
+	}
+}
+
+/// the gate's bearing as a compass: a ring, north marked, the arrow from the middle towards the gate (0 north, clockwise in eighths)
+void drawCompass( Int cx, Int cy, Int radius, Int step, Bool known )
+{
+	drawRing( cx, cy, radius, lineWidth(), UIStyle::FRAME );
+	sheetText( UnicodeString( u"N" ), TOUCH_TEXT_SMALL_DP, TRUE, cx, cy - radius - px( 2.0f ), ALIGN_MIDDLE, ALIGN_END, UIStyle::MUTED );
+	if (!known)
+	{
+		fillDisc( cx, cy, px( 4.0f ), UIStyle::MUTED );
+		return;
+	}
+	const Real angle = step * PI / 4.0f;		// clockwise from up: x = sin, y = -cos
+	const Real dx = sinf( angle ), dy = -cosf( angle );
+	const Int tipX = cx + REAL_TO_INT( dx * radius * 0.85f ), tipY = cy + REAL_TO_INT( dy * radius * 0.85f );
+	TheDisplay->drawLine( cx - REAL_TO_INT( dx * radius * 0.4f ), cy - REAL_TO_INT( dy * radius * 0.4f ), tipX, tipY, (Real)px( 4.0f ), ALARM );
+	// the head: two short strokes back from the tip
+	for (Int side = -1; side <= 1; side += 2)
+	{
+		const Real back = angle + PI + side * 0.5f;
+		TheDisplay->drawLine( tipX, tipY, tipX + REAL_TO_INT( sinf( back ) * radius * 0.3f ), tipY - REAL_TO_INT( cosf( back ) * radius * 0.3f ), (Real)px( 4.0f ), ALARM );
+	}
+	fillDisc( cx, cy, px( 5.0f ), UIStyle::INK );
+}
+
+/// the night's clock: the phase and its time left large, the cycle's bar, the night and the time survived; the next wave with its gate's compass; the boss and the Blood Moon; every seat
+void drawApocalypseSheet( const IRegion2D &body )
+{
+	MatchClockState s;
+	MatchClock_gather( TheGameLogic->getFrame(), s );
+	const UnsignedInt fps = max( 1u, s.framesPerSecond );
+	const Int gap = px( 10.0f );
+	const Int mid = body.lo.x + (body.hi.x - body.lo.x) * 55 / 100;
+	static const char *const PHASE_KEYS[ MATCHCLOCK_PHASES ] = { "GUI:TouchPhaseDay", "GUI:TouchPhaseDusk", "GUI:TouchPhaseNight", "GUI:TouchPhaseDawn" };
+	const Color phaseInk = s.phase == 2 ? (s.bloodMoon ? ALARM : GameMakeColor( 150, 170, 255, 255 )) : GOLD;
+
+	// the phase card, left
+	const IRegion2D phase = { { body.lo.x, body.lo.y }, { mid - gap / 2, body.lo.y + px( 150.0f ) } };
+	sheetCard( phase, s.bloodMoon ? ALARM : UIStyle::FRAME );
+	const Int pad = px( 12.0f );
+	UnicodeString text = UIStyle::capitals( word( PHASE_KEYS[ s.phase >= 0 && s.phase < MATCHCLOCK_PHASES ? s.phase : 0 ] ) );
+	if (s.nightCount > 0)
+	{
+		UnicodeString number;
+		number.format( u"  %d", s.nightCount );
+		text.concat( number );
+	}
+	sheetText( text, 22.0f, TRUE, phase.lo.x + pad, phase.lo.y + pad, ALIGN_START, ALIGN_START, phaseInk );
+	const UnsignedInt left = s.phaseFrames[ s.phase ] > s.intoPhase ? s.phaseFrames[ s.phase ] - s.intoPhase : 0;
+	sheetText( secondsText( left, fps ), 48.0f, TRUE, phase.lo.x + pad, phase.lo.y + px( 40.0f ), ALIGN_START, ALIGN_START, UIStyle::INK );
+	// the cycle: each phase's share of the bar in its colour, the part gone by shaded, a mark at now
+	if (s.hasCycle)
+	{
+		UnsignedInt cycle = 0;
+		for (Int p = 0; p < MATCHCLOCK_PHASES; ++p)
+			cycle += s.phaseFrames[ p ];
+		const Int barX = phase.lo.x + pad, barW = phase.hi.x - phase.lo.x - 2 * pad, barY = phase.hi.y - pad - px( 12.0f ), barH = px( 12.0f );
+		static const Color PHASE_INK[ MATCHCLOCK_PHASES ] =
+		{
+			GameMakeColor( 196, 160, 64, 255 ), GameMakeColor( 214, 120, 40, 255 ), GameMakeColor( 110, 18, 16, 255 ), GameMakeColor( 190, 150, 150, 255 )
+		};
+		Int x = barX;
+		UnsignedInt before = 0;
+		for (Int p = 0; p < MATCHCLOCK_PHASES && cycle > 0; ++p)
+		{
+			const Int w = (Int)((UnsignedInt64)s.phaseFrames[ p ] * barW / cycle);
+			TheDisplay->drawFillRect( x, barY, w, barH, p == 2 && s.bloodMoon ? GameMakeColor( 170, 30, 24, 255 ) : PHASE_INK[ p ] );
+			if (p < s.phase)
+				before += s.phaseFrames[ p ];
+			x += w;
+		}
+		const Int now = barX + (cycle > 0 ? (Int)((UnsignedInt64)(before + min( s.intoPhase, s.phaseFrames[ s.phase ] )) * barW / cycle) : 0);
+		TheDisplay->drawFillRect( barX, barY, now - barX, barH, GameMakeColor( 0, 0, 0, 120 ) );
+		TheDisplay->drawFillRect( now - px( 2.0f ), barY - px( 4.0f ), px( 4.0f ), barH + px( 8.0f ), UIStyle::INK );
+	}
+	// survived, under the phase card
+	const IRegion2D survived = { { body.lo.x, phase.hi.y + gap }, { mid - gap / 2, phase.hi.y + gap + px( 64.0f ) } };
+	sheetStat( survived, word( "GUI:TouchSheetSurvived" ), secondsText( s.matchFrames, fps ), UIStyle::INK );
+
+	// the next wave, right: its number and clock, the gate's compass beside them
+	const IRegion2D next = { { mid + gap / 2, body.lo.y }, { body.hi.x, body.lo.y + px( 150.0f ) + gap + px( 64.0f ) } };
+	sheetCard( next, s.bosses > 0 ? ALARM : UIStyle::FRAME );
+	if (s.wave > 0)
+	{
+		sheetText( counted( "GUI:ApocalypseHudWave", s.wave ), 22.0f, TRUE, next.lo.x + pad, next.lo.y + pad, ALIGN_START, ALIGN_START, UIStyle::INK );
+		sheetText( secondsText( s.waveFrames, fps ), 48.0f, TRUE, next.lo.x + pad, next.lo.y + px( 40.0f ), ALIGN_START, ALIGN_START, GOLD );
+	}
+	const Int radius = px( 46.0f );
+	const Int cx = next.hi.x - pad - radius, cy = next.lo.y + pad + px( 14.0f ) + radius;
+	drawCompass( cx, cy, radius, s.gateStep, s.gate >= 0 );
+	text = s.gate >= 0 ? counted( "GUI:ApocalypseHudGate", s.gate + 1 ) : word( "GUI:TouchSheetNoGate" );
+	if (s.moreGates > 0)
+	{
+		UnicodeString more;
+		more.format( u" +%d", s.moreGates );
+		text.concat( more );
+	}
+	sheetText( text, TOUCH_TEXT_BODY_DP, TRUE, next.hi.x - pad, cy + radius + px( 8.0f ), ALIGN_END, ALIGN_START, s.gate >= 0 ? GATE_INK : UIStyle::MUTED );
+	// the boss and the Blood Moon: a word and one short line
+	Int y = next.hi.y - pad;
+	if (s.bloodMoon)
+	{
+		sheetText( word( "GUI:TouchSheetBloodLine" ), TOUCH_TEXT_BODY_DP, FALSE, next.lo.x + pad, y, ALIGN_START, ALIGN_END, ALARM );
+		y -= px( 24.0f );
+	}
+	if (s.bosses > 0)
+	{
+		UnicodeString line;
+		line.format( word( "GUI:TouchSheetBossLine" ).str(), s.bossName.isEmpty() ? word( "GUI:AodBoss" ).str() : s.bossName.str() );
+		sheetText( line, TOUCH_TEXT_BODY_DP, TRUE, next.lo.x + pad, y, ALIGN_START, ALIGN_END, ALARM );
+	}
+
+	// every seat, along the foot: its colour, alive or fallen
+	Int top = next.hi.y + px( 14.0f );
+	if (s.seats > 0 && top + px( 60.0f ) <= body.hi.y)
+	{
+		top = sheetSection( "GUI:TouchSheetSeats", body, top );
+		const Int chipW = min( px( 140.0f ), (body.hi.x - body.lo.x - (s.seats - 1) * gap) / s.seats );
+		Int shown = 0;
+		for (Int i = 0; i < ThePlayerList->getPlayerCount() && shown < s.seats; ++i)
+		{
+			Player *p = ThePlayerList->getNthPlayer( i );
+			if (p == NULL || !p->isPlayableSide() || p->isPlayerObserver())
+				continue;
+			const Bool alive = s.seatAlive[ shown ];
+			const IRegion2D chip = { { body.lo.x + shown * (chipW + gap), top }, { body.lo.x + shown * (chipW + gap) + chipW, top + px( 40.0f ) } };
+			sheetCard( chip, alive ? UIStyle::FRAME : ALARM );
+			TheDisplay->drawFillRect( chip.lo.x, chip.lo.y, px( 6.0f ), chip.hi.y - chip.lo.y, alive ? s.seatColor[ shown ] : UIStyle::MUTED );
+			const UnicodeString name = UIStyle::fitName( p->getPlayerDisplayName(), TouchUI_font( TOUCH_TEXT_SMALL_DP, TRUE ), chipW - px( 20.0f ) );
+			sheetText( name, TOUCH_TEXT_SMALL_DP, TRUE, chip.lo.x + px( 12.0f ), (chip.lo.y + chip.hi.y) / 2, ALIGN_START, ALIGN_MIDDLE, alive ? UIStyle::INK : UIStyle::MUTED );
+			if (!alive)
+				TheDisplay->drawLine( chip.lo.x + px( 10.0f ), (chip.lo.y + chip.hi.y) / 2, chip.hi.x - px( 8.0f ), (chip.lo.y + chip.hi.y) / 2, (Real)px( 2.0f ), ALARM );
+			++shown;
+		}
+	}
+}
+
+/// the open mode window: the sheet's frame with BACK and its title, its page in the body
+void drawModeSheet( void )
+{
+	theSheetStringsUsed = 0;
 	const TouchBox::Sheet sheet = TouchBox::sheet( FALSE );
 	static DisplayString *title = NULL;
 	if (title == NULL)
 		title = TheDisplayStringManager->newDisplayString();
-	const UnicodeString text = UIStyle::capitals( word( modeWindow() == MODE_WINDOW_AOD ? "GUI:TouchWaves" : "GUI:Apocalypse" ) );
+	const Bool aod = modeWindow() == MODE_WINDOW_AOD;
+	const UnicodeString text = UIStyle::capitals( word( aod ? "GUI:TouchWaves" : "GUI:Apocalypse" ) );
 	if (title->getText().compare( text ) != 0)
 		title->setText( text );
 	TouchBox::drawSheet( sheet, title, isHeld( CONTROL_MODE_BACK ) ? UIStyle::KEY_PRESSED : UIStyle::KEY_NORMAL, TRUE );
-	*body = sheet.body;
-	return TRUE;
+	if (aod)
+		drawAodSheet( sheet.body );
+	else
+		drawApocalypseSheet( sheet.body );
 }
+
+}  // namespace
 
 //-------------------------------------------------------------------------------------------------
 const char *TouchControls_sideSuffix( const char *side )
@@ -5082,10 +5449,11 @@ void TouchControls_draw( void )
 	// the soft keyboard covers the foot: the keys under it go until it is put away
 	const Bool keyboard = TheDeviceInsets().keyboardTop >= 0;
 	Player *player = ThePlayerList->getLocalPlayer();
-	// a mode's window stands over everything (drawn in the HUD overlay, under this): nothing of ours over it
+	// a mode's window stands over everything, alone
 	if (modeWindowShown())
 	{
 		closeFan();
+		drawModeSheet();
 		return;
 	}
 	if (laneMatch())
@@ -5156,6 +5524,15 @@ GameMessageDisposition TouchControlsTranslator::translateGameMessage( const Game
 			}
 			return KEEP_MESSAGE;
 		}
+
+		// Escape, and the phone's Back (SDL makes it Escape), close an open mode window before the options menu sees them
+		case GameMessage::MSG_RAW_KEY_DOWN:
+		case GameMessage::MSG_RAW_KEY_UP:
+			if (msg->getArgument( 0 )->integer != KEY_ESC || !modeWindowShown())
+				return KEEP_MESSAGE;
+			if (msg->getType() == GameMessage::MSG_RAW_KEY_DOWN)
+				theModeWindowOpen = FALSE;
+			return DESTROY_MESSAGE;
 
 		// while a building is placed it goes down only at the crosshair (placeAtCrosshair): a tap on
 		// the map neither places it nor selects

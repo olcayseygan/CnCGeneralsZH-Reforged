@@ -25317,6 +25317,70 @@ GUI:TouchWaves
 "DALGALAR"
 END
 
+GUI:TouchSheetNextWave
+"Sonraki dalga"
+END
+
+GUI:TouchSheetKillPay
+"Öldürme ödülü"
+END
+
+GUI:TouchSheetPerPoint
+"Puan başı $%d"
+END
+
+GUI:TouchSheetYourLane
+"Senin şeridin"
+END
+
+GUI:TouchSheetComing
+"Sıradaki"
+END
+
+GUI:TouchSheetLanes
+"Şeritler"
+END
+
+GUI:TouchSheetClear
+"Şerit temiz"
+END
+
+GUI:TouchSheetSurvived
+"Hayatta kalınan"
+END
+
+GUI:TouchSheetNoGate
+"Kapı belli değil"
+END
+
+GUI:TouchSheetBossLine
+"Sonraki dalgaya %s önderlik ediyor"
+END
+
+GUI:TouchSheetBloodLine
+"Kan Ayı: gece bir boss getiriyor"
+END
+
+GUI:TouchSheetSeats
+"Oyuncular"
+END
+
+GUI:TouchPhaseDay
+"Gündüz"
+END
+
+GUI:TouchPhaseDusk
+"Akşam"
+END
+
+GUI:TouchPhaseNight
+"Gece"
+END
+
+GUI:TouchPhaseDawn
+"Şafak"
+END
+
 GUI:OptionsAsSetMore
 "+%d daha"
 END

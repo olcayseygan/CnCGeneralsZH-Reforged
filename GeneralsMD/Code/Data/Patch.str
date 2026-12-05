@@ -11143,6 +11143,70 @@ GUI:TouchWaves
 "WAVES"
 END
 
+GUI:TouchSheetNextWave
+"Next wave"
+END
+
+GUI:TouchSheetKillPay
+"Kill pay"
+END
+
+GUI:TouchSheetPerPoint
+"$%d a point"
+END
+
+GUI:TouchSheetYourLane
+"Your lane"
+END
+
+GUI:TouchSheetComing
+"Coming next"
+END
+
+GUI:TouchSheetLanes
+"Lanes"
+END
+
+GUI:TouchSheetClear
+"Lane clear"
+END
+
+GUI:TouchSheetSurvived
+"Survived"
+END
+
+GUI:TouchSheetNoGate
+"Gate unknown"
+END
+
+GUI:TouchSheetBossLine
+"%s leads the next wave"
+END
+
+GUI:TouchSheetBloodLine
+"Blood Moon: the night brings a boss"
+END
+
+GUI:TouchSheetSeats
+"Seats"
+END
+
+GUI:TouchPhaseDay
+"Day"
+END
+
+GUI:TouchPhaseDusk
+"Dusk"
+END
+
+GUI:TouchPhaseNight
+"Night"
+END
+
+GUI:TouchPhaseDawn
+"Dawn"
+END
+
 GUI:OptionsAsSetMore
 "+%d more"
 END

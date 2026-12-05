@@ -51,9 +51,6 @@ extern void MatchClock_gather( UnsignedInt frame, MatchClockState &state );
 /// draw it on the bar of the local player's side, wherever the HUD layout stands the bar's rail; `top` is unused
 extern void MatchClock_draw( const MatchClockState &state, Int top );
 
-/// the same gauge as large as fits, centred in `area` (screen pixels): the touch HUD's open window, where no bar stands
-extern void MatchClock_drawIn( const MatchClockState &state, const IRegion2D &area );
-
 /// a press of either button on the gauge's plate: TRUE, eaten, so the world under it is not clicked
 extern Bool MatchClock_press( const ICoord2D *mouse );
 

@@ -73,11 +73,6 @@ UnicodeString TouchControls_withoutHotkey( const UnicodeString &label );
 /// Draws the controls over the interface, its windows included; recorded with the HUD overlay (W3DInGameUI)
 void TouchControls_draw( void );
 
-/** A mode's window, opened by its chip on the top row (Art of Defense's waves, Apocalypse's match clock):
-	* while it is open, its sheet drawn over the safe area and *body its content's rect, for the HUD overlay
-	* to draw the panel into (InGameUI::drawHudOverlay); FALSE while closed, and in a match with no window */
-Bool TouchControls_drawModeWindow( IRegion2D *body );
-
 /// The chat line onto `bar` (pixels) at touch sizes, its text `pixelsPerDp` times 16 dp (InGameChat.cpp)
 void InGameChat_touchLayout( const IRegion2D &bar, Real pixelsPerDp );
 

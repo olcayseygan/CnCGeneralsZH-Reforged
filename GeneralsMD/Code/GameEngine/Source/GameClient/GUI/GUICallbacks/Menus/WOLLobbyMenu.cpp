@@ -281,6 +281,32 @@ static void hostRoom( Int mode )
 	GameSpyOpenOverlay(GSOVERLAY_GAMEOPTIONS);
 }
 
+/* The hub's Missions picker answered Co-op (TheCoopHostPending): the lobby it opened asks the host popup for a
+	 co-op room as Host would, the room's name the mission's, so Create Game is one click. */
+static void hostCoopPick( void )
+{
+	if (!TheCoopHostPending || !TheGameSpyInfo || !TheGameSpyInfo->getCurrentGroupRoom() || s_tryingToHostOrJoin)
+		return;
+	TheCoopHostPending = FALSE;
+	hostRoom( HOST_MODE_COOP );
+	GameWindow *popup = TheWindowManager->winGetWindowFromId( NULL, NAMEKEY( "PopupHostGame.wnd:ParentHostPopUp" ) );
+	GameWindow *name = popup ? TheWindowManager->winGetWindowFromId( popup, NAMEKEY( "PopupHostGame.wnd:TextEntryGameName" ) ) : NULL;
+	if (name)
+		GadgetTextEntrySetText( name, CoopMissionLabel( TheCoopPick.kind, TheCoopPick.campaign, TheCoopPick.mission,
+			TheCoopPick.difficulty, TheCoopPick.general ) );
+	DEBUG_LOG(("ONLINE COOP host asked campaign=%s mission=%d popup=%d\n", TheCoopPick.campaign.str(), TheCoopPick.mission, popup != NULL));
+	// -online scripting: a -onlinehost name presses Create Game under that name, as onlineLobbyScript does
+	GameWindow *create = popup ? TheWindowManager->winGetWindowFromId( popup, NAMEKEY( "PopupHostGame.wnd:ButtonCreateGame" ) ) : NULL;
+	if (name && create && TheGlobalData->m_onlineHostGame.isNotEmpty())
+	{
+		UnicodeString scripted;
+		scripted.translate( TheGlobalData->m_onlineHostGame );
+		GadgetTextEntrySetText( name, scripted );
+		TheWindowManager->winSendSystemMsg( create->winGetOwner(), GBM_SELECTED, (WindowMsgData)create, create->winGetWindowId() );
+		DEBUG_LOG(("ONLINE HOST name=%s stats=%d\n", TheGlobalData->m_onlineHostGame.str(), (Int)TheGameSpyGame->getUseStats()));
+	}
+}
+
 /* -online scripting in the lobby, once per process each: -onlinesay says its line once somebody else is in
 	 the room to read it, -onlinehost asks for a staging room the way the host popup's createGame does (no
 	 password, no observers, unrated, no ladder) three seconds after that line so the answer still reaches
@@ -307,7 +333,8 @@ static void onlineLobbyScript( void )
 		DEBUG_LOG(("ONLINE SAY where=lobby text=%s\n", TheGlobalData->m_onlineSay.str()));
 	}
 
-	if (!s_hosted && TheGlobalData->m_onlineHostGame.isNotEmpty()
+	// a "mission:" -onlinemap is the hub's to pick, and hostCoopPick makes its room
+	if (!s_hosted && TheGlobalData->m_onlineHostGame.isNotEmpty() && !TheGlobalData->m_onlineMap.startsWithNoCase( "mission:" )
 		&& (!saying || (s_said && Clock_Milliseconds() - s_saidAt >= 3000)))
 	{
 		s_hosted = TRUE;
@@ -1959,6 +1986,8 @@ void WOLLobbyMenuUpdate( WindowLayout * layout, void *userData)
 	refreshGameList();
 #endif
 		syncPicked();
+		if (!buttonPushed)
+			hostCoopPick();
 		if (!buttonPushed)
 			onlineLobbyScript();
 	}

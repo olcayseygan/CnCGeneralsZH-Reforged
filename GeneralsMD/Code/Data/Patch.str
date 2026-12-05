@@ -9944,6 +9944,10 @@ GUI:LobbyModeClassic
 "Classic"
 END
 
+GUI:LobbyModeCoop
+"Co-op Mission"
+END
+
 GUI:LobbyGeneratedIsland
 "Generated island"
 END
@@ -10769,6 +10773,18 @@ END
 
 GUI:OnlineHubLeaveParty
 "Leave"
+END
+
+GUI:OnlineHubMissions
+"Missions"
+END
+
+GUI:OnlineMissionSolo
+"Solo"
+END
+
+GUI:OnlineMissionCoop
+"Co-op"
 END
 
 GUI:GameModeTeamAI

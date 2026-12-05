@@ -425,8 +425,26 @@ Bool LobbySeatSheetEscape( Bool released );
 // The mode a host's room is for, the Create Game and Host buttons' question.  Set by the lobby that
 // asked, read by the room it opens: LAN spends it at room init, online keeps it while hosting
 // (OnlinePeer's game.host and the options it holds back until the mode's map is staged).
-enum HostGameMode { HOST_MODE_CLASSIC = 0, HOST_MODE_DIRECT_STRIKE, HOST_MODE_APOCALYPSE, HOST_MODE_AOD };
+enum HostGameMode { HOST_MODE_CLASSIC = 0, HOST_MODE_DIRECT_STRIKE, HOST_MODE_APOCALYPSE, HOST_MODE_AOD, HOST_MODE_COOP };
 extern Int TheHostGameMode;
+
+// Co-op missions (COOP-MISSIONS.md): two humans share the mission's one country.  The online hub's Missions
+// picker fills TheCoopPick and sets TheCoopHostPending; the lobby it opens then asks the host popup for a
+// HOST_MODE_COOP room, and that room's init spends the pick into its game (GameInfo::setCoop) on the
+// mission's map.  kind is GameInfo's: 1 a campaign mission, 2 a Challenge.
+enum { COOP_SEATS = 2 };
+struct CoopPick
+{
+	Int kind;							///< 0 none, 1 campaign, 2 Challenge
+	AsciiString campaign;	///< the campaign's name in Campaign.ini ("USA", "GEN_GLA", "CHALLENGE_3")
+	Int mission;					///< its index in the campaign, from 0
+	Int difficulty;				///< GameDifficulty
+	Int general;					///< a Challenge's general (ChallengeGenerals' index), else -1
+};
+extern CoopPick TheCoopPick;
+extern Bool TheCoopHostPending;
+/// what a co-op room says it plays: "USA 3, Hard", a Challenge's general by name
+UnicodeString CoopMissionLabel( Int kind, const AsciiString &campaign, Int mission, Int difficulty, Int general );
 // The mode question, a box in the menu language (GameModeBox.wnd's windows, drawn by code): three
 // cards, Classic lit as Enter's, and Cancel, which answers nothing.  `modsOnly` TRUE is the old Mods
 // buttons' question without the Classic card; FALSE asks all three, Create Game's.  `solo` words it

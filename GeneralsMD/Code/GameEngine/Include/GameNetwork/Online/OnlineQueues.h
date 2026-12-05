@@ -605,6 +605,20 @@ AsciiString OnlineGetLastAIMatchId( void );
 	 comes back finds them before any replay names the match. */
 AsciiString OnlineCurrentMatchId( void );
 
+/* Co-op missions (COOP-MISSIONS.md), on a server whose welcome said coop:1.  A track is a campaign's or a
+	 Challenge general's lower-case campaign name ("usa", "gen_china", "challenge_3"); its count is the missions
+	 won in order, so mission index n is open while n <= count.  OnlineRequestMissions sends missions.get;
+	 OnlineGetMissionsDone reads what the server last said (0 for a track it never named) and returns a serial
+	 that moves on with each answer.  OnlineReportMissionWon sends mission.done{track, index + 1}; the server
+	 keeps the larger.  A mission the hub starts alone is live (OnlineSetMissionLive) until the hub opens again:
+	 its win goes up from the score screen. */
+Bool OnlineCoopAvailable( void );
+void OnlineRequestMissions( void );
+UnsignedInt OnlineGetMissionsDone( const AsciiString &track, Int &done );
+void OnlineReportMissionWon( const AsciiString &campaign, Int index );
+void OnlineSetMissionLive( Bool live );
+Bool OnlineIsMissionLive( void );
+
 /* The mode the custom lobby's Host button was answered with is TheHostGameMode (GUIUtil.h).  It goes out
 	 in game.host, the host popup leaves Limit Armies out under Direct Strike, and the staging room the host
 	 opens stands on that mode's map from the start.  A joiner reads the mode off the host's map instead

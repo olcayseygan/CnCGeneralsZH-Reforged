@@ -24121,6 +24121,10 @@ GUI:LobbyModeClassic
 "Klasik"
 END
 
+GUI:LobbyModeCoop
+"Ortak Görev"
+END
+
 GUI:LobbyGeneratedIsland
 "Üretilmiş ada"
 END
@@ -24943,6 +24947,18 @@ END
 
 GUI:OnlineHubLeaveParty
 "Ayrıl"
+END
+
+GUI:OnlineHubMissions
+"Görevler"
+END
+
+GUI:OnlineMissionSolo
+"Tek Başına"
+END
+
+GUI:OnlineMissionCoop
+"Ortak"
 END
 
 GUI:GameModeTeamAI

@@ -763,6 +763,8 @@ UnicodeString LobbyModeName( Int mode )
 		return ModeNameWithVersion( "GUI:ApocalypseLower", "GUI:ApocalypseVersion" );
 	if (mode == HOST_MODE_AOD)
 		return ModeNameWithVersion( "GUI:RandomMapAod", "GUI:AodVersion" );
+	if (mode == HOST_MODE_COOP)
+		return TheGameText->fetch( "GUI:LobbyModeCoop" );
 	return TheGameText->fetch( "GUI:LobbyModeClassic" );
 }
 

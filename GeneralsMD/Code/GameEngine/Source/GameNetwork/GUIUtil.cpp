@@ -59,6 +59,7 @@
 #include "GameClient/MessageBox.h"
 #include "GameNetwork/LANAPICallbacks.h" // for acceptTrueColor, etc
 #include "GameClient/ChallengeGenerals.h"
+#include "GameClient/CampaignManager.h"
 #include "GameClient/DirectStrikeLayout.h"
 #include "GameNetwork/LANGameInfo.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
@@ -2764,6 +2765,35 @@ UnicodeString ModeNameWithVersion(const char *nameKey, const char *versionKey)
 
 Int TheHostGameMode = HOST_MODE_CLASSIC;
 
+CoopPick TheCoopPick = { 0, AsciiString(), 0, 0, -1 };
+Bool TheCoopHostPending = FALSE;
+
+UnicodeString CoopMissionLabel(Int kind, const AsciiString &campaign, Int mission, Int difficulty, Int general)
+{
+	UnicodeString who;
+	const GeneralPersona *generals = TheChallengeGenerals ? TheChallengeGenerals->getChallengeGenerals() : NULL;
+	if (kind == 2 && generals && general >= 0 && general < NUM_GENERALS)
+		who = TheGameText->fetch(generals[general].getBioName());
+	else
+	{
+		// the side as the main menu's rail names it; an original Generals campaign says so first
+		Campaign *c = TheCampaignManager ? TheCampaignManager->findCampaign(campaign) : NULL;
+		const AsciiString side = c ? c->getSide() : campaign;
+		who = TheGameText->fetch(side.compareNoCase("China") == 0 ? "GUI:CHINA_Caps" : side.compareNoCase("GLA") == 0 ? "GUI:GLA" : "GUI:USA");
+		if (campaign.startsWithNoCase("GEN_"))
+		{
+			UnicodeString both = TheGameText->fetch("GUI:CampaignGenerals");
+			both.concat(u" ");
+			both.concat(who);
+			who = both;
+		}
+	}
+	static const char *const levels[] = { "GUI:AodLevelEasy", "GUI:AodLevelMedium", "GUI:AodLevelHard" };
+	UnicodeString label;
+	label.format(u"%s %d, %s", who.str(), mission + 1, TheGameText->fetch(levels[max(0, min(2, difficulty))]).str());
+	return label;
+}
+
 void HideLobbySeatRowsFrom(GameWindow *parent, const char *layoutFilename, Int firstHiddenRow)
 {
 	// every window lobbyroom_layout.py gives a seat row, by the row's number
@@ -4108,6 +4138,31 @@ namespace
 	Bool roomHost(void)
 	{
 		return theRoomGame != NULL && (theRoomKind == ROOM_SKIRMISH || theRoomGame->amIHost());
+	}
+
+	/// a co-op mission's room: the mission's map and its one country, two seats sharing it
+	Bool roomCoop(void)
+	{
+		return theRoomGame != NULL && theRoomGame->getCoopKind() > 0;
+	}
+
+	/* What a co-op room shows, on every refresh: no Select Map and no presets, since the map is the mission's,
+		 and none of the rules, since the mission's script sets money, armies and everything a rule would. */
+	void coopRoomParts(void)
+	{
+		if (!roomCoop() || theRoomLayout == NULL)
+			return;
+		if (theRoomSelectMap && !theRoomSelectMap->winIsHidden())
+			theRoomSelectMap->winHide(TRUE);
+		if (theRoomPresets && !theRoomPresets->winIsHidden())
+			theRoomPresets->winHide(TRUE);
+		static const char *const off[] = { "StartingCashLabel", "ComboBoxStartingCash", "LabelSuperweapons", "ComboBoxSuperweapons",
+			"LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit",
+			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight",
+			"CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxUseStats", "CheckBoxLimitArmies", "LabelGameSpeed", "ComboBoxGameSpeed",
+			"LabelAodLevel", "ComboBoxAodLevel" };
+		for (Int i = 0; i < (Int)ARRAY_SIZE(off); ++i)
+			roomPark(roomWindow(theRoomLayout, off[i]));
 	}
 
 	/// a team's seats that are not closed
@@ -6296,6 +6351,14 @@ namespace
 		}
 		else
 			roomPark(w.ping);
+		if (roomCoop())
+		{
+			// the mission's country is both seats' army, colour and team: no box for any of them
+			GameWindow *none[] = { w.army, w.colour, w.team, w.handicap };
+			for (Int i = 0; i < (Int)ARRAY_SIZE(none); ++i)
+				roomPark(none[i]);
+			return;
+		}
 		if (apocalypse)
 		{
 			// no team box: the director allies every seat whatever it says (README-apocalypse-room.md, A)
@@ -6387,9 +6450,13 @@ namespace
 		const Bool directStrike = roomDirectStrike();
 		if (directStrike)
 			count = min(theRoomRowCount, (Int)DSLOBBY_SEATS);
+		// a co-op room seats the mission's two commanders, whatever the mission map's starts say
+		if (roomCoop())
+			count = min(theRoomRowCount, (Int)COOP_SEATS);
 		hideAodRoomParts();
 		aodLevelParts();
 		directStrikeRoomParts();
+		coopRoomParts();
 		Bool listOpen = FALSE;
 		for (Int row = 0; row < theRoomRowCount; ++row)
 			listOpen = listOpen || roomComboOpen(theRoomRows[row].team);
@@ -6420,7 +6487,7 @@ namespace
 			seats[i].seated = (slot && slot->isOccupied()) || LobbyRoomTouch();
 		}
 		// a joiner reads who picks the map where Select Map would be (drawRoom); an Art of Defense room has none
-		const Bool aodRoom = IsAodMap(theRoomGame->getMap()) || directStrike;
+		const Bool aodRoom = IsAodMap(theRoomGame->getMap()) || directStrike || roomCoop();
 		if (theRoomSelectMap && theRoomKind != ROOM_SKIRMISH && theRoomSelectMap->winIsHidden() != (aodRoom || !theRoomGame->amIHost()))
 			theRoomSelectMap->winHide(aodRoom || !theRoomGame->amIHost());
 		const Int height = roomSeatsBottom() - LOBBY_SEATS_TOP + (LobbyRoomTouch() ? ROOM_TOUCH_PLAN_SLACK : 0);
@@ -7078,6 +7145,7 @@ void FitLobbyRoomMap(GameWindow *mapWindow, const MapMetaData *map)
 	hideAodRoomParts();
 	aodLevelParts();
 	directStrikeRoomParts();
+	coopRoomParts();
 }
 
 void InitLobbySeatVisuals(GameWindow *parent, const char *layoutFilename)

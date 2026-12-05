@@ -349,6 +349,12 @@ struct OnlineSession
 	std::string teamMatch;	///< the team match the last team ai.ready started, until its report goes (OnlineIsTeamAIMatch)
 	Bool partyScriptInvited, partyScriptStarted;	///< -onlineparty's steps, once each
 
+	// co-op missions (COOP-MISSIONS.md), only once the welcome said coop:1: how far the account has come per track
+	Bool coopOn;						///< welcome.coop
+	std::map<std::string, Int> missionsDone;	///< track -> missions won in order, as missions{} and mission{} said
+	UnsignedInt missionsSerial;	///< moves on with every answer
+	Bool missionLive;				///< a mission the hub started alone is on: its win goes up as mission.done
+
 	OnlinePeerQueue *peer;
 	OnlineBuddyQueue *buddy;
 	OnlinePSQueue *ps;

@@ -978,6 +978,10 @@ void ScoreScreenInit( WindowLayout *layout, void *userData )
 		buttonSaveReplay->winHide(TRUE);
 	}
 
+	// -online: a co-op mission won counts on each player's own progress, every client sending its own
+	if (!TheGameLogic->isInReplayGame() && TheGameLogic->isCoopMissionWon() && TheGameSpyGame && TheGameSpyGame->getCoopKind() > 0)
+		OnlineReportMissionWon( TheGameSpyGame->getCoopCampaign(), TheGameSpyGame->getCoopMission() );
+
 	// -online: the rating card after a Quick Match or Play vs AI, and the row's buttons for it
 	initRatingCard();
 
@@ -1467,6 +1471,10 @@ void finishSinglePlayerInit( void )
 			TheAudio->update();
 		}
 
+		// -online: a mission the hub started alone counts on the account's progress (COOP-MISSIONS.md)
+		if (OnlineIsMissionLive() && TheCampaignManager->getCurrentCampaign())
+			OnlineReportMissionWon( TheCampaignManager->getCurrentCampaign()->m_name, TheCampaignManager->getCurrentMissionNumber() );
+
 		TheCampaignManager->gotoNextMission();
 
 		if(TheCampaignManager->getCurrentMap().isEmpty())
@@ -1551,9 +1559,10 @@ void finishSinglePlayerInit( void )
 		{
 			GadgetButtonSetText(buttonContinue, TheGameText->fetch("GUI:SaveAndContinue"));
 			
-			// auto save game
-			TheGameState->missionSave();
-			if(staticTextGameSaved)
+			// auto save game; an online mission's progress is the account's, not a save
+			if (!OnlineIsMissionLive())
+				TheGameState->missionSave();
+			if(staticTextGameSaved && !OnlineIsMissionLive())
 				staticTextGameSaved->winHide(FALSE);
 		}
 	}
@@ -1595,8 +1604,9 @@ void finishSinglePlayerInit( void )
 
 	if (buttonOk)
 		buttonOk->winHide(FALSE);
+	// -online: after a win the hub's picker holds the next mission, so OK is the only way on
 	if (buttonContinue)
-		buttonContinue->winHide(FALSE);
+		buttonContinue->winHide(OnlineIsMissionLive() && TheCampaignManager->isVictorious());
 	if (textEntryChat)
 		textEntryChat->winHide(TRUE);
 	if (buttonEmote)

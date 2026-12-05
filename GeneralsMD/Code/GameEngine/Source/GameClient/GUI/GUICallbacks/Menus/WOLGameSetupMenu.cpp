@@ -77,6 +77,7 @@
 #include "GameNetwork/NAT.h"
 #include "GameNetwork/GUIUtil.h"
 #include "GameLogic/AodDirector.h"
+#include "GameLogic/GameLogic.h"
 #include "GameNetwork/GameSpy/GSConfig.h"
 #include "GameNetwork/Transport.h"
 
@@ -1190,15 +1191,25 @@ static Bool s_apocalypse = FALSE;
 /* And an Art of Defense one (IsAodMap): the classic room on a generated AOD map, no map choice, six seats,
 	 humans only (FitAodRoom), the map made again for the humans seated. */
 static Bool s_aod = FALSE;
+/* And a co-op mission's (COOP-MISSIONS.md): the host's pick (TheHostGameMode, TheCoopPick), which a joiner reads
+	 off the host's options (GameInfo::getCoopKind); two seats on the mission's map, no rules, no armies. */
+static Bool s_coop = FALSE;
 
-/// The room's name over it, and the mode after it in a Direct Strike or Apocalypse room.
+/// The room's name over it, and the mode after it in a Direct Strike or Apocalypse room, the mission in a co-op one.
 static void setRoomTitle( void )
 {
 	GameWindow *title = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, NAMEKEY("GameSpyGameOptionsMenu.wnd:StaticTextGameName") );
 	if (title == NULL || TheGameSpyGame == NULL)
 		return;
 	UnicodeString text = TheGameSpyGame->getGameName();
-	if (s_directStrike || s_apocalypse || s_aod)
+	GameSpyStagingRoom *room = TheGameSpyInfo ? TheGameSpyInfo->getCurrentStagingRoom() : NULL;
+	if (s_coop && room)
+	{
+		text.concat(u" - ");
+		text.concat(CoopMissionLabel(room->getCoopKind(), room->getCoopCampaign(), room->getCoopMission(),
+			room->getCoopDifficulty(), room->getCoopGeneral()));
+	}
+	else if (s_directStrike || s_apocalypse || s_aod)
 	{
 		text.concat(u" - ");
 		text.concat(s_directStrike ? ModeNameWithVersion("GUI:DirectStrikeLower", "GUI:DirectStrikeVersion")
@@ -1347,8 +1358,9 @@ static void StartPressed(void)
 	}
 
 	// Check for too many players
+	// a co-op mission seats its two commanders on its one country, however many starts its map has
 	const MapMetaData *md = TheMapCache->findMap( myGame->getMap() );
-	if (!md || md->m_numPlayers < playerCount)
+	if (!s_coop && (!md || md->m_numPlayers < playerCount))
 	{
 		if (myGame->amIHost())
 		{
@@ -1600,6 +1612,13 @@ void WOLDisplaySlotList( void )
 		s_aod = TRUE;
 		setRoomTitle();
 		DEBUG_LOG(("ONLINE AOD joiner room map=%s\n", game->getMap().str()));
+	}
+	if (!s_coop && !game->amIHost() && game->getCoopKind() > 0)
+	{
+		s_coop = TRUE;
+		setRoomTitle();
+		DEBUG_LOG(("ONLINE COOP joiner room map=%s campaign=%s mission=%d\n", game->getMap().str(),
+			game->getCoopCampaign().str(), game->getCoopMission()));
 	}
 
 	UpdateSlotList( game, comboBoxPlayer, comboBoxColor,
@@ -2188,6 +2207,8 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 		: IsApocalypseMap( TheGameSpyInfo->getCurrentStagingRoom()->getMap() );
 	s_aod = TheGameSpyInfo->amIHost() ? TheHostGameMode == HOST_MODE_AOD
 		: IsAodMap( TheGameSpyInfo->getCurrentStagingRoom()->getMap() );
+	s_coop = TheGameSpyInfo->amIHost() ? TheHostGameMode == HOST_MODE_COOP && TheCoopPick.kind > 0
+		: TheGameSpyInfo->getCurrentStagingRoom()->getCoopKind() > 0;
 	if (s_directStrike && !TheGameSpyInfo->amIHost())
 		DEBUG_LOG(("ONLINE DIRECTSTRIKE joiner room map=%s\n", TheGameSpyInfo->getCurrentStagingRoom()->getMap().str()));
 	if (s_apocalypse && !TheGameSpyInfo->amIHost())
@@ -2230,6 +2251,17 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 		{
 			hostMap = game->getMap();
 			DEBUG_LOG(("ONLINE AOD host room map=%s\n", hostMap.str()));
+		}
+		// a co-op room stands on the mission's map, and its options carry the mission to every seat
+		if (s_coop)
+		{
+			const AsciiString missionMap = GameLogic_setUpCoopMission( TheCoopPick.kind, TheCoopPick.campaign, TheCoopPick.mission,
+				TheCoopPick.difficulty, TheCoopPick.general );
+			if (missionMap.isNotEmpty())
+				hostMap = missionMap;
+			game->setCoop( TheCoopPick.kind, TheCoopPick.campaign, TheCoopPick.mission, TheCoopPick.difficulty, TheCoopPick.general );
+			DEBUG_LOG(("ONLINE COOP host room map=%s campaign=%s mission=%d difficulty=%d general=%d\n", hostMap.str(),
+				TheCoopPick.campaign.str(), TheCoopPick.mission, TheCoopPick.difficulty, TheCoopPick.general));
 		}
 		game->setMap(hostMap);
 
@@ -2304,6 +2336,15 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 			FitAodRoom(game);
 			if (buttonSelectMap)
 				buttonSelectMap->winEnable( FALSE );
+		}
+		if (s_coop)
+		{
+			// two seats whatever the mission map's starts said (adjustSlotsForMap above), the rest closed
+			for (Int i = 1; i < MAX_SLOTS; ++i)
+				game->getGameSpySlot(i)->setState( i < COOP_SEATS ? SLOT_OPEN : SLOT_CLOSED );
+			if (buttonSelectMap)
+				buttonSelectMap->winEnable( FALSE );
+			setRoomTitle();
 		}
 
 		WOLDisplaySlotList();

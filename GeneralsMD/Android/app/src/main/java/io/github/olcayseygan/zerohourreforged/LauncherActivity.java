@@ -64,8 +64,9 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
 
     // progress screen
     private Transfer transfer;
-    private TextView source, speed, total, percent, hint, zeroHourWhat, zeroHourState, generalsWhat, generalsState, shaWhat, shaState;
+    private TextView status, speed, total, now, percent, hint, zeroHourState, generalsState, shaState;
     private Look.Meter overall, zeroHourBar, generalsBar, shaBar;
+    private Look.Hero hero;
     private Look.Key cancelKey, playKey;
     private boolean failed;
 
@@ -501,18 +502,19 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
         stepsParams.leftMargin = look.px(34);
         body.addView(steps, stepsParams);
         int[] words = { R.string.zh_step_1, R.string.zh_step_2, R.string.zh_step_3 };
+        // The PC launcher's three steps seen from the phone, step 3 lit: the one done here.
         for (int i = 0; i < 3; i++) {
             LinearLayout line = new LinearLayout(this);
             line.setGravity(Gravity.CENTER_VERTICAL);
-            line.addView(look.step(this, i + 1, i == 2), new LinearLayout.LayoutParams(look.px(41), look.px(41)));
-            TextView t = look.text(this, getString(words[i]), Look.BODY, i == 2 ? Look.WHITE : Look.SOFT, false);
+            line.addView(look.step(this, i + 1, i == 2), new LinearLayout.LayoutParams(look.px(52), look.px(52)));
+            TextView t = look.text(this, getString(words[i]), 20, i == 2 ? Look.WHITE : Look.SOFT, i == 2);
             LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-            tp.leftMargin = look.px(15);
+            tp.leftMargin = look.px(16);
             line.addView(t, tp);
-            steps.addView(line, row(ViewGroup.LayoutParams.MATCH_PARENT, 41, i == 0 ? 0 : 15));
+            steps.addView(line, row(ViewGroup.LayoutParams.MATCH_PARENT, 52, i == 0 ? 0 : 14));
         }
         steps.addView(look.text(this, getString(R.string.zh_same_wifi), Look.BODY, Look.MUTED, false),
-            row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 20));
+            row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 18));
 
         addressRow = new LinearLayout(this);
         addressRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -658,42 +660,53 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
         new Thread(t, "zh-transfer").start();
     }
 
+    /**
+     * The PC launcher's send screen seen from the phone: the hero square where the viewfinder was, and beside it
+     * one line of state, the big percentage with the speed, the bar, and a meter for each game and the check.
+     */
     private void showProgress(Transfer t) {
-        newPanel(getString(R.string.zh_files_title), getString(R.string.zh_files_sub));
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        source = look.text(this, t.fromPc ? getString(R.string.zh_copying_from, t.source) : getString(R.string.zh_copying_folder),
-            Look.BODY, Look.WHITE, false);
-        top.addView(source, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        speed = look.text(this, "", Look.BODY, Look.MUTED, false);
-        top.addView(speed, wrap());
-        panel.addView(top, row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 16));
+        newPanel(getString(R.string.zh_files_title), null);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.HORIZONTAL);
+        panel.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        ((LinearLayout.LayoutParams) body.getLayoutParams()).topMargin = look.px(12);
+        hero = look.new Hero(this);
+        body.addView(hero, new LinearLayout.LayoutParams(Math.min(look.px(300), bodyWidth() * 2 / 5), ViewGroup.LayoutParams.MATCH_PARENT));
 
+        LinearLayout side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams sideParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+        sideParams.leftMargin = look.px(34);
+        body.addView(side, sideParams);
+
+        status = look.text(this, getString(t.fromPc ? R.string.zh_receiving : R.string.zh_copying_folder), 20, Look.SOFT, false);
+        side.addView(status, row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 0));
         LinearLayout figure = new LinearLayout(this);
         figure.setGravity(Gravity.BOTTOM);
-        total = look.text(this, "", Look.TITLE, Look.WHITE, true);
-        figure.addView(total, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        percent = look.text(this, "", 20, Look.EDGE_LIT, true);
-        figure.addView(percent, wrap());
-        panel.addView(figure, row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 14));
+        percent = look.text(this, "0%", 56, Look.WHITE, true);
+        figure.addView(percent, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        speed = look.text(this, "", 20, Look.SOFT, false);
+        speed.setPadding(0, 0, 0, look.px(8));
+        figure.addView(speed, wrap());
+        side.addView(figure, row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 4));
         overall = look.new Meter(this, Look.EDGE_LIT);
-        panel.addView(overall, row(ViewGroup.LayoutParams.MATCH_PARENT, 14, 10));
+        side.addView(overall, row(ViewGroup.LayoutParams.MATCH_PARENT, 16, 8));
+        LinearLayout under = new LinearLayout(this);
+        total = look.text(this, "", Look.BODY, Look.SOFT, false);
+        under.addView(total, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        now = look.text(this, "", Look.BODY, Look.MUTED, false);
+        under.addView(now, wrap());
+        side.addView(under, row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 8));
 
-        TextView[] zh = gameRow(getString(R.string.zh_zero_hour));
-        zeroHourWhat = zh[0];
-        zeroHourState = zh[1];
+        zeroHourState = gameRow(side, getString(R.string.zh_zero_hour), 16);
         zeroHourBar = lastBar;
-        TextView[] gen = gameRow(getString(R.string.zh_generals));
-        generalsWhat = gen[0];
-        generalsState = gen[1];
+        generalsState = gameRow(side, getString(R.string.zh_generals), 6);
         generalsBar = lastBar;
         // Both sources hash every file against known-files.json's list.
-        TextView[] sha = gameRow(getString(R.string.zh_sha));
-        shaWhat = sha[0];
-        shaState = sha[1];
+        shaState = gameRow(side, getString(R.string.zh_sha), 6);
         shaBar = lastBar;
+        paint(t);
 
-        panel.addView(spacer());
         LinearLayout foot = foot();
         hint = look.text(this, t.fromPc ? getString(R.string.zh_keep_on) : "", Look.BODY, Look.MUTED, false);
         foot.addView(hint, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -713,29 +726,25 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
             }
         });
         playKey.setEnabled(false);
-        panel.addView(foot, row(ViewGroup.LayoutParams.MATCH_PARENT, Look.PRIMARY_KEY, 0));
+        panel.addView(foot, row(ViewGroup.LayoutParams.MATCH_PARENT, Look.PRIMARY_KEY, 12));
     }
 
     private Look.Meter lastBar;
 
-    /** NAME · what · its bar · its state. */
-    private TextView[] gameRow(String name) {
+    /** NAME · its bar · how much of it is in. Fixed side columns, so the three bars start and end together. */
+    private TextView gameRow(LinearLayout into, String name, float top) {
         LinearLayout line = new LinearLayout(this);
         line.setGravity(Gravity.CENTER_VERTICAL);
-        // Fixed columns so the three bars start and end together; on a 4:3 tablet the counts column
-        // gives way first, to 30% of the body, still wide enough for "23 files · 1.6 GB", and the bar keeps the rest.
-        line.addView(look.caps(this, name, Look.SMALL, Look.ACTIVE), new LinearLayout.LayoutParams(look.px(120), ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView what = look.text(this, "", Look.BODY, Look.SOFT, false);
-        line.addView(what, new LinearLayout.LayoutParams(Math.min(look.px(250), bodyWidth() * 3 / 10), ViewGroup.LayoutParams.WRAP_CONTENT));
+        line.addView(look.caps(this, name, Look.SMALL, Look.ACTIVE), new LinearLayout.LayoutParams(look.px(100), ViewGroup.LayoutParams.WRAP_CONTENT));
         lastBar = look.new Meter(this, Look.EDGE);
         line.addView(lastBar, new LinearLayout.LayoutParams(0, look.px(12), 1));
         TextView state = look.text(this, "", Look.SMALL, Look.MUTED, false);
         state.setGravity(Gravity.END);
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(look.px(130), ViewGroup.LayoutParams.WRAP_CONTENT);
-        sp.leftMargin = look.px(Look.GAP * 2);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(look.px(140), ViewGroup.LayoutParams.WRAP_CONTENT);
+        sp.leftMargin = look.px(Look.GAP);
         line.addView(state, sp);
-        panel.addView(line, row(ViewGroup.LayoutParams.MATCH_PARENT, 36, 8));
-        return new TextView[] { what, state };
+        into.addView(line, row(ViewGroup.LayoutParams.MATCH_PARENT, 26, top));
+        return state;
     }
 
     @Override
@@ -751,35 +760,32 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
 
     private void paint(Transfer t) {
         long all = Math.max(1, t.totalBytes);
-        total.setText(getString(R.string.zh_total, Transfer.size(t.doneBytes), Transfer.size(t.totalBytes)));
+        float fraction = t.doneBytes / (float) all;
         percent.setText(String.format(java.util.Locale.getDefault(), "%d%%", (int) (100 * t.doneBytes / all)));
-        overall.set(t.doneBytes / (float) all);
+        overall.set(fraction);
+        hero.set(fraction, false, failed);
+        if (t.totalBytes > 0)
+            total.setText(getString(R.string.zh_total, Transfer.size(t.doneBytes), Transfer.size(t.totalBytes)));
+        now.setText(t.doneBytes < t.totalBytes ? t.current : "");
         if (t.bytesPerSecond > 0) {
             long left = (long) ((t.totalBytes - t.doneBytes) / t.bytesPerSecond);
             String time = left >= 120 ? getString(R.string.zh_minutes, (int) (left / 60)) : getString(R.string.zh_seconds, (int) left);
             speed.setText(getString(R.string.zh_speed, String.format(java.util.Locale.getDefault(), "%.1f", t.bytesPerSecond / 1e6), time));
         }
-        paintGame(t, zeroHourWhat, zeroHourState, zeroHourBar, t.zeroHourFiles, t.zeroHourBytes, t.zeroHourDone, true);
-        paintGame(t, generalsWhat, generalsState, generalsBar, t.generalsFiles, t.generalsBytes, t.generalsDone, false);
-        if (shaBar != null) {
-            shaWhat.setText(getString(R.string.zh_checked_count, t.checked, t.fileCount));
-            shaBar.set(t.fileCount > 0 ? t.checked / (float) t.fileCount : 0);
-        }
+        paintGame(zeroHourState, zeroHourBar, t.zeroHourBytes, t.zeroHourDone);
+        paintGame(generalsState, generalsBar, t.generalsBytes, t.generalsDone);
+        // A tick only once every file matched known-files.json; an edition not on it shows the count alone.
+        boolean allChecked = t.fileCount > 0 && t.checked == t.fileCount;
+        shaBar.set(t.fileCount > 0 ? t.checked / (float) t.fileCount : 0);
+        shaState.setText((allChecked ? "✓ " : "") + getString(R.string.zh_count, t.checked, t.fileCount));
+        shaState.setTextColor(allChecked ? Look.ACTIVE : Look.MUTED);
     }
 
-    private void paintGame(Transfer t, TextView what, TextView state, Look.Meter bar, int files, long bytes, long done, boolean zeroHour) {
-        what.setText(getString(R.string.zh_files_size, files, Transfer.size(bytes)));
+    private void paintGame(TextView state, Look.Meter bar, long bytes, long done) {
         bar.set(bytes > 0 ? done / (float) bytes : 0);
-        if (bytes > 0 && done >= bytes) {
-            // "checked" only once every file matched known-files.json; an edition not on it gets the tick alone.
-            state.setText(t.fileCount > 0 && t.checked == t.fileCount ? "✓ " + getString(R.string.zh_checked) : "✓");
-            state.setTextColor(Look.ACTIVE);
-        } else if (done > 0) {
-            state.setText(getString(R.string.zh_now, t.current));
-            state.setTextColor(Look.MUTED);
-        } else {
-            state.setText("");
-        }
+        boolean in = bytes > 0 && done >= bytes;
+        state.setText(in ? "✓ " + Transfer.size(bytes) : bytes > 0 ? getString(R.string.zh_total, Transfer.size(done), Transfer.size(bytes)) : "");
+        state.setTextColor(in ? Look.ACTIVE : Look.MUTED);
     }
 
     @Override
@@ -796,10 +802,12 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
                     return;
                 }
                 if (error != 0) {
-                    hint.setText(detail != null ? getString(error, detail) : getString(error));
-                    hint.setTextColor(Look.WHITE);
-                    cancelKey.setLabel(getString(R.string.zh_back));
                     failed = true;
+                    hero.set(t.doneBytes / (float) Math.max(1, t.totalBytes), false, true);
+                    status.setText(detail != null ? getString(error, detail) : getString(error));
+                    status.setTextColor(Look.WHITE);
+                    hint.setText("");
+                    cancelKey.setLabel(getString(R.string.zh_back));
                     playKey.setLabel(getString(R.string.zh_retry));
                     playKey.setPrimary(true);
                     playKey.setEnabled(true);
@@ -811,6 +819,13 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
                     folderNote.setText(R.string.zh_pick_generals);
                     return;
                 }
+                // Every file in: the PC's green check, here in the menu's lime.
+                hero.set(1, true, false);
+                status.setText(R.string.zh_all_in);
+                status.setTextColor(Look.ACTIVE);
+                overall.setFill(Look.ACTIVE);
+                speed.setText("");
+                now.setText("");
                 hint.setText("");
                 cancelKey.setVisibility(View.GONE);
                 playKey.setPrimary(true);

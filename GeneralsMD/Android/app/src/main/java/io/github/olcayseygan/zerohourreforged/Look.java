@@ -226,12 +226,17 @@ final class Look {
     /** A bar in a channel: a FRAME box and its fill. */
     final class Meter extends View {
         private final Paint paint = new Paint();
-        private final int fill;
+        private int fill;
         private float fraction;
 
         Meter(Context context, int fill) {
             super(context);
             this.fill = fill;
+        }
+
+        void setFill(int colour) {
+            fill = colour;
+            invalidate();
         }
 
         void set(float fraction) {
@@ -257,12 +262,74 @@ final class Look {
         }
     }
 
-    /** The numbered step box of the scan screen. */
+    /** The numbered step box of the scan screen; the lit one is the step the player is on, lime as on the PC. */
     TextView step(Context context, int n, boolean lit) {
-        TextView t = text(context, Integer.toString(n), 20, lit ? ACTIVE : WHITE, true);
+        TextView t = text(context, Integer.toString(n), 24, lit ? ACTIVE : WHITE, true);
         t.setGravity(Gravity.CENTER);
-        t.setBackground(outline(lit ? EDGE_LIT : EDGE));
+        t.setBackground(outline(lit ? ACTIVE : EDGE));
         return t;
+    }
+
+    /**
+     * The progress screen's hero, in the viewfinder's place: a ring filling with the copy around an arrow into the
+     * phone, a lime ring and check once every file is in. The PC launcher's QR square is its pair.
+     */
+    final class Hero extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float fraction;
+        private boolean done, failed;
+
+        Hero(Context context) {
+            super(context);
+        }
+
+        void set(float fraction, boolean done, boolean failed) {
+            this.fraction = Math.max(0, Math.min(1, fraction));
+            this.done = done;
+            this.failed = failed;
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight(), line = Math.max(2, u);
+            int lit = done ? ACTIVE : failed ? MUTED : EDGE_LIT;
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFF22242A);
+            c.drawRect(0, 0, w, h, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(line);
+            paint.setColor(done ? ACTIVE : FRAME);
+            c.drawRect(line / 2, line / 2, w - line / 2, h - line / 2, paint);
+            float cx = w / 2, cy = h / 2, r = Math.min(w, h) * 0.34f, ring = 10 * u;
+            android.graphics.RectF box = new android.graphics.RectF(cx - r, cy - r, cx + r, cy + r);
+            paint.setStrokeWidth(ring);
+            paint.setColor(FRAME);
+            c.drawOval(box, paint);
+            paint.setColor(lit);
+            if (done)
+                c.drawOval(box, paint);
+            else if (fraction > 0)
+                c.drawArc(box, -90, 360 * fraction, false, paint);
+            paint.setStrokeWidth(8 * u);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            Path p = new Path();
+            float s = r * 0.42f;
+            if (done) {
+                p.moveTo(cx - s, cy + s * 0.05f);
+                p.lineTo(cx - s * 0.3f, cy + s * 0.7f);
+                p.lineTo(cx + s, cy - s * 0.6f);
+            } else {
+                p.moveTo(cx, cy - s);
+                p.lineTo(cx, cy + s * 0.8f);
+                p.moveTo(cx - s * 0.6f, cy + s * 0.2f);
+                p.lineTo(cx, cy + s * 0.8f);
+                p.lineTo(cx + s * 0.6f, cy + s * 0.2f);
+            }
+            c.drawPath(p, paint);
+            paint.setStrokeCap(Paint.Cap.BUTT);
+        }
     }
 
     Drawable outline(final int colour) {

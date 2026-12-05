@@ -7,7 +7,7 @@
     <string name="zh_files_sub">Once only · from your PC</string>
     <string name="zh_step_1">Open the launcher on your PC</string>
     <string name="zh_step_2">Press Send to phone</string>
-    <string name="zh_step_3">Scan the code it shows</string>
+    <string name="zh_step_3">Scan the code</string>
     <string name="zh_same_wifi">Phone and PC on the same Wi-Fi</string>
     <string name="zh_scan">SCAN CODE</string>
     <string name="zh_scanning">Looking for the code</string>
@@ -19,19 +19,17 @@
     <string name="zh_pick_generals">Now pick the Generals folder</string>
 
     <!-- The copy -->
-    <string name="zh_copying_from">Copying from %1$s</string>
+    <string name="zh_receiving">Receiving from your PC</string>
     <string name="zh_copying_folder">Copying from the folder</string>
-    <string name="zh_total">%1$s of %2$s</string>
+    <string name="zh_all_in">Every file is on the phone</string>
+    <string name="zh_total">%1$s / %2$s</string>
+    <string name="zh_count" translatable="false">%1$d / %2$d</string>
     <string name="zh_speed">%1$s MB/s · %2$s left</string>
     <string name="zh_seconds">%1$d s</string>
     <string name="zh_minutes">%1$d min</string>
-    <string name="zh_files_size">%1$d files · %2$s</string>
     <string name="zh_zero_hour" translatable="false">ZERO HOUR</string>
     <string name="zh_generals" translatable="false">GENERALS</string>
     <string name="zh_sha" translatable="false">SHA-256</string>
-    <string name="zh_checked">checked</string>
-    <string name="zh_checked_count">%1$d of %2$d files checked</string>
-    <string name="zh_now">now: %1$s</string>
     <string name="zh_keep_on">Keep the screen on, stay on this Wi-Fi</string>
     <string name="zh_cancel">CANCEL</string>
     <string name="zh_play">PLAY</string>

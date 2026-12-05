@@ -21,6 +21,7 @@
 
 #include "Common/MessageStream.h"
 #include "Common/UnicodeString.h"
+#include "GameClient/Color.h"
 
 /// Takes the mouse's left button where it lands on a control, and gives the queued orders out on the frame tick
 class TouchControlsTranslator : public GameMessageTranslator
@@ -48,11 +49,15 @@ ICoord2D TouchControls_crosshair( void );
 /// the leftmost arc key shown.  FALSE when the controls are off
 Bool TouchControls_openColumns( Int *left, Int *right );
 
-/// Where the message lines start: their middle on the screen's, their top under the top plates
-ICoord2D TouchControls_messageCorner( void );
+/// The message lines at the top middle, newest first, each on a dark strip at touch size; as many of the
+/// newest as the rows between the top plates and the focus area hold
+void TouchControls_drawMessages( const UnicodeString *lines, const Color *colours, Int count );
 
 /// The lowest pixel a message line may reach: above the focus area
 Int TouchControls_messageFoot( void );
+
+/// The message rows on a width x height screen, top to bottom (for the tests); how many
+Int TouchControls_messageRows( Int width, Int height, IRegion2D *rows, Int most );
 
 /// The right edge, in pixels, of the superweapon timers along the top: left of the points plate
 Int TouchControls_topTrayRight( void );

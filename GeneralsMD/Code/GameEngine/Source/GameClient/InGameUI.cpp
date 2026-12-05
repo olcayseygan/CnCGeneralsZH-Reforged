@@ -4179,35 +4179,32 @@ void InGameUI::drawClassicMessages( void )
 		return;
 
 	// the screen's own top left corner, not the menus' 4:3 box; HudWidth's centred area's on a screen
-	// wider than the choice; under touch, centred at the top middle, under the top plates
-	const Bool touch = TouchControls_enabled();
-	const Int x = touch ? TouchControls_messageCorner().x : hudPlay().lo.x + m_messagePosition.x;
-	Int y = touch ? TouchControls_messageCorner().y : m_messagePosition.y;
-	Int oldest = CLASSIC_MESSAGES - 1;
-	if( touch )
+	// wider than the choice; under touch, the touch HUD's rows at the top middle, newest first
+	if( TouchControls_enabled() )
 	{
-		// the newest lines keep to the top; past the focus area's top the oldest go first
-		const Int foot = TouchControls_messageFoot();
-		Int stacked = y;
-		oldest = -1;
+		UnicodeString lines[ CLASSIC_MESSAGES ];
+		Color colours[ CLASSIC_MESSAGES ];
+		Int count = 0;
 		for( Int i = 0; i < CLASSIC_MESSAGES; i++ )
 		{
 			if( m_classicMessages[ i ].text == NULL )
 				continue;
-			stacked += m_classicMessages[ i ].text->getFont()->height;
-			if( stacked > foot )
-				break;
-			oldest = i;
+			lines[ count ] = m_classicMessages[ i ].text->getText();
+			colours[ count++ ] = m_classicMessages[ i ].color;
 		}
+		TouchControls_drawMessages( lines, colours, count );
+		return;
 	}
-	for( Int i = oldest; i >= 0; i-- )
+	const Int x = hudPlay().lo.x + m_messagePosition.x;
+	Int y = m_messagePosition.y;
+	for( Int i = CLASSIC_MESSAGES - 1; i >= 0; i-- )
 	{
 		ClassicMessage &line = m_classicMessages[ i ];
 		if( line.text == NULL )
 			continue;
 		UnsignedByte r, g, b, a;
 		GameGetColorComponents( line.color, &r, &g, &b, &a );
-		line.text->draw( touch ? x - line.text->getWidth() / 2 : x, y, line.color, GameMakeColor( 0, 0, 0, a ) );
+		line.text->draw( x, y, line.color, GameMakeColor( 0, 0, 0, a ) );
 		y += line.text->getFont()->height;
 	}
 }
@@ -4222,10 +4219,9 @@ Int InGameUI::getMessageLinesBottom( void ) const
 {
 	GameFont *font = TheFontLibrary->getFont( m_messageFont,
 		TheGlobalLanguageData->adjustFontSize( m_messagePointSize ), m_messageBold );
-	const Bool touch = TouchControls_enabled();
-	const Int top = touch ? TouchControls_messageCorner().y : m_messagePosition.y;
-	const Int bottom = top + ( font != NULL ? CLASSIC_MESSAGES * font->height : 0 );
-	return touch ? MIN( bottom, TouchControls_messageFoot() ) : bottom;
+	if( TouchControls_enabled() )
+		return TouchControls_messageFoot();
+	return m_messagePosition.y + ( font != NULL ? CLASSIC_MESSAGES * font->height : 0 );
 }
 
 //-------------------------------------------------------------------------------------------------

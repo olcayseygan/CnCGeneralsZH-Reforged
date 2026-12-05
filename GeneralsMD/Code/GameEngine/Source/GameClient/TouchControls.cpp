@@ -151,7 +151,17 @@ const Real MONEY_INSET_DP = 8.0f;			///< from the glass's left edge to the $
 	 and its key moved 4 and 6 dp right for it, so Turkiye's panel keeps a gap before the top right one. */
 const Real POINTS_PLATE_INSET = 394.0f, POINTS_PLATE_WIDTH = 180.0f, POINTS_PLATE_HEIGHT = 61.0f;	///< TouchPointsPlate, its left edge that far from the screen's right
 const Real POINTS_KEY_INSET = 362.0f, POINTS_KEY_RIGHT_INSET = 232.0f;	///< its key's left and right edges, from the screen's right
-const Real MESSAGE_GAP = 6.0f;					///< between the minimap's plate and the messages under it
+/* The message and chat lines at the top middle (owner, 2026-12-05), each on a dark glass strip of its own
+	 at KEY_LABEL_DP, packed from the screen's top down to the focus area wherever a row has MESSAGE_LEAST
+	 free between the top plates and keys round it, all centred on the first row's free span's middle and
+	 cut with an ellipsis to the room either side of it.  A row is the text's 18.4 dp line and a little. */
+const Real MESSAGE_GAP = 6.0f;					///< between a row and the open chat line under it
+const Real MESSAGE_TOP = 4.0f;
+const Real MESSAGE_ROW = 22.0f, MESSAGE_PITCH = 23.0f;
+const Real MESSAGE_PAD = 8.0f;					///< across, from the strip's ends to its text
+const Real MESSAGE_CLEAR = 8.0f;				///< from a strip to a plate or key beside it
+const Real MESSAGE_LEAST = 160.0f;			///< a row narrower than this is skipped: about twenty letters
+enum { MESSAGE_ROWS = 6 };						///< InGameUI's CLASSIC_MESSAGES
 const Real SQUARE_KEY = 52.0f;				///< close, chat and the players' key
 const Real TOP_KEY = 48.0f;						///< settings and the points key on the top plates: the spec's smallest target
 const Real TOP_KEY_TOP = 5.0f;
@@ -396,7 +406,8 @@ enum
 	TEXT_RADIAL_NAME,		///< level one's, then level two's
 	TEXT_RADIAL_BADGE = TEXT_RADIAL_NAME + 2 * RADIAL_MOST,
 	TEXT_TITLE = TEXT_RADIAL_BADGE + 2 * RADIAL_MOST,
-	TEXT_COUNT
+	TEXT_MESSAGE,			///< the message lines at the top middle, one a row
+	TEXT_COUNT = TEXT_MESSAGE + MESSAGE_ROWS
 };
 DisplayString *theTexts[ TEXT_COUNT ] = { NULL };
 
@@ -6223,24 +6234,138 @@ Bool TouchControls_openColumns( Int *left, Int *right )
 	return *right > *left;
 }
 
-ICoord2D TouchControls_messageCorner( void )
-{
-	// the top middle under the top plates (owner, 2026-12-05: the chat at the top centre); x is the lines' middle
-	ICoord2D corner = { screenPixelsWide() / 2, px( TOP_RIGHT_FOOT + topShift() + MESSAGE_GAP ) };
-	return corner;
-}
-
-/// the lines stop over the focus area, the oldest going first, and over the open chat line where that stands higher
-Int TouchControls_messageFoot( void )
+/// the lowest pixel a message row reaches: the focus area's top, or over the open chat line where that stands higher
+Int messageFoot( void )
 {
 	Int foot = focusArea().lo.y;
-	if (IsInGameChatActive())
+	if (matchShown() && IsInGameChatActive())
 	{
 		const IRegion2D bar = chatBar();
-		if (bar.lo.y > TouchControls_messageCorner().y && bar.lo.y < foot)
+		if (bar.lo.y > px( MESSAGE_TOP + topShift() ) && bar.lo.y - px( MESSAGE_GAP ) < foot)
 			foot = bar.lo.y - px( MESSAGE_GAP );
 	}
 	return foot;
+}
+
+/* The free span of the rows y0 to y1 between the safe edges, the top plates, their keys and the arc keys'
+	 reach, MESSAGE_CLEAR off each; FALSE when something stands across the safe area's middle there */
+Bool messageSpan( Int y0, Int y1, Int &left, Int &right )
+{
+	const Bool live = matchShown();
+	const Bool watcher = watching();
+	const Bool lane = live && laneMatch();
+	const Int clear = px( MESSAGE_CLEAR );
+	left = px( SAFE_SIDE + leftShift() );
+	right = screenPixelsWide() - px( SAFE_SIDE + rightShift() );
+	const Int middle = (left + right) / 2;
+	// SOHBET's place is kept clear whether or not this match has it, so the rows never hop
+	IRegion2D boxes[ 12 ];
+	Int count = 0;
+	boxes[ count++ ] = chatKey();
+	boxes[ count++ ] = optionsBox();
+	if (lane)
+		boxes[ count++ ] = laneInfoBox();
+	else
+	{
+		boxes[ count++ ] = topLeftPlate();
+		// the Communicator is only asked in a match: outside one (the tests) it waits on a chat that is not there
+		boxes[ count++ ] = watcher ? tabKey() : live ? playerTabKey() : playerTabKeyBeside( TRUE );
+		boxes[ count++ ] = topRightPlate();
+		if (!watcher)
+		{
+			boxes[ count++ ] = moneyPlate();
+			boxes[ count++ ] = pointsPlate();
+			boxes[ count++ ] = pointsKey();
+		}
+		if (live && modeWindow() != MODE_WINDOW_NONE)
+			boxes[ count++ ] = modeChipBox();
+	}
+	for (Int i = 0; i < count; ++i)
+	{
+		const IRegion2D &box = boxes[ i ];
+		if (box.hi.y <= y0 || box.lo.y >= y1)
+			continue;
+		if (box.lo.x < middle && box.hi.x > middle)
+			return FALSE;
+		if (box.hi.x <= middle)
+			left = max( left, box.hi.x + clear );
+		else
+			right = min( right, box.lo.x - clear );
+	}
+	right = min( right, px( arcLeftDp( y0 / dpPixels(), y1 / dpPixels() ) ) - clear );
+	return right - left >= px( MESSAGE_LEAST );
+}
+
+/// the message rows, top to bottom, every strip cut to the room either side of the first row's middle; how many
+Int messageRows( IRegion2D *rows, Int most )
+{
+	const Int height = px( MESSAGE_ROW ), pitch = px( MESSAGE_PITCH ), step = max( 1, px( 1.0f ) );
+	const Int foot = messageFoot();
+	Int count = 0, middle = 0;
+	for (Int y = px( MESSAGE_TOP + topShift() ); y + height <= foot && count < most; )
+	{
+		Int left = 0, right = 0;
+		if (messageSpan( y, y + height, left, right ))
+		{
+			if (count == 0)
+				middle = (left + right) / 2;
+			const Int half = min( middle - left, right - middle );
+			if (2 * half >= px( MESSAGE_LEAST ))
+			{
+				IRegion2D &row = rows[ count++ ];
+				row.lo.x = middle - half;
+				row.hi.x = middle + half;
+				row.lo.y = y;
+				row.hi.y = y + height;
+				y += pitch;
+				continue;
+			}
+		}
+		y += step;
+	}
+	return count;
+}
+
+Int TouchControls_messageRows( Int width, Int height, IRegion2D *rows, Int most )
+{
+	theLayoutWidth = width;
+	theLayoutHeight = height;
+	const Int count = messageRows( rows, most );
+	theLayoutWidth = theLayoutHeight = 0;
+	return count;
+}
+
+Int TouchControls_messageFoot( void )
+{
+	return messageFoot();
+}
+
+void TouchControls_drawMessages( const UnicodeString *lines, const Color *colours, Int count )
+{
+	IRegion2D rows[ MESSAGE_ROWS ];
+	const Int shown = min( count, messageRows( rows, MESSAGE_ROWS ) );
+	const Int pad = px( MESSAGE_PAD );
+	// the newest `shown` lines, the oldest of them on the top row
+	for (Int row = 0; row < shown; ++row)
+	{
+		const Int line = shown - 1 - row;
+		UnsignedByte r, g, b, a;
+		GameGetColorComponents( colours[ line ], &r, &g, &b, &a );
+		DisplayString *text = textOf( TEXT_MESSAGE + row, lines[ line ], KEY_LABEL_DP );
+		const UnicodeString fitted = UIStyle::fitName( lines[ line ], text->getFont(), rows[ row ].hi.x - rows[ row ].lo.x - 2 * pad );
+		text = textOf( TEXT_MESSAGE + row, fitted, KEY_LABEL_DP );
+		Int width = 0, high = 0;
+		text->getSize( &width, &high );
+		// the strip hugs its line, the HUD's dark glass faded with it
+		const Int mid = (rows[ row ].lo.x + rows[ row ].hi.x) / 2;
+		IRegion2D strip = rows[ row ];
+		strip.lo.x = mid - width / 2 - pad;
+		strip.hi.x = mid + (width + 1) / 2 + pad;
+		fillBox( strip, GameMakeColor( 6, 12, 18, 200 * a / 255 ) );
+		outlineBox( strip, lineWidth(), GameMakeColor( 70, 90, 110, 160 * a / 255 ) );
+		text->draw( mid - width / 2, (strip.lo.y + strip.hi.y - high) / 2, UIStyle::withAlpha( UIStyle::readable( colours[ line ] ), a ),
+			GameMakeColor( 0, 0, 0, a ) );
+	}
 }
 
 Int TouchControls_topTrayRight( void )

@@ -12316,6 +12316,43 @@ TEST(touch_hud_keeps_out_of_the_focus_area)
 	}
 }
 
+/** The message rows at the top middle (owner, 2026-12-05): above the focus area, on the screen, clear of
+	 every plate and key, at least three on a 2000x923 phone and one on every other shape. */
+TEST(touch_messages_stay_over_the_focus_area)
+{
+	const Int sizes[][ 2 ] = { { 1920, 1080 }, { 2520, 1080 }, { 1600, 720 }, { 2048, 1536 }, { 2400, 1080 }, { 2000, 923 }, { 2560, 1600 } };
+	for (Int s = 0; s < (Int)(sizeof( sizes ) / sizeof( sizes[ 0 ] )); ++s)
+	{
+		const Int w = sizes[ s ][ 0 ], h = sizes[ s ][ 1 ];
+		const IRegion2D focus = TouchControls_focusArea( w, h );
+		IRegion2D rects[ 32 ];
+		const Int keys = TouchControls_permanentRects( w, h, rects, 32 );
+		IRegion2D rows[ 6 ];
+		const Int count = TouchControls_messageRows( w, h, rows, 6 );
+		printf( "  %dx%d: %d message rows\n", w, h, count );
+		CHECK( count >= (w == 2000 ? 3 : 1) );
+		for (Int i = 0; i < count; ++i)
+		{
+			const IRegion2D &r = rows[ i ];
+			CHECK( r.lo.x >= 0 && r.lo.y >= 0 && r.hi.x <= w && r.hi.y <= focus.lo.y );
+			CHECK( i == 0 || r.lo.y >= rows[ i - 1 ].hi.y );
+			// a player's rows: a watcher's OYUNCULAR (14, 15), the mode's chip (20), Direct Strike's strip (24) and
+			// a fan's title (25) stand in other matches or only while a fan is open
+			for (Int k = 0; k < keys; ++k)
+			{
+				if (k == 14 || k == 15 || k == 20 || k == 24 || k == 25)
+					continue;
+				const IRegion2D &key = rects[ k ];
+				const Bool clear = r.hi.x <= key.lo.x || r.lo.x >= key.hi.x || r.hi.y <= key.lo.y || r.lo.y >= key.hi.y;
+				if (!clear)
+					printf( "  %dx%d: message row %d (%d,%d)-(%d,%d) meets control %d (%d,%d)-(%d,%d)\n", w, h, i,
+						r.lo.x, r.lo.y, r.hi.x, r.hi.y, k, key.lo.x, key.lo.y, key.hi.x, key.hi.y );
+				CHECK( clear );
+			}
+		}
+	}
+}
+
 /** A radial fan's names drop the keyboard hotkey's '&': "UAV Swa&rm" used to read UAV SWA&RM. */
 TEST(touch_fan_label_drops_hotkey_marker)
 {

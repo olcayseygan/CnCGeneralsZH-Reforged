@@ -26,7 +26,7 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 import java.io.File;
-import java.util.Set;
+import java.util.Map;
 
 import org.libsdl.app.R;
 
@@ -887,7 +887,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
      * this version, plays with the data that is here; with none here it asks for the connection once.
      */
     private void syncData() {
-        final Set<String> paths = GameData.paths(this);
+        final Map<String, String> paths = GameData.paths(this);
         if (paths == null) {
             startGame(); // a build without the list: the data is pushed by hand
             return;

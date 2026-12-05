@@ -22,7 +22,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -30,11 +30,12 @@ import java.util.Set;
 
 /**
  * The fork's own data, files/overlay/, kept to the APK's version from the channel as the PC launcher keeps a game
- * folder. Which files: assets/overlay.txt, the paths build-android.sh staged. Where from and which bytes: the signed
- * list's game entry of this APK's version, whose folder on the channel holds every one of them, since they are
- * also files of the PC payload (deploy.js --android refuses a release where they are not). A file whose size and
- * sha256 already match stays; one that does not downloads to <path>.part, resuming with a Range request, and replaces
- * the old one only once its sha256 matches. A file under overlay/ the APK's list does not name is deleted: a stale
+ * folder. Which files and which bytes: assets/overlay.txt, the paths and sha256 build-android.sh staged. Where from:
+ * the signed list's game entry of this APK's version, whose folder on the channel holds every one of them, since they
+ * are also files of the PC payload (deploy.js --android refuses a release where they are not). A file only comes
+ * when the list carries the very bytes the APK names, so a development build is never set back to a release's older
+ * copy. A file whose sha256 already matches stays; one that does not downloads to <path>.part, resuming with a Range
+ * request, and replaces the old one only once its sha256 matches. A file under overlay/ the APK's list does not name is deleted: a stale
  * loose INI changes the multiplayer INI CRC. overlay-state.json in the app's private folder remembers each file's
  * sha256 by size and modification time, so a start with nothing new hashes nothing.
  */
@@ -83,13 +84,17 @@ final class GameData implements Runnable {
         this.listener = listener;
     }
 
-    /** The paths this APK plays with, or null for a build that carries no list (then nothing is kept in step). */
-    static Set<String> paths(Context context) {
-        Set<String> paths = new LinkedHashSet<>();
+    /**
+     * The files this APK plays with, path to sha256, from build-android.sh's "<sha256>  <path>" lines; null for a
+     * build that carries no list (then nothing is kept in step).
+     */
+    static Map<String, String> paths(Context context) {
+        Map<String, String> paths = new LinkedHashMap<>();
         try (BufferedReader in = new BufferedReader(new InputStreamReader(context.getAssets().open(LIST_ASSET), StandardCharsets.UTF_8))) {
-            for (String line; (line = in.readLine()) != null;)
-                if (!line.trim().isEmpty())
-                    paths.add(line.trim());
+            for (String line; (line = in.readLine()) != null;) {
+                if (line.length() > 66 && line.charAt(64) == ' ' && line.charAt(65) == ' ')
+                    paths.put(line.substring(66), line.substring(0, 64).toLowerCase(Locale.ROOT));
+            }
         } catch (IOException e) {
             return null;
         }
@@ -121,7 +126,7 @@ final class GameData implements Runnable {
     }
 
     /** Works out what is missing or changed and removes what the APK does not name. Off the UI thread. */
-    int plan(Set<String> paths) throws JSONException, IOException {
+    int plan(Map<String, String> paths) throws JSONException, IOException {
         Map<String, JSONObject> listed = new HashMap<>();
         JSONArray files = entry.getJSONArray("files");
         for (int i = 0; i < files.length(); i++) {
@@ -130,24 +135,27 @@ final class GameData implements Runnable {
         }
         JSONObject known = loadState();
         Set<String> fetching = new HashSet<>();
-        for (String path : paths) {
+        for (Map.Entry<String, String> wanted : paths.entrySet()) {
+            String path = wanted.getKey();
+            File local = new File(overlay, path);
+            if (local.isFile() && wanted.getValue().equals(knownSha(local, path, known)))
+                continue;
+            // Fetched only when the channel holds the very bytes this APK was built with. Anything else (a
+            // development build against a release, a file the release lacks) keeps what is here.
             JSONObject f = listed.get(path);
-            // Not in this version's folder: keep whatever is here rather than leave the game without it.
-            if (f == null || Channel.fileUrl(channel, folder + "/" + path) == null)
+            if (f == null || !wanted.getValue().equals(f.getString("sha256").toLowerCase(Locale.ROOT))
+                || Channel.fileUrl(channel, folder + "/" + path) == null)
                 continue;
             Item item = new Item();
             item.path = path;
             item.size = f.getLong("size");
-            item.sha256 = f.getString("sha256").toLowerCase(Locale.ROOT);
-            File local = new File(overlay, path);
-            if (local.isFile() && local.length() == item.size && item.sha256.equals(knownSha(local, path, known)))
-                continue;
+            item.sha256 = wanted.getValue();
             todo.add(item);
             fetching.add(path + PART);
             totalBytes += item.size;
         }
         fileCount = todo.size();
-        removeStale(overlay, "", paths, fetching);
+        removeStale(overlay, "", paths.keySet(), fetching);
         return fileCount;
     }
 

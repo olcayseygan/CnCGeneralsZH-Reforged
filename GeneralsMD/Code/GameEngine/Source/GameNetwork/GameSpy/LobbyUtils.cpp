@@ -484,6 +484,14 @@ static void drawSelection( GameWindow *list, Int left, Int top, Int right, Int b
 void LobbyDrawRows( GameWindow *list, LobbyRowDraw draw, Int litRow )
 {
 	ListboxData *data = list ? (ListboxData *)list->winGetUserData() : NULL;
+	/* touch: the thin bar is a mark of where the rows stand, so a list with nothing to scroll (no games, one
+		 player) draws none; drawn before the slider, its child, so it goes the same frame */
+	if (TouchUI_enabled() && data && data->slider)
+	{
+		const Bool idle = data->totalHeight <= data->displayHeight - TOTAL_OUTLINE_HEIGHT;
+		if ((data->slider->winIsHidden() != FALSE) != idle)
+			data->slider->winHide( idle );
+	}
 	if (!data || !data->listData || !draw)
 		return;
 	Int x, y, width, height;
@@ -663,8 +671,8 @@ namespace
 	{
 		{ 60, 86 }, { 94, 440 }, { 452, 620 }, { 632, 850 }, { 862, 1012 }, { 1024, 1136 }, { 1160, 1286 }
 	};
-	Int bx( Int x1080 ) { return UIStyle::boardX( (Real)x1080 ); }
-	Int by( Int y1080 ) { return UIStyle::boardY( (Real)y1080 ); }
+	Int bx( Int x1080 ) { return LobbyBoardX( (Real)x1080 ); }
+	Int by( Int y1080 ) { return LobbyBoardY( (Real)y1080 ); }
 	/// the board x of a screen x, for a click
 	Int boardOfX( Int x )
 	{
@@ -924,14 +932,14 @@ void LobbyDrawPicked( const LobbyPicked &game, Int left, Int top, Int right, Int
 	Int wordsLeft, nameY, seatsTop;
 	if (lan)
 	{
-		drawPicture( game, UIStyle::boardRect( left + 6, top + 38, right - 6, top + 302 ) );
+		drawPicture( game, LobbyBoardRect( left + 6, top + 38, right - 6, top + 302 ) );
 		wordsLeft = left;
 		nameY = top + 327;
 		seatsTop = top + 404;
 	}
 	else
 	{
-		drawPicture( game, UIStyle::boardRect( left, top + 38, left + 220, top + 151 ) );
+		drawPicture( game, LobbyBoardRect( left, top + 38, left + 220, top + 151 ) );
 		wordsLeft = left + 236;
 		nameY = top + 54;
 		seatsTop = top + 162;
@@ -960,7 +968,7 @@ void LobbyDrawPicked( const LobbyPicked &game, Int left, Int top, Int right, Int
 	{
 		const LobbySeat &seat = game.seat[ i ];
 		const Int top1080 = seatsTop + i * pitch;
-		const IRegion2D r = UIStyle::boardRect( left, top1080, right, top1080 + pitch );
+		const IRegion2D r = LobbyBoardRect( left, top1080, right, top1080 + pitch );
 		const Int middle = ( r.lo.y + r.hi.y ) / 2;
 		if (i % 2)
 			TheDisplay->drawFillRect( r.lo.x, r.lo.y, r.hi.x - r.lo.x, r.hi.y - r.lo.y, GameMakeColor( 255, 255, 255, 7 ) );
@@ -998,9 +1006,84 @@ void LobbyDrawPicked( const LobbyPicked &game, Int left, Int top, Int right, Int
 
 void LobbyPlaceOnBoard( GameWindow *window, Int left, Int top, Int right, Int bottom )
 {
+	LobbyPlaceOnScreen( window, LobbyBoardRect( left, top, right, bottom ) );
+}
+
+//-------------------------------------------------------------------------------------------------
+// touch: a lobby page's board spread over the safe area
+//-------------------------------------------------------------------------------------------------
+static Bool s_boardSpread = FALSE;
+
+void LobbySpreadBoard( Bool on )
+{
+	s_boardSpread = on;
+}
+
+Bool LobbyBoardSpread( void )
+{
+	return s_boardSpread && TouchUI_enabled();
+}
+
+Int LobbyBoardX( Real x1080 )
+{
+	if (!LobbyBoardSpread())
+		return UIStyle::boardX( x1080 );
+	const IRegion2D s = TouchBox::safe();
+	return LobbySpreadOn( x1080, UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_PANEL_RIGHT, s.lo.x, s.hi.x );
+}
+
+Int LobbyBoardY( Real y1080 )
+{
+	if (!LobbyBoardSpread())
+		return UIStyle::boardY( y1080 );
+	const IRegion2D s = TouchBox::safe();
+	return LobbySpreadOn( y1080, UIStyle::MENU_PANEL_TOP, UIStyle::MENU_PANEL_BOTTOM, s.lo.y, s.hi.y );
+}
+
+IRegion2D LobbyBoardRect( Int left, Int top, Int right, Int bottom )
+{
+	if (!LobbyBoardSpread())
+		return UIStyle::boardRect( left, top, right, bottom );
+	return MenuBox::region( LobbyBoardX( (Real)left ), LobbyBoardY( (Real)top ), LobbyBoardX( (Real)right ), LobbyBoardY( (Real)bottom ) );
+}
+
+/// a window from where the loader fitted it on the board to the spread, then, under a plain window, its children
+/// (a gadget's own parts follow its size); oldX, oldY its parent's screen corner before the move
+static void spreadWindow( GameWindow *window, Int oldX, Int oldY, const UIStyle::BoardFit &fit )
+{
+	Int x, y, width, height;
+	window->winGetPosition( &x, &y );
+	window->winGetSize( &width, &height );
+	x += oldX;
+	y += oldY;
+	const Real scale = fit.scale > 0.0f ? fit.scale : 1.0f;
+	LobbyPlaceOnScreen( window, MenuBox::region( LobbyBoardX( ( x - fit.x ) / scale ), LobbyBoardY( ( y - fit.y ) / scale ),
+		LobbyBoardX( ( x + width - fit.x ) / scale ), LobbyBoardY( ( y + height - fit.y ) / scale ) ) );
+	if (!BitTest( window->winGetStyle(), GWS_USER_WINDOW ))
+		return;
+	for (GameWindow *child = window->winGetChild(); child; child = child->winGetNext())
+		spreadWindow( child, x, y, fit );
+}
+
+void LobbySpreadWindows( GameWindow *panel )
+{
+	if (panel == NULL || !LobbyBoardSpread())
+		return;
+	const IRegion2D now = MenuBox::windowRect( panel );
+	const IRegion2D spread = LobbyBoardRect( UIStyle::MENU_PANEL_LEFT, UIStyle::MENU_PANEL_TOP, UIStyle::MENU_PANEL_RIGHT,
+		UIStyle::MENU_PANEL_BOTTOM );
+	if (now.lo.x == spread.lo.x && now.lo.y == spread.lo.y && now.hi.x == spread.hi.x && now.hi.y == spread.hi.y)
+		return;
+	Int x = 0, y = 0;
+	if (GameWindow *above = panel->winGetParent())
+		above->winGetScreenPosition( &x, &y );
+	spreadWindow( panel, x, y, UIStyle::boardFit( TheDisplay->getWidth(), TheDisplay->getHeight() ) );
+}
+
+void LobbyPlaceOnScreen( GameWindow *window, const IRegion2D &r )
+{
 	if (window == NULL)
 		return;
-	const IRegion2D r = UIStyle::boardRect( left, top, right, bottom );
 	Int x = 0, y = 0;
 	if (GameWindow *above = window->winGetParent())
 		above->winGetScreenPosition( &x, &y );

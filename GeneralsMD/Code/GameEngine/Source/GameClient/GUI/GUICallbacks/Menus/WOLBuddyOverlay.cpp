@@ -1358,6 +1358,14 @@ void RightClickEntryDraw( GameWindow *window, WinInstanceData *instData )
 		MenuBox::fill( r, GameMakeColor( 255, 255, 255, 22 ) );
 		UIStyle::litLine( r.lo.x, r.lo.y, max( 2, UIStyle::px( 3.0f ) ), r.hi.y - r.lo.y, UIStyle::INK );
 	}
+	// touch: a 56 dp row of the sheet (WOLTouchRightClickSheet) in 16 dp words, a faint rule under it
+	if( TouchUI_enabled() )
+	{
+		MenuBox::rule( r.lo.x, r.hi.x, r.hi.y - 1, 70 );
+		MenuBox::words( instData->getTextDisplayString(), TouchBox::body( TRUE ), r.lo.x + TouchBox::dp( 16.0f ), ( r.lo.y + r.hi.y ) / 2,
+			UIStyle::INK );
+		return;
+	}
 	MenuBox::words( instData->getTextDisplayString(), UIStyle::menuFont( UIStyle::MENU_TEXT_HINT, TRUE ),
 		r.lo.x + UIStyle::px( 15.0f ), ( r.lo.y + r.hi.y ) / 2, UIStyle::INK );
 }

@@ -186,6 +186,29 @@ void LobbyDrawBoxHead( const IRegion2D &box, const UnicodeString &title, const U
 void LobbyDrawBoxLabel( const UnicodeString &words, Int x, Int middle );
 /// a screen rectangle for a board rectangle, set on a window inside its parent
 void LobbyPlaceOnBoard( GameWindow *window, Int left, Int top, Int right, Int bottom );
+/// a screen rectangle set on a window inside its parent; a combo's field, caret block and list follow its size
+void LobbyPlaceOnScreen( GameWindow *window, const IRegion2D &r );
+
+/** Touch: a lobby page's board spread over the safe area (the LAN lobby; the owner's rule that a touch screen fills
+	 the safe area).  While it is on, frame A's panel (UIStyle::MENU_PANEL_*, 32,28 to 1888,1052 at 1080) lands on the
+	 safe area, each axis on its own, and the words keep the board's size: LobbyBoardX, LobbyBoardY, LobbyBoardRect,
+	 LobbyPlaceOnBoard and every list, head and picked game drawn here follow it.  Off (and on a desktop) they are
+	 UIStyle::boardX, boardY and boardRect.  The page turns it on in its init and off in its shutdown. */
+void LobbySpreadBoard( Bool on );
+Bool LobbyBoardSpread( void );
+Int LobbyBoardX( Real x1080 );
+Int LobbyBoardY( Real y1080 );
+IRegion2D LobbyBoardRect( Int left, Int top, Int right, Int bottom );
+/// the spread of one axis: a board length between boardLo and boardHi onto screenLo to screenHi; pure, for tests
+inline Int LobbySpreadOn( Real at1080, Int boardLo, Int boardHi, Int screenLo, Int screenHi )
+{
+	const Real along = ( at1080 - boardLo ) * ( screenHi - screenLo ) / (Real)( boardHi - boardLo );
+	return screenLo + (Int)( along >= 0.0f ? along + 0.5f : along - 0.5f );
+}
+/** The panel and the windows under it, where the window loader fitted them to the board, moved onto the spread
+	 board (a gadget's own parts follow its size).  Once a layout: a panel already on the spread is left alone, as
+	 the shell inits a screen again when it comes back to it. */
+void LobbySpreadWindows( GameWindow *panel );
 /// words at a screen point from the lists' text cache (slot 0 to 15 is the screen's, LOBBY_TEXT_BOX on the
 /// box's); right aligns their end there
 void LobbyDrawWords( Int slot, const UnicodeString &text, Int px1080, Bool bold, Int x, Int middle, Color color, Bool right = FALSE );

@@ -732,11 +732,10 @@ def tbox_key(box, index, width=300):
     return (right - width, top + height - 20 - TARGET, width, TARGET)
 
 
-# The login takes frame A's whole panel on a phone (UIStyle::onlinePanel's touch dialog): BACK at the content's
-# top left, the server a narrow column 60 to 640 under it from 262 (its few lines stand from its top, the launcher's
-# line under them), the sign-in column 680 to 1860 from 130, so both columns end level over the foot
-# (WOLLoginMenu.cpp's TOUCH_LOGIN). Each column's head rule goes under the 13 dp floor's letters (loginSection),
-# 36 under the head's top, and the fields start under it.
+# The login takes frame A's whole panel in this master: BACK at the content's top left, the server a narrow column
+# 60 to 640 under it from 262, the sign-in column 680 to 1860 from 130. The game moves every shown window onto the
+# full-screen sheet over the safe area when the screen opens (WOLLoginMenu.cpp placeLoginSheet, the owner's rule that
+# an opened panel fills the safe area), so these rects only keep the names and sizes the selfcheck holds.
 T_LOGIN_SIGN_X, T_LOGIN_SIGN_W = 680, INSET_RIGHT - 680
 T_LOGIN_SERVER_W = 640 - INSET
 T_LOGIN_FIELDS = 130 + 36

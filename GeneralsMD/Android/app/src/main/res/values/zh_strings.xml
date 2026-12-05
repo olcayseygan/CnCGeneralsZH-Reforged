@@ -77,9 +77,13 @@
     <!-- Home: play, the update beside it, online on the picked server -->
     <string name="zh_up_to_date">Up to date</string>
     <string name="zh_offline">No internet</string>
-    <string name="zh_offline_note">Plays offline; online needs a connection</string>
-    <string name="zh_online_needs_update">Online needs the new version; PLAY starts this one</string>
-    <string name="zh_online">ONLINE</string>
+    <string name="zh_update_out">New version out</string>
+    <string name="zh_online_needs_update">Needs the new version</string>
+    <string name="zh_offline_title">OFFLINE</string>
+    <string name="zh_offline_modes">Campaign · Skirmish · LAN</string>
+    <string name="zh_online_title">ONLINE</string>
+    <string name="zh_online_modes">Ranked · Rooms · Chat</string>
+    <string name="zh_start">START</string>
     <string name="zh_server">SERVER</string>
     <string name="zh_servers_title">SERVERS</string>
     <string name="zh_servers_asking">Asking the servers</string>

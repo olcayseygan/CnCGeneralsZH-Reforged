@@ -64,9 +64,13 @@
 
     <string name="zh_up_to_date">Güncel</string>
     <string name="zh_offline">İnternet yok</string>
-    <string name="zh_offline_note">Çevrimdışı oynanır; çevrimiçi için bağlantı gerekli</string>
-    <string name="zh_online_needs_update">Çevrimiçi için yeni sürüm gerekli; OYNA bu sürümü açar</string>
-    <string name="zh_online">ÇEVRİMİÇİ</string>
+    <string name="zh_update_out">Yeni sürüm var</string>
+    <string name="zh_online_needs_update">Yeni sürüm gerekli</string>
+    <string name="zh_offline_title">ÇEVRİMDIŞI</string>
+    <string name="zh_offline_modes">Kampanya · Çatışma · Ağ</string>
+    <string name="zh_online_title">ÇEVRİMİÇİ</string>
+    <string name="zh_online_modes">Dereceli · Odalar · Sohbet</string>
+    <string name="zh_start">BAŞLAT</string>
     <string name="zh_server">SUNUCU</string>
     <string name="zh_servers_title">SUNUCULAR</string>
     <string name="zh_servers_asking">Sunucular soruluyor</string>

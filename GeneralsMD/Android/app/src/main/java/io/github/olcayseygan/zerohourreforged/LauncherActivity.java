@@ -460,45 +460,74 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
                 });
             }, "zh-servers").start();
         }
-        newPanel(getString(R.string.zh_app_name), "v" + installedVersion);
+        newPanel(getString(R.string.zh_app_name),
+            "v" + installedVersion + " · " + getString(list == null ? R.string.zh_offline : update != null ? R.string.zh_update_out : R.string.zh_up_to_date));
         homeShown = true;
-        String state;
-        if (list == null)
-            state = getString(R.string.zh_offline);
-        else if (update != null)
-            state = getString(R.string.zh_update_body, update.version, Transfer.size(update.size));
-        else
-            state = getString(R.string.zh_up_to_date);
-        panel.addView(look.text(this, state, 20, update != null ? Look.WHITE : Look.SOFT, false), row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 24));
-        String note = list == null ? getString(R.string.zh_offline_note) : update != null ? getString(R.string.zh_online_needs_update) : null;
-        if (note != null) {
-            TextView noteText = look.text(this, note, Look.BODY, Look.MUTED, false);
-            noteText.setSingleLine(false);
-            noteText.setMaxLines(2);
-            panel.addView(noteText, row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 8));
-        }
-        if (list != null && update == null)
-            panel.addView(serverLine(), row(ViewGroup.LayoutParams.MATCH_PARENT, Look.PRIMARY_KEY, 24));
-        panel.addView(spacer());
+        LinearLayout blocks = new LinearLayout(this);
+        blocks.setOrientation(LinearLayout.VERTICAL);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(blocks);
+        panel.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
-        LinearLayout foot = foot();
-        foot.addView(spacer());
-        if (update != null) {
-            addKey(foot, getString(R.string.zh_play), false, false, this::startGame);
-            addKey(foot, getString(R.string.zh_update), true, false, () -> downloadUpdate(update));
-        } else {
-            if (list != null) {
-                Look.Key online = addKey(foot, getString(R.string.zh_online), false, false, () -> {
-                    if (server == null)
-                        return;
-                    prefs.edit().putString("onlineServer", server.name).apply();
-                    startGame(Servers.launchArguments(server));
-                });
-                online.setEnabled(server != null);
-            }
-            addKey(foot, getString(R.string.zh_play), true, false, this::startGame);
-        }
-        panel.addView(foot, row(ViewGroup.LayoutParams.MATCH_PARENT, Look.PRIMARY_KEY, 12));
+        if (update != null)
+            blocks.addView(homeBlock(getString(R.string.zh_update_title),
+                getString(R.string.zh_update_body, update.version, Transfer.size(update.size)), null,
+                getString(R.string.zh_update), true, () -> downloadUpdate(update)), homeRow());
+
+        blocks.addView(homeBlock(getString(R.string.zh_offline_title), getString(R.string.zh_offline_modes), null,
+            getString(R.string.zh_start), true, this::startGame), homeRow());
+
+        // An old build is refused by every game server, and without internet there is none to reach.
+        boolean onlineOpen = list != null && update == null;
+        View line = onlineOpen ? serverLine() : null;
+        String why = list == null ? getString(R.string.zh_offline) : update != null ? getString(R.string.zh_online_needs_update) : null;
+        LinearLayout online = homeBlock(getString(R.string.zh_online_title), why != null ? why : getString(R.string.zh_online_modes), line,
+            getString(R.string.zh_connect), true, () -> {
+                if (server == null)
+                    return;
+                prefs.edit().putString("onlineServer", server.name).apply();
+                startGame(Servers.launchArguments(server));
+            });
+        ((Look.Key) online.getTag()).setEnabled(onlineOpen && server != null);
+        blocks.addView(online, homeRow());
+    }
+
+    private LinearLayout.LayoutParams homeRow() {
+        return row(ViewGroup.LayoutParams.MATCH_PARENT, -1, HOME_GAP);
+    }
+
+    private static final float HOME_GAP = 14, BLOCK_PAD = 16;
+
+    /**
+     * One way to play as a box of its own: its name and what it holds on the left, its key on the right, and under
+     * them an extra row (the server) when there is one. The keys say different verbs, START and CONNECT, so the
+     * two boxes never read as the same PLAY.
+     */
+    private LinearLayout homeBlock(String title, String about, View extra, String keyLabel, boolean primary, Runnable action) {
+        LinearLayout block = new LinearLayout(this);
+        block.setOrientation(LinearLayout.VERTICAL);
+        block.setPadding(look.px(BLOCK_PAD), look.px(BLOCK_PAD), look.px(BLOCK_PAD), look.px(BLOCK_PAD));
+        block.setBackground(look.outline(Look.FRAME));
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.addView(look.caps(this, title, 20, Look.WHITE), wrap());
+        TextView aboutText = look.text(this, about, Look.BODY, Look.MUTED, false);
+        aboutText.setSingleLine(false);
+        aboutText.setMaxLines(2);
+        words.addView(aboutText, row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 4));
+        top.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        Look.Key key = look.key(this, keyLabel, primary, false);
+        key.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams keyParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, look.px(Look.KEY));
+        keyParams.leftMargin = look.px(Look.GAP * 2);
+        top.addView(key, keyParams);
+        block.setTag(key); // the caller enables or dims it
+        block.addView(top);
+        if (extra != null)
+            block.addView(extra, row(ViewGroup.LayoutParams.MATCH_PARENT, Look.KEY, 12));
+        return block;
     }
 
     /** The server ONLINE starts: its name, players and ping, or why there is none; a tap opens the list. */

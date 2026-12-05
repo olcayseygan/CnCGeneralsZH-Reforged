@@ -372,6 +372,22 @@ Int CampaignManager::getCurrentMissionNumber( void )
 }
 
 //-----------------------------------------------------------------------------
+Bool CampaignManager::setCurrentMissionNumber( Int number )
+{
+	if( m_currentCampaign == NULL || number < 0 )
+		return FALSE;
+	for( Campaign::MissionListIt it = m_currentCampaign->m_missions.begin(); it != m_currentCampaign->m_missions.end(); ++it )
+	{
+		if( number-- == 0 )
+		{
+			m_currentMission = *it;
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+//-----------------------------------------------------------------------------
 void CampaignManager::parseMissionPart( INI* ini, void *instance, void *store, const void *userData )
 {
 	static const FieldParse myFieldParse[] = 

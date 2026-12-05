@@ -1925,7 +1925,7 @@ static void crowdSeedLanesAlongWaypoint( AIGroup *group, std::list<Object *>& me
 	/* A waypoint path in a mission is a route a scripter drew, down a road between what the cinematic
 		 puts on either side of it.  With a lane each, China's parade fanned out 80 feet across the road and
 		 off it, so the team drives its own offsets, as in EA's game. */
-	if (TheGameLogic->isInSinglePlayerGame())
+	if (TheGameLogic->isMissionGame())	// a co-op mission too (COOP-MISSIONS.md)
 		return;
 	Coord2D min, max;
 	Coord3D center;

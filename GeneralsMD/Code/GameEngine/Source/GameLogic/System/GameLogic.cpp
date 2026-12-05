@@ -277,6 +277,7 @@ GameLogic::GameLogic( void )
 	m_nextObjIDFromSave = INVALID_ID;
 	m_startNewGame = FALSE;
 	m_gameMode = GAME_NONE;
+	m_coopKind = 0;
 	m_rankLevelLimit = 1000;
 	m_peaceTimeEndFrame = 0;
 	m_kickVoteTarget = -1;
@@ -349,6 +350,63 @@ Bool GameLogic::isInSinglePlayerGame( void )
 {
 	return (m_gameMode == GAME_SINGLE_PLAYER ||
 		(TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK && TheRecorder->getGameMode() == GAME_SINGLE_PLAYER));
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool GameLogic::isCoopMissionWon( void ) const
+{
+	// the mission's own victory script sets it on every peer alike (ScriptActions::doVictory)
+	return m_coopKind != 0 && TheCampaignManager != NULL && TheCampaignManager->isVictorious();
+}
+
+//-------------------------------------------------------------------------------------------------
+/** A co-op mission's campaign, mission and difficulty come from the options every peer and the replay
+	* share, never from this machine's menus: the campaign manager and the script difficulty are set here,
+	* before the map loads, the way the campaign and challenge menus set them for a mission alone. */
+//-------------------------------------------------------------------------------------------------
+AsciiString GameLogic_setUpCoopMission( Int kind, AsciiString campaign, Int mission, Int difficultyIndex, Int general )
+{
+	const GameDifficulty difficulty = (GameDifficulty)difficultyIndex;
+	if (kind == GameInfo::COOP_KIND_CHALLENGE)
+	{
+		const GeneralPersona *generals = TheChallengeGenerals->getChallengeGenerals();
+		const GeneralPersona &persona = generals[ min( general, NUM_GENERALS - 1 ) ];
+		TheCampaignManager->setCampaign( persona.getCampaign() );
+		TheChallengeGenerals->setCurrentPlayerTemplateNum(
+			ThePlayerTemplateStore->getTemplateNumByName( persona.getPlayerTemplateName() ) );
+		TheChallengeGenerals->setCurrentDifficulty( difficulty );
+	}
+	else
+	{
+		TheCampaignManager->setCampaign( campaign );
+	}
+	if (!TheCampaignManager->setCurrentMissionNumber( mission ))
+		DEBUG_LOG(("Co-op mission: campaign '%s' has no mission %d\n", campaign.str(), mission));
+	TheCampaignManager->setGameDifficulty( difficulty );
+	TheScriptEngine->setGlobalDifficulty( difficulty );
+	const AsciiString map = TheCampaignManager->getCurrentMap();
+	DEBUG_LOG(("Co-op mission: kind %d, campaign '%s' mission %d ('%s'), difficulty %d, general %d\n",
+		kind, TheCampaignManager->getCurrentCampaign() ? TheCampaignManager->getCurrentCampaign()->m_name.str() : "",
+		mission, map.str(), difficultyIndex, general));
+	return map;
+}
+
+static void setUpCoopMission( const GameInfo *game )
+{
+	GameLogic_setUpCoopMission( game->getCoopKind(), game->getCoopCampaign(), game->getCoopMission(),
+		game->getCoopDifficulty(), game->getCoopGeneral() );
+}
+
+/// the slot whose side a co-op challenge builds: the first human one, -1 for none
+static Int coopFirstHumanSlot( const GameInfo *game )
+{
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		const GameSlot *slot = game->getConstSlot( i );
+		if (slot && slot->isHuman())
+			return i;
+	}
+	return -1;
 }
 
 
@@ -1562,6 +1620,24 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 		}
 	}
 
+	/* A co-op mission (COOP-MISSIONS.md): a network game, or its replay, whose options carry CO=.  It
+		 keeps the map's sides and plays by the single-player rules; the human slots share its one human
+		 Player.  Every peer reads the campaign, mission and difficulty from the same options.  A checkpoint
+		 load (a rejoin, a replay's rewind) reads them again, since nothing saves m_coopKind and a rejoined
+		 seat that came back as an ordinary game would split from its mate. */
+	m_coopKind = (game && (TheNetwork || (TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK)))
+		? game->getCoopKind() : GameInfo::COOP_KIND_NONE;
+	const Int coopSideSlot = isCoopMission() ? coopFirstHumanSlot( game ) : -1;
+	if (isCoopMission())
+	{
+		setUpCoopMission( game );
+		currentCampaign = TheCampaignManager->getCurrentCampaign();
+		isChallengeCampaign = m_coopKind == GameInfo::COOP_KIND_CHALLENGE && currentCampaign && currentCampaign->m_isChallengeCampaign;
+		// the challenge's player is the general's army, the one its menu puts in the single slot
+		if (m_coopKind == GameInfo::COOP_KIND_CHALLENGE && coopSideSlot >= 0)
+			game->getSlot( coopSideSlot )->setPlayerTemplate( TheChallengeGenerals->getCurrentPlayerTemplateNum() );
+	}
+
   // On a NEW game, we need to copy the superweapon restrictions from the game info to here
   // (because TheGameInfo is not always saved and doesn't carry over to replays). On a save
   // game, we save the superweapon restrictions in GameLogic::xfer()
@@ -1651,7 +1727,9 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 	}
 
 	populateRandomSideAndColor( game );
-	populateRandomStartPosition( game );
+	// a co-op campaign mission has no start spots: the map places the player's own base
+	if (m_coopKind != GameInfo::COOP_KIND_CAMPAIGN)
+		populateRandomStartPosition( game );
 
 	//****************************//
 	// Start the LoadScreen Now!	//
@@ -1710,8 +1788,9 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 	Int progressCount = LOAD_PROGRESS_SIDE_POPULATION;
 	if (game)
 	{
-		 
-		if (TheGameEngine->isMultiplayerSession() || isSkirmishOrSkirmishReplay)
+
+		// a co-op mission keeps the map's own sides, its scripts and its AI players
+		if ((TheGameEngine->isMultiplayerSession() || isSkirmishOrSkirmishReplay) && !isCoopMission())
 		{
 			// Saves off any player, and resets the sides to 0 players so we can add the skirmish players.
 			TheSidesList->prepareForMP_or_Skirmish();
@@ -1731,6 +1810,12 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 			}
 
 			if (!slot || !slot->isOccupied())
+				continue;
+
+			/* A co-op campaign mission adds no side at all: every seat drives the map's human Player.  A
+				 co-op challenge adds the one the challenge adds for its player, from the first human slot,
+				 and the other seats drive it (PlayerList::assignSlotIndices). */
+			if (isCoopMission() && (m_coopKind == GameInfo::COOP_KIND_CAMPAIGN || i != coopSideSlot))
 				continue;
 
 			d.clear();
@@ -1762,8 +1847,8 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 			for(int j=0; j < MAX_SLOTS; ++j)
 			{
 				GameSlot *teamSlot = game->getSlot(j);
-				// for check to see if we're trying to add ourselves
-				if(i == j || !teamSlot->isOccupied())
+				// for check to see if we're trying to add ourselves; a co-op seat's mates are this side itself
+				if(i == j || !teamSlot->isOccupied() || isCoopMission())
 					continue;
 				
 				DEBUG_LOG(("Player %d is team %d\n", j, teamSlot->getTeamNumber()));
@@ -1833,7 +1918,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 			//
 			GameSlot *localGameSlot = game->getSlot(game->getLocalSlotNum());
 			d.setBool(TheKey_multiplayerIsLocal, localGameSlot != NULL && slot->isHuman()
-								&& (slot->getName().compare(localGameSlot->getName().str()) == 0));
+								&& (isCoopMission() || slot->getName().compare(localGameSlot->getName().str()) == 0));
 
 /*
 			if (slot->getIP() == game->getLocalIP())
@@ -1874,8 +1959,8 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 
 			// by index: the name went through an ASCII translate and back, which no name with a
 			// letter outside Latin-1 survives, so such a player started with the host's camera
-			if (slot->isHuman() && i == game->getLocalSlotNum()) {
-				localSlot = i;
+			if (slot->isHuman() && (i == game->getLocalSlotNum() || isCoopMission())) {
+				localSlot = i;	// a co-op challenge's seats all open on the one side's start
 			}
 			TheSidesList->addSide(&d);
 
@@ -1954,7 +2039,8 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 	// update the loadscreen 
 	updateLoadProgress(LOAD_PROGRESS_POST_SCRIPT_ENGINE_NEW_MAP);
 
-	if (TheGameEngine->isMultiplayerSession() || isSkirmishOrSkirmishReplay)
+	// a co-op mission ends by the map's own scripts, as the mission alone does
+	if ((TheGameEngine->isMultiplayerSession() || isSkirmishOrSkirmishReplay) && !isCoopMission())
 	{
 		// if there are no other teams (happens for debugging) don't end the game immediately
 		Int numTeams = 0; // this can be higher than expected, but is accurate for determining 0, 1, 2+
@@ -2213,14 +2299,15 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 	{
 		DEBUG_LOG(("No ReplayObserver: the map's %d sides leave no seat for one\n", TheSidesList->getNumSides()));
 	}
-	
-	if (game)
+
+	// a co-op campaign mission has no slot side to reveal for, and a co-op challenge only its one
+	if (game && m_coopKind != GameInfo::COOP_KIND_CAMPAIGN)
 	{
 		for (int i=0; i<MAX_SLOTS; ++i)
 		{
 			GameSlot *slot = game->getSlot(i);
-			
-			if (!slot || !slot->isOccupied())
+
+			if (!slot || !slot->isOccupied() || (isCoopMission() && i != coopSideSlot))
 				continue;
 			
 			AsciiString playerName;
@@ -2456,14 +2543,14 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 		m_dayNight = m_dayNight && !TheDirectStrikeDirector->isActive() && !TheApocalypseDirector->isActive();
 
 	progressCount = LOAD_PROGRESS_LOOP_INITIAL_NETWORK_BUILDINGS;
-	// place initial network buildings/units
-	if (game && !loadingSaveGame)
+	// place initial network buildings/units: a co-op campaign mission has none, a co-op challenge its one side's
+	if (game && !loadingSaveGame && m_coopKind != GameInfo::COOP_KIND_CAMPAIGN)
 	{
 		for (int i=0; i<MAX_SLOTS; ++i)
 		{
 			GameSlot *slot = game->getSlot(i);
-			
-			if (!slot || !slot->isOccupied())
+
+			if (!slot || !slot->isOccupied() || (isCoopMission() && i != coopSideSlot))
 				continue;
 			
 			AsciiString playerName;
@@ -2571,7 +2658,8 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 	//        change TheKey_Player_1_Start etc.  mdc
 	AsciiString startingCamName = TheNameKeyGenerator->keyToName(TheKey_InitialCameraPosition);
 	Bool watchingFromNowhere = FALSE;
-	if (game)
+	// a co-op campaign mission opens where the mission alone does
+	if (game && m_coopKind != GameInfo::COOP_KIND_CAMPAIGN)
 	{
 		GameSlot *slot = game->getSlot(localSlot);
 		DEBUG_ASSERTCRASH(slot, ("Starting a LAN game without ourselves!"));
@@ -2700,7 +2788,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 
 
 	// reset all the skill points in a single player game
-	if(loadingSaveGame == FALSE && isInSinglePlayerGame())
+	if(loadingSaveGame == FALSE && isMissionGame())
 	{
 		for (Int i=0; i<MAX_PLAYER_COUNT; ++i)
 		{
@@ -3251,6 +3339,13 @@ void GameLogic::processCommandList( CommandList *list )
 				const Int slot = ThePlayerList->getSlotIndex(p);
 				connected[p] = (slot < 0) ? TRUE : TheNetwork->isPlayerConnected(slot);
 			}
+			/* A co-op mission keys its CRCs by slot (MSG_LOGIC_CRC), two slots sharing one player index,
+				 so the table is the slots' own; past MAX_SLOTS nobody sends one. */
+			if (isCoopMission())
+			{
+				for (Int p = 0; p < MAX_PLAYER_COUNT; ++p)
+					connected[p] = (p < MAX_SLOTS) && TheNetwork->isPlayerConnected(p);
+			}
 
 			/* Only CRCs of one logic frame are held against each other.  A frame some connected player
 				 sent no CRC for on this execution frame is too few, and skipped: its CRCs landed on
@@ -3630,6 +3725,11 @@ void GameLogic::deselectObject(Object *obj, PlayerMaskType playerMask, Bool affe
 			return;
 		}
 
+		// out of every seat's selection: a co-op mission's Player has one per seat, every other Player one
+		const Int seatWas = player->getActiveSeat();
+		for (Int seat = 0; seat < player->getSeatCount(); ++seat) {
+		player->setActiveSeat(seat);
+
 		AIGroup *group = NULL;
 		CRCGEN_LOG(( "Removing a unit from a selected group in GameLogic::deselectObject()\n" ));
 		group = TheAI->createGroup();
@@ -3661,6 +3761,8 @@ void GameLogic::deselectObject(Object *obj, PlayerMaskType playerMask, Bool affe
 				}
 			}
 		}
+		}	// each seat
+		player->setActiveSeat(seatWas);
 	}
 }
 

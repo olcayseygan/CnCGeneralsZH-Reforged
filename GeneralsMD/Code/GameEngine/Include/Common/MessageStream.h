@@ -748,6 +748,9 @@ public:
 	static AsciiString getCommandTypeAsAsciiString(GameMessage::Type t);
 
 	Int getPlayerIndex( void ) const { return m_playerIndex; }		///< Return the originating player
+	/// The network slot that sent it, -1 when nobody's (local, scripted, an old replay).  Two slots can
+	/// drive one Player in a co-op mission, and this is what tells their seats apart.
+	Int getSlot( void ) const { return m_slot; }
 
 	// access methods for GameMessageArgumentType enum
 	void appendIntegerArgument( Int arg );
@@ -773,6 +776,7 @@ public:
 	void friend_setPrev(GameMessage* m) { m_prev = m; }
 	void friend_setList(GameMessageList* m) { m_list = m; }
 	void friend_setPlayerIndex(Int i) { m_playerIndex = i; }
+	void friend_setSlot(Int slot) { m_slot = slot; }
 
 private:
 	// friend classes are bad. don't use them. no, really.
@@ -784,6 +788,7 @@ private:
 	Type m_type;										///< The type of this message
 
 	Int m_playerIndex;													///< The Player who issued the command
+	Int m_slot;																	///< the network slot that issued it, -1 for none
 
 	// A message used to walk a linked list to reach argument n, which made reading every argument of
 	// a message quadratic. The Recorder does exactly that for every command it writes.

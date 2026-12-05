@@ -666,7 +666,8 @@ Bool ActionManager::canResumeConstructionOf( const Object *obj,
 static Bool canGarrisonMapStructure( const Object *structure, CommandSourceType commandSource )
 {
 	const Int mode = TheGameLogic->getGameMode();
-	const Bool missionScript = commandSource == CMD_FROM_SCRIPT && (mode == GAME_SINGLE_PLAYER || mode == GAME_SHELL);
+	const Bool missionScript = commandSource == CMD_FROM_SCRIPT
+		&& (mode == GAME_SINGLE_PLAYER || mode == GAME_SHELL || TheGameLogic->isCoopMission());
 	return missionScript || !structure->isKindOf( KINDOF_STRUCTURE )
 		|| structure->getContain() == NULL || !structure->getContain()->isGarrisonable() || structure->isSelectable();
 }

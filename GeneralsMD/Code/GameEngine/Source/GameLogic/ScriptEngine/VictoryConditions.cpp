@@ -161,6 +161,10 @@ void VictoryConditions::update( void )
 {
 	if (!TheRecorder->isMultiplayer() || (m_localSlotNum == -1 && !m_isObserver))
 		return;
+	// a co-op mission is won and lost by the map's scripts, as the mission alone is: its seats are one
+	// Player and the enemies are the map's, none of whom this walk would ever see (COOP-MISSIONS.md)
+	if (TheGameLogic->isCoopMission())
+		return;
 
 	// Check for a single winning alliance
 	if (!m_singleAllianceRemaining)

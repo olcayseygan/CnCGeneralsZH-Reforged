@@ -1761,6 +1761,7 @@ void Network::processDestroyPlayerCommand(NetDestroyPlayerCommandMsg *msg)
 		GameMessage *msg = newInstance(GameMessage)(GameMessage::MSG_SELF_DESTRUCT);
 		msg->appendBooleanArgument(FALSE);
 		msg->friend_setPlayerIndex(pPlayer->getPlayerIndex());
+		msg->friend_setSlot((Int)playerIndex);	// the seat that left, which a co-op mission must tell from its mates
 		TheCommandList->appendMessage(msg);
 	}
 	m_conMgr->notePlayerGone((Int)playerIndex);

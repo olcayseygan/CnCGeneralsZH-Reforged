@@ -225,6 +225,19 @@ public:
 	Bool isInShellGame( void );
 	Bool isInMultiplayerGame( void );
 
+	/* Co-op missions (docs/plans/COOP-MISSIONS.md): a LAN or online game whose options carry CO=, every
+		 human seat commanding the mission's one human Player.  The mode stays GAME_LAN or GAME_INTERNET;
+		 startNewGame sets it from the options on every peer and in the match's replay, and it holds after
+		 the match through the score screen and back to the room, until the next match starts.
+		 isMissionGame() is the single-player rule set: a campaign or challenge mission, alone or co-op.
+		 getCoopKind() is GameInfo::COOP_KIND_*.  isCoopMissionWon() is the menus' answer once a co-op
+		 mission ends: TRUE once the mission's victory fired, and it holds through the score screen and
+		 back to the room until the next match starts. */
+	Bool isCoopMission( void ) const { return m_coopKind != 0; }
+	Int getCoopKind( void ) const { return m_coopKind; }
+	Bool isMissionGame( void ) { return isInSinglePlayerGame() || isCoopMission(); }
+	Bool isCoopMissionWon( void ) const;
+
 	//Kris: Cut isLoadingGame() and replaced with isLoadingMap() and isLoadingSave() -- reason: nomenclature
 	//Bool isLoadingGame() const { return m_loadingScene; }		// This is the old function that isn't very clear on it's definition.
 	Bool isLoadingMap() const { return m_loadingMap; }			// Whenever a map is in the process of loading.
@@ -522,6 +535,7 @@ private:
 	virtual GhostObjectManager *createGhostObjectManager(void);
 
 	Int m_gameMode;
+	Int m_coopKind;					///< GameInfo::COOP_KIND_* of the last match started, 0 when it was no co-op mission
 	Int m_rankLevelLimit;
   UnsignedShort m_superweaponRestriction;
 	UnsignedInt m_peaceTimeEndFrame;	///< logic frame the lobby's peace time runs out on, 0 = no peace time
@@ -662,6 +676,11 @@ void TightenTeamStartSpots( const Int team[MAX_SLOTS], Int spot[MAX_SLOTS], cons
 
 // the singleton
 extern GameLogic *TheGameLogic;
+
+/** Point TheCampaignManager, TheChallengeGenerals and the difficulty at one co-op mission (the GameInfo
+		CO= keys' values) and answer its map.  startNewGame runs it from the options on every peer; a room or
+		-coop calls it beforehand to learn which map to put on the room. */
+AsciiString GameLogic_setUpCoopMission( Int kind, AsciiString campaign, Int mission, Int difficulty, Int general );
 
 #endif // _GAME_LOGIC_H_
 

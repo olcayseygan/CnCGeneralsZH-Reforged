@@ -80,7 +80,10 @@
 //-----------------------------------------------------------------------------
 PlayerList::PlayerList() :
 	m_local(NULL),
-	m_playerCount(0)
+	m_playerCount(0),
+	m_coopPlayer(NULL),
+	m_coopSeatCount(0),
+	m_localSeat(0)
 {
 	// we only allocate a few of these, so don't bother pooling 'em
 	for (Int i = 0; i < MAX_PLAYER_COUNT; i++)
@@ -124,7 +127,35 @@ Player *PlayerList::findPlayerWithNameKey(NameKeyType key)
 			return m_players[i];
 		}
 	}
+	// a co-op seat's "player<slot>" names the shared Player (COOP-MISSIONS.md)
+	if (m_coopPlayer != NULL && key != NAMEKEY_INVALID)
+	{
+		for (Int slot = 0; slot < MAX_SLOTS; ++slot)
+		{
+			if (m_slotNameKey[slot] == key)
+				return m_coopPlayer;
+		}
+	}
 	return NULL;
+}
+
+//-----------------------------------------------------------------------------
+Int PlayerList::getSeatForSlot( Int slot ) const
+{
+	if (m_coopPlayer == NULL || slot < 0 || slot >= MAX_SLOTS || m_slotSeat[slot] < 0)
+		return 0;
+	return m_slotSeat[slot];
+}
+
+//-----------------------------------------------------------------------------
+Int PlayerList::getSlotForSeat( Int seat ) const
+{
+	for (Int slot = 0; slot < MAX_SLOTS; ++slot)
+	{
+		if (m_slotSeat[slot] == seat)
+			return slot;
+	}
+	return -1;
 }
 
 //-----------------------------------------------------------------------------
@@ -170,7 +201,8 @@ void PlayerList::newGame()
 			localIsSeat = true;
 		}
 
-		if (!setLocal && !TheNetwork && d->getBool(TheKey_playerIsHuman))
+		// a co-op mission keeps the map's own human side and every seat drives it, the network's too
+		if (!setLocal && (!TheNetwork || TheGameLogic->isCoopMission()) && d->getBool(TheKey_playerIsHuman))
 		{
 			setLocalPlayer(p);
 			setLocal = true;
@@ -258,6 +290,9 @@ void PlayerList::newGame()
 	const Int originalMode = (TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK)
 													 ? TheRecorder->getGameMode() : TheGameLogic->getGameMode();
 	m_keyboardPlayer = (originalMode == GAME_LAN || originalMode == GAME_INTERNET) ? NULL : m_local;
+	// a co-op mission's scripts mean the shared Player by <Local Player>, on every peer and in its replay
+	if (m_coopPlayer != NULL)
+		m_keyboardPlayer = m_coopPlayer;
 
 	/* A skirmish where no seat is a person's (-observer: every seat an AI or a driverless takeover seat)
 		 has nobody at the keyboard.  The fallback above put the first human player there, and with -observer
@@ -279,6 +314,15 @@ void PlayerList::newGame()
 //-----------------------------------------------------------------------------
 void PlayerList::init()
 {
+	m_coopPlayer = NULL;
+	m_coopSeatCount = 0;
+	m_localSeat = 0;
+	for (Int s = 0; s < MAX_PLAYER_COUNT; ++s)
+	{
+		m_slotSeat[s] = -1;
+		m_slotNameKey[s] = NAMEKEY_INVALID;
+	}
+
 	m_playerCount = 1;
 	m_players[0]->init(NULL);
 
@@ -574,8 +618,42 @@ void PlayerList::assignSlotIndices( const GameInfo *gameInfo )
 	for (int i = 0; i < MAX_PLAYER_COUNT; i++)
 		m_slotIndices[i] = -1;
 
+	m_coopPlayer = NULL;
+	m_coopSeatCount = 0;
+	m_localSeat = 0;
+	for (Int s = 0; s < MAX_PLAYER_COUNT; ++s)
+	{
+		m_slotSeat[s] = -1;
+		m_slotNameKey[s] = NAMEKEY_INVALID;
+	}
+
 	if (gameInfo == NULL)
 		return;
+
+	/* A co-op mission: the human slots get no side of their own, each is a seat on the map's human
+		 Player (newGame made it the local one, on every peer alike).  The first seat's slot is its
+		 slot index, so the network's per-player questions about it name somebody. */
+	if (TheGameLogic->isCoopMission() && m_local != NULL && m_local != getNeutralPlayer())
+	{
+		m_coopPlayer = m_local;
+		AsciiString seatName;
+		for (Int slot = 0; slot < MAX_SLOTS; ++slot)
+		{
+			const GameSlot *gameSlot = gameInfo->getConstSlot( slot );
+			if (gameSlot == NULL || !gameSlot->isHuman())
+				continue;
+			if (m_coopSeatCount == 0)
+				setSlotIndex( m_coopPlayer->getPlayerIndex(), slot );
+			m_slotSeat[slot] = m_coopSeatCount++;
+			seatName.format( "player%d", slot );
+			m_slotNameKey[slot] = TheNameKeyGenerator->nameToKey( seatName );
+		}
+		m_coopPlayer->setSeatCount( max( 1, m_coopSeatCount ) );
+		m_localSeat = max( 0, getSeatForSlot( gameInfo->getLocalSlotNum() ) );
+		DEBUG_LOG(("Co-op mission: %d seats on player %d (%s)\n", m_coopSeatCount, m_coopPlayer->getPlayerIndex(),
+			TheNameKeyGenerator->keyToName( m_coopPlayer->getPlayerNameKey() ).str()));
+		return;
+	}
 
 	AsciiString playerName;
 	for (Int slot = 0; slot < MAX_SLOTS; ++slot)

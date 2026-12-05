@@ -905,6 +905,10 @@ void RecorderClass::writeToFile(GameMessage * msg) {
 
 	// Write the player index
 	Int playerIndex = msg->getPlayerIndex();
+	// a co-op mission's seats share a player index, so the slot rides above it (CAPTAIN-MODE.md);
+	// every other game writes the index it always wrote
+	if (TheGameLogic->isCoopMission() && playerIndex >= 0 && msg->getSlot() >= 0)
+		playerIndex |= (msg->getSlot() + 1) << 16;
 	replayWrite(playerIndex);
 
 #ifdef DEBUG_LOGGING
@@ -1213,7 +1217,7 @@ static void finishReplayCRCs(CRCInfo *crcInfo)
 			crcInfo->parkedRecordedCount()));
 }
 
-void RecorderClass::handleCRCMessage(UnsignedInt newCRC, Int playerIndex, Bool fromPlayback)
+void RecorderClass::handleCRCMessage(UnsignedInt newCRC, Int playerIndex, Bool fromPlayback, Int slot)
 {
 	if (fromPlayback)
 	{
@@ -1233,6 +1237,9 @@ void RecorderClass::handleCRCMessage(UnsignedInt newCRC, Int playerIndex, Bool f
 	const Player *p = ThePlayerList->getNthPlayer(playerIndex);
 	if (!p || (p->getPlayerNameKey() == NAMEKEY(playerName)))
 		samePlayer = TRUE;
+	// a co-op mission's seats are one Player: the recording machine's CRCs are the ones its slot sent
+	if (slot >= 0 && TheGameLogic->isCoopMission())
+		samePlayer = (slot == localPlayerIndex);
 	/* A game played on one machine recorded one CRC stream, that machine's, and it is the stream to
 		 check whatever seat it came from.  A skirmish watched with -observer writes it from the
 		 ReplayObserver, which sits after the slots and is no "player<slot>", so the name test above
@@ -1926,6 +1933,12 @@ void RecorderClass::appendNextCommand() {
 
 	Int playerIndex = -1;
 	fread(&playerIndex, sizeof(playerIndex), 1, m_file);
+	// a co-op mission's slot above the index (writeToFile); no other replay has a bit there
+	if (playerIndex > 0xFFFF)
+	{
+		msg->friend_setSlot((playerIndex >> 16) - 1);
+		playerIndex &= 0xFFFF;
+	}
 	msg->friend_setPlayerIndex(playerIndex);
 
 	// don't debug log this if we're debugging sync errors, as it will cause diff problems between a game and it's replay...

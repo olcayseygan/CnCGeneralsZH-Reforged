@@ -169,6 +169,7 @@ GameMessage *NetGameCommandMsg::constructGameMessage()
 	name.format("player%d", getPlayerID());
 	Player *sender = ThePlayerList->findPlayerWithNameKey(TheNameKeyGenerator->nameToKey(name));
 	retval->friend_setPlayerIndex( sender ? sender->getPlayerIndex() : -1 );
+	retval->friend_setSlot( (Int)getPlayerID() );	// a co-op seat (COOP-MISSIONS.md); the player index cannot tell two apart
 
 	GameMessageArgument *arg = m_argList;
 	while (arg != NULL) {

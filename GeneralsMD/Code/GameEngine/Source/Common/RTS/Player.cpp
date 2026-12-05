@@ -387,6 +387,8 @@ Player::Player( Int playerIndex )
 	m_cashBountyPercent = 0.0f;
 	m_color = 0;
 	m_currentSelection = NULL;
+	m_activeSeat = 0;
+	m_seatsGone = 0;
 	m_rankLevel = 0;
 	m_sciencePurchasePoints = 0;
 	m_side = 0;
@@ -460,12 +462,13 @@ void Player::init(const PlayerTemplate* pt)
 		m_resourceGatheringManager = NULL;
 	}
 
+	freeExtraSeats();
 	for (Int i = 0; i < NUM_HOTKEY_SQUADS; ++i) {
 		if (m_squads[i] != NULL) {
 			m_squads[i]->deleteInstance();
 			m_squads[i] = NULL;
 		}
-		m_squads[i] = newInstance(Squad);	
+		m_squads[i] = newInstance(Squad);
 	}
 
 	if (m_currentSelection != NULL) {
@@ -606,6 +609,7 @@ Player::~Player()
 	m_teamRelations->deleteInstance();
 	m_playerRelations->deleteInstance();
 
+	freeExtraSeats();
 	for (Int i = 0; i < NUM_HOTKEY_SQUADS; ++i) {
 		if (m_squads[i] != NULL) {
 			m_squads[i]->deleteInstance();
@@ -826,7 +830,7 @@ void Player::update()
 		// in an opening cinematic set the player's idle props shooting at what the script needs alive.  On
 		// China's first mission they killed the bomb truck short of the area its detonation waits for, so the
 		// cinematic never ended.
-		const Bool inputHeldByMission = TheGameLogic->isInSinglePlayerGame() && TheScriptEngine->isInputHeldByScript();
+		const Bool inputHeldByMission = TheGameLogic->isMissionGame() && TheScriptEngine->isInputHeldByScript();
 		if( now % LOGICFRAMES_PER_SECOND == 0 && !inputHeldByMission )
 		{
 			if( TheGlobalData->m_clientRetaliationModeEnabled != isLogicalRetaliationModeEnabled() )
@@ -1146,6 +1150,7 @@ void Player::initFromDict(const Dict* d)
 	if (exists)
 		m_money.deposit(m);
 
+	freeExtraSeats();
 	for ( i = 0; i < NUM_HOTKEY_SQUADS; ++i ) {
 		if (m_squads[i] != NULL)
 		{
@@ -2421,7 +2426,7 @@ void Player::killPlayer(void)
 			team->killTeam();
 		}
 	}
-	if (TheGameLogic->isInSinglePlayerGame()) {
+	if (TheGameLogic->isMissionGame()) {
 		if (getPlayerType()==PLAYER_COMPUTER) {
 			// This is an AI player in a solo mission - leave him alive so he can be used later. jba.
 			m_isPlayerDead = FALSE; // this is so we can later spawn useful units for us.
@@ -3893,7 +3898,7 @@ Bool Player::canBuildMoreOfType( const ThingTemplate *whatToBuild, Int unitsPerO
 
   // the defence allowance binds computer players on the fork's AI in skirmish and network matches and
   // their replays; humans, a campaign or Generals Challenge mission and a player's own map keep EA's rules
-  if ( whatToBuild->isKindOf( KINDOF_FS_SUPERWEAPON ) && TheGameLogic && !TheGameLogic->isInSinglePlayerGame()
+  if ( whatToBuild->isKindOf( KINDOF_FS_SUPERWEAPON ) && TheGameLogic && !TheGameLogic->isMissionGame()
     && SuperweaponNeedsDefenses( whatToBuild->getName(), proRules, (Int)TheGameLogic->getSuperweaponRestriction(),
                                  aiRunsOwnAI() ) )
   {
@@ -4436,7 +4441,7 @@ Bool Player::peekSpecialPowerReadyFrame( const SpecialPowerTemplate *temp, Unsig
 //-------------------------------------------------------------------------------------------------
 void Player::friend_applyDifficultyBonusesForObject(Object* obj, Bool apply) const
 {
-	if (TheGameLogic->isInSinglePlayerGame())
+	if (TheGameLogic->isMissionGame())
 	{
 		Real healthFactor = TheGlobalData->m_soloPlayerHealthBonusForDifficulty[getPlayerType()][getPlayerDifficulty()];
 		if (healthFactor != 1.0f)
@@ -4750,7 +4755,8 @@ void Player::processCreateTeamGameMessage(Int hotkeyNum, GameMessage *msg) {
 		return;
 	}
 
-	m_squads[hotkeyNum]->clearSquad();
+	Squad *squad = seatSquad(m_activeSeat, hotkeyNum);
+	squad->clearSquad();
 
 	Int numArgs = msg->getArgumentCount();
 	for (Int i = 0; i < numArgs; ++i) {
@@ -4759,8 +4765,48 @@ void Player::processCreateTeamGameMessage(Int hotkeyNum, GameMessage *msg) {
 		if (obj != NULL) {
 			// first, remove it from any other hotkey squads it is in.
 			removeObjectFromHotkeySquad(obj);
-			m_squads[hotkeyNum]->addObject(obj);
+			squad->addObject(obj);
 		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void Player::freeExtraSeats()
+{
+	for (size_t s = 0; s < m_extraSeats.size(); ++s)
+	{
+		for (Int i = 0; i < NUM_HOTKEY_SQUADS; ++i)
+			if (m_extraSeats[s].squads[i] != NULL)
+				m_extraSeats[s].squads[i]->deleteInstance();
+		if (m_extraSeats[s].selection != NULL)
+			m_extraSeats[s].selection->deleteInstance();
+	}
+	m_extraSeats.clear();
+	m_activeSeat = 0;
+	m_seatsGone = 0;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool Player::markSeatGone( Int seat )
+{
+	if (seat >= 0 && seat < getSeatCount() && seat < 32)
+		m_seatsGone |= 1u << seat;
+	const Int seats = min( getSeatCount(), 32 );
+	const UnsignedInt all = seats >= 32 ? 0xFFFFFFFFu : ((1u << seats) - 1);
+	return (m_seatsGone & all) == all;
+}
+
+//-------------------------------------------------------------------------------------------------
+void Player::setSeatCount( Int count )
+{
+	freeExtraSeats();
+	for (Int s = 1; s < count; ++s)
+	{
+		SeatSquads seat;
+		for (Int i = 0; i < NUM_HOTKEY_SQUADS; ++i)
+			seat.squads[i] = newInstance(Squad);
+		seat.selection = newInstance(Squad);
+		m_extraSeats.push_back(seat);
 	}
 }
 
@@ -4773,18 +4819,19 @@ void Player::processSelectTeamGameMessage(Int hotkeyNum, GameMessage *msg) {
 		return;
 	}
 
-	if (m_squads[hotkeyNum] == NULL) {
+	if (seatSquad(m_activeSeat, hotkeyNum) == NULL) {
 		return;
 	}
 
-	m_currentSelection->clearSquad();
+	Squad *selection = seatSelection(m_activeSeat);
+	selection->clearSquad();
 
-	VecObjectPtr objectList = m_squads[hotkeyNum]->getLiveObjects();
+	VecObjectPtr objectList = seatSquad(m_activeSeat, hotkeyNum)->getLiveObjects();
 	Int numObjs = objectList.size();
-	
-	for (Int i = 0; i < numObjs; ++i) 
+
+	for (Int i = 0; i < numObjs; ++i)
 	{
-		m_currentSelection->addObject(objectList[i]);
+		selection->addObject(objectList[i]);
 	}
 
 	if( numObjs > 0 )
@@ -4803,19 +4850,20 @@ void Player::processAddTeamGameMessage(Int hotkeyNum, GameMessage *msg) {
 		return;
 	}
 
-	if (m_squads[hotkeyNum] == NULL) {
+	if (seatSquad(m_activeSeat, hotkeyNum) == NULL) {
 		return;
 	}
 
-	if (m_currentSelection == NULL) {
-		m_currentSelection = newInstance( Squad );
+	Squad *&selection = seatSelection(m_activeSeat);
+	if (selection == NULL) {
+		selection = newInstance( Squad );
 	}
 
-	VecObjectPtr objectList = m_squads[hotkeyNum]->getLiveObjects();
+	VecObjectPtr objectList = seatSquad(m_activeSeat, hotkeyNum)->getLiveObjects();
 	Int numObjs = objectList.size();
 
 	for (Int i = 0; i < numObjs; ++i) {
-		m_currentSelection->addObject(objectList[i]);
+		selection->addObject(objectList[i]);
 	}
 }
 
@@ -4823,8 +4871,9 @@ void Player::processAddTeamGameMessage(Int hotkeyNum, GameMessage *msg) {
 /** Select a hotkey team based on this GameMessage */
 //-------------------------------------------------------------------------------------------------
 void Player::getCurrentSelectionAsAIGroup(AIGroup *group) {
-	if (m_currentSelection != NULL) {
-		m_currentSelection->aiGroupFromSquad(group);
+	Squad *selection = seatSelection(m_activeSeat);
+	if (selection != NULL) {
+		selection->aiGroupFromSquad(group);
 	}
 }
 
@@ -4832,24 +4881,25 @@ void Player::getCurrentSelectionAsAIGroup(AIGroup *group) {
 /** Select a hotkey team based on this GameMessage */
 //-------------------------------------------------------------------------------------------------
 void Player::setCurrentlySelectedAIGroup(AIGroup *group) {
-	if (m_currentSelection == NULL) {
-		m_currentSelection = newInstance( Squad );
+	Squad *&selection = seatSelection(m_activeSeat);
+	if (selection == NULL) {
+		selection = newInstance( Squad );
 	}
 
-	m_currentSelection->clearSquad();
+	selection->clearSquad();
 
 	if (group != NULL) {
-		m_currentSelection->squadFromAIGroup(group, true);
+		selection->squadFromAIGroup(group, true);
 	}
 }
 
 //-------------------------------------------------------------------------------------------------
 /** Select a hotkey team based on this GameMessage */
 //-------------------------------------------------------------------------------------------------
-Squad *Player::getHotkeySquad(Int squadNumber) 
+Squad *Player::getHotkeySquad(Int squadNumber, Int seat)
 {
 	if ((squadNumber >= 0) && (squadNumber < NUM_HOTKEY_SQUADS)) {
-		return m_squads[squadNumber];
+		return seatSquad(seat, squadNumber);
 	}
 	return NULL;
 }
@@ -4857,10 +4907,10 @@ Squad *Player::getHotkeySquad(Int squadNumber)
 //-------------------------------------------------------------------------------------------------
 /** return the hotkey squad that a unit is in, or NO_HOTKEY_SQUAD if it isn't in one */
 //-------------------------------------------------------------------------------------------------
-Int Player::getSquadNumberForObject(const Object *objToFind) const
+Int Player::getSquadNumberForObject(const Object *objToFind, Int seat) const
 {
 	for (Int i = 0; i < NUM_HOTKEY_SQUADS; ++i) {
-		if (m_squads[i]->isOnSquad(objToFind)) {
+		if (seatSquad(seat, i)->isOnSquad(objToFind)) {
 			return i;
 		}
 	}
@@ -4875,11 +4925,12 @@ Int Player::getSquadNumberForObject(const Object *objToFind) const
 void Player::removeObjectFromHotkeySquad(Object *objToRemove)
 {
 	for (Int i = 0; i < NUM_HOTKEY_SQUADS; ++i) {
-		if (!m_squads[i]) {
+		Squad *squad = seatSquad(m_activeSeat, i);
+		if (!squad) {
 			continue;
 		}
 
-		m_squads[i]->removeObject(objToRemove);
+		squad->removeObject(objToRemove);
 	}
 }
 
@@ -5176,14 +5227,15 @@ void Player::addAIGroupToCurrentSelection(AIGroup *group) {
 		return;
 	}
 
-	if (m_currentSelection == NULL) {
-		m_currentSelection = newInstance( Squad );
+	Squad *&selection = seatSelection(m_activeSeat);
+	if (selection == NULL) {
+		selection = newInstance( Squad );
 	}
-	
+
 	VecObjectID objectIDVec = group->getAllIDs();
 	Int numObjs = objectIDVec.size();
 	for (Int i = 0; i < numObjs; ++i) {
-		m_currentSelection->addObjectID(objectIDVec[i]);
+		selection->addObjectID(objectIDVec[i]);
 	}
 }
 
@@ -5429,7 +5481,7 @@ void Player::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 13;
+	const XferVersion currentVersion = 14;	// 14 a co-op mission's extra seats
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -6016,6 +6068,29 @@ void Player::xfer( Xfer *xfer )
 	// none and keeps the init value until that message.
 	if( version >= 13 )
 		xfer->xferBool( &m_logicalRetaliationModeEnabled );
+
+	// a co-op mission's other seats, each with its ten squads and its selection (COOP-MISSIONS.md); a
+	// replay rewinds through these checkpoints.  Every other Player writes a count of 0.
+	if( version >= 14 )
+	{
+		Int extraSeats = (Int)m_extraSeats.size();
+		xfer->xferInt( &extraSeats );
+		if( xfer->getXferMode() == XFER_LOAD )
+		{
+			if( extraSeats < 0 || extraSeats >= MAX_PLAYER_COUNT )
+				throw XFER_INVALID_VERSION;
+			setSeatCount( extraSeats + 1 );
+		}
+		xfer->xferUnsignedInt( &m_seatsGone );
+		for( Int s = 0; s < extraSeats; ++s )
+		{
+			for( Int i = 0; i < NUM_HOTKEY_SQUADS; ++i )
+				xfer->xferSnapshot( m_extraSeats[ s ].squads[ i ] );
+			xfer->xferSnapshot( m_extraSeats[ s ].selection );
+		}
+	}
+	else if( xfer->getXferMode() == XFER_LOAD )
+		setSeatCount( 1 );
 
 }  // end xfer
 

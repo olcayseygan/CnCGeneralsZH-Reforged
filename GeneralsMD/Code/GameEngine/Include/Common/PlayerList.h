@@ -173,6 +173,20 @@ public:
 	*/
 	Int getSlotIndex( Int playerIndex ) const;
 
+	/**
+		Co-op missions (COOP-MISSIONS.md): every human slot drives the one shared Player, each from its own
+		seat (0 to n-1 in slot order).  getSeatForSlot is that seat, 0 for any slot outside a co-op game,
+		so every other game sees seat 0 alone.  getSeatCount is how many seats the shared Player has (1
+		for every other Player).  findPlayerWithNameKey answers "player<slot>" of a seat with the shared
+		Player, which makes every per-slot lookup resolve to it.
+	*/
+	Int getSeatForSlot( Int slot ) const;
+	Int getSlotForSeat( Int seat ) const;
+	Int getCoopSeatCount() const { return m_coopSeatCount; }
+	Player *getCoopPlayer() { return m_coopPlayer; }
+	/// this machine's seat on the shared Player, for the client's selection and squad reads; 0 outside co-op
+	Int getLocalSeat() const { return m_localSeat; }
+
 protected:
 
 	// snapshot methods
@@ -190,6 +204,11 @@ private:
 	Int						m_playerCount;
 	Player				*m_players[MAX_PLAYER_COUNT];
 	Int						m_slotIndices[MAX_PLAYER_COUNT];	///< which network slot each player index came from, -1 for none
+	Player				*m_coopPlayer;										///< the Player every co-op seat drives, NULL outside a co-op mission
+	Int						m_coopSeatCount;									///< seats on m_coopPlayer, 0 outside a co-op mission
+	Int						m_localSeat;											///< this machine's seat on m_coopPlayer, 0 outside a co-op mission
+	Int						m_slotSeat[MAX_PLAYER_COUNT];			///< co-op seat of each network slot, -1 for none (indexed by slot)
+	NameKeyType		m_slotNameKey[MAX_PLAYER_COUNT];	///< "player<slot>" of each co-op seat's slot, NAMEKEY_INVALID for none
 
 };
 

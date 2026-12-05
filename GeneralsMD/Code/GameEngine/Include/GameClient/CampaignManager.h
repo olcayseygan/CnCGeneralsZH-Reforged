@@ -136,6 +136,7 @@ public:
 	AsciiString getCurrentMap( void );			///< Get the map located in m_currentMission;
 	enum { INVALID_MISSION_NUMBER = -1 };
 	Int getCurrentMissionNumber( void );		///< get mission number for the currently loaded level if we are in a campaign
+	Bool setCurrentMissionNumber( Int number );	///< getCurrentMissionNumber's inverse in the current campaign; FALSE (and nothing changed) when it has none
 
 	const FieldParse *getFieldParse( void ) const { return m_campaignFieldParseTable; }								///< returns the parsing fields
 	static const FieldParse m_campaignFieldParseTable[];																				///< the parse table

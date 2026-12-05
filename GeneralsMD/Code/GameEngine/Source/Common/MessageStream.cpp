@@ -62,6 +62,7 @@ CommandList *TheCommandList = NULL;
 GameMessage::GameMessage( GameMessage::Type type ) 
 { 
 	m_playerIndex = ThePlayerList->getLocalPlayer()->getPlayerIndex();
+	m_slot = -1;
 	m_type = type;
 	m_list = 0;
 }

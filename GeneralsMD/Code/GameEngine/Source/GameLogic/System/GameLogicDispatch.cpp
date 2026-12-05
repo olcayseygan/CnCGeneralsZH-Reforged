@@ -731,6 +731,23 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 		return;
 	}
 
+	/* A co-op mission's seat (COOP-MISSIONS.md): the sender's selection and hotkey squads are the ones
+		 this message reads and writes, and the seat goes back to what it was however the message ends.
+		 Every other game has seat 0 alone. */
+	struct SeatScope
+	{
+		Player *player;
+		Int was;
+		SeatScope( Player *p, Int seat ) : player( p ), was( p->getActiveSeat() ) { p->setActiveSeat( seat ); }
+		~SeatScope() { player->setActiveSeat( was ); }
+	} seatScope( thisPlayer, (thisPlayer == ThePlayerList->getCoopPlayer()) ? ThePlayerList->getSeatForSlot( msg->getSlot() ) : 0 );
+
+	// a seat that left a co-op mission gives no more orders; its CRCs and its leaving still count
+	if (thisPlayer == ThePlayerList->getCoopPlayer() && msg->getSlot() >= 0 && thisPlayer->isSeatGone( thisPlayer->getActiveSeat() )
+			&& msg->getType() > GameMessage::MSG_BEGIN_NETWORK_MESSAGES && msg->getType() < GameMessage::MSG_END_NETWORK_MESSAGES
+			&& msg->getType() != GameMessage::MSG_LOGIC_CRC && msg->getType() != GameMessage::MSG_SELF_DESTRUCT)
+		return;
+
 	// While paused via /pause, drop gameplay commands so nothing mutates world state until /resume.
 	if (m_matchPaused)
 	{
@@ -3176,6 +3193,17 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 		// --------------------------------------------------------------------------------------------
 		case GameMessage::MSG_SELF_DESTRUCT:
 		{
+			/* Last seat standing (COOP-MISSIONS.md): a co-op seat that quits or forfeits leaves the mission to
+				 its mates, and the shared Player gives up only when every seat has gone. */
+			if (thisPlayer == ThePlayerList->getCoopPlayer() && thisPlayer->getSeatCount() > 1)
+			{
+				const Int seat = ThePlayerList->getSeatForSlot( msg->getSlot() );
+				const Bool allGone = thisPlayer->markSeatGone( seat );
+				DEBUG_LOG(("Co-op mission: seat %d (slot %d) left on frame %d%s\n", seat, msg->getSlot(), m_frame,
+					allGone ? ", the last one: the mission is lost" : ", its mates play on"));
+				if (!allGone)
+					break;
+			}
 			// Direct Strike: his units die with him, his team's buildings go to a teammate (DirectStrikeStats.h)
 			const Bool directStrike = TheDirectStrikeDirector->isActive();
 			if (directStrike)
@@ -3297,6 +3325,10 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			if (TheNetwork)
 			{
 				Int slotIndex = -1;
+				// a co-op mission's seats share one Player and its mission name: the slot says who sent it
+				if (isCoopMission())
+					slotIndex = msg->getSlot();
+				else
 				for (Int i=0; i<MAX_SLOTS; ++i)
 				{
 					if (thisPlayer->getPlayerType() == PLAYER_HUMAN && TheNetwork->getPlayerName(i) == thisPlayer->getPlayerDisplayName())
@@ -3327,7 +3359,8 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 					//thisPlayer->getPlayerDisplayName().str(), m_frame));
 				// by the frame it was computed on (argument 2): one execution frame can carry several (GameLogic.cpp, MSG_LOGIC_CRC)
 				const UnsignedInt crcFrame = (UnsignedInt)msg->getArgument(2)->integer;
-				m_cachedCRCs[crcFrame][msg->getPlayerIndex()] = newCRC;
+				// by slot in a co-op mission, where two slots share the player index (processCommandList)
+				m_cachedCRCs[crcFrame][isCoopMission() ? slotIndex : msg->getPlayerIndex()] = newCRC;
 			}
 			else if (TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK)
 			{
@@ -3335,7 +3368,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 				//DEBUG_LOG(("Saw CRC of %X from player %d.  Our CRC is %X.  Arg count is %d\n",
 					//newCRC, thisPlayer->getPlayerIndex(), getCRC(), msg->getArgumentCount()));
 
-				TheRecorder->handleCRCMessage(newCRC, thisPlayer->getPlayerIndex(), (msg->getArgument(1)->boolean));
+				TheRecorder->handleCRCMessage(newCRC, thisPlayer->getPlayerIndex(), (msg->getArgument(1)->boolean), msg->getSlot());
 			}
 			break;
 

@@ -207,7 +207,7 @@ public:
 #endif
 
 public:
-	void handleCRCMessage(UnsignedInt newCRC, Int playerIndex, Bool fromPlayback);
+	void handleCRCMessage(UnsignedInt newCRC, Int playerIndex, Bool fromPlayback, Int slot = -1);
 protected:
 	CRCInfo *m_crcInfo;
 public:

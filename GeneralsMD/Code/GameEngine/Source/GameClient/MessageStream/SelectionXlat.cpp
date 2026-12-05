@@ -1419,7 +1419,7 @@ GameMessageDisposition SelectionTranslator::translateGameMessage(const GameMessa
 					Player *player = ThePlayerList->getLocalPlayer();
 					if (player)
 					{
-						Squad *selectedSquad = player->getHotkeySquad(group);
+						Squad *selectedSquad = player->getHotkeySquad(group, ThePlayerList->getLocalSeat());
 						if (selectedSquad != NULL)
 						{
 							VecObjectPtr objlist = selectedSquad->getLiveObjects();
@@ -1478,7 +1478,7 @@ GameMessageDisposition SelectionTranslator::translateGameMessage(const GameMessa
 				else
 				{
 					// every member, not just the selectable ones: a unit riding in a transport stays in the squad
-					const VecObjectPtr &objlist = ThePlayerList->getLocalPlayer()->getHotkeySquad( group )->getAllObjects();
+					const VecObjectPtr &objlist = ThePlayerList->getLocalPlayer()->getHotkeySquad( group, ThePlayerList->getLocalSeat() )->getAllObjects();
 					for ( size_t i = 0; i < objlist.size(); ++i )
 						members.push_back( objlist[ i ]->getID() );
 				}
@@ -1535,7 +1535,7 @@ GameMessageDisposition SelectionTranslator::translateGameMessage(const GameMessa
 				Player *player = ThePlayerList->getLocalPlayer();
 				if (player) 
 				{
-					Squad *selectedSquad = player->getHotkeySquad(group);
+					Squad *selectedSquad = player->getHotkeySquad(group, ThePlayerList->getLocalSeat());
 					if (selectedSquad != NULL) 
 					{
 						VecObjectPtr objlist = selectedSquad->getLiveObjects();
@@ -1694,7 +1694,7 @@ void SelectionTranslator::selectHotkeySquad( Player *player, Int group, Bool own
 	}
 	else
 	{
-		Squad *selectedSquad = player->getHotkeySquad( group );
+		Squad *selectedSquad = player->getHotkeySquad( group, ThePlayerList->getLocalSeat() );
 		if( selectedSquad == NULL )
 			return;
 		objlist = selectedSquad->getLiveObjects();

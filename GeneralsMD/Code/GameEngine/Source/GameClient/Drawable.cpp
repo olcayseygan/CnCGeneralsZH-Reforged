@@ -4372,7 +4372,7 @@ Bool Drawable::drawsAnyUIText( void )
 		return FALSE;
 
 	Player *owner = obj->getControllingPlayer();
-	Int groupNum = owner->getSquadNumberForObject(obj);
+	Int groupNum = owner->getSquadNumberForObject(obj, ThePlayerList->getLocalSeat());
 
 	if (groupNum > NO_HOTKEY_SQUAD && groupNum < NUM_HOTKEY_SQUADS ) 
 		return TRUE;
@@ -5104,7 +5104,7 @@ void Drawable::drawUIText()
 	const Object *obj = getObject();
 
 	Player *owner = obj->getControllingPlayer();
-	Int groupNum = owner->getSquadNumberForObject(obj);
+	Int groupNum = owner->getSquadNumberForObject(obj, ThePlayerList->getLocalSeat());
 
 	Color color = TheDrawGroupInfo->m_usePlayerColor ? clientPlayerColor( owner ) : TheDrawGroupInfo->m_colorForText;
 
@@ -5905,7 +5905,7 @@ void Drawable::drawVeterancy( const IRegion2D *healthBarRegion )
 
 			// the control group digit stands at the region's left end, about as high: start past it
 			const Player *owner = obj->getControllingPlayer();
-			const Int groupNum = owner ? owner->getSquadNumberForObject( obj ) : NO_HOTKEY_SQUAD;
+			const Int groupNum = owner ? owner->getSquadNumberForObject( obj, ThePlayerList->getLocalSeat() ) : NO_HOTKEY_SQUAD;
 			if( obj->isLocallyControlled() && groupNum > NO_HOTKEY_SQUAD && groupNum < NUM_HOTKEY_SQUADS )
 			{
 				DisplayString *digit = TheDisplayStringManager->getGroupNumeralString( groupNum );

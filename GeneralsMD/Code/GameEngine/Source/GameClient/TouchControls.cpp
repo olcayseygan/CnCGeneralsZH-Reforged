@@ -1614,7 +1614,7 @@ void countRally( Object *obj, void *userData )
 TeamLook lookAtTeam( Int squad )
 {
 	TeamLook look = { 0, NULL };
-	Squad *members = ThePlayerList->getLocalPlayer()->getHotkeySquad( squad );
+	Squad *members = ThePlayerList->getLocalPlayer()->getHotkeySquad( squad, ThePlayerList->getLocalSeat() );
 	if (members == NULL)
 		return look;
 	enum { TYPES_MOST = 16 };

@@ -619,7 +619,7 @@ static void gatherSquads( Player *player )
 	for( Int k = 0; k < NUM_HOTKEY_SQUADS; k++ )
 	{
 		const Int squad = KEY_ORDER[ k ];
-		const Squad *members = player->getHotkeySquad( squad );
+		const Squad *members = player->getHotkeySquad( squad, ThePlayerList->getLocalSeat() );
 		if( members == NULL )
 			continue;
 
@@ -1135,7 +1135,7 @@ static Bool chosenSquadSelected( Player *player )
 	if( TheGameLogic->getFrame() - s_chosenFrame < CHOSEN_GRACE )
 		return TRUE;
 
-	const Squad *squad = player->getHotkeySquad( s_chosenSquad );
+	const Squad *squad = player->getHotkeySquad( s_chosenSquad, ThePlayerList->getLocalSeat() );
 	if( squad == NULL )
 		return FALSE;
 	for( DrawableListCIt it = selected->begin(); it != selected->end(); ++it )
@@ -1176,7 +1176,7 @@ static Bool chosenHasStructure( void )
 //-------------------------------------------------------------------------------------------------
 static void selectArrivals( Player *player )
 {
-	const Squad *squad = isValidHotkeySquadIndex( s_shownSquad ) ? player->getHotkeySquad( s_shownSquad ) : NULL;
+	const Squad *squad = isValidHotkeySquadIndex( s_shownSquad ) ? player->getHotkeySquad( s_shownSquad, ThePlayerList->getLocalSeat() ) : NULL;
 	if( squad == NULL )
 	{
 		s_seenSquad = -1;

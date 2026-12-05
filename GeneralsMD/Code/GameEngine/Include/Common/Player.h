@@ -917,15 +917,30 @@ public:
 	// adds the given AIGroup to the current selection of this player.
 	void addAIGroupToCurrentSelection(AIGroup *group);
 
-	// return the requested hotkey squad
-	Squad *getHotkeySquad(Int squadNumber);
+	// return the requested hotkey squad of a seat (a co-op mission's, COOP-MISSIONS.md; 0 for every other
+	// game).  An explicit seat, never the active one, because the client asks it about its own.
+	Squad *getHotkeySquad(Int squadNumber, Int seat = 0);
+
+	/* Seats.  A co-op mission's Player is driven from several network slots, and each keeps its own
+		 selection and ten hotkey squads, so one seat's orders never move another's units.  Seat 0 is the
+		 Player's own m_squads and m_currentSelection, the only seat of every other Player.  The logic
+		 works on the active seat, which logicMessageDispatcher sets to the sender's for one message and
+		 puts back to 0 after it. */
+	void setSeatCount( Int count );
+	Int getSeatCount() const { return 1 + (Int)m_extraSeats.size(); }
+	void setActiveSeat( Int seat ) { m_activeSeat = (seat > 0 && seat < getSeatCount()) ? seat : 0; }
+	Int getActiveSeat() const { return m_activeSeat; }
+	// last seat standing: a seat that quit or forfeited is marked, and the Player surrenders only once
+	// every seat is.  markSeatGone answers whether that was the last one.
+	Bool markSeatGone( Int seat );
+	Bool isSeatGone( Int seat ) const { return seat >= 0 && seat < 32 && (m_seatsGone & (1u << seat)) != 0; }
 
 	// the orders this player has lined up with shift (fork)
 	OrderQueue *getOrderQueue() { return &m_orderQueue; }
 	const OrderQueue *getOrderQueue() const { return &m_orderQueue; }
 
-	// return the hotkey squad that a unit is in, or NO_HOTKEY_SQUAD if it isn't in one.
-	Int getSquadNumberForObject(const Object *objToFind) const;
+	// return the hotkey squad that a unit is in on a seat, or NO_HOTKEY_SQUAD if it isn't in one.
+	Int getSquadNumberForObject(const Object *objToFind, Int seat = 0) const;
 	
 	// remove an object from any hotkey squads that its in.
 	void removeObjectFromHotkeySquad(Object *objToRemove);
@@ -1164,6 +1179,18 @@ private:
 
 	Squad									*m_squads[NUM_HOTKEY_SQUADS];	///< The hotkeyed squads
 	Squad									*m_currentSelection;		///< This player's currently selected group
+	struct SeatSquads
+	{
+		Squad *squads[NUM_HOTKEY_SQUADS];
+		Squad *selection;
+	};
+	std::vector<SeatSquads>	m_extraSeats;						///< seats 1..n-1 of a co-op mission's Player, empty otherwise
+	Int										m_activeSeat;						///< the seat the logic is acting for, 0 outside a co-op seat's message
+	UnsignedInt						m_seatsGone;						///< one bit per seat that left a co-op mission
+	void freeExtraSeats();
+	Squad *&seatSquad( Int seat, Int n ) { return seat > 0 && seat <= (Int)m_extraSeats.size() ? m_extraSeats[seat - 1].squads[n] : m_squads[n]; }
+	Squad *const &seatSquad( Int seat, Int n ) const { return seat > 0 && seat <= (Int)m_extraSeats.size() ? m_extraSeats[seat - 1].squads[n] : m_squads[n]; }
+	Squad *&seatSelection( Int seat ) { return seat > 0 && seat <= (Int)m_extraSeats.size() ? m_extraSeats[seat - 1].selection : m_currentSelection; }
 	OrderQueue						m_orderQueue;						///< shift-queued orders, handed out as the units finish each one (fork)
 
 	Bool									m_isPlayerDead;

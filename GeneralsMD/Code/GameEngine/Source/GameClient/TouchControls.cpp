@@ -181,7 +181,16 @@ const Real WEDGE_INNER = RADIAL_CANCEL / (RADIAL_RING + RADIAL_ITEM_RADIUS + 6.0
 const Real WEDGE_BEYOND = 6.0f;					///< the lit wedge reaches this far past its item
 const UnsignedInt FADED_ALPHA = 72;			///< the keys under an open fan
 const UnsignedInt FADED_LEVEL_ALPHA = 145;	///< level one's items while level two is open
-enum { RADIAL_MOST = 6 };							///< items on a level; past this five and a More slice
+enum { RADIAL_ROOM = 6 };							///< items on a level; past this five and a More slice
+enum { RADIAL_MOST = 8 };							///< and on GÜÇLER's first level, wider (RADIAL_POWERS_RING)
+const Real RADIAL_POWERS_RING = 170.0f;	///< GÜÇLER's level one: wide enough to pass round the crosshair with eight items
+const Real POWERS_CROSSHAIR_CLEAR = 24.0f;	///< and no item nearer the crosshair than this past its rim
+
+/* A power that waits for a target (AIM): picked, the fan closes and the crosshair aims it, the power's
+	 own radius on the ground round it; ATEŞ (the main key) fires, VAZGEÇ (STOP's place) or the phone's
+	 Back drops it.  Fired, a mark stays on the ground where it went for STRIKE_MARK_MS. */
+const UnsignedInt STRIKE_MARK_MS = 2500;
+const Real AIM_SMALLEST_RADIUS = 25.0f;	///< world units: a power without a radius cursor still gets a ring
 
 /* The thumb's reach, as the mockups measure it (experiments/android-touch-mockups/README.md): its
 	 pivot just outside the screen's bottom right corner, every fan item inside 80 mm of it. */
@@ -1823,15 +1832,12 @@ Object *powerHolder( const CommandButton *button )
 	return button->getThingTemplate() != NULL ? player->findAnyExistingObjectWithThingTemplate( button->getThingTemplate() ) : NULL;
 }
 
-/* GÜÇLER's fan: first, while the points plate has points to spend, the promotion screen that spends
-	 them (its count on the badge), then the hidden powers tray's buttons as populateSpecialPowerShortcut
-	 filled them, bought powers and superweapons, captured ones too; one still charging dims, its seconds
-	 on the badge.  So the key is lit by one rule on every side: its fan has something in it. */
+/* GÜÇLER's fan: the hidden powers tray's buttons as populateSpecialPowerShortcut filled them, bought
+	 powers and superweapons, captured ones too, one still charging dimmed with its seconds on the badge;
+	 then, while the points plate has points to spend, the promotion screen that spends them (its count
+	 on the badge).  So the key is lit by one rule on every side: its fan has something in it. */
 void fillPowers( Fan &fan )
 {
-	const Int points = ThePlayerList->getLocalPlayer()->getSciencePurchasePoints();
-	if (points > 0)
-		addItem( fan, JOB_PROMOTE, word( "GUI:TouchPromote" ), GLYPH_POWERS ).badge = points;
 	for (Int i = 0; i < MAX_SPECIAL_POWER_SHORTCUTS; ++i)
 	{
 		GameWindow *cell = TheControlBar->getShownPowerShortcut( i );
@@ -1856,6 +1862,10 @@ void fillPowers( Fan &fan )
 		if (module->getReadyFrame() > frame)
 			item.badge = (Int)((module->getReadyFrame() - frame + LOGICFRAMES_PER_SECOND - 1) / LOGICFRAMES_PER_SECOND);
 	}
+	// last, so ringOne stands it at the end farthest from the thumb, the powers nearest
+	const Int points = ThePlayerList->getLocalPlayer()->getSciencePurchasePoints();
+	if (points > 0)
+		addItem( fan, JOB_PROMOTE, word( "GUI:TouchPromote" ), GLYPH_POWERS ).badge = points;
 }
 
 /// TOPLANMA's fan: every building that rallies, then each kind of factory there is
@@ -2031,22 +2041,58 @@ Bool ringOnScreen( const Ring &ring )
 	return TRUE;
 }
 
-/// level one: centred on the way to the crosshair, turned the least either way that keeps it on the screen
+/// no item of `ring` over the crosshair, where GÜÇLER's power will be aimed
+Bool ringClearOfCrosshair( const Ring &ring )
+{
+	const Real clear = (RADIAL_ITEM_RADIUS + POWERS_CROSSHAIR_CLEAR) * dpPixels();
+	for (Int i = 0; i < ring.count; ++i)
+		if (distanceBetween( ring.centre[ i ], crosshair() ) < clear)
+			return FALSE;
+	return TRUE;
+}
+
+/// the items in the other order, so the last stands at the other end
+void reverseRing( Ring &ring )
+{
+	for (Int i = 0, j = ring.count - 1; i < j; ++i, --j)
+	{
+		const ICoord2D centre = ring.centre[ i ];
+		const Real angle = ring.angle[ i ];
+		ring.centre[ i ] = ring.centre[ j ];
+		ring.angle[ i ] = ring.angle[ j ];
+		ring.centre[ j ] = centre;
+		ring.angle[ j ] = angle;
+	}
+}
+
+/* Level one: centred on the way to the crosshair, turned the least either way that keeps it on the
+	 screen.  GÜÇLER's turns the other way, wider and off the crosshair, so the target stays in sight, its
+	 first item (the powers) nearest the thumb and the last (PROMOTE) farthest. */
 Ring ringOne( Control key, Int count )
 {
+	const Bool powers = key == CONTROL_POWERS;
 	const ICoord2D origin = keyCentre( key );
-	const Real axis = directionTo( origin, crosshair() );
-	const Real step = RADIAL_STEP_DEGREES * PI / 180.0f;
+	const Real axis = powers ? directionTo( crosshair(), origin ) : directionTo( origin, crosshair() );
+	const Real radius = powers ? RADIAL_POWERS_RING : RADIAL_RING;
+	const Real step = powers ? 2.0f * asinf( (RADIAL_ITEM_RADIUS + RADIAL_ITEM_GAP * 0.5f) / RADIAL_POWERS_RING ) : RADIAL_STEP_DEGREES * PI / 180.0f;
 	const Real degree = PI / 180.0f;
 	enum { MOST_TURN = 180 };
-	for (Int turn = 0; turn <= MOST_TURN; ++turn)
-		for (Int side = 1; side >= -1; side -= 2)
+	Ring found = layRing( origin, radius * dpPixels(), axis, step, count );
+	Bool fits = FALSE;
+	for (Int turn = 0; turn <= MOST_TURN && !fits; ++turn)
+		for (Int side = 1; side >= -1 && !fits; side -= 2)
 		{
-			const Ring ring = layRing( origin, RADIAL_RING * dpPixels(), axis + side * turn * degree, step, count );
-			if (ringOnScreen( ring ))
-				return ring;
+			const Ring ring = layRing( origin, radius * dpPixels(), axis + side * turn * degree, step, count );
+			if (ringOnScreen( ring ) && (!powers || ringClearOfCrosshair( ring )))
+			{
+				found = ring;
+				fits = TRUE;
+			}
 		}
-	return layRing( origin, RADIAL_RING * dpPixels(), axis, step, count );
+	if (powers && found.count > 1
+		&& distanceBetween( found.centre[ 0 ], thumbPivot() ) > distanceBetween( found.centre[ found.count - 1 ], thumbPivot() ))
+		reverseRing( found );
+	return found;
 }
 
 /// no level two item over the held key, the main key or a level one item, which stay live under it
@@ -2170,6 +2216,18 @@ struct FanState
 };
 FanState theFan = { CONTROL_NONE, FALSE, { 0, 0 }, -1, -1, -1, 0, 0 };
 
+/// the power being aimed (AIM), and the mark where the last one went
+struct PowerAim { Bool on; Item item; };
+PowerAim theAim;
+Bool theAimEscape = FALSE;
+struct StrikeMark { Coord3D at; Real radius; UnsignedInt since; Bool on; };
+StrikeMark theStrike;
+
+Bool aiming( void )
+{
+	return theAim.on;
+}
+
 void openFan( Control key, Bool sticky )
 {
 	theFan.key = key;
@@ -2202,6 +2260,8 @@ void noticeNewMatch( void )
 		theLitTeam = -1;
 		theSpentCount = 0;
 		closeFan();
+		theAim.on = FALSE;
+		theStrike.on = FALSE;
 		theBigMapOpen = FALSE;
 		theModeWindowOpen = FALSE;
 		theSideLogged = FALSE;
@@ -2236,13 +2296,19 @@ void noticeSide( void )
 }
 
 /// a level as it shows: from its page, five and More when the rest does not fit in six
-Fan levelShown( const Fan &all, Int page )
+/// the items a level of the open fan holds: GÜÇLER's first, eight; every other, six
+Int levelRoom( Int level )
+{
+	return theFan.key == CONTROL_POWERS && level == 0 ? RADIAL_MOST : RADIAL_ROOM;
+}
+
+Fan levelShown( const Fan &all, Int page, Int most )
 {
 	Fan shown;
 	shown.count = 0;
-	const Bool paged = all.count > RADIAL_MOST;
+	const Bool paged = all.count > most;
 	const Int first = paged ? min( page, all.count - 1 ) : 0;
-	const Int room = paged ? RADIAL_MOST - 1 : RADIAL_MOST;
+	const Int room = paged ? most - 1 : most;
 	for (Int i = first; i < all.count && shown.count < room; ++i)
 		shown.items[ shown.count++ ] = all.items[ i ];
 	if (paged)
@@ -2251,9 +2317,9 @@ Fan levelShown( const Fan &all, Int page )
 }
 
 /// the page after `page`, back to the first after the last
-Int nextPage( const Fan &all, Int page )
+Int nextPage( const Fan &all, Int page, Int level )
 {
-	const Int next = page + RADIAL_MOST - 1;
+	const Int next = page + levelRoom( level ) - 1;
 	return next < all.count ? next : 0;
 }
 
@@ -2264,7 +2330,7 @@ FanView viewFan( void )
 {
 	FanView view;
 	view.all[ 0 ] = fanOf( theFan.key, NULL );
-	view.shown[ 0 ] = levelShown( view.all[ 0 ], theFan.page[ 0 ] );
+	view.shown[ 0 ] = levelShown( view.all[ 0 ], theFan.page[ 0 ], levelRoom( 0 ) );
 	view.ring[ 0 ] = ringOne( theFan.key, view.shown[ 0 ].count );
 	view.all[ 1 ].count = view.shown[ 1 ].count = view.ring[ 1 ].count = 0;
 	if (theFan.opened >= view.shown[ 0 ].count || (theFan.opened >= 0 && view.shown[ 0 ].items[ theFan.opened ].job != JOB_OPEN))
@@ -2272,7 +2338,7 @@ FanView viewFan( void )
 	if (theFan.opened >= 0)
 	{
 		view.all[ 1 ] = fanOf( theFan.key, &view.shown[ 0 ].items[ theFan.opened ] );
-		view.shown[ 1 ] = levelShown( view.all[ 1 ], theFan.page[ 1 ] );
+		view.shown[ 1 ] = levelShown( view.all[ 1 ], theFan.page[ 1 ], levelRoom( 1 ) );
 		view.ring[ 1 ] = ringTwo( theFan.key, view.ring[ 0 ], theFan.opened, view.shown[ 1 ].count );
 	}
 	// a unit under a held finger counts what the lift will add to its line
@@ -2323,7 +2389,7 @@ void followFinger( const ICoord2D &finger, UnsignedInt now )
 			light( 1, place, now );
 			if (view.shown[ 1 ].items[ place ].job == JOB_MORE && now - theFan.litSince >= RADIAL_MORE_MS)
 			{
-				theFan.page[ 1 ] = nextPage( view.all[ 1 ], theFan.page[ 1 ] );
+				theFan.page[ 1 ] = nextPage( view.all[ 1 ], theFan.page[ 1 ], 1 );
 				theFan.litSince = now;
 			}
 			return;
@@ -2346,7 +2412,7 @@ void followFinger( const ICoord2D &finger, UnsignedInt now )
 	}
 	else if (item.job == JOB_MORE && now - theFan.litSince >= RADIAL_MORE_MS)
 	{
-		theFan.page[ 0 ] = nextPage( view.all[ 0 ], theFan.page[ 0 ] );
+		theFan.page[ 0 ] = nextPage( view.all[ 0 ], theFan.page[ 0 ], 0 );
 		theFan.opened = -1;
 		theFan.litSince = now;
 	}
@@ -2790,6 +2856,44 @@ void firePower( const Item &item )
 		placeAtCrosshair();
 }
 
+/// the power's own targeting circle in world units, as the desktop's radius cursor reads it
+Real aimRadius( const Item &item )
+{
+	const SpecialPowerTemplate *power = item.button != NULL ? item.button->getSpecialPowerTemplate() : NULL;
+	const Real radius = power != NULL ? power->getRadiusCursorRadius( ThePlayerList->getLocalPlayer() ) : 0.0f;
+	return max( radius, AIM_SMALLEST_RADIUS );
+}
+
+/// a power that waits for a spot or a target: aimed first.  One with no target (Cash Hack) fires on the pick
+void pickPower( const Item &item )
+{
+	if (item.button == NULL || (item.button->getOptions() & COMMAND_OPTION_NEED_TARGET) == 0)
+	{
+		firePower( item );
+		return;
+	}
+	theAim.on = TRUE;
+	theAim.item = item;
+}
+
+/// ATEŞ: the power fired at the crosshair by the tray's own button, the mark left where it went
+void fireAim( void )
+{
+	if (!theAim.on)
+		return;
+	theAim.on = FALSE;
+	const ICoord2D centre = crosshair();
+	theStrike.on = TheTacticalView->screenToTerrain( &centre, &theStrike.at );
+	theStrike.radius = aimRadius( theAim.item );
+	theStrike.since = Clock_Milliseconds();
+	firePower( theAim.item );
+}
+
+void cancelAim( void )
+{
+	theAim.on = FALSE;
+}
+
 /// the number key's own messages: team `squad` selected, and with `look` the camera taken there too
 void pickTeam( Int squad, Bool look )
 {
@@ -2829,7 +2933,7 @@ void doItem( const Item &item, Bool rested )
 		case JOB_GARRISON:				giveGarrison( item.thing, item.category ); return;
 		case JOB_RALLY:						giveRally( item.category ); return;
 		case JOB_PLACE:						placeStructure( item ); return;
-		case JOB_POWER:						firePower( item ); return;
+		case JOB_POWER:						pickPower( item ); return;
 		case JOB_TEAM:						pickTeam( item.category, rested ); return;
 		case JOB_TEAM_NEW:				makeTeam(); return;
 		case JOB_PROMOTE:					TheMessageStream->appendMessage( GameMessage::MSG_META_TOGGLE_PURCHASE_SCIENCE ); return;	// the points key's own message
@@ -2924,6 +3028,14 @@ void sellSelected( void )
 
 void giveOrder( const Order &order )
 {
+	if (aiming() && (order.control == CONTROL_MAIN || order.control == CONTROL_STOP))
+	{
+		if (order.control == CONTROL_MAIN)
+			fireAim();
+		else
+			cancelAim();
+		return;
+	}
 	if (fanKey( order.control ))
 	{
 		if (order.tap)
@@ -3078,7 +3190,7 @@ void liftFan( const Grab &grab, Int x, Int y )
 			theFan.sticky = TRUE;
 			return;
 		case JOB_MORE:
-			theFan.page[ theFan.litLevel ] = nextPage( view.all[ theFan.litLevel ], theFan.page[ theFan.litLevel ] );
+			theFan.page[ theFan.litLevel ] = nextPage( view.all[ theFan.litLevel ], theFan.page[ theFan.litLevel ], theFan.litLevel );
 			if (theFan.litLevel == 0)
 				theFan.opened = -1;
 			theFan.sticky = TRUE;
@@ -3116,7 +3228,7 @@ Bool tapOpenFan( Int x, Int y )
 			theFan.page[ 1 ] = 0;
 			return TRUE;
 		case JOB_MORE:
-			theFan.page[ level ] = nextPage( view.all[ level ], theFan.page[ level ] );
+			theFan.page[ level ] = nextPage( view.all[ level ], theFan.page[ level ], level );
 			if (level == 0)
 				theFan.opened = -1;
 			return TRUE;
@@ -3950,6 +4062,55 @@ void drawGroundRing( Int cx, Int cy, Real radius, Real width, Color color )
 	}
 }
 
+/// a circle of `radius` world units lying on the ground round `at`, as the camera sees it; FALSE off the screen
+Bool drawWorldRing( const Coord3D &at, Real radius, Real width, Color color )
+{
+	enum { SEGMENTS = 48 };
+	ICoord2D last, here;
+	Bool lastSeen = FALSE, any = FALSE;
+	for (Int i = 0; i <= SEGMENTS; ++i)
+	{
+		const Real angle = 2.0f * PI * i / SEGMENTS;
+		// ponytail: flat at the centre's height; a ring on a slope floats or sinks a little
+		const Coord3D point = { at.x + radius * cosf( angle ), at.y + radius * sinf( angle ), at.z };
+		const Bool seen = TheTacticalView->worldToScreen( &point, &here );
+		if (seen && lastSeen)
+			TheDisplay->drawLine( last.x, last.y, here.x, here.y, width, color );
+		any = any || seen;
+		last = here;
+		lastSeen = seen;
+	}
+	return any;
+}
+
+void drawFanTitle( const Item &item );
+
+/* AIM: the power's own radius on the ground round the crosshair, its name on the title plate; and for
+	 STRIKE_MARK_MS after one fired, a ring closing on the spot where it went, fading. */
+void drawAim( void )
+{
+	const UnsignedInt now = Clock_Milliseconds();
+	if (theStrike.on && now - theStrike.since < STRIKE_MARK_MS)
+	{
+		const Real left = 1.0f - (Real)(now - theStrike.since) / STRIKE_MARK_MS;
+		const UnsignedInt alpha = (UnsignedInt)(230 * left);
+		drawWorldRing( theStrike.at, theStrike.radius, lineWidth() * 2.0f, GameMakeColor( 242, 194, 48, alpha ) );
+		drawWorldRing( theStrike.at, theStrike.radius * (0.25f + 0.75f * left), lineWidth(), GameMakeColor( 255, 255, 255, alpha ) );
+	}
+	else
+		theStrike.on = FALSE;
+	if (!aiming())
+		return;
+	const ICoord2D centre = crosshair();
+	Coord3D ground;
+	if (TheTacticalView->screenToTerrain( &centre, &ground ))
+	{
+		drawWorldRing( ground, aimRadius( theAim.item ), lineWidth() * 3.0f, GameMakeColor( 0, 0, 0, 120 ) );
+		drawWorldRing( ground, aimRadius( theAim.item ), lineWidth() * 1.5f, GameMakeColor( 0, 227, 255, 230 ) );
+	}
+	drawFanTitle( theAim.item );
+}
+
 /// part of a circle, clockwise from the top
 void drawArcPart( Int cx, Int cy, Int radius, Real fraction, Real width, Color color )
 {
@@ -4167,6 +4328,20 @@ void drawArc( const ContextLook &context )
 			continue;
 		if (laneHides( control ))
 			continue;
+		if (aiming())
+		{
+			// AIM: ATEŞ on the main key, VAZGEÇ on DUR's, nothing else of the arc
+			if (control != CONTROL_MAIN && control != CONTROL_STOP)
+				continue;
+			const Bool fire = control == CONTROL_MAIN;
+			drawKey( at.x, at.y, radius, fire, isHeld( control ), FALSE );
+			drawGlyph( fire ? GLYPH_POWERS : GLYPH_CLOSE, at.x, fire ? at.y - px( 18.0f ) : at.y, px( fire ? 30.0f : 26.0f ), FALSE );
+			if (fire)
+				drawText( TEXT_MAIN, word( "GUI:TouchFire" ), MAIN_LABEL_DP, at.x, at.y + px( 13.0f ), ALIGN_MIDDLE, ALIGN_MIDDLE, WHITE );
+			else
+				drawNameplate( TEXT_KEY + i, word( "GUI:TouchCancel" ), at.x, at.y, FALSE );
+			continue;
+		}
 		const Bool usable = control == CONTROL_CONTEXT ? context.usable : keyUsable( control );
 		const Color ink = usable ? WHITE : DIM;
 		theKeyAlpha = fanOpen && control != theFan.key ? FADED_ALPHA : 255;
@@ -4650,9 +4825,16 @@ void drawFan( void )
 			const Item &item = view.shown[ level ].items[ place ];
 			const Int slot = level * RADIAL_MOST + place;
 			const UnicodeString label = itemLabel( item );
-			const IRegion2D tag = nameTag( TEXT_RADIAL_NAME + slot, label, ring.centre[ place ], theNameSides[ bestSide ] );
-			keepClearOf( clear, tag );
-			drawTagIn( TEXT_RADIAL_NAME + slot, label, tag, !item.usable || (level == 0 && second) );
+			IRegion2D tag = nameTag( TEXT_RADIAL_NAME + slot, label, ring.centre[ place ], theNameSides[ bestSide ] );
+			// a name that would lie over another or an item takes the side of its own that meets nothing; with
+			// none it is left off, and the title plate names the item under the finger
+			for (Int side = 0; side < NAME_SIDES && meetings( clear, tag ) > 0; ++side)
+				tag = nameTag( TEXT_RADIAL_NAME + slot, label, ring.centre[ place ], theNameSides[ side ] );
+			if (meetings( clear, tag ) == 0)
+			{
+				keepClearOf( clear, tag );
+				drawTagIn( TEXT_RADIAL_NAME + slot, label, tag, !item.usable || (level == 0 && second) );
+			}
 			if (item.badge >= 0)
 				drawBadge( TEXT_RADIAL_BADGE + slot, item.badge, view.ring[ level ].centre[ place ].x + px( RADIAL_ITEM_RADIUS + 4.0f ),
 					view.ring[ level ].centre[ place ].y - px( RADIAL_ITEM_RADIUS ) + px( 14.0f ) );
@@ -5220,6 +5402,16 @@ Bool TouchControls_pointerDown( Int64 id, Int x, Int y )
 	}
 	if ((control == CONTROL_STICK && theStickHeld) || (control == CONTROL_SELECT && theSelectHeld))
 		return FALSE;
+	// AIM: of the arc only ATEŞ and VAZGEÇ are there, each acting as it goes down
+	if (aiming() && control < ARC_KEYS)
+	{
+		if (control == CONTROL_MAIN || control == CONTROL_STOP)
+		{
+			addGrab( id, control, x, y );
+			queueOrder( control, 0.0f, FALSE );
+		}
+		return TRUE;
+	}
 
 	addGrab( id, control, x, y );
 	switch (control)
@@ -5476,6 +5668,7 @@ void TouchControls_draw( void )
 	{
 		drawCrosshair();
 		drawSelectCircle();
+		drawAim();
 		drawTopHud( player );
 		drawModeChip();
 		drawChatKey();
@@ -5490,7 +5683,10 @@ void TouchControls_draw( void )
 	drawTopRight();
 	// a watcher gets the camera, OYUNCULAR, the minimap and the chat: no arc, no fan
 	if (watching())
+	{
 		closeFan();
+		theAim.on = FALSE;
+	}
 	if (keyboard || watching())
 		return;
 	const ContextLook context = contextLook();
@@ -5528,7 +5724,16 @@ GameMessageDisposition TouchControlsTranslator::translateGameMessage( const Game
 		// Escape, and the phone's Back (SDL makes it Escape), close an open mode window before the options menu sees them
 		case GameMessage::MSG_RAW_KEY_DOWN:
 		case GameMessage::MSG_RAW_KEY_UP:
-			if (msg->getArgument( 0 )->integer != KEY_ESC || !modeWindowShown())
+			if (msg->getArgument( 0 )->integer != KEY_ESC)
+				return KEEP_MESSAGE;
+			// and drop a power being aimed (theAimEscape eats its key up too)
+			if (aiming() || theAimEscape)
+			{
+				theAimEscape = msg->getType() == GameMessage::MSG_RAW_KEY_DOWN;
+				cancelAim();
+				return DESTROY_MESSAGE;
+			}
+			if (!modeWindowShown())
 				return KEEP_MESSAGE;
 			if (msg->getType() == GameMessage::MSG_RAW_KEY_DOWN)
 				theModeWindowOpen = FALSE;
@@ -5540,6 +5745,8 @@ GameMessageDisposition TouchControlsTranslator::translateGameMessage( const Game
 		case GameMessage::MSG_RAW_MOUSE_LEFT_DOUBLE_CLICK:
 		{
 			const ICoord2D &at = msg->getArgument( 0 )->pixel;
+			if (GeneralsExpPoints_touchBack( at.x, at.y, TRUE ))
+				return DESTROY_MESSAGE;
 			if (isCrosshairPress( at ))
 				return KEEP_MESSAGE;
 			const Bool taken = TouchControls_pointerDown( TOUCH_POINTER_MOUSE, at.x, at.y );
@@ -5559,6 +5766,8 @@ GameMessageDisposition TouchControlsTranslator::translateGameMessage( const Game
 		case GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP:
 		{
 			const ICoord2D &at = msg->getArgument( 0 )->pixel;
+			if (GeneralsExpPoints_touchBack( at.x, at.y, FALSE ))
+				return DESTROY_MESSAGE;
 			if (isCrosshairPress( at ))
 				return KEEP_MESSAGE;
 			const Bool held = grabOf( TOUCH_POINTER_MOUSE ) != NULL;

@@ -76,8 +76,10 @@ void TouchControls_draw( void );
 /// The chat line onto `bar` (pixels) at touch sizes, its text `pixelsPerDp` times 16 dp (InGameChat.cpp)
 void InGameChat_touchLayout( const IRegion2D &bar, Real pixelsPerDp );
 
-/// The science purchase screen fitted into `area` (pixels), its close key at least 48 dp (GeneralsExpPoints.cpp)
+/// The science purchase screen on the touch sheet, BACK at its bar's left (GeneralsExpPoints.cpp)
 void GeneralsExpPoints_touchLayout( const IRegion2D &area, Real pixelsPerDp );
+/// a finger down (or up) at x, y while that screen is open: TRUE when it was on BACK, which closes it on the lift
+Bool GeneralsExpPoints_touchBack( Int x, Int y, Bool down );
 
 /// The Tab screen (Diplomacy.wnd) is up: the controls stand aside for it until its CLOSE (Diplomacy.cpp)
 Bool Diplomacy_isShown( void );

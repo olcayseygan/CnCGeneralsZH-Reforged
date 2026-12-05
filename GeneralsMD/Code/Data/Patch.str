@@ -11119,6 +11119,14 @@ GUI:TouchPromote
 "PROMOTE"
 END
 
+GUI:TouchFire
+"FIRE"
+END
+
+GUI:TouchCancel
+"CANCEL"
+END
+
 GUI:TouchNoArmy
 "NO ARMY"
 END

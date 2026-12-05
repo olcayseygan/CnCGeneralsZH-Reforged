@@ -61,6 +61,7 @@
 #include "GameClient/ControlBarSidebar.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/TouchControls.h"
+#include "GameClient/TouchBox.h"
 #include "Common/GlobalData.h"
 //-----------------------------------------------------------------------------
 // DEFINES ////////////////////////////////////////////////////////////////////
@@ -70,7 +71,19 @@
 /// this is the cameo the first one marked, NULL for none
 static GameWindow *theArmedCameo = NULL;
 
-static const Real CLOSE_KEY_DP = 48.0f;		///< the smallest target a thumb gets
+/// under touch the screen stands on the menus' sheet (TouchBox): its title, BACK held down, and the
+/// window's own draw, called after the sheet's glass
+static DisplayString *theSheetTitle = NULL;
+static Bool theBackDown = FALSE;
+static GameWinDrawFunc theOwnDraw = NULL;
+
+static void sheetDraw( GameWindow *window, WinInstanceData *instData )
+{
+	const TouchBox::Sheet s = TouchBox::sheet( FALSE );
+	TouchBox::drawSheet( s, theSheetTitle, theBackDown ? UIStyle::KEY_PRESSED : UIStyle::KEY_NORMAL, FALSE );
+	if( theOwnDraw )
+		theOwnDraw( window, instData );
+}
 //-------------------------------------------------------------------------------------------------
 WindowMsgHandledType GeneralsExpPointsInput( GameWindow *window, UnsignedInt msg,
 																			WindowMsgData mData1, WindowMsgData mData2 )
@@ -109,6 +122,7 @@ WindowMsgHandledType GeneralsExpPointsInput( GameWindow *window, UnsignedInt msg
 			return MSG_HANDLED;
 
 		}  // end char
+
 
 	}
 
@@ -184,11 +198,12 @@ WindowMsgHandledType GeneralsExpPointsSystem( GameWindow *window, UnsignedInt ms
 }  // end GeneralsExpPointsSystem
 
 //-----------------------------------------------------------------------------
-/** Under touch, once a frame while a match shows: the promotion screen as large as `area` lets it
-	* stand at its own shape, centred, so its cameos and talent plates grow with it, and its close key
-	* at least CLOSE_KEY_DP wide and tall from its top right corner.  Nothing while it is already there. */
+/** Under touch, once a frame while a match shows: the promotion screen on the menus' sheet over the
+	* whole safe area, BACK at its bar's left as on every touch sheet (TouchBox), the window's own panels
+	* as large as the sheet's body lets them stand at their shape, centred in it.  The window's close key
+	* goes: BACK and the phone's Back close it.  Nothing while it is already there. */
 //-----------------------------------------------------------------------------
-void GeneralsExpPoints_touchLayout( const IRegion2D &area, Real pixelsPerDp )
+void GeneralsExpPoints_touchLayout( const IRegion2D &, Real )
 {
 	static const NameKeyType screenID = NAMEKEY( "GeneralsExpPoints.wnd:GenExpParent" );
 	static const NameKeyType exitID = NAMEKEY( "GeneralsExpPoints.wnd:ButtonExit" );
@@ -196,41 +211,65 @@ void GeneralsExpPoints_touchLayout( const IRegion2D &area, Real pixelsPerDp )
 	if (screen == NULL || TheControlBar == NULL || !TheControlBar->isPurchaseScienceVisible())
 	{
 		theArmedCameo = NULL;
+		theBackDown = FALSE;
 		return;
 	}
 
-	ICoord2D size;
+	const TouchBox::Sheet s = TouchBox::sheet( FALSE );
+	ICoord2D size, at;
 	screen->winGetSize( &size.x, &size.y );
+	screen->winGetScreenPosition( &at.x, &at.y );
 	if (size.x <= 0 || size.y <= 0)
 		return;
-	const Real scale = MIN( (Real)area.width() / size.x, (Real)area.height() / size.y );
+	const Real scale = MIN( (Real)s.body.width() / size.x, (Real)s.body.height() / size.y );
 	const ICoord2D fitted = { REAL_TO_INT_FLOOR( size.x * scale ), REAL_TO_INT_FLOOR( size.y * scale ) };
 	IRegion2D to;
-	to.lo.x = area.lo.x + (area.width() - fitted.x) / 2;
-	to.lo.y = area.lo.y + (area.height() - fitted.y) / 2;
+	to.lo.x = s.body.lo.x + (s.body.width() - fitted.x) / 2;
+	to.lo.y = s.body.lo.y + (s.body.height() - fitted.y) / 2;
 	to.hi.x = to.lo.x + fitted.x;
 	to.hi.y = to.lo.y + fitted.y;
-
-	ICoord2D at;
-	screen->winGetScreenPosition( &at.x, &at.y );
 	if (at.x == to.lo.x && at.y == to.lo.y && size.x == fitted.x && size.y == fitted.y)
 		return;
 	ControlBar_fitWindowTree( TheControlBar, screen, to );
 
 	GameWindow *exit = TheWindowManager->winGetWindowFromId( screen, exitID );
-	if (exit == NULL)
-		return;
-	const Int least = REAL_TO_INT_CEIL( CLOSE_KEY_DP * pixelsPerDp );
-	IRegion2D key;
-	exit->winGetScreenPosition( &key.lo.x, &key.lo.y );
-	exit->winGetSize( &key.hi.x, &key.hi.y );
-	key.hi.x += key.lo.x;
-	key.hi.y += key.lo.y;
-	if (key.width() >= least && key.height() >= least)
-		return;
-	key.lo.x = key.hi.x - MAX( least, key.width() );
-	key.hi.y = key.lo.y + MAX( least, key.height() );
-	TheControlBar->placeWindowAt( exit, key );
+	if (exit != NULL)
+		exit->winHide( TRUE );
+	if (screen->winGetDrawFunc() != sheetDraw)
+	{
+		theOwnDraw = screen->winGetDrawFunc();
+		screen->winSetDrawFunc( sheetDraw );
+	}
+	if (theSheetTitle == NULL)
+		theSheetTitle = TheDisplayStringManager->newDisplayString();
+	GameFont *font = TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE );
+	theSheetTitle->setFont( font );
+	theSheetTitle->setText( UIStyle::fitText( UIStyle::capitals( TheGameText->fetch( "GUI:TouchPromote" ) ), font, s.title.width() ) );
+}
+
+//-----------------------------------------------------------------------------
+/** A phone's BACK, the sheet's and no window's (it stands outside the fitted window, so the touch
+	* layer hands its fingers here): pressed and lifted on it, the screen closes as Escape does. */
+//-----------------------------------------------------------------------------
+Bool GeneralsExpPoints_touchBack( Int x, Int y, Bool down )
+{
+	if (TheControlBar == NULL || !TheControlBar->isPurchaseScienceVisible())
+		return FALSE;
+	const Bool onBack = TouchBox::holds( TouchBox::sheet( FALSE ).back, x, y );
+	if (down)
+	{
+		theBackDown = onBack;
+		return onBack;
+	}
+	const Bool close = theBackDown && onBack;
+	const Bool was = theBackDown;
+	theBackDown = FALSE;
+	if (close)
+	{
+		theArmedCameo = NULL;
+		TheControlBar->hidePurchaseScience();
+	}
+	return was;
 }
 
 //-----------------------------------------------------------------------------

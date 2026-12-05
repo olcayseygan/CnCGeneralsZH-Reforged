@@ -4179,14 +4179,14 @@ void InGameUI::drawClassicMessages( void )
 		return;
 
 	// the screen's own top left corner, not the menus' 4:3 box; HudWidth's centred area's on a screen
-	// wider than the choice; under touch, below the minimap's plate
+	// wider than the choice; under touch, centred at the top middle, under the top plates
 	const Bool touch = TouchControls_enabled();
 	const Int x = touch ? TouchControls_messageCorner().x : hudPlay().lo.x + m_messagePosition.x;
 	Int y = touch ? TouchControls_messageCorner().y : m_messagePosition.y;
 	Int oldest = CLASSIC_MESSAGES - 1;
 	if( touch )
 	{
-		// the newest lines keep to the top; past TAKIM's reach the oldest go first
+		// the newest lines keep to the top; past the focus area's top the oldest go first
 		const Int foot = TouchControls_messageFoot();
 		Int stacked = y;
 		oldest = -1;
@@ -4207,7 +4207,7 @@ void InGameUI::drawClassicMessages( void )
 			continue;
 		UnsignedByte r, g, b, a;
 		GameGetColorComponents( line.color, &r, &g, &b, &a );
-		line.text->draw( x, y, line.color, GameMakeColor( 0, 0, 0, a ) );
+		line.text->draw( touch ? x - line.text->getWidth() / 2 : x, y, line.color, GameMakeColor( 0, 0, 0, a ) );
 		y += line.text->getFont()->height;
 	}
 }

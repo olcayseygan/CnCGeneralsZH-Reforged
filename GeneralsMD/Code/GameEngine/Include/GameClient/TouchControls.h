@@ -48,10 +48,10 @@ ICoord2D TouchControls_crosshair( void );
 /// the leftmost arc key shown.  FALSE when the controls are off
 Bool TouchControls_openColumns( Int *left, Int *right );
 
-/// Where the message lines start: under the minimap's plate, clear of the camera hole
+/// Where the message lines start: their middle on the screen's, their top under the top plates
 ICoord2D TouchControls_messageCorner( void );
 
-/// The lowest pixel a message line may reach: above TAKIM and its reach
+/// The lowest pixel a message line may reach: above the focus area
 Int TouchControls_messageFoot( void );
 
 /// The right edge, in pixels, of the superweapon timers along the top: left of the points plate

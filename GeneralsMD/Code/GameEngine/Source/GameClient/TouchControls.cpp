@@ -134,12 +134,23 @@ const Real PLATE_GAP = 12.0f;					///< steel between a plate's edge and what it 
 /* The top plates hug what they carry, about 5 dp of steel round it (round 7, kanban #1059: they
 	 took about 11% of a phone's screen and read heavy): the measures are the art's, sides.py's MAP,
 	 MONEY_GLASS, POINTS_KEY, CHIP and OPTIONS in the wrapper's experiments/android-touch-mockups/. */
-const Real MINIMAP_LEFT = SAFE_SIDE + 5.0f, MINIMAP_TOP = 5.0f, MINIMAP_SIZE = 76.0f;
-const Real MINIMAP_PLATE_WIDTH = 143.0f, MINIMAP_PLATE_HEIGHT = 90.0f;	///< TouchMinimapPower: the minimap and the power bar standing beside it
-const Real MONEY_PLATE_LEFT = 139.0f, MONEY_PLATE_RIGHT = 288.0f, MONEY_PLATE_HEIGHT = 42.0f;	///< TouchMoneyPlate, its art starting under the minimap plate's edge
+/* The minimap's plate is drawn RADAR_SCALE times its art (owner, 2026-12-05: "make the radar somewhat
+	 bigger"), grown from the safe line down and right, so the strip left of the line stays the camera
+	 hole's and the minimap's glass grows from 76 dp to 95.  radarX and radarY take an art measure there. */
+const Real RADAR_SCALE = 1.25f;
+inline Real radarX( Real art ) { return SAFE_SIDE + (art - SAFE_SIDE) * RADAR_SCALE; }
+inline Real radarY( Real art ) { return art * RADAR_SCALE; }
+const Real MINIMAP_LEFT = radarX( SAFE_SIDE + 5.0f ), MINIMAP_TOP = radarY( 5.0f ), MINIMAP_SIZE = 76.0f * RADAR_SCALE;
+const Real MINIMAP_PLATE_WIDTH = radarX( 143.0f ), MINIMAP_PLATE_HEIGHT = radarY( 90.0f );	///< TouchMinimapPower: the minimap and the power bar standing beside it
+/// TouchMoneyPlate at its own size, its art starting 4 dp under the minimap plate's edge; MONEY_SHIFT is how far the bigger minimap moved it
+const Real MONEY_SHIFT = MINIMAP_PLATE_WIDTH - 143.0f;
+const Real MONEY_PLATE_LEFT = 139.0f + MONEY_SHIFT, MONEY_PLATE_RIGHT = 288.0f + MONEY_SHIFT, MONEY_PLATE_HEIGHT = 42.0f;
 const Real MONEY_INSET_DP = 8.0f;			///< from the glass's left edge to the $
-const Real POINTS_PLATE_INSET = 398.0f, POINTS_PLATE_WIDTH = 180.0f, POINTS_PLATE_HEIGHT = 61.0f;	///< TouchPointsPlate, its left edge that far from the screen's right
-const Real POINTS_KEY_INSET = 368.0f, POINTS_KEY_RIGHT_INSET = 238.0f;	///< its key's left and right edges, from the screen's right
+/* The top right reads as one row (owner, 2026-12-05: "the top right is messy"): the points key, the
+	 selection chip and the settings key 8 dp apart, as the chip and the key always were; the points plate
+	 and its key moved 4 and 6 dp right for it, so Turkiye's panel keeps a gap before the top right one. */
+const Real POINTS_PLATE_INSET = 394.0f, POINTS_PLATE_WIDTH = 180.0f, POINTS_PLATE_HEIGHT = 61.0f;	///< TouchPointsPlate, its left edge that far from the screen's right
+const Real POINTS_KEY_INSET = 362.0f, POINTS_KEY_RIGHT_INSET = 232.0f;	///< its key's left and right edges, from the screen's right
 const Real MESSAGE_GAP = 6.0f;					///< between the minimap's plate and the messages under it
 const Real SQUARE_KEY = 52.0f;				///< close, chat and the players' key
 const Real TOP_KEY = 48.0f;						///< settings and the points key on the top plates: the spec's smallest target
@@ -147,7 +158,8 @@ const Real TOP_KEY_TOP = 5.0f;
 const Real CHIP_WIDTH = 128.0f;
 const Real TOP_RIGHT_FOOT = 61.0f;
 /// under the money, right of the minimap's plate and clear of Turkiye's point on its end
-const Real CHAT_KEY_LEFT = MINIMAP_PLATE_WIDTH + 16.0f, CHAT_KEY_TOP = MONEY_PLATE_HEIGHT + 8.0f;
+/// (6 dp under it, so the row's foot stays over the focus area at 16:9 now it starts further right)
+const Real CHAT_KEY_LEFT = MINIMAP_PLATE_WIDTH + 16.0f, CHAT_KEY_TOP = MONEY_PLATE_HEIGHT + 6.0f;
 const Real TAB_KEY_WIDTH = 120.0f;			///< OYUNCULAR, a watcher's key to the Tab screen: its word at KEY_LABEL_DP
 const Real CHAT_BAR_HEIGHT = 48.0f;		///< the chat line while it is open, the spec's smallest target
 const Real CHAT_BAR_LEAST = 300.0f;		///< narrower than this between the stick and the arc, it stands under the top plates
@@ -495,10 +507,10 @@ IRegion2D topLeftPlate( void ) { return fromTopLeft( boxAt( 0.0f, 0.0f, MINIMAP_
 
 /// the channel TouchMinimapPower's bar fills up, right of its divider, at the art's own measures
 const Real POWER_CHANNEL_LEFT = 125.0f, POWER_CHANNEL_RIGHT = 135.0f;
-IRegion2D powerChannel( void ) { return fromTopLeft( boxAt( POWER_CHANNEL_LEFT, MINIMAP_TOP, POWER_CHANNEL_RIGHT, MINIMAP_TOP + MINIMAP_SIZE ) ); }
+IRegion2D powerChannel( void ) { return fromTopLeft( boxAt( radarX( POWER_CHANNEL_LEFT ), MINIMAP_TOP, radarX( POWER_CHANNEL_RIGHT ), MINIMAP_TOP + MINIMAP_SIZE ) ); }
 
 IRegion2D moneyPlate( void ) { return fromTopLeft( boxAt( MONEY_PLATE_LEFT, 0.0f, MONEY_PLATE_RIGHT, MONEY_PLATE_HEIGHT ) ); }
-IRegion2D moneyGlass( void ) { return fromTopLeft( boxAt( 151.0f, 5.0f, 271.0f, 33.0f ) ); }
+IRegion2D moneyGlass( void ) { return fromTopLeft( boxAt( 151.0f + MONEY_SHIFT, 5.0f, 271.0f + MONEY_SHIFT, 33.0f ) ); }
 
 /// the local player watches: an observer, or a player out of the match
 Bool watching( void )
@@ -522,7 +534,7 @@ Bool powerless( void )
 	 uses no power, red if a captured building draws power it lacks, filling from a captured plant */
 IRegion2D minimapBox( void )
 {
-	const Real right = watching() ? POWER_CHANNEL_RIGHT : MINIMAP_LEFT + MINIMAP_SIZE;
+	const Real right = watching() ? radarX( POWER_CHANNEL_RIGHT ) : MINIMAP_LEFT + MINIMAP_SIZE;
 	return fromTopLeft( boxAt( MINIMAP_LEFT, MINIMAP_TOP, right, MINIMAP_TOP + MINIMAP_SIZE ) );
 }
 
@@ -4168,7 +4180,18 @@ void drawTopHud( Player *player )
 	// a watcher owns no money and buys no powers: the minimap's plate alone
 	const Bool watcher = watching();
 	const Bool moneyArt = !watcher && drawPlatePiece( "TouchMoneyPlate", moneyPlate() );
-	const Bool minimapArt = drawPlatePiece( "TouchMinimapPower", topLeftPlate() );
+	// TouchMinimapPower at RADAR_SCALE, its safe line standing where it stood at its own size
+	Bool minimapArt = FALSE;
+	if (const Image *plate = imageNamed( "TouchMinimapPower" ))
+	{
+		const IRegion2D box = topLeftPlate();
+		const Int left = box.lo.x + px( radarX( 0.0f ) );		// left of the screen: the bare strip the camera hole takes
+		stretch( plate, left, box.lo.y, left + REAL_TO_INT( artPixels( plate->getImageWidth() ) * RADAR_SCALE ),
+			box.lo.y + REAL_TO_INT( artPixels( plate->getImageHeight() ) * RADAR_SCALE ) );
+		minimapArt = TRUE;
+	}
+	else
+		drawPlate( topLeftPlate() );
 	drawMinimap( minimapBox(), player );
 	if (!watcher)
 		drawPowerBar( powerChannel(), player, TRUE, minimapArt );
@@ -6202,24 +6225,15 @@ Bool TouchControls_openColumns( Int *left, Int *right )
 
 ICoord2D TouchControls_messageCorner( void )
 {
-	ICoord2D corner = { px( SAFE_SIDE + leftShift() + MESSAGE_GAP ), px( MINIMAP_PLATE_HEIGHT + topShift() + MESSAGE_GAP ) };
-	// the open chat line under the top plates (a narrow screen) pushes them down past it
-	if (IsInGameChatActive())
-	{
-		const IRegion2D bar = chatBar();
-		if (bar.lo.y <= corner.y && bar.hi.y > corner.y)
-			corner.y = bar.hi.y + px( MESSAGE_GAP );
-	}
+	// the top middle under the top plates (owner, 2026-12-05: the chat at the top centre); x is the lines' middle
+	ICoord2D corner = { screenPixelsWide() / 2, px( TOP_RIGHT_FOOT + topShift() + MESSAGE_GAP ) };
 	return corner;
 }
 
+/// the lines stop over the focus area, the oldest going first, and over the open chat line where that stands higher
 Int TouchControls_messageFoot( void )
 {
-	ICoord2D team;
-	Int radius;
-	spotOf( CONTROL_TEAM, team, radius );
-	Int foot = team.y - REAL_TO_INT( radius * REACH ) - px( MESSAGE_GAP );
-	// and the open chat line coming up from below cuts them above it
+	Int foot = focusArea().lo.y;
 	if (IsInGameChatActive())
 	{
 		const IRegion2D bar = chatBar();

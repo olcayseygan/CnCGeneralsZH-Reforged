@@ -89,12 +89,17 @@ final class Look {
 
     /** Frame A: the dark glass, the double blue line and the lit stroke at its top left. */
     Drawable panel() {
+        return panel(0xA8000000);
+    }
+
+    /** Frame A over a glass of the given colour: lighter where the footage behind it is meant to be seen. */
+    Drawable panel(final int glass) {
         return new Flat() {
             @Override
             public void draw(Canvas c) {
                 float w = getBounds().width(), h = getBounds().height();
                 Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-                p.setColor(0xA8000000);
+                p.setColor(glass);
                 c.drawRect(0, 0, w, h, p);
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(Math.max(2, u));

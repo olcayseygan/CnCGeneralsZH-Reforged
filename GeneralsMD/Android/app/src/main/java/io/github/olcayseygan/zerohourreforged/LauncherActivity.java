@@ -160,6 +160,8 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
         super.onPause();
         if (scanner != null)
             scanner.stop();
+        if (battle != null)
+            battle.pause();
     }
 
     @Override
@@ -167,6 +169,8 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
         super.onResume();
         if (scanner != null && preview != null && preview.getVisibility() == View.VISIBLE)
             scanner.start();
+        if (battle != null)
+            battle.resume();
     }
 
     @Override
@@ -268,6 +272,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
             }
             screen.removeAllViews();
             panel = null;
+            battle = null;
             android.graphics.Bitmap logo = android.graphics.BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher_foreground);
             android.graphics.Rect crop = new android.graphics.Rect(
                 LOGO_CROP.left * logo.getWidth() / LOGO_SOURCE, LOGO_CROP.top * logo.getHeight() / LOGO_SOURCE,
@@ -426,6 +431,10 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
 
     private String launchArgs;
     private boolean homeShown;
+    // the footage behind home and the panels after it; clear under home's lighter glass, blurred under the rest
+    private Battle battle;
+    private static final float BATTLE_BLUR = 7;
+    private static final int HOME_GLASS = 0x66000000;
     private volatile List<Servers.Server> servers;
     private volatile boolean serversAsked;
     private Servers.Server server;
@@ -454,6 +463,12 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
         }
         newPanel(getString(R.string.zh_app_name), "v" + installedVersion);
         homeShown = true;
+        if (battle == null) {
+            battle = new Battle(this, BATTLE_BLUR * look.u);
+            screen.addView(battle, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        battle.setBlurred(false);
+        panel.setBackground(look.panel(HOME_GLASS));
         String state;
         if (list == null)
             state = getString(R.string.zh_offline);
@@ -595,7 +610,11 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
             scanner.stop();
             scanner = null;
         }
-        screen.removeAllViews();
+        for (int i = screen.getChildCount() - 1; i >= 0; i--)
+            if (screen.getChildAt(i) != battle)
+                screen.removeViewAt(i);
+        if (battle != null)
+            battle.setBlurred(true);
         homeShown = false;
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);

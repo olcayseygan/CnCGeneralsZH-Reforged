@@ -420,6 +420,7 @@ final class Look {
             paint.setShader(null);
             float logoWidth = logoHeight * logoCrop.width() / logoCrop.height();
             paint.setFilterBitmap(true);
+            paint.setColor(WHITE); // the bitmap takes the paint's alpha, which the last ember left faint
             c.drawBitmap(logo, logoCrop, new android.graphics.RectF(cx - logoWidth / 2, logoTop, cx + logoWidth / 2, logoTop + logoHeight), paint);
 
             paint.setTextAlign(Paint.Align.CENTER);

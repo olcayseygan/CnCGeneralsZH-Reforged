@@ -496,7 +496,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
         return row(ViewGroup.LayoutParams.MATCH_PARENT, -1, HOME_GAP);
     }
 
-    private static final float HOME_GAP = 14, BLOCK_PAD = 16;
+    private static final float HOME_GAP = 14, BLOCK_PAD = 16, BLOCK_KEY_WIDTH = 132;
 
     /**
      * One way to play as a box of its own: its name and what it holds on the left, its key on the right, and under
@@ -520,7 +520,8 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
         top.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         Look.Key key = look.key(this, keyLabel, primary, false);
         key.setOnClickListener(v -> action.run());
-        LinearLayout.LayoutParams keyParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, look.px(Look.KEY));
+        // narrower than a foot's primary key, so the box's words keep one line
+        LinearLayout.LayoutParams keyParams = new LinearLayout.LayoutParams(look.px(BLOCK_KEY_WIDTH), look.px(Look.KEY));
         keyParams.leftMargin = look.px(Look.GAP * 2);
         top.addView(key, keyParams);
         block.setTag(key); // the caller enables or dims it

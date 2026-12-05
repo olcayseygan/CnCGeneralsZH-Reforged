@@ -632,6 +632,7 @@ struct OnlineFriend
 	UnicodeString roomName;
 	Bool joinable;						///< the room has a free seat and has not started
 	Bool locked;							///< the room has a password (an invite waives it)
+	char platform;						///< a signed-in friend's platform letter (NetPlatform.h), 0 for none
 };
 /* Every row, accepted friends first, then requests to us, ours out, blocked; by nick inside each.  Returns
 	 a serial that moves on with every change (0 before any list this sign-in). */

@@ -1339,6 +1339,9 @@ static std::vector<CardBox> s_cardBoxes;
 /// his zerohour.gg badges after the nick in the head, relative to the card's top left; size 0 for none
 static AsciiString s_cardBadgeNick;
 static Int s_cardBadgeX = 0, s_cardBadgeMiddle = 0, s_cardBadgeSize = 0;
+/// his platform's mark before the nick, on the badges' middle; 0 for none
+static char s_cardPlatform = 0;
+static Int s_cardPlatformX = 0, s_cardPlatformSize = 0;
 
 /// a length on the card as authored at 1080, in the window's pixels
 static Int at( Real at1080 )
@@ -1665,6 +1668,7 @@ static void layOutCard( Int width )
 	s_cardPictures.clear();
 	s_cardBoxes.clear();
 	s_cardBadgeSize = 0;
+	s_cardPlatformSize = 0;
 
 	const AsciiString nick( lookAtPlayerName.c_str() );
 	OnlinePlayerInfo card;
@@ -1703,9 +1707,13 @@ static void layOutCard( Int width )
 		card.hasRating ? UIStyle::ladderText( card.shown(), card.hasElo ) : none, aiLeft - at( 40 ) );
 	UnicodeString shown;
 	shown.translate( nick );
-	const Int nickLeft = x0 + at( 120 );
 	// his badges right after the nick, as tall as its letters; the nick gives way to them, never they to it
 	const Int badgeSize = strong ? TheWindowManager->winFontHeight( strong ) : at( 30 );
+	// his platform's mark before it, as tall
+	s_cardPlatform = OnlinePlatformOf( nick );
+	s_cardPlatformX = x0 + at( 120 );
+	s_cardPlatformSize = badgeSize;
+	const Int nickLeft = s_cardPlatformX + UIStyle::platformRoom( s_cardPlatform, badgeSize );
 	const Int badgeGap = at( 12 );
 	const Int badges = UIStyle::badgesWidth( nick, badgeSize );
 	Int nickRoom = ratingsLeft - at( 24 ) - nickLeft;
@@ -1721,7 +1729,7 @@ static void layOutCard( Int width )
 	}
 	UnicodeString room;
 	const UnicodeString where = cardWhere( nick, card, room );
-	Int whereLeft = nickLeft;
+	Int whereLeft = s_cardPlatformX;
 	const Image *light = card.notOnline ? NULL : UIStyle::pingImage( card.ping );
 	if( light )
 	{
@@ -1950,6 +1958,7 @@ static void drawCardWindow( GameWindow *window, WinInstanceData *instData )
 	}
 	if( s_cardBadgeSize > 0 )
 		UIStyle::drawBadges( s_cardBadgeNick, x + s_cardBadgeX, y + s_cardBadgeMiddle, s_cardBadgeSize );
+	UIStyle::drawPlatform( s_cardPlatform, x + s_cardPlatformX, y + at( 26 ) + at( 50 ) / 2, s_cardPlatformSize, UIStyle::INK );
 	for( size_t each = 0; each < s_cardWords.size(); each++ )
 	{
 		const CardWords &put = s_cardWords[ each ];
@@ -2328,6 +2337,7 @@ void GameSpyPlayerInfoOverlayShutdown( WindowLayout *layout, void *userData )
 	s_cardPictures.clear();
 	s_cardBoxes.clear();
 	s_cardBadgeSize = 0;
+	s_cardPlatformSize = 0;
 	for (Int tab = 0; tab < CARD_TAB_COUNT; ++tab)
 		s_cardTabs[tab] = NULL;
 	s_addFriend = NULL;		// children of the card, destroyed with it

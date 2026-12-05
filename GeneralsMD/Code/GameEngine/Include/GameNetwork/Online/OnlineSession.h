@@ -158,6 +158,7 @@ struct OnlineFriendRow
 {
 	long long id;
 	std::string nick, status, dir, presence;
+	std::string plat;		///< a signed-in friend's platform letter (NetPlatform.h), empty offline or from an older server
 	long long game;
 	std::string name;
 	Bool joinable, locked;

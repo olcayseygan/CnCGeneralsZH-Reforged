@@ -1066,19 +1066,71 @@ static const Image *platformImage( char platform )
 	return NULL;
 }
 
+/// under this a mark minified from its 64 px cell blurs to a smudge: every mark is drawn at least this big
+static const Int PLATFORM_MIN_SIZE = 12;
+/// under this the Windows mark's four panes are filled rectangles on whole pixels, not the minified picture,
+/// which at 720p's lobby size merged its two columns into two bars
+static const Int PLATFORM_CRISP_SIZE = 24;
+static const Color PLATFORM_OUTLINE = GameMakeColor( 0, 0, 0, 170 );
+
+static Int platformSize( Int size )
+{
+	return size > 0 ? max( size, PLATFORM_MIN_SIZE ) : 0;
+}
+
 Int platformRoom( char platform, Int size )
 {
+	size = platformSize( size );
 	return platformImage( platform ) != NULL && size > 0 ? size + max( 2, size / 3 ) : 0;
+}
+
+/// the Windows mark's 2x2 panes snapped to whole pixels, each on a one-pixel dark edge like the picture's
+static void drawWindowsPanes( Int x, Int top, Int size, Color color )
+{
+	const Int gap = max( 1, size / 8 );
+	const Int pane = ( size - 2 - gap ) / 2;
+	const Int left = x + ( size - 2 * pane - gap ) / 2;
+	const Int upper = top + ( size - 2 * pane - gap ) / 2;
+	for( Int column = 0; column < 2; column++ )
+		for( Int row = 0; row < 2; row++ )
+		{
+			const Int paneX = left + column * ( pane + gap );
+			const Int paneY = upper + row * ( pane + gap );
+			TheDisplay->drawFillRect( paneX - 1, paneY - 1, pane + 2, pane + 2, PLATFORM_OUTLINE );
+		}
+	for( Int column = 0; column < 2; column++ )
+		for( Int row = 0; row < 2; row++ )
+			TheDisplay->drawFillRect( left + column * ( pane + gap ), upper + row * ( pane + gap ), pane, pane, color );
 }
 
 Int drawPlatform( char platform, Int x, Int middle, Int size, Color color )
 {
+	size = platformSize( size );
 	const Image *mark = size > 0 ? platformImage( platform ) : NULL;
 	if( mark == NULL )
 		return 0;
 	const Int top = middle - size / 2;
-	TheDisplay->drawImage( mark, x, top, x + size, top + size, color );
+	if( platform == 'w' && size < PLATFORM_CRISP_SIZE )
+		drawWindowsPanes( x, top, size, color );
+	else
+		TheDisplay->drawImage( mark, x, top, x + size, top + size, color );
 	return platformRoom( platform, size );
+}
+
+UnicodeString platformSpaces( char platform, Int size, GameFont *font )
+{
+	UnicodeString spaces;
+	const Int room = platformRoom( platform, size );
+	if( room <= 0 || font == NULL )
+		return spaces;
+	DisplayString *space = TheDisplayStringManager->newDisplayString();
+	space->setFont( font );
+	space->setText( UnicodeString( u" " ) );
+	const Int spaceWidth = space->getWidth();
+	TheDisplayStringManager->freeDisplayString( space );
+	for( Int at = 0; spaceWidth > 0 && at < room; at += spaceWidth )
+		spaces.concat( (WideChar)' ' );
+	return spaces;
 }
 
 /// the server's own words, which the site may write in UTF-8 (a city with an umlaut)

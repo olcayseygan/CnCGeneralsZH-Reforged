@@ -324,8 +324,18 @@ Bool OnlineGetPlayerInfo( const AsciiString &nick, OnlinePlayerInfo &out )
 
 char OnlinePlatformOf( const AsciiString &nick )
 {
+	if (!OnlineIsEnabled() || nick.isEmpty())
+		return 0;
 	OnlinePlayerInfo info;
-	return OnlineIsEnabled() && nick.isNotEmpty() && OnlineGetPlayerInfo( nick, info ) ? info.platform : 0;
+	if (OnlineGetPlayerInfo( nick, info ) && info.platform)
+		return info.platform;
+	// no card yet (a friend never met in a room): his friend row carries it while he is signed in
+	const std::string key = OnlineNickKey( nick.str() );
+	const OnlineSession &s = OnlineSession::get();
+	for (std::map<long long, OnlineFriendRow>::const_iterator it = s.friendRows.begin(); it != s.friendRows.end(); ++it)
+		if (OnlineNickKey( it->second.nick ) == key && it->second.plat.size() == 1)
+			return NetPlatformValid( it->second.plat[0] );
+	return 0;
 }
 
 OnlineBadges OnlineParseBadges( const AsciiString &badges )

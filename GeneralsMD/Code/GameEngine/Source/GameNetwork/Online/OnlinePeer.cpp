@@ -757,6 +757,8 @@ void OnlineSession::noteCard( const OnlineMessage &m )
 	{
 		c.hasStats = TRUE;
 		c.notOnline = FALSE;
+		if (m.has( "plat" ))
+			c.platform = m.getString( "plat" );		// a player signed in on the server: the card's mark; absent says nothing
 	}
 	else
 	{

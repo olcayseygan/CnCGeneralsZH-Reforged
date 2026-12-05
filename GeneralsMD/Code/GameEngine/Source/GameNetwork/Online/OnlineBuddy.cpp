@@ -28,6 +28,7 @@
 #include "GameNetwork/GameSpy/PingThread.h"
 #include "GameNetwork/GameSpy/ThreadUtils.h"
 #include "GameNetwork/Online/OnlineSession.h"
+#include "GameNetwork/NetPlatform.h"
 
 #include <algorithm>
 #include <deque>
@@ -157,6 +158,8 @@ Bool OnlineParseFriendRow( const OnlineMessage &m, OnlineFriendRow &out )
 	out.presence = m.getString( "presence", "offline" );
 	if (out.status != "accepted" || out.presence.empty())
 		out.presence = "offline";		// the server says presence only of a friend
+	if (out.presence != "offline")
+		out.plat = m.getString( "plat" );		// his platform mark while signed in; an older server sends none
 	if (out.presence == "room")
 	{
 		out.game = m.getInt( "game" );
@@ -197,7 +200,7 @@ void OnlineSession::noteFriendRow( const OnlineFriendRow &row )
 	}
 	if (had && before.status == row.status && before.dir == row.dir && before.presence == row.presence
 		&& before.game == row.game && before.name == row.name && before.joinable == row.joinable
-		&& before.locked == row.locked && before.nick == row.nick)
+		&& before.locked == row.locked && before.nick == row.nick && before.plat == row.plat)
 		return;
 	friendRows[row.id] = row;
 	++friendsSerial;
@@ -422,6 +425,7 @@ UnsignedInt OnlineGetFriends( std::vector<OnlineFriend> &out )
 		f.roomName = UnicodeString( MultiByteToWideCharSingleLine( r.name.c_str() ).c_str() );
 		f.joinable = r.joinable;
 		f.locked = r.locked;
+		f.platform = r.plat.size() == 1 ? NetPlatformValid( r.plat[0] ) : 0;
 		out.push_back( f );
 	}
 	return s.friendsSerial;

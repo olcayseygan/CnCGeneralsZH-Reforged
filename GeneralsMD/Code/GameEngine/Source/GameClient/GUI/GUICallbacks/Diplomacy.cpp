@@ -168,18 +168,7 @@ static void playerTextDraw( GameWindow *window, WinInstanceData *instData )
 /// spaces in the window's font at least as wide as the platform's mark and its gap, for the name to follow
 static UnicodeString platformSpaces( GameWindow *window, char platform )
 {
-	UnicodeString spaces;
-	const Int room = UIStyle::platformRoom( platform, platformMarkSize( window ) );
-	if (room <= 0 || window->winGetFont() == NULL)
-		return spaces;
-	DisplayString *space = TheDisplayStringManager->newDisplayString();
-	space->setFont( window->winGetFont() );
-	space->setText( UnicodeString( u" " ) );
-	const Int spaceWidth = space->getWidth();
-	TheDisplayStringManager->freeDisplayString( space );
-	for (Int at = 0; spaceWidth > 0 && at < room; at += spaceWidth)
-		spaces.concat( (WideChar)' ' );
-	return spaces;
+	return UIStyle::platformSpaces( platform, platformMarkSize( window ), window->winGetFont() );
 }
 
 static void grabWindowPointers( void )

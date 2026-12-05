@@ -1789,6 +1789,45 @@ TEST(online_adapter_platform_on_hello_and_cards)
 	CHECK_EQ( (Int)OnlinePlatformOf( "Kim" ), (Int)'a' );
 	rig.feed( "{\"t\":\"player\",\"room\":\"lobby1\",\"id\":9,\"nick\":\"Kim\",\"ping\":30}" );
 	CHECK_EQ( (Int)OnlinePlatformOf( "Kim" ), 0 );
+	// a stats answer for one signed in says his platform; an older server's says nothing and leaves it
+	rig.feed( "{\"t\":\"stats\",\"id\":9,\"nick\":\"Kim\",\"wins\":5,\"losses\":2,\"plat\":\"m\"}" );
+	CHECK_EQ( (Int)OnlinePlatformOf( "Kim" ), (Int)'m' );
+	rig.feed( "{\"t\":\"stats\",\"id\":9,\"nick\":\"Kim\",\"wins\":5,\"losses\":2}" );
+	CHECK_EQ( (Int)OnlinePlatformOf( "Kim" ), (Int)'m' );
+	rig.peerResponses();
+}
+
+/* A signed-in friend's row carries his platform: the friends list draws it and the card falls back on it
+	 for a friend never met in a room.  Offline, an older server or a letter we do not know: none. */
+static void friendsLogin( AdapterRig &rig, bool friends );
+TEST(online_friend_rows_carry_the_platform)
+{
+	AdapterRig rig;
+	friendsLogin( rig, true );
+	rig.feed( "{\"t\":\"friends\",\"rows\":["
+		"{\"id\":9,\"nick\":\"Rex\",\"status\":\"accepted\",\"presence\":\"lobby\",\"plat\":\"a\"},"
+		"{\"id\":8,\"nick\":\"amy\",\"status\":\"accepted\",\"presence\":\"offline\",\"plat\":\"w\"},"
+		"{\"id\":7,\"nick\":\"Old\",\"status\":\"accepted\",\"presence\":\"online\"},"
+		"{\"id\":6,\"nick\":\"Odd\",\"status\":\"accepted\",\"presence\":\"online\",\"plat\":\"zz\"}]}" );
+	std::vector<OnlineFriend> f;
+	OnlineGetFriends( f );
+	std::map<std::string, Int> platformOf;
+	for (size_t each = 0; each < f.size(); ++each)
+		platformOf[f[each].nick.str()] = f[each].platform;
+	CHECK_EQ( platformOf["Rex"], (Int)'a' );
+	CHECK_EQ( platformOf["amy"], 0 );
+	CHECK_EQ( platformOf["Old"], 0 );
+	CHECK_EQ( platformOf["Odd"], 0 );
+	CHECK_EQ( (Int)OnlinePlatformOf( "rex" ), (Int)'a' );		// no card, the row answers, case aside
+	CHECK_EQ( (Int)OnlinePlatformOf( "amy" ), 0 );
+
+	// he moves to Linux and back out: the pushed row says so, and the serial moves for the list to redraw
+	const UnsignedInt before = OnlineGetFriends( f );
+	rig.feed( "{\"t\":\"friend\",\"id\":9,\"nick\":\"Rex\",\"status\":\"accepted\",\"presence\":\"lobby\",\"plat\":\"l\"}" );
+	CHECK( OnlineGetFriends( f ) != before );
+	CHECK_EQ( (Int)OnlinePlatformOf( "Rex" ), (Int)'l' );
+	rig.feed( "{\"t\":\"friend\",\"id\":9,\"nick\":\"Rex\",\"status\":\"accepted\",\"presence\":\"offline\",\"plat\":\"l\"}" );
+	CHECK_EQ( (Int)OnlinePlatformOf( "Rex" ), 0 );
 	rig.peerResponses();
 }
 

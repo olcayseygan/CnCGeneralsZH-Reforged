@@ -52,6 +52,8 @@
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GadgetRadioButton.h"
 #include "GameClient/Display.h"
+#include "GameClient/DisplayString.h"
+#include "GameClient/DisplayStringManager.h"
 #include "GameClient/MenuBoxParts.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/TouchBox.h"
@@ -453,6 +455,31 @@ static Bool onlineFriends( void )
 	return OnlineIsEnabled() && OnlineFriendsAvailable();
 }
 
+/// a signed-in friend's platform mark, as tall as the list's words and no taller than the badges elsewhere
+static Int friendMarkSize( GameWindow *list )
+{
+	GameFont *font = list ? list->winGetFont() : NULL;
+	return font ? min( UIStyle::px( 18.0f ), TheWindowManager->winFontHeight( font ) ) : 0;
+}
+
+/// where the name starts after DOT_ROOM in the list's font: the platform mark goes there, the spaces after
+/// DOT_ROOM keep the name clear of it
+static Int dotRoomWidth( GameFont *font )
+{
+	static GameFont *measured = NULL;
+	static Int width = 0;
+	if( font != measured && font != NULL )
+	{
+		DisplayString *room = TheDisplayStringManager->newDisplayString();
+		room->setFont( font );
+		room->setText( UnicodeString( DOT_ROOM ) );
+		width = room->getWidth();
+		TheDisplayStringManager->freeDisplayString( room );
+		measured = font;
+	}
+	return width;
+}
+
 static const OnlineFriend *friendRow( Int id )
 {
 	for( size_t each = 0; each < s_friendRows.size(); each++ )
@@ -563,6 +590,7 @@ static void fillOnlineFriends( void )
 			continue;
 		UnicodeString name( DOT_ROOM ), nick;
 		nick.translate( row.nick );
+		name.concat( UIStyle::platformSpaces( row.platform, friendMarkSize( list ), list->winGetFont() ) );
 		name.concat( nick );
 		const Bool on = row.status == ONLINE_FRIEND_ACCEPTED && row.presence != ONLINE_PRESENCE_OFFLINE;
 		const Int index = GadgetListBoxAddEntryText( list, name, on || row.status == ONLINE_FRIEND_PENDING_IN ? UIStyle::INK : UIStyle::MUTED, -1, -1 );
@@ -616,6 +644,8 @@ static void friendsListDraw( GameWindow *window, WinInstanceData *instData )
 		const Color dotColor = on ? UIStyle::ACTIVE : GameMakeColor( 70, 74, 90, 255 );
 		if( f->status == ONLINE_FRIEND_ACCEPTED )
 			MenuBox::lamp( x + UIStyle::px( 16.0f ) + dot, middle, dot, dotColor );
+		UIStyle::drawPlatform( f->platform, x + TEXT_X_OFFSET + dotRoomWidth( window->winGetFont() ), middle,
+			friendMarkSize( window ), on ? UIStyle::INK : UIStyle::MUTED );
 		if( f->status == ONLINE_FRIEND_PENDING_IN )
 			UIStyle::onlineChip( pool.get( UIStyle::capitals( TheGameText->fetch( "GUI:FriendRequest" ) ) ),
 				x + list->columnWidth[ 0 ] + UIStyle::px( 4.0f ), middle, TRUE );

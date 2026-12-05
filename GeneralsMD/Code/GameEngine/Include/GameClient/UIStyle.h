@@ -324,6 +324,8 @@ namespace UIStyle
 	/// that mark drawn size square from x with its middle on middle, in color; returns platformRoom.  Client
 	/// drawing only: a platform never reaches game logic
 	Int drawPlatform( char platform, Int x, Int middle, Int size, Color color );
+	/// spaces in font at least platformRoom wide, for a name drawn by a gadget to start clear of the mark
+	UnicodeString platformSpaces( char platform, Int size, GameFont *font );
 	/// TRUE when the nick's online card carries the admin badge (client drawing only)
 	Bool isAdminNick( const AsciiString &nick );
 	/// the server the client is on, as every online page's subtitle has it: "<name> · <city> · 38 ms",

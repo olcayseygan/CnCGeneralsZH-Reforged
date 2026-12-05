@@ -3134,7 +3134,22 @@ static Int rackPx( Real at1080 )
 /// The house colour itself is the texture's tint, and a dark red or navy one was lost on the steel
 static Color rackColour( const Player *player )
 {
-	return readableHouseColor( clientPlayerColor( player ) );
+	const Color house = clientPlayerColor( player );
+	if( !TouchUI_enabled() )
+		return readableHouseColor( house );
+	// a phone's watcher reads eight seats on one sheet: every colour lifted to one value made White, Silver
+	// and Charcoal one 230 grey, Brown and Rust one orange; lifted half the way it still pressed Forest, Sea
+	// Green and Mint into 165, 190 and 235 of one green on a 25 px swatch.  Here a house keeps its own value,
+	// the lobby's colour, and only one darker than 115 is lifted to it so a navy or a charcoal still reads on
+	// the glass: Forest 115, Sea Green 150, Mint 240; Charcoal 115, Silver 170, White 235
+	UnsignedByte r, g, b, a;
+	GameGetColorComponents( house, &r, &g, &b, &a );
+	const Int brightest = max( (Int)r, max( (Int)g, (Int)b ) );
+	if( brightest == 0 )
+		return GameMakeColor( 115, 115, 115, 255 );
+	const Real lift = brightest < 115 ? 115.0f / brightest : 1.0f;
+	return GameMakeColor( min( REAL_TO_INT( r * lift + 0.5f ), 255 ), min( REAL_TO_INT( g * lift + 0.5f ), 255 ),
+		min( REAL_TO_INT( b * lift + 0.5f ), 255 ), 255 );
 }
 
 /// under the cells' pass stamp, as a click on the panel is (handleHudCellClick)
@@ -15231,11 +15246,36 @@ static void obsTabFacts( UnicodeString values[ 4 ] )
 	values[ 3 ].format( u"%d", max( watchers, 1 ) );
 }
 
+/// another human still in the game, whose mute key his Tab row carries (this machine's chat alone); NULL for anyone else
+static const GameSlot *obsTabMuteSlot( const ConsoleSeat &seat )
+{
+	const Int slot = seat.seat - 1;
+	const GameSlot *gameSlot = TheGameInfo != NULL && slot >= 0 && slot < MAX_SLOTS ? TheGameInfo->getConstSlot( slot ) : NULL;
+	const Bool mutable_ = gameSlot != NULL && gameSlot->isHuman() && slot != TheGameInfo->getLocalSlotNum()
+		&& ( TheNetwork == NULL || TheNetwork->isPlayerConnected( slot ) );
+	return mutable_ ? gameSlot : NULL;
+}
+
+/// a seat's army in f as room allows: its short name ("GLA Stealth") before a word of the long one is abbreviated
+static UnicodeString obsArmyName( const Player *player, GameFont *f, Int room )
+{
+	const PlayerTemplate *army = player->getPlayerTemplate();
+	if( army == NULL )
+		return UnicodeString::TheEmptyString;
+	const char *shortKey = ScoreScreen_armyShortKey( army->getName().str() );
+	const UnicodeString shortForm = shortKey != NULL && UIStyle::hasText( shortKey ) ? TheGameText->fetch( shortKey ) : UnicodeString::TheEmptyString;
+	return UIStyle::fitText( army->getDisplayName(), f, max( room, 1 ), shortForm );
+}
+
 /** The Tab screen on a phone, in the menus' blue lines over the sheet Diplomacy.cpp draws (TouchBox: BACK, the
-	* title, the glass over the safe area): a column a team in the sheet's body under its colour, number and money
-	* on a lit rule, a row a seat with his picture, colour, name, money and kills and another human's mute key, and
-	* the match's facts across the key row, the map's name taking all the other three leave.  A seat whose name a
-	* seat before it had is numbered as the score screen numbers it, "Hard AI (2)". */
+	* title, the glass over the safe area).  Where a team holds two seats, a column a team in the sheet's body under
+	* its number and money on a lit rule; in a 1v1 or a free for all no heads at all (four blank ones read as four
+	* teams of two), the seats down one column while they fit it, more past that.  A row a seat, grown into the
+	* body, with his picture, colour, name and another human's mute key; a wide row his army under his name and
+	* the standings' figures in cells at its right, a narrow one money, kills and his army after them under the
+	* name, so every seat shows his army.  The house colour is the one colour code: a head has no
+	* team swatch.  The match's facts across the key row, the map's name taking all the other three leave.  A seat
+	* whose name a seat before it had is numbered as the score screen numbers it, "Hard AI (2)". */
 static void drawObserverTabTouch( std::vector< ConsoleSeat > &seats, const std::vector< std::vector< const ConsoleSeat * > > &cells,
 	const std::vector< Int > &columnTeam, Bool byTeam, Int rows )
 {
@@ -15261,49 +15301,88 @@ static void drawObserverTabTouch( std::vector< ConsoleSeat > &seats, const std::
 		}
 	}
 
-	// the columns across the body, a team's head over each; the rows share what is left, 72 dp at most and never
-	// under a thumb's 48, so the mute key keeps its square: a column longer than that many runs on into the next,
-	// its team's head over both (seven seats against one: five and two beside the one)
-	const Int colGap = dp( 24.0f ), headH = dp( 40.0f ), target = TouchUI_target();
-	const Int rowsTop = s.body.lo.y + headH + s.gap;
-	const size_t fitRows = (size_t)max( ( s.body.hi.y - rowsTop ) / max( target, 1 ), 1 );
+	// teams only where one holds two seats: a 1v1 or a free for all draws no heads
+	Int teamSize[ MAX_PLAYER_COUNT ] = { 0 };
+	Bool teamed = FALSE;
+	for( size_t each = 0; each < seats.size(); each++ )
+	{
+		const Int t = max( 0, min( seats[ each ].stats->team, (Int)MAX_PLAYER_COUNT - 1 ) );
+		teamed = teamed || ++teamSize[ t ] >= 2;
+	}
+	const Bool heads = byTeam && teamed;
+
+	// with heads, the columns across the body, a team's head over each; the rows share what is left, 144 dp at most
+	// and never under a thumb's 48, so the mute key keeps its square: a column longer than that many runs on into
+	// the next, its team's head over both (seven seats against one: five and two beside the one).  Without, the
+	// seats down one column while 72 dp rows hold them all (more columns only past that), the rows grown into the
+	// body: a 1v1's two seats are two wide rows of 144 dp, not two 48 dp cards over a blank sheet
+	const Int colGap = dp( 24.0f ), headH = heads ? dp( 40.0f ) : 0, target = TouchUI_target(), rowFit = dp( 72.0f ), rowMost = dp( 144.0f );
+	const Int bodyH = s.body.hi.y - s.body.lo.y;
 	std::vector< std::vector< const ConsoleSeat * > > grid;
 	std::vector< Int > gridTeam;
-	for( size_t c = 0; c < cells.size(); c++ )
+	if( heads )
 	{
-		const size_t size = cells[ c ].size();
-		for( size_t j = 0; j == 0 || j < size; j += fitRows )
+		const size_t fitRows = (size_t)max( ( bodyH - headH - s.gap ) / max( target, 1 ), 1 );
+		for( size_t c = 0; c < cells.size(); c++ )
 		{
-			grid.push_back( std::vector< const ConsoleSeat * >( cells[ c ].begin() + min( j, size ), cells[ c ].begin() + min( j + fitRows, size ) ) );
-			gridTeam.push_back( columnTeam[ c ] );
+			const size_t size = cells[ c ].size();
+			for( size_t j = 0; j == 0 || j < size; j += fitRows )
+			{
+				grid.push_back( std::vector< const ConsoleSeat * >( cells[ c ].begin() + min( j, size ), cells[ c ].begin() + min( j + fitRows, size ) ) );
+				gridTeam.push_back( columnTeam[ c ] );
+			}
+		}
+		rows = min( rows, (Int)fitRows );
+	}
+	else
+	{
+		const Int n = (Int)seats.size();
+		const Int across = ScoreScreen_freeForAllColumns( n, bodyH / max( rowFit, 1 ) );
+		rows = max( ( n + max( across, 1 ) - 1 ) / max( across, 1 ), 1 );
+		for( Int c = 0; c < across; c++ )
+		{
+			std::vector< const ConsoleSeat * > column;
+			for( Int each = c * rows; each < min( ( c + 1 ) * rows, n ); each++ )
+				column.push_back( &seats[ each ] );
+			grid.push_back( column );
+			gridTeam.push_back( -1 );
 		}
 	}
-	rows = min( rows, (Int)fitRows );
 	const Int columns = max( (Int)grid.size(), 1 );
 	const Int colW = ( s.body.hi.x - s.body.lo.x - ( columns - 1 ) * colGap ) / columns;
-	const Int rowH = min( ( s.body.hi.y - rowsTop ) / max( rows, 1 ), dp( 72.0f ) );
+	const Int rowsRoom = bodyH - ( heads ? headH + s.gap : 0 );
+	const Int rowH = min( rowsRoom / max( rows, 1 ), rowMost );
+	const Int rowsTop = heads ? s.body.lo.y + headH + s.gap : s.body.lo.y + max( 0, ( bodyH - rows * rowH ) / 2 );
 	const Int pad = dp( 6.0f ), swatch = dp( 10.0f );
-	// the picture a thumb's size at most, and only where it still leaves a name 72 dp before another human's mute key
-	const Int ps = min( rowH - 2 * pad, dp( 48.0f ) );
-	const Bool portrait = colW - ( 2 * pad + ps + dp( 6.0f ) ) - ( swatch + dp( 8.0f ) ) - s.gap - target >= dp( 72.0f );
+	// the picture the row's height, 120 dp at most, and only where it still leaves a name 72 dp (and, where a human
+	// can be muted, the mute key's square)
+	Bool anyMute = FALSE;
+	for( size_t each = 0; each < seats.size(); each++ )
+		anyMute = anyMute || obsTabMuteSlot( seats[ each ] ) != NULL;
+	const Int ps = min( rowH - 2 * pad, dp( 120.0f ) );
+	// a row wide enough carries the figures the HUD's standings keep (money, income, army, kills, power, builds,
+	// superweapon) as cells of a word over its figure at its right, the most read first where not all fit, and his
+	// army's name under his own; a narrow one keeps money and kills on the line under the name
+	static const Int CELL_PRIORITY[ CON_STATS ] = { 0, 3, 2, 1, 5, 4, 6 };
+	const Int cellW = dp( 84.0f ), nameLeast = dp( 150.0f );
+	const Bool portrait = colW - ( 2 * pad + ps + dp( 6.0f ) ) - ( swatch + dp( 8.0f ) ) - pad - ( anyMute ? s.gap + target : 0 ) >= dp( 72.0f );
 	for( Int c = 0; c < (Int)grid.size(); c++ )
 	{
 		const Int x0 = s.body.lo.x + c * ( colW + colGap ), x1 = x0 + colW;
 		if( c > 0 )
-			obsFill( x0 - colGap / 2, s.body.lo.y, x0 - colGap / 2 + 1, s.body.hi.y, hair );
-		if( byTeam )
+			obsFill( x0 - colGap / 2, heads ? s.body.lo.y : rowsTop, x0 - colGap / 2 + 1, heads ? s.body.hi.y : rowsTop + rows * rowH, hair );
+		if( heads )
 		{
-			const Int t = gridTeam[ c ], ym = s.body.lo.y + headH / 2, sw = dp( 12.0f );
-			obsSwatch( x0, ym - sw / 2, x0 + sw, ym + sw / 2, consoleTeamColour( t ) );
+			const Int t = gridTeam[ c ];
 			UnicodeString team;
 			team.format( TheGameText->fetch( "GUI:ObsConTeam" ), t + 1 );
-			drawSpaced( team, nameFont, x0 + sw + dp( 10.0f ), s.body.lo.y, headH, 2.6f, UIStyle::INK );
+			drawSpaced( team, nameFont, x0, s.body.lo.y, headH, 2.6f, UIStyle::INK );
 			Int money = 0;
 			for( size_t each = 0; each < seats.size(); each++ )
 				money += seats[ each ].stats->team == t ? seats[ each ].value[ 0 ] : 0;
 			drawText( consoleMoney( money ), valueFont, x1, s.body.lo.y, headH, UIStyle::MUTED, 1 );
+			UIStyle::litLine( x0, s.body.lo.y + headH - 1, colW, max( 1, dp( 1.0f ) ), UIStyle::FRAME );
 		}
-		UIStyle::litLine( x0, s.body.lo.y + headH - 1, colW, max( 1, dp( 1.0f ) ), UIStyle::FRAME );
 
 		for( size_t j = 0; j < grid[ c ].size(); j++ )
 		{
@@ -15318,16 +15397,38 @@ static void drawObserverTabTouch( std::vector< ConsoleSeat > &seats, const std::
 			obsSwatch( sx, nameY + nameH / 2 - swatch / 2, sx + swatch, nameY + nameH / 2 + swatch / 2, rackColour( seat.player ) );
 			// another human still in the game: his mute key, a thumb's square at the row's right, on this machine's chat alone
 			const Int slot = seat.seat - 1;
-			const GameSlot *gameSlot = TheGameInfo != NULL && slot >= 0 && slot < MAX_SLOTS ? TheGameInfo->getConstSlot( slot ) : NULL;
-			const Bool mutable_ = gameSlot != NULL && gameSlot->isHuman() && slot != TheGameInfo->getLocalSlotNum()
-				&& ( TheNetwork == NULL || TheNetwork->isPlayerConnected( slot ) );
-			const Int side = target;
-			const IRegion2D key = ObsMap::box( x1 - side, ym - side / 2, x1, ym - side / 2 + side );
-			const Int end = mutable_ ? key.lo.x - s.gap : x1;
+			const GameSlot *gameSlot = obsTabMuteSlot( seat );
+			const Bool mutable_ = gameSlot != NULL;
+			// the row's right as far in as the picture stands from its left, so no figure or key touches the edge
+			const Int side = target, right = x1 - pad;
+			const IRegion2D key = ObsMap::box( right - side, ym - side / 2, right, ym - side / 2 + side );
+			const Int end = mutable_ ? key.lo.x - s.gap : right;
+			const Int statCells = min( (Int)CON_STATS, max( 0, ( end - nameX - nameLeast ) / max( cellW, 1 ) ) );
 			if( seat.out )
 			{
 				drawObsStruck( seat.label, nameFont, nameX, nameY, nameH, end - nameX );
 				drawText( UIStyle::fitKey( "GUI:ObsConOut", labelFont, max( end - sx, 1 ) ), labelFont, sx, lineY, lineH, TEXT_RED );
+			}
+			else if( statCells >= 2 )
+			{
+				Bool shown[ CON_STATS ] = { FALSE };
+				for( Int each = 0; each < statCells; each++ )
+					shown[ CELL_PRIORITY[ each ] ] = TRUE;
+				Int cellRight = end;
+				for( Int k = CON_STATS - 1; k >= 0; k-- )
+				{
+					if( !shown[ k ] )
+						continue;
+					const UnicodeString word = UIStyle::fitText( UIStyle::capitals( TheGameText->fetch( OBS_STAT_WORDS[ k ] ) ), labelFont, cellW - dp( 8.0f ) );
+					drawText( word, labelFont, cellRight, nameY, nameH, UIStyle::MUTED, 1 );
+					const Bool ready = k == CON_STATS - 1 && seat.superweaponReady;
+					const Color ink = ready ? TEXT_GREEN : ( k == 4 && seat.value[ k ] < 0 ) ? TEXT_RED : UIStyle::INK;
+					drawText( consoleValueText( k, seat ), valueFont, cellRight, lineY, lineH, ink, 1 );
+					cellRight -= cellW;
+				}
+				const Int room = cellRight - dp( 12.0f ) - nameX;
+				drawObsName( seat, seat.label, nameFont, nameX, nameY, nameH, room, UIStyle::INK );
+				drawText( obsArmyName( seat.player, labelFont, cellRight - dp( 12.0f ) - sx ), labelFont, sx, lineY, lineH, UIStyle::MUTED );
 			}
 			else
 			{
@@ -15338,7 +15439,7 @@ static void drawObserverTabTouch( std::vector< ConsoleSeat > &seats, const std::
 				UnicodeString kills;
 				kills.format( u"%d", seat.stats->kills );
 				const Int killsW = textWidth( kills, labelFont );
-				Int killsX = sx + moneyW + dp( 16.0f );
+				Int killsX = sx + moneyW + dp( 16.0f ), lineEnd = sx + moneyW;
 				if( killsX + killsW <= end )
 				{
 					const Int wordRoom = end - killsX - killsW - dp( 6.0f );
@@ -15346,8 +15447,12 @@ static void drawObserverTabTouch( std::vector< ConsoleSeat > &seats, const std::
 						: UnicodeString::TheEmptyString;
 					if( !word.isEmpty() && textWidth( word, labelFont ) <= wordRoom )
 						killsX += drawText( word, labelFont, killsX, lineY, lineH, UIStyle::MUTED ) + dp( 6.0f );
-					drawText( kills, labelFont, killsX, lineY, lineH, UIStyle::INK );
+					lineEnd = killsX + drawText( kills, labelFont, killsX, lineY, lineH, UIStyle::INK );
 				}
+				// his army's name after the kills, picture or not, so every seat still shows what he plays
+				const Int armyX = lineEnd + dp( 16.0f );
+				if( end - armyX >= dp( 32.0f ) )
+					drawText( obsArmyName( seat.player, labelFont, end - armyX ), labelFont, armyX, lineY, lineH, UIStyle::MUTED );
 			}
 			if( mutable_ )
 			{

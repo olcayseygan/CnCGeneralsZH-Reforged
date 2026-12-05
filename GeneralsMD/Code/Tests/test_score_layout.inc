@@ -143,6 +143,15 @@ TEST(end_screen_columns_stand_inside_their_wing)
 		}
 		// the names keep room left of the score: 240 px past the wing's edge, 280 when dense
 		CHECK( left[ 0 ] - EndScreen::WING_LEFT_X0 >= ( dense ? 280 : 240 ) );
+		// the buildings' built, lost and destroyed as wide as the units' (the same head words), and LOST and
+		// DESTR. at least their heads at 1080 (41, 58) so no two heads run together ("BUILT LOSTDESTR.")
+		for( Int col = 1; col <= 3; col++ )
+			CHECK_EQ( right[ col + 3 ] - left[ col + 3 ], right[ col ] - left[ col ] );
+		if( !dense )
+		{
+			CHECK( right[ 2 ] - left[ 2 ] >= 41 );
+			CHECK( right[ 3 ] - left[ 3 ] >= 58 );
+		}
 	}
 	// a card's picture never pushes the score column off its figures: the tallest card's picture and
 	// its gap end left of the units
@@ -175,8 +184,24 @@ TEST(end_screen_keys_sit_right_to_left_without_touching)
 	CHECK_EQ( EndScreen::footMap( EndScreen::FOOT_WIDE ), 240 );
 	CHECK_EQ( EndScreen::footMiddleLeft( EndScreen::FOOT_LINE ), 372 );
 	CHECK_EQ( EndScreen::footMiddleLeft( EndScreen::FOOT_WIDE ), 550 );
-	for( Int keys = 1; keys <= 5; keys++ )
+	for( Int keys = 1; keys <= EndScreen::KEYS_MOST; keys++ )
 		CHECK( EndScreen::footMiddleRight( keys ) - EndScreen::footMiddleLeft( EndScreen::FOOT_WIDE ) >= 300 );
+	// a short row's secondary keys wide, right to left without touching and clear of the left wing's edge; a row
+	// of four keeps KEY_SECONDARY
+	for( Int keys = 2; keys <= EndScreen::KEYS_ROOMY_MOST; keys++ )
+	{
+		Int left = EndScreen::INSET_RIGHT + EndScreen::KEY_GAP;
+		for( Int index = 0; index < keys; index++ )
+		{
+			Int x0, x1;
+			EndScreen::keyRect( index, x0, x1, keys );
+			CHECK_EQ( x1 - x0, index == 0 ? EndScreen::KEY_PRIMARY : EndScreen::KEY_SECONDARY_ROOMY );
+			CHECK_EQ( x1, left - EndScreen::KEY_GAP );
+			left = x0;
+		}
+		CHECK( left > EndScreen::WING_RIGHT_X0 );
+	}
+	CHECK_EQ( EndScreen::keySecondary( EndScreen::KEYS_ROOMY_MOST + 1 ), EndScreen::KEY_SECONDARY );
 	// the Graphs page's plot and Build order's tracks stand over the page's foot rule
 	CHECK( EndScreen::PLOT_BOTTOM + 22 < EndScreen::PAGE_FOOT_RULE );
 	CHECK( EndScreen::TRACKS_BOTTOM < EndScreen::PAGE_FOOT_RULE );
@@ -364,6 +389,13 @@ TEST(end_screen_touch_columns_drop_the_least_read)
 	// the buildings' built, lost and destroyed as wide as the units': one head word fits both (LOST, DESTR.)
 	for( Int col = 1; col <= 3; col++ )
 		CHECK_EQ( x1[ col + 3 ] - x0[ col + 3 ], x1[ col ] - x0[ col ] );
+	// a 16:9 phone keeps all nine too, inside the frame's edge and the list's track as the Summary lays them:
+	// at 1920 the old row dropped money spent with nothing to say so
+	const TouchBoard sixteenNine = touchPhone( 1920 );
+	const Int nineLeft = touchSummaryColumns( sixteenNine.left + TOUCH_EDGE, sixteenNine.right - TOUCH_EDGE - 10, TOUCH_NAME_LEAST, shown, x0, x1 );
+	CHECK( nineLeft - ( sixteenNine.left + TOUCH_EDGE ) >= TOUCH_NAME_LEAST );
+	for( Int col = 0; col < COLUMNS; col++ )
+		CHECK( shown[ col ] );
 	// a board too narrow for any drops everything but the score and the units destroyed, which always stand
 	touchSummaryColumns( 0, 300, TOUCH_NAME_LEAST, shown, x0, x1 );
 	CHECK( shown[ 0 ] );

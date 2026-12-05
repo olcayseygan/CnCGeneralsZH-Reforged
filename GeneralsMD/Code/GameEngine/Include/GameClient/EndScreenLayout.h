@@ -75,6 +75,9 @@ namespace EndScreen
 	const Int KEYS_BOTTOM = 1028;
 	const Int KEY_PRIMARY = 300;
 	const Int KEY_SECONDARY = 150;
+	const Int KEY_SECONDARY_ROOMY = 210;	///< three keys or fewer: "SAVE REPLAY" and "TEKRARI KAYDET" whole in the bold 20
+	const Int KEYS_ROOMY_MOST = 3;
+	const Int KEYS_MOST = 5;					///< Continue, the way out, Ladder or Quick Match, Save Replay, Chat
 	const Int KEY_GAP = 16;
 
 	// the Summary's heads and rows
@@ -251,15 +254,18 @@ namespace EndScreen
 	/// built, lost, destroyed, money earned, spent
 	enum { COLUMNS = 9 };
 
-	/** Each column's left and right on the board, right to left from right - 8: money 76 and 76,
-		* buildings 36, 36, 48, units 50, 46, 54, the score 80; figures 10 apart inside a group, groups 22
-		* apart.  dense (sixteen a wing and more) takes every width times 0.9 and groups 16 apart. */
+	/** Each column's left and right on the board, right to left from right - 8: money 72 and 72 ($123,456
+		* in the body's 18), buildings and units 44, 45, 62, the score 76; figures 10 apart inside a group,
+		* groups 16 apart.  LOST and DESTR. are their heads' widths and 4 (41 and 58 at 1080), so the
+		* right-aligned heads stand 14 apart in both groups, BUILT its head's width after a group's gap; the
+		* buildings' old 36, 36, 48 read "BUILT LOSTDESTR." with 5 between.  dense (sixteen a wing and more)
+		* takes every width times 0.9. */
 	inline void summaryColumns( Int right, Bool dense, Int left[ COLUMNS ], Int rightEdge[ COLUMNS ] )
 	{
-		static const Int widths[ COLUMNS ] = { 80, 50, 46, 54, 36, 36, 48, 76, 76 };
+		static const Int widths[ COLUMNS ] = { 76, 44, 45, 62, 44, 45, 62, 72, 72 };
 		static const Int group[ COLUMNS ] = { 0, 1, 1, 1, 2, 2, 2, 3, 3 };
 		const Int inside = dense ? 9 : 10;
-		const Int between = dense ? 16 : 22;
+		const Int between = 16;
 		Int x = right - 8;
 		for( Int col = COLUMNS - 1; col >= 0; col-- )
 		{
@@ -271,14 +277,22 @@ namespace EndScreen
 		}
 	}
 
-	/** The keys on the key row, right to left: the primary KEY_PRIMARY wide, then each other
-		* KEY_SECONDARY.  index 0 is the primary; returns the key's left and right on the board. */
-	inline void keyRect( Int index, Int &x0, Int &x1 )
+	/// a secondary key's width on a row of keys keys: a short row's keys wide enough for their words, a full
+	/// one's KEY_SECONDARY so five keys still leave the foot's middle its room
+	inline Int keySecondary( Int keys )
 	{
+		return keys <= KEYS_ROOMY_MOST ? KEY_SECONDARY_ROOMY : KEY_SECONDARY;
+	}
+
+	/** The keys on a key row of keys keys, right to left: the primary KEY_PRIMARY wide, then each other
+		* keySecondary( keys ).  index 0 is the primary; returns the key's left and right on the board. */
+	inline void keyRect( Int index, Int &x0, Int &x1, Int keys = KEYS_MOST )
+	{
+		const Int secondary = keySecondary( keys );
 		x1 = INSET_RIGHT;
 		if( index > 0 )
-			x1 -= KEY_PRIMARY + KEY_GAP + ( index - 1 ) * ( KEY_SECONDARY + KEY_GAP );
-		x0 = x1 - ( index == 0 ? KEY_PRIMARY : KEY_SECONDARY );
+			x1 -= KEY_PRIMARY + KEY_GAP + ( index - 1 ) * ( secondary + KEY_GAP );
+		x0 = x1 - ( index == 0 ? KEY_PRIMARY : secondary );
 	}
 
 	/// the foot's map square, its left at INSET_LEFT under the foot's rule
@@ -296,7 +310,7 @@ namespace EndScreen
 	inline Int footMiddleRight( Int keys )
 	{
 		Int x0, x1;
-		keyRect( max( keys, 1 ) - 1, x0, x1 );
+		keyRect( max( keys, 1 ) - 1, x0, x1, keys );
 		return x0 - 24;
 	}
 
@@ -478,7 +492,7 @@ namespace EndScreen
 	const Int TOUCH_ROW = 44;							///< a Summary line: words alone, nothing to press
 	const Int TOUCH_BAND = 36;						///< a team's band over its lines
 	const Int TOUCH_HEADS = 42;						///< the column heads over the lines
-	const Int TOUCH_NAME_LEAST = 210;			///< a line's place, stripe, name and side before the figures
+	const Int TOUCH_NAME_LEAST = 196;			///< a line's place, stripe and name over its army before the figures
 
 	struct TouchBoard
 	{
@@ -550,15 +564,20 @@ namespace EndScreen
 		return b.top + ( TOUCH_BAR - TOUCH_TARGET ) / 2;
 	}
 
-	/** The Summary's columns on a phone between left and right, as summaryColumns lays them, leaving out the
-		* least read first (money spent, buildings built, units built, buildings lost, money earned, units
-		* lost, buildings destroyed) until the place, stripe and name keep nameLeast.  The score and the units
-		* destroyed always stand.  shown says which; returns where the leftmost shown column starts.  The
-		* buildings' columns are as wide as the units': their heads are the same words in the phone's
-		* capitals, and LOST and DESTR. want the units' room (36 and 48 cut them to LO... and DES...). */
+	/** The Summary's columns on a phone between left and right, right to left from right - 8, figures
+		* TOUCH_COLUMN_INSIDE apart inside a group and groups TOUCH_COLUMN_BETWEEN apart, leaving out the least
+		* read first (money spent, buildings built, units built, buildings lost, money earned, units lost,
+		* buildings destroyed) until the place, stripe and name keep nameLeast.  The score and the units
+		* destroyed always stand.  shown says which; returns where the leftmost shown column starts.  Each
+		* column is its head's width in the phone's capitals and a little air (BUILT 42, LOST 39, DESTR. 54),
+		* money as wide as $123,456 in the body's size, the buildings' as the units' (the same words), so a
+		* 16:9 phone keeps all nine: a 1920 board has 200 left of them, where the old 648-unit row dropped
+		* money spent without a sign. */
+	const Int TOUCH_COLUMN_INSIDE = 8;
+	const Int TOUCH_COLUMN_BETWEEN = 16;
 	inline Int touchSummaryColumns( Int left, Int right, Int nameLeast, Bool shown[ COLUMNS ], Int x0[ COLUMNS ], Int x1[ COLUMNS ] )
 	{
-		static const Int widths[ COLUMNS ] = { 80, 50, 46, 54, 50, 46, 54, 76, 76 };
+		static const Int widths[ COLUMNS ] = { 72, 46, 44, 56, 46, 44, 56, 70, 70 };
 		static const Int group[ COLUMNS ] = { 0, 1, 1, 1, 2, 2, 2, 3, 3 };
 		static const Int dropOrder[] = { 8, 4, 1, 5, 7, 2, 6 };
 		const Int drops = (Int)( sizeof( dropOrder ) / sizeof( dropOrder[ 0 ] ) );
@@ -573,7 +592,7 @@ namespace EndScreen
 				if( !shown[ col ] )
 					continue;
 				if( previous >= 0 )
-					x -= group[ col ] != group[ previous ] ? 22 : 10;
+					x -= group[ col ] != group[ previous ] ? TOUCH_COLUMN_BETWEEN : TOUCH_COLUMN_INSIDE;
 				x1[ col ] = x;
 				x -= widths[ col ];
 				x0[ col ] = x;

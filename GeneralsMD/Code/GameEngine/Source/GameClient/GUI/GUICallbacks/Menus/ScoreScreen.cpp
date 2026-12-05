@@ -2788,7 +2788,7 @@ static Int placeButtonRow( void )
 		}
 		else
 		{
-			EndScreen::keyRect( placed, x0, x1 );
+			EndScreen::keyRect( placed, x0, x1, shown );
 			placeOnBoard( keys[ each ], (Real)x0, (Real)EndScreen::KEYS_TOP, (Real)x1, (Real)EndScreen::KEYS_BOTTOM );
 		}
 		UIStyle::setMenuKey( keys[ each ], placed == 0 );

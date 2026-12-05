@@ -253,6 +253,49 @@ inline std::vector< Int > ScoreScreen_nameRepeats( const std::vector< Name > &na
 	return repeat;
 }
 
+/** The string key of an army's short name, the online card's ("GLA Stealth" for the GLA Stealth General),
+	* or NULL for an army that has none (a plain side is short already).  A phone fits an army's name to
+	* this before it abbreviates a word, so "GLA Stealth" stands where "GLA Stlth General" did. */
+inline const char *ScoreScreen_armyShortKey( const char *playerTemplate )
+{
+	static const char *const NAMES[][ 2 ] =
+	{
+		{ "FactionAmericaSuperWeaponGeneral", "GUI:OnlineCardArmyUsaSuper" },
+		{ "FactionAmericaLaserGeneral", "GUI:OnlineCardArmyUsaLaser" },
+		{ "FactionAmericaAirForceGeneral", "GUI:OnlineCardArmyUsaAir" },
+		{ "FactionChinaTankGeneral", "GUI:OnlineCardArmyChinaTank" },
+		{ "FactionChinaInfantryGeneral", "GUI:OnlineCardArmyChinaInf" },
+		{ "FactionChinaNukeGeneral", "GUI:OnlineCardArmyChinaNuke" },
+		{ "FactionGLAToxinGeneral", "GUI:OnlineCardArmyGlaToxin" },
+		{ "FactionGLADemolitionGeneral", "GUI:OnlineCardArmyGlaDemo" },
+		{ "FactionGLAStealthGeneral", "GUI:OnlineCardArmyGlaStealth" },
+	};
+	if( playerTemplate == NULL )
+		return NULL;
+	for( size_t each = 0; each < sizeof( NAMES ) / sizeof( NAMES[ 0 ] ); each++ )
+		if( std::string( NAMES[ each ][ 0 ] ) == playerTemplate )
+			return NAMES[ each ][ 1 ];
+	return NULL;
+}
+
+/** A phone's figure under its column head: the head stands right-aligned at headRight, and a figure
+	* narrower than it stands centred under it; one as wide or wider keeps the head's right edge.  Returns
+	* the figure's right edge. */
+inline Int ScoreScreen_centredRight( Int headRight, Int headWidth, Int valueWidth )
+{
+	return headRight - max( headWidth - valueWidth, 0 ) / 2;
+}
+
+/** The columns a teamless list of seats takes on a phone's sheet (the watcher's Tab screen in a 1v1 or a
+	* free for all): one while rowsFit rows hold them all, so a 1v1's two seats are two wide rows with room for
+	* their figures rather than two cards in a blank sheet's middle; more past that, never more than seats.
+	* The seats then run down each column in turn, ceil( seats / columns ) a column. */
+inline Int ScoreScreen_freeForAllColumns( Int seats, Int rowsFit )
+{
+	const Int fit = max( rowsFit, 1 );
+	return max( min( seats, 1 ), ( seats + fit - 1 ) / fit );
+}
+
 /** The number each team is called by, from 1, the score screen's and the load board's "Team N".
 	* sharedLobbyTeam[ t ] is the lobby team every member of team t shares, -1 where they share none
 	* or have none; firstSlot[ t ] the lowest lobby seat in team t.  The teams are taken in seat order,

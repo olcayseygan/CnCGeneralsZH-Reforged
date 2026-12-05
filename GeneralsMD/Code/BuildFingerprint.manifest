@@ -93,6 +93,10 @@ Data/Art/Textures/ReforgedHudTouchPlatesAmerica.dds
 Data/Art/Textures/ReforgedHudTouchPlatesChina.dds
 Data/Art/Textures/ReforgedHudTouchPlatesGla.dds
 Data/Art/Textures/ReforgedHudTouchPlatesTurkiye.dds
+Data/Art/Textures/ReforgedHudTouchPromoteAmerica.dds
+Data/Art/Textures/ReforgedHudTouchPromoteChina.dds
+Data/Art/Textures/ReforgedHudTouchPromoteGla.dds
+Data/Art/Textures/ReforgedHudTouchPromoteTurkiye.dds
 Data/Art/Textures/ReforgedHudTurkiyeCommandBar.dds
 Data/Art/Textures/ReforgedHudTurkiyeCommandBarNoTabs.dds
 Data/Art/Textures/ReforgedHudTurkiyeKeyGrid.dds
@@ -1578,6 +1582,10 @@ Data/INI/MappedImages/HandCreated/ReforgedHudTouchPlatesAmerica.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTouchPlatesChina.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTouchPlatesGla.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTouchPlatesTurkiye.ini
+Data/INI/MappedImages/HandCreated/ReforgedHudTouchPromoteAmerica.ini
+Data/INI/MappedImages/HandCreated/ReforgedHudTouchPromoteChina.ini
+Data/INI/MappedImages/HandCreated/ReforgedHudTouchPromoteGla.ini
+Data/INI/MappedImages/HandCreated/ReforgedHudTouchPromoteTurkiye.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTurkiyeCommandBar.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTurkiyeKeyGrid.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTurkiyePowers.ini

@@ -1246,7 +1246,7 @@ file(GLOB ZH_FORK_TEXTURES CONFIGURE_DEPENDS LIST_DIRECTORIES false RELATIVE ${C
 list(FILTER ZH_FORK_TEXTURES INCLUDE REGEX "\\.([tT][gG][aA]|[dD][dD][sS])$")
 # The touch HUD's sheets a side (experiments/android-touch-mockups/sides.py): names of the fork's own, so a loose copy
 # draws without the list, and art only the phone's HUD shows; kept out so the INI CRC stays the desktop's.
-list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedHudTouch(Plates|Keys)(America|China|Gla|Turkiye)\\.dds$")
+list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedHudTouch(Plates|Keys|Promote)(America|China|Gla|Turkiye)\\.dds$")
 list(SORT ZH_FORK_TEXTURES)
 set(ZH_FORK_TEXTURE_LINES "")
 foreach(_zh_texture IN LISTS ZH_FORK_TEXTURES)

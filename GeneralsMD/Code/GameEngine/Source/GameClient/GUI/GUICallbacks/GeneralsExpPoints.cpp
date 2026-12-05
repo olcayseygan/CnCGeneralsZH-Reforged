@@ -120,7 +120,6 @@ struct Page
 };
 
 Page thePage;
-DisplayString *theBuyWords = NULL;
 
 const Real FLING_MIN_DP_PER_MS = 0.15f;		///< GameWindowManager's list fling, so both feel alike
 const Real FLING_STOP_DP_PER_MS = 0.02f;
@@ -194,6 +193,117 @@ UnicodeString word( const char *key )
 	return TheGameText->fetch( key );
 }
 
+/* The side's own metal (the owner, 2026-12-05: "unique per army"): the page stands on the side's plate
+	 (TouchPromoteBack<Side>, the wrapper's experiments/android-touch-mockups/promote.py) and wears the touch
+	 HUD's pieces of that side (ReforgedHudTouchPlates<Side>, ReforgedHudTouchKeys<Side>): the cards and keys
+	 TouchButton, the bar TouchFanTitle, the tier bands TouchNameplate, the talent badges TouchArcKey, the
+	 detail TouchTag.  Drawn at their art's size in this screen's dp, as TouchControls draws them. */
+const Real ART_PIXELS_PER_DP = 3.125f;			///< the touch sheets are painted at the S25 Ultra's density
+const Color BACKDROP_TINT = GameMakeColor( 150, 150, 150, 255 );	///< the plate stepped back under the cards
+const Color BACKDROP_BARE = GameMakeColor( 10, 12, 14, 255 );		///< without the side's plate
+const char *theSide = "";				///< TouchControls_sideSuffix of the watched player's side
+
+const Image *art( const char *name, const char *part = "" )
+{
+	if( TheMappedImageCollection == NULL )
+		return NULL;
+	AsciiString shared( name );
+	shared.concat( part );
+	if( theSide[ 0 ] != '\0' )
+	{
+		AsciiString own( shared );
+		own.concat( theSide );
+		const Image *image = TheMappedImageCollection->findImageByName( own );
+		if( image != NULL )
+			return image;
+	}
+	return TheMappedImageCollection->findImageByName( shared );
+}
+
+Int artPixels( Int pixels )
+{
+	return REAL_TO_INT( pixels * TouchUI_pixelsPerDp() / ART_PIXELS_PER_DP );
+}
+
+void stretch( const Image *image, Int x0, Int y0, Int x1, Int y1 )
+{
+	if( image != NULL && x1 > x0 && y1 > y0 )
+		TheDisplay->drawImage( image, x0, y0, x1, y1 );
+}
+
+/// a 9-slice piece over r: corners at their size, edges and centre stretched; FALSE without the art
+Bool nine( const char *prefix, const IRegion2D &r )
+{
+	const Image *topLeft = art( prefix, "TL" );
+	const Image *bottomRight = art( prefix, "BR" );
+	if( topLeft == NULL || bottomRight == NULL )
+		return FALSE;
+	const Int left = r.lo.x + artPixels( topLeft->getImageWidth() );
+	const Int top = r.lo.y + artPixels( topLeft->getImageHeight() );
+	const Int right = r.hi.x - artPixels( bottomRight->getImageWidth() );
+	const Int foot = r.hi.y - artPixels( bottomRight->getImageHeight() );
+	stretch( art( prefix, "C" ), left, top, right, foot );
+	stretch( art( prefix, "T" ), left, r.lo.y, right, top );
+	stretch( art( prefix, "B" ), left, foot, right, r.hi.y );
+	stretch( art( prefix, "L" ), r.lo.x, top, left, foot );
+	stretch( art( prefix, "R" ), right, top, r.hi.x, foot );
+	stretch( topLeft, r.lo.x, r.lo.y, left, top );
+	stretch( art( prefix, "TR" ), right, r.lo.y, r.hi.x, top );
+	stretch( art( prefix, "BL" ), r.lo.x, foot, left, r.hi.y );
+	stretch( bottomRight, right, foot, r.hi.x, r.hi.y );
+	return TRUE;
+}
+
+/// a 3-slice piece across r: the ends at their width, the middle stretched; FALSE without the art
+Bool three( const char *prefix, const IRegion2D &r )
+{
+	const Image *leftEnd = art( prefix, "L" );
+	const Image *rightEnd = art( prefix, "R" );
+	if( leftEnd == NULL || rightEnd == NULL )
+		return FALSE;
+	const Int left = min( r.lo.x + artPixels( leftEnd->getImageWidth() ), ( r.lo.x + r.hi.x ) / 2 );
+	const Int right = max( r.hi.x - artPixels( rightEnd->getImageWidth() ), left );
+	stretch( leftEnd, r.lo.x, r.lo.y, left, r.hi.y );
+	stretch( art( prefix, "C" ), left, r.lo.y, right, r.hi.y );
+	stretch( rightEnd, right, r.lo.y, r.hi.x, r.hi.y );
+	return TRUE;
+}
+
+/// the whole screen the side's plate, at its own aspect, what overhangs cut off by the screen
+void drawBackdrop( void )
+{
+	const Int width = TheDisplay->getWidth(), height = TheDisplay->getHeight();
+	const Image *plate = theSide[ 0 ] != '\0' ? art( "TouchPromoteBack" ) : NULL;
+	if( plate == NULL || plate->getImageWidth() <= 0 || plate->getImageHeight() <= 0 )
+	{
+		TheDisplay->drawFillRect( 0, 0, width, height, BACKDROP_BARE );
+		return;
+	}
+	const Real scale = max( (Real)width / plate->getImageWidth(), (Real)height / plate->getImageHeight() );
+	const Int w = REAL_TO_INT_CEIL( plate->getImageWidth() * scale );
+	const Int h = REAL_TO_INT_CEIL( plate->getImageHeight() * scale );
+	const Int x = ( width - w ) / 2, y = ( height - h ) / 2;
+	TheDisplay->drawImage( plate, x, y, x + w, y + h, BACKDROP_TINT );
+}
+
+/// the side's bezel round r, pressed or dimmed; the menu's glass and edge without the art
+void bezel( const IRegion2D &r, Bool pressed, Bool dim, const IRegion2D &view )
+{
+	if( nine( dim ? "TouchButtonI" : pressed ? "TouchButtonP" : "TouchButton", r ) )
+		return;
+	fillIn( r, pressed ? GameMakeColor( 40, 52, 70, 235 ) : UIStyle::CARD, view );
+	frameIn( r, max( 1, px( 1.0f ) ), dim ? UIStyle::FRAME : UIStyle::EDGE, view );
+}
+
+/// a key in the side's bezel, its word centred: cyan on the one that buys while it can
+void sideKey( const IRegion2D &r, const UnicodeString &label, UIStyle::KeyState state, Bool lit )
+{
+	const Bool off = state == UIStyle::KEY_DISABLED;
+	bezel( r, state == UIStyle::KEY_PRESSED, off, r );
+	text( label, TOUCH_TEXT_BODY_DP, TRUE, ( r.lo.x + r.hi.x ) / 2, ( r.lo.y + r.hi.y ) / 2, MIDDLE, MIDDLE,
+		off ? UIStyle::MUTED : lit ? OPEN_INK : UIStyle::INK, r );
+}
+
 /// a tick, the bought or picked mark, in a square of side `side` at x, y
 void tick( Int x, Int y, Int side, Color c )
 {
@@ -229,12 +339,16 @@ void drawCard( const IRegion2D &r, const CardView &c, const IRegion2D &view )
 		return;
 	const Bool selected = c.window != NULL && c.window == thePage.selected;
 	const Bool dim = c.state == CARD_LOCKED || c.state == CARD_RANK || c.state == CARD_REJECTED;
-	fillIn( r, selected ? GameMakeColor( 40, 52, 70, 235 ) : UIStyle::CARD, view );
-	const Color edge = selected ? UIStyle::EDGE_LIT : c.state == CARD_BOUGHT ? UIStyle::ACTIVE
-		: c.state == CARD_OPEN ? UIStyle::EDGE : UIStyle::FRAME;
-	frameIn( r, max( 1, px( selected ? 2.0f : 1.0f ) ), edge, view );
-
+	bezel( r, selected, dim, view );
 	const Int pad = px( 8.0f );
+	if( selected )
+	{
+		// two lit rails along the glass, clear of the side's corners
+		const Int rail = max( 2, px( 2.0f ) ), corner = px( 10.0f ), in = px( 4.0f );
+		fillIn( box( r.lo.x + corner, r.lo.y + in, r.hi.x - corner, r.lo.y + in + rail ), OPEN_INK, view );
+		fillIn( box( r.lo.x + corner, r.hi.y - in - rail, r.hi.x - corner, r.hi.y - in ), OPEN_INK, view );
+	}
+
 	Int x = r.lo.x + pad;
 	if( c.picture )
 	{
@@ -345,14 +459,17 @@ GameWindow *windowNamed( const char *format, Int i, Int j = -1 )
 	return TheWindowManager->winGetWindowFromId( NULL, NAMEKEY( name ) );
 }
 
-/// a section's head: its words in the layouts' green, a faint rule across under it; the y under it
+/// a section's band: the side's nameplate across the view, its words in the layouts' green on the glass; the y under it
 Int section( const UnicodeString &head, const UnicodeString &aside, Int top, const IRegion2D &view )
 {
-	text( UIStyle::capitals( head ), TOUCH_TEXT_SMALL_DP, TRUE, view.lo.x, top, START, START, UIStyle::ACTIVE, view );
+	const IRegion2D band = box( view.lo.x, top, view.hi.x - px( 12.0f ), top + px( 26.0f ) );
+	if( !three( "TouchNameplate", band ) )
+		fillIn( box( band.lo.x, band.hi.y - max( 1, px( 1.0f ) ), band.hi.x, band.hi.y ), UIStyle::GRID, view );
+	const Int middle = ( band.lo.y + band.hi.y ) / 2;
+	text( UIStyle::capitals( head ), TOUCH_TEXT_SMALL_DP, TRUE, band.lo.x + px( 14.0f ), middle, START, MIDDLE, UIStyle::ACTIVE, view );
 	if( !aside.isEmpty() )
-		text( aside, TOUCH_TEXT_SMALL_DP, TRUE, view.hi.x - px( 12.0f ), top, END, START, OPEN_INK, view );
-	fillIn( box( view.lo.x, top + px( 20.0f ), view.hi.x - px( 12.0f ), top + px( 20.0f ) + max( 1, px( 1.0f ) ) ), UIStyle::GRID, view );
-	return top + px( 26.0f );
+		text( aside, TOUCH_TEXT_SMALL_DP, TRUE, band.hi.x - px( 14.0f ), middle, END, MIDDLE, OPEN_INK, view );
+	return band.hi.y + px( 8.0f );
 }
 
 /// the powers: three tiers, cards across as many to a row as fit at their least width
@@ -402,7 +519,7 @@ Int drawTalents( Player *player, Int y, const IRegion2D &view )
 		return y;
 	const ScienceVec &talents = player->getPlayerTemplate()->getTalentSciences();
 	y = section( v.caption, v.waitingLine, y, view );
-	const Int gap = px( 8.0f ), cardH = px( CARD_DP ), badge = px( 48.0f );
+	const Int gap = px( 8.0f ), cardH = px( CARD_DP ), badge = px( 60.0f );
 	const Int width = view.hi.x - view.lo.x - px( 12.0f );
 	const Int cardW = ( width - badge - 2 * gap ) / 2;
 	for( Int row = 0; row < ControlBar::TALENT_VIEW_ROWS; row++ )
@@ -410,8 +527,16 @@ Int drawTalents( Player *player, Int y, const IRegion2D &view )
 		const Int top = y + row * ( cardH + gap );
 		const Bool reached = v.rank >= row + 6;
 		const IRegion2D b = box( view.lo.x, top, view.lo.x + badge, top + cardH );
-		fillIn( b, UIStyle::CARD, view );
-		frameIn( b, max( 1, px( 1.0f ) ), reached ? UIStyle::EDGE : UIStyle::FRAME, view );
+		// the side's round key for the badge (octagon, stepped square, torn ring, hexagon), dim while ahead
+		const Image *key = art( reached ? "TouchArcKey" : "TouchArcKeyI" );
+		const Int size = min( badge, cardH ), cx = ( b.lo.x + b.hi.x ) / 2, cy = ( b.lo.y + b.hi.y ) / 2;
+		if( key != NULL )
+			TheDisplay->drawImage( key, cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2 );
+		else
+		{
+			fillIn( b, UIStyle::CARD, view );
+			frameIn( b, max( 1, px( 1.0f ) ), reached ? UIStyle::EDGE : UIStyle::FRAME, view );
+		}
 		text( v.numeral[ row ], 24.0f, TRUE, ( b.lo.x + b.hi.x ) / 2, ( b.lo.y + b.hi.y ) / 2, MIDDLE, MIDDLE,
 			reached ? UIStyle::INK : UIStyle::MUTED, meet( b, view ) );
 		for( Int side = 0; side < 2; side++ )
@@ -605,10 +730,17 @@ void pageLift( Int x, Int y )
 void pageDraw( GameWindow *, WinInstanceData * )
 {
 	const TouchBox::Sheet s = TouchBox::sheet( TRUE );
-	TouchBox::drawSheet( s, theSheetTitle, theBackDown ? UIStyle::KEY_PRESSED : UIStyle::KEY_NORMAL, FALSE );
 	thePage.used = 0;
 	thePage.cards.clear();
 	Player *player = TheControlBar ? TheControlBar->getWatchedPlayer() : NULL;
+	theSide = player != NULL ? TouchControls_sideSuffix( player->getSide().str() ) : "";
+
+	// edge to edge on the side's plate; the bar its hanging plate across the top, BACK and the title on its glass
+	drawBackdrop();
+	three( "TouchFanTitle", box( 0, 0, TheDisplay->getWidth(), s.barBottom ) );
+	sideKey( s.back, UIStyle::capitals( word( "GUI:Back" ) ), theBackDown ? UIStyle::KEY_PRESSED : UIStyle::KEY_NORMAL, FALSE );
+	MenuBox::words( theSheetTitle, TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE ), s.title.lo.x, ( s.title.lo.y + s.title.hi.y ) / 2,
+		UIStyle::INK );
 	if( player == NULL || player->getPlayerTemplate() == NULL )
 		return;
 	drawHeader( player, s );
@@ -653,13 +785,16 @@ void pageDraw( GameWindow *, WinInstanceData * )
 
 	// the key row: what the selected card is, and the one key that buys it
 	const IRegion2D key = TouchBox::sheetKey( s, 0 );
-	drawDetail( player, box( s.keys.lo.x, s.keys.lo.y, key.lo.x - s.gap * 2, s.keys.hi.y ) );
-	if( theBuyWords == NULL )
-		theBuyWords = TheDisplayStringManager->newDisplayString();
+	if( thePage.selected != NULL )
+	{
+		// the detail on the side's dark tag, its words a pad in
+		const IRegion2D tag = box( s.keys.lo.x, s.keys.lo.y, key.lo.x - s.gap, s.keys.hi.y );
+		const Int in = px( 10.0f );
+		nine( "TouchTag", tag );
+		drawDetail( player, box( tag.lo.x + in, tag.lo.y + px( 6.0f ), tag.hi.x - in, tag.hi.y - px( 4.0f ) ) );
+	}
 	const UnicodeString label = UIStyle::capitals( word( thePage.talentSelected ? "GUI:TouchPromotePick" : "GUI:TouchPromoteBuy" ) );
-	if( theBuyWords->getText().compare( label ) != 0 )
-		theBuyWords->setText( label );
-	UIStyle::menuKey( key, theBuyWords, buyState(), TRUE );
+	sideKey( key, label, buyState(), TRUE );
 }
 
 }	// namespace

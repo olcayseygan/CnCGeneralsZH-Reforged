@@ -6364,7 +6364,9 @@ static Int layMessage( const UnicodeString &line, Color colour, const IRegion2D 
 			at += nameRoom;
 		}
 		const UnicodeString &said = row == 0 ? head : tail;
-		DisplayString *text = textOf( TEXT_MESSAGE + first + row, UIStyle::fitName( said, font, max( plate.hi.x - pad - at, 1 ) ), KEY_LABEL_DP );
+		// fitted to the row's room, as it was laid out: the plate hugs the measured words, and fitting to the
+		// plate's own edge cut a line that just fit by its last letters
+		DisplayString *text = textOf( TEXT_MESSAGE + first + row, UIStyle::fitName( said, font, max( x + inner - at, 1 ) ), KEY_LABEL_DP );
 		Int width = 0, high = 0;
 		text->getSize( &width, &high );
 		text->draw( at, (band.lo.y + band.hi.y - high) / 2, white, shadow );

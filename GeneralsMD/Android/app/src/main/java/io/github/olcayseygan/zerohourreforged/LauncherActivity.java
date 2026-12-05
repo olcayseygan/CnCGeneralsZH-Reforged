@@ -463,6 +463,8 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
         newPanel(getString(R.string.zh_app_name),
             "v" + installedVersion + " · " + getString(list == null ? R.string.zh_offline : update != null ? R.string.zh_update_out : R.string.zh_up_to_date));
         homeShown = true;
+        panelFits = true;
+        placePanel();
         LinearLayout blocks = new LinearLayout(this);
         blocks.setOrientation(LinearLayout.VERTICAL);
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
@@ -607,26 +609,40 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
      * One panel at the right over the footage, as the desktop launcher's menu stands (the owner's 2026-12-05 call:
      * the launcher's screens need not fill the screen, the game's touch sheets still do): PANEL_SHARE of the width,
      * never under PANEL_MIN u nor wider than the safe area, the cutout and 36 u at the right, PANEL_MARGIN u off the
-     * top and the foot. Its Frost takes the same box.
+     * top and the foot. Home only stands as tall as its boxes (panelFits; the owner, same day). Its Frost follows
+     * the box the panel takes once it is laid out (followPanel).
      */
     private void placePanel() {
         if (panel == null)
             return;
         int safe = screenWidth - sideInset(insetLeft) - sideInset(insetRight);
         int width = Math.min(safe, Math.max(look.px(PANEL_MIN), Math.round(screenWidth * PANEL_SHARE)));
-        for (View v : new View[] { frost, panel }) {
-            if (v == null || v.getParent() == null)
-                continue;
-            FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) v.getLayoutParams();
-            p.width = width;
-            p.height = ViewGroup.LayoutParams.MATCH_PARENT;
-            p.gravity = Gravity.END;
-            p.rightMargin = sideInset(insetRight);
-            p.topMargin = Math.max(insetTop, look.px(PANEL_MARGIN));
-            p.bottomMargin = Math.max(insetBottom, look.px(PANEL_MARGIN));
-            v.setLayoutParams(p);
-        }
+        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) panel.getLayoutParams();
+        p.width = width;
+        p.height = panelFits ? ViewGroup.LayoutParams.WRAP_CONTENT : ViewGroup.LayoutParams.MATCH_PARENT;
+        p.gravity = Gravity.END | Gravity.TOP;
+        p.rightMargin = sideInset(insetRight);
+        p.topMargin = Math.max(insetTop, look.px(PANEL_MARGIN));
+        p.bottomMargin = Math.max(insetBottom, look.px(PANEL_MARGIN));
+        panel.setLayoutParams(p);
     }
+
+    /** The Frost takes the panel's laid-out box, so a panel as tall as its content is blurred no further. */
+    private void followPanel(View laidOut) {
+        if (frost == null || laidOut != panel)
+            return;
+        FrameLayout.LayoutParams f = (FrameLayout.LayoutParams) frost.getLayoutParams();
+        if (f.width == laidOut.getWidth() && f.height == laidOut.getHeight() && f.leftMargin == laidOut.getLeft() && f.topMargin == laidOut.getTop())
+            return;
+        f.width = laidOut.getWidth();
+        f.height = laidOut.getHeight();
+        f.gravity = Gravity.START | Gravity.TOP;
+        f.leftMargin = laidOut.getLeft();
+        f.topMargin = laidOut.getTop();
+        frost.setLayoutParams(f);
+    }
+
+    private boolean panelFits;
 
     private int sideInset(int cutout) {
         return Math.max(cutout, look.px(Look.INSET));
@@ -661,8 +677,10 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
             screen.addView(frost, 1, new FrameLayout.LayoutParams(0, 0));
         }
         homeShown = false;
+        panelFits = false;
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
+        panel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> followPanel(v));
         panel.setBackground(look.panel(PANEL_GLASS));
         panel.setPadding(look.px(PAD_SIDE), look.px(PAD_TOP), look.px(PAD_SIDE), look.px(PAD_FOOT));
         screen.addView(panel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));

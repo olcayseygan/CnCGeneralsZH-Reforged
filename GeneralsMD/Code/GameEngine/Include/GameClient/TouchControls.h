@@ -20,6 +20,7 @@
 #define TOUCH_CONTROLS_H
 
 #include "Common/MessageStream.h"
+#include "Common/UnicodeString.h"
 
 /// Takes the mouse's left button where it lands on a control, and gives the queued orders out on the frame tick
 class TouchControlsTranslator : public GameMessageTranslator
@@ -64,6 +65,10 @@ const char *TouchControls_sideSuffix( const char *side );
 /// queue's own bank check then refuses).  Nothing is sent while the finger is down, so a finger brought
 /// back onto the key, the cancel, queues none
 Int TouchControls_unitsForHold( UnsignedInt heldMs, Int cost, Int purse );
+
+/// A command button's label as a fan's item names it: its hotkey's '&' dropped ("UAV Swa&rm" is
+/// "UAV Swarm"), the letter kept
+UnicodeString TouchControls_withoutHotkey( const UnicodeString &label );
 
 /// Draws the controls over the interface, its windows included; recorded with the HUD overlay (W3DInGameUI)
 void TouchControls_draw( void );

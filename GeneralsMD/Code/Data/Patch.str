@@ -723,6 +723,14 @@ TOOLTIP:ZoomSpeed
 "How far one turn of the mouse wheel moves the camera in or out. At 100 it moves as far as in the original game. Takes effect on Accept."
 END
 
+GUI:TouchDragSpeed
+"Map Drag Speed"
+END
+
+TOOLTIP:TouchDragSpeed
+"How fast the camera follows two fingers dragging the map. Takes effect on Accept."
+END
+
 GUI:DragTolerance
 "Drag Threshold"
 END
@@ -9736,6 +9744,10 @@ END
 
 OPTIONTIP:ZoomSpeed
 "How far one mouse-wheel notch zooms. 100 is the original game."
+END
+
+OPTIONTIP:TouchDragSpeed
+"How fast the camera follows two fingers dragging the map. At 100 the ground stays under your fingers."
 END
 
 OPTIONTIP:ZoomToCursor

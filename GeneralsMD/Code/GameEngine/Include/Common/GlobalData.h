@@ -519,6 +519,7 @@ public:
 	Bool m_buildPlacementShadows;		///< whether that structure casts a shadow while it rides the cursor
 	Bool m_zoomToCursor;				///< the mouse wheel zooms toward whatever the cursor is over
 	Int m_zoomSpeed;					///< "ZoomSpeed" in Options.ini: percent of the height one wheel notch moves the camera; 100 is the game's own
+	Int m_touchDragSpeed;			///< "TouchDragSpeed" in Options.ini: percent of the fingers' way two fingers on the map slide the camera; 100 keeps the ground under them (client only)
 	Bool m_isometricCamera;				///< the tactical view from far off down a narrow cone, near enough orthographic
 	Bool m_cameraShake;						///< "CameraShake": blasts and scripts may shake the view (client only)
 	Int m_dragTolerance;				///< pixels the pointer may travel with a button held before the press is a drag; replaces Mouse.ini's DragTolerance

@@ -293,6 +293,7 @@ GROUP_LAYOUT = [
         ("GUI:OptionsHeadCamera", [
             slider("ScrollSpeed", "ScrollSpeedLabel", "SliderScrollSpeed", "ValueScrollSpeed"),
             slider("ZoomSpeed", "LabelZoomSpeed", "SliderZoomSpeed", "ValueZoomSpeed"),
+            slider("TouchDragSpeed", "LabelTouchDragSpeed", "SliderTouchDragSpeed", "ValueTouchDragSpeed"),
             check("ZoomToCursor", "CheckZoomToCursor"),
             check("StartAtMaxZoom", "CheckStartAtMaxZoom"),
             check("CameraShake", "CheckCameraShake"),
@@ -407,6 +408,10 @@ NEW_VIEWS = [
     ("CHECK", "CheckSkipIntro", "GUI:SkipIntro"),
     ("CHECK", "CheckSkipCutscenes", "GUI:SkipCutscenes"),
     ("CHECK", "CheckDisableAIContent", "GUI:DisableAIContent"),
+    # the catalog's TouchDragSpeed row, how fast two fingers drag the map (2026-12-05); shown under touch only
+    ("LABEL", "LabelTouchDragSpeed", "GUI:TouchDragSpeed"),
+    ("SLIDER", "SliderTouchDragSpeed", None),
+    ("VALUE", "ValueTouchDragSpeed", None),
 ]
 
 # Renamed captions (the plan's renames and the two Turkish words the writing rule forced), and the
@@ -458,7 +463,8 @@ HOTKEY_STRINGS = ["GUI:HotkeysNone", "GUI:HotkeysPressKey", "GUI:HotkeysPressLet
 SLIDER_RANGES = [("SliderAnisotropy", 0, 16), ("SliderDragTolerance", 2, 50),
                  ("SliderAmbientVolume", 0, 100), ("SliderZoomSpeed", 25, 300),
                  ("SliderMenuTransitionSpeed", 25, 400), ("SliderMasterVolume", 0, 100),
-                 ("SliderGraphicsQuality", 0, 10), ("SliderMinimapSize", 100, 200)]
+                 ("SliderGraphicsQuality", 0, 10), ("SliderMinimapSize", 100, 200),
+                 ("SliderTouchDragSpeed", 50, 200)]
 
 # Strings the code draws besides the rows' own: the rail, the fold, the badges, the pane's blocks,
 # the reasons a row is greyed, the merged lists' entries, the connection test.
@@ -480,7 +486,7 @@ CODE_STRINGS = (
     + [key for _t, _n, key in NEW_VIEWS if key])
 
 TEMPLATES = {"CHECK": "Retaliation", "LABEL": "DetailLabel", "COMBO": "ComboBoxDetail",
-             "BUTTON": "ButtonDefaults"}
+             "BUTTON": "ButtonDefaults", "SLIDER": "SliderZoomSpeed", "VALUE": "ValueZoomSpeed"}
 
 
 def _named(name):
@@ -954,9 +960,9 @@ def selfcheck():
     stems = [row[0] for _page, groups in GROUP_LAYOUT for _h, rs in groups for row in rs] + RAIL_STEMS
     # the plan's 118, Key Grid's Grid Keys and Ground Relief (2026-11-27), Income Sound, Income
     # Readout and Alternate Mouse (2026-11-28), Ally Cameras, Skip Intro and Skip Cutscenes (2026-11-29),
-    # and No AI Content (2026-12-01)
-    if len(stems) != 127:
-        problems.append("%d settings on the screen, expected 127" % len(stems))
+    # No AI Content (2026-12-01) and the touch controls' Map Drag Speed (2026-12-05)
+    if len(stems) != 128:
+        problems.append("%d settings on the screen, expected 128" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

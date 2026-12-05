@@ -1302,8 +1302,14 @@ static void fillCatalogWidgets( void )
 //-------------------------------------------------------------------------------------------------
 static void hidePhoneRows( void )
 {
+	// and the other way: the touch controls' own row does nothing with a mouse
 	if( !TouchUI_enabled() )
+	{
+		if( const OptionDef *def = findOptionDef( "TouchDragSpeed" ) )
+			if( GameWindow *widget = findOptionWidget( *def ) )
+				widget->winHide( TRUE );
 		return;
+	}
 	for( Int i = 0; i < TheOptionCatalogCount; ++i )
 		if( optionHiddenOnPhone( TheOptionCatalog[ i ] ) )
 			if( GameWindow *widget = findOptionWidget( TheOptionCatalog[ i ] ) )
@@ -2527,6 +2533,7 @@ static const SliderReadout TheSliderReadouts[] =
 	{ "OptionsMenu.wnd:SliderMasterVolume",	"OptionsMenu.wnd:ValueMasterVolume",			READOUT_PERCENT },
 	{ "OptionsMenu.wnd:SliderScrollSpeed",	"OptionsMenu.wnd:ValueScrollSpeed",				READOUT_NUMBER },
 	{ "OptionsMenu.wnd:SliderZoomSpeed",		"OptionsMenu.wnd:ValueZoomSpeed",					READOUT_PERCENT },
+	{ "OptionsMenu.wnd:SliderTouchDragSpeed",	"OptionsMenu.wnd:ValueTouchDragSpeed",		READOUT_PERCENT },
 	{ "OptionsMenu.wnd:SliderDragTolerance",	"OptionsMenu.wnd:ValueDragTolerance",			READOUT_NUMBER },
 	{ "OptionsMenu.wnd:SliderMenuTransitionSpeed",	"OptionsMenu.wnd:ValueMenuTransitionSpeed",	READOUT_PERCENT },
 	{ "OptionsMenu.wnd:SliderMinimapSize",	"OptionsMenu.wnd:ValueMinimapSize",				READOUT_PERCENT },

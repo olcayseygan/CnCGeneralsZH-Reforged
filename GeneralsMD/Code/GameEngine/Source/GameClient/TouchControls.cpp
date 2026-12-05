@@ -383,6 +383,7 @@ Bool theGestureOn = FALSE;
 Real theGestureSpread = 0.0f;			///< the fingers' distance when the gesture began
 Real theGestureHeight = 0.0f;			///< the camera's height above the ground then
 Coord3D theGestureGround;					///< the ground under the fingers' midpoint then
+Coord3D theGestureCamera;					///< the camera's position then
 Bool theGestureGroundFound = FALSE;
 
 enum
@@ -2794,6 +2795,7 @@ void startGesture( void )
 	theGestureOn = TRUE;
 	theGestureSpread = gestureSpread();
 	theGestureHeight = TheTacticalView->getHeightAboveGround();
+	TheTacticalView->getPosition( &theGestureCamera );
 	const ICoord2D mid = gestureMidpoint();
 	theGestureGroundFound = TheTacticalView->screenToTerrain( &mid, &theGestureGround );
 }
@@ -2801,7 +2803,10 @@ void startGesture( void )
 /* Once a frame while two fingers are down.  The camera's height is the height it had times the
 	 spread it had over the spread now, then the camera slides so the ground the midpoint started on is
 	 under the midpoint again.  screenToTerrain reads the last drawn camera, so the slide lands a frame
-	 behind the fingers and settles there. */
+	 behind the fingers and settles there.  The Map Drag Speed option scales the whole slide from where
+	 the gesture began: at 100 the ground stays under the fingers, at 200 the camera travels twice as
+	 far.  Scaling the slide as a whole, not each frame's step, keeps it a fixed target instead of a
+	 loop that overshoots. */
 void followGesture( void )
 {
 	const Real spread = gestureSpread();
@@ -2815,8 +2820,10 @@ void followGesture( void )
 		return;
 	Coord3D position;
 	TheTacticalView->getPosition( &position );
-	position.x += theGestureGround.x - ground.x;
-	position.y += theGestureGround.y - ground.y;
+	const Real PERCENT = 100.0f;
+	const Real speed = TheGlobalData->m_touchDragSpeed / PERCENT;
+	position.x = theGestureCamera.x + (position.x + theGestureGround.x - ground.x - theGestureCamera.x) * speed;
+	position.y = theGestureCamera.y + (position.y + theGestureGround.y - ground.y - theGestureCamera.y) * speed;
 	TheTacticalView->lookAt( &position );
 }
 

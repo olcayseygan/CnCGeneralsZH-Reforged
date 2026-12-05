@@ -15498,6 +15498,14 @@ TOOLTIP:ZoomSpeed
 "Fare tekerleğinin bir çentiği kamerayı ne kadar yaklaştırıp uzaklaştırır. 100'de oyunun orijinalindeki kadar gider. Kabul ile uygulanır."
 END
 
+GUI:TouchDragSpeed
+"Sürükleme Hızı"
+END
+
+TOOLTIP:TouchDragSpeed
+"İki parmakla haritayı sürüklerken kameranın ne kadar hızlı izlediği. Kabul ile uygulanır."
+END
+
 GUI:DragTolerance
 "Sürükleme Eşiği"
 END
@@ -23917,6 +23925,10 @@ END
 
 OPTIONTIP:ZoomSpeed
 "Fare tekerleğinin bir çentiğinin ne kadar yakınlaştırdığı. 100 özgün oyundur."
+END
+
+OPTIONTIP:TouchDragSpeed
+"İki parmakla haritayı sürüklerken kameranın ne kadar hızlı izlediği. 100'de zemin parmaklarının altında kalır."
 END
 
 OPTIONTIP:ZoomToCursor

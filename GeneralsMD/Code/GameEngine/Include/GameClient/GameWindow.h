@@ -136,7 +136,10 @@ enum GameWindowMessage
 	// sendMousePosMessages is set to true in the window manager file.  See the
 	// comment on the static declaration for addtional info
 	GWM_INPUT_FOCUS,						GWM_MOUSE_POS,
-	GWM_IME_CHAR,								GWM_IME_STRING
+	GWM_IME_CHAR,								GWM_IME_STRING,
+	/// the phone UI's drag or fling on a list that draws itself (GadgetListBoxScrollPixels): mData1 the
+	/// pixels, positive towards the foot; mData2 an Int * the window sets to the pixels it took, 0 at an end
+	GWM_TOUCH_SCROLL
 
 };
 

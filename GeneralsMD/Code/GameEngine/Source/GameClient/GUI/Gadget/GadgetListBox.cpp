@@ -2845,6 +2845,15 @@ Int GadgetListBoxScrollPixels( GameWindow *listbox, Int pixels )
 {
 	if( listbox == NULL || pixels == 0 )
 		return 0;
+	/* A list that draws its rows its own way (the map pickers' grid) keeps its own scroll: moving the hidden
+		 list's displayPos under it moved nothing on the screen, so a finger never scrolled the map grid. */
+	const GameWinInputFunc input = listbox->winGetInputFunc();
+	if( input != NULL && input != GadgetListBoxInput && input != GadgetListBoxMultiInput )
+	{
+		Int moved = 0;
+		if( TheWindowManager->winSendInputMsg( listbox, GWM_TOUCH_SCROLL, (WindowMsgData)pixels, (WindowMsgData)&moved ) == MSG_HANDLED )
+			return moved;
+	}
 	ListboxData *list = (ListboxData *)listbox->winGetUserData();
 	if( list == NULL || list->endPos <= 0 )
 		return 0;

@@ -114,10 +114,11 @@ static const RoomLensKnot theRoomLensColumnY[] = { { 0, 0 }, { 28, 8 }, { 112, 1
 	{ 448, 537 }, { 494, 649 }, { 506, 665 }, { 536, 680 }, { 952, 896 }, { 962, 904 }, { 976, 911 },
 	{ 1028, 1061 }, { 1052, 1070 }, { 1080, 1080 } };
 // The map picker over the seat column (MapPicker.cpp, mapselect_layout.py): its tabs 48 dp tall, then its
-// grid at one scale both ways on the touch board, 1.225 as the seat column's width grows; the board itself
-// stretches each axis apart off 20:9, so drawTile and drawTenant cut a picture, the tick and the arrow
-// square on the screen; the grid's window ends at 695 (MapPicker's touch foot), which is the touch board's 896
-static const RoomLensKnot theRoomLensPickerX[] = { { 0, 0 }, { 32, 44 }, { 60, 84 }, { 1294, 1596 }, { 1318, 1616 },
+// grid across the touch seat column to its pages' edge (1772, where the tabs end) and the preview and its
+// words in the room's own right column from 1796, never over the tabs; the board stretches each axis apart,
+// so drawTile and drawTenant cut a picture, the tick and the arrow square on the screen; the grid's window
+// ends at 695 (MapPicker's touch foot), which is the touch board's 896
+static const RoomLensKnot theRoomLensPickerX[] = { { 0, 0 }, { 32, 44 }, { 60, 84 }, { 1294, 1772 }, { 1318, 1796 },
 	{ 1860, 2316 }, { 1888, 2356 }, { 1920, 2400 } };
 static const RoomLensKnot theRoomLensPickerY[] = { { 0, 0 }, { 28, 8 }, { 126, 140 }, { 166, 252 }, { 182, 268 },
 	{ 695, 896 }, { 952, 900 }, { 962, 904 }, { 976, 911 }, { 1028, 1061 }, { 1052, 1070 }, { 1080, 1080 } };

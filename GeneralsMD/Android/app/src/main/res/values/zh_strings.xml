@@ -61,7 +61,6 @@
     <string name="zh_err_update">Update failed</string>
     <string name="zh_checking">Checking</string>
     <string name="zh_update_searching">Looking for a new version</string>
-    <string name="zh_installed_version">Installed version</string>
     <string name="zh_update_site">Sign in on the site to download it, then install it</string>
     <string name="zh_open_site">OPEN SITE</string>
 

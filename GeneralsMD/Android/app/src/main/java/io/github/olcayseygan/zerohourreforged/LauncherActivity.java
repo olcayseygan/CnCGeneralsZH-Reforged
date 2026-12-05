@@ -126,8 +126,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            if (waitingForUpdate)
-                                offerUpdate();
+                            leaveSplash();
                         }
                     });
                 }
@@ -223,53 +222,62 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
             });
     }
 
-    /** 2. A newer APK, once the check started in onCreate has answered (a few seconds at most). */
+    /**
+     * 2. A newer APK, once the check started in onCreate has answered (a few seconds at most), behind the splash.
+     * The splash stays SPLASH_MIN_MS even when the answer is already in, so it reads as an opening, not a flicker.
+     */
     private void askUpdate() {
-        if (updateChecked) {
-            offerUpdate();
-            return;
-        }
         waitingForUpdate = true;
-        showChecking();
+        showSplash(getString(R.string.zh_update_searching), () -> {
+            waitingForUpdate = false;
+            files();
+        });
+        screen.postDelayed(this::leaveSplash, SPLASH_MIN_MS);
     }
 
+    private void leaveSplash() {
+        if (waitingForUpdate && updateChecked && android.os.SystemClock.uptimeMillis() - splashSince >= SPLASH_MIN_MS)
+            offerUpdate();
+    }
+
+    private static final long SPLASH_MIN_MS = 1500;
+    private static final String SPLASH_NAME = "ZERO HOUR", SPLASH_TAG = "REFORGED";
+    // the shield's box inside the 432 px adaptive-icon foreground, scaled to whichever density decodes
+    private static final int LOGO_SOURCE = 432;
+    private static final android.graphics.Rect LOGO_CROP = new android.graphics.Rect(95, 100, 337, 332);
+    private Look.Splash splash;
+    private Look.Key splashLater;
+    private long splashSince;
+
     /**
-     * The update check: the turning ring where the hero square stands, and beside it what is asked and the
-     * version this phone has. LATER skips it, for a phone with no network that would otherwise wait it out.
+     * The full-screen opening (Look.Splash) with this step's line; one splash carries the update check and the data
+     * check, only its line changes. LATER at the bottom right while there is something to skip (later != null).
      */
-    private void showChecking() {
-        newPanel(getString(R.string.zh_update_title), null);
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.HORIZONTAL);
-        panel.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        ((LinearLayout.LayoutParams) body.getLayoutParams()).topMargin = look.px(12);
-        Look.Hero ring = look.new Hero(this);
-        ring.spin();
-        body.addView(ring, new LinearLayout.LayoutParams(Math.min(look.px(300), bodyWidth() * 2 / 5), ViewGroup.LayoutParams.MATCH_PARENT));
-
-        LinearLayout side = new LinearLayout(this);
-        side.setOrientation(LinearLayout.VERTICAL);
-        side.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams sideParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
-        sideParams.leftMargin = look.px(34);
-        body.addView(side, sideParams);
-        side.addView(look.text(this, getString(R.string.zh_update_searching), 20, Look.SOFT, false),
-            row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 0));
-        side.addView(look.caps(this, getString(R.string.zh_installed_version), Look.SMALL, Look.ACTIVE),
-            row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 24));
-        side.addView(look.text(this, installedVersion != null ? installedVersion : "?", 56, Look.WHITE, true),
-            row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 4));
-
-        LinearLayout foot = foot();
-        foot.addView(spacer());
-        addKey(foot, getString(R.string.zh_later), false, false, new Runnable() {
-            @Override
-            public void run() {
-                waitingForUpdate = false;
-                files();
+    private void showSplash(String line, final Runnable later) {
+        if (splash == null || splash.getParent() == null) {
+            if (scanner != null) {
+                scanner.stop();
+                scanner = null;
             }
-        });
-        panel.addView(foot, row(ViewGroup.LayoutParams.MATCH_PARENT, Look.PRIMARY_KEY, 12));
+            screen.removeAllViews();
+            panel = null;
+            android.graphics.Bitmap logo = android.graphics.BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher_foreground);
+            android.graphics.Rect crop = new android.graphics.Rect(
+                LOGO_CROP.left * logo.getWidth() / LOGO_SOURCE, LOGO_CROP.top * logo.getHeight() / LOGO_SOURCE,
+                LOGO_CROP.right * logo.getWidth() / LOGO_SOURCE, LOGO_CROP.bottom * logo.getHeight() / LOGO_SOURCE);
+            splash = look.new Splash(this, logo, crop, SPLASH_NAME, SPLASH_TAG, "v" + installedVersion);
+            screen.addView(splash, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            splashLater = look.key(this, getString(R.string.zh_later), false, false);
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, look.px(Look.KEY),
+                Gravity.BOTTOM | Gravity.END);
+            p.rightMargin = sideInset(insetRight);
+            p.bottomMargin = look.px(PAD_FOOT);
+            screen.addView(splashLater, p);
+            splashSince = android.os.SystemClock.uptimeMillis();
+        }
+        splash.setLine(line);
+        splashLater.setVisibility(later != null ? View.VISIBLE : View.GONE);
+        splashLater.setOnClickListener(later != null ? v -> later.run() : null);
     }
 
     private void offerUpdate() {
@@ -937,7 +945,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
             return;
         }
         data = d;
-        message(getString(R.string.zh_data_title), getString(R.string.zh_data_checking), null, null, null, null);
+        showSplash(getString(R.string.zh_data_checking), null);
         new Thread(() -> {
             int count;
             try {

@@ -50,7 +50,6 @@
     <string name="zh_err_update">Güncelleme başarısız</string>
     <string name="zh_checking">Denetleniyor</string>
     <string name="zh_update_searching">Yeni sürüm aranıyor</string>
-    <string name="zh_installed_version">Yüklü sürüm</string>
     <string name="zh_update_site">Sitede oturum açıp indir, sonra kur</string>
     <string name="zh_open_site">SİTEYİ AÇ</string>
 

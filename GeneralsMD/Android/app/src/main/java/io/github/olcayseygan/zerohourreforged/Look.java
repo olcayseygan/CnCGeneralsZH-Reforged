@@ -277,8 +277,7 @@ final class Look {
     final class Hero extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private float fraction;
-        private boolean done, failed, spinning;
-        private static final long SPIN_PERIOD_MS = 1200;
+        private boolean done, failed;
 
         Hero(Context context) {
             super(context);
@@ -288,13 +287,6 @@ final class Look {
             this.fraction = Math.max(0, Math.min(1, fraction));
             this.done = done;
             this.failed = failed;
-            this.spinning = false;
-            invalidate();
-        }
-
-        /** Waiting on an answer of unknown length (the update check): a quarter ring turning, no glyph. */
-        void spin() {
-            spinning = true;
             invalidate();
         }
 
@@ -315,12 +307,6 @@ final class Look {
             paint.setColor(FRAME);
             c.drawOval(box, paint);
             paint.setColor(lit);
-            if (spinning) {
-                float turn = (android.os.SystemClock.uptimeMillis() % SPIN_PERIOD_MS) * 360f / SPIN_PERIOD_MS;
-                c.drawArc(box, turn - 90, 90, false, paint);
-                postInvalidateOnAnimation();
-                return;
-            }
             if (done)
                 c.drawOval(box, paint);
             else if (fraction > 0)
@@ -343,6 +329,159 @@ final class Look {
             }
             c.drawPath(p, paint);
             paint.setStrokeCap(Paint.Cap.BUTT);
+        }
+    }
+
+    /**
+     * The launcher's opening while it asks the channel and checks the data: soft lights in the shield's blue, red
+     * and gold drifting under the ruler grid, embers rising, the winged shield breathing in a cyan glow, the name
+     * under it, a sweep for "working" and the step's line. Everything moves on the clock, nothing on progress.
+     */
+    final class Splash extends View {
+        // the shield's own colours, and the lit cyan
+        private final int[] lightColours = { 0x2534FF, 0xD0302A, 0x00E3FF, 0xF0C020 };
+        // per light: radius (of the long side), centre x, y (of the screen), drift x, y, speed x, y, phase
+        private final float[][] lights = {
+            { 0.55f, 0.22f, 0.30f, 0.16f, 0.12f, 0.11f, 0.17f, 0.0f },
+            { 0.48f, 0.80f, 0.70f, 0.14f, 0.16f, 0.13f, 0.09f, 2.1f },
+            { 0.34f, 0.55f, 0.20f, 0.22f, 0.10f, 0.07f, 0.15f, 4.2f },
+            { 0.30f, 0.35f, 0.85f, 0.18f, 0.08f, 0.10f, 0.12f, 1.3f },
+        };
+        private final int[] lightAlpha = { 0x80, 0x60, 0x48, 0x30 };
+        private static final int EMBERS = 28;
+        private static final long SWEEP_PERIOD_MS = 1600;
+        private static final float LOGO_HEIGHT = 150, NAME = 34, TAG = 15, SWEEP_WIDTH = 220;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Shader[] lightShaders = new android.graphics.Shader[lightColours.length];
+        private android.graphics.Shader vignette, glow;
+        private final android.graphics.Bitmap logo;
+        private final android.graphics.Rect logoCrop;
+        private final String name, tag, version;
+        private String line = "";
+
+        Splash(Context context, android.graphics.Bitmap logo, android.graphics.Rect logoCrop, String name, String tag, String version) {
+            super(context);
+            this.logo = logo;
+            this.logoCrop = logoCrop;
+            this.name = name;
+            this.tag = tag;
+            this.version = version;
+        }
+
+        void setLine(String line) {
+            this.line = line;
+            invalidate();
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+            float side = Math.max(w, h);
+            for (int i = 0; i < lightColours.length; i++) {
+                int centre = (lightAlpha[i] << 24) | lightColours[i];
+                lightShaders[i] = new android.graphics.RadialGradient(0, 0, lights[i][0] * side,
+                    new int[] { centre, centre & 0x40FFFFFF, 0 }, new float[] { 0, 0.45f, 1 }, android.graphics.Shader.TileMode.CLAMP);
+            }
+            vignette = new android.graphics.RadialGradient(w / 2f, h / 2f, side * 0.62f,
+                new int[] { 0, 0, 0xD0000000 }, new float[] { 0, 0.55f, 1 }, android.graphics.Shader.TileMode.CLAMP);
+            glow = new android.graphics.RadialGradient(0, 0, LOGO_HEIGHT * u,
+                new int[] { 0x6000E3FF, 0x1800E3FF, 0 }, new float[] { 0, 0.5f, 1 }, android.graphics.Shader.TileMode.CLAMP);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight(), t = android.os.SystemClock.uptimeMillis() / 1000f;
+            c.drawColor(GROUND);
+            paint.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < lights.length; i++) {
+                float[] l = lights[i];
+                float x = w * (l[1] + l[3] * (float) Math.sin(t * l[5] * 2 * Math.PI / 4 + l[7]));
+                float y = h * (l[2] + l[4] * (float) Math.cos(t * l[6] * 2 * Math.PI / 4 + l[7]));
+                paint.setShader(lightShaders[i]);
+                c.save();
+                c.translate(x, y);
+                c.drawCircle(0, 0, l[0] * Math.max(w, h), paint);
+                c.restore();
+            }
+            paint.setShader(null);
+            drawGrid(c, w, h);
+            drawEmbers(c, w, h, t);
+            paint.setShader(vignette);
+            c.drawRect(0, 0, w, h, paint);
+            paint.setShader(null);
+
+            float logoHeight = LOGO_HEIGHT * u, cx = w / 2, logoTop = h * 0.40f - logoHeight * 0.72f;
+            float breath = 0.85f + 0.15f * (float) Math.sin(t * 2 * Math.PI / 3);
+            paint.setShader(glow);
+            c.save();
+            c.translate(cx, logoTop + logoHeight / 2);
+            c.scale(breath * 1.6f, breath * 1.6f);
+            c.drawCircle(0, 0, logoHeight, paint);
+            c.restore();
+            paint.setShader(null);
+            float logoWidth = logoHeight * logoCrop.width() / logoCrop.height();
+            paint.setFilterBitmap(true);
+            c.drawBitmap(logo, logoCrop, new android.graphics.RectF(cx - logoWidth / 2, logoTop, cx + logoWidth / 2, logoTop + logoHeight), paint);
+
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            paint.setColor(WHITE);
+            paint.setTextSize(NAME * u);
+            paint.setLetterSpacing(0.14f);
+            float nameBase = logoTop + logoHeight + 50 * u;
+            c.drawText(name, cx, nameBase, paint);
+            paint.setColor(ACTIVE);
+            paint.setTextSize(TAG * u);
+            paint.setLetterSpacing(0.6f);
+            c.drawText(tag, cx, nameBase + 26 * u, paint);
+
+            float sweepTop = nameBase + 52 * u, half = SWEEP_WIDTH * u / 2, bar = Math.max(2, 2 * u);
+            paint.setColor(0x802F37A8);
+            c.drawRect(cx - half, sweepTop, cx + half, sweepTop + bar, paint);
+            float phase = (android.os.SystemClock.uptimeMillis() % SWEEP_PERIOD_MS) / (float) SWEEP_PERIOD_MS;
+            float eased = (1 - (float) Math.cos(phase * Math.PI)) / 2, segment = half * 0.6f;
+            float from = Math.max(cx - half, cx - half - segment + eased * (2 * half + segment));
+            float to = Math.min(cx + half, from + segment);
+            paint.setColor(EDGE_LIT);
+            c.drawRect(from, sweepTop, Math.max(from, to), sweepTop + bar, paint);
+
+            paint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+            paint.setLetterSpacing(0.04f);
+            paint.setColor(SOFT);
+            paint.setTextSize(BODY * u);
+            c.drawText(line, cx, sweepTop + 32 * u, paint);
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setColor(MUTED);
+            paint.setTextSize(SMALL * u);
+            c.drawText(version, INSET * u, h - 24 * u, paint);
+            paint.setLetterSpacing(0);
+            postInvalidateOnAnimation();
+        }
+
+        private void drawGrid(Canvas c, float w, float h) {
+            float step = 10 * u;
+            int i = 0;
+            for (float x = 0; x < w; x += step, i++) {
+                paint.setColor(i % 5 == 0 ? 0x1A6070FF : 0x0C6070FF);
+                c.drawRect(x, 0, x + 1, h, paint);
+            }
+            i = 0;
+            for (float y = 0; y < h; y += step, i++) {
+                paint.setColor(i % 5 == 0 ? 0x1A6070FF : 0x0C6070FF);
+                c.drawRect(0, y, w, y + 1, paint);
+            }
+        }
+
+        /** Embers rising from the foot, each on its own lane and speed, fading as they climb. */
+        private void drawEmbers(Canvas c, float w, float h, float t) {
+            for (int i = 0; i < EMBERS; i++) {
+                float lane = ((i * 0.618034f) % 1f), speed = 0.05f + 0.04f * ((i * 0.381966f) % 1f);
+                float climb = (t * speed + lane * 7.3f) % 1f;
+                float x = w * lane + 14 * u * (float) Math.sin(t * 0.8f + i);
+                float y = h * (1.05f - climb * 1.1f);
+                int alpha = (int) (150 * Math.sin(climb * Math.PI));
+                paint.setColor((alpha << 24) | (i % 3 == 0 ? 0xF0C020 : 0x00E3FF));
+                c.drawCircle(x, y, (1 + (i % 3)) * u * 0.8f, paint);
+            }
         }
     }
 

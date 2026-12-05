@@ -230,7 +230,46 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
             return;
         }
         waitingForUpdate = true;
-        message(getString(R.string.zh_checking), null, null, null, null, null);
+        showChecking();
+    }
+
+    /**
+     * The update check: the turning ring where the hero square stands, and beside it what is asked and the
+     * version this phone has. LATER skips it, for a phone with no network that would otherwise wait it out.
+     */
+    private void showChecking() {
+        newPanel(getString(R.string.zh_update_title), null);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.HORIZONTAL);
+        panel.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        ((LinearLayout.LayoutParams) body.getLayoutParams()).topMargin = look.px(12);
+        Look.Hero ring = look.new Hero(this);
+        ring.spin();
+        body.addView(ring, new LinearLayout.LayoutParams(Math.min(look.px(300), bodyWidth() * 2 / 5), ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        side.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams sideParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+        sideParams.leftMargin = look.px(34);
+        body.addView(side, sideParams);
+        side.addView(look.text(this, getString(R.string.zh_update_searching), 20, Look.SOFT, false),
+            row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 0));
+        side.addView(look.caps(this, getString(R.string.zh_installed_version), Look.SMALL, Look.ACTIVE),
+            row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 24));
+        side.addView(look.text(this, installedVersion != null ? installedVersion : "?", 56, Look.WHITE, true),
+            row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 4));
+
+        LinearLayout foot = foot();
+        foot.addView(spacer());
+        addKey(foot, getString(R.string.zh_later), false, false, new Runnable() {
+            @Override
+            public void run() {
+                waitingForUpdate = false;
+                files();
+            }
+        });
+        panel.addView(foot, row(ViewGroup.LayoutParams.MATCH_PARENT, Look.PRIMARY_KEY, 12));
     }
 
     private void offerUpdate() {

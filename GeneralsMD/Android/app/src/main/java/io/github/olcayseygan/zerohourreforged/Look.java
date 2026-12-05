@@ -277,7 +277,8 @@ final class Look {
     final class Hero extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private float fraction;
-        private boolean done, failed;
+        private boolean done, failed, spinning;
+        private static final long SPIN_PERIOD_MS = 1200;
 
         Hero(Context context) {
             super(context);
@@ -287,6 +288,13 @@ final class Look {
             this.fraction = Math.max(0, Math.min(1, fraction));
             this.done = done;
             this.failed = failed;
+            this.spinning = false;
+            invalidate();
+        }
+
+        /** Waiting on an answer of unknown length (the update check): a quarter ring turning, no glyph. */
+        void spin() {
+            spinning = true;
             invalidate();
         }
 
@@ -307,6 +315,12 @@ final class Look {
             paint.setColor(FRAME);
             c.drawOval(box, paint);
             paint.setColor(lit);
+            if (spinning) {
+                float turn = (android.os.SystemClock.uptimeMillis() % SPIN_PERIOD_MS) * 360f / SPIN_PERIOD_MS;
+                c.drawArc(box, turn - 90, 90, false, paint);
+                postInvalidateOnAnimation();
+                return;
+            }
             if (done)
                 c.drawOval(box, paint);
             else if (fraction > 0)

@@ -3681,6 +3681,38 @@ GameSpyLoadScreen::~GameSpyLoadScreen( void )
 
 void GameSpyLoadScreen::init( GameInfo *game )
 {
+	// a co-op mission loads as the mission it is: its title, briefing and picture, both players in the
+	// subtitle, none of a match's teams, generals or tips (the campaign manager is set before the load)
+	if( game->getCoopKind() > 0 && TheCampaignManager->getCurrentCampaign() && TheCampaignManager->getCurrentMission() )
+	{
+		UnicodeString players;
+		for( Int i = 0; i < MAX_SLOTS; ++i )
+		{
+			const GameSlot *slot = game->getConstSlot( i );
+			if( slot == NULL || !slot->isHuman() )
+				continue;
+			if( !players.isEmpty() )
+				players.concat( u" & " );
+			players.concat( slot->getName() );
+		}
+		UnicodeString title, subtitle;
+		boardMissionWords( title, subtitle, players );
+		const Mission *mission = TheCampaignManager->getCurrentMission();
+		UnicodeString briefing[ MAX_OBJECTIVE_LINES ];
+		for( Int line = 0; line < MAX_OBJECTIVE_LINES; ++line )
+		{
+			if( mission->m_missionObjectivesLabel[ line ].isNotEmpty() )
+				briefing[ line ] = TheGameText->fetch( mission->m_missionObjectivesLabel[ line ] );
+		}
+		Int number, count;
+		boardMissionPlace( &number, &count );
+		m_board = NEW LoadScreenBoard;
+		m_loadScreen = m_board->createMission( NULL, title, subtitle, briefing, MAX_OBJECTIVE_LINES, number, count, boardMissionPicture() );
+		DEBUG_LOG(("ONLINE COOP load screen mission=%d of %d\n", number, count));
+		TheGameLogic->initTimeOutValues();
+		return;
+	}
+
 	m_board = NEW LoadScreenBoard;
 	m_loadScreen = m_board->create( game, "GUI:LoadModeOnline", TRUE );
 

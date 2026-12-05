@@ -560,7 +560,10 @@ static void showFriendError( void )
 		key.format( "GUI:FriendError_%s", code.str() );
 	const UnicodeString words = UIStyle::hasText( key.str() ) ? TheGameText->fetch( key ) : TheGameText->fetch( "GUI:FriendError" );
 	DEBUG_LOG(("ONLINE FRIEND screen refused %s: %s\n", forWhat.str(), code.str()));
-	if( buddyControls.isInit && buddyControls.listboxChat )
+	// a mission not reached answers the player's own pick, so it is said where he looks, until he closes it
+	if( code == "locked_mission" )
+		GSMessageBoxOk( UIStyle::capitals( TheGameText->fetch( "GUI:OnlineMissionCoop" ) ), words );
+	else if( buddyControls.isInit && buddyControls.listboxChat )
 		friendsLine( words );
 	else
 	{

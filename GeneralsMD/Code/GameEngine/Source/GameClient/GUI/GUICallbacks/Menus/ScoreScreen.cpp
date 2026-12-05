@@ -758,7 +758,7 @@ static void coopNextMission( void )
 	TheCoopPick.campaign = TheGameSpyGame->getCoopCampaign();
 	TheCoopPick.mission = TheGameSpyGame->getCoopMission() + 1;
 	TheCoopPick.difficulty = TheGameSpyGame->getCoopDifficulty();
-	TheCoopPick.general = TheGameSpyGame->getCoopGeneral();
+	TheCoopPick.general = TheCoopPick.kind == GameInfo::COOP_KIND_CHALLENGE ? TheGameSpyGame->getCoopGeneral() : -1;
 	const GameSlot *hostSlot = TheGameSpyGame->getConstSlot( 0 );
 	TheCoopContinue.host = TheGameSpyGame->amIHost();
 	TheCoopContinue.hostNick.translate( hostSlot ? hostSlot->getName() : UnicodeString::TheEmptyString );
@@ -803,6 +803,8 @@ static void showOnlineVerdict( void )
 	if (!OnlineGetMatchResult( rated, delta, rating, reason, &elo ))
 		return;
 	s_onlineVerdictShown = TRUE;
+	if (TheGameSpyGame && TheGameSpyGame->getCoopKind() > 0)
+		return;		// a mission is never rated, and its score screen has nothing to say about it
 	UnicodeString line;
 	if (rated && elo)
 		line.format( TheGameText->fetch( "GUI:OnlineEloResult" ), REAL_TO_INT( floorf( delta + 0.5f ) ), REAL_TO_INT( floorf( rating + 0.5f ) ) );
@@ -1018,7 +1020,7 @@ void ScoreScreenInit( WindowLayout *layout, void *userData )
 		if (s_coopNext && buttonContinue)
 		{
 			buttonContinue->winHide( FALSE );
-			GadgetButtonSetText( buttonContinue, TheGameText->fetch( "GUI:OnlineMissionNext" ) );
+			GadgetButtonSetText( buttonContinue, UIStyle::capitals( TheGameText->fetch( "GUI:OnlineMissionNext" ) ) );
 		}
 	}
 
@@ -1600,7 +1602,8 @@ void finishSinglePlayerInit( void )
 		else 
 		{
 			// online, the next mission straight away: its progress is the account's, nothing to save
-			GadgetButtonSetText(buttonContinue, TheGameText->fetch(OnlineIsMissionLive() ? "GUI:OnlineMissionNext" : "GUI:SaveAndContinue"));
+			GadgetButtonSetText(buttonContinue, OnlineIsMissionLive() ? UIStyle::capitals(TheGameText->fetch("GUI:OnlineMissionNext"))
+				: TheGameText->fetch("GUI:SaveAndContinue"));
 
 			// auto save game; an online mission's progress is the account's, not a save
 			if (!OnlineIsMissionLive())

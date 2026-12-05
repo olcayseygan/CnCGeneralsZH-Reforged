@@ -2043,7 +2043,7 @@ static void continueCoopRoom( void )
 enum CoopKey { COOP_KEY_GO, COOP_KEY_INVITE, COOP_KEY_LEAVE, COOP_KEY_COUNT };
 enum { COOP_TEXT_TITLE, COOP_TEXT_SEATS, COOP_TEXT_KEYS = COOP_TEXT_SEATS + COOP_SEATS,
 	COOP_TEXT_COUNT = COOP_TEXT_KEYS + COOP_KEY_COUNT };
-enum { COOP_BOX_H = 520, COOP_MAP = 320, COOP_SEAT_H = 96, COOP_GAP = 16, COOP_VEIL = 235 };
+enum { COOP_BOX_H = 520, COOP_MAP = 320, COOP_SEAT_H = 96, COOP_GAP = 16 };
 static GameWindow *s_coopWindow = NULL;
 static DisplayString *s_coopTexts[ COOP_TEXT_COUNT ];
 static Bool s_coopPressed = FALSE;
@@ -2127,7 +2127,7 @@ static void drawCoopLobby( GameWindow *window, WinInstanceData *instData )
 	GameSpyStagingRoom *game = TheGameSpyInfo ? TheGameSpyInfo->getCurrentStagingRoom() : NULL;
 	if (game == NULL)
 		return;
-	UIStyle::veil( COOP_VEIL );		// the staging room under it, out of sight
+	UIStyle::shell();		// opaque: nothing of the staging room under it shows
 	const IRegion2D board = coopBox1080();
 	const IRegion2D box = coopScreen( board );
 	UIStyle::boxShell( box, coopText( COOP_TEXT_TITLE, CoopMissionLabel( game->getCoopKind(), game->getCoopCampaign(),
@@ -2137,8 +2137,16 @@ static void drawCoopLobby( GameWindow *window, WinInstanceData *instData )
 	// the mission's map, when it has a preview
 	const IRegion2D map = coopScreen( coopMap1080( board ) );
 	TheDisplay->drawFillRect( map.lo.x, map.lo.y, map.hi.x - map.lo.x, map.hi.y - map.lo.y, GameMakeColor( 0, 0, 0, 150 ) );
-	if (const Image *preview = getMapPreviewImage( game->getMap() ))
-		UIStyle::coverImage( preview, map.lo.x, map.lo.y, map.hi.x - map.lo.x, map.hi.y - map.lo.y );
+	// a preview image names no size of its own (coverImage would skip it); the square takes it whole
+	static AsciiString s_previewMap;
+	static const Image *s_preview = NULL;
+	if (s_previewMap.compare( game->getMap() ) != 0)
+	{
+		s_previewMap = game->getMap();
+		s_preview = getMapPreviewImage( s_previewMap );
+	}
+	if (s_preview)
+		TheDisplay->drawImage( s_preview, map.lo.x, map.lo.y, map.hi.x, map.hi.y );
 	TheDisplay->drawOpenRect( map.lo.x, map.lo.y, map.hi.x - map.lo.x, map.hi.y - map.lo.y, 1.0f, UIStyle::FRAME );
 
 	// the two seats: name and badges, a lit square once accepted; an empty seat is a dimmed card

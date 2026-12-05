@@ -271,7 +271,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
             FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, look.px(Look.KEY),
                 Gravity.BOTTOM | Gravity.END);
             p.rightMargin = sideInset(insetRight);
-            p.bottomMargin = look.px(PAD_FOOT);
+            p.bottomMargin = look.px(PAD_FOOT + Look.GAP); // clear of the splash's frame lines
             screen.addView(splashLater, p);
             splashSince = android.os.SystemClock.uptimeMillis();
         }

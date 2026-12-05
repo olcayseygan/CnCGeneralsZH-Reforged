@@ -62,6 +62,7 @@
 #include "GameClient/TouchControls.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
+#include "GameLogic/AI.h"
 #include "GameLogic/ApocalypseDirector.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/DirectStrikeDirector.h"
@@ -296,16 +297,82 @@ static void adjustMoneyToSend( Int row, Int direction )
 	showMoneyToSend(row);
 }
 
-static void sendMoney( Int row )
+/// what is set aside for slotNum goes to him (MSG_TRANSFER_MONEY) and the amount starts again from nothing
+static void sendMoneyTo( Int slotNum )
 {
-	Int &amount = moneyToSend[slotNumInRow[row]];
+	Int &amount = moneyToSend[slotNum];
 	if (amount <= 0)
 		return;
 	GameMessage *msg = TheMessageStream->appendMessage(GameMessage::MSG_TRANSFER_MONEY);
-	msg->appendIntegerArgument(playerInSlot(slotNumInRow[row])->getPlayerIndex());
+	msg->appendIntegerArgument(playerInSlot(slotNum)->getPlayerIndex());
 	msg->appendIntegerArgument(amount);
 	amount = 0;
+}
+
+static void sendMoney( Int row )
+{
+	sendMoneyTo(slotNumInRow[row]);
 	showMoneyToSend(row);
+}
+
+/// the money column is for a player still in the match, and never in a replay, where the transfers already
+/// recorded play back by themselves.  Direct Strike and Apocalypse have no gifts at all (GameLogicDispatch.cpp
+/// refuses the message there)
+static Bool mayGiveMoney( void )
+{
+	const Bool modeMatch = (TheDirectStrikeDirector != NULL && TheDirectStrikeDirector->isActive())
+										|| (TheApocalypseDirector != NULL && TheApocalypseDirector->isActive());
+	return !modeMatch && !TheGameLogic->isInReplayGame() && ThePlayerList->getLocalPlayer()->isPlayerActive();
+}
+
+/// the same test MSG_TRANSFER_MONEY makes in GameLogicDispatch.cpp: allies both ways, still playing
+static Bool mayGiveTo( Int slotNum, Player *player, Bool mayGive )
+{
+	Player *local = ThePlayerList->getLocalPlayer();
+	return mayGive && TheGameInfo->getLocalSlotNum() != slotNum
+		&& player->isPlayableSide() && player->isPlayerActive()
+		&& local->getRelationship(player->getDefaultTeam()) == ALLIES
+		&& player->getRelationship(local->getDefaultTeam()) == ALLIES;
+}
+
+/// a seat still in the game as this machine sees it: connected, a skirmish's human, or a computer player
+static Bool seatInGame( const GameSlot *slot, Int slotNum )
+{
+	// Note - for skirmish, TheNetwork == NULL.  jba.
+	if (TheNetwork && TheNetwork->isPlayerConnected(slotNum))
+		return TRUE;
+	if (TheNetwork == NULL && slot->isHuman())
+		return TRUE;	// this is a skirmish game and it is the human player.
+	return slot->isAI();
+}
+
+/// a seat's state on the Tab screen: its words' key, and their colour in color
+static const char *seatStateKey( Bool isInGame, Player *player, Color &color )
+{
+	const Bool isAlive = !TheVictoryConditions->hasSinglePlayerBeenDefeated(player);
+	const Bool isObserver = player->isPlayerObserver();
+	if (isInGame && isAlive)
+	{
+		color = GameMakeColor(0, 255, 0, 255);
+		return "GUI:PlayerAlive";
+	}
+	if (isInGame)
+	{
+		color = isObserver ? GameMakeColor(255, 255, 255, 255) : GameMakeColor(255, 0, 0, 255);
+		return isObserver ? "GUI:PlayerObserver" : "GUI:PlayerDead";
+	}
+	color = isObserver ? GameMakeColor(196, 196, 196, 255) : GameMakeColor(196, 0, 0, 255);
+	return isObserver ? "GUI:PlayerObserverGone" : "GUI:PlayerGone";
+}
+
+/// a seat's team as the Tab screen words it, "Team:AI" for a computer on none
+static UnicodeString seatTeamText( const GameSlot *slot )
+{
+	AsciiString teamStr;
+	teamStr.format("Team:%d", slot->getTeamNumber() + 1);
+	if (slot->isAI() && slot->getTeamNumber() == -1)
+		teamStr = "Team:AI";
+	return TheGameText->fetch(teamStr);
 }
 
 /// the row whose money controls are under the mouse, or -1
@@ -370,6 +437,690 @@ static void fitTabForTouch( void )
 	theTabTitle->setFont(font);
 	theTabTitle->setText(UIStyle::fitText(UIStyle::capitals(TheGameText->fetch("GUI:ObsConPlayers")), font, s.title.hi.x - s.title.lo.x));
 	theTabBackDown = FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/* The phone's Tab screen and Communicator: one sheet over the safe area (TouchBox), BACK and two tabs in its
+	 bar.  PLAYERS: a row a seat with his picture, colour, name, army, team and state, his ping and frame rate in
+	 a network game, the money gift to an ally, and for another human his MESSAGE and MUTE keys (a watcher's page
+	 is drawObserverTab's).  CHAT: whom to (everyone, allies, one player), the quick calls, the history the finger
+	 scrolls, the line the soft keyboard types into and SEND.  Everything but three windows of its own is drawn by
+	 touchSheetDraw and pressed through touchPress: the rows' list (owner drawn, there for the finger's scroll,
+	 GWM_TOUCH_SCROLL), the history's list and the line.  Desktop never comes here. */
+//-------------------------------------------------------------------------------------------------
+enum TouchPage { TOUCH_PAGE_PLAYERS, TOUCH_PAGE_CHAT };
+enum TouchAction { TA_NONE, TA_BACK, TA_PAGE, TA_MUTE, TA_MESSAGE, TA_GIFT_MINUS, TA_GIFT_PLUS, TA_GIFT_SEND, TA_TO,
+	TA_QUICK, TA_SEND };
+enum { CHAT_TO_EVERYONE = -1, CHAT_TO_ALLIES = -2 };
+enum { QUICK_CALLS = 4, TOUCH_GIFT_STEP = 1000 };
+struct TouchKey { IRegion2D box; Int action; Int arg; };
+static const char *const QUICK_WORDS[ QUICK_CALLS ] = { "GUI:TouchQuickAttack", "GUI:TouchQuickHelp", "GUI:TouchQuickMoney", "GUI:TouchQuickGG" };
+static const Int QUICK_REQUEST[ QUICK_CALLS ] = { AIREQ_ATTACK, AIREQ_HELP, AIREQ_MONEY, -1 };
+
+static Int theTouchPage = TOUCH_PAGE_PLAYERS;
+static Int theChatTo = CHAT_TO_EVERYONE;
+static std::vector< TouchKey > theTouchKeys;
+static Int thePressedAction = TA_NONE, thePressedArg = 0;
+static GameWindow *theTouchRows = NULL, *theChatList = NULL, *theChatEntry = NULL;
+static Int theRowFirst = 0, theRowCarry = 0, theRowCount = 0, theRowsShown = 1, theRowPitch = 1;
+static Int theChatSeen = 0;
+static MenuBox::TextPool theTouchWords;
+
+void ShowDiplomacy( Bool immediate );
+
+/// the phone's sheet stands in for the Tab screen: touch, and a match with seats (the campaign keeps its briefing)
+static Bool touchSheet( void )
+{
+	return TouchUI_enabled() && TheRecorder->isMultiplayer();
+}
+
+static Bool localWatching( void )
+{
+	const Player *local = ThePlayerList->getLocalPlayer();
+	return local == NULL || !local->isPlayerActive();
+}
+
+/// the sheet where the window stands now: the soft keyboard's pan or the slide in moves the window, and the
+/// drawing and the presses move with it
+static TouchBox::Sheet placedSheet( Bool withKeys )
+{
+	TouchBox::Sheet s = TouchBox::sheet( withKeys );
+	Int x = s.whole.lo.x, y = s.whole.lo.y;
+	if (theWindow)
+		theWindow->winGetScreenPosition( &x, &y );
+	const Int dx = x - s.whole.lo.x, dy = y - s.whole.lo.y;
+	IRegion2D *rects[] = { &s.whole, &s.back, &s.title, &s.body, &s.keys };
+	for (Int each = 0; each < 5; ++each)
+	{
+		rects[ each ]->lo.x += dx;
+		rects[ each ]->hi.x += dx;
+		rects[ each ]->lo.y += dy;
+		rects[ each ]->hi.y += dy;
+	}
+	s.barBottom += dy;
+	return s;
+}
+
+static GameFont *touchBody( Bool bold = FALSE ) { return TouchUI_font( TOUCH_TEXT_BODY_DP, bold ); }
+static GameFont *touchLabel( Bool bold = FALSE ) { return TouchUI_font( TOUCH_TEXT_SMALL_DP, bold ); }
+
+static Int touchWords( const UnicodeString &text, GameFont *font, Int x, Int middle, Color color, MenuBox::Align align = MenuBox::LEFT )
+{
+	return MenuBox::words( theTouchWords.get( text ), font, x, middle, color, align );
+}
+
+static Int touchTextWidth( const UnicodeString &text, GameFont *font )
+{
+	DisplayString *words = theTouchWords.get( text );
+	if (words->getFont() != font)
+		words->setFont( font );
+	Int w, h;
+	words->getSize( &w, &h );
+	return w;
+}
+
+static UIStyle::KeyState touchKeyState( Int action, Int arg )
+{
+	return thePressedAction == action && thePressedArg == arg ? UIStyle::KEY_PRESSED : UIStyle::KEY_NORMAL;
+}
+
+/// a key drawn and kept for the presses; its word in capitals
+static void touchKey( const IRegion2D &box, const UnicodeString &label, Int action, Int arg, Bool primary = FALSE )
+{
+	UIStyle::menuKey( box, theTouchWords.get( UIStyle::capitals( label ) ), touchKeyState( action, arg ), primary );
+	const TouchKey key = { box, action, arg };
+	theTouchKeys.push_back( key );
+}
+
+/// a toggle: a tab, the open one lit
+static void touchToggle( const IRegion2D &box, const UnicodeString &label, Bool open, Int action, Int arg )
+{
+	UIStyle::menuTab( box, theTouchWords.get( UIStyle::capitals( label ) ), open, touchKeyState( action, arg ) == UIStyle::KEY_PRESSED );
+	const TouchKey key = { box, action, arg };
+	theTouchKeys.push_back( key );
+}
+
+/// window over r (screen pixels), moved only when it is not there already: a list rewraps on every resize
+static void touchPlace( GameWindow *window, const IRegion2D &r )
+{
+	if (window == NULL)
+		return;
+	Int x, y, w, h;
+	window->winGetScreenPosition( &x, &y );
+	window->winGetSize( &w, &h );
+	if (x != r.lo.x || y != r.lo.y || w != r.hi.x - r.lo.x || h != r.hi.y - r.lo.y)
+		TouchBox::place( window, r );
+}
+
+/// another human in the match this machine can still reach: whom a line can go to alone and who can be muted
+static Bool reachableHuman( Int slotNum )
+{
+	const GameSlot *slot = TheGameInfo->getConstSlot( slotNum );
+	return TheNetwork != NULL && slot != NULL && slot->isOccupied() && slot->isHuman()
+		&& slotNum != TheGameInfo->getLocalSlotNum() && TheNetwork->isPlayerConnected( slotNum );
+}
+
+static void setTouchPage( Int page )
+{
+	theTouchPage = page;
+	if (page != TOUCH_PAGE_CHAT && theChatEntry && TheWindowManager->winGetFocus() == theChatEntry)
+		TheWindowManager->winSetFocus( NULL );
+}
+
+//-------------------------------------------------------------------------------------------------
+// PLAYERS
+
+static void drawTouchRow( const IRegion2D &row, Int slotNum, Bool zebra, Bool mayGive )
+{
+	const GameSlot *slot = TheGameInfo->getConstSlot( slotNum );
+	Player *player = playerInSlot( slotNum );
+	if (slot == NULL || player == NULL)
+		return;
+	const Bool local = slotNum == TheGameInfo->getLocalSlotNum();
+	UIStyle::menuRow( row, local ? UIStyle::ROW_LOCAL : UIStyle::ROW_PLAIN, zebra );
+	const Int rowH = row.hi.y - row.lo.y, ym = ( row.lo.y + row.hi.y ) / 2;
+	const Int pad = TouchUI_dp( 6.0f ), gap = TouchUI_gap();
+	const Bool inGame = seatInGame( slot, slotNum );
+	Color stateColor;
+	const char *stateKey = seatStateKey( inGame, player, stateColor );
+	const Bool out = stateKey != NULL && strcmp( stateKey, "GUI:PlayerAlive" ) != 0;
+
+	// his army's picture, dimmed once he is out
+	const Int ps = min( rowH - 2 * pad, TouchUI_dp( 80.0f ) );
+	const IRegion2D pic = MenuBox::region( row.lo.x + pad, ym - ps / 2, row.lo.x + pad + ps, ym - ps / 2 + ps );
+	MenuBox::fill( pic, GameMakeColor( 0, 0, 0, 200 ) );
+	const Int army = slot->getApparentPlayerTemplate();
+	const PlayerTemplate *armyTemplate = army >= 0 ? ThePlayerTemplateStore->getNthPlayerTemplate( army ) : NULL;
+	UIStyle::coverImage( UIStyle::factionPortrait( armyTemplate ), pic.lo.x, pic.lo.y, ps, ps, &pic );
+	if (out)
+		MenuBox::fill( pic, GameMakeColor( 0, 0, 0, 150 ) );
+	MenuBox::outline( pic, UIStyle::FRAME );
+
+	const Color colour = TheMultiplayerSettings->getColor( slot->getApparentColor() )->getColor();
+	const Int stripeX = pic.hi.x + TouchUI_dp( 10.0f ), stripeW = TouchUI_dp( 6.0f );
+	MenuBox::stripe( stripeX, ym - TouchUI_dp( 18.0f ), ym + TouchUI_dp( 18.0f ), stripeW, colour );
+	const Int nameX = stripeX + stripeW + TouchUI_dp( 10.0f );
+
+	// the keys from the row's right: MUTE, MESSAGE, then the gift
+	Int right = row.hi.x - pad;
+	const Int keyH = TouchUI_target(), keyTop = ym - keyH / 2;
+	const Int wordKey = TouchUI_dp( 112.0f );
+	if (reachableHuman( slotNum ))
+	{
+		IRegion2D key = MenuBox::region( right - wordKey, keyTop, right, keyTop + keyH );
+		touchKey( key, TheGameText->fetch( slot->isMuted() ? "GUI:TouchUnmute" : "GUI:TouchMute" ), TA_MUTE, slotNum );
+		right -= wordKey + gap;
+		if (IsInGameChatAvailable() && !localWatching())
+		{
+			key = MenuBox::region( right - wordKey, keyTop, right, keyTop + keyH );
+			touchKey( key, TheGameText->fetch( "GUI:TouchMessage" ), TA_MESSAGE, slotNum );
+			right -= wordKey + gap;
+		}
+	}
+	if (mayGiveTo( slotNum, player, mayGive ))
+	{
+		const Int sendW = TouchUI_dp( 96.0f ), amountW = TouchUI_dp( 96.0f );
+		touchKey( MenuBox::region( right - sendW, keyTop, right, keyTop + keyH ), TheGameText->fetch( "GUI:MoneyTransferSend" ), TA_GIFT_SEND, slotNum );
+		right -= sendW + gap;
+		touchKey( MenuBox::region( right - keyH, keyTop, right, keyTop + keyH ), UnicodeString( u"+" ), TA_GIFT_PLUS, slotNum );
+		right -= keyH;
+		UnicodeString amount;
+		amount.format( TheGameText->fetch( "GUI:MoneyTransferAmount" ), moneyToSend[ slotNum ] );
+		touchWords( amount, touchBody( TRUE ), right - amountW / 2, ym, UIStyle::INK, MenuBox::CENTRE );
+		right -= amountW;
+		touchKey( MenuBox::region( right - keyH, keyTop, right, keyTop + keyH ), UnicodeString( u"\u2212" ), TA_GIFT_MINUS, slotNum );
+		right -= keyH + gap;
+	}
+	// ping and frame rate, a word over its figure, where a name still has room beside them
+	const Int cellW = TouchUI_dp( 72.0f ), nameLeast = TouchUI_dp( 200.0f );
+	if (TheNetwork != NULL && slot->isHuman() && TheNetwork->isPlayerConnected( slotNum ) && right - 2 * cellW - nameX >= nameLeast)
+	{
+		const Color ink = slotNum == TheNetwork->getSlowestSlot() ? GameMakeColor( 255, 255, 0, 255 ) : UIStyle::INK;
+		const Real latency = TheNetwork->getSlotAverageLatency( slotNum );
+		UnicodeString values[ 2 ];
+		if (latency > 0.0f)
+			values[ 0 ].format( u"%d", REAL_TO_INT( latency * 1000.0f ) );
+		else
+			values[ 0 ] = UnicodeString( u"-" );
+		values[ 1 ].format( u"%d", TheNetwork->getSlotAverageFPS( slotNum ) );
+		const char *const heads[ 2 ] = { "GUI:DiplomacyFps", "GUI:DiplomacyPing" };
+		for (Int c = 0; c < 2; ++c)
+		{
+			const Int centre = right - cellW / 2;
+			touchWords( UIStyle::capitals( TheGameText->fetch( heads[ c ] ) ), touchLabel( TRUE ), centre, ym - TouchUI_dp( 10.0f ), UIStyle::MUTED, MenuBox::CENTRE );
+			touchWords( values[ c == 0 ? 1 : 0 ], touchBody(), centre, ym + TouchUI_dp( 10.0f ), ink, MenuBox::CENTRE );
+			right -= cellW;
+		}
+		right -= gap;
+	}
+
+	// the name, and under it his army, his team and his state
+	const Int room = max( right - nameX, 1 );
+	UnicodeString name = slot->getName();
+	if (slot->isHuman())
+	{
+		AsciiString nick;
+		nick.translate( name );
+		if (UIStyle::isAdminNick( nick ))
+		{
+			UnicodeString tagged;
+			tagged.format( u"[ADMIN] %ls", name.str() );
+			name = tagged;
+		}
+	}
+	GameFont *nameFont = touchBody( TRUE ), *lineFont = touchLabel();
+	touchWords( UIStyle::fitName( name, nameFont, room ), nameFont, nameX, ym - TouchUI_dp( 11.0f ), UIStyle::readable( colour ) );
+	const UnicodeString dot( u"  \u00B7  " );
+	UnicodeString line = slot->getApparentPlayerTemplateDisplayName();
+	line.concat( dot );
+	line.concat( seatTeamText( slot ) );
+	line.concat( dot );
+	const UnicodeString state = TheGameText->fetch( stateKey );
+	const Int lineW = touchWords( UIStyle::fitText( line, lineFont, max( room - TouchUI_dp( 90.0f ), 1 ) ), lineFont, nameX, ym + TouchUI_dp( 12.0f ), UIStyle::MUTED );
+	touchWords( UIStyle::fitText( state, lineFont, max( room - lineW, 1 ) ), lineFont, nameX + lineW, ym + TouchUI_dp( 12.0f ), stateColor );
+}
+
+static void drawTouchPlayers( const TouchBox::Sheet &s )
+{
+	std::vector< Int > slots;
+	for (Int slotNum = 0; slotNum < MAX_SLOTS; ++slotNum)
+	{
+		const GameSlot *slot = TheGameInfo->getConstSlot( slotNum );
+		if (slot && slot->isOccupied() && playerInSlot( slotNum ) != NULL)
+			slots.push_back( slotNum );
+	}
+	// rows grown into the body, 56 to 96 dp; past what fits the finger scrolls them a whole row at a time
+	const Int bodyH = s.body.hi.y - s.body.lo.y, n = (Int)slots.size();
+	const Int rowH = max( TouchUI_dp( 56.0f ), min( TouchUI_dp( 96.0f ), bodyH / max( n, 1 ) ) );
+	theRowCount = n;
+	theRowPitch = max( rowH, 1 );
+	theRowsShown = max( 1, bodyH / theRowPitch );
+	theRowFirst = max( 0, min( theRowFirst, n - theRowsShown ) );
+	const Bool scrolls = n > theRowsShown;
+	const Int bar = scrolls ? TouchUI_dp( 4.0f ) : 0;
+	const Int shown = min( theRowsShown, n - theRowFirst );
+	const IRegion2D rows = MenuBox::region( s.body.lo.x, s.body.lo.y, s.body.hi.x, s.body.lo.y + max( shown, 1 ) * rowH );
+	touchPlace( theTouchRows, rows );
+	const Bool mayGive = mayGiveMoney();
+	for (Int j = 0; j < shown; ++j)
+	{
+		const Int y0 = rows.lo.y + j * rowH;
+		drawTouchRow( MenuBox::region( rows.lo.x, y0, rows.hi.x - 2 * bar, y0 + rowH ), slots[ theRowFirst + j ], ( theRowFirst + j ) % 2 == 1, mayGive );
+	}
+	// where the shown rows stand in all of them, a slim bar at the right
+	if (scrolls)
+	{
+		const Int trackH = rows.hi.y - rows.lo.y;
+		const Int thumbH = max( TouchUI_dp( 24.0f ), trackH * theRowsShown / n );
+		const Int thumbY = rows.lo.y + ( trackH - thumbH ) * theRowFirst / max( n - theRowsShown, 1 );
+		MenuBox::fill( MenuBox::region( rows.hi.x - bar, rows.lo.y, rows.hi.x, rows.hi.y ), UIStyle::withAlpha( UIStyle::FRAME, 80 ) );
+		MenuBox::fill( MenuBox::region( rows.hi.x - bar, thumbY, rows.hi.x, thumbY + thumbH ), UIStyle::EDGE_LIT );
+	}
+}
+
+/// the rows' list: no drawing of its own, the finger's drag steps the rows and a tap is the sheet's press
+static void touchRowsDraw( GameWindow *, WinInstanceData * )
+{
+}
+
+static Bool touchPress( Int x, Int y, Bool down );
+
+static WindowMsgHandledType touchRowsInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
+{
+	switch (msg)
+	{
+		case GWM_TOUCH_SCROLL:
+		{
+			// ponytail: whole rows, as the map picker's grid; a pixel offset needs clipped rows
+			const Int pixels = (Int)mData1;
+			Int *taken = (Int *)mData2;
+			const Int last = max( 0, theRowCount - theRowsShown );
+			if (( pixels > 0 && theRowFirst >= last ) || ( pixels < 0 && theRowFirst <= 0 ))
+			{
+				theRowCarry = 0;
+				if (taken)
+					*taken = 0;
+				return MSG_HANDLED;
+			}
+			theRowCarry += pixels;
+			while (theRowCarry >= theRowPitch / 2 && theRowFirst < last)
+			{
+				++theRowFirst;
+				theRowCarry -= theRowPitch;
+			}
+			while (theRowCarry <= -theRowPitch / 2 && theRowFirst > 0)
+			{
+				--theRowFirst;
+				theRowCarry += theRowPitch;
+			}
+			if (taken)
+				*taken = pixels;
+			return MSG_HANDLED;
+		}
+		case GWM_WHEEL_UP:
+		case GWM_WHEEL_DOWN:
+			theRowFirst = max( 0, min( theRowFirst + ( msg == GWM_WHEEL_UP ? -1 : 1 ), theRowCount - theRowsShown ) );
+			return MSG_HANDLED;
+		case GWM_LEFT_DOWN:
+		case GWM_LEFT_UP:
+			touchPress( LOLONGTOSHORT( mData1 ), HILONGTOSHORT( mData1 ), msg == GWM_LEFT_DOWN );
+			return MSG_HANDLED;
+	}
+	return MSG_IGNORED;
+}
+
+//-------------------------------------------------------------------------------------------------
+// CHAT
+
+/// the line in the field goes to whom the toggles say, and the field empties
+static void touchSendLine( const UnicodeString &line )
+{
+	const InGameChatType type = theChatTo == CHAT_TO_ALLIES ? INGAME_CHAT_ALLIES : INGAME_CHAT_EVERYONE;
+	InGameChat_sendLine( line, type, theChatTo >= 0 ? theChatTo : -1 );
+}
+
+static void touchSend( void )
+{
+	if (theChatEntry == NULL)
+		return;
+	touchSendLine( GadgetTextEntryGetText( theChatEntry ) );
+	GadgetTextEntrySetText( theChatEntry, UnicodeString::TheEmptyString );
+}
+
+/// a quick call: its words as a line, and to the computer allies the request it names
+static void touchQuick( Int which )
+{
+	if (which < 0 || which >= QUICK_CALLS)
+		return;
+	if (QUICK_REQUEST[ which ] >= 0 && !localWatching())
+		InGameChat_teamRequest( QUICK_REQUEST[ which ] );
+	touchSendLine( TheGameText->fetch( QUICK_WORDS[ which ] ) );
+}
+
+/// the history's list catches up with the chat said since it last looked
+static void feedChatHistory( void )
+{
+	if (theChatList == NULL)
+		return;
+	const Int total = InGameChat_logTotal();
+	if (theChatSeen > total)
+	{
+		GadgetListBoxReset( theChatList );
+		theChatSeen = 0;
+	}
+	for (; theChatSeen < total; ++theChatSeen)
+	{
+		UnicodeString text;
+		Color color;
+		if (InGameChat_logLine( theChatSeen, text, color ))
+			GadgetListBoxAddEntryText( theChatList, text, UIStyle::readable( color ), -1 );
+	}
+}
+
+static void drawTouchChat( const TouchBox::Sheet &s )
+{
+	const Int gap = TouchUI_gap(), keyH = TouchUI_target(), bodyW = s.body.hi.x - s.body.lo.x;
+	Int y = s.body.lo.y;
+	const Bool watcher = localWatching();
+
+	// whom to: everyone (a watcher's are the watchers), the allies, and each other human; a seat gone or a watcher's
+	// allies fall back to everyone
+	if (IsInGameChatAvailable())
+	{
+		if (( theChatTo == CHAT_TO_ALLIES && watcher ) || ( theChatTo >= 0 && ( watcher || !reachableHuman( theChatTo ) ) ))
+			theChatTo = CHAT_TO_EVERYONE;
+		Int x = s.body.lo.x;
+		GameFont *font = touchBody( TRUE );
+		const Int least = TouchUI_dp( 132.0f ), most = TouchUI_dp( 220.0f );
+		const UnicodeString everyone = TheGameText->fetch( watcher ? "GUI:TouchChatObservers" : "GUI:TouchChatEveryone" );
+		touchToggle( MenuBox::region( x, y, x + least, y + keyH ), everyone, theChatTo == CHAT_TO_EVERYONE, TA_TO, CHAT_TO_EVERYONE );
+		x += least + gap;
+		if (!watcher)
+		{
+			touchToggle( MenuBox::region( x, y, x + least, y + keyH ), TheGameText->fetch( "GUI:TouchChatAllies" ), theChatTo == CHAT_TO_ALLIES, TA_TO, CHAT_TO_ALLIES );
+			x += least + gap;
+			for (Int slotNum = 0; slotNum < MAX_SLOTS; ++slotNum)
+			{
+				if (!reachableHuman( slotNum ))
+					continue;
+				const UnicodeString name = UIStyle::fitName( TheGameInfo->getConstSlot( slotNum )->getName(), font, most - TouchUI_dp( 24.0f ) );
+				const Int w = max( least, min( most, touchTextWidth( UIStyle::capitals( name ), font ) + TouchUI_dp( 24.0f ) ) );
+				if (x + w > s.body.hi.x)
+					break;		// ponytail: the seats past the row's end are reached from their row's MESSAGE
+				touchToggle( MenuBox::region( x, y, x + w, y + keyH ), name, theChatTo == slotNum, TA_TO, slotNum );
+				x += w + gap;
+			}
+		}
+		y += keyH + gap;
+	}
+
+	// the quick calls, for a player still in the match
+	if (!watcher)
+	{
+		const Int w = min( TouchUI_dp( 220.0f ), ( bodyW - ( QUICK_CALLS - 1 ) * gap ) / QUICK_CALLS );
+		for (Int q = 0; q < QUICK_CALLS; ++q)
+		{
+			const Int x = s.body.lo.x + q * ( w + gap );
+			touchKey( MenuBox::region( x, y, x + w, y + keyH ), TheGameText->fetch( QUICK_WORDS[ q ] ), TA_QUICK, q );
+		}
+		y += keyH + gap;
+	}
+
+	// the history: the list the finger scrolls, or a line saying there is none yet
+	feedChatHistory();
+	const IRegion2D history = MenuBox::region( s.body.lo.x, y, s.body.hi.x, max( y + 1, s.body.hi.y ) );
+	const Bool empty = theChatList == NULL || GadgetListBoxGetNumEntries( theChatList ) == 0;
+	if (theChatList)
+	{
+		theChatList->winHide( empty );
+		touchPlace( theChatList, history );
+	}
+	MenuBox::outline( history, UIStyle::withAlpha( UIStyle::FRAME, 140 ) );
+	if (empty)
+		touchWords( TheGameText->fetch( "GUI:TouchChatEmpty" ), touchBody(), ( history.lo.x + history.hi.x ) / 2, ( history.lo.y + history.hi.y ) / 2,
+			UIStyle::MUTED, MenuBox::CENTRE );
+
+	// the line and SEND across the key row
+	const IRegion2D send = TouchBox::sheetKey( s, 0 );
+	touchKey( send, TheGameText->fetch( "GUI:TouchChatSend" ), TA_SEND, 0, TRUE );
+	const IRegion2D field = MenuBox::region( s.keys.lo.x, s.keys.lo.y, send.lo.x - gap, s.keys.hi.y );
+	MenuBox::fill( field, GameMakeColor( 0, 0, 0, 200 ) );
+	const Bool focused = theChatEntry != NULL && TheWindowManager->winGetFocus() == theChatEntry;
+	MenuBox::outline( field, focused ? UIStyle::EDGE_LIT : UIStyle::EDGE );
+	const Int inset = TouchUI_dp( 12.0f );
+	touchPlace( theChatEntry, MenuBox::region( field.lo.x + inset, field.lo.y, field.hi.x - inset, field.hi.y ) );
+}
+
+//-------------------------------------------------------------------------------------------------
+// the sheet
+
+static void touchSheetDraw( GameWindow *window, WinInstanceData *instData )
+{
+	theTouchWords.begin();
+	theTouchKeys.clear();
+	// CHAT only where the Communicator has someone to reach
+	const Bool chat = InGameChat_communicatorAvailable();
+	if (!chat && theTouchPage == TOUCH_PAGE_CHAT)
+		setTouchPage( TOUCH_PAGE_PLAYERS );
+	const Bool players = theTouchPage == TOUCH_PAGE_PLAYERS;
+	const Bool watcherPlayers = players && localWatching() && TheControlBar->getControlBarSchemeManager()->getTabPanelImage() != NULL;
+	// a player's rows run to the sheet's foot; the Communicator's line and a watcher's facts take the key row
+	const TouchBox::Sheet s = placedSheet( !players || watcherPlayers );
+	TouchBox::drawSheet( s, NULL, touchKeyState( TA_BACK, 0 ), FALSE );
+	const TouchKey back = { s.back, TA_BACK, 0 };
+	theTouchKeys.push_back( back );
+
+	// the two pages as tabs after BACK
+	const Int tabW = TouchUI_dp( 176.0f ), gap = TouchUI_gap();
+	touchToggle( MenuBox::region( s.title.lo.x, s.title.lo.y, s.title.lo.x + tabW, s.title.hi.y ), TheGameText->fetch( "GUI:ObsConPlayers" ),
+		theTouchPage == TOUCH_PAGE_PLAYERS, TA_PAGE, TOUCH_PAGE_PLAYERS );
+	if (chat)
+		touchToggle( MenuBox::region( s.title.lo.x + tabW + gap, s.title.lo.y, s.title.lo.x + 2 * tabW + gap, s.title.hi.y ),
+			TheGameText->fetch( "GUI:TouchChatTab" ), theTouchPage == TOUCH_PAGE_CHAT, TA_PAGE, TOUCH_PAGE_CHAT );
+
+	if (theTouchRows)
+		theTouchRows->winHide( !players || watcherPlayers );
+	if (theChatList && players)
+		theChatList->winHide( TRUE );
+	if (theChatEntry)
+		theChatEntry->winHide( players );
+
+	if (watcherPlayers)
+	{
+		IRegion2D panel;
+		Int width, height;
+		window->winGetScreenPosition( &panel.lo.x, &panel.lo.y );
+		window->winGetSize( &width, &height );
+		panel.hi.x = panel.lo.x + width;
+		panel.hi.y = panel.lo.y + height;
+		TheInGameUI->drawObserverTab( panel );
+	}
+	else if (players)
+		drawTouchPlayers( s );
+	else
+		drawTouchChat( s );
+}
+
+static const TouchKey *touchKeyAt( Int x, Int y )
+{
+	for (size_t each = 0; each < theTouchKeys.size(); ++each)
+		if (TouchBox::holds( theTouchKeys[ each ].box, x, y ))
+			return &theTouchKeys[ each ];
+	return NULL;
+}
+
+static void runTouchKey( Int action, Int arg )
+{
+	switch (action)
+	{
+		case TA_BACK:
+			HideDiplomacy();
+			return;
+		case TA_PAGE:
+			setTouchPage( arg );
+			return;
+		case TA_MUTE:
+			if (GameSlot *slot = TheGameInfo->getSlot( arg ))
+				slot->mute( !slot->isMuted() );
+			PopulateInGameDiplomacyPopup();
+			return;
+		case TA_MESSAGE:
+			theChatTo = arg;
+			setTouchPage( TOUCH_PAGE_CHAT );
+			return;
+		case TA_GIFT_MINUS:
+		case TA_GIFT_PLUS:
+		{
+			Int &amount = moneyToSend[ arg ];
+			const Int held = (Int)ThePlayerList->getLocalPlayer()->getMoney()->countMoney();
+			amount = max( 0, min( held, amount + ( action == TA_GIFT_PLUS ? TOUCH_GIFT_STEP : -TOUCH_GIFT_STEP ) ) );
+			return;
+		}
+		case TA_GIFT_SEND:
+			sendMoneyTo( arg );
+			return;
+		case TA_TO:
+			theChatTo = arg;
+			return;
+		case TA_QUICK:
+			touchQuick( arg );
+			return;
+		case TA_SEND:
+			touchSend();
+			return;
+	}
+}
+
+/// a finger down or up on the sheet at x, y: a key runs when the finger lifts on the key it went down on
+static Bool touchPress( Int x, Int y, Bool down )
+{
+	const TouchKey *key = touchKeyAt( x, y );
+	if (down)
+	{
+		thePressedAction = key ? key->action : TA_NONE;
+		thePressedArg = key ? key->arg : 0;
+		return TRUE;
+	}
+	const Bool same = key != NULL && key->action == thePressedAction && key->arg == thePressedArg && key->action != TA_NONE;
+	thePressedAction = TA_NONE;
+	if (same)
+		runTouchKey( key->action, key->arg );
+	else if (theTouchPage == TOUCH_PAGE_PLAYERS && localWatching())
+		TheInGameUI->clickObserverTab( x, y );	// a watcher's mute keys, drawObserverTab's
+	return TRUE;
+}
+
+/// the sheet's own windows, made once a layout: the rows' list, the history and the line (the Communicator's
+/// field, the look of the page's own chat line)
+static void makeTouchWindows( void )
+{
+	if (theTouchRows != NULL || theWindow == NULL)
+		return;
+	static Int oneColumn[ 1 ] = { 100 };
+	ListboxData listData;
+	memset( &listData, 0, sizeof( listData ) );
+	listData.listLength = 200;
+	listData.columns = 1;
+	listData.columnWidthPercentage = oneColumn;
+	listData.autoScroll = TRUE;
+	listData.autoPurge = TRUE;
+	listData.scrollIfAtEnd = TRUE;
+
+	WinInstanceData inst;
+	inst.init();
+	BitSet( inst.m_style, GWS_SCROLL_LISTBOX | GWS_MOUSE_TRACK );
+	inst.m_decoratedNameString = "Diplomacy.wnd:TouchRows";
+	inst.m_id = (Int)TheNameKeyGenerator->nameToKey( inst.m_decoratedNameString );
+	theTouchRows = TheWindowManager->gogoGadgetListBox( theWindow, WIN_STATUS_ENABLED, 0, 0, 1, 1, &inst, &listData, touchBody(), TRUE );
+	if (theTouchRows)
+	{
+		theTouchRows->winSetDrawFunc( touchRowsDraw );
+		theTouchRows->winSetInputFunc( touchRowsInput );
+	}
+
+	WinInstanceData chatInst;
+	chatInst.init();
+	BitSet( chatInst.m_style, GWS_SCROLL_LISTBOX | GWS_MOUSE_TRACK );
+	chatInst.m_decoratedNameString = "Diplomacy.wnd:TouchChatList";
+	chatInst.m_id = (Int)TheNameKeyGenerator->nameToKey( chatInst.m_decoratedNameString );
+	theChatList = TheWindowManager->gogoGadgetListBox( theWindow, WIN_STATUS_ENABLED, 0, 0, 1, 1, &chatInst, &listData, touchBody(), TRUE );
+	if (theChatList)
+	{
+		UIStyle::setMenuListBox( theChatList );
+		GadgetListBoxSetFont( theChatList, touchBody() );
+		GadgetListBoxSetMinRowHeight( theChatList, 0 );	// prose: a line its own height
+	}
+	theChatSeen = 0;
+
+	GameWindow *model = TheWindowManager->winGetWindowFromId( theWindow, NAMEKEY( "Diplomacy.wnd:TextEntryChat" ) );
+	WinInstanceData entryInst;
+	entryInst.init();
+	BitSet( entryInst.m_style, GWS_ENTRY_FIELD | GWS_MOUSE_TRACK );
+	if (model)
+	{
+		WinInstanceData *look = model->winGetInstanceData();
+		for (Int i = 0; i < MAX_DRAW_DATA; ++i)
+		{
+			entryInst.m_enabledDrawData[ i ] = look->m_enabledDrawData[ i ];
+			entryInst.m_disabledDrawData[ i ] = look->m_disabledDrawData[ i ];
+			entryInst.m_hiliteDrawData[ i ] = look->m_hiliteDrawData[ i ];
+		}
+	}
+	entryInst.m_decoratedNameString = "Diplomacy.wnd:TouchChatEntry";
+	entryInst.m_id = (Int)TheNameKeyGenerator->nameToKey( entryInst.m_decoratedNameString );
+	EntryData entryData;
+	memset( &entryData, 0, sizeof( entryData ) );
+	const EntryData *modelData = model ? (const EntryData *)model->winGetUserData() : NULL;
+	entryData.maxTextLen = modelData && modelData->maxTextLen > 0 ? modelData->maxTextLen : 128;
+	theChatEntry = TheWindowManager->gogoGadgetTextEntry( theWindow, WIN_STATUS_ENABLED, 0, 0, 1, 1, &entryInst, &entryData, touchBody(), TRUE );
+	if (theChatEntry)
+	{
+		// its box is the sheet's drawing: the field keeps only its words, white
+		GadgetTextEntrySetEnabledColor( theChatEntry, WIN_COLOR_UNDEFINED );
+		GadgetTextEntrySetEnabledBorderColor( theChatEntry, WIN_COLOR_UNDEFINED );
+		GadgetTextEntrySetHiliteColor( theChatEntry, WIN_COLOR_UNDEFINED );
+		GadgetTextEntrySetHiliteBorderColor( theChatEntry, WIN_COLOR_UNDEFINED );
+		GadgetTextEntrySetDisabledColor( theChatEntry, WIN_COLOR_UNDEFINED );
+		GadgetTextEntrySetDisabledBorderColor( theChatEntry, WIN_COLOR_UNDEFINED );
+		theChatEntry->winSetEnabledTextColors( GameMakeColor( 255, 255, 255, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
+		theChatEntry->winSetHiliteTextColors( GameMakeColor( 255, 255, 255, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
+		theChatEntry->winSetDrawFunc( TheWindowManager->getTextEntryDrawFunc() );
+		theChatEntry->winSetFont( touchBody() );
+	}
+}
+
+/// before the slide in: the window over the safe area, the sheet's windows made
+static void placeTouchSheet( void )
+{
+	TouchBox::place( theWindow, TouchBox::sheet( TRUE ).whole );
+	makeTouchWindows();
+	theTouchPage = TOUCH_PAGE_PLAYERS;
+	thePressedAction = TA_NONE;
+}
+
+/// after ShowDiplomacy has shown its pages: every window of the desktop's hidden, the sheet's draw on
+static void dressTouchSheet( void )
+{
+	const char *const desktop[] = { "Diplomacy.wnd:InGameParent", "Diplomacy.wnd:BuddiesParent", "Diplomacy.wnd:SoloParent",
+		"Diplomacy.wnd:RadioButtonInGame", "Diplomacy.wnd:RadioButtonBuddies", "Diplomacy.wnd:ButtonHide" };
+	for (Int each = 0; each < (Int)( sizeof( desktop ) / sizeof( desktop[ 0 ] ) ); ++each)
+		if (GameWindow *window = TheWindowManager->winGetWindowFromId( theWindow, NAMEKEY( desktop[ each ] ) ))
+			window->winHide( TRUE );
+	theWindow->winSetDrawFunc( touchSheetDraw );
+}
+
+/// the Communicator on the phone, opened from the HUD's chat key
+void Diplomacy_showCommunicator( void )
+{
+	if (!touchSheet() || !InGameChat_communicatorAvailable())
+		return;
+	if (!Diplomacy_isShown())
+	{
+		HideQuitMenu();
+		ShowDiplomacy( FALSE );
+	}
+	if (Diplomacy_isShown())
+		setTouchPage( TOUCH_PAGE_CHAT );
 }
 
 Bool Diplomacy_isShown( void )
@@ -670,6 +1421,8 @@ void ShowDiplomacy( Bool immediate )
 		if (TouchUI_enabled() && watchingTab())
 			fitTabForTouch();
 	}
+	if (touchSheet())
+		placeTouchSheet();
 
 	radioButtonInGame->winHide(TRUE);
 	radioButtonBuddies->winHide(TRUE);
@@ -715,7 +1468,8 @@ void ShowDiplomacy( Bool immediate )
 		PopulateOldBuddyMessages();
 		updateBuddyInfo();
 	}
-	
+	if (touchSheet())
+		dressTouchSheet();
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -731,6 +1485,12 @@ void ResetDiplomacy( void )
 	}
 	theLayout = NULL;
 	theWindow = NULL;
+	// the sheet's own windows went with the layout's
+	theTouchRows = theChatList = theChatEntry = NULL;
+	theTouchWords.clear();
+	theTouchKeys.clear();
+	theChatSeen = 0;
+	theRowFirst = theRowCarry = 0;
 	if (theTabTitle && TheDisplayStringManager)
 		TheDisplayStringManager->freeDisplayString(theTabTitle);
 	theTabTitle = NULL;
@@ -744,6 +1504,9 @@ void ResetDiplomacy( void )
 void HideDiplomacy( Bool immediate )
 {
 	releaseWindowPointers();
+	// the Communicator's line lets the soft keyboard go
+	if (theChatEntry && TheWindowManager->winGetFocus() == theChatEntry)
+		TheWindowManager->winSetFocus( NULL );
 	if (theWindow)
 	{
 		if (immediate || !TheGlobalData->m_animateWindows)
@@ -818,6 +1581,9 @@ WindowMsgHandledType DiplomacyInput( GameWindow *window, UnsignedInt msg,
 		case GWM_LEFT_DOWN:
 		case GWM_LEFT_UP:
 		{
+			// the phone's sheet: its keys, drawn by touchSheetDraw
+			if (touchSheet())
+				return touchPress(LOLONGTOSHORT(mData1), HILONGTOSHORT(mData1), msg == GWM_LEFT_DOWN) ? MSG_HANDLED : MSG_IGNORED;
 			if (!watchingTab())
 				return MSG_IGNORED;
 			const Int x = LOLONGTOSHORT(mData1), y = HILONGTOSHORT(mData1);
@@ -881,8 +1647,18 @@ WindowMsgHandledType DiplomacySystem( GameWindow *window, UnsignedInt msg,
 		} // end focus change
 
 		//---------------------------------------------------------------------------------------------
+		// the phone's Communicator: Enter or the soft keyboard's Done in its line sends it, as SEND does
+		case GEM_EDIT_DONE:
+		{
+			if (theChatEntry == NULL || (GameWindow *)mData1 != theChatEntry)
+				return MSG_IGNORED;
+			touchSend();
+			break;
+		}
+
+		//---------------------------------------------------------------------------------------------
 		case GWM_INPUT_FOCUS:
-		{	
+		{
 			// if we're given the opportunity to take the keyboard focus we must say we don't want it
 			if( mData1 == TRUE )
 				*(Bool *)mData2 = FALSE;
@@ -964,12 +1740,7 @@ void PopulateInGameDiplomacyPopup( void )
 	if (!TheGameInfo)
 		return;
 
-	// the money column is for a player still in the match, and never in a replay, where the
-	// transfers already recorded play back by themselves.  Direct Strike and Apocalypse have no gifts
-	// at all (GameLogicDispatch.cpp refuses the message there), so the column is hidden in them too
-	const Bool modeMatch = (TheDirectStrikeDirector != NULL && TheDirectStrikeDirector->isActive())
-										|| (TheApocalypseDirector != NULL && TheApocalypseDirector->isActive());
-	const Bool mayGive = !modeMatch && !TheGameLogic->isInReplayGame() && ThePlayerList->getLocalPlayer()->isPlayerActive();
+	const Bool mayGive = mayGiveMoney();
 	if (staticTextMoneyTitle)
 		staticTextMoneyTitle->winHide(!mayGive);
 
@@ -979,21 +1750,8 @@ void PopulateInGameDiplomacyPopup( void )
 		const GameSlot *slot = TheGameInfo->getConstSlot(slotNum);
 		if (slot && slot->isOccupied())
 		{
-			Bool isInGame = false;
-			// Note - for skirmish, TheNetwork == NULL.  jba.
-			if (TheNetwork &&	TheNetwork->isPlayerConnected(slotNum)) {
-				isInGame = true;
-			} else if ((TheNetwork == NULL) && slot->isHuman()) {
-				// this is a skirmish game and it is the human player.
-				isInGame = true;
-			}
-			if (slot->isAI())
-				isInGame = true;
-			AsciiString playerName;
-			playerName.format("player%d", slotNum);
-			Player *player = ThePlayerList->findPlayerWithNameKey(NAMEKEY(playerName));
-			Bool isAlive = !TheVictoryConditions->hasSinglePlayerBeenDefeated(player);
-			Bool isObserver = player->isPlayerObserver();
+			const Bool isInGame = seatInGame(slot, slotNum);
+			Player *player = playerInSlot(slotNum);
 
 			if (slot->isHuman() && TheGameInfo->getLocalSlotNum() != slotNum && isInGame)
 			{
@@ -1018,11 +1776,6 @@ void PopulateInGameDiplomacyPopup( void )
 
 			Color playerColor = TheMultiplayerSettings->getColor(slot->getApparentColor())->getColor();
 			Color backColor = GameMakeColor(0, 0, 0, 255);
-			Color aliveColor = GameMakeColor(0, 255, 0, 255);
-			Color deadColor = GameMakeColor(255, 0, 0, 255);
-			Color observerInGameColor = GameMakeColor(255, 255, 255, 255);
-			Color goneColor = GameMakeColor(196, 0, 0, 255);
-			Color observerGoneColor = GameMakeColor(196, 196, 196, 255);
 
 			if (staticTextPlayer[rowNum])
 			{
@@ -1049,58 +1802,18 @@ void PopulateInGameDiplomacyPopup( void )
 			if (staticTextTeam[rowNum])
 			{
 				staticTextTeam[rowNum]->winSetEnabledTextColors( playerColor, backColor );
-				AsciiString teamStr;
-				teamStr.format("Team:%d", slot->getTeamNumber() + 1);
-				if (slot->isAI() && slot->getTeamNumber() == -1)
-					teamStr = "Team:AI";
-				GadgetStaticTextSetText(staticTextTeam[rowNum], TheGameText->fetch(teamStr) );
+				GadgetStaticTextSetText(staticTextTeam[rowNum], seatTeamText(slot) );
 			}
 			if (staticTextStatus[rowNum])
 			{
 				staticTextStatus[rowNum]->winHide(FALSE);
-				if (isInGame)
-				{
-					if (isAlive)
-					{
-						staticTextStatus[rowNum]->winSetEnabledTextColors( aliveColor, backColor );
-						GadgetStaticTextSetText(staticTextStatus[rowNum], TheGameText->fetch("GUI:PlayerAlive"));
-					}
-					else
-					{
-						if (isObserver)
-						{
-							staticTextStatus[rowNum]->winSetEnabledTextColors( observerInGameColor, backColor );
-							GadgetStaticTextSetText(staticTextStatus[rowNum], TheGameText->fetch("GUI:PlayerObserver"));
-						}
-						else
-						{
-							staticTextStatus[rowNum]->winSetEnabledTextColors( deadColor, backColor );
-							GadgetStaticTextSetText(staticTextStatus[rowNum], TheGameText->fetch("GUI:PlayerDead"));
-						}
-					}
-				}
-				else
-				{
-					// not in game
-					if (isObserver)
-					{
-						staticTextStatus[rowNum]->winSetEnabledTextColors( observerGoneColor, backColor );
-						GadgetStaticTextSetText(staticTextStatus[rowNum], TheGameText->fetch("GUI:PlayerObserverGone"));
-					}
-					else
-					{
-						staticTextStatus[rowNum]->winSetEnabledTextColors( goneColor, backColor );
-						GadgetStaticTextSetText(staticTextStatus[rowNum], TheGameText->fetch("GUI:PlayerGone"));
-					}
-				}
+				Color stateColor;
+				const char *stateKey = seatStateKey(isInGame, player, stateColor);
+				staticTextStatus[rowNum]->winSetEnabledTextColors( stateColor, backColor );
+				GadgetStaticTextSetText(staticTextStatus[rowNum], TheGameText->fetch(stateKey));
 			}
 
-			// the same test MSG_TRANSFER_MONEY makes in GameLogicDispatch.cpp: allies both ways, still playing
-			Player *local = ThePlayerList->getLocalPlayer();
-			const Bool canGiveTo = mayGive && TheGameInfo->getLocalSlotNum() != slotNum
-														 && player->isPlayableSide() && player->isPlayerActive()
-														 && local->getRelationship(player->getDefaultTeam()) == ALLIES
-														 && player->getRelationship(local->getDefaultTeam()) == ALLIES;
+			const Bool canGiveTo = mayGiveTo(slotNum, player, mayGive);
 			GameWindow *money[] = { buttonMoneyMinus[rowNum], staticTextMoney[rowNum], buttonMoneyPlus[rowNum], buttonMoneySend[rowNum] };
 			for (Int c = 0; c < 4; ++c)
 				if (money[c])

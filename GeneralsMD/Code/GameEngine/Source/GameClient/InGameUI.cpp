@@ -3985,6 +3985,7 @@ void InGameUI::reset( void )
 	TheTacticalView->setDefaultView(0.0f, 0.0f, 1.0f);
 
 	ResetInGameChat();
+	InGameChat_forgetLog();
 
 	// stop any movie currently playing
 	stopMovie();
@@ -4440,6 +4441,7 @@ void InGameUI::chatMessage( Player *player, const UnicodeString &text )
 		said.format( u"[%ls] %ls", player->getPlayerDisplayName().str(), text.str() );
 	const Color color = player->getPlayerColor();
 	addClassicMessage( said, &color );
+	InGameChat_remember( said, color );	// the touch Communicator's history
 }
 
 //-------------------------------------------------------------------------------------------------

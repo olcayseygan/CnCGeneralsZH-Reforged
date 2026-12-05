@@ -25325,6 +25325,58 @@ GUI:TouchNoArmy
 "ORDU YOK"
 END
 
+GUI:TouchChatTab
+"SOHBET"
+END
+
+GUI:TouchChatEveryone
+"HERKES"
+END
+
+GUI:TouchChatObservers
+"İZLEYİCİLER"
+END
+
+GUI:TouchChatAllies
+"MÜTTEFİKLER"
+END
+
+GUI:TouchChatSend
+"GÖNDER"
+END
+
+GUI:TouchChatEmpty
+"Henüz mesaj yok"
+END
+
+GUI:TouchQuickAttack
+"Saldır!"
+END
+
+GUI:TouchQuickHelp
+"Yardım!"
+END
+
+GUI:TouchQuickMoney
+"Para lazım"
+END
+
+GUI:TouchQuickGG
+"İyi oyundu"
+END
+
+GUI:TouchMute
+"SUSTUR"
+END
+
+GUI:TouchUnmute
+"SESİ AÇ"
+END
+
+GUI:TouchMessage
+"MESAJ"
+END
+
 GUI:TouchLaneShop
 "MAĞAZA"
 END

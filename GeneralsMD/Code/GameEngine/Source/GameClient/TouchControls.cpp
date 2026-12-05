@@ -250,7 +250,7 @@ enum Glyph
 	GLYPH_ATTACK, GLYPH_ARMY, GLYPH_RALLY, GLYPH_SELECT, GLYPH_MOVE, GLYPH_STOP, GLYPH_SELL, GLYPH_POWERS, GLYPH_OPTIONS, GLYPH_CLOSE,
 	GLYPH_REPAIR, GLYPH_PRODUCE, GLYPH_BUILD, GLYPH_STRIKE, GLYPH_CONTEXT, GLYPH_CAPTURE, GLYPH_TEAM, GLYPH_UPGRADE,
 	GLYPH_UNITS, GLYPH_INFANTRY, GLYPH_BASE, GLYPH_DEFENCE, GLYPH_SUPPORT, GLYPH_MORE, GLYPH_GARRISON, GLYPH_CHAT,
-	GLYPH_EVACUATE, GLYPH_STASH, GLYPH_COUNT
+	GLYPH_EVACUATE, GLYPH_STASH, GLYPH_PLAYERS, GLYPH_COUNT
 };
 const char *const theIcons[ GLYPH_COUNT ] =
 {
@@ -258,7 +258,7 @@ const char *const theIcons[ GLYPH_COUNT ] =
 	"TouchIconSell", "TouchIconPowers", "TouchIconOptions", "TouchIconClose", "TouchIconRepair", "TouchIconProduce",
 	"TouchIconBuild", "TouchIconAirStrike", "TouchIconContext", "TouchIconCapture", "TouchIconTeam", "TouchIconUpgrade",
 	"TouchIconUnits", "TouchIconInfantry", "TouchIconBase", "TouchIconDefence", "TouchIconSupport", "TouchIconMore",
-	"TouchIconGarrison", "TouchIconChat", "TouchIconEvacuate", "TouchIconStash",
+	"TouchIconGarrison", "TouchIconChat", "TouchIconEvacuate", "TouchIconStash", "TouchIconPlayers",
 };
 
 /// what a fan's item does when the finger lets go on it
@@ -554,7 +554,15 @@ IRegion2D tabKeyBeside( Bool chat )
 	return fromTopLeft( boxAt( left, top, left + TAB_KEY_WIDTH, top + SQUARE_KEY ) );
 }
 
-IRegion2D tabKey( void ) { return tabKeyBeside( IsInGameChatAvailable() ); }
+IRegion2D tabKey( void ) { return tabKeyBeside( InGameChat_communicatorAvailable() ); }
+
+/// a player's key to the Tab screen: right of SOHBET under the money (or in its place with nobody to talk
+/// to), as tall as the top keys so it stays over the focus area, clear of the mode's chip to its right
+IRegion2D playerTabKeyBeside( Bool chat )
+{
+	const Real left = chat ? CHAT_KEY_LEFT + SQUARE_KEY + 8.0f : CHAT_KEY_LEFT;
+	return fromTopLeft( boxAt( left, CHAT_KEY_TOP, left + TOP_KEY, CHAT_KEY_TOP + TOP_KEY ) );
+}
 
 /* A screen too narrow for the money and the points plate side by side along the top (4:3 is 614 dp
 	 wide, the two need 690): the points key stands on its own under the money, beside SOHBET, and its
@@ -574,6 +582,16 @@ IRegion2D pointsKey( void )
 		return fromTopLeft( boxAt( left, CHAT_KEY_TOP, left + POINTS_KEY_WIDTH, CHAT_KEY_TOP + TOP_KEY ) );
 	}
 	return fromTopRight( boxAt( screenWidthDp() - POINTS_KEY_INSET, TOP_KEY_TOP, screenWidthDp() - POINTS_KEY_RIGHT_INSET, TOP_KEY_TOP + TOP_KEY ) );
+}
+
+/// the player's Tab key where it stands now: after the points key where that stands below the money too
+IRegion2D playerTabKey( void )
+{
+	const Bool chat = InGameChat_communicatorAvailable();
+	if (!chat || !pointsBelow())
+		return playerTabKeyBeside( chat );
+	const Real left = CHAT_KEY_LEFT + SQUARE_KEY + 8.0f + POINTS_KEY_WIDTH + 8.0f;
+	return fromTopLeft( boxAt( left, CHAT_KEY_TOP, left + TOP_KEY, CHAT_KEY_TOP + TOP_KEY ) );
 }
 
 /// TouchPointsPlate runs under the top right plate, so it is drawn first; standing below, the key alone
@@ -805,7 +823,7 @@ Control controlAt( Int x, Int y )
 		// no plates: the stick, the chat key and the options key
 		if (onKey( CONTROL_STICK, x, y ))
 			return CONTROL_STICK;
-		if (IsInGameChatAvailable() && inside( chatKey(), x, y ))
+		if (InGameChat_communicatorAvailable() && inside( chatKey(), x, y ))
 			return CONTROL_CHAT;
 		if (inside( optionsBox(), x, y ))
 			return CONTROL_OPTIONS;
@@ -823,9 +841,9 @@ Control controlAt( Int x, Int y )
 			return CONTROL_PLATE;
 		if (!watcher && inside( moneyPlate(), x, y ))
 			return CONTROL_PLATE;
-		if (IsInGameChatAvailable() && inside( chatKey(), x, y ))
+		if (InGameChat_communicatorAvailable() && inside( chatKey(), x, y ))
 			return CONTROL_CHAT;
-		if (watcher && inside( tabKey(), x, y ))
+		if (inside( watcher ? tabKey() : playerTabKey(), x, y ))
 			return CONTROL_TAB;
 		if (modeWindow() != MODE_WINDOW_NONE && inside( modeChipBox(), x, y ))
 			return CONTROL_MODE_CHIP;
@@ -2145,7 +2163,8 @@ Bool ringClearOfPlates( const Ring &ring )
 	title.lo.y = 0;
 	title.hi.y = px( TITLE_HEIGHT + topShift() );
 	const IRegion2D plates[] = { topLeftPlate(), moneyPlate(), pointsPlate(), pointsKey(), topRightPlate(), title,
-		IsInGameChatAvailable() ? chatKey() : topLeftPlate(), modeWindow() != MODE_WINDOW_NONE ? modeChipBox() : topLeftPlate() };
+		InGameChat_communicatorAvailable() ? chatKey() : topLeftPlate(), modeWindow() != MODE_WINDOW_NONE ? modeChipBox() : topLeftPlate(),
+		watching() ? topLeftPlate() : playerTabKey() };
 	for (Int i = 0; i < ring.count; ++i)
 		for (Int j = 0; j < (Int)(sizeof( plates ) / sizeof( plates[ 0 ] )); ++j)
 		{
@@ -3327,7 +3346,7 @@ void giveOrder( const Order &order )
 		else if (order.control == CONTROL_OPTIONS)
 			TheMessageStream->appendMessage( GameMessage::MSG_META_OPTIONS );
 		else if (order.control == CONTROL_CHAT)
-			ToggleInGameChat();
+			Diplomacy_showCommunicator();
 		return;
 	}
 	switch (order.control)
@@ -3342,7 +3361,7 @@ void giveOrder( const Order &order )
 			TheMessageStream->appendMessage( GameMessage::MSG_META_OPTIONS );
 			return;
 		case CONTROL_CHAT:
-			ToggleInGameChat();
+			Diplomacy_showCommunicator();	// the Communicator's sheet, its line raising the soft keyboard
 			return;
 		case CONTROL_TAB:
 			TheMessageStream->appendMessage( GameMessage::MSG_META_DIPLOMACY );	// the Tab key's own message
@@ -3930,6 +3949,19 @@ void drawGlyph( Glyph art, Int cx, Int cy, Int size, Bool dim )
 			TheDisplay->drawLine( cx + h, cy, cx + h / 2, cy - h / 2, width, color );
 			TheDisplay->drawLine( cx + h, cy, cx + h / 2, cy + h / 2, width, color );
 			break;
+		case GLYPH_PLAYERS:
+		{
+			// three heads and shoulders side by side, the middle one in front
+			for (Int i = -1; i <= 1; i += 2)
+			{
+				const Int x = cx + i * size / 3;
+				fillDisc( x, cy - h / 3, size / 10, color );
+				TheDisplay->drawFillRect( x - size / 7, cy + h / 8, 2 * (size / 7), h * 5 / 8, color );
+			}
+			fillDisc( cx, cy - h / 2, size / 8, color );
+			TheDisplay->drawFillRect( cx - size / 5, cy, 2 * (size / 5), h, color );
+			break;
+		}
 		case GLYPH_CHAT:
 			// a speech bubble with its tail at the bottom left
 			TheDisplay->drawOpenRect( cx - h, cy - h * 3 / 4, 2 * h, h * 5 / 4, width, color );
@@ -4814,21 +4846,26 @@ void drawTeamKey( void )
 	theKeyAlpha = 255;
 }
 
-/// the chat key beside the money plate, while the match has anyone to talk to
+/// the chat key beside the money plate, while the match has anyone to talk to: the Communicator's sheet
 void drawChatKey( void )
 {
-	if (!IsInGameChatAvailable())
+	if (!InGameChat_communicatorAvailable())
 		return;
 	const IRegion2D key = chatKey();
 	drawButton( key, isHeld( CONTROL_CHAT ) || IsInGameChatActive(), FALSE );
 	drawGlyph( GLYPH_CHAT, (key.lo.x + key.hi.x) / 2, (key.lo.y + key.hi.y) / 2, px( 24.0f ), FALSE );
 }
 
-/// OYUNCULAR while watching: the Tab screen, as the Tab key opens it
+/// OYUNCULAR while watching, a player's three figures beside the chat key: the Tab screen, as the Tab key opens it
 void drawTabKey( void )
 {
 	if (!watching())
+	{
+		const IRegion2D key = playerTabKey();
+		drawButton( key, isHeld( CONTROL_TAB ), FALSE );
+		drawGlyph( GLYPH_PLAYERS, (key.lo.x + key.hi.x) / 2, (key.lo.y + key.hi.y) / 2, px( 24.0f ), FALSE );
 		return;
+	}
 	const IRegion2D key = tabKey();
 	drawButton( key, isHeld( CONTROL_TAB ), FALSE );
 	drawText( TEXT_TAB, word( "GUI:ObsConPlayers" ), KEY_LABEL_DP, (key.lo.x + key.hi.x) / 2, (key.lo.y + key.hi.y) / 2,
@@ -5902,6 +5939,7 @@ Int TouchControls_permanentRects( Int width, Int height, IRegion2D *rects, Int m
 	title.lo.y = 0;
 	title.hi.y = px( TITLE_HEIGHT );
 	const IRegion2D boxes[] = { topLeftPlate(), moneyPlate(), chatKey(), tabKeyBeside( TRUE ), tabKeyBeside( FALSE ),
+		playerTabKeyBeside( TRUE ), playerTabKeyBeside( FALSE ),
 		pointsKey(), pointsPlate(), modeChipBox(), topRightPlate(), optionsBox(), chipBox(), laneInfoBox(), title, zoomTrack(), turnTrack() };
 	for (Int i = 0; i < (Int)(sizeof( boxes ) / sizeof( boxes[ 0 ] )) && count < most; ++i)
 		rects[ count++ ] = boxes[ i ];

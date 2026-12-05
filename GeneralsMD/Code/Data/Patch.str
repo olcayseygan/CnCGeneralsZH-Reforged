@@ -11151,6 +11151,58 @@ GUI:TouchNoArmy
 "NO ARMY"
 END
 
+GUI:TouchChatTab
+"CHAT"
+END
+
+GUI:TouchChatEveryone
+"EVERYONE"
+END
+
+GUI:TouchChatObservers
+"OBSERVERS"
+END
+
+GUI:TouchChatAllies
+"ALLIES"
+END
+
+GUI:TouchChatSend
+"SEND"
+END
+
+GUI:TouchChatEmpty
+"No messages yet"
+END
+
+GUI:TouchQuickAttack
+"Attack!"
+END
+
+GUI:TouchQuickHelp
+"Help!"
+END
+
+GUI:TouchQuickMoney
+"Need money"
+END
+
+GUI:TouchQuickGG
+"Good game"
+END
+
+GUI:TouchMute
+"MUTE"
+END
+
+GUI:TouchUnmute
+"UNMUTE"
+END
+
+GUI:TouchMessage
+"MESSAGE"
+END
+
 GUI:TouchLaneShop
 "SHOP"
 END

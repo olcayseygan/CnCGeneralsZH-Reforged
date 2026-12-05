@@ -96,5 +96,7 @@ Bool GeneralsExpPoints_touchBack( Int x, Int y, Bool down );
 
 /// The Tab screen (Diplomacy.wnd) is up: the controls stand aside for it until its CLOSE (Diplomacy.cpp)
 Bool Diplomacy_isShown( void );
+/// The Communicator: the Tab screen's sheet open on its CHAT page, from the HUD's chat key (Diplomacy.cpp)
+void Diplomacy_showCommunicator( void );
 
 #endif

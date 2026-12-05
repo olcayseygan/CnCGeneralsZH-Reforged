@@ -54,6 +54,8 @@
 # anyone can relink it against a modified FFmpeg (LGPL 2.1 section 6). COPYING.LGPLv2.1 is installed
 # beside the libraries as LICENSE.txt.
 set -euo pipefail
+# Before the cd into the source tree, which would break a relative $0.
+tools_dir=$(CDPATH= cd "$(dirname "$0")" && pwd)
 
 if [ $# -lt 4 ]; then
   echo "usage: $0 <tarball> <work dir> <install prefix> <C compiler> [<extra cflags> [<target arch>]]" >&2
@@ -78,7 +80,8 @@ version=8.1.2
 rm -rf "$work" "$prefix"
 mkdir -p "$work/tmp"
 export TMPDIR="$work/tmp"
-tar -xf "$tarball" -C "$work"
+# On stdin: GNU tar reads a C:/ path as host "C" and a remote archive.
+tar -xJf - -C "$work" < "$tarball"
 source="$work/ffmpeg-$version"
 if [ ! -x "$source/configure" ]; then
   echo "ffmpeg-build-posix: $tarball did not unpack to ffmpeg-$version" >&2
@@ -126,7 +129,7 @@ if ! grep -q "^License: LGPL version 2.1 or later$" configure.log; then
   exit 1
 fi
 
-. "$(CDPATH= cd "$(dirname "$0")" && pwd)/build-jobs.sh"
+. "$tools_dir/build-jobs.sh"
 jobs=$(zh_resolve_build_jobs "${ZH_BUILD_JOBS:-${CMAKE_BUILD_PARALLEL_LEVEL:-auto}}") || exit 2
 make="${ZH_FFMPEG_MAKE:-make}"
 if ! "$make" -j"$jobs" > make.log 2>&1; then

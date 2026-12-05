@@ -130,7 +130,6 @@ const Real TEAM_FROM_LEFT = STICK_FROM_LEFT;	///< TAKIM stands over the stick, 1
 const Real TEAM_FROM_BOTTOM = 242.0f;
 const Real REACH = 1.1f;							///< a thumb on a key's rim still counts; at 1.1 two arc keys never overlap
 
-const Real PLATE_GAP = 12.0f;					///< steel between a plate's edge and what it carries
 /* The top plates hug what they carry, about 5 dp of steel round it (round 7, kanban #1059: they
 	 took about 11% of a phone's screen and read heavy): the measures are the art's, sides.py's MAP,
 	 MONEY_GLASS, POINTS_KEY, CHIP and OPTIONS in the wrapper's experiments/android-touch-mockups/. */
@@ -175,20 +174,10 @@ const Real CHAT_BAR_HEIGHT = 48.0f;		///< the chat line while it is open, the sp
 const Real CHAT_BAR_LEAST = 300.0f;		///< narrower than this between the stick and the arc, it stands under the top plates
 const Real CHAT_GAP = 8.0f;
 const Real TRAY_GAP = 8.0f;						///< between the superweapon tray and the points plate
-/* The big map's sheet (owner, 2026-12-05: "give it a unique design"): the world veiled, a slim rail of the
-	 side's plate (TouchBigColumn at its own size, never stretched) standing from the screen's top left with
-	 KAPAT, the money, the power, the points and the legend in its wells, and the map as large and square as
-	 the rest of the safe area holds, framed by TouchButton's lip.  The rail's measures are the art's, in dp
-	 from its top left: its plate RAIL_WIDTH by RAIL_FOOT, its wells 10 dp in from its left. */
-const Real BIG_MAP_TOP = 10.0f;
-const Real RAIL_WIDTH = 172.0f, RAIL_FOOT = 352.0f;
-const Real RAIL_INSET = 12.0f;					///< the rail stands this far left of the safe edge, so its wells' content starts on it
-const Real RAIL_WELL_RIGHT = 165.0f;		///< every well's right edge, inside the plate's lip
-const Real RAIL_MONEY_TOP = 75.5f, RAIL_MONEY_FOOT = 114.0f;
-const Real RAIL_POWER_LEFT = 71.5f, RAIL_POWER_TOP = 127.0f, RAIL_POWER_FOOT = 138.0f;
-const Real RAIL_POINTS_TOP = 152.0f;
-const Real LEGEND_TOP = 210.0f, LEGEND_FOOT = 337.0f;
-const Real BIG_MAP_FRAME = 8.0f;				///< TouchButton's lip round the map's glass
+/* The big map (owner, 2026-12-05: "nothing but the map"): the screen black, the map as large and square as
+	 the safe area holds on its middle, and nothing else, no key, plate, frame or line of chat.  A tap off the
+	 map closes it, as the phone's Back does. */
+const Real BIG_MAP_MARGIN = 8.0f;			///< from the safe area's top and foot to the map
 
 const Real LABEL_DP = 13.0f;					///< ANDROID-TOUCH-MENUS.md's small text floor
 const Real MAIN_LABEL_DP = 14.0f;
@@ -400,8 +389,7 @@ enum
 {
 	TEXT_MAIN, TEXT_KEY,
 	TEXT_CAMERA = TEXT_KEY + ARC_KEYS,		///< the arc keys' names, one each
-	TEXT_DOLLAR, TEXT_MONEY, TEXT_POWER, TEXT_POINTS, TEXT_CHIP, TEXT_SELL_GLYPH, TEXT_CLOSE,
-	TEXT_LEGEND_CAMERA, TEXT_LEGEND_YOU, TEXT_LEGEND_ALLY, TEXT_LEGEND_ENEMY, TEXT_UNITS,
+	TEXT_DOLLAR, TEXT_MONEY, TEXT_POWER, TEXT_POINTS, TEXT_CHIP, TEXT_SELL_GLYPH, TEXT_UNITS,
 	TEXT_TEAM, TEXT_TEAM_LIT, TEXT_TAB, TEXT_NO_RADAR, TEXT_NO_RADAR_LINE, TEXT_NORTH, TEXT_ZOOM_IN, TEXT_ZOOM_OUT, TEXT_EMPTY_FAN, TEXT_TOAST, TEXT_MODE_CHIP, TEXT_LANE_MONEY, TEXT_LANE_CLOCK,
 	TEXT_RADIAL_NAME,		///< level one's, then level two's
 	TEXT_RADIAL_BADGE = TEXT_RADIAL_NAME + 2 * RADIAL_MOST,
@@ -710,45 +698,16 @@ Bool laneHides( Control control )
 		|| control == CONTROL_RALLY || control == CONTROL_TEAM);
 }
 
-/// the big map's rail, in dp: its plate's left edge and top, and a box measured from them as the art is
-Real railLeftDp( void ) { return SAFE_SIDE + leftShift() - RAIL_INSET; }
-IRegion2D railBox( Real left, Real top, Real right, Real foot )
-{
-	return boxAt( railLeftDp() + left, topShift() + top, railLeftDp() + right, topShift() + foot );
-}
-IRegion2D railPlate( void ) { return railBox( 0.0f, 0.0f, RAIL_WIDTH, RAIL_FOOT ); }
-/// the content's left edge in the rail: the safe edge, a little in
-Real railContentDp( void ) { return RAIL_INSET + 4.0f; }
-IRegion2D closeBox( void ) { return railBox( railContentDp() - 4.0f, 14.0f, RAIL_WELL_RIGHT, 14.0f + SQUARE_KEY ); }
-IRegion2D railMoney( void ) { return railBox( 10.0f, RAIL_MONEY_TOP, RAIL_WELL_RIGHT, RAIL_MONEY_FOOT ); }
-IRegion2D railPower( void ) { return railBox( RAIL_POWER_LEFT + 1.0f, RAIL_POWER_TOP + 1.0f, RAIL_WELL_RIGHT, RAIL_POWER_FOOT - 1.0f ); }
-IRegion2D railPoints( void ) { return railBox( railContentDp() - 4.0f, RAIL_POINTS_TOP, RAIL_WELL_RIGHT, RAIL_POINTS_TOP + TOP_KEY ); }
-IRegion2D railLegend( void ) { return railBox( 10.0f, LEGEND_TOP, RAIL_WELL_RIGHT, LEGEND_FOOT ); }
-
-/* The map's glass: square, as large as the safe area right of the rail holds, standing on the screen's
-	 middle when that leaves the rail clear, else as near it as the rail lets */
+/* The map: square, as large as the safe area holds BIG_MAP_MARGIN in from its top and foot, on the middle
+	 of the safe area's width; every screen is wider than tall, so there is room off it to tap either side */
 IRegion2D bigMapBox( void )
 {
-	const Real left = railLeftDp() + RAIL_WIDTH + PLATE_GAP + BIG_MAP_FRAME;
-	const Real right = screenWidthDp() - SAFE_SIDE - rightShift() - BIG_MAP_FRAME;
-	const Real top = BIG_MAP_TOP + topShift() + BIG_MAP_FRAME;
-	const Real foot = screenHeightDp() - SAFE_FOOT - footShift() - BIG_MAP_FRAME;
+	const Real left = SAFE_SIDE + leftShift(), right = screenWidthDp() - SAFE_SIDE - rightShift();
+	const Real top = topShift() + BIG_MAP_MARGIN, foot = screenHeightDp() - footShift() - BIG_MAP_MARGIN;
 	const Real size = max( 0.0f, min( right - left, foot - top ) );
-	const Real middle = max( left + size / 2.0f, min( right - size / 2.0f, screenWidthDp() / 2.0f ) );
+	const Real middle = (left + right) / 2.0f;
 	const Real down = top + (foot - top - size) / 2.0f;
 	return boxAt( middle - size / 2.0f, down, middle + size / 2.0f, down + size );
-}
-
-/// the map's glass with TouchButton's lip round it
-IRegion2D bigMapFrame( void )
-{
-	IRegion2D frame = bigMapBox();
-	const Int lip = px( BIG_MAP_FRAME );
-	frame.lo.x -= lip;
-	frame.lo.y -= lip;
-	frame.hi.x += lip;
-	frame.hi.y += lip;
-	return frame;
 }
 
 /// ZOOM's track, standing on the stick's right from the safe foot to the stick's top
@@ -819,15 +778,9 @@ Control controlAt( Int x, Int y )
 	if (modeWindowShown())
 		return TouchBox::holds( TouchBox::sheet( FALSE ).back, x, y ) ? CONTROL_MODE_BACK : CONTROL_PLATE;
 
-	// and so does the big map's sheet: KAPAT, the map, and the veil round them
+	// and so does the big map: the map, and off it the dark that closes it
 	if (theBigMapOpen && !laneMatch())
-	{
-		if (inside( closeBox(), x, y ))
-			return CONTROL_CLOSE;
-		if (inside( bigMapBox(), x, y ))
-			return CONTROL_BIG_MAP;
-		return CONTROL_PLATE;
-	}
+		return inside( bigMapBox(), x, y ) ? CONTROL_BIG_MAP : CONTROL_CLOSE;
 
 	// a watcher has no arc and no TAKIM: a finger there is the map's
 	const Bool watcher = watching();
@@ -4115,30 +4068,6 @@ void drawPointsKey( const IRegion2D &key, Player *player )
 	drawText( TEXT_POINTS, pointsText, LABEL_DP, key.lo.x + px( 64.0f ), pointsMid, ALIGN_START, ALIGN_MIDDLE, points > 0 ? GOLD : DIM );
 }
 
-/// the big map's rail below KAPAT: the money, ENERJİ and its bar, the points key; a watcher's only the power
-void drawRailFigures( Player *player, Bool artPlate )
-{
-	const Bool watcher = watching();
-	if (!watcher)
-	{
-		// the $ on the safe edge, the well reaching on under the camera hole
-		const IRegion2D money = railMoney();
-		drawMoney( money, railContentDp() - 10.0f, player, artPlate );
-	}
-	// GLA makes no power: no word and no bar for it
-	if (watcher || !powerless())
-	{
-		const IRegion2D bar = railPower();
-		drawText( TEXT_POWER, word( "GUI:TouchPower" ), LABEL_DP, px( railLeftDp() + railContentDp() ), (bar.lo.y + bar.hi.y) / 2,
-			ALIGN_START, ALIGN_MIDDLE, POWER_WORD_COLOUR );
-		if (!artPlate)
-			drawWell( bar, FALSE );
-		drawPowerBar( bar, player, FALSE, artPlate );
-	}
-	if (!watcher)
-		drawPointsKey( railPoints(), player );
-}
-
 /* The map, or without a radar (GLA before its Radar Van, whose Upgrade_GLARadar is the side's only
 	 radar; USA and China before their Command Center's; a script hiding it) the desktop bar's empty
 	 radar glass: dark, its scan lines, a glow rising from its foot, and the word saying so, since the
@@ -4300,25 +4229,6 @@ void drawBadge( Int slot, Int count, Int right, Int foot )
 	text->draw( box.lo.x + px( 4.0f ), (box.lo.y + box.hi.y - height) / 2, WHITE, SHADOW );
 }
 
-void drawLegendRow( Int slot, const UnicodeString &string, Int row, Color square, Bool camera )
-{
-	const Real top = LEGEND_TOP + topShift() + 12.0f + row * 24.0f;
-	const Int x = px( railLeftDp() + railContentDp() + 2.0f );
-	const Int mid = px( top + 8.0f );
-	const Int half = px( 5.0f );
-	if (camera)
-	{
-		const Int narrow = half * 2 / 3;
-		TheDisplay->drawLine( x - narrow + half, mid - half, x + narrow + half, mid - half, lineWidth(), WHITE );
-		TheDisplay->drawLine( x + narrow + half, mid - half, x + 2 * half, mid + half, lineWidth(), WHITE );
-		TheDisplay->drawLine( x + 2 * half, mid + half, x, mid + half, lineWidth(), WHITE );
-		TheDisplay->drawLine( x, mid + half, x - narrow + half, mid - half, lineWidth(), WHITE );
-	}
-	else
-		TheDisplay->drawFillRect( x, mid - half, 2 * half, 2 * half, square );
-	drawText( slot, string, LABEL_DP, x + px( 22.0f ), mid, ALIGN_START, ALIGN_MIDDLE, WHITE );
-}
-
 /* The big map without a radar: the ground's own picture where the map stands, dark under the radar
 	 glass's scan lines and its glow, and two lines saying what is missing and what a tap still does.  The
 	 picture is the terrain alone (Radar::drawTerrain), never a unit or the shroud's edge. */
@@ -4370,50 +4280,14 @@ void drawBlindMap( const IRegion2D &glass )
 
 void drawBigMap( Player *player )
 {
-	// the world veiled, so the sheet reads as one screen and the arc under it as gone
-	fillBox( boxAt( 0.0f, 0.0f, screenWidthDp() + 1.0f, screenHeightDp() + 1.0f ), GameMakeColor( 2, 4, 6, 214 ) );
-
-	// the rail: the side's plate from the top left, its wells painted in; at its own size, never stretched
-	const IRegion2D rail = railPlate();
-	const Bool artPlate = drawPiece( "TouchBigColumn", rail.lo.x, rail.lo.y );
-	if (!artPlate)
-		drawPlate( rail );
-	// its left edge stands off the screen's in the camera hole: a lit lip and a shadow close it
-	TheDisplay->drawFillRect( rail.lo.x - max( 1, px( 1.0f ) ), rail.lo.y, max( 1, px( 1.0f ) ), rail.hi.y - rail.lo.y, GameMakeColor( 0, 0, 0, 200 ) );
-	TheDisplay->drawFillRect( rail.lo.x, rail.lo.y, max( 1, px( 0.7f ) ), rail.hi.y - rail.lo.y, GameMakeColor( 200, 190, 170, 110 ) );
-
-	const IRegion2D close = closeBox();
-	drawButton( close, isHeld( CONTROL_CLOSE ), FALSE );
-	const Int mid = (close.lo.y + close.hi.y) / 2;
-	drawGlyph( GLYPH_CLOSE, close.lo.x + px( 24.0f ), mid, px( 18.0f ), FALSE );
-	drawText( TEXT_CLOSE, word( "GUI:TouchClose" ), KEY_LABEL_DP, close.lo.x + px( 46.0f ), mid, ALIGN_START, ALIGN_MIDDLE, WHITE );
-
-	drawRailFigures( player, artPlate );
-
-	// the map: TouchButton's lip round the glass, the radar in it, or the ground in the dark without one
+	// the screen black over everything the HUD drew before it, the world, the trays and the message lines
+	fillBox( boxAt( 0.0f, 0.0f, screenWidthDp() + 1.0f, screenHeightDp() + 1.0f ), GameMakeColor( 0, 0, 0, 255 ) );
+	// the map alone: the radar, or without one the ground in the dark
 	const IRegion2D glass = bigMapBox();
-	if (!drawNine( "TouchButton", bigMapFrame() ))
-		drawPlate( bigMapFrame() );
-	fillBox( glass, GameMakeColor( 6, 10, 12, 255 ) );
 	if (radarShown( player ))
 		TheRadar->draw( glass.lo.x, glass.lo.y, glass.hi.x - glass.lo.x, glass.hi.y - glass.lo.y );
 	else
 		drawBlindMap( glass );
-	outlineBox( glass, lineWidth(), GameMakeColor( 140, 160, 180, 160 ) );
-
-	// the legend: the camera, then the radar's three colours when it shows them, else only yours
-	const IRegion2D legend = railLegend();
-	drawWell( legend, artPlate );
-	const Bool simple = TheRadar->isSimpleColors();
-	drawLegendRow( TEXT_LEGEND_CAMERA, word( "GUI:TouchLegendCamera" ), 0, WHITE, TRUE );
-	if (!radarShown( player ))
-		return;		// without a radar the map shows no unit, so the camera is all there is to name
-	drawLegendRow( TEXT_LEGEND_YOU, word( "GUI:TouchLegendYou" ), 1, simple ? GameMakeColor( 40, 210, 40, 255 ) : player->getPlayerColor(), FALSE );
-	if (simple)
-	{
-		drawLegendRow( TEXT_LEGEND_ALLY, word( "GUI:TouchLegendAlly" ), 2, GameMakeColor( 50, 120, 255, 255 ), FALSE );
-		drawLegendRow( TEXT_LEGEND_ENEMY, word( "GUI:TouchLegendEnemy" ), 3, GameMakeColor( 230, 30, 30, 255 ), FALSE );
-	}
 }
 
 void drawStick( void )
@@ -6342,6 +6216,8 @@ Int TouchControls_messageFoot( void )
 
 void TouchControls_drawMessages( const UnicodeString *lines, const Color *colours, Int count )
 {
+	if (theBigMapOpen)
+		return;
 	IRegion2D rows[ MESSAGE_ROWS ];
 	const Int shown = min( count, messageRows( rows, MESSAGE_ROWS ) );
 	const Int pad = px( MESSAGE_PAD );

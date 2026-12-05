@@ -25117,14 +25117,6 @@ GUI:TouchCamera
 "KAMERA"
 END
 
-GUI:TouchClose
-"KAPAT"
-END
-
-GUI:TouchPower
-"ENERJİ"
-END
-
 GUI:TouchPoint
 "%d PUAN"
 END
@@ -25139,22 +25131,6 @@ END
 
 GUI:TouchSelected
 "%d seçili"
-END
-
-GUI:TouchLegendCamera
-"Kamera"
-END
-
-GUI:TouchLegendYou
-"Sen"
-END
-
-GUI:TouchLegendAlly
-"Müttefik"
-END
-
-GUI:TouchLegendEnemy
-"Düşman"
 END
 
 GUI:TouchThousands

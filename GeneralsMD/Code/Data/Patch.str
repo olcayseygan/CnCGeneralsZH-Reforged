@@ -10943,14 +10943,6 @@ GUI:TouchCamera
 "CAMERA"
 END
 
-GUI:TouchClose
-"CLOSE"
-END
-
-GUI:TouchPower
-"POWER"
-END
-
 GUI:TouchPoint
 "%d POINT"
 END
@@ -10965,22 +10957,6 @@ END
 
 GUI:TouchSelected
 "%d selected"
-END
-
-GUI:TouchLegendCamera
-"Camera"
-END
-
-GUI:TouchLegendYou
-"You"
-END
-
-GUI:TouchLegendAlly
-"Ally"
-END
-
-GUI:TouchLegendEnemy
-"Enemy"
 END
 
 GUI:TouchThousands

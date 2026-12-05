@@ -566,44 +566,27 @@ namespace EndScreen
 		return b.top + ( TOUCH_BAR - TOUCH_TARGET ) / 2;
 	}
 
-	/** The Summary's columns on a phone between left and right, right to left from right - 8, figures
-		* TOUCH_COLUMN_INSIDE apart inside a group and groups TOUCH_COLUMN_BETWEEN apart, leaving out the least
-		* read first (money spent, buildings built, units built, buildings lost, money earned, units lost,
-		* buildings destroyed) until the place, stripe and name keep nameLeast.  The score and the units
-		* destroyed always stand.  shown says which; returns where the leftmost shown column starts.  Each
-		* column is its head's width in the phone's capitals and a little air (BUILT 42, LOST 39, DESTR. 54),
-		* money as wide as $123,456 in the body's size, the buildings' as the units' (the same words), so a
-		* 16:9 phone keeps all nine: a 1920 board has 200 left of them, where the old 648-unit row dropped
-		* money spent without a sign. */
-	const Int TOUCH_COLUMN_INSIDE = 8;
-	const Int TOUCH_COLUMN_BETWEEN = 16;
-	inline Int touchSummaryColumns( Int left, Int right, Int nameLeast, Bool shown[ COLUMNS ], Int x0[ COLUMNS ], Int x1[ COLUMNS ] )
+	/** The Summary's columns on a phone, right to left from right - 8: units lost and destroyed, buildings
+		* built and money earned, nothing else (the score, units and buildings built or lost, money spent stay
+		* on the desktop).  Each is wide enough for its figure at the line's name size ($123,456 at 24), so the
+		* four read at arm's length; shown says which; returns where the leftmost starts. */
+	const Int TOUCH_COLUMN_GAP = 24;
+	inline Int touchSummaryColumns( Int right, Bool shown[ COLUMNS ], Int x0[ COLUMNS ], Int x1[ COLUMNS ] )
 	{
-		static const Int widths[ COLUMNS ] = { 72, 46, 44, 56, 46, 44, 56, 70, 70 };
-		static const Int group[ COLUMNS ] = { 0, 1, 1, 1, 2, 2, 2, 3, 3 };
-		static const Int dropOrder[] = { 8, 4, 1, 5, 7, 2, 6 };
-		const Int drops = (Int)( sizeof( dropOrder ) / sizeof( dropOrder[ 0 ] ) );
-		for( Int col = 0; col < COLUMNS; col++ )
-			shown[ col ] = TRUE;
-		for( Int dropped = 0; ; dropped++ )
+		static const Int widths[ COLUMNS ] = { 0, 0, 96, 110, 96, 0, 0, 130, 0 };
+		Int x = right - 8 + TOUCH_COLUMN_GAP;
+		for( Int col = COLUMNS - 1; col >= 0; col-- )
 		{
-			Int x = right - 8, previous = -1;
-			for( Int col = COLUMNS - 1; col >= 0; col-- )
-			{
-				x0[ col ] = x1[ col ] = 0;
-				if( !shown[ col ] )
-					continue;
-				if( previous >= 0 )
-					x -= group[ col ] != group[ previous ] ? TOUCH_COLUMN_BETWEEN : TOUCH_COLUMN_INSIDE;
-				x1[ col ] = x;
-				x -= widths[ col ];
-				x0[ col ] = x;
-				previous = col;
-			}
-			if( x - left >= nameLeast || dropped >= drops )
-				return x;
-			shown[ dropOrder[ dropped ] ] = FALSE;
+			shown[ col ] = widths[ col ] > 0;
+			x0[ col ] = x1[ col ] = 0;
+			if( !shown[ col ] )
+				continue;
+			x -= TOUCH_COLUMN_GAP;
+			x1[ col ] = x;
+			x -= widths[ col ];
+			x0[ col ] = x;
 		}
+		return x;
 	}
 
 	/** Which of entries lines of the given heights a list from top to bottom shows from first on: first

@@ -375,36 +375,24 @@ TEST(end_screen_touch_tabs_leave_the_title_room)
 	CHECK( touchTabTop( b ) + TOUCH_TARGET <= b.barBottom );
 }
 
-TEST(end_screen_touch_columns_drop_the_least_read)
+TEST(end_screen_touch_columns_keep_the_essentials)
 {
 	using namespace EndScreen;
 	Bool shown[ COLUMNS ];
 	Int x0[ COLUMNS ], x1[ COLUMNS ];
-	// a wide phone keeps every column
+	// units lost and destroyed, buildings built, money earned; nothing else
 	const TouchBoard wide = touchPhone( 2400 );
-	const Int first = touchSummaryColumns( wide.left, wide.right, TOUCH_NAME_LEAST, shown, x0, x1 );
-	CHECK( first - wide.left >= TOUCH_NAME_LEAST );
+	touchSummaryColumns( wide.right, shown, x0, x1 );
 	for( Int col = 0; col < COLUMNS; col++ )
-		CHECK( shown[ col ] );
-	// the buildings' built, lost and destroyed as wide as the units': one head word fits both (LOST, DESTR.)
-	for( Int col = 1; col <= 3; col++ )
-		CHECK_EQ( x1[ col + 3 ] - x0[ col + 3 ], x1[ col ] - x0[ col ] );
-	// a 16:9 phone keeps all nine too, inside the frame's edge and the list's track as the Summary lays them:
-	// at 1920 the old row dropped money spent with nothing to say so
-	const TouchBoard sixteenNine = touchPhone( 1920 );
-	const Int nineLeft = touchSummaryColumns( sixteenNine.left + TOUCH_EDGE, sixteenNine.right - TOUCH_EDGE - 10, TOUCH_NAME_LEAST, shown, x0, x1 );
-	CHECK( nineLeft - ( sixteenNine.left + TOUCH_EDGE ) >= TOUCH_NAME_LEAST );
-	for( Int col = 0; col < COLUMNS; col++ )
-		CHECK( shown[ col ] );
-	// a board too narrow for any drops everything but the score and the units destroyed, which always stand
-	touchSummaryColumns( 0, 300, TOUCH_NAME_LEAST, shown, x0, x1 );
-	CHECK( shown[ 0 ] );
-	CHECK( shown[ 3 ] );
-	CHECK( !shown[ 8 ] );
-	CHECK( !shown[ 4 ] );
+		CHECK_EQ( shown[ col ], col == 2 || col == 3 || col == 4 || col == 7 );
+	CHECK_EQ( x1[ 7 ], wide.right - 8 );
 	for( Int col = 1; col < COLUMNS; col++ )
 		if( shown[ col ] && shown[ col - 1 ] )
 			CHECK( x1[ col - 1 ] < x0[ col ] );
+	// even a 4:3 board, the narrowest, leaves the name its room beside them inside the frame's edge and track
+	const TouchBoard fourThree = EndScreen::touchBoard( 1440, 1080, 84, 84, 0, 0 );
+	const Int first = touchSummaryColumns( fourThree.right - TOUCH_EDGE - 10, shown, x0, x1 );
+	CHECK( first - ( fourThree.left + TOUCH_EDGE ) >= TOUCH_NAME_LEAST );
 
 	// Direct Strike's seat line: a 16:9 phone drops the money spent first and keeps the damage
 	Bool dsShown[ DS_COLUMNS ];

@@ -2766,7 +2766,14 @@ UnicodeString ModeNameWithVersion(const char *nameKey, const char *versionKey)
 Int TheHostGameMode = HOST_MODE_CLASSIC;
 
 CoopPick TheCoopPick = { 0, AsciiString(), 0, 0, -1 };
-Bool TheCoopHostPending = FALSE;
+CoopContinue TheCoopContinue = { FALSE, AsciiString(), 0, FALSE };
+
+Bool CoopContinueLive(void)
+{
+	if (TheCoopContinue.until != 0 && Clock_Milliseconds() > TheCoopContinue.until)
+		TheCoopContinue.until = 0;
+	return TheCoopContinue.until != 0;
+}
 
 UnicodeString CoopMissionLabel(Int kind, const AsciiString &campaign, Int mission, Int difficulty, Int general)
 {

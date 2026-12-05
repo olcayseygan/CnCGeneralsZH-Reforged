@@ -429,9 +429,9 @@ enum HostGameMode { HOST_MODE_CLASSIC = 0, HOST_MODE_DIRECT_STRIKE, HOST_MODE_AP
 extern Int TheHostGameMode;
 
 // Co-op missions (COOP-MISSIONS.md): two humans share the mission's one country.  The online hub's Missions
-// picker fills TheCoopPick and sets TheCoopHostPending; the lobby it opens then asks the host popup for a
-// HOST_MODE_COOP room, and that room's init spends the pick into its game (GameInfo::setCoop) on the
-// mission's map.  kind is GameInfo's: 1 a campaign mission, 2 a Challenge.
+// picker fills TheCoopPick and hosts a HOST_MODE_COOP room straight from the hub, out of the custom lobby
+// and its list; that room's init spends the pick into its game (GameInfo::setCoop) on the mission's map.
+// kind is GameInfo's: 1 a campaign mission, 2 a Challenge.
 enum { COOP_SEATS = 2 };
 struct CoopPick
 {
@@ -442,7 +442,20 @@ struct CoopPick
 	Int general;					///< a Challenge's general (ChallengeGenerals' index), else -1
 };
 extern CoopPick TheCoopPick;
-extern Bool TheCoopHostPending;
+/* A co-op win's NEXT MISSION on the score screen: both players back on the hub, the host hosting TheCoopPick
+	 (already the next mission) and asking its partner again (invite{mate}), the partner taking that host's
+	 invite; each room then accepts or starts by itself.  until 0: none; it lapses, so a partner who pressed
+	 Exit leaves the host waiting alone in its room, free to ask anyone. */
+struct CoopContinue
+{
+	Bool host;
+	AsciiString hostNick;		///< whose invite the partner takes
+	UnsignedInt until;			///< Clock_Milliseconds deadline
+	Bool invited;						///< the host's room asked the partner
+};
+extern CoopContinue TheCoopContinue;
+enum { COOP_CONTINUE_MS = 60000 };
+Bool CoopContinueLive( void );		///< the deadline not passed; clears it once it has
 /// what a co-op room says it plays: "USA 3, Hard", a Challenge's general by name
 UnicodeString CoopMissionLabel( Int kind, const AsciiString &campaign, Int mission, Int difficulty, Int general );
 // The mode question, a box in the menu language (GameModeBox.wnd's windows, drawn by code): three

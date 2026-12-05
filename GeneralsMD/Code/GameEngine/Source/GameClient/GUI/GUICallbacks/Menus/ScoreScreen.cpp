@@ -109,6 +109,7 @@
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/Online/OnlineQueues.h"
 #include "GameNetwork/GameSpy/BuddyDefs.h"
+#include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/BuddyThread.h"
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 #include "GameClient/InGameUI.h"
@@ -148,6 +149,7 @@ static GameWindow *chatBoxBorder = NULL;
 static GameWindow *buttonBuddies = NULL;
 static GameWindow *staticTextGameSaved = NULL;
 static GameWindow *backdrop = NULL;
+static Bool s_coopNext = FALSE;		///< a co-op win whose campaign goes on: Continue is NEXT MISSION
 static GameWindow *challengePortrait = NULL;
 static GameWindow *challengeRemarks = NULL;
 static GameWindow *challengeWinLossText = NULL;
@@ -748,6 +750,26 @@ static void leaveToOnlinePage( ScoreLeave leave )
 	TheShell->push( UIStyle::onlineTabScreen( leave == SCORE_LEAVE_LADDER ? UIStyle::ONLINE_TAB_LADDER : UIStyle::ONLINE_TAB_QUICK_MATCH ) );
 }
 
+/* NEXT MISSION after a co-op win: the next mission becomes the pick and both players go back to the hub,
+	 which hosts it and asks the partner again (the host) or takes the host's invite (the partner). */
+static void coopNextMission( void )
+{
+	TheCoopPick.kind = TheGameSpyGame->getCoopKind();
+	TheCoopPick.campaign = TheGameSpyGame->getCoopCampaign();
+	TheCoopPick.mission = TheGameSpyGame->getCoopMission() + 1;
+	TheCoopPick.difficulty = TheGameSpyGame->getCoopDifficulty();
+	TheCoopPick.general = TheGameSpyGame->getCoopGeneral();
+	const GameSlot *hostSlot = TheGameSpyGame->getConstSlot( 0 );
+	TheCoopContinue.host = TheGameSpyGame->amIHost();
+	TheCoopContinue.hostNick.translate( hostSlot ? hostSlot->getName() : UnicodeString::TheEmptyString );
+	TheCoopContinue.invited = FALSE;
+	TheCoopContinue.until = Clock_Milliseconds() + COOP_CONTINUE_MS;
+	DEBUG_LOG(("ONLINE COOP next: mission=%d host=%d hostNick=%s\n", TheCoopPick.mission, (Int)TheCoopContinue.host,
+		TheCoopContinue.hostNick.str()));
+	TheShell->pop();
+	TheCampaignManager->setCampaign( AsciiString::TheEmptyString );
+}
+
 /** A click on Exit, the Ladder or Quick Match button, or the wide one while the card is up. */
 static void ratingCardLeave( Int controlID )
 {
@@ -979,8 +1001,26 @@ void ScoreScreenInit( WindowLayout *layout, void *userData )
 	}
 
 	// -online: a co-op mission won counts on each player's own progress, every client sending its own
+	// and NEXT MISSION, when the campaign has one, takes both players on to it (coopNextMission)
+	s_coopNext = FALSE;
+	// the match report, won or lost: the mission's computer seats skip populatePlayerInfo's, and without one
+	// the server keeps the player in the match, refusing the partner's next-mission invite as inmatch
+	if (!TheGameLogic->isInReplayGame() && TheGameLogic->isCoopMission() && TheGameSpyGame && TheGameSpyGame->getCoopKind() > 0)
+		TheGameSpyGame->sendOnlineReport( "coop" );
 	if (!TheGameLogic->isInReplayGame() && TheGameLogic->isCoopMissionWon() && TheGameSpyGame && TheGameSpyGame->getCoopKind() > 0)
+	{
 		OnlineReportMissionWon( TheGameSpyGame->getCoopCampaign(), TheGameSpyGame->getCoopMission() );
+		Campaign *campaign = TheCampaignManager->findCampaign( TheGameSpyGame->getCoopCampaign() );
+		Mission *next = campaign ? campaign->getNextMission( NULL ) : NULL;
+		for (Int i = 0; next && i <= TheGameSpyGame->getCoopMission(); ++i)
+			next = campaign->getNextMission( next );
+		s_coopNext = next != NULL && OnlineCoopAvailable();
+		if (s_coopNext && buttonContinue)
+		{
+			buttonContinue->winHide( FALSE );
+			GadgetButtonSetText( buttonContinue, TheGameText->fetch( "GUI:OnlineMissionNext" ) );
+		}
+	}
 
 	// -online: the rating card after a Quick Match or Play vs AI, and the row's buttons for it
 	initRatingCard();
@@ -1196,6 +1236,8 @@ WindowMsgHandledType ScoreScreenSystem( GameWindow *window, UnsignedInt msg,
 			Int controlID = control->winGetWindowId();
 			if( s_card != SCORE_CARD_NONE && ( controlID == buttonOkID || controlID == buttonContinueID || controlID == buttonBuddiesID ) )
 				ratingCardLeave( controlID );
+			else if( controlID == buttonContinueID && s_coopNext )
+				coopNextMission();
 			else if( controlID == buttonOkID )
 			{
 				TheShell->pop();
@@ -1557,8 +1599,9 @@ void finishSinglePlayerInit( void )
 		}
 		else 
 		{
-			GadgetButtonSetText(buttonContinue, TheGameText->fetch("GUI:SaveAndContinue"));
-			
+			// online, the next mission straight away: its progress is the account's, nothing to save
+			GadgetButtonSetText(buttonContinue, TheGameText->fetch(OnlineIsMissionLive() ? "GUI:OnlineMissionNext" : "GUI:SaveAndContinue"));
+
 			// auto save game; an online mission's progress is the account's, not a save
 			if (!OnlineIsMissionLive())
 				TheGameState->missionSave();
@@ -1604,9 +1647,8 @@ void finishSinglePlayerInit( void )
 
 	if (buttonOk)
 		buttonOk->winHide(FALSE);
-	// -online: after a win the hub's picker holds the next mission, so OK is the only way on
 	if (buttonContinue)
-		buttonContinue->winHide(OnlineIsMissionLive() && TheCampaignManager->isVictorious());
+		buttonContinue->winHide(FALSE);
 	if (textEntryChat)
 		textEntryChat->winHide(TRUE);
 	if (buttonEmote)
@@ -2049,6 +2091,22 @@ void populatePlayerInfo( Player *player, Int pos)
 	UnicodeString name = overidePlayerDisplayName ? TheGameText->fetch("GUI:Player") : player->getPlayerDisplayName();
 	if( isOnlineAIMatch() && player->getPlayerType() == PLAYER_COMPUTER )
 		name = TheGameText->fetch( "GUI:OnlineComputerLabel" );		// Play vs AI's opponent, whose skill is its rating
+	// the co-op country is the map's own player ("The Player"): its row is the seats' nicks, "Hawk & Viper"
+	if( TheGameLogic->isCoopMission() && TheGameInfo && player->getPlayerType() == PLAYER_HUMAN )
+	{
+		UnicodeString seats;
+		for( Int slot = 0; slot < MAX_SLOTS; ++slot )
+		{
+			const GameSlot *seat = TheGameInfo->getConstSlot( slot );
+			if( seat == NULL || !seat->isHuman() )
+				continue;
+			if( !seats.isEmpty() )
+				seats.concat( u" & " );
+			seats.concat( seat->getName() );
+		}
+		if( !seats.isEmpty() )
+			name = seats;
+	}
 	ScoreScreenGraphsAddPlayer( player, name, color );
 
 	if ( screenType == SCORESCREEN_SKIRMISH && player->isLocalPlayer() )
@@ -2533,7 +2591,11 @@ void grabMultiPlayerInfo( void )
 	{
 		playerName.format("player%d",i);
 		player = ThePlayerList->findPlayerWithNameKey(TheNameKeyGenerator->nameToKey(playerName));
-		if(player)
+		// a co-op mission's seats share one country: one row for it, however many seats lead to it
+		Bool counted = FALSE;
+		for (it = scores.begin(); it != scores.end() && !counted; ++it)
+			counted = it->second == player;
+		if(player && !counted)
 		{
 			Int score = player->getScoreKeeper()->calculateScore();
 			it = scores.find( score );

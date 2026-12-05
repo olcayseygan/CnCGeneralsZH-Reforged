@@ -250,6 +250,7 @@ void OnlineSession::forgetAccount()
 	rejoinRefusal.clear();
 	forgetFriends();		// the next account's list comes with its sign-in
 	missionsDone.clear();		// the next account's progress is its own
+	missionsStored.clear();
 	++missionsSerial;
 	missionLive = FALSE;
 }
@@ -1060,6 +1061,8 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 			const Int done = (Int)rows[i].getInt( "done" );
 			if (!track.empty() && done > missionsDone[track])
 				missionsDone[track] = done;
+			if (!track.empty() && done > missionsStored[track])
+				missionsStored[track] = done;
 		}
 		++missionsSerial;
 		DEBUG_LOG(("ONLINE MISSIONS %s rows=%d\n", t.c_str(), (Int)rows.size()));
@@ -1764,6 +1767,13 @@ void OnlinePeerQueue::addRequest( const PeerRequest& req )
 			: TheHostGameMode == HOST_MODE_APOCALYPSE ? "apocalypse"
 			: TheHostGameMode == HOST_MODE_AOD && s.aodModeOn ? "aod"
 			: TheHostGameMode == HOST_MODE_COOP && s.coopOn ? "coop" : "classic" );
+		// a co-op room's mission, which the server holds a host and every joiner to having reached
+		if (TheHostGameMode == HOST_MODE_COOP && s.coopOn)
+		{
+			AsciiString track = TheCoopPick.campaign;
+			track.toLower();
+			m.setString( "track", track.str() ).setInt( "mission", TheCoopPick.mission );
+		}
 		if (s.friendsOn && !req.password.empty())
 			m.setString( "pass", req.password );		// the host popup's password, which the list shows as locked
 		s.send( m );
@@ -2701,6 +2711,15 @@ void OnlineReportMissionWon( const AsciiString &campaign, Int index )
 	if (index + 1 > done)
 		done = index + 1;
 	++s.missionsSerial;
+}
+
+Bool OnlineMissionStored( const AsciiString &campaign, Int done )
+{
+	const OnlineSession &s = OnlineSession::get();
+	AsciiString track = campaign;
+	track.toLower();
+	std::map<std::string, Int>::const_iterator it = s.missionsStored.find( track.str() );
+	return it != s.missionsStored.end() && it->second >= done;
 }
 
 void OnlineSetMissionLive( Bool live )

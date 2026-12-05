@@ -2175,21 +2175,113 @@ static void startSoloMission( void )
 		TheCampaignManager->getCurrentMap().str(), s_mpDifficulty));
 }
 
-/// CO-OP: the pick goes to the lobby, which asks the host popup for a co-op room on the mission's map
+static Bool s_coopAwaited = FALSE;		///< a co-op room asked for, its game.joined or refusal not in yet
+
+/* TheCoopPick's room, asked for from the hub as the host popup's Create Game asks: no password, no observers,
+	 unrated, no ladder, the mission's label for a name.  It goes in no list and through no lobby; the
+	 answer (CREATESTAGINGROOM) puts the room over the hub. */
+static void hostCoopRoom( void )
+{
+	if (s_coopAwaited || !s_controlsLive || TheGameSpyInfo == NULL || TheGameSpyGame == NULL)
+		return;		// the room list not in yet: Browse games is greyed for the same reason
+	TheHostGameMode = HOST_MODE_COOP;
+	const UnicodeString name = CoopMissionLabel( TheCoopPick.kind, TheCoopPick.campaign, TheCoopPick.mission,
+		TheCoopPick.difficulty, TheCoopPick.general );
+	TheGameSpyInfo->setCurrentGroupRoom( 0 );
+	PeerRequest req;
+	req.peerRequestType = PeerRequest::PEERREQUEST_CREATESTAGINGROOM;
+	req.text = name.str();
+	TheGameSpyGame->setGameName( name );
+	TheGameSpyGame->setAllowObservers( FALSE );
+	TheGameSpyGame->setOldFactionsOnly( FALSE );
+	TheGameSpyGame->setUseStats( FALSE );
+	req.stagingRoomCreation.allowObservers = FALSE;
+	req.stagingRoomCreation.useStats = FALSE;
+	req.stagingRoomCreation.exeCRC = TheGlobalData->m_exeCRC;
+	req.stagingRoomCreation.iniCRC = TheGlobalData->m_iniCRC;
+	req.stagingRoomCreation.gameVersion = TheGameSpyInfo->getInternalIP();
+	req.stagingRoomCreation.restrictGameList = TheGameSpyConfig->restrictGamesToLobby();
+	req.ladderIP = "localhost";
+	req.stagingRoomCreation.ladPort = 0;
+	TheGameSpyGame->setLadderIP( req.ladderIP.c_str() );
+	TheGameSpyGame->setLadderPort( 0 );
+	req.hostPingStr = TheGameSpyInfo->getPingString().str();
+	TheGameSpyPeerMessageQueue->addRequest( req );
+	s_coopAwaited = TRUE;
+	enableControls( FALSE );
+	DEBUG_LOG(("ONLINE MISSION COOP campaign=%s mission=%d difficulty=%d general=%d\n", TheCoopPick.campaign.str(),
+		TheCoopPick.mission, TheCoopPick.difficulty, TheCoopPick.general));
+}
+
+/// CO-OP: the picker's pick, hosted from here
 static void hostCoopMission( void )
 {
 	Campaign *campaign = mpCampaign();
-	if (campaign == NULL || mpMissionAt( campaign, s_mpMission ) == NULL || !s_controlsLive)
-		return;		// the room list not in yet: Browse games is greyed for the same reason
+	if (campaign == NULL || mpMissionAt( campaign, s_mpMission ) == NULL)
+		return;
 	TheCoopPick.kind = campaign->isChallengeCampaign() ? 2 : 1;
 	TheCoopPick.campaign = campaign->m_name;
 	TheCoopPick.mission = s_mpMission;
 	TheCoopPick.difficulty = s_mpDifficulty;
 	TheCoopPick.general = campaign->isChallengeCampaign() ? s_mpGeneral : -1;
-	TheCoopHostPending = TRUE;
-	DEBUG_LOG(("ONLINE MISSION COOP campaign=%s mission=%d difficulty=%d general=%d\n", campaign->m_name.str(), s_mpMission,
-		s_mpDifficulty, TheCoopPick.general));
-	hubLeave( UIStyle::ONLINE_TAB_CUSTOM );
+	TheCoopContinue.until = 0;		// a pick of its own, not the last mission's sequel
+	hostCoopRoom();
+}
+
+/* NEXT MISSION after a co-op win (TheCoopContinue), once the hub can host: the host hosts the next mission,
+	 its room then asking the partner; the partner takes that host's co-op invite when it comes. */
+static void continueCoop( void )
+{
+	if (!CoopContinueLive() || !s_controlsLive || s_coopAwaited)
+		return;
+	// the server's gate reads the site: wait for its mission{} on our win, or the room is refused as locked
+	if (!OnlineMissionStored( TheCoopPick.campaign, TheCoopPick.mission ))
+		return;
+	if (TheCoopContinue.host)
+	{
+		if (!TheCoopContinue.invited)
+			hostCoopRoom();		// the room's init asks the partner (WOLGameSetupMenu)
+		return;
+	}
+	std::vector<OnlineInvite> invites;
+	OnlineGetInvites( invites );
+	for (size_t each = 0; each < invites.size(); ++each)
+	{
+		const OnlineInvite &invite = invites[ each ];
+		if (invite.mode == "coop" && invite.nick.compareNoCase( TheCoopContinue.hostNick ) == 0)
+		{
+			DEBUG_LOG(("ONLINE MISSION COOP next: taking %s's invite to game %d\n", invite.nick.str(), invite.game));
+			FriendsCornerJoin( invite.from, invite.game );
+			TheCoopContinue.hostNick.clear();		// taken once; the room accepts while until lasts
+			return;
+		}
+	}
+}
+
+/// the answer to a co-op room asked for from here, or the join of one: the room over the hub
+static void takeCoopRoom( const PeerResponse &resp )
+{
+	const Bool hosted = resp.peerResponseType == PeerResponse::PEERRESPONSE_CREATESTAGINGROOM;
+	const Bool ok = hosted ? resp.createStagingRoom.result == PEERJoinSuccess : resp.joinStagingRoom.ok == PEERTrue;
+	s_coopAwaited = FALSE;
+	enableControls( TRUE );
+	DEBUG_LOG(("ONLINE MISSION COOP room %s ok=%d\n", hosted ? "hosted" : "joined", (Int)ok));
+	if (!ok)
+	{
+		if (hosted)
+			TheCoopContinue.until = 0;		// a mission not reached (the corner says so) or maintenance
+		else
+			TheGameSpyInfo->leaveStagingRoom();
+		OnlineShowMaintenanceRefusal();
+		return;
+	}
+	if (hosted)
+	{
+		TheGameSpyInfo->markAsStagingRoomHost();
+		TheGameSpyInfo->setGameOptions();
+	}
+	buttonPushed = TRUE;
+	TheShell->push( "Menus/GameSpyGameOptionsMenu.wnd" );
 }
 
 static void mpRelease( Int x, Int y )
@@ -2315,8 +2407,7 @@ static void openMissionPicker( void )
 }
 
 /* -online scripting: -onlinemap "mission:<solo|coop>:<side>:<mission>:<difficulty>[:<general>]" makes the
-	 picker's pick and presses SOLO or CO-OP, side 0 USA, 1 GLA, 2 China, 3 Challenge (then the general);
-	 a coop host's -onlinehost names the room (hostCoopPick). */
+	 picker's pick and presses SOLO or CO-OP, side 0 USA, 1 GLA, 2 China, 3 Challenge (then the general). */
 static void scriptedMission( const AsciiString &script )
 {
 	char how[ 8 ] = { 0 };
@@ -2369,6 +2460,8 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	buttonPushed = FALSE;
 	isShuttingDown = FALSE;
 	s_joiningRoom = FALSE;
+	s_coopAwaited = FALSE;
+	DEBUG_LOG(("ONLINE HUB open coopNext=%d host=%d\n", (Int)CoopContinueLive(), (Int)TheCoopContinue.host));
 
 	parentWOLWelcome = hubWindow( "WOLWelcomeMenuParent", &parentWOLWelcomeID );
 	buttonBack = hubWindow( "ButtonBack", &buttonBackID );
@@ -2678,6 +2771,11 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 					TheShell->pop();
 				}
 				break;
+			case PeerResponse::PEERRESPONSE_CREATESTAGINGROOM:
+			case PeerResponse::PEERRESPONSE_JOINSTAGINGROOM:
+				sawImportantMessage = TRUE;
+				takeCoopRoom( resp );		// only a co-op room is hosted or joined from the hub
+				break;
 			default:
 				takeOpenGame( resp );		// games.watch's list, for the Custom games card
 				break;
@@ -2702,6 +2800,7 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 			refreshRecent();
 			refreshRejoin();
 			refreshOpenGames();
+			continueCoop();
 			// one lit key: PLAY, or REJOIN while a match still running is offered
 			if (s_playLit == s_rejoinShown)
 			{

@@ -41,5 +41,8 @@ void PopulateOldBuddyMessages(void);
 	 end, and a JOIN carried from there to the custom lobby.  Nothing shows against a server without
 	 friends. */
 void FriendsCornerUpdate(void);
+/* The toast's JOIN for an invite (from, game) without the toast: a co-op partner going on to the next
+	 mission takes its host's.  A co-op room's JOIN goes to the hub, which joins it out of any list. */
+void FriendsCornerJoin(Int from, Int game);
 
 #endif // __BUDDYDEFS_H__

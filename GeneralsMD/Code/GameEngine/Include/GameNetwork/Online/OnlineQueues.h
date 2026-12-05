@@ -616,6 +616,9 @@ Bool OnlineCoopAvailable( void );
 void OnlineRequestMissions( void );
 UnsignedInt OnlineGetMissionsDone( const AsciiString &track, Int &done );
 void OnlineReportMissionWon( const AsciiString &campaign, Int index );
+/// the server's own answer (missions{} or mission{}) says the campaign's track has done or more stored: what its
+/// co-op gate will read, where OnlineGetMissionsDone already counts our report in flight
+Bool OnlineMissionStored( const AsciiString &campaign, Int done );
 void OnlineSetMissionLive( Bool live );
 Bool OnlineIsMissionLive( void );
 
@@ -676,6 +679,7 @@ Bool OnlineInviteByNickAvailable( void );
 /// the serial of the last refused friend or invite request (moves on with each, whoever takes it) and its for
 UnsignedInt OnlinePeekFriendError( AsciiString &forWhat );
 void OnlineInviteFriend( Int to );					///< invite{to,game} from the staging room we sit in, invite{to} into our Team vs AI party outside one
+void OnlineInviteCoopMate( void );					///< invite{mate,game}: the partner of our last co-op mission into the room we sit in
 /* Answers an invite and forgets it.  ok joins that room as a game.join does, the password waived: the
 	 answers are game.join's (PEERRESPONSE_JOINSTAGINGROOM, a refusal as its failure), so the screen that
 	 accepts leaves its own room first, as before any join.  An invite already gone answers invite.gone. */

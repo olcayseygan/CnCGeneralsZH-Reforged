@@ -10787,6 +10787,14 @@ GUI:OnlineMissionCoop
 "Co-op"
 END
 
+GUI:OnlineMissionNext
+"Next Mission"
+END
+
+GUI:FriendError_locked_mission
+"Win the missions before this one first."
+END
+
 GUI:GameModeTeamAI
 "TEAM VS AI"
 END

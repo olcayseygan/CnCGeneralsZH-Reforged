@@ -1155,6 +1155,9 @@ static void prepareStandings( void )
 	// left before anyone won included, is a defeat, as the stats upload counts it
 	if( s_campaign )
 		verdict = fetchText( TheCampaignManager->isVictorious() ? "GUI:Victory" : "GUI:Defeat" );
+	// a co-op mission is the mission's own win, which both seats share; its country is no allied victory
+	else if( TheGameLogic->isCoopMission() )
+		verdict = fetchText( TheGameLogic->isCoopMissionWon() ? "GUI:Victory" : "GUI:Defeat" );
 	else if( s_apocalypse )
 	{
 		// nobody wins Apocalypse (the owner, 2026-11-23): the verdict is how long the local seat held, or the
@@ -1178,6 +1181,9 @@ static void prepareStandings( void )
 	if( verdict.isEmpty() )
 		verdict = fetchText( "GUI:ScoreNoWinner" );
 	s_verdict = UIStyle::capitals( verdict );
+	AsciiString said;
+	said.translate( s_verdict );
+	DEBUG_LOG(("SCORE verdict=%s rows=%d\n", said.str(), count));
 
 	// the players are read no more
 	for( Int a = 0; a < count; a++ )
@@ -3670,7 +3676,9 @@ void ScoreScreenGraphsAddPlayer( Player *player, const UnicodeString &name, Colo
 	entry.color = color;
 	entry.nameColor = UIStyle::readable( color );
 	// the single-player grab adds one player, the mission's own, whose win the campaign keeps
-	entry.winner = s_campaign ? TheCampaignManager->isVictorious() : TheVictoryConditions->hasAchievedVictory( player );
+	entry.winner = s_campaign ? TheCampaignManager->isVictorious()
+		: TheGameLogic->isCoopMission() && player->getPlayerType() == PLAYER_HUMAN ? TheGameLogic->isCoopMissionWon()
+		: TheVictoryConditions->hasAchievedVictory( player );
 	const GameSlot *slot = entry.slot >= 0 ? TheGameInfo->getConstSlot( entry.slot ) : NULL;
 	entry.disconnected = slot && slot->disconnected();
 	// the nick the room knew him by, which the online session's cards hold his badges under; a replay shows none
@@ -3689,6 +3697,9 @@ void ScoreScreenGraphsAddPlayer( Player *player, const UnicodeString &name, Colo
 	entry.stats[ COL_BUILDINGS_DESTROYED ] = score->getTotalBuildingsDestroyed();
 	entry.stats[ COL_EARNED ] = score->getTotalMoneyEarned();
 	entry.stats[ COL_SPENT ] = score->getTotalMoneySpent();
+	AsciiString said;
+	said.translate( name );
+	DEBUG_LOG(("SCORE row name=%s winner=%d\n", said.str(), (Int)entry.winner));
 	s_players.push_back( entry );
 	s_prepared = FALSE;
 }

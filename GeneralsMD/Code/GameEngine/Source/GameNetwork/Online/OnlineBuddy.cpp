@@ -259,9 +259,11 @@ Bool OnlineSession::friendLine( const OnlineMessage &m )
 	if (t == "error")
 	{
 		const std::string what = m.getString( "for" );
-		if (!isFriendRequest( what ))
-			return FALSE;
 		const std::string code = m.getString( "code", "unknown" );
+		// a co-op mission not reached yet is said on the corner too, whatever asked (game.host, game.join)
+		const Bool friendRequest = isFriendRequest( what );
+		if (!friendRequest && code != "locked_mission")
+			return FALSE;
 		DEBUG_LOG(("ONLINE FRIEND refused %s: %s\n", what.c_str(), code.c_str()));
 		if (code == "unknown")
 			friendsOn = FALSE;		// a server that does not know them after all: as one that never said friends:1
@@ -269,7 +271,7 @@ Bool OnlineSession::friendLine( const OnlineMessage &m )
 		friendErrorCode = code;
 		friendErrorLastFor = what;
 		++friendErrorSerial;
-		return TRUE;
+		return friendRequest;		// a refused game.host or game.join goes on to the screen that asked
 	}
 	if (t != "friends" && t != "friend" && t != "friend.request" && t != "invite" && t != "invite.gone")
 		return FALSE;
@@ -533,6 +535,17 @@ void OnlineInviteFriend( Int to )
 		return;		// outside a room only a server with Team vs AI takes it: into our party
 	s.sendFriend( m );
 	DEBUG_LOG(("ONLINE INVITE to=%d game=%lld\n", to, s.gameId));
+}
+
+void OnlineInviteCoopMate( void )
+{
+	OnlineSession &s = OnlineSession::get();
+	if (!s.gameId)
+		return;
+	OnlineMessage m;
+	m.setString( "t", "invite" ).setBool( "mate", true ).setInt( "game", s.gameId );
+	s.sendFriend( m );
+	DEBUG_LOG(("ONLINE INVITE coop mate game=%lld\n", s.gameId));
 }
 
 UnsignedInt OnlinePeekFriendError( AsciiString &forWhat )

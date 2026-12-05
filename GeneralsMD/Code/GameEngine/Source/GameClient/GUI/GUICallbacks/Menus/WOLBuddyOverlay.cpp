@@ -2538,6 +2538,8 @@ static UnicodeString modeWords( const AsciiString &mode )
 		return TheGameText->fetch( "GUI:GameModeApocalypse" );
 	if( mode.compareNoCase( "teamai" ) == 0 )
 		return TheGameText->fetch( "GUI:GameModeTeamAI" );		// a party invite: no room, game 0
+	if( mode.compareNoCase( "coop" ) == 0 )
+		return TheGameText->fetch( "GUI:LobbyModeCoop" );
 	return TheGameText->fetch( "GUI:GameModeClassic" );
 }
 
@@ -2618,8 +2620,13 @@ static void joinInvite( void )
 		s_toastInvite.from = 0;
 		return;
 	}
-	s_join.from = s_toastInvite.from;
-	s_join.game = s_toastInvite.game;
+	FriendsCornerJoin( s_toastInvite.from, s_toastInvite.game );
+}
+
+void FriendsCornerJoin( Int from, Int game )
+{
+	s_join.from = from;
+	s_join.game = game;
 	s_join.until = Clock_Milliseconds() + JOIN_WAIT_MS;
 	s_join.pressedOn = NULL;
 	s_join.asking = FALSE;
@@ -2677,7 +2684,26 @@ static void joinFromLobby( void )
 	DEBUG_LOG(("ONLINE INVITE screen join sent from=%d game=%d\n", from, game));
 }
 
-/// a JOIN carried a screen nearer the lobby: the room left, the end screen closed, the Custom tab taken
+/* A co-op room is in no list, so the hub joins it from the invite alone: the inviter, its host, in seat 0,
+	 which is whose slot list the room then takes.  The hub pushes the room on the answer. */
+static void joinCoopFromHub( const OnlineInvite &invite )
+{
+	s_join.game = 0;
+	if( TheGameSpyInfo == NULL || TheGameSpyGame == NULL )
+		return;
+	TheGameSpyInfo->markAsStagingRoomJoiner( invite.game );
+	TheGameSpyGame->setGameName( invite.roomName );
+	TheGameSpyGame->setExeCRC( TheGlobalData->m_exeCRC );
+	TheGameSpyGame->setIniCRC( TheGlobalData->m_iniCRC );
+	UnicodeString host;
+	host.translate( invite.nick );
+	TheGameSpyGame->getSlot( 0 )->setState( SLOT_PLAYER, host );
+	OnlineAnswerInvite( invite.from, invite.game, TRUE );
+	DEBUG_LOG(("ONLINE INVITE coop join sent from=%d host=%s game=%d\n", invite.from, invite.nick.str(), invite.game));
+}
+
+/// a JOIN carried a screen nearer the lobby (the hub for a co-op room): the room left, the end screen
+/// closed, the Custom or Home tab taken
 static void stepJoin( void )
 {
 	if( s_join.game == 0 || s_join.asking )
@@ -2690,10 +2716,11 @@ static void stepJoin( void )
 	}
 	std::vector<OnlineInvite> invites;
 	OnlineGetInvites( invites );
-	Bool alive = FALSE;
-	for( size_t each = 0; each < invites.size() && !alive; each++ )
-		alive = invites[ each ].from == s_join.from && invites[ each ].game == s_join.game;
-	if( !alive )
+	const OnlineInvite *alive = NULL;
+	for( size_t each = 0; each < invites.size() && alive == NULL; each++ )
+		if( invites[ each ].from == s_join.from && invites[ each ].game == s_join.game )
+			alive = &invites[ each ];
+	if( alive == NULL )
 	{
 		s_join.game = 0;		// gone, filled or started meanwhile
 		return;
@@ -2701,7 +2728,13 @@ static void stepJoin( void )
 	WindowLayout *top = topScreen();
 	if( top == NULL || !TheShell->isAnimFinished() )
 		return;
-	if( topIs( SCREEN_LOBBY ) )
+	const Bool coop = alive->mode == "coop";
+	if( coop && topIs( SCREEN_HUB ) )
+	{
+		joinCoopFromHub( *alive );
+		return;
+	}
+	if( !coop && topIs( SCREEN_LOBBY ) )
 	{
 		joinFromLobby();
 		return;
@@ -2715,10 +2748,12 @@ static void stepJoin( void )
 		key = "ScoreScreen.wnd:ButtonOk";
 	else if( topIs( SCREEN_HUB ) )
 		key = "WOLWelcomeMenu.wnd:TabCustom";
+	else if( topIs( SCREEN_LOBBY ) )
+		key = "WOLCustomLobby.wnd:TabHome";
 	else if( topIs( SCREEN_QUICK_MATCH ) )
-		key = "WOLQuickMatchMenu.wnd:TabCustom";
+		key = coop ? "WOLQuickMatchMenu.wnd:TabHome" : "WOLQuickMatchMenu.wnd:TabCustom";
 	else if( topIs( SCREEN_LADDER ) )
-		key = "WOLLadderScreen.wnd:TabCustom";
+		key = coop ? "WOLLadderScreen.wnd:TabHome" : "WOLLadderScreen.wnd:TabCustom";
 	if( key != NULL && pressKey( top->getFirstWindow(), key ) )
 		s_join.pressedOn = top;
 }

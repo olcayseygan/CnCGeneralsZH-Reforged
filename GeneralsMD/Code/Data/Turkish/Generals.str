@@ -24961,6 +24961,14 @@ GUI:OnlineMissionCoop
 "Ortak"
 END
 
+GUI:OnlineMissionNext
+"Sonraki Görev"
+END
+
+GUI:FriendError_locked_mission
+"Önce bundan önceki görevleri kazanın."
+END
+
 GUI:GameModeTeamAI
 "BİLGİSAYARA KARŞI TAKIM"
 END

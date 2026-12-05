@@ -102,18 +102,24 @@ const Real TEAM_FROM_BOTTOM = 222.0f;
 const Real REACH = 1.1f;							///< a thumb on a key's rim still counts; at 1.1 two arc keys never overlap
 
 const Real PLATE_GAP = 12.0f;					///< steel between a plate's edge and what it carries
-const Real MINIMAP_LEFT = SAFE_SIDE + 6.0f, MINIMAP_TOP = 10.0f, MINIMAP_SIZE = 118.0f;
+/* The top plates hug what they carry, about 5 dp of steel round it (round 7, kanban #1059: they
+	 took about 11% of a phone's screen and read heavy): the measures are the art's, sides.py's MAP,
+	 MONEY_GLASS, POINTS_KEY, CHIP and OPTIONS in the wrapper's experiments/android-touch-mockups/. */
+const Real MINIMAP_LEFT = SAFE_SIDE + 5.0f, MINIMAP_TOP = 5.0f, MINIMAP_SIZE = 76.0f;
 const Real COLUMN_WIDTH = 150.0f;			///< the money, power and points beside the big map
-const Real MINIMAP_PLATE_WIDTH = 198.1f, MINIMAP_PLATE_HEIGHT = 140.0f;	///< TouchMinimapPower: the minimap and the power bar standing beside it
-const Real MONEY_PLATE_LEFT = 194.1f, MONEY_PLATE_RIGHT = 354.2f, MONEY_PLATE_HEIGHT = 56.0f;	///< TouchMoneyPlate, its art starting under the minimap plate's edge
+const Real MINIMAP_PLATE_WIDTH = 143.0f, MINIMAP_PLATE_HEIGHT = 90.0f;	///< TouchMinimapPower: the minimap and the power bar standing beside it
+const Real MONEY_PLATE_LEFT = 139.0f, MONEY_PLATE_RIGHT = 288.0f, MONEY_PLATE_HEIGHT = 42.0f;	///< TouchMoneyPlate, its art starting under the minimap plate's edge
 const Real MONEY_INSET_DP = 8.0f;			///< from the glass's left edge to the $
-const Real POINTS_PLATE_INSET = 407.3f, POINTS_PLATE_WIDTH = 181.8f, POINTS_PLATE_HEIGHT = 76.2f;	///< TouchPointsPlate, its left edge that far from the screen's right
-const Real POINTS_KEY_INSET = 393.3f, POINTS_KEY_RIGHT_INSET = 253.8f;	///< its key's left and right edges, from the screen's right
+const Real POINTS_PLATE_INSET = 398.0f, POINTS_PLATE_WIDTH = 180.0f, POINTS_PLATE_HEIGHT = 61.0f;	///< TouchPointsPlate, its left edge that far from the screen's right
+const Real POINTS_KEY_INSET = 368.0f, POINTS_KEY_RIGHT_INSET = 238.0f;	///< its key's left and right edges, from the screen's right
 const Real MESSAGE_GAP = 6.0f;					///< between the minimap's plate and the messages under it
-const Real SQUARE_KEY = 52.0f;				///< settings and close
+const Real SQUARE_KEY = 52.0f;				///< close, chat and the players' key
+const Real TOP_KEY = 48.0f;						///< settings and the points key on the top plates: the spec's smallest target
+const Real TOP_KEY_TOP = 5.0f;
 const Real CHIP_WIDTH = 128.0f;
-const Real TOP_RIGHT_FOOT = 74.0f;
-const Real CHAT_KEY_LEFT = MINIMAP_PLATE_WIDTH + 8.0f, CHAT_KEY_TOP = MONEY_PLATE_HEIGHT + 10.0f;	///< under the money, right of the minimap's plate
+const Real TOP_RIGHT_FOOT = 61.0f;
+/// under the money, right of the minimap's plate and clear of Turkiye's point on its end
+const Real CHAT_KEY_LEFT = MINIMAP_PLATE_WIDTH + 16.0f, CHAT_KEY_TOP = MONEY_PLATE_HEIGHT + 8.0f;
 const Real TAB_KEY_WIDTH = 120.0f;			///< OYUNCULAR, a watcher's key to the Tab screen: its word at KEY_LABEL_DP
 const Real CHAT_BAR_HEIGHT = 48.0f;		///< the chat line while it is open, the spec's smallest target
 const Real CHAT_BAR_LEAST = 300.0f;		///< narrower than this between the stick and the arc, it stands under the top plates
@@ -428,11 +434,11 @@ IRegion2D fromTopRight( const IRegion2D &box ) { return shifted( box, -rightShif
 IRegion2D topLeftPlate( void ) { return fromTopLeft( boxAt( 0.0f, 0.0f, MINIMAP_PLATE_WIDTH, MINIMAP_PLATE_HEIGHT ) ); }
 
 /// the channel TouchMinimapPower's bar fills up, right of its divider, at the art's own measures
-const Real POWER_CHANNEL_LEFT = 174.1f, POWER_CHANNEL_RIGHT = 185.9f;
-IRegion2D powerChannel( void ) { return fromTopLeft( boxAt( POWER_CHANNEL_LEFT, 9.9f, POWER_CHANNEL_RIGHT, 128.0f ) ); }
+const Real POWER_CHANNEL_LEFT = 125.0f, POWER_CHANNEL_RIGHT = 135.0f;
+IRegion2D powerChannel( void ) { return fromTopLeft( boxAt( POWER_CHANNEL_LEFT, MINIMAP_TOP, POWER_CHANNEL_RIGHT, MINIMAP_TOP + MINIMAP_SIZE ) ); }
 
 IRegion2D moneyPlate( void ) { return fromTopLeft( boxAt( MONEY_PLATE_LEFT, 0.0f, MONEY_PLATE_RIGHT, MONEY_PLATE_HEIGHT ) ); }
-IRegion2D moneyGlass( void ) { return fromTopLeft( boxAt( 210.2f, 9.9f, 342.1f, 46.1f ) ); }
+IRegion2D moneyGlass( void ) { return fromTopLeft( boxAt( 151.0f, 5.0f, 271.0f, 33.0f ) ); }
 
 /// the local player watches: an observer, or a player out of the match
 Bool watching( void )
@@ -451,10 +457,12 @@ Bool powerless( void )
 	return side != NULL && side->getBaseSide().compareNoCase( "GLA" ) == 0;
 }
 
-/// the minimap's glass; with no power bar it takes the bar's slot too, so no empty channel stands beside it
+/* the minimap's glass; a watcher's takes the power bar's slot too.  GLA keeps its channel on the top
+	 plate (owner, 2026-12-05): it reads as the desktop bar's does for GLA, empty while the side makes and
+	 uses no power, red if a captured building draws power it lacks, filling from a captured plant */
 IRegion2D minimapBox( void )
 {
-	const Real right = powerless() ? POWER_CHANNEL_RIGHT : MINIMAP_LEFT + MINIMAP_SIZE;
+	const Real right = watching() ? POWER_CHANNEL_RIGHT : MINIMAP_LEFT + MINIMAP_SIZE;
 	return fromTopLeft( boxAt( MINIMAP_LEFT, MINIMAP_TOP, right, MINIMAP_TOP + MINIMAP_SIZE ) );
 }
 
@@ -485,16 +493,33 @@ IRegion2D tabKey( void )
 	return fromTopLeft( boxAt( left, top, left + TAB_KEY_WIDTH, top + SQUARE_KEY ) );
 }
 
-/// TouchPointsPlate runs under the top right plate, so it is drawn first
-IRegion2D pointsPlate( void )
+/* A screen too narrow for the money and the points plate side by side along the top (4:3 is 614 dp
+	 wide, the two need 690): the points key stands on its own under the money, beside SOHBET, and its
+	 plate is left out, where it used to slide over the money's glass. */
+Bool pointsBelow( void )
 {
-	const Real left = screenWidthDp() - POINTS_PLATE_INSET;
-	return fromTopRight( boxAt( left, 0.0f, left + POINTS_PLATE_WIDTH, POINTS_PLATE_HEIGHT ) );
+	return screenWidthDp() - rightShift() - POINTS_PLATE_INSET < MONEY_PLATE_RIGHT + leftShift() + 4.0f;
 }
+
+const Real POINTS_KEY_WIDTH = POINTS_KEY_INSET - POINTS_KEY_RIGHT_INSET;
 
 IRegion2D pointsKey( void )
 {
-	return fromTopRight( boxAt( screenWidthDp() - POINTS_KEY_INSET, 9.9f, screenWidthDp() - POINTS_KEY_RIGHT_INSET, 62.1f ) );
+	if (pointsBelow())
+	{
+		const Real left = CHAT_KEY_LEFT + SQUARE_KEY + 8.0f;
+		return fromTopLeft( boxAt( left, CHAT_KEY_TOP, left + POINTS_KEY_WIDTH, CHAT_KEY_TOP + TOP_KEY ) );
+	}
+	return fromTopRight( boxAt( screenWidthDp() - POINTS_KEY_INSET, TOP_KEY_TOP, screenWidthDp() - POINTS_KEY_RIGHT_INSET, TOP_KEY_TOP + TOP_KEY ) );
+}
+
+/// TouchPointsPlate runs under the top right plate, so it is drawn first; standing below, the key alone
+IRegion2D pointsPlate( void )
+{
+	if (pointsBelow())
+		return pointsKey();
+	const Real left = screenWidthDp() - POINTS_PLATE_INSET;
+	return fromTopRight( boxAt( left, 0.0f, left + POINTS_PLATE_WIDTH, POINTS_PLATE_HEIGHT ) );
 }
 
 /// the money, the power bar and the points key in a column beside the big map, starting at `left` dp, its top `top` dp down
@@ -511,24 +536,30 @@ Column columnAt( Real left, Real top )
 
 Real topRightPlateLeftDp( void )
 {
-	return screenWidthDp() - SAFE_SIDE - 4.0f - SQUARE_KEY - 10.0f - CHIP_WIDTH - PLATE_GAP;
+	return screenWidthDp() - SAFE_SIDE - 4.0f - TOP_KEY - 8.0f - CHIP_WIDTH - 4.0f;
 }
 
 IRegion2D optionsBox( void )
 {
 	const Real right = screenWidthDp() - SAFE_SIDE - 4.0f;
-	return fromTopRight( boxAt( right - SQUARE_KEY, 10.0f, right, 10.0f + SQUARE_KEY ) );
+	return fromTopRight( boxAt( right - TOP_KEY, TOP_KEY_TOP, right, TOP_KEY_TOP + TOP_KEY ) );
 }
 
 IRegion2D chipBox( void )
 {
-	const Real right = screenWidthDp() - SAFE_SIDE - 4.0f - SQUARE_KEY - 10.0f;
-	return fromTopRight( boxAt( right - CHIP_WIDTH, 10.0f, right, 10.0f + SQUARE_KEY ) );
+	const Real right = screenWidthDp() - SAFE_SIDE - 4.0f - TOP_KEY - 8.0f;
+	return fromTopRight( boxAt( right - CHIP_WIDTH, TOP_KEY_TOP, right, TOP_KEY_TOP + TOP_KEY ) );
 }
 
 IRegion2D topRightPlate( void )
 {
 	return fromTopRight( boxAt( topRightPlateLeftDp(), 0.0f, screenWidthDp(), TOP_RIGHT_FOOT ) );
+}
+
+/// the left edge of what hangs from the top right: the points plate, or the top right plate once the points stand below
+Int topRightClusterLeft( void )
+{
+	return pointsBelow() ? topRightPlate().lo.x : pointsPlate().lo.x;
 }
 
 Real mapLeftDp( void ) { return SAFE_SIDE + leftShift() + 10.0f; }
@@ -3532,8 +3563,8 @@ void drawMinimap( const IRegion2D &box, Player *player )
 			line.hi.y = y + 1;
 			fillBox( line, GameMakeColor( 0, 0, 0, 110 ) );
 		}
-		// a key's word size and the light grey of the plates' words: the glass's one word, read at a glance
-		drawText( TEXT_NO_RADAR, UIStyle::capitals( word( "GUI:TouchNoRadar" ) ), KEY_LABEL_DP, (box.lo.x + box.hi.x) / 2, (box.lo.y + box.hi.y) / 2,
+		// the plates' label size and light grey: the glass's one word, which fits the 76 dp glass in both languages
+		drawText( TEXT_NO_RADAR, UIStyle::capitals( word( "GUI:TouchNoRadar" ) ), LABEL_DP, (box.lo.x + box.hi.x) / 2, (box.lo.y + box.hi.y) / 2,
 			ALIGN_MIDDLE, ALIGN_MIDDLE, POWER_WORD_COLOUR );
 	}
 	outlineBox( box, lineWidth(), GameMakeColor( 140, 160, 180, 255 ) );
@@ -3558,13 +3589,14 @@ void drawTopHud( Player *player )
 	const Bool moneyArt = !watcher && drawPlatePiece( "TouchMoneyPlate", moneyPlate() );
 	const Bool minimapArt = drawPlatePiece( "TouchMinimapPower", topLeftPlate() );
 	drawMinimap( minimapBox(), player );
-	if (!powerless())
+	if (!watcher)
 		drawPowerBar( powerChannel(), player, TRUE, minimapArt );
 	if (watcher)
 		return;
 	drawMoney( moneyGlass(), MONEY_INSET_DP, player, moneyArt );
 
-	drawPlatePiece( "TouchPointsPlate", pointsPlate() );
+	if (!pointsBelow())
+		drawPlatePiece( "TouchPointsPlate", pointsPlate() );
 	drawPointsKey( pointsKey(), player );
 }
 
@@ -4305,7 +4337,7 @@ IRegion2D fanTitlePlate( const UnicodeString &title )
 	DisplayString *text = textOf( TEXT_TITLE, title, TITLE_DP );
 	Int width = 0, height = 0;
 	text->getSize( &width, &height );
-	const Int mid = (px( MONEY_PLATE_RIGHT ) + pointsPlate().lo.x) / 2;
+	const Int mid = (px( MONEY_PLATE_RIGHT ) + topRightClusterLeft()) / 2;
 	IRegion2D plate;
 	plate.lo.x = mid - width / 2 - px( TITLE_PAD );
 	plate.hi.x = mid + width / 2 + px( TITLE_PAD );
@@ -4739,7 +4771,7 @@ Int TouchControls_messageFoot( void )
 
 Int TouchControls_topTrayRight( void )
 {
-	return pointsPlate().lo.x - px( TRAY_GAP );
+	return topRightClusterLeft() - px( TRAY_GAP );
 }
 
 Coord2D TouchControls_stick( void )

@@ -456,6 +456,9 @@ struct CoopContinue
 extern CoopContinue TheCoopContinue;
 enum { COOP_CONTINUE_MS = 60000 };
 Bool CoopContinueLive( void );		///< the deadline not passed; clears it once it has
+/// the hub hosted or joined a co-op room: the staging screen puts its co-op screen up before it ever draws,
+/// a joiner's too, whose room says it is co-op only once the host's options arrive
+extern Bool TheCoopRoomComing;
 /// what a co-op room says it plays: "USA 3, Hard", a Challenge's general by name
 UnicodeString CoopMissionLabel( Int kind, const AsciiString &campaign, Int mission, Int difficulty, Int general );
 // The mode question, a box in the menu language (GameModeBox.wnd's windows, drawn by code): three

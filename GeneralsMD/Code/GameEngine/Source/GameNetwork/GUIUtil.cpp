@@ -2767,6 +2767,7 @@ Int TheHostGameMode = HOST_MODE_CLASSIC;
 
 CoopPick TheCoopPick = { 0, AsciiString(), 0, 0, -1 };
 CoopContinue TheCoopContinue = { FALSE, AsciiString(), 0, FALSE };
+Bool TheCoopRoomComing = FALSE;
 
 Bool CoopContinueLive(void)
 {

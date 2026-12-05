@@ -123,6 +123,7 @@ static NameKeyType buttonPlayAIID = NAMEKEY_INVALID;
 static NameKeyType buttonSignOutID = NAMEKEY_INVALID;
 // Window Pointers ------------------------------------------------------------------------
 static GameWindow *parentWOLWelcome = NULL;
+static GameWindow *s_coopHold = NULL;		///< NEXT MISSION's still over the hub (holdForCoop)
 static GameWindow *buttonBack = NULL;
 static GameWindow *buttonQuickMatch = NULL;
 static GameWindow *buttonLobby = NULL;
@@ -197,6 +198,11 @@ static void shutdownComplete( WindowLayout *layout )
 
 	// hide the layout
 	layout->hide( TRUE );
+	if (s_coopHold)		// gone with the hub out of sight, the next screen up
+	{
+		TheWindowManager->winDestroy( s_coopHold );
+		s_coopHold = NULL;
+	}
 
 	// our shutdown is complete
 	TheShell->shutdownComplete( layout, (nextScreen != NULL) );
@@ -2228,6 +2234,38 @@ static void hostCoopMission( void )
 	hostCoopRoom();
 }
 
+/* NEXT MISSION's hold: the shell's still over the hub, from its init until the next room's co-op screen takes
+	 over, so the score screen goes to that screen without the hub between.  ponytail: a partner whose host
+	 never comes sees the hub after COOP_HOLD_MS; a "waiting for host" line if that wait wants words. */
+enum { COOP_HOLD_MS = 15000 };
+static UnsignedInt s_coopHoldSince = 0;
+
+static void drawCoopHold( GameWindow *window, WinInstanceData *instData )
+{
+	UIStyle::shell();
+}
+
+static void holdForCoop( Bool on )
+{
+	if (on == ( s_coopHold != NULL ))
+		return;
+	if (on)
+	{
+		// top level, raised every update (WOLWelcomeMenuUpdate): the hub's page and cards make windows after init
+		s_coopHold = TheWindowManager->winCreate( NULL, WIN_STATUS_ENABLED | WIN_STATUS_ABOVE, 0, 0,
+			TheDisplay->getWidth(), TheDisplay->getHeight(), GameWinDefaultSystem );
+		s_coopHold->winSetDrawFunc( drawCoopHold );
+		s_coopHold->winBringToTop();
+		s_coopHoldSince = Clock_Milliseconds();
+	}
+	else
+	{
+		TheWindowManager->winDestroy( s_coopHold );
+		s_coopHold = NULL;
+	}
+	DEBUG_LOG(("ONLINE COOP hold %s\n", on ? "on" : "off"));
+}
+
 /* NEXT MISSION after a co-op win (TheCoopContinue), once the hub can host: the host hosts the next mission,
 	 its room then asking the partner; the partner takes that host's co-op invite when it comes. */
 static void continueCoop( void )
@@ -2281,6 +2319,7 @@ static void takeCoopRoom( const PeerResponse &resp )
 		TheGameSpyInfo->setGameOptions();
 	}
 	buttonPushed = TRUE;
+	TheCoopRoomComing = TRUE;
 	TheShell->push( "Menus/GameSpyGameOptionsMenu.wnd" );
 }
 
@@ -2591,6 +2630,7 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 
 	// Show Menu
 	layout->hide( FALSE );
+	holdForCoop( CoopContinueLive() );
 
 	// Set Keyboard to Main Parent
 	TheWindowManager->winSetFocus( parentWOLWelcome );
@@ -2608,7 +2648,8 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	}
 
 	raiseMessageBoxes = TRUE;
-	TheTransitionHandler->setGroup("WOLWelcomeMenuFade");
+	if (s_coopHold == NULL)		// the fade draws the hub over every window, the hold's too
+		TheTransitionHandler->setGroup("WOLWelcomeMenuFade");
 
 	// the score screen's Play again lands here
 	if (s_playOnEntry)
@@ -2650,7 +2691,8 @@ void WOLWelcomeMenuShutdown( WindowLayout *layout, void *userData )
 	}  //end if
 
 	TheShell->reverseAnimatewindow();
-	TheTransitionHandler->reverse("WOLWelcomeMenuFade");
+	if (s_coopHold == NULL)		// under the hold the hub never faded in, and it leaves unseen
+		TheTransitionHandler->reverse("WOLWelcomeMenuFade");
 
 
 	RaiseGSMessageBox();
@@ -2665,6 +2707,9 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 	// We'll only be successful if we've requested to 
 	if(isShuttingDown && TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
 		shutdownComplete(layout);
+
+	if (s_coopHold)
+		s_coopHold->winBringToTop();
 
 	if (raiseMessageBoxes)
 	{
@@ -2800,6 +2845,8 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 			refreshRecent();
 			refreshRejoin();
 			refreshOpenGames();
+			if (s_coopHold && ( !CoopContinueLive() || Clock_Milliseconds() - s_coopHoldSince > COOP_HOLD_MS ))
+				holdForCoop( FALSE );
 			continueCoop();
 			// one lit key: PLAY, or REJOIN while a match still running is offered
 			if (s_playLit == s_rejoinShown)

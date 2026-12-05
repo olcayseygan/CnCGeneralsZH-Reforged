@@ -2045,6 +2045,7 @@ enum { COOP_TEXT_TITLE, COOP_TEXT_SEATS, COOP_TEXT_KEYS = COOP_TEXT_SEATS + COOP
 	COOP_TEXT_COUNT = COOP_TEXT_KEYS + COOP_KEY_COUNT };
 enum { COOP_BOX_H = 520, COOP_MAP = 320, COOP_SEAT_H = 96, COOP_GAP = 16 };
 static GameWindow *s_coopWindow = NULL;
+static Bool s_coopComing = FALSE;		///< TheCoopRoomComing, taken at init
 static DisplayString *s_coopTexts[ COOP_TEXT_COUNT ];
 static Bool s_coopPressed = FALSE;
 
@@ -2128,6 +2129,8 @@ static void drawCoopLobby( GameWindow *window, WinInstanceData *instData )
 	if (game == NULL)
 		return;
 	UIStyle::shell();		// opaque: nothing of the staging room under it shows
+	if (game->getCoopKind() <= 0)
+		return;		// a joiner before the host's options: the backdrop alone
 	const IRegion2D board = coopBox1080();
 	const IRegion2D box = coopScreen( board );
 	UIStyle::boxShell( box, coopText( COOP_TEXT_TITLE, CoopMissionLabel( game->getCoopKind(), game->getCoopCampaign(),
@@ -2250,7 +2253,7 @@ static WindowMsgHandledType coopLobbySystem( GameWindow *window, UnsignedInt msg
 /// the screen over a co-op room, made once the room knows it is one (the host at init, a joiner at the host's options)
 static void openCoopLobby( void )
 {
-	if (s_coopWindow || !s_coop || parentWOLGameSetup == NULL)
+	if (s_coopWindow || ( !s_coop && !s_coopComing ) || parentWOLGameSetup == NULL)
 		return;
 	s_coopPressed = FALSE;
 	s_coopWindow = TheWindowManager->winCreate( parentWOLGameSetup, WIN_STATUS_ENABLED, 0, 0,
@@ -2269,6 +2272,7 @@ static void openCoopLobby( void )
 static void closeCoopLobby( void )
 {
 	s_coopWindow = NULL;
+	s_coopComing = FALSE;
 	s_coopPressed = FALSE;
 	for (Int k = 0; k < COOP_TEXT_COUNT; ++k)
 	{
@@ -2716,6 +2720,11 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 	TheWindowManager->winSetFocus( textEntryChat );
 	raiseMessageBoxes = true;
 	TheTransitionHandler->setGroup("GameSpyGameOptionsMenuFade");
+
+	// a co-op room's screen before the staging room draws even once
+	s_coopComing = TheCoopRoomComing;
+	TheCoopRoomComing = FALSE;
+	openCoopLobby();
 }// void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 
 //-------------------------------------------------------------------------------------------------

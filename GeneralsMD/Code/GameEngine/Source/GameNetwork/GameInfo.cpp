@@ -636,6 +636,26 @@ void GameInfo::init( void )
 	reset();
 }
 
+void GameInfo::setCoop( Int kind, AsciiString campaign, Int mission, Int difficulty, Int general )
+{
+	if (kind != COOP_KIND_CAMPAIGN && kind != COOP_KIND_CHALLENGE)
+	{
+		m_coopKind = COOP_KIND_NONE;
+		m_coopCampaign.clear();
+		m_coopMission = m_coopDifficulty = m_coopGeneral = 0;
+		return;
+	}
+	m_coopKind = kind;
+	// the name rides the options string as CC=<name>;, so it may hold none of the separators
+	m_coopCampaign.clear();
+	for (const char *c = campaign.str(); *c; ++c)
+		if (*c != ';' && *c != '=' && *c != ':' && *c != ',')
+			m_coopCampaign.concat( *c );
+	m_coopMission = max( 0, mission );
+	m_coopDifficulty = min( max( 0, difficulty ), 2 );
+	m_coopGeneral = max( 0, general );
+}
+
 void GameInfo::reset( void )
 {
 	setCRCInterval(NET_CRC_INTERVAL);
@@ -669,6 +689,7 @@ void GameInfo::reset( void )
   m_directStrikeMixed = FALSE;
   m_aodLevel = AOD_LEVEL_EASY;	// a room sets its own pick (AOD_LEVEL_ROOM) as it opens
   m_gameSpeedPercent = getDefaultGameSpeedPercent();	// the base's from the constructor, the room kind's after
+  setCoop( COOP_KIND_NONE, AsciiString::TheEmptyString, 0, 0, 0 );
 
 	//
 
@@ -1557,6 +1578,20 @@ static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiSt
 	// key after the slot list and takes the last one off again.  Turbo's "TB" key is no longer written
 	const Int gameSpeedPercent = game->getGameSpeedPercent();
 	concatOptionUnlessZero(optionsString, "SP", gameSpeedPercent == game->getDefaultGameSpeedPercent() ? 0 : gameSpeedPercent);
+	// a co-op mission (COOP-MISSIONS.md): nothing at all in any other game; an old build refuses CO
+	if (game->getCoopKind() != GameInfo::COOP_KIND_NONE)
+	{
+		AsciiString coop;
+		coop.format("CO=%d;", game->getCoopKind());
+		optionsString.concat(coop);
+		if (game->getCoopCampaign().isNotEmpty())
+		{
+			coop.format("CC=%s;", game->getCoopCampaign().str());
+			optionsString.concat(coop);
+		}
+		coop.format("CM=%d;CD=%d;CG=%d;", game->getCoopMission(), game->getCoopDifficulty(), game->getCoopGeneral());
+		optionsString.concat(coop);
+	}
 
 	//add player info for each slot
 	optionsString.concat(slotListID);
@@ -1750,6 +1785,9 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
   Bool directStrikeMixed = FALSE; // the same
   Int aodLevel = AOD_LEVEL_EASY; // the same: Easy, the game every string before the setting played
   Int gameSpeedPercent = 0; // absent = the room kind's own speed
+  Int coopKind = GameInfo::COOP_KIND_NONE; // absent = no co-op mission, every other game
+  AsciiString coopCampaign;
+  Int coopMission = 0, coopDifficulty = 0, coopGeneral = 0;
 
 	Bool sawMap, sawMapCRC, sawMapSize, sawSeed, sawSlotlist, sawUseStats, sawSuperweaponRestriction, sawStartingCash, sawOldFactions;
 	sawMap = sawMapCRC = sawMapSize = sawSeed = sawSlotlist = sawUseStats = sawSuperweaponRestriction = sawStartingCash = sawOldFactions = FALSE;
@@ -1898,6 +1936,32 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
         DEBUG_LOG(("ParseAsciiStringToGameInfo - game speed %d is not one of ours, quitting\n", gameSpeedPercent));
         break;
       }
+    }
+    else if (key.compare("CO") == 0 )
+    {
+      coopKind = atoi(val.str());
+      if (coopKind != GameInfo::COOP_KIND_CAMPAIGN && coopKind != GameInfo::COOP_KIND_CHALLENGE)
+      {
+        optionsOk = FALSE;
+        DEBUG_LOG(("ParseAsciiStringToGameInfo - co-op kind %d is not one of ours, quitting\n", coopKind));
+        break;
+      }
+    }
+    else if (key.compare("CC") == 0 )
+    {
+      coopCampaign = val;
+    }
+    else if (key.compare("CM") == 0 )
+    {
+      coopMission = atoi(val.str());
+    }
+    else if (key.compare("CD") == 0 )
+    {
+      coopDifficulty = atoi(val.str());
+    }
+    else if (key.compare("CG") == 0 )
+    {
+      coopGeneral = atoi(val.str());
     }
     else if (key.compare("TB") == 0 )
     {
@@ -2277,6 +2341,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
     game->setDirectStrikeMixed( directStrikeMixed );
     game->setAodLevel( aodLevel );
     game->setGameSpeedPercent( gameSpeedPercent != 0 ? gameSpeedPercent : game->getDefaultGameSpeedPercent() );
+    game->setCoop( coopKind, coopCampaign, coopMission, coopDifficulty, coopGeneral );
 
 		return true;
 	}

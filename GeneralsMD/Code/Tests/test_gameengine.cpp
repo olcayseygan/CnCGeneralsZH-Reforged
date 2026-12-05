@@ -30687,6 +30687,35 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	oddSpeed.insert( oddSpeed.find( ";S=H" ) + 1, "SP=130;" );
 	CHECK( !ParseAsciiStringToGameInfo( &guest, AsciiString( oddSpeed.c_str() ) ) );
 
+	/* A co-op mission (COOP-MISSIONS.md) rides CO, CC, CM, CD and CG; off writes none of them, so the
+	   string above is the one every other game sends. */
+	CHECK( strstr( picked.str(), "CO=" ) == NULL );
+	CHECK_EQ( guest.getCoopKind(), (Int)GameInfo::COOP_KIND_NONE );
+	host.setCoop( GameInfo::COOP_KIND_CAMPAIGN, AsciiString( "usa;=x" ), 3, 2, 0 );
+	CHECK_STR( host.getCoopCampaign().str(), "usax" );	// the separators are dropped
+	const AsciiString coop = GameInfoOptionsString( &host, mapPath, 0 );
+	CHECK( strstr( coop.str(), "CO=1;CC=usax;CM=3;CD=2;CG=0;" ) != NULL );
+	CHECK( ParseAsciiStringToGameInfo( &guest, coop ) );
+	CHECK_EQ( guest.getCoopKind(), (Int)GameInfo::COOP_KIND_CAMPAIGN );
+	CHECK_STR( guest.getCoopCampaign().str(), "usax" );
+	CHECK_EQ( guest.getCoopMission(), 3 );
+	CHECK_EQ( guest.getCoopDifficulty(), 2 );
+	CHECK_EQ( guest.getCoopGeneral(), 0 );
+	host.setCoop( GameInfo::COOP_KIND_CHALLENGE, AsciiString::TheEmptyString, 1, 0, 7 );
+	const AsciiString challenge = GameInfoOptionsString( &host, mapPath, 0 );
+	CHECK( strstr( challenge.str(), "CC=" ) == NULL );
+	CHECK( ParseAsciiStringToGameInfo( &guest, challenge ) );
+	CHECK_EQ( guest.getCoopKind(), (Int)GameInfo::COOP_KIND_CHALLENGE );
+	CHECK_EQ( guest.getCoopMission(), 1 );
+	CHECK_EQ( guest.getCoopGeneral(), 7 );
+	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );	// back to an ordinary game
+	CHECK_EQ( guest.getCoopKind(), (Int)GameInfo::COOP_KIND_NONE );
+	host.setCoop( GameInfo::COOP_KIND_NONE, AsciiString::TheEmptyString, 0, 0, 0 );
+	CHECK_STR( GameInfoOptionsString( &host, mapPath, 0 ).str(), picked.str() );
+	std::string oddCoop = odd.str();
+	oddCoop.insert( oddCoop.find( ";S=H" ) + 1, "CO=9;" );
+	CHECK( !ParseAsciiStringToGameInfo( &guest, AsciiString( oddCoop.c_str() ) ) );
+
 	// the host's answer to a guest's request
 	GameSlot *asker = host.getSlot( 0 );
 	CHECK( ApplyHandicapRequest( &host, asker, 60 ) );

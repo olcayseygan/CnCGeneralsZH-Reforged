@@ -396,6 +396,19 @@ public:
 
   Bool hasAIPlayers( void ) const;									///< is any slot held by a computer player?
 
+  // Co-op mission (docs/plans/COOP-MISSIONS.md): every human seat shares the one human country of a
+  // campaign mission or a Generals Challenge match.  Kind COOP_KIND_NONE writes nothing, so every
+  // other game's options string, replay and CRC are the ones they always were; otherwise CO=<kind>,
+  // CC=<campaign name> (a campaign mission only), CM=<mission index, 0-based in the campaign's list>,
+  // CD=<GameDifficulty 0..2> and CG=<challenge general index> ride the string.
+  enum { COOP_KIND_NONE = 0, COOP_KIND_CAMPAIGN = 1, COOP_KIND_CHALLENGE = 2 };
+  void setCoop( Int kind, AsciiString campaign, Int mission, Int difficulty, Int general );
+  Int getCoopKind() const { return m_coopKind; }
+  AsciiString getCoopCampaign() const { return m_coopCampaign; }
+  Int getCoopMission() const { return m_coopMission; }
+  Int getCoopDifficulty() const { return m_coopDifficulty; }
+  Int getCoopGeneral() const { return m_coopGeneral; }
+
 protected:
 	SlotMask m_preorderMask;
 	Int m_crcInterval;
@@ -430,6 +443,11 @@ protected:
   Bool m_directStrikeMixed; // Direct Strike's Mixed rosters, MX in the options string
   Int m_aodLevel; // Art of Defense's difficulty, AL in the options string
   Int m_gameSpeedPercent; // the lobby's game speed, getDefaultGameSpeedPercent until someone picks another
+  Int m_coopKind; // COOP_KIND_*, CO in the options string
+  AsciiString m_coopCampaign; // CC
+  Int m_coopMission; // CM
+  Int m_coopDifficulty; // CD
+  Int m_coopGeneral; // CG
 };
 
 extern GameInfo *TheGameInfo;

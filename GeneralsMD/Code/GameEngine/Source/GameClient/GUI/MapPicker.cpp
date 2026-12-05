@@ -173,7 +173,7 @@ static DisplayString *pickText( Int key, const UnicodeString &words, GameFont *f
 		s->setFont( font );
 	if( s->getText().compare( words ) != 0 )
 		s->setText( words );
-	IRegion2D screen = { { 0, 0 }, { TheDisplay->getWidth(), TheDisplay->getHeight() } };
+	IRegion2D screen = { { 0, 0 }, { (Int)TheDisplay->getWidth(), (Int)TheDisplay->getHeight() } };
 	s->setClipRegion( thePickerClip ? const_cast< IRegion2D * >( thePickerClip ) : &screen );
 	return s;
 }

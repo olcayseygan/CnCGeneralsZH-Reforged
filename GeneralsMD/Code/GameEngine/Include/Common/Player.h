@@ -89,6 +89,7 @@ enum CheatKind
 	CHEAT_UNLIMITED_POINTS,	///< sciences cost no general's points
 	CHEAT_BUILD_ANYWHERE,		///< a placed structure stands up finished at once, no builder walks, the ground barely asked
 	CHEAT_SPAWN_UNITS,			///< console 'spawn <n> [template]': spawn units at the cursor in single-player
+	CHEAT_MISSION_VICTORY,	///< -control "victory": a mission's own victory, solo or co-op, for the online missions proof
 
 	CHEAT_KIND_COUNT
 };

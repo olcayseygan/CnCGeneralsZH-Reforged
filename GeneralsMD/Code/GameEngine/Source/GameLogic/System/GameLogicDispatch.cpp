@@ -2994,7 +2994,18 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			// mode, not isMultiplayer(): the recorder counts a skirmish as multiplayer.
 			const Int originalMode = (TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK)
 															 ? TheRecorder->getGameMode() : getGameMode();
-			if( originalMode == GAME_LAN || originalMode == GAME_INTERNET )
+			const Bool networkGame = originalMode == GAME_LAN || originalMode == GAME_INTERNET;
+
+			/* The debug win key's and the -control socket's victory (that one sent online only on a test server):
+				 every seat of a co-op mission takes it on the same frame through the command list, as it takes the
+				 map's own victory script.  A network game takes it only in a co-op mission. */
+			if( (CheatKind)msg->getArgument( 0 )->integer == CHEAT_MISSION_VICTORY )
+			{
+				if( !networkGame || isCoopMission() )
+					TheScriptEngine->debugVictory();
+				break;
+			}
+			if( networkGame )
 				break;
 
 			CheatKind kind = (CheatKind)msg->getArgument( 0 )->integer;

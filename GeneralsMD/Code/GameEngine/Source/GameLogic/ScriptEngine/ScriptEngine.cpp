@@ -9794,6 +9794,7 @@ void ScriptEngine::debugVictory( void )
 {
 	ScriptAction *action = newInstance(ScriptAction)(ScriptAction::VICTORY);
 	TheScriptActions->executeAction(action);
+	action->deleteInstance();
 }
 //#endif
 

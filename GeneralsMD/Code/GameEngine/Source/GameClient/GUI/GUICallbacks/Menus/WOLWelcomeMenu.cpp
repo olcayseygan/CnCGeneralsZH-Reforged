@@ -2311,7 +2311,7 @@ static void openMissionPicker( void )
 	s_mpWindow->winSetInputFunc( missionPickerInput );
 	TheWindowManager->winSetModal( s_mpWindow );
 	TheWindowManager->winSetFocus( s_mpWindow );
-	DEBUG_LOG(("ONLINE MISSIONS picker open\n"));
+	DEBUG_LOG(("ONLINE MISSIONS picker open side=%d next=%d\n", s_mpSide, s_mpMission));
 }
 
 /* -online scripting: -onlinemap "mission:<solo|coop>:<side>:<mission>:<difficulty>[:<general>]" makes the

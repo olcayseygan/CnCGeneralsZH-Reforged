@@ -2157,6 +2157,35 @@ static void handleCommand( const AsciiString &command )
 		return;
 	}
 
+	/* victory: the running mission's own victory, solo or co-op, as its map's script would call it, for the
+		 online missions proof.  Posted where a player's orders go, so every co-op seat wins on one frame; an
+		 online match takes it only on a server started for a test. */
+	if (command == "victory")
+	{
+		if (!isMatchRunning() || TheGameLogic->isInReplayGame() || !TheGameLogic->isMissionGame())
+		{
+			replyError( "victory needs a mission in progress" );
+			return;
+		}
+		if (TheGameLogic->isInInternetGame() && !OnlineIsTestServer())
+		{
+			replyError( "online, victory needs a server started for a test" );
+			return;
+		}
+		// a cinematic holds input off, and the command translator drops a player's message then
+		if (!TheInGameUI->getInputEnabled())
+		{
+			replyError( "input is off (a cinematic): try again" );
+			return;
+		}
+		GameMessage *victory = TheMessageStream->appendMessage( GameMessage::MSG_CHEAT );
+		victory->appendIntegerArgument( CHEAT_MISSION_VICTORY );
+		victory->appendIntegerArgument( 0 );
+		DEBUG_LOG(("CONTROL: frame %u victory posted\n", TheGameLogic->getFrame()));
+		replyOk( "\"victory\":true" );
+		return;
+	}
+
 	/* kickvote <player index> yes|no: the vote InGameChat's "/kick name", "/yes" and "/no" post, by the
 		 target's player index; GameLogic::processKickVote decides on every machine whether it counts. */
 	if (strncmp( command.str(), "kickvote ", 9 ) == 0)

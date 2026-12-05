@@ -6058,7 +6058,10 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		//-----------------------------------------------------------------------------
 		case GameMessage::MSG_META_DEBUG_WIN:
 		{
-			TheScriptEngine->debugVictory();
+			// through the command list, so every co-op seat wins on one frame (GameLogicDispatch, MSG_CHEAT)
+			GameMessage *victory = TheMessageStream->appendMessage( GameMessage::MSG_CHEAT );
+			victory->appendIntegerArgument( CHEAT_MISSION_VICTORY );
+			victory->appendIntegerArgument( 0 );
 			TheInGameUI->message( UnicodeString( u"Instant Win" ));
 			disp = DESTROY_MESSAGE;
 			break;

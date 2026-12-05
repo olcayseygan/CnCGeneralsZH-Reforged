@@ -1935,7 +1935,9 @@ void OnlineUpdate( void )
 	 takes the invite from that nick.  The hub (WOLPlayVsAIUpdate) does the rest as for a player. */
 static void onlinePartyScript( OnlineSession &s )
 {
-	if (!TheGlobalData || !s.authed || !s.teamOn || !s.friendsOn)
+	// with a co-op -onlinemap ("mission:coop:...") -onlineparty is the friend the co-op room invites once it stands
+	const Bool coopRoom = TheGlobalData && TheGlobalData->m_onlineMap.startsWithNoCase( "mission:coop" );
+	if (!TheGlobalData || !s.authed || !s.friendsOn || ( !s.teamOn && !coopRoom ) || ( coopRoom && s.gameId == 0 ))
 		return;
 	const AsciiString &lead = TheGlobalData->m_onlineParty, &join = TheGlobalData->m_onlinePartyJoin;
 	if (!join.isEmpty())
@@ -1962,7 +1964,7 @@ static void onlinePartyScript( OnlineSession &s )
 				break;
 			}
 	}
-	else if (!s.partyScriptStarted && s.party.size() >= 2)
+	else if (!coopRoom && !s.partyScriptStarted && s.party.size() >= 2)
 	{
 		s.partyScriptStarted = TRUE;
 		DEBUG_LOG(("ONLINE PARTY script presses Play vs AI\n"));

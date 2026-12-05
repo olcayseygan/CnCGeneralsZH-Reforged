@@ -15258,13 +15258,27 @@ static void obsTabFacts( UnicodeString values[ 4 ] )
 		values[ 2 ].format( u"%d.%dx", hundredths / 100, hundredths / 10 % 10 );
 	else
 		values[ 2 ].format( u"%d.%02dx", hundredths / 100, hundredths % 100 );
+	// the watchers are read off the players: the start rewrites an observer seat's template to a side's, so the
+	// slots say nobody; the one watching here counts too when he has no seat (-observer)
 	Int watchers = 0;
+	const Player *local = ThePlayerList->getLocalPlayer();
+	Bool localSeated = FALSE;
 	for( Int slot = 0; slot < MAX_SLOTS && TheGameInfo != NULL; slot++ )
 	{
 		const GameSlot *s = TheGameInfo->getConstSlot( slot );
-		watchers += s != NULL && s->isOccupied() && s->getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER ? 1 : 0;
+		if( s == NULL || !s->isHuman() )
+			continue;
+		AsciiString name;
+		name.format( "player%d", slot );
+		const Player *player = ThePlayerList->findPlayerWithNameKey( TheNameKeyGenerator->nameToKey( name ) );
+		if( player == NULL || !player->isPlayerObserver() )
+			continue;
+		watchers++;
+		localSeated = localSeated || player == local;
 	}
-	values[ 3 ].format( u"%d", max( watchers, 1 ) );
+	if( local != NULL && local->isPlayerObserver() && !localSeated )
+		watchers++;
+	values[ 3 ].format( u"%d", watchers );
 }
 
 /// another human still in the game, whose mute key his Tab row carries (this machine's chat alone); NULL for anyone else

@@ -384,9 +384,8 @@ final class Look {
                 new int[] { 0, 0, 0xD0000000 }, new float[] { 0, 0.55f, 1 }, android.graphics.Shader.TileMode.CLAMP);
             glow = new android.graphics.RadialGradient(0, 0, RADAR * u,
                 new int[] { 0x3000E3FF, 0x0C00E3FF, 0 }, new float[] { 0, 0.6f, 1 }, android.graphics.Shader.TileMode.CLAMP);
-            // the beam's trail: lit at angle 0, fading back over the last 90 degrees
-            beam = new android.graphics.SweepGradient(0, 0, new int[] { 0, 0, 0x5000E3FF, 0x9000E3FF },
-                new float[] { 0, 0.75f, 0.995f, 1 });
+            // the beam's trail: lit at angle 0, fading back over the last 110 degrees
+            beam = new android.graphics.SweepGradient(0, 0, new int[] { 0, 0, 0x7800E3FF }, new float[] { 0, 0.7f, 1 });
         }
 
         @Override

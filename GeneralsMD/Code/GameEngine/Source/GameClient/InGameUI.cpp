@@ -159,6 +159,7 @@
 #include "GameLogic/Module/SupplyWarehouseDockUpdate.h"
 #include "GameLogic/Module/MobMemberSlavedUpdate.h"//ML
 #include "GameLogic/Module/SpawnBehavior.h"
+#include "GameNetwork/GameSpy/LobbyUtils.h"		// LobbySlotPlatform
 
 #include "Common/UnitTimings.h" //Contains the DO_UNIT_TIMINGS define jba.
 
@@ -14129,6 +14130,7 @@ struct ConsoleSeat
 	Int seat;										///< the lobby seat's number, 1 up: the roster's #
 	UnicodeString label;				///< the name, with the seat's number after it when another seat shares it
 	AsciiString nick;						///< the online nick the room knew him by, for his badges; empty for a computer or a replay
+	char platform;							///< his platform's letter (NetPlatform.h) for the mark before his name; 0 for none
 };
 
 struct ConsoleHit
@@ -14444,13 +14446,12 @@ static Int obsSeatNumber( const Player *player )
 	return player->getPlayerIndex() + 1;
 }
 
-/// the nick a human's lobby seat carries, which the online session's cards know him by; empty for a computer,
-/// outside a lobby and in a replay.  For his zerohour.gg badges, drawn and never read by the logic
-static AsciiString obsSeatNick( const Player *player )
+/// a human's lobby seat; NULL for a computer, outside a lobby and in a replay.  For his zerohour.gg badges and
+/// platform mark, drawn and never read by the logic
+static const GameSlot *obsHumanSlot( const Player *player )
 {
-	AsciiString nick;
 	if( TheGameInfo == NULL || TheGameLogic->isInReplayGame() )
-		return nick;
+		return NULL;
 	for( Int slot = 0; slot < MAX_SLOTS; slot++ )
 	{
 		AsciiString name;
@@ -14458,11 +14459,21 @@ static AsciiString obsSeatNick( const Player *player )
 		if( TheNameKeyGenerator->nameToKey( name ) != player->getPlayerNameKey() )
 			continue;
 		const GameSlot *gameSlot = TheGameInfo->getConstSlot( slot );
-		if( gameSlot != NULL && gameSlot->isHuman() )
-			nick.translate( gameSlot->getName() );
-		break;
+		return gameSlot != NULL && gameSlot->isHuman() ? gameSlot : NULL;
 	}
-	return nick;
+	return NULL;
+}
+
+/// the room a seat's platform mark takes before his name in f, its gap included; 0 for none
+static Int obsMarkRoom( const ConsoleSeat &seat, GameFont *f )
+{
+	return f != NULL ? UIStyle::platformRoom( seat.platform, f->height ) : 0;
+}
+
+/// the seat's platform mark at x, as the Diplomacy page draws it before a name; returns its room
+static Int drawObsMark( const ConsoleSeat &seat, GameFont *f, Int x, Int y, Int h, Color color )
+{
+	return f != NULL ? UIStyle::drawPlatform( seat.platform, x, y + h / 2, f->height, color ) : 0;
 }
 
 /// the room a seat's badges take after his name in f, the gap before them included; 0 for none or offline
@@ -14476,17 +14487,20 @@ static Int obsBadgeRoom( const ConsoleSeat &seat, GameFont *f )
 
 /** A seat's name fitted to room with his zerohour.gg badges after it, the icons as high as the name's letters.
 	* The badges take their room off the name's, and stay off when that would leave the name less than half the
-	* room.  Returns the name's width. */
+	* room.  His platform's mark goes first, as on the Diplomacy page.  Returns the name's width. */
 static Int drawObsName( const ConsoleSeat &seat, const UnicodeString &name, GameFont *f, Int x, Int y, Int h, Int room, Color color )
 {
 	using namespace DirectStrikeTheme;
+	const Int mark = drawObsMark( seat, f, x, y, h, color );
+	x += mark;
+	room -= mark;
 	Int badges = obsBadgeRoom( seat, f );
 	if( badges > 0 && room - badges < room / 2 )
 		badges = 0;
 	const Int w = drawText( UIStyle::fitName( name, f, max( room - badges, 1 ) ), f, x, y, h, color );
 	if( badges > 0 )
 		UIStyle::drawBadges( seat.nick, x + w + max( 2, f->height / 3 ), y + h / 2, f->height );
-	return w;
+	return mark + w;
 }
 
 /// the stat words in the order of the stat keys
@@ -14538,7 +14552,11 @@ static void gatherConsoleSeats( std::vector< ConsoleSeat > &seats, const Superwe
 		seat.value[ 6 ] = seat.hasSuperweapon ? ( seat.superweaponReady ? 1000000 : seat.superweaponPercent ) : -1;
 		seat.seat = obsSeatNumber( seat.player );
 		seat.label = seat.player->getPlayerDisplayName();
-		seat.nick = obsSeatNick( seat.player );
+		const GameSlot *human = obsHumanSlot( seat.player );
+		seat.nick.clear();
+		if( human != NULL )
+			seat.nick.translate( human->getName() );
+		seat.platform = TheRecorder->isMultiplayer() ? LobbySlotPlatform( human ) : 0;
 		seats.push_back( seat );
 	}
 	// two seats with one name each carry their seat's number where a list sorts them away from the roster's #
@@ -14627,10 +14645,13 @@ static void drawObsLegend( const ObsMap &m, Int x, Int y )
 	drawText( TheGameText->fetch( "GUI:ObsConHighest" ), labelFont,x + w + m.S( 8 ), y, m.S( 22 ), TEXT_GREY );
 }
 
-/// a seat's name struck through in red, for a seat that is out
-static void drawObsStruck( const UnicodeString &name, GameFont *f, Int x, Int y, Int h, Int room )
+/// a seat's name struck through in red after his platform's mark, for a seat that is out
+static void drawObsStruck( const ConsoleSeat &seat, const UnicodeString &name, GameFont *f, Int x, Int y, Int h, Int room )
 {
 	using namespace DirectStrikeTheme;
+	const Int mark = drawObsMark( seat, f, x, y, h, TEXT_DIM );
+	x += mark;
+	room -= mark;
 	const UnicodeString shown = UIStyle::fitName( name, f, max( room, 1 ) );
 	const Int w = drawText( shown, f, x, y, h, TEXT_DIM );
 	obsFill( x, y + h / 2, x + w, y + h / 2 + max( 1, REAL_TO_INT( scale() * 2 ) ), TEXT_RED );
@@ -14855,7 +14876,7 @@ static void drawObsRoster( const ObsMap &m, const IRegion2D &well, const std::ve
 			const Int room = vx1 - m.S( 70 ) - nameX;
 			if( seat.out )
 			{
-				drawObsStruck( seat.player->getPlayerDisplayName(), nameFont, nameX, y, rowH, room );
+				drawObsStruck( seat, seat.player->getPlayerDisplayName(), nameFont, nameX, y, rowH, room );
 				drawText( TheGameText->fetch( "GUI:ObsConOut" ), nameFont, vx1, y, rowH, TEXT_RED, 1 );
 			}
 			else
@@ -14943,7 +14964,7 @@ static void drawObsStandings( const ObsMap &m, const IRegion2D &well, const std:
 		const Int nameX = drawObsSeatHead( m, seat, r, place, 28, followed, consoleHot( r ) );
 		if( seat.out )
 		{
-			drawObsStruck( seat.label, f, nameX, y, rowH, nameX1 - nameX );
+			drawObsStruck( seat, seat.label, f, nameX, y, rowH, nameX1 - nameX );
 			drawText( TheGameText->fetch( "GUI:ObsConOut" ), f, colX1[ 0 ] - m.S( 4 ), y, rowH, TEXT_RED, 1 );
 		}
 		else
@@ -15053,7 +15074,7 @@ void InGameUI::drawObserverConsole( void )
 				Int nameW = 0;
 				GameFont *f = font( ObsHud_standNameSize( n ) );
 				for( Int each = 0; each < n; each++ )
-					nameW = max( nameW, textWidth( seats[ each ].label, f ) + obsBadgeRoom( seats[ each ], f ) );
+					nameW = max( nameW, obsMarkRoom( seats[ each ], f ) + textWidth( seats[ each ].label, f ) + obsBadgeRoom( seats[ each ], f ) );
 				begin( SIDE_COMMON, m.k );
 				nameW1080 = REAL_TO_INT( nameW / m.k ) + 12;
 				measuredAt = theRackStatsFrame;
@@ -15406,7 +15427,7 @@ static void drawObserverTabTouch( std::vector< ConsoleSeat > &seats, const std::
 			const Int statCells = min( (Int)CON_STATS, max( 0, ( end - nameX - nameLeast ) / max( cellW, 1 ) ) );
 			if( seat.out )
 			{
-				drawObsStruck( seat.label, nameFont, nameX, nameY, nameH, end - nameX );
+				drawObsStruck( seat, seat.label, nameFont, nameX, nameY, nameH, end - nameX );
 				drawText( UIStyle::fitKey( "GUI:ObsConOut", labelFont, max( end - sx, 1 ) ), labelFont, sx, lineY, lineH, TEXT_RED );
 			}
 			else if( statCells >= 2 )
@@ -15616,7 +15637,7 @@ void InGameUI::drawObserverTab( const IRegion2D &panel )
 			const Int nameY = ym - S( 30 ), nameH = S( 30 );
 			if( seat.out )
 			{
-				drawObsStruck( seat.label, nameFont, sx + S( 18 ), nameY, nameH, end - sx - S( 18 ) );
+				drawObsStruck( seat, seat.label, nameFont, sx + S( 18 ), nameY, nameH, end - sx - S( 18 ) );
 				drawText( TheGameText->fetch( "GUI:ObsConOut" ), labelFont,sx, ym + S( 2 ), S( 26 ), TEXT_RED );
 			}
 			else

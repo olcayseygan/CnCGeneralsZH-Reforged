@@ -1729,7 +1729,12 @@ Bool backdropBlurs( void )
 
 void glass( const IRegion2D &panel, Int alpha )
 {
-	TheDisplay->drawBackdropBlur( panel.lo.x, panel.lo.y, panel.hi.x, panel.hi.y );
+	const Bool blurred = TheDisplay->drawBackdropBlur( panel.lo.x, panel.lo.y, panel.hi.x, panel.hi.y );
+	// No blur (the SDL3 builds, so every phone, and -d3d9): a touch sheet's glass left the shell map
+	// sharp behind it, so it closes two thirds of what it leaves open instead (168 to 225, 216 to
+	// 241).  The desktop's dim stays as it was; a recorded overlay cannot know yet, and keeps its own.
+	if( !blurred && TouchUI_enabled() && !TheDisplay->isRecording() )
+		alpha = 255 - ( 255 - alpha ) / 3;
 	fill( panel, black( alpha ) );
 	// a panel stacked on this one frosts this one, not the world under both
 	TheDisplay->staleBackdrop();

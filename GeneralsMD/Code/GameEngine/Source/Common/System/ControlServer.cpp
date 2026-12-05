@@ -28,6 +28,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "Common/ControlServer.h"
+#include "Common/DeviceInsets.h"
 #include "Common/Energy.h"
 #include "Common/GameEngine.h"
 #include "Common/GameState.h"
@@ -1712,6 +1713,26 @@ static void handleCommand( const AsciiString &command )
 	if (command == "status")
 	{
 		replyStatus();
+		return;
+	}
+
+	/* insets <left> <top> <right> <bottom>: a phone's safe area margins in game pixels on a desktop run,
+		 where TheDeviceInsets stays zero, so a -touch screen can be looked at as a phone lays it out.
+		 Screens laid out once take it when they are next opened. */
+	if (strncmp( command.str(), "insets ", 7 ) == 0)
+	{
+		Int l = 0, t = 0, r = 0, b = 0;
+		if (sscanf( command.str() + 7, "%d %d %d %d", &l, &t, &r, &b ) != 4 || l < 0 || t < 0 || r < 0 || b < 0)
+		{
+			replyError( "insets <left> <top> <right> <bottom>, game pixels, none below 0" );
+			return;
+		}
+		DeviceInsets &insets = TheDeviceInsets();
+		insets.left = l;
+		insets.top = t;
+		insets.right = r;
+		insets.bottom = b;
+		replyOk( "\"insets\":true" );
 		return;
 	}
 

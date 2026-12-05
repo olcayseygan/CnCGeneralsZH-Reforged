@@ -380,6 +380,7 @@ static const char *TheMainMenuColumnNames[ MAIN_MENU_COLUMN_COUNT ] =
 };
 
 static Bool mainMenuColumnHidden[ MAIN_MENU_COLUMN_COUNT ] = { FALSE };
+static GameWindow *mainMenuHidden = NULL;		///< the phone's main menu, hidden whole under options
 static GameWinDrawFunc optionsPanelDraw = NULL;
 
 /** The main menu's parent window when the main menu is what options opened over, else NULL. */
@@ -406,10 +407,24 @@ static void hideMainMenuColumns( void )
 		column->winHide( TRUE );
 		mainMenuColumnHidden[ i ] = TRUE;
 	}
+	// the phone's options are a full sheet: the rail and its wordmark go too, since without the desktop's
+	// blur they read through the glass (the parent draws them, no column does)
+	if( TouchUI_enabled() )
+	{
+		mainMenu->winHide( TRUE );
+		mainMenuHidden = mainMenu;
+	}
 }
 
 static void showMainMenuColumns( void )
 {
+	if( mainMenuHidden != NULL )
+	{
+		// still the main menu's parent only if the window manager still knows it by that name
+		if( TheWindowManager->winGetWindowFromId( NULL, TheNameKeyGenerator->nameToKey( "MainMenu.wnd:MainMenuParent" ) ) == mainMenuHidden )
+			mainMenuHidden->winHide( FALSE );
+		mainMenuHidden = NULL;
+	}
 	GameWindow *mainMenu = mainMenuOnScreen();
 	for( Int i = 0; i < MAIN_MENU_COLUMN_COUNT; ++i )
 	{
@@ -5128,9 +5143,12 @@ static void lookFrameDraw( GameWindow *window, WinInstanceData *instData )
 	if( touch )
 	{
 		panel.lo.x = TouchUI_insetLeft();
-		panel.lo.y = TouchUI_insetTop();
+		// the rows stand on the board, which keeps the screen's whole height whatever a phone's top and
+		// foot insets say, so the frame takes the board's top and foot where they pass the insets: BACK
+		// and Defaults sat over a frame drawn at a 35 dp top inset
+		panel.lo.y = min( TouchUI_insetTop(), lookY( 0 ) );
 		panel.hi.x = TheDisplay->getWidth() - TouchUI_insetRight();
-		panel.hi.y = TheDisplay->getHeight() - TouchUI_insetBottom();
+		panel.hi.y = max( (Int)TheDisplay->getHeight() - TouchUI_insetBottom(), lookY( 1080 ) );
 	}
 	UIStyle::glass( panel, 168 );
 	if( touch )

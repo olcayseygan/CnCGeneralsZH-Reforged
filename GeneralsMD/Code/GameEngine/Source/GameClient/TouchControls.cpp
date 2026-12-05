@@ -24,6 +24,7 @@
 #include "GameClient/CommandXlat.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/ControlBarSidebar.h"
+#include "GameClient/DirectStrikeHud.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
@@ -38,11 +39,14 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/SelectionPriority.h"
+#include "GameClient/MatchClock.h"
 #include "GameClient/SelectionXlat.h"
+#include "GameClient/TouchBox.h"
 #include "GameClient/TouchControls.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/View.h"
 #include "GameLogic/AI.h"
+#include "GameLogic/AodDirector.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
@@ -72,6 +76,7 @@ enum Control
 	CONTROL_POWERS, CONTROL_BUILD, CONTROL_STOP, CONTROL_RALLY,
 	CONTROL_STICK, CONTROL_TEAM,
 	CONTROL_MINIMAP, CONTROL_POINTS, CONTROL_OPTIONS, CONTROL_CLOSE, CONTROL_BIG_MAP, CONTROL_CHAT, CONTROL_TAB,
+	CONTROL_MODE_CHIP, CONTROL_MODE_BACK,	///< a mode's chip, which opens its window, and the window's BACK
 	CONTROL_PLATE,
 	CONTROL_GESTURE
 };
@@ -231,13 +236,15 @@ enum Job
 	JOB_GARRISON,			///< `category` infantry of `thing`'s kind (any when NULL, as many as fit when 0) into `object`
 	JOB_TEAM,					///< team `category` selected
 	JOB_TEAM_NEW,			///< the selection made the first free team
-	JOB_PROMOTE				///< the promotion screen, where the points buy the general's ranks
+	JOB_PROMOTE,			///< the promotion screen, where the points buy the general's ranks
+	JOB_LANE					///< Direct Strike: DirectStrikeTouchKind `category` with `value` and `thing` (DirectStrikeHud_touchDo)
 };
 
 struct Item
 {
 	Job job;
 	Int category;
+	Int value;								///< JOB_LANE's DirectStrikeTouchItem::value
 	const ThingTemplate *thing;
 	const CommandButton *button;
 	ObjectID object;
@@ -328,7 +335,7 @@ enum
 	TEXT_CAMERA = TEXT_KEY + ARC_KEYS,		///< the arc keys' names, one each
 	TEXT_DOLLAR, TEXT_MONEY, TEXT_POWER, TEXT_POINTS, TEXT_CHIP, TEXT_SELL_GLYPH, TEXT_CLOSE,
 	TEXT_LEGEND_CAMERA, TEXT_LEGEND_YOU, TEXT_LEGEND_ALLY, TEXT_LEGEND_ENEMY, TEXT_UNITS,
-	TEXT_TEAM, TEXT_TEAM_LIT, TEXT_TAB, TEXT_NO_RADAR, TEXT_EMPTY_FAN, TEXT_TOAST,
+	TEXT_TEAM, TEXT_TEAM_LIT, TEXT_TAB, TEXT_NO_RADAR, TEXT_EMPTY_FAN, TEXT_TOAST, TEXT_MODE_CHIP, TEXT_LANE_MONEY, TEXT_LANE_CLOCK,
 	TEXT_RADIAL_NAME,		///< level one's, then level two's
 	TEXT_RADIAL_BADGE = TEXT_RADIAL_NAME + 2 * RADIAL_MOST,
 	TEXT_TITLE = TEXT_RADIAL_BADGE + 2 * RADIAL_MOST,
@@ -562,6 +569,62 @@ Int topRightClusterLeft( void )
 	return pointsBelow() ? topRightPlate().lo.x : pointsPlate().lo.x;
 }
 
+/* The game modes (the owner, 2026-12-05).  Direct Strike: no top plates; the arc keeps PLACE, UNITS, BUILD
+	 (its shop), BAĞLAM (the plot unit under the crosshair) and STOP, the bar's purchases in their fans, and a
+	 small read-only chip at the top middle with the money, the income and the wave's clock.  Art of Defense
+	 and Apocalypse keep the whole touch HUD; their panel at the top (the waves, the match clock) moves into
+	 a window a chip right of the money opens. */
+Bool laneMatch( void )
+{
+	return DirectStrikeHud_touchSeated();
+}
+
+enum ModeWindow { MODE_WINDOW_NONE, MODE_WINDOW_AOD, MODE_WINDOW_APOCALYPSE };
+
+/// the window this match's mode has, and the desktop draws its panel for this player: none for a watcher
+ModeWindow modeWindow( void )
+{
+	if (watching())
+		return MODE_WINDOW_NONE;
+	if (TheAodDirector != NULL && TheAodDirector->isActive() && !TheAodDirector->isOver())
+		return MODE_WINDOW_AOD;
+	if (MatchClock_wanted())
+		return MODE_WINDOW_APOCALYPSE;
+	return MODE_WINDOW_NONE;
+}
+
+Bool theModeWindowOpen = FALSE;
+
+Bool modeWindowShown( void )
+{
+	return theModeWindowOpen && modeWindow() != MODE_WINDOW_NONE;
+}
+
+const Real MODE_CHIP_WIDTH = 132.0f;
+
+/// the mode's chip: right of the money's plate on the top row, as wide as the room before the points allows
+IRegion2D modeChipBox( void )
+{
+	const Real left = MONEY_PLATE_RIGHT + 8.0f;
+	IRegion2D box = fromTopLeft( boxAt( left, TOP_KEY_TOP, left + MODE_CHIP_WIDTH, TOP_KEY_TOP + TOP_KEY ) );
+	box.hi.x = min( box.hi.x, topRightClusterLeft() - px( 8.0f ) );
+	return box;
+}
+
+/// Direct Strike's chip, the money, the income and the wave's clock, at the top middle
+IRegion2D laneInfoBox( void )
+{
+	const Real middle = screenWidthDp() / 2.0f;
+	return fromTopLeft( boxAt( middle - 150.0f, TOP_KEY_TOP, middle + 150.0f, TOP_KEY_TOP + TOP_KEY ) );
+}
+
+/// an arc key Direct Strike has no use for: nothing of the player's walks on his orders
+Bool laneHides( Control control )
+{
+	return laneMatch() && (control == CONTROL_SELECT || control == CONTROL_MOVE || control == CONTROL_POWERS
+		|| control == CONTROL_RALLY || control == CONTROL_TEAM);
+}
+
 Real mapLeftDp( void ) { return SAFE_SIDE + leftShift() + 10.0f; }
 Real mapTopDp( void ) { return BIG_MAP_TOP + topShift(); }
 Real bigMapSizeDp( void ) { return screenHeightDp() - SAFE_FOOT - footShift() - 8.0f - mapTopDp(); }
@@ -617,11 +680,27 @@ Bool onKey( Control control, Int x, Int y )
 /// The control under a point, a little generous around each key so a thumb that lands on the rim counts
 Control controlAt( Int x, Int y )
 {
+	// a mode's window open over the match takes every finger: BACK closes it
+	if (modeWindowShown())
+		return TouchBox::holds( TouchBox::sheet( FALSE ).back, x, y ) ? CONTROL_MODE_BACK : CONTROL_PLATE;
+
 	// a watcher has no arc and no TAKIM: a finger there is the map's
 	const Bool watcher = watching();
 	for (Int i = 0; i < ARC_KEYS && !watcher; ++i)
-		if (onKey( (Control)i, x, y ))
+		if (!laneHides( (Control)i ) && onKey( (Control)i, x, y ))
 			return (Control)i;
+
+	if (laneMatch())
+	{
+		// no plates: the stick, the chat key and the options key
+		if (onKey( CONTROL_STICK, x, y ))
+			return CONTROL_STICK;
+		if (IsInGameChatAvailable() && inside( chatKey(), x, y ))
+			return CONTROL_CHAT;
+		if (inside( optionsBox(), x, y ))
+			return CONTROL_OPTIONS;
+		return CONTROL_NONE;
+	}
 
 	if (theBigMapOpen)
 	{
@@ -648,6 +727,8 @@ Control controlAt( Int x, Int y )
 			return CONTROL_CHAT;
 		if (watcher && inside( tabKey(), x, y ))
 			return CONTROL_TAB;
+		if (modeWindow() != MODE_WINDOW_NONE && inside( modeChipBox(), x, y ))
+			return CONTROL_MODE_CHIP;
 		if (!watcher && inside( pointsKey(), x, y ))
 			return CONTROL_POINTS;
 		if (!watcher && inside( pointsPlate(), x, y ))
@@ -1473,6 +1554,7 @@ Item &addItem( Fan &fan, Job job, const UnicodeString &name, Glyph glyph, const 
 	Item &item = fan.items[ fan.count < FAN_MOST ? fan.count++ : FAN_MOST - 1 ];
 	item.job = job;
 	item.category = 0;
+	item.value = 0;
 	item.thing = NULL;
 	item.button = NULL;
 	item.object = INVALID_ID;
@@ -1820,10 +1902,48 @@ void fillTeams( Fan &fan )
 }
 
 /// the items of `key`'s fan: level one, or with `category` the items under that level one item
+/// a Direct Strike list as fan items: a card's cameo, the rest a glyph; the upgrades a category of their own
+void fillLane( Int list, Fan &fan )
+{
+	DirectStrikeTouchItem items[ FAN_MOST ];
+	const Int count = DirectStrikeHud_touchList( list, items, FAN_MOST );
+	for (Int i = 0; i < count; ++i)
+	{
+		const DirectStrikeTouchItem &from = items[ i ];
+		Glyph glyph = GLYPH_UPGRADE;
+		switch (from.kind)
+		{
+			case DSTOUCH_TECH:		glyph = GLYPH_UNITS; break;
+			case DSTOUCH_INCOME:	glyph = GLYPH_BASE; break;
+			case DSTOUCH_SCAN:		glyph = GLYPH_SELECT; break;
+			case DSTOUCH_READY:		glyph = GLYPH_ATTACK; break;
+			case DSTOUCH_SELL:		glyph = GLYPH_SELL; break;
+			default:							break;
+		}
+		Item &item = addItem( fan, from.kind == DSTOUCH_UPGRADES ? JOB_OPEN : JOB_LANE, from.name, glyph, from.picture );
+		item.category = from.kind;
+		item.value = from.value;
+		item.thing = from.thing;
+		item.cost = from.cost;
+		item.usable = from.usable;
+	}
+}
+
 Fan fanOf( Control key, const Item *category )
 {
 	Fan fan;
 	fan.count = 0;
+	if (laneMatch())
+	{
+		switch (key)
+		{
+			case CONTROL_PRODUCE:	if (category == NULL) fillLane( DSTOUCH_LIST_CARDS, fan ); break;
+			case CONTROL_BUILD:		fillLane( category == NULL ? DSTOUCH_LIST_SHOP : DSTOUCH_LIST_UPGRADES, fan ); break;
+			case CONTROL_CONTEXT:	if (category == NULL) fillLane( DSTOUCH_LIST_UNIT, fan ); break;
+			default:							break;
+		}
+		return fan;
+	}
 	switch (key)
 	{
 		case CONTROL_CONTEXT:	fillContext( targetUnderCrosshair(), category, fan ); break;
@@ -2082,6 +2202,7 @@ void noticeNewMatch( void )
 		theSpentCount = 0;
 		closeFan();
 		theBigMapOpen = FALSE;
+		theModeWindowOpen = FALSE;
 		theSideLogged = FALSE;
 		theToastKey = NULL;
 	}
@@ -2284,6 +2405,16 @@ Bool keyUsable( Control control )
 	// a watcher owns nothing: the arc and TAKIM are not there for them
 	if (watching() && (control < ARC_KEYS || control == CONTROL_TEAM))
 		return FALSE;
+	if (laneMatch())
+	{
+		// PLACE puts down or picks up at the crosshair, STOP drops what is held
+		const Int hold = DirectStrikeHud_touchHolding();
+		if (control == CONTROL_MAIN)
+			return hold != DSTOUCH_HOLD_NONE;
+		if (control == CONTROL_STOP)
+			return hold == DSTOUCH_HOLD_CARD || hold == DSTOUCH_HOLD_UNIT;
+		return fanKey( control ) && !laneHides( control ) && fanOf( control, NULL ).count > 0;
+	}
 	const Bool any = TheInGameUI->getSelectCount() > 0;
 	switch (control)
 	{
@@ -2701,6 +2832,18 @@ void doItem( const Item &item, Bool rested )
 		case JOB_TEAM:						pickTeam( item.category, rested ); return;
 		case JOB_TEAM_NEW:				makeTeam(); return;
 		case JOB_PROMOTE:					TheMessageStream->appendMessage( GameMessage::MSG_META_TOGGLE_PURCHASE_SCIENCE ); return;	// the points key's own message
+		case JOB_LANE:
+		{
+			DirectStrikeTouchItem lane;
+			lane.kind = item.category;
+			lane.value = item.value;
+			lane.thing = item.thing;
+			lane.picture = NULL;
+			lane.cost = item.cost;
+			lane.usable = item.usable;
+			DirectStrikeHud_touchDo( lane );
+			return;
+		}
 		case JOB_QUEUE_UNIT:
 			if (item.object == INVALID_ID || itemBuilding( item ) != NULL)
 				queueUnit( item.thing, item.object );
@@ -2789,6 +2932,18 @@ void giveOrder( const Order &order )
 				doItem( order.item, order.rested );
 		return;
 	}
+	if (laneMatch())
+	{
+		if (order.control == CONTROL_MAIN)
+			DirectStrikeHud_touchPress();
+		else if (order.control == CONTROL_STOP)
+			DirectStrikeHud_touchDrop();
+		else if (order.control == CONTROL_OPTIONS)
+			TheMessageStream->appendMessage( GameMessage::MSG_META_OPTIONS );
+		else if (order.control == CONTROL_CHAT)
+			ToggleInGameChat();
+		return;
+	}
 	switch (order.control)
 	{
 		case CONTROL_SELECT:
@@ -2875,7 +3030,9 @@ void tapFanKey( Control key )
 	if (!keyUsable( key ))
 		return;
 	Bool stays = key == CONTROL_POWERS || key == CONTROL_BUILD || (key == CONTROL_TEAM && theLitTeam < 0);
-	if (key == CONTROL_CONTEXT)
+	if (laneMatch())
+		stays = TRUE;		// no key of Direct Strike's has a job of its own: the fan stays for a second tap
+	else if (key == CONTROL_CONTEXT)
 	{
 		const Target target = targetUnderCrosshair();
 		stays = target.aim == AIM_OWN && !damaged( target.obj );
@@ -3934,6 +4091,12 @@ ContextLook contextLook( void )
 		return look;
 	look.glyph = GLYPH_CONTEXT;
 	look.label = word( "GUI:TouchContext" );
+	if (laneMatch())
+	{
+		// the plot unit under the crosshair: its rank and its sale
+		look.usable = keyUsable( CONTROL_CONTEXT );
+		return look;
+	}
 	look.target = targetUnderCrosshair();
 	Fan fan;
 	fan.count = 0;
@@ -3987,7 +4150,7 @@ void drawArc( const ContextLook &context )
 {
 	const Bool building = buildingSelected();
 	const Bool rally = mainIsRally();
-	const Bool army = TheInGameUI->getSelectCount() == 0;
+	const Bool army = !laneMatch() && TheInGameUI->getSelectCount() == 0;
 	const Bool repair = mainIsRepair();
 	const Bool place = placing();
 	const Bool sell = !place && building;
@@ -4001,6 +4164,8 @@ void drawArc( const ContextLook &context )
 		// an arc fan stands over the arc: its other keys go, the main key stays faint beside it
 		if (fanOpen && theFan.key < ARC_KEYS && control != theFan.key && control != CONTROL_MAIN)
 			continue;
+		if (laneHides( control ))
+			continue;
 		const Bool usable = control == CONTROL_CONTEXT ? context.usable : keyUsable( control );
 		const Color ink = usable ? WHITE : DIM;
 		theKeyAlpha = fanOpen && control != theFan.key ? FADED_ALPHA : 255;
@@ -4009,9 +4174,16 @@ void drawArc( const ContextLook &context )
 		if (control == CONTROL_MAIN)
 		{
 			// the icon over the middle, the word under it, two lines for ORDUYU SEÇ and never smaller
-			const Glyph glyph = place ? GLYPH_BUILD : army ? GLYPH_ARMY : repair ? GLYPH_REPAIR : (building || rally) ? GLYPH_RALLY : GLYPH_ATTACK;
+			Glyph glyph = place ? GLYPH_BUILD : army ? GLYPH_ARMY : repair ? GLYPH_REPAIR : (building || rally) ? GLYPH_RALLY : GLYPH_ATTACK;
 			const char *key = place ? "GUI:TouchPlace" : army ? "GUI:TouchSelectArmy" : repair ? "GUI:TouchRepair"
 				: (building || rally) ? "GUI:TouchRally" : "GUI:TouchAttack";
+			if (laneMatch())
+			{
+				// a unit under the crosshair with nothing held is picked up to move; anything held goes down
+				const Bool pickUp = DirectStrikeHud_touchHolding() == DSTOUCH_HOLD_UNDER;
+				glyph = pickUp ? GLYPH_MOVE : GLYPH_BUILD;
+				key = pickUp ? "GUI:TouchMove" : "GUI:TouchPlace";
+			}
 			drawGlyph( glyph, at.x, at.y - px( army ? 22.0f : 18.0f ), px( 30.0f ), !usable );
 			if (fanOpen)
 				continue;
@@ -4033,8 +4205,8 @@ void drawArc( const ContextLook &context )
 			case CONTROL_PRODUCE:	glyph = GLYPH_PRODUCE; key = "GUI:TouchProduce"; break;
 			case CONTROL_CONTEXT:	glyph = context.glyph; key = NULL; break;
 			case CONTROL_POWERS:	glyph = GLYPH_POWERS; key = "GUI:TouchPowers"; break;
-			case CONTROL_BUILD:		glyph = GLYPH_BUILD; key = "GUI:TouchBuild"; break;
-			case CONTROL_STOP:		glyph = sell ? GLYPH_SELL : GLYPH_STOP; key = sell ? "GUI:TouchSell" : "GUI:TouchStop"; break;
+			case CONTROL_BUILD:		glyph = GLYPH_BUILD; key = laneMatch() ? "GUI:TouchLaneShop" : "GUI:TouchBuild"; break;
+			case CONTROL_STOP:		glyph = sell && !laneMatch() ? GLYPH_SELL : GLYPH_STOP; key = sell && !laneMatch() ? "GUI:TouchSell" : "GUI:TouchStop"; break;
 			case CONTROL_RALLY:		glyph = GLYPH_RALLY; key = "GUI:TouchRally"; break;
 			default:							break;
 		}
@@ -4533,7 +4705,90 @@ void drawToast( void )
 	string->draw( centre.x - width / 2, box.lo.y + padY, WHITE, SHADOW );
 }
 
+/// m:ss
+UnicodeString clockOf( Int seconds )
+{
+	UnicodeString text;
+	text.format( u"%d:%02d", max( 0, seconds ) / 60, max( 0, seconds ) % 60 );
+	return text;
+}
+
+/// Direct Strike's read-only chip at the top middle: the money and the income left, the wave and its clock right
+void drawLaneInfo( void )
+{
+	DirectStrikeTouchInfo info;
+	if (!DirectStrikeHud_touchInfo( &info ))
+		return;
+	const IRegion2D box = laneInfoBox();
+	drawWell( box, FALSE );
+	const Int mid = (box.lo.y + box.hi.y) / 2;
+	UnicodeString money;
+	money.format( u"$%s  +%d", grouped( (UnsignedInt)max( 0, info.money ) ).str(), info.income );
+	drawText( TEXT_LANE_MONEY, money, FIGURE_DP, box.lo.x + px( 12.0f ), mid, ALIGN_START, ALIGN_MIDDLE, GOLD );
+	UnicodeString clock;
+	clock.format( u"W%d  %s", info.wave, clockOf( info.seconds ).str() );
+	drawText( TEXT_LANE_CLOCK, clock, FIGURE_DP, box.hi.x - px( 12.0f ), mid, ALIGN_END, ALIGN_MIDDLE, info.ready ? CYAN : WHITE );
+}
+
+/// the options key alone, without the top right plate (Direct Strike)
+void drawOptionsKey( void )
+{
+	const IRegion2D options = optionsBox();
+	drawButton( options, isHeld( CONTROL_OPTIONS ), FALSE );
+	drawGlyph( GLYPH_OPTIONS, (options.lo.x + options.hi.x) / 2, (options.lo.y + options.hi.y) / 2, px( 26.0f ), FALSE );
+}
+
+/// the mode's chip, a key that opens its window: Art of Defense's lives and wave, Apocalypse's next wave's clock
+void drawModeChip( void )
+{
+	const ModeWindow mode = modeWindow();
+	if (mode == MODE_WINDOW_NONE)
+		return;
+	const IRegion2D box = modeChipBox();
+	if (box.hi.x - box.lo.x < px( TOP_KEY ))
+		return;
+	drawButton( box, isHeld( CONTROL_MODE_CHIP ), FALSE );
+	UnicodeString text;
+	Color ink = WHITE;
+	if (mode == MODE_WINDOW_AOD)
+	{
+		UnicodeString rest;
+		rest.format( u"%d  W%d", TheAodDirector->getLives(), max( 1, TheAodDirector->getWave() ) );
+		text.concat( (WideChar)0x2665 );		// a heart for the lives the seats share
+		text.concat( rest );
+	}
+	else
+	{
+		MatchClockState clock;
+		MatchClock_gather( TheGameLogic->getFrame(), clock );
+		if (clock.wave > 0)
+			text.format( u"W%d  %s", clock.wave, clockOf( (Int)(clock.waveFrames / max( 1u, clock.framesPerSecond )) ).str() );
+		else
+			text = clockOf( (Int)(clock.matchFrames / max( 1u, clock.framesPerSecond )) );
+		if (clock.bloodMoon || clock.bosses > 0)
+			ink = GameMakeColor( 255, 120, 100, 255 );
+	}
+	drawText( TEXT_MODE_CHIP, text, FIGURE_DP, (box.lo.x + box.hi.x) / 2, (box.lo.y + box.hi.y) / 2, ALIGN_MIDDLE, ALIGN_MIDDLE, ink );
+}
+
 }  // namespace
+
+//-------------------------------------------------------------------------------------------------
+Bool TouchControls_drawModeWindow( IRegion2D *body )
+{
+	if (!controlsLive() || !modeWindowShown())
+		return FALSE;
+	const TouchBox::Sheet sheet = TouchBox::sheet( FALSE );
+	static DisplayString *title = NULL;
+	if (title == NULL)
+		title = TheDisplayStringManager->newDisplayString();
+	const UnicodeString text = UIStyle::capitals( word( modeWindow() == MODE_WINDOW_AOD ? "GUI:TouchWaves" : "GUI:Apocalypse" ) );
+	if (title->getText().compare( text ) != 0)
+		title->setText( text );
+	TouchBox::drawSheet( sheet, title, isHeld( CONTROL_MODE_BACK ) ? UIStyle::KEY_PRESSED : UIStyle::KEY_NORMAL, TRUE );
+	*body = sheet.body;
+	return TRUE;
+}
 
 //-------------------------------------------------------------------------------------------------
 const char *TouchControls_sideSuffix( const char *side )
@@ -4619,6 +4874,13 @@ Bool TouchControls_pointerDown( Int64 id, Int x, Int y )
 		}
 		case CONTROL_CLOSE:
 			theBigMapOpen = FALSE;
+			break;
+		case CONTROL_MODE_CHIP:
+			closeFan();
+			theModeWindowOpen = TRUE;
+			break;
+		case CONTROL_MODE_BACK:
+			theModeWindowOpen = FALSE;
 			break;
 		case CONTROL_MINIMAP:
 		case CONTROL_PLATE:
@@ -4820,6 +5082,26 @@ void TouchControls_draw( void )
 	// the soft keyboard covers the foot: the keys under it go until it is put away
 	const Bool keyboard = TheDeviceInsets().keyboardTop >= 0;
 	Player *player = ThePlayerList->getLocalPlayer();
+	// a mode's window stands over everything (drawn in the HUD overlay, under this): nothing of ours over it
+	if (modeWindowShown())
+	{
+		closeFan();
+		return;
+	}
+	if (laneMatch())
+	{
+		drawCrosshair();
+		drawLaneInfo();
+		drawChatKey();
+		drawOptionsKey();
+		if (keyboard)
+			return;
+		drawStick();
+		drawArc( contextLook() );
+		drawFan();
+		drawToast();
+		return;
+	}
 	if (theBigMapOpen)
 		drawBigMap( player );
 	else
@@ -4827,6 +5109,7 @@ void TouchControls_draw( void )
 		drawCrosshair();
 		drawSelectCircle();
 		drawTopHud( player );
+		drawModeChip();
 		drawChatKey();
 		drawTabKey();
 		if (!keyboard)

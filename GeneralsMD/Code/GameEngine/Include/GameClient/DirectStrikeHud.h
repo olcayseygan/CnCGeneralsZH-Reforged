@@ -33,6 +33,7 @@
 #define __DIRECTSTRIKEHUD_H_
 
 #include "Lib/BaseType.h"
+#include "Common/UnicodeString.h"
 
 /// the HUD is up: a lane map in a match, the command bar hidden for it
 Bool DirectStrikeHud_isShowing( void );
@@ -78,5 +79,43 @@ Bool DirectStrikeHud_heldFootprint( Coord2D *centre, Real *half, Bool *legal );
 	* stands now, and the chips of the row the last draw raised over a plot unit, each as
 	* [kind, x, y, w, h] with kind 0 rank, 1 upgrade, 2 passenger, 3 room.  Client only. */
 void DirectStrikeHud_describe( Int grid, Int col, Int row, char *out, Int size );
+
+/* The touch HUD's way in (TouchControls.cpp).  Under touch this HUD draws nothing and takes no press; the
+	 touch fans list what its bar sells, the crosshair is its pointer, and every purchase still goes out as
+	 MSG_DIRECTSTRIKE_ORDER through the same calls. */
+class ThingTemplate;
+class Image;
+
+enum DirectStrikeTouchKind { DSTOUCH_CARD, DSTOUCH_TECH, DSTOUCH_INCOME, DSTOUCH_UPGRADES, DSTOUCH_UPGRADE, DSTOUCH_SCAN, DSTOUCH_READY, DSTOUCH_RANK, DSTOUCH_SELL };
+enum DirectStrikeTouchList { DSTOUCH_LIST_CARDS, DSTOUCH_LIST_SHOP, DSTOUCH_LIST_UPGRADES, DSTOUCH_LIST_UNIT };
+enum DirectStrikeTouchHold { DSTOUCH_HOLD_NONE, DSTOUCH_HOLD_CARD, DSTOUCH_HOLD_UNIT, DSTOUCH_HOLD_UNDER };
+
+struct DirectStrikeTouchItem
+{
+	Int kind;												///< DirectStrikeTouchKind
+	Int value;											///< the tier or level bought, the upgrade's index, the plot unit's index
+	const ThingTemplate *thing;			///< a card's unit
+	const Image *picture;
+	Int cost;
+	Bool usable;
+	UnicodeString name;
+};
+
+struct DirectStrikeTouchInfo { Int money, income, seconds, wave; Bool ready; };
+
+/// a seated player's lane HUD is up
+Bool DirectStrikeHud_touchSeated( void );
+/// the items of a list: the cards, the shop (tiers, the upgrades' category, the scan, ready), the upgrades, the plot unit under the crosshair's sale and rank
+Int DirectStrikeHud_touchList( Int list, DirectStrikeTouchItem *out, Int most );
+/// an item's job: a card or the scan armed for the crosshair, a tier, upgrade, rank or sale bought
+void DirectStrikeHud_touchDo( const DirectStrikeTouchItem &item );
+/// what PLACE would do: put down a card or the scan, put down a carried unit, pick up the unit under the crosshair, or nothing
+Int DirectStrikeHud_touchHolding( void );
+/// PLACE: the desktop's click on the world, at the crosshair
+void DirectStrikeHud_touchPress( void );
+/// drops an armed card, the scan or a carried unit
+void DirectStrikeHud_touchDrop( void );
+/// the money, income, seconds to the next wave, its number and the ready vote; FALSE when not seated
+Bool DirectStrikeHud_touchInfo( DirectStrikeTouchInfo *info );
 
 #endif // __DIRECTSTRIKEHUD_H_

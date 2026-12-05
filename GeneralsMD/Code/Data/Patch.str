@@ -11123,6 +11123,26 @@ GUI:TouchNoArmy
 "NO ARMY"
 END
 
+GUI:TouchLaneShop
+"SHOP"
+END
+
+GUI:TouchLaneScan
+"Scan"
+END
+
+GUI:TouchLaneReady
+"Ready"
+END
+
+GUI:TouchLaneRank
+"Rank up"
+END
+
+GUI:TouchWaves
+"WAVES"
+END
+
 GUI:OptionsAsSetMore
 "+%d more"
 END

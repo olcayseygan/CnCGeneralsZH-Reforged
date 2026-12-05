@@ -25297,6 +25297,26 @@ GUI:TouchNoArmy
 "ORDU YOK"
 END
 
+GUI:TouchLaneShop
+"MAĞAZA"
+END
+
+GUI:TouchLaneScan
+"Tarama"
+END
+
+GUI:TouchLaneReady
+"Hazır"
+END
+
+GUI:TouchLaneRank
+"Rütbe"
+END
+
+GUI:TouchWaves
+"DALGALAR"
+END
+
 GUI:OptionsAsSetMore
 "+%d daha"
 END

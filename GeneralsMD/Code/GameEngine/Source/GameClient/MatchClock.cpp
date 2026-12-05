@@ -283,12 +283,29 @@ void MatchClock_gather( UnsignedInt frame, MatchClockState &state )
 }
 
 //-------------------------------------------------------------------------------------------------
+static void drawGauge( const MatchClockState &state, Real ox, Real oy, Real k );
+
 void MatchClock_draw( const MatchClockState &state, Int /*top*/ )
 {
 	s_plate.lo.x = s_plate.lo.y = s_plate.hi.x = s_plate.hi.y = 0;
 	Real ox, oy, k;
-	if( !gaugePlace( &ox, &oy, &k ) )
+	if( gaugePlace( &ox, &oy, &k ) )
+		drawGauge( state, ox, oy, k );
+}
+
+void MatchClock_drawIn( const MatchClockState &state, const IRegion2D &area )
+{
+	s_plate.lo.x = s_plate.lo.y = s_plate.hi.x = s_plate.hi.y = 0;
+	const Real w = (Real)( area.hi.x - area.lo.x ), h = (Real)( area.hi.y - area.lo.y );
+	// no more than two and a half times the bar's own size: past that the plate's art is a blur
+	const Real k = min( min( w / GAUGE_W, h / GAUGE_H ), 2.5f * TheDisplay->getHeight() / 1080.0f );
+	if( k <= 0.0f )
 		return;
+	drawGauge( state, area.lo.x + 0.5f * ( w - GAUGE_W * k ), area.lo.y + 0.5f * ( h - GAUGE_H * k ), k );
+}
+
+static void drawGauge( const MatchClockState &state, Real ox, Real oy, Real k )
+{
 	// a length at 1080 in the gauge to the screen, along x and along y
 	struct At
 	{

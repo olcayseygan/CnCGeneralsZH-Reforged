@@ -11135,6 +11135,18 @@ GUI:TouchCancel
 "CANCEL"
 END
 
+GUI:TouchPromotePoints
+"POINTS"
+END
+
+GUI:TouchPromoteBuy
+"BUY"
+END
+
+GUI:TouchPromotePick
+"PICK"
+END
+
 GUI:TouchNoArmy
 "NO ARMY"
 END

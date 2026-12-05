@@ -25309,6 +25309,18 @@ GUI:TouchCancel
 "VAZGEÇ"
 END
 
+GUI:TouchPromotePoints
+"PUAN"
+END
+
+GUI:TouchPromoteBuy
+"SATIN AL"
+END
+
+GUI:TouchPromotePick
+"SEÇ"
+END
+
 GUI:TouchNoArmy
 "ORDU YOK"
 END

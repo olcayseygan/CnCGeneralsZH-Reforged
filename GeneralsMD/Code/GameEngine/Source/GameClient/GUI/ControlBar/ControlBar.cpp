@@ -101,6 +101,7 @@
 #include "GameClient/MetaEvent.h"
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/GUICallbacks.h"
+#include "GameClient/TouchUI.h"
 
 #include "GameNetwork/GameInfo.h"
 
@@ -1560,6 +1561,12 @@ Bool ControlBar::drawFadingPurchaseScience( GameWindow *window, Int alpha )
 {
 	if( window == NULL || m_scienceLayout == NULL || window != m_scienceLayout->getFirstWindow() )
 		return FALSE;
+	// the phone's page draws itself whole (GeneralsExpPoints_touchLayout): no fade of the desktop panels
+	if( TouchUI_enabled() && window->winGetDrawFunc() != drawTalentWindow && window->winGetDrawFunc() != NULL )
+	{
+		window->winGetDrawFunc()( window, window->winGetInstanceData() );
+		return TRUE;
+	}
 
 	theTalentAlpha = MAX( 0, MIN( alpha, 255 ) );
 	drawTalentWindow( window, window->winGetInstanceData() );

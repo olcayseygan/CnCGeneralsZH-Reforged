@@ -73,4 +73,22 @@
     <string name="zh_data_failed">%1$s did not come. What is here is kept</string>
     <string name="zh_data_files">FILES</string>
     <string name="zh_play_anyway">PLAY ANYWAY</string>
+
+    <!-- Home: play, the update beside it, online on the picked server -->
+    <string name="zh_up_to_date">Up to date</string>
+    <string name="zh_offline">No internet</string>
+    <string name="zh_offline_note">Plays offline; online needs a connection</string>
+    <string name="zh_online_needs_update">Online needs the new version; PLAY starts this one</string>
+    <string name="zh_online">ONLINE</string>
+    <string name="zh_server">SERVER</string>
+    <string name="zh_servers_title">SERVERS</string>
+    <string name="zh_servers_asking">Asking the servers</string>
+    <string name="zh_servers_none">No server answered</string>
+    <string name="zh_server_down">Down</string>
+    <string name="zh_no_answer">No answer</string>
+    <string name="zh_ping">%1$d ms</string>
+    <plurals name="zh_players">
+        <item quantity="one">%1$d player</item>
+        <item quantity="other">%1$d players</item>
+    </plurals>
 </resources>

@@ -61,4 +61,21 @@
     <string name="zh_data_failed">%1$s inmedi. Buradakiler korunuyor</string>
     <string name="zh_data_files">DOSYA</string>
     <string name="zh_play_anyway">YİNE DE OYNA</string>
+
+    <string name="zh_up_to_date">Güncel</string>
+    <string name="zh_offline">İnternet yok</string>
+    <string name="zh_offline_note">Çevrimdışı oynanır; çevrimiçi için bağlantı gerekli</string>
+    <string name="zh_online_needs_update">Çevrimiçi için yeni sürüm gerekli; OYNA bu sürümü açar</string>
+    <string name="zh_online">ÇEVRİMİÇİ</string>
+    <string name="zh_server">SUNUCU</string>
+    <string name="zh_servers_title">SUNUCULAR</string>
+    <string name="zh_servers_asking">Sunucular soruluyor</string>
+    <string name="zh_servers_none">Yanıt veren sunucu yok</string>
+    <string name="zh_server_down">Kapalı</string>
+    <string name="zh_no_answer">Yanıt yok</string>
+    <string name="zh_ping">%1$d ms</string>
+    <plurals name="zh_players">
+        <item quantity="one">%1$d oyuncu</item>
+        <item quantity="other">%1$d oyuncu</item>
+    </plurals>
 </resources>

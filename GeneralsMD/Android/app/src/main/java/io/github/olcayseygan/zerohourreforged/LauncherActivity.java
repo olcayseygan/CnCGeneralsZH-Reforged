@@ -26,6 +26,7 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.util.List;
 import java.util.Map;
 
 import org.libsdl.app.R;
@@ -35,8 +36,8 @@ import org.libsdl.app.R;
  * in the one APK, before the game: the previous run's crash report, sent only when the player says so; a newer
  * APK from the signed channel, offered to the system installer; on the first run the game's own .big files,
  * from the PC launcher over Wi-Fi or from a folder; and the fork's own data in step with this APK's version from
- * the channel (GameData). When none of them has anything to ask, it goes straight on to
- * ZeroHourActivity. Laid out in the touch unit of ANDROID-TOUCH-MENUS.md: title top left, the main key bottom
+ * the channel (GameData). Then the home screen, as the desktop launcher's menu: PLAY, the newer APK's UPDATE
+ * beside it when there is one (never forced), ONLINE on a picked game server; offline only PLAY. Laid out in the touch unit of ANDROID-TOUCH-MENUS.md: title top left, the main key bottom
  * right, the secondary one bottom left.
  */
 public class LauncherActivity extends Activity implements Transfer.Listener, GameData.Listener, QrScanner.Listener {
@@ -127,6 +128,9 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
                         @Override
                         public void run() {
                             leaveSplash();
+                            // LATER was pressed before the answer came: the home screen learns of it now
+                            if (homeShown && panel != null)
+                                home();
                         }
                     });
                 }
@@ -235,9 +239,12 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
         screen.postDelayed(this::leaveSplash, SPLASH_MIN_MS);
     }
 
+    /** The check never stops the player: a newer APK is only offered on the home screen, beside PLAY. */
     private void leaveSplash() {
-        if (waitingForUpdate && updateChecked && android.os.SystemClock.uptimeMillis() - splashSince >= SPLASH_MIN_MS)
-            offerUpdate();
+        if (waitingForUpdate && updateChecked && android.os.SystemClock.uptimeMillis() - splashSince >= SPLASH_MIN_MS) {
+            waitingForUpdate = false;
+            files();
+        }
     }
 
     private static final long SPLASH_MIN_MS = 1500;
@@ -278,29 +285,6 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
         splash.setLine(line);
         splashLater.setVisibility(later != null ? View.VISIBLE : View.GONE);
         splashLater.setOnClickListener(later != null ? v -> later.run() : null);
-    }
-
-    private void offerUpdate() {
-        waitingForUpdate = false;
-        final Channel.Update u = update;
-        if (u == null || prefs.getLong("updateDeclined", 0) == u.code) {
-            files();
-            return;
-        }
-        message(getString(R.string.zh_update_title), getString(R.string.zh_update_body, u.version, Transfer.size(u.size)),
-            getString(R.string.zh_later), new Runnable() {
-                @Override
-                public void run() {
-                    prefs.edit().putLong("updateDeclined", u.code).apply();
-                    files();
-                }
-            },
-            getString(R.string.zh_update), new Runnable() {
-                @Override
-                public void run() {
-                    downloadUpdate(u);
-                }
-            });
     }
 
     private void downloadUpdate(final Channel.Update u) {
@@ -347,14 +331,14 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
             updateFailed();
             return;
         }
-        message(getString(R.string.zh_update_title), getString(R.string.zh_update_site), getString(R.string.zh_later), this::files,
+        message(getString(R.string.zh_update_title), getString(R.string.zh_update_site), getString(R.string.zh_later), this::home,
             getString(R.string.zh_open_site), () -> {
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)));
                 } catch (android.content.ActivityNotFoundException e) {
                     // no browser: the game still plays
                 }
-                files();
+                home();
             });
     }
 
@@ -397,12 +381,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
         if (prefs == null)
             return;
         message(getString(R.string.zh_update_title), getString(R.string.zh_err_update), null, null,
-            getString(R.string.zh_play), new Runnable() {
-                @Override
-                public void run() {
-                    files();
-                }
-            });
+            getString(R.string.zh_play), this::home);
     }
 
     /** 3. The game files: present, or the scan screen. */
@@ -414,6 +393,12 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
     }
 
     private void startGame() {
+        startGame(null);
+    }
+
+    /** Starts the game, on the online login of that server when online is the server's switches. */
+    private void startGame(String online) {
+        launchArgs = online;
         // Once, before the first game: the notice a network match shows while it plays on behind another app
         // (MatchKeepAliveService). Refused, the match still plays on; only the notice is hidden.
         if (prefs != null && !prefs.getBoolean("askedNotifications", false)
@@ -423,11 +408,155 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
             return;
         }
         Intent game = new Intent(this, ZeroHourActivity.class);
-        String args = getIntent() != null ? getIntent().getStringExtra("args") : null;
+        String args = testArgs();
+        if (online != null)
+            args = args != null ? args + " " + online : online;
         if (args != null)
             game.putExtra("args", args);
         startActivity(game);
         finish();
+    }
+
+    /** A test run's own switches (adb shell am start ... --es args "-autoskirmish 2"); such a run skips the home screen. */
+    private String testArgs() {
+        return getIntent() != null ? getIntent().getStringExtra("args") : null;
+    }
+
+    // ---------------------------------------------------------------------------------- home
+
+    private String launchArgs;
+    private boolean homeShown;
+    private volatile List<Servers.Server> servers;
+    private volatile boolean serversAsked;
+    private Servers.Server server;
+
+    /**
+     * 5. Home, once the files and the data are in, as the desktop launcher's menu: PLAY always, offline too; with a
+     * connection the newer APK's UPDATE beside it when there is one, else ONLINE on the server named under it, which
+     * opens the server list. An old build is refused by every game server, so ONLINE waits for the update.
+     */
+    private void home() {
+        if (testArgs() != null) {
+            startGame();
+            return;
+        }
+        if (list != null && update == null && !serversAsked) {
+            serversAsked = true;
+            new Thread(() -> {
+                List<Servers.Server> found = Servers.load(LauncherActivity.this);
+                runOnUiThread(() -> {
+                    servers = found;
+                    serversAnswered = true;
+                    if (homeShown && panel != null)
+                        home();
+                });
+            }, "zh-servers").start();
+        }
+        newPanel(getString(R.string.zh_app_name), "v" + installedVersion);
+        homeShown = true;
+        String state;
+        if (list == null)
+            state = getString(R.string.zh_offline);
+        else if (update != null)
+            state = getString(R.string.zh_update_body, update.version, Transfer.size(update.size));
+        else
+            state = getString(R.string.zh_up_to_date);
+        panel.addView(look.text(this, state, 20, update != null ? Look.WHITE : Look.SOFT, false), row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 24));
+        String note = list == null ? getString(R.string.zh_offline_note) : update != null ? getString(R.string.zh_online_needs_update) : null;
+        if (note != null)
+            panel.addView(look.text(this, note, Look.BODY, Look.MUTED, false), row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 8));
+        if (list != null && update == null)
+            panel.addView(serverLine(), row(ViewGroup.LayoutParams.MATCH_PARENT, Look.PRIMARY_KEY, 24));
+        panel.addView(spacer());
+
+        LinearLayout foot = foot();
+        foot.addView(spacer());
+        if (update != null) {
+            addKey(foot, getString(R.string.zh_play), false, false, this::startGame);
+            addKey(foot, getString(R.string.zh_update), true, false, () -> downloadUpdate(update));
+        } else {
+            if (list != null) {
+                Look.Key online = addKey(foot, getString(R.string.zh_online), false, false, () -> {
+                    if (server == null)
+                        return;
+                    prefs.edit().putString("onlineServer", server.name).apply();
+                    startGame(Servers.launchArguments(server));
+                });
+                online.setEnabled(server != null);
+            }
+            addKey(foot, getString(R.string.zh_play), true, false, this::startGame);
+        }
+        panel.addView(foot, row(ViewGroup.LayoutParams.MATCH_PARENT, Look.PRIMARY_KEY, 12));
+    }
+
+    /** The server ONLINE starts: its name, players and ping, or why there is none; a tap opens the list. */
+    private View serverLine() {
+        List<Servers.Server> known = servers;
+        if (known != null && (server == null || !known.contains(server)))
+            server = Servers.pick(known, prefs.getString("onlineServer", null));
+        LinearLayout line = new LinearLayout(this);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setPadding(look.px(16), 0, look.px(16), 0);
+        line.setBackground(look.outline(server != null ? Look.EDGE : Look.FRAME));
+        line.addView(look.caps(this, getString(R.string.zh_server), Look.SMALL, Look.ACTIVE), wrap());
+        String text = known == null && !serversAnswered ? getString(R.string.zh_servers_asking)
+            : server == null ? getString(R.string.zh_servers_none)
+            : serverText(server);
+        TextView label = look.text(this, text, Look.BODY, server != null ? Look.WHITE : Look.MUTED, false);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        p.leftMargin = look.px(16);
+        line.addView(label, p);
+        if (known != null && !known.isEmpty()) {
+            line.addView(look.text(this, "›", 28, Look.EDGE_LIT, true), wrap());
+            line.setOnClickListener(v -> showServers());
+        }
+        return line;
+    }
+
+    private volatile boolean serversAnswered;
+
+    private String serverText(Servers.Server s) {
+        String ping = s.ping >= 0 ? getString(R.string.zh_ping, s.ping) : getString(R.string.zh_no_answer);
+        String region = s.region.isEmpty() ? "" : " · " + s.region;
+        return s.name + region + " · " + getResources().getQuantityString(R.plurals.zh_players, s.players, s.players) + " · " + ping;
+    }
+
+    /** Every server the site lists, the picked one lit; a tap on one that answers picks it and goes back home. */
+    private void showServers() {
+        newPanel(getString(R.string.zh_servers_title), null);
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(rows);
+        panel.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        ((LinearLayout.LayoutParams) scroll.getLayoutParams()).topMargin = look.px(12);
+        for (final Servers.Server s : servers) {
+            boolean usable = s.online && s.ping >= 0;
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(look.px(16), 0, look.px(16), 0);
+            row.setBackground(look.outline(s == server ? Look.EDGE_LIT : Look.FRAME));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            row.addView(look.text(this, s.name + (s.region.isEmpty() ? "" : " · " + s.region), Look.BODY,
+                usable ? Look.WHITE : Look.MUTED, true), p);
+            row.addView(look.text(this, getResources().getQuantityString(R.plurals.zh_players, s.players, s.players), Look.BODY, Look.SOFT, false), wrap());
+            TextView ping = look.text(this, !s.online ? getString(R.string.zh_server_down)
+                : s.ping >= 0 ? getString(R.string.zh_ping, s.ping) : getString(R.string.zh_no_answer), Look.BODY,
+                usable ? Look.ACTIVE : Look.MUTED, false);
+            ping.setGravity(Gravity.END);
+            ping.setMinWidth(look.px(110));
+            row.addView(ping, wrap());
+            if (usable)
+                row.setOnClickListener(v -> {
+                    server = s;
+                    home();
+                });
+            rows.addView(row, row(ViewGroup.LayoutParams.MATCH_PARENT, Look.KEY, rows.getChildCount() == 0 ? 0 : Look.GAP));
+        }
+        LinearLayout foot = foot();
+        addKey(foot, getString(R.string.zh_back), false, false, this::home);
+        foot.addView(spacer());
+        panel.addView(foot, row(ViewGroup.LayoutParams.MATCH_PARENT, Look.PRIMARY_KEY, 12));
     }
 
     // ---------------------------------------------------------------------------------- layout
@@ -467,6 +596,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
             scanner = null;
         }
         screen.removeAllViews();
+        homeShown = false;
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackground(look.panel());
@@ -664,7 +794,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == NOTIFICATIONS) {
-            startGame();
+            startGame(launchArgs);
             return;
         }
         if (requestCode != CAMERA || scanKey == null)
@@ -936,7 +1066,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
     private void syncData() {
         final Map<String, String> paths = GameData.paths(this);
         if (paths == null) {
-            startGame(); // a build without the list: the data is pushed by hand
+            home(); // a build without the list: the data is pushed by hand
             return;
         }
         final GameData d = GameData.forVersion(this, root, list, installedVersion, this);
@@ -958,7 +1088,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
                 if (d != data)
                     return;
                 if (n == 0)
-                    startGame();
+                    home();
                 else if (n < 0)
                     dataOffline();
                 else
@@ -969,10 +1099,10 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
 
     private void dataOffline() {
         if (GameData.present(root)) {
-            startGame();
+            home();
             return;
         }
-        message(getString(R.string.zh_data_title), getString(R.string.zh_data_needs_net), getString(R.string.zh_play_anyway), this::startGame,
+        message(getString(R.string.zh_data_title), getString(R.string.zh_data_needs_net), getString(R.string.zh_play_anyway), this::home,
             getString(R.string.zh_retry), () -> {
                 message(getString(R.string.zh_data_title), getString(R.string.zh_checking), null, null, null, null);
                 new Thread(() -> {
@@ -1038,19 +1168,19 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
         // Cancel keeps every file already in and plays with what is here; after a failure it reads PLAY ANYWAY.
         cancelKey = addKey(foot, getString(R.string.zh_cancel), false, false, () -> {
             if (failed)
-                startGame();
+                home();
             else
                 d.cancelled = true;
         });
         playKey = addKey(foot, getString(R.string.zh_play), false, false, () -> {
             if (!failed) {
-                startGame();
+                home();
                 return;
             }
             try {
                 startData(data.again(this, root));
             } catch (org.json.JSONException e) {
-                startGame();
+                home();
             }
         });
         playKey.setEnabled(false);
@@ -1085,7 +1215,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
                 return;
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             if (d.cancelled) {
-                startGame();
+                home();
                 return;
             }
             paintData(d);

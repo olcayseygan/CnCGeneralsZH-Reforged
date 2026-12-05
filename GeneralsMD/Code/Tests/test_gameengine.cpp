@@ -12292,7 +12292,7 @@ TEST(touch_hud_side_suffix_and_held_unit_count)
 	 area is the generous middle (over 45% of the width and over 55% of the height). */
 TEST(touch_hud_keeps_out_of_the_focus_area)
 {
-	const Int sizes[][ 2 ] = { { 1920, 1080 }, { 2520, 1080 }, { 1600, 720 }, { 2048, 1536 }, { 2400, 1080 } };
+	const Int sizes[][ 2 ] = { { 1920, 1080 }, { 2520, 1080 }, { 1600, 720 }, { 2048, 1536 }, { 2400, 1080 }, { 2000, 923 } };
 	for (Int s = 0; s < (Int)(sizeof( sizes ) / sizeof( sizes[ 0 ] )); ++s)
 	{
 		const Int w = sizes[ s ][ 0 ], h = sizes[ s ][ 1 ];
@@ -12302,10 +12302,11 @@ TEST(touch_hud_keeps_out_of_the_focus_area)
 		CHECK( focus.lo.x + focus.hi.x >= w - 1 && focus.lo.x + focus.hi.x <= w + 1 );
 		IRegion2D rects[ 32 ];
 		const Int count = TouchControls_permanentRects( w, h, rects, 32 );
-		CHECK( count >= 20 );
+		CHECK( count >= 26 );		// the camera's ZOOM and TURN sliders are the last two
 		for (Int i = 0; i < count; ++i)
 		{
 			const IRegion2D &r = rects[ i ];
+			CHECK( r.lo.x >= 0 && r.lo.y >= 0 && r.hi.x <= w && r.hi.y <= h );
 			const Bool clear = r.hi.x <= focus.lo.x || r.lo.x >= focus.hi.x || r.hi.y <= focus.lo.y || r.lo.y >= focus.hi.y;
 			if (!clear)
 				printf( "  %dx%d: control %d (%d,%d)-(%d,%d) enters the focus area (%d,%d)-(%d,%d)\n", w, h, i,

@@ -11115,6 +11115,14 @@ GUI:TouchNoRadar
 "NO RADAR"
 END
 
+GUI:TouchNoRadarLine
+"Tap the map to move the camera"
+END
+
+GUI:TouchNorth
+"N"
+END
+
 GUI:TouchPromote
 "PROMOTE"
 END

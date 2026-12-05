@@ -78,6 +78,7 @@ enum Control
 	CONTROL_POWERS, CONTROL_BUILD, CONTROL_STOP, CONTROL_RALLY,
 	CONTROL_STICK, CONTROL_TEAM,
 	CONTROL_MINIMAP, CONTROL_POINTS, CONTROL_OPTIONS, CONTROL_CLOSE, CONTROL_BIG_MAP, CONTROL_CHAT, CONTROL_TAB,
+	CONTROL_ZOOM, CONTROL_TURN,				///< the camera's sliders by the stick: its height and its heading
 	CONTROL_MODE_CHIP, CONTROL_MODE_BACK,	///< a mode's chip, which opens its window, and the window's BACK
 	CONTROL_PLATE,
 	CONTROL_GESTURE
@@ -117,11 +118,16 @@ const Real FOCUS_DOWN = 0.56f;
 	 GÜÇLER, İNŞA, DUR (VAZGEÇ while aiming), TOPLANMA. */
 const Real theArcFromRight[ ARC_KEYS ] = { MAIN_FROM_RIGHT, 202.0f, 166.0f, 166.0f, 76.0f, 292.0f, 166.0f, 76.0f, 76.0f };
 const Real theArcFromBottom[ ARC_KEYS ] = { MAIN_FROM_BOTTOM, 62.0f, 182.0f, 262.0f, 182.0f, 62.0f, 342.0f, 262.0f, 342.0f };
-const Real STICK_RADIUS = 72.0f;
-const Real STICK_FROM_LEFT = SAFE_SIDE + 14.0f + STICK_RADIUS;
-const Real STICK_FROM_BOTTOM = SAFE_FOOT + 10.0f + STICK_RADIUS;
-const Real TEAM_FROM_LEFT = STICK_FROM_LEFT;	///< TAKIM stands over the stick, 14 dp of gap between them
-const Real TEAM_FROM_BOTTOM = 222.0f;
+/* The stick with its two sliders (owner, 2026-12-05): ZOOM standing on its right, TURN lying under it, each a
+	 SLIDER_THICK track whose thumb is as big.  The stick gave up 12 dp of radius for them: at 72 the ZOOM track
+	 crossed into the focus area on a 16:9 screen, whose left edge is 221 dp in. */
+const Real SLIDER_THICK = 48.0f;				///< a slider's track across, and its thumb's size: the spec's smallest target
+const Real SLIDER_GAP = 6.0f;					///< between the stick's rim and ZOOM's track
+const Real STICK_RADIUS = 60.0f;
+const Real STICK_FROM_LEFT = SAFE_SIDE + 8.0f + STICK_RADIUS;
+const Real STICK_FROM_BOTTOM = SAFE_FOOT + SLIDER_THICK + 8.0f + STICK_RADIUS;
+const Real TEAM_FROM_LEFT = STICK_FROM_LEFT;	///< TAKIM stands over the stick, 12 dp of gap between them
+const Real TEAM_FROM_BOTTOM = 242.0f;
 const Real REACH = 1.1f;							///< a thumb on a key's rim still counts; at 1.1 two arc keys never overlap
 
 const Real PLATE_GAP = 12.0f;					///< steel between a plate's edge and what it carries
@@ -129,7 +135,6 @@ const Real PLATE_GAP = 12.0f;					///< steel between a plate's edge and what it 
 	 took about 11% of a phone's screen and read heavy): the measures are the art's, sides.py's MAP,
 	 MONEY_GLASS, POINTS_KEY, CHIP and OPTIONS in the wrapper's experiments/android-touch-mockups/. */
 const Real MINIMAP_LEFT = SAFE_SIDE + 5.0f, MINIMAP_TOP = 5.0f, MINIMAP_SIZE = 76.0f;
-const Real COLUMN_WIDTH = 150.0f;			///< the money, power and points beside the big map
 const Real MINIMAP_PLATE_WIDTH = 143.0f, MINIMAP_PLATE_HEIGHT = 90.0f;	///< TouchMinimapPower: the minimap and the power bar standing beside it
 const Real MONEY_PLATE_LEFT = 139.0f, MONEY_PLATE_RIGHT = 288.0f, MONEY_PLATE_HEIGHT = 42.0f;	///< TouchMoneyPlate, its art starting under the minimap plate's edge
 const Real MONEY_INSET_DP = 8.0f;			///< from the glass's left edge to the $
@@ -148,9 +153,20 @@ const Real CHAT_BAR_HEIGHT = 48.0f;		///< the chat line while it is open, the sp
 const Real CHAT_BAR_LEAST = 300.0f;		///< narrower than this between the stick and the arc, it stands under the top plates
 const Real CHAT_GAP = 8.0f;
 const Real TRAY_GAP = 8.0f;						///< between the superweapon tray and the points plate
+/* The big map's sheet (owner, 2026-12-05: "give it a unique design"): the world veiled, a slim rail of the
+	 side's plate (TouchBigColumn at its own size, never stretched) standing from the screen's top left with
+	 KAPAT, the money, the power, the points and the legend in its wells, and the map as large and square as
+	 the rest of the safe area holds, framed by TouchButton's lip.  The rail's measures are the art's, in dp
+	 from its top left: its plate RAIL_WIDTH by RAIL_FOOT, its wells 10 dp in from its left. */
 const Real BIG_MAP_TOP = 10.0f;
-const Real LEGEND_TOP = 210.0f;
-const Real BIG_COLUMN_FOOT = 352.0f;
+const Real RAIL_WIDTH = 172.0f, RAIL_FOOT = 352.0f;
+const Real RAIL_INSET = 12.0f;					///< the rail stands this far left of the safe edge, so its wells' content starts on it
+const Real RAIL_WELL_RIGHT = 165.0f;		///< every well's right edge, inside the plate's lip
+const Real RAIL_MONEY_TOP = 75.5f, RAIL_MONEY_FOOT = 114.0f;
+const Real RAIL_POWER_LEFT = 71.5f, RAIL_POWER_TOP = 127.0f, RAIL_POWER_FOOT = 138.0f;
+const Real RAIL_POINTS_TOP = 152.0f;
+const Real LEGEND_TOP = 210.0f, LEGEND_FOOT = 337.0f;
+const Real BIG_MAP_FRAME = 8.0f;				///< TouchButton's lip round the map's glass
 
 const Real LABEL_DP = 13.0f;					///< ANDROID-TOUCH-MENUS.md's small text floor
 const Real MAIN_LABEL_DP = 14.0f;
@@ -196,7 +212,8 @@ const UnsignedInt RADIAL_MORE_MS = 400;	///< and on More this long turns the pag
 const UnsignedInt REPEAT_MS = 250;			///< a unit held in a fan: one queued this long after the finger came, one more each time again
 const Real WEDGE_INNER = RADIAL_CANCEL / (RADIAL_RING + RADIAL_ITEM_RADIUS + 6.0f);	///< TouchFanWedge's hole, of its radius
 const Real WEDGE_BEYOND = 6.0f;					///< the lit wedge reaches this far past its item
-const UnsignedInt FADED_ALPHA = 72;			///< the keys under an open fan
+const UnsignedInt FADED_ALPHA = 46;			///< the keys under an open fan, 18%: at 72 they still read as live and tangled with its items
+const Real RADIAL_BACK = 0.5f;					///< of level one's radius: a finger that went out to the fan and came back this near the key cancels
 const UnsignedInt FADED_LEVEL_ALPHA = 145;	///< level one's items while level two is open
 enum { RADIAL_ROOM = 6 };							///< items on a level; past this five and a More slice
 enum { RADIAL_MOST = 8 };							///< and on GÜÇLER's first level, wider (RADIAL_POWERS_RING)
@@ -330,6 +347,7 @@ UnsignedInt theSelectSince = 0;		///< when the select button went down, while it
 Bool theSelectHeld = FALSE;
 UnsignedInt theMinimapTapAt = 0;	///< when the small minimap was last tapped
 Bool theBigMapOpen = FALSE;
+Bool theBigMapEscape = FALSE;			///< Escape closed the big map: its key up is eaten too
 Int theLitTeam = -1;							///< the hotkey squad TAKIM picked last: ÜRET's units are born into it, -1 none
 const char *theToastKey = NULL;			///< a word over the crosshair saying why a key did nothing (ORDU YOK), NULL for none
 UnsignedInt theToastUntil = 0;			///< and the wall clock it goes at
@@ -362,7 +380,7 @@ enum
 	TEXT_CAMERA = TEXT_KEY + ARC_KEYS,		///< the arc keys' names, one each
 	TEXT_DOLLAR, TEXT_MONEY, TEXT_POWER, TEXT_POINTS, TEXT_CHIP, TEXT_SELL_GLYPH, TEXT_CLOSE,
 	TEXT_LEGEND_CAMERA, TEXT_LEGEND_YOU, TEXT_LEGEND_ALLY, TEXT_LEGEND_ENEMY, TEXT_UNITS,
-	TEXT_TEAM, TEXT_TEAM_LIT, TEXT_TAB, TEXT_NO_RADAR, TEXT_EMPTY_FAN, TEXT_TOAST, TEXT_MODE_CHIP, TEXT_LANE_MONEY, TEXT_LANE_CLOCK,
+	TEXT_TEAM, TEXT_TEAM_LIT, TEXT_TAB, TEXT_NO_RADAR, TEXT_NO_RADAR_LINE, TEXT_NORTH, TEXT_ZOOM_IN, TEXT_ZOOM_OUT, TEXT_EMPTY_FAN, TEXT_TOAST, TEXT_MODE_CHIP, TEXT_LANE_MONEY, TEXT_LANE_CLOCK,
 	TEXT_RADIAL_NAME,		///< level one's, then level two's
 	TEXT_RADIAL_BADGE = TEXT_RADIAL_NAME + 2 * RADIAL_MOST,
 	TEXT_TITLE = TEXT_RADIAL_BADGE + 2 * RADIAL_MOST,
@@ -567,18 +585,6 @@ IRegion2D pointsPlate( void )
 	return fromTopRight( boxAt( left, 0.0f, left + POINTS_PLATE_WIDTH, POINTS_PLATE_HEIGHT ) );
 }
 
-/// the money, the power bar and the points key in a column beside the big map, starting at `left` dp, its top `top` dp down
-struct Column { IRegion2D money, power, powerBar, points; };
-Column columnAt( Real left, Real top )
-{
-	Column column;
-	column.money = boxAt( left, top, left + COLUMN_WIDTH, top + 38.0f );
-	column.power = boxAt( left, top + 46.0f, left + COLUMN_WIDTH, top + 68.0f );
-	column.powerBar = boxAt( left + 62.0f, top + 52.0f, left + COLUMN_WIDTH - 4.0f, top + 62.0f );
-	column.points = boxAt( left, top + 74.0f, left + COLUMN_WIDTH, top + 118.0f );
-	return column;
-}
-
 Real topRightPlateLeftDp( void )
 {
 	return screenWidthDp() - SAFE_SIDE - 4.0f - TOP_KEY - 8.0f - CHIP_WIDTH - 4.0f;
@@ -663,15 +669,63 @@ Bool laneHides( Control control )
 		|| control == CONTROL_RALLY || control == CONTROL_TEAM);
 }
 
-Real mapLeftDp( void ) { return SAFE_SIDE + leftShift() + 10.0f; }
-Real mapTopDp( void ) { return BIG_MAP_TOP + topShift(); }
-Real bigMapSizeDp( void ) { return screenHeightDp() - SAFE_FOOT - footShift() - 8.0f - mapTopDp(); }
-IRegion2D bigMapBox( void ) { return boxAt( mapLeftDp(), mapTopDp(), mapLeftDp() + bigMapSizeDp(), mapTopDp() + bigMapSizeDp() ); }
-Real bigColumnLeftDp( void ) { return mapLeftDp() + bigMapSizeDp() + 14.0f; }
-IRegion2D bigMapPlate( void ) { return boxAt( 0.0f, 0.0f, mapLeftDp() + bigMapSizeDp() + PLATE_GAP, screenHeightDp() ); }
-IRegion2D bigColumnPlate( void ) { return boxAt( 0.0f, 0.0f, bigColumnLeftDp() + COLUMN_WIDTH + PLATE_GAP, BIG_COLUMN_FOOT + topShift() ); }
-IRegion2D closeBox( void ) { return boxAt( bigColumnLeftDp(), mapTopDp(), bigColumnLeftDp() + COLUMN_WIDTH, mapTopDp() + SQUARE_KEY ); }
-Column bigColumn( void ) { return columnAt( bigColumnLeftDp(), 76.0f + topShift() ); }
+/// the big map's rail, in dp: its plate's left edge and top, and a box measured from them as the art is
+Real railLeftDp( void ) { return SAFE_SIDE + leftShift() - RAIL_INSET; }
+IRegion2D railBox( Real left, Real top, Real right, Real foot )
+{
+	return boxAt( railLeftDp() + left, topShift() + top, railLeftDp() + right, topShift() + foot );
+}
+IRegion2D railPlate( void ) { return railBox( 0.0f, 0.0f, RAIL_WIDTH, RAIL_FOOT ); }
+/// the content's left edge in the rail: the safe edge, a little in
+Real railContentDp( void ) { return RAIL_INSET + 4.0f; }
+IRegion2D closeBox( void ) { return railBox( railContentDp() - 4.0f, 14.0f, RAIL_WELL_RIGHT, 14.0f + SQUARE_KEY ); }
+IRegion2D railMoney( void ) { return railBox( 10.0f, RAIL_MONEY_TOP, RAIL_WELL_RIGHT, RAIL_MONEY_FOOT ); }
+IRegion2D railPower( void ) { return railBox( RAIL_POWER_LEFT + 1.0f, RAIL_POWER_TOP + 1.0f, RAIL_WELL_RIGHT, RAIL_POWER_FOOT - 1.0f ); }
+IRegion2D railPoints( void ) { return railBox( railContentDp() - 4.0f, RAIL_POINTS_TOP, RAIL_WELL_RIGHT, RAIL_POINTS_TOP + TOP_KEY ); }
+IRegion2D railLegend( void ) { return railBox( 10.0f, LEGEND_TOP, RAIL_WELL_RIGHT, LEGEND_FOOT ); }
+
+/* The map's glass: square, as large as the safe area right of the rail holds, standing on the screen's
+	 middle when that leaves the rail clear, else as near it as the rail lets */
+IRegion2D bigMapBox( void )
+{
+	const Real left = railLeftDp() + RAIL_WIDTH + PLATE_GAP + BIG_MAP_FRAME;
+	const Real right = screenWidthDp() - SAFE_SIDE - rightShift() - BIG_MAP_FRAME;
+	const Real top = BIG_MAP_TOP + topShift() + BIG_MAP_FRAME;
+	const Real foot = screenHeightDp() - SAFE_FOOT - footShift() - BIG_MAP_FRAME;
+	const Real size = max( 0.0f, min( right - left, foot - top ) );
+	const Real middle = max( left + size / 2.0f, min( right - size / 2.0f, screenWidthDp() / 2.0f ) );
+	const Real down = top + (foot - top - size) / 2.0f;
+	return boxAt( middle - size / 2.0f, down, middle + size / 2.0f, down + size );
+}
+
+/// the map's glass with TouchButton's lip round it
+IRegion2D bigMapFrame( void )
+{
+	IRegion2D frame = bigMapBox();
+	const Int lip = px( BIG_MAP_FRAME );
+	frame.lo.x -= lip;
+	frame.lo.y -= lip;
+	frame.hi.x += lip;
+	frame.hi.y += lip;
+	return frame;
+}
+
+/// ZOOM's track, standing on the stick's right from the safe foot to the stick's top
+IRegion2D zoomTrack( void )
+{
+	const Real left = STICK_FROM_LEFT + STICK_RADIUS + SLIDER_GAP + leftShift();
+	const Real foot = screenHeightDp() - SAFE_FOOT - footShift();
+	return boxAt( left, screenHeightDp() - STICK_FROM_BOTTOM - STICK_RADIUS - footShift(), left + SLIDER_THICK, foot );
+}
+
+/// TURN's track, lying under the stick across its width
+IRegion2D turnTrack( void )
+{
+	const Real foot = screenHeightDp() - SAFE_FOOT - footShift();
+	return boxAt( STICK_FROM_LEFT - STICK_RADIUS + leftShift(), foot - SLIDER_THICK, STICK_FROM_LEFT + STICK_RADIUS + leftShift(), foot );
+}
+
+IRegion2D sliderTrack( Control control ) { return control == CONTROL_ZOOM ? zoomTrack() : turnTrack(); }
 
 void spotOf( Control control, ICoord2D &centre, Int &radius )
 {
@@ -724,11 +778,27 @@ Control controlAt( Int x, Int y )
 	if (modeWindowShown())
 		return TouchBox::holds( TouchBox::sheet( FALSE ).back, x, y ) ? CONTROL_MODE_BACK : CONTROL_PLATE;
 
+	// and so does the big map's sheet: KAPAT, the map, and the veil round them
+	if (theBigMapOpen && !laneMatch())
+	{
+		if (inside( closeBox(), x, y ))
+			return CONTROL_CLOSE;
+		if (inside( bigMapBox(), x, y ))
+			return CONTROL_BIG_MAP;
+		return CONTROL_PLATE;
+	}
+
 	// a watcher has no arc and no TAKIM: a finger there is the map's
 	const Bool watcher = watching();
 	for (Int i = 0; i < ARC_KEYS && !watcher; ++i)
 		if (!laneHides( (Control)i ) && onKey( (Control)i, x, y ))
 			return (Control)i;
+
+	// the camera's sliders, beside and under the stick in every match
+	if (inside( zoomTrack(), x, y ))
+		return CONTROL_ZOOM;
+	if (inside( turnTrack(), x, y ))
+		return CONTROL_TURN;
 
 	if (laneMatch())
 	{
@@ -742,16 +812,6 @@ Control controlAt( Int x, Int y )
 		return CONTROL_NONE;
 	}
 
-	if (theBigMapOpen)
-	{
-		if (inside( closeBox(), x, y ))
-			return CONTROL_CLOSE;
-		if (inside( bigMapBox(), x, y ))
-			return CONTROL_BIG_MAP;
-		if (inside( bigMapPlate(), x, y ) || inside( bigColumnPlate(), x, y ))
-			return CONTROL_PLATE;
-	}
-	else
 	{
 		if (onKey( CONTROL_STICK, x, y ))
 			return CONTROL_STICK;
@@ -812,7 +872,7 @@ IRegion2D chatBar( void )
 		const Real foot = keyboard / dpPixels() - CHAT_GAP;
 		return boxAt( SAFE_SIDE + leftShift(), foot - CHAT_BAR_HEIGHT, screenWidthDp() - SAFE_SIDE - rightShift(), foot );
 	}
-	const Real afterStick = STICK_FROM_LEFT + STICK_RADIUS + CHAT_GAP + leftShift();
+	const Real afterStick = STICK_FROM_LEFT + STICK_RADIUS + SLIDER_GAP + SLIDER_THICK + CHAT_GAP + leftShift();
 	const Real foot = screenHeightDp() - SAFE_FOOT - footShift();
 	const Real beforeArc = arcLeftDp( foot - CHAT_BAR_HEIGHT, foot ) - CHAT_GAP;
 	if (beforeArc - afterStick >= CHAT_BAR_LEAST)
@@ -2074,8 +2134,36 @@ Ring layRing( const ICoord2D &origin, Real radius, Real axis, Real step, Int cou
 	return ring;
 }
 
-Bool ringOnScreen( const Ring &ring )
+/* no item of `ring` on the top plates, their keys or the fan's title (the owner's phone, 2026-12-05: İNŞA's
+	 top item stood under the points plate, a unit of BAĞLAM's on the selection's well) */
+Bool ringClearOfPlates( const Ring &ring )
 {
+	const Int reach = px( RADIAL_ITEM_RADIUS + RADIAL_CLEARANCE );
+	IRegion2D title;
+	title.lo.x = px( MONEY_PLATE_RIGHT );
+	title.hi.x = topRightClusterLeft();
+	title.lo.y = 0;
+	title.hi.y = px( TITLE_HEIGHT + topShift() );
+	const IRegion2D plates[] = { topLeftPlate(), moneyPlate(), pointsPlate(), pointsKey(), topRightPlate(), title,
+		IsInGameChatAvailable() ? chatKey() : topLeftPlate(), modeWindow() != MODE_WINDOW_NONE ? modeChipBox() : topLeftPlate() };
+	for (Int i = 0; i < ring.count; ++i)
+		for (Int j = 0; j < (Int)(sizeof( plates ) / sizeof( plates[ 0 ] )); ++j)
+		{
+			const IRegion2D &box = plates[ j ];
+			const ICoord2D &at = ring.centre[ i ];
+			const Int dx = max( box.lo.x, min( at.x, box.hi.x ) ) - at.x;
+			const Int dy = max( box.lo.y, min( at.y, box.hi.y ) ) - at.y;
+			if (dx * dx + dy * dy < reach * reach)
+				return FALSE;
+		}
+	return TRUE;
+}
+
+/// every item of `ring` inside the safe area and, with `plates`, off the top plates
+Bool ringOnScreen( const Ring &ring, Bool plates = TRUE )
+{
+	if (plates && !ringClearOfPlates( ring ))
+		return FALSE;
 	const Int item = px( RADIAL_ITEM_RADIUS );
 	const Int left = px( SAFE_SIDE + leftShift() ) + item, right = (Int)TheDisplay->getWidth() - px( SAFE_SIDE + rightShift() ) - item;
 	const Int top = px( RADIAL_TOP + topShift() ) + item, foot = (Int)TheDisplay->getHeight() - px( SAFE_FOOT + footShift() ) - item;
@@ -2131,6 +2219,17 @@ Ring ringOne( Control key, Int count )
 		{
 			const Ring ring = layRing( origin, radius * dpPixels(), axis + side * turn * degree, step, count );
 			if (ringOnScreen( ring ) && (!powers || ringClearOfCrosshair( ring )))
+			{
+				found = ring;
+				fits = TRUE;
+			}
+		}
+	// where no turn keeps off the top plates (a tall fan on a short screen), the safe area alone counts
+	for (Int turn = 0; turn <= MOST_TURN && !fits && !powers; ++turn)
+		for (Int side = 1; side >= -1 && !fits; side -= 2)
+		{
+			const Ring ring = layRing( origin, radius * dpPixels(), axis + side * turn * degree, step, count );
+			if (ringOnScreen( ring, FALSE ))
 			{
 				found = ring;
 				fits = TRUE;
@@ -2207,27 +2306,35 @@ Ring ringTwo( Control key, const Ring &one, Int opened, Int count )
 	const ICoord2D origin = keyCentre( key );
 	const Real reach = px( THUMB_REACH_MM * DP_PER_MM );
 	const Real axis = one.angle[ opened ];
-	const Real side = turnBetween( axis, directionTo( origin, thumbPivot() ) ) < 0.0f ? -1.0f : 1.0f;
+	const Real thumbSide = turnBetween( axis, directionTo( origin, thumbPivot() ) ) < 0.0f ? -1.0f : 1.0f;
 	const Real degree = PI / 180.0f;
 	enum { MOST_TURN = 180 };
 	Ring best = layRing( origin, RADIAL_SECOND_RING * dpPixels(), axis, 2.0f * asinf( 0.5f ), count );
 	Real bestFarthest = -1.0f;
 	Bool fits = FALSE;
-	for (Real radius = RADIAL_SECOND_RING; radius >= RADIAL_SECOND_SMALLEST && !fits; radius -= RADIAL_SECOND_SHRINK)
+	/* Turned toward the thumb first.  Where that never fits (BAĞLAM's units opening down and right of the
+		 key, the thumb's way, ran off the screen's foot and the fan was left there) the other way, and then
+		 with the top plates given up; a level spilling off the screen is never kept while one fits. */
+	for (Int pass = 0; pass < 3 && bestFarthest < 0.0f; ++pass)
 	{
-		const Real step = 2.0f * asinf( min( 1.0f, (RADIAL_ITEM_RADIUS + RADIAL_ITEM_GAP * 0.5f) / radius ) );
-		for (Int turn = 0; turn <= MOST_TURN && !fits; ++turn)
+		const Real side = pass == 0 ? thumbSide : -thumbSide;
+		for (Real radius = RADIAL_SECOND_RING; radius >= RADIAL_SECOND_SMALLEST && !fits; radius -= RADIAL_SECOND_SHRINK)
 		{
-			const Ring ring = layRing( origin, radius * dpPixels(), axis + side * turn * degree, step, count );
-			if (!ringOnScreen( ring ) || !ringClear( ring, key, one ))
-				continue;
-			const Real farthest = farthestFromThumb( ring );
-			fits = farthest <= reach;
-			if (fits || bestFarthest < 0.0f || farthest < bestFarthest)
-			{
-				best = ring;
-				bestFarthest = farthest;
-			}
+			const Real step = 2.0f * asinf( min( 1.0f, (RADIAL_ITEM_RADIUS + RADIAL_ITEM_GAP * 0.5f) / radius ) );
+			for (Int turn = 0; turn <= MOST_TURN && !fits; ++turn)
+				for (Int way = 0; way < (pass == 2 ? 2 : 1) && !fits; ++way)
+				{
+					const Ring ring = layRing( origin, radius * dpPixels(), axis + (way == 0 ? side : -side) * turn * degree, step, count );
+					if (!ringOnScreen( ring, pass < 2 ) || !ringClear( ring, key, one ))
+						continue;
+					const Real farthest = farthestFromThumb( ring );
+					fits = farthest <= reach;
+					if (fits || bestFarthest < 0.0f || farthest < bestFarthest)
+					{
+						best = ring;
+						bestFarthest = farthest;
+					}
+				}
 		}
 	}
 	kept = best;
@@ -2282,8 +2389,9 @@ struct FanState
 	Int litLevel, litPlace;		///< what the finger points at: level 0 or 1 and its place, -1 for nothing
 	UnsignedInt litSince;
 	Int repeats;							///< units the finger holds on the lit one, queued only when it lets go there
+	Real reached;							///< the farthest the held finger has gone from the key, in pixels
 };
-FanState theFan = { CONTROL_NONE, FALSE, { 0, 0 }, -1, -1, -1, 0, 0 };
+FanState theFan = { CONTROL_NONE, FALSE, { 0, 0 }, -1, -1, -1, 0, 0, 0.0f };
 
 /// the power being aimed (AIM), and the mark where the last one went
 struct PowerAim { Bool on; Item item; };
@@ -2306,6 +2414,7 @@ void openFan( Control key, Bool sticky )
 	theFan.litLevel = theFan.litPlace = -1;
 	theFan.litSince = Clock_Milliseconds();
 	theFan.repeats = 0;
+	theFan.reached = 0.0f;
 }
 
 void closeFan( void )
@@ -2450,6 +2559,17 @@ void followFinger( const ICoord2D &finger, UnsignedInt now )
 		light( -1, -1, now );
 		return;
 	}
+	/* Pulled back: a finger that went out to the fan and came back toward its key lights nothing, so letting
+		 go there closes the fan with nothing done (owner, 2026-12-05).  Before it went out, the cancel ring
+		 alone counts, so a short flick still picks. */
+	const Real out = distanceBetween( finger, view.ring[ 0 ].origin );
+	theFan.reached = max( theFan.reached, out );
+	if (theFan.reached >= RADIAL_OPEN_REACH * view.ring[ 0 ].radius && out < RADIAL_BACK * view.ring[ 0 ].radius)
+	{
+		theFan.opened = -1;			// a second level folds back too
+		light( -1, -1, now );
+		return;
+	}
 	if (theFan.opened >= 0)
 	{
 		const Int place = pointedAt( view.ring[ 1 ], view.ring[ 0 ].centre[ theFan.opened ], finger, FALSE );
@@ -2513,6 +2633,18 @@ Bool fanKey( Control control )
 		default:
 			return FALSE;
 	}
+}
+
+/// a fan stands open: left open by a tap, or held past a tap
+Bool fanShown( void )
+{
+	return theFan.key != CONTROL_NONE && (theFan.sticky || heldPastTap( grabOn( theFan.key ) ));
+}
+
+/// a key an open fan dims: every arc key and TAKIM but the fan's own, which take no finger while it is up
+Bool dimmedUnderFan( Control control )
+{
+	return fanShown() && control != theFan.key && ((control >= 0 && control < ARC_KEYS) || control == CONTROL_TEAM);
 }
 
 /// a structure stands on the crosshair as a ghost: the main key is YERLEŞTİR
@@ -2715,6 +2847,77 @@ void removeMapFinger( Int64 id )
 }
 
 //-------------------------------------------------------------------------------------------------
+// the camera's sliders
+
+/* ZOOM and TURN are springs: the thumb follows the finger from where it went down, as far as the track
+	 lets it either way, and goes back to the middle as it lets go; while it stands off the middle the
+	 camera zooms (ZOOM pushed up is in) or turns (TURN) at a rate in proportion to how far.  A spring
+	 rather than a thumb that stays where it is put: a heading has no ends a track could show, and the
+	 zoom's own range is the view's to clamp (setHeightAboveGround), so a thumb at rest always means the
+	 camera is still.  Two quick taps on a track put its axis back: the default zoom, the default heading
+	 (the game's own camera reset). */
+const Real SLIDER_DEAD = 0.08f;							///< of the travel: a resting thumb moves nothing
+const Real ZOOM_STEPS_PER_SECOND = 7.0f;			///< View::zoomIn's steps at the track's end
+const Real TURN_RADIANS_PER_SECOND = 1.6f;		///< at the track's end, about a quarter turn a second
+const UnsignedInt SLIDER_TAP_MS = 250;				///< shorter, and moved less than SLIDER_TAP_DP, is a tap
+const Real SLIDER_TAP_DP = 10.0f;
+const UnsignedInt SLIDER_AGAIN_MS = 400;			///< a second tap this soon after the first resets the axis
+UnsignedInt theSliderTapAt[ 2 ] = { 0, 0 };	///< ZOOM's and TURN's last tap
+UnsignedInt theSliderTick = 0;								///< the wall clock the sliders last moved the camera at
+
+Int sliderIndex( Control control ) { return control == CONTROL_ZOOM ? 0 : 1; }
+
+/// how far a slider's thumb goes from the middle each way, in pixels
+Int sliderTravel( Control control )
+{
+	const IRegion2D track = sliderTrack( control );
+	const Int length = control == CONTROL_ZOOM ? track.hi.y - track.lo.y : track.hi.x - track.lo.x;
+	return max( 1, (length - px( SLIDER_THICK )) / 2 );
+}
+
+/// the slider's push, -1 to 1 (ZOOM up, TURN right), 0 while nobody holds it
+Real sliderPush( Control control )
+{
+	const Grab *grab = grabOn( control );
+	if (grab == NULL)
+		return 0.0f;
+	const Int moved = control == CONTROL_ZOOM ? grab->from.y - grab->at.y : grab->at.x - grab->from.x;
+	return max( -1.0f, min( 1.0f, (Real)moved / sliderTravel( control ) ) );
+}
+
+/// the push past the dead middle, scaled back to -1 to 1
+Real sliderRate( Control control )
+{
+	const Real push = sliderPush( control );
+	const Real beyond = fabsf( push ) - SLIDER_DEAD;
+	if (beyond <= 0.0f)
+		return 0.0f;
+	return (push < 0.0f ? -1.0f : 1.0f) * beyond / (1.0f - SLIDER_DEAD);
+}
+
+/// once a frame tick: the held sliders move the camera for the time since the last
+void followSliders( void )
+{
+	const UnsignedInt now = Clock_Milliseconds();
+	const Real seconds = theSliderTick != 0 ? min( 100u, now - theSliderTick ) / 1000.0f : 0.0f;
+	theSliderTick = now;
+	const Real zoom = sliderRate( CONTROL_ZOOM ), turn = sliderRate( CONTROL_TURN );
+	if (zoom != 0.0f)
+		TheTacticalView->zoomIn( zoom * ZOOM_STEPS_PER_SECOND * seconds );
+	if (turn != 0.0f)
+		TheTacticalView->setAngle( TheTacticalView->getAngle() + turn * TURN_RADIANS_PER_SECOND * seconds );
+}
+
+/// two taps on a slider: its axis back to the game's default
+void resetSlider( Control control )
+{
+	if (control == CONTROL_ZOOM)
+		TheTacticalView->setZoomToDefault();
+	else
+		TheTacticalView->setAngleAndPitchToDefault();
+}
+
+//-------------------------------------------------------------------------------------------------
 // orders
 
 void queueOrder( Control control, Real radius, Bool tap, const Item *item = NULL, Bool rested = FALSE, Int times = 1 )
@@ -2894,10 +3097,11 @@ Bool minimapToWorld( const IRegion2D &box, const ICoord2D &at, Coord3D *world )
 	return TRUE;
 }
 
-void lookAtMinimap( const IRegion2D &box, const ICoord2D &at )
+/// `blind`: the big map, which shows the ground without a radar and moves the camera on it all the same
+void lookAtMinimap( const IRegion2D &box, const ICoord2D &at, Bool blind = FALSE )
 {
-	// no radar, no map to point at: the desktop's radar eats the click then (LeftHUDInput)
-	if (!radarShown( ThePlayerList->getLocalPlayer() ))
+	// no radar, no map to point at on the small one: the desktop's radar eats the click then (LeftHUDInput)
+	if (!blind && !radarShown( ThePlayerList->getLocalPlayer() ))
 		return;
 	Coord3D world;
 	if (minimapToWorld( box, at, &world ))
@@ -3856,22 +4060,28 @@ void drawPointsKey( const IRegion2D &key, Player *player )
 	drawText( TEXT_POINTS, pointsText, LABEL_DP, key.lo.x + px( 64.0f ), pointsMid, ALIGN_START, ALIGN_MIDDLE, points > 0 ? GOLD : DIM );
 }
 
-/// the big map's column: the money, ENERJİ and its bar, the points key; a watcher's only the power
-void drawColumn( const Column &column, Player *player, Bool artPlate )
+/// the big map's rail below KAPAT: the money, ENERJİ and its bar, the points key; a watcher's only the power
+void drawRailFigures( Player *player, Bool artPlate )
 {
 	const Bool watcher = watching();
-	const Real BIG_MONEY_INSET_DP = 10.0f;
 	if (!watcher)
-		drawMoney( column.money, BIG_MONEY_INSET_DP, player, artPlate );
+	{
+		// the $ on the safe edge, the well reaching on under the camera hole
+		const IRegion2D money = railMoney();
+		drawMoney( money, railContentDp() - 10.0f, player, artPlate );
+	}
 	// GLA makes no power: no word and no bar for it
 	if (watcher || !powerless())
 	{
-		drawText( TEXT_POWER, word( "GUI:TouchPower" ), LABEL_DP, column.power.lo.x, (column.powerBar.lo.y + column.powerBar.hi.y) / 2,
+		const IRegion2D bar = railPower();
+		drawText( TEXT_POWER, word( "GUI:TouchPower" ), LABEL_DP, px( railLeftDp() + railContentDp() ), (bar.lo.y + bar.hi.y) / 2,
 			ALIGN_START, ALIGN_MIDDLE, POWER_WORD_COLOUR );
-		drawPowerBar( column.powerBar, player, FALSE, artPlate );
+		if (!artPlate)
+			drawWell( bar, FALSE );
+		drawPowerBar( bar, player, FALSE, artPlate );
 	}
 	if (!watcher)
-		drawPointsKey( column.points, player );
+		drawPointsKey( railPoints(), player );
 }
 
 /* The map, or without a radar (GLA before its Radar Van, whose Upgrade_GLARadar is the side's only
@@ -4027,7 +4237,7 @@ void drawBadge( Int slot, Int count, Int right, Int foot )
 void drawLegendRow( Int slot, const UnicodeString &string, Int row, Color square, Bool camera )
 {
 	const Real top = LEGEND_TOP + topShift() + 12.0f + row * 24.0f;
-	const Int x = px( bigColumnLeftDp() + 14.0f );
+	const Int x = px( railLeftDp() + railContentDp() + 2.0f );
 	const Int mid = px( top + 8.0f );
 	const Int half = px( 5.0f );
 	if (camera)
@@ -4043,37 +4253,95 @@ void drawLegendRow( Int slot, const UnicodeString &string, Int row, Color square
 	drawText( slot, string, LABEL_DP, x + px( 22.0f ), mid, ALIGN_START, ALIGN_MIDDLE, WHITE );
 }
 
+/* The big map without a radar: the ground's own picture where the map stands, dark under the radar
+	 glass's scan lines and its glow, and two lines saying what is missing and what a tap still does.  The
+	 picture is the terrain alone (Radar::drawTerrain), never a unit or the shroud's edge. */
+void drawBlindMap( const IRegion2D &glass )
+{
+	ICoord2D ul, lr;
+	TheRadar->findDrawPositions( glass.lo.x, glass.lo.y, glass.hi.x - glass.lo.x, glass.hi.y - glass.lo.y, &ul, &lr );
+	if (TheRadar->drawTerrain( ul.x, ul.y, lr.x, lr.y, FALSE ))
+		fillBox( glass, GameMakeColor( 4, 8, 10, 175 ) );
+	enum { GLOW_BANDS = 12 };
+	const Int glow = (glass.hi.y - glass.lo.y) * 2 / 5;
+	for (Int i = 0; i < GLOW_BANDS; ++i)
+	{
+		IRegion2D band = glass;
+		band.hi.y = glass.hi.y - glow * i / GLOW_BANDS;
+		band.lo.y = glass.hi.y - glow * (i + 1) / GLOW_BANDS;
+		fillBox( band, GameMakeColor( 40, 80, 100, 48 * (GLOW_BANDS - i) / GLOW_BANDS ) );
+	}
+	const Int pitch = max( 3, px( 1.4f ) );
+	for (Int y = glass.lo.y + pitch - 1; y < glass.hi.y; y += pitch)
+	{
+		IRegion2D line = glass;
+		line.lo.y = y;
+		line.hi.y = y + 1;
+		fillBox( line, GameMakeColor( 0, 0, 0, 90 ) );
+	}
+	// where the crosshair looks, as the legend's camera mark, so the legend's first row holds here too
+	const ICoord2D crosshair = { TheDisplay->getWidth() / 2, TheDisplay->getHeight() / 2 };
+	Coord3D look;
+	ICoord2D cell;
+	if (TheTacticalView && TheTacticalView->screenToTerrain( &crosshair, &look ) && TheRadar->worldToRadar( &look, &cell ))
+	{
+		const Int x = ul.x + cell.x * (lr.x - ul.x) / RADAR_CELL_WIDTH;
+		const Int y = ul.y + (RADAR_CELL_HEIGHT - 1 - cell.y) * (lr.y - ul.y) / RADAR_CELL_HEIGHT;
+		const Int half = px( 9.0f ), narrow = half * 2 / 3;
+		TheDisplay->drawLine( x - narrow, y - half, x + narrow, y - half, lineWidth(), WHITE );
+		TheDisplay->drawLine( x + narrow, y - half, x + half, y + half, lineWidth(), WHITE );
+		TheDisplay->drawLine( x + half, y + half, x - half, y + half, lineWidth(), WHITE );
+		TheDisplay->drawLine( x - half, y + half, x - narrow, y - half, lineWidth(), WHITE );
+	}
+
+	const Int cx = (glass.lo.x + glass.hi.x) / 2, cy = (glass.lo.y + glass.hi.y) / 2;
+	// the word on a tag of its own, so the ground under it never eats it
+	const UnicodeString title = UIStyle::capitals( word( "GUI:TouchNoRadar" ) );
+	const IRegion2D tag = tagBox( TEXT_NO_RADAR, title, cx, cy - px( 4.0f ), ALIGN_MIDDLE, ALIGN_END );
+	drawTagIn( TEXT_NO_RADAR, title, tag, FALSE );
+	drawText( TEXT_NO_RADAR_LINE, word( "GUI:TouchNoRadarLine" ), LABEL_DP, cx, cy + px( 8.0f ), ALIGN_MIDDLE, ALIGN_START, POWER_WORD_COLOUR );
+}
+
 void drawBigMap( Player *player )
 {
-	// the panel round the map's glass runs to the screen's top, left and foot, its lip on the right
-	const IRegion2D glass = bigMapBox();
-	IRegion2D panel;
-	panel.lo.x = 0;
-	panel.lo.y = 0;
-	panel.hi.x = glass.hi.x + px( 16.0f );
-	panel.hi.y = TheDisplay->getHeight();
-	Bool artPlate = drawNine( "TouchBigMap", panel );
-	artPlate = artPlate && drawPiece( "TouchBigColumn", glass.hi.x + px( 4.0f ), 0 );
+	// the world veiled, so the sheet reads as one screen and the arc under it as gone
+	fillBox( boxAt( 0.0f, 0.0f, screenWidthDp() + 1.0f, screenHeightDp() + 1.0f ), GameMakeColor( 2, 4, 6, 214 ) );
+
+	// the rail: the side's plate from the top left, its wells painted in; at its own size, never stretched
+	const IRegion2D rail = railPlate();
+	const Bool artPlate = drawPiece( "TouchBigColumn", rail.lo.x, rail.lo.y );
 	if (!artPlate)
-	{
-		drawPlate( bigMapPlate() );
-		drawPlate( bigColumnPlate() );
-	}
-	drawMinimap( glass, player );
+		drawPlate( rail );
+	// its left edge stands off the screen's in the camera hole: a lit lip and a shadow close it
+	TheDisplay->drawFillRect( rail.lo.x - max( 1, px( 1.0f ) ), rail.lo.y, max( 1, px( 1.0f ) ), rail.hi.y - rail.lo.y, GameMakeColor( 0, 0, 0, 200 ) );
+	TheDisplay->drawFillRect( rail.lo.x, rail.lo.y, max( 1, px( 0.7f ) ), rail.hi.y - rail.lo.y, GameMakeColor( 200, 190, 170, 110 ) );
 
 	const IRegion2D close = closeBox();
 	drawButton( close, isHeld( CONTROL_CLOSE ), FALSE );
 	const Int mid = (close.lo.y + close.hi.y) / 2;
-	drawGlyph( GLYPH_CLOSE, close.lo.x + px( 26.0f ), mid, px( 18.0f ), FALSE );
-	drawText( TEXT_CLOSE, word( "GUI:TouchClose" ), KEY_LABEL_DP, close.lo.x + px( 48.0f ), mid, ALIGN_START, ALIGN_MIDDLE, WHITE );
+	drawGlyph( GLYPH_CLOSE, close.lo.x + px( 24.0f ), mid, px( 18.0f ), FALSE );
+	drawText( TEXT_CLOSE, word( "GUI:TouchClose" ), KEY_LABEL_DP, close.lo.x + px( 46.0f ), mid, ALIGN_START, ALIGN_MIDDLE, WHITE );
 
-	drawColumn( bigColumn(), player, artPlate );
+	drawRailFigures( player, artPlate );
 
-	// the legend: the radar's three colours when it shows them, else only yours
-	const IRegion2D legend = boxAt( bigColumnLeftDp(), LEGEND_TOP + topShift(), bigColumnLeftDp() + COLUMN_WIDTH, BIG_COLUMN_FOOT + topShift() - PLATE_GAP );
+	// the map: TouchButton's lip round the glass, the radar in it, or the ground in the dark without one
+	const IRegion2D glass = bigMapBox();
+	if (!drawNine( "TouchButton", bigMapFrame() ))
+		drawPlate( bigMapFrame() );
+	fillBox( glass, GameMakeColor( 6, 10, 12, 255 ) );
+	if (radarShown( player ))
+		TheRadar->draw( glass.lo.x, glass.lo.y, glass.hi.x - glass.lo.x, glass.hi.y - glass.lo.y );
+	else
+		drawBlindMap( glass );
+	outlineBox( glass, lineWidth(), GameMakeColor( 140, 160, 180, 160 ) );
+
+	// the legend: the camera, then the radar's three colours when it shows them, else only yours
+	const IRegion2D legend = railLegend();
 	drawWell( legend, artPlate );
 	const Bool simple = TheRadar->isSimpleColors();
 	drawLegendRow( TEXT_LEGEND_CAMERA, word( "GUI:TouchLegendCamera" ), 0, WHITE, TRUE );
+	if (!radarShown( player ))
+		return;		// without a radar the map shows no unit, so the camera is all there is to name
 	drawLegendRow( TEXT_LEGEND_YOU, word( "GUI:TouchLegendYou" ), 1, simple ? GameMakeColor( 40, 210, 40, 255 ) : player->getPlayerColor(), FALSE );
 	if (simple)
 	{
@@ -4087,7 +4355,10 @@ void drawStick( void )
 	ICoord2D stick;
 	Int radius;
 	spotOf( CONTROL_STICK, stick, radius );
-	if (!drawCentred( "TouchStick", stick.x, stick.y ))
+	// the art is painted for a 72 dp stick
+	const Real ART_STICK_RADIUS = 72.0f;
+	const Real scale = STICK_RADIUS / ART_STICK_RADIUS;
+	if (!drawCentred( "TouchStick", stick.x, stick.y, scale ))
 	{
 		fillDisc( stick.x, stick.y, radius, GameMakeColor( 6, 16, 24, 190 ) );
 		drawRing( stick.x, stick.y, radius, lineWidth() * 2.0f, GameMakeColor( 120, 145, 170, 255 ) );
@@ -4106,13 +4377,74 @@ void drawStick( void )
 		knob.y = stick.y + REAL_TO_INT( dy );
 	}
 	const Int knobRadius = radius / 3;
-	if (!drawCentred( "TouchStickKnob", knob.x, knob.y ))
+	if (!drawCentred( "TouchStickKnob", knob.x, knob.y, scale ))
 	{
 		fillDisc( knob.x, knob.y, knobRadius, theStickHeld ? GameMakeColor( 80, 110, 140, 240 ) : GameMakeColor( 40, 60, 80, 230 ) );
 		drawRing( knob.x, knob.y, knobRadius, lineWidth(), GameMakeColor( 170, 190, 210, 255 ) );
 	}
-	drawText( TEXT_CAMERA, word( "GUI:TouchCamera" ), LABEL_DP, stick.x, stick.y + px( 44.0f ), ALIGN_MIDDLE, ALIGN_MIDDLE,
+	drawText( TEXT_CAMERA, word( "GUI:TouchCamera" ), LABEL_DP, stick.x, stick.y + px( 44.0f * scale ), ALIGN_MIDDLE, ALIGN_MIDDLE,
 		GameMakeColor( 170, 178, 190, 255 ) );
+}
+
+/// a small chevron at (cx, cy) pointing `dx`, `dy` (one of them 0, the other 1 or -1), `size` pixels long
+void drawChevron( Int cx, Int cy, Int dx, Int dy, Int size, Color color )
+{
+	const Int half = size / 2;
+	const Int tipX = cx + dx * half / 2, tipY = cy + dy * half / 2;
+	const Int backX = cx - dx * half / 2, backY = cy - dy * half / 2;
+	TheDisplay->drawLine( backX - dy * half, backY - dx * half, tipX, tipY, lineWidth() * 1.5f, color );
+	TheDisplay->drawLine( backX + dy * half, backY + dx * half, tipX, tipY, lineWidth() * 1.5f, color );
+}
+
+/* ZOOM and TURN: each a TouchButton well with its ends marked (+ and - for the zoom, the way it turns for
+	 the heading) and a round key of the arc's art as its thumb, off the middle as far as the finger pushes.
+	 TURN's thumb carries the compass: its needle points where the map's north stands on the screen. */
+void drawSlider( Control control )
+{
+	const IRegion2D track = sliderTrack( control );
+	const Bool held = grabOn( control ) != NULL;
+	drawButton( track, FALSE, FALSE );
+	const Bool zoom = control == CONTROL_ZOOM;
+	const Int cx = (track.lo.x + track.hi.x) / 2, cy = (track.lo.y + track.hi.y) / 2;
+	const Int end = px( SLIDER_THICK * 0.5f ) - px( 2.0f );
+	const Color mark = GameMakeColor( 170, 178, 190, 255 );
+	if (zoom)
+	{
+		drawText( TEXT_ZOOM_IN, UnicodeString( u"+" ), FIGURE_DP, cx, track.lo.y + end, ALIGN_MIDDLE, ALIGN_MIDDLE, mark );
+		drawText( TEXT_ZOOM_OUT, UnicodeString( u"-" ), FIGURE_DP, cx, track.hi.y - end, ALIGN_MIDDLE, ALIGN_MIDDLE, mark );
+	}
+	else
+	{
+		drawChevron( track.lo.x + end, cy, -1, 0, px( 12.0f ), mark );
+		drawChevron( track.hi.x - end, cy, 1, 0, px( 12.0f ), mark );
+	}
+	const Int travel = REAL_TO_INT( sliderPush( control ) * sliderTravel( control ) );
+	const Int tx = zoom ? cx : cx + travel, ty = zoom ? cy - travel : cy;
+	const Real thumb = SLIDER_THICK * 0.5f;
+	if (!drawCentred( nameWith( "TouchArcKey", held ? "P" : "" ), tx, ty, thumb / KEY_RADIUS ))
+		drawKey( tx, ty, px( thumb ), FALSE, held, FALSE );
+	if (zoom)
+	{
+		// a magnifier: the lens and its handle
+		const Int lens = px( 7.0f );
+		drawRing( tx - px( 2.0f ), ty - px( 2.0f ), lens, lineWidth() * 1.5f, WHITE );
+		TheDisplay->drawLine( tx + px( 3.0f ), ty + px( 3.0f ), tx + px( 9.0f ), ty + px( 9.0f ), lineWidth() * 2.5f, WHITE );
+		return;
+	}
+	// the compass needle, and the north's letter at its tip
+	const Real north = -PI / 2.0f - TheTacticalView->getAngle();
+	const Real across = cosf( north ), down = sinf( north );
+	const Int tail = px( 8.0f ), tip = px( 5.0f ), letter = px( 13.0f );
+	TheDisplay->drawLine( tx - REAL_TO_INT( tail * across ), ty - REAL_TO_INT( tail * down ), tx, ty, lineWidth() * 1.5f, mark );
+	TheDisplay->drawLine( tx, ty, tx + REAL_TO_INT( tip * across ), ty + REAL_TO_INT( tip * down ), lineWidth() * 2.5f, GameMakeColor( 230, 70, 50, 255 ) );
+	drawText( TEXT_NORTH, word( "GUI:TouchNorth" ), LABEL_DP, tx + REAL_TO_INT( letter * across ), ty + REAL_TO_INT( letter * down ),
+		ALIGN_MIDDLE, ALIGN_MIDDLE, WHITE );
+}
+
+void drawSliders( void )
+{
+	drawSlider( CONTROL_ZOOM );
+	drawSlider( CONTROL_TURN );
 }
 
 /// an ellipse on the ground: `radius` across, SELECT_SQUASH of it down
@@ -4775,6 +5107,39 @@ void drawFanTitle( const Item &item )
 	text->draw( (plate.lo.x + plate.hi.x - width) / 2, (plate.lo.y + plate.hi.y - height) / 2, WHITE, SHADOW );
 }
 
+/* Where a fan's items stand, in the log once each time its layout changes (a fan opened, a level opened
+	 or paged, the screen resized): "TOUCH FAN key level: name@x,y ...", what a scripted proof aims at. */
+void logFanLayout( const FanView &view )
+{
+	static Int lastKey = CONTROL_NONE, lastOpened = -2, lastPage[ 2 ] = { -1, -1 }, lastCount[ 2 ] = { -1, -1 };
+	static ICoord2D lastFirst = { 0, 0 };
+	const ICoord2D first = view.ring[ 0 ].count > 0 ? view.ring[ 0 ].centre[ 0 ] : lastFirst;
+	if (theFan.key == lastKey && theFan.opened == lastOpened && theFan.page[ 0 ] == lastPage[ 0 ] && theFan.page[ 1 ] == lastPage[ 1 ]
+		&& view.ring[ 0 ].count == lastCount[ 0 ] && view.ring[ 1 ].count == lastCount[ 1 ] && first.x == lastFirst.x && first.y == lastFirst.y)
+		return;
+	lastKey = theFan.key;
+	lastOpened = theFan.opened;
+	lastFirst = first;
+	for (Int level = 0; level < 2; ++level)
+	{
+		lastPage[ level ] = theFan.page[ level ];
+		lastCount[ level ] = view.ring[ level ].count;
+		if (view.ring[ level ].count == 0)
+			continue;
+		AsciiString line;
+		line.format( "TOUCH FAN key %d level %d:", (Int)theFan.key, level );
+		for (Int place = 0; place < view.ring[ level ].count; ++place)
+		{
+			AsciiString name;
+			name.translate( itemLabel( view.shown[ level ].items[ place ] ) );
+			AsciiString item;
+			item.format( "|%s@%d,%d", name.str(), view.ring[ level ].centre[ place ].x, view.ring[ level ].centre[ place ].y );
+			line.concat( item );
+		}
+		DEBUG_LOG(( "%s\n", line.str() ));
+	}
+}
+
 /* The open fan: the lit direction, the cancel ring round the key, level one (faint under an open
 	 level two), level two, their counts and names, and the lit item's name on the title plate. */
 void drawFan( void )
@@ -4795,6 +5160,7 @@ void drawFan( void )
 	}
 	const Bool second = view.shown[ 1 ].count > 0;
 	const Ring &one = view.ring[ 0 ];
+	logFanLayout( view );
 	const Int lead = second ? theFan.opened : theFan.litLevel == 0 ? theFan.litPlace : -1;
 	if (lead >= 0)
 	{
@@ -5536,7 +5902,7 @@ Int TouchControls_permanentRects( Int width, Int height, IRegion2D *rects, Int m
 	title.lo.y = 0;
 	title.hi.y = px( TITLE_HEIGHT );
 	const IRegion2D boxes[] = { topLeftPlate(), moneyPlate(), chatKey(), tabKeyBeside( TRUE ), tabKeyBeside( FALSE ),
-		pointsKey(), pointsPlate(), modeChipBox(), topRightPlate(), optionsBox(), chipBox(), laneInfoBox(), title };
+		pointsKey(), pointsPlate(), modeChipBox(), topRightPlate(), optionsBox(), chipBox(), laneInfoBox(), title, zoomTrack(), turnTrack() };
 	for (Int i = 0; i < (Int)(sizeof( boxes ) / sizeof( boxes[ 0 ] )) && count < most; ++i)
 		rects[ count++ ] = boxes[ i ];
 	theLayoutWidth = theLayoutHeight = 0;
@@ -5555,13 +5921,24 @@ Bool TouchControls_pointerDown( Int64 id, Int x, Int y )
 	// the open chat line takes its own fingers, the soft keyboard's field and its clear key
 	if (IsInGameChatActive() && inside( chatBar(), x, y ))
 		return FALSE;
-	if (theFan.sticky && tapOpenFan( x, y ))
+	if (theFan.sticky)
 	{
-		addGrab( id, CONTROL_PLATE, x, y );		// its lift is the fan's too, not the map's
-		return TRUE;
+		// a tap on a key the fan dims closes the fan and nothing more
+		const Bool dimmed = dimmedUnderFan( controlAt( x, y ) );
+		if (tapOpenFan( x, y ) || dimmed)
+		{
+			addGrab( id, CONTROL_PLATE, x, y );		// its lift is the fan's too, not the map's
+			return TRUE;
+		}
 	}
 	const Control control = controlAt( x, y );
-	const Bool footKey = control < ARC_KEYS || control == CONTROL_STICK || control == CONTROL_TEAM;
+	if (dimmedUnderFan( control ))
+	{
+		addGrab( id, CONTROL_PLATE, x, y );		// a held fan's dimmed keys take no finger
+		return TRUE;
+	}
+	const Bool footKey = control < ARC_KEYS || control == CONTROL_STICK || control == CONTROL_TEAM
+		|| control == CONTROL_ZOOM || control == CONTROL_TURN;
 	if (footKey && control != CONTROL_NONE && TheDeviceInsets().keyboardTop >= 0)
 		return FALSE;		// not drawn while the soft keyboard is up
 	if (control == CONTROL_NONE)
@@ -5572,6 +5949,8 @@ Bool TouchControls_pointerDown( Int64 id, Int x, Int y )
 		return grabOf( id ) != NULL;
 	}
 	if ((control == CONTROL_STICK && theStickHeld) || (control == CONTROL_SELECT && theSelectHeld))
+		return FALSE;
+	if ((control == CONTROL_ZOOM || control == CONTROL_TURN) && grabOn( control ) != NULL)
 		return FALSE;
 	// AIM: of the arc only ATEŞ and VAZGEÇ are there, each acting as it goes down
 	if (aiming() && control < ARC_KEYS)
@@ -5596,10 +5975,22 @@ Bool TouchControls_pointerDown( Int64 id, Int x, Int y )
 			theSelectHeld = TRUE;
 			theSelectSince = Clock_Milliseconds();
 			break;
+		case CONTROL_ZOOM:
+		case CONTROL_TURN:
+		{
+			// the second of two quick taps resets the axis
+			UnsignedInt &tapAt = theSliderTapAt[ sliderIndex( control ) ];
+			if (tapAt != 0 && Clock_Milliseconds() - tapAt <= SLIDER_AGAIN_MS)
+			{
+				resetSlider( control );
+				tapAt = 0;
+			}
+			break;
+		}
 		case CONTROL_BIG_MAP:
 		{
 			const ICoord2D at = { x, y };
-			lookAtMinimap( bigMapBox(), at );
+			lookAtMinimap( bigMapBox(), at, TRUE );
 			break;
 		}
 		case CONTROL_CLOSE:
@@ -5653,12 +6044,12 @@ void TouchControls_pointerMove( Int64 id, Int x, Int y )
 	else if (grab->control == CONTROL_BIG_MAP && controlsLive())
 	{
 		const ICoord2D at = { x, y };
-		lookAtMinimap( bigMapBox(), at );
+		lookAtMinimap( bigMapBox(), at, TRUE );
 	}
 	else if (grab->control == CONTROL_MAIN && TheDisplay != NULL && placing())
 	{
 		// on YERLEŞTİR a drag turns the ghost to face the way the finger went, as the desktop's drag
-		// does; letting go keeps the heading and builds nothing
+		// does; letting go puts it down facing that way
 		const Real dx = (Real)(x - grab->from.x), dy = (Real)(y - grab->from.y);
 		const Real slop = TURN_SLOP_DP * dpPixels();
 		if (dx * dx + dy * dy > slop * slop)
@@ -5711,9 +6102,29 @@ void TouchControls_pointerUp( Int64 id, Int x, Int y )
 			}
 			break;
 		case CONTROL_MAIN:
-			if (!grab->moved && controlsLive() && placing())
+			/* YERLEŞTİR lifted: the building goes down at once, turned or not (owner, 2026-12-05: a turn
+				 used to keep its heading and wait for a second tap).  The heading is the one the drag left on
+				 the ghost; PlaceEventTranslator keeps it (getPlacementDrag reads no drag under touch). */
+			if (controlsLive() && placing())
+			{
+				if (grab->moved && TheDisplay != NULL)
+				{
+					const ICoord2D finger = { x, y };
+					TheInGameUI->setPlacementAngle( TheInGameUI->computePlacementAngle( &grab->from, &finger ) );
+				}
 				queueOrder( CONTROL_MAIN, 0.0f, TRUE );
+			}
 			break;
+		case CONTROL_ZOOM:
+		case CONTROL_TURN:
+		{
+			// a short touch that hardly moved is a tap: two of them reset the axis
+			const Real dx = (Real)(x - grab->from.x), dy = (Real)(y - grab->from.y);
+			const Real slop = SLIDER_TAP_DP * dpPixels();
+			if (now - grab->since <= SLIDER_TAP_MS && dx * dx + dy * dy <= slop * slop)
+				theSliderTapAt[ sliderIndex( grab->control ) ] = now;
+			break;
+		}
 		default:
 			if (grab->control == theFan.key && !theFan.sticky)
 			{
@@ -5738,8 +6149,7 @@ Bool TouchControls_openColumns( Int *left, Int *right )
 		return FALSE;
 	ICoord2D centre;
 	Int radius;
-	spotOf( CONTROL_STICK, centre, radius );
-	*left = centre.x + radius;
+	*left = zoomTrack().hi.x;		// the stick and ZOOM standing on its right
 	spotOf( CONTROL_MAIN, centre, radius );
 	*right = centre.x - radius;
 	for (Int i = 0; i < ARC_KEYS; ++i)
@@ -5852,28 +6262,32 @@ void TouchControls_draw( void )
 		if (keyboard)
 			return;
 		drawStick();
+		drawSliders();
 		drawArc( contextLook() );
 		drawFan();
 		drawToast();
 		return;
 	}
+	// the big map's sheet stands over everything, alone
 	if (theBigMapOpen)
-		drawBigMap( player );
-	else
 	{
-		drawCrosshair();
-		drawSelectCircle();
-		drawAim();
-		drawTopHud( player );
-		drawModeChip();
-		drawChatKey();
-		drawTabKey();
-		if (!keyboard)
-		{
-			drawStick();
-			if (!watching())
-				drawTeamKey();
-		}
+		closeFan();
+		drawBigMap( player );
+		return;
+	}
+	drawCrosshair();
+	drawSelectCircle();
+	drawAim();
+	drawTopHud( player );
+	drawModeChip();
+	drawChatKey();
+	drawTabKey();
+	if (!keyboard)
+	{
+		drawStick();
+		drawSliders();
+		if (!watching())
+			drawTeamKey();
 	}
 	drawTopRight();
 	// a watcher gets the camera, OYUNCULAR, the minimap and the chat: no arc, no fan
@@ -5885,8 +6299,7 @@ void TouchControls_draw( void )
 	if (keyboard || watching())
 		return;
 	const ContextLook context = contextLook();
-	if (!theBigMapOpen)
-		drawContextMark( context );
+	drawContextMark( context );
 	drawArc( context );
 	drawFan();
 	drawToast();
@@ -5910,6 +6323,7 @@ GameMessageDisposition TouchControlsTranslator::translateGameMessage( const Game
 				for (Int i = 0; i < count; ++i)
 					giveOrder( theOrders[ i ] );
 				followHeldFan();
+				followSliders();
 				if (theGestureOn)
 					followGesture();
 			}
@@ -5926,6 +6340,13 @@ GameMessageDisposition TouchControlsTranslator::translateGameMessage( const Game
 			{
 				theAimEscape = msg->getType() == GameMessage::MSG_RAW_KEY_DOWN;
 				cancelAim();
+				return DESTROY_MESSAGE;
+			}
+			// and close the big map, as its KAPAT does (theBigMapEscape eats the key up)
+			if ((theBigMapOpen && controlsLive()) || theBigMapEscape)
+			{
+				theBigMapEscape = msg->getType() == GameMessage::MSG_RAW_KEY_DOWN;
+				theBigMapOpen = FALSE;
 				return DESTROY_MESSAGE;
 			}
 			if (!modeWindowShown())

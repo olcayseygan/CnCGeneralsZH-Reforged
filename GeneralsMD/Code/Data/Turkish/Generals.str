@@ -25289,6 +25289,14 @@ GUI:TouchNoRadar
 "RADAR YOK"
 END
 
+GUI:TouchNoRadarLine
+"Kamerayı taşımak için haritaya dokun"
+END
+
+GUI:TouchNorth
+"K"
+END
+
 GUI:TouchPromote
 "TERFİ"
 END

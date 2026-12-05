@@ -44,6 +44,7 @@
 #include "GameClient/Eva.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/PlaceEventTranslator.h"
+#include "GameClient/TouchControls.h"
 
 #include "GameClient/DirectStrikeHud.h"
 #include "GameClient/DirectStrikeEndScreen.h"
@@ -77,6 +78,18 @@ static Bool getPlacementDrag( ICoord2D *start, ICoord2D *end )
 	ICoord2D mouse = TheMouse->getMouseStatus()->pos;
 
 	TheInGameUI->getPlacementPoints( start, NULL );
+
+	//
+	// Under the touch controls the press is the crosshair's own (TouchControls placeAtCrosshair) and the
+	// mouse is the finger on YERLEŞTİR, far off in the corner: read as a drag, it turned every structure
+	// to face that corner and threw away the heading the player had turned the ghost to.  The touch
+	// controls turn the ghost themselves (setPlacementAngle), so there is never a drag here.
+	//
+	if( TouchControls_enabled() )
+	{
+		*end = *start;
+		return FALSE;
+	}
 
 	Int x = mouse.x - start->x;
 	Int y = mouse.y - start->y;

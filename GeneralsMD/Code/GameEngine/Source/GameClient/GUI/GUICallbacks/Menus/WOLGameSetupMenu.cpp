@@ -74,6 +74,8 @@
 #include "GameNetwork/Online/OnlineQueues.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/Display.h"
+#include "GameClient/CampaignManager.h"
+#include "GameClient/Image.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
 #include "Lib/WideCharFns.h"
@@ -2143,13 +2145,21 @@ static void drawCoopLobby( GameWindow *window, WinInstanceData *instData )
 	// a preview image names no size of its own (coverImage would skip it); the square takes it whole
 	static AsciiString s_previewMap;
 	static const Image *s_preview = NULL;
+	static const Image *s_missionPicture = NULL;
 	if (s_previewMap.compare( game->getMap() ) != 0)
 	{
 		s_previewMap = game->getMap();
 		s_preview = getMapPreviewImage( s_previewMap );
+		// a mission map shipped with no preview (MD_USA03): the side's mission picture, as its load screen shows
+		const Campaign *campaign = TheCampaignManager->findCampaign( game->getCoopCampaign() );
+		AsciiString picture;
+		picture.format( "MissionLoad_%s", campaign ? campaign->getSide().str() : "" );
+		s_missionPicture = s_preview ? NULL : TheMappedImageCollection->findImageByName( picture );
 	}
 	if (s_preview)
 		TheDisplay->drawImage( s_preview, map.lo.x, map.lo.y, map.hi.x, map.hi.y );
+	else
+		UIStyle::coverImage( s_missionPicture, map.lo.x, map.lo.y, map.hi.x - map.lo.x, map.hi.y - map.lo.y );
 	TheDisplay->drawOpenRect( map.lo.x, map.lo.y, map.hi.x - map.lo.x, map.hi.y - map.lo.y, 1.0f, UIStyle::FRAME );
 
 	// the two seats: name and badges, a lit square once accepted; an empty seat is a dimmed card

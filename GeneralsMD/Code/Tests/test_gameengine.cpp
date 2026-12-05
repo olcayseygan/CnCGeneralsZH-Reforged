@@ -12287,6 +12287,34 @@ TEST(touch_hud_side_suffix_and_held_unit_count)
 	CHECK_EQ( TouchControls_unitsForHold( 1000, 0, 0 ), 4 );
 }
 
+/** The owner's focus area (2026-12-05): no key, stick, plate, chip, strip or title plate of the touch
+	 match HUD enters the middle of the screen at 16:9, 21:9, 20:9, 4:3 and a 1600x720 phone, and the
+	 area is the generous middle (over 45% of the width and over 55% of the height). */
+TEST(touch_hud_keeps_out_of_the_focus_area)
+{
+	const Int sizes[][ 2 ] = { { 1920, 1080 }, { 2520, 1080 }, { 1600, 720 }, { 2048, 1536 }, { 2400, 1080 } };
+	for (Int s = 0; s < (Int)(sizeof( sizes ) / sizeof( sizes[ 0 ] )); ++s)
+	{
+		const Int w = sizes[ s ][ 0 ], h = sizes[ s ][ 1 ];
+		const IRegion2D focus = TouchControls_focusArea( w, h );
+		CHECK( focus.hi.x - focus.lo.x > w * 45 / 100 );
+		CHECK( focus.hi.y - focus.lo.y > h * 55 / 100 );
+		CHECK( focus.lo.x + focus.hi.x >= w - 1 && focus.lo.x + focus.hi.x <= w + 1 );
+		IRegion2D rects[ 32 ];
+		const Int count = TouchControls_permanentRects( w, h, rects, 32 );
+		CHECK( count >= 20 );
+		for (Int i = 0; i < count; ++i)
+		{
+			const IRegion2D &r = rects[ i ];
+			const Bool clear = r.hi.x <= focus.lo.x || r.lo.x >= focus.hi.x || r.hi.y <= focus.lo.y || r.lo.y >= focus.hi.y;
+			if (!clear)
+				printf( "  %dx%d: control %d (%d,%d)-(%d,%d) enters the focus area (%d,%d)-(%d,%d)\n", w, h, i,
+					r.lo.x, r.lo.y, r.hi.x, r.hi.y, focus.lo.x, focus.lo.y, focus.hi.x, focus.hi.y );
+			CHECK( clear );
+		}
+	}
+}
+
 /** A radial fan's names drop the keyboard hotkey's '&': "UAV Swa&rm" used to read UAV SWA&RM. */
 TEST(touch_fan_label_drops_hotkey_marker)
 {

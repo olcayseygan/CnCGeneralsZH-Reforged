@@ -63,6 +63,7 @@
 #include <vector>
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 namespace {
@@ -94,13 +95,28 @@ const Real SAFE_FOOT = 18.0f;
 
 const Real MAIN_RADIUS = 54.0f;
 const Real KEY_RADIUS = 36.0f;
-const Real INNER_RING = 158.0f;				///< from the main key's centre to each inner arc key's
-const Real OUTER_RING = 252.0f;				///< and to each outer one's, 22 dp of gap between the two rings' keys
 const Real MAIN_FROM_RIGHT = SAFE_SIDE + 12.0f + MAIN_RADIUS;
 const Real MAIN_FROM_BOTTOM = SAFE_FOOT + 8.0f + MAIN_RADIUS;
-/// the plan's key set (ANDROID-SMART-COMMANDS.md): the main key's entries are unused
-const Real theArcDegrees[ ARC_KEYS ] = { 0.0f, 180.0f, 210.0f, 240.0f, 270.0f, 195.0f, 220.0f, 245.0f, 270.0f };
-const Real theArcRings[ ARC_KEYS ] = { 0.0f, INNER_RING, INNER_RING, INNER_RING, INNER_RING, OUTER_RING, OUTER_RING, OUTER_RING, OUTER_RING };
+
+/* The focus area (owner, 2026-12-05: "no permanently shown UI may enter it, you can't see the field"):
+	 the middle FOCUS_ACROSS of the screen's width by FOCUS_DOWN of its height, round the crosshair.  The
+	 keys, the stick and the plates stay outside it at every aspect; a fan, the aim ring, a toast or an
+	 opened sheet may cross it while it is up.  The size is what the corners leave: the narrowest screen
+	 in dp is 819.2 x 460.8 (16:9; dp is capped by both sides), where the arc's two columns need the
+	 right 214 dp (27% of the width minus 7 dp) and its foot row the lowest 98 dp (22% of the height
+	 minus 3); every other shape has more dp on one side and the same fractions of it. */
+const Real FOCUS_ACROSS = 0.46f;
+const Real FOCUS_DOWN = 0.56f;
+
+/* The arc keys tightened into the bottom right corner, in dp from the screen's right and bottom edges
+	 to each centre: two columns over the main key and a row left of it along the foot, at least 8 dp
+	 between neighbours' rims and their reach never overlapping at REACH, every nameplate clear of the
+	 next key.  The farthest key is 67 mm from the thumb's pivot.
+	 It took over from two rings round the main key (158 and 252 dp), whose inner keys reached a third of
+	 the way across a 16:9 screen into the field.  In order: the main key, SEÇ, HAREKET, ÜRET, BAĞLAM,
+	 GÜÇLER, İNŞA, DUR (VAZGEÇ while aiming), TOPLANMA. */
+const Real theArcFromRight[ ARC_KEYS ] = { MAIN_FROM_RIGHT, 202.0f, 166.0f, 166.0f, 76.0f, 292.0f, 166.0f, 76.0f, 76.0f };
+const Real theArcFromBottom[ ARC_KEYS ] = { MAIN_FROM_BOTTOM, 62.0f, 182.0f, 262.0f, 182.0f, 62.0f, 342.0f, 262.0f, 342.0f };
 const Real STICK_RADIUS = 72.0f;
 const Real STICK_FROM_LEFT = SAFE_SIDE + 14.0f + STICK_RADIUS;
 const Real STICK_FROM_BOTTOM = SAFE_FOOT + 10.0f + STICK_RADIUS;
@@ -388,8 +404,16 @@ Bool controlsLive( void )
 //-------------------------------------------------------------------------------------------------
 // where things are
 
+/// a screen the layout is worked out for instead of the display's (TouchControls_permanentRects), 0 wide for none
+Int theLayoutWidth = 0, theLayoutHeight = 0;
+
+Int screenPixelsWide( void ) { return theLayoutWidth > 0 ? theLayoutWidth : (Int)TheDisplay->getWidth(); }
+Int screenPixelsHigh( void ) { return theLayoutWidth > 0 ? theLayoutHeight : (Int)TheDisplay->getHeight(); }
+
 Real dpPixels( void )
 {
+	if (theLayoutWidth > 0)
+		return TouchUI_pixelsPerDpOn( theLayoutWidth, theLayoutHeight );
 	return TouchUI_pixelsPerDp();
 }
 
@@ -411,12 +435,12 @@ IRegion2D boxAt( Real left, Real top, Real right, Real foot )
 
 Real screenWidthDp( void )
 {
-	return TheDisplay->getWidth() / dpPixels();
+	return screenPixelsWide() / dpPixels();
 }
 
 Real screenHeightDp( void )
 {
-	return TheDisplay->getHeight() / dpPixels();
+	return screenPixelsHigh() / dpPixels();
 }
 
 Bool inside( const IRegion2D &box, Int x, Int y )
@@ -503,13 +527,16 @@ IRegion2D chatKey( void )
 	return fromTopLeft( boxAt( CHAT_KEY_LEFT, top, CHAT_KEY_LEFT + SQUARE_KEY, top + SQUARE_KEY ) );
 }
 
-/// OYUNCULAR, a watcher's: right of SOHBET, or in its place where the match has nobody to talk to
-IRegion2D tabKey( void )
+/// OYUNCULAR, a watcher's: right of SOHBET, or in its place where the match has nobody to talk to; on a
+/// watcher's key row, since nobody else has the key
+IRegion2D tabKeyBeside( Bool chat )
 {
-	const Real left = IsInGameChatAvailable() ? CHAT_KEY_LEFT + SQUARE_KEY + 8.0f : CHAT_KEY_LEFT;
-	const Real top = keyRowTop();
+	const Real left = chat ? CHAT_KEY_LEFT + SQUARE_KEY + 8.0f : CHAT_KEY_LEFT;
+	const Real top = MINIMAP_TOP;
 	return fromTopLeft( boxAt( left, top, left + TAB_KEY_WIDTH, top + SQUARE_KEY ) );
 }
+
+IRegion2D tabKey( void ) { return tabKeyBeside( IsInGameChatAvailable() ); }
 
 /* A screen too narrow for the money and the points plate side by side along the top (4:3 is 614 dp
 	 wide, the two need 690): the points key stands on its own under the money, beside SOHBET, and its
@@ -653,28 +680,30 @@ void spotOf( Control control, ICoord2D &centre, Int &radius )
 	{
 		const Bool stick = control == CONTROL_STICK;
 		centre.x = REAL_TO_INT( ((stick ? STICK_FROM_LEFT : TEAM_FROM_LEFT) + leftShift()) * dp );
-		centre.y = REAL_TO_INT( TheDisplay->getHeight() - ((stick ? STICK_FROM_BOTTOM : TEAM_FROM_BOTTOM) + footShift()) * dp );
+		centre.y = REAL_TO_INT( screenPixelsHigh() - ((stick ? STICK_FROM_BOTTOM : TEAM_FROM_BOTTOM) + footShift()) * dp );
 		radius = REAL_TO_INT( (stick ? STICK_RADIUS : KEY_RADIUS) * dp );
 		return;
 	}
-	const Real mainX = (screenWidthDp() - MAIN_FROM_RIGHT - rightShift()) * dp;
-	const Real mainY = TheDisplay->getHeight() - (MAIN_FROM_BOTTOM + footShift()) * dp;
-	if (control == CONTROL_MAIN)
-	{
-		centre.x = REAL_TO_INT( mainX );
-		centre.y = REAL_TO_INT( mainY );
-		radius = REAL_TO_INT( MAIN_RADIUS * dp );
-		return;
-	}
-	const Real angle = theArcDegrees[ control ] * PI / 180.0f;
-	centre.x = REAL_TO_INT( mainX + theArcRings[ control ] * dp * cosf( angle ) );
-	centre.y = REAL_TO_INT( mainY + theArcRings[ control ] * dp * sinf( angle ) );
-	radius = REAL_TO_INT( KEY_RADIUS * dp );
+	centre.x = REAL_TO_INT( (screenWidthDp() - theArcFromRight[ control ] - rightShift()) * dp );
+	centre.y = REAL_TO_INT( screenPixelsHigh() - (theArcFromBottom[ control ] + footShift()) * dp );
+	radius = REAL_TO_INT( (control == CONTROL_MAIN ? MAIN_RADIUS : KEY_RADIUS) * dp );
+}
+
+/// the focus area in pixels: the middle of the screen no key, stick or plate stands in (FOCUS_ACROSS, FOCUS_DOWN)
+IRegion2D focusArea( void )
+{
+	const Real width = (Real)screenPixelsWide(), height = (Real)screenPixelsHigh();
+	IRegion2D box;
+	box.lo.x = REAL_TO_INT( width * (1.0f - FOCUS_ACROSS) / 2.0f );
+	box.hi.x = REAL_TO_INT( width * (1.0f + FOCUS_ACROSS) / 2.0f );
+	box.lo.y = REAL_TO_INT( height * (1.0f - FOCUS_DOWN) / 2.0f );
+	box.hi.y = REAL_TO_INT( height * (1.0f + FOCUS_DOWN) / 2.0f );
+	return box;
 }
 
 ICoord2D crosshair( void )
 {
-	ICoord2D centre = { (Int)TheDisplay->getWidth() / 2, (Int)TheDisplay->getHeight() / 2 };
+	ICoord2D centre = { screenPixelsWide() / 2, screenPixelsHigh() / 2 };
 	return centre;
 }
 
@@ -756,6 +785,25 @@ Control controlAt( Int x, Int y )
 /* The chat line while it is open, in pixels: above the soft keyboard across the screen while that
 	 shows, else along the foot between the stick and the arc, else (a narrow screen) under the top
 	 plates.  Nothing of it under a key, so a finger on it is the line's. */
+/// the left edge, in dp, of the reach of the arc keys shown whose reach meets the rows `top` to `foot` (dp)
+Real arcLeftDp( Real top, Real foot )
+{
+	const Real dp = dpPixels();
+	Real left = screenWidthDp();
+	for (Int i = 0; i < ARC_KEYS; ++i)
+	{
+		if (laneHides( (Control)i ))
+			continue;
+		ICoord2D centre;
+		Int radius;
+		spotOf( (Control)i, centre, radius );
+		const Real reach = radius * REACH / dp, x = centre.x / dp, y = centre.y / dp;
+		if (y + reach > top && y - reach < foot)
+			left = min( left, x - reach );
+	}
+	return left;
+}
+
 IRegion2D chatBar( void )
 {
 	const Int keyboard = TheDeviceInsets().keyboardTop;
@@ -765,16 +813,14 @@ IRegion2D chatBar( void )
 		return boxAt( SAFE_SIDE + leftShift(), foot - CHAT_BAR_HEIGHT, screenWidthDp() - SAFE_SIDE - rightShift(), foot );
 	}
 	const Real afterStick = STICK_FROM_LEFT + STICK_RADIUS + CHAT_GAP + leftShift();
-	const Real beforeArc = screenWidthDp() - rightShift() - MAIN_FROM_RIGHT - INNER_RING - KEY_RADIUS * REACH - CHAT_GAP;
+	const Real foot = screenHeightDp() - SAFE_FOOT - footShift();
+	const Real beforeArc = arcLeftDp( foot - CHAT_BAR_HEIGHT, foot ) - CHAT_GAP;
 	if (beforeArc - afterStick >= CHAT_BAR_LEAST)
-	{
-		const Real foot = screenHeightDp() - SAFE_FOOT - footShift();
 		return boxAt( afterStick, foot - CHAT_BAR_HEIGHT, beforeArc, foot );
-	}
-	// left of TOPLANMA, the arc's highest key, which stands over the main key
+	// left of the arc's columns, which stand over the main key
 	const Real top = keyRowTop() + SQUARE_KEY + CHAT_GAP + topShift();
-	const Real beforeRally = screenWidthDp() - rightShift() - MAIN_FROM_RIGHT - KEY_RADIUS * REACH - CHAT_GAP;
-	return boxAt( CHAT_KEY_LEFT + leftShift(), top, beforeRally, top + CHAT_BAR_HEIGHT );
+	const Real beforeColumns = arcLeftDp( top, top + CHAT_BAR_HEIGHT ) - CHAT_GAP;
+	return boxAt( CHAT_KEY_LEFT + leftShift(), top, beforeColumns, top + CHAT_BAR_HEIGHT );
 }
 
 Grab *grabOf( Int64 id )
@@ -5453,6 +5499,50 @@ UnicodeString TouchControls_withoutHotkey( const UnicodeString &label )
 	return name;
 }
 
+IRegion2D TouchControls_focusArea( Int width, Int height )
+{
+	theLayoutWidth = width;
+	theLayoutHeight = height;
+	const IRegion2D box = focusArea();
+	theLayoutWidth = theLayoutHeight = 0;
+	return box;
+}
+
+Int TouchControls_permanentRects( Int width, Int height, IRegion2D *rects, Int most )
+{
+	// a nameplate's half width at its widest: a word of about ten capitals at LABEL_DP, and its pad
+	const Real NAMEPLATE_WIDEST_HALF = 48.0f;
+	theLayoutWidth = width;
+	theLayoutHeight = height;
+	Int count = 0;
+	// the arc (ATEŞ and VAZGEÇ while aiming stand on the main key and DUR), TAKIM and the stick
+	for (Int i = 0; i <= CONTROL_TEAM && count < most; ++i)
+	{
+		ICoord2D centre;
+		Int radius;
+		spotOf( (Control)i, centre, radius );
+		IRegion2D &box = rects[ count++ ];
+		const Bool plate = i != CONTROL_MAIN && i != CONTROL_STICK;
+		const Int half = plate ? max( radius, px( NAMEPLATE_WIDEST_HALF ) ) : radius;
+		box.lo.x = centre.x - half;
+		box.hi.x = centre.x + half;
+		box.lo.y = centre.y - radius;
+		box.hi.y = plate ? centre.y + px( NAMEPLATE_DROP + NAMEPLATE_HALF_HEIGHT ) : centre.y + radius;
+	}
+	// the plates and their keys, the mode's chip, Direct Strike's strip and a fan's title plate
+	IRegion2D title;
+	title.lo.x = px( MONEY_PLATE_RIGHT );
+	title.hi.x = topRightClusterLeft();
+	title.lo.y = 0;
+	title.hi.y = px( TITLE_HEIGHT );
+	const IRegion2D boxes[] = { topLeftPlate(), moneyPlate(), chatKey(), tabKeyBeside( TRUE ), tabKeyBeside( FALSE ),
+		pointsKey(), pointsPlate(), modeChipBox(), topRightPlate(), optionsBox(), chipBox(), laneInfoBox(), title };
+	for (Int i = 0; i < (Int)(sizeof( boxes ) / sizeof( boxes[ 0 ] )) && count < most; ++i)
+		rects[ count++ ] = boxes[ i ];
+	theLayoutWidth = theLayoutHeight = 0;
+	return count;
+}
+
 Bool TouchControls_enabled( void )
 {
 	return TheGlobalData != NULL && TheGlobalData->m_touchControls;
@@ -5738,6 +5828,10 @@ void TouchControls_draw( void )
 	if (!controlsLive())
 		return;
 	keepDesktopBarAway();
+	// the focus area's outline, for the layout's proof stills only: ZH_TOUCH_FOCUS=1 in the environment
+	static const Bool focusShown = getenv( "ZH_TOUCH_FOCUS" ) != NULL && getenv( "ZH_TOUCH_FOCUS" )[ 0 ] == '1';
+	if (focusShown)
+		outlineBox( focusArea(), max( 2.0f, dpPixels() ), CYAN );
 
 	// the soft keyboard covers the foot: the keys under it go until it is put away
 	const Bool keyboard = TheDeviceInsets().keyboardTop >= 0;

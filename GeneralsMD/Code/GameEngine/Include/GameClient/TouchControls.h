@@ -74,6 +74,15 @@ Int TouchControls_unitsForHold( UnsignedInt heldMs, Int cost, Int purse );
 /// "UAV Swarm"), the letter kept
 UnicodeString TouchControls_withoutHotkey( const UnicodeString &label );
 
+/// The focus area of a screen `width` x `height` pixels: the middle no key, stick or plate stands in.  Fans,
+/// the aim ring, toasts and opened sheets may cross it while they are up
+IRegion2D TouchControls_focusArea( Int width, Int height );
+
+/// Every control the match HUD shows for good, laid out on a screen `width` x `height` pixels with no
+/// insets, into `rects` (at most `most`): the arc with its nameplates, TAKIM, the stick, the plates and
+/// their keys, the mode's chip, Direct Strike's strip and a fan's title plate.  Returns how many
+Int TouchControls_permanentRects( Int width, Int height, IRegion2D *rects, Int most );
+
 /// Draws the controls over the interface, its windows included; recorded with the HUD overlay (W3DInGameUI)
 void TouchControls_draw( void );
 

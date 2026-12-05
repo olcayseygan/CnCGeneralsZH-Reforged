@@ -619,7 +619,9 @@ static void friendsListDraw( GameWindow *window, WinInstanceData *instData )
 	if( list == NULL || list->listData == NULL || list->columns < 2 || list->columnWidth == NULL )
 		return;
 	static MenuBox::TextPool pool;
+	static MenuBox::TextPool names;		///< the rows' names in the list's font, measured for the badges after them
 	pool.begin();
+	names.begin();
 	Int x, y, width, height;
 	window->winGetScreenPosition( &x, &y );
 	window->winGetSize( &width, &height );
@@ -646,6 +648,16 @@ static void friendsListDraw( GameWindow *window, WinInstanceData *instData )
 			MenuBox::lamp( x + UIStyle::px( 16.0f ) + dot, middle, dot, dotColor );
 		UIStyle::drawPlatform( f->platform, x + TEXT_X_OFFSET + dotRoomWidth( window->winGetFont() ), middle,
 			friendMarkSize( window ), on ? UIStyle::INK : UIStyle::MUTED );
+		// his site badges (the ADMIN pill first) after the name, where the name column still has room for them
+		const Int badges = on ? UIStyle::badgesWidth( f->nick, friendMarkSize( window ) ) : 0;
+		if( badges > 0 )
+		{
+			DisplayString *name = names.get( GadgetListBoxGetText( window, row, 0 ) );
+			name->setFont( window->winGetFont() );
+			const Int after = x + TEXT_X_OFFSET + name->getWidth() + UIStyle::px( 6.0f );
+			if( after + badges <= x + list->columnWidth[ 0 ] )
+				UIStyle::drawBadges( f->nick, after, middle, friendMarkSize( window ) );
+		}
 		if( f->status == ONLINE_FRIEND_PENDING_IN )
 			UIStyle::onlineChip( pool.get( UIStyle::capitals( TheGameText->fetch( "GUI:FriendRequest" ) ) ),
 				x + list->columnWidth[ 0 ] + UIStyle::px( 4.0f ), middle, TRUE );

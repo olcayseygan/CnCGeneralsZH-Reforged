@@ -1794,6 +1794,13 @@ TEST(online_adapter_platform_on_hello_and_cards)
 	CHECK_EQ( (Int)OnlinePlatformOf( "Kim" ), (Int)'m' );
 	rig.feed( "{\"t\":\"stats\",\"id\":9,\"nick\":\"Kim\",\"wins\":5,\"losses\":2}" );
 	CHECK_EQ( (Int)OnlinePlatformOf( "Kim" ), (Int)'m' );
+	// the site's badges on a stats answer reach the card (an admin's ADMIN pill); absent leaves them
+	CHECK( !OnlineBadgesOf( "Kim" ).admin );
+	rig.feed( "{\"t\":\"stats\",\"id\":9,\"nick\":\"Kim\",\"wins\":5,\"losses\":2,\"badges\":\"a s2\"}" );
+	CHECK( OnlineBadgesOf( "Kim" ).admin );
+	CHECK_EQ( OnlineBadgesOf( "Kim" ).supporter, 2 );
+	rig.feed( "{\"t\":\"stats\",\"id\":9,\"nick\":\"Kim\",\"wins\":5,\"losses\":2}" );
+	CHECK( OnlineBadgesOf( "Kim" ).admin );
 	rig.peerResponses();
 }
 
@@ -1805,8 +1812,8 @@ TEST(online_friend_rows_carry_the_platform)
 	AdapterRig rig;
 	friendsLogin( rig, true );
 	rig.feed( "{\"t\":\"friends\",\"rows\":["
-		"{\"id\":9,\"nick\":\"Rex\",\"status\":\"accepted\",\"presence\":\"lobby\",\"plat\":\"a\"},"
-		"{\"id\":8,\"nick\":\"amy\",\"status\":\"accepted\",\"presence\":\"offline\",\"plat\":\"w\"},"
+		"{\"id\":9,\"nick\":\"Rex\",\"status\":\"accepted\",\"presence\":\"lobby\",\"plat\":\"a\",\"badges\":\"a h\"},"
+		"{\"id\":8,\"nick\":\"amy\",\"status\":\"accepted\",\"presence\":\"offline\",\"plat\":\"w\",\"badges\":\"a\"},"
 		"{\"id\":7,\"nick\":\"Old\",\"status\":\"accepted\",\"presence\":\"online\"},"
 		"{\"id\":6,\"nick\":\"Odd\",\"status\":\"accepted\",\"presence\":\"online\",\"plat\":\"zz\"}]}" );
 	std::vector<OnlineFriend> f;
@@ -1820,6 +1827,10 @@ TEST(online_friend_rows_carry_the_platform)
 	CHECK_EQ( platformOf["Odd"], 0 );
 	CHECK_EQ( (Int)OnlinePlatformOf( "rex" ), (Int)'a' );		// no card, the row answers, case aside
 	CHECK_EQ( (Int)OnlinePlatformOf( "amy" ), 0 );
+	// his badges go onto his card, where the friends list and the card draw the ADMIN pill; offline says nothing
+	CHECK( OnlineBadgesOf( "Rex" ).admin && OnlineBadgesOf( "Rex" ).hunter );
+	CHECK( !OnlineBadgesOf( "amy" ).admin );
+	CHECK( !OnlineBadgesOf( "Old" ).admin );
 
 	// he moves to Linux and back out: the pushed row says so, and the serial moves for the list to redraw
 	const UnsignedInt before = OnlineGetFriends( f );

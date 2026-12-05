@@ -759,6 +759,8 @@ void OnlineSession::noteCard( const OnlineMessage &m )
 		c.notOnline = FALSE;
 		if (m.has( "plat" ))
 			c.platform = m.getString( "plat" );		// a player signed in on the server: the card's mark; absent says nothing
+		if (m.has( "badges" ))
+			c.badges = m.getString( "badges" );		// a newer server's, left out for none: absent says nothing
 	}
 	else
 	{
@@ -774,6 +776,17 @@ void OnlineSession::noteCard( const OnlineMessage &m )
 		|| c.hasAIRating != before.hasAIRating || c.aiRating != before.aiRating || c.aiGames != before.aiGames
 		|| c.aiWins != before.aiWins || c.badges != before.badges || c.platform != before.platform || !before.serial)
 		c.serial = ++cardSerial;
+}
+
+void OnlineSession::noteBadges( const std::string &who, const std::string &badges )
+{
+	if (who.empty())
+		return;
+	OnlineCard &card = cards[OnlineNickKey( who )];
+	if (card.badges == badges)
+		return;
+	card.badges = badges;
+	card.serial = ++cardSerial;
 }
 
 void OnlineSession::matched( const OnlineMessage &m )
@@ -1079,15 +1092,8 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 		r.message.isAction = m.getInt( "action" ) != 0 || m.getBool( "action" );
 		r.message.profileID = (Int)m.getInt( "from" );
 		// the sender's badges for the line, a whisper's from outside the room too; a server without them says nothing
-		if (m.has( "badges" ) && !r.nick.empty())
-		{
-			OnlineCard &card = cards[OnlineNickKey( r.nick )];
-			if (card.badges != m.getString( "badges" ))
-			{
-				card.badges = m.getString( "badges" );
-				card.serial = ++cardSerial;
-			}
-		}
+		if (m.has( "badges" ))
+			noteBadges( r.nick, m.getString( "badges" ) );
 		if (m.has( "to" ))
 			r.message.isPrivate = TRUE;
 		else if (!namesGame( m, gameId ) && !namesChatRoom( m, groupRoom ))

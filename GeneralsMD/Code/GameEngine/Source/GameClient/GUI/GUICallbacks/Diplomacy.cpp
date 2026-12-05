@@ -139,6 +139,7 @@ void updateBuddyInfo( void );
 /* A network player's platform mark before his name: the name is set with spaces in front as wide as the mark
 	 (PopulateInGameDiplomacyPopup), and the text's own draw is followed by the mark over them.  Client drawing only. */
 static char platformInRow[MAX_SLOTS];
+static AsciiString badgeNickInRow[MAX_SLOTS];		///< an online seat's nick, whose card's badges follow the name
 static GameWinDrawFunc thePlayerTextDraw = NULL;
 
 static Int platformMarkSize( GameWindow *window )
@@ -155,14 +156,19 @@ static void playerTextDraw( GameWindow *window, WinInstanceData *instData )
 	while (row < MAX_SLOTS && staticTextPlayer[row] != window)
 		++row;
 	TextData *data = (TextData *)window->winGetUserData();
-	if (row >= MAX_SLOTS || !platformInRow[row] || data == NULL || data->text == NULL)
+	if (row >= MAX_SLOTS || data == NULL || data->text == NULL)
 		return;
-	// where W3DGadgetStaticTextDraw put the centred words, the mark at their start
+	// where W3DGadgetStaticTextDraw put the centred words: the platform's mark at their start, the site's
+	// badges (the ADMIN pill first) after their end while the window still holds them
 	Int x, y, width, height;
 	window->winGetScreenPosition( &x, &y );
 	window->winGetSize( &width, &height );
 	const Int start = data->centered ? x + width / 2 - data->text->getWidth() / 2 : x + data->leftMargin;
-	UIStyle::drawPlatform( platformInRow[row], start, y + height / 2, platformMarkSize( window ), window->winGetEnabledTextColor() );
+	const Int size = platformMarkSize( window );
+	UIStyle::drawPlatform( platformInRow[row], start, y + height / 2, size, window->winGetEnabledTextColor() );
+	const Int after = start + data->text->getWidth() + max( 3, size / 3 );
+	if (badgeNickInRow[row].isNotEmpty() && after + UIStyle::badgesWidth( badgeNickInRow[row], size ) <= x + width)
+		UIStyle::drawBadges( badgeNickInRow[row], after, y + height / 2, size );
 }
 
 /// spaces in the window's font at least as wide as the platform's mark and its gap, for the name to follow
@@ -701,20 +707,19 @@ static void drawTouchRow( const IRegion2D &row, Int slotNum, Bool zebra, Bool ma
 
 	// the name, and under it his army, his team and his state
 	const Int room = max( right - nameX, 1 );
-	UnicodeString name = slot->getName();
+	const UnicodeString name = slot->getName();
+	AsciiString nick;
 	if (slot->isHuman())
-	{
-		AsciiString nick;
 		nick.translate( name );
-		if (UIStyle::isAdminNick( nick ))
-		{
-			UnicodeString tagged;
-			tagged.format( u"[ADMIN] %ls", name.str() );
-			name = tagged;
-		}
-	}
+	// his site badges (the ADMIN pill first) after the name, which gives way to them
 	GameFont *nameFont = touchBody( TRUE ), *lineFont = touchLabel();
-	touchWords( UIStyle::fitName( name, nameFont, room ), nameFont, nameX, ym - TouchUI_dp( 11.0f ), UIStyle::readable( colour ) );
+	const Int badgeSize = nameFont ? TheWindowManager->winFontHeight( nameFont ) : 0;
+	const Int badgeGap = TouchUI_dp( 6.0f );
+	const Int badges = nick.isEmpty() ? 0 : UIStyle::badgesWidth( nick, badgeSize );
+	const Int nameRoom = badges > 0 && room - badges - badgeGap > room / 2 ? room - badges - badgeGap : room;
+	const Int nameWidth = touchWords( UIStyle::fitName( name, nameFont, nameRoom ), nameFont, nameX, ym - TouchUI_dp( 11.0f ), UIStyle::readable( colour ) );
+	if (nameRoom < room)
+		UIStyle::drawBadges( nick, nameX + nameWidth + badgeGap, ym - TouchUI_dp( 11.0f ), badgeSize );
 	const UnicodeString dot( u"  \u00B7  " );
 	UnicodeString line = slot->getApparentPlayerTemplateDisplayName();
 	line.concat( dot );
@@ -1826,17 +1831,9 @@ void PopulateInGameDiplomacyPopup( void )
 			{
 				staticTextPlayer[rowNum]->winSetEnabledTextColors( playerColor, backColor );
 				UnicodeString shown = slot->getName();
+				badgeNickInRow[rowNum].clear();
 				if (slot->isHuman())
-				{
-					AsciiString nick;
-					nick.translate( shown );
-					if (UIStyle::isAdminNick( nick ))
-					{
-						UnicodeString tagged;
-						tagged.format( u"[ADMIN] %ls", shown.str() );
-						shown = tagged;
-					}
-				}
+					badgeNickInRow[rowNum].translate( shown );		// no card unless online: no badges
 				// a network player's platform before his name, the room for it in spaces
 				platformInRow[rowNum] = TheRecorder->isMultiplayer() ? LobbySlotPlatform(slot) : 0;
 				if (platformInRow[rowNum])

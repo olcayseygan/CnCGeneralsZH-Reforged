@@ -159,7 +159,11 @@ Bool OnlineParseFriendRow( const OnlineMessage &m, OnlineFriendRow &out )
 	if (out.status != "accepted" || out.presence.empty())
 		out.presence = "offline";		// the server says presence only of a friend
 	if (out.presence != "offline")
+	{
 		out.plat = m.getString( "plat" );		// his platform mark while signed in; an older server sends none
+		out.hasBadges = m.has( "badges" );		// and his badges when he holds any; absent says nothing
+		out.badges = m.getString( "badges" );
+	}
 	if (out.presence == "room")
 	{
 		out.game = m.getInt( "game" );
@@ -198,6 +202,8 @@ void OnlineSession::noteFriendRow( const OnlineFriendRow &row )
 		}
 		return;
 	}
+	if (row.hasBadges)
+		noteBadges( row.nick, row.badges );		// the friends list and his card draw them from the card
 	if (had && before.status == row.status && before.dir == row.dir && before.presence == row.presence
 		&& before.game == row.game && before.name == row.name && before.joinable == row.joinable
 		&& before.locked == row.locked && before.nick == row.nick && before.plat == row.plat)

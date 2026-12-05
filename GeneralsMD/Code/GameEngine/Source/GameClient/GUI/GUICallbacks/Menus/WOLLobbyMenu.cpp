@@ -600,10 +600,16 @@ static Int playerBadgeGap( void )
 {
 	return UIStyle::tallPx( 6.0f );
 }
+/// the badge icons a row draws: an admin's ADMIN pill alone, since the column is narrow and the pill plus
+/// icons left a 720p nick two letters; everyone else's every icon
+static Int playerBadgeMost( const AsciiString &nick )
+{
+	return UIStyle::isAdminNick( nick ) ? 0 : 4;
+}
 /// the width the badges take after a nick, the gap included; 0 for none
 static Int playerBadgesRoom( const AsciiString &nick )
 {
-	const Int width = UIStyle::badgesWidth( nick, playerBadgeSize() );
+	const Int width = UIStyle::badgesWidth( nick, playerBadgeSize(), playerBadgeMost( nick ) );
 	return width > 0 ? width + playerBadgeGap() : 0;
 }
 
@@ -667,7 +673,7 @@ static void drawPlayerBadges( GameWindow *list, Int row, const IRegion2D &rect, 
 		words->setFont( list->winGetFont() );
 	const Int x = left + UIStyle::tallPx( LOBBY_PAD ) + words->getWidth() + playerBadgeGap();
 	TheDisplay->setClipRegion( &box );
-	UIStyle::drawBadges( nick, x, ( rect.lo.y + rect.hi.y ) / 2, playerBadgeSize() );
+	UIStyle::drawBadges( nick, x, ( rect.lo.y + rect.hi.y ) / 2, playerBadgeSize(), playerBadgeMost( nick ) );
 	IRegion2D inside = clip;
 	TheDisplay->setClipRegion( &inside );
 }

@@ -159,11 +159,13 @@ struct OnlineFriendRow
 	long long id;
 	std::string nick, status, dir, presence;
 	std::string plat;		///< a signed-in friend's platform letter (NetPlatform.h), empty offline or from an older server
+	std::string badges;	///< a signed-in friend's site badges ("a s3"), as on a card
+	Bool hasBadges;			///< the row said badges (a newer server, a friend signed in holding any); FALSE says nothing
 	long long game;
 	std::string name;
 	Bool joinable, locked;
 
-	OnlineFriendRow() : id( 0 ), game( 0 ), joinable( FALSE ), locked( FALSE ) {}
+	OnlineFriendRow() : id( 0 ), hasBadges( FALSE ), game( 0 ), joinable( FALSE ), locked( FALSE ) {}
 };
 
 /* invite{from,nick,game,name,mode,map}, kept until invite.gone, an answer or ONLINE_INVITE_MS. */
@@ -364,6 +366,7 @@ struct OnlineSession
 	void gameListEntry( const OnlineMessage &m );
 	void resolveHostLeft();
 	void noteCard( const OnlineMessage &m );			///< a line's rating, tier, games and ping under its nick
+	void noteBadges( const std::string &nick, const std::string &badges );	///< a line's badges alone onto nick's card
 	void matched( const OnlineMessage &m );			///< qm.matched as QM_MATCHED
 	void noteSkins( const OnlineMessage &m );		///< auth.ok's or skins.ok's owned[] and skins[]
 	void noteMaintenance( const OnlineMessage &m );	///< a request refused for maintenance, with its until

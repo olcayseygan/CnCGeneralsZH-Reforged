@@ -1278,6 +1278,7 @@ struct QMSeat
 	UnicodeString label;
 	UnicodeString nick;
 	char platform;						///< NetPlatform.h's letter from the nick's card, 0 for none
+	AsciiString account;			///< the nick as the server knows it, for his card's badges; empty before the reveal
 	Int army;									///< a PlayerTemplate, PLAYERTEMPLATE_RANDOM until it resolves
 	Int color;								///< a MultiplayerColor, -1 until the server gives one
 	const QMPlayer *player;
@@ -1306,6 +1307,7 @@ static void gatherSeats( QMSeat seat[QM_SEATS] )
 		else
 			seat[each].nick.translate( nick[each] );
 		seat[each].platform = OnlinePlatformOf( nick[each] );
+		seat[each].account = nick[each];
 		seat[each].player = &playerAt( each, nick[each], seat[each].army, each == 1 ? row : NULL );
 	}
 }
@@ -1343,7 +1345,13 @@ static void drawSeat( QMWords &words, const QMSeat &seat, Int x, Int y, Int widt
 	putAt( words.get( s_face[QM_FACE_SECTION], capsWord( seat.label ), textWidth ), textX, y + qpx( 39 ), UIStyle::MUTED );
 	// the platform's mark before the nick, as tall as its capitals; the nick is cut to leave it room
 	const Int mark = UIStyle::drawPlatform( seat.platform, textX, y + qpx( 70 ), qpx( 26 ), you ? UIStyle::GOLD : UIStyle::INK );
-	putAt( words.get( s_face[QM_FACE_NICK], seat.nick, textWidth - mark, 0, TRUE ), textX + mark, y + qpx( 70 ), you ? UIStyle::GOLD : UIStyle::INK );
+	// his site badges after it (the ADMIN pill first), the nick cut to leave them room too
+	const Int badgeGap = qpx( 12 );
+	const Int badges = UIStyle::badgesWidth( seat.account, qpx( 26 ) );
+	const Int nickRoom = textWidth - mark - ( badges > 0 ? badges + badgeGap : 0 );
+	const Int nickWidth = putAt( words.get( s_face[QM_FACE_NICK], seat.nick, nickRoom, 0, TRUE ), textX + mark, y + qpx( 70 ), you ? UIStyle::GOLD : UIStyle::INK );
+	if (badges > 0)
+		UIStyle::drawBadges( seat.account, textX + mark + nickWidth + badgeGap, y + qpx( 70 ), qpx( 26 ) );
 	putAt( words.get( body, armyName( seat.army, TRUE ), textWidth ), textX, y + qpx( 103 ), UIStyle::MUTED );
 	const Int rank = qpx( 48 );
 	Int tierX = textX;

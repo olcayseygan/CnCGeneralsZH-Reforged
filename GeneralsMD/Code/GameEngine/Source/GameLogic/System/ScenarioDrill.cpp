@@ -1007,14 +1007,8 @@ static Player *findPlayerForSlot( Int slot )
 		if (ThePlayerList->getSlotIndex( i ) == slot)
 			return ThePlayerList->getNthPlayer( i );
 	}
-	// a co-op mission's second seat has no Player of its own: "player<slot>" names the shared one
-	if (ThePlayerList->getCoopPlayer() != NULL)
-	{
-		AsciiString seatName;
-		seatName.format( "player%d", slot );
-		return ThePlayerList->findPlayerWithNameKey( NAMEKEY( seatName ) );
-	}
-	return NULL;
+	// a shared Player's later seat (co-op, Captain) has no Player of its own: it drives its team's
+	return ThePlayerList->getSlotPlayer( slot );
 }
 
 static Bool selectorMatches( const AsciiString &selector, const Object *obj )
@@ -2129,7 +2123,7 @@ static Bool executeShiftOrder( const ScenarioAction &action, Player *player, con
 		}
 	}
 
-	player->getOrderQueue()->setNextOrderMode( ORDER_QUEUE_APPEND );
+	player->getOrderQueue()->setNextOrderMode( ORDER_QUEUE_APPEND, player->getActiveSeat() );
 	player->getOrderQueue()->takeMessage( msg, group, player );
 	msg->deleteInstance();
 

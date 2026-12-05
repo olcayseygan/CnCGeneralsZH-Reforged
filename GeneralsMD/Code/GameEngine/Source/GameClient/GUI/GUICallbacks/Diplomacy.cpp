@@ -380,7 +380,8 @@ static Bool mayGiveMoney( void )
 static Bool mayGiveTo( Int slotNum, Player *player, Bool mayGive )
 {
 	Player *local = ThePlayerList->getLocalPlayer();
-	return mayGive && TheGameInfo->getLocalSlotNum() != slotNum
+	// a Captain mate's row is this side's own purse
+	return mayGive && TheGameInfo->getLocalSlotNum() != slotNum && player != local
 		&& player->isPlayableSide() && player->isPlayerActive()
 		&& local->getRelationship(player->getDefaultTeam()) == ALLIES
 		&& player->getRelationship(local->getDefaultTeam()) == ALLIES;

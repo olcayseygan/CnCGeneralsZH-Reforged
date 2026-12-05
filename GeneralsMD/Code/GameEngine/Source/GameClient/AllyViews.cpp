@@ -15,6 +15,7 @@
 
 #include "Lib/Clock.h"
 #include "Common/GlobalData.h"
+#include "Common/MultiplayerSettings.h"
 #include "Common/NameKeyGenerator.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
@@ -23,6 +24,7 @@
 #include "GameClient/View.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/TerrainLogic.h"
+#include "GameNetwork/GameInfo.h"
 #include "GameNetwork/NetCommandMsg.h"
 #include "GameNetwork/NetworkInterface.h"
 
@@ -58,26 +60,42 @@ namespace
 		return MAX( 1u, (UnsignedInt)Clock_Milliseconds() );
 	}
 
+	/// a shared-seat game (co-op, Captain) puts several slots on one Player, so a slot's Player is the
+	/// seat table's answer there and "player<slot>" would miss every seat past a team's first
 	Player *playerAtSlot( Int slot )
 	{
+		if( ThePlayerList->hasSharedSeats() && ThePlayerList->getSlotPlayer( slot ) != NULL )
+			return ThePlayerList->getSlotPlayer( slot );
 		AsciiString name;
 		name.format( "player%d", slot );
 		return ThePlayerList->findPlayerWithNameKey( TheNameKeyGenerator->nameToKey( name ) );
 	}
 
-	/// the local seat's slot, or -1 for none (an observer still has one; isPlayerActive turns it away)
+	/// the local seat's slot, or -1 for none (an observer still has one; isPlayerActive turns it away).
+	/// The Player's slot is its team's first seat, so a mate asks the lobby for its own
 	Int localSlot( void )
 	{
+		if( ThePlayerList->hasSharedSeats() && TheGameInfo != NULL )
+			return TheGameInfo->getLocalSlotNum();
 		Player *local = ThePlayerList->getLocalPlayer();
 		return local != NULL ? ThePlayerList->getSlotIndex( local->getPlayerIndex() ) : -1;
 	}
 
-	/// is the player at that slot one this machine draws: both active, allied both ways
+	/// a seat sharing this machine's Player: drawn in its own lobby colour under its own name, since
+	/// the Player's colour and joined name are the whole team's
+	Bool slotIsSeatMate( Int slot, Int mySlot, const Player *player )
+	{
+		return ThePlayerList->hasSharedSeats() && slot != mySlot && player == ThePlayerList->getLocalPlayer();
+	}
+
+	/// is the player at that slot one this machine draws: both active, and a seat mate or allied both ways
 	Bool slotIsAlly( Int slot, Int mySlot, Player *player )
 	{
 		Player *local = ThePlayerList->getLocalPlayer();
 		if( player == NULL || local == NULL || !player->isPlayerActive() || !local->isPlayerActive() )
 			return FALSE;
+		if( slotIsSeatMate( slot, mySlot, player ) )
+			return TRUE;
 		return AllyViews_accepts( slot, mySlot, player->getRelationship( local->getDefaultTeam() ),
 															local->getRelationship( player->getDefaultTeam() ) );
 	}
@@ -210,6 +228,14 @@ void AllyViews_update( void )
 		}
 		draw.color = clientPlayerColor( player );
 		s_names[ slot ] = player->getPlayerDisplayName();
+		const GameSlot *seat = TheGameInfo != NULL ? TheGameInfo->getConstSlot( slot ) : NULL;
+		if( seat != NULL && slotIsSeatMate( slot, mySlot, player ) )
+		{
+			const MultiplayerColorDefinition *seatColor = TheMultiplayerSettings->getColor( seat->getColor() );
+			if( seatColor != NULL && seat->getColor() >= 0 )
+				draw.color = seatColor->getColor();
+			s_names[ slot ] = seat->getName();
+		}
 
 		const UnsignedInt age = now - heard.heardMs;
 		draw.fade = age <= HOLD_MS ? 1.0f : 1.0f - (Real)( age - HOLD_MS ) / (Real)( STALE_MS - HOLD_MS );

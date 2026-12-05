@@ -174,17 +174,22 @@ public:
 	Int getSlotIndex( Int playerIndex ) const;
 
 	/**
-		Co-op missions (COOP-MISSIONS.md): every human slot drives the one shared Player, each from its own
-		seat (0 to n-1 in slot order).  getSeatForSlot is that seat, 0 for any slot outside a co-op game,
-		so every other game sees seat 0 alone.  getSeatCount is how many seats the shared Player has (1
-		for every other Player).  findPlayerWithNameKey answers "player<slot>" of a seat with the shared
-		Player, which makes every per-slot lookup resolve to it.
+		Shared Players.  In a co-op mission (COOP-MISSIONS.md) every human slot drives the mission's one
+		human Player; in Captain mode (CAPTAIN-MODE.md) every human slot of a team drives the Player of the
+		team's lowest slot.  Each slot is a seat on its Player, 0 to n-1 in slot order.  getSeatForSlot is
+		that seat, 0 for any slot outside such a game, so every other game sees seat 0 alone.
+		getSlotPlayer is the Player a seat drives, NULL outside such a game.  isMateSlot is a seat past the
+		first, a slot that has no Player of its own.  findPlayerWithNameKey answers "player<slot>" of such a
+		slot with its shared Player, which makes every per-slot lookup resolve to it.
 	*/
 	Int getSeatForSlot( Int slot ) const;
-	Int getSlotForSeat( Int seat ) const;
+	Int getSlotForSeat( const Player *player, Int seat ) const;
+	Player *getSlotPlayer( Int slot ) const;
+	Bool isMateSlot( Int slot ) const { return getSeatForSlot( slot ) > 0; }
+	Bool hasSharedSeats() const { return m_sharedSeats; }
 	Int getCoopSeatCount() const { return m_coopSeatCount; }
 	Player *getCoopPlayer() { return m_coopPlayer; }
-	/// this machine's seat on the shared Player, for the client's selection and squad reads; 0 outside co-op
+	/// this machine's seat on its shared Player, for the client's selection and squad reads; 0 otherwise
 	Int getLocalSeat() const { return m_localSeat; }
 
 protected:
@@ -206,9 +211,14 @@ private:
 	Int						m_slotIndices[MAX_PLAYER_COUNT];	///< which network slot each player index came from, -1 for none
 	Player				*m_coopPlayer;										///< the Player every co-op seat drives, NULL outside a co-op mission
 	Int						m_coopSeatCount;									///< seats on m_coopPlayer, 0 outside a co-op mission
-	Int						m_localSeat;											///< this machine's seat on m_coopPlayer, 0 outside a co-op mission
-	Int						m_slotSeat[MAX_PLAYER_COUNT];			///< co-op seat of each network slot, -1 for none (indexed by slot)
-	NameKeyType		m_slotNameKey[MAX_PLAYER_COUNT];	///< "player<slot>" of each co-op seat's slot, NAMEKEY_INVALID for none
+	Int						m_localSeat;											///< this machine's seat on its shared Player, 0 otherwise
+	Bool					m_sharedSeats;										///< a co-op mission or a Captain game: some Player has seats
+	Int						m_slotSeat[MAX_PLAYER_COUNT];			///< seat of each network slot, -1 for none (indexed by slot)
+	Player				*m_slotPlayer[MAX_PLAYER_COUNT];	///< the Player each seat's slot drives, NULL for none
+	NameKeyType		m_slotNameKey[MAX_PLAYER_COUNT];	///< "player<slot>" of each seat's slot, NAMEKEY_INVALID for none
+
+	void clearSeats();
+	void addSeat( Int slot, Player *player );
 
 };
 

@@ -428,7 +428,8 @@ void InGameChat_sendLine( UnicodeString msg, InGameChatType type, Int toSlot )
 		{
 			if (toSlot >= 0)
 			{
-				if (i == toSlot || player == localPlayer)
+				// by slot: a Captain mate drives this same Player and is not in the whisper
+				if (i == toSlot || i == TheGameInfo->getLocalSlotNum())
 					playerMask |= slotBit(i);
 				continue;
 			}

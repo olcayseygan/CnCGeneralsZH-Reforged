@@ -409,6 +409,18 @@ public:
   Int getCoopDifficulty() const { return m_coopDifficulty; }
   Int getCoopGeneral() const { return m_coopGeneral; }
 
+  // Captain mode (docs/plans/CAPTAIN-MODE.md): every team of humans commands one country.  CP=1 rides
+  // the string only when on.  The lowest occupied slot of a team owns its Side; captainOwnerSlot is that
+  // slot (the slot itself when the mode is off, or for a slot with no team), isCaptainMate a slot whose
+  // owner is another one.
+  void setCaptain( Bool captain ) { m_captain = captain; }
+  Bool getCaptain() const { return m_captain; }
+  Int captainOwnerSlot( Int slot ) const;
+  Bool isCaptainMate( Int slot ) const { return captainOwnerSlot( slot ) != slot; }
+  /// why a captain room cannot start, NULL when it can: a computer seat, a human with no team or alone
+  /// on his team, fewer than two teams
+  const char *captainStartRefusal() const;
+
 protected:
 	SlotMask m_preorderMask;
 	Int m_crcInterval;
@@ -448,6 +460,7 @@ protected:
   Int m_coopMission; // CM
   Int m_coopDifficulty; // CD
   Int m_coopGeneral; // CG
+  Bool m_captain; // CP
 };
 
 extern GameInfo *TheGameInfo;

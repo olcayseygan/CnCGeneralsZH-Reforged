@@ -120,8 +120,9 @@ public:
 
 	void reset( void );
 
-	/// MSG_QUEUE_NEXT_ORDER: the next message from this player is queued in this way
-	void setNextOrderMode( Int mode );
+	/// MSG_QUEUE_NEXT_ORDER: the next message from this seat of the player is queued in this way (a shared
+	/// Player's seats each shift their own orders, CAPTAIN-MODE.md; every other player has seat 0 alone)
+	void setNextOrderMode( Int mode, Int seat );
 
 	/**
 		Called for every message the player sends.  Returns TRUE when the message was a queued order and
@@ -134,8 +135,8 @@ public:
 	/// A MSG_QUEUE_NEXT_ORDER with no order behind it in the same frame is forgotten, not carried over.
 	void forgetNextOrderMode( void ) { m_nextOrderMode = ORDER_QUEUE_NONE; }
 
-	/// The mark the last MSG_QUEUE_NEXT_ORDER left, used up.  A placement reads it for itself.
-	Int takeNextOrderMode( void ) { const Int mode = m_nextOrderMode; m_nextOrderMode = ORDER_QUEUE_NONE; return mode; }
+	/// The mark the last MSG_QUEUE_NEXT_ORDER of this seat left, used up.  A placement reads it for itself.
+	Int takeNextOrderMode( Int seat );
 
 	/// A placement made with shift: site goes up when builder's list gets to it
 	void queueConstruction( const Object *site, Object *builder, Player *owner );
@@ -163,6 +164,7 @@ private:
 
 	OrderChainList	m_chains;
 	Int							m_nextOrderMode;		///< an OrderQueueMode, set by MSG_QUEUE_NEXT_ORDER for the message after it
+	Int							m_nextOrderSeat;		///< the seat that set m_nextOrderMode, the only one it applies to
 };
 
 /** TRUE while the queue is handing an order to its units: the dispatcher has already seen that order

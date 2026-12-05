@@ -83,7 +83,8 @@ PlayerList::PlayerList() :
 	m_playerCount(0),
 	m_coopPlayer(NULL),
 	m_coopSeatCount(0),
-	m_localSeat(0)
+	m_localSeat(0),
+	m_sharedSeats(FALSE)
 {
 	// we only allocate a few of these, so don't bother pooling 'em
 	for (Int i = 0; i < MAX_PLAYER_COUNT; i++)
@@ -127,13 +128,13 @@ Player *PlayerList::findPlayerWithNameKey(NameKeyType key)
 			return m_players[i];
 		}
 	}
-	// a co-op seat's "player<slot>" names the shared Player (COOP-MISSIONS.md)
-	if (m_coopPlayer != NULL && key != NAMEKEY_INVALID)
+	// a seat's "player<slot>" names the Player it shares (co-op missions, Captain mode)
+	if (m_sharedSeats && key != NAMEKEY_INVALID)
 	{
 		for (Int slot = 0; slot < MAX_SLOTS; ++slot)
 		{
 			if (m_slotNameKey[slot] == key)
-				return m_coopPlayer;
+				return m_slotPlayer[slot];
 		}
 	}
 	return NULL;
@@ -142,20 +143,63 @@ Player *PlayerList::findPlayerWithNameKey(NameKeyType key)
 //-----------------------------------------------------------------------------
 Int PlayerList::getSeatForSlot( Int slot ) const
 {
-	if (m_coopPlayer == NULL || slot < 0 || slot >= MAX_SLOTS || m_slotSeat[slot] < 0)
+	if (!m_sharedSeats || slot < 0 || slot >= MAX_SLOTS || m_slotSeat[slot] < 0)
 		return 0;
 	return m_slotSeat[slot];
 }
 
 //-----------------------------------------------------------------------------
-Int PlayerList::getSlotForSeat( Int seat ) const
+Player *PlayerList::getSlotPlayer( Int slot ) const
+{
+	return (slot >= 0 && slot < MAX_SLOTS) ? m_slotPlayer[slot] : NULL;
+}
+
+//-----------------------------------------------------------------------------
+Int PlayerList::getSlotForSeat( const Player *player, Int seat ) const
 {
 	for (Int slot = 0; slot < MAX_SLOTS; ++slot)
 	{
-		if (m_slotSeat[slot] == seat)
+		if (m_slotPlayer[slot] == player && m_slotSeat[slot] == seat)
 			return slot;
 	}
 	return -1;
+}
+
+//-----------------------------------------------------------------------------
+void PlayerList::clearSeats()
+{
+	m_coopPlayer = NULL;
+	m_coopSeatCount = 0;
+	m_localSeat = 0;
+	m_sharedSeats = FALSE;
+	for (Int s = 0; s < MAX_PLAYER_COUNT; ++s)
+	{
+		m_slotSeat[s] = -1;
+		m_slotPlayer[s] = NULL;
+		m_slotNameKey[s] = NAMEKEY_INVALID;
+	}
+}
+
+//-----------------------------------------------------------------------------
+/** The next seat on player is this slot's; the first seat's slot is the Player's slot index, so the
+		network's per-player questions about it name somebody. */
+void PlayerList::addSeat( Int slot, Player *player )
+{
+	Int seat = 0;
+	for (Int s = 0; s < MAX_SLOTS; ++s)
+	{
+		if (m_slotPlayer[s] == player)
+			++seat;
+	}
+	if (seat == 0)
+		setSlotIndex( player->getPlayerIndex(), slot );
+	m_slotSeat[slot] = seat;
+	m_slotPlayer[slot] = player;
+	AsciiString seatName;
+	seatName.format( "player%d", slot );
+	m_slotNameKey[slot] = TheNameKeyGenerator->nameToKey( seatName );
+	m_sharedSeats = TRUE;
+	player->setSeatCount( seat + 1 );
 }
 
 //-----------------------------------------------------------------------------
@@ -314,14 +358,7 @@ void PlayerList::newGame()
 //-----------------------------------------------------------------------------
 void PlayerList::init()
 {
-	m_coopPlayer = NULL;
-	m_coopSeatCount = 0;
-	m_localSeat = 0;
-	for (Int s = 0; s < MAX_PLAYER_COUNT; ++s)
-	{
-		m_slotSeat[s] = -1;
-		m_slotNameKey[s] = NAMEKEY_INVALID;
-	}
+	clearSeats();
 
 	m_playerCount = 1;
 	m_players[0]->init(NULL);
@@ -618,43 +655,32 @@ void PlayerList::assignSlotIndices( const GameInfo *gameInfo )
 	for (int i = 0; i < MAX_PLAYER_COUNT; i++)
 		m_slotIndices[i] = -1;
 
-	m_coopPlayer = NULL;
-	m_coopSeatCount = 0;
-	m_localSeat = 0;
-	for (Int s = 0; s < MAX_PLAYER_COUNT; ++s)
-	{
-		m_slotSeat[s] = -1;
-		m_slotNameKey[s] = NAMEKEY_INVALID;
-	}
+	clearSeats();
 
 	if (gameInfo == NULL)
 		return;
 
 	/* A co-op mission: the human slots get no side of their own, each is a seat on the map's human
-		 Player (newGame made it the local one, on every peer alike).  The first seat's slot is its
-		 slot index, so the network's per-player questions about it name somebody. */
+		 Player (newGame made it the local one, on every peer alike). */
 	if (TheGameLogic->isCoopMission() && m_local != NULL && m_local != getNeutralPlayer())
 	{
 		m_coopPlayer = m_local;
-		AsciiString seatName;
 		for (Int slot = 0; slot < MAX_SLOTS; ++slot)
 		{
 			const GameSlot *gameSlot = gameInfo->getConstSlot( slot );
-			if (gameSlot == NULL || !gameSlot->isHuman())
-				continue;
-			if (m_coopSeatCount == 0)
-				setSlotIndex( m_coopPlayer->getPlayerIndex(), slot );
-			m_slotSeat[slot] = m_coopSeatCount++;
-			seatName.format( "player%d", slot );
-			m_slotNameKey[slot] = TheNameKeyGenerator->nameToKey( seatName );
+			if (gameSlot != NULL && gameSlot->isHuman())
+				addSeat( slot, m_coopPlayer );
 		}
-		m_coopPlayer->setSeatCount( max( 1, m_coopSeatCount ) );
-		m_localSeat = max( 0, getSeatForSlot( gameInfo->getLocalSlotNum() ) );
+		m_coopSeatCount = m_coopPlayer->getSeatCount();
+		m_localSeat = getSeatForSlot( gameInfo->getLocalSlotNum() );
 		DEBUG_LOG(("Co-op mission: %d seats on player %d (%s)\n", m_coopSeatCount, m_coopPlayer->getPlayerIndex(),
 			TheNameKeyGenerator->keyToName( m_coopPlayer->getPlayerNameKey() ).str()));
 		return;
 	}
 
+	/* Captain mode: a team's lowest slot made the side (GameLogic::startNewGame), and every human slot of
+		 the team, that one first, is a seat on it.  Other slots map to their own side as always. */
+	const Bool captain = TheGameLogic->isCaptainGame();
 	AsciiString playerName;
 	for (Int slot = 0; slot < MAX_SLOTS; ++slot)
 	{
@@ -662,9 +688,25 @@ void PlayerList::assignSlotIndices( const GameInfo *gameInfo )
 		if (gameSlot == NULL || !gameSlot->isOccupied())
 			continue;
 
-		playerName.format( "player%d", slot );
+		const Int owner = captain ? gameInfo->captainOwnerSlot( slot ) : slot;
+		playerName.format( "player%d", owner );
 		Player *player = findPlayerWithNameKey( TheNameKeyGenerator->nameToKey( playerName ) );
-		if (player)
+		if (player == NULL)
+			continue;
+		const Bool teamed = captain && gameSlot->isHuman() && gameSlot->getTeamNumber() >= 0
+			&& gameSlot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER;
+		if (teamed)
+			addSeat( slot, player );
+		else
 			setSlotIndex( player->getPlayerIndex(), slot );
+	}
+	if (captain)
+	{
+		m_localSeat = getSeatForSlot( gameInfo->getLocalSlotNum() );
+		for (Int slot = 0; slot < MAX_SLOTS; ++slot)
+		{
+			if (m_slotSeat[slot] >= 0)
+				DEBUG_LOG(("Captain: slot %d is seat %d of player %d\n", slot, m_slotSeat[slot], m_slotPlayer[slot]->getPlayerIndex()));
+		}
 	}
 }

@@ -731,19 +731,21 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 		return;
 	}
 
-	/* A co-op mission's seat (COOP-MISSIONS.md): the sender's selection and hotkey squads are the ones
-		 this message reads and writes, and the seat goes back to what it was however the message ends.
-		 Every other game has seat 0 alone. */
+	/* A seat on a shared Player (a co-op mission, a Captain team): the sender's selection and hotkey
+		 squads are the ones this message reads and writes, and the seat goes back to what it was however
+		 the message ends.  Every other game has seat 0 alone. */
 	struct SeatScope
 	{
 		Player *player;
 		Int was;
 		SeatScope( Player *p, Int seat ) : player( p ), was( p->getActiveSeat() ) { p->setActiveSeat( seat ); }
 		~SeatScope() { player->setActiveSeat( was ); }
-	} seatScope( thisPlayer, (thisPlayer == ThePlayerList->getCoopPlayer()) ? ThePlayerList->getSeatForSlot( msg->getSlot() ) : 0 );
+	};
+	const Bool fromSeat = msg->getSlot() >= 0 && ThePlayerList->getSlotPlayer( msg->getSlot() ) == thisPlayer;
+	SeatScope seatScope( thisPlayer, fromSeat ? ThePlayerList->getSeatForSlot( msg->getSlot() ) : 0 );
 
-	// a seat that left a co-op mission gives no more orders; its CRCs and its leaving still count
-	if (thisPlayer == ThePlayerList->getCoopPlayer() && msg->getSlot() >= 0 && thisPlayer->isSeatGone( thisPlayer->getActiveSeat() )
+	// a seat that left gives no more orders; its CRCs and its leaving still count
+	if (fromSeat && thisPlayer->isSeatGone( thisPlayer->getActiveSeat() )
 			&& msg->getType() > GameMessage::MSG_BEGIN_NETWORK_MESSAGES && msg->getType() < GameMessage::MSG_END_NETWORK_MESSAGES
 			&& msg->getType() != GameMessage::MSG_LOGIC_CRC && msg->getType() != GameMessage::MSG_SELF_DESTRUCT)
 		return;
@@ -849,7 +851,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 		//---------------------------------------------------------------------------------------------
 		case GameMessage::MSG_QUEUE_NEXT_ORDER:
 		{
-			thisPlayer->getOrderQueue()->setNextOrderMode( msg->getArgument( 0 )->integer );
+			thisPlayer->getOrderQueue()->setNextOrderMode( msg->getArgument( 0 )->integer, thisPlayer->getActiveSeat() );
 			break;
 		}
 
@@ -2346,10 +2348,12 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 				break;
 
 			const ThingTemplate *whatToCreate = TheThingFactory->findByTemplateID( msg->getArgument( 0 )->integer );
-			const Int squad = msg->getArgument( 1 )->integer;
+			const Int hotkey = msg->getArgument( 1 )->integer;
 			if( whatToCreate == NULL || whatToCreate->isKindOf( KINDOF_STRUCTURE )
-					|| ( squad != -1 && !isValidHotkeySquadIndex( squad ) ) )
+					|| ( hotkey != -1 && !isValidHotkeySquadIndex( hotkey ) ) )
 				break;
+			// the sender's seat's squad (Player::squadTag): the hotkey number itself outside a shared Player
+			const Int squad = hotkey == -1 ? -1 : thisPlayer->getActiveSquadTag( hotkey );
 
 			Object *factory = NULL;
 			if( argCount == 3 )
@@ -2511,7 +2515,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 		{
 			// shift on the placement: the builder goes when its list gets there (read before any break,
 			// so a refused placement does not leave the mark for the next message)
-			const Bool queued = thisPlayer->getOrderQueue()->takeNextOrderMode() != ORDER_QUEUE_NONE;
+			const Bool queued = thisPlayer->getOrderQueue()->takeNextOrderMode( thisPlayer->getActiveSeat() ) != ORDER_QUEUE_NONE;
 
 			const ThingTemplate *place;
 			Coord3D loc;
@@ -3204,14 +3208,14 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 		// --------------------------------------------------------------------------------------------
 		case GameMessage::MSG_SELF_DESTRUCT:
 		{
-			/* Last seat standing (COOP-MISSIONS.md): a co-op seat that quits or forfeits leaves the mission to
-				 its mates, and the shared Player gives up only when every seat has gone. */
-			if (thisPlayer == ThePlayerList->getCoopPlayer() && thisPlayer->getSeatCount() > 1)
+			/* Last seat standing (COOP-MISSIONS.md, CAPTAIN-MODE.md): a seat that quits or forfeits leaves the
+				 side to its mates, and the shared Player gives up only when every seat has gone. */
+			if (fromSeat && thisPlayer->getSeatCount() > 1)
 			{
 				const Int seat = ThePlayerList->getSeatForSlot( msg->getSlot() );
 				const Bool allGone = thisPlayer->markSeatGone( seat );
-				DEBUG_LOG(("Co-op mission: seat %d (slot %d) left on frame %d%s\n", seat, msg->getSlot(), m_frame,
-					allGone ? ", the last one: the mission is lost" : ", its mates play on"));
+				DEBUG_LOG(("Shared side: seat %d (slot %d) left on frame %d%s\n", seat, msg->getSlot(), m_frame,
+					allGone ? ", the last one: the side gives up" : ", its mates play on"));
 				if (!allGone)
 					break;
 			}
@@ -3336,8 +3340,8 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			if (TheNetwork)
 			{
 				Int slotIndex = -1;
-				// a co-op mission's seats share one Player and its mission name: the slot says who sent it
-				if (isCoopMission())
+				// a co-op mission's or a Captain team's seats share one Player and its name: the slot says who sent it
+				if (isSharedSeatGame())
 					slotIndex = msg->getSlot();
 				else
 				for (Int i=0; i<MAX_SLOTS; ++i)
@@ -3370,8 +3374,8 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 					//thisPlayer->getPlayerDisplayName().str(), m_frame));
 				// by the frame it was computed on (argument 2): one execution frame can carry several (GameLogic.cpp, MSG_LOGIC_CRC)
 				const UnsignedInt crcFrame = (UnsignedInt)msg->getArgument(2)->integer;
-				// by slot in a co-op mission, where two slots share the player index (processCommandList)
-				m_cachedCRCs[crcFrame][isCoopMission() ? slotIndex : msg->getPlayerIndex()] = newCRC;
+				// by slot when seats are shared, where two slots share the player index (processCommandList)
+				m_cachedCRCs[crcFrame][isSharedSeatGame() ? slotIndex : msg->getPlayerIndex()] = newCRC;
 			}
 			else if (TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK)
 			{

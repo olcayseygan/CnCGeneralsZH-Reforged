@@ -238,6 +238,13 @@ public:
 	Bool isMissionGame( void ) { return isInSinglePlayerGame() || isCoopMission(); }
 	Bool isCoopMissionWon( void ) const;
 
+	/* Captain mode (docs/plans/CAPTAIN-MODE.md): a LAN or online game whose options carry CP=1.  Each
+		 team plays one side, made by its lowest slot, and every human of the team is a seat on it.  Set
+		 from the options by startNewGame like the co-op kind.  isSharedSeatGame() is either mode: some
+		 Player is driven by more than one slot. */
+	Bool isCaptainGame( void ) const { return m_captain; }
+	Bool isSharedSeatGame( void ) const { return m_coopKind != 0 || m_captain; }
+
 	//Kris: Cut isLoadingGame() and replaced with isLoadingMap() and isLoadingSave() -- reason: nomenclature
 	//Bool isLoadingGame() const { return m_loadingScene; }		// This is the old function that isn't very clear on it's definition.
 	Bool isLoadingMap() const { return m_loadingMap; }			// Whenever a map is in the process of loading.
@@ -536,6 +543,7 @@ private:
 
 	Int m_gameMode;
 	Int m_coopKind;					///< GameInfo::COOP_KIND_* of the last match started, 0 when it was no co-op mission
+	Bool m_captain;					///< the last match started was a Captain game (CP=1)
 	Int m_rankLevelLimit;
   UnsignedShort m_superweaponRestriction;
 	UnsignedInt m_peaceTimeEndFrame;	///< logic frame the lobby's peace time runs out on, 0 = no peace time

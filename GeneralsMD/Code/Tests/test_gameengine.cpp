@@ -28799,9 +28799,18 @@ TEST(order_queue_kinds_nest)
 TEST(order_queue_mark_is_used_once)
 {
 	OrderQueue queue;
-	queue.setNextOrderMode( ORDER_QUEUE_APPEND );
-	CHECK_EQ( queue.takeNextOrderMode(), (Int)ORDER_QUEUE_APPEND );
-	CHECK_EQ( queue.takeNextOrderMode(), (Int)ORDER_QUEUE_NONE );
+	queue.setNextOrderMode( ORDER_QUEUE_APPEND, 0 );
+	CHECK_EQ( queue.takeNextOrderMode( 0 ), (Int)ORDER_QUEUE_APPEND );
+	CHECK_EQ( queue.takeNextOrderMode( 0 ), (Int)ORDER_QUEUE_NONE );
+}
+
+// A shared Player's seats (Captain, co-op) each shift their own orders: one seat's mark is not another's.
+TEST(order_queue_mark_belongs_to_its_seat)
+{
+	OrderQueue queue;
+	queue.setNextOrderMode( ORDER_QUEUE_APPEND, 1 );
+	CHECK_EQ( queue.takeNextOrderMode( 0 ), (Int)ORDER_QUEUE_NONE );
+	CHECK_EQ( queue.takeNextOrderMode( 1 ), (Int)ORDER_QUEUE_APPEND );
 }
 
 TEST(scenario_parses_the_order_lines)
@@ -30715,6 +30724,45 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	std::string oddCoop = odd.str();
 	oddCoop.insert( oddCoop.find( ";S=H" ) + 1, "CO=9;" );
 	CHECK( !ParseAsciiStringToGameInfo( &guest, AsciiString( oddCoop.c_str() ) ) );
+
+	/* Captain mode (CAPTAIN-MODE.md) rides CP=1 only when on, and the lowest seat of a team owns its
+	   country. */
+	CHECK( strstr( picked.str(), "CP=" ) == NULL );
+	CHECK( !guest.getCaptain() );
+	host.setCaptain( TRUE );
+	const AsciiString captain = GameInfoOptionsString( &host, mapPath, 0 );
+	CHECK( strstr( captain.str(), "CP=1;" ) != NULL );
+	CHECK( ParseAsciiStringToGameInfo( &guest, captain ) );
+	CHECK( guest.getCaptain() );
+	host.setCaptain( FALSE );
+	CHECK_STR( GameInfoOptionsString( &host, mapPath, 0 ).str(), picked.str() );
+	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	CHECK( !guest.getCaptain() );
+	{
+		SkirmishGameInfo teams;
+		teams.init();
+		const Int teamOf[] = { 1, 0, 1, 0 };
+		for (Int i = 0; i < 4; ++i)
+		{
+			GameSlot seat;
+			seat.setState( SLOT_PLAYER, playerName );
+			seat.setTeamNumber( teamOf[ i ] );
+			teams.setSlot( i, seat );
+		}
+		CHECK_EQ( teams.captainOwnerSlot( 2 ), 2 );	// off: every seat its own
+		teams.setCaptain( TRUE );
+		CHECK_EQ( teams.captainOwnerSlot( 0 ), 0 );
+		CHECK_EQ( teams.captainOwnerSlot( 1 ), 1 );
+		CHECK_EQ( teams.captainOwnerSlot( 2 ), 0 );
+		CHECK_EQ( teams.captainOwnerSlot( 3 ), 1 );
+		CHECK( teams.isCaptainMate( 3 ) && !teams.isCaptainMate( 1 ) );
+		CHECK( teams.captainStartRefusal() == NULL );
+		teams.getSlot( 3 )->setTeamNumber( 2 );
+		CHECK_STR( teams.captainStartRefusal(), "GUI:CaptainTeamOfOne" );
+		teams.getSlot( 3 )->setTeamNumber( -1 );
+		CHECK_STR( teams.captainStartRefusal(), "GUI:CaptainNeedsTeams" );
+		CHECK_EQ( teams.captainOwnerSlot( 3 ), 3 );
+	}
 
 	// the host's answer to a guest's request
 	GameSlot *asker = host.getSlot( 0 );

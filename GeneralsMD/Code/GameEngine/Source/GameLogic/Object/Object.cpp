@@ -1843,7 +1843,7 @@ void Object::setBuilder( const Object *obj )
 //=============================================================================
 void Object::setReinforcement( Int squad, const Coord3D *destination, Bool retargeted )
 {
-	if( !isValidHotkeySquadIndex( squad ) || destination == NULL )
+	if( !isValidSquadTag( squad ) || destination == NULL )
 	{
 		m_reinforcementSquad = -1;
 		m_reinforcementDestination.zero();

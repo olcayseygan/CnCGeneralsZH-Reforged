@@ -656,6 +656,56 @@ void GameInfo::setCoop( Int kind, AsciiString campaign, Int mission, Int difficu
 	m_coopGeneral = max( 0, general );
 }
 
+/// a seat that plays a side: occupied, and not watching
+static Bool captainPlays( const GameSlot *slot )
+{
+	return slot != NULL && slot->isOccupied() && slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER;
+}
+
+Int GameInfo::captainOwnerSlot( Int slot ) const
+{
+	if (!m_captain || slot < 0 || slot >= MAX_SLOTS)
+		return slot;
+	const GameSlot *own = getConstSlot( slot );
+	if (!captainPlays( own ) || own->getTeamNumber() < 0)
+		return slot;
+	for (Int i = 0; i < slot; ++i)
+	{
+		const GameSlot *other = getConstSlot( i );
+		if (captainPlays( other ) && other->getTeamNumber() == own->getTeamNumber())
+			return i;
+	}
+	return slot;
+}
+
+const char *GameInfo::captainStartRefusal() const
+{
+	Int teamSize[ MAX_SLOTS ];
+	for (Int t = 0; t < MAX_SLOTS; ++t)
+		teamSize[ t ] = 0;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		const GameSlot *slot = getConstSlot( i );
+		if (!captainPlays( slot ))
+			continue;
+		if (slot->isAI())
+			return "GUI:CaptainNoComputers";
+		const Int team = slot->getTeamNumber();
+		if (team < 0 || team >= MAX_SLOTS)
+			return "GUI:CaptainNeedsTeams";
+		++teamSize[ team ];
+	}
+	Int teams = 0;
+	for (Int t = 0; t < MAX_SLOTS; ++t)
+	{
+		if (teamSize[ t ] == 1)
+			return "GUI:CaptainTeamOfOne";
+		if (teamSize[ t ] > 1)
+			++teams;
+	}
+	return teams < 2 ? "GUI:CaptainTwoTeams" : NULL;
+}
+
 void GameInfo::reset( void )
 {
 	setCRCInterval(NET_CRC_INTERVAL);
@@ -690,6 +740,7 @@ void GameInfo::reset( void )
   m_aodLevel = AOD_LEVEL_EASY;	// a room sets its own pick (AOD_LEVEL_ROOM) as it opens
   m_gameSpeedPercent = getDefaultGameSpeedPercent();	// the base's from the constructor, the room kind's after
   setCoop( COOP_KIND_NONE, AsciiString::TheEmptyString, 0, 0, 0 );
+  m_captain = FALSE;
 
 	//
 
@@ -1558,6 +1609,7 @@ static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiSt
 	concatOptionUnlessZero(optionsString, "PT", game->getPeaceTime());
 	concatOptionUnlessZero(optionsString, "UL", game->getUnitLimit());
 	concatOptionUnlessZero(optionsString, "PR", game->getProRules() ? 1 : 0);
+	concatOptionUnlessZero(optionsString, "CP", game->getCaptain() ? 1 : 0);	// CAPTAIN-MODE.md; an old build refuses it
 	concatOptionUnlessZero(optionsString, "IS", game->getIncomeSharing());
 	concatOptionUnlessZero(optionsString, "TR", game->getTechRespawn());
 	concatOptionUnlessZero(optionsString, "PL", game->getSupplyPileLimit());
@@ -1775,6 +1827,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
   Int peaceTime = 0; // absent from the string = off, so an older host is still joinable
   Int unitLimit = 0; // the same
   Bool proRules = FALSE; // the same
+  Bool captain = FALSE; // absent = every country one player's
   Int incomeSharing = INCOME_SHARING_OFF; // the same
   Int techRespawn = 0; // the same
   Int supplyPileLimit = 0; // the same
@@ -1888,6 +1941,10 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
     else if (key.compare("PR") == 0 )
     {
       proRules = atoi(val.str()) != 0;
+    }
+    else if (key.compare("CP") == 0 )
+    {
+      captain = atoi(val.str()) != 0;
     }
     else if (key.compare("IS") == 0 )
     {
@@ -2342,6 +2399,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
     game->setAodLevel( aodLevel );
     game->setGameSpeedPercent( gameSpeedPercent != 0 ? gameSpeedPercent : game->getDefaultGameSpeedPercent() );
     game->setCoop( coopKind, coopCampaign, coopMission, coopDifficulty, coopGeneral );
+    game->setCaptain( captain );
 
 		return true;
 	}

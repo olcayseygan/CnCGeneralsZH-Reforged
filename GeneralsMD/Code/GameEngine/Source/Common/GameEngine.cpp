@@ -1090,6 +1090,9 @@ static void startAutoNetGame( void )
 		TheLAN->GetMyGame()->setCoop( TheGlobalData->m_coopKind, TheGlobalData->m_coopCampaign,
 			TheGlobalData->m_coopMission, TheGlobalData->m_coopDifficulty, TheGlobalData->m_coopGeneral );
 	}
+	// -captain: each -teams team plays one side, its first seat's (CAPTAIN-MODE.md); every copy is given it alike
+	if (started && !coop && findEarlyCommandLineOption( L"-captain" ) != NULL)
+		TheLAN->GetMyGame()->setCaptain( TRUE );
 
 	/* -rejoin <file> plays the match from a replay on this disk, -rejoinfrom <slot> from the one that seat
 		 sends once the room has taken this seat back.  A refused replay would start the match from frame 0

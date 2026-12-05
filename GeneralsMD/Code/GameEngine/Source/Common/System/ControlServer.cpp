@@ -872,8 +872,8 @@ static const char *seatRefusal( Int slot, Bool orders )
 	if (TheGameLogic->isInLanGame() || TheNetwork != NULL)
 	{
 		const Player *local = ThePlayerList->getLocalPlayer();
-		// a co-op mission's seats share one Player, so this machine's seat is its own slot, not the Player's
-		const Int localSlot = TheGameLogic->isCoopMission() && TheGameInfo ? TheGameInfo->getLocalSlotNum()
+		// shared seats (co-op, Captain) share one Player, so this machine's seat is its own slot, not the Player's
+		const Int localSlot = TheGameLogic->isSharedSeatGame() && TheGameInfo ? TheGameInfo->getLocalSlotNum()
 			: (local ? ThePlayerList->getSlotIndex( local->getPlayerIndex() ) : -1);
 		if (local == NULL || local->isPlayerObserver() || localSlot != slot)
 			return "a LAN match answers only for the local player's own seat";

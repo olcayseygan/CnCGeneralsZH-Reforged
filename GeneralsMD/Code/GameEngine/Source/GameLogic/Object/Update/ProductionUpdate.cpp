@@ -489,7 +489,7 @@ Bool ProductionUpdate::queueCreateUnit( const ThingTemplate *unitType, Productio
 	production->m_objectToProduce = unitType;
 	production->m_productionID = productionID;
 	production->m_exitDoor = exitDoor;
-	production->m_reinforcementSquad = isValidHotkeySquadIndex( reinforcementSquad ) ? reinforcementSquad : -1;
+	production->m_reinforcementSquad = isValidSquadTag( reinforcementSquad ) ? reinforcementSquad : -1;
 
 	// tie to the end of the production queue
 	addToProductionQueue( production );

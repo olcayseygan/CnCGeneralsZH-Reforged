@@ -400,7 +400,7 @@ static void OrderQueue_extendWalk( const Coord3D& dest, const std::vector<Object
 }
 
 //-------------------------------------------------------------------------------------------------
-OrderQueue::OrderQueue( void ) : m_nextOrderMode( ORDER_QUEUE_NONE )
+OrderQueue::OrderQueue( void ) : m_nextOrderMode( ORDER_QUEUE_NONE ), m_nextOrderSeat( 0 )
 {
 }
 
@@ -409,11 +409,13 @@ void OrderQueue::reset( void )
 {
 	m_chains.clear();
 	m_nextOrderMode = ORDER_QUEUE_NONE;
+	m_nextOrderSeat = 0;
 }
 
 //-------------------------------------------------------------------------------------------------
-void OrderQueue::setNextOrderMode( Int mode )
+void OrderQueue::setNextOrderMode( Int mode, Int seat )
 {
+	m_nextOrderSeat = seat;
 	if( mode < ORDER_QUEUE_APPEND || mode >= ORDER_QUEUE_MODE_COUNT )
 	{
 		DEBUG_CRASH(( "MSG_QUEUE_NEXT_ORDER: mode %d is not an OrderQueueMode", mode ));
@@ -421,6 +423,17 @@ void OrderQueue::setNextOrderMode( Int mode )
 		return;
 	}
 	m_nextOrderMode = mode;
+}
+
+//-------------------------------------------------------------------------------------------------
+Int OrderQueue::takeNextOrderMode( Int seat )
+{
+	// another seat's mark stays for its own order
+	if( seat != m_nextOrderSeat )
+		return ORDER_QUEUE_NONE;
+	const Int mode = m_nextOrderMode;
+	m_nextOrderMode = ORDER_QUEUE_NONE;
+	return mode;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -546,7 +559,7 @@ Bool OrderQueue::takeMessage( GameMessage *msg, AIGroup *selected, Player *owner
 	if( msg->getType() == GameMessage::MSG_DOZER_CONSTRUCT || msg->getType() == GameMessage::MSG_DOZER_CONSTRUCT_LINE )
 		return FALSE;
 
-	const Int mode = takeNextOrderMode();
+	const Int mode = takeNextOrderMode( owner->getActiveSeat() );
 
 	// buying one is no order to the units, so without shift it leaves their list alone
 	if( msg->getType() == GameMessage::MSG_QUEUE_UPGRADE )
@@ -755,7 +768,7 @@ void OrderQueue::queueConstruction( const Object *site, Object *builder, Player 
 	AIGroup *group = TheAI->createGroup();
 	group->add( builder );
 
-	m_nextOrderMode = ORDER_QUEUE_APPEND;
+	setNextOrderMode( ORDER_QUEUE_APPEND, owner->getActiveSeat() );
 	if( !takeMessage( msg, group, owner ) )
 		TheAI->destroyGroup( group );
 	msg->deleteInstance();

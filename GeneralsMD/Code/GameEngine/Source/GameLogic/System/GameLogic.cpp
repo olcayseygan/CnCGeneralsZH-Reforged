@@ -278,6 +278,7 @@ GameLogic::GameLogic( void )
 	m_startNewGame = FALSE;
 	m_gameMode = GAME_NONE;
 	m_coopKind = 0;
+	m_captain = FALSE;
 	m_rankLevelLimit = 1000;
 	m_peaceTimeEndFrame = 0;
 	m_kickVoteTarget = -1;
@@ -1627,6 +1628,9 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 		 seat that came back as an ordinary game would split from its mate. */
 	m_coopKind = (game && (TheNetwork || (TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK)))
 		? game->getCoopKind() : GameInfo::COOP_KIND_NONE;
+	// Captain mode (CAPTAIN-MODE.md), read the same way: a team's mates make no side of their own
+	m_captain = !isCoopMission() && game && (TheNetwork || (TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK))
+		&& game->getCaptain();
 	const Int coopSideSlot = isCoopMission() ? coopFirstHumanSlot( game ) : -1;
 	if (isCoopMission())
 	{
@@ -1647,7 +1651,14 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
     {
       m_superweaponRestriction = TheGameInfo->getSuperweaponRestriction();
       m_peaceTimeEndFrame = TheGameInfo->getPeaceTime() * 60 * LOGICFRAMES_PER_GAME_SECOND;
-      m_unitCap = (UnsignedInt)UnitLimitCapForSetting( TheGameInfo->getUnitLimit(), TheGameInfo->getNumNonObserverPlayers() );
+      // Auto shares the total among the sides: a Captain team is one side however many seats it has
+      Int sides = TheGameInfo->getNumNonObserverPlayers();
+      for (Int i = 0; m_captain && i < MAX_SLOTS; ++i)
+      {
+        if (TheGameInfo->isCaptainMate( i ))
+          --sides;
+      }
+      m_unitCap = (UnsignedInt)UnitLimitCapForSetting( TheGameInfo->getUnitLimit(), sides );
       m_incomeSharing = TheGameInfo->getIncomeSharing();
       m_techRespawnDelay = TheGameInfo->getTechRespawn() * 60 * LOGICFRAMES_PER_GAME_SECOND;
       m_supplyPileLimit = TheGameInfo->getSupplyPileLimit();
@@ -1817,6 +1828,9 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 				 and the other seats drive it (PlayerList::assignSlotIndices). */
 			if (isCoopMission() && (m_coopKind == GameInfo::COOP_KIND_CAMPAIGN || i != coopSideSlot))
 				continue;
+			// Captain mode: the team's lowest slot makes its side, the mates drive it (PlayerList::assignSlotIndices)
+			if (m_captain && game->isCaptainMate(i))
+				continue;
 
 			d.clear();
 			AsciiString playerName;
@@ -1825,7 +1839,15 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 			// A takeover seat is an AI slot everywhere in the lobby, but the player it makes is human:
 			// no AIPlayer is attached, so its base just sits there until you take it over in game.
 			d.setBool(TheKey_playerIsHuman, slot->isHuman() || slot->isTakeover());
-			d.setUnicodeString(TheKey_playerDisplayName, slot->getName());
+			UnicodeString displayName = slot->getName();
+			for (Int mate = i + 1; m_captain && mate < MAX_SLOTS; ++mate)
+			{
+				if (game->captainOwnerSlot(mate) != i)
+					continue;
+				displayName.concat(u" & ");
+				displayName.concat(game->getSlot(mate)->getName());
+			}
+			d.setUnicodeString(TheKey_playerDisplayName, displayName);
 			const PlayerTemplate* pt;
 			if (slot->getPlayerTemplate() >= 0)
 				pt = ThePlayerTemplateStore->getNthPlayerTemplate(slot->getPlayerTemplate());
@@ -1848,7 +1870,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 			{
 				GameSlot *teamSlot = game->getSlot(j);
 				// for check to see if we're trying to add ourselves; a co-op seat's mates are this side itself
-				if(i == j || !teamSlot->isOccupied() || isCoopMission())
+				if(i == j || !teamSlot->isOccupied() || isCoopMission() || (m_captain && game->isCaptainMate(j)))
 					continue;
 				
 				DEBUG_LOG(("Player %d is team %d\n", j, teamSlot->getTeamNumber()));
@@ -1917,8 +1939,9 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 			// that case, which is also the truthful answer.
 			//
 			GameSlot *localGameSlot = game->getSlot(game->getLocalSlotNum());
-			d.setBool(TheKey_multiplayerIsLocal, localGameSlot != NULL && slot->isHuman()
-								&& (isCoopMission() || slot->getName().compare(localGameSlot->getName().str()) == 0));
+			const Bool localDrivesThisSide = m_captain ? game->captainOwnerSlot(game->getLocalSlotNum()) == i
+				: (isCoopMission() || (localGameSlot != NULL && slot->getName().compare(localGameSlot->getName().str()) == 0));
+			d.setBool(TheKey_multiplayerIsLocal, localGameSlot != NULL && slot->isHuman() && localDrivesThisSide);
 
 /*
 			if (slot->getIP() == game->getLocalIP())
@@ -1959,7 +1982,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 
 			// by index: the name went through an ASCII translate and back, which no name with a
 			// letter outside Latin-1 survives, so such a player started with the host's camera
-			if (slot->isHuman() && (i == game->getLocalSlotNum() || isCoopMission())) {
+			if (slot->isHuman() && (i == game->getLocalSlotNum() || isCoopMission() || (m_captain && localDrivesThisSide))) {
 				localSlot = i;	// a co-op challenge's seats all open on the one side's start
 			}
 			TheSidesList->addSide(&d);
@@ -2307,7 +2330,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 		{
 			GameSlot *slot = game->getSlot(i);
 
-			if (!slot || !slot->isOccupied() || (isCoopMission() && i != coopSideSlot))
+			if (!slot || !slot->isOccupied() || (isCoopMission() && i != coopSideSlot) || (m_captain && game->isCaptainMate(i)))
 				continue;
 			
 			AsciiString playerName;
@@ -2550,7 +2573,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 		{
 			GameSlot *slot = game->getSlot(i);
 
-			if (!slot || !slot->isOccupied() || (isCoopMission() && i != coopSideSlot))
+			if (!slot || !slot->isOccupied() || (isCoopMission() && i != coopSideSlot) || (m_captain && game->isCaptainMate(i)))
 				continue;
 			
 			AsciiString playerName;
@@ -3339,9 +3362,9 @@ void GameLogic::processCommandList( CommandList *list )
 				const Int slot = ThePlayerList->getSlotIndex(p);
 				connected[p] = (slot < 0) ? TRUE : TheNetwork->isPlayerConnected(slot);
 			}
-			/* A co-op mission keys its CRCs by slot (MSG_LOGIC_CRC), two slots sharing one player index,
-				 so the table is the slots' own; past MAX_SLOTS nobody sends one. */
-			if (isCoopMission())
+			/* A co-op mission or a Captain game keys its CRCs by slot (MSG_LOGIC_CRC), two slots sharing one
+				 player index, so the table is the slots' own; past MAX_SLOTS nobody sends one. */
+			if (isSharedSeatGame())
 			{
 				for (Int p = 0; p < MAX_PLAYER_COUNT; ++p)
 					connected[p] = (p < MAX_SLOTS) && TheNetwork->isPlayerConnected(p);

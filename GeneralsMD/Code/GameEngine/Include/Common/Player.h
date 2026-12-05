@@ -291,6 +291,12 @@ inline Bool isValidHotkeySquadIndex( Int squadNumber )
 	return squadNumber >= 0 && squadNumber < NUM_HOTKEY_SQUADS;
 }
 
+/// a group panel reinforcement's squad tag (Player::squadTag): a hotkey squad on one of a Player's seats
+inline Bool isValidSquadTag( Int tag )
+{
+	return tag >= 0 && tag < MAX_PLAYER_COUNT * NUM_HOTKEY_SQUADS;
+}
+
 //
 // A network command names the object it acts on by id, and an id is only a number - nothing in the
 // message ties it to the machine that sent it, so a doctored one can name any object on the map,
@@ -946,10 +952,16 @@ public:
 	// remove an object from any hotkey squads that its in.
 	void removeObjectFromHotkeySquad(Object *objToRemove);
 
+	/* Group panel reinforcements name their squad by a tag: seat * NUM_HOTKEY_SQUADS + the hotkey number,
+		 so a shared Player's seats (Captain, co-op) each fill their own squads; on seat 0 the tag is the
+		 hotkey number itself.  The functions below that take a squad take this tag. */
+	static Int squadTag( Int seat, Int squad ) { return seat * NUM_HOTKEY_SQUADS + squad; }
+	Int getActiveSquadTag( Int squad ) const { return squadTag( m_activeSeat, squad ); }
+
 	// group panel (fork).  The centre of a hotkey squad's live members.  Reinforcements still walking
 	// to it are left out unless they are all that is left, and a member in a tunnel counts from where
 	// it is going, not the mouth it is waiting in.  FALSE when there is nobody to walk to.
-	Bool getHotkeySquadCentroid( Int squad, Coord3D *centroid );
+	Bool getHotkeySquadCentroid( Int squadTag, Coord3D *centroid );
 	// this player's finished factory that can queue the unit now: shortest queue, then nearest to
 	// squadCentre (left out when it is NULL), then lowest ObjectID.  NULL when none can.
 	Object *findFactoryForGroupUnit( const ThingTemplate *unit, const Coord3D *squadCentre ) const;
@@ -1192,6 +1204,8 @@ private:
 	Squad *&seatSquad( Int seat, Int n ) { return seat > 0 && seat <= (Int)m_extraSeats.size() ? m_extraSeats[seat - 1].squads[n] : m_squads[n]; }
 	Squad *const &seatSquad( Int seat, Int n ) const { return seat > 0 && seat <= (Int)m_extraSeats.size() ? m_extraSeats[seat - 1].squads[n] : m_squads[n]; }
 	Squad *&seatSelection( Int seat ) { return seat > 0 && seat <= (Int)m_extraSeats.size() ? m_extraSeats[seat - 1].selection : m_currentSelection; }
+	/// the squad a reinforcement tag names (squadTag), NULL for a tag naming none
+	Squad *taggedSquad( Int tag ) const { return tag >= 0 && tag < getSeatCount() * NUM_HOTKEY_SQUADS ? seatSquad( tag / NUM_HOTKEY_SQUADS, tag % NUM_HOTKEY_SQUADS ) : NULL; }
 	OrderQueue						m_orderQueue;						///< shift-queued orders, handed out as the units finish each one (fork)
 
 	Bool									m_isPlayerDead;

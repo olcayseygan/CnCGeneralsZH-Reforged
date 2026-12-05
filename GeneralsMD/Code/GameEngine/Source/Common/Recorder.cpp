@@ -905,9 +905,9 @@ void RecorderClass::writeToFile(GameMessage * msg) {
 
 	// Write the player index
 	Int playerIndex = msg->getPlayerIndex();
-	// a co-op mission's seats share a player index, so the slot rides above it (CAPTAIN-MODE.md);
-	// every other game writes the index it always wrote
-	if (TheGameLogic->isCoopMission() && playerIndex >= 0 && msg->getSlot() >= 0)
+	// a co-op mission's or a Captain team's seats share a player index, so the slot rides above it
+	// (CAPTAIN-MODE.md); every other game writes the index it always wrote
+	if (TheGameLogic->isSharedSeatGame() && playerIndex >= 0 && msg->getSlot() >= 0)
 		playerIndex |= (msg->getSlot() + 1) << 16;
 	replayWrite(playerIndex);
 
@@ -1237,8 +1237,8 @@ void RecorderClass::handleCRCMessage(UnsignedInt newCRC, Int playerIndex, Bool f
 	const Player *p = ThePlayerList->getNthPlayer(playerIndex);
 	if (!p || (p->getPlayerNameKey() == NAMEKEY(playerName)))
 		samePlayer = TRUE;
-	// a co-op mission's seats are one Player: the recording machine's CRCs are the ones its slot sent
-	if (slot >= 0 && TheGameLogic->isCoopMission())
+	// shared seats are one Player: the recording machine's CRCs are the ones its slot sent
+	if (slot >= 0 && TheGameLogic->isSharedSeatGame())
 		samePlayer = (slot == localPlayerIndex);
 	/* A game played on one machine recorded one CRC stream, that machine's, and it is the stream to
 		 check whatever seat it came from.  A skirmish watched with -observer writes it from the

@@ -4955,14 +4955,15 @@ static const Coord3D *hotkeyMemberPlace( const Object *obj )
 }
 
 //-------------------------------------------------------------------------------------------------
-Bool Player::getHotkeySquadCentroid( Int squad, Coord3D *centroid )
+Bool Player::getHotkeySquadCentroid( Int squadTag, Coord3D *centroid )
 {
-	if( !isValidHotkeySquadIndex( squad ) || m_squads[ squad ] == NULL || centroid == NULL )
+	Squad *group = taggedSquad( squadTag );
+	if( group == NULL || centroid == NULL )
 		return FALSE;
 
 	// reinforcements still on the road are left out, or the centre drifts back toward the factory.
 	// a member underground counts from where its trip ends, not the mouth it is waiting in.
-	const VecObjectPtr &members = m_squads[ squad ]->getLiveObjects();
+	const VecObjectPtr &members = group->getLiveObjects();
 	Coord3D sum;
 	sum.zero();
 	Int count = 0;
@@ -5117,7 +5118,7 @@ void Player::sendReinforcementToSquad( Object *unit, Int squad )
 		return;
 
 	removeObjectFromHotkeySquad( unit );
-	m_squads[ squad ]->addObject( unit );
+	taggedSquad( squad )->addObject( unit );
 	orderReinforcement( unit, squad, centre, FALSE );
 }
 
@@ -5125,13 +5126,14 @@ void Player::sendReinforcementToSquad( Object *unit, Int squad )
 void Player::onReinforcementIdle( Object *unit )
 {
 	const Int squad = unit->getReinforcementSquad();
-	if( !isValidHotkeySquadIndex( squad ) )
+	Squad *group = taggedSquad( squad );
+	if( squad < 0 )
 		return;
 
 	// once only: the second idle is the end of the walk, however far the squad has gone since
 	Coord3D centre;
 	const Coord3D sentTo = *unit->getReinforcementDestination();
-	if( unit->isReinforcementRetargeted() || m_squads[ squad ] == NULL || !m_squads[ squad ]->isOnSquad( unit )
+	if( unit->isReinforcementRetargeted() || group == NULL || !group->isOnSquad( unit )
 			|| !getHotkeySquadCentroid( squad, &centre ) )
 	{
 		unit->setReinforcement( -1, NULL, FALSE );
@@ -5156,13 +5158,14 @@ void Player::refreshReinforcementTunnel( Object *unit )
 		return;
 
 	const Int squad = unit->getReinforcementSquad();
-	if( !isValidHotkeySquadIndex( squad ) || unit->isReinforcementRetargeted() )
+	Squad *group = taggedSquad( squad );
+	if( group == NULL || unit->isReinforcementRetargeted() )
 		return;
 
 	AIUpdateInterface *ai = unit->getAI();
 	if( ai == NULL || !ai->hasTunnelTrip() )
 		return;
-	if( m_squads[ squad ] == NULL || !m_squads[ squad ]->isOnSquad( unit ) )
+	if( !group->isOnSquad( unit ) )
 		return;
 
 	const Coord3D *sentTo = unit->getReinforcementDestination();
@@ -5199,14 +5202,15 @@ static void countQueuedForSquad( Object *obj, void *userData )
 
 Int Player::countGroupReinforcements( Int squad ) const
 {
-	if( !isValidHotkeySquadIndex( squad ) || m_squads[ squad ] == NULL )
+	Squad *group = taggedSquad( squad );
+	if( group == NULL )
 		return 0;
 
 	// walking: they joined the squad on the way out, so its own list holds them
 	GroupReinforcementCount c;
 	c.squad = squad;
 	c.count = 0;
-	const VecObjectID &ids = m_squads[ squad ]->getObjectIDs();
+	const VecObjectID &ids = group->getObjectIDs();
 	for( VecObjectID::const_iterator it = ids.begin(); it != ids.end(); ++it )
 	{
 		const Object *obj = TheGameLogic->findObjectByID( *it );

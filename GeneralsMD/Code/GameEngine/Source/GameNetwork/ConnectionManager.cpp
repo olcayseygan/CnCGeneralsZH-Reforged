@@ -813,6 +813,18 @@ void ConnectionManager::sendPlayerForfeit(Int slot) {
 	netmsg->detach();
 }
 
+/// the network slots that drive a Player: its own slot, or every seat of a shared one (Captain, co-op)
+static Int slotsDriving(const Player *player, Int slots[MAX_SLOTS]) {
+	Int count = 0;
+	for (Int slot = 0; slot < MAX_SLOTS; ++slot) {
+		if ((ThePlayerList->getSlotPlayer(slot) == player) ||
+				((ThePlayerList->getSlotPlayer(slot) == NULL) && (ThePlayerList->getSlotIndex(player->getPlayerIndex()) == slot))) {
+			slots[count++] = slot;
+		}
+	}
+	return count;
+}
+
 /**
  * A seat that left the lockstep keeps its side, idle (DisconnectManager::updateDisconnectStatus).  Once
  * every enemy of a seat still playing has been away FORFEIT_FRAMES, the seats away lose: the router sends
@@ -847,13 +859,21 @@ void ConnectionManager::updateAbsentSeats() {
 				continue;
 			}
 			anyEnemy = TRUE;
-			const Int slot = ThePlayerList->getSlotIndex(other->getPlayerIndex());
-			if ((slot < 0) || (slot >= MAX_SLOTS) || (m_absentSince[slot] == 0) || (m_rejoinFrameFor[slot] != 0)) {
-				allAway = FALSE;
-				break;
+			// a Captain team is away only when every one of its seats is
+			Int slots[MAX_SLOTS];
+			const Int slotCount = slotsDriving(other, slots);
+			for (Int s = 0; s < slotCount; ++s) {
+				const Int slot = slots[s];
+				if ((m_absentSince[slot] == 0) || (m_rejoinFrameFor[slot] != 0)) {
+					allAway = FALSE;
+					break;
+				}
+				latest = max(latest, m_absentSince[slot]);
+				awaySlot = slot;
 			}
-			latest = max(latest, m_absentSince[slot]);
-			awaySlot = slot;
+			if (slotCount == 0) {
+				allAway = FALSE;
+			}
 		}
 		if (!anyEnemy || !allAway) {
 			continue;
@@ -868,10 +888,13 @@ void ConnectionManager::updateAbsentSeats() {
 							(present->getRelationship(other->getDefaultTeam()) != ENEMIES)) {
 						continue;
 					}
-					const Int slot = ThePlayerList->getSlotIndex(other->getPlayerIndex());
-					if ((slot >= 0) && (slot < MAX_SLOTS) && !m_forfeitSent[slot]) {
-						m_forfeitSent[slot] = TRUE;
-						sendPlayerForfeit(slot);
+					Int slots[MAX_SLOTS];
+					const Int slotCount = slotsDriving(other, slots);
+					for (Int s = 0; s < slotCount; ++s) {
+						if (!m_forfeitSent[slots[s]]) {
+							m_forfeitSent[slots[s]] = TRUE;
+							sendPlayerForfeit(slots[s]);
+						}
 					}
 				}
 			}

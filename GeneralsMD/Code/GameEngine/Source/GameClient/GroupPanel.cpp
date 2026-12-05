@@ -598,9 +598,14 @@ static void countTraining( Object *obj, void *userData )
 	const ProductionUpdateInterface *pu = obj->getProductionUpdateInterface();
 	if( pu == NULL )
 		return;
+	// this seat's squads only: a shared Player's other seats tag theirs past it (Player::squadTag)
+	const Int firstTag = Player::squadTag( ThePlayerList->getLocalSeat(), 0 );
 	for( const ProductionEntry *p = pu->firstProduction(); p; p = pu->nextProduction( p ) )
-		if( p->getProductionType() == PRODUCTION_UNIT && isValidHotkeySquadIndex( p->getReinforcementSquad() ) )
-			training[ p->getReinforcementSquad() ] += p->getProductionQuantityRemaining();
+	{
+		const Int hotkey = p->getReinforcementSquad() - firstTag;
+		if( p->getProductionType() == PRODUCTION_UNIT && isValidHotkeySquadIndex( hotkey ) )
+			training[ hotkey ] += p->getProductionQuantityRemaining();
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -678,7 +683,7 @@ static void gatherSquads( Player *player )
 				best = types[ t ].second;
 				row.main = types[ t ].first;
 			}
-		row.coming = player->countGroupReinforcements( squad );
+		row.coming = player->countGroupReinforcements( Player::squadTag( ThePlayerList->getLocalSeat(), squad ) );
 		s_rows[ s_rowCount++ ] = row;
 	}
 }
@@ -1192,7 +1197,8 @@ static void selectArrivals( Player *player )
 	{
 		const Bool seen = fresh || std::find( s_seenMembers.begin(), s_seenMembers.end(), *it ) != s_seenMembers.end();
 		Object *obj = seen ? NULL : TheGameLogic->findObjectByID( *it );
-		if( obj != NULL && obj->getReinforcementSquad() == s_shownSquad && !obj->isEffectivelyDead() )
+		if( obj != NULL && obj->getReinforcementSquad() == Player::squadTag( ThePlayerList->getLocalSeat(), s_shownSquad )
+				&& !obj->isEffectivelyDead() )
 		{
 			// no drawable yet, or still in the tunnel: looked at again on the next draw.  marking a
 			// contained one as seen here is how it came out of the tunnel and never joined the selection.

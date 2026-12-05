@@ -12283,6 +12283,15 @@ TEST(touch_hud_side_suffix_and_held_unit_count)
 	CHECK_EQ( TouchControls_unitsForHold( 1000, 0, 0 ), 4 );
 }
 
+/** A radial fan's names drop the keyboard hotkey's '&': "UAV Swa&rm" used to read UAV SWA&RM. */
+TEST(touch_fan_label_drops_hotkey_marker)
+{
+	CHECK( TouchControls_withoutHotkey( UnicodeString( u"UAV Swa&rm" ) ) == UnicodeString( u"UAV Swarm" ) );
+	CHECK( TouchControls_withoutHotkey( UnicodeString( u"&Build" ) ) == UnicodeString( u"Build" ) );
+	CHECK( TouchControls_withoutHotkey( UnicodeString( u"Rally Point" ) ) == UnicodeString( u"Rally Point" ) );
+	CHECK( TouchControls_withoutHotkey( UnicodeString::TheEmptyString ).isEmpty() );
+}
+
 /** The touch sheet every opened box fills the screen with (TouchBox::Sheet): the whole safe area, BACK
 	 48 dp tall at the bar's left, the body between the bar and the 64 dp key row, the main key at the
 	 row's right end and the next one a gap to its left; without keys the body runs to the foot.  A
@@ -12294,11 +12303,11 @@ TEST(touch_sheet_fills_the_safe_area)
 	CHECK_EQ( s.whole.hi.x, 2316 );
 	CHECK_EQ( s.whole.lo.y, 0 );
 	CHECK_EQ( s.whole.hi.y, 1080 );
-	CHECK_EQ( s.back.lo.x, 103 );
-	CHECK_EQ( s.back.hi.x, 441 );
+	CHECK_EQ( s.back.lo.x, 140 );
+	CHECK_EQ( s.back.hi.x, 478 );
 	CHECK_EQ( s.back.hi.y - s.back.lo.y, TouchUI_dpOn( TOUCH_TARGET_DP, 1080 ) );
 	CHECK_EQ( s.barBottom, 150 );
-	CHECK_EQ( s.title.lo.x, 479 );
+	CHECK_EQ( s.title.lo.x, 516 );
 	CHECK_EQ( s.title.hi.x, 2260 );
 	CHECK_EQ( s.body.lo.x, 140 );
 	CHECK_EQ( s.body.hi.x, 2260 );
@@ -12306,19 +12315,21 @@ TEST(touch_sheet_fills_the_safe_area)
 	CHECK_EQ( s.body.hi.y, 854 );
 	CHECK_EQ( s.keys.lo.y, 892 );
 	CHECK_EQ( s.keys.hi.y, 1042 );
+	CHECK_EQ( s.keys.lo.x, 140 );
+	CHECK_EQ( s.keys.hi.x, 2260 );
 	const IRegion2D primary = TouchBox::sheetKey( s, 0 );
 	const IRegion2D next = TouchBox::sheetKey( s, 1 );
-	CHECK_EQ( primary.hi.x, 2297 );
+	CHECK_EQ( primary.hi.x, 2260 );
 	CHECK_EQ( primary.hi.x - primary.lo.x, TouchUI_dpOn( TOUCH_PRIMARY_KEY_WIDTH_DP, 1080 ) );
 	CHECK_EQ( next.hi.x, primary.lo.x - s.gap );
-	CHECK( TouchBox::holds( s.back, 103, 19 ) );
-	CHECK( !TouchBox::holds( s.back, 441, 19 ) );
+	CHECK( TouchBox::holds( s.back, 140, 19 ) );
+	CHECK( !TouchBox::holds( s.back, 478, 19 ) );
 
 	// 16:9 has the same bar and rows, the safe area's own width
 	const TouchBox::Sheet n = TouchBox::sheetOn( 1920, 1080, 84, 0, 84, 0, TRUE );
 	CHECK_EQ( n.whole.hi.x, 1836 );
 	CHECK_EQ( n.body.hi.x, 1780 );
-	CHECK_EQ( TouchBox::sheetKey( n, 0 ).hi.x, 1817 );
+	CHECK_EQ( TouchBox::sheetKey( n, 0 ).hi.x, 1780 );
 
 	// no keys: the body runs to the foot and the row has no height
 	const TouchBox::Sheet bare = TouchBox::sheetOn( 2400, 1080, 84, 0, 84, 0, FALSE );
@@ -12329,6 +12340,21 @@ TEST(touch_sheet_fills_the_safe_area)
 	CHECK_EQ( TouchBox::scrolled( 6, 1, 10, 4 ), 6 );
 	CHECK_EQ( TouchBox::scrolled( 0, -1, 10, 4 ), 0 );
 	CHECK_EQ( TouchBox::scrolled( 0, 1, 3, 4 ), 0 );
+}
+
+/** BACK, the key row and the main key stand on the body's own left and right edges, so a sheet's rows,
+	 its rule and its keys line up on one edge at 20:9 and 16:9 alike. */
+TEST(touch_sheet_key_row_shares_body_edges)
+{
+	const Int widths[] = { 2400, 1920 };
+	for( Int i = 0; i < 2; ++i )
+	{
+		const TouchBox::Sheet s = TouchBox::sheetOn( widths[ i ], 1080, 84, 0, 84, 0, TRUE );
+		CHECK_EQ( s.keys.lo.x, s.body.lo.x );
+		CHECK_EQ( s.keys.hi.x, s.body.hi.x );
+		CHECK_EQ( s.back.lo.x, s.body.lo.x );
+		CHECK_EQ( TouchBox::sheetKey( s, 0 ).hi.x, s.body.hi.x );
+	}
 }
 
 /** The touch room's seat sheet (GUIUtil.cpp, openSeatSheet): the boxes a seat's sheet holds in each
@@ -12373,6 +12399,93 @@ TEST(touch_seat_sheet_holds_the_rows_boxes)
 	CHECK_EQ( label.lo.x, right.lo.x );
 	CHECK_EQ( label.lo.y, s.body.lo.y + 2 * ( band + box + s.gap ) );
 	CHECK( field.hi.y <= s.body.hi.y );
+}
+
+/** The seat sheet as drawn (LobbySeatSheetPlace): an odd count's first field runs the body's whole
+	 width, the rest two a line, and the lines spread down the body with the same space over the first,
+	 between two and under the last; a body too short for that falls back to gap from its top. */
+TEST(touch_seat_sheet_place_spans_odd_first_and_spreads)
+{
+	IRegion2D body;
+	body.lo.x = 0; body.lo.y = 200; body.hi.x = 2000; body.hi.y = 1000;
+	const Int gap = 24, band = 65, box = 112;
+	IRegion2D label, field;
+
+	// one field: full width, centred in the body
+	LobbySeatSheetPlace( body, 0, 1, gap, band, box, &label, &field );
+	CHECK_EQ( field.lo.x, 0 );
+	CHECK_EQ( field.hi.x, 2000 );
+	CHECK_EQ( label.lo.x, 0 );
+	CHECK_EQ( label.hi.x, 2000 );
+	CHECK_NEAR( label.lo.y - body.lo.y, body.hi.y - field.hi.y, 1 );
+
+	// five: the first alone, then two a line, evenly spread
+	IRegion2D l[ 5 ], f[ 5 ];
+	for( Int i = 0; i < 5; ++i )
+		LobbySeatSheetPlace( body, i, 5, gap, band, box, &l[ i ], &f[ i ] );
+	CHECK_EQ( f[ 0 ].lo.x, 0 );
+	CHECK_EQ( f[ 0 ].hi.x, 2000 );
+	CHECK_EQ( f[ 1 ].lo.x, 0 );
+	CHECK( f[ 1 ].hi.x <= 1000 );
+	CHECK( f[ 2 ].lo.x >= 1000 );
+	CHECK( f[ 2 ].hi.x <= 2000 );
+	CHECK_EQ( l[ 1 ].lo.y, l[ 2 ].lo.y );
+	CHECK( l[ 1 ].lo.y > f[ 0 ].hi.y );
+	CHECK_EQ( l[ 3 ].lo.y, l[ 4 ].lo.y );
+	CHECK( l[ 3 ].lo.y > f[ 1 ].hi.y );
+	CHECK_EQ( f[ 3 ].lo.x, f[ 1 ].lo.x );
+	CHECK_EQ( f[ 4 ].lo.x, f[ 2 ].lo.x );
+	const Int above = l[ 0 ].lo.y - body.lo.y;
+	const Int between1 = l[ 1 ].lo.y - f[ 0 ].hi.y;
+	const Int between2 = l[ 3 ].lo.y - f[ 1 ].hi.y;
+	const Int under = body.hi.y - f[ 4 ].hi.y;
+	CHECK_NEAR( above, between1, 1 );
+	CHECK_NEAR( between1, between2, 1 );
+	CHECK_NEAR( between2, under, 1 );
+	CHECK( f[ 4 ].hi.y <= body.hi.y );
+
+	// six: no field runs the whole width
+	IRegion2D left, leftField, right, rightField;
+	LobbySeatSheetPlace( body, 0, 6, gap, band, box, &left, &leftField );
+	LobbySeatSheetPlace( body, 1, 6, gap, band, box, &right, &rightField );
+	CHECK_EQ( leftField.lo.x, 0 );
+	CHECK( leftField.hi.x < 2000 );
+	CHECK( rightField.lo.x > leftField.hi.x );
+	CHECK_EQ( right.lo.y, left.lo.y );
+
+	// a body too short to spread: lines step band + box + gap from its top, no centring
+	IRegion2D shallow = body;
+	shallow.hi.y = body.lo.y + 300;
+	for( Int i = 0; i < 6; ++i )
+	{
+		LobbySeatSheetPlace( shallow, i, 6, gap, band, box, &label, &field );
+		CHECK_EQ( label.lo.y, shallow.lo.y + ( i / 2 ) * ( band + box + gap ) );
+	}
+}
+
+/// a test font for the army tile's wrap: every letter 10 px, a space 5
+static Int armyTileMeasure( const UnicodeString &text, void * )
+{
+	Int width = 0;
+	for( Int each = 0; each < text.getLength(); each++ )
+		width += text.getCharAt( each ) == u' ' ? 5 : 10;
+	return width;
+}
+
+/** UIStyle::wrapLines appends to the caller's vector and never clears it: wrapping a name twice into
+	 one vector stacks both, which is what garbled the touch army tile ("D. G. GLA D. G."). A caller
+	 clears first. */
+TEST(ui_wrapLines_appends_to_caller_vector)
+{
+	std::vector< UnicodeString > lines;
+	UIStyle::wrapLines( UnicodeString( u"GLA Demolition General" ), 100, armyTileMeasure, NULL, lines );
+	const Int once = (Int)lines.size();
+	CHECK_EQ( once, 3 );
+	UIStyle::wrapLines( UnicodeString( u"GLA Demolition General" ), 100, armyTileMeasure, NULL, lines );
+	CHECK_EQ( (Int)lines.size(), 2 * once );
+	CHECK( lines[ 0 ] == UnicodeString( u"GLA" ) );
+	CHECK( lines[ once ] == UnicodeString( u"GLA" ) );
+	CHECK( lines[ 2 * once - 1 ] == UnicodeString( u"General" ) );
 }
 
 /** The interface's layout and width: Classic and the whole screen with no line, so a key-less file
@@ -35541,4 +35654,221 @@ TEST(lan_name_past_its_limit_is_cut_with_an_ellipsis)
 	CHECK( LobbyCutName( UnicodeString( u"DESKTOP-A6QKV3R" ), 12 ) == UnicodeString( u"DESKTOP-A6Q…" ) );
 	CHECK( LobbyCutName( UnicodeString( u"DESKTOP-A6QK" ), 12 ) == UnicodeString( u"DESKTOP-A6QK" ) );
 	CHECK( LobbyCutName( UnicodeString( u"Tank" ), 12 ) == UnicodeString( u"Tank" ) );
+}
+
+/* The LAN lobby's touch spread: frame A's panel edges land on the safe area's edges, each axis on its own,
+   and a point outside the panel rounds away from zero instead of being truncated toward the edge. */
+TEST(lobby_spread_on_maps_panel_edges_to_safe_edges)
+{
+	CHECK_EQ( LobbySpreadOn( 32.0f, 32, 1888, 84, 2316 ), 84 );
+	CHECK_EQ( LobbySpreadOn( 1888.0f, 32, 1888, 84, 2316 ), 2316 );
+	CHECK_EQ( LobbySpreadOn( 960.0f, 32, 1888, 84, 2316 ), 1200 );
+	CHECK_EQ( LobbySpreadOn( 28.0f, 28, 1052, 0, 1080 ), 0 );
+	CHECK_EQ( LobbySpreadOn( 1052.0f, 28, 1052, 0, 1080 ), 1080 );
+}
+
+TEST(lobby_spread_on_rounds_negative_offsets)
+{
+	CHECK( LobbySpreadOn( 0.0f, 32, 1888, 84, 2316 ) < 84 );
+	CHECK_EQ( LobbySpreadOn( 0.0f, 32, 1888, 84, 2316 ), 46 );
+	// -0.6 px past the edge: truncation would give 84, rounding gives 83
+	CHECK_EQ( LobbySpreadOn( 31.5f, 32, 1888, 84, 2316 ), 83 );
+}
+
+/* Asking for the spread does nothing without the touch flag, so the desktop lobby keeps UIStyle's board.
+   (LobbyBoardX against UIStyle::boardX needs a display, which this binary has none of.) */
+TEST(lobby_board_spread_off_without_touch)
+{
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NULL;
+	CHECK( !TouchUI_enabled() );
+	LobbySpreadBoard( TRUE );
+	CHECK( !LobbyBoardSpread() );
+	LobbySpreadBoard( FALSE );
+	TheWritableGlobalData = saved;
+}
+
+/* Touch Save and Load: the five columns share the body evenly, each left aligned, 16 in from the ends and
+   12 apart. */
+TEST(save_columns_even_across_touch_body)
+{
+	SinglePlayerLayout::Column c[ SinglePlayerLayout::SAVE_COLUMNS ];
+	for( Int i = 0; i < SinglePlayerLayout::SAVE_COLUMNS; ++i )
+	{
+		c[ i ] = SinglePlayerLayout::saveColumnEven( i, 472, 1448 );
+		CHECK( !c[ i ].alignRight );
+	}
+	CHECK_EQ( c[ 0 ].left, 488 );
+	CHECK_EQ( c[ SinglePlayerLayout::SAVE_COLUMNS - 1 ].right, 1432 );
+	const Int step = c[ 1 ].left - c[ 0 ].left;
+	for( Int i = 0; i + 1 < SinglePlayerLayout::SAVE_COLUMNS; ++i )
+	{
+		CHECK( abs( ( c[ i + 1 ].left - c[ i ].left ) - step ) <= 1 );
+		CHECK( abs( ( c[ i ].right + 12 ) - c[ i + 1 ].left ) <= 1 );
+	}
+}
+
+/* The touch room's seat column is 2 px taller than the desktop's sum: two teams of two and an open seat
+   show three rows and two below in 312, four rows and one below in 314, the fourth row at 232. */
+TEST(lobby_plan_room_touch_slack_shows_a_fourth_row)
+{
+	const LobbySeatState seats[ 5 ] = { { 0, TRUE }, { 0, TRUE }, { 1, TRUE }, { 1, TRUE }, { -1, FALSE } };
+	LobbyRoomPlan plan;
+	LobbyPlanRoom( seats, 5, 0, 312, 8, plan );
+	Int rows = 0;
+	for( Int i = 0; i < plan.itemCount; ++i )
+		rows += plan.items[ i ].head ? 0 : 1;
+	CHECK_EQ( rows, 3 );
+	CHECK_EQ( plan.below, 2 );
+
+	LobbyPlanRoom( seats, 5, 0, 314, 8, plan );
+	rows = 0;
+	Int fourthTop = -1;
+	for( Int i = 0; i < plan.itemCount; ++i )
+		if( !plan.items[ i ].head && ++rows == 4 )
+			fourthTop = plan.items[ i ].top;
+	CHECK_EQ( rows, 4 );
+	CHECK_EQ( plan.below, 1 );
+	CHECK_EQ( fourthTop, 232 );
+}
+
+#include "GameClient/GadgetComboBox.h"
+
+/* A skirmish room's first seat is a text entry standing where a combo stands; the touch seat sheet asked it
+   for a combo's selection and read its user data as ComboBoxData.  Every combo call on a non-combo now
+   answers nothing and leaves the window's data alone. */
+TEST(combo_box_calls_on_a_text_entry_leave_it_alone)
+{
+	CHECK( bootOnce() );
+	ProductionButtonFixture f;
+	GameWindow *entry = f.windows.winCreate( NULL, WIN_STATUS_ENABLED, 0, 0, 100, 20, NULL );
+	entry->winGetInstanceData()->m_style = GWS_ENTRY_FIELD;
+	unsigned char data[ 256 ];
+	memset( data, 0xA5, sizeof( data ) );
+	entry->winSetUserData( data );
+
+	Int pos = 7;
+	GadgetComboBoxGetSelectedPos( entry, &pos );
+	CHECK_EQ( pos, -1 );
+	CHECK_EQ( GadgetComboBoxGetLength( entry ), 0 );
+	CHECK( GadgetComboBoxGetItemData( entry, 0 ) == NULL );
+	CHECK( GadgetComboBoxGetText( entry ).isEmpty() );
+	GadgetComboBoxSetText( entry, UnicodeString( u"x" ) );
+	GadgetComboBoxSetMaxChars( entry, 4 );
+	GadgetComboBoxSetMaxDisplay( entry, 4 );
+	GadgetComboBoxSetDropDownPitch( entry, 40, 400, 400 );
+	GadgetComboBoxSetIsEditable( entry, FALSE );
+	GadgetComboBoxSetFont( entry, NULL );
+	GadgetComboBoxHideList( entry );
+	GadgetComboBoxReset( entry );
+
+	Bool untouched = TRUE;
+	for( Int i = 0; i < (Int)sizeof( data ); ++i )
+		untouched = untouched && data[ i ] == 0xA5;
+	CHECK( untouched );
+	CHECK( entry->winGetUserData() == data );
+	entry->winSetUserData( NULL );		// the fixture's winDestroyAll takes the window
+}
+
+/* The Save / Load box squeezes the save list to 0.88 of the screen's: MISSION's head there read "MISS."
+   until it took width from SAVED.  The full-screen Load Game keeps its old edges. */
+TEST(save_box_columns_hold_mission_head)
+{
+	using namespace SinglePlayerLayout;
+	const Int lo = SAVE_BOX_LIST.lo.x, hi = SAVE_BOX_LIST.hi.x;
+	const Column mission = saveColumn( SAVE_MISSION, lo, hi );
+	CHECK( mission.right - mission.left >= 96 );
+	for( Int c = 1; c < SAVE_COLUMNS; ++c )
+		CHECK( saveColumn( c, lo, hi ).left > saveColumn( c - 1, lo, hi ).right );
+	CHECK( saveColumn( SAVE_SAVED, lo, hi ).right < hi );
+	CHECK_EQ( saveColumn( SAVE_MISSION ).left, 622 );
+	CHECK_EQ( saveColumn( SAVE_MISSION ).right, 700 );
+	CHECK_EQ( saveColumn( SAVE_KIND ).left, 724 );
+	CHECK_EQ( saveColumn( SAVE_SAVED ).left, 896 );
+	CHECK_EQ( saveColumn( SAVE_SAVED ).right, 1152 );
+}
+
+/// one head (top 0, 32 tall) and two seat rows (56 tall) under it, nothing past either edge
+static LobbyRoomPlan growPlanOfTwoRows()
+{
+	LobbyRoomPlan plan;
+	memset( &plan, 0, sizeof( plan ) );
+	const LobbyRoomItem head = { TRUE, 0, -1, 2, 0, 32 };
+	const LobbyRoomItem first = { FALSE, 0, 0, 1, 32, 56 };
+	const LobbyRoomItem second = { FALSE, 0, 1, 1, 88, 56 };
+	plan.items[ 0 ] = head;
+	plan.items[ 1 ] = first;
+	plan.items[ 2 ] = second;
+	plan.itemCount = 3;
+	return plan;
+}
+
+/* A touch room with few seats: every seat row grows by the same amount and the list stands on the middle
+   of the column.  312 tall, 168 spare, grow 28: rows 84 tall, 112 left split 56 over and 56 under. */
+TEST(lobby_grow_room_plan_grows_and_centres)
+{
+	LobbyRoomPlan plan = growPlanOfTwoRows();
+	LobbyGrowRoomPlan( plan, 312, 28 );
+	CHECK_EQ( plan.items[ 0 ].top, 56 );
+	CHECK_EQ( plan.items[ 0 ].height, 32 );
+	CHECK_EQ( plan.items[ 1 ].top, 88 );
+	CHECK_EQ( plan.items[ 1 ].height, 84 );
+	CHECK_EQ( plan.items[ 2 ].top, 172 );
+	CHECK_EQ( plan.items[ 2 ].height, 84 );
+	CHECK_EQ( plan.items[ 2 ].top + plan.items[ 2 ].height, 256 );
+	CHECK_EQ( 312 - 256, plan.items[ 0 ].top );
+}
+
+/* Growth stops at grow; what is left still splits evenly over and under: 10 a row, head at (312-164)/2. */
+TEST(lobby_grow_room_plan_caps_growth)
+{
+	LobbyRoomPlan plan = growPlanOfTwoRows();
+	LobbyGrowRoomPlan( plan, 312, 10 );
+	CHECK_EQ( plan.items[ 1 ].height, 66 );
+	CHECK_EQ( plan.items[ 2 ].height, 66 );
+	CHECK_EQ( plan.items[ 0 ].top, 74 );
+	CHECK_EQ( plan.items[ 1 ].top, 106 );
+	CHECK_EQ( plan.items[ 2 ].top, 172 );
+	CHECK_EQ( 312 - ( plan.items[ 2 ].top + plan.items[ 2 ].height ), 74 );
+}
+
+static Bool growPlanUnchanged( const LobbyRoomPlan &a, const LobbyRoomPlan &b )
+{
+	if( a.itemCount != b.itemCount )
+		return FALSE;
+	for( Int i = 0; i < a.itemCount; ++i )
+		if( a.items[ i ].top != b.items[ i ].top || a.items[ i ].height != b.items[ i ].height )
+			return FALSE;
+	return TRUE;
+}
+
+/* A plan that scrolls keeps its rows: growing them would push seats off a list that already cuts some. */
+TEST(lobby_grow_room_plan_leaves_scrolling_plan)
+{
+	LobbyRoomPlan plan = growPlanOfTwoRows();
+	plan.below = 1;
+	const LobbyRoomPlan below = plan;
+	LobbyGrowRoomPlan( plan, 312, 28 );
+	CHECK( growPlanUnchanged( plan, below ) );
+
+	plan = growPlanOfTwoRows();
+	plan.above = 1;
+	const LobbyRoomPlan above = plan;
+	LobbyGrowRoomPlan( plan, 312, 28 );
+	CHECK( growPlanUnchanged( plan, above ) );
+}
+
+/* Nothing to grow: a plan that already fills the column, or one holding only a head, is left alone. */
+TEST(lobby_grow_room_plan_no_rows_or_full)
+{
+	LobbyRoomPlan plan = growPlanOfTwoRows();
+	const LobbyRoomPlan full = plan;
+	LobbyGrowRoomPlan( plan, 144, 28 );
+	CHECK( growPlanUnchanged( plan, full ) );
+
+	plan = growPlanOfTwoRows();
+	plan.itemCount = 1;
+	const LobbyRoomPlan headOnly = plan;
+	LobbyGrowRoomPlan( plan, 312, 28 );
+	CHECK( growPlanUnchanged( plan, headOnly ) );
 }

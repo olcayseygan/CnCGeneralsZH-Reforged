@@ -10718,7 +10718,7 @@ GUI:OnlineConnecting
 END
 
 GUI:OnlineCannotReachServer
-"Sunucuya ulaşılamıyor. Bağlantını kontrol et, sonra tekrar denemek için Giriş'e bas."
+"Sunucuya ulaşılamıyor. Bağlantını kontrol et."
 END
 
 GUI:OnlineOpenedInBrowser
@@ -22414,7 +22414,7 @@ GUI:MainMenuExitTitle
 END
 
 GUI:MainMenuExitMessage
-"Zero Hour Reforged kapatılıp masaüstüne dönülsün mü?"
+"Masaüstüne dönülsün mü?"
 END
 
 GUI:CreditsReforged
@@ -22473,6 +22473,10 @@ END
 
 GUI:RoomSeat
 "%d YER"
+END
+
+GUI:RoomSeatNumber
+"Yer %d"
 END
 
 GUI:RoomNoTeam
@@ -25283,6 +25287,18 @@ END
 
 GUI:TouchNoRadar
 "RADAR YOK"
+END
+
+GUI:TouchPromote
+"TERFİ"
+END
+
+GUI:TouchNoArmy
+"ORDU YOK"
+END
+
+GUI:OptionsAsSetMore
+"+%d daha"
 END
 
 GUI:OptionsRowsBelow

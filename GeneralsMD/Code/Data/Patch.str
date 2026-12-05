@@ -2047,7 +2047,7 @@ CONTROLBAR:Demo_ToolTipGLAScienceRebelAmbush
 END
 
 GUI:WaterStyle
-"Water style"
+"Water Style"
 END
 
 GUI:WaterStyle0
@@ -5069,7 +5069,7 @@ GUI:OnlineConnecting
 END
 
 GUI:OnlineCannotReachServer
-"The server cannot be reached. Check your connection, then press Sign In to try again."
+"Server unreachable. Check your connection."
 END
 
 GUI:OnlineOpenedInBrowser
@@ -8200,7 +8200,7 @@ GUI:MainMenuExitTitle
 END
 
 GUI:MainMenuExitMessage
-"Close Zero Hour Reforged and go back to the desktop?"
+"Exit to desktop?"
 END
 
 GUI:CreditsReforged
@@ -8260,6 +8260,10 @@ END
 
 GUI:RoomSeat
 "%d SEAT"
+END
+
+GUI:RoomSeatNumber
+"Seat %d"
 END
 
 GUI:RoomNoTeam
@@ -10988,7 +10992,7 @@ GUI:TouchUnits
 END
 
 GUI:TouchProduce
-"PRODUCE"
+"UNITS"
 END
 
 GUI:TouchBuild
@@ -11109,6 +11113,18 @@ END
 
 GUI:TouchNoRadar
 "NO RADAR"
+END
+
+GUI:TouchPromote
+"PROMOTE"
+END
+
+GUI:TouchNoArmy
+"NO ARMY"
+END
+
+GUI:OptionsAsSetMore
+"+%d more"
 END
 
 GUI:OptionsRowsBelow

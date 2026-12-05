@@ -150,17 +150,22 @@ const Real MONEY_INSET_DP = 8.0f;			///< from the glass's left edge to the $
 	 and its key moved 4 and 6 dp right for it, so Turkiye's panel keeps a gap before the top right one. */
 const Real POINTS_PLATE_INSET = 394.0f, POINTS_PLATE_WIDTH = 180.0f, POINTS_PLATE_HEIGHT = 61.0f;	///< TouchPointsPlate, its left edge that far from the screen's right
 const Real POINTS_KEY_INSET = 362.0f, POINTS_KEY_RIGHT_INSET = 232.0f;	///< its key's left and right edges, from the screen's right
-/* The message and chat lines at the top middle (owner, 2026-12-05), each on a dark glass strip of its own
-	 at KEY_LABEL_DP, packed from the screen's top down to the focus area wherever a row has MESSAGE_LEAST
-	 free between the top plates and keys round it, all centred on the first row's free span's middle and
-	 cut with an ellipsis to the room either side of it.  A row is the text's 18.4 dp line and a little. */
+/* The message and chat lines at the top middle (owner, 2026-12-05), in the band under the top plates, every
+	 row centred on the screen and as wide as the key row on the left and the group on the right leave it.
+	 Each line stands on a dark plate at KEY_LABEL_DP in white, a chat line's speaker cut to a third of the row
+	 in his colour before it, and a message too long for its row runs on to the next.  The band runs down to
+	 the focus area, or MESSAGE_LEAST_ROWS rows where the focus area starts sooner: they fade, the keys stay.
+	 A row is the text's 18.4 dp line and a little. */
 const Real MESSAGE_GAP = 6.0f;					///< between a row and the open chat line under it
-const Real MESSAGE_TOP = 4.0f;
 const Real MESSAGE_ROW = 22.0f, MESSAGE_PITCH = 23.0f;
 const Real MESSAGE_PAD = 8.0f;					///< across, from the strip's ends to its text
 const Real MESSAGE_CLEAR = 8.0f;				///< from a strip to a plate or key beside it
 const Real MESSAGE_LEAST = 160.0f;			///< a row narrower than this is skipped: about twenty letters
-enum { MESSAGE_ROWS = 6 };						///< InGameUI's CLASSIC_MESSAGES
+const Real MESSAGE_NAME_SHARE = 1.0f / 3.0f;	///< the most of a row a speaker's name takes
+const Real MESSAGE_NAME_GAP = 6.0f;			///< between the name and his words
+enum { MESSAGE_ROWS = 6 };						///< InGameUI's CLASSIC_MESSAGES, and the most rows the band holds
+enum { MESSAGE_LEAST_ROWS = 3 };				///< the band's rows however soon the focus area starts
+enum { MESSAGE_PLATE_ALPHA = 215 };			///< the plate's darkness at full strength: 84%
 const Real SQUARE_KEY = 52.0f;				///< close, chat and the players' key
 const Real TOP_KEY = 48.0f;						///< settings and the points key on the top plates: the spec's smallest target
 const Real TOP_KEY_TOP = 5.0f;
@@ -395,8 +400,10 @@ enum
 	TEXT_RADIAL_NAME,		///< level one's, then level two's
 	TEXT_RADIAL_BADGE = TEXT_RADIAL_NAME + 2 * RADIAL_MOST,
 	TEXT_TITLE = TEXT_RADIAL_BADGE + 2 * RADIAL_MOST,
-	TEXT_MESSAGE,			///< the message lines at the top middle, one a row
-	TEXT_COUNT = TEXT_MESSAGE + MESSAGE_ROWS
+	TEXT_MESSAGE,			///< the message lines' words at the top middle, one a row
+	TEXT_MESSAGE_NAME = TEXT_MESSAGE + MESSAGE_ROWS,	///< the speaker's name on a row that starts a chat line
+	TEXT_MESSAGE_MEASURE = TEXT_MESSAGE_NAME + MESSAGE_ROWS,
+	TEXT_COUNT
 };
 DisplayString *theTexts[ TEXT_COUNT ] = { NULL };
 
@@ -6115,21 +6122,43 @@ Bool TouchControls_openColumns( Int *left, Int *right )
 	return *right > *left;
 }
 
-/// the lowest pixel a message row reaches: the focus area's top, or over the open chat line where that stands higher
+/* The message band's top: under the plates across the top (the money, the points, the top right plate,
+	 Direct Strike's strip, the mode's chip), not under the minimap's plate and the key row beside it, which
+	 stand at the band's left side instead */
+static Int messageTop( void )
+{
+	const Bool live = matchShown();
+	Int foot = topRightPlate().hi.y;
+	if (live && laneMatch())
+		foot = max( foot, laneInfoBox().hi.y );
+	else
+	{
+		if (!watching() && !pointsBelow())
+			foot = max( foot, max( moneyPlate().hi.y, pointsPlate().hi.y ) );
+		if (live && modeWindow() != MODE_WINDOW_NONE)
+			foot = max( foot, modeChipBox().hi.y );
+	}
+	return foot + px( MESSAGE_CLEAR );
+}
+
+/// the lowest pixel a message row reaches: the focus area's top or MESSAGE_LEAST_ROWS rows down, whichever is
+/// lower, and over the open chat line where that stands higher
 Int messageFoot( void )
 {
-	Int foot = focusArea().lo.y;
+	const Int top = messageTop();
+	Int foot = max( focusArea().lo.y, top + MESSAGE_LEAST_ROWS * px( MESSAGE_PITCH ) );
 	if (matchShown() && IsInGameChatActive())
 	{
 		const IRegion2D bar = chatBar();
-		if (bar.lo.y > px( MESSAGE_TOP + topShift() ) && bar.lo.y - px( MESSAGE_GAP ) < foot)
+		if (bar.lo.y > top && bar.lo.y - px( MESSAGE_GAP ) < foot)
 			foot = bar.lo.y - px( MESSAGE_GAP );
 	}
 	return foot;
 }
 
-/* The free span of the rows y0 to y1 between the safe edges, the top plates, their keys and the arc keys'
-	 reach, MESSAGE_CLEAR off each; FALSE when something stands across the safe area's middle there */
+/* The free span of the rows y0 to y1 centred on the screen, between the safe edges, the top plates, their
+	 keys and the arc keys' reach, MESSAGE_CLEAR off each; FALSE when something stands across the middle there
+	 or the span is under MESSAGE_LEAST */
 Bool messageSpan( Int y0, Int y1, Int &left, Int &right )
 {
 	const Bool live = matchShown();
@@ -6138,7 +6167,7 @@ Bool messageSpan( Int y0, Int y1, Int &left, Int &right )
 	const Int clear = px( MESSAGE_CLEAR );
 	left = px( SAFE_SIDE + leftShift() );
 	right = screenPixelsWide() - px( SAFE_SIDE + rightShift() );
-	const Int middle = (left + right) / 2;
+	const Int middle = screenPixelsWide() / 2;
 	// SOHBET's place is kept clear whether or not this match has it, so the rows never hop
 	IRegion2D boxes[ 12 ];
 	Int count = 0;
@@ -6173,36 +6202,34 @@ Bool messageSpan( Int y0, Int y1, Int &left, Int &right )
 		else
 			right = min( right, box.lo.x - clear );
 	}
-	right = min( right, px( arcLeftDp( y0 / dpPixels(), y1 / dpPixels() ) ) - clear );
-	return right - left >= px( MESSAGE_LEAST );
+	// a pixel more off the arc: its reach is rounded to the pixel, its keys' edges are not
+	right = min( right, px( arcLeftDp( y0 / dpPixels(), y1 / dpPixels() ) ) - clear - 1 );
+	const Int half = min( middle - left, right - middle );
+	left = middle - half;
+	right = middle + half;
+	return 2 * half >= px( MESSAGE_LEAST );
 }
 
-/// the message rows, top to bottom, every strip cut to the room either side of the first row's middle; how many
+/// the message rows, top to bottom from under the top plates, each as wide as messageSpan leaves it; how many
 Int messageRows( IRegion2D *rows, Int most )
 {
 	const Int height = px( MESSAGE_ROW ), pitch = px( MESSAGE_PITCH ), step = max( 1, px( 1.0f ) );
 	const Int foot = messageFoot();
-	Int count = 0, middle = 0;
-	for (Int y = px( MESSAGE_TOP + topShift() ); y + height <= foot && count < most; )
+	Int count = 0;
+	for (Int y = messageTop(); y + height <= foot && count < most; )
 	{
 		Int left = 0, right = 0;
-		if (messageSpan( y, y + height, left, right ))
+		if (!messageSpan( y, y + height, left, right ))
 		{
-			if (count == 0)
-				middle = (left + right) / 2;
-			const Int half = min( middle - left, right - middle );
-			if (2 * half >= px( MESSAGE_LEAST ))
-			{
-				IRegion2D &row = rows[ count++ ];
-				row.lo.x = middle - half;
-				row.hi.x = middle + half;
-				row.lo.y = y;
-				row.hi.y = y + height;
-				y += pitch;
-				continue;
-			}
+			y += step;
+			continue;
 		}
-		y += step;
+		IRegion2D &row = rows[ count++ ];
+		row.lo.x = left;
+		row.hi.x = right;
+		row.lo.y = y;
+		row.hi.y = y + height;
+		y += pitch;
 	}
 	return count;
 }
@@ -6221,34 +6248,156 @@ Int TouchControls_messageFoot( void )
 	return messageFoot();
 }
 
+/// a chat line's "[name] words" apart, its leading tags ("[ADMIN] [name]") joined into the name; FALSE, with
+/// the whole line as the words, for a line that names nobody
+Bool TouchControls_splitChatLine( const UnicodeString &line, UnicodeString &name, UnicodeString &words )
+{
+	const Int length = line.getLength();
+	Int at = 0;
+	name.clear();
+	while (at < length && line.getCharAt( at ) == u'[')
+	{
+		Int close = at + 1;
+		while (close < length && line.getCharAt( close ) != u']')
+			++close;
+		if (close >= length)
+			break;
+		if (!name.isEmpty())
+			name.concat( u' ' );
+		for (Int i = at + 1; i < close; ++i)
+			name.concat( line.getCharAt( i ) );
+		at = close + 1;
+		while (at < length && line.getCharAt( at ) == u' ')
+			++at;
+	}
+	words.clear();
+	if (name.isEmpty())
+		at = 0;
+	for (Int i = at; i < length; ++i)
+		words.concat( line.getCharAt( i ) );
+	return !name.isEmpty();
+}
+
+static Int messageWidth( const UnicodeString &text )
+{
+	return text.isEmpty() ? 0 : textOf( TEXT_MESSAGE_MEASURE, text, KEY_LABEL_DP )->getWidth( -1 );
+}
+
+static Int measureMessage( const UnicodeString &text, void * )
+{
+	return messageWidth( text );
+}
+
+/* One message laid on rows from first: its plate, the speaker's name fitted to a third of the row in his
+	 colour, then his words in white, run on to the next row where they do not fit and cut with an ellipsis
+	 where two rows still do not hold them (or one, when last is the only row left and cut is set).  Draws
+	 when draw is set; the rows it takes, 0 when it needs a second row that is not there and may not be cut. */
+static Int layMessage( const UnicodeString &line, Color colour, const IRegion2D *rows, Int first, Int last, Bool cut, Bool draw )
+{
+	UnsignedByte r, g, b, a;
+	GameGetColorComponents( colour, &r, &g, &b, &a );
+	GameFont *font = textOf( TEXT_MESSAGE_MEASURE, line, KEY_LABEL_DP )->getFont();
+	const Int pad = px( MESSAGE_PAD );
+	UnicodeString name, words;
+	const Bool named = TouchControls_splitChatLine( line, name, words );
+
+	// the run on needs the narrower of its two rows for both
+	const Bool second = first + 1 <= last;
+	const Int wide = rows[ first ].hi.x - rows[ first ].lo.x;
+	const Int pairWide = second ? min( wide, rows[ first + 1 ].hi.x - rows[ first + 1 ].lo.x ) : wide;
+	UnicodeString shownName = named ? UIStyle::fitName( name, font, REAL_TO_INT( (wide - 2 * pad) * MESSAGE_NAME_SHARE ) ) : UnicodeString();
+	Int nameRoom = named ? messageWidth( shownName ) + px( MESSAGE_NAME_GAP ) : 0;
+	Int inner = wide - 2 * pad;
+	UnicodeString head = words, tail;
+	Int taken = 1;
+	if (messageWidth( words ) > inner - nameRoom)
+	{
+		if (second)
+		{
+			inner = pairWide - 2 * pad;
+			if (named)
+			{
+				shownName = UIStyle::fitName( name, font, REAL_TO_INT( inner * MESSAGE_NAME_SHARE ) );
+				nameRoom = messageWidth( shownName ) + px( MESSAGE_NAME_GAP );
+			}
+			std::vector< UnicodeString > broken;
+			UIStyle::wrapLines( words, max( inner - nameRoom, 1 ), measureMessage, NULL, broken );
+			const Int headLength = broken.empty() ? 0 : broken[ 0 ].getLength();
+			head = broken.empty() ? words : broken[ 0 ];
+			Int at = headLength;
+			while (at < words.getLength() && words.getCharAt( at ) == u' ')
+				++at;
+			for (Int i = at; i < words.getLength(); ++i)
+				tail.concat( words.getCharAt( i ) );
+			taken = tail.isEmpty() ? 1 : 2;
+		}
+		else if (!cut)
+			return 0;
+	}
+	if (!draw)
+		return taken;
+
+	// the plate: hugging a one-row line round the screen's middle, the pair's full width for a run on
+	const Int headWidth = messageWidth( UIStyle::fitName( head, font, max( inner - nameRoom, 1 ) ) );
+	const Int middle = (rows[ first ].lo.x + rows[ first ].hi.x) / 2;
+	const Int used = taken == 2 ? inner : nameRoom + headWidth;
+	IRegion2D plate;
+	plate.lo.x = middle - used / 2 - pad;
+	plate.hi.x = middle + (used + 1) / 2 + pad;
+	plate.lo.y = rows[ first ].lo.y;
+	plate.hi.y = rows[ first + taken - 1 ].hi.y;
+	fillBox( plate, GameMakeColor( 6, 12, 18, MESSAGE_PLATE_ALPHA * a / 255 ) );
+	outlineBox( plate, lineWidth(), GameMakeColor( 70, 90, 110, 160 * a / 255 ) );
+
+	const Color white = GameMakeColor( 255, 255, 255, a ), shadow = GameMakeColor( 0, 0, 0, a );
+	const Int x = plate.lo.x + pad;
+	for (Int row = 0; row < taken; ++row)
+	{
+		const IRegion2D &band = rows[ first + row ];
+		Int at = x;
+		if (row == 0 && named)
+		{
+			DisplayString *speaker = textOf( TEXT_MESSAGE_NAME + first, shownName, KEY_LABEL_DP );
+			Int width = 0, high = 0;
+			speaker->getSize( &width, &high );
+			speaker->draw( at, (band.lo.y + band.hi.y - high) / 2, UIStyle::withAlpha( UIStyle::readable( colour ), a ), shadow );
+			at += nameRoom;
+		}
+		const UnicodeString &said = row == 0 ? head : tail;
+		DisplayString *text = textOf( TEXT_MESSAGE + first + row, UIStyle::fitName( said, font, max( plate.hi.x - pad - at, 1 ) ), KEY_LABEL_DP );
+		Int width = 0, high = 0;
+		text->getSize( &width, &high );
+		text->draw( at, (band.lo.y + band.hi.y - high) / 2, white, shadow );
+	}
+	return taken;
+}
+
+/// the newest lines (lines[ 0 ] the newest) that fit the rows with every run on whole, the oldest of them on top
 void TouchControls_drawMessages( const UnicodeString *lines, const Color *colours, Int count )
 {
 	if (theBigMapOpen)
 		return;
 	IRegion2D rows[ MESSAGE_ROWS ];
-	const Int shown = min( count, messageRows( rows, MESSAGE_ROWS ) );
-	const Int pad = px( MESSAGE_PAD );
-	// the newest `shown` lines, the oldest of them on the top row
-	for (Int row = 0; row < shown; ++row)
+	const Int rowCount = messageRows( rows, MESSAGE_ROWS );
+	if (rowCount == 0)
+		return;
+	Int shown = min( count, rowCount );
+	for (; shown > 1; --shown)
 	{
-		const Int line = shown - 1 - row;
-		UnsignedByte r, g, b, a;
-		GameGetColorComponents( colours[ line ], &r, &g, &b, &a );
-		DisplayString *text = textOf( TEXT_MESSAGE + row, lines[ line ], KEY_LABEL_DP );
-		const UnicodeString fitted = UIStyle::fitName( lines[ line ], text->getFont(), rows[ row ].hi.x - rows[ row ].lo.x - 2 * pad );
-		text = textOf( TEXT_MESSAGE + row, fitted, KEY_LABEL_DP );
-		Int width = 0, high = 0;
-		text->getSize( &width, &high );
-		// the strip hugs its line, the HUD's dark glass faded with it
-		const Int mid = (rows[ row ].lo.x + rows[ row ].hi.x) / 2;
-		IRegion2D strip = rows[ row ];
-		strip.lo.x = mid - width / 2 - pad;
-		strip.hi.x = mid + (width + 1) / 2 + pad;
-		fillBox( strip, GameMakeColor( 6, 12, 18, 200 * a / 255 ) );
-		outlineBox( strip, lineWidth(), GameMakeColor( 70, 90, 110, 160 * a / 255 ) );
-		text->draw( mid - width / 2, (strip.lo.y + strip.hi.y - high) / 2, UIStyle::withAlpha( UIStyle::readable( colours[ line ] ), a ),
-			GameMakeColor( 0, 0, 0, a ) );
+		Int row = 0, line = shown - 1;
+		for (; line >= 0 && row < rowCount; --line)
+		{
+			const Int taken = layMessage( lines[ line ], colours[ line ], rows, row, rowCount - 1, line == 0, FALSE );
+			if (taken == 0)
+				break;
+			row += taken;
+		}
+		if (line < 0)
+			break;
 	}
+	Int row = 0;
+	for (Int line = shown - 1; line >= 0 && row < rowCount; --line)
+		row += max( 1, layMessage( lines[ line ], colours[ line ], rows, row, rowCount - 1, TRUE, TRUE ) );
 }
 
 Int TouchControls_topTrayRight( void )

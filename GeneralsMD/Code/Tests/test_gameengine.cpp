@@ -12330,11 +12330,15 @@ TEST(touch_messages_stay_over_the_focus_area)
 		IRegion2D rows[ 6 ];
 		const Int count = TouchControls_messageRows( w, h, rows, 6 );
 		printf( "  %dx%d: %d message rows\n", w, h, count );
-		CHECK( count >= (w == 2000 ? 3 : 1) );
+		CHECK( count >= 3 );
 		for (Int i = 0; i < count; ++i)
 		{
 			const IRegion2D &r = rows[ i ];
-			CHECK( r.lo.x >= 0 && r.lo.y >= 0 && r.hi.x <= w && r.hi.y <= focus.lo.y );
+			printf( "    row %d (%d,%d)-(%d,%d)\n", i, r.lo.x, r.lo.y, r.hi.x, r.hi.y );
+			// centred on the screen; three rows may reach into the focus area's top, they fade, any more stay over it
+			CHECK( r.lo.x >= 0 && r.lo.y >= 0 && r.hi.x <= w );
+			CHECK( abs( r.lo.x + r.hi.x - w ) <= 1 );
+			CHECK( i < 3 || r.hi.y <= focus.lo.y );
 			CHECK( i == 0 || r.lo.y >= rows[ i - 1 ].hi.y );
 			// a player's rows: a watcher's OYUNCULAR (14, 15), the mode's chip (20), Direct Strike's strip (24) and
 			// a fan's title (25) stand in other matches or only while a fan is open
@@ -12351,6 +12355,23 @@ TEST(touch_messages_stay_over_the_focus_area)
 			}
 		}
 	}
+}
+
+/** A touch chat line's speaker apart from his words, the admin tag joined to his name; a system line names nobody. */
+TEST(touch_chat_line_splits_speaker_from_words)
+{
+	UnicodeString name, words;
+	CHECK( TouchControls_splitChatLine( UnicodeString( u"[DESKTOP-A6QKV3R] gg wp" ), name, words ) );
+	CHECK( name == UnicodeString( u"DESKTOP-A6QKV3R" ) );
+	CHECK( words == UnicodeString( u"gg wp" ) );
+	CHECK( TouchControls_splitChatLine( UnicodeString( u"[ADMIN] [Olcay] hi" ), name, words ) );
+	CHECK( name == UnicodeString( u"ADMIN Olcay" ) );
+	CHECK( words == UnicodeString( u"hi" ) );
+	CHECK( !TouchControls_splitChatLine( UnicodeString( u"Need more money" ), name, words ) );
+	CHECK( name.isEmpty() );
+	CHECK( words == UnicodeString( u"Need more money" ) );
+	CHECK( !TouchControls_splitChatLine( UnicodeString( u"[broken line" ), name, words ) );
+	CHECK( words == UnicodeString( u"[broken line" ) );
 }
 
 /** A radial fan's names drop the keyboard hotkey's '&': "UAV Swa&rm" used to read UAV SWA&RM. */

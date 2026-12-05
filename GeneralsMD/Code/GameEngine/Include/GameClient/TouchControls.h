@@ -49,11 +49,15 @@ ICoord2D TouchControls_crosshair( void );
 /// the leftmost arc key shown.  FALSE when the controls are off
 Bool TouchControls_openColumns( Int *left, Int *right );
 
-/// The message lines at the top middle, newest first, each on a dark strip at touch size; as many of the
-/// newest as the rows between the top plates and the focus area hold
+/// The message lines at the top middle, newest first, each on a dark plate at touch size, a chat line's
+/// speaker in his colour and his words in white run on to a second row; as many of the newest as the band
+/// under the top plates holds
 void TouchControls_drawMessages( const UnicodeString *lines, const Color *colours, Int count );
 
-/// The lowest pixel a message line may reach: above the focus area
+/// A chat line's "[name] words" apart (the tests); FALSE, the whole line as words, for a line naming nobody
+Bool TouchControls_splitChatLine( const UnicodeString &line, UnicodeString &name, UnicodeString &words );
+
+/// The lowest pixel a message line may reach: the focus area's top, or three rows under the top plates
 Int TouchControls_messageFoot( void );
 
 /// The message rows on a width x height screen, top to bottom (for the tests); how many

@@ -49,4 +49,15 @@
     <string name="zh_downloading">İndiriliyor: %1$s</string>
     <string name="zh_err_update">Güncelleme başarısız</string>
     <string name="zh_checking">Denetleniyor</string>
+    <string name="zh_update_site">Sitede oturum açıp indir, sonra kur</string>
+    <string name="zh_open_site">SİTEYİ AÇ</string>
+
+    <string name="zh_data_title">OYUN VERİSİ</string>
+    <string name="zh_data_checking">Oyun verisi denetleniyor</string>
+    <string name="zh_data_fetching">%1$s verisi indiriliyor</string>
+    <string name="zh_data_done">Oyun verisi güncel</string>
+    <string name="zh_data_needs_net">İlk açılışta oyun verisi için bir kez internet gerekli</string>
+    <string name="zh_data_failed">%1$s inmedi. Buradakiler korunuyor</string>
+    <string name="zh_data_files">DOSYA</string>
+    <string name="zh_play_anyway">YİNE DE OYNA</string>
 </resources>

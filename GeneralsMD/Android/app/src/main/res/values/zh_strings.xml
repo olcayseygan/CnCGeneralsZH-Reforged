@@ -60,4 +60,16 @@
     <string name="zh_downloading">Downloading %1$s</string>
     <string name="zh_err_update">Update failed</string>
     <string name="zh_checking">Checking</string>
+    <string name="zh_update_site">Sign in on the site to download it, then install it</string>
+    <string name="zh_open_site">OPEN SITE</string>
+
+    <!-- The fork's own data, kept to the APK's version from the channel -->
+    <string name="zh_data_title">GAME DATA</string>
+    <string name="zh_data_checking">Checking the game data</string>
+    <string name="zh_data_fetching">Downloading the data of %1$s</string>
+    <string name="zh_data_done">The game data is up to date</string>
+    <string name="zh_data_needs_net">The first start needs the internet once, to fetch the game data</string>
+    <string name="zh_data_failed">%1$s did not come. What is here is kept</string>
+    <string name="zh_data_files">FILES</string>
+    <string name="zh_play_anyway">PLAY ANYWAY</string>
 </resources>

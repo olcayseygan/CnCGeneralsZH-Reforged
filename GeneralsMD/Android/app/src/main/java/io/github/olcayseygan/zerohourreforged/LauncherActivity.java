@@ -23,19 +23,23 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.json.JSONObject;
+
 import java.io.File;
+import java.util.Set;
 
 import org.libsdl.app.R;
 
 /**
  * The launcher's jobs on the phone (docs/plans/ANDROID-PORT.md, "Masaüstü başlatıcısının işleri Android'de"),
  * in the one APK, before the game: the previous run's crash report, sent only when the player says so; a newer
- * APK from the signed channel, offered to the system installer; and on the first run the game's own .big files,
- * from the PC launcher over Wi-Fi or from a folder. When none of them has anything to ask, it goes straight on to
+ * APK from the signed channel, offered to the system installer; on the first run the game's own .big files,
+ * from the PC launcher over Wi-Fi or from a folder; and the fork's own data in step with this APK's version from
+ * the channel (GameData). When none of them has anything to ask, it goes straight on to
  * ZeroHourActivity. Laid out in the touch unit of ANDROID-TOUCH-MENUS.md: title top left, the main key bottom
  * right, the secondary one bottom left.
  */
-public class LauncherActivity extends Activity implements Transfer.Listener, QrScanner.Listener {
+public class LauncherActivity extends Activity implements Transfer.Listener, GameData.Listener, QrScanner.Listener {
     static final String ACTION_INSTALL_STATUS = "io.github.olcayseygan.zerohourreforged.INSTALL_STATUS";
     private static final int PICK_FOLDER = 1, CAMERA = 2, NOTIFICATIONS = 3;
     static final String USER_DATA ="Command and Conquer Generals Zero Hour Data";
@@ -49,7 +53,8 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
     private long installedCode;
     private String installedVersion = "unknown";
 
-    // update check, started at once and waited for after the crash question
+    // update check, started at once and waited for after the crash question; the list it read, for the game data
+    private volatile JSONObject list;
     private volatile boolean updateChecked;
     private volatile Channel.Update update;
     private boolean waitingForUpdate;
@@ -115,7 +120,8 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
             new Thread(new Runnable() {
                 @Override
                 public void run() {
-                    update = Channel.check(LauncherActivity.this, installedCode);
+                    list = Channel.read(LauncherActivity.this);
+                    update = Channel.check(LauncherActivity.this, list, installedCode);
                     updateChecked = true;
                     runOnUiThread(new Runnable() {
                         @Override
@@ -169,6 +175,8 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
         }
         if (transfer != null)
             transfer.cancelled = true;
+        if (data != null)
+            data.cancelled = true;
         finish();
     }
 
@@ -271,13 +279,36 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
                     @Override
                     public void run() {
                         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                        if (apk == null || !Channel.install(LauncherActivity.this, apk))
+                        if (apk == null && u.refused == 403)
+                            offerSite(u);
+                        else if (apk == null || !Channel.install(LauncherActivity.this, apk))
                             updateFailed();
                         // else the installer answers through ACTION_INSTALL_STATUS
                     }
                 });
             }
         }, "zh-apk").start();
+    }
+
+    /**
+     * The site keeps the Android builds to its testers and refuses the channel folder to the app (403), so the file
+     * comes through the site's own download, signed in, in the browser; Android then installs it the usual way.
+     */
+    private void offerSite(Channel.Update u) {
+        final String url = Channel.siteDownload(this, u);
+        if (url == null) {
+            updateFailed();
+            return;
+        }
+        message(getString(R.string.zh_update_title), getString(R.string.zh_update_site), getString(R.string.zh_later), this::files,
+            getString(R.string.zh_open_site), () -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)));
+                } catch (android.content.ActivityNotFoundException e) {
+                    // no browser: the game still plays
+                }
+                files();
+            });
     }
 
     private void installStatus(Intent intent) {
@@ -330,7 +361,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
     /** 3. The game files: present, or the scan screen. */
     private void files() {
         if (Transfer.complete(root, prefs))
-            startGame();
+            syncData();
         else
             showScan();
     }
@@ -767,11 +798,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
         if (t.totalBytes > 0)
             total.setText(getString(R.string.zh_total, Transfer.size(t.doneBytes), Transfer.size(t.totalBytes)));
         now.setText(t.doneBytes < t.totalBytes ? t.current : "");
-        if (t.bytesPerSecond > 0) {
-            long left = (long) ((t.totalBytes - t.doneBytes) / t.bytesPerSecond);
-            String time = left >= 120 ? getString(R.string.zh_minutes, (int) (left / 60)) : getString(R.string.zh_seconds, (int) left);
-            speed.setText(getString(R.string.zh_speed, String.format(java.util.Locale.getDefault(), "%.1f", t.bytesPerSecond / 1e6), time));
-        }
+        paintSpeed(t.bytesPerSecond, t.totalBytes - t.doneBytes);
         paintGame(zeroHourState, zeroHourBar, t.zeroHourBytes, t.zeroHourDone);
         paintGame(generalsState, generalsBar, t.generalsBytes, t.generalsDone);
         // A tick only once every file matched known-files.json; an edition not on it shows the count alone.
@@ -779,6 +806,14 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
         shaBar.set(t.fileCount > 0 ? t.checked / (float) t.fileCount : 0);
         shaState.setText((allChecked ? "✓ " : "") + getString(R.string.zh_count, t.checked, t.fileCount));
         shaState.setTextColor(allChecked ? Look.ACTIVE : Look.MUTED);
+    }
+
+    private void paintSpeed(double bytesPerSecond, long bytesLeft) {
+        if (bytesPerSecond <= 0)
+            return;
+        long left = (long) (bytesLeft / bytesPerSecond);
+        String time = left >= 120 ? getString(R.string.zh_minutes, (int) (left / 60)) : getString(R.string.zh_seconds, (int) left);
+        speed.setText(getString(R.string.zh_speed, String.format(java.util.Locale.getDefault(), "%.1f", bytesPerSecond / 1e6), time));
     }
 
     private void paintGame(TextView state, Look.Meter bar, long bytes, long done) {
@@ -838,6 +873,200 @@ public class LauncherActivity extends Activity implements Transfer.Listener, QrS
         if (failed)
             start(transfer.again()); // the same source; what is already here is kept or resumed
         else
+            files(); // on to the game data
+    }
+
+    // ---------------------------------------------------------------------------------- game data
+
+    private GameData data;
+    private TextView filesState;
+    private Look.Meter filesBar;
+
+    /**
+     * 4. The fork's own data in step with this APK's version on the channel (GameData). No list, or no entry for
+     * this version, plays with the data that is here; with none here it asks for the connection once.
+     */
+    private void syncData() {
+        final Set<String> paths = GameData.paths(this);
+        if (paths == null) {
+            startGame(); // a build without the list: the data is pushed by hand
+            return;
+        }
+        final GameData d = GameData.forVersion(this, root, list, installedVersion, this);
+        if (d == null) {
+            dataOffline();
+            return;
+        }
+        data = d;
+        message(getString(R.string.zh_data_title), getString(R.string.zh_data_checking), null, null, null, null);
+        new Thread(() -> {
+            int count;
+            try {
+                count = d.plan(paths);
+            } catch (Exception e) {
+                count = -1;
+            }
+            final int n = count;
+            runOnUiThread(() -> {
+                if (d != data)
+                    return;
+                if (n == 0)
+                    startGame();
+                else if (n < 0)
+                    dataOffline();
+                else
+                    startData(d);
+            });
+        }, "zh-data-plan").start();
+    }
+
+    private void dataOffline() {
+        if (GameData.present(root)) {
             startGame();
+            return;
+        }
+        message(getString(R.string.zh_data_title), getString(R.string.zh_data_needs_net), getString(R.string.zh_play_anyway), this::startGame,
+            getString(R.string.zh_retry), () -> {
+                message(getString(R.string.zh_data_title), getString(R.string.zh_checking), null, null, null, null);
+                new Thread(() -> {
+                    list = Channel.read(LauncherActivity.this);
+                    runOnUiThread(this::syncData);
+                }, "zh-data-list").start();
+            });
+    }
+
+    private void startData(GameData d) {
+        data = d;
+        failed = false;
+        showData(d);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        new Thread(d, "zh-data").start();
+    }
+
+    /** The transfer screen's layout: the hero square, the state, the percentage and speed, the bar, the files count. */
+    private void showData(final GameData d) {
+        newPanel(getString(R.string.zh_data_title), null);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.HORIZONTAL);
+        panel.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        ((LinearLayout.LayoutParams) body.getLayoutParams()).topMargin = look.px(12);
+        hero = look.new Hero(this);
+        body.addView(hero, new LinearLayout.LayoutParams(Math.min(look.px(300), bodyWidth() * 2 / 5), ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams sideParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+        sideParams.leftMargin = look.px(34);
+        body.addView(side, sideParams);
+
+        status = look.text(this, getString(R.string.zh_data_fetching, d.version), 20, Look.SOFT, false);
+        side.addView(status, row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 0));
+        LinearLayout figure = new LinearLayout(this);
+        figure.setGravity(Gravity.BOTTOM);
+        percent = look.text(this, "0%", 56, Look.WHITE, true);
+        // The percentage keeps its width ("100%" was cut to "10..." beside a long speed); the speed gives way.
+        figure.addView(percent, wrap());
+        speed = look.text(this, "", 20, Look.SOFT, false);
+        speed.setPadding(look.px(16), 0, 0, look.px(8));
+        speed.setGravity(Gravity.END);
+        figure.addView(speed, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        side.addView(figure, row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 4));
+        overall = look.new Meter(this, Look.EDGE_LIT);
+        side.addView(overall, row(ViewGroup.LayoutParams.MATCH_PARENT, 16, 8));
+        LinearLayout under = new LinearLayout(this);
+        total = look.text(this, "", Look.BODY, Look.SOFT, false);
+        under.addView(total, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        now = look.text(this, "", Look.BODY, Look.MUTED, false);
+        now.setSingleLine(true);
+        now.setEllipsize(android.text.TextUtils.TruncateAt.START);
+        under.addView(now, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        side.addView(under, row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 8));
+        filesState = gameRow(side, getString(R.string.zh_data_files), 16);
+        filesBar = lastBar;
+        paintData(d);
+
+        LinearLayout foot = foot();
+        hint = look.text(this, "", Look.BODY, Look.MUTED, false);
+        foot.addView(hint, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        // Cancel keeps every file already in and plays with what is here; after a failure it reads PLAY ANYWAY.
+        cancelKey = addKey(foot, getString(R.string.zh_cancel), false, false, () -> {
+            if (failed)
+                startGame();
+            else
+                d.cancelled = true;
+        });
+        playKey = addKey(foot, getString(R.string.zh_play), false, false, () -> {
+            if (!failed) {
+                startGame();
+                return;
+            }
+            try {
+                startData(data.again(this, root));
+            } catch (org.json.JSONException e) {
+                startGame();
+            }
+        });
+        playKey.setEnabled(false);
+        panel.addView(foot, row(ViewGroup.LayoutParams.MATCH_PARENT, Look.PRIMARY_KEY, 12));
+    }
+
+    private void paintData(GameData d) {
+        long all = Math.max(1, d.totalBytes);
+        float fraction = d.doneBytes / (float) all;
+        percent.setText(String.format(java.util.Locale.getDefault(), "%d%%", (int) (100 * d.doneBytes / all)));
+        overall.set(fraction);
+        hero.set(fraction, false, failed);
+        total.setText(getString(R.string.zh_total, Transfer.size(d.doneBytes), Transfer.size(d.totalBytes)));
+        now.setText(d.doneBytes < d.totalBytes ? d.current : "");
+        paintSpeed(d.bytesPerSecond, d.totalBytes - d.doneBytes);
+        filesBar.set(d.fileCount > 0 ? d.filesDone / (float) d.fileCount : 0);
+        filesState.setText(getString(R.string.zh_count, d.filesDone, d.fileCount));
+    }
+
+    @Override
+    public void onProgress(final GameData d) {
+        runOnUiThread(() -> {
+            if (d == data && filesState != null)
+                paintData(d);
+        });
+    }
+
+    @Override
+    public void onFinished(final GameData d, final String failedFile) {
+        runOnUiThread(() -> {
+            if (d != data || playKey == null)
+                return;
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            if (d.cancelled) {
+                startGame();
+                return;
+            }
+            paintData(d);
+            if (failedFile != null) {
+                failed = true;
+                hero.set(d.doneBytes / (float) Math.max(1, d.totalBytes), false, true);
+                status.setText(getString(R.string.zh_data_failed, new File(failedFile).getName()));
+                status.setTextColor(Look.WHITE);
+                status.setSingleLine(false);
+                status.setMaxLines(2);
+                speed.setText("");
+                cancelKey.setLabel(getString(R.string.zh_play_anyway));
+                playKey.setLabel(getString(R.string.zh_retry));
+                playKey.setPrimary(true);
+                playKey.setEnabled(true);
+                return;
+            }
+            hero.set(1, true, false);
+            status.setText(R.string.zh_data_done);
+            status.setTextColor(Look.ACTIVE);
+            overall.setFill(Look.ACTIVE);
+            filesState.setTextColor(Look.ACTIVE);
+            filesBar.setFill(Look.ACTIVE);
+            speed.setText("");
+            now.setText("");
+            cancelKey.setVisibility(View.GONE);
+            playKey.setPrimary(true);
+            playKey.setEnabled(true);
+        });
     }
 }

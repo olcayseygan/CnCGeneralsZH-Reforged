@@ -183,6 +183,11 @@ cp -R "$SRC/Libraries/Source/SDL3/android-project" "$project"
   || fail "SDL3's android-project has no SDLActivity.java or gradlew: is Libraries/Source/SDL3 the whole repository?"
 rm -rf "$project/app/jni" "$project/app/build.gradle" "$project/app/src/main/AndroidManifest.xml"
 cp -R "$ROOT/GeneralsMD/Android/app/." "$project/app/"
+# The overlay's paths, which the app keeps in step with this version's files on the channel (GameData.java).
+# The files themselves are not in the APK: they come from the channel, or by hand from $BUILD/overlay.
+mkdir -p "$project/app/src/main/assets"
+( cd "$BUILD/overlay" && find . -type f | sed 's|^\./||' | LC_ALL=C sort ) > "$project/app/src/main/assets/overlay.txt"
+[ -s "$project/app/src/main/assets/overlay.txt" ] || fail "the staged overlay is empty."
 mkdir -p "$project/app/src/main/jniLibs/arm64-v8a"
 # Stripped for the APK; the unstripped one stays in the build tree for reading a crash's addresses.
 strip_tool=$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip"$exe" 2>/dev/null | head -n 1)

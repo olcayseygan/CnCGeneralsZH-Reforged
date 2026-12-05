@@ -38,15 +38,19 @@ import org.libsdl.app.R;
  * launcher/report.js). Their addresses and the channel's ed25519 key are not in this public source: build-android.sh
  * hands them to Gradle as resources, and an APK built without them checks for nothing and sends nothing.
  *
- * _versions.json and its _versions.json.sig (base64 ed25519 over the file's bytes) are read whole; the newest
- * APK is the first entry of the "android" array: {"version":"4.5.3","file":"android/ZeroHourReforged.apk",
- * "size":n,"sha256":"hex"}. The APK is checked against that sha256 and handed to the system installer, which
- * asks the player as it always does.
+ * _versions.json and its _versions.json.sig (base64 ed25519 over the file's bytes) are read whole, once a start
+ * (read). The newest APK is the first entry of the "android" array, in the shape the site and deploy.js --android
+ * give every platform build: {"version":"v4.6.0","folder":"game-android/v4.6.0","files":[{"path":"x.apk",
+ * "size":n,"sha256":"hex"}]}. The APK is checked against that sha256 and handed to the system installer, which
+ * asks the player as it always does. The game data comes from the same list's "game" entries (GameData).
+ * docs/plans/ANDROID-UPDATES.md in the workspace has the whole design.
  */
 final class Channel {
     static final class Update {
-        String version, file, sha256;
+        String version, name, file, sha256;
         long code, size;
+        /** The HTTP status the download was refused with, 0 when it was not: 403 while the site keeps the folder to testers. */
+        volatile int refused;
     }
 
     interface Progress {
@@ -54,14 +58,15 @@ final class Channel {
     }
 
     private static final Pattern VERSION = Pattern.compile("^v?(\\d+)\\.(\\d+)(?:\\.(\\d+))?");
+    // Plain http only on this device, for a test channel served over adb reverse; anything else is https.
+    private static final Pattern LOOPBACK = Pattern.compile("^http://(127\\.0\\.0\\.1|localhost)(:\\d+)?/");
 
     private Channel() {}
 
     static String channelUrl(Context context) {
         String url = context.getString(R.string.zh_channel_url).trim();
-        if (!url.startsWith("https://"))
-            return null;
-        return url.endsWith("/") ? url : url + "/";
+        url = url.endsWith("/") ? url : url + "/";
+        return url.startsWith("https://") || LOOPBACK.matcher(url).find() ? url : null;
     }
 
     /** 4.5.2 -> 40502, the same rule build-android.sh gives the APK's versionCode. */
@@ -73,8 +78,8 @@ final class Channel {
         return Long.parseLong(m.group(1)) * 10000 + Long.parseLong(m.group(2)) * 100 + build;
     }
 
-    /** The newer APK the signed channel offers, or null: none, no channel, no network or a bad signature. */
-    static Update check(Context context, long installedCode) {
+    /** The signed list, or null: no channel, no network or a bad signature. */
+    static JSONObject read(Context context) {
         String channel = channelUrl(context);
         byte[] key = publicKey(context.getString(R.string.zh_channel_pubkey));
         if (channel == null || key == null)
@@ -82,22 +87,51 @@ final class Channel {
         try {
             byte[] manifest = get(channel + "_versions.json", 4 << 20);
             byte[] signature = Base64.decode(new String(get(channel + "_versions.json.sig", 4096), StandardCharsets.US_ASCII).trim(), Base64.DEFAULT);
-            if (!Ed25519.verify(key, manifest, signature))
-                return null;
-            JSONArray android = new JSONObject(new String(manifest, StandardCharsets.UTF_8)).optJSONArray("android");
-            if (android == null || android.length() == 0)
-                return null;
-            JSONObject newest = android.getJSONObject(0);
-            Update u = new Update();
-            u.version = newest.getString("version");
-            u.code = versionCode(u.version);
-            u.file = newest.getString("file");
-            u.size = newest.getLong("size");
-            u.sha256 = newest.getString("sha256").toLowerCase(Locale.ROOT);
-            if (u.code <= installedCode || !u.sha256.matches("[0-9a-f]{64}") || u.size <= 0 || fileUrl(channel, u.file) == null)
-                return null;
-            return u;
+            return Ed25519.verify(key, manifest, signature) ? new JSONObject(new String(manifest, StandardCharsets.UTF_8)) : null;
         } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** The newer APK the list offers, or null. */
+    static Update check(Context context, JSONObject list, long installedCode) {
+        JSONArray android = list != null ? list.optJSONArray("android") : null;
+        if (android == null || android.length() == 0)
+            return null;
+        try {
+            JSONObject newest = android.getJSONObject(0);
+            JSONArray files = newest.getJSONArray("files");
+            for (int i = 0; i < files.length(); i++) {
+                JSONObject f = files.getJSONObject(i);
+                if (!f.getString("path").toLowerCase(Locale.ROOT).endsWith(".apk"))
+                    continue;
+                Update u = new Update();
+                u.version = newest.getString("version");
+                u.code = versionCode(u.version);
+                u.name = f.getString("path");
+                u.file = newest.getString("folder") + "/" + u.name;
+                u.size = f.getLong("size");
+                u.sha256 = f.getString("sha256").toLowerCase(Locale.ROOT);
+                boolean valid = u.code > installedCode && u.sha256.matches("[0-9a-f]{64}") && u.size > 0
+                    && fileUrl(channelUrl(context), u.file) != null;
+                return valid ? u : null;
+            }
+        } catch (Exception e) {
+            // a malformed entry offers nothing
+        }
+        return null;
+    }
+
+    /**
+     * Where a tester fetches the APK when the channel folder refuses the app: the site's own download route, beside
+     * the channel on the same host, which asks for the sign-in.
+     */
+    static String siteDownload(Context context, Update u) {
+        try {
+            URL channel = new URL(channelUrl(context));
+            return channel.getProtocol() + "://" + channel.getAuthority() + "/download/android/"
+                + URLEncoder.encode(u.name, "UTF-8").replace("+", "%20");
+        } catch (IOException | NullPointerException e) {
             return null;
         }
     }
@@ -113,7 +147,7 @@ final class Channel {
     }
 
     /** A path inside the channel, each segment encoded; null for anything that would step out of it. */
-    private static String fileUrl(String channel, String path) {
+    static String fileUrl(String channel, String path) {
         StringBuilder url = new StringBuilder(channel);
         String[] segments = path.split("[\\\\/]");
         for (int i = 0; i < segments.length; i++) {
@@ -138,9 +172,13 @@ final class Channel {
             c.setReadTimeout(30000);
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
             long done = 0;
+            int status = c.getResponseCode();
+            if (status != 200) {
+                u.refused = status;
+                c.disconnect();
+                return null;
+            }
             try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(apk)) {
-                if (c.getResponseCode() != 200)
-                    return null;
                 byte[] buffer = new byte[1 << 16];
                 for (int n; (n = in.read(buffer)) > 0;) {
                     out.write(buffer, 0, n);

@@ -4280,7 +4280,7 @@ void drawBlindMap( const IRegion2D &glass )
 		fillBox( line, GameMakeColor( 0, 0, 0, 90 ) );
 	}
 	// where the crosshair looks, as the legend's camera mark, so the legend's first row holds here too
-	const ICoord2D crosshair = { TheDisplay->getWidth() / 2, TheDisplay->getHeight() / 2 };
+	const ICoord2D crosshair = { (Int)TheDisplay->getWidth() / 2, (Int)TheDisplay->getHeight() / 2 };
 	Coord3D look;
 	ICoord2D cell;
 	if (TheTacticalView && TheTacticalView->screenToTerrain( &crosshair, &look ) && TheRadar->worldToRadar( &look, &cell ))

@@ -38,7 +38,7 @@ import org.libsdl.app.R;
 public class LauncherActivity extends Activity implements Transfer.Listener, QrScanner.Listener {
     static final String ACTION_INSTALL_STATUS = "io.github.olcayseygan.zerohourreforged.INSTALL_STATUS";
     private static final int PICK_FOLDER = 1, CAMERA = 2, NOTIFICATIONS = 3;
-    private static final String USER_DATA = "Command and Conquer Generals Zero Hour Data";
+    static final String USER_DATA ="Command and Conquer Generals Zero Hour Data";
 
     private Look look;
     private SharedPreferences prefs;

@@ -120,6 +120,31 @@ public class ZeroHourActivity extends SDLActivity {
         return new String[] { "main" };
     }
 
+    /**
+     * The game's words in the phone's language until the player picks one: null once Options.ini holds a
+     * TextLanguage line, so that choice wins. Names are CommandLine.cpp parseTextLanguage's; any other language
+     * plays English. The app's own screens follow the same locale through values-tr.
+     */
+    private String deviceLanguage(File options) {
+        if (options.isFile()) {
+            try {
+                for (String line : java.nio.file.Files.readAllLines(options.toPath(), java.nio.charset.StandardCharsets.ISO_8859_1))
+                    if (line.trim().regionMatches(true, 0, "TextLanguage", 0, 12))
+                        return null;
+            } catch (java.io.IOException e) {
+                return null; // unreadable: leave the language to the game
+            }
+        }
+        switch (getResources().getConfiguration().getLocales().get(0).getLanguage()) {
+            case "tr": return "turkish";
+            case "de": return "german";
+            case "uk": return "ukrainian";
+            case "ru": return "russian";
+            case "fr": return "french";
+            default: return "english";
+        }
+    }
+
     @Override
     protected String[] getArguments() {
         File data = dataFolder();
@@ -130,6 +155,11 @@ public class ZeroHourActivity extends SDLActivity {
         if (overlay.isDirectory()) {
             arguments.add("-overlay");
             arguments.add(overlay.getAbsolutePath());
+        }
+        String language = deviceLanguage(new File(new File(data, LauncherActivity.USER_DATA), "Options.ini"));
+        if (language != null) {
+            arguments.add("-language");
+            arguments.add(language);
         }
         // a test run's own switches: adb shell am start -n <package>/<activity> --es args "-autoskirmish 2"
         String extra = getIntent() != null ? getIntent().getStringExtra("args") : null;

@@ -84,11 +84,11 @@ class Geometry(object):
 
 DESKTOP = Geometry(
     PANEL=PANEL, TITLE=TITLE, VERSION=VERSION, RULE=RULE, BODY_TOP=BODY_TOP, BODY_BOTTOM=BODY_BOTTOM,
-    RAIL_LEFT=RAIL_LEFT, RAIL_RIGHT=RAIL_RIGHT, TAB_HEIGHT=TAB_HEIGHT, TAB_PITCH=TAB_PITCH,
+    RAIL_BOTTOM=BODY_BOTTOM, RAIL_LEFT=RAIL_LEFT, RAIL_RIGHT=RAIL_RIGHT, TAB_HEIGHT=TAB_HEIGHT, TAB_PITCH=TAB_PITCH,
     LOOK_TOP=LOOK_TOP, LOOK_BOTTOM=LOOK_BOTTOM, LOOK_BOXES=LOOK_BOXES, QUALITY_SLIDER=QUALITY_SLIDER,
     ROWS_LEFT=ROWS_LEFT, ROWS_RIGHT=ROWS_RIGHT, LABEL_LEFT=LABEL_LEFT, LABEL_RIGHT=LABEL_RIGHT,
     CONTROL_LEFT=CONTROL_LEFT, CONTROL_RIGHT=CONTROL_RIGHT, SLIDER_LEFT=SLIDER_LEFT, SLIDER_RIGHT=SLIDER_RIGHT,
-    READOUT_LEFT=READOUT_LEFT, ROW_HEIGHT=ROW_HEIGHT, HEAD_HEIGHT=HEAD_HEIGHT, GROUP_GAP=GROUP_GAP,
+    READOUT_LEFT=READOUT_LEFT, READOUT_UNDER_LABEL=False, ROW_HEIGHT=ROW_HEIGHT, HEAD_HEIGHT=HEAD_HEIGHT, GROUP_GAP=GROUP_GAP,
     BUTTON_ROW_HEIGHT=BUTTON_ROW_HEIGHT, FADER_MIN=FADER_MIN, PANE=PANE,
     # a combo or an entry, a slider and the test's key inside their row; the test key's width
     CONTROL_INSET=2, SLIDER_INSET=5, BUTTON_INSET=4, BUTTON_WIDTH=160,
@@ -103,38 +103,39 @@ DESKTOP = Geometry(
 # which the window manager opens in place of the desktop's while TheGlobalData->m_touchControls is on.
 # The same windows and names on the same 1920x1080 board, so the code's board rects serve both; sized in
 # dp, the screen's height over 460.8, 2.34 board pixels: a target 48 dp (112), a list row 56 (131), a gap
-# 8 (19), a primary key 64 by 200 (150 by 469).  The BACK key at the top left with the title beside it,
-# the rail of tabs under it (Hotkeys is no phone's page, a tab 43 dp so seven fit the body), Defaults
-# under the rail, Look and Quality in the foot between it and Accept, which stands at the bottom right
-# under the right thumb.  Everything stands inside the 36 dp (84 px) side inset of a 1920 wide screen,
-# the camera hole's and the Back swipe's: the panel's edge on it, the windows 28 inside.  OptionsMenu.cpp
+# 8 (19), a primary key 64 by 200 (150 by 469).  The BACK key at the top left with the title beside it
+# and Defaults at the top right, the rail of tabs under BACK down to the foot (Hotkeys is no phone's
+# page), Look and Quality in the foot between the rail and Accept, which stands at the bottom right under
+# the right thumb.  Everything stands inside the 36 dp (84 px) side inset of a 1920 wide screen, the
+# camera hole's and the Back swipe's: the panel's edge on it, the windows 28 inside.  OptionsMenu.cpp
 # holds the same numbers (TOUCH_* and lookUseTouchGeometry).
 TOUCH_TARGET = 112                  # 48 dp
 TOUCH_ROW = 131                     # 56 dp
 TOUCH_GAP = 19                      # 8 dp
-# Seven tabs share the body's 730 px (152 to 882, the foot's rule at 894 under it), 104 a tab: each
-# 100 tall, 43 dp, with 4 between.  48 dp would run the last two into the foot.
-TOUCH_TAB, TOUCH_TAB_PITCH = 100, 104
+# Seven tabs share the rail from the body's top to the keys' foot (152 to 1056), 131 a tab: each 116
+# tall, past 48 dp (112.5) whatever a box's edge takes, with 15 between.
+TOUCH_TAB, TOUCH_TAB_PITCH = 116, 131
 TOUCH_KEYS_TOP, TOUCH_KEYS_BOTTOM = 906, 1056   # 64 dp
 TOUCH_LEFT, TOUCH_RIGHT = 112, 1808             # the 84 px inset and 28 of air, both sides
+TOUCH_FADER_MIN = 400               # a 48 dp cap with room to travel; OptionsMenu.cpp's TOUCH_FADER_MIN
 #
 # The control column starts at 768, not the desktop's proportion: a combo 382 wide keeps 269 for its words
 # beside the 113 square of its arrow, so an IP address or Stereo Speakers stands whole, and a slider runs
-# 256 to the readout.  Look's boxes and the quality track are 48 dp, 944 to 1056, so Look's caption and its
-# RESTART badge stand clear between the foot's rule (886, OptionsMenu.cpp) and them.  On a screen wider
-# than the board OptionsMenu.cpp stretches everything between the rail and the pane's right (optionsTouchX).
+# the column whole, its value drawn under its name (READOUT_UNDER_LABEL).  Look's boxes and the quality
+# track are 116 tall, 940 to 1056, so Look's caption and its RESTART badge stand clear between the foot's
+# rule (886, OptionsMenu.cpp) and them.  On a screen wider than the board OptionsMenu.cpp stretches
+# everything between the rail and the pane's right (optionsTouchX).
 TOUCH = Geometry(
-    PANEL=(84, 8, 1836, 1072), TITLE=(400, 16, 1000, 128), VERSION=(1300, 16, TOUCH_RIGHT, 128), RULE=(86, 140, 1834, 142),
-    BODY_TOP=152, BODY_BOTTOM=882,
+    PANEL=(84, 8, 1836, 1072), TITLE=(400, 16, 1000, 128), VERSION=(1000, 16, 1504, 128), RULE=(86, 140, 1834, 142),
+    BODY_TOP=152, BODY_BOTTOM=882, RAIL_BOTTOM=TOUCH_KEYS_BOTTOM,
     RAIL_LEFT=TOUCH_LEFT, RAIL_RIGHT=400, TAB_HEIGHT=TOUCH_TAB, TAB_PITCH=TOUCH_TAB_PITCH,
-    LOOK_TOP=944, LOOK_BOTTOM=1056, LOOK_BOXES=((424, 624), (640, 840)), QUALITY_SLIDER=(872, 944, 1307, 1056),
-    # the readout 110 wide, so 1500 and 100% stand whole in the body type
+    LOOK_TOP=940, LOOK_BOTTOM=1056, LOOK_BOXES=((424, 624), (640, 840)), QUALITY_SLIDER=(872, 940, 1307, 1056),
     ROWS_LEFT=424, ROWS_RIGHT=1160, LABEL_LEFT=440, LABEL_RIGHT=760,
-    CONTROL_LEFT=768, CONTROL_RIGHT=1150, SLIDER_LEFT=772, SLIDER_RIGHT=1028,
-    READOUT_LEFT=1040, ROW_HEIGHT=TOUCH_ROW, HEAD_HEIGHT=64, GROUP_GAP=TOUCH_GAP,
-    BUTTON_ROW_HEIGHT=TOUCH_ROW, FADER_MIN=FADER_MIN, PANE=(1184, 152, TOUCH_RIGHT, 882),
+    CONTROL_LEFT=768, CONTROL_RIGHT=1150, SLIDER_LEFT=772, SLIDER_RIGHT=1150,
+    READOUT_LEFT=1040, READOUT_UNDER_LABEL=True, ROW_HEIGHT=TOUCH_ROW, HEAD_HEIGHT=64, GROUP_GAP=TOUCH_GAP,
+    BUTTON_ROW_HEIGHT=TOUCH_ROW, FADER_MIN=TOUCH_FADER_MIN, PANE=(1184, 152, TOUCH_RIGHT, 882),
     CONTROL_INSET=9, SLIDER_INSET=9, BUTTON_INSET=9, BUTTON_WIDTH=240, FADER_END_AIR=24,
-    DEFAULTS=(TOUCH_LEFT, TOUCH_KEYS_TOP, 400, TOUCH_KEYS_BOTTOM),
+    DEFAULTS=(1520, 16, TOUCH_RIGHT, 128),
     BACK=(TOUCH_LEFT, 16, 376, 128),
     ACCEPT=(1339, TOUCH_KEYS_TOP, TOUCH_RIGHT, TOUCH_KEYS_BOTTOM),
     HIDDEN_TABS=("TabHotkeys",))
@@ -713,7 +714,12 @@ def build(layout, g=DESKTOP):
                         place(control, g.SLIDER_LEFT, y + g.SLIDER_INSET, g.SLIDER_RIGHT, y + height - g.SLIDER_INSET)
                         readout = take(names[2])
                         readout.put_prop("STATICTEXTDATA", "CENTERED: 0")
-                        place(readout, g.READOUT_LEFT, y, g.CONTROL_RIGHT, y + height)
+                        if g.READOUT_UNDER_LABEL:
+                            # the phone's value stands under its name, the code drawing both
+                            place(label, g.LABEL_LEFT, y, g.LABEL_RIGHT, y + height // 2)
+                            place(readout, g.LABEL_LEFT, y + height // 2, g.LABEL_RIGHT, y + height)
+                        else:
+                            place(readout, g.READOUT_LEFT, y, g.CONTROL_RIGHT, y + height)
                         box.children.append(control)
                         box.children.append(readout)
                     else:
@@ -995,11 +1001,9 @@ def touch_targets(window, hidden=False):
     kind = re.sub(r"^\s*WINDOWTYPE\s*=\s*|;\s*$", "", window.prop("WINDOWTYPE") or "")
     if not hidden and kind in TOUCH_TARGET_TYPES:
         left, top, right, bottom = window.rect[:4]
-        # a rail tab is TOUCH_TAB tall, the most seven of them can be in the body
-        target = TOUCH_TAB if short(window) in [tab for _p, tab, _x in TABS] else TOUCH_TARGET
-        if bottom - top < target or right - left < TOUCH_TARGET:
+        if bottom - top < TOUCH_TARGET or right - left < TOUCH_TARGET:
             found.append("%s is %dx%d, under the phone's %d px target" % (short(window), right - left, bottom - top,
-                                                                          target))
+                                                                          TOUCH_TARGET))
     for child in window.children:
         found.extend(touch_targets(child, hidden))
     return found
@@ -1056,11 +1060,12 @@ def check_layout(path, g, rows, quality):
         control = layout.find(tab)
         if control is None or control.rect[0] < g.RAIL_LEFT or control.rect[2] > g.RAIL_RIGHT:
             problems.append("%s: %s is not in the rail" % (name_of, tab))
-        # the code draws the foot's rule under BODY_BOTTOM across the rail, which no window rect shows
+        # the desktop's foot rule crosses the rail under BODY_BOTTOM, which no window rect shows; the
+        # phone's rail runs down beside the foot to RAIL_BOTTOM, its rule starting right of it
         elif "HIDDEN" not in (control.prop("STATUS") or "") and \
-                (control.rect[1] < g.BODY_TOP or control.rect[3] > g.BODY_BOTTOM):
-            problems.append("%s: %s runs %d to %d, out of the body's %d to %d"
-                            % (name_of, tab, control.rect[1], control.rect[3], g.BODY_TOP, g.BODY_BOTTOM))
+                (control.rect[1] < g.BODY_TOP or control.rect[3] > g.RAIL_BOTTOM):
+            problems.append("%s: %s runs %d to %d, out of the rail's %d to %d"
+                            % (name_of, tab, control.rect[1], control.rect[3], g.BODY_TOP, g.RAIL_BOTTOM))
     # the phone's: every control a finger takes at least 48 dp both ways
     if g is TOUCH:
         problems.extend("%s: %s" % (name_of, found) for found in touch_targets(layout.root))

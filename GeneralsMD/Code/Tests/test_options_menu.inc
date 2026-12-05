@@ -181,6 +181,46 @@ TEST( options_menu_phone_head_goes_with_its_first_row )
 	CHECK_EQ( items[ 6 ].top, items[ 5 ].top + 64 );
 }
 
+TEST( options_menu_phone_spreads_a_long_page_to_its_cue )
+{
+	// the phone's System as above: Network and LAN IP do not fit, which left 146 px void over the cue
+	OptionsFlowMetrics m;
+	m.top = 152;
+	m.bottom = 838;
+	m.groupGap = 19;
+	m.faderMin = 330;
+	m.headWithRow = TRUE;
+	OptionsFlowItem items[ 11 ];
+	Int n = 0;
+	const Int groupRows[] = { 1, 2, 4 };
+	for( Int group = 0; group < 3; ++group )
+	{
+		optionsTestItem( items[ n ], OPTIONS_FLOW_HEAD, FALSE );
+		items[ n++ ].height = 64;
+		for( Int r = 0; r < groupRows[ group ]; ++r )
+		{
+			optionsTestItem( items[ n ], OPTIONS_FLOW_ROW, TRUE );
+			items[ n++ ].height = 131;
+		}
+	}
+	m.spreadDrawn = TRUE;
+	optionsFlow( items, n, m, 0 );
+	// 165 spare (686 less 521 drawn) shared by the two gaps under rows; a head keeps to its first row
+	CHECK_EQ( items[ 0 ].top, 152 );
+	CHECK_EQ( items[ 1 ].top, 216 );
+	CHECK_EQ( items[ 2 ].top, 429 );
+	CHECK_EQ( items[ 3 ].top, items[ 2 ].top + 64 );
+	CHECK_EQ( items[ 4 ].top + items[ 4 ].drawnHeight, 838 );
+	CHECK_EQ( items[ 5 ].top, -1 );
+	CHECK_EQ( items[ 6 ].top, -1 );
+	// a page that fits is never spread
+	OptionsFlowItem two[ 2 ];
+	optionsTestItem( two[ 0 ], OPTIONS_FLOW_HEAD, FALSE );
+	optionsTestItem( two[ 1 ], OPTIONS_FLOW_ROW, TRUE );
+	optionsFlow( two, 2, m, 0 );
+	CHECK_EQ( two[ 1 ].top, 152 + 34 );
+}
+
 TEST( options_menu_phone_stretches_across_a_wide_screen )
 {
 	// a 1920 wide screen with 36 dp insets is the board itself
@@ -205,4 +245,59 @@ TEST( options_menu_phone_stretches_across_a_wide_screen )
 	}
 	CHECK_EQ( optionsTouchX( 84, 1440.0f / 1080.0f, 3120, 113, 113 ), 113 );
 	CHECK_EQ( optionsTouchX( 1836, 1440.0f / 1080.0f, 3120, 113, 113 ), 3120 - 113 );
+}
+
+TEST( options_menu_phone_quality_words_spread_under_their_notches )
+{
+	// 1920x1080: the slider 872..1307, LOW MEDIUM HIGH ULTRA centred on notches 928, 1057, 1154, 1251;
+	// MEDIUM and HIGH, HIGH and ULTRA overlap there, so they part only as far as 8 px of air needs
+	Int lefts[] = { 892, 994, 1115, 1198 };
+	Int rights[] = { 965, 1121, 1194, 1305 };
+	CHECK( optionsSpreadSpans( lefts, rights, 4, 872, 1307, 8 ) );
+	CHECK_EQ( lefts[ 0 ], 892 );
+	CHECK_EQ( rights[ 0 ], 965 );
+	CHECK_EQ( lefts[ 1 ], 978 );
+	CHECK_EQ( rights[ 1 ], 1105 );
+	CHECK_EQ( lefts[ 2 ], 1113 );
+	CHECK_EQ( rights[ 2 ], 1192 );
+	CHECK_EQ( lefts[ 3 ], 1200 );
+	CHECK_EQ( rights[ 3 ], 1307 );
+	for( Int i = 1; i < 4; ++i )
+		CHECK( lefts[ i ] >= rights[ i - 1 ] + 8 );
+	// words already clear stay on their notches
+	Int clearL[] = { 900, 1000, 1100 };
+	Int clearR[] = { 950, 1050, 1150 };
+	CHECK( optionsSpreadSpans( clearL, clearR, 3, 872, 1307, 8 ) );
+	CHECK_EQ( clearL[ 0 ], 900 );
+	CHECK_EQ( clearL[ 1 ], 1000 );
+	CHECK_EQ( clearL[ 2 ], 1100 );
+	// a word past either end comes inside
+	Int edgeL[] = { 860, 1280 };
+	Int edgeR[] = { 900, 1320 };
+	CHECK( optionsSpreadSpans( edgeL, edgeR, 2, 872, 1307, 8 ) );
+	CHECK_EQ( edgeL[ 0 ], 872 );
+	CHECK_EQ( edgeR[ 1 ], 1307 );
+	// too wide to stand side by side: FALSE and nothing moved
+	Int wideL[] = { 892, 994, 1115, 1198 };
+	Int wideR[] = { 965, 1121, 1194, 1305 };
+	CHECK( !optionsSpreadSpans( wideL, wideR, 4, 872, 1250, 8 ) );
+	CHECK_EQ( wideL[ 1 ], 994 );
+	CHECK_EQ( wideR[ 3 ], 1305 );
+}
+
+TEST( options_menu_phone_fader_names_keep_off_the_lit_bar )
+{
+	// 1920x1080 Audio: MASTER MUSIC SFX VOICE AMBIENT centred on faders from 428, MASTER 1 px off the lit
+	// bar at its fader's left.  Spread from 12 px inside that fader to the column's right less its track:
+	// MASTER moves right only as far as the 12 px needs, the rest stay centred, 12 px between each
+	Int lefts[] = { 429, 585, 748, 872, 991 };
+	Int rights[] = { 561, 685, 810, 968, 1134 };
+	CHECK( optionsSpreadSpans( lefts, rights, 5, 428 + 12, 1144, 12 ) );
+	CHECK_EQ( lefts[ 0 ], 440 );
+	CHECK_EQ( rights[ 0 ], 572 );
+	CHECK_EQ( lefts[ 1 ], 585 );
+	CHECK_EQ( lefts[ 2 ], 748 );
+	CHECK_EQ( lefts[ 4 ], 991 );
+	for( Int i = 1; i < 5; ++i )
+		CHECK( lefts[ i ] >= rights[ i - 1 ] + 12 );
 }

@@ -1464,6 +1464,49 @@ OptionsFlowResult optionsFlow( OptionsFlowItem *items, Int count, const OptionsF
 					break;
 				}
 		}
+	// the phone's: the drawn bands (a row, a head, the faders' one band) from the body's top to its foot,
+	// the room left over shared between the gaps under the rows (a head keeps to its first row), so a page
+	// that scrolls never shows a void over its cue
+	if( m.spreadDrawn && scrolls )
+	{
+		Int used = 0, gaps = 0, lastTop = -1;
+		Bool first = TRUE, afterHead = FALSE;
+		for( Int i = 0; i < count; ++i )
+		{
+			if( items[ i ].top < 0 || items[ i ].top == lastTop )
+				continue;
+			if( !first && !afterHead )
+				++gaps;
+			first = FALSE;
+			afterHead = items[ i ].kind == OPTIONS_FLOW_HEAD;
+			used += items[ i ].drawnHeight;
+			lastTop = items[ i ].top;
+		}
+		const Int spare = m.bottom - m.top - used;
+		if( gaps > 0 && spare > 0 )
+		{
+			Int y = m.top, gap = 0, placed = m.top;
+			lastTop = -1;
+			first = TRUE;
+			afterHead = FALSE;
+			for( Int i = 0; i < count; ++i )
+			{
+				if( items[ i ].top < 0 )
+					continue;
+				if( items[ i ].top != lastTop )
+				{
+					if( !first && !afterHead )
+						++gap;
+					first = FALSE;
+					afterHead = items[ i ].kind == OPTIONS_FLOW_HEAD;
+					lastTop = items[ i ].top;
+					placed = y + spare * gap / gaps;
+					y += items[ i ].drawnHeight;
+				}
+				items[ i ].top = placed;
+			}
+		}
+	}
 	out.end = scrolls ? m.bottom : lastFoot;
 	return out;
 }
@@ -1486,6 +1529,36 @@ Int optionsTouchX( Int boardX, Real scale, Int screenWidth, Int insetLeft, Int i
 		x = a + ( b - a ) * (Real)( boardX - OPTIONS_TOUCH_STRETCH_LEFT ) / (Real)( OPTIONS_TOUCH_STRETCH_RIGHT - OPTIONS_TOUCH_STRETCH_LEFT );
 	}
 	return (Int)floorf( x + 0.5f );
+}
+
+//-----------------------------------------------------------------------------
+Bool optionsSpreadSpans( Int *lefts, Int *rights, Int count, Int lo, Int hi, Int air )
+{
+	Int width = 0;
+	for( Int i = 0; i < count; ++i )
+		width += rights[ i ] - lefts[ i ];
+	if( count <= 0 || width + air * ( count - 1 ) > hi - lo )
+		return count <= 0;
+	// left to right: none before lo, each at least air past the one before
+	Int least = lo;
+	for( Int i = 0; i < count; ++i )
+	{
+		const Int shift = least > lefts[ i ] ? least - lefts[ i ] : 0;
+		lefts[ i ] += shift;
+		rights[ i ] += shift;
+		least = rights[ i ] + air;
+	}
+	// right to left: none past hi, each at least air before the one after; the room was checked, so the
+	// first span is still at or past lo
+	Int most = hi;
+	for( Int i = count - 1; i >= 0; --i )
+	{
+		const Int shift = rights[ i ] > most ? rights[ i ] - most : 0;
+		lefts[ i ] -= shift;
+		rights[ i ] -= shift;
+		most = lefts[ i ] - air;
+	}
+	return TRUE;
 }
 
 //-----------------------------------------------------------------------------

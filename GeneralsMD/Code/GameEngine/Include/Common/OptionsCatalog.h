@@ -321,7 +321,10 @@ struct OptionsFlowMetrics
 	Int groupGap;
 	Int faderMin;
 	Bool headWithRow;					///< the phone's: a head whose first row is past the foot goes with it
-	OptionsFlowMetrics() : top( 0 ), bottom( 0 ), groupGap( 0 ), faderMin( 0 ), headWithRow( FALSE ) {}
+	/// the phone's: on a page that scrolls, what is drawn stands from the body's top to its foot, the room
+	/// the next item did not fit in shared out between the drawn items, so no void sits above the foot
+	Bool spreadDrawn;
+	OptionsFlowMetrics() : top( 0 ), bottom( 0 ), groupGap( 0 ), faderMin( 0 ), headWithRow( FALSE ), spreadDrawn( FALSE ) {}
 };
 
 struct OptionsFlowResult
@@ -349,6 +352,12 @@ enum
 };
 
 extern Int optionsTouchX( Int boardX, Real scale, Int screenWidth, Int insetLeft, Int insetRight );
+
+/** Words in a line, each [lefts[i], rights[i]) where it wants to stand (centred on its notch), in order:
+	* moved apart only as far as needed to keep air between neighbours and every one inside [lo, hi].
+	* FALSE, with nothing moved, when they cannot all stand side by side there.  Pure, for the test; the
+	* phone's quality track lays its LOW MEDIUM HIGH ULTRA with it. */
+extern Bool optionsSpreadSpans( Int *lefts, Int *rights, Int count, Int lo, Int hi, Int air );
 
 /** Options.ini -> TheWritableGlobalData, for every row.  A key that is absent leaves the field at
 	* whatever GlobalData's constructor put there, which is off for everything the fork added: a detail

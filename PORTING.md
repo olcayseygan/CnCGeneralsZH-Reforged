@@ -14,7 +14,7 @@ with its verification status, in [docs/porting/windows-impact.md](docs/porting/w
 | macOS x86_64 | AppleClang (Intel Macs, or Rosetta) | the same, on Metal | builds and runs; a universal2 app can be made at release time |
 | Linux x86_64, including the Steam Deck | GCC or Clang, glibc 2.31 or later for the portable package | the same device, Vulkan underneath | playable; engine-only AppImage, `.deb`, `.rpm`, Arch package and Flatpak, and a portable folder |
 | Linux arm64 | GCC or Clang | Vulkan | builds and passes ctest; no packaging yet |
-| Android arm64-v8a | the NDK's Clang, Android 13 (API 33) or later | the same device, Vulkan underneath | `build-android.sh` makes a debug APK (first built on Windows in Git Bash, 2026-12-04); plays a skirmish on a Galaxy S25 Ultra (Adreno, Android 17) with its own twin-thumb touch controls; no movies |
+| Android arm64-v8a | the NDK's Clang, Android 13 (API 33) or later | the same device, Vulkan underneath | `build-android.sh` makes a debug APK (first built on Windows in Git Bash, 2026-12-04); plays a skirmish on a Galaxy S25 Ultra (Adreno, Android 17) with its own twin-thumb touch controls; movies through FFmpeg as on Linux, unseen on the phone |
 | Windows x64 | MSVC (Visual Studio 2022) | unchanged: Direct3D 9, or the Direct3D 11 twin | unchanged, plus the port's fixes |
 | Windows ARM64 | MSVC | as x64: the Direct3D 11 twin by default, `-d3d9` for Direct3D 9 (Windows' own Direct3D 9 on 12 there). There is no `d3dx9_43.dll` for ARM64, so it binds the port's own D3DX: the macOS and Linux texture code over the real device, and `d3dcompiler_47.dll` for shaders | builds; its D3DX has not yet run on an ARM64 machine. The same code, forced on x64 with `ZH_D3DX_PORTABLE=1`, draws what the DLL draws |
 
@@ -139,9 +139,12 @@ the build machine's (`ZH_HOST_BUILD_FINGERPRINT`, or a native build's).
 No game data goes in the APK. `ZeroHourActivity` points the game at the app's external files folder,
 `/sdcard/Android/data/<package>/files/`: Zero Hour's `*.big` there, the original Generals' in `ZH_Generals/`,
 the staged overlay in `overlay/`, and the user data folder beside them (`HOME` and `XDG_DATA_HOME` are set to
-it). Android differs from Linux in three places: fonts are Roboto from `/system/fonts` (no fontconfig, no
-metric-compatible families, so text may sit differently), the Bink API has no decoder (`Bink/none`, so no
-movies yet), and SDL keeps its default subsystems, which its Java side expects. Mouse and keyboard work
+it). Android differs from Linux in two places: fonts are Roboto from `/system/fonts` (no fontconfig, no
+metric-compatible families, so text may sit differently), and SDL keeps its default subsystems, which its Java
+side expects. The movies decode through the same FFmpeg build as Linux, cross-compiled by
+`Tools/ffmpeg-build-posix.sh` with the NDK's clang and the NDK's own `make` (a Windows machine has no other).
+The movies are loose `.bik` files under `Data/<language>/Movies`, and the first-run import copies only `*.big`,
+so a phone has none until they are copied there by hand. Mouse and keyboard work
 through SDL (Bluetooth, USB, DeX); the first finger is SDL's touch-as-mouse, and in a match `GameClient/TouchControls.cpp` draws a stick, a
 crosshair, a thumb arc, a money and minimap plate, a big map and a build grid that take the fingers landing on
 them (every other finger comes to it straight from `SdlInput.cpp`, and two on the map pan and pinch the camera).

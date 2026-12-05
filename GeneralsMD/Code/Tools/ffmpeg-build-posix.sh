@@ -19,7 +19,15 @@
 # Builds the FFmpeg the POSIX build links, from the tarball Tools/vendor.sh keeps in
 # Libraries/Source/FFmpeg, with the components the game's movies need and nothing else (V1).
 #
-#   ffmpeg-build-posix.sh <tarball> <work dir> <install prefix> <C compiler> [<extra cflags>]
+#   ffmpeg-build-posix.sh <tarball> <work dir> <install prefix> <C compiler> [<extra cflags>
+#                         [<target arch> [<target os>]]]
+#
+# A target os (Android: "android") is a cross build with the compiler's own LLVM tools beside it, and
+# that compiler stands in as the host's too: these components build no host program, but configure
+# still wants a host compiler that passes its C11 check, and a Windows machine has no gcc. The make
+# is $ZH_FFMPEG_MAKE when set (Android on Windows: the NDK's own make.exe), else make. The build is in-tree and
+# TMPDIR is under <work dir>: out of tree, configure writes its source path as Git Bash's /c/..., which
+# a native Windows make cannot open, and Windows' own TMPDIR has backslashes configure drops.
 #
 # CMake runs it (the ffmpeg_posix custom command) whenever the tarball or this script changes. It
 # unpacks into <work dir>, configures and builds there, installs include/ and five static libraries
@@ -51,7 +59,7 @@ if [ $# -lt 4 ]; then
   echo "usage: $0 <tarball> <work dir> <install prefix> <C compiler> [<extra cflags> [<target arch>]]" >&2
   exit 2
 fi
-tarball="$1" work="$2" prefix="$3" cc="$4" extra_cflags="${5:-}" target_arch="${6:-}"
+tarball="$1" work="$2" prefix="$3" cc="$4" extra_cflags="${5:-}" target_arch="${6:-}" target_os="${7:-}"
 
 # A target architecture (FFmpeg's name for it) builds for that one rather than the host's: configure
 # otherwise detects the machine it runs on.  The flags that name it go to the linker too, or
@@ -60,10 +68,16 @@ cross=()
 if [ -n "$target_arch" ]; then
   cross=(--arch="$target_arch" --enable-cross-compile)
 fi
+if [ -n "$target_os" ]; then
+  tools=$(dirname "$cc")
+  cross+=(--target-os="$target_os" --host-cc="$cc" ${extra_cflags:+--host-cflags="$extra_cflags"}
+    --ar="$tools/llvm-ar" --nm="$tools/llvm-nm" --ranlib="$tools/llvm-ranlib" --strip="$tools/llvm-strip")
+fi
 version=8.1.2
 
 rm -rf "$work" "$prefix"
-mkdir -p "$work/build"
+mkdir -p "$work/tmp"
+export TMPDIR="$work/tmp"
 tar -xf "$tarball" -C "$work"
 source="$work/ffmpeg-$version"
 if [ ! -x "$source/configure" ]; then
@@ -71,8 +85,8 @@ if [ ! -x "$source/configure" ]; then
   exit 1
 fi
 
-cd "$work/build"
-if ! "$source/configure" \
+cd "$source"
+if ! ./configure \
     --prefix="$prefix" \
     --cc="$cc" \
     ${extra_cflags:+--extra-cflags="$extra_cflags"} \
@@ -114,11 +128,12 @@ fi
 
 . "$(CDPATH= cd "$(dirname "$0")" && pwd)/build-jobs.sh"
 jobs=$(zh_resolve_build_jobs "${ZH_BUILD_JOBS:-${CMAKE_BUILD_PARALLEL_LEVEL:-auto}}") || exit 2
-if ! make -j"$jobs" > make.log 2>&1; then
+make="${ZH_FFMPEG_MAKE:-make}"
+if ! "$make" -j"$jobs" > make.log 2>&1; then
   tail -30 make.log >&2
   exit 1
 fi
-make install > install.log 2>&1
+"$make" install > install.log 2>&1
 cp "$source/COPYING.LGPLv2.1" "$prefix/LICENSE.txt"
 rm -rf "$prefix/lib/pkgconfig" "$prefix/share"
 

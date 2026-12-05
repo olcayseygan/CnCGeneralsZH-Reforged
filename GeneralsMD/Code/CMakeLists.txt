@@ -1837,12 +1837,9 @@ if(ZH_PLATFORM_POSIX)
   # FFmpeg is built from the tarball Tools/vendor.sh keeps, into the build tree, with the Bink demuxer
   # and decoders only; the script deletes its 110MB of unpacked source afterwards (it says why).  It
   # reruns when the tarball or the script changes, and takes ~30s.
-  # Android links the Bink API with no decoder (Bink/none): the script's configure is not set up for the NDK
-  # yet, and a Windows build machine has no make to run it.  The game plays without its movies there.
-  if(ZH_PLATFORM_ANDROID)
-  add_library(binkvideo STATIC ${WW}/Bink/none/bink_none.cpp)
-  target_include_directories(binkvideo PUBLIC ${WW}/Bink/include)
-  else()
+  # Android builds it too, with the NDK's clang and its own make (a Windows build machine has no other),
+  # through bash, since Ninja on Windows cannot run a .sh by itself.  Bink/none, the API with no decoder,
+  # is no longer linked anywhere; it stays because the exe CRC fingerprints the tracked sources.
   set(FFMPEG_TARBALL ${LIBSRC}/FFmpeg/ffmpeg-8.1.2.tar.xz)
   if(NOT EXISTS ${FFMPEG_TARBALL})
     message(FATAL_ERROR "The FFmpeg source tarball is missing from Libraries/Source/FFmpeg - run Tools/vendor.sh.")
@@ -1879,12 +1876,24 @@ if(ZH_PLATFORM_POSIX)
       set(FFMPEG_POSIX_ARCH ${CMAKE_OSX_ARCHITECTURES})
     endif()
   endif()
+  set(FFMPEG_POSIX_OS "")
+  if(ZH_PLATFORM_ANDROID)
+    find_program(ZH_FFMPEG_MAKE make HINTS ${CMAKE_ANDROID_NDK}/prebuilt/${ANDROID_HOST_TAG}/bin NO_DEFAULT_PATH)
+    if(NOT ZH_FFMPEG_MAKE)
+      message(FATAL_ERROR "No make in the NDK's prebuilt/${ANDROID_HOST_TAG}/bin for FFmpeg's build.")
+    endif()
+    list(APPEND FFMPEG_POSIX_ENV "ZH_FFMPEG_MAKE=${ZH_FFMPEG_MAKE}")
+    set(FFMPEG_POSIX_CFLAGS "--target=${CMAKE_C_COMPILER_TARGET}")
+    set(FFMPEG_POSIX_ARCH aarch64)
+    set(FFMPEG_POSIX_OS android)
+  endif()
+  find_program(ZH_BASH bash REQUIRED)
   add_custom_command(
     OUTPUT ${FFMPEG_POSIX_LIBS} ${FFMPEG_POSIX}/include/libavcodec/avcodec.h
     COMMAND ${CMAKE_COMMAND} -E env ${FFMPEG_POSIX_ENV}
-            ${CMAKE_CURRENT_SOURCE_DIR}/Tools/ffmpeg-build-posix.sh ${FFMPEG_TARBALL}
+            ${ZH_BASH} ${CMAKE_CURRENT_SOURCE_DIR}/Tools/ffmpeg-build-posix.sh ${FFMPEG_TARBALL}
             ${CMAKE_CURRENT_BINARY_DIR}/ffmpeg-work ${FFMPEG_POSIX} ${CMAKE_C_COMPILER} "${FFMPEG_POSIX_CFLAGS}"
-            "${FFMPEG_POSIX_ARCH}"
+            "${FFMPEG_POSIX_ARCH}" "${FFMPEG_POSIX_OS}"
     DEPENDS ${FFMPEG_TARBALL} ${CMAKE_CURRENT_SOURCE_DIR}/Tools/ffmpeg-build-posix.sh
     COMMENT "Building FFmpeg 8.1.2's Bink decoders for the movies (V1)"
     VERBATIM)
@@ -1897,7 +1906,6 @@ if(ZH_PLATFORM_POSIX)
   target_include_directories(binkvideo PUBLIC ${WW}/Bink/include
     PRIVATE ${FFMPEG_POSIX}/include ${WW}/Miles6/include ${WW}/WWLib)
   target_link_libraries(binkvideo PRIVATE ${FFMPEG_POSIX_LIBS} milesaudio wwlib m Threads::Threads)
-  endif()
 
   # BinkVideoPlayer.cpp, unchanged: W3DGameClient makes it on every platform, so it lives with w3ddevice
   list(APPEND W3DDEVICE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/VideoDevice/Bink/BinkVideoPlayer.cpp)

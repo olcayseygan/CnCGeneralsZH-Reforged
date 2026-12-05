@@ -28,7 +28,7 @@ Watching a match, the Players sheet of a free-for-all or a 1v1 no longer shows e
 
 A phone has no use for half the options screen, and some of it would melt one. Options hides what a phone cannot draw, ambient occlusion, bloom, modern water and volumetric clouds among them, and holds them off even if you copy a desktop's settings file across. Particles stop at 1500, shadows at Medium, and the frame limit offers 60 or 30. The picture is drawn at 1080 lines and scaled to the screen, which keeps a 1440-line phone cooler. Back works as Escape on every screen. Switch away from the app and a solo or skirmish match pauses and goes quiet; an online match plays on.
 
-Getting the game onto the phone used to mean copying the archives across by cable. Now the app's first screen brings your own Zero Hour and Generals files over: press Send to phone in the PC launcher and scan the code it shows, or pick the folders yourself. Every file is checked against the PC's copy, and a copy cut off halfway picks up where it stopped. The app tells you when a new version is out and installs it when you say so, and after a crash it asks before sending the report.
+Getting the game onto the phone used to mean copying the archives across by cable. Now the app's first screen brings your own Zero Hour and Generals files over: press Send to phone in the PC launcher and scan the code it shows, or pick the folders yourself. Every file is checked against the PC's copy, and a copy cut off halfway picks up where it stopped. The app tells you when a new version is out and installs it when you say so, and after a crash it asks before sending the report. The phone build had no video decoder at all, so the intro, the menu's moving background and every campaign movie were skipped; it now carries the same Bink decoder as the PC.
 
 ## Computers earn what you earn, unless you tick AI Bonus Income
 
@@ -4154,4 +4154,5 @@ The whole HUD is on the hardware. Four colours carry it, and they mean the same 
 - The raised massif table was tried and taken back: on 2 of 40 seeds the way up to the top was lost.
 - A lone Hacker cannot finish a hack on a Direct Strike tower. It dies about 40 frames after the tower's first shot, and the staged proof only works with healers beside it. Whether that stands is a balance call.
 - The phone's touch menus, its fans of orders, the Wi-Fi transfer from the launcher and the app's update check have not run on a phone yet. The release signing key the update needs does not exist either, so until it does the app finds no update.
+- The phone's movies have not played on a phone yet, and the transfer from the PC brings only the game's archives, not the movie files beside them, so a phone has none until they are copied into its Data folder by hand.
 - You need to own the game; no game data ships here.

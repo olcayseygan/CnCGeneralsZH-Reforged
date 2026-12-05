@@ -1420,7 +1420,8 @@ static void drawGrid( GameWindow *window, WinInstanceData *instData )
 	{
 		const PickerCell &c = cells[ k ];
 		const IRegion2D place = board( c.left, c.top, c.right, c.bottom );
-		const Bool hovered = pointerHere && inside( place, mouse.x, mouse.y );
+		// a finger leaves the pointer where it lifted, so on touch a tile is pressed or picked, never hovered
+		const Bool hovered = !LobbyRoomTouch() && pointerHere && inside( place, mouse.x, mouse.y );
 		const Bool pressed = fingerDown && inside( place, fingerAt.x, fingerAt.y );
 		if( c.kind == CELL_TILE )
 		{

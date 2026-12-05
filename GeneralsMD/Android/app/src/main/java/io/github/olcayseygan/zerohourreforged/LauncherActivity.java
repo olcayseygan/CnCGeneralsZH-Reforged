@@ -273,6 +273,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
             screen.removeAllViews();
             panel = null;
             battle = null;
+            frost = null;
             android.graphics.Bitmap logo = android.graphics.BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher_foreground);
             android.graphics.Rect crop = new android.graphics.Rect(
                 LOGO_CROP.left * logo.getWidth() / LOGO_SOURCE, LOGO_CROP.top * logo.getHeight() / LOGO_SOURCE,
@@ -431,10 +432,8 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
 
     private String launchArgs;
     private boolean homeShown;
-    // the footage behind home and the panels after it; clear under home's lighter glass, blurred under the rest
+    // the footage behind every panel, clear round it and blurred under it (its Frost)
     private Battle battle;
-    private static final float BATTLE_BLUR = 7;
-    private static final int HOME_GLASS = 0x66000000;
     private volatile List<Servers.Server> servers;
     private volatile boolean serversAsked;
     private Servers.Server server;
@@ -463,12 +462,6 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
         }
         newPanel(getString(R.string.zh_app_name), "v" + installedVersion);
         homeShown = true;
-        if (battle == null) {
-            battle = new Battle(this, BATTLE_BLUR * look.u);
-            screen.addView(battle, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        }
-        battle.setBlurred(false);
-        panel.setBackground(look.panel(HOME_GLASS));
         String state;
         if (list == null)
             state = getString(R.string.zh_offline);
@@ -478,8 +471,12 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
             state = getString(R.string.zh_up_to_date);
         panel.addView(look.text(this, state, 20, update != null ? Look.WHITE : Look.SOFT, false), row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 24));
         String note = list == null ? getString(R.string.zh_offline_note) : update != null ? getString(R.string.zh_online_needs_update) : null;
-        if (note != null)
-            panel.addView(look.text(this, note, Look.BODY, Look.MUTED, false), row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 8));
+        if (note != null) {
+            TextView noteText = look.text(this, note, Look.BODY, Look.MUTED, false);
+            noteText.setSingleLine(false);
+            noteText.setMaxLines(2);
+            panel.addView(noteText, row(ViewGroup.LayoutParams.MATCH_PARENT, -1, 8));
+        }
         if (list != null && update == null)
             panel.addView(serverLine(), row(ViewGroup.LayoutParams.MATCH_PARENT, Look.PRIMARY_KEY, 24));
         panel.addView(spacer());
@@ -577,32 +574,46 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
     // ---------------------------------------------------------------------------------- layout
 
     /**
-     * The panel is the whole safe area, as the game's touch sheets are (TouchBox::sheet, the owner's
-     * 2026-12-04 decision): the OS cutout, never less than the spec's 36 u at the sides, top to bottom
-     * inside the cutout, nothing of the backdrop showing between it and the inset.
+     * One panel at the right over the footage, as the desktop launcher's menu stands (the owner's 2026-12-05 call:
+     * the launcher's screens need not fill the screen, the game's touch sheets still do): PANEL_SHARE of the width,
+     * never under PANEL_MIN u nor wider than the safe area, the cutout and 36 u at the right, PANEL_MARGIN u off the
+     * top and the foot. Its Frost takes the same box.
      */
     private void placePanel() {
         if (panel == null)
             return;
-        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) panel.getLayoutParams();
-        p.leftMargin = sideInset(insetLeft);
-        p.rightMargin = sideInset(insetRight);
-        p.topMargin = insetTop;
-        p.bottomMargin = insetBottom;
-        panel.setLayoutParams(p);
+        int safe = screenWidth - sideInset(insetLeft) - sideInset(insetRight);
+        int width = Math.min(safe, Math.max(look.px(PANEL_MIN), Math.round(screenWidth * PANEL_SHARE)));
+        for (View v : new View[] { frost, panel }) {
+            if (v == null || v.getParent() == null)
+                continue;
+            FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) v.getLayoutParams();
+            p.width = width;
+            p.height = ViewGroup.LayoutParams.MATCH_PARENT;
+            p.gravity = Gravity.END;
+            p.rightMargin = sideInset(insetRight);
+            p.topMargin = Math.max(insetTop, look.px(PANEL_MARGIN));
+            p.bottomMargin = Math.max(insetBottom, look.px(PANEL_MARGIN));
+            v.setLayoutParams(p);
+        }
     }
 
     private int sideInset(int cutout) {
         return Math.max(cutout, look.px(Look.INSET));
     }
 
-    /** The panel's inner width in px: the safe area less the body's 24 u at each side. */
+    /** The panel's inner width in px: its box less the body's 24 u at each side. */
     private int bodyWidth() {
-        return screenWidth - sideInset(insetLeft) - sideInset(insetRight) - 2 * look.px(PAD_SIDE);
+        int safe = screenWidth - sideInset(insetLeft) - sideInset(insetRight);
+        int width = Math.min(safe, Math.max(look.px(PANEL_MIN), Math.round(screenWidth * PANEL_SHARE)));
+        return width - 2 * look.px(PAD_SIDE);
     }
 
     // The sheet's measures: the body 24 u in from the sides, the key row 16 u off the foot.
     private static final float PAD_SIDE = 24, PAD_TOP = 20, PAD_FOOT = 16;
+    private static final float PANEL_SHARE = 0.56f, PANEL_MIN = 440, PANEL_MARGIN = 24, FROST_BLUR = 6;
+    private static final int PANEL_GLASS = 0x80000000;
+    private Battle.Frost frost;
 
     /** A new panel with the title and its line; returns it for the body to go under. */
     private LinearLayout newPanel(String title, String subtitle) {
@@ -611,14 +622,18 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
             scanner = null;
         }
         for (int i = screen.getChildCount() - 1; i >= 0; i--)
-            if (screen.getChildAt(i) != battle)
+            if (screen.getChildAt(i) != battle && screen.getChildAt(i) != frost)
                 screen.removeViewAt(i);
-        if (battle != null)
-            battle.setBlurred(true);
+        if (battle == null) {
+            battle = new Battle(this);
+            screen.addView(battle, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            frost = battle.frost(FROST_BLUR * look.u);
+            screen.addView(frost, 1, new FrameLayout.LayoutParams(0, 0));
+        }
         homeShown = false;
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackground(look.panel());
+        panel.setBackground(look.panel(PANEL_GLASS));
         panel.setPadding(look.px(PAD_SIDE), look.px(PAD_TOP), look.px(PAD_SIDE), look.px(PAD_FOOT));
         screen.addView(panel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         placePanel();

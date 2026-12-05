@@ -1,7 +1,12 @@
 package io.github.olcayseygan.zerohourreforged;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.RenderEffect;
 import android.graphics.Shader;
 import android.graphics.SurfaceTexture;
@@ -9,29 +14,36 @@ import android.media.MediaPlayer;
 import android.net.Uri;
 import android.view.Surface;
 import android.view.TextureView;
+import android.view.View;
 
 import java.io.IOException;
 
 import org.libsdl.app.R;
 
 /**
- * The battle footage the desktop launcher plays behind its menu (launcher/ui/media/battle.webm), here behind the
- * home screen: muted, looped, cropped to fill the screen. Clear behind home, blurred behind every other panel, as the
- * launcher blurs it behind its own panels.
+ * The battle footage the desktop launcher plays behind its menu (launcher/ui/media/battle.webm), here behind every
+ * launcher panel: muted, looped, cropped to fill the screen. Each frame is also copied small, which a Frost behind
+ * the panel draws blurred, as the launcher's glass blurs what is under its one panel. One decoder feeds both, so the
+ * blurred part never drifts from the clear one.
  */
 final class Battle extends TextureView implements TextureView.SurfaceTextureListener {
-    private final float blurRadius;
+    // the small copy's width; its height follows the screen's shape
+    private static final int SAMPLE_WIDTH = 240;
     private MediaPlayer player;
     private Surface surface;
+    private Bitmap sample;
+    private Frost frost;
 
-    Battle(Context context, float blurRadius) {
+    Battle(Context context) {
         super(context);
-        this.blurRadius = blurRadius;
         setSurfaceTextureListener(this);
     }
 
-    void setBlurred(boolean blurred) {
-        setRenderEffect(blurred ? RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP) : null);
+    /** The view drawn under a panel: this footage, blurred, over the panel's own bounds. */
+    Frost frost(float blurRadius) {
+        if (frost == null)
+            frost = new Frost(getContext(), blurRadius);
+        return frost;
     }
 
     void pause() {
@@ -80,7 +92,14 @@ final class Battle extends TextureView implements TextureView.SurfaceTextureList
     }
 
     @Override
-    public void onSurfaceTextureUpdated(SurfaceTexture texture) {}
+    public void onSurfaceTextureUpdated(SurfaceTexture texture) {
+        if (frost == null || frost.getParent() == null || getWidth() <= 0)
+            return;
+        if (sample == null)
+            sample = Bitmap.createBitmap(SAMPLE_WIDTH, Math.max(1, SAMPLE_WIDTH * getHeight() / getWidth()), Bitmap.Config.ARGB_8888);
+        getBitmap(sample);
+        frost.invalidate();
+    }
 
     /** object-fit: cover, as the launcher's CSS has it: the frame scaled to fill the view, the overflow cut evenly. */
     private void cover(int videoWidth, int videoHeight) {
@@ -101,6 +120,29 @@ final class Battle extends TextureView implements TextureView.SurfaceTextureList
         if (surface != null) {
             surface.release();
             surface = null;
+        }
+    }
+
+    /** The footage under a panel's bounds, blurred; a sibling of the Battle, laid out where the panel is. */
+    final class Frost extends View {
+        private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+        private final Rect from = new Rect();
+        private final RectF to = new RectF();
+
+        Frost(Context context, float blurRadius) {
+            super(context);
+            setRenderEffect(RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP));
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            Bitmap s = sample;
+            if (s == null || Battle.this.getWidth() <= 0)
+                return;
+            float sx = s.getWidth() / (float) Battle.this.getWidth(), sy = s.getHeight() / (float) Battle.this.getHeight();
+            from.set(Math.round(getLeft() * sx), Math.round(getTop() * sy), Math.round(getRight() * sx), Math.round(getBottom() * sy));
+            to.set(0, 0, getWidth(), getHeight());
+            c.drawBitmap(s, from, to, paint);
         }
     }
 }

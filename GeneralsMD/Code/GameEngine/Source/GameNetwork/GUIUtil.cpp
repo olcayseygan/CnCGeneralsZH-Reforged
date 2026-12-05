@@ -3929,6 +3929,8 @@ namespace
 		AsciiString badgeNick;
 		badgeNick.translate(slot->getName());
 		const Int badgeSize = min(roomPx(20), TheWindowManager->winFontHeight(font));
+		// his platform's mark before the name, as tall as the badges; the name is cut to leave it room
+		left += UIStyle::drawPlatform(LobbySlotPlatform(slot), left, middle, badgeSize, local ? UIStyle::GOLD : UIStyle::INK);
 		const Int room = max(0, right - roomPx(10) - left);
 		Int most = 3;
 		Int badges = theRoomKind == ROOM_ONLINE ? UIStyle::badgesWidth(badgeNick, badgeSize, most) : 0;

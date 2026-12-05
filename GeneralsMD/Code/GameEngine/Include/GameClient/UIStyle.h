@@ -318,6 +318,12 @@ namespace UIStyle
 	/// that row drawn from x with its middle on middle; its width, 0 when nothing was drawn.  Client
 	/// drawing only: a badge never reaches game logic
 	Int drawBadges( const AsciiString &nick, Int x, Int middle, Int size, Int most = 4 );
+	/// the room a player's platform mark (NetPlatform.h's letter, ReforgedPlatforms.ini) takes before his name
+	/// at size, the gap after it included; 0 for an unknown platform, which draws nothing
+	Int platformRoom( char platform, Int size );
+	/// that mark drawn size square from x with its middle on middle, in color; returns platformRoom.  Client
+	/// drawing only: a platform never reaches game logic
+	Int drawPlatform( char platform, Int x, Int middle, Int size, Color color );
 	/// TRUE when the nick's online card carries the admin badge (client drawing only)
 	Bool isAdminNick( const AsciiString &nick );
 	/// the server the client is on, as every online page's subtitle has it: "<name> · <city> · 38 ms",

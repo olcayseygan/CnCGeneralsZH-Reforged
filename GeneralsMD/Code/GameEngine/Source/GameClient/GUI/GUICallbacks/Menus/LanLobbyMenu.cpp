@@ -419,6 +419,14 @@ static void drawLanPlayerRow( GameWindow *list, Int row, const IRegion2D &rect, 
 {
 	IRegion2D inset = rect;
 	inset.lo.x += UIStyle::px( 2.0f );
+	// the player's platform mark where the name starts, the name after it
+	if (TheLAN)
+	{
+		const UnsignedInt ip = (UnsignedInt)(uintptr_t)GadgetListBoxGetItemData( list, row, 0 );
+		const Int size = min( UIStyle::tallPx( 18.0f ), rect.hi.y - rect.lo.y );
+		inset.lo.x += UIStyle::drawPlatform( TheLAN->getPlatform( ip ), inset.lo.x + UIStyle::tallPx( 10.0f ), ( rect.lo.y + rect.hi.y ) / 2,
+			size, UIStyle::INK );
+	}
 	LobbyDrawCell( list, row, 0, inset, clip, LOBBY_ALIGN_LEFT );
 }
 

@@ -70,6 +70,9 @@
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/GameSpy/BuddyDefs.h"
+#include "GameNetwork/GameSpy/LobbyUtils.h"		// LobbySlotPlatform
+#include "GameClient/DisplayString.h"
+#include "GameClient/DisplayStringManager.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
 
 #ifdef _INTERNAL
@@ -132,6 +135,53 @@ WindowMsgHandledType BuddyControlSystem( GameWindow *window, UnsignedInt msg,
 														 WindowMsgData mData1, WindowMsgData mData2);
 void InitBuddyControls(Int type);
 void updateBuddyInfo( void );
+
+/* A network player's platform mark before his name: the name is set with spaces in front as wide as the mark
+	 (PopulateInGameDiplomacyPopup), and the text's own draw is followed by the mark over them.  Client drawing only. */
+static char platformInRow[MAX_SLOTS];
+static GameWinDrawFunc thePlayerTextDraw = NULL;
+
+static Int platformMarkSize( GameWindow *window )
+{
+	GameFont *font = window ? window->winGetFont() : NULL;
+	return font ? min( UIStyle::tallPx( 18.0f ), TheWindowManager->winFontHeight( font ) ) : 0;
+}
+
+static void playerTextDraw( GameWindow *window, WinInstanceData *instData )
+{
+	if (thePlayerTextDraw)
+		thePlayerTextDraw( window, instData );
+	Int row = 0;
+	while (row < MAX_SLOTS && staticTextPlayer[row] != window)
+		++row;
+	TextData *data = (TextData *)window->winGetUserData();
+	if (row >= MAX_SLOTS || !platformInRow[row] || data == NULL || data->text == NULL)
+		return;
+	// where W3DGadgetStaticTextDraw put the centred words, the mark at their start
+	Int x, y, width, height;
+	window->winGetScreenPosition( &x, &y );
+	window->winGetSize( &width, &height );
+	const Int start = data->centered ? x + width / 2 - data->text->getWidth() / 2 : x + data->leftMargin;
+	UIStyle::drawPlatform( platformInRow[row], start, y + height / 2, platformMarkSize( window ), window->winGetEnabledTextColor() );
+}
+
+/// spaces in the window's font at least as wide as the platform's mark and its gap, for the name to follow
+static UnicodeString platformSpaces( GameWindow *window, char platform )
+{
+	UnicodeString spaces;
+	const Int room = UIStyle::platformRoom( platform, platformMarkSize( window ) );
+	if (room <= 0 || window->winGetFont() == NULL)
+		return spaces;
+	DisplayString *space = TheDisplayStringManager->newDisplayString();
+	space->setFont( window->winGetFont() );
+	space->setText( UnicodeString( u" " ) );
+	const Int spaceWidth = space->getWidth();
+	TheDisplayStringManager->freeDisplayString( space );
+	for (Int at = 0; spaceWidth > 0 && at < room; at += spaceWidth)
+		spaces.concat( (WideChar)' ' );
+	return spaces;
+}
+
 static void grabWindowPointers( void )
 {
 	for (Int i=0; i<MAX_SLOTS; ++i)
@@ -151,7 +201,13 @@ static void grabWindowPointers( void )
 		buttonUnMuteID[i] = NAMEKEY(temp);
 
 		staticTextPlayer[i] = TheWindowManager->winGetWindowFromId(theWindow, staticTextPlayerID[i]);
-		staticTextSide[i] = TheWindowManager->winGetWindowFromId(theWindow, staticTextSideID[i]);
+		platformInRow[i] = 0;
+		if (staticTextPlayer[i] && staticTextPlayer[i]->winGetDrawFunc() != playerTextDraw)
+		{
+			thePlayerTextDraw = staticTextPlayer[i]->winGetDrawFunc();
+			staticTextPlayer[i]->winSetDrawFunc(playerTextDraw);
+		}
+		staticTextSide[i] =TheWindowManager->winGetWindowFromId(theWindow, staticTextSideID[i]);
 		staticTextTeam[i] = TheWindowManager->winGetWindowFromId(theWindow, staticTextTeamID[i]);
 		staticTextStatus[i] = TheWindowManager->winGetWindowFromId(theWindow, staticTextStatusID[i]);
 		buttonMute[i] = TheWindowManager->winGetWindowFromId(theWindow, buttonMuteID[i]);
@@ -1791,6 +1847,14 @@ void PopulateInGameDiplomacyPopup( void )
 						tagged.format( u"[ADMIN] %ls", shown.str() );
 						shown = tagged;
 					}
+				}
+				// a network player's platform before his name, the room for it in spaces
+				platformInRow[rowNum] = TheRecorder->isMultiplayer() ? LobbySlotPlatform(slot) : 0;
+				if (platformInRow[rowNum])
+				{
+					UnicodeString spaced = platformSpaces(staticTextPlayer[rowNum], platformInRow[rowNum]);
+					spaced.concat(shown);
+					shown = spaced;
 				}
 				GadgetStaticTextSetText(staticTextPlayer[rowNum], shown);
 			}

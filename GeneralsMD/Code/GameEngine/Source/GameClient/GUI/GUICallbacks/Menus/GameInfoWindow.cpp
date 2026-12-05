@@ -118,6 +118,7 @@ static void drawPickedGame( GameWindow *window, WinInstanceData * )
 			continue;
 		LobbySeat &seat = game.seat[ game.seatCount++ ];
 		seat.name = slot->isAI() ? SlotStateName( slot->getState(), slot->getAIRating() ) : slot->getName();
+		seat.platform = LobbySlotPlatform( slot );
 		seat.known = TRUE;
 		seat.color = UIStyle::MUTED;
 		if (slot->getColor() >= 0 && slot->getColor() < numColors)

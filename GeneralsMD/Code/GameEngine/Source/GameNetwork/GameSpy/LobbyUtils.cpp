@@ -70,6 +70,8 @@
 #include "GameNetwork/GameSpy/GSConfig.h"
 #include "GameNetwork/Online/OnlineQueues.h"
 #include "GameNetwork/GUIUtil.h"
+#include "GameNetwork/LANAPI.h"
+#include "GameNetwork/LANAPICallbacks.h"	// TheLAN, for a LAN seat's platform
 
 #include "Common/STLTypedefs.h"
 
@@ -980,7 +982,9 @@ void LobbyDrawPicked( const LobbyPicked &game, Int left, Int top, Int right, Int
 			const Int side = UIStyle::px( 22.0f );
 			UIStyle::coverImage( seat.portrait, bx( left + 14 ), middle - side / 2, side, side );
 		}
-		drawFitted( slot++, seat.name, UIStyle::MENU_TEXT_BODY, FALSE, bx( left + 52 ), middle, bx( left + 250 ) - bx( left + 52 ),
+		// the platform's mark before the name, as tall as its letters; the name gives way to it
+		const Int mark = UIStyle::drawPlatform( seat.platform, bx( left + 52 ), middle, UIStyle::px( 18.0f ), UIStyle::INK );
+		drawFitted( slot++, seat.name, UIStyle::MENU_TEXT_BODY, FALSE, bx( left + 52 ) + mark, middle, bx( left + 250 ) - bx( left + 52 ) - mark,
 			seat.known ? UIStyle::readable( seat.color ) : UIStyle::INK );
 		drawFitted( slot++, seat.army, UIStyle::MENU_TEXT_HINT, FALSE, bx( left + 258 ), middle, bx( right - 70 ) - bx( left + 258 ),
 			UIStyle::MUTED );
@@ -1432,6 +1436,17 @@ static void drawChatBadges( GameWindow *list, WinInstanceData *instData )
 		UIStyle::drawBadges( line.nick, line.icons, line.top + font->height / 2, size );
 	}
 	TheDisplay->enableClipping( FALSE );
+}
+
+char LobbySlotPlatform( const GameSlot *slot )
+{
+	if (slot == NULL || !slot->isHuman())
+		return 0;
+	if (TheLAN != NULL)
+		return TheLAN->getPlatform( slot->getIP() );
+	AsciiString nick;
+	nick.translate( slot->getName() );
+	return OnlinePlatformOf( nick );
 }
 
 void LobbyChatBadges( GameWindow *list )

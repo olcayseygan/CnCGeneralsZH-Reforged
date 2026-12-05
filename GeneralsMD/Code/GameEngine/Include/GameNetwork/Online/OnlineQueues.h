@@ -239,6 +239,7 @@ struct OnlinePlayerInfo
 	Int aiGames;
 	Int aiWins;
 	AsciiString badges;				///< the zerohour.gg badges, "s3 h t" (OnlineParseBadges), empty for none
+	char platform;						///< the platform letter his client told the server (NetPlatform.h), 0 for none
 	UnsignedInt serial;				///< moves on whenever this player's numbers change: redraw on it, not on everyone's
 
 	OnlinePlayerInfo();
@@ -258,6 +259,7 @@ struct OnlineBadges
 };
 OnlineBadges OnlineParseBadges( const AsciiString &badges );
 OnlineBadges OnlineBadgesOf( const AsciiString &nick );		///< the nick's card's badges, none while offline or unheard
+char OnlinePlatformOf( const AsciiString &nick );		///< the nick's card's platform letter (NetPlatform.h), 0 while offline, unheard or from an older server
 Bool OnlineGetPlayerInfo( const AsciiString &nick, OnlinePlayerInfo &out );		///< FALSE: nothing heard about the nick (any case)
 void OnlineRequestStats( const AsciiString &nick );		///< stats{nick}; the answer lands in OnlineGetPlayerInfo
 UnsignedInt OnlinePlayerInfoSerial( void );						///< moves on whenever a player's numbers change

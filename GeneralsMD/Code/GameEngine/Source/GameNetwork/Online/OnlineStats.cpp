@@ -30,6 +30,7 @@
 #include "GameLogic/AI.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/Online/OnlineSession.h"
+#include "GameNetwork/NetPlatform.h"
 #include "zhio.h"
 
 #include <ctype.h>
@@ -274,7 +275,7 @@ void OnlineSendReplay( const char *match, const AsciiString &path )
 
 OnlinePlayerInfo::OnlinePlayerInfo() :
 	ping( -1 ), hasRating( FALSE ), rating( 0 ), exactRating( 0.0f ), hasElo( FALSE ), elo( 0.0f ), games( -1 ), wins( -1 ), losses( -1 ), rank( 0 ),
-	notOnline( FALSE ), hasStats( FALSE ), hasAIRating( FALSE ), aiRating( 0.0f ), aiGames( 0 ), aiWins( 0 ), serial( 0 )
+	notOnline( FALSE ), hasStats( FALSE ), hasAIRating( FALSE ), aiRating( 0.0f ), aiGames( 0 ), aiWins( 0 ), platform( 0 ), serial( 0 )
 {
 }
 
@@ -317,7 +318,14 @@ Bool OnlineGetPlayerInfo( const AsciiString &nick, OnlinePlayerInfo &out )
 	out.aiGames = (Int)c.aiGames;
 	out.aiWins = (Int)c.aiWins;
 	out.badges = c.badges.c_str();
+	out.platform = c.platform.size() == 1 ? NetPlatformValid( c.platform[0] ) : 0;
 	return TRUE;
+}
+
+char OnlinePlatformOf( const AsciiString &nick )
+{
+	OnlinePlayerInfo info;
+	return OnlineIsEnabled() && nick.isNotEmpty() && OnlineGetPlayerInfo( nick, info ) ? info.platform : 0;
 }
 
 OnlineBadges OnlineParseBadges( const AsciiString &badges )

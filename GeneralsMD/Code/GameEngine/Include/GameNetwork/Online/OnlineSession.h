@@ -121,6 +121,7 @@ struct OnlineCard
 	double aiRating;				///< the Bot ELO, aiElo or an older server's aiRating mapped onto Elo
 	long long aiGames, aiWins;
 	std::string badges;		///< the site's badges as the server words them ("s3 h t"), empty for none
+	std::string platform;	///< his client's platform letter as the server relays it ("plat", NetPlatform.h), empty for none
 	UnsignedInt serial;		///< the session's cardSerial when this card last changed
 
 	OnlineCard() : ping( -1 ), games( -1 ), wins( -1 ), losses( -1 ), rank( 0 ), rating( 0 ),

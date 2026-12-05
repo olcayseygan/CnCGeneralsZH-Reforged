@@ -111,6 +111,7 @@ Data/Art/Textures/ReforgedLaserPink.tga
 Data/Art/Textures/ReforgedLobbySpot.tga
 Data/Art/Textures/ReforgedMatchClock.tga
 Data/Art/Textures/ReforgedModeArt.tga
+Data/Art/Textures/ReforgedPlatforms.tga
 Data/Art/Textures/ReforgedRadarContact.tga
 Data/Art/Textures/ReforgedRadarRing.tga
 Data/Art/Textures/ReforgedRallyMarkers.dds
@@ -1595,6 +1596,7 @@ Data/INI/MappedImages/HandCreated/ReforgedHudTurkiyeTalents.ini
 Data/INI/MappedImages/HandCreated/ReforgedLobbySpot.ini
 Data/INI/MappedImages/HandCreated/ReforgedMatchClock.ini
 Data/INI/MappedImages/HandCreated/ReforgedModeArt.ini
+Data/INI/MappedImages/HandCreated/ReforgedPlatforms.ini
 Data/INI/MappedImages/HandCreated/ReforgedRallyMarkers.ini
 Data/INI/MappedImages/HandCreated/ReforgedReconHud.ini
 Data/INI/MappedImages/HandCreated/SPPlacesMap.ini
@@ -2768,6 +2770,7 @@ GameEngine/Include/GameNetwork/NetCommandMsg.h
 GameEngine/Include/GameNetwork/NetCommandRef.h
 GameEngine/Include/GameNetwork/NetCommandWrapperList.h
 GameEngine/Include/GameNetwork/NetPacket.h
+GameEngine/Include/GameNetwork/NetPlatform.h
 GameEngine/Include/GameNetwork/NetworkDefs.h
 GameEngine/Include/GameNetwork/NetworkInterface.h
 GameEngine/Include/GameNetwork/NetworkUtil.h
@@ -6158,6 +6161,7 @@ Tools/package-common.sh
 Tools/packaging-resolution-check.sh
 Tools/peacetime_layout.py
 Tools/pink_laser.py
+Tools/platform_icons.py
 Tools/radar_marks.py
 Tools/rally_markers.py
 Tools/recon_marks.py

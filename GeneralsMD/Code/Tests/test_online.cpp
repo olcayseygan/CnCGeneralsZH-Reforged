@@ -22,6 +22,8 @@
 #include "GameNetwork/Online/OnlineConnection.h"
 #include "GameNetwork/Online/OnlineSession.h"
 #include "GameNetwork/GameInfo.h"
+#include "GameNetwork/LANAPI.h"
+#include "GameNetwork/NetPlatform.h"
 #include "Common/InstallFiles.h"
 #include "GameClient/TankSkin.h"
 #include "Common/MultiplayerSettings.h"
@@ -1762,6 +1764,68 @@ TEST(online_adapter_badges_on_cards_and_chat)
 	CHECK( OnlineGetPlayerInfo( "Kim", kim ) );
 	CHECK_STR( kim.badges.str(), "" );		// hidden on the site since
 	rig.peerResponses();
+}
+
+/* The platform letter: the hello says ours, a whole card carries a player's as "plat", absent is none, and a
+	 letter this build has no mark for reads as none. */
+TEST(online_adapter_platform_on_hello_and_cards)
+{
+	const OnlineMessage hello = OnlineHelloLine( 1, 2, "test" );
+	CHECK( hello.getString( "plat" ).size() == 1 && NetPlatformValid( hello.getString( "plat" )[0] ) == NetLocalPlatform() );
+
+	AdapterRig rig;
+	rig.login();
+	rig.feed( "{\"t\":\"room\",\"id\":\"lobby1\",\"ids\":[7,9,11,12],\"nicks\":[\"Tank\",\"Kim\",\"Old\",\"Odd\"],"
+		"\"players\":[{\"id\":7,\"nick\":\"Tank\"},{\"id\":9,\"nick\":\"Kim\",\"plat\":\"l\"},{\"id\":11,\"nick\":\"Old\"},{\"id\":12,\"nick\":\"Odd\",\"plat\":\"z\"}]}" );
+	rig.peerResponses();
+	CHECK_EQ( (Int)OnlinePlatformOf( "Kim" ), (Int)'l' );
+	CHECK_EQ( (Int)OnlinePlatformOf( "Old" ), 0 );
+	CHECK_EQ( (Int)OnlinePlatformOf( "Odd" ), 0 );
+	CHECK_EQ( (Int)OnlinePlatformOf( "Nobody" ), 0 );
+	// a stats answer leaves it; the next whole card says it again or clears it
+	rig.feed( "{\"t\":\"stats\",\"id\":9,\"nick\":\"Kim\",\"wins\":5,\"losses\":2}" );
+	CHECK_EQ( (Int)OnlinePlatformOf( "Kim" ), (Int)'l' );
+	rig.feed( "{\"t\":\"player\",\"room\":\"lobby1\",\"id\":9,\"nick\":\"Kim\",\"ping\":30,\"plat\":\"a\"}" );
+	CHECK_EQ( (Int)OnlinePlatformOf( "Kim" ), (Int)'a' );
+	rig.feed( "{\"t\":\"player\",\"room\":\"lobby1\",\"id\":9,\"nick\":\"Kim\",\"ping\":30}" );
+	CHECK_EQ( (Int)OnlinePlatformOf( "Kim" ), 0 );
+	rig.peerResponses();
+}
+
+/* The LAN carries the platform in the byte after the always empty host name: ours goes out there, a newer
+	 sender's is kept by its address, and an older build's 0 or a datagram too short to hold it is none. */
+struct LANPlatformProbe : public LANAPI
+{
+	using LANAPI::notePlatform;
+};
+
+TEST(lan_platform_rides_after_the_empty_host_name)
+{
+	AdapterRig boot;		// the memory manager
+	LANPlatformProbe *lan = new LANPlatformProbe;
+	LANMessage msg;
+	memset( &msg, 0x55, sizeof(msg) );
+	lan->fillInLANMessage( &msg );
+	CHECK_EQ( (Int)msg.hostName[0], 0 );		// an older build reads an empty host name, as before
+	CHECK_EQ( (Int)((const unsigned char *)&msg)[LAN_PLATFORM_OFFSET], (Int)NetLocalPlatform() );
+
+	const UnsignedInt peer = 0x0A000002;
+	CHECK_EQ( (Int)lan->getPlatform( peer ), 0 );
+	msg.hostName[1] = 'm';
+	lan->notePlatform( &msg, sizeof(msg), peer );
+	CHECK_EQ( (Int)lan->getPlatform( peer ), (Int)'m' );
+	CHECK_EQ( (Int)lan->getPlatform( lan->GetLocalIP() ), (Int)NetLocalPlatform() );
+	lan->notePlatform( &msg, LAN_PLATFORM_OFFSET, peer );		// too short to carry it
+	CHECK_EQ( (Int)lan->getPlatform( peer ), 0 );
+	msg.hostName[1] = 'm';
+	lan->notePlatform( &msg, sizeof(msg), peer );
+	msg.hostName[1] = 0;		// an older build
+	lan->notePlatform( &msg, sizeof(msg), peer );
+	CHECK_EQ( (Int)lan->getPlatform( peer ), 0 );
+	msg.hostName[1] = 'q';
+	lan->notePlatform( &msg, sizeof(msg), peer );
+	CHECK_EQ( (Int)lan->getPlatform( peer ), 0 );
+	delete lan;
 }
 
 TEST(online_adapter_proto2_room_cards_and_case)

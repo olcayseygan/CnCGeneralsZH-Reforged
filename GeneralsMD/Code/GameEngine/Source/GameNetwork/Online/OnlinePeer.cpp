@@ -33,6 +33,7 @@
 #include "GameClient/TankSkin.h"
 #include "Lib/WideCharFns.h"
 #include "Common/FileSystem.h"
+#include "GameNetwork/NetPlatform.h"
 #include "Common/GameEngine.h"
 #include "Common/MessageStream.h"
 #include "Common/RandomValue.h"
@@ -353,6 +354,8 @@ OnlineMessage OnlineHelloLine( UnsignedInt exe, UnsignedInt ini, const char *ver
 	hello.setInt( "speedask", 1 );	// a Quick Match's faster pick may be put to us (qm.matched speedAsk)
 	hello.setInt( "friends", 1 );		// friends, presence and invites; a server that has them echoes it in the welcome
 	hello.setInt( "teamai", 1 );		// Team vs AI: a party by invite, ai.team.ask and a team's ai.ready; echoed the same way
+	// the platform the lobbies mark before our nick; the server relays it as "plat" on our cards, an older one drops it
+	hello.setString( "plat", std::string( 1, NetLocalPlatform() ) );
 	return hello;
 }
 
@@ -756,7 +759,10 @@ void OnlineSession::noteCard( const OnlineMessage &m )
 		c.notOnline = FALSE;
 	}
 	else
+	{
 		c.badges = m.getString( "badges" );		// a whole card (auth.ok, player, a room's players, opponents): absent is none
+		c.platform = m.getString( "plat" );		// the same, and an older server's card carries none
+	}
 
 	// the serial moves only on a real change: a screen redraws on it, and the same ping again is no news
 	if (c.ping != before.ping || c.rating != before.rating || c.games != before.games || c.wins != before.wins
@@ -764,7 +770,7 @@ void OnlineSession::noteCard( const OnlineMessage &m )
 		|| c.hasElo != before.hasElo || c.elo != before.elo
 		|| c.notOnline != before.notOnline || c.hasStats != before.hasStats || c.tier != before.tier
 		|| c.hasAIRating != before.hasAIRating || c.aiRating != before.aiRating || c.aiGames != before.aiGames
-		|| c.aiWins != before.aiWins || c.badges != before.badges || !before.serial)
+		|| c.aiWins != before.aiWins || c.badges != before.badges || c.platform != before.platform || !before.serial)
 		c.serial = ++cardSerial;
 }
 

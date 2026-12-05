@@ -1277,6 +1277,7 @@ struct QMSeat
 {
 	UnicodeString label;
 	UnicodeString nick;
+	char platform;						///< NetPlatform.h's letter from the nick's card, 0 for none
 	Int army;									///< a PlayerTemplate, PLAYERTEMPLATE_RANDOM until it resolves
 	Int color;								///< a MultiplayerColor, -1 until the server gives one
 	const QMPlayer *player;
@@ -1304,6 +1305,7 @@ static void gatherSeats( QMSeat seat[QM_SEATS] )
 			seat[each].nick = word( "GUI:QMAnOpponent" );
 		else
 			seat[each].nick.translate( nick[each] );
+		seat[each].platform = OnlinePlatformOf( nick[each] );
 		seat[each].player = &playerAt( each, nick[each], seat[each].army, each == 1 ? row : NULL );
 	}
 }
@@ -1339,7 +1341,9 @@ static void drawSeat( QMWords &words, const QMSeat &seat, Int x, Int y, Int widt
 	GameFont *body = bodyFont();
 	const Int textX = left + qpx( 224 ), textWidth = right - textX;
 	putAt( words.get( s_face[QM_FACE_SECTION], capsWord( seat.label ), textWidth ), textX, y + qpx( 39 ), UIStyle::MUTED );
-	putAt( words.get( s_face[QM_FACE_NICK], seat.nick, textWidth, 0, TRUE ), textX, y + qpx( 70 ), you ? UIStyle::GOLD : UIStyle::INK );
+	// the platform's mark before the nick, as tall as its capitals; the nick is cut to leave it room
+	const Int mark = UIStyle::drawPlatform( seat.platform, textX, y + qpx( 70 ), qpx( 26 ), you ? UIStyle::GOLD : UIStyle::INK );
+	putAt( words.get( s_face[QM_FACE_NICK], seat.nick, textWidth - mark, 0, TRUE ), textX + mark, y + qpx( 70 ), you ? UIStyle::GOLD : UIStyle::INK );
 	putAt( words.get( body, armyName( seat.army, TRUE ), textWidth ), textX, y + qpx( 103 ), UIStyle::MUTED );
 	const Int rank = qpx( 48 );
 	Int tierX = textX;

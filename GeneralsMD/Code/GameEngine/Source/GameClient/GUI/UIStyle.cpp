@@ -1051,6 +1051,36 @@ Int drawBadges( const AsciiString &nick, Int x, Int middle, Int size, Int most )
 	return ( cursor - x ) + iconsW;
 }
 
+/// a platform letter's mark from ReforgedPlatforms.ini, NULL for none
+static const Image *platformImage( char platform )
+{
+	if( TheMappedImageCollection == NULL )
+		return NULL;
+	switch( platform )
+	{
+		case 'w': return TheMappedImageCollection->findImageByName( "ReforgedPlatformWindows" );
+		case 'l': return TheMappedImageCollection->findImageByName( "ReforgedPlatformLinux" );
+		case 'm': return TheMappedImageCollection->findImageByName( "ReforgedPlatformMac" );
+		case 'a': return TheMappedImageCollection->findImageByName( "ReforgedPlatformAndroid" );
+	}
+	return NULL;
+}
+
+Int platformRoom( char platform, Int size )
+{
+	return platformImage( platform ) != NULL && size > 0 ? size + max( 2, size / 3 ) : 0;
+}
+
+Int drawPlatform( char platform, Int x, Int middle, Int size, Color color )
+{
+	const Image *mark = size > 0 ? platformImage( platform ) : NULL;
+	if( mark == NULL )
+		return 0;
+	const Int top = middle - size / 2;
+	TheDisplay->drawImage( mark, x, top, x + size, top + size, color );
+	return platformRoom( platform, size );
+}
+
 /// the server's own words, which the site may write in UTF-8 (a city with an umlaut)
 static UnicodeString fromUtf8( const AsciiString &bytes )
 {

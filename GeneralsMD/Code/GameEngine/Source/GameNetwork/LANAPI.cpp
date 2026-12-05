@@ -36,6 +36,7 @@
 #include "Common/GameState.h"
 #include "Common/Registry.h"
 #include "GameNetwork/LANAPI.h"
+#include "GameNetwork/NetPlatform.h"
 #include "GameNetwork/NetworkUtil.h"
 #include "Common/GlobalData.h"
 #include "Common/RandomMapGenerator.h"
@@ -533,6 +534,7 @@ void LANAPI::update( void )
 			}
 
 			LANMessage *msg = (LANMessage *)(m_transport->m_inBuffer[i].data);
+			notePlatform(msg, m_transport->m_inBuffer[i].length, senderIP);	// before the terminator it sits in is cut
 			terminateLANMessageStrings(msg, m_transport->m_inBuffer[i].length);
 			//DEBUG_LOG(("LAN message type %s from %ls (%s@%s)\n", GetMessageTypeString(msg->LANMessageType).str(),
 			//	msg->name, msg->userName, msg->hostName));
@@ -1338,6 +1340,27 @@ void LANAPI::fillInLANMessage( LANMessage *msg )
 	msg->userName[g_lanLoginNameLength] = 0;
 	strncpy(msg->hostName, m_hostName.str(), g_lanHostNameLength);
 	msg->hostName[g_lanHostNameLength] = 0;
+	// our platform in the empty host name's terminator byte (LAN_PLATFORM_OFFSET); an empty name leaves it unread
+	if (msg->hostName[0] == 0)
+		msg->hostName[1] = NetLocalPlatform();
+}
+
+void LANAPI::notePlatform( const LANMessage *msg, Int length, UnsignedInt senderIP )
+{
+	// an older build's 0, or a datagram too short to hold the byte, forgets what the sender said before
+	const char platform = length > LAN_PLATFORM_OFFSET ? NetPlatformValid( msg->hostName[1] ) : 0;
+	if (platform)
+		m_platformByIP[senderIP] = platform;
+	else
+		m_platformByIP.erase( senderIP );
+}
+
+char LANAPI::getPlatform( UnsignedInt ip ) const
+{
+	if (ip == m_localIP)
+		return NetLocalPlatform();
+	std::map<UnsignedInt, char>::const_iterator it = m_platformByIP.find( ip );
+	return it != m_platformByIP.end() ? it->second : 0;
 }
 
 void LANAPI::RequestLobbyLeave( Bool forced )

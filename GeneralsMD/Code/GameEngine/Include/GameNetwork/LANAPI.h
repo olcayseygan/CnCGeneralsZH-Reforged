@@ -249,6 +249,8 @@ public:
 
 	/// the last round trip to the room's player at ip in ms, -1 while none came back in the last few seconds
 	Int getPeerPing( UnsignedInt ip ) const;
+	/// the platform letter (NetPlatform.h) of the player at ip, ours for our own; 0 while unheard or from an older build
+	char getPlatform( UnsignedInt ip ) const;
 
 	/// -netgame: build a game out of a slot list handed to us and start it, with no lobby traffic
 	Bool StartAutomatedGame( AsciiString mapName, Int seed, const UnsignedInt *slotIPs,
@@ -325,6 +327,7 @@ protected:
 		UnsignedInt heard;	///< Clock_Milliseconds of the PONG
 	};
 	std::map<UnsignedInt, PeerPing>	m_peerPing;		///< by IP
+	std::map<UnsignedInt, char>	m_platformByIP;	///< the platform letter each sender's last message carried in hostName[1]
 	UnsignedInt					m_lastPingTime;
 	void pingRoom( UnsignedInt now );
 
@@ -332,6 +335,7 @@ protected:
 	void sendMessage(LANMessage *msg, UnsignedInt ip = 0); // Convenience function
 	void sendOptions(LANMessage *msg, const AsciiString& options, UnsignedInt ip = 0);	///< a GAME_ANNOUNCE or GAME_OPTIONS, the options in as many parts as they take
 	Bool assembleOptions(LANMessage *msg, UnsignedInt senderIP);	///< TRUE when msg completes an options string, left in m_assembledOptions
+	void notePlatform(const LANMessage *msg, Int length, UnsignedInt senderIP);	///< the sender's platform letter from a received datagram, before it is terminated
 	void removePlayer(LANPlayer *player);
 	void removeGame(LANGameInfo *game);
 	void addPlayer(LANPlayer *player);
@@ -525,6 +529,9 @@ static_assert(g_lanOptionsPartLength == 1016, "LANMessage carries 1016 bytes of 
 static_assert(offsetof(LANMessage, name) == 4, "LANMessage: name follows the type");
 static_assert(offsetof(LANMessage, userName) == 30, "LANMessage: userName follows name");
 static_assert(offsetof(LANMessage, hostName) == 32, "LANMessage: hostName follows userName");
+/* The sender's platform (NetPlatform.h) rides in hostName[1], the terminator after a host name that is always empty
+	 (TELL_COMPUTER_IDENTITY_IN_LAN_LOBBY is 0): an older build writes 0 there and stops reading at hostName[0]. */
+static const Int LAN_PLATFORM_OFFSET = 33;
 static_assert(offsetof(LANMessage, StartTimer.seconds) == 34, "LANMessage: the union starts at 34");
 static_assert(offsetof(LANMessage, GameToLeave.gameName) == 34, "LANMessage::GameToLeave");
 static_assert(offsetof(LANMessage, GameInfo.inProgress) == 68, "LANMessage::GameInfo.inProgress");

@@ -135,9 +135,16 @@ Bool LobbySortByColumn( Int column );
 /// the column the online list is sorted by
 Int LobbySortedColumn( void );
 
+/** The platform letter (NetPlatform.h) a network seat's player plays on: in a LAN game what his last LAN
+	 message said, online what the server relayed on his card.  0 for a computer, an empty seat, an older
+	 build or server.  Client drawing only. */
+class GameSlot;
+char LobbySlotPlatform( const GameSlot *slot );
+
 /// a seat of the picked game
 struct LobbySeat
 {
+	char platform;					///< NetPlatform.h's letter, drawn before the name; 0 for none
 	UnicodeString name;
 	UnicodeString army;			///< empty where the listing does not say
 	UnicodeString record;		///< "88-41", empty for none

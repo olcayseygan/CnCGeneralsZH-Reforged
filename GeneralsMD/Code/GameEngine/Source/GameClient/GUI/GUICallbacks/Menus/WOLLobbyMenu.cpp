@@ -620,7 +620,7 @@ static Int insertPlayerInListbox(const PlayerInfo& info, Color color)
 	OnlinePlayerInfo card;
 	const Bool known = OnlineIsEnabled() && OnlineGetPlayerInfo(info.m_name, card);
 	// the nick leaves its column room for the badges drawPlayerRow puts after it
-	const Int badges = playerBadgesRoom( info.m_name );
+	const Int badges = playerBadgesRoom( info.m_name ) + UIStyle::platformRoom( OnlinePlatformOf( info.m_name ), playerBadgeSize() );
 	Int index = GadgetListBoxAddEntryText(list, UIStyle::fitName(uStr, list->winGetFont(), max( 1, GadgetListBoxGetColumnWidth(list, PLAYER_NICK) - pad - badges )),
 		color, -1, PLAYER_NICK);
 	GadgetListBoxAddEntryText(list, uStr, color, index, PLAYER_KEY);
@@ -675,8 +675,18 @@ static void drawPlayerBadges( GameWindow *list, Int row, const IRegion2D &rect, 
 /// a player's row: nick, tier and rating, the light at the middle of its column
 static void drawPlayerRow( GameWindow *list, Int row, const IRegion2D &rect, const IRegion2D &clip )
 {
-	LobbyDrawCell( list, row, PLAYER_NICK, rect, clip, LOBBY_ALIGN_LEFT );
-	drawPlayerBadges( list, row, rect, clip );
+	// his platform's mark where the nick starts, the nick and its badges after it (insertPlayerInListbox left the room)
+	IRegion2D named = rect;
+	const char platform = OnlinePlatformOf( nickInRow( list, row ) );
+	if (platform)
+	{
+		Int left, width;
+		LobbyColumnSpan( list, rect.lo.x, PLAYER_NICK, left, width );
+		named.lo.x += UIStyle::drawPlatform( platform, left + UIStyle::tallPx( LOBBY_PAD ), ( rect.lo.y + rect.hi.y ) / 2,
+			playerBadgeSize(), UIStyle::INK );
+	}
+	LobbyDrawCell( list, row, PLAYER_NICK, named, clip, LOBBY_ALIGN_LEFT );
+	drawPlayerBadges( list, row, named, clip );
 	LobbyDrawCell( list, row, PLAYER_TIER, rect, clip, LOBBY_ALIGN_LEFT );
 	LobbyDrawCell( list, row, PLAYER_RATING, rect, clip, LOBBY_ALIGN_RIGHT );
 	LobbyDrawCell( list, row, PLAYER_LIGHT, rect, clip, LOBBY_ALIGN_CENTER );
@@ -1019,6 +1029,7 @@ static void drawPanelPicked( GameWindow *window, WinInstanceData *instData )
 			continue;
 		LobbySeat &seat = game.seat[ game.seatCount++ ];
 		seat.portrait = NULL;
+		seat.platform = LobbySlotPlatform( slot );
 		seat.known = FALSE;
 		seat.color = UIStyle::MUTED;
 		if (slot->isHuman())

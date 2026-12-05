@@ -109,11 +109,14 @@ namespace TouchBox
 				UIStyle::INK );
 	}
 
-	/// the box's shell: UIStyle's glass and frame A (the veil over a menu), the title, the lit rule
-	/// under the head and the faint rule over the foot; title may be NULL
+	/// the box's shell: UIStyle's glass and the touch frame, wholly inside the box (the veil over a
+	/// menu), the title, the lit rule under the head and the faint rule over the foot; title may be NULL
 	inline void shell( const IRegion2D &box, DisplayString *words, Bool overMatch, Bool withFoot = TRUE )
 	{
-		UIStyle::boxShell( box, NULL, overMatch );
+		if( !overMatch )
+			UIStyle::veil( 150 );
+		UIStyle::glass( box, 200 );
+		UIStyle::frameTouch( box, 120 );
 		title( box, words );
 		const Int edge = max( 1, dp( 1.0f ) );
 		UIStyle::litLine( box.lo.x + edge, box.lo.y + head() - 2 * edge, box.hi.x - box.lo.x - 2 * edge, edge, UIStyle::FRAME );
@@ -168,7 +171,7 @@ namespace TouchBox
 		const IRegion2D s = safe();
 		const IRegion2D panel = MenuBox::region( s.lo.x, s.lo.y, s.hi.x, s.hi.y );
 		UIStyle::glass( panel, 168 );
-		UIStyle::frameA( panel );
+		UIStyle::frameTouch( panel, 120 );
 		const IRegion2D back = backRect();
 		const Int middle = ( back.lo.y + back.hi.y ) / 2;
 		Int x = back.hi.x + dp( 16.0f );
@@ -192,11 +195,11 @@ namespace TouchBox
 		* drawn rows step their first row with scrolled(). */
 	struct Sheet
 	{
-		IRegion2D whole;		///< the safe area: the glass and frame A
-		IRegion2D back;			///< BACK at the bar's left, 144 by 48 dp
+		IRegion2D whole;		///< the safe area: the glass and the touch frame (UIStyle::frameTouch)
+		IRegion2D back;			///< BACK at the bar's left, 144 by 48 dp, on the body's left edge
 		IRegion2D title;		///< the title's room after BACK, as tall as BACK
 		IRegion2D body;			///< the content: pad in from the sides, under the bar, over the key row
-		IRegion2D keys;			///< the 64 dp key row; no height without keys
+		IRegion2D keys;			///< the 64 dp key row across the body's width; no height without keys
 		Int barBottom;			///< the lit rule under the bar
 		Int keyWidth;				///< a key in the row, 200 dp
 		Int gap;
@@ -210,13 +213,15 @@ namespace TouchBox
 		s.keyWidth = TouchUI_dpOn( TOUCH_PRIMARY_KEY_WIDTH_DP, height );
 		const Int inset = TouchUI_dpOn( PAD_DP, height );
 		s.whole = MenuBox::region( left, top, width - right, height - bottom );
-		s.back = MenuBox::region( s.whole.lo.x + s.gap, s.whole.lo.y + s.gap,
-			s.whole.lo.x + s.gap + TouchUI_dpOn( BACK_WIDTH_DP, height ), s.whole.lo.y + s.gap + TouchUI_dpOn( TOUCH_TARGET_DP, height ) );
+		// BACK, the title, the body, the key row and the rules all stand pad in from the safe area's sides
+		s.back = MenuBox::region( s.whole.lo.x + inset, s.whole.lo.y + s.gap,
+			s.whole.lo.x + inset + TouchUI_dpOn( BACK_WIDTH_DP, height ), s.whole.lo.y + s.gap + TouchUI_dpOn( TOUCH_TARGET_DP, height ) );
 		s.barBottom = s.whole.lo.y + TouchUI_dpOn( BAR_DP, height );
 		s.title = MenuBox::region( s.back.hi.x + TouchUI_dpOn( 16.0f, height ), s.back.lo.y, s.whole.hi.x - inset, s.back.hi.y );
 		const Int keyBottom = withKeys ? s.whole.hi.y - TouchUI_dpOn( KEY_FOOT_DP, height ) : s.whole.hi.y;
 		const Int keyTop = withKeys ? keyBottom - TouchUI_dpOn( TOUCH_PRIMARY_KEY_DP, height ) : s.whole.hi.y;
-		s.keys = MenuBox::region( s.whole.lo.x + s.gap, keyTop, s.whole.hi.x - s.gap, keyBottom );
+		// the key row, its rule, the body and its rows share one left and one right edge
+		s.keys = MenuBox::region( s.whole.lo.x + inset, keyTop, s.whole.hi.x - inset, keyBottom );
 		const Int bodyTop = s.barBottom + s.gap;
 		const Int bodyBottom = withKeys ? keyTop - 2 * s.gap : s.whole.hi.y - s.gap;
 		s.body = MenuBox::region( s.whole.lo.x + inset, bodyTop, s.whole.hi.x - inset, max( bodyTop, bodyBottom ) );
@@ -260,22 +265,37 @@ namespace TouchBox
 		return words;
 	}
 
-	/** The sheet's frame: over a menu the screen steps back first; the glass and frame A over the safe
-		* area, BACK in back's state, the title (fitted by the caller to s.title, may be NULL), the lit
-		* rule under the bar and, with keys, the faint rule over the key row. */
-	inline void drawSheet( const Sheet &s, DisplayString *words, UIStyle::KeyState back, Bool overMatch )
+	/// drawSheet's work: the frame stays wholly inside the safe area (UIStyle::frameTouch) and darkens
+	/// the inset strips round it; without BACK the title takes BACK's place at the body's left
+	inline void drawSheetFrame( const Sheet &s, DisplayString *words, Bool overMatch, UIStyle::KeyState back, Bool withBack )
 	{
 		if( !overMatch )
 			UIStyle::veil( 150 );
 		UIStyle::glass( s.whole, 216 );
-		UIStyle::frameA( s.whole );
-		UIStyle::menuKey( s.back, backWords(), back, FALSE );
-		MenuBox::words( words, TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE ), s.title.lo.x, ( s.title.lo.y + s.title.hi.y ) / 2,
-			UIStyle::INK );
+		UIStyle::frameTouch( s.whole, 240 );
+		if( withBack )
+			UIStyle::menuKey( s.back, backWords(), back, FALSE );
+		MenuBox::words( words, TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE ), withBack ? s.title.lo.x : s.body.lo.x,
+			( s.title.lo.y + s.title.hi.y ) / 2, UIStyle::INK );
 		const Int edge = max( 1, dp( 1.0f ) );
-		UIStyle::litLine( s.whole.lo.x + edge, s.barBottom - edge, s.whole.hi.x - s.whole.lo.x - 2 * edge, edge, UIStyle::FRAME );
+		UIStyle::litLine( s.body.lo.x, s.barBottom - edge, s.body.hi.x - s.body.lo.x, edge, UIStyle::FRAME );
 		if( s.keys.hi.y > s.keys.lo.y )
-			MenuBox::rule( s.whole.lo.x + pad(), s.whole.hi.x - pad(), s.keys.lo.y - s.gap, 110 );
+			MenuBox::rule( s.keys.lo.x, s.keys.hi.x, s.keys.lo.y - s.gap, 110 );
+	}
+
+	/** The sheet's frame: over a menu the screen steps back first; the glass and the touch frame over the
+		* safe area, BACK in back's state, the title (fitted by the caller to s.title, may be NULL), the lit
+		* rule under the bar and, with keys, the faint rule over the key row, both across the body. */
+	inline void drawSheet( const Sheet &s, DisplayString *words, UIStyle::KeyState back, Bool overMatch )
+	{
+		drawSheetFrame( s, words, overMatch, back, TRUE );
+	}
+
+	/// drawSheet with BACK left out: a sheet whose keys are its only exits (a message box), Escape and
+	/// the phone's Back still cancel it
+	inline void drawSheetNoBack( const Sheet &s, DisplayString *words, Bool overMatch )
+	{
+		drawSheetFrame( s, words, overMatch, UIStyle::KEY_NORMAL, FALSE );
 	}
 }
 

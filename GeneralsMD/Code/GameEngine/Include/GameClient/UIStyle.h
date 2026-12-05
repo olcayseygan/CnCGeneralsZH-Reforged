@@ -461,6 +461,12 @@ namespace UIStyle
 	/// 20 px off each corner, one cyan accent over the title.  panel is on the screen; the ticks are
 	/// placed by the board's scale.  It dims the world outside the panel itself (dimOutside 120).
 	void frameA( const IRegion2D &panel );
+	/** Touch mode's frame A: the same edge, scale and accent drawn wholly inside panel, so a panel on
+		* the safe area puts nothing in the side inset or past the screen's edge.  The edge stands in by
+		* its own glow, the ticks point inward, the corners' returns are a heavier L on the corner itself
+		* and the accent hangs under the top edge.  outsideAlpha dims the screen round the panel (0 none):
+		* a sheet's 240 leaves the inset strips dark, nothing of the screen beneath at its sides. */
+	void frameTouch( const IRegion2D &panel, Int outsideAlpha );
 	/// the length at 1080 of the tick index steps of 8 px from the corner: 14, 8 or 4
 	Int frameTickLength( Int index );
 	const Int FRAME_TICK_STEP = 8;

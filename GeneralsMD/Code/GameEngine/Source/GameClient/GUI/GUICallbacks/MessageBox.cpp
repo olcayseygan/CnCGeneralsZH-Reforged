@@ -79,15 +79,25 @@ struct QuestionBox
 	GameWindow *enterKey;
 	Bool escapeDown;		///< a key acts on its release only when the box saw it go down too, so the
 	Bool enterDown;			///< Enter that opened a box from a text entry does not answer it at once
-	Bool backDown;			///< touch: a finger went down on the sheet's BACK
-	Bool rowKeys;				///< touch: the sheet has a key row (Cancel is BACK's, never in the row)
+	Bool rowKeys;				///< touch: the sheet has a key row (its keys are the box's only exits)
 	Int first;					///< touch: the first body line the sheet shows
 };
+
+/// touch: the message's type, large, and its line's height
+static const Real SHEET_TEXT_DP = TOUCH_TEXT_TITLE_DP;
+static const Real SHEET_LINE_DP = 36.0f;
+/// touch: the message wraps to this share of the body's width, a measure the eye can take in
+static const Int SHEET_MEASURE_PERCENT = 80;
+
+static GameFont *sheetFont( void )
+{
+	return TouchUI_font( SHEET_TEXT_DP, FALSE );
+}
 
 /// touch: the body lines the sheet shows at once
 static Int sheetLines( const TouchBox::Sheet &s )
 {
-	return max( 1, ( s.body.hi.y - s.body.lo.y - TouchBox::line() / 2 ) / TouchBox::line() );
+	return max( 1, ( s.body.hi.y - s.body.lo.y ) / TouchBox::dp( SHEET_LINE_DP ) );
 }
 
 static Int measureLine( const UnicodeString &text, void *context )
@@ -115,15 +125,19 @@ static void menuBoxDraw( GameWindow *window, WinInstanceData * )
 
 	if( TouchUI_enabled() )
 	{
-		// touch: the sheet over the safe area, the body at 16 dp from its first shown line, no key hint
-		// (a phone has no Escape or Enter)
+		// touch: the sheet over the safe area with no BACK (its keys are the exits; Escape, the phone's
+		// Back, still cancels), the message large and centred in the body, no key hint (a phone has no
+		// Escape or Enter); a message longer than the body scrolls from its first shown line
 		const TouchBox::Sheet s = TouchBox::sheet( box->rowKeys );
-		TouchBox::drawSheet( s, box->title, box->backDown ? UIStyle::KEY_PRESSED : UIStyle::KEY_NORMAL, FALSE );
-		GameFont *font = TouchBox::body();
-		const Int shown = sheetLines( s );
-		for( Int each = 0; each < shown && box->first + each < (Int)box->lines.size(); each++ )
-			MenuBox::words( box->lines[ box->first + each ], font, s.body.lo.x, s.body.lo.y + TouchBox::line() * ( 1 + each ),
-				UIStyle::INK );
+		TouchBox::drawSheetNoBack( s, box->title, FALSE );
+		GameFont *font = sheetFont();
+		const Int lineH = TouchBox::dp( SHEET_LINE_DP );
+		const Int shown = min( sheetLines( s ), (Int)box->lines.size() - box->first );
+		const Int top = ( s.body.lo.y + s.body.hi.y - shown * lineH ) / 2;
+		const Int middle = ( s.body.lo.x + s.body.hi.x ) / 2;
+		for( Int each = 0; each < shown; each++ )
+			MenuBox::words( box->lines[ box->first + each ], font, middle, top + lineH * each + lineH / 2, UIStyle::INK,
+				MenuBox::CENTRE );
 		return;
 	}
 	UIStyle::boxShell( r, box->title, FALSE );
@@ -186,36 +200,18 @@ static GameWindow *menuBoxParent( GameWindow *root )
 /// Escape and Enter, on the root: a key's release presses its key, when the box saw it go down
 static WindowMsgHandledType menuBoxInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
-	// touch: the sheet's BACK presses what Escape would, on a release where it went down; a drag
-	// (the window manager's wheel) or the wheel steps the body's lines
+	// touch: a drag (the window manager's wheel) or the wheel steps the body's lines
 	if( TouchUI_enabled() && msg != GWM_CHAR )
 	{
+		if( msg != GWM_WHEEL_UP && msg != GWM_WHEEL_DOWN )
+			return MSG_IGNORED;
 		GameWindow *parent = menuBoxParent( window );
 		QuestionBox *box = parent ? (QuestionBox *)parent->winGetUserData() : NULL;
 		if( box == NULL )
 			return MSG_IGNORED;
 		const TouchBox::Sheet s = TouchBox::sheet( box->rowKeys );
-		const Bool onBack = TouchBox::holds( s.back, (Int)LOLONGTOSHORT( mData1 ), (Int)HILONGTOSHORT( mData1 ) );
-		switch( msg )
-		{
-			case GWM_LEFT_DOWN:
-				box->backDown = onBack;
-				return onBack ? MSG_HANDLED : MSG_IGNORED;
-			case GWM_LEFT_UP:
-			{
-				const Bool pressed = box->backDown && onBack;
-				box->backDown = FALSE;
-				if( pressed && box->escapeKey && box->escapeKey->winGetEnabled() )
-					TheWindowManager->winSendSystemMsg( window, GBM_SELECTED, (WindowMsgData)box->escapeKey,
-						box->escapeKey->winGetWindowId() );
-				return pressed ? MSG_HANDLED : MSG_IGNORED;
-			}
-			case GWM_WHEEL_UP:
-			case GWM_WHEEL_DOWN:
-				box->first = TouchBox::scrolled( box->first, msg == GWM_WHEEL_DOWN ? 1 : -1, (Int)box->lines.size(), sheetLines( s ) );
-				return MSG_HANDLED;
-		}
-		return MSG_IGNORED;
+		box->first = TouchBox::scrolled( box->first, msg == GWM_WHEEL_DOWN ? 1 : -1, (Int)box->lines.size(), sheetLines( s ) );
+		return MSG_HANDLED;
 	}
 	if( msg != GWM_CHAR )
 		return MSG_IGNORED;
@@ -238,8 +234,7 @@ static WindowMsgHandledType menuBoxInput( GameWindow *window, UnsignedInt msg, W
 		return MSG_HANDLED;
 	down = FALSE;
 	GameWindow *pressed = escape ? box->escapeKey : box->enterKey;
-	// touch hides Cancel from the key row (BACK stands for it), and Escape, the phone's Back, still presses it
-	if( pressed && ( !pressed->winIsHidden() || ( escape && TouchUI_enabled() ) ) && pressed->winGetEnabled() )
+	if( pressed && !pressed->winIsHidden() && pressed->winGetEnabled() )
 		TheWindowManager->winSendSystemMsg( window, GBM_SELECTED, (WindowMsgData)pressed, pressed->winGetWindowId() );
 	return MSG_HANDLED;
 }
@@ -288,28 +283,29 @@ void MessageBoxDress( GameWindow *root, Bool quitLayout, UnsignedShort buttonFla
 	}
 
 	const Bool touch = TouchUI_enabled();
-	// touch: the sheet over the whole safe area; Cancel is its BACK, so a row only for the other keys
+	// touch: the sheet over the whole safe area with no BACK; every key the box has, Cancel too, stands
+	// in its key row, the box's only exits
 	Bool rowKeys = FALSE;
-	for( Int each = 0; each < 3; each++ )
+	for( Int each = 0; each < 4; each++ )
 		rowKeys = rowKeys || ( keyOf[ each ] && BitTest( buttonFlags, KEY_FLAGS[ each ] ) );
 	const TouchBox::Sheet sheet = touch ? TouchBox::sheet( rowKeys ) : TouchBox::Sheet();
 
 	QuestionBox *box = NEW QuestionBox;
-	box->escapeDown = box->enterDown = box->backDown = FALSE;
+	box->escapeDown = box->enterDown = FALSE;
 	box->rowKeys = rowKeys;
 	box->first = 0;
 	box->title = TheDisplayStringManager->newDisplayString();
 	box->title->setText( touch ? UIStyle::fitText( UIStyle::capitals( title ), TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE ),
-		sheet.title.hi.x - sheet.title.lo.x ) : UIStyle::capitals( title ) );
+		sheet.title.hi.x - sheet.body.lo.x ) : UIStyle::capitals( title ) );
 	box->hint = TheDisplayStringManager->newDisplayString();
 	box->hint->setText( TheGameText->fetch( hintKey( buttonFlags, lit ) ) );
 
-	// the body, wrapped to the box's inside in body type; touch wraps to the sheet's body and keeps
-	// every line, the sheet scrolls them
+	// the body, wrapped to the box's inside in body type; touch wraps the large type to most of the
+	// sheet's body and keeps every line, the sheet scrolls them
 	std::vector< UnicodeString > words;
 	DisplayString *scratch = TheDisplayStringManager->newDisplayString();
-	scratch->setFont( touch ? TouchBox::body() : UIStyle::menuFont( UIStyle::MENU_TEXT_BODY ) );
-	UIStyle::wrapLines( body, touch ? sheet.body.hi.x - sheet.body.lo.x
+	scratch->setFont( touch ? sheetFont() : UIStyle::menuFont( UIStyle::MENU_TEXT_BODY ) );
+	UIStyle::wrapLines( body, touch ? ( sheet.body.hi.x - sheet.body.lo.x ) * SHEET_MEASURE_PERCENT / 100
 		: UIStyle::px( (Real)( UIStyle::BOX_QUESTION - 2 * UIStyle::BOX_PAD ) ), measureLine, scratch, words );
 	TheDisplayStringManager->freeDisplayString( scratch );
 	while( !words.empty() && words.back().isEmpty() )
@@ -342,7 +338,7 @@ void MessageBoxDress( GameWindow *root, Bool quitLayout, UnsignedShort buttonFla
 		GameWindow *key = keyOf[ each ];
 		if( key == NULL )
 			continue;
-		if( !BitTest( buttonFlags, KEY_FLAGS[ each ] ) || ( touch && KEY_FLAGS[ each ] == MSG_BOX_CANCEL ) )
+		if( !BitTest( buttonFlags, KEY_FLAGS[ each ] ) )
 		{
 			key->winHide( TRUE );
 			continue;

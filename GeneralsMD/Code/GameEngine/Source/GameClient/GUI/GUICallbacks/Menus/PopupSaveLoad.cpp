@@ -196,8 +196,10 @@ static Bool boxColumns( void )
 /// the list's columns, where they stand at 1080: the screen's, or squeezed into the box
 static void saveColumns( SPL::Column *columns )
 {
+	// touch: the columns at even steps across the sheet's body
 	for( Int c = 0; c < SPL::SAVE_COLUMNS; c++ )
-		columns[ c ] = boxColumns() ? SPL::saveColumn( c, SPL::SAVE_BOX_LIST.lo.x, SPL::SAVE_BOX_LIST.hi.x ) : SPL::saveColumn( c );
+		columns[ c ] = TouchUI_enabled() ? SPL::saveColumnEven( c, SPL::SAVE_BOX_LIST.lo.x, SPL::SAVE_BOX_LIST.hi.x )
+			: boxColumns() ? SPL::saveColumn( c, SPL::SAVE_BOX_LIST.lo.x, SPL::SAVE_BOX_LIST.hi.x ) : SPL::saveColumn( c );
 }
 
 /// the rows over EA's gadget: the new save first in a box that saves, a save this build cannot read MUTED
@@ -207,7 +209,9 @@ static void saveListDraw( GameWindow *list, WinInstanceData * )
 	SPL::Column columns[ SPL::SAVE_COLUMNS ];
 	saveColumns( columns );
 	const IRegion2D box = MenuBox::windowRect( list );
-	const Int right = SPP::point( (Real)( boxColumns() ? SPL::SAVE_BOX_LIST.hi.x - 8 : SPL::SAVE_ROW_RIGHT ), 0.0f ).x;
+	// touch: the rows run to the body's right edge, the heads' rule's and the key row's
+	const Int right = TouchUI_enabled() ? box.hi.x
+		: SPP::point( (Real)( boxColumns() ? SPL::SAVE_BOX_LIST.hi.x - 8 : SPL::SAVE_ROW_RIGHT ), 0.0f ).x;
 	// touch: a finger leaves the pointer where it lifted, so no row lights under it
 	const Int selected = SPP::selectedRow( list ), hovered = TouchUI_enabled() ? -1 : SPP::hoveredRow( list );
 	const Int rows = SPP::rowCount( list );
@@ -271,10 +275,20 @@ static void saveListDraw( GameWindow *list, WinInstanceData * )
 			}
 		}
 	}
-	// touch: no save yet says so in a row of its own, under the new save where there is one
-	if( !anySave && TouchUI_enabled() )
-		SPP::wordsKey( saveText, "GUI:SPNoSaves", MENU_TEXT_BODY, FALSE, first.lo.x, under + TouchUI_listRow() / 2, MUTED,
-			right - first.lo.x );
+	// no save yet says so, centred in the room under the new save (the whole list without one); large on
+	// the phone, at the rows' size on the desktop
+	if( !anySave )
+	{
+		if( TouchUI_enabled() )
+		{
+			GameFont *big = TouchUI_font( TOUCH_TEXT_TITLE_DP, FALSE );
+			MenuBox::words( saveText.get( UIStyle::fitKey( "GUI:SPNoSaves", big, box.hi.x - box.lo.x ) ), big, ( box.lo.x + box.hi.x ) / 2,
+				( under + box.hi.y ) / 2, MUTED, MenuBox::CENTRE );
+		}
+		else
+			SPP::wordsKey( saveText, "GUI:SPNoSaves", MENU_TEXT_BODY, FALSE, ( box.lo.x + right ) / 2, ( under + box.hi.y ) / 2, MUTED,
+				right - box.lo.x, MenuBox::CENTRE );
+	}
 	SPP::scrollBar( list, SPP::point( (Real)( boxColumns() ? SPL::SAVE_BOX_LIST.hi.x - 4 : SPL::SAVE_SCROLL_X ), 0.0f ).x );
 }
 

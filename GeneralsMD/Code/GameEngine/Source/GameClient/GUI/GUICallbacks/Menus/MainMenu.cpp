@@ -490,9 +490,14 @@ static DisplayString *textDifficultyLabel = NULL;
 static DisplayString *textTip = NULL;
 /// a Mods card's name, version tag, fact line, and on the phone the fact's second line
 static DisplayString *textCard[ 3 ][ 4 ] = { { NULL, NULL, NULL, NULL }, { NULL, NULL, NULL, NULL }, { NULL, NULL, NULL, NULL } };
+/// on the phone a key's word shortened to the room before its chevron, by MENU_BUTTONS' index; NULL
+/// while the word fits whole
+static DisplayString *textRailFit[ 32 ] = { NULL };
 
 static void freeMenuTexts( void )
 {
+	for( Int b = 0; b < (Int)ARRAY_SIZE( textRailFit ); ++b )
+		freeText( textRailFit[ b ] );
 	freeText( textFamily );
 	freeText( textWordmark[ 0 ] );
 	freeText( textWordmark[ 1 ] );
@@ -554,6 +559,7 @@ static const MenuButton MENU_BUTTONS[] =
 	{ &buttonModeApocalypse, "TOOLTIP:MainMenuMods", FALSE, FALSE },
 	{ &buttonModeAod, "TOOLTIP:MainMenuMods", FALSE, FALSE },
 };
+static_assert( ARRAY_SIZE( MENU_BUTTONS ) <= ARRAY_SIZE( textRailFit ), "a rail key without its shortened word" );
 
 static const MenuButton *menuButton( GameWindow *window )
 {
@@ -632,9 +638,7 @@ namespace TouchMenu
 	const Real LABEL = 22.0f;						///< MISSION and the air under it
 	const Real SECTION = 12.0f;
 	const Real TILE_LEAST = 56.0f;			///< a mission tile's least width; tiles wrap to more rows under it
-	const Real CARD_GAP = 12.0f;
-	const Real SHEET_TILE = 96.0f;			///< a list's button on its sheet, three to a row (two for two)
-	const Real SHEET_CARD = 112.0f;			///< a Mods card's row on its sheet, at most
+	const Real SHEET_TILE = 96.0f;			///< a list's button on its sheet at least, three to a row (two for two)
 }
 
 static Bool touchMenu( void )
@@ -661,11 +665,11 @@ static Int touchLeft( void )
 	return MainMenuLayout::BOARD_WIDTH - pixelUnits( TheDisplay->getWidth() ) + pixelUnits( TouchUI_insetLeft() );
 }
 
-/// the rail's right and foot leave room for railFrame's corner returns, which stand FRAME_RETURN
-/// outside the rail (its ticks less), so the whole frame keeps inside the safe area
+/// the rail's right and foot on the safe area's: the phone's frame (UIStyle::frameTouch) stands wholly
+/// inside the rail, so nothing of it reaches the inset
 static Int touchRight( void )
 {
-	return MainMenuLayout::BOARD_WIDTH - max( pixelUnits( TouchUI_insetRight() ) + UIStyle::FRAME_RETURN, dpUnits( TouchMenu::EDGE ) );
+	return MainMenuLayout::BOARD_WIDTH - max( pixelUnits( TouchUI_insetRight() ), dpUnits( TouchMenu::EDGE ) );
 }
 
 static Int touchTop( void )
@@ -675,7 +679,7 @@ static Int touchTop( void )
 
 static Int touchBottom( void )
 {
-	return MainMenuLayout::BOARD_HEIGHT - max( pixelUnits( TouchUI_insetBottom() ) + UIStyle::FRAME_RETURN, dpUnits( TouchMenu::EDGE ) );
+	return MainMenuLayout::BOARD_HEIGHT - max( pixelUnits( TouchUI_insetBottom() ), dpUnits( TouchMenu::EDGE ) );
 }
 
 /// the phone's Solo Play and Load, and every panel, stand on a sheet over the whole safe area
@@ -699,13 +703,15 @@ static Rect boardOf( const IRegion2D &r )
 		MainMenuLayout::BOARD_WIDTH - pixelUnits( w - r.hi.x ), pixelUnits( r.hi.y ) );
 }
 
-/// a list's button index of items on its sheet: tiles from the body's top, three to a row, two for two
+/// a list's button index of items on its sheet: three to a row, two for two, the rows sharing the
+/// body's height so a short list leaves no empty glass under its tiles
 static IRegion2D sheetTile( Int index, Int items )
 {
 	const TouchBox::Sheet s = openSheet();
 	const Int perRow = items <= 2 ? max( 1, items ) : 3;
+	const Int rows = max( 1, ( items + perRow - 1 ) / perRow );
 	const Int w = ( s.body.hi.x - s.body.lo.x - ( perRow - 1 ) * s.gap ) / perRow;
-	const Int h = TouchUI_dp( TouchMenu::SHEET_TILE );
+	const Int h = max( TouchUI_dp( TouchMenu::SHEET_TILE ), ( s.body.hi.y - s.body.lo.y - ( rows - 1 ) * s.gap ) / rows );
 	const Int x0 = s.body.lo.x + ( index % perRow ) * ( w + s.gap );
 	const Int y0 = s.body.lo.y + ( index / perRow ) * ( h + s.gap );
 	return MenuBox::region( x0, y0, x0 + w, y0 + h );
@@ -907,8 +913,9 @@ static Rect modeCardRect( Int index )
 	if( !touchMenu() )
 		return MainMenuLayout::modeCard( index, railRect().bottom );
 	const Rect p = modsPanelRect();
+	// the cards share the body's height, as the sheet's tiles do
 	const Int gap = dpUnits( TOUCH_GAP_DP ), cards = MainMenuLayout::MODE_CARDS;
-	const Int row = min( dpUnits( TouchMenu::SHEET_CARD ), ( p.bottom - p.top - ( cards - 1 ) * gap ) / cards );
+	const Int row = ( p.bottom - p.top - ( cards - 1 ) * gap ) / cards;
 	const Int top = p.top + index * ( row + gap );
 	return MainMenuLayout::rect( p.left, top, p.right, top + row );
 }
@@ -1217,6 +1224,12 @@ static void dimNear( const IRegion2D &r )
 	* call once UIStyle can draw frame A without the dim. */
 static void railFrame( const IRegion2D &panel )
 {
+	// the phone's frame keeps wholly inside the rail: no return or tick in the inset or past the edge
+	if( touchMenu() )
+	{
+		UIStyle::frameTouch( panel, 0 );
+		return;
+	}
 	const Int x0 = panel.lo.x, y0 = panel.lo.y, x1 = panel.hi.x, y1 = panel.hi.y;
 	UIStyle::litEdge( panel, UIStyle::EDGE );
 	for( Int pass = 0; pass < 2; ++pass )
@@ -1484,21 +1497,47 @@ static void drawRailButton( GameWindow *window, WinInstanceData *instData )
 	else
 		outlineRegion( r, UIStyle::FRAME );
 
+	// the phone's sheet tiles: every one leads on, so each carries the chevron, word and chevron at the
+	// title size (the tiles share the sheet's height and a rail word would sit lost in one)
+	const Bool tile = menuSheet() && entry && entry->onRail;
+	// the phone's main rail: every key but EXIT opens a screen or a sheet, so each carries the chevron,
+	// sized to the rail's word as the tiles' is to theirs
+	const Bool railLead = touchMenu() && !tile && entry && entry->onRail && window != buttonExit;
+	// the chevron's size and point: the tile's; the rail's tip as far in from the right as the word
+	// stands from the left; the desktop's
+	const Int c = tile ? TouchUI_dp( 14.0f ) : railLead ? TouchUI_dp( 10.0f ) : len( 7.0f );
+	const Int x = tile ? r.hi.x - TouchUI_dp( 28.0f ) : railLead ? r.hi.x - len( 28.0f ) - c * 2 / 5 : r.hi.x - len( 28.0f );
 	DisplayString *words = instData->getTextDisplayString();
 	if( words )
 	{
+		const Int left = r.lo.x + ( tile ? TouchUI_dp( 24.0f ) : len( 28.0f ) );
 		GameFont *font = railFont( 22, TRUE );
+		DisplayString *drawn = words;
+		if( tile || railLead )
+		{
+			// the word fitted to the room before its chevron, a chevron's height clear of it: the tile at
+			// the title size, else the rail's; the rail's a step down to the body size; and the step
+			// shortened (a language's long word) rather than run under the chevron
+			const Int room = x - c * 3 / 5 - c - left;
+			const UnicodeString text = words->getText();
+			GameFont *first = tile ? TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE ) : font;
+			GameFont *second = tile ? font : railFont( 16, TRUE );
+			font = UIStyle::fitText( text, first, room ).compare( text ) == 0 ? first : second;
+			const UnicodeString fitted = UIStyle::fitText( text, font, room );
+			if( fitted.compare( text ) != 0 )
+				drawn = menuText( textRailFit[ entry - MENU_BUTTONS ], fitted, font );
+		}
 		if( words->getFont() != font )
 			words->setFont( font );
 		Int tw, th;
-		words->getSize( &tw, &th );
-		words->draw( r.lo.x + len( 28.0f ), ( r.lo.y + r.hi.y - th ) / 2, ink, shadowColor() );
+		drawn->getSize( &tw, &th );
+		drawn->draw( left, ( r.lo.y + r.hi.y - th ) / 2, ink, shadowColor() );
 	}
-	if( entry && entry->more )
+	if( entry && ( entry->more || tile || railLead ) )
 	{
-		const Int x = r.hi.x - len( 28.0f ), cy = ( r.lo.y + r.hi.y ) / 2, c = len( 7.0f );
+		const Int cy = ( r.lo.y + r.hi.y ) / 2;
 		const Color color = open ? UIStyle::ACTIVE : UIStyle::MUTED;
-		const Real width = (Real)max( 1, len( 2.0f ) );
+		const Real width = (Real)max( 1, ( tile || railLead ) ? TouchUI_dp( 2.0f ) : len( 2.0f ) );
 		TheDisplay->drawLine( x - c * 3 / 5, cy - c, x + c * 2 / 5, cy, width, color );
 		TheDisplay->drawLine( x + c * 2 / 5, cy, x - c * 3 / 5, cy + c, width, color );
 	}
@@ -1623,37 +1662,44 @@ static Int measureCardWords( const UnicodeString &text, void *font )
 	return UIStyle::trackedWidth( text, (GameFont *)font, 0.0f );
 }
 
-/// a Mods card on the phone, a row: the painting at its left in the desktop card's picture shape
-/// (212 by 174), beside it the name with its tag, then the fact in at most two lines, all fitted
+/// a Mods card on the phone, a row: the painting across two fifths of it (never narrower than the
+/// desktop card's 212 by 174 shape), beside it the name with its tag at the title size, then the fact
+/// in at most two lines, all fitted, so the row's width carries picture and words
 static void drawModeRow( Int card, Int mode, const IRegion2D &r, const char *const keys[ 3 ] )
 {
-	const Int inset = TouchUI_dp( 4.0f ), pad = TouchUI_dp( TouchMenu::CARD_GAP ), step = TouchUI_dp( 4.0f );
+	const Int inset = TouchUI_dp( 4.0f ), pad = TouchUI_dp( 24.0f ), step = TouchUI_dp( 6.0f );
 	IRegion2D picture;
 	picture.lo.x = r.lo.x + inset;
 	picture.lo.y = r.lo.y + inset;
 	picture.hi.y = r.hi.y - inset;
-	picture.hi.x = picture.lo.x + ( picture.hi.y - picture.lo.y ) * 212 / 174;
+	picture.hi.x = picture.lo.x + max( ( picture.hi.y - picture.lo.y ) * 212 / 174, ( r.hi.x - r.lo.x ) * 2 / 5 );
 	drawModePainting( card, mode, picture );
-	const Int left = picture.hi.x + pad, widest = r.hi.x - pad - left;
+	// the card opens its room, so it leads on with the sheet tiles' chevron (drawRailButton's), and
+	// the words end a chevron's height clear of it
+	const Int c = TouchUI_dp( 14.0f ), cx = r.hi.x - TouchUI_dp( 28.0f ), cy = ( r.lo.y + r.hi.y ) / 2;
+	const Real stroke = (Real)max( 1, TouchUI_dp( 2.0f ) );
+	TheDisplay->drawLine( cx - c * 3 / 5, cy - c, cx + c * 2 / 5, cy, stroke, UIStyle::MUTED );
+	TheDisplay->drawLine( cx + c * 2 / 5, cy, cx - c * 3 / 5, cy + c, stroke, UIStyle::MUTED );
+	const Int left = picture.hi.x + pad, widest = cx - c * 3 / 5 - c - left;
 
 	Bool tagged = FALSE;
 	const UnicodeString tag = TheGameText->fetch( keys[ 1 ], &tagged );
-	DisplayString *version = menuText( textCard[ card ][ 1 ], tagged ? tag : UnicodeString::TheEmptyString, railFont( UIStyle::MENU_TEXT_LABEL, FALSE ) );
+	DisplayString *version = menuText( textCard[ card ][ 1 ], tagged ? tag : UnicodeString::TheEmptyString, TouchUI_font( TOUCH_TEXT_BODY_DP, FALSE ) );
 	Int vw = 0, vh = 0;
 	if( version->getTextLength() )
 		version->getSize( &vw, &vh );
-	const Int gap = vw ? TouchUI_dp( 6.0f ) : 0;
+	const Int gap = vw ? TouchUI_dp( 8.0f ) : 0;
 	// the name a size down when it and the tag do not fit, then shortened
 	const UnicodeString full = UIStyle::capitals( TheGameText->fetch( keys[ 0 ] ) );
-	GameFont *nameFont = railFont( UIStyle::MENU_TEXT_KEY, TRUE );
+	GameFont *nameFont = TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE );
 	if( UIStyle::trackedWidth( full, nameFont, 0.0f ) + gap + vw > widest )
-		nameFont = railFont( UIStyle::MENU_TEXT_LABEL, TRUE );
+		nameFont = railFont( UIStyle::MENU_TEXT_KEY, TRUE );
 	DisplayString *name = menuText( textCard[ card ][ 0 ], UIStyle::fitText( full, nameFont, widest - gap - vw ), nameFont );
 	Int nw, nh;
 	name->getSize( &nw, &nh );
 
 	// the fact broken to the row, the rest of it shortened onto the second line
-	GameFont *factFont = railFont( UIStyle::MENU_TEXT_BODY - 2, FALSE );
+	GameFont *factFont = TouchUI_font( 18.0f, FALSE );
 	std::vector< UnicodeString > lines;
 	UIStyle::wrapLines( TheGameText->fetch( keys[ 2 ] ), widest, measureCardWords, factFont, lines );
 	UnicodeString rest;

@@ -130,13 +130,11 @@ static void initGadgetsNoSaveQuit( void )
 //-------------------------------------------------------------------------------------------------
 static const Int RAIL_KEY = 62, RAIL_GAP = 10, RAIL_SPLIT = 24, RAIL_HINT = 60;
 static const Int RAIL_TEXT = 22;
-static const Real QUIT_COLUMN_DP = 360.0f;	///< touch: a column's width at most, the pair centred in the sheet
 
 static DisplayString *quitTitle = NULL;
 static DisplayString *quitFacts = NULL;
 static DisplayString *quitHint = NULL;
 static Int quitRuleY1080 = 0;		///< the faint rule between the keys that stay and the keys that leave
-static IRegion2D quitTouchRule;	///< touch: the same rule upright, between the two columns, in screen pixels
 
 /// the box's height for that many keys: the head, 24 of air, the keys, the split, the hint
 Int QuitMenuBoxHeight( Int keys )
@@ -212,14 +210,17 @@ static void railKey( GameWindow *window, WinInstanceData *instData, Bool primary
 	}
 	else
 		MenuBox::outline( r, UIStyle::FRAME );
+	// touch: the sheet's tiles, the word at the title size and a chevron that reads at arm's length
 	const Bool touch = TouchUI_enabled();
-	MenuBox::words( instData->getTextDisplayString(), touch ? TouchBox::body( TRUE ) : UIStyle::menuFont( RAIL_TEXT, TRUE ),
-		r.lo.x + ( touch ? TouchBox::dp( 20.0f ) : UIStyle::px( 28.0f ) ), ( r.lo.y + r.hi.y ) / 2, ink );
-	if( window == buttonSaveLoadWin )
+	MenuBox::words( instData->getTextDisplayString(), touch ? TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE ) : UIStyle::menuFont( RAIL_TEXT, TRUE ),
+		r.lo.x + ( touch ? TouchBox::dp( 24.0f ) : UIStyle::px( 28.0f ) ), ( r.lo.y + r.hi.y ) / 2, ink );
+	// touch: OPTIONS opens a screen as SAVE/LOAD does, so it leads on with the same chevron (the main
+	// menu's sheet gives every such key one)
+	if( window == buttonSaveLoadWin || ( touch && window == buttonOptionsWin ) )
 	{
-		const Int cx = r.hi.x - ( touch ? TouchBox::dp( 20.0f ) : UIStyle::px( 28.0f ) ), cy = ( r.lo.y + r.hi.y ) / 2;
-		const Int s = touch ? TouchBox::dp( 6.0f ) : UIStyle::px( 6.0f );
-		const Real line = (Real)max( 1, touch ? TouchBox::dp( 1.5f ) : UIStyle::px( 2.0f ) );
+		const Int cx = r.hi.x - ( touch ? TouchBox::dp( 28.0f ) : UIStyle::px( 28.0f ) ), cy = ( r.lo.y + r.hi.y ) / 2;
+		const Int s = touch ? TouchBox::dp( 14.0f ) : UIStyle::px( 6.0f );
+		const Real line = (Real)max( 1, touch ? TouchBox::dp( 2.0f ) : UIStyle::px( 2.0f ) );
 		TheDisplay->drawLine( cx - s / 2, cy - s, cx + s / 2, cy, line, UIStyle::MUTED );
 		TheDisplay->drawLine( cx + s / 2, cy, cx - s / 2, cy + s, line, UIStyle::MUTED );
 	}
@@ -245,8 +246,8 @@ static void quitMenuDraw( GameWindow *window, WinInstanceData * )
 	const IRegion2D r = MenuBox::windowRect( window );
 	if( TouchUI_enabled() )
 	{
-		// touch: a sheet over the match, the facts after the title, the upright rule between the
-		// columns; no Esc hint, the phone's Back key is Escape
+		// touch: a sheet over the match, the facts after the title; no Esc hint, the phone's Back key
+		// is Escape
 		const TouchBox::Sheet s = TouchBox::sheet( FALSE );
 		GameWindow *back = TheWindowManager->winGetWindowFromId( window, buttonReturn );
 		const Bool pressed = back && BitTest( back->winGetInstanceData()->getState(), WIN_STATE_SELECTED );
@@ -256,8 +257,6 @@ static void quitMenuDraw( GameWindow *window, WinInstanceData * )
 			quitTitle->getSize( &tw, &th );
 		MenuBox::words( quitFacts, TouchBox::body(), s.title.lo.x + tw + TouchBox::dp( 12.0f ),
 			( s.title.lo.y + s.title.hi.y ) / 2, UIStyle::MUTED );
-		TheDisplay->drawFillRect( quitTouchRule.lo.x, quitTouchRule.lo.y, 1, quitTouchRule.hi.y - quitTouchRule.lo.y,
-			UIStyle::withAlpha( UIStyle::FRAME, 110 ) );
 		return;
 	}
 	UIStyle::boxShell( r, quitTitle, TRUE );
@@ -304,35 +303,35 @@ static void dressQuitMenu( WindowLayout *layout )
 	if( TouchUI_enabled() )
 	{
 		// the phone's pause screen, a sheet: RETURN is its BACK, the keys that stay in the left column,
-		// the keys that leave in the right, both columns centred in the body, 64 dp keys under a thumb
+		// the keys that leave in the right, the two columns across the whole body and each column's
+		// tiles sharing its height, as the main menu's sheets lay their tiles
 		const TouchBox::Sheet s = TouchBox::sheet( FALSE );
 		TouchBox::place( parent, s.whole );
 		TouchBox::place( returnWin, s.back );
 		if( returnWin )
 			returnWin->winSetDrawFunc( quitBackDraw );
-		const Int keyH = TouchUI_primaryKeyHeight(), gap = s.gap;
-		const Int split = TouchBox::dp( 24.0f );
-		const Int width = min( ( s.body.hi.x - s.body.lo.x - split ) / 2, TouchBox::dp( QUIT_COLUMN_DP ) );
-		const Int x0 = ( s.body.lo.x + s.body.hi.x ) / 2 - width - split / 2, x3 = x0 + 2 * width + split;
-		const Int x1 = x0 + width, x2 = x3 - width;
-		const Int top = s.body.lo.y;
-		quitTouchRule = MenuBox::region( ( x1 + x2 ) / 2, top, ( x1 + x2 ) / 2 + 1, top + 2 * keyH + gap );
-		Int y = top;
-		for( Int each = 1; each < 3; each++ )
+		// one gutter both ways, the sheet's gap, as the single-player and load sheets lay their grids
+		const Int gap = s.gap;
+		const Int width = ( s.body.hi.x - s.body.lo.x - gap ) / 2;
+		const Int x0 = s.body.lo.x, x1 = x0 + width, x3 = s.body.hi.x, x2 = x3 - width;
+		const Int top = s.body.lo.y, height = s.body.hi.y - s.body.lo.y;
+		GameWindow *stays[ 2 ] = { stay[ 1 ], stay[ 2 ] };
+		for( Int column = 0; column < 2; column++ )
 		{
-			if( stay[ each ] == NULL )
-				continue;
-			TouchBox::place( stay[ each ], MenuBox::region( x0, y, x1, y + keyH ) );
-			stay[ each ]->winSetDrawFunc( railKeyDraw );
-			y += keyH + gap;
-		}
-		y = top;
-		for( Int each = 0; each < 2; each++ )
-		{
-			TouchBox::place( leave[ each ], MenuBox::region( x2, y, x3, y + keyH ) );
-			if( leave[ each ] )
-				leave[ each ]->winSetDrawFunc( railKeyDraw );
-			y += keyH + gap;
+			GameWindow **tiles = column == 0 ? stays : leave;
+			Int shown = 0;
+			for( Int each = 0; each < 2; each++ )
+				shown += tiles[ each ] ? 1 : 0;
+			const Int tileH = ( height - ( max( 1, shown ) - 1 ) * gap ) / max( 1, shown );
+			Int y = top;
+			for( Int each = 0; each < 2; each++ )
+			{
+				if( tiles[ each ] == NULL )
+					continue;
+				TouchBox::place( tiles[ each ], column == 0 ? MenuBox::region( x0, y, x1, y + tileH ) : MenuBox::region( x2, y, x3, y + tileH ) );
+				tiles[ each ]->winSetDrawFunc( railKeyDraw );
+				y += tileH + gap;
+			}
 		}
 	}
 	else

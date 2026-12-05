@@ -343,11 +343,28 @@ namespace SinglePlayerLayout
 	enum SaveColumn { SAVE_NAME, SAVE_CAMPAIGN, SAVE_MISSION, SAVE_KIND, SAVE_SAVED, SAVE_COLUMNS };
 	inline Column saveColumn( Int which, Int x0 = LEFT, Int x1 = SAVE_LIST_RIGHT )
 	{
-		static const Int edges[ SAVE_COLUMNS ][ 3 ] =
+		// squeezed into a narrower list (the Save / Load box, 0.88 of the screen's) MISSION's 78 held only
+		// "MISS.", while SAVED's dates left its last fifth empty: there MISSION takes 36 more, KIND moves
+		// right with it, and SAVED gives up the 28
+		static const Int edges[ 2 ][ SAVE_COLUMNS ][ 3 ] =
 		{
-			{ 76, 404, 0 }, { 416, 610, 0 }, { 622, 700, 1 }, { 724, 884, 0 }, { 896, 1152, 0 }
+			{ { 76, 404, 0 }, { 416, 610, 0 }, { 622, 700, 1 }, { 724, 884, 0 }, { 896, 1152, 0 } },
+			{ { 76, 404, 0 }, { 416, 610, 0 }, { 622, 736, 1 }, { 760, 912, 0 }, { 924, 1152, 0 } }
 		};
-		return columnAcross( edges[ which ][ 0 ], edges[ which ][ 1 ], edges[ which ][ 2 ] != 0, LEFT, SAVE_LIST_RIGHT, x0, x1 );
+		const Int ( *e )[ 3 ] = edges[ x1 - x0 < SAVE_LIST_RIGHT - LEFT ? 1 : 0 ];
+		return columnAcross( e[ which ][ 0 ], e[ which ][ 1 ], e[ which ][ 2 ] != 0, LEFT, SAVE_LIST_RIGHT, x0, x1 );
+	}
+	/// touch mode's columns: the five share x0 to x1 evenly, each left aligned, 16 in from the row's
+	/// ends and 12 apart, so the heads stand at even steps across the whole body
+	inline Column saveColumnEven( Int which, Int x0, Int x1 )
+	{
+		const Int in = 16, gap = 12;
+		const Real step = (Real)( x1 - x0 - 2 * in + gap ) / (Real)SAVE_COLUMNS;
+		Column c;
+		c.left = x0 + in + (Int)floor( which * step + 0.5f );
+		c.right = x0 + in + (Int)floor( ( which + 1 ) * step + 0.5f ) - gap;
+		c.alignRight = FALSE;
+		return c;
 	}
 
 	const Int SAVE_DETAILS_LEFT = 1200;

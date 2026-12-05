@@ -1502,7 +1502,10 @@ void onlineHeader( const UnicodeString &title, const UnicodeString &subtitle )
 	const Bool loginBox = signedOut && !touch;		// the desktop's login dialog; the phone's is the full panel
 	const IRegion2D panel = onlinePanel();
 	glass( panel );
-	frameA( panel );
+	if( touch )
+		frameTouch( panel, 120 );
+	else
+		frameA( panel );
 
 	// every row keeps its offset from the panel's top left, so the login's dialog carries the same head
 	const Int dy = loginBox ? ONLINE_LOGIN_TOP - MENU_PANEL_TOP : 0;
@@ -1822,6 +1825,58 @@ void frameA( const IRegion2D &panel )
 
 	// the one accent, over the title
 	litLine( x0 + menuPx( 32.0f ), y0 - menuPx( 2.0f ), menuPx( 200.0f ), menuPx( 3.0f ), EDGE_LIT );
+}
+
+void frameTouch( const IRegion2D &panel, Int outsideAlpha )
+{
+	if( outsideAlpha > 0 )
+		dimOutside( panel, outsideAlpha );
+	// litLine's glow reaches two of its passes past the line: the edge stands that far in
+	const Int in = 2 * menuPx( 2.0f );
+	IRegion2D edge;
+	edge.lo.x = panel.lo.x + in;
+	edge.lo.y = panel.lo.y + in;
+	edge.hi.x = panel.hi.x - in;
+	edge.hi.y = panel.hi.y - in;
+	const Int x0 = edge.lo.x, y0 = edge.lo.y, x1 = edge.hi.x, y1 = edge.hi.y;
+	if( x1 - x0 < 4 || y1 - y0 < 4 )
+		return;
+	litEdge( edge, EDGE );
+
+	// the scale, read from the top left corner, pointing into the panel
+	for( Int i = 0; ; i++ )
+	{
+		const Int x = x0 + menuPx( (Real)( FRAME_TICK_STEP * i ) );
+		if( x >= x1 )
+			break;
+		const Int n = menuPx( (Real)frameTickLength( i ) );
+		TheDisplay->drawFillRect( x, y0 + 1, 1, n, tickColor( i ) );
+		TheDisplay->drawFillRect( x, y1 - 1 - n, 1, n, tickColor( i ) );
+	}
+	for( Int i = 0; ; i++ )
+	{
+		const Int y = y0 + menuPx( (Real)( FRAME_TICK_STEP * i ) );
+		if( y >= y1 )
+			break;
+		const Int n = menuPx( (Real)frameTickLength( i ) );
+		TheDisplay->drawFillRect( x0 + 1, y, n, 1, tickColor( i ) );
+		TheDisplay->drawFillRect( x1 - 1 - n, y, n, 1, tickColor( i ) );
+	}
+
+	// the corners' returns: a heavier L on each corner, its arms three returns long
+	const Int arm = min( 3 * menuPx( (Real)FRAME_RETURN ), min( x1 - x0, y1 - y0 ) / 2 );
+	const Int t = max( 2, menuPx( 3.0f ) );
+	litLine( x0, y0, arm, t, EDGE );
+	litLine( x0, y0, t, arm, EDGE );
+	litLine( x1 - arm, y0, arm, t, EDGE );
+	litLine( x1 - t, y0, t, arm, EDGE );
+	litLine( x0, y1 - t, arm, t, EDGE );
+	litLine( x0, y1 - arm, t, arm, EDGE );
+	litLine( x1 - arm, y1 - t, arm, t, EDGE );
+	litLine( x1 - t, y1 - arm, t, arm, EDGE );
+
+	// the one accent, under the top edge over the title
+	litLine( x0 + menuPx( 32.0f ), y0, min( menuPx( 200.0f ), max( 0, x1 - x0 - 2 * menuPx( 32.0f ) ) ), menuPx( 3.0f ), EDGE_LIT );
 }
 
 void menuHeader( DisplayString *title, DisplayString *subtitle )

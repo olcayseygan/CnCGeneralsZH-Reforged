@@ -144,6 +144,7 @@ static NameKeyType checkBoxDayNightID = NAMEKEY_INVALID;
 static NameKeyType checkBoxSupplyRegrowID = NAMEKEY_INVALID;
 static NameKeyType checkBoxExtremeAIID = NAMEKEY_INVALID;
 static NameKeyType checkBoxCaptainID = NAMEKEY_INVALID;
+static NameKeyType checkBoxSmallMapID = NAMEKEY_INVALID;
 static NameKeyType comboBoxIncomeSharingID = NAMEKEY_INVALID;
 static NameKeyType comboBoxTechRespawnID = NAMEKEY_INVALID;
 static NameKeyType comboBoxSupplyPileLimitID = NAMEKEY_INVALID;
@@ -166,6 +167,7 @@ static GameWindow *checkBoxDayNight = NULL;
 static GameWindow *checkBoxSupplyRegrow = NULL;
 static GameWindow *checkBoxExtremeAI = NULL;
 static GameWindow *checkBoxCaptain = NULL;
+static GameWindow *checkBoxSmallMap = NULL;
 static GameWindow *comboBoxIncomeSharing = NULL;
 static GameWindow *comboBoxTechRespawn = NULL;
 static GameWindow *comboBoxSupplyPileLimit = NULL;
@@ -303,7 +305,7 @@ void StartPressed(void)
 		return;
 	}
 	// a seat changed since the last frame: the new map goes out and everyone accepts it again
-	if (TheLAN->AmIHost() && ((s_apocalypse && FitApocalypseRoom(myGame)) || (s_aod && FitAodRoom(myGame)) || FitRandomMapToRoom(myGame)))
+	if (TheLAN->AmIHost() && ((s_apocalypse && FitApocalypseRoom(myGame)) || (s_aod && FitAodRoom(myGame)) || FitSmallMapRoom(myGame) || FitRandomMapToRoom(myGame)))
 	{
 		PostToLanGameOptions(SEND_GAME_OPTS);
 		return;
@@ -333,6 +335,14 @@ void StartPressed(void)
 	{
 		if (TheLAN->AmIHost())
 			TheLAN->OnChat(UnicodeString(u"SYSTEM"), TheLAN->GetLocalIP(), TheGameText->fetch(captainRefusal), LANAPI::LANCHAT_SYSTEM);
+		return;
+	}
+	// Small Map: humans only, the stock computer cannot play it
+	const char *smallMapRefusal = myGame->getSmallMap() ? myGame->smallMapStartRefusal() : NULL;
+	if (smallMapRefusal != NULL)
+	{
+		if (TheLAN->AmIHost())
+			TheLAN->OnChat(UnicodeString(u"SYSTEM"), TheLAN->GetLocalIP(), TheGameText->fetch(smallMapRefusal), LANAPI::LANCHAT_SYSTEM);
 		return;
 	}
 
@@ -500,7 +510,7 @@ void LANDisableButtons()
 	comboBoxStartingCash->winEnable(false);
 
 	GameWindow *optionalGadgets[] = { comboBoxSuperweapons, comboBoxPeaceTime, comboBoxUnitLimit,
-		checkBoxProRules, checkBoxDayNight, checkBoxSupplyRegrow, checkBoxExtremeAI, checkBoxCaptain, comboBoxIncomeSharing, comboBoxTechRespawn,
+		checkBoxProRules, checkBoxDayNight, checkBoxSupplyRegrow, checkBoxExtremeAI, checkBoxCaptain, checkBoxSmallMap, comboBoxIncomeSharing, comboBoxTechRespawn,
 		comboBoxSupplyPileLimit, comboBoxGameSpeed };
 	for (Int i = 0; i < (Int)ARRAY_SIZE(optionalGadgets); ++i)
 	{
@@ -983,6 +993,24 @@ static void handleCaptainSelection()
   }
 }
 
+static void handleSmallMapSelection()
+{
+  LANGameInfo *myGame = TheLAN->GetMyGame();
+
+  if (myGame == NULL || checkBoxSmallMap == NULL || myGame->getSmallMap() == GadgetCheckBoxIsChecked( checkBoxSmallMap ))
+    return;
+
+  // ticked, the room's next update stages a Tiny map for the seats (FitSmallMapRoom) and sends it
+  myGame->setSmallMap( GadgetCheckBoxIsChecked( checkBoxSmallMap ) );
+  myGame->resetAccepted();
+
+  if (myGame->amIHost() && !s_isIniting)
+  {
+    TheLAN->RequestGameOptions(GenerateGameOptionsString(), true);
+    lanUpdateSlotList(); // Update the accepted button UI
+  }
+}
+
 static void handleUnitLimitSelection()
 {
   LANGameInfo *myGame = TheLAN->GetMyGame();
@@ -1100,6 +1128,7 @@ void InitLanGameGadgets( void )
   checkBoxSupplyRegrowID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxSupplyRegrow" ) );
   checkBoxExtremeAIID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxExtremeAI" ) );
   checkBoxCaptainID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxCaptain" ) );
+  checkBoxSmallMapID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxSmallMap" ) );
   comboBoxIncomeSharingID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxIncomeSharing" ) );
   comboBoxTechRespawnID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxTechRespawn" ) );
   comboBoxSupplyPileLimitID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxSupplyPileLimit" ) );
@@ -1163,6 +1192,10 @@ void InitLanGameGadgets( void )
   DEBUG_ASSERTCRASH(checkBoxCaptain, ("Could not find the checkBoxCaptain"));
 	if (checkBoxCaptain)
 		UpdateCaptainCheckBox(checkBoxCaptain, TheLAN->GetMyGame(), TheLAN->AmIHost());
+  checkBoxSmallMap = TheWindowManager->winGetWindowFromId( parentLanGameOptions, checkBoxSmallMapID );
+  DEBUG_ASSERTCRASH(checkBoxSmallMap, ("Could not find the checkBoxSmallMap"));
+	if (checkBoxSmallMap)
+		UpdateSmallMapCheckBox(checkBoxSmallMap, TheLAN->GetMyGame(), TheLAN->AmIHost());
   comboBoxIncomeSharing =TheWindowManager->winGetWindowFromId( parentLanGameOptions, comboBoxIncomeSharingID );
   DEBUG_ASSERTCRASH(comboBoxIncomeSharing, ("Could not find the comboBoxIncomeSharing"));
 	if (comboBoxIncomeSharing)
@@ -1299,6 +1332,7 @@ void DeinitLanGameGadgets( void )
   checkBoxSupplyRegrow = NULL;
   checkBoxExtremeAI = NULL;
   checkBoxCaptain = NULL;
+  checkBoxSmallMap = NULL;
   comboBoxIncomeSharing = NULL;
   comboBoxTechRespawn = NULL;
   comboBoxSupplyPileLimit = NULL;
@@ -1557,6 +1591,8 @@ void updateGameOptions( void )
 			UpdateExtremeAICheckBox( checkBoxExtremeAI, theGame, TheLAN->AmIHost() );
 		if (checkBoxCaptain)
 			UpdateCaptainCheckBox( checkBoxCaptain, theGame, TheLAN->AmIHost() );
+		if (checkBoxSmallMap)
+			UpdateSmallMapCheckBox( checkBoxSmallMap, theGame, TheLAN->AmIHost() );
 		if (comboBoxIncomeSharing)
 			UpdateIncomeSharingComboBox( comboBoxIncomeSharing, theGame, TheLAN->AmIHost() );
 		if (comboBoxTechRespawn)
@@ -1647,6 +1683,9 @@ void LanGameOptionsMenuUpdate( WindowLayout * layout, void *userData)
 		PostToLanGameOptions(SEND_GAME_OPTS);
 	// an Art of Defense room: seats past six closed, a computer seat opened
 	else if (parentLanGameOptions && !LANisShuttingDown && s_aod && TheLAN->AmIHost() && FitAodRoom(TheLAN->GetMyGame()))
+		PostToLanGameOptions(SEND_GAME_OPTS);
+	// a Small Map room: a generated Tiny map for the seats, whatever was picked
+	else if (parentLanGameOptions && !LANisShuttingDown && TheLAN->AmIHost() && FitSmallMapRoom(TheLAN->GetMyGame()))
 		PostToLanGameOptions(SEND_GAME_OPTS);
 	else if (parentLanGameOptions && !LANisShuttingDown && TheLAN->AmIHost() && FitRandomMapToRoom(TheLAN->GetMyGame()))
 		PostToLanGameOptions(SEND_GAME_OPTS);
@@ -1887,6 +1926,12 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 				if ( controlID == checkBoxCaptainID )
 				{
 					handleCaptainSelection();
+					break;
+				}
+
+				if ( controlID == checkBoxSmallMapID )
+				{
+					handleSmallMapSelection();
 					break;
 				}
 
@@ -2393,6 +2438,7 @@ static void lanRoomStatus( std::string &out )
 	lanMember( out, "regrow", game->getSupplyRegrow(), TRUE );
 	lanMember( out, "extremeai", game->getExtremeAI(), TRUE );
 	lanMember( out, "captain", game->getCaptain(), TRUE );
+	lanMember( out, "smallmap", game->getSmallMap(), TRUE );
 	lanMember( out, "startEnabled", buttonStart != NULL && buttonStart->winGetEnabled(), TRUE );
 	out += ",\"options\":";
 	lanJson( out, GameInfoToAsciiString( game ).str() );
@@ -2725,6 +2771,8 @@ Bool LanControl_command( const char *args, std::string *out )
 			box = checkBoxExtremeAI;
 		else if (key == "captain")
 			box = checkBoxCaptain;
+		else if (key == "smallmap")
+			box = checkBoxSmallMap;
 		Bool done = FALSE;
 		if (box != NULL)
 		{
@@ -2739,7 +2787,7 @@ Bool LanControl_command( const char *args, std::string *out )
 		else if (key == "cash")
 			done = lanPick( comboBoxStartingCash, value, "starting cash", &why );
 		else
-			why.format( "lan option knows speed, cash, unitlimit, prorules, daynight, regrow, extremeai and captain, not '%s'", key.str() );
+			why.format( "lan option knows speed, cash, unitlimit, prorules, daynight, regrow, extremeai, captain and smallmap, not '%s'", key.str() );
 		if (!done)
 			return lanRefuse( out, why );
 		DEBUG_LOG(("CONTROL: lan option %s %d\n", key.str(), value));

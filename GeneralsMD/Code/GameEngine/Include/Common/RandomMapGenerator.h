@@ -164,6 +164,10 @@ extern Bool restageLaneMap( const AsciiString& path, UnsignedInt seats, AsciiStr
 /** The starts the lane map at this path has plots for, in stageLaneMap's bits; 0 for any other path. */
 extern UnsignedInt generatedLaneSeats( const AsciiString& path );
 
+/** Is this a plain generated map (no template, no style) of the Tiny size for the players its name carries?
+	Small Map plays on nothing else. */
+extern Bool isTinyGeneratedMapPath( const AsciiString& path );
+
 /** How many team slices the symmetric team map at this path has; 0 for any other path. */
 extern Int generatedMapTeams( const AsciiString& path );
 

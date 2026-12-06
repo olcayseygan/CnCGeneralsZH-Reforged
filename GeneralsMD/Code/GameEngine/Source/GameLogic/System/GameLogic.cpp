@@ -38,6 +38,7 @@
 #include "Common/AudioAffect.h"
 #include "Common/AudioHandleSpecialValues.h"
 #include "Common/BuildAssistant.h"
+#include "Common/CommandStore.h"
 #include "Common/CopyProtection.h"
 #include "Common/CRCDebug.h"
 #include "Common/GameAudio.h"
@@ -707,7 +708,70 @@ static Object * placeObjectAtPosition(Int slotNum, AsciiString objectTemplateNam
 	return obj;
 }
 
-static void placeNetworkBuildingsForPlayer(Int slotNum, const GameSlot *pSlot, Player *pPlayer, const PlayerTemplate *pTemplate)
+/** Small Map (SMALL-MAP-MODE.md) starts a side with its builder alone, standing on the start: the first starting
+	unit that is a dozer (StartingUnit0 for EA's sides, Turkiye's engineer team).  StartingBuilding stays in the INI,
+	since the lobby reads it to tell a playable faction. */
+static void placeSmallMapBuilder(Int slotNum, Coord3D pos, Player *pPlayer, const PlayerTemplate *pTemplate)
+{
+	for (Int i = 0; i < MAX_MP_STARTING_UNITS; ++i)
+	{
+		const ThingTemplate *unit = TheThingFactory->findTemplate( pTemplate->getStartingUnit(i) );
+		if (unit == NULL || !unit->isKindOf( KINDOF_DOZER ))
+			continue;
+		Object *builder = placeObjectAtPosition(slotNum, unit->getName(), pos, pPlayer, pTemplate);
+		if (builder)
+			pPlayer->onUnitCreated(NULL, builder);
+		return;
+	}
+	DEBUG_CRASH(("Small Map: playertemplate %s starts no dozer\n", WideCharAsUtf8( pTemplate->getDisplayName().str() ).str()));
+}
+
+/** Small Map's economy, set once at a new game's start: every supply source on the map and every neutral building
+	that pays its owner (the map's oil derricks) go, and each builder's supply-center button builds the mode's own
+	derrick instead, through the scripts' control bar overrides, which the logic's build check reads too
+	(BuildAssistant::findBuildButtonTemplate) and a save keeps.  America's Supply Drop Zone button goes the same way. */
+static const char *const SMALL_MAP_DERRICK_BUTTON = "Command_ConstructSmallMapOilDerrick";
+
+static void setUpSmallMapEconomy( void )
+{
+	static const NameKeyType autoDepositKey = NAMEKEY( "AutoDepositUpdate" );
+	Int removed = 0;
+	for (Object *obj = TheGameLogic->getFirstObject(); obj != NULL; obj = obj->getNextObject())
+	{
+		const Bool supply = obj->isKindOf( KINDOF_SUPPLY_SOURCE );
+		const Bool paysNeutral = obj->isNeutralControlled() && obj->findUpdateModule( autoDepositKey ) != NULL;
+		if (supply || paysNeutral)
+		{
+			TheGameLogic->destroyObject( obj );
+			++removed;
+		}
+	}
+	Int swapped = 0;
+
+	const CommandButton *derrick = TheCommandStore->findCommandButton( SMALL_MAP_DERRICK_BUTTON );
+	DEBUG_ASSERTCRASH(derrick, ("Small Map: no %s in CommandSetReforged.ini\n", SMALL_MAP_DERRICK_BUTTON));
+	for (CommandSet *listed = TheCommandStore->friend_getCommandSets(); listed != NULL; listed = listed->friend_getNext())
+	{
+		const CommandSet *set = TheCommandStore->findCommandSet( listed->getName() );
+		for (Int i = 0; set != NULL && i < MAX_COMMANDS_PER_SET; ++i)
+		{
+			const CommandButton *button = set->getCommandButton( i );
+			if (button == NULL || button->getCommandType() != GUI_COMMAND_DOZER_CONSTRUCT || button->getThingTemplate() == NULL)
+				continue;
+			if (button->getThingTemplate()->isKindOf( KINDOF_FS_SUPPLY_CENTER ))
+				TheGameLogic->setControlBarOverride( set->getName(), i, derrick );
+			else if (button->getThingTemplate()->isKindOf( KINDOF_FS_SUPPLY_DROPZONE ))
+				TheGameLogic->setControlBarOverride( set->getName(), i, NULL );
+			else
+				continue;
+			++swapped;
+		}
+	}
+	DEBUG_LOG(("SMALL MAP: %d supply sources and neutral derricks removed, %d build buttons swapped\n", removed, swapped));
+}
+
+static void placeNetworkBuildingsForPlayer(Int slotNum, const GameSlot *pSlot, Player *pPlayer, const PlayerTemplate *pTemplate,
+	Bool smallMap)
 {
 	Int startPos = pSlot->getStartPos();
 	AsciiString waypointName;
@@ -724,6 +788,12 @@ static void placeNetworkBuildingsForPlayer(Int slotNum, const GameSlot *pSlot, P
 
 	Coord3D pos = *waypoint->getLocation();
 	pos.z = TheTerrainLogic->getGroundHeight( pos.x, pos.y );
+
+	if (smallMap)
+	{
+		placeSmallMapBuilder(slotNum, pos, pPlayer, pTemplate);
+		return;
+	}
 
 	AsciiString buildingTemplateName = pTemplate->getStartingBuilding();
 
@@ -2566,6 +2636,18 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 		m_dayNight = m_dayNight && !TheDirectStrikeDirector->isActive() && !TheApocalypseDirector->isActive();
 
 	progressCount = LOAD_PROGRESS_LOOP_INITIAL_NETWORK_BUILDINGS;
+	/* Small Map (SMALL-MAP-MODE.md), read like Captain from the options every seat and the replay share; a mode map
+		 plays its own rules.  Everything it does happens here, once: a save keeps the objects and the overrides. */
+	const Bool smallMapRules = game && !isCoopMission() && game->getSmallMap()
+		&& (TheNetwork || (TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK))
+		&& !TheDirectStrikeDirector->isActive() && !TheApocalypseDirector->isActive() && !TheAodDirector->isActive();
+	// a side starts with no building, so it is out when it has nothing left at all; nothing saves the rule, so a
+	// checkpoint load (a rejoin, a replay's rewind) sets it again
+	if (smallMapRules)
+		TheVictoryConditions->setVictoryConditions(VICTORY_NOUNITS | VICTORY_NOBUILDINGS);
+	const Bool smallMap = smallMapRules && !loadingSaveGame;
+	if (smallMap)
+		setUpSmallMapEconomy();
 	// place initial network buildings/units: a co-op campaign mission has none, a co-op challenge its one side's
 	if (game && !loadingSaveGame && m_coopKind != GameInfo::COOP_KIND_CAMPAIGN)
 	{
@@ -2627,7 +2709,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 
 
 				if (!TheDirectStrikeDirector->isActive())
-					placeNetworkBuildingsForPlayer(i, slot, player, pt);
+					placeNetworkBuildingsForPlayer(i, slot, player, pt, smallMap);
 			}
 
 			updateLoadProgress(progressCount++);

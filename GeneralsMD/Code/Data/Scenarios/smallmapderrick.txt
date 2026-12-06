@@ -1,0 +1,24 @@
+# Small Map (docs/plans/SMALL-MAP-MODE.md in the wrapper): a builder alone at the start, no supply on the
+# map, and money that only a derrick the player builds brings in.
+#
+# Run it on every copy of a two-copy net check with the mode on; each copy clicks for its own seat:
+#
+#   python GeneralsMD/Code/Tools/net_check.py --copies 2 --frames 4000
+#     --each="-smallmap -scenario smallmapderrick"
+#
+# What to read in each copy's log: the first tally finds one unit (the builder) and nothing else; the
+# Supply Center click is refused by the logic's build check (no SCENARIO line places it, the slot's
+# button builds the derrick now); SmallMapOilDerrick stands at the second tally with the money down by
+# its 1500; the third tally's money is higher than the second's, 200 for every 12 game seconds it ran.
+# HEADLESS PLAYER's "earned" is the derrick's pay and nothing else.
+
+30    tally      0  *
+30    tally      1  *
+60    construct  0  AmericaSupplyCenter      start1:0:160
+60    construct  1  AmericaSupplyCenter      start2:0:160
+90    construct  0  SmallMapOilDerrick       start1:0:160
+90    construct  1  SmallMapOilDerrick       start2:0:160
+1500  tally      0  SmallMapOilDerrick
+1500  tally      1  SmallMapOilDerrick
+3000  tally      0  SmallMapOilDerrick
+3000  tally      1  SmallMapOilDerrick

@@ -15067,6 +15067,13 @@ Bool restageRandomMap( const AsciiString& path, Int numPlayers, AsciiString& map
 	return stageRandomMap( settings, mapPathOut );
 }
 
+Bool isTinyGeneratedMapPath( const AsciiString& path )
+{
+	RandomMapSettings settings;
+	return settingsFromGeneratedPath( path, settings ) && settings.m_style == 0 && settings.m_template.isEmpty()
+		&& settings.m_playableCells == RandomMapGenerator::cellsFor( RANDOM_MAP_SIZE_TINY, settings.m_numPlayers );
+}
+
 Bool stageLaneMap( Int seed, UnsignedInt seats, AsciiString& mapPathOut )
 {
 	RandomMapSettings settings;

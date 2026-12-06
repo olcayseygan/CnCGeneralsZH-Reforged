@@ -1093,6 +1093,9 @@ static void startAutoNetGame( void )
 	// -captain: each -teams team plays one side, its first seat's (CAPTAIN-MODE.md); every copy is given it alike
 	if (started && !coop && findEarlyCommandLineOption( L"-captain" ) != NULL)
 		TheLAN->GetMyGame()->setCaptain( TRUE );
+	// -smallmap: a builder each, no supply, derricks for income (SMALL-MAP-MODE.md), on whatever map -map names
+	if (started && !coop && findEarlyCommandLineOption( L"-smallmap" ) != NULL)
+		TheLAN->GetMyGame()->setSmallMap( TRUE );
 
 	/* -rejoin <file> plays the match from a replay on this disk, -rejoinfrom <slot> from the one that seat
 		 sends once the room has taken this seat back.  A refused replay would start the match from frame 0
@@ -1485,6 +1488,8 @@ void GameEngine::init( int argc, char *argv[] )
 		ini.load( AsciiString( "Data\\INI\\FixesReforged.ini" ), INI_LOAD_MULTIFILE, &xferCRC );
 		// Turkiye's objects, reskins of the American ones, so they come after the balance and fixes they copy
 		ini.load( AsciiString( "Data\\INI\\TurkiyeReforged.ini" ), INI_LOAD_MULTIFILE, &xferCRC );
+		// Small Map's buildable derrick, an ObjectReskin of EA's (SMALL-MAP-MODE.md)
+		ini.load( AsciiString( "Data\\INI\\SmallMapReforged.ini" ), INI_LOAD_MULTIFILE, &xferCRC );
 		// The general's talents, ranks 6 to 10: each card a science and whatever it grants
 		ini.load( AsciiString( "Data\\INI\\TalentsReforged.ini" ), INI_LOAD_MULTIFILE, &xferCRC );
 		/* The Apocalypse mode's zombies, their locomotors and weapons: every name new, so OVERWRITE,

@@ -706,6 +706,18 @@ const char *GameInfo::captainStartRefusal() const
 	return teams < 2 ? "GUI:CaptainTwoTeams" : NULL;
 }
 
+const char *GameInfo::smallMapStartRefusal() const
+{
+	// the stock AI wants its Command Center at the start and a supply economy (SMALL-MAP-MODE.md)
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		const GameSlot *slot = getConstSlot( i );
+		if (slot != NULL && slot->isAI())
+			return "GUI:SmallMapNoComputers";
+	}
+	return NULL;
+}
+
 void GameInfo::reset( void )
 {
 	setCRCInterval(NET_CRC_INTERVAL);
@@ -741,6 +753,7 @@ void GameInfo::reset( void )
   m_gameSpeedPercent = getDefaultGameSpeedPercent();	// the base's from the constructor, the room kind's after
   setCoop( COOP_KIND_NONE, AsciiString::TheEmptyString, 0, 0, 0 );
   m_captain = FALSE;
+  m_smallMap = FALSE;
 
 	//
 
@@ -1610,6 +1623,7 @@ static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiSt
 	concatOptionUnlessZero(optionsString, "UL", game->getUnitLimit());
 	concatOptionUnlessZero(optionsString, "PR", game->getProRules() ? 1 : 0);
 	concatOptionUnlessZero(optionsString, "CP", game->getCaptain() ? 1 : 0);	// CAPTAIN-MODE.md; an old build refuses it
+	concatOptionUnlessZero(optionsString, "SM", game->getSmallMap() ? 1 : 0);	// SMALL-MAP-MODE.md, the same
 	concatOptionUnlessZero(optionsString, "IS", game->getIncomeSharing());
 	concatOptionUnlessZero(optionsString, "TR", game->getTechRespawn());
 	concatOptionUnlessZero(optionsString, "PL", game->getSupplyPileLimit());
@@ -1828,6 +1842,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
   Int unitLimit = 0; // the same
   Bool proRules = FALSE; // the same
   Bool captain = FALSE; // absent = every country one player's
+  Bool smallMap = FALSE; // absent = the classic start
   Int incomeSharing = INCOME_SHARING_OFF; // the same
   Int techRespawn = 0; // the same
   Int supplyPileLimit = 0; // the same
@@ -1945,6 +1960,10 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
     else if (key.compare("CP") == 0 )
     {
       captain = atoi(val.str()) != 0;
+    }
+    else if (key.compare("SM") == 0 )
+    {
+      smallMap = atoi(val.str()) != 0;
     }
     else if (key.compare("IS") == 0 )
     {
@@ -2400,6 +2419,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
     game->setGameSpeedPercent( gameSpeedPercent != 0 ? gameSpeedPercent : game->getDefaultGameSpeedPercent() );
     game->setCoop( coopKind, coopCampaign, coopMission, coopDifficulty, coopGeneral );
     game->setCaptain( captain );
+    game->setSmallMap( smallMap );
 
 		return true;
 	}

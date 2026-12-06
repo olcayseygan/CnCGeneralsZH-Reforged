@@ -1061,6 +1061,15 @@ void UpdateCaptainCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayE
     GadgetCheckBoxSetChecked( checkBox, captain );
 }
 
+void UpdateSmallMapCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit)
+{
+  checkBox->winEnable( hostMayEdit );
+
+  const Bool smallMap = myGame->getSmallMap();
+  if ( GadgetCheckBoxIsChecked( checkBox ) != smallMap )
+    GadgetCheckBoxSetChecked( checkBox, smallMap );
+}
+
 Bool CaptainSyncTeam( GameInfo *game, Int fromSlot )
 {
   /* Captain mode (CAPTAIN-MODE.md): a team is one country, so whatever its seat at fromSlot picked for
@@ -2361,6 +2370,24 @@ static Bool fitDirectStrikeMapToSeats(GameInfo *game)
 	return TRUE;
 }
 
+Bool FitSmallMapRoom(GameInfo *game)
+{
+	// Small Map (SMALL-MAP-MODE.md) plays close starts: a generated Tiny map for the seats, whatever map was picked
+	if (game == NULL || !game->getSmallMap() || isTinyGeneratedMapPath(game->getMap()))
+		return FALSE;
+	const AsciiString map = stageRoomRandomMap(game, RANDOM_MAP_SIZE_TINY, AsciiString::TheEmptyString);
+	const MapMetaData *md = map.isEmpty() ? NULL : TheMapCache->findMap(map);
+	if (md == NULL)
+		return FALSE;
+	game->setMap(map);
+	game->setMapCRC(md->m_CRC);
+	game->setMapSize(md->m_filesize);
+	game->getSlot(0)->setMapAvailability(TRUE);
+	game->resetStartSpots();
+	DEBUG_LOG(("Small Map: the room plays '%s'\n", map.str()));
+	return TRUE;
+}
+
 Bool FitRandomMapToRoom(GameInfo *game)
 {
 	// a Direct Strike island follows the seats filled, not the head count: a plot for each seat taken
@@ -2587,6 +2614,7 @@ Bool FitDirectStrikeRoom(GameInfo *game)
 	if (!game->getSupplyRegrow()) { game->setSupplyRegrow(TRUE); changed = TRUE; }
 	if (game->getExtremeAI()) { game->setExtremeAI(FALSE); changed = TRUE; }	// the lane pays its own income
 	if (game->getCaptain()) { game->setCaptain(FALSE); changed = TRUE; }	// every seat buys its own plots
+	if (game->getSmallMap()) { game->setSmallMap(FALSE); changed = TRUE; }	// the lane is the map
 	// the speed is the host's pick on the lobby's own chip, 1.0x when the room opens (the owner, 2026-11-23);
 	// the director's clock is game time, so every speed plays the same match
 	return changed;
@@ -2695,6 +2723,7 @@ Bool FitAodRoom(GameInfo *game, Int seats)
 	if (!game->getSupplyRegrow()) { game->setSupplyRegrow(TRUE); changed = TRUE; }
 	if (game->getExtremeAI()) { game->setExtremeAI(FALSE); changed = TRUE; }
 	if (game->getCaptain()) { game->setCaptain(FALSE); changed = TRUE; }
+	if (game->getSmallMap()) { game->setSmallMap(FALSE); changed = TRUE; }
 	return changed;
 }
 
@@ -2747,6 +2776,7 @@ Bool FitApocalypseRoom(GameInfo *game, Int seats)
 	if (!game->getSupplyRegrow()) { game->setSupplyRegrow(TRUE); changed = TRUE; }
 	if (game->getExtremeAI()) { game->setExtremeAI(FALSE); changed = TRUE; }
 	if (game->getCaptain()) { game->setCaptain(FALSE); changed = TRUE; }
+	if (game->getSmallMap()) { game->setSmallMap(FALSE); changed = TRUE; }
 	return changed;
 }
 
@@ -3845,7 +3875,7 @@ namespace
 		static const char *const pinned[] = { "StartingCashLabel", "ComboBoxStartingCash", "LabelSuperweapons", "ComboBoxSuperweapons",
 			"LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit",
 			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight",
-			"CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxCaptain" };
+			"CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxCaptain", "CheckBoxSmallMap" };
 		for (Int i = 0; theRoomLayout != NULL && i < (Int)ARRAY_SIZE(pinned); ++i)
 			roomPark(roomWindow(theRoomLayout, pinned[i]));
 	}
@@ -4214,7 +4244,7 @@ namespace
 		static const char *const off[] = { "StartingCashLabel", "ComboBoxStartingCash", "LabelSuperweapons", "ComboBoxSuperweapons",
 			"LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit",
 			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight",
-			"CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxCaptain", "CheckBoxUseStats", "CheckBoxLimitArmies", "LabelGameSpeed", "ComboBoxGameSpeed",
+			"CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxCaptain", "CheckBoxSmallMap", "CheckBoxUseStats", "CheckBoxLimitArmies", "LabelGameSpeed", "ComboBoxGameSpeed",
 			"LabelAodLevel", "ComboBoxAodLevel" };
 		for (Int i = 0; i < (Int)ARRAY_SIZE(off); ++i)
 			roomPark(roomWindow(theRoomLayout, off[i]));
@@ -4680,7 +4710,7 @@ namespace
 		static const char *const off[] = { "StartingCashLabel", "ComboBoxStartingCash", "LabelSuperweapons", "ComboBoxSuperweapons",
 			"LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit",
 			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight",
-			"CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxCaptain", "CheckBoxUseStats", "CheckBoxLimitArmies" };
+			"CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxCaptain", "CheckBoxSmallMap", "CheckBoxUseStats", "CheckBoxLimitArmies" };
 		for (Int i = 0; i < (Int)ARRAY_SIZE(off); ++i)
 			roomPark(roomWindow(theRoomLayout, off[i]));
 		if (LobbyRoomTouch())
@@ -5337,7 +5367,7 @@ namespace
 		if (theRoomLayout == NULL)
 			return;
 		static const char *const pinned[] = { "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit", "ComboBoxSupplyPileLimit",
-			"LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight", "CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxCaptain", "TabLobbySettings", "TabChat" };
+			"LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight", "CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxCaptain", "CheckBoxSmallMap", "TabLobbySettings", "TabChat" };
 		// a touch room keeps its tabs: its rules and its chat are pages over the seats, as in a classic room
 		const Bool touch = LobbyRoomTouch();
 		for (Int i = 0; i < (Int)ARRAY_SIZE(pinned) - (touch ? 2 : 0); ++i)
@@ -7596,6 +7626,7 @@ void LobbyChangeLog::reset( void )
 	m_supplyRegrow = TRUE;
 	m_extremeAI = FALSE;
 	m_captain = FALSE;
+	m_smallMap = FALSE;
 	m_directStrikeMixed = FALSE;
 	m_aodLevel = 0;
 	m_gameSpeedPercent = 100;
@@ -7629,6 +7660,7 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 	const Bool curSupplyRegrow = game->getSupplyRegrow();
 	const Bool curExtremeAI = game->getExtremeAI();
 	const Bool curCaptain = game->getCaptain();
+	const Bool curSmallMap = game->getSmallMap();
 	const Bool curDSMixed = game->getDirectStrikeMixed();
 	const Int curAodLevel = game->getAodLevel();
 	const Int curSpeed = game->getGameSpeedPercent();
@@ -7717,6 +7749,11 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 		if (curCaptain != m_captain)
 		{
 			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:Captain" ).str(), (curCaptain ? onStr : offStr).str() );
+			outLines.push_back( line );
+		}
+		if (curSmallMap != m_smallMap)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:SmallMap" ).str(), (curSmallMap ? onStr : offStr).str() );
 			outLines.push_back( line );
 		}
 		if (curDSMixed != m_directStrikeMixed)
@@ -7830,6 +7867,7 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 	m_supplyRegrow = curSupplyRegrow;
 	m_extremeAI = curExtremeAI;
 	m_captain = curCaptain;
+	m_smallMap = curSmallMap;
 	m_directStrikeMixed = curDSMixed;
 	m_aodLevel = curAodLevel;
 	m_gameSpeedPercent = curSpeed;

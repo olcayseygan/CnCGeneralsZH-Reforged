@@ -250,6 +250,7 @@ static NameKeyType checkBoxDayNightID = NAMEKEY_INVALID;
 static NameKeyType checkBoxSupplyRegrowID = NAMEKEY_INVALID;
 static NameKeyType checkBoxExtremeAIID = NAMEKEY_INVALID;
 static NameKeyType checkBoxCaptainID = NAMEKEY_INVALID;
+static NameKeyType checkBoxSmallMapID = NAMEKEY_INVALID;
 static NameKeyType comboBoxIncomeSharingID = NAMEKEY_INVALID;
 static NameKeyType comboBoxTechRespawnID = NAMEKEY_INVALID;
 static NameKeyType comboBoxSupplyPileLimitID = NAMEKEY_INVALID;
@@ -329,6 +330,7 @@ static GameWindow *checkBoxDayNight = NULL;
 static GameWindow *checkBoxSupplyRegrow = NULL;
 static GameWindow *checkBoxExtremeAI = NULL;
 static GameWindow *checkBoxCaptain = NULL;
+static GameWindow *checkBoxSmallMap = NULL;
 static GameWindow *comboBoxIncomeSharing = NULL;
 static GameWindow *comboBoxTechRespawn = NULL;
 static GameWindow *comboBoxSupplyPileLimit = NULL;
@@ -1158,6 +1160,24 @@ static void handleCaptainSelection()
   }
 }
 
+static void handleSmallMapSelection()
+{
+  GameInfo *myGame = TheGameSpyInfo->getCurrentStagingRoom();
+
+  if (myGame == NULL || checkBoxSmallMap == NULL || myGame->getSmallMap() == GadgetCheckBoxIsChecked( checkBoxSmallMap ))
+    return;
+
+  // ticked, the room's next update stages a Tiny map for the seats (FitSmallMapRoom) and sends it
+  myGame->setSmallMap( GadgetCheckBoxIsChecked( checkBoxSmallMap ) );
+  myGame->resetAccepted();
+
+  if (myGame->amIHost())
+  {
+    TheGameSpyInfo->setGameOptions();
+    WOLDisplaySlotList();// Update the accepted button UI
+  }
+}
+
 static void handleUnitLimitSelection()
 {
   GameInfo *myGame = TheGameSpyInfo->getCurrentStagingRoom();
@@ -1282,7 +1302,10 @@ static Bool fitRandomMapToRoom(GameSpyStagingRoom *game)
 		changed = FitAodRoom(game) || changed;		// a new map cleared the start spots; lane n is start n's
 	}
 	else
-		changed = FitRandomMapToRoom(game);
+	{
+		changed = FitSmallMapRoom(game);
+		changed = FitRandomMapToRoom(game) || changed;
+	}
 	if (!changed)
 		return FALSE;
 	game->resetAccepted();
@@ -1394,6 +1417,14 @@ static void StartPressed(void)
 	{
 		if (myGame->amIHost())
 			TheGameSpyInfo->addText(TheGameText->fetch(captainRefusal), GameSpyColor[GSCOLOR_DEFAULT], listboxGameSetupChat);
+		return;
+	}
+	// Small Map: humans only, the stock computer cannot play it
+	const char *smallMapRefusal = myGame->getSmallMap() ? myGame->smallMapStartRefusal() : NULL;
+	if (smallMapRefusal != NULL)
+	{
+		if (myGame->amIHost())
+			TheGameSpyInfo->addText(TheGameText->fetch(smallMapRefusal), GameSpyColor[GSCOLOR_DEFAULT], listboxGameSetupChat);
 		return;
 	}
 
@@ -1607,6 +1638,8 @@ void WOLDisplayGameOptions( void )
     UpdateExtremeAICheckBox( checkBoxExtremeAI, theGame, superweaponIsTheHostsToPick() );
   if ( checkBoxCaptain )
     UpdateCaptainCheckBox( checkBoxCaptain, theGame, superweaponIsTheHostsToPick() );
+  if ( checkBoxSmallMap )
+    UpdateSmallMapCheckBox( checkBoxSmallMap, theGame, superweaponIsTheHostsToPick() );
   if ( comboBoxIncomeSharing )
     UpdateIncomeSharingComboBox( comboBoxIncomeSharing, theGame, superweaponIsTheHostsToPick() );
   if ( comboBoxTechRespawn )
@@ -1760,6 +1793,7 @@ void InitWOLGameGadgets( void )
   checkBoxSupplyRegrowID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxSupplyRegrow"));
   checkBoxExtremeAIID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxExtremeAI"));
   checkBoxCaptainID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxCaptain"));
+  checkBoxSmallMapID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxSmallMap"));
   comboBoxIncomeSharingID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:ComboBoxIncomeSharing"));
   comboBoxTechRespawnID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:ComboBoxTechRespawn"));
   comboBoxSupplyPileLimitID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:ComboBoxSupplyPileLimit"));
@@ -1819,6 +1853,10 @@ void InitWOLGameGadgets( void )
   DEBUG_ASSERTCRASH(checkBoxCaptain, ("Could not find the GameSpyGameOptionsMenu.wnd:CheckBoxCaptain" ));
   if ( checkBoxCaptain )
     UpdateCaptainCheckBox( checkBoxCaptain, TheGameSpyGame, superweaponIsTheHostsToPick() );
+  checkBoxSmallMap = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, checkBoxSmallMapID );
+  DEBUG_ASSERTCRASH(checkBoxSmallMap, ("Could not find the GameSpyGameOptionsMenu.wnd:CheckBoxSmallMap" ));
+  if ( checkBoxSmallMap )
+    UpdateSmallMapCheckBox( checkBoxSmallMap, TheGameSpyGame, superweaponIsTheHostsToPick() );
   comboBoxIncomeSharing = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, comboBoxIncomeSharingID );
   DEBUG_ASSERTCRASH(comboBoxIncomeSharing, ("Could not find the GameSpyGameOptionsMenu.wnd:ComboBoxIncomeSharing" ));
   if ( comboBoxIncomeSharing )
@@ -2008,6 +2046,7 @@ void DeinitWOLGameGadgets( void )
   checkBoxSupplyRegrow = NULL;
   checkBoxExtremeAI = NULL;
   checkBoxCaptain = NULL;
+  checkBoxSmallMap = NULL;
   comboBoxIncomeSharing = NULL;
   comboBoxTechRespawn = NULL;
   comboBoxSupplyPileLimit = NULL;
@@ -2410,7 +2449,8 @@ static void onlineStagingScript( void )
 			const struct { const char *name; GameWindow *box; } boxes[] = {
 				{ "prorules", checkBoxProRules },
 				{ "daynight", checkBoxDayNight },
-				{ "captain", checkBoxCaptain } };
+				{ "captain", checkBoxCaptain },
+				{ "smallmap", checkBoxSmallMap } };
 			for (Int i = 0; i < (Int)ARRAY_SIZE(boxes); ++i)
 			{
 				GameWindow *box = boxes[i].box;
@@ -4231,6 +4271,12 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 				if ( controlID == checkBoxCaptainID )
 				{
 					handleCaptainSelection();
+					break;
+				}
+
+				if ( controlID == checkBoxSmallMapID )
+				{
+					handleSmallMapSelection();
 					break;
 				}
 

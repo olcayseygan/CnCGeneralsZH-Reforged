@@ -421,6 +421,13 @@ public:
   /// on his team, fewer than two teams
   const char *captainStartRefusal() const;
 
+  // Small Map (docs/plans/SMALL-MAP-MODE.md): a builder each, no supply, income from the derricks a player
+  // builds, on a generated Tiny map.  SM=1 rides the string only when on.
+  void setSmallMap( Bool smallMap ) { m_smallMap = smallMap; }
+  Bool getSmallMap() const { return m_smallMap; }
+  /// why a Small Map room cannot start, NULL when it can: the stock computer cannot play it
+  const char *smallMapStartRefusal() const;
+
 protected:
 	SlotMask m_preorderMask;
 	Int m_crcInterval;
@@ -461,6 +468,7 @@ protected:
   Int m_coopDifficulty; // CD
   Int m_coopGeneral; // CG
   Bool m_captain; // CP
+  Bool m_smallMap; // SM
 };
 
 extern GameInfo *TheGameInfo;

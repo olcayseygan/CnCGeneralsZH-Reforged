@@ -1595,6 +1595,30 @@ GUI:CaptainTwoTeams
 "Captain: two teams at least."
 END
 
+GUI:SmallMap
+"Small Map"
+END
+
+TOOLTIP:SmallMap
+"Start with one builder on a tiny map. No supplies: build oil derricks for money."
+END
+
+GUI:SmallMapNoComputers
+"Small Map: no computer players."
+END
+
+OBJECT:SmallMapOilDerrick
+"Oil Derrick"
+END
+
+CONTROLBAR:ConstructSmallMapOilDerrick
+"&Oil Derrick"
+END
+
+CONTROLBAR:ToolTipBuildSmallMapOilDerrick
+"Pumps $200 every 12 seconds. Small Map's only income."
+END
+
 GUI:UnitLimit
 "Unit Limit"
 END

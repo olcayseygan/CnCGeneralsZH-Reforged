@@ -109,6 +109,8 @@ void UpdateSupplyRegrowCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hos
 void UpdateExtremeAICheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit);
 // The Captain box (CP, CAPTAIN-MODE.md): each team plays one country.
 void UpdateCaptainCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit);
+// The Small Map box (SM, SMALL-MAP-MODE.md): a builder each, no supply, a Tiny map.
+void UpdateSmallMapCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit);
 // The host copies a Captain seat's army, colour and start to its teammates; TRUE when a seat changed.
 // The All form syncs every team to its first seat, for the box ticked or a seat changing team.
 Bool CaptainSyncTeam(GameInfo *game, Int fromSlot);
@@ -225,6 +227,9 @@ void RandomMapTabShutdown(void);
 // size and start spots, so joiners rebuild it from the name.  TRUE when the map changed; the room
 // then repaints and sends its options.
 Bool FitRandomMapToRoom(GameInfo *game);
+// Small Map's room (SM, SMALL-MAP-MODE.md): any map but a generated Tiny one gives way to a new Tiny map
+// for the seats.  TRUE when the map changed, the same as FitRandomMapToRoom.
+Bool FitSmallMapRoom(GameInfo *game);
 /// The most start positions a shipped or user map has: WorldBuilder places eight.
 enum { SHIPPED_MAP_MAX_PLAYERS = 8 };
 // A room seating more than eight plays a map with a start spot for every seat: a custom map with
@@ -524,6 +529,7 @@ private:
 	Bool m_supplyRegrow;
 	Bool m_extremeAI;
 	Bool m_captain;
+	Bool m_smallMap;
 	Bool m_directStrikeMixed;
 	Int m_aodLevel;
 	Int m_gameSpeedPercent;

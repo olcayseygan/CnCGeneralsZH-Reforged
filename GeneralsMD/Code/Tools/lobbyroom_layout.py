@@ -249,11 +249,11 @@ RETIRED_HIDDEN_MAP_BOX = "CheckBoxStartShrouded"
 # Extreme AI (the computer players' bonus income, off by default), cloned from the regrow box and put
 # after it; GameInfo's ExtremeAI.
 EXTREME_AI = ("CheckBoxExtremeAI", "GUI:ExtremeAI", "TOOLTIP:ExtremeAI")
-# Captain (CP in the options string, docs/plans/CAPTAIN-MODE.md in the wrapper), the network rooms only:
-# cloned from the Extreme AI box and put after it.
-CAPTAIN = ("CheckBoxCaptain", "GUI:Captain", "TOOLTIP:Captain")
+# The Captain box (CP in the options string, docs/plans/CAPTAIN-MODE.md in the wrapper) sat after Extreme AI
+# in the network rooms until the owner made One Flag a mode of the Create Game question on 2026-12-06.
+RETIRED_CAPTAIN_BOX = "CheckBoxCaptain"
 # Small Map (SM in the options string, docs/plans/SMALL-MAP-MODE.md in the wrapper), the network rooms only:
-# cloned from the Captain box and put after it.
+# cloned from the Extreme AI box and put after it.
 SMALL_MAP = ("CheckBoxSmallMap", "GUI:SmallMap", "TOOLTIP:SmallMap")
 # the skirmish room is the mockup's; the network rooms add peace time and Pro Rules, the online room
 # the two rules its host pins at creation (Record Stats, Original Armies Only) as a sixth row, Extreme AI
@@ -273,16 +273,16 @@ AOD_LEVEL_TEXT, AOD_LEVEL_TOOLTIP = "GUI:AodLevelLabel", "TOOLTIP:AodLevel"
 SKIRMISH_GRID = [[GAME_SPEED_DROPDOWN], [CASH, PILE], [TECH, SUPERWEAPONS], [INCOME, UNIT_LIMIT],
                  [DAY_NIGHT[0], SUPPLY_REGROW[0], EXTREME_AI[0]]]
 NETWORK_GRID = [[GAME_SPEED_DROPDOWN, CASH], [PEACE, PILE], [TECH, SUPERWEAPONS], [INCOME, UNIT_LIMIT]]
-LAN_GRID = NETWORK_GRID + [[DAY_NIGHT[0], "CheckBoxProRules", SMALL_MAP[0]], [SUPPLY_REGROW[0], EXTREME_AI[0], CAPTAIN[0]]]
-GAMESPY_GRID = NETWORK_GRID + [[DAY_NIGHT[0], "CheckBoxProRules", SUPPLY_REGROW[0], CAPTAIN[0]],
+LAN_GRID = NETWORK_GRID + [[DAY_NIGHT[0], "CheckBoxProRules", SMALL_MAP[0]], [SUPPLY_REGROW[0], EXTREME_AI[0]]]
+GAMESPY_GRID = NETWORK_GRID + [[DAY_NIGHT[0], "CheckBoxProRules", SUPPLY_REGROW[0]],
                                ["CheckBoxUseStats", "CheckBoxLimitArmies", EXTREME_AI[0], SMALL_MAP[0]]]
 # the touch RULES page, four cells a row (GUIUtil.cpp's RULE_TOUCH_*); game speed's keys take two
 TOUCH_SKIRMISH_RULES = [[GAME_SPEED_DROPDOWN, CASH, PILE], [TECH, SUPERWEAPONS, INCOME, UNIT_LIMIT],
                         [DAY_NIGHT[0], SUPPLY_REGROW[0], EXTREME_AI[0]]]
 TOUCH_NETWORK_RULES = [[GAME_SPEED_DROPDOWN, CASH, PEACE], [PILE, TECH, SUPERWEAPONS, INCOME],
                        [UNIT_LIMIT, DAY_NIGHT[0], "CheckBoxProRules", SUPPLY_REGROW[0]]]
-TOUCH_LAN_RULES = TOUCH_NETWORK_RULES + [[EXTREME_AI[0], CAPTAIN[0], SMALL_MAP[0]]]
-TOUCH_GAMESPY_RULES = TOUCH_NETWORK_RULES + [["CheckBoxUseStats", "CheckBoxLimitArmies", EXTREME_AI[0], CAPTAIN[0]],
+TOUCH_LAN_RULES = TOUCH_NETWORK_RULES + [[EXTREME_AI[0], SMALL_MAP[0]]]
+TOUCH_GAMESPY_RULES = TOUCH_NETWORK_RULES + [["CheckBoxUseStats", "CheckBoxLimitArmies", EXTREME_AI[0]],
                                              [SMALL_MAP[0]]]
 
 ROOMS = {
@@ -860,9 +860,8 @@ def build(layout, menu):
     add_check_box(layout, menu, SUPPLY_REGROW, after=DAY_NIGHT[0])
     add_check_box(layout, menu, EXTREME_AI, after=SUPPLY_REGROW[0])
     if "chat" in spec:
-        add_check_box(layout, menu, CAPTAIN, after=EXTREME_AI[0])
-        add_check_box(layout, menu, SMALL_MAP, after=CAPTAIN[0])
-    remove(layout, (RETIRED_UNIT_LIMIT_BOX,))
+        add_check_box(layout, menu, SMALL_MAP, after=EXTREME_AI[0])
+    remove(layout, (RETIRED_UNIT_LIMIT_BOX, RETIRED_CAPTAIN_BOX))
     add_direct_strike_rules(layout, menu)
     add_hidden_combo_row(layout, menu, AOD_LEVEL, AOD_LEVEL_TEXT, AOD_LEVEL_TOOLTIP)
     container = need(layout, spec["container"])

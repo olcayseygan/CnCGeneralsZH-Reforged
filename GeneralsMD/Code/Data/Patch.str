@@ -1575,10 +1575,6 @@ GUI:Captain
 "One Flag"
 END
 
-TOOLTIP:Captain
-"Each team commands one country together."
-END
-
 GUI:CaptainNoComputers
 "One Flag: no computer players."
 END
@@ -8512,6 +8508,18 @@ END
 
 GUI:GameModeAodSeats
 "UP TO 6, CO-OP"
+END
+
+GUI:GameModeOneFlag
+"ONE FLAG"
+END
+
+GUI:GameModeOneFlagFact
+"A team plays one country"
+END
+
+GUI:GameModeOneFlagSeats
+"TEAMS OF 2 OR MORE"
 END
 
 GUI:GameModeAodSolo

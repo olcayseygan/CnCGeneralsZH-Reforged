@@ -249,7 +249,6 @@ static NameKeyType checkBoxProRulesID = NAMEKEY_INVALID;
 static NameKeyType checkBoxDayNightID = NAMEKEY_INVALID;
 static NameKeyType checkBoxSupplyRegrowID = NAMEKEY_INVALID;
 static NameKeyType checkBoxExtremeAIID = NAMEKEY_INVALID;
-static NameKeyType checkBoxCaptainID = NAMEKEY_INVALID;
 static NameKeyType checkBoxSmallMapID = NAMEKEY_INVALID;
 static NameKeyType comboBoxIncomeSharingID = NAMEKEY_INVALID;
 static NameKeyType comboBoxTechRespawnID = NAMEKEY_INVALID;
@@ -329,7 +328,6 @@ static GameWindow *checkBoxProRules = NULL;
 static GameWindow *checkBoxDayNight = NULL;
 static GameWindow *checkBoxSupplyRegrow = NULL;
 static GameWindow *checkBoxExtremeAI = NULL;
-static GameWindow *checkBoxCaptain = NULL;
 static GameWindow *checkBoxSmallMap = NULL;
 static GameWindow *comboBoxIncomeSharing = NULL;
 static GameWindow *comboBoxTechRespawn = NULL;
@@ -1141,15 +1139,17 @@ static void handleExtremeAISelection()
   }
 }
 
-static void handleCaptainSelection()
+/// One Flag on for a room already up: `-onlineoptions captain`, standing in for the Create Game pick.  There
+/// is no box in the room; a host who picked the mode has it set at the room's init
+static void setOneFlag(Bool oneFlag)
 {
   GameInfo *myGame = TheGameSpyInfo->getCurrentStagingRoom();
 
-  if (myGame == NULL || checkBoxCaptain == NULL || myGame->getCaptain() == GadgetCheckBoxIsChecked( checkBoxCaptain ))
+  if (myGame == NULL || myGame->getCaptain() == oneFlag)
     return;
 
-  // ticked, every team takes its first seat's army, colour and start
-  myGame->setCaptain( GadgetCheckBoxIsChecked( checkBoxCaptain ) );
+  // on, every team takes its first seat's army, colour and start
+  myGame->setCaptain( oneFlag );
   CaptainSyncAllTeams( myGame );
   myGame->resetAccepted();
 
@@ -1636,8 +1636,6 @@ void WOLDisplayGameOptions( void )
     UpdateSupplyRegrowCheckBox( checkBoxSupplyRegrow, theGame, superweaponIsTheHostsToPick() );
   if ( checkBoxExtremeAI )
     UpdateExtremeAICheckBox( checkBoxExtremeAI, theGame, superweaponIsTheHostsToPick() );
-  if ( checkBoxCaptain )
-    UpdateCaptainCheckBox( checkBoxCaptain, theGame, superweaponIsTheHostsToPick() );
   if ( checkBoxSmallMap )
     UpdateSmallMapCheckBox( checkBoxSmallMap, theGame, superweaponIsTheHostsToPick() );
   if ( comboBoxIncomeSharing )
@@ -1792,7 +1790,6 @@ void InitWOLGameGadgets( void )
   checkBoxDayNightID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxDayNight"));
   checkBoxSupplyRegrowID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxSupplyRegrow"));
   checkBoxExtremeAIID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxExtremeAI"));
-  checkBoxCaptainID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxCaptain"));
   checkBoxSmallMapID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxSmallMap"));
   comboBoxIncomeSharingID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:ComboBoxIncomeSharing"));
   comboBoxTechRespawnID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:ComboBoxTechRespawn"));
@@ -1849,10 +1846,6 @@ void InitWOLGameGadgets( void )
   DEBUG_ASSERTCRASH(checkBoxExtremeAI, ("Could not find the GameSpyGameOptionsMenu.wnd:CheckBoxExtremeAI" ));
   if ( checkBoxExtremeAI )
     UpdateExtremeAICheckBox( checkBoxExtremeAI, TheGameSpyGame, superweaponIsTheHostsToPick() );
-  checkBoxCaptain = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, checkBoxCaptainID );
-  DEBUG_ASSERTCRASH(checkBoxCaptain, ("Could not find the GameSpyGameOptionsMenu.wnd:CheckBoxCaptain" ));
-  if ( checkBoxCaptain )
-    UpdateCaptainCheckBox( checkBoxCaptain, TheGameSpyGame, superweaponIsTheHostsToPick() );
   checkBoxSmallMap = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, checkBoxSmallMapID );
   DEBUG_ASSERTCRASH(checkBoxSmallMap, ("Could not find the GameSpyGameOptionsMenu.wnd:CheckBoxSmallMap" ));
   if ( checkBoxSmallMap )
@@ -2045,7 +2038,6 @@ void DeinitWOLGameGadgets( void )
   checkBoxDayNight = NULL;
   checkBoxSupplyRegrow = NULL;
   checkBoxExtremeAI = NULL;
-  checkBoxCaptain = NULL;
   checkBoxSmallMap = NULL;
   comboBoxIncomeSharing = NULL;
   comboBoxTechRespawn = NULL;
@@ -2435,8 +2427,13 @@ static void onlineStagingScript( void )
 			const struct { const char *name; GameWindow *box; } boxes[] = {
 				{ "prorules", checkBoxProRules },
 				{ "daynight", checkBoxDayNight },
-				{ "captain", checkBoxCaptain },
 				{ "smallmap", checkBoxSmallMap } };
+			// One Flag is a mode, not a box: the host's harness turns it on as a Create Game pick would have
+			if (strstr( wanted, "captain" ))
+			{
+				setOneFlag( TRUE );
+				DEBUG_LOG(("ONLINE OPTION captain live=1 on=%d\n", (Int)game->getCaptain()));
+			}
 			for (Int i = 0; i < (Int)ARRAY_SIZE(boxes); ++i)
 			{
 				GameWindow *box = boxes[i].box;
@@ -2589,6 +2586,10 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 		: IsAodMap( TheGameSpyInfo->getCurrentStagingRoom()->getMap() );
 	s_coop = TheGameSpyInfo->amIHost() ? TheHostGameMode == HOST_MODE_COOP && TheCoopPick.kind > 0
 		: TheGameSpyInfo->getCurrentStagingRoom()->getCoopKind() > 0;
+	// One Flag is picked at Create Game and stays the room's: no box in the room turns it off; the options
+	// the room sends from here on carry it (CP=1), and the server hears a classic room
+	if (TheGameSpyInfo->amIHost() && TheHostGameMode == HOST_MODE_ONE_FLAG)
+		TheGameSpyInfo->getCurrentStagingRoom()->setCaptain( TRUE );
 	if (s_directStrike && !TheGameSpyInfo->amIHost())
 		DEBUG_LOG(("ONLINE DIRECTSTRIKE joiner room map=%s\n", TheGameSpyInfo->getCurrentStagingRoom()->getMap().str()));
 	if (s_apocalypse && !TheGameSpyInfo->amIHost())
@@ -4251,12 +4252,6 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 				if ( controlID == checkBoxExtremeAIID )
 				{
 					handleExtremeAISelection();
-					break;
-				}
-
-				if ( controlID == checkBoxCaptainID )
-				{
-					handleCaptainSelection();
 					break;
 				}
 

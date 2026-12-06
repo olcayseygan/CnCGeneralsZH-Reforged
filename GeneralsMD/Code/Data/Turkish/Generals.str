@@ -16031,10 +16031,6 @@ GUI:Captain
 "Tek Bayrak"
 END
 
-TOOLTIP:Captain
-"Her takım tek bir ülkeyi birlikte yönetir."
-END
-
 GUI:CaptainNoComputers
 "Tek Bayrak: bilgisayar oyuncusu olamaz."
 END
@@ -22725,6 +22721,18 @@ END
 
 GUI:GameModeAodSeats
 "EN ÇOK 6, CO-OP"
+END
+
+GUI:GameModeOneFlag
+"TEK BAYRAK"
+END
+
+GUI:GameModeOneFlagFact
+"Takım tek ülke olarak oynar"
+END
+
+GUI:GameModeOneFlagSeats
+"EN AZ 2 KİŞİLİK TAKIMLAR"
 END
 
 GUI:GameModeAodSolo

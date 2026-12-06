@@ -855,20 +855,56 @@ AodDirector::WaveBook &AodDirector::book( Int wave )
 }
 
 //-------------------------------------------------------------------------------------------------
-Object *AodDirector::spawn( Int kind, Int lane )
+Coord3D AodDirector::fileSpot( Int lane, Int stop, Int file ) const
+{
+	// across the lane at that stop: square to the way from the stop before it to the one after
+	const std::vector<Coord3D> &stops = m_paths[lane];
+	const Int last = (Int)stops.size() - 1;
+	Coord3D spot = stops[stop];
+	const Real dx = stops[ min( stop + 1, last ) ].x - stops[ max( stop - 1, 0 ) ].x;
+	const Real dy = stops[ min( stop + 1, last ) ].y - stops[ max( stop - 1, 0 ) ].y;
+	const Real length = sqrtf( dx * dx + dy * dy );
+	if( file != 0 && length > 0.0f )
+	{
+		const Real across = (Real)file * 0.5f * (Real)AOD_FILE_APART;
+		spot.x -= dy / length * across;
+		spot.y += dx / length * across;
+	}
+	spot.z = TheTerrainLogic->getGroundHeight( spot.x, spot.y );
+	return spot;
+}
+
+//-------------------------------------------------------------------------------------------------
+/* A plain walk down the lane, never an attack move (the owner, 2026-11-29): nothing stops to fight.  A turret's own
+	 idle scan (TurretAI) still aims and fires at what comes in reach while the hull drives on; infantry and every unit
+	 without a turret walk past the guns to the exit.  Each unit keeps its file, so a row that came out abreast goes
+	 down the lane abreast (the owner, 2026-12-06). */
+void AodDirector::walkOn( Object *obj, const Unit &unit, Int from ) const
+{
+	AIUpdateInterface *ai = obj->getAI();
+	if( ai == NULL )
+		return;
+	std::vector<Coord3D> path;
+	for( Int k = from; k < (Int)m_paths[unit.lane].size(); ++k )
+		path.push_back( fileSpot( unit.lane, k, unit.file ) );
+	if( !path.empty() )
+		ai->aiFollowPath( &path, NULL, CMD_FROM_AI );
+}
+
+//-------------------------------------------------------------------------------------------------
+Object *AodDirector::spawn( Int kind, Int lane, Int file )
 {
 	const ThingTemplate *tmpl = kind < 0 ? m_boss : m_kinds[kind];
-	const Waypoint *start = TheTerrainLogic->getWaypointByName( m_stops[lane][0] );
-	if( tmpl == NULL || start == NULL )
+	if( tmpl == NULL || m_paths[lane].empty() )
 		return NULL;
 	Team *team = ThePlayerList->getNthPlayer( m_enemyPlayer )->getDefaultTeam();
 	Object *obj = TheThingFactory->newObject( tmpl, team );
 	if( obj == NULL )
 		return NULL;
-	// a little scatter, inside the trench's floor (5.5 cells, 55 units, either side of its middle)
-	Coord3D pos = *start->getLocation();
-	pos.x += GameLogicRandomValueReal( -15.0f, 15.0f );
-	pos.y += GameLogicRandomValueReal( -15.0f, 15.0f );
+	// on its file at the entry, a little scatter, inside the trench's floor (6.5 cells, 65 units, either side of its middle)
+	Coord3D pos = fileSpot( lane, 0, file );
+	pos.x += GameLogicRandomValueReal( -6.0f, 6.0f );
+	pos.y += GameLogicRandomValueReal( -6.0f, 6.0f );
 	pos.z = TheTerrainLogic->getGroundHeight( pos.x, pos.y );
 	obj->setOrientation( 0.0f );
 	obj->setPosition( &pos );
@@ -887,11 +923,6 @@ Object *AodDirector::spawn( Int kind, Int lane )
 		obj->getBodyModule()->setMaxHealth( obj->getBodyModule()->getMaxHealth() * (Real)health / 100.0f, FULLY_HEAL );
 	team->setActive();
 	TheAI->pathfinder()->addObjectToPathfindMap( obj );
-	/* A plain walk down the lane, never an attack move (the owner, 2026-11-29): nothing stops to fight.  A turret's own
-		 idle scan (TurretAI) still aims and fires at what comes in reach while the hull drives on; infantry and every unit
-		 without a turret walk past the guns to the exit. */
-	if( obj->getAI() != NULL )
-		obj->getAI()->aiFollowWaypointPath( start, CMD_FROM_AI );
 
 	Unit unit;
 	unit.id = obj->getID();
@@ -900,11 +931,17 @@ Object *AodDirector::spawn( Int kind, Int lane )
 	unit.wave = m_wave;
 	unit.best = 0;
 	unit.since = TheGameLogic->getFrame();
+	unit.file = file;
+	walkOn( obj, unit, min( 1, (Int)m_paths[lane].size() - 1 ) );
 	m_units.push_back( unit );
 	++m_spawned;
 	if( m_spawned == 1 || ( kind < 0 && lane == 0 ) )
 		DEBUG_LOG(( "HEADLESS AOD: frame %u %s '%s' %d out of %s\n", TheGameLogic->getFrame(), kind < 0 ? "the boss" : "the first unit",
 								tmpl->getName().str(), (Int)unit.id, m_stops[lane][0].str() ));
+	// the first row of lane 1, file by file: abreast across its entry
+	if( lane == 0 && m_spawned <= (UnsignedInt)( AOD_FILES * m_paths.size() ) )
+		DEBUG_LOG(( "HEADLESS AOD FILE: frame %u '%s' %d on file %d at (%.0f,%.0f)\n", TheGameLogic->getFrame(), tmpl->getName().str(),
+								(Int)unit.id, file, pos.x, pos.y ));
 	return obj;
 }
 
@@ -1052,13 +1089,9 @@ void AodDirector::update( void )
 			}
 			if( ai->isIdle() || ( still >= stuckFor && still % stuckFor < retarget ) )
 			{
-				const Int last = (Int)m_stops[unit.lane].size() - 1;
-				const Waypoint *next = TheTerrainLogic->getWaypointByName( m_stops[unit.lane][ min( at + 1, last ) ] );
-				if( next != NULL )
-				{
-					++m_sentOn;
-					ai->aiFollowWaypointPath( next, CMD_FROM_AI );
-				}
+				const Int last = (Int)m_paths[unit.lane].size() - 1;
+				++m_sentOn;
+				walkOn( obj, unit, min( at + 1, last ) );
 			}
 		}
 		/* The first four shots of each wave on the move and the first eight of a shooter off its walk (the director runs
@@ -1115,18 +1148,22 @@ void AodDirector::update( void )
 		DEBUG_LOG(( "HEADLESS AOD KINDS: frame %u wave %d drawn as %s%s\n", now, m_nextWave, kindsText( m_next ).str(),
 								buffsText( m_nextBuffs, m_nextBossBuffs ).str() ));
 	}
-	/* The next unit out of every entry at once, while every lane is under its share of the cap: no lane gets
-		 its units sooner because another lane's are slow to die. */
-	Bool room = !m_pending.empty() && now >= m_nextSpawnFrame;
-	for( Int n = 0; n < lanes && room; ++n )
-		room = walking[n] < AOD_ALIVE_CAP / lanes;
-	if( room )
+	/* The next row out of every entry at once, up to AOD_FILES abreast, while every lane is under its share of the
+		 cap: no lane gets its units sooner because another lane's are slow to die, and a row stops at the cap. */
+	Int row = now >= m_nextSpawnFrame ? min( (Int)AOD_FILES, (Int)m_pending.size() ) : 0;
+	for( Int n = 0; n < lanes; ++n )
+		row = min( row, (Int)AOD_ALIVE_CAP / lanes - walking[n] );
+	if( row > 0 )
 	{
-		const Int kind = m_pending.front();
-		m_pending.erase( m_pending.begin() );
-		for( Int n = 0; n < lanes; ++n )
-			spawn( kind, n );
-		m_nextSpawnFrame = now + AOD_SPAWN_GAP_FRAMES;
+		for( Int i = 0; i < row; ++i )
+		{
+			// files -2, 0 and 2 for a row of three (half AOD_FILE_APART steps), -1 and 1 for two, the middle for one
+			const Int file = 2 * i - ( row - 1 );
+			for( Int n = 0; n < lanes; ++n )
+				spawn( m_pending[i], n, file );
+		}
+		m_pending.erase( m_pending.begin(), m_pending.begin() + row );
+		m_nextSpawnFrame = now + AOD_SPAWN_GAP_FRAMES * row;
 		if( m_pending.empty() )
 			m_nextWaveFrame = now + Aod_levelRules( m_level ).waveGapSeconds * second;
 	}
@@ -1461,7 +1498,7 @@ void AodDirector::referenceDefence( UnsignedInt now )
 	 stream, so no older AOD replay plays on and the CRC writes the version a save does. */
 void AodDirector::crc( Xfer *xfer )
 {
-	xferAs( xfer, 8 );
+	xferAs( xfer, 9 );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1482,10 +1519,11 @@ void AodDirector::crc( Xfer *xfer )
 	  as long as the waves have run, with the waves held; an older save's fixed books for waves 0..20 are read
 	  where they lay, and its waves held reckoned from its wave.
 	  Version 7 adds the difficulty at the end; an older save plays Easy, the game it was made in.
-	  Version 8 adds the resistances at the end: the next wave's, then every book's; an older save's waves have none. */
+	  Version 8 adds the resistances at the end: the next wave's, then every book's; an older save's waves have none.
+	  Version 9 adds each walking unit's file at the end; an older save's units walk the middle. */
 void AodDirector::xfer( Xfer *xfer )
 {
-	xferAs( xfer, 8 );
+	xferAs( xfer, 9 );
 }
 
 void AodDirector::xferAs( Xfer *xfer, UnsignedByte currentVersion )
@@ -1670,6 +1708,15 @@ void AodDirector::xferAs( Xfer *xfer, UnsignedByte currentVersion )
 	}
 	else if( xfer->getXferMode() == XFER_LOAD )
 		m_nextBuffs = m_nextBossBuffs = 0;
+
+	if( version >= 9 )
+	{
+		for( UnsignedInt i = 0; i < count; ++i )
+			xfer->xferInt( &m_units[i].file );
+	}
+	else if( xfer->getXferMode() == XFER_LOAD )
+		for( UnsignedInt i = 0; i < count; ++i )
+			m_units[i].file = 0;
 }
 
 //-------------------------------------------------------------------------------------------------

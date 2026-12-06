@@ -84,7 +84,9 @@ enum
 	AOD_ALIVE_CAP = 80,					///< wave units walking at once at the most, every lane together
 	AOD_FIRST_WAVE_SECONDS = 60,		///< game seconds to build before the first wave
 	AOD_WAVE_GAP_SECONDS = 34,			///< and between the last of one wave out and the next on Easy (30 stacked five waves in a lane by wave 8 before the waves walked on)
-	AOD_SPAWN_GAP_FRAMES = 12,			///< logic frames between two units out of an entry
+	AOD_SPAWN_GAP_FRAMES = 12,			///< logic frames a unit of a row holds the entry: a row of three waits 36 before the next
+	AOD_FILES = 3,								///< units abreast in a row out of an entry, each walking its own file down the lane (2026-12-06)
+	AOD_FILE_APART = 30,					///< world units between two files, across the lane
 	/* The money (the owner, 2026-11-28: no harvesting, kills pay): the map has no supply, so a seat lives on
 		 what dies in its lane, a stipend as every wave starts, and a bonus for a wave its lane let none of
 		 through.  A kill pays about 60 to 90 percent of what the unit costs to build (100 a point: a Paladin
@@ -317,9 +319,12 @@ private:
 		Int wave;												///< the wave it came with
 		Int best;												///< the furthest stop it has been nearest (version 4)
 		UnsignedInt since;							///< the frame it got there or spawned (version 4)
+		Int file;												///< its file across the lane in half AOD_FILE_APART steps, 0 the middle (version 9)
 	};
 
-	Object *spawn( Int kind, Int lane );
+	Object *spawn( Int kind, Int lane, Int file );
+	Coord3D fileSpot( Int lane, Int stop, Int file ) const;	///< stop of a lane moved across it to a file, on the ground
+	void walkOn( Object *obj, const Unit &unit, Int from ) const;	///< down its file from that stop to the exit
 	Bool inExit( const Object *obj ) const;
 	Int nearestStop( const Object *obj, Int lane ) const;	///< the stop of its lane nearest a unit
 	Player *seatOfLane( Int lane ) const;		///< the seat on the start of that lane's sector, or NULL

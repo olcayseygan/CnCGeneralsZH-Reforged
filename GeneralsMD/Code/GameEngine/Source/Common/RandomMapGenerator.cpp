@@ -11424,8 +11424,12 @@ void RMGLayout::buildApocalypse( void )
 #define RMG_AOD_BRIDGE_APART	30.0f	///< cells at the least between two bridges over one stretch of trench, middle to middle
 #define RMG_AOD_APEX			24.0f	///< cells of flat at every turn of a family whose legs would meet in a point
 #define RMG_AOD_SLIVER			2.0f	///< cells: plateau less than twice this wide between two trenches goes down to the floor
-#define RMG_AOD_RUN_HALF		5.5f	///< cells from a lane's middle to its wall along a run north or south
-#define RMG_AOD_STEP_HALF		3.5f	///< and along a run east between two of them: the narrow places
+/* Wide enough for a wave's three files abreast (AOD_FILES, 30 units apart) even at the narrow places, the owner's
+	word of 2026-12-06 ("yolları birazdaha genişletip 2 3 şerit araç"); 5.5 and 3.5 before. No wider while the
+	bridge stays 20 cells: an end stands 2.5 cells clear of the wall foot (okEnd), and at 7.5 no straight run kept
+	a bridge, a one-seat map left its far side out of reach and the four-seat fork no longer fit. */
+#define RMG_AOD_RUN_HALF		6.5f	///< cells from a lane's middle to its wall along a run north or south
+#define RMG_AOD_STEP_HALF		5.0f	///< and along a run east between two of them: the narrow places
 #define RMG_AOD_BAND_MARGIN		14.0f	///< cells a run turns short of its band's edge
 #define RMG_AOD_ENDS			40.0f	///< cells from each edge to the first and the last run
 #define RMG_AOD_EXIT			14.0f	///< cells of the east edge the exit area takes

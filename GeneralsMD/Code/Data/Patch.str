@@ -1572,7 +1572,7 @@ TOOLTIP:ExtremeAI
 END
 
 GUI:Captain
-"Captain"
+"One Flag"
 END
 
 TOOLTIP:Captain
@@ -1580,19 +1580,19 @@ TOOLTIP:Captain
 END
 
 GUI:CaptainNoComputers
-"Captain: no computer players."
+"One Flag: no computer players."
 END
 
 GUI:CaptainNeedsTeams
-"Captain: every player needs a team."
+"One Flag: every player needs a team."
 END
 
 GUI:CaptainTeamOfOne
-"Captain: every team needs two players or more."
+"One Flag: every team needs two players or more."
 END
 
 GUI:CaptainTwoTeams
-"Captain: two teams at least."
+"One Flag: two teams at least."
 END
 
 GUI:SmallMap

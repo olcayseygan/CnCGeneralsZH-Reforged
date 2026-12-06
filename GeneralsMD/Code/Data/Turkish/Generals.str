@@ -16028,7 +16028,7 @@ TOOLTIP:ExtremeAI
 END
 
 GUI:Captain
-"Kaptan"
+"Tek Bayrak"
 END
 
 TOOLTIP:Captain
@@ -16036,19 +16036,19 @@ TOOLTIP:Captain
 END
 
 GUI:CaptainNoComputers
-"Kaptan: bilgisayar oyuncusu olamaz."
+"Tek Bayrak: bilgisayar oyuncusu olamaz."
 END
 
 GUI:CaptainNeedsTeams
-"Kaptan: her oyuncunun bir takımı olmalı."
+"Tek Bayrak: her oyuncunun bir takımı olmalı."
 END
 
 GUI:CaptainTeamOfOne
-"Kaptan: her takımda en az iki oyuncu olmalı."
+"Tek Bayrak: her takımda en az iki oyuncu olmalı."
 END
 
 GUI:CaptainTwoTeams
-"Kaptan: en az iki takım gerekir."
+"Tek Bayrak: en az iki takım gerekir."
 END
 
 GUI:SmallMap

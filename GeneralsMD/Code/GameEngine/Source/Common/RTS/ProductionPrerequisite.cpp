@@ -53,6 +53,8 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/GameText.h"
 
+static const char *const NOMAD_DERRICK_TEMPLATE = "SmallMapOilDerrick";
+
 #ifdef _INTERNAL
 // for occasional debugging...
 //#pragma optimize("", off)
@@ -119,6 +121,16 @@ Int ProductionPrerequisite::calcNumPrereqUnitsOwned(const Player *player, Int co
 	for (int i = 0; i < cnt; i++)
 		tmpls[i] = m_prereqUnits[i].unit;
 	player->countObjectsByThingTemplate(cnt, tmpls, false, counts);
+
+	/* Nomad (SMALL-MAP-MODE.md) swaps the supply center button for its oil derrick, so the derrick stands in for
+		 the supply center every factory names.  Nothing else builds that derrick, so a classic game counts none. */
+	const ThingTemplate *derrick = TheThingFactory->findTemplate(NOMAD_DERRICK_TEMPLATE);
+	for (int i = 0; derrick != NULL && i < cnt; i++)
+	{
+		if (counts[i] > 0 || tmpls[i] == NULL || !tmpls[i]->isKindOf(KINDOF_FS_SUPPLY_CENTER))
+			continue;
+		player->countObjectsByThingTemplate(1, &derrick, false, &counts[i]);
+	}
 	return cnt;
 }
 

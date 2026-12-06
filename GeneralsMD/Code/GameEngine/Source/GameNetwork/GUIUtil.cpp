@@ -2853,6 +2853,12 @@ Bool CoopContinueLive(void)
 	return TheCoopContinue.until != 0;
 }
 
+Bool IsCoopContinueInvite(const AsciiString &mode, const AsciiString &nick)
+{
+	return !TheCoopContinue.host && mode == "coop" && !TheCoopContinue.hostNick.isEmpty()
+		&& nick.compareNoCase(TheCoopContinue.hostNick) == 0 && CoopContinueLive();
+}
+
 UnicodeString CoopMissionLabel(Int kind, const AsciiString &campaign, Int mission, Int difficulty, Int general)
 {
 	UnicodeString who;

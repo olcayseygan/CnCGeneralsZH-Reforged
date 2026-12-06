@@ -467,6 +467,8 @@ struct CoopContinue
 extern CoopContinue TheCoopContinue;
 enum { COOP_CONTINUE_MS = 60000 };
 Bool CoopContinueLive( void );		///< the deadline not passed; clears it once it has
+/// the partner's side: the host's next-mission invite, asked by the hub's centred box and never by the corner's toast
+Bool IsCoopContinueInvite( const AsciiString &mode, const AsciiString &nick );
 /// the hub hosted or joined a co-op room: the staging screen puts its co-op screen up before it ever draws,
 /// a joiner's too, whose room says it is co-op only once the host's options arrive
 extern Bool TheCoopRoomComing;

@@ -2222,27 +2222,13 @@ static void drawCoopLobby( GameWindow *window, WinInstanceData *instData )
 		game->getCoopMission(), game->getCoopDifficulty(), game->getCoopGeneral() ), NULL ), FALSE );
 	UIStyle::boxFootRule( box );
 
-	// the mission's map, when it has a preview
+	// the side's mission picture, as its load screen shows: never the map, a mission is not picked by its map
 	const IRegion2D map = coopScreen( coopMap1080( board ) );
 	TheDisplay->drawFillRect( map.lo.x, map.lo.y, map.hi.x - map.lo.x, map.hi.y - map.lo.y, GameMakeColor( 0, 0, 0, 150 ) );
-	// a preview image names no size of its own (coverImage would skip it); the square takes it whole
-	static AsciiString s_previewMap;
-	static const Image *s_preview = NULL;
-	static const Image *s_missionPicture = NULL;
-	if (s_previewMap.compare( game->getMap() ) != 0)
-	{
-		s_previewMap = game->getMap();
-		s_preview = getMapPreviewImage( s_previewMap );
-		// a mission map shipped with no preview (MD_USA03): the side's mission picture, as its load screen shows
-		const Campaign *campaign = TheCampaignManager->findCampaign( game->getCoopCampaign() );
-		AsciiString picture;
-		picture.format( "MissionLoad_%s", campaign ? campaign->getSide().str() : "" );
-		s_missionPicture = s_preview ? NULL : TheMappedImageCollection->findImageByName( picture );
-	}
-	if (s_preview)
-		TheDisplay->drawImage( s_preview, map.lo.x, map.lo.y, map.hi.x, map.hi.y );
-	else
-		UIStyle::coverImage( s_missionPicture, map.lo.x, map.lo.y, map.hi.x - map.lo.x, map.hi.y - map.lo.y );
+	const Campaign *campaign = TheCampaignManager->findCampaign( game->getCoopCampaign() );
+	AsciiString picture;
+	picture.format( "MissionLoad_%s", campaign ? campaign->getSide().str() : "" );
+	UIStyle::coverImage( TheMappedImageCollection->findImageByName( picture ), map.lo.x, map.lo.y, map.hi.x - map.lo.x, map.hi.y - map.lo.y );
 	TheDisplay->drawOpenRect( map.lo.x, map.lo.y, map.hi.x - map.lo.x, map.hi.y - map.lo.y, 1.0f, UIStyle::FRAME );
 
 	// the two seats: name and badges, a lit square once accepted; an empty seat is a dimmed card

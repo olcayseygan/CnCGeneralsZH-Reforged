@@ -2266,11 +2266,32 @@ static void holdForCoop( Bool on )
 	DEBUG_LOG(("ONLINE COOP hold %s\n", on ? "on" : "off"));
 }
 
+/// the host's next-mission invite the partner is asked about in the middle of the screen; from 0: none asked
+static Int s_coopAskFrom = 0;
+static Int s_coopAskGame = 0;
+
+static void coopContinueYes( void )
+{
+	DEBUG_LOG(("ONLINE MISSION COOP next: yes to game %d\n", s_coopAskGame));
+	FriendsCornerJoin( s_coopAskFrom, s_coopAskGame );
+	TheCoopContinue.hostNick.clear();		// taken once; the room accepts while until lasts
+	s_coopAskFrom = s_coopAskGame = 0;
+}
+
+static void coopContinueNo( void )
+{
+	DEBUG_LOG(("ONLINE MISSION COOP next: no to game %d\n", s_coopAskGame));
+	OnlineAnswerInvite( s_coopAskFrom, s_coopAskGame, FALSE );		// the host is told (error{code:declined})
+	TheCoopContinue.until = 0;
+	TheCoopContinue.hostNick.clear();
+	s_coopAskFrom = s_coopAskGame = 0;
+}
+
 /* NEXT MISSION after a co-op win (TheCoopContinue), once the hub can host: the host hosts the next mission,
-	 its room then asking the partner; the partner takes that host's co-op invite when it comes. */
+	 its room then asking the partner; the partner is asked about that host's co-op invite in a centred box. */
 static void continueCoop( void )
 {
-	if (!CoopContinueLive() || !s_controlsLive || s_coopAwaited)
+	if (!CoopContinueLive() || !s_controlsLive || s_coopAwaited || s_coopAskFrom != 0)
 		return;
 	// the server's gate reads the site: wait for its mission{} on our win, or the room is refused as locked
 	if (!OnlineMissionStored( TheCoopPick.campaign, TheCoopPick.mission ))
@@ -2286,11 +2307,14 @@ static void continueCoop( void )
 	for (size_t each = 0; each < invites.size(); ++each)
 	{
 		const OnlineInvite &invite = invites[ each ];
-		if (invite.mode == "coop" && invite.nick.compareNoCase( TheCoopContinue.hostNick ) == 0)
+		if (IsCoopContinueInvite( invite.mode, invite.nick ))
 		{
-			DEBUG_LOG(("ONLINE MISSION COOP next: taking %s's invite to game %d\n", invite.nick.str(), invite.game));
-			FriendsCornerJoin( invite.from, invite.game );
-			TheCoopContinue.hostNick.clear();		// taken once; the room accepts while until lasts
+			DEBUG_LOG(("ONLINE MISSION COOP next: asking about %s's invite to game %d\n", invite.nick.str(), invite.game));
+			s_coopAskFrom = invite.from;
+			s_coopAskGame = invite.game;
+			holdForCoop( FALSE );		// raised every update, it would cover the box
+			GSMessageBoxYesNo( UIStyle::capitals( TheGameText->fetch( "GUI:OnlineMissionCoop" ) ),
+				TheGameText->fetch( "GUI:CoopContinueAsk" ), coopContinueYes, coopContinueNo );
 			return;
 		}
 	}
@@ -2630,6 +2654,7 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 
 	// Show Menu
 	layout->hide( FALSE );
+	s_coopAskFrom = s_coopAskGame = 0;		// a box the last hub left unanswered went with it
 	holdForCoop( CoopContinueLive() );
 
 	// Set Keyboard to Main Parent

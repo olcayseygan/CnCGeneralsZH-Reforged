@@ -10843,6 +10843,14 @@ GUI:FriendError_locked_mission
 "Win the missions before this one first."
 END
 
+GUI:FriendError_declined
+"Your friend declined to continue."
+END
+
+GUI:CoopContinueAsk
+"Your friend wants to continue. Continue?"
+END
+
 GUI:GameModeTeamAI
 "TEAM VS AI"
 END

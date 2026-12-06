@@ -58,6 +58,7 @@
 #include "GameClient/TouchUI.h"
 #include "GameClient/TouchBox.h"
 #include "GameNetwork/GameSpyOverlay.h"
+#include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/GameSpy/BuddyDefs.h"
 #include "GameNetwork/GameSpy/BuddyThread.h"
@@ -561,7 +562,7 @@ static void showFriendError( void )
 	const UnicodeString words = UIStyle::hasText( key.str() ) ? TheGameText->fetch( key ) : TheGameText->fetch( "GUI:FriendError" );
 	DEBUG_LOG(("ONLINE FRIEND screen refused %s: %s\n", forWhat.str(), code.str()));
 	// a mission not reached answers the player's own pick, so it is said where he looks, until he closes it
-	if( code == "locked_mission" )
+	if( code == "locked_mission" || code == "declined" )
 		GSMessageBoxOk( UIStyle::capitals( TheGameText->fetch( "GUI:OnlineMissionCoop" ) ), words );
 	else if( buddyControls.isInit && buddyControls.listboxChat )
 		friendsLine( words );
@@ -2556,6 +2557,8 @@ static void updateToast( GameWindow *parent )
 	{
 		if( s_join.game != 0 && invites[ each ].from == s_join.from && invites[ each ].game == s_join.game )
 			continue;
+		if( IsCoopContinueInvite( invites[ each ].mode, invites[ each ].nick ) )
+			continue;		// NEXT MISSION's: the hub asks it in the middle of the screen
 		show = &invites[ each ];
 	}
 	if( show == NULL )

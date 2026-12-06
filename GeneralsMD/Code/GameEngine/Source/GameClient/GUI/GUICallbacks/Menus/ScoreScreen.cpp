@@ -180,6 +180,7 @@ extern void ScoreScreenGraphsSinglePlayer( void );
 extern void ScoreScreenGraphsShutdown( void );
 extern Bool ScoreScreenGraphsSummaryOpen( void );
 extern void ScoreScreenGraphsSubtitle( const char *key );
+extern void ScoreScreenGraphsPlain( const UnicodeString &mission );
 extern Bool ScoreScreenGraphsTouchBoard( EndScreen::TouchBoard &board );
 // WOLWelcomeMenu.cpp: the hub's next init starts a Play vs AI match as if Play were pressed
 extern void WOLWelcomeMenuStartPlayVsAIOnEntry( void );
@@ -1032,7 +1033,25 @@ void ScoreScreenInit( WindowLayout *layout, void *userData )
 	// finishSinglePlayerInit puts where the table was.  The panel stops above the chat after a
 	// network match and above the "game saved" line after a mission.
 	hideScoreTable();
-	if (!isChallengeCampaign)
+	// -online co-op: the verdict, the mission and the keys; no table, graph or chat
+	const Bool coopPlain = !TheGameLogic->isInReplayGame() && TheGameLogic->isCoopMission() && TheGameSpyGame
+		&& TheGameSpyGame->getCoopKind() > 0;
+	if (coopPlain)
+	{
+		ScoreScreenGraphsPlain( CoopMissionLabel( TheGameSpyGame->getCoopKind(), TheGameSpyGame->getCoopCampaign(),
+			TheGameSpyGame->getCoopMission(), TheGameSpyGame->getCoopDifficulty(), TheGameSpyGame->getCoopGeneral() ) );
+		if (listboxChatWindowScoreScreen)
+			listboxChatWindowScoreScreen->winHide( TRUE );
+		if (textEntryChat)
+			textEntryChat->winHide( TRUE );
+		if (chatBoxBorder)
+			chatBoxBorder->winHide( TRUE );
+		if (buttonBuddies)
+			buttonBuddies->winHide( TRUE );
+		if (buttonSaveReplay)
+			buttonSaveReplay->winHide( TRUE );
+	}
+	if (!isChallengeCampaign || coopPlain)
 	{
 		// the keys on frame A's key row, then the panel, whose foot holds the chat, the rating card or
 		// the "game saved" line in its middle

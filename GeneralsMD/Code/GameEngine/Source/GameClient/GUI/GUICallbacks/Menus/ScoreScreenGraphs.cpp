@@ -384,6 +384,7 @@ static GraphPlot s_plot;
 static UnicodeString s_mapName;						///< the match's map, or the mission's place
 static UnicodeString s_format;						///< "4v4", "Free for all (5)", or empty
 static const char *s_subtitleKey = NULL;	///< -online: the words round the format and the length (ScoreScreenGraphsSubtitle)
+static UnicodeString s_plainMission;			///< a co-op mission's name: the page is its verdict and name alone (ScoreScreenGraphsPlain)
 static UnicodeString s_verdict;						///< VICTORY, DEFEAT, TEAM 2 WINS, NO WINNER, SURVIVED 24:10
 static const Image *s_mapImage = NULL;
 static Bool s_mapShown = FALSE;
@@ -3086,6 +3087,16 @@ static void layoutPanel( void )
 	clearContent();
 	pickFonts();
 	prepareStandings();
+	if( !s_plainMission.isEmpty() )
+	{
+		// a co-op mission's end: the verdict and the mission in the middle, the keys under them, no table or graph
+		using namespace EndScreen;
+		const Real middle = ( PANEL_LEFT + PANEL_RIGHT ) * 0.5f;
+		const Real centre = ( PANEL_TOP + KEYS_TOP ) * 0.5f;
+		putTracked( s_verdict, boardFont( 72, TRUE ), middle, centre - 40.0f, UIStyle::INK, 72 * 0.12f, 1 );
+		putText( s_plainMission, s_fTeam, middle, centre + 40.0f, UIStyle::MUTED, 1 );
+		return;
+	}
 	if( s_touch )
 	{
 		touchMatchMap();		// the chat and the card stand where the Match page has them, whichever page is open
@@ -3606,6 +3617,7 @@ void ScoreScreenGraphsInit( GameWindow *backdrop )
 	s_aodSurvived = TheAodDirector != NULL && TheAodDirector->isActive() ? TheAodDirector->getWavesSurvived() : -1;
 	s_apocalypse = s_apocalypse || s_aodSurvived >= 0;
 	s_subtitleKey = NULL;
+	s_plainMission.clear();
 	readMatchEnd();
 
 	// the match's map names the page, as it named the load screen; a campaign mission's map has no
@@ -3793,6 +3805,12 @@ void ScoreScreenGraphsSubtitle( const char *key )
 {
 	s_subtitleKey = key;
 	s_prepared = FALSE;
+}
+
+/// a co-op mission's end: the page shows the verdict and this name alone; before the panel is shown
+void ScoreScreenGraphsPlain( const UnicodeString &mission )
+{
+	s_plainMission = mission;
 }
 
 void ScoreScreenGraphsShutdown( void )

@@ -25017,6 +25017,14 @@ GUI:FriendError_locked_mission
 "Önce bundan önceki görevleri kazanın."
 END
 
+GUI:FriendError_declined
+"Arkadaşın devam etmek istemedi."
+END
+
+GUI:CoopContinueAsk
+"Arkadaşın devam etmek istiyor. Devam edelim mi?"
+END
+
 GUI:GameModeTeamAI
 "BİLGİSAYARA KARŞI TAKIM"
 END

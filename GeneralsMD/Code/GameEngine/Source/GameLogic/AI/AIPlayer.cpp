@@ -641,7 +641,8 @@ m_role(AIROLE_AGGRESSIVE)
 	m_baseCenter.zero();
 	m_baseCenterSet = false;
 	m_placementRing = 0;
-	m_difficulty = TheScriptEngine->getGlobalDifficulty(); 
+	m_farRing = 0;
+	m_difficulty =TheScriptEngine->getGlobalDifficulty(); 
 	setAISkillLevel( skillLevelForDifficulty( m_difficulty ) );
 	// m_role is rolled in AISkirmishPlayer's constructor: a script-driven opponent must not draw
 	// from the logic random stream where retail did not.
@@ -1311,23 +1312,22 @@ static const Real BASE_EDGE_REACH = 2.0f;
 /** ... and how far past that a superweapon may go once nothing inside it fits (buildAsap), behind the base
 	* only: 3.5 base radii, and its rings stretched alike. */
 static const Real SUPERWEAPON_REACH_SCALE = 1.75f;
-/** ... and the band past the edge a rich seat (richRoom) or a superweapon with no room nearer (buildAsap) may
-	* still take, on any side but the enemy's: out to 2.5 times the edge, 5 base radii. */
-static const Real RICH_REACH_SCALE = 2.5f;
-/** The banks over its target past which an extra factory may take that stretched edge too (queueExtraFactory). */
+/** The banks over its target past which a seat whose base is being hit still spends (doSpending). */
 static const Int FACTORY_STRETCH_BANKS = 3;
 
-/** What a computer buys for itself and can only keep at home: the buildings that pay out on a timer,
-	* the superweapons and the tech building they wait on.  The search for room used to walk outward
-	* until the map ended and the dozer's flood reached sixty cells past that, so a full base put its
-	* black markets and its Scud Storm out on ground nobody held.  These go inside the base or at its
-	* edge, or are not built. */
+/** What a computer would rather keep at home: the buildings that pay out on a timer, the superweapons and
+	* the tech building they wait on.  These look inside the base and at its edge first; with no room there
+	* they walk on outward to the end of the map (richRoom).  The owner, 2026-12-06: the ground a computer
+	* builds on has no edge.  Bounded at five base radii, a walled-in Elo 4200 seat on the turtle bench asked
+	* "has no room" 78 times a match and stood one superweapon. */
 static Bool staysHome( const ThingTemplate *tmpl )
 {
 	return tmpl->isKindOf( KINDOF_FS_SUPPLY_DROPZONE ) || tmpl->isKindOf( KINDOF_FS_BLACK_MARKET ) ||
 		tmpl->isKindOf( KINDOF_FS_INTERNET_CENTER ) || tmpl->isKindOf( KINDOF_FS_SUPERWEAPON ) ||
 		tmpl->isKindOf( KINDOF_FS_ADVANCED_TECH );
 }
+
+static Bool onEnemySide( const Coord3D *pos, const Coord3D *base, const Coord3D *threats, Int threatCount, Real nearerShare );
 
 // ------------------------------------------------------------------------------------------------
 /** Whether the building search may flood through a cell: ground a vehicle could cross, the AI's own
@@ -2123,9 +2123,11 @@ Object *AIPlayer::buildStructureWithDozer(const ThingTemplate *bldgPlan, BuildLi
 			const Int searchRadius = isSkirmishAI() ? SKIRMISH_BUILD_SEARCH_CELLS : BUILD_SEARCH_CELLS;
 			const Int searchWidth = 2*searchRadius + 1;
 			const Int probeStride = isSkirmishAI() ? 2 : 1;		// the rings tried every other cell for a skirmish AI too
-			// A home building the skirmish AI asked for stays within the base's edge and away from an
-			// enemy.  The flood only tested that the building fits.
+			// A home building the skirmish AI asked for stays out of an enemy's base; the flood keeps it on
+			// ground the base drives to and nearest the spot it was asked for.
 			const Bool home = runsOwnAI() && info->isPriorityBuild() && m_baseCenterSet && staysHome(bldgPlan);
+			Coord3D threats[MAX_PLAYER_COUNT];
+			const Int threatCount = home ? enemyStarts(threats) : 0;
 			ICoord2D origin;
 			TheAI->pathfinder()->worldToCell(&pos, &origin);
 			if (m_buildSearchCells.empty() || m_buildSearchPlan != bldgPlan ||
@@ -2170,7 +2172,7 @@ Object *AIPlayer::buildStructureWithDozer(const ThingTemplate *bldgPlan, BuildLi
 				if (TheAI->pathfinder()->getCell(LAYER_GROUND, cell.x, cell.y)->getType() != PathfindCell::CELL_CLEAR) continue;
 				newPos.x = pos.x + dx*PATHFIND_CELL_SIZE_F;
 				newPos.y = pos.y + dy*PATHFIND_CELL_SIZE_F;
-				if (home && sqr(newPos.x - m_baseCenter.x) + sqr(newPos.y - m_baseCenter.y) > sqr(BASE_EDGE_REACH*m_baseRadius)) continue;
+				if (home && onEnemySide(&newPos, &m_baseCenter, threats, threatCount, 0.0f)) continue;
 				// a flood from a spot that is itself cut off from the base stays on that ground
 				if (runsOwnAI() && !reachableFromBase(&newPos)) continue;
 				// and a spot pushed out of a crowded base stays off an ally's ground
@@ -2633,14 +2635,14 @@ Bool AIPlayer::isLocationSafe(const Coord3D *pos, const ThingTemplate *tthing )
 	// ring, 350 to 400 from a China's base, made its plan spots and every ring spot facing him unsafe for the
 	// whole match: 13 of the 44 defences it wanted, no War Factory, 100,000 in the bank at the push.  Only
 	// inside its own base's edge: a dock in the enemy's base stays unsafe for a supply center.  An Apocalypse
-	// seat plays as it did.  A building that stays home (a superweapon, its tech building) may be put out to the
-	// rich band (buildAsap), and the same holds there: a turtle's power plants left that band unsafe for it.
+	// seat plays as it did.  A building that stays home (a superweapon, its tech building) may be put out as far
+	// as the map goes (richRoom), and the same holds wherever it goes: a turtle's power plants left the band past
+	// the base unsafe for it.
 	KindOfMaskType armedStructure = MAKE_KINDOF_MASK(KINDOF_FS_BASE_DEFENSE);
 	armedStructure.set(KINDOF_TECH_BASE_DEFENSE);
 	PartitionFilterRejectByKindOf filterHarmless(MAKE_KINDOF_MASK(KINDOF_STRUCTURE), armedStructure);
-	const Real harmlessReach = BASE_EDGE_REACH * (staysHome(tthing) ? RICH_REACH_SCALE : 1.0f) * m_baseRadius;
 	if (runsOwnAI() && m_baseCenterSet && !(TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) &&
-			sqr(pos->x - m_baseCenter.x) + sqr(pos->y - m_baseCenter.y) <= sqr(harmlessReach))
+			(staysHome(tthing) || sqr(pos->x - m_baseCenter.x) + sqr(pos->y - m_baseCenter.y) <= sqr(BASE_EDGE_REACH * m_baseRadius)))
 		filters[numFilters++] = &filterHarmless;
 	// Nor is a marker: an America's Spy Satellite, aimed at a China's start from frame 1 and every 30 seconds after,
 	// left its INERT ping there and made the China's own plan spots unsafe while it showed (seed 306, 2026-11-24).
@@ -8148,12 +8150,18 @@ static const Real ROUTE_BONUS = 1.0f;
 	* centers 30 apart left no ground at all under the plain radius.  That second test changes nothing where
 	* the starts stand 625 or more apart.  A seat in Apocalypse or Direct Strike builds as it did. */
 static const Real ENEMY_START_KEEP_OUT = 0.8f;
-static Bool onEnemySide( const Coord3D *pos, const Coord3D *base, const Coord3D *threats, Int threatCount )
+
+/** nearerShare 0 keeps only the keep-out round an enemy's start: richRoom's walk to the end of the map and a
+	* home plan entry pushed out of a full base take ground past the middle line.  On the turtle bench
+	* (2026-12-06, 45 games from Hard up) every spare superweapon's search ended in "no room", the commonest
+	* reason, 323 spots a search, "towards the enemy": a 128-cell map split between two walled bases leaves
+	* little ground on the near half. */
+static Bool onEnemySide( const Coord3D *pos, const Coord3D *base, const Coord3D *threats, Int threatCount, Real nearerShare )
 {
 	if( (TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) ||
 			(TheDirectStrikeDirector != NULL && TheDirectStrikeDirector->isActive()) )
 		return FALSE;
-	const Real ownSqr = sqr( pos->x - base->x ) + sqr( pos->y - base->y );
+	const Real ownSqr = sqr( nearerShare ) * ( sqr( pos->x - base->x ) + sqr( pos->y - base->y ) );
 	const Real keepOutSqr = sqr( 2.0f * TheAI->getAiData()->m_supplyCenterSafeRadius );
 	for( Int t = 0; t < threatCount; ++t )
 	{
@@ -8262,7 +8270,7 @@ Bool AIPlayer::placeDefenseAround( const ThingTemplate *defense, const Coord3D *
 			if( choke && groundAt( fromBase, &spot[ s ] ) > chokeGround + frontGround )
 				continue;
 			// and every other gun on our side of the map
-			if( !choke && onEnemySide( &spot[ s ], &m_baseCenter, threats, threatCount ) )
+			if( !choke && onEnemySide( &spot[ s ], &m_baseCenter, threats, threatCount, 1.0f ) )
 				continue;
 			// the rest failed on the clearance kept round another building, ours or anybody's
 			PartitionFilterAcceptByKindOf structuresOnly( MAKE_KINDOF_MASK( KINDOF_STRUCTURE ), KINDOFMASK_NONE );
@@ -8739,7 +8747,7 @@ static void tallyObject( Object *obj, void *userData )
 		return;
 	if( obj->isKindOf( KINDOF_FS_BASE_DEFENSE ) )
 		++tally->defenses;
-	else if( IsSuperweaponInMatch( obj->getTemplate() ) )
+	else if( ObjectHoldsSuperweapon( obj ) )		// a GLA hole about to put one back counts, as the ration counts it
 		++tally->superweapons;
 	else if( !obj->isKindOf( KINDOF_STRUCTURE ) && !obj->isKindOf( KINDOF_DOZER ) && !obj->isKindOf( KINDOF_HARVESTER ) &&
 					 !obj->isKindOf( KINDOF_MONEY_HACKER ) && obj->isAbleToAttack() )
@@ -9424,7 +9432,7 @@ void AIPlayer::buyEarlyIncome( void )
 			tmpl = missingPrerequisite( dozer, EARLY_INCOME[ i ] );
 		if( tmpl == NULL || priorityBuildPending( m_player, tmpl ) )
 			continue;
-		if( placeNear( tmpl, &m_baseCenter, 0.5f * m_baseRadius, FALSE ) )
+		if( placeNear( tmpl, &m_baseCenter, 0.5f * m_baseRadius, FALSE ) || richRoom( tmpl, NULL ) )
 			DEBUG_LOG(("AI INCOME frame %d player %d asks for '%s'%s\n", now, m_player->getPlayerIndex(), tmpl->getName().str(),
 				wanted ? "" : ", what its first income building waits on"));
 	}
@@ -9625,8 +9633,8 @@ void AIPlayer::doEconomy( void )
 		m_player->iterateObjects( countTechBuildings, &owned );
 		if( owned.standing + owned.onTheWay >= aiRatingLerp( m_rating, INCOME_BUILDINGS ) )
 			continue;
-		// from half way out to the edge: placeNear keeps these inside the base (staysHome)
-		if( placeNear( tmpl, &m_baseCenter, 0.5f * m_baseRadius, FALSE ) )
+		// from half way out to the edge (staysHome), then past it as far as the map goes
+		if( placeNear( tmpl, &m_baseCenter, 0.5f * m_baseRadius, FALSE ) || richRoom( tmpl, NULL ) )
 			DEBUG_LOG(("AI INCOME frame %d player %d asks for '%s', has %d of %d\n", TheGameLogic->getFrame(),
 				m_player->getPlayerIndex(), tmpl->getName().str(), owned.standing + owned.onTheWay, aiRatingLerp( m_rating, INCOME_BUILDINGS )));
 	}
@@ -10094,16 +10102,15 @@ void AIPlayer::buildAsap( const ThingTemplate *tmpl )
 	// 69 to 300 times a match, every ask "has no room for 'GLAScudStorm' within 726 of its base", with
 	// 108,000 in the bank, and never built one.  The superweapon may then go out to
 	// SUPERWEAPON_REACH_SCALE times the edge, behind the base and never towards the enemy, and so may the tech
-	// building it waits on.  Past that it takes the rich seat's band on any side but the enemy's (richRoom), with
-	// no bank to clear: the money for it is already set aside.  Against a walled-in human (turtle bench seed 2) a
-	// GLA's stretched edge behind the base turned 361 spots away as towards the enemy and held no room for its Scud
-	// Storm either.
-	if( placeNear( tmpl, &spot, 0.0f, FALSE, NULL, FALSE, SUPERWEAPON_REACH_SCALE ) || richRoom( tmpl, NULL, TRUE ) )
+	// building it waits on.  Past that it walks out to the end of the map, kept only out of an enemy's base
+	// (richRoom).  Against a walled-in human (turtle bench seed 2) a GLA's stretched edge behind the base turned
+	// 361 spots away as towards the enemy and held no room for its Scud Storm either.
+	if( placeNear( tmpl, &spot, 0.0f, FALSE, NULL, FALSE, SUPERWEAPON_REACH_SCALE ) || richRoom( tmpl, NULL ) )
 		return;
 
 	/* A superweapon's footprint rarely fits one of placeNear's tries in a grown base, so the request
-		 goes down behind the base anyway and the dozer's flood search looks for the room, no further
-		 than the base's edge (staysHome).  A
+		 goes down behind the base anyway and the dozer's flood search looks for the room, out of any
+		 enemy's base (staysHome).  A
 		 base with none floods seven thousand cells for nothing, and giveUpOnSpot drops the request, so
 		 it is only put down every sixth check: asked every check, one Hard GLA spent 3,687 frames of a
 		 match flooding for a Scud Storm with the rest of its base waiting behind it. */
@@ -10163,14 +10170,20 @@ Int aiSuperweaponMostStanding( Real rating )
 
 /** The spare superweapons' clock: with n standing the next is asked for from n + 1 times this many game
 	* seconds into the match, whatever the bank holds, and the purchase queue saves for it as it does for the
-	* first.  Medium about 12 minutes, so its second comes near 24; Hard 8 (16 and 24); Brutal 6.3, Vicious
-	* 5.2, Savage 3.8 and Insane 3 minutes, where the room, the guns and the lobby allow.  Easy never has a
-	* spare (SUPERWEAPON_MOST_STANDING). */
+	* first.  Medium about 12 minutes, so its second comes near 24; Hard 8, Brutal 6.3, Vicious 5.2, Savage 3.8
+	* and Insane 3 minutes before SUPERWEAPON_SPARE_SPEEDUP, where the room, the guns and the lobby allow.  Easy
+	* never has a spare (SUPERWEAPON_MOST_STANDING). */
 static const AIRungInt SUPERWEAPON_SPARE_SECONDS = { { 1500, 1000, 480 }, AIKNOB_OPEN };
+/** ... divided by this from Medium up: 1 at Medium and under, 3 from Hard up, between them on the Hard row's
+	* lower end.  The owner, 2026-12-06: "superweapons have to come much faster; humans always win".  So Hard
+	* asks for a spare every 160 seconds, Brutal about 125, Vicious 103, Savage 76 and Insane 60. */
+static const AIRungReal SUPERWEAPON_SPARE_SPEEDUP = { { 1.0f, 1.0f, 3.0f }, AIKNOB_GATED };
 
 Bool aiSpareSuperweaponDue( Real rating, Int standing, UnsignedInt frame )
 {
-	const Int seconds = aiRatingLerp( rating, SUPERWEAPON_SPARE_SECONDS );
+	Real speedup = aiRatingLerp( rating, SUPERWEAPON_SPARE_SPEEDUP );
+	speedup = speedup < 1.0f ? 1.0f : ( speedup > 3.0f ? 3.0f : speedup );
+	const Int seconds = REAL_TO_INT_FLOOR( INT_TO_REAL( aiRatingLerp( rating, SUPERWEAPON_SPARE_SECONDS ) ) / speedup );
 	return standing >= 1 &&
 		frame >= (UnsignedInt)( ( standing + 1 ) * ( seconds > 1 ? seconds : 1 ) * LOGICFRAMES_PER_GAME_SECOND );
 }
@@ -10426,6 +10439,9 @@ AIPurchaseKind AIPlayer::purchaseKindOf( const ThingTemplate *tmpl ) const
 	return AIBUY_ARMY;
 }
 
+/** How many times the usual hold a Hard-row seat saves for a superweapon or its tech building (purchaseAllowed). */
+static const UnsignedInt SUPERWEAPON_HOLD_SCALE = 3;
+
 Bool AIPlayer::purchaseAllowed( Int key, Int cost, AIPurchaseKind kind, Bool startable, const AsciiString &what, Int scoreOffset )
 {
 	if( !purchaseQueueOn() )
@@ -10434,7 +10450,18 @@ Bool AIPlayer::purchaseAllowed( Int key, Int cost, AIPurchaseKind kind, Bool sta
 	const UnsignedInt now = TheGameLogic->getFrame();
 	const Int money = (Int)m_player->getMoney()->countMoney();
 	const Int held = m_purchases.m_held;
-	const AIPurchaseQueue::Lapse lapse = m_purchases.expire( now, aiPurchaseHoldFrames( m_purchases.m_cost, m_incomePerSecond ) );
+	// From Hard up a superweapon or the tech building it needs is saved for three times as long: an Elo 4200
+	// China on Twilight Flame gave up on its silo twice, 4,130 of 4,500 in the bank the second time, and its
+	// first superweapon stood at 8 minutes at every rating (2026-12-06).  Upgrade keys sit past every template ID;
+	// the name is the reservation's own (set with it, saved with it), and a name lookup is a hash, not a walk
+	UnsignedInt hold = aiPurchaseHoldFrames( m_purchases.m_cost, m_incomePerSecond );
+	if( getSkillProfile()->m_economyBuildings && m_purchases.m_key >= 0 && m_purchases.m_key < 0x10000 )
+	{
+		const ThingTemplate *saved = TheThingFactory->findTemplate( m_purchaseSavingFor, FALSE );
+		if( saved && purchaseKindOf( saved ) == AIBUY_SUPERWEAPON )
+			hold *= SUPERWEAPON_HOLD_SCALE;
+	}
+	const AIPurchaseQueue::Lapse lapse = m_purchases.expire( now, hold );
 	if( lapse != AIPurchaseQueue::KEPT )
 		DEBUG_LOG(("AI QUEUE frame %d player %d stops saving for '%s', %s, %d held back for it, %d in the bank\n", now,
 			m_player->getPlayerIndex(), m_purchaseSavingFor.str(), lapse == AIPurchaseQueue::STALE ? "no longer asked for" : "timed out",
@@ -10799,13 +10826,12 @@ Bool AIPlayer::queueExtraFactory( Object *dozer, KindOfType kind, Bool doctrine 
 		return TRUE;
 	if( placeNear( tmpl, &m_baseCenter, m_baseRadius, TRUE ) )
 		return TRUE;
-	// A full base with the money piling up takes the superweapon's stretched edge, behind the base only.
+	// A full base takes the superweapon's stretched edge, behind the base, then any ground out to the map's end.
 	// An Elo 4200 seat banked a median 19,960 between frames 4000 and 9000 against Hard's 6,142 and
 	// failed to place 2,854 War Factories in 40 ladder games: its income outgrew the ground inside two
 	// base radii, and every factory it had stayed full.
 	// An Apocalypse seat holds a basin with its allies and builds as it did
-	if( (Int)m_player->getMoney()->countMoney() < FACTORY_STRETCH_BANKS * bankTarget() ||
-			(TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) )
+	if( TheApocalypseDirector != NULL && TheApocalypseDirector->isActive() )
 		return FALSE;
 	return placeNear( tmpl, &m_baseCenter, m_baseRadius, TRUE, NULL, TRUE, SUPERWEAPON_REACH_SCALE ) || richRoom( tmpl, NULL );
 }
@@ -10847,21 +10873,20 @@ Bool AIPlayer::homeSpotFor( const ThingTemplate *tmpl, Coord3D *spot )
 			( placeNear( tmpl, &m_baseCenter, 0.0f, FALSE, spot, TRUE, SUPERWEAPON_REACH_SCALE ) || richRoom( tmpl, spot ) ) );
 }
 
-/** A seat whose bank has outgrown everything it can put up where it looks.  An Elo 4200 Air Force General on the
-	* 128-cell turtle bench earned about 1,000 a second and banked 700,000 by minute 34 with one Airfield and one
-	* War Factory: its plan's second Airfield was refused 1,664 times "has no room within 1290 of its base", and
-	* every factory it had was full.  The searches start at the base center and spend their legality checks on
-	* the full base nearest it first, so with FACTORY_STRETCH_BANKS times its bank target in hand it looks once
-	* more in the band from the base's edge out to RICH_REACH_SCALE times it, on every side but the enemy's:
-	* onEnemySide still keeps the spot nearer its own base than any enemy start, and isLocationSafe off the guns it
-	* knows (RICH_REACH_SCALE, at the top of the file).  An Apocalypse seat builds as it did. */
-
-Bool AIPlayer::richRoom( const ThingTemplate *tmpl, Coord3D *spotOnly, Bool anyBank )
+/** A full base's last try: outward over the ground the base drives to, nearest first, to the end of the map.  An Elo 4200 Air Force General on the 128-cell turtle bench earned about 1,000 a second
+	* and banked 700,000 by minute 34 with one Airfield and one War Factory: its plan's second Airfield was refused
+	* 1,664 times "has no room within 1290 of its base".  A band out to five base radii still left a walled-in seat
+	* without room for its spare superweapons.  The walk keeps out of an enemy's base (onEnemySide's keep-out) and
+	* isLocationSafe off the guns it knows, and carries on across calls from where the last one stopped
+	* (m_farRing).  An Apocalypse seat builds as it did. */
+Bool AIPlayer::richRoom( const ThingTemplate *tmpl, Coord3D *spotOnly )
 {
-	if( !m_baseCenterSet || ( !anyBank && (Int)m_player->getMoney()->countMoney() < FACTORY_STRETCH_BANKS * bankTarget() ) ||
-			(TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) )
+	if( !m_baseCenterSet || (TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) )
 		return FALSE;
-	return placeNear( tmpl, &m_baseCenter, BASE_EDGE_REACH * m_baseRadius, FALSE, spotOnly, TRUE, RICH_REACH_SCALE, TRUE );
+	// from the middle, not the edge: the searches before it held to this base's half of the map, and a walled-in
+	// America on the turtle bench (seed 6, Elo 2600) found no room past two base radii 66 times a match while the
+	// ground inside them facing the enemy was never looked at
+	return placeNear( tmpl, &m_baseCenter, 0.0f, TRUE, spotOnly, FALSE, 1.0f, TRUE );
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -10884,7 +10909,11 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 
 	// A building that stays home does not walk outward, and leaves the ring the others have reached
 	// alone: it tries every ring that can still be inside the base's edge, on every call.
-	const Bool home = homeOnly || staysHome( tmpl );
+	// anySide is richRoom's walk past the base's edge, as far as the ground goes, with a cursor of its own
+	const Bool home = !anySide && ( homeOnly || staysHome( tmpl ) );
+	Int &ring = anySide ? m_farRing : m_placementRing;
+	if( anySide )
+		walkOutward = TRUE;
 	const Bool stretched = home && homeReachScale > 1.0f;
 	const Real homeReachSqr = sqr( BASE_EDGE_REACH * ( stretched ? homeReachScale : 1.0f ) * m_baseRadius );
 	const Int rings = home ? ( stretched ? REAL_TO_INT_CEIL( HOME_PLACEMENT_RINGS * homeReachScale ) : HOME_PLACEMENT_RINGS ) : PLACEMENT_RINGS;
@@ -10894,22 +10923,24 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 	// base's own edge stays refused, so the extra room is never the ground the enemy comes over
 	Coord3D enemyWay;
 	enemyWay.zero();
-	const Bool behindOnly = stretched && !anySide && m_baseCenterSet && enemyDirection( &enemyWay );
-	// and a home building stays on this base's side of the map (onEnemySide)
+	const Bool behindOnly = stretched && m_baseCenterSet && enemyDirection( &enemyWay );
+	// and a home building stays on this base's side of the map (onEnemySide); the walk to the map's end only
+	// stays out of an enemy's base
 	Coord3D threats[ MAX_PLAYER_COUNT ];
-	const Int threatCount = home && m_baseCenterSet ? enemyStarts( threats ) : 0;
+	const Int threatCount = ( home || anySide ) && m_baseCenterSet ? enemyStarts( threats ) : 0;
+	const Real nearerShare = anySide ? 0.0f : 1.0f;
 
 	// as far as the outermost ring reached, by the ground with half again for the way round; the
 	// outward walk goes as far as the ground does
 	const Real ringReach = innerRadius + structureRadius * ( 2 * rings + 1 );
 	const Int maxDistance = walkOutward ? AI_GROUND_UNREACHED - 1 : REAL_TO_INT_CEIL( ringReach * AI_GROUND_DIAGONAL / PATHFIND_CELL_SIZE_F );
-	const Int startDistance = walkOutward && m_placementRing > 0 ? m_placementRing : 0;
+	const Int startDistance = walkOutward && ring > 0 ? ring : 0;
 	const Real innerSqr = innerRadius > 0.0f ? sqr( innerRadius + structureRadius ) : 0.0f;
 	// spots a structure's radius apart, as the rings were; never closer than every other cell
 	Int stride = REAL_TO_INT_FLOOR( structureRadius / PATHFIND_CELL_SIZE_F );
 	// the stretched search is the last one before giving up, so it looks between the spots as well: the
 	// footprint test turned away about half of a full base's spots on a grid a structure's radius apart
-	if( stretched )
+	if( stretched || anySide )
 		stride /= 2;
 	if( stride < 2 )
 		stride = 2;
@@ -10953,7 +10984,7 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 			continue;
 		}
 		if( ( behindOnly && ( pos.x - m_baseCenter.x ) * enemyWay.x + ( pos.y - m_baseCenter.y ) * enemyWay.y > m_baseRadius ) ||
-				onEnemySide( &pos, &m_baseCenter, threats, threatCount ) )
+				onEnemySide( &pos, &m_baseCenter, threats, threatCount, nearerShare ) )
 		{
 			++refusedFront;
 			continue;
@@ -10975,7 +11006,7 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 			// out of checks: the next call starts here, or one cell further when this call never
 			// got past the distance it started at, so a crowded ring cannot hold the walk forever
 			if( walkOutward )
-				m_placementRing = distance > startDistance ? distance : distance + 1;
+				ring = distance > startDistance ? distance : distance + 1;
 			if( tellRefusals )
 				DEBUG_LOG(("AI ECONOMY frame %d player %d '%s' ran out of its %d legality checks\n", TheGameLogic->getFrame(),
 					m_player->getPlayerIndex(), tmpl->getName().str(), rings * PLACEMENT_ANGLES));
@@ -10996,7 +11027,7 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 		if( safe )
 		{
 			if( walkOutward )
-				m_placementRing = distance;
+				ring = distance;
 			if( spotOnly )
 			{
 				*spotOnly = pos;		// the caller orders its own dozer there; nothing goes on the build list
@@ -11011,7 +11042,10 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 		}
 	}
 	if( walkOutward )
-		m_placementRing = 0;		// every spot the ground holds was looked at: back to the middle
+		ring = 0;		// every spot the ground holds was looked at: back to the middle
+	if( anySide )
+		DEBUG_LOG(("AI ECONOMY frame %d player %d has no room for '%s' anywhere on the map, %d in the bank\n", TheGameLogic->getFrame(),
+			m_player->getPlayerIndex(), tmpl->getName().str(), m_player->getMoney()->countMoney()));
 	if( home )
 		DEBUG_LOG(("AI ECONOMY frame %d player %d has no room for '%s' within %.0f of its base, %d in the bank\n", TheGameLogic->getFrame(),
 			m_player->getPlayerIndex(), tmpl->getName().str(), BASE_EDGE_REACH * ( stretched ? homeReachScale : 1.0f ) * m_baseRadius, m_player->getMoney()->countMoney()));
@@ -27602,7 +27636,7 @@ void AIPlayer::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 51;		// 51: the flank marches  50: the second capturer  49: the attention bank  48: the scouts' spots off the start positions  47: the general's identity (AIIdentity::xfer)  46: the USA identity's moves and battle plan clock on the AIPlayer  45: the dozer's search  44: the rating on Elo  43: the loss map and the guns' hold  42: the rating  41: a strike route kept once struck  40: the influence map's still, friendly-by-class, worth and hazard layers, the jets' strike routes  39: the heroes' charged buildings  38: hurt pull-outs  37: the influence map by target class  36: the doctrine's money and trust  35: the falling-behind income bonus  34: the word of a launch not yet acted on  2: scout 3: rung and role  4: scouting stamps  5: the capturer  6: parked waves  7: superweapon aims  8: the hijacker  9: tactical steps  10: the ferry and dropped riders  11: the outward placement ring  12: the pressure level  13: falling back  14: gunship Chinooks and the boarding wait  15: transport Chinooks and the lent one  16: healer and raider Helixes  17: the seen-enemy ledger  18: the fist  19: the Ambulances  20: the last Ambulance lost  21: the purchase queue's reservation  22: the measured income  23: the Ambulances bought  24: the starting fortune  25: the factory backlog clocks  26: the personality  27: the team request inbox  28: the last aircraft refused for parking  29: the watched sites and the cooled spots  30: the factory backlog as a window of passes  31: the factories that let a unit out since the last pass  32: the guns known by their shells, the answers to fire  33: the influence map being stamped
+	XferVersion currentVersion = 52;		// 52: the map-wide placement ring  51: the flank marches  50: the second capturer  49: the attention bank  48: the scouts' spots off the start positions  47: the general's identity (AIIdentity::xfer)  46: the USA identity's moves and battle plan clock on the AIPlayer  45: the dozer's search  44: the rating on Elo  43: the loss map and the guns' hold  42: the rating  41: a strike route kept once struck  40: the influence map's still, friendly-by-class, worth and hazard layers, the jets' strike routes  39: the heroes' charged buildings  38: hurt pull-outs  37: the influence map by target class  36: the doctrine's money and trust  35: the falling-behind income bonus  34: the word of a launch not yet acted on  2: scout 3: rung and role  4: scouting stamps  5: the capturer  6: parked waves  7: superweapon aims  8: the hijacker  9: tactical steps  10: the ferry and dropped riders  11: the outward placement ring  12: the pressure level  13: falling back  14: gunship Chinooks and the boarding wait  15: transport Chinooks and the lent one  16: healer and raider Helixes  17: the seen-enemy ledger  18: the fist  19: the Ambulances  20: the last Ambulance lost  21: the purchase queue's reservation  22: the measured income  23: the Ambulances bought  24: the starting fortune  25: the factory backlog clocks  26: the personality  27: the team request inbox  28: the last aircraft refused for parking  29: the watched sites and the cooled spots  30: the factory backlog as a window of passes  31: the factories that let a unit out since the last pass  32: the guns known by their shells, the answers to fire  33: the influence map being stamped
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -28395,6 +28429,11 @@ void AIPlayer::xfer( Xfer *xfer )
 	else if( xfer->getXferMode() == XFER_LOAD )
 		m_flankMarches.clear();
 
+	if( version >= 52 )
+		xfer->xferInt( &m_farRing );
+	else if( xfer->getXferMode() == XFER_LOAD )
+		m_farRing = 0;
+
 }  // end xfer
 
 // ------------------------------------------------------------------------------------------------
@@ -28922,6 +28961,7 @@ static const AIRatingTable s_ratingTables[] =
 	AI_TABLE_REAL( SUPERWEAPON_SPARE_BANK ),
 	AI_TABLE_INT( SUPERWEAPON_MOST_STANDING ),
 	AI_TABLE_INT( SUPERWEAPON_SPARE_SECONDS ),
+	AI_TABLE_REAL( SUPERWEAPON_SPARE_SPEEDUP ),
 	AI_TABLE_INT( SURRENDER_EARLIEST_MINUTE ),
 	AI_TABLE_INT( SURRENDER_WORTH_PERCENT ),
 	AI_TABLE_INT( SURRENDER_HOLD_SECONDS ),

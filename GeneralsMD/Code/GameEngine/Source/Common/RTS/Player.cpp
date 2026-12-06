@@ -3661,23 +3661,31 @@ static void countSuperweaponDefenses( Object *obj, void *userData )
     return;
 
   SuperweaponDefenseCount *count = (SuperweaponDefenseCount *)userData;
-  if ( IsSuperweaponInMatch( obj->getTemplate() ) )
+  if ( ObjectHoldsSuperweapon( obj ) )
     count->superweapons++;
   else if ( obj->isKindOf( KINDOF_FS_BASE_DEFENSE ) && !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION )
     && DefenseCountsForSuperweapons( obj->getTemplate()->friend_getBuildCost() ) )
     count->defenses++;
-  else if ( obj->isKindOf( KINDOF_REBUILD_HOLE ) )
+}
+
+Bool SuperweaponCountsStanding( Bool superweaponInMatch, Bool rebuildHole, Bool rebuildsSuperweapon, Bool rebuildStanding )
+{
+  return superweaponInMatch || ( rebuildHole && RebuildHoleHoldsSuperweapon( rebuildsSuperweapon, rebuildStanding ) );
+}
+
+Bool ObjectHoldsSuperweapon( Object *obj )
+{
+  if ( obj->isKindOf( KINDOF_REBUILD_HOLE ) )
   {
     RebuildHoleBehaviorInterface *hole = RebuildHoleBehavior::getRebuildHoleBehaviorInterfaceFromObject( obj );
     if ( hole == NULL )
-      return;
-
+      return FALSE;
     const ThingTemplate *rebuild = hole->getRebuildTemplate();
     const Object *standing = TheGameLogic->findObjectByID( hole->getReconstructedBuildingID() );
-    if ( RebuildHoleHoldsSuperweapon( rebuild && rebuild->isKindOf( KINDOF_FS_SUPERWEAPON ),
-                                      standing && !standing->isEffectivelyDead() ) )
-      count->superweapons++;
+    return SuperweaponCountsStanding( FALSE, TRUE, rebuild && rebuild->isKindOf( KINDOF_FS_SUPERWEAPON ),
+                                      standing && !standing->isEffectivelyDead() );
   }
+  return SuperweaponCountsStanding( IsSuperweaponInMatch( obj->getTemplate() ), FALSE, FALSE, FALSE );
 }
 
 /* What the superweapon ration stands on, each time a computer player finishes a gun or a

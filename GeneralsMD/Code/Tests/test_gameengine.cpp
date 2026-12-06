@@ -28164,6 +28164,14 @@ TEST(twelve_finished_defenses_pay_for_each_superweapon)
 	CHECK( RebuildHoleHoldsSuperweapon( TRUE, FALSE ) );
 	CHECK( !RebuildHoleHoldsSuperweapon( TRUE, TRUE ) );
 	CHECK( !RebuildHoleHoldsSuperweapon( FALSE, FALSE ) );
+	// and the computer's own count (tallyBase) reads it the same way through SuperweaponCountsStanding: a
+	// storm's hole is one of its superweapons until the rebuild stands, so the ceiling is never passed by
+	// ordering a new one while the hole brings the old one back
+	CHECK( SuperweaponCountsStanding( TRUE, FALSE, FALSE, FALSE ) );
+	CHECK( SuperweaponCountsStanding( FALSE, TRUE, TRUE, FALSE ) );
+	CHECK( !SuperweaponCountsStanding( FALSE, TRUE, TRUE, TRUE ) );
+	CHECK( !SuperweaponCountsStanding( FALSE, TRUE, FALSE, FALSE ) );
+	CHECK( !SuperweaponCountsStanding( FALSE, FALSE, TRUE, FALSE ) );
 
 	// a computer's silo whose missile is silenced sells China's upgrades and asks for no defences
 	CHECK( !SuperweaponNeedsDefenses( AsciiString( "ChinaNuclearMissileLauncher" ), FALSE, SUPERWEAPONS_NONE, TRUE ) );
@@ -28235,11 +28243,14 @@ TEST(each_level_up_stands_more_superweapons)
 	const UnsignedInt MINUTE = (UnsignedInt)( 60 * LOGICFRAMES_PER_GAME_SECOND );
 	// none standing is the first, never a spare
 	CHECK( !aiSpareSuperweaponDue( AI_RATING_INSANE, 0, 60 * MINUTE ) );
-	// Hard's second at 16 minutes and third at 24
-	CHECK( !aiSpareSuperweaponDue( AI_RATING_HARD, 1, 15 * MINUTE ) );
-	CHECK( aiSpareSuperweaponDue( AI_RATING_HARD, 1, 16 * MINUTE ) );
-	CHECK( !aiSpareSuperweaponDue( AI_RATING_HARD, 2, 23 * MINUTE ) );
-	CHECK( aiSpareSuperweaponDue( AI_RATING_HARD, 2, 24 * MINUTE ) );
+	// Hard's second from 5 1/3 minutes and third from 8, three times as soon as before 2026-12-06
+	CHECK( !aiSpareSuperweaponDue( AI_RATING_HARD, 1, 5 * MINUTE ) );
+	CHECK( aiSpareSuperweaponDue( AI_RATING_HARD, 1, 5 * MINUTE + MINUTE / 3 ) );
+	CHECK( !aiSpareSuperweaponDue( AI_RATING_HARD, 2, 8 * MINUTE - 1 ) );
+	CHECK( aiSpareSuperweaponDue( AI_RATING_HARD, 2, 8 * MINUTE ) );
+	// Insane's spare every minute: the eighth from 8 minutes
+	CHECK( !aiSpareSuperweaponDue( AI_RATING_INSANE, 7, 7 * MINUTE ) );
+	CHECK( aiSpareSuperweaponDue( AI_RATING_INSANE, 7, 8 * MINUTE ) );
 	// Medium's second near 24 minutes; Insane's second by 7 and its eighth by 25
 	CHECK( !aiSpareSuperweaponDue( AI_RATING_MEDIUM, 1, 23 * MINUTE ) );
 	CHECK( aiSpareSuperweaponDue( AI_RATING_MEDIUM, 1, 25 * MINUTE ) );

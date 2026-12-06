@@ -190,6 +190,10 @@ Bool DefenseCountsForSuperweapons( Int buildCost );
 // cost.  Until that rebuild stands the hole counts as the superweapon, or a second one could go
 // down on the same allowance in those 20 seconds and the hole would make it two.
 Bool RebuildHoleHoldsSuperweapon( Bool rebuildsSuperweapon, Bool rebuildStanding );
+// What a computer counts as one of its superweapons, for the defence ration and for its own count
+// (AIPlayer's tallyBase) alike: one in the match, or a hole that will put one back for free.
+Bool SuperweaponCountsStanding( Bool superweaponInMatch, Bool rebuildHole, Bool rebuildsSuperweapon, Bool rebuildStanding );
+Bool ObjectHoldsSuperweapon( Object *obj );
 // The silo whose missile No Superweapons or Pro Rules silences is a shop for China's upgrades, not a
 // weapon, and is not asked for defences.  Neither is anything a human builds: computerPlayer is
 // getPlayerType() == PLAYER_COMPUTER, which every machine and the replay hold alike.

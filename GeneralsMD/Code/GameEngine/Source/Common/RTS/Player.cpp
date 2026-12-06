@@ -3613,11 +3613,13 @@ Bool UnitCapRefuses( Int unitsTowardCap, Int unitsItAdds, UnsignedInt unitCap )
 }
 
 //=============================================================================
-Bool SuperweaponDefenseCapRefuses( Int finishedDefenses, Int superweapons, Int defensesPerSuperweapon )
+Bool SuperweaponDefenseCapRefuses( Int finishedDefenses, Int superweapons, Real defensesPerSuperweapon )
 {
   // the first comes free and every one after it asks the ration again (the AI roadmap's 1 + defences / ration):
-  // asked for four finished guns first, the superweapon waited on the defence clock however rich the seat was
-  return defensesPerSuperweapon > 0 && superweapons >= 1 + finishedDefenses / defensesPerSuperweapon;
+  // asked for four finished guns first, the superweapon waited on the defence clock however rich the seat was.
+  // A ration past Hard is a fraction of a gun (SUPERWEAPON_MOST_DEFENSES); whole rations divide as before
+  return defensesPerSuperweapon > 0.0f &&
+    superweapons >= 1 + (Int)floor( INT_TO_REAL( finishedDefenses ) / defensesPerSuperweapon );
 }
 
 Bool DefenseCountsForSuperweapons( Int buildCost )
@@ -3841,20 +3843,23 @@ Int Player::countUnitsTowardCap( void ) const
 
 /** The most base defences a computer's superweapon waits for, the first and every one after it, Easy, Medium
 	* and Hard, read at the seat's rating; extern for aiRatingTables.  It only ever loosens the rung's ration
-	* (m_superweaponDefenses, 4): up to Hard it reads 4 or more and changes nothing, past Hard it falls, 3 at
-	* Brutal and Vicious, 2 at Savage and Insane, so a higher rating puts its superweapons up on fewer guns. */
-extern const AIRungInt SUPERWEAPON_MOST_DEFENSES = { { 8, 6, 4 }, AIKNOB_OPEN };
+	* (m_superweaponDefenses, 4): up to Hard it reads 4 or more and changes nothing, past Hard it falls, 3.16 at
+	* Brutal, 2.61 at Vicious, 1.94 at Savage and 1.54 at Insane, so a higher rating puts its superweapons up on
+	* fewer guns.  It was whole guns, { 8, 6, 4 }: 3 at Brutal and Vicious, 2 at Savage and Insane.  On Twilight
+	* Flame the spares then waited on the guns at every rating, so Brutal stood as many as Hard and Vicious as
+	* Brutal (2026-12-06, four seats of one rating, seeds 100-103). */
+extern const AIRungReal SUPERWEAPON_MOST_DEFENSES = { { 12.0f, 8.0f, 4.0f }, AIKNOB_OPEN };
 
 /** The guns each superweapon asks of this computer: the rung's ration, held to SUPERWEAPON_MOST_DEFENSES at
-	* its rating and never under one, since the curve rounds to 0 far past any ladder.  0 still asks none. */
-Int SuperweaponDefensesAtRating( Int ration, Real rating )
+	* its rating and never under one, since the curve falls towards 0 far past any ladder.  0 still asks none. */
+Real SuperweaponDefensesAtRating( Int ration, Real rating )
 {
   if ( ration <= 0 )
-    return ration;
-  Int most = aiRatingLerp( rating, SUPERWEAPON_MOST_DEFENSES );
-  if ( most < 1 )
-    most = 1;
-  return ration < most ? ration : most;
+    return INT_TO_REAL( ration );
+  Real most = aiRatingLerp( rating, SUPERWEAPON_MOST_DEFENSES );
+  if ( most < 1.0f )
+    most = 1.0f;
+  return INT_TO_REAL( ration ) < most ? INT_TO_REAL( ration ) : most;
 }
 
 //=============================================================================
@@ -3905,7 +3910,7 @@ Bool Player::canBuildMoreOfType( const ThingTemplate *whatToBuild, Int unitsPerO
     SuperweaponDefenseCount count = { 0, 0 };
     iterateObjects( countSuperweaponDefenses, &count );
     // the rung's ration, which a rating past Hard lowers (SUPERWEAPON_MOST_DEFENSES)
-    const Int ration = SuperweaponDefensesAtRating( m_ai->getSkillProfile()->m_superweaponDefenses, m_ai->getAIRating() );
+    const Real ration = SuperweaponDefensesAtRating( m_ai->getSkillProfile()->m_superweaponDefenses, m_ai->getAIRating() );
     if ( SuperweaponDefenseCapRefuses( count.defenses, count.superweapons, ration ) )
       return false;
   }

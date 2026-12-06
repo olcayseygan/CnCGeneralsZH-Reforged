@@ -28179,19 +28179,30 @@ TEST(twelve_finished_defenses_pay_for_each_superweapon)
 TEST(a_higher_rating_wants_superweapons_sooner_and_more)
 {
 	const Int R = AI_HARD_DEFENSES_PER_SUPERWEAPON;
-	CHECK_EQ( R, SuperweaponDefensesAtRating( R, AI_RATING_EASY ) );
-	CHECK_EQ( R, SuperweaponDefensesAtRating( R, AI_RATING_MEDIUM ) );
-	CHECK_EQ( R, SuperweaponDefensesAtRating( R, 1550.0f ) );
-	CHECK_EQ( R, SuperweaponDefensesAtRating( R, AI_RATING_HARD ) );
-	CHECK_EQ( 3, SuperweaponDefensesAtRating( R, AI_RATING_BRUTAL ) );
-	CHECK_EQ( 3, SuperweaponDefensesAtRating( R, AI_RATING_VICIOUS ) );
-	CHECK_EQ( 2, SuperweaponDefensesAtRating( R, AI_RATING_SAVAGE ) );
-	CHECK_EQ( 2, SuperweaponDefensesAtRating( R, AI_RATING_INSANE ) );
-	// far past any ladder the curve rounds to nothing, and one gun a superweapon is still asked
-	CHECK_EQ( 1, SuperweaponDefensesAtRating( R, AI_RATING_LIMIT ) );
+	const Real RR = INT_TO_REAL( R );
+	CHECK_EQ( RR, SuperweaponDefensesAtRating( R, AI_RATING_EASY ) );
+	CHECK_EQ( RR, SuperweaponDefensesAtRating( R, AI_RATING_MEDIUM ) );
+	CHECK_EQ( RR, SuperweaponDefensesAtRating( R, 1550.0f ) );
+	CHECK_EQ( RR, SuperweaponDefensesAtRating( R, AI_RATING_HARD ) );
+	// a fraction of a gun past Hard, falling every level (whole guns made Brutal and Vicious one)
+	CHECK_NEAR( 3.16f, SuperweaponDefensesAtRating( R, AI_RATING_BRUTAL ), 0.01f );
+	CHECK_NEAR( 2.61f, SuperweaponDefensesAtRating( R, AI_RATING_VICIOUS ), 0.01f );
+	CHECK_NEAR( 1.94f, SuperweaponDefensesAtRating( R, AI_RATING_SAVAGE ), 0.01f );
+	CHECK_NEAR( 1.54f, SuperweaponDefensesAtRating( R, AI_RATING_INSANE ), 0.01f );
+	// ten guns buy Hard three, Brutal four, Vicious four, Savage six and Insane seven
+	CHECK( !SuperweaponDefenseCapRefuses( 10, 2, SuperweaponDefensesAtRating( R, AI_RATING_HARD ) ) );
+	CHECK( SuperweaponDefenseCapRefuses( 10, 3, SuperweaponDefensesAtRating( R, AI_RATING_HARD ) ) );
+	CHECK( !SuperweaponDefenseCapRefuses( 10, 3, SuperweaponDefensesAtRating( R, AI_RATING_BRUTAL ) ) );
+	CHECK( SuperweaponDefenseCapRefuses( 10, 4, SuperweaponDefensesAtRating( R, AI_RATING_BRUTAL ) ) );
+	CHECK( !SuperweaponDefenseCapRefuses( 10, 5, SuperweaponDefensesAtRating( R, AI_RATING_SAVAGE ) ) );
+	CHECK( SuperweaponDefenseCapRefuses( 10, 6, SuperweaponDefensesAtRating( R, AI_RATING_SAVAGE ) ) );
+	CHECK( !SuperweaponDefenseCapRefuses( 10, 6, SuperweaponDefensesAtRating( R, AI_RATING_INSANE ) ) );
+	CHECK( SuperweaponDefenseCapRefuses( 10, 7, SuperweaponDefensesAtRating( R, AI_RATING_INSANE ) ) );
+	// far past any ladder the curve falls towards nothing, and one gun a superweapon is still asked
+	CHECK_EQ( 1.0f, SuperweaponDefensesAtRating( R, AI_RATING_LIMIT ) );
 	// none asked stays none, and a smaller ration is never raised
-	CHECK_EQ( 0, SuperweaponDefensesAtRating( 0, AI_RATING_INSANE ) );
-	CHECK_EQ( 1, SuperweaponDefensesAtRating( 1, AI_RATING_HARD ) );
+	CHECK_EQ( 0.0f, SuperweaponDefensesAtRating( 0, AI_RATING_INSANE ) );
+	CHECK_EQ( 1.0f, SuperweaponDefensesAtRating( 1, AI_RATING_HARD ) );
 
 	// the whole price at Hard and every rating under it, the Hard row's lower end included, where the
 	// table's curve stands above 1
@@ -28208,6 +28219,36 @@ TEST(a_higher_rating_wants_superweapons_sooner_and_more)
 	CHECK_NEAR( 0.83f, aiSuperweaponSpareShare( AI_RATING_BRUTAL ), 0.01f );
 	CHECK_NEAR( 0.45f, aiSuperweaponSpareShare( AI_RATING_INSANE ), 0.01f );
 	CHECK( aiSuperweaponSpareShare( AI_RATING_LIMIT ) > 0.0f );
+}
+
+/* The owner, 2026-12-06: every level up stands more superweapons.  The count a rating keeps rises one
+	 rung at a time, and the clock that asks for the spares without a full bank runs faster each rung. */
+TEST(each_level_up_stands_more_superweapons)
+{
+	static const Real RUNGS[] = { AI_RATING_EASY, AI_RATING_MEDIUM, AI_RATING_HARD, AI_RATING_BRUTAL,
+		AI_RATING_VICIOUS, AI_RATING_SAVAGE, AI_RATING_INSANE };
+	static const Int MOST[] = { 1, 3, 5, 7, 8, 11, 15 };
+	for( Int i = 0; i < (Int)( sizeof( RUNGS ) / sizeof( RUNGS[ 0 ] ) ); ++i )
+		CHECK_EQ( MOST[ i ], aiSuperweaponMostStanding( RUNGS[ i ] ) );
+	CHECK_EQ( 1, aiSuperweaponMostStanding( -AI_RATING_LIMIT ) );
+
+	const UnsignedInt MINUTE = (UnsignedInt)( 60 * LOGICFRAMES_PER_GAME_SECOND );
+	// none standing is the first, never a spare
+	CHECK( !aiSpareSuperweaponDue( AI_RATING_INSANE, 0, 60 * MINUTE ) );
+	// Hard's second at 16 minutes and third at 24
+	CHECK( !aiSpareSuperweaponDue( AI_RATING_HARD, 1, 15 * MINUTE ) );
+	CHECK( aiSpareSuperweaponDue( AI_RATING_HARD, 1, 16 * MINUTE ) );
+	CHECK( !aiSpareSuperweaponDue( AI_RATING_HARD, 2, 23 * MINUTE ) );
+	CHECK( aiSpareSuperweaponDue( AI_RATING_HARD, 2, 24 * MINUTE ) );
+	// Medium's second near 24 minutes; Insane's second by 7 and its eighth by 25
+	CHECK( !aiSpareSuperweaponDue( AI_RATING_MEDIUM, 1, 23 * MINUTE ) );
+	CHECK( aiSpareSuperweaponDue( AI_RATING_MEDIUM, 1, 25 * MINUTE ) );
+	CHECK( aiSpareSuperweaponDue( AI_RATING_INSANE, 1, 7 * MINUTE ) );
+	CHECK( aiSpareSuperweaponDue( AI_RATING_INSANE, 7, 25 * MINUTE ) );
+	// a higher rung is never later for the same spare
+	for( Int i = 2; i < (Int)( sizeof( RUNGS ) / sizeof( RUNGS[ 0 ] ) ); ++i )
+		for( UnsignedInt f = 0; f < 40 * MINUTE; f += MINUTE / 4 )
+			CHECK( !aiSpareSuperweaponDue( RUNGS[ i - 1 ], 2, f ) || aiSpareSuperweaponDue( RUNGS[ i ], 2, f ) );
 }
 
 /* The defence allowance is the computer's rule only.  A human builds a superweapon against the

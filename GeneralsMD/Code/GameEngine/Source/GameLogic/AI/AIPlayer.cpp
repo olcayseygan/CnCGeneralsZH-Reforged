@@ -10126,27 +10126,12 @@ void AIPlayer::buildAsap( const ThingTemplate *tmpl )
 	* lobby's superweapon setting and Pro Rules still bind beside it; canMakeUnit asks all three.
 	* If the tech building it needs is missing, that goes up first, and copies follow once the first
 	* superweapon is standing, on the checks that ask for no superweapon, up to AI_TECH_BUILDING_COPIES, so one of them blowing up leaves the tree
-	* standing. Hard only, like the rest of the economy, except for a side whose scripts cannot build its
-	* superweapon (planNamesSuperweapon): Easy and Medium put that one up here too, as late as the scripts
-	* put up America's uplink. */
+	* standing. Easy and Medium leave the first to their scripts until SCRIPTLESS_SUPERWEAPON_SECONDS, then
+	* ask for it here as well, and Medium its second.  Every rating stops at SUPERWEAPON_MOST_STANDING. */
 //----------------------------------------------------------------------------------------------------------
-/** The scripts build a superweapon only through the side's build list (buildSpecificAIBuilding), so a
-	* plan that names none, Turkiye's, which runs America's scripts and has no uplink, never gets one
-	* from them.  The request buildAsap puts down is a build list entry of its own, so Easy and Medium
-	* ask for one, as the scripts' once-only line does for America. */
-static Bool planNamesSuperweapon( Player *player )
-{
-	for( BuildListInfo *info = player->getBuildList(); info; info = info->getNext() )
-	{
-		const ThingTemplate *tmpl = TheThingFactory->findTemplate( info->getTemplateName() );
-		if( tmpl && tmpl->isKindOf( KINDOF_FS_SUPERWEAPON ) )
-			return TRUE;
-	}
-	return FALSE;
-}
-
-/** Easy's and Medium's first superweapon when the scripts cannot build it: America's scripts ask for
-	* the uplink at escalation 180 and 100, a point every ten seconds. */
+/** Easy's and Medium's first superweapon when the scripts have not built it: America's scripts ask for
+	* the uplink at escalation 180 and 100, a point every ten seconds.  It used to wait on the scripts for
+	* good on a side whose plan names a superweapon; the scripts' escalation never got there on the bench. */
 static const AIRungInt SCRIPTLESS_SUPERWEAPON_SECONDS = { { 1800, 1000, 0 }, AIKNOB_OPEN };
 #define SCRIPTLESS_SUPERWEAPON_FRAMES( rating ) ((UnsignedInt)( aiRatingLerp( rating, SCRIPTLESS_SUPERWEAPON_SECONDS ) * LOGICFRAMES_PER_GAME_SECOND ))
 
@@ -10163,13 +10148,41 @@ Real aiSuperweaponSpareShare( Real rating )
 	return share < 1.0f ? share : 1.0f;
 }
 
+/** The most superweapons a computer keeps standing: one at Easy, three at Medium, five at Hard, then 7 at
+	* Brutal, 8 at Vicious, 11 at Savage and 15 at Insane.  The owner, 2026-12-06: the levels have to be felt
+	* in superweapons.  Uncapped, four seats of one rating on Twilight Flame held a median of 4 at Hard, 5 at
+	* Brutal, 10.5 at Savage and 9 at Insane (2026-11-22), and on the cramped turtle bench every rating from
+	* Brutal up stood exactly one, the spare waiting on a bank the army never let fill. */
+static const AIRungInt SUPERWEAPON_MOST_STANDING = { { 1, 3, 5 }, AIKNOB_OPEN };
+
+Int aiSuperweaponMostStanding( Real rating )
+{
+	const Int most = aiRatingLerp( rating, SUPERWEAPON_MOST_STANDING );
+	return most > 1 ? most : 1;
+}
+
+/** The spare superweapons' clock: with n standing the next is asked for from n + 1 times this many game
+	* seconds into the match, whatever the bank holds, and the purchase queue saves for it as it does for the
+	* first.  Medium about 12 minutes, so its second comes near 24; Hard 8 (16 and 24); Brutal 6.3, Vicious
+	* 5.2, Savage 3.8 and Insane 3 minutes, where the room, the guns and the lobby allow.  Easy never has a
+	* spare (SUPERWEAPON_MOST_STANDING). */
+static const AIRungInt SUPERWEAPON_SPARE_SECONDS = { { 1500, 1000, 480 }, AIKNOB_OPEN };
+
+Bool aiSpareSuperweaponDue( Real rating, Int standing, UnsignedInt frame )
+{
+	const Int seconds = aiRatingLerp( rating, SUPERWEAPON_SPARE_SECONDS );
+	return standing >= 1 &&
+		frame >= (UnsignedInt)( ( standing + 1 ) * ( seconds > 1 ? seconds : 1 ) * LOGICFRAMES_PER_GAME_SECOND );
+}
+
 void AIPlayer::doSuperweapons( void )
 {
 	const Int phase = computeUpdatePhase( m_player->getPlayerIndex(), SUPERWEAPON_CHECK_RATE );
 	if( (TheGameLogic->getFrame() + phase) % SUPERWEAPON_CHECK_RATE != 0 )
 		return;
-	if( !getSkillProfile()->m_economyBuildings &&
-			( TheGameLogic->getFrame() < SCRIPTLESS_SUPERWEAPON_FRAMES( m_rating ) || planNamesSuperweapon( m_player ) ) )
+	// Easy and Medium leave the first to their scripts until their clock runs out, then ask for it here too:
+	// a Medium on the turtle bench stood none in 30 minutes, its scripts never reaching the escalation
+	if( !getSkillProfile()->m_economyBuildings && TheGameLogic->getFrame() < SCRIPTLESS_SUPERWEAPON_FRAMES( m_rating ) )
 		return;
 	if( !m_player->getCanBuildBase() || !m_baseCenterSet || !m_player->getEnergy()->hasSufficientPower() )
 		return;		// a dark base's superweapon clock is stopped anyway; the money goes to the plant
@@ -10207,14 +10220,15 @@ void AIPlayer::doSuperweapons( void )
 		return;
 	}
 
-	// buildableOfKind already asked canMakeUnit, which holds the defence ration.  The first is saved for;
-	// every one after it waits until the bank holds its rating's share of the price (SUPERWEAPON_SPARE_BANK,
-	// all of it on Hard), so the extra copies come out of what the income leaves over and not out of the
-	// army's money (AI_HARD_DEFENSES_PER_SUPERWEAPON lets many through)
+	// buildableOfKind already asked canMakeUnit, which holds the defence ration and the lobby's rule.  Up to
+	// the rating's count (SUPERWEAPON_MOST_STANDING): the first is saved for; every one after it when the bank
+	// holds its rating's share of the price (SUPERWEAPON_SPARE_BANK, all of it on Hard), or when the rating's
+	// clock says the next is due (SUPERWEAPON_SPARE_SECONDS), and then the purchase queue saves for it
 	const Real spareShare = aiSuperweaponSpareShare( m_rating );
 	if( superweapon && !priorityBuildPending( m_player, superweapon ) &&
-			( tally.superweapons < 1 || ( getSkillProfile()->m_economyBuildings &&		// Easy and Medium: the one, as their scripts do
-				INT_TO_REAL( (Int)m_player->getMoney()->countMoney() ) >= spareShare * INT_TO_REAL( superweapon->calcCostToBuild( m_player ) ) ) ) )
+			tally.superweapons < aiSuperweaponMostStanding( m_rating ) &&
+			( tally.superweapons < 1 || aiSpareSuperweaponDue( m_rating, tally.superweapons, TheGameLogic->getFrame() ) ||
+				INT_TO_REAL( (Int)m_player->getMoney()->countMoney() ) >= spareShare * INT_TO_REAL( superweapon->calcCostToBuild( m_player ) ) ) )
 	{
 		DEBUG_LOG(( "AI SWBUY frame %d player %d '%s', %d standing, %d in the bank, share %.2f\n", TheGameLogic->getFrame(),
 			m_player->getPlayerIndex(), superweapon->getName().str(), tally.superweapons, (Int)m_player->getMoney()->countMoney(), spareShare ));
@@ -28821,7 +28835,7 @@ void AIPlayer::getPlayerStructureBounds( Region2D *bounds, Int playerNdx, Bool c
 
 //----------------------------------------------------------------------------------------------------------
 // every table of three the game reads at a rating, by its constant's name (aiRatingTables)
-extern const AIRungInt SUPERWEAPON_MOST_DEFENSES;
+extern const AIRungReal SUPERWEAPON_MOST_DEFENSES;
 extern const AIRungInt SURRENDER_EARLIEST_MINUTE;
 extern const AIRungInt SURRENDER_WORTH_PERCENT;
 extern const AIRungInt SURRENDER_HOLD_SECONDS;
@@ -28904,8 +28918,10 @@ static const AIRatingTable s_ratingTables[] =
 	AI_TABLE_INT( RUSH_SECONDS ),
 	AI_TABLE_INT( RAID_EVERY_SECONDS ),
 	AI_TABLE_INT( SHARE_CAP ),
-	AI_TABLE_INT( SUPERWEAPON_MOST_DEFENSES ),
+	AI_TABLE_REAL( SUPERWEAPON_MOST_DEFENSES ),
 	AI_TABLE_REAL( SUPERWEAPON_SPARE_BANK ),
+	AI_TABLE_INT( SUPERWEAPON_MOST_STANDING ),
+	AI_TABLE_INT( SUPERWEAPON_SPARE_SECONDS ),
 	AI_TABLE_INT( SURRENDER_EARLIEST_MINUTE ),
 	AI_TABLE_INT( SURRENDER_WORTH_PERCENT ),
 	AI_TABLE_INT( SURRENDER_HOLD_SECONDS ),

@@ -777,6 +777,11 @@ Int aiDefenseAllowance( Int army, UnsignedInt frame );
 /** The share of a spare superweapon's price a Hard-row computer's bank has to hold before it asks for one:
 	* the whole price at Hard and every rating under it, less past Hard (AIPlayer.cpp, SUPERWEAPON_SPARE_BANK). */
 Real aiSuperweaponSpareShare( Real rating );
+/** The most superweapons a computer at this rating keeps standing (AIPlayer.cpp, SUPERWEAPON_MOST_STANDING). */
+Int aiSuperweaponMostStanding( Real rating );
+/** Whether the next spare superweapon is due on the rating's clock, with this many standing, whatever the
+	* bank holds (SUPERWEAPON_SPARE_SECONDS). */
+Bool aiSpareSuperweaponDue( Real rating, Int standing, UnsignedInt frame );
 
 /** Which of the base defences a dozer can build goes up next, as an index into the candidates: the
 	* one with the fewest standing, so a side's guns come as a mix rather than a row of whatever button

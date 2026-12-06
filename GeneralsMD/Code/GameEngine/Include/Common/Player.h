@@ -175,14 +175,14 @@ enum { DEFENSES_PER_SUPERWEAPON = 12 };
 // The owner, 2026-11-21: turtles win on many superweapons while the AI put up one or two.  Twelve made
 // Hard's first wait for the twelfth gun, six minutes on the defence clock, and the clock's 24 held it to
 // two; four put the first up at the fourth and let the clock alone pay for six.  Since 2026-12-04 the first
-// asks for none and the clock pays for seven (turtles stacked five while the AI waited).  Easy and Medium build
-// theirs from the scripts' once-only lines, so the ration does not make them build more.
+// asks for none and the clock pays for seven (turtles stacked five while the AI waited).  How many a rating
+// keeps and when the spares are asked for is AIPlayer::doSuperweapons'; the ration only lets them through.
 // DEFENSES_PER_SUPERWEAPON stays the defence clock's measure (aiDefenseAllowance).
 enum { AI_HARD_DEFENSES_PER_SUPERWEAPON = 4 };
-Bool SuperweaponDefenseCapRefuses( Int finishedDefenses, Int superweapons, Int defensesPerSuperweapon );
-// The ration a computer at this rating is held to: the rung's, lowered past Hard (4 up to Hard, 3 at Brutal
-// and Vicious, 2 at Savage and Insane), never under one; 0 still asks none.
-Int SuperweaponDefensesAtRating( Int ration, Real rating );
+Bool SuperweaponDefenseCapRefuses( Int finishedDefenses, Int superweapons, Real defensesPerSuperweapon );
+// The ration a computer at this rating is held to: the rung's, lowered past Hard (4 up to Hard, 3.16 at Brutal,
+// 2.61 at Vicious, 1.94 at Savage, 1.54 at Insane), never under one; 0 still asks none.
+Real SuperweaponDefensesAtRating( Int ration, Real rating );
 // Only a defence somebody paid for counts.  The Sneak Attack tunnel, its Start and every general's
 // copy are the only FS_BASE_DEFENSE templates with no BuildCost: a power drops them for free.
 Bool DefenseCountsForSuperweapons( Int buildCost );

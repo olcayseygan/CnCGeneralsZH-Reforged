@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Captain: a team plays one country
+
+Tick Captain in a LAN room or an online custom room and each team commands a single country together. One base, one bank, one set of general's powers, and every teammate is equal: anyone builds, spends, promotes or fires a power. Each of you keeps your own selection and your own control groups, so your partner's move order never grabs your tanks, and a group panel reinforcement goes to the squad of whoever ordered it. The side carries both names, "Ali & Can". You see where your teammates look and point: each one's camera as a box on the minimap and his cursor as a pool of his own colour with his name on the ground, the same in a co-op mission. Pick an army, a colour or a start and your teammates take it with you. Two teams of two at least, any number of teams beyond that, no computer seats. If one of you quits or drops, the others play on with everything; the country gives up only when its last player leaves. Direct Strike, Apocalypse and Art of Defense rooms turn it off.
+
 ## Campaign and Challenge missions with a friend
 
 The online hub has a MISSIONS key. Behind it sit the Zero Hour campaigns (the original Generals ones too, where they are installed) and every Generals' Challenge ladder. Progress lives on your account, so a second PC picks up where the first stopped. A won mission has a lit corner and the next one is open; anything past it stays dimmed until you get there.

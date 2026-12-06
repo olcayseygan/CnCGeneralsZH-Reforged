@@ -107,6 +107,12 @@ void UpdateDayNightCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMay
 void UpdateSupplyRegrowCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit);
 // The Extreme AI box: the computer players' bonus income, off by default.
 void UpdateExtremeAICheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit);
+// The Captain box (CP, CAPTAIN-MODE.md): each team plays one country.
+void UpdateCaptainCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit);
+// The host copies a Captain seat's army, colour and start to its teammates; TRUE when a seat changed.
+// The All form syncs every team to its first seat, for the box ticked or a seat changing team.
+Bool CaptainSyncTeam(GameInfo *game, Int fromSlot);
+Bool CaptainSyncAllTeams(GameInfo *game);
 
 // The income sharing dropdown, one entry per IncomeSharing in GameInfo.h, travelling as IS.
 void PopulateIncomeSharingComboBox(GameWindow *comboBox, GameInfo *myGame, Bool hostMayEdit);
@@ -517,6 +523,7 @@ private:
 	Bool m_dayNight;
 	Bool m_supplyRegrow;
 	Bool m_extremeAI;
+	Bool m_captain;
 	Bool m_directStrikeMixed;
 	Int m_aodLevel;
 	Int m_gameSpeedPercent;

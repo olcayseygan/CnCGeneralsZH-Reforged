@@ -249,6 +249,7 @@ static NameKeyType checkBoxProRulesID = NAMEKEY_INVALID;
 static NameKeyType checkBoxDayNightID = NAMEKEY_INVALID;
 static NameKeyType checkBoxSupplyRegrowID = NAMEKEY_INVALID;
 static NameKeyType checkBoxExtremeAIID = NAMEKEY_INVALID;
+static NameKeyType checkBoxCaptainID = NAMEKEY_INVALID;
 static NameKeyType comboBoxIncomeSharingID = NAMEKEY_INVALID;
 static NameKeyType comboBoxTechRespawnID = NAMEKEY_INVALID;
 static NameKeyType comboBoxSupplyPileLimitID = NAMEKEY_INVALID;
@@ -327,6 +328,7 @@ static GameWindow *checkBoxProRules = NULL;
 static GameWindow *checkBoxDayNight = NULL;
 static GameWindow *checkBoxSupplyRegrow = NULL;
 static GameWindow *checkBoxExtremeAI = NULL;
+static GameWindow *checkBoxCaptain = NULL;
 static GameWindow *comboBoxIncomeSharing = NULL;
 static GameWindow *comboBoxTechRespawn = NULL;
 static GameWindow *comboBoxSupplyPileLimit = NULL;
@@ -722,6 +724,7 @@ static void handleColorSelection(int index)
 
 		if (TheGameSpyInfo->amIHost())
 		{
+			CaptainSyncTeam(myGame, index);
 			// send around a new slotlist
 			TheGameSpyInfo->setGameOptions();
 			WOLDisplaySlotList();
@@ -784,6 +787,7 @@ static void handlePlayerTemplateSelection(int index)
 
 		if (TheGameSpyInfo->amIHost())
 		{
+			CaptainSyncTeam(myGame, index);
 			// send around a new slotlist
 			myGame->resetAccepted();
 			TheGameSpyInfo->setGameOptions();
@@ -850,6 +854,7 @@ static void handleStartPositionSelection(Int player, int startPos)
 
 		if (myGame->amIHost())
 		{
+			CaptainSyncTeam(myGame, player);
 			// send around a new slotlist
 			myGame->resetAccepted();
 			TheGameSpyInfo->setGameOptions();
@@ -900,6 +905,7 @@ static void handleTeamSelection(int index)
 
 		if (TheGameSpyInfo->amIHost())
 		{
+			CaptainSyncAllTeams(myGame);
 			// send around a new slotlist
 			myGame->resetAccepted();
 			TheGameSpyInfo->setGameOptions();
@@ -1133,6 +1139,25 @@ static void handleExtremeAISelection()
   }
 }
 
+static void handleCaptainSelection()
+{
+  GameInfo *myGame = TheGameSpyInfo->getCurrentStagingRoom();
+
+  if (myGame == NULL || checkBoxCaptain == NULL || myGame->getCaptain() == GadgetCheckBoxIsChecked( checkBoxCaptain ))
+    return;
+
+  // ticked, every team takes its first seat's army, colour and start
+  myGame->setCaptain( GadgetCheckBoxIsChecked( checkBoxCaptain ) );
+  CaptainSyncAllTeams( myGame );
+  myGame->resetAccepted();
+
+  if (myGame->amIHost())
+  {
+    TheGameSpyInfo->setGameOptions();
+    WOLDisplaySlotList();// Update the accepted button UI
+  }
+}
+
 static void handleUnitLimitSelection()
 {
   GameInfo *myGame = TheGameSpyInfo->getCurrentStagingRoom();
@@ -1357,8 +1382,19 @@ static void StartPressed(void)
 		{
 			if (myGame->getSlot(i)->isHuman())
 				humanCount++;
-			playerCount++;
+			// a Captain team takes one start on the map, its first seat's
+			if (!myGame->getCaptain() || !myGame->isCaptainMate(i))
+				playerCount++;
 		}
+	}
+
+	// Captain mode: humans only, every one on a team of two or more, two teams at least
+	const char *captainRefusal = myGame->getCaptain() ? myGame->captainStartRefusal() : NULL;
+	if (captainRefusal != NULL)
+	{
+		if (myGame->amIHost())
+			TheGameSpyInfo->addText(TheGameText->fetch(captainRefusal), GameSpyColor[GSCOLOR_DEFAULT], listboxGameSetupChat);
+		return;
 	}
 
 	// Check for too many players
@@ -1569,6 +1605,8 @@ void WOLDisplayGameOptions( void )
     UpdateSupplyRegrowCheckBox( checkBoxSupplyRegrow, theGame, superweaponIsTheHostsToPick() );
   if ( checkBoxExtremeAI )
     UpdateExtremeAICheckBox( checkBoxExtremeAI, theGame, superweaponIsTheHostsToPick() );
+  if ( checkBoxCaptain )
+    UpdateCaptainCheckBox( checkBoxCaptain, theGame, superweaponIsTheHostsToPick() );
   if ( comboBoxIncomeSharing )
     UpdateIncomeSharingComboBox( comboBoxIncomeSharing, theGame, superweaponIsTheHostsToPick() );
   if ( comboBoxTechRespawn )
@@ -1721,6 +1759,7 @@ void InitWOLGameGadgets( void )
   checkBoxDayNightID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxDayNight"));
   checkBoxSupplyRegrowID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxSupplyRegrow"));
   checkBoxExtremeAIID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxExtremeAI"));
+  checkBoxCaptainID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxCaptain"));
   comboBoxIncomeSharingID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:ComboBoxIncomeSharing"));
   comboBoxTechRespawnID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:ComboBoxTechRespawn"));
   comboBoxSupplyPileLimitID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:ComboBoxSupplyPileLimit"));
@@ -1776,6 +1815,10 @@ void InitWOLGameGadgets( void )
   DEBUG_ASSERTCRASH(checkBoxExtremeAI, ("Could not find the GameSpyGameOptionsMenu.wnd:CheckBoxExtremeAI" ));
   if ( checkBoxExtremeAI )
     UpdateExtremeAICheckBox( checkBoxExtremeAI, TheGameSpyGame, superweaponIsTheHostsToPick() );
+  checkBoxCaptain = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, checkBoxCaptainID );
+  DEBUG_ASSERTCRASH(checkBoxCaptain, ("Could not find the GameSpyGameOptionsMenu.wnd:CheckBoxCaptain" ));
+  if ( checkBoxCaptain )
+    UpdateCaptainCheckBox( checkBoxCaptain, TheGameSpyGame, superweaponIsTheHostsToPick() );
   comboBoxIncomeSharing = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, comboBoxIncomeSharingID );
   DEBUG_ASSERTCRASH(comboBoxIncomeSharing, ("Could not find the GameSpyGameOptionsMenu.wnd:ComboBoxIncomeSharing" ));
   if ( comboBoxIncomeSharing )
@@ -1964,6 +2007,7 @@ void DeinitWOLGameGadgets( void )
   checkBoxDayNight = NULL;
   checkBoxSupplyRegrow = NULL;
   checkBoxExtremeAI = NULL;
+  checkBoxCaptain = NULL;
   comboBoxIncomeSharing = NULL;
   comboBoxTechRespawn = NULL;
   comboBoxSupplyPileLimit = NULL;
@@ -2321,9 +2365,27 @@ static void onlineStagingScript( void )
 		DEBUG_LOG(("ONLINE SAY where=staging text=%s\n", TheGlobalData->m_onlineSay.str()));
 	}
 
+	/* -onlineoptions team<n>, any seat: picks its own team once through its row's team box, before it accepts,
+		 so a Captain room's start check finds every seat teamed */
+	static Bool s_teamPicked = FALSE;
+	const char *teamWanted = strstr( TheGlobalData->m_onlineOptions.str(), "team" );
+	const Int local = game->getLocalSlotNum();
+	if (!s_teamPicked && teamWanted != NULL && local >= 0 && comboBoxTeam[ local ] != NULL)
+	{
+		s_teamPicked = TRUE;
+		const Int team = atoi( teamWanted + 4 );
+		for (Int i = 0; i < GadgetComboBoxGetLength( comboBoxTeam[ local ] ); ++i)
+			if ((Int)(intptr_t)GadgetComboBoxGetItemData( comboBoxTeam[ local ], i ) == team)
+			{
+				GadgetComboBoxSetSelectedPos( comboBoxTeam[ local ], i, TRUE );
+				handleTeamSelection( local );
+			}
+		DEBUG_LOG(("ONLINE OPTION team slot=%d team=%d\n", local, game->getSlot( local )->getTeamNumber()));
+		return;
+	}
+
 	if (!TheGameSpyInfo->amIHost())
 	{
-		const Int local = game->getLocalSlotNum();
 		GameSlot *slot = local >= 0 ? game->getSlot( local ) : NULL;
 		if (TheGlobalData->m_onlineJoinGame.isNotEmpty() && slot && !slot->isAccepted()
 			&& buttonStart && buttonStart->winGetEnabled())
@@ -2347,7 +2409,8 @@ static void onlineStagingScript( void )
 		{
 			const struct { const char *name; GameWindow *box; } boxes[] = {
 				{ "prorules", checkBoxProRules },
-				{ "daynight", checkBoxDayNight } };
+				{ "daynight", checkBoxDayNight },
+				{ "captain", checkBoxCaptain } };
 			for (Int i = 0; i < (Int)ARRAY_SIZE(boxes); ++i)
 			{
 				GameWindow *box = boxes[i].box;
@@ -3808,6 +3871,12 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 
 								if (change)
 								{
+									// Captain mode: one country a team, so the seat's pick goes to its teammates, and a
+									// seat that changed team takes its new team's
+									if (key == "Team")
+										CaptainSyncAllTeams(game);
+									else if (key == "Color" || key == "PlayerTemplate" || key == "StartPos")
+										CaptainSyncTeam(game, slotNum);
 									if (shouldUnaccept)
 										game->resetAccepted();
 
@@ -4156,6 +4225,12 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 				if ( controlID == checkBoxExtremeAIID )
 				{
 					handleExtremeAISelection();
+					break;
+				}
+
+				if ( controlID == checkBoxCaptainID )
+				{
+					handleCaptainSelection();
 					break;
 				}
 

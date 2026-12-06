@@ -143,6 +143,7 @@ static NameKeyType checkBoxProRulesID = NAMEKEY_INVALID;
 static NameKeyType checkBoxDayNightID = NAMEKEY_INVALID;
 static NameKeyType checkBoxSupplyRegrowID = NAMEKEY_INVALID;
 static NameKeyType checkBoxExtremeAIID = NAMEKEY_INVALID;
+static NameKeyType checkBoxCaptainID = NAMEKEY_INVALID;
 static NameKeyType comboBoxIncomeSharingID = NAMEKEY_INVALID;
 static NameKeyType comboBoxTechRespawnID = NAMEKEY_INVALID;
 static NameKeyType comboBoxSupplyPileLimitID = NAMEKEY_INVALID;
@@ -164,6 +165,7 @@ static GameWindow *checkBoxProRules = NULL;
 static GameWindow *checkBoxDayNight = NULL;
 static GameWindow *checkBoxSupplyRegrow = NULL;
 static GameWindow *checkBoxExtremeAI = NULL;
+static GameWindow *checkBoxCaptain = NULL;
 static GameWindow *comboBoxIncomeSharing = NULL;
 static GameWindow *comboBoxTechRespawn = NULL;
 static GameWindow *comboBoxSupplyPileLimit = NULL;
@@ -319,8 +321,19 @@ void StartPressed(void)
 		{
 			if (slot && slot->isHuman())
 				numHumans++;
-			numUsers++;
+			// a Captain team takes one start on the map, its first seat's
+			if (!myGame->getCaptain() || !myGame->isCaptainMate(i))
+				numUsers++;
 		}
+	}
+
+	// Captain mode: humans only, every one on a team of two or more, two teams at least
+	const char *captainRefusal = myGame->getCaptain() ? myGame->captainStartRefusal() : NULL;
+	if (captainRefusal != NULL)
+	{
+		if (TheLAN->AmIHost())
+			TheLAN->OnChat(UnicodeString(u"SYSTEM"), TheLAN->GetLocalIP(), TheGameText->fetch(captainRefusal), LANAPI::LANCHAT_SYSTEM);
+		return;
 	}
 
 	// Check for too many players
@@ -487,8 +500,8 @@ void LANDisableButtons()
 	comboBoxStartingCash->winEnable(false);
 
 	GameWindow *optionalGadgets[] = { comboBoxSuperweapons, comboBoxPeaceTime, comboBoxUnitLimit,
-		checkBoxProRules, checkBoxDayNight, checkBoxSupplyRegrow, checkBoxExtremeAI, comboBoxIncomeSharing, comboBoxTechRespawn, comboBoxSupplyPileLimit,
-		comboBoxGameSpeed };
+		checkBoxProRules, checkBoxDayNight, checkBoxSupplyRegrow, checkBoxExtremeAI, checkBoxCaptain, comboBoxIncomeSharing, comboBoxTechRespawn,
+		comboBoxSupplyPileLimit, comboBoxGameSpeed };
 	for (Int i = 0; i < (Int)ARRAY_SIZE(optionalGadgets); ++i)
 	{
 		if (optionalGadgets[i])
@@ -548,6 +561,7 @@ static void handleColorSelection(int index)
 
 		if (myGame->amIHost())
 		{
+			CaptainSyncTeam(myGame, index);
 			if (!s_isIniting)
 			{
 				// send around a new slotlist
@@ -610,6 +624,7 @@ static void handlePlayerTemplateSelection(int index)
 
 		if (myGame->amIHost())
 		{
+			CaptainSyncTeam(myGame, index);
 			if (!s_isIniting)
 			{
 				// send around a new slotlist
@@ -678,6 +693,7 @@ static void handleStartPositionSelection(Int player, int startPos)
 
 		if (myGame->amIHost())
 		{
+			CaptainSyncTeam(myGame, player);
 			if (!s_isIniting)
 			{
 				// send around a new slotlist
@@ -720,6 +736,7 @@ static void handleTeamSelection(int index)
 
 		if (myGame->amIHost())
 		{
+			CaptainSyncAllTeams(myGame);
 			if (!s_isIniting)
 			{
 				// send around a new slotlist
@@ -947,6 +964,25 @@ static void handleExtremeAISelection()
   }
 }
 
+static void handleCaptainSelection()
+{
+  LANGameInfo *myGame = TheLAN->GetMyGame();
+
+  if (myGame == NULL || checkBoxCaptain == NULL || myGame->getCaptain() == GadgetCheckBoxIsChecked( checkBoxCaptain ))
+    return;
+
+  // ticked, every team takes its first seat's army, colour and start
+  myGame->setCaptain( GadgetCheckBoxIsChecked( checkBoxCaptain ) );
+  CaptainSyncAllTeams( myGame );
+  myGame->resetAccepted();
+
+  if (myGame->amIHost() && !s_isIniting)
+  {
+    TheLAN->RequestGameOptions(GenerateGameOptionsString(), true);
+    lanUpdateSlotList(); // Update the accepted button UI
+  }
+}
+
 static void handleUnitLimitSelection()
 {
   LANGameInfo *myGame = TheLAN->GetMyGame();
@@ -1063,6 +1099,7 @@ void InitLanGameGadgets( void )
   checkBoxDayNightID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxDayNight" ) );
   checkBoxSupplyRegrowID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxSupplyRegrow" ) );
   checkBoxExtremeAIID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxExtremeAI" ) );
+  checkBoxCaptainID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxCaptain" ) );
   comboBoxIncomeSharingID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxIncomeSharing" ) );
   comboBoxTechRespawnID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxTechRespawn" ) );
   comboBoxSupplyPileLimitID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxSupplyPileLimit" ) );
@@ -1121,6 +1158,11 @@ void InitLanGameGadgets( void )
   DEBUG_ASSERTCRASH(checkBoxExtremeAI, ("Could not find the checkBoxExtremeAI"));
 	if (checkBoxExtremeAI)
 		UpdateExtremeAICheckBox(checkBoxExtremeAI, TheLAN->GetMyGame(), TheLAN->AmIHost());
+
+  checkBoxCaptain = TheWindowManager->winGetWindowFromId( parentLanGameOptions, checkBoxCaptainID );
+  DEBUG_ASSERTCRASH(checkBoxCaptain, ("Could not find the checkBoxCaptain"));
+	if (checkBoxCaptain)
+		UpdateCaptainCheckBox(checkBoxCaptain, TheLAN->GetMyGame(), TheLAN->AmIHost());
   comboBoxIncomeSharing =TheWindowManager->winGetWindowFromId( parentLanGameOptions, comboBoxIncomeSharingID );
   DEBUG_ASSERTCRASH(comboBoxIncomeSharing, ("Could not find the comboBoxIncomeSharing"));
 	if (comboBoxIncomeSharing)
@@ -1256,6 +1298,7 @@ void DeinitLanGameGadgets( void )
   checkBoxDayNight = NULL;
   checkBoxSupplyRegrow = NULL;
   checkBoxExtremeAI = NULL;
+  checkBoxCaptain = NULL;
   comboBoxIncomeSharing = NULL;
   comboBoxTechRespawn = NULL;
   comboBoxSupplyPileLimit = NULL;
@@ -1512,6 +1555,8 @@ void updateGameOptions( void )
 			UpdateSupplyRegrowCheckBox( checkBoxSupplyRegrow, theGame, TheLAN->AmIHost() );
 		if (checkBoxExtremeAI)
 			UpdateExtremeAICheckBox( checkBoxExtremeAI, theGame, TheLAN->AmIHost() );
+		if (checkBoxCaptain)
+			UpdateCaptainCheckBox( checkBoxCaptain, theGame, TheLAN->AmIHost() );
 		if (comboBoxIncomeSharing)
 			UpdateIncomeSharingComboBox( comboBoxIncomeSharing, theGame, TheLAN->AmIHost() );
 		if (comboBoxTechRespawn)
@@ -1836,6 +1881,12 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 				if ( controlID == checkBoxExtremeAIID )
 				{
 					handleExtremeAISelection();
+					break;
+				}
+
+				if ( controlID == checkBoxCaptainID )
+				{
+					handleCaptainSelection();
 					break;
 				}
 
@@ -2341,6 +2392,7 @@ static void lanRoomStatus( std::string &out )
 	lanMember( out, "daynight", game->getDayNight(), TRUE );
 	lanMember( out, "regrow", game->getSupplyRegrow(), TRUE );
 	lanMember( out, "extremeai", game->getExtremeAI(), TRUE );
+	lanMember( out, "captain", game->getCaptain(), TRUE );
 	lanMember( out, "startEnabled", buttonStart != NULL && buttonStart->winGetEnabled(), TRUE );
 	out += ",\"options\":";
 	lanJson( out, GameInfoToAsciiString( game ).str() );
@@ -2671,6 +2723,8 @@ Bool LanControl_command( const char *args, std::string *out )
 			box = checkBoxSupplyRegrow;
 		else if (key == "extremeai")
 			box = checkBoxExtremeAI;
+		else if (key == "captain")
+			box = checkBoxCaptain;
 		Bool done = FALSE;
 		if (box != NULL)
 		{
@@ -2685,7 +2739,7 @@ Bool LanControl_command( const char *args, std::string *out )
 		else if (key == "cash")
 			done = lanPick( comboBoxStartingCash, value, "starting cash", &why );
 		else
-			why.format( "lan option knows speed, cash, unitlimit, prorules, daynight, regrow and extremeai, not '%s'", key.str() );
+			why.format( "lan option knows speed, cash, unitlimit, prorules, daynight, regrow, extremeai and captain, not '%s'", key.str() );
 		if (!done)
 			return lanRefuse( out, why );
 		DEBUG_LOG(("CONTROL: lan option %s %d\n", key.str(), value));

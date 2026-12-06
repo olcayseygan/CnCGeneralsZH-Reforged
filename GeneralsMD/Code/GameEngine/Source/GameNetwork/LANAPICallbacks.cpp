@@ -708,6 +708,12 @@ void LANAPI::OnGameOptions( UnsignedInt playerIP, Int playerSlot, AsciiString op
 
 				if (change)
 				{
+					// Captain mode: one country a team, so the seat's pick goes to its teammates, and a seat that
+					// changed team takes its new team's
+					if (key == "Team")
+						CaptainSyncAllTeams(m_currentGame);
+					else
+						CaptainSyncTeam(m_currentGame, playerSlot);
 					if (shouldUnaccept)
 						m_currentGame->resetAccepted();
 					RequestGameOptions(GenerateGameOptionsString(), true);

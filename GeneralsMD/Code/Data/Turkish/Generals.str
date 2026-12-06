@@ -16027,6 +16027,30 @@ TOOLTIP:ExtremeAI
 "Bilgisayar oyuncuları ek gelir kazanır."
 END
 
+GUI:Captain
+"Kaptan"
+END
+
+TOOLTIP:Captain
+"Her takım tek bir ülkeyi birlikte yönetir."
+END
+
+GUI:CaptainNoComputers
+"Kaptan: bilgisayar oyuncusu olamaz."
+END
+
+GUI:CaptainNeedsTeams
+"Kaptan: her oyuncunun bir takımı olmalı."
+END
+
+GUI:CaptainTeamOfOne
+"Kaptan: her takımda en az iki oyuncu olmalı."
+END
+
+GUI:CaptainTwoTeams
+"Kaptan: en az iki takım gerekir."
+END
+
 GUI:UnitLimit
 "Birlik Sınırı"
 END

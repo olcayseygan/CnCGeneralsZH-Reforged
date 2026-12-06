@@ -1571,6 +1571,30 @@ TOOLTIP:ExtremeAI
 "Computer players earn bonus income."
 END
 
+GUI:Captain
+"Captain"
+END
+
+TOOLTIP:Captain
+"Each team commands one country together."
+END
+
+GUI:CaptainNoComputers
+"Captain: no computer players."
+END
+
+GUI:CaptainNeedsTeams
+"Captain: every player needs a team."
+END
+
+GUI:CaptainTeamOfOne
+"Captain: every team needs two players or more."
+END
+
+GUI:CaptainTwoTeams
+"Captain: two teams at least."
+END
+
 GUI:UnitLimit
 "Unit Limit"
 END

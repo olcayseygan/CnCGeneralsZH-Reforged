@@ -1588,7 +1588,7 @@ GUI:CaptainNeedsTeams
 END
 
 GUI:CaptainTeamOfOne
-"One Flag: every team needs two players or more."
+"Every team needs at least 2 players to start."
 END
 
 GUI:CaptainTwoTeams

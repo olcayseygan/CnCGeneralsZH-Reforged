@@ -3901,7 +3901,7 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 									// seat that changed team takes its new team's
 									if (key == "Team")
 										CaptainSyncAllTeams(game);
-									else if (key == "Color" || key == "PlayerTemplate" || key == "StartPos")
+									else if (key == "Color" || key == "PlayerTemplate" || key == "StartPos" || key == "Handicap")
 										CaptainSyncTeam(game, slotNum);
 									if (shouldUnaccept)
 										game->resetAccepted();

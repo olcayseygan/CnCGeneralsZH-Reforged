@@ -16044,7 +16044,7 @@ GUI:CaptainNeedsTeams
 END
 
 GUI:CaptainTeamOfOne
-"Tek Bayrak: her takımda en az iki oyuncu olmalı."
+"Başlamak için her takımda en az 2 oyuncu olmalı."
 END
 
 GUI:CaptainTwoTeams

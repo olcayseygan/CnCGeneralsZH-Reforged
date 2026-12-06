@@ -1090,6 +1090,7 @@ Bool CaptainSyncTeam( GameInfo *game, Int fromSlot )
     if ( mate->getPlayerTemplate() != from->getPlayerTemplate() ) { mate->setPlayerTemplate( from->getPlayerTemplate() ); changed = TRUE; }
     if ( mate->getColor() != from->getColor() ) { mate->setColor( from->getColor() ); changed = TRUE; }
     if ( mate->getStartPos() != from->getStartPos() ) { mate->setStartPos( from->getStartPos() ); changed = TRUE; }
+    if ( mate->getHandicap() != from->getHandicap() ) { mate->setHandicap( from->getHandicap() ); changed = TRUE; }
   }
   return changed;
 }
@@ -1774,6 +1775,8 @@ Int HandleHandicapSelection(GameInfo *myGame, GameWindow *comboHandicap[], NameK
 			GadgetComboBoxSetSelectedPos(comboHandicap[i], handicapComboPos(was), TRUE);
 			return 0;
 		}
+		// a One Flag team plays one handicap, its first seat's
+		CaptainSyncTeam(myGame, i);
 		return handicap;
 	}
 	return 0;
@@ -3499,17 +3502,18 @@ void LobbyOrderSeats(const LobbySeatState seats[], Int count, Int order[], Int g
 
 /// the window from the ordered seat `first`: what it shows, into plan when given; the seats shown
 static Int lobbyLayRoom(const LobbySeatState seats[], const Int order[], const Int group[], Int count, Int first,
-	Int height, Int mostShown, LobbyRoomPlan *plan)
+	Int height, Int mostShown, Int teamHeadHeight, LobbyRoomPlan *plan)
 {
 	Int y = first > 0 ? LOBBY_ROW_STRIP : 0;
 	Int shown = 0, items = 0;
 	for (Int k = first; k < count && shown < mostShown; ++k)
 	{
 		const Bool newGroup = k == first || group[k] != group[k - 1];
+		const Int headHeight = group[k] >= 0 ? teamHeadHeight : LOBBY_ROW_HEAD;
 		const Int rowHeight = LOBBY_ROW_SEAT;
 		// a seat after this one needs the foot's strip should it not fit
 		const Int reserve = k < count - 1 ? LOBBY_ROW_STRIP : 0;
-		if (y + (newGroup ? LOBBY_ROW_HEAD : 0) + rowHeight + reserve > height)
+		if (y + (newGroup ? headHeight : 0) + rowHeight + reserve > height)
 			break;
 		if (newGroup)
 		{
@@ -3518,10 +3522,10 @@ static Int lobbyLayRoom(const LobbySeatState seats[], const Int order[], const I
 				Int size = 0;
 				for (Int j = 0; j < count; ++j)
 					size += group[j] == group[k] ? 1 : 0;
-				const LobbyRoomItem head = { TRUE, group[k], -1, size, y, LOBBY_ROW_HEAD };
+				const LobbyRoomItem head = { TRUE, group[k], -1, size, y, headHeight };
 				plan->items[items++] = head;
 			}
-			y += LOBBY_ROW_HEAD;
+			y += headHeight;
 		}
 		if (plan)
 		{
@@ -3540,7 +3544,8 @@ static Int lobbyLayRoom(const LobbySeatState seats[], const Int order[], const I
 	return shown;
 }
 
-void LobbyPlanRoom(const LobbySeatState seats[], Int count, Int scroll, Int height, Int mostShown, LobbyRoomPlan &plan)
+void LobbyPlanRoom(const LobbySeatState seats[], Int count, Int scroll, Int height, Int mostShown, LobbyRoomPlan &plan,
+	Int teamHeadHeight)
 {
 	count = max(0, min(count, (Int)MAX_SLOTS));
 	Int group[MAX_SLOTS];
@@ -3549,10 +3554,10 @@ void LobbyPlanRoom(const LobbySeatState seats[], Int count, Int scroll, Int heig
 	// the furthest the list scrolls: the first seat from which the rest all fit
 	plan.maxScroll = 0;
 	while (plan.maxScroll < count - 1
-		&& lobbyLayRoom(seats, plan.order, group, count, plan.maxScroll, height, mostShown, NULL) < count - plan.maxScroll)
+		&& lobbyLayRoom(seats, plan.order, group, count, plan.maxScroll, height, mostShown, teamHeadHeight, NULL) < count - plan.maxScroll)
 		++plan.maxScroll;
 	plan.scroll = max(0, min(scroll, plan.maxScroll));
-	lobbyLayRoom(seats, plan.order, group, count, plan.scroll, height, mostShown, &plan);
+	lobbyLayRoom(seats, plan.order, group, count, plan.scroll, height, mostShown, teamHeadHeight, &plan);
 }
 
 void LobbyGrowRoomPlan(LobbyRoomPlan &plan, Int height, Int grow)
@@ -3595,6 +3600,8 @@ namespace
 	GameWindow *theRoomMap = NULL;
 	GameWindow *theRoomMapName = NULL;
 	GameWindow *theRoomSelectMap = NULL;
+	GameWindow *theRoomStart = NULL;
+	Bool theRoomStartLocked = FALSE;			///< a One Flag room that cannot start turned Start off
 	GameWindow *theRoomPresets = NULL;
 	GameWindow *theRoomStats[4];					///< the skirmish record's wins, losses, streak, best streak
 	RoomRow theRoomRows[MAX_SLOTS];
@@ -4235,6 +4242,34 @@ namespace
 	Bool roomCoop(void)
 	{
 		return theRoomGame != NULL && theRoomGame->getCoopKind() > 0;
+	}
+
+	/* A One Flag room (Captain, CP=1) on the desktop: a team is one country, so its army, colour and handicap stand
+		 once on its head, in its first seat's boxes, and a seat's row keeps its team box alone.  The mode rooms
+		 (Direct Strike, Apocalypse, Art of Defense, co-op) turn One Flag off. */
+	Bool roomCaptain(void)
+	{
+		return theRoomGame != NULL && theRoomKind != ROOM_SKIRMISH && !LobbyRoomTouch() && theRoomGame->getCaptain()
+			&& !roomCoop() && !roomDirectStrike() && !IsApocalypseMap(theRoomGame->getMap()) && !IsAodMap(theRoomGame->getMap());
+	}
+
+	/// the seat whose boxes a One Flag team's head shows: its first playing seat, -1 for none
+	Int roomCaptainOwner(Int team)
+	{
+		for (Int i = 0; team >= 0 && i < MAX_SLOTS; ++i)
+		{
+			const GameSlot *slot = theRoomGame->getConstSlot(i);
+			if (slot && slot->isOccupied() && slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER && slot->getTeamNumber() == team)
+				return theRoomGame->captainOwnerSlot(i);
+		}
+		return -1;
+	}
+
+	/// a One Flag seat whose army, colour and handicap are its team's head's
+	Bool roomCaptainTeamed(const GameSlot *slot)
+	{
+		return roomCaptain() && slot != NULL && slot->isOccupied() && slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER
+			&& slot->getTeamNumber() >= 0;
 	}
 
 	/* What a co-op room shows, on every refresh: no Select Map and no presets, since the map is the mission's,
@@ -4921,7 +4956,9 @@ namespace
 		s->getSize(&w, &h);
 		s->draw(seatsX, roomY(middle) - h / 2, UIStyle::MUTED, GameMakeColor(0, 0, 0, 160));
 		const Int ruleX = seatsX + w + roomPx(16);
-		TheDisplay->drawFillRect(ruleX, roomY(middle), max(0, roomX(ROOM_CELLS_RIGHT) - ruleX), 1, UIStyle::withAlpha(UIStyle::FRAME, 110));
+		// a One Flag team's head holds the team's boxes from the army's column: the rule stops short of them
+		const Int ruleEnd = roomCaptain() && item.group >= 0 ? roomX(460 - 16) : roomX(ROOM_CELLS_RIGHT);
+		TheDisplay->drawFillRect(ruleX, roomY(middle), max(0, ruleEnd - ruleX), 1, UIStyle::withAlpha(UIStyle::FRAME, 110));
 	}
 
 	/* A seat's row, one line of boxes whatever sits there, its gaps on the 8 px grid down the whole list:
@@ -5896,6 +5933,17 @@ namespace
 			const IRegion2D spot = touch ? LobbyTouchRect(ROOM_TOUCH_COLUMN, ROOM_TOUCH_READY_MIDDLE, ROOM_TOUCH_COLUMN, ROOM_TOUCH_READY_MIDDLE)
 				: LobbyRoomRect(588, 1002, 588, 1002);
 			s->draw(spot.lo.x + w + roomPx(12), spot.lo.y - sh / 2, UIStyle::MUTED, GameMakeColor(0, 0, 0, 160));
+			// a One Flag room that cannot start says why beside Start, which is off until it can (LobbyRoomUpdate)
+			const char *refusal = roomCaptain() ? theRoomGame->captainStartRefusal() : NULL;
+			if (refusal != NULL && theRoomStart != NULL)
+			{
+				Int startX, startY;
+				theRoomStart->winGetScreenPosition(&startX, &startY);
+				DisplayString *why = roomText(TEXT_FOOT + 10, TheGameText->fetch(refusal), label);
+				Int ww, wh;
+				why->getSize(&ww, &wh);
+				why->draw(startX - roomPx(24) - ww, spot.lo.y - wh / 2, UIStyle::INK, GameMakeColor(0, 0, 0, 160));
+			}
 		}
 	}
 
@@ -6477,10 +6525,41 @@ namespace
 			roomPark(w.handicap);
 			return;
 		}
+		roomPlace(w.team, 992, boxTop, 1104, boxBottom);
+		if (roomCaptainTeamed(slot))
+		{
+			// the team's head carries them (placeCaptainHeads)
+			roomPark(w.army);
+			roomPark(w.colour);
+			roomPark(w.handicap);
+			return;
+		}
 		roomPlace(w.army, 460, boxTop, 780, boxBottom);
 		roomPlace(w.colour, 796, boxTop, 976, boxBottom);
-		roomPlace(w.team, 992, boxTop, 1104, boxBottom);
 		roomPlace(w.handicap, 1120, boxTop, 1262, boxBottom);
+	}
+
+	/// a One Flag team's army, colour and handicap on its head's line: its first seat's boxes, which only that
+	/// seat may change (the host copies them to the team, CaptainSyncTeam)
+	void placeCaptainHeads(void)
+	{
+		if (!roomCaptain())
+			return;
+		for (Int i = 0; i < theRoomPlan.itemCount; ++i)
+		{
+			const LobbyRoomItem &item = theRoomPlan.items[i];
+			if (!item.head || item.group < 0)
+				continue;
+			const Int owner = roomCaptainOwner(item.group);
+			const Int row = owner >= 0 ? theSeatRow[owner] : -1;
+			if (row < 0 || row >= theRoomRowCount)
+				continue;
+			RoomRow &w = theRoomRows[row];
+			const Int boxTop = LOBBY_SEATS_TOP + item.top + ROW_BOX_TOP, boxBottom = boxTop + ROW_BOX_HEIGHT;
+			roomPlace(w.army, 460, boxTop, 780, boxBottom);
+			roomPlace(w.colour, 796, boxTop, 976, boxBottom);
+			roomPlace(w.handicap, 1120, boxTop, 1262, boxBottom);
+		}
 	}
 
 	void parkRoomRow(Int row)
@@ -6590,6 +6669,7 @@ namespace
 		if (movedCount != 1 || LobbyRoomTouch())
 			moved = -1;
 		const Bool apocalypse = IsApocalypseMap(theRoomGame->getMap());
+		const Int teamHeadHeight = roomCaptain() ? (Int)LOBBY_ROW_SEAT : (Int)LOBBY_ROW_HEAD;
 		if (apocalypse)
 		{
 			// four seats in seat order under the survivors' head: there are no teams to group by
@@ -6625,7 +6705,7 @@ namespace
 					theRoomPlan.items[i].slot = slotAt[theRoomPlan.items[i].slot];
 		}
 		else
-			LobbyPlanRoom(seats, count, theRoomScroll, height, mostShown, theRoomPlan);
+			LobbyPlanRoom(seats, count, theRoomScroll, height, mostShown, theRoomPlan, teamHeadHeight);
 		if (moved >= 0)
 		{
 			Bool shown = FALSE;
@@ -6636,7 +6716,7 @@ namespace
 				// the window follows the seat to its new group
 				for (Int k = 0; k < theRoomPlan.orderCount; ++k)
 					if (theRoomPlan.order[k] == moved)
-						LobbyPlanRoom(seats, count, k, height, mostShown, theRoomPlan);
+						LobbyPlanRoom(seats, count, k, height, mostShown, theRoomPlan, teamHeadHeight);
 			}
 			theRoomMoved = moved;
 			theRoomMovedUntil = Clock_Milliseconds() + 1000;
@@ -6684,6 +6764,8 @@ namespace
 		for (Int row = 0; row < theRoomRowCount; ++row)
 			if (!placed[row] && !(theSheetSeat >= 0 && theSeatRow[theSheetSeat] == row))
 				parkRoomRow(row);
+		if (!theRoomCoveredPlaced)
+			placeCaptainHeads();
 		if (LobbyRoomTouch())
 			placeTouchFoot();
 		placeSeatSheet();
@@ -6773,7 +6855,9 @@ namespace
 		if (theRoomMapName && theRoomTouchLens)
 			theRoomMapName->winSetDrawFunc(drawTouchMapName);
 		theRoomSelectMap = roomWindow(layoutFilename, "ButtonSelectMap");
-		theRoomPresets = theRoomKind == ROOM_SKIRMISH ? roomWindow(layoutFilename, "ButtonPresets") : NULL;
+		theRoomStart = roomWindow(layoutFilename, "ButtonStart");
+		theRoomStartLocked = FALSE;
+		theRoomPresets =theRoomKind == ROOM_SKIRMISH ? roomWindow(layoutFilename, "ButtonPresets") : NULL;
 		static const char *const stats[] = { "StaticTextWinsValue", "StaticTextLossesValue", "StaticTextStreakValue", "StaticTextBestStreakValue" };
 		for (Int i = 0; i < 4; ++i)
 			theRoomStats[i] = theRoomKind == ROOM_SKIRMISH ? roomWindow(layoutFilename, stats[i]) : NULL;
@@ -6922,6 +7006,8 @@ namespace
 			theRoomTexts[i] = NULL;
 		}
 		theRoomParent = theRoomContainer = theRoomTitle = theRoomMap = theRoomMapName = theRoomSelectMap = theRoomPresets = NULL;
+		theRoomStart = NULL;
+		theRoomStartLocked = FALSE;
 		theRoomChat = NULL;
 		theRoomLayout = NULL;
 		theRuleCount = 0;
@@ -7037,6 +7123,19 @@ void LobbyRoomUpdate(void)
 	// a touch room's tab swapped the seats and a page: the rows go off the board or come back
 	if (theRoomDirty || (theRoomHeld && !listOpen) || theRoomCoveredPlaced != lobbySeatsCovered())
 		roomRefresh();
+	// the host's Start stays off while a One Flag room cannot start; the foot says why (drawRoom)
+	const Bool lock = theRoomStart != NULL && roomCaptain() && theRoomGame->amIHost() && theRoomGame->captainStartRefusal() != NULL;
+	if (lock)
+	{
+		if (BitTest(theRoomStart->winGetStatus(), WIN_STATUS_ENABLED))
+			theRoomStart->winEnable(FALSE);
+		theRoomStartLocked = TRUE;
+	}
+	else if (theRoomStartLocked)
+	{
+		theRoomStart->winEnable(TRUE);
+		theRoomStartLocked = FALSE;
+	}
 }
 
 /// the board pixels between the pointer and the top of the seat track's thumb while it is dragged, -1 when not

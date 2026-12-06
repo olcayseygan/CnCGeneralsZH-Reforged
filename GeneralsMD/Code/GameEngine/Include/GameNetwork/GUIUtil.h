@@ -363,8 +363,9 @@ struct LobbyRoomPlan
 void LobbyOrderSeats( const LobbySeatState seats[], Int count, Int order[], Int group[] );
 /// the window of that order from scroll (clamped) in height pixels, at most mostShown rows: the first
 /// seat's head always (a group the window cuts repeats it), whole rows only, a strip for what is past
-/// either edge
-void LobbyPlanRoom( const LobbySeatState seats[], Int count, Int scroll, Int height, Int mostShown, LobbyRoomPlan &plan );
+/// either edge.  A team's head is teamHeadHeight tall: a One Flag room's carries the team's boxes on a seat's line
+void LobbyPlanRoom( const LobbySeatState seats[], Int count, Int scroll, Int height, Int mostShown, LobbyRoomPlan &plan,
+	Int teamHeadHeight = LOBBY_ROW_HEAD );
 /// the Apocalypse room's window instead: the survivors' head, then `count` seats in seat order, every
 /// row a seated row's height (an open seat says what it adds), at most mostShown and `seats`, no scroll.
 /// The Art of Defense room takes it too with its six seats: one team, no groups to sort by

@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Select your whole army without the stutter
+
+Selecting a big army made the game crawl: with 468 units selected on Alpine Assault a frame took 18.6 ms against 7 ms with nothing selected, and a quarter of that went into the rings on the ground, every one rebuilt each frame from a point every world unit, the ones off your screen too. The rings now take a point every two units at the usual zoom and the full detail when you zoom in close, and a group of rings wholly off the screen is not built at all. The same selection now runs at 13.75 ms a frame, its worst one percent at 16.5 ms where it was 22.3.
+
 ## Nomad: one builder, no supply, oil for money
 
 Pick Nomad from the mode cards when you create a LAN or online game and the match starts the way Red Alert's quick games did: every side gets its builder and nothing else, on a freshly generated Tiny map with the starts close together. There are no supply piles, docks or neutral derricks on it. Your builder's Supply Center button now puts up an Oil Derrick instead, $1500, and each one pumps $200 every 12 seconds, so your first decision is how many derricks you can afford before you need a Command Center. A derrick also stands in for the Supply Center or Stash your War Factory, Airfield and Arms Dealer ask for. Lose every unit and building and you are out. Computer seats are refused, since the stock AI cannot start without a base.

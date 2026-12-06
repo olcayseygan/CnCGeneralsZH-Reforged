@@ -115,7 +115,7 @@ private:
 	Bool insideOtherCircle( Int self, Real x, Real y ) const;
 	///< m_ringPoints as a closed loop, without a crack where its ends meet, and an attack order's rising copies
 	void recordRingLoop( const Vector3& color, Real pulse = -1.0f, Bool withGlow = TRUE, Bool withLine = TRUE );
-	Real ringGroundZ( const SelectionCircle& c, Real x, Real y ) const;
+	Real ringGroundZ( const SelectionCircle& c, Real x, Real y, Real liftScale = 1.0f ) const;
 	Real orderGroundZ( Real x, Real y ) const;
 	///< the additive glow under it, then the line, bevelled and cut to length
 	void recordRingLine( Int count, const Vector3 *points, const Vector3& color, Real alpha = 1.0f, Bool withGlow = TRUE, Bool withLine = TRUE );
@@ -139,6 +139,9 @@ private:
 	std::vector<Int> m_circleNear;						///< for each circle, the circles it overlaps, at m_circleNearFirst
 	std::vector<Int> m_circleNearFirst;
 	std::vector<Vector3> m_ringPoints;
+	std::vector<Int> m_circleGroup;						///< per circle, the first circle of the touching group it belongs to
+	std::vector<Bool> m_groupInView;					///< per group, indexed by that first circle: some circle of it is in the camera's view
+	std::vector<Int> m_groupStack;						///< the walk that fills m_circleGroup
 	std::vector<Bool> m_ringInside;						///< per sample of the circle being traced: under another circle
 	std::vector<Vector3> m_runPoints;					///< every circle's uncovered arcs, end to end
 	std::vector<Int> m_runFirst;							///< where each arc starts in m_runPoints

@@ -90,6 +90,7 @@
 #include "W3DDevice/GameClient/W3DRallyMarkers.h"
 #include "W3DDevice/GameClient/W3DShroud.h"
 #include "W3DDevice/GameClient/W3DSmoothMotion.h"
+#include "W3DDevice/GameClient/W3DView.h"
 
 #include "Platform/SunShadow.h"
 
@@ -1044,8 +1045,12 @@ void W3DWaypointBuffer::takeReadsForRender(void)
 static const Real RING_MARGIN = 1.0f;				///< ring radius over the unit's bounding circle
 static const Real RING_MIN_RADIUS = 5.0f;
 static const Real RING_MAX_RADIUS = 80.0f;
-static const Real RING_STEP = 1.0f;					///< world units between two points of a ring
-static const Int RING_MIN_SAMPLES = 48;
+static const Real RING_STEP = 1.0f;					///< world units between two points of a ring, at the closest zoom
+static const Real RING_FAR_STEP = 2.0f;			///< a unit's ring at the default zoom and out, where a point a world unit spent a whole-army select 9 ms a frame
+static const Int RING_MIN_SAMPLES = 48;			///< a building's round outline
+static const Int RING_UNIT_MIN_SAMPLES = 24;	///< a unit's ring: an infantryman's 6 unit circle leaves the true circle by 0.05 units
+static const Real RING_CULL_MARGIN = 2.0f;	///< a ring's group is built only if a sphere this many of one of its radii wide is in the camera's view
+static const Real RING_CULL_HEIGHT_SHARE = 0.1f;	///< plus this share of the camera's height over it, for a camera scrolled since the take
 static const Real RING_LIFT = 1.0f;					///< over the ground at the default camera height, times the zoom scale
 static const Real RING_MIN_LIFT = 0.6f;			///< never lower, or the ground pokes through between two points on a bump
 static const Real RING_OPACITY = 1.0f;
@@ -1089,8 +1094,11 @@ void W3DWaypointBuffer::takeRingView( void )
 }
 
 // ponytail: every circle is checked against every other once a frame to find its neighbours, O(n^2)
-// over the selection; a few hundred units is a few ten thousand distance tests. A grid over the
-// circles if a whole-army select ever shows up in a frame's cost.
+// over the selection; 468 circles are about 0.2 ms of it. A grid over the circles if a bigger select
+// shows up in a frame's cost.
+//
+// A group of touching circles none of which is in the camera's view is left out whole. 468 selected
+// units on Alpine Assault spent 26 ms a frame against 11 ms unselected, most of it on the rings.
 void W3DWaypointBuffer::takeSelectionRings( void )
 {
 	m_circles.clear();
@@ -1169,16 +1177,60 @@ void W3DWaypointBuffer::takeSelectionRings( void )
 	m_runFirst.clear();
 	m_runCircle.clear();
 
+	// The circles that touch, directly or through others, make one outline, so they are built or left out
+	// together: left out one by one, a knot over the screen's edge broke into open chains that capped
+	// against each other on the screen, lost an attack's pulse and could be taken for a hole. A group
+	// is left out only when none of its circles is in view. The sphere's slack in world units grows with
+	// the camera's height, since a redraw beside a tick scrolls the camera without a new take
+	const W3DView *view = static_cast<const W3DView *>( TheTacticalView );
+	const CameraClass *camera = view ? view->get3DCamera() : NULL;
+	m_circleGroup.assign( count, -1 );
+	m_groupInView.assign( count, FALSE );
+	for( Int first = 0; first < count; ++first )
+	{
+		if( m_circleGroup[ first ] >= 0 )
+			continue;
+		m_circleGroup[ first ] = first;
+		m_groupStack.assign( 1, first );
+		while( !m_groupStack.empty() )
+		{
+			const Int i = m_groupStack.back();
+			m_groupStack.pop_back();
+			const SelectionCircle& c = m_circles[ i ];
+			if( !m_groupInView[ first ] )
+			{
+				const Real ground = MAX( TheTerrainLogic->getLayerHeight( c.x, c.y, c.layer ), c.waterZ );
+				const Real slack = RING_CULL_HEIGHT_SHARE * MAX( 0.0f, m_ringCamera.Z - ground );
+				m_groupInView[ first ] = camera == NULL || !camera->Cull_Sphere( SphereClass( Vector3( c.x, c.y, ground ), RING_CULL_MARGIN * c.r + slack ) );
+			}
+			for( Int n = m_circleNearFirst[ i ]; n < m_circleNearFirst[ i + 1 ]; ++n )
+			{
+				const Int j = m_circleNear[ n ];
+				if( m_circleGroup[ j ] < 0 )
+				{
+					m_circleGroup[ j ] = first;
+					m_groupStack.push_back( j );
+				}
+			}
+		}
+	}
+
+	// Points further apart at the default zoom are lifted by as much more, so the ground stays as far
+	// under a chord between two of them as it did a point a world unit
+	const Real ringStep = MAX( RING_STEP, MIN( RING_FAR_STEP, RING_FAR_STEP * m_ringWidthScale ) );
+	const Real liftScale = ringStep / RING_STEP;
 	for( Int i = 0; i < count; ++i )
 	{
 		const SelectionCircle& c = m_circles[ i ];
-		const Int samples = MAX( RING_MIN_SAMPLES, (Int)ceil( 2.0f * PI * c.r / RING_STEP ) );
+		if( !m_groupInView[ m_circleGroup[ i ] ] )
+			continue;
+		const Int samples = MAX( RING_UNIT_MIN_SAMPLES, (Int)ceil( 2.0f * PI * c.r / ringStep ) );
 		const Real step = 2.0f * PI / samples;
 		auto ringPoint = [&]( Int k ) -> Vector3
 		{
 			const Real x = c.x + c.r * (Real)Cos( step * k );
 			const Real y = c.y + c.r * (Real)Sin( step * k );
-			return Vector3( x, y, ringGroundZ( c, x, y ) );
+			return Vector3( x, y, ringGroundZ( c, x, y, liftScale ) );
 		};
 
 		Int firstInside = -1;
@@ -1239,7 +1291,7 @@ void W3DWaypointBuffer::takeSelectionRings( void )
 					m_runFirst.push_back( (Int)m_runPoints.size() );
 					m_runCircle.push_back( i );
 				}
-				m_runPoints.push_back( Vector3( x, y, ringGroundZ( c, x, y ) ) );
+				m_runPoints.push_back( Vector3( x, y, ringGroundZ( c, x, y, liftScale ) ) );
 				if( !m_ringInside[ k ] )
 					m_runPoints.push_back( ringPoint( firstInside + t ) );	// and goes on to this sample
 				// into another circle: the run ends on the crossing just pushed
@@ -1378,9 +1430,9 @@ Bool W3DWaypointBuffer::insideOtherCircle( Int self, Real x, Real y ) const
 		water's surface when the unit stands in water, lifted clear of it. A deck is not clipped to its
 		edge, so a ring hanging over the side stays at deck height instead of dropping to the riverbed;
 		nor does the water under a bridge pull it down or up. */
-Real W3DWaypointBuffer::ringGroundZ( const SelectionCircle& c, Real x, Real y ) const
+Real W3DWaypointBuffer::ringGroundZ( const SelectionCircle& c, Real x, Real y, Real liftScale ) const
 {
-	const Real lift = MAX( RING_MIN_LIFT, RING_LIFT * m_ringWidthScale );
+	const Real lift = MAX( RING_MIN_LIFT, RING_LIFT * m_ringWidthScale ) * liftScale;
 	if( c.layer != LAYER_GROUND )
 		return TheTerrainLogic->getLayerHeight( x, y, c.layer, NULL, FALSE ) + lift;
 	// on the subdivided ground the drawn surface, which leaves logic's plane by up to a unit

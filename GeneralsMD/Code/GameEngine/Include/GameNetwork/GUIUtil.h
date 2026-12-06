@@ -108,7 +108,6 @@ void UpdateSupplyRegrowCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hos
 // The Extreme AI box: the computer players' bonus income, off by default.
 void UpdateExtremeAICheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit);
 // The Small Map box (SM, SMALL-MAP-MODE.md): a builder each, no supply, a Tiny map.
-void UpdateSmallMapCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit);
 // The host copies a Captain seat's army, colour and start to its teammates; TRUE when a seat changed.
 // The All form syncs every team to its first seat, for One Flag turned on or a seat changing team.
 Bool CaptainSyncTeam(GameInfo *game, Int fromSlot);
@@ -435,9 +434,10 @@ Bool LobbySeatSheetEscape( Bool released );
 // The mode a host's room is for, the Create Game and Host buttons' question.  Set by the lobby that
 // asked, read by the room it opens: LAN spends it at room init, online keeps it while hosting
 // (OnlinePeer's game.host and the options it holds back until the mode's map is staged).
-// One Flag (CP=1, CAPTAIN-MODE.md) is a classic room whose game has the option set; the server hears "classic".
+// One Flag (CP=1, CAPTAIN-MODE.md) and Nomad (SM=1, SMALL-MAP-MODE.md) are classic rooms whose game has the
+// option set; the server hears "classic".
 enum HostGameMode { HOST_MODE_CLASSIC = 0, HOST_MODE_DIRECT_STRIKE, HOST_MODE_APOCALYPSE, HOST_MODE_AOD, HOST_MODE_COOP,
-	HOST_MODE_ONE_FLAG };
+	HOST_MODE_ONE_FLAG, HOST_MODE_NOMAD };
 extern Int TheHostGameMode;
 
 // Co-op missions (COOP-MISSIONS.md): two humans share the mission's one country.  The online hub's Missions

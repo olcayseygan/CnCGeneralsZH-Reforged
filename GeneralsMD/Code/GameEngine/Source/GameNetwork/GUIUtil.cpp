@@ -1052,15 +1052,6 @@ void UpdateExtremeAICheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMa
     GadgetCheckBoxSetChecked( checkBox, extreme );
 }
 
-void UpdateSmallMapCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit)
-{
-  checkBox->winEnable( hostMayEdit );
-
-  const Bool smallMap = myGame->getSmallMap();
-  if ( GadgetCheckBoxIsChecked( checkBox ) != smallMap )
-    GadgetCheckBoxSetChecked( checkBox, smallMap );
-}
-
 Bool CaptainSyncTeam( GameInfo *game, Int fromSlot )
 {
   /* Captain mode (CAPTAIN-MODE.md): a team is one country, so whatever its seat at fromSlot picked for
@@ -2964,10 +2955,11 @@ WindowMsgHandledType GameModeBoxSystem(GameWindow *window, UnsignedInt msg, Wind
 			static const NameKeyType apocalypseID = NAMEKEY("GameModeBox.wnd:ButtonApocalypse");
 			static const NameKeyType aodID = NAMEKEY("GameModeBox.wnd:ButtonAod");
 			static const NameKeyType oneFlagID = NAMEKEY("GameModeBox.wnd:ButtonOneFlag");
+			static const NameKeyType nomadID = NAMEKEY("GameModeBox.wnd:ButtonNomad");
 			static const NameKeyType cancelID = NAMEKEY("GameModeBox.wnd:ButtonCancel");
 			const Int mode = controlID == classicID ? HOST_MODE_CLASSIC : controlID == directStrikeID ? HOST_MODE_DIRECT_STRIKE
 				: controlID == apocalypseID ? HOST_MODE_APOCALYPSE : controlID == aodID ? HOST_MODE_AOD
-				: controlID == oneFlagID ? HOST_MODE_ONE_FLAG : -1;
+				: controlID == oneFlagID ? HOST_MODE_ONE_FLAG : controlID == nomadID ? HOST_MODE_NOMAD : -1;
 			if (mode < 0 && controlID != cancelID)
 				return MSG_IGNORED;
 			GameModeBoxData *data = (GameModeBoxData *)window->winGetUserData();
@@ -2995,7 +2987,8 @@ namespace
 {
 	enum
 	{
-		PICKER_CARD_W = 340, PICKER_CARD_H = 300, PICKER_GAP = 24, PICKER_PAD = 32, PICKER_CARDS_TOP = 106,
+		// six cards across a 1920 board
+		PICKER_CARD_W = 284, PICKER_CARD_H = 300, PICKER_GAP = 24, PICKER_PAD = 32, PICKER_CARDS_TOP = 106,
 		PICKER_INSET = 14, PICKER_PICTURE_H = 176, PICKER_KEY_W = 220, PICKER_KEY_H = 48,
 		PICKER_PANEL_H = 514,
 	};
@@ -3013,6 +3006,8 @@ namespace
 		{ "GameModeBox.wnd:ButtonAod", "GUI:GameModeAod", "GUI:AodVersion", "GUI:GameModeAodFact", "GUI:GameModeAodSeats", "GUI:GameModeAodSolo", "ReforgedModeAod", HOST_MODE_AOD },
 		// humans only, so never asked for Solo Play: its solo words are its seats'
 		{ "GameModeBox.wnd:ButtonOneFlag", "GUI:GameModeOneFlag", NULL, "GUI:GameModeOneFlagFact", "GUI:GameModeOneFlagSeats", "GUI:GameModeOneFlagSeats", "ReforgedModeOneFlag", HOST_MODE_ONE_FLAG },
+		// computers cannot start without a base, so humans only as well
+		{ "GameModeBox.wnd:ButtonNomad", "GUI:GameModeNomad", NULL, "GUI:GameModeNomadFact", "GUI:GameModeNomadSeats", "GUI:GameModeNomadSeats", "ReforgedModeNomad", HOST_MODE_NOMAD },
 	};
 	enum { PICKER_CARD_COUNT = ARRAY_SIZE(thePickerCards) };
 	/// the card Enter picks: Classic, or Direct Strike when the box has no Classic card
@@ -3139,6 +3134,21 @@ namespace
 				fill(x + pole, b.y + 2 * u, 3 * u, 2 * u, sides[side]);
 				fill(x - s, b.y + b.h - 2 * u - s, s, s, sides[side]);
 				fill(x + 2 * s, b.y + b.h - 2 * u - s, s, s, sides[side]);
+			}
+		}
+		else if (mode == HOST_MODE_NOMAD)
+		{
+			fill(b.x, b.y, b.w, b.h, GameMakeColor(120, 100, 66, 255));				// bare desert
+			const Color oil = GameMakeColor(24, 20, 16, 255);
+			const Int s = max(2, u);
+			const Color sides[2] = { blue, red };
+			for (Int side = 0; side < 2; ++side)
+			{
+				// a lone builder a side, and the derrick it puts up beside it
+				const Int x = side == 0 ? b.x + 3 * u : b.x + b.w - 5 * u;
+				fill(x, cy + u, s, s, sides[side]);
+				fill(x, cy - 3 * u, 2 * u, 3 * u, oil);
+				fill(x + u / 2, cy - 4 * u, u, u, oil);
 			}
 		}
 		else
@@ -3306,7 +3316,7 @@ void AskGameMode(void (*answer)(Int mode), Bool modsOnly, Bool solo)
 		return;
 	GameWindow *panel = TheWindowManager->winGetWindowFromId(box, NAMEKEY("GameModeBox.wnd:MessageBoxParent"));
 	static const char *const keys[] = { "GameModeBox.wnd:ButtonClassic", "GameModeBox.wnd:ButtonDirectStrike",
-		"GameModeBox.wnd:ButtonApocalypse", "GameModeBox.wnd:ButtonAod", "GameModeBox.wnd:ButtonOneFlag", "GameModeBox.wnd:ButtonCancel" };
+		"GameModeBox.wnd:ButtonApocalypse", "GameModeBox.wnd:ButtonAod", "GameModeBox.wnd:ButtonOneFlag", "GameModeBox.wnd:ButtonNomad", "GameModeBox.wnd:ButtonCancel" };
 	const Int count = (Int)ARRAY_SIZE(keys);
 	const Int cards = count - 1;		// Cancel last
 	GameWindow *buttons[ARRAY_SIZE(keys)];

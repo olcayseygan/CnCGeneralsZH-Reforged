@@ -1592,15 +1592,11 @@ GUI:CaptainTwoTeams
 END
 
 GUI:SmallMap
-"Small Map"
-END
-
-TOOLTIP:SmallMap
-"Start with one builder on a tiny map. No supplies: build oil derricks for money."
+"Nomad"
 END
 
 GUI:SmallMapNoComputers
-"Small Map: no computer players."
+"Nomad: no computer players."
 END
 
 OBJECT:SmallMapOilDerrick
@@ -1612,7 +1608,7 @@ CONTROLBAR:ConstructSmallMapOilDerrick
 END
 
 CONTROLBAR:ToolTipBuildSmallMapOilDerrick
-"Pumps $200 every 12 seconds. Small Map's only income."
+"Pumps $200 every 12 seconds. Nomad's only income."
 END
 
 GUI:UnitLimit
@@ -8520,6 +8516,18 @@ END
 
 GUI:GameModeOneFlagSeats
 "TEAMS OF 2 OR MORE"
+END
+
+GUI:GameModeNomad
+"NOMAD"
+END
+
+GUI:GameModeNomadFact
+"One builder, oil for money"
+END
+
+GUI:GameModeNomadSeats
+"HUMANS ONLY"
 END
 
 GUI:GameModeAodSolo

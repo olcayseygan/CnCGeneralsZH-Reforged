@@ -765,6 +765,10 @@ UnicodeString LobbyModeName( Int mode )
 		return ModeNameWithVersion( "GUI:RandomMapAod", "GUI:AodVersion" );
 	if (mode == HOST_MODE_COOP)
 		return TheGameText->fetch( "GUI:LobbyModeCoop" );
+	if (mode == HOST_MODE_ONE_FLAG)
+		return TheGameText->fetch( "GUI:Captain" );
+	if (mode == HOST_MODE_NOMAD)
+		return TheGameText->fetch( "GUI:SmallMap" );
 	return TheGameText->fetch( "GUI:LobbyModeClassic" );
 }
 

@@ -143,7 +143,6 @@ static NameKeyType checkBoxProRulesID = NAMEKEY_INVALID;
 static NameKeyType checkBoxDayNightID = NAMEKEY_INVALID;
 static NameKeyType checkBoxSupplyRegrowID = NAMEKEY_INVALID;
 static NameKeyType checkBoxExtremeAIID = NAMEKEY_INVALID;
-static NameKeyType checkBoxSmallMapID = NAMEKEY_INVALID;
 static NameKeyType comboBoxIncomeSharingID = NAMEKEY_INVALID;
 static NameKeyType comboBoxTechRespawnID = NAMEKEY_INVALID;
 static NameKeyType comboBoxSupplyPileLimitID = NAMEKEY_INVALID;
@@ -165,7 +164,6 @@ static GameWindow *checkBoxProRules = NULL;
 static GameWindow *checkBoxDayNight = NULL;
 static GameWindow *checkBoxSupplyRegrow = NULL;
 static GameWindow *checkBoxExtremeAI = NULL;
-static GameWindow *checkBoxSmallMap = NULL;
 static GameWindow *comboBoxIncomeSharing = NULL;
 static GameWindow *comboBoxTechRespawn = NULL;
 static GameWindow *comboBoxSupplyPileLimit = NULL;
@@ -508,7 +506,7 @@ void LANDisableButtons()
 	comboBoxStartingCash->winEnable(false);
 
 	GameWindow *optionalGadgets[] = { comboBoxSuperweapons, comboBoxPeaceTime, comboBoxUnitLimit,
-		checkBoxProRules, checkBoxDayNight, checkBoxSupplyRegrow, checkBoxExtremeAI, checkBoxSmallMap, comboBoxIncomeSharing, comboBoxTechRespawn,
+		checkBoxProRules, checkBoxDayNight, checkBoxSupplyRegrow, checkBoxExtremeAI, comboBoxIncomeSharing, comboBoxTechRespawn,
 		comboBoxSupplyPileLimit, comboBoxGameSpeed };
 	for (Int i = 0; i < (Int)ARRAY_SIZE(optionalGadgets); ++i)
 	{
@@ -993,15 +991,17 @@ static void setOneFlag(Bool oneFlag)
   }
 }
 
-static void handleSmallMapSelection()
+/// Nomad on or off: the Create Game question's mode at the host's room init, or the control socket's
+/// `lan option smallmap`; there is no box in the room
+static void setNomad(Bool nomad)
 {
   LANGameInfo *myGame = TheLAN->GetMyGame();
 
-  if (myGame == NULL || checkBoxSmallMap == NULL || myGame->getSmallMap() == GadgetCheckBoxIsChecked( checkBoxSmallMap ))
+  if (myGame == NULL || myGame->getSmallMap() == nomad)
     return;
 
-  // ticked, the room's next update stages a Tiny map for the seats (FitSmallMapRoom) and sends it
-  myGame->setSmallMap( GadgetCheckBoxIsChecked( checkBoxSmallMap ) );
+  // on, the room's next update stages a Tiny map for the seats (FitSmallMapRoom) and sends it
+  myGame->setSmallMap( nomad );
   myGame->resetAccepted();
 
   if (myGame->amIHost() && !s_isIniting)
@@ -1127,7 +1127,6 @@ void InitLanGameGadgets( void )
   checkBoxDayNightID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxDayNight" ) );
   checkBoxSupplyRegrowID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxSupplyRegrow" ) );
   checkBoxExtremeAIID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxExtremeAI" ) );
-  checkBoxSmallMapID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxSmallMap" ) );
   comboBoxIncomeSharingID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxIncomeSharing" ) );
   comboBoxTechRespawnID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxTechRespawn" ) );
   comboBoxSupplyPileLimitID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxSupplyPileLimit" ) );
@@ -1186,11 +1185,6 @@ void InitLanGameGadgets( void )
   DEBUG_ASSERTCRASH(checkBoxExtremeAI, ("Could not find the checkBoxExtremeAI"));
 	if (checkBoxExtremeAI)
 		UpdateExtremeAICheckBox(checkBoxExtremeAI, TheLAN->GetMyGame(), TheLAN->AmIHost());
-
-  checkBoxSmallMap = TheWindowManager->winGetWindowFromId( parentLanGameOptions, checkBoxSmallMapID );
-  DEBUG_ASSERTCRASH(checkBoxSmallMap, ("Could not find the checkBoxSmallMap"));
-	if (checkBoxSmallMap)
-		UpdateSmallMapCheckBox(checkBoxSmallMap, TheLAN->GetMyGame(), TheLAN->AmIHost());
   comboBoxIncomeSharing =TheWindowManager->winGetWindowFromId( parentLanGameOptions, comboBoxIncomeSharingID );
   DEBUG_ASSERTCRASH(comboBoxIncomeSharing, ("Could not find the comboBoxIncomeSharing"));
 	if (comboBoxIncomeSharing)
@@ -1326,7 +1320,6 @@ void DeinitLanGameGadgets( void )
   checkBoxDayNight = NULL;
   checkBoxSupplyRegrow = NULL;
   checkBoxExtremeAI = NULL;
-  checkBoxSmallMap = NULL;
   comboBoxIncomeSharing = NULL;
   comboBoxTechRespawn = NULL;
   comboBoxSupplyPileLimit = NULL;
@@ -1375,6 +1368,8 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	// alone: the gadgets setOneFlag's round touches are not up yet, and the new room seats its host alone
 	if (TheLAN->AmIHost() && TheHostGameMode == HOST_MODE_ONE_FLAG && TheLAN->GetMyGame() != NULL)
 		TheLAN->GetMyGame()->setCaptain( TRUE );
+	if (TheLAN->AmIHost() && TheHostGameMode == HOST_MODE_NOMAD && TheLAN->GetMyGame() != NULL)
+		TheLAN->GetMyGame()->setSmallMap( TRUE );
 	TheHostGameMode = HOST_MODE_CLASSIC;	// Direct Connect's room and the next Create Game ask again
 
 	LANbuttonPushed = false;
@@ -1587,8 +1582,6 @@ void updateGameOptions( void )
 			UpdateSupplyRegrowCheckBox( checkBoxSupplyRegrow, theGame, TheLAN->AmIHost() );
 		if (checkBoxExtremeAI)
 			UpdateExtremeAICheckBox( checkBoxExtremeAI, theGame, TheLAN->AmIHost() );
-		if (checkBoxSmallMap)
-			UpdateSmallMapCheckBox( checkBoxSmallMap, theGame, TheLAN->AmIHost() );
 		if (comboBoxIncomeSharing)
 			UpdateIncomeSharingComboBox( comboBoxIncomeSharing, theGame, TheLAN->AmIHost() );
 		if (comboBoxTechRespawn)
@@ -1916,13 +1909,6 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 				if ( controlID == checkBoxExtremeAIID )
 				{
 					handleExtremeAISelection();
-					break;
-				}
-
-
-				if ( controlID == checkBoxSmallMapID )
-				{
-					handleSmallMapSelection();
 					break;
 				}
 
@@ -2760,8 +2746,6 @@ Bool LanControl_command( const char *args, std::string *out )
 			box = checkBoxSupplyRegrow;
 		else if (key == "extremeai")
 			box = checkBoxExtremeAI;
-		else if (key == "smallmap")
-			box = checkBoxSmallMap;
 		Bool done = FALSE;
 		if (box != NULL)
 		{
@@ -2777,6 +2761,15 @@ Bool LanControl_command( const char *args, std::string *out )
 				setOneFlag( value != 0 );
 			else
 				why = "only the host picks One Flag";
+		}
+		else if (key == "smallmap")
+		{
+			// Nomad is the room's mode too, picked at Create Game
+			done = game->amIHost();
+			if (done)
+				setNomad( value != 0 );
+			else
+				why = "only the host picks Nomad";
 		}
 		else if (key == "unitlimit")
 			done = lanPick( comboBoxUnitLimit, value, "unit limit", &why );

@@ -16048,15 +16048,11 @@ GUI:CaptainTwoTeams
 END
 
 GUI:SmallMap
-"Küçük Harita"
-END
-
-TOOLTIP:SmallMap
-"Küçük bir haritada tek inşaatçıyla başla. İkmal yok: para için petrol kuyusu kur."
+"Göçebe"
 END
 
 GUI:SmallMapNoComputers
-"Küçük Harita: bilgisayar oyuncusu olamaz."
+"Göçebe: bilgisayar oyuncusu olamaz."
 END
 
 OBJECT:SmallMapOilDerrick
@@ -16068,7 +16064,7 @@ CONTROLBAR:ConstructSmallMapOilDerrick
 END
 
 CONTROLBAR:ToolTipBuildSmallMapOilDerrick
-"12 saniyede bir $200 çıkarır. Küçük Harita'da tek gelir."
+"12 saniyede bir $200 çıkarır. Göçebe'de tek gelir."
 END
 
 GUI:UnitLimit
@@ -22733,6 +22729,18 @@ END
 
 GUI:GameModeOneFlagSeats
 "EN AZ 2 KİŞİLİK TAKIMLAR"
+END
+
+GUI:GameModeNomad
+"GÖÇEBE"
+END
+
+GUI:GameModeNomadFact
+"Tek inşaatçı, para petrolden"
+END
+
+GUI:GameModeNomadSeats
+"YALNIZ İNSANLAR"
 END
 
 GUI:GameModeAodSolo

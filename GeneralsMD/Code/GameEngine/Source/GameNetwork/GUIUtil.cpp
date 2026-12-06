@@ -2980,20 +2980,29 @@ WindowMsgHandledType GameModeBoxSystem(GameWindow *window, UnsignedInt msg, Wind
 	 mode.py draws it).  GameModeBox.wnd (Tools/gamemode_layout.py) brings the windows: the modal root,
 	 its panel, and four buttons whose clicks GameModeBoxSystem answers.  Nothing of EA's message box is
 	 drawn: the panel is the box (frame A on its glass, the title with its question after it, the lit
-	 rule), the three mode buttons are cards 340 by 300 (40 over Cancel) with the mode's painting (a drawn emblem without it), the name and its version
+	 rule), the mode buttons are cards 340 by 300 in rows of three, a short last row centred (40 over Cancel) with the mode's painting (a drawn emblem without it), the name and its version
 	 tag, a line and the seats, the default one lit as Enter's key, and Cancel is a key at the foot's
 	 right with the hint at its left.  Every number is at 1080 on the menu board. */
 namespace
 {
 	enum
 	{
-		// six cards across a 1920 board
-		PICKER_CARD_W = 284, PICKER_CARD_H = 300, PICKER_GAP = 24, PICKER_PAD = 32, PICKER_CARDS_TOP = 106,
+		// rows of three full-size cards: six in two rows, the Mods buttons' five as three over two
+		PICKER_CARD_W = 340, PICKER_CARD_H = 300, PICKER_GAP = 24, PICKER_PAD = 32, PICKER_CARDS_TOP = 106,
 		PICKER_INSET = 14, PICKER_PICTURE_H = 176, PICKER_KEY_W = 220, PICKER_KEY_H = 48,
-		PICKER_PANEL_H = 514,
+		PICKER_FOOT = 108, PICKER_COLUMNS = 3,
 	};
-	/// the box round `cards` cards in a row
-	Int pickerPanelW(Int cards) { return 2 * PICKER_PAD + cards * PICKER_CARD_W + (cards - 1) * PICKER_GAP; }
+	Int pickerColumns(Int cards) { return min((Int)PICKER_COLUMNS, cards); }
+	Int pickerRows(Int cards) { return (cards + PICKER_COLUMNS - 1) / PICKER_COLUMNS; }
+	/// the box round `cards` cards in rows of three
+	Int pickerPanelW(Int cards) { return 2 * PICKER_PAD + pickerColumns(cards) * PICKER_CARD_W + (pickerColumns(cards) - 1) * PICKER_GAP; }
+	Int pickerPanelH(Int cards) { return PICKER_CARDS_TOP + pickerRows(cards) * (PICKER_CARD_H + PICKER_GAP) - PICKER_GAP + PICKER_FOOT; }
+	/// card k's column offset in its row, a short last row centred under the full ones (in card steps times two)
+	Int pickerHalfSteps(Int k, Int cards)
+	{
+		const Int row = k / PICKER_COLUMNS, inRow = min((Int)PICKER_COLUMNS, cards - row * PICKER_COLUMNS);
+		return 2 * (k % PICKER_COLUMNS) + (pickerColumns(cards) - inRow);
+	}
 	Bool thePickerModsOnly = TRUE;		///< the box up now is the Mods buttons' (no Classic card)
 	Bool thePickerSolo = FALSE;				///< Solo Play's words
 	/// `picture` is the card's painting (ReforgedModeArt.ini); the drawn emblem stands in when it is missing
@@ -3347,19 +3356,21 @@ void AskGameMode(void (*answer)(Int mode), Bool modsOnly, Bool solo)
 	GameWindow *cancel = buttons[cards];
 	if (TouchUI_enabled())
 	{
-		// touch: the box over the safe area, the cards across it (260 dp at most, never taller than half
-		// again their width), Cancel at the foot's left
+		// touch: the box over the safe area, the cards in rows of three across it (260 dp at most, never
+		// taller than half again their width), Cancel at the foot's left
 		const IRegion2D s = TouchBox::safe();
 		TouchBox::place(panel, s);
 		const Int n = cards - first, gap = TouchUI_gap();
-		const Int cardW = min(TouchBox::dp(260.0f), (s.hi.x - s.lo.x - 2 * px(PICKER_PAD) - (n - 1) * gap) / n);
+		const Int columns = pickerColumns(n), rows = pickerRows(n);
+		const Int cardW = min(TouchBox::dp(260.0f), (s.hi.x - s.lo.x - 2 * px(PICKER_PAD) - (columns - 1) * gap) / columns);
 		const Int top = s.lo.y + px(PICKER_CARDS_TOP);
-		const Int cardH = min(TouchBox::keysTop() - 2 * gap - top, cardW * 3 / 2);
-		const Int x0 = s.lo.x + (s.hi.x - s.lo.x - n * cardW - (n - 1) * gap) / 2;
+		const Int cardH = min((TouchBox::keysTop() - 2 * gap - top - (rows - 1) * gap) / rows, cardW * 3 / 2);
+		const Int x0 = s.lo.x + (s.hi.x - s.lo.x - columns * cardW - (columns - 1) * gap) / 2;
 		for (Int i = first; i < cards; ++i)
 		{
-			const Int x = x0 + (i - first) * (cardW + gap);
-			TouchBox::place(buttons[i], MenuBox::region(x, top, x + cardW, top + cardH));
+			const Int k = i - first;
+			const Int x = x0 + pickerHalfSteps(k, n) * (cardW + gap) / 2, y = top + (k / PICKER_COLUMNS) * (cardH + gap);
+			TouchBox::place(buttons[i], MenuBox::region(x, y, x + cardW, y + cardH));
 			buttons[i]->winSetDrawFunc(drawPickerCard);
 			buttons[i]->winHide(FALSE);
 		}
@@ -3369,14 +3380,16 @@ void AskGameMode(void (*answer)(Int mode), Bool modsOnly, Bool solo)
 	{
 		Int rootW, rootH;
 		box->winGetSize(&rootW, &rootH);
-		const Int panelW = px(pickerPanelW(cards - first)), panelH = px(PICKER_PANEL_H);
+		const Int n = cards - first;
+		const Int panelW = px(pickerPanelW(n)), panelH = px(pickerPanelH(n));
 		panel->winSetSize(panelW, panelH);
 		panel->winSetPosition((rootW - panelW) / 2, (rootH - panelH) / 2);
-		const Int cardsY = px(PICKER_CARDS_TOP);
 		for (Int i = first; i < cards; ++i)
 		{
+			const Int k = i - first;
 			buttons[i]->winSetSize(px(PICKER_CARD_W), px(PICKER_CARD_H));
-			buttons[i]->winSetPosition(px(PICKER_PAD + (i - first) * (PICKER_CARD_W + PICKER_GAP)), cardsY);
+			buttons[i]->winSetPosition(px(PICKER_PAD + pickerHalfSteps(k, n) * (PICKER_CARD_W + PICKER_GAP) / 2),
+				px(PICKER_CARDS_TOP + (k / PICKER_COLUMNS) * (PICKER_CARD_H + PICKER_GAP)));
 			buttons[i]->winSetDrawFunc(drawPickerCard);
 			buttons[i]->winHide(FALSE);
 		}

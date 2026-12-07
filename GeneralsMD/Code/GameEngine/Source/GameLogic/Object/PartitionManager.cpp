@@ -5585,11 +5585,17 @@ struct RecordedLookers
 	Int m_cornerY;
 	Int m_side;
 	const UnsignedByte *m_revealedCells;
-	Int m_playerIndex;
+	Int m_playerIndices[ MAX_PLAYER_COUNT ];	///< highest index first, the order the players used to be drawn in
+	Int m_playerCount;
 	Bool m_reveal;		///< add the looker, or take it away again
 };
 
 //-----------------------------------------------------------------------------
+/** Every player the sighting is for is applied cell by cell here, where the circle used to be drawn
+	once a player: a 16-seat team walked the same cells sixteen times. A cell's counts, its shroud edges
+	and what they remember or forget are each one player's alone, and each player still meets the cells
+	in the circle's order, so every player's cells end where they did and their edges fire on the same
+	cells against the same neighbours. */
 static void hLineRecordedLooker( Int x1, Int x2, Int y, void *lookersVoid )
 {
 	const RecordedLookers *lookers = (const RecordedLookers *)lookersVoid;
@@ -5597,25 +5603,31 @@ static void hLineRecordedLooker( Int x1, Int x2, Int y, void *lookersVoid )
 		return;
 
 	const UnsignedByte *revealed = lookers->m_revealedCells + ( y - lookers->m_cornerY ) * lookers->m_side - lookers->m_cornerX;
-	for( Int x = max( x1, 0 ); x <= min( x2, ThePartitionManager->getCellCountX() - 1 ); ++x )
+	const Int lastX = min( x2, ThePartitionManager->getCellCountX() - 1 );
+	for( Int x = max( x1, 0 ); x <= lastX; ++x )
 	{
-		if( !revealed[ x ] )
+		const UnsignedByte flags = revealed[ x ];
+		if( !flags )
 			continue;
 
 		PartitionCell *cell = ThePartitionManager->getCellAt( x, y );
-		if( revealed[ x ] & SIGHT_CELL_GROUND )
+		for( Int player = 0; player < lookers->m_playerCount; ++player )
 		{
-			if( lookers->m_reveal )
-				cell->addLooker( lookers->m_playerIndex );
-			else
-				cell->removeLooker( lookers->m_playerIndex );
-		}
-		if( revealed[ x ] & SIGHT_CELL_AIR )
-		{
-			if( lookers->m_reveal )
-				cell->addAirLooker( lookers->m_playerIndex );
-			else
-				cell->removeAirLooker( lookers->m_playerIndex );
+			const Int playerIndex = lookers->m_playerIndices[ player ];
+			if( flags & SIGHT_CELL_GROUND )
+			{
+				if( lookers->m_reveal )
+					cell->addLooker( playerIndex );
+				else
+					cell->removeLooker( playerIndex );
+			}
+			if( flags & SIGHT_CELL_AIR )
+			{
+				if( lookers->m_reveal )
+					cell->addAirLooker( playerIndex );
+				else
+					cell->removeAirLooker( playerIndex );
+			}
 		}
 	}
 }
@@ -5674,16 +5686,17 @@ void PartitionManager::applyRecordedReveal( const SightingInfo *sighting, Bool r
 	lookers.m_side = 2 * cellRadius + 1;
 	lookers.m_revealedCells = &sighting->m_revealedCells[0];
 	lookers.m_reveal = reveal;
-
-	DiscreteCircle circle( cellCenterX, cellCenterY, cellRadius );
+	lookers.m_playerCount = 0;
 	for( Int currentIndex = ThePlayerList->getPlayerCount() - 1; currentIndex >= 0; currentIndex-- )
 	{
 		if( BitTest( sighting->m_forWhom, ThePlayerList->getNthPlayer( currentIndex )->getPlayerMask() ) )
-		{
-			lookers.m_playerIndex = currentIndex;
-			circle.drawCircle( hLineRecordedLooker, &lookers );
-		}
+			lookers.m_playerIndices[ lookers.m_playerCount++ ] = currentIndex;
 	}
+	if( lookers.m_playerCount == 0 )
+		return;
+
+	DiscreteCircle circle( cellCenterX, cellCenterY, cellRadius );
+	circle.drawCircle( hLineRecordedLooker, &lookers );
 }
 
 //-----------------------------------------------------------------------------

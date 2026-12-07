@@ -35845,6 +35845,87 @@ TEST(flowfield_walk_estimate_counts_the_way_round)
 	CHECK(walledWalk == walled.estimateWalkDistance(FLOW_LOCO_VEHICLE, from, to));
 }
 
+/* #1102: a field's line used to run along a wall at the edge of the wall cost (clearance 15) and
+	 turn at the corner. The medial charge pulls it toward the middle of the open ground, so a tank six
+	 cells off a long wall, far from its goal, steers away from the wall instead of straight along it. */
+TEST(flowfield_medial_charge_lifts_a_far_route_off_the_wall)
+{
+	FlowFieldEngine engine;
+	engine.initBlankForTest(64, 64);
+	for (int32_t y = 0; y < 64; ++y)
+	{
+		const int32_t wallCells = std::min(y, 63 - y);
+		for (int32_t x = 0; x < 64; ++x)
+			engine.setTestCellCost(FLOW_LOCO_VEHICLE, x, y, 1, static_cast<uint8_t>(std::min(60, 5 * wallCells)));
+	}
+	engine.finalizeTestMap();
+
+	ICoord2D anchor = { 0, 0 };
+	CHECK(engine.ensureReachable(58, 6, LAYER_GROUND, 4, 4, LAYER_GROUND, FLOW_LOCO_VEHICLE, 1, &anchor));
+	const Coord3D unitPos = { 585.0f, 65.0f, 0.0f };
+	const Coord3D goalPos = { 45.0f, 45.0f, 0.0f };
+	FlowSampleResult s = engine.sampleDirection(unitPos, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, 1);
+	CHECK(s.valid);
+	CHECK(s.steerPos.x < unitPos.x);
+	// 88.8 with the charge, 69.6 without it
+	CHECK(s.steerPos.y > unitPos.y + 15.0f);
+}
+
+/* #1102: smoothing a field over uneven costs dug hollows, cells at or under every open side that
+	 buildDirectionsForClusters read as a second goal; a tank that reached one circled there for good
+	 (11 on a Tournament Urban field). Eight blocks PathLab found to dig one (flowfield.py, seed 30 of
+	 a random search), with buildClearance's 5/7 chamfer; after the lift every reached cell has a way
+	 down. */
+TEST(flowfield_smoothing_leaves_no_second_goal)
+{
+	static const int32_t kSize = 64;
+	static const int32_t kBlocks[8][4] = { { 42, 26, 44, 31 }, { 24, 11, 32, 19 }, { 49, 16, 52, 25 }, { 8, 41, 13, 43 },
+		{ 12, 18, 22, 26 }, { 49, 30, 59, 33 }, { 33, 9, 38, 15 }, { 35, 44, 38, 50 } };
+	std::vector<uint8_t> clear(kSize * kSize, 60);
+	for (int32_t i = 0; i < kSize; ++i)
+		clear[i] = clear[(kSize - 1) * kSize + i] = clear[i * kSize] = clear[i * kSize + kSize - 1] = 0;
+	for (const auto &b : kBlocks)
+		for (int32_t y = b[1]; y <= b[3]; ++y)
+			for (int32_t x = b[0]; x <= b[2]; ++x)
+				clear[y * kSize + x] = 0;
+	auto relax = [&](int32_t dst, int32_t src, int32_t add)
+	{
+		if (clear[src] + add < clear[dst])
+			clear[dst] = static_cast<uint8_t>(clear[src] + add);
+	};
+	for (int32_t x = 1; x < kSize - 1; ++x)
+		for (int32_t y = 1; y < kSize - 1; ++y)
+			if (clear[y * kSize + x])
+			{
+				const int32_t i = y * kSize + x;
+				relax(i, i - kSize, 5); relax(i, i - 1, 5); relax(i, i - kSize - 1, 7); relax(i, i + kSize - 1, 7);
+			}
+	for (int32_t x = kSize - 2; x > 0; --x)
+		for (int32_t y = kSize - 2; y > 0; --y)
+			if (clear[y * kSize + x])
+			{
+				const int32_t i = y * kSize + x;
+				relax(i, i + kSize, 5); relax(i, i + 1, 5); relax(i, i + kSize + 1, 7); relax(i, i - kSize + 1, 7);
+			}
+
+	FlowFieldEngine engine;
+	engine.initBlankForTest(kSize, kSize);
+	for (const auto &b : kBlocks)
+		for (int32_t y = b[1]; y <= b[3]; ++y)
+			for (int32_t x = b[0]; x <= b[2]; ++x)
+				engine.setTestCellCost(FLOW_LOCO_VEHICLE, x, y, FlowFieldEngine::kBlockedCost, 0);
+	for (int32_t y = 0; y < kSize; ++y)
+		for (int32_t x = 0; x < kSize; ++x)
+			if (clear[y * kSize + x] || x == 0 || y == 0 || x == kSize - 1 || y == kSize - 1)
+				engine.setTestCellCost(FLOW_LOCO_VEHICLE, x, y, 1, clear[y * kSize + x]);
+	engine.finalizeTestMap();
+
+	ICoord2D anchor = { 0, 0 };
+	CHECK(engine.ensureReachable(58, 58, LAYER_GROUND, 4, 4, LAYER_GROUND, FLOW_LOCO_VEHICLE, 1, &anchor));
+	// 1 without the lift
+	CHECK_EQ(engine.countStrandedCellsForTest(anchor.x, anchor.y, FLOW_LOCO_VEHICLE), 0u);
+}
+
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 
 /* A LAN name past the protocol's 12 letters is sent cut with the ellipsis as its twelfth, never chopped bare. */

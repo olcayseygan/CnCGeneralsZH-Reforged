@@ -1269,6 +1269,7 @@ static Bool executeSpawn( const ScenarioAction &action, Player *player, const Co
 	const Real halfHeight = (rows - 1) * action.spacing * 0.5f;
 
 	Int made = 0;
+	ObjectID firstID = INVALID_ID;	///< the log names it, so -tracemove can follow a spawned unit
 	for( Int i = 0; i < action.count; ++i )
 	{
 		Coord3D pos;
@@ -1302,14 +1303,16 @@ static Bool executeSpawn( const ScenarioAction &action, Player *player, const Co
 		if (obj != NULL)
 		{
 			theScenarioFreshSpawns[ action.slot ].push_back( obj->getID() );
+			if (made == 0)
+				firstID = obj->getID();
 			++made;
 		}
 	}
 
 	theScenarioUnitsSpawned += made;
-	DEBUG_LOG(("SCENARIO: frame %d spawn slot %d '%s' %d of %d at (%.0f,%.0f)\n",
+	DEBUG_LOG(("SCENARIO: frame %d spawn slot %d '%s' %d of %d at (%.0f,%.0f), first id %d\n",
 						 action.frame, action.slot, action.selector.str(),
-						 made, action.count, centre.x, centre.y));
+						 made, action.count, centre.x, centre.y, (Int)firstID));
 
 	return made > 0;
 }

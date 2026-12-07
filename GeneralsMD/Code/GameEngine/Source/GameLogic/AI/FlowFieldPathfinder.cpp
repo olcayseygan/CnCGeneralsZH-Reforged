@@ -35,6 +35,25 @@ namespace
 		 lane between two buildings so high that orders swung wide round the outside of a base. */
 	constexpr uint32_t kClearanceWallMax = 15;
 	constexpr uint32_t kClearancePenaltyPeak = 16;
+	/* The wall cost above keeps a vehicle three cells off a face, so a field's shortest line ran along
+		 every building at that distance and turned at its corner; a tank arriving at a building's foot
+		 swung 49 degrees on the spot onto the road past it (PathLab corner.py, todo #1102). A cell
+		 further from the middle of its open ground costs up to kMedialPeak more a step:
+		 peak * (top - c) / top, top the largest clearance within kMedialRadius cells. The line then
+		 bends round the corner in one arc (49 to 30 degrees on the street, path length and time within
+		 half a percent), and 10 is soft enough that the Urban Crusader still threads the rocks (length
+		 1.060 against 1.058; 30 sent it round the north at 1.178). The charge fades in from
+		 kMedialFadeNear to kMedialFadeFull cells off the goal anchor, so a goal by a wall is not pushed
+		 off it. Vehicles only, like the wall cost. */
+	constexpr uint32_t kMedialPeak = 10;
+	constexpr int32_t kMedialRadius = 8;
+	constexpr int32_t kMedialFadeNear = 8;
+	constexpr int32_t kMedialFadeFull = 16;
+	/* sampleDirection reads the gradient of the chain cell this many steps ahead too and steers on the
+		 sum, so the turn at a corner starts before the unit reaches it. Not within kMedialFadeFull of
+		 the goal. */
+	constexpr int32_t kGradientAheadSteps = 4;
+	static_assert(kGradientAheadSteps <= FlowFieldEngine::kLookaheadSteps, "the look-ahead reads a chain cell");
 	constexpr int32_t kClusterShift = 4;
 	static_assert((1 << kClusterShift) == FlowFieldEngine::kClusterSize, "kClusterShift follows kClusterSize");
 
@@ -133,6 +152,7 @@ void FlowFieldEngine::reset()
 	{
 		cost_[c].clear();
 		clearance_[c].clear();
+		medial_[c].clear();
 		hpaLayers_[c].nodes.clear();
 		hpaLayers_[c].freeNodeIds.clear();
 		hpaLayers_[c].hBorders.clear();
@@ -464,6 +484,7 @@ void FlowFieldEngine::initFromMap(
 	{
 		cost_[c].assign(groundCellCount_, kBlockedCost);
 		clearance_[c].assign(groundCellCount_, 0);
+		medial_[c].assign(groundCellCount_, 0);
 	}
 	congestion_.assign(groundCellCount_, 0);
 	activeCongestionCells_.clear();
@@ -472,6 +493,7 @@ void FlowFieldEngine::initFromMap(
 
 	FlowGridRect fullRect{ 0, 0, width_ - 1, height_ - 1 };
 	syncCellsFromMap(map, fullRect, clearance);
+	rebuildMedial(fullRect);
 
 	if (layers)
 	{
@@ -564,6 +586,7 @@ void FlowFieldEngine::initBlankForTest(int32_t width, int32_t height)
 	{
 		cost_[c].assign(groundCellCount_, kNormalCost);
 		clearance_[c].assign(groundCellCount_, 8);
+		medial_[c].assign(groundCellCount_, 0);
 	}
 	congestion_.assign(groundCellCount_, 0);
 	activeCongestionCells_.clear();
@@ -578,6 +601,24 @@ void FlowFieldEngine::setTestCellCost(uint8_t locoClass, int32_t x, int32_t y, u
 	const int32_t idx = cellIndex(x, y);
 	cost_[locoClass][idx] = cost;
 	clearance_[locoClass][idx] = clearance;
+}
+
+uint32_t FlowFieldEngine::countStrandedCellsForTest(int32_t anchorX, int32_t anchorY, FlowLocoClass locoClass) const
+{
+	for (const CachedField &field : cache_)
+	{
+		if (!field.inUse || field.goalX != anchorX || field.goalY != anchorY || field.locoClass != locoClass)
+			continue;
+		const int32_t goalNode = cellIndex(anchorX, anchorY);
+		uint32_t stranded = 0;
+		for (int32_t idx = 0; idx < groundCellCount_; ++idx)
+		{
+			if (idx != goalNode && field.integration[idx] < kUnreachableCost && field.direction[idx] == kDirGoal)
+				++stranded;
+		}
+		return stranded;
+	}
+	return 0;
 }
 
 void FlowFieldEngine::addTestBridge(const FlowBridgeDesc &desc)
@@ -602,6 +643,7 @@ void FlowFieldEngine::addTestBridge(const FlowBridgeDesc &desc)
 void FlowFieldEngine::finalizeTestMap()
 {
 	rebuildBridgeLookup();
+	rebuildMedial({ 0, 0, width_ - 1, height_ - 1 });
 
 	const int32_t hBorderCount = clustersX_ * std::max<int32_t>(0, clustersY_ - 1);
 	const int32_t vBorderCount = std::max<int32_t>(0, clustersX_ - 1) * clustersY_;
@@ -638,7 +680,10 @@ void FlowFieldEngine::onDirtyRegion(
 	syncCellsFromMap(map, dirty, clearance);
 	updateHpaInDirtyRect(dirty);
 	++topologyEpoch_;
-	invalidateIntersectingFields(dirty);
+	// the medial charge reads clearance kMedialRadius cells away, so a field that far out is stale too
+	const FlowGridRect reach = clampRect({ dirty.minX - kMedialRadius, dirty.minY - kMedialRadius, dirty.maxX + kMedialRadius, dirty.maxY + kMedialRadius });
+	rebuildMedial(reach);
+	invalidateIntersectingFields(reach);
 }
 
 void FlowFieldEngine::onTestDirtyRegion(const FlowGridRect &dirtyBounds)
@@ -652,7 +697,54 @@ void FlowFieldEngine::onTestDirtyRegion(const FlowGridRect &dirtyBounds)
 
 	updateHpaInDirtyRect(dirty);
 	++topologyEpoch_;
-	invalidateIntersectingFields(dirty);
+	const FlowGridRect reach = clampRect({ dirty.minX - kMedialRadius, dirty.minY - kMedialRadius, dirty.maxX + kMedialRadius, dirty.maxY + kMedialRadius });
+	rebuildMedial(reach);
+	invalidateIntersectingFields(reach);
+}
+
+void FlowFieldEngine::rebuildMedial(const FlowGridRect &rect)
+{
+	const FlowGridRect r = clampRect(rect);
+	if (r.minX > r.maxX || r.minY > r.maxY)
+		return;
+
+	// the largest clearance in a (2 * kMedialRadius + 1) square, a row pass then a column pass
+	const int32_t rowMinY = std::max<int32_t>(0, r.minY - kMedialRadius);
+	const int32_t rowMaxY = std::min<int32_t>(height_ - 1, r.maxY + kMedialRadius);
+	const int32_t spanW = r.maxX - r.minX + 1;
+	std::vector<uint8_t> rowTop(static_cast<size_t>(spanW) * static_cast<size_t>(rowMaxY - rowMinY + 1));
+	for (uint8_t loco = 0; loco < FLOW_LOCO_CLASS_COUNT; ++loco)
+	{
+		if (loco == FLOW_LOCO_INFANTRY)
+			continue;
+		const uint8_t *clear = clearance_[loco].data();
+		uint8_t *medial = medial_[loco].data();
+		for (int32_t y = rowMinY; y <= rowMaxY; ++y)
+		{
+			for (int32_t x = r.minX; x <= r.maxX; ++x)
+			{
+				const int32_t x0 = std::max<int32_t>(0, x - kMedialRadius);
+				const int32_t x1 = std::min<int32_t>(width_ - 1, x + kMedialRadius);
+				uint8_t top = 0;
+				for (int32_t sx = x0; sx <= x1; ++sx)
+					top = std::max(top, clear[cellIndex(sx, y)]);
+				rowTop[(y - rowMinY) * spanW + (x - r.minX)] = top;
+			}
+		}
+		for (int32_t y = r.minY; y <= r.maxY; ++y)
+		{
+			const int32_t y0 = std::max<int32_t>(0, y - kMedialRadius);
+			const int32_t y1 = std::min<int32_t>(height_ - 1, y + kMedialRadius);
+			for (int32_t x = r.minX; x <= r.maxX; ++x)
+			{
+				uint32_t top = 0;
+				for (int32_t sy = y0; sy <= y1; ++sy)
+					top = std::max<uint32_t>(top, rowTop[(sy - rowMinY) * spanW + (x - r.minX)]);
+				const int32_t idx = cellIndex(x, y);
+				medial[idx] = top ? static_cast<uint8_t>(kMedialPeak * (top - clear[idx]) / top) : 0;
+			}
+		}
+	}
 }
 
 void FlowFieldEngine::noteCongestion(const Coord3D &worldPos)
@@ -1782,6 +1874,7 @@ void FlowFieldEngine::runCorridorDijkstra(
 
 	const uint8_t *costRow = cost_[loco].data();
 	const uint8_t *clearRow = clearance_[loco].data();
+	const uint8_t *medialRow = medial_[loco].data();
 	const uint8_t *congestionRow = congestion_.empty() ? NULL : congestion_.data();
 	const uint8_t *computedRow = field.clusterComputed.data();
 	const Bool clearPenalty = (loco != FLOW_LOCO_INFANTRY);
@@ -1845,6 +1938,12 @@ void FlowFieldEngine::runCorridorDijkstra(
 					const uint32_t clr = clearRow[nIdx];
 					if (clr < kClearanceWallMax)
 						step += clearPenaltyOf[clr];
+					if (medialRow[nIdx])
+					{
+						const int32_t pastNear = std::max(std::abs(nx - field.goalX), std::abs(ny - field.goalY)) - kMedialFadeNear;
+						if (pastNear > 0)
+							step += medialRow[nIdx] * static_cast<uint32_t>(std::min(pastNear, kMedialFadeFull - kMedialFadeNear)) / static_cast<uint32_t>(kMedialFadeFull - kMedialFadeNear);
+					}
 				}
 				if (congestionRow)
 					step += congestionRow[nIdx];
@@ -1927,6 +2026,8 @@ void FlowFieldEngine::smoothPotentialField(
 	const int32_t goalNode = toNodeIndex(field.goalX, field.goalY, field.goalLayer);
 	static constexpr int32_t kFluidPasses = 16;
 	static constexpr uint32_t kWallReflectPush = 28;
+	static constexpr size_t kLiftWorkPerCell = 32;	// queue entries a smoothed cell may cost the lift, at most
+	const uint8_t *costRow = cost_[loco].data();
 
 	/* Which cells a pass averages, and which of their four sides lead to a reachable passable cell,
 		 cannot change between passes (an average stays under kUnreachableCost), so they are found once
@@ -1992,6 +2093,60 @@ void FlowFieldEngine::smoothPotentialField(
 			if (avg > kMaxValidCost)
 				avg = kMaxValidCost;
 			integ[idx] = static_cast<uint16_t>(avg);
+		}
+	}
+
+	/* The average can dig a hollow: a cell at or under every open side has no direction and reads as
+		 a second goal, and a unit reaching it circles there for good. Tournament Urban's field had 11
+		 of them before roads and 20 with the road discount (PathLab flowfield.py, FLOW_SMOOTH_FLOOR).
+		 Every such cell is lifted to one over its lowest neighbour, first in first out from the sweep's
+		 order; a lift can sink a neighbour under its own lowest, so its neighbours are queued too.
+		 "Neighbour" is what buildDirectionsForClusters steps to, the eight with its corner rule: the
+		 four sides alone missed a pocket whose way down was a diagonal past cells the corridor never
+		 reached, and lifting that pocket one step at a time toward kMaxValidCost ran a replay-check
+		 match out of memory. With the same eight every lift is bounded by the Dijkstra chain down to
+		 the goal or a bridge portal, neither of which is smoothed. */
+	const int32_t neighbourStep[kDirCount] = {
+		kDx[0] + kDy[0] * width_, kDx[1] + kDy[1] * width_, kDx[2] + kDy[2] * width_, kDx[3] + kDy[3] * width_,
+		kDx[4] + kDy[4] * width_, kDx[5] + kDy[5] * width_, kDx[6] + kDy[6] * width_, kDx[7] + kDy[7] * width_ };
+	scratchSmoothOpen_.assign(groundCellCount_, 0);
+	scratchLiftQueue_.clear();
+	for (size_t i = 0; i < count; ++i)
+	{
+		const int32_t idx = static_cast<int32_t>(scratchSmoothCells_[i] & 0x0FFFFFFFu);
+		scratchSmoothOpen_[idx] = 1;
+		scratchLiftQueue_.push_back(idx);
+	}
+	// ponytail: a hard cap on the work in case some other link down is missed; a field past it keeps
+	// its hollows (units circle there) instead of the process running out of memory.
+	const size_t liftBudget = count * kLiftWorkPerCell;
+	for (size_t head = 0; head < scratchLiftQueue_.size(); ++head)
+	{
+		const int32_t idx = scratchLiftQueue_[head];
+		const int32_t x = idx % width_;
+		const int32_t y = idx / width_;
+		uint8_t reachable = 0;
+		uint32_t lowest = kMaxValidCost;
+		for (int32_t dir = 0; dir < kDirCount; ++dir)
+		{
+			const int32_t nx = x + kDx[dir];
+			const int32_t ny = y + kDy[dir];
+			if (nx < 0 || nx >= width_ || ny < 0 || ny >= height_)
+				continue;
+			if (dir >= kCardinalCount
+				&& (costRow[idx + kDx[dir]] == kBlockedCost || costRow[idx + kDy[dir] * width_] == kBlockedCost))
+				continue;
+			reachable |= static_cast<uint8_t>(1u << dir);
+			lowest = std::min<uint32_t>(lowest, integ[idx + neighbourStep[dir]]);
+		}
+		if (integ[idx] > lowest || lowest >= kMaxValidCost)
+			continue;
+		integ[idx] = static_cast<uint16_t>(lowest + 1u);
+		for (int32_t dir = 0; dir < kDirCount; ++dir)
+		{
+			const int32_t next = idx + neighbourStep[dir];
+			if ((reachable & (1u << dir)) && scratchSmoothOpen_[next] && scratchLiftQueue_.size() < liftBudget)
+				scratchLiftQueue_.push_back(next);
 		}
 	}
 }
@@ -2552,18 +2707,44 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 
 		if (clearance_[locoClass][startNode] >= 10)
 		{
-			const int32_t cC = field->integration[startNode];
-			const int32_t cL = (ux > 0 && isGroundPassable(static_cast<uint8_t>(locoClass), ux - 1, uy) && field->integration[startNode - 1] < kUnreachableCost) ? field->integration[startNode - 1] : cC;
-			const int32_t cR = (ux + 1 < width_ && isGroundPassable(static_cast<uint8_t>(locoClass), ux + 1, uy) && field->integration[startNode + 1] < kUnreachableCost) ? field->integration[startNode + 1] : cC;
-			const int32_t cU = (uy > 0 && isGroundPassable(static_cast<uint8_t>(locoClass), ux, uy - 1) && field->integration[startNode - width_] < kUnreachableCost) ? field->integration[startNode - width_] : cC;
-			const int32_t cD = (uy + 1 < height_ && isGroundPassable(static_cast<uint8_t>(locoClass), ux, uy + 1) && field->integration[startNode + width_] < kUnreachableCost) ? field->integration[startNode + width_] : cC;
-			const Real gx = static_cast<Real>(cL - cR);
-			const Real gy = static_cast<Real>(cU - cD);
-			const Real gLen = sqrtf(gx * gx + gy * gy);
-			if (gLen > 0.01f)
+			// the integration's central difference at a ground cell, a shut or unreached side reading as the cell
+			auto gradientAt = [&](int32_t gx0, int32_t gy0, Real &outX, Real &outY) -> Bool
 			{
-				const Real gdx = gx / gLen;
-				const Real gdy = gy / gLen;
+				const int32_t node = cellIndex(gx0, gy0);
+				const int32_t cC = field->integration[node];
+				const int32_t cL = (gx0 > 0 && isGroundPassable(static_cast<uint8_t>(locoClass), gx0 - 1, gy0) && field->integration[node - 1] < kUnreachableCost) ? field->integration[node - 1] : cC;
+				const int32_t cR = (gx0 + 1 < width_ && isGroundPassable(static_cast<uint8_t>(locoClass), gx0 + 1, gy0) && field->integration[node + 1] < kUnreachableCost) ? field->integration[node + 1] : cC;
+				const int32_t cU = (gy0 > 0 && isGroundPassable(static_cast<uint8_t>(locoClass), gx0, gy0 - 1) && field->integration[node - width_] < kUnreachableCost) ? field->integration[node - width_] : cC;
+				const int32_t cD = (gy0 + 1 < height_ && isGroundPassable(static_cast<uint8_t>(locoClass), gx0, gy0 + 1) && field->integration[node + width_] < kUnreachableCost) ? field->integration[node + width_] : cC;
+				const Real gx = static_cast<Real>(cL - cR);
+				const Real gy = static_cast<Real>(cU - cD);
+				const Real gLen = sqrtf(gx * gx + gy * gy);
+				if (gLen <= 0.01f)
+					return FALSE;
+				outX = gx / gLen;
+				outY = gy / gLen;
+				return TRUE;
+			};
+
+			Real gdx = 0.0f;
+			Real gdy = 0.0f;
+			if (gradientAt(ux, uy, gdx, gdy))
+			{
+				Real aheadX = 0.0f;
+				Real aheadY = 0.0f;
+				if (chainLen >= kGradientAheadSteps
+					&& field->integration[startNode] > static_cast<uint16_t>(kMedialFadeFull * kCardinalCost)
+					&& gradientAt(chainX[kGradientAheadSteps - 1], chainY[kGradientAheadSteps - 1], aheadX, aheadY))
+				{
+					const Real sumX = gdx + aheadX;
+					const Real sumY = gdy + aheadY;
+					const Real sumLen = sqrtf(sumX * sumX + sumY * sumY);
+					if (sumLen > 0.01f)
+					{
+						gdx = sumX / sumLen;
+						gdy = sumY / sumLen;
+					}
+				}
 				if (chLen < 0.01f || (gdx * dirX + gdy * dirY) >= 0.5f)
 				{
 					dirX = gdx;

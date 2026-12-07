@@ -87,6 +87,15 @@ def scene(name: str, seed: int):
                     grid.set_kind(x, y, 0)
             return grid, (6 + jx, 44 + jy), (29 + gx // 2, 29), None
         return grid, (48 + jx, 44 + jy), (30 + gx, 35), None
+    if name == "road":
+        # a block between spawn and goal with room round both sides; the south way runs on a road
+        # strip 2 to 5 cells off the face, the north way on open ground the same distance off
+        grid = bordered(72, 62)
+        box(grid, 26, 14, 46, 46)
+        for y in range(48, 52):
+            for x in range(4, 68):
+                grid.road[y * grid.width + x] = 1
+        return grid, (6 + jx, 28 + jy), (64 + gx, 30 + gy), None
     if name.startswith("map:"):
         # a retail map: from the doc's Urban plaza exit to the road east of it
         grid = pathlab.game_map_grid(name[4:])
@@ -163,7 +172,7 @@ def run(name: str, seed: int, group: str, settings: dict, keep: bool = False) ->
             if u.id not in arrived and not u.moving and u.arrived:
                 arrived[u.id] = tick
     turns, gaps, lengths = [], [], []
-    mouth_turns, mouth_lats, scrapes = [], [], 0
+    mouth_turns, mouth_lats, scrapes, road_shares = [], [], 0, []
     for u in units:
         trail = trails[u.id]
         s = [0.0]
@@ -185,6 +194,10 @@ def run(name: str, seed: int, group: str, settings: dict, keep: bool = False) ->
             gaps.append(min(math.hypot(x - vertex[0], y - vertex[1]) for x, y, _ in trail))
         straight = math.hypot(goal[0] - trail[0][0], goal[1] - trail[0][1])
         lengths.append(s[-1] / max(straight, 1.0))
+        if not u.is_infantry:
+            on_road = sum(s[i + 1] - s[i] for i, (x, y, _) in enumerate(trail[:-1])
+                          if grid.road[int(y // CELL) * grid.width + int(x // CELL)])
+            road_shares.append(on_road / max(s[-1], 1.0))
         if not u.is_infantry and wall_overlap(grid, trail, u.radius):
             scrapes += 1
         m = mouth_measure(name, trail, s)
@@ -195,7 +208,7 @@ def run(name: str, seed: int, group: str, settings: dict, keep: bool = False) ->
            "mturn": mouth_turns, "mlat": mouth_lats, "scrape": scrapes,
            "time": max(arrived.values()) if arrived else MAX_TICKS, "len": sum(lengths) / len(lengths),
            "stuck": sum(1 for u in units if u.moving or u.gave_up),
-           "funnel": tuple(flowfield.FUNNEL_STATS),
+           "funnel": tuple(flowfield.FUNNEL_STATS), "road": road_shares,
            "arrive": [math.hypot(u.x - slots[u.id][0], u.y - slots[u.id][1]) for u in units if slots[u.id]]}
     if keep:
         out["trails"] = trails
@@ -229,6 +242,7 @@ def summary(rows: dict) -> dict:
             "mturn": mean([v for r in all_r for v in r["mturn"]]),
             "mlat": mean([v for r in all_r for v in r["mlat"]]),
             "scrape": sum(r["scrape"] for r in all_r),
+            "road": mean([v for r in all_r for v in r["road"]]),
             "arrive": mean([v for r in all_r for v in r["arrive"]]),
             "arrive_max": max(v for r in all_r for v in r["arrive"]),
             "cells": sum(r["funnel"][1] for r in all_r) / max(1, sum(r["funnel"][0] for r in all_r))}
@@ -241,7 +255,7 @@ def mean(values: list) -> float:
 def fmt(label: str, s: dict) -> str:
     return (f"{label:<30} turn {s['turn']:5.1f} worst {s['worst']:5.1f} mouth {s['mturn']:5.1f} "
             f"off-axis {s['mlat']:5.1f}  time {s['time']:5.0f}  len {s['len']:.3f}  stuck {s['stuck']}  "
-            f"wall {s['scrape']}  off-slot {s['arrive']:.1f}/{s['arrive_max']:.0f}"
+            f"wall {s['scrape']}  off-slot {s['arrive']:.1f}/{s['arrive_max']:.0f}  road {s['road']:.2f}"
             + (f"  cells/sample {s['cells']:.0f}" if s["cells"] else ""))
 
 
@@ -273,6 +287,8 @@ CANDIDATES = (
     ("pull 12, width 15", {"FLOW_PULL_CELLS": 12, "FLOW_PULL_WIDTH": 15}),
     ("medial 30", {"FLOW_MEDIAL_PEAK": 30}),
     ("medial 30 + ahead 4", {"FLOW_MEDIAL_PEAK": 30, "FLOW_AHEAD_CELLS": 4}),
+    # the game's default since #1102 (kMedialPeak, kGradientAheadSteps); "game" above is the field before it
+    ("medial 10 + ahead 4", {"FLOW_MEDIAL_PEAK": 10, "FLOW_AHEAD_CELLS": 4}),
     ("mouth 16", {"FLOW_MOUTH_CELLS": 16}),
     ("funnel 32", {"FLOW_FUNNEL_CELLS": 32}),
     ("funnel 32 inside 20", {"FLOW_FUNNEL_CELLS": 32, "FLOW_FUNNEL_INSIDE": 20}),

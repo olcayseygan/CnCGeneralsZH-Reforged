@@ -16,6 +16,7 @@ numbers; the whole map is what the game falls back to (unrestrictedFallback) any
 The switches at the top are not in the game.  At their defaults the module is the game.
 """
 
+import collections
 import heapq
 import math
 
@@ -51,7 +52,7 @@ FLOW_PULL_WIDTH: int = 10
 # ground, (local max clearance - clearance) / local max, the max taken over FLOW_MEDIAL_RADIUS cells
 # each way.  The middle of a road and of a square both cost nothing, so the route keeps to the middle
 # and comes to a road mouth along the road's own axis instead of along a building face.
-FLOW_MEDIAL_PEAK: int = 0
+FLOW_MEDIAL_PEAK: int = 0  # the game runs 10 since #1102; 0 keeps the field before it for the bench
 FLOW_MEDIAL_RADIUS: int = 8
 # Both shaping terms (medial, look-ahead) fade out round the goal: nothing within FLOW_FADE_NEAR cells
 # of it, whole from FLOW_FADE_FULL, so a goal beside a wall or in an alcove is reached as the game
@@ -75,6 +76,16 @@ FLOW_FUNNEL_INSIDE: float = 0.0
 # FLOW_AHEAD_CELLS: read the gradient at the cell this far down the chain instead of the unit's own,
 # and blend it in half and half, so the turn starts before the unit reaches the corner.
 FLOW_AHEAD_CELLS: int = 0
+# FLOW_ROADS: a vehicle's step onto a road cell costs two thirds (at least 1), the old A*'s
+# roadAdjustedStep, the 1.5 times it drives there; a road cell pays no medial charge.  Infantry
+# fields are untouched.  PATHLAB_ROAD_SPEED in pathlab.py is the driving half.
+FLOW_ROADS: bool = False
+# FLOW_SMOOTH_FLOOR: a smoothing pass never sets a cell at or below its lowest open side, so the
+# average cannot dig a hollow that buildDirectionsForClusters reads as a second goal.  The road
+# discount dug them on Tournament Urban: a Crusader circled one for the rest of the run.  The game
+# lifts them since #1102 (smoothPotentialField); off keeps the field before it for the bench.
+FLOW_SMOOTH_FLOOR: bool = False
+LIFT_WORK_PER_CELL = 32
 
 
 def octile(ax: int, ay: int, bx: int, by: int) -> int:
@@ -94,6 +105,7 @@ class FlowMap:
         clearance = grid.clearance
         self.clearance = [clearance[i] if self.open[i] else 0 for i in range(self.w * self.h)]
         self.infantry = infantry
+        self.road = grid.road if FLOW_ROADS and not infantry else None
         self.fields: dict[tuple[int, int], "Field"] = {}
         self._corner: list[int] | None = None
 
@@ -227,6 +239,7 @@ class Field:
         penalty = [(CLEARANCE_PEAK * (CLEARANCE_WALL_MAX - c) ** 2) // (CLEARANCE_WALL_MAX ** 2)
                    for c in range(CLEARANCE_WALL_MAX)]
         corner = fm.corner if FLOW_CORNER_COST else None
+        road = fm.road
         medial = None
         if FLOW_MEDIAL_PEAK and not fm.infantry:
             top = fm.local_max_clearance(FLOW_MEDIAL_RADIUS)
@@ -254,7 +267,10 @@ class Field:
                     step += penalty[clear[n]]
                 if corner is not None and corner[n] <= FLOW_CORNER_CELLS:
                     step += FLOW_CORNER_COST * (FLOW_CORNER_CELLS + 1 - corner[n]) // FLOW_CORNER_CELLS
-                if medial is not None and medial[n]:
+                on_road = road is not None and road[n]
+                if on_road:
+                    step = max(1, step * 2 // 3)
+                elif medial is not None and medial[n]:
                     far = max(abs(nx - self.gx), abs(ny - self.gy)) - FLOW_FADE_NEAR
                     if far > 0:
                         step += medial[n] * min(far, FLOW_FADE_FULL - FLOW_FADE_NEAR) // (
@@ -287,10 +303,44 @@ class Field:
             for i, opens in cells:
                 wall = integ[i] + WALL_REFLECT_PUSH
                 total = 0
+                lowest = MAX_VALID
                 for o in opens:
                     total += integ[i + o] if o else wall
+                    if o and integ[i + o] < lowest:
+                        lowest = integ[i + o]
                 avg = (total + 2) >> 2
                 integ[i] = 1 if avg < 1 else (MAX_VALID if avg > MAX_VALID else avg)
+        if not FLOW_SMOOTH_FLOOR:
+            return
+        # lift every cell to one above its lowest neighbour, a first-in first-out queue seeded in the
+        # sweep's order; a lift can sink a neighbour under its own lowest, so they go on the queue too.
+        # The neighbours are build_directions' eight with its corner rule: with the four sides alone a
+        # pocket whose way down was a diagonal rose toward MAX_VALID and ran the game out of memory.
+        # The queue is capped at LIFT_WORK_PER_CELL entries a cell, as smoothPotentialField does.
+        smoothed = {i for i, _ in cells}
+        open_ = fm.open
+        budget = len(cells) * LIFT_WORK_PER_CELL
+        queue = collections.deque(i for i, _ in cells)
+        queued = len(queue)
+        while queue:
+            i = queue.popleft()
+            x, y = i % w, i // w
+            near = []
+            for d in range(8):
+                nx, ny = x + DX[d], y + DY[d]
+                if nx < 0 or nx >= w or ny < 0 or ny >= h:
+                    continue
+                if d >= 4 and (not open_[i + DX[d]] or not open_[i + DY[d] * w]):
+                    continue
+                near.append(ny * w + nx)
+            lowest = min((integ[n] for n in near), default=MAX_VALID)
+            if integ[i] > lowest or lowest >= MAX_VALID:
+                continue
+            integ[i] = lowest + 1
+            for n in near:
+                if n in smoothed and queued < budget:
+                    queue.append(n)
+                    queued += 1
 
     def build_directions(self) -> None:
         """buildDirectionsForClusters: the neighbour of lowest potential, strictly below this cell's,

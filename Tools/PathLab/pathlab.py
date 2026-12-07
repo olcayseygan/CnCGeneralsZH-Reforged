@@ -130,6 +130,9 @@ PATHFIND_DEEP_QUEUE: int = 3 * LOGICFRAMES_PER_GAME_SECOND
 PATHFIND_DEEP_STEP: int = LOGICFRAMES_PER_GAME_SECOND
 PATHFIND_DEEP_CELLS: int = 4
 MIN_REPATH_TIME: int = 10 * LOGICFRAMES_PER_RETAIL_FRAME     # AIStateMachine.h
+# applyRoadSpeed (Locomotor.cpp:1499): treads and wheels on a road cell (Grid.road) drive this much faster
+ROAD_SPEED: bool = True
+ROAD_SPEED_FACTOR: float = 1.5
 
 # Group order (AIGroup.cpp, CrowdModel.h)
 # The group's trunk from the middle member and each vehicle's lane laid along it (crowdPlanLane).
@@ -605,6 +608,7 @@ class Grid:
         self.width = width
         self.height = height
         self.kind = bytearray(width * height)
+        self.road = bytearray(width * height)          # PathfindCell::isRoad (stampRoads)
         self._pinched: bytearray | None = None
         self._clearance: bytearray | None = None
         self._zones: list[int] | None = None
@@ -3017,6 +3021,11 @@ class Simulation:
         if blocked:
             scrub_velocity(unit, desired)
             return rotate_around_pivot(unit, goal, unit.turn_rate)[0] != TURN_NONE
+        if ROAD_SPEED and kind.appearance in GROUND_DRIVE:
+            # applyRoadSpeed (Locomotor.cpp:1499): the treads and wheels drive half again as fast on a road
+            cx, cy = cell_of(unit.x, unit.y)
+            if self.grid.in_bounds(cx, cy) and self.grid.road[cy * self.grid.width + cx]:
+                desired *= ROAD_SPEED_FACTOR
         was_braking = unit.braking_status
         if kind.appearance == TWO_LEGS:
             self.move_legs(unit, goal, dist, desired)
@@ -4085,6 +4094,7 @@ def game_map_grid(name: str) -> Grid:
     grid = Grid(loaded.width, loaded.height)
     grid.kind[:] = loaded.kind
     grid._pinched = bytearray(loaded.pinched)
+    grid.road[:] = loaded.road
     return grid
 
 

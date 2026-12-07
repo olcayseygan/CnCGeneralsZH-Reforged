@@ -78,7 +78,10 @@ INI_SEPARATORS = re.compile(r"[\s=]+")
 LEADING_NUMBER = re.compile(r"[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?")
 
 # MapObject flags (MapObject.h:66)
-FLAG_ROAD_FLAGS = 0x02 | 0x04
+FLAG_ROAD_POINT1, FLAG_ROAD_POINT2 = 0x02, 0x04
+FLAG_ROAD_FLAGS = FLAG_ROAD_POINT1 | FLAG_ROAD_POINT2
+ROADS_INI = "data\\ini\\roads.ini"
+ROAD_STAMP_HALF_WIDTH = 4.0               # Pathfinder::stampRoads, a type with no usable width
 FLAG_BRIDGE_FLAGS = 0x10 | 0x20
 START_PREFIX, START_SUFFIX = "Player_", "_Start"
 
@@ -519,6 +522,7 @@ class LoadedMap:
     skipped: Counter[str]
     skip_reasons: Counter[str]
     seconds: float
+    road: bytearray = field(default_factory=bytearray)   # PathfindCell::isRoad, stampRoads
 
 
 def game_dir_of(game_dir: str | None) -> str:
@@ -546,6 +550,60 @@ def load_templates(game_dir: str) -> dict[str, Template]:
     members = read_members(os.path.join(game_dir, INI_ARCHIVE), [DEFAULT_TEMPLATE_INI, OBJECT_INI_FOLDER])
     order = [DEFAULT_TEMPLATE_INI] + sorted(path for path in members if path.startswith(OBJECT_INI_FOLDER))
     return parse_templates(members[path].decode("latin-1") for path in order if path in members)
+
+
+def load_road_half_widths(game_dir: str) -> dict[str, float | None]:
+    """Each Road type's half width, 0.5 * RoadWidth * RoadWidthInTexture, None for a Bridge."""
+    text = read_members(os.path.join(game_dir, INI_ARCHIVE), [ROADS_INI]).get(ROADS_INI, b"").decode("latin-1")
+    widths: dict[str, float | None] = {}
+    name, fields = None, {}
+    for raw in text.splitlines():
+        tokens = INI_SEPARATORS.split(INI_COMMENT.split(raw, 1)[0].strip())
+        if not tokens or not tokens[0]:
+            continue
+        head = tokens[0].lower()
+        if head in ("road", "bridge") and len(tokens) > 1:
+            name, fields = tokens[1].lower(), {}
+            if head == "bridge":
+                widths[name] = None
+                name = None
+        elif head == "end" and name is not None:
+            width, in_texture = fields.get("roadwidth", 0.0), fields.get("roadwidthintexture", 0.0)
+            widths[name] = 0.5 * width * in_texture if width > 0.0 and in_texture > 0.0 else ROAD_STAMP_HALF_WIDTH
+            name = None
+        elif name is not None and len(tokens) > 1:
+            fields[head] = parse_real(tokens[1])
+    return widths
+
+
+def stamp_roads(placements: list[Placement], half_widths: dict[str, float | None],
+                width: int, height: int) -> bytearray:
+    """Pathfinder::stampRoads: a cell whose centre lies within the half width of the straight
+    segment between a ROAD_POINT1 object and the ROAD_POINT2 object after it."""
+    road = bytearray(width * height)
+    for first, second in zip(placements, placements[1:]):
+        if not first.flags & FLAG_ROAD_POINT1 or not second.flags & FLAG_ROAD_POINT2:
+            continue
+        half = half_widths.get(first.template.lower(), ROAD_STAMP_HALF_WIDTH)
+        if half is None:
+            continue
+        ax, ay, bx, by = first.x, first.y, second.x, second.y
+        if ax == bx and ay == by:
+            bx += 0.25
+        abx, aby = bx - ax, by - ay
+        length2 = abx * abx + aby * aby
+        x0 = max(0, math.floor((min(ax, bx) - half) / CELL_SIZE))
+        x1 = min(width - 1, math.floor((max(ax, bx) + half) / CELL_SIZE))
+        y0 = max(0, math.floor((min(ay, by) - half) / CELL_SIZE))
+        y1 = min(height - 1, math.floor((max(ay, by) + half) / CELL_SIZE))
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                px, py = (x + 0.5) * CELL_SIZE, (y + 0.5) * CELL_SIZE
+                t = min(1.0, max(0.0, ((px - ax) * abx + (py - ay) * aby) / length2))
+                dx, dy = px - (ax + t * abx), py - (ay + t * aby)
+                if dx * dx + dy * dy <= half * half:
+                    road[y * width + x] = 1
+    return road
 
 
 def read_map_bytes(name: str, game_dir: str) -> bytes:
@@ -591,7 +649,8 @@ def load_map(name: str = DEFAULT_MAP, game_dir: str | None = None) -> LoadedMap:
     clear_pinched = bytearray(flag if engine_type == ENGINE_CLEAR else 0 for flag, engine_type in zip(pinched, types))
     return LoadedMap(os.path.splitext(os.path.basename(name))[0], width, height, kind, clear_pinched, types,
                      list(path_map.starts), path_map.waypoints, stamped, skipped, reasons,
-                     time.perf_counter() - started)
+                     time.perf_counter() - started,
+                     stamp_roads(path_map.placements, load_road_half_widths(game_dir), width, height))
 
 
 # -------------------------------------------------------------------------------------------------

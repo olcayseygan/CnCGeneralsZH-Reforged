@@ -1,0 +1,24 @@
+# A tank at a building's foot sent round its corner to open ground past it (todo #1102).
+#
+# A War Factory stands east of the base on Tournament Desert; a Crusader waits by the middle of its
+# south face and is sent round the west corner to a point 520 north of the base line. Read the arrive
+# line for the time, and -tracemove on the Crusader (the spawn line names its id, 148 on seed 1) for
+# the heading: Tools/PathLab/movetrace_turn.py reads the largest heading change over 20 world units
+# of driving, PathLab corner.py's measure, and the length driven against the straight line.
+#
+# 2026-12-07, seed 1: before the medial charge 447 frames, 1.132 of the straight line, worst turn
+# 21.0 degrees; after it 439 frames, 1.100, 24.6. The new line cuts across from the corner on a
+# diagonal where the old one ran up a column beside the factory; both worst turns are the swing off
+# the spawn heading, not the corner. Seat 0 holds everything, -takeover so no AI orders the tank.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -map "Maps\Tournament Desert\Tournament Desert.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmerica -side 1 FactionChina -seed 1 -maxframes 600
+#     -scenario cornerturn -logPrefix cornerturn_ -tracemove 148
+#   python Tools\PathLab\movetrace_turn.py GeneralsMD\Run\cornerturn_DebugLogFile.txt 1325 1104
+
+10    spawn      0  AmericaWarFactory          1  start0:500:0
+20    spawn      0  AmericaTankCrusader        1  start0:500:-90
+60    move       0  AmericaTankCrusader            start0:320:520
+60    arrive     0  AmericaTankCrusader            start0:320:520  30
+600   tally      0  AmericaTankCrusader

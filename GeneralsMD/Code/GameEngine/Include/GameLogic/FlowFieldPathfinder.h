@@ -96,6 +96,7 @@ public:
 	void initBlankForTest(int32_t width, int32_t height);
 	void setTestCellCost(uint8_t locoClass, int32_t x, int32_t y, uint8_t cost, uint8_t clearance);
 	void addTestBridge(const FlowBridgeDesc &bridge);
+	uint32_t countStrandedCellsForTest(int32_t anchorX, int32_t anchorY, FlowLocoClass locoClass) const;	///< reached cells with no way down but the goal
 	void finalizeTestMap();
 
 	void onDirtyRegion(
@@ -276,6 +277,7 @@ private:
 
 	std::array<std::vector<uint8_t>, FLOW_LOCO_CLASS_COUNT> cost_;
 	std::array<std::vector<uint8_t>, FLOW_LOCO_CLASS_COUNT> clearance_;
+	std::array<std::vector<uint8_t>, FLOW_LOCO_CLASS_COUNT> medial_;	///< rebuildMedial: the charge off the middle of open ground
 	std::vector<BridgeData> bridges_;
 	std::vector<int8_t>     groundBridgeIndex_;
 	std::vector<uint8_t>    groundNearBridge_;
@@ -292,6 +294,8 @@ private:
 	std::array<std::vector<int32_t>, kBucketCount> scratchBuckets_;
 	std::vector<uint8_t>  scratchAllowedClusters_;
 	std::vector<uint32_t> scratchSmoothCells_;
+	std::vector<uint8_t>  scratchSmoothOpen_;	///< per ground cell: 1 while it is in this smoothing, else 0
+	std::vector<int32_t>  scratchLiftQueue_;
 	std::vector<uint32_t> scratchAstarG_;
 	std::vector<uint32_t> scratchAstarStamp_;
 	std::vector<int32_t>  scratchAstarParent_;
@@ -322,6 +326,7 @@ private:
 		const UnsignedByte *clearance
 	);
 	void rebuildBridgeLookup();
+	void rebuildMedial(const FlowGridRect &rect);
 	void buildFullHpaGraph();
 	void updateHpaInDirtyRect(const FlowGridRect &dirty);
 	void updateHpaLayerInRegion(uint8_t loco, int32_t minCx, int32_t minCy, int32_t maxCx, int32_t maxCy);

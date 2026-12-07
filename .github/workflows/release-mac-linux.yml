@@ -135,9 +135,7 @@ jobs:
     name: macOS app and ctest
     needs: macos-x86_64
     if: ${{ !cancelled() }}
-    # macos-15 arm64 runners went unacquired on four tries in a row on 2026-12-07 ("capacity
-    # constraints"); macos-14 is the same arm64 hardware on an older image
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4

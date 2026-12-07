@@ -11421,11 +11421,13 @@ void RMGLayout::buildApocalypse( void )
 /* Cells a trench wall rises over: 30 bytes a cell, 19 world units, a cliff twice the pathfinder's 9.8. At 1.6
 	cells, 24 bytes, a wall turned to some angles of a five- or six-way mirror left a cell or two walkable. */
 #define RMG_AOD_FACE			1.25f
-/* The bridges every lane gets (Roads.ini): EA's stone arch, its snow dress on a winter map. Its two ends and one
-	arch span measure 202 units at scale 1 (CBBridgeArc: ends -105 to -32 and 24 to 97, the span 56 between), so the
-	20-cell deck takes one span at its own size; the Concrete before it, 209 units of ends alone, was squeezed. */
-#define RMG_AOD_BRIDGE			"EuropeanBridge"
-#define RMG_AOD_BRIDGE_SNOW		"EuropeanBridgeSNOW"
+/* The bridges every lane gets (AodReforged.ini): a single stone span with no pier or arch under it, its snow dress
+	on a winter map. EA's EuropeanBridge (CBBridgeArc) stood three piers in the trench, the middle one on the lane's
+	centreline where a wave's middle file drives, and its arches left tanks 3 to 12 units. The deck keeps CBBridgeArc's
+	measures (x -105 to 105, y -37.3 to 45.9, surface at the end points' height), so the 20-cell placement and the
+	logic bridge's width fit as before; its underside is 8 to 10 units below the surface, 14 to 16 over the floor. */
+#define RMG_AOD_BRIDGE			"AodBridge"
+#define RMG_AOD_BRIDGE_SNOW		"AodBridgeSNOW"
 #define RMG_AOD_BRIDGE_HALF		10.0f	///< cells from a lane's middle to each end of a bridge over it
 #define RMG_AOD_DECK_SIDE		6.0f	///< cells from a deck's middle line past its side (CBBridgeArc is 83 units wide) and a wall's face
 #define RMG_AOD_POCKET			60		///< cells of walkable plateau a region needs before it must have a bridge to it

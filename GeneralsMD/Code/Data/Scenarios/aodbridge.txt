@@ -1,5 +1,5 @@
 # Art of Defense: dozers cross a lane on the stone bridges, and the waves walk on under them.
-# Proves the generator's bridges (EuropeanBridge) load as logic bridges: -randommap 6 1 aod is the
+# Proves the generator's bridges (AodBridge) load as logic bridges: -randommap 6 1 aod is the
 # spiral, its rings bridged on a ray south from the pit (world 1721,1700) to the start (1700,360):
 # bridge 3 from 1707,923 to 1695,1123 over the outer ring, bridge 4 from 1740,1315 to 1705,1512 over
 # the next. A dozer spawned south of the outer ring and the seat's own dozer from its start are sent

@@ -1,4 +1,12 @@
 CMakeLists.txt
+Data/Art/Textures/AodBridge.tga
+Data/Art/Textures/AodBridge_D.tga
+Data/Art/Textures/AodBridge_DS.tga
+Data/Art/Textures/AodBridge_E.tga
+Data/Art/Textures/AodBridge_ES.tga
+Data/Art/Textures/AodBridge_R.tga
+Data/Art/Textures/AodBridge_RS.tga
+Data/Art/Textures/AodBridge_S.tga
 Data/Art/Textures/LWFort_Concrete.tga
 Data/Art/Textures/LWFort_ConcreteD.tga
 Data/Art/Textures/LWFort_Decal.tga
@@ -419,6 +427,8 @@ Data/Art/Textures/ZHCA_TRSupply.tga
 Data/Art/Textures/ZHCA_TRSupplyD.tga
 Data/Art/Textures/ZHCA_TRTayfun.tga
 Data/Art/Textures/ZHCA_TRWarFac.tga
+Data/Art/W3D/AODBRIDGE.W3D
+Data/Art/W3D/AODBRIDGE_R.W3D
 Data/Art/W3D/LWFORT.W3D
 Data/Art/W3D/LWFORT.lwcollapse
 Data/Art/W3D/LWFORT.lwfrag

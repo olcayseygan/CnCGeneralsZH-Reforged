@@ -12141,6 +12141,8 @@ Bool AIPlayer::isBaseUnderAttack( void ) const
 	return homeIntruder( NULL, NULL ) != NULL;
 }
 
+static PlayerMaskType enemyPlayersOf( const Player *me, Bool withNeutral );
+
 /** The known enemy standing nearest the base center while the base is under attack (isBaseUnderAttack),
 	* how many of them stand at home and, one entry a kind, what they cost; NULL when the base is not
 	* under attack. */
@@ -12155,7 +12157,9 @@ Object *AIPlayer::homeIntruder( Int *count, std::vector<AIVisibleEnemy> *army ) 
 	PartitionFilterAlive filterAlive;
 	PartitionFilterOnMap filterOnMap;
 	PartitionFilter *filters[] = { &filterAlive, &filterOnMap, NULL };
-	ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( &m_baseCenter, 2.0f * m_baseRadius, FROM_CENTER_2D, filters );
+	// only an enemy's Object is kept below, so the cells none of them touch are passed over
+	ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( &m_baseCenter, 2.0f * m_baseRadius, FROM_CENTER_2D, filters,
+		ITER_FASTEST, enemyPlayersOf( m_player, FALSE ) );
 	MemoryPoolObjectHolder hold( iter );
 	Object *nearest = NULL;
 	Real nearestSqr = 0.0f;
@@ -20122,8 +20126,10 @@ void AIPlayer::measureFight( const Coord3D *centre, Bool countHolders, Real *myH
 	std::vector<Real> defenceReach;
 	std::vector<Coord3D> ours;								// where our units in the fight stand
 	MemoryPoolObjectHolder hold;
+	// our own and the enemy's Objects are all the walk below counts
 	SimpleObjectIterator *nearby = ThePartitionManager->iterateObjectsInRange(
-			centre, RETREAT_ENGAGEMENT_RADIUS, FROM_CENTER_2D, filters );
+			centre, RETREAT_ENGAGEMENT_RADIUS, FROM_CENTER_2D, filters, ITER_FASTEST,
+			enemyPlayersOf( m_player, FALSE ) | m_player->getPlayerMask() );
 	hold.hold( nearby );
 	std::vector<Object *> met;
 	for( Object *e = nearby->first(); e; e = nearby->next() )
@@ -22434,7 +22440,9 @@ static void abilityEnemiesNear( const Player *player, const Coord3D *at, Real ra
 	PartitionFilterPlayerAffiliation enemies( player, neutralTech ? (ALLOW_ENEMIES | ALLOW_NEUTRAL) : ALLOW_ENEMIES, true );
 	PartitionFilterAlive alive;
 	PartitionFilter *filters[] = { &enemies, &alive, NULL };
-	ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( at, radius, FROM_BOUNDINGSPHERE_2D, filters );
+	// the walk keeps only enemies, and neutral tech buildings with neutralTech
+	ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( at, radius, FROM_BOUNDINGSPHERE_2D, filters,
+		ITER_FASTEST, enemyPlayersOf( player, neutralTech ) );
 	MemoryPoolObjectHolder hold( iter );
 	for( Object *obj = iter->first(); obj; obj = iter->next() )
 	{
@@ -23875,8 +23883,9 @@ Bool AIPlayer::fightsOnItsOwn( Object *obj )
 /** The players whose Objects me->getRelationship calls ENEMIES, for a search's onlyPlayers, as
 	* Team::getEnemyPlayerMask is for a team's view.  With no team-keyed override, me's answer for a team
 	* depends only on that team's player, so the player's default team answers for all of its teams;
-	* otherwise, or when a default team was handed to another player, every player. */
-static PlayerMaskType enemyPlayersOf( const Player *me )
+	* otherwise, or when a default team was handed to another player, every player.  withNeutral adds the
+	* players it calls NEUTRAL. */
+static PlayerMaskType enemyPlayersOf( const Player *me, Bool withNeutral )
 {
 	if( me->hasTeamRelationships() )
 		return PLAYERMASK_ALL;
@@ -23887,7 +23896,8 @@ static PlayerMaskType enemyPlayersOf( const Player *me )
 		const Team *team = player ? player->getDefaultTeam() : NULL;
 		if( team == NULL || team->getControllingPlayer() != player )
 			return PLAYERMASK_ALL;
-		if( me->getRelationship( team ) == ENEMIES )
+		const Relationship relation = me->getRelationship( team );
+		if( relation == ENEMIES || (withNeutral && relation == NEUTRAL) )
 			mask |= player->getPlayerMask();
 	}
 	return mask;
@@ -24073,7 +24083,7 @@ void AIPlayer::tacticsFor( Object *obj )
 		PartitionFilterAlive alive;
 		PartitionFilter *filters[] = { &enemies, &alive, NULL };
 		ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( pos, searchRange, FROM_CENTER_2D, filters, ITER_FASTEST,
-			enemyPlayersOf( m_player ) );
+			enemyPlayersOf( m_player, FALSE ) );
 		MemoryPoolObjectHolder hold( iter );
 		for( Object *enemy = iter->first(); enemy; enemy = iter->next() )
 		{
@@ -27340,7 +27350,8 @@ void AIPlayer::defendAlly( void )
 		PartitionFilterAlive filterAlive;
 		PartitionFilterOnMap filterOnMap;
 		PartitionFilter *filters[] = { &filterAlive, &filterOnMap, NULL };
-		ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( &middle, 2.0f * m_baseRadius, FROM_CENTER_2D, filters, ITER_SORTED_NEAR_TO_FAR );
+		ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( &middle, 2.0f * m_baseRadius, FROM_CENTER_2D, filters, ITER_SORTED_NEAR_TO_FAR,
+			enemyPlayersOf( m_player, FALSE ) );	// only an enemy is taken below
 		MemoryPoolObjectHolder hold( iter );
 		Object *intruder = NULL;
 		for( Object *obj = iter->first(); obj && intruder == NULL; obj = iter->next() )

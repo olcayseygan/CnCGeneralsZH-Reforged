@@ -22,6 +22,8 @@ A unit shut in between buildings, with no way through to where it was sent, made
 
 Every step a unit takes into new ground clears the fog for each of its allies, and the game walked the circle of ground it sees once an ally: in a 16-against-16 match, sixteen times over the same cells for every scout, tank and soldier on the move. It now walks the circle once and clears it for all sixteen as it goes. Every player ends up with the same fog, the same remembered buildings and the same match, to the last checksum, and the mean frame of that match went from 27.6 to 26.9 ms.
 
+An idle worker looking for a half-built building of its own side, and a computer player counting the enemies at its base, in a fight or around a unit about to use a special ability, looked at every soldier and building in reach, its own and its allies' among them, only to throw most of them away. Those searches now pass over the ground where none of the side they want stands. They find the same things, the match ends on the same checksum, and the mean frame of the 16-against-16 match went from 26.9 to 26.6 ms.
+
 ## Select your whole army without the stutter
 
 Selecting a big army made the game crawl: with 468 units selected on Alpine Assault a frame took 18.6 ms against 7 ms with nothing selected, and a quarter of that went into the rings on the ground, every one rebuilt each frame from a point every world unit, the ones off your screen too. The rings now take a point every two units at the usual zoom and the full detail when you zoom in close, and a group of rings wholly off the screen is not built at all. The same selection now runs at 13.75 ms a frame, its worst one percent at 16.5 ms where it was 22.3.

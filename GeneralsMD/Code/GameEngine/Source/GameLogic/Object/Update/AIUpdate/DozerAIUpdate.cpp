@@ -1055,8 +1055,10 @@ static Object *findUnfinishedStructureToContinue( Object *dozer )
 	Real range = dozerAI->getBoredRange();
 	if( range < UNFINISHED_SCAN_RANGE )
 		range = UNFINISHED_SCAN_RANGE;
+	// filter1 keeps the dozer's own player's Objects alone, so the cells none of them touch are passed over
 	ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( dozer->getPosition(),
-																																		 range, FROM_CENTER_2D, filters );
+																																		 range, FROM_CENTER_2D, filters, ITER_FASTEST,
+																																		 dozer->getControllingPlayer() ? dozer->getControllingPlayer()->getPlayerMask() : PLAYERMASK_ALL );
 	MemoryPoolObjectHolder hold( iter );
 
 	//

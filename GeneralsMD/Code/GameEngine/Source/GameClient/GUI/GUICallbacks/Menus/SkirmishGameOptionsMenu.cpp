@@ -46,6 +46,7 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/AodDirector.h"
 #include "GameLogic/KothDirector.h"
+#include "GameLogic/DeathmatchDirector.h"
 #include "GameClient/AnimateWindowManager.h"
 #include "GameClient/CampaignManager.h"
 #include "GameClient/WindowLayout.h"
@@ -99,6 +100,8 @@ Bool skirmishApocalypse = FALSE;
 Bool skirmishAod = FALSE;
 // And its King of the Hill card (KothDirector): any seats, no map choice, a fresh generated map for every match.
 Bool skirmishKoth = FALSE;
+// And its Deathmatch card (DeathmatchDirector): a classic room, any map, with the kill target and time limit.
+Bool skirmishDeathmatch = FALSE;
 
 // window ids ------------------------------------------------------------------------------
 static NameKeyType parentSkirmishGameOptionsID = NAMEKEY_INVALID;
@@ -804,6 +807,13 @@ Bool SkirmishPreferences::write(void)
 		setAsciiString("KothSlotList", GameInfoToAsciiString(TheSkirmishGameInfo));
 		setInt("KothTarget", TheSkirmishGameInfo->getKothTarget());
 		setInt("KothMinutes", TheSkirmishGameInfo->getKothMinutes());
+		return UserPreferences::write();
+	}
+	if (skirmishDeathmatch)
+	{
+		setAsciiString("DeathmatchSlotList", GameInfoToAsciiString(TheSkirmishGameInfo));
+		setInt("DeathmatchTarget", TheSkirmishGameInfo->getDeathmatchTarget());
+		setInt("DeathmatchMinutes", TheSkirmishGameInfo->getDeathmatchMinutes());
 		return UserPreferences::write();
 	}
 
@@ -1849,7 +1859,8 @@ void InitSkirmishGameGadgets( void )
 	if ( GameWindow *title = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, NAMEKEY( "SkirmishGameOptionsMenu.wnd:StaticTextTitle" ) ) )
 		GadgetStaticTextSetText( title, skirmishApocalypse ? ModeNameWithVersion( "GUI:Apocalypse", "GUI:ApocalypseVersion" )
 			: skirmishAod ? ModeNameWithVersion( "GUI:RandomMapAod", "GUI:AodVersion" )
-			: skirmishKoth ? ModeNameWithVersion( "GUI:RandomMapKoth", "GUI:KothVersion" ) : TheGameText->fetch( "GUI:Skirmish" ) );
+			: skirmishKoth ? ModeNameWithVersion( "GUI:RandomMapKoth", "GUI:KothVersion" )
+			: skirmishDeathmatch ? ModeNameWithVersion( "GUI:GameModeDeathmatch", "GUI:DeathmatchVersion" ) : TheGameText->fetch( "GUI:Skirmish" ) );
 	if ( buttonSelectMap )
 	{
 		buttonSelectMap->winEnable( !skirmishApocalypse && !skirmishAod && !skirmishKoth );
@@ -2018,6 +2029,8 @@ void skirmishUpdateSlotList( void )
 			FitAodRoom(TheSkirmishGameInfo, AOD_SKIRMISH_SEATS);
 		if (skirmishKoth)
 			FitKothRoom(TheSkirmishGameInfo);
+		if (skirmishDeathmatch)
+			FitDeathmatchRoom(TheSkirmishGameInfo);
     UpdateSlotList( TheSkirmishGameInfo, comboBoxPlayer,
 										comboBoxColor, comboBoxPlayerTemplate,
 									  comboBoxTeam, NULL, buttonStart, buttonMapStartPosition );
@@ -2198,7 +2211,8 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		skirmishDirectStrike ? prefs.getAsciiString("DirectStrikeSlotList", AsciiString::TheEmptyString)
 		: skirmishApocalypse ? prefs.getAsciiString("ApocalypseSlotList", AsciiString::TheEmptyString)
 		: skirmishAod ? prefs.getAsciiString("AodSlotList", AsciiString::TheEmptyString)
-		: skirmishKoth ? prefs.getAsciiString("KothSlotList", AsciiString::TheEmptyString) : prefs.getSlotList());
+		: skirmishKoth ? prefs.getAsciiString("KothSlotList", AsciiString::TheEmptyString)
+		: skirmishDeathmatch ? prefs.getAsciiString("DeathmatchSlotList", AsciiString::TheEmptyString) : prefs.getSlotList());
 	// -seed repeats a match set up here too, as it does -autoskirmish's (GameEngine.cpp): the same match from the
 	// same choices
 	TheSkirmishGameInfo->setSeed((TheGlobalData->m_fixedSeed >= 0) ? TheGlobalData->m_fixedSeed : Clock_Milliseconds_Coarse());
@@ -2252,6 +2266,15 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		FitKothRoom(TheSkirmishGameInfo);
 		SetKothMap(TheSkirmishGameInfo);
 	}
+	// and Deathmatch: the map he played last like any skirmish, the rules he played last; any other room is no Deathmatch
+	if (skirmishDeathmatch)
+	{
+		TheSkirmishGameInfo->setDeathmatchTarget( Deathmatch_clampTarget( prefs.getInt( "DeathmatchTarget", DEATHMATCH_TARGET_ROOM ) ) );
+		TheSkirmishGameInfo->setDeathmatchMinutes( Deathmatch_clampMinutes( prefs.getInt( "DeathmatchMinutes", DEATHMATCH_MINUTES_ROOM ) ) );
+		FitDeathmatchRoom(TheSkirmishGameInfo);
+	}
+	else
+		TheSkirmishGameInfo->setDeathmatchTarget( 0 );
 	const MapMetaData *md = TheMapCache->findMap(TheSkirmishGameInfo->getMap());
 	if (!md)
 	{

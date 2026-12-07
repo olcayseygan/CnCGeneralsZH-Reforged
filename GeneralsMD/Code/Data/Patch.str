@@ -11482,3 +11482,27 @@ END
 GUI:KothGoal
 "TO WIN"
 END
+
+GUI:GameModeDeathmatch
+"DEATHMATCH"
+END
+
+GUI:DeathmatchVersion
+"v1.0"
+END
+
+GUI:GameModeDeathmatchFact
+"Every kill scores"
+END
+
+GUI:DeathmatchTargetLabel
+"Kills to Win"
+END
+
+TOOLTIP:DeathmatchTarget
+"Kills a team needs to win. Every enemy unit destroyed scores one; buildings do not."
+END
+
+TOOLTIP:DeathmatchTime
+"When time runs out the team with the most kills wins. A tie plays on until the next kill breaks it."
+END

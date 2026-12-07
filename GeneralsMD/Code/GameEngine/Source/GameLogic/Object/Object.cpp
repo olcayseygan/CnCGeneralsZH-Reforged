@@ -65,6 +65,7 @@
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/ApocalypseDirector.h"
 #include "GameLogic/AodDirector.h"
+#include "GameLogic/DeathmatchDirector.h"
 #include "GameLogic/DayNightCycle.h"
 #include "GameLogic/ExperienceTracker.h"
 #include "GameLogic/FiringTracker.h"
@@ -3450,6 +3451,8 @@ void Object::scoreTheKill( const Object *victim )
 
 	// a Direct Strike wave unit's kill, for the match's record
 	TheDirectStrikeStats->onKill( this, victim );
+	// a Deathmatch point (DeathmatchDirector.h); nothing off the mode
+	TheDeathmatchDirector->onKill( this, victim );
 
 	if (controller && !wave)
 	{

@@ -390,6 +390,13 @@ public:
   Int getKothMinutes( void ) const { return m_kothMinutes; }
   void setKothMinutes( Int minutes ) { m_kothMinutes = minutes; }
 
+  // Deathmatch's room rules (DeathmatchDirector.h): kills to win, 0 for a game that is not a Deathmatch, and the time
+  // limit in minutes, 0 for none.  DM and DL in the options string, written only in a Deathmatch room.
+  Int getDeathmatchTarget( void ) const { return m_deathmatchTarget; }
+  void setDeathmatchTarget( Int kills ) { m_deathmatchTarget = kills; }
+  Int getDeathmatchMinutes( void ) const { return m_deathmatchMinutes; }
+  void setDeathmatchMinutes( Int minutes ) { m_deathmatchMinutes = minutes; }
+
   // Game speed in percent of retail's pace, one of PLAYER_GAME_SPEED_PERCENTS: the game time each tick
   // advances.  The skirmish lobby and the LAN and custom online rooms' hosts pick it, a matched Quick
   // Match sets RETAIL_GAME_SPEED_PERCENT.  The options string carries it as SP=<percent> only when it is
@@ -470,6 +477,8 @@ protected:
   Int m_aodLevel; // Art of Defense's difficulty, AL in the options string
   Int m_kothTarget; // King of the Hill's points to win, KS in the options string
   Int m_kothMinutes; // and its time limit, KM
+  Int m_deathmatchTarget; // Deathmatch's kills to win, 0 off, DM in the options string
+  Int m_deathmatchMinutes; // and its time limit, DL
   Int m_gameSpeedPercent; // the lobby's game speed, getDefaultGameSpeedPercent until someone picks another
   Int m_coopKind; // COOP_KIND_*, CO in the options string
   AsciiString m_coopCampaign; // CC

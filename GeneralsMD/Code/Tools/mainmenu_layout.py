@@ -128,7 +128,8 @@ MODS_PANEL_RENAME = [
 # the third card, Art of Defense (the owner, 2026-11-28), a copy of the Apocalypse card; MainMenu.cpp places all three
 # King of the Hill's card has no TEXT: the code draws its 16 letter name, past the label limit a bare button holds
 MODS_EXTRA_CARDS = [("ButtonModeApocalypse", "ButtonModeKoth", ""),
-                    ("ButtonModeApocalypse", "ButtonModeAod", "GUI:GameModeAod")]
+                    ("ButtonModeApocalypse", "ButtonModeAod", "GUI:GameModeAod"),
+                    ("ButtonModeApocalypse", "ButtonModeDeathmatch", "")]
 
 CREDITS = "CreditsMenu"
 CREDITS_BACK = "ButtonBack"

@@ -103,6 +103,7 @@
 #include "GameLogic/AIPathfind.h"		// the headless run summary reports the match's pathfinder totals
 #include "GameLogic/AodDirector.h"		// -aodlevel
 #include "GameLogic/KothDirector.h"		// -kothtarget, -kothminutes
+#include "GameLogic/DeathmatchDirector.h"		// -dmtarget, -dmminutes
 #include "GameLogic/CaveSystem.h"
 #include "GameLogic/CrateSystem.h"
 #include "GameLogic/Damage.h"
@@ -972,6 +973,10 @@ static void startAutoSkirmish( Int numPlayersWanted )
 	char kothValue[ 16 ];
 	TheSkirmishGameInfo->setKothTarget( findEarlyCommandLineValue( L"-kothtarget", kothValue, sizeof( kothValue ) ) ? Koth_clampTarget( atoi( kothValue ) ) : (Int)KOTH_TARGET_ROOM );
 	TheSkirmishGameInfo->setKothMinutes( findEarlyCommandLineValue( L"-kothminutes", kothValue, sizeof( kothValue ) ) ? Koth_clampMinutes( atoi( kothValue ) ) : (Int)KOTH_MINUTES_ROOM );
+	// -dmtarget <200|500|1000|2000> makes an -autoskirmish run a Deathmatch on its map, -dmminutes <0|30|60|90> its limit;
+	// the replay's header carries them as DM and DL
+	TheSkirmishGameInfo->setDeathmatchTarget( findEarlyCommandLineValue( L"-dmtarget", kothValue, sizeof( kothValue ) ) ? Deathmatch_clampTarget( atoi( kothValue ) ) : 0 );
+	TheSkirmishGameInfo->setDeathmatchMinutes( findEarlyCommandLineValue( L"-dmminutes", kothValue, sizeof( kothValue ) ) ? Deathmatch_clampMinutes( atoi( kothValue ) ) : (Int)DEATHMATCH_MINUTES_ROOM );
 	TheSkirmishGameInfo->setSuperweaponRestriction( (UnsignedShort)TheGlobalData->m_superweapons );
 	TheSkirmishGameInfo->setGameSpeedPercent( TheGlobalData->m_autoSkirmishGameSpeedPercent );
 	if (TheGlobalData->m_startingCash > 0)
@@ -1102,6 +1107,14 @@ static void startAutoNetGame( void )
 	// -smallmap: a builder each, no supply, derricks for income (SMALL-MAP-MODE.md), on whatever map -map names
 	if (started && !coop && findEarlyCommandLineOption( L"-smallmap" ) != NULL)
 		TheLAN->GetMyGame()->setSmallMap( TRUE );
+	// -dmtarget and -dmminutes: a Deathmatch on the -map, every copy given the same line
+	char deathmatchValue[ 16 ];
+	if (started && !coop && findEarlyCommandLineValue( L"-dmtarget", deathmatchValue, sizeof( deathmatchValue ) ))
+	{
+		TheLAN->GetMyGame()->setDeathmatchTarget( Deathmatch_clampTarget( atoi( deathmatchValue ) ) );
+		TheLAN->GetMyGame()->setDeathmatchMinutes( findEarlyCommandLineValue( L"-dmminutes", deathmatchValue, sizeof( deathmatchValue ) )
+			? Deathmatch_clampMinutes( atoi( deathmatchValue ) ) : (Int)DEATHMATCH_MINUTES_ROOM );
+	}
 
 	/* -rejoin <file> plays the match from a replay on this disk, -rejoinfrom <slot> from the one that seat
 		 sends once the room has taken this seat back.  A refused replay would start the match from frame 0

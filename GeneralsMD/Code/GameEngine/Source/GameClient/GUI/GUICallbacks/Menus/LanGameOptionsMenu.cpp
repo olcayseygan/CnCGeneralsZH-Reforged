@@ -63,6 +63,7 @@
 #include "Common/MultiplayerSettings.h"
 #include "GameClient/GameText.h"
 #include "GameLogic/AodDirector.h"
+#include "GameLogic/DeathmatchDirector.h"
 #include "GameLogic/GameLogic.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
@@ -1060,7 +1061,9 @@ static void setLanRoomTitle( void )
 	if ( title )
 		GadgetStaticTextSetText( title, s_apocalypse ? ModeNameWithVersion( "GUI:Apocalypse", "GUI:ApocalypseVersion" )
 			: s_aod ? ModeNameWithVersion( "GUI:RandomMapAod", "GUI:AodVersion" )
-			: s_koth ? ModeNameWithVersion( "GUI:RandomMapKoth", "GUI:KothVersion" ) : TheGameText->fetch( "GUI:RoomLanGame" ) );
+			: s_koth ? ModeNameWithVersion( "GUI:RandomMapKoth", "GUI:KothVersion" )
+			: TheLAN->GetMyGame() != NULL && TheLAN->GetMyGame()->getDeathmatchTarget() > 0 ? ModeNameWithVersion( "GUI:GameModeDeathmatch", "GUI:DeathmatchVersion" )
+			: TheGameText->fetch( "GUI:RoomLanGame" ) );
 }
 
 static LobbyChangeLog s_lanChangeLog;
@@ -1379,6 +1382,13 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		TheLAN->GetMyGame()->setCaptain( TRUE );
 	if (TheLAN->AmIHost() && TheHostGameMode == HOST_MODE_NOMAD && TheLAN->GetMyGame() != NULL)
 		TheLAN->GetMyGame()->setSmallMap( TRUE );
+	// Deathmatch is the room's kill target: set here, it stays the room's and travels in DM= to the joiners
+	if (TheLAN->AmIHost() && TheLAN->GetMyGame() != NULL)
+	{
+		TheLAN->GetMyGame()->setDeathmatchTarget( TheHostGameMode == HOST_MODE_DEATHMATCH ? (Int)DEATHMATCH_TARGET_ROOM : 0 );
+		TheLAN->GetMyGame()->setDeathmatchMinutes( DEATHMATCH_MINUTES_ROOM );
+		FitDeathmatchRoom( TheLAN->GetMyGame() );
+	}
 	TheHostGameMode = HOST_MODE_CLASSIC;	// Direct Connect's room and the next Create Game ask again
 
 	LANbuttonPushed = false;
@@ -1692,6 +1702,8 @@ void LanGameOptionsMenuUpdate( WindowLayout * layout, void *userData)
 	else if (parentLanGameOptions && !LANisShuttingDown && s_aod && TheLAN->AmIHost() && FitAodRoom(TheLAN->GetMyGame()))
 		PostToLanGameOptions(SEND_GAME_OPTS);
 	else if (parentLanGameOptions && !LANisShuttingDown && s_koth && TheLAN->AmIHost() && FitKothRoom(TheLAN->GetMyGame()))
+		PostToLanGameOptions(SEND_GAME_OPTS);
+	else if (parentLanGameOptions && !LANisShuttingDown && TheLAN->AmIHost() && FitDeathmatchRoom(TheLAN->GetMyGame()))
 		PostToLanGameOptions(SEND_GAME_OPTS);
 	// a Small Map room: a generated Tiny map for the seats, whatever was picked
 	else if (parentLanGameOptions && !LANisShuttingDown && TheLAN->AmIHost() && FitSmallMapRoom(TheLAN->GetMyGame()))

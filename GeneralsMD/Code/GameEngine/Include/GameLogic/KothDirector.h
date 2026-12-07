@@ -78,6 +78,10 @@ extern Int Koth_leaderAtTimeOut( const Int scores[], Int count );
 extern Int Koth_boardRows( const Int scores[], Int count, Int own, Int rows[] );
 /// a team's place on the board: one more than the teams ahead of it, so a tie shares a place
 extern Int Koth_boardPlace( const Int scores[], Int count, Int team );
+/** The score modes' teams (King of the Hill's and Deathmatch's): a seat is a playable side that is not watching, and
+	* a seat's team is the lowest index among the seats allied with it both ways, itself included; -1 for no seat. */
+extern Bool Koth_isSeat( const Player *player );
+extern Int Koth_teamOf( Int playerIndex );
 /** What a game plays: its KS and KM on a King of the Hill map (IsKothMap, by name), the defaults on any other.
 	* The options string writes them through these and the director reads them through these. */
 extern Int Koth_targetOfGame( const GameInfo *game );

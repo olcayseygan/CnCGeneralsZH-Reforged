@@ -97,6 +97,7 @@
 #include "GameLogic/ApocalypseDirector.h"
 #include "GameLogic/AodDirector.h"
 #include "GameLogic/KothDirector.h"
+#include "GameLogic/DeathmatchDirector.h"
 #include "GameLogic/DayNightCycle.h"
 #include "GameLogic/DirectStrikeDirector.h"
 #include "GameLogic/DirectStrikeStats.h"
@@ -560,6 +561,7 @@ void GameLogic::reset( void )
 	TheApocalypseDirector->reset();
 	TheAodDirector->reset();
 	TheKothDirector->reset();
+	TheDeathmatchDirector->reset();
 	m_dayNight = FALSE;	// a load sets it from the save before its objects, a new game from its options
 	m_supplyRegrow = TRUE;	// the same
 	m_extremeAI = FALSE;	// the same
@@ -2633,6 +2635,8 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 
 	// a King of the Hill map turns that mode on (KothDirector.h): the classic match, won on the hill's points too
 	TheKothDirector->newMap( loadingSaveGame );
+	// a Deathmatch room's options turn that one on (DeathmatchDirector.h), on any map but a mode's
+	TheDeathmatchDirector->newMap( loadingSaveGame );
 
 	/* The day and night cycle stands down under both modes, which run their own light through the same
 		 tables.  Settled once here, so DayNight_isOn reads one saved Bool and nothing a load fills in
@@ -6079,6 +6083,7 @@ void GameLogic::update( void )
 	TheApocalypseDirector->update();
 	TheAodDirector->update();
 	TheKothDirector->update();
+	TheDeathmatchDirector->update();
 	// the day and night cycle's re-looks after a sight step (DayNightCycle.h)
 	DayNight_update();
 
@@ -6818,6 +6823,13 @@ UnsignedInt GameLogic::getCRC( Int mode, AsciiString deepCRCFileName )
 		xferCRC->xferAsciiString(&marker);
 		xferCRC->xferSnapshot( TheKothDirector );
 	}
+	// only in a Deathmatch, the same way
+	if (TheDeathmatchDirector->isActive())
+	{
+		marker = "MARKER:TheDeathmatchDirector";
+		xferCRC->xferAsciiString(&marker);
+		xferCRC->xferSnapshot( TheDeathmatchDirector );
+	}
 	if (recordSnapshot)
 		m_crcSnapshots.setSectionCRC( CRC_SECTION_SCRIPTS, xferCRC->getCRC() );
 	if (isInGameLogicUpdate())
@@ -7448,13 +7460,14 @@ void GameLogic::prepareLogicForObjectLoad( void )
 	* 27: xfer the match pause
 	* 28: xfer m_extremeAI
 	* 29: xfer TheKothDirector
+	* 30: xfer TheDeathmatchDirector
 	*/
 // ------------------------------------------------------------------------------------------------
 void GameLogic::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 29;
+	const XferVersion currentVersion = 30;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -8001,6 +8014,11 @@ void GameLogic::xfer( Xfer *xfer )
     xfer->xferSnapshot( TheKothDirector );
   else if ( xfer->getXferMode() == XFER_LOAD )
     TheKothDirector->reset();	// a save from before the mode plays as it was made
+
+  if ( version >= 30 )
+    xfer->xferSnapshot( TheDeathmatchDirector );
+  else if ( xfer->getXferMode() == XFER_LOAD )
+    TheDeathmatchDirector->reset();	// the same
 
 }  // end xfer
 

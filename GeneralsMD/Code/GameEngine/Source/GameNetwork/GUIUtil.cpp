@@ -75,6 +75,7 @@
 #include "GameLogic/ApocalypseDirector.h"	// the Apocalypse room's nights and roster, read only
 #include "GameLogic/AodDirector.h"	// the Art of Defense room's difficulty ladder
 #include "GameLogic/KothDirector.h"	// the King of the Hill room's two rules
+#include "GameLogic/DeathmatchDirector.h"	// and the Deathmatch room's, in the same rows
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "GameClient/TouchUI.h"
@@ -2743,6 +2744,26 @@ Bool FitKothRoom(GameInfo *game)
 	return changed;
 }
 
+Bool FitDeathmatchRoom(GameInfo *game)
+{
+	if (game == NULL || game->getDeathmatchTarget() <= 0)
+		return FALSE;
+	// the same rules as the hill room's, which shows the same rows (placeKothRules); the map stays the host's pick
+	Bool changed = FALSE;
+	if (game->getPeaceTime() != 0) { game->setPeaceTime(0); changed = TRUE; }
+	if (game->getSupplyPileLimit() != 0) { game->setSupplyPileLimit(0); changed = TRUE; }
+	if (game->getTechRespawn() != 0) { game->setTechRespawn(0); changed = TRUE; }
+	if (game->getProRules()) { game->setProRules(FALSE); changed = TRUE; }
+	if (game->getDayNight()) { game->setDayNight(FALSE); changed = TRUE; }
+	if (!game->getSupplyRegrow()) { game->setSupplyRegrow(TRUE); changed = TRUE; }
+	if (game->getCaptain()) { game->setCaptain(FALSE); changed = TRUE; }
+	if (game->getSmallMap()) { game->setSmallMap(FALSE); changed = TRUE; }
+	const Int target = Deathmatch_clampTarget(game->getDeathmatchTarget()), minutes = Deathmatch_clampMinutes(game->getDeathmatchMinutes());
+	if (game->getDeathmatchTarget() != target) { game->setDeathmatchTarget(target); changed = TRUE; }
+	if (game->getDeathmatchMinutes() != minutes) { game->setDeathmatchMinutes(minutes); changed = TRUE; }
+	return changed;
+}
+
 Int ApocalypseSeatState(Int seat, Int seats, Int state)
 {
 	/* No computer in Apocalypse (the owner, 2026-11-27: solo alone, co-op for up to four players).  A
@@ -3004,11 +3025,12 @@ WindowMsgHandledType GameModeBoxSystem(GameWindow *window, UnsignedInt msg, Wind
 			static const NameKeyType oneFlagID = NAMEKEY("GameModeBox.wnd:ButtonOneFlag");
 			static const NameKeyType nomadID = NAMEKEY("GameModeBox.wnd:ButtonNomad");
 			static const NameKeyType kothID = NAMEKEY("GameModeBox.wnd:ButtonKoth");
+			static const NameKeyType deathmatchID = NAMEKEY("GameModeBox.wnd:ButtonDeathmatch");
 			static const NameKeyType cancelID = NAMEKEY("GameModeBox.wnd:ButtonCancel");
 			const Int mode = controlID == classicID ? HOST_MODE_CLASSIC : controlID == directStrikeID ? HOST_MODE_DIRECT_STRIKE
 				: controlID == apocalypseID ? HOST_MODE_APOCALYPSE : controlID == aodID ? HOST_MODE_AOD
 				: controlID == oneFlagID ? HOST_MODE_ONE_FLAG : controlID == nomadID ? HOST_MODE_NOMAD
-				: controlID == kothID ? HOST_MODE_KOTH : -1;
+				: controlID == kothID ? HOST_MODE_KOTH : controlID == deathmatchID ? HOST_MODE_DEATHMATCH : -1;
 			if (mode < 0 && controlID != cancelID)
 				return MSG_IGNORED;
 			GameModeBoxData *data = (GameModeBoxData *)window->winGetUserData();
@@ -3068,6 +3090,7 @@ namespace
 		{ "GameModeBox.wnd:ButtonApocalypse", "GUI:GameModeApocalypse", "GUI:ApocalypseVersion", "GUI:GameModeApocalypseFact", "GUI:GameModeApocalypseSeats", "GUI:GameModeApocalypseSolo", "ReforgedModeApocalypse", HOST_MODE_APOCALYPSE },
 		{ "GameModeBox.wnd:ButtonAod", "GUI:GameModeAod", "GUI:AodVersion", "GUI:GameModeAodFact", "GUI:GameModeAodSeats", "GUI:GameModeAodSolo", "ReforgedModeAod", HOST_MODE_AOD },
 		{ "GameModeBox.wnd:ButtonKoth", "GUI:GameModeKoth", "GUI:KothVersion", "GUI:GameModeKothFact", "GUI:GameModeKothSeats", "GUI:GameModeKothSolo", "ReforgedModeKoth", HOST_MODE_KOTH },
+		{ "GameModeBox.wnd:ButtonDeathmatch", "GUI:GameModeDeathmatch", "GUI:DeathmatchVersion", "GUI:GameModeDeathmatchFact", "GUI:GameModeKothSeats", "GUI:GameModeKothSolo", "ReforgedModeDeathmatch", HOST_MODE_DEATHMATCH },
 		// humans only, so never asked for Solo Play: its solo words are its seats'
 		{ "GameModeBox.wnd:ButtonOneFlag", "GUI:GameModeOneFlag", NULL, "GUI:GameModeOneFlagFact", "GUI:GameModeOneFlagSeats", "GUI:GameModeOneFlagSeats", "ReforgedModeOneFlag", HOST_MODE_ONE_FLAG },
 		// computers cannot start without a base, so humans only as well
@@ -3226,6 +3249,20 @@ namespace
 			const Color sides[4] = { blue, red, green, GameMakeColor(200, 200, 200, 255) };
 			for (Int i = 0; i < 4; ++i)																	// a start at each side
 				fill(i % 2 == 0 ? cx - s / 2 : (i == 1 ? b.x + u : b.x + b.w - u - s), i % 2 == 0 ? (i == 0 ? b.y + u : b.y + b.h - u - s) : cy - s / 2, s, s, sides[i]);
+		}
+		else if (mode == HOST_MODE_DEATHMATCH)
+		{
+			fill(b.x, b.y, b.w, b.h, GameMakeColor(40, 30, 30, 255));					// scorched ground
+			const Color crimson = GameMakeColor(190, 46, 36, 255);
+			const Int r = min(b.w, b.h) / 3, t = max(1, u / 2);
+			TheDisplay->drawOpenRect(cx - r, cy - r, 2 * r, 2 * r, (Real)t, crimson);	// a sight, its ticks through the ring
+			fill(cx - r - 2 * u, cy - t / 2, r, t, crimson);
+			fill(cx + 2 * u, cy - t / 2, r, t, crimson);
+			fill(cx - t / 2, cy - r - 2 * u, t, r, crimson);
+			fill(cx - t / 2, cy + 2 * u, t, r, crimson);
+			const Int s = max(2, u);
+			fill(b.x + u, b.y + u, s, s, blue);												// a base in two corners
+			fill(b.x + b.w - u - s, b.y + b.h - u - s, s, s, red);
 		}
 		else
 		{
@@ -3392,7 +3429,7 @@ void AskGameMode(void (*answer)(Int mode), Bool modsOnly, Bool solo, Bool online
 		return;
 	GameWindow *panel = TheWindowManager->winGetWindowFromId(box, NAMEKEY("GameModeBox.wnd:MessageBoxParent"));
 	static const char *const keys[] = { "GameModeBox.wnd:ButtonClassic", "GameModeBox.wnd:ButtonDirectStrike",
-		"GameModeBox.wnd:ButtonApocalypse", "GameModeBox.wnd:ButtonAod", "GameModeBox.wnd:ButtonKoth", "GameModeBox.wnd:ButtonOneFlag", "GameModeBox.wnd:ButtonNomad", "GameModeBox.wnd:ButtonCancel" };
+		"GameModeBox.wnd:ButtonApocalypse", "GameModeBox.wnd:ButtonAod", "GameModeBox.wnd:ButtonKoth", "GameModeBox.wnd:ButtonDeathmatch", "GameModeBox.wnd:ButtonOneFlag", "GameModeBox.wnd:ButtonNomad", "GameModeBox.wnd:ButtonCancel" };
 	const Int count = (Int)ARRAY_SIZE(keys);
 	const Int cards = count - 1;		// Cancel last
 	GameWindow *buttons[ARRAY_SIZE(keys)];
@@ -3420,10 +3457,11 @@ void AskGameMode(void (*answer)(Int mode), Bool modsOnly, Bool solo, Bool online
 
 	// the box centred on the board, the cards in a row (the Mods buttons' without Classic), Cancel at the foot's right
 	static const NameKeyType kothID = NAMEKEY("GameModeBox.wnd:ButtonKoth");
+	static const NameKeyType deathmatchID = NAMEKEY("GameModeBox.wnd:ButtonDeathmatch");
 	GameWindow *shown[ARRAY_SIZE(keys)];
 	Int n = 0;
 	for (Int i = modsOnly ? 1 : 0; i < cards; ++i)
-		if (!(online && buttons[i]->winGetWindowId() == kothID))
+		if (!(online && (buttons[i]->winGetWindowId() == kothID || buttons[i]->winGetWindowId() == deathmatchID)))
 			shown[n++] = buttons[i];
 	GameWindow *cancel = buttons[cards];
 	if (TouchUI_enabled())
@@ -4508,15 +4546,22 @@ namespace
 		return theRoomGame != NULL && IsKothMap(theRoomGame->getMap());
 	}
 
+	/// a Deathmatch room plays the host's map and borrows the hill's two rows for kills to win and the time limit
+	Bool roomDeathmatch(void)
+	{
+		return theRoomGame != NULL && !roomKoth() && theRoomGame->getDeathmatchTarget() > 0;
+	}
+
 	/// the key lit on one of the two rules, -1 for another window
 	Int kothPicked(GameWindow *window)
 	{
 		if (theRoomGame == NULL)
 			return -1;
+		const Bool deathmatch = roomDeathmatch();
 		if (window == theKothTarget)
-			return Koth_targetIndex(theRoomGame->getKothTarget());
+			return deathmatch ? Deathmatch_targetIndex(theRoomGame->getDeathmatchTarget()) : Koth_targetIndex(theRoomGame->getKothTarget());
 		if (window == theKothTime)
-			return Koth_minutesIndex(theRoomGame->getKothMinutes());
+			return deathmatch ? Deathmatch_minutesIndex(theRoomGame->getDeathmatchMinutes()) : Koth_minutesIndex(theRoomGame->getKothMinutes());
 		return -1;
 	}
 
@@ -4524,12 +4569,56 @@ namespace
 	{
 		if (theRoomGame == NULL || index < 0 || index >= KOTH_CHOICES || index == kothPicked(window))
 			return;
-		if (window == theKothTarget)
-			theRoomGame->setKothTarget(Koth_targets[index]);
+		if (roomDeathmatch())
+		{
+			if (window == theKothTarget)
+				theRoomGame->setDeathmatchTarget(Deathmatch_targets[index]);
+			else
+				theRoomGame->setDeathmatchMinutes(Deathmatch_minutes[index]);
+			DEBUG_LOG(("Deathmatch room: target %d, %d minutes\n", theRoomGame->getDeathmatchTarget(), theRoomGame->getDeathmatchMinutes()));
+		}
 		else
-			theRoomGame->setKothMinutes(Koth_minutes[index]);
-		DEBUG_LOG(("King of the Hill room: target %d, %d minutes\n", theRoomGame->getKothTarget(), theRoomGame->getKothMinutes()));
+		{
+			if (window == theKothTarget)
+				theRoomGame->setKothTarget(Koth_targets[index]);
+			else
+				theRoomGame->setKothMinutes(Koth_minutes[index]);
+			DEBUG_LOG(("King of the Hill room: target %d, %d minutes\n", theRoomGame->getKothTarget(), theRoomGame->getKothMinutes()));
+		}
 		roomRuleChanged();
+	}
+
+	/// which mode's figures the two rows hold: -1 none yet, 0 the hill's, 1 Deathmatch's
+	Int theKothRowsFilled = -1;
+
+	/// fill the two rows with the hill's or Deathmatch's choices, item n choice n, and name the target row to match
+	void fillKothRules(Bool deathmatch)
+	{
+		if (theKothTarget == NULL || theKothTime == NULL || theKothRowsFilled == (Int)deathmatch)
+			return;
+		theKothRowsFilled = deathmatch;
+		const Int *const targets = deathmatch ? Deathmatch_targets : Koth_targets;
+		const Int *const minutes = deathmatch ? Deathmatch_minutes : Koth_minutes;
+		GadgetComboBoxReset(theKothTarget);
+		GadgetComboBoxReset(theKothTime);
+		for (Int i = 0; i < KOTH_CHOICES; ++i)
+		{
+			UnicodeString words;
+			words.format(TheGameText->fetch("GUI:KothPoints").str(), targets[i]);
+			GadgetComboBoxSetItemData(theKothTarget, GadgetComboBoxAddEntry(theKothTarget, words, UIStyle::INK), (void *)(intptr_t)i);
+			if (minutes[i] == 0)
+				words = TheGameText->fetch("GUI:KothUnlimited");
+			else
+				words.format(TheGameText->fetch("GUI:KothMinutes").str(), minutes[i]);
+			GadgetComboBoxSetItemData(theKothTime, GadgetComboBoxAddEntry(theKothTime, words, UIStyle::INK), (void *)(intptr_t)i);
+		}
+		if (theKothTargetLabel)
+		{
+			GadgetStaticTextSetText(theKothTargetLabel, TheGameText->fetch(deathmatch ? "GUI:DeathmatchTargetLabel" : "GUI:KothTargetLabel"));
+			theKothTargetLabel->winSetTooltip(TheGameText->fetch(deathmatch ? "TOOLTIP:DeathmatchTarget" : "TOOLTIP:KothTarget"));
+		}
+		if (theKothTimeLabel)
+			theKothTimeLabel->winSetTooltip(TheGameText->fetch(deathmatch ? "TOOLTIP:DeathmatchTime" : "TOOLTIP:KothTime"));
 	}
 
 	/// the seat a press at a screen pixel takes the local player to in a Direct Strike room, as the steel
@@ -4890,17 +4979,20 @@ namespace
 	}
 
 	/// the hill rules show in a King of the Hill room alone, the host's to change; the rules FitKothRoom pins are
-	/// parked and the map is the mode's, so no Select Map and no presets
+	/// parked and the map is the mode's, so no Select Map and no presets.  A Deathmatch room shows the same rows with
+	/// its own figures and keeps Select Map: any map plays
 	void kothRoomParts(void)
 	{
-		const Bool koth = roomKoth();
+		const Bool deathmatch = roomDeathmatch();
+		const Bool koth = roomKoth() || deathmatch;
 		GameWindow *own[] = { theKothTargetLabel, theKothTarget, theKothTimeLabel, theKothTime };
 		for (Int i = 0; i < (Int)ARRAY_SIZE(own); ++i)
 			if (own[i] && own[i]->winIsHidden() == koth)
 				own[i]->winHide(!koth);
 		if (!koth || theRoomLayout == NULL)
 			return;
-		if (theRoomSelectMap && !theRoomSelectMap->winIsHidden())
+		fillKothRules(deathmatch);
+		if (!deathmatch && theRoomSelectMap && !theRoomSelectMap->winIsHidden())
 			theRoomSelectMap->winHide(TRUE);
 		if (theRoomPresets && !theRoomPresets->winIsHidden())
 			theRoomPresets->winHide(TRUE);
@@ -7174,21 +7266,10 @@ namespace
 		theKothTarget = roomWindow(layoutFilename, "ComboBoxKothTarget");
 		theKothTimeLabel = roomWindow(layoutFilename, "LabelKothTime");
 		theKothTime = roomWindow(layoutFilename, "ComboBoxKothTime");
+		theKothRowsFilled = -1;
 		if (theKothTarget && theKothTime)
 		{
-			GadgetComboBoxReset(theKothTarget);
-			GadgetComboBoxReset(theKothTime);
-			for (Int i = 0; i < KOTH_CHOICES; ++i)
-			{
-				UnicodeString words;
-				words.format(TheGameText->fetch("GUI:KothPoints").str(), Koth_targets[i]);
-				GadgetComboBoxSetItemData(theKothTarget, GadgetComboBoxAddEntry(theKothTarget, words, UIStyle::INK), (void *)(intptr_t)i);
-				if (Koth_minutes[i] == 0)
-					words = TheGameText->fetch("GUI:KothUnlimited");
-				else
-					words.format(TheGameText->fetch("GUI:KothMinutes").str(), Koth_minutes[i]);
-				GadgetComboBoxSetItemData(theKothTime, GadgetComboBoxAddEntry(theKothTime, words, UIStyle::INK), (void *)(intptr_t)i);
-			}
+			fillKothRules(roomDeathmatch());
 			kothRoomParts();
 		}
 		roomFont(theRoomMapName, UIStyle::MENU_TEXT_ROW_FIGURE);
@@ -7251,6 +7332,7 @@ namespace
 		theDsTeams = theDsTeamsLabel = theDsMixed = NULL;
 		theAodLevel = theAodLevelLabel = NULL;
 		theKothTarget = theKothTargetLabel = theKothTime = theKothTimeLabel = NULL;
+		theKothRowsFilled = -1;
 		for (Int i = 0; i < 4; ++i)
 			theRoomStats[i] = NULL;
 		theRoomRowCount = 0;

@@ -130,6 +130,7 @@ extern Bool skirmishDirectStrike;
 extern Bool skirmishApocalypse;
 extern Bool skirmishAod;
 extern Bool skirmishKoth;
+extern Bool skirmishDeathmatch;
 
 // window pointers --------------------------------------------------------------------------------
 static NameKeyType mainMenuID = NAMEKEY_INVALID;
@@ -169,6 +170,7 @@ static GameWindow *buttonModeDirectStrike = NULL;
 static GameWindow *buttonModeApocalypse = NULL;
 static GameWindow *buttonModeAod = NULL;		///< NULL under a layout from before it
 static GameWindow *buttonModeKoth = NULL;		///< NULL under a layout from before it
+static GameWindow *buttonModeDeathmatch = NULL;		///< NULL under a layout from before it
 static GameWindow *labelVersion = NULL;
 static GameWindow *buttonWorldBuilder = NULL;
 static GameWindow *getUpdate = NULL;
@@ -357,6 +359,7 @@ static void enterSkirmishRoom( Int mode )
 	skirmishApocalypse = mode == HOST_MODE_APOCALYPSE;
 	skirmishAod = mode == HOST_MODE_AOD;
 	skirmishKoth = mode == HOST_MODE_KOTH;
+	skirmishDeathmatch = mode == HOST_MODE_DEATHMATCH;
 	buttonPushed = TRUE;
 	campaignSelected = TRUE;
 #ifdef _CAMPEA_DEMO
@@ -562,6 +565,7 @@ static const MenuButton MENU_BUTTONS[] =
 	{ &buttonModeApocalypse, "TOOLTIP:MainMenuMods", FALSE, FALSE },
 	{ &buttonModeAod, "TOOLTIP:MainMenuMods", FALSE, FALSE },
 	{ &buttonModeKoth, "TOOLTIP:MainMenuMods", FALSE, FALSE },
+	{ &buttonModeDeathmatch, "TOOLTIP:MainMenuMods", FALSE, FALSE },
 };
 static_assert( ARRAY_SIZE( MENU_BUTTONS ) <= ARRAY_SIZE( textRailFit ), "a rail key without its shortened word" );
 
@@ -1085,13 +1089,14 @@ static void layOutMenu( void )
 	}
 	else if( railPanel == PANEL_MODS )
 	{
-		const Rect a = modeCardRect( 0 ), b = modeCardRect( 1 ), c = modeCardRect( 2 ), d = modeCardRect( 3 );
-		placeFrame( FRAME_MODS, MainMenuLayout::rect( a.left, a.top, d.right, d.bottom ) );
+		const Rect a = modeCardRect( 0 ), b = modeCardRect( 1 ), c = modeCardRect( 2 ), d = modeCardRect( 3 ), e = modeCardRect( 4 );
+		placeFrame( FRAME_MODS, MainMenuLayout::rect( a.left, a.top, e.right, e.bottom ) );
 		showFrame( FRAME_MODS, TRUE );
 		place( buttonModeDirectStrike, a );
 		place( buttonModeApocalypse, b );
 		place( buttonModeAod, c );
 		place( buttonModeKoth, d );
+		place( buttonModeDeathmatch, e );
 	}
 	showPicked();
 }
@@ -1649,6 +1654,19 @@ static void drawModePicture( Int mode, const IRegion2D &b )
 		TheDisplay->drawFillRect( b.lo.x + u, cy - s / 2, s, s, blue );
 		TheDisplay->drawFillRect( b.hi.x - u - s, cy - s / 2, s, s, red );
 	}
+	else if( mode == HOST_MODE_DEATHMATCH )
+	{
+		// a crosshair on dark steel, the picker card's crimson
+		TheDisplay->drawFillRect( b.lo.x, b.lo.y, bw, bh, GameMakeColor( 34, 36, 40, 255 ) );
+		const Color crimson = GameMakeColor( 200, 40, 36, 255 );
+		const Int r = min( bw, bh ) / 3, line = max( 2, u / 2 ), s = max( 2, u );
+		TheDisplay->drawOpenRect( cx - r, cy - r, 2 * r, 2 * r, (Real)line, crimson );
+		TheDisplay->drawFillRect( cx - line / 2, cy - r - 2 * u, line, r + u, crimson );
+		TheDisplay->drawFillRect( cx - line / 2, cy + u, line, r + u, crimson );
+		TheDisplay->drawFillRect( cx - r - 2 * u, cy - line / 2, r + u, line, crimson );
+		TheDisplay->drawFillRect( cx + u, cy - line / 2, r + u, line, crimson );
+		TheDisplay->drawFillRect( cx - s / 2, cy - s / 2, s, s, GameMakeColor( 240, 220, 200, 255 ) );
+	}
 	else
 	{
 		TheDisplay->drawFillRect( b.lo.x, b.lo.y, bw, bh, GameMakeColor( 96, 20, 18, 255 ) );
@@ -1671,7 +1689,7 @@ static void drawModePicture( Int mode, const IRegion2D &b )
 /// the mode's painting, the picker's (ReforgedModeArt.ini); the flat picture when it is missing
 static void drawModePainting( Int card, Int mode, const IRegion2D &picture )
 {
-	static const char *const paintings[ MainMenuLayout::MODE_CARDS ] = { "ReforgedModeDirectStrike", "ReforgedModeApocalypse", "ReforgedModeAod", "ReforgedModeKoth" };
+	static const char *const paintings[ MainMenuLayout::MODE_CARDS ] = { "ReforgedModeDirectStrike", "ReforgedModeApocalypse", "ReforgedModeAod", "ReforgedModeKoth", "ReforgedModeDeathmatch" };
 	const Bool allowArt = TheGlobalData == NULL || !TheGlobalData->m_disableAIContent;
 	if( const Image *painting = allowArt && TheMappedImageCollection ? TheMappedImageCollection->findImageByName( paintings[ card ] ) : NULL )
 		UIStyle::coverImage( painting, picture.lo.x, picture.lo.y, picture.hi.x - picture.lo.x, picture.hi.y - picture.lo.y );
@@ -1757,14 +1775,17 @@ static void drawModeCard( GameWindow *window, WinInstanceData *instData )
 	const Bool strike = window == buttonModeDirectStrike;
 	const Bool aod = window != NULL && window == buttonModeAod;
 	const Bool koth = window != NULL && window == buttonModeKoth;
-	const Int card = strike ? 0 : aod ? 2 : koth ? 3 : 1;
-	const Int mode = strike ? HOST_MODE_DIRECT_STRIKE : aod ? HOST_MODE_AOD : koth ? HOST_MODE_KOTH : HOST_MODE_APOCALYPSE;
+	const Bool deathmatch = window != NULL && window == buttonModeDeathmatch;
+	const Int card = strike ? 0 : aod ? 2 : koth ? 3 : deathmatch ? 4 : 1;
+	const Int mode = strike ? HOST_MODE_DIRECT_STRIKE : aod ? HOST_MODE_AOD : koth ? HOST_MODE_KOTH
+		: deathmatch ? HOST_MODE_DEATHMATCH : HOST_MODE_APOCALYPSE;
 	// the card's words: the name, its version tag, the fact line
 	static const char *const keys[ MainMenuLayout::MODE_CARDS ][ 3 ] = {
 		{ "GUI:GameModeDirectStrike", "GUI:DirectStrikeVersion", "GUI:GameModeDirectStrikeFact" },
 		{ "GUI:GameModeApocalypse", "GUI:ApocalypseVersion", "GUI:GameModeApocalypseFact" },
 		{ "GUI:GameModeAod", "GUI:AodVersion", "GUI:GameModeAodFact" },
-		{ "GUI:GameModeKoth", "GUI:KothVersion", "GUI:GameModeKothFact" } };
+		{ "GUI:GameModeKoth", "GUI:KothVersion", "GUI:GameModeKothFact" },
+		{ "GUI:GameModeDeathmatch", "GUI:DeathmatchVersion", "GUI:GameModeDeathmatchFact" } };
 	const IRegion2D r = windowRegion( window );
 	const Bool hover = !touchMenu() && BitTest( instData->getState(), WIN_STATE_HILITED );
 	const Bool pressed = BitTest( instData->getState(), WIN_STATE_SELECTED );
@@ -1909,6 +1930,8 @@ static void dressMenu( void )
 		buttonModeAod->winSetDrawFunc( drawModeCard );
 	if( buttonModeKoth )
 		buttonModeKoth->winSetDrawFunc( drawModeCard );
+	if( buttonModeDeathmatch )
+		buttonModeDeathmatch->winSetDrawFunc( drawModeCard );
 	if( labelVersion )
 	{
 		labelVersion->winSetDrawFunc( drawVersion );
@@ -1960,6 +1983,7 @@ static Bool findMenuWindows( void )
 	buttonModeApocalypse = findWindow( "MainMenu.wnd:ButtonModeApocalypse" );
 	buttonModeAod = findWindow( "MainMenu.wnd:ButtonModeAod" );
 	buttonModeKoth = findWindow( "MainMenu.wnd:ButtonModeKoth" );
+	buttonModeDeathmatch = findWindow( "MainMenu.wnd:ButtonModeDeathmatch" );
 	labelVersion = findWindow( "MainMenu.wnd:LabelVersion" );
 	buttonWorldBuilder = findWindow( "MainMenu.wnd:ButtonWorldBuilder" );
 	getUpdate = findWindow( "MainMenu.wnd:ButtonGetUpdate" );
@@ -1969,7 +1993,7 @@ static Bool findMenuWindows( void )
 
 	for( Int i = 0; i < (Int)ARRAY_SIZE( MENU_BUTTONS ); ++i )
 		if( *MENU_BUTTONS[ i ].window == NULL && MENU_BUTTONS[ i ].window != &buttonOnline && MENU_BUTTONS[ i ].window != &buttonModeAod
-			&& MENU_BUTTONS[ i ].window != &buttonModeKoth )
+			&& MENU_BUTTONS[ i ].window != &buttonModeKoth && MENU_BUTTONS[ i ].window != &buttonModeDeathmatch )
 			return FALSE;
 	for( Int f = 0; f < FRAME_COUNT; ++f )
 		if( frames[ f ][ 0 ] == NULL || frames[ f ][ 1 ] == NULL )
@@ -2459,6 +2483,8 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 				enterSkirmishRoom( HOST_MODE_AOD );
 			else if( control != NULL && control == buttonModeKoth )
 				enterSkirmishRoom( HOST_MODE_KOTH );
+			else if( control != NULL && control == buttonModeDeathmatch )
+				enterSkirmishRoom( HOST_MODE_DEATHMATCH );
 			else if( side >= 0 )
 				openCampaign( side );
 			else if( control == buttonCampaignZH || control == buttonCampaignGenerals )

@@ -299,6 +299,10 @@ Bool IsKothMap(const AsciiString &map);
 Bool SetKothMap(GameInfo *game, Bool allSeats = FALSE);
 // the rules a King of the Hill room hides go to their plain values; TRUE when it changed anything
 Bool FitKothRoom(GameInfo *game);
+// A Deathmatch room (DeathmatchDirector.h) is a classic room whose game has a kill target: any map, the target and
+// limit in the hill rules' rows.  The rules it hides go plain and the two are clamped to the room's choices; nothing
+// off a Deathmatch.  TRUE when it changed anything
+Bool FitDeathmatchRoom(GameInfo *game);
 // the string key of an Art of Defense difficulty's name, the AI ladder's word (AOD_LEVEL_*, AodDirector.h)
 const char *AodLevelNameKey(Int level);
 // The Art of Defense mode (the owner, 2026-11-28: a mode button and a room of its own, like Direct Strike):
@@ -445,7 +449,7 @@ Bool LobbySeatSheetEscape( Bool released );
 // One Flag (CP=1, CAPTAIN-MODE.md) and Nomad (SM=1, SMALL-MAP-MODE.md) are classic rooms whose game has the
 // option set; the server hears "classic".
 enum HostGameMode { HOST_MODE_CLASSIC = 0, HOST_MODE_DIRECT_STRIKE, HOST_MODE_APOCALYPSE, HOST_MODE_AOD, HOST_MODE_COOP,
-	HOST_MODE_ONE_FLAG, HOST_MODE_NOMAD, HOST_MODE_KOTH };
+	HOST_MODE_ONE_FLAG, HOST_MODE_NOMAD, HOST_MODE_KOTH, HOST_MODE_DEATHMATCH };
 extern Int TheHostGameMode;
 
 // Co-op missions (COOP-MISSIONS.md): two humans share the mission's one country.  The online hub's Missions

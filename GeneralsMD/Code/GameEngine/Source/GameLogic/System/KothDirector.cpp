@@ -202,7 +202,7 @@ Object *KothDirector::getHill( void ) const
 }
 
 //-------------------------------------------------------------------------------------------------
-Int KothDirector::teamOf( Int playerIndex ) const
+Int Koth_teamOf( Int playerIndex )
 {
 	Player *player = ThePlayerList->getNthPlayer( playerIndex );
 	if( !isSeat( player ) )
@@ -212,9 +212,19 @@ Int KothDirector::teamOf( Int playerIndex ) const
 		Player *other = ThePlayerList->getNthPlayer( i );
 		if( isSeat( other ) && player->getRelationship( other->getDefaultTeam() ) == ALLIES
 				&& other->getRelationship( player->getDefaultTeam() ) == ALLIES )
-			return teamOf( i );
+			return Koth_teamOf( i );
 	}
 	return playerIndex;
+}
+
+Bool Koth_isSeat( const Player *player )
+{
+	return isSeat( player );
+}
+
+Int KothDirector::teamOf( Int playerIndex ) const
+{
+	return Koth_teamOf( playerIndex );
 }
 
 //-------------------------------------------------------------------------------------------------

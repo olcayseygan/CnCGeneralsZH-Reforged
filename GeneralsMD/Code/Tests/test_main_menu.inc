@@ -75,13 +75,14 @@ TEST( main_menu_mods_panel_stands_on_the_rail_foot )
 {
 	using namespace MainMenuLayout;
 	const Int foot = railRect( TRUE, 6 ).bottom;
-	// four cards (Direct Strike, Apocalypse, Art of Defense, King of the Hill), 176 wide so the panel
-	// fits a 4:3 screen
-	mainMenuCheckRect( modsPanel( foot ), 480, 308, 1288, 762 );
-	mainMenuCheckRect( modeCard( 0, foot ), 508, 430, 684, 734 );
-	mainMenuCheckRect( modeCard( 1, foot ), 700, 430, 876, 734 );
-	mainMenuCheckRect( modeCard( 2, foot ), 892, 430, 1068, 734 );
-	mainMenuCheckRect( modeCard( 3, foot ), 1084, 430, 1260, 734 );
+	// five cards (Direct Strike, Apocalypse, Art of Defense, King of the Hill, Deathmatch), 140 wide so
+	// the panel fits a 4:3 screen
+	mainMenuCheckRect( modsPanel( foot ), 484, 308, 1288, 762 );
+	mainMenuCheckRect( modeCard( 0, foot ), 512, 430, 652, 734 );
+	mainMenuCheckRect( modeCard( 1, foot ), 664, 430, 804, 734 );
+	mainMenuCheckRect( modeCard( 2, foot ), 816, 430, 956, 734 );
+	mainMenuCheckRect( modeCard( 3, foot ), 968, 430, 1108, 734 );
+	mainMenuCheckRect( modeCard( 4, foot ), 1120, 430, 1260, 734 );
 }
 
 TEST( main_menu_rail_keeps_its_size_off_the_right_edge )

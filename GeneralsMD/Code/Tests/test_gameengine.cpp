@@ -36190,6 +36190,7 @@ TEST(lobby_grow_room_plan_no_rows_or_full)
 }
 
 #include "GameLogic/KothDirector.h"
+#include "GameLogic/DeathmatchDirector.h"
 
 /* King of the Hill (docs/plans/KING-OF-THE-HILL.md in the wrapper): the room's four targets and four limits, a
 	 stray value back to the room's default, and the time-out rule, the one team alone at the top wins and a shared
@@ -36213,6 +36214,21 @@ TEST(koth_rules_clamp_to_the_room_choices_and_a_tie_at_time_out_plays_on)
 	CHECK_EQ( Koth_leaderAtTimeOut( nobody, 2 ), -1 );
 	const Int one[] = { 0 };
 	CHECK_EQ( Koth_leaderAtTimeOut( one, 1 ), 0 );
+}
+
+/* Deathmatch (DeathmatchDirector.h): the room's targets 200 to 2000 with 500 its default and the old 50 to 400
+	 refused back to it, the four limits, and a game with no target is not a Deathmatch. */
+TEST(deathmatch_rules_clamp_to_the_room_choices_and_no_target_is_no_deathmatch)
+{
+	CHECK_EQ( Deathmatch_clampTarget( 200 ), 200 );
+	CHECK_EQ( Deathmatch_clampTarget( 2000 ), 2000 );
+	CHECK_EQ( Deathmatch_clampTarget( 400 ), (Int)DEATHMATCH_TARGET_ROOM );
+	CHECK_EQ( (Int)DEATHMATCH_TARGET_ROOM, 500 );
+	CHECK_EQ( Deathmatch_clampMinutes( 60 ), 60 );
+	CHECK_EQ( Deathmatch_clampMinutes( 45 ), (Int)DEATHMATCH_MINUTES_ROOM );
+	CHECK_EQ( Deathmatch_targetIndex( 1000 ), 2 );
+	CHECK_EQ( Deathmatch_targetOfGame( NULL ), 0 );
+	CHECK_EQ( Deathmatch_minutesOfGame( NULL ), (Int)DEATHMATCH_MINUTES_ROOM );
 }
 
 // the mode scoreboard: the top three, highest first and a tie in team order, and the viewer's team as a fourth only below them

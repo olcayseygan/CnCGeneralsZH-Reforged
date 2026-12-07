@@ -134,6 +134,7 @@
 #include "GameLogic/FlowFieldPathfinder.h"
 #include "GameLogic/AodDirector.h"
 #include "GameLogic/KothDirector.h"
+#include "GameLogic/DeathmatchDirector.h"
 #include "GameLogic/VictoryConditions.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameLogic/AIPathfind.h"
@@ -13089,6 +13090,192 @@ static Int drawKothPanel( Int top, const AsciiString &fontName )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Deathmatch's kill ledger, King of the Hill's board's twin in place and size (Koth_boardRows, the same lines)
+	* in its own dress: a gunmetal plate with a crimson rim, a crosshair in the leader's colour in the crest with
+	* his lead over the second team, and every line's kills as a tally of ten cells, each a tenth of the target,
+	* filled in the team's colour.  It reads TheDeathmatchDirector at the sync point and writes nothing back. */
+//-------------------------------------------------------------------------------------------------
+enum
+{
+	DEATHMATCH_TALLY_CELLS = 10,
+	DEATHMATCH_TALLY_GAP = 1,
+};
+
+/// a crosshair `size` pixels across centred on (x, y): a ring and four ticks through it, on a black outline
+static void drawDeathmatchCrosshair( Int x, Int y, Int size, Color color )
+{
+	const Color ink = GameMakeColor( 0, 0, 0, 230 );
+	const Int ring = size * 3 / 5, half = size / 2;
+	for( Int pass = 0; pass < 2; ++pass )
+	{
+		const Color c = pass == 0 ? ink : color;
+		const Real width = pass == 0 ? 3.0f : 1.0f;
+		TheDisplay->drawOpenRect( x - ring / 2, y - ring / 2, ring, ring, width, c );
+		TheDisplay->drawLine( x - half, y, x - ring / 4, y, width, c );
+		TheDisplay->drawLine( x + ring / 4, y, x + half, y, width, c );
+		TheDisplay->drawLine( x, y - half, x, y - ring / 4, width, c );
+		TheDisplay->drawLine( x, y + ring / 4, x, y + half, width, c );
+	}
+	TheDisplay->drawFillRect( x - 1, y - 1, 2, 2, color );
+}
+
+static Int drawDeathmatchPanel( Int top, const AsciiString &fontName )
+{
+	if( TheDeathmatchDirector == NULL || !TheDeathmatchDirector->isActive() || TheDeathmatchDirector->isOver() || TheControlBar == NULL )
+		return top;
+	// the strings are Art of Defense's pool, which never draws in a Deathmatch
+	s_aodStringsUsed = 0;
+	const IRegion2D play = hudPlay();
+	const Int boardW = min( stripPixels( KOTH_BOARD_W ), play.hi.x - play.lo.x );
+	const Int left = ( play.lo.x + play.hi.x - boardW ) / 2;
+	const Int pad = stripPixels( KOTH_BOARD_PAD );
+	const Color white = GameMakeColor( 245, 245, 245, 255 );
+	const Color word = GameMakeColor( 186, 170, 166, 255 );
+	const Color plate = GameMakeColor( 24, 20, 22, 230 );
+	const Color rim = GameMakeColor( 178, 44, 34, 245 );
+	const Color well = GameMakeColor( 6, 4, 4, 235 );
+
+	Int teamList[ MAX_PLAYER_COUNT ], scores[ MAX_PLAYER_COUNT ];
+	const Int count = TheDeathmatchDirector->teams( teamList );
+	Player *local = ThePlayerList->getLocalPlayer();
+	const Int localTeam = local != NULL && !localPlayerWatching() ? Koth_teamOf( local->getPlayerIndex() ) : -1;
+	Int own = -1;
+	for( Int t = 0; t < count; ++t )
+	{
+		scores[ t ] = TheDeathmatchDirector->teamScore( teamList[ t ] );
+		own = teamList[ t ] == localTeam ? t : own;
+	}
+	Int rows[ KOTH_BOARD_TOP + 1 ];
+	const Int shown = Koth_boardRows( scores, count, own, rows );
+	const Int target = max( TheDeathmatchDirector->getTarget(), 1 );
+
+	const Int crestH = stripPixels( KOTH_BOARD_CREST_H ), rowH = stripPixels( KOTH_BOARD_ROW_H );
+	const Bool ownBelow = shown > KOTH_BOARD_TOP;
+	const Int boardTop = top + stripPixels( KOTH_BOARD_DROP );
+	const Int bottom = boardTop + crestH + shown * rowH + ( ownBelow ? stripPixels( KOTH_BOARD_GAP ) : 0 ) + pad;
+
+	TheDisplay->beginBatch2D();
+	TheDisplay->drawFillRect( left, boardTop, boardW, bottom - boardTop, plate );
+	TheDisplay->drawFillRect( left, boardTop, boardW, crestH, well );
+	// the crest's foot and the plate's rim in crimson, the rim doubled at the corners like a gun sight's brackets
+	TheDisplay->drawFillRect( left, boardTop + crestH, boardW, 2, rim );
+	TheDisplay->drawOpenRect( left, boardTop, boardW, bottom - boardTop, 1.0f, rim );
+	const Int bracket = crestH / 2;
+	TheDisplay->drawFillRect( left - 2, boardTop - 2, bracket, 2, rim );
+	TheDisplay->drawFillRect( left - 2, boardTop - 2, 2, bracket, rim );
+	TheDisplay->drawFillRect( left + boardW + 2 - bracket, boardTop - 2, bracket, 2, rim );
+	TheDisplay->drawFillRect( left + boardW, boardTop - 2, 2, bracket, rim );
+	TheDisplay->drawFillRect( left - 2, bottom, bracket, 2, rim );
+	TheDisplay->drawFillRect( left - 2, bottom + 2 - bracket, 2, bracket, rim );
+	TheDisplay->drawFillRect( left + boardW + 2 - bracket, bottom, bracket, 2, rim );
+	TheDisplay->drawFillRect( left + boardW, bottom + 2 - bracket, 2, bracket, rim );
+
+	const Int crestMiddle = boardTop + crestH / 2;
+	UnicodeString number;
+	number.format( u"%d", TheDeathmatchDirector->getTarget() );
+	Int x = left + pad;
+	x += drawKothText( kothString( fontName, KOTH_BOARD_TAG_POINTS, TheGameText->fetch( "GUI:KothGoal" ) ), x, crestMiddle, left + boardW / 3, word ) + pad;
+	drawKothText( kothString( fontName, KOTH_BOARD_NUMBER_POINTS, number ), x, crestMiddle, left + boardW / 3, white );
+
+	const UnsignedInt end = TheDeathmatchDirector->getEndFrame(), frame = TheGameLogic->getFrame();
+	if( end > 0 )
+	{
+		const Int seconds = end > frame ? (Int)( ( end - frame + LOGICFRAMES_PER_SECOND - 1 ) / LOGICFRAMES_PER_SECOND ) : 0;
+		number.format( u"%d:%02d", seconds / 60, seconds % 60 );
+		DisplayString *clock = kothString( fontName, KOTH_BOARD_NUMBER_POINTS, number );
+		DisplayString *tag = kothString( fontName, KOTH_BOARD_TAG_POINTS, TheGameText->fetch( "GUI:KothTimeLeft" ) );
+		Int clockW = 0, tagW = 0;
+		clock->getSize( &clockW, NULL );
+		tag->getSize( &tagW, NULL );
+		const Int right = left + boardW - pad;
+		drawKothText( tag, right - clockW - pad - tagW, crestMiddle, right, word );
+		drawKothText( clock, right - clockW, crestMiddle, right + 1, seconds < 60 ? GameMakeColor( 255, 120, 100, 255 ) : white );
+	}
+
+	// the middle: the crosshair in the leader's colour and his lead over the next team, grey on a shared top
+	const Int leader = shown > 0 ? rows[ 0 ] : -1;
+	const Int lead = shown > 1 ? scores[ rows[ 0 ] ] - scores[ rows[ 1 ] ] : 0;
+	Player *leaderPlayer = leader >= 0 && lead > 0 ? ThePlayerList->getNthPlayer( teamList[ leader ] ) : NULL;
+	const Color leadColor = leaderPlayer != NULL ? kothVisible( leaderPlayer->getPlayerColor() ) : GameMakeColor( 140, 130, 128, 255 );
+	const Int sight = min( stripPixels( KOTH_BOARD_GLYPH_H ), crestH - 2 );
+	number.format( u"+%d", lead );
+	DisplayString *leadText = kothString( fontName, KOTH_BOARD_NUMBER_POINTS, number );
+	Int leadW = 0;
+	leadText->getSize( &leadW, NULL );
+	const Int crestLeft = left + boardW / 2 - ( sight + pad + leadW ) / 2;
+	drawDeathmatchCrosshair( crestLeft + sight / 2, crestMiddle, sight, leadColor );
+	drawKothText( leadText, crestLeft + sight + pad, crestMiddle, crestLeft + sight + pad + leadW + 1, leadColor );
+
+	// the teams' lines: place, colour, name, the tally and the kills
+	const Int placeW = stripPixels( KOTH_BOARD_PLACE_W ), stripeW = stripPixels( KOTH_BOARD_STRIPE_W );
+	const Int tallyW = stripPixels( KOTH_BOARD_BAR_W ), scoreW = stripPixels( KOTH_BOARD_SCORE_W );
+	const Int cellGap = stripPixels( DEATHMATCH_TALLY_GAP );
+	const Int cellW = max( ( tallyW - ( DEATHMATCH_TALLY_CELLS - 1 ) * cellGap ) / DEATHMATCH_TALLY_CELLS, 2 );
+	Int rowTop = boardTop + crestH + 2;
+	for( Int r = 0; r < shown; ++r )
+	{
+		if( r == KOTH_BOARD_TOP )
+		{
+			rowTop += stripPixels( KOTH_BOARD_GAP );
+			TheDisplay->drawFillRect( left + pad, rowTop - stripPixels( KOTH_BOARD_GAP ) / 2 - 1, boardW - 2 * pad, 1, rim );
+		}
+		const Int t = rows[ r ];
+		Player *first = ThePlayerList->getNthPlayer( teamList[ t ] );
+		const Color color = first != NULL ? kothVisible( first->getPlayerColor() ) : word;
+		const Int middleY = rowTop + rowH / 2;
+		const Bool mine = t == own;
+		if( mine )
+		{
+			TheDisplay->drawFillRect( left + 1, rowTop, boardW - 2, rowH, GameMakeColor( 255, 255, 255, 22 ) );
+			TheDisplay->drawOpenRect( left + 1, rowTop, boardW - 2, rowH, 1.0f, color );
+			const Int tip = left - 4, reach = rowH / 2 - 1;
+			for( Int k = 0; k <= reach; ++k )
+				TheDisplay->drawLine( tip - reach - 2 + k, middleY - ( reach - k ), tip - reach - 2 + k, middleY + ( reach - k ) + 1, 1.0f, color );
+		}
+
+		x = left + pad;
+		number.format( u"%d", Koth_boardPlace( scores, count, t ) );
+		drawKothText( kothString( fontName, KOTH_BOARD_TEXT_POINTS, number ), x, middleY, x + placeW, mine ? white : word );
+		x += placeW;
+		TheDisplay->drawFillRect( x, rowTop + 2, stripeW, rowH - 4, color );
+		x += stripeW + pad;
+		UnicodeString name = first != NULL ? first->getPlayerDisplayName() : UnicodeString::TheEmptyString;
+		Int members = 0;
+		for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )
+			members += Koth_teamOf( i ) == teamList[ t ] ? 1 : 0;
+		if( members > 1 )
+		{
+			number.format( u" +%d", members - 1 );
+			name.concat( number );
+		}
+		const Int tallyLeft = left + boardW - pad - scoreW - pad - tallyW;
+		drawKothText( kothString( fontName, KOTH_BOARD_TEXT_POINTS, name ), x, middleY, tallyLeft - pad, mine ? white : word );
+
+		// ten cells a tenth of the target each, the one being filled filled part way from its foot
+		const Int cellH = max( rowH / 2, 3 ), cellTop = middleY - cellH / 2;
+		for( Int c = 0; c < DEATHMATCH_TALLY_CELLS; ++c )
+		{
+			const Int cellX = tallyLeft + c * ( cellW + cellGap );
+			TheDisplay->drawFillRect( cellX, cellTop, cellW, cellH, well );
+			const Int filledTenths = scores[ t ] * DEATHMATCH_TALLY_CELLS * cellH / target - c * cellH;
+			const Int filled = max( 0, min( cellH, filledTenths ) );
+			if( filled > 0 )
+				TheDisplay->drawFillRect( cellX, cellTop + cellH - filled, cellW, filled, color );
+		}
+
+		number.format( u"%d", scores[ t ] );
+		DisplayString *kills = kothString( fontName, KOTH_BOARD_NUMBER_POINTS, number );
+		Int killsW = 0;
+		kills->getSize( &killsW, NULL );
+		const Int right = left + boardW - pad;
+		drawKothText( kills, right - killsW, middleY, right + 1, white );
+		rowTop += rowH;
+	}
+	TheDisplay->endBatch2D();
+	return bottom + 2;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Where the info strip ends, for the timers that start in the same corner.  The strip draws after
 	* them, on top of everything, so its height cannot be read from the last draw; it is one line of
 	* the strip's font at the strip's own offsets, which is what drawHudOverlay lays out. */
@@ -13148,6 +13335,9 @@ void InGameUI::drawHudOverlay( void )
 	// King of the Hill: the hill's holder, the teams' points and the time, an observer's too
 	if( !touch )
 		m_noticeTop = max( m_noticeTop, drawKothPanel( hudStripBottom(), m_superweaponNormalFont ) );
+	// Deathmatch: the teams' kills, in the same place
+	if( !touch )
+		m_noticeTop = max( m_noticeTop, drawDeathmatchPanel( hudStripBottom(), m_superweaponNormalFont ) );
 
 	// on top of the battlefield like this strip, but never behind the ShowNetBox switch
 	drawKickVoteBanner();

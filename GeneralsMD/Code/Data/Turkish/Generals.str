@@ -25644,3 +25644,23 @@ END
 GUI:KothGoal
 "HEDEF"
 END
+
+GUI:GameModeDeathmatch
+"DEATHMATCH"
+END
+
+GUI:GameModeDeathmatchFact
+"Her öldürme puan"
+END
+
+GUI:DeathmatchTargetLabel
+"Hedef Öldürme"
+END
+
+TOOLTIP:DeathmatchTarget
+"Bir takımın kazanmak için yapması gereken öldürme. Yok edilen her düşman birimi bir sayar; binalar saymaz."
+END
+
+TOOLTIP:DeathmatchTime
+"Süre dolunca en çok öldürmesi olan takım kazanır. Eşitlikte oyun bir sonraki öldürmeye kadar sürer."
+END

@@ -57,7 +57,8 @@ void PopulatePlayerSlotComboBox(GameWindow *comboBox, Int color, Bool allowTakeo
 void PopulateColorComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool isObserver = FALSE);
 // directStrike leaves out the sides that mode does not offer (Turkiye)
 void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool allowObservers, Bool directStrike = FALSE );
-void PopulateTeamComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool isObserver = FALSE);
+void PopulateTeamComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool isObserver = FALSE,
+													Int numTeams = MAX_SLOTS/2, Int selectedPos = 0);
 void PopulateStartingCashComboBox(GameWindow *comboBox, GameInfo *myGame);
 
 // The peace time rungs both network lobbies offer, from one list so they cannot drift apart.

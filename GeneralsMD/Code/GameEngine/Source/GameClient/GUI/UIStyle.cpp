@@ -2084,7 +2084,9 @@ static KeyState keyStateOf( GameWindow *window, WinInstanceData *instData )
 		return KEY_DISABLED;
 	if( BitTest( instData->getState(), WIN_STATE_SELECTED ) )
 		return KEY_PRESSED;
-	if( BitTest( instData->getState(), WIN_STATE_HILITED ) )
+	// a finger leaves the pointer where it lifted, so on touch a key is pressed, never hovered: a room's BACK
+	// under the seat sheet's BACK stayed lit after the sheet closed
+	if( BitTest( instData->getState(), WIN_STATE_HILITED ) && !TouchUI_enabled() )
 		return KEY_HOVER;
 	return KEY_NORMAL;
 }

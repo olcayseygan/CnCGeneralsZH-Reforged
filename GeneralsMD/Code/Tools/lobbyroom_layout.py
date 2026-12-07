@@ -907,9 +907,10 @@ TOUCH_PLACE = {
     "ButtonBack": (TOUCH_INSET, TOUCH_HEADER_TOP, 240, TOUCH_TARGET),
     "ButtonStart": (TOUCH_COLUMN_LEFT, TOUCH_FOOT_TOP, TOUCH_RIGHT - TOUCH_COLUMN_LEFT, TOUCH_PRIMARY),
     # FitLobbyRoomMap's touch places (GUIUtil.cpp's ROOM_TOUCH_MAP_* and ROOM_TOUCH_SELECT_MAP_TOP): the map at
-    # most 520 by 442, its name 12 under it, the player count under that, Select Map at 728
-    "MapWindow": (TOUCH_COLUMN_LEFT, 166, TOUCH_RIGHT - TOUCH_COLUMN_LEFT, 442),
-    "TextEntryMapDisplay": (TOUCH_COLUMN_LEFT, 620, TOUCH_RIGHT - TOUCH_COLUMN_LEFT, 43),
+    # most 520 by 550 with its name on a band across its foot, Select Map at 728.  The file keeps the two apart
+    # (a square map's band at 643); the code lays the band over the picture
+    "MapWindow": (TOUCH_COLUMN_LEFT, 166, TOUCH_RIGHT - TOUCH_COLUMN_LEFT, 477),
+    "TextEntryMapDisplay": (TOUCH_COLUMN_LEFT, 643, TOUCH_RIGHT - TOUCH_COLUMN_LEFT, 43),
     "ButtonSelectMap": (TOUCH_COLUMN_LEFT, 728, TOUCH_RIGHT - TOUCH_COLUMN_LEFT, TOUCH_TARGET),
     "PageLobbySettings": (TOUCH_PAGE[0], TOUCH_PAGE[1], TOUCH_PAGE[2] - TOUCH_PAGE[0], TOUCH_PAGE[3] - TOUCH_PAGE[1]),
     # the skirmish room's presets key where the desktop header has it, 48 dp tall

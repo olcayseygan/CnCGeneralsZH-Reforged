@@ -132,10 +132,13 @@ static const Int ROOM_LENS_COLUMN = 1306;			///< a rectangle starting at or righ
 static const Int ROOM_TOUCH_WIDTH = 2400, ROOM_TOUCH_HEIGHT = 1080;
 static const Int ROOM_TOUCH_COLUMN = 1796;			///< the touch board's right column, map to Start, to 2316
 static const Int ROOM_TOUCH_COLUMN_WIDTH = 520;
-/* The column's map, top to bottom on the touch board: the preview from 166 to at most 608, its name 12 under it
-	 (43 tall) with the player count under that, then Select Map fixed at 728 (48 dp, 112) and a network room's
-	 ready count at 868 under it.  The masters hold the same (lobbyroom_layout.py's TOUCH_PLACE). */
-static const Int ROOM_TOUCH_MAP_TOP = 166, ROOM_TOUCH_MAP_BOTTOM = 608, ROOM_TOUCH_MAP_GAP = 12;
+/* The column's map, top to bottom on the touch board: the preview from 166 to at most 716, as wide as Select Map,
+	 its name on a dark band across its foot (43 tall), then Select Map fixed at 728 (48 dp, 112) and a network
+	 room's ready count at 868 under it.  The header says the player count.  With the name and the count under it,
+	 a square map stood 442 tall, 52 pixels inside Select Map on each side at 2400.  The masters hold the same
+	 (lobbyroom_layout.py's TOUCH_PLACE). */
+static const Int ROOM_TOUCH_MAP_TOP = 166, ROOM_TOUCH_MAP_BOTTOM = 716, ROOM_TOUCH_MAP_GAP = 12;
+static const Int ROOM_TOUCH_MAP_NAME_BAND_ALPHA = 170;
 static const Int ROOM_TOUCH_MAP_NAME_HEIGHT = 43;
 /// the foot's tabs and keys: the file's width on the touch board (lobbyroom_layout.py's TOUCH_TAB_WIDTH), the words' inset
 static const Int ROOM_TOUCH_FOOT_WIDTH = 300;
@@ -761,9 +764,8 @@ void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], Game
 
 // -----------------------------------------------------------------------------
 
-void PopulateTeamComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool isObserver)
+void PopulateTeamComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool isObserver, Int numTeams, Int selectedPos)
 {
-	Int numTeams = MAX_SLOTS/2;
 	UnicodeString teamName;
 
 	GadgetComboBoxReset(comboArray[comboBox]);
@@ -786,7 +788,7 @@ void PopulateTeamComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGa
 		newIndex = GadgetComboBoxAddEntry(comboArray[comboBox], teamName, def->getColor());
 		GadgetComboBoxSetItemData(comboArray[comboBox], newIndex, (void *)(intptr_t)c);
 	}
-	GadgetComboBoxSetSelectedPos(comboArray[comboBox], 0);
+	GadgetComboBoxSetSelectedPos(comboArray[comboBox], selectedPos);
 }
 
 // -----------------------------------------------------------------------------
@@ -4837,8 +4839,10 @@ namespace
 		Int x, y, w, h;
 		window->winGetScreenPosition(&x, &y);
 		window->winGetSize(&w, &h);
+		// the band lies across the preview's foot (FitLobbyRoomMap)
+		TheDisplay->drawFillRect(x, y, w, h, GameMakeColor(0, 0, 0, ROOM_TOUCH_MAP_NAME_BAND_ALPHA));
 		GameFont *font = window->winGetFont();
-		DisplayString *s = roomText(TEXT_MAP + 3, UIStyle::fitName(name, font, max(1, w)), font);
+		DisplayString *s = roomText(TEXT_MAP + 3, UIStyle::fitName(name, font, max(1, w - 2 * LobbyTouchPx(ROOM_TOUCH_MAP_GAP))), font);
 		Int sw, sh;
 		s->getSize(&sw, &sh);
 		s->draw(x + (w - sw) / 2, y + (h - sh) / 2, window->winGetEnabledTextColor(), GameMakeColor(0, 0, 0, 160));
@@ -5876,7 +5880,8 @@ namespace
 				drawApocalypseMapFacts(md);
 		}
 		// an Art of Defense map is made for the humans seated, so its count would only repeat the seat rows
-		else if (md && theRoomMapName && !theSeatsUnderPicker && !IsAodMap(theRoomGame->getMap()))
+		// the touch room's header says the count; its name lies on the preview's foot with nothing under it
+		else if (md && theRoomMapName && !touch && !theSeatsUnderPicker && !IsAodMap(theRoomGame->getMap()))
 		{
 			Int x, y, w, h;
 			theRoomMapName->winGetScreenPosition(&x, &y);
@@ -6302,6 +6307,22 @@ namespace
 		theRoomDirty = TRUE;
 	}
 
+	/** The seat's TEAM list as the sheet offers it: None and one team a start of the map, so a 2-player map lists
+		None, 1 and 2 instead of sixteen teams.  A team the seat already holds past that stays in the list.  The
+		desktop room keeps EA's sixteen. */
+	void fitSeatTeamsToMap(Int seat)
+	{
+		const GameSlot *slot = roomSlot(seat);
+		const RoomRow *w = roomRowOf(seat);
+		const MapMetaData *md = theRoomGame && TheMapCache ? TheMapCache->findMap(theRoomGame->getMap()) : NULL;
+		if (slot == NULL || w == NULL || w->team == NULL || md == NULL || md->m_numPlayers <= 0
+				|| slot->getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER)
+			return;
+		const Int teams = min((Int)MAX_SLOTS / 2, max((Int)md->m_numPlayers, slot->getTeamNumber() + 1));
+		GameWindow *combo[1] = { w->team };
+		PopulateTeamComboBox(0, combo, theRoomGame, FALSE, teams, slot->getTeamNumber() + 1);
+	}
+
 	/// a sheet for a seat with something here may change: the local player's own, or any the host runs
 	void openSeatSheet(Int seat)
 	{
@@ -6320,6 +6341,7 @@ namespace
 		TouchBox::place(theSeatSheet, MenuBox::region(0, 0, TheDisplay->getWidth(), TheDisplay->getHeight()));
 		theSeatSheet->winHide(FALSE);
 		theSeatSheet->winBringToTop();
+		fitSeatTeamsToMap(seat);
 		placeSeatSheet();
 	}
 
@@ -6756,10 +6778,12 @@ namespace
 			theRoomMovedUntil = Clock_Milliseconds() + 1000;
 		}
 		theRoomScroll = theRoomPlan.scroll;
-		/* A touch room whose seats all show grows its rows by a row at most, from the column's top: a two-seat room
-			 ended its rows 38% down the column, 400 pixels of nothing under them */
+		/* A touch room whose seats all show grows its rows from the column's top: a two-seat room ended its rows 38%
+			 down the column, 400 pixels of nothing under them.  A quarter of a row at most: grown by a whole row, a
+			 seat's name and boxes sat in the middle of a row twice the height, 223 pixels under the column's heads
+			 at 2400x1080 */
 		if (LobbyRoomTouch())
-			LobbyGrowRoomPlan(theRoomPlan, roomSeatsBottom() - LOBBY_SEATS_TOP, LOBBY_ROW_SEAT);
+			LobbyGrowRoomPlan(theRoomPlan, roomSeatsBottom() - LOBBY_SEATS_TOP, LOBBY_ROW_SEAT / 4);
 
 		if (theRoomBinder)
 		{
@@ -7341,9 +7365,11 @@ void FitLobbyRoomMap(GameWindow *mapWindow, const MapMetaData *map)
 		roomPlaceBox(mapWindow, MenuBox::region(left, most.lo.y, left + width, most.lo.y + height));
 		if (theRoomMapName)
 		{
-			const Int nameTop = most.lo.y + height + LobbyTouchPx(ROOM_TOUCH_MAP_GAP);
+			// across the preview's foot (drawTouchMapName darkens the band under the words)
 			const IRegion2D nameBand = LobbyTouchRect(ROOM_TOUCH_COLUMN, 0, ROOM_TOUCH_RIGHT, ROOM_TOUCH_MAP_NAME_HEIGHT);
-			roomPlaceBox(theRoomMapName, MenuBox::region(most.lo.x, nameTop, most.hi.x, nameTop + nameBand.hi.y - nameBand.lo.y));
+			const Int nameTop = most.lo.y + height - (nameBand.hi.y - nameBand.lo.y);
+			roomPlaceBox(theRoomMapName, MenuBox::region(left, nameTop, left + width, most.lo.y + height));
+			theRoomMapName->winBringToTop();
 		}
 		roomPlaceTouch(theRoomSelectMap, ROOM_TOUCH_COLUMN, ROOM_TOUCH_SELECT_MAP_TOP, ROOM_TOUCH_RIGHT,
 			ROOM_TOUCH_SELECT_MAP_TOP + ROOM_TOUCH_KEY_HEIGHT);

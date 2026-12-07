@@ -11495,6 +11495,10 @@ GUI:GameModeDeathmatchFact
 "Every kill scores"
 END
 
+GUI:GameModeDeathmatchSeats
+"2 TO 8, ANY TEAMS"
+END
+
 GUI:DeathmatchTargetLabel
 "Kills to Win"
 END

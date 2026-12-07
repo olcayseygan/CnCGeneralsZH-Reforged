@@ -503,6 +503,15 @@ static const Int CARD_TEXT_VERSION = CARD_TEXT_NAME + CARD_NAME_LINES;
 static const Int CARD_TEXT_FACT = CARD_TEXT_VERSION + 1;
 static const Int CARD_TEXTS = CARD_TEXT_FACT + CARD_FACT_LINES;
 static DisplayString *textCard[ MainMenuLayout::MODE_CARDS ][ CARD_TEXTS ] = { { NULL } };
+/// the Mods panel's painting: the shown card (the one Enter picks until a card is hovered) and its
+/// words, the players line, the version, the name and the fact's two lines
+static Int modsShown = 0;
+static const Int HERO_TEXT_SEATS = 0;
+static const Int HERO_TEXT_VERSION = 1;
+static const Int HERO_TEXT_NAME = 2;
+static const Int HERO_TEXT_FACT = 3;
+static const Int HERO_FACT_LINES = 2;
+static DisplayString *textHero[ HERO_TEXT_FACT + HERO_FACT_LINES ] = { NULL };
 /// on the phone a key's word shortened to the room before its chevron, by MENU_BUTTONS' index; NULL
 /// while the word fits whole
 static DisplayString *textRailFit[ 40 ] = { NULL };
@@ -522,6 +531,8 @@ static void freeMenuTexts( void )
 	for( Int c = 0; c < MainMenuLayout::MODE_CARDS; ++c )
 		for( Int i = 0; i < CARD_TEXTS; ++i )
 			freeText( textCard[ c ][ i ] );
+	for( Int i = 0; i < (Int)ARRAY_SIZE( textHero ); ++i )
+		freeText( textHero[ i ] );
 }
 
 static Color shadowColor( void )
@@ -568,11 +579,12 @@ static const MenuButton MENU_BUTTONS[] =
 	{ &buttonEasy, "TOOLTIP:MainMenuEasy", FALSE, FALSE },
 	{ &buttonMedium, "TOOLTIP:MainMenuMedium", FALSE, FALSE },
 	{ &buttonHard, "TOOLTIP:MainMenuHard", FALSE, FALSE },
-	{ &buttonModeDirectStrike, "TOOLTIP:MainMenuMods", FALSE, FALSE },
-	{ &buttonModeApocalypse, "TOOLTIP:MainMenuMods", FALSE, FALSE },
-	{ &buttonModeAod, "TOOLTIP:MainMenuMods", FALSE, FALSE },
-	{ &buttonModeKoth, "TOOLTIP:MainMenuMods", FALSE, FALSE },
-	{ &buttonModeDeathmatch, "TOOLTIP:MainMenuMods", FALSE, FALSE },
+	// a Mods card has no tooltip: the panel's painting names the hovered mode and says its fact
+	{ &buttonModeDirectStrike, NULL, FALSE, FALSE },
+	{ &buttonModeApocalypse, NULL, FALSE, FALSE },
+	{ &buttonModeAod, NULL, FALSE, FALSE },
+	{ &buttonModeKoth, NULL, FALSE, FALSE },
+	{ &buttonModeDeathmatch, NULL, FALSE, FALSE },
 };
 static_assert( ARRAY_SIZE( MENU_BUTTONS ) <= ARRAY_SIZE( textRailFit ), "a rail key without its shortened word" );
 
@@ -920,17 +932,28 @@ static Rect difficultyKeyRect( const MainMenuLayout::CampaignPanel &p, Int index
 
 /// the Mods panel and its three cards; on the phone the sheet's body, the cards rows down it, a
 /// third of its width being too narrow for a name at the touch text floor
+static Int screenBoardLeft( void )
+{
+	return MainMenuLayout::boardLeft( TheDisplay->getWidth(), TheDisplay->getHeight() );
+}
+
 static Rect modsPanelRect( void )
 {
 	if( !touchMenu() )
-		return MainMenuLayout::modsPanel( railRect().bottom );
+		return MainMenuLayout::modsPanel( railRect().bottom, screenBoardLeft() );
 	return boardOf( TouchBox::sheet( FALSE ).body );
+}
+
+/// the desktop panel's painting of the shown mode
+static Rect modsHeroRect( void )
+{
+	return MainMenuLayout::modsHero( railRect().bottom, screenBoardLeft() );
 }
 
 static Rect modeCardRect( Int index )
 {
 	if( !touchMenu() )
-		return MainMenuLayout::modeCard( index, railRect().bottom );
+		return MainMenuLayout::modeCard( index, railRect().bottom, screenBoardLeft() );
 	const Rect p = modsPanelRect();
 	// the cards share the body's height, as the sheet's tiles do
 	const Int gap = dpUnits( TOUCH_GAP_DP ), cards = MainMenuLayout::MODE_CARDS;
@@ -1365,6 +1388,8 @@ static void drawTooltip( void )
 	words->draw( card.lo.x + len( 18.0f ), ( card.lo.y + card.hi.y - th ) / 2, UIStyle::INK, shadowColor() );
 }
 
+static void drawModsHero( void );
+
 /// MainMenuParent's draw: everything that is not a button, behind the buttons
 static void drawMenu( GameWindow *, WinInstanceData * )
 {
@@ -1449,7 +1474,10 @@ static void drawMenu( GameWindow *, WinInstanceData * )
 					railFont( UIStyle::MENU_TEXT_LABEL, TRUE ) ), left, p.difficultyLabel, labelHeight, UIStyle::MUTED );
 		}
 		else if( !touch )
+		{
 			drawPanel( panel1080, TheGameText->fetch( "GUI:Mods" ) );
+			drawModsHero();
+		}
 
 		// the open button's green line, run across to the panel it opened; on the phone the button's own
 		// green says it, a line from the right column would cross the left one
@@ -1775,138 +1803,215 @@ static void drawModeRow( Int card, Int mode, const IRegion2D &r, const char *con
 		more->draw( left, y + fh, UIStyle::MUTED, shadowColor() );
 }
 
-/// a Mods card, mode.py's: the picture, the name with its version tag, the fact line; Direct
-/// Strike lit as the card Enter picks
+/// a mode card's words: the name, its version tag, the fact line, the players line
+static const char *const MODE_KEYS[ MainMenuLayout::MODE_CARDS ][ 4 ] = {
+	{ "GUI:GameModeDirectStrike", "GUI:DirectStrikeVersion", "GUI:GameModeDirectStrikeFact", "GUI:GameModeDirectStrikeSeats" },
+	{ "GUI:GameModeApocalypse", "GUI:ApocalypseVersion", "GUI:GameModeApocalypseFact", "GUI:GameModeApocalypseSeats" },
+	{ "GUI:GameModeAod", "GUI:AodVersion", "GUI:GameModeAodFact", "GUI:GameModeAodSeats" },
+	{ "GUI:GameModeKoth", "GUI:KothVersion", "GUI:GameModeKothFact", "GUI:GameModeKothSeats" },
+	{ "GUI:GameModeDeathmatch", "GUI:DeathmatchVersion", "GUI:GameModeDeathmatchFact", "GUI:GameModeDeathmatchSeats" } };
+static const Int MODE_HOSTS[ MainMenuLayout::MODE_CARDS ] = { HOST_MODE_DIRECT_STRIKE, HOST_MODE_APOCALYPSE,
+	HOST_MODE_AOD, HOST_MODE_KOTH, HOST_MODE_DEATHMATCH };
+
+static GameWindow *modeCardWindow( Int card )
+{
+	GameWindow *const cards[ MainMenuLayout::MODE_CARDS ] = { buttonModeDirectStrike, buttonModeApocalypse,
+		buttonModeAod, buttonModeKoth, buttonModeDeathmatch };
+	return cards[ card ];
+}
+
+/// black rising over a box's lower share to peak at its foot, in bands, so words laid there read on
+/// any painting
+static void shadeFoot( const IRegion2D &r, Real share, Int peak )
+{
+	const Int bands = 16, top = r.hi.y - (Int)( ( r.hi.y - r.lo.y ) * share );
+	for( Int i = 0; i < bands; ++i )
+	{
+		const Int y0 = top + ( r.hi.y - top ) * i / bands, y1 = top + ( r.hi.y - top ) * ( i + 1 ) / bands;
+		const Real t = ( i + 1 ) / (Real)bands;
+		const Int alpha = (Int)( peak * powf( t, 1.3f ) );
+		if( y1 > y0 )
+			TheDisplay->drawFillRect( r.lo.x, y0, r.hi.x - r.lo.x, y1 - y0, GameMakeColor( 0, 0, 0, alpha ) );
+	}
+}
+
+/// a line of a Mods card or its painting out of its room: logged once a card, the shot script counts them
+static void noteCardOverflow( Int card, const char *what, Int width, Int room, Int y, Int top, Int bottom )
+{
+	static Bool told[ MainMenuLayout::MODE_CARDS ] = { FALSE };
+	if( width <= room && y >= top && y <= bottom )
+		return;
+	if( !told[ card ] )
+		DEBUG_LOG(( "MAINMENU CARD OVERFLOW: card %d %s is %d wide at y %d, the room %d wide from y %d to %d\n",
+			card, what, width, y, room, top, bottom ));
+	told[ card ] = TRUE;
+}
+
+/// the Mods panel's painting, B (Spotlight) of 2026-12-07: the hovered card's mode large, the one Enter
+/// picks before any is hovered, its players line, name and fact laid on its shaded foot
+static void drawModsHero( void )
+{
+	for( Int card = 0; card < MainMenuLayout::MODE_CARDS; ++card )
+	{
+		GameWindow *window = modeCardWindow( card );
+		if( window && BitTest( window->winGetInstanceData()->getState(), WIN_STATE_HILITED ) )
+			modsShown = card;
+	}
+	const IRegion2D r = onScreen( modsHeroRect() );
+	drawModePainting( modsShown, MODE_HOSTS[ modsShown ], r );
+	shadeFoot( r, 0.5f, 235 );
+	outlineRegion( r, UIStyle::FRAME );
+
+	const char *const *keys = MODE_KEYS[ modsShown ];
+	const Int pad = len( 28.0f ), room = r.hi.x - r.lo.x - 2 * pad, left = r.lo.x + pad;
+	GameFont *labelFont = railFont( UIStyle::MENU_TEXT_LABEL, TRUE );
+	GameFont *versionFont = railFont( UIStyle::MENU_TEXT_LABEL, FALSE );
+	GameFont *nameFont = railFont( UIStyle::MENU_TEXT_TITLE, TRUE );
+	GameFont *factFont = railFont( 24, FALSE );
+	const UnicodeString seatsText = UIStyle::hasText( keys[ 3 ] ) ? UIStyle::capitals( TheGameText->fetch( keys[ 3 ] ) ) : UnicodeString::TheEmptyString;
+	DisplayString *seats = menuText( textHero[ HERO_TEXT_SEATS ], UIStyle::fitText( seatsText, labelFont, room ), labelFont );
+	Int sw = 0, sh = 0;
+	seats->getSize( &sw, &sh );
+	Bool tagged = FALSE;
+	const UnicodeString tag = TheGameText->fetch( keys[ 1 ], &tagged );
+	const Int tagGap = len( 12.0f );
+	DisplayString *version = menuText( textHero[ HERO_TEXT_VERSION ],
+		tagged && sw + tagGap < room ? UIStyle::fitText( tag, versionFont, room - sw - tagGap ) : UnicodeString::TheEmptyString, versionFont );
+	DisplayString *name = menuText( textHero[ HERO_TEXT_NAME ],
+		UIStyle::fitText( UIStyle::capitals( TheGameText->fetch( keys[ 0 ] ) ), nameFont, room ), nameFont );
+	std::vector< UnicodeString > factLines;
+	UIStyle::wrapFitted( TheGameText->fetch( keys[ 2 ] ), room, HERO_FACT_LINES, TheGlobalData->m_textLanguage,
+		measureCardWords, factFont, factLines );
+	DisplayString *facts[ HERO_FACT_LINES ] = { NULL };
+	Int factHeight = 0;
+	for( size_t each = 0; each < factLines.size() && each < (size_t)HERO_FACT_LINES; ++each )
+	{
+		facts[ each ] = menuText( textHero[ HERO_TEXT_FACT + each ], factLines[ each ], factFont );
+		Int fw, fh;
+		facts[ each ]->getSize( &fw, &fh );
+		factHeight += fh;
+	}
+	Int nw, nh;
+	name->getSize( &nw, &nh );
+
+	// laid up from the foot: the fact, the name over it, the players line and the version over that
+	const Int step = len( 6.0f );
+	Int y = r.hi.y - pad - factHeight - step - nh - sh - step;
+	if( seats->getTextLength() )
+	{
+		seats->draw( left, y, UIStyle::ACTIVE, shadowColor() );
+		if( version->getTextLength() )
+		{
+			Int vw, vh;
+			version->getSize( &vw, &vh );
+			version->draw( left + sw + tagGap, y + sh - vh, UIStyle::MUTED, shadowColor() );
+			noteCardOverflow( modsShown, "the painting's version", sw + tagGap + vw, room, y, r.lo.y, r.hi.y );
+		}
+		noteCardOverflow( modsShown, "the painting's players line", sw, room, y, r.lo.y, r.hi.y );
+	}
+	y += sh + step;
+	name->draw( left, y, UIStyle::INK, shadowColor() );
+	noteCardOverflow( modsShown, "the painting's name", nw, room, y, r.lo.y, r.hi.y - nh );
+	y += nh + step;
+	for( Int each = 0; each < HERO_FACT_LINES; ++each )
+	{
+		if( facts[ each ] == NULL )
+			continue;
+		Int fw, fh;
+		facts[ each ]->getSize( &fw, &fh );
+		facts[ each ]->draw( left, y, GameMakeColor( 220, 224, 236, 255 ), shadowColor() );
+		noteCardOverflow( modsShown, "the painting's fact", fw, room, y, r.lo.y, r.hi.y - fh );
+		y += fh;
+	}
+}
+
+/// a Mods card: on the desktop a strip card, its painting edge to edge with the name on its foot, the
+/// shown one lit cyan with a tick up to the painting, Enter's card in the primary's three lines; on the
+/// phone a row
 static void drawModeCard( GameWindow *window, WinInstanceData *instData )
 {
-	const Bool strike = window == buttonModeDirectStrike;
-	const Bool aod = window != NULL && window == buttonModeAod;
-	const Bool koth = window != NULL && window == buttonModeKoth;
-	const Bool deathmatch = window != NULL && window == buttonModeDeathmatch;
-	const Int card = strike ? 0 : aod ? 2 : koth ? 3 : deathmatch ? 4 : 1;
-	const Int mode = strike ? HOST_MODE_DIRECT_STRIKE : aod ? HOST_MODE_AOD : koth ? HOST_MODE_KOTH
-		: deathmatch ? HOST_MODE_DEATHMATCH : HOST_MODE_APOCALYPSE;
-	// the card's words: the name, its version tag, the fact line
-	static const char *const keys[ MainMenuLayout::MODE_CARDS ][ 3 ] = {
-		{ "GUI:GameModeDirectStrike", "GUI:DirectStrikeVersion", "GUI:GameModeDirectStrikeFact" },
-		{ "GUI:GameModeApocalypse", "GUI:ApocalypseVersion", "GUI:GameModeApocalypseFact" },
-		{ "GUI:GameModeAod", "GUI:AodVersion", "GUI:GameModeAodFact" },
-		{ "GUI:GameModeKoth", "GUI:KothVersion", "GUI:GameModeKothFact" },
-		{ "GUI:GameModeDeathmatch", "GUI:DeathmatchVersion", "GUI:GameModeDeathmatchFact" } };
+	Int card = 0;
+	while( card < MainMenuLayout::MODE_CARDS - 1 && modeCardWindow( card ) != window )
+		++card;
+	const Bool strike = card == 0;
+	const Int mode = MODE_HOSTS[ card ];
+	const char *const *keys = MODE_KEYS[ card ];
 	const IRegion2D r = windowRegion( window );
 	const Bool hover = !touchMenu() && BitTest( instData->getState(), WIN_STATE_HILITED );
 	const Bool pressed = BitTest( instData->getState(), WIN_STATE_SELECTED );
 	const Int w = r.hi.x - r.lo.x, h = r.hi.y - r.lo.y;
-	fillRegion( r, GameMakeColor( 0, 0, 0, 150 ) );
-	// Enter's card; on the phone a plain card like the others (drawRailButton's primary)
-	if( strike && !touchMenu() )
+	if( !touchMenu() )
 	{
-		fillRegion( r, UIStyle::withAlpha( UIStyle::EDGE, pressed ? 110 : 60 ) );
+		drawModePainting( card, mode, r );
+		if( card != modsShown )
+			fillRegion( r, GameMakeColor( 0, 0, 0, 60 ) );
+		shadeFoot( r, 0.7f, 230 );
+		if( hover || pressed )
+			fillRegion( r, GameMakeColor( 255, 255, 255, pressed ? 28 : 18 ) );
 		const Int line = max( 1, len( 2.0f ) );
-		UIStyle::litLine( r.lo.x, r.lo.y, w, line, UIStyle::EDGE_LIT );
-		UIStyle::litLine( r.lo.x, r.hi.y - line, w, line, UIStyle::EDGE_LIT );
-		UIStyle::litLine( r.lo.x, r.lo.y, line, h, UIStyle::EDGE_LIT );
-		UIStyle::litLine( r.hi.x - line, r.lo.y, line, h, UIStyle::EDGE_LIT );
+		if( card == modsShown )
+		{
+			UIStyle::litLine( r.lo.x, r.lo.y, w, line, UIStyle::EDGE_LIT );
+			UIStyle::litLine( r.lo.x, r.hi.y - line, w, line, UIStyle::EDGE_LIT );
+			UIStyle::litLine( r.lo.x, r.lo.y, line, h, UIStyle::EDGE_LIT );
+			UIStyle::litLine( r.hi.x - line, r.lo.y, line, h, UIStyle::EDGE_LIT );
+			// the tick up to the painting it shows
+			const Int heroFoot = onScreen( modsHeroRect() ).hi.y, middle = ( r.lo.x + r.hi.x ) / 2;
+			if( r.lo.y > heroFoot )
+				UIStyle::litLine( middle - line / 2, heroFoot, line, r.lo.y - heroFoot, UIStyle::EDGE_LIT );
+		}
+		else if( strike )
+		{
+			// Enter's card: the primary's three-line edge, blue, cyan, blue
+			outlineRegion( r, UIStyle::EDGE );
+			IRegion2D inner = r;
+			inner.lo.x += 1; inner.lo.y += 1; inner.hi.x -= 1; inner.hi.y -= 1;
+			outlineRegion( inner, UIStyle::withAlpha( UIStyle::EDGE_LIT, 200 ) );
+			inner.lo.x += 1; inner.lo.y += 1; inner.hi.x -= 1; inner.hi.y -= 1;
+			outlineRegion( inner, UIStyle::EDGE );
+		}
+		else
+			outlineRegion( r, UIStyle::FRAME );
+
+		// the name in 14 px capitals, at most two lines, on the card's foot
+		const Int pad = len( 10.0f ), room = w - 2 * pad;
+		GameFont *nameFont = railFont( UIStyle::MENU_TEXT_LABEL, TRUE );
+		std::vector< UnicodeString > nameLines;
+		UIStyle::wrapFitted( UIStyle::capitals( TheGameText->fetch( keys[ 0 ] ) ), room, CARD_NAME_LINES,
+			TheGlobalData->m_textLanguage, measureCardWords, nameFont, nameLines );
+		DisplayString *lines[ CARD_NAME_LINES ] = { NULL };
+		Int total = 0;
+		for( size_t each = 0; each < nameLines.size() && each < (size_t)CARD_NAME_LINES; ++each )
+		{
+			lines[ each ] = menuText( textCard[ card ][ CARD_TEXT_NAME + each ], nameLines[ each ], nameFont );
+			Int lw, lh;
+			lines[ each ]->getSize( &lw, &lh );
+			total += lh;
+		}
+		Int y = r.hi.y - pad - total;
+		for( Int each = 0; each < CARD_NAME_LINES; ++each )
+		{
+			if( lines[ each ] == NULL )
+				continue;
+			Int lw, lh;
+			lines[ each ]->getSize( &lw, &lh );
+			lines[ each ]->draw( r.lo.x + pad, y, UIStyle::INK, shadowColor() );
+			noteCardOverflow( card, "a card's name", lw, room, y, r.lo.y, r.hi.y - lh );
+			y += lh;
+		}
+		return;
 	}
-	else if( hover || pressed )
+
+	fillRegion( r, GameMakeColor( 0, 0, 0, 150 ) );
+	// on the phone a plain card like the others (drawRailButton's primary)
+	if( hover || pressed )
 	{
 		fillRegion( r, GameMakeColor( 255, 255, 255, pressed ? 28 : 16 ) );
 		outlineRegion( r, UIStyle::EDGE_LIT );
 	}
 	else
 		outlineRegion( r, UIStyle::EDGE );
-
-	if( touchMenu() )
-	{
-		drawModeRow( card, mode, r, keys[ card ] );
-		return;
-	}
-	IRegion2D picture;
-	picture.lo.x = r.lo.x + len( 10.0f );
-	picture.lo.y = r.lo.y + len( 10.0f );
-	picture.hi.x = r.hi.x - len( 10.0f );
-	picture.hi.y = r.lo.y + len( 164.0f );
-	drawModePainting( card, mode, picture );
-
-	/* Five cards are narrow: the name in at most two lines at the largest size that keeps it whole,
-		the version a small line under it, the fact in at most three; every line fitted to the card,
-		and the version dropped before anything runs out of the card's foot. */
-	const Int inner = w - 2 * len( 10.0f );
-	const Int language = TheGlobalData->m_textLanguage;
-	const UnicodeString fullName = UIStyle::capitals( TheGameText->fetch( keys[ card ][ 0 ] ) );
-	static const Int nameSizes[] = { UIStyle::MENU_TEXT_KEY, UIStyle::MENU_TEXT_BODY, UIStyle::MENU_TEXT_LABEL };
-	GameFont *nameFont = NULL;
-	std::vector< UnicodeString > nameLines;
-	for( Int s = 0; s < (Int)ARRAY_SIZE( nameSizes ); ++s )
-	{
-		nameFont = railFont( nameSizes[ s ], TRUE );
-		nameLines.clear();
-		UIStyle::wrapLines( fullName, inner, measureCardWords, nameFont, nameLines );
-		Bool whole = (Int)nameLines.size() <= CARD_NAME_LINES;
-		for( size_t each = 0; whole && each < nameLines.size(); ++each )
-			whole = measureCardWords( nameLines[ each ], nameFont ) <= inner;
-		if( whole )
-			break;
-	}
-	UIStyle::wrapFitted( fullName, inner, CARD_NAME_LINES, language, measureCardWords, nameFont, nameLines );
-	GameFont *smallFont = railFont( UIStyle::MENU_TEXT_LABEL, FALSE );
-	std::vector< UnicodeString > factLines;
-	UIStyle::wrapFitted( TheGameText->fetch( keys[ card ][ 2 ] ), inner, CARD_FACT_LINES, language, measureCardWords, smallFont, factLines );
-	Bool tagged = FALSE;
-	const UnicodeString tag = TheGameText->fetch( keys[ card ][ 1 ], &tagged );
-	DisplayString *version = menuText( textCard[ card ][ CARD_TEXT_VERSION ],
-		tagged ? UIStyle::fitText( tag, smallFont, inner ) : UnicodeString::TheEmptyString, smallFont );
-
-	DisplayString *lines[ CARD_TEXTS ] = { NULL };
-	Color colours[ CARD_TEXTS ];
-	Int heights[ CARD_TEXTS ] = { 0 };
-	Int count = 0, total = 0;
-	auto take = [&]( DisplayString *words, Color colour )
-	{
-		Int ww, wh;
-		words->getSize( &ww, &wh );
-		lines[ count ] = words;
-		colours[ count ] = colour;
-		heights[ count ] = wh;
-		total += wh;
-		++count;
-	};
-	for( size_t each = 0; each < nameLines.size(); ++each )
-		take( menuText( textCard[ card ][ CARD_TEXT_NAME + each ], nameLines[ each ], nameFont ), UIStyle::INK );
-	const Int versionAt = count;
-	if( version->getTextLength() )
-		take( version, UIStyle::MUTED );
-	const Int gap = len( 8.0f ), factAt = count;
-	for( size_t each = 0; each < factLines.size(); ++each )
-		take( menuText( textCard[ card ][ CARD_TEXT_FACT + each ], factLines[ each ], smallFont ), UIStyle::MUTED );
-
-	const Int top = r.lo.y + len( 172.0f ), bottom = r.hi.y - len( 10.0f );
-	Int skip = -1;
-	if( version->getTextLength() && top + total + gap > bottom )
-	{
-		skip = versionAt;
-		total -= heights[ versionAt ];
-	}
-	Int y = top;
-	for( Int each = 0; each < count; ++each )
-	{
-		if( each == skip )
-			continue;
-		if( each == factAt )
-			y += gap;
-		Int ww, wh;
-		lines[ each ]->getSize( &ww, &wh );
-		if( ww > inner || y + wh > bottom )
-		{
-			static Bool told[ MainMenuLayout::MODE_CARDS ] = { FALSE };
-			if( !told[ card ] )
-				DEBUG_LOG(( "MAINMENU CARD OVERFLOW: card %d line %d is %dx%d at y %d, the card's inside %d wide to y %d\n",
-					card, each, ww, wh, y, inner, bottom ));
-			told[ card ] = TRUE;
-		}
-		lines[ each ]->draw( ( r.lo.x + r.hi.x - ww ) / 2, y, colours[ each ], shadowColor() );
-		y += wh;
-	}
+	drawModeRow( card, mode, r, keys );
 }
 
 /// the version at the rail's top right, a 14 px MUTED word
@@ -2527,6 +2632,7 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 			{
 				TheCampaignManager->setCampaign( AsciiString::TheEmptyString );
 				railPanel = PANEL_MODS;
+				modsShown = 0;
 				layOutMenu();
 			}
 			else if( control == buttonModeDirectStrike )

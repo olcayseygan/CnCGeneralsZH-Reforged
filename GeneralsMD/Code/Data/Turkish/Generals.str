@@ -25653,6 +25653,10 @@ GUI:GameModeDeathmatchFact
 "Her öldürme puan"
 END
 
+GUI:GameModeDeathmatchSeats
+"2-8 KİŞİ, SERBEST TAKIM"
+END
+
 GUI:DeathmatchTargetLabel
 "Hedef Öldürme"
 END

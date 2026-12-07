@@ -72,13 +72,14 @@ namespace MainMenuLayout
 	const Int SECTION_GAP = 24;
 	const Int KEY_GAP = 8;
 
-	const Int CARD_WIDTH = 140;										///< five cards and the panel still fit left of the rail on 4:3 (808)
-	const Int CARD_HEIGHT = 304;
-	const Int CARD_GAP = 12;
+	// the Mods panel (B, Spotlight, 2026-12-07): the shown mode's painting large over a strip of five
+	// 16:9 cards, as wide as the screen leaves left of the rail, 32 off its left edge, 1256 at most
 	const Int MODE_CARDS = 5;											///< Direct Strike, Apocalypse, Art of Defense, King of the Hill, Deathmatch
-	const Int MODS_WIDTH = 2 * PANEL_PAD + MODE_CARDS * CARD_WIDTH + ( MODE_CARDS - 1 ) * CARD_GAP;
-	const Int MODS_LEFT = PANEL_RIGHT - MODS_WIDTH;
-	const Int MODS_HEIGHT = PANEL_HEAD + CARD_HEIGHT + PANEL_PAD;
+	const Int MODS_EDGE = 32;											///< off the screen's left edge
+	const Int MODS_MAX_WIDTH = 1256;							///< 32 to 1288 on the 1920 board
+	const Int MODS_BOTTOM_MOST = 1052;
+	const Int CARD_GAP = 12;
+	const Int HERO_GAP = 16;											///< between the painting and the strip
 
 	const Int TOOLTIP_HEIGHT = 42;
 	const Int TOOLTIP_OFF = 38;										///< the card's right edge this far left of what it names
@@ -180,18 +181,54 @@ namespace MainMenuLayout
 		return rect( x0, top, x1, top + BUTTON_HEIGHT );
 	}
 
-	/// the Mods panel stands on the rail's foot, so Mods' green line runs straight in
-	inline Rect modsPanel( Int railBottom )
+	/// the board's x at a screen's left edge: 0 at 16:9, 480 at 4:3, -640 at 2560x1080
+	inline Int boardLeft( Int screenWidth, Int screenHeight )
 	{
-		return rect( MODS_LEFT, railBottom - MODS_HEIGHT, PANEL_RIGHT, railBottom );
+		return BOARD_WIDTH - (Int)( screenWidth * (Real)BOARD_HEIGHT / screenHeight + 0.5f );
 	}
 
-	inline Rect modeCard( Int index, Int railBottom )
+	inline Int modsLeft( Int boardLeftX )
 	{
-		const Rect p = modsPanel( railBottom );
-		const Int left = p.left + PANEL_PAD + index * ( CARD_WIDTH + CARD_GAP );
-		const Int top = p.top + PANEL_HEAD;
-		return rect( left, top, left + CARD_WIDTH, top + CARD_HEIGHT );
+		const Int left = boardLeftX + MODS_EDGE;
+		return left > PANEL_RIGHT - MODS_MAX_WIDTH ? left : PANEL_RIGHT - MODS_MAX_WIDTH;
+	}
+
+	/// a strip card's height: 16:9 of its width
+	inline Int modeCardHeight( Int boardLeftX )
+	{
+		const Int inner = PANEL_RIGHT - modsLeft( boardLeftX ) - 2 * PANEL_PAD;
+		return (Int)( ( inner - ( MODE_CARDS - 1 ) * CARD_GAP ) / (Real)MODE_CARDS * 9.0f / 16.0f + 0.5f );
+	}
+
+	/// the painting: 16:9 of the panel's inside, never past the screen's foot, never ending above the
+	/// rail's foot (at 4:3 it grows taller and the picture is cropped to it)
+	inline Rect modsHero( Int railBottom, Int boardLeftX )
+	{
+		const Int left = modsLeft( boardLeftX ) + PANEL_PAD, right = PANEL_RIGHT - PANEL_PAD;
+		const Int top = RAIL_TOP + PANEL_HEAD, under = HERO_GAP + modeCardHeight( boardLeftX ) + PANEL_PAD;
+		Int height = (Int)( ( right - left ) * 9.0f / 16.0f + 0.5f );
+		if( top + height + under > MODS_BOTTOM_MOST )
+			height = MODS_BOTTOM_MOST - under - top;
+		if( top + height + under < railBottom )
+			height = railBottom - under - top;
+		return rect( left, top, right, top + height );
+	}
+
+	/// the panel stands on the rail's top, beside it; Mods' green line runs straight in
+	inline Rect modsPanel( Int railBottom, Int boardLeftX )
+	{
+		const Rect hero = modsHero( railBottom, boardLeftX );
+		return rect( modsLeft( boardLeftX ), RAIL_TOP, PANEL_RIGHT, hero.bottom + HERO_GAP + modeCardHeight( boardLeftX ) + PANEL_PAD );
+	}
+
+	inline Rect modeCard( Int index, Int railBottom, Int boardLeftX )
+	{
+		const Rect hero = modsHero( railBottom, boardLeftX );
+		const Real width = ( hero.right - hero.left - ( MODE_CARDS - 1 ) * CARD_GAP ) / (Real)MODE_CARDS;
+		const Int x0 = hero.left + (Int)( index * ( width + CARD_GAP ) + 0.5f );
+		const Int x1 = hero.left + (Int)( index * ( width + CARD_GAP ) + width + 0.5f );
+		const Int top = hero.bottom + HERO_GAP;
+		return rect( x0, top, x1, top + modeCardHeight( boardLeftX ) );
 	}
 
 	/// a length at 1080 on a screen this many pixels tall

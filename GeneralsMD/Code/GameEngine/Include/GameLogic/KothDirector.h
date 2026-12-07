@@ -57,6 +57,7 @@ enum
 	KOTH_PUSH_SECONDS = 15,			///< match-clock seconds between two looks at a computer seat's idle army
 	KOTH_PUSH_LEAST = 4,				///< idle army units a computer seat sends at once at the least
 	KOTH_LOG_SECONDS = 30,			///< between two HEADLESS KOTH status lines
+	KOTH_BOARD_TOP = 3,					///< teams a scoreboard always shows; the viewer's own makes a fourth below them
 };
 
 /// the room's picks: points to win, and the time limit in minutes (0 for none)
@@ -71,6 +72,12 @@ extern Int Koth_minutesIndex( Int minutes );
 /** The team that wins at time out among `count` team scores: the one alone at the top, or -1 when two or
 	* more share it (the match plays on; the next point breaks the tie). */
 extern Int Koth_leaderAtTimeOut( const Int scores[], Int count );
+/** A mode scoreboard's lines (King of the Hill's and Deathmatch's): the indices of the KOTH_BOARD_TOP best of
+	* `count` team scores, highest first and a tie in the order given, then `own` (the viewer's team, -1 for none)
+	* when it is not among them, so the board is the top three or those and the viewer's line.  How many. */
+extern Int Koth_boardRows( const Int scores[], Int count, Int own, Int rows[] );
+/// a team's place on the board: one more than the teams ahead of it, so a tie shares a place
+extern Int Koth_boardPlace( const Int scores[], Int count, Int team );
 /** What a game plays: its KS and KM on a King of the Hill map (IsKothMap, by name), the defaults on any other.
 	* The options string writes them through these and the director reads them through these. */
 extern Int Koth_targetOfGame( const GameInfo *game );

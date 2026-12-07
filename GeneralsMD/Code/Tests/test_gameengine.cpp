@@ -36215,6 +36215,27 @@ TEST(koth_rules_clamp_to_the_room_choices_and_a_tie_at_time_out_plays_on)
 	CHECK_EQ( Koth_leaderAtTimeOut( one, 1 ), 0 );
 }
 
+// the mode scoreboard: the top three, highest first and a tie in team order, and the viewer's team as a fourth only below them
+TEST(koth_board_shows_the_top_three_and_the_viewers_team_below_them)
+{
+	const Int scores[] = { 40, 300, 120, 300, 5, 90 };
+	Int rows[ KOTH_BOARD_TOP + 1 ];
+	CHECK_EQ( Koth_boardRows( scores, 6, 4, rows ), 4 );
+	CHECK_EQ( rows[ 0 ], 1 );
+	CHECK_EQ( rows[ 1 ], 3 );
+	CHECK_EQ( rows[ 2 ], 2 );
+	CHECK_EQ( rows[ 3 ], 4 );
+	CHECK_EQ( Koth_boardRows( scores, 6, 3, rows ), 3 );
+	CHECK_EQ( Koth_boardRows( scores, 6, -1, rows ), 3 );
+	const Int two[] = { 0, 7 };
+	CHECK_EQ( Koth_boardRows( two, 2, 0, rows ), 2 );
+	CHECK_EQ( rows[ 0 ], 1 );
+	CHECK_EQ( rows[ 1 ], 0 );
+	CHECK_EQ( Koth_boardPlace( scores, 6, 3 ), 1 );
+	CHECK_EQ( Koth_boardPlace( scores, 6, 2 ), 3 );
+	CHECK_EQ( Koth_boardPlace( scores, 6, 4 ), 6 );
+}
+
 // every start walks to every other, its money and the hill's crown up a ramp, at every seat count, the room's size and the least
 TEST(koth_map_every_start_walks_to_the_others_and_up_to_the_crown)
 {

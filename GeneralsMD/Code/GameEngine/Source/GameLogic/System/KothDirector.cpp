@@ -91,6 +91,34 @@ Int Koth_leaderAtTimeOut( const Int scores[], Int count )
 	return shared ? -1 : best;
 }
 
+Int Koth_boardPlace( const Int scores[], Int count, Int team )
+{
+	Int ahead = 0;
+	for( Int i = 0; i < count; ++i )
+		ahead += scores[ i ] > scores[ team ] ? 1 : 0;
+	return ahead + 1;
+}
+
+Int Koth_boardRows( const Int scores[], Int count, Int own, Int rows[] )
+{
+	Int shown = 0;
+	Bool ownShown = FALSE;
+	Bool taken[ MAX_PLAYER_COUNT ] = { FALSE };
+	while( shown < KOTH_BOARD_TOP && shown < count )
+	{
+		Int best = -1;
+		for( Int i = 0; i < count; ++i )
+			if( !taken[ i ] && ( best < 0 || scores[ i ] > scores[ best ] ) )
+				best = i;
+		taken[ best ] = TRUE;
+		ownShown = ownShown || best == own;
+		rows[ shown++ ] = best;
+	}
+	if( own >= 0 && own < count && !ownShown )
+		rows[ shown++ ] = own;
+	return shown;
+}
+
 Int Koth_targetOfGame( const GameInfo *game )
 {
 	return game != NULL && IsKothMap( game->getMap() ) ? Koth_clampTarget( game->getKothTarget() ) : (Int)KOTH_TARGET_ROOM;

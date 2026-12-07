@@ -12852,67 +12852,238 @@ static Int drawAodPanel( Int top, const AsciiString &fontName )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** King of the Hill's line under the info strip, drawn as Art of Defense's heads: who holds the hill
-	* in his colour, every team's points in its colour, the points to win and the time left.  It reads
-	* TheKothDirector at the sync point and writes nothing back. */
+/** King of the Hill's summit board under the info strip, one width at every seat count and in every HUD
+	* layout, centred on the open world (hudPlay: left of the Red Alert sidebar, above the bar, the grid
+	* tray and the minimap, all of which sit lower or to the side).  Its crest carries the points to win on
+	* the left, the hill's tower in the holder's colour with his name in the middle and the time left on the
+	* right.  Under it a line a team, Koth_boardRows' top three and the viewer's team as a fourth when it is
+	* not among them: its place, a stripe of its colour, its name, a climb bar filled to its share of the
+	* target with the tower riding the holder's, and its points.  The viewer's line is framed in his colour
+	* with a pointer outside the board.  It reads TheKothDirector at the sync point and writes nothing back. */
 //-------------------------------------------------------------------------------------------------
+enum
+{
+	KOTH_BOARD_W						= 214,	///< the board, 800x600 units through stripPixels
+	KOTH_BOARD_CREST_H			= 17,
+	KOTH_BOARD_ROW_H				= 12,
+	KOTH_BOARD_PAD					= 3,
+	KOTH_BOARD_PLACE_W			= 10,
+	KOTH_BOARD_STRIPE_W			= 3,
+	KOTH_BOARD_BAR_W				= 64,
+	KOTH_BOARD_SCORE_W			= 26,
+	KOTH_BOARD_GAP					= 2,		///< over the viewer's own line when it stands below the top three
+	KOTH_BOARD_DROP					= 2,		///< between the info strip and the board
+	KOTH_BOARD_GLYPH_H			= 12,		///< the crest's tower
+	KOTH_BOARD_TAG_POINTS		= 7,		///< the crest's small words
+	KOTH_BOARD_TEXT_POINTS	= 8,		///< names and places
+	KOTH_BOARD_NUMBER_POINTS = 10,	///< points, target, time, the holder
+};
+
+/// a team colour lifted toward white when it is too dark to read on the board's near-black plate
+static Color kothVisible( Color color )
+{
+	const Int DARKEST = 90, LIFT_PERCENT = 45;
+	UnsignedByte red, green, blue, alpha;
+	GameGetColorComponents( color, &red, &green, &blue, &alpha );
+	const Int r = red, g = green, b = blue;
+	if( ( r * 3 + g * 6 + b ) / 10 >= DARKEST )
+		return color;
+	return GameMakeColor( r + ( 255 - r ) * LIFT_PERCENT / 100, g + ( 255 - g ) * LIFT_PERCENT / 100,
+		b + ( 255 - b ) * LIFT_PERCENT / 100, 255 );
+}
+
+static DisplayString *kothString( const AsciiString &fontName, Int points, const UnicodeString &text )
+{
+	return aodString( fontName, stripPixels( points ), text );
+}
+
+/** The hill's watch tower, `h` pixels tall standing on `foot` and centred on `x`: a pointed roof, the lookout
+	* with a dark window band, a shaft widening to its foot, all on a black outline so it reads on any colour. */
+static void drawKothTower( Int x, Int foot, Int h, Color color )
+{
+	const Int roofH = max( h / 5, 2 ), cabH = max( h / 4, 3 );
+	const Int cabW = max( h * 7 / 10, 5 ), shaftTopW = max( h * 3 / 10, 2 ), shaftFootW = max( h / 2, 3 );
+	const Int cabTop = foot - h + roofH, shaftTop = cabTop + cabH;
+	const Color ink = GameMakeColor( 0, 0, 0, 230 );
+	for( Int pass = 0; pass < 2; ++pass )
+	{
+		const Int grow = pass == 0 ? 1 : 0;
+		const Color c = pass == 0 ? ink : color;
+		// the roof, a row a pixel line, widening to the lookout
+		for( Int row = 0; row < roofH; ++row )
+		{
+			const Int w = cabW * ( row + 1 ) / roofH + 2 * grow;
+			TheDisplay->drawFillRect( x - w / 2, foot - h + row - grow, w, 1 + grow, c );
+		}
+		TheDisplay->drawFillRect( x - cabW / 2 - grow, cabTop - grow, cabW + 2 * grow, cabH + 2 * grow, c );
+		// the shaft, widening a step at a time to the foot
+		const Int shaftH = foot - shaftTop;
+		for( Int row = 0; row < shaftH; ++row )
+		{
+			const Int w = shaftTopW + ( shaftFootW - shaftTopW ) * row / max( shaftH - 1, 1 ) + 2 * grow;
+			TheDisplay->drawFillRect( x - w / 2, shaftTop + row, w, 1 + ( row == shaftH - 1 ? grow : 0 ), c );
+		}
+	}
+	TheDisplay->drawFillRect( x - cabW / 2 + 1, cabTop + cabH / 3, cabW - 2, max( cabH / 3, 1 ), ink );
+}
+
+/// a string with its left at x, centred on the line through `middleY`, clipped to [x, clipRight); its width
+static Int drawKothText( DisplayString *string, Int x, Int middleY, Int clipRight, Color color )
+{
+	Int w = 0, h = 0;
+	string->getSize( &w, &h );
+	IRegion2D clip = { { x, 0 }, { clipRight, (Int)TheDisplay->getHeight() } };
+	string->setClipRegion( &clip );
+	string->draw( x, middleY - h / 2, color, GameMakeColor( 0, 0, 0, 255 ) );
+	return w;
+}
+
 static Int drawKothPanel( Int top, const AsciiString &fontName )
 {
 	if( TheKothDirector == NULL || !TheKothDirector->isActive() || TheKothDirector->isOver() || TheControlBar == NULL )
 		return top;
+	// the strings are Art of Defense's pool, which never draws on this map; a watcher never runs its reset
+	s_aodStringsUsed = 0;
 	const IRegion2D play = hudPlay();
-	const Int middle = ( play.lo.x + play.hi.x ) / 2;
-	const Int widest = ( play.hi.x - play.lo.x ) * AOD_PLAY_SHARE / 100;
+	const Int boardW = min( stripPixels( KOTH_BOARD_W ), play.hi.x - play.lo.x );
+	const Int left = ( play.lo.x + play.hi.x - boardW ) / 2;
+	const Int pad = stripPixels( KOTH_BOARD_PAD );
 	const Color white = GameMakeColor( 245, 245, 245, 255 );
-	const Color word = GameMakeColor( 190, 198, 206, 255 );
+	const Color word = GameMakeColor( 170, 180, 190, 255 );
+	const Color plate = GameMakeColor( 16, 22, 28, 228 );
+	const Color rim = GameMakeColor( 150, 128, 84, 240 );
+	const Color well = GameMakeColor( 4, 6, 8, 235 );
 
-	std::vector<AodCell> line;
-	AodCell head;
-	head.thing = NULL;
-	head.wave = 0;
-	head.alarm = FALSE;
-	aodRun( head, TheGameText->fetch( "GUI:KothHill" ), word, AOD_SMALL_POINTS );
-	Player *holder = TheKothDirector->getHolder() >= 0 ? ThePlayerList->getNthPlayer( TheKothDirector->getHolder() ) : NULL;
-	if( holder != NULL )
-		aodRun( head, holder->getPlayerDisplayName(), holder->getPlayerColor(), AOD_NUMBER_POINTS );
-	else
-		aodRun( head, TheGameText->fetch( "GUI:KothNobody" ), word, AOD_NUMBER_POINTS );
-	line.push_back( head );
-
-	// a team's first player names it in his colour, its points beside
-	Int teamList[ MAX_PLAYER_COUNT ];
+	// the teams' scores in player order and the viewer's among them; a watcher has none
+	Int teamList[ MAX_PLAYER_COUNT ], scores[ MAX_PLAYER_COUNT ];
 	const Int count = TheKothDirector->teams( teamList );
-	UnicodeString number;
+	Player *local = ThePlayerList->getLocalPlayer();
+	const Int localTeam = local != NULL && !localPlayerWatching() ? TheKothDirector->teamOf( local->getPlayerIndex() ) : -1;
+	Int own = -1;
 	for( Int t = 0; t < count; ++t )
 	{
-		Player *leader = ThePlayerList->getNthPlayer( teamList[ t ] );
-		if( leader == NULL )
-			continue;
-		head.runs.clear();
-		number.format( u"%d", TheKothDirector->teamScore( teamList[ t ] ) );
-		aodRun( head, leader->getPlayerDisplayName(), leader->getPlayerColor(), AOD_SMALL_POINTS );
-		aodRun( head, number, white, AOD_NUMBER_POINTS );
-		line.push_back( head );
+		scores[ t ] = TheKothDirector->teamScore( teamList[ t ] );
+		own = teamList[ t ] == localTeam ? t : own;
 	}
+	Int rows[ KOTH_BOARD_TOP + 1 ];
+	const Int shown = Koth_boardRows( scores, count, own, rows );
+	const Int holderIndex = TheKothDirector->getHolder();
+	const Int holderTeam = holderIndex >= 0 ? TheKothDirector->teamOf( holderIndex ) : -1;
+	Player *holder = holderIndex >= 0 ? ThePlayerList->getNthPlayer( holderIndex ) : NULL;
+	const Int target = max( TheKothDirector->getTarget(), 1 );
 
-	head.runs.clear();
+	const Int crestH = stripPixels( KOTH_BOARD_CREST_H ), rowH = stripPixels( KOTH_BOARD_ROW_H );
+	const Bool ownBelow = shown > KOTH_BOARD_TOP;
+	const Int boardTop = top + stripPixels( KOTH_BOARD_DROP );
+	const Int bottom = boardTop + crestH + shown * rowH + ( ownBelow ? stripPixels( KOTH_BOARD_GAP ) : 0 ) + pad;
+
+	TheDisplay->beginBatch2D();
+	TheDisplay->drawFillRect( left, boardTop, boardW, bottom - boardTop, plate );
+	// the crest: a darker band with a bevel of the rim's brass under it
+	TheDisplay->drawFillRect( left, boardTop, boardW, crestH, well );
+	TheDisplay->drawLine( left, boardTop + crestH, left + boardW, boardTop + crestH, 1.0f, rim );
+	TheDisplay->drawOpenRect( left, boardTop, boardW, bottom - boardTop, 1.0f, rim );
+
+	const Int crestMiddle = boardTop + crestH / 2;
+	UnicodeString number;
 	number.format( u"%d", TheKothDirector->getTarget() );
-	aodRun( head, TheGameText->fetch( "GUI:KothGoal" ), word, AOD_SMALL_POINTS );
-	aodRun( head, number, white, AOD_NUMBER_POINTS );
-	line.push_back( head );
+	Int x = left + pad;
+	x += drawKothText( kothString( fontName, KOTH_BOARD_TAG_POINTS, TheGameText->fetch( "GUI:KothGoal" ) ), x, crestMiddle, left + boardW / 3, word ) + pad;
+	drawKothText( kothString( fontName, KOTH_BOARD_NUMBER_POINTS, number ), x, crestMiddle, left + boardW / 3, white );
+
 	const UnsignedInt end = TheKothDirector->getEndFrame(), frame = TheGameLogic->getFrame();
 	if( end > 0 )
 	{
 		const Int seconds = end > frame ? (Int)( ( end - frame + LOGICFRAMES_PER_SECOND - 1 ) / LOGICFRAMES_PER_SECOND ) : 0;
-		head.runs.clear();
 		number.format( u"%d:%02d", seconds / 60, seconds % 60 );
-		aodRun( head, TheGameText->fetch( "GUI:KothTimeLeft" ), word, AOD_SMALL_POINTS );
-		aodRun( head, number, white, AOD_COUNTDOWN_POINTS );
-		line.push_back( head );
+		DisplayString *clock = kothString( fontName, KOTH_BOARD_NUMBER_POINTS, number );
+		DisplayString *tag = kothString( fontName, KOTH_BOARD_TAG_POINTS, TheGameText->fetch( "GUI:KothTimeLeft" ) );
+		Int clockW = 0, tagW = 0;
+		clock->getSize( &clockW, NULL );
+		tag->getSize( &tagW, NULL );
+		const Int right = left + boardW - pad;
+		drawKothText( tag, right - clockW - pad - tagW, crestMiddle, right, word );
+		drawKothText( clock, right - clockW, crestMiddle, right + 1, seconds < 60 ? GameMakeColor( 255, 120, 100, 255 ) : white );
 	}
 
-	TheDisplay->beginBatch2D();
-	const Int bottom = drawAodRow( line, middle, top, widest, fontName );
+	// the middle: the tower in the holder's colour, grey on nobody, and his name
+	const Color holderColor = holder != NULL ? kothVisible( holder->getPlayerColor() ) : GameMakeColor( 120, 124, 130, 255 );
+	DisplayString *holderName = kothString( fontName, KOTH_BOARD_NUMBER_POINTS,
+		holder != NULL ? holder->getPlayerDisplayName() : TheGameText->fetch( "GUI:KothNobody" ) );
+	const Int glyphH = min( stripPixels( KOTH_BOARD_GLYPH_H ), crestH - 2 );
+	Int nameW = 0;
+	holderName->getSize( &nameW, NULL );
+	nameW = min( nameW, boardW / 3 - glyphH );
+	const Int crestLeft = left + boardW / 2 - ( glyphH + pad + nameW ) / 2;
+	drawKothTower( crestLeft + glyphH / 2, boardTop + crestH - 2, glyphH, holderColor );
+	drawKothText( holderName, crestLeft + glyphH + pad, crestMiddle, crestLeft + glyphH + pad + nameW, holder != NULL ? holderColor : word );
+
+	// the teams' lines
+	const Int placeW = stripPixels( KOTH_BOARD_PLACE_W ), stripeW = stripPixels( KOTH_BOARD_STRIPE_W );
+	const Int barW = stripPixels( KOTH_BOARD_BAR_W ), scoreW = stripPixels( KOTH_BOARD_SCORE_W );
+	Int rowTop = boardTop + crestH + 1;
+	for( Int r = 0; r < shown; ++r )
+	{
+		if( r == KOTH_BOARD_TOP )
+		{
+			// the viewer's line below the top three, set off by a dotted rule
+			rowTop += stripPixels( KOTH_BOARD_GAP );
+			for( Int dot = left + pad; dot < left + boardW - pad; dot += 4 )
+				TheDisplay->drawFillRect( dot, rowTop - stripPixels( KOTH_BOARD_GAP ) / 2 - 1, 2, 1, word );
+		}
+		const Int t = rows[ r ];
+		Player *leader = ThePlayerList->getNthPlayer( teamList[ t ] );
+		const Color color = leader != NULL ? kothVisible( leader->getPlayerColor() ) : word;
+		const Int middleY = rowTop + rowH / 2;
+		const Bool mine = t == own;
+		if( mine )
+		{
+			TheDisplay->drawFillRect( left + 1, rowTop, boardW - 2, rowH, GameMakeColor( 255, 255, 255, 22 ) );
+			TheDisplay->drawOpenRect( left + 1, rowTop, boardW - 2, rowH, 1.0f, color );
+			// the pointer outside the board's left edge
+			const Int tip = left - 2, reach = rowH / 2 - 1;
+			for( Int k = 0; k <= reach; ++k )
+				TheDisplay->drawLine( tip - reach - 2 + k, middleY - ( reach - k ), tip - reach - 2 + k, middleY + ( reach - k ) + 1, 1.0f, color );
+		}
+
+		x = left + pad;
+		number.format( u"%d", Koth_boardPlace( scores, count, t ) );
+		drawKothText( kothString( fontName, KOTH_BOARD_TEXT_POINTS, number ), x, middleY, x + placeW, mine ? white : word );
+		x += placeW;
+		TheDisplay->drawFillRect( x, rowTop + 2, stripeW, rowH - 4, color );
+		x += stripeW + pad;
+
+		// the name, "+n" for a team's other members
+		UnicodeString name = leader != NULL ? leader->getPlayerDisplayName() : UnicodeString::TheEmptyString;
+		Int members = 0;
+		for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )
+			members += TheKothDirector->teamOf( i ) == teamList[ t ] ? 1 : 0;
+		if( members > 1 )
+		{
+			number.format( u" +%d", members - 1 );
+			name.concat( number );
+		}
+		const Int barLeft = left + boardW - pad - scoreW - pad - barW;
+		drawKothText( kothString( fontName, KOTH_BOARD_TEXT_POINTS, name ), x, middleY, barLeft - pad, mine ? white : word );
+
+		// the climb: a well, filled to the team's share of the target in its colour, the tower riding the holder's
+		const Int barTop = rowTop + rowH / 3, barH = max( rowH / 3, 2 );
+		TheDisplay->drawFillRect( barLeft, barTop, barW, barH, well );
+		const Int filled = min( barW, barW * scores[ t ] / target );
+		if( filled > 0 )
+			TheDisplay->drawFillRect( barLeft, barTop, filled, barH, color );
+		TheDisplay->drawOpenRect( barLeft - 1, barTop - 1, barW + 2, barH + 2, 1.0f, GameMakeColor( 70, 78, 86, 255 ) );
+		if( teamList[ t ] == holderTeam )
+			drawKothTower( barLeft + max( filled, rowH / 4 ), rowTop + rowH - 1, rowH - 2, color );
+
+		number.format( u"%d", scores[ t ] );
+		DisplayString *points = kothString( fontName, KOTH_BOARD_NUMBER_POINTS, number );
+		Int pointsW = 0;
+		points->getSize( &pointsW, NULL );
+		const Int right = left + boardW - pad;
+		drawKothText( points, right - pointsW, middleY, right + 1, white );
+		rowTop += rowH;
+	}
 	TheDisplay->endBatch2D();
 	return bottom;
 }

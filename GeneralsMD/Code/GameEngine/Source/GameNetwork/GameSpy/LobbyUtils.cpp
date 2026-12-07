@@ -754,6 +754,8 @@ Int LobbyMapMode( const AsciiString &map )
 		return HOST_MODE_APOCALYPSE;
 	if (IsAodMap( map ))
 		return HOST_MODE_AOD;
+	if (IsKothMap( map ))
+		return HOST_MODE_KOTH;
 	return HOST_MODE_CLASSIC;
 }
 
@@ -765,6 +767,8 @@ UnicodeString LobbyModeName( Int mode )
 		return ModeNameWithVersion( "GUI:ApocalypseLower", "GUI:ApocalypseVersion" );
 	if (mode == HOST_MODE_AOD)
 		return ModeNameWithVersion( "GUI:RandomMapAod", "GUI:AodVersion" );
+	if (mode == HOST_MODE_KOTH)
+		return ModeNameWithVersion( "GUI:RandomMapKoth", "GUI:KothVersion" );
 	if (mode == HOST_MODE_COOP)
 		return TheGameText->fetch( "GUI:LobbyModeCoop" );
 	if (mode == HOST_MODE_ONE_FLAG)

@@ -332,6 +332,10 @@ static void onlineLobbyScript( void )
 				hostRoom( HOST_MODE_APOCALYPSE );
 			else if (TheGlobalData->m_onlineMap.compareNoCase( "aod" ) == 0)
 				hostRoom( HOST_MODE_AOD );
+			else if (TheGlobalData->m_onlineMap.compareNoCase( "koth" ) == 0)
+				hostRoom( HOST_MODE_KOTH );
+			else if (TheGlobalData->m_onlineMap.compareNoCase( "deathmatch" ) == 0)
+				hostRoom( HOST_MODE_DEATHMATCH );
 			else
 				hostRoom( HOST_MODE_CLASSIC );
 			popup =TheWindowManager->winGetWindowFromId( NULL, NAMEKEY( "PopupHostGame.wnd:ParentHostPopUp" ) );

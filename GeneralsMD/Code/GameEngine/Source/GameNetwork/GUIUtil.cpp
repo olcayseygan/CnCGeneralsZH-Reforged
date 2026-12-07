@@ -3082,19 +3082,19 @@ namespace
 	Bool thePickerModsOnly = TRUE;		///< the box up now is the Mods buttons' (no Classic card)
 	Bool thePickerSolo = FALSE;				///< Solo Play's words
 	/// `picture` is the card's painting (ReforgedModeArt.ini); the drawn emblem stands in when it is missing
-	struct PickerCard { const char *button, *nameKey, *versionKey, *lineKey, *seatsKey, *soloKey, *picture; Int mode; };
+	struct PickerCard { const char *button, *nameKey, *lineKey, *seatsKey, *soloKey, *picture; Int mode; };
 	const PickerCard thePickerCards[] =
 	{
-		{ "GameModeBox.wnd:ButtonClassic", "GUI:GameModeClassic", NULL, "GUI:GameModeClassicFact", "GUI:GameModeClassicSeats", "GUI:GameModeClassicSolo", "ReforgedModeClassic", HOST_MODE_CLASSIC },
-		{ "GameModeBox.wnd:ButtonDirectStrike", "GUI:GameModeDirectStrike", "GUI:DirectStrikeVersion", "GUI:GameModeDirectStrikeFact", "GUI:GameModeDirectStrikeSeats", "GUI:GameModeDirectStrikeSolo", "ReforgedModeDirectStrike", HOST_MODE_DIRECT_STRIKE },
-		{ "GameModeBox.wnd:ButtonApocalypse", "GUI:GameModeApocalypse", "GUI:ApocalypseVersion", "GUI:GameModeApocalypseFact", "GUI:GameModeApocalypseSeats", "GUI:GameModeApocalypseSolo", "ReforgedModeApocalypse", HOST_MODE_APOCALYPSE },
-		{ "GameModeBox.wnd:ButtonAod", "GUI:GameModeAod", "GUI:AodVersion", "GUI:GameModeAodFact", "GUI:GameModeAodSeats", "GUI:GameModeAodSolo", "ReforgedModeAod", HOST_MODE_AOD },
-		{ "GameModeBox.wnd:ButtonKoth", "GUI:GameModeKoth", "GUI:KothVersion", "GUI:GameModeKothFact", "GUI:GameModeKothSeats", "GUI:GameModeKothSolo", "ReforgedModeKoth", HOST_MODE_KOTH },
-		{ "GameModeBox.wnd:ButtonDeathmatch", "GUI:GameModeDeathmatch", "GUI:DeathmatchVersion", "GUI:GameModeDeathmatchFact", "GUI:GameModeKothSeats", "GUI:GameModeKothSolo", "ReforgedModeDeathmatch", HOST_MODE_DEATHMATCH },
+		{ "GameModeBox.wnd:ButtonClassic", "GUI:GameModeClassic", "GUI:GameModeClassicFact", "GUI:GameModeClassicSeats", "GUI:GameModeClassicSolo", "ReforgedModeClassic", HOST_MODE_CLASSIC },
+		{ "GameModeBox.wnd:ButtonDirectStrike", "GUI:GameModeDirectStrike", "GUI:GameModeDirectStrikeFact", "GUI:GameModeDirectStrikeSeats", "GUI:GameModeDirectStrikeSolo", "ReforgedModeDirectStrike", HOST_MODE_DIRECT_STRIKE },
+		{ "GameModeBox.wnd:ButtonApocalypse", "GUI:GameModeApocalypse", "GUI:GameModeApocalypseFact", "GUI:GameModeApocalypseSeats", "GUI:GameModeApocalypseSolo", "ReforgedModeApocalypse", HOST_MODE_APOCALYPSE },
+		{ "GameModeBox.wnd:ButtonAod", "GUI:GameModeAod", "GUI:GameModeAodFact", "GUI:GameModeAodSeats", "GUI:GameModeAodSolo", "ReforgedModeAod", HOST_MODE_AOD },
+		{ "GameModeBox.wnd:ButtonKoth", "GUI:GameModeKoth", "GUI:GameModeKothFact", "GUI:GameModeKothSeats", "GUI:GameModeKothSolo", "ReforgedModeKoth", HOST_MODE_KOTH },
+		{ "GameModeBox.wnd:ButtonDeathmatch", "GUI:GameModeDeathmatch", "GUI:GameModeDeathmatchFact", "GUI:GameModeKothSeats", "GUI:GameModeKothSolo", "ReforgedModeDeathmatch", HOST_MODE_DEATHMATCH },
 		// humans only, so never asked for Solo Play: its solo words are its seats'
-		{ "GameModeBox.wnd:ButtonOneFlag", "GUI:GameModeOneFlag", NULL, "GUI:GameModeOneFlagFact", "GUI:GameModeOneFlagSeats", "GUI:GameModeOneFlagSeats", "ReforgedModeOneFlag", HOST_MODE_ONE_FLAG },
+		{ "GameModeBox.wnd:ButtonOneFlag", "GUI:GameModeOneFlag", "GUI:GameModeOneFlagFact", "GUI:GameModeOneFlagSeats", "GUI:GameModeOneFlagSeats", "ReforgedModeOneFlag", HOST_MODE_ONE_FLAG },
 		// computers cannot start without a base, so humans only as well
-		{ "GameModeBox.wnd:ButtonNomad", "GUI:GameModeNomad", NULL, "GUI:GameModeNomadFact", "GUI:GameModeNomadSeats", "GUI:GameModeNomadSeats", "ReforgedModeNomad", HOST_MODE_NOMAD },
+		{ "GameModeBox.wnd:ButtonNomad", "GUI:GameModeNomad", "GUI:GameModeNomadFact", "GUI:GameModeNomadSeats", "GUI:GameModeNomadSeats", "ReforgedModeNomad", HOST_MODE_NOMAD },
 	};
 	enum { PICKER_CARD_COUNT = ARRAY_SIZE(thePickerCards) };
 	/// the card Enter picks: Classic, or Direct Strike when the box has no Classic card
@@ -3355,28 +3355,10 @@ namespace
 		if (pressed)
 			fill(picture.x, picture.y, picture.w, picture.h, GameMakeColor(0, 0, 0, 90));
 
-		// the name in spaced capitals with its version tag small after it, the two centred together
-		GameFont *nameFont = LobbyMenuFont(UIStyle::MENU_TEXT_BOX_TITLE, TRUE);
-		GameFont *tagFont = LobbyMenuFont(UIStyle::MENU_TEXT_HINT);
-		Bool tagged = FALSE;
-		const UnicodeString tag = card->versionKey ? TheGameText->fetch(card->versionKey, &tagged) : UnicodeString::TheEmptyString;
-		DisplayString *name = pickerText(3 + 4 * index, TheGameText->fetch(card->nameKey), nameFont);
-		Int nameW, nameH;
-		name->getSize(&nameW, &nameH);
-		Int tagW = 0, tagH = 0;
-		DisplayString *tagText = NULL;
-		if (tagged && !tag.isEmpty())
-		{
-			tagText = pickerText(4 + 4 * index, tag, tagFont);
-			tagText->getSize(&tagW, &tagH);
-		}
-		const Int pairW = nameW + (tagW > 0 ? px(10) + tagW : 0);
-		const Int nameY = box.lo.y + cardPx(221, h);
-		const Int left = box.lo.x + (w - pairW) / 2;
-		name->draw(left, nameY - nameH / 2, UIStyle::INK, GameMakeColor(0, 0, 0, 160));
-		if (tagText)
-			tagText->draw(left + nameW + px(10), nameY - tagH / 2 + px(2), UIStyle::MUTED, GameMakeColor(0, 0, 0, 160));
+		// the name in spaced capitals, centred; no version tag, as on the main menu's Mods cards
 		const Int centre = box.lo.x + w / 2;
+		pickerDraw(3 + 4 * index, TheGameText->fetch(card->nameKey), LobbyMenuFont(UIStyle::MENU_TEXT_BOX_TITLE, TRUE),
+			centre, box.lo.y + cardPx(221, h), UIStyle::INK);
 		pickerDraw(5 + 4 * index, TheGameText->fetch(card->lineKey), LobbyMenuFont(UIStyle::MENU_TEXT_BODY), centre, box.lo.y + cardPx(257, h), UIStyle::INK);
 		pickerDraw(6 + 4 * index, TheGameText->fetch(thePickerSolo ? card->soloKey : card->seatsKey), LobbyMenuFont(UIStyle::MENU_TEXT_LABEL, TRUE),
 			centre, box.lo.y + cardPx(284, h), UIStyle::EDGE_LIT);
@@ -3461,7 +3443,8 @@ void AskGameMode(void (*answer)(Int mode), Bool modsOnly, Bool solo, Bool online
 	GameWindow *shown[ARRAY_SIZE(keys)];
 	Int n = 0;
 	for (Int i = modsOnly ? 1 : 0; i < cards; ++i)
-		if (!(online && (buttons[i]->winGetWindowId() == kothID || buttons[i]->winGetWindowId() == deathmatchID)))
+		// online, the hill and the kill count only on a server whose welcome said koth:1
+		if (!(online && !OnlineKothAvailable() && (buttons[i]->winGetWindowId() == kothID || buttons[i]->winGetWindowId() == deathmatchID)))
 			shown[n++] = buttons[i];
 	GameWindow *cancel = buttons[cards];
 	if (TouchUI_enabled())

@@ -156,7 +156,7 @@ OnlineSession::OnlineSession() :
 	connection( NULL ), capture( NULL ), status( ONLINE_OFF ), relayPort( 0 ), testMode( FALSE ), failRetry( 0 ),
 	noticeSerial( 0 ), maintenanceRefused( FALSE ), relayTicketFresh( FALSE ), rejoinSerial( 0 ), cardSerial( 0 ), ladderState( ONLINE_LADDER_FAILED ), armiesState( ONLINE_LADDER_FAILED ), historySerial( 0 ), revealing( FALSE ),
 	revealSerial( 0 ), aiSpeed( 100 ), aiVerdictSerial( 0 ), friendsOn( FALSE ), friendsSerial( 0 ), invitesSerial( 0 ), friendErrorSerial( 0 ),
-	teamOn( FALSE ), partyNickOn( FALSE ), aodModeOn( FALSE ), partyLeader( 0 ), partySerial( 0 ), teamReady( FALSE ), teamQueueSize( 0 ), partyScriptInvited( FALSE ), partyScriptStarted( FALSE ), coopOn( FALSE ), missionsSerial( 0 ), missionLive( FALSE ), peer( NULL ), buddy( NULL ), ps( NULL )
+	teamOn( FALSE ), partyNickOn( FALSE ), aodModeOn( FALSE ), kothModeOn( FALSE ), partyLeader( 0 ), partySerial( 0 ), teamReady( FALSE ), teamQueueSize( 0 ), partyScriptInvited( FALSE ), partyScriptStarted( FALSE ), coopOn( FALSE ), missionsSerial( 0 ), missionLive( FALSE ), peer( NULL ), buddy( NULL ), ps( NULL )
 {
 	connectionGone();
 	forgetAccount();
@@ -176,6 +176,7 @@ void OnlineSession::connectionGone()
 	teamOn = FALSE;
 	partyNickOn = FALSE;
 	aodModeOn = FALSE;
+	kothModeOn = FALSE;
 	coopOn = FALSE;
 	if (!noticeKind.empty())
 		++noticeSerial;
@@ -889,6 +890,7 @@ void OnlineSession::dispatch( const OnlineMessage &m )
 		teamOn = friendsOn && m.getInt( "teamai" ) == 1;		// a party needs the invite
 		partyNickOn = teamOn && m.getInt( "partyNick" ) == 1;	// older: party invites to friends only, by id
 		aodModeOn = m.getInt( "aod" ) == 1;		// older: an Art of Defense room goes to it as "classic"
+		kothModeOn = m.getInt( "koth" ) == 1;		// older: no King of the Hill or Deathmatch card in the Host box
 		coopOn = m.getInt( "coop" ) == 1;		// older: no Missions on the hub
 		m.getObject( "counts", counts );		// none from an older server: cleared
 		hasServerInfo = m.getObject( "server", serverInfo );
@@ -1766,6 +1768,8 @@ void OnlinePeerQueue::addRequest( const PeerRequest& req )
 		m.setString( "mode", TheHostGameMode == HOST_MODE_DIRECT_STRIKE ? "directstrike"
 			: TheHostGameMode == HOST_MODE_APOCALYPSE ? "apocalypse"
 			: TheHostGameMode == HOST_MODE_AOD && s.aodModeOn ? "aod"
+			: TheHostGameMode == HOST_MODE_KOTH && s.kothModeOn ? "koth"
+			: TheHostGameMode == HOST_MODE_DEATHMATCH && s.kothModeOn ? "deathmatch"
 			: TheHostGameMode == HOST_MODE_COOP && s.coopOn ? "coop" : "classic" );
 		// a co-op room's mission, which the server holds a host and every joiner to having reached
 		if (TheHostGameMode == HOST_MODE_COOP && s.coopOn)
@@ -1818,11 +1822,16 @@ void OnlinePeerQueue::addRequest( const PeerRequest& req )
 				const Bool aod = IsAodMap( AsciiString( req.gameOptsMapName.c_str() ) );
 				// a co-op room stands on the mission's own map, so the host's mode says it
 				const Bool coop = TheHostGameMode == HOST_MODE_COOP && s.coopOn;
-				m.setString( "mode", coop ? "coop" : directStrike ? "directstrike" : apocalypse ? "apocalypse" : aod && s.aodModeOn ? "aod" : "classic" );
+				// a hill map is King of the Hill; Deathmatch stands on any map, so its host's mode says it
+				const Bool koth = IsKothMap( AsciiString( req.gameOptsMapName.c_str() ) );
+				const Bool deathmatch = TheHostGameMode == HOST_MODE_DEATHMATCH && s.kothModeOn;
+				m.setString( "mode", coop ? "coop" : directStrike ? "directstrike" : apocalypse ? "apocalypse" : aod && s.aodModeOn ? "aod"
+					: koth && s.kothModeOn ? "koth" : deathmatch ? "deathmatch" : "classic" );
 				if (seed >= 0)
 					m.setInt( "seed", seed );
 				const Bool modeMapStaged = TheHostGameMode == HOST_MODE_DIRECT_STRIKE ? directStrike
-					: TheHostGameMode == HOST_MODE_APOCALYPSE ? apocalypse : TheHostGameMode == HOST_MODE_AOD ? aod : TRUE;
+					: TheHostGameMode == HOST_MODE_APOCALYPSE ? apocalypse : TheHostGameMode == HOST_MODE_AOD ? aod
+					: TheHostGameMode == HOST_MODE_KOTH ? koth : TRUE;
 				if (modeMapStaged)
 					s.send( m );
 			}
@@ -2676,6 +2685,11 @@ Bool OnlineCoopAvailable( void )
 {
 	const OnlineSession &s = OnlineSession::get();
 	return s.coopOn && s.authed;
+}
+
+Bool OnlineKothAvailable( void )
+{
+	return OnlineSession::get().kothModeOn;
 }
 
 void OnlineRequestMissions( void )

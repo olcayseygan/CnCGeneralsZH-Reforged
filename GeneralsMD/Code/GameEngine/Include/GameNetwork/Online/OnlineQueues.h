@@ -613,6 +613,8 @@ AsciiString OnlineCurrentMatchId( void );
 	 keeps the larger.  A mission the hub starts alone is live (OnlineSetMissionLive) until the hub opens again:
 	 its win goes up from the score screen. */
 Bool OnlineCoopAvailable( void );
+/// the server's welcome said koth:1, so a King of the Hill or Deathmatch room may be hosted on it
+Bool OnlineKothAvailable( void );
 void OnlineRequestMissions( void );
 UnsignedInt OnlineGetMissionsDone( const AsciiString &track, Int &done );
 void OnlineReportMissionWon( const AsciiString &campaign, Int index );

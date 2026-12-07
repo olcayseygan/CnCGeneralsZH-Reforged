@@ -339,6 +339,7 @@ struct OnlineSession
 	Bool teamOn;						///< welcome.teamai
 	Bool partyNickOn;				///< welcome.partyNick: a party invite may name anyone by nick
 	Bool aodModeOn;					///< welcome.aod: the server lists a room's mode as "aod"; an older one refuses it, so it hears "classic"
+	Bool kothModeOn;				///< welcome.koth: the server takes "koth" and "deathmatch" rooms; without it the Host box has no such cards
 	long long partyLeader;	///< 0 out of a party
 	std::vector< std::pair<long long, std::string> > party;	///< id and nick, the leader first
 	UnsignedInt partySerial;

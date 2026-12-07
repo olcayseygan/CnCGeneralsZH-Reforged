@@ -82,6 +82,7 @@
 #include "GameNetwork/NAT.h"
 #include "GameNetwork/GUIUtil.h"
 #include "GameLogic/AodDirector.h"
+#include "GameLogic/DeathmatchDirector.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/GameSpy/GSConfig.h"
 #include "GameNetwork/Transport.h"
@@ -457,7 +458,7 @@ static void savePlayerInfo( void )
 				pref.setPreferredColor(slot->getColor());
 				pref.setPreferredFaction(slot->getPlayerTemplate());
 				// a Direct Strike room's island and its switched-off rules are not the host's next Classic room
-				if (TheGameSpyGame->amIHost() && !IsDirectStrikeMap(TheGameSpyGame->getMap()) && !IsApocalypseMap(TheGameSpyGame->getMap()) && !IsAodMap(TheGameSpyGame->getMap()))
+				if (TheGameSpyGame->amIHost() && !IsDirectStrikeMap(TheGameSpyGame->getMap()) && !IsApocalypseMap(TheGameSpyGame->getMap()) && !IsAodMap(TheGameSpyGame->getMap()) && !IsKothMap(TheGameSpyGame->getMap()))
 				{
 					pref.setPreferredMap(TheGameSpyGame->getMap());
           pref.setSuperweaponRestriction( TheGameSpyGame->getSuperweaponRestriction() );
@@ -1242,6 +1243,9 @@ static Bool s_apocalypse = FALSE;
 /* And an Art of Defense one (IsAodMap): the classic room on a generated AOD map, no map choice, six seats,
 	 humans only (FitAodRoom), the map made again for the humans seated. */
 static Bool s_aod = FALSE;
+/* And a King of the Hill one (IsKothMap): the classic room on a generated hill map, no map choice, any seats,
+	 the map made again for the seats taken (FitKothRoom).  Deathmatch has no flag: the room's DM= target says it. */
+static Bool s_koth = FALSE;
 /* And a co-op mission's (COOP-MISSIONS.md): the host's pick (TheHostGameMode, TheCoopPick), which a joiner reads
 	 off the host's options (GameInfo::getCoopKind); two seats on the mission's map, no rules, no armies. */
 static Bool s_coop = FALSE;
@@ -1257,12 +1261,14 @@ static void setRoomTitle( void )
 	if (s_coop && room)		// the room's name is the mission's label already
 		text = CoopMissionLabel(room->getCoopKind(), room->getCoopCampaign(), room->getCoopMission(),
 			room->getCoopDifficulty(), room->getCoopGeneral());
-	else if (s_directStrike || s_apocalypse || s_aod)
+	else if (s_directStrike || s_apocalypse || s_aod || s_koth || TheGameSpyGame->getDeathmatchTarget() > 0)
 	{
 		text.concat(u" - ");
 		text.concat(s_directStrike ? ModeNameWithVersion("GUI:DirectStrikeLower", "GUI:DirectStrikeVersion")
 			: s_apocalypse ? ModeNameWithVersion("GUI:ApocalypseLower", "GUI:ApocalypseVersion")
-			: ModeNameWithVersion("GUI:RandomMapAod", "GUI:AodVersion"));
+			: s_aod ? ModeNameWithVersion("GUI:RandomMapAod", "GUI:AodVersion")
+			: s_koth ? ModeNameWithVersion("GUI:RandomMapKoth", "GUI:KothVersion")
+			: ModeNameWithVersion("GUI:GameModeDeathmatch", "GUI:DeathmatchVersion"));
 	}
 	GadgetStaticTextSetText(title, text);
 }
@@ -1300,9 +1306,15 @@ static Bool fitRandomMapToRoom(GameSpyStagingRoom *game)
 		changed = FitRandomMapToRoom(game) || changed;
 		changed = FitAodRoom(game) || changed;		// a new map cleared the start spots; lane n is start n's
 	}
+	else if (s_koth)
+	{
+		changed = FitKothRoom(game);
+		changed = FitRandomMapToRoom(game) || changed;
+	}
 	else
 	{
 		changed = FitSmallMapRoom(game);
+		changed = FitDeathmatchRoom(game) || changed;
 		changed = FitRandomMapToRoom(game) || changed;
 	}
 	if (!changed)
@@ -1554,6 +1566,8 @@ void WOLDisplayGameOptions( void )
 		// nor for an Art of Defense one
 		GadgetStaticTextSetText(textEntryMapDisplay, ModeNameWithVersion("GUI:RandomMapAod", "GUI:AodVersion"));
 	}
+	else if (IsKothMap(theGame->getMap()))
+		GadgetStaticTextSetText(textEntryMapDisplay, ModeNameWithVersion("GUI:RandomMapKoth", "GUI:KothVersion"));
 	else if (md && localSlot && localSlot->hasMap())
 	{
 		GadgetStaticTextSetText(textEntryMapDisplay, md->m_displayName);
@@ -1682,6 +1696,12 @@ void WOLDisplaySlotList( void )
 		s_aod = TRUE;
 		setRoomTitle();
 		DEBUG_LOG(("ONLINE AOD joiner room map=%s\n", game->getMap().str()));
+	}
+	if (!s_koth && !game->amIHost() && IsKothMap(game->getMap()))
+	{
+		s_koth = TRUE;
+		setRoomTitle();
+		DEBUG_LOG(("ONLINE KOTH joiner room map=%s target=%d minutes=%d\n", game->getMap().str(), game->getKothTarget(), game->getKothMinutes()));
 	}
 	if (!s_coop && !game->amIHost() && game->getCoopKind() > 0)
 	{
@@ -2579,6 +2599,16 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 		: IsApocalypseMap( TheGameSpyInfo->getCurrentStagingRoom()->getMap() );
 	s_aod = TheGameSpyInfo->amIHost() ? TheHostGameMode == HOST_MODE_AOD
 		: IsAodMap( TheGameSpyInfo->getCurrentStagingRoom()->getMap() );
+	s_koth = TheGameSpyInfo->amIHost() ? TheHostGameMode == HOST_MODE_KOTH
+		: IsKothMap( TheGameSpyInfo->getCurrentStagingRoom()->getMap() );
+	// Deathmatch is the room's kill target, set here as the LAN room does; it travels in DM= to the joiners
+	if (TheGameSpyInfo->amIHost())
+	{
+		GameSpyStagingRoom *room = TheGameSpyInfo->getCurrentStagingRoom();
+		room->setDeathmatchTarget( TheHostGameMode == HOST_MODE_DEATHMATCH ? (Int)DEATHMATCH_TARGET_ROOM : 0 );
+		room->setDeathmatchMinutes( DEATHMATCH_MINUTES_ROOM );
+		FitDeathmatchRoom( room );
+	}
 	s_coop = TheGameSpyInfo->amIHost() ? TheHostGameMode == HOST_MODE_COOP && TheCoopPick.kind > 0
 		: TheGameSpyInfo->getCurrentStagingRoom()->getCoopKind() > 0;
 	// One Flag is picked at Create Game and stays the room's: no box in the room turns it off; the options
@@ -2629,6 +2659,11 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 		{
 			hostMap = game->getMap();
 			DEBUG_LOG(("ONLINE AOD host room map=%s\n", hostMap.str()));
+		}
+		if (s_koth && SetKothMap(game, TRUE))
+		{
+			hostMap = game->getMap();
+			DEBUG_LOG(("ONLINE KOTH host room map=%s\n", hostMap.str()));
 		}
 		// a co-op room stands on the mission's map, and its options carry the mission to every seat
 		if (s_coop)
@@ -2721,6 +2756,13 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 			if (buttonSelectMap)
 				buttonSelectMap->winEnable( FALSE );
 		}
+		if (s_koth)
+		{
+			FitKothRoom(game);
+			if (buttonSelectMap)
+				buttonSelectMap->winEnable( FALSE );
+		}
+		FitDeathmatchRoom(game);
 		if (s_coop)
 		{
 			// two seats whatever the mission map's starts said (adjustSlotsForMap above), the rest closed

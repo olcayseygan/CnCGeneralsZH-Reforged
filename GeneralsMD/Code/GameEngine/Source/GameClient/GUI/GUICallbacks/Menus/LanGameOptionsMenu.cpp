@@ -91,6 +91,7 @@ static bool s_isIniting = FALSE;
 static Bool s_directStrike = FALSE;
 static Bool s_apocalypse = FALSE;
 static Bool s_aod = FALSE;		///< an Art of Defense room (IsAodMap): six seats, humans only, no map choice
+static Bool s_koth = FALSE;		///< a King of the Hill room (IsKothMap): any seats, no map choice
 // window ids ------------------------------------------------------------------------------
 static NameKeyType parentLanGameOptionsID = NAMEKEY_INVALID;
 
@@ -301,7 +302,7 @@ void StartPressed(void)
 		return;
 	}
 	// a seat changed since the last frame: the new map goes out and everyone accepts it again
-	if (TheLAN->AmIHost() && ((s_apocalypse && FitApocalypseRoom(myGame)) || (s_aod && FitAodRoom(myGame)) || FitSmallMapRoom(myGame) || FitRandomMapToRoom(myGame)))
+	if (TheLAN->AmIHost() && ((s_apocalypse && FitApocalypseRoom(myGame)) || (s_aod && FitAodRoom(myGame)) || (s_koth && FitKothRoom(myGame)) || FitSmallMapRoom(myGame) || FitRandomMapToRoom(myGame)))
 	{
 		PostToLanGameOptions(SEND_GAME_OPTS);
 		return;
@@ -1058,7 +1059,8 @@ static void setLanRoomTitle( void )
 	GameWindow *title = TheWindowManager->winGetWindowFromId( parentLanGameOptions, NAMEKEY( "LanGameOptionsMenu.wnd:StaticTextTitle" ) );
 	if ( title )
 		GadgetStaticTextSetText( title, s_apocalypse ? ModeNameWithVersion( "GUI:Apocalypse", "GUI:ApocalypseVersion" )
-			: s_aod ? ModeNameWithVersion( "GUI:RandomMapAod", "GUI:AodVersion" ) : TheGameText->fetch( "GUI:RoomLanGame" ) );
+			: s_aod ? ModeNameWithVersion( "GUI:RandomMapAod", "GUI:AodVersion" )
+			: s_koth ? ModeNameWithVersion( "GUI:RandomMapKoth", "GUI:KothVersion" ) : TheGameText->fetch( "GUI:RoomLanGame" ) );
 }
 
 static LobbyChangeLog s_lanChangeLog;
@@ -1102,6 +1104,11 @@ void lanUpdateSlotList( void )
 	}
 	if (s_aod)
 		HideLobbySeatRowsFrom(parentLanGameOptions, "LanGameOptionsMenu.wnd", AOD_SEATS);
+	if (!s_koth && !TheLAN->AmIHost() && IsKothMap(TheLAN->GetMyGame()->getMap()))
+	{
+		s_koth = TRUE;
+		setLanRoomTitle();
+	}
 	lanEmitChangeLog( TheLAN->GetMyGame() );
 }
 
@@ -1364,6 +1371,8 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		: ( TheLAN->GetMyGame() != NULL && IsApocalypseMap( TheLAN->GetMyGame()->getMap() ) );
 	s_aod = TheLAN->AmIHost() ? TheHostGameMode == HOST_MODE_AOD
 		: ( TheLAN->GetMyGame() != NULL && IsAodMap( TheLAN->GetMyGame()->getMap() ) );
+	s_koth = TheLAN->AmIHost() ? TheHostGameMode == HOST_MODE_KOTH
+		: ( TheLAN->GetMyGame() != NULL && IsKothMap( TheLAN->GetMyGame()->getMap() ) );
 	// One Flag is picked at Create Game and stays the room's: no box in the room turns it off.  Set on the game
 	// alone: the gadgets setOneFlag's round touches are not up yet, and the new room seats its host alone
 	if (TheLAN->AmIHost() && TheHostGameMode == HOST_MODE_ONE_FLAG && TheLAN->GetMyGame() != NULL)
@@ -1441,6 +1450,13 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		{
 			game->adjustSlotsForMap();
 			FitAodRoom(game);
+			buttonSelectMap->winEnable( FALSE );
+		}
+		// a hill with eight starts opens eight seats; the room makes it again for the seats taken
+		if (s_koth && SetKothMap(game, TRUE))
+		{
+			game->adjustSlotsForMap();
+			FitKothRoom(game);
 			buttonSelectMap->winEnable( FALSE );
 		}
 
@@ -1533,6 +1549,8 @@ void updateGameOptions( void )
 			// nor for an Art of Defense one
 			mapDisplayName = ModeNameWithVersion("GUI:RandomMapAod", "GUI:AodVersion");
 		}
+		else if (IsKothMap(TheLAN->GetMyGame()->getMap()))
+			mapDisplayName = ModeNameWithVersion("GUI:RandomMapKoth", "GUI:KothVersion");
 		else if (mapData && localSlot && localSlot->hasMap())
 		{
 			mapDisplayName.format(u"%ls", mapData->m_displayName.str());
@@ -1672,6 +1690,8 @@ void LanGameOptionsMenuUpdate( WindowLayout * layout, void *userData)
 		PostToLanGameOptions(SEND_GAME_OPTS);
 	// an Art of Defense room: seats past six closed, a computer seat opened
 	else if (parentLanGameOptions && !LANisShuttingDown && s_aod && TheLAN->AmIHost() && FitAodRoom(TheLAN->GetMyGame()))
+		PostToLanGameOptions(SEND_GAME_OPTS);
+	else if (parentLanGameOptions && !LANisShuttingDown && s_koth && TheLAN->AmIHost() && FitKothRoom(TheLAN->GetMyGame()))
 		PostToLanGameOptions(SEND_GAME_OPTS);
 	// a Small Map room: a generated Tiny map for the seats, whatever was picked
 	else if (parentLanGameOptions && !LANisShuttingDown && TheLAN->AmIHost() && FitSmallMapRoom(TheLAN->GetMyGame()))
@@ -2130,6 +2150,8 @@ void PostToLanGameOptions( PostToLanGameType post )
 				FitDirectStrikeRoom(game);
 			else if (s_aod)
 				FitAodRoom(game);		// the same: lane n is start n's
+			else if (s_koth)
+				FitKothRoom(game);
 
 			TheLAN->RequestGameOptions(GenerateGameOptionsString(), true);
 			break;

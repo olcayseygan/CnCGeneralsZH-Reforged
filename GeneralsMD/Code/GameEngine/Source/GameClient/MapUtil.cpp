@@ -857,6 +857,11 @@ static Bool generatedMapDisplayName( const MapCache& cache, const AsciiString& f
 		displayName = TheGameText->fetch( "GUI:RandomMapAod" );
 		return TRUE;
 	}
+	if (IsKothMap( fname ))
+	{
+		displayName = TheGameText->fetch( "GUI:RandomMapKoth" );
+		return TRUE;
+	}
 
 	UnicodeString random = TheGameText->fetch( "GUI:Random" );
 	AsciiString templatePath;

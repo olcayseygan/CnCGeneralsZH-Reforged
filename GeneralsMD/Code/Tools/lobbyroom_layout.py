@@ -270,6 +270,11 @@ DS_MIXED = ("CheckBoxDirectStrikeMixed", "GUI:DirectStrikeMixed", "TOOLTIP:Direc
 # filled with the AI ladder's seven names and shown, placed and acted on by the code in an AOD room (GUIUtil.cpp).
 AOD_LEVEL = ("LabelAodLevel", "ComboBoxAodLevel")
 AOD_LEVEL_TEXT, AOD_LEVEL_TOOLTIP = "GUI:AodLevelLabel", "TOOLTIP:AodLevel"
+# The King of the Hill room's two rules the same way: the points to win and the time limit (KothDirector.h).
+KOTH_TARGET = ("LabelKothTarget", "ComboBoxKothTarget")
+KOTH_TARGET_TEXT, KOTH_TARGET_TOOLTIP = "GUI:KothTargetLabel", "TOOLTIP:KothTarget"
+KOTH_TIME = ("LabelKothTime", "ComboBoxKothTime")
+KOTH_TIME_TEXT, KOTH_TIME_TOOLTIP = "GUI:KothTimeLabel", "TOOLTIP:KothTime"
 SKIRMISH_GRID = [[GAME_SPEED_DROPDOWN], [CASH, PILE], [TECH, SUPERWEAPONS], [INCOME, UNIT_LIMIT],
                  [DAY_NIGHT[0], SUPPLY_REGROW[0], EXTREME_AI[0]]]
 NETWORK_GRID = [[GAME_SPEED_DROPDOWN, CASH], [PEACE, PILE], [TECH, SUPERWEAPONS], [INCOME, UNIT_LIMIT]]
@@ -298,7 +303,8 @@ ROOMS = {
 
 # every window the menu code looks up, besides the per-seat ones in the columns
 NAMED = ["MapWindow", "ButtonSelectMap", "TextEntryMapDisplay", "StaticTextMapPreview", "ButtonBack",
-         "ButtonStart", "PageLobbySettings"] + list(DS_TEAMS) + [DS_MIXED[0]] + list(AOD_LEVEL)
+         "ButtonStart", "PageLobbySettings"] + list(DS_TEAMS) + [DS_MIXED[0]] + list(AOD_LEVEL) \
+    + list(KOTH_TARGET) + list(KOTH_TIME)
 NAMED_PER_SEAT = ["ComboBoxColor", "ComboBoxPlayerTemplate", "ComboBoxTeam", PERSONA_PREFIX,
                   "ButtonMapStartPosition"] + list(SEAT_WINDOWS)
 NAMED_SKIRMISH = ["ButtonRecord", "ListboxInfo"] + list(RECORD_WINDOWS) + list(SEAT_SCROLL) + list(PRESET_WINDOWS)
@@ -861,6 +867,8 @@ def build(layout, menu):
     remove(layout, (RETIRED_UNIT_LIMIT_BOX, RETIRED_CAPTAIN_BOX, RETIRED_SMALL_MAP_BOX))
     add_direct_strike_rules(layout, menu)
     add_hidden_combo_row(layout, menu, AOD_LEVEL, AOD_LEVEL_TEXT, AOD_LEVEL_TOOLTIP)
+    add_hidden_combo_row(layout, menu, KOTH_TARGET, KOTH_TARGET_TEXT, KOTH_TARGET_TOOLTIP)
+    add_hidden_combo_row(layout, menu, KOTH_TIME, KOTH_TIME_TEXT, KOTH_TIME_TOOLTIP)
     container = need(layout, spec["container"])
     add_ruler(layout, menu, container)
     add_seat_windows(layout, menu, container, spec)

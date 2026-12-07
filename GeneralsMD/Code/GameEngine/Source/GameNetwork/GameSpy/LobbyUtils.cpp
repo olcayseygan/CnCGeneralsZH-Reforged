@@ -229,6 +229,8 @@ static UnicodeString roomMapName( const AsciiString &map )
 		mapName = ModeNameWithVersion("GUI:ApocalypseLower", "GUI:ApocalypseVersion");
 	else if (IsAodMap(map))
 		mapName = ModeNameWithVersion("GUI:RandomMapAod", "GUI:AodVersion");
+	else if (IsKothMap(map))
+		mapName = ModeNameWithVersion("GUI:RandomMapKoth", "GUI:KothVersion");
 	else if (md)
 		mapName = md->m_displayName;
 	else

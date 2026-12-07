@@ -133,6 +133,7 @@
 #include "GameLogic/ApocalypseDirector.h"
 #include "GameLogic/FlowFieldPathfinder.h"
 #include "GameLogic/AodDirector.h"
+#include "GameLogic/KothDirector.h"
 #include "GameLogic/VictoryConditions.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameLogic/AIPathfind.h"
@@ -12851,6 +12852,72 @@ static Int drawAodPanel( Int top, const AsciiString &fontName )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** King of the Hill's line under the info strip, drawn as Art of Defense's heads: who holds the hill
+	* in his colour, every team's points in its colour, the points to win and the time left.  It reads
+	* TheKothDirector at the sync point and writes nothing back. */
+//-------------------------------------------------------------------------------------------------
+static Int drawKothPanel( Int top, const AsciiString &fontName )
+{
+	if( TheKothDirector == NULL || !TheKothDirector->isActive() || TheKothDirector->isOver() || TheControlBar == NULL )
+		return top;
+	const IRegion2D play = hudPlay();
+	const Int middle = ( play.lo.x + play.hi.x ) / 2;
+	const Int widest = ( play.hi.x - play.lo.x ) * AOD_PLAY_SHARE / 100;
+	const Color white = GameMakeColor( 245, 245, 245, 255 );
+	const Color word = GameMakeColor( 190, 198, 206, 255 );
+
+	std::vector<AodCell> line;
+	AodCell head;
+	head.thing = NULL;
+	head.wave = 0;
+	head.alarm = FALSE;
+	aodRun( head, TheGameText->fetch( "GUI:KothHill" ), word, AOD_SMALL_POINTS );
+	Player *holder = TheKothDirector->getHolder() >= 0 ? ThePlayerList->getNthPlayer( TheKothDirector->getHolder() ) : NULL;
+	if( holder != NULL )
+		aodRun( head, holder->getPlayerDisplayName(), holder->getPlayerColor(), AOD_NUMBER_POINTS );
+	else
+		aodRun( head, TheGameText->fetch( "GUI:KothNobody" ), word, AOD_NUMBER_POINTS );
+	line.push_back( head );
+
+	// a team's first player names it in his colour, its points beside
+	Int teamList[ MAX_PLAYER_COUNT ];
+	const Int count = TheKothDirector->teams( teamList );
+	UnicodeString number;
+	for( Int t = 0; t < count; ++t )
+	{
+		Player *leader = ThePlayerList->getNthPlayer( teamList[ t ] );
+		if( leader == NULL )
+			continue;
+		head.runs.clear();
+		number.format( u"%d", TheKothDirector->teamScore( teamList[ t ] ) );
+		aodRun( head, leader->getPlayerDisplayName(), leader->getPlayerColor(), AOD_SMALL_POINTS );
+		aodRun( head, number, white, AOD_NUMBER_POINTS );
+		line.push_back( head );
+	}
+
+	head.runs.clear();
+	number.format( u"%d", TheKothDirector->getTarget() );
+	aodRun( head, TheGameText->fetch( "GUI:KothGoal" ), word, AOD_SMALL_POINTS );
+	aodRun( head, number, white, AOD_NUMBER_POINTS );
+	line.push_back( head );
+	const UnsignedInt end = TheKothDirector->getEndFrame(), frame = TheGameLogic->getFrame();
+	if( end > 0 )
+	{
+		const Int seconds = end > frame ? (Int)( ( end - frame + LOGICFRAMES_PER_SECOND - 1 ) / LOGICFRAMES_PER_SECOND ) : 0;
+		head.runs.clear();
+		number.format( u"%d:%02d", seconds / 60, seconds % 60 );
+		aodRun( head, TheGameText->fetch( "GUI:KothTimeLeft" ), word, AOD_SMALL_POINTS );
+		aodRun( head, number, white, AOD_COUNTDOWN_POINTS );
+		line.push_back( head );
+	}
+
+	TheDisplay->beginBatch2D();
+	const Int bottom = drawAodRow( line, middle, top, widest, fontName );
+	TheDisplay->endBatch2D();
+	return bottom;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Where the info strip ends, for the timers that start in the same corner.  The strip draws after
 	* them, on top of everything, so its height cannot be read from the last draw; it is one line of
 	* the strip's font at the strip's own offsets, which is what drawHudOverlay lays out. */
@@ -12907,6 +12974,9 @@ void InGameUI::drawHudOverlay( void )
 	// Art of Defense: the waves at the top middle, the online notice under them
 	if( !localPlayerWatching() && !touch )
 		m_noticeTop = max( m_noticeTop, drawAodPanel( hudStripBottom(), m_superweaponNormalFont ) );
+	// King of the Hill: the hill's holder, the teams' points and the time, an observer's too
+	if( !touch )
+		m_noticeTop = max( m_noticeTop, drawKothPanel( hudStripBottom(), m_superweaponNormalFont ) );
 
 	// on top of the battlefield like this strip, but never behind the ShowNetBox switch
 	drawKickVoteBanner();

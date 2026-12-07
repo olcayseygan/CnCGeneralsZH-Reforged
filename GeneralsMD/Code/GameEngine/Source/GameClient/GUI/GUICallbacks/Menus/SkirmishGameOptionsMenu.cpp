@@ -45,6 +45,7 @@
 #include "Common/SkirmishPreferences.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/AodDirector.h"
+#include "GameLogic/KothDirector.h"
 #include "GameClient/AnimateWindowManager.h"
 #include "GameClient/CampaignManager.h"
 #include "GameClient/WindowLayout.h"
@@ -96,6 +97,8 @@ Bool skirmishApocalypse = FALSE;
 // And its Art of Defense card the same way (AodDirector, the owner 2026-11-28): the player alone, no map
 // choice, a fresh generated map for every match.
 Bool skirmishAod = FALSE;
+// And its King of the Hill card (KothDirector): any seats, no map choice, a fresh generated map for every match.
+Bool skirmishKoth = FALSE;
 
 // window ids ------------------------------------------------------------------------------
 static NameKeyType parentSkirmishGameOptionsID = NAMEKEY_INVALID;
@@ -713,7 +716,7 @@ AsciiString SkirmishPreferences::getPreferredMap(void)
 	ret = QuotedPrintableToAsciiString(it->second);
 	ret.trim();
 	// a mode's generated map is that mode room's, never a classic room's starting map
-	if (ret.isEmpty() || !isValidMap(ret, TRUE) || IsDirectStrikeMap(ret) || IsApocalypseMap(ret) || IsAodMap(ret))
+	if (ret.isEmpty() || !isValidMap(ret, TRUE) || IsDirectStrikeMap(ret) || IsApocalypseMap(ret) || IsAodMap(ret) || IsKothMap(ret))
 	{
 		ret = getDefaultMap(TRUE);
 		return ret;
@@ -794,6 +797,13 @@ Bool SkirmishPreferences::write(void)
 	{
 		setAsciiString("AodSlotList", GameInfoToAsciiString(TheSkirmishGameInfo));
 		setInt("AodLevel", TheSkirmishGameInfo->getAodLevel());
+		return UserPreferences::write();
+	}
+	if (skirmishKoth)
+	{
+		setAsciiString("KothSlotList", GameInfoToAsciiString(TheSkirmishGameInfo));
+		setInt("KothTarget", TheSkirmishGameInfo->getKothTarget());
+		setInt("KothMinutes", TheSkirmishGameInfo->getKothMinutes());
 		return UserPreferences::write();
 	}
 
@@ -959,6 +969,12 @@ static void startPressed(void)
 	{
 		FitAodRoom(TheSkirmishGameInfo, AOD_SKIRMISH_SEATS);
 		SetAodMap(TheSkirmishGameInfo);
+	}
+	// and a hill of its own seed for the seats as they stand
+	if (skirmishKoth)
+	{
+		FitKothRoom(TheSkirmishGameInfo);
+		SetKothMap(TheSkirmishGameInfo);
 	}
 
 	if (FitRandomMapToRoom(TheSkirmishGameInfo))
@@ -1305,7 +1321,7 @@ void positionStartSpots( GameInfo *myGame, GameWindow *buttonMapStartPositions[]
 		positionStartSpots(templatePath, buttonMapStartPositions, mapWindow);
 		// an Apocalypse map has no shipped map to stand for it, and the unknown map said nothing; the
 		// generator draws its own preview beside the map, from the name
-		if (IsApocalypseMap(localMapFname) || IsAodMap(localMapFname))
+		if (IsApocalypseMap(localMapFname) || IsAodMap(localMapFname) || IsKothMap(localMapFname))
 		{
 			if (Image *image = getMapPreviewImage(localMapFname))
 			{
@@ -1832,16 +1848,17 @@ void InitSkirmishGameGadgets( void )
 	// with it, where the room says Skirmish
 	if ( GameWindow *title = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, NAMEKEY( "SkirmishGameOptionsMenu.wnd:StaticTextTitle" ) ) )
 		GadgetStaticTextSetText( title, skirmishApocalypse ? ModeNameWithVersion( "GUI:Apocalypse", "GUI:ApocalypseVersion" )
-			: skirmishAod ? ModeNameWithVersion( "GUI:RandomMapAod", "GUI:AodVersion" ) : TheGameText->fetch( "GUI:Skirmish" ) );
+			: skirmishAod ? ModeNameWithVersion( "GUI:RandomMapAod", "GUI:AodVersion" )
+			: skirmishKoth ? ModeNameWithVersion( "GUI:RandomMapKoth", "GUI:KothVersion" ) : TheGameText->fetch( "GUI:Skirmish" ) );
 	if ( buttonSelectMap )
 	{
-		buttonSelectMap->winEnable( !skirmishApocalypse && !skirmishAod );
-		buttonSelectMap->winHide( skirmishAod );	// as the presets below
+		buttonSelectMap->winEnable( !skirmishApocalypse && !skirmishAod && !skirmishKoth );
+		buttonSelectMap->winHide( skirmishAod || skirmishKoth );	// as the presets below
 	}
 	if ( GameWindow *presets = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, buttonPresetsID ) )
 	{
-		presets->winEnable( !skirmishApocalypse && !skirmishAod );
-		presets->winHide( skirmishAod );	// FitLobbyRoomMap hides it in the AOD room; a classic room shows it again
+		presets->winEnable( !skirmishApocalypse && !skirmishAod && !skirmishKoth );
+		presets->winHide( skirmishAod || skirmishKoth );	// FitLobbyRoomMap hides it in the AOD and hill rooms; a classic room shows it again
 	}
 	textEntryMapDisplay =TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, textEntryMapDisplayID );
 	DEBUG_ASSERTCRASH(textEntryMapDisplay, ("Could not find the textEntryMapDisplay"));
@@ -1999,6 +2016,8 @@ void skirmishUpdateSlotList( void )
 			FitApocalypseRoom(TheSkirmishGameInfo, APOCALYPSE_SKIRMISH_SEATS);
 		if (skirmishAod)
 			FitAodRoom(TheSkirmishGameInfo, AOD_SKIRMISH_SEATS);
+		if (skirmishKoth)
+			FitKothRoom(TheSkirmishGameInfo);
     UpdateSlotList( TheSkirmishGameInfo, comboBoxPlayer,
 										comboBoxColor, comboBoxPlayerTemplate,
 									  comboBoxTeam, NULL, buttonStart, buttonMapStartPosition );
@@ -2178,7 +2197,8 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	ParseAsciiStringToGameInfo(TheSkirmishGameInfo,
 		skirmishDirectStrike ? prefs.getAsciiString("DirectStrikeSlotList", AsciiString::TheEmptyString)
 		: skirmishApocalypse ? prefs.getAsciiString("ApocalypseSlotList", AsciiString::TheEmptyString)
-		: skirmishAod ? prefs.getAsciiString("AodSlotList", AsciiString::TheEmptyString) : prefs.getSlotList());
+		: skirmishAod ? prefs.getAsciiString("AodSlotList", AsciiString::TheEmptyString)
+		: skirmishKoth ? prefs.getAsciiString("KothSlotList", AsciiString::TheEmptyString) : prefs.getSlotList());
 	// -seed repeats a match set up here too, as it does -autoskirmish's (GameEngine.cpp): the same match from the
 	// same choices
 	TheSkirmishGameInfo->setSeed((TheGlobalData->m_fixedSeed >= 0) ? TheGlobalData->m_fixedSeed : Clock_Milliseconds_Coarse());
@@ -2223,6 +2243,14 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		FitAodRoom(TheSkirmishGameInfo, AOD_SKIRMISH_SEATS);
 		SetAodMap(TheSkirmishGameInfo);
 		TheSkirmishGameInfo->setAodLevel( Aod_clampLevel( prefs.getInt( "AodLevel", AOD_LEVEL_ROOM ) ) );
+	}
+	// and King of the Hill: a stand-in hill for the seats, Start makes the match's own; the rules he played last
+	if (skirmishKoth)
+	{
+		TheSkirmishGameInfo->setKothTarget( Koth_clampTarget( prefs.getInt( "KothTarget", KOTH_TARGET_ROOM ) ) );
+		TheSkirmishGameInfo->setKothMinutes( Koth_clampMinutes( prefs.getInt( "KothMinutes", KOTH_MINUTES_ROOM ) ) );
+		FitKothRoom(TheSkirmishGameInfo);
+		SetKothMap(TheSkirmishGameInfo);
 	}
 	const MapMetaData *md = TheMapCache->findMap(TheSkirmishGameInfo->getMap());
 	if (!md)

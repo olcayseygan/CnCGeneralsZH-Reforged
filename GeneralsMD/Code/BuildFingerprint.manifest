@@ -1705,6 +1705,7 @@ Data/Scenarios/chokeprobe.txt
 Data/Scenarios/comanchehill.txt
 Data/Scenarios/comanchepods.txt
 Data/Scenarios/comturret.txt
+Data/Scenarios/cornerturn.txt
 Data/Scenarios/craters.txt
 Data/Scenarios/crowdbattle.txt
 Data/Scenarios/crowdfill.txt
@@ -2445,6 +2446,7 @@ GameEngine/Include/GameLogic/FiringTracker.h
 GameEngine/Include/GameLogic/FlowFieldPathfinder.h
 GameEngine/Include/GameLogic/GameLogic.h
 GameEngine/Include/GameLogic/GhostObject.h
+GameEngine/Include/GameLogic/KothDirector.h
 GameEngine/Include/GameLogic/Locomotor.h
 GameEngine/Include/GameLogic/LocomotorSet.h
 GameEngine/Include/GameLogic/LogicRandomValue.h
@@ -3405,6 +3407,7 @@ GameEngine/Source/GameLogic/System/DirectStrikeStats.cpp
 GameEngine/Source/GameLogic/System/FPUControl.cpp
 GameEngine/Source/GameLogic/System/GameLogic.cpp
 GameEngine/Source/GameLogic/System/GameLogicDispatch.cpp
+GameEngine/Source/GameLogic/System/KothDirector.cpp
 GameEngine/Source/GameLogic/System/RankInfo.cpp
 GameEngine/Source/GameLogic/System/ScenarioDrill.cpp
 GameEngine/Source/GameNetwork/Connection.cpp

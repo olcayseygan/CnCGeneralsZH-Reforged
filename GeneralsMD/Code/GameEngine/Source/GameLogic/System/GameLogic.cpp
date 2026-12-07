@@ -96,6 +96,7 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/ApocalypseDirector.h"
 #include "GameLogic/AodDirector.h"
+#include "GameLogic/KothDirector.h"
 #include "GameLogic/DayNightCycle.h"
 #include "GameLogic/DirectStrikeDirector.h"
 #include "GameLogic/DirectStrikeStats.h"
@@ -558,6 +559,7 @@ void GameLogic::reset( void )
 	TheDirectStrikeStats->reset();
 	TheApocalypseDirector->reset();
 	TheAodDirector->reset();
+	TheKothDirector->reset();
 	m_dayNight = FALSE;	// a load sets it from the save before its objects, a new game from its options
 	m_supplyRegrow = TRUE;	// the same
 	m_extremeAI = FALSE;	// the same
@@ -2628,6 +2630,9 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 	TheAodDirector->newMap( loadingSaveGame );
 	if (TheAodDirector->isActive())
 		TheVictoryConditions->setVictoryConditions(VICTORY_NOUNITS | VICTORY_NOBUILDINGS | VICTORY_AOD);
+
+	// a King of the Hill map turns that mode on (KothDirector.h): the classic match, won on the hill's points too
+	TheKothDirector->newMap( loadingSaveGame );
 
 	/* The day and night cycle stands down under both modes, which run their own light through the same
 		 tables.  Settled once here, so DayNight_isOn reads one saved Bool and nothing a load fills in
@@ -6073,6 +6078,7 @@ void GameLogic::update( void )
 	TheDirectStrikeStats->update();
 	TheApocalypseDirector->update();
 	TheAodDirector->update();
+	TheKothDirector->update();
 	// the day and night cycle's re-looks after a sight step (DayNightCycle.h)
 	DayNight_update();
 
@@ -6805,6 +6811,13 @@ UnsignedInt GameLogic::getCRC( Int mode, AsciiString deepCRCFileName )
 		xferCRC->xferAsciiString(&marker);
 		xferCRC->xferSnapshot( TheAodDirector );
 	}
+	// only on a King of the Hill map, the same way
+	if (TheKothDirector->isActive())
+	{
+		marker = "MARKER:TheKothDirector";
+		xferCRC->xferAsciiString(&marker);
+		xferCRC->xferSnapshot( TheKothDirector );
+	}
 	if (recordSnapshot)
 		m_crcSnapshots.setSectionCRC( CRC_SECTION_SCRIPTS, xferCRC->getCRC() );
 	if (isInGameLogicUpdate())
@@ -7434,13 +7447,14 @@ void GameLogic::prepareLogicForObjectLoad( void )
 	* 26: xfer m_supplyRegrow
 	* 27: xfer the match pause
 	* 28: xfer m_extremeAI
+	* 29: xfer TheKothDirector
 	*/
 // ------------------------------------------------------------------------------------------------
 void GameLogic::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 28;
+	const XferVersion currentVersion = 29;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -7982,6 +7996,11 @@ void GameLogic::xfer( Xfer *xfer )
     xfer->xferBool( &m_extremeAI );
   else if ( xfer->getXferMode() == XFER_LOAD )
     m_extremeAI = TRUE;	// a save from before the box had its computers earning the bonus
+
+  if ( version >= 29 )
+    xfer->xferSnapshot( TheKothDirector );
+  else if ( xfer->getXferMode() == XFER_LOAD )
+    TheKothDirector->reset();	// a save from before the mode plays as it was made
 
 }  // end xfer
 

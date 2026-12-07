@@ -292,6 +292,13 @@ Bool IsApocalypseMap(const AsciiString &map);
 // A generated Art of Defense map (its name's "_aod" tail). Humans only (the owner, 2026-11-28): a room on
 // one has no computer seats, FitRandomMapToRoom opens any it finds, and the map is built for the humans.
 Bool IsAodMap(const AsciiString &map);
+// A generated King of the Hill map (its name's "_koth" tail): a classic room on it, teams and computers as any,
+// the map made again for the seats (FitRandomMapToRoom), its two rules the room's (KothDirector.h).
+// SetKothMap stages a fresh one for the room's seats, or for eight starts with allSeats (a network room)
+Bool IsKothMap(const AsciiString &map);
+Bool SetKothMap(GameInfo *game, Bool allSeats = FALSE);
+// the rules a King of the Hill room hides go to their plain values; TRUE when it changed anything
+Bool FitKothRoom(GameInfo *game);
 // the string key of an Art of Defense difficulty's name, the AI ladder's word (AOD_LEVEL_*, AodDirector.h)
 const char *AodLevelNameKey(Int level);
 // The Art of Defense mode (the owner, 2026-11-28: a mode button and a room of its own, like Direct Strike):
@@ -438,7 +445,7 @@ Bool LobbySeatSheetEscape( Bool released );
 // One Flag (CP=1, CAPTAIN-MODE.md) and Nomad (SM=1, SMALL-MAP-MODE.md) are classic rooms whose game has the
 // option set; the server hears "classic".
 enum HostGameMode { HOST_MODE_CLASSIC = 0, HOST_MODE_DIRECT_STRIKE, HOST_MODE_APOCALYPSE, HOST_MODE_AOD, HOST_MODE_COOP,
-	HOST_MODE_ONE_FLAG, HOST_MODE_NOMAD };
+	HOST_MODE_ONE_FLAG, HOST_MODE_NOMAD, HOST_MODE_KOTH };
 extern Int TheHostGameMode;
 
 // Co-op missions (COOP-MISSIONS.md): two humans share the mission's one country.  The online hub's Missions
@@ -479,8 +486,9 @@ UnicodeString CoopMissionLabel( Int kind, const AsciiString &campaign, Int missi
 // The mode question, a box in the menu language (GameModeBox.wnd's windows, drawn by code): three
 // cards, Classic lit as Enter's, and Cancel, which answers nothing.  `modsOnly` TRUE is the old Mods
 // buttons' question without the Classic card; FALSE asks all three, Create Game's.  `solo` words it
-// for Solo Play (its facts count the computer seats).  The answer gets the HostGameMode picked
-void AskGameMode(void (*answer)(Int mode), Bool modsOnly = TRUE, Bool solo = FALSE);
+// for Solo Play (its facts count the computer seats).  `online` leaves out what the server cannot list
+// yet (King of the Hill).  The answer gets the HostGameMode picked
+void AskGameMode(void (*answer)(Int mode), Bool modsOnly = TRUE, Bool solo = FALSE, Bool online = FALSE);
 /// a mode's name with its version tag after it ("Direct Strike v1.0"): the name's key, then the one key
 /// that holds the version for every place the mode is named; the bare name when that key is missing or empty
 UnicodeString ModeNameWithVersion(const char *nameKey, const char *versionKey);

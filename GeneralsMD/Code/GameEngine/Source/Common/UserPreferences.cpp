@@ -678,7 +678,7 @@ AsciiString CustomMatchPreferences::getPreferredMap(void)
 	ret = QuotedPrintableToAsciiString(it->second);
 	ret.trim();
 	// a mode's generated map is that mode room's, never a classic room's starting map
-	if (ret.isEmpty() || !isValidMap(ret, TRUE) || IsDirectStrikeMap(ret) || IsApocalypseMap(ret) || IsAodMap(ret))
+	if (ret.isEmpty() || !isValidMap(ret, TRUE) || IsDirectStrikeMap(ret) || IsApocalypseMap(ret) || IsAodMap(ret) || IsKothMap(ret))
 	{	//map is invalid, use default instead
 		ret = getDefaultOfficialMap();
 		return ret;

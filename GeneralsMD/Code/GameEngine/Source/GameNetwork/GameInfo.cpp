@@ -45,6 +45,7 @@
 #include "GameClient/TankSkin.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/AodDirector.h"
+#include "GameLogic/KothDirector.h"
 #include "Common/MultiplayerSettings.h"
 #include "Common/PlayerTemplate.h"
 #include "Common/Xfer.h"
@@ -750,6 +751,8 @@ void GameInfo::reset( void )
   m_supplyRegrow = TRUE;
   m_directStrikeMixed = FALSE;
   m_aodLevel = AOD_LEVEL_EASY;	// a room sets its own pick (AOD_LEVEL_ROOM) as it opens
+  m_kothTarget = KOTH_TARGET_ROOM;
+  m_kothMinutes = KOTH_MINUTES_ROOM;
   m_gameSpeedPercent = getDefaultGameSpeedPercent();	// the base's from the constructor, the room kind's after
   setCoop( COOP_KIND_NONE, AsciiString::TheEmptyString, 0, 0, 0 );
   m_captain = FALSE;
@@ -1639,6 +1642,14 @@ static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiSt
 	// Easy writes nothing, so an Art of Defense room on Easy sends the string it sent before the setting; off an
 	// AOD map the level reads Easy, the same call the director takes it through
 	concatOptionUnlessZero(optionsString, "AL", Aod_levelOfGame(game));
+	// King of the Hill's room rules, off a King of the Hill map always their defaults, so nothing (KothDirector.h)
+	if (Koth_targetOfGame(game) != KOTH_TARGET_ROOM)
+	{
+		AsciiString target;
+		target.format("KS=%d;", Koth_targetOfGame(game));
+		optionsString.concat(target);
+	}
+	concatOptionUnlessZero(optionsString, "KM", Koth_minutesOfGame(game));
 	// the game speed only when the host moved it off his room kind's own (LAN 1.0x, a custom room 1.5x),
 	// so a room left alone sends the string it always sent.  Not "GS": a replay's header appends that
 	// key after the slot list and takes the last one off again.  Turbo's "TB" key is no longer written
@@ -1852,6 +1863,8 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
   Bool supplyRegrow = TRUE; // on unless RG says otherwise, as every string before the rule played
   Bool directStrikeMixed = FALSE; // the same
   Int aodLevel = AOD_LEVEL_EASY; // the same: Easy, the game every string before the setting played
+  Int kothTarget = KOTH_TARGET_ROOM; // absent = the room's defaults
+  Int kothMinutes = KOTH_MINUTES_ROOM;
   Int gameSpeedPercent = 0; // absent = the room kind's own speed
   Int coopKind = GameInfo::COOP_KIND_NONE; // absent = no co-op mission, every other game
   AsciiString coopCampaign;
@@ -2000,6 +2013,14 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
     else if (key.compare("AL") == 0 )
     {
       aodLevel = Aod_clampLevel(atoi(val.str()));
+    }
+    else if (key.compare("KS") == 0 )
+    {
+      kothTarget = Koth_clampTarget(atoi(val.str()));
+    }
+    else if (key.compare("KM") == 0 )
+    {
+      kothMinutes = Koth_clampMinutes(atoi(val.str()));
     }
     else if (key.compare("SP") == 0 )
     {
@@ -2416,6 +2437,8 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
     game->setSupplyRegrow( supplyRegrow );
     game->setDirectStrikeMixed( directStrikeMixed );
     game->setAodLevel( aodLevel );
+    game->setKothTarget( kothTarget );
+    game->setKothMinutes( kothMinutes );
     game->setGameSpeedPercent( gameSpeedPercent != 0 ? gameSpeedPercent : game->getDefaultGameSpeedPercent() );
     game->setCoop( coopKind, coopCampaign, coopMission, coopDifficulty, coopGeneral );
     game->setCaptain( captain );
@@ -2446,7 +2469,7 @@ void SkirmishGameInfo::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void SkirmishGameInfo::xfer( Xfer *xfer )
 {
-	const XferVersion currentVersion = 22;	// 22 m_extremeAI, 21 m_unitLimit as Int (0 off, 1 auto, >1 fixed cap), 20 m_aodLevel, 19 m_supplyRegrow, 18 m_directStrikeMixed; 5 adds m_peaceTime, 6 m_unitLimit, 7 m_proRules, 8 m_incomeSharing, 9 m_techRespawn, 10 m_supplyPileLimit, 11 each slot's AI personality, 12 each slot's handicap, 13 a 64-bit preorder mask, 14 each slot's AI rating, 15 that rating's "none" as AI_RATING_NONE instead of -1, 16 that rating on Elo, 17 m_dayNight
+	const XferVersion currentVersion = 23;	// 23 m_kothTarget and m_kothMinutes, 22 m_extremeAI, 21 m_unitLimit as Int (0 off, 1 auto, >1 fixed cap), 20 m_aodLevel, 19 m_supplyRegrow, 18 m_directStrikeMixed; 5 adds m_peaceTime, 6 m_unitLimit, 7 m_proRules, 8 m_incomeSharing, 9 m_techRespawn, 10 m_supplyPileLimit, 11 each slot's AI personality, 12 each slot's handicap, 13 a 64-bit preorder mask, 14 each slot's AI rating, 15 that rating's "none" as AI_RATING_NONE instead of -1, 16 that rating on Elo, 17 m_dayNight
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -2698,6 +2721,17 @@ void SkirmishGameInfo::xfer( Xfer *xfer )
   else if ( xfer->getXferMode() == XFER_LOAD )
   {
     m_extremeAI = TRUE;	// a save from before the box had its computers earning the bonus
+  }
+
+  if ( version >= 23 )
+  {
+    xfer->xferInt( &m_kothTarget );
+    xfer->xferInt( &m_kothMinutes );
+  }
+  else if ( xfer->getXferMode() == XFER_LOAD )
+  {
+    m_kothTarget = KOTH_TARGET_ROOM;
+    m_kothMinutes = KOTH_MINUTES_ROOM;
   }
 
 }  // end xfer

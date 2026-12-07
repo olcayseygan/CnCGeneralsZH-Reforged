@@ -2206,7 +2206,7 @@ WindowMsgHandledType WOLLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 					if (s_tryingToHostOrJoin)
 						break;
 					// which of the three modes the room is for; the answer opens the host popup (hostRoom)
-					AskGameMode( hostRoom, FALSE );
+					AskGameMode( hostRoom, FALSE, FALSE, TRUE );
 				}
 				else if ( controlID == buttonJoinID )
 				{

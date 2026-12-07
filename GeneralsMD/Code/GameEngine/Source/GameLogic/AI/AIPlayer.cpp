@@ -61,6 +61,7 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/AIPlayer.h"
+#include "GameLogic/KothDirector.h"		// the hill comes first in a King of the Hill match
 #include "GameClient/Drawable.h"
 #include "GameLogic/SidesList.h"
 #include "GameLogic/AI.h"
@@ -25452,10 +25453,18 @@ void AIPlayer::doCapture( void )
 	// capture led to the next one further out, so the round walked into the middle of the map and the
 	// derricks behind the base waited on it for minutes, or were never taken.
 	Object *target = nearestTechBuilding( &m_baseCenter, FALSE );
+	// King of the Hill: the hill's building first, whenever another team holds it or nobody does (KothDirector.h)
+	const Bool hillMatch = TheKothDirector->isActive();
+	if( hillMatch )
+	{
+		Object *hill = TheKothDirector->getHill();
+		if( hill && hill->getControllingPlayer() != m_player && m_player->getRelationship( hill->getTeam() ) != ALLIES )
+			target = hill;
+	}
 	// ForeignTech 2 also weighs the enemy's own buildings where no gun guards them, worth over the walk against
 	// the derrick's (doForeignTech then works a Command Center taken this way)
 	Bool enemyTarget = FALSE;
-	if( foreignTechRung() >= 2 )
+	if( foreignTechRung() >= 2 && !hillMatch )
 	{
 		Real enemyScore = 0.0f;
 		Object *enemy = enemyBuildingToCapture( &from, capturer, &enemyScore );

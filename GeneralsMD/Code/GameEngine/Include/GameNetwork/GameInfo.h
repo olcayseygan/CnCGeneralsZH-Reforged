@@ -383,6 +383,13 @@ public:
   Int getAodLevel( void ) const { return m_aodLevel; }
   void setAodLevel( Int level ) { m_aodLevel = level; }
 
+  // King of the Hill's room rules (KothDirector.h): points to win and the time limit in minutes, 0 for none.  KS and
+  // KM in the options string, written only off the room's defaults and only on a King of the Hill map.
+  Int getKothTarget( void ) const { return m_kothTarget; }
+  void setKothTarget( Int points ) { m_kothTarget = points; }
+  Int getKothMinutes( void ) const { return m_kothMinutes; }
+  void setKothMinutes( Int minutes ) { m_kothMinutes = minutes; }
+
   // Game speed in percent of retail's pace, one of PLAYER_GAME_SPEED_PERCENTS: the game time each tick
   // advances.  The skirmish lobby and the LAN and custom online rooms' hosts pick it, a matched Quick
   // Match sets RETAIL_GAME_SPEED_PERCENT.  The options string carries it as SP=<percent> only when it is
@@ -461,6 +468,8 @@ protected:
   Bool m_supplyRegrow; // supply piles regrow, RG=0 in the options string when not
   Bool m_directStrikeMixed; // Direct Strike's Mixed rosters, MX in the options string
   Int m_aodLevel; // Art of Defense's difficulty, AL in the options string
+  Int m_kothTarget; // King of the Hill's points to win, KS in the options string
+  Int m_kothMinutes; // and its time limit, KM
   Int m_gameSpeedPercent; // the lobby's game speed, getDefaultGameSpeedPercent until someone picks another
   Int m_coopKind; // COOP_KIND_*, CO in the options string
   AsciiString m_coopCampaign; // CC

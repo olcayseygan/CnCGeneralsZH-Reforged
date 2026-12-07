@@ -11406,3 +11406,75 @@ END
 GUI:OptionsRowsAbove
 "%d MORE ABOVE"
 END
+
+GUI:GameModeKoth
+"KING OF THE HILL"
+END
+
+GUI:KothVersion
+"v1.0"
+END
+
+GUI:GameModeKothFact
+"Hold the hill, score to win"
+END
+
+GUI:GameModeKothSeats
+"2 TO 8, ANY TEAMS"
+END
+
+GUI:GameModeKothSolo
+"YOU AND THE AI"
+END
+
+GUI:RandomMapKoth
+"King of the Hill"
+END
+
+GUI:KothTargetLabel
+"Points to Win"
+END
+
+TOOLTIP:KothTarget
+"Points a team needs to win. Holding the building on the hill scores one point a second."
+END
+
+GUI:KothTimeLabel
+"Time Limit"
+END
+
+TOOLTIP:KothTime
+"When time runs out the team with the most points wins. A tie plays on until the next point breaks it."
+END
+
+GUI:KothUnlimited
+"None"
+END
+
+GUI:KothMinutes
+"%d min"
+END
+
+GUI:KothPoints
+"%d"
+END
+
+GUI:KothTaken
+"%ls took the hill."
+END
+
+GUI:KothHill
+"HILL"
+END
+
+GUI:KothNobody
+"Nobody"
+END
+
+GUI:KothTimeLeft
+"TIME"
+END
+
+GUI:KothGoal
+"TO WIN"
+END

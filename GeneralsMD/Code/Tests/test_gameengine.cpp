@@ -36188,3 +36188,29 @@ TEST(lobby_grow_room_plan_no_rows_or_full)
 	LobbyGrowRoomPlan( plan, 312, 28 );
 	CHECK( growPlanUnchanged( plan, headOnly ) );
 }
+
+#include "GameLogic/KothDirector.h"
+
+/* King of the Hill (docs/plans/KING-OF-THE-HILL.md in the wrapper): the room's four targets and four limits, a
+	 stray value back to the room's default, and the time-out rule, the one team alone at the top wins and a shared
+	 top plays on. */
+TEST(koth_rules_clamp_to_the_room_choices_and_a_tie_at_time_out_plays_on)
+{
+	CHECK_EQ( Koth_clampTarget( 600 ), 600 );
+	CHECK_EQ( Koth_clampTarget( 601 ), (Int)KOTH_TARGET_ROOM );
+	CHECK_EQ( Koth_clampMinutes( 90 ), 90 );
+	CHECK_EQ( Koth_clampMinutes( 45 ), (Int)KOTH_MINUTES_ROOM );
+	CHECK_EQ( Koth_targetIndex( 2000 ), 3 );
+	CHECK_EQ( Koth_minutesIndex( 0 ), 0 );
+	CHECK_EQ( Koth_targetOfGame( NULL ), (Int)KOTH_TARGET_ROOM );
+	CHECK_EQ( Koth_minutesOfGame( NULL ), (Int)KOTH_MINUTES_ROOM );
+
+	const Int alone[] = { 120, 340, 90 };
+	CHECK_EQ( Koth_leaderAtTimeOut( alone, 3 ), 1 );
+	const Int shared[] = { 340, 120, 340 };
+	CHECK_EQ( Koth_leaderAtTimeOut( shared, 3 ), -1 );
+	const Int nobody[] = { 0, 0 };
+	CHECK_EQ( Koth_leaderAtTimeOut( nobody, 2 ), -1 );
+	const Int one[] = { 0 };
+	CHECK_EQ( Koth_leaderAtTimeOut( one, 1 ), 0 );
+}

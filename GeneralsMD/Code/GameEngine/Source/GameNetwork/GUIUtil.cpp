@@ -74,6 +74,7 @@
 #include "GameClient/GadgetRadioButton.h"
 #include "GameLogic/ApocalypseDirector.h"	// the Apocalypse room's nights and roster, read only
 #include "GameLogic/AodDirector.h"	// the Art of Defense room's difficulty ladder
+#include "GameLogic/KothDirector.h"	// the King of the Hill room's two rules
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "GameClient/TouchUI.h"
@@ -2714,6 +2715,34 @@ Bool FitAodRoom(GameInfo *game, Int seats)
 	return changed;
 }
 
+// King of the Hill ---------------------------------------------------------------------------
+
+Bool SetKothMap(GameInfo *game, Bool allSeats)
+{
+	// eight starts open eight seats in a network room; the room makes it again for the seats taken (FitRandomMapToRoom)
+	return stageModeMap(game, "koth", allSeats ? (Int)MAX_SLOTS : roomRandomMapPlayers(game), "King of the Hill");
+}
+
+Bool FitKothRoom(GameInfo *game)
+{
+	/* The room shows game speed, cash, the two hill rules, superweapons, income sharing, the unit limit and Extreme
+		 AI (placeKothRules); the rest it hides go plain: no peace, no pile or tech rule, no Pro Rules, no day and
+		 night, piles that regrow, no captain and no Nomad start.  Teams and seats are any room's. */
+	Bool changed = FALSE;
+	if (game->getPeaceTime() != 0) { game->setPeaceTime(0); changed = TRUE; }
+	if (game->getSupplyPileLimit() != 0) { game->setSupplyPileLimit(0); changed = TRUE; }
+	if (game->getTechRespawn() != 0) { game->setTechRespawn(0); changed = TRUE; }
+	if (game->getProRules()) { game->setProRules(FALSE); changed = TRUE; }
+	if (game->getDayNight()) { game->setDayNight(FALSE); changed = TRUE; }
+	if (!game->getSupplyRegrow()) { game->setSupplyRegrow(TRUE); changed = TRUE; }
+	if (game->getCaptain()) { game->setCaptain(FALSE); changed = TRUE; }
+	if (game->getSmallMap()) { game->setSmallMap(FALSE); changed = TRUE; }
+	const Int target = Koth_clampTarget(game->getKothTarget()), minutes = Koth_clampMinutes(game->getKothMinutes());
+	if (game->getKothTarget() != target) { game->setKothTarget(target); changed = TRUE; }
+	if (game->getKothMinutes() != minutes) { game->setKothMinutes(minutes); changed = TRUE; }
+	return changed;
+}
+
 Int ApocalypseSeatState(Int seat, Int seats, Int state)
 {
 	/* No computer in Apocalypse (the owner, 2026-11-27: solo alone, co-op for up to four players).  A
@@ -2930,6 +2959,22 @@ Bool IsAodMap(const AsciiString &map)
 	return tail.compareNoCase("aod") == 0 || tail.compareNoCase("aod.map") == 0;
 }
 
+Bool IsKothMap(const AsciiString &map)
+{
+	const char *path = map.str();
+	const char *leaf = path;
+	for (const char *c = path; *c; ++c)
+		if (*c == '\\' || *c == '/')
+			leaf = c + 1;
+	if (!AsciiString(leaf).startsWithNoCase("rmg_v"))
+		return FALSE;
+	Int version = 0, seed = 0, players = 0, cells = 0, rest = -1;
+	if (sscanf(leaf + 5, "%d_%d_%dp_%dc_%n", &version, &seed, &players, &cells, &rest) != 4 || rest < 0)
+		return FALSE;
+	const AsciiString tail(leaf + 5 + rest);
+	return tail.compareNoCase("koth") == 0 || tail.compareNoCase("koth.map") == 0;
+}
+
 /// what AskGameMode's box answers with; GameModeBoxSystem deletes it with the box
 struct GameModeBoxData
 {
@@ -2958,10 +3003,12 @@ WindowMsgHandledType GameModeBoxSystem(GameWindow *window, UnsignedInt msg, Wind
 			static const NameKeyType aodID = NAMEKEY("GameModeBox.wnd:ButtonAod");
 			static const NameKeyType oneFlagID = NAMEKEY("GameModeBox.wnd:ButtonOneFlag");
 			static const NameKeyType nomadID = NAMEKEY("GameModeBox.wnd:ButtonNomad");
+			static const NameKeyType kothID = NAMEKEY("GameModeBox.wnd:ButtonKoth");
 			static const NameKeyType cancelID = NAMEKEY("GameModeBox.wnd:ButtonCancel");
 			const Int mode = controlID == classicID ? HOST_MODE_CLASSIC : controlID == directStrikeID ? HOST_MODE_DIRECT_STRIKE
 				: controlID == apocalypseID ? HOST_MODE_APOCALYPSE : controlID == aodID ? HOST_MODE_AOD
-				: controlID == oneFlagID ? HOST_MODE_ONE_FLAG : controlID == nomadID ? HOST_MODE_NOMAD : -1;
+				: controlID == oneFlagID ? HOST_MODE_ONE_FLAG : controlID == nomadID ? HOST_MODE_NOMAD
+				: controlID == kothID ? HOST_MODE_KOTH : -1;
 			if (mode < 0 && controlID != cancelID)
 				return MSG_IGNORED;
 			GameModeBoxData *data = (GameModeBoxData *)window->winGetUserData();
@@ -2993,17 +3040,22 @@ namespace
 		PICKER_CARD_W = 340, PICKER_CARD_H = 300, PICKER_GAP = 24, PICKER_PAD = 32, PICKER_CARDS_TOP = 106,
 		PICKER_INSET = 14, PICKER_PICTURE_H = 176, PICKER_KEY_W = 220, PICKER_KEY_H = 48,
 		PICKER_FOOT = 108, PICKER_COLUMNS = 3,
+		// past six cards a third row would not fit 1080: rows of four, narrower so they still fit 4:3 (1440)
+		PICKER_WIDE_CARDS = 6, PICKER_WIDE_COLUMNS = 4, PICKER_WIDE_CARD_W = 316,
 	};
-	Int pickerColumns(Int cards) { return min((Int)PICKER_COLUMNS, cards); }
-	Int pickerRows(Int cards) { return (cards + PICKER_COLUMNS - 1) / PICKER_COLUMNS; }
-	/// the box round `cards` cards in rows of three
-	Int pickerPanelW(Int cards) { return 2 * PICKER_PAD + pickerColumns(cards) * PICKER_CARD_W + (pickerColumns(cards) - 1) * PICKER_GAP; }
+	Int pickerPerRow(Int cards) { return cards > PICKER_WIDE_CARDS ? PICKER_WIDE_COLUMNS : PICKER_COLUMNS; }
+	Int pickerCardW(Int cards) { return cards > PICKER_WIDE_CARDS ? PICKER_WIDE_CARD_W : PICKER_CARD_W; }
+	Int pickerColumns(Int cards) { return min(pickerPerRow(cards), cards); }
+	Int pickerRows(Int cards) { return (cards + pickerPerRow(cards) - 1) / pickerPerRow(cards); }
+	/// the box round `cards` cards in rows of three (four past six)
+	Int pickerPanelW(Int cards) { return 2 * PICKER_PAD + pickerColumns(cards) * pickerCardW(cards) + (pickerColumns(cards) - 1) * PICKER_GAP; }
 	Int pickerPanelH(Int cards) { return PICKER_CARDS_TOP + pickerRows(cards) * (PICKER_CARD_H + PICKER_GAP) - PICKER_GAP + PICKER_FOOT; }
 	/// card k's column offset in its row, a short last row centred under the full ones (in card steps times two)
 	Int pickerHalfSteps(Int k, Int cards)
 	{
-		const Int row = k / PICKER_COLUMNS, inRow = min((Int)PICKER_COLUMNS, cards - row * PICKER_COLUMNS);
-		return 2 * (k % PICKER_COLUMNS) + (pickerColumns(cards) - inRow);
+		const Int perRow = pickerPerRow(cards);
+		const Int row = k / perRow, inRow = min(perRow, cards - row * perRow);
+		return 2 * (k % perRow) + (pickerColumns(cards) - inRow);
 	}
 	Bool thePickerModsOnly = TRUE;		///< the box up now is the Mods buttons' (no Classic card)
 	Bool thePickerSolo = FALSE;				///< Solo Play's words
@@ -3015,6 +3067,7 @@ namespace
 		{ "GameModeBox.wnd:ButtonDirectStrike", "GUI:GameModeDirectStrike", "GUI:DirectStrikeVersion", "GUI:GameModeDirectStrikeFact", "GUI:GameModeDirectStrikeSeats", "GUI:GameModeDirectStrikeSolo", "ReforgedModeDirectStrike", HOST_MODE_DIRECT_STRIKE },
 		{ "GameModeBox.wnd:ButtonApocalypse", "GUI:GameModeApocalypse", "GUI:ApocalypseVersion", "GUI:GameModeApocalypseFact", "GUI:GameModeApocalypseSeats", "GUI:GameModeApocalypseSolo", "ReforgedModeApocalypse", HOST_MODE_APOCALYPSE },
 		{ "GameModeBox.wnd:ButtonAod", "GUI:GameModeAod", "GUI:AodVersion", "GUI:GameModeAodFact", "GUI:GameModeAodSeats", "GUI:GameModeAodSolo", "ReforgedModeAod", HOST_MODE_AOD },
+		{ "GameModeBox.wnd:ButtonKoth", "GUI:GameModeKoth", "GUI:KothVersion", "GUI:GameModeKothFact", "GUI:GameModeKothSeats", "GUI:GameModeKothSolo", "ReforgedModeKoth", HOST_MODE_KOTH },
 		// humans only, so never asked for Solo Play: its solo words are its seats'
 		{ "GameModeBox.wnd:ButtonOneFlag", "GUI:GameModeOneFlag", NULL, "GUI:GameModeOneFlagFact", "GUI:GameModeOneFlagSeats", "GUI:GameModeOneFlagSeats", "ReforgedModeOneFlag", HOST_MODE_ONE_FLAG },
 		// computers cannot start without a base, so humans only as well
@@ -3161,6 +3214,18 @@ namespace
 				fill(x, cy - 3 * u, 2 * u, 3 * u, oil);
 				fill(x + u / 2, cy - 4 * u, u, u, oil);
 			}
+		}
+		else if (mode == HOST_MODE_KOTH)
+		{
+			fill(b.x, b.y, b.w, b.h, GameMakeColor(60, 72, 48, 255));					// open ground
+			const Int r = min(b.w, b.h) / 3;
+			fill(cx - r, cy - r, 2 * r, 2 * r, GameMakeColor(104, 96, 70, 255));		// the hill, its top lighter
+			fill(cx - r / 2, cy - r / 2, r, r, GameMakeColor(150, 138, 100, 255));
+			const Int s = max(2, u);
+			fill(cx - s, cy - s, 2 * s, 2 * s, gold);										// the building on top
+			const Color sides[4] = { blue, red, green, GameMakeColor(200, 200, 200, 255) };
+			for (Int i = 0; i < 4; ++i)																	// a start at each side
+				fill(i % 2 == 0 ? cx - s / 2 : (i == 1 ? b.x + u : b.x + b.w - u - s), i % 2 == 0 ? (i == 0 ? b.y + u : b.y + b.h - u - s) : cy - s / 2, s, s, sides[i]);
 		}
 		else
 		{
@@ -3318,7 +3383,7 @@ namespace
 	}
 }
 
-void AskGameMode(void (*answer)(Int mode), Bool modsOnly, Bool solo)
+void AskGameMode(void (*answer)(Int mode), Bool modsOnly, Bool solo, Bool online)
 {
 	thePickerModsOnly = modsOnly;
 	thePickerSolo = solo && !modsOnly;
@@ -3327,7 +3392,7 @@ void AskGameMode(void (*answer)(Int mode), Bool modsOnly, Bool solo)
 		return;
 	GameWindow *panel = TheWindowManager->winGetWindowFromId(box, NAMEKEY("GameModeBox.wnd:MessageBoxParent"));
 	static const char *const keys[] = { "GameModeBox.wnd:ButtonClassic", "GameModeBox.wnd:ButtonDirectStrike",
-		"GameModeBox.wnd:ButtonApocalypse", "GameModeBox.wnd:ButtonAod", "GameModeBox.wnd:ButtonOneFlag", "GameModeBox.wnd:ButtonNomad", "GameModeBox.wnd:ButtonCancel" };
+		"GameModeBox.wnd:ButtonApocalypse", "GameModeBox.wnd:ButtonAod", "GameModeBox.wnd:ButtonKoth", "GameModeBox.wnd:ButtonOneFlag", "GameModeBox.wnd:ButtonNomad", "GameModeBox.wnd:ButtonCancel" };
 	const Int count = (Int)ARRAY_SIZE(keys);
 	const Int cards = count - 1;		// Cancel last
 	GameWindow *buttons[ARRAY_SIZE(keys)];
@@ -3354,7 +3419,12 @@ void AskGameMode(void (*answer)(Int mode), Bool modsOnly, Bool solo)
 	panel->winSetInputFunc(pickerInput);
 
 	// the box centred on the board, the cards in a row (the Mods buttons' without Classic), Cancel at the foot's right
-	const Int first = modsOnly ? 1 : 0;
+	static const NameKeyType kothID = NAMEKEY("GameModeBox.wnd:ButtonKoth");
+	GameWindow *shown[ARRAY_SIZE(keys)];
+	Int n = 0;
+	for (Int i = modsOnly ? 1 : 0; i < cards; ++i)
+		if (!(online && buttons[i]->winGetWindowId() == kothID))
+			shown[n++] = buttons[i];
 	GameWindow *cancel = buttons[cards];
 	if (TouchUI_enabled())
 	{
@@ -3362,19 +3432,18 @@ void AskGameMode(void (*answer)(Int mode), Bool modsOnly, Bool solo)
 		// taller than half again their width), Cancel at the foot's left
 		const IRegion2D s = TouchBox::safe();
 		TouchBox::place(panel, s);
-		const Int n = cards - first, gap = TouchUI_gap();
+		const Int gap = TouchUI_gap();
 		const Int columns = pickerColumns(n), rows = pickerRows(n);
 		const Int cardW = min(TouchBox::dp(260.0f), (s.hi.x - s.lo.x - 2 * px(PICKER_PAD) - (columns - 1) * gap) / columns);
 		const Int top = s.lo.y + px(PICKER_CARDS_TOP);
 		const Int cardH = min((TouchBox::keysTop() - 2 * gap - top - (rows - 1) * gap) / rows, cardW * 3 / 2);
 		const Int x0 = s.lo.x + (s.hi.x - s.lo.x - columns * cardW - (columns - 1) * gap) / 2;
-		for (Int i = first; i < cards; ++i)
+		for (Int k = 0; k < n; ++k)
 		{
-			const Int k = i - first;
-			const Int x = x0 + pickerHalfSteps(k, n) * (cardW + gap) / 2, y = top + (k / PICKER_COLUMNS) * (cardH + gap);
-			TouchBox::place(buttons[i], MenuBox::region(x, y, x + cardW, y + cardH));
-			buttons[i]->winSetDrawFunc(drawPickerCard);
-			buttons[i]->winHide(FALSE);
+			const Int x = x0 + pickerHalfSteps(k, n) * (cardW + gap) / 2, y = top + (k / pickerPerRow(n)) * (cardH + gap);
+			TouchBox::place(shown[k], MenuBox::region(x, y, x + cardW, y + cardH));
+			shown[k]->winSetDrawFunc(drawPickerCard);
+			shown[k]->winHide(FALSE);
 		}
 		TouchBox::place(cancel, TouchBox::screenKeyRect(FALSE, 0, TouchBox::dp(TouchBox::BACK_WIDTH_DP)));
 	}
@@ -3382,18 +3451,17 @@ void AskGameMode(void (*answer)(Int mode), Bool modsOnly, Bool solo)
 	{
 		Int rootW, rootH;
 		box->winGetSize(&rootW, &rootH);
-		const Int n = cards - first;
 		const Int panelW = px(pickerPanelW(n)), panelH = px(pickerPanelH(n));
+		const Int cardW = pickerCardW(n);
 		panel->winSetSize(panelW, panelH);
 		panel->winSetPosition((rootW - panelW) / 2, (rootH - panelH) / 2);
-		for (Int i = first; i < cards; ++i)
+		for (Int k = 0; k < n; ++k)
 		{
-			const Int k = i - first;
-			buttons[i]->winSetSize(px(PICKER_CARD_W), px(PICKER_CARD_H));
-			buttons[i]->winSetPosition(px(PICKER_PAD + pickerHalfSteps(k, n) * (PICKER_CARD_W + PICKER_GAP) / 2),
-				px(PICKER_CARDS_TOP + (k / PICKER_COLUMNS) * (PICKER_CARD_H + PICKER_GAP)));
-			buttons[i]->winSetDrawFunc(drawPickerCard);
-			buttons[i]->winHide(FALSE);
+			shown[k]->winSetSize(px(cardW), px(PICKER_CARD_H));
+			shown[k]->winSetPosition(px(PICKER_PAD + pickerHalfSteps(k, n) * (cardW + PICKER_GAP) / 2),
+				px(PICKER_CARDS_TOP + (k / pickerPerRow(n)) * (PICKER_CARD_H + PICKER_GAP)));
+			shown[k]->winSetDrawFunc(drawPickerCard);
+			shown[k]->winHide(FALSE);
 		}
 		cancel->winSetSize(px(PICKER_KEY_W), px(PICKER_KEY_H));
 		cancel->winSetPosition(panelW - px(PICKER_PAD + PICKER_KEY_W), panelH - px(20 + PICKER_KEY_H));
@@ -3702,7 +3770,7 @@ namespace
 		APOC_COUNT = 162,
 		// the rules' keys: RULE_WORDS a control, its label then a word a key
 		TEXT_RULES = TEXT_APOCALYPSE + APOC_COUNT,
-		RULE_CONTROLS = 28, RULE_WORDS = 6,		///< the online room's fifteen rules and eight labels, the Direct Strike and Art of Defense ones with them
+		RULE_CONTROLS = 32, RULE_WORDS = 6,		///< the online room's fifteen rules and eight labels, the Direct Strike, Art of Defense and King of the Hill ones with them
 		// a Direct Strike room's TAKE SEAT on each open seat's row
 		TEXT_DS_TAKE = TEXT_RULES + RULE_CONTROLS * RULE_WORDS,
 		// a seat row's field cut to its box (player, personality, army, colour, team, handicap): ROOM_FIELDS a row
@@ -4322,7 +4390,7 @@ namespace
 			"LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit",
 			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight",
 			"CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxCaptain", "CheckBoxSmallMap", "CheckBoxUseStats", "CheckBoxLimitArmies", "LabelGameSpeed", "ComboBoxGameSpeed",
-			"LabelAodLevel", "ComboBoxAodLevel" };
+			"LabelAodLevel", "ComboBoxAodLevel", "LabelKothTarget", "ComboBoxKothTarget", "LabelKothTime", "ComboBoxKothTime" };
 		for (Int i = 0; i < (Int)ARRAY_SIZE(off); ++i)
 			roomPark(roomWindow(theRoomLayout, off[i]));
 	}
@@ -4430,6 +4498,40 @@ namespace
 		roomRuleChanged();
 	}
 
+	/* The King of the Hill room's two rules (lobbyroom_layout.py's KOTH_TARGET and KOTH_TIME): four keys each, the
+		 points to win and the time limit, the host's to pick and a joiner's to read.  As the AOD difficulty, the keys
+		 draw the game's KS and KM and a pick sets it and sends the options. */
+	GameWindow *theKothTarget = NULL, *theKothTargetLabel = NULL, *theKothTime = NULL, *theKothTimeLabel = NULL;
+
+	Bool roomKoth(void)
+	{
+		return theRoomGame != NULL && IsKothMap(theRoomGame->getMap());
+	}
+
+	/// the key lit on one of the two rules, -1 for another window
+	Int kothPicked(GameWindow *window)
+	{
+		if (theRoomGame == NULL)
+			return -1;
+		if (window == theKothTarget)
+			return Koth_targetIndex(theRoomGame->getKothTarget());
+		if (window == theKothTime)
+			return Koth_minutesIndex(theRoomGame->getKothMinutes());
+		return -1;
+	}
+
+	void kothPick(GameWindow *window, Int index)
+	{
+		if (theRoomGame == NULL || index < 0 || index >= KOTH_CHOICES || index == kothPicked(window))
+			return;
+		if (window == theKothTarget)
+			theRoomGame->setKothTarget(Koth_targets[index]);
+		else
+			theRoomGame->setKothMinutes(Koth_minutes[index]);
+		DEBUG_LOG(("King of the Hill room: target %d, %d minutes\n", theRoomGame->getKothTarget(), theRoomGame->getKothMinutes()));
+		roomRuleChanged();
+	}
+
 	/// the seat a press at a screen pixel takes the local player to in a Direct Strike room, as the steel
 	/// lobby's seat cards and team heads did: an open seat's row he may take, or the other team's head (its
 	/// first open seat, else its first computer's, who swaps with him); -1 for anything else
@@ -4492,6 +4594,8 @@ namespace
 		Int picked = -1;
 		if (window == theDsTeams)
 			picked = dsTeamsPicked();
+		else if (window == theKothTarget || window == theKothTime)
+			picked = kothPicked(window);
 		else
 			GadgetComboBoxGetSelectedPos(window, &picked);
 		// the picked key last, so its cyan edge stands over the neighbours' shared line
@@ -4607,6 +4711,8 @@ namespace
 			picked = dsTeamsPicked();
 		else if (window == theAodLevel)
 			picked = aodLevelPicked();
+		else if (window == theKothTarget || window == theKothTime)
+			picked = kothPicked(window);
 		else
 			GadgetComboBoxGetSelectedPos(window, &picked);
 		Int pick = picked;
@@ -4629,6 +4735,8 @@ namespace
 			dsChooseSize(pick + 1);
 		else if (pick >= 0 && pick != picked && window == theAodLevel)
 			aodSetLevel(pick);
+		else if (pick >= 0 && pick != picked && (window == theKothTarget || window == theKothTime))
+			kothPick(window, pick);
 		else if (pick >= 0 && pick != picked)
 			GadgetComboBoxSetSelectedPos(window, pick);
 		return MSG_HANDLED;
@@ -4685,7 +4793,7 @@ namespace
 				parts[p]->winHide(TRUE);
 		AsciiString name = TheNameKeyGenerator->keyToName((NameKeyType)window->winGetWindowId());
 		const Bool segmented = name.endsWith(":ComboBoxGameSpeed") || name.endsWith(":ComboBoxSuperweapons") || name.endsWith(":ComboBoxIncomeSharing")
-			|| name.endsWith(":ComboBoxDirectStrikeTeams");
+			|| name.endsWith(":ComboBoxDirectStrikeTeams") || name.endsWith(":ComboBoxKothTarget") || name.endsWith(":ComboBoxKothTime");
 		if (name.endsWith(":ComboBoxSuperweapons"))
 			theRuleSuperweapons = window;
 		else if (name.endsWith(":ComboBoxIncomeSharing"))
@@ -4758,6 +4866,53 @@ namespace
 		placeAodRules();
 		if (theAodLevel && (BitTest(theAodLevel->winGetStatus(), WIN_STATUS_ENABLED) != 0) != roomHost())
 			theAodLevel->winEnable(roomHost());
+	}
+
+	/// two to a row from 542: game speed and cash, the two hill rules, superweapons and income sharing, the unit
+	/// limit and Extreme AI; FitKothRoom pins what is parked
+	void placeKothRules(void)
+	{
+		static const char *const rules[8][2] = { { "LabelGameSpeed", "ComboBoxGameSpeed" }, { "StartingCashLabel", "ComboBoxStartingCash" },
+			{ "LabelKothTarget", "ComboBoxKothTarget" }, { "LabelKothTime", "ComboBoxKothTime" },
+			{ "LabelSuperweapons", "ComboBoxSuperweapons" }, { "LabelIncomeSharing", "ComboBoxIncomeSharing" },
+			{ "LabelUnitLimit", "ComboBoxUnitLimit" }, { NULL, "CheckBoxExtremeAI" } };
+		if (LobbyRoomTouch())
+		{
+			for (Int r = 0; r < 8; ++r)
+				placeRuleTouch(rules[r][0], rules[r][1], (r % 4), r / 4);
+			return;
+		}
+		const Int top = 542;
+		const Int split = ROOM_COLUMN_LEFT + (ROOM_RIGHT - ROOM_COLUMN_LEFT - RULE_CELL_GAP) / 2;
+		for (Int r = 0; r < 8; ++r)
+			placeRuleCell(rules[r][0], rules[r][1], r % 2 == 0 ? ROOM_COLUMN_LEFT : split + RULE_CELL_GAP, top + (r / 2) * RULE_ROW,
+				r % 2 == 0 ? split : ROOM_RIGHT);
+	}
+
+	/// the hill rules show in a King of the Hill room alone, the host's to change; the rules FitKothRoom pins are
+	/// parked and the map is the mode's, so no Select Map and no presets
+	void kothRoomParts(void)
+	{
+		const Bool koth = roomKoth();
+		GameWindow *own[] = { theKothTargetLabel, theKothTarget, theKothTimeLabel, theKothTime };
+		for (Int i = 0; i < (Int)ARRAY_SIZE(own); ++i)
+			if (own[i] && own[i]->winIsHidden() == koth)
+				own[i]->winHide(!koth);
+		if (!koth || theRoomLayout == NULL)
+			return;
+		if (theRoomSelectMap && !theRoomSelectMap->winIsHidden())
+			theRoomSelectMap->winHide(TRUE);
+		if (theRoomPresets && !theRoomPresets->winIsHidden())
+			theRoomPresets->winHide(TRUE);
+		static const char *const pinned[] = { "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit", "ComboBoxSupplyPileLimit",
+			"LabelTechRespawn", "ComboBoxTechRespawn", "CheckBoxProRules", "CheckBoxDayNight", "CheckBoxSupplyRegrow", "CheckBoxCaptain",
+			"CheckBoxSmallMap", "CheckBoxUseStats", "CheckBoxLimitArmies" };
+		for (Int i = 0; i < (Int)ARRAY_SIZE(pinned); ++i)
+			roomPark(roomWindow(theRoomLayout, pinned[i]));
+		placeKothRules();
+		for (Int i = 1; i < (Int)ARRAY_SIZE(own); i += 2)
+			if (own[i] && (BitTest(own[i]->winGetStatus(), WIN_STATUS_ENABLED) != 0) != roomHost())
+				own[i]->winEnable(roomHost());
 	}
 
 	/* What a Direct Strike room shows of the classic one, on every refresh.  Its map is the mode's island: no
@@ -6681,6 +6836,7 @@ namespace
 			count = min(theRoomRowCount, (Int)COOP_SEATS);
 		hideAodRoomParts();
 		aodLevelParts();
+		kothRoomParts();
 		directStrikeRoomParts();
 		coopRoomParts();
 		Bool listOpen = FALSE;
@@ -7013,6 +7169,28 @@ namespace
 				GadgetComboBoxSetItemData(theAodLevel, GadgetComboBoxAddEntry(theAodLevel, TheGameText->fetch(AodLevelNameKey(level)), UIStyle::INK), (void *)(intptr_t)level);
 			aodLevelParts();
 		}
+		// the hill's two rules: the targets as figures, the limits as Unlimited and minutes, item n choice n
+		theKothTargetLabel = roomWindow(layoutFilename, "LabelKothTarget");
+		theKothTarget = roomWindow(layoutFilename, "ComboBoxKothTarget");
+		theKothTimeLabel = roomWindow(layoutFilename, "LabelKothTime");
+		theKothTime = roomWindow(layoutFilename, "ComboBoxKothTime");
+		if (theKothTarget && theKothTime)
+		{
+			GadgetComboBoxReset(theKothTarget);
+			GadgetComboBoxReset(theKothTime);
+			for (Int i = 0; i < KOTH_CHOICES; ++i)
+			{
+				UnicodeString words;
+				words.format(TheGameText->fetch("GUI:KothPoints").str(), Koth_targets[i]);
+				GadgetComboBoxSetItemData(theKothTarget, GadgetComboBoxAddEntry(theKothTarget, words, UIStyle::INK), (void *)(intptr_t)i);
+				if (Koth_minutes[i] == 0)
+					words = TheGameText->fetch("GUI:KothUnlimited");
+				else
+					words.format(TheGameText->fetch("GUI:KothMinutes").str(), Koth_minutes[i]);
+				GadgetComboBoxSetItemData(theKothTime, GadgetComboBoxAddEntry(theKothTime, words, UIStyle::INK), (void *)(intptr_t)i);
+			}
+			kothRoomParts();
+		}
 		roomFont(theRoomMapName, UIStyle::MENU_TEXT_ROW_FIGURE);
 
 		// the keys: Play / Start the one lit, the rest outlined; the presets key is the header's field
@@ -7072,6 +7250,7 @@ namespace
 		theRuleSuperweapons = theRuleIncome = theRulePeace = NULL;
 		theDsTeams = theDsTeamsLabel = theDsMixed = NULL;
 		theAodLevel = theAodLevelLabel = NULL;
+		theKothTarget = theKothTargetLabel = theKothTime = theKothTimeLabel = NULL;
 		for (Int i = 0; i < 4; ++i)
 			theRoomStats[i] = NULL;
 		theRoomRowCount = 0;
@@ -7394,6 +7573,7 @@ void FitLobbyRoomMap(GameWindow *mapWindow, const MapMetaData *map)
 	}
 	hideAodRoomParts();
 	aodLevelParts();
+	kothRoomParts();
 	directStrikeRoomParts();
 	coopRoomParts();
 }
@@ -7701,6 +7881,8 @@ static UnicodeString lobbyMapDisplayName( const AsciiString &mapName )
 		return ModeNameWithVersion( "GUI:ApocalypseLower", "GUI:ApocalypseVersion" );
 	if (IsAodMap( mapName ))
 		return ModeNameWithVersion( "GUI:RandomMapAod", "GUI:AodVersion" );
+	if (IsKothMap( mapName ))
+		return ModeNameWithVersion( "GUI:RandomMapKoth", "GUI:KothVersion" );
 	if (TheMapCache)
 	{
 		const MapMetaData *md = TheMapCache->findMap( mapName );

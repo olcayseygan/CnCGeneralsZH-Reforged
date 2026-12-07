@@ -2906,7 +2906,9 @@ Int parseLanLobby(char *args[], int num)
    No switch could reach it before: the room is behind two main menu clicks, so a change to its
    layout could be argued about but not photographed.  With -screenshot it can now be looked at from
    a script.  Same shell map handling as -lanlobby, and for the same reason - the room goes on top
-   of the main menu, and the main menu is only pushed when there is no shell map. */
+   of the main menu, and the main menu is only pushed when there is no shell map.  "koth" after it
+   opens the room as the Mods panel's King of the Hill card does. */
+extern Bool skirmishKoth;
 Int parseSkirmishLobby(char *args[], int num)
 {
 	if (TheWritableGlobalData)
@@ -2914,7 +2916,9 @@ Int parseSkirmishLobby(char *args[], int num)
 		TheWritableGlobalData->m_skirmishLobbyOnStart = TRUE;
 		TheWritableGlobalData->m_shellMapOn = FALSE;
 	}
-	return 1;
+	const Bool koth = num > 1 && args[1] && strcasecmp(args[1], "koth") == 0;
+	skirmishKoth = skirmishKoth || koth;
+	return koth ? 2 : 1;
 }
 
 /* -factionpicker [custom [<side>]] opens the skirmish staging room with the army screen up on the

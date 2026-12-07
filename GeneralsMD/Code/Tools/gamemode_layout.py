@@ -50,9 +50,13 @@ APOCALYPSE = ("ButtonApocalypse", "GUI:GameModeApocalypse")
 AOD = ("ButtonAod", "GUI:GameModeAod")    # Art of Defense, a fifth button under Apocalypse
 ONE_FLAG = ("ButtonOneFlag", "GUI:GameModeOneFlag")    # One Flag (CP=1), a sixth under Art of Defense
 NOMAD = ("ButtonNomad", "GUI:GameModeNomad")    # Nomad (SM=1), a seventh under One Flag
+# King of the Hill, between Art of Defense and One Flag; no TEXT, the card draws GUI:GameModeKoth itself
+# (16 letters, past the label limit a bare button would hold)
+KOTH = ("ButtonKoth", "")
 FORK_STRINGS = ["GUI:GameModeTitle", "GUI:GameModeBody", "GUI:GameModeClassic", "GUI:GameModeDirectStrike",
                 APOCALYPSE[1], AOD[1], ONE_FLAG[1], "GUI:GameModeOneFlagFact", "GUI:GameModeOneFlagSeats",
-                NOMAD[1], "GUI:GameModeNomadFact", "GUI:GameModeNomadSeats"]
+                NOMAD[1], "GUI:GameModeNomadFact", "GUI:GameModeNomadSeats",
+                "GUI:GameModeKoth", "GUI:GameModeKothFact", "GUI:GameModeKothSeats"]
 # the body text ends this far above the first row of buttons
 BODY_GAP = 8
 
@@ -87,6 +91,9 @@ def build(layout):
     aod = clone(cancel, "%s.wnd:%s" % (MENU, AOD[0]))
     aod.set_prop("TEXT", '"%s"' % AOD[1])
     panel.children.insert(panel.children.index(cancel), aod)
+    koth = clone(cancel, "%s.wnd:%s" % (MENU, KOTH[0]))
+    koth.set_prop("TEXT", '"%s"' % KOTH[1])
+    panel.children.insert(panel.children.index(cancel), koth)
     one_flag = clone(cancel, "%s.wnd:%s" % (MENU, ONE_FLAG[0]))
     one_flag.set_prop("TEXT", '"%s"' % ONE_FLAG[1])
     panel.children.insert(panel.children.index(cancel), one_flag)
@@ -131,7 +138,7 @@ def selfcheck():
     else:
         layout = wndlayout.load(path)
         names = set((w.name or "").split(":")[-1] for w in layout.root.walk())
-        for name in [new for _, new, _ in BUTTONS] + [APOCALYPSE[0], AOD[0], ONE_FLAG[0], NOMAD[0], "MessageBoxParent", "StaticTextTitle",
+        for name in [new for _, new, _ in BUTTONS] + [APOCALYPSE[0], AOD[0], KOTH[0], ONE_FLAG[0], NOMAD[0], "MessageBoxParent", "StaticTextTitle",
                                                        "StaticTextMessage"]:
             if name not in names:
                 problems.append("%s.wnd has no %s" % (MENU, name))

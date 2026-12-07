@@ -25580,3 +25580,63 @@ END
 GUI:OptionsRowsAbove
 "%d AYAR DAHA YUKARIDA"
 END
+
+GUI:GameModeKoth
+"KING OF THE HILL"
+END
+
+GUI:GameModeKothFact
+"Tepeyi tut, puanla kazan"
+END
+
+GUI:GameModeKothSeats
+"2-8 KİŞİ, SERBEST TAKIM"
+END
+
+GUI:GameModeKothSolo
+"SEN VE YAPAY ZEKA"
+END
+
+GUI:KothTargetLabel
+"Hedef Puan"
+END
+
+TOOLTIP:KothTarget
+"Bir takımın kazanmak için topladığı puan. Tepedeki binayı elinde tutan saniyede bir puan alır."
+END
+
+GUI:KothTimeLabel
+"Süre Sınırı"
+END
+
+TOOLTIP:KothTime
+"Süre dolunca en çok puanı olan takım kazanır. Eşitlikte oyun bir sonraki puana kadar sürer."
+END
+
+GUI:KothUnlimited
+"Yok"
+END
+
+GUI:KothMinutes
+"%d dk"
+END
+
+GUI:KothTaken
+"%ls tepeyi aldı."
+END
+
+GUI:KothHill
+"TEPE"
+END
+
+GUI:KothNobody
+"Kimse"
+END
+
+GUI:KothTimeLeft
+"SÜRE"
+END
+
+GUI:KothGoal
+"HEDEF"
+END

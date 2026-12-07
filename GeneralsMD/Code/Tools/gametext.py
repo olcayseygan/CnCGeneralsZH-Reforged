@@ -343,6 +343,8 @@ KEEP_ENGLISH = {
     "GUI:Apocalypse": "mode name the owner keeps in English",
     "GUI:ApocalypseLower": "mode name the owner keeps in English",
     "GUI:RandomMapAod": "mode name the owner keeps in English",
+    "GUI:RandomMapKoth": "mode name kept in English as Art of Defense's is",
+    "GUI:GameModeKoth": "mode name kept in English as Art of Defense's is",
 }
 KEEP_ENGLISH.update(("GUI:Language%d" % n, "a language's own name, the same in every menu") for n in range(6))
 NUMBER_TAG = re.compile(r"^v?\d+(\.\d+)*x?$", re.IGNORECASE)

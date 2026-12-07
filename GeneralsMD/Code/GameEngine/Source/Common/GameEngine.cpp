@@ -102,6 +102,7 @@
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"		// the headless run summary reports the match's pathfinder totals
 #include "GameLogic/AodDirector.h"		// -aodlevel
+#include "GameLogic/KothDirector.h"		// -kothtarget, -kothminutes
 #include "GameLogic/CaveSystem.h"
 #include "GameLogic/CrateSystem.h"
 #include "GameLogic/Damage.h"
@@ -966,6 +967,11 @@ static void startAutoSkirmish( Int numPlayersWanted )
 	// -aodlevel <0..6>: Art of Defense's difficulty for an -autoskirmish run, Easy without it; the replay's header carries it as AL
 	char aodLevel[ 16 ];
 	TheSkirmishGameInfo->setAodLevel( findEarlyCommandLineValue( L"-aodlevel", aodLevel, sizeof( aodLevel ) ) ? Aod_clampLevel( atoi( aodLevel ) ) : AOD_LEVEL_EASY );
+	// -kothtarget <300|600|1000|2000> and -kothminutes <0|30|60|90>: King of the Hill's room rules for an -autoskirmish
+	// run, the room's defaults without them; the replay's header carries them as KS and KM
+	char kothValue[ 16 ];
+	TheSkirmishGameInfo->setKothTarget( findEarlyCommandLineValue( L"-kothtarget", kothValue, sizeof( kothValue ) ) ? Koth_clampTarget( atoi( kothValue ) ) : (Int)KOTH_TARGET_ROOM );
+	TheSkirmishGameInfo->setKothMinutes( findEarlyCommandLineValue( L"-kothminutes", kothValue, sizeof( kothValue ) ) ? Koth_clampMinutes( atoi( kothValue ) ) : (Int)KOTH_MINUTES_ROOM );
 	TheSkirmishGameInfo->setSuperweaponRestriction( (UnsignedShort)TheGlobalData->m_superweapons );
 	TheSkirmishGameInfo->setGameSpeedPercent( TheGlobalData->m_autoSkirmishGameSpeedPercent );
 	if (TheGlobalData->m_startingCash > 0)

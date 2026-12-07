@@ -1,0 +1,26 @@
+# A building seat 0 saw, then lost to the fog, then destroyed while he was not looking.  Seat 1's
+# Barracks stands in the open west of Twilight Flame's middle; a Ranger of seat 0 stands beside it,
+# so the Barracks is seen, then walks home at frame 300 and the fog closes over it.  Seat 2 knocks
+# it down out of seat 0's sight: on seed 1 the GLA's own Scorpions get there first, at frame 783,
+# and the six spawned at frame 900 are for a run where they do not.  Seat 0 keeps a picture of it
+# in his fog all the while.  With a structure on the cursor over that spot, placement must take no
+# word from the picture: no red cells, no refusal, no snap to its edge, before it falls and after.
+# Only the logic refuses the order while a real building stands there.
+#
+# A file cannot put a structure on the cursor, so the check is a temporary probe in the client that
+# asks the placement check for a China Barracks at the spot, the grid's cell rule over 13 by 13
+# cells round it and the snap from one Barracks' width to the west, every second.  Seed 1,
+# 2026-12-07.  Seen (to frame 450) both ways: refused, 80 red cells, pulled 5.5 flush.  With the
+# picture counted, the same in the fog (480 to 780) and after it fell (810 to the end, the ghost
+# found); going by what he sees, legal, 0 red cells and left where the cursor put it, both times.
+#
+#   generals.exe -headless -quickstart -noshellmap -multiInstance -noFPSLimit
+#     -map "Maps\Twilight Flame\Twilight Flame.map" -autoskirmish 3 -aidiff easy
+#     -side 0 FactionAmerica -side 1 FactionChina -side 2 FactionGLA -seed 1 -maxframes 2400
+#     -scenario fogghost -logPrefix fogghost_
+
+1    spawn   1  ChinaBarracks          1  2000 2300
+1    spawn   0  AmericaInfantryRanger  1  1900 2300
+300  move    0  AmericaInfantryRanger     537 3000
+900  spawn   2  GLATankScorpion        6  2000 2120
+910  attack  2  GLATankScorpion           1  ChinaBarracks

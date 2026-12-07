@@ -46,7 +46,6 @@
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/GameLogic.h"
-#include "GameLogic/GhostObject.h"
 #include "GameLogic/DirectStrikeDirector.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
@@ -1196,8 +1195,8 @@ void W3DInGameUI::drawLanePlotGrids( Bool shadeByShroud )
 	* point.  Red is something standing there.  The pathfinder marks every structure the moment it is
 	* placed, the enemy's in the shroud included, so its cells alone drew enemy foundations into the
 	* dark: a cell held by something the local player has no picture of stays clear here, and so does
-	* rubble under the shroud, while a building he still sees standing in the fog after it died is
-	* washed from its ghost.  Striped is the ground itself, the map's own and always shown: water,
+	* rubble under the shroud.  A ghost is never washed: an enemy building out of his sight shows
+	* nothing here, standing or dead.  Striped is the ground itself, the map's own and always shown: water,
 	* cliffs, plain impassable, the band along the map's edge, and the ghost's own footprint when it is
 	* too steep as a whole or sits on a bridge.  Nothing here is written anywhere; every query is one
 	* the ghost's own legality check already makes on this side. */
@@ -1260,33 +1259,6 @@ void W3DInGameUI::takeBuildGrid( void )
 				wash = BUILD_CELL_GROUND;		// water, cliff, plain impassable
 
 			m_buildGridBlocked[ iy ][ ix ] = ( wash == BUILD_CELL_GROUND && !groundRules ) ? BUILD_CELL_CLEAR : wash;
-		}
-	}
-
-	// A building that died in his fog still stands there for him, drawn from its ghost, but the
-	// pathfinder let go of its cells the moment it died: wash the footprint the ghost remembers, or
-	// bare ground under the ghost tells him it is gone.
-	enum { MAX_GHOSTS = 16 };
-	const GhostObject *ghosts[ MAX_GHOSTS ];
-	const Int ghostCount = BuildAssistant_findDeadGhostsInFog( center, BUILD_GRID_RADIUS * PATHFIND_CELL_SIZE_F,
-																														 ghosts, MAX_GHOSTS );
-	for( Int g = 0; g < ghostCount; ++g )
-	{
-		const Coord3D *at = ghosts[ g ]->getParentPosition();
-		const Real reach = ghosts[ g ]->getGeometryMajorRadius() + ghosts[ g ]->getGeometryMinorRadius() +
-											 PATHFIND_CELL_SIZE_F;	// a round one reaches four tenths of a cell past its radius
-		const Int loX = max( 0, REAL_TO_INT_FLOOR( (at->x - reach) / PATHFIND_CELL_SIZE_F ) - m_buildGridCellX );
-		const Int loY = max( 0, REAL_TO_INT_FLOOR( (at->y - reach) / PATHFIND_CELL_SIZE_F ) - m_buildGridCellY );
-		const Int hiX = min( BUILD_GRID_CELLS - 1, REAL_TO_INT_FLOOR( (at->x + reach) / PATHFIND_CELL_SIZE_F ) - m_buildGridCellX );
-		const Int hiY = min( BUILD_GRID_CELLS - 1, REAL_TO_INT_FLOOR( (at->y + reach) / PATHFIND_CELL_SIZE_F ) - m_buildGridCellY );
-
-		for( Int iy = loY; iy <= hiY; ++iy )
-		{
-			for( Int ix = loX; ix <= hiX; ++ix )
-			{
-				if( BuildAssistant_ghostCoversCell( ghosts[ g ], m_buildGridCellX + ix, m_buildGridCellY + iy ) )
-					m_buildGridBlocked[ iy ][ ix ] = BUILD_CELL_OBJECT;
-			}
 		}
 	}
 

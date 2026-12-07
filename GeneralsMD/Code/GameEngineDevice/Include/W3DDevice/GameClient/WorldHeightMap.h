@@ -286,6 +286,8 @@ public:  // tile and texture info.
 	void getAlphaUVData(Int xIndex, Int yIndex, float U[4], float V[4], UnsignedByte alpha[4], Bool *flip, Bool fullTile);
 	void getTerrainColorAt(Real x, Real y, RGBColor *pColor);
 	AsciiString getTerrainNameAt(Real x, Real y);
+	/// one flag a sample (m_dataSize of them): getTerrainNameAt's TerrainType there restricts construction
+	void getConstructionRestrictions(std::vector<UnsignedByte> &cells);
 	Bool isCliffMappedTexture(Int xIndex, Int yIndex);
 
 

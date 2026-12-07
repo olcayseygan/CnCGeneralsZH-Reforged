@@ -2039,7 +2039,29 @@ AsciiString WorldHeightMap::getTerrainNameAt(Real x, Real y)
 		}
 	}
 	return AsciiString::TheEmptyString;
-}	
+}
+
+/** getTerrainNameAt for every sample at once, kept as the one thing the build check asked of the name:
+	* whether its TerrainType restricts construction.  Each texture class is looked up by name once. */
+void WorldHeightMap::getConstructionRestrictions(std::vector<UnsignedByte> &cells)
+{
+	cells.assign(m_dataSize > 0 ? m_dataSize : 0, 0);
+	Bool restricts[NUM_TEXTURE_CLASSES];
+	Int i;
+	for (i=0; i<m_numTextureClasses; i++) {
+		TerrainType *terrain = TheTerrainTypes ? TheTerrainTypes->findTerrain(m_textureClasses[i].name) : NULL;
+		restricts[i] = terrain != NULL && terrain->getRestrictConstruction();
+	}
+	for (Int ndx=0; ndx<m_dataSize; ndx++) {
+		Int tileNdx = m_tileNdxes[ndx]>>2;	 // We pack 4 grids into a tile.
+		for (i=0; i<m_numTextureClasses; i++) {
+			if (tileNdx >= m_textureClasses[i].firstTile && tileNdx < m_textureClasses[i].firstTile + m_textureClasses[i].numTiles) {
+				cells[ndx] = restricts[i] ? 1 : 0;
+				break;
+			}
+		}
+	}
+}
 
 
 static UnsignedByte s_buffer[DATA_LEN_BYTES];

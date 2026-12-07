@@ -318,6 +318,11 @@ public:
 	Int getActiveBoundary(void) { return m_activeBoundary; }
 	void setActiveBoundary(Int newActiveBoundary);
 
+	/// does the ground tile at (x, y) forbid construction (its TerrainType's RestrictConstruction)
+	Bool isConstructionRestrictedAt( Real x, Real y ) const;
+	/// the map's tiles as one flag a heightmap sample, set once at map load; width and height include the border
+	void setConstructionRestrictions( Int width, Int height, Int border, const std::vector<UnsignedByte> &cells );
+
   void flattenTerrain(Object *obj);  ///< Flatten the terrain under a building.
   void createCraterInTerrain(Object *obj);  ///< Flatten the terrain under a building.
 
@@ -398,6 +403,15 @@ protected:
 		Real currentHeight;							///< we need to keep track of this ourselves cause some water height are represented with ints
 	} m_waterToUpdate[ MAX_DYNAMIC_WATER ];  ///< water tables to dynamicall update
 	Int m_numWaterToUpdate;						///< how many valid entries are in m_waterToUpdate
+
+	// One flag a heightmap sample, border included: its tile's TerrainType restricts construction.  Every
+	// footprint sample of a build check used to ask the terrain visual for the tile's name and walk the
+	// TerrainType list comparing names; the tiles never change during a match, so the answer is read
+	// once at map load.  Empty for no map, which restricts nothing, as no tile found did.
+	std::vector<UnsignedByte> m_constructionRestricted;
+	Int m_constructionWidth;
+	Int m_constructionHeight;
+	Int m_constructionBorder;
 
 };  // end class TerrainLogic
 

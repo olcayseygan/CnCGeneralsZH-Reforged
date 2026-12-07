@@ -535,19 +535,11 @@ struct SampleBuildData
 //-------------------------------------------------------------------------------------------------
 static void checkSampleBuildLocation( const Coord3D *samplePoint, void *userData )
 {
-	TerrainType *terrain;
 	SampleBuildData *sampleData = (SampleBuildData *)userData;
 
-	// get the terrain tile here
-	terrain = TheTerrainVisual->getTerrainTile( samplePoint->x, samplePoint->y );
-	if( terrain )
-	{
-
-		// check for the restricts building flag
-		if( terrain->getRestrictConstruction() )
-			sampleData->terrainRestricted = TRUE;
-
-	}  // end if
+	// the ground tile's restricts building flag, read from the table the map load made
+	if( TheTerrainLogic->isConstructionRestrictedAt( samplePoint->x, samplePoint->y ) )
+		sampleData->terrainRestricted = TRUE;
 
 	Int cellX = REAL_TO_INT_FLOOR( samplePoint->x / PATHFIND_CELL_SIZE );
 	Int cellY = REAL_TO_INT_FLOOR( samplePoint->y / PATHFIND_CELL_SIZE );

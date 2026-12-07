@@ -4693,7 +4693,7 @@ Bool ScenarioDrill_describeMap( std::string *members, ScenarioPackedReply *packe
 				&& wy >= playable.lo.y + margin && wy + PATHFIND_CELL_SIZE_F <= playable.hi.y - margin;
 			if (ok)
 			{
-				TerrainType *tile = TheTerrainVisual ? TheTerrainVisual->getTerrainTile( wx + 0.5f * PATHFIND_CELL_SIZE_F, wy + 0.5f * PATHFIND_CELL_SIZE_F ) : NULL;
+				const Bool restricted = TheTerrainLogic->isConstructionRestrictedAt( wx + 0.5f * PATHFIND_CELL_SIZE_F, wy + 0.5f * PATHFIND_CELL_SIZE_F );
 				Real lo = z, hi = z;
 				for (Int corner = 1; corner < 4; ++corner)
 				{
@@ -4701,7 +4701,7 @@ Bool ScenarioDrill_describeMap( std::string *members, ScenarioPackedReply *packe
 					lo = min( lo, cz );
 					hi = max( hi, cz );
 				}
-				ok = (tile == NULL || !tile->getRestrictConstruction()) && hi - lo <= TheGlobalData->m_allowedHeightVariationForBuilding;
+				ok = !restricted && hi - lo <= TheGlobalData->m_allowedHeightVariationForBuilding;
 			}
 			if (packed)
 				grid += (char)(type | (ok ? 8 : 0));

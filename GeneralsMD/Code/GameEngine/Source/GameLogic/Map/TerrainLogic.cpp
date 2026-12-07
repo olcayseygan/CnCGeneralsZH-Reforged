@@ -972,6 +972,9 @@ TerrainLogic::TerrainLogic()
 	//Initialization(s) inserted
 	m_activeBoundary = 0;
 	m_waterGridEnabled = FALSE;
+	m_constructionWidth = 0;
+	m_constructionHeight = 0;
+	m_constructionBorder = 0;
 	//
 	for( i = 0; i < MAX_DYNAMIC_WATER; ++i )
 	{
@@ -1044,6 +1047,36 @@ void TerrainLogic::reset( void )
 	m_waterGrid.reset();	// zero the mesh; the flags and settings carry over, as they did in the render object
 
 }  // end reset
+
+//-------------------------------------------------------------------------------------------------
+/** The tile under (x, y) as WorldHeightMap::getTerrainNameAt found it: the sample's index clamped
+	* onto the map, border included.  The table is kept until the next map replaces it, as the terrain
+	* visual kept the heightmap it was built from. */
+//-------------------------------------------------------------------------------------------------
+Bool TerrainLogic::isConstructionRestrictedAt( Real x, Real y ) const
+{
+	if( m_constructionRestricted.empty() )
+		return FALSE;
+	Int xIndex = REAL_TO_INT_FLOOR( x / MAP_XY_FACTOR ) + m_constructionBorder;
+	Int yIndex = REAL_TO_INT_FLOOR( y / MAP_XY_FACTOR ) + m_constructionBorder;
+	if( xIndex < 0 ) xIndex = 0;
+	if( yIndex < 0 ) yIndex = 0;
+	if( xIndex >= m_constructionWidth ) xIndex = m_constructionWidth - 1;
+	if( yIndex >= m_constructionHeight ) yIndex = m_constructionHeight - 1;
+	const Int index = yIndex * m_constructionWidth + xIndex;
+	if( index < 0 || index >= (Int)m_constructionRestricted.size() )
+		return FALSE;
+	return m_constructionRestricted[ index ] != 0;
+}
+
+//-------------------------------------------------------------------------------------------------
+void TerrainLogic::setConstructionRestrictions( Int width, Int height, Int border, const std::vector<UnsignedByte> &cells )
+{
+	m_constructionWidth = width;
+	m_constructionHeight = height;
+	m_constructionBorder = border;
+	m_constructionRestricted = cells;
+}
 
 //-------------------------------------------------------------------------------------------------
 /** Update */

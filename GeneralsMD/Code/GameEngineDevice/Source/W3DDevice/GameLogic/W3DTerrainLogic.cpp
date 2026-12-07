@@ -37,6 +37,7 @@
 #include "Common/GlobalData.h"
 #include "Common/Xfer.h"
 #include "GameClient/GameClient.h"
+#include "GameClient/TerrainVisual.h"
 
 #include "GameClient/MapUtil.h"
 #include "GameLogic/AI.h"
@@ -189,6 +190,22 @@ Bool W3DTerrainLogic::loadMap( AsciiString filename , Bool query )
 	// enhancing functionality
 	if( TerrainLogic::loadMap( filename, query ) == false )
 		return FALSE;
+
+	// The build check asks each footprint sample whether its ground tile forbids construction.
+	// That came from the visual's heightmap by texture name on every sample; take the answer for
+	// the whole map once, from the same heightmap the visual just loaded.
+	if( !query )
+	{
+		std::vector<UnsignedByte> restricted;
+		WorldHeightMap *tiles = TheTerrainVisual ? TheTerrainVisual->getLogicHeightMap() : NULL;
+		if( tiles )
+		{
+			tiles->getConstructionRestrictions( restricted );
+			setConstructionRestrictions( tiles->getXExtent(), tiles->getYExtent(), tiles->getBorderSizeInline(), restricted );
+		}
+		else
+			setConstructionRestrictions( 0, 0, 0, restricted );
+	}
 
 	// Map file now contains lighting & time of day info.
 	if( TheWritableGlobalData->setTimeOfDay( TheGlobalData->m_timeOfDay ) )

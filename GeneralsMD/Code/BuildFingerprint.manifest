@@ -1,12 +1,4 @@
 CMakeLists.txt
-Data/Art/Textures/AodBridge.tga
-Data/Art/Textures/AodBridge_D.tga
-Data/Art/Textures/AodBridge_DS.tga
-Data/Art/Textures/AodBridge_E.tga
-Data/Art/Textures/AodBridge_ES.tga
-Data/Art/Textures/AodBridge_R.tga
-Data/Art/Textures/AodBridge_RS.tga
-Data/Art/Textures/AodBridge_S.tga
 Data/Art/Textures/LWFort_Concrete.tga
 Data/Art/Textures/LWFort_ConcreteD.tga
 Data/Art/Textures/LWFort_Decal.tga
@@ -2447,6 +2439,7 @@ GameEngine/Include/GameLogic/CrateSystem.h
 GameEngine/Include/GameLogic/CrowdModel.h
 GameEngine/Include/GameLogic/Damage.h
 GameEngine/Include/GameLogic/DayNightCycle.h
+GameEngine/Include/GameLogic/DeathmatchDirector.h
 GameEngine/Include/GameLogic/DirectStrikeBot.h
 GameEngine/Include/GameLogic/DirectStrikeDirector.h
 GameEngine/Include/GameLogic/DirectStrikeStats.h
@@ -3411,6 +3404,7 @@ GameEngine/Source/GameLogic/System/CaveSystem.cpp
 GameEngine/Source/GameLogic/System/CrateSystem.cpp
 GameEngine/Source/GameLogic/System/Damage.cpp
 GameEngine/Source/GameLogic/System/DayNightCycle.cpp
+GameEngine/Source/GameLogic/System/DeathmatchDirector.cpp
 GameEngine/Source/GameLogic/System/DirectStrikeBot.cpp
 GameEngine/Source/GameLogic/System/DirectStrikeDirector.cpp
 GameEngine/Source/GameLogic/System/DirectStrikeStats.cpp

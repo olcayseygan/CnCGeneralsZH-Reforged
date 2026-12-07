@@ -2973,7 +2973,7 @@ class Simulation:
                     path.cpop = ((ix, iy), (out, dist), countdown - 1)
                     return out, max(dist - d, 0.0), 0.0, 1.0
         fm, anchor = path.flow
-        sample = flowfield.sample_direction(fm, unit.pos, path.last, anchor)
+        sample = flowfield.sample_direction(fm, unit.pos, path.last, anchor, unit.radius)
         if not sample.valid:
             return path.last, math.hypot(path.last[0] - unit.x, path.last[1] - unit.y), 0.0, 1.0
         path.cpop = (unit.pos, (sample.steer, sample.dist), 3)

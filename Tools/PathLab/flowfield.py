@@ -47,6 +47,31 @@ FLOW_PULL_CELLS: int = 0
 # FLOW_PULL_WIDTH: the clearance (5 a cell) every cell on that line must have, so the cut keeps the
 # hull off the corner.
 FLOW_PULL_WIDTH: int = 10
+# FLOW_MEDIAL_PEAK: extra step cost for a vehicle by how far a cell sits off the middle of its open
+# ground, (local max clearance - clearance) / local max, the max taken over FLOW_MEDIAL_RADIUS cells
+# each way.  The middle of a road and of a square both cost nothing, so the route keeps to the middle
+# and comes to a road mouth along the road's own axis instead of along a building face.
+FLOW_MEDIAL_PEAK: int = 0
+FLOW_MEDIAL_RADIUS: int = 8
+# Both shaping terms (medial, look-ahead) fade out round the goal: nothing within FLOW_FADE_NEAR cells
+# of it, whole from FLOW_FADE_FULL, so a goal beside a wall or in an alcove is reached as the game
+# reaches it.
+FLOW_FADE_NEAR: int = 8
+FLOW_FADE_FULL: int = 16
+# FLOW_MOUTH_CELLS: from open ground (clearance over FLOW_MOUTH_CLEAR), walk the chain this far; when
+# it enters a passage (clearance at or under FLOW_MOUTH_CLEAR) steer at the chain cell
+# FLOW_MOUTH_DEPTH cells inside it as soon as a body-wide line reaches it.
+FLOW_MOUTH_CELLS: int = 0
+FLOW_MOUTH_CLEAR: int = 20
+FLOW_MOUTH_DEPTH: int = 4
+# FLOW_FUNNEL_CELLS: walk the descent chain this far, widen each step into a portal across the open
+# ground (up to FLOW_FUNNEL_SCAN cells each way), pull those ends in by the body's radius plus
+# FLOW_FUNNEL_MARGIN (FLOW_FUNNEL_INSIDE more on the inside of the bend), run the simple stupid
+# funnel, and steer at the point five cells along the taut line.
+FLOW_FUNNEL_CELLS: int = 0
+FLOW_FUNNEL_SCAN: int = 3          # wider portals cross on a staircase chain and fold the funnel
+FLOW_FUNNEL_MARGIN: float = 5.0
+FLOW_FUNNEL_INSIDE: float = 0.0
 # FLOW_AHEAD_CELLS: read the gradient at the cell this far down the chain instead of the unit's own,
 # and blend it in half and half, so the turn starts before the unit reaches the corner.
 FLOW_AHEAD_CELLS: int = 0
@@ -136,6 +161,21 @@ class FlowMap:
             self.fields[key] = Field(self, ax, ay)
         return self.fields[key]
 
+    def local_max_clearance(self, radius: int) -> list[int]:
+        """The largest clearance within `radius` cells each way (a square, two separable passes)."""
+        w, h, c = self.w, self.h, self.clearance
+        rows = [0] * (w * h)
+        for y in range(h):
+            base = y * w
+            for x in range(w):
+                rows[base + x] = max(c[base + max(0, x - radius):base + min(w, x + radius + 1)])
+        out = [0] * (w * h)
+        for x in range(w):
+            col = rows[x::w]
+            for y in range(h):
+                out[y * w + x] = max(col[max(0, y - radius):min(h, y + radius + 1)])
+        return out
+
     @property
     def corner(self) -> list[int]:
         """FLOW_CORNER_COST's ring."""
@@ -187,6 +227,11 @@ class Field:
         penalty = [(CLEARANCE_PEAK * (CLEARANCE_WALL_MAX - c) ** 2) // (CLEARANCE_WALL_MAX ** 2)
                    for c in range(CLEARANCE_WALL_MAX)]
         corner = fm.corner if FLOW_CORNER_COST else None
+        medial = None
+        if FLOW_MEDIAL_PEAK and not fm.infantry:
+            top = fm.local_max_clearance(FLOW_MEDIAL_RADIUS)
+            medial = [FLOW_MEDIAL_PEAK * (top[i] - clear[i]) // top[i] if top[i] else 0
+                      for i in range(w * h)]
         integ[self.goal] = 0
         heap = [(0, self.goal)]
         while heap:
@@ -209,6 +254,11 @@ class Field:
                     step += penalty[clear[n]]
                 if corner is not None and corner[n] <= FLOW_CORNER_CELLS:
                     step += FLOW_CORNER_COST * (FLOW_CORNER_CELLS + 1 - corner[n]) // FLOW_CORNER_CELLS
+                if medial is not None and medial[n]:
+                    far = max(abs(nx - self.gx), abs(ny - self.gy)) - FLOW_FADE_NEAR
+                    if far > 0:
+                        step += medial[n] * min(far, FLOW_FADE_FULL - FLOW_FADE_NEAR) // (
+                            FLOW_FADE_FULL - FLOW_FADE_NEAR)
                 cand = min(cost + step, MAX_VALID)
                 if cand < integ[n]:
                     integ[n] = cand
@@ -301,8 +351,129 @@ def floor_cell(v: float) -> int:
     return int(math.floor(v / CELL))
 
 
+FUNNEL_STATS = [0, 0]          # samples, cells walked (chain plus portal scans)
+
+
+def cardinal_chain(start: tuple[int, int], chain: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """The chain with each diagonal step split in two through its x side cell (open: the direction
+       rule took the diagonal only past two open side cells)."""
+    out = [start]
+    for c in chain:
+        px, py = out[-1]
+        if c[0] != px and c[1] != py:
+            out.append((c[0], py))
+        out.append(c)
+    return out
+
+
+def triarea2(a, b, c) -> float:
+    return (c[0] - a[0]) * (b[1] - a[1]) - (b[0] - a[0]) * (c[1] - a[1])
+
+
+def funnel_line(fm: FlowMap, pos: tuple[float, float], cells: list[tuple[int, int]], end: tuple[float, float],
+                radius: float) -> list[tuple[float, float]]:
+    """Portals across the open ground at every step of `cells`, pulled in by the body, then the simple
+       stupid funnel (Mononen) from `pos` to `end`."""
+    w = fm.w
+    portals = [(pos, pos)]
+    n = len(cells)
+    walked = n
+    for i in range(n - 1):
+        (ax, ay), (bx, by) = cells[i], cells[i + 1]
+        dx, dy = bx - ax, by - ay
+        px, py = -dy, dx                                        # one side across the step
+        # the shared edge's two ends, then grown each way while both rows stay open
+        if dx:
+            ex = (max(ax, bx)) * CELL
+            lo, hi = (ex, ay * CELL), (ex, (ay + 1) * CELL)
+        else:
+            ey = (max(ay, by)) * CELL
+            lo, hi = (ax * CELL, ey), ((ax + 1) * CELL, ey)
+        grow = []
+        for sign in (1, -1):
+            k = 0
+            while k < FLOW_FUNNEL_SCAN:
+                sx, sy = sign * px * (k + 1), sign * py * (k + 1)
+                walked += 2
+                if not (fm.passable(ax + sx, ay + sy) and fm.passable(bx + sx, by + sy)):
+                    break
+                k += 1
+            grow.append(k * CELL)
+        # which end lies on the +perp side
+        plus, minus = (hi, lo) if (hi[0] - lo[0]) * px + (hi[1] - lo[1]) * py > 0 else (lo, hi)
+        plus = (plus[0] + px * grow[0], plus[1] + py * grow[0])
+        minus = (minus[0] - px * grow[1], minus[1] - py * grow[1])
+        # the bend's inside: the side the chain turns toward over four cells either way
+        a0 = cells[max(0, i - 4)]
+        a2 = cells[min(n - 1, i + 5)]
+        turn = (bx - a0[0]) * (a2[1] - by) - (by - a0[1]) * (a2[0] - bx)
+        # an end the scan ran out at is open ground, not a corner: no pull there
+        off_plus = 0.0 if grow[0] >= FLOW_FUNNEL_SCAN * CELL else radius + FLOW_FUNNEL_MARGIN
+        off_minus = 0.0 if grow[1] >= FLOW_FUNNEL_SCAN * CELL else radius + FLOW_FUNNEL_MARGIN
+        if FLOW_FUNNEL_INSIDE and turn:
+            # a wall end on the inside of the bend is pulled in further; which side is inside is
+            # the sign of the chain's cross product, checked against the corner trace below
+            if turn > 0 and off_plus:
+                off_plus += FLOW_FUNNEL_INSIDE
+            elif turn < 0 and off_minus:
+                off_minus += FLOW_FUNNEL_INSIDE
+        span = math.hypot(plus[0] - minus[0], plus[1] - minus[1])
+        if span <= off_plus + off_minus:
+            t = off_minus / (off_plus + off_minus) if off_plus + off_minus else 0.5
+            mid = (minus[0] + (plus[0] - minus[0]) * t, minus[1] + (plus[1] - minus[1]) * t)
+            plus = minus = mid
+        else:
+            ux_, uy_ = (plus[0] - minus[0]) / span, (plus[1] - minus[1]) / span
+            plus = (plus[0] - ux_ * off_plus, plus[1] - uy_ * off_plus)
+            minus = (minus[0] + ux_ * off_minus, minus[1] + uy_ * off_minus)
+        portals.append((plus, minus))
+    portals.append((end, end))
+    FUNNEL_STATS[0] += 1
+    FUNNEL_STATS[1] += walked
+    # the simple stupid funnel; `left` is the +perp end
+    pts = [pos]
+    apex = left = right = pos
+    ai = li = ri = 0
+    i = 1
+    while i < len(portals):
+        pl, pr = portals[i]
+        if triarea2(apex, right, pr) <= 0.0:
+            if apex == right or triarea2(apex, left, pr) > 0.0:
+                right, ri = pr, i
+            else:
+                pts.append(left)
+                apex, ai = left, li
+                left = right = apex
+                li = ri = ai
+                i = ai + 1
+                continue
+        if triarea2(apex, left, pl) >= 0.0:
+            if apex == left or triarea2(apex, right, pl) < 0.0:
+                left, li = pl, i
+            else:
+                pts.append(right)
+                apex, ai = right, ri
+                left = right = apex
+                li = ri = ai
+                i = ai + 1
+                continue
+        i += 1
+    if pts[-1] != end:
+        pts.append(end)
+    return pts
+
+
+def point_along(pts: list[tuple[float, float]], dist: float) -> tuple[float, float]:
+    for a, b in zip(pts, pts[1:]):
+        seg = math.hypot(b[0] - a[0], b[1] - a[1])
+        if seg >= dist and seg > 0:
+            return a[0] + (b[0] - a[0]) * dist / seg, a[1] + (b[1] - a[1]) * dist / seg
+        dist -= seg
+    return pts[-1]
+
+
 def sample_direction(fm: FlowMap, pos: tuple[float, float], goal: tuple[float, float],
-                     anchor: tuple[int, int]) -> Sample:
+                     anchor: tuple[int, int], radius: float = 0.0) -> Sample:
     """FlowFieldEngine::sampleDirection on the ground layer (FlowFieldPathfinder.cpp:2313)."""
     res = Sample()
     res.steer = goal
@@ -335,7 +506,7 @@ def sample_direction(fm: FlowMap, pos: tuple[float, float], goal: tuple[float, f
             start = uy * w + ux
         if integ[start] == UNREACHABLE:
             return res
-    steps = max(LOOKAHEAD_STEPS, FLOW_PULL_CELLS, FLOW_AHEAD_CELLS)
+    steps = max(LOOKAHEAD_STEPS, FLOW_PULL_CELLS, FLOW_AHEAD_CELLS, FLOW_MOUTH_CELLS, FLOW_FUNNEL_CELLS)
     chain: list[tuple[int, int]] = []
     hit_goal = False
     cx, cy, node = ux, uy, start
@@ -365,6 +536,30 @@ def sample_direction(fm: FlowMap, pos: tuple[float, float], goal: tuple[float, f
         return res
     dist_rem = integ[start] * (CELL / CARDINAL_COST)
 
+    if FLOW_FUNNEL_CELLS and len(chain) > LOOKAHEAD_STEPS and dist_rem > FLOW_FADE_FULL * CELL:
+        # switch: the taut line through the chain's corridor, five cells along it
+        last = chain[-1]
+        end = goal if not chain or field.direction[last[1] * w + last[0]] == DIR_GOAL else \
+            ((last[0] + 0.5) * CELL, (last[1] + 0.5) * CELL)
+        pts = funnel_line(fm, pos, cardinal_chain((ux, uy), chain), end, radius)
+        res.steer = point_along(pts, CELL * 5.0)
+        res.dist = dist_rem
+        res.chain = pts
+        return res
+
+    if (FLOW_MOUTH_CELLS and chain and fm.clearance[start] > FLOW_MOUTH_CLEAR
+            and dist_rem > FLOW_FADE_FULL * CELL):
+        # switch: aim into the passage the chain enters, once the hull can see that far in
+        for k, (cx, cy) in enumerate(chain):
+            if fm.clearance[cy * w + cx] <= FLOW_MOUTH_CLEAR:
+                k = min(k + FLOW_MOUTH_DEPTH, len(chain) - 1)
+                if fm.line_clear(ux, uy, *chain[k], width=FLOW_PULL_WIDTH):
+                    res.steer = ((chain[k][0] + 0.5) * CELL, (chain[k][1] + 0.5) * CELL)
+                    res.dist = dist_rem
+                    res.best = chain[k]
+                    return res
+                break
+
     if FLOW_PULL_CELLS and chain:
         # switch: the farthest chain cell a body-wide line reaches, steered at directly
         for k in range(len(chain) - 1, -1, -1):
@@ -384,7 +579,8 @@ def sample_direction(fm: FlowMap, pos: tuple[float, float], goal: tuple[float, f
         dir_x, dir_y = ch_x / ch_len, ch_y / ch_len
     if fm.clearance[start] >= 10:
         g = field.gradient(ux, uy)
-        if g is not None and FLOW_AHEAD_CELLS and len(chain) >= FLOW_AHEAD_CELLS:
+        if (g is not None and FLOW_AHEAD_CELLS and len(chain) >= FLOW_AHEAD_CELLS
+                and dist_rem > FLOW_FADE_FULL * CELL):
             # switch: half the gradient where the chain will be, so the turn starts early
             ahead = field.gradient(*chain[FLOW_AHEAD_CELLS - 1])
             if ahead is not None:

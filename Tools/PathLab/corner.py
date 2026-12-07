@@ -13,7 +13,11 @@ units, leaving out its first 3 cells and the last 6 before the goal; each scene 
 the way, so that is the corner's turn.  `worst` is the largest in the set.  `gap` is
 how close the body's centre came to the corner's vertex, in world units.  `time` is the tick the
 last unit arrived, `len` the mean distance driven over the straight line to the goal, `stuck` the
-units still moving or given up at the cap.
+units still moving or given up at the cap.  On street and exit, `mouth` is the heading change over
+the last 3 cells before the road's mouth (the first 3 after it, leaving) and `off-axis` how far from
+the road's middle line the unit crossed the mouth.  `wall` counts vehicles whose bounding circle
+reached half its radius into a blocked cell.  `off-slot` is how far each unit ended from the spot
+floodGroupGoals gave it, mean and largest, world units.  The table no longer prints `gap`.
 """
 
 import argparse
@@ -72,6 +76,17 @@ def scene(name: str, seed: int):
         if name == "exit":
             return grid, (39 + jx // 2, 3 + jy), (8 + gx, 46 + gy), (38 * CELL, 38 * CELL)
         return grid, (4 + jx, 44 + jy), (41 + gx // 2, 3), (38 * CELL, 38 * CELL)
+    if name in ("face", "alcove"):
+        # goals at the wall: 1.5 cells off the block's south face, or deep in a 4-cell alcove cut
+        # into it; the group runs `face` as a pile spreading along the wall
+        grid = bordered(64, 56)
+        box(grid, 22, 14, 37, 33)
+        if name == "alcove":
+            for y in range(28, 34):
+                for x in range(28, 32):
+                    grid.set_kind(x, y, 0)
+            return grid, (6 + jx, 44 + jy), (29 + gx // 2, 29), None
+        return grid, (48 + jx, 44 + jy), (30 + gx, 35), None
     if name.startswith("map:"):
         # a retail map: from the doc's Urban plaza exit to the road east of it
         grid = pathlab.game_map_grid(name[4:])
@@ -79,16 +94,64 @@ def scene(name: str, seed: int):
     raise ValueError(name)
 
 
+# the road's mouth in street and exit: the line y = 380 between x 380 and 440, axis x 410; -1 the
+# unit crosses it going north (in), +1 going south (out)
+MOUTHS = {"street": (380.0, 410.0, 380.0, 440.0, -1), "exit": (380.0, 410.0, 380.0, 440.0, 1)}
+MOUTH_TRAVEL = 3 * CELL
+
+
+def mouth_measure(name: str, trail, s) -> tuple[float, float] | None:
+    """The heading change over the last 3 cells of driving before the mouth (in) or the first 3
+       after it (out), degrees, and how far off the road's axis the unit crossed, world units."""
+    if name not in MOUTHS:
+        return None
+    line, axis, lo, hi, way = MOUTHS[name]
+    for i in range(1, len(trail)):
+        (ax, ay, _), (bx, by, _) = trail[i - 1], trail[i]
+        crossed = (ay >= line > by) if way < 0 else (ay < line <= by)
+        if crossed and lo <= bx <= hi:
+            if way < 0:
+                j = i
+                while j > 0 and s[i] - s[j] < MOUTH_TRAVEL:
+                    j -= 1
+                a, b = trail[j][2], trail[i][2]
+            else:
+                j = i
+                while j < len(trail) - 1 and s[j] - s[i] < MOUTH_TRAVEL:
+                    j += 1
+                a, b = trail[i][2], trail[j][2]
+            return math.degrees(abs(pathlab.normalize_angle(b - a))), abs(bx - axis)
+    return None
+
+
+def wall_overlap(grid: Grid, trail, radius: float) -> bool:
+    """Whether the body's circle ever reached into a cell nobody can enter (every fourth tick)."""
+    reach = int(radius // CELL) + 1
+    for x, y, _ in trail[::4]:
+        cx, cy = int(x // CELL), int(y // CELL)
+        for j in range(cy - reach, cy + reach + 1):
+            for i in range(cx - reach, cx + reach + 1):
+                if grid.passable(i, j):
+                    continue
+                nx = min(max(x, i * CELL), (i + 1) * CELL)
+                ny = min(max(y, j * CELL), (j + 1) * CELL)
+                if (x - nx) ** 2 + (y - ny) ** 2 < (radius * 0.5) ** 2:
+                    return True
+    return False
+
+
 def run(name: str, seed: int, group: str, settings: dict, keep: bool = False) -> dict:
     for key, value in settings.items():
         setattr(flowfield, key, value)
     pathlab.FLOW_FIELD_PATHS = True
+    flowfield.FUNNEL_STATS[:] = [0, 0]
     grid, spawn, goal_cell, vertex = scene(name, seed)
     kinds = pathlab.parse_group(group, pathlab.game_kinds())
     units = pathlab.spawn_block(grid, kinds, *spawn)
     sim = Simulation(grid, units)
     goal = pathlab.cell_pos(*goal_cell, True)
     sim.group_move(units, goal)
+    slots = {u.id: u.goal for u in units}           # floodGroupGoals' spot for each member
     trails = {u.id: [(u.x, u.y, u.facing)] for u in units}
     arrived = {}
     tick = 0
@@ -100,6 +163,7 @@ def run(name: str, seed: int, group: str, settings: dict, keep: bool = False) ->
             if u.id not in arrived and not u.moving and u.arrived:
                 arrived[u.id] = tick
     turns, gaps, lengths = [], [], []
+    mouth_turns, mouth_lats, scrapes = [], [], 0
     for u in units:
         trail = trails[u.id]
         s = [0.0]
@@ -121,9 +185,18 @@ def run(name: str, seed: int, group: str, settings: dict, keep: bool = False) ->
             gaps.append(min(math.hypot(x - vertex[0], y - vertex[1]) for x, y, _ in trail))
         straight = math.hypot(goal[0] - trail[0][0], goal[1] - trail[0][1])
         lengths.append(s[-1] / max(straight, 1.0))
+        if not u.is_infantry and wall_overlap(grid, trail, u.radius):
+            scrapes += 1
+        m = mouth_measure(name, trail, s)
+        if m is not None:
+            mouth_turns.append(m[0])
+            mouth_lats.append(m[1])
     out = {"turn": sum(turns) / len(turns), "worst": max(turns), "gap": sum(gaps) / len(gaps) if gaps else None,
+           "mturn": mouth_turns, "mlat": mouth_lats, "scrape": scrapes,
            "time": max(arrived.values()) if arrived else MAX_TICKS, "len": sum(lengths) / len(lengths),
-           "stuck": sum(1 for u in units if u.moving or u.gave_up)}
+           "stuck": sum(1 for u in units if u.moving or u.gave_up),
+           "funnel": tuple(flowfield.FUNNEL_STATS),
+           "arrive": [math.hypot(u.x - slots[u.id][0], u.y - slots[u.id][1]) for u in units if slots[u.id]]}
     if keep:
         out["trails"] = trails
         out["grid"] = grid
@@ -152,12 +225,24 @@ def summary(rows: dict) -> dict:
     gaps = [r["gap"] for r in all_r if r["gap"] is not None]
     return {"turn": sum(r["turn"] for r in all_r) / n, "worst": max(r["worst"] for r in all_r),
             "gap": sum(gaps) / len(gaps) if gaps else 0.0, "time": sum(r["time"] for r in all_r) / n,
-            "len": sum(r["len"] for r in all_r) / n, "stuck": sum(r["stuck"] for r in all_r)}
+            "len": sum(r["len"] for r in all_r) / n, "stuck": sum(r["stuck"] for r in all_r),
+            "mturn": mean([v for r in all_r for v in r["mturn"]]),
+            "mlat": mean([v for r in all_r for v in r["mlat"]]),
+            "scrape": sum(r["scrape"] for r in all_r),
+            "arrive": mean([v for r in all_r for v in r["arrive"]]),
+            "arrive_max": max(v for r in all_r for v in r["arrive"]),
+            "cells": sum(r["funnel"][1] for r in all_r) / max(1, sum(r["funnel"][0] for r in all_r))}
+
+
+def mean(values: list) -> float:
+    return sum(values) / len(values) if values else float("nan")
 
 
 def fmt(label: str, s: dict) -> str:
-    return (f"{label:<34} turn {s['turn']:6.1f}  worst {s['worst']:6.1f}  gap {s['gap']:5.1f}  "
-            f"time {s['time']:6.0f}  len {s['len']:.3f}  stuck {s['stuck']}")
+    return (f"{label:<30} turn {s['turn']:5.1f} worst {s['worst']:5.1f} mouth {s['mturn']:5.1f} "
+            f"off-axis {s['mlat']:5.1f}  time {s['time']:5.0f}  len {s['len']:.3f}  stuck {s['stuck']}  "
+            f"wall {s['scrape']}  off-slot {s['arrive']:.1f}/{s['arrive_max']:.0f}"
+            + (f"  cells/sample {s['cells']:.0f}" if s["cells"] else ""))
 
 
 def parse_settings(items) -> dict:
@@ -186,6 +271,11 @@ CANDIDATES = (
     ("pull 12, width 10", {"FLOW_PULL_CELLS": 12, "FLOW_PULL_WIDTH": 10}),
     ("pull 16, width 10", {"FLOW_PULL_CELLS": 16, "FLOW_PULL_WIDTH": 10}),
     ("pull 12, width 15", {"FLOW_PULL_CELLS": 12, "FLOW_PULL_WIDTH": 15}),
+    ("medial 30", {"FLOW_MEDIAL_PEAK": 30}),
+    ("medial 30 + ahead 4", {"FLOW_MEDIAL_PEAK": 30, "FLOW_AHEAD_CELLS": 4}),
+    ("mouth 16", {"FLOW_MOUTH_CELLS": 16}),
+    ("funnel 32", {"FLOW_FUNNEL_CELLS": 32}),
+    ("funnel 32 inside 20", {"FLOW_FUNNEL_CELLS": 32, "FLOW_FUNNEL_INSIDE": 20}),
 )
 
 

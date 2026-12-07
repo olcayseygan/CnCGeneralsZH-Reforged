@@ -986,5 +986,29 @@ class RunTests(unittest.TestCase):
             pathlab.parse_sweep("PATH_CONGESTION_COST=5")
 
 
+class FlowFieldTests(unittest.TestCase):
+    def test_the_potential_is_runCorridorDijkstra_then_smoothed_toward_the_goal(self):
+        import flowfield
+        grid = walled()
+        fm = flowfield.FlowMap(grid)
+        passes = flowfield.FLUID_PASSES
+        flowfield.FLUID_PASSES = 0
+        try:
+            raw = flowfield.Field(fm, 10, 10).integration
+        finally:
+            flowfield.FLUID_PASSES = passes
+        w = grid.width
+        self.assertEqual(raw[10 * w + 12], 20)
+        self.assertEqual(raw[11 * w + 11], 14)
+        # (18,10) has clearance 10 off the x=20 wall: +16*25/225 = 1; (19,10) clearance 5: +7
+        self.assertEqual(raw[10 * w + 18], 81)
+        self.assertEqual(raw[10 * w + 19], 98)
+        field = fm.field(10, 10)
+        self.assertEqual(field.direction[10 * w + 15], 3)            # kDx/kDy 3 is west
+        sample = flowfield.sample_direction(fm, (155.0, 105.0), (105.0, 105.0), (10, 10))
+        self.assertTrue(sample.valid)
+        self.assertLess(sample.steer[0], 155.0)
+
+
 if __name__ == "__main__":
     unittest.main()

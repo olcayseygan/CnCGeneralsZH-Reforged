@@ -138,6 +138,12 @@ MIN_REPATH_TIME: int = 10 * LOGICFRAMES_PER_RETAIL_FRAME     # AIStateMachine.h
 # member's route, so a member on the flank first drove sideways to it, then round the rock the
 # middle member had to pass: 46% of the sideways travel off each member's line to the click.
 CROWD_GROUP_TRUNK: bool = False
+# Every ground route a flow route, as the game does since the flow field went in: createFlowFieldPath
+# (AIPathfind.cpp:9489) hands back a two-node path and Path::computePointOnPath steers by
+# FlowFieldEngine::sampleDirection (flowfield.py).  Off, PathLab plays the A* the game keeps for a
+# route the field refuses.  The flow-route branches of doLocomotor ported here are only the one that
+# skips crowdSteer; the blocked creep and the hull memory are not.
+FLOW_FIELD_PATHS: bool = False
 CROWD_TRUNK_DIAMETER: int = 6
 CROWD_PLAN_STEPS: int = 4
 CROWD_MAX_LANES: int = 5
@@ -1026,6 +1032,8 @@ class Path:
     nodes: list[Point]
     route: list[int]
     blocked_by_ally: bool = False
+    flow: object = None                     # (FlowMap, anchor cell) for a flow route
+    cpop: tuple | None = None               # computePointOnPath's cache: (in, out, countdown)
 
     @property
     def points(self) -> list[Point]:
@@ -2343,6 +2351,7 @@ class Simulation:
         self.overlap_depth = 0.0
         self.widest_radius = max((unit.radius for unit in units), default=TANK_RADIUS)
         self.fastest_speed = max((unit.max_speed for unit in units), default=TANK_SPEED)
+        self.flow_maps: dict[bool, object] = {}
         for unit in units:
             self.pf.update_pos(unit)
             self.pf.update_goal(unit, unit.pos)       # parked where it stands
@@ -2657,6 +2666,8 @@ class Simulation:
                     and pf.is_line_passable(unit, unit.pos, planned[0], blocked=False, allow_pinched=True)):
                 nodes = [unit.pos, *planned[:-1], dest]
                 new = Path(nodes, list(range(len(nodes))))
+        if new is None and FLOW_FIELD_PATHS:
+            new = self.flow_path(unit, dest)
         if new is None:
             if stuck:
                 new = pf.patch_path(unit)
@@ -2686,6 +2697,26 @@ class Simulation:
         unit.path_timestamp = self.frame
         unit.blocked_frames = 0
         unit.is_blocked_and_stuck = False
+
+    def flow_path(self, unit: Unit, dest: Point) -> Path | None:
+        """Pathfinder::createFlowFieldPath and ensureReachable: the start moved to an open cell within
+           two, the goal's field built from quantizeGoalCell's anchor, NULL when the start is cut
+           off from it.  The two nodes are the start and the goal."""
+        import flowfield
+        fm = self.flow_maps.get(unit.is_infantry)
+        if fm is None:
+            fm = self.flow_maps[unit.is_infantry] = flowfield.FlowMap(self.grid, unit.is_infantry)
+        sx, sy = cell_of(*unit.pos)
+        start = fm.nearest_passable(sx, sy, 2)
+        gx, gy = cell_of(*dest)
+        if start is None or not self.grid.in_bounds(gx, gy):
+            return None
+        anchor = fm.anchor(gx, gy)
+        if fm.field(*anchor).integration[start[1] * fm.w + start[0]] == flowfield.UNREACHABLE:
+            return None
+        path = Path([unit.pos, dest], [0, 1])
+        path.flow = (fm, anchor)
+        return path
 
     def move_allies(self, unit: Unit, path: Path) -> None:
         """Pathfinder::moveAllies: parked allies under the route's footprint are asked to move."""
@@ -2803,6 +2834,18 @@ class Simulation:
         unit.dist_to_goal = dist
         unit.loco_goal = goal_pos
         speed = unit.max_speed
+        if (unit.path.flow is not None and blocked and speed > unit.cur_max_blocked_speed
+                and dist <= CELL * 6.0 and unit.cur_max_blocked_speed < 0.1
+                and (unit.blocked_frames >= 12 or unit.no_progress > STUCK_PRESS_FRAMES)):
+            # doLocomotor's flow branch (AIUpdate.cpp:4540): held up short of a goal somebody stands
+            # on, stop here and take this spot (updateLastNode, updateGoal)
+            unit.path.nodes[-1] = unit.pos
+            unit.path.cpop = None
+            unit.goal = unit.pos
+            pf.update_goal(unit, unit.pos)
+            unit.dist_to_goal = 0.0
+            self.maintain_position(unit)
+            return
         if blocked and speed > unit.cur_max_blocked_speed:
             speed = unit.cur_max_blocked_speed
             if unit.bump_speed_limit > speed:
@@ -2819,6 +2862,8 @@ class Simulation:
         rescued = self.rescue_steer(unit)
         if rescued is not None:
             goal_pos = rescued
+        elif unit.path.flow is not None:
+            pass                # doLocomotor: a flow route is never crowd-steered
         else:
             goal_pos, speed = self.crowd_steer(unit, goal_pos, speed)
             if CROWD_TTC_STEER:
@@ -2837,6 +2882,8 @@ class Simulation:
            by how far off the route the unit is.  The lane offset it adds for a seeded lane is left
            out: every member that has one is steered by crowdSteer, which replaces the point."""
         pf = self.pf
+        if unit.path.flow is not None:
+            return self.flow_point(unit)
         pts = unit.path.points
         x, y = unit.x, unit.y
         pos_on = pts[-1]
@@ -2910,6 +2957,27 @@ class Simulation:
         if off_by > dist and dist > PATHFIND_CLOSE_ENOUGH:
             dist = off_by
         return pos_on, dist, bend_dist, bend_cos
+
+    def flow_point(self, unit: Unit) -> tuple[Point, float, float, float]:
+        """Path::computePointOnPath's flow branch (AIPathfind.cpp:1107): the last answer kept for three
+           ticks while the unit is within 0.6 of a cell of where it was asked and more than three
+           cells from the goal, else sampleDirection.  An invalid sample falls to the node walk in
+           the C++; here it steers at the goal."""
+        import flowfield
+        path = unit.path
+        if path.cpop is not None:
+            (ix, iy), (out, dist), countdown = path.cpop
+            if countdown > 0 and dist > CELL * 3.0:
+                d = math.hypot(unit.x - ix, unit.y - iy)
+                if d < CELL * 0.6:
+                    path.cpop = ((ix, iy), (out, dist), countdown - 1)
+                    return out, max(dist - d, 0.0), 0.0, 1.0
+        fm, anchor = path.flow
+        sample = flowfield.sample_direction(fm, unit.pos, path.last, anchor)
+        if not sample.valid:
+            return path.last, math.hypot(path.last[0] - unit.x, path.last[1] - unit.y), 0.0, 1.0
+        path.cpop = (unit.pos, (sample.steer, sample.dist), 3)
+        return sample.steer, sample.dist, 0.0, 1.0
 
     # ---- the locomotor and the physics under it ---------------------------------------------
     def apply_motive(self, unit: Unit, accel_x: float, accel_y: float) -> None:

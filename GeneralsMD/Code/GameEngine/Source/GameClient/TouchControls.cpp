@@ -536,13 +536,13 @@ Bool powerless( void )
 	return side != NULL && side->getBaseSide().compareNoCase( "GLA" ) == 0;
 }
 
-/* the minimap's glass; a watcher's takes the power bar's slot too.  GLA keeps its channel on the top
-	 plate (owner, 2026-12-05): it reads as the desktop bar's does for GLA, empty while the side makes and
-	 uses no power, red if a captured building draws power it lacks, filling from a captured plant */
+/* the minimap's glass, the plate's square well for a watcher too: stretched over the power slot it ran
+	 across the well's divider.  GLA keeps its channel on the top plate (owner, 2026-12-05): it reads as
+	 the desktop bar's does for GLA, empty while the side makes and uses no power, red if a captured
+	 building draws power it lacks, filling from a captured plant */
 IRegion2D minimapBox( void )
 {
-	const Real right = watching() ? radarX( POWER_CHANNEL_RIGHT ) : MINIMAP_LEFT + MINIMAP_SIZE;
-	return fromTopLeft( boxAt( MINIMAP_LEFT, MINIMAP_TOP, right, MINIMAP_TOP + MINIMAP_SIZE ) );
+	return fromTopLeft( boxAt( MINIMAP_LEFT, MINIMAP_TOP, MINIMAP_LEFT + MINIMAP_SIZE, MINIMAP_TOP + MINIMAP_SIZE ) );
 }
 
 /// the radar shows, by the desktop's own rule (W3DLeftHUDDraw): forced, or the player's and not hidden
@@ -4086,10 +4086,16 @@ void drawPointsKey( const IRegion2D &key, Player *player )
 	 radar; USA and China before their Command Center's; a script hiding it) the desktop bar's empty
 	 radar glass: dark, its scan lines, a glow rising from its foot, and the word saying so, since the
 	 dark glass alone reads as a fault.  Never a black hole. */
-void drawMinimap( const IRegion2D &box, Player *player )
+void drawMinimap( const IRegion2D &well, Player *player )
 {
+	// a map not square fills the well one way only: the glass takes the map's shape and the plate's
+	// own glass shows round it, where the radar painted black bands
+	IRegion2D box = well;
+	const Bool radar = radarShown( player );
+	if (radar)
+		TheRadar->findDrawPositions( well.lo.x, well.lo.y, well.hi.x - well.lo.x, well.hi.y - well.lo.y, &box.lo, &box.hi );
 	fillBox( box, GameMakeColor( 6, 10, 12, 255 ) );
-	if (radarShown( player ))
+	if (radar)
 		TheRadar->draw( box.lo.x, box.lo.y, box.hi.x - box.lo.x, box.hi.y - box.lo.y );
 	else
 	{

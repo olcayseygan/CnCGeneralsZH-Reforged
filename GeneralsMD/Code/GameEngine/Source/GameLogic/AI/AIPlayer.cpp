@@ -11492,13 +11492,16 @@ Bool AIPlayer::flankRoute( const Coord3D *from, Waypoint *way, std::vector<Coord
 	std::vector<Real> danger( cells, 0.0f );
 	std::vector<Real> lost( cells, 0.0f );
 	Real stillMost = 0.0f, lostMost = 0.0f;
+	// killZoneAt's sum, with one scratch list for every cell where it made one a cell, 28,000 on a 32-player map
+	const Real lossWeight = killZoneWeight();
+	std::vector<Int> lossCells;
 	for( Int i = 0; i < cells; ++i )
 	{
 		Coord3D at;
 		m_influence.cellCenter( i % cols, i / cols, &at.x, &at.y );
 		at.z = 0.0f;
 		danger[ i ] = m_influence.staticAt( at.x, at.y, AITHREAT_GROUND_MIX );
-		lost[ i ] = killZoneAt( &at );
+		lost[ i ] = lossWeight > 0.0f ? lossWeight * m_lossMap.lossAround( &at.x, &at.y, 1, LOSS_READ_RADIUS, lossCells ) : 0.0f;
 		stillMost = max( stillMost, danger[ i ] );
 		lostMost = max( lostMost, lost[ i ] );
 	}
@@ -11525,6 +11528,9 @@ Bool AIPlayer::flankRoute( const Coord3D *from, Waypoint *way, std::vector<Coord
 	// Dijkstra over the grid, eight ways; a cell under water is no way
 	std::vector<Real> best( cells, -1.0f );
 	std::vector<Int> cameFrom( cells, -1 );
+	// isUnderwater a cell, asked once: the search asked it from each of up to eight neighbours
+	enum { WATER_UNASKED, WATER_DRY, WATER_WET };
+	std::vector<UnsignedByte> water( cells, WATER_UNASKED );
 	std::vector<FlankOpen> open;
 	FlankOpen first = { 0.0f, start };
 	open.push_back( first );
@@ -11549,10 +11555,17 @@ Bool AIPlayer::flankRoute( const Coord3D *from, Waypoint *way, std::vector<Coord
 			if( nc < 0 || nr < 0 || nc >= cols || nr >= rows )
 				continue;
 			const Int next = nr * cols + nc;
-			Real x, y;
-			m_influence.cellCenter( nc, nr, &x, &y );
-			if( next != goal && TheTerrainLogic->isUnderwater( x, y ) )
-				continue;
+			if( next != goal )
+			{
+				if( water[ next ] == WATER_UNASKED )
+				{
+					Real x, y;
+					m_influence.cellCenter( nc, nr, &x, &y );
+					water[ next ] = TheTerrainLogic->isUnderwater( x, y ) ? WATER_WET : WATER_DRY;
+				}
+				if( water[ next ] == WATER_WET )
+					continue;
+			}
 			const Real step = ( d < 4 ? 1.0f : 1.41421356f ) * size;
 			const Real cost = here.cost + step * ( 1.0f + FLANK_DANGER_WEIGHT * danger[ next ] );
 			if( best[ next ] >= 0.0f && cost >= best[ next ] )
@@ -15305,9 +15318,11 @@ void AIPlayer::doWaves( void )
 	Coord3D center;
 	wave->getCenter( &center );
 	// a Sneaky wave takes the back door or the flank, whatever the scripts asked and the guns say
+	AI_SUB_START( laneStart );
 	const AIThreatMix waveMix = groupMix( wave );
 	const AsciiString approach = m_persona == AIPERSONA_SNEAKY ? sneakyLane( &center, requested, pathSuffix )
 																														 : chooseApproachLabel( &center, requested, pathSuffix, &waveMix );
+	AI_SLOW_CALL( laneStart, ("AI LANE SLOW frame %d player %d weighed the roads\n", TheGameLogic->getFrame(), m_player->getPlayerIndex()) );
 	if( m_personaWaves == 0 )
 		m_firstWaveFrame = now;
 	++m_personaWaves;
@@ -16216,9 +16231,11 @@ void AIPlayer::sendWave( AIGroup *wave, const AsciiString &approach, Int pathSuf
 		if( obj )
 			units.push_back( obj );
 	}
+	AI_SUB_START( engageStart );
 	logEngage( cause, units );
-
+	AI_SUB_START( shuttleStart );
 	computeShuttleFront( way, wave );
+	AI_SUB_START( flankStart );
 	// the team board: this attack, for an ally to join (acquireEnemy)
 	Player *target = getAiEnemy();
 	if( target )
@@ -16235,7 +16252,9 @@ void AIPlayer::sendWave( AIGroup *wave, const AsciiString &approach, Int pathSuf
 		sendPersonaTransports( wave );
 	// round the guns on the grid when the road runs under them (flankRoute), else down the road
 	std::vector<Coord3D> flank;
-	if( flankRoute( &center, way, &flank ) && !flank.empty() )
+	const Bool goesRound = flankRoute( &center, way, &flank ) && !flank.empty();
+	AI_SUB_START( ordersStart );
+	if( goesRound )
 	{
 		// a leg at a time as an attack-move, so the wave fights what it meets on the way (doFlankMarches)
 		FlankMarch march;
@@ -16250,6 +16269,15 @@ void AIPlayer::sendWave( AIGroup *wave, const AsciiString &approach, Int pathSuf
 	else
 		wave->groupFollowWaypointPathAsTeam( way, CMD_FROM_AI );
 	sendWaveThroughTunnels( wave, &center, way );
+#ifdef DEBUG_LOGGING
+	{
+		const Int64 ordered = Clock_Ticks();
+		if( aiPlayerElapsedMS( engageStart, ordered ) > AI_SLOW_CALL_MS )
+			DEBUG_LOG(("AI WAVE SLOW frame %d player %d engage %.1f shuttle %.1f flank %.1f orders %.1f ms\n", TheGameLogic->getFrame(),
+				m_player->getPlayerIndex(), aiPlayerElapsedMS( engageStart, shuttleStart ), aiPlayerElapsedMS( shuttleStart, flankStart ),
+				aiPlayerElapsedMS( flankStart, ordersStart ), aiPlayerElapsedMS( ordersStart, ordered )));
+	}
+#endif
 
 	/* And what already stands idle at the enemy's door goes in with it, from where it stands.  isAtHome counted
 		 those units as home until it stopped reading a turtle's walls as ours, and the spare guards walked them back

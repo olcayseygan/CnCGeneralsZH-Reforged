@@ -71,6 +71,9 @@ namespace UIStyle
 	extern const Color SHADOW;
 	extern const Color SHELL_DIM;				///< the staging rooms' dimming of what stands behind their panel
 
+	/// a check box's square on the phone, inside its 48 dp row: 24 read small beside the 48 dp slider thumbs
+	const Real TOUCH_CHECK_BOX_DP = 32.0f;
+
 	/// the staging rooms' geometry on the 1920x1080 board (Tools/lobbyroom_layout.py): the panel on
 	/// the score screen's ruler frame's bright line, the title, the header line, the seat inset and
 	/// the button row; the load and score screens stand on it too

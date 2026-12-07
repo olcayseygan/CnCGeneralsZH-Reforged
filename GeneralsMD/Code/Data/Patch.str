@@ -9854,6 +9854,10 @@ OPTIONTIP:SnapCamera45
 "Camera turns stop at the eight 45 degree directions. Hold Shift to turn freely. With the box off, hold Ctrl to snap one turn."
 END
 
+OPTIONNAME:SnapCamera45
+"Snap Camera Turn"
+END
+
 OPTIONTIP:DrawAnchor
 "Marks the spot where a right-drag scroll started."
 END
@@ -9952,6 +9956,10 @@ END
 
 OPTIONTIP:SelectionOutlines
 "A ring in the owner's colour under each selected unit and a line round a selected building."
+END
+
+OPTIONNAME:SelectionOutlines
+"Selection Outlines"
 END
 
 OPTIONTIP:OrderLines

@@ -14609,6 +14609,14 @@ GUI:SnapCamera45
 "Kam. einrasten"
 END
 
+OPTIONNAME:SnapCamera45
+"Kamera einrasten"
+END
+
+OPTIONNAME:SelectionOutlines
+"Auswahlringe"
+END
+
 TOOLTIP:SnapCamera45
 "Die Kameradrehung rastet auf den acht 45-Grad-Richtungen ein, statt irgendwo anzuhalten."
 END

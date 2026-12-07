@@ -24035,6 +24035,10 @@ OPTIONTIP:SnapCamera45
 "Kamera dönüşü sekiz 45 derecelik yönde durur. Serbest döndürmek için Shift'e basılı tutun. Kutu kapalıyken Ctrl'ye basılı tutarsan o dönüş oturur."
 END
 
+OPTIONNAME:SnapCamera45
+"Adımlı Kamera Dönüşü"
+END
+
 OPTIONTIP:DrawAnchor
 "Sağ tuşla kaydırmanın başladığı yeri işaretler."
 END
@@ -24133,6 +24137,10 @@ END
 
 OPTIONTIP:SelectionOutlines
 "Seçili her birliğin altında sahibinin renginde bir halka, seçili binanın çevresinde bir çizgi."
+END
+
+OPTIONNAME:SelectionOutlines
+"Seçim Çizgileri"
 END
 
 OPTIONTIP:OrderLines

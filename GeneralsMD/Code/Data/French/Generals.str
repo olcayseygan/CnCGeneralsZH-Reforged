@@ -16361,6 +16361,14 @@ GUI:SnapCamera45
 "Crans caméra"
 END
 
+OPTIONNAME:SnapCamera45
+"Crans de caméra"
+END
+
+OPTIONNAME:SelectionOutlines
+"Contour de sélection"
+END
+
 TOOLTIP:SnapCamera45
 "La rotation de la caméra s'arrête sur les huit directions à 45 degrés au lieu de n'importe où. Maintenez Maj en tournant pour obtenir l'autre comportement le temps de cette rotation."
 END

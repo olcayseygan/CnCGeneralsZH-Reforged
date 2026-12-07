@@ -1732,5 +1732,8 @@ Int phoneGraphicsQualityValue( const GraphicsQualityRow &row, Int value )
 		return min( value, (Int)PHONE_MAX_SHADOW_QUALITY );
 	if( strcmp( row.control, "SliderAnisotropy" ) == 0 && ( value <= 0 || value > PHONE_MAX_ANISOTROPY ) )
 		return PHONE_MAX_ANISOTROPY;
+	// forcePhoneOptions holds EA's shimmer off, so a preset's column with it on matched no phone's boxes
+	if( strcmp( row.control, "CheckHeatEffects" ) == 0 )
+		return 0;
 	return value;
 }

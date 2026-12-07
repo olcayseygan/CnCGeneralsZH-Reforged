@@ -2128,9 +2128,9 @@ static void menuCheckBoxDraw( GameWindow *window, WinInstanceData *instData )
 {
 	const IRegion2D r = windowRegion( window );
 	const KeyState state = keyStateOf( window, instData );
-	// on the phone a finger-readable 24 dp box, still inside its row
+	// on the phone a finger-readable box, still inside its row
 	const Bool touch = TouchUI_enabled();
-	const Int side = min( r.hi.y - r.lo.y, touch ? max( menuPx( 22.0f ), TouchUI_dp( 24.0f ) ) : menuPx( 22.0f ) );
+	const Int side = min( r.hi.y - r.lo.y, touch ? max( menuPx( 22.0f ), TouchUI_dp( TOUCH_CHECK_BOX_DP ) ) : menuPx( 22.0f ) );
 	IRegion2D box;
 	box.lo.x = r.lo.x;
 	box.lo.y = ( r.lo.y + r.hi.y - side ) / 2;

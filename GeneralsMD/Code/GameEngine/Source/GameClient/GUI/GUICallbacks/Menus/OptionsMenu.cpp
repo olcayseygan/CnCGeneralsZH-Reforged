@@ -3042,6 +3042,22 @@ static Int lookWidth( const UnicodeString &text, GameFont *font )
 	return lookText( text, font )->getWidth( -1 );
 }
 
+/// a row's name: on the phone a label cut to the desktop's 15 letters ("Sel. Outlines") is spelt out
+/// (OPTIONNAME:<stem>) where `room` holds it in `font`
+static UnicodeString lookRowName( const LookItem &item, GameFont *font, Int room )
+{
+	if( TouchUI_enabled() )
+	{
+		AsciiString key;
+		key.format( "OPTIONNAME:%s", item.stem.str() );
+		Bool exists = FALSE;
+		const UnicodeString full = TheGameText->fetch( key, &exists );
+		if( exists && lookWidth( full, font ) <= room )
+			return full;
+	}
+	return item.window->winGetText();
+}
+
 /// words at screen x (left, centre or right by align 0, 1, 2), centred on screen y; their width
 static Int lookDraw( const UnicodeString &text, GameFont *font, Int x, Int middle, Color color, Int align = 0 )
 {
@@ -3734,9 +3750,9 @@ static void lookCheckDraw( GameWindow *window, WinInstanceData *instData )
 	if( item && lookReasonOf( *item ) != NULL )
 		return;
 	const IRegion2D r = lookWindowRect( window );
-	// the phone's is UIStyle's touch check box, 24 dp with a second pixel of edge
+	// the phone's is UIStyle's touch check box with a second pixel of edge
 	const Bool touch = TouchUI_enabled();
-	const Int side = touch ? min( r.hi.y - r.lo.y, TouchUI_dp( 24.0f ) ) : lookPx( 18.0f * lookMarkScale() );
+	const Int side = touch ? min( r.hi.y - r.lo.y, TouchUI_dp( UIStyle::TOUCH_CHECK_BOX_DP ) ) : lookPx( 18.0f * lookMarkScale() );
 	IRegion2D box;
 	box.lo.x = item ? lookX( item->left + LOOK_CONTROL_INSET ) : r.lo.x;
 	box.lo.y = ( r.lo.y + r.hi.y - side ) / 2;
@@ -3905,7 +3921,7 @@ static void lookRowDraw( GameWindow *window, WinInstanceData *instData )
 	// the name alone needs 12 dp, so a name that fits is never shortened ("Cmra Scroll Speed")
 	const Int labelRoom = controlX - labelX - ( touch ? TouchUI_dp( 16.0f ) : lookPx( 12.0f ) );
 	const Int nameRoom = touch ? controlX - labelX - TouchUI_dp( 12.0f ) : labelRoom;
-	const UnicodeString label = UIStyle::fitText( window->winGetText(), body, nameRoom );
+	const UnicodeString label = UIStyle::fitText( lookRowName( *item, body, nameRoom ), body, nameRoom );
 	const Color ink = enabled ? UIStyle::INK : UIStyle::MUTED;
 	if( !touch )
 	{
@@ -4103,16 +4119,26 @@ static void lookFaderDraw( GameWindow *window, WinInstanceData *instData )
 	if( item == NULL )
 		return;
 	const IRegion2D r = lookWindowRect( window );
+	Int nameLeft = -1;
+	const UnicodeString name = lookFaderLabel( page, *item, &nameLeft );
 	if( lookIsHover( item ) )
-		UIStyle::menuRow( r, UIStyle::ROW_HOVER );
+	{
+		// a name the phone spread off its fader (MASTER past its right edge) stays inside the lit band
+		IRegion2D band = r;
+		if( nameLeft >= 0 )
+		{
+			const Int pad = lookPx( 6.0f );
+			band.lo.x = min( band.lo.x, nameLeft - pad );
+			band.hi.x = max( band.hi.x, nameLeft + lookCapsWidth( name ) + pad );
+		}
+		UIStyle::menuRow( band, UIStyle::ROW_HOVER );
+	}
 	const Int cx = ( r.lo.x + r.hi.x ) / 2;
 	Int valueMiddle, top, bottom, labelMiddle;
 	lookFaderSpan( r, &valueMiddle, &top, &bottom, &labelMiddle );
 	GameFont *figure = UIStyle::menuFont( UIStyle::MENU_TEXT_ROW_FIGURE, TRUE );
 	if( item->readout )
 		lookDraw( GadgetStaticTextGetText( item->readout ), figure, cx, valueMiddle, UIStyle::INK, 1 );
-	Int nameLeft = -1;
-	const UnicodeString name = lookFaderLabel( page, *item, &nameLeft );
 	if( nameLeft >= 0 )
 		lookCaps( name, nameLeft, labelMiddle, UIStyle::MUTED );
 	else
@@ -4245,6 +4271,63 @@ static void lookLookDraw( GameWindow *window, WinInstanceData *instData )
 		BitTest( instData->getState(), WIN_STATE_HILITED ) );
 }
 
+/** The notches' words for a track from x0 to x1, inside left to right, their middle on y, the preset
+	* in use lit: LOW and ULTRA flush with the ends (centred on their notches, held inside, when
+	* `centred`), HIGH centred on its notch and pushed left only as far as ULTRA needs; a word reaching
+	* into hideLo..hideHi (the phone's thumb) is not drawn, and where MEDIUM and HIGH would touch, the
+	* unlit one goes and its tick stays. */
+static void lookQualityWords( Int x0, Int x1, Int left, Int right, Int y, Bool centred, Int hideLo, Int hideHi )
+{
+	static const char *const steps[] = { "GUI:OptionsQualityStep0", "GUI:OptionsQualityStep1", "GUI:OptionsQualityStep2", "GUI:OptionsQualityStep3" };
+	Int lefts[ 4 ], rights[ 4 ];
+	for( Int level = 0; level < 4; ++level )
+	{
+		const Int nx = x0 + ( x1 - x0 ) * TheGraphicsQualityAnchors[ level ] / ( GRAPHICS_QUALITY_STEPS - 1 );
+		const Int w = lookCapsWidth( TheGameText->fetch( steps[ level ] ) );
+		if( centred )
+			lefts[ level ] = max( left, min( right - w, nx - w / 2 ) );
+		else
+			lefts[ level ] = level == 0 ? left : level == 3 ? right - w : nx - w / 2;
+		rights[ level ] = lefts[ level ] + w;
+	}
+	// a word under the thumb steps off it to the side its notch is on, and is left out if it still meets it
+	Bool hidden[ 4 ];
+	const Int air = lookPx( 4.0f );
+	for( Int level = 0; level < 4; ++level )
+	{
+		const Int w = rights[ level ] - lefts[ level ];
+		if( rights[ level ] > hideLo && lefts[ level ] < hideHi )
+		{
+			const Int nx = x0 + ( x1 - x0 ) * TheGraphicsQualityAnchors[ level ] / ( GRAPHICS_QUALITY_STEPS - 1 );
+			lefts[ level ] = nx < ( hideLo + hideHi ) / 2 ? hideLo - air - w : hideHi + air;
+			if( lefts[ level ] < left || lefts[ level ] + w > right )
+				lefts[ level ] = max( left, min( right - w, lefts[ level ] ) );
+			rights[ level ] = lefts[ level ] + w;
+		}
+		hidden[ level ] = rights[ level ] > hideLo && lefts[ level ] < hideHi;
+		for( Int before = 0; before < level && !hidden[ level ]; ++before )
+			if( !hidden[ before ] && rights[ before ] + air > lefts[ level ] && lefts[ before ] < rights[ level ] + air )
+				hidden[ level ] = before != 1 || level != 2;	// MEDIUM against HIGH: the rule below picks
+	}
+	// a hidden ULTRA leaves HIGH where it is: pushed back toward it, HIGH would land under the thumb
+	const Bool thumbHides = hideLo < hideHi;
+	if( !( thumbHides && hidden[ 3 ] ) && rights[ 2 ] > lefts[ 3 ] - lookPx( 6.0f ) )
+	{
+		lefts[ 2 ] -= rights[ 2 ] - ( lefts[ 3 ] - lookPx( 6.0f ) );
+		rights[ 2 ] = lefts[ 3 ] - lookPx( 6.0f );
+		hidden[ 2 ] = hidden[ 2 ] || ( thumbHides && rights[ 2 ] > hideLo && lefts[ 2 ] < hideHi );
+	}
+	Int detail = CUSTOMDETAIL;
+	if( comboBoxDetail )
+		GadgetComboBoxGetSelectedPos( comboBoxDetail, &detail );
+	const Int lit = detail >= ULTRADETAIL && detail < CUSTOMDETAIL ? (Int)detailLevel( detail ) : -1;
+	const Bool touching = !hidden[ 1 ] && !hidden[ 2 ] && rights[ 1 ] > lefts[ 2 ] - lookPx( 4.0f );
+	const Int dropped = touching ? ( lit == 1 ? 2 : 1 ) : -1;
+	for( Int level = 0; level < 4; ++level )
+		if( level != dropped && !hidden[ level ] )
+			lookCaps( TheGameText->fetch( steps[ level ] ), lefts[ level ], y, level == lit ? UIStyle::ACTIVE : UIStyle::MUTED );
+}
+
 /// the quality track: its Low, Medium, High and Ultra notches, the thumb on it
 static void lookQualityDraw( GameWindow *window, WinInstanceData *instData )
 {
@@ -4254,8 +4337,8 @@ static void lookQualityDraw( GameWindow *window, WinInstanceData *instData )
 	const IRegion2D t = thumb ? lookWindowRect( thumb ) : r;
 	const Int tw = t.hi.x - t.lo.x;
 	Int x0 = r.lo.x + tw / 2, x1 = r.hi.x - tw / 2;
-	// the phone's track has no notch words under it: the caption over it names the preset in use, so the
-	// thumb keeps its 48 dp in both directions, as every other slider's
+	// the phone's thumb keeps its 48 dp in both directions, as every other slider's, and the notch words
+	// stand under the track inside the slider's height, the one under the thumb hidden by it
 	const Int thumbH = r.hi.y - r.lo.y;
 	const Int middle = ( r.lo.y + r.hi.y ) / 2;
 	const Int line = max( 1, lookPx( 2.0f ) );
@@ -4269,6 +4352,11 @@ static void lookQualityDraw( GameWindow *window, WinInstanceData *instData )
 		const Int step = TheGraphicsQualityAnchors[ level ];
 		const Int nx = x0 + ( x1 - x0 ) * step / ( GRAPHICS_QUALITY_STEPS - 1 );
 		TheDisplay->drawFillRect( nx, middle - lookPx( 6.0f ), 1, lookPx( 12.0f ), UIStyle::FRAME );
+	}
+	if( TouchUI_enabled() )
+	{
+		const Int half = TouchUI_dp( LOOK_TOUCH_THUMB_W_DP ) / 2;
+		lookQualityWords( x0, x1, r.lo.x, r.hi.x, ( middle + r.hi.y ) / 2 + lookPx( 2.0f ), TRUE, cx - half, cx + half );
 	}
 	lookThumb( cx, middle, thumbH, enabled );
 }
@@ -4909,7 +4997,8 @@ static void lookPaneDraw( GameWindow *window, WinInstanceData *instData )
 	else if( item )
 	{
 		stem = item->stem;
-		label = item->window->winGetText();
+		// the pane's title line has the pane's width, which every full name fits
+		label = lookRowName( *item, NULL, 0 );
 		flags = item->flags;
 		// the line from the row's end into the pane; a fader stands beside others, so its line starts at
 		// the column's edge, where a row ends, and never runs across the faders right of it
@@ -5114,7 +5203,8 @@ static void lookPaneAsSet( LookPage &p, const LookItem *item, Int y )
 		const Int middle = lookY( y + pitch / 2 );
 		const Bool lit = &each == item;
 		const Bool dim = lookReasonOf( each ) != NULL || ( each.control && !each.control->winGetEnabled() );
-		lookDraw( UIStyle::fitText( each.window->winGetText(), hint, nameRight - lookX( LOOK_PANE_INNER_LEFT ) ), hint,
+		const Int nameRoom = nameRight - lookX( LOOK_PANE_INNER_LEFT );
+		lookDraw( UIStyle::fitText( lookRowName( each, hint, nameRoom ), hint, nameRoom ), hint,
 			lookX( LOOK_PANE_INNER_LEFT ), middle, lit ? UIStyle::EDGE_LIT : dim ? UIStyle::MUTED : UIStyle::INK );
 		if( each.control && BitTest( each.control->winGetStyle(), GWS_HORZ_SLIDER | GWS_VERT_SLIDER ) )
 		{
@@ -5246,28 +5336,7 @@ static void lookFrameDraw( GameWindow *window, WinInstanceData *instData )
 		const IRegion2D r = lookWindowRect( s_lookQuality );
 		GameWindow *thumb = GadgetSliderGetThumb( s_lookQuality );
 		const Int tw = thumb ? lookWindowRect( thumb ).hi.x - lookWindowRect( thumb ).lo.x : 0;
-		const Int x0 = r.lo.x + tw / 2, x1 = r.hi.x - tw / 2;
-		// HIGH centred on its notch and pushed left only as far as ULTRA needs; an unlit word that would touch goes
-		static const char *const steps[] = { "GUI:OptionsQualityStep0", "GUI:OptionsQualityStep1", "GUI:OptionsQualityStep2", "GUI:OptionsQualityStep3" };
-		Int lefts[ 4 ], rights[ 4 ];
-		for( Int level = 0; level < 4; ++level )
-		{
-			const Int nx = x0 + ( x1 - x0 ) * TheGraphicsQualityAnchors[ level ] / ( GRAPHICS_QUALITY_STEPS - 1 );
-			const Int w = lookCapsWidth( TheGameText->fetch( steps[ level ] ) );
-			lefts[ level ] = level == 0 ? r.lo.x : level == 3 ? r.hi.x - w : nx - w / 2;
-			rights[ level ] = lefts[ level ] + w;
-		}
-		if( rights[ 2 ] > lefts[ 3 ] - lookPx( 6.0f ) )
-		{
-			lefts[ 2 ] -= rights[ 2 ] - ( lefts[ 3 ] - lookPx( 6.0f ) );
-			rights[ 2 ] = lefts[ 3 ] - lookPx( 6.0f );
-		}
-		const Int lit = detail >= ULTRADETAIL && detail < CUSTOMDETAIL ? (Int)detailLevel( detail ) : -1;
-		// where MEDIUM and HIGH would touch, the unlit one goes and its tick stays
-		const Int dropped = rights[ 1 ] > lefts[ 2 ] - lookPx( 4.0f ) ? ( lit == 1 ? 2 : 1 ) : -1;
-		for( Int level = 0; level < 4; ++level )
-			if( level != dropped )
-				lookCaps( TheGameText->fetch( steps[ level ] ), lefts[ level ], lookY( 914 ), level == lit ? UIStyle::ACTIVE : UIStyle::MUTED );
+		lookQualityWords( r.lo.x + tw / 2, r.hi.x - tw / 2, r.lo.x, r.hi.x, lookY( 914 ), FALSE, 0, 0 );
 	}
 	if( s_lookInMatch && !touch )
 		lookCaps( TheGameText->fetch( "GUI:OptionsLocked" ), lookX( LOOK_RAIL_LEFT ), lookY( 938 ), UIStyle::MUTED );

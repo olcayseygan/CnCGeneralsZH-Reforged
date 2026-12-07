@@ -99,6 +99,8 @@ static const Real JET_MAX_EXTRA_CIRCUIT = 300.0f;	// a high jet flies the circui
 static const Real JET_RETURN_HANDOFF = 15.0f;		// still this far outside the turn in when the return hands the landing the final
 static const Real JET_REVERSE_BAND = 0.35f;			// this close to straight back, a heading either side of it is the same nose
 static const Real JET_REVERSE_ACROSS = 24.0f;		// a reversed jet this close to the centre line is aimed abeam, not further out
+static const Real JET_APPROACH_CHECK_DIST = 600.0f;	// the approach is checked for rising ground this far out, past where the glide meets cruise height
+static const Int JET_APPROACH_SAMPLES = 24;				// ground heights read along it
 // the jet's height servo settles this many frames of travel short of a height target moving away
 // under it, so a target this far ahead holds the jet on a slope (measured: 10 u/s down at 60 u/s)
 #define JET_HEIGHT_LAG_FRAMES ((Real)(LOGICFRAMES_PER_GAME_SECOND * 0.1f))
@@ -188,6 +190,40 @@ static Real jetOnLineSide(Real offLine)
 	if (fabs(offLine) > PI - JET_REVERSE_BAND)
 		return -1.0f;
 	return (offLine >= 0.0f) ? 1.0f : -1.0f;
+}
+
+/**
+	True when the ground out along the extended centre line from edge, in the unit direction
+	(outX, outY), rises more than JET_GO_AROUND_HEIGHT above the glide that ends at edge. A jet on
+	that glide meets the hill, and one held above it crosses the threshold too high and goes round.
+*/
+static Bool jetApproachBlocked(const Coord3D& edge, Real outX, Real outY)
+{
+	for (Int sample = 1; sample <= JET_APPROACH_SAMPLES; ++sample)
+	{
+		Real dist = JET_APPROACH_CHECK_DIST * (Real)sample / (Real)JET_APPROACH_SAMPLES;
+		Real ground = TheTerrainLogic->getGroundHeight(edge.x + outX * dist, edge.y + outY * dist) - edge.z;
+		if (ground > JetRunway_slopeHeight(dist, BIGNUM, JET_GLIDE_SLOPE, JET_FLARE_DIST) + JET_GO_AROUND_HEIGHT)
+			return true;
+	}
+	return false;
+}
+
+/**
+	True when an airfield jet lands from runwayStart toward runwayEnd, the way it took off, instead
+	of the other way round: the usual approach, in over runwayEnd, faces rising ground and the one
+	over runwayStart does not. Terrain only, so the return and the landing always agree.
+*/
+static Bool jetLandsReversed(const ParkingPlaceBehaviorInterface::PPInfo& ppinfo)
+{
+	Real ux = ppinfo.runwayStart.x - ppinfo.runwayEnd.x;
+	Real uy = ppinfo.runwayStart.y - ppinfo.runwayEnd.y;
+	Real runway = sqrt(ux * ux + uy * uy);
+	if (runway < 1.0f)
+		return false;
+	ux /= runway;
+	uy /= runway;
+	return jetApproachBlocked(ppinfo.runwayEnd, -ux, -uy) && !jetApproachBlocked(ppinfo.runwayStart, ux, uy);
 }
 
 /**
@@ -1338,10 +1374,12 @@ private:
 	{
 		ParkingPlaceBehaviorInterface::PPInfo ppinfo;
 		pp->calcPPInfo( jet->getID(), &ppinfo );
-		// a carrier lands on its own strip; an airfield the way it took off, the other way round
+		// a carrier lands on its own strip; an airfield the way it took off, the other way round,
+		// unless that approach comes in over a hill
 		Bool deck = jet->testStatus( OBJECT_STATUS_DECK_HEIGHT_OFFSET );
-		const Coord3D& touch = deck ? ppinfo.runwayLandingStart : ppinfo.runwayEnd;
-		const Coord3D& stop = deck ? ppinfo.runwayLandingEnd : ppinfo.runwayStart;
+		Bool reversed = !deck && jetLandsReversed(ppinfo);
+		const Coord3D& touch = deck ? ppinfo.runwayLandingStart : (reversed ? ppinfo.runwayStart : ppinfo.runwayEnd);
+		const Coord3D& stop = deck ? ppinfo.runwayLandingEnd : (reversed ? ppinfo.runwayEnd : ppinfo.runwayStart);
 		Real ux = stop.x - touch.x;
 		Real uy = stop.y - touch.y;
 		Real runway = sqrt(ux*ux + uy*uy);
@@ -1421,9 +1459,9 @@ private:
 		jetAI->friend_setOnFinal(onFinal);
 		if (onFinal && !wasOnFinal)
 		{
-			DEBUG_LOG(("JET LANDING frame %d '%s' %d on final at (%.0f,%.0f) along %.0f across %.0f heading %.0f\n",
+			DEBUG_LOG(("JET LANDING frame %d '%s' %d on final at (%.0f,%.0f) along %.0f across %.0f heading %.0f%s\n",
 				TheGameLogic->getFrame(), jet->getTemplate()->getName().str(), jet->getID(),
-				pos->x, pos->y, along, across, offLine * (180.0f / PI)));
+				pos->x, pos->y, along, across, offLine * (180.0f / PI), reversed ? " from the far end" : ""));
 		}
 		else if (!onFinal && TheGameLogic->getFrame() % LOGICFRAMES_PER_SECOND == 0)
 		{
@@ -2251,8 +2289,9 @@ public:
 
 		ParkingPlaceBehaviorInterface::PPInfo ppinfo;
 		pp->calcPPInfo(jet->getID(), &ppinfo);
-		const Coord3D& touch = ppinfo.runwayEnd;
-		const Coord3D& stop = ppinfo.runwayStart;
+		Bool reversed = jetLandsReversed(ppinfo);
+		const Coord3D& touch = reversed ? ppinfo.runwayStart : ppinfo.runwayEnd;
+		const Coord3D& stop = reversed ? ppinfo.runwayEnd : ppinfo.runwayStart;
 		Real ux = stop.x - touch.x;
 		Real uy = stop.y - touch.y;
 		Real runway = sqrt(ux * ux + uy * uy);
@@ -2410,6 +2449,26 @@ public:
 			}
 		}
 
+		// Past the threshold and flying on down the landing direction: the arc at the hold is behind,
+		// and the join aimed ahead toward the centre line instead, so a jet home along the extended
+		// line past the far end weaved down it off the map. It turns round, on the side it is on,
+		// picked once and kept until the nose points back toward the runway.
+		Int turnRound = jetAI->friend_getTurnRoundSide();
+		if (turnRound != 0 && fabs(offLine) > 0.75f * PI)
+			turnRound = 0;
+		else if (turnRound == 0 && !reversing && along > 0.0f && fabs(offLine) < PI / 2.0f)
+			turnRound = (across >= 0.0f) ? 1 : -1;
+		jetAI->friend_setTurnRoundSide(turnRound);
+		if (turnRound != 0)
+		{
+			Real liveR = (homeRate > 0.0f) ? speed2D / homeRate : planR;
+			if (liveR < planR)
+				liveR = planR;
+			Real lateral = (2.0f * liveR + 0.25f * planR) * (Real)turnRound;
+			goalAlong = along - lateral * Sin(offLine);
+			goalAcross = across + lateral * Cos(offLine);
+		}
+
 		if (!jetAI->friend_isTurningFromReverse() && along <= hold && fabs(across) <= JET_LINE_UP_SLACK && fabs(offLine) < PI / 2.0f)
 		{
 			// At the hold, near the line, nose within a right angle but not yet 45 degrees: a point
@@ -2429,7 +2488,7 @@ public:
 
 		// A line that still crosses the runway steps out sideways. The approach corridor is not beside.
 		// The reversed turn's point sits off the line on purpose, and this step would put it back.
-		if (!jetAI->friend_isTurningFromReverse() && segmentCrossesRunway(along, across, goalAlong, goalAcross, runway, clearance))
+		if (!jetAI->friend_isTurningFromReverse() && turnRound == 0 && segmentCrossesRunway(along, across, goalAlong, goalAcross, runway, clearance))
 		{
 			Real out = fabs(across) + clearance;
 			if (out < 2.0f * radius)
@@ -2464,6 +2523,7 @@ public:
 		{
 			// The turn off a reversed nose belongs to this return. A later circuit starts clean.
 			jetAI->friend_setTurningFromReverse(false);
+			jetAI->friend_setTurnRoundSide(0);
 			Locomotor* loco = jetAI->getCurLocomotor();
 			if (loco)
 				loco->setNoSlowDownAsApproachingDest(false);

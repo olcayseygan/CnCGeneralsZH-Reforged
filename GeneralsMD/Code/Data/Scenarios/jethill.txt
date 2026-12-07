@@ -1,0 +1,22 @@
+# An airfield whose runway's landing end faces rising ground. On Golden Oasis's north east the
+# ground east of a field at 3500,1200 climbs from the threshold to 29 above it 200 out, 65 at 250
+# and 97 at 300: steeper than the glide, about the steepest a jet comes down. A Raptor and an
+# Aurora are sent west, wait out ReturnToBaseIdleTime and come home.
+#
+# Before: the Raptor, home along the centre line past the far end nose west, never turned round
+# and flew off the map; the Aurora came in over the hill, crossed the threshold too high (frame
+# 944) and went round. Now both land from the far end, first try ("on final ... from the far
+# end", frames 571 and 594), and park.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -map "Maps\Golden Oasis\Golden Oasis.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmerica -side 1 FactionChina -seed 7 -maxframes 3600
+#     -scenario jethill -logPrefix jethill_
+
+30    spawn      0  AmericaAirfield              1   3500 1200
+30    spawn      0  AmericaPowerPlant            1   3300 1400
+30    spawn      0  AmericaJetRaptor             1   3300 1000
+30    spawn      0  AmericaJetAurora             1   3500 1000
+60    move       0  AmericaJetRaptor                 2000 1200
+60    move       0  AmericaJetAurora                 2000 1500
+3500  tally      0  AmericaJet*

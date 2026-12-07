@@ -1748,6 +1748,7 @@ InGameUI::InGameUI()
 		m_classicMessages[ i ].text = NULL;
 		m_classicMessages[ i ].frame = 0;
 		m_classicMessages[ i ].color = 0;
+		m_classicMessages[ i ].hasPlace = FALSE;
 	}
 	m_classicMessageFadeFrame = 0;
 
@@ -4097,14 +4098,16 @@ void InGameUI::freeClassicMessages( void )
 /** EA's InGameUI::addMessageText: the oldest line falls off the end, the new one goes in at the top
 	* in white or grey by turns, or in the colour it was given. */
 //-------------------------------------------------------------------------------------------------
-void InGameUI::addClassicMessage( const UnicodeString &text, const Color *color )
+void InGameUI::addClassicMessage( const UnicodeString &text, const Color *color, const Coord3D *place )
 {
 	// a tick's line (message, playerMessage, chatMessage) is formatted at the call and added after it
 	if( LogicThread::defersEffects() )
 	{
 		const Bool hasColor = color != NULL;
 		const Color colorValue = hasColor ? *color : 0;
-		LogicThread::callAfterTick( [=]() { addClassicMessage( text, hasColor ? &colorValue : NULL ); } );
+		const Bool hasPlace = place != NULL;
+		const Coord3D placeValue = hasPlace ? *place : Coord3D();
+		LogicThread::callAfterTick( [=]() { addClassicMessage( text, hasColor ? &colorValue : NULL, hasPlace ? &placeValue : NULL ); } );
 		return;
 	}
 	LOGIC_CENSUS( CENSUS_INGAMEUI );
@@ -4123,6 +4126,41 @@ void InGameUI::addClassicMessage( const UnicodeString &text, const Color *color 
 		TheGlobalLanguageData->adjustFontSize( m_messagePointSize ), m_messageBold ) );
 	added.text->setText( text );
 	added.color = ( m_classicMessages[ 1 ].text == NULL || m_classicMessages[ 1 ].color == color2 ) ? color1 : color2;
+	added.hasPlace = place != NULL;
+	if( place != NULL )
+		added.place = *place;
+}
+
+//-------------------------------------------------------------------------------------------------
+static const Real POWER_PING_SECONDS = 6.0f;	///< a used power's ping on the watcher's radar, about as long as its line stays lit
+
+/// the feed lines a click looks from, as the last drawClassicMessages put them on the screen
+struct FeedHit
+{
+	IRegion2D box;
+	Coord3D place;
+};
+static std::vector< FeedHit > theFeedHits;
+
+void InGameUI::powerUsedMessage( const Player *owner, const UnicodeString &power, const Coord3D *at )
+{
+	if( !localPlayerWatching() || owner == NULL || at == NULL || power.isEmpty() )
+		return;
+	Player *user = const_cast< Player * >( owner );	// the getters below are not const; nothing is changed
+	UnicodeString text = user->getPlayerDisplayName();
+	text.concat( L':' );
+	text.concat( L' ' );
+	// the button's label, less its hotkey's '&'
+	for( const WideChar *letter = power.str(); *letter != 0; letter++ )
+		if( *letter != L'&' )
+			text.concat( *letter );
+	AsciiString logged;
+	logged.translate( text );
+	DEBUG_LOG(( "OBSERVER FEED frame %u player %d '%s' at (%.0f,%.0f)\n", TheGameLogic->getFrame(), owner->getPlayerIndex(),
+		logged.str(), at->x, at->y ));
+	const Color color = owner->getPlayerColor();
+	addClassicMessage( text, &color, at );
+	TheRadar->createPlayerEvent( user, at,RADAR_EVENT_INFORMATION, POWER_PING_SECONDS );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -4175,6 +4213,7 @@ static Int hudEdgeX( Real fraction )
 void InGameUI::drawClassicMessages( void )
 {
 	fadeClassicMessages();
+	theFeedHits.clear();
 	if( !m_messagesOn )
 		return;
 
@@ -4205,6 +4244,16 @@ void InGameUI::drawClassicMessages( void )
 		UnsignedByte r, g, b, a;
 		GameGetColorComponents( line.color, &r, &g, &b, &a );
 		line.text->draw( x, y, line.color, GameMakeColor( 0, 0, 0, a ) );
+		if( line.hasPlace )
+		{
+			FeedHit hit;
+			hit.box.lo.x = x;
+			hit.box.lo.y = y;
+			hit.box.hi.x = x + line.text->getWidth();
+			hit.box.hi.y = y + line.text->getFont()->height;
+			hit.place = line.place;
+			theFeedHits.push_back( hit );
+		}
 		y += line.text->getFont()->height;
 	}
 }
@@ -16109,6 +16158,16 @@ Bool InGameUI::handleHudCellClick( const ICoord2D *mouse, Bool cancel )
 
 	if( GroupPanel_click( mouse, cancel ) )
 		return TRUE;
+
+	// a watcher's power line: the camera goes where the power went
+	for( size_t each = 0; each < theFeedHits.size(); each++ )
+	{
+		if( !inside( theFeedHits[ each ].box ) )
+			continue;
+		if( !cancel )
+			TheTacticalView->lookAt( &theFeedHits[ each ].place );
+		return TRUE;
+	}
 
 	// the observer HUD: its keys, rows and cells, the last drawn on top (an open list over the rows), and the
 	// rest of its steel is its own; a click anywhere else closes an open list and goes no further

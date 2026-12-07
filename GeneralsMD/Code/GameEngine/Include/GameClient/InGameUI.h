@@ -421,6 +421,9 @@ public:  // ********************************************************************
 	virtual void message( AsciiString stringManagerLabel, ... );///< display a message to the user
 	void playerMessage( Player *player, const UnicodeString &text );	///< a message about that player, in his colour
 	void chatMessage( Player *player, const UnicodeString &text );		///< a line of chat, "[name] text" in his colour
+	/// a watcher's line for a general's power or superweapon used, "name: power" in the user's colour, with a
+	/// radar ping where it went; a click on the line looks there. Client only; the logic calls it mid-tick
+	void powerUsedMessage( const Player *owner, const UnicodeString &power, const Coord3D *at );
 	virtual void toggleMessages( void ) { m_messagesOn = 1 - m_messagesOn; }	///< toggle messages on/off
 	virtual Bool isMessagesOn( void ) { return m_messagesOn; }	///< are the display messages on
 	void freeMessageResources( void );				///< empty the message list
@@ -1671,10 +1674,12 @@ protected:
 		DisplayString *text;
 		UnsignedInt frame;					///< the logic frame it was written on
 		Color color;
+		Bool hasPlace;							///< a click on the line looks at place
+		Coord3D place;
 	};
 	ClassicMessage							m_classicMessages[ CLASSIC_MESSAGES ];	///< newest first
 	UnsignedInt									m_classicMessageFadeFrame;			///< the last retail 30 Hz frame the fade was stepped on
-	void addClassicMessage( const UnicodeString &text, const Color *color );
+	void addClassicMessage( const UnicodeString &text, const Color *color, const Coord3D *place = NULL );
 	void fadeClassicMessages( void );
 	void drawClassicMessages( void );
 	void freeClassicMessages( void );

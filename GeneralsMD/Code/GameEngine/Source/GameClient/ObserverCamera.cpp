@@ -38,6 +38,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/GameText.h"
+#include "GameClient/InGameUI.h"
 #include "GameClient/LookAtXlat.h"
 #include "GameClient/ObserverCamera.h"
 #include "GameLogic/Damage.h"
@@ -1569,6 +1570,9 @@ void ObserverCamera::noteSpecialPower( const Player *owner, const Coord3D *from,
 	m_events.push_back( event );
 	// its flag goes up as it is used, whether or not it lands: a scan's flag is all there is of it
 	noteFlag( event );
+	// and a watcher reads who used what, with a ping where it went
+	if( TheInGameUI != NULL && playersPower( power, sourceThing, superweapon ) )
+		TheInGameUI->powerUsedMessage( owner, powerShownName( power, sourceThing ), at );
 	if( TheGlobalData->m_directorRecord && power != NULL )
 		DEBUG_LOG(( "OBSCAM frame %u special power %u %s used by player %d at (%.0f,%.0f)%s%s\n", frame, event.id, power->getName().str(),
 			owner->getPlayerIndex(), target.x, target.y, superweapon ? ", superweapon" : "",

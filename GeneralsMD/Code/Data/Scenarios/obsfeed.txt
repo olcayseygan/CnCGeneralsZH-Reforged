@@ -1,0 +1,15 @@
+# A watcher's power feed on Twilight Flame: America's Particle Cannon fires into China's base and
+# China's nuke into America's. Each use is one "OBSERVER FEED" line in the log with the user, the
+# power and where it went, a line in that player's colour at the top left and a ping on the radar.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -map "Maps\Twilight Flame\Twilight Flame.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmerica -side 1 FactionChina -seed 7 -maxframes 300
+#     -scenario obsfeed -logPrefix obsfeed_
+
+10    spawn      0  AmericaParticleCannonUplink     1   start0:0:250
+10    spawn      0  AmericaPowerPlant               3   start0:-260:40    90
+10    spawn      1  ChinaNuclearMissileLauncher     1   start1:0:250
+10    spawn      1  ChinaPowerPlant                 3   start1:-260:40    90
+60    power      0  AmericaParticleCannonUplink         start1
+90    power      1  ChinaNuclearMissileLauncher         start0:300:0

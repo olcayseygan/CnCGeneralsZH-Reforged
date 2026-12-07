@@ -2139,6 +2139,22 @@ Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other
 
 			//DEBUG_LOG(("Blocked %s, %x, %s\n", getObject()->getTemplate()->getName().str(), getObject(), other->getTemplate()->getName().str()));
 			if (m_blockedFrames==0) m_blockedFrames = 1;
+			/* A unit a disable holds (EMP, sniped crew, no power) never makes way, whatever its last order
+				 says, and a flow route runs straight through it.  Asking it to move does nothing, a second
+				 flow route is the same ground, and the turning in front of it kept resetting the ladder's
+				 clock: a Crusader nosed into a powerless Laser Crusader for 246 frames.  Skip to the last
+				 rung and back out round it now. */
+			if (other->isAIHaltedByDisable() && getPath() && getPath()->isFlowFieldPath())
+			{
+				if (m_rescueUntil == 0 && m_rescueStage < 2)
+				{
+					m_rescueStage = 2;
+					if (m_noProgress < STUCK_REPATH_FRAMES)
+						m_noProgress = STUCK_REPATH_FRAMES;
+					stuckRescue();
+				}
+				return FALSE;
+			}
 			/* A flow route runs through whoever is parked on it: the field knows nothing of units and,
 				 unlike a searched path, a flow route never tells the allies on it to move (moveAllies).  One
 				 held up on the way by a parked ally asks him, every third of a second it gets nowhere.  Not

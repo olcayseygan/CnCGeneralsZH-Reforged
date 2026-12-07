@@ -7304,6 +7304,17 @@ Bool Pathfinder::checkDestination(const Object *obj, Int cellX, Int cellY, Pathf
 				if (wave && heldOnlyByFellowWave(cell, obj)) {
 					continue;
 				}
+				// a unit a disable holds stays where it stands, whatever goal its cells still carry
+				const ObjectID posUnitID = cell->getPosUnit();
+				if (posUnitID != INVALID_ID && posUnitID != objID && posUnitID != ignoreId) {
+					Object *held = TheGameLogic->findObjectByID(posUnitID);
+					if (held && held->isAIHaltedByDisable()) {
+						if (obj == NULL || obj->getRelationship(held) == ALLIES ||
+								!obj->canCrushOrSquish(held, TEST_CRUSH_OR_SQUISH)) {
+							return false;
+						}
+					}
+				}
 				ObjectID goalUnitID = cell->getGoalUnit();
 				if (goalUnitID==objID) {
 					continue; // we got it.
@@ -7424,6 +7435,13 @@ Bool Pathfinder::checkForMovement(const Object *obj, TCheckMovementInfo &info)
 						check = true;
 						unit = TheGameLogic->findObjectByID(posUnit);
 					}
+					/* A unit a disable holds (EMP, sniped crew, no power, hacked, subdued) runs no AI, so it
+						 neither drives on nor makes way, though its cells still say it is passing through when the
+						 disable caught it mid-move.  It blocks like a parked enemy, ally or not. */
+					const Bool heldByDisable = unit && unit->isAIHaltedByDisable();
+					if (heldByDisable) {
+						check = true;
+					}
 					if (check && unit) {
 #ifdef INFANTRY_MOVES_THROUGH_INFANTRY
 						if (obj->isKindOf(KINDOF_INFANTRY) && unit->isKindOf(KINDOF_INFANTRY)) {
@@ -7437,6 +7455,10 @@ Bool Pathfinder::checkForMovement(const Object *obj, TCheckMovementInfo &info)
 						if (rel == ALLIES) {
 							if (!unit->getAIUpdateInterface()) {
 								return false; // can't path through not-idle units.
+							}
+							if (heldByDisable) {
+								info.enemyFixed = true;	// will not step aside
+								continue;
 							}
 #if 0
 							if (!unit->getAIUpdateInterface()->isIdle()) {
@@ -10398,7 +10420,8 @@ struct MADStruct
 		if (d->obj->getRelationship(otherObj)!=ALLIES) {
 			return 0;  // Only move allies.
 		}
-		if( otherObj && otherObj->getAI() && !otherObj->getAI()->isMoving() ) 
+		// a unit a disable holds cannot make way; the order would only wait for it to come back
+		if( otherObj && otherObj->getAI() && !otherObj->getAI()->isMoving() && !otherObj->isAIHaltedByDisable() )
 		{
 			//Kris: Patch 1.01 November 3, 2003
 			//Black Lotus exploit fix -- moving while hacking.
@@ -13944,7 +13967,7 @@ if (g_UT_startTiming) return false;
 	}
 	for (std::vector<ObjectID>::const_iterator it = alliesToMove.begin(); it != alliesToMove.end(); ++it) {
 		Object *otherObj = TheGameLogic->findObjectByID(*it);
-		if( otherObj && otherObj->getAI() && !otherObj->getAI()->isMoving() )
+		if( otherObj && otherObj->getAI() && !otherObj->getAI()->isMoving() && !otherObj->isAIHaltedByDisable() )
 		{
 			if( otherObj->getAI()->isAttacking() )
 			{

@@ -1,0 +1,19 @@
+# A disabled tank in the lane (todo 225): the Laser general's Crusader draws power and its seat has
+# no power plant, so it stands DISABLED_UNDERPOWERED from the moment it lands (power 0 of 1). Six of
+# the seat's own plain Crusaders are ordered straight through the spot it holds.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -map "Maps\Twilight Flame\Twilight Flame.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmericaLaserGeneral -side 1 FactionChina -seed 1 -maxframes 1500
+#     -scenario disabledblock -logPrefix disabledblock_ -tracemove 221
+#
+# Measured 2026-12-07 by sampling `objects 0` over -control every 5 frames. Unit 221 is the Crusader
+# lined up behind it. Before: 104 MOVEBLOCK frames against the disabled tank (172 to 277), then the
+# ladder's ignore-collisions rung drove it through the hull, nearest 2.0 units, 25 samples within 25.
+# After: 1 MOVEBLOCK frame (172), it backs off to the side and goes round, nearest 23.2, 2 samples.
+
+30    spawn      0  Lazr_AmericaTankCrusader      1   3330 3800
+30    spawn      0  AmericaTankCrusader           6   3330 3600  30
+90    move       0  AmericaTankCrusader               3330 4000
+90    arrive     0  AmericaTankCrusader               3330 4000  80
+1400  tally      0  AmericaTankCrusader

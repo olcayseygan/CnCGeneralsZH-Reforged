@@ -25617,6 +25617,10 @@ GUI:KothUnlimited
 "Yok"
 END
 
+OBJECT:KothTower
+"Tepe Kulesi"
+END
+
 GUI:KothMinutes
 "%d dk"
 END

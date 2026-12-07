@@ -11451,6 +11451,10 @@ GUI:KothUnlimited
 "None"
 END
 
+OBJECT:KothTower
+"Hill Tower"
+END
+
 GUI:KothMinutes
 "%d min"
 END

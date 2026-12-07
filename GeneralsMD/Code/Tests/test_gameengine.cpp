@@ -36214,3 +36214,25 @@ TEST(koth_rules_clamp_to_the_room_choices_and_a_tie_at_time_out_plays_on)
 	const Int one[] = { 0 };
 	CHECK_EQ( Koth_leaderAtTimeOut( one, 1 ), 0 );
 }
+
+// every start walks to every other, its money and the hill's crown up a ramp, at every seat count, the room's size and the least
+TEST(koth_map_every_start_walks_to_the_others_and_up_to_the_crown)
+{
+	CHECK( bootOnce() );
+	const Int smallestAsked = 1;
+	for( Int players = 2; players <= 8; players++ )
+	{
+		for( Int seed = 1; seed <= 4; seed++ )
+		{
+			RandomMapSettings settings;
+			settings.m_style = RandomMapGenerator::styleNamed( "koth" );
+			CHECK( settings.m_style != 0 );
+			settings.m_seed = seed * 7 + players;
+			settings.m_numPlayers = players;
+			if( seed % 2 == 0 )
+				settings.m_playableCells = smallestAsked;
+			RandomMapGenerator::clampSettings( settings );
+			CHECK( RandomMapGenerator::isPlayable( settings ) );
+		}
+	}
+}

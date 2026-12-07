@@ -224,6 +224,8 @@ The lanes are wider and the waves come down them three abreast. A trench's floor
 
 Art of Defense has a voice now, Alice, a British commander. She opens the match, warns you ten seconds before every wave and calls each one as it comes out: a boss wave, an air wave once the Comanches are in it, a DANGER wave when most of it shoots on the move, or a plain wave. She tells you when something gets through, says so again when your lives fall to a quarter and once more on the last one, and has the last word when they run out. A wave your own lane let none of through gets its own line, heard only by you. Every moment has two or three takes picked at random. One line plays at a time, a new one waits for the last to finish, and a leak speaks at most once in twenty seconds, so a lane that bleeds a whole column does not drown the rest. It is sound only, on your machine: replays and online matches play exactly as before.
 
+Every bridge now stands square over a straight run of its trench. Some stood across a bend, up to 17 degrees off square, with the trench 16 cells wide under one side of the deck and 11 under the other, so a wave turned under the bridge and the deck looked dropped on the map at a slant. Of 252 bridges over a spread of seeds 64 stood 8 degrees or more off square; now 5 of 239 do, none past 13. Some seeds lay out a different Art of Defense map than before, and the random map version went up with it, so replays on generated maps recorded before this change no longer play back.
+
 Saves from before this change still load; the mode needs this build on every machine.
 
 ## Your zerohour.gg badges, in the game

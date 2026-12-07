@@ -11420,6 +11420,7 @@ void RMGLayout::buildApocalypse( void )
 #define RMG_AOD_BRIDGE			"EuropeanBridge"
 #define RMG_AOD_BRIDGE_SNOW		"EuropeanBridgeSNOW"
 #define RMG_AOD_BRIDGE_HALF		10.0f	///< cells from a lane's middle to each end of a bridge over it
+#define RMG_AOD_DECK_SIDE		6.0f	///< cells from a deck's middle line past its side (CBBridgeArc is 83 units wide) and a wall's face
 #define RMG_AOD_POCKET			60		///< cells of walkable plateau a region needs before it must have a bridge to it
 #define RMG_AOD_BRIDGE_APART	30.0f	///< cells at the least between two bridges over one stretch of trench, middle to middle
 #define RMG_AOD_APEX			24.0f	///< cells of flat at every turn of a family whose legs would meet in a point
@@ -12627,7 +12628,7 @@ void RMGLayout::buildAod( void )
 			return TRUE;
 		};
 		// a bridge over lane 0's sample i, if one may stand there: its two ends
-		auto candidateAt = [&]( Int i, RMGPoint& e1, RMGPoint& e2 ) -> Bool
+		auto candidateAt = [&]( Int i, RMGPoint& e1, RMGPoint& e2, Bool square = TRUE ) -> Bool
 		{
 			const AodSample& here = lane[i];
 			if( here.at < 40.0f || here.at > way - 40.0f )
@@ -12649,12 +12650,54 @@ void RMGLayout::buildAod( void )
 			e1.m_cellY = here.y - dx / length * RMG_AOD_BRIDGE_HALF;
 			e2.m_cellX = here.x - dy / length * RMG_AOD_BRIDGE_HALF;
 			e2.m_cellY = here.y + dx / length * RMG_AOD_BRIDGE_HALF;
+			/* The trench runs straight and square under the whole deck, not only along its middle line: along each
+				side of the deck the floor it crosses lies where the middle line's does, within a cell, and is as wide
+				within two. Six cells of straight way said nothing about a bend just past the deck's side, and a bridge
+				stood across the corner (the v5 take on seed 1, 2026-12-07: two of three bridges 14 and 16 degrees off
+				square, the trench 16 cells wide under one side and 11 under the other). Every lane's turned copy is
+				asked, since a mirror's cells round off differently. */
+			auto floorUnder = [&]( const RMGPoint& a1, const RMGPoint& a2, Real sideX, Real sideY, Real *centre, Real *width ) -> Bool
+			{
+				Real lo = -1.0f, hi = -1.0f;
+				Int runs = 0;
+				Bool was = FALSE;
+				for( Int k = 0; k <= 80; k++ )
+				{
+					const Real t = (Real)k / 80.0f;
+					const Real cx = a1.m_cellX + ( a2.m_cellX - a1.m_cellX ) * t + sideX;
+					const Real cy = a1.m_cellY + ( a2.m_cellY - a1.m_cellY ) * t + sideY;
+					const Bool floor = nearPath[cellIndex( (Int)floorf( cx + 0.5f ) + RMG_BORDER_CELLS, (Int)floorf( cy + 0.5f ) + RMG_BORDER_CELLS )] <= 0.0f;
+					if( floor && !was )
+						++runs;
+					if( floor )
+					{
+						lo = lo < 0.0f ? t : lo;
+						hi = t;
+					}
+					was = floor;
+				}
+				*centre = ( lo + hi ) * RMG_AOD_BRIDGE_HALF;
+				*width = ( hi - lo ) * 2.0f * RMG_AOD_BRIDGE_HALF;
+				return runs == 1;
+			};
+			const RMGPoint along = { here.x + dx / length, here.y + dy / length };
 			for( Int n = 0; n < shape.m_lanes; n++ )
 			{
 				const Real angle = sector * (Real)n;
 				const RMGPoint a1 = n == 0 ? e1 : turned( e1, angle ), a2 = n == 0 ? e2 : turned( e2, angle ), am = n == 0 ? mid : turned( mid, angle );
 				if( !okEnd( a1 ) || !okEnd( a2 ) || !crossesOne( a1, a2, am ) )
 					return FALSE;
+				if( !square )
+					continue;
+				const RMGPoint ahead = n == 0 ? along : turned( along, angle );
+				const Real sideX = ( ahead.m_cellX - am.m_cellX ) * RMG_AOD_DECK_SIDE, sideY = ( ahead.m_cellY - am.m_cellY ) * RMG_AOD_DECK_SIDE;
+				Real centre[3], width[3];
+				for( Int k = 0; k < 3; k++ )
+					if( !floorUnder( a1, a2, sideX * (Real)( k - 1 ), sideY * (Real)( k - 1 ), &centre[k], &width[k] ) )
+						return FALSE;
+				for( Int k = 0; k < 3; k += 2 )
+					if( fabsf( centre[k] - centre[1] ) > 1.0f || fabsf( width[k] - width[1] ) > 2.0f )
+						return FALSE;
 			}
 			return TRUE;
 		};
@@ -12800,11 +12843,14 @@ void RMGLayout::buildAod( void )
 					missing = !reached[r] && regionSize[r] >= RMG_AOD_POCKET;
 				if( !missing )
 					break;
+				// a square deck if one joins the pocket, else any: one seat's terraces had no square place and
+				// its far plateau, 51314 cells, went without a bridge at all
 				Bool added = FALSE;
+				for( Int pass = 0; pass < 2 && !added; pass++ )
 				for( Int i = 6; i + 6 < (Int)lane.size() && !added; i++ )
 				{
 					RMGPoint e1, e2;
-					if( !candidateAt( i, e1, e2 ) )
+					if( !candidateAt( i, e1, e2, pass == 0 ) )
 						continue;
 					Bool crowded = beside( e1, e2 );		// not beside a bridge already there, nor its end by another's
 					for( UnsignedInt k = 0; k < picked.size() && !crowded; k++ )

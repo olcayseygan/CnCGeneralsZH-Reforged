@@ -17194,16 +17194,16 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 {
 	CHECK( bootOnce() );
 
-	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 28 );
+	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 29 );
 
 	struct RMGFingerprint { Int m_seed, m_players, m_cells, m_style; UnsignedInt m_crc; };
 	static const RMGFingerprint theFingerprints[] =
 	{
-		{ 0, 2, 64, 0, 0xB5A90393 },
-		{ 12345, 4, 96, 0, 0xE799DC94 },
-		{ 7, 8, 128, 0, 0x8ADEBA96 },
-		{ 7, 4, 200, 1, 0xDEC8D765 },
-		{ 7, 6, 0, 6, 0x7D0096CF },		// sym3, the symmetric team map for three teams of two
+		{ 0, 2, 64, 0, 0xBDA90393 },
+		{ 12345, 4, 96, 0, 0xE79BDC94 },
+		{ 7, 8, 128, 0, 0x8BDEBA96 },
+		{ 7, 4, 200, 1, 0xDED0D765 },
+		{ 7, 6, 0, 6, 0x7D009ECF },		// sym3, the symmetric team map for three teams of two
 	};
 	const Int numFingerprints = sizeof(theFingerprints) / sizeof(theFingerprints[0]);
 
@@ -17227,9 +17227,9 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 	struct LaneFingerprint { Int m_seed, m_players; const char *m_style; UnsignedInt m_crc; };
 	static const LaneFingerprint theLaneFingerprints[] =
 	{
-		{ 3, 2, "lane", 0xD09B4C6E },
-		{ 3, 6, "lane", 0x364E27CB },
-		{ 3, 2, "lanea1b12", 0xB45AEF61 },
+		{ 3, 2, "lane", 0xD09B4C7E },
+		{ 3, 6, "lane", 0x764E27CB },
+		{ 3, 2, "lanea1b12", 0xB45AEFE1 },
 	};
 	for( Int i = 0; i < (Int)( sizeof( theLaneFingerprints ) / sizeof( theLaneFingerprints[0] ) ); i++ )
 	{
@@ -34429,6 +34429,43 @@ TEST(an_aod_map_walks_every_lane_from_its_entry_to_the_exit)
 				overFloor = overFloor || theRMGParse.m_heights[cellOf( at )] < 30;
 			}
 			CHECK( overFloor );
+			/* The trench runs square under the whole deck, not only its middle line: along each side of the 83-unit
+				deck the floor it crosses lies where the middle line's does and is as wide. At v28 a bridge stood across
+				a bend, up to 17 degrees off square, the trench 16 cells wide under one side and 11 under the other. */
+			{
+				const Real ux = e2.x - e1.x, uy = e2.y - e1.y, u = sqrtf( ux * ux + uy * uy );
+				// floor is ground a wall's height under both ends, what a deck spans whatever the floor's own height
+				const Int floorUnder = std::min( theRMGParse.m_heights[cellOf( e1 )], theRMGParse.m_heights[cellOf( e2 )] ) - 19;
+				Real centre[3], width[3];
+				for( Int k = 0; k < 3; k++ )
+				{
+					const Real side = 45.0f * (Real)( k - 1 );
+					Real lo = -1.0f, hi = -1.0f;
+					for( Int s = 0; s <= 80; s++ )
+					{
+						Coord3D at = e1;
+						at.x += ux * (Real)s / 80.0f - uy / u * side;
+						at.y += uy * (Real)s / 80.0f + ux / u * side;
+						if( theRMGParse.m_heights[cellOf( at )] < floorUnder )
+						{
+							lo = lo < 0.0f ? (Real)s : lo;
+							hi = (Real)s;
+						}
+					}
+					centre[k] = 0.5f * ( lo + hi ) * u / 80.0f;
+					width[k] = ( hi - lo ) * u / 80.0f;
+				}
+				/* The two sides, 90 units apart, give the skew; 22 units is under 14 degrees. The generator squares
+					the carved floor six cells out, and the ground here also has the wall's foot and a cell's rounding
+					at each edge: its decks read up to 21. The middle line is no witness to it: a notch in the floor
+					under it moved it 10 units on decks whose sides agreed to 2. */
+				const Bool square = fabsf( centre[2] - centre[0] ) <= 22.0f
+					&& fabsf( width[0] - width[1] ) <= 35.0f && fabsf( width[2] - width[1] ) <= 35.0f;
+				if( !square )
+					printf( "  aod %s at %d seats: bridge %d stands off square, floor at %.0f/%.0f %.0f/%.0f %.0f/%.0f along its sides and middle\n",
+						RandomMapGenerator::aodFamilyName( got ), clamped.m_numPlayers, bridgeCount, centre[0], width[0], centre[1], width[1], centre[2], width[2] );
+				CHECK( square );
+			}
 			Coord3D mid;
 			mid.x = 0.5f * ( e1.x + e2.x );
 			mid.y = 0.5f * ( e1.y + e2.y );

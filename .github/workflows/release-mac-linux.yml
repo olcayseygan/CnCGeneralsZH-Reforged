@@ -54,6 +54,8 @@ jobs:
             libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libdrm-dev libgbm-dev libvulkan-dev \
             libfontconfig-dev lld unifdef spirv-tools
       - name: Build and ctest
+        env:
+          ZH_TEST_PROGRESS: 1  # a failing binary's output names the test it died in
         run: ./build-linux.sh Release test
 
   linux-package:
@@ -155,8 +157,10 @@ jobs:
             universal="-DZH_X86_64_GENERALS=$RUNNER_TEMP/x86_64/generals"
           fi
           cmake -S GeneralsMD/Code -B build-mac -G Ninja -DCMAKE_BUILD_TYPE=Release $universal
-      - name: Build, ctest and the app
-        run: ./build-macos.sh Release test
+      # The app first and uploaded, so testers get it even when a test fails; ctest runs last and
+      # still fails the job, and with it the release.
+      - name: Build the app
+        run: ./build-macos.sh Release
       - name: Zip the app
         run: |
           version=$(awk '/#define VERSION_MAJOR/ {a=$3} /#define VERSION_MINOR/ {b=$3} /#define VERSION_BUILDNUM/ {c=$3} END {print a"."b"."c}' build-mac/generated/BuildVersion.h)
@@ -176,6 +180,10 @@ jobs:
           name: symbols-macos
           path: ${{ runner.temp }}/*-dSYM.zip
           retention-days: 90
+      - name: Build everything and ctest
+        env:
+          ZH_TEST_PROGRESS: 1
+        run: ./build-macos.sh Release test
 
   release:
     name: Attach to the release

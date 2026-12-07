@@ -281,6 +281,8 @@ static void gpu()
 }
 int main(int argc,char **argv)
 {
-    cpu();if(argc>1 && !std::strcmp(argv[1],"--gpu")){if(!SDL_Init(SDL_INIT_VIDEO))return 77;gpu();SDL_Quit();}
+    cpu();if(argc>1 && !std::strcmp(argv[1],"--gpu")){if(!SDL_Init(SDL_INIT_VIDEO))return 77;
+        if(!SDL_GPUSupportsShaderFormats(SDL_GPU_SHADERFORMAT_SPIRV|SDL_GPU_SHADERFORMAT_MSL,nullptr)){std::printf("GPU UNAVAILABLE: %s\n",SDL_GetError());SDL_Quit();return 77;}
+        gpu();SDL_Quit();}
     std::printf("SDL heat distortion: %u checks, %u failures\n",checks,failures);return failures?1:0;
 }

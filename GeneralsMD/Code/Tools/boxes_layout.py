@@ -519,7 +519,8 @@ def touch_selfcheck(menu, desktop_text):
         l, t, r, b = node.rect[:4]
         if r - l < T_TARGET or b - t < T_TARGET:
             problems.append("%sTouch.wnd: %s is %dx%d, under 48 dp" % (menu, short(node), r - l, b - t))
-    if not problems and touch_build(desktop_text, menu).text() != text:
+    # WND writers use CRLF; Git checkouts may use LF.
+    if not problems and touch_build(desktop_text, menu).text().replace("\r\n", "\n") != text.replace("\r\n", "\n"):
         problems.append("%sTouch.wnd is not what this script writes from %s.wnd" % (menu, menu))
     return problems
 
@@ -561,7 +562,8 @@ def selfcheck():
             problems.append("%s.wnd: the box is at %s, the design's is %s" % (menu, window.rect[:4], box))
         if box[2] - box[0] in (BOX_MENU, BOX_QUESTION, BOX_LIST) and (box[2] - box[0]) % 8:
             problems.append("%s.wnd: a box width off frame A's 8 px ticks" % menu)
-        if len(problems) == before and build(wndlayout.parse(text), menu).text() != text:
+        # WND writers use CRLF; Git checkouts may use LF.
+        if len(problems) == before and build(wndlayout.parse(text), menu).text().replace("\r\n", "\n") != text.replace("\r\n", "\n"):
             problems.append("%s.wnd is not what this script writes from it" % menu)
         if menu in TOUCH_FORMS:
             problems.extend(touch_selfcheck(menu, text))

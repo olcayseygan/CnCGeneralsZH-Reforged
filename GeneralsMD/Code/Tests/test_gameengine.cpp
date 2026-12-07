@@ -17917,7 +17917,9 @@ TEST(a_template_map_comes_out_the_same_twice_and_every_start_walks_to_every_othe
 	RandomMapGenerator::generate( exemplarSettings, exemplar );
 
 	// the bytes themselves, pinned like the generator's: a change here is a change to every template map's name
-	static const UnsignedInt theTemplateFingerprints[2] = { 0xAE51EE10u, 0xF5005388u };
+	// Re-pinned for eadc837a1 (AOD bridges), whose version bump 28 -> 29 moved one bit of each, as it did
+	// the generator's own pins; the template map's bytes did not change.
+	static const UnsignedInt theTemplateFingerprints[2] = { 0xAE61EE10u, 0xFD005388u };
 	for( Int players = 2; players <= 8; players += 6 )
 	{
 		RandomMapSettings settings;
@@ -19459,7 +19461,8 @@ TEST(a_template_maps_rules_are_served_beside_it_and_in_its_name)
 	exemplar.m_numPlayers = 2;
 	std::vector<char> mapBytes;
 	RandomMapGenerator::generate( exemplar, mapBytes );
-	FILE *fp = fopen( "maps\\rmgtest rules\\rmgtest rules.map", "wb" );
+	// written with '/', which fopen takes on Windows too; on POSIX a '\' is part of the file's name
+	FILE *fp = fopen( "maps/rmgtest rules/rmgtest rules.map", "wb" );
 	CHECK( fp != NULL );
 	if( fp )
 	{
@@ -19467,7 +19470,7 @@ TEST(a_template_maps_rules_are_served_beside_it_and_in_its_name)
 		fclose( fp );
 	}
 	const char *const rules = "Weather\r\n  SnowEnabled = Yes\r\nEnd\r\n";
-	writeFile( "maps\\rmgtest rules\\map.ini", rules );
+	writeFile( "maps/rmgtest rules/map.ini", rules );
 
 	RandomMapSettings settings;
 	settings.m_seed = 77;
@@ -22667,8 +22670,10 @@ TEST(ai_persona_normal_row_is_neutral)
 	for( Int k = 0; k < AIBUY_KIND_COUNT; ++k )
 		CHECK_EQ( normal.m_buy[ k ], 0 );
 	CHECK_EQ( aiPersonaEnemyCost( AIPERSONA_NORMAL, 12345.0f, 0.7f, TRUE ), 12345.0f );
-	// an unknown value plays Normal rather than reading past the table
-	CHECK( &aiPersonaWeights( (AIPersonality)99 ) == &normal );
+	// an unknown value plays Normal rather than reading past the table; a runtime int, since clang
+	// rejects a constant outside the enum's range (-Wenum-constexpr-conversion)
+	volatile Int unknown = 99;
+	CHECK( &aiPersonaWeights( (AIPersonality)unknown ) == &normal );
 }
 
 TEST(ai_persona_names_round_trip)
@@ -35968,7 +35973,7 @@ TEST(flowfield_smoothing_leaves_no_second_goal)
 /* A LAN name past the protocol's 12 letters is sent cut with the ellipsis as its twelfth, never chopped bare. */
 TEST(lan_name_past_its_limit_is_cut_with_an_ellipsis)
 {
-	CHECK( LobbyCutName( UnicodeString( u"DESKTOP-A6QKV3R" ), 12 ) == UnicodeString( u"DESKTOP-A6Q…" ) );
+	CHECK( LobbyCutName( UnicodeString( u"DESKTOP-A6QKV3R" ), 12 ) == UnicodeString( u"DESKTOP-A6Q\u2026" ) );
 	CHECK( LobbyCutName( UnicodeString( u"DESKTOP-A6QK" ), 12 ) == UnicodeString( u"DESKTOP-A6QK" ) );
 	CHECK( LobbyCutName( UnicodeString( u"Tank" ), 12 ) == UnicodeString( u"Tank" ) );
 }

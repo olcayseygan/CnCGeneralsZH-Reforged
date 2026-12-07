@@ -272,6 +272,7 @@ int main(int argc,char **argv) {
         std::printf("GPU UNAVAILABLE: CPU-only compile\n");return 77;
 #else
         if(!SDL_Init(SDL_INIT_VIDEO)) {std::printf("GPU UNAVAILABLE: %s\n",SDL_GetError());return 77;}
+        if(!SDL_GPUSupportsShaderFormats(SDL_GPU_SHADERFORMAT_SPIRV|SDL_GPU_SHADERFORMAT_MSL,nullptr)) {std::printf("GPU UNAVAILABLE: %s\n",SDL_GetError());SDL_Quit();return 77;}
         gpu();SDL_Quit();
 #endif
     }

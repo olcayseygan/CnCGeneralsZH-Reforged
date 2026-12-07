@@ -209,6 +209,7 @@ int main(int argc,char **argv)
     cpu();
     if(argc>1 && !std::strcmp(argv[1],"--gpu")) {
         if(!SDL_Init(SDL_INIT_VIDEO)){std::printf("GPU unavailable: %s\n",SDL_GetError());return 77;}
+        if(!SDL_GPUSupportsShaderFormats(SDL_GPU_SHADERFORMAT_SPIRV|SDL_GPU_SHADERFORMAT_MSL,nullptr)){std::printf("GPU unavailable: %s\n",SDL_GetError());SDL_Quit();return 77;}
         gpu();SDL_Quit();
     }
     std::printf("SDL blast distortion: %u checks, %u failures\n",checks,failures);return failures ? 1 : 0;

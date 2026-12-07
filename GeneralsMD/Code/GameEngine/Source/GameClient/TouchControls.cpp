@@ -5039,7 +5039,7 @@ UnicodeString fanTitle( const Item &item )
 	UnicodeString title = itemLabel( item );
 	if (item.cost > 0)
 	{
-		title.concat( UnicodeString( u" · $" ) );
+		title.concat( UnicodeString( u" \u00B7 $" ) );
 		title.concat( grouped( item.cost ) );
 	}
 	return title;

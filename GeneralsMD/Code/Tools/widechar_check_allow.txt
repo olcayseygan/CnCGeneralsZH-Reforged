@@ -26,3 +26,8 @@ Libraries/Source/WWVegas/WWLib/ini.h	*	INIClass::Put_Wide_String/Get_Wide_String
 Libraries/Include/Platform/MSVCCompat.h	*	_wcsnicmp, whose one caller is EarlyCommandLine.h matching option names against the wchar_t command line (see that entry); takes wchar_t*, so WideChar text cannot reach it without a compile error
 Tests/test_widechar_file.cpp	L'	the control test writes one wchar_t with fputwc on a byte-oriented stream, to show the replay defect C1 (g) removed; no WideChar text is involved
 Tests/test_widechar_file.cpp	fputwc	the same control test (see the L' entry)
+GameEngine/Source/Common/GameEngine.cpp	L"	the -auto* skirmish and LAN switches, passed to EarlyCommandLine.h's wchar_t reader
+GameEngine/Source/GameClient/GUI/Shell/Shell.cpp	L"	a shell switch passed to EarlyCommandLine.h's wchar_t reader
+GameEngine/Source/GameLogic/System/AodDirector.cpp	L"	a switch's value read through EarlyCommandLine.h's wchar_t reader
+GameEngine/Source/GameNetwork/LANAPICallbacks.cpp	L"	the -auto* LAN switches, passed to EarlyCommandLine.h's wchar_t reader
+GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DRagdoll.cpp	L"	a switch passed to EarlyCommandLine.h's wchar_t reader

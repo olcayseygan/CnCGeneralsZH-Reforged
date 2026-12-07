@@ -5089,8 +5089,9 @@ TEST(water_polygon_draw_snapshot_survives_live_height_geometry_and_lifetime_chan
         water.takeReadsForRender();
         checkDraw(false,0,0);
     }
+    // ~WaterRenderObjClass already deleted settings, the current TheWaterTransparency; a second
+    // deleteInstance here freed the pool block twice ("memory pool block header overwritten")
     TheWaterTransparency=saved;
-    settings->deleteInstance();
     TheWritableGlobalData->m_waterStyle=savedStyle;
 }
 

@@ -264,7 +264,8 @@ def selfcheck():
         stale = [w.name for w in layout.root.walk() if tuple(w.rect[4:]) != BOARD]
         if stale:
             problems.append("%s.wnd: %d windows not authored at 1920x1080, %s first" % (menu, len(stale), stale[0]))
-        if len(problems) == before and build(wndlayout.parse(text), menu).text() != text:
+        # WND writers use CRLF; Git checkouts may use LF.
+        if len(problems) == before and build(wndlayout.parse(text), menu).text().replace("\r\n", "\n") != text.replace("\r\n", "\n"):
             problems.append("%s.wnd is not what this script writes from it" % menu)
     for menu, window, rect in HELD:
         if menu in masters:

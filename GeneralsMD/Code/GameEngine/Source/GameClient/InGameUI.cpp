@@ -4150,11 +4150,11 @@ void InGameUI::powerUsedMessage( const Player *owner, const UnicodeString &power
 		return;
 	Player *user = const_cast< Player * >( owner );	// the getters below are not const; nothing is changed
 	UnicodeString text = user->getPlayerDisplayName();
-	text.concat( L':' );
-	text.concat( L' ' );
+	text.concat( u':' );
+	text.concat( u' ' );
 	// the button's label, less its hotkey's '&'
 	for( const WideChar *letter = power.str(); *letter != 0; letter++ )
-		if( *letter != L'&' )
+		if( *letter != u'&' )
 			text.concat( *letter );
 	AsciiString logged;
 	logged.translate( text );

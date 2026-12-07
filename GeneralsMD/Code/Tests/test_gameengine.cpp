@@ -36253,6 +36253,29 @@ TEST(koth_board_shows_the_top_three_and_the_viewers_team_below_them)
 }
 
 // every start walks to every other, its money and the hill's crown up a ramp, at every seat count, the room's size and the least
+TEST(koth_ramps_climb_at_one_even_grade_with_no_step_or_cliff_cell)
+{
+	CHECK( bootOnce() );
+	for( Int players = 2; players <= 8; players++ )
+	{
+		for( Int seed = 1; seed <= 4; seed++ )
+		{
+			RandomMapSettings settings;
+			settings.m_style = RandomMapGenerator::styleNamed( "koth" );
+			settings.m_seed = seed * 7 + players;
+			settings.m_numPlayers = players;
+			if( seed % 2 == 0 )
+				settings.m_playableCells = 1;
+			RandomMapGenerator::clampSettings( settings );
+			Int rampCells = 0;
+			const Int faults = RandomMapGenerator::kothRampFaults( settings, &rampCells );
+			// every ramp at least 4 cells wide and 15 long
+			CHECK( rampCells >= std::min( 8, players >= 4 ? players : 2 * players ) * 4 * 15 );
+			CHECK_EQ( faults, 0 );
+		}
+	}
+}
+
 TEST(koth_map_every_start_walks_to_the_others_and_up_to_the_crown)
 {
 	CHECK( bootOnce() );

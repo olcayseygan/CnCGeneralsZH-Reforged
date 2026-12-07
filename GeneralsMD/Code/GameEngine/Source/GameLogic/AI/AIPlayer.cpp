@@ -695,10 +695,14 @@ m_role(AIROLE_AGGRESSIVE)
 	m_scoutTimer += computeUpdatePhase( playerIndex, SCOUT_CHECK_RATE );
 }
 
+static void releaseStartFields( void );
+
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
 AIPlayer::~AIPlayer()
 {
+	// the seats go with the match, and the kept start fields with them
+	releaseStartFields();
 	clearTeamsInQueue();
 	delete m_identity;
 	m_identity = NULL;
@@ -1607,6 +1611,90 @@ static Int groundAt( const std::vector<UnsignedShort> &field, const Coord3D *pos
 	return field[ cell.y * width + cell.x ];
 }
 
+/** Fields flooded from one start each, kept for every seat.  The Turtle's choke search (turtleChokes) wants
+	* one from every start an enemy may be at, and a field from a point is the same whoever asks: on a
+	* 32-player map one seat flooded 31 of them in one frame, 356 ms, and the next seat flooded the same 31
+	* again.  A kept field answers only while the ground and the bridges are those it was flooded on, the
+	* rule the kept walkability above keeps, so a kept field and a fresh flood are the same field and a
+	* load, which starts with none, floods what it asks for.  ponytail: about 1.4 MB a start on a 32-player
+	* map, kept until the ground changes; drop the far starts' if memory ever matters. */
+struct AIStartField
+{
+	Coord3D m_at;
+	UnsignedInt m_walk;
+	UnsignedInt m_bridges;
+	std::vector<UnsignedShort> m_field;
+};
+static std::vector<AIStartField> theStartFields;
+
+static const std::vector<UnsignedShort> *keptStartField( const Coord3D *at, UnsignedInt walk, UnsignedInt bridges )
+{
+	for( size_t i = 0; i < theStartFields.size(); ++i )
+	{
+		const AIStartField &kept = theStartFields[ i ];
+		if( kept.m_at.x == at->x && kept.m_at.y == at->y && kept.m_walk == walk && kept.m_bridges == bridges )
+			return &kept.m_field;
+	}
+	return NULL;
+}
+
+/** Keeps field, which it empties, as the one from at, and lets go of every field of other ground. */
+static const std::vector<UnsignedShort> &keepStartField( const Coord3D *at, UnsignedInt walk, UnsignedInt bridges,
+																												std::vector<UnsignedShort> &field )
+{
+	size_t kept = 0;
+	for( size_t i = 0; i < theStartFields.size(); ++i )
+	{
+		const AIStartField &old = theStartFields[ i ];
+		if( old.m_walk != walk || old.m_bridges != bridges || ( old.m_at.x == at->x && old.m_at.y == at->y ) )
+			continue;
+		if( kept != i )
+			theStartFields[ kept ] = std::move( theStartFields[ i ] );
+		++kept;
+	}
+	theStartFields.resize( kept );
+	theStartFields.push_back( AIStartField() );
+	AIStartField &added = theStartFields.back();
+	added.m_at = *at;
+	added.m_walk = walk;
+	added.m_bridges = bridges;
+	added.m_field.swap( field );
+	DEBUG_LOG(("AI STARTFIELD frame %d keeps the field from (%.0f,%.0f), %d kept\n", TheGameLogic->getFrame(), at->x, at->y,
+		(Int)theStartFields.size()));
+	return added.m_field;
+}
+
+/** The kept field from at, flooded now when there is none. */
+static const std::vector<UnsignedShort> &startField( const Coord3D *at, UnsignedInt walk, UnsignedInt bridges )
+{
+	const std::vector<UnsignedShort> *kept = keptStartField( at, walk, bridges );
+	if( kept )
+		return *kept;
+	std::vector<UnsignedShort> field;
+	floodWholeGrid( at, 1, field, walk, bridges );
+	return keepStartField( at, walk, bridges, field );
+}
+
+/** One start's field flooding ahead of the ask over frames, whichever seat's turn it is to push it on, with
+	* a budget of its own so the seats' own floods (stepGroundFields) run as they did. */
+static const Int START_FIELD_CELLS_PER_FRAME = 100000;
+static AIGroundField theStartFlood;
+static Bool theStartFloodOn = FALSE;
+static Coord3D theStartFloodAt;
+static UnsignedInt theStartFloodWalk = 0;
+static UnsignedInt theStartFloodBridges = 0;
+static Int theStartFloodColumn = 0;
+static UnsignedInt theStartBudgetFrame = 0;		///< the frame the budget is for, plus one; 0 for none
+static Int theStartBudget = 0;
+
+static void releaseStartFields( void )
+{
+	std::vector<AIStartField>().swap( theStartFields );
+	theStartFlood.release();
+	theStartFloodOn = FALSE;
+	theStartBudgetFrame = 0;
+}
+
 // ------------------------------------------------------------------------------------------------
 /** How far every cell of the map is from the base center by the ground.  The building searches and
 	* the defence scoring all ask the same question, whether a spot is joined to the base by ground a
@@ -1725,6 +1813,7 @@ void AIPlayer::stepGroundFields( void )
 	if( !isSkirmishAI() || !m_baseCenterSet || TheAI == NULL || TheAI->pathfinder() == NULL )
 		return;
 	const UnsignedInt now = TheGameLogic->getFrame();
+	floodStartsAhead();
 	if( m_groundFloodKind == GROUND_FLOOD_NONE )
 	{
 		const UnsignedInt bridges = bridgesDownKey();
@@ -1750,6 +1839,64 @@ void AIPlayer::stepGroundFields( void )
 	}
 	if( theGroundBudget > 0 )
 		theGroundBudget = workGroundFlood( theGroundBudget );
+}
+
+/** The kept start fields (startField) turtleChokes will read, flooded ahead a frame's budget at a time: the
+	* first start this seat's enemy may be at that has none.  Only how soon a field is there changes, never
+	* what it holds. */
+void AIPlayer::floodStartsAhead( void )
+{
+	// only seats that ask: a match with no Turtle and no Demolition trapper floods and keeps nothing
+	if( m_persona != AIPERSONA_TURTLE && !( identityOn() && m_identity->asksChokes() ) )
+		return;
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if( theStartBudgetFrame != now + 1 )
+	{
+		theStartBudgetFrame = now + 1;
+		theStartBudget = START_FIELD_CELLS_PER_FRAME;
+	}
+	if( theStartBudget <= 0 )
+		return;
+	const UnsignedInt walk = PathfindCell::getWalkGeneration();
+	const UnsignedInt bridges = bridgesDownKey();
+	if( theStartFloodOn && ( theStartFloodWalk != walk || theStartFloodBridges != bridges ) )
+	{
+		theStartFlood.release();
+		theStartFloodOn = FALSE;
+	}
+	if( !theStartFloodOn )
+	{
+		Coord3D starts[ MAX_PLAYER_COUNT ];
+		const Int count = possibleEnemyStarts( starts, NULL );
+		Int pick = 0;
+		while( pick < count && keptStartField( &starts[ pick ], walk, bridges ) )
+			++pick;
+		if( pick == count )
+			return;
+		theStartFloodOn = TRUE;
+		theStartFloodAt = starts[ pick ];
+		theStartFloodWalk = walk;
+		theStartFloodBridges = bridges;
+		startWholeGridFlood( theStartFlood, &theStartFloodAt, 1 );
+		theStartFloodColumn = takeKeptWalk( theStartFlood, walk, bridges ) ? theStartFlood.getWidth() : 0;
+	}
+	const Int width = theStartFlood.getWidth();
+	const Int columnCost = max<Int>( 1, theStartFlood.getHeight() );
+	while( theStartFloodColumn < width && theStartBudget > 0 )
+	{
+		readGroundWalkability( theStartFlood, theStartFloodColumn, theStartFloodColumn + 1 );
+		++theStartFloodColumn;
+		theStartBudget -= columnCost;
+		if( theStartFloodColumn == width )
+			keepWalk( theStartFlood, walk, bridges );
+	}
+	if( theStartFloodColumn < width || !theStartFlood.step( &theStartBudget ) )
+		return;
+	std::vector<UnsignedShort> field;
+	theStartFlood.takeField( field );
+	theStartFloodOn = FALSE;
+	if( keptStartField( &theStartFloodAt, walk, bridges ) == NULL )
+		keepStartField( &theStartFloodAt, walk, bridges, field );
 }
 
 /** Flooded ahead and not asked for, so the first ask still checks the ground is what it read. */
@@ -7835,8 +7982,9 @@ Int AIPlayer::possibleEnemyStarts( Coord3D *starts, Int *known )
 
 //----------------------------------------------------------------------------------------------------------
 /** ZH has no wall to build, so the Turtle's wall is its guns packed across the narrowest place on each
-	* enemy's road in (aiFindChoke), a base radius or two out.  Flooded once per enemy, and again only
-	* when the base center, an enemy's address or a bridge changes. */
+	* enemy's road in (aiFindChoke), a base radius or two out.  Worked out again only when the base center,
+	* an enemy's address or a bridge changes, from the kept start fields (startField), which the seats flood
+	* ahead over frames (floodStartsAhead). */
 //----------------------------------------------------------------------------------------------------------
 const std::vector<Coord3D> &AIPlayer::turtleChokes( void )
 {
@@ -7869,19 +8017,25 @@ const std::vector<Coord3D> &AIPlayer::turtleChokes( void )
 	groundGridSize( &width, &height );
 	const Real WORLD_TO_GROUND = AI_GROUND_STEP / PATHFIND_CELL_SIZE_F;
 	const UnsignedInt walk = PathfindCell::getWalkGeneration();
+	const Int nearest = REAL_TO_INT( TURTLE_CHOKE_NEAR * m_baseRadius * WORLD_TO_GROUND );
+	const Int farthestAny = REAL_TO_INT( TURTLE_CHOKE_FAR * m_baseRadius * WORLD_TO_GROUND );
+	// the only cells any road's choke can be in, one pass for every threat instead of a pass of the whole map each
+	std::vector<Int> nearBase;
+	for( Int i = 0; i < width * height; ++i )
+		if( fromBase[ i ] != AI_GROUND_UNREACHED && (Int)fromBase[ i ] >= nearest && (Int)fromBase[ i ] <= farthestAny )
+			nearBase.push_back( i );
 	for( Int t = 0; t < threatCount; ++t )
 	{
-		std::vector<UnsignedShort> fromThreat;
-		floodWholeGrid( &threats[ t ], 1, fromThreat, walk, bridges );		// one read of the ground for all of them
+		const std::vector<UnsignedShort> &fromThreat = startField( &threats[ t ], walk, bridges );
 		const Int route = groundAt( fromThreat, &m_baseCenter );
 		if( route == AI_GROUND_UNREACHED )
 			continue;
-		const Int nearest = REAL_TO_INT( TURTLE_CHOKE_NEAR * m_baseRadius * WORLD_TO_GROUND );
-		Int farthest = REAL_TO_INT( TURTLE_CHOKE_FAR * m_baseRadius * WORLD_TO_GROUND );
+		Int farthest = farthestAny;
 		if( farthest > REAL_TO_INT( TURTLE_CHOKE_ROAD_SHARE * INT_TO_REAL( route ) ) )
 			farthest = REAL_TO_INT( TURTLE_CHOKE_ROAD_SHARE * INT_TO_REAL( route ) );
 		Int roadCells = 0;
-		const Int cell = aiFindChoke( &fromBase[ 0 ], &fromThreat[ 0 ], width, width * height, route, nearest, farthest, &roadCells );
+		const Int cell = aiFindChokeAmong( &fromBase[ 0 ], &fromThreat[ 0 ], width, nearBase.empty() ? NULL : &nearBase[ 0 ],
+			(Int)nearBase.size(), route, nearest, farthest, &roadCells );
 		if( cell < 0 )
 			continue;
 		Coord3D choke;

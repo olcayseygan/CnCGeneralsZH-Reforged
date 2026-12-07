@@ -2582,8 +2582,28 @@ Real aiFireSampleWeight( Real baseToThreat, Real sampleToThreat, Real reach, Boo
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The band of the road cell i is in, -1 for a cell off the road or outside every band. */
+static Int chokeBandOf( const UnsignedShort *fromBase, const UnsignedShort *fromThreat, Int i, Int routeLength, Int minDistance,
+											 Int maxDistance, Int bands )
+{
+	const Int b = fromBase[ i ];
+	const Int t = fromThreat[ i ];
+	if( b == AI_GROUND_UNREACHED || t == AI_GROUND_UNREACHED || b < minDistance || b > maxDistance || b > t )
+		return -1;
+	if( ( b + t ) * 100 > routeLength * AI_CHOKE_SLACK_PERCENT )
+		return -1;
+	const Int band = ( b - minDistance ) / AI_CHOKE_BAND;
+	return band < bands ? band : -1;
+}
+
 Int aiFindChoke( const UnsignedShort *fromBase, const UnsignedShort *fromThreat, Int width, Int cells, Int routeLength,
 								 Int minDistance, Int maxDistance, Int *roadCells )
+{
+	return aiFindChokeAmong( fromBase, fromThreat, width, NULL, cells, routeLength, minDistance, maxDistance, roadCells );
+}
+
+Int aiFindChokeAmong( const UnsignedShort *fromBase, const UnsignedShort *fromThreat, Int width, const Int *among, Int amongCount,
+											Int routeLength, Int minDistance, Int maxDistance, Int *roadCells )
 {
 	*roadCells = 0;
 	// whole bands only: a sliver at the far end holds few cells because it is thin, not narrow
@@ -2593,19 +2613,12 @@ Int aiFindChoke( const UnsignedShort *fromBase, const UnsignedShort *fromThreat,
 	std::vector<Int> count( bands, 0 );
 	std::vector<Real> sumX( bands, 0.0f );
 	std::vector<Real> sumY( bands, 0.0f );
-	std::vector<Int> bandOf( cells, -1 );
-	for( Int i = 0; i < cells; ++i )
+	for( Int k = 0; k < amongCount; ++k )
 	{
-		const Int b = fromBase[ i ];
-		const Int t = fromThreat[ i ];
-		if( b == AI_GROUND_UNREACHED || t == AI_GROUND_UNREACHED || b < minDistance || b > maxDistance || b > t )
+		const Int i = among ? among[ k ] : k;
+		const Int band = chokeBandOf( fromBase, fromThreat, i, routeLength, minDistance, maxDistance, bands );
+		if( band < 0 )
 			continue;
-		if( ( b + t ) * 100 > routeLength * AI_CHOKE_SLACK_PERCENT )
-			continue;
-		const Int band = ( b - minDistance ) / AI_CHOKE_BAND;
-		if( band >= bands )
-			continue;
-		bandOf[ i ] = band;
 		++count[ band ];
 		sumX[ band ] += INT_TO_REAL( i % width );
 		sumY[ band ] += INT_TO_REAL( i / width );
@@ -2634,9 +2647,10 @@ Int aiFindChoke( const UnsignedShort *fromBase, const UnsignedShort *fromThreat,
 	const Real midY = sumY[ best ] / INT_TO_REAL( count[ best ] );
 	Int choke = -1;
 	Real chokeSqr = 0.0f;
-	for( Int i = 0; i < cells; ++i )
+	for( Int k = 0; k < amongCount; ++k )
 	{
-		if( bandOf[ i ] != best )
+		const Int i = among ? among[ k ] : k;
+		if( chokeBandOf( fromBase, fromThreat, i, routeLength, minDistance, maxDistance, bands ) != best )
 			continue;
 		const Real d = sqr( INT_TO_REAL( i % width ) - midX ) + sqr( INT_TO_REAL( i / width ) - midY );
 		if( choke < 0 || d < chokeSqr )

@@ -22888,6 +22888,39 @@ TEST(ai_persona_turtle_finds_the_gap_in_the_wall)
 	CHECK_EQ( aiFindChoke( NULL, NULL, 40, 0, 10, 20, 10, &roadCells ), -1 );		// no band at all
 }
 
+TEST(ai_persona_turtle_choke_among_the_near_cells_is_the_choke_among_all)
+{
+	Bool walled = TRUE;
+	std::vector<UnsignedShort> fields[ 2 ];
+	const Int sourceX[ 2 ] = { 0, CHOKE_TEST_WIDTH - 1 };
+	for( Int f = 0; f < 2; ++f )
+	{
+		AIGroundFlood flood( CHOKE_TEST_WIDTH, CHOKE_TEST_HEIGHT, chokeTestWalkable, &walled );
+		flood.addSource( sourceX[ f ], CHOKE_TEST_ROW );
+		Int x, y, d;
+		while( flood.next( &x, &y, &d ) )
+			;
+		fields[ f ].swap( flood.field() );
+	}
+	const Int route = fields[ 1 ][ CHOKE_TEST_ROW * CHOKE_TEST_WIDTH ];
+	const Int nearest = 4 * AI_GROUND_STEP;
+	const Int farthest = 17 * AI_GROUND_STEP;
+	std::vector<Int> nearBase;
+	for( Int i = 0; i < CHOKE_TEST_WIDTH * CHOKE_TEST_HEIGHT; ++i )
+		if( fields[ 0 ][ i ] != AI_GROUND_UNREACHED && fields[ 0 ][ i ] >= nearest && fields[ 0 ][ i ] <= farthest )
+			nearBase.push_back( i );
+	Int allRoad = 0;
+	Int nearRoad = 0;
+	const Int all = aiFindChoke( &fields[ 0 ][ 0 ], &fields[ 1 ][ 0 ], CHOKE_TEST_WIDTH, CHOKE_TEST_WIDTH * CHOKE_TEST_HEIGHT, route,
+		nearest, farthest, &allRoad );
+	const Int among = aiFindChokeAmong( &fields[ 0 ][ 0 ], &fields[ 1 ][ 0 ], CHOKE_TEST_WIDTH, &nearBase[ 0 ], (Int)nearBase.size(), route,
+		nearest, farthest, &nearRoad );
+	CHECK( all >= 0 );
+	CHECK_EQ( among, all );
+	CHECK_EQ( nearRoad, allRoad );
+	CHECK( (Int)nearBase.size() < CHOKE_TEST_WIDTH * CHOKE_TEST_HEIGHT );
+}
+
 /** B6: the classic AI disease is sitting on twenty thousand cash while trickling out one unit at a
 	 time.  The existing delays move with wealth, but only one step - past the Wealthy threshold a
 	 hoard of any size buys the same discount.  This is the second step, and it is a decision to

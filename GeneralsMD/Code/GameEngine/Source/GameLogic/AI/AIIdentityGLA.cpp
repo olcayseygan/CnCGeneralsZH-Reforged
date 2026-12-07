@@ -84,6 +84,7 @@ public:
 	virtual Bool powerTarget( const SpecialPowerTemplate *power, Int enemyIndex, Real radius, Coord3D *target );
 	virtual ScienceType sciencePick( ScienceType shared ) const;
 	virtual Real laneScore( const AsciiString &lane, const Coord3D *from, Real shared ) const;
+	virtual Bool asksChokes( void ) const { return hasMove( MOVE_CHOKE_TRAPS ); }
 	virtual void xfer( Xfer *xfer );
 
 private:

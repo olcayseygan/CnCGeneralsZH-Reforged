@@ -629,6 +629,7 @@ protected:
 	Bool groundBaseFresh(UnsignedInt bridges, UnsignedInt walk) const;	///< groundFromBase may answer from what it holds
 	Bool groundThreatsFresh(const Coord3D *threats, Int count, UnsignedInt bridges, UnsignedInt walk) const;
 	void stepGroundFields(void);			///< floods the field the next ask will want over frames, ahead of it
+	void floodStartsAhead(void);			///< floods the enemy starts' fields turtleChokes will read over frames, ahead of it
 	void floodBaseAhead(void);				///< the base's field whole, now, as stepGroundFields would deliver it
 	void beginGroundFlood(Int kind, const Coord3D *from, Int count, UnsignedInt bridges);
 	Int workGroundFlood(Int budget);	///< works the flood under way, delivering it when done; what is left of budget

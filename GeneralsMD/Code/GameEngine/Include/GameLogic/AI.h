@@ -843,6 +843,11 @@ static const Int AI_CHOKE_SLACK_PERCENT = 115;
 static const Int AI_CHOKE_BAND = 4 * AI_GROUND_STEP;
 Int aiFindChoke( const UnsignedShort *fromBase, const UnsignedShort *fromThreat, Int width, Int cells, Int routeLength,
 								 Int minDistance, Int maxDistance, Int *roadCells );
+/** aiFindChoke over the amongCount cells listed in among, in rising order.  The same answer as over every
+	* cell when the list holds every cell whose fromBase lies between minDistance and maxDistance, since no
+	* other cell can be on the road there; among NULL means every cell up to amongCount. */
+Int aiFindChokeAmong( const UnsignedShort *fromBase, const UnsignedShort *fromThreat, Int width, const Int *among, Int amongCount,
+											Int routeLength, Int minDistance, Int maxDistance, Int *roadCells );
 
 static const Int AI_SUPPORT_DEFENSE_WEIGHT = 3;
 Int aiPickBaseDefense( const Int *standing, const Bool *armed, Int count );

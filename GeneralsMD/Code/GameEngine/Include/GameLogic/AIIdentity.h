@@ -98,6 +98,9 @@ public:
 	/// Return another to put it first: one the seat cannot afford yet stops the walk there and saves the points, as
 	/// the shared buyer does for its own list.  Asked once per place per walk, so keep it pure
 	virtual ScienceType sciencePick( ScienceType shared ) const { return shared; }
+	/// TRUE when a move of this general reads the Turtle's chokes (AIPlayer::turtleChokes), so their fields are
+	/// worth flooding ahead (AIPlayer::floodStartsAhead).  Keep it pure
+	virtual Bool asksChokes( void ) const { return FALSE; }
 	/// attack road: the score of a lane a wave weighs, lower taken first (chooseApproachLabel: the known firepower
 	/// along it, never negative for a road that exists; sneakyLane: 0 for the side road its turn takes, 1 for the
 	/// other).  Keep it pure and never negative

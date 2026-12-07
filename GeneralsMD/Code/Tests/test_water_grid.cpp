@@ -5101,11 +5101,27 @@ TEST(water_style_changes_at_render_boundary_without_advancing_paused_time_or_rel
     GlobalData *scratch=NEW GlobalData;TheWritableGlobalData=scratch;
     WaterTransparencySetting *savedTransparency=(WaterTransparencySetting*)TheWaterTransparency.getNonOverloadedPointer();
     TheWaterTransparency=newInstance(WaterTransparencySetting);
-    IDirect3D9 *d3d=Direct3DCreate9(D3D_SDK_VERSION);
-    D3DPRESENT_PARAMETERS parameters={};parameters.BackBufferWidth=16;parameters.BackBufferHeight=16;
-    parameters.BackBufferFormat=D3DFMT_X8R8G8B8;parameters.Windowed=TRUE;
+    // Modern water is asked of DX8Wrapper's device (ModernWater::Supported), so the device is made
+    // through it, offscreen, as the reflection test above does; no GPU means no Modern style to switch.
+    const bool video=SDL_InitSubSystem(SDL_INIT_VIDEO);
+    const char *oldFrames=SDL_GetHint("ZH_OFFSCREEN_FRAMES"), *oldHz=SDL_GetHint("ZH_OFFSCREEN_HZ");
+    const bool hadFrames=oldFrames!=NULL, hadHz=oldHz!=NULL;
+    const std::string savedFrames=oldFrames?oldFrames:"", savedHz=oldHz?oldHz:"";
+    bool initialized=false;
     IDirect3DDevice9 *device=NULL;
-    CHECK(d3d && d3d->CreateDevice(0,D3DDEVTYPE_HAL,NULL,0,&parameters,&device)==D3D_OK);
+    if (video) {
+        SDL_SetHint("ZH_OFFSCREEN_FRAMES","1");
+        SDL_SetHint("ZH_OFFSCREEN_HZ","0");
+        WWMath::Init();
+        Init_D3D_To_WW3_Conversion();
+        initialized=DX8Wrapper::Init(NULL);
+        if (initialized && WW3D::Set_Render_Device(0,64,64,32,1,false,false,false)==WW3D_ERROR_OK)
+            device=DX8Wrapper::_Get_D3D_Device();
+    }
+    if (!device || !PosixWaterGpuAvailable(device)) {
+        std::printf("SKIP: water style switch needs an offscreen GPU renderer: %s\n",SDL_GetError());
+        device=NULL;
+    }
     if (device) {
         {
             TheWritableGlobalData=NULL;
@@ -5128,12 +5144,17 @@ TEST(water_style_changes_at_render_boundary_without_advancing_paused_time_or_rel
             scratch->m_waterStyle=1;scratch->m_classicGraphics=TRUE;
             water.seedPresentation();water.updateRenderTargetTextures(NULL);water.checkUnchanged();
         }
-        device->Release();
     } else {
         ((WaterTransparencySetting*)TheWaterTransparency.getNonOverloadedPointer())->deleteInstance();
         TheWaterTransparency=NULL;
     }
-    if (d3d) d3d->Release();
+    if (initialized) DX8Wrapper::Shutdown();
+    if (video) {
+        WWMath::Shutdown();
+        if (hadFrames) SDL_SetHint("ZH_OFFSCREEN_FRAMES",savedFrames.c_str()); else SDL_ResetHint("ZH_OFFSCREEN_FRAMES");
+        if (hadHz) SDL_SetHint("ZH_OFFSCREEN_HZ",savedHz.c_str()); else SDL_ResetHint("ZH_OFFSCREEN_HZ");
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    }
     TheWaterTransparency=savedTransparency;
     delete scratch;TheWritableGlobalData=saved;
 }

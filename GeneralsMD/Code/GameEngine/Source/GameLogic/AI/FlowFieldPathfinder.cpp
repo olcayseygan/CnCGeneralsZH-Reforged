@@ -2185,16 +2185,28 @@ void FlowFieldEngine::ensureStartCoveredInField(
 	const int32_t goalCx = field.goalX / kClusterSize;
 	const int32_t goalCy = field.goalY / kClusterSize;
 
+	/* A corridor the cluster graph finds but the cells do not connect means the start is walled off from
+		 the goal (a pocket between buildings, a goal ringed by them). The whole-map search that used to
+		 follow never reached such a start: 452 of 452 in a 16v16 match, each one the whole map, and the
+		 field it left was dropped by the next building placed anywhere, so the same stuck unit paid for
+		 it again a few frames later. Such a unit follows its waypoint path instead, as it did after the
+		 whole-map search failed. */
 	if (findClusterCorridor(static_cast<uint8_t>(field.locoClass), startCx, startCy, goalCx, goalCy, scratchAllowedClusters_))
 	{
+		// nothing new to lay out: the field's own clusters already said the start is cut off
+		Bool corridorAddsClusters = FALSE;
+		for (int32_t c = 0; c < totalClusters_ && !corridorAddsClusters; ++c)
+			corridorAddsClusters = scratchAllowedClusters_[c] && !field.clusterComputed[c];
+		if (!corridorAddsClusters)
+			return;
+
 		++fieldExpansions_;
 		// what the field already covers is laid out again with the new corridor, from the goal
 		for (int32_t c = 0; c < totalClusters_; ++c)
 			scratchAllowedClusters_[c] |= field.clusterComputed[c];
 		clearComputedClusters(field);
 		runCorridorDijkstra(field, scratchAllowedClusters_, FALSE);
-		if (field.integration[startNode] != kUnreachableCost)
-			return;
+		return;
 	}
 
 	++fieldExpansions_;

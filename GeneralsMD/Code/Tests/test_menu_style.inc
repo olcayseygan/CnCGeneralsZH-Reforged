@@ -158,6 +158,33 @@ TEST( menu_style_wrap_lines )
 	CHECK_EQ( questionBoxHeight( (Int)lines.size() ), 250 );
 }
 
+// the Mods cards' words: every line inside the card, the line count held, the overflow joined then shortened
+TEST( menu_style_wrap_fitted_keeps_every_line_inside_the_card )
+{
+	using namespace UIStyle;
+	const Int card = 120;
+	const UnicodeString texts[] = { UnicodeString( u"KING OF THE HILL" ), UnicodeString( u"ART OF DEFENSE" ),
+		UnicodeString( u"Hold the hill, score to win" ), UnicodeString( u"Build a wave, it marches the lane" ),
+		UnicodeString( u"DEATHMATCHDEATHMATCH" ) };
+	for( Int t = 0; t < (Int)ARRAY_SIZE( texts ); ++t )
+	{
+		for( Int most = 1; most <= 3; ++most )
+		{
+			std::vector< UnicodeString > lines;
+			wrapFitted( texts[ t ], card, most, 0, menuTestMeasure, NULL, lines );
+			CHECK( !lines.empty() );
+			CHECK( (Int)lines.size() <= most );
+			for( size_t each = 0; each < lines.size(); ++each )
+				CHECK( menuTestMeasure( lines[ each ], NULL ) <= card );
+		}
+	}
+	std::vector< UnicodeString > lines;
+	wrapFitted( UnicodeString( u"KING OF THE HILL" ), card, 2, 0, menuTestMeasure, NULL, lines );
+	CHECK_EQ( (Int)lines.size(), 2 );
+	CHECK( lines[ 0 ] == UnicodeString( u"KING OF THE" ) );
+	CHECK( lines[ 1 ] == UnicodeString( u"HILL" ) );
+}
+
 TEST( menu_style_tracked_width )
 {
 	using namespace UIStyle;

@@ -546,6 +546,10 @@ namespace UIStyle
 		* line stands alone on its own.  measure is the font's width on screen (or a test's rule). */
 	void wrapLines( const UnicodeString &text, Int widest, TextMeasure measure, void *context,
 		std::vector< UnicodeString > &lines );
+	/** wrapLines kept to at most mostLines, every line no wider than widest: what runs past the last
+		* line joins it, and a line still too wide is shortened by abbreviate.  language is a TextLanguage. */
+	void wrapFitted( const UnicodeString &text, Int widest, Int mostLines, Int language, TextMeasure measure,
+		void *context, std::vector< UnicodeString > &lines );
 	/** The box's shell on the screen: over a menu the screen steps back (veil 150), then the
 		* glass (black 200), frame A, the title in MENU_TEXT_BOX_TITLE bold capitals from the top
 		* left and the lit FRAME rule under the title band.  title may be NULL (the Victory band).

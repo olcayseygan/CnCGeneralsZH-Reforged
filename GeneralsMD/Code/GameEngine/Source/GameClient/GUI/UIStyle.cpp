@@ -2333,6 +2333,22 @@ void wrapLines( const UnicodeString &text, Int widest, TextMeasure measure, void
 	}
 }
 
+void wrapFitted( const UnicodeString &text, Int widest, Int mostLines, Int language, TextMeasure measure,
+	void *context, std::vector< UnicodeString > &lines )
+{
+	lines.clear();
+	wrapLines( text, widest, measure, context, lines );
+	while( (Int)lines.size() > mostLines )
+	{
+		UnicodeString &last = lines[ lines.size() - 2 ];
+		last.concat( u' ' );
+		last.concat( lines.back() );
+		lines.pop_back();
+	}
+	for( size_t each = 0; each < lines.size(); ++each )
+		lines[ each ] = abbreviate( lines[ each ], UnicodeString::TheEmptyString, widest, language, measure, context );
+}
+
 void boxShell( const IRegion2D &box, DisplayString *title, Bool overMatch )
 {
 	// over a menu the screen steps right back; over a match only frame A's own dim, so the battle reads

@@ -494,8 +494,15 @@ static DisplayString *textPanelTitle = NULL;
 static DisplayString *textMissionLabel = NULL;
 static DisplayString *textDifficultyLabel = NULL;
 static DisplayString *textTip = NULL;
-/// a Mods card's name, version tag, fact line, and on the phone the fact's second line
-static DisplayString *textCard[ MainMenuLayout::MODE_CARDS ][ 4 ] = { { NULL } };
+/// a Mods card's words: on the desktop the name's two lines, the version, the fact's three; the phone's
+/// row uses the first four as name, version and the fact's two lines
+static const Int CARD_NAME_LINES = 2;
+static const Int CARD_FACT_LINES = 3;
+static const Int CARD_TEXT_NAME = 0;
+static const Int CARD_TEXT_VERSION = CARD_TEXT_NAME + CARD_NAME_LINES;
+static const Int CARD_TEXT_FACT = CARD_TEXT_VERSION + 1;
+static const Int CARD_TEXTS = CARD_TEXT_FACT + CARD_FACT_LINES;
+static DisplayString *textCard[ MainMenuLayout::MODE_CARDS ][ CARD_TEXTS ] = { { NULL } };
 /// on the phone a key's word shortened to the room before its chevron, by MENU_BUTTONS' index; NULL
 /// while the word fits whole
 static DisplayString *textRailFit[ 40 ] = { NULL };
@@ -513,7 +520,7 @@ static void freeMenuTexts( void )
 	freeText( textDifficultyLabel );
 	freeText( textTip );
 	for( Int c = 0; c < MainMenuLayout::MODE_CARDS; ++c )
-		for( Int i = 0; i < 4; ++i )
+		for( Int i = 0; i < CARD_TEXTS; ++i )
 			freeText( textCard[ c ][ i ] );
 }
 
@@ -1818,41 +1825,88 @@ static void drawModeCard( GameWindow *window, WinInstanceData *instData )
 	picture.lo.x = r.lo.x + len( 10.0f );
 	picture.lo.y = r.lo.y + len( 10.0f );
 	picture.hi.x = r.hi.x - len( 10.0f );
-	picture.hi.y = r.lo.y + len( 184.0f );
+	picture.hi.y = r.lo.y + len( 164.0f );
 	drawModePainting( card, mode, picture );
 
+	/* Five cards are narrow: the name in at most two lines at the largest size that keeps it whole,
+		the version a small line under it, the fact in at most three; every line fitted to the card,
+		and the version dropped before anything runs out of the card's foot. */
+	const Int inner = w - 2 * len( 10.0f );
+	const Int language = TheGlobalData->m_textLanguage;
+	const UnicodeString fullName = UIStyle::capitals( TheGameText->fetch( keys[ card ][ 0 ] ) );
+	static const Int nameSizes[] = { UIStyle::MENU_TEXT_KEY, UIStyle::MENU_TEXT_BODY, UIStyle::MENU_TEXT_LABEL };
+	GameFont *nameFont = NULL;
+	std::vector< UnicodeString > nameLines;
+	for( Int s = 0; s < (Int)ARRAY_SIZE( nameSizes ); ++s )
+	{
+		nameFont = railFont( nameSizes[ s ], TRUE );
+		nameLines.clear();
+		UIStyle::wrapLines( fullName, inner, measureCardWords, nameFont, nameLines );
+		Bool whole = (Int)nameLines.size() <= CARD_NAME_LINES;
+		for( size_t each = 0; whole && each < nameLines.size(); ++each )
+			whole = measureCardWords( nameLines[ each ], nameFont ) <= inner;
+		if( whole )
+			break;
+	}
+	UIStyle::wrapFitted( fullName, inner, CARD_NAME_LINES, language, measureCardWords, nameFont, nameLines );
+	GameFont *smallFont = railFont( UIStyle::MENU_TEXT_LABEL, FALSE );
+	std::vector< UnicodeString > factLines;
+	UIStyle::wrapFitted( TheGameText->fetch( keys[ card ][ 2 ] ), inner, CARD_FACT_LINES, language, measureCardWords, smallFont, factLines );
 	Bool tagged = FALSE;
 	const UnicodeString tag = TheGameText->fetch( keys[ card ][ 1 ], &tagged );
-	DisplayString *name = menuText( textCard[ card ][ 0 ], UIStyle::capitals( TheGameText->fetch( keys[ card ][ 0 ] ) ),
-		railFont( UIStyle::MENU_TEXT_KEY, TRUE ) );
-	DisplayString *version = menuText( textCard[ card ][ 1 ], tagged ? tag : UnicodeString::TheEmptyString, railFont( UIStyle::MENU_TEXT_LABEL, FALSE ) );
-	DisplayString *fact = menuText( textCard[ card ][ 2 ], TheGameText->fetch( keys[ card ][ 2 ] ),
-		railFont( UIStyle::MENU_TEXT_BODY - 2, FALSE ) );
-	Int nw, nh, vw = 0, vh = 0, fw, fh;
-	name->getSize( &nw, &nh );
+	DisplayString *version = menuText( textCard[ card ][ CARD_TEXT_VERSION ],
+		tagged ? UIStyle::fitText( tag, smallFont, inner ) : UnicodeString::TheEmptyString, smallFont );
+
+	DisplayString *lines[ CARD_TEXTS ] = { NULL };
+	Color colours[ CARD_TEXTS ];
+	Int heights[ CARD_TEXTS ] = { 0 };
+	Int count = 0, total = 0;
+	auto take = [&]( DisplayString *words, Color colour )
+	{
+		Int ww, wh;
+		words->getSize( &ww, &wh );
+		lines[ count ] = words;
+		colours[ count ] = colour;
+		heights[ count ] = wh;
+		total += wh;
+		++count;
+	};
+	for( size_t each = 0; each < nameLines.size(); ++each )
+		take( menuText( textCard[ card ][ CARD_TEXT_NAME + each ], nameLines[ each ], nameFont ), UIStyle::INK );
+	const Int versionAt = count;
 	if( version->getTextLength() )
-		version->getSize( &vw, &vh );
-	fact->getSize( &fw, &fh );
-	const Int gap = vw ? len( 8.0f ) : 0;
-	// three cards are narrow: a name or a line wider than the card steps down a size, the 14 px floor last
-	const Int inner = w - 2 * len( 10.0f );
-	static const Int nameSizes[] = { UIStyle::MENU_TEXT_BODY, UIStyle::MENU_TEXT_LABEL };
-	for( Int s = 0; s < (Int)ARRAY_SIZE( nameSizes ) && nw + gap + vw > inner; ++s )
+		take( version, UIStyle::MUTED );
+	const Int gap = len( 8.0f ), factAt = count;
+	for( size_t each = 0; each < factLines.size(); ++each )
+		take( menuText( textCard[ card ][ CARD_TEXT_FACT + each ], factLines[ each ], smallFont ), UIStyle::MUTED );
+
+	const Int top = r.lo.y + len( 172.0f ), bottom = r.hi.y - len( 10.0f );
+	Int skip = -1;
+	if( version->getTextLength() && top + total + gap > bottom )
 	{
-		name = menuText( textCard[ card ][ 0 ], name->getText(), railFont( nameSizes[ s ], TRUE ) );
-		name->getSize( &nw, &nh );
+		skip = versionAt;
+		total -= heights[ versionAt ];
 	}
-	if( fw > inner )
+	Int y = top;
+	for( Int each = 0; each < count; ++each )
 	{
-		fact = menuText( textCard[ card ][ 2 ], fact->getText(), railFont( UIStyle::MENU_TEXT_LABEL, FALSE ) );
-		fact->getSize( &fw, &fh );
+		if( each == skip )
+			continue;
+		if( each == factAt )
+			y += gap;
+		Int ww, wh;
+		lines[ each ]->getSize( &ww, &wh );
+		if( ww > inner || y + wh > bottom )
+		{
+			static Bool told[ MainMenuLayout::MODE_CARDS ] = { FALSE };
+			if( !told[ card ] )
+				DEBUG_LOG(( "MAINMENU CARD OVERFLOW: card %d line %d is %dx%d at y %d, the card's inside %d wide to y %d\n",
+					card, each, ww, wh, y, inner, bottom ));
+			told[ card ] = TRUE;
+		}
+		lines[ each ]->draw( ( r.lo.x + r.hi.x - ww ) / 2, y, colours[ each ], shadowColor() );
+		y += wh;
 	}
-	const Int nameY = r.lo.y + len( 206.0f );
-	const Int left = ( r.lo.x + r.hi.x - nw - gap - vw ) / 2;
-	name->draw( left, nameY, UIStyle::INK, shadowColor() );
-	if( vw )
-		version->draw( left + nw + gap, nameY + nh - vh, UIStyle::MUTED, shadowColor() );
-	fact->draw( ( r.lo.x + r.hi.x - fw ) / 2, nameY + nh + len( 12.0f ), UIStyle::MUTED, shadowColor() );
 }
 
 /// the version at the rail's top right, a 14 px MUTED word

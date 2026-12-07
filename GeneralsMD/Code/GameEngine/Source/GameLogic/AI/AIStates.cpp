@@ -4250,9 +4250,24 @@ Object *AIAttackMoveToState::findRetaliationTarget( void )
 
 	// m_victimID outlives a fight that ended as a dud (see stopEngaging), so "already fighting them"
 	// has to ask whether we are in fact fighting, not just who we last picked.
+	Bool returningFire = m_isEngaging && attacker->getID() == m_victimID;
+	/* ...and a victim that is shooting at us is a fight we are already returning, whoever hit us last. Two
+		 enemies taking turns to hit us (a pair of Gattling Tanks hits every few frames) made the last hit's
+		 owner change at every scan, and the unit turned from one to the other and back every scan, its turret
+		 swinging 54 degrees each way (a Paladin in the v5 Direct Strike take, 2026-12-07). */
+	if (m_isEngaging && !returningFire)
+	{
+		Object *victim = TheGameLogic->findObjectByID( m_victimID );
+		AIUpdateInterface *victimAI = victim != NULL && !victim->isEffectivelyDead() ? victim->getAI() : NULL;
+		if (victimAI != NULL)
+		{
+			const WhichTurretType tur = victimAI->getWhichTurretForCurWeapon();
+			returningFire = victimAI->getCurrentVictim() == owner
+				|| ( tur != TURRET_INVALID && victimAI->getTurretTargetObject( tur, FALSE ) == owner );
+		}
+	}
 	if (!AIAttackMove_shouldRetaliate( body->getLastDamageTimestamp(), TheGameLogic->getFrame(),
-																		 ATTACK_MOVE_RETALIATE_FRAMES,
-																		 m_isEngaging && attacker->getID() == m_victimID, canShootBack ))
+																		 ATTACK_MOVE_RETALIATE_FRAMES, returningFire, canShootBack ))
 		return NULL;
 
 	return attacker;

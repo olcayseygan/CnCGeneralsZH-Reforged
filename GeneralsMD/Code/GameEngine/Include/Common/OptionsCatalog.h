@@ -226,6 +226,11 @@ enum { HUD_WIDTH_FULL, HUD_WIDTH_21_9, HUD_WIDTH_16_9, HUD_WIDTH_COUNT };
 // Strings: GUI:IncomeReadout, GUI:IncomeReadout0..2, GUI:IncomeReadoutSecond, GUI:IncomeReadoutMinute.
 enum { INCOME_READOUT_OFF, INCOME_READOUT_PER_SECOND, INCOME_READOUT_PER_MINUTE, INCOME_READOUT_COUNT };
 
+// The power targeting markers under the Reforged look ("TargetMarkers", GlobalData m_classicTargetMarkers):
+// 0 the fork's ground markers, the default, 1 EA's circles with the marker sheet never loaded.
+// Strings: GUI:TargetMarkers, GUI:TargetMarkers0..1.
+enum { TARGET_MARKERS_REFORGED, TARGET_MARKERS_CLASSIC, TARGET_MARKERS_COUNT };
+
 // The keyboard scheme (GlobalData m_hotkeyScheme): 0 Classic, today's keys, the default; 1 Red Alert,
 // Red Alert 2's defaults fitted to this game, kept in its own HotkeysRedAlert.ini
 // (docs/plans/HOTKEY-SCHEME-RA.md).  The table is GameClient/HotkeyScheme.h.  It has no Options.ini key

@@ -15923,6 +15923,18 @@ GUI:PlayerColors2
 "Takıma Göre"
 END
 
+GUI:TargetMarkers
+"Hedef İşareti"
+END
+
+GUI:TargetMarkers0
+"Reforged"
+END
+
+GUI:TargetMarkers1
+"Klasik"
+END
+
 TOOLTIP:PlayerColors
 "Siz, müttefik, düşman; sizi maviye, sizin taraftaki herkesi yeşile, size ateş eden herkesi kırmızıya boyar. Takıma göre, her ittifaka kendi rengini, her üyesine de o rengin bir tonunu verir. Yalnızca kendi ekranınızı etkiler; oyundaki başka kimse için hiçbir şey değişmez."
 END
@@ -24113,6 +24125,10 @@ END
 
 OPTIONTIP:PlayerColors
 "Siz/Dost/Düşman sizi maviye, dostları yeşile, düşmanları kırmızıya boyar. Yalnızca sizin ekranınız değişir."
+END
+
+OPTIONTIP:TargetMarkers
+"Bir gücün nişan aldığı ve düştüğü yerdeki halka. Klasik, orijinal oyunun dairelerini geri getirir."
 END
 
 OPTIONTIP:SelectionOutlines

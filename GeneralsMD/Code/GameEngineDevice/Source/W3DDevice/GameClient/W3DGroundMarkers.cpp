@@ -279,7 +279,11 @@ static Bool loadAtlas( void )
 	theAtlas.tried = TRUE;
 	theAtlas.ok = loadAtlasOnce();
 	if( !theAtlas.ok )
+	{
 		REF_PTR_RELEASE( theAtlas.texture );
+	}
+	else
+		DEBUG_LOG(( "GROUNDMARKERS: marker sheet loaded\n" ));
 	InGameUI::setGroundMarkersLoaded( theAtlas.ok );
 	return theAtlas.ok;
 }
@@ -1494,9 +1498,17 @@ void W3DGroundMarkers_take( InGameUI *ui )
 	std::vector<InGameUI::GroundMarkerShot> clicks;
 	ui->takeGroundMarkerShots( clicks );
 	// once, on the first take under the Reforged look (the shell already, so InGameUI knows before the
-	// first aim or delivery); a Classic player never pays the sheet's 11 MB, nor its managed copy
-	if( TheGlobalData != NULL && !TheGlobalData->m_classicGraphics )
+	// first aim or delivery); a Classic player, or one who picked Classic markers, never pays the sheet's
+	// 11 MB, nor its managed copy, until Reforged markers are picked
+	if( TheGlobalData != NULL && !TheGlobalData->m_classicGraphics && !TheGlobalData->m_classicTargetMarkers )
 		loadAtlas();
+	else if( !theAtlas.tried )
+	{
+		static Bool s_skipLogged = FALSE;
+		if( !s_skipLogged )
+			DEBUG_LOG(( "GROUNDMARKERS: Classic markers, marker sheet not loaded\n" ));
+		s_skipLogged = TRUE;
+	}
 	if( !markersShown() )
 	{
 		W3DGroundMarkers_reset();

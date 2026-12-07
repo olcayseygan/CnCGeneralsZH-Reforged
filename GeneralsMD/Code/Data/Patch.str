@@ -1152,6 +1152,18 @@ TOOLTIP:PlayerColors
 "You, allies, enemies paints you blue, everyone on your side green and everyone shooting at you red. By team gives each alliance its own color and each member of it a shade. Your own screen only, so it changes nothing for anyone else in the game."
 END
 
+GUI:TargetMarkers
+"Target Markers"
+END
+
+GUI:TargetMarkers0
+"Reforged"
+END
+
+GUI:TargetMarkers1
+"Classic"
+END
+
 // Language - the Gameplay page's second group.  Each entry is written in its own language, so a
 // player who cannot read the current one can still find theirs.
 
@@ -9932,6 +9944,10 @@ END
 
 OPTIONTIP:PlayerColors
 "You, Allies, Enemies paints you blue, friends green and foes red. Only your screen changes."
+END
+
+OPTIONTIP:TargetMarkers
+"The ring under a power's aim and where it lands. Classic brings back the original game's circles."
 END
 
 OPTIONTIP:SelectionOutlines

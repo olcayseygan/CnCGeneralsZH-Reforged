@@ -176,6 +176,7 @@ OPTION_BOOL_ACCESSORS( m_showEmptyBuildingPips )
 OPTION_BOOL_ACCESSORS( m_showAllyViews )
 OPTION_BOOL_ACCESSORS( m_hitFlash )
 OPTION_BOOL_ACCESSORS( m_damageNumbers )
+OPTION_BOOL_ACCESSORS( m_classicTargetMarkers )
 OPTION_BOOL_ACCESSORS( m_idleWorkerCamera )
 OPTION_BOOL_ACCESSORS( m_useShadowVolumesForSkins )
 OPTION_BOOL_ACCESSORS( m_shadowsForProjectiles )
@@ -883,6 +884,13 @@ const OptionDef TheOptionCatalog[] =
 	{ "DamageNumbers",						OPT_WND( "CheckDamageNumbers" ), "GUI:DamageNumbers",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_damageNumbers, set_m_damageNumbers },
+
+	// The targeting markers under the Reforged look: 0 the fork's per-power ground markers, the default,
+	// 1 EA's own circles and decals, which also leaves the markers' 11 MB sheet unloaded
+	// (InGameUI::groundMarkersOn, W3DGroundMarkers_take).  The Classic look always draws EA's.  Client only.
+	{ "TargetMarkers",						OPT_WND( "ComboBoxTargetMarkers" ), "GUI:TargetMarkers",
+		OPTION_ENUM, APPLY_LIVE, 0, TARGET_MARKERS_COUNT - 1,
+		get_m_classicTargetMarkers, set_m_classicTargetMarkers },
 
 	// The idle worker key and buttons centre the camera on the worker they pick, every press, on every
 	// layout (InGameUI::selectNextIdleWorker reads it).  On by default: that is the original game, and

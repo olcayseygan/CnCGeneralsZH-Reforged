@@ -2362,7 +2362,7 @@ void InGameUI::setGroundMarkersLoaded( Bool loaded )
 
 Bool InGameUI::groundMarkersOn( void )
 {
-	return theGroundMarkersLoaded && TheGlobalData != NULL && !TheGlobalData->m_classicGraphics;
+	return theGroundMarkersLoaded && TheGlobalData != NULL && !TheGlobalData->m_classicGraphics && !TheGlobalData->m_classicTargetMarkers;
 }
 
 //-------------------------------------------------------------------------------------------------

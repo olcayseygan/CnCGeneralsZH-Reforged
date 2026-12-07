@@ -537,6 +537,7 @@ public:
 	Bool m_showAllyViews;					///< network games: send this cursor and camera to allies and draw theirs on the minimap (AllyViews.cpp); client only
 	Bool m_hitFlash;					///< a struck unit or building lights up for a blink (Drawable::updateDrawable); client only, logic never reads it
 	Bool m_damageNumbers;			///< the damage a hit did rises over the unit as a red figure (Drawable::updateDrawable); client only, logic never reads it
+	Bool m_classicTargetMarkers;	///< "TargetMarkers" 1: EA's targeting circles under the Reforged look, and no marker sheet loaded (InGameUI::groundMarkersOn); client only
 	Bool m_idleWorkerCamera;		///< the idle worker key and buttons centre the camera on the worker on every layout (InGameUI::selectNextIdleWorker); client only
 	Bool m_workersReturnToSupply;		///< a worker that finishes a build job goes back to the dock it left
 	Bool m_archiveReplays;					///< keep a timestamped copy of every replay, instead of only the last one

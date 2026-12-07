@@ -333,6 +333,7 @@ GROUP_LAYOUT = [
         ("GUI:OptionsHeadMarkers", [
             combo("HealthBars", "LabelHealthBars", "ComboBoxHealthBars"),
             combo("PlayerColors", "LabelPlayerColors", "ComboBoxPlayerColors"),
+            combo("TargetMarkers", "LabelTargetMarkers", "ComboBoxTargetMarkers"),
             check("SelectionOutlines", "CheckSelectionOutlines"),
             check("OrderLines", "CheckOrderLines"),
             check("HitFlash", "CheckHitFlash"),
@@ -412,6 +413,9 @@ NEW_VIEWS = [
     ("LABEL", "LabelTouchDragSpeed", "GUI:TouchDragSpeed"),
     ("SLIDER", "SliderTouchDragSpeed", None),
     ("VALUE", "ValueTouchDragSpeed", None),
+    # the catalog's TargetMarkers row, Reforged or Classic power markers (2026-12-07)
+    ("LABEL", "LabelTargetMarkers", "GUI:TargetMarkers"),
+    ("COMBO", "ComboBoxTargetMarkers", None),
 ]
 
 # Renamed captions (the plan's renames and the two Turkish words the writing rule forced), and the
@@ -960,9 +964,10 @@ def selfcheck():
     stems = [row[0] for _page, groups in GROUP_LAYOUT for _h, rs in groups for row in rs] + RAIL_STEMS
     # the plan's 118, Key Grid's Grid Keys and Ground Relief (2026-11-27), Income Sound, Income
     # Readout and Alternate Mouse (2026-11-28), Ally Cameras, Skip Intro and Skip Cutscenes (2026-11-29),
-    # No AI Content (2026-12-01) and the touch controls' Map Drag Speed (2026-12-05)
-    if len(stems) != 128:
-        problems.append("%d settings on the screen, expected 128" % len(stems))
+    # No AI Content (2026-12-01), the touch controls' Map Drag Speed (2026-12-05) and Target Markers
+    # (2026-12-07)
+    if len(stems) != 129:
+        problems.append("%d settings on the screen, expected 129" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

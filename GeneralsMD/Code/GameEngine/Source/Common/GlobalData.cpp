@@ -1308,6 +1308,7 @@ GlobalData::GlobalData()
 	m_showAllyViews = TRUE;		// the owner's call (todo 848): on unless a player turns it off
 	m_hitFlash = FALSE;
 	m_damageNumbers = FALSE;
+	m_classicTargetMarkers = FALSE;
 	m_idleWorkerCamera = TRUE;		// retail's: the camera goes to the worker; off is what the fork added
 	m_workersReturnToSupply = TRUE;
 	m_archiveReplays = TRUE;

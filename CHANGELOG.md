@@ -602,6 +602,7 @@ Now every player gets the growing pay, and holding the middle adds a quarter to 
 - The unit or building you order an attack on blinks in your own colour now. It used to blink a strong red whatever colour you played.
 - The rally point stands under EA's own 3D flag again, in every graphics setting. Under the new look a ring in your colour lies round the flag and a dashed line in your colour runs from the factory's door to it, the dashes creeping towards the point; a new point snaps down with a faint ping and the line grows out of the door; aiming one shows a ghost ring and line under the pointer; factories sharing a point share one ring; a building you are placing shows where its units will gather. The line and the ring are five times as thick as they first shipped, when a hairline pole with a slim pennant stood in a fine ring and the dashes were one pixel wide: on a snow map the ring vanished and the point could hardly be found at all. Classic keeps EA's blue line, twice as thick. Before all that, a steel frame round a full flag with block arrows marching on a double rail read as far too heavy.
 - Classic graphics keep the original markers. Only you see your own markers after you fire, as before; there is still no warning marker for enemies.
+- Prefer the original circles but not the rest of the old look? Options, Interface, Target Markers: Reforged or Classic. Classic brings EA's circles back under the new look too, and the new markers' 11 MB sheet is never loaded.
 
 ## Watching a match at a glance
 

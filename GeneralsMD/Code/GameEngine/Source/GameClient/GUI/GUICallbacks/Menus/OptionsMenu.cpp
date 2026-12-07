@@ -2828,6 +2828,7 @@ namespace
 		{ "DetailedModels", ROW_RESTART | ROW_REFORGED },
 		{ "TextureFiltering", ROW_RESTART },
 		{ "FullDetailAtDistance", ROW_REFORGED },
+		{ "TargetMarkers", ROW_REFORGED },
 		{ "LightingStyle", ROW_NEXT_MAP | ROW_REFORGED },
 		{ "MapLight", ROW_NEXT_MAP | ROW_D3D11 },
 		{ "SunShafts", ROW_REFORGED | ROW_D3D11 },

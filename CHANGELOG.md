@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## A full computer base stops stalling big matches
+
+A computer player whose base was full asked for the same building again every two seconds, and every time it tried every spot inside its base, 72 tries and more at half a millisecond each. Late in a 32-player match one seat asked for an Airfield that way for 44 seconds and never found room, 30 to 46 ms a try. A search that comes back empty now waits 4 seconds before the same question is asked again, doubling to 16 while the answer stays no. In that match the slowest frame in a hundred fell from 179 to 59 ms, and in another 32-player match from 364 to 50. Over 160 one-on-one matches between a computer with the wait and one without, at Brutal and Insane, the one with it won 66 and the one without 67, and they put up 3,528 and 3,480 buildings. The computer notices room opening up a few seconds later, so its matches play out differently from before, and a replay recorded against the computer on an earlier version will not play back on this one.
+
 ## Select your whole army without the stutter
 
 Selecting a big army made the game crawl: with 468 units selected on Alpine Assault a frame took 18.6 ms against 7 ms with nothing selected, and a quarter of that went into the rings on the ground, every one rebuilt each frame from a point every world unit, the ones off your screen too. The rings now take a point every two units at the usual zoom and the full detail when you zoom in close, and a group of rings wholly off the screen is not built at all. The same selection now runs at 13.75 ms a frame, its worst one percent at 16.5 ms where it was 22.3.

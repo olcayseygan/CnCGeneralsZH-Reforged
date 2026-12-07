@@ -149,6 +149,7 @@ enum AIKnobsOff2
 {
 	AIKNOB2_BROKE_CENTER	= 1,	///< a broke seat with a supply center asked for rebuilds its other buildings first, as before 2026-11-27
 	AIKNOB2_BUILDERS			= 2,	///< no builder escort or flight, no builder floor, no repairs, no Command Center rebuild or backup, as before 2026-11-29
+	AIKNOB2_PLACEMENT_WAIT	= 4,	///< a home search that found no room is asked again on the next pass, as before 2026-12-07
 };
 
 //-------------------------------------------------------------------------------------------------

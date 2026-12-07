@@ -642,6 +642,7 @@ m_role(AIROLE_AGGRESSIVE)
 	m_baseCenterSet = false;
 	m_placementRing = 0;
 	m_farRing = 0;
+	m_placementMisses.clear();
 	m_difficulty =TheScriptEngine->getGlobalDifficulty(); 
 	setAISkillLevel( skillLevelForDifficulty( m_difficulty ) );
 	// m_role is rolled in AISkirmishPlayer's constructor: a script-driven opponent must not draw
@@ -7575,6 +7576,14 @@ static const Int PLACEMENT_RINGS = 2;
 	* walk to carry on with next time, and a spot past the base's edge costs no legality check. */
 static const Int HOME_PLACEMENT_RINGS = 6;
 
+/** A home search that found nothing is not asked again, for the same building from the same cell, until
+	* this wait is over; each miss in a row doubles it, up to the most.  Late in 32-player match 1034 a full
+	* base asked every 40 frames for an Airfield it never had room for, 72 and more legality checks at
+	* half a millisecond each, 30 to 46 ms a search and two searches a pass; such searches were nine
+	* tenths of placeNear's time over that match. */
+#define PLACEMENT_MISS_WAIT ((UnsignedInt)(4 * LOGICFRAMES_PER_GAME_SECOND))
+#define PLACEMENT_MISS_WAIT_MOST ((UnsignedInt)(16 * LOGICFRAMES_PER_GAME_SECOND))
+
 /** How far either side of a waypoint an approach counts the guns along it. */
 static const Real APPROACH_WATCH_RADIUS = 250.0f;
 
@@ -10945,12 +10954,32 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 	if( stride < 2 )
 		stride = 2;
 
+	ICoord2D origin;
+	TheAI->pathfinder()->worldToCell( center, &origin );
+	// a home search has no cursor to carry on with: asked again soon after a miss it walks the same ground
+	// and spends the same checks, so it waits (PLACEMENT_MISS_WAIT)
+	const UnsignedInt now = TheGameLogic->getFrame();
+	PlacementMiss *miss = NULL;
+	const Bool waits = home && !( knobsOffHere() && ( TheGlobalData->m_aiKnobsOffMask2 & AIKNOB2_PLACEMENT_WAIT ) != 0 );
+	if( waits )
+	{
+		for( size_t i = 0; i < m_placementMisses.size(); ++i )
+		{
+			PlacementMiss &m = m_placementMisses[ i ];
+			if( m.tmpl == tmpl && m.x == origin.x && m.y == origin.y && m.innerRadius == innerRadius && m.reachScale == homeReachScale )
+			{
+				miss = &m;
+				break;
+			}
+		}
+		if( miss != NULL && now < miss->until )
+			return FALSE;
+	}
+
 	Int width, height;
 	groundGridSize( &width, &height );
 	AIGroundFlood flood( width, height, groundFloodWalkable, m_baseCenterSet ? (void *)&groundFromBase() : NULL );
 	flood.setMaxDistance( maxDistance );
-	ICoord2D origin;
-	TheAI->pathfinder()->worldToCell( center, &origin );
 	flood.addSource( origin.x, origin.y );
 
 	// what turned each spot away, for the superweapon's refusal line: a walled-in GLA at Elo 2800 had no room
@@ -11010,6 +11039,8 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 			if( tellRefusals )
 				DEBUG_LOG(("AI ECONOMY frame %d player %d '%s' ran out of its %d legality checks\n", TheGameLogic->getFrame(),
 					m_player->getPlayerIndex(), tmpl->getName().str(), rings * PLACEMENT_ANGLES));
+			if( waits )
+				notePlacementMiss( miss, tmpl, origin, innerRadius, homeReachScale );
 			return FALSE;
 		}
 		--tries;
@@ -11056,7 +11087,45 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 			refusedAlly, refusedFootprint, refusedCode[ LBC_RESTRICTED_TERRAIN ], refusedCode[ LBC_NOT_FLAT_ENOUGH ], refusedCode[ LBC_OBJECTS_IN_THE_WAY ],
 			refusedCode[ LBC_NO_CLEAR_PATH ], refusedCode[ LBC_SHROUD ], refusedCode[ LBC_TOO_CLOSE_TO_SUPPLIES ],
 			refusedCode[ LBC_GENERIC_FAILURE ], refusedCode[ LBC_TOO_CLOSE_TO_ENEMY ], refusedUnsafe, tries));
+	if( waits )
+		notePlacementMiss( miss, tmpl, origin, innerRadius, homeReachScale );
 	return FALSE;
+}
+
+//----------------------------------------------------------------------------------------------------------
+/** A home search came back empty: the same one waits PLACEMENT_MISS_WAIT, doubled for each miss in a row.
+	* A miss asked again within the longest wait of the last one's end is in a row; older ones are dropped. */
+void AIPlayer::notePlacementMiss( PlacementMiss *miss, const ThingTemplate *tmpl, const ICoord2D &origin, Real innerRadius, Real reachScale )
+{
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if( miss == NULL )
+	{
+		for( size_t i = 0; i < m_placementMisses.size(); )
+		{
+			if( now >= m_placementMisses[ i ].until + PLACEMENT_MISS_WAIT_MOST )
+				m_placementMisses.erase( m_placementMisses.begin() + i );
+			else
+				++i;
+		}
+		PlacementMiss fresh;
+		fresh.tmpl = tmpl;
+		fresh.x = origin.x;
+		fresh.y = origin.y;
+		fresh.innerRadius = innerRadius;
+		fresh.reachScale = reachScale;
+		fresh.until = 0;
+		fresh.misses = 0;
+		m_placementMisses.push_back( fresh );
+		miss = &m_placementMisses.back();
+	}
+	else if( now >= miss->until + PLACEMENT_MISS_WAIT_MOST )
+		miss->misses = 0;
+	if( miss->misses < 8 )
+		++miss->misses;
+	UnsignedInt wait = PLACEMENT_MISS_WAIT << ( miss->misses - 1 );
+	if( wait > PLACEMENT_MISS_WAIT_MOST )
+		wait = PLACEMENT_MISS_WAIT_MOST;
+	miss->until = now + wait;
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -27636,7 +27705,7 @@ void AIPlayer::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 52;		// 52: the map-wide placement ring  51: the flank marches  50: the second capturer  49: the attention bank  48: the scouts' spots off the start positions  47: the general's identity (AIIdentity::xfer)  46: the USA identity's moves and battle plan clock on the AIPlayer  45: the dozer's search  44: the rating on Elo  43: the loss map and the guns' hold  42: the rating  41: a strike route kept once struck  40: the influence map's still, friendly-by-class, worth and hazard layers, the jets' strike routes  39: the heroes' charged buildings  38: hurt pull-outs  37: the influence map by target class  36: the doctrine's money and trust  35: the falling-behind income bonus  34: the word of a launch not yet acted on  2: scout 3: rung and role  4: scouting stamps  5: the capturer  6: parked waves  7: superweapon aims  8: the hijacker  9: tactical steps  10: the ferry and dropped riders  11: the outward placement ring  12: the pressure level  13: falling back  14: gunship Chinooks and the boarding wait  15: transport Chinooks and the lent one  16: healer and raider Helixes  17: the seen-enemy ledger  18: the fist  19: the Ambulances  20: the last Ambulance lost  21: the purchase queue's reservation  22: the measured income  23: the Ambulances bought  24: the starting fortune  25: the factory backlog clocks  26: the personality  27: the team request inbox  28: the last aircraft refused for parking  29: the watched sites and the cooled spots  30: the factory backlog as a window of passes  31: the factories that let a unit out since the last pass  32: the guns known by their shells, the answers to fire  33: the influence map being stamped
+	XferVersion currentVersion = 53;		// 53: the home searches waiting after a miss  52: the map-wide placement ring  51: the flank marches  50: the second capturer  49: the attention bank  48: the scouts' spots off the start positions  47: the general's identity (AIIdentity::xfer)  46: the USA identity's moves and battle plan clock on the AIPlayer  45: the dozer's search  44: the rating on Elo  43: the loss map and the guns' hold  42: the rating  41: a strike route kept once struck  40: the influence map's still, friendly-by-class, worth and hazard layers, the jets' strike routes  39: the heroes' charged buildings  38: hurt pull-outs  37: the influence map by target class  36: the doctrine's money and trust  35: the falling-behind income bonus  34: the word of a launch not yet acted on  2: scout 3: rung and role  4: scouting stamps  5: the capturer  6: parked waves  7: superweapon aims  8: the hijacker  9: tactical steps  10: the ferry and dropped riders  11: the outward placement ring  12: the pressure level  13: falling back  14: gunship Chinooks and the boarding wait  15: transport Chinooks and the lent one  16: healer and raider Helixes  17: the seen-enemy ledger  18: the fist  19: the Ambulances  20: the last Ambulance lost  21: the purchase queue's reservation  22: the measured income  23: the Ambulances bought  24: the starting fortune  25: the factory backlog clocks  26: the personality  27: the team request inbox  28: the last aircraft refused for parking  29: the watched sites and the cooled spots  30: the factory backlog as a window of passes  31: the factories that let a unit out since the last pass  32: the guns known by their shells, the answers to fire  33: the influence map being stamped
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -28433,6 +28502,37 @@ void AIPlayer::xfer( Xfer *xfer )
 		xfer->xferInt( &m_farRing );
 	else if( xfer->getXferMode() == XFER_LOAD )
 		m_farRing = 0;
+
+	// the home searches waiting after a miss
+	if( version >= 53 )
+	{
+		UnsignedShort misses = (UnsignedShort)m_placementMisses.size();
+		xfer->xferUnsignedShort( &misses );
+		if( xfer->getXferMode() == XFER_LOAD )
+			m_placementMisses.clear();
+		for( UnsignedShort i = 0; i < misses; ++i )
+		{
+			PlacementMiss row;
+			if( xfer->getXferMode() != XFER_LOAD )
+				row = m_placementMisses[ i ];
+			AsciiString name = xfer->getXferMode() != XFER_LOAD && row.tmpl ? row.tmpl->getName() : AsciiString::TheEmptyString;
+			xfer->xferAsciiString( &name );
+			xfer->xferInt( &row.x );
+			xfer->xferInt( &row.y );
+			xfer->xferReal( &row.innerRadius );
+			xfer->xferReal( &row.reachScale );
+			xfer->xferUnsignedInt( &row.until );
+			xfer->xferInt( &row.misses );
+			if( xfer->getXferMode() == XFER_LOAD )
+			{
+				row.tmpl = name.isEmpty() ? NULL : TheThingFactory->findTemplate( name, FALSE );
+				if( row.tmpl )
+					m_placementMisses.push_back( row );
+			}
+		}
+	}
+	else if( xfer->getXferMode() == XFER_LOAD )
+		m_placementMisses.clear();
 
 }  // end xfer
 

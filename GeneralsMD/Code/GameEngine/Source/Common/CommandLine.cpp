@@ -1462,6 +1462,7 @@ Int parseAIKnobsOff(char *args[], int num)
 		Int mask2 = 0;
 		if (strstr(names.str(), "brokecenter")) mask2 |= AIKNOB2_BROKE_CENTER;
 		if (strstr(names.str(), "builders")) mask2 |= AIKNOB2_BUILDERS;
+		if (strstr(names.str(), "placewait")) mask2 |= AIKNOB2_PLACEMENT_WAIT;
 		TheWritableGlobalData->m_aiKnobsOffMask2 = mask2;
 	}
 	return 3;

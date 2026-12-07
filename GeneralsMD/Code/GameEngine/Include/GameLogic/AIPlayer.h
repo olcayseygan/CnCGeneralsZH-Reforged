@@ -1021,6 +1021,18 @@ protected:
 	Real m_baseRadius; // Radius of the initial build list of structures.
 	Int			m_placementRing;	///< ground distance (AIGroundFlood units) placeNear starts trying spots at when it may walk outward
 	Int			m_farRing;			///< the same for richRoom's walk past the base's edge to the end of the map
+	/** A home search placeNear came back empty from, and when it may be asked again. */
+	struct PlacementMiss
+	{
+		const ThingTemplate *tmpl;
+		Int x, y;					///< the cell it flooded from
+		Real innerRadius;
+		Real reachScale;
+		UnsignedInt until;		///< asked again from this frame on
+		Int misses;				///< in a row; each one doubles the wait
+	};
+	std::vector<PlacementMiss> m_placementMisses;
+	void notePlacementMiss( PlacementMiss *miss, const ThingTemplate *tmpl, const ICoord2D &origin, Real innerRadius, Real reachScale );
 
 	// Bridge repair info.
 	enum {MAX_STRUCTURES_TO_REPAIR = 2};

@@ -1,0 +1,35 @@
+# Held hull turning on the spot: does a tank stopped by another stop turning too?
+#
+# Tournament Desert, a GLA base of three buildings with four kinds of vehicle sent between them: two
+# kinds guard a building, Rocket Buggies and Marauders are ordered to spots among the buildings. One
+# Rocket Buggy ends up nose to tail with a parked hull six cells short of its spot. Read HEADLESS
+# PIVOT beside each tally: the degrees turned since the last tally by every vehicle held up by
+# another while it still had somewhere to go.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -map "Maps\Tournament Desert\Tournament Desert.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmerica -side 1 FactionChina -seed 1 -maxframes 1900
+#     -scenario heldspin -logPrefix heldspin_
+#
+# Before (source f8a7eefd4, CRC 0xADADB930 at 1900): PIVOT 3336 degrees at 900 and 3801 more at
+# 1800, one Rocket Buggy still on its move order at 900. It swung its nose between about 41 and 66
+# degrees, a few degrees a frame, and never got its stuck count past five, because every swing
+# counted as coming about.
+#
+# After (CRC 0xC7856AB2): PIVOT 1148 at 900 and 0 at 1800, all four Buggies idle at 900. Held at a
+# standstill, its turning no longer counts as coming about, so the stop short of a taken goal fires
+# and it parks where it stands.
+
+10    spawn       0  GLABarracks            1  start0:400:0
+10    spawn       0  GLAArmsDealer          1  start0:680:130
+10    spawn       0  GLABlackMarket         1  start0:400:-260
+20    spawn       0  GLATankScorpion        4  start0:150:100   40
+20    spawn       0  GLAVehicleQuadCannon   4  start0:150:-150  40
+20    spawn       0  GLAVehicleRocketBuggy  4  start0:150:-400  40
+20    spawn       0  GLATankMarauder        4  start0:150:400   40
+60    guard       0  GLATankScorpion        0  GLABarracks
+60    guard       0  GLAVehicleQuadCannon   0  GLABlackMarket
+60    playermove  0  GLAVehicleRocketBuggy     start0:540:-120
+60    playermove  0  GLATankMarauder           start0:540:60
+900   tally       0  GLA*
+1800  tally       0  GLA*

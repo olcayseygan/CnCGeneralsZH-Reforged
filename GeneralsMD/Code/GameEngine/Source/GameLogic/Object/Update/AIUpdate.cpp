@@ -390,6 +390,7 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_crowdScan.valid = FALSE;
 	m_noProgress = 0;
 	m_headOnFrames = 0;
+	m_heldFrames = 0;
 	m_headOnSeen = FALSE;
 	m_sideStep.x = m_sideStep.y = 0.0f;
 	m_sideStepSeen = FALSE;
@@ -3005,6 +3006,7 @@ void AIUpdateInterface::updateProgress( void )
 				|| m_curLocomotor == NULL || m_locomotorGoalType != POSITION_ON_PATH)
 	{
 		m_noProgress = 0;
+		m_heldFrames = 0;
 		/* Waiting for a route is not getting out: the ladder's own first rung asks for one, and wiping
 			 the rung here sent every stuck unit back to it, so nothing past a new route was ever tried.
 			 With every ground route a flow field the new route was the old one, and a Microwave wedged
@@ -3021,6 +3023,7 @@ void AIUpdateInterface::updateProgress( void )
 	if (asked < ConvertRetailPerFrameRate(0.01f))
 	{
 		m_noProgress = 0;
+		m_heldFrames = 0;
 		m_rescueStage = 0;
 		return;
 	}
@@ -3055,6 +3058,13 @@ void AIUpdateInterface::updateProgress( void )
 		 between two parked tanks in crowdfill.txt had its slide aim flip between them every frame,
 		 swung 13 degrees to and fro, and stood 1067 frames with the ladder never asked. */
 	if (reversedTurn || (self->isKindOf( KINDOF_INFANTRY ) && moved < ConvertRetailPerFrameRate(0.01f)))
+		comingAbout = FALSE;
+	/* A hull on a flow route held at a standstill by another (doLocomotor) turns with the crowd push
+		 and the aim behind it, one way for several frames and then back, so it never reversed in a frame
+		 and every swing counted as coming about.  The count never passed five, so neither the stop near
+		 the goal nor the ladder further out ever fired: a Rocket Buggy in orbit5.txt turned 5571 degrees
+		 on the spot over 885 frames, and a Quad Cannon in orbit2.txt the same just past the stop band. */
+	if (m_heldFrames > STUCK_PRESS_FRAMES)
 		comingAbout = FALSE;
 
 	if (moved < asked * 0.2f && !comingAbout)
@@ -4537,6 +4547,11 @@ UpdateSleepTime AIUpdateInterface::doLocomotor( void )
 
 						if (getPath()->isFlowFieldPath())
 						{
+							// held at a standstill by a hull in the way, counted whether it turns or not (updateProgress)
+							if (blocked && speed > m_curMaxBlockedSpeed && m_curMaxBlockedSpeed < 0.1f)
+								++m_heldFrames;
+							else
+								m_heldFrames = 0;
 							if (blocked && speed > m_curMaxBlockedSpeed)
 							{
 								speed = m_curMaxBlockedSpeed;
@@ -8449,7 +8464,8 @@ void AIUpdateInterface::crc( Xfer *x )
 	*     filters and the route's band, none of them in the CRC (see the version line)
 	* 26: the building or transport the production rally point sends the unit into, not in the CRC either
 	* 27: the aggressive stance's post and its flag, not in the CRC either
-	* 28: what an enter order's tunnel trip goes into, not in the CRC either */
+	* 28: what an enter order's tunnel trip goes into, not in the CRC either
+	* 29: how long a flow route has been held at a standstill, not in the CRC either */
 // ------------------------------------------------------------------------------------------------
 void AIUpdateInterface::xfer( Xfer *xfer )
 {
@@ -8457,7 +8473,7 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 	/* crc() runs this same function, so every byte written here is also the object's CRC, and a new
 		 field would split the CRC from every replay and pin recorded before it.  The CRC therefore sees
 		 version 24 and none of what 25 adds, which is movement state the CRC'd positions already follow. */
-  const XferVersion currentVersion = ( xfer->getXferMode() == XFER_CRC ) ? 24 : 28;
+  const XferVersion currentVersion = ( xfer->getXferMode() == XFER_CRC ) ? 24 : 29;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
  
@@ -8925,6 +8941,12 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 	{
 		// a save made underground on the way to a building owes the unit its way in
 		xfer->xferObjectID(&m_tunnelTripTarget);
+	}
+
+	if (version >= 29)
+	{
+		// a save made while a hull is held up owes it the count that stops its turning on the spot
+		xfer->xferInt(&m_heldFrames);
 	}
 
 }  // end xfer

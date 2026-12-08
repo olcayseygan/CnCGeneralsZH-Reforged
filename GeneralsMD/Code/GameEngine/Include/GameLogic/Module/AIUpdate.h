@@ -988,6 +988,7 @@ private:
 			to have been handed a lane by a group order. */
 	Int					m_noProgress;								///< consecutive frames wanting to move, not moving, not turning either.
 	Int					m_headOnFrames;							///< consecutive frames held up by somebody driving straight at us.
+	Int					m_heldFrames;								///< consecutive frames a flow route has held at a standstill by a hull in the way, turning or not.
 	Bool				m_headOnSeen;								///< a collision this frame was with somebody driving straight at us.
 	Coord2D			m_sideStep;									///< a soldier's way out of the vehicles he touched since the last move, summed.
 	Bool				m_sideStepSeen;							///< and whether he touched any.

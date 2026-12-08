@@ -1618,6 +1618,9 @@ static Bool theJitterWanted = FALSE;
 static Int theOverlapFrames = 0;
 static Int theDeepOverlapFrames = 0;
 static Real theClosestPair = 1.0e9f;
+// and the degrees turned by vehicles held up by another while they still had somewhere to go: a hull
+// rocking on the spot in front of a parked one turns thousands of degrees and goes nowhere
+static Real thePivotDegrees = 0.0f;
 
 static void updateJitter( UnsignedInt now )
 {
@@ -1656,6 +1659,8 @@ static void updateJitter( UnsignedInt now )
 
 		const Real sx = pos->x - t.lastPos.x;
 		const Real sy = pos->y - t.lastPos.y;
+		if (obj->isKindOf( KINDOF_VEHICLE ) && !obj->getAIUpdateInterface()->isIdle() && obj->getAIUpdateInterface()->getNumFramesBlocked() > 0)
+			thePivotDegrees += fabs( turn ) * 180.0f / PI;
 		if (sx * sx + sy * sy > JITTER_STEP * JITTER_STEP)
 		{
 			if (t.lastStepFrame != 0 && now - t.lastStepFrame <= JITTER_WINDOW && sx * t.lastStepX + sy * t.lastStepY < 0.0f)
@@ -2033,6 +2038,9 @@ static Bool executeTally( const ScenarioAction &action, Player *player )
 		theOverlapFrames = 0;
 		theDeepOverlapFrames = 0;
 		theClosestPair = 1.0e9f;
+		DEBUG_LOG(("HEADLESS PIVOT: frame %d: every vehicle on the map held up by another and not idle turned %.0f degrees since the last tally\n",
+							 action.frame, thePivotDegrees));
+		thePivotDegrees = 0.0f;
 	}
 	DEBUG_LOG(("HEADLESS TALLY: frame %d slot %d '%s': %d alive, health %.0f of %.0f, worth %d, %d inside, money %d, %d selectable\n",
 						 action.frame, action.slot, action.selector.str(), alive, health, maxHealth, worth, inside,

@@ -55,6 +55,7 @@
 #include "GameClient/View.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/TerrainLogic.h"
 
 #include <algorithm>
@@ -250,11 +251,24 @@ Bool CinemaDirector_parseLine( const char *line, CinemaShot *shot, Bool *isShot,
 	else if (verb == "follow")
 	{
 		shot->verb = CINEMA_VERB_FOLLOW;
-		if (args < 1 || args > 2)
-			return refuseCinemaLine( reason, "follow <template> [seconds]" );
+		static const char *usage = "follow <template> [seconds] [side <degrees>]";
+		if (args < 1 || args > 4)
+			return refuseCinemaLine( reason, usage );
 		shot->name = tokens[ 2 ];
-		if (args == 2 && !parseCinemaNumber( tokens[ 3 ], &shot->seconds ))
-			return refuseCinemaLine( reason, "follow's length is a number of seconds" );
+		Int at = 3;
+		if (at < count && tokens[ at ] != "side")
+		{
+			if (!parseCinemaNumber( tokens[ at ], &shot->seconds ))
+				return refuseCinemaLine( reason, "follow's length is a number of seconds" );
+			++at;
+		}
+		// side: the camera turns with the unit, its heading the unit's facing plus this many degrees
+		if (at < count)
+		{
+			if (tokens[ at ] != "side" || at + 2 != count || !parseCinemaNumber( tokens[ at + 1 ], &shot->value[ 0 ] ))
+				return refuseCinemaLine( reason, usage );
+			shot->values = 1;
+		}
 	}
 	else if (verb == "shot" && args == 1 && tokens[ 2 ] == "map")
 	{
@@ -737,6 +751,8 @@ static Real theCinemaCentreX = 0.0f;				///< what the framing loop is adding to 
 static Real theCinemaCentreY = 0.0f;
 static ObjectID theCinemaFollowID = INVALID_ID;
 static Real theCinemaFollowUntil = 0.0f;		///< 0 is for as long as the next shot allows
+static Bool theCinemaFollowTurns = FALSE;		///< follow ... side: the camera is mounted on the unit
+static Real theCinemaFollowSide = 0.0f;			///< degrees between the unit's facing and the camera's heading
 static Real theCinemaLastNow = 0.0f;
 static CinemaTween theCinemaZoom;
 static CinemaTween theCinemaAngle;
@@ -1258,6 +1274,15 @@ static void runShot( const CinemaShot &shot )
 			theCinemaFollowID = obj->getID();
 			theCinemaFollowUntil = (shot.seconds > 0.0f) ? now + shot.seconds : 0.0f;
 			theCinemaPlaceMode = CINEMA_PLACE_FOLLOW;
+			theCinemaFollowTurns = shot.values > 0;
+			if (theCinemaFollowTurns)
+			{
+				// a mounted camera starts on its mount rather than swinging onto it
+				theCinemaFollowSide = shot.value[ 0 ];
+				theCinemaStillX = obj->getPosition()->x;
+				theCinemaStillY = obj->getPosition()->y;
+				theCinemaAngle.cut( obj->getOrientation() * 180.0f / PI + theCinemaFollowSide );
+			}
 			theCinemaCentreX = 0.0f;
 			theCinemaCentreY = 0.0f;
 			break;
@@ -1345,6 +1370,12 @@ static void cinemaCentreOn( Real chasedX, Real chasedY, Real height )
 	theCinemaCentreY += missY * CINEMA_CENTRE_GAIN;
 }
 
+/** degrees folded into -180 to 180, so a mounted camera turns the short way round */
+static Real cinemaShortestTurn( Real degrees )
+{
+	return degrees - 360.0f * (Real)floor( (degrees + 180.0f) / 360.0f );
+}
+
 /** A followed unit is chased, not pinned: the camera closes a fixed share of the gap every second,
 		so a unit that jinks does not shake the picture and one that dies leaves the camera where it was. */
 static void cinemaChase( Real now )
@@ -1364,9 +1395,25 @@ static void cinemaChase( Real now )
 		return;
 	}
 	const Real share = (elapsed > 0.0f) ? 1.0f - (Real)exp( -CINEMA_FOLLOW_RATE * elapsed ) : 0.0f;
-	theCinemaStillX += (obj->getPosition()->x - theCinemaStillX) * share;
-	theCinemaStillY += (obj->getPosition()->y - theCinemaStillY) * share;
-	cinemaCentreOn( theCinemaStillX, theCinemaStillY, obj->getPosition()->z );
+	Coord3D chased = *obj->getPosition();
+	if (theCinemaFollowTurns)
+	{
+		// the chase trails a steady mover by its speed over the rate, a jet's whole length; chasing
+		// that far ahead of it keeps it on one spot of the frame and still smooths the 30Hz steps
+		const PhysicsBehavior *physics = obj->getPhysics();
+		if (physics != NULL)
+		{
+			const Real lead = (Real)LOGICFRAMES_PER_SECOND / CINEMA_FOLLOW_RATE;
+			chased.x += physics->getVelocity()->x * lead;
+			chased.y += physics->getVelocity()->y * lead;
+		}
+		const Real wanted = obj->getOrientation() * 180.0f / PI + theCinemaFollowSide;
+		const Real current = theCinemaAngle.at( now );
+		theCinemaAngle.cut( current + cinemaShortestTurn( wanted - current ) * share );
+	}
+	theCinemaStillX += (chased.x - theCinemaStillX) * share;
+	theCinemaStillY += (chased.y - theCinemaStillY) * share;
+	cinemaCentreOn( theCinemaStillX, theCinemaStillY, chased.z );
 }
 
 void CinemaDirector_setHudHidden( Bool hidden, Bool showMap )

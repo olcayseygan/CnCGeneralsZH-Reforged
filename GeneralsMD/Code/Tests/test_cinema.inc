@@ -43,6 +43,18 @@ TEST(cinema_parses_a_route_follow_and_switches)
 	CHECK_EQ( (Int)shot.verb, (Int)CINEMA_VERB_FOLLOW );
 	CHECK_STR( shot.name.str(), "AmericaTankCrusader" );
 	CHECK_NEAR( shot.seconds, 5.0f, 0.001f );
+	CHECK_EQ( shot.values, 0 );
+
+	// side mounts the camera on the unit, turned this far from its facing
+	CHECK( CinemaDirector_parseLine( "12 follow AmericaJetRaptor side 90", &shot, &isShot, &reason ) );
+	CHECK_EQ( shot.values, 1 );
+	CHECK_NEAR( shot.value[ 0 ], 90.0f, 0.001f );
+	CHECK_NEAR( shot.seconds, 0.0f, 0.001f );
+	CHECK( CinemaDirector_parseLine( "12 follow AmericaJetRaptor 6 side -45", &shot, &isShot, &reason ) );
+	CHECK_NEAR( shot.seconds, 6.0f, 0.001f );
+	CHECK_NEAR( shot.value[ 0 ], -45.0f, 0.001f );
+	CHECK( !CinemaDirector_parseLine( "12 follow AmericaJetRaptor side", &shot, &isShot, &reason ) );
+	CHECK( !CinemaDirector_parseLine( "12 follow AmericaJetRaptor 6 tilt 4", &shot, &isShot, &reason ) );
 
 	CHECK( CinemaDirector_parseLine( "0 hud on", &shot, &isShot, &reason ) );
 	CHECK_EQ( (Int)shot.verb, (Int)CINEMA_VERB_HUD );

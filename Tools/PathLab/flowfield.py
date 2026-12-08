@@ -81,6 +81,20 @@ FLOW_AHEAD_CELLS: int = 0
 # untouched.  The game runs it at one half (kRoadStepNum / kRoadStepDen); the old A*'s
 # roadAdjustedStep was two thirds.  PATHLAB_ROAD_SPEED in pathlab.py is the driving half.
 # FLOW_ROAD_WALL 0 also drops the wall band on a road cell before the discount.
+# FLOW_GRAD: how sampleDirection reads the slope.  0 the central difference at the unit's cell (the
+# game before the weave fix), 1 that difference blended between the four cell centres round the unit
+# by where it stands, 2 a 3x3 Sobel at the unit's cell, 3 the Sobel blended the same way, 4 upwind
+# (only the downhill side of each axis), 5 upwind blended, 6 no slope at all (the chain alone), 7 the
+# chain alone on a road cell, 8 the mean slope over the unit's cell and its chain, 9 half slope half
+# chain line, 10 follow the blended slope five one-cell steps and aim at the end (the game since the
+# weave fix, kStreamSteps), 11 the same over eight steps, 12 mode 10 for vehicles only.  0 stays the
+# default so the bench compares against the field before it.
+FLOW_GRAD: int = 0
+# FLOW_WALL_PUSH 0 drops the sideways push off a wall within 2.5 cells of the steering point.
+FLOW_WALL_PUSH: int = 1
+# FLOW_SMOOTH_ROAD 1: smoothing a road cell reads a side off the road as the cell itself, so the dearer
+# ground beside the road does not lift the road's edges into a valley that pulls a unit to its middle.
+FLOW_SMOOTH_ROAD: int = 0
 FLOW_ROADS: bool = False
 FLOW_ROAD_NUM: int = 1
 FLOW_ROAD_DEN: int = 2
@@ -303,6 +317,9 @@ class Field:
                             continue
                         opens = tuple(side[d] if fm.passable(x + DX[d], y + DY[d])
                                       and integ[i + side[d]] < UNREACHABLE else 0 for d in range(4))
+                        if FLOW_SMOOTH_ROAD and fm.road is not None and fm.road[i]:
+                            # a road cell's side off the road reads as the cell itself
+                            opens = tuple(None if o and not fm.road[i + o] else o for o in opens)
                         cells.append((i, opens))
         for _ in range(FLUID_PASSES):
             for i, opens in cells:
@@ -310,7 +327,7 @@ class Field:
                 total = 0
                 lowest = MAX_VALID
                 for o in opens:
-                    total += integ[i + o] if o else wall
+                    total += integ[i] if o is None else (integ[i + o] if o else wall)
                     if o and integ[i + o] < lowest:
                         lowest = integ[i + o]
                 avg = (total + 2) >> 2
@@ -372,22 +389,57 @@ class Field:
                 direction[i] = best_dir
 
     def gradient(self, x: int, y: int) -> tuple[float, float] | None:
-        """sampleDirection's central difference, a shut or unreached side reading as the cell."""
+        """sampleDirection's slope at a cell, as a unit vector."""
+        gx, gy = self.slope(x, y)
+        g = math.hypot(gx, gy)
+        if g <= 0.01:
+            return None
+        return gx / g, gy / g
+
+    def slope(self, x: int, y: int) -> tuple[float, float]:
+        """The raw downhill vector at a cell: the central difference, or with FLOW_GRAD 2 and 3 a Sobel
+           over the eight neighbours; a shut or unreached cell reads as this one."""
         fm, w = self.fm, self.fm.w
         integ = self.integration
-        i = y * w + x
-        c = integ[i]
+        c = integ[y * w + x]
 
         def side(nx: int, ny: int) -> int:
             if fm.passable(nx, ny) and integ[ny * w + nx] < UNREACHABLE:
                 return integ[ny * w + nx]
             return c
-        gx = float(side(x - 1, y) - side(x + 1, y))
-        gy = float(side(x, y - 1) - side(x, y + 1))
-        g = math.hypot(gx, gy)
+        if FLOW_GRAD >= 4:
+            # upwind: along each axis only the side that goes down, the steeper one when both do, so
+            # a cell on a valley floor or beside a dearer one is not pulled sideways
+            l, r, u, d = side(x - 1, y), side(x + 1, y), side(x, y - 1), side(x, y + 1)
+            dl, dr, du, dd = c - l, c - r, c - u, c - d
+            gx = float(dr) if dr > 0 and dr >= dl else (float(-dl) if dl > 0 else 0.0)
+            gy = float(dd) if dd > 0 and dd >= du else (float(-du) if du > 0 else 0.0)
+            return gx, gy
+        if FLOW_GRAD >= 2:
+            ul, u, ur = side(x - 1, y - 1), side(x, y - 1), side(x + 1, y - 1)
+            l, r = side(x - 1, y), side(x + 1, y)
+            dl, d, dr = side(x - 1, y + 1), side(x, y + 1), side(x + 1, y + 1)
+            return float((ul + 2 * l + dl) - (ur + 2 * r + dr)), float((ul + 2 * u + ur) - (dl + 2 * d + dr))
+        return float(side(x - 1, y) - side(x + 1, y)), float(side(x, y - 1) - side(x, y + 1))
+
+    def gradient_at(self, px: float, py: float) -> tuple[float, float] | None:
+        """FLOW_GRAD 1 and 3: the slope blended between the four cell centres round a world point."""
+        fm, w = self.fm, self.fm.w
+        fx, fy = px / CELL - 0.5, py / CELL - 0.5
+        x0, y0 = math.floor(fx), math.floor(fy)
+        tx, ty = fx - x0, fy - y0
+        sx = sy = 0.0
+        for cx, cy, wt in ((x0, y0, (1 - tx) * (1 - ty)), (x0 + 1, y0, tx * (1 - ty)),
+                           (x0, y0 + 1, (1 - tx) * ty), (x0 + 1, y0 + 1, tx * ty)):
+            if wt <= 0.0 or not fm.passable(cx, cy) or self.integration[cy * w + cx] >= UNREACHABLE:
+                continue
+            gx, gy = self.slope(cx, cy)
+            sx += wt * gx
+            sy += wt * gy
+        g = math.hypot(sx, sy)
         if g <= 0.01:
             return None
-        return gx / g, gy / g
+        return sx / g, sy / g
 
 
 class Sample:
@@ -632,8 +684,8 @@ def sample_direction(fm: FlowMap, pos: tuple[float, float], goal: tuple[float, f
     ch_len = math.hypot(ch_x, ch_y)
     if ch_len > 0.01:
         dir_x, dir_y = ch_x / ch_len, ch_y / ch_len
-    if fm.clearance[start] >= 10:
-        g = field.gradient(ux, uy)
+    if fm.clearance[start] >= 10 and FLOW_GRAD != 6 and not (FLOW_GRAD == 7 and fm.road is not None and fm.road[start]):
+        g = field.gradient_at(*pos) if FLOW_GRAD in (1, 3, 5) else field.gradient(ux, uy)
         if (g is not None and FLOW_AHEAD_CELLS and len(chain) >= FLOW_AHEAD_CELLS
                 and dist_rem > FLOW_FADE_FULL * CELL):
             # switch: half the gradient where the chain will be, so the turn starts early
@@ -643,7 +695,37 @@ def sample_direction(fm: FlowMap, pos: tuple[float, float], goal: tuple[float, f
                 bl = math.hypot(bx, by)
                 if bl > 0.01:
                     g = (bx / bl, by / bl)
+        if (FLOW_GRAD in (10, 11) or (FLOW_GRAD == 12 and not fm.infantry)) and g is not None:
+            # switch: follow the blended slope in one-cell steps and aim at where that ends up
+            px, py = pos
+            steps = 5 if FLOW_GRAD == 10 else 8
+            for _ in range(steps):
+                a = field.gradient_at(px, py)
+                if a is None:
+                    break
+                nx, ny = px + a[0] * CELL, py + a[1] * CELL
+                if not fm.passable(floor_cell(nx), floor_cell(ny)):
+                    break
+                px, py = nx, ny
+            sx, sy = px - pos[0], py - pos[1]
+            sl = math.hypot(sx, sy)
+            if sl > 0.01 and fm.line_clear(ux, uy, floor_cell(px), floor_cell(py)):
+                g = (sx / sl, sy / sl)
+        if FLOW_GRAD == 8 and g is not None:
+            # switch: the mean of the slope at the unit and at every chain cell
+            sx, sy, n = g[0], g[1], 1
+            for c in chain:
+                a = field.gradient(*c)
+                if a is not None:
+                    sx, sy, n = sx + a[0], sy + a[1], n + 1
+            sl = math.hypot(sx, sy)
+            g = (sx / sl, sy / sl) if sl > 0.01 else None
         if g is not None and (ch_len < 0.01 or g[0] * dir_x + g[1] * dir_y >= 0.5):
+            if FLOW_GRAD == 9 and ch_len >= 0.01:
+                # switch: half the slope, half the line to the chain cell
+                bx, by = g[0] + dir_x, g[1] + dir_y
+                bl = math.hypot(bx, by)
+                g = (bx / bl, by / bl)
             dir_x, dir_y = g
     if dir_x != 0.0 or dir_y != 0.0:
         look = CELL * 5.0
@@ -653,7 +735,7 @@ def sample_direction(fm: FlowMap, pos: tuple[float, float], goal: tuple[float, f
         if not fm.passable(bx, by):
             base_x, base_y = (best[0] + 0.5) * CELL, (best[1] + 0.5) * CELL
         cand_x, cand_y = base_x, base_y
-        if dist_rem > CELL * 5.0:
+        if dist_rem > CELL * 5.0 and FLOW_WALL_PUSH:
             perp_x, perp_y = -dir_y, dir_x
             probe, margin = 3, CELL * 2.5
 

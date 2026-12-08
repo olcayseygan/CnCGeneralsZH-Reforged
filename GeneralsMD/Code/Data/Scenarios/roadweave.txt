@@ -1,0 +1,18 @@
+# Vehicles driving down a long road: do they keep a line or snake left and right along it?
+#
+# Tournament Urban, two groups of six tanks: Crusaders up the long straight north-south avenue at
+# x 1230, Paladins along the 45 degree road in the south-east corner. Read HEADLESS WEAVE (turns of
+# 5 degrees or more one way followed by a turn back, per 10 s of driving), HEADLESS ROAD and
+# HEADLESS ARRIVE. Seat 0 holds everything, -takeover so no AI orders them.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -map "Maps\Tournament Urban\Tournament Urban.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmerica -side 1 FactionChina -seed 1 -maxframes 3000
+#     -scenario roadweave -logPrefix roadweave_
+
+30    spawn   0  AmericaTankCrusader   6  1230 1700  30
+30    spawn   0  AmericaTankPaladin    6  2200 110   30
+60    move    0  AmericaTankCrusader      1230 3100
+60    move    0  AmericaTankPaladin       2750 650
+60    arrive  0  AmericaTankCrusader      1230 3100  150
+60    arrive  0  AmericaTankPaladin       2750 650   150

@@ -1,0 +1,11 @@
+# roadweave.txt driven the other way: Crusaders down the straight avenue at x 1230 from its north
+# end, Paladins back down the 45 degree road in the south-east corner. A seed changes nothing in a
+# staged run with no computer player, so this is the second sample. Same command line with
+# -scenario roadweave2.
+
+30    spawn   0  AmericaTankCrusader   6  1230 3100  30
+30    spawn   0  AmericaTankPaladin    6  2750 650   30
+60    move    0  AmericaTankCrusader      1230 1700
+60    move    0  AmericaTankPaladin       2200 110
+60    arrive  0  AmericaTankCrusader      1230 1700  150
+60    arrive  0  AmericaTankPaladin       2200 110   150

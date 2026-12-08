@@ -64,6 +64,14 @@ namespace
 		 the goal. */
 	constexpr int32_t kGradientAheadSteps = 4;
 	static_assert(kGradientAheadSteps <= FlowFieldEngine::kLookaheadSteps, "the look-ahead reads a chain cell");
+	/* The slope at one cell turned a tank off a road's line by 30 degrees one cell off its middle (the
+		 field is a valley there, steeper still since roads cost half), and it snaked from side to side
+		 down the road: 27 swings of 5 degrees or more every 10 s on Tournament Urban's diagonal road in
+		 PathLab, 36 on Tournament City's. sampleDirection now follows the slope, blended between the four
+		 cell centres round each point, this many one-cell steps and aims where that ends up, the way a
+		 driver aims at the road ahead and not at its kerb: 3.3 and 2.5 swings, arrival 3% sooner, and
+		 round PathLab corner.py's buildings 1 to 3 swings where it was 7 to 13 with the turns no worse. */
+	constexpr int32_t kStreamSteps = 5;
 	constexpr int32_t kClusterShift = 4;
 	static_assert((1 << kClusterShift) == FlowFieldEngine::kClusterSize, "kClusterShift follows kClusterSize");
 
@@ -2733,7 +2741,7 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 		if (clearance_[locoClass][startNode] >= 10)
 		{
 			// the integration's central difference at a ground cell, a shut or unreached side reading as the cell
-			auto gradientAt = [&](int32_t gx0, int32_t gy0, Real &outX, Real &outY) -> Bool
+			auto slopeAt = [&](int32_t gx0, int32_t gy0, Real &outX, Real &outY)
 			{
 				const int32_t node = cellIndex(gx0, gy0);
 				const int32_t cC = field->integration[node];
@@ -2741,8 +2749,13 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 				const int32_t cR = (gx0 + 1 < width_ && isGroundPassable(static_cast<uint8_t>(locoClass), gx0 + 1, gy0) && field->integration[node + 1] < kUnreachableCost) ? field->integration[node + 1] : cC;
 				const int32_t cU = (gy0 > 0 && isGroundPassable(static_cast<uint8_t>(locoClass), gx0, gy0 - 1) && field->integration[node - width_] < kUnreachableCost) ? field->integration[node - width_] : cC;
 				const int32_t cD = (gy0 + 1 < height_ && isGroundPassable(static_cast<uint8_t>(locoClass), gx0, gy0 + 1) && field->integration[node + width_] < kUnreachableCost) ? field->integration[node + width_] : cC;
-				const Real gx = static_cast<Real>(cL - cR);
-				const Real gy = static_cast<Real>(cU - cD);
+				outX = static_cast<Real>(cL - cR);
+				outY = static_cast<Real>(cU - cD);
+			};
+			auto gradientAt = [&](int32_t gx0, int32_t gy0, Real &outX, Real &outY) -> Bool
+			{
+				Real gx, gy;
+				slopeAt(gx0, gy0, gx, gy);
 				const Real gLen = sqrtf(gx * gx + gy * gy);
 				if (gLen <= 0.01f)
 					return FALSE;
@@ -2770,6 +2783,65 @@ FlowSampleResult FlowFieldEngine::sampleDirection(
 						gdy = sumY / sumLen;
 					}
 				}
+
+				// the slope at a world point: the four cell centres round it weighted by nearness, a cell
+				// that is shut or unreached left out
+				auto blendedAt = [&](Real px, Real py, Real &outX, Real &outY) -> Bool
+				{
+					const Real fx = px / PATHFIND_CELL_SIZE_F - kCellHalfOffset;
+					const Real fy = py / PATHFIND_CELL_SIZE_F - kCellHalfOffset;
+					const int32_t x0 = REAL_TO_INT_FLOOR(fx);
+					const int32_t y0 = REAL_TO_INT_FLOOR(fy);
+					const Real tx = fx - static_cast<Real>(x0);
+					const Real ty = fy - static_cast<Real>(y0);
+					const int32_t cxs[4] = { x0, x0 + 1, x0, x0 + 1 };
+					const int32_t cys[4] = { y0, y0, y0 + 1, y0 + 1 };
+					const Real wts[4] = { (1.0f - tx) * (1.0f - ty), tx * (1.0f - ty), (1.0f - tx) * ty, tx * ty };
+					Real sx = 0.0f;
+					Real sy = 0.0f;
+					for (int32_t k = 0; k < 4; ++k)
+					{
+						if (wts[k] <= 0.0f || !isGroundPassable(static_cast<uint8_t>(locoClass), cxs[k], cys[k])
+							|| field->integration[cellIndex(cxs[k], cys[k])] >= kUnreachableCost)
+							continue;
+						Real kx, ky;
+						slopeAt(cxs[k], cys[k], kx, ky);
+						sx += wts[k] * kx;
+						sy += wts[k] * ky;
+					}
+					const Real sLen = sqrtf(sx * sx + sy * sy);
+					if (sLen <= 0.01f)
+						return FALSE;
+					outX = sx / sLen;
+					outY = sy / sLen;
+					return TRUE;
+				};
+
+				// follow that slope kStreamSteps cells and aim where it ends
+				Real px = unitPos.x;
+				Real py = unitPos.y;
+				for (int32_t s = 0; s < kStreamSteps; ++s)
+				{
+					Real ax, ay;
+					if (!blendedAt(px, py, ax, ay))
+						break;
+					const Real nx = px + ax * PATHFIND_CELL_SIZE_F;
+					const Real ny = py + ay * PATHFIND_CELL_SIZE_F;
+					if (!isGroundPassable(static_cast<uint8_t>(locoClass), REAL_TO_INT_FLOOR(nx / PATHFIND_CELL_SIZE_F), REAL_TO_INT_FLOOR(ny / PATHFIND_CELL_SIZE_F)))
+						break;
+					px = nx;
+					py = ny;
+				}
+				const Real streamX = px - unitPos.x;
+				const Real streamY = py - unitPos.y;
+				const Real streamLen = sqrtf(streamX * streamX + streamY * streamY);
+				if (streamLen > 0.01f && isGroundLineClear(static_cast<uint8_t>(locoClass), ux, uy,
+						REAL_TO_INT_FLOOR(px / PATHFIND_CELL_SIZE_F), REAL_TO_INT_FLOOR(py / PATHFIND_CELL_SIZE_F)))
+				{
+					gdx = streamX / streamLen;
+					gdy = streamY / streamLen;
+				}
+
 				if (chLen < 0.01f || (gdx * dirX + gdy * dirY) >= 0.5f)
 				{
 					dirX = gdx;

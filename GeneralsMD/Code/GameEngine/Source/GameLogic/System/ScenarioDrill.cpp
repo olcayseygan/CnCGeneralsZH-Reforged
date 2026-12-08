@@ -849,7 +849,16 @@ struct ScenarioArrival
 	ObjectID longestStallID;
 	Real driven;				///< distance driven between leaving and arriving, all of them
 	Real drivenOnRoad;	///< the part of it on a road cell (Pathfinder::isOnRoad)
+	// Weaving on the way: a swing is a turn of SCENARIO_SWING_ANGLE or more one way followed by a turn
+	// the other way, so a unit snaking left and right down a straight road counts one a leg.
+	std::vector<Real> lastFacing;
+	std::vector<Real> turnRun;		///< signed turn since the heading last changed direction
+	Int swings;
+	Int drivingFrames;				///< frames each spent moving, all of them
 };
+
+/// a turn one way at least this big, then the other way, is one swing of a weave
+static const Real SCENARIO_SWING_ANGLE = 5.0f * PI / 180.0f;
 
 /// how long a unit on its way has to stand still before it counts as having stopped
 #define SCENARIO_STALL_FRAMES ((Int)(LOGICFRAMES_PER_GAME_SECOND))
@@ -1383,7 +1392,11 @@ static Bool executeArrive( const ScenarioAction &action, Player *player, const C
 		arrival.departedOn.push_back( SCENARIO_NOT_ARRIVED );
 		arrival.lastSeenAt.push_back( *obj->getPosition() );
 		arrival.stillFor.push_back( 0 );
+		arrival.lastFacing.push_back( obj->getOrientation() );
+		arrival.turnRun.push_back( 0.0f );
 	}
+	arrival.swings = 0;
+	arrival.drivingFrames = 0;
 	arrival.stallsIdle = 0;
 	arrival.stallsHeldBack = 0;
 	arrival.stallsWaitingForPath = 0;
@@ -1438,6 +1451,17 @@ static void updateArrivals( UnsignedInt now )
 					it->driven += step;
 					if (TheAI->pathfinder()->isOnRoad( obj->getPosition() ))
 						it->drivenOnRoad += step;
+					++it->drivingFrames;
+					const Real turn = normalizeAngle( obj->getOrientation() - it->lastFacing[ i ] );
+					Real &run = it->turnRun[ i ];
+					if (turn * run < 0.0f)
+					{
+						if (fabs( run ) >= SCENARIO_SWING_ANGLE)
+							++it->swings;
+						run = turn;
+					}
+					else
+						run += turn;
 				}
 				else if (++it->stillFor[ i ] == SCENARIO_STALL_FRAMES)
 				{
@@ -1460,6 +1484,7 @@ static void updateArrivals( UnsignedInt now )
 				}
 			}
 			it->lastSeenAt[ i ] = *obj->getPosition();
+			it->lastFacing[ i ] = obj->getOrientation();
 
 			const Real dx = obj->getPosition()->x - it->goal.x;
 			const Real dy = obj->getPosition()->y - it->goal.y;
@@ -1838,6 +1863,11 @@ void ScenarioDrill_logArrivals( void )
 		DEBUG_LOG(("HEADLESS ROAD: slot %d '%s': %.0f driven, %.0f of it on a road (%.1f%%)\n",
 							 it->slot, it->selector.str(), it->driven, it->drivenOnRoad,
 							 it->driven > 0.0f ? 100.0f * it->drivenOnRoad / it->driven : 0.0f));
+
+		const Real drivingSeconds = (Real)it->drivingFrames / (Real)LOGICFRAMES_PER_GAME_SECOND;
+		DEBUG_LOG(("HEADLESS WEAVE: slot %d '%s': %d swings of %.0f degrees or more over %.1f s of driving, %.2f per 10 s\n",
+							 it->slot, it->selector.str(), it->swings, SCENARIO_SWING_ANGLE * 180.0f / PI, drivingSeconds,
+							 drivingSeconds > 0.0f ? 10.0f * (Real)it->swings / drivingSeconds : 0.0f));
 
 		if (arrived == 0)
 		{

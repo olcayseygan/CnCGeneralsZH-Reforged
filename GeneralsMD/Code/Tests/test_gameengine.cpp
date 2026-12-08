@@ -35976,6 +35976,37 @@ TEST(flowfield_vehicle_takes_the_road_round)
 	CHECK(inf.steerPos.y < unitPos.y - 10.0f);
 }
 
+/* A tank a cell off the middle of a seven-cell diagonal road, Tournament Urban's width. At half cost the
+	 road is a valley, and the slope at the tank's own cell pointed it 30 degrees off the road's line, at
+	 the far kerb, so it snaked down the road from side to side; following the slope five cells and aiming
+	 where it ends turns it 11 degrees. */
+TEST(flowfield_vehicle_holds_a_diagonal_road)
+{
+	FlowFieldEngine engine;
+	engine.initBlankForTest(64, 64);
+	for (int32_t y = 0; y < 64; ++y)
+		for (int32_t x = 0; x < 64; ++x)
+		{
+			engine.setTestCellCost(FLOW_LOCO_VEHICLE, x, y, 1, 60);
+			if (std::abs(x - y) <= 3)
+				engine.setTestRoad(x, y, TRUE);
+		}
+	engine.finalizeTestMap();
+
+	ICoord2D anchor = { 0, 0 };
+	CHECK(engine.ensureReachable(29, 31, LAYER_GROUND, 56, 56, LAYER_GROUND, FLOW_LOCO_VEHICLE, 1, &anchor));
+	const Coord3D unitPos = { 297.5f, 312.5f, 0.0f };
+	const Coord3D goalPos = { 565.0f, 565.0f, 0.0f };
+	FlowSampleResult s = engine.sampleDirection(unitPos, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, 1);
+	CHECK(s.valid);
+	const Real dx = s.steerPos.x - unitPos.x;
+	const Real dy = s.steerPos.y - unitPos.y;
+	const Real len = sqrtf(dx * dx + dy * dy);
+	CHECK(len > 10.0f);
+	// cos 15 degrees
+	CHECK((dx + dy) / (1.41421356f * len) > 0.9659f);
+}
+
 /* #1102: smoothing a field over uneven costs dug hollows, cells at or under every open side that
 	 buildDirectionsForClusters read as a second goal; a tank that reached one circled there for good
 	 (11 on a Tournament Urban field). Eight blocks PathLab found to dig one (flowfield.py, seed 30 of

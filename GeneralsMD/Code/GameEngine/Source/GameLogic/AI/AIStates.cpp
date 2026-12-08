@@ -3524,12 +3524,39 @@ void AIFollowPathState::onExit( StateExitType status )
 	ai->friend_setCurrentGoalPathIndex( -1 ); 
 }
 
+static const Real FLOW_LEG_PASS_CELLS = 10.0f;	///< how far short of a leg's point a flow route takes the next leg
+
 //----------------------------------------------------------------------------------------------------------
 StateReturnType AIFollowPathState::update()
 {
 	getMachine()->setGoalPosition(&m_goalPosition);
 	// do movement
 	StateReturnType status = AIInternalMoveToState::update();
+	/* A group order hands each tank several legs.  On a flow route it drove all the way onto each leg's
+		 point and turned there, and six tanks doing it in a column swung from side to side at every leg
+		 (roadweave.txt).  It takes the next leg once it is within ten cells of this one's point, and no
+		 further out than half the next leg's length, so short legs are still driven one by one.  Not on
+		 the way out of a factory or a building (the leg ends where it stops ignoring that building), and
+		 not where the next leg is on another layer, a bridge or the ground under it. */
+	if (status == STATE_CONTINUE && getID() != AI_FOLLOW_EXITPRODUCTION_PATH)
+	{
+		Object *owner = getMachineOwner();
+		AIUpdateInterface *ai = owner->getAI();
+		const Coord3D *nextLeg = ai->friend_getGoalPathPosition( m_index+1 );
+		if (nextLeg && ai->getPath() && ai->getPath()->isFlowFieldPath() && ai->getIgnoredObstacleID() == INVALID_ID
+			&& TheTerrainLogic->getLayerForDestination( &m_goalPosition ) == TheTerrainLogic->getLayerForDestination( nextLeg ))
+		{
+			const Real legX = nextLeg->x - m_goalPosition.x;
+			const Real legY = nextLeg->y - m_goalPosition.y;
+			Real passDistSqr = sqr( FLOW_LEG_PASS_CELLS * PATHFIND_CELL_SIZE_F );
+			if (passDistSqr > (legX*legX + legY*legY) * 0.25f)
+				passDistSqr = (legX*legX + legY*legY) * 0.25f;
+			const Real dx = m_goalPosition.x - owner->getPosition()->x;
+			const Real dy = m_goalPosition.y - owner->getPosition()->y;
+			if (dx*dx + dy*dy < passDistSqr)
+				status = STATE_SUCCESS;
+		}
+	}
 	// if move to has finished, move to next point on path
 	if (status == STATE_SUCCESS || status == STATE_FAILURE)
 	{

@@ -9,6 +9,12 @@
 #     -map "Maps\Tournament Urban\Tournament Urban.map" -autoskirmish 2 -takeover
 #     -side 0 FactionAmerica -side 1 FactionChina -seed 1 -maxframes 3000
 #     -scenario roadweave -logPrefix roadweave_
+#
+# A group order hands each tank a few legs, and on a flow route a tank used to drive onto every leg's
+# point before it took the next, so the column swung at each one. Taking the next leg ten cells short
+# (half the next leg at most): Crusaders 3.94 to 2.94 swings per 10 s, Paladins 7.28 to 7.23, road
+# share 95.8 to 93.4 and 74.9 to 80.2, last arrival 608 to 610 and 314 to 290 frames. roadweave2
+# 2.78 to 3.06 and 6.49 to 5.86.
 
 30    spawn   0  AmericaTankCrusader   6  1230 1700  30
 30    spawn   0  AmericaTankPaladin    6  2200 110   30

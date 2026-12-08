@@ -160,9 +160,12 @@ void ModeAnnouncer_update( void )
 			DEBUG_LOG(( "HEADLESS ANNOUNCER: frame %u %s stale, dropped\n", now, p.line ));
 			continue;
 		}
-		if( TheGlobalData->m_headless )
+		if( TheGlobalData->m_headless || TheGlobalData->m_announcerVolume <= 0 )
 			return;
+		// the Announcer slider (Options > Audio) over the line's own volume
 		AudioEventRTS event( p.line );
+		TheAudio->getInfoForAudioEvent( &event );
+		event.setVolume( event.getVolume() * TheGlobalData->m_announcerVolume / 100.0f );
 		thePlaying = TheAudio->addAudioEvent( &event );
 		return;
 	}

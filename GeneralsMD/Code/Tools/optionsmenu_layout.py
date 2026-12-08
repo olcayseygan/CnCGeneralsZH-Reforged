@@ -10,7 +10,7 @@ Eight pages: System, Graphics, World, Effects, Audio, Controls, Interface, Hotke
 groups, each group a head and its rows, a group's first rows before its second-tier ones, the way the
 plan orders them.  A row is a container window named Row<Stem> holding its label and its control, so the code moves, hides and lights a row as one; its TEXT is the
 label key the pane names it by, and OPTIONTIP:<Stem> in Patch.str is the pane's two sentences.  The
-Audio page's five volumes are faders, Fader<Stem>, drawn by the code over the five sliders it keeps
+Audio page's six volumes are faders, Fader<Stem>, drawn by the code over the six sliders it keeps
 hidden.  Everything that is a line, a frame, a state or a figure is drawn by OptionsMenu.cpp; this
 file holds where the windows stand and which ones exist.
 
@@ -279,7 +279,8 @@ GROUP_LAYOUT = [
             ("MusicVolume", "fader", "MusicVolumeLabel", "SliderMusicVolume", "ValueMusicVolume"),
             ("SFXVolume", "fader", "SFXVolumeLabel", "SliderSFXVolume", "ValueSFXVolume"),
             ("VoiceVolume", "fader", "VoiceVolumeLabel", "SliderVoiceVolume", "ValueVoiceVolume"),
-            ("AmbientVolume", "fader", "LabelAmbientVolume", "SliderAmbientVolume", "ValueAmbientVolume")]),
+            ("AmbientVolume", "fader", "LabelAmbientVolume", "SliderAmbientVolume", "ValueAmbientVolume"),
+            ("AnnouncerVolume", "fader", "LabelAnnouncerVolume", "SliderAnnouncerVolume", "ValueAnnouncerVolume")]),
         ("GUI:OptionsHeadOutput", [
             combo("AudioDevice", "LabelAudioDevice", "ComboBoxAudioDevice"),
             combo("SpeakerType", "LabelSpeakerType", "ComboBoxSpeakerType"),
@@ -416,6 +417,10 @@ NEW_VIEWS = [
     # the catalog's TargetMarkers row, Reforged or Classic power markers (2026-12-07)
     ("LABEL", "LabelTargetMarkers", "GUI:TargetMarkers"),
     ("COMBO", "ComboBoxTargetMarkers", None),
+    # the catalog's AnnouncerVolume row, the game modes' announcers on a fader of their own (2026-12-08)
+    ("LABEL", "LabelAnnouncerVolume", "GUI:AnnouncerVolume"),
+    ("SLIDER", "SliderAnnouncerVolume", None),
+    ("VALUE", "ValueAnnouncerVolume", None),
 ]
 
 # Renamed captions (the plan's renames and the two Turkish words the writing rule forced), and the
@@ -465,7 +470,7 @@ HOTKEY_STRINGS = ["GUI:HotkeysNone", "GUI:HotkeysPressKey", "GUI:HotkeysPressLet
 
 # Slider ranges, held to the catalog rows' own bounds by selfcheck.
 SLIDER_RANGES = [("SliderAnisotropy", 0, 16), ("SliderDragTolerance", 2, 50),
-                 ("SliderAmbientVolume", 0, 100), ("SliderZoomSpeed", 25, 300),
+                 ("SliderAmbientVolume", 0, 100), ("SliderAnnouncerVolume", 0, 100), ("SliderZoomSpeed", 25, 300),
                  ("SliderMenuTransitionSpeed", 25, 400), ("SliderMasterVolume", 0, 100),
                  ("SliderGraphicsQuality", 0, 10), ("SliderMinimapSize", 100, 200),
                  ("SliderTouchDragSpeed", 50, 200)]
@@ -965,9 +970,9 @@ def selfcheck():
     # the plan's 118, Key Grid's Grid Keys and Ground Relief (2026-11-27), Income Sound, Income
     # Readout and Alternate Mouse (2026-11-28), Ally Cameras, Skip Intro and Skip Cutscenes (2026-11-29),
     # No AI Content (2026-12-01), the touch controls' Map Drag Speed (2026-12-05) and Target Markers
-    # (2026-12-07)
-    if len(stems) != 129:
-        problems.append("%d settings on the screen, expected 129" % len(stems))
+    # (2026-12-07), Announcer (2026-12-08)
+    if len(stems) != 130:
+        problems.append("%d settings on the screen, expected 130" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

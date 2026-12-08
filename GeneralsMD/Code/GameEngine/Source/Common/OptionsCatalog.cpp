@@ -68,6 +68,7 @@ OPTION_BOOL_ACCESSORS( m_nudgeBuildPlacement )
 OPTION_BOOL_ACCESSORS( m_zoomToCursor )
 OPTION_INT_ACCESSORS( m_zoomSpeed )
 OPTION_INT_ACCESSORS( m_touchDragSpeed )
+OPTION_INT_ACCESSORS( m_announcerVolume )	// ModeAnnouncer reads it as each line starts
 OPTION_BOOL_ACCESSORS( m_isometricCamera )
 OPTION_BOOL_ACCESSORS( m_cameraShake )
 OPTION_BOOL_ACCESSORS( m_startAtMaxZoom )
@@ -544,6 +545,13 @@ const OptionDef TheOptionCatalog[] =
 	{ "AmbientVolume",						OPT_WND( "SliderAmbientVolume" ), "GUI:AmbientVolume",
 		OPTION_INT, APPLY_LIVE, 0, 100,
 		get_m_ambientVolume, set_m_ambientVolume },
+
+	// The game modes' announcers (Apocalypse, Art of Defense, Direct Strike) on a slider of their own
+	// beside Voice.  A line's own volume is multiplied by it, under whichever slider its event's Type
+	// already answered to (Sound FX for AnnouncerReforged.ini's ui lines) and Master.  0 says nothing.
+	{ "AnnouncerVolume",					OPT_WND( "SliderAnnouncerVolume" ), "GUI:AnnouncerVolume",
+		OPTION_INT, APPLY_LIVE, 0, 100,
+		get_m_announcerVolume, set_m_announcerVolume },
 
 	// One slider over the other four: music, effects, voices and ambience are each multiplied by it,
 	// a unit's reply with its boost included.  Movies follow it through the voice volume.

@@ -15522,6 +15522,10 @@ TOOLTIP:AmbientVolume
 "Kuşlar, rüzgâr, su ve kasabanın uğultusu. Efekt Sesi artık bunları değiştirmez; çatışma yüksek kalırken çevresi sessiz kalabilir."
 END
 
+GUI:AnnouncerVolume
+"Spiker"
+END
+
 GUI:MasterVolume
 "Genel Ses"
 END
@@ -23953,6 +23957,10 @@ END
 
 OPTIONTIP:AmbientVolume
 "Kuşlar, rüzgâr, su ve kasaba uğultusu. Savaş yüksek, çevre sessiz kalsın istiyorsanız kısın."
+END
+
+OPTIONTIP:AnnouncerVolume
+"Kıyamet, Art of Defense ve Direct Strike'ta anları duyuran ses. En alta çekince susar."
 END
 
 OPTIONTIP:AudioDevice

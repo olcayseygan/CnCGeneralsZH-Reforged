@@ -1256,6 +1256,7 @@ GlobalData::GlobalData()
 	// Half the effects slider's 80: birds, wind and water used to play at the battle's volume and
 	// covered the replies and the guns.
 	m_ambientVolume = 80;		// retail's: ambience played at AudioSettings.ini's 80% effects volume
+	m_announcerVolume = 100;	// the announcers as they played before the slider
 	m_masterVolume = 100;
 	m_dynamicMusic = FALSE;
 	m_legacySound = TRUE;		// retail's mix; this is the one row where on is the original

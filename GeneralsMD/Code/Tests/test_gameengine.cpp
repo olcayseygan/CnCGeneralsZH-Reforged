@@ -26669,6 +26669,7 @@ TEST(no_options_file_is_the_classic_game_with_every_added_row_off)
 	CHECK_EQ( findOptionDef( "LegacySound" )->get(), 1 );
 	CHECK_EQ( findOptionDef( "HealthBars" )->get(), (Int)HEALTH_BAR_SELECTION );
 	CHECK_EQ( findOptionDef( "AmbientVolume" )->get(), 80 );
+	CHECK_EQ( findOptionDef( "AnnouncerVolume" )->get(), 100 );
 	CHECK_EQ( TheGlobalData->m_missionGameSpeedPercent, (Int)PLAYER_GAME_SPEED_PERCENT_DEFAULT );	// a mission plays the native tick
 
 	delete TheWritableGlobalData;

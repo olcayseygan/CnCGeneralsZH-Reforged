@@ -747,6 +747,10 @@ TOOLTIP:AmbientVolume
 "Birds, wind, water and the hum of a town. Sound FX no longer moves these, so the battle can stay loud while the world around it stays quiet."
 END
 
+GUI:AnnouncerVolume
+"Announcer"
+END
+
 GUI:MasterVolume
 "Master Volume"
 END
@@ -9772,6 +9776,10 @@ END
 
 OPTIONTIP:AmbientVolume
 "Birds, wind, water and town noise. Lower it to keep the battle loud and the world quiet."
+END
+
+OPTIONTIP:AnnouncerVolume
+"The voice that calls the moments of Apocalypse, Art of Defense and Direct Strike. All the way down silences it."
 END
 
 OPTIONTIP:AudioDevice

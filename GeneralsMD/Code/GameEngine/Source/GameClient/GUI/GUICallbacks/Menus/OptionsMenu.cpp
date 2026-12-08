@@ -2530,6 +2530,7 @@ static const SliderReadout TheSliderReadouts[] =
 	{ "OptionsMenu.wnd:SliderSFXVolume",		"OptionsMenu.wnd:ValueSFXVolume",					READOUT_PERCENT },
 	{ "OptionsMenu.wnd:SliderVoiceVolume",	"OptionsMenu.wnd:ValueVoiceVolume",				READOUT_PERCENT },
 	{ "OptionsMenu.wnd:SliderAmbientVolume",	"OptionsMenu.wnd:ValueAmbientVolume",		READOUT_PERCENT },
+	{ "OptionsMenu.wnd:SliderAnnouncerVolume",	"OptionsMenu.wnd:ValueAnnouncerVolume",	READOUT_PERCENT },
 	{ "OptionsMenu.wnd:SliderMasterVolume",	"OptionsMenu.wnd:ValueMasterVolume",			READOUT_PERCENT },
 	{ "OptionsMenu.wnd:SliderScrollSpeed",	"OptionsMenu.wnd:ValueScrollSpeed",				READOUT_NUMBER },
 	{ "OptionsMenu.wnd:SliderZoomSpeed",		"OptionsMenu.wnd:ValueZoomSpeed",					READOUT_PERCENT },
@@ -4032,7 +4033,7 @@ static Bool lookFaderNamesPlace( Int page, Bool shortForms, const LookItem *want
 	return TRUE;
 }
 
-/** A fader's name under it.  The five stand side by side, so when one name does not fit its fader
+/** A fader's name under it.  The six stand side by side, so when one name does not fit its fader
 	* every one takes its short form, the row reading alike; a short form still too wide, or a name
 	* with none, is shortened by the language's own rule (UIStyle::abbreviate), never run into the next. */
 static UnicodeString lookFaderLabel( Int page, const LookItem &item, Int *touchLeft )

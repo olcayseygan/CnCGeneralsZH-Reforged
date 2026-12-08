@@ -30979,7 +30979,8 @@ TEST(skin_loadout_rides_the_slot_entry_and_an_old_string_reads_as_none)
 	 (the ids zerohour.gg uses), each on its generals' models (the Laser General's Crusader left out),
 	 the damaged states and the wrecks that are its alone, case ignored, and on nothing else.  Each pairs the rebuilt sheets and retail's with their gold copies, never a house
 	 colour sheet.  Ids 4 to 15 are the supporter grades of the Chinook and the China Supply Truck, 16
-	 and 17 the Bug Hunter dozers.  A loadout keeps one skin a unit and drops ids past 63. */
+	 and 17 the Bug Hunter dozers, 18 the Special Thanks worker, 19 to 21 the Nightfall heroes.  A
+	 loadout keeps one skin a unit and drops ids past 63. */
 TEST(skins_table_dresses_each_unit_once_with_rebuilt_and_retail_sheets)
 {
 	CHECK( bootOnce() );
@@ -31067,7 +31068,15 @@ TEST(skins_table_dresses_each_unit_once_with_rebuilt_and_retail_sheets)
 	CHECK( TankSkin_describe( 17, unit, unitLabel, label ) && unit == "ChinaDozer" && unitLabel == "SKIN:UnitChinaDozer" );
 	CHECK( TankSkin_describe( 16, unit, unitLabel, label ) && unitLabel == "SKIN:UnitUsaDozer" );	// two dozers, two names
 	CHECK( TankSkin_describe( 18, unit, unitLabel, label ) && unit == "Worker" && unitLabel == "OBJECT:Worker" && label == "SKIN:SpecialThanks" );
-	CHECK( !TankSkin_describe( 19, unit, unitLabel, label ) );
+	static const char *const heroes[] = { "ColonelBurton", "BlackLotus", "JarmenKell" };
+	for( Int i = 0; i < 3; ++i )
+	{
+		CHECK( TankSkin_describe( 19 + i, unit, unitLabel, label ) && unit == heroes[i] && label == "SKIN:Nightfall" );
+		AsciiString object;
+		object.format( "OBJECT:%s", heroes[i] );
+		CHECK_STR( unitLabel.str(), object.str() );
+	}
+	CHECK( !TankSkin_describe( 22, unit, unitLabel, label ) );
 	// how each is earned, the line under a locked card: a code, the supporter grade or a higher one, the badge
 	static const char *const grades[] = { "Iron", "Bronze", "Silver", "Gold", "Emerald", "Reforged" };
 	for( Int id = 1; id <= 3; ++id )
@@ -31082,8 +31091,28 @@ TEST(skins_table_dresses_each_unit_once_with_rebuilt_and_retail_sheets)
 	CHECK_STR( TankSkin_earnedBy( 16 ).str(), "SKIN:EarnedBugHunter" );
 	CHECK_STR( TankSkin_earnedBy( 17 ).str(), "SKIN:EarnedBugHunter" );
 	CHECK_STR( TankSkin_earnedBy( 18 ).str(), "SKIN:EarnedSpecialThanks" );
-	CHECK( TankSkin_earnedBy( 19 ).isEmpty() );
+	for( Int id = 19; id <= 21; ++id )
+		CHECK_STR( TankSkin_earnedBy( id ).str(), "SKIN:EarnedCode" );		// the v5 video's code
+	CHECK( TankSkin_earnedBy( 22 ).isEmpty() );
 	CHECK( !TankSkin_describe( 40, unit, unitLabel, label ) );
+
+	// Nightfall (19 Burton, 20 Lotus, 21 Kell): each hero's one model and its house colour sheet in a
+	// rebuilt and a retail copy that keep the ZHC part, and the night lights tuned in the game
+	const SkinLoadout nightfall = ( (SkinLoadout)1 << 19 ) | ( (SkinLoadout)1 << 20 ) | ( (SkinLoadout)1 << 21 );
+	CHECK_EQ( TankSkin_forModel( nightfall, "AIHERO_SKN" ), 19 );
+	CHECK_EQ( TankSkin_forModel( nightfall, "nihero_skn" ), 20 );
+	CHECK_EQ( TankSkin_forModel( nightfall, "UIHERO_SKN" ), 21 );
+	CHECK_EQ( TankSkin_forModel( nightfall, "UIHERO_SKN2" ), 0 );
+	CHECK_STR( TankSkin_replacementSheet( 19, "zhca_aihero2_r.dds" ), "SkinNight_ZHCA_AIHero2_R.tga" );
+	CHECK_STR( TankSkin_replacementSheet( 20, "ZHCA_NIBLotus.tga" ), "SkinNightC_ZHCA_NIBLotus.tga" );
+	CHECK_STR( TankSkin_replacementSheet( 21, "ZHCA_UIHero01_R.tga" ), "SkinNight_ZHCA_UIHero01_R.tga" );
+	CHECK( TankSkin_replacementSheet( 21, "Z_InfXtras_R.tga" ) == NULL );		// the rifle's sheet, shared
+	CHECK_STR( TankSkin_houseColorPart( "SkinNightC_ZHCA_UIHero01.tga" ), "ZHCA_UIHero01.tga" );
+	CHECK_EQ( TankSkin_nightGlowCount( 19 ), 2 );
+	CHECK_EQ( TankSkin_nightGlowCount( 20 ), 2 );
+	CHECK_EQ( TankSkin_nightGlowCount( 21 ), 1 );
+	CHECK( TankSkin_nightGlow( 20, 0 ) && TankSkin_nightGlow( 20, 0 )->teamColor );
+	CHECK( TankSkin_nightGlow( 21, 0 ) && TankSkin_nightGlow( 21, 0 )->bone == "BONE-GUN" );
 
 	// Special Thanks (18), the GLA Worker, the one rare look; his body is a house colour sheet, and its
 	// copy keeps the ZHC part so the team colour still goes on

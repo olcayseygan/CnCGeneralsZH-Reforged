@@ -5621,6 +5621,10 @@ SKIN:UnitChinaDozer
 "China Dozer"
 END
 
+SKIN:Nightfall
+"NIGHTFALL"
+END
+
 GUI:OnlineLadderRank
 "#"
 END

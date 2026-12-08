@@ -28,7 +28,44 @@ namespace
 		Bool rare;												///< the one of a kind, drawn in gold on the Skins screen
 		std::vector<AsciiString> models;		///< the models it dresses, damaged states included
 		std::vector<AsciiString> sheets;		///< pairs: the model's sheet, the one drawn in its place
+		std::vector<TankSkinGlow> glows;		///< what it lights at night
 	};
+
+	const Int GLOW_HEX_DIGITS = 6;
+
+	/** NightGlow = <bone> <colour> <size> <x> <y> <z>: the colour as RRGGBB or Team, the offset from the
+		bone along its own axes. */
+	void parseNightGlow( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
+	{
+		TankSkinGlow glow;
+		glow.bone = ini->getNextToken();
+		const char *color = ini->getNextToken();
+		glow.teamColor = strcasecmp( color, "Team" ) == 0;
+		glow.red = glow.green = glow.blue = 1.0f;
+		if( !glow.teamColor )
+		{
+			char *end = NULL;
+			const unsigned long rgb = strtoul( color, &end, 16 );
+			if( (Int)strlen( color ) != GLOW_HEX_DIGITS || *end != '\0' )
+			{
+				DEBUG_LOG(( "NightGlow colour '%s' is neither RRGGBB nor Team\n", color ));
+				throw INI_INVALID_DATA;
+			}
+			glow.red = ( ( rgb >> 16 ) & 0xFF ) / 255.0f;
+			glow.green = ( ( rgb >> 8 ) & 0xFF ) / 255.0f;
+			glow.blue = ( rgb & 0xFF ) / 255.0f;
+		}
+		glow.size = INI::scanReal( ini->getNextToken() );
+		if( glow.size <= 0.0f )
+		{
+			DEBUG_LOG(( "NightGlow size %g on bone %s, wanted above 0\n", glow.size, glow.bone.str() ));
+			throw INI_INVALID_DATA;
+		}
+		glow.offsetX = INI::scanReal( ini->getNextToken() );
+		glow.offsetY = INI::scanReal( ini->getNextToken() );
+		glow.offsetZ = INI::scanReal( ini->getNextToken() );
+		( (std::vector<TankSkinGlow> *)store )->push_back( glow );
+	}
 
 	const FieldParse theSkinFieldParse[] =
 	{
@@ -39,6 +76,7 @@ namespace
 		{ "Rare",			INI::parseBool,											NULL, offsetof( SkinDef, rare ) },
 		{ "Model",		INI::parseAsciiStringVectorAppend,	NULL, offsetof( SkinDef, models ) },
 		{ "Texture",	INI::parseAsciiStringVectorAppend,	NULL, offsetof( SkinDef, sheets ) },
+		{ "NightGlow",	parseNightGlow,											NULL, offsetof( SkinDef, glows ) },
 		{ NULL,				NULL,																NULL, 0 }
 	};
 
@@ -79,7 +117,8 @@ void INI::parseSkinDefinition( INI *ini )
 	skin.id = id;
 	skin.rare = FALSE;
 	ini->initFromINI( &skin, theSkinFieldParse );
-	if( skin.unit.isEmpty() || skin.models.empty() || skin.sheets.empty() || ( skin.sheets.size() & 1 ) )
+	// a skin dresses its models in other sheets, lights them at night, or both
+	if( skin.unit.isEmpty() || skin.models.empty() || ( skin.sheets.empty() && skin.glows.empty() ) || ( skin.sheets.size() & 1 ) )
 		throw INI_INVALID_DATA;
 
 	for( size_t i = 0; i < theSkins.size(); ++i )
@@ -117,6 +156,20 @@ Bool TankSkin_isRare( Int id )
 {
 	const SkinDef *skin = findSkin( id );
 	return skin ? skin->rare : FALSE;
+}
+
+Int TankSkin_nightGlowCount( Int id )
+{
+	const SkinDef *skin = findSkin( id );
+	return skin ? (Int)skin->glows.size() : 0;
+}
+
+const TankSkinGlow *TankSkin_nightGlow( Int id, Int index )
+{
+	const SkinDef *skin = findSkin( id );
+	if( skin == NULL || index < 0 || index >= (Int)skin->glows.size() )
+		return NULL;
+	return &skin->glows[index];
 }
 
 const char *TankSkin_houseColorPart( const char *sheet )

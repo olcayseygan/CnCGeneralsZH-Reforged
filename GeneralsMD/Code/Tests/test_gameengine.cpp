@@ -31347,6 +31347,37 @@ TEST(reforged_archives_mount_base_art_first_then_batches_by_name)
 	CHECK( !ArchiveFileSystem::isReforgedBaseArt( AsciiString( "ReforgedNeutralA.big" ) ) );
 }
 
+/* NightGlow: a skin may light points at night with no sheet of its own, in a colour or the team's; a
+	 colour that is not RRGGBB, or a size of 0, refuses the block. */
+TEST(skin_night_glows_read_their_bone_colour_size_and_offset)
+{
+	CHECK( bootOnce() );
+	TankSkin_clearTable();
+	writeFile( TEST_INI,
+		"Skin 30\n  Unit = ColonelBurton\n  Model = AIHERO_SKN\n"
+		"  NightGlow = AIHERO1_HEAD 3CFF6E 4 1.5 0 2\n  NightGlow = BONE_GUN Team 2.5 0 0 0\nEnd\n" );
+	CHECK( loadIni( TEST_INI ) );
+	CHECK_EQ( TankSkin_forModel( (SkinLoadout)1 << 30, "aihero_skn" ), 30 );
+	CHECK_EQ( TankSkin_nightGlowCount( 30 ), 2 );
+	const TankSkinGlow *lens = TankSkin_nightGlow( 30, 0 );
+	CHECK( lens != NULL && lens->bone == "AIHERO1_HEAD" && !lens->teamColor );
+	CHECK( lens != NULL && fabsf( lens->red - 60.0f / 255.0f ) < 0.001f && lens->green == 1.0f && fabsf( lens->blue - 110.0f / 255.0f ) < 0.001f );
+	CHECK( lens != NULL && lens->size == 4.0f && lens->offsetX == 1.5f && lens->offsetY == 0.0f && lens->offsetZ == 2.0f );
+	const TankSkinGlow *team = TankSkin_nightGlow( 30, 1 );
+	CHECK( team != NULL && team->teamColor && team->size == 2.5f );
+	CHECK( TankSkin_nightGlow( 30, 2 ) == NULL );
+	CHECK_EQ( TankSkin_nightGlowCount( 31 ), 0 );
+
+	writeFile( TEST_INI, "Skin 31\n  Unit = Kell\n  Model = UIHERO_SKN\n  NightGlow = UIHERO_HEAD red 4 0 0 0\nEnd\n" );
+	CHECK( !loadIni( TEST_INI ) );
+	writeFile( TEST_INI, "Skin 31\n  Unit = Kell\n  Model = UIHERO_SKN\n  NightGlow = UIHERO_HEAD FF2020 0 0 0 0\nEnd\n" );
+	CHECK( !loadIni( TEST_INI ) );
+	writeFile( TEST_INI, "Skin 31\n  Unit = Kell\n  Model = UIHERO_SKN\nEnd\n" );
+	CHECK( !loadIni( TEST_INI ) );		// neither a sheet nor a glow
+	CHECK_EQ( TankSkin_nightGlowCount( 31 ), 0 );
+	TankSkin_clearTable();
+}
+
 /* Classic Graphics shuts every Reforged archive, HD Textures off the base art and Detailed Models off the
 	 model batches.  ReforgedSkins.big holds only the online skins' sheets, a Classic and a Reforged copy
 	 each, and no model, so every combination mounts it: the Classic gold would never load otherwise.

@@ -64,6 +64,22 @@ AsciiString TankSkin_earnedBy( Int id );
 /// TRUE for skin `id` marked Rare, the one of a kind the Skins screen draws in gold
 Bool TankSkin_isRare( Int id );
 
+/** A point a skin lights at night (NightGlow in SkinsReforged.ini): a glow card riding a bone of the
+	* model, lit while the unit shows its NIGHT condition, in the Reforged look only. */
+struct TankSkinGlow
+{
+	AsciiString bone;										///< the skeleton's bone; an '_' may stand for a space in its name
+	Bool teamColor;											///< the wearer's team colour in place of red, green and blue
+	Real red, green, blue;							///< 0 to 1
+	Real size;													///< the card's width in world units
+	Real offsetX, offsetY, offsetZ;			///< from the bone along its own axes, world units
+};
+
+/// how many night glows skin `id` lights, 0 for none or an id the table lacks
+Int TankSkin_nightGlowCount( Int id );
+/// night glow `index` of skin `id`, NULL past the count
+const TankSkinGlow *TankSkin_nightGlow( Int id, Int index );
+
 /** The house colour part of a sheet's name, or NULL: the name itself for one of EA's ZHC sheets
 	* (ZHCA_UIWorker.tga), the part after the skin's prefix for a skin's copy of one
 	* (SkinThx_ZHCA_UIWorker.tga), which takes the team colour the same way. */

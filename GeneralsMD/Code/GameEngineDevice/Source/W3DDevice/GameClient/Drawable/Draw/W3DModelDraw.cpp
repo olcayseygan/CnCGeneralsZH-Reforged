@@ -94,6 +94,7 @@
 #include "Common/BitFlagsIO.h"
 
 #include <algorithm>
+#include <string>
 
 /// Models whose headlights were showing the last time the drawables were drawn.  A render pass
 /// draws them only when the logic clock has moved (W3DView::update), which with the frame rate
@@ -111,6 +112,7 @@ static std::vector<NightLights::Light> s_nightShown;
 static std::vector<NightLights::Light> s_nightGlows;
 static Bool s_nightDrawn = FALSE;
 static Bool nightLightOf(RenderObjClass* robj, const Drawable* draw, const ModelConditionInfo* state, NightLights::Light& light);
+static void addSkinGlows(RenderObjClass* robj, Int skin, Int houseColor, UnsignedInt id);
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -2658,13 +2660,15 @@ void W3DModelDraw::doDrawModule(const Matrix3D* transformMtx)
 		&& s_nightLit.size() < 4096 && RenderLighting::LightsPerPixel() && !TheGlobalData->m_classicGraphics)
 	{
 		const UnsignedInt id = (UnsignedInt)getDrawable()->getID();
+		const Bool firstModule = s_nightLit.empty() || s_nightLit.back().id != id;
 		NightLights::Light light;
-		if ((s_nightLit.empty() || s_nightLit.back().id != id)
-			&& nightLightOf(m_renderObject, getDrawable(), m_curState, light))
+		if (firstModule && nightLightOf(m_renderObject, getDrawable(), m_curState, light))
 		{
 			light.id = id;
 			s_nightLit.push_back(light);
 		}
+		if (firstModule && m_skin != 0 && !getDrawable()->isObjectDeadForDraw())
+			addSkinGlows(m_renderObject, m_skin, m_hexColor, id);
 	}
 }
 
@@ -3946,6 +3950,44 @@ static Bool nightLightOf(RenderObjClass* robj, const Drawable* draw, const Model
 }
 
 //-------------------------------------------------------------------------------------------------
+/** A skin's night glows (TankSkin_nightGlow), cards only: a lens or a line on a soldier lights
+	nothing round it, so each has no reach and takes no light slot.  A glow sits on its bone, the name
+	as written or with its '_' read as spaces (an INI token cannot hold "AIHERO1 HEAD"), moved along the
+	bone's own axes; a glow whose bone the model lacks stays dark. */
+static void addSkinGlows(RenderObjClass* robj, Int skin, Int houseColor, UnsignedInt id)
+{
+	const Int count = TankSkin_nightGlowCount(skin);
+	for (Int i = 0; i < count; ++i)
+	{
+		const TankSkinGlow* glow = TankSkin_nightGlow(skin, i);
+		Matrix3D bone;
+		Int boneIndex = 0;
+		if (!findSingleBone(robj, glow->bone, bone, boneIndex))
+		{
+			std::string spaced(glow->bone.str());
+			std::replace(spaced.begin(), spaced.end(), '_', ' ');
+			if (!findSingleBone(robj, AsciiString(spaced.c_str()), bone, boneIndex))
+				continue;
+		}
+		Vector3 position;
+		Matrix3D::Transform_Vector(bone, Vector3(glow->offsetX, glow->offsetY, glow->offsetZ), &position);
+
+		NightLights::Light light;
+		light.x = light.glowX = position.X;
+		light.y = light.glowY = position.Y;
+		light.z = light.glowZ = position.Z;
+		light.reach = light.inner = light.ambient = 0.0f;
+		light.glowSize = glow->size;
+		const Bool team = glow->teamColor && houseColor != 0;
+		light.red = team ? ((houseColor >> 16) & 0xFF) / 255.0f : glow->red;
+		light.green = team ? ((houseColor >> 8) & 0xFF) / 255.0f : glow->green;
+		light.blue = team ? (houseColor & 0xFF) / 255.0f : glow->blue;
+		light.id = id;
+		s_nightLit.push_back(light);
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 // ponytail: last frame's picks rank as if 1.3 times nearer, so lights near the cap do not swap as
 // the camera pans over a dense town; a fade over a few frames if a swap still pops.
 Int W3DModelDraw::pickNightLights(const CameraClass& camera, NightLights::Light* out)
@@ -4005,8 +4047,8 @@ Int W3DModelDraw::pickNightLights(const CameraClass& camera, NightLights::Light*
 			if (light.glowSize > 0.0f && s_nightGlows.size() < NightLights::MAX_GLOWS
 				&& !camera.Cull_Sphere(SphereClass(Vector3(light.glowX, light.glowY, light.glowZ), light.glowSize)))
 				s_nightGlows.push_back(light);
-			if (traced && light.glowSize <= 0.0f)
-				continue;
+			if ((traced && light.glowSize <= 0.0f) || light.reach <= 0.0f)
+				continue;	// a skin's glow is a card alone
 			const Vector3 at(light.x, light.y, light.z);
 			if (camera.Cull_Sphere(SphereClass(at, light.reach)))
 				continue;

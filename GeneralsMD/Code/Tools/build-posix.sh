@@ -112,6 +112,13 @@ if [ "$PLATFORM" = macos ]; then
     || missing="$missing cmake"
   [ -z "$missing" ] || fail "missing:$missing
 [build]        Install them with Homebrew (https://brew.sh): brew install cmake ninja"
+  # Xcode 26's command line tools can leave an old usr/include/c++/v1 that hides the SDK's, and every
+  # file then stops on "'string' file not found" 90% into the build. Caught here in a second instead.
+  printf '#include <string>\nint main() {}\n' | c++ -x c++ -fsyntax-only - >/dev/null 2>&1 \
+    || fail "the C++ compiler cannot find <string>, a known Xcode 26 command line tools fault.
+[build]        Move the stale headers aside and run this again:
+[build]          sudo mv /Library/Developer/CommandLineTools/usr/include/c++/v1 ~/clt-c++-v1.backup
+[build]        If that folder is not there, reinstall the tools: sudo rm -rf /Library/Developer/CommandLineTools && xcode-select --install"
 else
   need cc c++ git curl unzip tar xz make ninja pkg-config
   [ -n "$CMAKE" ] || need cmake

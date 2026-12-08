@@ -1,0 +1,37 @@
+# Builds the macOS app on every push to main and every pull request, so a change made and tested on
+# Windows that breaks the Mac build (a DWORD in shared code, a new library missing from
+# macos-app-licenses.txt) fails here the same day instead of on a player's Mac. No ctest and no
+# Intel half: release-mac-linux.yml does those on a version tag.
+
+name: macOS build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'GeneralsMD/Code/**'
+      - 'build-macos.sh'
+      - '.github/workflows/macos-build.yml'
+  pull_request:
+    paths:
+      - 'GeneralsMD/Code/**'
+      - 'build-macos.sh'
+      - '.github/workflows/macos-build.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: macOS arm64 app
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install cmake ninja
+      - name: Build the app
+        run: ./build-macos.sh Release

@@ -45,6 +45,7 @@ enum CinemaVerb
 	CINEMA_VERB_SHOT,				///< shot: one screenshot
 	CINEMA_VERB_END,				///< end: quit the game
 	CINEMA_VERB_DRONE,			///< drone <seconds> <x> <y> <height> ... [look ...] [tilt d] [clear u] [bank f] [sway f]: fly low through the points
+	CINEMA_VERB_MOUNT,			///< mount <template> <yaw> <elevation> <distance> [roll d] [over s]: the eye fixed to a unit, in its own frame
 
 	CINEMA_VERB_COUNT
 };
@@ -74,7 +75,7 @@ struct CinemaShot
 	Real at;										///< seconds into the match
 	CinemaVerb verb;
 	Real seconds;								///< how long the move takes; 0 is a cut
-	Real value[ 3 ];						///< x y, or the one number the verb takes, or zoom angle pitch after cut's x y
+	Real value[ 4 ];						///< x y, or the one number the verb takes, or zoom angle pitch after cut's x y, or mount's yaw elevation distance roll
 	Int values;									///< how many of value[] the line gave
 	Real routeX[ CINEMA_MAX_ROUTE_POINTS ];
 	Real routeY[ CINEMA_MAX_ROUTE_POINTS ];

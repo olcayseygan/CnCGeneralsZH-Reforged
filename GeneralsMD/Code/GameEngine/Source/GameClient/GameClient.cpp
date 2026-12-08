@@ -91,6 +91,7 @@
 #include "GameClient/Snow.h"
 #include "GameClient/TerrainVisual.h"
 #include "GameLogic/TerrainLogic.h"
+#include "GameLogic/ApocalypseDirector.h"
 #include "GameClient/TankSkin.h"
 #include "GameClient/View.h"
 #include "GameClient/VideoPlayer.h"
@@ -181,6 +182,14 @@ Bool GameClient_hiddenByShroud( ObjectShroudStatus status, Bool ownPlacementSilh
 		return FALSE;
 
 	return status >= OBJECTSHROUD_FOGGED;
+}
+
+//-------------------------------------------------------------------------------------------------
+/// the object's shroud status for drawing it: an Apocalypse boss shows through the fog ring band
+static ObjectShroudStatus shroudForDrawing( const Object *object, Int playerIndex )
+{
+	return TheApocalypseDirector != NULL ? TheApocalypseDirector->shroudSeenBy( object, playerIndex )
+		: object->getShroudedStatus( playerIndex );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1033,7 +1042,7 @@ void GameClient::update( void )
 						for (Int p=0; p<numNonLocalPlayers; p++, playerIndex++)
 							object->getShroudedStatus(*playerIndex);
 					}
-					ObjectShroudStatus ss=object->getShroudedStatus(localPlayerIndex);
+					ObjectShroudStatus ss=shroudForDrawing(object, localPlayerIndex);
 					// EA's grace for the dead below never ran here: nothing recorded when the player last saw
 					// a drawable clear, so a shot-down aircraft or a wreck that carried on into the fog was
 					// hidden or blew up unseen there. Recorded for the dead only, so the living leave sight
@@ -1099,7 +1108,7 @@ void GameClient::update( void )
 		forDraw.hasObject = object != NULL;
 		if( object )
 		{
-			draw->setShroudForDraw( object->getShroudedStatus( localPlayerIndex ), object->isEffectivelyDead() );
+			draw->setShroudForDraw( shroudForDrawing( object, localPlayerIndex ), object->isEffectivelyDead() );
 			// the dead burn away where they stood instead of sinking, where the scene can draw it
 			if( object->isEffectivelyDead() )
 				draw->takeDissolve( object );

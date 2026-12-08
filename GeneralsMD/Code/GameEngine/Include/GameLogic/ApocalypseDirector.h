@@ -400,6 +400,11 @@ public:
 	/// one of the dead: while the mode is on, an object of the dead player made from one of the zombie templates
 	Bool isZombie( const Object *obj ) const;
 
+	/** What the client shows of obj to that player: the object's own shroud status, except that a boss of
+		  the dead standing in the fog ring band is drawn there (partly clear), so the giant the announcer
+		  calls is seen the moment it comes.  Drawing and the radar only; nothing in the logic asks it. */
+	ObjectShroudStatus shroudSeenBy( const Object *obj, Int playerIndex ) const;
+
 	/// the pathfinder changed the ground under a structure there (cell rectangle): the flow field repairs it
 	void noteGroundChange( const IRegion2D &cells );
 	/** One of the dead's route from `from` down the flow field, as an optimized path, when it ends at

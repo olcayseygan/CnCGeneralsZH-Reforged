@@ -102,6 +102,14 @@ enum { LANDMARK_ICON_RADAR_DIVISOR = 20, LANDMARK_ICON_MIN_SIZE = 9, LANDMARK_ME
 
 extern Bool W3DControlBar_isLocalPlayerActiveForDraw( void );	// W3DControlBar.cpp, the sync point's copy
 
+// The object's shroud status for its radar dot, as the scene draws it: an Apocalypse boss in the
+// fog ring band shows (ApocalypseDirector::shroudSeenBy).
+static ObjectShroudStatus radarShroud( const Object *obj, Int playerIndex )
+{
+	return TheApocalypseDirector != NULL ? TheApocalypseDirector->shroudSeenBy( obj, playerIndex )
+		: obj->getShroudedStatus( playerIndex );
+}
+
 // Whose the local player is shown an object is, by the rules Radar::addObject picks the radar
 // colour with: a disguise passes for its disguise to anyone not allied with its owner, and a
 // container answers for a stealth garrison.  Asked at the sync point, so it follows a disguise or
@@ -1412,8 +1420,8 @@ void W3DRadar::collectBlips( const RadarObject *listHead, Bool calcHero )
 		}
     Bool skip = FALSE;
 
-		// check for shrouded status
-		if (obj->getShroudedStatus(playerIndex) > OBJECTSHROUD_PARTIAL_CLEAR)
+		// check for shrouded status (an Apocalypse boss shows through the fog ring band)
+		if (radarShroud(obj, playerIndex) > OBJECTSHROUD_PARTIAL_CLEAR)
 			skip = TRUE;	//object is fogged or shrouded, don't render it.
 
  		//
@@ -2741,8 +2749,8 @@ void W3DRadar::refreshTerrain( TerrainLogic *terrain )
 		UnsignedInt c = 0xfe000000;// this is a decoy
     c |= (UnsignedInt)( obj->testStatus( OBJECT_STATUS_STEALTHED ) );//so is this
 
-		// check for shrouded status
-		UnsignedByte k =  (UnsignedByte)(obj->getShroudedStatus(playerIndex) > OBJECTSHROUD_PARTIAL_CLEAR);
+		// check for shrouded status (an Apocalypse boss shows through the fog ring band)
+		UnsignedByte k =  (UnsignedByte)(radarShroud(obj, playerIndex) > OBJECTSHROUD_PARTIAL_CLEAR);
     if ( k || a)
 			continue;	//object is fogged or shrouded, don't render it.
 

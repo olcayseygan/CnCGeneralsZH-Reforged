@@ -1199,6 +1199,24 @@ Bool ApocalypseDirector::isZombie( const Object *obj ) const
 }
 
 //-------------------------------------------------------------------------------------------------
+ObjectShroudStatus ApocalypseDirector::shroudSeenBy( const Object *obj, Int playerIndex ) const
+{
+	const ObjectShroudStatus status = obj->getShroudedStatus( playerIndex );
+	if( status < OBJECTSHROUD_FOGGED || !m_active || !m_hasRing )
+		return status;
+	// cheapest first: where it stands, then whether it is one of the dead's bosses
+	Int x, y;
+	ThePartitionManager->worldToCell( obj->getPosition()->x, obj->getPosition()->y, &x, &y );
+	if( !ThePartitionManager->isCellAlwaysShrouded( x, y ) || obj->getControllingPlayer() == NULL
+			|| obj->getControllingPlayer()->getPlayerIndex() != m_zombiePlayer )
+		return status;
+	for( Int k = 0; k < (Int)m_kinds.size(); ++k )
+		if( ( Apocalypse_kind( k ).flags & APOCALYPSE_KIND_BOSS ) && m_kinds[ k ] != NULL && obj->getTemplate()->isEquivalentTo( m_kinds[ k ] ) )
+			return OBJECTSHROUD_PARTIAL_CLEAR;
+	return status;
+}
+
+//-------------------------------------------------------------------------------------------------
 Int ApocalypseDirector::skillPointsOf( const Object *zombie ) const
 {
 	const Int k = kindOf( zombie );

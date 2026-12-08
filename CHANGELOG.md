@@ -164,6 +164,10 @@ Order and rally lines now scale with camera zoom in both Reforged and Classic gr
 
 Admins now show a crimson-gold ADMIN tag and command shield beside their name in the online lobby, game rooms, player cards, chat, observer HUD, diplomacy panel and score screens, and now also in your friends list, on both Quick Match cards and on a card opened from the ladder, which used to show none. On the diplomacy page it is the drawn tag now, where it was the words "[ADMIN]" before the name. The tag stays visible even when a player hides their other profile badges on zerohour.gg. It is display only and does not affect replays, saves or matches.
 
+## See the Blood Moon boss coming
+
+When the announcer called the Colossus, the Wyrm or the Plague King, the boss still had the fog ring to cross, and nobody saw it: on one seed the Colossus walked unseen for about a hundred seconds while your tanks were already shooting at it from the clear ground. A boss now shows through the fog the moment it arrives, on the map and on the minimap, so you watch the giant wade in and can line up your guns before it reaches them. The common dead stay hidden in the fog as before. Only the picture changed, so replays and online matches are unaffected.
+
 ## Apocalypse nights without transition stutters
 
 Day and night transitions in Apocalypse used to hitch as terrain light rebuilt and every building flipped its night state on the same frame. Terrain lighting during dusk, night and dawn now runs on the same smooth GPU tint path as the normal day and night cycle, building night models load ahead of time, and building lights stagger gradually across dusk and dawn. Earlier saves still load; replays of earlier Apocalypse matches no longer play.

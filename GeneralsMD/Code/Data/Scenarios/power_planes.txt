@@ -1,0 +1,67 @@
+# The USA power planes for the owner's eye (2026-12-08, after a4d2fca5c): two three-ship A-10 strikes
+# and two Spectre Gunships on a Chinese base and its forward posts across the middle of Tournament
+# Desert. Cinema/power_planes.txt films them; the last Spectre is shot from straight above while a
+# second Spectre is aimed (never clicked) over the same point over the -control socket, so the
+# marker ring and the ship's real orbit share the frame (todo #1119: ring 250, orbit measured 176).
+#
+# Scenario frames run at 2/3 here (GAME_SPEED_PERCENT 150): S frames fire on logic frame S x 2/3.
+#   A-10 strike 1 on 1020,1050   S45   -> lead plane over the target about logic 321
+#   A-10 strike 2 on 1020,1300   S495  -> about logic 664 (lane d = -0.171,0.985, measured)
+#   Spectre X on 1020,1800       S840  -> orbit logic 755 to 1060, a lap 195 frames, radius 176
+#   Spectre Y on 1020,1800       S1440 -> orbit logic 1155 to 1460
+#
+#   ZH_USER_DATA_DIR = a folder with reforged-look.ini as Options.ini (ShowNetBox = no)
+#   generals.exe -win -borderless -xres 1920 -yres 1080 -quickstart -noshellmap -multiInstance
+#     -map "Maps\Tournament Desert\Tournament Desert.map" -autoskirmish 2 -takeover -noshroud
+#     -side 0 FactionAmerica -side 1 FactionChina -seed 7 -scenario power_planes -cinema power_planes
+#     -control <port> -video 200 1410 power_planes -wav 200 1410 power_planes -recordfps 60
+#     -maxframes 1430
+# with the socket sending "aim Command_SpectreGunshipFromShortcut AmericaCommandCenter" from logic
+# 1170 and holding the pointer over 1020,1800, the pixel read off the list's `shot map` grid.
+
+# --- America: the caster, and the levels that make the A-10 strike three planes ------------------
+10    spawn      0  AmericaCommandCenter     1   start0:240:60
+10    purchase   0  SCIENCE_A10ThunderboltMissileStrike1
+14    purchase   0  SCIENCE_A10ThunderboltMissileStrike2
+18    purchase   0  SCIENCE_A10ThunderboltMissileStrike3
+
+# --- forward post on 1020,1050: the side-on A-10 strike ------------------------------------------
+10    spawn      1  ChinaPowerPlant          1   930 1110
+10    spawn      1  ChinaBarracks            1   1110 1120
+10    spawn      1  ChinaBunker              1   1060 960
+10    spawn      1  ChinaTankDragon          4   820 1010  35
+10    spawn      1  ChinaVehicleTroopCrawler 2   1220 980  40
+300   move       1  ChinaTankDragon          1250 1060
+300   move       1  ChinaVehicleTroopCrawler 840 1070
+
+# --- a column crossing 1020,1300: the A-10 strike seen from above --------------------------------
+10    spawn      1  ChinaTankOverlord        3   1380 1280  45
+10    spawn      1  ChinaVehicleInfernoCannon 3  1440 1330  40
+560   move       1  ChinaTankOverlord        640 1300
+560   move       1  ChinaVehicleInfernoCannon 660 1320
+
+# --- the base on 1020,1800: the two Spectres ------------------------------------------------------
+10    spawn      1  ChinaBarracks            1   860 1880
+10    spawn      1  ChinaPowerPlant          2   1180 1900  95
+10    spawn      1  ChinaSupplyCenter        1   1190 1700
+10    spawn      1  ChinaBunker              1   900 1700
+10    spawn      1  ChinaWarFactory          1   1020 1960
+10    spawn      1  ChinaTankBattleMaster    5   820 1780  35
+10    spawn      1  ChinaInfantryRedguard    10  980 1650  20
+10    spawn      1  ChinaVehicleSupplyTruck  2   1190 1640  40
+800   move       1  ChinaTankBattleMaster    1230 1800
+800   move       1  ChinaInfantryRedguard    1080 1900
+800   move       1  ChinaVehicleSupplyTruck  880 1640
+1250  move       1  ChinaTankBattleMaster    820 1820
+1400  move       1  ChinaInfantryRedguard    960 1700
+1500  move       1  ChinaVehicleSupplyTruck  1190 1650
+1500  spawn      1  ChinaTankBattleMaster    5   1240 1760  35
+1550  move       1  ChinaTankBattleMaster    830 1790
+2000  move       1  ChinaInfantryRedguard    1100 1880
+2100  move       1  ChinaVehicleSupplyTruck  880 1660
+
+# --- the powers -----------------------------------------------------------------------------------
+45    power      0  AmericaCommandCenter     1020 1050  SuperweaponA10ThunderboltMissileStrike
+495   power      0  AmericaCommandCenter     1020 1300  SuperweaponA10ThunderboltMissileStrike
+840   power      0  AmericaCommandCenter     1020 1800  SuperweaponSpectreGunship
+1440  power      0  AmericaCommandCenter     1020 1800  SuperweaponSpectreGunship

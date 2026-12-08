@@ -1,0 +1,28 @@
+# Scenarios/power_planes.txt on Tournament Desert, seed 7: the USA power planes, four takes in one
+# pass (logic frame = seconds x 30). The edit reorders them: Spectre wide, Spectre chase, A-10 side,
+# A-10 top.
+
+# A-10 strike 1 side on, logic 200 to 420: 800 west of the lane onto 1020,1050 and 460 up, drifting
+# 300 along it, looking at the post. The planes fly 150 up, so they cross the upper third right to
+# left; the frame's top edge meets the ground at about x 1890, short of the east edge (2040).
+6.67   drone 7.33  270 735 460  206 1029 460  look 1020 1050  sway 0.4  bank 0
+
+# A-10 strike 2 from above, logic 470 to 800: straight down from 1700 over 1046,1152 (150 short of
+# the target along the lane), west at the top so the lane runs across the frame, planes left to right.
+15.67  drone 11.0  1047 1152 1700  1048 1152 1700  look 1046 1152  sway 0  bank 0
+
+# Spectre X chase, logic 800 to 1040: a circle of 380 round the base at 300 up, counter-clockwise
+# like the ship and starting 25 degrees behind it, looking at the ship.
+26.67  drone 8.0  1400 1794 300  1353 1982 300  1221 2123 300  1036 2180 300  847 2138 300  703 2009 300  641 1826 300  677 1636 300  803 1488 300  985 1422 300  1175 1453 300  1326 1575 300  1397 1755 300  1371 1946 300  1253 2100 300  1075 2176 300  look AmericaJetSpectreGunship  bank 0.3  sway 0.5
+
+# Spectre Y high and steep, logic 1130 to 1410, with the interface up: a held aim's 250 marker ring
+# beside the ship's real orbit. Not a drone: a drone flies the freecam, and the freecam hides the
+# whole interface, the ground markers with it (CinemaDirector_hidesHud). With the interface hidden
+# the director also deselects everything every pass, which drops the aim's caster and its cursor.
+# `shot map` logs where the ground lands on the picture; the take script fits the camera to it and
+# hovers the aim over the Spectre's target, 1020,1800.
+37.6   hud on
+37.6   cut  1020 1780 2.6 0 -36
+37.9   shot map
+
+47.2   end

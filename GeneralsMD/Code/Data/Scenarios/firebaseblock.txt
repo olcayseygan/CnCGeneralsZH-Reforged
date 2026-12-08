@@ -1,0 +1,33 @@
+# A Fire Base shooting over a structure standing right in front of it. Slots 0 and 1 are allies,
+# slot 2 the enemy. Five Fire Bases, each with its own Patriot Battery 45 east of it and an enemy
+# car further east at 70, 100, 150, 220 and 270 (the gun reaches 50 to 275), rows 280 apart so each
+# base's nearest enemy is its own car.
+#
+# Before the fix of 2026-12-08 no base ever shot the car behind its own Patriot: the target scan took
+# the Patriot for a wall in the line of sight, and each base shelled a car in another row instead.
+# After it, every base takes the same targets with the Patriots standing as with them deleted (the
+# bases at 70 and 100 prefer a car further off either way, which has nothing to do with the Patriot).
+# The shells clear the Patriot; none collides with it.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -randommap 1 4 small -autoskirmish 3 -takeover -team 0 0 -team 1 0 -team 2 1
+#     -side 0 FactionAmerica -side 1 FactionAmerica -side 2 FactionGLA -seed 1 -maxframes 1200
+#     -scenario firebaseblock -logPrefix firebaseblock_
+#
+# See mobstress.txt for the line grammar.
+
+30    spawn      0  AmericaFireBase                1   500 600
+30    spawn      0  AmericaPatriotBattery          1   545 600
+30    spawn      2  CarCompact                     1   570 600
+30    spawn      0  AmericaFireBase                1   500 880
+30    spawn      0  AmericaPatriotBattery          1   545 880
+30    spawn      2  CarLimo1                       1   600 880
+30    spawn      0  AmericaFireBase                1   500 1160
+30    spawn      0  AmericaPatriotBattery          1   545 1160
+30    spawn      2  CarLimo2                       1   650 1160
+30    spawn      0  AmericaFireBase                1   500 1440
+30    spawn      0  AmericaPatriotBattery          1   545 1440
+30    spawn      2  CarTaxiCab01                   1   720 1440
+30    spawn      0  AmericaFireBase                1   500 1720
+30    spawn      0  AmericaPatriotBattery          1   545 1720
+30    spawn      2  CarTaxiCab02                   1   770 1720

@@ -49,6 +49,16 @@ namespace
 	constexpr int32_t kMedialRadius = 8;
 	constexpr int32_t kMedialFadeNear = 8;
 	constexpr int32_t kMedialFadeFull = 16;
+	/* A step onto a road cell costs kRoadStepNum / kRoadStepDen of its open-ground price, wall band
+		 included, never under 1, and pays no medial charge: the road is the middle it should keep to.
+		 Every class but infantry, which drives no faster there. One half, not the old A*'s two thirds
+		 (roadAdjustedStep): over six PathLab routes on Tournament Urban, Desert and Golden Oasis
+		 (Crusaders and Humvees, six seeds) the road share of the drive went from 42% with no discount to
+		 67% at two thirds and 74% at one half, and the last vehicle arrived 6% and 8% sooner; two
+		 fifths took 80% but drove a Golden Oasis crossing 1.30 of the straight line against 1.06 and
+		 arrived later there than with no discount at all. */
+	constexpr uint32_t kRoadStepNum = 1;
+	constexpr uint32_t kRoadStepDen = 2;
 	/* sampleDirection reads the gradient of the chain cell this many steps ahead too and steers on the
 		 sum, so the turn at a corner starts before the unit reaches it. Not within kMedialFadeFull of
 		 the goal. */
@@ -148,6 +158,7 @@ void FlowFieldEngine::reset()
 	refreshCursor_ = 0;
 	astarStamp_ = 1;
 
+	road_.clear();
 	for (uint8_t c = 0; c < FLOW_LOCO_CLASS_COUNT; ++c)
 	{
 		cost_[c].clear();
@@ -235,6 +246,8 @@ uint16_t FlowFieldEngine::computeStepCost(uint8_t loco, int32_t x, int32_t y, Bo
 			const uint32_t deficit = kClearanceWallMax - clr;
 			step += (kClearancePenaltyPeak * deficit * deficit) / (kClearanceWallMax * kClearanceWallMax);
 		}
+		if (road_[idx])
+			step = std::max<uint32_t>(1, step * kRoadStepNum / kRoadStepDen);
 	}
 	if (withCongestion && !congestion_.empty())
 		step += static_cast<uint32_t>(congestion_[idx]);
@@ -421,6 +434,7 @@ void FlowFieldEngine::syncCellsFromMap(
 			clearance_[FLOW_LOCO_VEHICLE][idx] = (cVeh == kBlockedCost) ? 0 : clr;
 			clearance_[FLOW_LOCO_HEAVY_CRUSHER][idx] = (cHvy == kBlockedCost) ? 0 : clr;
 			clearance_[FLOW_LOCO_AMPHIBIOUS][idx] = (cAmp == kBlockedCost) ? 0 : clr;
+			road_[idx] = cell.isRoad() ? 1 : 0;
 		}
 	}
 }
@@ -486,6 +500,7 @@ void FlowFieldEngine::initFromMap(
 		clearance_[c].assign(groundCellCount_, 0);
 		medial_[c].assign(groundCellCount_, 0);
 	}
+	road_.assign(groundCellCount_, 0);
 	congestion_.assign(groundCellCount_, 0);
 	activeCongestionCells_.clear();
 	congestionDirty_ = FALSE;
@@ -588,6 +603,7 @@ void FlowFieldEngine::initBlankForTest(int32_t width, int32_t height)
 		clearance_[c].assign(groundCellCount_, 8);
 		medial_[c].assign(groundCellCount_, 0);
 	}
+	road_.assign(groundCellCount_, 0);
 	congestion_.assign(groundCellCount_, 0);
 	activeCongestionCells_.clear();
 	congestionDirty_ = FALSE;
@@ -601,6 +617,12 @@ void FlowFieldEngine::setTestCellCost(uint8_t locoClass, int32_t x, int32_t y, u
 	const int32_t idx = cellIndex(x, y);
 	cost_[locoClass][idx] = cost;
 	clearance_[locoClass][idx] = clearance;
+}
+
+void FlowFieldEngine::setTestRoad(int32_t x, int32_t y, Bool road)
+{
+	if (inBounds(x, y))
+		road_[cellIndex(x, y)] = road ? 1 : 0;
 }
 
 uint32_t FlowFieldEngine::countStrandedCellsForTest(int32_t anchorX, int32_t anchorY, FlowLocoClass locoClass) const
@@ -1875,6 +1897,7 @@ void FlowFieldEngine::runCorridorDijkstra(
 	const uint8_t *costRow = cost_[loco].data();
 	const uint8_t *clearRow = clearance_[loco].data();
 	const uint8_t *medialRow = medial_[loco].data();
+	const uint8_t *roadRow = road_.data();
 	const uint8_t *congestionRow = congestion_.empty() ? NULL : congestion_.data();
 	const uint8_t *computedRow = field.clusterComputed.data();
 	const Bool clearPenalty = (loco != FLOW_LOCO_INFANTRY);
@@ -1938,7 +1961,9 @@ void FlowFieldEngine::runCorridorDijkstra(
 					const uint32_t clr = clearRow[nIdx];
 					if (clr < kClearanceWallMax)
 						step += clearPenaltyOf[clr];
-					if (medialRow[nIdx])
+					if (roadRow[nIdx])
+						step = std::max<uint32_t>(1, step * kRoadStepNum / kRoadStepDen);
+					else if (medialRow[nIdx])
 					{
 						const int32_t pastNear = std::max(std::abs(nx - field.goalX), std::abs(ny - field.goalY)) - kMedialFadeNear;
 						if (pastNear > 0)

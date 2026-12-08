@@ -847,6 +847,8 @@ struct ScenarioArrival
 	Int stallsOther;					///< has a route, is not blocked, and is not moving
 	Int longestStall;
 	ObjectID longestStallID;
+	Real driven;				///< distance driven between leaving and arriving, all of them
+	Real drivenOnRoad;	///< the part of it on a road cell (Pathfinder::isOnRoad)
 };
 
 /// how long a unit on its way has to stand still before it counts as having stopped
@@ -1389,6 +1391,8 @@ static Bool executeArrive( const ScenarioAction &action, Player *player, const C
 	arrival.stallsOther = 0;
 	arrival.longestStall = 0;
 	arrival.longestStallID = INVALID_ID;
+	arrival.driven = 0.0f;
+	arrival.drivenOnRoad = 0.0f;
 
 	DEBUG_LOG(("SCENARIO: frame %d arrive slot %d '%s' x%d within %.0f of (%.0f,%.0f)\n",
 						 action.frame, action.slot, action.selector.str(), (Int)arrival.ids.size(),
@@ -1428,7 +1432,13 @@ static void updateArrivals( UnsignedInt now )
 				const Real sx = obj->getPosition()->x - it->lastSeenAt[ i ].x;
 				const Real sy = obj->getPosition()->y - it->lastSeenAt[ i ].y;
 				if (sx * sx + sy * sy >= SCENARIO_STILL_DISTANCE * SCENARIO_STILL_DISTANCE)
+				{
 					it->stillFor[ i ] = 0;
+					const Real step = (Real)sqrt( sx * sx + sy * sy );
+					it->driven += step;
+					if (TheAI->pathfinder()->isOnRoad( obj->getPosition() ))
+						it->drivenOnRoad += step;
+				}
 				else if (++it->stillFor[ i ] == SCENARIO_STALL_FRAMES)
 				{
 					const AIUpdateInterface *ai = obj->getAIUpdateInterface();
@@ -1824,6 +1834,10 @@ void ScenarioDrill_logArrivals( void )
 							 it->stallsIdle, it->stallsHeldBack, it->stallsWaitingForPath, it->stallsBlocked, it->stallsOther,
 							 it->longestStall, (Real)it->longestStall / (Real)LOGICFRAMES_PER_GAME_SECOND,
 							 (Int)it->longestStallID));
+
+		DEBUG_LOG(("HEADLESS ROAD: slot %d '%s': %.0f driven, %.0f of it on a road (%.1f%%)\n",
+							 it->slot, it->selector.str(), it->driven, it->drivenOnRoad,
+							 it->driven > 0.0f ? 100.0f * it->drivenOnRoad / it->driven : 0.0f));
 
 		if (arrived == 0)
 		{

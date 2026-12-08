@@ -35914,6 +35914,37 @@ TEST(flowfield_medial_charge_lifts_a_far_route_off_the_wall)
 	CHECK(s.steerPos.y > unitPos.y + 15.0f);
 }
 
+/* A wall between start and goal with a way round each end: the near end over open ground, the far
+	 end, ten rows longer, over a road. A vehicle's field takes the road; an infantry field on the same
+	 map, which pays full price on a road, takes the short way. */
+TEST(flowfield_vehicle_takes_the_road_round)
+{
+	FlowFieldEngine engine;
+	engine.initBlankForTest(64, 64);
+	for (int32_t y = 10; y <= 40; ++y)
+	{
+		engine.setTestCellCost(FLOW_LOCO_VEHICLE, 32, y, FlowFieldEngine::kBlockedCost, 0);
+		engine.setTestCellCost(FLOW_LOCO_INFANTRY, 32, y, FlowFieldEngine::kBlockedCost, 0);
+	}
+	for (int32_t y = 22; y < 64; ++y)
+		for (int32_t x = 0; x < 64; ++x)
+			engine.setTestRoad(x, y, TRUE);
+	engine.finalizeTestMap();
+
+	const Coord3D unitPos = { 105.0f, 205.0f, 0.0f };
+	const Coord3D goalPos = { 545.0f, 205.0f, 0.0f };
+	ICoord2D vehAnchor = { 0, 0 };
+	ICoord2D infAnchor = { 0, 0 };
+	CHECK(engine.ensureReachable(10, 20, LAYER_GROUND, 54, 20, LAYER_GROUND, FLOW_LOCO_VEHICLE, 1, &vehAnchor));
+	CHECK(engine.ensureReachable(10, 20, LAYER_GROUND, 54, 20, LAYER_GROUND, FLOW_LOCO_INFANTRY, 1, &infAnchor));
+	FlowSampleResult veh = engine.sampleDirection(unitPos, LAYER_GROUND, goalPos, vehAnchor.x, vehAnchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, 1);
+	FlowSampleResult inf = engine.sampleDirection(unitPos, LAYER_GROUND, goalPos, infAnchor.x, infAnchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 1);
+	CHECK(veh.valid);
+	CHECK(inf.valid);
+	CHECK(veh.steerPos.y > unitPos.y + 10.0f);
+	CHECK(inf.steerPos.y < unitPos.y - 10.0f);
+}
+
 /* #1102: smoothing a field over uneven costs dug hollows, cells at or under every open side that
 	 buildDirectionsForClusters read as a second goal; a tank that reached one circled there for good
 	 (11 on a Tournament Urban field). Eight blocks PathLab found to dig one (flowfield.py, seed 30 of

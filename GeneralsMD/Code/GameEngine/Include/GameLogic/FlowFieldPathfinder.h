@@ -95,6 +95,7 @@ public:
 	);
 	void initBlankForTest(int32_t width, int32_t height);
 	void setTestCellCost(uint8_t locoClass, int32_t x, int32_t y, uint8_t cost, uint8_t clearance);
+	void setTestRoad(int32_t x, int32_t y, Bool road);
 	void addTestBridge(const FlowBridgeDesc &bridge);
 	uint32_t countStrandedCellsForTest(int32_t anchorX, int32_t anchorY, FlowLocoClass locoClass) const;	///< reached cells with no way down but the goal
 	void finalizeTestMap();
@@ -278,6 +279,7 @@ private:
 	std::array<std::vector<uint8_t>, FLOW_LOCO_CLASS_COUNT> cost_;
 	std::array<std::vector<uint8_t>, FLOW_LOCO_CLASS_COUNT> clearance_;
 	std::array<std::vector<uint8_t>, FLOW_LOCO_CLASS_COUNT> medial_;	///< rebuildMedial: the charge off the middle of open ground
+	std::vector<uint8_t>    road_;	///< per ground cell: 1 where PathfindCell::isRoad, a cheaper step for every class but infantry
 	std::vector<BridgeData> bridges_;
 	std::vector<int8_t>     groundBridgeIndex_;
 	std::vector<uint8_t>    groundNearBridge_;

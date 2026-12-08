@@ -1,0 +1,23 @@
+# Vehicles on a road map: how much of the drive is on a road, and when the last one gets there.
+#
+# Tournament Urban, two groups along the two long edges of the map, each from one start toward the
+# next: ten Crusaders from the south-west start to the south-east one, eight Humvees from the
+# north-west start to the north-east one. Read HEADLESS ROAD (the share of the distance driven on a
+# road cell, Pathfinder::isOnRoad) and HEADLESS ARRIVE. Seat 0 holds everything, -takeover so no AI
+# orders them.
+#
+# 2026-12-08, seed 1, before and after the flow field's road discount (one half a step): Crusaders
+# 44.9% of 17022 driven on a road, last in 927 frames, to 62.2% of 17578, 896; Humvees 54.1% of
+# 13997, 481 frames, to 70.9% of 15256, 474.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -map "Maps\Tournament Urban\Tournament Urban.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmerica -side 1 FactionChina -seed 1 -maxframes 4000
+#     -scenario roadpref -logPrefix roadpref_
+
+30    spawn   0  AmericaTankCrusader   10  start0:250:250  40
+30    spawn   0  AmericaVehicleHumvee   8  start1:250:-250  40
+60    move    0  AmericaTankCrusader       start3:-250:250
+60    move    0  AmericaVehicleHumvee      start2:-250:-250
+60    arrive  0  AmericaTankCrusader       start3:-250:250  250
+60    arrive  0  AmericaVehicleHumvee      start2:-250:-250  250

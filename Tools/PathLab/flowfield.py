@@ -76,10 +76,15 @@ FLOW_FUNNEL_INSIDE: float = 0.0
 # FLOW_AHEAD_CELLS: read the gradient at the cell this far down the chain instead of the unit's own,
 # and blend it in half and half, so the turn starts before the unit reaches the corner.
 FLOW_AHEAD_CELLS: int = 0
-# FLOW_ROADS: a vehicle's step onto a road cell costs two thirds (at least 1), the old A*'s
-# roadAdjustedStep, the 1.5 times it drives there; a road cell pays no medial charge.  Infantry
-# fields are untouched.  PATHLAB_ROAD_SPEED in pathlab.py is the driving half.
+# FLOW_ROADS: a vehicle's step onto a road cell costs FLOW_ROAD_NUM / FLOW_ROAD_DEN of its open-ground
+# price (at least 1), wall band included, and a road cell pays no medial charge.  Infantry fields are
+# untouched.  The game runs it at one half (kRoadStepNum / kRoadStepDen); the old A*'s
+# roadAdjustedStep was two thirds.  PATHLAB_ROAD_SPEED in pathlab.py is the driving half.
+# FLOW_ROAD_WALL 0 also drops the wall band on a road cell before the discount.
 FLOW_ROADS: bool = False
+FLOW_ROAD_NUM: int = 1
+FLOW_ROAD_DEN: int = 2
+FLOW_ROAD_WALL: int = 1
 # FLOW_SMOOTH_FLOOR: a smoothing pass never sets a cell at or below its lowest open side, so the
 # average cannot dig a hollow that buildDirectionsForClusters reads as a second goal.  The road
 # discount dug them on Tournament Urban: a Crusader circled one for the rest of the run.  The game
@@ -263,13 +268,13 @@ class Field:
                 if not open_[n]:
                     continue
                 step = DIAGONAL_COST if diag else CARDINAL_COST
-                if not fm.infantry and clear[n] < CLEARANCE_WALL_MAX:
+                on_road = road is not None and road[n]
+                if not fm.infantry and clear[n] < CLEARANCE_WALL_MAX and (FLOW_ROAD_WALL or not on_road):
                     step += penalty[clear[n]]
                 if corner is not None and corner[n] <= FLOW_CORNER_CELLS:
                     step += FLOW_CORNER_COST * (FLOW_CORNER_CELLS + 1 - corner[n]) // FLOW_CORNER_CELLS
-                on_road = road is not None and road[n]
                 if on_road:
-                    step = max(1, step * 2 // 3)
+                    step = max(1, step * FLOW_ROAD_NUM // FLOW_ROAD_DEN)
                 elif medial is not None and medial[n]:
                     far = max(abs(nx - self.gx), abs(ny - self.gy)) - FLOW_FADE_NEAR
                     if far > 0:

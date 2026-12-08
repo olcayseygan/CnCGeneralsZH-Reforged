@@ -18115,7 +18115,9 @@ void AIPlayer::huntSuperweaponOnGround( Object *silo, const std::vector<Object *
 	* Aurora's bomb or a MiG's rockets on the silo, again each time they are back and loaded.  steerAircraft
 	* leaves such a strike alone, guns or not.  Left out as steerAircraft leaves them: the duty helicopters, a
 	* transport with riders, one the retreat pulled out, one flying a routed strike, a jet out of ammo or on its
-	* runway. */
+	* runway, and a general's power plane (an A-10 strike, a Spectre; EMP_HARDENED marks every one of them, as
+	* in isHelicopter).  Those took the order too: the A-10 dropped its run and circled the silo at a walk,
+	* turning in place, and the Spectre left its orbit for a tight ring round the silo. */
 void AIPlayer::huntSuperweapon( void )
 {
 	if( TheApocalypseDirector != NULL && TheApocalypseDirector->isActive() )
@@ -18138,6 +18140,7 @@ void AIPlayer::huntSuperweapon( void )
 		Object *aircraft = owned[ o ];
 		AIUpdateInterface *ai = aircraft->getAI();
 		if( !aircraft->isKindOf( KINDOF_AIRCRAFT ) || aircraft->isKindOf( KINDOF_HARVESTER ) || aircraft->isKindOf( KINDOF_DRONE ) ||
+				aircraft->isKindOf( KINDOF_EMP_HARDENED ) ||
 				ai == NULL || aircraft->isEffectivelyDead() || !aircraft->isAbleToAttack() || isDutyHelix( aircraft ) ||
 				(aircraft->getContain() && aircraft->getContain()->getContainCount() > 0) ||
 				aircraft->getAbleToAttackSpecificObject( ATTACK_NEW_TARGET, silo, CMD_FROM_AI ) < ATTACKRESULT_POSSIBLE_AFTER_MOVING )

@@ -13136,6 +13136,12 @@ Bool Pathfinder::isAttackViewBlockedByObstacle(const Object* attacker, const Coo
 	if (victim && victim->isSignificantlyAboveTerrain())
 		return false;
 
+	// A howitzer lobs its shell over whatever stands between. A Fire Base with its own Patriot in front
+	// never took an enemy behind it, and turned to a further one off that line instead.
+	const Weapon* currentWeapon = attacker->getCurrentWeapon();
+	if (currentWeapon && currentWeapon->getTemplate()->firesOverObstacles())
+		return false;
+
 #ifdef LOS_TERRAIN
 	const Weapon* w = terrainSightWeapon(attacker);
 	if (w)

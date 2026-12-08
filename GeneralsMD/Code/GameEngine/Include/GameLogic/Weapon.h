@@ -427,6 +427,8 @@ public:
 	inline Real getMinWeaponSpeed() const { return m_minWeaponSpeed; }
 	inline Bool isScaleWeaponSpeed() const { return m_isScaleWeaponSpeed; }
 	inline UnsignedInt getBallisticFlightFrames() const { return m_ballisticFlightFrames; }
+	/// a lobbed shell flies over a building or a hill in its way, so its gun needs no clear line to the target
+	inline Bool firesOverObstacles() const { return m_ballisticFlightFrames > 0; }
 	inline Real getBallisticPeakHeight() const { return m_ballisticPeakHeight; }
 	Real getBallisticLaunchPitch(const Coord3D& from, const Coord3D& to) const;
 	Real getBallisticGroundPeakHeight(const Coord3D& from, const Coord3D& to) const;	///< the least peak that clears the ground between, zero when the line does

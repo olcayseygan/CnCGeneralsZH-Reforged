@@ -7430,6 +7430,11 @@ Bool PartitionFilterLineOfSight::allow(Object *objOther)
 	if (objOther->isSignificantlyAboveTerrain())
 		return true;
 
+	// nor does it hide what a lobbed shell flies over (Pathfinder::isAttackViewBlockedByObstacle)
+	const Weapon* currentWeapon = m_obj->getCurrentWeapon();
+	if (currentWeapon && currentWeapon->getTemplate()->firesOverObstacles())
+		return true;
+
 	// the obstacle test below walks the terrain to objOther's centre from the same eyes when it walks it at
 	// all, and that line is clear only where this one to the top is (Pathfinder::isViewTerrainWalked)
 	const Bool terrainWalkedBelow = TheAI && TheAI->pathfinder()->isViewTerrainWalked(m_obj, objOther);

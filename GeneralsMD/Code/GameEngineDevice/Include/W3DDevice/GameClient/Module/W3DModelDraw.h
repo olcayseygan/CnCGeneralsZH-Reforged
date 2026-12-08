@@ -384,7 +384,8 @@ public:
 	static void lightHeadlights(const Vector3& cameraPosition);
 	/// The night lights for the frame's per pixel slots (FireLights.h's NightLights): of the lit
 	/// structures, lamps and searchlights last drawn and the lamp props, the NightLights::MAX_LIGHTS in
-	/// view nearest the camera into out; returns how many.  Keeps every lamp card in view for drawNightGlows.
+	/// view nearest the camera into out; returns how many.  Keeps every lamp card in view for drawNightGlows,
+	/// and the skins' cards (TankSkin_nightGlow) placed on their bones as this frame draws them.
 	static Int pickNightLights(const CameraClass &camera, NightLights::Light *out);
 	/// The cards on the lamps and searchlights the last pickNightLights found in view.
 	static void drawNightGlows(RenderInfoClass &rinfo);
@@ -586,6 +587,8 @@ private:
 	Bool													m_hasHeadlights;	///< the model has a HEADLIGHT sub-object, counted by hideAllHeadlights
 	Bool													m_headlightQueued;	///< on lightHeadlights' list of lit models
 	UnsignedInt										m_headlightPass;	///< the draw pass that last found its lights on
+	Bool													m_skinGlowQueued;	///< on pickNightLights' list of models whose skin lights cards at night
+	UnsignedInt										m_skinGlowPass;	///< the draw pass that last found its skin's cards lit
 	Bool													m_pauseAnimation;
 	Int														m_animationMode;
 	SmoothMotionTrack							m_smoothMotion;										///< R1: the render object's last two logic transforms

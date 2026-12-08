@@ -31360,7 +31360,7 @@ TEST(skin_night_glows_read_their_bone_colour_size_and_offset)
 	CHECK_EQ( TankSkin_forModel( (SkinLoadout)1 << 30, "aihero_skn" ), 30 );
 	CHECK_EQ( TankSkin_nightGlowCount( 30 ), 2 );
 	const TankSkinGlow *lens = TankSkin_nightGlow( 30, 0 );
-	CHECK( lens != NULL && lens->bone == "AIHERO1_HEAD" && !lens->teamColor );
+	CHECK( lens != NULL && lens->bone == "AIHERO1_HEAD" && lens->spacedBone == "AIHERO1 HEAD" && !lens->teamColor );
 	CHECK( lens != NULL && fabsf( lens->red - 60.0f / 255.0f ) < 0.001f && lens->green == 1.0f && fabsf( lens->blue - 110.0f / 255.0f ) < 0.001f );
 	CHECK( lens != NULL && lens->size == 4.0f && lens->offsetX == 1.5f && lens->offsetY == 0.0f && lens->offsetZ == 2.0f );
 	const TankSkinGlow *team = TankSkin_nightGlow( 30, 1 );

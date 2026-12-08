@@ -39,6 +39,8 @@ namespace
 	{
 		TankSkinGlow glow;
 		glow.bone = ini->getNextToken();
+		for( Int i = 0; i < glow.bone.getLength(); ++i )
+			glow.spacedBone.concat( glow.bone.getCharAt( i ) == '_' ? ' ' : glow.bone.getCharAt( i ) );
 		const char *color = ini->getNextToken();
 		glow.teamColor = strcasecmp( color, "Team" ) == 0;
 		glow.red = glow.green = glow.blue = 1.0f;

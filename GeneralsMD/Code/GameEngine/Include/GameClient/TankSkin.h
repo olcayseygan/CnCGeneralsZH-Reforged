@@ -68,7 +68,8 @@ Bool TankSkin_isRare( Int id );
 	* model, lit while the unit shows its NIGHT condition, in the Reforged look only. */
 struct TankSkinGlow
 {
-	AsciiString bone;										///< the skeleton's bone; an '_' may stand for a space in its name
+	AsciiString bone;										///< the skeleton's bone as written; an '_' may stand for a space in its name
+	AsciiString spacedBone;							///< the same name with every '_' a space, tried when the first misses
 	Bool teamColor;											///< the wearer's team colour in place of red, green and blue
 	Real red, green, blue;							///< 0 to 1
 	Real size;													///< the card's width in world units

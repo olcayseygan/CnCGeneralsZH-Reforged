@@ -1518,8 +1518,9 @@ TEST(screen_reflection_modes_are_bounded_and_selected_per_draw)
 	CHECK(MirrorSize(Mirror) == 512 && MirrorSize(Hybrid) == 1024);
 	CHECK(MirrorSize(Mirror, 0) == 256 && MirrorSize(Hybrid, 0) == 512);
 }
-#endif // __linux__
 
+// The Modern water text the SDL3 target writes only on Linux (engineshader.cpp), and the D3D11 text
+// as that Linux work left it; macOS draws the classic water and fails both.
 TEST(sdl_clarity_uses_only_terrain_and_skips_deep_samples)
 {
 	PixelPipelineDescription pipeline = {}; std::string source;
@@ -1550,3 +1551,4 @@ TEST(direct3d11_modern_water_source_matches_the_upstream_baseline)
 		CHECK(hash == expected[index++]);
 	}
 }
+#endif // __linux__

@@ -649,6 +649,11 @@ protected:
 	Int loadShuttle(Object *ship);	///< call the attack teams' ground units at home into one Chinook; how many were called
 	Bool flightIsQuiet(const Coord3D *from, Real x, Real y) const;	///< a straight flight crosses nothing the AI has seen shoot
 	Bool shuttleFrontPays(void) const;	///< the last wave's drop is far enough out to fly its units to
+	Object *dozerWorthFlying(Object *ship, Object **site, Coord3D *goal);	///< a dozer at home bound for a far point that this Chinook gets there clearly sooner
+	Bool loadDozerShuttle(Int slot, Object *ship);	///< call such a dozer aboard the Chinook of m_shuttle[slot] instead of troops
+public:
+	Bool isFerriedDozer(ObjectID dozer) const;	///< a transport Chinook is flying this dozer to its site, or waiting for it to board
+protected:
 	void doHelixes(void);	///< China's Helixes: the upgrade the enemy army calls for, healers behind the wave, bomb raids
 	void doAbilities(void);	///< the units press their own buttons: laser lock, manual shots, area weapons, walk-up specials, toggles, suicides
 	Bool abilityUnitBusy(const Object *obj) const;	///< mid-ability, or a job that owns its orders
@@ -891,6 +896,8 @@ protected:
 		Bool				aborted;		///< hit on the way out, and putting its load down where it was
 		Coord3D			drop;				///< where this trip puts them down
 		Coord3D			home;				///< where it waits and loads; set the first time it loads
+		ObjectID		dozer;			///< a dozer this trip flies to its build site instead of troops; INVALID_ID for troops
+		ObjectID		site;				///< the structure that dozer was driving to put up; INVALID_ID for one sent ahead of a site
 	};
 	enum { MAX_TRANSPORT_CHINOOKS = 4 };
 	ShuttleChinook	m_shuttle[ MAX_TRANSPORT_CHINOOKS ];

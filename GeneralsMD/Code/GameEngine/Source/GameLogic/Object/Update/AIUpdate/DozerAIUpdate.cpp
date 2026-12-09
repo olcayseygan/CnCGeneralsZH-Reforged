@@ -48,6 +48,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/GameText.h"
 #include "GameLogic/AIPathfind.h"
+#include "GameLogic/AIPlayer.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Module/BodyModule.h"
@@ -1091,6 +1092,11 @@ static Object *findUnfinishedStructureToContinue( Object *dozer )
 			DozerAIInterface *otherDozer = builder->getAIUpdateInterface()->getDozerAIInterface();
 			if( otherDozer && otherDozer->isTaskPending( DOZER_TASK_BUILD ) &&
 					otherDozer->getTaskTarget( DOZER_TASK_BUILD ) == obj->getID() )
+				continue;
+			// a computer player's builder that a Chinook is flying here: it dropped the job to board and
+			// takes it back on landing, and every idle dozer in the base walked out after it meanwhile
+			const Player *owner = builder->getControllingPlayer();
+			if( owner && owner->getAIPlayer() && owner->getAIPlayer()->isFerriedDozer( builder->getID() ) )
 				continue;
 		}
 

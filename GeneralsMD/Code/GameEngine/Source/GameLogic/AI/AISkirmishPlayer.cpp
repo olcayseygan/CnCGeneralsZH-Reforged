@@ -254,7 +254,7 @@ void AISkirmishPlayer::processBaseBuilding( void )
 									continue;
 								}
 								myDozer->getAI()->aiResumeConstruction(bldg, CMD_FROM_AI);
-							}	else if (!(buildersHere() && builderUnderFire(myDozer))) {
+							}	else if (!(buildersHere() && builderUnderFire(myDozer)) && !isFerriedDozer(myDozer->getID())) {
 								// make sure he is building; one under fire is left to drive home first (doBuilders),
 								// which this sent straight back into the fire on the next pass
 								myDozer->getAI()->aiResumeConstruction(bldg, CMD_FROM_AI);

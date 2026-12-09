@@ -1184,18 +1184,21 @@ void FractureRenderObjClass::takeLook( void )
 	{
 		if( m_shared->lookMesh[m] < 0 )
 			continue;
-		// a counterpart listing other textures than the cut mesh did is another mesh under the name: no slot of it is taken
+		// the slot is found by its sheet: a counterpart may list the cut mesh's sheets in another order or add one
+		const Fracture::MeshLook &cutMesh = m_shared->cutLook[m_shared->lookMesh[m]];
 		const int mesh = Fracture::counterpart( m_shared->cutLook, (unsigned)m_shared->lookMesh[m], look );
-		if( mesh < 0 || look[mesh].textures.size() != m_shared->cutLook[m_shared->lookMesh[m]].textures.size()
-			|| worn[mesh][m_shared->lookSlot[m]] == NULL )
+		if( mesh < 0 )
 			continue;
-		TextureClass *texture = worn[mesh][m_shared->lookSlot[m]];
+		const int slot = Fracture::counterpartSlot( cutMesh, (unsigned)m_shared->lookSlot[m], look[mesh] );
+		if( slot < 0 || worn[mesh][slot] == NULL )
+			continue;
+		TextureClass *texture = worn[mesh][slot];
 		if( texture->Get_Asset_Type() != TextureBaseClass::TEX_REGULAR )
 			continue;		// an environment or cube map in that slot: another mesh under the name
 		// kept even when it is the file's own sheet, so a damaged state the live model shows clean stays clean
 		REF_PTR_SET( m_look[m], texture );
 		++reached;
-		if( look[mesh].textures[m_shared->lookSlot[m]] != Fracture::textureKey( a.materials[m].texture ) )
+		if( look[mesh].textures[slot] != Fracture::textureKey( a.materials[m].texture ) )
 			++taken;
 	}
 	DEBUG_LOG( ( "FRACTURE LOOK %s from %s: %d of %d materials reached, %d of them on another sheet than the file's\n", m_shared->name.str(),

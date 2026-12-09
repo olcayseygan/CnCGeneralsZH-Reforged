@@ -346,6 +346,45 @@ TEST(fracture_look_finds_each_meshs_counterpart_by_name_then_by_place)
 	CHECK_EQ( -1, counterpart( cut, 5, damaged ) );
 }
 
+/** A counterpart's texture is found by its sheet, not its place: the damaged airfield lists the cut
+	model's sheets in another order, and the same slot put the posters on its runway. */
+TEST(fracture_look_finds_each_slots_sheet_in_the_counterpart)
+{
+	const MeshLook cut = mesh( "NBAirfield.NBAIRFIELD", "nbrunway_R.tga", "NTPosters01_R.tga" );
+	const MeshLook damaged = mesh( "NBAirfield_D.NBAIRFIELD", "NTPosters01_R.tga", "nbrunway_D_R.tga" );
+	CHECK_EQ( 1, counterpartSlot( cut, 0, damaged ) );
+	CHECK_EQ( 0, counterpartSlot( cut, 1, damaged ) );
+	CHECK_EQ( -1, counterpartSlot( cut, 2, damaged ) );
+
+	CHECK( sameSheet( textureKey( "TRAirfld_Conc.tga" ), textureKey( "TRAirfld_ConcD.tga" ) ) );
+	CHECK( sameSheet( textureKey( "nbrunway.tga" ), textureKey( "nbrunway_DS.tga" ) ) );
+	CHECK( sameSheet( textureKey( "ZHCA_Tank.tga" ), textureKey( "#16711680#zhca_tank.tga" ) ) );
+	CHECK( sameSheet( textureKey( "nbconyard.tga" ), textureKey( "#nbconyard.tga!H0.1S0V0" ) ) );
+	CHECK( !sameSheet( textureKey( "NTWalls01.tga" ), textureKey( "NTWalls03.tga" ) ) );
+	CHECK( !sameSheet( textureKey( "nbairfield.tga" ), textureKey( "nbairfield_.tga" ) ) );
+	CHECK( !sameSheet( textureKey( "nbrunway.tga" ), textureKey( "nbrunwaylights.tga" ) ) );
+
+	// a skin's retexture keeps its place; a sheet the cut mesh wears elsewhere does not
+	const MeshLook skinned = mesh( "NBAirfield.NBAIRFIELD", "SkinThx_runway.tga", "NTPosters01_R.tga" );
+	CHECK_EQ( 0, counterpartSlot( cut, 0, skinned ) );
+	const MeshLook swapped = mesh( "NBAirfield.NBAIRFIELD", "NTPosters01_R.tga", "Other.tga" );
+	CHECK_EQ( -1, counterpartSlot( cut, 0, swapped ) );
+
+	// the really damaged airfield adds a sheet: found by name, never by place
+	MeshLook added = mesh( "NBAirfield_E.NBAIRFIELD", "NTPosters01_R.tga", "nbrunway_E_R.tga" );
+	added.textures.push_back( textureKey( "NBconyard_R.tga" ) );
+	CHECK_EQ( 1, counterpartSlot( cut, 0, added ) );
+	MeshLook grown = skinned;
+	grown.textures.push_back( textureKey( "NBconyard_R.tga" ) );
+	CHECK_EQ( -1, counterpartSlot( cut, 0, grown ) );
+
+	// a sibling sheet whose name only adds state letters loses to the sheet itself
+	const MeshLook walls = mesh( "NBBarracks.WALLS", "nbwall.tga", "nbwalls.tga" );
+	const MeshLook wallsSwapped = mesh( "NBBarracks_N.WALLS", "nbwalls.tga", "nbwall.tga" );
+	CHECK_EQ( 1, counterpartSlot( walls, 0, wallsSwapped ) );
+	CHECK_EQ( 0, counterpartSlot( walls, 1, wallsSwapped ) );
+}
+
 /** The draw the fragments stand in for: the highest score, the first of equals, never one with no
 	model now (the scaffold's draw outside construction, a main draw at NONE), and with every score 0
 	the first that has a model. */

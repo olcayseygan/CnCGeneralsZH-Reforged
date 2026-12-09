@@ -648,6 +648,7 @@ protected:
 	void computeShuttleFront(Waypoint *way, AIGroup *wave);	///< where the transport Chinooks put this wave's units down
 	Int loadShuttle(Object *ship);	///< call the attack teams' ground units at home into one Chinook; how many were called
 	Bool flightIsQuiet(const Coord3D *from, Real x, Real y) const;	///< a straight flight crosses nothing the AI has seen shoot
+	Bool shuttleFrontPays(void) const;	///< the last wave's drop is far enough out to fly its units to
 	void doHelixes(void);	///< China's Helixes: the upgrade the enemy army calls for, healers behind the wave, bomb raids
 	void doAbilities(void);	///< the units press their own buttons: laser lock, manual shots, area weapons, walk-up specials, toggles, suicides
 	Bool abilityUnitBusy(const Object *obj) const;	///< mid-ability, or a job that owns its orders

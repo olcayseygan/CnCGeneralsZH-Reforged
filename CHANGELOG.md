@@ -8,6 +8,16 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## One supply center a pile, fewer idle gatherers, and USA Chinooks that carry troops
+
+Above Hard the computer put a second supply center beside any pile worth more than $15,000, so a Brutal to Insane seat often stood two centers side by side on one dock. A pile loads one gatherer at a time, and the second center only added a second queue at the same door. It now puts one center on a pile at every level. The scripts could ask for a center at a dock the computer's own expansion had just asked for, on the same spot: one went up and the other waited for its taken ground the rest of the match, and every later expansion waited behind it. A center already asked for now counts as one standing. Over twelve Insane USA mirrors and eight Insane China against GLA matches on generated maps, a second center was asked for at an occupied dock 23 times before and once after.
+
+The levels above Hard also bought gatherers past what their piles could use, 1.6 times Hard's count a center at Insane with a rich pile counted twice: one Insane USA ran 18 Chinooks on three centers by frame 7,000. Every level above Hard now wants Hard's count, one more for each extra pile beside a center. At frame 9,000 the Insane seats of those matches had 9.8 gatherers where they had 14.3 and had earned 41,800 where they had earned 44,800, having bought 11.6 where they had bought 15.5; a USA seat on Tournament Desert ran 10 Chinooks where it ran 19 and earned 54,600 where it earned 56,800, with about $9,000 less spent on Chinooks.
+
+The USA computer buys Chinooks to fly its waves' troops forward, but only flew them when the drop lay more than twice its base's radius plus 600 out, 1,408 on every generated map, so on any map of ordinary size it bought transports that never took off: twelve bought and none flown in those twelve mirrors. The drop now has to be outside the base and 400 past its edge, and no transport is bought for a wave whose drop is closer. On Tournament Desert the Insane USA flew 90 loads in six matches where it flew 46.
+
+Replays with a computer player recorded before this change will not play back.
+
 ## A full computer base stops stalling big matches
 
 A computer player whose base was full asked for the same building again every two seconds, and every time it tried every spot inside its base, 72 tries and more at half a millisecond each. Late in a 32-player match one seat asked for an Airfield that way for 44 seconds and never found room, 30 to 46 ms a try. A search that comes back empty now waits 4 seconds before the same question is asked again, doubling to 16 while the answer stays no. In that match the slowest frame in a hundred fell from 179 to 59 ms, and in another 32-player match from 364 to 50. Over 160 one-on-one matches between a computer with the wait and one without, at Brutal and Insane, the one with it won 66 and the one without 67, and they put up 3,528 and 3,480 buildings. The computer notices room opening up a few seconds later, so its matches play out differently from before, and a replay recorded against the computer on an earlier version will not play back on this one.

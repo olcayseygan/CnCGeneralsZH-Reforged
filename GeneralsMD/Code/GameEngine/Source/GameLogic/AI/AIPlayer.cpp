@@ -787,28 +787,6 @@ void AIPlayer::onStructureProduced( Object *factory, Object *bldg )
 	}
 }
 
-/** The trucks a center wants past Hard, as a share of the side's count.  Retail gives every side one count
-	* for Easy, Medium and Hard (two trucks, five GLA workers), so the curve through them is flat and an Insane
-	* seat beside two $30,000 piles ran the trucks a Hard one did (IAmWiwiwi, 2026-11-29).  Read only above
-	* Hard, where it passes 1: Brutal 1.1, Vicious 1.2, Savage 1.4, Insane 1.6; Easy's 0.75 sets the slope
-	* and is never used. */
-static const AIRungReal GATHERER_SCALE = { { 0.75f, 0.875f, 1.0f }, AIKNOB_OPEN };
-
-/** A pile worth more than this beside a center counts as two for the trucks, and takes a second center,
-	* above Hard. */
-static const Int RICH_PILE_CASH = 15000;
-
-static Real gathererScale( Real rating )
-{
-	return rating > AI_RATING_HARD ? aiRatingLerp( rating, GATHERER_SCALE ) : 1.0f;
-}
-
-static Int pileCash( const Object *warehouse )
-{
-	static const NameKeyType key_warehouseUpdate = NAMEKEY("SupplyWarehouseDockUpdate");
-	SupplyWarehouseDockUpdate *dock = (SupplyWarehouseDockUpdate*)warehouse->findUpdateModule( key_warehouseUpdate );
-	return dock ? dock->getBoxesStored() * TheGlobalData->m_baseValuePerSupplyBox : 0;
-}
 
 // ------------------------------------------------------------------------------------------------
 /** See if the building is a supply center, and see how many supply trucks we want. */
@@ -826,12 +804,12 @@ void AIPlayer::checkForSupplyCenter( BuildListInfo *info, Object *bldg )
 		const AISideInfo *resInfo = TheAI->getAiData()->findSideInfo( m_player );
 		if (resInfo && runsOwnAI()) {
 			// the side's Easy and Hard counts are the anchors of one curve read at the seat's rating
+			// No more past Hard: a pile's dock loads one gatherer at a time, so it keeps as many busy at
+			// Insane as at Hard.  Grown by the rating (1.6 times at Insane, a rich pile counting as two), an
+			// Insane USA ran 18 Chinooks on three centers by frame 7,000; at Hard's count it bought half as
+			// many and earned 4 to 6% less by frame 9,000, for $1,200 a Chinook.
 			const AIRungInt gatherers = { { resInfo->m_easy, resInfo->m_normal, resInfo->m_hard }, AIKNOB_OPEN };
-			desiredGatherers = aiRatingLerp( m_rating, gatherers );
-			// past Hard the count with its freebie grows by the rating's share: USA 3 trucks at Hard, 5 at Insane
-			const Real scale = gathererScale( m_rating );
-			if( scale > 1.0f )
-				desiredGatherers = REAL_TO_INT_FLOOR( (Real)( desiredGatherers + 1 ) * scale + 0.5f ) - 1;
+			desiredGatherers = aiRatingLerp( min( m_rating, AI_RATING_HARD ), gatherers );
 		} else if (resInfo) {
 			GameDifficulty difficulty = m_difficulty;
 			if (difficulty == DIFFICULTY_EASY) {
@@ -852,9 +830,7 @@ void AIPlayer::checkForSupplyCenter( BuildListInfo *info, Object *bldg )
 		//
 		if( runsOwnAI() && getSkillProfile()->m_adaptiveHarvesters )
 		{
-			// above Hard a rich pile counts as two, and the cap grows with the trucks' share
-			const Real scale = gathererScale( m_rating );
-			const Int cap = scale > 1.0f ? REAL_TO_INT_FLOOR( 2.0f * scale + 0.5f ) : 2;
+			const Int cap = 2;
 			Int warehouses = 0;
 			PartitionFilterAcceptByKindOf supplyOnly( MAKE_KINDOF_MASK( KINDOF_SUPPLY_SOURCE ), KINDOFMASK_NONE );
 			PartitionFilterAlive filterAlive;
@@ -865,11 +841,7 @@ void AIPlayer::checkForSupplyCenter( BuildListInfo *info, Object *bldg )
 					bldg->getPosition(), TheAI->getAiData()->m_supplyCenterSafeRadius, FROM_CENTER_2D, filters );
 			hold.hold( nearby );
 			for( Object *w = nearby->first(); w; w = nearby->next() )
-			{
 				++warehouses;
-				if( scale > 1.0f && pileCash( w ) >= RICH_PILE_CASH )
-					++warehouses;
-			}
 
 			Int extra = warehouses - 1;
 			if( extra < 0 ) extra = 0;
@@ -907,6 +879,37 @@ static Bool hasSuppliesNear( Player *player, const Object *supplyCenter, Real re
 				!ResourceGatheringManager::isPileOfAnotherPlayer(player, supplySource)) return TRUE;
 	}
 	return FALSE;
+}
+
+struct SupplyCensus
+{
+	const AIPlayer *owner;
+	Int centers;
+	Int gatherers;	///< duty Chinooks left out, as every gatherer count does
+};
+
+static void countSupplyCensus( Object *obj, void *userData )
+{
+	SupplyCensus *census = (SupplyCensus *)userData;
+	if( obj->isEffectivelyDead() )
+		return;
+	if( obj->isKindOf( KINDOF_HARVESTER ) && obj->getAI() && obj->getAI()->getSupplyTruckAIInterface() && !census->owner->isDutyChinook( obj ) )
+		++census->gatherers;
+	if( obj->isKindOf( KINDOF_FS_SUPPLY_CENTER ) )
+		++census->centers;
+}
+
+/** For the log only: this player's supply centers and gatherers.  Which dock each center went up by is
+	* the AI EXPAND line's. */
+static void logSupplyCensus( Player *player, const AIPlayer *owner )
+{
+	SupplyCensus census;
+	census.owner = owner;
+	census.centers = 0;
+	census.gatherers = 0;
+	player->iterateObjects( countSupplyCensus, &census );
+	DEBUG_LOG(("AI ECONOMY frame %d player %d census %d supply centers, %d gatherers\n",
+		TheGameLogic->getFrame(), player->getPlayerIndex(), census.centers, census.gatherers));
 }
 
 static const TransportContainModuleData *transportContainOf( const ThingTemplate *tmpl );
@@ -1149,7 +1152,7 @@ void AIPlayer::queueSupplyTruck( void )
 			// dozen working centers stopped buying at nine trucks.  Above Hard it is what every center
 			// beside boxes wants, added up, and never less than before.
 			Int ceiling = desiredGatherers*3;
-			if (runsOwnAI() && gathererScale(m_rating) > 1.0f) {
+			if (runsOwnAI() && m_rating > AI_RATING_HARD) {
 				Int working = 0;
 				for (BuildListInfo *other = m_player->getBuildList(); other; other = other->getNext()) {
 					if (!other->isSupplyBuilding()) continue;
@@ -5907,6 +5910,24 @@ void AIPlayer::buildSpecificBuildingNearestTeam( const AsciiString &thingName, c
 
 }
 
+/** A supply center of this player's on the build list within reach of a point, asked for and not yet
+	* started. */
+static Bool hasPendingCenterNear( Player *player, const Coord3D *at, Real radius )
+{
+	for( BuildListInfo *info = player->getBuildList(); info; info = info->getNext() )
+	{
+		if( !info->isPriorityBuild() || info->getObjectID() != INVALID_ID || !info->isBuildable() )
+			continue;
+		const ThingTemplate *tmpl = TheThingFactory->findTemplate( info->getTemplateName(), FALSE );
+		if( tmpl == NULL || !tmpl->isKindOf( KINDOF_CASH_GENERATOR ) )
+			continue;
+		const Real reach = radius + tmpl->getTemplateGeometryInfo().getBoundingCircleRadius();
+		if( sqr( info->getLocation()->x - at->x ) + sqr( info->getLocation()->y - at->y ) <= sqr( reach ) )
+			return TRUE;
+	}
+	return FALSE;
+}
+
 // ------------------------------------------------------------------------------------------------
 /** Find a supply center we haven't built a supply depot near yet. */
 // ------------------------------------------------------------------------------------------------
@@ -5984,25 +6005,20 @@ Object *AIPlayer::findSupplyCenter(Int minimumCash, Bool holdableOnly)
 				PartitionFilterOnMap filterMapStatus;
 				PartitionFilter *filters[] = { &f1, &f2, &filterMapStatus, 0 };
 
-				// Above Hard a pile worth more than RICH_PILE_CASH takes a second center of ours, never a third:
-				// one center's trucks queue at the dock of a $30,000 pile for most of a match.  It is weighed as
-				// twice as far off, so a fresh pile at the same walk is opened first.
-				Bool doubled = FALSE;
+				// One center a pile.  Above Hard a pile worth more than $15,000 used to take a second one beside
+				// the first, but a dock loads one gatherer at a time (DockUpdate's active docker), so the second
+				// center only stood a second queue of gatherers at the same door.
 				Object *supplyCenter = ThePartitionManager->getClosestObject(&center, radius, FROM_BOUNDINGSPHERE_2D, filters);
 				if (supplyCenter) {
-					if (!(holdableOnly && ownAI && m_rating > AI_RATING_HARD && dock.cash >= RICH_PILE_CASH)) {
-						// We already have a supply center.
-						continue;
-					}
-					Int centers = 0;
-					ObjectIterator *ours = ThePartitionManager->iterateObjectsInRange(&center, radius, FROM_BOUNDINGSPHERE_2D, filters);
-					MemoryPoolObjectHolder holdOurs(ours);
-					for (Object *c = ours->first(); c; c = ours->next())
-						++centers;
-					if (centers >= 2) {
-						continue;
-					}
-					doubled = TRUE;
+					// We already have a supply center.
+					continue;
+				}
+				// ... or asked for one that no dozer has started yet.  Only standing ones were looked for, so
+				// the scripts asked for a center at the dock the AI's own expansion had just asked for, on the
+				// same spot: one went up, and the other waited for its taken ground all match, holding every
+				// later expansion on "request pending".
+				if (ownAI && hasPendingCenterNear(m_player, &center, radius)) {
+					continue;
 				}
 				// Another side's pile: its supply center works it, or its base stands round it.  Only
 				// our own center was looked for (an ally's too, for a supportive AI), so a dock inside
@@ -6047,7 +6063,7 @@ Object *AIPlayer::findSupplyCenter(Int minimumCash, Bool holdableOnly)
 						continue;
 					}
 				}
-				dock.distSqr = doubled ? 4.0f * distSqr : distSqr;
+				dock.distSqr = distSqr;
 				dock.verdict = 1;
 			}
 			if (dock.verdict == 0) continue;
@@ -13274,6 +13290,7 @@ void AIPlayer::doSpending( void )
 		m_bankMark = bank;
 		DEBUG_LOG(("AI ECONOMY frame %d player %d earns %.0f a second, %d in the bank (%d a window ago), bank target %d, %s\n", now,
 			m_player->getPlayerIndex(), m_incomePerSecond, bank, bankWindowAgo, bankTarget(), bank > bankTarget() ? "spends the rest" : "keeps it"));
+		logSupplyCensus( m_player, this );
 	}
 
 	// a base being hit is defendHome's, unless the bank has piled past the targets an extra factory waits
@@ -17001,8 +17018,20 @@ static const Real SHUTTLE_DROP_SHARE = 0.6f;
 /** A Chinook hit below this share of its health on the way out puts its load down where it is. */
 static const Real SHUTTLE_ABORT_HEALTH = 0.5f;
 
-/** Flying is worth it only beyond a walk this much longer than the base is wide. */
-static const Real SHUTTLE_MIN_FLIGHT = 600.0f;
+/** Flying is worth it only for a walk this long past the base's edge, where the Chinook waits for its load. */
+static const Real SHUTTLE_MIN_FLIGHT = 400.0f;
+
+/** The drop is out of home and SHUTTLE_MIN_FLIGHT past the base's edge.  The test was SHUTTLE_MIN_FLIGHT (600
+	* then) past twice the base's radius: 1,408 out for the 404 every generated map's base has, further than the
+	* 0.6 of the road a drop is put at, so in twelve Insane USA matches on generated maps the twelve transports
+	* bought flew nobody. */
+Bool AIPlayer::shuttleFrontPays( void ) const
+{
+	if( m_shuttleFrontFrame == 0 || isAtHome( &m_shuttleFront ) )
+		return FALSE;
+	const Real flight = (Real)sqrt( sqr( m_shuttleFront.x - m_baseCenter.x ) + sqr( m_shuttleFront.y - m_baseCenter.y ) );
+	return flight > m_baseRadius + SHUTTLE_MIN_FLIGHT;
+}
 
 /** ChinookLocomotor's Speed, and what a round trip costs besides the flying: lifting off, landing,
 	* the boarding and the unloading. */
@@ -17203,7 +17232,7 @@ Int AIPlayer::loadShuttle( Object *ship )
 	* turnaround.  One order at a time, out of the bank above the cash hoard. */
 void AIPlayer::buyTransportChinook( void )
 {
-	if( m_lastWaveSlots <= 0 || isBaseUnderAttack() || scoutInQueue() ||
+	if( m_lastWaveSlots <= 0 || !shuttleFrontPays() || isBaseUnderAttack() || scoutInQueue() ||
 			(Int)m_player->getMoney()->countMoney() <= getSkillProfile()->m_cashHoardThreshold )
 		return;
 	Int owned = 0;
@@ -17333,9 +17362,7 @@ void AIPlayer::doShuttles( void )
 	buyTransportChinook();
 
 	const UnsignedInt now = TheGameLogic->getFrame();
-	const Real flight = (Real)sqrt( sqr( m_shuttleFront.x - m_baseCenter.x ) + sqr( m_shuttleFront.y - m_baseCenter.y ) );
-	const Bool frontOpen = m_shuttleFrontFrame != 0 && now - m_shuttleFrontFrame < SHUTTLE_WINDOW_FRAMES &&
-		flight > 2.0f * m_baseRadius + SHUTTLE_MIN_FLIGHT && !isBaseUnderAttack();
+	const Bool frontOpen = now - m_shuttleFrontFrame < SHUTTLE_WINDOW_FRAMES && shuttleFrontPays() && !isBaseUnderAttack();
 	std::vector<EnterWalker> walkers;
 	m_player->iterateObjects( collectEnterWalkers, &walkers );
 
@@ -29197,7 +29224,6 @@ static const AIRatingTable s_ratingTables[] =
 	AI_TABLE_REAL( DOCTRINE_SHARE_TARGET ),
 	AI_TABLE_REAL( DOCTRINE_DRAIN ),
 	AI_TABLE_INT( MAX_WORKING_CENTERS ),
-	AI_TABLE_REAL( GATHERER_SCALE ),
 	AI_TABLE_INT( TURTLE_CHOKES ),
 	AI_TABLE_REAL( TURTLE_DEFENSE_SCALE ),
 	AI_TABLE_INT( TURTLE_MINED_GUNS ),

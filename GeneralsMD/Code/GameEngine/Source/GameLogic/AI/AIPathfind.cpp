@@ -9575,6 +9575,8 @@ Path *Pathfinder::createFlowFieldPath(
 	Path *path = newInstance(Path);
 	path->prependNode(&clippedTo, goalLayer);
 	path->prependNode(&clippedFrom, startLayer);
+	if (path->getFirstNode() && path->getLastNode() && path->getFirstNode() != path->getLastNode())
+		path->getFirstNode()->setNextOptimized(path->getLastNode());
 	path->setFlowFieldInfo(anchorGoal, goalLayer, static_cast<UnsignedByte>(locoClass));
 	path->markOptimized();
 	return path;

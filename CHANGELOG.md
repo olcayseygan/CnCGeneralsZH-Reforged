@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Amphibious transports land on the beach in Generals USA mission 4
+
+In the original Generals fourth USA mission (Kazakhstan Coast), the landing craft carrying the starting troops stopped about forty units short of the shore while still over water. Because ground units cannot unload into water, the transports turned back out to sea and deleted themselves with the Crusaders, Rangers and Tomahawks still aboard, leaving the opening battle to end in defeat before control was handed over. Flow-field paths now link their start and end nodes for hovercraft and waypoint distance checks, so every transport reaches its beach marker and unloads all passengers before leaving.
+
 ## One supply center a pile, fewer idle gatherers, and USA Chinooks that carry troops
 
 Above Hard the computer put a second supply center beside any pile worth more than $15,000, so a Brutal to Insane seat often stood two centers side by side on one dock. A pile loads one gatherer at a time, and the second center only added a second queue at the same door. It now puts one center on a pile at every level. The scripts could ask for a center at a dock the computer's own expansion had just asked for, on the same spot: one went up and the other waited for its taken ground the rest of the match, and every later expansion waited behind it. A center already asked for now counts as one standing. Over twelve Insane USA mirrors and eight Insane China against GLA matches on generated maps, a second center was asked for at an occupied dock 23 times before and once after.

@@ -174,6 +174,27 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 #define RMG_FORD_DRY_STEPS		2.0f	///< river steps past the half-width either side of a ford that stay dry
 #define RMG_FORD_TAPER_STEPS	14.0f	///< and the steps over which the river narrows into the ford
 #define RMG_FORD_TIP			0.4f	///< of its width, what the river is down to where the ford begins
+#define RMG_RIVER_HALF_LEAST	2.5f	///< cells, the narrowest mean half-width a map type's river is given
+#define RMG_RIVER_LAKE_CLEAR	8.0f	///< cells past the river's widest a lake keeps off its line
+#define RMG_WET_LEAST			8.0f	///< cells, the smallest wetland radius
+#define RMG_WET_STRETCH			1.6f	///< how much longer along the river the wetland runs than it reaches out from it
+#define RMG_WET_POOL_LEAST		2.0f	///< cells, a wetland pool's radius at the least
+#define RMG_WET_POOL_SWING		2.0f	///< and how much more it may roll
+#define RMG_WET_TREE_IN_1024	260		///< of the marsh's prop spots, the ones a willow or a palm takes
+#define RMG_RIDGE_HEIGHT		64.0f	///< height bytes the ridge's crest stands over the ground under it
+#define RMG_RIDGE_CRAGS			12.0f	///< and how much a noise lifts or drops it along the crest
+#define RMG_RIDGE_HALF			3.5f	///< cells either side of its line the crest is wide
+#define RMG_RIDGE_RIM			4.0f	///< cells each face takes from crest to foot: two of them a cliff at 64 bytes
+#define RMG_RIDGE_ENDS			0.12f	///< share of its length over which each end comes down to the ground
+#define RMG_RIDGE_PASS_HALF		4.0f	///< cells either side of a pass's middle its floor runs at ground level
+#define RMG_RIDGE_LEAST			52.0f	///< cells, the shortest ridge laid: its ends and a pass leave a wall either side
+#define RMG_RIDGE_TWO_PASSES	100.0f	///< cells, the shortest ridge that takes two passes and still stands between them
+#define RMG_RIDGE_EDGE			1.0f	///< cells the ridge's foot keeps in from the playable edge: it may run up to it
+#define RMG_RIDGE_SHORE			3.0f	///< and past its foot from any water
+#define RMG_RIDGE_FORD			14.0f	///< and from a ford's middle
+#define RMG_RIDGE_BASE			RMG_FLAT_RADIUS	///< and past its foot from a start
+#define RMG_RIDGE_BLEND_T		0.75f	///< and off a base's blend nearer the base than this share of its width
+#define RMG_RIDGE_MASSIF		16.0f	///< and past its foot from the massif's, which leaves the ramps' feet (12 cells out) open
 
 // A start position gets a flat disc to build on, easing back into the terrain.
 #define RMG_FLAT_RADIUS			13.0f
@@ -716,7 +737,10 @@ enum RMGTerrainClass
 	can be seen in, not walls. A massif map lifts one or two tables of high ground near the middle,
 	of a size, length and lie the seed rolls, with a terrace on top and a rim that is cliff in places
 	and slope in others, and a ramp up from each base's side. The starts, the money and every
-	playability repair run the same on all of them. */
+	playability repair run the same on all of them.
+	Every kind also gets a river from edge to edge broken at fords, a wetland of pools and marsh on
+	one of its banks, and a mountain ridge with cliff on both faces that one or two passes cross; the
+	kind only says how wide the river runs, how big the wetland is and how long the ridge reaches. */
 enum RMGMapType
 {
 	RMG_MAP_PLAINS = 0,
@@ -737,8 +761,11 @@ struct RMGMapTypeShape
 	Real m_gorgeWidth;		///< above zero: valleys are gorges along the field's zero line, this many cells either side of their floor's middle
 	Real m_shelfRidge;		///< ridge noise above this flattens into a shelf
 	Int m_extraLakes;		///< basins on top of the usual one per two players, below zero fewer
-	Real m_lakeArea;		///< times RMG_LAKE_AREA
-	Bool m_river;			///< one river across the whole map, broken at fords, instead of a stream
+	Real m_lakeArea;		///< times RMG_LAKE_AREA; 0 grows no lake, the river is all the water
+	Real m_riverWidth;		///< times the river's mean half-width (rmgRiverHalf)
+	Real m_wetland;			///< the wetland's radius beside the river, a share of the playable size
+	Real m_ridgeLength;		///< the mountain ridge's length, a share of the playable size
+	Int m_ridgePasses;		///< passes cut through it, 1 or 2
 	Real m_forestThreshold;	///< of the forest field; under it, open ground
 	Bool m_woodland;		///< trees everywhere but the rides (RMG_RIDE_*)
 	Real m_massif;			///< height bytes the middle of the map is lifted by, 0 for none
@@ -746,14 +773,14 @@ struct RMGMapTypeShape
 
 static const RMGMapTypeShape theMapTypes[RMG_MAP_TYPE_COUNT] =
 {
-	//	amp		valley	gorge	shelf	lakes	area	river	forest	wood	massif
-	{	0.70f,	14.0f,	0.0f,	0.36f,	-9,		0.7f,	FALSE,	0.04f,	FALSE,	0.0f	},	// plains
-	{	1.30f,	30.0f,	0.0f,	0.22f,	-1,		0.8f,	FALSE,	0.14f,	FALSE,	0.0f	},	// highlands
-	{	0.85f,	30.0f,	0.0f,	0.42f,	2,		1.5f,	FALSE,	0.12f,	FALSE,	0.0f	},	// lake country
-	{	0.85f,	24.0f,	0.0f,	0.46f,	-9,		1.0f,	TRUE,	0.10f,	FALSE,	0.0f	},	// river and fords
-	{	1.00f,	44.0f,	7.0f,	0.50f,	-1,		0.8f,	FALSE,	0.18f,	FALSE,	0.0f	},	// canyon
-	{	0.60f,	12.0f,	0.0f,	0.50f,	-9,		0.6f,	FALSE,	0.0f,	TRUE,	0.0f	},	// black forest
-	{	0.70f,	16.0f,	0.0f,	0.46f,	-9,		0.7f,	FALSE,	0.12f,	FALSE,	RMG_MASSIF_HEIGHT	},	// massif
+	//	amp		valley	gorge	shelf	lakes	area	river	wet		ridge	passes	forest	wood	massif
+	{	0.70f,	14.0f,	0.0f,	0.36f,	-9,		0.7f,	0.55f,	0.07f,	0.40f,	1,		0.04f,	FALSE,	0.0f	},	// plains
+	{	1.30f,	30.0f,	0.0f,	0.22f,	-1,		0.8f,	0.50f,	0.045f,	0.60f,	2,		0.14f,	FALSE,	0.0f	},	// highlands
+	{	0.85f,	30.0f,	0.0f,	0.42f,	2,		1.5f,	0.50f,	0.08f,	0.40f,	1,		0.12f,	FALSE,	0.0f	},	// lake country
+	{	0.85f,	24.0f,	0.0f,	0.46f,	-9,		0.0f,	1.00f,	0.09f,	0.45f,	2,		0.10f,	FALSE,	0.0f	},	// river and fords
+	{	1.00f,	44.0f,	7.0f,	0.50f,	-1,		0.8f,	0.45f,	0.045f,	0.55f,	2,		0.18f,	FALSE,	0.0f	},	// canyon
+	{	0.60f,	12.0f,	0.0f,	0.50f,	-9,		0.6f,	0.55f,	0.06f,	0.40f,	1,		0.0f,	TRUE,	0.0f	},	// black forest
+	{	0.70f,	16.0f,	0.0f,	0.46f,	-9,		0.7f,	0.50f,	0.05f,	0.35f,	1,		0.12f,	FALSE,	RMG_MASSIF_HEIGHT	},	// massif
 };
 
 /* What the map is made of: the four ground textures in RMGTerrainClass order, the trees and rocks
@@ -810,6 +837,13 @@ struct RMGBiome
 		cliff's foot and top wear on a green shipped map (Alpine Assault, Overland ring their faces with
 		rugged grass). 0 lays none, where the dirt is a ground of its own that reads as a band. */
 	Int m_cliffApron;
+	/* The wetland's marsh: which of the classes above it wears (the dark forest loam on green ground,
+		the wet shore sand, slush or gravel where the shore class is already wet) and what grows in it.
+		Shipped Terrain.ini has no mud or marsh texture, and no reed prop stands in the shipped object
+		INI, so the marsh is one of the biome's own grounds and its plants are willows and cypresses,
+		trees like every other plant here. Left out, the biome's own trees. */
+	Int m_wetClass;
+	const char *m_wetTrees[RMG_BIOME_TREES];
 };
 
 /* The fourth class is a cliff face, as on the shipped maps, whose steep ground is CliffMedium or
@@ -843,7 +877,8 @@ static const RMGBiome theBiomes[RMG_BIOME_COUNT] =
 		{ -0.58f, 0.42f, -0.70f },
 		{ { 86, 122, 62 }, { 98, 130, 68 }, { 64, 96, 48 }, { 190, 176, 130 }, { 138, 122, 92 }, { 116, 118, 70 }, { 112, 106, 76 } },
 		{ "TreePine", "TreePine2", "TreeSpruce", "TreePine5" },
-		2
+		2,
+		RMG_TERRAIN_FOREST, { "TreeWillow01", "TreeWillow02", "TreeWillow03", "TreeCypress01" }
 	},
 	{	// desert: open sand, pale dune sand, oasis grassy sand, wet shore, tan track dirt, pale highland dirt, sandstone cliff
 		{ "SandLargeType2", "SandLargeType3Light", "SandMediumType7Grassy", "SandType3wet", "DirtMediumType8", "DirtMediumType3", "CliffLargeType12" },
@@ -855,7 +890,8 @@ static const RMGBiome theBiomes[RMG_BIOME_COUNT] =
 		{ -0.45f, 0.30f, -0.84f },
 		{ { 214, 190, 140 }, { 226, 206, 158 }, { 184, 170, 118 }, { 168, 138, 88 }, { 176, 146, 104 }, { 196, 172, 132 }, { 140, 132, 118 } },
 		{ "TreePalm2short", "TreePalm1short", "TreePalm2short", "TreePalm1short" },
-		0
+		0,
+		RMG_TERRAIN_SAND, { "TreePalm1short", "TreePalm2short", "TreePalm1", "TreePalm2short" }
 	},
 	{	// winter: open snow, drifted snow, snow-dusted earth, slush at the water, grey tracked snow, deep snow, snowed cliff
 		{ "SnowType1", "SnowType6", "DirtMediumType15Snow", "DirtSnowType1", "DirtMediumType4", "SnowLargeType1", "CliffMediumType6snow" },
@@ -868,7 +904,8 @@ static const RMGBiome theBiomes[RMG_BIOME_COUNT] =
 		{ -0.62f, 0.48f, -0.62f },
 		{ { 222, 226, 230 }, { 212, 218, 224 }, { 172, 174, 172 }, { 140, 132, 122 }, { 168, 172, 166 }, { 244, 246, 250 }, { 120, 124, 130 } },
 		{ "TreePineSnow", "TreePine3snow", "TreeSpruceSnow", "TreeFir07Snow" },
-		0
+		0,
+		RMG_TERRAIN_SAND, { "TreeSpruce03Snow", "TreeSpruce04Snow", "TreeSpruce05Snow", "TreePine4snow" }
 	},
 	{	// steppe: golden dry ground, grassy steppe, dark forest loam, sandy bank, packed earth, red gravel hills, tan sandstone
 		{ "DirtMediumType8", "SandMediumType7Grassy", "DirtType1", "SandLargeType1", "DirtType3", "DirtType2", "CliffLargeType9" },
@@ -880,7 +917,8 @@ static const RMGBiome theBiomes[RMG_BIOME_COUNT] =
 		{ -0.70f, 0.40f, -0.59f },
 		{ { 186, 150, 92 }, { 176, 162, 108 }, { 126, 108, 82 }, { 196, 176, 120 }, { 154, 126, 88 }, { 150, 96, 60 }, { 160, 138, 98 } },
 		{ "TreeBirch02", "TreeBirch03", "TreeOakFall5", "TreeBirch02" },
-		0
+		0,
+		RMG_TERRAIN_FOREST, { "TreeWillow01", "TreeWillow02", "TreeWillow03", "TreeBirch02" }
 	},
 	{	// alpine: lush dark meadow, upland grass, snow-dusted grass, icy gravel shore, packed dirt, rugged mountain grass, grey crag
 		{ "GrassMediumType14", "GrassMediumType2", "GrassLargeType1Snow", "SandMediumType9Snow", "DirtMediumType11", "GrassMediumType10", "CliffLargeType8" },
@@ -892,7 +930,8 @@ static const RMGBiome theBiomes[RMG_BIOME_COUNT] =
 		{ -0.64f, 0.44f, -0.63f },
 		{ { 72, 106, 62 }, { 88, 118, 68 }, { 142, 156, 138 }, { 180, 178, 172 }, { 136, 120, 94 }, { 116, 118, 70 }, { 114, 116, 118 } },
 		{ "TreePineSnow", "TreePine3snow", "TreeSpruceSnow", "TreePine5" },
-		2
+		2,
+		RMG_TERRAIN_SAND, { "TreeWillow01", "TreeWillow02", "TreeSpruce", "TreePine5" }
 	},
 	{	// badlands: orange canyon sand, ochre flats, dusty scrub, wet riverbed, packed earth, layered mesa rock, canyon rock
 		{ "SandMediumType9", "DirtMediumType12", "SandMediumType10", "SandType3wet", "DirtMediumType10", "CliffMediumType20", "CliffLargeType10" },
@@ -904,7 +943,8 @@ static const RMGBiome theBiomes[RMG_BIOME_COUNT] =
 		{ -0.78f, -0.22f, -0.58f },
 		{ { 200, 150, 82 }, { 196, 156, 96 }, { 194, 168, 126 }, { 154, 124, 82 }, { 164, 128, 92 }, { 176, 138, 90 }, { 126, 98, 80 } },
 		{ "TreeDogwood3", "TreeDogwood4", "TreeDogwood8", "TreePalm2short" },
-		2
+		2,
+		RMG_TERRAIN_SAND, { "TreePalm2short", "TreePalm1short", "TreeDogwood8", "TreePalm2short" }
 	},
 };
 
@@ -1113,8 +1153,8 @@ static Int rmgClassWidth( const RMGBiome& biome, Int terrainClass )
 
 /// The bowl a style stands on: rolling low ground, no shelves, no water, thin woods.
 static const RMGMapTypeShape theBowlType =
-	//	amp		valley	gorge	shelf	lakes	area	river	forest	wood	massif
-	{	1.10f,	0.0f,	0.0f,	1.0f,	-9,		0.0f,	FALSE,	0.14f,	FALSE,	0.0f	};
+	//	amp		valley	gorge	shelf	lakes	area	river	wet		ridge	passes	forest	wood	massif
+	{	1.10f,	0.0f,	0.0f,	1.0f,	-9,		0.0f,	0.0f,	0.0f,	0.0f,	0,		0.14f,	FALSE,	0.0f	};
 
 #define RMG_BOWL_CLIFF_CELLS	7.0f	///< cells the rim takes from the bowl's floor to the plateau
 #define RMG_BOWL_FACE_CELLS		4.0f	///< and a ridge's face, which is lower, so steeper to stay a cliff
@@ -1442,10 +1482,24 @@ public:
 	std::vector<Short> m_extraBlendIndex;	///< the second layer, drawn over the first; 0 for none
 	std::vector<char> m_passable;
 	std::vector<RMGLake> m_lakes;
-	std::vector<RMGPoint> m_riverLine;	///< a river map's centre line, from map edge to map edge
+	std::vector<RMGPoint> m_riverLine;	///< a plain map's river's centre line, from map edge to map edge
 	std::vector<Real> m_riverHalf;		///< and the river's half-width at each point of it, cells
 	Real m_riverAngle;					///< and the way it runs
+	std::vector<Real> m_riverDist;		///< cells from each map cell to that line, a chamfer measure
+	std::vector<char> m_standingWater;	///< the lakes and pools without the river, which the fords repaint it over
 	std::vector<RMGMassifLobe> m_massifLobes;	///< a massif map's high ground, one or two tables
+	std::vector<UnsignedByte> m_wet;	///< how far into the wetland's marsh each cell is, 0 to 255
+	Int m_wetCells;						///< cells at least halfway into it
+	Int m_wetPools;						///< pools painted in it
+	std::vector<RMGPoint> m_ridgeLine;	///< the mountain ridge's line, a point a cell, playable cells
+	std::vector<Real> m_ridgeCrest;		///< and the share of its full height the crest stands at each point
+	Int m_ridgePasses;					///< passes cut through it
+	Int m_ridgeSites;					///< sites placeMoney reserved along it, after the massif's
+
+	/// The share of the ridge's full-height stretch with a cliff on both faces, on the ground as it stands.
+	Real ridgeCliffShare( void ) const;
+	/// What RandomMapGenerator::naturalFeatures reports of the built map.
+	void features( RandomMapFeatures& out ) const;
 	std::vector<RMGObject> m_objects;
 	std::vector< std::pair<Int, Int> > m_waypointLinks;	///< waypointID to waypointID, for WaypointsList
 	std::vector<RMGArea> m_areas;		///< named areas past the lakes and the base perimeters (buildLane)
@@ -1495,8 +1549,12 @@ private:
 	Real massifLift( Real cellX, Real cellY, Real *heightOut ) const;
 	Real lakeEdgeRise( const UnsignedByte perm[512], Int mapX, Int mapY ) const;
 	void paintRiver( const UnsignedByte perm[512] );
-	void paintMainRiver( const UnsignedByte perm[512] );
+	void planRiver( void );
+	Real riverMeanHalf( void ) const;
 	void paintRiverStretches( const std::vector<Int>& fords );
+	void placeWetland( const std::vector<Int>& fords, std::vector<UnsignedByte>& ground );
+	void raiseRidge( void );
+	Real ridgeClearanceFrom( const std::vector<RMGPoint>& line, Real cellX, Real cellY ) const;
 	void openFordsAtStarts( const std::vector<UnsignedByte>& uncarved );
 	void fordsForStarts( std::vector<Int>& fords ) const;
 	void priceRiverByFords( std::vector<Int>& cost ) const;
@@ -1504,6 +1562,7 @@ private:
 	void buildShoreDistance( std::vector<Real> &dist, Bool straight ) const;
 	Bool waterAllowedAt( Int mapX, Int mapY ) const;
 	void carveLakeBasins( void );
+	void liftLandOutOfWater( void );
 	void buildLakeMask( void );
 	void chooseStarts( void );
 	void searchStarts( const std::vector<RMGStartCandidate>& candidates );
@@ -1964,6 +2023,7 @@ void RMGLayout::buildHeights( const UnsignedByte perm[512] )
 	Real detailScale = RMG_DETAIL_FEATURES / playable;
 	Real valleyScale = scale * 1.8f;
 	Real ridgeScale = scale * 2.2f;
+	const Real massifRiverClear = m_riverDist.empty() ? 0.0f : riverMeanHalf() * RMG_RIVER_WIDE + RMG_LAKE_SHORE + 2.0f;
 
 	m_heights.resize( m_width * m_height );
 	m_landHeights.resize( m_width * m_height );
@@ -2027,6 +2087,10 @@ void RMGLayout::buildHeights( const UnsignedByte perm[512] )
 			{
 				Real lift = 0.0f;
 				massif = massifLift( cellX, cellY, &lift );
+				/* The river runs through the massif in a gorge: the table stops in a cliff past the
+					river's beach, so neither bank is a ramp up from the water onto the top. */
+				if( !m_riverDist.empty() )
+					massif *= fadeCurve( rmgUnit( ( m_riverDist[cellIndex( x, y )] - massifRiverClear ) / RMG_MASSIF_RIM ) );
 				// Two fifths of the roll left on the top, so it is high ground with relief of its own;
 				// the table is still lifted clear of whatever stood under it.
 				Real table = RMG_BASE_HEIGHT + lift + 0.4f * ( raw - RMG_BASE_HEIGHT );
@@ -3225,50 +3289,140 @@ static Real rmgRiverHalf( Int playableCells )
 	return 4.0f + (Real)playableCells * 0.012f;
 }
 
-/** A river map's river: one band of water across the whole map, from map edge to map edge, at one
+/// This map's river's mean half-width, cells: the river map's, narrowed by the map type.
+Real RMGLayout::riverMeanHalf( void ) const
+{
+	Real half = rmgRiverHalf( m_settings.m_playableCells ) * m_type->m_riverWidth;
+	return half > RMG_RIVER_HALF_LEAST ? half : RMG_RIVER_HALF_LEAST;
+}
+
+/** A plain map's river: one band of water across the whole map, from map edge to map edge, at one
 	of eight angles the seed picks. It swings off its line in a long bend and meanders on top of
 	that, and it widens and narrows as it goes, so it reads as a river and not as a ruled canal; its
-	ends run on into the border, so the edge of the map is no way across. It goes in unbroken here;
-	the fords are cut once the starts are known (openFordsAtStarts). */
-void RMGLayout::paintMainRiver( const UnsignedByte perm[512] )
+	ends run on into the border, so the edge of the map is no way across. Only the line is laid here,
+	before the ground, so a massif can be cut where the river runs through it and the lakes kept off
+	it; the water goes in with the lakes (placeLakes), and the fords are cut once the starts are known
+	(openFordsAtStarts). Every plain map has one, as wide as its type says. */
+void RMGLayout::planRiver( void )
 {
-	Int playable = m_settings.m_playableCells;
-	Real centre = (Real)playable * 0.5f;
-	m_riverAngle = (Real)(hashCell( m_settings.m_seed, 9001, 41 ) % 8U) * (PI * 0.125f);
-	Real alongX = Cos( m_riverAngle );
-	Real alongY = Sin( m_riverAngle );
-	Real bend = (Real)playable * RMG_RIVER_BEND;
-	Real meander = (Real)playable * RMG_RIVER_MEANDER;
-	Real meanHalf = rmgRiverHalf( playable );
-
 	m_riverLine.clear();
 	m_riverHalf.clear();
-	for( Int step = -playable - RMG_BORDER_CELLS; step <= playable + RMG_BORDER_CELLS; step++ )
+	m_riverDist.clear();
+	m_riverAngle = 0.0f;
+	Int playable = m_settings.m_playableCells;
+	if( m_style || m_skeleton || playable < RMG_LAKE_MIN_CELLS )
+		return;
+
+	const UnsignedByte *perm = m_perm;
+	Real centre = (Real)playable * 0.5f;
+	const UnsignedInt firstAngle = hashCell( m_settings.m_seed, 9001, 41 ) % 8U;
+	Real bend = (Real)playable * RMG_RIVER_BEND;
+	Real meander = (Real)playable * RMG_RIVER_MEANDER;
+	Real meanHalf = riverMeanHalf();
+
+	// the line at angle number a, shifted off the middle by offset cells; its least clearance from the massif
+	auto layLine = [&]( UnsignedInt a, Real offset ) -> Real
 	{
-		Real t = (Real)step;
-		Real longSwing = 2.0f * fractalNoise( perm, t * 0.006f + 7.5f, 3.25f, 2 );
-		Real shortSwing = 2.0f * fractalNoise( perm, t * 0.02f - 3.1f, 9.7f, 2 );
-		if( longSwing > 1.0f ) longSwing = 1.0f;
-		if( longSwing < -1.0f ) longSwing = -1.0f;
-		if( shortSwing > 1.0f ) shortSwing = 1.0f;
-		if( shortSwing < -1.0f ) shortSwing = -1.0f;
-		Real side = bend * longSwing + meander * shortSwing;
+		m_riverLine.clear();
+		m_riverHalf.clear();
+		m_riverAngle = (Real)( a % 8U ) * ( PI * 0.125f );
+		Real alongX = Cos( m_riverAngle );
+		Real alongY = Sin( m_riverAngle );
+		Real clearest = 1.0e9f;
+		for( Int step = -playable - RMG_BORDER_CELLS; step <= playable + RMG_BORDER_CELLS; step++ )
+		{
+			Real t = (Real)step;
+			Real longSwing = 2.0f * fractalNoise( perm, t * 0.006f + 7.5f, 3.25f, 2 );
+			Real shortSwing = 2.0f * fractalNoise( perm, t * 0.02f - 3.1f, 9.7f, 2 );
+			if( longSwing > 1.0f ) longSwing = 1.0f;
+			if( longSwing < -1.0f ) longSwing = -1.0f;
+			if( shortSwing > 1.0f ) shortSwing = 1.0f;
+			if( shortSwing < -1.0f ) shortSwing = -1.0f;
+			Real side = bend * longSwing + meander * shortSwing + offset;
 
-		RMGPoint p;
-		p.m_cellX = centre + alongX * t - alongY * side;
-		p.m_cellY = centre + alongY * t + alongX * side;
-		Int mapX = (Int)floorf( p.m_cellX + 0.5f ) + RMG_BORDER_CELLS;
-		Int mapY = (Int)floorf( p.m_cellY + 0.5f ) + RMG_BORDER_CELLS;
-		if( mapX < 1 || mapY < 1 || mapX >= m_width - 1 || mapY >= m_height - 1 )
-			continue;
-		m_riverLine.push_back( p );
+			RMGPoint p;
+			p.m_cellX = centre + alongX * t - alongY * side;
+			p.m_cellY = centre + alongY * t + alongX * side;
+			Int mapX = (Int)floorf( p.m_cellX + 0.5f ) + RMG_BORDER_CELLS;
+			Int mapY = (Int)floorf( p.m_cellY + 0.5f ) + RMG_BORDER_CELLS;
+			if( mapX < 1 || mapY < 1 || mapX >= m_width - 1 || mapY >= m_height - 1 )
+				continue;
+			m_riverLine.push_back( p );
 
-		Real width = rmgUnit( 0.5f + 1.6f * fractalNoise( perm, t * 0.015f + 2.2f, -5.1f, 2 ) );
-		m_riverHalf.push_back( meanHalf * lerpReal( RMG_RIVER_NARROW, RMG_RIVER_WIDE, width ) );
+			Real width = rmgUnit( 0.5f + 1.6f * fractalNoise( perm, t * 0.015f + 2.2f, -5.1f, 2 ) );
+			m_riverHalf.push_back( meanHalf * lerpReal( RMG_RIVER_NARROW, RMG_RIVER_WIDE, width ) );
+			if( !m_massifLobes.empty() )
+			{
+				Real clearance = massifClearance( p.m_cellX, p.m_cellY );
+				if( clearance < clearest )
+					clearest = clearance;
+			}
+		}
+		return clearest;
+	};
+
+	/* A river through a massif cuts it into tables only one of which the ramps climb, so on a massif
+		map the river takes the first of the eight angles, at the middle or shifted to either side,
+		that keeps it off the massif's foot, and failing that the one that comes nearest. */
+	if( m_massifLobes.empty() )
+		layLine( firstAngle, 0.0f );
+	else
+	{
+		static const Real theOffsets[] = { 0.0f, 0.15f, -0.15f, 0.3f, -0.3f };
+		const Int offsets = (Int)( sizeof( theOffsets ) / sizeof( theOffsets[0] ) );
+		const Real wanted = meanHalf * RMG_RIVER_WIDE + RMG_LAKE_SHORE + 2.0f;
+		Real bestClearance = -1.0e9f;
+		UnsignedInt bestAngle = firstAngle;
+		Real bestOffset = 0.0f;
+		for( Int o = 0; o < offsets && bestClearance < wanted; o++ )
+		{
+			for( UnsignedInt a = 0; a < 8U && bestClearance < wanted; a++ )
+			{
+				Real clearance = layLine( firstAngle + a, theOffsets[o] * (Real)playable );
+				if( clearance > bestClearance )
+				{
+					bestClearance = clearance;
+					bestAngle = firstAngle + a;
+					bestOffset = theOffsets[o] * (Real)playable;
+				}
+			}
+		}
+		layLine( bestAngle, bestOffset );
 	}
 
-	std::vector<Int> noFords;
-	paintRiverStretches( noFords );
+	/* Cells from the line, a two-pass chamfer from the cells it runs through: within a few percent
+		of the true distance, which is all the massif's cut and the lakes' clearance ask of it. */
+	const Int cellCount = m_width * m_height;
+	m_riverDist.assign( cellCount, 1.0e9f );
+	for( UnsignedInt i = 0; i < m_riverLine.size(); i++ )
+	{
+		Int x = (Int)floorf( m_riverLine[i].m_cellX + 0.5f ) + RMG_BORDER_CELLS;
+		Int y = (Int)floorf( m_riverLine[i].m_cellY + 0.5f ) + RMG_BORDER_CELLS;
+		m_riverDist[cellIndex( x, y )] = 0.0f;
+	}
+	const Real diagonal = 1.41421356f;
+	for( Int y = 0; y < m_height; y++ )
+	{
+		for( Int x = 0; x < m_width; x++ )
+		{
+			Real& d = m_riverDist[cellIndex( x, y )];
+			if( x > 0 && m_riverDist[cellIndex( x - 1, y )] + 1.0f < d ) d = m_riverDist[cellIndex( x - 1, y )] + 1.0f;
+			if( y > 0 && m_riverDist[cellIndex( x, y - 1 )] + 1.0f < d ) d = m_riverDist[cellIndex( x, y - 1 )] + 1.0f;
+			if( x > 0 && y > 0 && m_riverDist[cellIndex( x - 1, y - 1 )] + diagonal < d ) d = m_riverDist[cellIndex( x - 1, y - 1 )] + diagonal;
+			if( x + 1 < m_width && y > 0 && m_riverDist[cellIndex( x + 1, y - 1 )] + diagonal < d ) d = m_riverDist[cellIndex( x + 1, y - 1 )] + diagonal;
+		}
+	}
+	for( Int y = m_height - 1; y >= 0; y-- )
+	{
+		for( Int x = m_width - 1; x >= 0; x-- )
+		{
+			Real& d = m_riverDist[cellIndex( x, y )];
+			if( x + 1 < m_width && m_riverDist[cellIndex( x + 1, y )] + 1.0f < d ) d = m_riverDist[cellIndex( x + 1, y )] + 1.0f;
+			if( y + 1 < m_height && m_riverDist[cellIndex( x, y + 1 )] + 1.0f < d ) d = m_riverDist[cellIndex( x, y + 1 )] + 1.0f;
+			if( x + 1 < m_width && y + 1 < m_height && m_riverDist[cellIndex( x + 1, y + 1 )] + diagonal < d ) d = m_riverDist[cellIndex( x + 1, y + 1 )] + diagonal;
+			if( x > 0 && y + 1 < m_height && m_riverDist[cellIndex( x - 1, y + 1 )] + diagonal < d ) d = m_riverDist[cellIndex( x - 1, y + 1 )] + diagonal;
+		}
+	}
 }
 
 /** Paint the river along its line, leaving dry the steps either side of each ford's index. The river
@@ -3307,7 +3461,7 @@ void RMGLayout::paintRiverStretches( const std::vector<Int>& fords )
 		drying it stopped the river short of the edge. */
 	if( !fords.empty() )
 	{
-		const Int minRun = (Int)( rmgRiverHalf( m_settings.m_playableCells ) + RMG_FORD_DRY_STEPS + RMG_FORD_TAPER_STEPS
+		const Int minRun = (Int)( riverMeanHalf() + RMG_FORD_DRY_STEPS + RMG_FORD_TAPER_STEPS
 			+ RMG_FORD_STUB_STEPS );
 		Int longestFrom = -1, longest = 0;
 		for( Int i = 0; i < n; )
@@ -3366,20 +3520,448 @@ void RMGLayout::paintRiverStretches( const std::vector<Int>& fords )
 /** The fords go where the starts are: one at the point of the river nearest each start, two
 	that land close together made one. A seat on the ring and its mirror on the far bank share a
 	ford, so nobody's way across is further than anybody else's. The river is repainted with the
-	gaps and the basin carved again from the ground as it stood before the first carve. */
+	gaps and the basin carved again from the ground as it stood before the first carve, the lakes
+	kept as they were. The wetland goes in with them, now that it can keep off the bases and the
+	fords. */
 void RMGLayout::openFordsAtStarts( const std::vector<UnsignedByte>& uncarved )
 {
-	if( !m_type->m_river || m_riverLine.empty() )
+	if( m_riverLine.empty() )
 		return;
 
 	std::vector<Int> fords;
 	fordsForStarts( fords );
-	m_inLake.assign( m_width * m_height, 0 );
+	std::vector<UnsignedByte> ground( uncarved );
+	m_inLake = m_standingWater;
+	placeWetland( fords, ground );
 	paintRiverStretches( fords );
 	extractLakePolygons();
 	buildLakeMask();
-	m_heights = uncarved;
+	m_heights = ground;
 	carveLakeBasins();
+}
+
+/** A wetland on one bank of the river: low ground eased down to just above the water, an ellipse
+	running along the river RMG_WET_STRETCH times as far as it reaches out, with a handful of shallow
+	pools in it. The pools are water areas like the lakes; the ground between them is the marsh,
+	which buildTerrainClasses paints in the biome's wet ground and placeScenery plants with willows.
+	It sits on a stretch of river no ford is on, a blend's width and its own length clear of every
+	base, off the massif; the seed orders the candidate stretches, and a map with no room at the
+	type's size tries a smaller one. */
+void RMGLayout::placeWetland( const std::vector<Int>& fords, std::vector<UnsignedByte>& ground )
+{
+	m_wet.assign( m_width * m_height, 0 );
+	m_wetCells = 0;
+	m_wetPools = 0;
+	const Int n = (Int)m_riverLine.size();
+	if( n < 8 || m_type->m_wetland <= 0.0f )
+		return;
+
+	const UnsignedInt seed = (UnsignedInt)m_settings.m_seed;
+	const Real playable = (Real)m_settings.m_playableCells;
+	const Real fordHalf = riverMeanHalf() + RMG_FORD_DRY_STEPS + RMG_FORD_TAPER_STEPS;
+	Real fullRadius = playable * m_type->m_wetland;
+	if( fullRadius < RMG_WET_LEAST )
+		fullRadius = RMG_WET_LEAST;
+
+	Real centreX = 0.0f, centreY = 0.0f, alongX = 1.0f, alongY = 0.0f, along = 0.0f, radius = fullRadius;
+	Int riverAt = -1;
+	// the last try, on a map crowded with seats, comes nearer the bases and may lie under the massif's side
+	for( Int attempt = 0; attempt < 4 && riverAt < 0; attempt++ )
+	{
+		const Bool crowded = attempt == 3;
+		radius = fullRadius * ( attempt == 0 ? 1.0f : attempt == 1 ? 0.75f : 0.55f );
+		along = radius * RMG_WET_STRETCH;
+		const Real baseKeep = crowded ? RMG_FLAT_RADIUS + along : RMG_BLEND_RADIUS + along + 6.0f;
+		Real bestRoll = 2.0f;
+		for( Int i = 2; i < n - 2; i += 3 )
+		{
+			Bool nearFord = FALSE;
+			for( UnsignedInt f = 0; f < fords.size(); f++ )
+				nearFord = nearFord || fabsf( (Real)( i - fords[f] ) ) < fordHalf + along;
+			if( nearFord )
+				continue;
+			Real tx = m_riverLine[i + 2].m_cellX - m_riverLine[i - 2].m_cellX;
+			Real ty = m_riverLine[i + 2].m_cellY - m_riverLine[i - 2].m_cellY;
+			Real length = sqrtf( tx * tx + ty * ty );
+			if( length < 0.5f )
+				continue;
+			tx /= length;
+			ty /= length;
+			for( Int side = -1; side <= 1; side += 2 )
+			{
+				Real out = m_riverHalf[i] + radius;
+				Real cx = m_riverLine[i].m_cellX - ty * out * (Real)side;
+				Real cy = m_riverLine[i].m_cellY + tx * out * (Real)side;
+				Real keep = along + RMG_LAKE_SHORE;
+				if( cx < keep || cy < keep || cx > playable - keep || cy > playable - keep )
+					continue;
+				if( distanceToNearestStart( cx, cy ) < baseKeep )
+					continue;
+				if( !crowded && !m_massifLobes.empty() && massifClearance( cx, cy ) < along )
+					continue;
+				Real roll = hashUnit( seed + 9301U, i, side );
+				if( roll < bestRoll )
+				{
+					bestRoll = roll;
+					riverAt = i;
+					centreX = cx;
+					centreY = cy;
+					alongX = tx;
+					alongY = ty;
+				}
+			}
+		}
+	}
+	if( riverAt < 0 )
+		return;
+
+	// The marsh, its edge ragged with a noise of its own, and the ground under it let down.
+	const Real bank = m_waterHeight + RMG_LAKE_BANK + 1.0f;
+	const Int reach = (Int)( along * 1.4f ) + 2;
+	const Int midX = (Int)floorf( centreX + 0.5f ) + RMG_BORDER_CELLS;
+	const Int midY = (Int)floorf( centreY + 0.5f ) + RMG_BORDER_CELLS;
+	for( Int y = midY - reach; y <= midY + reach; y++ )
+	{
+		for( Int x = midX - reach; x <= midX + reach; x++ )
+		{
+			if( !insidePlayable( x, y ) )
+				continue;
+			Real dx = (Real)( x - RMG_BORDER_CELLS ) - centreX;
+			Real dy = (Real)( y - RMG_BORDER_CELLS ) - centreY;
+			Real a = ( dx * alongX + dy * alongY ) / along;
+			Real b = ( dy * alongX - dx * alongY ) / radius;
+			Real q = sqrtf( a * a + b * b ) + 0.25f * fractalNoise( m_perm, (Real)x * 0.12f + 17.0f, (Real)y * 0.12f - 41.0f, 2 );
+			Real share = 1.0f - fadeCurve( rmgUnit( ( q - 0.7f ) / 0.3f ) );
+			if( share <= 0.0f )
+				continue;
+			Int index = cellIndex( x, y );
+			m_wet[index] = (UnsignedByte)( share * 255.0f + 0.5f );
+			if( share >= 0.5f )
+				m_wetCells++;
+			Real h = (Real)ground[index];
+			if( h > bank )
+				ground[index] = (UnsignedByte)( lerpReal( h, bank, share ) + 0.5f );
+		}
+	}
+
+	/* The pools: shallow round water inside the marsh's middle, apart from each other and off the
+		river, so each is a pond of its own and none runs into a ford's stretch. */
+	const Int wanted = 2 + (Int)( radius / 5.0f );
+	std::vector<RMGPoint> pools;
+	std::vector<Real> poolRadii;
+	for( Int tries = 0; tries < wanted * 6 && (Int)pools.size() < wanted; tries++ )
+	{
+		Real angle = hashUnit( seed + 9311U, tries, 0 ) * 2.0f * PI;
+		Real spread = 0.65f * sqrtf( hashUnit( seed + 9311U, tries, 1 ) );
+		Real a = Cos( angle ) * spread * along;
+		Real b = Sin( angle ) * spread * radius;
+		Real px = centreX + a * alongX - b * alongY;
+		Real py = centreY + a * alongY + b * alongX;
+		Real r = RMG_WET_POOL_LEAST + RMG_WET_POOL_SWING * hashUnit( seed + 9311U, tries, 2 );
+		Int mapX = (Int)floorf( px + 0.5f ) + RMG_BORDER_CELLS;
+		Int mapY = (Int)floorf( py + 0.5f ) + RMG_BORDER_CELLS;
+		if( !insidePlayable( mapX, mapY ) || m_riverDist[cellIndex( mapX, mapY )] < riverMeanHalf() * RMG_RIVER_WIDE + r + 4.0f
+			|| distanceToNearestStart( px, py ) < RMG_BLEND_RADIUS + r )
+			continue;
+		Bool crowded = FALSE;
+		for( UnsignedInt p = 0; p < pools.size() && !crowded; p++ )
+		{
+			Real ex = px - pools[p].m_cellX;
+			Real ey = py - pools[p].m_cellY;
+			crowded = sqrtf( ex * ex + ey * ey ) < r + poolRadii[p] + 3.0f;
+		}
+		if( crowded )
+			continue;
+		RMGPoint pool;
+		pool.m_cellX = px;
+		pool.m_cellY = py;
+		pools.push_back( pool );
+		poolRadii.push_back( r );
+		Int reachPool = (Int)r + 1;
+		for( Int dy = -reachPool; dy <= reachPool; dy++ )
+			for( Int dx = -reachPool; dx <= reachPool; dx++ )
+				if( (Real)( dx * dx + dy * dy ) <= r * r + 0.25f && insidePlayable( mapX + dx, mapY + dy ) )
+					m_inLake[cellIndex( mapX + dx, mapY + dy )] = 1;
+	}
+	m_wetPools = (Int)pools.size();
+}
+
+/// Cells from a ridge line's nearest point to (cellX, cellY), less the ridge's half-width at its foot.
+Real RMGLayout::ridgeClearanceFrom( const std::vector<RMGPoint>& line, Real cellX, Real cellY ) const
+{
+	Real nearest = 1.0e9f;
+	for( UnsignedInt k = 0; k < line.size(); k++ )
+	{
+		Real dx = line[k].m_cellX - cellX;
+		Real dy = line[k].m_cellY - cellY;
+		Real d = dx * dx + dy * dy;
+		if( d < nearest )
+			nearest = d;
+	}
+	return sqrtf( nearest ) - ( RMG_RIDGE_HALF + RMG_RIDGE_RIM );
+}
+
+/** The mountain ridge: a wall of high ground with a cliff on both faces, crest RMG_RIDGE_HEIGHT bytes
+	over the ground it stands on, running the map type's share of the map in a line that bends with a
+	noise of its own, and coming down to the ground over its last RMG_RIDGE_ENDS at either end, so the
+	ends are ways round it. One or two passes cut it to the ground, each a floor RMG_RIDGE_PASS_HALF
+	cells either side of its middle between two cliff walls.
+	It goes up once the seats and the water are known and the bases levelled, where it fits: its foot
+	inside the playable area, off every shore and ford, off the massif and the wetland, and off the
+	inner three quarters of every base's blend. The spots and bearings it may take are all tried, the
+	seed breaking the tie between those near the middle; a map with no room for the full length tries
+	shorter ones down to RMG_RIDGE_LEAST, and a crowded one then the same with the clearances eased. */
+void RMGLayout::raiseRidge( void )
+{
+	m_ridgeLine.clear();
+	m_ridgeCrest.clear();
+	m_ridgePasses = 0;
+	if( m_style || m_skeleton || m_settings.m_playableCells < RMG_LAKE_MIN_CELLS || m_type->m_ridgeLength <= 0.0f )
+		return;
+
+	const UnsignedInt seed = (UnsignedInt)m_settings.m_seed;
+	const Real playable = (Real)m_settings.m_playableCells;
+	const Real reach = RMG_RIDGE_HALF + RMG_RIDGE_RIM;
+	const Real edge = RMG_RIDGE_EDGE + reach;
+
+	std::vector<RMGPoint> fordAt;
+	if( !m_riverLine.empty() )
+	{
+		std::vector<Int> fords;
+		fordsForStarts( fords );
+		for( UnsignedInt f = 0; f < fords.size(); f++ )
+			fordAt.push_back( m_riverLine[fords[f]] );
+	}
+
+	// how far into its base's blend each cell lies, 0 on the flat and 1 at the blend's edge; 2 outside every one
+	std::vector<Real> blendT( m_width * m_height, 2.0f );
+	for( UnsignedInt e = 0; e < m_baseCells.size(); e++ )
+	{
+		if( m_baseBlendT[e] < blendT[m_baseCells[e]] )
+			blendT[m_baseCells[e]] = m_baseBlendT[e];
+	}
+
+	Real shoreKeep = RMG_RIDGE_SHORE;
+	Real blendLimit = RMG_RIDGE_BLEND_T;
+	Real fordKeep = RMG_RIDGE_FORD;
+	Real massifKeep = RMG_RIDGE_MASSIF;
+	auto wetAt = [&]( Real cellX, Real cellY ) -> Bool
+	{
+		if( m_wet.empty() )
+			return FALSE;
+		Int x = (Int)floorf( cellX + 0.5f ) + RMG_BORDER_CELLS;
+		Int y = (Int)floorf( cellY + 0.5f ) + RMG_BORDER_CELLS;
+		return x >= 0 && y >= 0 && x < m_width && y < m_height && m_wet[cellIndex( x, y )] != 0;
+	};
+	auto fits = [&]( Real cellX, Real cellY ) -> Bool
+	{
+		if( cellX < edge || cellY < edge || cellX > playable - edge || cellY > playable - edge )
+			return FALSE;
+		Real shore;
+		insideLake( cellX, cellY, &shore );
+		if( shore < reach + shoreKeep )
+			return FALSE;
+		if( distanceToNearestStart( cellX, cellY ) < reach + RMG_RIDGE_BASE )
+			return FALSE;
+		/* nor on the inner part of a base's blend, which every later levelling would pull most of the
+			way down to the base again; its outer fringe keeps nine tenths of what stands on it */
+		const Int mx = (Int)floorf( cellX + 0.5f ) + RMG_BORDER_CELLS;
+		const Int my = (Int)floorf( cellY + 0.5f ) + RMG_BORDER_CELLS;
+		const Int box = (Int)reach + 2;
+		for( Int dy = -box; dy <= box; dy += 2 )
+			for( Int dx = -box; dx <= box; dx += 2 )
+				if( insidePlayable( mx + dx, my + dy ) && blendT[cellIndex( mx + dx, my + dy )] < blendLimit )
+					return FALSE;
+		for( UnsignedInt f = 0; f < fordAt.size(); f++ )
+		{
+			Real dx = fordAt[f].m_cellX - cellX;
+			Real dy = fordAt[f].m_cellY - cellY;
+			if( dx * dx + dy * dy < ( reach + fordKeep ) * ( reach + fordKeep ) )
+				return FALSE;
+		}
+		if( !m_massifLobes.empty() && massifClearance( cellX, cellY ) < reach + massifKeep )
+			return FALSE;
+		return !wetAt( cellX, cellY ) && !wetAt( cellX + reach, cellY ) && !wetAt( cellX - reach, cellY )
+			&& !wetAt( cellX, cellY + reach ) && !wetAt( cellX, cellY - reach );
+	};
+	// the line's point t cells along from its middle (cx, cy), bearing angle number a
+	auto pointAt = [&]( Real cx, Real cy, Real ux, Real uy, Real length, Int a, Real t, RMGPoint *out )
+	{
+		Real wiggle = 2.0f * fractalNoise( m_perm, t * 0.035f + 11.0f, 5.3f + 1.7f * (Real)a, 2 );
+		if( wiggle > 1.0f ) wiggle = 1.0f;
+		if( wiggle < -1.0f ) wiggle = -1.0f;
+		wiggle *= 0.07f * length;
+		out->m_cellX = cx + ux * t - uy * wiggle;
+		out->m_cellY = cy + uy * t + ux * wiggle;
+	};
+
+	const Int stride = m_settings.m_playableCells / 40 > 4 ? m_settings.m_playableCells / 40 : 4;
+	static const Real theShares[] = { 1.0f, 0.75f, 0.5f, 0.35f, 0.25f, 0.0f };
+	const Int shares = (Int)( sizeof( theShares ) / sizeof( theShares[0] ) );
+	Real length = 0.0f, bestX = 0.0f, bestY = 0.0f, bestUX = 1.0f, bestUY = 0.0f;
+	Int bestA = -1;
+	/* A crowded small map that has no room even for the shortest gets one more try with the ridge let
+		closer: to the water's edge, into half of a base's blend, and at half the distance from a ford and
+		from the massif's foot. */
+	for( Int step = 0; step < 2 * shares && bestA < 0; step++ )
+	{
+		const Int share = step % shares;
+		if( step == shares )
+		{
+			shoreKeep = 0.0f;
+			blendLimit = 0.5f;
+			fordKeep = 0.5f * RMG_RIDGE_FORD;
+			massifKeep = 0.5f * RMG_RIDGE_MASSIF;
+		}
+		length = playable * m_type->m_ridgeLength * theShares[share];
+		if( length < RMG_RIDGE_LEAST )
+			length = RMG_RIDGE_LEAST;
+		const Real half = 0.5f * length;
+		Real bestScore = 1.0e9f;
+		for( Int cy = (Int)edge; cy <= (Int)( playable - edge ); cy += stride )
+		{
+			for( Int cx = (Int)edge; cx <= (Int)( playable - edge ); cx += stride )
+			{
+				if( !fits( (Real)cx, (Real)cy ) )
+					continue;
+				Real mx = (Real)cx - 0.5f * playable;
+				Real my = (Real)cy - 0.5f * playable;
+				Real roll = hashUnit( seed + 9401U, cx, cy );
+				for( Int a = 0; a < 8; a++ )
+				{
+					Real score = sqrtf( mx * mx + my * my ) / playable + 0.35f * hashUnit( seed + 9403U, cx * 8 + a, cy );
+					if( score >= bestScore )
+						continue;
+					Real angle = ( (Real)a + roll ) * ( PI * 0.125f );
+					Real ux = Cos( angle );
+					Real uy = Sin( angle );
+					Bool clear = TRUE;
+					for( Real t = -half; t <= half && clear; t += 2.0f )
+					{
+						RMGPoint p;
+						pointAt( (Real)cx, (Real)cy, ux, uy, length, a, t, &p );
+						clear = fits( p.m_cellX, p.m_cellY );
+					}
+					if( !clear )
+						continue;
+					bestScore = score;
+					bestX = (Real)cx;
+					bestY = (Real)cy;
+					bestUX = ux;
+					bestUY = uy;
+					bestA = a;
+				}
+			}
+		}
+	}
+	if( bestA < 0 )
+	{
+		DEBUG_LOG(( "random map: seed %d - no room for a ridge\n", m_settings.m_seed ));
+		return;
+	}
+
+	const Int n = (Int)length + 1;
+	for( Int k = 0; k < n; k++ )
+	{
+		RMGPoint p;
+		pointAt( bestX, bestY, bestUX, bestUY, length, bestA, (Real)k - 0.5f * length, &p );
+		m_ridgeLine.push_back( p );
+	}
+
+	// the passes, a little off a half or a third of the way along as the seed says
+	std::vector<Real> passes;
+	if( m_type->m_ridgePasses >= 2 && length >= RMG_RIDGE_TWO_PASSES )
+	{
+		passes.push_back( (Real)n * ( 0.28f + 0.08f * ( hashUnit( seed + 9407U, 1, 0 ) - 0.5f ) ) );
+		passes.push_back( (Real)n * ( 0.72f + 0.08f * ( hashUnit( seed + 9407U, 2, 0 ) - 0.5f ) ) );
+	}
+	else
+		passes.push_back( (Real)n * ( 0.5f + 0.16f * ( hashUnit( seed + 9407U, 0, 0 ) - 0.5f ) ) );
+	m_ridgePasses = (Int)passes.size();
+
+	/* A crest point's share of the full height: down at the ends, and nothing within a pass's floor and
+		the ridge's own half-width of a pass's middle, since each point stands its whole width round it. */
+	const Real gap = RMG_RIDGE_PASS_HALF + reach;
+	m_ridgeCrest.resize( n );
+	for( Int k = 0; k < n; k++ )
+	{
+		Real s = (Real)k / (Real)( n - 1 );
+		Real crest = fadeCurve( rmgUnit( ( s < 1.0f - s ? s : 1.0f - s ) / RMG_RIDGE_ENDS ) );
+		for( UnsignedInt p = 0; p < passes.size(); p++ )
+			crest *= fadeCurve( rmgUnit( ( fabsf( (Real)k - passes[p] ) - gap ) / 2.0f ) );
+		m_ridgeCrest[k] = crest;
+	}
+
+	// Each point stamps its crest and two faces round it; a cell keeps the highest stamp over it.
+	std::vector<Real> lift( m_width * m_height, 0.0f );
+	const Int stamp = (Int)reach + 1;
+	for( Int k = 0; k < n; k++ )
+	{
+		if( m_ridgeCrest[k] <= 0.0f )
+			continue;
+		Int px = (Int)floorf( m_ridgeLine[k].m_cellX + 0.5f ) + RMG_BORDER_CELLS;
+		Int py = (Int)floorf( m_ridgeLine[k].m_cellY + 0.5f ) + RMG_BORDER_CELLS;
+		for( Int y = py - stamp; y <= py + stamp; y++ )
+		{
+			for( Int x = px - stamp; x <= px + stamp; x++ )
+			{
+				if( !insidePlayable( x, y ) )
+					continue;
+				Real dx = (Real)( x - RMG_BORDER_CELLS ) - m_ridgeLine[k].m_cellX;
+				Real dy = (Real)( y - RMG_BORDER_CELLS ) - m_ridgeLine[k].m_cellY;
+				Real d = sqrtf( dx * dx + dy * dy );
+				Real face = d <= RMG_RIDGE_HALF ? 1.0f : 1.0f - fadeCurve( rmgUnit( ( d - RMG_RIDGE_HALF ) / RMG_RIDGE_RIM ) );
+				Real share = face * m_ridgeCrest[k];
+				if( share > lift[cellIndex( x, y )] )
+					lift[cellIndex( x, y )] = share;
+			}
+		}
+	}
+	for( Int y = 0; y < m_height; y++ )
+	{
+		for( Int x = 0; x < m_width; x++ )
+		{
+			Real share = lift[cellIndex( x, y )];
+			if( share <= 0.0f || m_inLake[cellIndex( x, y )] )
+				continue;
+			Real crags = RMG_RIDGE_CRAGS * fractalNoise( m_perm, (Real)x * 0.09f - 23.0f, (Real)y * 0.09f + 67.0f, 2 );
+			Real h = (Real)m_heights[cellIndex( x, y )] + share * ( RMG_RIDGE_HEIGHT + crags );
+			if( h > 254.0f ) h = 254.0f;
+			m_heights[cellIndex( x, y )] = (UnsignedByte)( h + 0.5f );
+		}
+	}
+}
+
+Real RMGLayout::ridgeCliffShare( void ) const
+{
+	const Int n = (Int)m_ridgeLine.size();
+	const Int reach = (Int)( RMG_RIDGE_HALF + RMG_RIDGE_RIM ) + 2;
+	Int full = 0, walled = 0;
+	for( Int k = 2; k < n - 2; k++ )
+	{
+		if( m_ridgeCrest[k] < 0.99f )
+			continue;
+		Real tx = m_ridgeLine[k + 2].m_cellX - m_ridgeLine[k - 2].m_cellX;
+		Real ty = m_ridgeLine[k + 2].m_cellY - m_ridgeLine[k - 2].m_cellY;
+		Real length = sqrtf( tx * tx + ty * ty );
+		if( length < 0.5f )
+			continue;
+		full++;
+		Int faces = 0;
+		for( Int side = -1; side <= 1; side += 2 )
+		{
+			Bool cliff = FALSE;
+			for( Int d = 0; d <= reach && !cliff; d++ )
+			{
+				Int x = (Int)floorf( m_ridgeLine[k].m_cellX - ty / length * (Real)( d * side ) + 0.5f ) + RMG_BORDER_CELLS;
+				Int y = (Int)floorf( m_ridgeLine[k].m_cellY + tx / length * (Real)( d * side ) + 0.5f ) + RMG_BORDER_CELLS;
+				cliff = spanBytes( x, y ) >= RMG_CLIFF_BYTES;
+			}
+			faces += cliff ? 1 : 0;
+		}
+		walled += faces == 2 ? 1 : 0;
+	}
+	return full > 0 ? (Real)walled / (Real)full : 0.0f;
 }
 
 /** The river steps the fords go at for the starts as they stand, in order along the river. */
@@ -3390,7 +3972,7 @@ void RMGLayout::fordsForStarts( std::vector<Int>& fords ) const
 	/* Two fords closer than twice this along the river are made one. The water between them would be
 		too short a stretch to keep (paintRiverStretches), and drying it left a land bridge three fords
 		wide; or it narrowed into both fords and lay between them as a round pond. */
-	const Real riverHalf = rmgRiverHalf( m_settings.m_playableCells );
+	const Real riverHalf = riverMeanHalf();
 	Real fordHalf = riverHalf + RMG_FORD_DRY_STEPS + RMG_FORD_TAPER_STEPS + 10.0f;
 	std::vector<Int> nearest;
 	for( UnsignedInt s = 0; s < m_starts.size(); s++ )
@@ -3756,7 +4338,7 @@ void RMGLayout::extractLakePolygons( void )
 					loop.swap( simple );
 			}
 
-			rmgResamplePolygon( loop, m_type->m_river ? RMG_RIVER_POLYGON_MAX : RMG_POLYGON_MAX );
+			rmgResamplePolygon( loop, !m_riverLine.empty() ? RMG_RIVER_POLYGON_MAX : RMG_POLYGON_MAX );
 			rmgInflatePolygon( loop, 1.0f );
 
 			RMGLake lake;
@@ -3796,15 +4378,18 @@ void RMGLayout::placeLakes( const UnsignedByte perm[512] )
 	m_lakes.clear();
 	m_inLake.assign( m_width * m_height, 0 );
 	m_shoreDist.clear();
-	m_riverLine.clear();
-	m_riverAngle = 0.0f;
+	m_standingWater.clear();
 
 	if( m_settings.m_playableCells < RMG_LAKE_MIN_CELLS || m_style )
 		return;
 
+	// planRiver laid the line; a lake keeps this far off it, so no ford is drowned by one
+	const Bool river = !m_riverLine.empty();
+	const Real riverClear = river ? riverMeanHalf() * RMG_RIVER_WIDE + RMG_RIVER_LAKE_CLEAR : 0.0f;
+
 	Int playable = m_settings.m_playableCells;
 	Int wanted = ( m_settings.m_numPlayers + 2 ) / 2 + m_type->m_extraLakes;
-	if( m_type->m_river )
+	if( m_type->m_lakeArea <= 0.0f )
 		wanted = 0;
 	else if( wanted < 1 )
 		wanted = 1;
@@ -3901,6 +4486,8 @@ void RMGLayout::placeLakes( const UnsignedByte perm[512] )
 			Int py = seeds[i].m_y - RMG_BORDER_CELLS;
 			if( px < keep || py < keep || px >= playable - keep || py >= playable - keep )
 				continue;
+			if( river && m_riverDist[cellIndex( seeds[i].m_x, seeds[i].m_y )] < riverClear + sqrtf( (Real)target / PI ) )
+				continue;
 		}
 
 		std::vector<Int> painted;
@@ -3919,17 +4506,14 @@ void RMGLayout::placeLakes( const UnsignedByte perm[512] )
 		grown++;
 	}
 
-	if( m_type->m_river )
-	{
-		paintMainRiver( perm );
-		extractLakePolygons();
-		return;
-	}
-
-	if( grown == 0 && !seeds.empty() )
+	// the lowest pocket clear of the river, which on a map without one is the lowest of all
+	UnsignedInt lowest = 0;
+	while( river && lowest < seeds.size() && m_riverDist[cellIndex( seeds[lowest].m_x, seeds[lowest].m_y )] < riverClear + 8.0f )
+		lowest++;
+	if( grown == 0 && wanted > 0 && lowest < seeds.size() )
 	{
 		std::vector<Int> painted;
-		growBasin( perm, seeds[0].m_x, seeds[0].m_y, RMG_LAKE_MIN_FILL * 2, RMG_LAKE_FILL_RISE * 2.0f,
+		growBasin( perm, seeds[lowest].m_x, seeds[lowest].m_y, RMG_LAKE_MIN_FILL * 2, RMG_LAKE_FILL_RISE * 2.0f,
 							 &painted );
 		if( (Int)painted.size() < RMG_LAKE_MIN_FILL )
 		{
@@ -3951,8 +4535,20 @@ void RMGLayout::placeLakes( const UnsignedByte perm[512] )
 		map keeps its stream for the template to replace. */
 	if( m_skeleton )
 		paintRiver( perm );
+	// what of a lake grew into the river's way goes dry, so the river runs past it on its own banks
+	for( Int c = 0; river && c < m_width * m_height; c++ )
+	{
+		if( m_riverDist[c] < riverClear )
+			m_inLake[c] = 0;
+	}
 	if( !m_skeleton )
 		openWater( RMG_STREAM_OPEN, 0 );
+	m_standingWater = m_inLake;
+	if( river )
+	{
+		std::vector<Int> noFords;
+		paintRiverStretches( noFords );
+	}
 	extractLakePolygons();
 }
 
@@ -4005,8 +4601,18 @@ void RMGLayout::carveLakeBasins( void )
 		}
 	}
 
-	// And everything the water polygons do not cover comes up out of the water. The engine
-	// floods those polygons, not the mask, so this is measured the same way the game is.
+	liftLandOutOfWater();
+}
+
+/** Everything the water polygons do not cover comes up out of the water. The engine floods those
+	polygons, not the mask, so this is measured the same way the game is. Run after the basins are cut
+	and once more on the finished ground, since a pad, a route or the slope settling beside a marsh
+	that lies a bank above the water can press a cell back under it. */
+void RMGLayout::liftLandOutOfWater( void )
+{
+	if( m_lakes.empty() )
+		return;
+
 	Real bank = m_waterHeight + RMG_LAKE_BANK;
 
 	for( Int landY = 0; landY < m_height; landY++ )
@@ -4183,7 +4789,7 @@ void RMGLayout::chooseStarts( void )
 		the other three. */
 	Int players = m_settings.m_numPlayers;
 	Real ringLimit = (Real)playable * 0.5f - (Real)margin;
-	const Bool river = m_type->m_river && !m_riverLine.empty();
+	const Bool river = !m_riverLine.empty();
 	std::vector< std::vector<RMGPoint> > layouts;
 	if( river && players % 2 == 0 )
 	{
@@ -7343,9 +7949,13 @@ void RMGLayout::buildTerrainClasses( const UnsignedByte perm[512] )
 			Real distanceToShore;
 			insideLake( (Real)(x - RMG_BORDER_CELLS), (Real)(y - RMG_BORDER_CELLS), &distanceToShore );
 
-			// The beach's width wanders as well, or it reads as the lake's outline drawn again a
-			// fixed distance out.
-			if( height < m_waterHeight + 8.0f + wobble * 3.0f &&
+			// The wetland's marsh wears the biome's wet ground right up to its pools, its edge as ragged
+			// as the beach's. The beach's width wanders as well, or it reads as the lake's outline drawn
+			// again a fixed distance out.
+			if( naturalPlain && !m_wet.empty() && (Real)m_wet[cellIndex( x, y )] > 130.0f + wobble * 90.0f
+				&& !underwaterAtCell( x, y ) && spans[cellIndex( x, y )] <= RMG_CLIFF_WORLD_SPAN )
+				terrainClass = (UnsignedByte)m_biome->m_wetClass;
+			else if( height < m_waterHeight + 8.0f + wobble * 3.0f &&
 					distanceToShore < RMG_LAKE_SHORE + 8.0f + wobble * 8.0f )
 				terrainClass = RMG_TERRAIN_SAND;
 			else if( span > RMG_CLIFF_WORLD_SPAN * (0.39f + wobble * 0.12f) ||
@@ -9883,6 +10493,25 @@ void RMGLayout::placeScenery( const UnsignedByte perm[512] )
 				}
 			}
 
+			/* The wetland's marsh: willows, cypresses or palms in loose clumps between the pools, and
+				nothing else, so no boulder or wood edge lands in it. */
+			if( !m_wet.empty() && m_wet[cellIndex( mapX, mapY )] > 110 )
+			{
+				const UnsignedInt roll = hashCell( (UnsignedInt)m_settings.m_seed + 7801U, x, y );
+				const Real marshClump = fractalNoise( perm, (Real)x * 0.15f + 29.0f, (Real)y * 0.15f - 3.0f, 2 );
+				const Bool onRide = woodland && rideDistance( (Real)x, (Real)y ) < RMG_RIDE_HALF_WIDTH;
+				if( treeBudget > 0 && !onRide && marshClump > -0.15f && roll % 1024U < RMG_WET_TREE_IN_1024 )
+				{
+					const char *const *theWetTreeNames = m_biome->m_wetTrees[0] != NULL ? m_biome->m_wetTrees : theTreeNames;
+					AsciiString uniqueID;
+					uniqueID.format( "Prop %d", propID++ );
+					addObject( theWetTreeNames[( roll >> 10 ) % (UnsignedInt)numTreeNames], uniqueID.str(),
+										 (Real)x + jitterX, (Real)y + jitterY, angle );
+					treeBudget--;
+				}
+				continue;
+			}
+
 			// Riparian tree clumps (oasis palms in desert, bank groves elsewhere) and river boulders.
 			if( !m_skeleton && m_settings.m_template.isEmpty() && !m_style )
 			{
@@ -10305,6 +10934,15 @@ void RMGLayout::placeMoney( void )
 		reserveSite( lobe.m_cellX, lobe.m_cellY, lobe.m_major * ( 1.0f + RMG_MASSIF_WOBBLE ) * shapeMost
 								 + 0.5f * ( RMG_MASSIF_SLOPE_RIM - RMG_MASSIF_RIM ) + RMG_MASSIF_RIM );
 	}
+	/* The ridge the same way, a circle every few cells along it, so no town plate or pad grades its
+		crest flat; placeDressing drops them before the scenery, whose rocks belong on its faces. */
+	const UnsignedInt ridgeFirst = m_sites.size();
+	for( UnsignedInt k = 0; k < m_ridgeLine.size(); k += 4 )
+	{
+		if( m_ridgeCrest[k] > 0.0f )
+			reserveSite( m_ridgeLine[k].m_cellX, m_ridgeLine[k].m_cellY, RMG_RIDGE_HALF + RMG_RIDGE_RIM + 4.0f );
+	}
+	m_ridgeSites = (Int)( m_sites.size() - ridgeFirst );
 	placeSupplyAndDerricks();
 }
 
@@ -10335,6 +10973,8 @@ void RMGLayout::placeDressing( const UnsignedByte perm[512] )
 		return;
 	if( !m_style )
 		placeBunkers();
+	// the ridge's sites follow the massif's, now gone
+	m_sites.erase( m_sites.begin() + massifSite, m_sites.begin() + massifSite + m_ridgeSites );
 	placeShoreWaves();
 	placeScenery( perm );
 }
@@ -14194,6 +14834,17 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 	m_roadCarved.clear();
 	m_carveKeep = NULL;
 	m_kothRampCells.clear();
+	m_riverLine.clear();
+	m_riverHalf.clear();
+	m_riverDist.clear();
+	m_standingWater.clear();
+	m_wet.clear();
+	m_wetCells = 0;
+	m_wetPools = 0;
+	m_ridgeLine.clear();
+	m_ridgeCrest.clear();
+	m_ridgePasses = 0;
+	m_ridgeSites = 0;
 
 	if( rmgIsLane( m_settings.m_style ) )
 	{
@@ -14269,6 +14920,7 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 	if( m_style )
 		placeBowlStarts();
 	planMassif();
+	planRiver();
 	buildHeights( perm );
 	if( !m_style && !m_skeleton )
 		erodeHeights( perm );
@@ -14277,7 +14929,7 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 	m_landHeights.clear();
 	buildLakeMask();
 	std::vector<UnsignedByte> uncarved;
-	if( m_type->m_river )
+	if( !m_riverLine.empty() )
 		uncarved = m_heights;
 	carveLakeBasins();
 
@@ -14286,6 +14938,8 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 	m_baseLevelled.clear();
 	openFordsAtStarts( uncarved );
 	flattenBases();
+	// the ridge goes up on the finished water and the levelled seats, and before anything is carved
+	raiseRidge();
 
 	m_ramps.clear();
 	connectStarts();
@@ -14348,6 +15002,8 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 		drawCarvedWays();
 	}
 	m_lockCarves = FALSE;
+	if( !m_style && !m_skeleton )
+		liftLandOutOfWater();
 	// a seat, a start or any money still cut off: built anyway, flagged and logged
 	m_playable = everyoneReaches();
 	if( !m_playable )
@@ -14981,6 +15637,11 @@ Bool RandomMapGenerator::seedMakesMassif( Int seed )
 	return rmgMapTypeFor( seed ) == RMG_MAP_MASSIF;
 }
 
+Bool RandomMapGenerator::seedMakesForest( Int seed )
+{
+	return rmgMapTypeFor( seed ) == RMG_MAP_FOREST;
+}
+
 Int RandomMapGenerator::themeNamed( const char *name )
 {
 	if( name == NULL || *name == 0 )
@@ -15382,6 +16043,32 @@ Bool RandomMapGenerator::isPlayable( const RandomMapSettings& settings )
 	RMGLayout layout;
 	layout.build( settings );
 	return layout.m_playable;
+}
+
+void RandomMapGenerator::naturalFeatures( const RandomMapSettings& settings, RandomMapFeatures& out )
+{
+	RMGLayout layout;
+	layout.build( settings );
+	layout.features( out );
+	out.m_mapType = rmgMapTypeFor( settings.m_seed );
+}
+
+void RMGLayout::features( RandomMapFeatures& out ) const
+{
+	out = RandomMapFeatures();
+	out.m_playable = m_playable;
+	if( !m_riverLine.empty() )
+	{
+		out.m_riverHalf = riverMeanHalf();
+		const Real widest = out.m_riverHalf * RMG_RIVER_WIDE + 1.0f;
+		for( Int c = 0; c < m_width * m_height; c++ )
+			out.m_riverCells += ( m_inLake[c] && m_riverDist[c] <= widest ) ? 1 : 0;
+	}
+	out.m_wetlandCells = m_wetCells;
+	out.m_wetlandPools = m_wetPools;
+	out.m_ridgeLength = (Int)m_ridgeLine.size();
+	out.m_ridgePasses = m_ridgePasses;
+	out.m_ridgeCliffShare = ridgeCliffShare();
 }
 
 Int RandomMapGenerator::kothRampFaults( const RandomMapSettings& settings, Int *rampCells )

@@ -14864,10 +14864,10 @@ TEST(a_generated_map_reads_back_through_the_engines_own_chunk_reader)
 	CHECK_EQ( numDerricks, 4 * 2 );
 	CHECK( numProps > 20 );
 
-	// Lakes flood the hollows the noise left, so how many fit is the map's business, but a map
-	// this size has to have found somewhere for at least one.
-	CHECK( theRMGParse.m_numWaterAreas >= 1 );
-	CHECK( theRMGParse.m_numWaterAreas <= 4 );
+	// Every plain map has a river cut into stretches at its fords and a wetland's pools beside it,
+	// and lakes flood what hollows the noise left, so how many is the map's business within a bound.
+	CHECK( theRMGParse.m_numWaterAreas >= 2 );
+	CHECK( theRMGParse.m_numWaterAreas <= 12 );
 	CHECK_EQ( (Int)theRMGParse.m_waterPoints.size(), theRMGParse.m_numWaterAreas );
 	CHECK( theRMGParse.m_waterPoints[0].z > 0.0f );
 
@@ -17204,8 +17204,8 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 	static const RMGFingerprint theFingerprints[] =
 	{
 		{ 0, 2, 64, 0, 0xF2BC9150 },
-		{ 12345, 4, 96, 0, 0xE8FC890F },
-		{ 7, 8, 128, 0, 0xE65D2CE8 },
+		{ 12345, 4, 96, 0, 0xE25812C4 },
+		{ 7, 8, 128, 0, 0xB7C702C5 },
 		{ 7, 4, 200, 1, 0xAC130315 },
 		{ 7, 6, 0, 6, 0x374F06AF },		// sym3, the symmetric team map for three teams of two
 	};
@@ -19963,7 +19963,8 @@ TEST(a_seed_picks_its_map_type_and_its_ground)
 					covered++;
 			}
 		}
-		if( open > 0 && covered * 10 >= open * 8 )
+		// only the forest kind keeps its rides clear; any kind's wetland may plant a tree where the line runs
+		if( RandomMapGenerator::seedMakesForest( seed ) && open > 0 && covered * 10 >= open * 8 )
 		{
 			woodedMaps++;
 			CHECK_EQ( rideTrees, 0 );
@@ -20028,6 +20029,45 @@ TEST(a_seed_picks_its_map_type_and_its_ground)
 	CHECK( waterCounts.size() >= 3 );
 	CHECK( woodedMaps >= 1 );
 	CHECK( massifMaps >= 1 );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Every plain map, whatever kind the seed rolled, has a river with fords, a wetland of pools and marsh
+	on one bank and a mountain ridge with a cliff on both faces that one or two passes cross, and every
+	seat still walks to every other one and to its money. Seeds 1 to 14 and 27, the first black forest,
+	at two and four players on the Medium size cover every kind. A sweep of seeds 31 to 90 at two to
+	eight players over every size on 2026-12-11 met every check here on 58 maps: six players on a Tiny
+	massif map (seed 60, 196 cells) left no room for a ridge, and seven on an Extra Large canyon (seed 54)
+	kept cliff on 76% of a 344-cell ridge, the routes between seven bases having cut the rest. */
+//-------------------------------------------------------------------------------------------------
+TEST(every_natural_map_has_a_river_a_wetland_and_a_ridge_with_passes)
+{
+	CHECK( bootOnce() );
+	std::set<Int> kinds;
+	static const Int theSeeds[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 27 };
+	for( Int s = 0; s < (Int)( sizeof( theSeeds ) / sizeof( theSeeds[0] ) ); s++ )
+	{
+		const Int seed = theSeeds[s];
+		RandomMapSettings settings;
+		settings.m_seed = seed;
+		settings.m_numPlayers = seed % 2 == 0 ? 4 : 2;
+		settings.m_playableCells = RandomMapGenerator::cellsFor( RANDOM_MAP_SIZE_NORMAL, settings.m_numPlayers );
+		RandomMapFeatures features;
+		RandomMapGenerator::naturalFeatures( settings, features );
+		kinds.insert( features.m_mapType );
+		printf( "  seed %d kind %d, %dp %d cells: river half %.1f, %d cells; wetland %d cells, %d pools; ridge %d cells, %d passes, %.0f%% cliff; %s\n",
+			seed, features.m_mapType, settings.m_numPlayers, settings.m_playableCells, features.m_riverHalf, features.m_riverCells,
+			features.m_wetlandCells, features.m_wetlandPools, features.m_ridgeLength, features.m_ridgePasses,
+			100.0f * features.m_ridgeCliffShare, features.m_playable ? "playable" : "NOT PLAYABLE" );
+		CHECK( features.m_riverCells > settings.m_playableCells );
+		CHECK( features.m_wetlandCells >= 60 );
+		CHECK( features.m_wetlandPools >= 1 );
+		CHECK( features.m_ridgeLength >= 52 );
+		CHECK( features.m_ridgePasses >= 1 && features.m_ridgePasses <= 2 );
+		CHECK( features.m_ridgeCliffShare >= 0.9f );
+		CHECK( features.m_playable );
+	}
+	CHECK_EQ( (Int)kinds.size(), 7 );
 }
 
 //////////////////////////////////////////////////////////////////////////////

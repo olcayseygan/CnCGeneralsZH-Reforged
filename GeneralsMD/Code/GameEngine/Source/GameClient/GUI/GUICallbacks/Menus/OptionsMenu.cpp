@@ -35,6 +35,7 @@
 #include "gamespy/ghttp/ghttp.h"
 
 #include "Common/AudioAffect.h"
+#include "Common/AudioEventRTS.h"
 #include "Common/AudioSettings.h"
 #include "Common/GameAudio.h"
 #include "Common/GameEngine.h"
@@ -2924,6 +2925,8 @@ namespace
 		GameWindow *readout;	///< a slider's value
 		Int flags;						///< ROW_*
 		Int group;						///< its head's index in the page
+		Int initialValue;			///< value when OptionsMenu opened (for dirty indicator)
+		UnicodeString initialText;	///< text entry value when OptionsMenu opened
 	};
 
 	struct LookPage
@@ -2970,7 +2973,12 @@ namespace
 	GameWindow *s_lookParticleCap = NULL;
 	GameWindow *s_lookSearchBox = NULL;
 	GameWindow *s_lookAdvancedBtn = NULL;
+	GameWinInputFunc s_lookSearchOrigInput = NULL;
 	Bool s_lookInMatch = FALSE;
+	Bool s_lookInitialReady = FALSE;
+	Bool s_lookInitialClassic = FALSE;
+	Int s_lookInitialAudio[ 6 ] = { 100, 100, 100, 100, 80, 100 };	///< Master, Music, SFX, Voice, Ambient, Announcer
+	Bool s_lookAudioPreviewed = FALSE;
 }
 
 static Bool lookLocked( GameWindow *control );
@@ -2978,6 +2986,11 @@ static void lookShowViews( void );
 static void lookRefreshRows( void );
 static void lookLayoutSearch( void );
 static void lookRefreshCounts( void );
+static void lookSnapshotInitial( void );
+static Bool lookItemDirty( const LookItem &item );
+static Bool lookAnyDirty( void );
+static Bool lookAnyRestartDirty( void );
+static void lookRestoreAudioPreview( void );
 
 /// the rects the phone's layout moves: its own while the flag is on, the desktop's otherwise
 static void lookUseTouchGeometry( void )
@@ -4244,6 +4257,8 @@ static void lookRowDraw( GameWindow *window, WinInstanceData *instData )
 	const Int middle = ( r.lo.y + r.hi.y ) / 2;
 	if( lookIsHover( item ) )
 		UIStyle::menuRow( r, UIStyle::ROW_HOVER );
+	if( lookItemDirty( *item ) )
+		UIStyle::litLine( r.lo.x, r.lo.y + lookPx( 4.0f ), max( 2, lookPx( 3.0f ) ), max( 4, r.hi.y - r.lo.y - lookPx( 8.0f ) ), UIStyle::EDGE_LIT );
 
 	const char *reason = lookReasonOf( *item );
 	const Bool enabled = reason == NULL && ( item->control == NULL || item->control->winGetEnabled() );
@@ -4518,7 +4533,132 @@ static void lookFaderDraw( GameWindow *window, WinInstanceData *instData )
 	lookFaderCap( cx, at, r.hi.x - r.lo.x );
 }
 
-/// a fader moved by the pointer: the hidden slider it stands for takes the value
+static void lookApplyLiveAudio( const AsciiString &stem, Int val )
+{
+	if( TheAudio == NULL )
+		return;
+	s_lookAudioPreviewed = TRUE;
+	const Real vol = max( 0.0f, min( 1.0f, (Real)val / 100.0f ) );
+	if( stem == "MasterVolume" )
+		TheAudio->setVolume( vol, (AudioAffect)( AudioAffect_Master | AudioAffect_SystemSetting ) );
+	else if( stem == "MusicVolume" )
+		TheAudio->setVolume( vol, (AudioAffect)( AudioAffect_Music | AudioAffect_SystemSetting ) );
+	else if( stem == "SFXVolume" )
+	{
+		Real sound2D = vol, sound3D = vol;
+		Real rel = MIN( 1.0f, MAX( -1.0f, TheAudio->getAudioSettings()->m_relative2DVolume ) );
+		if( rel < 0.0f )
+			sound2D *= 1.0f + rel;
+		else
+			sound3D *= 1.0f - rel;
+		TheAudio->setVolume( sound2D, (AudioAffect)( AudioAffect_Sound | AudioAffect_SystemSetting ) );
+		TheAudio->setVolume( sound3D, (AudioAffect)( AudioAffect_Sound3D | AudioAffect_SystemSetting ) );
+	}
+	else if( stem == "VoiceVolume" )
+		TheAudio->setVolume( vol, (AudioAffect)( AudioAffect_Speech | AudioAffect_SystemSetting ) );
+	else if( stem == "AmbientVolume" )
+		TheAudio->setVolume( vol, (AudioAffect)( AudioAffect_Ambient | AudioAffect_SystemSetting ) );
+	else if( stem == "AnnouncerVolume" )
+		TheWritableGlobalData->m_announcerVolume = val;
+}
+
+static void lookPlayAudioSample( const AsciiString &stem, Int val )
+{
+	if( TheAudio == NULL || val <= 0 )
+		return;
+	if( stem == "SFXVolume" || stem == "MasterVolume" || stem == "AmbientVolume" )
+	{
+		AudioEventRTS sample( "GUIClick" );
+		TheAudio->addAudioEvent( &sample );
+	}
+	else if( stem == "VoiceVolume" )
+	{
+		AudioEventRTS sample( "Taunts_GCAnnouncer12" );
+		TheAudio->addAudioEvent( &sample );
+	}
+	else if( stem == "AnnouncerVolume" )
+	{
+		AudioEventRTS sample( "Taunts_GCAnnouncer12" );
+		sample.setVolume( max( 0.0f, min( 1.0f, (Real)val / 100.0f ) ) );
+		TheAudio->addAudioEvent( &sample );
+	}
+}
+
+static void lookRestoreAudioPreview( void )
+{
+	if( !s_lookAudioPreviewed )
+		return;
+	static const char *const stems[ 6 ] = { "MasterVolume", "MusicVolume", "SFXVolume", "VoiceVolume", "AmbientVolume", "AnnouncerVolume" };
+	for( Int i = 0; i < 6; ++i )
+		lookApplyLiveAudio( AsciiString( stems[ i ] ), s_lookInitialAudio[ i ] );
+	s_lookAudioPreviewed = FALSE;
+}
+
+static void lookSnapshotInitial( void )
+{
+	s_lookInitialClassic = lookClassicPicked();
+	s_lookAudioPreviewed = FALSE;
+	static const char *const audioStems[ 6 ] = { "MasterVolume", "MusicVolume", "SFXVolume", "VoiceVolume", "AmbientVolume", "AnnouncerVolume" };
+	for( Int page = 0; page < OPTIONS_PAGE_COUNT - 1; ++page )
+		for( Int i = 0; i < (Int)s_lookPage[ page ].items.size(); ++i )
+		{
+			LookItem &item = s_lookPage[ page ].items[ i ];
+			item.initialValue = -1;
+			item.initialText.clear();
+			if( item.kind == LOOK_HEAD || item.control == NULL )
+				continue;
+			if( BitTest( item.control->winGetStyle(), GWS_ENTRY_FIELD ) )
+				item.initialText = GadgetTextEntryGetText( item.control );
+			else
+				item.initialValue = lookValueOf( item.control );
+			for( Int a = 0; a < 6; ++a )
+				if( item.stem == audioStems[ a ] )
+					s_lookInitialAudio[ a ] = item.initialValue;
+		}
+	s_lookInitialReady = TRUE;
+}
+
+static Bool lookItemDirty( const LookItem &item )
+{
+	if( !s_lookInitialReady || item.kind == LOOK_HEAD || item.control == NULL )
+		return FALSE;
+	if( BitTest( item.control->winGetStyle(), GWS_PUSH_BUTTON ) )
+		return FALSE;
+	if( BitTest( item.control->winGetStyle(), GWS_ENTRY_FIELD ) )
+		return GadgetTextEntryGetText( item.control ).compare( item.initialText ) != 0;
+	return lookValueOf( item.control ) != item.initialValue;
+}
+
+static Bool lookAnyDirty( void )
+{
+	if( !s_lookInitialReady )
+		return FALSE;
+	if( lookClassicPicked() != s_lookInitialClassic )
+		return TRUE;
+	for( Int page = 0; page < OPTIONS_PAGE_COUNT - 1; ++page )
+		for( Int i = 0; i < (Int)s_lookPage[ page ].items.size(); ++i )
+			if( lookItemDirty( s_lookPage[ page ].items[ i ] ) )
+				return TRUE;
+	return FALSE;
+}
+
+static Bool lookAnyRestartDirty( void )
+{
+	if( !s_lookInitialReady )
+		return FALSE;
+	if( lookClassicPicked() != s_lookInitialClassic )
+		return TRUE;
+	for( Int page = 0; page < OPTIONS_PAGE_COUNT - 1; ++page )
+		for( Int i = 0; i < (Int)s_lookPage[ page ].items.size(); ++i )
+		{
+			const LookItem &item = s_lookPage[ page ].items[ i ];
+			if( ( item.flags & ROW_RESTART ) && lookItemDirty( item ) )
+				return TRUE;
+		}
+	return FALSE;
+}
+
+/// a fader moved by the pointer: the hidden slider it stands for takes the value, live volume previews, and a sample plays on release
 static WindowMsgHandledType lookFaderInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
 	if( msg != GWM_LEFT_DOWN && msg != GWM_LEFT_DRAG && msg != GWM_LEFT_UP )
@@ -4531,6 +4671,9 @@ static WindowMsgHandledType lookFaderInput( GameWindow *window, UnsignedInt msg,
 	else if( msg == GWM_LEFT_UP )
 	{
 		TheWindowManager->winRelease( window );
+		const Int val = GadgetSliderGetPosition( item->control );
+		lookApplyLiveAudio( item->stem, val );
+		lookPlayAudioSample( item->stem, val );
 		return MSG_HANDLED;
 	}
 	const Int mouseY = (Int)( ( mData1 >> 16 ) & 0xFFFF );
@@ -4540,8 +4683,10 @@ static WindowMsgHandledType lookFaderInput( GameWindow *window, UnsignedInt msg,
 	Int lo = 0, hi = 100;
 	GadgetSliderGetMinMax( item->control, &lo, &hi );
 	const Real frac = bottom > top ? (Real)( bottom - max( top, min( bottom, mouseY ) ) ) / (Real)( bottom - top ) : 0.0f;
-	GadgetSliderSetPosition( item->control, lo + REAL_TO_INT_FLOOR( frac * (Real)( hi - lo ) + 0.5f ) );
+	const Int newVal = lo + REAL_TO_INT_FLOOR( frac * (Real)( hi - lo ) + 0.5f );
+	GadgetSliderSetPosition( item->control, newVal );
 	updateSliderReadouts();
+	lookApplyLiveAudio( item->stem, newVal );
 	return MSG_HANDLED;
 }
 
@@ -4741,17 +4886,44 @@ static void lookAdvancedDraw( GameWindow *window, WinInstanceData *instData )
 		BitTest( instData->getState(), WIN_STATE_HILITED ) );
 }
 
+static WindowMsgHandledType lookSearchInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
+{
+	if( msg == GWM_LEFT_DOWN && !GadgetTextEntryGetText( window ).isEmpty() )
+	{
+		const IRegion2D r = lookWindowRect( window );
+		const Int mouseX = (Int)( mData1 & 0xFFFF );
+		if( mouseX >= r.hi.x - ( r.hi.y - r.lo.y ) )
+		{
+			lookClearSearch();
+			showOptionsPage( s_lookShown );
+			TheWindowManager->winSetFocus( window );
+			return MSG_HANDLED;
+		}
+	}
+	return s_lookSearchOrigInput ? s_lookSearchOrigInput( window, msg, mData1, mData2 ) : MSG_IGNORED;
+}
+
 static void lookSearchDraw( GameWindow *window, WinInstanceData *instData )
 {
 	if( GameWinDrawFunc original = s_lookControlDraws[ window ] )
 		original( window, instData );
+	const IRegion2D r = lookWindowRect( window );
 	const UnicodeString text = GadgetTextEntryGetText( window );
 	if( text.isEmpty() )
 	{
-		const IRegion2D r = lookWindowRect( window );
 		GameFont *body = UIStyle::menuFont( UIStyle::MENU_TEXT_BODY );
 		lookDraw( TheGameText->fetch( "GUI:OptionsSearchPlaceholder" ), body,
 			r.lo.x + lookPx( 14.0f ), ( r.lo.y + r.hi.y ) / 2, UIStyle::MUTED );
+	}
+	else
+	{
+		const Int h = r.hi.y - r.lo.y;
+		const Int cx = r.hi.x - h / 2;
+		const Int cy = ( r.lo.y + r.hi.y ) / 2;
+		const Int d = max( 4, h / 6 );
+		const Color col = BitTest( instData->getState(), WIN_STATE_HILITED ) ? UIStyle::INK : UIStyle::MUTED;
+		TheDisplay->drawLine( cx - d, cy - d, cx + d, cy + d, 2.0f, col );
+		TheDisplay->drawLine( cx + d, cy - d, cx - d, cy + d, 2.0f, col );
 	}
 }
 
@@ -6011,6 +6183,11 @@ static void lookStyle( void )
 		GadgetTextEntrySetDisabledBorderColor( s_lookSearchBox, UIStyle::withAlpha( UIStyle::FRAME, 140 ) );
 		s_lookControlDraws[ s_lookSearchBox ] = s_lookSearchBox->winGetDrawFunc();
 		s_lookSearchBox->winSetDrawFunc( lookSearchDraw );
+		if( s_lookSearchBox->winGetInputFunc() != lookSearchInput )
+		{
+			s_lookSearchOrigInput = s_lookSearchBox->winGetInputFunc();
+			s_lookSearchBox->winSetInputFunc( lookSearchInput );
+		}
 	}
 	if( s_lookAdvancedBtn )
 	{
@@ -6169,6 +6346,9 @@ static void lookForget( void )
 	s_lookTitle = s_lookVersion = s_lookPane = s_lookQuality = NULL;
 	s_lookClassic = s_lookReforged = s_lookFiltering = s_lookReflections = s_lookParticleCap = NULL;
 	s_lookSearchBox = s_lookAdvancedBtn = NULL;
+	s_lookSearchOrigInput = NULL;
+	s_lookInitialReady = FALSE;
+	s_lookAudioPreviewed = FALSE;
 }
 
 /// a click the screen's own windows answer: Look's boxes, Advanced toggle.
@@ -6742,6 +6922,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	updateResolutionEnabled();
 	updateResolutionNote();
 
+	lookSnapshotInitial();
 	TheWindowManager->winSetModal(parent);
 	ignoreSelected = FALSE;
 }  // end OptionsMenuInit
@@ -6798,6 +6979,14 @@ WindowMsgHandledType OptionsMenuInput( GameWindow *window, UnsignedInt msg,
 			if( OptionsHotkeysKey( key, (Int)mData2 ) )
 				return MSG_HANDLED;
 
+			// Ctrl+F focuses the live search box
+			if( key == KEY_F && BitTest( mData2, KEY_STATE_DOWN ) && BitTest( mData2, KEY_STATE_CONTROL )
+				&& s_lookSearchBox && !s_lookSearchBox->winIsHidden() )
+			{
+				TheWindowManager->winSetFocus( s_lookSearchBox );
+				return MSG_HANDLED;
+			}
+
 			switch( key )
 			{
 
@@ -6837,6 +7026,45 @@ WindowMsgHandledType OptionsMenuInput( GameWindow *window, UnsignedInt msg,
 	return MSG_IGNORED;
 
 }  // end OptionsMenuInput
+
+static void lookDiscardAndClose( void )
+{
+	lookRestoreAudioPreview();
+	OptionsHotkeysClose();
+	if( pref )
+	{
+		delete pref;
+		pref = NULL;
+	}
+	comboBoxLANIP = NULL;
+	comboBoxOnlineIP = NULL;
+	if( GameSpyIsOverlayOpen( GSOVERLAY_OPTIONS ) )
+		GameSpyCloseOverlay( GSOVERLAY_OPTIONS );
+	else
+		DestroyOptionsLayout();
+}
+
+static void lookRestartGameNow( void )
+{
+#ifdef _WIN32
+	wchar_t exePath[ MAX_PATH ];
+	if( GetModuleFileNameW( NULL, exePath, MAX_PATH ) > 0 )
+	{
+		STARTUPINFOW si;
+		PROCESS_INFORMATION pi;
+		ZeroMemory( &si, sizeof( si ) );
+		ZeroMemory( &pi, sizeof( pi ) );
+		si.cb = sizeof( si );
+		if( CreateProcessW( exePath, NULL, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi ) )
+		{
+			CloseHandle( pi.hProcess );
+			CloseHandle( pi.hThread );
+		}
+	}
+#endif
+	if( TheGameEngine )
+		TheGameEngine->setQuitting( TRUE );
+}
 
 //-------------------------------------------------------------------------------------------------
 /** options menu window system callback */
@@ -6989,28 +7217,21 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 
 			if( controlID == buttonBack )
 			{
-				OptionsHotkeysClose();
-				// go back one screen
-				//TheShell->pop();
-				if (pref)
+				if( lookAnyDirty() )
 				{
-					delete pref;
-					pref = NULL;
+					MessageBoxYesNo( TheGameText->fetch( "GUI:OptionsDiscardTitle" ),
+						TheGameText->fetch( "GUI:OptionsDiscardMsg" ), lookDiscardAndClose, NULL );
 				}
-
-				comboBoxLANIP = NULL;
-				comboBoxOnlineIP = NULL;
-
-				if(GameSpyIsOverlayOpen(GSOVERLAY_OPTIONS))
-					GameSpyCloseOverlay(GSOVERLAY_OPTIONS);
 				else
 				{
-					DestroyOptionsLayout();
+					lookDiscardAndClose();
 				}
 
 			}  // end if
 			else if (controlID == buttonAccept )
 			{
+				const Bool needsRestart = lookAnyRestartDirty();
+				s_lookAudioPreviewed = FALSE;
 				saveOptions();
 				// Hotkeys.ini, and every key read again from it
 				OptionsHotkeysSave();
@@ -7045,6 +7266,11 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 					if (dispChanged)
 					{
 						DoResolutionDialog();
+					}
+					else if( needsRestart )
+					{
+						MessageBoxYesNo( TheGameText->fetch( "GUI:OptionsRestartTitle" ),
+							TheGameText->fetch( "GUI:OptionsRestartMsg" ), lookRestartGameNow, NULL );
 					}
 				}
 

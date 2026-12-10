@@ -9214,6 +9214,22 @@ GUI:OptionsParticleCap3
 "Ultra"
 END
 
+GUI:OptionsDiscardTitle
+"UNSAVED CHANGES"
+END
+
+GUI:OptionsDiscardMsg
+"Discard your unsaved settings changes?"
+END
+
+GUI:OptionsRestartTitle
+"RESTART REQUIRED"
+END
+
+GUI:OptionsRestartMsg
+"Some changes require a restart. Restart the game now?"
+END
+
 GUI:OptionsLook
 "Look"
 END

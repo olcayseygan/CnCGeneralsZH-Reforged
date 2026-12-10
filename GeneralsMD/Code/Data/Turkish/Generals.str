@@ -23395,6 +23395,22 @@ GUI:OptionsParticleCap3
 "Ultra"
 END
 
+GUI:OptionsDiscardTitle
+"KAYDEDİLMEMİŞ DEĞİŞİKLİKLER"
+END
+
+GUI:OptionsDiscardMsg
+"Kaydedilmemiş ayar değişikliklerinden vazgeçilsin mi?"
+END
+
+GUI:OptionsRestartTitle
+"YENİDEN BAŞLATMA GEREKLİ"
+END
+
+GUI:OptionsRestartMsg
+"Bazı değişiklikler için oyunun yeniden başlatılması gerekiyor. Şimdi yeniden başlatılsın mı?"
+END
+
 GUI:OptionsLook
 "Görünüm"
 END

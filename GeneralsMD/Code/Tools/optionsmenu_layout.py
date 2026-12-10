@@ -484,6 +484,7 @@ SLIDER_RANGES = [("SliderAnisotropy", 0, 16), ("SliderDragTolerance", 2, 50),
 CODE_STRINGS = (
     ["GUI:OptionsTabGeneral", "GUI:OptionsHeadWorldEffects",
      "GUI:OptionsSearchPlaceholder", "GUI:OptionsSearchEmpty", "GUI:OptionsAdvanced",
+     "GUI:OptionsDiscardTitle", "GUI:OptionsDiscardMsg", "GUI:OptionsRestartTitle", "GUI:OptionsRestartMsg",
      "GUI:OptionsLook", "GUI:OptionsLookName", "GUI:OptionsLookClassic", "GUI:OptionsLookReforged",
      "GUI:OptionsQuality", "GUI:OptionsQualityName", "GUI:OptionsLocked", "GUI:OptionsHeadFrameRate_Short",
      "GUI:OptionsBadgeRestart", "GUI:OptionsBadgeNextMap", "GUI:OptionsLegendRestart",

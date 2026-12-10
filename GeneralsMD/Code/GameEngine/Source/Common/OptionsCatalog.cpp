@@ -1237,8 +1237,8 @@ const GraphicsQualityRow TheGraphicsQualityTable[] =
 	{ "CheckWeather",						0.65f, {    0,    0,    0,    0,    0,    0,    0,    0,    0,    1,    1 } },
 	// entries: Off is the box's first, and no step takes the smoke away; Original to Thick at 9
 	{ "ComboBoxSmoke",					0.75f, {    1,    1,    1,    1,    1,    1,    1,    1,    1,    2,    2 } },
-	// measured 5000 against the slider's floor of 100 (1.6 ms) and against 1000 (0.5 ms); Ultra unlocks 1M
-	{ "ParticleCapSlider",			1.6f,  {  500, 1000, 1500, 1500, 1500, 2000, 2500, 3000, 3500, 5000, 1000000 } },
+	// Low 5k, Medium 100k, High 500k, Ultra 1M
+	{ "ParticleCapSlider",			1.6f,  { 5000, 5000, 25000, 50000, 100000, 200000, 350000, 500000, 650000, 800000, 1000000 } },
 	// the shadow map's whole cost: the scene 4.06 to 2.14 ms and the shadow pass 0.6 to 0
 	{ "Check3DShadows",					2.5f,  {    0,    0,    0,    0,    0,    1,    1,    1,    1,    1,    1 } },
 	// SDL water quality choices. The reflection mode remains the player's chosen look.

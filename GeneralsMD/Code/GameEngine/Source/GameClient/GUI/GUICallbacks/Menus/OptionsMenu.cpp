@@ -3927,15 +3927,15 @@ static void lookFillView( GameWindow *view, const char *keyFormat, Int count )
 	}
 }
 
-static const Int TheParticleCapValues[ 4 ] = { 500, 1500, 5000, 1000000 };
+static const Int TheParticleCapValues[ 4 ] = { 5000, 100000, 500000, 1000000 };
 
 static Int particleCapEntryForCount( Int count )
 {
-	if( count <= 750 )
-		return 0;
-	if( count <= 2000 )
-		return 1;
 	if( count <= 50000 )
+		return 0;
+	if( count <= 250000 )
+		return 1;
+	if( count <= 750000 )
 		return 2;
 	return 3;
 }

@@ -176,6 +176,17 @@ bool Direct3D11_Holds_Terrain_Relief();
 // The cliffs' ledges the same draws take beside the relief (TerrainLedges in TerrainRelief.h): four
 // 32 bit words a height sample.  Dropped with the device, so a caller makes it again with the relief.
 bool Direct3D11_Set_Terrain_Ledges_Map(const unsigned int * texels, unsigned width, unsigned height);
+// Procedural world-space terrain materials (TerrainProcedural.h): an R8_UINT atlas material index map
+// at t12 and a 4x256 RGBA32F per-class palette texture at t13.
+void Direct3D11_Set_Terrain_Procedural(bool on);
+bool Direct3D11_Set_Terrain_Material_Map(const unsigned char * indices, unsigned width, unsigned height,
+	const float * palette, unsigned paletteRows);
+bool Direct3D11_Holds_Terrain_Material_Map();
+bool Direct3D11_Set_Terrain_Snow_Trails(const unsigned char * data, unsigned width, unsigned height);
+bool Direct3D11_Update_Terrain_Snow_Trails(const unsigned char * fullData, unsigned fullWidth,
+	unsigned minX, unsigned minY, unsigned maxX, unsigned maxY);
+bool Direct3D11_Holds_Terrain_Snow_Trails();
+void Direct3D11_Set_Terrain_Road_Mode(unsigned mode);
 
 // The draws that follow are sorted particle billboards, which fade where they meet the scene's
 // depth.  The sorting pool sets it around the billboards' runs.

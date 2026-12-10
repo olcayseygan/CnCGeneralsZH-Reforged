@@ -46,6 +46,7 @@
 //-----------------------------------------------------------------------------
 
 #include "W3DDevice/GameClient/W3DTerrainTracks.h"
+#include "WW3D2/dx11runtime.h"
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "Common/PerfTimer.h"
 #include "Common/GlobalData.h"
@@ -840,6 +841,11 @@ Try improving the fit to vertical surfaces like cliffs.
 		return;	//nothing to render
 	if (m_vertexBuffer == NULL || m_indexBuffer == NULL)
 	{	// released for a device reset and not taken back yet
+		m_edgesToFlush = 0;
+		return;
+	}
+	if (Direct3D11_Holds_Terrain_Snow_Trails() && !TheGlobalData->m_classicGraphics)
+	{
 		m_edgesToFlush = 0;
 		return;
 	}

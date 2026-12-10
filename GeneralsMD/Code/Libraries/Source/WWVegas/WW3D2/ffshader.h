@@ -90,6 +90,14 @@ struct PixelPipelineDescription
 	// t10 bends the sun's normal and decides the blend between its two tiles (TERRAIN_RELIEF_SAMPLING).
 	// Key suffix ",N".
 	bool TerrainRelief = false;
+
+	// D3D11 only, and only with TerrainRelight: world-space procedural terrain materials (t12/t13).
+	// Key suffix ",P".
+	bool TerrainProcedural = false;
+
+	// D3D11 only, and only with TerrainRelight: procedural road enhancement (0 off, 1 paved, 2 dirt).
+	// Key suffix ",R1" / ",R2".
+	unsigned char TerrainRoadMode = 0;
 };
 
 struct CombinerDescription
@@ -969,6 +977,885 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 #define TERRAIN_RELIEF_APPLY_ONE_LAYER \
 	"    float3 relief0 = terrain_relief_texel(input.TexCoord0);\n" \
 	"    input.Diffuse.rgb = terrain_relight(input.Position, input.Diffuse.rgb, input.TexCoord0, relief0.xy);\n"
+
+#define TERRAIN_PROCEDURAL_FUNCTIONS \
+	"Texture2D<uint> TerrainMaterials : register(t12);\n" \
+	"Texture2D<float4> TerrainMaterialPalette : register(t13);\n" \
+	"Texture2D<float> TerrainSnowTrails : register(t14);\n" \
+	"static float2 terrain_proc_slope = float2(0.0, 0.0);\n" \
+	"\n" \
+	"float3 terrain_proc_world(float4 position)\n" \
+	"{\n" \
+	"    float2 ndc = float2(position.x * ShadowViewport.x * 2.0 - 1.0,\n" \
+	"                        1.0 - position.y * ShadowViewport.y * 2.0);\n" \
+	"    float4 world = mul(float4(ndc, position.z, 1.0), WorldFromClip);\n" \
+	"    return world.xyz / world.w;\n" \
+	"}\n" \
+	"\n" \
+	"uint terrain_material_slot(float2 uv)\n" \
+	"{\n" \
+	"    uint mw, mh;\n" \
+	"    TerrainMaterials.GetDimensions(mw, mh);\n" \
+	"    if (mw == 0 || mh == 0) return 0u;\n" \
+	"    int2 coord = clamp(int2(uv * float2(mw, mh)), int2(0, 0), int2(mw, mh) - 1);\n" \
+	"    return TerrainMaterials.Load(int3(coord, 0));\n" \
+	"}\n" \
+	"\n" \
+	"float terrain_proc_blend(float h0, float h1, float weight)\n" \
+	"{\n" \
+	"    float lean = (h1 - h0) * weight * (1.0 - weight) * 1.4;\n" \
+	"    return saturate(weight + lean);\n" \
+	"}\n" \
+	"\n" \
+	"void terrain_sample_trail(float2 wxy, out float indent, out float berm, out float2 indent_grad)\n" \
+	"{\n" \
+	"    indent = 0.0;\n" \
+	"    berm = 0.0;\n" \
+	"    indent_grad = float2(0.0, 0.0);\n" \
+	"    uint tw, th, hw, hh;\n" \
+	"    TerrainSnowTrails.GetDimensions(tw, th);\n" \
+	"    TerrainHeights.GetDimensions(hw, hh);\n" \
+	"    if (tw > 0 && th > 0 && hw > 0 && hh > 0) {\n" \
+	"        float2 nw1 = float2(terrain_value_noise(wxy * (1.0 / 9.5) + float2(13.7, 29.1)),\n" \
+	"                            terrain_value_noise(wxy * (1.0 / 9.5) + float2(57.3, 11.9))) - 0.5;\n" \
+	"        float2 nw2 = float2(terrain_value_noise(wxy * (1.0 / 3.4) + float2(41.2, 73.8)),\n" \
+	"                            terrain_value_noise(wxy * (1.0 / 3.4) + float2(89.4, 19.6))) - 0.5;\n" \
+	"        float2 warped_wxy = wxy + nw1 * 3.6 + nw2 * 1.4;\n" \
+	"        float2 suv = (warped_wxy * NormalMapParameters.y + NormalMapParameters.z) / float2(hw, hh);\n" \
+	"        float2 duv = float2(1.35 / (float)tw, 1.35 / (float)th);\n" \
+	"        float tc = TerrainSnowTrails.SampleLevel(Sampler0, suv, 0);\n" \
+	"        float tl = TerrainSnowTrails.SampleLevel(Sampler0, suv - float2(duv.x, 0.0), 0);\n" \
+	"        float tr = TerrainSnowTrails.SampleLevel(Sampler0, suv + float2(duv.x, 0.0), 0);\n" \
+	"        float td = TerrainSnowTrails.SampleLevel(Sampler0, suv - float2(0.0, duv.y), 0);\n" \
+	"        float tu = TerrainSnowTrails.SampleLevel(Sampler0, suv + float2(0.0, duv.y), 0);\n" \
+	"        indent = saturate((tc * 2.0 + tl + tr + td + tu) * (1.0 / 6.0));\n" \
+	"        float nmax = max(max(tl, tr), max(td, tu));\n" \
+	"        berm = smoothstep(0.06, 0.38, nmax - indent) * (1.0 - indent);\n" \
+	"        indent_grad = float2(tr - tl, tu - td);\n" \
+	"    }\n" \
+	"}\n" \
+	"\n" \
+	"float4 terrain_grass_blade_scatter(float2 wxy, float scale, float swirl)\n" \
+	"{\n" \
+	"    float2 p = wxy * scale;\n" \
+	"    float2 ip = floor(p);\n" \
+	"    float2 fp = p - ip;\n" \
+	"    float best_h = 0.0;\n" \
+	"    float best_hue = 0.5;\n" \
+	"    float2 best_grad = float2(0.0, 0.0);\n" \
+	"    [loop] for (int dy = -1; dy <= 1; ++dy) {\n" \
+	"        [loop] for (int dx = -1; dx <= 1; ++dx) {\n" \
+	"            int2 cell = int2(ip) + int2(dx, dy);\n" \
+	"            float h1 = terrain_hash(cell * 3 + int2(13, 29));\n" \
+	"            float h2 = terrain_hash(cell * 3 + int2(53, 79));\n" \
+	"            float h3 = terrain_hash(cell * 5 + int2(97, 37));\n" \
+	"            float2 center = float2(dx, dy) + float2(h1, h2) * 0.84 + 0.08;\n" \
+	"            float2 d = fp - center;\n" \
+	"            float ang = swirl + (h3 - 0.5) * 4.4;\n" \
+	"            float2 dir = float2(cos(ang), sin(ang));\n" \
+	"            float2 perp = float2(-dir.y, dir.x);\n" \
+	"            float along = dot(d, dir);\n" \
+	"            float signed_across = dot(d, perp);\n" \
+	"            float bend = abs(signed_across) - 0.14 * along * along;\n" \
+	"            float len_w = saturate(1.0 - abs(along) * 1.45);\n" \
+	"            float wid_w = saturate(1.0 - abs(bend) * 4.6);\n" \
+	"            float tip_ramp = saturate(0.55 + along * 0.75);\n" \
+	"            float bh = len_w * wid_w * (0.45 + 0.55 * tip_ramp) * (0.65 + 0.35 * h1);\n" \
+	"            if (bh > best_h) {\n" \
+	"                best_h = bh;\n" \
+	"                best_hue = h3;\n" \
+	"                best_grad = perp * (signed_across >= 0.0 ? -1.0 : 1.0) * bh + dir * (0.4 * bh);\n" \
+	"            }\n" \
+	"        }\n" \
+	"    }\n" \
+	"    return float4(best_h, best_hue, best_grad.x, best_grad.y);\n" \
+	"}\n" \
+	"\n" \
+	"float terrain_grass_turf_fbm(float2 wxy, float2 warp)\n" \
+	"{\n" \
+	"    float2 q = wxy + warp;\n" \
+	"    float2 a = float2(dot(q, float2(0.8660, 0.5000)), dot(q, float2(-0.5000, 0.8660)));\n" \
+	"    float2 b = float2(dot(q, float2(0.4226, -0.9063)), dot(q, float2(0.9063, 0.4226)));\n" \
+	"    float n0 = terrain_value_noise(a * (1.0 / 16.0) + float2(11.3, 29.1));\n" \
+	"    float n1 = terrain_value_noise(b * (1.0 / 6.8) + float2(43.8, 17.5));\n" \
+	"    float n2 = terrain_value_noise(a * (1.0 / 3.1) + float2(71.2, 53.6));\n" \
+	"    return 0.45 * n0 + 0.35 * n1 + 0.20 * n2;\n" \
+	"}\n" \
+	"\n" \
+	"void terrain_proc_grass(uint slot, float2 wxy, float fw, float tr_indent, float tr_berm, float2 tr_grad, out float3 col, out float h, out float2 slope)\n" \
+	"{\n" \
+	"    float4 p0 = TerrainMaterialPalette.Load(int3(0, slot, 0));\n" \
+	"    float4 p1 = TerrainMaterialPalette.Load(int3(1, slot, 0));\n" \
+	"    float4 p2 = TerrainMaterialPalette.Load(int3(2, slot, 0));\n" \
+	"    float4 p3 = TerrainMaterialPalette.Load(int3(3, slot, 0));\n" \
+	"    float3 dark_rgb = p0.rgb;\n" \
+	"    float3 mid_rgb = p1.rgb;\n" \
+	"    float dry_amount = p1.a;\n" \
+	"    float3 light_rgb = p2.rgb;\n" \
+	"    float contrast = p2.a;\n" \
+	"    float3 soil_rgb = p3.rgb;\n" \
+	"    float2 r1 = float2(dot(wxy, float2(0.8660, 0.5000)), dot(wxy, float2(-0.5000, 0.8660)));\n" \
+	"    float2 r2 = float2(dot(wxy, float2(0.4226, -0.9063)), dot(wxy, float2(0.9063, 0.4226)));\n" \
+	"    float2 r3 = float2(dot(wxy, float2(-0.7660, 0.6428)), dot(wxy, float2(-0.6428, -0.7660)));\n" \
+	"    float macro_a = terrain_value_noise(r1 * (1.0 / 125.0) + float2(7.1, 13.4));\n" \
+	"    float macro_b = terrain_value_noise(r2 * (1.0 / 46.0) + float2(31.7, 5.9));\n" \
+	"    float macro_dry = terrain_value_noise(r3 * (1.0 / 68.0) + float2(19.2, 47.6));\n" \
+	"    float field_tone = 0.55 * macro_a + 0.45 * macro_b;\n" \
+	"    float fade_clump = smoothstep(8.0, 1.6, fw);\n" \
+	"    float fade_blade1 = smoothstep(3.6, 0.50, fw);\n" \
+	"    float fade_blade2 = smoothstep(1.8, 0.25, fw);\n" \
+	"    float2 warp = float2(macro_b - 0.5, macro_a - 0.5) * 6.5;\n" \
+	"    float turf_raw = terrain_grass_turf_fbm(wxy, warp);\n" \
+	"    float turf = lerp(0.5, turf_raw, fade_clump);\n" \
+	"    float swirl = (macro_b - 0.5) * 3.14159 + (turf_raw - 0.5) * 2.4;\n" \
+	"    float4 b1 = terrain_grass_blade_scatter(wxy, 0.58, swirl);\n" \
+	"    float4 b2 = terrain_grass_blade_scatter(wxy + float2(17.3, 9.1), 1.12, swirl + 1.1);\n" \
+	"    float blade_h = lerp(0.35, max(b1.x, b2.x * 0.85), fade_blade1);\n" \
+	"    float blade_hue = lerp(b1.y, b2.y, step(b1.x, b2.x * 0.85));\n" \
+	"    float2 blade_g = lerp(b1.zw, b2.zw, step(b1.x, b2.x * 0.85));\n" \
+	"    blade_h *= (1.0 - tr_indent * 0.65);\n" \
+	"    float fine_grain = terrain_value_noise(r3 * 1.45 + float2(83.1, 19.7) + warp * 0.25);\n" \
+	"    float grit = lerp(0.0, (fine_grain - 0.5) * 0.26, fade_blade2);\n" \
+	"    float root_ao = lerp(1.0, 0.62 + 0.38 * saturate(turf * 0.55 + blade_h * 0.70), fade_blade1);\n" \
+	"    float level = saturate(0.28 * field_tone + 0.28 * turf + 0.44 * blade_h + grit);\n" \
+	"    float3 deep_rgb = dark_rgb * float3(0.58, 0.64, 0.52);\n" \
+	"    float3 tip_rgb = saturate(float3(light_rgb.r * 1.08, light_rgb.g * 1.12, light_rgb.b * 0.86));\n" \
+	"    float3 c_lo = lerp(deep_rgb, mid_rgb, saturate(level * 2.0));\n" \
+	"    float3 c_hi = lerp(mid_rgb, tip_rgb, saturate((level - 0.5) * 2.0));\n" \
+	"    col = lerp(c_lo, c_hi, step(0.5, level)) * root_ao;\n" \
+	"    float hue_shift = (blade_hue - 0.5) * fade_blade1 * 0.22;\n" \
+	"    col = saturate(col * float3(1.0 + hue_shift, 1.0 + hue_shift * 0.35, 1.0 - hue_shift * 0.75));\n" \
+	"    float soil_mask = smoothstep(0.38, 0.16, turf * 0.65 + blade_h * 0.35) * (0.40 + 0.35 * dry_amount) * fade_clump;\n" \
+	"    soil_mask = saturate(soil_mask + tr_indent * 0.52);\n" \
+	"    col = lerp(col, soil_rgb * 0.80, soil_mask);\n" \
+	"    col *= (1.0 - tr_indent * 0.14);\n" \
+	"    float dry_patch = smoothstep(0.50, 0.82, macro_dry) * dry_amount * 0.65;\n" \
+	"    float3 dry_tint = float3(min(1.0, light_rgb.r * 1.12 + 0.02), light_rgb.g * 0.94, light_rgb.b * 0.68);\n" \
+	"    float straw = smoothstep(0.45, 0.88, blade_h) * fade_blade1;\n" \
+	"    col = lerp(col, dry_tint, saturate(dry_patch * (0.35 + 0.65 * straw) + straw * dry_amount * 0.18));\n" \
+	"    float tip_glow = smoothstep(0.58, 0.92, blade_h) * fade_blade1 * (0.08 + 0.16 * contrast);\n" \
+	"    col = saturate(col + tip_glow * float3(tip_rgb.r * 0.45, tip_rgb.g * 0.55, tip_rgb.b * 0.20));\n" \
+	"    h = saturate(0.15 + 0.42 * turf + 0.43 * blade_h - tr_indent * 0.26 + tr_berm * 0.08);\n" \
+	"    float eps = max(0.35, fw * 0.48);\n" \
+	"    float h_x = terrain_grass_turf_fbm(wxy + float2(eps, 0.0), warp);\n" \
+	"    float h_y = terrain_grass_turf_fbm(wxy + float2(0.0, eps), warp);\n" \
+	"    slope = (float2(h_x - turf_raw, h_y - turf_raw) * (0.42 / eps) + blade_g * 0.28) * fade_blade1 - tr_grad * 0.42;\n" \
+	"}\n" \
+	"\n" \
+	"float4 terrain_dirt_pebbles(float2 wxy, float scale, out float rim_ao)\n" \
+	"{\n" \
+	"    float2 p = wxy * scale;\n" \
+	"    float2 ip = floor(p);\n" \
+	"    float2 fp = p - ip;\n" \
+	"    float best_h = 0.0;\n" \
+	"    float best_tone = 0.5;\n" \
+	"    float2 best_grad = float2(0.0, 0.0);\n" \
+	"    rim_ao = 1.0;\n" \
+	"    [loop] for (int dy = -1; dy <= 1; ++dy) {\n" \
+	"        [loop] for (int dx = -1; dx <= 1; ++dx) {\n" \
+	"            int2 cell = int2(ip) + int2(dx, dy);\n" \
+	"            float h0 = terrain_hash(cell * 3 + int2(17, 41));\n" \
+	"            if (h0 < 0.48) continue;\n" \
+	"            float h1 = terrain_hash(cell * 3 + int2(61, 19));\n" \
+	"            float h2 = terrain_hash(cell * 5 + int2(23, 83));\n" \
+	"            float2 center = float2(dx, dy) + float2(h1, h2) * 0.76 + 0.12;\n" \
+	"            float2 d = fp - center;\n" \
+	"            float ang = h0 * 6.28318;\n" \
+	"            float ca = cos(ang);\n" \
+	"            float sa = sin(ang);\n" \
+	"            float2 ld = float2(d.x * ca + d.y * sa, (-d.x * sa + d.y * ca) * (1.25 + 0.45 * h2));\n" \
+	"            float rad = 0.16 + 0.16 * (h0 - 0.48) * 1.92;\n" \
+	"            float dist = length(ld) / rad;\n" \
+	"            float ph = saturate(1.0 - dist * dist);\n" \
+	"            float ring = smoothstep(0.85, 1.15, dist) * (1.0 - smoothstep(1.15, 1.55, dist));\n" \
+	"            rim_ao = min(rim_ao, 1.0 - 0.32 * ring);\n" \
+	"            if (ph > best_h) {\n" \
+	"                best_h = ph;\n" \
+	"                best_tone = h1;\n" \
+	"                best_grad = -d / max(rad, 0.05);\n" \
+	"            }\n" \
+	"        }\n" \
+	"    }\n" \
+	"    return float4(best_h, best_tone, best_grad.x, best_grad.y);\n" \
+	"}\n" \
+	"\n" \
+	"float terrain_dirt_clods(float2 wxy, float2 warp)\n" \
+	"{\n" \
+	"    float2 q = wxy + warp;\n" \
+	"    float2 a = float2(dot(q, float2(0.8660, 0.5000)), dot(q, float2(-0.5000, 0.8660)));\n" \
+	"    float2 b = float2(dot(q, float2(0.4226, -0.9063)), dot(q, float2(0.9063, 0.4226)));\n" \
+	"    float n0 = terrain_value_noise(a * (1.0 / 14.0) + float2(5.7, 19.3));\n" \
+	"    float n1 = terrain_value_noise(b * (1.0 / 5.4) + float2(31.2, 11.8));\n" \
+	"    float n2 = terrain_value_noise(a * (1.0 / 2.3) + float2(67.4, 41.9));\n" \
+	"    float crack = 1.0 - smoothstep(0.0, 0.12, abs(n1 - 0.5));\n" \
+	"    return saturate(0.42 * n0 + 0.36 * n1 + 0.22 * n2 - 0.16 * crack);\n" \
+	"}\n" \
+	"\n" \
+	"void terrain_proc_dirt(uint slot, float2 wxy, float fw, float tr_indent, float tr_berm, float2 tr_grad, out float3 col, out float h, out float2 slope)\n" \
+	"{\n" \
+	"    float4 p0 = TerrainMaterialPalette.Load(int3(0, slot, 0));\n" \
+	"    float4 p1 = TerrainMaterialPalette.Load(int3(1, slot, 0));\n" \
+	"    float4 p2 = TerrainMaterialPalette.Load(int3(2, slot, 0));\n" \
+	"    float3 dark_rgb = p0.rgb;\n" \
+	"    float3 mid_rgb = p1.rgb;\n" \
+	"    float3 light_rgb = p2.rgb;\n" \
+	"    float contrast = p2.a;\n" \
+	"    float2 r1 = float2(dot(wxy, float2(0.8660, 0.5000)), dot(wxy, float2(-0.5000, 0.8660)));\n" \
+	"    float2 r2 = float2(dot(wxy, float2(0.4226, -0.9063)), dot(wxy, float2(0.9063, 0.4226)));\n" \
+	"    float2 r3 = float2(dot(wxy, float2(-0.7660, 0.6428)), dot(wxy, float2(-0.6428, -0.7660)));\n" \
+	"    float macro_a = terrain_value_noise(r1 * (1.0 / 115.0) + float2(13.2, 27.9));\n" \
+	"    float macro_b = terrain_value_noise(r2 * (1.0 / 42.0) + float2(51.4, 9.3));\n" \
+	"    float moisture = 0.58 * macro_a + 0.42 * macro_b;\n" \
+	"    float fade_clod = smoothstep(8.5, 1.5, fw);\n" \
+	"    float fade_pebble = smoothstep(3.2, 0.45, fw);\n" \
+	"    float fade_grit = smoothstep(1.8, 0.25, fw);\n" \
+	"    float2 warp = float2(macro_b - 0.5, macro_a - 0.5) * 5.2;\n" \
+	"    float clod_raw = terrain_dirt_clods(wxy, warp);\n" \
+	"    float clod = lerp(0.5, clod_raw, fade_clod);\n" \
+	"    float ao1, ao2;\n" \
+	"    float4 peb1 = terrain_dirt_pebbles(wxy, 0.34, ao1);\n" \
+	"    float4 peb2 = terrain_dirt_pebbles(wxy + float2(13.7, 29.4), 0.72, ao2);\n" \
+	"    float peb_h = lerp(0.0, max(peb1.x, peb2.x * 0.78), fade_pebble);\n" \
+	"    float peb_tone = lerp(peb1.y, peb2.y, step(peb1.x, peb2.x * 0.78));\n" \
+	"    float2 peb_g = lerp(peb1.zw, peb2.zw, step(peb1.x, peb2.x * 0.78));\n" \
+	"    float peb_ao = lerp(1.0, min(ao1, ao2), fade_pebble);\n" \
+	"    float grit_n = terrain_value_noise(r3 * 1.65 + float2(77.3, 19.1));\n" \
+	"    float grit = lerp(0.0, (grit_n - 0.5) * 0.32, fade_grit);\n" \
+	"    float level = saturate(0.34 * moisture + 0.52 * clod + 0.14 * (0.5 + grit));\n" \
+	"    float3 deep_rgb = dark_rgb * 0.64;\n" \
+	"    float3 dry_rgb = saturate(light_rgb * 1.08);\n" \
+	"    float3 c_lo = lerp(deep_rgb, mid_rgb, saturate(level * 2.0));\n" \
+	"    float3 c_hi = lerp(mid_rgb, dry_rgb, saturate((level - 0.5) * 2.0));\n" \
+	"    col = lerp(c_lo, c_hi, step(0.5, level)) * peb_ao;\n" \
+	"    float peb_mask = smoothstep(0.18, 0.52, peb_h);\n" \
+	"    float peb_lum = dot(mid_rgb, float3(0.299, 0.587, 0.114));\n" \
+	"    float3 stone_rgb = lerp(mid_rgb * 0.85, float3(peb_lum, peb_lum * 0.96, peb_lum * 0.90) * 1.28, 0.45 + 0.35 * peb_tone);\n" \
+	"    col = lerp(col, saturate(stone_rgb), peb_mask * (0.55 + 0.30 * contrast) * (1.0 - tr_indent * 0.6));\n" \
+	"    col = lerp(col, deep_rgb * 0.84, tr_indent * 0.40);\n" \
+	"    col = lerp(col, dry_rgb, tr_berm * 0.20);\n" \
+	"    h = saturate(0.18 + 0.52 * clod + 0.30 * peb_h - tr_indent * 0.30 + tr_berm * 0.10);\n" \
+	"    float eps = max(0.35, fw * 0.48);\n" \
+	"    float h_x = terrain_dirt_clods(wxy + float2(eps, 0.0), warp);\n" \
+	"    float h_y = terrain_dirt_clods(wxy + float2(0.0, eps), warp);\n" \
+	"    slope = (float2(h_x - clod_raw, h_y - clod_raw) * (0.55 / eps) + peb_g * (0.32 * peb_mask)) * fade_pebble - tr_grad * 0.68;\n" \
+	"}\n" \
+	"\n" \
+	"float terrain_sand_ripples(float2 wxy, float2 warp, float mask, float f1, float f2)\n" \
+	"{\n" \
+	"    float2 q = wxy + warp;\n" \
+	"    float bend1 = terrain_value_noise(q * (1.0 / 13.0) + float2(7.3, 19.1));\n" \
+	"    float bend2 = terrain_value_noise(q * (1.0 / 5.5) + float2(41.2, 13.7));\n" \
+	"    float phase1 = (q.x * 0.78 + q.y * 0.62) * 1.85 + 4.8 * bend1 + 1.6 * bend2;\n" \
+	"    float phase2 = (q.x * 0.54 + q.y * 0.84) * 3.10 + 3.4 * bend2;\n" \
+	"    float rip1 = 0.5 + 0.5 * sin(phase1);\n" \
+	"    float rip2 = 0.5 + 0.5 * sin(phase2);\n" \
+	"    float raw = lerp(0.5, rip1 * rip1 * 0.65 + rip2 * 0.35, f1 * 0.75 + f2 * 0.25);\n" \
+	"    return lerp(0.5, raw, mask);\n" \
+	"}\n" \
+	"\n" \
+	"float terrain_sand_drift(float2 wxy, float2 warp)\n" \
+	"{\n" \
+	"    float2 q = wxy + warp;\n" \
+	"    float2 a = float2(dot(q, float2(0.8660, 0.5000)), dot(q, float2(-0.5000, 0.8660)));\n" \
+	"    float2 b = float2(dot(q, float2(0.4226, -0.9063)), dot(q, float2(0.9063, 0.4226)));\n" \
+	"    float n0 = terrain_value_noise(a * (1.0 / 22.0) + float2(13.7, 29.3));\n" \
+	"    float n1 = terrain_value_noise(b * (1.0 / 8.2) + float2(53.1, 17.4));\n" \
+	"    float n2 = terrain_value_noise(a * (1.0 / 3.4) + float2(71.9, 61.2));\n" \
+	"    return 0.50 * n0 + 0.32 * n1 + 0.18 * n2;\n" \
+	"}\n" \
+	"\n" \
+	"void terrain_proc_sand(uint slot, float2 wxy, float fw, float tr_indent, float tr_berm, float2 tr_grad, out float3 col, out float h, out float2 slope)\n" \
+	"{\n" \
+	"    float4 p0 = TerrainMaterialPalette.Load(int3(0, slot, 0));\n" \
+	"    float4 p1 = TerrainMaterialPalette.Load(int3(1, slot, 0));\n" \
+	"    float4 p2 = TerrainMaterialPalette.Load(int3(2, slot, 0));\n" \
+	"    float3 dark_rgb = p0.rgb;\n" \
+	"    float3 mid_rgb = p1.rgb;\n" \
+	"    float3 light_rgb = p2.rgb;\n" \
+	"    float contrast = p2.a;\n" \
+	"    float2 r1 = float2(dot(wxy, float2(0.8660, 0.5000)), dot(wxy, float2(-0.5000, 0.8660)));\n" \
+	"    float2 r2 = float2(dot(wxy, float2(0.4226, -0.9063)), dot(wxy, float2(0.9063, 0.4226)));\n" \
+	"    float2 r3 = float2(dot(wxy, float2(-0.7660, 0.6428)), dot(wxy, float2(-0.6428, -0.7660)));\n" \
+	"    float macro_a = terrain_value_noise(r1 * (1.0 / 135.0) + float2(23.1, 11.7));\n" \
+	"    float macro_b = terrain_value_noise(r2 * (1.0 / 48.0) + float2(61.9, 37.4));\n" \
+	"    float dune = 0.58 * macro_a + 0.42 * macro_b;\n" \
+	"    float fade_drift = smoothstep(8.5, 1.5, fw);\n" \
+	"    float fade_rip1 = smoothstep(3.4, 0.55, fw);\n" \
+	"    float fade_rip2 = smoothstep(1.8, 0.28, fw);\n" \
+	"    float fade_grain = smoothstep(2.4, 0.25, fw);\n" \
+	"    float2 warp = float2(macro_b - 0.5, macro_a - 0.5) * 10.0;\n" \
+	"    float drift_raw = terrain_sand_drift(wxy, warp);\n" \
+	"    float drift = lerp(0.5, drift_raw, fade_drift);\n" \
+	"    float rip_mask = smoothstep(0.44, 0.82, macro_b) * 0.55;\n" \
+	"    float rip = terrain_sand_ripples(wxy, warp, rip_mask, fade_rip1, fade_rip2);\n" \
+	"    float g1 = terrain_value_noise(r1 * 1.45 + float2(43.2, 89.7));\n" \
+	"    float g2 = terrain_value_noise(r3 * 2.95 + float2(17.4, 53.8));\n" \
+	"    float grain = lerp(0.0, (0.55 * g1 + 0.45 * g2 - 0.5) * 0.34, fade_grain);\n" \
+	"    float speck_n = terrain_value_noise(r2 * 1.95 + float2(7.1, 31.3));\n" \
+	"    float speck_mask = smoothstep(0.76, 0.90, speck_n) * fade_rip2 * 0.36;\n" \
+	"    float level = saturate(0.40 * dune + 0.36 * drift + 0.14 * rip + 0.10 * 0.5 + grain);\n" \
+	"    float3 trough_rgb = dark_rgb * float3(0.90, 0.86, 0.82);\n" \
+	"    float3 crest_rgb = saturate(light_rgb * float3(1.05, 1.03, 0.98));\n" \
+	"    float3 c_lo = lerp(trough_rgb, mid_rgb, saturate(level * 2.0));\n" \
+	"    float3 c_hi = lerp(mid_rgb, crest_rgb, saturate((level - 0.5) * 2.0));\n" \
+	"    col = lerp(c_lo, c_hi, step(0.5, level));\n" \
+	"    float3 grit_col = lerp(dark_rgb * 0.78, light_rgb * 1.06, g1);\n" \
+	"    col = lerp(col, grit_col, speck_mask);\n" \
+	"    col = lerp(col, trough_rgb * 0.86, tr_indent * 0.38);\n" \
+	"    col = lerp(col, crest_rgb, tr_berm * 0.22);\n" \
+	"    float glint = smoothstep(0.88, 0.97, g2) * smoothstep(0.50, 0.85, drift) * (1.0 - tr_indent * 0.7) * fade_rip2 * (0.06 + 0.10 * contrast);\n" \
+	"    col = saturate(col + glint * crest_rgb);\n" \
+	"    h = saturate(0.24 + 0.30 * dune + 0.30 * drift + 0.16 * rip - tr_indent * 0.32 + tr_berm * 0.12);\n" \
+	"    float eps = max(0.40, fw * 0.50);\n" \
+	"    float h_c = 0.62 * drift_raw + 0.38 * rip;\n" \
+	"    float h_x = 0.62 * terrain_sand_drift(wxy + float2(eps, 0.0), warp)\n" \
+	"              + 0.38 * terrain_sand_ripples(wxy + float2(eps, 0.0), warp, rip_mask, fade_rip1, fade_rip2);\n" \
+	"    float h_y = 0.62 * terrain_sand_drift(wxy + float2(0.0, eps), warp)\n" \
+	"              + 0.38 * terrain_sand_ripples(wxy + float2(0.0, eps), warp, rip_mask, fade_rip1, fade_rip2);\n" \
+	"    slope = float2(h_x - h_c, h_y - h_c) * (0.28 * fade_rip1 / eps) - tr_grad * 0.72;\n" \
+	"}\n" \
+	"\n" \
+	"float terrain_snow_drifts(float2 wxy, float2 warp)\n" \
+	"{\n" \
+	"    float2 q = wxy + warp;\n" \
+	"    float2 a = float2(dot(q, float2(0.8660, 0.5000)), dot(q, float2(-0.5000, 0.8660)));\n" \
+	"    float2 b = float2(dot(q, float2(0.4226, -0.9063)), dot(q, float2(0.9063, 0.4226)));\n" \
+	"    float n0 = terrain_value_noise(a * float2(1.0 / 28.0, 1.0 / 17.0) + float2(9.4, 31.2));\n" \
+	"    float n1 = terrain_value_noise(b * float2(1.0 / 12.0, 1.0 / 7.5) + float2(47.1, 13.8));\n" \
+	"    float n2 = terrain_value_noise(a * (1.0 / 4.2) + float2(81.5, 29.7));\n" \
+	"    float pillow = smoothstep(0.15, 0.85, 0.58 * n0 + 0.42 * n1);\n" \
+	"    return 0.78 * pillow + 0.22 * n2;\n" \
+	"}\n" \
+	"\n" \
+	"void terrain_proc_snow(uint slot, float2 wxy, float fw, float indent, float berm, float2 indent_grad, out float3 col, out float h, out float2 slope)\n" \
+	"{\n" \
+	"    float4 p0 = TerrainMaterialPalette.Load(int3(0, slot, 0));\n" \
+	"    float4 p1 = TerrainMaterialPalette.Load(int3(1, slot, 0));\n" \
+	"    float4 p2 = TerrainMaterialPalette.Load(int3(2, slot, 0));\n" \
+	"    float3 dark_rgb = p0.rgb;\n" \
+	"    float3 mid_rgb = p1.rgb;\n" \
+	"    float3 light_rgb = p2.rgb;\n" \
+	"    float contrast = p2.a;\n" \
+	"    float2 r1 = float2(dot(wxy, float2(0.8660, 0.5000)), dot(wxy, float2(-0.5000, 0.8660)));\n" \
+	"    float2 r2 = float2(dot(wxy, float2(0.4226, -0.9063)), dot(wxy, float2(0.9063, 0.4226)));\n" \
+	"    float2 r3 = float2(dot(wxy, float2(-0.7660, 0.6428)), dot(wxy, float2(-0.6428, -0.7660)));\n" \
+	"    float macro_a = terrain_value_noise(r1 * (1.0 / 130.0) + float2(17.3, 41.9));\n" \
+	"    float macro_b = terrain_value_noise(r2 * (1.0 / 44.0) + float2(63.2, 11.5));\n" \
+	"    float bank = 0.56 * macro_a + 0.44 * macro_b;\n" \
+	"    float fade_drift = smoothstep(9.0, 1.5, fw);\n" \
+	"    float fade_crust = smoothstep(3.4, 0.45, fw);\n" \
+	"    float fade_sparkle = smoothstep(1.6, 0.22, fw);\n" \
+	"    float2 warp = float2(macro_b - 0.5, macro_a - 0.5) * 11.0;\n" \
+	"    float drift_raw = terrain_snow_drifts(wxy, warp);\n" \
+	"    float drift = lerp(0.5, drift_raw, fade_drift);\n" \
+	"    float powder1 = terrain_value_noise(r1 * 1.35 + float2(29.1, 73.4));\n" \
+	"    float powder2 = terrain_value_noise(r3 * 2.80 + float2(51.7, 19.2));\n" \
+	"    float powder = lerp(0.0, (0.55 * powder1 + 0.45 * powder2 - 0.5) * 0.20, fade_crust);\n" \
+	"    float level = saturate(0.36 * bank + 0.54 * drift + 0.10 * 0.5 + powder);\n" \
+	"    float3 shadow_rgb = dark_rgb * float3(0.84, 0.90, 1.00);\n" \
+	"    float3 crest_rgb = saturate(light_rgb * float3(1.04, 1.04, 1.02));\n" \
+	"    float3 c_lo = lerp(shadow_rgb, mid_rgb, saturate(level * 2.0));\n" \
+	"    float3 c_hi = lerp(mid_rgb, crest_rgb, saturate((level - 0.5) * 2.0));\n" \
+	"    col = lerp(c_lo, c_hi, step(0.5, level));\n" \
+	"    float3 trough_rgb = dark_rgb * float3(0.82, 0.88, 0.98);\n" \
+	"    float deep_slush = smoothstep(0.75, 0.98, indent);\n" \
+	"    trough_rgb = lerp(trough_rgb, dark_rgb * float3(0.74, 0.78, 0.84), deep_slush * 0.16);\n" \
+	"    col = lerp(col, trough_rgb, indent * 0.30);\n" \
+	"    col = lerp(col, crest_rgb, berm * 0.16);\n" \
+	"    float glint_n = terrain_value_noise(r2 * 3.45 + float2(87.3, 43.1));\n" \
+	"    float glint = smoothstep(0.89, 0.985, glint_n) * smoothstep(0.45, 0.82, drift) * (1.0 - indent * 0.7) * fade_sparkle * (0.10 + 0.14 * contrast);\n" \
+	"    col = saturate(col + glint * float3(0.95, 0.98, 1.0));\n" \
+	"    h = saturate(0.36 + 0.30 * bank + 0.34 * drift - indent * 0.24 + berm * 0.08);\n" \
+	"    float eps = max(0.42, fw * 0.50);\n" \
+	"    float h_x = terrain_snow_drifts(wxy + float2(eps, 0.0), warp);\n" \
+	"    float h_y = terrain_snow_drifts(wxy + float2(0.0, eps), warp);\n" \
+	"    slope = float2(h_x - drift_raw, h_y - drift_raw) * (0.40 * fade_crust / eps) - indent_grad * 0.52;\n" \
+	"}\n" \
+	"\n" \
+	"float4 terrain_rock_facets(float2 wxy, float scale, out float edge_dist)\n" \
+	"{\n" \
+	"    float2 p = wxy * scale;\n" \
+	"    float2 ip = floor(p);\n" \
+	"    float2 fp = p - ip;\n" \
+	"    float d1 = 8.0;\n" \
+	"    float d2 = 8.0;\n" \
+	"    float tone = 0.5;\n" \
+	"    float2 tilt = float2(0.0, 0.0);\n" \
+	"    [loop] for (int dy = -1; dy <= 1; ++dy) {\n" \
+	"        [loop] for (int dx = -1; dx <= 1; ++dx) {\n" \
+	"            int2 cell = int2(ip) + int2(dx, dy);\n" \
+	"            float h1 = terrain_hash(cell * 3 + int2(19, 37));\n" \
+	"            float h2 = terrain_hash(cell * 3 + int2(59, 83));\n" \
+	"            float2 center = float2(dx, dy) + float2(h1, h2) * 0.80 + 0.10;\n" \
+	"            float2 diff = center - fp;\n" \
+	"            float dist = length(diff);\n" \
+	"            if (dist < d1) {\n" \
+	"                d2 = d1;\n" \
+	"                d1 = dist;\n" \
+	"                tone = h1;\n" \
+	"                tilt = float2(h1 - 0.5, h2 - 0.5) * 1.4;\n" \
+	"            } else if (dist < d2) {\n" \
+	"                d2 = dist;\n" \
+	"            }\n" \
+	"        }\n" \
+	"    }\n" \
+	"    edge_dist = saturate(d2 - d1);\n" \
+	"    float slab_h = saturate(0.25 + 0.55 * tone + 0.20 * smoothstep(0.0, 0.22, edge_dist));\n" \
+	"    return float4(slab_h, tone, tilt.x, tilt.y);\n" \
+	"}\n" \
+	"\n" \
+	"float terrain_rock_strata(float2 wxy, float2 warp)\n" \
+	"{\n" \
+	"    float2 q = wxy + warp;\n" \
+	"    float2 a = float2(dot(q, float2(0.8660, 0.5000)), dot(q, float2(-0.5000, 0.8660)));\n" \
+	"    float2 b = float2(dot(q, float2(0.4226, -0.9063)), dot(q, float2(0.9063, 0.4226)));\n" \
+	"    float n0 = terrain_value_noise(a * (1.0 / 13.0) + float2(7.2, 23.8));\n" \
+	"    float n1 = terrain_value_noise(b * (1.0 / 5.2) + float2(41.6, 17.3));\n" \
+	"    float n2 = terrain_value_noise(a * (1.0 / 2.1) + float2(79.4, 53.1));\n" \
+	"    float ridge = 1.0 - abs(2.0 * n1 - 1.0);\n" \
+	"    return saturate(0.40 * n0 + 0.36 * ridge + 0.24 * n2);\n" \
+	"}\n" \
+	"\n" \
+	"void terrain_proc_rock(uint slot, float2 wxy, float fw, float tr_indent, float tr_berm, float2 tr_grad, out float3 col, out float h, out float2 slope)\n" \
+	"{\n" \
+	"    float4 p0 = TerrainMaterialPalette.Load(int3(0, slot, 0));\n" \
+	"    float4 p1 = TerrainMaterialPalette.Load(int3(1, slot, 0));\n" \
+	"    float4 p2 = TerrainMaterialPalette.Load(int3(2, slot, 0));\n" \
+	"    float3 dark_rgb = p0.rgb;\n" \
+	"    float3 mid_rgb = p1.rgb;\n" \
+	"    float3 light_rgb = p2.rgb;\n" \
+	"    float contrast = p2.a;\n" \
+	"    float2 r1 = float2(dot(wxy, float2(0.8660, 0.5000)), dot(wxy, float2(-0.5000, 0.8660)));\n" \
+	"    float2 r2 = float2(dot(wxy, float2(0.4226, -0.9063)), dot(wxy, float2(0.9063, 0.4226)));\n" \
+	"    float2 r3 = float2(dot(wxy, float2(-0.7660, 0.6428)), dot(wxy, float2(-0.6428, -0.7660)));\n" \
+	"    float macro_a = terrain_value_noise(r1 * (1.0 / 110.0) + float2(11.4, 37.2));\n" \
+	"    float macro_b = terrain_value_noise(r2 * (1.0 / 38.0) + float2(53.8, 19.6));\n" \
+	"    float mineral = 0.55 * macro_a + 0.45 * macro_b;\n" \
+	"    float fade_slab = smoothstep(7.5, 1.2, fw);\n" \
+	"    float fade_crack = smoothstep(3.6, 0.50, fw);\n" \
+	"    float fade_grit = smoothstep(1.9, 0.25, fw);\n" \
+	"    float2 warp = float2(macro_b - 0.5, macro_a - 0.5) * 6.0;\n" \
+	"    float strata_raw = terrain_rock_strata(wxy, warp);\n" \
+	"    float strata = lerp(0.5, strata_raw, fade_slab);\n" \
+	"    float edge1, edge2;\n" \
+	"    float4 fac1 = terrain_rock_facets(wxy + warp * 0.35, 0.16, edge1);\n" \
+	"    float4 fac2 = terrain_rock_facets(wxy + float2(19.3, 7.7) + warp * 0.2, 0.38, edge2);\n" \
+	"    float crack1 = 1.0 - smoothstep(0.02, 0.13, edge1);\n" \
+	"    float crack2 = 1.0 - smoothstep(0.02, 0.16, edge2);\n" \
+	"    float crack = saturate(crack1 * 0.78 + crack2 * 0.42) * fade_crack;\n" \
+	"    float edge_hi = smoothstep(0.11, 0.20, edge1) * (1.0 - smoothstep(0.20, 0.34, edge1)) * fade_crack;\n" \
+	"    float grit_n = terrain_value_noise(r3 * 1.85 + float2(67.2, 29.4));\n" \
+	"    float grit = lerp(0.0, (grit_n - 0.5) * 0.28, fade_grit);\n" \
+	"    float slab_tone = lerp(0.5, 0.62 * fac1.y + 0.38 * fac2.y, fade_slab);\n" \
+	"    float level = saturate(0.28 * mineral + 0.36 * strata + 0.36 * slab_tone + grit);\n" \
+	"    float3 deep_rgb = dark_rgb * 0.54;\n" \
+	"    float3 hi_rgb = saturate(light_rgb * 1.12);\n" \
+	"    float3 c_lo = lerp(deep_rgb, mid_rgb, saturate(level * 2.0));\n" \
+	"    float3 c_hi = lerp(mid_rgb, hi_rgb, saturate((level - 0.5) * 2.0));\n" \
+	"    col = lerp(c_lo, c_hi, step(0.5, level));\n" \
+	"    col *= (1.0 - 0.52 * crack);\n" \
+	"    col = saturate(col + edge_hi * (hi_rgb - mid_rgb + 0.04) * (0.28 + 0.22 * contrast));\n" \
+	"    col = lerp(col, deep_rgb * 0.88, tr_indent * 0.24);\n" \
+	"    h = saturate(0.20 + 0.40 * strata + 0.40 * fac1.x - 0.30 * crack - tr_indent * 0.08);\n" \
+	"    float eps = max(0.35, fw * 0.48);\n" \
+	"    float h_x = terrain_rock_strata(wxy + float2(eps, 0.0), warp);\n" \
+	"    float h_y = terrain_rock_strata(wxy + float2(0.0, eps), warp);\n" \
+	"    slope = (float2(h_x - strata_raw, h_y - strata_raw) * (0.62 / eps) + (fac1.zw * 0.30 + fac2.zw * 0.16)) * fade_crack - tr_grad * 0.14;\n" \
+	"}\n" \
+	"\n" \
+	"void terrain_proc_concrete(uint slot, float2 wxy, float fw, float tr_indent, float tr_berm, float2 tr_grad, out float3 col, out float h, out float2 slope)\n" \
+	"{\n" \
+	"    float4 p0 = TerrainMaterialPalette.Load(int3(0, slot, 0));\n" \
+	"    float4 p1 = TerrainMaterialPalette.Load(int3(1, slot, 0));\n" \
+	"    float4 p2 = TerrainMaterialPalette.Load(int3(2, slot, 0));\n" \
+	"    float4 snow_info = TerrainMaterialPalette.Load(int3(0, 0, 0));\n" \
+	"    float3 dark_rgb = p0.rgb;\n" \
+	"    float3 mid_rgb = p1.rgb;\n" \
+	"    float3 light_rgb = p2.rgb;\n" \
+	"    float2 r1 = float2(dot(wxy, float2(0.8660, 0.5000)), dot(wxy, float2(-0.5000, 0.8660)));\n" \
+	"    float2 r2 = float2(dot(wxy, float2(0.4226, -0.9063)), dot(wxy, float2(0.9063, 0.4226)));\n" \
+	"    float macro_a = terrain_value_noise(r1 * (1.0 / 95.0) + float2(11.7, 29.3));\n" \
+	"    float macro_b = terrain_value_noise(r2 * (1.0 / 34.0) + float2(53.2, 17.8));\n" \
+	"    float stain = 0.55 * macro_a + 0.45 * macro_b;\n" \
+	"    float fade_slab = smoothstep(6.0, 0.8, fw);\n" \
+	"    float fade_fine = smoothstep(2.2, 0.25, fw);\n" \
+	"    float2 slab_p = wxy * (1.0 / 26.0);\n" \
+	"    int2 slab_id = int2(floor(slab_p));\n" \
+	"    float2 slab_f = frac(slab_p);\n" \
+	"    float slab_tone = terrain_hash(slab_id * 3 + int2(19, 43));\n" \
+	"    float seam_x = min(slab_f.x, 1.0 - slab_f.x);\n" \
+	"    float seam_y = min(slab_f.y, 1.0 - slab_f.y);\n" \
+	"    float joint = (1.0 - smoothstep(0.008, 0.024, min(seam_x, seam_y))) * fade_slab;\n" \
+	"    float crack_n = terrain_value_noise(r1 * (1.0 / 7.5) + float2(macro_b * 2.5, macro_a * 2.5));\n" \
+	"    float crack = (1.0 - smoothstep(0.0, 0.045, abs(crack_n - 0.5))) * smoothstep(0.45, 0.78, macro_a) * fade_fine;\n" \
+	"    float g1 = terrain_value_noise(r1 * 1.85 + float2(71.3, 13.7));\n" \
+	"    float g2 = terrain_value_noise(r2 * 3.60 + float2(23.1, 67.9));\n" \
+	"    float grit = (0.55 * g1 + 0.45 * g2 - 0.5) * 0.24 * fade_fine;\n" \
+	"    float level = saturate(0.42 * stain + 0.22 * slab_tone + 0.36 * 0.5 + grit);\n" \
+	"    float3 c_lo = lerp(dark_rgb * 0.82, mid_rgb, saturate(level * 2.0));\n" \
+	"    float3 c_hi = lerp(mid_rgb, light_rgb * 1.06, saturate((level - 0.5) * 2.0));\n" \
+	"    col = lerp(c_lo, c_hi, step(0.5, level));\n" \
+	"    col *= (1.0 - 0.36 * joint - 0.28 * crack);\n" \
+	"    if (snow_info.a > 0.5) {\n" \
+	"        float frost = saturate(joint * 0.55 + smoothstep(0.58, 0.88, macro_b) * 0.22) * (1.0 - tr_indent * 0.7);\n" \
+	"        col = lerp(col, saturate(snow_info.rgb * 0.96), frost);\n" \
+	"    }\n" \
+	"    col = lerp(col, dark_rgb * 0.78, tr_indent * 0.22);\n" \
+	"    h = saturate(0.55 - 0.32 * joint - 0.16 * crack + grit * 0.4);\n" \
+	"    float gx = (slab_f.x < 0.03 ? 1.0 : (slab_f.x > 0.97 ? -1.0 : 0.0)) * joint;\n" \
+	"    float gy = (slab_f.y < 0.03 ? 1.0 : (slab_f.y > 0.97 ? -1.0 : 0.0)) * joint;\n" \
+	"    slope = float2(gx, gy) * 0.35 + float2(g1 - 0.5, g2 - 0.5) * (0.16 * fade_fine) - tr_grad * 0.10;\n" \
+	"}\n" \
+	"\n" \
+	"void terrain_proc_cobble(uint slot, float2 wxy, float fw, float tr_indent, float tr_berm, float2 tr_grad, out float3 col, out float h, out float2 slope)\n" \
+	"{\n" \
+	"    float4 p0 = TerrainMaterialPalette.Load(int3(0, slot, 0));\n" \
+	"    float4 p1 = TerrainMaterialPalette.Load(int3(1, slot, 0));\n" \
+	"    float4 p2 = TerrainMaterialPalette.Load(int3(2, slot, 0));\n" \
+	"    float4 p3 = TerrainMaterialPalette.Load(int3(3, slot, 0));\n" \
+	"    float4 snow_info = TerrainMaterialPalette.Load(int3(0, 0, 0));\n" \
+	"    float3 dark_rgb = p0.rgb;\n" \
+	"    float3 mid_rgb = p1.rgb;\n" \
+	"    float3 light_rgb = p2.rgb;\n" \
+	"    float3 soil_rgb = p3.rgb;\n" \
+	"    float2 r1 = float2(dot(wxy, float2(0.8660, 0.5000)), dot(wxy, float2(-0.5000, 0.8660)));\n" \
+	"    float macro = terrain_value_noise(r1 * (1.0 / 55.0) + float2(17.3, 41.2));\n" \
+	"    float fade_stone = smoothstep(3.6, 0.45, fw);\n" \
+	"    float fade_fine = smoothstep(1.8, 0.22, fw);\n" \
+	"    float2 warp = (float2(terrain_value_noise(wxy * 0.08 + float2(5.1, 13.7)),\n" \
+	"                          terrain_value_noise(wxy * 0.08 + float2(31.4, 7.9))) - 0.5) * 0.55;\n" \
+	"    float2 bp = (wxy + warp) * float2(1.0 / 3.2, 1.0 / 2.1);\n" \
+	"    float row_id = floor(bp.y);\n" \
+	"    float row_shift = (frac(row_id * 0.5) > 0.25) ? 0.5 : 0.0;\n" \
+	"    float2 sp = float2(bp.x + row_shift, bp.y);\n" \
+	"    int2 cid = int2(floor(sp));\n" \
+	"    float2 cf = frac(sp);\n" \
+	"    float h1 = terrain_hash(cid * 3 + int2(11, 29));\n" \
+	"    float h2 = terrain_hash(cid * 3 + int2(53, 71));\n" \
+	"    float2 d_edge = min(cf, 1.0 - cf);\n" \
+	"    float bevel_x = smoothstep(0.06, 0.22, d_edge.x);\n" \
+	"    float bevel_y = smoothstep(0.08, 0.26, d_edge.y);\n" \
+	"    float stone_mask = lerp(0.85, bevel_x * bevel_y, fade_stone);\n" \
+	"    float mortar = 1.0 - stone_mask;\n" \
+	"    float g1 = terrain_value_noise(r1 * 2.25 + float2(47.1, 83.2));\n" \
+	"    float grit = (g1 - 0.5) * 0.20 * fade_fine;\n" \
+	"    float level = saturate(0.32 * macro + 0.48 * h1 + 0.20 * stone_mask + grit);\n" \
+	"    float3 c_lo = lerp(dark_rgb * 0.78, mid_rgb, saturate(level * 2.0));\n" \
+	"    float3 c_hi = lerp(mid_rgb, light_rgb * 1.08, saturate((level - 0.5) * 2.0));\n" \
+	"    col = lerp(c_lo, c_hi, step(0.5, level));\n" \
+	"    float3 joint_col = dark_rgb * 0.52;\n" \
+	"    float green_hint = saturate((mid_rgb.g - max(mid_rgb.r, mid_rgb.b)) * 8.0);\n" \
+	"    if (green_hint > 0.05) {\n" \
+	"        joint_col = lerp(joint_col, soil_rgb * 0.85, green_hint * 0.65);\n" \
+	"    }\n" \
+	"    if (snow_info.a > 0.5) {\n" \
+	"        joint_col = lerp(joint_col, saturate(snow_info.rgb * 0.92), 0.65 * (1.0 - tr_indent * 0.6));\n" \
+	"    }\n" \
+	"    col = lerp(col, joint_col, mortar * 0.85);\n" \
+	"    col = lerp(col, dark_rgb * 0.76, tr_indent * 0.26);\n" \
+	"    h = saturate(0.22 + 0.56 * stone_mask + 0.22 * h2);\n" \
+	"    float gx = (cf.x < 0.22 ? 1.0 : (cf.x > 0.78 ? -1.0 : 0.0)) * (1.0 - bevel_x);\n" \
+	"    float gy = (cf.y < 0.26 ? 1.0 : (cf.y > 0.74 ? -1.0 : 0.0)) * (1.0 - bevel_y);\n" \
+	"    slope = (float2(gx, gy) * 0.52 + float2(h1 - 0.5, h2 - 0.5) * 0.16) * fade_stone - tr_grad * 0.16;\n" \
+	"}\n" \
+	"\n" \
+	"void terrain_proc_wood(uint slot, float2 wxy, float fw, float tr_indent, float tr_berm, float2 tr_grad, out float3 col, out float h, out float2 slope)\n" \
+	"{\n" \
+	"    float4 p0 = TerrainMaterialPalette.Load(int3(0, slot, 0));\n" \
+	"    float4 p1 = TerrainMaterialPalette.Load(int3(1, slot, 0));\n" \
+	"    float4 p2 = TerrainMaterialPalette.Load(int3(2, slot, 0));\n" \
+	"    float3 dark_rgb = p0.rgb;\n" \
+	"    float3 mid_rgb = p1.rgb;\n" \
+	"    float3 light_rgb = p2.rgb;\n" \
+	"    float fade_plank = smoothstep(4.5, 0.5, fw);\n" \
+	"    float fade_grain = smoothstep(2.0, 0.22, fw);\n" \
+	"    float2 pp = wxy * float2(1.0 / 16.0, 1.0 / 2.2);\n" \
+	"    float plank_row = floor(pp.y);\n" \
+	"    float shift = terrain_hash(int2((int)plank_row, 17));\n" \
+	"    float2 lp = float2(pp.x + shift, pp.y);\n" \
+	"    int2 pid = int2(floor(lp));\n" \
+	"    float2 pf = frac(lp);\n" \
+	"    float p_tone = terrain_hash(pid * 3 + int2(23, 59));\n" \
+	"    float seam_y = 1.0 - smoothstep(0.03, 0.11, min(pf.y, 1.0 - pf.y));\n" \
+	"    float seam_x = 1.0 - smoothstep(0.008, 0.025, min(pf.x, 1.0 - pf.x));\n" \
+	"    float seam = saturate(seam_y + seam_x) * fade_plank;\n" \
+	"    float ring_warp = terrain_value_noise(wxy * float2(0.12, 0.65) + float2(p_tone * 37.0, 11.3)) * 5.0;\n" \
+	"    float grain = (0.5 + 0.5 * sin(wxy.y * 4.2 + ring_warp)) * fade_grain + (1.0 - fade_grain) * 0.5;\n" \
+	"    float level = saturate(0.35 * p_tone + 0.45 * grain + 0.20 * (1.0 - seam));\n" \
+	"    float3 c_lo = lerp(dark_rgb * 0.72, mid_rgb, saturate(level * 2.0));\n" \
+	"    float3 c_hi = lerp(mid_rgb, light_rgb * 1.08, saturate((level - 0.5) * 2.0));\n" \
+	"    col = lerp(c_lo, c_hi, step(0.5, level));\n" \
+	"    col *= (1.0 - 0.55 * seam);\n" \
+	"    col = lerp(col, dark_rgb * 0.80, tr_indent * 0.22);\n" \
+	"    h = saturate(0.60 - 0.42 * seam + 0.12 * grain);\n" \
+	"    float gy = (pf.y < 0.11 ? 1.0 : (pf.y > 0.89 ? -1.0 : 0.0)) * seam_y;\n" \
+	"    slope = float2(0.0, gy) * (0.45 * fade_plank) - tr_grad * 0.12;\n" \
+	"}\n" \
+	"\n" \
+	"void terrain_proc_material(uint slot, float2 wxy, float fw, out float3 col, out float h, out float2 slope)\n" \
+	"{\n" \
+	"    float tr_indent, tr_berm;\n" \
+	"    float2 tr_grad;\n" \
+	"    terrain_sample_trail(wxy, tr_indent, tr_berm, tr_grad);\n" \
+	"    float kind = TerrainMaterialPalette.Load(int3(0, slot, 0)).a;\n" \
+	"    [branch] if (kind < 1.5) {\n" \
+	"        terrain_proc_grass(slot, wxy, fw, tr_indent, tr_berm, tr_grad, col, h, slope);\n" \
+	"    } else [branch] if (kind < 2.5) {\n" \
+	"        terrain_proc_dirt(slot, wxy, fw, tr_indent, tr_berm, tr_grad, col, h, slope);\n" \
+	"    } else [branch] if (kind < 3.5) {\n" \
+	"        terrain_proc_sand(slot, wxy, fw, tr_indent, tr_berm, tr_grad, col, h, slope);\n" \
+	"    } else [branch] if (kind < 4.5) {\n" \
+	"        terrain_proc_snow(slot, wxy, fw, tr_indent, tr_berm, tr_grad, col, h, slope);\n" \
+	"    } else [branch] if (kind < 5.5) {\n" \
+	"        terrain_proc_rock(slot, wxy, fw, tr_indent, tr_berm, tr_grad, col, h, slope);\n" \
+	"    } else [branch] if (kind < 6.5) {\n" \
+	"        terrain_proc_concrete(slot, wxy, fw, tr_indent, tr_berm, tr_grad, col, h, slope);\n" \
+	"    } else [branch] if (kind < 7.5) {\n" \
+	"        terrain_proc_cobble(slot, wxy, fw, tr_indent, tr_berm, tr_grad, col, h, slope);\n" \
+	"    } else {\n" \
+	"        terrain_proc_wood(slot, wxy, fw, tr_indent, tr_berm, tr_grad, col, h, slope);\n" \
+	"    }\n" \
+	"}\n" \
+	"\n"
+
+#define TERRAIN_RELIGHT_PROC_SAMPLING \
+	TERRAIN_RELIGHT_HEAD \
+	TERRAIN_PROCEDURAL_FUNCTIONS \
+	"float3 terrain_relight(float4 position, float3 base)\n" \
+	TERRAIN_RELIGHT_NORMAL \
+	"    normal = normalize(normal + float3(-terrain_proc_slope.x, -terrain_proc_slope.y, 0.0));\n" \
+	TERRAIN_RELIGHT_LIGHT
+
+#define TERRAIN_RELIEF_PROC_SAMPLING \
+	TERRAIN_RELIGHT_HEAD \
+	TERRAIN_RELIEF_FUNCTIONS \
+	TERRAIN_LEDGE_FUNCTIONS \
+	TERRAIN_PROCEDURAL_FUNCTIONS \
+	"float3 terrain_relight(float4 position, float3 base, float2 relief_uv, float2 relief_slope)\n" \
+	TERRAIN_RELIGHT_NORMAL \
+	"    float proc_ledge = terrain_ledge_prepare(world.xyz, grid, normal);\n" \
+	"    relief_slope *= 1.0 - proc_ledge;\n" \
+	"    normal = terrain_relief_bend(normal, world.xyz, relief_uv, relief_slope);\n" \
+	"    normal = normalize(normal + float3(-terrain_proc_slope.x, -terrain_proc_slope.y, 0.0) * (1.0 - proc_ledge));\n" \
+	TERRAIN_RELIGHT_LIGHT
+
+#define TERRAIN_PROC_APPLY_TWO_LAYER \
+	"    float3 proc_w = terrain_proc_world(input.Position);\n" \
+	"    float proc_fw = max(length(ddx(proc_w.xy)), length(ddy(proc_w.xy)));\n" \
+	"    uint proc_slot0 = terrain_material_slot(input.TexCoord0);\n" \
+	"    uint proc_slot1 = terrain_material_slot(input.TexCoord1);\n" \
+	"    float proc_h0 = 0.5;\n" \
+	"    float proc_h1 = 0.5;\n" \
+	"    float2 proc_s0 = float2(0.0, 0.0);\n" \
+	"    float2 proc_s1 = float2(0.0, 0.0);\n" \
+	"    if (proc_slot0 > 0u) {\n" \
+	"        float3 proc_c0;\n" \
+	"        terrain_proc_material(proc_slot0, proc_w.xy, proc_fw, proc_c0, proc_h0, proc_s0);\n" \
+	"        texel0.rgb = proc_c0;\n" \
+	"    }\n" \
+	"    if (proc_slot1 > 0u) {\n" \
+	"        float3 proc_c1;\n" \
+	"        terrain_proc_material(proc_slot1, proc_w.xy, proc_fw, proc_c1, proc_h1, proc_s1);\n" \
+	"        texel1.rgb = proc_c1;\n" \
+	"    }\n" \
+	"    float proc_weight = (proc_slot0 > 0u || proc_slot1 > 0u)\n" \
+	"        ? terrain_proc_blend(proc_h0, proc_h1, input.Diffuse.a) : input.Diffuse.a;\n" \
+	"    terrain_proc_slope = lerp(proc_s0, proc_s1, proc_weight);\n" \
+	"    input.Diffuse.rgb = terrain_relight(input.Position, input.Diffuse.rgb);\n"
+
+#define TERRAIN_PROC_RELIEF_APPLY_TWO_LAYER \
+	"    float3 relief0 = terrain_relief_texel(input.TexCoord0);\n" \
+	"    float3 relief1 = terrain_relief_texel(input.TexCoord1);\n" \
+	"    float3 proc_w = terrain_proc_world(input.Position);\n" \
+	"    float proc_fw = max(length(ddx(proc_w.xy)), length(ddy(proc_w.xy)));\n" \
+	"    uint proc_slot0 = terrain_material_slot(input.TexCoord0);\n" \
+	"    uint proc_slot1 = terrain_material_slot(input.TexCoord1);\n" \
+	"    float2 proc_s0 = float2(0.0, 0.0);\n" \
+	"    float2 proc_s1 = float2(0.0, 0.0);\n" \
+	"    if (proc_slot0 > 0u) {\n" \
+	"        float3 proc_c0;\n" \
+	"        float proc_h0;\n" \
+	"        terrain_proc_material(proc_slot0, proc_w.xy, proc_fw, proc_c0, proc_h0, proc_s0);\n" \
+	"        texel0.rgb = proc_c0;\n" \
+	"        relief0 = float3(0.0, 0.0, proc_h0);\n" \
+	"    }\n" \
+	"    if (proc_slot1 > 0u) {\n" \
+	"        float3 proc_c1;\n" \
+	"        float proc_h1;\n" \
+	"        terrain_proc_material(proc_slot1, proc_w.xy, proc_fw, proc_c1, proc_h1, proc_s1);\n" \
+	"        texel1.rgb = proc_c1;\n" \
+	"        relief1 = float3(0.0, 0.0, proc_h1);\n" \
+	"    }\n" \
+	"    float relief_weight = terrain_relief_blend(relief0.z, relief1.z, input.Diffuse.a);\n" \
+	"    terrain_proc_slope = lerp(proc_s0, proc_s1, relief_weight);\n" \
+	"    input.Diffuse.rgb = terrain_relight(input.Position, input.Diffuse.rgb, input.TexCoord0,\n" \
+	"        lerp(relief0.xy, relief1.xy, relief_weight));\n"
+
+#define TERRAIN_PROC_APPLY_ONE_LAYER \
+	"    float3 proc_w = terrain_proc_world(input.Position);\n" \
+	"    float proc_fw = max(length(ddx(proc_w.xy)), length(ddy(proc_w.xy)));\n" \
+	"    uint proc_slot0 = terrain_material_slot(input.TexCoord0);\n" \
+	"    float3 proc_c0 = float3(0.0, 0.0, 0.0);\n" \
+	"    if (proc_slot0 > 0u) {\n" \
+	"        float proc_h0;\n" \
+	"        terrain_proc_material(proc_slot0, proc_w.xy, proc_fw, proc_c0, proc_h0, terrain_proc_slope);\n" \
+	"        texel0.rgb = proc_c0;\n" \
+	"    }\n" \
+	"    input.Diffuse.rgb = terrain_relight(input.Position, input.Diffuse.rgb);\n"
+
+#define TERRAIN_PROC_RELIEF_APPLY_ONE_LAYER \
+	"    float3 relief0 = terrain_relief_texel(input.TexCoord0);\n" \
+	"    float3 proc_w = terrain_proc_world(input.Position);\n" \
+	"    float proc_fw = max(length(ddx(proc_w.xy)), length(ddy(proc_w.xy)));\n" \
+	"    uint proc_slot0 = terrain_material_slot(input.TexCoord0);\n" \
+	"    if (proc_slot0 > 0u) {\n" \
+	"        float3 proc_c0;\n" \
+	"        float proc_h0;\n" \
+	"        terrain_proc_material(proc_slot0, proc_w.xy, proc_fw, proc_c0, proc_h0, terrain_proc_slope);\n" \
+	"        texel0.rgb = proc_c0;\n" \
+	"        relief0 = float3(0.0, 0.0, proc_h0);\n" \
+	"    }\n" \
+	"    input.Diffuse.rgb = terrain_relight(input.Position, input.Diffuse.rgb, input.TexCoord0, relief0.xy);\n"
+
+#define TERRAIN_PROC_PREPARE_FF \
+	"    float3 proc_w = terrain_proc_world(input.Position);\n" \
+	"    float proc_fw = max(length(ddx(proc_w.xy)), length(ddy(proc_w.xy)));\n" \
+	"    uint proc_slot0 = terrain_material_slot(input.TexCoord0);\n" \
+	"    float3 proc_c0 = float3(0.0, 0.0, 0.0);\n" \
+	"    float proc_h0 = 0.5;\n" \
+	"    if (proc_slot0 > 0u) {\n" \
+	"        terrain_proc_material(proc_slot0, proc_w.xy, proc_fw, proc_c0, proc_h0, terrain_proc_slope);\n" \
+	"    }\n"
+
+#define TERRAIN_PROC_OPENING "lerp(texel0, texel1, proc_weight)"
+
+#define TERRAIN_ROAD_PROC_FUNCTIONS \
+	"Texture2D<float4> TerrainMaterialPalette : register(t13);\n" \
+	"Texture2D<float> TerrainSnowTrails : register(t14);\n" \
+	"static float2 terrain_road_slope = float2(0.0, 0.0);\n" \
+	"\n" \
+	"float3 terrain_road_world(float4 position)\n" \
+	"{\n" \
+	"    float2 ndc = float2(position.x * ShadowViewport.x * 2.0 - 1.0,\n" \
+	"                        1.0 - position.y * ShadowViewport.y * 2.0);\n" \
+	"    float4 world = mul(float4(ndc, position.z, 1.0), WorldFromClip);\n" \
+	"    return world.xyz / world.w;\n" \
+	"}\n" \
+	"\n" \
+	"float terrain_road_clods(float2 wxy, float2 warp)\n" \
+	"{\n" \
+	"    float2 q = wxy + warp;\n" \
+	"    float2 a = float2(dot(q, float2(0.8660, 0.5000)), dot(q, float2(-0.5000, 0.8660)));\n" \
+	"    float2 b = float2(dot(q, float2(0.4226, -0.9063)), dot(q, float2(0.9063, 0.4226)));\n" \
+	"    float n0 = terrain_value_noise(a * (1.0 / 12.0) + float2(7.3, 19.1));\n" \
+	"    float n1 = terrain_value_noise(b * (1.0 / 4.6) + float2(33.7, 13.4));\n" \
+	"    float n2 = terrain_value_noise(a * (1.0 / 2.0) + float2(61.8, 43.2));\n" \
+	"    return 0.44 * n0 + 0.34 * n1 + 0.22 * n2;\n" \
+	"}\n" \
+	"\n" \
+	"float3 terrain_proc_road(float4 texel, float2 wxy, float fw, float mode, out float2 slope)\n" \
+	"{\n" \
+	"    float4 snow_info = TerrainMaterialPalette.Load(int3(0, 0, 0));\n" \
+	"    float3 snow_rgb = snow_info.rgb;\n" \
+	"    float has_snow = snow_info.a;\n" \
+	"    float2 r1 = float2(dot(wxy, float2(0.8660, 0.5000)), dot(wxy, float2(-0.5000, 0.8660)));\n" \
+	"    float2 r2 = float2(dot(wxy, float2(0.4226, -0.9063)), dot(wxy, float2(0.9063, 0.4226)));\n" \
+	"    float2 r3 = float2(dot(wxy, float2(-0.7660, 0.6428)), dot(wxy, float2(-0.6428, -0.7660)));\n" \
+	"    float macro_a = terrain_value_noise(r1 * (1.0 / 85.0) + float2(11.2, 23.8));\n" \
+	"    float macro_b = terrain_value_noise(r2 * (1.0 / 32.0) + float2(47.6, 17.1));\n" \
+	"    float fade_med = smoothstep(6.0, 1.0, fw);\n" \
+	"    float fade_fine = smoothstep(2.2, 0.25, fw);\n" \
+	"    float g1 = terrain_value_noise(r1 * 1.55 + float2(29.4, 71.3));\n" \
+	"    float g2 = terrain_value_noise(r3 * 3.10 + float2(53.1, 19.7));\n" \
+	"    float grain = (0.55 * g1 + 0.45 * g2 - 0.5) * fade_fine;\n" \
+	"    float drift = 0.55 * terrain_value_noise(r1 * (1.0 / 18.0) + float2(19.3, 41.7))\n" \
+	"                + 0.45 * terrain_value_noise(r2 * (1.0 / 6.5) + float2(73.1, 29.4));\n" \
+	"    float tr_indent = 0.0;\n" \
+	"    float tr_berm = 0.0;\n" \
+	"    float2 tr_grad = float2(0.0, 0.0);\n" \
+	"    uint tw, th, hw, hh;\n" \
+	"    TerrainSnowTrails.GetDimensions(tw, th);\n" \
+	"    TerrainHeights.GetDimensions(hw, hh);\n" \
+	"    if (tw > 0 && th > 0 && hw > 0 && hh > 0) {\n" \
+	"        float2 nw1 = float2(terrain_value_noise(wxy * (1.0 / 9.5) + float2(13.7, 29.1)),\n" \
+	"                            terrain_value_noise(wxy * (1.0 / 9.5) + float2(57.3, 11.9))) - 0.5;\n" \
+	"        float2 nw2 = float2(terrain_value_noise(wxy * (1.0 / 3.4) + float2(41.2, 73.8)),\n" \
+	"                            terrain_value_noise(wxy * (1.0 / 3.4) + float2(89.4, 19.6))) - 0.5;\n" \
+	"        float2 suv = ((wxy + nw1 * 3.6 + nw2 * 1.4) * NormalMapParameters.y + NormalMapParameters.z) / float2(hw, hh);\n" \
+	"        float2 duv = float2(1.35 / (float)tw, 1.35 / (float)th);\n" \
+	"        float tc = TerrainSnowTrails.SampleLevel(Sampler0, suv, 0);\n" \
+	"        float tl = TerrainSnowTrails.SampleLevel(Sampler0, suv - float2(duv.x, 0.0), 0);\n" \
+	"        float tr = TerrainSnowTrails.SampleLevel(Sampler0, suv + float2(duv.x, 0.0), 0);\n" \
+	"        float td = TerrainSnowTrails.SampleLevel(Sampler0, suv - float2(0.0, duv.y), 0);\n" \
+	"        float tu = TerrainSnowTrails.SampleLevel(Sampler0, suv + float2(0.0, duv.y), 0);\n" \
+	"        tr_indent = saturate((tc * 2.0 + tl + tr + td + tu) * (1.0 / 6.0));\n" \
+	"        float nmax = max(max(tl, tr), max(td, tu));\n" \
+	"        tr_berm = smoothstep(0.06, 0.38, nmax - tr_indent) * (1.0 - tr_indent);\n" \
+	"        tr_grad = float2(tr - tl, tu - td);\n" \
+	"    }\n" \
+	"    float3 col = texel.rgb;\n" \
+	"    if (mode > 1.5) {\n" \
+	"        float2 warp = float2(macro_b - 0.5, macro_a - 0.5) * 4.2;\n" \
+	"        float clod_raw = terrain_road_clods(wxy, warp);\n" \
+	"        float clod = lerp(0.5, clod_raw, fade_med);\n" \
+	"        float luma = dot(texel.rgb, float3(0.299, 0.587, 0.114));\n" \
+	"        float3 earth_base = texel.rgb * (0.78 + 0.44 * clod + 0.22 * grain);\n" \
+	"        col = saturate(earth_base);\n" \
+	"        if (has_snow > 0.5) {\n" \
+	"            float3 slush_tint = lerp(col, snow_rgb * float3(0.48, 0.54, 0.62), 0.42);\n" \
+	"            float rut_mask = 1.0 - smoothstep(0.18, 0.52, luma);\n" \
+	"            float edge_snow = (1.0 - smoothstep(0.22, 0.88, texel.a)) * smoothstep(0.24, 0.70, drift);\n" \
+	"            float crown_snow = (1.0 - rut_mask) * smoothstep(0.32, 0.72, drift) * 0.72;\n" \
+	"            float snow_cover = saturate(edge_snow * 0.92 + crown_snow + smoothstep(0.56, 0.86, drift) * 0.30);\n" \
+	"            float3 drift_snow = snow_rgb * (0.88 + 0.18 * drift + 0.08 * grain);\n" \
+	"            col = lerp(slush_tint, saturate(drift_snow), snow_cover);\n" \
+	"            float3 tr_trough = snow_rgb * float3(0.66, 0.74, 0.84);\n" \
+	"            col = lerp(col, tr_trough, tr_indent * 0.34);\n" \
+	"            col = lerp(col, saturate(snow_rgb * 1.04), tr_berm * 0.16 * snow_cover);\n" \
+	"        } else {\n" \
+	"            col = lerp(col, col * 0.70, tr_indent * 0.34);\n" \
+	"        }\n" \
+	"        float eps = max(0.38, fw * 0.48);\n" \
+	"        float hx = terrain_road_clods(wxy + float2(eps, 0.0), warp);\n" \
+	"        float hy = terrain_road_clods(wxy + float2(0.0, eps), warp);\n" \
+	"        slope = float2(hx - clod_raw, hy - clod_raw) * (0.48 * fade_med / eps) - tr_grad * 0.52;\n" \
+	"    } else {\n" \
+	"        float weather = (0.55 * macro_a + 0.45 * macro_b - 0.5) * 0.10;\n" \
+	"        col = saturate(texel.rgb * (1.0 + weather + grain * 0.16));\n" \
+	"        if (has_snow > 0.5) {\n" \
+	"            float shoulder = (1.0 - smoothstep(0.35, 0.92, texel.a)) * smoothstep(0.28, 0.72, drift) * 0.68;\n" \
+	"            float frost = smoothstep(0.62, 0.88, drift) * 0.14;\n" \
+	"            float sc = saturate(shoulder + frost);\n" \
+	"            col = lerp(col, saturate(snow_rgb * (0.90 + 0.14 * drift)), sc);\n" \
+	"            col = lerp(col, col * 0.76, tr_indent * (0.20 + 0.35 * sc));\n" \
+	"        } else {\n" \
+	"            col = lerp(col, col * 0.86, tr_indent * 0.22);\n" \
+	"        }\n" \
+	"        slope = float2(g1 - 0.5, g2 - 0.5) * (0.14 * fade_fine) - tr_grad * 0.24;\n" \
+	"    }\n" \
+	"    return col;\n" \
+	"}\n" \
+	"\n"
+
+#define TERRAIN_RELIGHT_ROAD_SAMPLING \
+	TERRAIN_RELIGHT_HEAD \
+	TERRAIN_ROAD_PROC_FUNCTIONS \
+	"float3 terrain_relight(float4 position, float3 base)\n" \
+	TERRAIN_RELIGHT_NORMAL \
+	"    normal = normalize(normal + float3(-terrain_road_slope.x, -terrain_road_slope.y, 0.0));\n" \
+	TERRAIN_RELIGHT_LIGHT
+
+#define TERRAIN_ROAD_APPLY_PAVED \
+	"    float3 road_w = terrain_road_world(input.Position);\n" \
+	"    float road_fw = max(length(ddx(road_w.xy)), length(ddy(road_w.xy)));\n" \
+	"    texel0.rgb = terrain_proc_road(texel0, road_w.xy, road_fw, 1.0, terrain_road_slope);\n" \
+	"    input.Diffuse.rgb = terrain_relight(input.Position, input.Diffuse.rgb);\n"
+
+#define TERRAIN_ROAD_APPLY_DIRT \
+	"    float3 road_w = terrain_road_world(input.Position);\n" \
+	"    float road_fw = max(length(ddx(road_w.xy)), length(ddy(road_w.xy)));\n" \
+	"    texel0.rgb = terrain_proc_road(texel0, road_w.xy, road_fw, 2.0, terrain_road_slope);\n" \
+	"    input.Diffuse.rgb = terrain_relight(input.Position, input.Diffuse.rgb);\n"
 
 // A particle sprite fading out where it meets what is drawn behind it.  The scene's depth is a copy
 // taken after the opaque world was drawn (DX11BackendClass::Soft_Particle_Depth), read texel for

@@ -57,6 +57,8 @@
 #include "W3DDevice/GameClient/GroundMarks.h"
 #include "WW3D2/surfaceclass.h"
 #include "W3DDevice/GameClient/TerrainRelief.h"
+#include "W3DDevice/GameClient/TerrainProcedural.h"
+#include "Common/TerrainTypes.h"
 
 #include "W3DDevice/GameClient/TerrainTex.h"
 #include "W3DDevice/GameClient/WorldHeightMap.h"
@@ -440,6 +442,142 @@ Bool TerrainTextureClass::buildRelief(WorldHeightMap *htMap, std::vector<Unsigne
 	width = (Int)surface_desc.Width;
 	height = (Int)surface_desc.Height;
 	return true;
+}
+
+static TerrainProcedural::MaterialKind classifyProceduralTerrain(const AsciiString &className)
+{
+	const char *name = className.str();
+	const Bool namedGrass = TerrainProcedural::isGrassKeywordName(name);
+	const Bool namedDirt = TerrainProcedural::isDirtKeywordName(name);
+	const Bool namedSand = TerrainProcedural::isSandKeywordName(name);
+	const Bool namedSnow = TerrainProcedural::isSnowKeywordName(name);
+	const Bool namedRock = TerrainProcedural::isRockKeywordName(name);
+	const Bool namedConcrete = TerrainProcedural::isConcreteKeywordName(name);
+	const Bool namedCobble = TerrainProcedural::isCobbleKeywordName(name);
+	const Bool namedWood = TerrainProcedural::isWoodKeywordName(name);
+	TerrainType *terrain = TheTerrainTypes != NULL ? TheTerrainTypes->findTerrain(className) : NULL;
+	if (terrain == NULL) {
+		if (namedWood) return TerrainProcedural::MATERIAL_WOOD;
+		if (namedCobble) return TerrainProcedural::MATERIAL_COBBLE;
+		if (namedConcrete) return TerrainProcedural::MATERIAL_CONCRETE;
+		if (namedSnow) return TerrainProcedural::MATERIAL_SNOW;
+		if (namedRock) return TerrainProcedural::MATERIAL_ROCK;
+		if (namedGrass && !TerrainProcedural::isExcludedGrassName(name)) return TerrainProcedural::MATERIAL_GRASS;
+		if (namedSand) return TerrainProcedural::MATERIAL_SAND;
+		if (namedDirt) return TerrainProcedural::MATERIAL_DIRT;
+		return TerrainProcedural::MATERIAL_NONE;
+	}
+	switch (terrain->getClass()) {
+	case TERRAIN_GRASS:
+	case TERRAIN_ACCENT_GRASS:
+		return TerrainProcedural::isExcludedGrassName(name)
+			? (namedCobble ? TerrainProcedural::MATERIAL_COBBLE : TerrainProcedural::MATERIAL_NONE)
+			: TerrainProcedural::MATERIAL_GRASS;
+	case TERRAIN_DIRT:
+		return TerrainProcedural::MATERIAL_DIRT;
+	case TERRAIN_DESERT_1:
+	case TERRAIN_DESERT_2:
+	case TERRAIN_DESERT_3:
+	case TERRAIN_LIVE_DESERT:
+	case TERRAIN_DRY_DESERT:
+	case TERRAIN_SAND:
+	case TERRAIN_ACCENT_SAND:
+	case TERRAIN_TROPICAL_BEACH:
+		return TerrainProcedural::MATERIAL_SAND;
+	case TERRAIN_SNOW_1:
+	case TERRAIN_SNOW_2:
+	case TERRAIN_SNOW_3:
+	case TERRAIN_RUGGED_SNOW:
+	case TERRAIN_FLAT_SNOW:
+		return TerrainProcedural::MATERIAL_SNOW;
+	case TERRAIN_ROCK:
+	case TERRAIN_ACCENT_ROCK:
+	case TERRAIN_RUGGED_MOUNTAIN:
+	case TERRAIN_CLIFF:
+		return TerrainProcedural::MATERIAL_ROCK;
+	case TERRAIN_ASPHALT:
+	case TERRAIN_CONCRETE:
+		return TerrainProcedural::MATERIAL_CONCRETE;
+	case TERRAIN_URBAN:
+		return namedCobble ? TerrainProcedural::MATERIAL_COBBLE : TerrainProcedural::MATERIAL_CONCRETE;
+	case TERRAIN_COBBLESTONE_GRASS:
+	case TERRAIN_RESIDENTIAL:
+	case TERRAIN_CHINA:
+	case TERRAIN_BEACH_PARK:
+		if (namedConcrete && !namedCobble) return TerrainProcedural::MATERIAL_CONCRETE;
+		if (namedGrass && !namedCobble && !TerrainProcedural::isExcludedGrassName(name)) return TerrainProcedural::MATERIAL_GRASS;
+		return TerrainProcedural::MATERIAL_COBBLE;
+	case TERRAIN_WOOD:
+		return TerrainProcedural::MATERIAL_WOOD;
+	case TERRAIN_BLEND_EDGES:
+		return TerrainProcedural::MATERIAL_NONE;
+	case TERRAIN_FIELD:
+	case TERRAIN_SWISS_1:
+	case TERRAIN_SWISS_2:
+	case TERRAIN_SWISS_3:
+	case TERRAIN_EASTERN_EUROPE_1:
+	case TERRAIN_EASTERN_EUROPE_2:
+	case TERRAIN_EASTERN_EUROPE_3:
+	case TERRAIN_TRANSITION:
+	case TERRAIN_NONE:
+		if (namedWood) return TerrainProcedural::MATERIAL_WOOD;
+		if (namedCobble) return TerrainProcedural::MATERIAL_COBBLE;
+		if (namedConcrete) return TerrainProcedural::MATERIAL_CONCRETE;
+		if (namedSnow) return TerrainProcedural::MATERIAL_SNOW;
+		if (namedRock) return TerrainProcedural::MATERIAL_ROCK;
+		if (namedGrass && !TerrainProcedural::isExcludedGrassName(name)) return TerrainProcedural::MATERIAL_GRASS;
+		if (namedSand) return TerrainProcedural::MATERIAL_SAND;
+		if (namedDirt) return TerrainProcedural::MATERIAL_DIRT;
+		return TerrainProcedural::MATERIAL_NONE;
+	default:
+		return TerrainProcedural::MATERIAL_NONE;
+	}
+}
+
+Int TerrainTextureClass::buildMaterials(WorldHeightMap *htMap, std::vector<UnsignedByte> &materialMap,
+	Int &width, Int &height, std::vector<float> &palette)
+{
+	width = 0;
+	height = 0;
+	if (Peek_D3D_Texture() == NULL || htMap == NULL) {
+		return 0;
+	}
+	IDirect3DSurface9 *surface_level;
+	D3DSURFACE_DESC surface_desc;
+	D3DLOCKED_RECT locked_rect;
+	if (Render_Failed(Peek_D3D_Texture()->GetSurfaceLevel(0, &surface_level))) {
+		return 0;
+	}
+	surface_level->GetDesc(&surface_desc);
+	const Bool fullColour = surface_desc.Format == D3DFMT_A8R8G8B8;
+	if ((!fullColour && surface_desc.Format != D3DFMT_A1R5G5B5)
+			|| Render_Failed(surface_level->LockRect(&locked_rect, NULL, D3DLOCK_READONLY))) {
+		surface_level->Release();
+		return 0;
+	}
+	std::vector<TerrainProcedural::Region> regions;
+	for (Int texClass = 0; texClass < htMap->m_numTextureClasses; texClass++) {
+		const ICoord2D origin = htMap->m_textureClasses[texClass].positionInTexture;
+		if (origin.x <= 0) continue;
+		const TerrainProcedural::MaterialKind kind = classifyProceduralTerrain(htMap->m_textureClasses[texClass].name);
+		if (kind == TerrainProcedural::MATERIAL_NONE) continue;
+		TerrainProcedural::Region region;
+		region.x = origin.x;
+		region.y = origin.y;
+		region.size = htMap->m_textureClasses[texClass].width * TILE_PIXEL_EXTENT;
+		region.kind = kind;
+		regions.push_back(region);
+	}
+	int mapWidth = 0;
+	int mapHeight = 0;
+	const Int slots = regions.empty() ? 0 : TerrainProcedural::build(
+		(const unsigned char *)locked_rect.pBits, (int)surface_desc.Width, (int)surface_desc.Height,
+		locked_rect.Pitch, fullColour != FALSE, regions, materialMap, mapWidth, mapHeight, palette);
+	surface_level->UnlockRect();
+	surface_level->Release();
+	width = mapWidth;
+	height = mapHeight;
+	return slots;
 }
 //=============================================================================
 // TerrainTextureClass::update

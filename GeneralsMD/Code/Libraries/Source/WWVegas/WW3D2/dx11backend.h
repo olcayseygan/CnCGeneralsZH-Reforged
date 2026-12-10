@@ -140,6 +140,15 @@ public:
 	// And the cliffs' ledges beside it at t11, four 32 bit words a height sample (TerrainLedges in
 	// TerrainRelief.h), read with Load.  Made again whole each time.
 	bool Set_Terrain_Ledges_Map(const unsigned int * texels, unsigned width, unsigned height);
+	void Set_Terrain_Procedural(bool on);
+	bool Set_Terrain_Material_Map(const unsigned char * indices, unsigned width, unsigned height,
+		const float * palette, unsigned paletteRows);
+	bool Holds_Terrain_Material_Map() const { return TerrainMaterialsView != NULL && TerrainMaterialPaletteView != NULL; }
+	bool Set_Terrain_Snow_Trails(const unsigned char * data, unsigned width, unsigned height);
+	bool Update_Terrain_Snow_Trails(const unsigned char * fullData, unsigned fullWidth,
+		unsigned minX, unsigned minY, unsigned maxX, unsigned maxY);
+	bool Holds_Terrain_Snow_Trails() const { return TerrainSnowTrailsView != NULL; }
+	void Set_Terrain_Road_Mode(unsigned mode);
 	// The heights for a post pass that wants the ground (the sun shafts tell casters from terrain by it),
 	// and how a world point finds its texel: cells a world unit, the border in cells, world units a byte.
 	ID3D11ShaderResourceView * Terrain_Heights_View() const { return TerrainHeightsView; }
@@ -1015,6 +1024,20 @@ private:
 	bool Terrain_Relief() const;
 	void Release_Terrain_Relief();
 	void Release_Terrain_Ledges();
+	bool TerrainProceduralOn;
+	ID3D11Texture2D * TerrainMaterialsTexture;
+	ID3D11ShaderResourceView * TerrainMaterialsView;
+	ID3D11Texture2D * TerrainMaterialPaletteTexture;
+	ID3D11ShaderResourceView * TerrainMaterialPaletteView;
+	ID3D11Texture2D * TerrainSnowTrailsTexture;
+	ID3D11ShaderResourceView * TerrainSnowTrailsView;
+	unsigned TerrainSnowTrailsWidth;
+	unsigned TerrainSnowTrailsHeight;
+	unsigned TerrainRoadMode;
+	bool Terrain_Procedural() const;
+	unsigned Terrain_Road_Mode() const;
+	void Release_Terrain_Materials();
+	void Release_Terrain_Snow_Trails();
 	// Set_Soft_Particles, and which fade the current draw takes (a SOFT_PARTICLE_* value).
 	bool SoftParticles;
 	bool SoftParticlesAllowed;
@@ -1352,6 +1375,9 @@ private:
 		// The atlas's relief at t10 and the cliffs' ledges at t11, for the Ground Relief option.
 		ID3D11ShaderResourceView * TerrainRelief;
 		ID3D11ShaderResourceView * TerrainLedges;
+		ID3D11ShaderResourceView * TerrainMaterials;
+		ID3D11ShaderResourceView * TerrainMaterialPalette;
+		ID3D11ShaderResourceView * TerrainSnowTrails;
 		ID3D11InputLayout * Layout;
 		ID3D11Buffer * VertexBuffer;
 		UINT VertexStride;

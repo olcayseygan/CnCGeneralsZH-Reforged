@@ -182,6 +182,7 @@ public:
 	void setNumIndices(Int num) {m_numRoadIndices=num;}
 	void setNumVertices(Int num) {m_numRoadVertices=num;}
 	Int getNumIndices(void) {return m_numRoadIndices;}
+	const char *getTextureName(void) const;
 #ifdef LOAD_TEST_ASSETS
 	void setAutoLoaded(void) {m_isAutoLoaded = true;};
 	Bool isAutoLoaded(void) {return m_isAutoLoaded;};

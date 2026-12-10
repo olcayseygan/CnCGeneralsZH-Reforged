@@ -43,6 +43,7 @@
 #include "Common/GameType.h"
 #include "WorldHeightMap.h"
 #include "BaseHeightMap.h"
+#include "TerrainSnowTrails.h"
 
 #define VERTEX_BUFFER_TILE_LENGTH	32		//tiles of side length 32 (grid of 33x33 vertices).
 
@@ -181,6 +182,13 @@ protected:
 	Bool m_reliefBuilt;							///< and whether the backend took it
 	Int m_ledgesVersion;						///< the terrain content the cliffs' ledges were last made from, -1 for none
 	Bool prepareRelief(void);				///< the relief up for this frame's atlas; whether the ground takes it
+	TextureClass *m_proceduralAtlas;		///< the atlas the procedural material map was last made from
+	Bool m_proceduralBuilt;						///< and whether the backend took it
+	Bool m_proceduralHasSnow;					///< whether this map has any procedural snow class
+	TerrainSnowTrails::Grid m_snowTrails;	///< client-side snow deformation trail map
+	UnsignedInt m_lastSnowTrailMs;			///< last wall-clock timestamp for snow trail fade
+	Bool prepareProceduralMaterials(void);	///< procedural material map and palettes up for this frame's atlas
+	void updateSnowTrails(void);				///< stamp ground units into the snow trail map
 public:
 	virtual Bool sunPerPixelBaked(void) const { return m_sunPerPixel; }
 protected:

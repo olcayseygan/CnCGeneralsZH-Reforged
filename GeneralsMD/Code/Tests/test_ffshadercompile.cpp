@@ -498,3 +498,32 @@ TEST(ffshadercompile_a_fire_billboard_burns_on_d3d11_and_sdl)
 	CHECK(compiles(compile, flame, D3D11_PROFILE));
 	CHECK(compiles(compile, fireball, D3D11_PROFILE));
 }
+
+TEST(ffshadercompile_procedural_grass_compiles_with_and_without_relief)
+{
+	CombinerDescription description;
+	memset(&description, 0, sizeof(description));
+	description.StageCount = 1;
+	description.Stages[0] = one_stage(D3DTOP_MODULATE, D3DTA_TEXTURE, D3DTA_DIFFUSE,
+		D3DTOP_SELECTARG2, D3DTA_TEXTURE, D3DTA_DIFFUSE, 0, true);
+	description.ShadowReceiving = true;
+	description.PixelPipeline.FogEnabled = true;
+	description.PixelPipeline.TerrainRelight = true;
+	description.PixelPipeline.TerrainProcedural = true;
+
+	std::string proc_only;
+	CHECK(CombinerShader_Generate(description, COMBINER_SHADER_TARGET_D3D11, proc_only));
+	CHECK(CombinerShader_Pipeline_Key(description.PixelPipeline).find(",P") != std::string::npos);
+
+	description.PixelPipeline.TerrainRelief = true;
+	std::string proc_relief;
+	CHECK(CombinerShader_Generate(description, COMBINER_SHADER_TARGET_D3D11, proc_relief));
+	CHECK(CombinerShader_Pipeline_Key(description.PixelPipeline).find(",N,P") != std::string::npos);
+
+	D3DCompileFunction compile = load_compiler();
+	if (compile == NULL) {
+		return;
+	}
+	CHECK(compiles(compile, proc_only, D3D11_PROFILE));
+	CHECK(compiles(compile, proc_relief, D3D11_PROFILE));
+}

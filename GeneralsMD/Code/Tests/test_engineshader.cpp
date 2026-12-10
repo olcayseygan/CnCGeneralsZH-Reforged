@@ -462,3 +462,59 @@ TEST(engineshader_writes_programs_the_compiler_accepts)
 	CHECK(compiles(compile, river_foam, EngineShader_Name(ENGINE_SHADER_WATER_RIVER_FOAM),
 		PIXEL_PROFILE));
 }
+
+TEST(engineshader_procedural_grass_compiles_for_terrain_and_roadnoise2)
+{
+	HMODULE module = LoadLibraryA("d3dcompiler_47.dll");
+	if (module == NULL) {
+		return;
+	}
+	D3DCompileFunction compile =
+		reinterpret_cast<D3DCompileFunction>(GetProcAddress(module, "D3DCompile"));
+	if (compile == NULL) {
+		return;
+	}
+	PixelPipelineDescription pipeline;
+	pipeline.FogEnabled = true;
+	pipeline.TerrainRelight = true;
+	pipeline.TerrainProcedural = true;
+
+	std::string hlsl;
+	CHECK(EngineShader_Pixel_Program(ENGINE_SHADER_TERRAIN_NOISE_2, pipeline, hlsl));
+	CHECK(contains(hlsl, "terrain_proc_material"));
+	CHECK(contains(hlsl, "terrain_proc_dirt"));
+	CHECK(contains(hlsl, "terrain_proc_sand"));
+	CHECK(contains(hlsl, "terrain_proc_snow"));
+	CHECK(contains(hlsl, "terrain_proc_rock"));
+	CHECK(contains(hlsl, "terrain_proc_concrete"));
+	CHECK(contains(hlsl, "terrain_proc_cobble"));
+	CHECK(contains(hlsl, "terrain_proc_wood"));
+	CHECK(compiles(compile, hlsl, "terrain_proc", PIXEL_PROFILE));
+
+	CHECK(EngineShader_Pixel_Program(ENGINE_SHADER_ROAD_NOISE_2, pipeline, hlsl));
+	CHECK(contains(hlsl, "terrain_proc_grass"));
+	CHECK(compiles(compile, hlsl, "roadnoise2_proc", PIXEL_PROFILE));
+
+	pipeline.TerrainRelief = true;
+	CHECK(EngineShader_Pixel_Program(ENGINE_SHADER_TERRAIN_NOISE_2, pipeline, hlsl));
+	CHECK(contains(hlsl, "terrain_proc_grass"));
+	CHECK(contains(hlsl, "terrain_relief_blend"));
+	CHECK(compiles(compile, hlsl, "terrain_relief_proc", PIXEL_PROFILE));
+
+	CHECK(EngineShader_Pixel_Program(ENGINE_SHADER_ROAD_NOISE_2, pipeline, hlsl));
+	CHECK(contains(hlsl, "terrain_proc_grass"));
+	CHECK(compiles(compile, hlsl, "roadnoise2_relief_proc", PIXEL_PROFILE));
+
+	PixelPipelineDescription road_pipeline;
+	road_pipeline.FogEnabled = true;
+	road_pipeline.TerrainRelight = true;
+	road_pipeline.TerrainRoadMode = 1;
+	CHECK(EngineShader_Pixel_Program(ENGINE_SHADER_ROAD_NOISE_2, road_pipeline, hlsl));
+	CHECK(contains(hlsl, "terrain_proc_road"));
+	CHECK(compiles(compile, hlsl, "roadnoise2_paved_proc", PIXEL_PROFILE));
+
+	road_pipeline.TerrainRoadMode = 2;
+	CHECK(EngineShader_Pixel_Program(ENGINE_SHADER_ROAD_NOISE_2, road_pipeline, hlsl));
+	CHECK(contains(hlsl, "terrain_proc_road"));
+	CHECK(compiles(compile, hlsl, "roadnoise2_dirt_proc", PIXEL_PROFILE));
+}

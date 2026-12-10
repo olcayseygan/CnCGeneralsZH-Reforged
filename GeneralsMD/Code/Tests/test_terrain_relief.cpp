@@ -5,6 +5,8 @@
 #include "test_harness.h"
 
 #include "W3DDevice/GameClient/TerrainRelief.h"
+#include "W3DDevice/GameClient/TerrainProcedural.h"
+#include "W3DDevice/GameClient/TerrainSnowTrails.h"
 
 #include <vector>
 
@@ -184,4 +186,77 @@ TEST(terrain_ledges_lid_rock_zone_and_top_edge)
 	TerrainLedges::build(w, h, heights.data(), 1.0f, 10.0f, cls.data(), classes, 64, 1536, false, out);
 	CHECK_EQ(out[(6 * w + 6) * 4 + 3] & 255u, 0u);
 	CHECK_EQ(out[(5 * w + 5) * 4 + 3] & 255u, 0u);
+}
+
+TEST(terrain_procedural_extracts_grass_palette_and_marks_atlas_region)
+{
+	std::vector<unsigned char> atlas((size_t)W * H * 4, 0);
+	for (int y = 0; y < N; ++y) {
+		for (int x = 0; x < N; ++x) {
+			unsigned char *px = &atlas[((size_t)(Y0 + y) * W + (X0 + x)) * 4];
+			const float t = (float)y / (float)(N - 1);
+			px[0] = (unsigned char)(30.0f + 40.0f * t);
+			px[1] = (unsigned char)(70.0f + 100.0f * t);
+			px[2] = (unsigned char)(40.0f + 60.0f * t);
+			px[3] = 255;
+		}
+	}
+	std::vector<TerrainProcedural::Region> regions(1);
+	regions[0].x = X0;
+	regions[0].y = Y0;
+	regions[0].size = N;
+	regions[0].kind = TerrainProcedural::MATERIAL_GRASS;
+	std::vector<unsigned char> map;
+	std::vector<float> palette;
+	int mapW = 0, mapH = 0;
+	const int slots = TerrainProcedural::build(atlas.data(), W, H, W * 4, true, regions, map, mapW, mapH, palette);
+	CHECK_EQ(slots, 1);
+	CHECK_EQ(mapW, W / TerrainProcedural::MAP_DOWNSCALE);
+	CHECK_EQ(mapH, H / TerrainProcedural::MAP_DOWNSCALE);
+	CHECK_EQ(map[(Y0 / TerrainProcedural::MAP_DOWNSCALE) * mapW + (X0 / TerrainProcedural::MAP_DOWNSCALE)], 1);
+	const float *slot1 = &palette[TerrainProcedural::PALETTE_FLOATS_PER_SLOT];
+	CHECK(slot1[1] < slot1[5]);
+	CHECK(slot1[5] < slot1[9]);
+	CHECK(slot1[3] > 0.5f);
+	CHECK(TerrainProcedural::isExcludedGrassName("CobblestoneGrass01"));
+	CHECK(!TerrainProcedural::isExcludedGrassName("GrassSwiss02"));
+	CHECK(TerrainProcedural::isDirtKeywordName("DirtEuropean01"));
+	CHECK(TerrainProcedural::isSandKeywordName("DesertDunes02"));
+	CHECK(TerrainProcedural::isSnowKeywordName("SnowRugged01"));
+	CHECK(TerrainProcedural::isRockKeywordName("CliffGranite03"));
+	CHECK(TerrainProcedural::isConcreteKeywordName("AsphaltUrban01"));
+	CHECK(TerrainProcedural::isCobbleKeywordName("CobblestonePlaza02"));
+	CHECK(TerrainProcedural::isWoodKeywordName("WoodDock01"));
+	CHECK(TerrainProcedural::isExcludedProceduralName("AsphaltRoad01"));
+}
+
+TEST(terrain_snow_trails_stamps_vehicle_treads_and_fades)
+{
+	TerrainSnowTrails::Grid grid;
+	grid.init(64, 64);
+	CHECK(grid.valid());
+	CHECK_EQ(grid.width(), 256);
+	grid.clearDirty();
+	grid.stampVehicle(32.0f, 32.0f, 1.0f, 0.0f, 0.9f, 1.2f);
+	CHECK(grid.isDirty());
+	int minX = 0, minY = 0, maxX = 0, maxY = 0;
+	grid.dirtyRect(minX, minY, maxX, maxY);
+	CHECK(maxX > minX && maxY > minY);
+	const unsigned char *buf = grid.data();
+	const int treadY = (int)((32.0f + 0.9f * TerrainSnowTrails::VEHICLE_TRACK_OFFSET_RATIO) * 4.0f);
+	const int centerX = 32 * 4;
+	const unsigned char before = buf[treadY * grid.width() + centerX];
+	CHECK(before > 120);
+	grid.clearDirty();
+	grid.fade(TerrainSnowTrails::FADE_INTERVAL_MS * 10);
+	CHECK(grid.isDirty());
+	CHECK_EQ(buf[treadY * grid.width() + centerX], before - 10);
+	grid.clearDirty();
+	grid.stampStructureBox(16.0f, 16.0f, 1.0f, 0.0f, 2.0f, 1.5f);
+	CHECK(grid.isDirty());
+	CHECK_EQ(buf[(16 * 4) * grid.width() + (16 * 4)], TerrainSnowTrails::STRUCTURE_FOOTPRINT_DEPTH);
+	grid.clearDirty();
+	grid.stampBasePath(16.0f, 16.0f, 26.0f, 16.0f);
+	CHECK(grid.isDirty());
+	CHECK(buf[(16 * 4) * grid.width() + (21 * 4)] > 50);
 }

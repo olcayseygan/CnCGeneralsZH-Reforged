@@ -68,6 +68,8 @@ public:
 	void setLOD(Int LOD);
 	/// The Ground Relief option's relief of this atlas (TerrainRelief.h), RGBA8 at the atlas's size.
 	Bool buildRelief(WorldHeightMap *htMap, std::vector<UnsignedByte> &relief, Int &width, Int &height);
+	/// Atlas material index map and per-class extracted palettes (TerrainProcedural.h).
+	Int buildMaterials(WorldHeightMap *htMap, std::vector<UnsignedByte> &materialMap, Int &width, Int &height, std::vector<float> &palette);
 };
 
 

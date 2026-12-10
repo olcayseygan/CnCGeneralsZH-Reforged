@@ -302,6 +302,7 @@ static NameKeyType		optionsTabID[ OPTIONS_PAGE_COUNT ] =
 
 // the screen's look, further down (menu package 8)
 static Bool lookLocked( GameWindow *control );
+static Bool lookMergedModel( GameWindow *control );
 static void lookShowViews( void );
 static void lookRefreshRows( void );
 static void lookShowPage( Int page );
@@ -1212,7 +1213,8 @@ static void fillCatalogWidgets( void )
 		if (isModernWaterOption(def))
 		{
 			// Hidden as well as unfilled, so the quality slider leaves them with their page.
-			widget->winHide(!waterSettingsSupported);
+			if (!lookMergedModel(widget))
+				widget->winHide(!waterSettingsSupported);
 			if (!waterSettingsSupported) continue;
 		}
 
@@ -1228,13 +1230,9 @@ static void fillCatalogWidgets( void )
 		}
 		if (strcmp(def.iniKey, "CloudStyle") == 0)
 		{
-			// The display is initialized before the shell. Query when the menu
-			// opens so a reused layout also reflects the current device.
+			// CloudStyle is a hidden preset-driven model; keep it hidden, disable when unsupported.
 			const Bool supported = HazardCloud::Supported();
-			widget->winHide(!supported);
-			GameWindow *label = TheWindowManager->winGetWindowFromId(
-				NULL, NAMEKEY("OptionsMenu.wnd:LabelCloudStyle"));
-			if (label) label->winHide(!supported);
+			widget->winEnable(supported);
 			if (!supported) continue;
 		}
 

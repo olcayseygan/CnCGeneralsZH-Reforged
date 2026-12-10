@@ -16173,7 +16173,8 @@ TEST(a_wood_is_planted_thick_and_thin_not_as_a_solid_grid)
 //-------------------------------------------------------------------------------------------------
 /** A river stretch cut off between a ford and the river's end, or between two fords, was left as a
 	square pond capping the line: seed 77 had one at each end of its river and seed 120 one between
-	two fords. The stretch goes dry with its ford now, so every water area on those maps is river. */
+	two fords. The stretch goes dry with its ford now, so every water area on those maps is river, but
+	for the wetland's pools, each under 200 cells. */
 //-------------------------------------------------------------------------------------------------
 TEST(a_ford_takes_the_short_stretch_beside_it_rather_than_leave_a_pond)
 {
@@ -16209,7 +16210,8 @@ TEST(a_ford_takes_the_short_stretch_beside_it_rather_than_leave_a_pond)
 			Real cells = fabsf( twice ) * 0.5f / ( MAP_XY_FACTOR * MAP_XY_FACTOR );
 			if( cells < 800.0f )
 				printf( "  seed %d: a water area of %.0f cells\n", settings.m_seed, cells );
-			CHECK( cells >= 800.0f );
+			// a wetland's pool is round and under RMG_WET_POOL_FILL's reach, far smaller than the old stubs
+			CHECK( cells >= 800.0f || cells < 200.0f );
 		}
 	}
 }
@@ -17204,8 +17206,8 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 	static const RMGFingerprint theFingerprints[] =
 	{
 		{ 0, 2, 64, 0, 0xF2BC9150 },
-		{ 12345, 4, 96, 0, 0xE25812C4 },
-		{ 7, 8, 128, 0, 0xB7C702C5 },
+		{ 12345, 4, 96, 0, 0x0DBA7ACB },
+		{ 7, 8, 128, 0, 0x90C65B4E },
 		{ 7, 4, 200, 1, 0xAC130315 },
 		{ 7, 6, 0, 6, 0x374F06AF },		// sym3, the symmetric team map for three teams of two
 	};
@@ -20038,7 +20040,16 @@ TEST(a_seed_picks_its_map_type_and_its_ground)
 	at two and four players on the Medium size cover every kind. A sweep of seeds 31 to 90 at two to
 	eight players over every size on 2026-12-11 met every check here on 58 maps: six players on a Tiny
 	massif map (seed 60, 196 cells) left no room for a ridge, and seven on an Extra Large canyon (seed 54)
-	kept cliff on 76% of a 344-cell ridge, the routes between seven bases having cut the rest. */
+	kept cliff on 76% of a 344-cell ridge, the routes between seven bases having cut the rest.
+
+	Filmed, the first cut showed what these numbers missed. The river was a film 0.1 to 1.4 world units
+	deep on a sand flat, all but a twentieth of it shallower than half a cliff step; the pools were
+	thrown back as puddles; a supply dock stood in the marsh; and the ridge rose 34 to 44 units, under
+	the highest hill elsewhere on half the seeds. So the river must be 4 units deep on the mean with no
+	more than a third of it shallow, a pool must survive as water, nothing is built in the marsh, and
+	the crest stands 55 units over its feet and 10 over the highest ground off it. Its ends came down
+	over an eighth of its length, ten to twenty cells, a ramp gentle enough to drive up onto the crest;
+	no full-height crest point may be reached from the first start. */
 //-------------------------------------------------------------------------------------------------
 TEST(every_natural_map_has_a_river_a_wetland_and_a_ridge_with_passes)
 {
@@ -20059,6 +20070,15 @@ TEST(every_natural_map_has_a_river_a_wetland_and_a_ridge_with_passes)
 			seed, features.m_mapType, settings.m_numPlayers, settings.m_playableCells, features.m_riverHalf, features.m_riverCells,
 			features.m_wetlandCells, features.m_wetlandPools, features.m_ridgeLength, features.m_ridgePasses,
 			100.0f * features.m_ridgeCliffShare, features.m_playable ? "playable" : "NOT PLAYABLE" );
+		printf( "    river depth %.1f, shallow %.0f%%; ridge crest %.1f, rise %.1f, highest else %.1f, %d crest points reached; %d buildings in the marsh\n",
+			features.m_riverDepth, 100.0f * features.m_riverShallowShare, features.m_ridgeCrest, features.m_ridgeRise,
+			features.m_highestElse, features.m_crestReached, features.m_marshBuildings );
+		CHECK_EQ( features.m_crestReached, 0 );
+		CHECK( features.m_riverDepth >= 4.0f );
+		CHECK( features.m_riverShallowShare <= 0.35f );
+		CHECK( features.m_ridgeRise >= 55.0f );
+		CHECK( features.m_ridgeCrest >= features.m_highestElse + 10.0f );
+		CHECK_EQ( features.m_marshBuildings, 0 );
 		CHECK( features.m_riverCells > settings.m_playableCells );
 		CHECK( features.m_wetlandCells >= 60 );
 		CHECK( features.m_wetlandPools >= 1 );

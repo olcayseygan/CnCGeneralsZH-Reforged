@@ -78,9 +78,18 @@ struct RandomMapFeatures
 	Int m_ridgeLength;				///< cells along the ridge's line, 0 for no ridge
 	Int m_ridgePasses;				///< passes cut through it
 	Real m_ridgeCliffShare;			///< of its full-height stretch, the share with a cliff on both faces
+	Real m_riverDepth;				///< world units, the mean depth of the river's water over its bed
+	Real m_riverShallowShare;		///< of the river's water cells, the share less than a cliff step deep
+	Real m_ridgeRise;				///< world units, the full-height crest's mean height over the ground either side
+	Real m_ridgeCrest;				///< world units, that crest's mean height
+	Real m_highestElse;				///< world units, the highest ground off the ridge
+	Int m_marshBuildings;			///< supply docks, derricks and town buildings standing in the marsh
+	Int m_crestReached;				///< full-height crest points a unit from the first start can drive onto
 
 	RandomMapFeatures() : m_mapType(0), m_playable(FALSE), m_riverCells(0), m_riverHalf(0.0f), m_wetlandCells(0),
-		m_wetlandPools(0), m_ridgeLength(0), m_ridgePasses(0), m_ridgeCliffShare(0.0f) { }
+		m_wetlandPools(0), m_ridgeLength(0), m_ridgePasses(0), m_ridgeCliffShare(0.0f), m_riverDepth(0.0f),
+		m_riverShallowShare(0.0f), m_ridgeRise(0.0f), m_ridgeCrest(0.0f), m_highestElse(0.0f), m_marshBuildings(0),
+		m_crestReached(0) { }
 };
 
 class RandomMapGenerator

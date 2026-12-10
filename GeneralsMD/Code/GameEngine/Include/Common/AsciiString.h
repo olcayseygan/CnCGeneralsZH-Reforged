@@ -123,6 +123,15 @@ private:
 		inline char* peek() { return (char*)(this+1); }
 	};
 
+	/** The most strings that may share one buffer.  The count is 16 bits: in a skirmish of 9 December
+		2026 every live particle system held a copy of its template's particle name, one name's buffer
+		was shared by more than 65,535 of them, and the copy that made 65,536 wrapped the count to 0.
+		A copy made after that set it to 1 with 65,537 strings on the buffer, so the next release freed
+		the buffer under all of them; every holder that went after that decremented the count of whatever
+		the allocator had put in the block since, and freed that too whenever it read 1.  A copy that
+		finds the count here takes a buffer of its own. */
+	enum { MAX_SHARES = 0xFFFF };
+
 	#ifdef _DEBUG
 	void validate() const;
 	#else
@@ -136,7 +145,10 @@ protected:
 
 	char* peek() const;
 	void releaseBuffer();
+	/// this holds no reference to stringSrc's buffer yet; take one, or copy the text when the buffer is full
+	Bool shareOrCopy(const AsciiString& stringSrc);
 	void ensureUniqueBufferOfSize(int numCharsNeeded, Bool preserveData, const char* strToCpy, const char* strToCat);
+	static void noteShareRefused(const char *text);
 
 public:
 
@@ -397,12 +409,33 @@ inline AsciiString::AsciiString(const char* s) : m_data(0)
 inline AsciiString::AsciiString(const AsciiString& stringSrc) : m_data(stringSrc.m_data)
 {
 	if (m_data)
-		/* relaxed: the caller already holds a reference to stringSrc, so the buffer cannot be
-			 destroyed underneath this and no memory is being published by the increment.  This is
-			 the same ordering every standard library uses for a shared_ptr's use count.  The
-			 decrement is the one that needs ordering - see releaseBuffer. */
-		m_data->m_refCount.fetch_add(1, std::memory_order_relaxed);
+		shareOrCopy(stringSrc);
 	validate();
+}
+
+// -----------------------------------------------------
+inline Bool AsciiString::shareOrCopy(const AsciiString& stringSrc)
+{
+	/* relaxed: the caller already holds a reference to stringSrc, so the buffer cannot be
+		 destroyed underneath this and no memory is being published by the increment.  This is
+		 the same ordering every standard library uses for a shared_ptr's use count.  The
+		 decrement is the one that needs ordering - see releaseBuffer.
+
+		 A compare and exchange, not a fetch and add: the count must never be written past
+		 MAX_SHARES, and an add that wrapped and was taken back off again would be a 0 for another
+		 thread to add to while this one was there.  A concurrent add or release only makes the
+		 exchange fail and read the count again. */
+	unsigned short count = m_data->m_refCount.load(std::memory_order_relaxed);
+	while (count != MAX_SHARES)
+	{
+		if (m_data->m_refCount.compare_exchange_weak(count, (unsigned short)(count + 1), std::memory_order_relaxed))
+			return TRUE;
+	}
+	// full: the same text in a buffer of this string's own
+	noteShareRefused(stringSrc.peek());
+	m_data = 0;
+	ensureUniqueBufferOfSize(strlen(stringSrc.peek()) + 1, false, stringSrc.peek(), NULL);
+	return FALSE;
 }
 
 // -----------------------------------------------------
@@ -492,7 +525,7 @@ inline void AsciiString::set(const AsciiString& stringSrc)
 
 		m_data = stringSrc.m_data;
 		if (m_data)
-			m_data->m_refCount.fetch_add(1, std::memory_order_relaxed);
+			shareOrCopy(stringSrc);
 	}
 	validate();
 }

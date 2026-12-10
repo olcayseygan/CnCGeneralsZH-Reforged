@@ -4606,7 +4606,7 @@ GUI:SuperweaponTurkiyeKarguSwarm_Short
 END
 
 GUI:RandomMapTemplate
-"Map type"
+"Theme"
 END
 
 GUI:RandomMapAnyTemplate

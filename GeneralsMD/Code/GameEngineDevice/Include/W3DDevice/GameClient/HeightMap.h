@@ -256,7 +256,12 @@ protected:
 	void freeIndexVertexBuffers(void);
 
 
-  
+
 };
+
+/// Whether the screen's ground drew the procedural look this frame (the roads' and tracks' gate).
+Bool TerrainProceduralDrawn(void);
+/// And whether the cell under a world point drew procedural: the old tread marks draw where it did not.
+Bool TerrainProceduralCoversPoint(Real x, Real y);
 
 #endif  // end __HEIGHTMAP_H_

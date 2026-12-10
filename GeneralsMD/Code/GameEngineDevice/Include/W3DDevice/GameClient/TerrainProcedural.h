@@ -235,9 +235,96 @@ inline void sampleBand(const float *binR, const float *binG, const float *binB,
 	}
 }
 
-inline void extractGrassPalette(const unsigned char *atlas, int pitch, bool fullColour,
-	const Region &region, float *slotOut)
+inline void readTexel(const unsigned char *atlas, int pitch, bool fullColour, int x, int y,
+	float &r, float &g, float &b)
 {
+	const unsigned char *row = atlas + (size_t)y * pitch;
+	if (fullColour) {
+		const unsigned char *texel = row + (size_t)x * 4;
+		b = texel[0] * (1.0f / 255.0f);
+		g = texel[1] * (1.0f / 255.0f);
+		r = texel[2] * (1.0f / 255.0f);
+	} else {
+		const unsigned short texel = (unsigned short)(row[x * 2] | (row[x * 2 + 1] << 8));
+		r = ((texel >> 10) & 31) * (1.0f / 31.0f);
+		g = ((texel >> 5) & 31) * (1.0f / 31.0f);
+		b = (texel & 31) * (1.0f / 31.0f);
+	}
+}
+
+// Painted snow: a bright, nearly grey or lilac texel.  The shader's terrain_painted_snow is the same
+// test with soft edges; a grass or dirt tile holding some lets it through over the procedural ground.
+inline bool isPaintedSnow(float r, float g, float b)
+{
+	const float hi = r > g ? (r > b ? r : b) : (g > b ? g : b);
+	const float lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
+	const float sat = hi > 0.001f ? (hi - lo) / hi : 0.0f;
+	const float luma = LUMA_RED * r + LUMA_GREEN * g + LUMA_BLUE * b;
+	return luma > 0.57f && sat < 0.24f && b > r * 0.80f;
+}
+
+// The share of a square of atlas texels that are not painted snow, 0 to 255, every second texel each
+// way: the grass and soil a snow tile lets show.  One byte a map cell, read bilinear, tells a cell's
+// green patch how its neighbours' compares, so a patch that ends on a cell's edge can fray out before it.
+inline unsigned char greenShare(const unsigned char *atlas, int pitch, bool fullColour, int x0, int y0, int size)
+{
+	int green = 0;
+	int count = 0;
+	for (int y = y0; y < y0 + size; y += 2) {
+		for (int x = x0; x < x0 + size; x += 2) {
+			float r, g, b;
+			readTexel(atlas, pitch, fullColour, x, y, r, g, b);
+			if (!isPaintedSnow(r, g, b)) {
+				green++;
+			}
+			count++;
+		}
+	}
+	return count > 0 ? (unsigned char)((green * 255 + count / 2) / count) : 0;
+}
+
+// The share of a region's texels that are painted snow, and their mean colour (left alone when none).
+inline float paintedSnowCoverage(const unsigned char *atlas, int pitch, bool fullColour, const Region &region,
+	float *meanOut = NULL)
+{
+	const int n = region.size;
+	if (n <= 0) {
+		return 0.0f;
+	}
+	int snowy = 0;
+	float sumR = 0.0f, sumG = 0.0f, sumB = 0.0f;
+	for (int y = 0; y < n; ++y) {
+		for (int x = 0; x < n; ++x) {
+			float r, g, b;
+			readTexel(atlas, pitch, fullColour, region.x + x, region.y + y, r, g, b);
+			if (isPaintedSnow(r, g, b)) {
+				++snowy;
+				sumR += r;
+				sumG += g;
+				sumB += b;
+			}
+		}
+	}
+	if (meanOut != NULL && snowy > 0) {
+		meanOut[0] = sumR / (float)snowy;
+		meanOut[1] = sumG / (float)snowy;
+		meanOut[2] = sumB / (float)snowy;
+	}
+	return (float)snowy / (float)(n * n);
+}
+
+const float SNOW_COVERAGE_MIN = 0.02f;
+const float SNOW_COVERAGE_PALETTE_MAX = 0.85f;
+
+inline void extractGrassPalette(const unsigned char *atlas, int pitch, bool fullColour,
+	const Region &region, bool mapHasSnow, float *slotOut)
+{
+	// A grass or dirt tile with painted snow keeps that snow (the shader lets it through), so its
+	// palette is taken from the rest of the painting: counted in, the snow paled the grass to olive.
+	// Only on a map with a snow class: pale beige dirt and pale grey grass pass the same colour test.
+	const bool groundKind = mapHasSnow && (region.kind == MATERIAL_GRASS || region.kind == MATERIAL_DIRT);
+	const float snowCoverage = groundKind ? paintedSnowCoverage(atlas, pitch, fullColour, region) : 0.0f;
+	const bool skipSnow = snowCoverage >= SNOW_COVERAGE_MIN && snowCoverage < SNOW_COVERAGE_PALETTE_MAX;
 	float binR[HISTOGRAM_BINS];
 	float binG[HISTOGRAM_BINS];
 	float binB[HISTOGRAM_BINS];
@@ -255,23 +342,15 @@ inline void extractGrassPalette(const unsigned char *atlas, int pitch, bool full
 	int warmCount = 0;
 	int dryCount = 0;
 	const int n = region.size;
-	const int totalCount = n * n;
+	int totalCount = 0;
 	for (int y = 0; y < n; ++y) {
-		const unsigned char *row = atlas + (size_t)(region.y + y) * pitch;
 		for (int x = 0; x < n; ++x) {
 			float r, g, b;
-			if (fullColour) {
-				const unsigned char *texel = row + (size_t)(region.x + x) * 4;
-				b = texel[0] * (1.0f / 255.0f);
-				g = texel[1] * (1.0f / 255.0f);
-				r = texel[2] * (1.0f / 255.0f);
-			} else {
-				const unsigned short texel = (unsigned short)(row[(region.x + x) * 2]
-					| (row[(region.x + x) * 2 + 1] << 8));
-				r = ((texel >> 10) & 31) * (1.0f / 31.0f);
-				g = ((texel >> 5) & 31) * (1.0f / 31.0f);
-				b = (texel & 31) * (1.0f / 31.0f);
+			readTexel(atlas, pitch, fullColour, region.x + x, region.y + y, r, g, b);
+			if (skipSnow && isPaintedSnow(r, g, b)) {
+				continue;
 			}
+			++totalCount;
 			const float luma = LUMA_RED * r + LUMA_GREEN * g + LUMA_BLUE * b;
 			int bin = (int)(luma * (float)(HISTOGRAM_BINS - 1) + 0.5f);
 			if (bin < 0) bin = 0;
@@ -337,7 +416,7 @@ inline void extractGrassPalette(const unsigned char *atlas, int pitch, bool full
 	slotOut[12] = soilR;
 	slotOut[13] = soilG;
 	slotOut[14] = soilB;
-	slotOut[15] = 1.0f;
+	slotOut[15] = snowCoverage >= SNOW_COVERAGE_MIN ? snowCoverage : 0.0f;
 }
 
 inline int build(const unsigned char *atlas, int atlasWidth, int atlasHeight, int pitch,
@@ -357,6 +436,10 @@ inline int build(const unsigned char *atlas, int atlasWidth, int atlasHeight, in
 	int nextSlot = 1;
 	float snowR = 0.0f, snowG = 0.0f, snowB = 0.0f;
 	int snowCount = 0;
+	bool mapHasSnow = false;
+	for (size_t r = 0; r < regions.size(); ++r) {
+		mapHasSnow = mapHasSnow || regions[r].kind == MATERIAL_SNOW;
+	}
 	for (size_t r = 0; r < regions.size(); ++r) {
 		const Region &region = regions[r];
 		if (region.kind == MATERIAL_NONE || nextSlot >= MAX_MATERIAL_SLOTS) {
@@ -370,8 +453,11 @@ inline int build(const unsigned char *atlas, int atlasWidth, int atlasHeight, in
 		}
 		const int slot = nextSlot++;
 		float *slotPtr = &palette[(size_t)slot * PALETTE_FLOATS_PER_SLOT];
-		extractGrassPalette(atlas, pitch, fullColour, region, slotPtr);
+		extractGrassPalette(atlas, pitch, fullColour, region, mapHasSnow, slotPtr);
 		if (region.kind == MATERIAL_SNOW) {
+			// A snow slot's middle colour is its painted snow's mean, so the shader can bring every
+			// snow class to the map's one snow (slot 0) and the tiles stop stepping in tint.
+			paintedSnowCoverage(atlas, pitch, fullColour, region, &slotPtr[4]);
 			snowR += slotPtr[4];
 			snowG += slotPtr[5];
 			snowB += slotPtr[6];

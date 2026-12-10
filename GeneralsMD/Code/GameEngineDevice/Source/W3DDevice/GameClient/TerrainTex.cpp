@@ -535,10 +535,13 @@ static TerrainProcedural::MaterialKind classifyProceduralTerrain(const AsciiStri
 }
 
 Int TerrainTextureClass::buildMaterials(WorldHeightMap *htMap, std::vector<UnsignedByte> &materialMap,
-	Int &width, Int &height, std::vector<float> &palette)
+	Int &width, Int &height, std::vector<float> &palette, std::vector<UnsignedByte> &proceduralCells,
+	std::vector<UnsignedByte> &greenCells)
 {
 	width = 0;
 	height = 0;
+	proceduralCells.clear();
+	greenCells.clear();
 	if (Peek_D3D_Texture() == NULL || htMap == NULL) {
 		return 0;
 	}
@@ -556,11 +559,13 @@ Int TerrainTextureClass::buildMaterials(WorldHeightMap *htMap, std::vector<Unsig
 		return 0;
 	}
 	std::vector<TerrainProcedural::Region> regions;
+	std::vector<UnsignedByte> classProcedural(htMap->m_numTextureClasses, 0);
 	for (Int texClass = 0; texClass < htMap->m_numTextureClasses; texClass++) {
 		const ICoord2D origin = htMap->m_textureClasses[texClass].positionInTexture;
 		if (origin.x <= 0) continue;
 		const TerrainProcedural::MaterialKind kind = classifyProceduralTerrain(htMap->m_textureClasses[texClass].name);
 		if (kind == TerrainProcedural::MATERIAL_NONE) continue;
+		classProcedural[texClass] = 1;
 		TerrainProcedural::Region region;
 		region.x = origin.x;
 		region.y = origin.y;
@@ -573,10 +578,52 @@ Int TerrainTextureClass::buildMaterials(WorldHeightMap *htMap, std::vector<Unsig
 	const Int slots = regions.empty() ? 0 : TerrainProcedural::build(
 		(const unsigned char *)locked_rect.pBits, (int)surface_desc.Width, (int)surface_desc.Height,
 		locked_rect.Pitch, fullColour != FALSE, regions, materialMap, mapWidth, mapHeight, palette);
-	surface_level->UnlockRect();
-	surface_level->Release();
 	width = mapWidth;
 	height = mapHeight;
+	if (slots > 0 && htMap->m_tileNdxes != NULL) {
+		// The base tile's class decides, as the shader's slot does; the old tread marks draw where it is 0.
+		const Int cellCount = htMap->m_width * htMap->m_height;
+		proceduralCells.assign((size_t)cellCount, 0);
+		greenCells.assign((size_t)cellCount, 0);
+		for (Int i = 0; i < cellCount; i++) {
+			const Int tile = htMap->m_tileNdxes[i] >> 2;
+			for (Int k = 0; k < htMap->m_numTextureClasses; k++) {
+				const TXTextureClass &texClass = htMap->m_textureClasses[k];
+				if (tile >= texClass.firstTile && tile < texClass.firstTile + texClass.numTiles) {
+					proceduralCells[i] = classProcedural[k];
+					break;
+				}
+			}
+			// The barest of the layers drawn on the cell: a blend's full side ends on the cell's edge as
+			// hard as a base tile does.
+			Short layers[3] = { htMap->m_tileNdxes[i], -1, -1 };
+			if (htMap->m_blendTileNdxes != NULL && htMap->m_blendTileNdxes[i] != 0) {
+				layers[1] = (Short)htMap->m_blendedTiles[htMap->m_blendTileNdxes[i]].blendNdx;
+			}
+			if (htMap->m_extraBlendTileNdxes != NULL && htMap->m_extraBlendTileNdxes[i] != 0) {
+				layers[2] = (Short)htMap->m_extraBlendedTiles[htMap->m_extraBlendTileNdxes[i]].blendNdx;
+			}
+			for (Int layer = 0; layer < 3; layer++) {
+				if (layers[layer] < 0) continue;
+				Real u[4], v[4];
+				htMap->getUVForTileIndex(i, layers[layer], u, v, FALSE);
+				const Int x0 = (Int)(min(min(u[0], u[1]), min(u[2], u[3])) * surface_desc.Width + 0.5f);
+				const Int x1 = (Int)(max(max(u[0], u[1]), max(u[2], u[3])) * surface_desc.Width + 0.5f);
+				const Int y0 = (Int)(min(min(v[0], v[1]), min(v[2], v[3])) * surface_desc.Height + 0.5f);
+				const Int y1 = (Int)(max(max(v[0], v[1]), max(v[2], v[3])) * surface_desc.Height + 0.5f);
+				const Int size = min(x1 - x0, y1 - y0);
+				if (size <= 0 || x0 < 0 || y0 < 0 || x0 + size > (Int)surface_desc.Width
+						|| y0 + size > (Int)surface_desc.Height) {
+					continue;
+				}
+				const UnsignedByte share = TerrainProcedural::greenShare((const unsigned char *)locked_rect.pBits,
+					locked_rect.Pitch, fullColour != FALSE, x0, y0, size);
+				greenCells[i] = max(greenCells[i], share);
+			}
+		}
+	}
+	surface_level->UnlockRect();
+	surface_level->Release();
 	return slots;
 }
 //=============================================================================

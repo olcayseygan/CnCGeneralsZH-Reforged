@@ -186,6 +186,11 @@ bool Direct3D11_Set_Terrain_Snow_Trails(const unsigned char * data, unsigned wid
 bool Direct3D11_Update_Terrain_Snow_Trails(const unsigned char * fullData, unsigned fullWidth,
 	unsigned minX, unsigned minY, unsigned maxX, unsigned maxY);
 bool Direct3D11_Holds_Terrain_Snow_Trails();
+// One byte a map cell at t15, the share of the cell's texels that are not painted snow.
+bool Direct3D11_Set_Terrain_Green_Cover(const unsigned char * data, unsigned width, unsigned height);
+// Drops the material map, its palette, the snow trails and the green cover, so a map that made none
+// holds no other map's.
+void Direct3D11_Release_Terrain_Procedural();
 void Direct3D11_Set_Terrain_Road_Mode(unsigned mode);
 
 // The draws that follow are sorted particle billboards, which fade where they meet the scene's

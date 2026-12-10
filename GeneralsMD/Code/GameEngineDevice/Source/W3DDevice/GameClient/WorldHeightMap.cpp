@@ -1772,10 +1772,12 @@ Bool WorldHeightMap::buildTerrainRelief(std::vector<UnsignedByte> &relief, Int &
 	return m_terrainTex != NULL && m_terrainTex->buildRelief(this, relief, width, height);
 }
 
-Int WorldHeightMap::buildTerrainMaterials(std::vector<UnsignedByte> &materialMap, Int &width, Int &height, std::vector<float> &palette)
+Int WorldHeightMap::buildTerrainMaterials(std::vector<UnsignedByte> &materialMap, Int &width, Int &height, std::vector<float> &palette,
+	std::vector<UnsignedByte> &proceduralCells, std::vector<UnsignedByte> &greenCells)
 {
 	getTerrainTexture();
-	return m_terrainTex != NULL ? m_terrainTex->buildMaterials(this, materialMap, width, height, palette) : 0;
+	return m_terrainTex != NULL
+		? m_terrainTex->buildMaterials(this, materialMap, width, height, palette, proceduralCells, greenCells) : 0;
 }
 
 Bool WorldHeightMap::buildTerrainLedges(std::vector<UnsignedInt> &ledges, Int &width, Int &height)

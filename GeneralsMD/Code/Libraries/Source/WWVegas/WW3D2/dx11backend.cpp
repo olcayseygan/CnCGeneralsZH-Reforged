@@ -382,6 +382,8 @@ DX11BackendClass::DX11BackendClass()
 	TerrainSnowTrailsView = NULL;
 	TerrainSnowTrailsWidth = 0;
 	TerrainSnowTrailsHeight = 0;
+	TerrainGreenCoverTexture = NULL;
+	TerrainGreenCoverView = NULL;
 	TerrainRoadMode = 0;
 	RayShadowsWanted = false;
 	RayShadowsRefused = false;
@@ -716,6 +718,7 @@ void DX11BackendClass::Shutdown()
 	Release_Terrain_Ledges();
 	Release_Terrain_Materials();
 	Release_Terrain_Snow_Trails();
+	Release_Terrain_Green_Cover();
 	Release_Shadow_Casters();
 	Release_Scene_Depth();
 	Release_Depth_Resolve();
@@ -2380,6 +2383,52 @@ void DX11BackendClass::Release_Terrain_Snow_Trails()
 	TerrainSnowTrailsWidth = 0;
 	TerrainSnowTrailsHeight = 0;
 	TerrainRoadMode = 0;
+	PipelineChanged = true;
+}
+
+bool DX11BackendClass::Set_Terrain_Green_Cover(const unsigned char * data, unsigned width, unsigned height)
+{
+	Release_Terrain_Green_Cover();
+	if (Device == NULL || data == NULL || width == 0 || height == 0) {
+		return false;
+	}
+	D3D11_TEXTURE2D_DESC desc;
+	memset(&desc, 0, sizeof(desc));
+	desc.Width = width;
+	desc.Height = height;
+	desc.MipLevels = 1;
+	desc.ArraySize = 1;
+	desc.Format = DXGI_FORMAT_R8_UNORM;
+	desc.SampleDesc.Count = 1;
+	desc.Usage = D3D11_USAGE_IMMUTABLE;
+	desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	D3D11_SUBRESOURCE_DATA initData;
+	memset(&initData, 0, sizeof(initData));
+	initData.pSysMem = data;
+	initData.SysMemPitch = width;
+	if (FAILED(Device->Get_Device()->CreateTexture2D(&desc, &initData, &TerrainGreenCoverTexture))) {
+		TerrainGreenCoverTexture = NULL;
+		return false;
+	}
+	if (FAILED(Device->Get_Device()->CreateShaderResourceView(TerrainGreenCoverTexture, NULL, &TerrainGreenCoverView))) {
+		TerrainGreenCoverView = NULL;
+		Release_Terrain_Green_Cover();
+		return false;
+	}
+	PipelineChanged = true;
+	return true;
+}
+
+void DX11BackendClass::Release_Terrain_Green_Cover()
+{
+	if (TerrainGreenCoverView != NULL) {
+		TerrainGreenCoverView->Release();
+		TerrainGreenCoverView = NULL;
+	}
+	if (TerrainGreenCoverTexture != NULL) {
+		TerrainGreenCoverTexture->Release();
+		TerrainGreenCoverTexture = NULL;
+	}
 	PipelineChanged = true;
 }
 
@@ -4704,15 +4753,16 @@ void DX11BackendClass::Bind_State_Objects()
 		}
 	}
 	if (Terrain_Procedural() || Terrain_Road_Mode() > 0) {
-		ID3D11ShaderResourceView * const views[3] = {
-			TerrainMaterialsView, TerrainMaterialPaletteView, TerrainSnowTrailsView
+		ID3D11ShaderResourceView * const views[4] = {
+			TerrainMaterialsView, TerrainMaterialPaletteView, TerrainSnowTrailsView, TerrainGreenCoverView
 		};
 		if (!known || views[0] != Bound.TerrainMaterials || views[1] != Bound.TerrainMaterialPalette
-				|| views[2] != Bound.TerrainSnowTrails) {
-			context->PSSetShaderResources(DX11_BACKEND_TEXTURE_STAGES + 8, 3, views);
+				|| views[2] != Bound.TerrainSnowTrails || views[3] != Bound.TerrainGreenCover) {
+			context->PSSetShaderResources(DX11_BACKEND_TEXTURE_STAGES + 8, 4, views);
 			Bound.TerrainMaterials = views[0];
 			Bound.TerrainMaterialPalette = views[1];
 			Bound.TerrainSnowTrails = views[2];
+			Bound.TerrainGreenCover = views[3];
 		}
 	}
 }

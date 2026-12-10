@@ -334,7 +334,8 @@ static bool generate_combiners(const CombinerDescription & description,
 		}
 		// The Ground Relief option's ledges over the atlas's texel, as the two layer ground draws them.
 		if (stage == 0 && relief && source.TextureBound) {
-			body += "    texel = terrain_ledge(texel);\n";
+			body += procedural ? "    texel = terrain_proc_ledge(texel, proc_w, proc_fw);\n"
+				: "    texel = terrain_ledge(texel);\n";
 		}
 		// The paint, kept for the team glow's brightness: a later stage's texel is a detail or an
 		// environment map, not the house colour's pattern.

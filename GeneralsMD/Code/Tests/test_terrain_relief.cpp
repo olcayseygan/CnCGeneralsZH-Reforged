@@ -230,6 +230,102 @@ TEST(terrain_procedural_extracts_grass_palette_and_marks_atlas_region)
 	CHECK(TerrainProcedural::isExcludedProceduralName("AsphaltRoad01"));
 }
 
+TEST(terrain_procedural_grass_with_painted_snow_keeps_green_palette_and_marks_coverage)
+{
+	std::vector<unsigned char> atlas((size_t)W * H * 4, 0);
+	for (int y = 0; y < N; ++y) {
+		for (int x = 0; x < N; ++x) {
+			unsigned char *px = &atlas[((size_t)(Y0 + y) * W + (X0 + x)) * 4];
+			const bool snow = x >= N / 2;
+			px[0] = snow ? 226 : 40;
+			px[1] = snow ? 214 : (unsigned char)(90 + (y & 31));
+			px[2] = snow ? 218 : 60;
+			px[3] = 255;
+		}
+	}
+	// the map needs a snow class for a grass tile's painted snow to count; the second region is it
+	std::vector<TerrainProcedural::Region> regions(2);
+	regions[0].x = X0;
+	regions[0].y = Y0;
+	regions[0].size = N;
+	regions[0].kind = TerrainProcedural::MATERIAL_GRASS;
+	regions[1] = regions[0];
+	regions[1].kind = TerrainProcedural::MATERIAL_SNOW;
+	std::vector<unsigned char> map;
+	std::vector<float> palette;
+	int mapW = 0, mapH = 0;
+	CHECK_EQ(TerrainProcedural::build(atlas.data(), W, H, W * 4, true, regions, map, mapW, mapH, palette), 2);
+	// the snow slot's middle colour is its painted snow's mean, and slot 0 the map's snow
+	const float *slot2 = &palette[2 * TerrainProcedural::PALETTE_FLOATS_PER_SLOT];
+	CHECK(slot2[4] > 0.8f && slot2[6] > 0.8f);
+	CHECK(palette[0] > 0.8f && palette[3] == 1.0f);
+	const float *slot1 = &palette[TerrainProcedural::PALETTE_FLOATS_PER_SLOT];
+	CHECK(slot1[15] > 0.45f && slot1[15] < 0.55f);
+	// light band green, not the snow's grey
+	CHECK(slot1[9] > slot1[8] + 0.1f);
+	CHECK(slot1[9] < 0.6f);
+	// a grass tile with no snow marks none
+	for (int y = 0; y < N; ++y) {
+		for (int x = N / 2; x < N; ++x) {
+			unsigned char *px = &atlas[((size_t)(Y0 + y) * W + (X0 + x)) * 4];
+			px[0] = 40;
+			px[1] = 120;
+			px[2] = 60;
+		}
+	}
+	TerrainProcedural::build(atlas.data(), W, H, W * 4, true, regions, map, mapW, mapH, palette);
+	CHECK_EQ(palette[TerrainProcedural::PALETTE_FLOATS_PER_SLOT + 15], 0.0f);
+}
+
+TEST(terrain_procedural_pale_dirt_on_a_map_without_snow_marks_no_snow)
+{
+	// (0.80, 0.74, 0.66) passes the painted snow colour test; with no snow class it is plain dirt
+	std::vector<unsigned char> atlas((size_t)W * H * 4, 0);
+	for (int y = 0; y < N; ++y) {
+		for (int x = 0; x < N; ++x) {
+			unsigned char *px = &atlas[((size_t)(Y0 + y) * W + (X0 + x)) * 4];
+			const bool pale = x >= N / 2;
+			px[0] = pale ? 168 : 70;
+			px[1] = pale ? 189 : 100;
+			px[2] = pale ? 204 : 130;
+			px[3] = 255;
+		}
+	}
+	std::vector<TerrainProcedural::Region> regions(1);
+	regions[0].x = X0;
+	regions[0].y = Y0;
+	regions[0].size = N;
+	regions[0].kind = TerrainProcedural::MATERIAL_DIRT;
+	std::vector<unsigned char> map;
+	std::vector<float> palette;
+	int mapW = 0, mapH = 0;
+	CHECK_EQ(TerrainProcedural::build(atlas.data(), W, H, W * 4, true, regions, map, mapW, mapH, palette), 1);
+	CHECK_EQ(palette[TerrainProcedural::PALETTE_FLOATS_PER_SLOT + 15], 0.0f);
+	// the pale half stays in the palette: its light band is the pale dirt
+	CHECK(palette[TerrainProcedural::PALETTE_FLOATS_PER_SLOT + 8] > 0.7f);
+}
+
+TEST(terrain_procedural_green_share_counts_the_texels_that_are_not_painted_snow)
+{
+	// left half green (BGRA 40,140,60), right half lilac painted snow (BGRA 225,205,215)
+	const int side = 32;
+	std::vector<unsigned char> atlas((size_t)side * side * 4, 0);
+	for (int y = 0; y < side; ++y) {
+		for (int x = 0; x < side; ++x) {
+			unsigned char *px = &atlas[((size_t)y * side + x) * 4];
+			const bool green = x < side / 2;
+			px[0] = green ? 40 : 225;
+			px[1] = green ? 140 : 205;
+			px[2] = green ? 60 : 215;
+			px[3] = 255;
+		}
+	}
+	const int half = TerrainProcedural::greenShare(atlas.data(), side * 4, true, 0, 0, side);
+	CHECK(half > 120 && half < 135);
+	CHECK_EQ((int)TerrainProcedural::greenShare(atlas.data(), side * 4, true, side / 2, 0, side / 2), 0);
+	CHECK_EQ((int)TerrainProcedural::greenShare(atlas.data(), side * 4, true, 0, 0, side / 2), 255);
+}
+
 TEST(terrain_snow_trails_stamps_vehicle_treads_and_fades)
 {
 	TerrainSnowTrails::Grid grid;

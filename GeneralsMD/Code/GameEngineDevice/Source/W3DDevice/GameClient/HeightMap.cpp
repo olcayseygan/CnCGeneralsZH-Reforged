@@ -119,6 +119,13 @@
 const Bool HALF_RES_MESH = false;
 
 HeightMapRenderObjClass *TheHeightMap = NULL;
+
+// Whether the screen's ground drew procedural this frame, and which map cells it drew so (one byte
+// a cell of the map's data, border included). The roads and the old tread marks ask both.
+static Bool s_proceduralDrawn = FALSE;
+static std::vector<UnsignedByte> s_proceduralCells;
+static Int s_proceduralCellsWidth = 0;
+static Int s_proceduralCellsBorder = 0;
 //-----------------------------------------------------------------------------
 //         Private Data                                                     
 //-----------------------------------------------------------------------------
@@ -196,6 +203,8 @@ Int HeightMapRenderObjClass::freeMapResources(void)
 	m_proceduralHasSnow = FALSE;
 	m_snowTrails.clear();
 	m_lastSnowTrailMs = 0;
+	s_proceduralDrawn = FALSE;
+	s_proceduralCells.clear();
 	m_ledgesVersion = -1;
 
 	return 0;
@@ -1416,13 +1425,35 @@ Bool HeightMapRenderObjClass::prepareRelief(void)
 	return m_reliefBuilt;
 }
 
-static Bool proceduralGrassWanted(void)
+Bool TerrainProceduralDrawn(void)
 {
-	const char *env = getenv("ZHR_PROC_GRASS");
-	if (env != NULL && env[0] == '0' && env[1] == '\0') {
+	return s_proceduralDrawn;
+}
+
+Bool TerrainProceduralCoversPoint(Real x, Real y)
+{
+	if (!s_proceduralDrawn || s_proceduralCellsWidth <= 0 || s_proceduralCells.empty()) {
 		return FALSE;
 	}
-	return TRUE;
+	const Int cellX = (Int)floorf(x / MAP_XY_FACTOR) + s_proceduralCellsBorder;
+	const Int cellY = (Int)floorf(y / MAP_XY_FACTOR) + s_proceduralCellsBorder;
+	const Int cellHeight = (Int)s_proceduralCells.size() / s_proceduralCellsWidth;
+	if (cellX < 0 || cellY < 0 || cellX >= s_proceduralCellsWidth || cellY >= cellHeight) {
+		return FALSE;
+	}
+	return s_proceduralCells[(size_t)cellY * s_proceduralCellsWidth + cellX] != 0;
+}
+
+static Bool proceduralGrassWanted(void)
+{
+	if (TheGlobalData == NULL || TheGlobalData->m_classicGraphics) {
+		return FALSE;
+	}
+	const char *env = getenv("ZHR_PROC_GRASS");
+	if (env != NULL && env[0] != '\0') {
+		return !(env[0] == '0' && env[1] == '\0');
+	}
+	return TheGlobalData->m_proceduralTerrain;
 }
 
 Bool HeightMapRenderObjClass::prepareProceduralMaterials(void)
@@ -1435,11 +1466,22 @@ Bool HeightMapRenderObjClass::prepareProceduralMaterials(void)
 		const Int start = (Int)Clock_Milliseconds_Coarse();
 		std::vector<UnsignedByte> materialMap;
 		std::vector<float> palette;
+		std::vector<UnsignedByte> greenCells;
 		Int width = 0, height = 0;
-		const Int slots = m_map->buildTerrainMaterials(materialMap, width, height, palette);
+		const Int slots = m_map->buildTerrainMaterials(materialMap, width, height, palette, s_proceduralCells, greenCells);
 		const Bool built = slots > 0
 			&& Direct3D11_Set_Terrain_Material_Map(materialMap.data(), (unsigned)width, (unsigned)height,
 				palette.data(), 256u);
+		if (built) {
+			Direct3D11_Set_Terrain_Green_Cover(greenCells.empty() ? NULL : greenCells.data(), (unsigned)m_map->getXExtent(),
+				(unsigned)m_map->getYExtent());
+		}
+		if (!built) {
+			Direct3D11_Release_Terrain_Procedural();
+			s_proceduralCells.clear();
+		}
+		s_proceduralCellsWidth = m_map->getXExtent();
+		s_proceduralCellsBorder = m_map->getBorderSizeInline();
 		DEBUG_LOG(("TERRAIN PROCEDURAL: %dx%d (%d classes) %s in %d ms\n", width, height, slots,
 			built ? "made" : "skipped", (Int)Clock_Milliseconds_Coarse() - start));
 		m_proceduralAtlas = m_stageZeroTexture;
@@ -2517,6 +2559,8 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 	// The Ground Relief option, on the screen's ground only: the mirror's is blurred by the water.
 	const Bool relief = sunPerPixel && !ShaderClass::Is_Backface_Culling_Inverted() && prepareRelief();
 	const Bool procedural = sunPerPixel && !ShaderClass::Is_Backface_Culling_Inverted() && prepareProceduralMaterials();
+	if (!ShaderClass::Is_Backface_Culling_Inverted())
+		s_proceduralDrawn = procedural;
 	// A frame whose wish no longer matches the tiles' shape asks for the whole rebuild that remakes
 	// them, and draws them as they are: the draw's counts follow the tiles, not the wish.
 	if (m_map != NULL && subdivideWanted() != m_subdivided)

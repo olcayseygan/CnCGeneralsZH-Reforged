@@ -3514,7 +3514,7 @@ void W3DRoadBuffer::drawRoads(CameraClass * camera, TextureClass *cloudTexture, 
 	#ifdef _DEBUG
 			//DX8Wrapper::Set_Shader(detailShader); // shows clipping.
 	#endif	
-			const unsigned roadMode = (!wireframe && Direct3D11_Holds_Terrain_Material_Map() && !TheGlobalData->m_classicGraphics)
+			const unsigned roadMode = (!wireframe && TerrainProceduralDrawn() && Direct3D11_Holds_Terrain_Material_Map())
 				? (TerrainProcedural::isDirtRoadName(m_roadTypes[i].getTextureName()) ? 2u : 1u) : 0u;
 			if (roadMode > 0u) {
 				Direct3D11_Set_Terrain_Road_Mode(roadMode);

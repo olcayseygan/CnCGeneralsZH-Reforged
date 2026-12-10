@@ -751,6 +751,13 @@ bool Direct3D11_Holds_Terrain_Material_Map()
 	return Active && Backend.Holds_Terrain_Material_Map();
 }
 
+void Direct3D11_Release_Terrain_Procedural()
+{
+	if (Active) {
+		Backend.Release_Terrain_Procedural();
+	}
+}
+
 bool Direct3D11_Set_Terrain_Snow_Trails(const unsigned char * data, unsigned width, unsigned height)
 {
 	return Active && Backend.Set_Terrain_Snow_Trails(data, width, height);
@@ -765,6 +772,11 @@ bool Direct3D11_Update_Terrain_Snow_Trails(const unsigned char * fullData, unsig
 bool Direct3D11_Holds_Terrain_Snow_Trails()
 {
 	return Active && Backend.Holds_Terrain_Snow_Trails();
+}
+
+bool Direct3D11_Set_Terrain_Green_Cover(const unsigned char * data, unsigned width, unsigned height)
+{
+	return Active && Backend.Set_Terrain_Green_Cover(data, width, height);
 }
 
 void Direct3D11_Set_Terrain_Road_Mode(unsigned mode)

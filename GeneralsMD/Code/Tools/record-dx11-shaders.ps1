@@ -188,7 +188,7 @@ $runs += , @{ Name = "seed0-classic"; Args = @("-quickstart", "-noshellmap", "-m
 $ultraRows = [ordered]@{ StaticGameLOD = "Ultra"; GraphicsQuality = 10; MSAA = 3; ShadowQuality = 2; Smoke = 1; MapLight = "yes";
 	Firelight = "yes"; HemiAmbient = "yes"; AmbientOcclusion = "yes"; InternalHdr = "yes"; Weather = "yes"; WaterSplashes = "yes";
 	Atmosphere = "yes"; StructureCollapse = "yes"; GroundMarks = "yes"; GroundFoliage = "yes"; HeatHaze = "yes"; SunShafts = 2;
-	TerrainRelief = "yes" }
+	TerrainRelief = "yes"; ProceduralTerrain = "yes" }
 foreach ($row in $UltraOverride.Keys) { $ultraRows[$row] = $UltraOverride[$row] }
 function New-UltraIni([hashtable] $over) {
 	$rows = [ordered]@{}

@@ -2394,6 +2394,14 @@ TOOLTIP:TerrainRelief
 "The ground's stones, cracks and ridges catch the sun and throw their own shade, and where two kinds of ground meet, sand settles between the rocks instead of fading over them. Direct3D 11 only, and off under Classic Graphics. Applies when you press Accept."
 END
 
+GUI:ProceduralTerrain
+"Procedural Terrain"
+END
+
+TOOLTIP:ProceduralTerrain
+"Adds fine detail to the map's own grass, sand, snow, rock and roads up close, softens hard tile edges, and presses vehicle and infantry tracks into the ground. Looks only: nothing in the match changes. Direct3D 11 only, and off under Classic Graphics. Applies when you press Accept."
+END
+
 GUI:Ragdoll
 "Ragdoll Deaths"
 END
@@ -9740,6 +9748,10 @@ END
 
 OPTIONTIP:TerrainRelief
 "Stones and ridges on the ground catch the sun. Where two grounds meet, sand settles between the rocks."
+END
+
+OPTIONTIP:ProceduralTerrain
+"Sharper ground, cliffs and roads up close, softer tile edges, tracks pressed into the ground."
 END
 
 OPTIONTIP:GroundLighting

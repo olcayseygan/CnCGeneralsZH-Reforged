@@ -240,6 +240,7 @@ GROUP_LAYOUT = [
             check("ShowProps", "CheckShowProps", MORE),
             check("GroundFoliage", "CheckGroundFoliage", MORE),
             check("TerrainRelief", "CheckTerrainRelief", MORE),
+            check("ProceduralTerrain", "CheckProceduralTerrain"),
             check("SmoothWater", "CheckSmoothWater", MORE),
             check("Firelight", "CheckFirelight", MORE),
             check("HeatHaze", "CheckHeatHaze", MORE),
@@ -403,6 +404,7 @@ NEW_VIEWS = [
     ("CHECK", "CheckGridKeys", "GUI:GridKeys"),
     # the catalog's TerrainRelief row, Ground Relief (2026-11-27)
     ("CHECK", "CheckTerrainRelief", "GUI:TerrainRelief"),
+    ("CHECK", "CheckProceduralTerrain", "GUI:ProceduralTerrain"),
     # the catalog's IncomeSound row, the cash ding on a deposit (2026-11-28)
     ("CHECK", "CheckIncomeSound", "GUI:IncomeSound"),
     # the catalog's IncomeReadout row, the income beside the bar's money (2026-11-28)
@@ -996,8 +998,8 @@ def selfcheck():
     # Readout and Alternate Mouse (2026-11-28), Ally Cameras, Skip Intro and Skip Cutscenes (2026-11-29),
     # No AI Content (2026-12-01), the touch controls' Map Drag Speed (2026-12-05) and Target Markers
     # (2026-12-07), Announcer (2026-12-08)
-    if len(stems) != 110:
-        problems.append("%d settings on the screen, expected 110" % len(stems))
+    if len(stems) != 111:
+        problems.append("%d settings on the screen, expected 111" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

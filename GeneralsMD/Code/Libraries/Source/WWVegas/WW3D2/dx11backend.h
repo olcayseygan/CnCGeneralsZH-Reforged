@@ -148,6 +148,9 @@ public:
 	bool Update_Terrain_Snow_Trails(const unsigned char * fullData, unsigned fullWidth,
 		unsigned minX, unsigned minY, unsigned maxX, unsigned maxY);
 	bool Holds_Terrain_Snow_Trails() const { return TerrainSnowTrailsView != NULL; }
+	// One byte a map cell at t15, the share of the cell's texels that are not painted snow.
+	bool Set_Terrain_Green_Cover(const unsigned char * data, unsigned width, unsigned height);
+	void Release_Terrain_Procedural() { Release_Terrain_Materials(); Release_Terrain_Snow_Trails(); Release_Terrain_Green_Cover(); }
 	void Set_Terrain_Road_Mode(unsigned mode);
 	// The heights for a post pass that wants the ground (the sun shafts tell casters from terrain by it),
 	// and how a world point finds its texel: cells a world unit, the border in cells, world units a byte.
@@ -1033,11 +1036,14 @@ private:
 	ID3D11ShaderResourceView * TerrainSnowTrailsView;
 	unsigned TerrainSnowTrailsWidth;
 	unsigned TerrainSnowTrailsHeight;
+	ID3D11Texture2D * TerrainGreenCoverTexture;
+	ID3D11ShaderResourceView * TerrainGreenCoverView;
 	unsigned TerrainRoadMode;
 	bool Terrain_Procedural() const;
 	unsigned Terrain_Road_Mode() const;
 	void Release_Terrain_Materials();
 	void Release_Terrain_Snow_Trails();
+	void Release_Terrain_Green_Cover();
 	// Set_Soft_Particles, and which fade the current draw takes (a SOFT_PARTICLE_* value).
 	bool SoftParticles;
 	bool SoftParticlesAllowed;
@@ -1378,6 +1384,7 @@ private:
 		ID3D11ShaderResourceView * TerrainMaterials;
 		ID3D11ShaderResourceView * TerrainMaterialPalette;
 		ID3D11ShaderResourceView * TerrainSnowTrails;
+		ID3D11ShaderResourceView * TerrainGreenCover;
 		ID3D11InputLayout * Layout;
 		ID3D11Buffer * VertexBuffer;
 		UINT VertexStride;

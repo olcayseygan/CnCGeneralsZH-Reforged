@@ -4609,6 +4609,30 @@ GUI:RandomMapSymmetric
 "Symmetric"
 END
 
+GUI:RandomMapThemeTemperate
+"Temperate"
+END
+
+GUI:RandomMapThemeDesert
+"Desert"
+END
+
+GUI:RandomMapThemeWinter
+"Winter"
+END
+
+GUI:RandomMapThemeSteppe
+"Steppe"
+END
+
+GUI:RandomMapThemeAlpine
+"Alpine"
+END
+
+GUI:RandomMapThemeBadlands
+"Badlands"
+END
+
 GUI:RandomMapTeamLayout
 "%d teams of %d"
 END

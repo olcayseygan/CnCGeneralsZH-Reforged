@@ -1964,11 +1964,78 @@ static void saveRandomTab(void)
 	pref.write();
 }
 
-/// The template row's own shipped map, the Official tab's picture, tagged STYLE by the grid; its start
-/// spots are not the new map's, so none shows.  Surprise me shows the unknown map.
+static const char *const theThemePrefix = "theme:";
+
+static Int randomThemeFromChoice(const AsciiString &choice)
+{
+	if (!choice.startsWith(theThemePrefix))
+		return 0;
+	return RandomMapGenerator::themeNamed(choice.str() + strlen(theThemePrefix));
+}
+
+static const char *const theThemeLabels[] =
+{
+	"GUI:RandomMapThemeTemperate",
+	"GUI:RandomMapThemeDesert",
+	"GUI:RandomMapThemeWinter",
+	"GUI:RandomMapThemeSteppe",
+	"GUI:RandomMapThemeAlpine",
+	"GUI:RandomMapThemeBadlands",
+};
+static const Int theThemeSampleSeeds[ARRAY_SIZE(theThemeLabels)] = { 101, 202, 303, 404, 505, 606 };
+enum { THEME_SAMPLE_PLAYERS = 4, THEME_SAMPLE_CELLS = 128 };
+
+/** A theme row's preview: that theme's sample map.  Its name is worked out once, which stages it once; the
+	grid asks for every row's name on every draw, and the generator keeps only a few maps staged, so staging
+	all six on each ask rebuilt them over and over.  stageNow stages it again for the room's preview, which
+	needs it in the map cache before the grid's tiles have drawn it. */
+static AsciiString randomChoicePreviewPath(const AsciiString &choice, Bool stageNow = FALSE)
+{
+	const Int theme = randomThemeFromChoice(choice);
+	if (theme <= 0)
+		return choice;
+	const Int sample = (theme - 1) % ARRAY_SIZE(theThemeSampleSeeds);
+	static AsciiString theSamplePaths[ARRAY_SIZE(theThemeSampleSeeds)];
+	AsciiString &path = theSamplePaths[sample];
+	if (path.isEmpty() || stageNow)
+	{
+		RandomMapSettings settings;
+		settings.m_seed = theThemeSampleSeeds[sample];
+		settings.m_numPlayers = THEME_SAMPLE_PLAYERS;
+		settings.m_playableCells = THEME_SAMPLE_CELLS;
+		settings.m_theme = theme;
+		stageRandomMap(settings, path);
+		path.toLower();
+	}
+	return path;
+}
+
+/// The string key a type-list choice is shown under: its theme, the symmetric map, or Surprise me.
+static const char *randomChoiceLabelKey(const AsciiString &choice)
+{
+	if (choice == theSymmetricRow)
+		return "GUI:RandomMapSymmetric";
+	const Int theme = randomThemeFromChoice(choice);
+	if (theme >= 1 && theme <= (Int)ARRAY_SIZE(theThemeLabels))
+		return theThemeLabels[theme - 1];
+	return "GUI:RandomMapAnyTemplate";
+}
+
+static AsciiString randomTabChoiceAt(Int row)
+{
+	if (theRandomTab == NULL || theTemplateList == NULL || row < 0 || row >= GadgetListBoxGetNumEntries(theTemplateList))
+		return AsciiString::TheEmptyString;
+	const Int index = (Int)(intptr_t)GadgetListBoxGetItemData(theTemplateList, row);
+	return index >= 0 && index < (Int)theTemplates.size() ? theTemplates[index] : AsciiString::TheEmptyString;
+}
+
+/// Preview of the picked theme (a deterministic sample map for that theme); Surprise me shows the unknown map.
 static void showRandomTemplate(void)
 {
-	positionStartSpots(theRandomTemplate, theRandomStartSpots, theRandomPreview);
+	const AsciiString preview = randomChoicePreviewPath(theRandomTemplate, TRUE);
+	if (isGeneratedMapPath(preview) && TheMapCache->findMap(preview) == NULL)
+		TheMapCache->updateCache();
+	positionStartSpots(preview, theRandomStartSpots, theRandomPreview);
 	for (Int i = 0; theRandomStartSpots && i < MAX_SLOTS; ++i)
 		if (theRandomStartSpots[i])
 			theRandomStartSpots[i]->winHide(TRUE);
@@ -1984,27 +2051,10 @@ static void showRandomTab(Bool open)
 		showRandomTemplate();
 }
 
-/** Every official multiplayer map in the Official list's order, fewest players first and then by
-	shown name (populateMapListboxNoReset), under one row that leaves the kind of map to the seed.
-	Selecting the remembered row fires GLM_SELECTED, which changes nothing. */
+/** Fully generated random map choices: Surprise me (seed picks theme), Symmetric teams, and
+	the six selectable themes (Temperate, Desert, Winter, Steppe, Alpine, Badlands). */
 static void fillTemplateList(void)
 {
-	struct Row { UnicodeString name; AsciiString map; Int players; };
-	std::vector<Row> rows;
-	AsciiString token;
-	for (MapCache::const_iterator it = TheMapCache->begin(); it != TheMapCache->end(); ++it)
-	{
-		// only a map the generated name can carry back, "maps\<name>\<name>.map"
-		if (it->second.m_isOfficial && it->second.m_isMultiplayer && !isGeneratedMapPath(it->first)
-			&& rmgTemplateToken(it->first, token))
-		{
-			Row row = { it->second.m_displayName, it->first, (Int)it->second.m_numPlayers };
-			rows.push_back(row);
-		}
-	}
-	std::sort(rows.begin(), rows.end(), [](const Row &a, const Row &b)
-		{ return a.players != b.players ? a.players < b.players : a.name.compareNoCase(b.name) < 0; });
-
 	theTemplates.clear();
 	GadgetListBoxReset(theTemplateList);
 	const Int column = GadgetListBoxGetNumColumns(theTemplateList) - 1;
@@ -2012,7 +2062,6 @@ static void fillTemplateList(void)
 	Int selected = GadgetListBoxAddEntryText(theTemplateList, TheGameText->fetch("GUI:RandomMapAnyTemplate"), color, -1, column);
 	GadgetListBoxSetItemData(theTemplateList, (void *)(intptr_t)0, selected);
 	theTemplates.push_back(AsciiString::TheEmptyString);
-	// the symmetric team map, its teams the room's
 	Bool found = FALSE;
 	{
 		Int at = GadgetListBoxAddEntryText(theTemplateList, TheGameText->fetch("GUI:RandomMapSymmetric"), color, -1, column);
@@ -2024,20 +2073,22 @@ static void fillTemplateList(void)
 			found = TRUE;
 		}
 	}
-	// Art of Defense is no row here: it is a mode of its own, with its own button and room (SetAodMap)
-	for (size_t i = 0; i < rows.size(); ++i)
+	const Int count = RandomMapGenerator::themeCount();
+	for (Int theme = 1; theme <= count; ++theme)
 	{
-		Int at = GadgetListBoxAddEntryText(theTemplateList, rows[i].name, color, -1, column);
+		AsciiString choice;
+		choice.format("%s%s", theThemePrefix, RandomMapGenerator::themeName(theme));
+		Int at = GadgetListBoxAddEntryText(theTemplateList, TheGameText->fetch(randomChoiceLabelKey(choice)), color, -1, column);
 		GadgetListBoxSetItemData(theTemplateList, (void *)(intptr_t)theTemplates.size(), at);
-		theTemplates.push_back(rows[i].map);
-		if (rows[i].map == theRandomTemplate)
+		theTemplates.push_back(choice);
+		if (choice == theRandomTemplate)
 		{
 			selected = at;
 			found = TRUE;
 		}
 	}
 	if (!found)
-		theRandomTemplate.clear();	// a map the cache no longer has, or none
+		theRandomTemplate.clear();
 	GadgetListBoxSetSelected(theTemplateList, selected);
 }
 
@@ -2135,7 +2186,7 @@ Bool RandomMapTabHandle(UnsignedInt msg, UnsignedIntPtr mData1, UnsignedIntPtr m
 		// a row picked again (row 0, Surprise me, is the pick on a first visit) still answers.  Only the
 		// open tab shows its type: the list's own fill at the picker's init selects a row too, and with
 		// the map list open that put Surprise me's unknown map over the picked map's preview
-		const AsciiString chosen = RandomMapTabTemplateAt(row);
+		const AsciiString chosen = randomTabChoiceAt(row);
 		if (chosen != theRandomTemplate)
 		{
 			theRandomTemplate = chosen;
@@ -2196,10 +2247,14 @@ static AsciiString stageRoomRandomMap(const GameInfo *game, Int size, const Asci
 		settings.m_numPlayers = teams * perTeam;
 		settings.m_playableCells = RandomMapGenerator::cellsForTeams((RandomMapSize)size, teams, perTeam);
 	}
+	else if (const Int theme = randomThemeFromChoice(templatePath))
+	{
+		settings.m_theme = theme;
+		settings.m_playableCells = RandomMapGenerator::cellsFor((RandomMapSize)size, players);
+	}
 	else
 	{
-		settings.m_playableCells = RandomMapGenerator::cellsFor((RandomMapSize)size, players, templatePath);
-		settings.m_template = templatePath;
+		settings.m_playableCells = RandomMapGenerator::cellsFor((RandomMapSize)size, players);
 	}
 	AsciiString map;
 	stageRandomMap(settings, map);
@@ -2223,15 +2278,17 @@ Bool RandomMapTabIsOpen(void)
 
 AsciiString RandomMapTabTemplateAt(Int row)
 {
-	if (theRandomTab == NULL || theTemplateList == NULL || row < 0 || row >= GadgetListBoxGetNumEntries(theTemplateList))
-		return AsciiString::TheEmptyString;
-	const Int index = (Int)(intptr_t)GadgetListBoxGetItemData(theTemplateList, row);
-	return index >= 0 && index < (Int)theTemplates.size() ? theTemplates[index] : AsciiString::TheEmptyString;
+	return randomChoicePreviewPath(randomTabChoiceAt(row));
 }
 
 AsciiString RandomMapTabTemplate(void)
 {
 	return theRandomTemplate;
+}
+
+UnicodeString RandomMapTabChoiceName(void)
+{
+	return TheGameText->fetch(randomChoiceLabelKey(theRandomTemplate));
 }
 
 Int RandomMapTabSize(void)

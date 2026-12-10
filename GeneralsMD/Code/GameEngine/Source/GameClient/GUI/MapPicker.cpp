@@ -47,6 +47,7 @@
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
+#include "Common/RandomMapGenerator.h"
 #include "GameClient/Image.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/MapPicker.h"
@@ -844,7 +845,7 @@ static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked,
 	const MapMetaData *md = path.isEmpty() ? NULL : TheMapCache->findMap( path );
 	if( !row.asked )
 	{
-		if( md == NULL )
+		if( md == NULL && !isGeneratedMapPath( path ) )
 		{
 			row.asked = TRUE;
 			row.picture = NULL;
@@ -1304,7 +1305,7 @@ static void drawPickedType( void )
 	const Bool symmetric = RandomMapTabSymmetric( &teams, &perTeam );
 	UnicodeString style;
 	style.format( TheGameText->fetch( "GUI:RandomMapStyleOf" ).str(), md ? md->m_displayName.str()
-		: TheGameText->fetch( symmetric ? "GUI:RandomMapSymmetric" : "GUI:RandomMapAnyTemplate" ).str() );
+		: RandomMapTabChoiceName().str() );
 	facts.push_back( style );
 	UnicodeString size = TheGameText->fetch( sizes[ max( 0, min( (Int)ARRAY_SIZE( sizes ) - 1, RandomMapTabSize() ) ) ] );
 	size.concat( UIStyle::HEADER_JOINER );

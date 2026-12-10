@@ -33,6 +33,7 @@
 
 #include "Lib/BaseType.h"
 #include "Common/AsciiString.h"
+#include "Common/UnicodeString.h"
 
 #include <vector>
 
@@ -92,6 +93,7 @@ Bool RandomMapTabIsOpen( void );
 /// the shipped map a type list row stands for, empty for Surprise me
 AsciiString RandomMapTabTemplateAt( Int row );
 AsciiString RandomMapTabTemplate( void );
+UnicodeString RandomMapTabChoiceName( void );	///< the picked type-list row's label: a theme, Symmetric or Surprise me
 Int RandomMapTabSize( void );
 /// the players a generated map is built for, the room's seated players, two to eight
 Int RandomMapTabPlayers( void );

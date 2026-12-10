@@ -512,6 +512,9 @@ Int parseRandomMap(char *args[], int num)
 	if (num > eaten && RandomMapGenerator::styleNamed( args[eaten] ) != 0)
 		settings.m_style = RandomMapGenerator::styleNamed( args[eaten++] );
 
+	if (num > eaten && RandomMapGenerator::themeNamed( args[eaten] ) != 0)
+		settings.m_theme = RandomMapGenerator::themeNamed( args[eaten++] );
+
 	// template:<shipped map> - underscores for its spaces, or the name quoted as the next argument
 	const char *const templatePrefix = "template:";
 	const Int templatePrefixLength = (Int)strlen( templatePrefix );

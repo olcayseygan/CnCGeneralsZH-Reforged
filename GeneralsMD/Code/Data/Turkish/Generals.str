@@ -19231,6 +19231,30 @@ GUI:RandomMapSymmetric
 "Simetrik"
 END
 
+GUI:RandomMapThemeTemperate
+"Ilıman"
+END
+
+GUI:RandomMapThemeDesert
+"Çöl"
+END
+
+GUI:RandomMapThemeWinter
+"Kış"
+END
+
+GUI:RandomMapThemeSteppe
+"Bozkır"
+END
+
+GUI:RandomMapThemeAlpine
+"Alp Dağları"
+END
+
+GUI:RandomMapThemeBadlands
+"Kanyon"
+END
+
 GUI:RandomMapTeamLayout
 "%d takım, %d kişilik"
 END

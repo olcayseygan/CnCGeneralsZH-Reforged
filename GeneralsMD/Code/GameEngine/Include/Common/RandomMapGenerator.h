@@ -34,7 +34,7 @@
 	rather than desyncing partway through it. The fingerprint test in
 	test_gameengine.cpp fails until the version and the recorded CRCs agree, so
 	the bump cannot be forgotten. */
-#define RANDOM_MAP_GENERATOR_VERSION 29
+#define RANDOM_MAP_GENERATOR_VERSION 30
 
 /** How much ground the map gives everybody, before the per-player share. Players see them as
 	Tiny, Small, Medium, Large and Extra Large. */
@@ -58,10 +58,11 @@ struct RandomMapSettings
 	Int m_playableCells;			///< cells per side of the playable area
 	Int m_numPlayers;				///< start positions to place
 	Int m_style;					///< 0: the seed picks the kind of map; else a shipped map's style (RandomMapGenerator::styleNamed)
+	Int m_theme;					///< 0: the seed picks the biome/theme; else 1..themeCount() (RandomMapGenerator::themeNamed)
 	AsciiString m_template;			///< the shipped map the layout is synthesised from, as MapCache names it ("maps\twilight flame\twilight flame.map", lowercase); empty: the generator above, untouched
 	UnsignedInt m_templateCRC;		///< CRC of that map's stored bytes and the map.ini beside it; 0 until clampSettings reads it off the installed files. It is in the name, so a machine holding other bytes or rules under the same path does not build a different map under it
 
-	RandomMapSettings() : m_seed(0), m_playableCells(0), m_numPlayers(2), m_style(0), m_templateCRC(0) { }
+	RandomMapSettings() : m_seed(0), m_playableCells(0), m_numPlayers(2), m_style(0), m_theme(0), m_templateCRC(0) { }
 };
 
 class RandomMapGenerator
@@ -130,6 +131,15 @@ public:
 	/** The style a name such as "twilight" stands for, 0 when none does. A style is baked into the
 		exe rather than read from a file, because every machine rebuilds the map from its name. */
 	static Int styleNamed( const char *name );
+
+	/** Selectable biomes/themes for fully generated maps: 1..themeCount() ("temperate", "desert",
+		"winter", "steppe", "alpine", "badlands"); 0 means the seed picks one. */
+	static Int themeCount( void );
+	static const char *themeName( Int theme );
+	static Int themeNamed( const char *name );
+
+	/// whether a plain generated map from this seed is the massif kind, its middle a table a unit drives onto
+	static Bool seedMakesMassif( Int seed );
 
 	/** The Art of Defense style's lane families (RMGLayout::buildAod): how many, each one's name, the one an
 		aod map's settings came out with (-1 for any other map), and its theme in words, ground and hour. */

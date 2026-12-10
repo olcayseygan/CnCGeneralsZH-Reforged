@@ -120,6 +120,7 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 	the valleys cut and where the shelves start is the map type's (theMapTypes). */
 #define RMG_TERRACE_STEP		24.0f	///< height bytes; a cliff needs a span of more than 15.7
 #define RMG_TERRACE_DETAIL		7.0f	///< bytes of roll on the ground, shelves included
+#define RMG_MESA_TABLE_SHARE	0.65f	///< share of a badlands terrace step that is flat table; the rest is the riser
 #define RMG_DETAIL_FEATURES		16.0f
 
 // Water. Basins flood the lowest pockets the noise left, following the valleys rather than
@@ -624,6 +625,39 @@ static Real fractalNoise( const UnsignedByte perm[512], Real x, Real y, Int octa
 	return total / range;
 }
 
+static Real ridgedNoise( const UnsignedByte perm[512], Real x, Real y, Int octaves )
+{
+	Real sum = 0.0f;
+	Real amplitude = 0.5f;
+	Real frequency = 1.0f;
+	Real weight = 1.0f;
+	Real norm = 0.0f;
+
+	for( Int i = 0; i < octaves; i++ )
+	{
+		Real signal = 1.0f - fabsf( perlin2( perm, x * frequency, y * frequency ) );
+		signal = signal * signal * weight;
+		weight = signal * 2.0f;
+		if( weight > 1.0f ) weight = 1.0f;
+		if( weight < 0.0f ) weight = 0.0f;
+		sum += signal * amplitude;
+		norm += amplitude;
+		amplitude *= 0.5f;
+		frequency *= 2.05f;
+	}
+
+	return ( sum / norm ) * 2.0f - 1.0f;
+}
+
+static Real rmgForestDensity( const UnsignedByte perm[512], Real cellX, Real cellY, Real forestScale )
+{
+	const Real forestX = cellX * forestScale + 100.0f;
+	const Real forestY = cellY * forestScale - 100.0f;
+	const Real warpX = forestX + 0.6f * fractalNoise( perm, forestX * 2.3f, forestY * 2.3f, 2 );
+	const Real warpY = forestY + 0.6f * fractalNoise( perm, forestX * 2.3f + 9.0f, forestY * 2.3f - 4.0f, 2 );
+	return fractalNoise( perm, warpX, warpY, 4 );
+}
+
 /** Noise on a bearing, 0 to 1. It is read on a small circle round (originX, originY) in the noise
 	field, so it is smooth in the bearing and closes on itself all the way round, and two origins
 	give two unrelated outlines. A disc stamped with compasses reads as a disc from across the map;
@@ -660,7 +694,10 @@ static UnsignedInt hashCell( UnsignedInt seed, Int x, Int y )
 enum RMGTerrainClass
 {
 	RMG_TERRAIN_GRASS = 0,
+	RMG_TERRAIN_GRASS_ALT,
+	RMG_TERRAIN_FOREST,
 	RMG_TERRAIN_SAND,
+	RMG_TERRAIN_ROAD_DIRT,
 	RMG_TERRAIN_DIRT,
 	RMG_TERRAIN_ROCK,
 
@@ -730,8 +767,22 @@ enum RMGBiomeKind
 	RMG_BIOME_DESERT,
 	RMG_BIOME_WINTER,
 	RMG_BIOME_STEPPE,
+	RMG_BIOME_ALPINE,
+	RMG_BIOME_BADLANDS,
 
 	RMG_BIOME_COUNT
+};
+
+static const Int RMG_LEGACY_BIOME_COUNT = 4;
+
+static const char *const theThemeNames[RMG_BIOME_COUNT] =
+{
+	"temperate",
+	"desert",
+	"winter",
+	"steppe",
+	"alpine",
+	"badlands",
 };
 
 struct RMGBiome
@@ -780,32 +831,32 @@ struct RMGBiome
 	picks land where they did and nothing a unit meets moves. */
 static const RMGBiome theBiomes[RMG_BIOME_COUNT] =
 {
-	{	// temperate: green fields, dry rugged grass on the high ground and round the rock, green oaks
-		{ "GrassType1", "SandLargeType1", "GrassMediumType10", "CliffLargeType3" },
+	{	// temperate: green fields, varied meadow, forest loam, beach sand, worn earth, dry rugged grass, olive cliff
+		{ "GrassType1", "GrassMediumType21", "GrassMediumType19", "SandLargeType1", "DirtMediumType11", "GrassMediumType10", "CliffLargeType3" },
 		{ "TreeOak01", "TreeOak05", "TreeOak02", "TreeOak06" },
 		{ "RockClusterSmall01", "RockClusterMedium01", "RockClusterLarge01", "RockClusterMedium01" },
 		"TwoLane", 1.0f,
 		{ 0.35f, 0.35f, 0.36f }, { 0.78f, 0.75f, 0.68f },
 		{ 0.45f, 0.45f, 0.47f }, { 0.82f, 0.79f, 0.72f },
 		{ -0.58f, 0.42f, -0.70f },
-		{ { 86, 122, 62 }, { 190, 176, 130 }, { 116, 118, 70 }, { 112, 106, 76 } },
+		{ { 86, 122, 62 }, { 98, 130, 68 }, { 64, 96, 48 }, { 190, 176, 130 }, { 138, 122, 92 }, { 116, 118, 70 }, { 112, 106, 76 } },
 		{ "TreePine", "TreePine2", "TreeSpruce", "TreePine5" },
 		2
 	},
-	{	// desert: open sand, wet sand at the water, pale dirt on top, palms in thin stands
-		{ "SandLargeType2", "SandType3wet", "DirtMediumType3", "CliffLargeType12" },
+	{	// desert: open sand, pale dune sand, oasis grassy sand, wet shore, tan track dirt, pale highland dirt, sandstone cliff
+		{ "SandLargeType2", "SandLargeType3Light", "SandMediumType7Grassy", "SandType3wet", "DirtMediumType8", "DirtMediumType3", "CliffLargeType12" },
 		{ "TreePalm1", "TreePalm2", "TreePalm1short", "TreePalm2short" },
 		{ "Rocks1Brown", "Rocks2Brown", "Rocks3Brown", "RockClusterSmall01" },
 		"TwoLaneOld", 0.35f,
 		{ 0.40f, 0.37f, 0.32f }, { 0.92f, 0.84f, 0.66f },
 		{ 0.50f, 0.47f, 0.42f }, { 0.95f, 0.88f, 0.72f },
 		{ -0.45f, 0.30f, -0.84f },
-		{ { 214, 190, 140 }, { 168, 138, 88 }, { 196, 172, 132 }, { 140, 132, 118 } },
+		{ { 214, 190, 140 }, { 226, 206, 158 }, { 184, 170, 118 }, { 168, 138, 88 }, { 176, 146, 104 }, { 196, 172, 132 }, { 140, 132, 118 } },
 		{ "TreePalm2short", "TreePalm1short", "TreePalm2short", "TreePalm1short" },
-		0		// the pale dirt on top would be a grey band between sand and sandstone
+		0
 	},
-	{	// winter: snow, slush at the water, deep snow on the heights, snowed-in firs
-		{ "SnowType1", "DirtSnowType1", "SnowLargeType1", "CliffMediumType6snow" },
+	{	// winter: open snow, drifted snow, snow-dusted earth, slush at the water, grey tracked snow, deep snow, snowed cliff
+		{ "SnowType1", "SnowType6", "DirtMediumType15Snow", "DirtSnowType1", "DirtMediumType4", "SnowLargeType1", "CliffMediumType6snow" },
 		{ "TreeFir06Snow", "TreeFir07Snow", "TreePine4snow", "TreeSpruceSnow" },
 		{ "RockClusterSmallSnow01", "RockClusterMediumSnow01", "RockClusterLargeSnow01",
 			"RockClusterSmallSnow01" },
@@ -813,21 +864,45 @@ static const RMGBiome theBiomes[RMG_BIOME_COUNT] =
 		{ 0.40f, 0.42f, 0.48f }, { 0.74f, 0.78f, 0.86f },
 		{ 0.48f, 0.50f, 0.55f }, { 0.78f, 0.80f, 0.88f },
 		{ -0.62f, 0.48f, -0.62f },
-		{ { 222, 226, 230 }, { 140, 132, 122 }, { 244, 246, 250 }, { 120, 124, 130 } },
+		{ { 222, 226, 230 }, { 212, 218, 224 }, { 172, 174, 172 }, { 140, 132, 122 }, { 168, 172, 166 }, { 244, 246, 250 }, { 120, 124, 130 } },
 		{ "TreePineSnow", "TreePine3snow", "TreeSpruceSnow", "TreeFir07Snow" },
-		0		// snow on snow
+		0
 	},
-	{	// steppe: dry golden ground, grassy sand at the water, red gravel hills, turning oaks
-		{ "DirtMediumType8", "SandMediumType7Grassy", "DirtType2", "CliffLargeType9" },
+	{	// steppe: golden dry ground, grassy steppe, dark forest loam, sandy bank, packed earth, red gravel hills, tan sandstone
+		{ "DirtMediumType8", "SandMediumType7Grassy", "DirtType1", "SandLargeType1", "DirtType3", "DirtType2", "CliffLargeType9" },
 		{ "TreeOakFall1", "TreeOakFall3", "TreeOakFall5", "TreeBirch02" },
 		{ "Rocks1Brown", "Rocks3Brown", "RockClusterMedium01", "Rocks2Brown" },
 		"TwoLaneOld3", 0.75f,
 		{ 0.37f, 0.33f, 0.29f }, { 0.88f, 0.74f, 0.54f },
 		{ 0.46f, 0.42f, 0.38f }, { 0.90f, 0.78f, 0.60f },
 		{ -0.70f, 0.40f, -0.59f },
-		{ { 186, 150, 92 }, { 196, 176, 120 }, { 150, 96, 60 }, { 160, 138, 98 } },
+		{ { 186, 150, 92 }, { 176, 162, 108 }, { 126, 108, 82 }, { 196, 176, 120 }, { 154, 126, 88 }, { 150, 96, 60 }, { 160, 138, 98 } },
 		{ "TreeBirch02", "TreeBirch03", "TreeOakFall5", "TreeBirch02" },
-		0		// the red gravel hills are a ground of their own
+		0
+	},
+	{	// alpine: lush dark meadow, upland grass, snow-dusted grass, icy gravel shore, packed dirt, rugged mountain grass, grey crag
+		{ "GrassMediumType14", "GrassMediumType2", "GrassLargeType1Snow", "SandMediumType9Snow", "DirtMediumType11", "GrassMediumType10", "CliffLargeType8" },
+		{ "TreePine", "TreePine2", "TreeSpruce", "TreePine5" },
+		{ "RockClusterSmall01", "RockClusterMedium01", "RockClusterLarge01", "RockClusterMedium01" },
+		"TwoLane", 1.15f,
+		{ 0.34f, 0.37f, 0.42f }, { 0.84f, 0.84f, 0.80f },
+		{ 0.42f, 0.45f, 0.50f }, { 0.86f, 0.86f, 0.82f },
+		{ -0.64f, 0.44f, -0.63f },
+		{ { 72, 106, 62 }, { 88, 118, 68 }, { 142, 156, 138 }, { 180, 178, 172 }, { 136, 120, 94 }, { 116, 118, 70 }, { 114, 116, 118 } },
+		{ "TreePineSnow", "TreePine3snow", "TreeSpruceSnow", "TreePine5" },
+		2
+	},
+	{	// badlands: orange canyon sand, ochre flats, dusty scrub, wet riverbed, packed earth, layered mesa rock, canyon rock
+		{ "SandMediumType9", "DirtMediumType12", "SandMediumType10", "SandType3wet", "DirtMediumType10", "CliffMediumType20", "CliffLargeType10" },
+		{ "TreeDogwood8", "TreeDogwood3", "TreeDogwood4", "TreePalm2short" },
+		{ "Rocks2Brown", "Rocks1Brown", "Rocks3Brown", "RockClusterLarge01" },
+		"TwoLaneOld", 0.28f,
+		{ 0.36f, 0.30f, 0.26f }, { 0.96f, 0.82f, 0.62f },
+		{ 0.44f, 0.38f, 0.33f }, { 0.98f, 0.85f, 0.66f },
+		{ -0.78f, -0.22f, -0.58f },
+		{ { 200, 150, 82 }, { 196, 156, 96 }, { 194, 168, 126 }, { 154, 124, 82 }, { 164, 128, 92 }, { 176, 138, 90 }, { 126, 98, 80 } },
+		{ "TreeDogwood3", "TreeDogwood4", "TreeDogwood8", "TreePalm2short" },
+		2
 	},
 };
 
@@ -860,14 +935,14 @@ static const RMGStyle theStyles[] =
 	{	// twilight, from maps\Twilight Flame\Twilight Flame.map
 		"twilight", 443, 0.809f, 110.000f, 56.000f, 30.500f, 53.750f, 57.000f, 33.950f, 4, TIME_OF_DAY_AFTERNOON,
 		{
-			{ "DirtMediumType10", "SandMediumType6", "SandMediumType10", "CliffLargeType10" },
+			{ "DirtMediumType10", "DirtMediumType8", "DirtType1", "SandMediumType6", "DirtType3", "SandMediumType10", "CliffLargeType10" },
 			{ "TreeDogwood8", "TreeDogwood3", "TreeDogwood4", "TreeDogwood1" },
 			{ "Rocks2Brown", "Rocks1Brown", "Rocks3Brown", "RockClusterLarge01" },
 			"TwoLaneOld", 0.111f,
 			{ 0.216f, 0.200f, 0.169f }, { 1.000f, 1.000f, 0.914f },
 			{ 0.216f, 0.200f, 0.169f }, { 1.000f, 1.000f, 0.914f },
 			{ -0.894f, -0.190f, -0.407f },
-			{ { 150, 126, 90 }, { 178, 154, 110 }, { 196, 172, 130 }, { 118, 108, 96 } }
+			{ { 150, 126, 90 }, { 186, 150, 92 }, { 126, 108, 82 }, { 178, 154, 110 }, { 142, 108, 76 }, { 196, 172, 130 }, { 118, 108, 96 } }
 		}
 	},
 };
@@ -1061,16 +1136,28 @@ static Int rmgStyleSmallestCells( const RMGStyle& style )
 		+ style.m_raise / RMG_BOWL_RAMP_GRADE + RMG_BOWL_CORE_CELLS ) + 0.5f );
 }
 
-static Int rmgBiomeFor( Int seed )
+static Int rmgMapTypeFor( Int seed )
 {
+	return (Int)( hashCell( seed, 9001, 8 ) % (UnsignedInt)RMG_MAP_TYPE_COUNT );
+}
+
+static Int rmgLegacyBiomeFor( Int seed )
+{
+	return (Int)( hashCell( seed, 9001, 1 ) % (UnsignedInt)RMG_LEGACY_BIOME_COUNT );
+}
+
+static Int rmgBiomeFor( Int seed, Int theme = 0 )
+{
+	if( theme >= 1 && theme <= RMG_BIOME_COUNT )
+		return theme - 1;
 	return (Int)( hashCell( seed, 9001, 1 ) % (UnsignedInt)RMG_BIOME_COUNT );
 }
 
 /** Snow falls on winter maps and nowhere else. The ground, the firs and the rocks of a winter map
 	are snow already; on green grass or golden steppe it would put white roofs over a summer field. */
-static Bool rmgSnowsOn( Int seed )
+static Bool rmgSnowsOn( Int seed, Int theme = 0 )
 {
-	return rmgBiomeFor( seed ) == RMG_BIOME_WINTER;
+	return rmgBiomeFor( seed, theme ) == RMG_BIOME_WINTER;
 }
 
 /** The hour, on its own salt so it rolls apart from the kind of map and the ground. Over the first
@@ -1390,6 +1477,7 @@ private:
 	Real bowlRimAt( Real unitX, Real unitY ) const;
 	Real bowlHeight( Real cellX, Real cellY, Real noise ) const;
 	void buildHeights( const UnsignedByte perm[512] );
+	void erodeHeights( const UnsignedByte perm[512] );
 	void placeLakes( const UnsignedByte perm[512] );
 	void growBasin( const UnsignedByte perm[512], Int seedX, Int seedY, Int targetCells, Real fillRise,
 									std::vector<Int> *painted );
@@ -1888,8 +1976,40 @@ void RMGLayout::buildHeights( const UnsignedByte perm[512] )
 			Real warpX = px + RMG_WARP_STRENGTH * fractalNoise( perm, px + 5.2f, py + 1.3f, 3 );
 			Real warpY = py + RMG_WARP_STRENGTH * fractalNoise( perm, px - 3.7f, py + 8.1f, 3 );
 
-			Real raw = RMG_BASE_HEIGHT
-				+ RMG_AMPLITUDE * m_type->m_amplitude * fractalNoise( perm, warpX, warpY, RMG_OCTAVES );
+			Real fbm = fractalNoise( perm, warpX, warpY, RMG_OCTAVES );
+			Real relief = fbm;
+			if( !m_style && !m_skeleton )
+			{
+				Real ridgeMacro = ridgedNoise( perm, warpX * 0.85f + 7.3f, warpY * 0.85f - 4.9f, 4 );
+				Real ridgeWeight = 0.25f;
+				if( m_type == &theMapTypes[RMG_MAP_HIGHLANDS] || m_type == &theMapTypes[RMG_MAP_CANYON] )
+					ridgeWeight = 0.45f;
+				else if( m_type == &theMapTypes[RMG_MAP_MASSIF] )
+					ridgeWeight = 0.35f;
+				if( m_biome == &theBiomes[RMG_BIOME_ALPINE] )
+					ridgeWeight += 0.12f;
+				else if( m_biome == &theBiomes[RMG_BIOME_BADLANDS] )
+					ridgeWeight += 0.10f;
+				relief = lerpReal( fbm, ridgeMacro, ridgeWeight );
+				if( m_biome == &theBiomes[RMG_BIOME_DESERT] )
+				{
+					Real dunePhase = ( warpX * 2.2f + warpY * 1.1f ) * PI;
+					relief += 0.08f * Sin( dunePhase );
+				}
+			}
+
+			Real raw = RMG_BASE_HEIGHT + RMG_AMPLITUDE * m_type->m_amplitude * relief;
+
+			/* Badlands stand in mesas: the roll is cut into flat tables a terrace step apart, and each
+				table climbs to the next over the last third of its step, steep enough to be a cliff
+				face, so the ground reads as stepped canyon country rather than the steppe's swell. */
+			if( !m_style && !m_skeleton && m_biome == &theBiomes[RMG_BIOME_BADLANDS] )
+			{
+				Real step = ( raw - RMG_BASE_HEIGHT ) / RMG_TERRACE_STEP;
+				Real table = floorf( step );
+				Real riser = fadeCurve( rmgUnit( ( step - table - RMG_MESA_TABLE_SHARE ) / ( 1.0f - RMG_MESA_TABLE_SHARE ) ) );
+				raw = RMG_BASE_HEIGHT + ( table + riser ) * RMG_TERRACE_STEP;
+			}
 
 			Real cellX = (Real)(x - RMG_BORDER_CELLS);
 			Real cellY = (Real)(y - RMG_BORDER_CELLS);
@@ -1967,9 +2087,12 @@ void RMGLayout::buildHeights( const UnsignedByte perm[512] )
 
 			Real ridge = fractalNoise( perm, cellX * ridgeScale + 19.0f,
 																 cellY * ridgeScale - 8.0f, 3 );
+			Real shelfThreshold = m_type->m_shelfRidge;
+			if( !m_style && !m_skeleton && m_biome == &theBiomes[RMG_BIOME_BADLANDS] )
+				shelfThreshold *= 0.65f;
 			Real shelf = 0.0f;
-			if( ridge > m_type->m_shelfRidge )
-				shelf = ( ridge - m_type->m_shelfRidge ) / ( 1.0f - m_type->m_shelfRidge );
+			if( ridge > shelfThreshold )
+				shelf = ( ridge - shelfThreshold ) / ( 1.0f - shelfThreshold );
 			shelf = shelf * shelf * shelf;
 
 			Real layer = floorf( raw / RMG_TERRACE_STEP ) * RMG_TERRACE_STEP;
@@ -2003,6 +2126,138 @@ void RMGLayout::buildHeights( const UnsignedByte perm[512] )
 			m_heights[cellIndex( x, y )] = (UnsignedByte)(h + 0.5f);
 			m_landHeights[cellIndex( x, y )] = (UnsignedByte)(eased + 0.5f);
 		}
+	}
+}
+
+void RMGLayout::erodeHeights( const UnsignedByte perm[512] )
+{
+	(void)perm;
+	const Int total = m_width * m_height;
+	std::vector<Real> work( total );
+	for( Int i = 0; i < total; i++ )
+		work[i] = (Real)m_heights[i];
+
+	const Int play = m_settings.m_playableCells;
+	Int droplets = ( play * play ) / 18;
+	if( droplets < 1500 ) droplets = 1500;
+	if( droplets > 12000 ) droplets = 12000;
+
+	static const Int dx8[8] = { -1, 0, 1, -1, 1, -1, 0, 1 };
+	static const Int dy8[8] = { -1, -1, -1, 0, 0, 1, 1, 1 };
+	static const Real invDist8[8] = { 0.7071f, 1.0f, 0.7071f, 1.0f, 1.0f, 0.7071f, 1.0f, 0.7071f };
+
+	for( Int d = 0; d < droplets; d++ )
+	{
+		Int x = RMG_BORDER_CELLS + (Int)( hashCell( m_settings.m_seed, d, 501 ) % (UnsignedInt)play );
+		Int y = RMG_BORDER_CELLS + (Int)( hashCell( m_settings.m_seed, d, 502 ) % (UnsignedInt)play );
+		Real sediment = 0.0f;
+
+		for( Int step = 0; step < 24; step++ )
+		{
+			if( x <= 1 || y <= 1 || x >= m_width - 2 || y >= m_height - 2 )
+				break;
+			const Int idx = cellIndex( x, y );
+			const Real curH = work[idx];
+
+			Int bestX = x, bestY = y;
+			Real bestSlope = 0.0f;
+			for( Int k = 0; k < 8; k++ )
+			{
+				const Int nx = x + dx8[k];
+				const Int ny = y + dy8[k];
+				const Real slope = ( curH - work[cellIndex( nx, ny )] ) * invDist8[k];
+				if( slope > bestSlope )
+				{
+					bestSlope = slope;
+					bestX = nx;
+					bestY = ny;
+				}
+			}
+
+			if( bestSlope <= 0.05f )
+			{
+				work[idx] += sediment * 0.40f;
+				break;
+			}
+
+			Real capacity = bestSlope * 0.85f;
+			if( capacity > 3.5f )
+				capacity = 3.5f;
+
+			if( sediment > capacity )
+			{
+				Real deposit = ( sediment - capacity ) * 0.25f;
+				work[idx] += deposit;
+				sediment -= deposit;
+			}
+			else
+			{
+				Real erode = ( capacity - sediment ) * 0.18f;
+				if( erode > bestSlope * 0.35f )
+					erode = bestSlope * 0.35f;
+				work[idx] -= erode * 0.60f;
+				const Real side = erode * 0.10f;
+				work[cellIndex( x - 1, y )] -= side;
+				work[cellIndex( x + 1, y )] -= side;
+				work[cellIndex( x, y - 1 )] -= side;
+				work[cellIndex( x, y + 1 )] -= side;
+				sediment += erode;
+			}
+
+			sediment *= 0.94f;
+			x = bestX;
+			y = bestY;
+		}
+	}
+
+	std::vector<Real> next( total );
+	const Real talus = 4.2f;
+	for( Int pass = 0; pass < 4; pass++ )
+	{
+		next = work;
+		for( Int y = 1; y < m_height - 1; y++ )
+		{
+			for( Int x = 1; x < m_width - 1; x++ )
+			{
+				const Int idx = cellIndex( x, y );
+				const Real h = work[idx];
+				Real maxDiff = 0.0f;
+				Int bestIdx = -1;
+				for( Int k = 0; k < 8; k++ )
+				{
+					const Int nIdx = cellIndex( x + dx8[k], y + dy8[k] );
+					const Real diff = ( h - work[nIdx] ) * invDist8[k];
+					if( diff > maxDiff )
+					{
+						maxDiff = diff;
+						bestIdx = nIdx;
+					}
+				}
+				if( bestIdx >= 0 && maxDiff > talus )
+				{
+					const Real move = ( maxDiff - talus ) * 0.18f;
+					next[idx] -= move;
+					next[bestIdx] += move;
+				}
+			}
+		}
+		work.swap( next );
+	}
+
+	const Real softFloor = m_waterHeight + RMG_LAKE_BANK + 5.0f;
+	const Real softRange = 16.0f;
+	for( Int i = 0; i < total; i++ )
+	{
+		Real h = work[i];
+		Real eased = h;
+		if( eased < softFloor + softRange )
+			eased = softFloor + softRange / ( 1.0f + ( softFloor + softRange - eased ) / softRange );
+		if( h < 1.0f ) h = 1.0f;
+		if( h > 254.0f ) h = 254.0f;
+		if( eased < 1.0f ) eased = 1.0f;
+		if( eased > 254.0f ) eased = 254.0f;
+		m_heights[i] = (UnsignedByte)( h + 0.5f );
+		m_landHeights[i] = (UnsignedByte)( eased + 0.5f );
 	}
 }
 
@@ -6957,7 +7212,79 @@ void RMGLayout::buildTerrainClasses( const UnsignedByte perm[512] )
 {
 	m_terrain.resize( m_width * m_height );
 
-	Real scale = RMG_FEATURES_PER_MAP * 2.5f / (Real)m_settings.m_playableCells;
+	const Real playable = (Real)m_settings.m_playableCells;
+	Real scale = RMG_FEATURES_PER_MAP * 2.5f / playable;
+	Real macroScale = RMG_FEATURES_PER_MAP * 1.15f / playable;
+	Real forestScale = RMG_FOREST_FEATURES / playable;
+	const Bool naturalPlain = !m_style && !m_skeleton;
+
+	std::vector<UnsignedByte> civMask;
+	if( naturalPlain )
+	{
+		civMask.assign( m_width * m_height, 0 );
+		const auto stampCiv = [&]( Real cx, Real cy, Int radius )
+		{
+			const Int icx = (Int)( cx + 0.5f ) + RMG_BORDER_CELLS;
+			const Int icy = (Int)( cy + 0.5f ) + RMG_BORDER_CELLS;
+			const Int r2 = radius * radius;
+			for( Int dy = -radius; dy <= radius; dy++ )
+			{
+				const Int y = icy + dy;
+				if( y < 0 || y >= m_height )
+					continue;
+				for( Int dx = -radius; dx <= radius; dx++ )
+				{
+					const Int x = icx + dx;
+					if( x < 0 || x >= m_width )
+						continue;
+					const Int d2 = dx * dx + dy * dy;
+					if( d2 <= r2 )
+					{
+						Int strength = 255 - ( d2 * 220 ) / ( r2 + 1 );
+						if( strength > civMask[cellIndex( x, y )] )
+							civMask[cellIndex( x, y )] = (UnsignedByte)strength;
+					}
+				}
+			}
+		};
+
+		for( UnsignedInt i = 0; i < m_starts.size(); i++ )
+			stampCiv( m_starts[i].m_cellX, m_starts[i].m_cellY, 13 );
+
+		for( UnsignedInt i = 0; i < m_objects.size(); i++ )
+		{
+			if( m_objects[i].m_waypointID > 0 || m_objects[i].m_flags != 0 )
+				continue;
+			const char *name = m_objects[i].m_templateName.str();
+			if( strncmp( name, "Tree", 4 ) == 0 || strncmp( name, "Rock", 4 ) == 0 || strncmp( name, "Wave", 4 ) == 0 )
+				continue;
+			stampCiv( m_objects[i].m_worldX / MAP_XY_FACTOR, m_objects[i].m_worldY / MAP_XY_FACTOR, 6 );
+		}
+
+		for( UnsignedInt r = 0; r < m_roads.size(); r++ )
+		{
+			for( UnsignedInt k = 0; k < m_roads[r].size(); k++ )
+			{
+				const Int c = m_roads[r][k];
+				const Int rx = c % m_width;
+				const Int ry = c / m_width;
+				for( Int dy = -2; dy <= 2; dy++ )
+				{
+					const Int y = ry + dy;
+					if( y < 0 || y >= m_height )
+						continue;
+					for( Int dx = -2; dx <= 2; dx++ )
+					{
+						const Int x = rx + dx;
+						if( x < 0 || x >= m_width || dx * dx + dy * dy > 5 )
+							continue;
+						if( civMask[cellIndex( x, y )] < 150 )
+							civMask[cellIndex( x, y )] = 150;
+					}
+				}
+			}
+		}
+	}
 
 	std::vector<Real> spans( m_width * m_height );
 	for( Int y = 0; y < m_height; y++ )
@@ -7002,19 +7329,46 @@ void RMGLayout::buildTerrainClasses( const UnsignedByte perm[512] )
 			else if( span > RMG_CLIFF_WORLD_SPAN * (0.39f + wobble * 0.12f) ||
 							 spans[cellIndex( x, y )] > RMG_CLIFF_WORLD_SPAN )
 				terrainClass = RMG_TERRAIN_ROCK;
-			// Dry high ground. The offset is in height bytes rather than a fraction of the
-			// amplitude: five octaves only reach a third of their nominal range, so a fraction of
-			// it puts the line above anything the noise ever climbs to.
-			// The line scales with the map type's relief, so a plain still has its brown rises and
-			// highlands are not brown from the foot of every hill.
-			/* A style's dirt is half the plateaus', and with no water its sand is patches on the low
-				ground, so the bowl and the shelves each mix two grounds the way the shipped map does. */
 			else if( m_style )
 			{
 				if( height > RMG_BASE_HEIGHT + 0.55f * m_style->m_raise + wobble * 8.0f && wobble > 0.0f )
 					terrainClass = RMG_TERRAIN_DIRT;
 				else if( wobble > 0.1f )
 					terrainClass = RMG_TERRAIN_SAND;
+			}
+			else if( naturalPlain )
+			{
+				const Real cellX = (Real)( x - RMG_BORDER_CELLS );
+				const Real cellY = (Real)( y - RMG_BORDER_CELLS );
+				const Real macro = fractalNoise( perm, cellX * macroScale + 73.1f, cellY * macroScale - 51.7f, 3 );
+				const Real forestField = rmgForestDensity( perm, cellX, cellY, forestScale );
+				const Real highLine = RMG_BASE_HEIGHT + ( 9.0f + wobble * 5.0f ) * m_type->m_amplitude;
+				const Int civ = civMask[cellIndex( x, y )];
+
+				if( civ > (Int)( 115.0f + wobble * 55.0f ) && !underwaterAtCell( x, y ) )
+					terrainClass = RMG_TERRAIN_ROAD_DIRT;
+				else if( height > highLine )
+				{
+					if( m_biome == &theBiomes[RMG_BIOME_ALPINE] && height > highLine + 14.0f + wobble * 5.0f )
+						terrainClass = RMG_TERRAIN_FOREST;	// snow-dusted alpine upland
+					else
+						terrainClass = RMG_TERRAIN_DIRT;
+				}
+				else if( m_biome == &theBiomes[RMG_BIOME_DESERT]
+					&& distanceToShore < RMG_LAKE_SHORE + 18.0f + wobble * 10.0f
+					&& height < m_waterHeight + 20.0f )
+				{
+					terrainClass = RMG_TERRAIN_FOREST;		// oasis grassy sand near water
+				}
+				else if( m_biome != &theBiomes[RMG_BIOME_ALPINE]
+					&& ( m_type->m_woodland || forestField > m_type->m_forestThreshold + 0.04f + wobble * 0.06f ) )
+				{
+					terrainClass = RMG_TERRAIN_FOREST;
+				}
+				else if( macro + wobble * 0.25f > 0.06f )
+				{
+					terrainClass = RMG_TERRAIN_GRASS_ALT;
+				}
 			}
 			else if( height > RMG_BASE_HEIGHT + ( 8.0f + wobble * 5.0f ) * m_type->m_amplitude )
 				terrainClass = RMG_TERRAIN_DIRT;
@@ -7037,7 +7391,7 @@ void RMGLayout::buildTerrainClasses( const UnsignedByte perm[512] )
 				if( spans[cellIndex( x, y )] > RMG_CLIFF_WORLD_SPAN )
 					continue;
 
-				Int votes[RMG_TERRAIN_COUNT] = { 0, 0, 0, 0 };
+				Int votes[RMG_TERRAIN_COUNT] = { 0 };
 				for( Int dy = -1; dy <= 1; dy++ )
 				{
 					for( Int dx = -1; dx <= 1; dx++ )
@@ -7171,7 +7525,7 @@ Short RMGLayout::blendEntryFor( Int blendTileIndex, Int shapeIndex, Bool flipped
 Int RMGLayout::blendLayersAt( Int x, Int y, Int *classes, Int *masks ) const
 {
 	Int mine = m_terrain[cellIndex( x, y )];
-	Int touch[RMG_TERRAIN_COUNT] = { 0, 0, 0, 0 };
+	Int touch[RMG_TERRAIN_COUNT] = { 0 };
 
 	for( Int dy = -1; dy <= 1; dy++ )
 	{
@@ -7365,7 +7719,8 @@ void RMGLayout::buildBlends( void )
 			for( Int x = 0; x < m_width; x++ )
 			{
 				const Int i = cellIndex( x, y );
-				if( ( m_terrain[i] == RMG_TERRAIN_GRASS || m_terrain[i] == RMG_TERRAIN_DIRT )
+				if( ( m_terrain[i] == RMG_TERRAIN_GRASS || m_terrain[i] == RMG_TERRAIN_GRASS_ALT
+						|| m_terrain[i] == RMG_TERRAIN_FOREST || m_terrain[i] == RMG_TERRAIN_DIRT )
 						&& fromRock[i] <= reach( x, y, 41.3f, 0, RMG_ROCK_SPILL ) )
 					m_terrain[i] = (UnsignedByte)RMG_TERRAIN_ROCK;
 			}
@@ -7378,7 +7733,9 @@ void RMGLayout::buildBlends( void )
 				for( Int x = 0; x < m_width; x++ )
 				{
 					const Int i = cellIndex( x, y );
-					if( m_terrain[i] == RMG_TERRAIN_GRASS && fromRock[i] <= reach( x, y, 7.7f, 1, apron ) )
+					if( ( m_terrain[i] == RMG_TERRAIN_GRASS || m_terrain[i] == RMG_TERRAIN_GRASS_ALT
+							|| m_terrain[i] == RMG_TERRAIN_FOREST )
+							&& fromRock[i] <= reach( x, y, 7.7f, 1, apron ) )
 						m_terrain[i] = (UnsignedByte)RMG_TERRAIN_DIRT;
 				}
 		}
@@ -9506,20 +9863,43 @@ void RMGLayout::placeScenery( const UnsignedByte perm[512] )
 				}
 			}
 
+			// Riparian tree clumps (oasis palms in desert, bank groves elsewhere) and river boulders.
+			if( !m_skeleton && m_settings.m_template.isEmpty() && !m_style )
+			{
+				Real distToShore = 1.0e9f;
+				insideLake( (Real)x, (Real)y, &distToShore );
+				if( distToShore >= RMG_LAKE_SHORE + 1.0f && distToShore <= RMG_LAKE_SHORE + 10.0f )
+				{
+					const Real bankClump = fractalNoise( perm, (Real)x * 0.08f - 19.0f, (Real)y * 0.08f + 47.0f, 2 );
+					const UnsignedInt roll = hashCell( (UnsignedInt)m_settings.m_seed + 7789U, x, y );
+					const Bool isDesert = m_biome == &theBiomes[RMG_BIOME_DESERT];
+					const UnsignedInt bankTreeChance = isDesert ? 220U : (UnsignedInt)( 140.0f * m_biome->m_treeShare );
+					if( treeBudget > 0 && bankClump > 0.08f && ( roll % 1024U ) < bankTreeChance )
+					{
+						AsciiString uniqueID;
+						uniqueID.format( "Prop %d", propID++ );
+						addObject( theTreeNames[( roll >> 10 ) % (UnsignedInt)numTreeNames], uniqueID.str(),
+											 (Real)x + jitterX, (Real)y + jitterY, angle );
+						treeBudget--;
+						continue;
+					}
+					if( skirtRockBudget > 0 && distToShore <= RMG_LAKE_SHORE + 5.0f && bankClump < -0.10f
+						&& ( ( roll >> 20 ) % 1024U ) < 75U && rockMayStand( x, y ) )
+					{
+						AsciiString uniqueID;
+						uniqueID.format( "Prop %d", propID++ );
+						addObject( theRockNames[( roll >> 12 ) % (UnsignedInt)numRockNames], uniqueID.str(),
+											 (Real)x + jitterX, (Real)y + jitterY, angle );
+						skirtRockBudget--;
+						continue;
+					}
+				}
+			}
+
 			if( treeBudget <= 0 )
 				continue;
 
-			/* Where a wood is, and how deep into it this cell is, both come out of the same field,
-				warped by a second one so the edge of a wood is ragged rather than a contour line.
-				The chance climbs towards the middle of a wood, which is what makes a stand thick in
-				the centre and thin at the edges instead of an even sprinkle with a hard border. */
-			Real forestX = (Real)x * forestScale + 100.0f;
-			Real forestY = (Real)y * forestScale - 100.0f;
-			Real warpX = forestX + 0.6f * fractalNoise( perm, forestX * 2.3f, forestY * 2.3f, 2 );
-			Real warpY = forestY + 0.6f * fractalNoise( perm, forestX * 2.3f + 9.0f,
-																									forestY * 2.3f - 4.0f, 2 );
-
-			Real density = fractalNoise( perm, warpX, warpY, 4 );
+			Real density = rmgForestDensity( perm, (Real)x, (Real)y, forestScale );
 			Real chance;
 			if( woodland )
 			{
@@ -9626,7 +10006,10 @@ void RMGLayout::placeScenery( const UnsignedByte perm[512] )
 	{
 		AsciiString uniqueID;
 		uniqueID.format( "Prop %d", propID++ );
-		addObject( theTreeNames[spots[s].m_wood % (UnsignedInt)numTreeNames], uniqueID.str(),
+		const Bool fringe = !woodland && spots[s].m_depth < (Int)( ( forestThreshold + 0.14f ) * 10000.0f )
+			&& ( ( spots[s].m_wood >> 8 ) % 3U == 0 );
+		const char *const *palette = fringe ? theSkirtTreeNames : theTreeNames;
+		addObject( palette[spots[s].m_wood % (UnsignedInt)numTreeNames], uniqueID.str(),
 							 spots[s].m_x, spots[s].m_y, spots[s].m_angle );
 		treeBudget--;
 	}
@@ -10274,15 +10657,15 @@ static Bool rmgLaneTwilight( Int seed )
 	darker grounds. */
 struct RMGLaneGround
 {
-	const char *m_textures[RMG_TERRAIN_COUNT];
-	UnsignedByte m_previewColours[RMG_TERRAIN_COUNT][3];
+	const char *m_textures[4];
+	UnsignedByte m_previewColours[4][3];
 	const char *m_trees[RMG_BIOME_TREES];		///< NULL first: the biome's own
 	UnsignedByte m_gridColour[3];				///< the slot grid's lines
 	UnsignedByte m_gridAlpha[2];				///< between the slots and round the plot
 	Bool m_bankMix;								///< the fourth class is a second bank ground, laid in patches over the first
 };
 
-static const RMGLaneGround theLaneGrounds[RMG_BIOME_COUNT + 1] =
+static const RMGLaneGround theLaneGrounds[RMG_LEGACY_BIOME_COUNT + 1] =
 {
 	{	// temperate: dark grass, cream beach, brown gravel round the walls, green oaks, straw lines
 		{ "GrassType1", "SandMediumType13", "DirtType1", "SandLargeType3Light" },
@@ -10321,17 +10704,33 @@ static const RMGBiome *rmgLaneBiome( Int theme )
 {
 	struct Table
 	{
-		RMGBiome m_biomes[RMG_BIOME_COUNT + 1];
+		RMGBiome m_biomes[RMG_LEGACY_BIOME_COUNT + 1];
 		Table()
 		{
-			for( Int i = 0; i <= RMG_BIOME_COUNT; i++ )
+			static const Int slotMap[4] = { RMG_TERRAIN_GRASS, RMG_TERRAIN_SAND, RMG_TERRAIN_DIRT, RMG_TERRAIN_ROCK };
+			static const char *const fallbackTex[3] = { "GrassMediumType2", "GrassMediumType14", "RocksType1" };
+			for( Int i = 0; i <= RMG_LEGACY_BIOME_COUNT; i++ )
 			{
-				m_biomes[i] = i < RMG_BIOME_COUNT ? theBiomes[i] : theStyles[0].m_biome;
+				m_biomes[i] = i < RMG_LEGACY_BIOME_COUNT ? theBiomes[i] : theStyles[0].m_biome;
+				for( Int k = 0; k < 4; k++ )
+				{
+					m_biomes[i].m_textures[slotMap[k]] = theLaneGrounds[i].m_textures[k];
+					for( Int c = 0; c < 3; c++ )
+						m_biomes[i].m_previewColours[slotMap[k]][c] = theLaneGrounds[i].m_previewColours[k][c];
+				}
+				Int fb = 0;
 				for( Int k = 0; k < RMG_TERRAIN_COUNT; k++ )
 				{
-					m_biomes[i].m_textures[k] = theLaneGrounds[i].m_textures[k];
-					for( Int c = 0; c < 3; c++ )
-						m_biomes[i].m_previewColours[k][c] = theLaneGrounds[i].m_previewColours[k][c];
+					if( k == RMG_TERRAIN_GRASS || k == RMG_TERRAIN_SAND || k == RMG_TERRAIN_DIRT || k == RMG_TERRAIN_ROCK )
+						continue;
+					for( Int j = 0; j < RMG_TERRAIN_COUNT; j++ )
+					{
+						if( j != k && strcmp( m_biomes[i].m_textures[k], m_biomes[i].m_textures[j] ) == 0 )
+						{
+							m_biomes[i].m_textures[k] = fallbackTex[fb++ % 3];
+							break;
+						}
+					}
 				}
 				if( theLaneGrounds[i].m_trees[0] != NULL )
 					for( Int k = 0; k < RMG_BIOME_TREES; k++ )
@@ -10353,12 +10752,12 @@ void RMGLayout::buildLane( void )
 		snow with it), or one time in five the twilight style's palette at dusk. The style itself is lit
 		for the afternoon, under which the twilight lane read as a plain sunny day. */
 	const UnsignedInt seed = (UnsignedInt)m_settings.m_seed;
-	Int theme = rmgBiomeFor( m_settings.m_seed );
+	Int theme = rmgLegacyBiomeFor( m_settings.m_seed );
 	m_timeOfDay = rmgTimeOfDayFor( m_settings.m_seed );
-	m_snowy = rmgSnowsOn( m_settings.m_seed );
+	m_snowy = theme == RMG_BIOME_WINTER;
 	if( rmgLaneTwilight( m_settings.m_seed ) )
 	{
-		theme = RMG_BIOME_COUNT;
+		theme = RMG_LEGACY_BIOME_COUNT;
 		m_timeOfDay = TIME_OF_DAY_EVENING;
 		m_snowy = FALSE;
 	}
@@ -10888,12 +11287,13 @@ void RMGLayout::buildApocalypse( void )
 	m_styleScale = 1.0f;
 	m_skeleton = FALSE;
 	m_type = &theMapTypes[RMG_MAP_PLAINS];
-	m_biome = &theBiomes[rmgBiomeFor( m_settings.m_seed )];
+	const Int legacyBiome = rmgLegacyBiomeFor( m_settings.m_seed );
+	m_biome = &theBiomes[legacyBiome];
 	// the director runs its own night over the map's hour, so the hour is never the map's own night
 	m_timeOfDay = rmgTimeOfDayFor( m_settings.m_seed );
 	if( m_timeOfDay == TIME_OF_DAY_NIGHT )
 		m_timeOfDay = TIME_OF_DAY_AFTERNOON;
-	m_snowy = rmgSnowsOn( m_settings.m_seed );
+	m_snowy = legacyBiome == RMG_BIOME_WINTER;
 	const UnsignedInt seed = (UnsignedInt)m_settings.m_seed;
 	seedPermutation( m_settings.m_seed, m_perm );
 
@@ -12044,11 +12444,11 @@ static RMGAodShape rmgAodShape( Int seed, Int players )
 	The light, trees, rocks and road stay the biome's. */
 struct RMGAodGround
 {
-	const char *m_textures[RMG_TERRAIN_COUNT];
-	UnsignedByte m_previewColours[RMG_TERRAIN_COUNT][3];
+	const char *m_textures[4];
+	UnsignedByte m_previewColours[4][3];
 };
 
-static const RMGAodGround theAodGrounds[RMG_BIOME_COUNT] =
+static const RMGAodGround theAodGrounds[RMG_LEGACY_BIOME_COUNT] =
 {
 	{ { "GrassMediumType14", "SandLargeType1", "DirtType2", "CliffMediumType12" },
 		{ { 80, 108, 69 }, { 190, 176, 130 }, { 122, 88, 58 }, { 118, 118, 112 } } },
@@ -12065,17 +12465,38 @@ static const RMGBiome *rmgAodBiome( Int theme )
 {
 	struct Table
 	{
-		RMGBiome m_biomes[RMG_BIOME_COUNT];
+		RMGBiome m_biomes[RMG_LEGACY_BIOME_COUNT];
 		Table()
 		{
-			for( Int i = 0; i < RMG_BIOME_COUNT; i++ )
+			static const Int slotMap[4] = { RMG_TERRAIN_GRASS, RMG_TERRAIN_SAND, RMG_TERRAIN_DIRT, RMG_TERRAIN_ROCK };
+			/* An aod map lays only its four grounds, but the map still declares a texture for every class. The
+				biome's own for the other three brought a retired ground back into the map (steppe's DirtType1), so
+				they are bare rock instead, each one no other class of the map already declares. */
+			static const char *const unusedGrounds[] = { "RocksType1", "RocksType3", "RocksType2", "RocksType4" };
+			for( Int i = 0; i < RMG_LEGACY_BIOME_COUNT; i++ )
 			{
 				m_biomes[i] = theBiomes[i];
+				for( Int k = 0; k < 4; k++ )
+				{
+					m_biomes[i].m_textures[slotMap[k]] = theAodGrounds[i].m_textures[k];
+					for( Int c = 0; c < 3; c++ )
+						m_biomes[i].m_previewColours[slotMap[k]][c] = theAodGrounds[i].m_previewColours[k][c];
+				}
+				Int next = 0;
 				for( Int k = 0; k < RMG_TERRAIN_COUNT; k++ )
 				{
-					m_biomes[i].m_textures[k] = theAodGrounds[i].m_textures[k];
-					for( Int c = 0; c < 3; c++ )
-						m_biomes[i].m_previewColours[k][c] = theAodGrounds[i].m_previewColours[k][c];
+					if( k == RMG_TERRAIN_GRASS || k == RMG_TERRAIN_SAND || k == RMG_TERRAIN_DIRT || k == RMG_TERRAIN_ROCK )
+						continue;
+					for( ; next < (Int)ARRAY_SIZE( unusedGrounds ); next++ )
+					{
+						Bool taken = FALSE;
+						for( Int s = 0; s < 4; s++ )
+							taken = taken || strcmp( theAodGrounds[i].m_textures[s], unusedGrounds[next] ) == 0;
+						if( !taken )
+							break;
+					}
+					DEBUG_ASSERTCRASH( next < (Int)ARRAY_SIZE( unusedGrounds ), ( "rmgAodBiome: theme %d has no unused ground left", i ) );
+					m_biomes[i].m_textures[k] = unusedGrounds[next++];
 				}
 			}
 		}
@@ -12090,9 +12511,10 @@ void RMGLayout::buildAod( void )
 	m_styleScale = 1.0f;
 	m_skeleton = FALSE;
 	m_type = &theMapTypes[RMG_MAP_PLAINS];
-	m_biome = rmgAodBiome( rmgBiomeFor( m_settings.m_seed ) );
+	const Int legacyBiome = rmgLegacyBiomeFor( m_settings.m_seed );
+	m_biome = rmgAodBiome( legacyBiome );
 	m_timeOfDay = rmgTimeOfDayFor( m_settings.m_seed );
-	m_snowy = rmgSnowsOn( m_settings.m_seed );
+	m_snowy = legacyBiome == RMG_BIOME_WINTER;
 	const UnsignedInt seed = (UnsignedInt)m_settings.m_seed;
 	seedPermutation( m_settings.m_seed, m_perm );
 
@@ -13067,9 +13489,9 @@ void RMGLayout::buildSymmetric( void )
 	m_styleScale = 1.0f;
 	m_skeleton = FALSE;
 	m_type = &theMapTypes[RMG_MAP_PLAINS];
-	m_biome = &theBiomes[rmgBiomeFor( m_settings.m_seed )];
+	m_biome = &theBiomes[rmgBiomeFor( m_settings.m_seed, m_settings.m_theme )];
 	m_timeOfDay = rmgTimeOfDayFor( m_settings.m_seed );
-	m_snowy = rmgSnowsOn( m_settings.m_seed );
+	m_snowy = rmgSnowsOn( m_settings.m_seed, m_settings.m_theme );
 	const UnsignedInt seed = (UnsignedInt)m_settings.m_seed;
 	seedPermutation( m_settings.m_seed, m_perm );
 
@@ -13418,9 +13840,10 @@ void RMGLayout::buildKoth( void )
 	m_styleScale = 1.0f;
 	m_skeleton = FALSE;
 	m_type = &theMapTypes[RMG_MAP_PLAINS];
-	m_biome = rmgAodBiome( rmgBiomeFor( m_settings.m_seed ) );
+	const Int legacyBiome = rmgLegacyBiomeFor( m_settings.m_seed );
+	m_biome = rmgAodBiome( legacyBiome );
 	m_timeOfDay = rmgTimeOfDayFor( m_settings.m_seed );
-	m_snowy = rmgSnowsOn( m_settings.m_seed );
+	m_snowy = legacyBiome == RMG_BIOME_WINTER;
 	const UnsignedInt seed = (UnsignedInt)m_settings.m_seed;
 	seedPermutation( m_settings.m_seed, m_perm );
 
@@ -13787,10 +14210,10 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 		river can run through snow as well as through grass. Neither depends on the player count:
 		the same seed is the same kind of map for two players and for eight. Over the first thousand
 		seeds each of the seven kinds comes up between 131 and 159 times. */
-	m_type = &theMapTypes[hashCell( m_settings.m_seed, 9001, 8 ) % (UnsignedInt)RMG_MAP_TYPE_COUNT];
-	m_biome = &theBiomes[rmgBiomeFor( m_settings.m_seed )];
+	m_type = &theMapTypes[rmgMapTypeFor( m_settings.m_seed )];
+	m_biome = &theBiomes[rmgBiomeFor( m_settings.m_seed, m_settings.m_theme )];
 	m_timeOfDay = rmgTimeOfDayFor( m_settings.m_seed );
-	m_snowy = rmgSnowsOn( m_settings.m_seed );
+	m_snowy = rmgSnowsOn( m_settings.m_seed, m_settings.m_theme );
 
 	// A style fixes what the seed would have picked; the seed still lays out the ground.
 	m_style = NULL;
@@ -13827,6 +14250,8 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 		placeBowlStarts();
 	planMassif();
 	buildHeights( perm );
+	if( !m_style && !m_skeleton )
+		erodeHeights( perm );
 	placeLakes( perm );
 	m_heights.swap( m_landHeights );
 	m_landHeights.clear();
@@ -14238,7 +14663,7 @@ static void writeTintedLight( MapChunkWriter& w, const Real *ambient, const Real
 static void writeGlobalLighting( MapChunkWriter& w, const RMGBiome& biome, TimeOfDay current )
 {
 	// the twilight lane's own palette (rmgLaneBiome) is lit at dusk
-	const Bool dusk = &biome == rmgLaneBiome( RMG_BIOME_COUNT );
+	const Bool dusk = &biome == rmgLaneBiome( RMG_LEGACY_BIOME_COUNT );
 	w.openChunk( "GlobalLighting", K_LIGHTING_VERSION_3 );
 		w.writeInt( current );
 
@@ -14368,6 +14793,11 @@ void RandomMapGenerator::clampSettings( RandomMapSettings& settings )
 	if( settings.m_style < 0 || settings.m_style > RMG_STYLE_LAST )
 		settings.m_style = 0;
 
+	if( settings.m_theme < 0 || settings.m_theme > RMG_BIOME_COUNT )
+		settings.m_theme = 0;
+	if( settings.m_style != 0 && !rmgIsSymmetric( settings.m_style ) )
+		settings.m_theme = 0;
+
 	// the players shared out among the teams, every team as big as the biggest; at least the ground the
 	// slices need, whatever the size asked for
 	if( rmgIsSymmetric( settings.m_style ) )
@@ -14460,6 +14890,7 @@ void RandomMapGenerator::clampSettings( RandomMapSettings& settings )
 		else
 		{
 			settings.m_style = 0;
+			settings.m_theme = 0;
 			if( settings.m_templateCRC == 0 )
 				settings.m_templateCRC = installed;
 		}
@@ -14511,6 +14942,33 @@ Int RandomMapGenerator::styleNamed( const char *name )
 	{
 		if( AsciiString( name ).compareNoCase( rmgStyleName( style ) ) == 0 )
 			return style;
+	}
+	return 0;
+}
+
+Int RandomMapGenerator::themeCount( void )
+{
+	return RMG_BIOME_COUNT;
+}
+
+const char *RandomMapGenerator::themeName( Int theme )
+{
+	return theme >= 1 && theme <= RMG_BIOME_COUNT ? theThemeNames[theme - 1] : "";
+}
+
+Bool RandomMapGenerator::seedMakesMassif( Int seed )
+{
+	return rmgMapTypeFor( seed ) == RMG_MAP_MASSIF;
+}
+
+Int RandomMapGenerator::themeNamed( const char *name )
+{
+	if( name == NULL || *name == 0 )
+		return 0;
+	for( Int theme = 1; theme <= RMG_BIOME_COUNT; theme++ )
+	{
+		if( AsciiString( name ).compareNoCase( theThemeNames[theme - 1] ) == 0 )
+			return theme;
 	}
 	return 0;
 }
@@ -14887,10 +15345,10 @@ Int RandomMapGenerator::aodFamiliesSkipped( const RandomMapSettings& settings )
 
 AsciiString RandomMapGenerator::aodThemeName( Int seed )
 {
-	static const char *const theGrounds[RMG_BIOME_COUNT] = { "temperate", "desert", "winter", "steppe" };
+	static const char *const theGrounds[RMG_LEGACY_BIOME_COUNT] = { "temperate", "desert", "winter", "steppe" };
 	static const char *const theHours[4] = { "morning", "afternoon", "evening", "night" };
 	AsciiString name;
-	name.format( "%s, %s", theGrounds[rmgBiomeFor( seed )], theHours[rmgTimeOfDayFor( seed ) - TIME_OF_DAY_FIRST] );
+	name.format( "%s, %s", theGrounds[rmgLegacyBiomeFor( seed )], theHours[rmgTimeOfDayFor( seed ) - TIME_OF_DAY_FIRST] );
 	return name;
 }
 
@@ -15085,9 +15543,10 @@ static void generatedMapPathsFor( const RandomMapSettings& clamped, AsciiString&
 																	AsciiString& previewPath )
 {
 	AsciiString name;
-	name.format( "RMG_v%d_%d_%dp_%dc%s%s", RANDOM_MAP_GENERATOR_VERSION, clamped.m_seed,
+	name.format( "RMG_v%d_%d_%dp_%dc%s%s%s%s", RANDOM_MAP_GENERATOR_VERSION, clamped.m_seed,
 							 clamped.m_numPlayers, clamped.m_playableCells, clamped.m_style > 0 ? "_" : "",
-							 rmgStyleName( clamped.m_style ) );
+							 rmgStyleName( clamped.m_style ), clamped.m_theme > 0 ? "_" : "",
+							 RandomMapGenerator::themeName( clamped.m_theme ) );
 
 	// a template map: "_t<the template's CRC>_<its name>", the name last because it may hold anything
 	AsciiString token;
@@ -15134,9 +15593,10 @@ static Bool settingsFromGeneratedPath( const AsciiString& path, RandomMapSetting
 	if( version != RANDOM_MAP_GENERATOR_VERSION )
 		return FALSE;
 
-	// "_twilight" after the size is a style; a name for one this build does not have is not ours.
+	// "_twilight" after the size is a style; "_alpine" is a theme; "_sym2_alpine" is both.
 	// "_t<8 hex>_<name>" is a template, ours only when this machine's copy of it has that CRC.
 	Int style = 0;
+	Int theme = 0;
 	AsciiString templatePath;
 	UnsignedInt templateCRC = 0;
 	const char *rest = leaf.str() + read;
@@ -15159,21 +15619,47 @@ static Bool settingsFromGeneratedPath( const AsciiString& path, RandomMapSetting
 	else if( *rest == '_' )
 	{
 		const char *dot = strchr( rest, '.' );
-		Int length = ( dot ? (Int)( dot - rest ) : (Int)strlen( rest ) ) - 1;
-		char token[32];
-		if( length >= (Int)sizeof(token) )
-			return FALSE;
-		memcpy( token, rest + 1, length );
-		token[length] = 0;
-		style = RandomMapGenerator::styleNamed( token );
-		if( style == 0 )
-			return FALSE;
+		const char *end = dot ? dot : rest + strlen( rest );
+		const char *second = strchr( rest + 1, '_' );
+		if( second != NULL && second < end )
+		{
+			char firstToken[32], secondToken[32];
+			Int len1 = (Int)( second - ( rest + 1 ) );
+			Int len2 = (Int)( end - ( second + 1 ) );
+			if( len1 <= 0 || len1 >= (Int)sizeof(firstToken) || len2 <= 0 || len2 >= (Int)sizeof(secondToken) )
+				return FALSE;
+			memcpy( firstToken, rest + 1, len1 );
+			firstToken[len1] = 0;
+			memcpy( secondToken, second + 1, len2 );
+			secondToken[len2] = 0;
+			style = RandomMapGenerator::styleNamed( firstToken );
+			theme = RandomMapGenerator::themeNamed( secondToken );
+			if( style == 0 || theme == 0 )
+				return FALSE;
+		}
+		else
+		{
+			Int length = (Int)( end - ( rest + 1 ) );
+			char token[32];
+			if( length <= 0 || length >= (Int)sizeof(token) )
+				return FALSE;
+			memcpy( token, rest + 1, length );
+			token[length] = 0;
+			style = RandomMapGenerator::styleNamed( token );
+			if( style == 0 )
+			{
+				theme = RandomMapGenerator::themeNamed( token );
+				if( theme == 0 )
+					return FALSE;
+			}
+		}
 	}
 
 	settingsOut.m_seed = seed;
 	settingsOut.m_numPlayers = players;
 	settingsOut.m_playableCells = cells;
 	settingsOut.m_style = style;
+	settingsOut.m_theme = theme;
 	settingsOut.m_template = templatePath;
 	settingsOut.m_templateCRC = templateCRC;
 
@@ -15184,6 +15670,7 @@ static Bool settingsFromGeneratedPath( const AsciiString& path, RandomMapSetting
 			&& clamped.m_numPlayers == settingsOut.m_numPlayers
 			&& clamped.m_playableCells == settingsOut.m_playableCells
 			&& clamped.m_style == settingsOut.m_style
+			&& clamped.m_theme == settingsOut.m_theme
 			&& clamped.m_template == settingsOut.m_template
 			&& clamped.m_templateCRC == settingsOut.m_templateCRC;
 }
@@ -15193,7 +15680,7 @@ Bool LaneGridColours( const AsciiString& mapPath, UnsignedInt *lineARGB, Unsigne
 	RandomMapSettings settings;
 	if( !settingsFromGeneratedPath( mapPath, settings ) || !rmgIsLane( settings.m_style ) )
 		return FALSE;
-	const RMGLaneGround& ground = theLaneGrounds[rmgLaneTwilight( settings.m_seed ) ? RMG_BIOME_COUNT : rmgBiomeFor( settings.m_seed )];
+	const RMGLaneGround& ground = theLaneGrounds[rmgLaneTwilight( settings.m_seed ) ? RMG_LEGACY_BIOME_COUNT : rmgLegacyBiomeFor( settings.m_seed )];
 	const UnsignedInt rgb = ( (UnsignedInt)ground.m_gridColour[0] << 16 ) | ( (UnsignedInt)ground.m_gridColour[1] << 8 )
 		| (UnsignedInt)ground.m_gridColour[2];
 	*lineARGB = rgb | ( (UnsignedInt)ground.m_gridAlpha[0] << 24 );
@@ -15408,7 +15895,11 @@ static const char *rulesFor( const AsciiString& path, Int *sizeOut )
 		return rules.empty() ? NULL : &rules[0];
 	}
 	*sizeOut = (Int)sizeof(theSnowRules) - 1;
-	return rmgSnowsOn( settings.m_seed ) ? theSnowRules : NULL;
+	const Bool legacyMode = rmgIsLane( settings.m_style ) || settings.m_style == RMG_STYLE_APOCALYPSE
+		|| settings.m_style == RMG_STYLE_AOD || settings.m_style == RMG_STYLE_KOTH;
+	const Bool snows = legacyMode ? ( rmgLegacyBiomeFor( settings.m_seed ) == RMG_BIOME_WINTER )
+		: rmgSnowsOn( settings.m_seed, settings.m_theme );
+	return snows ? theSnowRules : NULL;
 }
 
 static Bool isSnowRulesPath( const AsciiString& path )
@@ -15439,6 +15930,7 @@ static RMGStagedMap *findStagedMap( const RandomMapSettings& settings )
 				&& theStagedMaps[i].m_settings.m_numPlayers == settings.m_numPlayers
 				&& theStagedMaps[i].m_settings.m_playableCells == settings.m_playableCells
 				&& theStagedMaps[i].m_settings.m_style == settings.m_style
+				&& theStagedMaps[i].m_settings.m_theme == settings.m_theme
 				&& theStagedMaps[i].m_settings.m_template == settings.m_template
 				&& theStagedMaps[i].m_settings.m_templateCRC == settings.m_templateCRC )
 			return &theStagedMaps[i];

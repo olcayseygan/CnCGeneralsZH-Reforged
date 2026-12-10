@@ -284,6 +284,8 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 #define RMG_SKIRT_ROCK_IN_1024	60U		///< stride points of the skirt that get a boulder
 #define RMG_CELLS_PER_SKIRT_ROCK	1400.0f	///< the skirt's boulders, apart from the rock on the slopes
 #define RMG_FOREST_FEATURES		7.0f
+#define RMG_FOREST_FLOOR_REACH	3		///< cells round a tree its wood's floor reaches
+#define RMG_FOREST_FLOOR_TREES	2		///< trees within that reach that make a cell forest floor
 #define RMG_LANE_CLEAR			7		///< cells either side of a route between bases that stay open
 #define RMG_LANE_FRAME			18		///< and out to here the woods thicken, so they line the route
 #define RMG_LANE_FAR			40		///< the lane distance field stops counting here
@@ -7215,10 +7217,10 @@ void RMGLayout::buildTerrainClasses( const UnsignedByte perm[512] )
 	const Real playable = (Real)m_settings.m_playableCells;
 	Real scale = RMG_FEATURES_PER_MAP * 2.5f / playable;
 	Real macroScale = RMG_FEATURES_PER_MAP * 1.15f / playable;
-	Real forestScale = RMG_FOREST_FEATURES / playable;
 	const Bool naturalPlain = !m_style && !m_skeleton;
 
 	std::vector<UnsignedByte> civMask;
+	std::vector<UnsignedByte> treesNear;	///< trees within RMG_FOREST_FLOOR_REACH cells of each cell
 	if( naturalPlain )
 	{
 		civMask.assign( m_width * m_height, 0 );
@@ -7251,14 +7253,34 @@ void RMGLayout::buildTerrainClasses( const UnsignedByte perm[512] )
 		for( UnsignedInt i = 0; i < m_starts.size(); i++ )
 			stampCiv( m_starts[i].m_cellX, m_starts[i].m_cellY, 13 );
 
+		/* The forest floor goes where the trees stand, counted off the trees already placed: a field of its
+			own laid loam over open ground the tree count had trimmed bare, and left none under the groves. */
+		treesNear.assign( m_width * m_height, 0 );
 		for( UnsignedInt i = 0; i < m_objects.size(); i++ )
 		{
 			if( m_objects[i].m_waypointID > 0 || m_objects[i].m_flags != 0 )
 				continue;
 			const char *name = m_objects[i].m_templateName.str();
-			if( strncmp( name, "Tree", 4 ) == 0 || strncmp( name, "Rock", 4 ) == 0 || strncmp( name, "Wave", 4 ) == 0 )
+			const Real objectX = m_objects[i].m_worldX / MAP_XY_FACTOR;
+			const Real objectY = m_objects[i].m_worldY / MAP_XY_FACTOR;
+			if( strncmp( name, "Tree", 4 ) == 0 )
+			{
+				const Int treeX = (Int)( objectX + 0.5f ) + RMG_BORDER_CELLS;
+				const Int treeY = (Int)( objectY + 0.5f ) + RMG_BORDER_CELLS;
+				for( Int dy = -RMG_FOREST_FLOOR_REACH; dy <= RMG_FOREST_FLOOR_REACH; dy++ )
+					for( Int dx = -RMG_FOREST_FLOOR_REACH; dx <= RMG_FOREST_FLOOR_REACH; dx++ )
+					{
+						const Int x = treeX + dx, y = treeY + dy;
+						if( x >= 0 && y >= 0 && x < m_width && y < m_height
+							&& dx * dx + dy * dy <= RMG_FOREST_FLOOR_REACH * RMG_FOREST_FLOOR_REACH
+							&& treesNear[cellIndex( x, y )] < 255 )
+							treesNear[cellIndex( x, y )]++;
+					}
 				continue;
-			stampCiv( m_objects[i].m_worldX / MAP_XY_FACTOR, m_objects[i].m_worldY / MAP_XY_FACTOR, 6 );
+			}
+			if( strncmp( name, "Rock", 4 ) == 0 || strncmp( name, "Wave", 4 ) == 0 )
+				continue;
+			stampCiv( objectX, objectY, 6 );
 		}
 
 		for( UnsignedInt r = 0; r < m_roads.size(); r++ )
@@ -7341,12 +7363,15 @@ void RMGLayout::buildTerrainClasses( const UnsignedByte perm[512] )
 				const Real cellX = (Real)( x - RMG_BORDER_CELLS );
 				const Real cellY = (Real)( y - RMG_BORDER_CELLS );
 				const Real macro = fractalNoise( perm, cellX * macroScale + 73.1f, cellY * macroScale - 51.7f, 3 );
-				const Real forestField = rmgForestDensity( perm, cellX, cellY, forestScale );
 				const Real highLine = RMG_BASE_HEIGHT + ( 9.0f + wobble * 5.0f ) * m_type->m_amplitude;
 				const Int civ = civMask[cellIndex( x, y )];
+				// a ragged edge: the wobble asks one tree more here and one fewer there
+				const Int woodTrees = RMG_FOREST_FLOOR_TREES + ( wobble > 0.0f ? 1 : 0 );
 
 				if( civ > (Int)( 115.0f + wobble * 55.0f ) && !underwaterAtCell( x, y ) )
 					terrainClass = RMG_TERRAIN_ROAD_DIRT;
+				else if( m_biome != &theBiomes[RMG_BIOME_ALPINE] && treesNear[cellIndex( x, y )] >= woodTrees )
+					terrainClass = RMG_TERRAIN_FOREST;
 				else if( height > highLine )
 				{
 					if( m_biome == &theBiomes[RMG_BIOME_ALPINE] && height > highLine + 14.0f + wobble * 5.0f )
@@ -7359,11 +7384,6 @@ void RMGLayout::buildTerrainClasses( const UnsignedByte perm[512] )
 					&& height < m_waterHeight + 20.0f )
 				{
 					terrainClass = RMG_TERRAIN_FOREST;		// oasis grassy sand near water
-				}
-				else if( m_biome != &theBiomes[RMG_BIOME_ALPINE]
-					&& ( m_type->m_woodland || forestField > m_type->m_forestThreshold + 0.04f + wobble * 0.06f ) )
-				{
-					terrainClass = RMG_TERRAIN_FOREST;
 				}
 				else if( macro + wobble * 0.25f > 0.06f )
 				{

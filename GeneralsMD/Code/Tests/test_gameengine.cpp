@@ -17203,9 +17203,9 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 	struct RMGFingerprint { Int m_seed, m_players, m_cells, m_style; UnsignedInt m_crc; };
 	static const RMGFingerprint theFingerprints[] =
 	{
-		{ 0, 2, 64, 0, 0xE94FD3D5 },
-		{ 12345, 4, 96, 0, 0x0F2218EC },
-		{ 7, 8, 128, 0, 0x6D7B7CB7 },
+		{ 0, 2, 64, 0, 0xF2BC9150 },
+		{ 12345, 4, 96, 0, 0xE8FC890F },
+		{ 7, 8, 128, 0, 0xE65D2CE8 },
 		{ 7, 4, 200, 1, 0xAC130315 },
 		{ 7, 6, 0, 6, 0x374F06AF },		// sym3, the symmetric team map for three teams of two
 	};

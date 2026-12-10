@@ -9174,8 +9174,28 @@ GUI:OptionsTabSystem
 "System"
 END
 
+GUI:OptionsTabGeneral
+"General"
+END
+
 GUI:OptionsTabWorld
 "World"
+END
+
+GUI:OptionsHeadWorldEffects
+"World & Effects"
+END
+
+GUI:OptionsSearchPlaceholder
+"Search settings..."
+END
+
+GUI:OptionsSearchEmpty
+"No matching settings."
+END
+
+GUI:OptionsAdvanced
+"Advanced"
 END
 
 GUI:OptionsLook

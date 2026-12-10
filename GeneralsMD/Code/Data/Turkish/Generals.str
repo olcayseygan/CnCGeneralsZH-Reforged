@@ -23355,8 +23355,28 @@ GUI:OptionsTabSystem
 "Sistem"
 END
 
+GUI:OptionsTabGeneral
+"Genel"
+END
+
 GUI:OptionsTabWorld
 "Dünya"
+END
+
+GUI:OptionsHeadWorldEffects
+"Dünya ve Efektler"
+END
+
+GUI:OptionsSearchPlaceholder
+"Ayar ara..."
+END
+
+GUI:OptionsSearchEmpty
+"Eşleşen ayar bulunamadı."
+END
+
+GUI:OptionsAdvanced
+"Gelişmiş"
 END
 
 GUI:OptionsLook

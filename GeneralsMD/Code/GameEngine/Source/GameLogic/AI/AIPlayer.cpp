@@ -4720,6 +4720,12 @@ void AIPlayer::onUnitLost( const Object *obj )
 		DEBUG_LOG(("AI BUILDER frame %d player %d lost '%s' %d to '%s', %.0f from home\n", TheGameLogic->getFrame(), m_player->getPlayerIndex(),
 			obj->getTemplate()->getName().str(), obj->getID(), killer ? killer->getTemplate()->getName().str() : "nothing",
 			m_baseCenterSet ? (Real)sqrt( sqr( obj->getPosition()->x - m_baseCenter.x ) + sqr( obj->getPosition()->y - m_baseCenter.y ) ) : -1.0f));
+	// AI SWLOST: with AI BUILT, how long a superweapon stood and what took it down
+	if( obj->isKindOf( KINDOF_FS_SUPERWEAPON ) )
+		DEBUG_LOG(("AI SWLOST frame %d player %d lost '%s' %d to '%s' of player %d, %s\n", TheGameLogic->getFrame(), m_player->getPlayerIndex(),
+			obj->getTemplate()->getName().str(), obj->getID(), killer ? killer->getTemplate()->getName().str() : "nothing",
+			killer && killer->getControllingPlayer() ? killer->getControllingPlayer()->getPlayerIndex() : -1,
+			obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) ? "under construction" : "standing"));
 	// not a missile shot down: the turtle bench counted 1,039 SCUD missiles among 2,684 units lost to defences
 	// in twelve matches
 	if( runsOwnAI() && !obj->isKindOf( KINDOF_STRUCTURE ) && !obj->isKindOf( KINDOF_PROJECTILE ) && killer &&

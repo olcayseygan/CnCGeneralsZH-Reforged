@@ -230,7 +230,7 @@ GROUP_LAYOUT = [
             combo("Bloom", "LabelBloom", "ComboBoxBloom"),
             combo("WaterStyle", "LabelWaterStyle", "ComboBoxWaterStyle"),
             combo("Smoke", "LabelSmoke", "ComboBoxSmoke"),
-            slider("ParticleCap", "LabelParticleCap", "ParticleCapSlider", "ValueParticleCap"),
+            combo("ParticleCap", "LabelParticleCap", "ComboBoxParticleCap"),
             check("Weather", "CheckWeather"),
             check("Ragdoll", "CheckRagdoll"),
             combo("SunShafts", "LabelSunShafts", "ComboBoxSunShafts", MORE),
@@ -374,11 +374,14 @@ HIDDEN_MODELS = [
     ("PageGraphics", "CheckExtraAnimations"),
     ("PageGraphics", "CheckWaterFoam"),
     ("PageGraphics", "CheckWaterSplashes"),
+    ("PageGraphics", "ParticleCapSlider"),
+    ("PageGraphics", "ValueParticleCap"),
 ]
 # merged and preset-driven models the quality slider still sets though hidden (OptionsMenu.cpp, lookMergedModel)
 MERGED_MODELS = [
     "ComboBoxTextureFilter", "SliderAnisotropy", "CheckHeatEffects",
     "CheckWaterReflectionEnabled", "ComboBoxWaterReflection",
+    "ParticleCapSlider",
     "Check2DShadows", "CheckInfantryShadows", "CheckProjectileShadows",
     "CheckPropShadows", "CheckParticleShadows", "CheckVolumetricSmoke",
     "CheckHemiAmbient", "CheckInternalHdr", "CheckTeamGlow",
@@ -395,6 +398,7 @@ NEW_VIEWS = [
     ("COMBO", "ComboBoxTextureFiltering", None),
     ("LABEL", "LabelReflections", "GUI:OptionsReflections"),
     ("COMBO", "ComboBoxReflections", None),
+    ("COMBO", "ComboBoxParticleCap", None),
     # Key Grid's Grid Keys box (2026-11-27), the catalog's GridKeys row
     ("CHECK", "CheckGridKeys", "GUI:GridKeys"),
     # the catalog's TerrainRelief row, Ground Relief (2026-11-27)
@@ -473,7 +477,7 @@ SLIDER_RANGES = [("SliderAnisotropy", 0, 16), ("SliderDragTolerance", 2, 50),
                  ("SliderAmbientVolume", 0, 100), ("SliderAnnouncerVolume", 0, 100), ("SliderZoomSpeed", 25, 300),
                  ("SliderMenuTransitionSpeed", 25, 400), ("SliderMasterVolume", 0, 100),
                  ("SliderGraphicsQuality", 0, 10), ("SliderMinimapSize", 100, 200),
-                 ("SliderTouchDragSpeed", 50, 200)]
+                 ("SliderTouchDragSpeed", 50, 200), ("ParticleCapSlider", 100, 1000000)]
 
 # Strings the code draws besides the rows' own: the rail, the fold, the badges, the pane's blocks,
 # the reasons a row is greyed, the merged lists' entries, the connection test.
@@ -492,6 +496,7 @@ CODE_STRINGS = (
     + ["GUI:OptionsQualityStep%d" % step for step in range(4)]
     + ["GUI:OptionsFiltering%d" % entry for entry in range(5)]
     + ["GUI:OptionsReflections%d" % entry for entry in range(4)]
+    + ["GUI:OptionsParticleCap%d" % entry for entry in range(4)]
     + [key for _control, key in TEXT_OVERRIDES] + list(BUTTON_ROW_KEYS.values())
     + [key for _t, _n, key in NEW_VIEWS if key])
 

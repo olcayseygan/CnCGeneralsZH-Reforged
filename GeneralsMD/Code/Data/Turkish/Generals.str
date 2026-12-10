@@ -23379,6 +23379,22 @@ GUI:OptionsAdvanced
 "Gelişmiş"
 END
 
+GUI:OptionsParticleCap0
+"Düşük"
+END
+
+GUI:OptionsParticleCap1
+"Orta"
+END
+
+GUI:OptionsParticleCap2
+"Yüksek"
+END
+
+GUI:OptionsParticleCap3
+"Ultra (1M)"
+END
+
 GUI:OptionsLook
 "Görünüm"
 END

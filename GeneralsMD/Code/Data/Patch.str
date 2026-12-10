@@ -9198,6 +9198,22 @@ GUI:OptionsAdvanced
 "Advanced"
 END
 
+GUI:OptionsParticleCap0
+"Low"
+END
+
+GUI:OptionsParticleCap1
+"Medium"
+END
+
+GUI:OptionsParticleCap2
+"High"
+END
+
+GUI:OptionsParticleCap3
+"Ultra (1M)"
+END
+
 GUI:OptionsLook
 "Look"
 END

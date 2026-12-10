@@ -2904,6 +2904,7 @@ namespace
 	{
 		"ComboBoxTextureFilter", "SliderAnisotropy", "CheckHeatEffects",
 		"CheckWaterReflectionEnabled", "ComboBoxWaterReflection",
+		"ParticleCapSlider",
 		"Check2DShadows", "CheckInfantryShadows", "CheckProjectileShadows",
 		"CheckPropShadows", "CheckParticleShadows", "CheckVolumetricSmoke",
 		"CheckHemiAmbient", "CheckInternalHdr", "CheckTeamGlow",
@@ -2966,6 +2967,7 @@ namespace
 	GameWindow *s_lookReforged = NULL;
 	GameWindow *s_lookFiltering = NULL;
 	GameWindow *s_lookReflections = NULL;
+	GameWindow *s_lookParticleCap = NULL;
 	GameWindow *s_lookSearchBox = NULL;
 	GameWindow *s_lookAdvancedBtn = NULL;
 	Bool s_lookInMatch = FALSE;
@@ -3925,6 +3927,28 @@ static void lookFillView( GameWindow *view, const char *keyFormat, Int count )
 	}
 }
 
+static const Int TheParticleCapValues[ 4 ] = { 500, 1500, 5000, 1000000 };
+
+static Int particleCapEntryForCount( Int count )
+{
+	if( count <= 750 )
+		return 0;
+	if( count <= 2000 )
+		return 1;
+	if( count <= 50000 )
+		return 2;
+	return 3;
+}
+
+static Int particleCapCountForEntry( Int entry )
+{
+	if( entry < 0 )
+		entry = 0;
+	if( entry >= ARRAY_SIZE( TheParticleCapValues ) )
+		entry = ARRAY_SIZE( TheParticleCapValues ) - 1;
+	return TheParticleCapValues[ entry ];
+}
+
 /// the views read off their models
 static void lookShowViews( void )
 {
@@ -3938,6 +3962,13 @@ static void lookShowViews( void )
 	GameWindow *mode = lookFind( "ComboBoxWaterReflection" );
 	if( s_lookReflections && enabled && mode )
 		GadgetComboBoxSetSelectedPos( s_lookReflections, waterReflectionsEntry( lookValueOf( enabled ), lookValueOf( mode ) ) );
+	if( s_lookParticleCap && sliderParticleCap )
+	{
+		Int entry = particleCapEntryForCount( GadgetSliderGetPosition( sliderParticleCap ) );
+		if( TouchUI_enabled() && entry > 1 )
+			entry = 1;
+		GadgetComboBoxSetSelectedPos( s_lookParticleCap, entry );
+	}
 	ignoreSelected = was;
 }
 
@@ -3947,6 +3978,18 @@ static Bool lookViewPicked( GameWindow *control )
 	if( control == NULL )
 		return FALSE;
 	const Bool was = ignoreSelected;
+	if( control == s_lookParticleCap )
+	{
+		if( sliderParticleCap )
+		{
+			ignoreSelected = TRUE;
+			GadgetSliderSetPosition( sliderParticleCap, particleCapCountForEntry( lookValueOf( control ) ) );
+			ignoreSelected = was;
+			updateSliderReadouts();
+		}
+		markDetailCustom();
+		return TRUE;
+	}
 	if( control == s_lookFiltering )
 	{
 		GameWindow *filter = lookFind( "ComboBoxTextureFilter" );
@@ -4964,9 +5007,12 @@ namespace
 		IRegion2D map( const IRegion2D &r ) const { return map( (Real)r.lo.x, (Real)r.lo.y, (Real)r.hi.x, (Real)r.hi.y ); }
 	};
 
-	/// the rows drawn while none of their stills ships
-	const char *const TheLookDrawnRows[] = { "HudLayout", "HudWidth", "MinimapSize", "HealthBars", "HealthBarColors",
-		"PlayerColors", "FullscreenScaling" };
+	/// the rows drawn while none of their stills ships (Graphics and Interface only)
+	const char *const TheLookDrawnRows[] =
+	{
+		"HudLayout", "HudWidth", "MinimapSize", "HealthBars", "HealthBarColors", "PlayerColors",
+		"Ragdoll", "TerrainRelief", "AllyViews", "IncomeReadout", "MenuTransitionSpeed", "TargetMarkers", "HitFlash",
+	};
 }
 
 /// what another row shows now, or otherwise when it is not on the screen
@@ -5193,8 +5239,112 @@ static void lookDrawRowValue( const AsciiString &stem, Int value, const IRegion2
 		lookMiniUnits( box, 0, value, lookShownValue( "PlayerColors", 0 ) );
 	else if( stem == "PlayerColors" )
 		lookMiniUnits( box, -1, 0, value );
-	else if( stem == "FullscreenScaling" )
-		lookMiniScaling( box, value );
+	else if( stem == "TerrainRelief" )
+	{
+		lookMiniWorld( box );
+		const Int w = box.hi.x - box.lo.x, h = box.hi.y - box.lo.y;
+		for( Int r = 0; r < 5; ++r )
+		{
+			const Int y0 = box.lo.y + ( r + 1 ) * h / 6;
+			const Int lift = value ? ( ( r % 2 ) ? 8 : -6 ) : 0;
+			TheDisplay->drawLine( box.lo.x + w / 8, y0, box.lo.x + w / 2, y0 - lift, 2.0f,
+				value ? GameMakeColor( 165, 148, 108, 220 ) : GameMakeColor( 95, 98, 86, 170 ) );
+			TheDisplay->drawLine( box.lo.x + w / 2, y0 - lift, box.hi.x - w / 8, y0, 2.0f,
+				value ? GameMakeColor( 48, 44, 34, 220 ) : GameMakeColor( 95, 98, 86, 170 ) );
+		}
+	}
+	else if( stem == "Ragdoll" )
+	{
+		lookMiniWorld( box );
+		const Int cx = ( box.lo.x + box.hi.x ) / 2, cy = ( box.lo.y + box.hi.y ) / 2;
+		const Int u = max( 8, ( box.hi.y - box.lo.y ) / 5 );
+		const Color ink = GameMakeColor( 220, 228, 238, 235 );
+		if( value == 0 )
+		{
+			TheDisplay->drawLine( cx - u, cy + u / 2, cx + u, cy + u / 2, 2.0f, ink );
+			IRegion2D head = { cx + u, cy + u / 2 - 4, cx + u + 7, cy + u / 2 + 3 };
+			lookFill( head, ink );
+		}
+		else
+		{
+			TheDisplay->drawLine( cx - u, cy - u / 2, cx, cy, 2.0f, ink );
+			TheDisplay->drawLine( cx, cy, cx + u, cy - u / 3, 2.0f, ink );
+			TheDisplay->drawLine( cx, cy, cx - u / 2, cy + u, 2.0f, ink );
+			TheDisplay->drawLine( cx, cy, cx + u / 2, cy + u, 2.0f, ink );
+			IRegion2D head = { cx - u - 6, cy - u / 2 - 6, cx - u + 1, cy - u / 2 + 1 };
+			lookFill( head, UIStyle::EDGE_LIT );
+		}
+	}
+	else if( stem == "AllyViews" )
+	{
+		lookFill( box, GameMakeColor( 16, 36, 22, 240 ) );
+		lookOutline( box, UIStyle::FRAME );
+		const Int w = box.hi.x - box.lo.x, h = box.hi.y - box.lo.y;
+		IRegion2D own = { box.lo.x + w / 8, box.lo.y + h / 2, box.lo.x + w / 8 + w / 4, box.lo.y + h / 2 + h / 4 };
+		lookOutline( own, UIStyle::INK );
+		if( value )
+		{
+			IRegion2D ally = { box.lo.x + w / 2, box.lo.y + h / 5, box.lo.x + w / 2 + w / 4, box.lo.y + h / 5 + h / 4 };
+			lookOutline( ally, UIStyle::EDGE_LIT );
+			const Int px = ally.lo.x + ( ally.hi.x - ally.lo.x ) / 2, py = ally.lo.y + ( ally.hi.y - ally.lo.y ) / 2;
+			TheDisplay->drawLine( px, py, px + 7, py + 7, 2.0f, UIStyle::EDGE_LIT );
+		}
+	}
+	else if( stem == "IncomeReadout" )
+	{
+		lookMiniWorld( box );
+		const Int w = box.hi.x - box.lo.x, h = box.hi.y - box.lo.y;
+		IRegion2D bar = { box.lo.x + w / 6, box.lo.y + h / 3, box.hi.x - w / 6, box.hi.y - h / 3 };
+		lookFill( bar, GameMakeColor( 14, 20, 28, 235 ) );
+		lookOutline( bar, UIStyle::FRAME );
+		GameFont *hint = UIStyle::menuFont( UIStyle::MENU_TEXT_HINT );
+		UnicodeString money( u"$5000" );
+		if( value == 1 )
+			money.set( u"$5000  +120/m" );
+		else if( value >= 2 )
+			money.set( u"$5000  +2/s" );
+		lookDraw( money, hint, ( bar.lo.x + bar.hi.x ) / 2, ( bar.lo.y + bar.hi.y ) / 2, value ? UIStyle::ACTIVE : UIStyle::INK, 1 );
+	}
+	else if( stem == "MenuTransitionSpeed" )
+	{
+		lookFill( box, GameMakeColor( 12, 16, 22, 235 ) );
+		const Int w = box.hi.x - box.lo.x, h = box.hi.y - box.lo.y;
+		const Real seconds = (Real)std::chrono::duration< double >( std::chrono::steady_clock::now().time_since_epoch() ).count();
+		const Real speed = max( 0.25f, (Real)value / 100.0f );
+		const Real phase = fmodf( seconds * speed * 0.6f, 1.0f );
+		const Int fillW = max( 4, REAL_TO_INT_FLOOR( phase * (Real)( w - 24 ) ) );
+		IRegion2D track = { box.lo.x + 12, box.lo.y + h / 2 - 6, box.hi.x - 12, box.lo.y + h / 2 + 6 };
+		lookFill( track, UIStyle::FRAME );
+		IRegion2D bar = { track.lo.x, track.lo.y, track.lo.x + fillW, track.hi.y };
+		lookFill( bar, UIStyle::EDGE_LIT );
+	}
+	else if( stem == "TargetMarkers" )
+	{
+		lookMiniWorld( box );
+		const Int cx = ( box.lo.x + box.hi.x ) / 2, cy = ( box.lo.y + box.hi.y ) / 2;
+		const Int rad = max( 12, ( box.hi.y - box.lo.y ) / 4 );
+		if( value == 0 )
+		{
+			IRegion2D outer = { cx - rad, cy - rad, cx + rad, cy + rad };
+			IRegion2D inner = { cx - rad / 2, cy - rad / 2, cx + rad / 2, cy + rad / 2 };
+			lookOutline( outer, UIStyle::EDGE_LIT );
+			lookOutline( inner, UIStyle::ACTIVE );
+		}
+		else
+		{
+			TheDisplay->drawLine( cx - rad, cy, cx + rad, cy, 2.0f, GameMakeColor( 240, 80, 60, 240 ) );
+			TheDisplay->drawLine( cx, cy - rad, cx, cy + rad, 2.0f, GameMakeColor( 240, 80, 60, 240 ) );
+		}
+	}
+	else if( stem == "HitFlash" )
+	{
+		lookMiniWorld( box );
+		const Int cx = ( box.lo.x + box.hi.x ) / 2, cy = ( box.lo.y + box.hi.y ) / 2;
+		const Int s = max( 14, ( box.hi.y - box.lo.y ) / 3 );
+		IRegion2D unit = { cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2 };
+		lookFill( unit, value ? GameMakeColor( 255, 248, 220, 255 ) : GameMakeColor( 70, 120, 210, 255 ) );
+		lookOutline( unit, value ? UIStyle::EDGE_LIT : GameMakeColor( 0, 0, 0, 220 ) );
+	}
 }
 
 /// gather before/after preview shots for a row (or Look); returns TRUE when at least one preview exists
@@ -5270,8 +5420,17 @@ static Bool lookCollectShots( const AsciiString &stem, const LookItem *item, std
 	for( Int v = 0; v < (Int)values.size(); ++v )
 	{
 		AsciiString name;
-		name.format( "OptPreview_%s_%d", stem.str(), values[ v ].value );
-		values[ v ].image = TheMappedImageCollection ? TheMappedImageCollection->findImageByName( name ) : NULL;
+		if( stem == "ParticleCap" )
+		{
+			// Shipped stills are 100 (Low) and 5000 (High/Ultra): show Low vs Ultra (or High)
+			if( values[ v ].value == 0 )
+				name = "OptPreview_ParticleCap_100";
+			else if( values[ v ].value == (Int)values.size() - 1 )
+				name = "OptPreview_ParticleCap_5000";
+		}
+		else
+			name.format( "OptPreview_%s_%d", stem.str(), values[ v ].value );
+		values[ v ].image = !name.isEmpty() && TheMappedImageCollection ? TheMappedImageCollection->findImageByName( name ) : NULL;
 		if( values[ v ].image == NULL && TouchUI_enabled() && TheMappedImageCollection && control && v == (Int)values.size() - 1
 			&& BitTest( control->winGetStyle(), GWS_HORZ_SLIDER | GWS_VERT_SLIDER ) )
 			if( const GraphicsQualityRow *row = findGraphicsQualityRow( lookShortName( control ).str() ) )
@@ -5387,13 +5546,15 @@ static Int lookDrawShots( const AsciiString &stem, const std::vector< LookShot >
 static Int lookPaneNeedsAndChoices( const AsciiString &stem, const LookItem *item, Int flags, Bool pictured, Int y );
 static void lookPaneAsSet( LookPage &p, const LookItem *item, Int y );
 
-/// floating before/after preview popover: drawn ONLY when hovering a row (or Look) that has preview pictures
+/// floating before/after preview popover: drawn ONLY for Look, Graphics, and Interface rows
 static void lookPaneDraw( GameWindow *window, WinInstanceData *instData )
 {
 	if( s_lookShown == OPTIONS_PAGE_COUNT - 1 )
 		return;
 	const Bool touch = TouchUI_enabled();
 	const Int activePage = s_lookSearching && s_lookHoverPage >= 0 ? s_lookHoverPage : s_lookShown;
+	if( s_lookRail != 1 && activePage != 1 && activePage != 4 )
+		return;
 	LookItem *item = s_lookRail == 0 ? lookItem( activePage, s_lookHover ) : NULL;
 	AsciiString stem;
 	UnicodeString label;
@@ -5782,6 +5943,7 @@ static void lookStyle( void )
 	s_lookReforged = lookFind( "ButtonLookReforged" );
 	s_lookFiltering = lookFind( "ComboBoxTextureFiltering" );
 	s_lookReflections = lookFind( "ComboBoxReflections" );
+	s_lookParticleCap = lookFind( "ComboBoxParticleCap" );
 	s_lookSearchBox = lookFind( "TextEntryOptionsSearch" );
 	s_lookAdvancedBtn = lookFind( "ButtonOptionsAdvanced" );
 	s_lookAdvanced = FALSE;
@@ -5872,6 +6034,7 @@ static void lookStyle( void )
 	lookFillView( s_lookReflections, "GUI:OptionsReflections%d", WATER_REFLECTIONS_ENTRY_COUNT );
 	if( s_lookReflections )
 		s_lookReflections->winHide( !modernWaterSettingsSupported() || TouchUI_enabled() );
+	lookFillView( s_lookParticleCap, "GUI:OptionsParticleCap%d", TouchUI_enabled() ? 2 : 4 );
 	// one monitor is no choice
 	if( comboBoxMonitor && menuMonitorCount < 2 )
 		comboBoxMonitor->winHide( TRUE );
@@ -6004,7 +6167,7 @@ static void lookForget( void )
 	for( Int page = 0; page < OPTIONS_PAGE_COUNT; ++page )
 		s_lookPage[ page ].items.clear();
 	s_lookTitle = s_lookVersion = s_lookPane = s_lookQuality = NULL;
-	s_lookClassic = s_lookReforged = s_lookFiltering = s_lookReflections = NULL;
+	s_lookClassic = s_lookReforged = s_lookFiltering = s_lookReflections = s_lookParticleCap = NULL;
 	s_lookSearchBox = s_lookAdvancedBtn = NULL;
 }
 

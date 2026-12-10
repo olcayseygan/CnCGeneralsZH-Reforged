@@ -3319,9 +3319,26 @@ static Bool lookRowHere( const LookItem &item )
 	return item.control != NULL && !item.control->winIsHidden();
 }
 
-static Bool lookRowVisible( const LookItem &item )
+static Bool lookClassicPicked( void );
+
+static Bool lookClassicHidesRow( Int page, const LookItem &item )
 {
-	return lookRowHere( item ) && ( s_lookAdvanced || !( item.flags & ROW_ADVANCED ) );
+	if( !lookClassicPicked() || page != 1 || item.kind != LOOK_ROW )
+		return FALSE;
+	static const char *const classicGraphicsStems[] =
+	{
+		"TextureResolution", "CastShadows", "ParticleCap",
+		"CloudShadows", "ShowProps", "SmoothWater",
+	};
+	for( Int i = 0; i < ARRAY_SIZE( classicGraphicsStems ); ++i )
+		if( item.stem == classicGraphicsStems[ i ] )
+			return FALSE;
+	return TRUE;
+}
+
+static Bool lookRowVisible( Int page, const LookItem &item )
+{
+	return lookRowHere( item ) && !lookClassicHidesRow( page, item ) && ( s_lookAdvanced || !( item.flags & ROW_ADVANCED ) );
 }
 
 static void lookRefreshCounts( void )
@@ -3332,7 +3349,7 @@ static void lookRefreshCounts( void )
 		for( Int i = 0; i < (Int)s_lookPage[ page ].items.size(); ++i )
 		{
 			const LookItem &item = s_lookPage[ page ].items[ i ];
-			if( ( item.kind == LOOK_ROW || item.kind == LOOK_FADER ) && lookRowVisible( item ) )
+			if( ( item.kind == LOOK_ROW || item.kind == LOOK_FADER ) && lookRowVisible( page, item ) )
 				++count;
 		}
 		s_lookPage[ page ].settings = count;
@@ -3461,7 +3478,7 @@ static void lookBuildPages( void )
 			if( item.kind == LOOK_HEAD )
 				++group;
 			item.group = group;
-			if( ( item.kind == LOOK_ROW || item.kind == LOOK_FADER ) && lookRowVisible( item ) )
+			if( ( item.kind == LOOK_ROW || item.kind == LOOK_FADER ) && lookRowVisible( page, item ) )
 				++p.settings;
 			s_lookItemOf[ item.window ] = ( page << 16 ) | i;
 		}
@@ -3573,7 +3590,7 @@ static void lookLayoutPage( Int page )
 		OptionsFlowItem f;
 		f.kind = item.kind == LOOK_HEAD ? OPTIONS_FLOW_HEAD : item.kind == LOOK_FADER ? OPTIONS_FLOW_FADER : OPTIONS_FLOW_ROW;
 		f.height = item.bottom - item.top;
-		f.shown = item.kind != LOOK_HEAD && lookRowVisible( item );
+		f.shown = item.kind != LOOK_HEAD && lookRowVisible( page, item );
 		f.top = -1;
 		f.drawnHeight = f.height;
 		flow.push_back( f );
@@ -3638,7 +3655,7 @@ static void lookLayoutSearch( void )
 		{
 			LookItem &item = p.items[ i ];
 			item.window->winHide( TRUE );
-			if( item.kind == LOOK_HEAD || !lookRowHere( item ) )
+			if( item.kind == LOOK_HEAD || !lookRowHere( item ) || lookClassicHidesRow( page, item ) )
 				continue;
 			Bool matched = tabMatched || lookContainsFolded( item.window->winGetText(), needle );
 			if( !matched )
@@ -4541,7 +4558,7 @@ static void lookTabDraw( GameWindow *window, WinInstanceData *instData )
 				continue;
 			Bool anyVisible = FALSE;
 			for( Int j = i + 1; j < (Int)s_lookPage[ page ].items.size() && s_lookPage[ page ].items[ j ].kind != LOOK_HEAD; ++j )
-				if( lookRowVisible( s_lookPage[ page ].items[ j ] ) )
+				if( lookRowVisible( page, s_lookPage[ page ].items[ j ] ) )
 				{
 					anyVisible = TRUE;
 					break;
@@ -4747,7 +4764,7 @@ static void lookPageDraw( GameWindow *window, WinInstanceData *instData )
 		for( Int i = 0; i < (Int)p.items.size(); ++i )
 		{
 			const LookItem &item = p.items[ i ];
-			if( item.kind == LOOK_HEAD || !lookRowHere( item ) )
+			if( item.kind == LOOK_HEAD || !lookRowHere( item ) || lookClassicHidesRow( page, item ) )
 				continue;
 			if( !item.window->winIsHidden() )
 			{
@@ -5509,7 +5526,7 @@ static void lookPaneAsSet( LookPage &p, const LookItem *item, Int y )
 	for( Int i = 0; i < (Int)p.items.size(); ++i )
 	{
 		const LookItem &each = p.items[ i ];
-		if( ( each.kind != LOOK_ROW && each.kind != LOOK_FADER ) || !lookRowVisible( each ) )
+		if( ( each.kind != LOOK_ROW && each.kind != LOOK_FADER ) || !lookRowVisible( s_lookShown, each ) )
 			continue;
 		if( each.control && BitTest( each.control->winGetStyle(), GWS_PUSH_BUTTON ) )
 			continue;

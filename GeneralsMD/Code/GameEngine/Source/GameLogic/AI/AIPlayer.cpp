@@ -917,6 +917,8 @@ static void logSupplyCensus( Player *player, const AIPlayer *owner )
 static const TransportContainModuleData *transportContainOf( const ThingTemplate *tmpl );
 static Bool isAmbulanceTemplate( const ThingTemplate *tmpl );
 static Bool passengersFireFrom( const ThingTemplate *tmpl );
+static Bool isGroundTransport( const ThingTemplate *tmpl );
+static Bool carrierHasGun( const Object *obj );
 static const ThingTemplate *ownTemplate( const Player *player, const ThingTemplate *thing );
 static Bool isHelicopter( const Object *obj );
 
@@ -4679,6 +4681,24 @@ void AIPlayer::logEngage( const char *cause, const std::vector<Object *> &units 
 	}
 	if( mine.empty() )
 		return;
+	// AI CARRIER: the infantry carriers going with it and how full they are
+	Int carriers = 0;
+	Int empty = 0;
+	Int partly = 0;
+	for( std::vector<Object *>::const_iterator u = units.begin(); u != units.end(); ++u )
+	{
+		const ContainModuleInterface *hold = (*u)->getContain();
+		if( (*u)->isEffectivelyDead() || hold == NULL || !isGroundTransport( (*u)->getTemplate() ) )
+			continue;
+		++carriers;
+		if( hold->getContainCount() == 0 )
+			++empty;
+		else if( (Int)hold->getContainCount() < hold->getContainMax() )
+			++partly;
+	}
+	if( carriers > 0 )
+		DEBUG_LOG(("AI CARRIER frame %d player %d %s: %d carriers, %d empty, %d partly filled\n", TheGameLogic->getFrame(),
+			m_player->getPlayerIndex(), cause, carriers, empty, partly));
 	std::vector<AIVisibleEnemy> theirs;
 	rememberedArmy( &theirs );
 	Real theirPower = 0.0f;
@@ -4726,6 +4746,11 @@ void AIPlayer::onUnitLost( const Object *obj )
 			obj->getTemplate()->getName().str(), obj->getID(), killer ? killer->getTemplate()->getName().str() : "nothing",
 			killer && killer->getControllingPlayer() ? killer->getControllingPlayer()->getPlayerIndex() : -1,
 			obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) ? "under construction" : "standing"));
+	// AI CARRIERLOST: an infantry carrier killed, with what it held and where
+	if( obj->getContain() && isGroundTransport( obj->getTemplate() ) )
+		DEBUG_LOG(("AI CARRIERLOST frame %d player %d lost '%s' %d with %d of %d riders, %s\n", TheGameLogic->getFrame(),
+			m_player->getPlayerIndex(), obj->getTemplate()->getName().str(), obj->getID(), obj->getContain()->getContainCount(),
+			obj->getContain()->getContainMax(), isAtHome( obj->getPosition() ) ? "at home" : "out"));
 	// not a missile shot down: the turtle bench counted 1,039 SCUD missiles among 2,684 units lost to defences
 	// in twelve matches
 	if( runsOwnAI() && !obj->isKindOf( KINDOF_STRUCTURE ) && !obj->isKindOf( KINDOF_PROJECTILE ) && killer &&
@@ -14515,7 +14540,9 @@ Real AIPlayer::waitingPower( Team *team, AIGroup *group ) const
 	for( DLINK_ITERATOR<Object> iter = team->iterate_TeamMemberList(); !iter.done(); iter.advance() )
 	{
 		Object *obj = iter.cur();
-		if( obj->isEffectivelyDead() || obj->getAI() == NULL || isOutOnOrders( obj ) || isFallingBack( obj->getID() ) )
+		// a carrier waiting for riders stays, and so do the riders already in it
+		if( obj->isEffectivelyDead() || obj->getAI() == NULL || isOutOnOrders( obj ) || isFallingBack( obj->getID() ) ||
+				carrierWaitsForRiders( obj ) || (obj->isContained() && carrierWaitsForRiders( obj->getContainedBy() )) )
 			continue;
 		power += aiCombatPower( obj );
 		if( group == NULL )
@@ -15031,7 +15058,8 @@ Bool AIPlayer::leavesToFinish( const Object *obj ) const
 	for( Int slot = 0; slot < MAX_PERSONA_RAIDERS; ++slot )
 		if( m_raider[ slot ] == id )
 			return FALSE;		// a Raider's raider goes raiding, and nowhere else
-	return !isCapturer( id ) && id != m_ferryID && id != m_hijackerID && !isDutyHelix( obj ) && !isDutyAmbulance( obj );
+	return !isCapturer( id ) && id != m_ferryID && id != m_hijackerID && !isDutyHelix( obj ) && !isDutyAmbulance( obj ) &&
+		!carrierWaitsForRiders( obj );
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -15659,8 +15687,10 @@ Bool AIPlayer::loadGunships( void )
 			// empty - 43 Helixes left with waves over two Hard China matches, all of them with no one aboard.
 			// Only a wave's own man rides as cargo: one trained for a firing seat and sent to an unbunkered
 			// Helix instead is a gunner lost, and the bunkered one he was bought for flew off empty
+			// A Troop Crawler, gunless, puts its men down itself where the fight is (its deploy weapon)
 			const Bool fires = gunship->getContain()->isPassengerAllowedToFire( rider->getID() );
-			if( !fires && (!helicopter || !hasTacticalMap() || strcmp( r->from, "wave" ) != 0) )
+			const Bool unloadsItself = !helicopter && !carrierHasGun( gunship );
+			if( !fires && !unloadsItself && (!helicopter || !hasTacticalMap() || strcmp( r->from, "wave" ) != 0) )
 				continue;		// nothing would put cargo down without the tactics: gunship seats only
 			// a seat he can shoot from before a nearer one he cannot, and a gunship's before a Humvee's: the
 			// riders trained for a Combat Chinook walked into the Humvees parked nearer, and a Medium Air
@@ -15691,13 +15721,18 @@ Bool AIPlayer::loadGunships( void )
 			shipAI->aiIdle( CMD_FROM_AI );
 	}
 
-	// the helicopters' firing seats nobody was found for, and whether anybody is on his way to one
+	// the helicopters' firing seats nobody was found for, and whether anybody is on his way to one; and the
+	// seats of a carrier at home that waits for riders, which stays home empty unless men come for it
 	Int freeSeats = 0;
 	Bool walking = FALSE;
 	for( size_t g = 0; g < list.gunships.size(); ++g )
 	{
-		ContainModuleInterface *contain = list.gunships[ g ]->getContain();
-		if( !isGunshipAircraft( list.gunships[ g ] ) || !contain->asOpenContain()->OpenContain::isPassengerAllowedToFire() )
+		Object *ship = list.gunships[ g ];
+		ContainModuleInterface *contain = ship->getContain();
+		const TeamTemplateInfo *shipInfo = ship->getTeam() ? ship->getTeam()->getPrototype()->getTemplateInfo() : NULL;
+		const Bool waitingCarrier = carrierWaitsForRiders( ship ) && isAtHome( ship->getPosition() ) &&
+			!(shipInfo && (shipInfo->m_isBaseDefense || shipInfo->m_isPerimeterDefense));
+		if( !waitingCarrier && (!isGunshipAircraft( ship ) || !contain->asOpenContain()->OpenContain::isPassengerAllowedToFire()) )
 			continue;
 		if( seats[ g ] > 0 )
 			freeSeats += seats[ g ];
@@ -16424,7 +16459,7 @@ void AIPlayer::sendIdleAttackTeams( void )
 			{
 				Object *obj = m.cur();
 				if( obj->isEffectivelyDead() || obj->getAI() == NULL || obj->isContained() || obj->isKindOf( KINDOF_IMMOBILE ) ||
-						isOutOnOrders( obj ) || isFallingBack( obj->getID() ) )
+						isOutOnOrders( obj ) || isFallingBack( obj->getID() ) || carrierWaitsForRiders( obj ) )
 					continue;
 				++members;
 				const StateID state = obj->getAI()->getCurrentStateID();
@@ -16476,6 +16511,35 @@ static Bool isGroundTransport( const ThingTemplate *tmpl )
 	const TransportContainModuleData *hold = transportContainOf( tmpl );
 	return hold && hold->m_slotCapacity >= INFANTRY_TRANSPORT_MIN_SEATS && tmpl->isKindOf( KINDOF_VEHICLE ) &&
 		!tmpl->isKindOf( KINDOF_AIRCRAFT ) && !tmpl->isKindOf( KINDOF_HARVESTER ) && !tmpl->isKindOf( KINDOF_DOZER );
+}
+
+/** A carrier with a gun of its own that hurts: a Humvee.  A Battle Bus's and a Troop Crawler's weapons are
+	* stand-ins of 0.001 and 0.00001 damage, there to make it stop for its riders to shoot or climb out. */
+static Bool carrierHasGun( const Object *obj )
+{
+	for( Int slot = PRIMARY_WEAPON; slot < WEAPONSLOT_COUNT; ++slot )
+	{
+		const Weapon *weapon = obj->getWeaponInWeaponSlot( (WeaponSlotType)slot );
+		if( weapon && weapon->getTemplate()->getPrimaryDamage( WeaponBonus() ) >= 1.0f )
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/** The owner's rule, 2026-12-09: an infantry carrier goes to a fight loaded.  One without a gun of its own
+	* (Battle Bus, Troop Crawler) only full, its riders are all it brings; a Humvee one seat short at most.
+	* Until then it stays out of every wave, sortie and hunt (leavesToFinish, waitingPower) and waits at
+	* home, where loadGunships seats the men and buyGunshipRiders trains them.  A wave holds for them at
+	* most BOARD_WAIT_FRAMES and then goes without it. */
+static const Int CARRIER_GUN_SEATS_SPARE = 1;
+
+Bool AIPlayer::carrierWaitsForRiders( const Object *obj ) const
+{
+	const ContainModuleInterface *hold = obj->getContain();
+	if( !const_cast<AIPlayer *>( this )->runsOwnAI() || hold == NULL || !obj->isKindOf( KINDOF_VEHICLE ) || !isGroundTransport( obj->getTemplate() ) )
+		return FALSE;
+	const Int needed = hold->getContainMax() - (carrierHasGun( obj ) ? CARRIER_GUN_SEATS_SPARE : 0);
+	return (Int)hold->getContainCount() < needed;
 }
 
 static void countGroundTransports( Object *obj, void *userData )
@@ -16555,7 +16619,7 @@ void AIPlayer::sendPersonaTransports( AIGroup *wave )
 		for( ContainedItemsList::const_iterator it = items->begin(); it != items->end(); ++it )
 			if( (*it)->isKindOf( KINDOF_INFANTRY ) )
 				cargo.push_back( (*it)->getID() );
-		if( cargo.empty() )
+		if( cargo.empty() || carrierWaitsForRiders( ship ) )
 			continue;
 		DEBUG_LOG(("AI PERSONA frame %d player %d drives '%s' %d with %d riders to the front at (%.0f,%.0f)\n", TheGameLogic->getFrame(),
 			m_player->getPlayerIndex(), ship->getTemplate()->getName().str(), ship->getID(), (Int)cargo.size(), m_shuttleFront.x, m_shuttleFront.y));
@@ -16870,6 +16934,7 @@ void AIPlayer::sendIdleUnitsHunting( void )
 	Int guards = 0;
 	Int regrouped = 0;
 	Int captures = 0;
+	Int carriersHome = 0;
 	std::vector<Object *> hunting;
 	// a unit hunts only with company enough for what guards its victim: the known guns that reach it and what
 	// this AI has lost round it, at the rung's odds.  One sent alone at forty defences was a gift; one short of
@@ -16912,6 +16977,15 @@ void AIPlayer::sendIdleUnitsHunting( void )
 			for( DLINK_ITERATOR<Object> m = team->iterate_TeamMemberList(); !m.done(); m.advance() )
 			{
 				Object *obj = m.cur();
+				// a carrier its riders left or died out of drives home to be filled, instead of hunting empty: 80 of
+				// 120 carriers sent at the enemy in 36 Insane-against-Hard matches went this way, most of them empty
+				if( attacks && carrierWaitsForRiders( obj ) && !obj->isContained() && obj->getAI() && obj->getAI()->isIdle() &&
+						!isAtHome( obj->getPosition() ) && !isFallingBack( obj->getID() ) )
+				{
+					obj->getAI()->aiMoveToPosition( &m_baseCenter, CMD_FROM_AI );
+					++carriersHome;
+					continue;
+				}
 				// one holding after a lost fight is idle on purpose; doRetreats sends it back when it is safe
 				if( obj->isEffectivelyDead() || obj->getAI() == NULL || obj->isContained() || obj->isKindOf( KINDOF_IMMOBILE ) ||
 						!leavesToFinish( obj ) || isFallingBack( obj->getID() ) )
@@ -16969,6 +17043,9 @@ void AIPlayer::sendIdleUnitsHunting( void )
 	if( regrouped > 0 )
 		DEBUG_LOG(("AI GUNS frame %d player %d sends %d idle units home instead of hunting alone into known guns or losses\n",
 			TheGameLogic->getFrame(), m_player->getPlayerIndex(), regrouped));
+	if( carriersHome > 0 )
+		DEBUG_LOG(("AI CARRIER frame %d player %d sends %d carriers short of riders home to be filled\n", TheGameLogic->getFrame(),
+			m_player->getPlayerIndex(), carriersHome));
 	if( captures > 0 )
 		DEBUG_LOG(("AI CAPTURE frame %d player %d has %d soldiers out on the map taking buildings\n",
 			TheGameLogic->getFrame(), m_player->getPlayerIndex(), captures));
@@ -24723,8 +24800,9 @@ AIFireAnswer AIPlayer::answerHit( Object *obj, Object *shooter, Object *gun )
 		ours = reading.ours;
 		cover = reading.cover;
 		// a holder goes back when the hold says; a spotter's carbine is for show, the guns it spots for are what
-		// answers this; and a gun nobody can see cannot be shot however close they walk
-		canGetAtIt = !holding && !obj->getTemplate()->hasSpotterSight() && templateFramesToKill( obj->getTemplate(), gun->getTemplate(), aiCreditsManual( m_player ) ) >= 0.0f &&
+		// answers this; and a gun nobody can see cannot be shot however close they walk.  A carrier its riders
+		// left does not chase it either: it goes home to be filled (sendIdleUnitsHunting)
+		canGetAtIt = !holding && !obj->getTemplate()->hasSpotterSight() && !carrierWaitsForRiders( obj ) && templateFramesToKill( obj->getTemplate(), gun->getTemplate(), aiCreditsManual( m_player ) ) >= 0.0f &&
 			(!gun->testStatus( OBJECT_STATUS_STEALTHED ) || gun->testStatus( OBJECT_STATUS_DETECTED )) &&
 			(fixed ? reading.edge >= aiFireOddsNow( aiRatingLerp( m_rating, EDGE_ODDS ), committed, FIRE_RETURN_MARGIN ) :
 				TheAI->pathfinder()->clientSafeQuickDoesPathExist( ai->getLocomotorSet(), pos, at ));

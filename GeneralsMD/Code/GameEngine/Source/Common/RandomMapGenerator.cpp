@@ -178,6 +178,9 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 #define RMG_RIVER_LAKE_CLEAR	8.0f	///< cells past the river's widest a lake keeps off its line
 #define RMG_RIVER_SHELF			2.5f	///< cells in from its edge a river or a pool reaches its bed
 #define RMG_RIVER_BANK			7.0f	///< and out from it its bank climbs back into the land
+#define RMG_RIVER_ROW_STEPS		3		///< river steps between two rows of its WorldBuilder river polygon
+#define RMG_RIVER_TANGENT_STEPS	3		///< river steps either way a row's heading is read across
+#define RMG_RIVER_ROW_PAD		1.0f	///< cells a row's banks stand out past the river's half-width, as the traced outline's inflation did
 #define RMG_WET_LEAST			8.0f	///< cells, the smallest wetland radius
 #define RMG_WET_STRETCH			1.6f	///< how much longer along the river the wetland runs than it reaches out from it
 #define RMG_WET_POOL_LEAST		3.0f	///< cells, a wetland pool's radius at the least
@@ -1385,6 +1388,10 @@ struct RMGLake
 	Real m_cellX;
 	Real m_cellY;
 	std::vector<RMGPoint> m_polygon;
+	/** A river as WorldBuilder's River tool leaves one: the polygon is rows across the water, point 0
+		and 1 the first row's two banks, then one bank on to the far end and the other back, so the
+		engine draws it as flowing water and carries it on past the heightmap's edge. */
+	Bool m_river;
 };
 
 /** One table of a massif map's high ground: an ellipse turned to an angle, its outline wandering
@@ -1494,6 +1501,7 @@ public:
 	Real m_riverAngle;					///< and the way it runs
 	std::vector<Real> m_riverDist;		///< cells from each map cell to that line, a chamfer measure
 	std::vector<char> m_standingWater;	///< the lakes and pools without the river, which the fords repaint it over
+	std::vector< std::vector<RMGPoint> > m_riverStrips;	///< each wet stretch of the river as WorldBuilder's river rows (RMGLake::m_river)
 	std::vector<RMGMassifLobe> m_massifLobes;	///< a massif map's high ground, one or two tables
 	std::vector<UnsignedByte> m_wet;	///< how far into the wetland's marsh each cell is, 0 to 255
 	Int m_wetCells;						///< cells at least halfway into it
@@ -1559,6 +1567,7 @@ private:
 	void planRiver( void );
 	Real riverMeanHalf( void ) const;
 	void paintRiverStretches( const std::vector<Int>& fords );
+	void addRiverStrip( Int from, Int to, const std::vector<Real>& narrowing );
 	void placeWetland( const std::vector<Int>& fords, std::vector<UnsignedByte>& ground );
 	void raiseRidge( void );
 	Real ridgeClearanceFrom( const std::vector<RMGPoint>& line, Real cellX, Real cellY ) const;
@@ -3317,6 +3326,7 @@ void RMGLayout::planRiver( void )
 	m_riverLine.clear();
 	m_riverHalf.clear();
 	m_riverDist.clear();
+	m_riverStrips.clear();
 	m_riverAngle = 0.0f;
 	Int playable = m_settings.m_playableCells;
 	if( m_style || m_skeleton || playable < RMG_LAKE_MIN_CELLS )
@@ -3434,7 +3444,7 @@ void RMGLayout::planRiver( void )
 	}
 }
 
-/** Paint the river along its line, leaving dry the steps either side of each ford's index. The river
+/** Lay the river along its line, leaving dry the steps either side of each ford's index. The river
 	narrows into a ford over RMG_FORD_TAPER_STEPS, so the banks turn in to meet it the way a river
 	shallows over a bar, rather than the water stopping in a round end. The basin carve turns each gap
 	into a low crossing between two beaches, and every stretch between two fords is a water area of
@@ -3499,31 +3509,112 @@ void RMGLayout::paintRiverStretches( const std::vector<Int>& fords )
 		}
 	}
 
-	for( Int i = 0; i < n; i++ )
+	/* Each wet stretch is laid the way WorldBuilder's River tool lays a river, as rows from bank to bank
+		along the line, not as cells traced round: the engine draws that as flowing water, and a stretch
+		whose end lies in the border heading out it carries on past the heightmap's edge
+		(WaterRenderObjClass::addSkirtRivers), where a traced outline stopped dead. extractLakePolygons
+		takes the strips in with the lakes and floods the mask from them. */
+	m_riverStrips.clear();
+	for( Int i = 0; i < n; )
 	{
-		if( dry[i] )
-			continue;
-
-		Real half = m_riverHalf[i] * narrowing[i];
-		Int reach = (Int)( half + 0.5f );
-		Real radiusSq = half * half + 0.25f;
-		Int cx = (Int)floorf( line[i].m_cellX + 0.5f ) + RMG_BORDER_CELLS;
-		Int cy = (Int)floorf( line[i].m_cellY + 0.5f ) + RMG_BORDER_CELLS;
-		for( Int dy = -reach; dy <= reach; dy++ )
-		{
-			for( Int dx = -reach; dx <= reach; dx++ )
-			{
-				if( (Real)( dx * dx + dy * dy ) > radiusSq )
-					continue;
-				Int x = cx + dx;
-				Int y = cy + dy;
-				// to the map's edge, a cell short of it so the outline still closes inside the map
-				if( x < 1 || y < 1 || x >= m_width - 1 || y >= m_height - 1 )
-					continue;
-				m_inLake[cellIndex( x, y )] = 1;
-			}
-		}
+		Int end = i;
+		while( end < n && dry[end] == dry[i] )
+			end++;
+		if( !dry[i] )
+			addRiverStrip( i, end, narrowing );
+		i = end;
 	}
+}
+
+/** One stretch of river, line steps from up to to, as WorldBuilder's river rows: a row every
+	RMG_RIVER_ROW_STEPS steps and one on the last, each across the line's heading at the half-width
+	the narrowing leaves. A row whose bank would step back behind the one before it on the inside of a
+	tight bend is left out, so the polygon never crosses itself. The points go out as the River tool
+	stores them: the first row's two banks, then one bank to the far end and the other back. */
+void RMGLayout::addRiverStrip( Int from, Int to, const std::vector<Real>& narrowing )
+{
+	const std::vector<RMGPoint>& line = m_riverLine;
+	const Int n = (Int)line.size();
+	std::vector<RMGPoint> left, right;
+	std::vector<Real> headingX, headingY;
+	/* A stretch beside a ford ends round, the water reaching on into the dry steps by its own
+		half-width there, as the discs it was painted with did, so the ford keeps the width and the
+		banks it had before the river was laid as strips. */
+	const Real capFrom = m_riverHalf[from] * narrowing[from];
+	const Real capTo = m_riverHalf[to - 1] * narrowing[to - 1];
+	const Int reachFrom = (Int)( capFrom + 0.5f );
+	const Int reachTo = (Int)( capTo + 0.5f );
+	const Int first = from - reachFrom > 0 ? from - reachFrom : 0;
+	const Int last = to - 1 + reachTo < n - 1 ? to - 1 + reachTo : n - 1;
+	auto halfAt = [&]( Int i ) -> Real
+	{
+		Real round = 0.0f;
+		if( i < from )
+			round = (Real)( from - i ) / ( (Real)reachFrom + 0.5f );
+		else if( i >= to )
+			round = (Real)( i - ( to - 1 ) ) / ( (Real)reachTo + 0.5f );
+		else
+			return m_riverHalf[i] * narrowing[i] + RMG_RIVER_ROW_PAD;
+		return ( ( i < from ? capFrom : capTo ) + RMG_RIVER_ROW_PAD ) * sqrtf( 1.0f - round * round );
+	};
+	// a row every step round the ends, so the tip is the disc and not a blunt cut across it
+	auto nextRow = [&]( Int i ) -> Int
+	{
+		const Int step = ( i < from || i >= to - 1 ) ? 1 : RMG_RIVER_ROW_STEPS;
+		return ( i + step < last || i == last ) ? i + step : last;
+	};
+	for( Int i = first; i <= last; i = nextRow( i ) )
+	{
+		const Int ahead = i + RMG_RIVER_TANGENT_STEPS < n ? i + RMG_RIVER_TANGENT_STEPS : n - 1;
+		const Int behind = i - RMG_RIVER_TANGENT_STEPS > 0 ? i - RMG_RIVER_TANGENT_STEPS : 0;
+		Real tx = line[ahead].m_cellX - line[behind].m_cellX;
+		Real ty = line[ahead].m_cellY - line[behind].m_cellY;
+		const Real length = sqrtf( tx * tx + ty * ty );
+		if( length < 0.5f )
+			continue;
+		tx /= length;
+		ty /= length;
+		const Real half = halfAt( i );
+		RMGPoint l, r;
+		l.m_cellX = line[i].m_cellX - ty * half;
+		l.m_cellY = line[i].m_cellY + tx * half;
+		r.m_cellX = line[i].m_cellX + ty * half;
+		r.m_cellY = line[i].m_cellY - tx * half;
+		// to the whole world units the map file stores, so the mask flooded from it is the engine's water
+		l.m_cellX = (Real)(Int)floorf( l.m_cellX * MAP_XY_FACTOR + 0.5f ) / MAP_XY_FACTOR;
+		l.m_cellY = (Real)(Int)floorf( l.m_cellY * MAP_XY_FACTOR + 0.5f ) / MAP_XY_FACTOR;
+		r.m_cellX = (Real)(Int)floorf( r.m_cellX * MAP_XY_FACTOR + 0.5f ) / MAP_XY_FACTOR;
+		r.m_cellY = (Real)(Int)floorf( r.m_cellY * MAP_XY_FACTOR + 0.5f ) / MAP_XY_FACTOR;
+		auto stepsBack = [&]() -> Bool
+		{
+			return !left.empty()
+				&& ( ( l.m_cellX - left.back().m_cellX ) * tx + ( l.m_cellY - left.back().m_cellY ) * ty <= 0.0f
+					|| ( r.m_cellX - right.back().m_cellX ) * tx + ( r.m_cellY - right.back().m_cellY ) * ty <= 0.0f );
+		};
+		// the last row always stands, and takes the place of any before it that it steps back behind
+		if( i != last && stepsBack() )
+			continue;
+		while( stepsBack() )
+		{
+			left.pop_back();
+			right.pop_back();
+		}
+		left.push_back( l );
+		right.push_back( r );
+		if( i == last )
+			break;
+	}
+
+	const Int rows = (Int)left.size();
+	if( rows < 2 )
+		return;
+	std::vector<RMGPoint> strip;
+	strip.push_back( left[0] );
+	for( Int row = 0; row < rows; row++ )
+		strip.push_back( right[row] );
+	for( Int row = rows - 1; row >= 1; row-- )
+		strip.push_back( left[row] );
+	m_riverStrips.push_back( strip );
 }
 
 /** The fords go where the starts are: one at the point of the river nearest each start, two
@@ -4441,8 +4532,27 @@ void RMGLayout::extractLakePolygons( void )
 			lake.m_cellX = sumX / (Real)cells.size();
 			lake.m_cellY = sumY / (Real)cells.size();
 			lake.m_polygon.swap( loop );
+			lake.m_river = FALSE;
 			m_lakes.push_back( lake );
 		}
+	}
+
+	// the river's stretches, laid as WorldBuilder rivers (addRiverStrip), beside the lakes traced above
+	for( UnsignedInt s = 0; s < m_riverStrips.size(); s++ )
+	{
+		RMGLake lake;
+		lake.m_cellX = 0.0f;
+		lake.m_cellY = 0.0f;
+		for( UnsignedInt p = 0; p < m_riverStrips[s].size(); p++ )
+		{
+			lake.m_cellX += m_riverStrips[s][p].m_cellX;
+			lake.m_cellY += m_riverStrips[s][p].m_cellY;
+		}
+		lake.m_cellX /= (Real)m_riverStrips[s].size();
+		lake.m_cellY /= (Real)m_riverStrips[s].size();
+		lake.m_polygon = m_riverStrips[s];
+		lake.m_river = TRUE;
+		m_lakes.push_back( lake );
 	}
 
 	// The polygon is what the game floods. Rebuild the mask from it so a chord
@@ -11803,6 +11913,7 @@ void RMGLayout::buildLane( void )
 	const RMGPoint corners[4] = { { -reach, -reach }, { shape.m_playX + reach, -reach },
 		{ shape.m_playX + reach, shape.m_playY + reach }, { -reach, shape.m_playY + reach } };
 	sea.m_polygon.assign( corners, corners + 4 );
+	sea.m_river = FALSE;
 	m_lakes.push_back( sea );
 
 	/* The theme's own ground everywhere, the lane and the plots included (the owner's rule of
@@ -15398,16 +15509,17 @@ static void writePolygonTriggers( MapChunkWriter& w, const RMGLayout& layout )
 			w.writeAsciiString( "" );			// layer
 			w.writeInt( id );					// trigger id
 			w.writeByte( 1 );					// is a water area
-			w.writeByte( 0 );					// not a river
-			w.writeInt( 0 );					// river start
+			w.writeByte( layout.m_lakes[i].m_river ? 1 : 0 );	// a WorldBuilder river (RMGLake::m_river)
+			w.writeInt( 0 );					// river start: its first row is points 0 and 1
 			w.writeInt( numSides );
 
 			Int waterZ = (Int)(layout.m_waterHeight * MAP_HEIGHT_SCALE + 0.5f);
 
 			for( Int point = 0; point < numSides; point++ )
 			{
-				w.writeInt( (Int)(polygon[point].m_cellX * MAP_XY_FACTOR + 0.5f) );
-				w.writeInt( (Int)(polygon[point].m_cellY * MAP_XY_FACTOR + 0.5f) );
+				// floored, not cast: a river runs on into the border, where a coordinate is below nought
+				w.writeInt( (Int)floorf( polygon[point].m_cellX * MAP_XY_FACTOR + 0.5f ) );
+				w.writeInt( (Int)floorf( polygon[point].m_cellY * MAP_XY_FACTOR + 0.5f ) );
 				w.writeInt( waterZ );
 			}
 

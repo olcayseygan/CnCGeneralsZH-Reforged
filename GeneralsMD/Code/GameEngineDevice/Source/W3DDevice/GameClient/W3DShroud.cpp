@@ -600,9 +600,9 @@ void W3DShroud::fillBorderShroudData(W3DShroudLevel level, SurfaceClass* pDestSu
 }
 
 /** Writes the border's ring round the cells logic owns in the source surface (SHROUD_BORDER_RAMP): each
-texel past them the mix of its nearest owned edge cell's texel and the border's (the unused row's, so
-after fillBorderShroudData), by its distance out over the ring's width, smoothstepped.  A channel at a
-time, 5:6:5 or the debug fog of war's 4:4:4:4.
+texel past them the mix of its nearest owned edge cell's texel, taken no lighter than the border's, and
+the border's (the unused row's, so after fillBorderShroudData), by its distance out over the ring's
+width, smoothstepped.  A channel at a time, 5:6:5 or the debug fog of war's 4:4:4:4.
 
 Logic owns fewer cells than the grid holds on a map whose playable boundary is smaller than its
 heightmap less the border: the partition covers the active boundary, the grid the heightmap.  Nothing
@@ -654,8 +654,11 @@ void W3DShroud::fillBorderRamp(void)
 			{
 				if (masks[c] == 0)
 					continue;
-				const Real from = (Real)((edge >> shifts[c]) & masks[c]);
+				// never lighter than the border: a unit's sight on the edge cell lit the ring like fog it had
+				// cleared (owner, 2026-12-11); the survey line marks the edge, and a dark edge still eases out
 				const Real to = (Real)((border >> shifts[c]) & masks[c]);
+				const Real seen = (Real)((edge >> shifts[c]) & masks[c]);
+				const Real from = (seen < to) ? seen : to;
 				mixed |= (UnsignedShort)(REAL_TO_INT_FLOOR(from + (to - from) * t + 0.5f) << shifts[c]);
 			}
 			row[x] = mixed;

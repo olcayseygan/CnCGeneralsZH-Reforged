@@ -103,6 +103,9 @@ private:
 		inline WideChar* peek() { return (WideChar*)(this+1); }
 	};
 
+	/// The most strings that may share one buffer: the count is 16 bits, as AsciiString's (AsciiString.h, MAX_SHARES)
+	enum { MAX_SHARES = 0xFFFF };
+
 	#ifdef _DEBUG
 	void validate() const;
 	#else
@@ -114,6 +117,8 @@ protected:
 
 	WideChar* peek() const;
 	void releaseBuffer();
+	/// this holds no reference to stringSrc's buffer yet; take one, or copy the text when the buffer is full
+	Bool shareOrCopy(const UnicodeString& stringSrc);
 	void ensureUniqueBufferOfSize(int numCharsNeeded, Bool preserveData, const WideChar* strToCpy, const WideChar* strToCat);
 
 public:

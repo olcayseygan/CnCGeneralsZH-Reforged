@@ -1414,10 +1414,21 @@ foreach(name test_premain_strings test_premain_unicode)
   add_test(NAME ${name} COMMAND ${name})
 endforeach()
 target_compile_definitions(test_premain_unicode PRIVATE ZH_PREMAIN_UNICODE_FIRST)
+# More strings sharing one buffer than its 16-bit reference count holds: the real strings and memory
+# manager, as above.  See Tests/test_string_shares.cpp.
+add_executable(test_string_shares ${CMAKE_CURRENT_SOURCE_DIR}/Tests/test_string_shares.cpp
+  ${GE}/Source/Common/System/GameMemory.cpp ${GE}/Source/Common/System/MemoryInit.cpp
+  ${GE}/Source/Common/System/UnicodeString.cpp ${GE}/Source/Common/System/AsciiString.cpp
+  ${GE}/Source/Common/System/WideCharFns.cpp)
+target_include_directories(test_string_shares PRIVATE $<TARGET_PROPERTY:gameengine,INCLUDE_DIRECTORIES>)
+target_compile_definitions(test_string_shares PRIVATE $<TARGET_PROPERTY:gameengine,COMPILE_DEFINITIONS>)
+set_target_properties(test_string_shares PROPERTIES CXX_STANDARD 17)
+target_link_libraries(test_string_shares PRIVATE ${ZH_ZHIO_LIBS})
+add_test(NAME test_string_shares COMMAND test_string_shares)
 # GCC's eager vtables name ~AudioEventRTS from these three; they link the real memory manager and strings,
 # so only the audio event is stubbed (Tests/gcc_eager_vtable_stubs.cpp).  POSIX only: MSVC names none of it.
 if(ZH_PLATFORM_POSIX)
-  foreach(name gametext_csf test_premain_strings test_premain_unicode)
+  foreach(name gametext_csf test_premain_strings test_premain_unicode test_string_shares)
     target_sources(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Tests/gcc_eager_vtable_stubs.cpp)
     target_compile_definitions(${name} PRIVATE ZH_EAGER_VTABLE_STUB_NO_POOL)
   endforeach()
@@ -1426,7 +1437,7 @@ endif()
 # way of linking its new and delete first).  These tests build GameMemory.cpp themselves and link no
 # GameEngine.lib, so they drop that request (W2).
 if(MSVC)
-  foreach(name gametext_csf test_premain_strings test_premain_unicode)
+  foreach(name gametext_csf test_premain_strings test_premain_unicode test_string_shares)
     target_link_options(${name} PRIVATE /NODEFAULTLIB:GameEngine.lib $<$<CONFIG:Debug>:/NODEFAULTLIB:GameEngineDebug.lib>)
   endforeach()
 endif()
@@ -2757,7 +2768,7 @@ endif()  # ZH_PLATFORM_WINDOWS - Windows-only support library tests
 # each what it lacks; outside _DEBUG it compiles to nothing, so a Release link is unchanged.
 if(MSVC)
   foreach(name test_wwlib test_wwmath test_smooth_motion wwmath_selfcheck test_wwsaveload test_wwutil
-               test_ww3d2 gametext_csf test_premain_strings test_premain_unicode)
+               test_ww3d2 gametext_csf test_premain_strings test_premain_unicode test_string_shares)
     if(TARGET ${name})
       target_sources(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Tests/debug_build_stubs.cpp)
     endif()
@@ -2772,12 +2783,13 @@ if(MSVC)
     target_sources(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Tests/debug_build_stubs.cpp)
   endforeach()
   foreach(name widechar_crc_gate widechar_file_selfcheck widechar_format_selfcheck gametext_csf
-               test_premain_strings test_premain_unicode)
+               test_premain_strings test_premain_unicode test_string_shares)
     target_compile_definitions(${name} PRIVATE ZH_DEBUG_STUBS_CRASH)
   endforeach()
   target_compile_definitions(gametext_csf PRIVATE ZH_DEBUG_STUBS_GAMEMEMORY)
   target_compile_definitions(test_premain_strings PRIVATE ZH_DEBUG_STUBS_GAMEMEMORY ZH_DEBUG_STUBS_GLOBALDATA)
   target_compile_definitions(test_premain_unicode PRIVATE ZH_DEBUG_STUBS_GAMEMEMORY ZH_DEBUG_STUBS_GLOBALDATA)
+  target_compile_definitions(test_string_shares PRIVATE ZH_DEBUG_STUBS_GAMEMEMORY ZH_DEBUG_STUBS_GLOBALDATA)
 endif()
 
 # Phase 3 checkpoint: boots the memory manager, name keys and file system, then

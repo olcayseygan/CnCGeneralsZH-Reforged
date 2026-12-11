@@ -77,8 +77,23 @@ UnicodeString::UnicodeString(const UnicodeString& stringSrc) : m_data(stringSrc.
 		 lock only ever covered the count: a race on one UnicodeString object itself - one thread
 		 copying it while another reassigns it - read m_data outside the lock before, and still does. */
 	if (m_data)
-		m_data->m_refCount.fetch_add(1, std::memory_order_relaxed);
+		shareOrCopy(stringSrc);
 	validate();
+}
+
+// -----------------------------------------------------
+Bool UnicodeString::shareOrCopy(const UnicodeString& stringSrc)
+{
+	// AsciiString::shareOrCopy says why this is an exchange and not an add, and what a full count does
+	unsigned short count = m_data->m_refCount.load(std::memory_order_relaxed);
+	while (count != MAX_SHARES)
+	{
+		if (m_data->m_refCount.compare_exchange_weak(count, (unsigned short)(count + 1), std::memory_order_relaxed))
+			return TRUE;
+	}
+	m_data = 0;
+	ensureUniqueBufferOfSize(WideCharLen(stringSrc.peek()) + 1, false, stringSrc.peek(), NULL);
+	return FALSE;
 }
 
 // -----------------------------------------------------
@@ -173,7 +188,7 @@ void UnicodeString::set(const UnicodeString& stringSrc)
 		releaseBuffer();
 		m_data = stringSrc.m_data;
 		if (m_data)
-			m_data->m_refCount.fetch_add(1, std::memory_order_relaxed);
+			shareOrCopy(stringSrc);
 	}
 	validate();
 }

@@ -165,6 +165,7 @@ static void set_m_gridKeys( Int value )
 	TheWritableGlobalData->m_hotkeyScheme = hotkeySchemeFor( TheGlobalData->m_hudLayout, value != 0 );
 }
 OPTION_INT_ACCESSORS( m_hudWidth )
+OPTION_INT_ACCESSORS( m_touchLayout )
 OPTION_INT_ACCESSORS( m_playerColorScheme )
 OPTION_INT_ACCESSORS( m_textLanguage )
 OPTION_BOOL_ACCESSORS( m_showOrderLines )
@@ -809,6 +810,13 @@ const OptionDef TheOptionCatalog[] =
 	{ "HudWidth",									OPT_WND( "ComboBoxHudWidth" ), "GUI:HudWidth",
 		OPTION_ENUM, APPLY_SHELL_REBUILD, 0, HUD_WIDTH_COUNT - 1,
 		get_m_hudWidth, set_m_hudWidth },
+
+	// The phone's match controls: the twin thumbs or the desktop's Classic bar with a finger as the
+	// mouse (TOUCH_LAYOUT_*).  Shown under touch only, where HudLayout and HudWidth are not; Accept
+	// builds the bar again, in a match too, and forcePhoneOptions puts PC's bar in force.  Client only.
+	{ "TouchLayout",							OPT_WND( "ComboBoxTouchLayout" ), "GUI:TouchLayout",
+		OPTION_ENUM, APPLY_SHELL_REBUILD, 0, TOUCH_LAYOUT_COUNT - 1,
+		get_m_touchLayout, set_m_touchLayout },
 
 	// Whose colour a player is drawn in.  Purely local: the match still agrees on the lobby's
 	// colours and this only changes what this screen puts on top of them, so two people in the same
@@ -1713,6 +1721,10 @@ void forcePhoneOptions( void )
 		if( def && def->get() != 0 )
 			def->set( 0 );
 	}
+	// the PC layout plays on the desktop's Classic bar, the owner's pick, its keys with it (set_m_hudLayout)
+	if( TheGlobalData->m_touchLayout == TOUCH_LAYOUT_PC )
+		if( const OptionDef *layout = findOptionDef( "HudLayout" ) )
+			layout->set( HUD_LAYOUT_RETAIL );
 
 	GlobalData *data = TheWritableGlobalData;
 	// EA's heat shimmer is Heat Haze's other half on the screen; -rtShadows traces over any level

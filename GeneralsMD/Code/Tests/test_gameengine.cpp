@@ -12250,6 +12250,42 @@ TEST(phone_options_hide_cap_and_leave_the_desktop_alone)
 	TheWritableGlobalData = saved;
 }
 
+/** The phone's two layouts (kanban #1147): Android is the twin thumbs over the phone UI, PC keeps the
+	 phone UI's menus and takes the thumbs away for the desktop's Classic bar, which forcePhoneOptions
+	 holds; a desktop without -touch is neither and keeps its own bar. */
+TEST(touch_layout_splits_the_phone_ui_from_the_match_controls)
+{
+	const OptionDef *layout = findOptionDef( "TouchLayout" );
+	CHECK( layout != NULL );
+	CHECK( !optionHiddenOnPhone( *layout ) );
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	GlobalData *data = TheWritableGlobalData;
+	CHECK_EQ( data->m_touchLayout, (Int)TOUCH_LAYOUT_ANDROID );
+
+	data->m_touchControls = FALSE;
+	data->m_hudLayout = HUD_LAYOUT_SIDEBAR;
+	layout->set( TOUCH_LAYOUT_PC );
+	forcePhoneOptions();
+	CHECK_EQ( data->m_hudLayout, (Int)HUD_LAYOUT_SIDEBAR );
+	CHECK( !TouchControls_enabled() );
+
+	data->m_touchControls = TRUE;
+	layout->set( TOUCH_LAYOUT_ANDROID );
+	forcePhoneOptions();
+	CHECK_EQ( data->m_hudLayout, 0 );
+	CHECK( TouchControls_enabled() );
+
+	layout->set( TOUCH_LAYOUT_PC );
+	forcePhoneOptions();
+	CHECK_EQ( data->m_hudLayout, (Int)HUD_LAYOUT_RETAIL );
+	CHECK( !TouchControls_enabled() );
+	CHECK_EQ( data->m_hotkeyScheme, (Int)hotkeySchemeFor( HUD_LAYOUT_RETAIL, data->m_gridKeys ) );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
 /** The touch layer's arithmetic: a dp is the screen height over 460.8, never rounds a real size to
 	 nothing, a font's points are three quarters of its em, and a layout's touch master is the same
 	 name with Touch before .wnd. */
@@ -31064,6 +31100,29 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
 	CHECK( !guest.getDirectStrikeMixed() );
 
+	/* A LAN or custom online room's slow picks travel as SP=50 and SP=75 and come back as themselves (the
+		 engine plays them as retail's game speed on fewer ticks a wall second); a speed no build offers
+		 still refuses the string, and the room's default writes no SP at all. */
+	CHECK( strstr( picked.str(), "SP=" ) == NULL );
+	const Int slowPicks[] = { 50, 75 };
+	for( Int i = 0; i < 2; ++i )
+	{
+		host.setGameSpeedPercent( slowPicks[ i ] );
+		CHECK_EQ( host.getGameSpeedPercent(), slowPicks[ i ] );
+		const AsciiString slow = GameInfoOptionsString( &host, mapPath, 0 );
+		AsciiString key;
+		key.format( "SP=%d;", slowPicks[ i ] );
+		CHECK( strstr( slow.str(), key.str() ) != NULL );
+		CHECK( ParseAsciiStringToGameInfo( &guest, slow ) );
+		CHECK_EQ( guest.getGameSpeedPercent(), slowPicks[ i ] );
+	}
+	host.setGameSpeedPercent( host.getDefaultGameSpeedPercent() );
+	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	CHECK_EQ( guest.getGameSpeedPercent(), guest.getDefaultGameSpeedPercent() );
+	AsciiString unknownSpeed = picked;
+	unknownSpeed.concat( "SP=60;" );
+	CHECK( !ParseAsciiStringToGameInfo( &guest, unknownSpeed ) );
+
 	/* The longest string a room can send with the cycle on: eight people at the longest name the LAN
 		 lobby takes, every other seat a computer with a personality and a handicap, every rule set.  It
 		 has to fit the LAN lobby's parts (m_lanMaxOptionsLength) and the online server's 4096 (MAX_OPTS
@@ -31100,29 +31159,6 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 		full.setTechRespawn( 10 );
 		full.setSupplyPileLimit( 3 );
 		full.setStartShrouded( TRUE );
-	/* A LAN or custom online room's slow picks travel as SP=50 and SP=75 and come back as themselves (the
-		 engine plays them as retail's game speed on fewer ticks a wall second); a speed no build offers
-		 still refuses the string, and the room's default writes no SP at all. */
-	CHECK( strstr( picked.str(), "SP=" ) == NULL );
-	const Int slowPicks[] = { 50, 75 };
-	for( Int i = 0; i < 2; ++i )
-	{
-		host.setGameSpeedPercent( slowPicks[ i ] );
-		CHECK_EQ( host.getGameSpeedPercent(), slowPicks[ i ] );
-		const AsciiString slow = GameInfoOptionsString( &host, mapPath, 0 );
-		AsciiString key;
-		key.format( "SP=%d;", slowPicks[ i ] );
-		CHECK( strstr( slow.str(), key.str() ) != NULL );
-		CHECK( ParseAsciiStringToGameInfo( &guest, slow ) );
-		CHECK_EQ( guest.getGameSpeedPercent(), slowPicks[ i ] );
-	}
-	host.setGameSpeedPercent( host.getDefaultGameSpeedPercent() );
-	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
-	CHECK_EQ( guest.getGameSpeedPercent(), guest.getDefaultGameSpeedPercent() );
-	AsciiString unknownSpeed = picked;
-	unknownSpeed.concat( "SP=60;" );
-	CHECK( !ParseAsciiStringToGameInfo( &guest, unknownSpeed ) );
-
 		full.setDayNight( TRUE );
 		full.setSupplyRegrow( FALSE );	// off is the longer string
 		full.setGameSpeedPercent( PLAYER_GAME_SPEED_PERCENTS[ PLAYER_GAME_SPEED_COUNT - 1 ] );
@@ -36088,6 +36124,62 @@ TEST(flowfield_crosses_bridge_over_water)
 	CHECK_EQ(s.layer, bridge.layer);
 }
 
+/* A unit on a bridge's rail cell (deck, not a node) is routed along the deck, never from the water under
+	 it, and a goal snapped near the deck lands on the deck (todo 1144). */
+TEST(flowfield_unit_on_deck_rail_stays_on_deck)
+{
+	FlowFieldEngine engine;
+	engine.initBlankForTest(48, 32);
+	for (int32_t y = 0; y < 32; ++y)
+	{
+		for (int32_t x = 20; x <= 31; ++x)
+			engine.setTestCellCost(FLOW_LOCO_INFANTRY, x, y, FlowFieldEngine::kBlockedCost, 0);
+	}
+
+	FlowBridgeDesc bridge;
+	bridge.layer = static_cast<PathfindLayerEnum>(LAYER_GROUND + 1);
+	bridge.x0 = 20;
+	bridge.y0 = 15;
+	bridge.width = 12;
+	bridge.height = 2;
+	bridge.destroyed = FALSE;
+	bridge.startCell = { 19, 15 };
+	bridge.endCell = { 32, 15 };
+	bridge.passable.assign(bridge.width * bridge.height, 1);
+	for (int32_t x = 0; x < bridge.width; ++x)
+		bridge.passable[bridge.width + x] = 0;	// row 16 is the rail
+	engine.addTestBridge(bridge);
+	engine.finalizeTestMap();
+
+	ICoord2D deck = { 0, 0 };
+	CHECK(engine.findNearestPassableCell(23, 16, bridge.layer, FLOW_LOCO_INFANTRY, 2, deck));
+	CHECK_EQ(deck.x, 23);
+	CHECK_EQ(deck.y, 15);
+
+	ICoord2D anchor = { 0, 0 };
+	CHECK(engine.ensureReachable(10, 15, LAYER_GROUND, 42, 15, LAYER_GROUND, FLOW_LOCO_INFANTRY, 1, &anchor));
+	const Coord3D onRail = { 215.0f, 165.0f, 0.0f };
+	const Coord3D goalPos = { 425.0f, 155.0f, 0.0f };
+	FlowSampleResult s = engine.sampleDirection(onRail, bridge.layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
+	CHECK(s.valid);
+	CHECK_EQ(s.layer, bridge.layer);
+	CHECK(s.steerPos.x > onRail.x);
+	CHECK(s.steerPos.y < 170.0f);
+
+	// three cells short of the far bank the field already steers for the ground: still on the deck
+	const Coord3D nearEnd = { 295.0f, 155.0f, 0.0f };
+	s = engine.sampleDirection(nearEnd, bridge.layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
+	CHECK(s.valid);
+	CHECK_EQ(s.layer, bridge.layer);
+	CHECK(s.steerPos.x > nearEnd.x);
+
+	// off the deck onto the bank: the ground
+	const Coord3D pastEnd = { 335.0f, 155.0f, 0.0f };
+	s = engine.sampleDirection(pastEnd, bridge.layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
+	CHECK(s.valid);
+	CHECK_EQ(s.layer, LAYER_GROUND);
+}
+
 TEST(flowfield_deterministic_across_runs)
 {
 	FlowFieldEngine a, b;
@@ -36196,62 +36288,6 @@ TEST(flowfield_vehicle_takes_the_road_round)
 		engine.setTestCellCost(FLOW_LOCO_INFANTRY, 32, y, FlowFieldEngine::kBlockedCost, 0);
 	}
 	for (int32_t y = 22; y < 64; ++y)
-/* A unit on a bridge's rail cell (deck, not a node) is routed along the deck, never from the water under
-	 it, and a goal snapped near the deck lands on the deck (todo 1144). */
-TEST(flowfield_unit_on_deck_rail_stays_on_deck)
-{
-	FlowFieldEngine engine;
-	engine.initBlankForTest(48, 32);
-	for (int32_t y = 0; y < 32; ++y)
-	{
-		for (int32_t x = 20; x <= 31; ++x)
-			engine.setTestCellCost(FLOW_LOCO_INFANTRY, x, y, FlowFieldEngine::kBlockedCost, 0);
-	}
-
-	FlowBridgeDesc bridge;
-	bridge.layer = static_cast<PathfindLayerEnum>(LAYER_GROUND + 1);
-	bridge.x0 = 20;
-	bridge.y0 = 15;
-	bridge.width = 12;
-	bridge.height = 2;
-	bridge.destroyed = FALSE;
-	bridge.startCell = { 19, 15 };
-	bridge.endCell = { 32, 15 };
-	bridge.passable.assign(bridge.width * bridge.height, 1);
-	for (int32_t x = 0; x < bridge.width; ++x)
-		bridge.passable[bridge.width + x] = 0;	// row 16 is the rail
-	engine.addTestBridge(bridge);
-	engine.finalizeTestMap();
-
-	ICoord2D deck = { 0, 0 };
-	CHECK(engine.findNearestPassableCell(23, 16, bridge.layer, FLOW_LOCO_INFANTRY, 2, deck));
-	CHECK_EQ(deck.x, 23);
-	CHECK_EQ(deck.y, 15);
-
-	ICoord2D anchor = { 0, 0 };
-	CHECK(engine.ensureReachable(10, 15, LAYER_GROUND, 42, 15, LAYER_GROUND, FLOW_LOCO_INFANTRY, 1, &anchor));
-	const Coord3D onRail = { 215.0f, 165.0f, 0.0f };
-	const Coord3D goalPos = { 425.0f, 155.0f, 0.0f };
-	FlowSampleResult s = engine.sampleDirection(onRail, bridge.layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
-	CHECK(s.valid);
-	CHECK_EQ(s.layer, bridge.layer);
-	CHECK(s.steerPos.x > onRail.x);
-	CHECK(s.steerPos.y < 170.0f);
-
-	// three cells short of the far bank the field already steers for the ground: still on the deck
-	const Coord3D nearEnd = { 295.0f, 155.0f, 0.0f };
-	s = engine.sampleDirection(nearEnd, bridge.layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
-	CHECK(s.valid);
-	CHECK_EQ(s.layer, bridge.layer);
-	CHECK(s.steerPos.x > nearEnd.x);
-
-	// off the deck onto the bank: the ground
-	const Coord3D pastEnd = { 335.0f, 155.0f, 0.0f };
-	s = engine.sampleDirection(pastEnd, bridge.layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
-	CHECK(s.valid);
-	CHECK_EQ(s.layer, LAYER_GROUND);
-}
-
 		for (int32_t x = 0; x < 64; ++x)
 			engine.setTestRoad(x, y, TRUE);
 	engine.finalizeTestMap();

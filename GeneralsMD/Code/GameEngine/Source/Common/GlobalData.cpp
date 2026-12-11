@@ -1075,6 +1075,9 @@ GlobalData::GlobalData()
 #else
 	m_touchControls = FALSE;
 #endif
+	// the twin thumbs until the first-run question or the Options row says PC (MainMenu.cpp)
+	m_touchLayout = TOUCH_LAYOUT_ANDROID;
+	m_touchLayoutFromCommandLine = FALSE;
 	// the lobby's own colours until somebody asks for something else
 	m_playerColorScheme = PLAYER_COLORS_ORIGINAL;
 	// the words the game shipped with until somebody picks a translation

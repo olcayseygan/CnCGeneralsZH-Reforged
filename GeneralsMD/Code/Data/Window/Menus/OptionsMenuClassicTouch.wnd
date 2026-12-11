@@ -20625,8 +20625,8 @@ WINDOW
         WINDOW
           WINDOWTYPE = USER;
           SCREENRECT = UPPERLEFT: 424 344, BOTTOMRIGHT: 1160 475, CREATIONRESOLUTION: 1920 1080;
-          NAME = "OptionsMenu.wnd:RowHudLayout";
-          TEXT = "GUI:HudLayout";
+          NAME = "OptionsMenu.wnd:RowTouchLayout";
+          TEXT = "GUI:TouchLayout";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
           STYLE = USER;
           SYSTEMCALLBACK = "PassMessagesToParentSystem";
@@ -20670,7 +20670,7 @@ WINDOW
           WINDOW
             WINDOWTYPE = STATICTEXT;
             SCREENRECT = UPPERLEFT: 440 344, BOTTOMRIGHT: 760 475, CREATIONRESOLUTION: 1920 1080;
-            NAME = "OptionsMenu.wnd:LabelHudLayout";
+            NAME = "OptionsMenu.wnd:LabelTouchLayout";
             STATUS = ENABLED;
             STYLE = STATICTEXT+MOUSETRACK;
             SYSTEMCALLBACK = "[None]";
@@ -20680,7 +20680,7 @@ WINDOW
             FONT = NAME: "Arial", SIZE: 14, BOLD: 0;
             HEADERTEMPLATE = "MinorTitle";
             TOOLTIPDELAY = -1;
-            TEXT = "GUI:HudLayout";
+            TEXT = "GUI:TouchLayout";
             TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
                         DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
                         HILITE:   128 128 255 255, HILITEBORDER:   0 0 128 255;
@@ -20717,7 +20717,7 @@ WINDOW
           WINDOW
             WINDOWTYPE = COMBOBOX;
             SCREENRECT = UPPERLEFT: 768 353, BOTTOMRIGHT: 1150 466, CREATIONRESOLUTION: 1920 1080;
-            NAME = "OptionsMenu.wnd:ComboBoxHudLayout";
+            NAME = "OptionsMenu.wnd:ComboBoxTouchLayout";
             STATUS = ENABLED+IMAGE;
             STYLE = MOUSETRACK+COMBOBOX;
             SYSTEMCALLBACK = "[None]";
@@ -20958,6 +20958,339 @@ WINDOW
         WINDOW
           WINDOWTYPE = USER;
           SCREENRECT = UPPERLEFT: 424 475, BOTTOMRIGHT: 1160 606, CREATIONRESOLUTION: 1920 1080;
+          NAME = "OptionsMenu.wnd:RowHudLayout";
+          TEXT = "GUI:HudLayout";
+          STATUS = ENABLED+NOFOCUS+SEE_THRU;
+          STYLE = USER;
+          SYSTEMCALLBACK = "PassMessagesToParentSystem";
+          INPUTCALLBACK = "[None]";
+          TOOLTIPCALLBACK = "[None]";
+          DRAWCALLBACK = "[None]";
+          FONT = NAME: "Times New Roman", SIZE: 14, BOLD: 0;
+          HEADERTEMPLATE = "[NONE]";
+          TOOLTIPDELAY = -1;
+          TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  255 255 255 255,
+                      DISABLED: 255 255 255 255, DISABLEDBORDER: 255 255 255 255,
+                      HILITE:   255 255 255 255, HILITEBORDER:   255 255 255 255;
+          ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 0 0 0 255, BORDERCOLOR: 47 55 168 255,
+                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                            IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255;
+          DISABLEDDRAWDATA = IMAGE: NoImage, COLOR: 64 64 64 255, BORDERCOLOR: 254 254 254 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255;
+          HILITEDRAWDATA = IMAGE: NoImage, COLOR: 128 128 255 255, BORDERCOLOR: 254 254 254 255,
+                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                           IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255;
+          CHILD
+          WINDOW
+            WINDOWTYPE = STATICTEXT;
+            SCREENRECT = UPPERLEFT: 440 475, BOTTOMRIGHT: 760 606, CREATIONRESOLUTION: 1920 1080;
+            NAME = "OptionsMenu.wnd:LabelHudLayout";
+            STATUS = ENABLED;
+            STYLE = STATICTEXT+MOUSETRACK;
+            SYSTEMCALLBACK = "[None]";
+            INPUTCALLBACK = "[None]";
+            TOOLTIPCALLBACK = "[None]";
+            DRAWCALLBACK = "[None]";
+            FONT = NAME: "Arial", SIZE: 14, BOLD: 0;
+            HEADERTEMPLATE = "MinorTitle";
+            TOOLTIPDELAY = -1;
+            TEXT = "GUI:HudLayout";
+            TEXTCOLOR = ENABLED:  255 255 255 255, ENABLEDBORDER:  0 0 0 255,
+                        DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
+                        HILITE:   128 128 255 255, HILITEBORDER:   0 0 128 255;
+            ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 0 0 0 0, BORDERCOLOR: 0 0 0 0,
+                              IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                              IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                              IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                              IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                              IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                              IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                              IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                              IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255;
+            DISABLEDDRAWDATA = IMAGE: NoImage, COLOR: 64 64 64 255, BORDERCOLOR: 192 192 192 255,
+                               IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                               IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                               IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                               IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                               IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                               IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                               IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                               IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255;
+            HILITEDRAWDATA = IMAGE: NoImage, COLOR: 0 128 0 255, BORDERCOLOR: 128 255 128 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255,
+                             IMAGE: NoImage, COLOR: 255 255 255 255, BORDERCOLOR: 255 255 255 255;
+            STATICTEXTDATA = CENTERED: 0;
+          END
+          CHILD
+          WINDOW
+            WINDOWTYPE = COMBOBOX;
+            SCREENRECT = UPPERLEFT: 768 484, BOTTOMRIGHT: 1150 597, CREATIONRESOLUTION: 1920 1080;
+            NAME = "OptionsMenu.wnd:ComboBoxHudLayout";
+            STATUS = ENABLED+IMAGE;
+            STYLE = MOUSETRACK+COMBOBOX;
+            SYSTEMCALLBACK = "[None]";
+            INPUTCALLBACK = "[None]";
+            TOOLTIPCALLBACK = "[None]";
+            DRAWCALLBACK = "[None]";
+            FONT = NAME: "Arial", SIZE: 10, BOLD: 0;
+            HEADERTEMPLATE = "ComboBoxEntry";
+            TOOLTIPDELAY = -1;
+            TEXTCOLOR = ENABLED:  254 254 254 255, ENABLEDBORDER:  0 0 0 255,
+                        DISABLED: 192 192 192 255, DISABLEDBORDER: 64 64 64 255,
+                        HILITE:   128 128 255 255, HILITEBORDER:   0 0 128 255;
+            ENABLEDDRAWDATA = IMAGE: NoImage, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
+                              IMAGE: NoImage, COLOR: 47 55 168 255, BORDERCOLOR: 254 254 254 255,
+                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            DISABLEDDRAWDATA = IMAGE: NoImage, COLOR: 128 128 128 255, BORDERCOLOR: 192 192 192 255,
+                               IMAGE: NoImage, COLOR: 192 192 192 255, BORDERCOLOR: 254 254 254 255,
+                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            HILITEDRAWDATA = IMAGE: NoImage, COLOR: 0 255 0 255, BORDERCOLOR: 0 128 0 255,
+                             IMAGE: ListBoxHiliteSelectedItemLeftEnd, COLOR: 254 254 254 255, BORDERCOLOR: 0 128 0 255,
+                             IMAGE: ListBoxHiliteSelectedItemRightEnd, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                             IMAGE: ListBoxHiliteSelectedItemRepeatingCenter, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                             IMAGE: ListBoxHiliteSelectedItemSmallRepeatingCenter, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            COMBOBOXDATA = ISEDITABLE: 0,
+                          MAXCHARS: 16,
+                          MAXDISPLAY: 5,
+                          ASCIIONLY: 0,
+                          LETTERSANDNUMBERS: 0;
+            COMBOBOXDROPDOWNBUTTONENABLEDDRAWDATA = IMAGE: VSliderDownButtonEnabled, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
+                                                    IMAGE: VSliderDownButtonHiliteSelected, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
+                                                    IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                    IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                    IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                    IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                    IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                    IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                    IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            COMBOBOXDROPDOWNBUTTONDISABLEDDRAWDATA = IMAGE: VSliderDownButtonDisabled, COLOR: 128 128 128 255, BORDERCOLOR: 192 192 192 255,
+                                                     IMAGE: NoImage, COLOR: 192 192 192 255, BORDERCOLOR: 128 128 128 255,
+                                                     IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                     IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                     IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                     IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                     IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                     IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                     IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            COMBOBOXDROPDOWNBUTTONHILITEDRAWDATA = IMAGE: VSliderDownButtonHilite, COLOR: 0 255 0 255, BORDERCOLOR: 0 128 0 255,
+                                                   IMAGE: VSliderDownButtonHiliteSelected, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
+                                                   IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                   IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                   IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                   IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                   IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                   IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                   IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            COMBOBOXEDITBOXENABLEDDRAWDATA = IMAGE: TextEntryEnabledLeftEnd, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
+                                             IMAGE: TextEntryEnabledRightEnd, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
+                                             IMAGE: TextEntryEnabledRepeatingCenter, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                             IMAGE: TextEntryEnabledSmallRepeatingCenter, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            COMBOBOXEDITBOXDISABLEDDRAWDATA = IMAGE: TextEntryDisabledLeftEnd, COLOR: 128 128 128 255, BORDERCOLOR: 0 0 0 255,
+                                              IMAGE: TextEntryDisabledRightEnd, COLOR: 192 192 192 255, BORDERCOLOR: 254 254 254 255,
+                                              IMAGE: TextEntryDisabledRepeatingCenter, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: TextEntryDisabledSmallRepeatingCenter, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            COMBOBOXEDITBOXHILITEDRAWDATA = IMAGE: TextEntryHiliteLeftEnd, COLOR: 0 255 0 255, BORDERCOLOR: 0 128 0 255,
+                                            IMAGE: TextEntryHiliteRightEnd, COLOR: 254 254 254 255, BORDERCOLOR: 0 128 0 255,
+                                            IMAGE: TextEntryHiliteRepeatingCenter, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: TextEntryHiliteSmallRepeatingCenter, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            COMBOBOXLISTBOXENABLEDDRAWDATA = IMAGE: BlackSquare, COLOR: 0 0 0 255, BORDERCOLOR: 49 55 168 255,
+                                             IMAGE: ListBoxHiliteItemLeftEnd, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
+                                             IMAGE: ListBoxHiliteItemRightEnd, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                             IMAGE: ListBoxHiliteItemRepeatingCenter, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                             IMAGE: ListBoxHiliteItemSmallRepeatingCenter, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            COMBOBOXLISTBOXDISABLEDDRAWDATA = IMAGE: BlackSquare, COLOR: 0 0 0 255, BORDERCOLOR: 49 55 168 255,
+                                              IMAGE: NoImage, COLOR: 192 192 192 255, BORDERCOLOR: 254 254 254 255,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            COMBOBOXLISTBOXHILITEDRAWDATA = IMAGE: BlackSquare, COLOR: 0 0 0 255, BORDERCOLOR: 49 55 168 255,
+                                            IMAGE: ListBoxHiliteSelectedItemLeftEnd, COLOR: 254 254 254 255, BORDERCOLOR: 0 128 0 255,
+                                            IMAGE: ListBoxHiliteSelectedItemRightEnd, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: ListBoxHiliteSelectedItemRepeatingCenter, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: ListBoxHiliteSelectedItemSmallRepeatingCenter, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            LISTBOXENABLEDUPBUTTONDRAWDATA = IMAGE: VSliderUpButtonEnabled, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
+                                             IMAGE: VSliderUpButtonHiliteSelected, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
+                                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                             IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            LISTBOXDISABLEDUPBUTTONDRAWDATA = IMAGE: VSliderUpButtonDisabled, COLOR: 128 128 128 255, BORDERCOLOR: 192 192 192 255,
+                                              IMAGE: NoImage, COLOR: 192 192 192 255, BORDERCOLOR: 254 254 254 255,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            LISTBOXHILITEUPBUTTONDRAWDATA = IMAGE: VSliderUpButtonHilite, COLOR: 0 255 0 255, BORDERCOLOR: 0 128 0 255,
+                                            IMAGE: VSliderUpButtonHiliteSelected, COLOR: 254 254 254 255, BORDERCOLOR: 0 128 0 255,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            LISTBOXENABLEDDOWNBUTTONDRAWDATA = IMAGE: VSliderDownButtonEnabled, COLOR: 255 0 0 255, BORDERCOLOR: 255 128 128 255,
+                                               IMAGE: VSliderDownButtonHiliteSelected, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
+                                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                               IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            LISTBOXDISABLEDDOWNBUTTONDRAWDATA = IMAGE: VSliderDownButtonDisabled, COLOR: 128 128 128 255, BORDERCOLOR: 192 192 192 255,
+                                                IMAGE: NoImage, COLOR: 192 192 192 255, BORDERCOLOR: 254 254 254 255,
+                                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                                IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            LISTBOXHILITEDOWNBUTTONDRAWDATA = IMAGE: VSliderDownButtonHilite, COLOR: 0 255 0 255, BORDERCOLOR: 0 128 0 255,
+                                              IMAGE: VSliderDownButtonHiliteSelected, COLOR: 254 254 254 255, BORDERCOLOR: 0 128 0 255,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                              IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            LISTBOXENABLEDSLIDERDRAWDATA = IMAGE: NoImage, COLOR: 168 255 12 0, BORDERCOLOR: 47 55 168 255,
+                                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                           IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            LISTBOXDISABLEDSLIDERDRAWDATA = IMAGE: NoImage, COLOR: 128 128 128 0, BORDERCOLOR: 148 112 0 255,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                            IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            LISTBOXHILITESLIDERDRAWDATA = IMAGE: NoImage, COLOR: 0 255 0 0, BORDERCOLOR: 49 55 168 255,
+                                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            SLIDERTHUMBENABLEDDRAWDATA = IMAGE: ScrollBarThumbEnabled, COLOR: 255 4 0 0, BORDERCOLOR: 255 243 28 255,
+                                         IMAGE: ScrollBarThumbHiliteSelected, COLOR: 255 255 0 255, BORDERCOLOR: 254 254 254 255,
+                                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                         IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            SLIDERTHUMBDISABLEDDRAWDATA = IMAGE: ScrollBarThumbDisabled, COLOR: 128 128 128 255, BORDERCOLOR: 192 192 192 255,
+                                          IMAGE: NoImage, COLOR: 192 192 192 255, BORDERCOLOR: 254 254 254 255,
+                                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                          IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+            SLIDERTHUMBHILITEDRAWDATA = IMAGE: ScrollBarThumbHilite, COLOR: 0 255 0 255, BORDERCOLOR: 0 128 0 255,
+                                        IMAGE: ScrollBarThumbHiliteSelected, COLOR: 254 254 254 255, BORDERCOLOR: 0 128 0 255,
+                                        IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                        IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                        IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                        IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                        IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                        IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0,
+                                        IMAGE: NoImage, COLOR: 255 255 255 0, BORDERCOLOR: 255 255 255 0;
+          END
+          ENDALLCHILDREN
+        END
+        CHILD
+        WINDOW
+          WINDOWTYPE = USER;
+          SCREENRECT = UPPERLEFT: 424 606, BOTTOMRIGHT: 1160 737, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowGridKeys";
           TEXT = "GUI:GridKeys";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -21002,7 +21335,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 424 475, BOTTOMRIGHT: 1160 606, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 424 606, BOTTOMRIGHT: 1160 737, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckGridKeys";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;
@@ -21050,7 +21383,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 424 606, BOTTOMRIGHT: 1160 737, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 424 737, BOTTOMRIGHT: 1160 868, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowMinimapSize";
           TEXT = "GUI:MinimapSize";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -21095,7 +21428,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = STATICTEXT;
-            SCREENRECT = UPPERLEFT: 440 606, BOTTOMRIGHT: 760 671, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 440 737, BOTTOMRIGHT: 760 802, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:LabelMinimapSize";
             STATUS = ENABLED;
             STYLE = STATICTEXT+MOUSETRACK;
@@ -21142,7 +21475,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = HORZSLIDER;
-            SCREENRECT = UPPERLEFT: 772 615, BOTTOMRIGHT: 1150 728, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 772 746, BOTTOMRIGHT: 1150 859, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:SliderMinimapSize";
             STATUS = ENABLED+IMAGE+TABSTOP;
             STYLE = HORZSLIDER+MOUSETRACK;
@@ -21215,7 +21548,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = STATICTEXT;
-            SCREENRECT = UPPERLEFT: 440 671, BOTTOMRIGHT: 760 737, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 440 802, BOTTOMRIGHT: 760 868, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:ValueMinimapSize";
             STATUS = ENABLED;
             STYLE = STATICTEXT+MOUSETRACK;
@@ -21263,7 +21596,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 424 737, BOTTOMRIGHT: 1160 868, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 424 868, BOTTOMRIGHT: 1160 999, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowAllyViews";
           TEXT = "GUI:AllyViews";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -21308,7 +21641,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 424 737, BOTTOMRIGHT: 1160 868, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 424 868, BOTTOMRIGHT: 1160 999, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckAllyViews";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;
@@ -21356,7 +21689,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 424 868, BOTTOMRIGHT: 1160 999, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 424 999, BOTTOMRIGHT: 1160 1130, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowNetBox";
           TEXT = "GUI:NetBox";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -21401,7 +21734,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 424 868, BOTTOMRIGHT: 1160 999, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 424 999, BOTTOMRIGHT: 1160 1130, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckNetBox";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;
@@ -21449,7 +21782,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 424 999, BOTTOMRIGHT: 1160 1130, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 424 1130, BOTTOMRIGHT: 1160 1261, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowIncomeReadout";
           TEXT = "GUI:IncomeReadout";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -21494,7 +21827,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = STATICTEXT;
-            SCREENRECT = UPPERLEFT: 440 999, BOTTOMRIGHT: 760 1130, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 440 1130, BOTTOMRIGHT: 760 1261, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:LabelIncomeReadout";
             STATUS = ENABLED;
             STYLE = STATICTEXT+MOUSETRACK;
@@ -21541,7 +21874,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = COMBOBOX;
-            SCREENRECT = UPPERLEFT: 768 1008, BOTTOMRIGHT: 1150 1121, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 768 1139, BOTTOMRIGHT: 1150 1252, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:ComboBoxIncomeReadout";
             STATUS = ENABLED+IMAGE;
             STYLE = MOUSETRACK+COMBOBOX;
@@ -21782,7 +22115,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 424 1130, BOTTOMRIGHT: 1160 1261, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 424 1261, BOTTOMRIGHT: 1160 1392, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowHudWidth";
           TEXT = "GUI:HudWidth";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -21827,7 +22160,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = STATICTEXT;
-            SCREENRECT = UPPERLEFT: 440 1130, BOTTOMRIGHT: 760 1261, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 440 1261, BOTTOMRIGHT: 760 1392, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:LabelHudWidth";
             STATUS = ENABLED;
             STYLE = STATICTEXT+MOUSETRACK;
@@ -21874,7 +22207,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = COMBOBOX;
-            SCREENRECT = UPPERLEFT: 768 1139, BOTTOMRIGHT: 1150 1252, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 768 1270, BOTTOMRIGHT: 1150 1383, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:ComboBoxHudWidth";
             STATUS = ENABLED+IMAGE;
             STYLE = MOUSETRACK+COMBOBOX;
@@ -22115,7 +22448,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 424 1261, BOTTOMRIGHT: 1160 1392, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 424 1392, BOTTOMRIGHT: 1160 1523, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowMenuTransitionSpeed";
           TEXT = "GUI:MenuTransitionSpeed";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -22160,7 +22493,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = STATICTEXT;
-            SCREENRECT = UPPERLEFT: 440 1261, BOTTOMRIGHT: 760 1326, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 440 1392, BOTTOMRIGHT: 760 1457, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:LabelMenuTransitionSpeed";
             STATUS = ENABLED;
             STYLE = STATICTEXT+MOUSETRACK;
@@ -22207,7 +22540,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = HORZSLIDER;
-            SCREENRECT = UPPERLEFT: 772 1270, BOTTOMRIGHT: 1150 1383, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 772 1401, BOTTOMRIGHT: 1150 1514, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:SliderMenuTransitionSpeed";
             STATUS = ENABLED+IMAGE+TABSTOP;
             STYLE = HORZSLIDER+MOUSETRACK;
@@ -22280,7 +22613,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = STATICTEXT;
-            SCREENRECT = UPPERLEFT: 440 1326, BOTTOMRIGHT: 760 1392, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 440 1457, BOTTOMRIGHT: 760 1523, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:ValueMenuTransitionSpeed";
             STATUS = ENABLED;
             STYLE = STATICTEXT+MOUSETRACK;
@@ -22328,7 +22661,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = STATICTEXT;
-          SCREENRECT = UPPERLEFT: 424 1411, BOTTOMRIGHT: 1160 1475, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 424 1542, BOTTOMRIGHT: 1160 1606, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:HeadInterface1";
           STATUS = ENABLED;
           STYLE = STATICTEXT+MOUSETRACK;
@@ -22375,7 +22708,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 424 1475, BOTTOMRIGHT: 1160 1606, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 424 1606, BOTTOMRIGHT: 1160 1737, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowHealthBars";
           TEXT = "GUI:HealthBars";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -22420,7 +22753,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = STATICTEXT;
-            SCREENRECT = UPPERLEFT: 440 1475, BOTTOMRIGHT: 760 1606, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 440 1606, BOTTOMRIGHT: 760 1737, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:LabelHealthBars";
             STATUS = ENABLED;
             STYLE = STATICTEXT+MOUSETRACK;
@@ -22467,7 +22800,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = COMBOBOX;
-            SCREENRECT = UPPERLEFT: 768 1484, BOTTOMRIGHT: 1150 1597, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 768 1615, BOTTOMRIGHT: 1150 1728, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:ComboBoxHealthBars";
             STATUS = ENABLED+IMAGE;
             STYLE = MOUSETRACK+COMBOBOX;
@@ -22708,7 +23041,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 424 1606, BOTTOMRIGHT: 1160 1737, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 424 1737, BOTTOMRIGHT: 1160 1868, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowPlayerColors";
           TEXT = "GUI:PlayerColors";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -22753,7 +23086,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = STATICTEXT;
-            SCREENRECT = UPPERLEFT: 440 1606, BOTTOMRIGHT: 760 1737, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 440 1737, BOTTOMRIGHT: 760 1868, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:LabelPlayerColors";
             STATUS = ENABLED;
             STYLE = STATICTEXT+MOUSETRACK;
@@ -22800,7 +23133,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = COMBOBOX;
-            SCREENRECT = UPPERLEFT: 768 1615, BOTTOMRIGHT: 1150 1728, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 768 1746, BOTTOMRIGHT: 1150 1859, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:ComboBoxPlayerColors";
             STATUS = ENABLED+IMAGE;
             STYLE = MOUSETRACK+COMBOBOX;
@@ -23041,7 +23374,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 424 1737, BOTTOMRIGHT: 1160 1868, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 424 1868, BOTTOMRIGHT: 1160 1999, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowSelectionOutlines";
           TEXT = "GUI:SelectionOutlines";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -23086,7 +23419,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 424 1737, BOTTOMRIGHT: 1160 1868, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 424 1868, BOTTOMRIGHT: 1160 1999, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckSelectionOutlines";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;
@@ -23134,7 +23467,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 424 1868, BOTTOMRIGHT: 1160 1999, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 424 1999, BOTTOMRIGHT: 1160 2130, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowOrderLines";
           TEXT = "GUI:OrderLines";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -23179,7 +23512,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 424 1868, BOTTOMRIGHT: 1160 1999, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 424 1999, BOTTOMRIGHT: 1160 2130, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckOrderLines";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;
@@ -23227,7 +23560,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 424 1999, BOTTOMRIGHT: 1160 2130, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 424 2130, BOTTOMRIGHT: 1160 2261, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowDamageNumbers";
           TEXT = "GUI:DamageNumbers";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -23272,7 +23605,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 424 1999, BOTTOMRIGHT: 1160 2130, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 424 2130, BOTTOMRIGHT: 1160 2261, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckDamageNumbers";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;
@@ -23320,7 +23653,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 424 2130, BOTTOMRIGHT: 1160 2261, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 424 2261, BOTTOMRIGHT: 1160 2392, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowTargetMarkers";
           TEXT = "GUI:TargetMarkers";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -23365,7 +23698,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = STATICTEXT;
-            SCREENRECT = UPPERLEFT: 440 2130, BOTTOMRIGHT: 760 2261, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 440 2261, BOTTOMRIGHT: 760 2392, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:LabelTargetMarkers";
             STATUS = ENABLED;
             STYLE = STATICTEXT+MOUSETRACK;
@@ -23412,7 +23745,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = COMBOBOX;
-            SCREENRECT = UPPERLEFT: 768 2139, BOTTOMRIGHT: 1150 2252, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 768 2270, BOTTOMRIGHT: 1150 2383, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:ComboBoxTargetMarkers";
             STATUS = ENABLED+IMAGE;
             STYLE = MOUSETRACK+COMBOBOX;
@@ -23653,7 +23986,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 424 2261, BOTTOMRIGHT: 1160 2392, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 424 2392, BOTTOMRIGHT: 1160 2523, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowHitFlash";
           TEXT = "GUI:HitFlash";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -23698,7 +24031,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 424 2261, BOTTOMRIGHT: 1160 2392, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 424 2392, BOTTOMRIGHT: 1160 2523, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckHitFlash";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;
@@ -23746,7 +24079,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 424 2392, BOTTOMRIGHT: 1160 2523, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 424 2523, BOTTOMRIGHT: 1160 2654, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowBehindBuilding";
           TEXT = "GUI:BehindBuilding";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -23791,7 +24124,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 424 2392, BOTTOMRIGHT: 1160 2523, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 424 2523, BOTTOMRIGHT: 1160 2654, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckBehindBuilding";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;
@@ -23839,7 +24172,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 424 2523, BOTTOMRIGHT: 1160 2654, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 424 2654, BOTTOMRIGHT: 1160 2785, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowHealthBarColors";
           TEXT = "GUI:HealthBarColors";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -23884,7 +24217,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = STATICTEXT;
-            SCREENRECT = UPPERLEFT: 440 2523, BOTTOMRIGHT: 760 2654, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 440 2654, BOTTOMRIGHT: 760 2785, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:LabelHealthBarColors";
             STATUS = ENABLED;
             STYLE = STATICTEXT+MOUSETRACK;
@@ -23931,7 +24264,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = COMBOBOX;
-            SCREENRECT = UPPERLEFT: 768 2532, BOTTOMRIGHT: 1150 2645, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 768 2663, BOTTOMRIGHT: 1150 2776, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:ComboBoxHealthBarColors";
             STATUS = ENABLED+IMAGE;
             STYLE = MOUSETRACK+COMBOBOX;
@@ -24172,7 +24505,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 424 2654, BOTTOMRIGHT: 1160 2785, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 424 2785, BOTTOMRIGHT: 1160 2916, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowAircraftAltitudeLine";
           TEXT = "GUI:AircraftAltitudeLine";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -24217,7 +24550,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 424 2654, BOTTOMRIGHT: 1160 2785, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 424 2785, BOTTOMRIGHT: 1160 2916, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckAircraftAltitudeLine";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;
@@ -24265,7 +24598,7 @@ WINDOW
         CHILD
         WINDOW
           WINDOWTYPE = USER;
-          SCREENRECT = UPPERLEFT: 424 2785, BOTTOMRIGHT: 1160 2916, CREATIONRESOLUTION: 1920 1080;
+          SCREENRECT = UPPERLEFT: 424 2916, BOTTOMRIGHT: 1160 3047, CREATIONRESOLUTION: 1920 1080;
           NAME = "OptionsMenu.wnd:RowEmptyBuildingPips";
           TEXT = "GUI:EmptyBuildingPips";
           STATUS = ENABLED+NOFOCUS+SEE_THRU;
@@ -24310,7 +24643,7 @@ WINDOW
           CHILD
           WINDOW
             WINDOWTYPE = CHECKBOX;
-            SCREENRECT = UPPERLEFT: 424 2785, BOTTOMRIGHT: 1160 2916, CREATIONRESOLUTION: 1920 1080;
+            SCREENRECT = UPPERLEFT: 424 2916, BOTTOMRIGHT: 1160 3047, CREATIONRESOLUTION: 1920 1080;
             NAME = "OptionsMenu.wnd:CheckEmptyBuildingPips";
             STATUS = ENABLED+IMAGE+BORDER;
             STYLE = CHECKBOX+MOUSETRACK;

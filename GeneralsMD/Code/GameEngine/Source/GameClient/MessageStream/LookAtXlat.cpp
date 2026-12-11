@@ -55,6 +55,7 @@
 #include "GameClient/LookAtXlat.h"
 #include "GameClient/ObserverCamera.h"
 #include "GameClient/TouchControls.h"
+#include "GameClient/TouchUI.h"
 #include "GameLogic/Module/UpdateModule.h"
 #include "GameLogic/GameLogic.h"
 
@@ -607,7 +608,7 @@ GameMessageDisposition LookAtTranslator::translateGameMessage(const GameMessage 
 			// stopped passing -mouse, and a borderless window has no desktop around it to scroll from.
 			const Bool edgeScrollAllowed = (!TheGlobalData->m_windowed || TheGlobalData->m_edgeScrollInWindowedMode)
 																			&& TheMouse->isCursorInWindow() && !TheObserverCamera.isDriving()
-																			&& !TouchControls_enabled();	// a finger lifted at the edge leaves the pointer there
+																			&& !TouchUI_enabled();	// a finger lifted at the edge leaves the pointer there, in either touch layout
 
 			if (m_isScrolling)
 			{

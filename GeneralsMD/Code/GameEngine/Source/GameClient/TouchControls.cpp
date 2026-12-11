@@ -14,6 +14,7 @@
 #include "Common/MessageStream.h"
 #include "Common/Money.h"
 #include "Common/NameKeyGenerator.h"
+#include "Common/OptionsCatalog.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "Common/PlayerTemplate.h"
@@ -418,7 +419,7 @@ const Color SHADOW = GameMakeColor( 0, 0, 0, 255 );
 /// a match on the screen under touch: the science screen and the chat take touch sizes then
 Bool matchShown( void )
 {
-	if (TheGlobalData == NULL || !TheGlobalData->m_touchControls)
+	if (!TouchControls_enabled())		// the PC layout's match is the desktop's, its science screen and chat too
 		return FALSE;
 	if (TheGameLogic == NULL || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame())
 		return FALSE;
@@ -5906,11 +5907,109 @@ Int TouchControls_permanentRects( Int width, Int height, IRegion2D *rects, Int m
 
 Bool TouchControls_enabled( void )
 {
-	return TheGlobalData != NULL && TheGlobalData->m_touchControls;
+	return TheGlobalData != NULL && TheGlobalData->m_touchControls && TheGlobalData->m_touchLayout != TOUCH_LAYOUT_PC;
+}
+
+/* The PC layout (TOUCH_LAYOUT_PC): the phone UI with the desktop's bar.  None of the keys above; the
+	 first finger is the mouse as it is, and a second one on the map makes the same pan and pinch. */
+static Bool pcLayout( void )
+{
+	return TheGlobalData != NULL && TheGlobalData->m_touchControls && TheGlobalData->m_touchLayout == TOUCH_LAYOUT_PC;
+}
+
+static Bool pcLayoutLive( void )
+{
+	return pcLayout() && TheGameLogic != NULL && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame()
+		&& TheTacticalView != NULL && TheInGameUI != NULL && TheInGameUI->getInputEnabled();
+}
+
+/* The mouse's press on the map in the PC layout: held still TOUCH_LONG_PRESS_MS it is a right click
+	 there (the window system does the same over its windows), and its lift then clicks nothing. */
+struct PcPress { Bool down; Bool moved; Bool taken; ICoord2D at; UnsignedInt since; };
+static PcPress thePcPress = { FALSE, FALSE, FALSE, { 0, 0 }, 0 };
+
+static void pcLongPress( void )
+{
+	if (!thePcPress.down || thePcPress.moved || thePcPress.taken || theGestureOn
+			|| Clock_Milliseconds() - thePcPress.since < TOUCH_LONG_PRESS_MS)
+		return;
+	thePcPress.taken = TRUE;
+	forgetMousePress();
+	const GameMessage::Type presses[] = { GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN, GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_UP };
+	for (Int i = 0; i < 2; ++i)
+	{
+		GameMessage *msg = TheMessageStream->appendMessage( presses[ i ] );
+		msg->appendPixelArgument( thePcPress.at );
+		msg->appendIntegerArgument( 0 );
+		msg->appendIntegerArgument( TheMouse->getMouseStatus()->time );	// one time for both: a click, never a hold
+	}
+}
+
+/// the PC layout's share of the translator: the gesture, the long press, and nothing of the keys
+static GameMessageDisposition pcTranslate( const GameMessage *msg )
+{
+	switch (msg->getType())
+	{
+		case GameMessage::MSG_FRAME_TICK:
+			if (pcLayoutLive())
+			{
+				if (theGestureOn)
+					followGesture();
+				pcLongPress();
+			}
+			return KEEP_MESSAGE;
+
+		case GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN:
+		case GameMessage::MSG_RAW_MOUSE_LEFT_DOUBLE_CLICK:
+		{
+			const ICoord2D &at = msg->getArgument( 0 )->pixel;
+			thePcPress.down = FALSE;
+			if (!pcLayoutLive() || TheWindowManager->getWindowUnderCursor( at.x, at.y ) != NULL)
+				return KEEP_MESSAGE;
+			thePcPress.down = TRUE;
+			thePcPress.moved = thePcPress.taken = FALSE;
+			thePcPress.at = at;
+			thePcPress.since = Clock_Milliseconds();
+			TouchControls_pointerDown( TOUCH_POINTER_MOUSE, at.x, at.y );
+			return KEEP_MESSAGE;		// the press is the map's until a second finger makes it a gesture
+		}
+
+		case GameMessage::MSG_RAW_MOUSE_POSITION:
+		case GameMessage::MSG_RAW_MOUSE_LEFT_DRAG:
+		{
+			const ICoord2D &at = msg->getArgument( 0 )->pixel;
+			if (thePcPress.down && (abs( at.x - thePcPress.at.x ) > TouchUI_tapSlop() || abs( at.y - thePcPress.at.y ) > TouchUI_tapSlop()))
+				thePcPress.moved = TRUE;
+			const Bool held = grabOf( TOUCH_POINTER_MOUSE ) != NULL || thePcPress.taken;
+			TouchControls_pointerMove( TOUCH_POINTER_MOUSE, at.x, at.y );
+			return held ? DESTROY_MESSAGE : KEEP_MESSAGE;
+		}
+
+		case GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP:
+		{
+			const ICoord2D &at = msg->getArgument( 0 )->pixel;
+			const Bool held = grabOf( TOUCH_POINTER_MOUSE ) != NULL || (thePcPress.down && thePcPress.taken);
+			thePcPress.down = FALSE;
+			TouchControls_pointerUp( TOUCH_POINTER_MOUSE, at.x, at.y );
+			return held ? DESTROY_MESSAGE : KEEP_MESSAGE;
+		}
+
+		default:
+			return KEEP_MESSAGE;
+	}
 }
 
 Bool TouchControls_pointerDown( Int64 id, Int x, Int y )
 {
+	// the PC layout: a finger on the map is only ever half a gesture
+	if (pcLayout())
+	{
+		if (!pcLayoutLive() || grabOf( id ) != NULL || theGrabCount >= MAX_GRABS
+				|| TheWindowManager->getWindowUnderCursor( x, y ) != NULL)
+			return FALSE;
+		addMapFinger( id, x, y );
+		return grabOf( id ) != NULL;
+	}
 	if (!controlsLive() || grabOf( id ) != NULL || theGrabCount >= MAX_GRABS)
 		return FALSE;
 	// the open chat line takes its own fingers, the soft keyboard's field and its clear key
@@ -6555,7 +6654,7 @@ void TouchControls_draw( void )
 GameMessageDisposition TouchControlsTranslator::translateGameMessage( const GameMessage *msg )
 {
 	if (!TouchControls_enabled())
-		return KEEP_MESSAGE;
+		return pcLayout() ? pcTranslate( msg ) : KEEP_MESSAGE;
 
 	switch (msg->getType())
 	{

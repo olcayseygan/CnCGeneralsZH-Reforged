@@ -2027,14 +2027,29 @@ Int parseMouseStyle(char *args[], int num)
 
 /* -touch: the twin-thumb touch controls Android has by default (TouchControls.h), to try them on a
 	 desktop.  The mouse's left button is the first finger there on every build, as SDL's first finger is
-	 on a phone; -control's touch verbs put more fingers down.  -touch off takes them away on a phone. */
+	 on a phone; -control's touch verbs put more fingers down.  -touch off takes them away on a phone.
+	 -touch pc and -touch android pick the layout for the run over Options.ini's TouchLayout (and so skip
+	 the first-run question): pc is the desktop Classic bar with a finger as the mouse. */
 Int parseTouchControls(char *args[], int num)
 {
 	if (TheWritableGlobalData)
 	{
 		const Bool off = num > 1 && strcasecmp(args[1], "off") == 0;
 		TheWritableGlobalData->m_touchControls = !off;
-		return off ? 2 : 1;
+		if (off)
+			return 2;
+		if (num > 1 && strcasecmp(args[1], "pc") == 0)
+		{
+			TheWritableGlobalData->m_touchLayout = TOUCH_LAYOUT_PC;
+			TheWritableGlobalData->m_touchLayoutFromCommandLine = TRUE;
+			return 2;
+		}
+		if (num > 1 && strcasecmp(args[1], "android") == 0)
+		{
+			TheWritableGlobalData->m_touchLayout = TOUCH_LAYOUT_ANDROID;
+			TheWritableGlobalData->m_touchLayoutFromCommandLine = TRUE;
+			return 2;
+		}
 	}
 	return 1;
 }

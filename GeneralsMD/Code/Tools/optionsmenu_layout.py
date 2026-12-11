@@ -302,6 +302,7 @@ GROUP_LAYOUT = [
 
     ("PageInterface", [
         ("GUI:OptionsHeadBar", [
+            combo("TouchLayout", "LabelTouchLayout", "ComboBoxTouchLayout"),
             combo("HudLayout", "LabelHudLayout", "ComboBoxHudLayout"),
             check("GridKeys", "CheckGridKeys"),
             slider("MinimapSize", "LabelMinimapSize", "SliderMinimapSize", "ValueMinimapSize"),
@@ -418,6 +419,9 @@ NEW_VIEWS = [
     ("LABEL", "LabelTouchDragSpeed", "GUI:TouchDragSpeed"),
     ("SLIDER", "SliderTouchDragSpeed", None),
     ("VALUE", "ValueTouchDragSpeed", None),
+    # the catalog's TouchLayout row, the phone's PC or Android match controls (2026-12-11); shown under touch only
+    ("LABEL", "LabelTouchLayout", "GUI:TouchLayout"),
+    ("COMBO", "ComboBoxTouchLayout", None),
     # the catalog's TargetMarkers row, Reforged or Classic power markers (2026-12-07)
     ("LABEL", "LabelTargetMarkers", "GUI:TargetMarkers"),
     ("COMBO", "ComboBoxTargetMarkers", None),
@@ -995,9 +999,9 @@ def selfcheck():
     # the plan's 118, Key Grid's Grid Keys and Ground Relief (2026-11-27), Income Sound, Income
     # Readout and Alternate Mouse (2026-11-28), Ally Cameras, Skip Intro and Skip Cutscenes (2026-11-29),
     # No AI Content (2026-12-01), the touch controls' Map Drag Speed (2026-12-05) and Target Markers
-    # (2026-12-07), Announcer (2026-12-08)
-    if len(stems) != 110:
-        problems.append("%d settings on the screen, expected 110" % len(stems))
+    # (2026-12-07), Announcer (2026-12-08), the phone's Touch Layout (2026-12-11)
+    if len(stems) != 111:
+        problems.append("%d settings on the screen, expected 111" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

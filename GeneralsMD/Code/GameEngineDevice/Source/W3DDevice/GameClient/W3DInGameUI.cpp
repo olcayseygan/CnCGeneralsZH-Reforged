@@ -475,8 +475,20 @@ void W3DInGameUI::recordDraw( void )
 	m_orderMarkers.clear();
 	W3DGroundMarkers_clearDraw();		// nothing of the last picture's, under -cinema included
 	takeMoveHintTransforms();
+	m_playableEdgeShown = FALSE;
 	if( CinemaDirector_hidesHud() )
 		return;
+
+	if( TheTerrainLogic != NULL && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame() )
+	{
+		Region3D extent;
+		TheTerrainLogic->getExtent( &extent );
+		m_playableEdge[ 0 ] = extent.lo.x;
+		m_playableEdge[ 1 ] = extent.lo.y;
+		m_playableEdge[ 2 ] = extent.hi.x;
+		m_playableEdge[ 3 ] = extent.hi.y;
+		m_playableEdgeShown = extent.hi.x > extent.lo.x && extent.hi.y > extent.lo.y;
+	}
 
 	// the drag box is the pointer's, so a picture drawn again beside the tick keeps it where it is
 	// while the rest of this list moves with a scrolled camera; it draws after the guard markers now
@@ -1646,6 +1658,61 @@ static Real markerGround( const Vector3 &at, Real reach, const Real *heights, In
 	return top + t * ( bottom - top );
 }
 
+static const UnsignedInt PLAYABLE_EDGE_RGB = 0x00F2C24E;	// gold, the reticle's paradrop gold a shade warmer
+static const Real PLAYABLE_EDGE_ALPHA = 0xD0;
+static const Real PLAYABLE_EDGE_HALF = 0.8f;			// world units either side of the edge, at every zoom
+static const Real PLAYABLE_EDGE_RIM = 0.7f;				// the dark rim's width past the gold, so it reads on sand and snow
+static const Real PLAYABLE_EDGE_STEP = 10.0f;			// a terrain cell: no quad is longer, so the line follows the ground
+static const Real PLAYABLE_EDGE_LIFT = 0.35f;			// out of the dirt, as the order marks
+
+//-------------------------------------------------------------------------------------------------
+/** A gold line round the playable area, laid on the ground like the build grid, so where the map ends
+	* is read at a glance instead of from the border's darker ground alone.  Rim first, then the gold.
+	* The boundary is the one the logic plays on, taken at the sync point (recordDraw). */
+//-------------------------------------------------------------------------------------------------
+void W3DInGameUI::drawPlayableEdge( Bool shadeByShroud )
+{
+	if( !m_playableEdgeShown || ShaderClass::Is_Backface_Culling_Inverted() )
+		return;
+
+	setGroundOverlayState( GRID_PULL, shadeByShroud );
+	GroundOverlayQuads &quads = theGroundOverlayQuads;
+	const Real loX = m_playableEdge[ 0 ], loY = m_playableEdge[ 1 ];
+	const Real hiX = m_playableEdge[ 2 ], hiY = m_playableEdge[ 3 ];
+
+	for( Int pass = 0; pass < 2; ++pass )
+	{
+		const Bool rimPass = ( pass == 0 );
+		const Real half = PLAYABLE_EDGE_HALF + ( rimPass ? PLAYABLE_EDGE_RIM : 0.0f );
+		const UnsignedInt color = rimPass ? overlayColor( ORDER_RIM_RGB, ORDER_RIM_ALPHA ) : overlayColor( PLAYABLE_EDGE_RGB, PLAYABLE_EDGE_ALPHA );
+		// each side run from corner to corner, grown by its half width so the corners close
+		for( Int side = 0; side < 4; ++side )
+		{
+			const Bool alongX = ( side % 2 ) == 0;
+			const Real fixed = alongX ? ( side == 0 ? loY : hiY ) : ( side == 1 ? loX : hiX );
+			const Real from = ( alongX ? loX : loY ) - half;
+			const Real to = ( alongX ? hiX : hiY ) + half;
+			Real a = from;
+			Real groundA = alongX ? overlayGround( a, fixed ) : overlayGround( fixed, a );
+			while( a < to )
+			{
+				const Real b = MIN( to, a + PLAYABLE_EDGE_STEP );
+				const Real groundB = ( alongX ? overlayGround( b, fixed ) : overlayGround( fixed, b ) );
+				const Real za = groundA + PLAYABLE_EDGE_LIFT, zb = groundB + PLAYABLE_EDGE_LIFT;
+				if( alongX )
+					quads.add( Vector3( a, fixed - half, za ), Vector3( b, fixed - half, zb ), Vector3( b, fixed + half, zb ), Vector3( a, fixed + half, za ),
+										 color, color, color, color );
+				else
+					quads.add( Vector3( fixed - half, a, za ), Vector3( fixed + half, a, za ), Vector3( fixed + half, b, zb ), Vector3( fixed - half, b, zb ),
+										 color, color, color, color );
+				a = b;
+				groundA = groundB;
+			}
+		}
+	}
+	quads.flush();
+}
+
 //-------------------------------------------------------------------------------------------------
 /** One dot under each unit where its order really ends, and the marker where an order was given,
 	* painted on the ground in the terrain pass like the attack circle's wash, so the unit standing in
@@ -1658,6 +1725,7 @@ void W3DInGameUI::drawOrderRings( Bool shadeByShroud )
 {
 	// the Machined Reticle markers first, under the order dots: both terrains call this after their
 	// shroud, so the markers are drawn from here rather than from each of them
+	drawPlayableEdge( shadeByShroud );
 	W3DGroundMarkers_draw( shadeByShroud );
 	W3DRallyMarkers_draw();		// the rally point is the player's own: dimmed by the shroud at the take, never blacked out
 

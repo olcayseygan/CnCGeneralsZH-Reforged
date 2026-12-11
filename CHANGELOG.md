@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## A gold line marks where the map ends
+
+The edge of the playable area is drawn on the ground as a thin gold line with a dark rim, following the hills, so where the map stops is plain at a glance. It darkens under fog and shroud with the ground, and it is not drawn on the menu's background map or while the interface is hidden. With the line there, the ground past the edge is only dimmed: it was darker than fog, and on a generated map's dark earth it stood at the edge as a black wall.
+
 ## Turkiye is no longer a playable army
 
 The experimental fourth side is gone from the lobby and from skirmish, along with its units, buildings and powers. America, China and the GLA are the three armies again.

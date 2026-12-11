@@ -86,6 +86,9 @@ protected:
 	virtual void drawAttackCircleFill( Bool shadeByShroud );		///< the wash on the ground inside an attack circle
 	virtual void drawOrderRings( Bool shadeByShroud );	///< the dot on each unit's destination and the click markers, in the terrain pass
 	void takeOrderRings( void );									///< their ground and fade, read at the sync point (recordDraw)
+	void drawPlayableEdge( Bool shadeByShroud );		///< the line round the playable area, in the terrain pass
+	Real m_playableEdge[ 4 ] = { 0.0f, 0.0f, 0.0f, 0.0f };	///< lo x, lo y, hi x, hi y of the active boundary, taken at the sync point
+	Bool m_playableEdgeShown = FALSE;							///< a match is on and the HUD is up
 	std::vector< Vector3 > m_orderRingPoints;			///< a destination dot: the rim's and the colour's inside and outside, ORDER_RING_SEGMENTS + 1 of those fours a dot
 	/** A live order marker (InGameUI::createMoveHint).  It moves every picture and the ground's heights
 		* are logic's, so the ground under it is a grid of heights taken at the sync point and laid over

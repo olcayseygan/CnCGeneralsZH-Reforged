@@ -663,14 +663,16 @@ void W3DShroud::fillBorderRamp(void)
 	}
 }
 
-/** The border's level at a map's start.  It was the shroud's black.  It is lit a little now, darker
-than ground in the fog (FogAlpha 127), so it still reads as out of bounds; the clamp carries the same
-texel over the ground drawn past the map (TerrainSkirt.h), and the two meet without a line.  Only
-the start: a script that asks for the border shrouded (setBorderShroudLevel with ShroudAlpha) still
-gets black, and one that clears it gets it clear. */
+/** The border's level at a map's start.  It was the shroud's black, then 96, darker than ground in
+the fog (FogAlpha 127), which on a generated map's dark ground read as a black wall at the edge (owner,
+2026-12-11).  The gold line round the playable area (W3DInGameUI::drawPlayableEdge) says where the map
+ends now, so the border is only dimmed; the clamp carries the same texel over the ground drawn past the
+map (TerrainSkirt.h), and the two meet without a line.  Only the start: a script that asks for the
+border shrouded (setBorderShroudLevel with ShroudAlpha) still gets black, and one that clears it gets
+it clear. */
 W3DShroudLevel W3DShroud::defaultBorderShroudLevel(void)
 {
-	const W3DShroudLevel BORDER_SHROUD_DEFAULT = 96;
+	const W3DShroudLevel BORDER_SHROUD_DEFAULT = 184;
 	const W3DShroudLevel shroud = (W3DShroudLevel)TheGlobalData->m_shroudAlpha;
 	return shroud > BORDER_SHROUD_DEFAULT ? shroud : BORDER_SHROUD_DEFAULT;
 }

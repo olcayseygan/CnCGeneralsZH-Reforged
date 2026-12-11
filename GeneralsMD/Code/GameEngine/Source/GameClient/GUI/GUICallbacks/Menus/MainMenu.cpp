@@ -78,6 +78,7 @@
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/UIStyle.h"
+#include "Common/OptionsCatalog.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/TouchBox.h"
 #include "GameClient/Image.h"
@@ -2161,6 +2162,7 @@ static Bool findMenuWindows( void )
 }
 
 static Bool menuComplete = FALSE;
+static void removeLayoutPick( void );	// the phone's first-run question, by MainMenuUpdate
 
 //-------------------------------------------------------------------------------------------------
 /** Initialize the main menu */
@@ -2251,6 +2253,7 @@ void MainMenuShutdown( WindowLayout *layout, void *userData )
 		isShuttingDown = TRUE;
 
 	CancelPatchCheckCallback();
+	removeLayoutPick();
 
 	// if we are shutting down for an immediate pop, skip the animations
 	Bool popImmediate = *(Bool *)userData;
@@ -2356,6 +2359,250 @@ void DoResolutionDialog()
 }
 
 //-------------------------------------------------------------------------------------------------
+// The phone's first-run question (kanban #1147): PC or Android controls in a match.  A sheet over the
+// main menu with two cards, each a drawn picture and its name; a tap picks, saves TouchLayout to
+// Options.ini and closes.  Asked once a run, only while Options.ini has no TouchLayout line and the
+// command line named no layout.  Escape closes it unsaved, Android in force, and it asks again next run.
+//-------------------------------------------------------------------------------------------------
+static const char *const LAYOUT_PICK_WINDOW_NAME = "MainMenu.wnd:TouchLayoutPick";
+static const char *const LAYOUT_PICK_KEY = "TouchLayout";
+static const Int LAYOUT_PICK_NONE = -1;
+static const Int LAYOUT_PICK_RING_SEGMENTS = 32;
+static const Real LAYOUT_PICK_LABEL_DP = 72.0f;			///< the card's name band
+static const Real LAYOUT_PICK_MARGIN_DP = 28.0f;		///< round the picture in its card
+static const Real LAYOUT_PICK_SCREEN_ASPECT = 2.2f;	///< the phone screen drawn on a card, as wide as a phone held flat
+
+static GameWindow *s_layoutPick = NULL;
+static Bool s_layoutPickAsked = FALSE;		///< this run looked at Options.ini once
+static Bool s_layoutPickSinking = FALSE;	///< closed: it draws nothing and goes the next frame
+static UnsignedInt s_layoutPickSinkFrame = 0;
+static Int s_layoutPickPressed = LAYOUT_PICK_NONE;
+static DisplayString *s_layoutPickWords[ TOUCH_LAYOUT_COUNT + 1 ] = { NULL };	///< the cards' names, then the title
+
+/// the card of that layout: PC left, Android right, each half the sheet's body
+static IRegion2D layoutPickCard( Int layout )
+{
+	const TouchBox::Sheet s = TouchBox::sheet( FALSE );
+	const Int half = ( s.body.hi.x - s.body.lo.x - s.gap ) / 2;
+	const Int left = layout == TOUCH_LAYOUT_PC ? s.body.lo.x : s.body.lo.x + half + s.gap;
+	return MenuBox::region( left, s.body.lo.y, left + half, s.body.hi.y );
+}
+
+static Int layoutPickAt( Int x, Int y )
+{
+	for( Int layout = 0; layout < TOUCH_LAYOUT_COUNT; ++layout )
+		if( TouchBox::holds( layoutPickCard( layout ), x, y ) )
+			return layout;
+	return LAYOUT_PICK_NONE;
+}
+
+static DisplayString *layoutPickWords( Int slot, const char *label )
+{
+	if( s_layoutPickWords[ slot ] == NULL )
+		s_layoutPickWords[ slot ] = TheDisplayStringManager->newDisplayString();
+	const UnicodeString text = UIStyle::capitals( TheGameText->fetch( label ) );
+	if( s_layoutPickWords[ slot ]->getText().compare( text ) != 0 )
+		s_layoutPickWords[ slot ]->setText( text );
+	return s_layoutPickWords[ slot ];
+}
+
+static void drawLayoutRing( Int cx, Int cy, Int radius, Real width, Color colour )
+{
+	Int fromX = cx + radius, fromY = cy;
+	for( Int i = 1; i <= LAYOUT_PICK_RING_SEGMENTS; ++i )
+	{
+		const Real angle = TWO_PI * i / LAYOUT_PICK_RING_SEGMENTS;
+		const Int toX = cx + REAL_TO_INT( radius * cosf( angle ) );
+		const Int toY = cy + REAL_TO_INT( radius * sinf( angle ) );
+		TheDisplay->drawLine( fromX, fromY, toX, toY, width, colour );
+		fromX = toX;
+		fromY = toY;
+	}
+}
+
+/// the desktop's bar along the foot of the phone, its minimap and buttons, and a tap on the field
+static void drawLayoutPicturePc( const IRegion2D &screen, Real width, Color ink )
+{
+	const Int w = screen.hi.x - screen.lo.x, h = screen.hi.y - screen.lo.y;
+	const Int barTop = screen.hi.y - h * 30 / 100;
+	const Int inset = max( 2, h / 24 );
+	MenuBox::fill( MenuBox::region( screen.lo.x, barTop, screen.hi.x, screen.hi.y ), UIStyle::withAlpha( UIStyle::FRAME, 110 ) );
+	TheDisplay->drawLine( screen.lo.x, barTop, screen.hi.x, barTop, width, ink );
+	const Int mapSide = screen.hi.y - barTop - 2 * inset;
+	MenuBox::outline( MenuBox::region( screen.lo.x + inset, barTop + inset, screen.lo.x + inset + mapSide, screen.hi.y - inset ), ink );
+	const Int buttonColumns = 5, buttonRows = 2;
+	const Int cell = ( screen.hi.y - barTop - 3 * inset ) / buttonRows;
+	const Int gridLeft = screen.lo.x + w / 2 - ( buttonColumns * ( cell + inset ) ) / 2;
+	for( Int row = 0; row < buttonRows; ++row )
+		for( Int column = 0; column < buttonColumns; ++column )
+		{
+			const Int x = gridLeft + column * ( cell + inset ), y = barTop + inset + row * ( cell + inset );
+			MenuBox::fill( MenuBox::region( x, y, x + cell, y + cell ), UIStyle::withAlpha( ink, 90 ) );
+		}
+	// a finger's tap on the battlefield's middle: a dot and two rings, no pointer
+	const Int tapX = screen.lo.x + w / 2, tapY = screen.lo.y + ( barTop - screen.lo.y ) / 2;
+	const Int tapRadius = h * 9 / 100;
+	MenuBox::fill( MenuBox::region( tapX - tapRadius / 2, tapY - tapRadius / 2, tapX + tapRadius / 2, tapY + tapRadius / 2 ), ink );
+	drawLayoutRing( tapX, tapY, tapRadius, width, ink );
+	drawLayoutRing( tapX, tapY, tapRadius * 2, width, UIStyle::withAlpha( ink, 120 ) );
+}
+
+/// the twin thumbs: the camera stick bottom left, the crosshair in the middle, the key arc bottom right
+static void drawLayoutPictureAndroid( const IRegion2D &screen, Real width, Color ink )
+{
+	const Int w = screen.hi.x - screen.lo.x, h = screen.hi.y - screen.lo.y;
+	const Int stickX = screen.lo.x + w * 15 / 100, stickY = screen.hi.y - h * 30 / 100;
+	drawLayoutRing( stickX, stickY, h * 18 / 100, width, ink );
+	MenuBox::lamp( stickX, stickY, h * 6 / 100, ink );
+	const Int crossX = screen.lo.x + w / 2, crossY = screen.lo.y + h / 2, crossRadius = h * 9 / 100;
+	drawLayoutRing( crossX, crossY, crossRadius, width, ink );
+	TheDisplay->drawLine( crossX - 2 * crossRadius, crossY, crossX + 2 * crossRadius, crossY, width, ink );
+	TheDisplay->drawLine( crossX, crossY - 2 * crossRadius, crossX, crossY + 2 * crossRadius, width, ink );
+	const Int keyX = screen.hi.x - w * 13 / 100, keyY = screen.hi.y - h * 26 / 100, keyRadius = h * 13 / 100;
+	MenuBox::lamp( keyX, keyY, keyRadius * 7 / 10, UIStyle::withAlpha( ink, 90 ) );
+	drawLayoutRing( keyX, keyY, keyRadius, width, ink );
+	const Real arcDegrees[] = { 100.0f, 135.0f, 170.0f };
+	const Int arcDistance = h * 36 / 100;
+	for( Int i = 0; i < ARRAY_SIZE( arcDegrees ); ++i )
+	{
+		const Real angle = arcDegrees[ i ] * PI / 180.0f;
+		drawLayoutRing( keyX + REAL_TO_INT( arcDistance * cosf( angle ) ), keyY - REAL_TO_INT( arcDistance * sinf( angle ) ),
+			h * 7 / 100, width, ink );
+	}
+}
+
+static void removeLayoutPick( void )
+{
+	if( s_layoutPick == NULL )
+		return;
+	// hiding the modal window pops it off the modal stack itself
+	s_layoutPick->winHide( TRUE );
+	TheWindowManager->winDestroy( s_layoutPick );
+	s_layoutPick = NULL;
+	s_layoutPickSinking = FALSE;
+}
+
+/// closed now, gone the next frame, so the menu under it sees nothing of the tap that closed it
+static void closeLayoutPick( void )
+{
+	s_layoutPickSinking = TRUE;
+	s_layoutPickSinkFrame = TheGameClient ? TheGameClient->getFrame() : 0;
+	s_layoutPickPressed = LAYOUT_PICK_NONE;
+}
+
+static void pickTouchLayout( Int layout )
+{
+	findOptionDef( LAYOUT_PICK_KEY )->set( layout );
+	// PC takes the desktop's Classic bar, Android the phone's held rows
+	forcePhoneOptions();
+	OptionPreferences pref;
+	AsciiString value;
+	value.format( "%d", layout );
+	pref[ LAYOUT_PICK_KEY ] = value;
+	pref.write();
+	DEBUG_LOG( ( "TOUCH LAYOUT: first-run pick %d saved\n", layout ) );
+	closeLayoutPick();
+}
+
+static void drawLayoutPick( GameWindow *window, WinInstanceData *instData )
+{
+	if( s_layoutPickSinking )
+	{
+		if( TheGameClient == NULL || TheGameClient->getFrame() != s_layoutPickSinkFrame )
+			removeLayoutPick();
+		return;
+	}
+	const TouchBox::Sheet s = TouchBox::sheet( FALSE );
+	TouchBox::drawSheetNoBack( s, layoutPickWords( TOUCH_LAYOUT_COUNT, "GUI:TouchLayoutPick" ), FALSE );
+	const Real width = (Real)max( 2, TouchBox::dp( 2.0f ) );
+	const Int labelBand = TouchBox::dp( LAYOUT_PICK_LABEL_DP );
+	const Int margin = TouchBox::dp( LAYOUT_PICK_MARGIN_DP );
+	for( Int layout = 0; layout < TOUCH_LAYOUT_COUNT; ++layout )
+	{
+		const IRegion2D card = layoutPickCard( layout );
+		const Bool pressed = s_layoutPickPressed == layout;
+		MenuBox::fill( card, UIStyle::withAlpha( UIStyle::CARD, pressed ? 255 : 200 ) );
+		UIStyle::litEdge( card, pressed ? UIStyle::EDGE_LIT : UIStyle::EDGE );
+		// the phone, as wide as it fits above the name band
+		const Int roomW = card.hi.x - card.lo.x - 2 * margin, roomH = card.hi.y - card.lo.y - labelBand - 2 * margin;
+		const Int screenW = min( roomW, REAL_TO_INT( roomH * LAYOUT_PICK_SCREEN_ASPECT ) );
+		const Int screenH = REAL_TO_INT( screenW / LAYOUT_PICK_SCREEN_ASPECT );
+		const Int screenX = ( card.lo.x + card.hi.x - screenW ) / 2, screenY = card.lo.y + margin + ( roomH - screenH ) / 2;
+		const IRegion2D screen = MenuBox::region( screenX, screenY, screenX + screenW, screenY + screenH );
+		const Color ink = pressed ? UIStyle::EDGE_LIT : UIStyle::INK;
+		MenuBox::fill( screen, UIStyle::withAlpha( UIStyle::GROUND, 230 ) );
+		if( layout == TOUCH_LAYOUT_PC )
+			drawLayoutPicturePc( screen, width, ink );
+		else
+			drawLayoutPictureAndroid( screen, width, ink );
+		TheDisplay->drawOpenRect( screen.lo.x, screen.lo.y, screenW, screenH, width, ink );
+		MenuBox::words( layoutPickWords( layout, layout == TOUCH_LAYOUT_PC ? "GUI:TouchLayout1" : "GUI:TouchLayout0" ),
+			TouchUI_font( TOUCH_TEXT_TITLE_DP, TRUE ), ( card.lo.x + card.hi.x ) / 2, card.hi.y - labelBand / 2, ink, MenuBox::CENTRE );
+	}
+}
+
+static WindowMsgHandledType layoutPickInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
+{
+	if( s_layoutPickSinking )
+		return MSG_HANDLED;
+	const Int x = (Int)( mData1 & 0xFFFF );
+	const Int y = (Int)( ( mData1 >> 16 ) & 0xFFFF );
+	switch( msg )
+	{
+		case GWM_CHAR:
+			if( mData1 == KEY_ESC && BitTest( mData2, KEY_STATE_UP ) )
+				closeLayoutPick();
+			break;
+		case GWM_LEFT_DOWN:
+			s_layoutPickPressed = layoutPickAt( x, y );
+			break;
+		case GWM_LEFT_UP:
+		{
+			const Int released = layoutPickAt( x, y );
+			if( released != LAYOUT_PICK_NONE && released == s_layoutPickPressed )
+				pickTouchLayout( released );
+			s_layoutPickPressed = LAYOUT_PICK_NONE;
+			break;
+		}
+	}
+	// nothing under the sheet sees the finger or the keys while it is up
+	return MSG_HANDLED;
+}
+
+static WindowMsgHandledType layoutPickSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
+{
+	if( msg == GWM_INPUT_FOCUS )
+	{
+		if( mData1 == TRUE )
+			*(Bool *)mData2 = TRUE;
+		return MSG_HANDLED;
+	}
+	return GameWinDefaultSystem( window, msg, mData1, mData2 );
+}
+
+/// once a run, over a settled main menu with nothing pushed over it
+static void updateLayoutPick( void )
+{
+	if( s_layoutPickAsked || s_layoutPick != NULL || !TouchUI_enabled() || TheGlobalData->m_touchLayoutFromCommandLine )
+		return;
+	if( !menuComplete || startGame || isShuttingDown || TheShell->getScreenCount() != 1
+			|| !TheShell->isAnimFinished() || !TheTransitionHandler->isFinished() )
+		return;
+	s_layoutPickAsked = TRUE;
+	OptionPreferences pref;
+	if( pref.find( LAYOUT_PICK_KEY ) != pref.end() )
+		return;
+	s_layoutPick = TheWindowManager->winCreate( NULL, WIN_STATUS_ENABLED | WIN_STATUS_ABOVE, 0, 0,
+		TheDisplay->getWidth(), TheDisplay->getHeight(), layoutPickSystem );
+	s_layoutPick->winGetInstanceData()->m_decoratedNameString = LAYOUT_PICK_WINDOW_NAME;
+	s_layoutPick->winSetWindowId( NAMEKEY( AsciiString( LAYOUT_PICK_WINDOW_NAME ) ) );
+	s_layoutPick->winSetDrawFunc( drawLayoutPick );
+	s_layoutPick->winSetInputFunc( layoutPickInput );
+	TheWindowManager->winSetModal( s_layoutPick );
+	TheWindowManager->winSetFocus( s_layoutPick );
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Main menu update method */
 //-------------------------------------------------------------------------------------------------
 void DownloadMenuUpdate( WindowLayout *layout, void *userData );
@@ -2380,6 +2627,7 @@ void MainMenuUpdate( WindowLayout *layout, void *userData )
 
 	HTTPThinkWrapper();
 	GameSpyUpdateOverlays();
+	updateLayoutPick();
 
 	if (startGame && TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
 	{

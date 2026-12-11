@@ -7027,6 +7027,55 @@ TEST(match_pace_is_frames_per_second_limit_at_every_game_speed)
 	TheWritableGlobalData = saved;
 }
 
+TEST(slow_room_speeds_are_retail_game_speed_on_fewer_ticks)
+{
+	/* 0.5x and 0.75x, a LAN or custom online room's slow picks, are wall pacing alone: MSG_NEW_GAME gets
+	   retail's game speed, so the simulation and its CRC are 1.0x's, and the room ticks that share of the
+	   match's frames a second (15 and 23 at 30).  Every other pick ticks the match's frames. */
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	TheWritableGlobalData->m_framesPerSecondLimit = LOGICFRAMES_PER_SECOND;
+
+	for( Int i = 0; i < ROOM_SLOW_GAME_SPEED_COUNT; ++i )
+	{
+		const Int pick = ROOM_SLOW_GAME_SPEED_PERCENTS[ i ];
+		CHECK( GameSpeed_isRoomSlow( pick ) );
+		CHECK( GameSpeed_isRoomAllowed( pick ) );
+		CHECK( !GameSpeed_isAllowed( pick ) );		// never a game speed: no save or replay field of its own
+		CHECK_EQ( ClampPlayerGameSpeedPercent( GameSpeed_ofRoomPick( pick ) ), (Int)RETAIL_GAME_SPEED_PERCENT );
+	}
+	CHECK_EQ( GameEngine_roomFramesPerSecond( 50 ), ( (Int)LOGICFRAMES_PER_SECOND + 1 ) / 2 );
+	CHECK_EQ( GameEngine_roomFramesPerSecond( 75 ), ( (Int)LOGICFRAMES_PER_SECOND * 75 + 50 ) / 100 );
+	if( LOGICFRAMES_PER_SECOND == 30 )
+	{
+		CHECK_EQ( GameEngine_roomFramesPerSecond( 50 ), 15 );
+		CHECK_EQ( GameEngine_roomFramesPerSecond( 75 ), 23 );
+	}
+	for( Int i = 0; i < PLAYER_GAME_SPEED_COUNT; ++i )
+	{
+		const Int pick = PLAYER_GAME_SPEED_PERCENTS[ i ];
+		CHECK( !GameSpeed_isRoomSlow( pick ) );
+		CHECK_EQ( GameSpeed_ofRoomPick( pick ), pick );
+		CHECK_EQ( GameEngine_roomFramesPerSecond( pick ), (Int)LOGICFRAMES_PER_SECOND );
+	}
+	// -fps for a test scales the slow room too
+	TheWritableGlobalData->m_framesPerSecondLimit = 2 * LOGICFRAMES_PER_SECOND;
+	CHECK_EQ( GameEngine_roomFramesPerSecond( 50 ), (Int)LOGICFRAMES_PER_SECOND );
+
+	// a room's setter keeps the slow picks and still snaps anything else to a player's speed
+	SkirmishGameInfo room;
+	room.init();
+	room.setGameSpeedPercent( 50 );
+	CHECK_EQ( room.getGameSpeedPercent(), 50 );
+	room.setGameSpeedPercent( 75 );
+	CHECK_EQ( room.getGameSpeedPercent(), 75 );
+	room.setGameSpeedPercent( 60 );
+	CHECK_EQ( room.getGameSpeedPercent(), (Int)RETAIL_GAME_SPEED_PERCENT );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
 TEST(ranked_matches_play_retail_pace_and_custom_rooms_stay_native)
 {
 	/* A LAN game, a Quick Match and a Play vs AI match play RETAIL_GAME_SPEED_PERCENT, retail's own
@@ -12196,6 +12245,42 @@ TEST(phone_options_hide_cap_and_leave_the_desktop_alone)
 	data->m_frameRateLimit = FRAME_RATE_LIMIT_30;
 	forcePhoneOptions();
 	CHECK_EQ( data->m_frameRateLimit, (Int)FRAME_RATE_LIMIT_30 );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
+/** The phone's two layouts (kanban #1147): Android is the twin thumbs over the phone UI, PC keeps the
+	 phone UI's menus and takes the thumbs away for the desktop's Classic bar, which forcePhoneOptions
+	 holds; a desktop without -touch is neither and keeps its own bar. */
+TEST(touch_layout_splits_the_phone_ui_from_the_match_controls)
+{
+	const OptionDef *layout = findOptionDef( "TouchLayout" );
+	CHECK( layout != NULL );
+	CHECK( !optionHiddenOnPhone( *layout ) );
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	GlobalData *data = TheWritableGlobalData;
+	CHECK_EQ( data->m_touchLayout, (Int)TOUCH_LAYOUT_ANDROID );
+
+	data->m_touchControls = FALSE;
+	data->m_hudLayout = HUD_LAYOUT_SIDEBAR;
+	layout->set( TOUCH_LAYOUT_PC );
+	forcePhoneOptions();
+	CHECK_EQ( data->m_hudLayout, (Int)HUD_LAYOUT_SIDEBAR );
+	CHECK( !TouchControls_enabled() );
+
+	data->m_touchControls = TRUE;
+	layout->set( TOUCH_LAYOUT_ANDROID );
+	forcePhoneOptions();
+	CHECK_EQ( data->m_hudLayout, 0 );
+	CHECK( TouchControls_enabled() );
+
+	layout->set( TOUCH_LAYOUT_PC );
+	forcePhoneOptions();
+	CHECK_EQ( data->m_hudLayout, (Int)HUD_LAYOUT_RETAIL );
+	CHECK( !TouchControls_enabled() );
+	CHECK_EQ( data->m_hotkeyScheme, (Int)hotkeySchemeFor( HUD_LAYOUT_RETAIL, data->m_gridKeys ) );
 
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;
@@ -26936,7 +27021,7 @@ TEST(ultra_static_lod_is_high_with_the_ceiling_raised)
 	CHECK( ultra.m_gpuParticleCapacity > high.m_gpuParticleCapacity );
 	// the page's fields are the quality slider's at Ultra's step, as GameLODManager::init sets them
 	applyGraphicsQualityStep( ultra, TheGraphicsQualityAnchors[ STATIC_GAME_LOD_ULTRA ] );
-	CHECK_EQ( ultra.m_maxParticleCount, 5000 );
+	CHECK_EQ( ultra.m_maxParticleCount, 1000000 );	// the Particle Limit's Ultra tier since 7d862b8ce
 	CHECK_EQ( (Int)ultra.m_enableDynamicLOD, 0 );
 	CHECK_EQ( (Int)ultra.m_useHeatEffects, 1 );
 	CHECK_EQ( ultra.m_textureReduction, 0 );
@@ -31014,6 +31099,29 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	CHECK( guest.getDirectStrikeMixed() );
 	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
 	CHECK( !guest.getDirectStrikeMixed() );
+
+	/* A LAN or custom online room's slow picks travel as SP=50 and SP=75 and come back as themselves (the
+		 engine plays them as retail's game speed on fewer ticks a wall second); a speed no build offers
+		 still refuses the string, and the room's default writes no SP at all. */
+	CHECK( strstr( picked.str(), "SP=" ) == NULL );
+	const Int slowPicks[] = { 50, 75 };
+	for( Int i = 0; i < 2; ++i )
+	{
+		host.setGameSpeedPercent( slowPicks[ i ] );
+		CHECK_EQ( host.getGameSpeedPercent(), slowPicks[ i ] );
+		const AsciiString slow = GameInfoOptionsString( &host, mapPath, 0 );
+		AsciiString key;
+		key.format( "SP=%d;", slowPicks[ i ] );
+		CHECK( strstr( slow.str(), key.str() ) != NULL );
+		CHECK( ParseAsciiStringToGameInfo( &guest, slow ) );
+		CHECK_EQ( guest.getGameSpeedPercent(), slowPicks[ i ] );
+	}
+	host.setGameSpeedPercent( host.getDefaultGameSpeedPercent() );
+	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	CHECK_EQ( guest.getGameSpeedPercent(), guest.getDefaultGameSpeedPercent() );
+	AsciiString unknownSpeed = picked;
+	unknownSpeed.concat( "SP=60;" );
+	CHECK( !ParseAsciiStringToGameInfo( &guest, unknownSpeed ) );
 
 	/* The longest string a room can send with the cycle on: eight people at the longest name the LAN
 		 lobby takes, every other seat a computer with a personality and a handicap, every rule set.  It
@@ -36014,6 +36122,62 @@ TEST(flowfield_crosses_bridge_over_water)
 	FlowSampleResult s = engine.sampleDirection(approachPos, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_VEHICLE, 2);
 	CHECK(s.valid);
 	CHECK_EQ(s.layer, bridge.layer);
+}
+
+/* A unit on a bridge's rail cell (deck, not a node) is routed along the deck, never from the water under
+	 it, and a goal snapped near the deck lands on the deck (todo 1144). */
+TEST(flowfield_unit_on_deck_rail_stays_on_deck)
+{
+	FlowFieldEngine engine;
+	engine.initBlankForTest(48, 32);
+	for (int32_t y = 0; y < 32; ++y)
+	{
+		for (int32_t x = 20; x <= 31; ++x)
+			engine.setTestCellCost(FLOW_LOCO_INFANTRY, x, y, FlowFieldEngine::kBlockedCost, 0);
+	}
+
+	FlowBridgeDesc bridge;
+	bridge.layer = static_cast<PathfindLayerEnum>(LAYER_GROUND + 1);
+	bridge.x0 = 20;
+	bridge.y0 = 15;
+	bridge.width = 12;
+	bridge.height = 2;
+	bridge.destroyed = FALSE;
+	bridge.startCell = { 19, 15 };
+	bridge.endCell = { 32, 15 };
+	bridge.passable.assign(bridge.width * bridge.height, 1);
+	for (int32_t x = 0; x < bridge.width; ++x)
+		bridge.passable[bridge.width + x] = 0;	// row 16 is the rail
+	engine.addTestBridge(bridge);
+	engine.finalizeTestMap();
+
+	ICoord2D deck = { 0, 0 };
+	CHECK(engine.findNearestPassableCell(23, 16, bridge.layer, FLOW_LOCO_INFANTRY, 2, deck));
+	CHECK_EQ(deck.x, 23);
+	CHECK_EQ(deck.y, 15);
+
+	ICoord2D anchor = { 0, 0 };
+	CHECK(engine.ensureReachable(10, 15, LAYER_GROUND, 42, 15, LAYER_GROUND, FLOW_LOCO_INFANTRY, 1, &anchor));
+	const Coord3D onRail = { 215.0f, 165.0f, 0.0f };
+	const Coord3D goalPos = { 425.0f, 155.0f, 0.0f };
+	FlowSampleResult s = engine.sampleDirection(onRail, bridge.layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
+	CHECK(s.valid);
+	CHECK_EQ(s.layer, bridge.layer);
+	CHECK(s.steerPos.x > onRail.x);
+	CHECK(s.steerPos.y < 170.0f);
+
+	// three cells short of the far bank the field already steers for the ground: still on the deck
+	const Coord3D nearEnd = { 295.0f, 155.0f, 0.0f };
+	s = engine.sampleDirection(nearEnd, bridge.layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
+	CHECK(s.valid);
+	CHECK_EQ(s.layer, bridge.layer);
+	CHECK(s.steerPos.x > nearEnd.x);
+
+	// off the deck onto the bank: the ground
+	const Coord3D pastEnd = { 335.0f, 155.0f, 0.0f };
+	s = engine.sampleDirection(pastEnd, bridge.layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
+	CHECK(s.valid);
+	CHECK_EQ(s.layer, LAYER_GROUND);
 }
 
 TEST(flowfield_deterministic_across_runs)

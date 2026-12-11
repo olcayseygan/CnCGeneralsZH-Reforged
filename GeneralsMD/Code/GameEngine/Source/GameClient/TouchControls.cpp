@@ -14,6 +14,7 @@
 #include "Common/MessageStream.h"
 #include "Common/Money.h"
 #include "Common/NameKeyGenerator.h"
+#include "Common/OptionsCatalog.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "Common/PlayerTemplate.h"
@@ -287,6 +288,7 @@ enum Job
 	JOB_CAPTURE,			///< one infantry of `thing`'s kind, the nearest able one
 	JOB_QUEUE_UNIT,		///< one `thing` queued, in `object` or in a factory the logic picks
 	JOB_QUEUE_UPGRADE,	///< `button`'s upgrade researched in `object`
+	JOB_ABILITY,			///< `button`'s power, one that wants no target, used by `object`
 	JOB_REPAIR,				///< `object` repaired by a builder the logic picks
 	JOB_SELL,					///< `object` sold
 	JOB_EVACUATE,			///< `object` lets out what it holds
@@ -417,7 +419,7 @@ const Color SHADOW = GameMakeColor( 0, 0, 0, 255 );
 /// a match on the screen under touch: the science screen and the chat take touch sizes then
 Bool matchShown( void )
 {
-	if (TheGlobalData == NULL || !TheGlobalData->m_touchControls)
+	if (!TouchControls_enabled())		// the PC layout's match is the desktop's, its science screen and chat too
 		return FALSE;
 	if (TheGameLogic == NULL || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame())
 		return FALSE;
@@ -1064,7 +1066,8 @@ Target targetUnderCrosshair( void )
 	const Player *local = ThePlayerList->getLocalPlayer();
 	if (obj->isLocallyControlled())
 	{
-		if (obj->isKindOf( KINDOF_STRUCTURE ) && !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) && !obj->testStatus( OBJECT_STATUS_SOLD ))
+		// a unit of yours too: its fan holds its upgrades and powers (an Overlord's add-ons), empty for most
+		if (!obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) && !obj->testStatus( OBJECT_STATUS_SOLD ))
 		{
 			target.obj = obj;
 			target.aim = AIM_OWN;
@@ -1430,10 +1433,11 @@ void giveGarrison( const ThingTemplate *kind, Int count )
 	restoreSelection();
 }
 
-Bool damaged( const Object *obj )
+/// a damaged building of yours, which a builder mends; a unit is mended at a repair bay, never by a dozer
+Bool repairable( const Object *obj )
 {
 	const BodyModuleInterface *body = obj->getBodyModule();
-	return body != NULL && body->getHealth() < body->getMaxHealth();
+	return obj->isKindOf( KINDOF_STRUCTURE ) && body != NULL && body->getHealth() < body->getMaxHealth();
 }
 
 /// the bar's checks before it offers Sell (the sidebar's Sat asks the same)
@@ -1470,6 +1474,15 @@ void giveUpgrade( ObjectID building, const CommandButton *button )
 	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_QUEUE_UPGRADE );
 	msg->appendObjectIDArgument( building );
 	msg->appendIntegerArgument( button->getUpgradeTemplate()->getUpgradeNameKey() );
+}
+
+/// the bar's press of a power that wants no target (a battle plan): used by `holder` alone, nobody selected
+void giveAbility( ObjectID holder, const CommandButton *button )
+{
+	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_DO_SPECIAL_POWER );
+	msg->appendIntegerArgument( button->getSpecialPowerTemplate()->getID() );
+	msg->appendIntegerArgument( button->getOptions() );
+	msg->appendObjectIDArgument( holder );
 }
 
 /* Money sent to a queue the logic has not read yet.  A network match runs an order the run-ahead's
@@ -1724,12 +1737,20 @@ void fillGarrison( const Object *building, Fan &fan )
 		fan.items[ i ].category = 1;
 }
 
-/// the categories of your own building's fan
-enum OwnGroup { OWN_UNITS, OWN_UPGRADES, OWN_GARRISON };
+/// the categories of your own building's (or unit's) fan
+enum OwnGroup { OWN_UNITS, OWN_UPGRADES, OWN_ABILITIES, OWN_GARRISON };
 
-/* `building`'s units (`units`) or its upgrades, read off its command set as the bar would show
-	 them, each with its availability there, its line and its price, nobody selected. */
-void addOwnButtons( Fan &fan, Object *building, Bool units )
+/// a power the bar fires at a press, with no target to pick: a Strategy Center's battle plans
+Bool untargetedPower( const CommandButton *button )
+{
+	return button->getCommandType() == GUI_COMMAND_SPECIAL_POWER && button->getSpecialPowerTemplate() != NULL
+		&& !BitTest( button->getOptions(), COMMAND_OPTION_NEED_TARGET );
+}
+
+/* `building`'s units, its upgrades or its untargeted powers (`group`), read off its command set as the
+	 bar would show them, each with its availability there, its line and its price, nobody selected.  The
+	 power the building has on now (the battle plan it stands in) is shown dimmed. */
+void addOwnButtons( Fan &fan, Object *building, Int group )
 {
 	const CommandSet *set = TheControlBar->findCommandSet( building->getCommandSetString() );
 	if (set == NULL)
@@ -1744,11 +1765,20 @@ void addOwnButtons( Fan &fan, Object *building, Bool units )
 		const Bool unit = type == GUI_COMMAND_UNIT_BUILD && button->getThingTemplate() != NULL
 			&& GroupPanel_isPlayerBuildButton( type, button->getOptions(), TRUE );
 		const Bool upgrade = (type == GUI_COMMAND_OBJECT_UPGRADE || type == GUI_COMMAND_PLAYER_UPGRADE) && button->getUpgradeTemplate() != NULL;
-		if (units ? !unit : !upgrade)
+		const Bool wanted = group == OWN_UNITS ? unit : group == OWN_UPGRADES ? upgrade : untargetedPower( button );
+		if (!wanted)
 			continue;
 		const CommandAvailability now = TheControlBar->getButtonAvailability( button, building );
 		if (now == COMMAND_HIDDEN || (upgrade && now == COMMAND_ACTIVE))
 			continue;
+		if (group == OWN_ABILITIES)
+		{
+			Item &power = addItem( fan, JOB_ABILITY, TheGameText->fetch( button->getTextLabel() ), GLYPH_POWERS, button->getButtonImage() );
+			power.button = button;
+			power.object = building->getID();
+			power.usable = now == COMMAND_AVAILABLE;
+			continue;
+		}
 		Item &item = unit
 			? addItem( fan, JOB_QUEUE_UNIT, button->getThingTemplate()->getDisplayName(), GLYPH_PRODUCE, button->getButtonImage() )
 			: addItem( fan, JOB_QUEUE_UPGRADE, TheGameText->fetch( button->getUpgradeTemplate()->getDisplayNameLabel() ), GLYPH_UPGRADE,
@@ -1762,7 +1792,8 @@ void addOwnButtons( Fan &fan, Object *building, Bool units )
 	}
 }
 
-/* Your own building's fan: its units, its upgrades, a garrison, repair while damaged, sale, and
+/* Your own building's or unit's fan: its units, its upgrades (an Overlord's add-ons), its untargeted
+	 powers (a Strategy Center's battle plans), a garrison, repair while a building is damaged, sale, and
 	 the way out while it holds anyone. */
 void fillOwn( Object *building, const Item *category, Fan &fan )
 {
@@ -1771,23 +1802,23 @@ void fillOwn( Object *building, const Item *category, Fan &fan )
 		if (category->category == OWN_GARRISON)
 			fillGarrison( building, fan );
 		else
-			addOwnButtons( fan, building, category->category == OWN_UNITS );
+			addOwnButtons( fan, building, category->category );
 		return;
 	}
-	const Int groups[ 2 ] = { OWN_UNITS, OWN_UPGRADES };
-	const char *const words[ 2 ] = { "GUI:TouchUnitList", "GUI:TouchUpgrades" };
-	const Glyph glyphs[ 2 ] = { GLYPH_UNITS, GLYPH_UPGRADE };
-	for (Int i = 0; i < 2; ++i)
+	const Int groups[] = { OWN_UNITS, OWN_UPGRADES, OWN_ABILITIES };
+	const char *const words[] = { "GUI:TouchUnitList", "GUI:TouchUpgrades", "GUI:TouchAbilities" };
+	const Glyph glyphs[] = { GLYPH_UNITS, GLYPH_UPGRADE, GLYPH_POWERS };
+	for (Int i = 0; i < (Int)( sizeof( groups ) / sizeof( groups[ 0 ] ) ); ++i)
 	{
 		Fan some;
 		some.count = 0;
-		addOwnButtons( some, building, groups[ i ] == OWN_UNITS );
+		addOwnButtons( some, building, groups[ i ] );
 		if (some.count > 0)
 			addItem( fan, JOB_OPEN, word( words[ i ] ), glyphs[ i ] ).category = groups[ i ];
 	}
 	if (garrisonable( building ) && !readyRiders( building ).empty())
 		addItem( fan, JOB_OPEN, word( "GUI:TouchGarrison" ), GLYPH_GARRISON ).category = OWN_GARRISON;
-	if (damaged( building ))
+	if (repairable( building ))
 		addItem( fan, JOB_REPAIR, word( "GUI:TouchRepair" ), GLYPH_REPAIR ).object = building->getID();
 	if (sellable( building ))
 		addItem( fan, JOB_SELL, word( "GUI:TouchSell" ), GLYPH_SELL ).object = building->getID();
@@ -3243,6 +3274,7 @@ void doItem( const Item &item, Bool rested )
 	switch (item.job)
 	{
 		case JOB_QUEUE_UPGRADE:		giveUpgrade( item.object, item.button ); return;
+		case JOB_ABILITY:					giveAbility( item.object, item.button ); return;
 		case JOB_REPAIR:					giveRepair( item.object ); return;
 		case JOB_SELL:						giveSell( item.object ); return;
 		case JOB_EVACUATE:				giveEvacuate( item.object ); return;
@@ -3273,7 +3305,7 @@ void giveContextDefault( void )
 			giveGarrison( NULL, 0 );
 			return;
 		case AIM_OWN:
-			if (damaged( target.obj ))
+			if (repairable( target.obj ))
 				giveRepair( target.obj->getID() );
 			return;
 		default:
@@ -3430,7 +3462,7 @@ void tapFanKey( Control key )
 	else if (key == CONTROL_CONTEXT)
 	{
 		const Target target = targetUnderCrosshair();
-		stays = target.aim == AIM_OWN && !damaged( target.obj );
+		stays = target.aim == AIM_OWN && !repairable( target.obj );
 	}
 	if (stays)
 		openFan( key, TRUE );
@@ -4635,7 +4667,7 @@ ContextLook contextLook( void )
 	if (look.target.aim == AIM_OWN && look.usable)
 	{
 		// a tap repairs a damaged one; a sound one has no tap of its own, the key opens its fan
-		const Bool repair = damaged( look.target.obj );
+		const Bool repair = repairable( look.target.obj );
 		look.glyph = repair ? GLYPH_REPAIR : GLYPH_CONTEXT;
 		look.label = word( repair ? "GUI:TouchRepair" : "GUI:TouchContext" );
 	}
@@ -5875,11 +5907,109 @@ Int TouchControls_permanentRects( Int width, Int height, IRegion2D *rects, Int m
 
 Bool TouchControls_enabled( void )
 {
-	return TheGlobalData != NULL && TheGlobalData->m_touchControls;
+	return TheGlobalData != NULL && TheGlobalData->m_touchControls && TheGlobalData->m_touchLayout != TOUCH_LAYOUT_PC;
+}
+
+/* The PC layout (TOUCH_LAYOUT_PC): the phone UI with the desktop's bar.  None of the keys above; the
+	 first finger is the mouse as it is, and a second one on the map makes the same pan and pinch. */
+static Bool pcLayout( void )
+{
+	return TheGlobalData != NULL && TheGlobalData->m_touchControls && TheGlobalData->m_touchLayout == TOUCH_LAYOUT_PC;
+}
+
+static Bool pcLayoutLive( void )
+{
+	return pcLayout() && TheGameLogic != NULL && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame()
+		&& TheTacticalView != NULL && TheInGameUI != NULL && TheInGameUI->getInputEnabled();
+}
+
+/* The mouse's press on the map in the PC layout: held still TOUCH_LONG_PRESS_MS it is a right click
+	 there (the window system does the same over its windows), and its lift then clicks nothing. */
+struct PcPress { Bool down; Bool moved; Bool taken; ICoord2D at; UnsignedInt since; };
+static PcPress thePcPress = { FALSE, FALSE, FALSE, { 0, 0 }, 0 };
+
+static void pcLongPress( void )
+{
+	if (!thePcPress.down || thePcPress.moved || thePcPress.taken || theGestureOn
+			|| Clock_Milliseconds() - thePcPress.since < TOUCH_LONG_PRESS_MS)
+		return;
+	thePcPress.taken = TRUE;
+	forgetMousePress();
+	const GameMessage::Type presses[] = { GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN, GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_UP };
+	for (Int i = 0; i < 2; ++i)
+	{
+		GameMessage *msg = TheMessageStream->appendMessage( presses[ i ] );
+		msg->appendPixelArgument( thePcPress.at );
+		msg->appendIntegerArgument( 0 );
+		msg->appendIntegerArgument( TheMouse->getMouseStatus()->time );	// one time for both: a click, never a hold
+	}
+}
+
+/// the PC layout's share of the translator: the gesture, the long press, and nothing of the keys
+static GameMessageDisposition pcTranslate( const GameMessage *msg )
+{
+	switch (msg->getType())
+	{
+		case GameMessage::MSG_FRAME_TICK:
+			if (pcLayoutLive())
+			{
+				if (theGestureOn)
+					followGesture();
+				pcLongPress();
+			}
+			return KEEP_MESSAGE;
+
+		case GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN:
+		case GameMessage::MSG_RAW_MOUSE_LEFT_DOUBLE_CLICK:
+		{
+			const ICoord2D &at = msg->getArgument( 0 )->pixel;
+			thePcPress.down = FALSE;
+			if (!pcLayoutLive() || TheWindowManager->getWindowUnderCursor( at.x, at.y ) != NULL)
+				return KEEP_MESSAGE;
+			thePcPress.down = TRUE;
+			thePcPress.moved = thePcPress.taken = FALSE;
+			thePcPress.at = at;
+			thePcPress.since = Clock_Milliseconds();
+			TouchControls_pointerDown( TOUCH_POINTER_MOUSE, at.x, at.y );
+			return KEEP_MESSAGE;		// the press is the map's until a second finger makes it a gesture
+		}
+
+		case GameMessage::MSG_RAW_MOUSE_POSITION:
+		case GameMessage::MSG_RAW_MOUSE_LEFT_DRAG:
+		{
+			const ICoord2D &at = msg->getArgument( 0 )->pixel;
+			if (thePcPress.down && (abs( at.x - thePcPress.at.x ) > TouchUI_tapSlop() || abs( at.y - thePcPress.at.y ) > TouchUI_tapSlop()))
+				thePcPress.moved = TRUE;
+			const Bool held = grabOf( TOUCH_POINTER_MOUSE ) != NULL || thePcPress.taken;
+			TouchControls_pointerMove( TOUCH_POINTER_MOUSE, at.x, at.y );
+			return held ? DESTROY_MESSAGE : KEEP_MESSAGE;
+		}
+
+		case GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP:
+		{
+			const ICoord2D &at = msg->getArgument( 0 )->pixel;
+			const Bool held = grabOf( TOUCH_POINTER_MOUSE ) != NULL || (thePcPress.down && thePcPress.taken);
+			thePcPress.down = FALSE;
+			TouchControls_pointerUp( TOUCH_POINTER_MOUSE, at.x, at.y );
+			return held ? DESTROY_MESSAGE : KEEP_MESSAGE;
+		}
+
+		default:
+			return KEEP_MESSAGE;
+	}
 }
 
 Bool TouchControls_pointerDown( Int64 id, Int x, Int y )
 {
+	// the PC layout: a finger on the map is only ever half a gesture
+	if (pcLayout())
+	{
+		if (!pcLayoutLive() || grabOf( id ) != NULL || theGrabCount >= MAX_GRABS
+				|| TheWindowManager->getWindowUnderCursor( x, y ) != NULL)
+			return FALSE;
+		addMapFinger( id, x, y );
+		return grabOf( id ) != NULL;
+	}
 	if (!controlsLive() || grabOf( id ) != NULL || theGrabCount >= MAX_GRABS)
 		return FALSE;
 	// the open chat line takes its own fingers, the soft keyboard's field and its clear key
@@ -6524,7 +6654,7 @@ void TouchControls_draw( void )
 GameMessageDisposition TouchControlsTranslator::translateGameMessage( const GameMessage *msg )
 {
 	if (!TouchControls_enabled())
-		return KEEP_MESSAGE;
+		return pcLayout() ? pcTranslate( msg ) : KEEP_MESSAGE;
 
 	switch (msg->getType())
 	{

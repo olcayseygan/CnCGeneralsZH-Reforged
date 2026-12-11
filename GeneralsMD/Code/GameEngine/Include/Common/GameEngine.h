@@ -64,12 +64,18 @@ Int GameEngine_framesPerSecondForSpeed( Int percent );
 	the match on its own (GameEngine_appendNewGameRates). */
 Int GameEngine_matchFramesPerSecond( void );
 
+/** The frames a second a room's speed pick ticks: GameEngine_matchFramesPerSecond, times the pick over
+	retail's for a slow room speed (GameSpeed_isRoomSlow: 0.5x is 15 at 30), rounded, never under 1.
+	The network paces the room on it (ConnectionManager::parseUserList) and MSG_NEW_GAME carries it. */
+Int GameEngine_roomFramesPerSecond( Int roomSpeedPercent );
+
 /** MSG_NEW_GAME's last two arguments, after its mode, difficulty and rank points: the frames a second
 	(GameEngine_matchFramesPerSecond) and the game speed in percent, which GameLogicDispatch hands to
 	GameSpeed_set before the map loads.  A start that appends neither plays the native speed; a LAN or
 	custom online room passes its host's pick (RETAIL_GAME_SPEED_PERCENT and NATIVE_GAME_SPEED_PERCENT
 	unless he moved it), a Quick Match or Play vs AI match RETAIL_GAME_SPEED_PERCENT, a skirmish its
-	lobby's speed, a mission MissionGameSpeed. */
+	lobby's speed, a mission MissionGameSpeed.  A room's slow pick (0.5x, 0.75x) goes out as retail's
+	speed at GameEngine_roomFramesPerSecond. */
 class GameMessage;
 void GameEngine_appendNewGameRates( GameMessage *msg, Int gameSpeedPercent );
 

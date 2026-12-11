@@ -2542,8 +2542,9 @@ void ConnectionManager::parseUserList(const GameInfo *game)
 	if (!game)
 		return;
 
-	// every machine reads the same game options, so every machine starts the room at the same speed
-	m_frameMetrics.setMatchFps(GameEngine_matchFramesPerSecond());
+	// every machine reads the same game options, so every machine starts the room at the same speed:
+	// the native tick, or fewer at the host's slow pick (0.5x, 0.75x), which run-ahead never climbs past
+	m_frameMetrics.setMatchFps(GameEngine_roomFramesPerSecond(game->getGameSpeedPercent()));
 
 	Int i;
 	Int numUsers = 0;

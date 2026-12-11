@@ -1299,12 +1299,14 @@ static void fillCatalogWidgets( void )
 //-------------------------------------------------------------------------------------------------
 static void hidePhoneRows( void )
 {
-	// and the other way: the touch controls' own row does nothing with a mouse
+	// and the other way: the touch rows do nothing with a mouse
 	if( !TouchUI_enabled() )
 	{
-		if( const OptionDef *def = findOptionDef( "TouchDragSpeed" ) )
-			if( GameWindow *widget = findOptionWidget( *def ) )
-				widget->winHide( TRUE );
+		static const char *const touchOnly[] = { "TouchDragSpeed", "TouchLayout" };
+		for( Int i = 0; i < ARRAY_SIZE( touchOnly ); ++i )
+			if( const OptionDef *def = findOptionDef( touchOnly[ i ] ) )
+				if( GameWindow *widget = findOptionWidget( *def ) )
+					widget->winHide( TRUE );
 		return;
 	}
 	for( Int i = 0; i < TheOptionCatalogCount; ++i )

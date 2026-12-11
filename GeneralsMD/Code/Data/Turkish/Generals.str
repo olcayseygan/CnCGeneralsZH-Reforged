@@ -15506,6 +15506,22 @@ TOOLTIP:TouchDragSpeed
 "İki parmakla haritayı sürüklerken kameranın ne kadar hızlı izlediği. Kabul ile uygulanır."
 END
 
+GUI:TouchLayout
+"Kontroller"
+END
+
+GUI:TouchLayout0
+"Android"
+END
+
+GUI:TouchLayout1
+"PC"
+END
+
+GUI:TouchLayoutPick
+"Kontrolleri Seç"
+END
+
 GUI:DragTolerance
 "Sürükleme Eşiği"
 END
@@ -23115,6 +23131,10 @@ OPTIONTIP:TouchDragSpeed
 "İki parmakla haritayı sürüklerken kameranın ne kadar hızlı izlediği. 100'de zemin parmaklarının altında kalır."
 END
 
+OPTIONTIP:TouchLayout
+"Android, başparmaklarının altına bir kamera çubuğu ve emir tuşları koyar. PC, masaüstünün komut çubuğunu getirir: dokunmak tıklar, basılı tutmak sağ tıklar, iki parmakla sürüklemek kamerayı kaydırır."
+END
+
 OPTIONTIP:ZoomToCursor
 "Tekerlek ekranın ortası yerine imlecin olduğu yere yakınlaştırır."
 END
@@ -24415,6 +24435,10 @@ END
 
 GUI:TouchUpgrades
 "GELİŞTİRMELER"
+END
+
+GUI:TouchAbilities
+"YETENEKLER"
 END
 
 GUI:TouchGarrison

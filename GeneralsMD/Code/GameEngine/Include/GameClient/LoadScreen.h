@@ -210,6 +210,8 @@ private:
 
 	void activatePieces( Int frame, const GeneralPersona *generalPlayer, const GeneralPersona *generalOpponent );
 	void activatePiecesMinSpec(const GeneralPersona *generalPlayer, const GeneralPersona *generalOpponent);
+	/// with no movie: the announcer's three lines one after another, the screen drawn while they play
+	void announceChallengeGenerals( const GeneralPersona *generalPlayer, const GeneralPersona *generalOpponent );
 };
 
 

@@ -3129,6 +3129,34 @@ void ChallengeLoadScreen::activatePiecesMinSpec(const GeneralPersona *generalPla
 }
 
 
+/* The movie times the announcer's lines (activatePieces' FRAME_PORTRAITS_START, FRAME_VS_ANIM_START,
+	 FRAME_RIGHT_VOICE); without one each line waits for the last to end.  A line the audio never starts
+	 (sound off) ends at once, and none holds the screen past LINE_MOST_MS. */
+void ChallengeLoadScreen::announceChallengeGenerals( const GeneralPersona *generalPlayer, const GeneralPersona *generalOpponent )
+{
+	enum { LINE_MOST_MS = 6000, PASS_MS = 30 };
+	const AsciiString lines[] = { generalPlayer->getNameSound(), AsciiString( "Taunts_GCAnnouncer12" ),
+		generalOpponent ? generalOpponent->getNameSound() : AsciiString::TheEmptyString };
+	for ( Int each = 0; each < (Int)( sizeof( lines ) / sizeof( lines[ 0 ] ) ); ++each )
+	{
+		if ( lines[ each ].isEmpty() )
+			continue;
+		AudioEventRTS line( lines[ each ] );
+		const AudioHandle handle = TheAudio->addAudioEvent( &line );
+		const UnsignedInt begin = Clock_Milliseconds();
+		do
+		{
+			TheGameEngine->serviceWindowsOS();
+			TheAudio->update();
+			m_wndVideoManager->update();
+			TheWindowManager->update();
+			TheDisplay->draw();
+			sleepMilliseconds( PASS_MS );
+		} while ( TheAudio->isCurrentlyPlaying( handle ) && Clock_Milliseconds() - begin < LINE_MOST_MS );
+		DEBUG_LOG(("ChallengeLoadScreen - announced %s, %u ms\n", lines[ each ].str(), Clock_Milliseconds() - begin));
+	}
+}
+
 void ChallengeLoadScreen::init( GameInfo *game )
 {
 	const Campaign *campaign = TheCampaignManager->getCurrentCampaign();
@@ -3176,23 +3204,24 @@ void ChallengeLoadScreen::init( GameInfo *game )
 	if ( TheGlobalData->m_skipCutscenes )
 		DEBUG_LOG(("ChallengeLoadScreen - Skip Cutscenes: no mission movie %s\n", TheCampaignManager->getCurrentMission()->m_movieLabel.str()));
 	m_videoStream = TheGlobalData->m_skipCutscenes ? NULL : TheVideoPlayer->open( TheCampaignManager->getCurrentMission()->m_movieLabel );
-	// as SinglePlayerLoadScreen::init does: a movie that does not open (none headless, or a missing file) has
-	// no stream, and the buffer below read its size through NULL
-	if ( m_videoStream == NULL )
-		return;
-
-	// Create the new buffer
-	m_videoBuffer = TheDisplay->createVideoBuffer();
-	if (m_videoBuffer == NULL || !m_videoBuffer->allocate(	m_videoStream->width(), m_videoStream->height() ))
+	// a headless run draws nothing and has no movie: the screen is not built at all
+	if ( TheGlobalData->m_headless )
 	{
-		delete m_videoBuffer;
-		m_videoBuffer = NULL;
-
 		if ( m_videoStream )
 			m_videoStream->close();
 		m_videoStream = NULL;
-
 		return;
+	}
+
+	// a movie that does not open (Skip Cutscenes, a missing file) has no stream, and the buffer below
+	// would read its size through NULL: the screen then stands still, its pieces and voices all there
+	m_videoBuffer = m_videoStream ? TheDisplay->createVideoBuffer() : NULL;
+	if (m_videoStream && (m_videoBuffer == NULL || !m_videoBuffer->allocate(	m_videoStream->width(), m_videoStream->height() )))
+	{
+		delete m_videoBuffer;
+		m_videoBuffer = NULL;
+		m_videoStream->close();
+		m_videoStream = NULL;
 	}
 
 	// init overlays
@@ -3272,7 +3301,13 @@ void ChallengeLoadScreen::init( GameInfo *game )
 	m_wndVideoManager = NEW WindowVideoManager;
 	m_wndVideoManager->init();
 
-	if(TheGameLODManager && TheGameLODManager->didMemPass())
+	if ( m_videoStream == NULL )
+	{
+		// no movie: the generals' faces and bios at once, then the announcer names them as the movie would
+		activatePiecesMinSpec( generalPlayer, generalOpponent );
+		announceChallengeGenerals( generalPlayer, generalOpponent );
+	}
+	else if(TheGameLODManager && TheGameLODManager->didMemPass())
 	{
 		Int progressUpdateCount = m_videoStream->frameCount() / FRAME_FUDGE_ADD;
 		Int shiftedPercent = -FRAME_FUDGE_ADD + 1;

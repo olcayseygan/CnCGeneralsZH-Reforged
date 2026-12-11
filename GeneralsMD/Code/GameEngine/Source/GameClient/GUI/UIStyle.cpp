@@ -850,10 +850,9 @@ void coverImage( const Image *image, Int x, Int y, Int width, Int height, const 
 		TheDisplay->setClipRegion( &box );
 		TheDisplay->drawImage( image, left, top, left + drawnWidth, top + drawnHeight );
 	}
-	if( within )
-		TheDisplay->setClipRegion( const_cast<IRegion2D *>( within ) );
-	else
-		TheDisplay->enableClipping( FALSE );
+	// off again whatever was asked: a clip left on outlives the window that drew it, and the touch HUD,
+	// drawn outside every window, then lost its keys to the Tab screen's last portrait box
+	TheDisplay->enableClipping( FALSE );
 }
 
 /// the languages that write a decimal comma; every one the game has but English

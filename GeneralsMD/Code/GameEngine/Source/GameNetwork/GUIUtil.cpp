@@ -1232,13 +1232,20 @@ Int SupplyPileLimitFromComboBox(GameWindow *comboBox)
 }
 
 // -----------------------------------------------------------------------------
-// The network rooms' game speed, PLAYER_GAME_SPEED_PERCENTS as 1.0x, 1.25x, 1.5x, 2.0x of retail: the
-// skirmish room's list, which the host picks from and a joiner sees greyed, following the host.
+// The network rooms' game speed: the slow room picks 0.5x and 0.75x (wall pacing over retail's speed,
+// GameSpeed_isRoomSlow), then PLAYER_GAME_SPEED_PERCENTS as 1.0x, 1.25x, 1.5x, 2.0x of retail, the
+// skirmish room's list.  The host picks from it and a joiner sees it greyed, following the host.
 void PopulateGameSpeedComboBox(GameWindow *comboBox, GameInfo *myGame, Bool hostMayEdit)
 {
   GadgetComboBoxReset(comboBox);
 
   Color color = comboBox->winGetEnabled() ? comboBox->winGetEnabledTextColor() : comboBox->winGetDisabledTextColor();
+  for ( Int i = 0; i < ROOM_SLOW_GAME_SPEED_COUNT; i++ )
+  {
+    const Int speed = ROOM_SLOW_GAME_SPEED_PERCENTS[i];
+    Int newIndex = GadgetComboBoxAddEntry(comboBox, GameSpeedText( speed ), color);
+    GadgetComboBoxSetItemData(comboBox, newIndex, (void *)(intptr_t)speed);
+  }
   for ( Int i = 0; i < PLAYER_GAME_SPEED_COUNT; i++ )
   {
     const Int speed = PLAYER_GAME_SPEED_PERCENTS[i];
@@ -1310,7 +1317,8 @@ Int GameSpeedFromComboBox(GameWindow *comboBox, GameInfo *myGame)
   GadgetComboBoxGetSelectedPos(comboBox, &selIndex);
   if ( selIndex < 0 )
     return myGame->getDefaultGameSpeedPercent();
-  return ClampPlayerGameSpeedPercent( (Int)(intptr_t)GadgetComboBoxGetItemData(comboBox, selIndex) );
+  const Int speed = (Int)(intptr_t)GadgetComboBoxGetItemData(comboBox, selIndex);
+  return GameSpeed_isRoomSlow( speed ) ? speed : ClampPlayerGameSpeedPercent( speed );
 }
 
 // -----------------------------------------------------------------------------

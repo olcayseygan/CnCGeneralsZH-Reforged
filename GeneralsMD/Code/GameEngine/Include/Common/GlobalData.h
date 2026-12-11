@@ -423,7 +423,9 @@ public:
 	Bool m_gridKeys;							///< "GridKeys": command buttons pressed by where they stand (OptionsCatalog.cpp, client only)
 	Int m_mouseStyle;							///< MOUSE_STYLE_CLASSIC or MOUSE_STYLE_REFORGED, set by -mouse only (client only, never GameLogic)
 	Bool isClassicMouse() const { return m_mouseStyle == MOUSE_STYLE_CLASSIC; }
-	Bool m_touchControls;					///< the twin-thumb touch controls (TouchControls.h): on Android, or -touch (client only)
+	Bool m_touchControls;					///< the phone UI (TouchUI.h): on Android, or -touch (client only)
+	Int m_touchLayout;						///< "TouchLayout": TOUCH_LAYOUT_ANDROID the twin thumbs, _PC the desktop bar and a finger as the mouse (OptionsCatalog.h, client only)
+	Bool m_touchLayoutFromCommandLine;		///< -touch pc|android named the layout, so the first-run question stays away (MainMenu.cpp)
 	/// EA's Alternate Mouse Setup for the mouse of this run: each mouse keeps its own box, so Classic's
 	/// default (off, the left orders, as 1.04 shipped) and Reforged's (on, the right orders) never move
 	/// each other

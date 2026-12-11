@@ -731,6 +731,22 @@ TOOLTIP:TouchDragSpeed
 "How fast the camera follows two fingers dragging the map. Takes effect on Accept."
 END
 
+GUI:TouchLayout
+"Controls"
+END
+
+GUI:TouchLayout0
+"Android"
+END
+
+GUI:TouchLayout1
+"PC"
+END
+
+GUI:TouchLayoutPick
+"Choose Your Controls"
+END
+
 GUI:DragTolerance
 "Drag Threshold"
 END
@@ -8930,6 +8946,10 @@ OPTIONTIP:TouchDragSpeed
 "How fast the camera follows two fingers dragging the map. At 100 the ground stays under your fingers."
 END
 
+OPTIONTIP:TouchLayout
+"Android puts a camera stick and order keys under your thumbs. PC brings the desktop command bar: tap to click, hold to right click, drag two fingers to move the camera."
+END
+
 OPTIONTIP:ZoomToCursor
 "The wheel zooms toward the cursor instead of the screen centre."
 END
@@ -10237,6 +10257,10 @@ END
 
 GUI:TouchUpgrades
 "UPGRADES"
+END
+
+GUI:TouchAbilities
+"ABILITIES"
 END
 
 GUI:TouchGarrison

@@ -2038,9 +2038,10 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
     else if (key.compare("SP") == 0 )
     {
       // a speed that is not one of ours refuses the string: setGameSpeedPercent would round it to a
-      // neighbour, and this machine would play another speed than the host's
+      // neighbour, and this machine would play another speed than the host's (a slow room pick, 50 or
+      // 75, is one of ours: retail's game speed on fewer ticks a wall second)
       gameSpeedPercent = atoi(val.str());
-      if (!GameSpeed_isAllowed(gameSpeedPercent))
+      if (!GameSpeed_isRoomAllowed(gameSpeedPercent))
       {
         optionsOk = FALSE;
         DEBUG_LOG(("ParseAsciiStringToGameInfo - game speed %d is not one of ours, quitting\n", gameSpeedPercent));

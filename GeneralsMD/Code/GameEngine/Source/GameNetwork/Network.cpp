@@ -1642,7 +1642,8 @@ void Network::restartRejoinFromFrameZero( const char *why )
 	msg->appendIntegerArgument( GAME_LAN );
 	msg->appendIntegerArgument( DIFFICULTY_NORMAL );
 	msg->appendIntegerArgument( 0 );
-	GameEngine_appendNewGameRates( msg, speed );
+	// a room's slow pick played retail's speed, so only the room knows the match ticked fewer a second
+	GameEngine_appendNewGameRates( msg, GameSpeed_isRoomSlow( game->getGameSpeedPercent() ) ? game->getGameSpeedPercent() : speed );
 	InitRandom( game->getSeed() );
 	m_rejoinMatchStarted = TRUE;
 }

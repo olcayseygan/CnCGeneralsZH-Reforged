@@ -4243,12 +4243,11 @@ void RMGLayout::stampRidge( const std::vector<Real>& passes, Real passHalf, Bool
 			}
 		}
 	}
-	/* A range is wall from foot to foot. A type's ridge inside an outer rim is wall over its upper
-		half: the rim shuts the way round its ends, and the route between two seats went over the crest
-		instead of through a pass. */
-	const Bool walled = !ends || m_rimReach > 0.0f;
-	if( walled )
-		m_wall.assign( m_width * m_height, 0 );
+	/* A range is wall from foot to foot, a type's ridge over its upper half, so a way carved later goes
+		through a pass or round an end and never over the crest. Only inside an outer rim was the ridge
+		walled before version 34, and the route connectStarts carved between two seats climbed it on 15
+		of the 720 maps swept at version 32, eleven crest points on one five-seat map. */
+	m_wall.assign( m_width * m_height, 0 );
 	for( Int y = 0; y < m_height; y++ )
 	{
 		for( Int x = 0; x < m_width; x++ )
@@ -4256,7 +4255,7 @@ void RMGLayout::stampRidge( const std::vector<Real>& passes, Real passHalf, Bool
 			Real share = lift[cellIndex( x, y )];
 			if( share <= 0.0f || m_inLake[cellIndex( x, y )] )
 				continue;
-			if( walled && ( !ends || share >= 0.5f ) )
+			if( !ends || share >= 0.5f )
 				m_wall[cellIndex( x, y )] = 1;
 			// crags a few cells apart along the crest, so its skyline is a row of peaks and not a wall
 			Real crags = RMG_RIDGE_CRAGS * fractalNoise( m_perm, (Real)x * 0.18f - 23.0f, (Real)y * 0.18f + 67.0f, 2 );

@@ -17286,20 +17286,21 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 {
 	CHECK( bootOnce() );
 
-	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 33 );
+	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 34 );
 
 	/* Version 32 (the layouts) moved every pin by the version byte alone, one power of two added,
 		but seed 7's eight-seat map, whose seed rolls a range. Version 33 (the seas) did the same but
 		for seed 12345, which rolls a sea layout and on 96 cells, too small for a sea, grows its lakes
-		with no river. */
+		with no river. Version 34 (every ridge walled) moved them all by the version byte alone; sym3's
+		carried out of the top bit and back in at the bottom. */
 	struct RMGFingerprint { Int m_seed, m_players, m_cells, m_style; UnsignedInt m_crc; };
 	static const RMGFingerprint theFingerprints[] =
 	{
-		{ 0, 2, 64, 0, 0xF2BC92D0 },
-		{ 12345, 4, 96, 0, 0xE914890F },
-		{ 7, 8, 128, 0, 0x51CDF5B8 },
-		{ 7, 4, 200, 1, 0xAC130F15 },
-		{ 7, 6, 0, 6, 0xF74F06AF },		// sym3, the symmetric team map for three teams of two
+		{ 0, 2, 64, 0, 0xF2BC9350 },
+		{ 12345, 4, 96, 0, 0xE91C890F },
+		{ 7, 8, 128, 0, 0x51D5F5B8 },
+		{ 7, 4, 200, 1, 0xAC131315 },
+		{ 7, 6, 0, 6, 0x374F06B0 },		// sym3, the symmetric team map for three teams of two
 	};
 	const Int numFingerprints = sizeof(theFingerprints) / sizeof(theFingerprints[0]);
 
@@ -17323,9 +17324,9 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 	struct LaneFingerprint { Int m_seed, m_players; const char *m_style; UnsignedInt m_crc; };
 	static const LaneFingerprint theLaneFingerprints[] =
 	{
-		{ 3, 2, "lane", 0xB9E37A36 },
-		{ 3, 6, "lane", 0x5E5E7436 },
-		{ 3, 2, "lanea1b12", 0x9C7289DD },
+		{ 3, 2, "lane", 0xB9E57A36 },
+		{ 3, 6, "lane", 0x5E5E7C36 },
+		{ 3, 2, "lanea1b12", 0x9C8289DD },
 	};
 	for( Int i = 0; i < (Int)( sizeof( theLaneFingerprints ) / sizeof( theLaneFingerprints[0] ) ); i++ )
 	{
@@ -18065,7 +18066,7 @@ TEST(a_template_map_comes_out_the_same_twice_and_every_start_walks_to_every_othe
 	// Re-pinned for eadc837a1 (AOD bridges), whose version bump 28 -> 29 moved one bit of each, as it did
 	// the generator's own pins; the template map's bytes did not change. Version 32 (the layouts) moved them
 	// by its version byte alone the same way.
-	static const UnsignedInt theTemplateFingerprints[2] = { 0x65945A31u, 0xA22AC887u };
+	static const UnsignedInt theTemplateFingerprints[2] = { 0x65946231u, 0xA22EC887u };
 	for( Int players = 2; players <= 8; players += 6 )
 	{
 		RandomMapSettings settings;
@@ -20315,7 +20316,10 @@ TEST(a_seed_rolls_its_layout_and_each_layout_has_what_makes_it_one)
 		a Tiny duel seated both players on one side of the range with a base levelled across its foot
 		(104), a Huge range's pass came out 40 cells wide (108), a Tiny rim's corner was levelled under a
 		seat (115), and on a Huge rim map the route between two seats ran over the ridge's crest (107; a
-		peninsula since version 33, kept as a Huge sea map). */
+		peninsula since version 33, kept as a Huge sea map). The rest are where the route between two seats
+		climbed the type's ridge with no rim round the map, until version 34 walled every ridge's upper
+		half: a river map (612, 369, 139), a dry one (171), lake country (110, 161), an island (807) and a
+		peninsula (905), 1 to 11 crest points each. */
 	struct RMGLayoutCase { Int m_seed, m_players; RandomMapSize m_size; };
 	static const RMGLayoutCase theCases[] =
 	{
@@ -20323,6 +20327,14 @@ TEST(a_seed_rolls_its_layout_and_each_layout_has_what_makes_it_one)
 		{ 108, 5, RANDOM_MAP_SIZE_HUGE },
 		{ 115, 2, RANDOM_MAP_SIZE_TINY },
 		{ 107, 5, RANDOM_MAP_SIZE_HUGE },
+		{ 612, 3, RANDOM_MAP_SIZE_NORMAL },
+		{ 369, 5, RANDOM_MAP_SIZE_NORMAL },
+		{ 139, 3, RANDOM_MAP_SIZE_HUGE },
+		{ 171, 3, RANDOM_MAP_SIZE_NORMAL },
+		{ 110, 8, RANDOM_MAP_SIZE_TINY },
+		{ 161, 5, RANDOM_MAP_SIZE_NORMAL },
+		{ 807, 3, RANDOM_MAP_SIZE_NORMAL },
+		{ 905, 5, RANDOM_MAP_SIZE_HUGE },
 	};
 	for( Int i = 0; i < (Int)( sizeof( theCases ) / sizeof( theCases[0] ) ); i++ )
 	{

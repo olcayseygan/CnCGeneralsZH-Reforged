@@ -1207,6 +1207,9 @@ public:  // ********************************************************************
 	/// The wheel over the observer board, drawn on the last pass: TRUE when the board is under it; it steps
 	/// the picked stat
 	Bool handleConsoleWheel( const ICoord2D *mouse, Real notches );
+	/// The wheel over the superweapon cameo tray, drawn on the last pass: TRUE when the tray is under it;
+	/// it scrolls the tray a row a notch
+	Bool handleSuperweaponWheel( const ICoord2D *mouse, Real notches );
 	/// what a press on the observer HUD or one of its hotkeys does (InGameUI.cpp's ConsoleAction)
 	void runConsoleAction( Int action, Int arg );
 	/// one of the observer HUD's CommandMap commands (MSG_META_OBSERVER_*): TRUE when the local player
@@ -1751,6 +1754,9 @@ protected:
 	std::vector< ClassicSuperweaponLine >	m_classicSuperweaponLines;
 	Int													m_superweaponCells;				///< cells drawn
 	IRegion2D										m_superweaponTab;
+	IRegion2D										m_superweaponTray;				///< the cameo tray's cells and tab, where the wheel scrolls it; empty when not drawn
+	Int													m_superweaponScroll;			///< rows of the cameo tray scrolled past (issue #316)
+	Int													m_superweaponLastScroll;	///< the most rows the last draw's list could scroll, 0 when it all fit
 	UnsignedInt									m_hudCellPass;						///< client passes, counted by update()
 	UnsignedInt									m_hudCellDrawnPass;				///< m_hudCellPass when postDraw last laid the cells out
 

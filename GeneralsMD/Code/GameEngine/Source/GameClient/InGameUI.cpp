@@ -1843,6 +1843,9 @@ InGameUI::InGameUI()
 	m_heroCell = noHudTab();
 	m_superweaponCells = 0;
 	m_superweaponTab = noHudTab();
+	m_superweaponTray = noHudTab();
+	m_superweaponScroll = 0;
+	m_superweaponLastScroll = 0;
 	m_hudCellPass = 0;
 	m_hudCellDrawnPass = 0;
 	m_ggCountdownActive = FALSE;
@@ -9081,6 +9084,8 @@ void InGameUI::postDraw( void )
 	m_superweaponCells = 0;		// nothing drawn is nothing to click
 	m_classicSuperweaponLines.clear();
 	m_superweaponTab = noHudTab();
+	m_superweaponTray = noHudTab();
+	m_superweaponLastScroll = 0;
 	// the spectator's rack hangs under the superweapon tray when there is one
 	Int rackPlateTop = max( hudStripBottom(), TheUIRect().y ) + stripPixels( RACK_NO_TRAY_DROP );
 	if (TheGameLogic->getFrame() > 0 )
@@ -9240,19 +9245,24 @@ void InGameUI::postDraw( void )
 		// a watcher reads every clock on the observer console's tiles and dossier: the top of his screen stays clear
 		if( !m_superweaponHiddenByScript && !listed.empty() && !localPlayerWatching() )
 		{
-			// the local player's own first, then everyone else's, each soonest first: twelve cells and a
-			// "+N" must never leave your own nuke behind the tag.  The Classic layout keeps EA's order
+			// soonest first, charged ones ahead of all.  The Red Alert style rows, which do not scroll, put the
+			// local player's own first so six rows and a "+N" never leave your own nuke behind the tag; the
+			// cameo tray scrolls to every one, so it is the clock alone (issue #316).  The Classic layout
+			// keeps EA's order
+			const HudCellStyle style = hudCellStyle();
+			const HudLayoutRects rects = hudRects();
 			if( TheGlobalData->m_hudLayout != HUD_LAYOUT_RETAIL )
-				std::stable_sort( listed.begin(), listed.end(), []( const ListedSuperweapon &a, const ListedSuperweapon &b )
+			{
+				const Bool ownFirst = rects.layout == HUD_LAYOUT_SIDEBAR;
+				std::stable_sort( listed.begin(), listed.end(), [ ownFirst ]( const ListedSuperweapon &a, const ListedSuperweapon &b )
 					{
 						const Bool ownA = a.jump != INVALID_ID, ownB = b.jump != INVALID_ID;
-						if( ownA != ownB )
+						if( ownFirst && ownA != ownB )
 							return ownA;
 						return a.ready != b.ready ? a.ready : a.seconds < b.seconds;
 					} );
+			}
 
-			const HudCellStyle style = hudCellStyle();
-			const HudLayoutRects rects = hudRects();
 			if( rects.layout == HUD_LAYOUT_SIDEBAR )
 			{
 				//
@@ -9523,8 +9533,10 @@ void InGameUI::postDraw( void )
 				// rows of SUPERWEAPON_LIST_COLUMNS in one tray hard against the right edge of the HUD's
 				// area, a row under a row, the tray's top a little under the info strip's foot whenever it
 				// is up (the strip is drawn last and would cover them), the top of the screen otherwise.
-				// Two rows at most, the last the short one; past SUPERWEAPON_LIST_CELLS a "+N" tab hangs
-				// from the tray
+				// Two rows at most, the last the short one.  They read like a page, soonest at the top left;
+				// past SUPERWEAPON_LIST_CELLS the tray is a window on the whole list that the wheel over it
+				// scrolls a row at a time (a click on the "+N" tab hanging from it steps a row down, round to
+				// the top after the last, a right click a row up), and the tab counts the ones out of sight
 				const Int cameoW = style.cameoW;
 				const Int cameoH = style.cameoH;
 				// the cells stand the tray's closing edge in from the screen's edge (drawHudTray); under
@@ -9532,43 +9544,62 @@ void InGameUI::postDraw( void )
 				const Int edge = TouchControls_enabled() ? MIN( rects.play.hi.x, TouchControls_topTrayRight() ) : rects.play.hi.x;
 				const Int right = edge - ( style.superweapon.close != NULL ? style.superweapon.openW : 0 );
 				const Int top = max( hudStripBottom(), TheUIRect().y ) + stripPixels( SUPERWEAPON_TRAY_DROP ) + style.superweapon.footH;
-				const Bool more = (Int)listed.size() > SUPERWEAPON_LIST_CELLS;
-				const Int cameos = more ? SUPERWEAPON_LIST_CELLS : (Int)listed.size();
+				const Int listRows = ( (Int)listed.size() + SUPERWEAPON_LIST_COLUMNS - 1 ) / SUPERWEAPON_LIST_COLUMNS;
+				const Int lastScroll = max( listRows - SUPERWEAPON_LIST_CELLS / SUPERWEAPON_LIST_COLUMNS, 0 );
+				m_superweaponScroll = MIN( max( m_superweaponScroll, 0 ), lastScroll );
+				m_superweaponLastScroll = lastScroll;
+				const Int first = m_superweaponScroll * SUPERWEAPON_LIST_COLUMNS;
+				const Int cameos = MIN( (Int)listed.size() - first, (Int)SUPERWEAPON_LIST_CELLS );
+				const Bool more = (Int)listed.size() > cameos;
+				// drawHudTray counts a row's cells in from the screen's edge, so cell `each` of the tray shows
+				// the entry that reads at that seat: the row's last entry stands at the edge
+				Int shown[ SUPERWEAPON_LIST_CELLS ];
 				IRegion2D place[ SUPERWEAPON_LIST_CELLS ];
 				for( Int each = 0; each < cameos; each++ )
 				{
+					const Int row = each / SUPERWEAPON_LIST_COLUMNS;
+					const Int rowLength = MIN( cameos - row * SUPERWEAPON_LIST_COLUMNS, (Int)SUPERWEAPON_LIST_COLUMNS );
+					shown[ each ] = first + row * SUPERWEAPON_LIST_COLUMNS + rowLength - 1 - each % SUPERWEAPON_LIST_COLUMNS;
 					place[ each ].hi.x = right - each % SUPERWEAPON_LIST_COLUMNS * style.cellW - style.marginX;
-					place[ each ].lo.y = top + each / SUPERWEAPON_LIST_COLUMNS * style.cellH + style.marginY;
+					place[ each ].lo.y = top + row * style.cellH + style.marginY;
 					place[ each ].lo.x = place[ each ].hi.x - cameoW;
 					place[ each ].hi.y = place[ each ].lo.y + cameoH;
 					m_superweaponPlace[ each ] = hudCellBox( style, place[ each ] );
-					m_superweaponJump[ each ] = listed[ each ].jump;
+					m_superweaponJump[ each ] = listed[ shown[ each ] ].jump;
 				}
 				m_superweaponCells = cameos;
 				// under the last row's cell at the edge, below the tray's own bottom edge
 				const IRegion2D &lastRow = m_superweaponPlace[ ( cameos - 1 ) / SUPERWEAPON_LIST_COLUMNS * SUPERWEAPON_LIST_COLUMNS ];
 				m_superweaponTab = more ? hudTab( 1, right, lastRow.hi.y + style.superweapon.uncoveredH, 1 ) : noHudTab();
 				rackPlateTop = max( lastRow.hi.y + style.superweapon.uncoveredH, m_superweaponTab.hi.y ) + rackPx( RACK_TRAY_GAP );
+				if( more )
+				{
+					m_superweaponTray.lo.x = right - SUPERWEAPON_LIST_COLUMNS * style.cellW;
+					m_superweaponTray.lo.y = top - style.superweapon.footH;
+					m_superweaponTray.hi.x = edge;
+					m_superweaponTray.hi.y = max( lastRow.hi.y + style.superweapon.uncoveredH, m_superweaponTab.hi.y );
+				}
 
 				TheDisplay->beginBatch2D();
 				drawHudTray( style.superweapon, m_superweaponPlace, cameos, SUPERWEAPON_LIST_COLUMNS, -1, -1 );
 				for( Int each = 0; each < cameos; each++ )
-					if( listed[ each ].cameo != NULL )
-						TheDisplay->drawImage( listed[ each ].cameo, place[ each ].lo.x, place[ each ].lo.y,
+					if( listed[ shown[ each ] ].cameo != NULL )
+						TheDisplay->drawImage( listed[ shown[ each ] ].cameo, place[ each ].lo.x, place[ each ].lo.y,
 																	 place[ each ].hi.x, place[ each ].hi.y );
 				// charging, the scrim swept off as the charge runs; charged, its owner's light rising off the foot
 				for( Int each = 0; each < cameos; each++ )
 				{
-					if( !listed[ each ].ready )
+					const ListedSuperweapon &line = listed[ shown[ each ] ];
+					if( !line.ready )
 						TheDisplay->drawRemainingRectClock( place[ each ].lo.x, place[ each ].lo.y, cameoW, cameoH,
-																								listed[ each ].percent, GameMakeColor( 0, 0, 0, 130 ) );
+																								line.percent, GameMakeColor( 0, 0, 0, 130 ) );
 					else
-						drawReadyGlow( style.readyGlow, style.readyShimmer, place[ each ], listed[ each ].owner );
+						drawReadyGlow( style.readyGlow, style.readyShimmer, place[ each ], line.owner );
 				}
 				// a ring in its owner's colour says whose it is, charged or not: a tint on the readout's plate
 				// would leave a charged one, which wears no readout, with no owner at all
 				for( Int each = 0; each < cameos; each++ )
-					drawOwnerRing( place[ each ], listed[ each ].owner, style.marginX );
+					drawOwnerRing( place[ each ], listed[ shown[ each ] ].owner, style.marginX );
 				TheDisplay->endBatch2D();
 
 				//
@@ -9625,7 +9656,7 @@ void InGameUI::postDraw( void )
 
 				for( Int each = 0; each < cameos && s_nameFont != NULL && s_clockFont != NULL; each++ )
 				{
-					const ListedSuperweapon &line = listed[ each ];
+					const ListedSuperweapon &line = listed[ shown[ each ] ];
 					const IRegion2D &cameo = place[ each ];
 					IRegion2D cell = m_superweaponPlace[ each ];
 					DisplayString *name = line.info->getNameString();
@@ -16282,6 +16313,21 @@ Bool InGameUI::handleConsoleWheel( const ICoord2D *mouse, Real notches )
 	return TRUE;
 }
 
+/// the wheel over the superweapon cameo tray scrolls it a row a notch, a roll toward you down the list
+Bool InGameUI::handleSuperweaponWheel( const ICoord2D *mouse, Real notches )
+{
+	if( m_hudCellDrawnPass + 1 != m_hudCellPass )
+		return FALSE;
+	const IRegion2D &tray = m_superweaponTray;
+	if( mouse->x < tray.lo.x || mouse->x >= tray.hi.x || mouse->y < tray.lo.y || mouse->y >= tray.hi.y )
+		return FALSE;
+	if( notches < 0.0f )
+		m_superweaponScroll = MIN( m_superweaponScroll + 1, m_superweaponLastScroll );
+	else if( notches > 0.0f )
+		m_superweaponScroll = max( m_superweaponScroll - 1, 0 );
+	return TRUE;
+}
+
 
 //-------------------------------------------------------------------------------------------------
 /** A chevron at the edge of the view pointing at each alarm that is off the screen, in the alarm's
@@ -16527,8 +16573,19 @@ Bool InGameUI::handleHudCellClick( const ICoord2D *mouse, Bool cancel )
 		return mouse->x >= box.lo.x && mouse->x < box.hi.x && mouse->y >= box.lo.y && mouse->y < box.hi.y;
 	};
 
+	// the superweapon tray's "+N" steps it a row down, round to the top after the last, and a right
+	// click a row up; the next draw clamps the row
+	if( inside( m_superweaponTab ) )
+	{
+		if( cancel )
+			m_superweaponScroll = max( m_superweaponScroll - 1, 0 );
+		else
+			m_superweaponScroll = m_superweaponScroll >= m_superweaponLastScroll ? 0 : m_superweaponScroll + 1;
+		return TRUE;
+	}
+
 	// a "+N" tab stands for no one item, and the Art of Defense panel for none at all
-	if( inside( m_productionListTab ) || inside( m_superweaponTab ) || inside( s_aodPanel ) )
+	if( inside( m_productionListTab ) || inside( s_aodPanel ) )
 		return TRUE;
 
 	// the hero's cell is the SELECT_HERO key: select him, or the transport he rides, and look at him.

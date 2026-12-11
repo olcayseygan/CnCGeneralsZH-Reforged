@@ -203,6 +203,9 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 			// the menus and the chat among them, took the wheel before it got here
 			if( TheInGameUI->handleConsoleWheel( &msg->getArgument( 0 )->pixel, msg->getArgument( 1 )->real ) )
 				return DESTROY_MESSAGE;
+			// over a superweapon tray that holds more than it shows it scrolls the tray
+			if( TheInGameUI->handleSuperweaponWheel( &msg->getArgument( 0 )->pixel, msg->getArgument( 1 )->real ) )
+				return DESTROY_MESSAGE;
 			if( TheInGameUI->getPendingPlaceType() && TheInGameUI->isPlacementAnchored() &&
 					TheInGameUI->placesRow() )
 			{

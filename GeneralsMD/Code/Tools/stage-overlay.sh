@@ -89,6 +89,11 @@ else
 	# the fork's own models: their names and bytes are in the multiplayer INI CRC
 	copy Art/W3D Art/W3D
 	copy Window Window
+	# The string tables and the window layouts go CRLF the same way: the online sign-in holds every
+	# shipped file to the Windows release's sha256, and an LF Patch.str was refused as "not the one the
+	# game shipped with" (issue 319).
+	find "$out/Data" "$out/Window" -type f \( -iname '*.str' -o -iname '*.wnd' -o -iname '*.txt' \) \
+		-exec perl -pi -e 's/(?<!\r)\n/\r\n/' {} +
 	if [ -n "$run" ] && [ -d "$run" ]; then
 		for big in "$run"/Reforged*.big; do
 			[ -f "$big" ] && ln -s "$(cd "$(dirname "$big")" && pwd)/$(basename "$big")" "$out/$(basename "$big")"

@@ -5138,6 +5138,7 @@ Tools/build-jobs.sh
 Tools/build-posix.sh
 Tools/buildVersionUpdate/buildVersionUpdate.cpp
 Tools/buildVersionUpdate/buildVersionUpdate.dsp
+Tools/changed-tests.ps1
 Tools/cheat_check.py
 Tools/china_beacon.py
 Tools/control_client.py

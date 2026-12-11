@@ -66,13 +66,26 @@ int main(int argc, char *argv[])
 	/* Optional substring filter, so a single failing test can be re-run alone:
 	   test_wwlib.exe crc
 	   and "--exclude=<substring>", repeatable, for the tests another ctest entry runs by themselves
-	   (test_gameengine's money sweep, one entry per player count, so ctest -j runs them side by side). */
+	   (test_gameengine's money sweep, one entry per player count, so ctest -j runs them side by side),
+	   and "--shard=<k>/<n>", which runs every n-th test from the k-th, counting only the tests the
+	   filter and the excludes leave, so n entries of one binary split its tests between them. */
 	const char *filter = 0;
-	const char *excluded[16];
+	const char *excluded[32];
 	int numExcluded = 0;
+	int shard = 0;
+	int shards = 1;
 	for (int a = 1; a < argc; ++a)
 	{
-		if (strncmp(argv[a], "--exclude=", 10) == 0)
+		if (strncmp(argv[a], "--shard=", 8) == 0)
+		{
+			if (sscanf(argv[a] + 8, "%d/%d", &shard, &shards) != 2 || shards < 1 || shard < 1 || shard > shards)
+			{
+				fprintf(stderr, "--shard wants <k>/<n> with 1 <= k <= n, not %s\n", argv[a] + 8);
+				return 1;
+			}
+			--shard;
+		}
+		else if (strncmp(argv[a], "--exclude=", 10) == 0)
 		{
 			if (numExcluded == (int)(sizeof(excluded) / sizeof(excluded[0])))
 			{
@@ -85,6 +98,7 @@ int main(int argc, char *argv[])
 			filter = argv[a];
 	}
 	int ran = 0;
+	int selected = 0;
 
 	/* ZH_TEST_PROGRESS names each test as it starts and says how long it took, flushed, so a run
 	   that times out shows where it was (a Debug build of test_gameengine, W3).  Unset, the output
@@ -99,6 +113,8 @@ int main(int argc, char *argv[])
 		for (int e = 0; e < numExcluded; ++e)
 			skip = skip || strstr(g_tests[i].name, excluded[e]) != 0;
 		if (skip)
+			continue;
+		if (selected++ % shards != shard)
 			continue;
 
 		g_currentTest = g_tests[i].name;

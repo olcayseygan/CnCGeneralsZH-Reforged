@@ -2784,13 +2784,52 @@ endif()
 # test_gameengine's 162 s on one Linux host: it is three cases, one per player count, each its own entry
 # below, so ctest -j runs them beside each other and beside the rest.  Only they are split out: the rest
 # stays one process, in one order, so a failure that depends on what ran before still shows.
-add_lib_test(test_gameengine gameengine ARGS --exclude=every_start_reaches_its_money_and_has_two_ways_out_)
+# test_gameengine runs as several ctest entries so ctest -j spreads it over the cores. The map
+# generator's slow tests (over 5 s each on 2026-12-11, 290 of the binary's 369 s, the AOD lane walk
+# alone 153 s) and the money sweep get an entry each, labelled rmg; the rest is split into
+# ZH_GAMEENGINE_SHARDS shards. "build.bat Release test changed" leaves the rmg label out unless the
+# generator changed (Tools/changed-tests.ps1).
+set(ZH_RMG_SLOW_TESTS
+  an_aod_map_walks_every_lane_from_its_entry_to_the_exit
+  aod_no_structure_goes_up_round_a_lane_entry
+  aod_lane_floor_hides_behind_its_rim_but_build_ground_is_in_reach
+  a_generated_duel_keeps_its_starts_apart
+  the_cliffs_are_where_the_layout_put_them_and_never_between_two_players
+  a_symmetric_map_gives_every_team_the_same_slice
+  every_player_gets_two_supply_docks_and_two_derricks_whatever_the_seed
+  a_generated_map_seats_thirty_two
+  town_streets_meet_only_at_shared_ends_so_the_renderer_builds_junctions
+  every_natural_map_has_a_river_a_wetland_and_a_ridge_with_passes
+  start_positions_land_inside_the_map_with_room_between_them)
+set(ZH_GAMEENGINE_SHARDS 4)
+set(_zh_gameengine_excludes --exclude=every_start_reaches_its_money_and_has_two_ways_out_)
+foreach(_zh_slow ${ZH_RMG_SLOW_TESTS})
+  list(APPEND _zh_gameengine_excludes --exclude=${_zh_slow})
+endforeach()
+add_lib_test(test_gameengine gameengine ARGS --shard=1/${ZH_GAMEENGINE_SHARDS} ${_zh_gameengine_excludes})
 # every_shipped_master_is_fork_owned_and_retail_files_are_not walks Code/Data
 target_compile_definitions(test_gameengine PRIVATE ZH_CODE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+foreach(_zh_shard RANGE 2 ${ZH_GAMEENGINE_SHARDS})
+  add_test(NAME test_gameengine_shard_${_zh_shard}
+           COMMAND test_gameengine --shard=${_zh_shard}/${ZH_GAMEENGINE_SHARDS} ${_zh_gameengine_excludes})
+endforeach()
+foreach(_zh_slow ${ZH_RMG_SLOW_TESTS})
+  add_test(NAME test_gameengine_rmg_${_zh_slow} COMMAND test_gameengine ${_zh_slow})
+  set_tests_properties(test_gameengine_rmg_${_zh_slow} PROPERTIES LABELS rmg)
+endforeach()
 foreach(_zh_players 2 4 8)
   add_test(NAME test_gameengine_money_sweep_${_zh_players}_players
            COMMAND test_gameengine every_start_reaches_its_money_and_has_two_ways_out_${_zh_players}_players)
-  set_tests_properties(test_gameengine_money_sweep_${_zh_players}_players PROPERTIES TIMEOUT 2700)
+  set_tests_properties(test_gameengine_money_sweep_${_zh_players}_players PROPERTIES TIMEOUT 2700 LABELS rmg)
+endforeach()
+# Side by side, the entries would write the same files in one folder (test_gameengine_tmp.ini, Data\zhtestlang,
+# Save\test), so each runs in a folder of its own.
+get_property(_zh_all_tests DIRECTORY PROPERTY TESTS)
+foreach(_zh_entry ${_zh_all_tests})
+  if(_zh_entry MATCHES "^test_gameengine")
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/testrun/${_zh_entry})
+    set_tests_properties(${_zh_entry} PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/testrun/${_zh_entry})
+  endif()
 endforeach()
 # T1's terrain golden against the moved code (GameLogic/WorldHeightMapData, TerrainHeightSampling):
 # nine shipped maps out of the install's archives, which must sample exactly as Tests/terrain_golden.txt

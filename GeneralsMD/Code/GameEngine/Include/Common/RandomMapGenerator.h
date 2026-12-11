@@ -34,7 +34,7 @@
 	rather than desyncing partway through it. The fingerprint test in
 	test_gameengine.cpp fails until the version and the recorded CRCs agree, so
 	the bump cannot be forgotten. */
-#define RANDOM_MAP_GENERATOR_VERSION 31
+#define RANDOM_MAP_GENERATOR_VERSION 34
 
 /** How much ground the map gives everybody, before the per-player share. Players see them as
 	Tiny, Small, Medium, Large and Extra Large. */
@@ -84,12 +84,21 @@ struct RandomMapFeatures
 	Real m_ridgeCrest;				///< world units, that crest's mean height
 	Real m_highestElse;				///< world units, the highest ground off the ridge
 	Int m_marshBuildings;			///< supply docks, derricks and town buildings standing in the marsh
-	Int m_crestReached;				///< full-height crest points a unit from the first start can drive onto
+	Int m_crestReached;				///< full-height crest points, and outer rim cells along the edge, a unit from the first start can drive onto
+	Int m_layout;					///< where the seed put the water and the mountains, 0 river to 5 lakes under a range
+	Int m_lakes;					///< standing water bodies, the river's stretches and the wetland's pools apart
+	Int m_rangeSides[2];			///< seats either side of a range that crosses the map, 0 and 0 for none
+	Bool m_rangeSealed;				///< with its pass closed, no seat walks to a seat on the range's far side
+	Real m_rimShare;				///< of the playable edge, the share an outer rim stands 40 world units over the ground inside its foot
+	Int m_seaCorners;				///< playable corners under water, one bit each
+	Int m_landEdges;				///< playable edges with dry ground anywhere along them
+	Bool m_seaAtCentre;				///< the sea reaches the middle of the map
 
 	RandomMapFeatures() : m_mapType(0), m_playable(FALSE), m_riverCells(0), m_riverHalf(0.0f), m_wetlandCells(0),
 		m_wetlandPools(0), m_ridgeLength(0), m_ridgePasses(0), m_ridgeCliffShare(0.0f), m_riverDepth(0.0f),
 		m_riverShallowShare(0.0f), m_ridgeRise(0.0f), m_ridgeCrest(0.0f), m_highestElse(0.0f), m_marshBuildings(0),
-		m_crestReached(0) { }
+		m_crestReached(0), m_layout(0), m_lakes(0), m_rangeSealed(FALSE), m_rimShare(0.0f), m_seaCorners(0),
+		m_landEdges(0), m_seaAtCentre(FALSE) { m_rangeSides[0] = m_rangeSides[1] = 0; }
 };
 
 class RandomMapGenerator
@@ -172,6 +181,8 @@ public:
 	static Bool seedMakesMassif( Int seed );
 	/// and whether it is the black forest kind, wood from edge to edge but for its rides
 	static Bool seedMakesForest( Int seed );
+	/// where a plain generated map from this seed puts its water and mountains (RandomMapFeatures::m_layout)
+	static Int layoutForSeed( Int seed );
 
 	/** The Art of Defense style's lane families (RMGLayout::buildAod): how many, each one's name, the one an
 		aod map's settings came out with (-1 for any other map), and its theme in words, ground and hour. */

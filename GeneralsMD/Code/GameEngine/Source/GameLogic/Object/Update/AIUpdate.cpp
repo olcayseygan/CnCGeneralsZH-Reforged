@@ -426,6 +426,7 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_hasTunnelTrip = FALSE;
 	m_tunnelTripEnd = TUNNEL_TRIP_MOVE;
 	m_tunnelTripTarget = INVALID_ID;
+	m_tunnelTripEntrance = INVALID_ID;
 	m_isSeekingGarrison = FALSE;
 	m_garrisonSearchCenter.zero();
 	m_locomotorSet.clear();
@@ -1458,8 +1459,16 @@ UpdateSleepTime AIUpdateInterface::update( void )
 		if (owner != NULL)
 			owner->refreshReinforcementTunnel( me );
 		Object *tunnel = me->getContainedBy();
+		// a fighting trip's walk to the near mouth is over; a mouth that died or changed hands on the way
+		// leaves the walk to the goal
+		Object *entrance = tunnel == NULL ? TheGameLogic->findObjectByID( m_tunnelTripEntrance ) : NULL;
+		m_tunnelTripEntrance = INVALID_ID;
+		if (entrance != NULL && !TheActionManager->canEnterObject( me, entrance, CMD_FROM_AI, DONT_CHECK_CAPACITY ))
+			entrance = NULL;
+		if (entrance != NULL)
+			aiEnter( entrance, CMD_FROM_AI );
 		// what holds it can have no contain module (v4.2.0, frame 30495); Object::onDestroy asks the same
-		if (tunnel != NULL && tunnel->getContain() != NULL && tunnel->getContain()->isTunnelContain())
+		else if (tunnel != NULL && tunnel->getContain() != NULL && tunnel->getContain()->isTunnelContain())
 		{
 			// a transport the trip goes into may have driven off since
 			const Object *target = m_tunnelTripEnd == TUNNEL_TRIP_ENTER ? TheGameLogic->findObjectByID( m_tunnelTripTarget ) : NULL;
@@ -6052,15 +6061,23 @@ Bool AIUpdateInterface::isPastLeash( const Object *victim ) const
 //----------------------------------------------------------------------------------------
 /**
  * Turn an order to go to `goal` into an enter into `entrance`.  update() takes it from there: out of
- * the mouth nearest the goal, then the last leg to it.
+ * the mouth nearest the goal, then the last leg to it.  A trip that fights walks to the near mouth as
+ * an attack move and goes in once it is idle there, so a unit sent off by a rally point or an attack
+ * move stops for what it meets on the way down as it does on the way up (issue #324: Quads out of an
+ * Arms Dealer drove past the Rangers shooting at it).
  */
 Bool AIUpdateInterface::takeTunnelTrip( Object *entrance, const Coord3D *goal, TunnelTripEnd end, CommandSourceType cmdSource, ObjectID target )
 {
 	if (!isDoingGroundMovement() || !TheActionManager->canEnterObject( getObject(), entrance, cmdSource, DONT_CHECK_CAPACITY ))
 		return FALSE;
 
-	// a player's enter ends any trip (aiDoCommand), so the trip is set after it
-	aiEnter( entrance, cmdSource );
+	// a player's order ends any trip (aiDoCommand), so the trip is set after it
+	const Bool fights = end == TUNNEL_TRIP_ATTACK_MOVE && getObject()->isAbleToAttack() && hasFightingWeapon( getObject() );
+	if (fights)
+		aiAttackMoveToPosition( entrance->getPosition(), NO_MAX_SHOTS_LIMIT, cmdSource );
+	else
+		aiEnter( entrance, cmdSource );
+	m_tunnelTripEntrance = fights ? entrance->getID() : INVALID_ID;
 	m_tunnelTripGoal = *goal;
 	m_tunnelTripEnd = end;
 	m_tunnelTripTarget = target;
@@ -8464,7 +8481,7 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 	/* crc() runs this same function, so every byte written here is also the object's CRC, and a new
 		 field would split the CRC from every replay and pin recorded before it.  The CRC therefore sees
 		 version 24 and none of what 25 adds, which is movement state the CRC'd positions already follow. */
-  const XferVersion currentVersion = ( xfer->getXferMode() == XFER_CRC ) ? 24 : 29;
+  const XferVersion currentVersion = ( xfer->getXferMode() == XFER_CRC ) ? 24 : 30;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
  
@@ -8938,6 +8955,12 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 	{
 		// a save made while a hull is held up owes it the count that stops its turning on the spot
 		xfer->xferInt(&m_heldFrames);
+	}
+
+	if (version >= 30)
+	{
+		// a save made while a fighting trip walks to its near mouth owes it the way in
+		xfer->xferObjectID(&m_tunnelTripEntrance);
 	}
 
 }  // end xfer

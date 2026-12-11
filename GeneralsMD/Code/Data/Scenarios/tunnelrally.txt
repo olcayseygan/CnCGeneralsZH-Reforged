@@ -1,0 +1,28 @@
+# Issue #324: a vehicle out of an Arms Dealer whose rally point is across the map, with a tunnel beside
+# the Arms Dealer and another beside the point, walks to the near mouth fighting.  Rangers shoot at the
+# Arms Dealer while the Quad Cannons come out.  Before the fix the walk to the mouth was a plain enter,
+# so the Quads drove past the Rangers into the tunnel and the Rangers stood there shooting; after it
+# the walk is an attack move and the Quads stop and kill them on the way.  Read the Ranger tallies.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -randommap 3 2 small -autoskirmish 2 -takeover -side 0 FactionGLA -side 1 FactionAmerica
+#     -startingcash 10000 -seed 3 -maxframes 3000 -scenario tunnelrally -logPrefix tunnelrally_
+
+30    spawn         0  GLATunnelNetwork       1  start0:300:-250
+30    spawn         0  GLATunnelNetwork       1  start1:0:300
+30    spawn         0  GLAArmsDealer          1  start0:300:0
+30    spawn         0  GLAInfantryWorker      1  start1:150:300
+60    clickrally    0  GLAArmsDealer          0  GLAInfantryWorker
+# the shortcut waits for the pathfinder's zones to take the new tunnels in (tunnelgap.txt)
+400   produce       0  GLAArmsDealer          GLAVehicleQuadCannon 3
+400   spawn         1  AmericaInfantryRanger  4  start0:520:60   20
+410   attack        1  AmericaInfantryRanger     0  GLAArmsDealer
+600   tally         1  AmericaInfantryRanger
+800   tally         1  AmericaInfantryRanger
+1000  tally         1  AmericaInfantryRanger
+1000  tally         0  GLAVehicleQuadCannon
+# and still go down: all three come up at the far mouth and reach the rally point
+1000  arrive        0  GLAVehicleQuadCannon      start1:150:300  250
+1500  tally         1  AmericaInfantryRanger
+1500  tally         0  GLAArmsDealer
+2500  tally         0  GLAVehicleQuadCannon

@@ -9531,11 +9531,8 @@ Path *Pathfinder::createFlowFieldPath(
 	ICoord2D nearStart;
 	if (m_flowField->findNearestPassableCell(startCell.x, startCell.y, startLayer, locoClass, 2, nearStart))
 	{
-		if (nearStart.x != startCell.x || nearStart.y != startCell.y)
-		{
-			startCell = nearStart;
-			startLayer = LAYER_GROUND;
-		}
+		// a deck cell when the start is on a bridge: a unit at its rail was routed from the ground under it
+		startCell = nearStart;
 	}
 
 	const Bool allowSnap = snapToClosest || m_ignoreUnderConstruction;
@@ -9544,10 +9541,10 @@ Path *Pathfinder::createFlowFieldPath(
 	{
 		if (!m_flowField->findNearestPassableCell(goalCell.x, goalCell.y, goalLayer, locoClass, 8, nearGoal, &startCell))
 			return NULL;
+		// on the deck when the goal is: a point by a bridge's rail used to send the unit under the bridge
 		if (nearGoal.x != goalCell.x || nearGoal.y != goalCell.y)
 		{
 			goalCell = nearGoal;
-			goalLayer = LAYER_GROUND;
 			clippedTo.x = (static_cast<Real>(goalCell.x) + 0.5f) * PATHFIND_CELL_SIZE_F;
 			clippedTo.y = (static_cast<Real>(goalCell.y) + 0.5f) * PATHFIND_CELL_SIZE_F;
 			if (TheTerrainLogic)

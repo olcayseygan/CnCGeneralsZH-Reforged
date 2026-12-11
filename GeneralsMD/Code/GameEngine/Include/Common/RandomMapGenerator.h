@@ -34,7 +34,7 @@
 	rather than desyncing partway through it. The fingerprint test in
 	test_gameengine.cpp fails until the version and the recorded CRCs agree, so
 	the bump cannot be forgotten. */
-#define RANDOM_MAP_GENERATOR_VERSION 34
+#define RANDOM_MAP_GENERATOR_VERSION 35
 
 /** How much ground the map gives everybody, before the per-player share. Players see them as
 	Tiny, Small, Medium, Large and Extra Large. */
@@ -93,12 +93,16 @@ struct RandomMapFeatures
 	Int m_seaCorners;				///< playable corners under water, one bit each
 	Int m_landEdges;				///< playable edges with dry ground anywhere along them
 	Bool m_seaAtCentre;				///< the sea reaches the middle of the map
+	Int m_riverBridges;				///< bridges over the river
+	Int m_bridgeFaults;				///< bridge ends under water or out of the first start's reach, and decks with dry ground under the middle
+	Real m_bridgeFordApart;			///< cells from the nearest bridge's middle to the nearest ford's, 1e9 with no bridge
 
 	RandomMapFeatures() : m_mapType(0), m_playable(FALSE), m_riverCells(0), m_riverHalf(0.0f), m_wetlandCells(0),
 		m_wetlandPools(0), m_ridgeLength(0), m_ridgePasses(0), m_ridgeCliffShare(0.0f), m_riverDepth(0.0f),
 		m_riverShallowShare(0.0f), m_ridgeRise(0.0f), m_ridgeCrest(0.0f), m_highestElse(0.0f), m_marshBuildings(0),
 		m_crestReached(0), m_layout(0), m_lakes(0), m_rangeSealed(FALSE), m_rimShare(0.0f), m_seaCorners(0),
-		m_landEdges(0), m_seaAtCentre(FALSE) { m_rangeSides[0] = m_rangeSides[1] = 0; }
+		m_landEdges(0), m_seaAtCentre(FALSE), m_riverBridges(0), m_bridgeFaults(0), m_bridgeFordApart(1.0e9f)
+		{ m_rangeSides[0] = m_rangeSides[1] = 0; }
 };
 
 class RandomMapGenerator

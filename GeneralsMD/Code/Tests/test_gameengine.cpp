@@ -17286,21 +17286,24 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 {
 	CHECK( bootOnce() );
 
-	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 34 );
+	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 35 );
 
 	/* Version 32 (the layouts) moved every pin by the version byte alone, one power of two added,
 		but seed 7's eight-seat map, whose seed rolls a range. Version 33 (the seas) did the same but
 		for seed 12345, which rolls a sea layout and on 96 cells, too small for a sea, grows its lakes
 		with no river. Version 34 (every ridge walled) moved them all by the version byte alone; sym3's
-		carried out of the top bit and back in at the bottom. */
+		carried out of the top bit and back in at the bottom. Version 35 (bridges over the river) moved
+		them all by the version byte alone too: seed 0 is a river map, but 64 cells has no room for a
+		bridge, so seed 0 on 248 cells pins one with two. */
 	struct RMGFingerprint { Int m_seed, m_players, m_cells, m_style; UnsignedInt m_crc; };
 	static const RMGFingerprint theFingerprints[] =
 	{
-		{ 0, 2, 64, 0, 0xF2BC9350 },
-		{ 12345, 4, 96, 0, 0xE91C890F },
-		{ 7, 8, 128, 0, 0x51D5F5B8 },
-		{ 7, 4, 200, 1, 0xAC131315 },
-		{ 7, 6, 0, 6, 0x374F06B0 },		// sym3, the symmetric team map for three teams of two
+		{ 0, 2, 64, 0, 0xF2BC93D0 },
+		{ 12345, 4, 96, 0, 0xE924890F },
+		{ 7, 8, 128, 0, 0x51DDF5B8 },
+		{ 7, 4, 200, 1, 0xAC131715 },
+		{ 7, 6, 0, 6, 0x774F06B0 },		// sym3, the symmetric team map for three teams of two
+		{ 0, 2, 248, 0, 0x6BDF747C },	// a river map with its bridges
 	};
 	const Int numFingerprints = sizeof(theFingerprints) / sizeof(theFingerprints[0]);
 
@@ -17324,9 +17327,9 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 	struct LaneFingerprint { Int m_seed, m_players; const char *m_style; UnsignedInt m_crc; };
 	static const LaneFingerprint theLaneFingerprints[] =
 	{
-		{ 3, 2, "lane", 0xB9E57A36 },
-		{ 3, 6, "lane", 0x5E5E7C36 },
-		{ 3, 2, "lanea1b12", 0x9C8289DD },
+		{ 3, 2, "lane", 0xB9E77A36 },
+		{ 3, 6, "lane", 0x5E5E8436 },
+		{ 3, 2, "lanea1b12", 0x9C9289DD },
 	};
 	for( Int i = 0; i < (Int)( sizeof( theLaneFingerprints ) / sizeof( theLaneFingerprints[0] ) ); i++ )
 	{
@@ -20259,6 +20262,7 @@ TEST(a_seed_rolls_its_layout_and_each_layout_has_what_makes_it_one)
 			CHECK_EQ( features.m_crestReached, 0 );
 			CHECK_EQ( features.m_riverCells, 0 );
 			CHECK_EQ( features.m_wetlandPools, 0 );
+			CHECK_EQ( features.m_riverBridges, 0 );
 			if( layout == DRY )
 				CHECK_EQ( features.m_lakes, 0 );
 			if( layout == LAKES )
@@ -20310,6 +20314,58 @@ TEST(a_seed_rolls_its_layout_and_each_layout_has_what_makes_it_one)
 			}
 		}
 		CHECK_EQ( maps, 3 );
+	}
+
+	/* A river map's river has bridges as well as its fords: one or two on a Tiny map, two or three from
+		Medium up, each a pair of AodBridge ends the engine makes a logic bridge of, over water with both ends
+		on ground the first start drives to, raised over the water by the deck's height, and well clear of
+		every ford, which stays a way of its own. */
+	{
+		Int maps = 0;
+		for( Int seed = 0; seed < 200 && maps < 6; seed++ )
+		{
+			if( RandomMapGenerator::layoutForSeed( seed ) != RIVER )
+				continue;
+			RandomMapSettings settings;
+			settings.m_seed = seed;
+			settings.m_numPlayers = maps % 2 == 0 ? 2 : 4;
+			const Bool tiny = maps >= 4;
+			settings.m_playableCells = RandomMapGenerator::cellsFor( tiny ? RANDOM_MAP_SIZE_TINY : RANDOM_MAP_SIZE_NORMAL, settings.m_numPlayers );
+			maps++;
+			RandomMapFeatures features;
+			RandomMapGenerator::naturalFeatures( settings, features );
+			std::vector<char> bytes;
+			RandomMapGenerator::generate( settings, bytes );
+			parseGeneratedMap( bytes );
+			Real waterZ = 0.0f;
+			for( UnsignedInt w = 0; w < theRMGParse.m_waterPolygons.size(); w++ )
+				if( theRMGParse.m_waterRivers[w] )
+					waterZ = theRMGParse.m_waterPolygons[w][0].z;
+			Int pairs = 0, lowEnds = 0;
+			for( Int o = 0; o + 1 < theRMGParse.m_numObjects; o++ )
+			{
+				if( !( theRMGParse.m_objectFlags[o] & FLAG_BRIDGE_POINT1 ) )
+					continue;
+				pairs += ( theRMGParse.m_objectFlags[o + 1] & FLAG_BRIDGE_POINT2 ) && theRMGParse.m_objectNames[o].startsWith( "AodBridge" ) ? 1 : 0;
+				for( Int e = 0; e < 2; e++ )
+				{
+					const Coord3D& at = theRMGParse.m_objectPositions[o + e];
+					const Int x = (Int)floorf( at.x / MAP_XY_FACTOR + 0.5f ) + theRMGParse.m_border;
+					const Int y = (Int)floorf( at.y / MAP_XY_FACTOR + 0.5f ) + theRMGParse.m_border;
+					lowEnds += theRMGParse.m_heights[y * theRMGParse.m_width + x] * MAP_HEIGHT_SCALE < waterZ + 11.0f ? 1 : 0;
+				}
+			}
+			printf( "  river seed %d, %dp %d cells: %d bridges, %d pairs in the map, %d ends low, %d faults, nearest ford %.0f cells off; %s\n",
+				seed, settings.m_numPlayers, settings.m_playableCells, features.m_riverBridges, pairs, lowEnds, features.m_bridgeFaults,
+				features.m_bridgeFordApart, features.m_playable ? "playable" : "NOT PLAYABLE" );
+			CHECK( features.m_playable );
+			CHECK( features.m_riverBridges >= ( tiny ? 1 : 2 ) && features.m_riverBridges <= ( tiny ? 2 : 3 ) );
+			CHECK_EQ( pairs, features.m_riverBridges );
+			CHECK_EQ( lowEnds, 0 );
+			CHECK_EQ( features.m_bridgeFaults, 0 );
+			CHECK( features.m_bridgeFordApart >= 18.0f );
+		}
+		CHECK_EQ( maps, 6 );
 	}
 
 	/* What a sweep of seeds 100 on, two to eight seats on the Tiny, Medium and Huge sizes, found first:

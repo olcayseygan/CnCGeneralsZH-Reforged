@@ -14806,7 +14806,6 @@ static void obsSlot( const IRegion2D &r, const Image *picture, Bool dim, Color r
 	{
 		const IRegion2D inner = ObsMap::box( r.lo.x + 1, r.lo.y + 1, r.hi.x - 1, r.hi.y - 1 );
 		UIStyle::coverImage( picture, inner.lo.x, inner.lo.y, w - 2, h - 2, &inner );
-		TheDisplay->enableClipping( FALSE );		// coverImage leaves its clip on for a caller that sets one
 		if( dim )
 			obsFill( inner.lo.x, inner.lo.y, inner.hi.x, inner.hi.y, GameMakeColor( 6, 7, 8, 150 ) );
 	}

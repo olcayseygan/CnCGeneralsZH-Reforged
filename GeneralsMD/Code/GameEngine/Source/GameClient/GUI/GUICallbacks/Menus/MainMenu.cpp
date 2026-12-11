@@ -2370,7 +2370,7 @@ static const Int LAYOUT_PICK_NONE = -1;
 static const Int LAYOUT_PICK_RING_SEGMENTS = 32;
 static const Real LAYOUT_PICK_LABEL_DP = 72.0f;			///< the card's name band
 static const Real LAYOUT_PICK_MARGIN_DP = 28.0f;		///< round the picture in its card
-static const Real LAYOUT_PICK_SCREEN_ASPECT = 2.2f;	///< the phone screen drawn on a card, as wide as a phone held flat
+static const Real LAYOUT_PICK_SCREEN_ASPECT = 2400.0f / 1080.0f;	///< the phone screen on a card, the shape of the shots in its picture
 
 static GameWindow *s_layoutPick = NULL;
 static Bool s_layoutPickAsked = FALSE;		///< this run looked at Options.ini once
@@ -2531,7 +2531,12 @@ static void drawLayoutPick( GameWindow *window, WinInstanceData *instData )
 		const IRegion2D screen = MenuBox::region( screenX, screenY, screenX + screenW, screenY + screenH );
 		const Color ink = pressed ? UIStyle::EDGE_LIT : UIStyle::INK;
 		MenuBox::fill( screen, UIStyle::withAlpha( UIStyle::GROUND, 230 ) );
-		if( layout == TOUCH_LAYOUT_PC )
+		// a match shot in that layout (Tools/layout_cards.py), the line drawing when the texture is missing
+		const Image *shot = TheMappedImageCollection
+			? TheMappedImageCollection->findImageByName( layout == TOUCH_LAYOUT_PC ? "ReforgedLayoutCardPc" : "ReforgedLayoutCardAndroid" ) : NULL;
+		if( shot != NULL )
+			UIStyle::coverImage( shot, screenX, screenY, screenW, screenH );
+		else if( layout == TOUCH_LAYOUT_PC )
 			drawLayoutPicturePc( screen, width, ink );
 		else
 			drawLayoutPictureAndroid( screen, width, ink );

@@ -10239,6 +10239,10 @@ GUI:TouchUpgrades
 "UPGRADES"
 END
 
+GUI:TouchAbilities
+"ABILITIES"
+END
+
 GUI:TouchGarrison
 "GARRISON"
 END

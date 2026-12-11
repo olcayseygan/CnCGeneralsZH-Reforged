@@ -24417,6 +24417,10 @@ GUI:TouchUpgrades
 "GELİŞTİRMELER"
 END
 
+GUI:TouchAbilities
+"YETENEKLER"
+END
+
 GUI:TouchGarrison
 "BİNAYA GİR"
 END

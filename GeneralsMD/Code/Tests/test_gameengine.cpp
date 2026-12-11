@@ -16154,13 +16154,15 @@ TEST(a_wood_is_planted_thick_and_thin_not_as_a_solid_grid)
 /** A river stretch cut off between a ford and the river's end, or between two fords, was left as a
 	square pond capping the line: seed 77 had one at each end of its river and seed 120 one between
 	two fords. The stretch goes dry with its ford now, so every water area on those maps is river, but
-	for the wetland's pools, each under 200 cells. */
+	for the wetland's pools, each under 200 cells. Since version 32 seed 77 rolls a layout with lakes
+	and no river, so seed 8's river map stands in for it, one with no lake of 200 to 800 cells;
+	the river maps of seeds 12, 13, 20 and 29 have lakes of that size, which would read here as ponds. */
 //-------------------------------------------------------------------------------------------------
 TEST(a_ford_takes_the_short_stretch_beside_it_rather_than_leave_a_pond)
 {
 	CHECK( bootOnce() );
 
-	static const Int theSeeds[] = { 77, 120 };
+	static const Int theSeeds[] = { 8, 120 };
 	for( Int s = 0; s < 2; s++ )
 	{
 		RandomMapSettings settings;
@@ -16207,8 +16209,9 @@ TEST(a_generated_river_is_a_worldbuilder_river_that_runs_off_the_map)
 {
 	CHECK( bootOnce() );
 
-	// seed 7 is the 2-player map whose river stopped at the edge; 77 and 120 have fords across theirs
-	static const Int theMaps[][2] = { { 7, 2 }, { 77, 4 }, { 120, 4 } };
+	/* seed 7 was the 2-player map whose river stopped at the edge and 77 had fords across its river;
+		since version 32 both roll layouts without a river, so seeds 13 and 8, river maps, stand in */
+	static const Int theMaps[][2] = { { 13, 2 }, { 8, 4 }, { 120, 4 } };
 	for( Int m = 0; m < 3; m++ )
 	{
 		RandomMapSettings settings;
@@ -17267,16 +17270,18 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 {
 	CHECK( bootOnce() );
 
-	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 31 );
+	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 32 );
 
+	/* Version 32 (the layouts) moved every pin by the version byte alone, one power of two added,
+		but seed 7's eight-seat map, whose seed rolls a range. */
 	struct RMGFingerprint { Int m_seed, m_players, m_cells, m_style; UnsignedInt m_crc; };
 	static const RMGFingerprint theFingerprints[] =
 	{
-		{ 0, 2, 64, 0, 0xF2BC91D0 },
-		{ 12345, 4, 96, 0, 0x9C19D710 },
-		{ 7, 8, 128, 0, 0x647E3893 },
-		{ 7, 4, 200, 1, 0xAC130715 },
-		{ 7, 6, 0, 6, 0x774F06AF },		// sym3, the symmetric team map for three teams of two
+		{ 0, 2, 64, 0, 0xF2BC9250 },
+		{ 12345, 4, 96, 0, 0x9C19DF10 },
+		{ 7, 8, 128, 0, 0x51C5F5B8 },
+		{ 7, 4, 200, 1, 0xAC130B15 },
+		{ 7, 6, 0, 6, 0xB74F06AF },		// sym3, the symmetric team map for three teams of two
 	};
 	const Int numFingerprints = sizeof(theFingerprints) / sizeof(theFingerprints[0]);
 
@@ -17300,9 +17305,9 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 	struct LaneFingerprint { Int m_seed, m_players; const char *m_style; UnsignedInt m_crc; };
 	static const LaneFingerprint theLaneFingerprints[] =
 	{
-		{ 3, 2, "lane", 0xB9DF7A36 },
-		{ 3, 6, "lane", 0x5E5E6436 },
-		{ 3, 2, "lanea1b12", 0x9C5289DD },
+		{ 3, 2, "lane", 0xB9E17A36 },
+		{ 3, 6, "lane", 0x5E5E6C36 },
+		{ 3, 2, "lanea1b12", 0x9C6289DD },
 	};
 	for( Int i = 0; i < (Int)( sizeof( theLaneFingerprints ) / sizeof( theLaneFingerprints[0] ) ); i++ )
 	{
@@ -18040,8 +18045,9 @@ TEST(a_template_map_comes_out_the_same_twice_and_every_start_walks_to_every_othe
 
 	// the bytes themselves, pinned like the generator's: a change here is a change to every template map's name
 	// Re-pinned for eadc837a1 (AOD bridges), whose version bump 28 -> 29 moved one bit of each, as it did
-	// the generator's own pins; the template map's bytes did not change.
-	static const UnsignedInt theTemplateFingerprints[2] = { 0x65944A31u, 0xA222C887u };
+	// the generator's own pins; the template map's bytes did not change. Version 32 (the layouts) moved them
+	// by its version byte alone the same way.
+	static const UnsignedInt theTemplateFingerprints[2] = { 0x65945231u, 0xA226C887u };
 	for( Int players = 2; players <= 8; players += 6 )
 	{
 		RandomMapSettings settings;
@@ -18267,8 +18273,9 @@ TEST(a_river_town_crossing_keeps_its_bridge_ends_dry_and_says_what_it_left)
 	CHECK( bootOnce() );
 
 	RandomMapSettings exemplarSettings;
-	// seed 2 until generator version 20; its new river has the town's crossing on no calm reach
-	exemplarSettings.m_seed = 9;
+	// seed 2 until generator version 20, whose new river has the town's crossing on no calm reach, then 9
+	// until version 32, which rolls it a layout with no river
+	exemplarSettings.m_seed = 8;
 	exemplarSettings.m_numPlayers = 4;
 	exemplarSettings.m_playableCells = 304;
 	RandomMapGenerator::clampSettings( exemplarSettings );
@@ -20088,6 +20095,25 @@ TEST(a_seed_picks_its_map_type_and_its_ground)
 			CHECK_NE( theRMGParse.m_timeOfDay, (Int)TIME_OF_DAY_NIGHT );		// night hid the relief
 			std::vector<char> seen;
 			RMGFloodFillFromFirstStart( seen );
+			/* A range layout's range runs over the massif and its crest is the highest ground there, out
+				of reach on purpose; the massif's table either side of it is what a unit drives onto. */
+			const Int layout = RandomMapGenerator::layoutForSeed( seed );
+			if( layout == 3 || layout == 5 )
+			{
+				Bool tableReached = FALSE;
+				for( Int cy = (Int)( centre - playable * 0.25f ); cy <= (Int)( centre + playable * 0.25f ) && !tableReached; cy++ )
+				{
+					for( Int cx = (Int)( centre - playable * 0.25f ); cx <= (Int)( centre + playable * 0.25f ); cx++ )
+					{
+						const Int c = ( cy + border ) * width + cx + border;
+						tableReached = tableReached || ( seen[c] && (Real)theRMGParse.m_heights[c] > ring + 40.0f );
+					}
+				}
+				if( !tableReached )
+					printf( "  seed %d: no ground of the massif's height is in reach beside the range\n", seed );
+				CHECK( tableReached );
+				continue;
+			}
 			if( !seen[( topY + border ) * width + topX + border] )
 				printf( "  seed %d: the massif's top (%d, %d) is out of reach, ground %s\n", seed, topX, topY, ground.c_str() );
 			CHECK( seen[( topY + border ) * width + topX + border] );
@@ -20101,10 +20127,12 @@ TEST(a_seed_picks_its_map_type_and_its_ground)
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Every plain map, whatever kind the seed rolled, has a river with fords, a wetland of pools and marsh
-	on one bank and a mountain ridge with a cliff on both faces that one or two passes cross, and every
-	seat still walks to every other one and to its money. Seeds 1 to 14 and 27, the first black forest,
-	at two and four players on the Medium size cover every kind. A sweep of seeds 31 to 90 at two to
+/** Every plain map of the river layout, whatever kind the seed rolled, has a river with fords, a
+	wetland of pools and marsh on one bank and a mountain ridge with a cliff on both faces that one or two
+	passes cross, and every seat still walks to every other one and to its money. Since version 32 a seed
+	rolls its layout as well, so the test walks the river layout's seeds from 1 until every kind has come
+	up and fifteen maps are built: 23 maps, seeds 8 to 79, at two and four players on the Medium size.
+	The other layouts have their own test. A sweep of seeds 31 to 90 at two to
 	eight players over every size on 2026-12-11 met every check here on 58 maps: six players on a Tiny
 	massif map (seed 60, 196 cells) left no room for a ridge, and seven on an Extra Large canyon (seed 54)
 	kept cliff on 76% of a 344-cell ridge, the routes between seven bases having cut the rest.
@@ -20122,10 +20150,13 @@ TEST(every_natural_map_has_a_river_a_wetland_and_a_ridge_with_passes)
 {
 	CHECK( bootOnce() );
 	std::set<Int> kinds;
-	static const Int theSeeds[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 27 };
-	for( Int s = 0; s < (Int)( sizeof( theSeeds ) / sizeof( theSeeds[0] ) ); s++ )
+	// the river layouts among the first seeds, until every kind has come up on at least fifteen maps
+	Int maps = 0;
+	for( Int seed = 1; seed < 200 && ( maps < 15 || kinds.size() < 7 ); seed++ )
 	{
-		const Int seed = theSeeds[s];
+		if( RandomMapGenerator::layoutForSeed( seed ) != 0 )
+			continue;
+		maps++;
 		RandomMapSettings settings;
 		settings.m_seed = seed;
 		settings.m_numPlayers = seed % 2 == 0 ? 4 : 2;
@@ -20155,6 +20186,111 @@ TEST(every_natural_map_has_a_river_a_wetland_and_a_ridge_with_passes)
 		CHECK( features.m_playable );
 	}
 	CHECK_EQ( (Int)kinds.size(), 7 );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The seed rolls where a plain map's water and mountains go, apart from its kind, and each layout
+	has what makes it one: a dry map no water at all, a lake map no river and lakes to spare, a range
+	map a range from edge to edge whose one pass is the only way across with seats on both sides of
+	it, and an outer rim a wall along the whole edge. Every map stays playable. */
+//-------------------------------------------------------------------------------------------------
+TEST(a_seed_rolls_its_layout_and_each_layout_has_what_makes_it_one)
+{
+	CHECK( bootOnce() );
+	enum { RIVER, DRY, LAKES, RANGE, RIM, LAKES_RANGE, LAYOUTS };
+	Int count[LAYOUTS] = { 0 };
+	for( Int seed = 0; seed < 1000; seed++ )
+	{
+		const Int layout = RandomMapGenerator::layoutForSeed( seed );
+		CHECK( layout >= 0 && layout < LAYOUTS );
+		if( layout >= 0 && layout < LAYOUTS )
+			count[layout]++;
+	}
+	printf( "  layouts over seeds 0 to 999: river %d, dry %d, lakes %d, range %d, rim %d, lakes and range %d\n",
+		count[RIVER], count[DRY], count[LAKES], count[RANGE], count[RIM], count[LAKES_RANGE] );
+	for( Int l = 0; l < LAYOUTS; l++ )
+		CHECK( count[l] >= 50 );
+
+	for( Int layout = DRY; layout < LAYOUTS; layout++ )
+	{
+		Int maps = 0;
+		for( Int seed = 1; seed < 400 && maps < 3; seed++ )
+		{
+			if( RandomMapGenerator::layoutForSeed( seed ) != layout )
+				continue;
+			RandomMapSettings settings;
+			settings.m_seed = seed;
+			settings.m_numPlayers = maps == 1 ? 4 : 2;
+			settings.m_playableCells = RandomMapGenerator::cellsFor( RANDOM_MAP_SIZE_NORMAL, settings.m_numPlayers );
+			RandomMapFeatures features;
+			RandomMapGenerator::naturalFeatures( settings, features );
+			maps++;
+			printf( "  layout %d seed %d kind %d, %dp %d cells: %d lakes, river %d cells, %d pools; ridge %d cells, %d passes, %.0f%% cliff;"
+				" range sides %d and %d, %s; rim %.0f%%; %s\n",
+				layout, seed, features.m_mapType, settings.m_numPlayers, settings.m_playableCells, features.m_lakes,
+				features.m_riverCells, features.m_wetlandPools, features.m_ridgeLength, features.m_ridgePasses,
+				100.0f * features.m_ridgeCliffShare, features.m_rangeSides[0], features.m_rangeSides[1],
+				features.m_rangeSealed ? "sealed" : "NOT SEALED", 100.0f * features.m_rimShare,
+				features.m_playable ? "playable" : "NOT PLAYABLE" );
+			CHECK_EQ( features.m_layout, layout );
+			CHECK( features.m_playable );
+			CHECK_EQ( features.m_crestReached, 0 );
+			CHECK_EQ( features.m_riverCells, 0 );
+			CHECK_EQ( features.m_wetlandPools, 0 );
+			if( layout == DRY )
+				CHECK_EQ( features.m_lakes, 0 );
+			if( layout == LAKES )
+				CHECK( features.m_lakes >= 3 );
+			if( layout == LAKES_RANGE )
+				CHECK( features.m_lakes >= 2 );
+			if( layout == RANGE || layout == LAKES_RANGE )
+			{
+				CHECK( features.m_ridgeLength >= settings.m_playableCells );
+				CHECK_EQ( features.m_ridgePasses, 1 );
+				CHECK( features.m_ridgeCliffShare >= 0.9f );
+				CHECK( features.m_rangeSides[0] >= 1 && features.m_rangeSides[1] >= 1 );
+				CHECK( features.m_rangeSealed );
+			}
+			if( layout == RIM )
+				CHECK( features.m_rimShare >= 0.9f );
+		}
+		CHECK_EQ( maps, 3 );
+	}
+
+	/* What a sweep of seeds 100 on, two to eight seats on the Tiny, Medium and Huge sizes, found first:
+		a Tiny duel seated both players on one side of the range with a base levelled across its foot
+		(104), a Huge range's pass came out 40 cells wide (108), a Tiny rim's corner was levelled under a
+		seat (115), and on a Huge rim map the route between two seats ran over the ridge's crest (107). */
+	struct RMGLayoutCase { Int m_seed, m_players; RandomMapSize m_size; };
+	static const RMGLayoutCase theCases[] =
+	{
+		{ 104, 2, RANDOM_MAP_SIZE_TINY },
+		{ 108, 5, RANDOM_MAP_SIZE_HUGE },
+		{ 115, 2, RANDOM_MAP_SIZE_TINY },
+		{ 107, 5, RANDOM_MAP_SIZE_HUGE },
+	};
+	for( Int i = 0; i < (Int)( sizeof( theCases ) / sizeof( theCases[0] ) ); i++ )
+	{
+		RandomMapSettings settings;
+		settings.m_seed = theCases[i].m_seed;
+		settings.m_numPlayers = theCases[i].m_players;
+		settings.m_playableCells = RandomMapGenerator::cellsFor( theCases[i].m_size, settings.m_numPlayers );
+		RandomMapFeatures features;
+		RandomMapGenerator::naturalFeatures( settings, features );
+		printf( "  seed %d %dp %d cells, layout %d: range sides %d and %d, %s; rim %.0f%%; %d crest points reached; %s\n",
+			settings.m_seed, settings.m_numPlayers, settings.m_playableCells, features.m_layout, features.m_rangeSides[0],
+			features.m_rangeSides[1], features.m_rangeSealed ? "sealed" : "NOT SEALED", 100.0f * features.m_rimShare,
+			features.m_crestReached, features.m_playable ? "playable" : "NOT PLAYABLE" );
+		CHECK( features.m_playable );
+		CHECK_EQ( features.m_crestReached, 0 );
+		if( features.m_layout == RANGE || features.m_layout == LAKES_RANGE )
+		{
+			CHECK( features.m_rangeSealed );
+			CHECK( 2 * features.m_rangeSides[0] - settings.m_numPlayers <= 1 && settings.m_numPlayers - 2 * features.m_rangeSides[0] <= 1 );
+		}
+		if( features.m_layout == RIM )
+			CHECK( features.m_rimShare >= 0.9f );
+	}
 }
 
 //////////////////////////////////////////////////////////////////////////////

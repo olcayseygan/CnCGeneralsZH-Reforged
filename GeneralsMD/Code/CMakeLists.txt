@@ -2800,6 +2800,7 @@ set(ZH_RMG_SLOW_TESTS
   a_generated_map_seats_thirty_two
   town_streets_meet_only_at_shared_ends_so_the_renderer_builds_junctions
   every_natural_map_has_a_river_a_wetland_and_a_ridge_with_passes
+  a_seed_rolls_its_layout_and_each_layout_has_what_makes_it_one
   start_positions_land_inside_the_map_with_room_between_them)
 set(ZH_GAMEENGINE_SHARDS 4)
 set(_zh_gameengine_excludes --exclude=every_start_reaches_its_money_and_has_two_ways_out_)

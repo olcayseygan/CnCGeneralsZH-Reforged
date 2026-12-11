@@ -803,9 +803,10 @@ static const RMGMapTypeShape theMapTypes[RMG_MAP_TYPE_COUNT] =
 	grow. A range map has a mountain range in place of the river, edge to edge through the middle
 	with one pass, so every army crosses at the same place. An outer rim lifts a cliff-faced wall
 	inside every edge and leaves the play in the basin it closes. The last row is the range over
-	lake country.
-	Phase B's seas (corner seas, an island, a peninsula) and phase C's bridges over the river go in
-	as columns here, the way the range did. */
+	lake country. The seas come last: open water in one to four of the map's corners, an island with
+	sea round every edge, and a peninsula joined to one edge with sea round the other three. Every
+	seat stands on the one landmass and walks to every other; nothing here needs a boat.
+	Phase C's bridges over the river go in as a column here, the way the range and the sea did. */
 enum RMGLayoutKind
 {
 	RMG_LAYOUT_RIVER = 0,
@@ -814,8 +815,19 @@ enum RMGLayoutKind
 	RMG_LAYOUT_RANGE,
 	RMG_LAYOUT_RIM,
 	RMG_LAYOUT_LAKES_RANGE,
+	RMG_LAYOUT_CORNER_SEAS,
+	RMG_LAYOUT_ISLAND,
+	RMG_LAYOUT_PENINSULA,
 
 	RMG_LAYOUT_COUNT
+};
+
+enum RMGSeaRule
+{
+	RMG_SEA_NONE = 0,		///< not a drop of it
+	RMG_SEA_CORNERS,		///< in one to four corners, a wandering coast round each
+	RMG_SEA_ISLAND,			///< round every edge, one rounded island in the middle
+	RMG_SEA_PENINSULA,		///< round three edges, the land joined to the fourth
 };
 
 enum RMGLakeRule
@@ -831,19 +843,34 @@ struct RMGLayoutShape
 	Int m_lakes;			///< RMGLakeRule
 	Bool m_range;			///< a range from edge to edge through the middle with one pass, in place of the kind's ridge
 	Bool m_rim;				///< a cliff-faced rim inside every edge of the playable area
+	Int m_sea;				///< RMGSeaRule
 	Int m_weight;			///< how often the seed rolls it, against the column's sum
 };
 
 static const RMGLayoutShape theLayouts[RMG_LAYOUT_COUNT] =
 {
-	//	river	lakes				range	rim		weight
-	{	TRUE,	RMG_LAKES_KIND,		FALSE,	FALSE,	6	},	// river
-	{	FALSE,	RMG_LAKES_NONE,		FALSE,	FALSE,	3	},	// dry
-	{	FALSE,	RMG_LAKES_MANY,		FALSE,	FALSE,	3	},	// lakes
-	{	FALSE,	RMG_LAKES_KIND,		TRUE,	FALSE,	3	},	// range with one pass
-	{	FALSE,	RMG_LAKES_KIND,		FALSE,	TRUE,	3	},	// outer rim
-	{	FALSE,	RMG_LAKES_MANY,		TRUE,	FALSE,	2	},	// lakes and a range
+	//	river	lakes				range	rim		sea						weight
+	{	TRUE,	RMG_LAKES_KIND,		FALSE,	FALSE,	RMG_SEA_NONE,			6	},	// river
+	{	FALSE,	RMG_LAKES_NONE,		FALSE,	FALSE,	RMG_SEA_NONE,			3	},	// dry
+	{	FALSE,	RMG_LAKES_MANY,		FALSE,	FALSE,	RMG_SEA_NONE,			3	},	// lakes
+	{	FALSE,	RMG_LAKES_KIND,		TRUE,	FALSE,	RMG_SEA_NONE,			3	},	// range with one pass
+	{	FALSE,	RMG_LAKES_KIND,		FALSE,	TRUE,	RMG_SEA_NONE,			3	},	// outer rim
+	{	FALSE,	RMG_LAKES_MANY,		TRUE,	FALSE,	RMG_SEA_NONE,			2	},	// lakes and a range
+	{	FALSE,	RMG_LAKES_KIND,		FALSE,	FALSE,	RMG_SEA_CORNERS,		3	},	// corner seas
+	{	FALSE,	RMG_LAKES_KIND,		FALSE,	FALSE,	RMG_SEA_ISLAND,			3	},	// island
+	{	FALSE,	RMG_LAKES_KIND,		FALSE,	FALSE,	RMG_SEA_PENINSULA,		3	},	// peninsula
 };
+
+#define RMG_SEA_LEAST			14.0f	///< cells of sea inside every playable edge an island or a peninsula keeps at least
+#define RMG_SEA_WIDTH			0.1f	///< of the playable size, the sea inside an island's edges on the mean
+#define RMG_SEA_SIDE_WIDTH		0.14f	///< and a peninsula's, wider so the land reads as reaching out
+#define RMG_SEA_SWING			0.07f	///< of the playable size, how far the slow field moves a coast either side
+#define RMG_SEA_BAY_SWING		0.025f	///< and the quick one, its bays and capes
+#define RMG_SEA_CORNER_LEAST	0.22f	///< of the playable size, a corner sea's reach from its corner at least
+#define RMG_SEA_CORNER_SEED		0.1f	///< and how much more a seed may add to that
+#define RMG_SEA_LAKE_KEEP		36.0f	///< cells a lake keeps inland of the coast: both beaches and land between
+#define RMG_SEA_OPEN			-2.0f	///< cells out from the coast past which nothing lifts the sea's bed to land
+#define RMG_SEA_LEAST_CELLS		128	///< a smaller map stays dry: on 96 cells an island's two seats stood 15 cells apart
 
 #define RMG_RANGE_PASS_HALF		7.0f	///< cells either side of a range's one pass its floor runs at ground level: every army goes through it
 #define RMG_RANGE_PASS_SWING	0.1f	///< of the playable size, how far off the middle the seed may move that pass along the range
@@ -1253,14 +1280,20 @@ static Int rmgMapTypeFor( Int seed )
 }
 
 /// The layout a seed rolls, on a salt of its own so it falls apart from the map's kind.
+/* The seas came after the rest and roll on a hash of their own first, so a seed that rolls no sea
+	keeps the layout it had before there were any. */
 static Int rmgLayoutFor( Int seed )
 {
-	UnsignedInt total = 0;
+	UnsignedInt seaWeight = 0, landWeight = 0;
 	for( Int l = 0; l < RMG_LAYOUT_COUNT; l++ )
-		total += (UnsignedInt)theLayouts[l].m_weight;
-	UnsignedInt roll = hashCell( seed, 9001, 61 ) % total;
+		( theLayouts[l].m_sea != RMG_SEA_NONE ? seaWeight : landWeight ) += (UnsignedInt)theLayouts[l].m_weight;
+	const UnsignedInt pick = hashCell( seed, 9001, 67 ) % ( seaWeight + landWeight );
+	const Bool sea = pick < seaWeight;
+	UnsignedInt roll = sea ? pick : hashCell( seed, 9001, 61 ) % landWeight;
 	for( Int l = 0; l < RMG_LAYOUT_COUNT; l++ )
 	{
+		if( ( theLayouts[l].m_sea != RMG_SEA_NONE ) != sea )
+			continue;
 		if( roll < (UnsignedInt)theLayouts[l].m_weight )
 			return l;
 		roll -= (UnsignedInt)theLayouts[l].m_weight;
@@ -1591,6 +1624,7 @@ public:
 	Int m_rangePass;					///< the point of that line its one pass is cut at
 	Real m_rimReach;					///< cells from the playable edge an outer rim's foot reaches at most, 0 for none
 	std::vector<char> m_wall;			///< a range's or a rim's high ground, which no carved way crosses or cuts; empty for none
+	std::vector<Real> m_seaCoast;		///< a sea layout's coast, per map cell: positive inland, below nought the sea; empty for none
 
 	/// The share of the ridge's full-height stretch with a cliff on both faces, on the ground as it stands.
 	Real ridgeCliffShare( void ) const;
@@ -1647,6 +1681,8 @@ private:
 	Real lakeEdgeRise( const UnsignedByte perm[512], Int mapX, Int mapY ) const;
 	void paintRiver( const UnsignedByte perm[512] );
 	void planRiver( void );
+	void planSea( void );
+	void paintSea( void );
 	Real riverMeanHalf( void ) const;
 	void paintRiverStretches( const std::vector<Int>& fords );
 	void addRiverStrip( Int from, Int to, const std::vector<Real>& narrowing );
@@ -2535,6 +2571,9 @@ Bool RMGLayout::waterAllowedAt( Int mapX, Int mapY ) const
 	if( px < margin || py < margin ||
 			px >= m_settings.m_playableCells - margin ||
 			py >= m_settings.m_playableCells - margin )
+		return FALSE;
+	// a lake grown into the sea's beach is a bay of it with a bank across its mouth
+	if( !m_seaCoast.empty() && m_seaCoast[cellIndex( mapX, mapY )] < RMG_SEA_LAKE_KEEP )
 		return FALSE;
 
 	return TRUE;
@@ -4999,6 +5038,142 @@ void RMGLayout::placeLakes( const UnsignedByte perm[512] )
 		paintRiverStretches( noFords );
 	}
 	extractLakePolygons();
+	paintSea();
+}
+
+/** A sea layout's coast as a field over every map cell, the border band too, positive inland and
+	below nought the sea, so the water runs on out to the heightmap's edge and the skirt carries it on
+	past that (WaterRenderObjClass::addSkirtSeas). The field only says where the water is; the beach
+	and the bed are cut from the mask it paints (paintSea) the way a lake's are, and every seat, lake
+	and pile keeps off it through the shore distance as off any lake.
+
+	Each coast lies a reach out from a core along a bearing, and the reach wanders on two noise fields
+	read on that bearing alone, a slow one for the shape and a quick one for bays and capes, so every
+	ray out of the core crosses the coast once: an island is one piece with no pond in it, and a
+	corner sea one bay. An island's core is the map's middle and its distance a rounded square's
+	(the fourth root of x^4 + y^4), which keeps more land in the corners than a circle and still
+	rounds them. A peninsula's core is a line from the middle of one edge to RMG_SEA_TIP of the way
+	across, so the land runs on past that edge and is round at its far end. Both keep RMG_SEA_LEAST
+	of sea inside every edge that is not the peninsula's. */
+#define RMG_SEA_TIP				0.4f	///< of the playable size, how far a peninsula's core runs in from its edge
+void RMGLayout::planSea( void )
+{
+	m_seaCoast.clear();
+	const Int rule = m_layout->m_sea;
+	if( rule == RMG_SEA_NONE || m_style || m_skeleton || m_settings.m_playableCells < RMG_SEA_LEAST_CELLS )
+		return;
+
+	const UnsignedInt seed = (UnsignedInt)m_settings.m_seed;
+	const Real playable = (Real)m_settings.m_playableCells;
+	const Real half = playable * 0.5f;
+	const Real last = playable - 1.0f;
+	const Real middle = last * 0.5f;
+	const Real swing = playable * RMG_SEA_SWING;
+	const Real baySwing = playable * RMG_SEA_BAY_SWING;
+	// read off the lattice, whose zero lines would hold the coast still along them
+	auto wander = [&]( Real noiseX, Real noiseY, Real salt ) -> Real
+	{
+		const Real shape = fractalNoise( m_perm, noiseX + 41.3f + salt, noiseY + 27.9f, 3 );
+		const Real bays = fractalNoise( m_perm, noiseX * 3.0f + 13.7f, noiseY * 3.0f + 52.1f + salt, 2 );
+		return swing * shape + baySwing * bays;
+	};
+	const Real bearingScale = 1.1f;		// noise units round a whole turn's radius: five or six lobes
+
+	/* An even count of seats gets a diagonal pair of corners or all four, so the sea a seat lies
+		beside has its mirror at the seat across; an odd count gets any one to four. Every corner reaches
+		the seed's one mean, so no corner's sea is the bigger by more than its wander. */
+	Int corners = 0;
+	const UnsignedInt roll = hashCell( seed, 9301, 3 );
+	if( m_settings.m_numPlayers % 2 == 0 )
+		corners = roll % 3U == 2U ? 15 : ( ( roll / 3U ) % 2U == 0U ? 9 : 6 );
+	else
+		corners = (Int)( roll % 15U ) + 1;
+	const Real cornerReach = playable * ( RMG_SEA_CORNER_LEAST + RMG_SEA_CORNER_SEED * hashUnit( seed, 9301, 5 ) );
+
+	const Int attached = (Int)( hashCell( seed, 9301, 7 ) % 4U );	// the peninsula's edge: left, right, bottom, top
+	const Real islandSea = std::max( RMG_SEA_LEAST, playable * RMG_SEA_WIDTH );
+	const Real sideSea = std::max( RMG_SEA_LEAST, playable * RMG_SEA_SIDE_WIDTH );
+	const Real tip = playable * RMG_SEA_TIP;
+
+	m_seaCoast.assign( m_width * m_height, 1.0e9f );
+	for( Int y = 0; y < m_height; y++ )
+	{
+		for( Int x = 0; x < m_width; x++ )
+		{
+			const Real px = (Real)( x - RMG_BORDER_CELLS ), py = (Real)( y - RMG_BORDER_CELLS );
+			Real coast = 1.0e9f;
+			if( rule == RMG_SEA_CORNERS )
+			{
+				for( Int c = 0; c < 4; c++ )
+				{
+					if( !( corners & ( 1 << c ) ) )
+						continue;
+					const Real dx = px - ( ( c & 1 ) ? last : 0.0f ), dy = py - ( ( c & 2 ) ? last : 0.0f );
+					const Real distance = sqrtf( dx * dx + dy * dy );
+					const Real inv = distance > 0.5f ? 1.0f / distance : 0.0f;
+					const Real reach = cornerReach + wander( dx * inv * bearingScale, dy * inv * bearingScale, 17.0f * (Real)c );
+					coast = std::min( coast, distance - reach );
+				}
+			}
+			else if( rule == RMG_SEA_ISLAND )
+			{
+				const Real dx = px - middle, dy = py - middle;
+				const Real distance = sqrtf( dx * dx + dy * dy );
+				const Real inv = distance > 0.5f ? 1.0f / distance : 0.0f;
+				const Real rounded = sqrtf( sqrtf( dx * dx * dx * dx + dy * dy * dy * dy ) );
+				const Real sea = std::max( RMG_SEA_LEAST, islandSea + wander( dx * inv * bearingScale, dy * inv * bearingScale, 0.0f ) );
+				const Real edge = std::min( std::min( px, py ), std::min( last - px, last - py ) );
+				coast = std::min( half - sea - rounded, edge - RMG_SEA_LEAST );
+			}
+			else
+			{
+				// u in from the peninsula's edge, v across it from the middle
+				const Real u = attached == 0 ? px : attached == 1 ? last - px : attached == 2 ? py : last - py;
+				const Real v = attached < 2 ? py - middle : px - middle;
+				const Real out = std::max( 0.0f, u - tip );
+				const Real distance = sqrtf( v * v + out * out );
+				const Real dirV = distance > 0.5f ? v / distance : ( v < 0.0f ? -1.0f : 1.0f );
+				const Real dirU = distance > 0.5f ? out / distance : 0.0f;
+				// along a side the noise moves with u, round the end with the bearing, and the two meet at the core's end
+				const Real noiseX = std::min( u, tip ) / playable * 3.0f + dirU * bearingScale;
+				const Real noiseY = dirV * bearingScale;
+				const Real rounded = sqrtf( sqrtf( v * v * v * v + out * out * out * out ) );
+				const Real sea = std::min( half * 0.6f, std::max( RMG_SEA_LEAST, sideSea + wander( noiseX, noiseY, 0.0f ) ) );
+				Real edge = attached == 0 ? last - px : attached == 1 ? px : attached == 2 ? last - py : py;
+				edge = std::min( edge, attached < 2 ? std::min( py, last - py ) : std::min( px, last - px ) );
+				coast = std::min( half - sea - rounded, edge - RMG_SEA_LEAST );
+			}
+			m_seaCoast[cellIndex( x, y )] = coast;
+		}
+	}
+}
+
+/** The sea into the water mask after the lakes are traced, so it is never traced itself: its water
+	area is the whole map and the border, as the lane map's is, and the ground decides where it floods.
+	Everything off the mask comes up out of it (liftLandOutOfWater) and what is on it is cut down to
+	the bed (carveLakeBasins), so the engine's water is the mask's to the cell. A traced outline would
+	have lost an island's hole, and at RMG_POLYGON_MAX sides cut a peninsula's coast into chords. */
+void RMGLayout::paintSea( void )
+{
+	if( m_seaCoast.empty() )
+		return;
+
+	for( Int c = 0; c < m_width * m_height; c++ )
+	{
+		if( m_seaCoast[c] < 0.0f )
+			m_inLake[c] = 1;
+	}
+
+	RMGLake sea;
+	const Real playable = (Real)m_settings.m_playableCells;
+	sea.m_cellX = playable * 0.5f;
+	sea.m_cellY = playable * 0.5f;
+	const Real reach = (Real)RMG_BORDER_CELLS;
+	const RMGPoint corners[4] = { { -reach, -reach }, { playable + reach, -reach },
+		{ playable + reach, playable + reach }, { -reach, playable + reach } };
+	sea.m_polygon.assign( corners, corners + 4 );
+	sea.m_river = FALSE;
+	m_lakes.push_back( sea );
 }
 
 /** Cut the basin so that the water is shallow at the edge and deep in the middle, with a beach
@@ -5037,6 +5212,10 @@ void RMGLayout::carveLakeBasins( void )
 		for( Int x = 0; x < m_width; x++ )
 		{
 			Real distanceToShore = straightShore[cellIndex( x, y )];
+			/* the shore distance reads the heightmap's edge as a shore, and the sea shelved up to it, a
+				byte under the surface; out there it is as deep as its own coast says */
+			if( !m_seaCoast.empty() && m_seaCoast[cellIndex( x, y )] < distanceToShore )
+				distanceToShore = m_seaCoast[cellIndex( x, y )];
 			if( distanceToShore >= RMG_LAKE_SHORE )
 				continue;
 			const Bool channel = channels && lakeShore[cellIndex( x, y )] > distanceToShore + 2.0f;
@@ -5104,8 +5283,11 @@ void RMGLayout::liftLandOutOfWater( Real rimDepth )
 			// rounded world vertex can fall into. The rim is rimDepth cells deep.
 			if( covered && distanceToShore < rimDepth )
 				continue;
-
 			Int index = cellIndex( landX, landY );
+			// the heightmap's last row and column lie on the sea's outline or past the shore distance's reach
+			if( !m_seaCoast.empty() && m_seaCoast[index] < RMG_SEA_OPEN )
+				continue;
+
 			if( (Real)m_heights[index] < bank )
 				m_heights[index] = (UnsignedByte)(bank + 0.5f);
 		}
@@ -15483,6 +15665,7 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 	m_rangePass = 0;
 	m_rimReach = 0.0f;
 	m_wall.clear();
+	m_seaCoast.clear();
 
 	if( rmgIsLane( m_settings.m_style ) )
 	{
@@ -15519,8 +15702,8 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 		of, apart from each other, so a river can run through snow as well as through grass and a canyon
 		can be dry. None depends on the player count: the same seed is the same kind of map for two
 		players and for eight. Over the first thousand seeds each of the seven kinds comes up between 131
-		and 159 times; of the layouts the river comes up 275 times, dry 153, lakes 154, range 171, rim 140
-		and lakes with a range 107. */
+		and 159 times; of the layouts the river comes up 176 times, dry 112, lakes 96, range 113, rim 102,
+		lakes with a range 78, corner seas 116, the island 103 and the peninsula 104. */
 	m_type = &theMapTypes[rmgMapTypeFor( m_settings.m_seed )];
 	m_layout = &theLayouts[rmgLayoutFor( m_settings.m_seed )];
 	m_biome = &theBiomes[rmgBiomeFor( m_settings.m_seed, m_settings.m_theme )];
@@ -15572,6 +15755,7 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 		placeBowlStarts();
 	planMassif();
 	planRiver();
+	planSea();
 	buildHeights( perm );
 	if( !m_style && !m_skeleton )
 		erodeHeights( perm );
@@ -16741,7 +16925,9 @@ void RMGLayout::features( RandomMapFeatures& out ) const
 	}
 	out.m_wetlandCells = m_wetCells;
 	out.m_wetlandPools = 0;
-	for( UnsignedInt l = 0; l < m_lakes.size(); l++ )
+	// the sea's water area is the last one (paintSea), and no lake
+	const UnsignedInt lakes = (UnsignedInt)m_lakes.size() - ( m_seaCoast.empty() ? 0U : 1U );
+	for( UnsignedInt l = 0; l < lakes; l++ )
 	{
 		Int x = (Int)floorf( m_lakes[l].m_cellX ) + RMG_BORDER_CELLS;
 		Int y = (Int)floorf( m_lakes[l].m_cellY ) + RMG_BORDER_CELLS;
@@ -16902,6 +17088,27 @@ void RMGLayout::features( RandomMapFeatures& out ) const
 			out.m_crestReached += m_ridgeCrest[k] >= 0.99f && insidePlayable( x, y ) && dist[cellIndex( x, y )] >= 0 ? 1 : 0;
 		}
 	}
+
+	// where the water stands along the playable edge, measured on the finished ground as the engine floods it
+	const Int lastCell = m_settings.m_playableCells - 1;
+	for( Int c = 0; c < 4; c++ )
+	{
+		const Int x = ( ( c & 1 ) ? lastCell : 0 ) + RMG_BORDER_CELLS, y = ( ( c & 2 ) ? lastCell : 0 ) + RMG_BORDER_CELLS;
+		out.m_seaCorners |= underwaterAtCell( x, y ) ? 1 << c : 0;
+	}
+	for( Int e = 0; e < 4; e++ )
+	{
+		Bool dry = FALSE;
+		for( Int along = 0; along <= lastCell && !dry; along++ )
+		{
+			const Int x = ( e == 0 ? 0 : e == 1 ? lastCell : along ) + RMG_BORDER_CELLS;
+			const Int y = ( e == 2 ? 0 : e == 3 ? lastCell : along ) + RMG_BORDER_CELLS;
+			dry = !underwaterAtCell( x, y );
+		}
+		out.m_landEdges += dry ? 1 : 0;
+	}
+	const Int centre = lastCell / 2 + RMG_BORDER_CELLS;
+	out.m_seaAtCentre = !m_seaCoast.empty() && m_seaCoast[cellIndex( centre, centre )] < 0.0f;
 }
 
 Int RandomMapGenerator::kothRampFaults( const RandomMapSettings& settings, Int *rampCells )

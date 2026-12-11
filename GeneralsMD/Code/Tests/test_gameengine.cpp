@@ -12939,15 +12939,22 @@ TEST(an_armed_unit_sees_little_further_than_it_can_shoot)
 	CHECK_NEAR( Object_armedShroudClearingRange( 0.0f, 100.0f ), 0.0f, 0.0001f );
 }
 
-/** Three units of range for every unit of height over the target, never more than doubling the
-	 range, and nothing taken away for standing lower. */
-TEST(high_ground_reaches_further_and_low_ground_no_shorter)
+/** A shell lobbed at 45 degrees: from h above, a range R lands R/2 * (1 + sqrt(1 + 4h/R)) away.  The
+	 first units of height give about one unit of range each and later ones less, up to half the range;
+	 uphill the same curve takes range away, down to a quarter of it. */
+TEST(high_ground_reaches_further_and_low_ground_shorter)
 {
-	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, 20.0f ), 60.0f, 0.0001f );
-	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, 400.0f ), 200.0f, 0.0001f );
-	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, FLT_MAX ), 200.0f, 0.0001f );
 	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, 0.0f ), 0.0f, 0.0001f );
-	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, -40.0f ), 0.0f, 0.0001f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, 1.0f ), 0.995f, 0.001f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, 50.0f ), 41.42f, 0.01f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, 150.0f ), 100.0f, 0.01f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, 400.0f ), 100.0f, 0.0001f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, FLT_MAX ), 100.0f, 0.0001f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, -1.0f ), -1.005f, 0.001f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, -20.0f ), -22.54f, 0.01f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, -37.5f ), -50.0f, 0.01f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, -FLT_MAX ), -50.0f, 0.0001f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 0.0f, 50.0f ), 0.0f, 0.0001f );
 }
 
 /** A hill hides the ground behind it. Standing in the middle of flat ground with a wall of high cells
@@ -21431,19 +21438,28 @@ TEST(influence_map_covers_what_a_gun_reaches_and_the_high_ground_reaches_further
 	CHECK_EQ( 0.0f, map.enemyAt( 675.0f, 525.0f, AITHREAT_COST_MIX ) );			// 175 away, out of a 100 gun's reach
 	CHECK_EQ( 0.0f, map.friendAt( 500.0f, 500.0f ) );
 
-	// the same gun thirty units up reaches 90 further (three a unit), which covers the 175 cell
+	// the same gun 75 units up reaches half again (the cap), which covers the cell 128 away and not 177
 	map.clear();
-	stampCost( map, 500.0f, 500.0f, 30.0f, 100.0f, 1000.0f );
-	CHECK_EQ( 1000.0f, map.enemyAt( 675.0f, 525.0f, AITHREAT_COST_MIX ) );
-	CHECK_EQ( 0.0f, map.enemyAt( 775.0f, 525.0f, AITHREAT_COST_MIX ) );
+	stampCost( map, 500.0f, 500.0f, 75.0f, 100.0f, 1000.0f );
+	CHECK_EQ( 1000.0f, map.enemyAt( 625.0f, 525.0f, AITHREAT_COST_MIX ) );
+	CHECK_EQ( 0.0f, map.enemyAt( 675.0f, 525.0f, AITHREAT_COST_MIX ) );
 
-	// ... and a cell on a hill as high as the gun gets no bonus against it
+	// ... a cell on a hill as high as the gun gets no bonus against it
+	map.clear();
+	for( Int row = 0; row < map.getRows(); ++row )
+		for( Int col = 0; col < map.getCols(); ++col )
+			map.setCellHeight( col, row, 75.0f );
+	stampCost( map, 500.0f, 500.0f, 75.0f, 100.0f, 1000.0f );
+	CHECK_EQ( 0.0f, map.enemyAt( 625.0f, 525.0f, AITHREAT_COST_MIX ) );
+
+	// ... and a gun 30 below the cells reaches a quarter less, so the cell 79 away is out of it
 	map.clear();
 	for( Int row = 0; row < map.getRows(); ++row )
 		for( Int col = 0; col < map.getCols(); ++col )
 			map.setCellHeight( col, row, 30.0f );
-	stampCost( map, 500.0f, 500.0f, 30.0f, 100.0f, 1000.0f );
-	CHECK_EQ( 0.0f, map.enemyAt( 675.0f, 525.0f, AITHREAT_COST_MIX ) );
+	stampCost( map, 500.0f, 500.0f, 0.0f, 100.0f, 1000.0f );
+	CHECK_EQ( 1000.0f, map.enemyAt( 525.0f, 525.0f, AITHREAT_COST_MIX ) );
+	CHECK_EQ( 0.0f, map.enemyAt( 575.0f, 525.0f, AITHREAT_COST_MIX ) );
 
 	stampCost( map, 500.0f, 500.0f, 30.0f, 100.0f, 500.0f );
 	CHECK_EQ( 1500.0f, map.enemyAt( 500.0f, 500.0f, AITHREAT_COST_MIX ) );

@@ -7500,7 +7500,7 @@ public:
 
 	virtual Bool allow( Object *other )
 	{
-		const Real reach = Weapon_elevatedRange( m_self, m_range, other->getPosition()->z );
+		const Real reach = Weapon_elevatedRange( m_self, m_range, other );
 		return ThePartitionManager->getDistanceSquared( m_self, other, FROM_BOUNDINGSPHERE_2D ) <= reach * reach;
 	}
 

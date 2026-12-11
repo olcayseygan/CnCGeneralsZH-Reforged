@@ -14457,6 +14457,8 @@ Path *Pathfinder::findAttackPath( const Object *obj, const LocomotorSet& locomot
 			Coord3D testPos = curPos;
 			testPos.x += delta.x*i*0.5f;
 			testPos.y += delta.y*i*0.5f;
+			// the range from here depends on the height here (isGoalPosWithinAttackRange)
+			testPos.z = TheTerrainLogic->getLayerHeight( testPos.x, testPos.y, obj->getLayer() );
 
 			ICoord2D cellNdx;
 			worldToCell(&testPos, &cellNdx);

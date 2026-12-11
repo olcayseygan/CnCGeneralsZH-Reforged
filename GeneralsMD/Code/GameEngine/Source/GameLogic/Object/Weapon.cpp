@@ -104,20 +104,30 @@ const DistanceCalculationType DAMAGE_RANGE_CALC_TYPE = FROM_BOUNDINGSPHERE_3D;
 
 //-------------------------------------------------------------------------------------------------
 /** High ground.  Range is measured flat, so a tank on a ridge used to reach no further than one in
-	* the valley below it.  Every world unit it stands above its target now adds three units of range,
-	* up to the range itself again.  Standing lower costs nothing: the approach to a target is
-	* planned with the flat range and never knows the target's height, so a shorter range uphill would
-	* park the attacker just outside it. */
+	* the valley below it.  The reach now follows a shell lobbed at 45 degrees: from h above its target a
+	* gun of flat range R lands R/2 * (1 + sqrt(1 + 4h/R)) away.  The first units of height add about one
+	* unit of range each and every further one adds less, up to half the range again; the same curve run
+	* uphill takes range away, down to a quarter of it.  The first rule was three units of range per unit
+	* of height up to double the range, and a tank 70 above the field outshot everything below it by 2:1.
+	* The approach to a target asks the same question at the cell it would stop on
+	* (isGoalPosWithinAttackRange), so a shorter range uphill brings the attacker closer instead of
+	* parking it just outside. */
 //-------------------------------------------------------------------------------------------------
-static const Real ELEVATION_RANGE_PER_HEIGHT = 3.0f;
-static const Real ELEVATION_RANGE_CAP = 1.0f;
+static const Real HIGH_GROUND_RANGE_CAP = 0.5f;
+static const Real LOW_GROUND_RANGE_CAP = 0.25f;
 
 Real Weapon_highGroundRangeBonus( Real range, Real heightAboveTarget )
 {
-	if( heightAboveTarget <= 0.0f )
+	if( range <= 0.0f )
 		return 0.0f;
 
-	return min( heightAboveTarget * ELEVATION_RANGE_PER_HEIGHT, range * ELEVATION_RANGE_CAP );
+	// the curve gives share c of the range at a height of R * (c + c*c); past that the cap holds
+	if( heightAboveTarget >= range * ( HIGH_GROUND_RANGE_CAP + sqr( HIGH_GROUND_RANGE_CAP ) ) )
+		return range * HIGH_GROUND_RANGE_CAP;
+	if( heightAboveTarget <= range * ( sqr( LOW_GROUND_RANGE_CAP ) - LOW_GROUND_RANGE_CAP ) )
+		return -range * LOW_GROUND_RANGE_CAP;
+
+	return range * 0.5f * ( sqrtf( 1.0f + 4.0f * heightAboveTarget / range ) - 1.0f );
 }
 
 /** The battle behind the main menu is EA's staging, laid out for flat ranges.  Its Jarmen Kell
@@ -132,14 +142,24 @@ Real Weapon_elevationRangeBonus( Real range, Real heightAboveTarget )
 	return Weapon_highGroundRangeBonus( range, heightAboveTarget );
 }
 
-Real Weapon_elevatedRange( const Object *source, Real range, Real targetZ )
+Real Weapon_elevatedRange( const Object *source, Real range, Real targetZ, const Coord3D *from )
 {
 	// a man firing out of a helicopter is as high as it flies and stands on no hill
 	const Object *container = source->getContainedBy();
 	if( source->isKindOf( KINDOF_AIRCRAFT ) || ( container && container->isKindOf( KINDOF_AIRCRAFT ) ) )
 		return range;
 
-	return range + Weapon_elevationRangeBonus( range, source->getPosition()->z - targetZ );
+	const Real sourceZ = from ? from->z : source->getPosition()->z;
+	return range + Weapon_elevationRangeBonus( range, sourceZ - targetZ );
+}
+
+Real Weapon_elevatedRange( const Object *source, Real range, const Object *target, const Coord3D *from )
+{
+	// an anti-air gun in a valley reaches a helicopter as far as one on the flat
+	if( target->isSignificantlyAboveTerrain() )
+		return range;
+
+	return Weapon_elevatedRange( source, range, target->getPosition()->z, from );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1003,7 +1023,9 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 	//Only perform this check if the weapon isn't a leech range weapon (which can have unlimited range!)
 	if( !ignoreRanges && !isLeechRangeWeapon() )
 	{
-		Real attackRangeSqr = sqr(Weapon_elevatedRange(sourceObj, getAttackRange(bonus), victimPos->z));
+		const Real attackRange = getAttackRange(bonus);
+		Real attackRangeSqr = sqr(victimObj ? Weapon_elevatedRange(sourceObj, attackRange, victimObj)
+			: Weapon_elevatedRange(sourceObj, attackRange, victimPos->z));
 		if (distSqr > attackRangeSqr)
 		{
 			//DEBUG_ASSERTCRASH(distSqr < 5*5 || distSqr < attackRangeSqr*1.2f, ("*** victim is out of range (%f vs %f) of this weapon -- why did we attempt to fire?\n",sqrtf(distSqr),sqrtf(attackRangeSqr)));
@@ -2570,7 +2592,9 @@ Bool Weapon::isSourceObjectWithGoalPositionWithinAttackRange( const Object *sour
 	else
 		return false;
 
-	Real attackRangeSqr = sqr( Weapon_elevatedRange( source, getAttackRange( source ), target ? target->getPosition()->z : targetPos->z ) );
+	const Real attackRange = getAttackRange( source );
+	Real attackRangeSqr = sqr( target ? Weapon_elevatedRange( source, attackRange, target )
+		: Weapon_elevatedRange( source, attackRange, targetPos->z ) );
 	Real minAttackRangeSqr = sqr(m_template->getMinimumAttackRange());
 #ifdef RATIONALIZE_ATTACK_RANGE
 	if (distSqr < minAttackRangeSqr)
@@ -2604,7 +2628,7 @@ Bool Weapon::isWithinAttackRange(const Object *source, const Coord3D* pos) const
 Bool Weapon::isWithinAttackRange(const Object *source, const Object *target) const
 {
 	Real distSqr;
-	Real attackRangeSqr = sqr(Weapon_elevatedRange(source, getAttackRange(source), target->getPosition()->z));
+	Real attackRangeSqr = sqr(Weapon_elevatedRange(source, getAttackRange(source), target));
 
 	if( !target->isKindOf(KINDOF_BRIDGE) )
 	{
@@ -2719,7 +2743,10 @@ Bool Weapon::isGoalPosWithinAttackRange(const Object *source, const Coord3D* goa
 	// of firing range.  jba.
 	// Note 2 - even with RATIONALIZE_ATTACK_RANGE, we still need to subtract 1/4 of a pathfind cell, 
 	// otherwise if it teters on the edge, attacks can fail.  jba. 
-	Real attackRangeSqr = sqr(getAttackRange(source)-(PATHFIND_CELL_SIZE_F*0.25f));
+	// The range is the one the goal's own height gives, so a goal below the target is a nearer one.
+	const Real attackRange = target ? Weapon_elevatedRange( source, getAttackRange( source ), target, goalPos )
+		: Weapon_elevatedRange( source, getAttackRange( source ), targetPos->z, goalPos );
+	Real attackRangeSqr = sqr(attackRange-(PATHFIND_CELL_SIZE_F*0.25f));
 
 	if (target != NULL)
 	{

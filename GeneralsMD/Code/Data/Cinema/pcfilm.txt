@@ -1,0 +1,26 @@
+# The Particle Cannon looks, over Scenarios/beamtwin.txt (seed 7, Easy AI, Twilight Flame), one take per
+# look with the Run copy of ParticleSystemReforged.ini swapped between takes. Both cannons are fired at
+# frame 60; the beams come down near frame 75 and burn about ten seconds. Heading h looks along
+# (-sin h, cos h).
+
+# A: the dishes as they fire, close, then pulled back so the beams climb out of the frame
+1.0   cut     1858 4405 0.45 0 -10
+1.2   shot
+2.4   shot
+2.6   zoom    0.75 1.6
+3.6   shot
+
+# B: wide over the GLA base, both beams sweeping through it
+4.4   cut     560 3330 1.0 0 0
+5.5   shot
+4.4   move    540 3300 5.0
+7.5   shot
+9.4   shot
+
+# C: close on the trench the white beam left round the command centre, turning slowly
+10.0  cut     560 3215 0.42 30 -14
+10.0  orbit   25 5.0
+11.0  shot
+13.0  shot
+15.0  shot
+16.0  end

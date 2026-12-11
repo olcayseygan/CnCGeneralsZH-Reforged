@@ -577,6 +577,7 @@ Data/Cinema/nohud.txt
 Data/Cinema/nukedome.txt
 Data/Cinema/nukefade.txt
 Data/Cinema/nukewarp.txt
+Data/Cinema/pcfilm.txt
 Data/Cinema/power_planes.txt
 Data/Cinema/pr281reactor.txt
 Data/Cinema/reachhills.txt
@@ -843,6 +844,7 @@ Data/Scenarios/baseintruder_tunnel.txt
 Data/Scenarios/baseintruder_worker.txt
 Data/Scenarios/beambase.txt
 Data/Scenarios/beamsteer.txt
+Data/Scenarios/beamtwin.txt
 Data/Scenarios/blastcheck.txt
 Data/Scenarios/bridgecross.txt
 Data/Scenarios/bridgelong.txt

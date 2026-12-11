@@ -17,7 +17,7 @@
 /// drawn here and not as EA's flag, laser and puck: Reforged graphics, the sheet loaded (tried once,
 /// on the first call), in a match, icons shown
 Bool W3DRallyMarkers_on( void );
-/// the flag and frame a building of this side plants (its template's Side: America, China, GLA, Turkiye
+/// the flag and frame a building of this side plants (its template's Side: America, China, GLA
 /// and their generals); anything else is America's
 Int W3DRallyMarkers_finishOf( const AsciiString &side );
 /// at the sync point, before the buildings are handed over

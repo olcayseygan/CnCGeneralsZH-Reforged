@@ -279,12 +279,6 @@ def glyph_sdf(kind, x, y, spin=0.0):
         wings = sd_poly(xr, np.abs(yr), [(0.16, 0), (0.0, 0.58), (-0.16, 0.58), (-0.08, 0)])
         tail = sd_poly(xr, np.abs(yr), [(-0.50, 0), (-0.62, 0.24), (-0.72, 0.24), (-0.70, 0)])
         return U(body, nose, wings, tail)
-    if kind == "ballistic":     # a ballistic missile coming straight down, its trail arcs over it
-        m = missile(x, y, 0.0, -0.05, -math.pi / 2, 1.30, 0.13)
-        arcs = U(sd_arc(x - 0.36, y - 0.55, 0.30, math.radians(100), math.radians(180), 0.035),
-                 sd_arc(x + 0.36, y - 0.55, 0.30, math.radians(0), math.radians(80), 0.035))
-        ground = U(sd_box(x - 0.48, y + 0.86, 0.20, 0.035), sd_box(x + 0.48, y + 0.86, 0.20, 0.035))
-        return U(m, arcs, ground)
     if kind == "artillery":     # shells falling in, the burst under them
         def shell(cx, cy, s):
             xs, ys = (x - cx) / s, (y - cy) / s
@@ -295,30 +289,11 @@ def glyph_sdf(kind, x, y, spin=0.0):
         burst = U(sd_arc(x, y + 0.62, 0.34, math.radians(20), math.radians(160), 0.045),
                   sd_arc(x, y + 0.62, 0.56, math.radians(35), math.radians(145), 0.04))
         return U(shell(0.0, 0.16, 1.15), shell(-0.48, 0.42, 0.85), shell(0.48, 0.42, 0.85), burst)
-    if kind == "swarm":         # loitering munitions closing on the middle
-        ds = []
-        for i in range(6):
-            a = math.pi / 2 + i * math.pi / 3
-            cx, cy = 0.70 * math.cos(a), 0.70 * math.sin(a)
-            xr, yr = rot(x - cx, y - cy, a + math.pi)
-            ds.append(sd_poly(xr, yr, [(0.16, 0), (-0.12, 0.13), (-0.05, 0), (-0.12, -0.13)]))
-        return U(*ds, np.abs(r - 0.22) - 0.05, r - 0.07)
-    if kind == "drones":        # a quadcopter seen from above
-        arms = U(sd_seg(x, y, -0.5, -0.5, 0.5, 0.5), sd_seg(x, y, -0.5, 0.5, 0.5, -0.5)) - 0.07
-        rotors = U(*[np.abs(sd_circle(x, y, sx * 0.55, sy * 0.55, 0.30)) - 0.05 for sx in (-1, 1) for sy in (-1, 1)])
-        hubs = U(*[sd_circle(x, y, sx * 0.55, sy * 0.55, 0.08) for sx in (-1, 1) for sy in (-1, 1)])
-        body = sd_box(x, y, 0.20, 0.26, 0.07)
-        return U(arms, rotors, hubs, body)
     if kind == "bolt":          # a bolt between two pulse arcs
         bolt = sd_poly(x, y, [(0.10, 0.96), (-0.40, 0.02), (-0.04, 0.02), (-0.20, -0.96), (0.42, 0.10), (0.06, 0.10), (0.34, 0.96)])
         arcs = U(sd_arc(x, y, 0.80, math.radians(140), math.radians(220), 0.05),
                  sd_arc(x, y, 0.80, math.radians(-40), math.radians(40), 0.05))
         return U(bolt, arcs)
-    if kind == "jam":           # an emitter whose waves are struck through
-        waves = U(*[U(sd_arc(x, y, rr, math.radians(-42), math.radians(42), 0.045),
-                      sd_arc(x, y, rr, math.radians(138), math.radians(222), 0.045)) for rr in (0.36, 0.58, 0.80)])
-        slash = sd_seg(x, y, -0.62, -0.78, 0.62, 0.78)
-        return U(cut(U(waves, r - 0.15), slash - 0.12), slash - 0.055)
     if kind == "mine":
         return mine(x, y, 1.15)
     if kind == "frenzy":        # an eight-point burst, hollow
@@ -344,13 +319,6 @@ def glyph_sdf(kind, x, y, spin=0.0):
         struts = sd_box(xr, yr, 0.32, 0.035)
         dish = sd_arc(xr, yr + 0.25, 0.20, math.radians(200), math.radians(340), 0.04)
         return U(body, cut(panels, grid), struts, dish)
-    if kind == "uav":           # a long-winged drone seen from above
-        fus = sd_box(x, y - 0.02, 0.11, 0.66, 0.09)
-        nose = sd_circle(x, y, 0, 0.56, 0.14)
-        wing = sd_poly(x, y, [(-0.98, 0.26), (0.98, 0.26), (0.94, 0.06), (-0.94, 0.06)])
-        tail = U(sd_seg(x, y, 0, -0.58, -0.36, -0.78), sd_seg(x, y, 0, -0.58, 0.36, -0.78)) - 0.065
-        prop = sd_box(x, y + 0.74, 0.20, 0.03)
-        return U(fus, nose, wing, tail, prop)
     if kind == "eye":           # an eye with its iris
         lens = np.maximum(sd_circle(x, y, 0, -0.52, 0.90), sd_circle(x, y, 0, 0.52, 0.90))
         rim = np.abs(lens) - 0.06
@@ -599,7 +567,7 @@ def turn_pieces():
 # circles, polygons and radius profiles in the finish of the side that owns the power, and the parts
 # are a handful of shapes laid by the code. America keeps the band above.
 
-SIDE_STEEL = {"China": (0.62, 0.58, 0.53), "Gla": (0.52, 0.50, 0.46), "Tur": (0.50, 0.53, 0.48)}
+SIDE_STEEL = {"China": (0.62, 0.58, 0.53), "Gla": (0.52, 0.50, 0.46)}
 RUST = np.array((0.46, 0.25, 0.12))
 
 
@@ -614,18 +582,13 @@ def side_bands():
             Hf = 2.6 * T * np.clip(-dl / 1.2, 0, 1) + 1.2 * T * np.clip((-dl - 2.6) / 0.4, 0, 1)
             shell, inlay = 9.5, 1.6
             colour = steel[None, None] * np.ones((h, 8, 1))
-        elif side == "Gla":                 # a soft uneven bevel, rust toward the edges, a scratch
+        else:                               # GLA: a soft uneven bevel, rust toward the edges, a scratch
             dl = np.abs(d) - 5.0
             Hf = 2.4 * T * np.clip(-dl / 2.2, 0, 1) ** 0.8
             shell, inlay = 9.0, 1.0
             m = np.clip((np.abs(d) - 2.6) / 2.0, 0, 1)[..., None]
             colour = steel[None, None] * (1 - 0.75 * m) + RUST[None, None] * (0.75 * m)
             colour = colour * (1 - 0.35 * cov(np.abs(d - 3.1) - 0.25, px))[..., None]
-        else:                               # Turkiye: one wide flat facet, matte
-            dl = np.abs(d) - 5.5
-            Hf = 1.5 * T * np.clip(-dl / 3.6, 0, 1)
-            shell, inlay = 9.0, 1.1
-            colour = steel[None, None] * np.ones((h, 8, 1))
         L = Layer(8, h)
         L.over(DARK, cov(np.abs(d) - shell, px) * 0.76)
         piece("MarkerBandShell" + side, L, kind="strip", across_k=20, blend="alpha", tint=False)
@@ -637,7 +600,7 @@ def side_bands():
         L = Layer(8, h)
         L.over((1, 1, 1), cov(np.abs(d) - inlay, px))
         piece("MarkerBandInlay" + side, L, kind="strip", across_k=20, blend="alpha", tint=True)
-    # a tinted hairline with its keyline, 4k across: tracks, fire lines, the Turkiye LED line
+    # a tinted hairline with its keyline, 4k across: tracks, fire lines
     h = int(4 * T)
     d = (h / 2 - (np.arange(h) + 0.5))[:, None] / T * np.ones((1, 8))
     L = Layer(8, h)
@@ -675,18 +638,6 @@ def side_studs():
     colour = np.array(SIDE_STEEL["Gla"]) * 0.7 + RUST * 0.3
     L.over(colour[None, None] * bevel(2.2 * T * np.clip(-hexd / 1.8, 0, 1))[..., None], cov(hexd, px))
     piece("MarkerStudGla", L, kind="quad", size_k=[18, 18], anchor=[0.5, 0.5], blend="alpha", tint=False)
-    # Turkiye: flush, a dark ring round a recessed hex
-    L = Layer(s, s)
-    L.over(np.array(SIDE_STEEL["Tur"]), cov(r - 5.6, px))
-    L.over(DARK, cov(np.abs(r - 5.0) - 0.8, px) * 0.85)
-    qx, qy = np.abs(X), np.abs(Y)
-    dd = np.minimum(kx * qx + ky * qy, 0)
-    qx, qy = qx - 2 * dd * kx, qy - 2 * dd * ky
-    qx = qx - np.clip(qx, -kz * 2.6, kz * 2.6)
-    hexd = np.hypot(qx, qy - 2.6) * np.sign(qy - 2.6)
-    L.over(np.array(SIDE_STEEL["Tur"])[None, None] * 0.8 * bevel(-1.2 * T * np.clip(-hexd / 1.2, 0, 1))[..., None],
-           cov(hexd, px))
-    piece("MarkerStudTur", L, kind="quad", size_k=[18, 18], anchor=[0.5, 0.5], blend="alpha", tint=False)
 
 
 def shapes():
@@ -770,10 +721,9 @@ GLYPHS = [("Guard", "guard", 1, 0), ("Drop", "drop", 1, 0), ("Strike", "strike",
           ("Para", "para", 1, 0), ("Crate", "crate", 1, 0), ("Leaflet", "leaflet", 1, 0),
           ("Volley", "volley", 1, 0), ("Bombs", "bombs", 1, 0), ("Blast", "blast", 1, 0),
           ("Flame", "flame", 1, 0), ("Scud", "scud", 1, 0), ("Beam", "beam", 1, 0),
-          ("Missile", "missile", 1, 0), ("Ballistic", "ballistic", 1, 0), ("Artillery", "artillery", 1, 0),
-          ("Swarm", "swarm", 1, 0), ("Drones", "drones", 1, 0), ("Bolt", "bolt", 1, 0),
-          ("Jam", "jam", 1, 0), ("Mine", "mine", 1, 0), ("Frenzy", "frenzy", 1, 0),
-          ("Wrench", "wrench", 1, 0), ("Satellite", "satellite", 1, 0), ("Uav", "uav", 1, 0),
+          ("Missile", "missile", 1, 0), ("Artillery", "artillery", 1, 0), ("Bolt", "bolt", 1, 0),
+          ("Mine", "mine", 1, 0), ("Frenzy", "frenzy", 1, 0),
+          ("Wrench", "wrench", 1, 0), ("Satellite", "satellite", 1, 0),
           ("Eye", "eye", 1, 0), ("Radar", "radar", 1, 0), ("Scramble", "scramble", 1, 0),
           ("Ambush", "ambush", 1, 0), ("Toxin", "toxin", 1, 0), ("Clean", "clean", 1, 0),
           ("Demine", "demine", 1, 0)]
@@ -879,9 +829,9 @@ TINTS = {"warm": (0.95, 0.90, 0.80), "gold": (0.97, 0.79, 0.24), "amber": (0.99,
 SHEET_TINT = {"Guard": "warm", "Drop": "gold", "Strike": "orange", "Nuke": "red", "Barrage": "amber",
               "Reticle": "orange", "Para": "gold", "Crate": "gold", "Leaflet": "gold", "Volley": "orange",
               "Bombs": "orange", "Blast": "orange", "Flame": "orange", "Scud": "red", "Beam": "red",
-              "Missile": "red", "Ballistic": "red", "Artillery": "amber", "Swarm": "amber", "Drones": "orange",
-              "Bolt": "amber", "Jam": "amber", "Mine": "amber", "Frenzy": "amber", "Wrench": "warm",
-              "Satellite": "warm", "Uav": "warm", "Eye": "warm", "Radar": "warm", "Scramble": "warm",
+              "Missile": "red", "Artillery": "amber",
+              "Bolt": "amber", "Mine": "amber", "Frenzy": "amber", "Wrench": "warm",
+              "Satellite": "warm", "Eye": "warm", "Radar": "warm", "Scramble": "warm",
               "Ambush": "amber", "Toxin": "orange", "Clean": "warm", "Demine": "warm"}
 
 

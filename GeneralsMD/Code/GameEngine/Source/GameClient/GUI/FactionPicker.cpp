@@ -320,7 +320,7 @@ static Bool isDrawn( const PickerCell &cell )
 {
 	if( s_custom )
 		return isTicked( cell );
-	return cell.poolBit >= 0 && !ThePlayerTemplateStore->getNthPlayerTemplate( cell.pick )->isRandomExcluded();
+	return cell.poolBit >= 0;
 }
 
 /// the pool bits of the armies the box lists; a template it hides keeps a bit nobody can untick
@@ -376,8 +376,7 @@ static Bool canConfirm( void )
 	return s_focus >= 0 || !s_custom || tickedCount() > 0;
 }
 
-/// a side with a RANDOM key: two or more armies a Random can be; a lone army a plain Random never
-/// draws (Turkiye) says EXPERIMENTAL instead
+/// a side with a RANDOM key: two or more armies a Random can be
 static Bool hasSideKey( const PickerGroup &g )
 {
 	Int drawable = 0;
@@ -386,17 +385,9 @@ static Bool hasSideKey( const PickerGroup &g )
 	return drawable > 1;
 }
 
-static Bool isExperimental( const PickerGroup &g )
-{
-	if( g.cells.size() != 1 || s_cells[ g.cells[ 0 ] ].pick == PLAYERTEMPLATE_OBSERVER )
-		return FALSE;
-	return ThePlayerTemplateStore->getNthPlayerTemplate( s_cells[ g.cells[ 0 ] ].pick )->isRandomExcluded();
-}
-
 //-------------------------------------------------------------------------------------------------
 /** The armies in the box, each under the first army of its side: a general's Side begins with his
-	* side's ("AmericaLaserGeneral" under "America"), so Turkiye, on America's BaseSide but a side of its
-	* own, heads its own group. */
+	* side's ("AmericaLaserGeneral" under "America"). */
 static void buildCells( void )
 {
 	std::vector<Int> candidates;
@@ -659,12 +650,7 @@ static void drawGroupHead( Int group, const ICoord2D &mouse )
 		inDraw > 0 || observer ? UIStyle::INK : UIStyle::MUTED );
 
 	GameFont *caps = LobbyMenuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
-	if( isExperimental( g ) )
-	{
-		const IRegion2D at = board( LEFT, g.top + 60, LEFT + HEAD_WIDTH - 8, g.top + 80 );
-		tracked( TheGameText->fetch( "GUI:FactionPickExperimental" ), caps, at.lo.x, at.lo.y, UIStyle::MUTED, 1.0f );
-	}
-	else if( hasSideKey( g ) )
+	if( hasSideKey( g ) )
 	{
 		// what a click on the side's name did before, said on a key: that side alone, at random
 		const Bool lit = s_custom && poolSide() == group;
@@ -696,9 +682,8 @@ static void drawGroupHead( Int group, const ICoord2D &mouse )
 			drawWrapped( key + 4, sentence( lead.strategy ), note, LEFT, top, LEFT + HEAD_WIDTH - 12, 19, min( 3, lines ), UIStyle::MUTED );
 	}
 
-	// a side of one army uses the row's free width: Turkiye's never drawn by a plain Random, the
-	// Observer what an observer gets
-	if( g.cells.size() == 1 )
+	// the Observer's row uses its free width for what an observer gets
+	if( g.cells.size() == 1 && observer )
 	{
 		const PickerCell &only = s_cells[ g.cells[ 0 ] ];
 		Int fx = 0, unusedY = 0;
@@ -707,17 +692,8 @@ static void drawGroupHead( Int group, const ICoord2D &mouse )
 		const Int fy = g.top + 8;
 		GameFont *body = LobbyMenuFont( UIStyle::MENU_TEXT_HINT );
 		const Int lines = max( 1, ( g.bottom - fy ) / 22 );
-		if( observer )
-		{
-			const Int y = drawWrapped( key + 2, TheGameText->fetch( "GUI:FactionPickObserverLine" ), body, fx, fy, LIST_RIGHT, 22, 1, UIStyle::INK );
-			drawWrapped( key + 5, TheGameText->fetch( "GUI:FactionPickObserverMore" ), body, fx, y + 6, LIST_RIGHT, 22, max( 1, min( 3, lines - 2 ) ), UIStyle::MUTED );
-		}
-		else if( isExperimental( g ) )
-		{
-			const Int y = drawWrapped( key + 2, TheGameText->fetch( "GUI:FactionPickTurkiyeLeft" ), body, fx, fy, LIST_RIGHT, 22, 2, UIStyle::MUTED );
-			if( !only.strategy.isEmpty() )
-				drawWrapped( key + 5, sentence( only.strategy ), body, fx, y + 6, LIST_RIGHT, 22, max( 1, min( 3, ( g.bottom - y - 10 ) / 22 ) ), UIStyle::INK );
-		}
+		const Int y = drawWrapped( key + 2, TheGameText->fetch( "GUI:FactionPickObserverLine" ), body, fx, fy, LIST_RIGHT, 22, 1, UIStyle::INK );
+		drawWrapped( key + 5, TheGameText->fetch( "GUI:FactionPickObserverMore" ), body, fx, y + 6, LIST_RIGHT, 22, max( 1, min( 3, lines - 2 ) ), UIStyle::MUTED );
 	}
 }
 
@@ -788,14 +764,16 @@ static void drawTheDraw( void )
 	const IRegion2D rule = board( DETAIL_LEFT, figureTop + 64, RIGHT, figureTop + 65 );
 	UIStyle::litLine( rule.lo.x, rule.lo.y, boxWidth( rule ), 1, UIStyle::FRAME );
 
-	// the pick's name in spaced capitals, and the line that says how the draw goes
+	// the pick's name in spaced capitals, and under Custom Selection the line that says how the draw goes
 	const Int nameTop = figureTop + 78;
 	GameFont *nameFont = LobbyMenuFont( UIStyle::MENU_TEXT_ROW_FIGURE + 8, TRUE );
 	const IRegion2D nameAt = board( DETAIL_LEFT, nameTop, RIGHT, nameTop + 44 );
 	const UnicodeString name = UIStyle::fitText( UIStyle::capitals( pickName() ), nameFont, boxWidth( nameAt ) );
 	tracked( name, nameFont, nameAt.lo.x, nameAt.lo.y + ( boxHeight( nameAt ) - heightOf( nameFont ) ) / 2, UIStyle::INK, 2.0f );
-	drawIn( key++, UIStyle::fitText( TheGameText->fetch( s_custom ? "GUI:FactionPickCustomLine" : "GUI:FactionPickAllLine" ), body,
-		boxWidth( nameAt ) ), body, board( DETAIL_LEFT, nameTop + 48, RIGHT, nameTop + 74 ), UIStyle::INK );
+	if( s_custom )
+		drawIn( key, UIStyle::fitText( TheGameText->fetch( "GUI:FactionPickCustomLine" ), body,
+			boxWidth( nameAt ) ), body, board( DETAIL_LEFT, nameTop + 48, RIGHT, nameTop + 74 ), UIStyle::INK );
+	key++;
 
 	// the armies in the draw, one column of rows while five fit, else two
 	const Int listTop = drawSectionHead( TheGameText->fetch( "GUI:FactionPickInTheDraw" ), DETAIL_LEFT, nameTop + 90, RIGHT, TRUE );
@@ -954,7 +932,7 @@ static void drawKey( Int key, const IRegion2D &box, const UnicodeString &words, 
 //-------------------------------------------------------------------------------------------------
 // The touch sheet (docs/plans/ANDROID-TOUCH-MENUS.md, the owner's 2026-12-04 rule that an opened
 // panel fills the safe area): one row a side, its Random of that side first, then its armies; the
-// lone armies (Turkiye, the Observer) share a last row after Random.  Every tile is a picture with
+// lone armies (the Observer) share a last row after Random.  Every tile is a picture with
 // its name on it, the tiles of a row share its width, the rows the body's height.  No tabs, no
 // tooltip, no key hints: a tap on a tile is the pick, and the Custom Selection pool stays the desktop's.
 //-------------------------------------------------------------------------------------------------

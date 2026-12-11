@@ -2003,7 +2003,7 @@ static GameWinDrawFunc s_commandTabButtonDraw = NULL;
 /// Per tab, set every frame by updateCommandTabButtons: the code-drawn ring on the open tab, only
 /// while it wears the idle buttons' borrowed pictures, whose pushed state is a faint tint.  A
 /// scheme's own tab art never gets it: its P (or O) image is the open look, lit in the side's colour,
-/// and the ring's blue fought China's red, GLA's orange and Turkiye's turquoise.
+/// and the ring's blue fought China's red and GLA's orange.
 static Bool s_commandTabRing[ ControlBar::COMMAND_TAB_COUNT ] = { TRUE, TRUE, TRUE };
 
 /// A tab button draws as a push button, and the open one then gets an outline two pixels wide in the

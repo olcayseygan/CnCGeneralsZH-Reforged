@@ -616,7 +616,7 @@ void ControlBar::layoutSidebar( void )
 	if( m_currentControlBarStage != CONTROL_BAR_STAGE_HIDDEN )
 		m_currentControlBarStage = CONTROL_BAR_STAGE_DEFAULT;
 
-	// what the world must not take a click through, for the group panel, the airlift panel, InGameUI
+	// what the world must not take a click through, for the group panel, InGameUI
 	IRegion2D left = hud.strip;
 	left.lo.x = MIN( hud.card.lo.x, hud.strip.lo.x );
 	left.lo.y = MIN( hud.card.lo.y, hud.strip.lo.y );

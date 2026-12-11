@@ -111,7 +111,6 @@
 #include "GameLogic/Module/DestroyModule.h"
 #include "GameLogic/Module/OpenContain.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
-#include "GameLogic/Module/RadarCoverageBehavior.h"
 #include "GameLogic/PartitionManager.h"
 #include "Common/ControlServer.h"
 #include "GameLogic/PolygonTrigger.h"
@@ -713,7 +712,7 @@ static Object * placeObjectAtPosition(Int slotNum, AsciiString objectTemplateNam
 }
 
 /** Small Map (SMALL-MAP-MODE.md) starts a side with its builder alone, standing on the start: the first starting
-	unit that is a dozer (StartingUnit0 for EA's sides, Turkiye's engineer team).  StartingBuilding stays in the INI,
+	unit that is a dozer (StartingUnit0 for EA's sides).  StartingBuilding stays in the INI,
 	since the lobby reads it to tell a playable faction. */
 static void placeSmallMapBuilder(Int slotNum, Coord3D pos, Player *pPlayer, const PlayerTemplate *pTemplate)
 {
@@ -6319,9 +6318,6 @@ void GameLogic::update( void )
 	{
 		ThePartitionManager->UPDATE();
 	}
-
-	// the radar's fogged contacts, against the shroud the partition update just settled
-	RadarCoverageBehavior::sweep();
 
 	tPartition = Clock_Ticks();
 

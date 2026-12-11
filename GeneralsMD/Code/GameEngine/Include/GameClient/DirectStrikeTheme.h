@@ -179,7 +179,6 @@ namespace DirectStrikeTheme
 		OBS_BOARD_TL, OBS_BOARD_T, OBS_BOARD_TR, OBS_BOARD_L, OBS_BOARD_C, OBS_BOARD_R, OBS_BOARD_BL, OBS_BOARD_B, OBS_BOARD_BR,	///< open right and bottom
 		OBS_CARD_TL, OBS_CARD_T, OBS_CARD_TR, OBS_CARD_L, OBS_CARD_C, OBS_CARD_R, OBS_CARD_BL, OBS_CARD_B, OBS_CARD_BR,
 		OBS_HEAT,						///< the heat scale, 192x10, stretched
-		OBS_BADGE_TURKIYE,
 		OBS_ICON_POWER,			///< white, tinted
 		OBS_ICON_CROWN,
 		OBS_ICON_STAR,
@@ -214,7 +213,7 @@ namespace DirectStrikeTheme
 	/// a lit piece's halo past its core on every side, at 1080: it is drawn at its core grown by this
 	static const Real GLOW = 4.0f;
 
-	/// the set a screen wears: a base side's (0 America, Turkiye and a watcher too, 1 China, 2 GLA), or the common
+	/// the set a screen wears: a base side's (0 America and a watcher too, 1 China, 2 GLA), or the common
 	/// frame every player of a match shares, which is no side and so stands after the count
 	enum Side { SIDE_AMERICA, SIDE_CHINA, SIDE_GLA, SIDE_COUNT, SIDE_COMMON = SIDE_COUNT };
 	Side sideOf( const AsciiString &side );

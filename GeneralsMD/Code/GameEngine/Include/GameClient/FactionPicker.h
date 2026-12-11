@@ -42,7 +42,7 @@ void FactionPickerDetach( void );
 /// the screen opens on it
 void FactionPickerSyncRandom( GameWindow *combo, Int pick );
 /// -factionpicker: the next room that attaches opens the screen on its first seat, custom shows the
-/// pool, and a side's name (America, China, GLA, Turkiye) narrows the pool to that side as a click on
+/// pool, and a side's name (America, China, GLA) narrows the pool to that side as a click on
 /// its heading does
 void FactionPickerOpenOnStart( Bool custom, const char *side );
 

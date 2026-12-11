@@ -1131,7 +1131,6 @@ Bool AIUpdateInterface::chooseLocomotorSetExplicit(LocomotorSetType wst)
 			if (lt)
 				m_locomotorSet.addLocomotor(lt);
 		}
-		m_locomotorSet.setSpeedScale(obj->getTemplate()->getSpeedScale());
 		m_curLocomotorSet = wst;
 		return TRUE;
 	}
@@ -7699,13 +7698,6 @@ Bool AIUpdateInterface::describeMoodScan( Bool calledByAI, Bool allowOutOfWeapon
 			rangeToFindWithin = weaponRange * (requireWithinWeaponRange ? 1.0f : ATTACK_MOVE_SEARCH_SCALE);
 	}
 
-	// Turkiye's artillery sees 100 and shoots 600: it takes what a spotter shows its player, out to its
-	// weapon's reach.  The fog filter below is what keeps that to targets the team actually sees, or
-	// that a radar of its player or an ally tracks moving in the fog (RadarCoverageBehavior::isTracked).
-	const Bool beyondVision = obj->getTemplate()->acquiresBeyondVision();
-	if (beyondVision)
-		rangeToFindWithin = max(rangeToFindWithin, obj->getLargestWeaponRange());
-
 	if (rangeToFindWithin <= 0.0f)
 		return FALSE;
 
@@ -7790,8 +7782,7 @@ Bool AIUpdateInterface::describeMoodScan( Bool calledByAI, Bool allowOutOfWeapon
 	// those maps and their scripts were made for an opponent whose units see into the fog.  On an
 	// official or random map every computer player, the civilians too, plays by the rule above.
 	const Player *controller = obj->getControllingPlayer();
-	if( controller && ( beyondVision ||
-			( calledByAI && ( controller->getPlayerType() == PLAYER_HUMAN || controller->isForkMapComputer() ) ) ) )
+	if( controller && calledByAI && ( controller->getPlayerType() == PLAYER_HUMAN || controller->isForkMapComputer() ) )
 	{
 		flags |= AI::UNFOGGED;
 	}

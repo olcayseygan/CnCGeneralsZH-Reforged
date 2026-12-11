@@ -112,7 +112,6 @@ namespace
 		"ObsBoardTL", "ObsBoardT", "ObsBoardTR", "ObsBoardL", "ObsBoardC", "ObsBoardR", "ObsBoardBL", "ObsBoardB", "ObsBoardBR",
 		"ObsCardTL", "ObsCardT", "ObsCardTR", "ObsCardL", "ObsCardC", "ObsCardR", "ObsCardBL", "ObsCardB", "ObsCardBR",
 		"ObsHeat",
-		"ObsBadgeTurkiye",
 		"ObsIconPower",
 		"ObsIconCrown",
 		"ObsIconStar",
@@ -144,7 +143,7 @@ namespace
 	};
 	static_assert( sizeof( PIECE_NAMES ) / sizeof( PIECE_NAMES[ 0 ] ) == PIECE_COUNT + 1, "PIECE_NAMES has one name a Piece" );
 
-	/// the sets' prefixes, the sidebar's, then the common frame's: Turkiye and a watcher wear America's
+	/// the sets' prefixes, the sidebar's, then the common frame's: a watcher wears America's
 	const char *const PREFIXES[ SIDE_COUNT + 1 ] = { "AmericaPro", "ChinaPro", "GLAPro", "CommonPro" };
 
 	/// a centre slice wider than this is a textured tile that repeats; the plain ones are 8 wide and stretch

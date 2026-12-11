@@ -45,7 +45,6 @@
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/DeliverPayloadAIUpdate.h"
 #include "GameLogic/Module/OCLSpecialPower.h"
-#include "GameLogic/Module/SwarmStrikeSpecialPower.h"
 #include "GameLogic/Module/SpecialPowerModule.h"
 #include "GameLogic/Module/SpectreGunshipDeploymentUpdate.h"
 #include "GameLogic/Module/SpectreGunshipUpdate.h"
@@ -117,7 +116,6 @@ static const Tint TINT_BLUE = { 0.46f, 0.62f, 1.00f };	///< the EMP: Generals bl
 static const Tint TINT_RECON = { 0.56f, 0.86f, 1.00f };	///< reveals and scans: a pale cyan after the Uplink cursor, more than white on sand
 static const Tint TINT_TOXIN = { 0.50f, 0.93f, 0.30f };	///< anthrax, the retail cursor's green
 static const Tint TINT_GAMMA = { 0.36f, 0.96f, 0.78f };	///< Anthrax Gamma
-static const Tint TINT_LED = { 0.22f, 0.88f, 0.80f };		///< Turkiye's LED line, as on its command bar
 static const Tint TINT_LACQ = { 0.80f, 0.14f, 0.11f };	///< China's red lacquer
 static const Tint TINT_STEEL = { 0.60f, 0.61f, 0.64f };	///< a hairline in plain steel
 static const Tint TINT_DARK = { 0.05f, 0.05f, 0.06f };
@@ -125,8 +123,8 @@ static const Tint TINT_RADAR = { 0.75f, 0.95f, 0.75f };
 static const Tint TINT_PIP = { 1.00f, 0.92f, 0.15f };		///< the cursors' yellow pip
 
 /** The side whose finish a power's frame wears: America's satin steel, China's crisp terraced
-	* chamfer, the GLA's rusty uneven bevel, Turkiye's one flat facet with its turquoise LED line. */
-enum Finish { FINISH_USA, FINISH_CHINA, FINISH_GLA, FINISH_TUR };
+	* chamfer, the GLA's rusty uneven bevel. */
+enum Finish { FINISH_USA, FINISH_CHINA, FINISH_GLA };
 
 static Real clamp01( Real x )
 {
@@ -206,14 +204,14 @@ enum Piece
 	P_STUD, P_STUD_DOT, P_TICK, P_TICK_MAJOR, P_TURN_BAND, P_TURN_DASH,
 	// every power's own glyph, one picture each (Tools/ground_markers.py GLYPHS)
 	P_GLYPH_PARA, P_GLYPH_CRATE, P_GLYPH_LEAFLET, P_GLYPH_VOLLEY, P_GLYPH_BOMBS, P_GLYPH_BLAST,
-	P_GLYPH_FLAME, P_GLYPH_SCUD, P_GLYPH_BEAM, P_GLYPH_MISSILE, P_GLYPH_BALLISTIC, P_GLYPH_ARTILLERY,
-	P_GLYPH_SWARM, P_GLYPH_DRONES, P_GLYPH_BOLT, P_GLYPH_JAM, P_GLYPH_MINE, P_GLYPH_FRENZY,
-	P_GLYPH_WRENCH, P_GLYPH_SATELLITE, P_GLYPH_UAV, P_GLYPH_EYE, P_GLYPH_RADAR, P_GLYPH_SCRAMBLE,
+	P_GLYPH_FLAME, P_GLYPH_SCUD, P_GLYPH_BEAM, P_GLYPH_MISSILE, P_GLYPH_ARTILLERY,
+	P_GLYPH_BOLT, P_GLYPH_MINE, P_GLYPH_FRENZY,
+	P_GLYPH_WRENCH, P_GLYPH_SATELLITE, P_GLYPH_EYE, P_GLYPH_RADAR, P_GLYPH_SCRAMBLE,
 	P_GLYPH_AMBUSH, P_GLYPH_TOXIN, P_GLYPH_CLEAN, P_GLYPH_DEMINE,
 	// the sides' bands, four layers each in Finish order after America's (Shell, SteelA, SteelB, Inlay)
 	P_SIDE_BANDS,
-	P_HAIR = P_SIDE_BANDS + 12, P_SOLID,
-	P_STUD_CHINA, P_STUD_GLA, P_STUD_TUR,
+	P_HAIR = P_SIDE_BANDS + 8, P_SOLID,
+	P_STUD_CHINA, P_STUD_GLA,
 	// the parts every power's frame is built of (Tools/ground_markers.py shapes)
 	P_SHAPE_TILE, P_SHAPE_DISC, P_SHAPE_TRI, P_SHAPE_PARA, P_SHAPE_PLUS, P_SHAPE_CROSS, P_SHAPE_DIAMOND,
 	P_SHAPE_RING, P_SHAPE_TONGUE, P_SHAPE_TANK, P_SHAPE_BLOCK, P_SHAPE_LID, P_SHAPE_DART,
@@ -240,15 +238,14 @@ static const char *const PIECE_NAMES[ P_COUNT ] =
 	"MarkerSegmentInlay", "MarkerSegmentSteelA", "MarkerSegmentSteelB",
 	"MarkerStud", "MarkerStudDot", "MarkerTick", "MarkerTickMajor", "MarkerTurnBand", "MarkerTurnDash",
 	"MarkerGlyphPara", "MarkerGlyphCrate", "MarkerGlyphLeaflet", "MarkerGlyphVolley", "MarkerGlyphBombs", "MarkerGlyphBlast",
-	"MarkerGlyphFlame", "MarkerGlyphScud", "MarkerGlyphBeam", "MarkerGlyphMissile", "MarkerGlyphBallistic", "MarkerGlyphArtillery",
-	"MarkerGlyphSwarm", "MarkerGlyphDrones", "MarkerGlyphBolt", "MarkerGlyphJam", "MarkerGlyphMine", "MarkerGlyphFrenzy",
-	"MarkerGlyphWrench", "MarkerGlyphSatellite", "MarkerGlyphUav", "MarkerGlyphEye", "MarkerGlyphRadar", "MarkerGlyphScramble",
+	"MarkerGlyphFlame", "MarkerGlyphScud", "MarkerGlyphBeam", "MarkerGlyphMissile", "MarkerGlyphArtillery",
+	"MarkerGlyphBolt", "MarkerGlyphMine", "MarkerGlyphFrenzy",
+	"MarkerGlyphWrench", "MarkerGlyphSatellite", "MarkerGlyphEye", "MarkerGlyphRadar", "MarkerGlyphScramble",
 	"MarkerGlyphAmbush", "MarkerGlyphToxin", "MarkerGlyphClean", "MarkerGlyphDemine",
 	"MarkerBandShellChina", "MarkerBandSteelAChina", "MarkerBandSteelBChina", "MarkerBandInlayChina",
 	"MarkerBandShellGla", "MarkerBandSteelAGla", "MarkerBandSteelBGla", "MarkerBandInlayGla",
-	"MarkerBandShellTur", "MarkerBandSteelATur", "MarkerBandSteelBTur", "MarkerBandInlayTur",
 	"MarkerHair", "MarkerSolid",
-	"MarkerStudChina", "MarkerStudGla", "MarkerStudTur",
+	"MarkerStudChina", "MarkerStudGla",
 	"MarkerShapeTile", "MarkerShapeDisc", "MarkerShapeTri", "MarkerShapePara", "MarkerShapePlus", "MarkerShapeCross", "MarkerShapeDiamond",
 	"MarkerShapeRing", "MarkerShapeTongue", "MarkerShapeTank", "MarkerShapeBlock", "MarkerShapeLid", "MarkerShapeDart",
 };
@@ -460,9 +457,9 @@ enum Glyph
 	GLYPH_NONE, GLYPH_GUARD, GLYPH_DROP, GLYPH_STRIKE, GLYPH_BARRAGE, GLYPH_NUKE, GLYPH_RETICLE,
 	// every power's own, after the spinning ones; GLYPH_PARA + i draws P_GLYPH_PARA + i
 	GLYPH_PARA, GLYPH_CRATE, GLYPH_LEAFLET, GLYPH_VOLLEY, GLYPH_BOMBS, GLYPH_BLAST,
-	GLYPH_FLAME, GLYPH_SCUD, GLYPH_BEAM, GLYPH_MISSILE, GLYPH_BALLISTIC, GLYPH_ARTILLERY,
-	GLYPH_SWARM, GLYPH_DRONES, GLYPH_BOLT, GLYPH_JAM, GLYPH_MINE, GLYPH_FRENZY,
-	GLYPH_WRENCH, GLYPH_SATELLITE, GLYPH_UAV, GLYPH_EYE, GLYPH_RADAR, GLYPH_SCRAMBLE,
+	GLYPH_FLAME, GLYPH_SCUD, GLYPH_BEAM, GLYPH_MISSILE, GLYPH_ARTILLERY,
+	GLYPH_BOLT, GLYPH_MINE, GLYPH_FRENZY,
+	GLYPH_WRENCH, GLYPH_SATELLITE, GLYPH_EYE, GLYPH_RADAR, GLYPH_SCRAMBLE,
 	GLYPH_AMBUSH, GLYPH_TOXIN, GLYPH_CLEAN, GLYPH_DEMINE
 };
 /** Every ground-aimed power's own marker (the 2026-11-23 decals' unique/DESIGNS.md): its frame, its
@@ -475,11 +472,10 @@ enum Design
 	DESIGN_COMANCHE, DESIGN_DEMINE,
 	DESIGN_ARTILLERY, DESIGN_MINES, DESIGN_EMP, DESIGN_CCARPET, DESIGN_NAPALM, DESIGN_FRENZY, DESIGN_NEUTRON,
 	DESIGN_HNAPALM, DESIGN_HNUKE, DESIGN_TANKDROP,
-	DESIGN_SCUD, DESIGN_ANTHRAX, DESIGN_AMBUSH, DESIGN_GPS, DESIGN_RADAR,
-	DESIGN_KARGU, DESIGN_UAV, DESIGN_TAYFUN, DESIGN_SWARM, DESIGN_BLIND, DESIGN_RAPID, DESIGN_ALLYAID, DESIGN_COMMANDO
+	DESIGN_SCUD, DESIGN_ANTHRAX, DESIGN_AMBUSH, DESIGN_GPS, DESIGN_RADAR
 };
 /// a general's or a caster's variant of a design
-enum Variant { VARIANT_NONE, VARIANT_MOAB, VARIANT_NUKE, VARIANT_CHEM, VARIANT_DEMO, VARIANT_BERET };
+enum Variant { VARIANT_NONE, VARIANT_MOAB, VARIANT_NUKE, VARIANT_CHEM, VARIANT_DEMO };
 
 /** One zone with whatever goes with it: the aimed cursor (rebuilt every sync point), a click in its
 	* short release, or a selected guard's quiet circle. */
@@ -504,7 +500,6 @@ struct Marker
 	Bool dead;
 	// the lane from the map's edge
 	Bool lane, gap, arrow, exitStub;
-	Bool fromCaster;					///< the lane starts at the caster (a swarm), and no delivery plane flies it
 	Real ex, ey;							///< E
 	Real endX, endY;					///< where the lane ends: the target, or the Spectre's orbit
 	Real ux, uy, L;
@@ -524,7 +519,6 @@ struct Marker
 	Real hx, hy;
 	Real cx0, cy0;
 	Int dropPiece;
-	Int swarmCount;
 	Real planeSpeed;					///< the delivery plane's cruise speed, nought when the preview had none
 	// the ground, and the water over it: the parts on water are drawn after the water
 	HeightGrid grid, water;
@@ -541,11 +535,11 @@ struct Marker
 		x( 0.0f ), y( 0.0f ), z( 0.0f ), R( 0.0f ), rFrom( 0.0f ), rMs( 0 ), k( 1.0f ),
 		pressMs( 0 ), clickMs( 0 ), caster( INVALID_ID ), guarding( FALSE ),
 		fadeMs( 0 ), fadeSeconds( 0.5f ), dead( FALSE ),
-		lane( FALSE ), gap( FALSE ), arrow( FALSE ), exitStub( FALSE ), fromCaster( FALSE ), ex( 0.0f ), ey( 0.0f ), endX( 0.0f ), endY( 0.0f ),
+		lane( FALSE ), gap( FALSE ), arrow( FALSE ), exitStub( FALSE ), ex( 0.0f ), ey( 0.0f ), endX( 0.0f ), endY( 0.0f ),
 		ux( 1.0f ), uy( 0.0f ), L( 0.0f ), half( 0.0f ), chevUntil( 0.0f ),
 		turn( FALSE ), rmin( 0.0f ), rmax( 0.0f ), rnom( 0.0f ), side( 1.0f ), lastPast( 0.0f ),
 		orbit( FALSE ), Ro( 0.0f ), design( 0 ), finish( 0 ), variant( 0 ), hx( 0.0f ), hy( 0.0f ),
-		cx0( 0.0f ), cy0( 0.0f ), dropPiece( P_DROP ), swarmCount( 3 ), planeSpeed( 0.0f ),
+		cx0( 0.0f ), cy0( 0.0f ), dropPiece( P_DROP ), planeSpeed( 0.0f ),
 		gridMs( 0 ), laneMs( 0 ), zoneWet( FALSE ), laneWet( FALSE ), wet( FALSE )
 	{
 		tint = TINT_WARM;
@@ -602,7 +596,7 @@ static const ModuleData *findTemplateModule( const ThingTemplate *tmpl, const ch
 	return NULL;
 }
 
-/// the caster's OCLSpecialPower for this power, found the way OCLSpecialPower::findAirlift finds one
+/// the caster's OCLSpecialPower for this power
 static const OCLSpecialPower *findOCLPower( const Object *caster, const SpecialPowerTemplate *power )
 {
 	static const NameKeyType key_OCLSpecialPower = NAMEKEY( "OCLSpecialPower" );
@@ -617,41 +611,8 @@ static const OCLSpecialPower *findOCLPower( const Object *caster, const SpecialP
 	return NULL;
 }
 
-/// whether this power is the caster's SwarmStrikeSpecialPower (the Kargu swarm, the swarm munition)
-static Bool findSwarmPower( const Object *caster, const SpecialPowerTemplate *power )
-{
-	static const NameKeyType key_SwarmStrikeSpecialPower = NAMEKEY( "SwarmStrikeSpecialPower" );
-	for( BehaviorModule **m = caster->getBehaviorModules(); *m; ++m )
-		if( (*m)->getModuleNameKey() == key_SwarmStrikeSpecialPower
-				&& ( (const SpecialPowerModule *)( *m ) )->getSpecialPowerTemplate() == power )
-			return TRUE;
-	return FALSE;
-}
-
-/** How many munitions a swarm power sends, read as SwarmStrikeSpecialPower reads it: the first
-	* UpgradeTargetCount whose sciences the caster's player all owns, else TargetCount; read only. */
-static Int swarmTargetCount( const Object *caster, const SpecialPowerTemplate *power )
-{
-	if( caster == NULL || power == NULL )
-		return 3;
-	const Player *player = caster->getControllingPlayer();
-	const ModuleInfo &info = caster->getTemplate()->getBehaviorModuleInfo();
-	for( Int i = 0; i < info.getCount(); ++i )
-	{
-		if( info.getNthName( i ).compareNoCase( "SwarmStrikeSpecialPower" ) != 0 )
-			continue;
-		const SwarmStrikeSpecialPowerModuleData *data = (const SwarmStrikeSpecialPowerModuleData *)info.getNthData( i );
-		if( data == NULL || data->m_specialPowerTemplate != power )
-			continue;
-		const SwarmStrikeSpecialPowerModuleData::UpgradeTargetCount *up = findFirstOwnedEntry( player, data->m_upgradeTargetCount );
-		return up != NULL ? up->m_count : data->m_targetCount;
-	}
-	return 3;
-}
-
 /** Every power's own glyph, by a piece of its template's name, first match wins: the cursor type is
-	* shared (the leaflets, the MOAB and the Kargu swarm all aim with the Daisy Cutter's) and so is the
-	* power's enum (the fork's Turkiye powers borrow retail ones), but every general's copy of a power
+	* shared (the leaflets and the MOAB both aim with the Daisy Cutter's), but every general's copy of a power
 	* keeps its name after a prefix (AirF_, Nuke_, Infa_, Tank_, SupW_, Lazr_, Slth_, Demo_, Early_). */
 struct PowerGlyph
 {
@@ -662,12 +623,9 @@ static const PowerGlyph POWER_GLYPHS[] =
 {
 	{ "SpectreGunship", GLYPH_RETICLE },
 	{ "ParticleUplinkCannon", GLYPH_BEAM },	{ "LaserCannon", GLYPH_BEAM },
-	{ "CruiseMissile", GLYPH_MISSILE },			{ "TurkiyeTayfun", GLYPH_BALLISTIC },
+	{ "CruiseMissile", GLYPH_MISSILE },
 	{ "NeutronMissile", GLYPH_NUKE },				{ "NukeDrop", GLYPH_NUKE },					{ "HelixNukeBomb", GLYPH_NUKE },
 	{ "ScudStorm", GLYPH_SCUD },
-	{ "TurkiyeKarguSwarm", GLYPH_DRONES },	{ "TurkiyeSwarmMunition", GLYPH_SWARM },
-	{ "TurkiyeElectronicBlinding", GLYPH_JAM },	{ "TurkiyeUavRecon", GLYPH_UAV },
-	{ "TurkiyeAllyAid", GLYPH_CRATE },			{ "TurkiyeRapidDeployment", GLYPH_PARA },	{ "TurkiyeCommandoRaid", GLYPH_PARA },
 	{ "Paradrop", GLYPH_PARA },							{ "CrateDrop", GLYPH_CRATE },				{ "LeafletDrop", GLYPH_LEAFLET },
 	{ "A10Thunderbolt", GLYPH_VOLLEY },			{ "CarpetBomb", GLYPH_BOMBS },			{ "DaisyCutter", GLYPH_BLAST },
 	{ "NapalmBomb", GLYPH_FLAME },					{ "NapalmStrike", GLYPH_FLAME },		{ "AnthraxBomb", GLYPH_TOXIN },
@@ -702,13 +660,10 @@ static const PowerDesign POWER_DESIGNS[] =
 {
 	{ "SpectreGunship", DESIGN_SPECTRE, FINISH_USA },					{ "ParticleUplinkCannon", DESIGN_PARTICLE, FINISH_USA },
 	{ "LaserCannon", DESIGN_LASER, FINISH_USA },							{ "CruiseMissile", DESIGN_CRUISE, FINISH_USA },
-	{ "TurkiyeTayfun", DESIGN_TAYFUN, FINISH_TUR },						{ "HelixNukeBomb", DESIGN_HNUKE, FINISH_CHINA },
+	{ "HelixNukeBomb", DESIGN_HNUKE, FINISH_CHINA },
 	{ "NapalmBomb", DESIGN_HNAPALM, FINISH_CHINA },						{ "NeutronMissile", DESIGN_NEUTRON, FINISH_CHINA },
 	{ "NukeDrop", DESIGN_NEUTRON, FINISH_GLA },								{ "ScudStorm", DESIGN_SCUD, FINISH_GLA },
-	{ "TurkiyeKarguSwarm", DESIGN_KARGU, FINISH_TUR },				{ "TurkiyeSwarmMunition", DESIGN_SWARM, FINISH_TUR },
-	{ "TurkiyeElectronicBlinding", DESIGN_BLIND, FINISH_TUR },	{ "TurkiyeUavRecon", DESIGN_UAV, FINISH_TUR },
-	{ "TurkiyeAllyAid", DESIGN_ALLYAID, FINISH_TUR },					{ "TurkiyeRapidDeployment", DESIGN_RAPID, FINISH_TUR },
-	{ "TurkiyeCommandoRaid", DESIGN_COMMANDO, FINISH_TUR },		{ "TankParadrop", DESIGN_TANKDROP, FINISH_CHINA },
+	{ "TankParadrop", DESIGN_TANKDROP, FINISH_CHINA },
 	{ "Paradrop", DESIGN_PARADROP, FINISH_USA },							{ "CrateDrop", DESIGN_CRATE, FINISH_USA },
 	{ "LeafletDrop", DESIGN_LEAFLET, FINISH_USA },						{ "A10Thunderbolt", DESIGN_A10, FINISH_USA },
 	{ "ChinaCarpetBomb", DESIGN_CCARPET, FINISH_CHINA },			{ "CarpetBomb", DESIGN_B3, FINISH_USA },
@@ -730,7 +685,7 @@ static Bool startsWith( const char *s, const char *prefix )
 /** The power's own design and the finish it wears.  The finish is the caster's side (a China
 	* general's paradrop wears China's), the table's when no caster is known.  The weapon cursors with no
 	* power name their design by the cursor: clear mines, and the scatter area of the Comanche's rocket
-	* pods or the Maroon Beret's Kargu drones. */
+	* pods. */
 static void pickDesign( Marker &m, const SpecialPowerTemplate *power, const Object *caster )
 {
 	m.design = DESIGN_NONE;
@@ -755,12 +710,7 @@ static void pickDesign( Marker &m, const SpecialPowerTemplate *power, const Obje
 	else if( m.type == RADIUSCURSOR_CLEARMINES )
 		m.design = DESIGN_DEMINE;
 	else if( m.type == RADIUSCURSOR_ATTACK_SCATTER_AREA )
-	{
-		const Bool beret = casterName != NULL && strstr( casterName, "MaroonBeret" ) != NULL;
-		m.design = beret ? DESIGN_KARGU : DESIGN_COMANCHE;
-		m.finish = beret ? FINISH_TUR : FINISH_USA;
-		m.variant = beret ? VARIANT_BERET : VARIANT_NONE;
-	}
+		m.design = DESIGN_COMANCHE;
 	if( m.design == DESIGN_NONE && m.type == RADIUSCURSOR_AMBULANCE )
 		m.design = DESIGN_AMBULANCE;
 	if( startsWith( casterName, "Chem_" ) )
@@ -776,8 +726,6 @@ static void pickDesign( Marker &m, const SpecialPowerTemplate *power, const Obje
 			m.finish = FINISH_CHINA;
 		else if( startsWith( base.str(), "GLA" ) )
 			m.finish = FINISH_GLA;
-		else if( startsWith( base.str(), "Turk" ) )
-			m.finish = FINISH_TUR;
 		else if( startsWith( base.str(), "USA" ) || startsWith( base.str(), "America" ) )
 			m.finish = FINISH_USA;
 	}
@@ -902,7 +850,6 @@ static void planSpectre( Marker &m, const Object *caster )
 static void planLane( Marker &m, const Object *caster, const SpecialPowerTemplate *power )
 {
 	m.lane = FALSE;
-	m.fromCaster = FALSE;
 	m.planeSpeed = 0.0f;
 	m.gap = TRUE;
 	m.arrow = TRUE;
@@ -920,20 +867,9 @@ static void planLane( Marker &m, const Object *caster, const SpecialPowerTemplat
 		planSpectre( m, caster );
 		return;
 	}
-	if( findSwarmPower( caster, power ) )
-	{
-		// the Kargu drones scramble off the caster's own runways and the swarm munition flies from it,
-		// so the run starts at the building, not at the map's edge, and ends in the dive
-		if( setLaneEnds( m, caster->getPosition()->x, caster->getPosition()->y, m.x, m.y ) )
-		{
-			m.exitStub = FALSE;
-			m.fromCaster = TRUE;
-		}
-		return;
-	}
 
 	const OCLSpecialPower *sp = findOCLPower( caster, power );
-	if( sp == NULL || sp->isAirlift() || sp->getCreateLoc() != CREATE_AT_EDGE_NEAR_SOURCE )
+	if( sp == NULL || sp->getCreateLoc() != CREATE_AT_EDGE_NEAR_SOURCE )
 		return;
 	const Coord3D edge = TheTerrainLogic->findClosestEdgePoint( caster->getPosition() );
 	if( !setLaneEnds( m, edge.x, edge.y, m.x, m.y ) )
@@ -1026,8 +962,8 @@ static void setHeading( Marker &m, Real fx, Real fy, Real tx, Real ty )
 
 /** What a design changes in the marker: its tint where it is not its family's, what stands for a drop
 	* on the run, the arrow at the rim (a frame that is no circle has none), and a heading:
-	* the shells' flight from the far corner, the airlift's from the nearest edge, a line from the caster. */
-static void describeDesign( Marker &m, const Object *caster, const SpecialPowerTemplate *power )
+	* the shells' flight from the far corner, a line from the caster. */
+static void describeDesign( Marker &m, const Object *caster )
 {
 	m.hx = 0.0f;
 	m.hy = 0.0f;
@@ -1060,16 +996,6 @@ static void describeDesign( Marker &m, const Object *caster, const SpecialPowerT
 			break;
 		case DESIGN_NAPALM:		m.arrow = FALSE;	break;
 		case DESIGN_TANKDROP:	m.dropPiece = P_SHAPE_DISC;	m.arrow = FALSE;	break;
-		case DESIGN_RAPID:		m.dropPiece = P_SHAPE_PARA;	m.arrow = FALSE;	m.tint = TINT_GOLD;	break;
-		case DESIGN_COMMANDO:	m.dropPiece = P_SHAPE_PARA;	m.arrow = FALSE;	m.tint = TINT_GOLD;	break;
-		case DESIGN_ALLYAID:
-			m.tint = TINT_GOLD;
-			if( caster )
-			{
-				const Coord3D edge = TheTerrainLogic->findClosestEdgePoint( caster->getPosition() );
-				setHeading( m, edge.x, edge.y, m.x, m.y );
-			}
-			break;
 		case DESIGN_ARTILLERY:
 		{
 			const Coord3D corner = TheTerrainLogic->findFarthestEdgePoint( &target );
@@ -1083,20 +1009,12 @@ static void describeDesign( Marker &m, const Object *caster, const SpecialPowerT
 			break;
 		case DESIGN_EMP:			m.tint = TINT_BLUE;	break;
 		case DESIGN_ANTHRAX:	m.tint = m.variant == VARIANT_CHEM ? TINT_GAMMA : TINT_TOXIN;	break;
-		case DESIGN_KARGU:		m.tint = TINT_ORANGE;	break;
-		case DESIGN_SWARM:
-			m.tint = TINT_ORANGE;
-			m.swarmCount = swarmTargetCount( caster, power );
-			break;
 		case DESIGN_LASER:
-		case DESIGN_TAYFUN:
 		case DESIGN_PARTICLE:	m.tint = TINT_RED;	break;
-		case DESIGN_BLIND:		m.tint = TINT_AMBER;	break;
 		case DESIGN_SPYSAT:
 		case DESIGN_SPYDRONE:
 		case DESIGN_RADAR:
-		case DESIGN_GPS:
-		case DESIGN_UAV:			m.tint = TINT_RECON;	break;
+		case DESIGN_GPS:			m.tint = TINT_RECON;	break;
 		case DESIGN_AMBULANCE:
 		case DESIGN_DEMINE:
 		case DESIGN_REPAIR:		m.tint = TINT_WARM;	break;
@@ -1145,7 +1063,7 @@ static void describe( Marker &m, const InGameUI::GroundMarkerAim &aim )
 	}
 
 	pickDesign( m, aim.power, caster );
-	describeDesign( m, caster, aim.power );
+	describeDesign( m, caster );
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1216,16 +1134,13 @@ static void cursorFrame( const Marker &m, Real R, Real &along, Real &across )
 		case DESIGN_SPYSAT:			along = across = 0.92f * R;	break;
 		case DESIGN_ARTILLERY:	along = across = 0.9f * R;	break;
 		case DESIGN_TANKDROP:		along = across = 0.8f * R;	break;
-		case DESIGN_COMMANDO:		along = across = 0.944f * R + 10.0f * m.k;	break;		// past its turning brackets (0.944R, 3k thick), close-in included
 		case DESIGN_CRUISE:			along = across = 0.744f * R;	break;
 		case DESIGN_NEUTRON:		along = across = R + 40.0f * m.k;	break;		// clear outside its countdown ring at R + 26k
 		case DESIGN_REPAIR:			along = across = R + 30.0f * m.k;	break;		// outside the gear's teeth (to R + 17k), close-in included
 		case DESIGN_PARADROP:		along = across = 1.07f * R;	break;		// outside the canopy's bulge
-		case DESIGN_RAPID:			along = across = 0.62f * R;	break;
 		case DESIGN_NAPALM:			along = 0.55f * R;	across = 1.15f * R;	break;
 		case DESIGN_B3:					along = across = 52.0f;	break;
 		case DESIGN_CCARPET:		along = across = 46.0f;	break;
-		case DESIGN_ALLYAID:		along = 60.0f;	across = 140.0f;	break;
 		default:								break;
 	}
 }
@@ -2244,7 +2159,6 @@ static Int studPiece( Int finish )
 	{
 		case FINISH_CHINA:	return P_STUD_CHINA;
 		case FINISH_GLA:		return P_STUD_GLA;
-		case FINISH_TUR:		return P_STUD_TUR;
 		default:						return P_STUD;
 	}
 }
@@ -2252,13 +2166,11 @@ static Int studPiece( Int finish )
 /** The thin and refined look (the owner's pick, 2026-11-24): every power's band is drawn at BAND_THIN
 	* of the width its design names.  The lanes keep their own widths. */
 static const Real BAND_THIN = 0.5f;
-static const Real LED_SHIFT = -0.19f;		///< Turkiye's LED line, times the steel's width, from the band's middle
-static const Real LED_WIDTH = 0.06f;
 
 /** The cursor look (the owner's pick, 2026-11-24, over cursor_vs_marker.png): a band is one flat stroke
 	* in the power's colour with the cursors' dark line round it (MarkerHair, FLAT_WIDE times the steel's
 	* width), no steel gradient; a band drawn without its inlay is the same stroke dimmed to FLAT_DIM, for
-	* the countdowns lit on top of it.  The side shows only in its trim: studs, Turkiye's LED line.
+	* the countdowns lit on top of it.  The side shows only in its trim: studs.
 	* 2026-11-26, the cursors' fineness: FLAT_WIDE 1.3 to 0.6, and HAIR_THIN on top, so a band's stroke
 	* is 0.21 of the width its design names where it was 0.65. */
 static const Real FLAT_WIDE = 0.6f;
@@ -2274,25 +2186,13 @@ static void flatArc( Real cx, Real cy, Real r, Real across, Real a0, Real a1, co
 static void bandArc( Int finish, Real cx, Real cy, Real r, Real across, Real a0, Real a1, const Tint &tint, Real alpha,
 										 Real glow = 1.0f, Bool inlay = TRUE )
 {
-	const Real s = BAND_THIN * across;
 	flatArc( cx, cy, r, across, a0, a1, scaled( tint, inlay ? glow : FLAT_DIM ), alpha );
-	if( finish == FINISH_TUR )
-		arcStrip( P_HAIR, cx, cy, r + LED_SHIFT * s, LED_WIDTH * s * 4.0f, a0, a1, FALSE, TINT_LED, alpha, FALSE );
 }
 
 static void bandCircle( Int finish, Real cx, Real cy, Real r, Real across, const Tint &tint, Real alpha, Real glow = 1.0f )
 {
 	bandArc( finish, cx, cy, r, across, 0.0f, 2.0f * MARKER_PI, tint, alpha, glow );
 }
-
-template< class RadiusAt >
-struct ShiftedRadius
-{
-	const RadiusAt &f;
-	Real d;
-	ShiftedRadius( const RadiusAt &fn, Real by ) : f( fn ), d( by ) { }
-	Real operator()( Real a ) const { return f( a ) + d; }
-};
 
 /// the three tiers round a radius profile (radialStrip), in a side's finish
 template< class RadiusAt >
@@ -2301,8 +2201,6 @@ static void bandRadial( Int finish, Real cx, Real cy, const RadiusAt &radiusAt, 
 {
 	const Real s = BAND_THIN * across;
 	radialStrip( P_HAIR, cx, cy, radiusAt, FLAT_WIDE * s, a0, a1, scaled( tint, glow ), alpha, FALSE, stepDeg );
-	if( finish == FINISH_TUR )
-		radialStrip( P_HAIR, cx, cy, ShiftedRadius<RadiusAt>( radiusAt, LED_SHIFT * s ), LED_WIDTH * s * 4.0f, a0, a1, TINT_LED, alpha, FALSE, stepDeg );
 }
 
 /// the three tiers along a polygon or a polyline (polyStrip), in a side's finish
@@ -2311,8 +2209,6 @@ static void bandPoly( Int finish, const Real *px, const Real *py, Int n, Bool cl
 {
 	const Real s = BAND_THIN * across;
 	polyStrip( P_HAIR, px, py, n, closed, FLAT_WIDE * s, scaled( tint, inlay ? glow : FLAT_DIM ), alpha, FALSE );
-	if( finish == FINISH_TUR )
-		polyStrip( P_HAIR, px, py, n, closed, LED_WIDTH * s * 4.0f, TINT_LED, alpha, FALSE, LED_SHIFT * s );
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -4089,323 +3985,6 @@ static void drawRadar( const DesignDraw &d )
 	studAt( d, d.x, d.y, 1.0f );
 }
 
-// ---------------------------------------------------------------- Turkiye
-
-/// a swarm: small drones circling in two rings inside a broken circle; on the click they start their dive
-static void drawKargu( const DesignDraw &d )
-{
-	const Real k = d.k, R = d.R;
-	const Int nd = d.m->variant == VARIANT_BERET ? 3 : 12;
-	const Real rr = R;
-	const Real gap = 0.12f * R / MAX( 1.0f, rr );
-	for( Int j = 0; j < 6; ++j )
-	{
-		const Real a = d.yaw + MARKER_PI / 12.0f + (Real)j * MARKER_PI / 3.0f;		// breaks and studs off N, E, S and W
-		bandArc( d.fin, d.x, d.y, rr, 14.0f * k, a + gap, a + MARKER_PI / 3.0f - gap, d.tint, d.app );
-		studAt( d, d.x + 0.98f * rr * (Real)cos( a ), d.y + 0.98f * rr * (Real)sin( a ), 0.85f );
-	}
-	for( Int i = 0; i < nd; ++i )
-	{
-		const Int ringNo = i % 2;
-		const Real rad0 = ( ringNo == 0 ? 0.55f : 0.82f ) * R;
-		const Real w = ringNo == 0 ? 0.8f : -0.6f;
-		const Real a0 = 2.0f * MARKER_PI * (Real)( i / 2 ) / (Real)MAX( 1, nd / 2 ) + (Real)ringNo * 0.3f;
-		const Real lr = 0.35f * R * (Real)sqrt( hashOf( i + 141 ) ), la = 2.0f * MARKER_PI * hashOf( i + 143 );
-		Real px, py, h, sz = 1.0f;
-		const Real dive = d.aim ? -1.0f : ( d.tl - 0.08f * (Real)i ) / 0.6f;
-		if( dive < 0.0f )
-		{
-			const Real a = a0 + w * d.t;
-			d.at( a, rad0 + 4.0f * k * (Real)sin( 3.1f * d.t + 1.9f * (Real)i ), px, py );
-			h = d.yaw + a + ( w > 0.0f ? 0.5f : -0.5f ) * MARKER_PI;
-		}
-		else		// the release shows a dive's first third at most
-		{
-			const Real a1 = a0 + w * ( d.tc + 0.08f * (Real)i );
-			const Real a = a1 + ( w > 0.0f ? 1.8f : -1.8f ) * dive;
-			const Real rad = rad0 + ( lr - rad0 ) * dive * dive;
-			Real lx, ly;
-			d.at( a, rad, px, py );
-			d.at( la, lr, lx, ly );
-			px += ( lx - px ) * dive * dive * dive;
-			py += ( ly - py ) * dive * dive * dive;
-			h = d.yaw + a + ( w > 0.0f ? 0.5f : -0.5f ) * MARKER_PI - ( w > 0.0f ? 0.9f : -0.9f ) * dive;
-			sz = 1.0f - 0.35f * dive;
-		}
-		// drones keep their presence; they fly past the triangles rather than hop round them (not part())
-		quadPiece( P_SHAPE_TRI, px, py, h, PART_SMALL * 26.0f * k * sz, PART_SMALL * 26.0f * k * sz, scaled( d.tint, 1.15f ), d.app );
-	}
-}
-
-/// a loiter pattern: a racetrack the UAV flies, its camera footprint panning across the zone
-static void drawUav( const DesignDraw &d )
-{
-	const Real k = d.k, R = d.R;
-	const Real cxo = 0.42f * R, rc = 0.5f * R;
-	Poly track;
-	for( Int i = 0; i <= 12; ++i )
-	{
-		const Real a = -0.5f * MARKER_PI + MARKER_PI * (Real)i / 12.0f;
-		Real px, py;
-		d.screen( cxo + rc * (Real)cos( a ), rc * (Real)sin( a ), px, py );
-		track.add( px, py );
-	}
-	for( Int i = 0; i <= 12; ++i )
-	{
-		const Real a = 0.5f * MARKER_PI + MARKER_PI * (Real)i / 12.0f;
-		Real px, py;
-		d.screen( -cxo + rc * (Real)cos( a ), rc * (Real)sin( a ), px, py );
-		track.add( px, py );
-	}
-	const Real atr = d.aim ? 0.9f : 1.0f;
-	// the area it watches is a circle; the loiter track inside it is the flight, so a hairline
-	bandCircle( d.fin, d.x, d.y, R, 12.0f * k, d.tint, d.app );
-	polyStrip( P_HAIR, track.x, track.y, track.n, TRUE, 3.0f * k, d.tint, 0.85f * atr * d.app, FALSE );
-	// the UAV on it, round at 170 units a second
-	const Real perim = 4.0f * cxo + 2.0f * MARKER_PI * rc;
-	Real p = wrap( d.t * 170.0f, perim ), u, v, hu;
-	if( p < 2.0f * cxo )
-	{
-		u = -cxo + p;  v = -rc;  hu = 0.0f;
-	}
-	else if( ( p -= 2.0f * cxo ) < MARKER_PI * rc )
-	{
-		const Real a = -0.5f * MARKER_PI + p / rc;
-		u = cxo + rc * (Real)cos( a );  v = rc * (Real)sin( a );  hu = a + 0.5f * MARKER_PI;
-	}
-	else if( ( p -= MARKER_PI * rc ) < 2.0f * cxo )
-	{
-		u = cxo - p;  v = rc;  hu = MARKER_PI;
-	}
-	else
-	{
-		p -= 2.0f * cxo;
-		const Real a = 0.5f * MARKER_PI + p / rc;
-		u = -cxo + rc * (Real)cos( a );  v = rc * (Real)sin( a );  hu = a + 0.5f * MARKER_PI;
-	}
-	Real ux, uy;
-	d.screen( u, v, ux, uy );
-	drawDart( ux, uy, d.yaw + hu, 0.9f, k, d.tint, atr * d.app );
-	Real tx = d.x, ty = d.y;
-	if( !d.aim )
-		d.screen( 0.25f * R * (Real)sin( 0.9f * d.tl ), 0.2f * R * (Real)cos( 0.7f * d.tl ) - 0.2f * R, tx, ty );
-	const Real dx = tx - ux, dy = ty - uy;
-	const Real dl = MAX( 1.0f, (Real)sqrt( dx * dx + dy * dy ) );
-	const Real nx = dx / dl, ny = dy / dl, qx = -ny, qy = nx;
-	const Real wid = d.aim ? 0.32f : 0.5f;
-	const Real nearD = 0.3f * dl, farD = MIN( dl + 0.25f * R, 1.25f * dl );
-	Poly fp;
-	fp.add( ux + nx * nearD - qx * 0.08f * R, uy + ny * nearD - qy * 0.08f * R );
-	fp.add( ux + nx * farD - qx * wid * R, uy + ny * farD - qy * wid * R );
-	fp.add( ux + nx * farD + qx * wid * R, uy + ny * farD + qy * wid * R );
-	fp.add( ux + nx * nearD + qx * 0.08f * R, uy + ny * nearD + qy * 0.08f * R );
-	Real cx = 0.0f, cy = 0.0f;
-	for( Int i = 0; i < 4; ++i )
-	{
-		cx += 0.25f * fp.x[ i ];
-		cy += 0.25f * fp.y[ i ];
-	}
-	const Real fa = ( d.aim ? 0.13f : 0.16f ) * d.app;
-	fillFan( cx, cy, fp.x, fp.y, fp.n, TRUE, d.tint, fa, fa );
-	polyStrip( P_HAIR, fp.x, fp.y, fp.n, TRUE, 3.0f * k, d.tint, ( d.aim ? 0.75f : 0.85f ) * d.app, FALSE );
-	const Real bd = 1.41f * ( d.aim ? 0.3f * R : 0.3f * R - 0.12f * R * d.snap );
-	for( Int j = 0; j < 4; ++j )
-	{
-		// focus brackets as arcs round the aim, not square corners
-		const Real a = d.yaw + 0.25f * MARKER_PI + 0.5f * MARKER_PI * (Real)j;
-		const Real half = 12.0f * k / MAX( bd, 1.0f );
-		bandArc( d.fin, d.x, d.y, bd, 6.0f * k, a - half, a + half, d.tint, d.app );
-	}
-}
-
-/// a ballistic descent: rings falling onto a round target of six arcs, the last blinking once sent
-static void drawTayfun( const DesignDraw &d )
-{
-	const Real k = d.k, R = d.R;
-	bandArc( d.fin, d.x, d.y, R, 18.0f * k, 0.0f, 2.0f * MARKER_PI, d.tint, d.app, 1.0f, FALSE );
-	const Int lit = 6;
-	const Bool blinkOff = !d.aim && sin( 18.0f * d.t ) < 0.0f;
-	for( Int m = 0; m < 6; ++m )
-	{
-		const Int order = ( ( 1 - m ) % 6 + 6 ) % 6;		// clockwise from the top arc
-		const Bool on = order < lit && !( order == lit - 1 && blinkOff );
-		const Real a0 = d.yaw + (Real)m * MARKER_PI / 3.0f;
-		flatArc( d.x, d.y, R, 18.0f * k, a0 + 0.05f, a0 + MARKER_PI / 3.0f - 0.05f, on ? d.tint : scaled( d.tint, 0.22f ), d.app );
-	}
-	const Real spd = d.aim ? 0.5f : 1.1f;
-	for( Int i = 0; i < 3; ++i )
-	{
-		const Real fr = wrap( d.t * spd + (Real)i / 3.0f, 1.0f );
-		ring( P_HAIR, d.x, d.y, R * ( 2.2f - 2.0f * fr ), 3.0f * k, d.tint, 0.75f * (Real)sin( MARKER_PI * fr ) * d.app, FALSE );
-	}
-	part( P_SHAPE_DISC, d.x, d.y, d.yaw, 11.0f * k, 11.0f * k, d.tint, d.app );
-}
-
-/// loitering munitions: lock rings roam the zone and snap onto targets on the click
-static void drawSwarm( const DesignDraw &d )
-{
-	const Marker &m = *d.m;
-	const Real k = d.k, R = d.R;
-	for( Int j = 0; j < 8; ++j )
-	{
-		// eight arcs of the strike's circle, stepped in and out like armour panels
-		const Real off = ( ( j & 1 ) ? 2.4f : -2.4f ) * k;
-		const Real a0 = d.yaw + (Real)j * 0.25f * MARKER_PI;
-		bandArc( d.fin, d.x, d.y, R + off, 14.0f * k, a0 + 0.04f, a0 + 0.25f * MARKER_PI - 0.04f, d.tint, d.app );
-	}
-	// as many as the strike sends: up to seven with the rank 9 card and the third tier (TalentsReforged.ini)
-	static const Real targetU[ 7 ] = { 0.15f, -0.45f, 0.5f, -0.2f, 0.35f, -0.62f, 0.62f };
-	static const Real targetV[ 7 ] = { 0.05f, 0.3f, -0.35f, -0.55f, 0.55f, -0.15f, 0.18f };
-	const Int n = MAX( 1, MIN( 7, m.swarmCount ) );
-	for( Int i = 0; i < n; ++i )
-	{
-		const Real fi = (Real)i;
-		const Real t = d.aim ? d.t : d.tc;
-		const Real ru = 0.6f * R * (Real)sin( 0.7f * t * ( 1.0f + 0.2f * fi ) + fi ), rv = 0.55f * R * (Real)sin( 0.9f * t * ( 1.0f + 0.13f * fi ) + 2.0f * fi );
-		Real u = ru, v = rv;
-		if( !d.aim )
-		{
-			const Real e = easeOut( d.tl / 0.3f );
-			u = ru + ( targetU[ i ] * R - ru ) * e;
-			v = rv + ( targetV[ i ] * R - rv ) * e;
-		}
-		Real cx, cy;
-		d.screen( u, v, cx, cy );
-		ring( P_HAIR, cx, cy, 10.0f * k, 3.0f * k, d.tint, d.app, FALSE );		// a round lock on a round strike
-	}
-}
-
-/// jamming: interference bars scrolling through the round field it blinds, a wave running round inside
-static void drawBlind( const DesignDraw &d )
-{
-	const Real k = d.k, R = d.R, yaw = d.yaw;
-	const Real hy = 0.92f * R;
-	const Real ys = d.aim ? 1.0f : 1.0f - 0.9f * d.snap;
-	const Real inset = 8.0f * k;
-	for( Int j = 0; j < 12; ++j )
-	{
-		const Real v = ( wrap( (Real)j * 0.17f * R + 35.0f * d.t, 2.0f * hy ) - hy ) * MAX( ys, 0.05f );
-		const Real av = (Real)fabs( v );
-		if( av > R - inset - 2.0f * k )
-			continue;
-		const Real ext = (Real)sqrt( MAX( 0.0f, ( R - inset ) * ( R - inset ) - av * av ) );		// clipped to the circle
-		if( ext < 4.0f * k )
-			continue;
-		Real ax, ay, bx, by;
-		d.screen( -ext, v, ax, ay );
-		d.screen( ext, v, bx, by );
-		const Real w = ( 2.4f + 5.2f * hashOf( j + 151 ) ) * k;
-		hairLine( ax, ay, bx, by, w, d.tint, ( d.aim ? 0.75f : 0.9f ) * d.app );
-	}
-	const Real amp = 3.0f * k;
-	const Real t = d.t;
-	auto wave = [=]( Real a ) -> Real { return 0.62f * R + amp * (Real)sin( 10.0f * ( a - yaw ) - 3.0f * t ); };
-	radialStrip( P_HAIR, d.x, d.y, wave, 3.0f * k, 0.0f, 2.0f * MARKER_PI, d.tint, 0.9f * d.app, FALSE, 2.0f );
-	const Bool was = s_ctx.additive;
-	s_ctx.additive = TRUE;
-	radialStrip( P_HAIR, d.x, d.y, wave, 7.0f * k, 0.0f, 2.0f * MARKER_PI, pingTintOf( d.tint ), 0.4f * d.app, FALSE, 2.0f );
-	s_ctx.additive = was;
-	bandCircle( d.fin, d.x, d.y, R, 18.0f * k, d.tint, d.app );
-	for( Int j = 0; j < 4; ++j )
-	{
-		Real px, py;
-		d.at( 0.25f * MARKER_PI + 0.5f * MARKER_PI * (Real)j, R, px, py );
-		studAt( d, px, py, 0.9f );
-	}
-}
-
-/// a jump wedge: an acute arrowhead along the run; the troopers (the drops) light tip to tail
-static void drawRapid( const DesignDraw &d )
-{
-	const Marker &m = *d.m;
-	const Real k = d.k, R = d.R;
-	Poly w;
-	Real px, py;
-	// inside the landing circle, so its tip stays clear of the cursor triangle on the run's axis
-	d.along( -0.25f * R, 0.38f * R, px, py );		w.add( px, py );
-	d.along( 0.45f * R, 0.0f, px, py );				w.add( px, py );
-	d.along( -0.25f * R, -0.38f * R, px, py );		w.add( px, py );
-	ring( P_HAIR, d.x, d.y, 0.62f * R, 3.0f * k, d.tint, 0.8f * d.app, FALSE );		// the landing circle the wedge points across
-	bandPoly( d.fin, w.x, w.y, w.n, FALSE, 16.0f * k, d.tint, d.app );
-	studAt( d, w.x[ 0 ], w.y[ 0 ], 0.9f );
-	studAt( d, w.x[ 2 ], w.y[ 2 ], 0.9f );
-	if( !d.aim || m.drops.empty() )
-		return;
-	const Int n = (Int)m.drops.size();
-	const Int lit = (Int)wrap( d.t * 6.0f, (Real)( n + 2 ) );
-	if( lit < n && m.drops[ lit ] >= 0.0f )
-		dataPart( P_SHAPE_PARA, d.x - d.hx * m.drops[ lit ], d.y - d.hy * m.drops[ lit ], d.heading(), 28.0f * k, 28.0f * k, scaled( d.tint, 1.35f ), d.app );
-}
-
-/// a line abreast: four planes' tracks side by side, a pallet at the end of each, between two brackets
-static void drawAllyAid( const DesignDraw &d )
-{
-	const Real k = d.k, h = d.heading();
-	static const Real offs[ 4 ] = { -105.0f, -35.0f, 35.0f, 105.0f };
-	const Real grow = smoothstep( 0.05f, 0.7f, d.t );
-	for( Int i = 0; i < 4; ++i )
-	{
-		const Real o = offs[ i ];
-		Real ax, ay, bx, by;
-		d.along( -600.0f * grow, o, ax, ay );
-		d.along( -26.0f * k, o, bx, by );
-		hairLine( ax, ay, bx, by, 3.0f * k, d.tint, 0.6f * d.app );
-		for( Real s = -600.0f * grow + wrap( 80.0f * k * d.t, 44.0f * k ); s < -30.0f * k; s += 44.0f * k )
-		{
-			Real px, py;
-			d.along( s, o, px, py );
-			quadPiece( P_CHEVRON, px, py, h, 12.0f * k, 18.0f * k, d.tint, 0.9f * d.app, CHEVRON_ANCHOR_U, 0.5f );
-		}
-		const Real bob = d.aim ? 1.0f + 0.07f * (Real)sin( 3.0f * d.t + 1.6f * (Real)i )
-													 : 1.0f + 0.35f * ( 1.0f - easeOut( ( d.tl - 0.06f * (Real)i ) / 0.2f ) );
-		Real px, py;
-		d.along( 0.0f, o, px, py );
-		dataPart( P_SHAPE_PARA, px, py, h + 0.5f * MARKER_PI, 30.0f * k * bob, 30.0f * k * bob, d.tint, d.app );
-	}
-	const Real bw = 140.0f;
-	for( Int side = -1; side <= 1; side += 2 )
-	{
-		// the drop's ends as arcs of the circle round the row, not square brackets
-		const Real mid = h + (Real)side * 0.5f * MARKER_PI;
-		const Real half = 34.0f * k / bw;
-		bandArc( d.fin, d.x, d.y, bw, 8.0f * k, mid - half, mid + half, d.tint, d.app );
-	}
-}
-
-/// an insertion: the landing circle, arc brackets stalking round it in quarter turns
-static void drawCommando( const DesignDraw &d )
-{
-	const Real k = d.k, R = d.R, h = d.heading();
-	const Real rr = 0.8f * R;
-	Real px, py;
-	bandCircle( d.fin, d.x, d.y, rr, 12.0f * k, d.tint, d.app );
-	Real ang;
-	if( d.aim )
-	{
-		// a quarter turn eased in every 0.7 s; the cursor triangles stand outside the brackets' radius
-		// (cursorFrame), so the brackets turn freely past them
-		const Real f = d.t / 0.7f;
-		ang = ( (Real)floor( f ) + easeOut( MIN( 1.0f, ( f - (Real)floor( f ) ) / 0.25f ) ) ) * 0.5f * MARKER_PI;
-	}
-	else
-		ang = (Real)floor( d.tc / 0.7f + 1.0f ) * 0.5f * MARKER_PI;
-	const Real rb = d.aim ? 1.18f * rr : 1.18f * rr - 0.1f * rr * d.snap;
-	for( Int j = 0; j < 4; ++j )
-	{
-		const Real aa = h + ang + (Real)j * 0.5f * MARKER_PI;
-		const Real half = 14.0f * k / MAX( rb, 1.0f );
-		bandArc( d.fin, d.x, d.y, rb, 6.0f * k, aa - half, aa + half, d.tint, d.app );
-	}
-	const Real ps[ 3 ] = { 0.12f * R, -0.25f * R, -0.25f * R }, pq[ 3 ] = { 0.0f, 0.25f * R, -0.25f * R };
-	for( Int i = 0; i < 3; ++i )
-	{
-		d.along( ps[ i ], pq[ i ], px, py );
-		const Bool lit = d.aim && (Int)floor( d.t * 3.0f ) % 3 == i;
-		part( P_SHAPE_DISC, px, py, h, ( i == 0 ? 20.0f : 14.0f ) * k, ( i == 0 ? 20.0f : 14.0f ) * k,
-					scaled( d.tint, lit ? 1.3f : 0.9f ), d.app );
-	}
-}
-
 /// one marker's frame, by its design
 static void drawDesign( const Marker &m, Real R, Real t, Real tl, Real app )
 {
@@ -4448,12 +4027,9 @@ static void drawDesign( const Marker &m, Real R, Real t, Real tl, Real app )
 	switch( m.design )
 	{
 		case DESIGN_ARTILLERY:
-		case DESIGN_RAPID:
 		case DESIGN_NAPALM:
 		case DESIGN_B3:
-		case DESIGN_CCARPET:
-		case DESIGN_ALLYAID:	axis = d.heading();	break;
-		case DESIGN_COMMANDO:	axis = d.heading() + 0.25f * MARKER_PI;	break;		// its brackets stalk on the run's axes
+		case DESIGN_CCARPET:	axis = d.heading();	break;
 		case DESIGN_FRENZY:		axis = d.yaw + MARKER_PI / 20.0f;	break;		// between the sunburst's rays, 18 degrees apart
 		default:							break;
 	}
@@ -4500,14 +4076,6 @@ static void drawDesign( const Marker &m, Real R, Real t, Real tl, Real app )
 		case DESIGN_AMBUSH:			drawAmbush( d );			break;
 		case DESIGN_GPS:				drawGps( d );					break;
 		case DESIGN_RADAR:			drawRadar( d );				break;
-		case DESIGN_KARGU:			drawKargu( d );				break;
-		case DESIGN_UAV:				drawUav( d );					break;
-		case DESIGN_TAYFUN:			drawTayfun( d );			break;
-		case DESIGN_SWARM:			drawSwarm( d );				break;
-		case DESIGN_BLIND:			drawBlind( d );				break;
-		case DESIGN_RAPID:			drawRapid( d );				break;
-		case DESIGN_ALLYAID:		drawAllyAid( d );			break;
-		case DESIGN_COMMANDO:		drawCommando( d );		break;
 		default:								break;
 	}
 	s_keep.on = FALSE;

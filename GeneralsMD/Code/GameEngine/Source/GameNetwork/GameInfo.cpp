@@ -121,10 +121,7 @@ UnsignedInt GetDefaultRandomPool( void )
 	GetRandomPoolCandidates( candidates );
 	UnsignedInt mask = 0;
 	for( size_t n = 0; n < candidates.size() && n < RANDOM_POOL_BITS; ++n )
-	{
-		if( !ThePlayerTemplateStore->getNthPlayerTemplate( candidates[ n ] )->isRandomExcluded() )
-			mask |= 1u << n;
-	}
+		mask |= 1u << n;
 	return mask;
 }
 
@@ -141,8 +138,8 @@ void GetRandomDraw( Int pick, Bool oldFactionsOnly, std::vector<Int> &draw )
 			const PlayerTemplate *pt = ThePlayerTemplateStore->getNthPlayerTemplate( candidates[ n ] );
 			if( oldFactionsOnly && !pt->isOldFaction() )
 				continue;
-			// pass 0 is the player's pool, pass 1 plain Random: every candidate the data does not exclude
-			const Bool inPool = pass == 0 ? ( n < RANDOM_POOL_BITS && ( mask & ( 1u << n ) ) != 0 ) : !pt->isRandomExcluded();
+			// pass 0 is the player's pool, pass 1 plain Random: every candidate
+			const Bool inPool = pass == 1 || ( n < RANDOM_POOL_BITS && ( mask & ( 1u << n ) ) != 0 );
 			if( inPool )
 				draw.push_back( candidates[ n ] );
 		}

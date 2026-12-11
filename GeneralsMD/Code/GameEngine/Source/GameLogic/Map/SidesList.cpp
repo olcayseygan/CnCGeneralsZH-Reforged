@@ -473,8 +473,8 @@ static Bool ParseTeamsDataChunk(DataChunkInput &file, DataChunkInfo *info, void 
 SidesInfo *SidesList::findSkirmishSideFor(const PlayerTemplate *pt, TeamsInfoRec **teams)
 {
 	SidesInfo *found = findSkirmishSideNamed(pt->getSide(), teams);
-	/* A faction the map's skirmish scripts were never written for (the fork's own, Turkiye) takes the
-		 scripts of the original faction it is built on. */
+	/* A faction the map's skirmish scripts were never written for takes the scripts of the original
+		 faction it is built on. */
 	if (found == NULL)
 	{
 		const AsciiString oldSide = ThePlayerTemplateStore->getOldFactionSide(pt->getBaseSide());

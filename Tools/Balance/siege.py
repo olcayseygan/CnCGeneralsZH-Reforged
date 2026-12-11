@@ -98,9 +98,8 @@ class ScenarioRefused(RuntimeError):
 
 
 def seat_faction(template: str, default: str) -> str:
-    """A Turkiye template spawned for a seat of another faction is gone before the first tally, so a
-    Turkiye unit or defence takes a Turkiye seat; every other template fights from the default one."""
-    return "FactionTurkiye" if template.startswith("Turkiye") else default
+    """Every template fights from its seat's default faction."""
+    return default
 
 
 def launch(exe: str, name: str, lines: list[str], max_frames: int, seed: int = 1,

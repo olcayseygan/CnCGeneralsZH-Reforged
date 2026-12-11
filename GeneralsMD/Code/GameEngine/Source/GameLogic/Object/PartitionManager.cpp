@@ -75,7 +75,6 @@
 #include "GameLogic/Module/CollideModule.h"
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
-#include "GameLogic/Module/RadarCoverageBehavior.h"
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/AI.h"					// aiIsIncomeNotATarget - a derrick is money, not a target
@@ -7031,7 +7030,7 @@ Bool PartitionFilterFreeOfFog::allow( Object *other )
 	}
 	else
 		status = other->getShroudedStatus(m_comparisonIndex);
-	return shroudLetsThrough(status) || (m_radar && RadarCoverageBehavior::isTracked(m_radar, other));
+	return shroudLetsThrough(status);
 }
 
 //-----------------------------------------------------------------------------

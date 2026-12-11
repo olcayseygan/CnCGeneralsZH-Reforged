@@ -241,8 +241,8 @@ namespace UIStyle
 		* the selected portrait of the army's StartingBuilding, the Command Center (SAComCentr_L), else its
 		* button, else the army's logo; NULL for none. */
 	const Image *armyPortrait( const PlayerTemplate *army );
-	/** The picture a seat goes by (rooms, army picker, load, score, replays, observer): a plain side (America, China, GLA,
-		* Turkiye) shows its general's face (FactionPortrait<Side>) instead of its Command Center; a
+	/** The picture a seat goes by (rooms, army picker, load, score, replays, observer): a plain side (America, China, GLA)
+		* shows its general's face (FactionPortrait<Side>) instead of its Command Center; a
 		* general, Random and anything else keeps armyPortrait. */
 	const Image *factionPortrait( const PlayerTemplate *army );
 	/// image scaled to cover the box, keeping its shape, the overflow cut off: sideways evenly, from the

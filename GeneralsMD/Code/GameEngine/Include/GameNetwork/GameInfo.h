@@ -80,7 +80,7 @@ Int EncodeRandomPool( UnsignedInt mask );
 UnsignedInt DecodeRandomPool( Int pick );
 /// the templates a Random may land on, in the store's order: playable, not a locked general
 void GetRandomPoolCandidates( std::vector<Int> &candidates );
-/// every candidate a template does not mark RandomExcluded
+/// every candidate
 UnsignedInt GetDefaultRandomPool( void );
 /// the templates a Random pick draws from in this game; a pool the old-factions rule empties draws as plain Random
 void GetRandomDraw( Int pick, Bool oldFactionsOnly, std::vector<Int> &draw );

@@ -34,7 +34,7 @@ fails is left out and named; the rest of the batch still ships.
 
 --fork-masters <folder> (Code\\Data\\Art\\W3D) names the fork's own models, which the build copies
 loose into Run\\Art\\W3D, where every player has them and the INI checksum hashes them. A batch may
-carry a copy of one (ReforgedTurkiye.big: the Turkiye models in levels of detail): the master plays
+carry a copy of one (the side archives: a side's models in levels of detail): the master plays
 retail's part in the checks above, and its hierarchy and animation chunks have to be the master's
 byte for byte, which the game compares before it draws the archive's copy over the loose master,
 along with the sub-object bindings fork_master_problems names. Its full level may be a high-resolution

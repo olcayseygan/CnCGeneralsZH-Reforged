@@ -36,7 +36,7 @@ UNIT_OBJECTS: dict[str, str] = {
 LOCOMOTOR_FILE: str = "Data/INI/Locomotor.ini"
 OBJECT_DIRECTORY: str = "Data/INI/Object"
 PATCH_FILES: tuple[str, ...] = ("Data/INI/BalanceReforged.ini", "Data/INI/FixesReforged.ini",
-                                "Data/INI/TurkiyeReforged.ini", "Data/INI/TalentsReforged.ini")
+                                "Data/INI/TalentsReforged.ini")
 RETAIL_LOGICFRAMES_PER_SECOND: float = 30.0     # parseFrictionPerSec divides by it
 # LocomotorTemplate::LocomotorTemplate's defaults that are not zero, raw INI units
 UNSET_DAMAGED: float = -1.0

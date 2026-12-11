@@ -2930,7 +2930,7 @@ Int parseSkirmishLobby(char *args[], int num)
 /* -factionpicker [custom [<side>]] opens the skirmish staging room with the army screen up on the
    first seat, as a click on the seat's army box would, so the screen can be photographed without a
    click.  "custom" opens it on Custom Selection with the Random pool's ticks showing, and a side
-   after it (America, China, GLA, Turkiye) narrows the pool to that side as a click on its name
+   after it (America, China, GLA) narrows the pool to that side as a click on its name
    does.  Implies -skirmishlobby. */
 Int parseFactionPicker(char *args[], int num)
 {

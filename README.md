@@ -113,7 +113,6 @@ yet. [CHANGELOG.md](CHANGELOG.md) has the measurements behind every line.
 | A tank shell that hits a soldier does the 60 it does to a tank, where it did 6 | 3.2.0 |
 | Missiles weave a few degrees in flight, the weave fading as they close in | 3.2.0 |
 | A hacker left without orders for ten seconds walks into an Internet Center with a free seat or opens its laptop where it stands | 3.3.0 |
-| Turkiye, a fourth side listed as experimental: an army of its own that kills from range and cannot see for itself, with rockets that hit as aimed only inside the circle of one of its radars | 3.3.0 |
 | Tanks, cars and bikes drive on EA's own movement code and numbers again, and soldiers turn and stop on their feet | 3.5.0 |
 | Vehicles swing round half as fast again and roll through a bend where they used to stop and pivot | 3.8.0 |
 | Regular, Veteran, Elite and Heroic on EA's kills and bonuses, with EA's chevrons | 3.6.0 |
@@ -179,7 +178,7 @@ or `help`, `attack` or `money` typed in chat asks them for it.
 | Music follows the fight, calm tracks while nothing happens and harder ones as guns open up, with a Master Volume slider and a device and speaker picker | 3.4.0 |
 | Sound without the tunnel: the 2.6-second echo every map carried is gone, and Legacy Sound brings the original mix back | 3.6.0 |
 | Five more player colours, and on `main` eight new ones, Teal, Lime, Navy, Magenta, Brown, Lavender, Coral and Olive, in place of Crimson, Azure and Salmon: sixteen in all | 3.6.0, sixteen `main` |
-| Each side's command bar painted in its own style: America's plates cut like an aircraft's, China's upturned eaves in red lacquer and gold, the GLA's crooked scrap, Turkiye's armour with turquoise lights | 3.6.0 |
+| Each side's command bar painted in its own style: America's plates cut like an aircraft's, China's upturned eaves in red lacquer and gold, and the GLA's crooked scrap | 3.6.0 |
 | The bar redrawn in dark steel in three tiers and three boxes flush on the screen's edges, the radar in a box of its own, larger money behind a gold dollar sign | `main` |
 | Four idle buttons, worker, infantry, vehicle and aircraft, each picks the next unit standing without an order and turns the camera to it | 3.6.0 |
 | What your base is building shows as pictures over the radar, and superweapon countdowns as pictures at the right edge, soonest first, with a border in the owner's colour on `main` | 3.6.0 |

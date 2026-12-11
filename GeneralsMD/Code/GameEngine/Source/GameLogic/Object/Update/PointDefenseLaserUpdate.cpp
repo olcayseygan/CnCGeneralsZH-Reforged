@@ -76,7 +76,6 @@ PointDefenseLaserUpdateModuleData::PointDefenseLaserUpdateModuleData()
 		{ "ScanRate",							SPEED_FIELD( PointDefenseLaserUpdateModuleData, m_scanFrames ) },
 		{ "ScanRange",						INI::parseReal,									NULL, offsetof( PointDefenseLaserUpdateModuleData, m_scanRange ) },
 		{ "PredictTargetVelocityFactor", SPEED_FIELD( PointDefenseLaserUpdateModuleData, m_velocityFactor ) },
-		{ "RequiredUpgrade",			INI::parseAsciiString,					NULL, offsetof( PointDefenseLaserUpdateModuleData, m_requiredUpgrade ) },
 		{ 0, 0, 0, 0 }
 	};
 	p.add(dataFieldParse);
@@ -90,15 +89,6 @@ PointDefenseLaserUpdate::PointDefenseLaserUpdate( Thing *thing, const ModuleData
 	m_nextShotAvailableInFrames = 0;
 	m_shotsFiredFromClip = 0;
 	m_inRange  					= false;
-	// the upgrades parse after the objects, so the data holds a name; a wrong one ends the game here; derived, not saved
-	const AsciiString &required = getPointDefenseLaserUpdateModuleData()->m_requiredUpgrade;
-	m_requiredUpgrade = NULL;
-	if( required.isNotEmpty() )
-	{
-		AsciiString who;
-		who.format( "PointDefenseLaserUpdate on %s", getObject()->getTemplate()->getName().str() );
-		m_requiredUpgrade = TheUpgradeCenter->requireUpgrade( required, who );
-	}
 	setWakeFrame(getObject(), UPDATE_SLEEP_NONE);// No starting sleep, but we want to sleep later.
 } 
 
@@ -157,10 +147,6 @@ UpdateSleepTime PointDefenseLaserUpdate::update()
 	// a laser has nothing to fire, so it stands down; every shipped one names a real weapon.
 	if( !getPointDefenseLaserUpdateModuleData()->m_weaponTemplate )
 		return UPDATE_SLEEP_FOREVER;
-
-	// idle, tracking nothing, until the owner has RequiredUpgrade (Turkiye's AKKOR on the Altay)
-	if( m_requiredUpgrade && !me->getControllingPlayer()->hasUpgradeComplete( m_requiredUpgrade ) )
-		return UPDATE_SLEEP_NONE;
 
 	const PointDefenseLaserUpdateModuleData *data = getPointDefenseLaserUpdateModuleData();
 

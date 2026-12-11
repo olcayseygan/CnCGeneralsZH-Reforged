@@ -85,8 +85,6 @@
 #include "GameLogic/Module/FlightDeckBehavior.h"
 #include "GameLogic/Module/PoisonedBehavior.h"
 #include "GameLogic/Module/RebuildHoleBehavior.h"
-#include "GameLogic/Module/RadarCoverageBehavior.h"
-#include "GameLogic/Module/MarkAndRainBehavior.h"
 #include "GameLogic/Module/SupplyWarehouseCripplingBehavior.h"
 #include "GameLogic/Module/TechBuildingBehavior.h"
 #include "GameLogic/Module/MinefieldBehavior.h"
@@ -148,9 +146,6 @@
 #include "GameLogic/Module/LifetimeUpdate.h"
 #include "GameLogic/Module/RadiusDecalUpdate.h"
 #include "GameLogic/Module/AutoDepositUpdate.h"
-#include "GameLogic/Module/ExportCaravanUpdate.h"
-#include "GameLogic/Module/EntrenchUpdate.h"
-#include "GameLogic/Module/ArmorAuraUpdate.h"
 #include "GameLogic/Module/MissileAIUpdate.h"
 #include "GameLogic/Module/NeutronMissileUpdate.h"
 #include "GameLogic/Module/OCLUpdate.h"
@@ -175,7 +170,6 @@
 #include "GameLogic/Module/SpecialAbilityUpdate.h"
 #include "GameLogic/Module/MissileLauncherBuildingUpdate.h"
 #include "GameLogic/Module/StealthDetectorUpdate.h"
-#include "GameLogic/Module/JammerUpdate.h"
 #include "GameLogic/Module/IdleHackerUpdate.h"
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/Module/SpawnPointProductionExitUpdate.h"
@@ -218,7 +212,6 @@
 #include "GameLogic/Module/UnpauseSpecialPowerUpgrade.h"
 #include "GameLogic/Module/WeaponBonusUpgrade.h"
 #include "GameLogic/Module/WeaponSetUpgrade.h"
-#include "GameLogic/Module/SightUpgrade.h"
 #include "GameLogic/Module/CostModifierUpgrade.h"
 #include "GameLogic/Module/ExperienceScalarUpgrade.h"
 #include "GameLogic/Module/MaxHealthUpgrade.h"
@@ -271,8 +264,6 @@
 
 // special power modules
 #include "GameLogic/Module/CashHackSpecialPower.h"
-#include "GameLogic/Module/SwarmStrikeSpecialPower.h"
-#include "GameLogic/Module/RadarJamSpecialPower.h"
 #include "GameLogic/Module/DefectorSpecialPower.h"
 #ifdef ALLOW_DEMORALIZE
 #include "GameLogic/Module/DemoralizeSpecialPower.h"
@@ -377,8 +368,6 @@ void ModuleFactory::init( void )
 	addModule( FlightDeckBehavior );
 	addModule( PoisonedBehavior );
 	addModule( RebuildHoleBehavior );
-	addModule( RadarCoverageBehavior );
-	addModule( MarkAndRainBehavior );
 	addModule( SupplyWarehouseCripplingBehavior );
 	addModule( TechBuildingBehavior );
 	addModule( MinefieldBehavior );
@@ -405,7 +394,6 @@ void ModuleFactory::init( void )
 	addModule( AutoFindHealingUpdate );
 	addModule( BaseRegenerateUpdate );
 	addModule( StealthDetectorUpdate );
-	addModule( JammerUpdate );
 	addModule( IdleHackerUpdate );
 	addModule( StealthUpdate );
 	addModule( DeletionUpdate );
@@ -421,9 +409,6 @@ void ModuleFactory::init( void )
 	addModule( EMPUpdate );
   addModule( LeafletDropBehavior );
 	addModule( AutoDepositUpdate );
-	addModule( ExportCaravanUpdate );
-	addModule( EntrenchUpdate );
-	addModule( ArmorAuraUpdate );
 	addModule( WeaponBonusUpdate );
 	addModule( MissileAIUpdate );
 	addModule( NeutronMissileUpdate );
@@ -511,7 +496,6 @@ void ModuleFactory::init( void )
 	addModule( UnpauseSpecialPowerUpgrade );
 	addModule( WeaponBonusUpgrade );
 	addModule( WeaponSetUpgrade );
-	addModule( SightUpgrade );
 	addModule( ExperienceScalarUpgrade );
 	addModule( MaxHealthUpgrade );
 
@@ -563,9 +547,6 @@ void ModuleFactory::init( void )
 
 	// special power modules
 	addModule( CashHackSpecialPower );
-	addModule( SwarmStrikeSpecialPower );
-	addModule( SwarmStrikeUpdate );
-	addModule( RadarJamSpecialPower );
 	addModule( DefectorSpecialPower );
 #ifdef ALLOW_DEMORALIZE
 	addModule( DemoralizeSpecialPower );

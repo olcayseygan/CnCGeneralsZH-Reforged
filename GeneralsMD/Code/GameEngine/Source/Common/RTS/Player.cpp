@@ -1922,17 +1922,7 @@ void Player::onStructureConstructionComplete( Object *builder, Object *structure
     }
   }
   
-	// Turkiye's Kargu base, once announced as a Scud Storm, whose enum its swarm rode
-	if( structure->hasSpecialPower( SPECIAL_TURKIYE_KARGU_SWARM ) )
-	{
-		if ( localPlayer == structure->getControllingPlayer() )
-			TheEva->setShouldPlay(EVA_SuperweaponDetected_Own_KarguSwarm);
-		else if ( localPlayer->getRelationship(structure->getTeam()) != ENEMIES )
-			TheEva->setShouldPlay(EVA_SuperweaponDetected_Ally_KarguSwarm);
-		else
-			TheEva->setShouldPlay(EVA_SuperweaponDetected_Enemy_KarguSwarm);
-	}
-	else if (structure->hasSpecialPower(SPECIAL_SCUD_STORM))
+	if (structure->hasSpecialPower(SPECIAL_SCUD_STORM))
   {
     if ( localPlayer == structure->getControllingPlayer() )
     {
@@ -2975,7 +2965,7 @@ Bool Player::addScience(ScienceType science)
 
 	}
 
-	// a science can carry a player upgrade (Turkiye's fuel resupply): it lands on every unit the
+	// a science can carry a player upgrade (a talent card's): it lands on every unit the
 	// player has now and every unit it builds later, the same as a bought one
 	AsciiString grantedUpgradeName = TheScienceStore->getGrantedUpgradeName(science);
 	if (!grantedUpgradeName.isEmpty())

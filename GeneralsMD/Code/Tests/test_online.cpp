@@ -1267,7 +1267,7 @@ TEST(online_adapter_quick_match)
 	widen.peerRequestType = PeerRequest::PEERREQUEST_WIDENQUICKMATCHSEARCH;
 	rig.peer->addRequest( widen );
 	CHECK_STR( rig.sentType( 1 ).c_str(), "qm.widen" );
-	// side -25 is a Random pool (America and Turkiye): this binary has no template store, so a pool is the
+	// side -25 is a Random pool (two armies, mask 0x9): this binary has no template store, so a pool is the
 	// one kind of side that reaches the seat unchanged here
 	rig.feed( "{\"t\":\"qm.matched\",\"match\":\"q1\",\"seed\":77,\"mapIdx\":1,\"nicks\":[\"Tank\",\"Kim\"],\"ids\":[7,9],\"vips\":[167772163,167772162],\"sides\":[-25,-1],\"colors\":[3,-1],\"skins\":[\"K1.3\",\"\"]}" );
 

@@ -697,13 +697,7 @@ void PopulateColorComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myG
 
 // -----------------------------------------------------------------------------
 
-/// a side Direct Strike leaves out: Turkiye is not in the mode (DIRECT-STRIKE.md, "Sides")
-static Bool notInDirectStrike(const PlayerTemplate *fac)
-{
-	return fac->getSide().compareNoCase("Turkiye") == 0;
-}
-
-void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool allowObservers, Bool directStrike)
+void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool allowObservers)
 {
 	Int numPlayerTemplates = ThePlayerTemplateStore->getPlayerTemplateCount();
 	UnicodeString playerTemplateName;
@@ -727,9 +721,6 @@ void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], Game
 
 		if ( myGame->oldFactionsOnly() && !fac->isOldFaction() )
 		  continue;
-
-		if ( directStrike && notInDirectStrike( fac ) )
-			continue;
 
 		// Prevent players from selecting the disabled Generals for use.
 		// This is also enforced at game loading (GameLogic.cpp and UserPreferences.cpp).
@@ -2573,25 +2564,10 @@ Bool SetDirectStrikeMap(GameInfo *game)
 	return TRUE;
 }
 
-/// a seat's army as the mode allows it: Turkiye and the observer become Random, a pool loses Turkiye
+/// a seat's army as the mode allows it: the observer becomes Random
 static Int directStrikeArmy(Int pick)
 {
-	if (pick == PLAYERTEMPLATE_OBSERVER)
-		return PLAYERTEMPLATE_RANDOM;
-	if (pick >= 0)
-	{
-		const PlayerTemplate *fac = ThePlayerTemplateStore->getNthPlayerTemplate(pick);
-		return fac && notInDirectStrike(fac) ? (Int)PLAYERTEMPLATE_RANDOM : pick;
-	}
-	if (pick >= PLAYERTEMPLATE_RANDOM_POOL)
-		return pick;	// plain Random keeps Turkiye out already (RandomExcluded)
-	std::vector<Int> candidates;
-	GetRandomPoolCandidates(candidates);
-	UnsignedInt mask = DecodeRandomPool(pick);
-	for (size_t n = 0; n < candidates.size() && n < RANDOM_POOL_BITS; ++n)
-		if (notInDirectStrike(ThePlayerTemplateStore->getNthPlayerTemplate(candidates[n])))
-			mask &= ~(1u << n);
-	return EncodeRandomPool(mask);
+	return pick == PLAYERTEMPLATE_OBSERVER ? (Int)PLAYERTEMPLATE_RANDOM : pick;
 }
 
 Bool FitDirectStrikeRoom(GameInfo *game)

@@ -197,7 +197,7 @@ class ArchiveFileSystem : public SubsystemInterface
 	/// setting mounts.
 	static Bool		reforgedArchiveWanted(const AsciiString& path, Bool classicGraphics, Bool hdTextures, Bool detailedModels);
 	/// One of the archives the fork ships, the names the launcher's payload carries: ReforgedSkins,
-	/// ReforgedFracture, ReforgedUSA, ReforgedChina, ReforgedGLA, ReforgedTurkiye, ReforgedNeutral<letter>, ReforgedTextures
+	/// ReforgedFracture, ReforgedUSA, ReforgedChina, ReforgedGLA, ReforgedNeutral<letter>, ReforgedTextures
 	/// and ReforgedTerrain.  Any other Reforged*.big goes into the tree nowhere, since one mounts over retail.
 	static Bool		isForkArchive(const AsciiString& path);
 

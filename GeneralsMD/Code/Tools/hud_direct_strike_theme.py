@@ -250,8 +250,7 @@ def patches(o, w, h, x0, x1, seed):
 
 
 def corner_points(kind, c):
-    """A top left corner from the left edge to the top edge, as offsets: hud_command_bar's kinds (cut, notch, slant,
-    round) and steps, China's stepped notch, two square steps of c / 2."""
+    """A top left corner from the left edge to the top edge, as offsets: hud_command_bar's kinds (cut, notch, round) and steps, China's stepped notch, two square steps of c / 2."""
     if kind == "steps" and c > 0:
         return [(0, c), (c * 0.5, c), (c * 0.5, c * 0.5), (c, c * 0.5), (c, 0)]
     return H.corner_points(kind, c)

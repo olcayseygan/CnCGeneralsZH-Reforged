@@ -3,7 +3,7 @@ right of the money tab (the owner's pick 1 of experiments/apoc-hud-designs, 2026
 bar, and the marks the code lays in its wells.
 
 ReforgedMatchClock.tga, every piece at its 1920x1080 size:
-    Gauge<Side>    the plate, America's, China's, the GLA's and Turkiye's, each built the way its bar is
+    Gauge<Side>    the plate, America's, China's, and the GLA's, each built the way its bar is
                    (hud_command_bar's painter and BAR_LOOKS): round 18's three tiers, four wells sunk in it
                    (the night and times, the cycle's channel, the seats, the boss and gate), the side's
                    outline, corners and fittings.  GAUGE is the canvas, PLATE the plate in it, WELLS the
@@ -39,13 +39,13 @@ MOON = (214, 224, 240)
 BLOOD = (220, 40, 30)
 
 SHEET_W, SHEET_H = 512, 512
-SIDES = ("America", "China", "Gla", "Turkiye")
+SIDES = ("America", "China", "Gla")
 
 # the gauge at 1080: its canvas stands at 1088,774, so the plate is 1100..1312 x 786..884 on the rail
 GAUGE = (236, 126)
 PLATE = (12, 12, 224, 110)
 WELLS = dict(top=(22, 21, 214, 45), channel=(24, 52, 148, 60), seats=(156, 49, 214, 63), foot=(22, 68, 214, 98))
-CORNER = {"machined": ("cut", 4), "terraced": ("notch", 3), "scavenged": ("cut", 4), "faceted": ("slant", 4)}
+CORNER = {"machined": ("cut", 4), "terraced": ("notch", 3), "scavenged": ("cut", 4)}
 
 MARK = 28
 MARKS = ("Sun", "Moon", "BloodMoon")
@@ -62,8 +62,8 @@ AT.update({k: (200 + 18 * i, 330, LAMP, LAMP) for i, k in enumerate(("Lamp", "La
 
 # ---------------------------------------------------------------------------------------------- the gauge
 def well_shape(build, r, grow_by):
-    """A well in the side's corner: 45 degree cuts, square notches, a 30 degree parallelogram, or the GLA's
-    corners each cut its own way."""
+    """A well in the side's corner: 45 degree cuts, square notches, or the GLA's corners each cut its own
+    way."""
     return H.shape(build, *H.grow(r, grow_by), CORNER[build][1])
 
 
@@ -82,8 +82,6 @@ def outline(build):
         poly = [(x0 + 1, y1), (x0, y0 + 26), (x0 + 6, y0 + 9), (x0 + 30, y0 + 2), (x1 - 70, y0 + 1),
                 (x1 - 52, y0 - 4), (x1 - 14, y0 - 6), (x1 - 6, y0 + 4), (x1 + 1, y0 + 30), (x1, y1)]
         return H.jitter(poly, 61, 1.6, 14)
-    # Turkiye: a wide 30 degree chamfer on the left, a short cut on the right
-    return [(x0, y1), (x0, y0 + 10), (x0 + 18, y0), (x1 - 6, y0), (x1, y0 + 6), (x1, y1)]
 
 
 def fittings(p, build):
@@ -117,13 +115,6 @@ def fittings(p, build):
             p.weld(a, b, seed=190 + int(a[0]), r=0.9)
         for i, (x, y, r) in enumerate(((17, 104, 2.6), (183, 104.5, 2.0), (90, 105, 2.3), (218, 56, 1.9), (198, 13, 1.8))):
             p.bolt(x, y, r, seed=60 + i)
-    else:                                       # an armour panel with a gap, range ticks, recessed fasteners
-        p.bump([[(150, 101), (206, 101), (212, 109), (150, 109)]], 2.0, 0.9, H.STEEL)
-        p.inlay([H.plate(148, 100, 149, 110)], H.INKM, 0.9)
-        p.inlay([H.plate(x, 102, x + 1, 105 if i % 5 else 108) for i, x in enumerate(range(30, 142, 6))], H.INKM, 0.6)
-        for x, y in ((17, 104), (219, 104), (219, 56)):
-            p.inlay([H.regular(x, y, 2.6, 12)], H.DARK, 1.0)
-            p.bump([H.regular(x, y, 1.4, 6)], 0.6, 0.6, H.STEEL)
 
 
 def gauge(side):
@@ -138,18 +129,7 @@ def gauge(side):
         poly = H.plate(*H.grow(r, grow_by)) if key == "channel" else well_shape(build, r, grow_by)
         p.sink([poly], depth, lip)
     fittings(p, build)
-    if build == "faceted":                      # the plates' faint pixel camouflage, as the bar's
-        rng = np.random.default_rng(5)
-        n = H.ndimage.gaussian_filter(rng.standard_normal((GAUGE[1] // 4 + 1, GAUGE[0] // 4 + 1)), 1.4)
-        n /= n.std()
-        tone = np.kron(np.where(n < -0.5, 0.92, np.where(n > 0.6, 1.07, 1.0)).astype(np.float32), np.ones((4 * H.SS, 4 * H.SS), np.float32))
-        tone = tone[:p.h.shape[0], :p.h.shape[1]]
-        sel = (p.mat == H.STEEL) & p.alpha
-        p.tint[sel] *= tone[sel]
-    img = H.bar_finish(H.shade(p, look), p, look)
-    if build == "faceted":                      # the turquoise LED line along the top lip and a lamp by the seats
-        img = H.led(img, [((44, 16), (196, 16))], [(218.5, 66, H.TURQ)])
-    return img
+    return H.bar_finish(H.shade(p, look), p, look)
 
 
 def alarm():

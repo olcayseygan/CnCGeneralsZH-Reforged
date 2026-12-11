@@ -174,7 +174,7 @@ public:
 	static Bool isForkAIMapPath(const AsciiString& mapPath);
 
 	/** The skirmish side a computer player on pt copies its scripts from, and in *teams (when asked) the
-		* record its teams are in.  A faction no script was written for (Turkiye) takes its BaseSide's
+		* record its teams are in.  A faction no script was written for takes its BaseSide's
 		* original faction's.  NULL when there is none. */
 	SidesInfo *findSkirmishSideFor(const PlayerTemplate *pt, TeamsInfoRec **teams);
 	/// findSkirmishSideFor's search for one Side name

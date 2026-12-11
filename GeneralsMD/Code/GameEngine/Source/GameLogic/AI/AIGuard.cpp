@@ -301,8 +301,7 @@ Bool AIGuardMachine::lookForInnerTarget(void)
 	PartitionFilterRelationship					f5(owner, PartitionFilterRelationship::ALLOW_NEUTRAL);
 	PartitionFilterPossibleToEnter			f6(owner, CMD_FROM_AI);
 	PartitionFilterPossibleToHijack			f7(owner, CMD_FROM_AI);
-	// in sight, or tracked in the fog by a radar of its player's or an ally's (isTracked, logic only)
-	PartitionFilterFreeOfFog						filterFogged(owner->getControllingPlayer()->getPlayerIndex(), owner->getControllingPlayer());
+	PartitionFilterFreeOfFog						filterFogged(owner->getControllingPlayer()->getPlayerIndex());
 
 	PartitionFilter *filters[16];
 	Int count = 0;
@@ -414,14 +413,9 @@ Bool AIGuardMachine::lookForInnerTarget(void)
 		gather[g] = NULL;
 		PartitionFilterAirInReach filterAirInReach(owner);
 		PartitionFilter* late[] = { &f2, &filterFogged, &filterAirInReach, NULL };
-		// a long gun on guard takes a laser's mark in the circle first, as when it picks on its own
-		target = aiPickPaintedTarget(owner, &pos, visionRange, gather, late, NULL);
-		if (target == NULL)
-		{
-			SimpleObjectIterator* iter = ThePartitionManager->iterateObjectsInRange(&pos, visionRange, FROM_CENTER_2D, gather, ITER_FASTEST, searchPlayers);
-			MemoryPoolObjectHolder hold(iter);
-			target = TheAI->pickBestTarget(owner, iter, late);
-		}
+		SimpleObjectIterator* iter = ThePartitionManager->iterateObjectsInRange(&pos, visionRange, FROM_CENTER_2D, gather, ITER_FASTEST, searchPlayers);
+		MemoryPoolObjectHolder hold(iter);
+		target = TheAI->pickBestTarget(owner, iter, late);
 	}
 	else
 		target = ThePartitionManager->getClosestObject(&pos, visionRange, FROM_CENTER_2D, filters, NULL, NULL, searchPlayers);

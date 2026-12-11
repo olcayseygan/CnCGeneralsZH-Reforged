@@ -814,7 +814,7 @@ const Image *factionPortrait( const PlayerTemplate *army )
 		return NULL;
 	const AsciiString side = army->getSide();
 	if( ( TheGlobalData == NULL || !TheGlobalData->m_disableAIContent )
-		&& ( side == "America" || side == "China" || side == "GLA" || side == "Turkiye" ) )
+		&& ( side == "America" || side == "China" || side == "GLA" ) )
 	{
 		AsciiString name;
 		name.format( "FactionPortrait%s", side.str() );

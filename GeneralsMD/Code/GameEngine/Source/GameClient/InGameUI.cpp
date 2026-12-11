@@ -107,7 +107,6 @@
 #include "GameClient/WindowLayout.h"
 #include "GameClient/LookAtXlat.h"
 #include "GameClient/ParticleSys.h"
-#include "GameClient/RadarContactMarks.h"
 #include "GameClient/ReachOverlay.h"
 #include "GameClient/SelectionXlat.h"
 #include "GameClient/Shadow.h"
@@ -119,7 +118,6 @@
 #include "GameClient/DirectStrikeHud.h"
 #include "GameClient/MatchClock.h"
 #include "GameClient/DirectStrikeEndScreen.h"
-#include "GameClient/AirliftPanel.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/DirectStrikeTheme.h"
 #include "GameClient/ObserverHudLayout.h"
@@ -479,8 +477,6 @@ static HudCellStyle hudCellStyle( void )
 		prefix = "China";
 	else if( side.startsWith( "GLA" ) )
 		prefix = "Gla";
-	else if( side.startsWith( "Turkiye" ) )
-		prefix = "Turkiye";
 	else if( side.startsWith( "Observer" ) )
 		prefix = "Observer";
 
@@ -2193,8 +2189,7 @@ void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTe
 		}
 	}
 
-	// a weapon that does not scatter (the Maroon Beret's Kargu drones dive on the point) names no scatter
-	// area: under the Reforged markers its aim is drawn as wide as the blast, so the button has a marker
+	// a weapon that does not scatter names no scatter area: under the Reforged markers its aim is drawn as wide as the blast, so the button has a marker
 	if (radius <= 0.0f && cursorType == RADIUSCURSOR_ATTACK_SCATTER_AREA && w != NULL && groundMarkersOn())
 		radius = MAX( w->getPrimaryDamageRadius( obj ), 40.0f );
 
@@ -2377,7 +2372,7 @@ void InGameUI::noteGroundMarkerClick( const Coord3D &pos, const SpecialPowerTemp
 	if( !groundMarkersOn() || m_markerAim.type == RADIUSCURSOR_NONE )
 		return;
 	// only the cursor that aimed this order: the guard's for a guard, the power's own for a power, a
-	// weapon's area (the Comanche's rocket pods, clear mines, the Maroon Beret's Kargu) for a weapon
+	// weapon's area (the Comanche's rocket pods, clear mines) for a weapon
 	// fired at a location; this is the client's own click and sends nothing
 	const Bool weaponCursor = m_markerAim.power == NULL
 		&& ( m_markerAim.type == RADIUSCURSOR_ATTACK_SCATTER_AREA || m_markerAim.type == RADIUSCURSOR_ATTACK_DAMAGE_AREA
@@ -3155,14 +3150,6 @@ static Color rackColour( const Player *player )
 		min( REAL_TO_INT( b * lift + 0.5f ), 255 ), 255 );
 }
 
-/// under the cells' pass stamp, as a click on the panel is (handleHudCellClick)
-Bool InGameUI::handleAirliftWheel( const ICoord2D *mouse, Real notches )
-{
-	if( m_hudCellDrawnPass + 1 != m_hudCellPass )
-		return FALSE;
-	return AirliftPanel_wheel( mouse, notches > 0.0f );
-}
-
 //-------------------------------------------------------------------------------------------------
 /** The command grid's first keys while the console is up, Q W E R T Y A as shipped, pick the stat
 	* keys' stats in their order.  A watcher has no commands to press; anything past the last stat is left to
@@ -3518,10 +3505,6 @@ void InGameUI::preDraw( void )
 
 	// draw the floating text first;
 	drawFloatingText();
-
-	// the SIHA recon chips and trays, and the glyphs beside classified radar rings; a tray stays
-	// clear of the command bar and the radar's frame, the highest of it
-	RadarContactMarks_draw( radarFrameTop() );
 
 	// draw world animations
 	updateAndDrawWorldAnimations();
@@ -3972,9 +3955,6 @@ void InGameUI::reset( void )
 	TheObserverCamera.reset();
 	CinemaDirector_forgetHudHidden();
 	clearSignalMarks();
-	RadarContactMarks_reset();
-	// a load half picked does not outlive its match
-	AirliftPanel_close();
 	cancelGGCountdown();
 	m_pauseResumeRect = noHudTab();
 	m_armedSignal = SIGNAL_KIND_COUNT;
@@ -6369,8 +6349,8 @@ Bool InGameUI::issueAttackCircle( void )
 
 //-------------------------------------------------------------------------------------------------
 /** Where the circle or the attack line measures this, or NULL when it does not go on the target
-	* list.  A unit under the shroud goes on it only as a radar ring the player sees, and is measured
-	* at the ring: its own spot would tell the circle's edge what the fog hides. */
+	* list.  A unit under the shroud never goes on it: its spot would tell the circle's edge what the
+	* fog hides. */
 //-------------------------------------------------------------------------------------------------
 const Coord3D *InGameUI::attackListSpot( const Object *obj, const Player *local ) const
 {
@@ -6380,15 +6360,7 @@ const Coord3D *InGameUI::attackListSpot( const Object *obj, const Player *local 
 		return NULL;
 	const Coord3D *spot = obj->getPosition();
 	if( isHiddenByShroud( obj ) )
-	{
-		spot = NULL;
-		const std::vector<RadarContact> &rings = RadarContactMarks_fresh();
-		for( size_t i = 0; i < rings.size() && spot == NULL; ++i )
-			if( rings[ i ].id == obj->getID() )
-				spot = &rings[ i ].pos;
-		if( spot == NULL )
-			return NULL;
-	}
+		return NULL;
 
 	//
 	// Shroud is only half of invisible. A stealthed tank sitting in ground the player has
@@ -9178,17 +9150,7 @@ void InGameUI::postDraw( void )
                   
                     Player *localPlayer = ThePlayerList->getLocalPlayer();
                   
-                    // Turkiye's Kargu swarm, once announced as a Scud Storm, whose enum it rode
-                    if( type == SPECIAL_TURKIYE_KARGU_SWARM )
-                    {
-                      if ( localPlayer == owningObject->getControllingPlayer() )
-                        TheEva->setShouldPlay(EVA_SuperweaponReady_Own_KarguSwarm);
-                      else if ( localPlayer->getRelationship(owningObject->getTeam()) != ENEMIES )
-                        TheEva->setShouldPlay(EVA_SuperweaponReady_Ally_KarguSwarm);
-                      else
-                        TheEva->setShouldPlay(EVA_SuperweaponReady_Enemy_KarguSwarm);
-                    }
-                    else if( type == SPECIAL_PARTICLE_UPLINK_CANNON || type == SUPW_SPECIAL_PARTICLE_UPLINK_CANNON || type == LAZR_SPECIAL_PARTICLE_UPLINK_CANNON )
+                    if( type == SPECIAL_PARTICLE_UPLINK_CANNON || type == SUPW_SPECIAL_PARTICLE_UPLINK_CANNON || type == LAZR_SPECIAL_PARTICLE_UPLINK_CANNON )
                     {
                       if ( localPlayer == owningObject->getControllingPlayer() )
                       {
@@ -9716,8 +9678,6 @@ void InGameUI::postDraw( void )
 	DirectStrikeHud_draw();
 	DirectStrikeEndScreen_draw();
 
-	// an airlift power's load being picked, over everything else at its spot
-	AirliftPanel_draw();
 
 	drawFlowFieldDebugOverlay();
 
@@ -12538,8 +12498,6 @@ static HudTray aodTray( Int cellH )
 		prefix = "China";
 	else if( side.startsWith( "GLA" ) )
 		prefix = "Gla";
-	else if( side.startsWith( "Turkiye" ) )
-		prefix = "Turkiye";
 	tray.cell = pieces[ ControlBarScheme::TRAY_CELL ];
 	tray.open = mirroredTrayPiece( prefix, "EdgeRight", pieces[ ControlBarScheme::TRAY_EDGE_LEFT ] );
 	tray.foot = pieces[ ControlBarScheme::TRAY_EDGE_TOP ];
@@ -14508,7 +14466,7 @@ static void drawObserverReadout( const UnicodeString &text, const IRegion2D &cam
 // The watcher's HUD, round 24: the owner's pick of 2026-11-24, the HUD as one more side bar (the
 // wrapper's experiments/proofs/2026-11-24/spirit/b-bar/README-spec.md).  America's radar box bottom left,
 // its square glass the radar and five keys beside it (standings, vision, chat, options, quit); China's
-// centre panel for the followed player where the command grid stands; Turkiye's box bottom right, as tall
+// centre panel for the followed player where the command grid stands; the third box bottom right, as tall
 // as its list, holding the roster or, with the standings key down, the ranked standings.  The paintings
 // are Tools/hud_command_bar.py's (paint_obs_*), the rects GameClient/ObserverHudLayout.h's at 1920x1080
 // (obsMap puts them on the screen); the rows, rulings, words and pictures are drawn here.  Everything
@@ -16569,10 +16527,6 @@ Bool InGameUI::handleHudCellClick( const ICoord2D *mouse, Bool cancel )
 	{
 		return mouse->x >= box.lo.x && mouse->x < box.hi.x && mouse->y >= box.lo.y && mouse->y < box.hi.y;
 	};
-
-	// the airlift panel lies over everything else
-	if( AirliftPanel_click( mouse, cancel ) )
-		return TRUE;
 
 	// a "+N" tab stands for no one item, and the Art of Defense panel for none at all
 	if( inside( m_productionListTab ) || inside( m_superweaponTab ) || inside( s_aodPanel ) )

@@ -210,7 +210,6 @@ TEST(score_screen_a_general_has_a_short_army_name_and_a_plain_side_none)
 	CHECK_STR( ScoreScreen_armyShortKey( "FactionAmericaSuperWeaponGeneral" ), "GUI:OnlineCardArmyUsaSuper" );
 	CHECK_STR( ScoreScreen_armyShortKey( "FactionChinaNukeGeneral" ), "GUI:OnlineCardArmyChinaNuke" );
 	CHECK( ScoreScreen_armyShortKey( "FactionGLA" ) == NULL );
-	CHECK( ScoreScreen_armyShortKey( "FactionTurkiye" ) == NULL );
 	CHECK( ScoreScreen_armyShortKey( NULL ) == NULL );
 }
 

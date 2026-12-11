@@ -1114,8 +1114,7 @@ protected:
 
 //=====================================
 /**
- * Accept if they are at least partly clear, not wholly fogged or shrouded, or, given a radar
- * player, if that player's radar tracks them in the fog (RadarCoverageBehavior::isTracked)
+ * Accept if they are at least partly clear, not wholly fogged or shrouded
  */
 /** The shroud questions a logic job asked, in order, with whether peekShroudedStatus's answer let the
 	object through. The logic thread asks them again for real (replayShroudPeeks): the same side effects in
@@ -1137,11 +1136,10 @@ class PartitionFilterFreeOfFog : public PartitionFilter
 {
 private:
 	Int m_comparisonIndex;
-	const Player *m_radar;
 	ShroudPeekRecord *m_peeks;		///< when set, peek and record instead of asking (a logic job's search)
 public:
-	PartitionFilterFreeOfFog(Int toWhom, const Player *radar = NULL) :
-			m_comparisonIndex(toWhom), m_radar(radar), m_peeks(NULL){}
+	PartitionFilterFreeOfFog(Int toWhom) :
+			m_comparisonIndex(toWhom), m_peeks(NULL){}
 	void peekInto( ShroudPeekRecord *record ) { m_peeks = record; }
 protected:
 	virtual Bool allow( Object *other );

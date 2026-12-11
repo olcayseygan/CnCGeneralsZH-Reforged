@@ -40,7 +40,6 @@ static const struct { const char *side; AIGeneral general; } AI_GENERAL_SIDES[] 
 	{ "GLAToxinGeneral",						AIGENERAL_GLA_TOXIN },
 	{ "GLADemolitionGeneral",				AIGENERAL_GLA_DEMOLITION },
 	{ "GLAStealthGeneral",					AIGENERAL_GLA_STEALTH },
-	{ "Turkiye",										AIGENERAL_TURKIYE },
 };
 
 AIGeneral AIIdentity::generalOfSide( const AsciiString &side )
@@ -61,8 +60,6 @@ AIIdentity *AIIdentity::create( AIPlayer *ai, const AsciiString &side )
 		identity = createChinaIdentity( ai, general );
 	else if( general >= AIGENERAL_GLA && general <= AIGENERAL_GLA_STEALTH )
 		identity = createGLAIdentity( ai, general );
-	else if( general == AIGENERAL_TURKIYE )
-		identity = createTurkiyeIdentity( ai, general );
 	return identity ? identity : new AIIdentity( ai, general );
 }
 

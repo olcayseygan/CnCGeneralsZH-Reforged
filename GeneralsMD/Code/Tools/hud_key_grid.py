@@ -36,11 +36,11 @@ cut out of it, for an empty key drawn anywhere else, and KeyCount and KeyHealth 
 Past aspect 1.55 the shelf stands lower than the money head, and past 0.81 (btop + 2 > 742) the switch has no room on
 the spine between the shelf's foot and the head (the mock's place; where it goes then is the code's).
 
-Pieces are named <Prefix>KeyGrid<Piece>, Prefix the scheme's TooltipImage (AmericaPro, ChinaPro, GlaPro, TurkiyePro),
+Pieces are named <Prefix>KeyGrid<Piece>, Prefix the scheme's TooltipImage (AmericaPro, ChinaPro, GlaPro),
 on ReforgedHud<Side>KeyGrid (2048x512, DXT5), mapped by MappedImages/HandCreated/ReforgedHud<Side>KeyGrid.ini, which
 check_mapped() holds to the sheet; --ini-text writes its text for the master to be rewritten whole from.
 
-    python Tools/hud_key_grid.py --out DIR [--side all|America|China|Gla|Turkiye] [--dds Data/Art/Textures] [--ini-text DIR]
+    python Tools/hud_key_grid.py --out DIR [--side all|America|China|Gla] [--dds Data/Art/Textures] [--ini-text DIR]
 """
 import argparse
 import math
@@ -52,11 +52,11 @@ from PIL import Image, ImageDraw, ImageFont
 
 import hud_command_bar as H
 from hud_command_bar import (plate, grow, curve, regular, rotated, sheet, jag, T, TOP, STEEL, ACCENT, GOLDM, INKM, DARK,
-                             BAR_LOOKS, TURQ, AMBER)
+                             BAR_LOOKS)
 
-SIDES = ("America", "China", "Gla", "Turkiye")
-PREFIX = {"America": "AmericaPro", "China": "ChinaPro", "Gla": "GlaPro", "Turkiye": "TurkiyePro"}
-CORNER = {"machined": "cut", "terraced": "notch", "scavenged": "cut", "faceted": "slant"}
+SIDES = ("America", "China", "Gla")
+PREFIX = {"America": "AmericaPro", "China": "ChinaPro", "Gla": "GlaPro"}
+CORNER = {"machined": "cut", "terraced": "notch", "scavenged": "cut"}
 FONT_DIR = os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts")
 
 AREA = 322 * 232                                # today's glass at 1080
@@ -136,22 +136,6 @@ def chamfer(poly, c, keep=lambda pt: False):
     return out
 
 
-def slant(poly, k=18, j=10):
-    """Turkiye's rake: every convex corner off the screen's edge cut 30 degrees."""
-    out, n = [], len(poly)
-    for i, b in enumerate(poly):
-        a, d = poly[i - 1], poly[(i + 1) % n]
-        cross = (b[0] - a[0]) * (d[1] - b[1]) - (b[1] - a[1]) * (d[0] - b[0])
-        if cross <= 0 or screen_edge(b):
-            out.append(b)
-            continue
-        for e, kk in ((a, k), (d, j)):
-            L = max(np.hypot(e[0] - b[0], e[1] - b[1]), 1e-6)
-            kk = min(kk, L * 0.45)
-            out.append((b[0] + (e[0] - b[0]) * kk / L, b[1] + (e[1] - b[1]) * kk / L))
-    return out
-
-
 def swept(x, y0, y1, w, t, s):
     ym = (y0 + y1) / 2
     return [(x, y0), (x + s * t, y0), (x + s * (t + w), ym), (x + s * t, y1), (x, y1), (x + s * w, ym)]
@@ -167,14 +151,11 @@ def flick(x, y, w=18, out=12, up=12):
 
 
 def fit(p, b, x, y, r=2.4):
-    """The build's fitting (y in texels): an octagon stud, a rivet, an odd hex bolt, a recessed fastener."""
+    """The build's fitting (y in texels): an octagon stud, a rivet, an odd hex bolt."""
     if b == "terraced":
         p.rivet(x, y, r * 0.9)
     elif b == "scavenged":
         p.bolt(x, y, r * 1.1, seed=int(x + y))
-    elif b == "faceted":
-        p.inlay([regular(x, y, r * 1.1, 12)], DARK, 1.0)
-        p.bump([regular(x, y, r * 0.6, 6)], 0.6, 0.6, STEEL)
     else:
         p.stud(x, y, r)
 
@@ -219,12 +200,6 @@ def blade(p, x, y, out=10, h=7):
     H.stack(p, [(x - 4 * s, y - h), (x + out, y + 2), (x - 4 * s, y + h)], 4, 7, 1.5, 1.2)
 
 
-def line(p, a, c, mat=INKM, w=0.7, depth=1.0):
-    L = np.hypot(c[0] - a[0], c[1] - a[1])
-    deg = np.degrees(np.arctan2(c[1] - a[1], c[0] - a[0])) - 90
-    p.inlay([T(rotated(plate(a[0] - w, a[1], a[0] + w, a[1] + L), a[0], a[1], deg))], mat, depth)
-
-
 # ---------------------------------------------------------------------------------------------- the left console's parts
 
 def body_outline(g, b):
@@ -238,8 +213,6 @@ def body_outline(g, b):
             (g.x1a, g.b2), (g.x1z, g.b2), (g.x1z, 1080), (0, 1080)]
     if b == "machined":
         return chamfer(body, 8, screen_edge)
-    if b == "faceted":
-        return slant(body, 44, 26)
     body = [(x + (6 if i % 2 else -3), y + (8 if i % 3 == 1 else -6 if i % 3 == 2 else 0)) if 0 < x < 1920 and y < 1080
             else (x, y) for i, (x, y) in enumerate(body)]
     return jag(body, 3, 3.4, 11)
@@ -255,8 +228,6 @@ def paint_box(p, g, b):
     elif b == "scavenged":
         box = jag([(0, btop + 10), (bw * 0.42, btop - 4), (bw * 0.44, btop + 6), (bw - 30, btop + 2), (bw + 4, btop + 34),
                    (bw, 1080), (0, 1080)], 5, 3.0, 12)
-    else:
-        box = [(0, btop), (bw - 60, btop), (bw, btop + 35), (bw, 1080), (0, 1080)]
     H.stack(p, box, *BAR)
     gl = g.glass
     H.floor(p, plate(0, gl[1] - 5, gl[2] + 5, 1080, tr=(CORNER[b], 6)))
@@ -277,8 +248,6 @@ def paint_spine(p, g, b):
         H.stack(p, jag(sheet(sx0 - 2, stop + 26, sx1 - 9, 1084, -0.8), 9, 1.6, 14), 5, 8, 3, 1.8)
         H.stack(p, jag(plate(sx0 + 7, 930, sx1 + 3, 1080), 10, 1.6, 14), 5, 9, 3, 1.8)
         p.weld((sx0 + 7, 930 - TOP), (sx1 - 9, 930 - TOP), seed=77, r=1.2)
-    else:
-        H.stack(p, [(sx0 + 10, stop + 24), (sx1, stop + 44), (sx1, 1080), (sx0, 1080)], 5, 8, 3, 1.8)
 
 
 def paint_head(p, g, b):
@@ -295,8 +264,6 @@ def paint_head(p, g, b):
         sh = jag(sheet(sx0, head[1] - 1, hx1, head[3] + 1, -2.2), 12, 1.8, 14)
         H.stack(p, sh, 5, 8, 3, 1.8)
         p.weld((sh[0][0], sh[0][1] - TOP), (sh[1][0], sh[1][1] - TOP), seed=55, r=1.2)
-    else:
-        H.stack(p, [(sx0, head[1]), (hx1 - 14, head[1]), (hx1 + 50, head[3]), (sx0, head[3])], 5, 8, 3, 1.8)
 
 
 def paint_shelf(p, g, b):
@@ -310,8 +277,6 @@ def paint_shelf(p, g, b):
     elif b == "scavenged":
         shelf = jag([(0, stop + 6), (60, stop + 4), (64, stop), (148, stop + 1), (152, stop + 7), (250, stop + 3), (sw + 8, stop + 12),
                      (sw - 4, btop + 2), (0, btop + 2)], 7, 2.0, 13)
-    else:
-        shelf = [(0, stop), (sw - 10, stop), (sw + 72, btop + 2), (0, btop + 2)]
     H.stack(p, shelf, 6, 9, 3, 1.8)
     k = g.keys_at
     H.well(p, cut4((k[0] - 2, k[1] - 2, k[0] + 142, k[1] + 39), 4), 4, 1.6)
@@ -342,12 +307,6 @@ def paint_deck(p, g, b):
         patch(p, sx0 - 6, 900, sx1 + 6, 950, 6, 41)
         patch(p, g.x1q - 70, g.qt + 2, g.x1q - 8, g.qt + 14, 3, 43)
         patch(p, g.x1z - 66, 1060, g.x1z - 6, 1076, -3, 44)
-    elif b == "faceted":                        # a glacis no taller than the head, raked at both ends
-        x1q, qt = g.x1q, g.qt
-        H.stack(p, [(sx0, qt + 2), (sx0, head[1] + 8), (sx0 + 26, head[1] - 4), (x1q - 90, head[1] - 4), (x1q + 30, qt - 10),
-                    (x1q + 44, qt + 2)], 6, 11, 4, 2.4)
-        for a, c in (((sx0 + 26, head[1] - 4), (sx0 + 60, qt)), ((x1q - 90, head[1] - 4), (x1q - 50, qt))):
-            line(p, a, c)
     for r, (x0, y0, x1, y1) in enumerate(g.rows):
         last = r == 2
         y1 = 1080 if last else y1
@@ -359,9 +318,6 @@ def paint_deck(p, g, b):
         elif b == "scavenged":
             skew = (-7, 6, -4)[r]
             bar = jag([(x0, y0 + max(skew, 0)), (x1 - 6, y0 - min(skew, 0)), (x1 + 3, y0 + 9), (x1, y1), (x0, y1)], 11 + r, 2.0, 14)
-        else:
-            bar = [(x0, y0), (x1 - 8, y0), (x1 + 24, y0 + 30), (x1 + 24, y1), (x0, y1)] if last else \
-                [(x0, y0), (x1 - 8, y0), (x1 + 30, y1), (x0 + 24, y1), (x0, y1)]
         H.stack(p, bar, *BAR)
         row = ROWS[r]
         H.floor(p, plate(cells[row[0]][0] - 5, cells[row[0]][1] - 2, cells[row[-1]][2] + 5, 1080 if last else cells[row[-1]][3] + 2,
@@ -391,18 +347,6 @@ def paint_deck(p, g, b):
     elif b == "scavenged":
         crooked(p, sx0 - 30, 1020, sx0 + 30, 1050, -6, 31)
         crooked(p, head[2] - 60, 782, head[2] - 10, 800, 4, 38)
-    else:                                                                   # range ticks under the Z row
-        x1 = cells["N"][2] + 6
-        p.inlay([T(plate(x, 1070, x + 1, 1074 if i % 5 else 1077)) for i, x in enumerate(range(cells["Z"][0], x1, 8))], INKM, 0.6)
-
-
-def deck_lights(img, g, ox, oy):
-    """Turkiye's turquoise LED lines along the money head and the glacis' edges, its lamps."""
-    x1q = g.x1q
-    L = lambda pt: (pt[0] - ox, pt[1] - oy)     # noqa: E731
-    lines = [((g.sx1 + 12, 818), (g.sx1 + 176, 818)), ((g.sx0 + 30, g.head[1] - 2), (x1q - 92, g.head[1] - 2))]
-    lines = [(L(a), L(c)) for a, c in lines]
-    return H.led(img, lines, [L((g.sx0 + 20, 1072)) + (TURQ,), L((x1q + 40, 812)) + (TURQ,)])
 
 
 def paint_right(p, b):
@@ -419,10 +363,6 @@ def paint_right(p, b):
         rbody = jag([(1610, 1080), (1612, 870), (1690, 858), (1798, 862), (1800, 792), (1870, 786), (1920, 790), (1920, 1080)], 21, 2.4, 13)
         rbox = jag([(1622, 1080), (1628, 876), (1700, 866), (1704, 854), (1790, 858), (1794, 868), (1920, 862), (1920, 1080)], 13, 3.0, 12)
         mount = jag(rotated([(1812, 878), (1818, 806), (1846, 790), (1924, 796), (1924, 878)], 1866, 834, 3), 17, 2.0, 12)
-    else:
-        rbody = [(1560, 1080), (1610, 880), (1650, 854), (1796, 854), (1796, 830), (1846, 784), (1920, 784), (1920, 1080)]
-        rbox = [(1586, 1080), (1628, 884), (1662, 863), (1920, 863), (1920, 1080)]
-        mount = [(1816, 878), (1816, 834), (1858, 794), (1920, 794), (1920, 878)]
     H.stack(p, rbody, *LIGHT)
     H.stack(p, rbox, *BAR)
     lay = H.layout()
@@ -438,10 +378,6 @@ def paint_right(p, b):
         patch(p, 1630, 1050, 1700, 1074, 4, 51)
         patch(p, 1820, 840, 1900, 860, -5, 52)
         p.bump([T(sheet(1660, 1060, 1720, 1076, 3))], 1.4, 0.8, STEEL)
-    elif b == "faceted":
-        H.stack(p, [(1566, 1080), (1596, 910), (1636, 866), (1740, 856), (1924, 842), (1924, 878), (1634, 878)], 6, 11, 4, 2.4)
-        for a, c in (((1636, 866), (1650, 878)), ((1740, 856), (1760, 878))):
-            p.inlay([T(plate(a[0], a[1], a[0] + 1.4, c[1]))], INKM, 1.0)
 
 
 def paint_queue(p, g, b, n=3):
@@ -532,8 +468,6 @@ def left_pieces(side):
     p = H.Painter(1100, 512)
     paint_shelf(p, gs, b)
     img = H.bar_finish(H.shade(p, look), p, look)
-    if b == "faceted":
-        img = H.led(img, [((12, gs.stop + 46 - TOP), (gs.sw - 16, gs.stop + 46 - TOP))], [])
     y0 = gs.stop - SHELF_UP
     sw = gs.sw
     shelf = crop(img, (0, y0, sw + 96, y0 + SHELF_H))
@@ -556,8 +490,6 @@ def left_pieces(side):
     ox, oy = g.sx0 - DECK_AT[0], DECK_AT[1]
     deck = crop(img, (ox, oy, ox + DECK_W, 1080))
     deck = kill_skirt(deck, [(0, 0, g.sx0 + 2 - ox, 1080 - oy)])
-    if b == "faceted":
-        deck = deck_lights(deck, g, ox, oy)
     deck = money_sign(deck, g.money[0] + 13 - ox, (g.money[1] + g.money[3]) / 2 - oy)
     out["Deck"] = deck
     c = g.cells["Y"]
@@ -583,8 +515,6 @@ def right_piece(side):
     p = H.Painter(2048, 512)
     paint_right(p, b)
     img = H.bar_finish(H.shade(p, look), p, look)
-    if b == "faceted":
-        img = H.led(img, [((1640, 866 - TOP), (1738, 848 - TOP))], [(1600, 1000 - TOP, AMBER)])
     return crop(img, (RIGHT_AT[0], RIGHT_AT[1], 1920, 1080))
 
 

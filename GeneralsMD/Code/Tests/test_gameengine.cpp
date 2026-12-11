@@ -9462,9 +9462,8 @@ static Bool drawIs( Int pick, Bool oldFactionsOnly, const std::vector<Int> &want
 
 // A seat's Random narrowed to a pool rides in its faction number, which every lobby message, slot
 // string, save and replay already carries, so the pool has to come back out of the number whole and
-// the draw has to be that pool on every machine.  Turkiye's RandomExcluded, read from the shipped
-// master, keeps it out of a plain Random and out of the default pool; a pool can still tick it in.
-TEST(random_pool_round_trips_and_plain_random_leaves_out_turkiye)
+// the draw has to be that pool on every machine.
+TEST(random_pool_round_trips_and_draws_its_armies)
 {
 	CHECK( bootOnce() );
 	PlayerTemplateStore *savedStore = ThePlayerTemplateStore;
@@ -9474,62 +9473,34 @@ TEST(random_pool_round_trips_and_plain_random_leaves_out_turkiye)
 	ThePlayerTemplateStore = NEW PlayerTemplateStore;
 	ThePlayerTemplateStore->init();
 
-	// Turkiye's block as the master ships it, the fields the draw reads
-	std::string turkiye;
-	{
-		std::ifstream master( std::string( ZH_CODE_DIR ) + "/Data/INI/PlayerTemplateReforged.ini" );
-		CHECK( master.good() );
-		std::string line;
-		Bool inBlock = FALSE;
-		while( std::getline( master, line ) )
-		{
-			std::istringstream words( line );
-			std::string first, second;
-			words >> first >> second;
-			if( first == "PlayerTemplate" )
-				inBlock = second == "FactionTurkiye";
-			if( !inBlock )
-				continue;
-			if( first == "PlayerTemplate" || first == "Side" || first == "StartingBuilding" || first == "OldFaction" || first == "RandomExcluded" || first == "End" )
-				turkiye += line + "\n";
-			if( first == "End" )
-				inBlock = FALSE;
-		}
-	}
-	CHECK( turkiye.find( "RandomExcluded" ) != std::string::npos );
-
-	std::string text =
+	const char *const text =
 		"PlayerTemplate FactionObserver\n  Side = Observer\nEnd\n"
 		"PlayerTemplate FactionAmerica\n  Side = America\n  StartingBuilding = AmericaCommandCenter\n  OldFaction = Yes\nEnd\n"
 		"PlayerTemplate FactionAmericaAirForceGeneral\n  Side = AmericaAirForceGeneral\n  StartingBuilding = AirF_AmericaCommandCenter\nEnd\n"
-		"PlayerTemplate FactionChina\n  Side = China\n  StartingBuilding = ChinaCommandCenter\n  OldFaction = Yes\nEnd\n";
-	text += turkiye;
-	writeFile( TEST_INI, text.c_str() );
+		"PlayerTemplate FactionChina\n  Side = China\n  StartingBuilding = ChinaCommandCenter\n  OldFaction = Yes\nEnd\n"
+		"PlayerTemplate FactionGLAToxinGeneral\n  Side = GLAToxinGeneral\n  StartingBuilding = Chem_GLACommandCenter\nEnd\n";
+	writeFile( TEST_INI, text );
 	CHECK( loadIni( TEST_INI ) );
 	CHECK_EQ( ThePlayerTemplateStore->getPlayerTemplateCount(), 5 );
-	CHECK( ThePlayerTemplateStore->getNthPlayerTemplate( 4 )->isRandomExcluded() );
 
-	// the observer has no command center, so the pool's bits are America, Air Force, China, Turkiye
+	// the observer has no command center, so the pool's bits are America, Air Force, China, Toxin
 	std::vector<Int> candidates;
 	GetRandomPoolCandidates( candidates );
 	const Int four[] = { 1, 2, 3, 4 };
 	CHECK( candidates == std::vector<Int>( four, four + 4 ) );
-	CHECK_EQ( GetDefaultRandomPool(), 0x7u );
+	CHECK_EQ( GetDefaultRandomPool(), 0xFu );
 
-	// plain Random never lands on Turkiye, and the old-factions rule narrows it further; the plain
-	// draw is also Quick Match's army list, so Turkiye is not offered there
-	// (populateQMSideComboBox in WOLQuickMatchMenu.cpp)
-	const Int three[] = { 1, 2, 3 };
+	// plain Random draws every army, and the old-factions rule narrows it
 	const Int old[] = { 1, 3 };
-	CHECK( drawIs( PLAYERTEMPLATE_RANDOM, FALSE, std::vector<Int>( three, three + 3 ) ) );
+	CHECK( drawIs( PLAYERTEMPLATE_RANDOM, FALSE, std::vector<Int>( four, four + 4 ) ) );
 	CHECK( drawIs( PLAYERTEMPLATE_RANDOM, TRUE, std::vector<Int>( old, old + 2 ) ) );
 
 	// the default pool and an empty one are plain Random, so a lobby that ticked nothing new sends -1
 	CHECK_EQ( EncodeRandomPool( GetDefaultRandomPool() ), (Int)PLAYERTEMPLATE_RANDOM );
 	CHECK_EQ( EncodeRandomPool( 0 ), (Int)PLAYERTEMPLATE_RANDOM );
-	CHECK_EQ( DecodeRandomPool( PLAYERTEMPLATE_RANDOM ), 0x7u );
+	CHECK_EQ( DecodeRandomPool( PLAYERTEMPLATE_RANDOM ), 0xFu );
 
-	// America and Turkiye: the pick is a Random, a valid faction number, and gives the pool back
+	// America and Toxin: the pick is a Random, a valid faction number, and gives the pool back
 	const Int pick = EncodeRandomPool( 0x9 );
 	CHECK( pick < PLAYERTEMPLATE_RANDOM_POOL );
 	CHECK( IsRandomPlayerTemplate( pick ) );
@@ -9537,7 +9508,7 @@ TEST(random_pool_round_trips_and_plain_random_leaves_out_turkiye)
 	CHECK_EQ( DecodeRandomPool( pick ), 0x9u );
 	const Int ticked[] = { 1, 4 };
 	CHECK( drawIs( pick, FALSE, std::vector<Int>( ticked, ticked + 2 ) ) );
-	// Turkiye alone in a limited-armies game leaves nothing, so it draws as plain Random
+	// Toxin alone in a limited-armies game leaves nothing, so it draws as plain Random
 	CHECK( drawIs( EncodeRandomPool( 0x8 ), TRUE, std::vector<Int>( old, old + 2 ) ) );
 
 	// the widest pool still round-trips; one past it, and the unused negatives, are refused
@@ -9567,10 +9538,10 @@ TEST(random_pool_round_trips_and_plain_random_leaves_out_turkiye)
 	CHECK( !IsValidPlayerTemplatePick( PlayerTemplateFromSlotField( AsciiString( "PFFFFFFFF" ) ) ) );
 
 	// the preferences keep a pool by names, so a template added in front of them leaves the pool its armies
-	CHECK_STR( PlayerTemplatePreference( pick ).str(), "Random:FactionAmerica,FactionTurkiye" );
+	CHECK_STR( PlayerTemplatePreference( pick ).str(), "Random:FactionAmerica,FactionGLAToxinGeneral" );
 	CHECK_STR( PlayerTemplatePreference( 2 ).str(), "2" );
 	CHECK_EQ( PlayerTemplateFromPreference( PlayerTemplatePreference( pick ) ), pick );
-	CHECK_EQ( PlayerTemplateFromPreference( AsciiString( "Random:FactionTurkiye,FactionGone" ) ), EncodeRandomPool( 0x8 ) );
+	CHECK_EQ( PlayerTemplateFromPreference( AsciiString( "Random:FactionGLAToxinGeneral,FactionGone" ) ), EncodeRandomPool( 0x8 ) );
 	CHECK_EQ( PlayerTemplateFromPreference( AsciiString( "Random:FactionGone" ) ), (Int)PLAYERTEMPLATE_RANDOM );
 	CHECK_EQ( PlayerTemplateFromPreference( AsciiString( "3" ) ), 3 );
 	// a pool a build before the names wrote by number is dropped, its bits being anyone's now
@@ -11886,7 +11857,7 @@ TEST(artillery_barrage_guns_hang_no_altitude_line)
 	CHECK( Drawable_kindWearsAltitudeLine( healthBarKinds( KINDOF_AIRCRAFT, KINDOF_UNATTACKABLE, KINDOF_IGNORED_IN_GUI ) ) == FALSE );
 	CHECK( Drawable_kindWearsAltitudeLine( healthBarKinds( KINDOF_AIRCRAFT, KINDOF_SELECTABLE ) ) == TRUE );
 	CHECK( Drawable_kindWearsAltitudeLine( healthBarKinds( KINDOF_AIRCRAFT, KINDOF_TRANSPORT, KINDOF_IGNORED_IN_GUI ) ) == TRUE );
-	// the Kargu drone is UNATTACKABLE and a real, drawn aircraft
+	// UNATTACKABLE alone is still a real, drawn aircraft
 	CHECK( Drawable_kindWearsAltitudeLine( healthBarKinds( KINDOF_VEHICLE, KINDOF_AIRCRAFT, KINDOF_UNATTACKABLE ) ) == TRUE );
 	CHECK( Drawable_kindWearsAltitudeLine( healthBarKinds( KINDOF_AIRCRAFT, KINDOF_PROJECTILE ) ) == FALSE );
 	CHECK( Drawable_kindWearsAltitudeLine( healthBarKinds( KINDOF_AIRCRAFT, KINDOF_PARACHUTE ) ) == FALSE );
@@ -12270,7 +12241,6 @@ TEST(touch_hud_side_suffix_and_held_unit_count)
 	CHECK_STR( TouchControls_sideSuffix( "ChinaNukeGeneral" ), "China" );
 	CHECK_STR( TouchControls_sideSuffix( "GLAToxinGeneral" ), "Gla" );
 	CHECK_STR( TouchControls_sideSuffix( "GLA" ), "Gla" );
-	CHECK_STR( TouchControls_sideSuffix( "Turkiye" ), "Turkiye" );
 	CHECK_STR( TouchControls_sideSuffix( "USA" ), "" );
 	CHECK_STR( TouchControls_sideSuffix( "Observer" ), "" );
 	CHECK_STR( TouchControls_sideSuffix( "Civilian" ), "" );
@@ -28453,8 +28423,7 @@ TEST(the_superweapon_rule_is_a_mode_with_one_exception)
 		{ "FactionGLA", "GLAScudStorm", SUPERWEAPON_CAP_BANNED },
 		{ "FactionGLAToxinGeneral", "Chem_GLAScudStorm", SUPERWEAPON_CAP_BANNED },
 		{ "FactionGLADemolitionGeneral", "Demo_GLAScudStorm", SUPERWEAPON_CAP_BANNED },
-		{ "FactionGLAStealthGeneral", "Slth_GLAScudStorm", SUPERWEAPON_CAP_BANNED },
-		{ "FactionTurkiye", "TurkiyeKarguBase", SUPERWEAPON_CAP_BANNED }
+		{ "FactionGLAStealthGeneral", "Slth_GLAScudStorm", SUPERWEAPON_CAP_BANNED }
 	};
 	for ( Int r = 0; r < ARRAY_SIZE( noRows ); ++r )
 	{
@@ -28633,7 +28602,7 @@ TEST(lan_options_fit_eight_humans_on_a_generated_template_map)
 	CHECK_EQ( shortestHumanName( replay ), 12 );
 	CHECK( strstr( replay.str(), "M=00userdata/maps/rmg_v17_2147483647_8p_672c_tffffffff_bombardment beach;" ) != NULL );
 
-	// eight seats on a pool as wide as retail's armies and Turkiye (13 bits, "P1FFF") cost three bytes
+	// eight seats on a pool 13 bits wide ("P1FFF") cost three bytes
 	// a seat; a wider one that does not fit is turned back to Random by the host (LANAPI::OnGameOptions)
 	for( Int i = 0; i < MAX_SLOTS; ++i )
 		game.getSlot( i )->setPlayerTemplate( PLAYERTEMPLATE_RANDOM_POOL - 0x1FFF );
@@ -31830,7 +31799,7 @@ TEST(reactor_glow_lod_offset_syncs_from_subobject_visibility)
 		model->Release_Ref();
 }
 
-/* A Türkiye model is loose (the master, every player has it) and again in ReforgedTurkiye.big with
+/* A fork model is loose (the master, every player has it) and again in a side's Reforged batch with
 	 its LODs, the full level a high-resolution rebuild.  The batch's copy is drawn only when it changes
 	 nothing the logic reads: the animations byte for byte, the hierarchy too but for WHEEL_[LR]<nn>
 	 pivots hung off the master's, the HLOD's names, every record naming a mesh the file defines, and
@@ -31928,7 +31897,7 @@ TEST(reforged_lod_copy_is_drawn_only_when_it_keeps_what_the_logic_reads)
 		familyFallback[0], familyWheeled[1], familyFallback[1] };
 	MountOrderFileSystem fs;
 	fs.mountRetail( new ServingArchive( retail, retailBytes ), "W3DZH.big", FALSE );
-	fs.mountReforged( new ServingArchive( batch, batchBytes ), "ReforgedTurkiye.big" );
+	fs.mountReforged( new ServingArchive( batch, batchBytes ), "ReforgedUSA.big" );
 
 	ArchiveFileSystem *const before = TheArchiveFileSystem;
 	TheArchiveFileSystem = &fs;
@@ -31983,8 +31952,8 @@ TEST(the_touch_hud_side_sheets_stay_out_of_the_ini_crc)
 	const std::set<std::string> &forks = FileSystem::forkTextures();
 	CHECK( forks.count( "reforgedhudtouchkeys.dds" ) == 1 );
 	CHECK( forks.count( "reforgedhudtouchplates.dds" ) == 1 );
-	static const char *const sides[] = { "america", "china", "gla", "turkiye" };
-	for( Int i = 0; i < 4; ++i )
+	static const char *const sides[] = { "america", "china", "gla" };
+	for( Int i = 0; i < 3; ++i )
 	{
 		CHECK( forks.count( std::string( "reforgedhudtouchkeys" ) + sides[i] + ".dds" ) == 0 );
 		CHECK( forks.count( std::string( "reforgedhudtouchplates" ) + sides[i] + ".dds" ) == 0 );
@@ -32043,7 +32012,7 @@ TEST(a_retail_texture_comes_only_from_the_games_own_sources)
 	CHECK( ArchiveFileSystem::isForkArchive( AsciiString( "ReforgedSkins.big" ) ) );
 	CHECK( ArchiveFileSystem::isForkArchive( AsciiString( "ReforgedFracture.big" ) ) );
 	CHECK( ArchiveFileSystem::isForkArchive( AsciiString( "C:\\Run\\reforgedusa.BIG" ) ) );
-	CHECK( ArchiveFileSystem::isForkArchive( AsciiString( "ReforgedTurkiye.big" ) ) );
+	CHECK( !ArchiveFileSystem::isForkArchive( AsciiString( "ReforgedTurkiye.big" ) ) );		// the side is gone
 	CHECK( ArchiveFileSystem::isForkArchive( AsciiString( "ReforgedNeutralG.big" ) ) );
 	CHECK( ArchiveFileSystem::isForkArchive( AsciiString( "ReforgedTextures.big" ) ) );
 	CHECK( ArchiveFileSystem::isForkArchive( AsciiString( "ReforgedTerrain.big" ) ) );
@@ -32362,51 +32331,13 @@ TEST(rank_reforged_ini_appends_ranks_six_to_ten)
 	remove( TEST_INI );
 }
 
-/** The Maroon Beret's designator ends on the face of the target he sees, where its dot shows, not
-	 in the middle of the hull: a Crusader's box (15 by 10) turned any way, and a round building. */
-TEST(a_designator_ends_on_the_face_of_the_target_it_sees)
-{
-	const GeometryInfo box( GEOMETRY_BOX, FALSE, 10.0f, 15.0f, 10.0f );
-	Coord3D center, east, north, edge;
-	center.set( 100.0f, 100.0f, 5.0f );
-	east.set( 1.0f, 0.0f, 0.0f );
-	north.set( 0.0f, 1.0f, 0.0f );
-
-	Coord3D beret;
-	beret.set( 400.0f, 100.0f, 0.0f );		// dead ahead of a tank facing east: the front, 15 out
-	box.getFootprintEdgeToward( center, east, beret, 1.0f, edge );
-	CHECK_NEAR( edge.x, 116.0f, 0.001f );
-	CHECK_NEAR( edge.y, 100.0f, 0.001f );
-	CHECK_NEAR( edge.z, 5.0f, 0.001f );
-	box.getFootprintEdgeToward( center, north, beret, 0.0f, edge );		// the same tank facing north: its side, 10 out
-	CHECK_NEAR( edge.x, 110.0f, 0.001f );
-
-	beret.set( 400.0f, 400.0f, 0.0f );		// off the corner at 45 degrees: the side is met first
-	box.getFootprintEdgeToward( center, east, beret, 0.0f, edge );
-	CHECK_NEAR( edge.x, 110.0f, 0.001f );
-	CHECK_NEAR( edge.y, 110.0f, 0.001f );
-
-	const GeometryInfo round( GEOMETRY_CYLINDER, FALSE, 30.0f, 40.0f, 40.0f );
-	round.getFootprintEdgeToward( center, east, beret, 0.0f, edge );
-	CHECK_NEAR( edge.x - 100.0f, 40.0f * 0.70710678f, 0.001f );
-
-	beret.set( 105.0f, 100.0f, 0.0f );		// standing inside the footprint: never past him
-	box.getFootprintEdgeToward( center, east, beret, 1.0f, edge );
-	CHECK_NEAR( edge.x, 105.0f, 0.001f );
-	box.getFootprintEdgeToward( center, east, center, 1.0f, edge );		// on the middle: the middle
-	CHECK_NEAR( edge.x, 100.0f, 0.001f );
-}
-
-/** Turkiye's two weapon bonuses resolve by the names the INI writes (WeaponBonus = MARK_AND_RAIN ...,
-	 BonusCondition = FORWARD_POST), the name table ends where the enum does, and the enum still fits the
-	 32-bit WeaponBonusConditionFlags. */
-TEST(weapon_bonus_names_resolve_mark_and_rain_and_forward_post)
+/** The weapon bonus name table ends where the enum does, and the enum still fits the 32-bit
+	 WeaponBonusConditionFlags. */
+TEST(weapon_bonus_names_end_with_the_enum)
 {
 	static_assert( WEAPONBONUSCONDITION_COUNT <= 32, "WeaponBonusConditionFlags is an UnsignedInt" );
 	CHECK( WEAPONBONUSCONDITION_COUNT <= 32 );
 	CHECK( TheWeaponBonusNames[ WEAPONBONUSCONDITION_COUNT ] == NULL );
-	CHECK_EQ( INI::scanIndexList( "MARK_AND_RAIN", TheWeaponBonusNames ), (Int)WEAPONBONUSCONDITION_MARK_AND_RAIN );
-	CHECK_EQ( INI::scanIndexList( "FORWARD_POST", TheWeaponBonusNames ), (Int)WEAPONBONUSCONDITION_FORWARD_POST );
 	CHECK_EQ( INI::scanIndexList( "ENTHUSIASTIC", TheWeaponBonusNames ), (Int)WEAPONBONUSCONDITION_ENTHUSIASTIC );
 }
 
@@ -32441,33 +32372,9 @@ static Bool readWavFormat( const std::string &path, Int &channels, Int &rate, In
 	return FALSE;
 }
 
-/* The Turkiye events a data file names in fields starting with `key`, as written in the file. */
-static std::set<std::string> turkiyeEventsNamed( const char *file, const char *key )
-{
-	std::ifstream data( std::string( ZH_CODE_DIR ) + file );
-	CHECK( data.good() );
-	std::set<std::string> named;
-	std::string line;
-	const size_t keyLength = strlen( key );
-	while( std::getline( data, line ) )
-	{
-		size_t start = line.find_first_not_of( " \t" );
-		size_t equals = line.find( '=' );
-		if( start == std::string::npos || equals == std::string::npos || line.compare( start, keyLength, key ) != 0 )
-			continue;
-		size_t value = line.find_first_not_of( " \t", equals + 1 );
-		if( value == std::string::npos )
-			continue;
-		std::string event = line.substr( value, line.find_first_of( " \t\r;", value ) - value );
-		if( event.compare( 0, 7, "Turkiye" ) == 0 )
-			named.insert( event );
-	}
-	return named;
-}
-
 /* Every event in `named` parsed and every wav it names is in `sounds` at `rate`, mono 16-bit PCM;
 	 the wavs go into `heard`, and the count of new ones is returned. */
-static Int checkTurkiyeEventWavs( const std::set<std::string> &named, const std::string &sounds, Int wantRate,
+static Int checkEventWavs( const std::set<std::string> &named, const std::string &sounds, Int wantRate,
 	std::set<std::string> &heard )
 {
 	Int added = 0;
@@ -32475,7 +32382,7 @@ static Int checkTurkiyeEventWavs( const std::set<std::string> &named, const std:
 	{
 		const AudioEventInfo *info = TheAudio->findAudioEventInfo( AsciiString( it->c_str() ) );
 		if( info == NULL )
-			printf( "  no AudioEvent %s in VoiceReforged.ini\n", it->c_str() );
+			printf( "  no AudioEvent %s\n", it->c_str() );
 		CHECK( info != NULL );
 		if( info == NULL )
 			continue;
@@ -32497,60 +32404,6 @@ static Int checkTurkiyeEventWavs( const std::set<std::string> &named, const std:
 		}
 	}
 	return added;
-}
-
-/** Every Turkiye unit speaks in its own voice, and the Mehmetcik fires his own rifle. Each Voice
-	 field in TurkiyeReforged.ini and each FireSound in TurkiyeWeaponReforged.ini that names a Turkiye
-	 event finds it in VoiceReforged.ini through the game's own parser, every wav those events name is
-	 in Data/Audio/Sounds (voices in EA's speech format, 22050 Hz mono 16-bit PCM; weapons at EA's
-	 weapon rate, 44100 Hz mono 16-bit), and no wav there is left unnamed. 94 voice events over 19
-	 units, 280 lines; 2 weapon events, 8 shots; then the Kargu base's select sound (2 takes) and the
-	 Firtina's shot (3), named here until the object INIs name them. A unit that lost its voice or its gun, an event
-	 renamed on one side only or a file left out of the folder all fail here. */
-TEST(turkiye_unit_voices_resolve_to_events_and_wavs)
-{
-	CHECK( bootOnce() );
-
-	AudioManager *savedAudio = TheAudio;
-	if( savedAudio == NULL )
-		TheAudio = NEW NullAudioManager;
-
-	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/VoiceReforged.ini" ) );
-
-	// The Kargu base's select sound and the Firtina's shot are counted whether or not the object INIs
-	// name them yet: 2 + 3 wavs.
-	std::set<std::string> voices = turkiyeEventsNamed( "/Data/INI/TurkiyeReforged.ini", "Voice" );
-	voices.insert( "TurkiyeKarguBaseSelect" );
-	CHECK_EQ( (Int)voices.size(), 95 );
-	std::set<std::string> weapons = turkiyeEventsNamed( "/Data/INI/TurkiyeWeaponReforged.ini", "FireSound" );
-	CHECK( weapons.count( "TurkiyeMehmetcikWeapon" ) == 1 );
-	CHECK( weapons.count( "TurkiyeMehmetcikWeaponMpt" ) == 1 );
-	weapons.insert( "TurkiyeFirtinaSalvo" );
-	CHECK_EQ( (Int)weapons.size(), 3 );
-
-	const std::string sounds = std::string( ZH_CODE_DIR ) + "/Data/Audio/Sounds/";
-	std::set<std::string> heard;
-	CHECK_EQ( checkTurkiyeEventWavs( voices, sounds, 22050, heard ), 282 );
-	CHECK_EQ( checkTurkiyeEventWavs( weapons, sounds, 44100, heard ), 11 );
-	CHECK_EQ( (Int)heard.size(), 293 );
-
-	Int onDisk = 0;
-	for( const std::filesystem::directory_entry &entry : std::filesystem::directory_iterator( sounds ) )
-	{
-		// the mode announcers' z* lines are AnnouncerReforged.ini's (mode_announcer_lines_resolve_to_wavs)
-		if( entry.path().extension() != ".wav" || entry.path().stem().string()[ 0 ] == 'z' )
-			continue;
-		++onDisk;
-		if( heard.count( entry.path().stem().string() ) == 0 )
-			printf( "  %s is in the folder and named by no event\n", entry.path().filename().string().c_str() );
-	}
-	CHECK_EQ( onDisk, 293 );
-
-	if( savedAudio == NULL )
-	{
-		delete TheAudio;
-		TheAudio = NULL;
-	}
 }
 
 /** The mode announcers speak. Every event the directors name through ModeAnnouncer is an AudioEvent in
@@ -32581,146 +32434,8 @@ TEST(mode_announcer_lines_resolve_to_wavs)
 	};
 	std::set<std::string> named( MOMENTS, MOMENTS + sizeof( MOMENTS ) / sizeof( MOMENTS[ 0 ] ) );
 	std::set<std::string> heard;
-	CHECK_EQ( checkTurkiyeEventWavs( named, std::string( ZH_CODE_DIR ) + "/Data/Audio/Sounds/", 22050, heard ), 60 + 55 + 55 );
+	CHECK_EQ( checkEventWavs( named,std::string( ZH_CODE_DIR ) + "/Data/Audio/Sounds/", 22050, heard ), 60 + 55 + 55 );
 
-	if( savedAudio == NULL )
-	{
-		delete TheAudio;
-		TheAudio = NULL;
-	}
-}
-
-#include "GameClient/Eva.h"
-
-/** Turkiye has an announcer of her own. EvaReforged.ini, parsed after an EA block the way Eva::init
-	 reads it after Eva.ini, adds a Turkiye side to the event and keeps EA's side and priority; every
-	 event with a Turkiye side names one DialogEvent from VoiceReforged.ini, a speech stream whose wav
-	 is in Data/Audio/Speech in EA's speech format, and no wav there is left unnamed. 36 events, the
-	 ones America has a real line for: an event dropped from the file, a line renamed on one side only
-	 or a wav missing from the folder fail here, and so does a parser that drops a block for a name
-	 already defined, which is what EA's did. */
-TEST(turkiye_announcer_speaks_every_event_america_does)
-{
-	CHECK( bootOnce() );
-
-	AudioManager *savedAudio = TheAudio;
-	if( savedAudio == NULL )
-		TheAudio = NEW NullAudioManager;
-	Eva *savedEva = TheEva;
-	TheEva = NEW Eva;
-
-	writeFile( TEST_INI,
-		"EvaEvent LowPower\r\n"
-		"  Priority = 2\r\n"
-		"  SideSounds\r\n"
-		"    Side = America\r\n"
-		"    Sounds = EvaUSA_LowPower\r\n"
-		"  End\r\n"
-		"End\r\n" );
-	CHECK( loadIni( TEST_INI ) );
-	remove( TEST_INI );
-	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/VoiceReforged.ini" ) );
-	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/EvaReforged.ini" ) );
-
-	const EvaCheckInfo *lowPower = TheEva->getEvaCheckInfo( AsciiString( "LowPower" ) );
-	CHECK( lowPower != NULL );
-	if( lowPower != NULL )
-	{
-		CHECK_EQ( (Int)lowPower->m_priority, 2 );
-		CHECK_EQ( (Int)lowPower->m_evaSideSounds.size(), 2 );
-		if( lowPower->m_evaSideSounds.size() == 2 )
-		{
-			CHECK( lowPower->m_evaSideSounds[ 0 ].m_side == "America" );
-			CHECK( lowPower->m_evaSideSounds[ 1 ].m_side == "Turkiye" );
-		}
-	}
-
-	const std::string speech = std::string( ZH_CODE_DIR ) + "/Data/Audio/Speech/";
-	std::set<std::string> heard;
-	Int events = 0;
-	for( Int m = EVA_FIRST; m < EVA_COUNT; ++m )
-	{
-		const EvaCheckInfo *check = TheEva->getEvaCheckInfo( Eva::messageToName( (EvaMessage)m ) );
-		if( check == NULL )
-			continue;
-		for( size_t s = 0; s < check->m_evaSideSounds.size(); ++s )
-		{
-			const EvaSideSounds &side = check->m_evaSideSounds[ s ];
-			if( side.m_side != "Turkiye" )
-				continue;
-			++events;
-			CHECK_EQ( (Int)side.m_soundNames.size(), 1 );
-			for( size_t n = 0; n < side.m_soundNames.size(); ++n )
-			{
-				const AudioEventInfo *info = TheAudio->findAudioEventInfo( side.m_soundNames[ n ] );
-				if( info == NULL )
-					printf( "  %s names %s, which VoiceReforged.ini lacks\n", Eva::messageToName( (EvaMessage)m ).str(), side.m_soundNames[ n ].str() );
-				CHECK( info != NULL );
-				if( info == NULL )
-					continue;
-				CHECK( info->m_soundType == AT_Streaming );
-				const std::string file = info->m_filename.str();
-				CHECK( heard.insert( file ).second );
-				Int channels = 0, rate = 0, bits = 0;
-				const Bool read = readWavFormat( speech + file, channels, rate, bits );
-				if( !read || channels != 1 || rate != 22050 || bits != 16 )
-					printf( "  %s: %s, %d ch, %d Hz, %d bit\n", file.c_str(), read ? "read" : "missing", channels, rate, bits );
-				CHECK( read );
-				CHECK_EQ( channels, 1 );
-				CHECK_EQ( rate, 22050 );
-				CHECK_EQ( bits, 16 );
-			}
-		}
-	}
-	CHECK_EQ( events, 36 );
-	CHECK_EQ( (Int)heard.size(), 36 );
-
-	// The announcer's own lines, for events Eva.ini does not have (the Kargu swarm as itself, the
-	// artillery line's feedback, the kill confirm's four takes): each a speech stream in the same format,
-	// whichever EvaEvent hands it out.
-	static const char *const OWN_LINES[] =
-	{
-		"TurkiyeEvaKarguReady", "TurkiyeEvaKarguLaunched", "TurkiyeEvaKarguLaunchedEnemy", "TurkiyeEvaKarguDetected",
-		"TurkiyeEvaSpotterLost", "TurkiyeEvaBlindFire", "TurkiyeEvaTargetDestroyed", "TurkiyeEvaTargetDestroyedB",
-		"TurkiyeEvaTargetDestroyedC", "TurkiyeEvaTargetDestroyedD",
-	};
-	std::set<std::string> own;
-	for( size_t i = 0; i < sizeof( OWN_LINES ) / sizeof( OWN_LINES[ 0 ] ); ++i )
-	{
-		const AudioEventInfo *info = TheAudio->findAudioEventInfo( AsciiString( OWN_LINES[ i ] ) );
-		if( info == NULL )
-			printf( "  no DialogEvent %s in VoiceReforged.ini\n", OWN_LINES[ i ] );
-		CHECK( info != NULL );
-		if( info == NULL )
-			continue;
-		CHECK( info->m_soundType == AT_Streaming );
-		const std::string file = info->m_filename.str();
-		CHECK( own.insert( file ).second );
-		Int channels = 0, rate = 0, bits = 0;
-		const Bool read = readWavFormat( speech + file, channels, rate, bits );
-		if( !read || channels != 1 || rate != 22050 || bits != 16 )
-			printf( "  %s: %s, %d ch, %d Hz, %d bit\n", file.c_str(), read ? "read" : "missing", channels, rate, bits );
-		CHECK( read );
-		CHECK_EQ( channels, 1 );
-		CHECK_EQ( rate, 22050 );
-		CHECK_EQ( bits, 16 );
-	}
-	CHECK_EQ( (Int)own.size(), 10 );
-
-	Int onDisk = 0;
-	for( const std::filesystem::directory_entry &entry : std::filesystem::directory_iterator( speech ) )
-	{
-		if( entry.path().extension() != ".wav" )
-			continue;
-		++onDisk;
-		const std::string file = entry.path().filename().string();
-		if( heard.count( file ) == 0 && own.count( file ) == 0 )
-			printf( "  %s is in the folder and named by no event\n", file.c_str() );
-	}
-	CHECK_EQ( onDisk, 36 + 10 );
-
-	delete TheEva;
-	TheEva = savedEva;
 	if( savedAudio == NULL )
 	{
 		delete TheAudio;

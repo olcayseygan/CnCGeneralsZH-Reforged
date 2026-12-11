@@ -184,7 +184,7 @@ Bool ArchiveFileSystem::reforgedArchiveWanted(const AsciiString& path, Bool clas
 Bool ArchiveFileSystem::isForkArchive(const AsciiString& path)
 {
 	static const char *const named[] = { "ReforgedSkins.big", "ReforgedFracture.big", "ReforgedUSA.big", "ReforgedChina.big",
-		"ReforgedGLA.big", "ReforgedTurkiye.big", "ReforgedTextures.big", "ReforgedTerrain.big", "ReforgedOptionPreviews.big" };
+		"ReforgedGLA.big", "ReforgedTextures.big", "ReforgedTerrain.big", "ReforgedOptionPreviews.big" };
 	const char *name = archiveBaseName(path);
 	for (Int i = 0; i < (Int)(sizeof(named) / sizeof(named[0])); ++i) {
 		if (strcasecmp(name, named[i]) == 0) {

@@ -194,11 +194,11 @@ static Bool liveShooter( const Object *obj, ReachShooter &s )
 	// unpowered, hacked, EMP'd: it fires at nothing, so it shows nothing
 	if( obj->isDisabled() || !obj->isAbleToAttack() )
 		return refuse( "disabled or unable to attack" );
-	// a jammed defence's sight shrinks on a clock the drawing does not follow.  A Stinger Site's
-	// shots come from soldiers who walk about it, and it has no gun of its own to show; a Fire Base
-	// carries the same SPAWNS_ARE_THE_WEAPONS kind and its own howitzer, which is what is shown
-	if( obj->getContainedBy() != NULL || obj->isSightJammed() )
-		return refuse( "contained or jammed" );
+	// a Stinger Site's shots come from soldiers who walk about it, and it has no gun of its own to
+	// show; a Fire Base carries the same SPAWNS_ARE_THE_WEAPONS kind and its own howitzer, which is
+	// what is shown
+	if( obj->getContainedBy() != NULL )
+		return refuse( "contained" );
 
 	const AIUpdateInterface *ai = obj->getAI();
 	if( ai == NULL || !ai->canAutoAcquire() )
@@ -243,8 +243,6 @@ static Bool liveShooter( const Object *obj, ReachShooter &s )
 	s.radius = obj->getGeometryInfo().getBoundingCircleRadius();
 	s.eyeZ = s.center.z + obj->getGeometryInfo().getMaxHeightAbovePosition();
 	s.acquireRange = TheAI->getAdjustedVisionRangeForObject( obj, AI_VISIONFACTOR_OWNERTYPE | AI_VISIONFACTOR_MOOD );
-	if( s.tmpl->acquiresBeyondVision() )
-		s.acquireRange = max( s.acquireRange, obj->getLargestWeaponRange() );
 	s.lineOfSight = TheAI->getAiData()->m_attackUsesLineOfSight && obj->isKindOf( KINDOF_ATTACK_NEEDS_LINE_OF_SIGHT );
 	s.owner = obj->getControllingPlayer();
 	s.playerIndex = s.owner ? s.owner->getPlayerIndex() : 0;
@@ -264,14 +262,12 @@ static Bool ghostShooter( const ThingTemplate *tmpl, Real x, Real y, const Playe
 		return FALSE;
 
 	s.guns.clear();
-	Real longest = 0.0f;
 	const WeaponBonus bonusless;
 	for( Int slot = PRIMARY_WEAPON; slot < WEAPONSLOT_COUNT; ++slot )
 	{
 		const WeaponTemplate *wt = set->getNth( (WeaponSlotType)slot );
 		if( wt == NULL )
 			continue;
-		longest = max( longest, wt->getAttackRange( bonusless ) );
 		if( !picksGround( set->getNthCommandSourceMask( (WeaponSlotType)slot ), wt->getAntiMask() ) )
 			continue;
 		if( wt->isContactWeapon() )
@@ -290,8 +286,6 @@ static Bool ghostShooter( const ThingTemplate *tmpl, Real x, Real y, const Playe
 	s.radius = tmpl->getTemplateGeometryInfo().getBoundingCircleRadius();
 	s.eyeZ = s.center.z + tmpl->getTemplateGeometryInfo().getMaxHeightAbovePosition();
 	s.acquireRange = tmpl->friend_calcVisionRange() * TheAI->getAiData()->m_guardOuterModifierHuman;
-	if( tmpl->acquiresBeyondVision() )
-		s.acquireRange = max( s.acquireRange, longest );
 	s.lineOfSight = TheAI->getAiData()->m_attackUsesLineOfSight && tmpl->isKindOf( KINDOF_ATTACK_NEEDS_LINE_OF_SIGHT );
 	s.owner = owner;
 	s.playerIndex = owner->getPlayerIndex();
@@ -975,7 +969,7 @@ static Bool logicHits( Object *defence, Object *probe )
 		return FALSE;
 
 	const Player *owner = defence->getControllingPlayer();
-	if( owner && ( owner->getPlayerType() == PLAYER_HUMAN || owner->isForkMapComputer() || defence->getTemplate()->acquiresBeyondVision() ) )
+	if( owner && ( owner->getPlayerType() == PLAYER_HUMAN || owner->isForkMapComputer() ) )
 	{
 		const ObjectShroudStatus status = probe->getShroudedStatus( owner->getPlayerIndex() );
 		if( status != OBJECTSHROUD_CLEAR && status != OBJECTSHROUD_PARTIAL_CLEAR )

@@ -42,7 +42,6 @@
 class ObjectTracker;
 class FXList;
 class UpgradeTemplate;
-enum WeaponBonusConditionType : int;
 
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
@@ -63,7 +62,6 @@ public:
 	Real m_upgradedAutoHealPercentPerSecond;		///< Different percent to use for healing if upgraded too
 	const FXList *m_upgradedPulseFX;						///< FXList to play for pulse when upgraded
 	Bool m_affectsSelf;													///< Allow effect to affect ourselves
-	WeaponBonusConditionType m_bonusCondition;	///< what it gives, ENTHUSIASTIC unless BonusCondition names another (Turkiye's Siper: FORWARD_POST)
 
 };
 
@@ -99,7 +97,7 @@ public:
 	// so we can toggle everyone off.
 	virtual DisabledMaskType getDisabledTypesToProcess() const { return DISABLEDMASK_ALL; }
 
-	/// how far it mends, 0 for a tower that only cheers (Turkiye's Siper): what a computer player sends a hurt unit to
+	/// how far it mends, 0 for a tower that only cheers: what a computer player sends a hurt unit to
 	Real getMendRadius() const
 	{
 		const PropagandaTowerBehaviorModuleData *d = getPropagandaTowerBehaviorModuleData();

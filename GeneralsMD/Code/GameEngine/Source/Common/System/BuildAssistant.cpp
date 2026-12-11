@@ -361,8 +361,8 @@ Object *BuildAssistant::buildObjectNow( Object *constructorObject, const ThingTe
 	// A NULL constructor Object means a script built building so let it slide.
 	if( (constructorObject != NULL) && !isPossibleToMakeUnit(constructorObject, what) )
 		return NULL;
-	// the dozer puts up its own side's building: a Turkiye dozer the AI asks for an AmericaBarracks
-	// builds a TurkiyeBarracks, and an American one never a Turkish reskin
+	// the dozer puts up its own side's building, the one its own build button names, never another
+	// side's reskin of it
 	if( constructorObject != NULL )
 		what = findBuildButtonTemplate( constructorObject, what );
 

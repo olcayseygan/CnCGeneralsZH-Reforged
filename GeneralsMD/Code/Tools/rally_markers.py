@@ -14,8 +14,7 @@ The pennant (owner's pick of three, 2026-11-26, experiments/rally-refined): a ha
 pennant on it, a fine ring on the ground round its foot and a dashed rail from the building. The first
 cut, a side's frame and flag with block arrows on a double rail, read as heavy. A stroke is the band's
 two pieces stretched to whatever the code asks; the pennant is the only shaped piece, one cut a side,
-the silhouette alone telling them apart (America swallow-tailed, China stepped, the GLA torn, Turkiye
-cut at 30 degrees), grey for the code to tint in the owner's colour.
+the silhouette alone telling them apart (America swallow-tailed, China stepped, the GLA torn), grey for the code to tint in the owner's colour.
 
 Units: k is the rally point's unit in world units (W3DRallyMarkers' K_WORLD, K_BASE times the closest
 zoom, the same at every zoom), about 2.24 pixels at 1080 across the screen at the closest zoom, so the
@@ -38,7 +37,7 @@ from ground_markers import DARK, Layer, cov, grid, sd_poly, write_dds
 
 W, H = 512, 512
 T = 4.0             # texels per k
-SIDES = ("America", "China", "Gla", "Turkiye")
+SIDES = ("America", "China", "Gla")
 PIECES = {}
 KEYLINE = 0.45      # k, the cursors' one pixel dark line round a face at 1080
 HALF = 0.75         # the half-bright, of the lit half (the cursors' white to light grey)
@@ -106,7 +105,6 @@ PENNANTS = {
     "China": [(0, 0), (13.0, -3.0), (13.0, -3.9), (9.0, -3.9), (9.0, -5.3), (4.5, -5.3), (4.5, -7.1),
               (0, -7.1)],                                                                            # stepped
     "Gla": [(0, 0), (12.6, -2.1), (10.6, -2.9), (12.8, -3.7), (10.0, -4.6), (11.4, -5.5), (0, -6.8)],  # torn
-    "Turkiye": [(0, 0), (13.0, -1.5), (10.5, -5.8), (0, -6.6)],                                      # 30 degrees
 }
 
 

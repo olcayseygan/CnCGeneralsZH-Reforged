@@ -808,7 +808,6 @@ void chromaSuperweaponLaunched( Int specialPowerType )
 			effect = EFFECT_NUKE;
 			break;
 
-		case SPECIAL_TURKIYE_KARGU_SWARM:
 		case SPECIAL_SCUD_STORM:
 			effect = EFFECT_SCUD;
 			break;

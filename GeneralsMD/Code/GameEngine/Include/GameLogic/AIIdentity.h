@@ -36,7 +36,6 @@ enum AIGeneral
 	AIGENERAL_GLA_TOXIN,
 	AIGENERAL_GLA_DEMOLITION,
 	AIGENERAL_GLA_STEALTH,
-	AIGENERAL_TURKIYE,
 	AIGENERAL_COUNT
 };
 
@@ -44,7 +43,7 @@ enum AIGeneral
 	*
 	* Every hook's default leaves the shared decision as it is, to the bit, so a general with no moves plays the
 	* shared AI exactly.  A side group overrides them in its own file (AIIdentityUSA.cpp, AIIdentityChina.cpp,
-	* AIIdentityGLA.cpp, AIIdentityTurkiye.cpp), whose class AIPlayer and AISkirmishPlayer name as a friend, so it
+	* AIIdentityGLA.cpp), whose class AIPlayer and AISkirmishPlayer name as a friend, so it
 	* may read and order through their members without touching their files.  The hooks run only while
 	* AIPlayer::identityOn() holds: a seat with -aiknobsoff ... identity (skirmish only, never a network game) calls
 	* none of them, onStart included, so it draws nothing from the logic stream either.
@@ -129,6 +128,5 @@ protected:
 AIIdentity *createUSAIdentity( AIPlayer *ai, AIGeneral general );
 AIIdentity *createChinaIdentity( AIPlayer *ai, AIGeneral general );
 AIIdentity *createGLAIdentity( AIPlayer *ai, AIGeneral general );
-AIIdentity *createTurkiyeIdentity( AIPlayer *ai, AIGeneral general );
 
 #endif

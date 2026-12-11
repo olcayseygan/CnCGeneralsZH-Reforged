@@ -221,7 +221,7 @@ const Image *Sidebar_image( const char *piece )
 
 	const Bool gla = side.startsWith( "GLA" );
 	const char *prefix = side.startsWith( "China" ) || side.startsWith( "Boss" ) ? "ChinaPro"
-		: gla ? "GLAPro" : side.startsWith( "Turkiye" ) ? "TurkiyePro" : "AmericaPro";
+		: gla ? "GLAPro" : "AmericaPro";
 	AsciiString name;
 	name.format( "%sSidebar%s", prefix, piece );
 	const Image *image = TheMappedImageCollection->findImageByName( name );
@@ -1552,7 +1552,7 @@ void Sidebar_showOrder( const std::vector< Int > &country, const std::vector< In
 /// is America's), anything else its own
 static AsciiString countryOf( const AsciiString &side )
 {
-	static const char *const COUNTRIES[] = { "America", "China", "GLA", "Turkiye", "Boss" };
+	static const char *const COUNTRIES[] = { "America", "China", "GLA", "Boss" };
 	for( Int i = 0; i < (Int)( sizeof( COUNTRIES ) / sizeof( COUNTRIES[ 0 ] ) ); i++ )
 		if( side.startsWith( COUNTRIES[ i ] ) )
 			return AsciiString( COUNTRIES[ i ] );
@@ -2031,7 +2031,7 @@ void Sidebar_update( void )
 		s_iconPlayer = player;
 		const AsciiString side = player->getSide();
 		const char *prefix = side.startsWith( "China" ) || side.startsWith( "Boss" ) ? "China"
-			: side.startsWith( "GLA" ) ? "Gla" : side.startsWith( "Turkiye" ) ? "Turkiye" : "America";
+			: side.startsWith( "GLA" ) ? "Gla" : "America";
 		for( Int t = 0; t < SIDEBAR_TAB_COUNT; t++ )
 		{
 			AsciiString name;

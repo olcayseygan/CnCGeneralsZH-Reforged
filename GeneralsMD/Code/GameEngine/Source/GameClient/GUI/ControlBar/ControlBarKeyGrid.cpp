@@ -645,7 +645,7 @@ void ControlBar::layoutKeyGrid( void )
 	for( Int i = 0; i < (Int)( sizeof( hiddenNames ) / sizeof( hiddenNames[ 0 ] ) ); i++ )
 		hideForSidebar( barWindow( hiddenNames[ i ] ) );
 
-	// what the left panel blocks the world under, for the group panel, the airlift panel, InGameUI
+	// what the left panel blocks the world under, for the group panel, InGameUI
 	m_panelRect[ CB_PANEL_LEFT ] = moved( joined( joined( kg.box, kg.shelf ), kg.deck ), d );
 	m_panelRect[ CB_PANEL_CENTER ] = moved( kg.rows, d );
 

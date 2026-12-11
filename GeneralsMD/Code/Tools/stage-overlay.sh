@@ -76,7 +76,7 @@ else
 	find "$out/Data/INI" -type f -exec perl -pi -e 's/(?<!\r)\n/\r\n/' {} +
 	copy Patch.str Data/Patch.str
 	copy Cursors Data/Cursors
-	# the Turkiye units' voices VoiceReforged.ini names, opened loose; in no checksum
+	# the fork's own sound files, opened loose; in no checksum
 	copy Audio Data/Audio
 	copy Scripts Data/Scripts
 	copy Turkish Data/Turkish

@@ -56,7 +56,6 @@
 #include "Common/Xfer.h"
  
 #include "GameClient/Drawable.h"
-#include "GameClient/Eva.h"
 #include "GameClient/FXList.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/ParticleSys.h"
@@ -82,7 +81,6 @@
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Module/AssistedTargetingUpdate.h"
 #include "GameLogic/Module/ProjectileStreamUpdate.h"
-#include "GameLogic/Module/RadarCoverageBehavior.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/TerrainLogic.h"
 
@@ -244,10 +242,6 @@ const FieldParse WeaponTemplate::TheWeaponTemplateFieldParseTable[] =
 	{ "RequestAssistRange",				INI::parseReal,													NULL,							offsetof(WeaponTemplate, m_requestAssistRange) },		
 	{ "AcceptableAimDelta",				INI::parseAngleReal,										NULL,							offsetof(WeaponTemplate, m_aimDelta) },		
 	{ "ScatterRadius",						INI::parseReal,													NULL,							offsetof(WeaponTemplate, m_scatterRadius) },		
-	{ "RadarBlindHitChance",			INI::parsePercentToReal,								NULL,							offsetof(WeaponTemplate, m_radarBlindHitChance) },
-	{ "RadarBlindHitUpgrade",			INI::parseAsciiString,									NULL,							offsetof(WeaponTemplate, m_radarBlindHitUpgrade) },
-	{ "RadarBlindHitUpgradeChance",	INI::parsePercentToReal,								NULL,							offsetof(WeaponTemplate, m_radarBlindHitUpgradeChance) },
-	{ "SeeksMostValuable",				INI::parseBool,													NULL,							offsetof(WeaponTemplate, m_seeksMostValuable) },
 	{ "ScatterTargetScalar",			INI::parseReal,													NULL,							offsetof(WeaponTemplate, m_scatterTargetScalar) },		
 	{ "ScatterRadiusVsInfantry",	INI::parseReal,													NULL,							offsetof( WeaponTemplate, m_infantryInaccuracyDist ) },
 	{ "DamageType",								DamageTypeFlags::parseSingleBitFromINI,	NULL,							offsetof(WeaponTemplate, m_damageType) },		
@@ -337,9 +331,6 @@ WeaponTemplate::WeaponTemplate() : m_nextTemplate(NULL)
 	m_requestAssistRange						= 0.0f;
 	m_aimDelta											= 0.0f;
 	m_scatterRadius									= 0.0f;
-	m_radarBlindHitChance						= 1.0f;
-	m_radarBlindHitUpgradeChance		= 1.0f;
-	m_seeksMostValuable							= FALSE;
 	m_scatterTargetScalar						= 0.0f;
 	m_shockWaveAmount.setRaw( 0.0f );
 	m_shockWaveRadius								= 0.0f;
@@ -1136,50 +1127,11 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 
 	Coord3D projectileDestination = *victimPos; //Need to copy this, as we have a pointer to their actual position
 	Real scatterRadius = 0.0f;
-	/* Turkiye's rockets fly on radar.  Aimed where no radar of the firer's player or an ally's reaches
-		 (RadarCoverageBehavior), a shot keeps its target only RadarBlindHitChance of the time, or
-		 RadarBlindHitUpgradeChance once the player has RadarBlindHitUpgrade.  The rest come down on the
-		 ground beside the target, past its edge and the blast, so they miss.  The radars, the upgrade and
-		 the roll are all logic state and the logic stream. */
-	// A gun in its mark-and-rain burst (MarkAndRainBehavior) is guided by the eye that saw the kill:
-	// no radar-blind miss and no scatter against infantry.  A logic flag, as the radars are.
-	const Bool guided = sourceObj && sourceObj->testWeaponBonusCondition( WEAPONBONUSCONDITION_MARK_AND_RAIN );
-	// An operation zone of the firer's own player over the target (RadarCoverageBehavior GuidesFire):
-	// no radar-blind miss and no scatter of any kind.  Asked only of a weapon that could stray; the
-	// zones are logic state, as the radars are.
-	const Bool zoneGuided = sourceObj && ( m_radarBlindHitChance < 1.0f || m_scatterRadius > 0.0f || m_infantryInaccuracyDist > 0.0f )
-		&& RadarCoverageBehavior::isGuided( sourceObj->getControllingPlayer(), victimPos );
-	const Real infantryInaccuracyDist = guided || zoneGuided ? 0.0f : m_infantryInaccuracyDist;
-	const Real baseScatterRadius = zoneGuided ? 0.0f : m_scatterRadius;
-	Bool radarMiss = FALSE;
-	if( m_radarBlindHitChance < 1.0f && !isProjectileDetonation && sourceObj && !guided && !zoneGuided &&
-			!RadarCoverageBehavior::isCovered( sourceObj->getControllingPlayer(), victimPos ) )
-	{
-		// the owner hears that it fired blind; Eva's TimeBetweenChecksMS throttles it.  Audio only:
-		// the local player decides nothing here but whether a line is asked for.
-		if( sourceObj->getControllingPlayer() == ThePlayerList->getLocalPlayer() )
-			TheEva->setShouldPlay( EVA_TurkiyeBlindFire );
-
-		Real hitChance = m_radarBlindHitChance;
-		if( m_radarBlindHitUpgrade.isNotEmpty() &&
-				sourceObj->getControllingPlayer()->hasUpgradeComplete( TheUpgradeCenter->findUpgrade( m_radarBlindHitUpgrade ) ) )
-			hitChance = m_radarBlindHitUpgradeChance;
-		radarMiss = GameLogicRandomValueReal( 0.0f, 1.0f ) >= hitChance;
-	}
-	if( radarMiss || baseScatterRadius > 0.0f || infantryInaccuracyDist > 0.0f && victimObj && victimObj->isKindOf( KINDOF_INFANTRY ) )
+	if( m_scatterRadius > 0.0f || m_infantryInaccuracyDist > 0.0f && victimObj && victimObj->isKindOf( KINDOF_INFANTRY ) )
 	{
 		// This weapon scatters, so clear the victimObj, as we are no longer shooting it directly,
 		// and find a random point within the radius to shoot at as victimPos
-		scatterRadius = baseScatterRadius;
-		Real minScatterRadius = 0.0f;
-		if( radarMiss )
-		{
-			// clear of the target's edge and of the blast, and out to as far again
-			minScatterRadius = max( getPrimaryDamageRadius( bonus ), getSecondaryDamageRadius( bonus ) );
-			if( victimObj )
-				minScatterRadius += victimObj->getGeometryInfo().getBoundingCircleRadius();
-			scatterRadius = 2.0f * minScatterRadius;
-		}
+		scatterRadius = m_scatterRadius;
 
 		// if it's an object, aim at the center, not the ground part (srj)
 		PathfindLayerEnum targetLayer = LAYER_GROUND;
@@ -1189,11 +1141,11 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 			{
 				victimObj->getGeometryInfo().getCenterPosition(*victimObj->getPosition(), projectileDestination);
 			}
-			if( infantryInaccuracyDist > 0.0f && victimObj->isKindOf( KINDOF_INFANTRY ) )
+			if( m_infantryInaccuracyDist > 0.0f && victimObj->isKindOf( KINDOF_INFANTRY ) )
 			{
 				//If we are firing a weapon that is considered inaccurate against infantry, then add it to
 				//the scatter radius!
-				scatterRadius += infantryInaccuracyDist;
+				scatterRadius += m_infantryInaccuracyDist;
 			}
 			targetLayer = victimObj->getLayer();
 		}
@@ -1201,7 +1153,7 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 		//victimObj = NULL; // his position is already in victimPos, if he existed
 
 		//Randomize the scatter radius (sometimes it can be more accurate than others)
-		scatterRadius = GameLogicRandomValueReal( minScatterRadius, scatterRadius );
+		scatterRadius = GameLogicRandomValueReal( 0, scatterRadius );
 		Real scatterAngleRadian = GameLogicRandomValueReal( 0, 2*PI );
 
 		Coord3D firingOffset;
@@ -1231,17 +1183,10 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 
 		ObjectID damageID = getDamageDealtAtSelfPosition() ? INVALID_ID : victimID;
 		const Coord3D* damagePos = getDamageDealtAtSelfPosition() ? sourcePos : victimPos;
-		// A radar-blind miss only moved the point a projectile flies to; with no projectile the hit still
-		// went to the victim, so an instant weapon never missed. It lands on the ground beside it instead.
-		if( radarMiss && !getDamageDealtAtSelfPosition() )
-		{
-			damageID = INVALID_ID;
-			damagePos = &projectileDestination;
-		}
 
 		if( firingWeapon->isLaser() )
 		{
-			if( !radarMiss && ( scatterRadius <= getPrimaryDamageRadius( bonus ) || scatterRadius <= getSecondaryDamageRadius( bonus ) ) )
+			if( scatterRadius <= getPrimaryDamageRadius( bonus ) || scatterRadius <= getSecondaryDamageRadius( bonus ) )
 			{
 				//The laser is close enough to damage the object, so just hit it directly. Some victim objects
 				//adjust the laser's position to prevent it from hitting the ground.
@@ -1809,25 +1754,25 @@ void WeaponStore::handleProjectileDetonation(const WeaponTemplate* wt, const Obj
 }
 
 //-------------------------------------------------------------------------------------------------
-void WeaponStore::createAndFireTempWeapon(const WeaponTemplate* wt, const Object *source, const Coord3D* pos, ObjectID* projectileID)
+void WeaponStore::createAndFireTempWeapon(const WeaponTemplate* wt, const Object *source, const Coord3D* pos)
 {
 	if (wt == NULL)
 		return;
 	Weapon* w = TheWeaponStore->allocateNewWeapon(wt, PRIMARY_WEAPON);
 	w->loadAmmoNow(source);
-	w->fireWeapon(source, pos, projectileID);
+	w->fireWeapon(source, pos);
 	w->deleteInstance();
 }
 
 //-------------------------------------------------------------------------------------------------
-void WeaponStore::createAndFireTempWeapon(const WeaponTemplate* wt, const Object *source, Object *target, ObjectID* projectileID)
+void WeaponStore::createAndFireTempWeapon(const WeaponTemplate* wt, const Object *source, Object *target)
 {
 	//CRCDEBUG_LOG(("WeaponStore::createAndFireTempWeapon() for %s\n", DescribeObject(source)));
 	if (wt == NULL)
 		return;
 	Weapon* w = TheWeaponStore->allocateNewWeapon(wt, PRIMARY_WEAPON);
 	w->loadAmmoNow(source);
-	w->fireWeapon(source, target, projectileID);
+	w->fireWeapon(source, target);
 	w->deleteInstance();
 }
 
@@ -3223,63 +3168,9 @@ void Weapon::preFireWeapon( const Object *source, const Object *victim )
 }
 
 //-------------------------------------------------------------------------------------------------
-struct ValuedEnemy
-{
-	Int cost;
-	Object *obj;
-};
-
-static Bool isMoreValuable( const ValuedEnemy& a, const ValuedEnemy& b )
-{
-	if( a.cost != b.cost )
-		return a.cost > b.cost;
-	return a.obj->getID() < b.obj->getID();
-}
-
-void Weapon_findMostValuableEnemies( const Object *source, const Coord3D *center, Real radius,
-																		 Int maxCount, std::vector<Object*>& found )
-{
-	found.clear();
-
-	PartitionFilterRelationship filterEnemies( source, PartitionFilterRelationship::ALLOW_ENEMIES );
-	PartitionFilterAlive filterAlive;
-	PartitionFilterSameMapStatus filterMapStatus( source );
-	PartitionFilterStealthedAndUndetected filterHidden( source, FALSE );
-	PartitionFilter *filters[] = { &filterEnemies, &filterAlive, &filterMapStatus, &filterHidden, NULL };
-	ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( center, radius, FROM_CENTER_2D, filters );
-	MemoryPoolObjectHolder hold( iter );
-
-	std::vector<ValuedEnemy> candidates;
-	for( Object *obj = iter->first(); obj; obj = iter->next() )
-	{
-		if( obj->isAirborneTarget() || obj->isKindOf( KINDOF_PROJECTILE ) || obj->isKindOf( KINDOF_MINE ) ||
-				obj->isKindOf( KINDOF_UNATTACKABLE ) || obj->isKindOf( KINDOF_INERT ) )
-			continue;
-
-		ValuedEnemy candidate;
-		candidate.cost = obj->getTemplate()->calcCostToBuild( obj->getControllingPlayer() );
-		candidate.obj = obj;
-		candidates.push_back( candidate );
-	}
-
-	std::sort( candidates.begin(), candidates.end(), isMoreValuable );
-	for( Int i = 0; i < (Int)candidates.size() && i < maxCount; ++i )
-		found.push_back( candidates[ i ].obj );
-}
-
-//-------------------------------------------------------------------------------------------------
 Bool Weapon::fireWeapon(const Object *source, Object *target, ObjectID* projectileID)
 {
 	//CRCDEBUG_LOG(("Weapon::fireWeapon() for %s at %s\n", DescribeObject(source).str(), DescribeObject(target).str()));
-	/* Turkiye's swarm software: the munition picks its own target, the most expensive enemy it can
-		 reach, whatever the drone was aimed at. */
-	if( m_template->seeksMostValuable() && target )
-	{
-		std::vector<Object*> found;
-		Weapon_findMostValuableEnemies( source, source->getPosition(), getAttackRange( source ), 1, found );
-		if( !found.empty() )
-			target = found.front();
-	}
 	// the rest of a jet's racks goes on the run its first round went on, past the target or inside its
 	// minimum range (AIAttackAimAtTargetState); the missiles steer themselves. Aircraft keep the ranges.
 	const Bool ignoreRanges = isRackClipStarted() && target && !target->isAirborneTarget();

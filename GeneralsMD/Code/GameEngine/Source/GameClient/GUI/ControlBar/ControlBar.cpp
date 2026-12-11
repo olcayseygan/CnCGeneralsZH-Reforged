@@ -1200,7 +1200,7 @@ namespace
 		return talents.size() == TALENT_SCIENCE_COUNT ? &talents : NULL;
 	}
 
-	/// each card's picture, the mapped image carrying its science's name (TRPowers.ini has Turkiye's),
+	/// each card's picture, the mapped image carrying its science's name (ReforgedHud<Side>Talents.ini),
 	/// NULL for a card without one. The tree is the player template's, data that never changes in a
 	/// match, so the draw may read it without the snapshot; looked up again only when the tree does.
 	const Image *const *talentPictures( const Player *player )
@@ -1480,7 +1480,7 @@ void ControlBar::populateTalents( Player *player )
 		if( talents )
 		{
 			TheScienceStore->getNameAndDescription( ( *talents )[ i ], view.name[ i ], description );
-			// SCIENCE_TurkiyeTalent6A's gist is SCIENCE:TurkiyeTalent6AShort; a label no layer has stays off the plate
+			// SCIENCE_ChinaTalent6A's gist is SCIENCE:ChinaTalent6AShort; a label no layer has stays off the plate
 			const AsciiString internal = TheScienceStore->getInternalNameForScience( ( *talents )[ i ] );
 			if( internal.startsWith( "SCIENCE_" ) )
 			{
@@ -6948,8 +6948,6 @@ static const Image *mirroredPowerTrayPiece( const char *piece, const Image *stan
 		prefix = "China";
 	else if( side.startsWith( "GLA" ) )
 		prefix = "Gla";
-	else if( side.startsWith( "Turkiye" ) )
-		prefix = "Turkiye";
 	AsciiString name;
 	name.format( "%sProTray%s", prefix, piece );
 	const Image *image = TheMappedImageCollection ? TheMappedImageCollection->findImageByName( name ) : NULL;

@@ -1217,7 +1217,7 @@ static Real jetSpeedOf( const ThingTemplate *tmpl )
 	const LocomotorTemplateVector *set = normalLocomotors( tmpl );
 	for( size_t i = 0; set != NULL && i < set->size(); ++i )
 		fastest = max( fastest, ( *set )[ i ]->getMaxSpeed() );
-	return fastest * tmpl->getSpeedScale();
+	return fastest;
 }
 
 /** The enemy aircraft a jet on its strike goes for first: the nearest one in the air over the map that

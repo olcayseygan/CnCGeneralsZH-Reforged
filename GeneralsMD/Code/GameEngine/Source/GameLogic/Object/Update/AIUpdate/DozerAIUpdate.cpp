@@ -369,10 +369,7 @@ StateReturnType DozerActionMoveToActionPosState::update( void )
 	// First will register, and idle for a frame, second will see first as not active and say yes
 	// Next frame, first will start the build task, without reasking validity
 	// Infinite number of workers can be told to build something with just two in progress buildings
-	// A cooperative builder (Turkiye's engineers) is meant to double up: each one on the site adds its
-	// own share of progress every frame, so two of them finish it in half the time.
-	if( (m_task == DOZER_TASK_BUILD) && goalObject && (goalObject->getBuilderID() != dozer->getID()) &&
-			!dozer->getTemplate()->isCooperativeBuilder() )
+	if( (m_task == DOZER_TASK_BUILD) && goalObject && (goalObject->getBuilderID() != dozer->getID()) )
 	{
 		// Geebus.  Returning failure is ignored, so you have to explicitly make the ai stop trying to restart the machine
 		if ( ai )	
@@ -540,16 +537,6 @@ StateReturnType DozerActionDoActionState::update( void )
 			//GS Moved this inside Build, since you are allowed to Repair things that are not your player (canRepairObject handles it)
 			if (dozer->getControllingPlayer() != goalObject->getControllingPlayer())//Yipes, SOmehow I have changed sides in mid build!
 				return STATE_FAILURE;
-
-			// a cooperative builder can find the site finished by the other one on it; finishing it
-			// again would add progress to CONSTRUCTION_COMPLETE and never stop
-			if( dozer->getTemplate()->isCooperativeBuilder() &&
-					!goalObject->getStatusBits().test( OBJECT_STATUS_UNDER_CONSTRUCTION ) )
-			{
-				dozerAI->finishBuildingSound();
-				complete = TRUE;
-				break;
-			}
 
 			// if we need to select the dock location and move there do so
 			if( dozerAI->getBuildSubTask() == DOZER_SELECT_BUILD_DOCK_LOCATION )

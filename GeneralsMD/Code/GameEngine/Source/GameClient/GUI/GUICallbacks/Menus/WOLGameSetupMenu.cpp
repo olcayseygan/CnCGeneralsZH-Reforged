@@ -1273,10 +1273,10 @@ static void setRoomTitle( void )
 	GadgetStaticTextSetText(title, text);
 }
 
-/// The army box as the room's mode offers it: Direct Strike leaves Turkiye and the observer out.
+/// The army box as the room's mode offers it: Direct Strike leaves the observer out.
 static void populateArmyBox( Int i, GameInfo *game, Bool allowObservers )
 {
-	PopulatePlayerTemplateComboBox(i, comboBoxPlayerTemplate, game, allowObservers && !s_directStrike, s_directStrike);
+	PopulatePlayerTemplateComboBox(i, comboBoxPlayerTemplate, game, allowObservers && !s_directStrike);
 }
 
 /// The host's generated map made again for the seats taken, sent the way the map picker's Accept sends one.
@@ -1601,7 +1601,7 @@ void WOLDisplayGameOptions( void )
     // Repopulate the lists of available armies, since the old list is now wrong
     for (Int i = 0; i < MAX_SLOTS; i++)
     {
-      PopulatePlayerTemplateComboBox(i, comboBoxPlayerTemplate, theGame, theGame->getAllowObservers() && !s_directStrike, s_directStrike );
+      PopulatePlayerTemplateComboBox(i, comboBoxPlayerTemplate, theGame, theGame->getAllowObservers() && !s_directStrike );
 
       // Make sure selections are up to date on all machines
       handlePlayerTemplateSelection(i) ;
@@ -1964,7 +1964,7 @@ void InitWOLGameGadgets( void )
 		comboBoxPlayerTemplateID[i] = TheNameKeyGenerator->nameToKey( tmpString );
 		comboBoxPlayerTemplate[i] = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, comboBoxPlayerTemplateID[i] );
 		DEBUG_ASSERTCRASH(comboBoxPlayerTemplate[i] || !hasRow, ("Could not find the comboBoxPlayerTemplate[%d]",i ));
-		PopulatePlayerTemplateComboBox(i, comboBoxPlayerTemplate, theGameInfo, theGameInfo->getAllowObservers() && !s_directStrike, s_directStrike );
+		PopulatePlayerTemplateComboBox(i, comboBoxPlayerTemplate, theGameInfo, theGameInfo->getAllowObservers() && !s_directStrike );
 
 		// add tooltips to the player template combobox and listbox
 		if (comboBoxPlayerTemplate[i])
@@ -4249,7 +4249,7 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 								  Bool isAI = (myGame->getSlot(i)->isAI());
 								  myGame->resetAccepted();
 								  if (wasAI ^ isAI)
-									  PopulatePlayerTemplateComboBox(i, comboBoxPlayerTemplate, myGame, wasAI && myGame->getAllowObservers() && !s_directStrike, s_directStrike);
+									  PopulatePlayerTemplateComboBox(i, comboBoxPlayerTemplate, myGame, wasAI && myGame->getAllowObservers() && !s_directStrike);
 								  TheGameSpyInfo->setGameOptions();
 								  WOLDisplaySlotList();
 							  }

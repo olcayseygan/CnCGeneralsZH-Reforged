@@ -258,9 +258,6 @@ void ThingFactory::reset( void )
 	// whatever the assert had just complained about.
 	DEBUG_ASSERTCRASH( m_firstTemplate != NULL, ("no templates left after deleting overrides") );
 	m_nextTemplateID = m_firstTemplate ? (UnsignedShort)(m_firstTemplate->getTemplateID() + 1) : 1;
-	// it may hold the overrides just deleted
-	m_sideReskins.clear();
-	m_sidesBorrowing.clear();
 }  // end reset
 
 //-------------------------------------------------------------------------------------------------
@@ -343,19 +340,6 @@ Object *ThingFactory::newObject( const ThingTemplate *tmplate, Team *team, Objec
 			tmplate = tmp;
 	}
 
-	// a side's own reskin in place of another side's template: Turkiye is built on the American data.
-	// The side is the producer's when there is one.  Taken from the owner, a Turkiye player's captured
-	// China dozer put up the Kargu superweapon for an Airfield's 1000, because TurkiyeKarguBase is a
-	// reskin of ChinaAirfield, and a captured GLA Command Center trained Turkiye engineers for Workers.
-	const Player *owner = team ? team->getControllingPlayer() : NULL;
-	if (owner != NULL)
-	{
-		const AsciiString &side = producer ? producer->getTemplate()->getDefaultOwningSide() : owner->getSide();
-		const ThingTemplate *own = findSideReskin( tmplate, side );
-		if (own != NULL)
-			tmplate = own;
-	}
-
 	DEBUG_ASSERTCRASH(!tmplate->isKindOf(KINDOF_DRAWABLE_ONLY), ("You may not create Objects with the template %s, only Drawables\n",tmplate->getName().str()));
 
 	// have the game logic create an object of the correct type.
@@ -384,51 +368,6 @@ Object *ThingFactory::newObject( const ThingTemplate *tmplate, Team *team, Objec
 
 	return obj;
 
-}
-
-//=============================================================================
-const ThingTemplate *ThingFactory::findSideReskin( const ThingTemplate *tmplate, const AsciiString &side )
-{
-	// EA's reskins never cross a side, so this answers NULL for every template of theirs
-	const AsciiString &tmplateSide = tmplate->getDefaultOwningSide();
-	if (side.isEmpty() || tmplateSide.isEmpty() || tmplateSide == side)
-		return NULL;
-
-	const std::pair< const ThingTemplate*, NameKeyType > key( tmplate, NAMEKEY( side ) );
-	std::map< std::pair< const ThingTemplate*, NameKeyType >, const ThingTemplate* >::const_iterator it = m_sideReskins.find( key );
-	if (it != m_sideReskins.end())
-		return it->second;
-
-	// A template with build variations is only a build button: isEquivalentTo counts each variation
-	// as its equal, and EA's Toxin and Stealth Technicals roll the plain GLA chassis, so without the
-	// skip a Toxin player's chassis was swapped for Chem_GLAVehicleTechnical itself, a unit with no
-	// weapon or locomotor: the Arms Dealer charged for a Technical and nothing drove out.
-	const ThingTemplate *found = NULL;
-	for (const ThingTemplate *t = m_firstTemplate; t != NULL && found == NULL; t = t->friend_getNextTemplate())
-	{
-		if (t->getDefaultOwningSide() == side && t->getBuildVariations().empty() && t->isEquivalentTo( tmplate ))
-			found = (const ThingTemplate *)t->getFinalOverride();
-	}
-	m_sideReskins[ key ] = found;
-	return found;
-}
-
-//=============================================================================
-Bool ThingFactory::sideBorrowsTemplates( const AsciiString &side )
-{
-	const NameKeyType key = NAMEKEY( side );
-	std::map< NameKeyType, Bool >::const_iterator it = m_sidesBorrowing.find( key );
-	if (it != m_sidesBorrowing.end())
-		return it->second;
-
-	Bool borrows = FALSE;
-	for (const ThingTemplate *t = m_firstTemplate; t != NULL && !borrows; t = t->friend_getNextTemplate())
-	{
-		const ThingTemplate *source = t->friend_getReskinnedFrom();
-		borrows = t->getDefaultOwningSide() == side && source != NULL && source->getDefaultOwningSide() != side;
-	}
-	m_sidesBorrowing[ key ] = borrows;
-	return borrows;
 }
 
 //=============================================================================
@@ -672,8 +611,8 @@ static void checkLocomotors( ThingTemplate *first )
 	 The source is read as it stands after every patch, so a fix to the source in place that the reskin
 	 did not get is reported too.  One more exemption: an upgrade module every TriggeredBy upgrade of
 	 which is granted only by another side's talent cards (PlayerTemplate TalentSciences, GrantsUpgrade).
-	 TalentsReforged.ini adds the American talents' MaxHealthUpgrades to the American sources after the
-	 Turkish reskins were copied, and a Turkish player never holds those upgrades. */
+	 A talent that adds an upgrade module to a source after another side's reskin of it was copied leaves
+	 the reskin without it, and a player of the reskin's side never holds that upgrade. */
 //-------------------------------------------------------------------------------------------------
 static Bool isForeignTalentUpgradeModule( const AsciiString& moduleName, const ModuleData *data, const AsciiString& side )
 {

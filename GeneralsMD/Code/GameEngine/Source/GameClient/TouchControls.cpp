@@ -147,7 +147,7 @@ const Real MONEY_PLATE_LEFT = 139.0f + MONEY_SHIFT, MONEY_PLATE_RIGHT = 288.0f +
 const Real MONEY_INSET_DP = 8.0f;			///< from the glass's left edge to the $
 /* The top right reads as one row (owner, 2026-12-05: "the top right is messy"): the points key, the
 	 selection chip and the settings key 8 dp apart, as the chip and the key always were; the points plate
-	 and its key moved 4 and 6 dp right for it, so Turkiye's panel keeps a gap before the top right one. */
+	 and its key moved 4 and 6 dp right for it. */
 const Real POINTS_PLATE_INSET = 394.0f, POINTS_PLATE_WIDTH = 180.0f, POINTS_PLATE_HEIGHT = 61.0f;	///< TouchPointsPlate, its left edge that far from the screen's right
 const Real POINTS_KEY_INSET = 362.0f, POINTS_KEY_RIGHT_INSET = 232.0f;	///< its key's left and right edges, from the screen's right
 /* The message and chat lines at the top middle (owner, 2026-12-05), in the band under the top plates, every
@@ -171,7 +171,7 @@ const Real TOP_KEY = 48.0f;						///< settings and the points key on the top pla
 const Real TOP_KEY_TOP = 5.0f;
 const Real CHIP_WIDTH = 128.0f;
 const Real TOP_RIGHT_FOOT = 61.0f;
-/// under the money, right of the minimap's plate and clear of Turkiye's point on its end
+/// under the money, right of the minimap's plate
 /// (6 dp under it, so the row's foot stays over the focus area at 16:9 now it starts further right)
 const Real CHAT_KEY_LEFT = MINIMAP_PLATE_WIDTH + 16.0f, CHAT_KEY_TOP = MONEY_PLATE_HEIGHT + 6.0f;
 const Real TAB_KEY_WIDTH = 120.0f;			///< OYUNCULAR, a watcher's key to the Tab screen: its word at KEY_LABEL_DP
@@ -3127,7 +3127,7 @@ void placeStructure( const Item &item )
 
 /* GÜÇLER's power: the hidden tray's own button pressed, if it still carries it.  A power that then
 	 waits for a target gets the crosshair's click; one that puts a structure down leaves its ghost for
-	 YERLEŞTİR; one with no target has already gone, and Airlift opens its panel. */
+	 YERLEŞTİR; one with no target has already gone. */
 void firePower( const Item &item )
 {
 	GameWindow *cell = TheControlBar->getShownPowerShortcut( item.category );
@@ -5806,8 +5806,6 @@ const char *TouchControls_sideSuffix( const char *side )
 		return "China";
 	if (strncmp( side, "GLA", 3 ) == 0)
 		return "Gla";
-	if (strcmp( side, "Turkiye" ) == 0)
-		return "Turkiye";
 	if (strncmp( side, "America", 7 ) == 0)
 		return "America";
 	return "";

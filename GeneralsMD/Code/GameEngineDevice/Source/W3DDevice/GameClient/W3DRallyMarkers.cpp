@@ -101,8 +101,8 @@ const Real FOG_SHADE = 0.8f;
 const Real SHROUD_SHADE = 0.55f;
 const UnsignedInt SEEN_KEEP_MS = 1000;	///< a building not handed over this long is forgotten: selected again it grows again
 
-/// the side's pennant: America swallow-tailed, China stepped, the GLA torn, Turkiye cut at 30 degrees
-enum { FINISH_AMERICA, FINISH_CHINA, FINISH_GLA, FINISH_TURKIYE, FINISH_COUNT };
+/// the side's pennant: America swallow-tailed, China stepped, the GLA torn
+enum { FINISH_AMERICA, FINISH_CHINA, FINISH_GLA, FINISH_COUNT };
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 // SMALL HELPERS
@@ -165,7 +165,7 @@ enum Piece
 const char *const PIECE_NAMES[ P_COUNT ] =
 {
 	"RallyBandInlay", "RallyBandShell", "RallyPing", "RallyFoot",
-	"RallyPennantAmerica", "RallyPennantChina", "RallyPennantGla", "RallyPennantTurkiye",
+	"RallyPennantAmerica", "RallyPennantChina", "RallyPennantGla",
 };
 
 struct Atlas
@@ -1213,8 +1213,6 @@ Int W3DRallyMarkers_finishOf( const AsciiString &side )
 		return FINISH_CHINA;
 	if( side.startsWithNoCase( "GLA" ) )
 		return FINISH_GLA;
-	if( side.startsWithNoCase( "Turkiye" ) )
-		return FINISH_TURKIYE;
 	return FINISH_AMERICA;
 }
 

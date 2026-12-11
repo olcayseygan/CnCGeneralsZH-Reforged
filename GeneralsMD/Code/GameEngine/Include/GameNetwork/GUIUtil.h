@@ -55,8 +55,7 @@ void ShowUnderlyingGUIElements( Bool show, const char *layoutFilename, const cha
 // (an Apocalypse room: Open, Closed and players only)
 void PopulatePlayerSlotComboBox(GameWindow *comboBox, Int color, Bool allowTakeover, Bool allowComputers = TRUE);
 void PopulateColorComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool isObserver = FALSE);
-// directStrike leaves out the sides that mode does not offer (Turkiye)
-void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool allowObservers, Bool directStrike = FALSE );
+void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool allowObservers);
 void PopulateTeamComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool isObserver = FALSE,
 													Int numTeams = MAX_SLOTS/2, Int selectedPos = 0);
 void PopulateStartingCashComboBox(GameWindow *comboBox, GameInfo *myGame);
@@ -254,7 +253,7 @@ Bool SetDirectStrikeMap(GameInfo *game);
 // how the director pairs starts with teams.  A player sits where his start says (he moves by asking
 // for another start, the rooms' own start spot path), every other seated slot takes the seat it was
 // shown at (DirectStrikeSeats) as its start, and the team follows the seat.  Seats past six are
-// closed, Turkiye and the observer become Random (a Random pool loses Turkiye), and the rules that
+// closed, the observer becomes Random, and the rules that
 // mean nothing here (unit limit, peace time, income sharing, the tech and supply rules, Pro Rules) go
 // off.  TRUE when it changed anything, so a network host sends the options again.
 Bool FitDirectStrikeRoom(GameInfo *game);

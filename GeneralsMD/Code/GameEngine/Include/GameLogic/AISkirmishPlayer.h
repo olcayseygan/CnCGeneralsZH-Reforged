@@ -49,7 +49,6 @@ class AISkirmishPlayer : public AIPlayer
 	friend class AIIdentityUSA;
 	friend class AIIdentityChina;
 	friend class AIIdentityGLA;
-	friend class AIIdentityTurkiye;
 
 public:	 // AISkirmish specific methods.
 

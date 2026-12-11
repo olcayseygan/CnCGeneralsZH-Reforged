@@ -21,7 +21,7 @@
 // Where the watcher's HUD stands, in plain integers at 1920x1080 so test_observerhud checks it alone.  The owner's
 // pick of 2026-11-24, the watcher's HUD as one more side bar (the wrapper's
 // experiments/proofs/2026-11-24/spirit/b-bar/README-spec.md): America's radar box bottom left with five keys beside
-// its square glass, China's centre panel for the followed player where the command grid stands, and Turkiye's box
+// its square glass, China's centre panel for the followed player where the command grid stands, and a box
 // bottom right holding the roster or the standings, as tall as its list.  The paintings are
 // Tools/hud_command_bar.py's (paint_obs_*), drawn by InGameUI.cpp, which maps these numbers onto the screen: the
 // radar box hangs from the left edge, the right box from the right, the panel from the middle, all on the foot.

@@ -919,7 +919,6 @@ static Bool isAmbulanceTemplate( const ThingTemplate *tmpl );
 static Bool passengersFireFrom( const ThingTemplate *tmpl );
 static Bool isGroundTransport( const ThingTemplate *tmpl );
 static Bool carrierHasGun( const Object *obj );
-static const ThingTemplate *ownTemplate( const Player *player, const ThingTemplate *thing );
 static Bool isHelicopter( const Object *obj );
 
 struct IdleTruckSearch
@@ -1179,14 +1178,11 @@ void AIPlayer::queueSupplyTruck( void )
 				// bought its 1,200 Combat Chinook as a gatherer here at frame 8,636 of a Medium match
 				Bool isSupplyTruck = tTemplate->isKindOf(KINDOF_HARVESTER) && !passengersFireFrom(tTemplate);
 				if (isSupplyTruck) {
-					// a China seat reaches TurkiyeVehicleSupplyTruck through reskin equivalence; the order
-					// carries the side's own truck, whose price and prerequisites the factory really uses
-					const ThingTemplate *own = ownTemplate(m_player, tTemplate);
-					Object *factory = findFactory(own, false);
-					if (factory && !(underAirGuns && own->isKindOf(KINDOF_AIRCRAFT))) {
+					Object *factory = findFactory(tTemplate, false);
+					if (factory && !(underAirGuns && tTemplate->isKindOf(KINDOF_AIRCRAFT))) {
 						// we can build one.
 						WorkOrder *order = newInstance(WorkOrder);
-						order->m_thing = own;
+						order->m_thing = tTemplate;
 						order->m_factoryID = INVALID_ID;
 						order->m_numRequired = 1;
 						order->m_required = true;
@@ -1205,7 +1201,7 @@ void AIPlayer::queueSupplyTruck( void )
 						teamName.concat(factory->getTemplate()->getName());
 						TheScriptEngine->AppendDebugMessage(teamName, false);
 						DEBUG_LOG(("AI GATHERER frame %d player %d buys '%s' for center %d, %d of %d there, %d harvesters in all, %d in the bank\n",
-							TheGameLogic->getFrame(), m_player->getPlayerIndex(), own->getName().str(), info->getObjectID(),
+							TheGameLogic->getFrame(), m_player->getPlayerIndex(), tTemplate->getName().str(), info->getObjectID(),
 							info->getCurrentGatherers(), desiredGatherers, totalHarvesters, m_player->getMoney()->countMoney()));
 						m_teamDelay = 0;
 						if (info->getCurrentGatherers()==-1) {
@@ -1249,8 +1245,7 @@ void AIPlayer::clearTeamsInQueue( void )
 Object *AIPlayer::buildStructureNow(const ThingTemplate *bldgPlan, BuildListInfo *info)
 {
 
-	// inst-construct the building.  Turkiye's build list names AmericaCommandCenter (the skirmish
-	// scripts ask for it by that name); ThingFactory::newObject makes a Turkiye player's the Turkish one.
+	// inst-construct the building.
 	Object *bldg = TheBuildAssistant->buildObjectNow( NULL, 
 																						bldgPlan,
 																						info->getLocation(),
@@ -2865,7 +2860,6 @@ void AIPlayer::onUnitProduced( Object *factory, Object *unit )
 				// put new unit into the team under construction
 				if (team->m_team)
 					unit->setTeam( team->m_team );
-				sendForSpotters( team, unit );
 				if (team->m_reinforcement) {
 					team->m_reinforcementID = unit->getID();
 				}
@@ -3613,113 +3607,8 @@ Object *AIPlayer::findFactoryOnList(const ThingTemplate *thing, Bool busyOK)
 }
 
 // ------------------------------------------------------------------------------------------------
-/** A side built out of another side's reskins runs that side's scripts, and a unit they name with
-	* no reskin for this side (America's Stealth Fighter, for Turkiye) is left out of the team rather
-	* than keeping the whole team off the build list. */
-// ------------------------------------------------------------------------------------------------
-static Bool sideCanNeverField( const Player *player, const ThingTemplate *thing )
-{
-	const AsciiString &side = player->getSide();
-	return thing->getDefaultOwningSide() != side && TheThingFactory->sideBorrowsTemplates( side ) &&
-		TheThingFactory->findSideReskin( thing, side ) == NULL;
-}
-
-// ------------------------------------------------------------------------------------------------
-/** The side's own reskin of a unit another side's scripts name, a Turkiye player's Firtina for the
-	* Tomahawk, else the unit itself.  A team order for the American template was costed and saved for
-	* at the American price while the factory made and charged the Turkish one, and Money::withdraw
-	* takes what is there: a Firtina came out for the Tomahawk's 1200 with 1200 in the bank. */
-// ------------------------------------------------------------------------------------------------
-static const ThingTemplate *ownTemplate( const Player *player, const ThingTemplate *thing )
-{
-	const ThingTemplate *own = TheThingFactory->findSideReskin( thing, player->getSide() );
-	return own != NULL ? own : thing;
-}
-
-// ------------------------------------------------------------------------------------------------
-/** The side's spotter (AISideInfo m_spotter) for a team the scripts send at the enemy that names no
-	* spotter of its own, else NULL: a gun kept at home has the base's sight. */
-// ------------------------------------------------------------------------------------------------
-static const ThingTemplate *sideSpotter( const Player *player )
-{
-	const AISideInfo *sideInfo = TheAI->getAiData()->findSideInfo( player );
-	if( sideInfo == NULL || sideInfo->m_spotter.isEmpty() )
-		return NULL;		// a side that never fires blind
-	return TheThingFactory->findTemplate( sideInfo->m_spotter );
-}
-
-static const ThingTemplate *missingSpotterFor( const Player *player, const TeamPrototype *proto )
-{
-	const ThingTemplate *spotter = sideSpotter( player );
-	if( spotter == NULL )
-		return NULL;
-	const TeamTemplateInfo *info = proto->getTemplateInfo();
-	if( info->m_isBaseDefense || info->m_isPerimeterDefense || !aiTeamAttacks( info ) )
-		return NULL;
-
-	for( Int i = 0; i < info->m_numUnitsInfo; ++i )
-	{
-		const ThingTemplate *unit = TheThingFactory->findTemplate( info->m_unitsInfo[ i ].unitThingName, FALSE );
-		if( unit == NULL || info->m_unitsInfo[ i ].maxUnits <= 0 )
-			continue;		// an empty slot, or a map's team naming a unit this game does not have
-		if( ownTemplate( player, unit )->isEquivalentTo( spotter ) )
-			return NULL;
-	}
-	return spotter;
-}
-
-// ------------------------------------------------------------------------------------------------
-/** A gun that fires past its own sight came out for a team still being built: it trains the rung's
-	* ArtillerySpotters of the side's spotter as part of the team, once.  They used to be ordered with
-	* the team, and a barracks turns a 700 spotter out long before a war factory has saved for a 1400
-	* gun: Hard bought 23 to 34 spotters in fifteen minutes for 5 to 11 guns, the teams whose gun never
-	* came disbanded and the spotters sat in the Sipers. */
-// ------------------------------------------------------------------------------------------------
-void AIPlayer::sendForSpotters( TeamInQueue *team, const Object *gun )
-{
-	const Int spotters = getSkillProfile()->m_artillerySpotters;
-	if( !runsOwnAI() || spotters <= 0 || !gun->getTemplate()->acquiresBeyondVision() )
-		return;
-	const ThingTemplate *spotter = missingSpotterFor( m_player, team->m_team->getPrototype() );
-	const char *why = spotter == NULL ? "a team kept at home or with its own spotter" : "sends for its spotters";
-	for( WorkOrder *order = team->m_workOrders; spotter && order; order = order->m_next )
-		if( order->m_thing->isEquivalentTo( spotter ) )
-		{
-			why = "its spotters already sent for";		// the team's second gun
-			spotter = NULL;
-		}
-	if( spotter )
-	{
-		// a computer player holds canBuildUnits off between team orders, and the barracks check reads it
-		const Bool canBuildUnits = m_player->getCanBuildUnits();
-		m_player->setCanBuildUnits( TRUE );
-		const Bool trained = findFactory( spotter, TRUE ) != NULL;
-		m_player->setCanBuildUnits( canBuildUnits );
-		if( !trained )
-		{
-			why = "no barracks to train its spotters";
-			askForTrainer( spotter );
-			spotter = NULL;
-		}
-	}
-	if( spotter )
-	{
-		WorkOrder *order = newInstance(WorkOrder);
-		order->m_thing = spotter;
-		order->m_factoryID = INVALID_ID;
-		order->m_numRequired = spotters;
-		order->m_required = false;		// a team whose spotters are late goes out without them rather than disbanding at the build timeout
-		order->m_next = team->m_workOrders;
-		team->m_workOrders = order;
-	}
-	DEBUG_LOG(("AI ARTILLERY frame %d player %d '%s' %d comes out for team '%s', %s\n", TheGameLogic->getFrame(),
-		m_player->getPlayerIndex(), gun->getTemplate()->getName().str(), gun->getID(), team->m_team->getName().str(), why));
-}
-
-// ------------------------------------------------------------------------------------------------
 /** Can this team be given one of the side's guns (AISideInfo m_artillery): one the scripts send at the
-	* enemy, all of it on the ground, with no gun that fires past its sight already, no builder and no
-	* harvester in it. */
+	* enemy, all of it on the ground, with no builder and no harvester in it. */
 // ------------------------------------------------------------------------------------------------
 static Bool takesArtillery( const Player *player, const TeamPrototype *proto )
 {
@@ -3730,11 +3619,9 @@ static Bool takesArtillery( const Player *player, const TeamPrototype *proto )
 	for( Int i = 0; i < info->m_numUnitsInfo; ++i )
 	{
 		const ThingTemplate *unit = TheThingFactory->findTemplate( info->m_unitsInfo[ i ].unitThingName, FALSE );
-		if( unit == NULL || info->m_unitsInfo[ i ].maxUnits <= 0 || sideCanNeverField( player, unit ) )
+		if( unit == NULL || info->m_unitsInfo[ i ].maxUnits <= 0 )
 			continue;
-		unit = ownTemplate( player, unit );
-		if( unit->isKindOf( KINDOF_AIRCRAFT ) || unit->isKindOf( KINDOF_DOZER ) || unit->isKindOf( KINDOF_HARVESTER ) ||
-				unit->acquiresBeyondVision() )
+		if( unit->isKindOf( KINDOF_AIRCRAFT ) || unit->isKindOf( KINDOF_DOZER ) || unit->isKindOf( KINDOF_HARVESTER ) )
 			return FALSE;
 		fielded = TRUE;
 	}
@@ -3748,21 +3635,13 @@ Bool AIPlayer::isPossibleToBuildTeam( TeamPrototype *proto, Bool requireIdleFact
 {
 	/* Make sure we have at least one idle factory, and factories for all unit types. */
 	Bool anyIdle = false;
-	Bool anyFielded = false;
-	Bool anyLeftOut = false;
 	Int cost=0;
 	notEnoughMoney = false;
 	for( int i=0; i<proto->getTemplateInfo()->m_numUnitsInfo; i++ )
 	{
 		const TCreateUnitsInfo *unitInfo = &proto->getTemplateInfo()->m_unitsInfo[0];
 		const ThingTemplate *thing = TheThingFactory->findTemplate( unitInfo[i].unitThingName );
-		if (thing && sideCanNeverField(m_player, thing)) {
-			anyLeftOut = true;
-			continue;
-		}
 		if (thing) {
-			thing = ownTemplate(m_player, thing);
-			anyFielded = true;
 			Int thingCost = thing->calcCostToBuild(m_player);
 			// One walk of the build list, not two: findFactory hands back the first idle factory
 			// when there is one and a busy one only when none is idle, so its queue says which.
@@ -3778,8 +3657,6 @@ Bool AIPlayer::isPossibleToBuildTeam( TeamPrototype *proto, Bool requireIdleFact
 			cost += thingCost * ((unitInfo[i].maxUnits+unitInfo[i].minUnits)/2.0f);
 		}
 	}
-	if (anyLeftOut && !anyFielded)
-		return false;		// nothing in it this side can field
 	cost *= TheAI->getAiData()->m_teamResourcesToBuild;
 	if (m_player->getMoney()->countMoney() < cost)	{
 		notEnoughMoney = true;
@@ -3875,149 +3752,11 @@ Bool AIPlayer::isAGoodIdeaToBuildTeam( TeamPrototype *proto )
 	return true;
 }
 
-static const Int GUNS_PER_STRAY_SPOTTER = 2;
-
-// ------------------------------------------------------------------------------------------------
-/** A spotter killed in the field was never replaced: the team's guns kept walking with nobody to see
-	* for them.  An attack team that still has a gun firing past its own sight and none of the side's
-	* spotter left on its list trains one as a reinforcement, which joins it where it stands.  One order at
-	* a time, and not for a team still being built, whose spotters sendForSpotters has in hand.  The default
-	* team's guns get one spotter for every GUNS_PER_STRAY_SPOTTER, and a side with no building to train
-	* one asks for it (askForTrainer). */
-Bool AIPlayer::replaceSpotter( void )
-{
-	if( !runsOwnAI() || getSkillProfile()->m_artillerySpotters <= 0 )
-		return false;
-	for( Player::PlayerTeamList::const_iterator t = m_player->getPlayerTeams()->begin(); t != m_player->getPlayerTeams()->end(); ++t )
-	{
-		TeamPrototype *proto = (*t);
-		const ThingTemplate *spotter = missingSpotterFor( m_player, proto );
-		if( spotter == NULL )
-			continue;
-		Bool busy = false;
-		for( DLINK_ITERATOR<TeamInQueue> iter = iterate_TeamBuildQueue(); !iter.done(); iter.advance() )
-			if( iter.cur()->m_team->getPrototype() == proto )
-				busy = true;
-		if( busy )
-			continue;
-		for( DLINK_ITERATOR<Team> iter = proto->iterate_TeamInstanceList(); !iter.done(); iter.advance() )
-		{
-			Team *team = iter.cur();
-			Bool blindGun = false;
-			Bool sighted = false;
-			for( DLINK_ITERATOR<Object> m = team->iterate_TeamMemberList(); !m.done(); m.advance() )
-			{
-				if( m.cur()->isEffectivelyDead() )
-					continue;
-				blindGun |= m.cur()->getTemplate()->acquiresBeyondVision();
-				sighted |= m.cur()->getTemplate()->isEquivalentTo( spotter );
-			}
-			if( !blindGun || sighted )
-				continue;
-
-			const Bool canBuildUnits = m_player->getCanBuildUnits();
-			m_player->setCanBuildUnits( TRUE );
-			Object *factory = findFactory( spotter, TRUE );
-			m_player->setCanBuildUnits( canBuildUnits );
-			if( factory == NULL )
-			{
-				askForTrainer( spotter );
-				return false;
-			}
-
-			WorkOrder *order = newInstance(WorkOrder);
-			order->m_thing = spotter;
-			order->m_factoryID = INVALID_ID;
-			order->m_numRequired = 1;
-			order->m_required = false;
-			order->m_next = NULL;
-			TeamInQueue *teamQ = newInstance(TeamInQueue);
-			prependTo_TeamBuildQueue( teamQ );
-			teamQ->m_priorityBuild = false;
-			teamQ->m_reinforcement = true;
-			teamQ->m_workOrders = order;
-			teamQ->m_frameStarted = TheGameLogic->getFrame();
-			teamQ->m_team = team;
-			DEBUG_LOG(("AI ARTILLERY frame %d player %d replaces the spotter of team '%s'\n", TheGameLogic->getFrame(),
-				m_player->getPlayerIndex(), team->getName().str()));
-			m_teamDelay = 0;
-			startTraining( order, teamQ->m_priorityBuild, teamQ->m_team->getName() );
-			return true;
-		}
-	}
-
-	// Guns trained off the scripts' teams (the doctrine's signature Firtinas, a defence's, the surplus)
-	// stand on the default team and leave with the next wave as strays (addHomeStrays), and nothing sent
-	// for their eyes: a Hard Turkiye against GLA fielded twenty Firtinas and no spotter, its barracks
-	// standing.  One spotter for every GUNS_PER_STRAY_SPOTTER of them is trained onto the default team,
-	// and leaves with them the same way.  Not a reinforcement order, so the team builder carries on.
-	const ThingTemplate *spotter = sideSpotter( m_player );
-	if( spotter == NULL )
-		return false;
-	Int guns = 0;
-	Int eyes = 0;
-	for( DLINK_ITERATOR<Object> m = m_player->getDefaultTeam()->iterate_TeamMemberList(); !m.done(); m.advance() )
-	{
-		const Object *obj = m.cur();
-		if( obj->isEffectivelyDead() || obj->isKindOf( KINDOF_STRUCTURE ) )
-			continue;
-		if( obj->getTemplate()->isEquivalentTo( spotter ) )
-			++eyes;
-		else if( obj->getTemplate()->acquiresBeyondVision() )
-			++guns;
-	}
-	if( guns == 0 || eyes * GUNS_PER_STRAY_SPOTTER >= guns )
-		return false;
-	const Bool canBuildUnits = m_player->getCanBuildUnits();
-	m_player->setCanBuildUnits( TRUE );
-	Object *factory = findFactory( spotter, TRUE );
-	if( factory == NULL )
-		askForTrainer( spotter );
-	else if( factory->getProductionUpdateInterface()->countUnitTypeInQueue( spotter ) == 0 &&
-			buyUnit( factory->getProductionUpdateInterface(), spotter, AIBUY_ARMY ) )
-		DEBUG_LOG(("AI ARTILLERY frame %d player %d trains a spotter for the %d guns of its default team, %d spotters there\n",
-			TheGameLogic->getFrame(), m_player->getPlayerIndex(), guns, eyes));
-	m_player->setCanBuildUnits( canBuildUnits );
-	return false;
-}
-
-// ------------------------------------------------------------------------------------------------
-/** Nothing of ours trains this unit: the plan's entry for a building that does goes up, unless it is
-	* standing, going up or asked for already.  America's scripts put up Turkiye's barracks only when a
-	* team of theirs wants infantry: in 7 of 18 Hard matches it had none all game, and in four of them
-	* every gun it fielded went without a spotter (sendForSpotters said "no barracks", replaceSpotter
-	* said nothing). */
-// ------------------------------------------------------------------------------------------------
-void AIPlayer::askForTrainer( const ThingTemplate *unit )
-{
-	for( BuildListInfo *info = m_player->getBuildList(); info; info = info->getNext() )
-	{
-		const ThingTemplate *plan = TheThingFactory->findTemplate( info->getTemplateName() );
-		const CommandSet *commandSet = plan ? TheCommandStore->findCommandSet( ownTemplate( m_player, plan )->friend_getCommandSetString() ) : NULL;
-		for( Int i = 0; commandSet && i < MAX_COMMANDS_PER_SET; ++i )
-		{
-			const CommandButton *button = commandSet->getCommandButton( i );
-			if( button == NULL || button->getCommandType() != GUI_COMMAND_UNIT_BUILD || button->getThingTemplate() == NULL ||
-					!ownTemplate( m_player, button->getThingTemplate() )->isEquivalentTo( unit ) )
-				continue;
-			if( info->isPriorityBuild() || TheGameLogic->findObjectByID( info->getObjectID() ) != NULL )
-				return;
-			DEBUG_LOG(("AI ARTILLERY frame %d player %d asks for the plan's '%s' to train '%s', %d in the bank\n", TheGameLogic->getFrame(),
-				m_player->getPlayerIndex(), info->getTemplateName().str(), unit->getName().str(), m_player->getMoney()->countMoney()));
-			buildSpecificAIBuilding( info->getTemplateName() );
-			return;
-		}
-	}
-}
-
 // ------------------------------------------------------------------------------------------------
 /** See if any existing teams need reinforcements, and have higher priority. */
 // ------------------------------------------------------------------------------------------------
 Bool AIPlayer::selectTeamToReinforce( Int minPriority )
 {
-	if( replaceSpotter() )
-		return true;
-
 	// Find a high production priority team that needs reinforcements.
 	Player::PlayerTeamList::const_iterator t;
 	Team *curTeam = NULL;
@@ -6353,12 +6092,12 @@ void AIPlayer::buildSpecificAITeam( TeamPrototype *teamProto, Bool priorityBuild
 		for( i=0; i<teamProto->getTemplateInfo()->m_numUnitsInfo; i++ )
 		{
 			const ThingTemplate *thing = TheThingFactory->findTemplate( unitInfo[i].unitThingName );
-			if (thing && !sideCanNeverField(m_player, thing))
+			if (thing)
 			{
 				int count = unitInfo[i].maxUnits-unitInfo[i].minUnits;
 				if (count>0) {
 					WorkOrder *order = newInstance(WorkOrder);
-					order->m_thing = ownTemplate(m_player, thing);
+					order->m_thing = thing;
 					order->m_factoryID = INVALID_ID;
 					order->m_numRequired = count;
 					// prepend to head of list
@@ -6371,11 +6110,11 @@ void AIPlayer::buildSpecificAITeam( TeamPrototype *teamProto, Bool priorityBuild
 		for( i=0; i<teamProto->getTemplateInfo()->m_numUnitsInfo; i++ )
 		{
 			const ThingTemplate *thing = TheThingFactory->findTemplate( unitInfo[i].unitThingName );
-			if (thing && !sideCanNeverField(m_player, thing))
+			if (thing)
 			{
 				int count = unitInfo[i].minUnits;
 				WorkOrder *order = newInstance(WorkOrder);
-				order->m_thing = ownTemplate(m_player, thing);
+				order->m_thing = thing;
 				order->m_factoryID = INVALID_ID;
 				order->m_numRequired = count;
 				order->m_required = true;
@@ -10791,8 +10530,7 @@ static void collectObjects( Object *obj, void *userData )
 }
 
 //----------------------------------------------------------------------------------------------------------
-/** The skirmish scripts fire the powers they name and nothing else, so a side that runs another
-	* side's scripts (Turkiye runs America's) never touched its own.  A power marked AIFiresWhenReady goes
+/** The skirmish scripts fire the powers they name and nothing else.  A power marked AIFiresWhenReady goes
 	* off the moment it is ready and the science behind it is bought, at the target the scripts' own
 	* "fire at most cost" would pick. */
 //----------------------------------------------------------------------------------------------------------
@@ -10828,7 +10566,6 @@ static Bool aiIsStrikePower( SpecialPowerType type )
 		case SPECIAL_ARTILLERY_BARRAGE: case SPECIAL_PARTICLE_UPLINK_CANNON: case SUPW_SPECIAL_PARTICLE_UPLINK_CANNON:
 		case LAZR_SPECIAL_PARTICLE_UPLINK_CANNON: case SPECIAL_SPECTRE_GUNSHIP: case AIRF_SPECIAL_SPECTRE_GUNSHIP:
 		case SPECIAL_EMP_PULSE: case SUPR_SPECIAL_CRUISE_MISSILE: case SPECIAL_BATTLESHIP_BOMBARDMENT:
-		case SPECIAL_TURKIYE_KARGU_SWARM:
 			return TRUE;
 		default:
 			return FALSE;
@@ -13351,7 +13088,6 @@ void AIPlayer::doSpending( void )
 	const Int target = bankTarget();
 	const Bool overTarget = bank > target;
 	buyUpgradesForArmy( overTarget );
-	buyUnitUpgrades( overTarget );
 	if( !overTarget )
 	{
 		trainDoctrine( -1 );
@@ -13510,9 +13246,7 @@ void AIPlayer::buyUpgradesForArmy( Bool overTarget )
 		if( obj->isEffectivelyDead() || obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) )
 			continue;
 		// An upgrade that raises what a building pays changes no module of it, so affectedByUpgrade never
-		// saw it: Turkiye put up a Kapalicarsi in eleven of thirty Hard matches and bought Export Contracts
-		// (a Supply Center 20 to 30 every 2 s, the Kapalicarsi 20 to 35) in none.  It is worth what it
-		// adds over AI_INCOME_UPGRADE_SECONDS of game time.
+		// saw it.  It is worth what it adds over AI_INCOME_UPGRADE_SECONDS of game time.
 		static const NameKeyType autoDepositKey = NAMEKEY( "AutoDepositUpdate" );
 		const AutoDepositUpdate *deposit = obj->isKindOf( KINDOF_STRUCTURE ) ? (const AutoDepositUpdate *)obj->findUpdateModule( autoDepositKey ) : NULL;
 		for( size_t u = 0; deposit && u < upgrades.size(); ++u )
@@ -13567,59 +13301,6 @@ void AIPlayer::buyUpgradesForArmy( Bool overTarget )
 			cost[ pick ], covered[ pick ], covered[ pick ] / INT_TO_REAL( cost[ pick ] ),
 			overTarget ? 0.5f * profile->m_upgradePayoff : profile->m_upgradePayoff, m_player->getMoney()->countMoney(), bankTarget(),
 			(Int)army.size()));
-}
-
-//----------------------------------------------------------------------------------------------------------
-/** The upgrades a unit buys on its own bar (Turkiye's SARP on the Altay, its Field Repair Kit on the Kirpi),
-	* for a side that runs another side's scripts: nobody presses those buttons.  Their modules used to
-	* answer America's Battle Drone too, which America's scripts were meant to press for them, but those
-	* press it only on their infantry counter team: none of 8 Altays and 3 Kirpis sampled in eight Hard
-	* matches had either.  A unit is worth its own price to its upgrade, so one is bought when the unit
-	* costs the rung's m_upgradePayoff times the upgrade, half that past the bank target (aiPickUpgrade, the
-	* player upgrades' rule): one a pass, on the first unit in the player's list with one to take, through
-	* the purchase queue. */
-//----------------------------------------------------------------------------------------------------------
-void AIPlayer::buyUnitUpgrades( Bool overTarget )
-{
-	if( !TheThingFactory->sideBorrowsTemplates( m_player->getSide() ) )
-		return;		// a side that runs its own scripts presses its own buttons
-	const AIDifficultyProfile *profile = getSkillProfile();
-	if( INT_TO_REAL( TheGameLogic->getFrame() ) < profile->m_upgradeStartSeconds * LOGICFRAMES_PER_GAME_SECOND )
-		return;
-
-	std::vector<Object *> owned;
-	m_player->iterateObjects( collectOwned, &owned );
-	for( std::vector<Object *>::const_iterator o = owned.begin(); o != owned.end(); ++o )
-	{
-		Object *obj = *o;
-		if( obj->isEffectivelyDead() || obj->isKindOf( KINDOF_STRUCTURE ) || obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) )
-			continue;
-		ProductionUpdateInterface *pu = obj->getProductionUpdateInterface();
-		const CommandSet *commandSet = pu && pu->getProductionCount() == 0 ? TheCommandStore->findCommandSet( obj->getCommandSetString() ) : NULL;
-		for( Int i = 0; commandSet && i < MAX_COMMANDS_PER_SET; ++i )
-		{
-			const CommandButton *button = commandSet->getCommandButton( i );
-			const UpgradeTemplate *upgrade = button ? button->getUpgradeTemplate() : NULL;
-			if( upgrade == NULL || button->getCommandType() != GUI_COMMAND_OBJECT_UPGRADE || upgrade->getUpgradeType() != UPGRADE_TYPE_OBJECT ||
-					obj->hasUpgrade( upgrade ) || !obj->affectedByUpgrade( upgrade ) )
-				continue;
-			Bool sciences = TRUE;
-			for( size_t s = 0; s < button->getScienceVec().size(); ++s )
-				if( !m_player->hasScience( button->getScienceVec()[ s ] ) )
-					sciences = FALSE;
-			if( !sciences )
-				continue;
-			const Real worth = INT_TO_REAL( obj->getTemplate()->calcCostToBuild( m_player ) );
-			const Int cost = upgrade->calcCostToBuild( m_player );
-			if( aiPickUpgrade( &worth, &cost, 1, profile->m_upgradePayoff, overTarget ) < 0 )
-				continue;
-			if( buyUpgrade( pu, upgrade ) )
-				DEBUG_LOG(("AI UPGRADE frame %d player %d queues '%s' on its '%s' %d for %d, %d in the bank\n", TheGameLogic->getFrame(),
-					m_player->getPlayerIndex(), upgrade->getUpgradeName().str(), obj->getTemplate()->getName().str(), obj->getID(),
-					cost, m_player->getMoney()->countMoney()));
-			return;		// bought, or the queue saves for it
-		}
-	}
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -15533,7 +15214,7 @@ Bool AIPlayer::isGunshipRider( const Object *obj ) const
 {
 	return obj->isKindOf( KINDOF_INFANTRY ) && !obj->isKindOf( KINDOF_HERO ) && obj->isSelectable() && !obj->isContained() &&
 		!obj->isEffectivelyDead() && obj->getAI() && leavesToFinish( obj ) && !isMassUnit( obj->getID() ) && !isSlaved( obj ) &&
-		!obj->isKindOf( KINDOF_MOB_NEXUS ) && !obj->getTemplate()->hasSpotterSight();		// a spotter is the eyes of a gun team, not a seat filler
+		!obj->isKindOf( KINDOF_MOB_NEXUS );
 }
 
 /** An infantryman who rides out with the army, where loadGunships puts him. */
@@ -15544,7 +15225,7 @@ struct GunshipRider
 };
 
 /** An infantryman with a gun for vehicles, by its damage type: the missile men and the rocket troops, found by
-	* data so Turkiye's and a balance change's come along. */
+	* data so a balance change's come along. */
 static Bool hitsVehicles( const Object *obj )
 {
 	for( Int slot = PRIMARY_WEAPON; slot < WEAPONSLOT_COUNT; ++slot )
@@ -16058,7 +15739,7 @@ static const ThingTemplate *gunshipRiderTemplate( Object *factory, const ThingTe
 			continue;
 		const ThingTemplate *tmpl = button->getThingTemplate();
 		if( tmpl == NULL || !tmpl->isKindOf( KINDOF_INFANTRY ) || !tmpl->canPossiblyHaveAnyWeapon() || tmpl->isKindOf( KINDOF_DOZER ) ||
-				tmpl->isKindOf( KINDOF_MONEY_HACKER ) || tmpl->isKindOf( KINDOF_HERO ) || tmpl->hasSpotterSight() ||
+				tmpl->isKindOf( KINDOF_MONEY_HACKER ) || tmpl->isKindOf( KINDOF_HERO ) ||
 				tmpl->isKindOf( KINDOF_MOB_NEXUS ) ||		// an Angry Mob boards nothing
 				tmpl->calcCostToBuild( factory->getControllingPlayer() ) <= 0 ||
 				TheBuildAssistant->canMakeUnit( factory, tmpl ) != CANMAKE_OK )
@@ -17551,8 +17232,8 @@ void AIPlayer::lendDutyChinook( void )
 	m_player->setCanBuildUnits( true );
 	Bool canGet = FALSE;
 	for( const ThingTemplate *tmpl = TheThingFactory->firstTemplate(); tmpl && !canGet; tmpl = tmpl->friend_getNextTemplate() )
-		canGet = tmpl->isKindOf( KINDOF_HARVESTER ) && !passengersFireFrom( tmpl ) && findFactory( ownTemplate( m_player, tmpl ), true ) != NULL &&
-			(Int)m_player->getMoney()->countMoney() >= ownTemplate( m_player, tmpl )->calcCostToBuild( m_player );
+		canGet = tmpl->isKindOf( KINDOF_HARVESTER ) && !passengersFireFrom( tmpl ) && findFactory( tmpl, true ) != NULL &&
+			(Int)m_player->getMoney()->countMoney() >= tmpl->calcCostToBuild( m_player );
 	m_player->setCanBuildUnits( canBuildUnits );
 	if( canGet )
 		return;
@@ -22477,7 +22158,7 @@ void AIPlayer::doTactics( void )
 	* walk-up specials and the suicides as well.
 	*
 	* Thresholds, each a named number with its reason:
-	* A manual shot or a volley sits out a long reload (Kell's snipe 30 s, the pods 30 s, the Kargu 45 s), so
+	* A manual shot or a volley sits out a long reload (Kell's snipe 30 s, the pods 30 s), so
 	* it goes on what is worth ABILITY_WORTH_FLOOR_SHARE of the shooter at least: a Comanche's pods on two
 	* soldiers, not one.  A walk-up takes the unit out of the fight for the whole walk, and the target has to
 	* be worth ABILITY_WALKUP_SHARE of it.  A toggle switches only on ABILITY_TOGGLE_MARGIN more kill rate
@@ -23232,13 +22913,11 @@ static Real walkUpWorth( const Object *target )
 }
 
 /** What a walk-up leaves on its target: the blast's weapon, and in fuseFrames the frames from the planting to
-	* the blast.  A charge or TNT is the special object's last death weapon and the life it is given; the
-	* Beret's strike is the trigger weapon fired as the unpacking ends.  NULL for a hack or a capture. */
+	* the blast.  A charge or TNT is the special object's last death weapon and the life it is given.
+	* NULL for a hack or a capture. */
 static const WeaponTemplate *walkUpBlast( const SpecialAbilityUpdate *update, Real *fuseFrames )
 {
 	*fuseFrames = 0.0f;
-	if( update->getTriggerWeapon() )
-		return update->getTriggerWeapon();
 	const ThingTemplate *charge = update->getSpecialObjectName().isEmpty() ? NULL :
 		TheThingFactory->findTemplate( update->getSpecialObjectName(), FALSE );
 	if( charge == NULL )
@@ -23294,8 +22973,7 @@ static Real walkUpTeamRate( const Player *player, const Object *planter, const O
 
 //----------------------------------------------------------------------------------------------------------
 /** (d) Walk up and press it where it pays: within the leash, along a walk our side holds on the map or
-	* unseen, and no more than ABILITY_WALKUPS_IN_FLIGHT at a time.  A blast (a charge, TNT, the Beret's
-	* strike) pays when the target dies sooner with it, the walk, the unpacking and the fuse counted, than
+	* unseen, and no more than ABILITY_WALKUPS_IN_FLIGHT at a time.  A blast (a charge or TNT) pays when the target dies sooner with it, the walk, the unpacking and the fuse counted, than
 	* under the guns of the planter and our units round the target; a hack or a capture, with no blast to
 	* weigh, takes a target worth ABILITY_WALKUP_SHARE of the unit. */
 Bool AIPlayer::abilityWalkUp( Object *obj, const AIAbilityButton &entry )
@@ -23536,7 +23214,7 @@ Object *AIPlayer::pickWalkUp( Object *obj, const AIAbilityButton &entry, Bool th
 			// inner ring reaches past the building's middle lands its full damage; TNT's 10 gave a Supply Stash 150
 			// ponytail: the planter is taken to stand at the bounding circle, not where its path really ends
 			const WeaponBonus bonus;
-			const Bool inner = update->getTriggerWeapon() != NULL || !target->isKindOf( KINDOF_IMMOBILE ) ||
+			const Bool inner = !target->isKindOf( KINDOF_IMMOBILE ) ||
 				blast->getPrimaryDamageRadius( bonus ) >= target->getGeometryInfo().getBoundingCircleRadius() + start;
 			const Real damage = abilityArmoured( blast, target->getTemplate(), inner ? blast->getPrimaryDamage( bonus ) : blast->getSecondaryDamage( bonus ) );
 			with = AIAbility_walkUpKillFrames( health, damage, walk / speed + setUp, teamRate, ownRate );
@@ -24129,64 +23807,6 @@ void AIPlayer::doTransports( void )
 }
 
 //----------------------------------------------------------------------------------------------------------
-void AIPlayer::spotterStandOff( Object *obj, TacticalStep *step )
-{
-	AIUpdateInterface *ai = obj->getAI();
-	const Coord3D *pos = obj->getPosition();
-	const UnsignedInt now = TheGameLogic->getFrame();
-	const Real sight = obj->getVisionRange();
-
-	Object *threat = NULL;
-	Real threatReach = 0.0f;
-	Real threatDistSqr = 0.0f;
-	PartitionFilterPlayerAffiliation enemies( m_player, ALLOW_ENEMIES, true );
-	PartitionFilterAlive alive;
-	PartitionFilter *filters[] = { &enemies, &alive, NULL };
-	ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( pos, sight, FROM_CENTER_2D, filters );
-	MemoryPoolObjectHolder hold( iter );
-	for( Object *enemy = iter->first(); enemy; enemy = iter->next() )
-	{
-		if( enemy->getControllingPlayer() == m_player || m_player->getRelationship( enemy->getTeam() ) != ENEMIES )
-			continue;
-		if( enemy->isKindOf( KINDOF_PROJECTILE ) || !observerKnowsAbout( enemy, m_player->getPlayerIndex() ) )
-			continue;
-		const Real enemyRange = groundAttackRange( enemy );
-		if( enemyRange <= 0.0f )
-			continue;
-		const Real reach = enemyRange + Weapon_elevationRangeBonus( enemyRange, firingHeight( enemy ) - pos->z );
-		const Real distSqr = sqr( enemy->getPosition()->x - pos->x ) + sqr( enemy->getPosition()->y - pos->y );
-		if( distSqr > sqr( reach + KITE_WATCH_MARGIN + ai->getCurLocomotorSpeed() * KITE_TURN_FRAMES ) )
-			continue;
-		if( threat == NULL || distSqr < threatDistSqr )
-		{
-			threat = enemy;
-			threatReach = reach;
-			threatDistSqr = distSqr;
-		}
-	}
-	if( threat == NULL )
-		return;
-
-	const Real standoff = min( threatReach + KITE_MARGIN, sight );
-	if( threatDistSqr >= sqr( standoff - KITE_MARGIN ) )
-		return;		// already standing off: a step would only slide it sideways
-	Coord3D spot;
-	if( !pickTacticalSpot( obj, pos, threat->getPosition(), standoff, threat->getPosition(), sight, &spot ) )
-		return;
-	DEBUG_LOG(("AI TACTICS frame %d player %d keeps spotter '%s' out of '%s' reach %.0f, (%.0f,%.0f) to (%.0f,%.0f)\n",
-		now, m_player->getPlayerIndex(), obj->getTemplate()->getName().str(), threat->getTemplate()->getName().str(), threatReach,
-		pos->x, pos->y, spot.x, spot.y));
-	// when the step is over it attack-moves to the origin; the spot, so it does not walk back in
-	step->target = INVALID_ID;
-	step->origin = spot;
-	const Real speed = max( ai->getCurLocomotorSpeed(), 0.1f );
-	const Real walk = sqrt( sqr( spot.x - pos->x ) + sqr( spot.y - pos->y ) );
-	step->resumeFrame = now + min<UnsignedInt>( KITE_STEP_MAX_FRAMES, KITE_TURN_FRAMES + REAL_TO_INT_CEIL( walk / speed ) );
-	step->rejoin = TRUE;
-	stepCalmly( obj, step, &spot );
-}
-
-//----------------------------------------------------------------------------------------------------------
 /** Who takes the orders the tactics and the answers to fire give, and who is left to what it is doing. */
 //----------------------------------------------------------------------------------------------------------
 Bool AIPlayer::fightsOnItsOwn( Object *obj )
@@ -24368,14 +23988,6 @@ void AIPlayer::tacticsFor( Object *obj )
 		walkCalmlyRound( obj, step, &safe );
 		step->rejoin = TRUE;
 		step->leaveAloneUntil = now + LEAVE_ALONE_FRAMES;
-		return;
-	}
-
-	// a spotter is the eyes of the guns behind it, and its carbine is for show: it stays just out of
-	// reach of every armed enemy it can see and keeps that enemy in sight, rather than trade shots
-	if( obj->getTemplate()->hasSpotterSight() )
-	{
-		spotterStandOff( obj, step );
 		return;
 	}
 
@@ -24799,10 +24411,9 @@ AIFireAnswer AIPlayer::answerHit( Object *obj, Object *shooter, Object *gun )
 		const GunReading &reading = readGun( obj, gun );
 		ours = reading.ours;
 		cover = reading.cover;
-		// a holder goes back when the hold says; a spotter's carbine is for show, the guns it spots for are what
-		// answers this; and a gun nobody can see cannot be shot however close they walk.  A carrier its riders
-		// left does not chase it either: it goes home to be filled (sendIdleUnitsHunting)
-		canGetAtIt = !holding && !obj->getTemplate()->hasSpotterSight() && !carrierWaitsForRiders( obj ) && templateFramesToKill( obj->getTemplate(), gun->getTemplate(), aiCreditsManual( m_player ) ) >= 0.0f &&
+		// a holder goes back when the hold says, and a gun nobody can see cannot be shot however close they
+		// walk.  A carrier its riders left does not chase it either: it goes home to be filled (sendIdleUnitsHunting)
+		canGetAtIt = !holding && !carrierWaitsForRiders( obj ) && templateFramesToKill( obj->getTemplate(), gun->getTemplate(), aiCreditsManual( m_player ) ) >= 0.0f &&
 			(!gun->testStatus( OBJECT_STATUS_STEALTHED ) || gun->testStatus( OBJECT_STATUS_DETECTED )) &&
 			(fixed ? reading.edge >= aiFireOddsNow( aiRatingLerp( m_rating, EDGE_ODDS ), committed, FIRE_RETURN_MARGIN ) :
 				TheAI->pathfinder()->clientSafeQuickDoesPathExist( ai->getLocomotorSet(), pos, at ));

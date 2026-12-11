@@ -49,7 +49,6 @@
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/ContainModule.h"
-#include "GameLogic/Module/RadarCoverageBehavior.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/SidesList.h"
 #include "GameLogic/AIPathfind.h"
@@ -260,7 +259,6 @@ void AI::parseSideInfo(INI *ini, void *instance, void* /*store*/, const void* /*
 			{ "ResourceGatherersNormal",			INI::parseInt,						NULL, offsetof( AISideInfo, m_normal ) },
       { "ResourceGatherersHard",				INI::parseInt,						NULL, offsetof( AISideInfo, m_hard ) },
       { "BaseDefenseStructure1",				INI::parseAsciiString,		NULL, offsetof( AISideInfo, m_baseDefenseStructure1 ) },
-			{ "Spotter",											INI::parseAsciiString,		NULL, offsetof( AISideInfo, m_spotter ) },
 			{ "Artillery",										INI::parseAsciiStringVector,	NULL, offsetof( AISideInfo, m_artillery ) },
 			{ "SkillSet1",										AI::parseSkillSet,				NULL, offsetof( AISideInfo, m_skillSet1 ) },
 			{ "SkillSet2",										AI::parseSkillSet,				NULL, offsetof( AISideInfo, m_skillSet2 ) },
@@ -1209,46 +1207,6 @@ static Bool AI_filtersAllow( PartitionFilter **filters, Object *candidate )
 }
 
 //-----------------------------------------------------------------------------
-/** Turkiye's long guns (AcquiresBeyondVision: the Firtina, the Sakarya, the Alpagu) take what a
-	* Bayraktar or a spotter paints with his laser (RadarCoverageBehavior PaintsTargetOnly) before
-	* anything they would pick for themselves, so a mark gathers the guns' fire: the nearest painted
-	* enemy within range of center (of me when NULL) that both filter lists pass, the lower ObjectID on
-	* a tie.  NULL with none, for any other shooter, and inside a logic job, which it gives up: the list
-	* it reads is built on the heap, which a job may not touch.  A priority set's 0 is never attacked. */
-Object *aiPickPaintedTarget( const Object *me, const Coord3D *center, Real range, PartitionFilter **filters,
-														 PartitionFilter **moreFilters, const AttackPriorityInfo *info )
-{
-	if( !me->getTemplate()->acquiresBeyondVision() )
-		return NULL;
-	if( t_scanJob )
-	{
-		t_scanJob->aborted = TRUE;
-		return NULL;
-	}
-
-	std::vector<Object *> painted;
-	RadarCoverageBehavior::paintedTargets( me->getControllingPlayer(), painted );
-
-	Object *best = NULL;
-	Real bestDistSqr = range * range;
-	for( std::vector<Object *>::const_iterator it = painted.begin(); it != painted.end(); ++it )
-	{
-		// ObjectID ascending, so a strict test keeps the lower id of two at the same distance
-		const Real distSqr = center ? ThePartitionManager->getDistanceSquared( *it, center, FROM_CENTER_2D )
-															  : ThePartitionManager->getDistanceSquared( me, *it, FROM_BOUNDINGSPHERE_2D );
-		if( best ? distSqr >= bestDistSqr : distSqr > bestDistSqr )
-			continue;
-		if( info && info->getPriority( (*it)->getTemplate() ) == 0 )
-			continue;
-		if( !AI_filtersAllow( filters, *it ) || ( moreFilters && !AI_filtersAllow( moreFilters, *it ) ) )
-			continue;
-		best = *it;
-		bestDistSqr = distSqr;
-	}
-	return best;
-}
-
-//-----------------------------------------------------------------------------
 /** theEnemy's priority in the set, raised to that of the best thing inside it. FALSE for its own 0: never attacked. */
 static Bool AI_attackPriorityOf( const AttackPriorityInfo *info, Object *theEnemy, Int &curPriority )
 {
@@ -1504,9 +1462,8 @@ Object *AI::findClosestEnemy( const Object *me, Real range, UnsignedInt qualifie
 	// (optional) only stuff that is significant
 	PartitionFilterInsignificantBuildings filterInsignificant(true, false);
 	
-	// (optional) only stuff clear of fog, or for a beyond-vision shooter, tracked by its player's radar
-	PartitionFilterFreeOfFog filterFogged(me->getControllingPlayer()->getPlayerIndex(),
-		me->getTemplate()->acquiresBeyondVision() ? me->getControllingPlayer() : NULL);
+	// (optional) only stuff clear of fog
+	PartitionFilterFreeOfFog filterFogged(me->getControllingPlayer()->getPlayerIndex());
 	if (job)
 		filterFogged.peekInto(job->peeks);		// the logic thread asks again later, in this order
 
@@ -1631,15 +1588,6 @@ Object *AI::findClosestEnemy( const Object *me, Real range, UnsignedInt qualifie
 		// list; the plain nearest search walks rings out from the unit (PartitionManager::getAnyObject)
 		const Bool gathers = scripted || (qualifiers & PREFER_BEST_TARGET) != 0;
 		return ThePartitionManager->getAnyObject(me, range, FROM_BOUNDINGSPHERE_2D, anyFilters, enemyPlayers, gathers);
-	}
-
-	// a long gun takes a laser's mark first (aiPickPaintedTarget); a logic job leaves it to the logic thread
-	{
-		Object *painted = aiPickPaintedTarget(me, NULL, range, filters, NULL, scripted ? info : NULL);
-		if (job && job->aborted)
-			return NULL;
-		if (painted)
-			return painted;
 	}
 
 	if (!scripted)
@@ -2042,16 +1990,11 @@ Real AI::getAdjustedVisionRangeForObject(const Object *object, Int factorsToCons
 	* and its spot (and the dock it was for) left alone for retry seconds.  stage sends an idle dozer
 	* ahead to the site the base builder is waiting on money for.  Easy gives up latest and does not stage.
 	*
-	* spot, 2026-10-22: Turkiye's Firtina and Sakarya see 100 and shoot 500 to 600, so they hit what
-	* somebody else shows them.  America's scripts, which Turkiye runs, put a Tomahawk or a Paladin in a
-	* team with no Pathfinder, and the guns walked out blind.  An attack team with no spotter now trains
-	* this many of the side's (AISideInfo Spotter) the moment such a gun comes out for it, and waits for
-	* them (AIPlayer::sendForSpotters): one for Easy and Medium, two for Hard, so that losing one does
-	* not blind the gun.  Those scripts name a Tomahawk in no Easy team at all, in Medium's from the
+	* arty, 2026-10-22: the skirmish scripts name a Tomahawk in no Easy team at all, in Medium's from the
 	* third wave, about seventeen minutes in, and in Hard's from about seven, so arty, the share of the
 	* attack teams with no gun that are given one of the side's own (AISideInfo Artillery), is all of
-	* Easy's few, half of Medium's and a quarter of Hard's.  A side that names no Artillery or Spotter
-	* draws nothing and plays as before.
+	* Easy's few, half of Medium's and a quarter of Hard's.  A side that names no Artillery draws nothing
+	* and plays as before.
 	*
 	* inflS to fireMem, 2026-10-30.  The owner: "bu ai lar artik su influence map i falan biraz ciddiye
 	* alsinlar, hedef aliniyorlar hala devam ediyorlar ayni yerde."  Units shelled from past their sight
@@ -2096,7 +2039,7 @@ Real AI::getAdjustedVisionRangeForObject(const Object *object, Int factorsToCons
 	* (AIPlayer::doAbilities).  1 is the Missile Defender's and the Sungur's laser lock, a manual shot such as
 	* Jarmen Kell's, an area weapon such as the Comanche's rocket pods fired only where the unit's own target
 	* stands, and the weapon toggles; 2 adds the area weapons anywhere in reach, the walk-up specials (charges,
-	* TNT, hacks, the Maroon Beret's Designate) and the suicides.  A seat at 0 also leaves out of its matchups
+	* TNT, hacks) and the suicides.  A seat at 0 also leaves out of its matchups
 	* every weapon only a button fires, so the build choice moves with it.
 	*
 	* frgn, 2026-11-17.  The owner: Hard takes over an enemy side's tech tree when it can (AIPlayer::
@@ -2108,12 +2051,12 @@ Real AI::getAdjustedVisionRangeForObject(const Object *object, Int factorsToCons
 	* Lotus and the capturing infantry weigh an enemy Command Center double, and the capturer takes an enemy
 	* building no gun guards when it scores over the next derrick, worth against the walk.  Easy none.
 	*
-	*                      scoutS maxSc decis  cntr  mass   ttk  indiv team infl focus save harv expand guard hoard econ micro  gate  answer massU  bankS  floor payoff upgr    nonc  share backlog push   minPow  siege  beam  strikeE strikeT swDef                     stall  lost retry  stage  spot arty    inflS fireLook word   odds   fireMem  watch watchOdds dodge  2ndS  2nd  reach    inc% bonus pace abil frgn */
+	*                      scoutS maxSc decis  cntr  mass   ttk  indiv team infl focus save harv expand guard hoard econ micro  gate  answer massU  bankS  floor payoff upgr    nonc  share backlog push   minPow  siege  beam  strikeE strikeT swDef                     stall  lost retry  stage  arty    inflS fireLook word   odds   fireMem  watch watchOdds dodge  2ndS  2nd  reach    inc% bonus pace abil frgn */
 static const AIDifficultyProfile s_defaultSkillLadder[ AISKILL_COUNT ] =
 {
-	/* Easy      */ { 75.0f, 1,  7.0f,  0.00f, FALSE, 0.00f, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE,  FALSE, FALSE,     0, FALSE, FALSE, FALSE, FALSE, FALSE, 120.0f, 6000, 4.0f, 720.0f, 0.05f, 0.05f,  90.0f, 360.0f, 1500.0f,  80.0f, 0.00f, 0.0f, 2.0f, AI_HARD_DEFENSES_PER_SUPERWEAPON, 300.0f, 3, 300.0f, FALSE, 1, 1.00f, 4.0f, 3.00f,   0.0f, 0.60f, 10.0f, 16.0f, 1.0f, 3.25f, 1200.0f, 1, 2000.0f, 100,  25, 1.5f, 0, 0 },
-	/* Medium    */ { 45.0f, 1,  3.0f,  0.50f, FALSE, 0.35f, TRUE,  FALSE, FALSE, TRUE,  TRUE,  TRUE,  TRUE,  FALSE,  6000, FALSE, FALSE, FALSE, FALSE, FALSE,  60.0f, 5000, 2.5f, 420.0f, 0.05f, 0.25f,  75.0f, 300.0f, 2000.0f, 120.0f, 1.00f, 2.0f, 1.0f, AI_HARD_DEFENSES_PER_SUPERWEAPON, 240.0f, 2, 240.0f, TRUE,  1, 0.50f, 2.0f, 1.00f, 150.0f, 0.80f, 20.0f,  6.0f, 1.5f, 1.50f,  720.0f, 2, 2500.0f, 125,  63, 1.2f, 1, 1 },
-	/* Hard      */ { 25.0f, 2,  1.5f,  1.00f, TRUE,  0.50f, TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,   4000, TRUE,  TRUE,  TRUE,  TRUE,  FALSE,  30.0f, 4000, 1.5f, 180.0f, 0.05f, 1.00f,  45.0f, 240.0f, 4500.0f, 160.0f, 0.25f, 3.0f, 0.0f, AI_HARD_DEFENSES_PER_SUPERWEAPON, 180.0f, 2, 180.0f, TRUE,  2, 0.25f, 1.0f, 0.33f, 300.0f, 1.00f, 40.0f,  2.0f, 2.0f, 0.33f,  420.0f, 3, 4000.0f, 150, 100, 1.0f, 2, 2 }
+	/* Easy      */ { 75.0f, 1,  7.0f,  0.00f, FALSE, 0.00f, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE,  FALSE, FALSE,     0, FALSE, FALSE, FALSE, FALSE, FALSE, 120.0f, 6000, 4.0f, 720.0f, 0.05f, 0.05f,  90.0f, 360.0f, 1500.0f,  80.0f, 0.00f, 0.0f, 2.0f, AI_HARD_DEFENSES_PER_SUPERWEAPON, 300.0f, 3, 300.0f, FALSE, 1.00f, 4.0f, 3.00f,   0.0f, 0.60f, 10.0f, 16.0f, 1.0f, 3.25f, 1200.0f, 1, 2000.0f, 100,  25, 1.5f, 0, 0 },
+	/* Medium    */ { 45.0f, 1,  3.0f,  0.50f, FALSE, 0.35f, TRUE,  FALSE, FALSE, TRUE,  TRUE,  TRUE,  TRUE,  FALSE,  6000, FALSE, FALSE, FALSE, FALSE, FALSE,  60.0f, 5000, 2.5f, 420.0f, 0.05f, 0.25f,  75.0f, 300.0f, 2000.0f, 120.0f, 1.00f, 2.0f, 1.0f, AI_HARD_DEFENSES_PER_SUPERWEAPON, 240.0f, 2, 240.0f, TRUE,  0.50f, 2.0f, 1.00f, 150.0f, 0.80f, 20.0f,  6.0f, 1.5f, 1.50f,  720.0f, 2, 2500.0f, 125,  63, 1.2f, 1, 1 },
+	/* Hard      */ { 25.0f, 2,  1.5f,  1.00f, TRUE,  0.50f, TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,   4000, TRUE,  TRUE,  TRUE,  TRUE,  FALSE,  30.0f, 4000, 1.5f, 180.0f, 0.05f, 1.00f,  45.0f, 240.0f, 4500.0f, 160.0f, 0.25f, 3.0f, 0.0f, AI_HARD_DEFENSES_PER_SUPERWEAPON, 180.0f, 2, 180.0f, TRUE,  0.25f, 1.0f, 0.33f, 300.0f, 1.00f, 40.0f,  2.0f, 2.0f, 0.33f,  420.0f, 3, 4000.0f, 150, 100, 1.0f, 2, 2 }
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -2866,7 +2809,7 @@ AIPersonality aiPersonalityOffered( AIPersonality persona )
 AIPersonality aiRandomPersona( Int general, Int roll )
 {
 	// percent Rusher, Economist, Turtle, Infantry, Sneaky; each row sums to 100.  The first three keep the
-	// old three-plan lean (Demolitions rushes most, Nuke, Superweapon and Turkiye dig in); Infantry and
+	// old three-plan lean (Demolitions rushes most, Nuke and Superweapon dig in); Infantry and
 	// Sneaky go where the army has them: the Infantry General and the GLA's rebels, stealth for the Stealth
 	// General and the USA's Pathfinders and Burton, little of either for the Tank General.  Before this a
 	// Random seat drew only the first three; before that any of thirteen alike
@@ -2885,7 +2828,6 @@ AIPersonality aiRandomPersona( Int general, Int roll )
 		{ 25, 20, 20, 25, 10 },		// Toxin
 		{ 40, 15, 10, 20, 15 },		// Demolition
 		{ 20, 20, 10, 20, 30 },		// Stealth
-		{ 15, 25, 40, 10, 10 },		// Turkiye
 	};
 	static const AIPersonality PICK[ 5 ] = { AIPERSONA_RUSHER, AIPERSONA_ECONOMIST, AIPERSONA_TURTLE, AIPERSONA_INFANTRY, AIPERSONA_SNEAKY };
 	const Int *lean = LEAN[ ( general >= 0 && general < AIGENERAL_COUNT ) ? general : AIGENERAL_NONE ];
@@ -3587,7 +3529,6 @@ static const FieldParse s_skillLevelFields[] =
 		{ "SiteBuildersLost",					INI::parseInt,  &KNOB_OPEN, offsetof( AIDifficultyProfile, m_siteBuildersLost ) },
 		{ "SiteRetrySeconds",					INI::parseReal, &KNOB_OPEN, offsetof( AIDifficultyProfile, m_siteRetrySeconds ) },
 		{ "StageDozers",							INI::parseBool, NULL, offsetof( AIDifficultyProfile, m_stageDozers ) },
-		{ "ArtillerySpotters",				INI::parseInt,  &KNOB_OPEN, offsetof( AIDifficultyProfile, m_artillerySpotters ) },
 		{ "ArtilleryShare",						INI::parseReal, &KNOB_SHARE, offsetof( AIDifficultyProfile, m_artilleryShare ) },
 		{ "InfluenceSeconds",					INI::parseReal, &KNOB_OPEN, offsetof( AIDifficultyProfile, m_influenceSeconds ) },
 		{ "FireLookSeconds",					INI::parseReal, &KNOB_OPEN, offsetof( AIDifficultyProfile, m_fireLookSeconds ) },

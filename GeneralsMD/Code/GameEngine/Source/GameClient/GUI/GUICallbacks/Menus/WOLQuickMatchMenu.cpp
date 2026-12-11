@@ -1613,9 +1613,8 @@ static void populateQMColorComboBox(QuickMatchPreferences& pref)
 
 static void populateQMSideComboBox(Int favSide, const LadderInfo *li = NULL)
 {
-	// Quick Match offers the armies a plain Random draws from: playable, not a locked general, not
-	// RandomExcluded (Turkiye), which the server also turns back into Random.  A saved pick that is
-	// not listed selects Random.
+	// Quick Match offers the armies a plain Random draws from: playable, not a locked general.  A
+	// saved pick that is not listed selects Random.
 	std::vector<Int> templates;
 	GetRandomDraw(PLAYERTEMPLATE_RANDOM, FALSE, templates);
 
@@ -3228,7 +3227,7 @@ WindowMsgHandledType WOLQuickMatchMenuSystem( GameWindow *window, UnsignedInt ms
 					{
 						// Resolve Random now, or else we will get the same pick every darn time.  A forced-random
 						// ladder draws too; either way from the listed armies, which are the ladder's valid
-						// factions that Quick Match offers, so neither can land on Turkiye.
+						// factions that Quick Match offers.
 						std::vector<Int> sides;
 						for( Int entry = 0; entry < GadgetComboBoxGetLength(comboBoxSide); ++entry )
 						{

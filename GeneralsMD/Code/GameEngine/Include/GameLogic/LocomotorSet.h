@@ -102,8 +102,6 @@ public:
 
 	void addLocomotor(const LocomotorTemplate* lt);
 
-	void setSpeedScale(Real scale);		///< on every locomotor in the set (Locomotor::setSpeedScale)
-
 	Locomotor* findLocomotor(LocomotorSurfaceTypeMask t);
 
 	void xferSelfAndCurLocoPtr(Xfer *xfer, Locomotor** loco);

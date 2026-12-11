@@ -603,8 +603,7 @@ Bool Drawable_structureShowsHealthBar( Bool isBridge, Bool isUnowned, Bool isGar
 //-------------------------------------------------------------------------------------------------
 /** China's Artillery Barrage flies twelve invisible AIRCRAFT over the target, one per shell, and each
 	* hung a line and a ring in the sky. What marks them is UNATTACKABLE and IGNORED_IN_GUI together:
-	* either alone is a real plane, the Turkish Kargu drone carrying the first and every general's power
-	* plane the second. Shells, missiles, bombs and parachutes are out by kind as well, so a mod that
+	* either alone is a real plane, every general's power plane carrying the second. Shells, missiles, bombs and parachutes are out by kind as well, so a mod that
 	* calls one of them an aircraft does not grow a line on every round. */
 //-------------------------------------------------------------------------------------------------
 Bool Drawable_kindWearsAltitudeLine( const KindOfMaskType& kinds )

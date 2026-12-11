@@ -121,8 +121,7 @@ public:
 	TSkillSet		m_skillSet4;
 	TSkillSet		m_skillSet5;
 	AsciiString m_baseDefenseStructure1;
-	AsciiString m_spotter;				///< the unit sent along with a gun that fires past its own sight; empty for a side without one
-	std::vector<AsciiString> m_artillery;	///< the side's guns that fire past their own sight, one of them added to a share of its attack teams (AIDifficultyProfile m_artilleryShare)
+	std::vector<AsciiString> m_artillery;	///< the side's long-range guns, one of them added to a share of its attack teams (AIDifficultyProfile m_artilleryShare)
 	AISideInfo *m_next;
 };
 EMPTY_DTOR(AISideInfo)
@@ -390,9 +389,8 @@ struct AIDifficultyProfile
 	Real	m_siteRetrySeconds;							///< how long a cancelled site's spot is left alone before it is placed again
 	Bool	m_stageDozers;									///< an idle dozer walks to the site the base builder waits on money for
 
-	// Artillery that fires past its own sight
-	Int		m_artillerySpotters;						///< the side's spotters (AISideInfo m_spotter) added to a team that brings such a gun and no spotter
-	Real	m_artilleryShare;								///< the share of a side's attack teams with no such gun that are given one of its own (AISideInfo m_artillery)
+	// Long-range artillery
+	Real	m_artilleryShare;								///< the share of a side's attack teams with no gun that are given one of its own (AISideInfo m_artillery)
 
 	// Coming under fire (AIPlayer::answerFire): what it does about a gun that is hitting it
 	Real	m_influenceSeconds;							///< how old its map of what can shoot where may be when it is read
@@ -548,10 +546,6 @@ Real aiTargetKillRate( Real value, Real framesToKill, Real gap, Real speed );
 	* cannot, then the higher tier, then the armour our weapon is made for (the higher affinity), then
 	* the higher rate, then the nearer, then the lower ObjectID. */
 Bool aiTargetBeats( const AITargetRating &a, const AITargetRating &b );
-
-/// a long gun's first pick, the nearest enemy a laser paints (AI.cpp); NULL for any other shooter
-Object *aiPickPaintedTarget( const Object *me, const Coord3D *center, Real range, PartitionFilter **filters,
-														 PartitionFilter **moreFilters, const AttackPriorityInfo *info );
 
 /** One pairing as 0..1, money for money: 0.5 an even trade, 1 when my side kills sixteen times
 	* faster for its price (or cannot be hurt back), 0 when it cannot hurt the other side. */

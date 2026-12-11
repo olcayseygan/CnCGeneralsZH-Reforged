@@ -810,7 +810,6 @@ Locomotor::Locomotor(const LocomotorTemplate* tmpl)
 	m_brakingFactor = 1.0f;
 	m_maxLift = BIGNUM;
 	m_maxSpeed = BIGNUM;
-	m_speedScale = 1.0f;
 	m_maxAccel = BIGNUM;
 	m_maxBraking = BIGNUM;
 	m_maxTurnRate = BIGNUM;
@@ -850,7 +849,6 @@ Locomotor::Locomotor(const Locomotor& that)
 	m_brakingFactor = that.m_brakingFactor;
 	m_maxLift = that.m_maxLift;
 	m_maxSpeed = that.m_maxSpeed;
-	m_speedScale = that.m_speedScale;
 	m_maxAccel = that.m_maxAccel;
 	m_maxBraking = that.m_maxBraking;
 	m_maxTurnRate = that.m_maxTurnRate;
@@ -881,7 +879,6 @@ Locomotor& Locomotor::operator=(const Locomotor& that)
 		m_brakingFactor = that.m_brakingFactor;
 		m_maxLift = that.m_maxLift;
 		m_maxSpeed = that.m_maxSpeed;
-		m_speedScale = that.m_speedScale;
 		m_maxAccel = that.m_maxAccel;
 		m_maxBraking = that.m_maxBraking;
 		m_maxTurnRate = that.m_maxTurnRate;
@@ -925,12 +922,13 @@ void Locomotor::crc( Xfer *xfer )
 	* 5: m_driveSpeed, m_driveFrame
 	* 6: m_speedFactor, a rank's speed; versions 6 and 7 read it and throw it away
 	* 7: m_speedScale
-	* 8: no m_speedFactor */
+	* 8: no m_speedFactor
+	* 9: no m_speedScale; versions 7 and 8 read it and throw it away */
 // ------------------------------------------------------------------------------------------------
 void Locomotor::xfer( Xfer *xfer )
 {
 	// version
-	const XferVersion currentVersion = 8;
+	const XferVersion currentVersion = 9;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -977,8 +975,11 @@ void Locomotor::xfer( Xfer *xfer )
 		xfer->xferReal(&discardSpeedFactor);
 	}
 
-	if (version >= 7)
-		xfer->xferReal(&m_speedScale);
+	if (version >= 7 && version <= 8)
+	{
+		Real discardSpeedScale;
+		xfer->xferReal(&discardSpeedScale);
+	}
 
 }  // end xfer
 
@@ -1006,7 +1007,6 @@ Real Locomotor::getMaxSpeedForCondition(BodyDamageType condition) const
 		speed = m_template->m_maxSpeed;
 	else
 		speed = m_template->m_maxSpeedDamaged;
-	speed *= m_speedScale;
 
 	if (speed > m_maxSpeed)
 		speed = m_maxSpeed;
@@ -4115,13 +4115,6 @@ void LocomotorSet::clear()
 	m_locomotors.clear();
 	m_validLocomotorSurfaces = 0;
 	m_downhillOnly = FALSE;
-}
-
-//-------------------------------------------------------------------------------------------------
-void LocomotorSet::setSpeedScale(Real scale)
-{
-	for (int i = 0; i < m_locomotors.size(); ++i)
-		m_locomotors[i]->setSpeedScale(scale);
 }
 
 //-------------------------------------------------------------------------------------------------

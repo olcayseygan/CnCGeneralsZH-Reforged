@@ -135,8 +135,6 @@ static const char *gaugeSide( void )
 		return "China";
 	if( side.startsWithNoCase( "GLA" ) )
 		return "Gla";
-	if( side.startsWithNoCase( "Turkiye" ) )
-		return "Turkiye";
 	return "America";
 }
 

@@ -85,7 +85,6 @@ protected:
 	void initializeTextureFormats( void );				///< find format to use for the radar texture
 	void deleteResources( void );									///< delete resources used
 	void drawEvents( Int pixelX, Int pixelY, Int width, Int height);		///< draw all of the radar events
-	void drawRadarContacts( Int pixelX, Int pixelY, Int width, Int height );	///< the Turkiye radar's fogged contacts, this sweep and the last
 	void drawHeroIcon( Int pixelX, Int pixelY, Int width, Int height, const Coord3D *pos );	//< draw a hero icon
 	void drawReinforcementLines( Int pixelX, Int pixelY, Int width, Int height );	///< a line from each unit walking to its squad to where it walks
 	void drawOrderLines( Int pixelX, Int pixelY, Int width, Int height );	///< the selection's rally points and queued orders

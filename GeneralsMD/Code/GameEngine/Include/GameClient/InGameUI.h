@@ -1204,9 +1204,6 @@ public:  // ********************************************************************
 	void cancelGGCountdown( void );
 	Bool isGGCountdownActive( void ) const { return m_ggCountdownActive; }
 
-	/// The wheel over the airlift panel, drawn on the last pass: TRUE when the panel is under it; over a
-	/// unit's cell it moves the count
-	Bool handleAirliftWheel( const ICoord2D *mouse, Real notches );
 	/// The wheel over the observer board, drawn on the last pass: TRUE when the board is under it; it steps
 	/// the picked stat
 	Bool handleConsoleWheel( const ICoord2D *mouse, Real notches );

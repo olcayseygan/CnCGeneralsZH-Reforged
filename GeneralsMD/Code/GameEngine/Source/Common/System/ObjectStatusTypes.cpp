@@ -81,7 +81,6 @@ template<> const char* ObjectStatusMaskType::s_bitNameList[] =
 	"DISGUISED",
 	"DEPLOYED",
 	"UNATTACKABLE",
-	"FIRES_ON_THE_MOVE",
 	NULL
 };
 

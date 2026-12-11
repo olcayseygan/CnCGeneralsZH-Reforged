@@ -379,7 +379,7 @@ static Object *TunnelNetworkScan(Object *owner)
 		PartitionFilterRelationship					f1(owner, PartitionFilterRelationship::ALLOW_ENEMIES);
 		PartitionFilterPossibleToAttack			f2(ATTACK_NEW_TARGET, owner, CMD_FROM_AI);
 		PartitionFilterSameMapStatus				filterMapStatus(owner);
-		PartitionFilterFreeOfFog						filterFogged(owner->getControllingPlayer()->getPlayerIndex(), owner->getControllingPlayer());
+		PartitionFilterFreeOfFog						filterFogged(owner->getControllingPlayer()->getPlayerIndex());
 
 		PartitionFilter *filters[16];
 		Int count = 0;

@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Turkiye is no longer a playable army
+
+The experimental fourth side is gone from the lobby and from skirmish, along with its units, buildings and powers. America, China and the GLA are the three armies again.
+
 ## Ground that holds up at the closest zoom
 
 Zoom all the way in and the map's ground used to turn into soft smears, each texel of its tiles several screen pixels wide. Procedural Terrain, under Graphics and on at the top three quality steps, draws grass blades, pebbles, sand ripples and rock cracks into the ground on the graphics card while keeping every map's own painting underneath: the brightness of a grass field, a desert and a snowfield stays within one percent of the plain picture, cliffs keep their strata, a dirt road keeps its wheel ruts and a cobbled square its cobbles. Tanks and infantry press shallow tracks into snow, mud and sand. On snow maps the hard square steps where two snow tiles meet, the 2 by 2 checkerboards on Winter Wolf among them, blur into drifts, and a grass patch showing through the snow ends on a ragged edge instead of a cell line.

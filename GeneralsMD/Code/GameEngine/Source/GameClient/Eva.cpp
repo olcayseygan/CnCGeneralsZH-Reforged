@@ -97,18 +97,6 @@ const char *TheEvaMessageNames[] =
   "SUPERWEAPONLAUNCHED_OWN_SNEAK_ATTACK",
   "SUPERWEAPONLAUNCHED_ALLY_SNEAK_ATTACK",
   "SUPERWEAPONLAUNCHED_ENEMY_SNEAK_ATTACK",
-	"SUPERWEAPONDETECTED_OWN_KARGUSWARM",
-	"SUPERWEAPONDETECTED_ALLY_KARGUSWARM",
-	"SUPERWEAPONDETECTED_ENEMY_KARGUSWARM",
-	"SUPERWEAPONLAUNCHED_OWN_KARGUSWARM",
-	"SUPERWEAPONLAUNCHED_ALLY_KARGUSWARM",
-	"SUPERWEAPONLAUNCHED_ENEMY_KARGUSWARM",
-	"SUPERWEAPONREADY_OWN_KARGUSWARM",
-	"SUPERWEAPONREADY_ALLY_KARGUSWARM",
-	"SUPERWEAPONREADY_ENEMY_KARGUSWARM",
-	"TURKIYEBLINDFIRE",
-	"TURKIYESPOTTERLOST",
-	"TURKIYETARGETDESTROYED",
 
 	//****************************************************************************
 	//Kris: Don't forget to add another handler below -- it's ghey-ly implemented.
@@ -173,19 +161,6 @@ const ShouldPlayFunc Eva::s_shouldPlayFuncs[] =
   Eva::shouldPlayGenericHandler,
   Eva::shouldPlayGenericHandler,
   Eva::shouldPlayGenericHandler,
-	// the Kargu swarm's nine, then blind fire, spotter lost and target destroyed
-	Eva::shouldPlayGenericHandler,
-	Eva::shouldPlayGenericHandler,
-	Eva::shouldPlayGenericHandler,
-	Eva::shouldPlayGenericHandler,
-	Eva::shouldPlayGenericHandler,
-	Eva::shouldPlayGenericHandler,
-	Eva::shouldPlayGenericHandler,
-	Eva::shouldPlayGenericHandler,
-	Eva::shouldPlayGenericHandler,
-	Eva::shouldPlayGenericHandler,
-	Eva::shouldPlayGenericHandler,
-	Eva::shouldPlayGenericHandler,
 	NULL,
 };
 static_assert( sizeof( TheEvaMessageNames ) / sizeof( TheEvaMessageNames[ 0 ] ) == EVA_COUNT + 1, "TheEvaMessageNames out of sync with EvaMessage" );
@@ -201,7 +176,7 @@ void INI::parseEvaEvent( INI* ini )
 	name.set( c );	
 	
 	// A name already defined is parsed into the event that holds it, so a later file adds a side
-	// (EvaReforged.ini gives Turkiye its own SideSounds) and keeps every field it does not name.
+	// and keeps every field it does not name.
 	EvaCheckInfo *check = TheEva->newEvaCheckInfo( name );
 
 	// parse the ini definition
@@ -300,9 +275,6 @@ void Eva::init()
 	// parse the INI here, etc.
 	INI ini;
 	ini.load( AsciiString( "Data\\INI\\Eva.ini" ), INI_LOAD_OVERWRITE, NULL);
-
-	// the fork's own announcers, Turkiye's: a side added to EA's events; not in any checksum
-	ini.load( AsciiString( "Data\\INI\\EvaReforged.ini" ), INI_LOAD_OVERWRITE, NULL);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -575,8 +547,8 @@ void Eva::processPlayingMessages(UnsignedInt currentFrame)
 		return;
 	}
 
-	// We've got a winner!  A side Eva.ini has no line for (the fork's own Turkiye) speaks with the
-	// original faction it is built on.
+	// We've got a winner!  A side Eva.ini has no line for speaks with the original faction it is
+	// built on.
 	const Player *localPlayer = ThePlayerList->getLocalPlayer();
 	const std::vector<EvaSideSounds> &sideSounds = storedIt->m_evaInfo->m_evaSideSounds;
 	Int found = findSideSounds(sideSounds, localPlayer->getSide());

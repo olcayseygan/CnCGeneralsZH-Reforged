@@ -1246,7 +1246,7 @@ file(GLOB ZH_FORK_TEXTURES CONFIGURE_DEPENDS LIST_DIRECTORIES false RELATIVE ${C
 list(FILTER ZH_FORK_TEXTURES INCLUDE REGEX "\\.([tT][gG][aA]|[dD][dD][sS])$")
 # The touch HUD's sheets a side (experiments/android-touch-mockups/sides.py): names of the fork's own, so a loose copy
 # draws without the list, and art only the phone's HUD shows; kept out so the INI CRC stays the desktop's.
-list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedHudTouch(Plates|Keys|Promote)(America|China|Gla|Turkiye)\\.dds$")
+list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedHudTouch(Plates|Keys|Promote)(America|China|Gla)\\.dds$")
 # The lobbies' platform marks (Tools/platform_icons.py): a name of the fork's own, drawn only before a player's name in
 # the menus, so a build without them still joins one with them.
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedPlatforms\\.tga$")
@@ -2123,7 +2123,7 @@ add_custom_command(TARGET generals POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory
           ${CMAKE_CURRENT_SOURCE_DIR}/Data/Cursors
           ${CMAKE_CURRENT_SOURCE_DIR}/../Run/Data/Cursors
-  # The Turkiye units' voices, the wavs VoiceReforged.ini names.  The audio cache opens them loose
+  # The mode announcers' lines, the wavs AnnouncerReforged.ini names.  The audio cache opens them loose
   # from Data/Audio/Sounds, where EA's own sit inside the audio archives; audio is in no checksum.
   COMMAND ${CMAKE_COMMAND} -E copy_directory
           ${CMAKE_CURRENT_SOURCE_DIR}/Data/Audio
@@ -2163,7 +2163,7 @@ add_custom_command(TARGET generals POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory
           ${CMAKE_CURRENT_SOURCE_DIR}/Data/Art/Textures
           ${CMAKE_CURRENT_SOURCE_DIR}/../Run/Art/Textures
-  # The fork's own models (Mehmetcik's TRMEHM_SKN).  A model's name and bytes are in the
+  # The fork's own models (the Direct Strike fortress and towers).  A model's name and bytes are in the
   # multiplayer INI checksum, so the launcher payload ships this folder from the same masters.
   COMMAND ${CMAKE_COMMAND} -E copy_directory
           ${CMAKE_CURRENT_SOURCE_DIR}/Data/Art/W3D

@@ -621,7 +621,7 @@ static UnicodeString armorClass( const ThingTemplate *thing )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** `thing`'s top speed a second on its normal locomotors, the fastest of them, at its SpeedScale; 0 for
+/** `thing`'s top speed a second on its normal locomotors, the fastest of them; 0 for
 	* one that does not move. */
 //-------------------------------------------------------------------------------------------------
 static Int topSpeed( const ThingTemplate *thing )
@@ -637,7 +637,7 @@ static Int topSpeed( const ThingTemplate *thing )
 		for( size_t each = 0; set && each < set->size(); ++each )
 			fastest = max( fastest, ( *set )[ each ]->getMaxSpeed() );
 	}
-	return REAL_TO_INT( fastest * thing->getSpeedScale() * LOGICFRAMES_PER_SECOND );
+	return REAL_TO_INT( fastest * LOGICFRAMES_PER_SECOND );
 }
 
 //-------------------------------------------------------------------------------------------------

@@ -207,9 +207,6 @@ enum WeaponBonusConditionType : Int
 	WEAPONBONUSCONDITION_FRENZY_ONE,
 	WEAPONBONUSCONDITION_FRENZY_TWO,
 	WEAPONBONUSCONDITION_FRENZY_THREE,
-	WEAPONBONUSCONDITION_MARK_AND_RAIN,		///< Turkiye's guns, a few seconds after a kill an eye saw (MarkAndRainBehavior)
-	WEAPONBONUSCONDITION_FORWARD_POST,		///< Turkiye's guns, standing by a Siper (PropagandaTowerBehavior BonusCondition)
-	WEAPONBONUSCONDITION_DUG_IN,					///< Turkiye's infantry, standing still long enough to dig in (EntrenchUpdate)
 
 	WEAPONBONUSCONDITION_COUNT	// at most 32: WeaponBonusConditionFlags is an UnsignedInt
 };
@@ -248,9 +245,6 @@ static const char *TheWeaponBonusNames[] =
 	"FRENZY_ONE",
 	"FRENZY_TWO",
 	"FRENZY_THREE",
-	"MARK_AND_RAIN",
-	"FORWARD_POST",
-	"DUG_IN",
 
 	NULL
 };
@@ -417,7 +411,6 @@ public:
 	inline Real getShockWaveTaperOff() const { return m_shockWaveTaperOff; }
 
 	inline Real getRequestAssistRange() const {return m_requestAssistRange;}
-	inline Bool seeksMostValuable() const { return m_seeksMostValuable; }
 	inline AsciiString getName() const { return m_name; }
 	inline AsciiString getProjectileStreamName() const { return m_projectileStreamName; }
 	inline AsciiString getLaserName() const { return m_laserName; }
@@ -525,10 +518,6 @@ private:
 	Real m_requestAssistRange;							///< My object will look this far around to get people to join in the attack.
 	Real m_aimDelta;												///< when aiming, consider yourself "aimed" if you are within +/- this much of an angle
 	Real m_scatterRadius;										///< Radius of area actual fire point will be in, default is zero for no deviation
-	Real m_radarBlindHitChance;							///< chance a shot keeps its target with no friendly radar over it (RadarCoverageBehavior); 1 for any other weapon
-	AsciiString m_radarBlindHitUpgrade;			///< the player upgrade that raises that chance
-	Real m_radarBlindHitUpgradeChance;			///< the chance with that upgrade
-	Bool m_seeksMostValuable;								///< fired at a unit, it goes for the most expensive enemy within its range instead
 	Real m_scatterTargetScalar;							///< Radius of area covered by the coordinates in the scatterTarget table
 	std::vector<Coord2D> m_scatterTargets;	///< instead of pure randomness, this is the list of places I will randomly choose from to attack
 	DamageType m_damageType;								///< damage type enum
@@ -899,8 +888,8 @@ public:
 	// frees a Weapon at the end of this logic frame, for one that may still be firing on the stack
 	void deleteWeaponLater( Weapon *weapon ) { m_weaponsToDelete.push_back( weapon ); }
 
-	void createAndFireTempWeapon(const WeaponTemplate* w, const Object *source, const Coord3D* pos, ObjectID* projectileID = NULL);
-	void createAndFireTempWeapon(const WeaponTemplate* w, const Object *source, Object *target, ObjectID* projectileID = NULL);
+	void createAndFireTempWeapon(const WeaponTemplate* w, const Object *source, const Coord3D* pos);
+	void createAndFireTempWeapon(const WeaponTemplate* w, const Object *source, Object *target);
 	
 	void handleProjectileDetonation( const WeaponTemplate* w, const Object *source, const Coord3D* pos, WeaponBonusConditionFlags extraBonusFlags, Bool inflictDamage = TRUE );
 	
@@ -965,11 +954,6 @@ extern Real Weapon_elevationRangeBonus( Real range, Real heightAboveTarget );
 
 ///< range as source reaches something standing at targetZ; an aircraft gets no high ground
 extern Real Weapon_elevatedRange( const Object *source, Real range, Real targetZ );
-
-///< source's enemies on the ground within radius of center, the most expensive first and the lower
-///< ObjectID first among equals, at most maxCount of them; the order is the same on every machine
-extern void Weapon_findMostValuableEnemies( const Object *source, const Coord3D *center, Real radius,
-																					 Int maxCount, std::vector<Object*>& found );
 
 #endif // __WEAPON_H_
 

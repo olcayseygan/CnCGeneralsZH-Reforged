@@ -2,8 +2,7 @@
 
 Reads the INIs the way the engine loads them: the retail archives in Run (Patch*.big over the rest,
 a loose file under Run over every archive), the fork's masters under Code/Data over both,
-BalanceReforged.ini then FixesReforged.ini patched over every Object, Weapon and Armor, and Turkiye's
-reskins (TurkiyeReforged.ini) and weapons (TurkiyeWeaponReforged.ini) after them. Each cell
+BalanceReforged.ini then FixesReforged.ini patched over every Object, Weapon and Armor. Each cell
 is the AI's own matchup arithmetic (AIPlayer.cpp shotPatternAgainst and computeTemplateFramesToKill,
 AI.cpp aiFramesToKill): best weapon of the unconditioned WeaponSet against the target's
 unconditioned ArmorSet and body MaxHealth, frames to kill both ways. The page divides the two and
@@ -81,14 +80,12 @@ VANILLA_SIDES = {
     "GLAToxinGeneral": ("GLA Toxin General", "GLA Toksin", "TKS"),
     "GLADemolitionGeneral": ("GLA Demolition General", "GLA Yıkım", "YKM"),
     "GLAStealthGeneral": ("GLA Stealth General", "GLA Gizlilik", "GZL"),
-    "Turkiye": ("Turkiye (Experimental)", "Türkiye", "TÜR"),
 }
-VANILLA_FACTIONS = {"usa": "ABD", "china": "Çin", "gla": "GLA", "turkiye": "Türkiye"}
-# a side that is a faction of its own on the page although its BaseSide names another one: Turkiye says
-# USA so the AI runs the American scripts, and it is the fork's fourth faction, not a US general
-OWN_FACTION_SIDES = {"Turkiye"}
-# GameEngine::init: Balance and Fixes over EA's objects, then Turkiye's reskins of what they left
-PATCH_FILES = ("Data/INI/BalanceReforged.ini", "Data/INI/FixesReforged.ini", "Data/INI/TurkiyeReforged.ini")
+VANILLA_FACTIONS = {"usa": "ABD", "china": "Çin", "gla": "GLA"}
+# a side that is a faction of its own on the page although its BaseSide names another one
+OWN_FACTION_SIDES: set[str] = set()
+# GameEngine::init: Balance and Fixes over EA's objects
+PATCH_FILES = ("Data/INI/BalanceReforged.ini", "Data/INI/FixesReforged.ini")
 # Object::look: a unit sees no further than half as far again as its longest weapon reaches
 SIGHT_PER_WEAPON_RANGE = 1.5
 # the upgrade modules that change a fight: WeaponSetUpgrade, ArmorUpgrade and WeaponBonusUpgrade set the
@@ -314,7 +311,7 @@ class Thing:
         self.locomotor = None
         self.locomotor_upgraded = None      # SET_NORMAL_UPGRADED, what a LocomotorSetUpgrade switches to
         self.upgrades = {}                  # module tag -> (module name, its fields), for UPGRADE_MODULES
-        self.speed_scale = 1.0             # SpeedScale: Turkiye's speeds on the American locomotors
+        self.speed_scale = 1.0             # SpeedScale: a unit's speeds on a borrowed locomotor
         self.sight = 0.0                    # ShroudClearingRange, before Object::look caps it
         self.spotter = False                # SpotterSight: the cap does not apply
         self.beyond_vision = False          # AcquiresBeyondVision: picks targets out to its range from what the team sees
@@ -415,7 +412,7 @@ class Thing:
             elif kind == "armor" and key == "armor":
                 content = value[0].lower()
         # ThingTemplate::parseWeaponTemplateSet: a patch file's set naming a weapon the data lacks is
-        # skipped (Turkiye's Korkut keeps the Avenger's dummy laser, which ShockWave has not)
+        # skipped (a reskin keeps a dummy laser that ShockWave has not)
         if multifile and kind == "weapon" and any(name and name not in weapons for name in content.values()):
             return
         sets = self.sets[kind]
@@ -477,9 +474,8 @@ class GameData:
         self.things = {}
         self.skipped = []                  # patch blocks naming what this data does not have
 
-        # WeaponReforged.ini and TurkiyeWeaponReforged.ini right after Weapon.ini, as GameEngine::init
-        # loads them: the fork's own names
-        for path in ("Data/INI/Weapon.ini", "Data/INI/WeaponReforged.ini", "Data/INI/TurkiyeWeaponReforged.ini"):
+        # WeaponReforged.ini right after Weapon.ini, as GameEngine::init loads it: the fork's own names
+        for path in ("Data/INI/Weapon.ini", "Data/INI/WeaponReforged.ini"):
             for keyword, args, children in ini_blocks(files.text(path)):
                 if keyword.lower() == "weapon" and args[0].lower() not in self.weapons:
                     self.weapons[args[0].lower()] = new_weapon(args[0])
@@ -746,7 +742,7 @@ def fighter(data, thing, researchable, upgraded, level):
 
 def game_strings(files):
     """GameTextManager::init: the English CSF, and Data/Patch.str over it, which names the fork's own
-    units and sides (Turkiye's among them)."""
+    units and sides."""
     names = {}
     for label, text in gametext.read_csf(files.read("Data/English/generals.csf")):
         names.setdefault(label.lower(), text)
@@ -764,7 +760,7 @@ def playable_sides(files, names):
         if template and enabled and not yes(enabled.group(1)):
             locked.add(template.group(1).lower())
     templates = {}
-    # PlayerTemplateReforged.ini after EA's, MULTIFILE: a new name (FactionTurkiye) is added, an old one edited
+    # PlayerTemplateReforged.ini after EA's, MULTIFILE: a new name is added, an old one edited
     for path in ("Data/INI/Default/PlayerTemplate.ini", "Data/INI/PlayerTemplate.ini", "Data/INI/PlayerTemplateReforged.ini"):
         for keyword, args, children in ini_blocks(files.text(path)) if files.read(path) else ():
             if keyword.lower() == "playertemplate":

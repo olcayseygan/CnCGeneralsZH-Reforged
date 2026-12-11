@@ -320,7 +320,7 @@ static Bool s_playOnEntry = FALSE;					///< WOLWelcomeMenuStartPlayVsAIOnEntry: 
 
 /// the army picked on the Quick Match page, which Play vs AI plays too: a player template, or
 /// PLAYERTEMPLATE_RANDOM for -1 and for any army the page does not offer (it offers USA, China and GLA
-/// and their generals: no Turkiye, no Boss)
+/// and their generals: no Boss)
 static Int quickMatchArmy( void )
 {
 	if (TheGameSpyInfo == NULL)

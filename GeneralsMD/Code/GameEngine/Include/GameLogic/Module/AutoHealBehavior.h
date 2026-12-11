@@ -60,7 +60,6 @@ public:
 	Real									m_radius; //If non-zero, then it becomes a area effect.
 	Bool									m_affectsWholePlayer; ///< I have more than a range, I try to affect everything the player owns
 	Bool									m_skipSelfForHealing; ///< Don't heal myself.
-	Bool									m_onlyWhenStationary;	///< no pulse while the healer moves (Turkiye's Kirpi: a forward repair point once parked)
 	KindOfMaskType				m_kindOf;	//Only these types can heal -- defaults to everything.
 	KindOfMaskType				m_forbiddenKindOf;	//Only these types can heal -- defaults to everything.
 	const ParticleSystemTemplate*				m_radiusParticleSystemTmpl;					//Optional particle system meant to apply to entire effect for entire duration.
@@ -78,7 +77,6 @@ public:
 		m_unitHealPulseParticleSystemTmpl = NULL;
 		m_affectsWholePlayer = FALSE;
 		m_skipSelfForHealing = FALSE;
-		m_onlyWhenStationary = FALSE;
 		SET_ALL_KINDOFMASK_BITS( m_kindOf );
 		m_forbiddenKindOf.clear();
 	}
@@ -99,7 +97,6 @@ public:
 			{ "StartHealingDelay",			SPEED_FIELD( AutoHealBehaviorModuleData, m_startHealingDelay ) },
 			{ "AffectsWholePlayer",			INI::parseBool,												NULL, offsetof( AutoHealBehaviorModuleData, m_affectsWholePlayer ) },
 			{ "SkipSelfForHealing",			INI::parseBool,												NULL, offsetof( AutoHealBehaviorModuleData, m_skipSelfForHealing ) },
-			{ "OnlyWhenStationary",			INI::parseBool,												NULL, offsetof( AutoHealBehaviorModuleData, m_onlyWhenStationary ) },
 			{ 0, 0, 0, 0 }
 		};
 

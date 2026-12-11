@@ -8,9 +8,9 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
-## A gold line marks where the map ends
+## A survey line marks where the map ends
 
-The edge of the playable area is drawn on the ground as a thin gold line with a dark rim, following the hills, so where the map stops is plain at a glance. It darkens under fog and shroud with the ground, and it is not drawn on the menu's background map or while the interface is hidden. With the line there, the ground past the edge is only dimmed: it was darker than fog, and on a generated map's dark earth it stood at the edge as a black wall.
+The edge of the playable area is drawn on the ground like a line on a field map: white dashes on a dark rim following the hills, a tick pointing into the map every 80 units, a bracket at each corner and the ground just past the edge shaded. It darkens under fog and shroud with the ground, and it is not drawn on the menu's background map or while the interface is hidden. The ground past the edge is now a shade darker than fogged ground. It used to be darker still, and on a generated map's dark earth it stood at the edge as a black wall.
 
 ## Turkiye is no longer a playable army
 

@@ -1658,17 +1658,101 @@ static Real markerGround( const Vector3 &at, Real reach, const Real *heights, In
 	return top + t * ( bottom - top );
 }
 
-static const UnsignedInt PLAYABLE_EDGE_RGB = 0x00F2C24E;	// gold, the reticle's paradrop gold a shade warmer
-static const Real PLAYABLE_EDGE_ALPHA = 0xD0;
-static const Real PLAYABLE_EDGE_HALF = 0.8f;			// world units either side of the edge, at every zoom
-static const Real PLAYABLE_EDGE_RIM = 0.7f;				// the dark rim's width past the gold, so it reads on sand and snow
 static const Real PLAYABLE_EDGE_STEP = 10.0f;			// a terrain cell: no quad is longer, so the line follows the ground
 static const Real PLAYABLE_EDGE_LIFT = 0.35f;			// out of the dirt, as the order marks
 
+/** One band along a side of the playable area.  side 0 runs along x at the low y, 1 along y at the low
+	* x, 2 along x at the high y, 3 along y at the high x.  t is the coordinate along the side, d the
+	* distance out of the playable area (below nought is inside).  The band runs tFrom to tTo and near to
+	* far, its colour going from nearColor to farColor across it; dashOn above nought cuts it into dashes
+	* of that length dashOff apart, counted from phase, and skew slides its far side along t by that much
+	* so a dash leans.  No quad is longer than a terrain cell either way, every corner on the ground. */
+struct PlayableEdgeBand
+{
+	Int side;
+	Real tFrom, tTo;
+	Real nearD, farD;
+	UnsignedInt nearColor, farColor;
+	Real dashOn, dashOff, phase, skew;
+};
+
+static UnsignedInt mixOverlayColor( UnsignedInt from, UnsignedInt to, Real share )
+{
+	UnsignedInt mixed = 0;
+	for( Int shift = 0; shift < 32; shift += 8 )
+	{
+		const Real a = (Real)( ( from >> shift ) & 0xFF ), b = (Real)( ( to >> shift ) & 0xFF );
+		mixed |= ( (UnsignedInt)REAL_TO_INT_FLOOR( a + ( b - a ) * share + 0.5f ) & 0xFF ) << shift;
+	}
+	return mixed;
+}
+
+static void layPlayableEdgeBand( GroundOverlayQuads &quads, const Real edge[ 4 ], const PlayableEdgeBand &band )
+{
+	const Bool alongX = ( band.side % 2 ) == 0;
+	const Real fixed = alongX ? ( band.side == 0 ? edge[ 1 ] : edge[ 3 ] ) : ( band.side == 1 ? edge[ 0 ] : edge[ 2 ] );
+	const Real outward = band.side < 2 ? -1.0f : 1.0f;
+	auto point = [&]( Real t, Real d ) -> Vector3
+	{
+		const Real x = alongX ? t : fixed + outward * d;
+		const Real y = alongX ? fixed + outward * d : t;
+		return Vector3( x, y, overlayGround( x, y ) + PLAYABLE_EDGE_LIFT );
+	};
+	const Real span = band.farD - band.nearD;
+	const Int across = MAX( 1, (Int)ceilf( fabsf( span ) / PLAYABLE_EDGE_STEP ) );
+	const Real period = band.dashOn + band.dashOff;
+	Real a = band.tFrom;
+	while( a < band.tTo )
+	{
+		Real b = MIN( band.tTo, a + PLAYABLE_EDGE_STEP );
+		Bool on = TRUE;
+		if( band.dashOn > 0.0f )
+		{
+			// to the next dash boundary at most, and the gaps left out
+			const Real into = (Real)fmod( a - band.phase, period ) + ( a < band.phase ? period : 0.0f );
+			on = into < band.dashOn;
+			const Real boundary = a + ( on ? band.dashOn - into : period - into );
+			b = MIN( b, MAX( boundary, a + 0.01f ) );
+		}
+		if( on )
+		{
+			for( Int k = 0; k < across; ++k )
+			{
+				const Real s0 = (Real)k / (Real)across, s1 = (Real)( k + 1 ) / (Real)across;
+				const Real d0 = band.nearD + span * s0, d1 = band.nearD + span * s1;
+				const UnsignedInt c0 = mixOverlayColor( band.nearColor, band.farColor, s0 );
+				const UnsignedInt c1 = mixOverlayColor( band.nearColor, band.farColor, s1 );
+				quads.add( point( a + band.skew * s0, d0 ), point( b + band.skew * s0, d0 ),
+									 point( b + band.skew * s1, d1 ), point( a + band.skew * s1, d1 ), c0, c0, c1, c1 );
+			}
+		}
+		a = b;
+	}
+}
+
+// the survey line's look, world units at every zoom (owner's pick of three, 2026-12-11)
+static const UnsignedInt PLAYABLE_EDGE_WHITE = 0x00F4F1E8;	// a chalk white, warm so it sits on sand and snow alike
+static const Real PLAYABLE_EDGE_WHITE_ALPHA = 0xE0;
+static const UnsignedInt PLAYABLE_EDGE_RIM_RGB = 0x00080808;
+static const Real PLAYABLE_EDGE_RIM_ALPHA = 0x90;
+static const Real PLAYABLE_EDGE_SHADE_ALPHA = 0x78;		// the ground just past the edge, black falling to nothing
+static const Real PLAYABLE_EDGE_SHADE_REACH = 40.0f;
+static const Real PLAYABLE_EDGE_HALF = 0.6f;					// the dashed line, either side of the edge
+static const Real PLAYABLE_EDGE_RIM_HALF = 1.1f;			// its dark rim, so it reads on pale ground
+static const Real PLAYABLE_EDGE_DASH = 10.0f;
+static const Real PLAYABLE_EDGE_GAP = 6.0f;
+static const Real PLAYABLE_EDGE_TICK_EVERY = 80.0f;		// a tick pointing into the map, the first half that in from a corner
+static const Real PLAYABLE_EDGE_TICK_WIDTH = 1.2f;
+static const Real PLAYABLE_EDGE_TICK_LENGTH = 7.0f;
+static const Real PLAYABLE_EDGE_BRACKET_ARM = 60.0f;	// each corner's L, along both sides
+static const Real PLAYABLE_EDGE_BRACKET_IN = 4.0f;		// how far it reaches into the map
+static const Real PLAYABLE_EDGE_BRACKET_OUT = 1.5f;		// and past the edge
+
 //-------------------------------------------------------------------------------------------------
-/** A gold line round the playable area, laid on the ground like the build grid, so where the map ends
-	* is read at a glance instead of from the border's darker ground alone.  Rim first, then the gold.
-	* The boundary is the one the logic plays on, taken at the sync point (recordDraw). */
+/** A survey line round the playable area, laid on the ground like the build grid, so where the map ends
+	* is read at a glance: the ground past the edge shaded, a dashed white line on a dark rim, a tick
+	* pointing in every PLAYABLE_EDGE_TICK_EVERY units and a bracket at each corner.  The boundary is the
+	* one the logic plays on, taken at the sync point (recordDraw). */
 //-------------------------------------------------------------------------------------------------
 void W3DInGameUI::drawPlayableEdge( Bool shadeByShroud )
 {
@@ -1677,38 +1761,28 @@ void W3DInGameUI::drawPlayableEdge( Bool shadeByShroud )
 
 	setGroundOverlayState( GRID_PULL, shadeByShroud );
 	GroundOverlayQuads &quads = theGroundOverlayQuads;
-	const Real loX = m_playableEdge[ 0 ], loY = m_playableEdge[ 1 ];
-	const Real hiX = m_playableEdge[ 2 ], hiY = m_playableEdge[ 3 ];
-
-	for( Int pass = 0; pass < 2; ++pass )
+	const Real *edge = m_playableEdge;
+	const UnsignedInt shade = overlayColor( 0, PLAYABLE_EDGE_SHADE_ALPHA );
+	const UnsignedInt clear = overlayColor( 0, 0.0f );
+	const UnsignedInt rim = overlayColor( PLAYABLE_EDGE_RIM_RGB, PLAYABLE_EDGE_RIM_ALPHA );
+	const UnsignedInt white = overlayColor( PLAYABLE_EDGE_WHITE, PLAYABLE_EDGE_WHITE_ALPHA );
+	const Real period = PLAYABLE_EDGE_TICK_EVERY;
+	for( Int side = 0; side < 4; ++side )
 	{
-		const Bool rimPass = ( pass == 0 );
-		const Real half = PLAYABLE_EDGE_HALF + ( rimPass ? PLAYABLE_EDGE_RIM : 0.0f );
-		const UnsignedInt color = rimPass ? overlayColor( ORDER_RIM_RGB, ORDER_RIM_ALPHA ) : overlayColor( PLAYABLE_EDGE_RGB, PLAYABLE_EDGE_ALPHA );
-		// each side run from corner to corner, grown by its half width so the corners close
-		for( Int side = 0; side < 4; ++side )
-		{
-			const Bool alongX = ( side % 2 ) == 0;
-			const Real fixed = alongX ? ( side == 0 ? loY : hiY ) : ( side == 1 ? loX : hiX );
-			const Real from = ( alongX ? loX : loY ) - half;
-			const Real to = ( alongX ? hiX : hiY ) + half;
-			Real a = from;
-			Real groundA = alongX ? overlayGround( a, fixed ) : overlayGround( fixed, a );
-			while( a < to )
-			{
-				const Real b = MIN( to, a + PLAYABLE_EDGE_STEP );
-				const Real groundB = ( alongX ? overlayGround( b, fixed ) : overlayGround( fixed, b ) );
-				const Real za = groundA + PLAYABLE_EDGE_LIFT, zb = groundB + PLAYABLE_EDGE_LIFT;
-				if( alongX )
-					quads.add( Vector3( a, fixed - half, za ), Vector3( b, fixed - half, zb ), Vector3( b, fixed + half, zb ), Vector3( a, fixed + half, za ),
-										 color, color, color, color );
-				else
-					quads.add( Vector3( fixed - half, a, za ), Vector3( fixed + half, a, za ), Vector3( fixed + half, b, zb ), Vector3( fixed - half, b, zb ),
-										 color, color, color, color );
-				a = b;
-				groundA = groundB;
-			}
-		}
+		const Bool alongX = ( side % 2 ) == 0;
+		const Real lo = alongX ? edge[ 0 ] : edge[ 1 ], hi = alongX ? edge[ 2 ] : edge[ 3 ];
+		const Real firstTick = lo + 0.5f * ( period - PLAYABLE_EDGE_TICK_WIDTH );
+		layPlayableEdgeBand( quads, edge, { side, lo, hi, 0.0f, PLAYABLE_EDGE_SHADE_REACH, shade, clear, 0.0f, 0.0f, 0.0f, 0.0f } );
+		layPlayableEdgeBand( quads, edge, { side, lo, hi, -PLAYABLE_EDGE_RIM_HALF, PLAYABLE_EDGE_RIM_HALF, rim, rim,
+																				PLAYABLE_EDGE_DASH, PLAYABLE_EDGE_GAP, lo, 0.0f } );
+		layPlayableEdgeBand( quads, edge, { side, lo, hi, -PLAYABLE_EDGE_HALF, PLAYABLE_EDGE_HALF, white, white,
+																				PLAYABLE_EDGE_DASH, PLAYABLE_EDGE_GAP, lo, 0.0f } );
+		layPlayableEdgeBand( quads, edge, { side, firstTick, hi, -PLAYABLE_EDGE_TICK_LENGTH, 0.0f, white, white,
+																				PLAYABLE_EDGE_TICK_WIDTH, period - PLAYABLE_EDGE_TICK_WIDTH, firstTick, 0.0f } );
+		layPlayableEdgeBand( quads, edge, { side, lo - PLAYABLE_EDGE_BRACKET_OUT, lo + PLAYABLE_EDGE_BRACKET_ARM,
+																				-PLAYABLE_EDGE_BRACKET_IN, PLAYABLE_EDGE_BRACKET_OUT, white, white, 0.0f, 0.0f, 0.0f, 0.0f } );
+		layPlayableEdgeBand( quads, edge, { side, hi - PLAYABLE_EDGE_BRACKET_ARM, hi + PLAYABLE_EDGE_BRACKET_OUT,
+																				-PLAYABLE_EDGE_BRACKET_IN, PLAYABLE_EDGE_BRACKET_OUT, white, white, 0.0f, 0.0f, 0.0f, 0.0f } );
 	}
 	quads.flush();
 }

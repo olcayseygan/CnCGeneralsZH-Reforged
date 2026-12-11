@@ -26936,7 +26936,7 @@ TEST(ultra_static_lod_is_high_with_the_ceiling_raised)
 	CHECK( ultra.m_gpuParticleCapacity > high.m_gpuParticleCapacity );
 	// the page's fields are the quality slider's at Ultra's step, as GameLODManager::init sets them
 	applyGraphicsQualityStep( ultra, TheGraphicsQualityAnchors[ STATIC_GAME_LOD_ULTRA ] );
-	CHECK_EQ( ultra.m_maxParticleCount, 5000 );
+	CHECK_EQ( ultra.m_maxParticleCount, 1000000 );	// the Particle Limit's Ultra tier since 7d862b8ce
 	CHECK_EQ( (Int)ultra.m_enableDynamicLOD, 0 );
 	CHECK_EQ( (Int)ultra.m_useHeatEffects, 1 );
 	CHECK_EQ( ultra.m_textureReduction, 0 );

@@ -5852,7 +5852,8 @@ void PartitionManager::doBlockedShroudReveal( SightingInfo *sighting, const Obje
 		Bool revealed = sightMargin[ cell ] >= 0.0f || !groundHides;
 		if( revealed && stretched )
 		{
-			const Int reachCells = sightCellRadius( Weapon_elevatedRange( looker, flatRange, heights[ cell ] ) );
+			// a hill lengthens a look but looking up one shortens nothing: the hill hides what it hides
+			const Int reachCells = sightCellRadius( max( flatRange, Weapon_elevatedRange( looker, flatRange, heights[ cell ] ) ) );
 			revealed = offsetX * offsetX + offsetY * offsetY <= reachCells * ( reachCells + 1 );
 		}
 		sighting->m_revealedCells[ cell ] = PartitionManager_sightCellFlags( revealed, offsetX, offsetY, flatCellRadius );

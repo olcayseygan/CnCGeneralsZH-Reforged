@@ -77,8 +77,9 @@ Int AIInfluenceMap::cellIndexAt( Real x, Real y ) const
 	return row * m_cols + col;
 }
 
-/** The high ground can at most double a range (ELEVATION_RANGE_CAP), so the square walked is twice
-	* the range out, and each cell inside it is cut back to the reach its own height allows.  A cell nearer
+/** The high ground can at most stretch a range by half (HIGH_GROUND_RANGE_CAP), so the square walked is
+	* that far out, and each cell inside it is cut back to the reach its own height allows, which below
+	* the shooter is shorter than the flat range.  A cell nearer
 	* than minRange, flat, is not visited; one past edgeShare of the reach there is visited as the edge. */
 template <class Visit>
 void AIInfluenceMap::visitReach( Real x, Real y, Real z, Real range, Real minRange, Real edgeShare, Visit &visit ) const
@@ -88,7 +89,7 @@ void AIInfluenceMap::visitReach( Real x, Real y, Real z, Real range, Real minRan
 	const Int colHi = min<Int>( m_cols - 1, REAL_TO_INT_FLOOR( (x + farthest - m_originX) / m_cellSize ) );
 	const Int rowLo = max<Int>( 0, REAL_TO_INT_FLOOR( (y - farthest - m_originY) / m_cellSize ) );
 	const Int rowHi = min<Int>( m_rows - 1, REAL_TO_INT_FLOOR( (y + farthest - m_originY) / m_cellSize ) );
-	const Real rangeSqr = sqr( range ), farthestSqr = sqr( farthest ), minSqr = sqr( minRange );
+	const Real farthestSqr = sqr( farthest ), minSqr = sqr( minRange );
 	const Bool banded = edgeShare < 1.0f;
 	for( Int row = rowLo; row <= rowHi; ++row )
 	{
@@ -97,18 +98,17 @@ void AIInfluenceMap::visitReach( Real x, Real y, Real z, Real range, Real minRan
 		{
 			const Real cx = m_originX + (col + 0.5f) * m_cellSize;
 			const Real distSqr = sqr( cx - x ) + sqr( cy - y );
-			// the bonus is never below 0 nor past the cap, so the height only decides the ring between
 			if( distSqr > farthestSqr || distSqr < minSqr )
 				continue;
 			const Int index = row * m_cols + col;
+			const Real reach = range + Weapon_highGroundRangeBonus( range, z - m_height[ index ] );
 			if( !banded )
 			{
-				if( distSqr <= rangeSqr || distSqr <= sqr( range + Weapon_highGroundRangeBonus( range, z - m_height[ index ] ) ) )
+				if( distSqr <= sqr( reach ) )
 					visit( index, FALSE );
 				continue;
 			}
-			const Real reach = range + Weapon_highGroundRangeBonus( range, z - m_height[ index ] );
-			if( distSqr <= rangeSqr || distSqr <= sqr( reach ) )
+			if( distSqr <= sqr( reach ) )
 				visit( index, distSqr > sqr( edgeShare * reach ) );
 		}
 	}

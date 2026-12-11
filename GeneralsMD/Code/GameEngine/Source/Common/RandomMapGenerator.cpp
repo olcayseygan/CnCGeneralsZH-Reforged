@@ -181,6 +181,26 @@ static const Int K_SCRIPT_LIST_DATA_VERSION_1 = 1;
 #define RMG_RIVER_ROW_STEPS		3		///< river steps between two rows of its WorldBuilder river polygon
 #define RMG_RIVER_TANGENT_STEPS	3		///< river steps either way a row's heading is read across
 #define RMG_RIVER_ROW_PAD		1.0f	///< cells a row's banks stand out past the river's half-width, as the traced outline's inflation did
+// The river map's bridges (placeRiverBridges), the Art of Defense lanes' stone span stretched to the river's width.
+#define RMG_BRIDGE_STRAIGHT_STEPS	10		///< river steps either side of a bridge whose headings are compared
+#define RMG_BRIDGE_STRAIGHT		0.94f	///< and the least cosine between them: the river within 20 degrees of straight there
+#define RMG_BRIDGE_SPAN_MOST	34.0f	///< cells, the longest deck; the model is 21 and stretches to fit
+#define RMG_BRIDGE_BANK			2.0f	///< cells a deck's end stands past the top of the bank, over which the bank falls back under the deck
+#define RMG_BRIDGE_SIDE			4.5f	///< cells from a deck's middle line past its side (the model is 83 world units wide)
+#define RMG_BRIDGE_PAD			3.0f	///< cells, the radius of the flat each end stands on, its middle that far out past the end
+#define RMG_BRIDGE_RAMP			9.0f	///< cells from that middle the ramp down or up to the ground round it ends
+#define RMG_BRIDGE_KEEP			8.0f	///< cells from that middle a building, a bunker or money keeps; the ramp's last cell moves the ground under it a quarter of the raise at most
+#define RMG_BRIDGE_DECK_RISE	18.0f	///< height bytes over the water an end stands at least: the deck's underside hangs 8 to 10 world units below it
+#define RMG_BRIDGE_RAISE_MOST	16.0f	///< height bytes the flat may stand over the ground at an end
+#define RMG_BRIDGE_FORD_APART	26.0f	///< cells at the least from a bridge's middle to a ford's
+#define RMG_BRIDGE_FORD_LEAST	20.0f	///< and where that leaves a small map short of its count, the least for the rest
+#define RMG_BRIDGE_APART		40.0f	///< and to another bridge's
+#define RMG_BRIDGE_REACH		0.6f	///< of the playable size, how far from the middle along the river a bridge may stand
+#define RMG_BRIDGE_PAIR_AT		0.24f	///< and where a pair is wanted first, one each side of the middle
+#define RMG_BRIDGE_PAIR_STEP	0.03f	///< then this much nearer or further, both sides alike
+#define RMG_BRIDGE_PAIR_SLACK	3.0f	///< cells along the river either side of that place a pair's bridge may take
+#define RMG_BRIDGE_MIDDLE_SLACK	0.06f	///< of the playable size, how far from the middle a third, middle bridge may take
+#define RMG_BRIDGE_THIRD_CELLS	320		///< playable cells from which a river wants three bridges, below it two
 #define RMG_WET_LEAST			8.0f	///< cells, the smallest wetland radius
 #define RMG_WET_STRETCH			1.6f	///< how much longer along the river the wetland runs than it reaches out from it
 #define RMG_WET_POOL_LEAST		3.0f	///< cells, a wetland pool's radius at the least
@@ -806,7 +826,7 @@ static const RMGMapTypeShape theMapTypes[RMG_MAP_TYPE_COUNT] =
 	lake country. The seas come last: open water in one to four of the map's corners, an island with
 	sea round every edge, and a peninsula joined to one edge with sea round the other three. Every
 	seat stands on the one landmass and walks to every other; nothing here needs a boat.
-	Phase C's bridges over the river go in as a column here, the way the range and the sea did. */
+	The river row alone has a river, so its bridges need no column of their own (placeRiverBridges). */
 enum RMGLayoutKind
 {
 	RMG_LAYOUT_RIVER = 0,
@@ -1611,6 +1631,7 @@ public:
 	std::vector<Real> m_riverDist;		///< cells from each map cell to that line, a chamfer measure
 	std::vector<char> m_standingWater;	///< the lakes and pools without the river, which the fords repaint it over
 	std::vector< std::vector<RMGPoint> > m_riverStrips;	///< each wet stretch of the river as WorldBuilder's river rows (RMGLake::m_river)
+	std::vector< std::pair<RMGPoint, RMGPoint> > m_riverBridges;	///< the river's bridges, each from one bank's end to the other's, playable cells
 	std::vector<RMGMassifLobe> m_massifLobes;	///< a massif map's high ground, one or two tables
 	std::vector<UnsignedByte> m_wet;	///< how far into the wetland's marsh each cell is, 0 to 255
 	Int m_wetCells;						///< cells at least halfway into it
@@ -1694,6 +1715,7 @@ private:
 	Real ridgeClearanceFrom( const std::vector<RMGPoint>& line, Real cellX, Real cellY ) const;
 	void openFordsAtStarts( const std::vector<UnsignedByte>& uncarved );
 	void fordsForStarts( std::vector<Int>& fords ) const;
+	void placeRiverBridges( void );
 	void priceRiverByFords( std::vector<Int>& cost ) const;
 	void extractLakePolygons( void );
 	void buildShoreDistance( std::vector<Real> &dist, Bool straight ) const;
@@ -15620,6 +15642,324 @@ void RMGLayout::buildKoth( void )
 }
 
 //-----------------------------------------------------------------------------
+// The river's bridges
+//-----------------------------------------------------------------------------
+
+/** Bridges over a river map's river (the owner, 2026-12-11: "if you run a river, always through the middle,
+	joined with bridges"), and the fords stay: a crossing is a dry span or a wade, two routes, so no bridge
+	stands within RMG_BRIDGE_FORD_APART of a ford. The span is the Art of Defense lanes' stone deck
+	(RMG_AOD_BRIDGE), a pair of objects with the bridge flags that W3DBridgeBuffer::loadBridges turns into a
+	logic bridge on its own pathfinding layer; its GenericBridge has an ImmortalBody, so it never falls, and
+	a fixed bridge's model stretches to the distance between its ends.
+
+	It goes in on the finished ground, everything else already standing, where the river runs within 20
+	degrees of straight for RMG_BRIDGE_STRAIGHT_STEPS either way and the water is one run across under the
+	whole deck, its middle line and both sides, so it stands square to the banks. Each end stands
+	RMG_BRIDGE_BANK cells up the dry bank, on a flat at the deck's height raised at least RMG_BRIDGE_DECK_RISE
+	over the water, eased into the ground round it. The trees and rocks on that ground go; a building, a
+	bunker, money, a locked walk, a wall or a base's blend there and the place is not taken.
+
+	Two bridges below RMG_BRIDGE_THIRD_CELLS, three from it: a pair the same distance either side of the
+	middle along the river, so a seat and its counterpart along the bank have the same walk to one, and the
+	third in the middle. The seats are mirrored across the river, so each bridge is as far from a seat as
+	from its mirror on the far bank. Where no pair fits, the narrowest places left fill the count. */
+void RMGLayout::placeRiverBridges( void )
+{
+	m_riverBridges.clear();
+	const Int n = (Int)m_riverLine.size();
+	if( m_style || m_skeleton || !m_layout->m_river || n < 2 * RMG_BRIDGE_STRAIGHT_STEPS + 1 )
+		return;
+
+	const Real playable = (Real)m_settings.m_playableCells;
+	const Real centre = 0.5f * playable;
+	const Real alongX = Cos( m_riverAngle ), alongY = Sin( m_riverAngle );
+	const Real deckLeast = m_waterHeight + RMG_BRIDGE_DECK_RISE;
+	std::vector<Int> fords;
+	fordsForStarts( fords );
+
+	// the map cell under a playable point, or -1 off the playable area
+	auto cellAt = [&]( Real cellX, Real cellY ) -> Int
+	{
+		const Int x = (Int)floorf( cellX + 0.5f ) + RMG_BORDER_CELLS, y = (Int)floorf( cellY + 0.5f ) + RMG_BORDER_CELLS;
+		return insidePlayable( x, y ) ? cellIndex( x, y ) : -1;
+	};
+	auto wetAt = [&]( Real cellX, Real cellY ) -> Bool
+	{
+		const Int c = cellAt( cellX, cellY );
+		return c < 0 || underwaterAtCell( c % m_width, c / m_width );
+	};
+	auto blocks = [&]( const RMGObject& object ) -> Bool
+	{
+		return object.m_waypointID == 0 && object.m_flags == 0 && !object.m_uniqueID.startsWith( "Prop " )
+			&& object.m_templateName.compare( "AmbientWavesLake" ) != 0;
+	};
+
+	struct RMGBridgeSite
+	{
+		Int m_index;			///< the river step under the deck's middle
+		Real m_along;			///< and how far along the river from the map's middle that is
+		RMGPoint m_ends[2];
+		RMGPoint m_pads[2];		///< the middle of the flat each end stands on
+		Real m_span;
+		Real m_level;			///< height bytes of both flats
+		Real m_fordApart;		///< cells from the deck's middle to the nearest ford's
+	};
+	auto siteAt = [&]( Int i, RMGBridgeSite& site ) -> Bool
+	{
+		if( i < RMG_BRIDGE_STRAIGHT_STEPS || i + RMG_BRIDGE_STRAIGHT_STEPS >= n )
+			return FALSE;
+		const RMGPoint& here = m_riverLine[i];
+		site.m_index = i;
+		site.m_along = ( here.m_cellX - centre ) * alongX + ( here.m_cellY - centre ) * alongY;
+		if( fabsf( site.m_along ) > RMG_BRIDGE_REACH * playable || !wetAt( here.m_cellX, here.m_cellY ) )
+			return FALSE;
+		site.m_fordApart = 1.0e9f;
+		for( UnsignedInt f = 0; f < fords.size(); f++ )
+		{
+			const Real dx = m_riverLine[fords[f]].m_cellX - here.m_cellX, dy = m_riverLine[fords[f]].m_cellY - here.m_cellY;
+			const Real apart = sqrtf( dx * dx + dy * dy );
+			site.m_fordApart = apart < site.m_fordApart ? apart : site.m_fordApart;
+		}
+		if( site.m_fordApart < RMG_BRIDGE_FORD_LEAST )
+			return FALSE;
+		const RMGPoint& back = m_riverLine[i - RMG_BRIDGE_STRAIGHT_STEPS];
+		const RMGPoint& ahead = m_riverLine[i + RMG_BRIDGE_STRAIGHT_STEPS];
+		const Real bx = here.m_cellX - back.m_cellX, by = here.m_cellY - back.m_cellY, b = sqrtf( bx * bx + by * by );
+		const Real ax = ahead.m_cellX - here.m_cellX, ay = ahead.m_cellY - here.m_cellY, a = sqrtf( ax * ax + ay * ay );
+		const Real tx = ahead.m_cellX - back.m_cellX, ty = ahead.m_cellY - back.m_cellY, t = sqrtf( tx * tx + ty * ty );
+		if( a < 1.0f || b < 1.0f || ( ax * bx + ay * by ) < RMG_BRIDGE_STRAIGHT * a * b )
+			return FALSE;
+		const Real ux = tx / t, uy = ty / t;		// along the river
+		const Real nx = -uy, ny = ux;				// across it
+
+		/* Out from the middle line each way to the first ground that stays dry for a cell, then on up the bank to
+			where the ground stands within RMG_BRIDGE_RAISE_MOST of the deck's least height with no cliff in the
+			cell or the next, and RMG_BRIDGE_BANK past that. */
+		site.m_span = 0.0f;
+		for( Int e = 0; e < 2; e++ )
+		{
+			const Real side = e == 0 ? -1.0f : 1.0f;
+			Real out = 0.5f;
+			for( ; out <= RMG_BRIDGE_SPAN_MOST; out += 0.5f )
+			{
+				const Real px = here.m_cellX + nx * side * out, py = here.m_cellY + ny * side * out;
+				if( !wetAt( px, py ) && !wetAt( px + nx * side * 0.5f, py + ny * side * 0.5f ) && !wetAt( px + nx * side, py + ny * side ) )
+					break;
+			}
+			for( ; out <= RMG_BRIDGE_SPAN_MOST; out += 0.5f )
+			{
+				const Real px = here.m_cellX + nx * side * out, py = here.m_cellY + ny * side * out;
+				const Int at = cellAt( px, py ), next = cellAt( px + nx * side, py + ny * side );
+				if( at >= 0 && next >= 0 && (Real)m_heights[at] >= deckLeast - RMG_BRIDGE_RAISE_MOST
+					&& cellSpanWorld( at % m_width, at / m_width ) <= RMG_CLIFF_WORLD_SPAN
+					&& cellSpanWorld( next % m_width, next / m_width ) <= RMG_CLIFF_WORLD_SPAN )
+					break;
+			}
+			out += RMG_BRIDGE_BANK;
+			site.m_span += out;
+			site.m_ends[e].m_cellX = here.m_cellX + nx * side * out;
+			site.m_ends[e].m_cellY = here.m_cellY + ny * side * out;
+			site.m_pads[e].m_cellX = site.m_ends[e].m_cellX + nx * side * RMG_BRIDGE_PAD;
+			site.m_pads[e].m_cellY = site.m_ends[e].m_cellY + ny * side * RMG_BRIDGE_PAD;
+		}
+		if( site.m_span > RMG_BRIDGE_SPAN_MOST )
+			return FALSE;
+
+		// one run of water under the deck's middle line and under each side, dry at both ends of each
+		for( Int k = -1; k <= 1; k++ )
+		{
+			const Real ox = ux * RMG_BRIDGE_SIDE * (Real)k, oy = uy * RMG_BRIDGE_SIDE * (Real)k;
+			const Int samples = (Int)( site.m_span * 2.0f );
+			Int runs = 0;
+			Bool was = FALSE;
+			for( Int s = 0; s <= samples; s++ )
+			{
+				const Real f = (Real)s / (Real)samples;
+				const Bool wet = wetAt( site.m_ends[0].m_cellX + ( site.m_ends[1].m_cellX - site.m_ends[0].m_cellX ) * f + ox,
+					site.m_ends[0].m_cellY + ( site.m_ends[1].m_cellY - site.m_ends[0].m_cellY ) * f + oy );
+				if( wet && ( s == 0 || s == samples ) )
+					return FALSE;
+				runs += wet && !was ? 1 : 0;
+				was = wet;
+			}
+			if( runs != 1 )
+				return FALSE;
+		}
+
+		// both flats on open, dry ground of nobody's, at one height
+		Real low = 255.0f;
+		site.m_level = deckLeast;
+		for( Int e = 0; e < 2; e++ )
+		{
+			const RMGPoint& pad = site.m_pads[e];
+			if( pad.m_cellX < RMG_BRIDGE_RAMP + 2.0f || pad.m_cellY < RMG_BRIDGE_RAMP + 2.0f
+				|| pad.m_cellX > playable - RMG_BRIDGE_RAMP - 2.0f || pad.m_cellY > playable - RMG_BRIDGE_RAMP - 2.0f )
+				return FALSE;
+			if( distanceToNearestStart( pad.m_cellX, pad.m_cellY ) < RMG_BLEND_RADIUS + RMG_BRIDGE_PAD )
+				return FALSE;
+			const Int end = cellAt( site.m_ends[e].m_cellX, site.m_ends[e].m_cellY );
+			if( end < 0 || ( !m_wet.empty() && m_wet[end] >= 128 ) )
+				return FALSE;
+			const Int reach = (Int)RMG_BRIDGE_RAMP + 1;
+			for( Int dy = -reach; dy <= reach; dy++ )
+				for( Int dx = -reach; dx <= reach; dx++ )
+				{
+					const Int c = cellAt( pad.m_cellX + (Real)dx, pad.m_cellY + (Real)dy );
+					if( c < 0 || ( (Real)( dx * dx + dy * dy ) <= RMG_BRIDGE_RAMP * RMG_BRIDGE_RAMP && !m_wall.empty() && m_wall[c] ) )
+						return FALSE;
+				}
+			const Real ground = (Real)m_heights[end];
+			site.m_level = ground > site.m_level ? ground : site.m_level;
+			low = ground < low ? ground : low;
+			for( UnsignedInt o = 0; o < m_objects.size(); o++ )
+			{
+				const Real dx = m_objects[o].m_worldX / MAP_XY_FACTOR - pad.m_cellX, dy = m_objects[o].m_worldY / MAP_XY_FACTOR - pad.m_cellY;
+				if( blocks( m_objects[o] ) && dx * dx + dy * dy < RMG_BRIDGE_KEEP * RMG_BRIDGE_KEEP )
+					return FALSE;
+			}
+		}
+		return site.m_level - low <= RMG_BRIDGE_RAISE_MOST;
+	};
+
+	std::vector<RMGBridgeSite> sites;
+	for( Int i = 0; i < n; i++ )
+	{
+		RMGBridgeSite site;
+		if( siteAt( i, site ) )
+			sites.push_back( site );
+	}
+	std::vector<Int> chosen;
+	/* The narrowest site within slack cells along the river of the place asked for, fordApart from every ford,
+		apart from those chosen; -1 for none. */
+	auto narrowestNear = [&]( Real along, Real slack, Real fordApart ) -> Int
+	{
+		Int best = -1;
+		for( Int k = 0; k < (Int)sites.size(); k++ )
+		{
+			if( fabsf( sites[k].m_along - along ) > slack || sites[k].m_fordApart < fordApart
+				|| ( best >= 0 && sites[k].m_span >= sites[best].m_span ) )
+				continue;
+			Bool apart = TRUE;
+			for( UnsignedInt c = 0; c < chosen.size() && apart; c++ )
+			{
+				const RMGPoint& a = m_riverLine[sites[k].m_index];
+				const RMGPoint& b = m_riverLine[sites[chosen[c]].m_index];
+				apart = ( a.m_cellX - b.m_cellX ) * ( a.m_cellX - b.m_cellX ) + ( a.m_cellY - b.m_cellY ) * ( a.m_cellY - b.m_cellY )
+					>= RMG_BRIDGE_APART * RMG_BRIDGE_APART;
+			}
+			if( apart )
+				best = k;
+		}
+		return best;
+	};
+	const UnsignedInt wanted = m_settings.m_playableCells < RMG_BRIDGE_THIRD_CELLS ? 2 : 3;
+	if( wanted % 2 == 1 )
+	{
+		const Int middle = narrowestNear( 0.0f, RMG_BRIDGE_MIDDLE_SLACK * playable, RMG_BRIDGE_FORD_APART );
+		if( middle >= 0 )
+			chosen.push_back( middle );
+	}
+	// nearer and further from RMG_BRIDGE_PAIR_AT in turn, until a place either side of the middle both hold one
+	for( Int step = 0; step < 9 && chosen.size() + 2 <= wanted; step++ )
+	{
+		const Real shift = (Real)( ( step + 1 ) / 2 ) * ( ( step & 1 ) ? -1.0f : 1.0f );
+		const Real along = playable * ( RMG_BRIDGE_PAIR_AT + RMG_BRIDGE_PAIR_STEP * shift );
+		const Int first = narrowestNear( along, RMG_BRIDGE_PAIR_SLACK, RMG_BRIDGE_FORD_APART );
+		if( first < 0 )
+			continue;
+		chosen.push_back( first );
+		const Int second = narrowestNear( -along, RMG_BRIDGE_PAIR_SLACK, RMG_BRIDGE_FORD_APART );
+		if( second < 0 )
+			chosen.pop_back();
+		else
+			chosen.push_back( second );
+	}
+	// then anywhere, and on a small map crowded with fords nearer one, down to RMG_BRIDGE_FORD_LEAST
+	for( Int relaxed = 0; relaxed < 2; relaxed++ )
+		while( chosen.size() < wanted )
+		{
+			const Int any = narrowestNear( 0.0f, RMG_BRIDGE_REACH * playable, relaxed ? RMG_BRIDGE_FORD_LEAST : RMG_BRIDGE_FORD_APART );
+			if( any < 0 )
+				break;
+			chosen.push_back( any );
+		}
+	std::sort( chosen.begin(), chosen.end() );
+
+	const Real ramp = RMG_BRIDGE_RAMP;
+	AsciiString bridgeID;
+	for( UnsignedInt c = 0; c < chosen.size(); c++ )
+	{
+		const RMGBridgeSite& site = sites[chosen[c]];
+		// the trees and rocks on the flats, their ramps and under the deck go
+		UnsignedInt kept = 0;
+		for( UnsignedInt o = 0; o < m_objects.size(); o++ )
+		{
+			const RMGObject& object = m_objects[o];
+			const Real ox = object.m_worldX / MAP_XY_FACTOR, oy = object.m_worldY / MAP_XY_FACTOR;
+			Bool clear = !object.m_uniqueID.startsWith( "Prop " );
+			for( Int e = 0; e < 2 && clear; e++ )
+				clear = ( ox - site.m_pads[e].m_cellX ) * ( ox - site.m_pads[e].m_cellX )
+					+ ( oy - site.m_pads[e].m_cellY ) * ( oy - site.m_pads[e].m_cellY ) >= ( ramp + 1.0f ) * ( ramp + 1.0f );
+			if( clear )
+			{
+				const Real dx = site.m_ends[1].m_cellX - site.m_ends[0].m_cellX, dy = site.m_ends[1].m_cellY - site.m_ends[0].m_cellY;
+				const Real vx = ox - site.m_ends[0].m_cellX, vy = oy - site.m_ends[0].m_cellY;
+				const Real along = ( vx * dx + vy * dy ) / site.m_span, across = fabsf( vx * dy - vy * dx ) / site.m_span;
+				clear = along < 0.0f || along > site.m_span || across > RMG_BRIDGE_SIDE + 1.0f;
+			}
+			if( !clear )
+				continue;
+			if( kept != o )
+				m_objects[kept] = object;
+			kept++;
+		}
+		m_objects.resize( kept );
+
+		/* A flat at the deck's height round each end's middle, eased into the ground over the ramp, the water left
+			alone. Towards the water the flat runs RMG_BRIDGE_BANK past the end and stops there, under the deck, as
+			an Art of Defense end stands 2.5 cells clear of its trench's wall: eased down to the beach instead, the
+			fall reached into the end's own cell, a cliff the pathfinder would not step from onto the deck. */
+		for( Int e = 0; e < 2; e++ )
+		{
+			const RMGPoint& pad = site.m_pads[e];
+			const Real outX = ( pad.m_cellX - site.m_ends[e].m_cellX ) / RMG_BRIDGE_PAD, outY = ( pad.m_cellY - site.m_ends[e].m_cellY ) / RMG_BRIDGE_PAD;
+			const Int reach = (Int)ramp + 1;
+			for( Int dy = -reach; dy <= reach; dy++ )
+				for( Int dx = -reach; dx <= reach; dx++ )
+				{
+					const Int cell = cellAt( pad.m_cellX + (Real)dx, pad.m_cellY + (Real)dy );
+					const Real distance = sqrtf( (Real)( dx * dx + dy * dy ) );
+					if( cell < 0 || distance >= ramp || underwaterAtCell( cell % m_width, cell / m_width ) )
+						continue;
+					const Real t = distance <= RMG_BRIDGE_PAD ? 0.0f : ( distance - RMG_BRIDGE_PAD ) / ( ramp - RMG_BRIDGE_PAD );
+					const Real behind = -( ( (Real)dx + pad.m_cellX - site.m_ends[e].m_cellX ) * outX + ( (Real)dy + pad.m_cellY - site.m_ends[e].m_cellY ) * outY );
+					if( behind > RMG_BRIDGE_BANK )
+						continue;
+					m_heights[cell] = (UnsignedByte)( lerpReal( site.m_level, (Real)m_heights[cell], fadeCurve( t ) ) + 0.5f );
+				}
+		}
+
+		for( Int e = 0; e < 2; e++ )
+		{
+			RMGObject point;
+			point.m_templateName = m_snowy ? RMG_AOD_BRIDGE_SNOW : RMG_AOD_BRIDGE;
+			bridgeID.format( "River Bridge %d %c", (Int)c + 1, e == 0 ? 'a' : 'b' );
+			point.m_uniqueID = bridgeID;
+			point.m_worldX = site.m_ends[e].m_cellX * MAP_XY_FACTOR;
+			point.m_worldY = site.m_ends[e].m_cellY * MAP_XY_FACTOR;
+			point.m_angle = 0.0f;
+			point.m_waypointID = 0;
+			point.m_flags = e == 0 ? FLAG_BRIDGE_POINT1 : FLAG_BRIDGE_POINT2;
+			m_objects.push_back( point );
+		}
+		m_riverBridges.push_back( std::make_pair( site.m_ends[0], site.m_ends[1] ) );
+		DEBUG_LOG(( "random map: river bridge %d at step %d, %.0f cells along from the middle, %.1f cells long, flats at %.0f, world %.0f,%.0f to %.0f,%.0f\n",
+			(Int)c + 1, site.m_index, site.m_along, site.m_span, site.m_level, site.m_ends[0].m_cellX * MAP_XY_FACTOR,
+			site.m_ends[0].m_cellY * MAP_XY_FACTOR, site.m_ends[1].m_cellX * MAP_XY_FACTOR, site.m_ends[1].m_cellY * MAP_XY_FACTOR ));
+	}
+}
+
+//-----------------------------------------------------------------------------
 // The whole layout
 //-----------------------------------------------------------------------------
 
@@ -15649,6 +15989,7 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 	m_riverLine.clear();
 	m_riverHalf.clear();
 	m_riverDist.clear();
+	m_riverBridges.clear();
 	m_standingWater.clear();
 	m_wet.clear();
 	m_wetCells = 0;
@@ -15839,6 +16180,7 @@ void RMGLayout::build( const RandomMapSettings& settings, Bool skeleton )
 	m_lockCarves = FALSE;
 	if( !m_style && !m_skeleton )
 		liftLandOutOfWater( 1.0e9f );
+	placeRiverBridges();
 	// a seat, a start or any money still cut off: built anyway, flagged and logged
 	m_playable = everyoneReaches();
 	if( !m_style && !m_skeleton )
@@ -17108,6 +17450,33 @@ void RMGLayout::features( RandomMapFeatures& out ) const
 	}
 	const Int centre = lastCell / 2 + RMG_BORDER_CELLS;
 	out.m_seaAtCentre = !m_seaCoast.empty() && m_seaCoast[cellIndex( centre, centre )] < 0.0f;
+
+	// the river's bridges: water under each deck's middle, each end on ground the first start drives to, apart from the fords
+	out.m_riverBridges = (Int)m_riverBridges.size();
+	if( !m_riverBridges.empty() )
+	{
+		std::vector<Int> dist, fords;
+		floodDistancesFromCell( (Int)( m_starts[0].m_cellX + 0.5f ) + RMG_BORDER_CELLS,
+			(Int)( m_starts[0].m_cellY + 0.5f ) + RMG_BORDER_CELLS, dist );
+		fordsForStarts( fords );
+		for( UnsignedInt b = 0; b < m_riverBridges.size(); b++ )
+		{
+			const RMGPoint ends[2] = { m_riverBridges[b].first, m_riverBridges[b].second };
+			for( Int e = 0; e < 2; e++ )
+			{
+				const Int x = (Int)floorf( ends[e].m_cellX + 0.5f ) + RMG_BORDER_CELLS, y = (Int)floorf( ends[e].m_cellY + 0.5f ) + RMG_BORDER_CELLS;
+				out.m_bridgeFaults += underwaterAtCell( x, y ) || dist[cellIndex( x, y )] < 0 ? 1 : 0;
+			}
+			const Real middleX = 0.5f * ( ends[0].m_cellX + ends[1].m_cellX ), middleY = 0.5f * ( ends[0].m_cellY + ends[1].m_cellY );
+			out.m_bridgeFaults += underwaterAtCell( (Int)floorf( middleX + 0.5f ) + RMG_BORDER_CELLS, (Int)floorf( middleY + 0.5f ) + RMG_BORDER_CELLS ) ? 0 : 1;
+			for( UnsignedInt f = 0; f < fords.size(); f++ )
+			{
+				const Real dx = m_riverLine[fords[f]].m_cellX - middleX, dy = m_riverLine[fords[f]].m_cellY - middleY;
+				const Real apart = sqrtf( dx * dx + dy * dy );
+				out.m_bridgeFordApart = apart < out.m_bridgeFordApart ? apart : out.m_bridgeFordApart;
+			}
+		}
+	}
 }
 
 Int RandomMapGenerator::kothRampFaults( const RandomMapSettings& settings, Int *rampCells )
@@ -17186,6 +17555,7 @@ void RandomMapGenerator::generatePreview( const RandomMapSettings& settings,
 	static const UnsignedByte theWaterColour[3] = { 48, 86, 130 };
 	static const UnsignedByte theStartColour[3] = { 240, 240, 240 };
 	static const UnsignedByte theCliffColour[3] = { 58, 54, 50 };
+	static const UnsignedByte theBridgeColour[3] = { 186, 176, 156 };
 
 	// the longer side across the picture; the lane map's short one leaves black below it
 	const Int playableX = layout.m_width - 2 * RMG_BORDER_CELLS, playableY = layout.m_height - 2 * RMG_BORDER_CELLS;
@@ -17220,6 +17590,17 @@ void RandomMapGenerator::generatePreview( const RandomMapSettings& settings,
 				colour = theWaterColour;
 			else if( !layout.passableAtCell( cellX, cellY ) )
 				colour = theCliffColour;
+			// the river's bridges over it, so the menu shows the ways across
+			for( UnsignedInt b = 0; b < layout.m_riverBridges.size(); b++ )
+			{
+				const RMGPoint& from = layout.m_riverBridges[b].first;
+				const RMGPoint& to = layout.m_riverBridges[b].second;
+				const Real dx = to.m_cellX - from.m_cellX, dy = to.m_cellY - from.m_cellY, span = sqrtf( dx * dx + dy * dy );
+				const Real vx = (Real)( cellX - RMG_BORDER_CELLS ) - from.m_cellX, vy = (Real)( cellY - RMG_BORDER_CELLS ) - from.m_cellY;
+				const Real along = ( vx * dx + vy * dy ) / span;
+				if( along >= 0.0f && along <= span && fabsf( vx * dy - vy * dx ) / span <= RMG_BRIDGE_SIDE )
+					colour = theBridgeColour;
+			}
 
 			// Cheap relief: the higher the ground, the lighter the pixel.
 			Real shade = 0.70f + 0.60f * (height - RMG_BASE_HEIGHT) / (RMG_AMPLITUDE * 2.0f);

@@ -152,7 +152,7 @@ Every computer player used to be paid extra for the money its trucks brought hom
 
 ## Mac and Linux builds on the download page
 
-Playing on a Mac or on Linux used to mean building the game from source. Every release now comes with a ready Mac app and a Linux AppImage that runs on the Steam Deck and any desktop Linux of the last five years, both on the download page and on the GitHub release. They play the same matches, replays and LAN games as Windows and find your Zero Hour by themselves. The Mac app is not notarised by Apple, so the first start needs one extra click, which the download page shows. The upscaled art is not part of either yet.
+Playing on a Mac or on Linux used to mean building the game from source. Every release now comes with a ready Mac app and a Linux AppImage that runs on the Steam Deck and any desktop Linux of the last five years, both on the download page and on the GitHub release. They play the same matches, replays and LAN games as Windows and find your Zero Hour by themselves. The Mac app is not notarised by Apple, so the first start needs one extra click, which the download page shows. The upscaled art is not part of either yet. A Mac whose network refused the game's way of picking a LAN adapter used to send nothing at all, so its LAN rooms stayed empty; it now falls back to the system's own broadcast route (Simon Waldherr's fix).
 
 ## Online sign-in on networks that block the game's ports
 

@@ -40,6 +40,36 @@ else()
   endif()
 endif()
 
+# Optional fixed scheduling target for experiments on Apple silicon. Keep the
+# compiler's default when unset so release builds do not depend on the build Mac.
+if(ZH_PLATFORM_MACOS)
+  set(ZH_MACOS_TUNE_CPU "" CACHE STRING "Explicit Apple silicon scheduling target (apple-m1 through apple-m5)")
+  if(NOT "${ZH_MACOS_TUNE_CPU}" STREQUAL "")
+    if(NOT ZH_MACOS_TUNE_CPU MATCHES "^apple-m[1-5]$")
+      message(FATAL_ERROR "ZH_MACOS_TUNE_CPU must be empty or apple-m1 through apple-m5.")
+    endif()
+
+    set(_zh_macos_arch "${CMAKE_OSX_ARCHITECTURES}")
+    if("${_zh_macos_arch}" STREQUAL "")
+      set(_zh_macos_arch "${CMAKE_SYSTEM_PROCESSOR}")
+    endif()
+    if(NOT _zh_macos_arch MATCHES "^(arm64|aarch64)$")
+      message(FATAL_ERROR "ZH_MACOS_TUNE_CPU requires a single arm64 macOS target.")
+    endif()
+
+    include(CheckCCompilerFlag)
+    include(CheckCXXCompilerFlag)
+    set(_zh_macos_tune_flag "-mtune=${ZH_MACOS_TUNE_CPU}")
+    string(MAKE_C_IDENTIFIER "ZH_HAS_${ZH_MACOS_TUNE_CPU}_TUNING" _zh_macos_tune_check)
+    check_c_compiler_flag("${_zh_macos_tune_flag}" "${_zh_macos_tune_check}_C")
+    check_cxx_compiler_flag("${_zh_macos_tune_flag}" "${_zh_macos_tune_check}_CXX")
+    if(NOT ${_zh_macos_tune_check}_C OR NOT ${_zh_macos_tune_check}_CXX)
+      message(FATAL_ERROR "Both C and C++ compilers must support ${_zh_macos_tune_flag}.")
+    endif()
+    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:${_zh_macos_tune_flag}>")
+  endif()
+endif()
+
 # The other half of the split.  A target that only Windows can build is gated out below; a target
 # whose sources do not compile under clang *yet* is a different thing, and this is it.  Those stay
 # defined on macOS, so that tasks B1-B6 have something to drive with --target and see real errors

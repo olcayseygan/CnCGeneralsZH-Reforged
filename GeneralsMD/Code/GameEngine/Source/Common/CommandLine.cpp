@@ -2629,13 +2629,15 @@ Int parseDayNight(char *args[], int num)
 	 pace and taken to the nearest of PLAYER_GAME_SPEED_PERCENTS (100, 125, 150, 200).  The game time
 	 each tick advances: the match still ticks LOGICFRAMES_PER_SECOND times a second, its CRC differs per
 	 speed, and the replay carries the speed (GS=).  A -netgame run plays it as its room's speed (SP=),
-	 and without it a LAN room's retail pace (LANAPI::StartAutomatedGame).  Not
+	 and without it a LAN room's retail pace (LANAPI::StartAutomatedGame); a -netgame run also takes a
+	 room's slow pick, 50 or 75, which an -autoskirmish clamps to 100.  Not
 	 -turbo, which fast-forwards a drawing run as fast as it goes. */
 Int parseGameSpeed(char *args[], int num)
 {
 	if (TheWritableGlobalData && num > 1)
 	{
-		TheWritableGlobalData->m_autoSkirmishGameSpeedPercent = ClampPlayerGameSpeedPercent( atoi( args[1] ) );
+		const Int asked = atoi( args[1] );
+		TheWritableGlobalData->m_autoSkirmishGameSpeedPercent = GameSpeed_isRoomSlow( asked ) ? asked : ClampPlayerGameSpeedPercent( asked );
 		return 2;
 	}
 	return 1;

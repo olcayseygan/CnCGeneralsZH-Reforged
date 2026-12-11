@@ -978,7 +978,7 @@ static void startAutoSkirmish( Int numPlayersWanted )
 	TheSkirmishGameInfo->setDeathmatchTarget( findEarlyCommandLineValue( L"-dmtarget", kothValue, sizeof( kothValue ) ) ? Deathmatch_clampTarget( atoi( kothValue ) ) : 0 );
 	TheSkirmishGameInfo->setDeathmatchMinutes( findEarlyCommandLineValue( L"-dmminutes", kothValue, sizeof( kothValue ) ) ? Deathmatch_clampMinutes( atoi( kothValue ) ) : (Int)DEATHMATCH_MINUTES_ROOM );
 	TheSkirmishGameInfo->setSuperweaponRestriction( (UnsignedShort)TheGlobalData->m_superweapons );
-	TheSkirmishGameInfo->setGameSpeedPercent( TheGlobalData->m_autoSkirmishGameSpeedPercent );
+	TheSkirmishGameInfo->setGameSpeedPercent( ClampPlayerGameSpeedPercent( TheGlobalData->m_autoSkirmishGameSpeedPercent ) );	// a room's slow pick is no skirmish speed
 	if (TheGlobalData->m_startingCash > 0)
 	{
 		Money cash;
@@ -1977,11 +1977,20 @@ Int GameEngine_matchFramesPerSecond( void )
 	return fps > 1000 ? 1000 : fps;
 }
 
+Int GameEngine_roomFramesPerSecond( Int roomSpeedPercent )
+{
+	const Int fps = GameEngine_matchFramesPerSecond();
+	if (!GameSpeed_isRoomSlow( roomSpeedPercent ))
+		return fps;
+	const Int slowed = ( fps * roomSpeedPercent + RETAIL_GAME_SPEED_PERCENT / 2 ) / RETAIL_GAME_SPEED_PERCENT;
+	return slowed > 0 ? slowed : 1;
+}
+
 void GameEngine_appendNewGameRates( GameMessage *msg, Int gameSpeedPercent )
 {
 	DEBUG_ASSERTCRASH( msg->getArgumentCount() == 3, ("MSG_NEW_GAME's rates go after its mode, difficulty and rank points") );
-	msg->appendIntegerArgument( GameEngine_matchFramesPerSecond() );
-	msg->appendIntegerArgument( ClampPlayerGameSpeedPercent( gameSpeedPercent ) );
+	msg->appendIntegerArgument( GameEngine_roomFramesPerSecond( gameSpeedPercent ) );
+	msg->appendIntegerArgument( ClampPlayerGameSpeedPercent( GameSpeed_ofRoomPick( gameSpeedPercent ) ) );
 }
 
 Int GameEngine_missionFramesPerSecond( Int askedRetailFps, Int matchFps )
@@ -2026,11 +2035,11 @@ static Bool lastPassWasFast( void );	// below, beside s_passWasFast
 	 recorded (or the speed keys' share of that), so their animations follow the pacer as a mission's do,
 	 both ways.  A pass that ran a tick a pass (replay fast-forward, a seek, -turbo, -headless) has no
 	 pacer and keeps the wall clock, 1, so a -turbo proof shot keeps its animation phase.  A network game
-	 keeps the native tick. */
+	 follows its room's rate the same way: the native tick, or fewer at a room's slow pick (0.5x is 15). */
 Real GameEngine_missionTimeRate( void )
 {
-	if (TheGameLogic == NULL || TheNetwork != NULL || lastPassWasFast()
-			|| !( TheGameLogic->isInSinglePlayerGame() || TheGameLogic->isInSkirmishGame() || TheGameLogic->isInReplayGame() ))
+	if (TheGameLogic == NULL || lastPassWasFast()
+			|| !( TheNetwork != NULL || TheGameLogic->isInSinglePlayerGame() || TheGameLogic->isInSkirmishGame() || TheGameLogic->isInReplayGame() ))
 		return 1.0f;
 	const Int fps = pacedFramesPerSecond( TheGameEngine->getFramesPerSecondLimit() );
 	return fps > 0 ? (Real)fps / (Real)LOGICFRAMES_PER_SECOND : 1.0f;

@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Half speed and three-quarter speed in LAN and custom rooms
+
+A player asked for a slower game to learn in and to watch. The host of a LAN room or a custom online room can now pick 0.5x or 0.75x beside 1.0x to 2.0x, and everyone in the room plays at that pace. Nothing about the battle changes: a unit fires, builds and moves exactly as at 1.0x, only over twice the real time at 0.5x, so the match, its replay and its result are a 1.0x match played slowly. Two machines in a test match at 0.5x ran 14.7 game ticks a second each, against 30 at 1.0x, with no out-of-sync. Quick Match, Play vs AI and skirmish keep their usual list.
+
 ## Units cross a bridge to its far end
 
 The pathfinder looks six cells ahead, and near the far end of a bridge those cells are on the ground, so it put a unit on the ground while it was still on the deck. Over water the unit dropped under the bridge; over a bank it rocked on the spot for the rest of the match, as players saw on the eastern bridge of Dr. Thrax's Challenge map. A unit now stays on the deck until it steps off the end. On a test map with bridges over a trench, eight Rangers sent across used to leave one stuck mid-deck; now all eight arrive, and so does every tank, Humvee and Missile Defender sent the same way.

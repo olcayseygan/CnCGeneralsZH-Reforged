@@ -7027,6 +7027,55 @@ TEST(match_pace_is_frames_per_second_limit_at_every_game_speed)
 	TheWritableGlobalData = saved;
 }
 
+TEST(slow_room_speeds_are_retail_game_speed_on_fewer_ticks)
+{
+	/* 0.5x and 0.75x, a LAN or custom online room's slow picks, are wall pacing alone: MSG_NEW_GAME gets
+	   retail's game speed, so the simulation and its CRC are 1.0x's, and the room ticks that share of the
+	   match's frames a second (15 and 23 at 30).  Every other pick ticks the match's frames. */
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	TheWritableGlobalData->m_framesPerSecondLimit = LOGICFRAMES_PER_SECOND;
+
+	for( Int i = 0; i < ROOM_SLOW_GAME_SPEED_COUNT; ++i )
+	{
+		const Int pick = ROOM_SLOW_GAME_SPEED_PERCENTS[ i ];
+		CHECK( GameSpeed_isRoomSlow( pick ) );
+		CHECK( GameSpeed_isRoomAllowed( pick ) );
+		CHECK( !GameSpeed_isAllowed( pick ) );		// never a game speed: no save or replay field of its own
+		CHECK_EQ( ClampPlayerGameSpeedPercent( GameSpeed_ofRoomPick( pick ) ), (Int)RETAIL_GAME_SPEED_PERCENT );
+	}
+	CHECK_EQ( GameEngine_roomFramesPerSecond( 50 ), ( (Int)LOGICFRAMES_PER_SECOND + 1 ) / 2 );
+	CHECK_EQ( GameEngine_roomFramesPerSecond( 75 ), ( (Int)LOGICFRAMES_PER_SECOND * 75 + 50 ) / 100 );
+	if( LOGICFRAMES_PER_SECOND == 30 )
+	{
+		CHECK_EQ( GameEngine_roomFramesPerSecond( 50 ), 15 );
+		CHECK_EQ( GameEngine_roomFramesPerSecond( 75 ), 23 );
+	}
+	for( Int i = 0; i < PLAYER_GAME_SPEED_COUNT; ++i )
+	{
+		const Int pick = PLAYER_GAME_SPEED_PERCENTS[ i ];
+		CHECK( !GameSpeed_isRoomSlow( pick ) );
+		CHECK_EQ( GameSpeed_ofRoomPick( pick ), pick );
+		CHECK_EQ( GameEngine_roomFramesPerSecond( pick ), (Int)LOGICFRAMES_PER_SECOND );
+	}
+	// -fps for a test scales the slow room too
+	TheWritableGlobalData->m_framesPerSecondLimit = 2 * LOGICFRAMES_PER_SECOND;
+	CHECK_EQ( GameEngine_roomFramesPerSecond( 50 ), (Int)LOGICFRAMES_PER_SECOND );
+
+	// a room's setter keeps the slow picks and still snaps anything else to a player's speed
+	SkirmishGameInfo room;
+	room.init();
+	room.setGameSpeedPercent( 50 );
+	CHECK_EQ( room.getGameSpeedPercent(), 50 );
+	room.setGameSpeedPercent( 75 );
+	CHECK_EQ( room.getGameSpeedPercent(), 75 );
+	room.setGameSpeedPercent( 60 );
+	CHECK_EQ( room.getGameSpeedPercent(), (Int)RETAIL_GAME_SPEED_PERCENT );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
 TEST(ranked_matches_play_retail_pace_and_custom_rooms_stay_native)
 {
 	/* A LAN game, a Quick Match and a Play vs AI match play RETAIL_GAME_SPEED_PERCENT, retail's own
@@ -31051,6 +31100,29 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 		full.setTechRespawn( 10 );
 		full.setSupplyPileLimit( 3 );
 		full.setStartShrouded( TRUE );
+	/* A LAN or custom online room's slow picks travel as SP=50 and SP=75 and come back as themselves (the
+		 engine plays them as retail's game speed on fewer ticks a wall second); a speed no build offers
+		 still refuses the string, and the room's default writes no SP at all. */
+	CHECK( strstr( picked.str(), "SP=" ) == NULL );
+	const Int slowPicks[] = { 50, 75 };
+	for( Int i = 0; i < 2; ++i )
+	{
+		host.setGameSpeedPercent( slowPicks[ i ] );
+		CHECK_EQ( host.getGameSpeedPercent(), slowPicks[ i ] );
+		const AsciiString slow = GameInfoOptionsString( &host, mapPath, 0 );
+		AsciiString key;
+		key.format( "SP=%d;", slowPicks[ i ] );
+		CHECK( strstr( slow.str(), key.str() ) != NULL );
+		CHECK( ParseAsciiStringToGameInfo( &guest, slow ) );
+		CHECK_EQ( guest.getGameSpeedPercent(), slowPicks[ i ] );
+	}
+	host.setGameSpeedPercent( host.getDefaultGameSpeedPercent() );
+	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	CHECK_EQ( guest.getGameSpeedPercent(), guest.getDefaultGameSpeedPercent() );
+	AsciiString unknownSpeed = picked;
+	unknownSpeed.concat( "SP=60;" );
+	CHECK( !ParseAsciiStringToGameInfo( &guest, unknownSpeed ) );
+
 		full.setDayNight( TRUE );
 		full.setSupplyRegrow( FALSE );	// off is the longer string
 		full.setGameSpeedPercent( PLAYER_GAME_SPEED_PERCENTS[ PLAYER_GAME_SPEED_COUNT - 1 ] );

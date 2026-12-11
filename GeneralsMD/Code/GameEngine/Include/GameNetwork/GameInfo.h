@@ -402,8 +402,10 @@ public:
   // Match sets RETAIL_GAME_SPEED_PERCENT.  The options string carries it as SP=<percent> only when it is
   // not the room kind's own (getDefaultGameSpeedPercent), so a room left at its default writes what it
   // always wrote; it reaches the engine as MSG_NEW_GAME's game speed and the replay as its GS= field.
+  // A LAN or custom online room's host may also pick 50 or 75 (GameSpeed_isRoomSlow), which plays
+  // retail's game speed on fewer ticks a wall second; a skirmish lobby never offers them.
   Int getGameSpeedPercent( void ) const { return m_gameSpeedPercent; }
-  void setGameSpeedPercent( Int percent ) { m_gameSpeedPercent = ClampPlayerGameSpeedPercent( percent ); }
+  void setGameSpeedPercent( Int percent ) { m_gameSpeedPercent = GameSpeed_isRoomSlow( percent ) ? percent : ClampPlayerGameSpeedPercent( percent ); }
   // The speed a room starts at and an options string without SP= means: native for a skirmish or a
   // custom online room, retail's for a LAN game and a Quick Match.
   virtual Int getDefaultGameSpeedPercent( void ) const { return NATIVE_GAME_SPEED_PERCENT; }

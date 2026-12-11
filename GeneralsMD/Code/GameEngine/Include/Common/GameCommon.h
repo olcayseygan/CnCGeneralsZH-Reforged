@@ -325,6 +325,28 @@ inline Int ClampPlayerGameSpeedPercent( Int percent )
 }
 
 // ----------------------------------------------------------------------------------------------
+// A LAN room and a custom online room also offer speeds under retail's, by wall pacing alone: the
+// match plays RETAIL_GAME_SPEED_PERCENT, so its simulation, CRC, save and replay are 1.0x's, and it
+// ticks that share of the match's frames a wall second (GameEngine_roomFramesPerSecond: 15 and 23 at
+// 30).  They are no game speed (the rules above keep 100 the floor); only a room's options carry them,
+// as SP=, and MSG_NEW_GAME turns them into retail's speed and a lower frame rate.
+static constexpr Int ROOM_SLOW_GAME_SPEED_PERCENTS[] = { 50, 75 };
+enum { ROOM_SLOW_GAME_SPEED_COUNT = sizeof( ROOM_SLOW_GAME_SPEED_PERCENTS ) / sizeof( ROOM_SLOW_GAME_SPEED_PERCENTS[ 0 ] ) };
+constexpr Bool GameSpeed_isRoomSlow( Int percent )
+{
+	for( Int i = 0; i < ROOM_SLOW_GAME_SPEED_COUNT; ++i )
+		if( ROOM_SLOW_GAME_SPEED_PERCENTS[ i ] == percent )
+			return true;
+	return false;
+}
+/// a speed a LAN or custom online room may pick: a player's, or one of the slow ones
+constexpr Bool GameSpeed_isRoomAllowed( Int percent ) { return GameSpeed_isAllowed( percent ) || GameSpeed_isRoomSlow( percent ); }
+/// the game speed a room's pick plays: a slow one plays retail's
+constexpr Int GameSpeed_ofRoomPick( Int percent ) { return GameSpeed_isRoomSlow( percent ) ? (Int)RETAIL_GAME_SPEED_PERCENT : percent; }
+static_assert( GameSpeed_ofRoomPick( 50 ) == RETAIL_GAME_SPEED_PERCENT && !GameSpeed_isAllowed( 50 ) && !GameSpeed_isAllowed( 75 ),
+	"a slow room speed is wall pacing over retail's game speed, never a game speed of its own" );
+
+// ----------------------------------------------------------------------------------------------
 // note that this returns a REAL value, not an int... most callers will want to
 // call ceil() on the result, so that partial frames get converted to full frames!
 // These four take game time (data durations and speeds); at GAME_SPEED_PERCENT 100 each is the

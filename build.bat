@@ -5,7 +5,9 @@ rem Build C&C Generals Zero Hour, x64 (or ARM64: PLATFORM below). Double-click i
 rem
 rem   build.bat                    configure (if needed) + build Release
 rem   build.bat Debug              build another config (Release|RelWithDebInfo|Debug)
-rem   build.bat Release test       build, then run ctest
+rem   build.bat Release test       build, then run every ctest entry, side by side
+rem   build.bat Release test changed   the same, leaving out the map generator's slow entries when
+rem                                nothing of the generator changed since main (Tools\changed-tests.ps1)
 rem   build.bat Release generals   build a single target
 rem   build.bat clean              delete the build tree and configure from scratch
 rem
@@ -47,6 +49,7 @@ if not defined BUILD if /i "%PLATFORM%"=="ARM64" set "BUILD=%ROOT%build-arm64"
 if not defined BUILD set "BUILD=%ROOT%build64"
 set "CONFIG=%~1"
 set "ARG2=%~2"
+set "ARG3=%~3"
 
 if /i "%CONFIG%"=="clean" (
     echo [build] removing %BUILD%
@@ -131,8 +134,15 @@ if defined RUNTESTS (
     rem ctest lives beside cmake. It is not on PATH when cmake came from the VS2022 install,
     rem and "cmake -E chdir ctest" then fails with a bare "no such file or directory".
     for %%I in ("%CMAKE%") do set "CTEST=%%~dpIctest.exe"
-    echo [build] running !CTEST!
-    "!CTEST!" --test-dir "%BUILD%" -C %CONFIG% --output-on-failure
+    set "CTEST_PICK="
+    if /i "%ARG3%"=="changed" (
+        for /f %%P in ('powershell -NoProfile -ExecutionPolicy Bypass -File "%SRC%\Tools\changed-tests.ps1"') do (
+            if "%%P"=="skip-rmg" set "CTEST_PICK=-LE rmg"
+        )
+    )
+    rem -j: test_gameengine runs as shards and one entry per slow test, which only pays side by side
+    echo [build] running !CTEST! -j %NUMBER_OF_PROCESSORS% !CTEST_PICK!
+    "!CTEST!" --test-dir "%BUILD%" -C %CONFIG% --output-on-failure -j %NUMBER_OF_PROCESSORS% !CTEST_PICK!
     if !errorlevel! neq 0 (
         echo [build] ERROR: tests failed.
         goto :fail

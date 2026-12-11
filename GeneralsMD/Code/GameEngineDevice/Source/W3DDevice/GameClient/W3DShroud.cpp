@@ -672,7 +672,7 @@ script that asks for the border shrouded (setBorderShroudLevel with ShroudAlpha)
 one that clears it gets it clear. */
 W3DShroudLevel W3DShroud::defaultBorderShroudLevel(void)
 {
-	const Int BORDER_UNDER_FOG = 20;	// levels darker than FogAlpha: 107 at the default 127
+	const Int BORDER_UNDER_FOG = 32;	// levels darker than FogAlpha: 95 at the default 127
 	const Int fog = (Int)TheGlobalData->m_fogAlpha - BORDER_UNDER_FOG;
 	const Int shroud = (Int)TheGlobalData->m_shroudAlpha;
 	return (W3DShroudLevel)(fog > shroud ? fog : shroud);

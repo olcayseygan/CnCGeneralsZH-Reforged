@@ -13147,6 +13147,8 @@ struct RMGParse
 	std::vector<RMGBlendEntry> m_blends;		///< the table itself, entry 0 excepted
 	std::vector<Coord3D> m_waterPoints;			///< first point of each water area
 	std::vector< std::vector<Coord3D> > m_waterPolygons;	///< and every point of it
+	std::vector<Bool> m_waterRivers;			///< whether each is a WorldBuilder river
+	std::vector<Int> m_waterRiverStarts;		///< and its river start
 	std::vector<Coord3D> m_objectPositions;
 	std::vector<Real> m_objectAngles;
 	std::vector<Int> m_objectFlags;				///< the road flags, for the objects that carry them
@@ -13325,8 +13327,8 @@ static Bool RMGParseWaterAreas( DataChunkInput &file, DataChunkInfo *info, void 
 		const Bool water = file.readByte() == 1;
 		CHECK( water || name.startsWith( "InnerPerimeter" ) || name.startsWith( "OuterPerimeter" ) || name.startsWith( "LaneWar_" )
 			|| name.startsWith( "AOD_" ) );
-		file.readByte();								// not a river
-		file.readInt();									// river start
+		const Bool river = file.readByte() != 0;
+		const Int riverStart = file.readInt();
 
 		Int numPoints = file.readInt();
 		CHECK( numPoints >= 3 );
@@ -13348,6 +13350,8 @@ static Bool RMGParseWaterAreas( DataChunkInput &file, DataChunkInfo *info, void 
 		{
 			theRMGParse.m_numWaterAreas++;
 			theRMGParse.m_waterPolygons.push_back( polygon );
+			theRMGParse.m_waterRivers.push_back( river );
+			theRMGParse.m_waterRiverStarts.push_back( riverStart );
 		}
 		else if( name.startsWith( "LaneWar_" ) || name.startsWith( "AOD_" ) )
 		{
@@ -15779,7 +15783,8 @@ TEST(eight_players_sit_on_a_ring_not_in_the_corners)
 }
 
 /// Whether a point falls inside one of the map's water polygons, by the usual crossing count.
-static Bool insideAWaterArea( Real x, Real y )
+/// the water area a point lies in, or -1
+static Int waterAreaAt( Real x, Real y )
 {
 	for( Int area = 0; area < (Int)theRMGParse.m_waterPolygons.size(); area++ )
 	{
@@ -15799,10 +15804,15 @@ static Bool insideAWaterArea( Real x, Real y )
 		}
 
 		if( inside )
-			return TRUE;
+			return area;
 	}
 
-	return FALSE;
+	return -1;
+}
+
+static Bool insideAWaterArea( Real x, Real y )
+{
+	return waterAreaAt( x, y ) >= 0;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -16183,6 +16193,84 @@ TEST(a_ford_takes_the_short_stretch_beside_it_rather_than_leave_a_pond)
 			// a wetland's pool is round and under RMG_WET_POOL_FILL's reach, far smaller than the old stubs
 			CHECK( cells >= 800.0f || cells < 200.0f );
 		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The river went out as a water area traced round its cells, and the engine carries only a
+	WorldBuilder river on past the heightmap's edge (WaterRenderObjClass::addSkirtRivers), so the water
+	stopped dead at the edge of every generated map. Every stretch is a river now, laid as the River
+	tool lays one: start 0, rows of two points, no edge crossing another, and the two stretches at the
+	line's ends finish out in the border band, where the skirt picks them up. */
+//-------------------------------------------------------------------------------------------------
+TEST(a_generated_river_is_a_worldbuilder_river_that_runs_off_the_map)
+{
+	CHECK( bootOnce() );
+
+	// seed 7 is the 2-player map whose river stopped at the edge; 77 and 120 have fords across theirs
+	static const Int theMaps[][2] = { { 7, 2 }, { 77, 4 }, { 120, 4 } };
+	for( Int m = 0; m < 3; m++ )
+	{
+		RandomMapSettings settings;
+		settings.m_seed = theMaps[m][0];
+		settings.m_numPlayers = theMaps[m][1];
+		settings.m_playableCells = RandomMapGenerator::cellsFor( RANDOM_MAP_SIZE_NORMAL, settings.m_numPlayers );
+
+		std::vector<char> bytes;
+		RandomMapGenerator::generate( settings, bytes );
+		parseGeneratedMap( bytes );
+
+		const Real edge = (Real)settings.m_playableCells * MAP_XY_FACTOR;
+		Int rivers = 0, endsInTheBorder = 0;
+		for( Int area = 0; area < (Int)theRMGParse.m_waterPolygons.size(); area++ )
+		{
+			if( !theRMGParse.m_waterRivers[area] )
+				continue;
+			rivers++;
+			const std::vector<Coord3D>& polygon = theRMGParse.m_waterPolygons[area];
+			const Int n = (Int)polygon.size();
+			CHECK_EQ( theRMGParse.m_waterRiverStarts[area], 0 );
+			CHECK( n >= 4 && n % 2 == 0 );
+
+			// a polygon that crosses itself floods the wrong cells and draws its rows twisted
+			auto turn = []( const Coord3D& a, const Coord3D& b, const Coord3D& c ) -> Real
+			{
+				return ( b.x - a.x ) * ( c.y - a.y ) - ( b.y - a.y ) * ( c.x - a.x );
+			};
+			Int crossings = 0;
+			for( Int i = 0; i < n; i++ )
+			{
+				for( Int j = i + 2; j < n; j++ )
+				{
+					if( i == 0 && j == n - 1 )
+						continue;
+					const Coord3D& a = polygon[i];
+					const Coord3D& b = polygon[( i + 1 ) % n];
+					const Coord3D& c = polygon[j];
+					const Coord3D& d = polygon[( j + 1 ) % n];
+					if( turn( a, b, c ) * turn( a, b, d ) < 0.0f && turn( c, d, a ) * turn( c, d, b ) < 0.0f )
+						crossings++;
+				}
+			}
+			if( crossings != 0 )
+				printf( "  seed %d: river area %d crosses itself %d times\n", settings.m_seed, area, crossings );
+			CHECK_EQ( crossings, 0 );
+
+			// the first row is points 0 and 1, the last points n/2 and n/2 + 1
+			const Int lastOuter = n / 2, lastInner = n / 2 + 1;
+			const Real ends[2][2] = {
+				{ 0.5f * ( polygon[0].x + polygon[1].x ), 0.5f * ( polygon[0].y + polygon[1].y ) },
+				{ 0.5f * ( polygon[lastOuter].x + polygon[lastInner % n].x ), 0.5f * ( polygon[lastOuter].y + polygon[lastInner % n].y ) } };
+			for( Int e = 0; e < 2; e++ )
+			{
+				if( ends[e][0] < 0.0f || ends[e][1] < 0.0f || ends[e][0] > edge || ends[e][1] > edge )
+					endsInTheBorder++;
+			}
+		}
+		if( endsInTheBorder != 2 )
+			printf( "  seed %d: %d rivers, %d ends in the border\n", settings.m_seed, rivers, endsInTheBorder );
+		CHECK( rivers >= 1 );
+		CHECK_EQ( endsInTheBorder, 2 );
 	}
 }
 
@@ -16681,7 +16769,10 @@ TEST(a_map_cache_entry_reads_twelve_start_spots)
 //-------------------------------------------------------------------------------------------------
 /** A generated map is not playable if a start cannot walk to the money, or has only one way out
 	of its own base. The flood here is the pathfinder's own: four neighbours, a cliff when the
-	cell's corners span more than PATHFIND_CLIFF_SLOPE_LIMIT_F, and water polygons are closed.
+	cell's corners span more than PATHFIND_CLIFF_SLOPE_LIMIT_F, and water when any corner lies in a
+	water area and under its surface (Pathfinder::classifyMapCell, TerrainLogic::isUnderwater).
+	Closing every corner inside a polygon, as this once did, shut a ford whose bank stood dry under
+	the river's edge, which the game walks: seed 314189's two seats.
 	RMGFloodFillFromFirstStart ignores water, so a dock on an island still counted as reached. */
 //-------------------------------------------------------------------------------------------------
 static void RMGWorldToCell( const Coord3D& world, Int *cellX, Int *cellY )
@@ -16697,10 +16788,16 @@ static Bool RMGCellIsWalkable( Int x, Int y )
 	if( RMGCellSpan( x, y ) > 9.8f )
 		return FALSE;
 
-	Real worldX = (Real)(x - theRMGParse.m_border) * MAP_XY_FACTOR;
-	Real worldY = (Real)(y - theRMGParse.m_border) * MAP_XY_FACTOR;
-	if( insideAWaterArea( worldX, worldY ) )
-		return FALSE;
+	for( Int corner = 0; corner < 4; corner++ )
+	{
+		const Int cornerX = x + ( corner & 1 );
+		const Int cornerY = y + ( corner >> 1 );
+		const Int area = waterAreaAt( (Real)( cornerX - theRMGParse.m_border ) * MAP_XY_FACTOR,
+			(Real)( cornerY - theRMGParse.m_border ) * MAP_XY_FACTOR );
+		const Real ground = (Real)theRMGParse.m_heights[cornerY * theRMGParse.m_width + cornerX] * MAP_HEIGHT_SCALE;
+		if( area >= 0 && ground < theRMGParse.m_waterPolygons[area][0].z )
+			return FALSE;
+	}
 
 	return TRUE;
 }
@@ -17170,16 +17267,16 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 {
 	CHECK( bootOnce() );
 
-	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 30 );
+	CHECK_EQ( RANDOM_MAP_GENERATOR_VERSION, 31 );
 
 	struct RMGFingerprint { Int m_seed, m_players, m_cells, m_style; UnsignedInt m_crc; };
 	static const RMGFingerprint theFingerprints[] =
 	{
-		{ 0, 2, 64, 0, 0xF2BC9150 },
-		{ 12345, 4, 96, 0, 0x0DBA7ACB },
-		{ 7, 8, 128, 0, 0x90C65B4E },
-		{ 7, 4, 200, 1, 0xAC130315 },
-		{ 7, 6, 0, 6, 0x374F06AF },		// sym3, the symmetric team map for three teams of two
+		{ 0, 2, 64, 0, 0xF2BC91D0 },
+		{ 12345, 4, 96, 0, 0x9C19D710 },
+		{ 7, 8, 128, 0, 0x647E3893 },
+		{ 7, 4, 200, 1, 0xAC130715 },
+		{ 7, 6, 0, 6, 0x774F06AF },		// sym3, the symmetric team map for three teams of two
 	};
 	const Int numFingerprints = sizeof(theFingerprints) / sizeof(theFingerprints[0]);
 
@@ -17203,9 +17300,9 @@ TEST(the_generator_still_turns_a_seed_into_the_bytes_it_used_to)
 	struct LaneFingerprint { Int m_seed, m_players; const char *m_style; UnsignedInt m_crc; };
 	static const LaneFingerprint theLaneFingerprints[] =
 	{
-		{ 3, 2, "lane", 0xBA017A56 },
-		{ 3, 6, "lane", 0x9E605C38 },
-		{ 3, 2, "lanea1b12", 0xA0428E5D },
+		{ 3, 2, "lane", 0xB9DF7A36 },
+		{ 3, 6, "lane", 0x5E5E6436 },
+		{ 3, 2, "lanea1b12", 0x9C5289DD },
 	};
 	for( Int i = 0; i < (Int)( sizeof( theLaneFingerprints ) / sizeof( theLaneFingerprints[0] ) ); i++ )
 	{
@@ -17944,7 +18041,7 @@ TEST(a_template_map_comes_out_the_same_twice_and_every_start_walks_to_every_othe
 	// the bytes themselves, pinned like the generator's: a change here is a change to every template map's name
 	// Re-pinned for eadc837a1 (AOD bridges), whose version bump 28 -> 29 moved one bit of each, as it did
 	// the generator's own pins; the template map's bytes did not change.
-	static const UnsignedInt theTemplateFingerprints[2] = { 0x65944231u, 0xA21EC887u };
+	static const UnsignedInt theTemplateFingerprints[2] = { 0x65944A31u, 0xA222C887u };
 	for( Int players = 2; players <= 8; players += 6 )
 	{
 		RandomMapSettings settings;

@@ -77,15 +77,6 @@ void Direct3D11_Set_Terrain_Relief(bool) {}
 bool Direct3D11_Set_Terrain_Relief_Map(const unsigned char *, unsigned, unsigned) { return false; }
 bool Direct3D11_Holds_Terrain_Relief() { return false; }
 bool Direct3D11_Set_Terrain_Ledges_Map(const unsigned int *, unsigned, unsigned) { return false; }
-void Direct3D11_Set_Terrain_Procedural(bool) {}
-bool Direct3D11_Set_Terrain_Material_Map(const unsigned char *, unsigned, unsigned, const float *, unsigned) { return false; }
-bool Direct3D11_Holds_Terrain_Material_Map() { return false; }
-bool Direct3D11_Set_Terrain_Snow_Trails(const unsigned char *, unsigned, unsigned) { return false; }
-bool Direct3D11_Update_Terrain_Snow_Trails(const unsigned char *, unsigned, unsigned, unsigned, unsigned, unsigned) { return false; }
-bool Direct3D11_Holds_Terrain_Snow_Trails() { return false; }
-bool Direct3D11_Set_Terrain_Green_Cover(const unsigned char *, unsigned, unsigned) { return false; }
-void Direct3D11_Release_Terrain_Procedural() {}
-void Direct3D11_Set_Terrain_Road_Mode(unsigned) {}
 void Direct3D11_Set_Soft_Particles(bool) {}
 void Direct3D11_Take_Scene_Depth() {}
 void Direct3D11_Allow_Soft_Particles(bool) {}

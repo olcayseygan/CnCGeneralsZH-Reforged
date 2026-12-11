@@ -196,7 +196,6 @@ OPTION_BOOL_ACCESSORS( m_mapAwareWaveHeading )
 OPTION_BOOL_ACCESSORS( m_underwaterClarity )
 OPTION_BOOL_ACCESSORS( m_groundFoliage )
 OPTION_BOOL_ACCESSORS( m_terrainRelief )
-OPTION_BOOL_ACCESSORS( m_proceduralTerrain )
 OPTION_BOOL_ACCESSORS( m_ragdoll )
 OPTION_BOOL_ACCESSORS( m_groundMarks )
 OPTION_BOOL_ACCESSORS( m_firelight )
@@ -1007,10 +1006,6 @@ const OptionDef TheOptionCatalog[] =
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_terrainRelief, set_m_terrainRelief },
 
-	{ "ProceduralTerrain",				OPT_WND( "CheckProceduralTerrain" ), "GUI:ProceduralTerrain",
-		OPTION_BOOL, APPLY_LIVE, 0, 1,
-		get_m_proceduralTerrain, set_m_proceduralTerrain },
-
 	// A dying soldier goes limp and falls by the last hit instead of playing his death animation.
 	// W3DRagdoll asks at each death, so a switch mid-match reaches the next one and a body already
 	// falling finishes.  Client only: the logic never reads it, and the dead object is the same with
@@ -1215,7 +1210,6 @@ const GraphicsQualityRow TheGraphicsQualityTable[] =
 	// pairs at 1920x1080 windowed -noFPSLimit, RTX 2060: Golden Oasis 1.445 off, 1.372 on; Alpine
 	// Assault 0.696 off, 0.722 on, inside the baselines' wander
 	{ "CheckTerrainRelief",			0.0f,  {    0,    0,    0,    0,    0,    0,    0,    0,    1,    1,    1 } },
-	{ "CheckProceduralTerrain",	0.15f, {    0,    0,    0,    0,    0,    0,    0,    0,    1,    1,    1 } },
 	{ "ComboBoxTextureFilter",	0.1f,  {    0,    1,    2,    2,    2,    2,    2,    2,    2,    2,    2 } },
 	{ "ComboBoxBloom",					0.1f,  {    0,    1,    2,    2,    2,    2,    2,    2,    2,    2,    2 } },
 	{ "SliderAnisotropy",				0.1f,  {    2,    4,    8,   16,   16,   16,   16,   16,   16,   16,   16 } },
@@ -1671,7 +1665,6 @@ static const PhoneOptionRow ThePhoneOptionRows[] =
 	{ "ShadowsForParticles", TRUE },
 	{ "GroundFoliage", TRUE },
 	{ "TerrainRelief", TRUE },
-	{ "ProceduralTerrain", TRUE },
 	{ "Weather", TRUE },
 	{ "Atmosphere", TRUE },
 	{ "MapLight", TRUE },

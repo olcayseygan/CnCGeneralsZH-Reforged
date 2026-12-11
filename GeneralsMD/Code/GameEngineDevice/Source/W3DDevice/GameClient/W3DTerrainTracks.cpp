@@ -46,7 +46,6 @@
 //-----------------------------------------------------------------------------
 
 #include "W3DDevice/GameClient/W3DTerrainTracks.h"
-#include "WW3D2/dx11runtime.h"
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "Common/PerfTimer.h"
 #include "Common/GlobalData.h"
@@ -844,9 +843,6 @@ Try improving the fit to vertical surfaces like cliffs.
 		m_edgesToFlush = 0;
 		return;
 	}
-	// Where the ground drew procedural its trail map presses the treads in, so the old marks fade out
-	// over those cells and draw only on the rest (roads, asphalt, the classes it leaves alone).
-	const Bool trailsPressTreads = TerrainProceduralDrawn() && Direct3D11_Holds_Terrain_Snow_Trails();
 
 	Int	trackStartIndex;
 	Real distanceFade;
@@ -948,13 +944,6 @@ Try improving the fit to vertical surfaces like cliffs.
 					}
 
 					distanceFade *= mod->m_edges[index].alpha;	//adjust fade with distance from start of track
-					if (trailsPressTreads)
-					{
-						const Vector3 &left = mod->m_edges[index].endPointPos[0];
-						const Vector3 &right = mod->m_edges[index].endPointPos[1];
-						if (TerrainProceduralCoversPoint((left.X + right.X) * 0.5f, (left.Y + right.Y) * 0.5f))
-							distanceFade = 0.0f;
-					}
 
 					verts->x=endPoint->X;
 					verts->y=endPoint->Y;

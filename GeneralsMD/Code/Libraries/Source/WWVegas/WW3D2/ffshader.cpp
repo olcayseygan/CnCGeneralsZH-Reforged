@@ -256,8 +256,6 @@ bool CombinerShader_Generate(const CombinerDescription & description, CombinerSh
 		// SDL has no heights at t4; its ground keeps the vertex light.
 		supported.PixelPipeline.TerrainRelight = false;
 		supported.PixelPipeline.TerrainRelief = false;
-		supported.PixelPipeline.TerrainProcedural = false;
-		supported.PixelPipeline.TerrainRoadMode = 0;
 		return generate_combiners(supported, target, hlsl, true)
 			&& SDL3_Shader_Retarget(hlsl, false);
 	}
@@ -281,10 +279,6 @@ static bool generate_combiners(const CombinerDescription & description,
 	// The Ground Relief option over a draw whose stage 0 is the atlas (the 3-way tiles).
 	const bool relief = relight && description.PixelPipeline.TerrainRelief && description.StageCount > 0
 		&& description.Stages[0].TextureBound;
-	const bool procedural = relight && description.PixelPipeline.TerrainProcedural && description.StageCount > 0
-		&& description.Stages[0].TextureBound;
-	const unsigned road_mode = (relight && !procedural && !relief && description.StageCount > 0
-		&& description.Stages[0].TextureBound) ? description.PixelPipeline.TerrainRoadMode : 0u;
 	volumetric =volumetric && description.ShadowReceiving;
 	if (description.StageCount == 0 || description.StageCount > MAXIMUM_COMBINER_STAGES) {
 		return false;
@@ -324,18 +318,9 @@ static bool generate_combiners(const CombinerDescription & description,
 			snprintf(line, sizeof(line), "    texel = float4(1.0, 1.0, 1.0, 1.0);\n");
 		}
 		body += line;
-		if (stage == 0 && procedural && source.TextureBound) {
-			body += "    if (proc_slot0 > 0u) texel.rgb = proc_c0;\n";
-		}
-		else if (stage == 0 && road_mode > 0u && source.TextureBound) {
-			body += road_mode > 1u
-				? "    texel.rgb = terrain_proc_road(texel, road_w.xy, road_fw, 2.0, terrain_road_slope);\n"
-				: "    texel.rgb = terrain_proc_road(texel, road_w.xy, road_fw, 1.0, terrain_road_slope);\n";
-		}
 		// The Ground Relief option's ledges over the atlas's texel, as the two layer ground draws them.
 		if (stage == 0 && relief && source.TextureBound) {
-			body += procedural ? "    texel = terrain_proc_ledge(texel, proc_w, proc_fw);\n"
-				: "    texel = terrain_ledge(texel);\n";
+			body += "    texel = terrain_ledge(texel);\n";
 		}
 		// The paint, kept for the team glow's brightness: a later stage's texel is a detail or an
 		// environment map, not the house colour's pattern.
@@ -461,18 +446,10 @@ static bool generate_combiners(const CombinerDescription & description,
 			hlsl += FIRE_LOOK_SAMPLING;
 		}
 		if (relief) {
-			hlsl += procedural ? TERRAIN_RELIEF_PROC_SAMPLING : TERRAIN_RELIEF_SAMPLING;
+			hlsl += TERRAIN_RELIEF_SAMPLING;
 		}
 		else if (relight) {
-			if (procedural) {
-				hlsl += TERRAIN_RELIGHT_PROC_SAMPLING;
-			}
-			else if (road_mode > 0u) {
-				hlsl += TERRAIN_RELIGHT_ROAD_SAMPLING;
-			}
-			else {
-				hlsl += TERRAIN_RELIGHT_SAMPLING;
-			}
+			hlsl += TERRAIN_RELIGHT_SAMPLING;
 		}
 	}
 	else {
@@ -519,26 +496,8 @@ static bool generate_combiners(const CombinerDescription & description,
 	hlsl +=
 		"{\n"
 		"    float4 texel;\n";
-	if (procedural) {
-		hlsl += TERRAIN_PROC_PREPARE_FF;
-		if (relief) {
-			hlsl +=
-				"    float3 relief0 = terrain_relief_texel(input.TexCoord0);\n"
-				"    if (proc_slot0 > 0u) relief0 = float3(0.0, 0.0, proc_h0);\n"
-				"    input.Diffuse.rgb = terrain_relight(input.Position, input.Diffuse.rgb, input.TexCoord0, relief0.xy);\n";
-		}
-		else {
-			hlsl += TERRAIN_RELIGHT_APPLY;
-		}
-	}
-	else if (relief) {
+	if (relief) {
 		hlsl += TERRAIN_RELIEF_APPLY_ONE_LAYER;
-	}
-	else if (road_mode > 0u) {
-		hlsl +=
-			"    float3 road_w = terrain_road_world(input.Position);\n"
-			"    float road_fw = max(length(ddx(road_w.xy)), length(ddy(road_w.xy)));\n"
-			TERRAIN_RELIGHT_APPLY;
 	}
 	else if (relight) {
 		hlsl += TERRAIN_RELIGHT_APPLY;
@@ -660,21 +619,14 @@ bool CombinerShader_Append_Pixel_Pipeline(const PixelPipelineDescription & pipel
 
 std::string CombinerShader_Pipeline_Key(const PixelPipelineDescription & pipeline)
 {
-	char field[44];
-	const char * road_tag = "";
-	if (pipeline.TerrainRelight && !pipeline.TerrainProcedural && !pipeline.TerrainRelief) {
-		if (pipeline.TerrainRoadMode == 1) road_tag = ",R1";
-		else if (pipeline.TerrainRoadMode >= 2) road_tag = ",R2";
-	}
-	snprintf(field, sizeof(field), ":A%u,%lu,F%u%s%s%s%s%s",
+	char field[32];
+	snprintf(field, sizeof(field), ":A%u,%lu,F%u%s%s%s",
 		pipeline.AlphaTestEnabled ? 1u : 0u,
 		pipeline.AlphaTestEnabled ? pipeline.AlphaFunction : 0ul,
 		pipeline.FogEnabled ? 1u : 0u,
 		alpha_to_coverage(pipeline) ? ",C" : "",
 		pipeline.TerrainRelight ? ",T" : "",
-		pipeline.TerrainRelight && pipeline.TerrainRelief ? ",N" : "",
-		pipeline.TerrainRelight && pipeline.TerrainProcedural ? ",P" : "",
-		road_tag);
+		pipeline.TerrainRelight && pipeline.TerrainRelief ? ",N" : "");
 	return field;
 }
 

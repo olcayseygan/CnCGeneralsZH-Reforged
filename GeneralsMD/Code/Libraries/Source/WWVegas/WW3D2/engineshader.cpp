@@ -582,7 +582,7 @@ static void write_monochrome(std::string & hlsl)
 // matters is the one at the top, and it applies at every step, not only the last: a chain that
 // overflows in the middle and comes back down is a different colour with the clamps than without them.
 static void write_multiply_chain(std::string & hlsl, const EngineShaderEntry & entry,
-	bool volumetric, bool relight, bool relief, bool procedural, unsigned road_mode)
+	bool volumetric, bool relight, bool relief)
 {
 	// The sun per pixel needs WorldFromClip, which only the Direct3D 11 text declares.
 	relight = relight && volumetric;
@@ -590,39 +590,11 @@ static void write_multiply_chain(std::string & hlsl, const EngineShaderEntry & e
 	// which the 3-way tiles draw with under cloud and light map (the roads themselves draw with it
 	// off), takes stage 0's relief alone.
 	const bool two_layers = entry.Opening == TERRAIN_OPENING;
-	const bool ground_draw = two_layers || entry.Opening == ROAD_NOISE_2_OPENING;
-	relief = relief && relight && ground_draw;
-	procedural = procedural && relight && ground_draw;
-	road_mode = (!relief && !procedural && relight && entry.Opening == ROAD_NOISE_2_OPENING) ? road_mode : 0u;
-	const char * declarations = NULL;
+	relief = relief && relight && (two_layers || entry.Opening == ROAD_NOISE_2_OPENING);
+	write_pixel_preamble(hlsl, volumetric,
+		relief ? TERRAIN_RELIEF_SAMPLING : (relight ? TERRAIN_RELIGHT_SAMPLING : NULL));
 	if (relief) {
-		declarations = procedural ? TERRAIN_RELIEF_PROC_SAMPLING : TERRAIN_RELIEF_SAMPLING;
-	}
-	else if (relight) {
-		if (procedural) {
-			declarations = TERRAIN_RELIGHT_PROC_SAMPLING;
-		}
-		else if (road_mode > 0u) {
-			declarations = TERRAIN_RELIGHT_ROAD_SAMPLING;
-		}
-		else {
-			declarations = TERRAIN_RELIGHT_SAMPLING;
-		}
-	}
-	write_pixel_preamble(hlsl, volumetric, declarations);
-	if (relief) {
-		if (procedural) {
-			hlsl += two_layers ? TERRAIN_PROC_RELIEF_APPLY_TWO_LAYER : TERRAIN_PROC_RELIEF_APPLY_ONE_LAYER;
-		}
-		else {
-			hlsl += two_layers ? TERRAIN_RELIEF_APPLY : TERRAIN_RELIEF_APPLY_ONE_LAYER;
-		}
-	}
-	else if (procedural) {
-		hlsl += two_layers ? TERRAIN_PROC_APPLY_TWO_LAYER : TERRAIN_PROC_APPLY_ONE_LAYER;
-	}
-	else if (road_mode > 0u) {
-		hlsl += road_mode > 1u ? TERRAIN_ROAD_APPLY_DIRT : TERRAIN_ROAD_APPLY_PAVED;
+		hlsl += two_layers ? TERRAIN_RELIEF_APPLY : TERRAIN_RELIEF_APPLY_ONE_LAYER;
 	}
 	else if (relight) {
 		hlsl += TERRAIN_RELIGHT_APPLY;
@@ -630,20 +602,7 @@ static void write_multiply_chain(std::string & hlsl, const EngineShaderEntry & e
 
 	// and both draw the cliffs as ledges over the atlas's texel (terrain_ledge)
 	hlsl += "    float4 current = saturate(";
-	if (relief) {
-		if (procedural) {
-			hlsl += two_layers ? TERRAIN_PROC_RELIEF_OPENING : "terrain_proc_ledge(texel0, proc_w, proc_fw) * texel1";
-		}
-		else {
-			hlsl += two_layers ? TERRAIN_RELIEF_OPENING : "terrain_ledge(texel0) * texel1";
-		}
-	}
-	else if (procedural && two_layers) {
-		hlsl += TERRAIN_PROC_OPENING;
-	}
-	else {
-		hlsl += entry.Opening;
-	}
+	hlsl += !relief ? entry.Opening : (two_layers ? TERRAIN_RELIEF_OPENING : "terrain_ledge(texel0) * texel1");
 	hlsl += ");\n";
 
 	for (const char * const * step = entry.Chain; *step != NULL; ++step) {
@@ -1846,8 +1805,7 @@ static bool write_engine_pixel_program(EngineShaderProgram program,
 
 	const EngineShaderEntry * entry = entry_for(program);
 	if (entry != NULL && entry->Opening != NULL) {
-		write_multiply_chain(hlsl, *entry, volumetric, pipeline.TerrainRelight, pipeline.TerrainRelief,
-			pipeline.TerrainProcedural, pipeline.TerrainRoadMode);
+		write_multiply_chain(hlsl, *entry, volumetric, pipeline.TerrainRelight, pipeline.TerrainRelief);
 	}
 	else if (program == ENGINE_SHADER_WATER_TRAPEZOID || program == ENGINE_SHADER_WATER_CLASSIC_TRAPEZOID) {
 		write_trapezoid_water(hlsl);

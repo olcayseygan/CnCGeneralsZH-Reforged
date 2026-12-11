@@ -2861,7 +2861,6 @@ namespace
 		{ "ShowProps", ROW_NEXT_MAP },
 		{ "GroundFoliage", ROW_REFORGED | ROW_D3D11 },
 		{ "TerrainRelief", ROW_REFORGED | ROW_D3D11 },
-		{ "ProceduralTerrain", ROW_REFORGED | ROW_D3D11 },
 		{ "TreeSway", ROW_NEXT_MAP },
 		{ "SmoothWater", ROW_NEXT_MAP },
 		{ "WaterFoam", ROW_REFORGED | ROW_D3D11 },
@@ -2899,7 +2898,7 @@ namespace
 
 	// the rows -d3d9 greys (OptionsMenuInit); Heat Haze is not one, EA's half of its box still draws there
 	const char *const TheDirect3D11OnlyRows[] = { "MapLight", "TeamGlow", "WaterFoam", "GroundMarks", "Firelight", "HemiAmbient",
-		"AmbientOcclusion", "InternalHdr", "Weather", "WaterSplashes", "Atmosphere", "StructureCollapse", "GroundFoliage", "SunShafts", "TerrainRelief", "ProceduralTerrain" };
+		"AmbientOcclusion", "InternalHdr", "Weather", "WaterSplashes", "Atmosphere", "StructureCollapse", "GroundFoliage", "SunShafts", "TerrainRelief" };
 
 	// the merged lists' views and the models behind them, and the preset-driven models the slider still drives
 	const char *const TheMergedModels[] =
@@ -5184,7 +5183,7 @@ namespace
 	const char *const TheLookDrawnRows[] =
 	{
 		"HudLayout", "HudWidth", "MinimapSize", "HealthBars", "HealthBarColors", "PlayerColors",
-		"Ragdoll", "TerrainRelief", "ProceduralTerrain", "AllyViews", "IncomeReadout", "MenuTransitionSpeed", "TargetMarkers", "HitFlash",
+		"Ragdoll", "TerrainRelief", "AllyViews", "IncomeReadout", "MenuTransitionSpeed", "TargetMarkers", "HitFlash",
 	};
 }
 
@@ -5424,29 +5423,6 @@ static void lookDrawRowValue( const AsciiString &stem, Int value, const IRegion2
 				value ? GameMakeColor( 165, 148, 108, 220 ) : GameMakeColor( 95, 98, 86, 170 ) );
 			TheDisplay->drawLine( box.lo.x + w / 2, y0 - lift, box.hi.x - w / 8, y0, 2.0f,
 				value ? GameMakeColor( 48, 44, 34, 220 ) : GameMakeColor( 95, 98, 86, 170 ) );
-		}
-	}
-	else if( stem == "ProceduralTerrain" )
-	{
-		lookMiniWorld( box );
-		const Int w = box.hi.x - box.lo.x, h = box.hi.y - box.lo.y;
-		if( value )
-		{
-			for( Int r = 0; r < 4; ++r )
-			{
-				const Int y0 = box.lo.y + ( r + 1 ) * h / 5;
-				TheDisplay->drawLine( box.lo.x + w / 10, y0, box.hi.x - w / 10, y0 + ( ( r % 2 ) ? 4 : -4 ), 2.0f,
-					GameMakeColor( 110, 152, 78, 220 ) );
-			}
-			TheDisplay->drawLine( box.lo.x + w / 6, box.hi.y - h / 5, box.hi.x - w / 6, box.lo.y + h / 4, 2.0f,
-				GameMakeColor( 96, 78, 56, 230 ) );
-		}
-		else
-		{
-			for( Int c = 1; c < 4; ++c )
-				TheDisplay->drawFillRect( box.lo.x + c * w / 4, box.lo.y + 4, 1, h - 8, GameMakeColor( 86, 92, 78, 160 ) );
-			for( Int r = 1; r < 3; ++r )
-				TheDisplay->drawFillRect( box.lo.x + 4, box.lo.y + r * h / 3, w - 8, 1, GameMakeColor( 86, 92, 78, 160 ) );
 		}
 	}
 	else if( stem == "Ragdoll" )

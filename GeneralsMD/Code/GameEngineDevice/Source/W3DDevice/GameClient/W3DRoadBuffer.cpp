@@ -48,8 +48,6 @@
 //         Includes                                                      
 //-----------------------------------------------------------------------------
 #include "W3DDevice/GameClient/W3DRoadBuffer.h"
-#include "W3DDevice/GameClient/TerrainProcedural.h"
-#include "WW3D2/dx11runtime.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -3432,10 +3430,6 @@ void W3DRoadBuffer::updateCenter(void)
 //=============================================================================
 // W3DRoadBuffer::drawRoads
 //=============================================================================
-const char *RoadType::getTextureName(void) const
-{
-	return m_roadTexture != NULL ? m_roadTexture->Get_Texture_Name().Peek_Buffer() : "";
-}
 /** Draws the roads.   */
 //=============================================================================
 void W3DRoadBuffer::drawRoads(CameraClass * camera, TextureClass *cloudTexture, TextureClass *noiseTexture, Bool wireframe,
@@ -3514,11 +3508,6 @@ void W3DRoadBuffer::drawRoads(CameraClass * camera, TextureClass *cloudTexture, 
 	#ifdef _DEBUG
 			//DX8Wrapper::Set_Shader(detailShader); // shows clipping.
 	#endif	
-			const unsigned roadMode = (!wireframe && TerrainProceduralDrawn() && Direct3D11_Holds_Terrain_Material_Map())
-				? (TerrainProcedural::isDirtRoadName(m_roadTypes[i].getTextureName()) ? 2u : 1u) : 0u;
-			if (roadMode > 0u) {
-				Direct3D11_Set_Terrain_Road_Mode(roadMode);
-			}
 			for (Int pass=0; pass < devicePasses; pass++)
 			{
 				if (!wireframe)
@@ -3528,9 +3517,6 @@ void W3DRoadBuffer::drawRoads(CameraClass * camera, TextureClass *cloudTexture, 
 #ifdef LOG_STATS
 				polys += m_roadTypes[i].getNumIndices()/3;
 #endif
-			}
-			if (roadMode > 0u) {
-				Direct3D11_Set_Terrain_Road_Mode(0u);
 			}
 
 			if (!wireframe)	//shader was applied at least once?

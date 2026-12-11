@@ -70,11 +70,7 @@
 #include "Common/PerfTimer.h"
 
 #include "GameClient/InGameUI.h"
-#include "GameClient/GameClient.h"
-#include "GameClient/Drawable.h"
 #include "GameClient/TerrainVisual.h"
-#include "GameLogic/Object.h"
-#include "W3DDevice/GameClient/TerrainProcedural.h"
 #include "GameClient/View.h"
 #include "GameClient/Water.h"
 
@@ -119,13 +115,6 @@
 const Bool HALF_RES_MESH = false;
 
 HeightMapRenderObjClass *TheHeightMap = NULL;
-
-// Whether the screen's ground drew procedural this frame, and which map cells it drew so (one byte
-// a cell of the map's data, border included). The roads and the old tread marks ask both.
-static Bool s_proceduralDrawn = FALSE;
-static std::vector<UnsignedByte> s_proceduralCells;
-static Int s_proceduralCellsWidth = 0;
-static Int s_proceduralCellsBorder = 0;
 //-----------------------------------------------------------------------------
 //         Private Data                                                     
 //-----------------------------------------------------------------------------
@@ -198,13 +187,6 @@ Int HeightMapRenderObjClass::freeMapResources(void)
 	// the atlas goes with the map, and the next one may be made at the same address
 	m_reliefAtlas = NULL;
 	m_reliefBuilt = FALSE;
-	m_proceduralAtlas = NULL;
-	m_proceduralBuilt = FALSE;
-	m_proceduralHasSnow = FALSE;
-	m_snowTrails.clear();
-	m_lastSnowTrailMs = 0;
-	s_proceduralDrawn = FALSE;
-	s_proceduralCells.clear();
 	m_ledgesVersion = -1;
 
 	return 0;
@@ -1019,10 +1001,6 @@ m_sunHeightsMap(NULL),
 m_sunHeightsVersion(0),
 m_reliefAtlas(NULL),
 m_reliefBuilt(FALSE),
-m_proceduralAtlas(NULL),
-m_proceduralBuilt(FALSE),
-m_proceduralHasSnow(FALSE),
-m_lastSnowTrailMs(0),
 m_ledgesVersion(-1)
 {
 	for (Int b = 0; b < EXTRA_BLEND_BATCHES; b++) {
@@ -1423,211 +1401,6 @@ Bool HeightMapRenderObjClass::prepareRelief(void)
 		m_ledgesVersion = m_terrainContentVersion;
 	}
 	return m_reliefBuilt;
-}
-
-Bool TerrainProceduralDrawn(void)
-{
-	return s_proceduralDrawn;
-}
-
-Bool TerrainProceduralCoversPoint(Real x, Real y)
-{
-	if (!s_proceduralDrawn || s_proceduralCellsWidth <= 0 || s_proceduralCells.empty()) {
-		return FALSE;
-	}
-	const Int cellX = (Int)floorf(x / MAP_XY_FACTOR) + s_proceduralCellsBorder;
-	const Int cellY = (Int)floorf(y / MAP_XY_FACTOR) + s_proceduralCellsBorder;
-	const Int cellHeight = (Int)s_proceduralCells.size() / s_proceduralCellsWidth;
-	if (cellX < 0 || cellY < 0 || cellX >= s_proceduralCellsWidth || cellY >= cellHeight) {
-		return FALSE;
-	}
-	return s_proceduralCells[(size_t)cellY * s_proceduralCellsWidth + cellX] != 0;
-}
-
-static Bool proceduralGrassWanted(void)
-{
-	if (TheGlobalData == NULL || TheGlobalData->m_classicGraphics) {
-		return FALSE;
-	}
-	const char *env = getenv("ZHR_PROC_GRASS");
-	if (env != NULL && env[0] != '\0') {
-		return !(env[0] == '0' && env[1] == '\0');
-	}
-	return TheGlobalData->m_proceduralTerrain;
-}
-
-Bool HeightMapRenderObjClass::prepareProceduralMaterials(void)
-{
-	if (m_map == NULL || m_stageZeroTexture == NULL || TheGlobalData->m_classicGraphics
-			|| !proceduralGrassWanted()) {
-		return FALSE;
-	}
-	if (m_proceduralAtlas != m_stageZeroTexture || (m_proceduralBuilt && !Direct3D11_Holds_Terrain_Material_Map())) {
-		const Int start = (Int)Clock_Milliseconds_Coarse();
-		std::vector<UnsignedByte> materialMap;
-		std::vector<float> palette;
-		std::vector<UnsignedByte> greenCells;
-		Int width = 0, height = 0;
-		const Int slots = m_map->buildTerrainMaterials(materialMap, width, height, palette, s_proceduralCells, greenCells);
-		const Bool built = slots > 0
-			&& Direct3D11_Set_Terrain_Material_Map(materialMap.data(), (unsigned)width, (unsigned)height,
-				palette.data(), 256u);
-		if (built) {
-			Direct3D11_Set_Terrain_Green_Cover(greenCells.empty() ? NULL : greenCells.data(), (unsigned)m_map->getXExtent(),
-				(unsigned)m_map->getYExtent());
-		}
-		if (!built) {
-			Direct3D11_Release_Terrain_Procedural();
-			s_proceduralCells.clear();
-		}
-		s_proceduralCellsWidth = m_map->getXExtent();
-		s_proceduralCellsBorder = m_map->getBorderSizeInline();
-		DEBUG_LOG(("TERRAIN PROCEDURAL: %dx%d (%d classes) %s in %d ms\n", width, height, slots,
-			built ? "made" : "skipped", (Int)Clock_Milliseconds_Coarse() - start));
-		m_proceduralAtlas = m_stageZeroTexture;
-		m_proceduralBuilt = built;
-		m_proceduralHasSnow = built;
-		if (m_proceduralHasSnow) {
-			m_snowTrails.init(m_map->getXExtent(), m_map->getYExtent());
-			if (m_snowTrails.valid() && Direct3D11_Set_Terrain_Snow_Trails(
-					m_snowTrails.data(), (unsigned)m_snowTrails.width(), (unsigned)m_snowTrails.height())) {
-				m_snowTrails.clearDirty();
-			}
-			m_lastSnowTrailMs = (UnsignedInt)Clock_Milliseconds_Coarse();
-		} else {
-			m_snowTrails.clear();
-		}
-	}
-	if (m_proceduralBuilt && m_proceduralHasSnow) {
-		updateSnowTrails();
-	}
-	return m_proceduralBuilt;
-}
-
-void HeightMapRenderObjClass::updateSnowTrails(void)
-{
-	if (!m_snowTrails.valid() || m_map == NULL || TheGameClient == NULL) {
-		return;
-	}
-	if (!Direct3D11_Holds_Terrain_Snow_Trails()) {
-		if (Direct3D11_Set_Terrain_Snow_Trails(
-				m_snowTrails.data(), (unsigned)m_snowTrails.width(), (unsigned)m_snowTrails.height())) {
-			m_snowTrails.clearDirty();
-		}
-		return;
-	}
-	const UnsignedInt now = (UnsignedInt)Clock_Milliseconds_Coarse();
-	UnsignedInt elapsed = m_lastSnowTrailMs > 0 && now >= m_lastSnowTrailMs ? (now - m_lastSnowTrailMs) : 0;
-	m_lastSnowTrailMs = now;
-	if (elapsed > 250) {
-		elapsed = 250;
-	}
-	if (TheGameLogic == NULL || !TheGameLogic->isGamePaused()) {
-		m_snowTrails.fade(elapsed);
-	}
-	const Real invCell = 1.0f / MAP_XY_FACTOR;
-	const Real border = (Real)m_map->getBorderSizeInline();
-	struct BasePathNode
-	{
-		Real gx;
-		Real gy;
-		const void *owner;
-	};
-	std::vector<BasePathNode> baseNodes;
-	for (Drawable *draw = TheGameClient->firstDrawable(); draw != NULL; draw = draw->getNextDrawable()) {
-		if (draw->isDrawableEffectivelyHidden()
-				|| draw->getFullyObscuredByShroud()
-				|| draw->getShroudForDraw() >= OBJECTSHROUD_FOGGED
-				|| draw->getStealthLook() == STEALTHLOOK_INVISIBLE
-				|| draw->isKindOf(KINDOF_AIRCRAFT)) {
-			continue;
-		}
-		const Bool isStructure = draw->isKindOf(KINDOF_STRUCTURE);
-		const Bool isVehicle = !isStructure && draw->isKindOf(KINDOF_VEHICLE);
-		const Bool isInfantry = !isStructure && !isVehicle && draw->isKindOf(KINDOF_INFANTRY);
-		if (!isStructure && !isVehicle && !isInfantry) {
-			continue;
-		}
-		const Object *obj = draw->getObject();
-		if (obj == NULL || obj->isSignificantlyAboveTerrain() || obj->isEffectivelyDead()) {
-			continue;
-		}
-		const Coord3D *pos = draw->getPosition();
-		const Real gridX = pos->x * invCell + border;
-		const Real gridY = pos->y * invCell + border;
-		const Matrix3D *mtx = draw->getTransformMatrix();
-		const Vector3 fwd = mtx != NULL ? mtx->Get_X_Vector() : Vector3(1.0f, 0.0f, 0.0f);
-		if (isStructure) {
-			if (Object_isAwaitingBuilder(obj->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION),
-					obj->getConstructionPercent())) {
-				continue;
-			}
-			const GeometryInfo &geom = obj->getGeometryInfo();
-			if (geom.getGeomType() == GEOMETRY_BOX) {
-				m_snowTrails.stampStructureBox(gridX, gridY, fwd.X, fwd.Y,
-					geom.getMajorRadius() * invCell, geom.getMinorRadius() * invCell);
-			} else {
-				m_snowTrails.stampStructureCircle(gridX, gridY, geom.getBoundingCircleRadius() * invCell);
-			}
-			if (!draw->isKindOf(KINDOF_BRIDGE) && !draw->isKindOf(KINDOF_BRIDGE_TOWER)
-					&& obj->getControllingPlayer() != NULL) {
-				BasePathNode node;
-				node.gx = gridX;
-				node.gy = gridY;
-				node.owner = obj->getControllingPlayer();
-				baseNodes.push_back(node);
-			}
-		} else if (isVehicle) {
-			const GeometryInfo &geom = obj->getGeometryInfo();
-			const Real halfW = geom.getMinorRadius() * invCell;
-			const Real halfL = geom.getMajorRadius() * invCell;
-			m_snowTrails.stampVehicle(gridX, gridY, fwd.X, fwd.Y, halfW, halfL);
-		} else {
-			const Int phase = (Int)((pos->x + pos->y) * 0.25f);
-			m_snowTrails.stampInfantry(gridX, gridY, fwd.X, fwd.Y, phase);
-		}
-	}
-	const Real maxDistSq = TerrainSnowTrails::BASE_PATH_MAX_DIST_CELLS * TerrainSnowTrails::BASE_PATH_MAX_DIST_CELLS;
-	for (size_t i = 0; i < baseNodes.size(); ++i) {
-		Int bestIdx = -1;
-		Real bestDistSq = maxDistSq;
-		Int secondIdx = -1;
-		Real secondDistSq = maxDistSq * 0.40f;
-		for (size_t j = 0; j < baseNodes.size(); ++j) {
-			if (i == j || baseNodes[i].owner != baseNodes[j].owner) {
-				continue;
-			}
-			const Real dx = baseNodes[j].gx - baseNodes[i].gx;
-			const Real dy = baseNodes[j].gy - baseNodes[i].gy;
-			const Real d2 = dx * dx + dy * dy;
-			if (d2 < bestDistSq) {
-				if (bestIdx >= 0 && bestDistSq < secondDistSq) {
-					secondIdx = bestIdx;
-					secondDistSq = bestDistSq;
-				}
-				bestIdx = (Int)j;
-				bestDistSq = d2;
-			} else if (d2 < secondDistSq) {
-				secondIdx = (Int)j;
-				secondDistSq = d2;
-			}
-		}
-		if (bestIdx >= 0) {
-			m_snowTrails.stampBasePath(baseNodes[i].gx, baseNodes[i].gy,
-				baseNodes[bestIdx].gx, baseNodes[bestIdx].gy);
-		}
-		if (secondIdx >= 0) {
-			m_snowTrails.stampBasePath(baseNodes[i].gx, baseNodes[i].gy,
-				baseNodes[secondIdx].gx, baseNodes[secondIdx].gy);
-		}
-	}
-	if (m_snowTrails.isDirty()) {
-		int minX = 0, minY = 0, maxX = 0, maxY = 0;
-		m_snowTrails.dirtyRect(minX, minY, maxX, maxY);
-		Direct3D11_Update_Terrain_Snow_Trails(m_snowTrails.data(), (unsigned)m_snowTrails.width(),
-			(unsigned)minX, (unsigned)minY, (unsigned)maxX, (unsigned)maxY);
-		m_snowTrails.clearDirty();
-	}
 }
 
 
@@ -2558,9 +2331,6 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 	const Bool sunPerPixel = prepareSunPerPixel();
 	// The Ground Relief option, on the screen's ground only: the mirror's is blurred by the water.
 	const Bool relief = sunPerPixel && !ShaderClass::Is_Backface_Culling_Inverted() && prepareRelief();
-	const Bool procedural = sunPerPixel && !ShaderClass::Is_Backface_Culling_Inverted() && prepareProceduralMaterials();
-	if (!ShaderClass::Is_Backface_Culling_Inverted())
-		s_proceduralDrawn = procedural;
 	// A frame whose wish no longer matches the tiles' shape asks for the whole rebuild that remakes
 	// them, and draws them as they are: the draw's counts follow the tiles, not the wish.
 	if (m_map != NULL && subdivideWanted() != m_subdivided)
@@ -2675,8 +2445,6 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 		Direct3D11_Set_Terrain_Relight(true);
 	if (relief)
 		Direct3D11_Set_Terrain_Relief(true);
-	if (procedural)
-		Direct3D11_Set_Terrain_Procedural(true);
 	for (pass=0; pass<devicePasses && drawGround; pass++) {	//Classic water leaves the ground out, see the shorelines below
 #ifdef TIMING_TESTS
 #endif
@@ -2736,8 +2504,6 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 		Direct3D11_Set_Terrain_Relight(false);
 	if (relief)
 		Direct3D11_Set_Terrain_Relief(false);
-	if (procedural)
-		Direct3D11_Set_Terrain_Procedural(false);
 
 	if (!doMultiPassWireFrame)
 	{
@@ -2767,15 +2533,11 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 					Direct3D11_Set_Terrain_Relight(true);
 				if (relief)
 					Direct3D11_Set_Terrain_Relief(true);
-				if (procedural)
-					Direct3D11_Set_Terrain_Procedural(true);
 				renderExtraBlendTiles();
 				if (sunPerPixel)
 					Direct3D11_Set_Terrain_Relight(false);
 				if (relief)
 					Direct3D11_Set_Terrain_Relief(false);
-				if (procedural)
-					Direct3D11_Set_Terrain_Procedural(false);
 			}
 		}
 

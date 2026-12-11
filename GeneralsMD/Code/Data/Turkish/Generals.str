@@ -17060,14 +17060,6 @@ TOOLTIP:TerrainRelief
 "Zemindeki taşlar, çatlaklar ve sırtlar güneşi yakalar, kendi gölgelerini düşürür. İki zemin buluştuğunda kum kayaların üstüne yayılmaz, aralarına dolar. Yalnızca Direct3D 11 ile, Klasik Grafikler açıkken kapalıdır. Kabul Et'e basınca uygulanır."
 END
 
-GUI:ProceduralTerrain
-"Prosedürel Zemin"
-END
-
-TOOLTIP:ProceduralTerrain
-"Haritanın kendi çimine, kumuna, karına, kayasına ve yollarına yakından ince ayrıntı ekler, keskin karo kenarlarını yumuşatır, araç ve piyade izlerini zemine basar. Yalnızca görüntüdür, oynanışı değiştirmez. Yalnızca Direct3D 11 ile, Klasik Grafikler açıkken kapalıdır. Kabul Et'e basınca uygulanır."
-END
-
 GUI:Ragdoll
 "Gevşek Ölümler"
 END
@@ -22949,10 +22941,6 @@ END
 
 OPTIONTIP:TerrainRelief
 "Zemindeki taşlar ve sırtlar güneşi yakalar. İki zemin buluştuğunda kum kayaların arasına dolar."
-END
-
-OPTIONTIP:ProceduralTerrain
-"Yakında daha keskin zemin, uçurum ve yol, yumuşak karo kenarları, zemine basılan izler."
 END
 
 OPTIONTIP:GroundLighting

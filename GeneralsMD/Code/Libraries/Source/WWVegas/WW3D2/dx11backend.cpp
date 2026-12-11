@@ -373,18 +373,6 @@ DX11BackendClass::DX11BackendClass()
 	TerrainReliefView = NULL;
 	TerrainLedgesTexture = NULL;
 	TerrainLedgesView = NULL;
-	TerrainProceduralOn = false;
-	TerrainMaterialsTexture = NULL;
-	TerrainMaterialsView = NULL;
-	TerrainMaterialPaletteTexture = NULL;
-	TerrainMaterialPaletteView = NULL;
-	TerrainSnowTrailsTexture = NULL;
-	TerrainSnowTrailsView = NULL;
-	TerrainSnowTrailsWidth = 0;
-	TerrainSnowTrailsHeight = 0;
-	TerrainGreenCoverTexture = NULL;
-	TerrainGreenCoverView = NULL;
-	TerrainRoadMode = 0;
 	RayShadowsWanted = false;
 	RayShadowsRefused = false;
 	RayCapturing = false;
@@ -716,9 +704,6 @@ void DX11BackendClass::Shutdown()
 	Release_Terrain_Heights();
 	Release_Terrain_Relief();
 	Release_Terrain_Ledges();
-	Release_Terrain_Materials();
-	Release_Terrain_Snow_Trails();
-	Release_Terrain_Green_Cover();
 	Release_Shadow_Casters();
 	Release_Scene_Depth();
 	Release_Depth_Resolve();
@@ -2206,232 +2191,6 @@ void DX11BackendClass::Release_Terrain_Ledges()
 	PipelineChanged = true;
 }
 
-void DX11BackendClass::Set_Terrain_Procedural(bool on)
-{
-	if (TerrainProceduralOn != on) {
-		TerrainProceduralOn = on;
-		PipelineChanged = true;
-	}
-}
-
-bool DX11BackendClass::Set_Terrain_Material_Map(const unsigned char * indices, unsigned width, unsigned height,
-	const float * palette, unsigned paletteRows)
-{
-	Release_Terrain_Materials();
-	Release_Terrain_Snow_Trails();
-	if (Device == NULL || indices == NULL || width == 0 || height == 0 || palette == NULL || paletteRows == 0) {
-		return false;
-	}
-	D3D11_TEXTURE2D_DESC mapDesc;
-	memset(&mapDesc, 0, sizeof(mapDesc));
-	mapDesc.Width = width;
-	mapDesc.Height = height;
-	mapDesc.MipLevels = 1;
-	mapDesc.ArraySize = 1;
-	mapDesc.Format = DXGI_FORMAT_R8_UINT;
-	mapDesc.SampleDesc.Count = 1;
-	mapDesc.Usage = D3D11_USAGE_IMMUTABLE;
-	mapDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-	D3D11_SUBRESOURCE_DATA mapData;
-	memset(&mapData, 0, sizeof(mapData));
-	mapData.pSysMem = indices;
-	mapData.SysMemPitch = width;
-	if (FAILED(Device->Get_Device()->CreateTexture2D(&mapDesc, &mapData, &TerrainMaterialsTexture))) {
-		TerrainMaterialsTexture = NULL;
-		return false;
-	}
-	if (FAILED(Device->Get_Device()->CreateShaderResourceView(TerrainMaterialsTexture, NULL, &TerrainMaterialsView))) {
-		TerrainMaterialsView = NULL;
-		Release_Terrain_Materials();
-	Release_Terrain_Snow_Trails();
-		return false;
-	}
-	D3D11_TEXTURE2D_DESC palDesc;
-	memset(&palDesc, 0, sizeof(palDesc));
-	palDesc.Width = 4;
-	palDesc.Height = paletteRows;
-	palDesc.MipLevels = 1;
-	palDesc.ArraySize = 1;
-	palDesc.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
-	palDesc.SampleDesc.Count = 1;
-	palDesc.Usage = D3D11_USAGE_IMMUTABLE;
-	palDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-	D3D11_SUBRESOURCE_DATA palData;
-	memset(&palData, 0, sizeof(palData));
-	palData.pSysMem = palette;
-	palData.SysMemPitch = 4 * 16;
-	if (FAILED(Device->Get_Device()->CreateTexture2D(&palDesc, &palData, &TerrainMaterialPaletteTexture))) {
-		TerrainMaterialPaletteTexture = NULL;
-		Release_Terrain_Materials();
-	Release_Terrain_Snow_Trails();
-		return false;
-	}
-	if (FAILED(Device->Get_Device()->CreateShaderResourceView(TerrainMaterialPaletteTexture, NULL, &TerrainMaterialPaletteView))) {
-		TerrainMaterialPaletteView = NULL;
-		Release_Terrain_Materials();
-	Release_Terrain_Snow_Trails();
-		return false;
-	}
-	PipelineChanged = true;
-	return true;
-}
-
-void DX11BackendClass::Release_Terrain_Materials()
-{
-	if (TerrainMaterialPaletteView != NULL) {
-		TerrainMaterialPaletteView->Release();
-		TerrainMaterialPaletteView = NULL;
-	}
-	if (TerrainMaterialPaletteTexture != NULL) {
-		TerrainMaterialPaletteTexture->Release();
-		TerrainMaterialPaletteTexture = NULL;
-	}
-	if (TerrainMaterialsView != NULL) {
-		TerrainMaterialsView->Release();
-		TerrainMaterialsView = NULL;
-	}
-	if (TerrainMaterialsTexture != NULL) {
-		TerrainMaterialsTexture->Release();
-		TerrainMaterialsTexture = NULL;
-	}
-	PipelineChanged = true;
-}
-
-bool DX11BackendClass::Terrain_Procedural() const
-{
-	return TerrainProceduralOn && TerrainMaterialsView != NULL && TerrainMaterialPaletteView != NULL && Terrain_Relight();
-}
-
-void DX11BackendClass::Set_Terrain_Road_Mode(unsigned mode)
-{
-	if (TerrainRoadMode != mode) {
-		TerrainRoadMode = mode;
-		PipelineChanged = true;
-	}
-}
-
-unsigned DX11BackendClass::Terrain_Road_Mode() const
-{
-	return (TerrainRoadMode > 0 && TerrainMaterialPaletteView != NULL && Terrain_Relight()) ? TerrainRoadMode : 0u;
-}
-
-bool DX11BackendClass::Set_Terrain_Snow_Trails(const unsigned char * data, unsigned width, unsigned height)
-{
-	Release_Terrain_Snow_Trails();
-	if (Device == NULL || data == NULL || width == 0 || height == 0) {
-		return false;
-	}
-	D3D11_TEXTURE2D_DESC desc;
-	memset(&desc, 0, sizeof(desc));
-	desc.Width = width;
-	desc.Height = height;
-	desc.MipLevels = 1;
-	desc.ArraySize = 1;
-	desc.Format = DXGI_FORMAT_R8_UNORM;
-	desc.SampleDesc.Count = 1;
-	desc.Usage = D3D11_USAGE_DEFAULT;
-	desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-	D3D11_SUBRESOURCE_DATA initData;
-	memset(&initData, 0, sizeof(initData));
-	initData.pSysMem = data;
-	initData.SysMemPitch = width;
-	if (FAILED(Device->Get_Device()->CreateTexture2D(&desc, &initData, &TerrainSnowTrailsTexture))) {
-		TerrainSnowTrailsTexture = NULL;
-		return false;
-	}
-	if (FAILED(Device->Get_Device()->CreateShaderResourceView(TerrainSnowTrailsTexture, NULL, &TerrainSnowTrailsView))) {
-		TerrainSnowTrailsView = NULL;
-		Release_Terrain_Snow_Trails();
-		return false;
-	}
-	TerrainSnowTrailsWidth = width;
-	TerrainSnowTrailsHeight = height;
-	PipelineChanged = true;
-	return true;
-}
-
-bool DX11BackendClass::Update_Terrain_Snow_Trails(const unsigned char * fullData, unsigned fullWidth,
-	unsigned minX, unsigned minY, unsigned maxX, unsigned maxY)
-{
-	if (Device == NULL || TerrainSnowTrailsTexture == NULL || fullData == NULL
-			|| fullWidth != TerrainSnowTrailsWidth || minX >= maxX || minY >= maxY
-			|| maxX > TerrainSnowTrailsWidth || maxY > TerrainSnowTrailsHeight) {
-		return false;
-	}
-	D3D11_BOX box;
-	box.left = minX;
-	box.top = minY;
-	box.front = 0;
-	box.right = maxX;
-	box.bottom = maxY;
-	box.back = 1;
-	const unsigned char * src = fullData + (size_t)minY * fullWidth + minX;
-	Device->Get_Context()->UpdateSubresource(TerrainSnowTrailsTexture, 0, &box, src, fullWidth, 0);
-	return true;
-}
-
-void DX11BackendClass::Release_Terrain_Snow_Trails()
-{
-	if (TerrainSnowTrailsView != NULL) {
-		TerrainSnowTrailsView->Release();
-		TerrainSnowTrailsView = NULL;
-	}
-	if (TerrainSnowTrailsTexture != NULL) {
-		TerrainSnowTrailsTexture->Release();
-		TerrainSnowTrailsTexture = NULL;
-	}
-	TerrainSnowTrailsWidth = 0;
-	TerrainSnowTrailsHeight = 0;
-	TerrainRoadMode = 0;
-	PipelineChanged = true;
-}
-
-bool DX11BackendClass::Set_Terrain_Green_Cover(const unsigned char * data, unsigned width, unsigned height)
-{
-	Release_Terrain_Green_Cover();
-	if (Device == NULL || data == NULL || width == 0 || height == 0) {
-		return false;
-	}
-	D3D11_TEXTURE2D_DESC desc;
-	memset(&desc, 0, sizeof(desc));
-	desc.Width = width;
-	desc.Height = height;
-	desc.MipLevels = 1;
-	desc.ArraySize = 1;
-	desc.Format = DXGI_FORMAT_R8_UNORM;
-	desc.SampleDesc.Count = 1;
-	desc.Usage = D3D11_USAGE_IMMUTABLE;
-	desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-	D3D11_SUBRESOURCE_DATA initData;
-	memset(&initData, 0, sizeof(initData));
-	initData.pSysMem = data;
-	initData.SysMemPitch = width;
-	if (FAILED(Device->Get_Device()->CreateTexture2D(&desc, &initData, &TerrainGreenCoverTexture))) {
-		TerrainGreenCoverTexture = NULL;
-		return false;
-	}
-	if (FAILED(Device->Get_Device()->CreateShaderResourceView(TerrainGreenCoverTexture, NULL, &TerrainGreenCoverView))) {
-		TerrainGreenCoverView = NULL;
-		Release_Terrain_Green_Cover();
-		return false;
-	}
-	PipelineChanged = true;
-	return true;
-}
-
-void DX11BackendClass::Release_Terrain_Green_Cover()
-{
-	if (TerrainGreenCoverView != NULL) {
-		TerrainGreenCoverView->Release();
-		TerrainGreenCoverView = NULL;
-	}
-	if (TerrainGreenCoverTexture != NULL) {
-		TerrainGreenCoverTexture->Release();
-		TerrainGreenCoverTexture = NULL;
-	}
-	PipelineChanged = true;
-}
-
 bool DX11BackendClass::Terrain_Relief() const
 {
 	return TerrainReliefOn && TerrainReliefView != NULL && Terrain_Relight();
@@ -3686,8 +3445,6 @@ bool DX11BackendClass::Build_Combiner_Description(CombinerDescription & descript
 	description.PixelPipeline.AlphaToCoverage = Alpha_To_Coverage();
 	description.PixelPipeline.TerrainRelight = Terrain_Relight();
 	description.PixelPipeline.TerrainRelief = Terrain_Relief();
-	description.PixelPipeline.TerrainProcedural = Terrain_Procedural();
-	description.PixelPipeline.TerrainRoadMode = (unsigned char)Terrain_Road_Mode();
 	description.SpecularAdd = RenderStates.Get_Render_State(D3DRS_SPECULARENABLE) != FALSE;
 
 	description.StageCount = 0;
@@ -4750,19 +4507,6 @@ void DX11BackendClass::Bind_State_Objects()
 			context->PSSetShaderResources(DX11_BACKEND_TEXTURE_STAGES + 6, 2, views);
 			Bound.TerrainRelief = views[0];
 			Bound.TerrainLedges = views[1];
-		}
-	}
-	if (Terrain_Procedural() || Terrain_Road_Mode() > 0) {
-		ID3D11ShaderResourceView * const views[4] = {
-			TerrainMaterialsView, TerrainMaterialPaletteView, TerrainSnowTrailsView, TerrainGreenCoverView
-		};
-		if (!known || views[0] != Bound.TerrainMaterials || views[1] != Bound.TerrainMaterialPalette
-				|| views[2] != Bound.TerrainSnowTrails || views[3] != Bound.TerrainGreenCover) {
-			context->PSSetShaderResources(DX11_BACKEND_TEXTURE_STAGES + 8, 4, views);
-			Bound.TerrainMaterials = views[0];
-			Bound.TerrainMaterialPalette = views[1];
-			Bound.TerrainSnowTrails = views[2];
-			Bound.TerrainGreenCover = views[3];
 		}
 	}
 }

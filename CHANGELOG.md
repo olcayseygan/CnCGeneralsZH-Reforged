@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Units fight on their way into a tunnel
+
+A unit taking the tunnels on an attack move or to a rally point fought once it came up at the far end, but the walk to the near mouth was a plain move: it drove past whatever was shooting at it. A player saw Quad Cannons roll out of an Arms Dealer under Ranger fire and go straight into the tunnel beside it. That walk is an attack move now, and the unit goes down once the fight is done. In that test three Quads used to leave three of four Rangers standing and the Arms Dealer at half health; now they kill all four, the Arms Dealer keeps three quarters of its health, and the Quads still go through the tunnel to the rally point. The computer's GLA waves and the units it calls home through its tunnels fight on the way in too. Replays with a tunnel trip in them recorded before this change play out differently.
+
 ## Jets turn as tight as they did in Zero Hour, and land on the first try
 
 Jets turned at half their rate at cruise, so every attack run swung a circle twice the size of EA's. They now turn at the game's own rate at any speed and keep their speed through the turn. A Raptor's half circle at cruise takes 1.5 seconds and is 168 wide, where it took 3.2 and was 217; EA's took 1.7 and was 168. The MiG and the Aurora match EA's to within a tenth of a second. They still bank into every turn and roll through level when they reverse, only the roll is quicker.

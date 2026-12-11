@@ -322,16 +322,16 @@ public:
 
 	/**
 		A live fixed-wing aircraft flown by JetAIUpdate on a WINGS locomotor: Raptor, MiG, Aurora,
-		Stealth Fighter and every general's copy. It banks into its turns: the turn rate falls off
-		above its corner speed, so a fast jet turns wide, and the velocity follows the nose. The B-52,
-		the Spectre and the other scripted aircraft keep EA's flight.
+		Stealth Fighter and every general's copy. It turns at EA's TurnRate, banks into the turn as
+		the rate winds up, and the velocity follows the nose. The B-52, the Spectre and the other
+		scripted aircraft keep EA's flight.
 	*/
 	Bool isJet(const Object* obj) const;
-	/// the speed a jet turns tightest at, for the time a turn takes: half its top speed
+	/// the speed a jet flies its landing circuit at: half its top speed
 	Real getJetCornerSpeed(BodyDamageType condition) const;
-	/// a jet's turn rate at this speed, in radians a frame: TurnRate up to the corner speed, falling off as 1/speed above it
-	Real getJetMaxYawRate(BodyDamageType condition, Real speed) const;
-	/// the lateral acceleration a jet's wings pull at full rate above its corner speed
+	/// a jet's turn rate in radians a frame, its TurnRate at every speed
+	Real getJetMaxYawRate(BodyDamageType condition) const;
+	/// the lateral acceleration a jet pulls turning at its full rate at its top speed, its full bank
 	Real getJetPull(BodyDamageType condition) const;
 	/// radians a frame the nose swung on the last frame this locomotor flew or drove
 	Real getYawRate() const { return m_yawRate; }
@@ -484,6 +484,8 @@ protected:
 	void turnObjAroundLocoPivot(Object* obj, Real amount);
 
 	Real getSurfaceHtAtPt(Real x, Real y);
+	/// the highest surface a jet will fly over in the next two game seconds, for the height it holds
+	Real getJetSurfaceHtAhead(const PhysicsBehavior *physics, const Coord3D& pos, Real surfaceHtHere);
 	Real calcLiftToUseAtPt(Object* obj, PhysicsBehavior *physics, Real curZ, Real surfaceAtPt, Real preferredHeight);
 
 	Bool fixInvalidPosition(Object* obj, PhysicsBehavior *physics);

@@ -2323,20 +2323,16 @@ Real Locomotor::calcMinTurnRadius(BodyDamageType condition, Real* timeToTravelTh
 
 //-------------------------------------------------------------------------------------------------
 /*
-	A jet banks into a turn instead of swinging its nose round a point. Its wings pull no harder than
-	they do with the full TurnRate at JET_CORNER_SHARE of its top speed, so above that speed the turn
-	rate falls off as 1/speed and the circle grows with the square of the speed: at top speed it is
-	twice EA's radius, at the corner speed and below it is EA's. The rate winds up and down over
-	JET_BANK_EASE_FRAMES, which is the roll into and out of the bank, so a reversal rolls through
-	level. A turn bleeds speed, up to JET_TURN_SPEED_LOSS of it at the full rate, which tightens a long
-	turn as it goes; the throttle brings it back after. The velocity follows the nose, with no slip.
+	A jet turns at EA's TurnRate at every speed and holds its speed through the turn, so it turns as
+	tight as it did in Zero Hour. From 2026-10-16 to 2026-12-11 the rate fell off as 1/speed above half
+	the top speed and the circle at cruise was twice EA's; players found the jets sluggish. What stays
+	is the bank: the rate winds up and down over JET_BANK_EASE_FRAMES, the roll into and out of it, so a
+	reversal rolls through level, and the velocity follows the nose with no slip.
 
-	Measured with Scenarios/jetturn.txt (a 180 degree reversal at cruise), width of the U before and
-	after: see that file.
+	Measured with Scenarios/jetturn.txt (a 180 degree reversal at cruise): see that file.
 */
-static const Real JET_CORNER_SHARE = 0.5f;
-#define JET_BANK_EASE_FRAMES ((Real)(LOGICFRAMES_PER_GAME_SECOND * 0.5f))	// from wings level to the full bank
-static const Real JET_TURN_SPEED_LOSS = 0.2f;
+static const Real JET_CORNER_SHARE = 0.5f;	// the landing circuit is flown at this share of the top speed
+#define JET_BANK_EASE_FRAMES ((Real)(LOGICFRAMES_PER_GAME_SECOND * 0.25f))	// from wings level to the full bank
 static const Real JET_AIRBRAKE_SHARE = 0.25f;	// a jet slows at this share of its Acceleration, or at Braking if that is more
 static const Real JET_ORBIT_CORRECTION = PI / 3.0f;	// circling, a radius off the circle heads this far in from the tangent
 
@@ -2348,24 +2344,20 @@ Real Locomotor::getJetCornerSpeed(BodyDamageType condition) const
 }
 
 //-------------------------------------------------------------------------------------------------
-Real Locomotor::getJetMaxYawRate(BodyDamageType condition, Real speed) const
+Real Locomotor::getJetMaxYawRate(BodyDamageType condition) const
 {
 	// not getMaxTurnRate: its ULTRA_ACCURATE doubling would whip a jet round its landing pattern
 	Bool healthy = IS_CONDITION_BETTER( condition, TheGlobalData->m_movementPenaltyDamageState );
 	Real turnRate = healthy ? m_template->m_maxTurnRate : m_template->m_maxTurnRateDamaged;
 	if (turnRate > m_maxTurnRate)
 		turnRate = m_maxTurnRate;
-	Real cornerSpeed = getJetCornerSpeed(condition);
-	if (speed > cornerSpeed)
-		turnRate *= cornerSpeed / speed;
 	return turnRate;
 }
 
 //-------------------------------------------------------------------------------------------------
 Real Locomotor::getJetPull(BodyDamageType condition) const
 {
-	Real cornerSpeed = getJetCornerSpeed(condition);
-	return getJetMaxYawRate(condition, cornerSpeed) * cornerSpeed;
+	return getJetMaxYawRate(condition) * getMaxSpeedForCondition(condition);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2395,31 +2387,10 @@ Real Locomotor::calcTurnCircle(const Object* obj, Real* entryDist) const
 		return (turnRate > 0.0f) ? 0.5f * (speed + minSpeed) / turnRate : BIGNUM;
 	}
 
-	// the turn bleeds up to JET_TURN_SPEED_LOSS of the speed: take the circle at half of that
 	if (entryDist)
 		*entryDist = speed * JET_BANK_EASE_FRAMES * 0.5f;
-	Real turnSpeed = speed * (1.0f - 0.5f * JET_TURN_SPEED_LOSS);
-	if (turnSpeed < minSpeed)
-		turnSpeed = minSpeed;
-	Real turnRate = getJetMaxYawRate(bdt, turnSpeed);
-	return (turnRate > 0.0f) ? turnSpeed / turnRate : BIGNUM;
-}
-
-//-------------------------------------------------------------------------------------------------
-/**
-	A jet flying home on its own (JetAIUpdate::isFlyingHome: racks empty, sent home, idle too long, or
-	back to where its dead airfield was) turns back as hard as its wings let it. Its turn rate does not fall off with speed, so it
-	turns at its TurnRate from the first frame, EA's own rate, and the turn bleeds its speed down to the
-	corner speed at the full pull of its wings, where that rate gives the tightest circle there is. The
-	owner saw a Raptor fire and then swing a wide 90 before it headed home, and an Aurora fly on most of
-	a screen past its bomb: the falloff at cruise had doubled EA's circle, and a quarter turn grew to
-	six times EA's at the Aurora's supersonic speed. The roll into the bank still takes
-	JET_BANK_EASE_FRAMES, so it is a hard break turn, not a pivot.
-*/
-static Bool isJetTurningHome( const Object *obj )
-{
-	const JetAIUpdate *jet = obj->getAI()->getJetAIUpdate();
-	return jet != NULL && jet->isFlyingHome();
+	Real turnRate = getJetMaxYawRate(bdt);
+	return (turnRate > 0.0f) ? speed / turnRate : BIGNUM;
 }
 
 
@@ -2727,7 +2698,7 @@ void Locomotor::moveTowardsPositionJet(Object* obj, PhysicsBehavior *physics, co
 
 	const Coord3D *vel = physics->getVelocity();
 	Real speed = sqrt(sqr(vel->x) + sqr(vel->y));
-	Real maxRate = getJetMaxYawRate(bdt, isJetTurningHome(obj) ? 0.0f : speed);
+	Real maxRate = getJetMaxYawRate(bdt);
 	if (error != 0.0f && maxRate > 0.0f)
 	{
 		Real radius = speed / maxRate;
@@ -2755,17 +2726,16 @@ void Locomotor::moveTowardsPositionJet(Object* obj, PhysicsBehavior *physics, co
 //-------------------------------------------------------------------------------------------------
 /**
 	Fly a jet for one frame: turn its nose towards a heading headingError radians away, the turn
-	eased in and out and no faster than its speed allows (getJetMaxYawRate), and carry its whole 2D
+	eased in and out and no faster than its TurnRate (getJetMaxYawRate), and carry its whole 2D
 	velocity round with the nose at a speed eased towards goalSpeed. Acceleration takes it up,
-	getJetBraking or the pull of the turn takes it down.
+	getJetBraking takes it down.
 */
 void Locomotor::flyJet(Object* obj, PhysicsBehavior *physics, Real headingError, Real goalSpeed)
 {
 	BodyDamageType bdt = obj->getBodyModule()->getDamageState();
 	const Coord3D *vel = physics->getVelocity();
 	Real speed = sqrt(sqr(vel->x) + sqr(vel->y));
-	const Bool home = isJetTurningHome(obj);
-	Real maxRate = getJetMaxYawRate(bdt, home ? 0.0f : speed);
+	Real maxRate = getJetMaxYawRate(bdt);
 
 	Real rate = easeYaw(headingError, maxRate, maxRate / JET_BANK_EASE_FRAMES);
 	if (rate != 0.0f)
@@ -2779,33 +2749,17 @@ void Locomotor::flyJet(Object* obj, PhysicsBehavior *physics, Real headingError,
 	}
 
 	// Above this locomotor's top speed the jet is coasting down from a faster one, an Aurora after its
-	// supersonic run: it sheds that at its own Braking, turning or not, as EA's jets did (the Aurora's
-	// return locomotor says "not much braking, so we go supersonic->sluggish slowly"). The airbrake
-	// and the pull of a turn took 480 down to 160 in a second and left it crawling over the target.
+	// supersonic run: it sheds that at its own Braking, as EA's jets did (the Aurora's return
+	// locomotor says "not much braking, so we go supersonic->sluggish slowly"). The airbrake took 480
+	// down to 160 in a second and left it crawling over the target.
 	Bool healthy = IS_CONDITION_BETTER( bdt, TheGlobalData->m_movementPenaltyDamageState );
 	const Bool coasting = speed > (healthy ? m_template->m_maxSpeed : m_template->m_maxSpeedDamaged);
-
-	Real minSpeed = m_template->m_minSpeed;
 	Real decel = coasting ? getBraking() : getJetBraking(bdt);
-	if (rate != 0.0f && maxRate > 0.0f)
-	{
-		Real share = fabs(rate) / maxRate;
-		if (share > 1.0f)
-			share = 1.0f;
-		// flying home the turn bleeds down to the corner speed, and does so from a supersonic run too
-		// (isJetTurningHome)
-		Real turnSpeed = home ? goalSpeed - (goalSpeed - getJetCornerSpeed(bdt)) * share :
-														goalSpeed * (1.0f - JET_TURN_SPEED_LOSS * share);
-		if (turnSpeed < minSpeed)
-			turnSpeed = minSpeed;
-		if (turnSpeed < goalSpeed)
-			goalSpeed = turnSpeed;
-		Real pull = speed * fabs(rate);
-		if (home && pull > getJetPull(bdt))
-			pull = getJetPull(bdt);
-		if (decel < pull && (!coasting || home))
-			decel = pull;
-	}
+	// Landing (the precision JetTakeoffOrLandingState asks for), flaps and airbrakes take it down at its
+	// full Acceleration. The final is planned at MinSpeed; on the airbrake alone a jet turned onto it at
+	// its circuit speed, ran the 400 down in 64 frames instead of 98, and crossed the threshold 25 high.
+	if (getFlag(ULTRA_ACCURATE) && decel < getMaxAcceleration(bdt))
+		decel = getMaxAcceleration(bdt);
 
 	Real newSpeed = speed;
 	if (goalSpeed > speed)
@@ -3276,6 +3230,31 @@ Real Locomotor::getSurfaceHtAtPt(Real x, Real y)
 }
 
 //-------------------------------------------------------------------------------------------------
+/*
+	A jet climbs for rising ground before it gets there: it holds its height over the highest surface
+	on its track for the next JET_TERRAIN_LOOKAHEAD_FRAMES, read at JET_TERRAIN_SAMPLES points along
+	its velocity. Held over the ground under it alone, it flew into a ridge at its cruise height and
+	climbed only once it was over it.
+*/
+#define JET_TERRAIN_LOOKAHEAD_FRAMES ((Real)(LOGICFRAMES_PER_GAME_SECOND * 2))
+static const Int JET_TERRAIN_SAMPLES = 8;
+
+Real Locomotor::getJetSurfaceHtAhead(const PhysicsBehavior *physics, const Coord3D& pos, Real surfaceHtHere)
+{
+	const Coord3D *vel = physics->getVelocity();
+	Real stepX = vel->x * JET_TERRAIN_LOOKAHEAD_FRAMES / JET_TERRAIN_SAMPLES;
+	Real stepY = vel->y * JET_TERRAIN_LOOKAHEAD_FRAMES / JET_TERRAIN_SAMPLES;
+	Real highest = surfaceHtHere;
+	for (Int sample = 1; sample <= JET_TERRAIN_SAMPLES; ++sample)
+	{
+		Real surfaceHt = getSurfaceHtAtPt(pos.x + stepX * sample, pos.y + stepY * sample);
+		if (surfaceHt > highest)
+			highest = surfaceHt;
+	}
+	return highest;
+}
+
+//-------------------------------------------------------------------------------------------------
 Real Locomotor::calcLiftToUseAtPt(Object* obj, PhysicsBehavior *physics, Real curZ, Real surfaceAtPt, Real preferredHeight)
 {
 	/*
@@ -3583,6 +3562,8 @@ Bool Locomotor::handleBehaviorZ(Object* obj, PhysicsBehavior *physics, const Coo
 					Bool surfaceRel = (m_template->m_behaviorZ == Z_SURFACE_RELATIVE_HEIGHT);
 					Real surfaceHt = surfaceRel ? getSurfaceHtAtPt(pos.x, pos.y) : 0.0f;
 					Real preferredHeight = m_preferredHeight + (surfaceRel ? surfaceHt : 0);
+					if (surfaceRel && isJet(obj))
+						preferredHeight = m_preferredHeight + getJetSurfaceHtAhead(physics, pos, surfaceHt);
 					if (getFlag(PRECISE_Z_POS))
 						preferredHeight = goalPos.z;
 

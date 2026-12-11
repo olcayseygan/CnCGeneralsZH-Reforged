@@ -17,6 +17,13 @@
 # EA's yaw rate jumped to full in a frame or two (4 to 6 degrees a frame squared); the banked one
 # winds up over half a second (0.2).
 #
+# 2026-12-11, EA's TurnRate at every speed, no speed lost in the turn, the bank wound up over a
+# quarter of a game second. -tracemove on each jet (ids 216 to 219 on seed 7), from the first frame
+# the heading moves to the heading settling on west, and the furthest it got off its line:
+#   Raptor   1.5 s  168     MiG   1.5 s  153     Aurora   1.0 s  115
+# EA's again, to within a tenth of a second and 13 of the width. The Stealth Fighter's goal is
+# pulled in off the map's edge, so its U is not a clean one; it comes round in about a second.
+#
 # For a film, swap -headless for -win -fps 120 and follow one jet; the Raptor is on 3000.
 
 30    spawn      0  AmericaJetRaptor             1   1000 3000

@@ -95,6 +95,7 @@ Data/Art/Textures/ReforgedHudTouchPromoteAmerica.dds
 Data/Art/Textures/ReforgedHudTouchPromoteChina.dds
 Data/Art/Textures/ReforgedHudTouchPromoteGla.dds
 Data/Art/Textures/ReforgedLaserPink.tga
+Data/Art/Textures/ReforgedLayoutCards.tga
 Data/Art/Textures/ReforgedLobbySpot.tga
 Data/Art/Textures/ReforgedMatchClock.tga
 Data/Art/Textures/ReforgedModeArt.tga
@@ -769,6 +770,7 @@ Data/INI/MappedImages/HandCreated/ReforgedHudTouchPlatesGla.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTouchPromoteAmerica.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTouchPromoteChina.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTouchPromoteGla.ini
+Data/INI/MappedImages/HandCreated/ReforgedLayoutCards.ini
 Data/INI/MappedImages/HandCreated/ReforgedLobbySpot.ini
 Data/INI/MappedImages/HandCreated/ReforgedMatchClock.ini
 Data/INI/MappedImages/HandCreated/ReforgedModeArt.ini
@@ -5170,6 +5172,7 @@ Tools/hud_sidebar.py
 Tools/include_case_check.py
 Tools/install-guard.sh
 Tools/lanlobby_layout.py
+Tools/layout_cards.py
 Tools/license-headers.py
 Tools/linux-check.sh
 Tools/linux-menu-entry.sh

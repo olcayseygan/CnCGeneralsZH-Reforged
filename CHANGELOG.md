@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Patrol routes
+
+A Shift route used to end at its last point. Now you can close it: Shift-click a route of two or more points, then Shift-click its first point again, and the units walk the loop until you give them an order without Shift. Two points make a back-and-forth patrol and three make a triangle. An attack move counts as a click too, so a patrol can fight its way round. The closing leg is drawn back to the first point, so the ring is visible while the units are selected. In the test run two Scorpions closed a triangle and went round it nine times in two minutes, while two Quad Cannons given the same kind of route without the closing click stopped at the end of it.
+
+Replays recorded before this change can play out differently if a Shift route in them came back to its first point, since that click now closes the route instead of adding another step.
+
 ## Ctrl is the 45 degree key
 
 Turning the camera in steps and aiming a building in steps were two boxes in Options, each changing the default for every turn, and Shift flipped the camera's box for one turn. Two players on GitHub asked for one key instead. The camera now always turns smoothly, and holding Ctrl while you turn it, with the middle button or the rotate keys, steps it through the eight 45 degree headings. Dragging a building to aim it works the same way: hold Ctrl and it snaps to 45 degrees, which is what a wall along a base edge wants. On a building the same Ctrl still flips grid placement while it is held, as before. Both boxes are gone from Options, Controls, and an old setting left in your options file is ignored.

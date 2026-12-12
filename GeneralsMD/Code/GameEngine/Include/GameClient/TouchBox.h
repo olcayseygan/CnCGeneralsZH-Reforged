@@ -299,4 +299,21 @@ namespace TouchBox
 	}
 }
 
+class Player;
+
+/* A player's touch pages in their side's steel, the promotion page's pieces (GeneralsExpPoints.cpp): use names the
+	 side the pieces after it wear, FALSE for a watcher or a side without that art, whose pages keep the menus' look. */
+namespace TouchSteel
+{
+	Bool use( const Player *player );
+	/// the side's plate over the whole screen, stepped back under what stands on it
+	void backdrop( void );
+	/// the hanging plate a page's top bar is (TouchFanTitle)
+	void bar( const IRegion2D &r );
+	/// the side's dark tag (TouchTag): a row, a panel, a field
+	void tag( const IRegion2D &r );
+	/// the side's key bezel round r (TouchButton), pressed or dimmed
+	void bezel( const IRegion2D &r, Bool pressed, Bool dim );
+}
+
 #endif // __TOUCHBOX_H_

@@ -896,6 +896,35 @@ void pageDraw( GameWindow *, WinInstanceData * )
 }
 
 }	// namespace
+
+//-------------------------------------------------------------------------------------------------
+// The same steel for the Tab screen's touch sheet (Diplomacy.cpp)
+Bool TouchSteel::use( const Player *player )
+{
+	theSide = player != NULL ? TouchControls_sideSuffix( player->getSide().str() ) : "";
+	return theSide[ 0 ] != '\0' && art( "TouchButton", "TL" ) != NULL && art( "TouchTag", "TL" ) != NULL;
+}
+
+void TouchSteel::backdrop( void )
+{
+	drawBackdrop();
+}
+
+void TouchSteel::bar( const IRegion2D &r )
+{
+	three( "TouchFanTitle", r );
+}
+
+void TouchSteel::tag( const IRegion2D &r )
+{
+	nine( "TouchTag", r );
+}
+
+void TouchSteel::bezel( const IRegion2D &r, Bool pressed, Bool dim )
+{
+	::bezel( r, pressed, dim, r );
+}
+
 //-------------------------------------------------------------------------------------------------
 WindowMsgHandledType GeneralsExpPointsInput( GameWindow *window, UnsignedInt msg,
 																			WindowMsgData mData1, WindowMsgData mData2 )

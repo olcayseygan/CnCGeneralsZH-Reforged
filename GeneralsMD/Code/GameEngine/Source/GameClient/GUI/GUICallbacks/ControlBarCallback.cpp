@@ -54,6 +54,7 @@
 #include "GameClient/LanguageFilter.h"
 #include "GameClient/CommandXlat.h"
 #include "GameClient/ObserverCamera.h"
+#include "GameClient/TouchControls.h"
 
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
@@ -614,7 +615,16 @@ WindowMsgHandledType ControlBarSystem( GameWindow *window, UnsignedInt msg,
 			Int controlID = control->winGetWindowId();
 			if( controlID == buttonCommunicator )
 			{
-				ToggleDiplomacy(FALSE);
+				// the phone bar's chat key opens the sheet on its chat page where the match has anyone to
+				// talk to, as the twin thumbs' chat key does; a second press closes it
+				if( TheControlBar->isPhoneLayout() && !Diplomacy_isShown() && InGameChat_communicatorAvailable() )
+				{
+					Diplomacy_showCommunicator();
+					if( !Diplomacy_isShown() )
+						ToggleDiplomacy(FALSE);
+				}
+				else
+					ToggleDiplomacy(FALSE);
 			}
 			else if( controlID == beaconPlacementButtonID )
 			{

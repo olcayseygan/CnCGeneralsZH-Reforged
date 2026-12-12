@@ -23,6 +23,8 @@
 #include "Common/UnicodeString.h"
 #include "GameClient/Color.h"
 
+struct HudLayoutRects;
+
 /// Takes the mouse's left button where it lands on a control, and gives the queued orders out on the frame tick
 class TouchControlsTranslator : public GameMessageTranslator
 {
@@ -62,6 +64,12 @@ Int TouchControls_messageFoot( void );
 
 /// The message rows on a width x height screen, top to bottom (for the tests); how many
 Int TouchControls_messageRows( Int width, Int height, IRegion2D *rows, Int most );
+
+/// The same rows under the PC layout's bar `hud` (HudLayoutForPhone) on a width x height screen (the tests)
+Int TouchControls_phoneMessageRows( Int width, Int height, const HudLayoutRects &hud, IRegion2D *rows, Int most );
+
+/// TRUE while the message lines are the touch HUD's rows: the twin thumbs, or the PC layout's bar on a phone
+Bool TouchControls_drawsMessages( void );
 
 /// The right edge, in pixels, of the superweapon timers along the top: left of the points plate
 Int TouchControls_topTrayRight( void );

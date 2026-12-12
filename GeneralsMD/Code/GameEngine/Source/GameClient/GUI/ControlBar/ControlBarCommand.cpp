@@ -947,7 +947,7 @@ void ControlBar::updateBuildQueue( Object *obj, ProductionUpdateInterface *pu )
 
 	// the sidebar's tray holds one thing: a production building's queue, while it has one, before its
 	// upgrades (hidden each pass, as the portrait shows them again); a unit's upgrades before its queue
-	if( busy && m_sidebarLayout )
+	if( busy && hasSelectionCard() )
 	{
 		const Bool building = obj != NULL && obj->isKindOf( KINDOF_STRUCTURE );
 		for( Int i = 0; i < MAX_RIGHT_HUD_UPGRADE_CAMEOS; i++ )
@@ -976,7 +976,7 @@ void ControlBar::updateBuildQueue( Object *obj, ProductionUpdateInterface *pu )
 	// the portrait is put back by anything that re-evaluates the selection, so it is taken off
 	// every frame the queue stands in its place, as EA did.  The sidebar's queue stands in the card's
 	// row under the portrait, which stays
-	if( !m_sidebarLayout )
+	if( !hasSelectionCard() )
 		setPortraitByObject( NULL );
 	if( queue->winIsHidden() )
 	{
@@ -988,7 +988,7 @@ void ControlBar::updateBuildQueue( Object *obj, ProductionUpdateInterface *pu )
 
 	// the sidebar's tray tile shows the head's progress as a bar at its foot (drawn by the card), the
 	// Classic queue its scheme's clock
-	if( m_sidebarLayout )
+	if( hasSelectionCard() )
 		SidebarCard_setQueueProgress( pu->firstProduction()->getPercentComplete() / 100.0f );
 	else
 		GadgetButtonDrawInverseClock( m_queueData[ 0 ].control, pu->firstProduction()->getPercentComplete(), m_buildUpClockColor,

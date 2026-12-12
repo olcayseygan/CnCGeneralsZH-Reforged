@@ -211,9 +211,13 @@ void ControlBar::updateMultiSelectStrip( void )
 	// are selected, and still no upgrades.  Its tray holds six types; a selection of more shows the
 	// first six and the focus keys still reach the rest
 	//
-	const Bool sidebar = isSidebarLayout();
+	const Bool sidebar = hasSelectionCard();
+	Int trayCells = 0;
 	if( sidebar )
 	{
+		HudLayoutRects hud;
+		getHudLayoutRects( &hud );
+		trayCells = hud.trayCellCount;
 		const ThingTemplate *focused = m_multiSelectGroupTemplate[ m_multiSelectFocus ];
 		setPortraitByImage( focused->getSelectedPortraitImage() ? focused->getSelectedPortraitImage() : focused->getButtonImage() );
 		GadgetButtonSetCount( m_rightHUDCameoWindow, m_multiSelectGroupSize[ m_multiSelectFocus ] );
@@ -228,7 +232,7 @@ void ControlBar::updateMultiSelectStrip( void )
 		if( win == NULL )
 			continue;
 
-		if( (Int)i < m_multiSelectGroupCount && ( !sidebar || (Int)i < HUD_TRAY_CELLS ) )
+		if( (Int)i < m_multiSelectGroupCount && ( !sidebar || (Int)i < trayCells ) )
 		{
 			const ThingTemplate *type = m_multiSelectGroupTemplate[ i ];
 			win->winHide( FALSE );
@@ -263,7 +267,7 @@ WindowMsgHandledType ControlBar_portraitBarInput( GameWindow *window, UnsignedIn
 {
 	// the sidebar's card is its bounds: the world shows above the label plate, beside the medallion's
 	// top, and a click there is the world's
-	if( TheControlBar->isSidebarLayout() && msg >= GWM_LEFT_DOWN && msg <= GWM_RIGHT_DRAG )
+	if( TheControlBar->hasSelectionCard() && msg >= GWM_LEFT_DOWN && msg <= GWM_RIGHT_DRAG )
 	{
 		HudLayoutRects hud;
 		TheControlBar->getHudLayoutRects( &hud );
@@ -385,7 +389,7 @@ void ControlBar::layoutMultiSelectTiles( Int count )
 	// left to right, the types past its six are not shown (updateMultiSelectStrip)
 	HudLayoutRects hud;
 	ICoord2D hudAt = { 0, 0 };
-	const Bool sidebar = isSidebarLayout();
+	const Bool sidebar = hasSelectionCard();
 	if( sidebar )
 	{
 		getHudLayoutRects( &hud );

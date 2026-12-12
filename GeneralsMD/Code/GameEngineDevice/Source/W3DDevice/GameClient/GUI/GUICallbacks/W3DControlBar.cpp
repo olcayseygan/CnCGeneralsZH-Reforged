@@ -1092,6 +1092,59 @@ static void drawSidebarBackground( void )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The phone's PC layout's steel, from HudLayoutForPhone through the bar: the body across the bottom
+	* edge to edge with the radar's and the selection keys' towers standing on it, three plates along the
+	* top, a sunk well under each command cell, each tray cell and the radar, the card raised.  Stand-in
+	* steel until the sides' phone sheets exist.  The windows on it draw after. */
+//-------------------------------------------------------------------------------------------------
+static void drawPhoneBackground( void )
+{
+	HudLayoutRects r;
+	TheControlBar->getHudLayoutRects( &r );
+	const Color steel = GameMakeColor( 52, 58, 64, 255 );
+	const Color rim = GameMakeColor( 76, 84, 92, 255 );
+	const Color well = GameMakeColor( 14, 17, 20, 255 );
+	const Color glass = GameMakeColor( 6, 8, 10, 255 );
+	const Int bevel = MAX( 1, REAL_TO_INT( r.scale * 2.0f ) );
+	auto grow = []( const IRegion2D &a, Int by )
+	{
+		IRegion2D g = a;
+		g.lo.x -= by;
+		g.lo.y -= by;
+		g.hi.x += by;
+		g.hi.y += by;
+		return g;
+	};
+
+	TheDisplay->beginBatch2D();
+	drawSteelPanel( r.phoneTopLeft, steel, FALSE );
+	drawSteelPanel( r.phoneTopMoney, steel, FALSE );
+	drawSteelPanel( r.phoneTopRight, steel, FALSE );
+	drawSteelPanel( grow( r.money, bevel ), glass, TRUE );
+	drawSteelPanel( grow( r.powerRail, bevel ), well, TRUE );
+
+	drawSteelPanel( r.phoneBody, steel, FALSE );
+	drawSteelPanel( r.phoneRadarTower, steel, FALSE );
+	drawSteelPanel( r.phoneSelectTower, steel, FALSE );
+	drawSteelPanel( grow( r.radar, bevel ), well, TRUE );
+	for( Int each = 0; each < HUD_STRIP_BUTTONS; each++ )
+		drawSteelPanel( grow( r.stripButtons[ each ], bevel ), well, TRUE );
+	for( Int each = 0; each < HUD_PHONE_SELECT_KEYS; each++ )
+		drawSteelPanel( grow( r.selectKeys[ each ], bevel ), well, TRUE );
+
+	drawSteelPanel( r.medallion, rim, FALSE );
+	if( r.labelPlate.width() > 0 )
+	{
+		drawSteelPanel( r.healthBar, glass, TRUE );
+		for( Int each = 0; each < r.trayCellCount; each++ )
+			drawSteelPanel( r.trayCells[ each ], glass, TRUE );
+	}
+	TheDisplay->endBatch2D();
+
+	ControlBarDrawRadarFrame();
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Each panel wears a plate of its own now - see ControlBarPlateForSide in ControlBar.cpp for what
 	* a plate is and why the scheme's one-piece painting is not drawn at all. */
 //-------------------------------------------------------------------------------------------------
@@ -1105,6 +1158,11 @@ void W3DCommandBarBackgroundDraw( GameWindow *window, WinInstanceData *instData 
 	if( sidebarLayoutOn() )
 	{
 		drawSidebarBackground();
+		return;
+	}
+	if( TheControlBar->isPhoneLayout() )
+	{
+		drawPhoneBackground();
 		return;
 	}
 
@@ -1160,7 +1218,7 @@ void W3DCommandBarForegroundDraw( GameWindow *window, WinInstanceData *instData 
 {
 	// the scheme's foreground layers, moved with the bar the same way as W3DCommandBarBackgroundDraw's
 	ControlBarSchemeManager *man = TheControlBar ? TheControlBar->getControlBarSchemeManager() : NULL;
-	if( man == NULL || TheDisplay == NULL || !man->isCurrentSchemePainted() || sidebarLayoutOn() )
+	if( man == NULL || TheDisplay == NULL || !man->isCurrentSchemePainted() || sidebarLayoutOn() || TheControlBar->isPhoneLayout() )
 		return;
 
 	ICoord2D offset;

@@ -376,6 +376,8 @@ enum
 	HUD_SIDEBAR_PICKER_CHIPS = 4,			///< factories 1..4 beside "Tümü", each chip its building's icon and number
 	HUD_STRIP_BUTTONS = 14,						///< ButtonCommand01..14, the selection's commands
 	HUD_TRAY_CELLS = 6,								///< the card's tray: a single unit's upgrades, a multi-selection's types, or a factory's queue (ButtonQueue01..06)
+	HUD_PHONE_SELECT_KEYS = 4,				///< the phone bar's right tower: army, infantry, vehicle, aircraft
+	HUD_GRID_COLUMNS = 7,							///< the Classic and phone command grid: ButtonCommand01..07 over 08..14
 };
 
 /// The shape of a cameo, a command button and a general's power button: retail draws every one of them
@@ -457,6 +459,23 @@ struct HudLayoutRects
 	IRegion2D powersWindow;						///< the general's powers window: 1400,64 192x240
 	IRegion2D superweaponRow;					///< the lowest timer row, 1312,968 288x40, right edge on the sidebar's; the next climbs by superweaponRowPitch
 	Int superweaponRowPitch;					///< 44 at 1920x1080: row n is superweaponRow moved up n * pitch
+
+	// The phone's PC layout (HudLayoutForPhone).  It fills screen, world,
+	// area, play and scale, the keys above (menuButton, diplomacyButton the chat key, generalButton,
+	// money, powerRail lying flat under it, radar), the fourteen commands in stripButtons as a 7x2 grid
+	// (HUD_GRID_COLUMNS a row), and the card's cells (card, medallion, portrait, rankRect, labelPlate,
+	// nameText, healthBar, tray, trayCells), and leaves every other sidebar cell zero
+	Bool phone;
+	Int trayCellCount;								///< how many trayCells hold a cell; the rest are zero (none on a 16:9 phone)
+	IRegion2D phoneBody;							///< the bar's low run: the screen's whole width, from the grid's top to the foot
+	IRegion2D phoneRadarTower;				///< the left end standing over the body round the radar
+	IRegion2D phoneSelectTower;				///< the right end standing over it round the four selection keys
+	IRegion2D phoneTopLeft;						///< the top left plate: menu, chat, beacon
+	IRegion2D phoneTopMoney;					///< the top centre plate: the money over the power rail
+	IRegion2D phoneTopRight;					///< the top right plate: general, idle worker
+	IRegion2D beaconButton;
+	IRegion2D workerButton;
+	IRegion2D selectKeys[ HUD_PHONE_SELECT_KEYS ];	///< two by two: army, infantry over vehicle, aircraft
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -464,6 +483,15 @@ struct HudLayoutRects
 	* nothing but its arguments.  An unknown layout is Classic; a screen of no size leaves `out` zero. */
 //-------------------------------------------------------------------------------------------------
 void HudLayoutForScreen( Int screenWidth, Int screenHeight, Int layout, Int hudWidth, HudLayoutRects *out );
+
+//-------------------------------------------------------------------------------------------------
+/** Fill `out` for the phone's PC layout on a screen with the OS's safe area margins (TheDeviceInsets),
+	* all in pixels.  Laid out in dp (TouchUI.h): every key at least TOUCH_TARGET_DP both ways, the sides
+	* at least TOUCH_SIDE_INSET_DP in and the foot at least 16 dp up (the gesture bar), the steel to the screen's
+	* edges.  Pure: it reads nothing but its arguments.  A screen of no size leaves `out` zero. */
+//-------------------------------------------------------------------------------------------------
+void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int insetTop, Int insetRight, Int insetBottom,
+												HudLayoutRects *out );
 
 //-------------------------------------------------------------------------------------------------
 inline Real TheUIScale( void )

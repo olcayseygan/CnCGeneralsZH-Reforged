@@ -711,7 +711,14 @@ static IRegion2D cameraOpenView( Int originX, Int originY, Int width, Int height
 	if (bar == NULL || CinemaDirector_isHudHidden() || TheDisplay == NULL)
 		return open;
 
-	if (TheControlBar->isSidebarLayout())
+	if (TheControlBar->isPhoneLayout())
+	{
+		HudLayoutRects r;
+		TheControlBar->getHudLayoutRects( &r );
+		if (r.phoneBody.lo.y > open.lo.y)
+			open.hi.y = min( open.hi.y, r.phoneBody.lo.y );
+	}
+	else if (TheControlBar->isSidebarLayout())
 	{
 		HudLayoutRects r;
 		HudLayoutForScreen( TheDisplay->getWidth(), TheDisplay->getHeight(), HUD_LAYOUT_SIDEBAR, TheGlobalData->m_hudWidth, &r );

@@ -18,7 +18,7 @@ A unit taking the tunnels on an attack move or to a rally point fought once it c
 
 ## Every superweapon countdown is reachable
 
-The tray of countdowns in the top right holds twelve, and in a big game the rest used to hide behind a "+N" tag for good. The tray now scrolls: roll the wheel over it to move a row at a time, or click the tag to step down a row (round to the top after the last) and right-click it to step back up. The tag counts the ones out of sight. They read like a page, the next to fire at the top left and the rest left to right, row by row, charged ones first, yours mixed in with everyone else's by time left. The Red Alert style rows keep yours first, since they do not scroll.
+The tray of countdowns in the top right holds twelve, and in a big game the rest used to hide behind a "+N" tag for good. Rest the pointer on the tray and it opens downward to every countdown there is, up to eight rows: with 23 Particle Cannons it goes from two rows and a "+11" tag to four full rows, and it stays open as you move down it. Move the pointer away and it folds back to two. Past eight rows the open tray scrolls like the closed one: roll the wheel over it to move a row at a time, or click the tag to step down a row (round to the top after the last) and right-click it to step back up. The tag counts the ones out of sight. They read like a page, the next to fire at the top left and the rest left to right, row by row, charged ones first, yours mixed in with everyone else's by time left. The Red Alert style rows keep yours first, since they do not scroll.
 
 ## Jets turn as tight as they did in Zero Hour, and land on the first try
 

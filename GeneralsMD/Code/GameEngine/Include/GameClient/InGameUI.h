@@ -1177,6 +1177,7 @@ public:  // ********************************************************************
 	/// inside the side bars' 345 wide radar box
 	enum { PRODUCTION_LIST_COLUMNS = 4, PRODUCTION_LIST_CELLS = 4 };
 	enum { SUPERWEAPON_LIST_COLUMNS = 6, SUPERWEAPON_LIST_CELLS = 12 };	///< two rows at most
+	enum { SUPERWEAPON_LIST_OPEN_CELLS = 48 };	///< eight rows: the most the tray opens to under the pointer
 	struct ProductionListSlot
 	{
 		ObjectID			producer;						///< the building it is queued on, or the building going up
@@ -1741,8 +1742,8 @@ protected:
 	UnsignedInt									m_ggCountdownEndMs;				///< wall-clock deadline when surrender fires
 	IRegion2D										m_ggCancelRect;						///< Cancel button hitbox on the GG surrender banner
 	IRegion2D										m_pauseResumeRect;				///< Resume button hitbox on the /pause banner
-	IRegion2D										m_superweaponPlace[ SUPERWEAPON_LIST_CELLS ];
-	ObjectID										m_superweaponJump[ SUPERWEAPON_LIST_CELLS ];	///< the building a click looks at, INVALID_ID for none
+	IRegion2D										m_superweaponPlace[ SUPERWEAPON_LIST_OPEN_CELLS ];
+	ObjectID										m_superweaponJump[ SUPERWEAPON_LIST_OPEN_CELLS ];	///< the building a click looks at, INVALID_ID for none
 	/// the Classic layout's superweapon lines: laid out by postDraw, drawn by drawHudOverlay, over the health bars
 	struct ClassicSuperweaponLine
 	{

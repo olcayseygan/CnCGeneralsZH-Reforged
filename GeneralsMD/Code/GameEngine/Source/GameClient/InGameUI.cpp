@@ -9084,6 +9084,12 @@ void InGameUI::postDraw( void )
 	m_superweaponCells = 0;		// nothing drawn is nothing to click
 	m_classicSuperweaponLines.clear();
 	m_superweaponTab = noHudTab();
+	// the pointer over the last pass's tray opens it to every row; the open tray's own box keeps it
+	// open while the pointer runs down it.  Touch has no pointer resting anywhere
+	const ICoord2D pointer = TheMouse->getMouseStatus()->pos;
+	const Bool superweaponTrayOpen = !TouchControls_enabled()
+		&& pointer.x >= m_superweaponTray.lo.x && pointer.x < m_superweaponTray.hi.x
+		&& pointer.y >= m_superweaponTray.lo.y && pointer.y < m_superweaponTray.hi.y;
 	m_superweaponTray = noHudTab();
 	m_superweaponLastScroll = 0;
 	// the spectator's rack hangs under the superweapon tray when there is one
@@ -9533,7 +9539,7 @@ void InGameUI::postDraw( void )
 				// rows of SUPERWEAPON_LIST_COLUMNS in one tray hard against the right edge of the HUD's
 				// area, a row under a row, the tray's top a little under the info strip's foot whenever it
 				// is up (the strip is drawn last and would cover them), the top of the screen otherwise.
-				// Two rows at most, the last the short one.  They read like a page, soonest at the top left;
+				// Two rows at most, the last the short one, every row while the pointer is on it.  They read like a page, soonest at the top left;
 				// past SUPERWEAPON_LIST_CELLS the tray is a window on the whole list that the wheel over it
 				// scrolls a row at a time (a click on the "+N" tab hanging from it steps a row down, round to
 				// the top after the last, a right click a row up), and the tab counts the ones out of sight
@@ -9544,17 +9550,22 @@ void InGameUI::postDraw( void )
 				const Int edge = TouchControls_enabled() ? MIN( rects.play.hi.x, TouchControls_topTrayRight() ) : rects.play.hi.x;
 				const Int right = edge - ( style.superweapon.close != NULL ? style.superweapon.openW : 0 );
 				const Int top = max( hudStripBottom(), TheUIRect().y ) + stripPixels( SUPERWEAPON_TRAY_DROP ) + style.superweapon.footH;
+				// Under the pointer a tray that has more than its two rows opens downward to every row, up to
+				// SUPERWEAPON_LIST_OPEN_CELLS, and scrolls only past that
 				const Int listRows = ( (Int)listed.size() + SUPERWEAPON_LIST_COLUMNS - 1 ) / SUPERWEAPON_LIST_COLUMNS;
-				const Int lastScroll = max( listRows - SUPERWEAPON_LIST_CELLS / SUPERWEAPON_LIST_COLUMNS, 0 );
+				const Int closedCells = SUPERWEAPON_LIST_CELLS;
+				const Bool open = superweaponTrayOpen && (Int)listed.size() > closedCells;
+				const Int windowCells = open ? (Int)SUPERWEAPON_LIST_OPEN_CELLS : closedCells;
+				const Int lastScroll = max( listRows - windowCells / SUPERWEAPON_LIST_COLUMNS, 0 );
 				m_superweaponScroll = MIN( max( m_superweaponScroll, 0 ), lastScroll );
 				m_superweaponLastScroll = lastScroll;
 				const Int first = m_superweaponScroll * SUPERWEAPON_LIST_COLUMNS;
-				const Int cameos = MIN( (Int)listed.size() - first, (Int)SUPERWEAPON_LIST_CELLS );
+				const Int cameos = MIN( (Int)listed.size() - first, windowCells );
 				const Bool more = (Int)listed.size() > cameos;
 				// drawHudTray counts a row's cells in from the screen's edge, so cell `each` of the tray shows
 				// the entry that reads at that seat: the row's last entry stands at the edge
-				Int shown[ SUPERWEAPON_LIST_CELLS ];
-				IRegion2D place[ SUPERWEAPON_LIST_CELLS ];
+				Int shown[ SUPERWEAPON_LIST_OPEN_CELLS ];
+				IRegion2D place[ SUPERWEAPON_LIST_OPEN_CELLS ];
 				for( Int each = 0; each < cameos; each++ )
 				{
 					const Int row = each / SUPERWEAPON_LIST_COLUMNS;
@@ -9572,7 +9583,7 @@ void InGameUI::postDraw( void )
 				const IRegion2D &lastRow = m_superweaponPlace[ ( cameos - 1 ) / SUPERWEAPON_LIST_COLUMNS * SUPERWEAPON_LIST_COLUMNS ];
 				m_superweaponTab = more ? hudTab( 1, right, lastRow.hi.y + style.superweapon.uncoveredH, 1 ) : noHudTab();
 				rackPlateTop = max( lastRow.hi.y + style.superweapon.uncoveredH, m_superweaponTab.hi.y ) + rackPx( RACK_TRAY_GAP );
-				if( more )
+				if( more || open )
 				{
 					m_superweaponTray.lo.x = right - SUPERWEAPON_LIST_COLUMNS * style.cellW;
 					m_superweaponTray.lo.y = top - style.superweapon.footH;

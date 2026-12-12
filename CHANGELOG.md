@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Screen Flashes can be turned off
+
+Eastern Everglades and Rocky Rampage fake their lightning with a white flash over the whole screen, and some missions do the same for a big blast. A player on GitHub said it hurt their eyes. There never was a lightning effect in the game; it is the map's script whitening the picture. Options, Controls has a Screen Flashes box now, beside Camera Shake: untick it and the flash is not drawn while the storm and everything else on the map play as before. It only changes your own screen, so it is safe in any online game. It is on by default.
+
 ## A hidden Sentry Drone stays hidden
 
 Two seconds after you park a Sentry Drone it turns invisible, and for a long stretch of this build's releases a drone with its gun opened fire on anything that came near, which gave it away with the first shot. A player on GitHub parked drones to watch a road and lost every one of them that way. The hidden drone now holds its fire until you tell it to attack, as it did in the original game, and with no button to remember. Two hidden drones let three Rebels and a Technical walk past untouched, killed the Technical when ordered to, and left the Rebels standing. A drone you can see still shoots on its own, as before. The same goes for the Air Force, Laser and Superweapon generals' drones. Replays recorded before this change play out differently.

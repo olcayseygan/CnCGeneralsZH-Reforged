@@ -342,6 +342,10 @@ void W3DStatusCircle::Render(RenderInfoClass & rinfo)
 	if (fade == ScriptEngine::FADE_NONE) {
 		return;
 	}
+	// the Screen Flashes option: a script's white flash (a map's lightning) is not drawn
+	if (fade == ScriptEngine::FADE_ADD && !TheGlobalData->m_screenFlashes) {
+		return;
+	}
 
 	if (!setIndex) {
 		DX8Wrapper::Set_Material(m_vertexMaterialClass);

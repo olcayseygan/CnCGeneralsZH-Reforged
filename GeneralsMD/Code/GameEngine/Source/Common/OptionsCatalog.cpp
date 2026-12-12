@@ -69,6 +69,7 @@ OPTION_INT_ACCESSORS( m_touchDragSpeed )
 OPTION_INT_ACCESSORS( m_announcerVolume )	// ModeAnnouncer reads it as each line starts
 OPTION_BOOL_ACCESSORS( m_isometricCamera )
 OPTION_BOOL_ACCESSORS( m_cameraShake )
+OPTION_BOOL_ACCESSORS( m_screenFlashes )
 OPTION_BOOL_ACCESSORS( m_startAtMaxZoom )
 
 // This catalog loads before there is a mouse, so the value waits in GlobalData and Mouse::parseIni
@@ -485,6 +486,13 @@ const OptionDef TheOptionCatalog[] =
 	{ "CameraShake",							OPT_WND( "CheckCameraShake" ), "GUI:CameraShake",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_cameraShake, set_m_cameraShake },
+
+	// Issue 313: Eastern Everglades and Rocky Rampage fake their lightning with a map script's white
+	// additive fade, and the missions use it for blasts.  Off, W3DStatusCircle draws no additive fade;
+	// the logic never reads the fade, so it is the player's own.  On Options > Controls by Camera Shake.
+	{ "ScreenFlashes",						OPT_WND( "CheckScreenFlashes" ), "GUI:ScreenFlashes",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_m_screenFlashes, set_m_screenFlashes },
 
 	// A match opens as far out as the wheel goes, or 300 over the ground (View::setZoomToStart).
 	// Read when the map loads, so it counts from the next match.  On Options > Controls in both

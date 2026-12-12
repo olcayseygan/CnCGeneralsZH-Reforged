@@ -900,6 +900,14 @@ TOOLTIP:CameraShake
 "Blasts shake the camera. A nuke or a big building coming down nearby kicks it hard for a moment. Untick to keep the view still. Applies when you press Accept."
 END
 
+GUI:ScreenFlashes
+"Screen Flashes"
+END
+
+TOOLTIP:ScreenFlashes
+"Some maps flash the whole screen white for lightning, and some missions for a blast. Untick to keep the screen steady. Applies when you press Accept."
+END
+
 GUI:IsometricCamera
 "Isometric View"
 END
@@ -8944,6 +8952,10 @@ END
 
 OPTIONTIP:CameraShake
 "Nukes and big blasts nearby shake the camera. Turn it off if it bothers you."
+END
+
+OPTIONTIP:ScreenFlashes
+"Lightning on stormy maps and some mission blasts flash the screen white. Turn it off if it hurts your eyes."
 END
 
 OPTIONTIP:IdleWorkerCamera

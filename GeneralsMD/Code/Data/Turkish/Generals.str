@@ -15683,6 +15683,14 @@ TOOLTIP:CameraShake
 "Patlamalar kamerayı sarsar. Yakında bir nükleer patlama ya da büyük bir binanın yıkılması onu bir an sertçe iter. Görüntünün sabit kalması için işareti kaldır. Kabul Et'e basınca uygulanır."
 END
 
+GUI:ScreenFlashes
+"Ekran Parlaması"
+END
+
+TOOLTIP:ScreenFlashes
+"Bazı haritalar şimşek için, bazı görevler de bir patlama için tüm ekranı beyaza boyar. Ekranın sabit kalması için işareti kaldır. Kabul Et'e basınca uygulanır."
+END
+
 GUI:IsometricCamera
 "İzometrik Bakış"
 END
@@ -23153,6 +23161,10 @@ END
 
 OPTIONTIP:CameraShake
 "Yakındaki nükleer ve büyük patlamalar kamerayı sarsar. Rahatsız ediyorsa kapatın."
+END
+
+OPTIONTIP:ScreenFlashes
+"Fırtınalı haritalardaki şimşek ve bazı görev patlamaları ekranı beyaza boyar. Gözünüzü yoruyorsa kapatın."
 END
 
 OPTIONTIP:IdleWorkerCamera

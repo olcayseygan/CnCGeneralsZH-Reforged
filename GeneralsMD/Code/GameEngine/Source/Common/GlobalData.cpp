@@ -1289,6 +1289,7 @@ GlobalData::GlobalData()
 	m_touchDragSpeed = 100;		// the ground stays under the fingers, as the drag always did
 	m_isometricCamera = FALSE;
 	m_cameraShake = TRUE;
+	m_screenFlashes = TRUE;
 	m_dragTolerance = 25;		// what Mouse.ini in INIZH.big says, so nothing moves until the slider does
 	// a left drag with the move, attack move or guard key armed draws a formation line
 	m_formationDrag = FALSE;

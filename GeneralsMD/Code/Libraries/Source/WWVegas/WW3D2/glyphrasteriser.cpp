@@ -349,11 +349,53 @@ bool vdmxHeights( FT_Face face, int ppem, int &ascent, int &descent )
 struct GlyphRasteriserClass::FontStateStruct
 {
 	FT_Face face;
+	FT_Face fallback;			///< opened on the first glyph the face lacks, at the face's size; NULL until then
+	bool fallbackTried;
+	FT_Face loaded;				///< the face whose slot holds the last glyph Load_Glyph loaded
+	FT_UInt xPpem;
+	FT_UInt yPpem;
 	std::string path;
 	bool embolden;				///< bold asked, the file is not: synthesise, as GDI does
 	bool scaled;					///< an lfWidth: x ppem is not y ppem, and hdmx does not apply
 	bool gaspBilevel;			///< the file's gasp says no grey at this size
 };
+
+namespace {
+/* Where a glyph the game's face lacks is looked for: Roboto, Liberation and the Mac's Arial substitutes
+	 carry no Arabic, so a player typing it saw empty boxes (GitHub #321).  First file found wins. */
+const char *const THE_FALLBACK_FONTS[] =
+{
+#if defined(__ANDROID__)
+	"/system/fonts/NotoNaskhArabicUI-Regular.ttf",
+	"/system/fonts/NotoNaskhArabic-Regular.ttf",
+	"/system/fonts/DroidNaskh-Regular.ttf",
+#elif defined(__APPLE__)
+	"/System/Library/Fonts/GeezaPro.ttc",
+	"/System/Library/Fonts/Supplemental/GeezaPro.ttc",
+	"/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+#else
+	"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+	"/usr/share/fonts/TTF/DejaVuSans.ttf",
+	"/usr/share/fonts/dejavu/DejaVuSans.ttf",
+	"/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+	"/usr/share/fonts/noto/NotoSansArabic-Regular.ttf",
+#endif
+};
+
+FT_Face openFallbackFace( FT_UInt xPpem, FT_UInt yPpem )
+{
+	for (size_t i = 0; i < sizeof( THE_FALLBACK_FONTS ) / sizeof( THE_FALLBACK_FONTS[0] ); ++i)
+	{
+		FT_Face face = NULL;
+		if (!fileExists( THE_FALLBACK_FONTS[i] ) || FT_New_Face( theLibrary(), THE_FALLBACK_FONTS[i], 0, &face ) != 0)
+			continue;
+		if (FT_Set_Pixel_Sizes( face, xPpem, yPpem ) == 0)
+			return face;
+		FT_Done_Face( face );
+	}
+	return NULL;
+}
+}
 
 GlyphRasteriserClass::GlyphRasteriserClass( void ) : State( NULL ), Box( NULL ), BoxSize( 0 ), Bilevel( false )
 {
@@ -400,6 +442,11 @@ bool GlyphRasteriserClass::Create_Font( const char *face, int pixel_height, int 
 
 	State = new FontStateStruct;
 	State->face = ftFace;
+	State->fallback = NULL;
+	State->fallbackTried = false;
+	State->loaded = ftFace;
+	State->xPpem = (FT_UInt)xPpem;
+	State->yPpem = (FT_UInt)pixel_height;
 	State->path = path;
 	State->embolden = bold && !fileIsBold;
 	State->scaled = xPpem != pixel_height;
@@ -433,6 +480,8 @@ void GlyphRasteriserClass::Free_Font( void )
 	if (State != NULL)
 	{
 		FT_Done_Face( State->face );
+		if (State->fallback != NULL)
+			FT_Done_Face( State->fallback );
 		delete State;
 		State = NULL;
 	}
@@ -458,14 +507,30 @@ int GlyphRasteriserClass::Load_Glyph( uint32_t ch, bool for_drawing )
 	FT_Int32 flags = FT_LOAD_DEFAULT | (bilevel ? FT_LOAD_TARGET_MONO : FT_LOAD_TARGET_NORMAL);
 	if (State->scaled)
 		flags |= FT_LOAD_COMPUTE_METRICS;	// FreeType would take hdmx by x ppem; GDI takes none when scaled
-	const FT_UInt index = FT_Get_Char_Index( State->face, (FT_ULong)ch );
-	if (FT_Load_Glyph( State->face, index, flags ) != 0)
+	FT_Face face = State->face;
+	FT_UInt index = FT_Get_Char_Index( face, (FT_ULong)ch );
+	if (index == 0 && ch > 0x7F)
+	{
+		if (!State->fallbackTried)
+		{
+			State->fallback = openFallbackFace( State->xPpem, State->yPpem );
+			State->fallbackTried = true;
+		}
+		const FT_UInt fallbackIndex = State->fallback != NULL ? FT_Get_Char_Index( State->fallback, (FT_ULong)ch ) : 0;
+		if (fallbackIndex != 0)
+		{
+			face = State->fallback;
+			index = fallbackIndex;
+		}
+	}
+	if (FT_Load_Glyph( face, index, flags ) != 0)
 		return -1;
-	int advance = (int)((State->face->glyph->advance.x + 32) >> 6);
+	State->loaded = face;
+	int advance = (int)((face->glyph->advance.x + 32) >> 6);
 	if (State->embolden)
 	{
 		// GDI's simulated bold is one pixel wider; the outline is thickened by about as much
-		FT_Outline_Embolden( &State->face->glyph->outline, 64 );
+		FT_Outline_Embolden( &face->glyph->outline, 64 );
 		advance += 1;
 	}
 	return advance;
@@ -484,7 +549,7 @@ void GlyphRasteriserClass::Draw_Char( uint32_t ch, int x_origin )
 	memset( Box, 0, (size_t)BoxSize * BoxSize );	// ETO_OPAQUE: the background colour, black
 	if (Load_Glyph( ch, true ) < 0)
 		return;
-	FT_GlyphSlot slot = State->face->glyph;
+	FT_GlyphSlot slot = State->loaded->glyph;
 	if (FT_Render_Glyph( slot, Bilevel ? FT_RENDER_MODE_MONO : FT_RENDER_MODE_NORMAL ) != 0)
 		return;
 	const FT_Bitmap &bitmap = slot->bitmap;

@@ -8,6 +8,14 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Arabic in chat and names reads the way it is written
+
+Type Arabic into the chat, a player name or a room name and the game used to draw every letter on its own, in the order you typed it, so a word came out as a row of loose letters spelled backwards. Letters now join their neighbours the way Arabic is written, lam and alef become their one ligature, vowel marks do not break a word, and a line holding Arabic runs right to left with any English words and numbers inside it still reading left to right. Persian's extra letters join too. The menus stay in English or Turkish. On a phone, and on Mac and Linux, the game's own font has no Arabic letters, so it now borrows the system's Arabic font for them instead of drawing empty boxes.
+
+## Weak phones keep the game on their fast cores
+
+A phone has a few fast cores and several slow ones, and the game spread its work over all of them as if they were equal, so a tick could wait on a slow core while a fast one sat idle. It now reads which cores are fast from the phone itself, runs the game, the drawing and its helpers on those alone, and starts as many helpers as there are fast cores. A phone with two fast cores or fewer, such as a Helio with six slow and two fast, also gets lighter ceilings in the options: Low shadows instead of Medium, trilinear filtering instead of anisotropic 4x, and 750 particles instead of 1500. A desktop is not touched by any of it.
+
 ## EMP Patriots no longer bury a wave in sparks
 
 Every EMP Patriot missile leaves a burst that knocks vehicles out, and every vehicle it touched got fifteen more spark effects, each running as long as the knockout, however many it already wore. A tank in front of a line of EMP Patriots is hit every second or two, so the sparks piled up on it. In a staged fight, 140 Chinese tanks walking into eight EMP Patriots, the screen held 3019 effects at the worst moment. A vehicle that is still out for more than half the time now gets no new sparks while its knockout is still extended, and the same fight peaks at 1153. The battle itself plays out identically.

@@ -55,6 +55,7 @@
 #include "GameClient/UIStyle.h"
 #include "W3DDevice/GameClient/W3DGadget.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
+#include "Lib/ArabicText.h"
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -251,8 +252,18 @@ static void drawTextEntryText( GameWindow *window, WinInstanceData *instData,
 		//	e->constructList->winSetPosition( (x + textWidth1), (y + fontHeight) );
 
 		x+= 2;
+		/* A line that reads right to left is drawn with its newest letters at the left (GitHub #321), so
+			 that end stays in view and takes the caret. */
+		const UnicodeString &typed = text->getText();
+		const Bool rightToLeft = ArabicText::needsPreparing( typed.str() ) &&
+			ArabicText::readsRightToLeft( typed.str(), typed.getLength() );
 		// draw the text
-		if(textWidth < width)
+		if( rightToLeft )
+		{
+			text->draw( x, y, textColor, textDropColor );
+			cursorPos = x - 2;
+		}
+		else if(textWidth < width)
 		{
 			text->draw( x, y, textColor, textDropColor );
 			cursorPos = textWidth + x;

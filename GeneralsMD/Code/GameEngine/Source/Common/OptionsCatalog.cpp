@@ -25,6 +25,7 @@
 
 #include "Common/OptionsCatalog.h"
 #include "Common/AudioAffect.h"
+#include "Common/CpuClusters.h"
 #include "Common/GameAudio.h"
 #include "Common/GameEngine.h"
 #include "Common/GameLOD.h"
@@ -1709,6 +1710,21 @@ Bool optionHiddenOnPhone( const OptionDef& def )
 	return FALSE;
 }
 
+Int phoneMaxShadowQuality( void )
+{
+	return CpuClusters_isWeakPhone() ? (Int)WEAK_PHONE_MAX_SHADOW_QUALITY : (Int)PHONE_MAX_SHADOW_QUALITY;
+}
+
+Int phoneTextureFilteringEntryCount( void )
+{
+	return CpuClusters_isWeakPhone() ? (Int)WEAK_PHONE_TEXTURE_FILTERING_ENTRY_COUNT : (Int)PHONE_TEXTURE_FILTERING_ENTRY_COUNT;
+}
+
+Int phoneMaxParticleCount( void )
+{
+	return CpuClusters_isWeakPhone() ? (Int)WEAK_PHONE_MAX_PARTICLE_COUNT : (Int)PHONE_MAX_PARTICLE_COUNT;
+}
+
 void forcePhoneOptions( void )
 {
 	if( TheWritableGlobalData == NULL || !TheGlobalData->m_touchControls )
@@ -1729,15 +1745,17 @@ void forcePhoneOptions( void )
 	// EA's heat shimmer is Heat Haze's other half on the screen; -rtShadows traces over any level
 	data->m_useHeatEffects = FALSE;
 	data->m_rtShadows = FALSE;
-	data->m_shadowQuality = min( data->m_shadowQuality, (Int)PHONE_MAX_SHADOW_QUALITY );
+	data->m_shadowQuality = min( data->m_shadowQuality, phoneMaxShadowQuality() );
 	// 0 is the card's own choice, which a recent one makes 16x
 	if( data->m_anisotropyLevel <= 0 || data->m_anisotropyLevel > PHONE_MAX_ANISOTROPY )
 		data->m_anisotropyLevel = PHONE_MAX_ANISOTROPY;
+	if( phoneTextureFilteringEntryCount() <= TEXTURE_FILTER_ANISOTROPIC )
+		data->m_textureFilterMode = min( data->m_textureFilterMode, (Int)TEXTURE_FILTER_ANISOTROPIC - 1 );
 	if( data->m_frameRateLimit != FRAME_RATE_LIMIT_30 )
 		data->m_frameRateLimit = FRAME_RATE_LIMIT_60;
-	data->m_maxParticleCount = min( data->m_maxParticleCount, (Int)PHONE_MAX_PARTICLE_COUNT );
-	if( data->m_particleCapOverride > PHONE_MAX_PARTICLE_COUNT )
-		data->m_particleCapOverride = PHONE_MAX_PARTICLE_COUNT;
+	data->m_maxParticleCount = min( data->m_maxParticleCount, phoneMaxParticleCount() );
+	if( data->m_particleCapOverride > phoneMaxParticleCount() )
+		data->m_particleCapOverride = phoneMaxParticleCount();
 	data->m_gpuParticleCapacity = min( data->m_gpuParticleCapacity, (Int)PHONE_GPU_PARTICLE_CAPACITY );
 	if( data->m_gpuParticleCapacityOverride > PHONE_GPU_PARTICLE_CAPACITY )
 		data->m_gpuParticleCapacityOverride = PHONE_GPU_PARTICLE_CAPACITY;
@@ -1746,9 +1764,11 @@ void forcePhoneOptions( void )
 Int phoneGraphicsQualityValue( const GraphicsQualityRow &row, Int value )
 {
 	if( strcmp( row.control, "ParticleCapSlider" ) == 0 )
-		return min( value, (Int)PHONE_MAX_PARTICLE_COUNT );
+		return min( value, phoneMaxParticleCount() );
 	if( strcmp( row.control, "ComboBoxShadowQuality" ) == 0 )
-		return min( value, (Int)PHONE_MAX_SHADOW_QUALITY );
+		return min( value, phoneMaxShadowQuality() );
+	if( strcmp( row.control, "ComboBoxTextureFilter" ) == 0 && phoneTextureFilteringEntryCount() <= TEXTURE_FILTER_ANISOTROPIC )
+		return min( value, (Int)TEXTURE_FILTER_ANISOTROPIC - 1 );
 	if( strcmp( row.control, "SliderAnisotropy" ) == 0 && ( value <= 0 || value > PHONE_MAX_ANISOTROPY ) )
 		return PHONE_MAX_ANISOTROPY;
 	// forcePhoneOptions holds EA's shimmer off, so a preset's column with it on matched no phone's boxes

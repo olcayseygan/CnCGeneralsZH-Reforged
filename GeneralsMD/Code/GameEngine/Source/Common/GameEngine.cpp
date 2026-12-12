@@ -3443,6 +3443,10 @@ void GameEngine::planLogicPass( LogicPassPlan &plan )
 #endif
 	fastMode = fastMode || TheTacticalView->getTimeMultiplier() > 1 || TheScriptEngine->isTimeFast();
 
+	/* Space in a mission's scripted scene: the scene a logic frame a pass until it hands the controls back.
+		 A single-player mission alone, so no network owns the clock (CutsceneSkip_available). */
+	fastMode = fastMode || CutsceneSkip_active();
+
 	/* -headless has no picture to pace the tick against and nobody watching it go by, so it runs
 		 a logic frame every pass and the match plays out as fast as the machine manages.  Same
 		 branch as fast-forward, different reason: this one is not a cheat, it is the whole point

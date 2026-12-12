@@ -1940,4 +1940,14 @@ extern void HudReadout_draw( DisplayString *text, const IRegion2D &cell, HudRead
 	* "$ 10,000", grouped where the scheme groups it. */
 extern UnicodeString HudMoney_format( Int amount );
 
+/* Space during a mission's scripted scene skips it: in a campaign or Challenge mission played alone, while
+	* a script holds the input and the letterbox is up, the scene plays out as fast as the machine goes, drawn
+	* ten times a second and without its sounds, until the script hands the controls back.  Only the pace
+	* changes, so the scripts run every frame they would have and the mission starts as it would after the
+	* scene; a replay of it plays the scene at its own speed. */
+extern Bool CutsceneSkip_available( void );		///< a skippable scene is on screen now
+extern void CutsceneSkip_start( void );				///< Space was pressed: skip from here
+extern Bool CutsceneSkip_active( void );			///< skipping now; ends itself, sounds back on, once the scene is over
+extern Bool CutsceneSkip_drawsThisPass( void );	///< while skipping, the one pass a tenth of a second that draws
+
 #endif // _IN_GAME_UI_H_

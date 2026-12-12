@@ -1,0 +1,16 @@
+# Issue #323: a GLA computer's capturer with a tunnel beside its base and another beside the derrick it
+# wants walks there the long way.  The derrick is seat 0's, in the middle of the map and nearer the
+# computer's base than any other, and the computer's two tunnels stand one at home and one beside it.
+# Read the AI CAPTURE lines: after the fix the capturer goes through the tunnel, and the frame of
+# "took a 'TechOilDerrick' 107" against a build without it is the time saved.  The enemy's buildings
+# are kept off the capturer's list so it goes for the derrick.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -randommap 3 2 small -autoskirmish 2 -aidiff hard -aiknobsoff odd foreigntech
+#     -side 0 FactionAmerica -side 1 FactionGLA -startingcash 20000 -seed 3 -maxframes 6000
+#     -scenario tunnelcapture -logPrefix tunnelcapture_
+#
+# The computer's start is (1420,310) on this map, seat 0's (580,1540).
+
+30    spawn         1  GLATunnelNetwork       1  start1:0:300
+30    spawn         1  GLABarracks            1  start1:-300:0

@@ -849,6 +849,7 @@ Data/Scenarios/blastcheck.txt
 Data/Scenarios/bridgecross.txt
 Data/Scenarios/bridgelong.txt
 Data/Scenarios/broadcastend.txt
+Data/Scenarios/btnsecs.txt
 Data/Scenarios/c6ademo.txt
 Data/Scenarios/c6aslth.txt
 Data/Scenarios/c6aslth2.txt
@@ -915,7 +916,9 @@ Data/Scenarios/dragonfirewall.txt
 Data/Scenarios/dragonflame.txt
 Data/Scenarios/drawlooks.txt
 Data/Scenarios/driveby.txt
+Data/Scenarios/dropzonecrates.txt
 Data/Scenarios/dropzoneplane.txt
+Data/Scenarios/empcrowd.txt
 Data/Scenarios/empfriendly.txt
 Data/Scenarios/exitmovebuild.txt
 Data/Scenarios/exitorders.txt
@@ -1008,6 +1011,7 @@ Data/Scenarios/laserflow.txt
 Data/Scenarios/laserglow.txt
 Data/Scenarios/laserlook.txt
 Data/Scenarios/laserpower.txt
+Data/Scenarios/laserpowertanks.txt
 Data/Scenarios/leadinfantry.txt
 Data/Scenarios/leadvehicle.txt
 Data/Scenarios/leash.txt
@@ -1073,6 +1077,7 @@ Data/Scenarios/particles1m_mixed.txt
 Data/Scenarios/particles1m_smoke.txt
 Data/Scenarios/patriotscud.txt
 Data/Scenarios/patriottomahawk.txt
+Data/Scenarios/patrolloop.txt
 Data/Scenarios/piecetower.txt
 Data/Scenarios/piecetowerdirect.txt
 Data/Scenarios/piecetowerfilm.txt
@@ -1161,6 +1166,7 @@ Data/Scenarios/sun_cloak.txt
 Data/Scenarios/sun_trees.txt
 Data/Scenarios/swhole.txt
 Data/Scenarios/swpair.txt
+Data/Scenarios/swtray.txt
 Data/Scenarios/targetpick.txt
 Data/Scenarios/technicalexit.txt
 Data/Scenarios/techrespawn.txt
@@ -1176,10 +1182,12 @@ Data/Scenarios/trailer_fourway.txt
 Data/Scenarios/trailer_intro.txt
 Data/Scenarios/truckredirect.txt
 Data/Scenarios/tunnelattack.txt
+Data/Scenarios/tunnelcapture.txt
 Data/Scenarios/tunnelfull.txt
 Data/Scenarios/tunnelgap.txt
 Data/Scenarios/tunnelgarrison.txt
 Data/Scenarios/tunnelqueue.txt
+Data/Scenarios/tunnelrally.txt
 Data/Scenarios/tunnelshortcut.txt
 Data/Scenarios/tunnelsplit.txt
 Data/Scenarios/tunnelspread.txt
@@ -1303,6 +1311,7 @@ GameEngine/Include/Common/CommandLine.h
 GameEngine/Include/Common/CommandStore.h
 GameEngine/Include/Common/ControlServer.h
 GameEngine/Include/Common/CopyProtection.h
+GameEngine/Include/Common/CpuClusters.h
 GameEngine/Include/Common/CrashHandler.h
 GameEngine/Include/Common/CriticalSection.h
 GameEngine/Include/Common/CustomMatchPreferences.h
@@ -2042,6 +2051,7 @@ GameEngine/Source/Common/System/CommandStore.cpp
 GameEngine/Source/Common/System/Compression.cpp
 GameEngine/Source/Common/System/ControlServer.cpp
 GameEngine/Source/Common/System/CopyProtection.cpp
+GameEngine/Source/Common/System/CpuClusters.cpp
 GameEngine/Source/Common/System/CrashHandlerPosix.cpp
 GameEngine/Source/Common/System/CriticalSection.cpp
 GameEngine/Source/Common/System/DataChunk.cpp
@@ -2987,6 +2997,7 @@ GameEngineDevice/Source/Win32Device/GameClient/Win32DIMouse.cpp
 GameEngineDevice/Source/Win32Device/GameClient/Win32Mouse.cpp
 Libraries/DirectX/.gitignore
 Libraries/Include/Granny/.gitignore
+Libraries/Include/Lib/ArabicText.h
 Libraries/Include/Lib/BaseType.h
 Libraries/Include/Lib/Clock.h
 Libraries/Include/Lib/DetRound.h
@@ -4168,6 +4179,7 @@ Tests/terrain_grid.h
 Tests/terrain_oracle.cpp
 Tests/terrain_oracle_original.inc
 Tests/test_apocalypse_room.inc
+Tests/test_arabic_text.cpp
 Tests/test_audio_mix_policy.cpp
 Tests/test_baseline_weather.cpp
 Tests/test_bigfile_extract.py
@@ -4309,6 +4321,7 @@ Tests/test_selection_priority.inc
 Tests/test_shader_sdl.cpp
 Tests/test_single_player.inc
 Tests/test_smooth_motion.cpp
+Tests/test_string_shares.cpp
 Tests/test_sun_shadow_sorting.cpp
 Tests/test_supply_center_save.inc
 Tests/test_support.cpp

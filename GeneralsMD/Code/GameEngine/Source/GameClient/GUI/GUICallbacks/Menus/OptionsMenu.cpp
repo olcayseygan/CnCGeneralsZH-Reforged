@@ -1254,7 +1254,7 @@ static void fillCatalogWidgets( void )
 				Int entries = shownHi - def.lo + 1;
 				if( strcmp( def.iniKey, "ShadowQuality" ) == 0 && TouchUI_enabled() )
 				{
-					shownHi = min( shownHi, (Int)PHONE_MAX_SHADOW_QUALITY );
+					shownHi = min( shownHi, phoneMaxShadowQuality() );
 					entries = shownHi - def.lo + 1;
 				}
 				if( strcmp( def.iniKey, "FrameRateLimit" ) == 0 )
@@ -1322,7 +1322,7 @@ static void hidePhoneRows( void )
 	{
 		Int lo = 0, hi = 0;
 		GadgetSliderGetMinMax( sliderParticleCap, &lo, &hi );
-		TheWindowManager->winSendSystemMsg( sliderParticleCap, GSM_SET_MIN_MAX, lo, min( hi, (Int)PHONE_MAX_PARTICLE_COUNT ) );
+		TheWindowManager->winSendSystemMsg( sliderParticleCap, GSM_SET_MIN_MAX, lo, min( hi, phoneMaxParticleCount() ) );
 		GadgetSliderSetPosition( sliderParticleCap, TheGlobalData->m_maxParticleCount );
 	}
 }
@@ -6209,7 +6209,7 @@ static void lookStyle( void )
 	// the merged views' entries; Reflections only where Modern water's reflections draw
 	// the phone's list stops at Anisotropic 4x, and its water is Classic, which has no reflections
 	lookFillView( s_lookFiltering, "GUI:OptionsFiltering%d",
-		TouchUI_enabled() ? (Int)PHONE_TEXTURE_FILTERING_ENTRY_COUNT : (Int)TEXTURE_FILTERING_ENTRY_COUNT );
+		TouchUI_enabled() ? phoneTextureFilteringEntryCount() : (Int)TEXTURE_FILTERING_ENTRY_COUNT );
 	lookFillView( s_lookReflections, "GUI:OptionsReflections%d", WATER_REFLECTIONS_ENTRY_COUNT );
 	if( s_lookReflections )
 		s_lookReflections->winHide( !modernWaterSettingsSupported() || TouchUI_enabled() );

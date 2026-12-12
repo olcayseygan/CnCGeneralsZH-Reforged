@@ -2616,6 +2616,8 @@ target_include_directories(test_observerhud PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/
 # GameClient/GrownRadarSize.h: how tall Minimap Size draws the radar in a side's frame.
 add_lib_test(test_grown_radar)
 target_include_directories(test_grown_radar PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngine/Include)
+# Lib/ArabicText.h: typed Arabic joined and laid right to left for the renderer (GitHub #321).
+add_lib_test(test_arabic_text)
 # W3DDevice/GameClient/TerrainSubdivide.h: the subdivided ground through the samples, near the plane.
 add_lib_test(test_terrain_subdivide)
 target_include_directories(test_terrain_subdivide PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Include)

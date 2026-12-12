@@ -405,6 +405,20 @@ enum
 	PHONE_GPU_PARTICLE_CAPACITY = 131072,		///< the GPU particle ring at the Low preset's size
 };
 
+// A weak phone (two fast cores or fewer, CpuClusters.h; GitHub #321's Redmi 14C with a Mali-G52) takes
+// lower ceilings again, shown as the shorter lists its options screen offers.
+enum
+{
+	WEAK_PHONE_MAX_SHADOW_QUALITY = 0,					///< Low, the 1024 map
+	WEAK_PHONE_TEXTURE_FILTERING_ENTRY_COUNT = 2,	///< Bilinear and Trilinear, no anisotropic sampling
+	WEAK_PHONE_MAX_PARTICLE_COUNT = 750,				///< half the phone's ceiling
+};
+
+/** This phone's ceilings: the weak tier's on a weak phone, the phone's elsewhere. */
+extern Int phoneMaxShadowQuality( void );
+extern Int phoneTextureFilteringEntryCount( void );
+extern Int phoneMaxParticleCount( void );
+
 /** A row the phone does not show and Accept does not write. */
 extern Bool optionHiddenOnPhone( const OptionDef& def );
 

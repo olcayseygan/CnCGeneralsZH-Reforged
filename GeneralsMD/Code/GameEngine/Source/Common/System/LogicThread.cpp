@@ -23,6 +23,7 @@
 
 #include "PreRTS.h"
 #include "Common/LogicThread.h"
+#include "Common/CpuClusters.h"
 #include "Common/AudioEventRTS.h"
 #include "Common/CriticalSection.h"
 #include "Common/GameAudio.h"
@@ -238,6 +239,7 @@ namespace
 		LogicThread::t_isLogicThread = TRUE;
 		// GameLogic::update sets it again on entry; a new thread starts on the CRT default.
 		setFPMode();
+		CpuClusters_pinThisThreadToFastCores();
 #ifdef PERF_TIMERS
 		// the tick's scopes in the HEADLESS PERF table, as logic/ rows
 		PerfGather::gatherLogicThread();

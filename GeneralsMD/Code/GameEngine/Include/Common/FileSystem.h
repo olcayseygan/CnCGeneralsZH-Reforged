@@ -157,6 +157,8 @@ public:
 	/// The fork's own loose textures, lower case: Data\Art\Textures as the build found it, which the build
 	/// copies to Run\Art\Textures.  The INI CRC hashes their bytes; nothing in Run says what is on the list.
 	static const std::set<std::string>& forkTextures();
+	/// The part of a W3D file the logic can read, which the INI CRC hashes in place of its bytes.
+	static std::string modelLogicView( const char *bytes, UnsignedInt size );
 	/// TRUE when a loose file must not answer for this name: a texture EA's archives ship
 	/// (ArchiveFileSystem::isRetailTexture), asked for anywhere but Art\Textures under a name on forkTextures.
 	Bool looseTextureRefused( const Char *filename ) const;

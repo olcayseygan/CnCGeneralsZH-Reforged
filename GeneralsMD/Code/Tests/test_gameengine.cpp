@@ -32194,6 +32194,51 @@ namespace {
 	}
 }
 
+/* GitHub #328: the INI CRC hashes a model's logic view, so two editions of a model that differ only in
+	 what is drawn join each other's games, and anything the logic reads still parts them. */
+TEST(model_crc_view_drops_mesh_bytes_and_keeps_bones_animations_and_names)
+{
+	const UnsignedInt bone[] = { 1 }, root[] = { 0 };
+	const char *const part[] = { "TRTEST.BODY" };
+	const std::string bones = hierarchy( pivot( "ROOTTRANSFORM", -1, 0 ) + pivot( "TURRET", 0, 2.0f ), 2 );
+	const std::string anim = w3dChunk( 0x280, "turret" );
+	const std::string hlod = w3dChunk( 0x700, hlodHeader( "TRTEST", "TRTEST", 1 ) + hlodLevel( part, bone, 1, 0.0f ) );
+	const std::string base = bones + meshPrototype( "TRTEST", "BODY", "vertices" ) + anim + hlod;
+	const std::string redrawn = bones + meshPrototype( "TRTEST", "BODY", "other vertices, a new texture" ) + anim + hlod;
+	const std::string moved = hierarchy( pivot( "ROOTTRANSFORM", -1, 0 ) + pivot( "TURRET", 0, 3.0f ), 2 )
+		+ meshPrototype( "TRTEST", "BODY", "vertices" ) + anim + hlod;
+	const std::string reanimated = bones + meshPrototype( "TRTEST", "BODY", "vertices" ) + w3dChunk( 0x280, "turreT" ) + hlod;
+	const std::string renamed = bones + meshPrototype( "TRTEST", "HULL", "vertices" ) + anim + hlod;
+	const std::string rebound = bones + meshPrototype( "TRTEST", "BODY", "vertices" ) + anim
+		+ w3dChunk( 0x700, hlodHeader( "TRTEST", "TRTEST", 1 ) + hlodLevel( part, root, 1, 0.0f ) );
+
+	const std::string view = FileSystem::modelLogicView( base.data(), (UnsignedInt)base.size() );
+	CHECK( view == FileSystem::modelLogicView( redrawn.data(), (UnsignedInt)redrawn.size() ) );
+	CHECK( view != FileSystem::modelLogicView( moved.data(), (UnsignedInt)moved.size() ) );
+	CHECK( view != FileSystem::modelLogicView( reanimated.data(), (UnsignedInt)reanimated.size() ) );
+	CHECK( view != FileSystem::modelLogicView( renamed.data(), (UnsignedInt)renamed.size() ) );
+	CHECK( view != FileSystem::modelLogicView( rebound.data(), (UnsignedInt)rebound.size() ) );
+
+	// a bridge piece's vertices give the bridge its width in logic, so they stay in
+	const std::string bridge = bones + meshPrototype( "TRTEST", "BRIDGE_LEFT", "vertices" ) + anim + hlod;
+	const std::string widened = bones + meshPrototype( "TRTEST", "BRIDGE_LEFT", "wider vertices" ) + anim + hlod;
+	CHECK( FileSystem::modelLogicView( bridge.data(), (UnsignedInt)bridge.size() )
+		!= FileSystem::modelLogicView( widened.data(), (UnsignedInt)widened.size() ) );
+
+	// anything else a sub-object may be (a box here) goes in whole
+	std::string box( 68, '\0' );
+	memcpy( &box[8], "TRTEST.BOX", 10 );
+	std::string boxed = base + w3dChunk( 0x740, box );
+	box[60] = 1;
+	const std::string resized = base + w3dChunk( 0x740, box );
+	CHECK( FileSystem::modelLogicView( boxed.data(), (UnsignedInt)boxed.size() )
+		!= FileSystem::modelLogicView( resized.data(), (UnsignedInt)resized.size() ) );
+
+	// a file that does not add up hashes whole, so a broken copy never passes for a clean one
+	const std::string cut = base.substr( 0, base.size() - 3 );
+	CHECK( FileSystem::modelLogicView( cut.data(), (UnsignedInt)cut.size() ) == cut );
+}
+
 #include "WW3D2/assetmgr.h"
 #include "WW3D2/hlod.h"
 #include "WWLib/ramfile.h"

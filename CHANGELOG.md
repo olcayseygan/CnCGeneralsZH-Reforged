@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Hold Fire for the Sentry Drone
+
+A Sentry Drone with its gun shoots whatever comes near, and every shot gives away the hidden drone you parked to watch a road. Its bar has a Hold Fire button now. While it is lit the drone picks no target of its own; tell it to attack and it fires, then goes quiet again once that target is dead instead of turning on the next one. Two hidden drones on Hold Fire let three Rebels and a Technical walk past untouched, killed the Technical when ordered to, and left the Rebels standing. Click the button again and the drone fires at will as before. Every general's Sentry Drone has it.
+
 ## Every Supply Drop Zone crate pays
 
 A drop zone pays only for the crates that touch it, and the plane lets its six crates go over a long stretch on the way in. On flat ground the first one already landed 33 short of the middle, two short of missing. Where the zone stood higher than the ground the plane flew over, the shorter fall left them beside it: 4 crates in 18 at 30 higher, 9 in 18 at 50, lying there for good and piling up drop after drop, which is the heap a player posted on GitHub. A crate's parachute now stays in the air until it is over the zone, then sets down. In the same drops every crate is paid, at 1.0x, 1.5x and 2.0x game speed.

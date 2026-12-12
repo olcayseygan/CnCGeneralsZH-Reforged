@@ -1111,25 +1111,31 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 
 		//---------------------------------------------------------------------------------------------
 		// The stance key (fork): every selected unit of the sender's takes the stance.  The number came
-		// over the network, so only 0 and 1 mean anything
+		// over the network, so only 0 to 3 mean anything: 0 defensive, 1 aggressive, and the Hold Fire
+		// button's 2 on and 3 off, which leaves the other stance as it was
 		case GameMessage::MSG_SET_STANCE:
 		{
 			if( currentlySelectedGroup == NULL || msg->getArgumentCount() < 1
 					|| msg->getArgumentDataType( 0 ) != ARGUMENTDATATYPE_INTEGER )
 				break;
 			const Int stance = msg->getArgument( 0 )->integer;
-			if( stance != 0 && stance != 1 )
+			if( stance < 0 || stance > 3 )
 				break;
 
 			const VecObjectID& ids = currentlySelectedGroup->getAllIDs();
 			for( VecObjectID::const_iterator it = ids.begin(); it != ids.end(); ++it )
 			{
 				Object *obj = TheGameLogic->findObjectByID( *it );
-				if( obj && obj->getControllingPlayer() == thisPlayer && obj->getAIUpdateInterface() )
+				if( obj == NULL || obj->getControllingPlayer() != thisPlayer || obj->getAIUpdateInterface() == NULL )
+					continue;
+				if( stance >= 2 )
+					obj->getAIUpdateInterface()->setHoldFire( stance == 2 );
+				else
 					obj->getAIUpdateInterface()->setAggressiveStance( stance == 1 );
 			}
+			static const char *const STANCE_NAMES[] = { "defensive", "aggressive", "hold fire", "fire at will" };
 			DEBUG_LOG(( "STANCE: frame %d player %d %s, %d selected\n", TheGameLogic->getFrame(),
-									msg->getPlayerIndex(), stance == 1 ? "aggressive" : "defensive", (Int)ids.size() ));
+									msg->getPlayerIndex(), STANCE_NAMES[ stance ], (Int)ids.size() ));
 			break;
 		}
 

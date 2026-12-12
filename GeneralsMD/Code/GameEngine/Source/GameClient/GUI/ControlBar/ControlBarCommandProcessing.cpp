@@ -57,6 +57,7 @@
 #include "GameLogic/AI.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/ProductionUpdate.h"
 
 
@@ -1099,6 +1100,19 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 			break;
 
 		}  // end overcharge
+
+		// --------------------------------------------------------------------------------------------
+		// the button shows the first selected unit's state, so a press turns the selection the other way
+		case GUI_COMMAND_TOGGLE_HOLD_FIRE:
+		{
+			const Bool holding = obj && obj->getAI() && obj->getAI()->isHoldingFire();
+			const Int HOLD_FIRE_ON = 2;
+			const Int HOLD_FIRE_OFF = 3;
+			GameMessage *stance = TheMessageStream->appendMessage( GameMessage::MSG_SET_STANCE );
+			stance->appendIntegerArgument( holding ? HOLD_FIRE_OFF : HOLD_FIRE_ON );
+			break;
+
+		}  // end hold fire
 
 #ifdef ALLOW_SURRENDER
 		// ------------------------------------------------------------------------------------------------

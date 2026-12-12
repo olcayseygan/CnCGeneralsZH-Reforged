@@ -252,7 +252,8 @@ static void keyGridSlotOf( const CommandButton *command, KeyGridSlot *slot )
 	// stands with the powers
 	slot->upgradesPower = ( slot->type == GUI_COMMAND_PLAYER_UPGRADE || slot->type == GUI_COMMAND_OBJECT_UPGRADE )
 		&& command->getSpecialPowerTemplate() != NULL;
-	if( slot->type == GUI_COMMAND_SWITCH_WEAPON || slot->type == GUI_COMMAND_TOGGLE_OVERCHARGE )
+	if( slot->type == GUI_COMMAND_SWITCH_WEAPON || slot->type == GUI_COMMAND_TOGGLE_OVERCHARGE
+			|| slot->type == GUI_COMMAND_TOGGLE_HOLD_FIRE )
 		slot->family = KEY_GRID_FAMILY_MODE;
 	else if( slot->type == GUI_COMMAND_SPECIAL_POWER && command->getSpecialPowerTemplate() != NULL
 					 && command->getSpecialPowerTemplate()->getSpecialPowerType() == SPECIAL_CHANGE_BATTLE_PLANS )

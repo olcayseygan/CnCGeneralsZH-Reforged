@@ -38,6 +38,14 @@ CONTROLBAR:ToolTipForceAttack
 "The next click attacks whatever is under the pointer, the ground and your own side included. Click the button again to call it off."
 END
 
+CONTROLBAR:HoldFire
+"Hold &Fire"
+END
+
+CONTROLBAR:ToolTipHoldFire
+"Shoots only what you order it to attack, so a stealthed drone stays hidden. Click again to fire at will."
+END
+
 // the idle buttons at the right end of the command grid, under EA's idle worker
 
 CONTROLBAR:IdleInfantry

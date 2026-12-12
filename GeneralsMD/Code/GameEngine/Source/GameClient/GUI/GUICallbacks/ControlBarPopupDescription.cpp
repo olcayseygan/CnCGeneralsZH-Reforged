@@ -1399,32 +1399,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 		getHudLayoutRects( &hud );
 		cardAt.x = hud.area.lo.x;
 
-		//
-		// The sidebar's radar is at the top right, so the card leans on the world side instead: left of
-		// the sidebar at the hovered cell's height for a sidebar cell, above the strip at the button's x for
-		// the strip's and the card's.  Kept on the screen either way.
-		//
 		GameWindow *anchor = tooltipWin ? tooltipWin : prevWindow;
-		if( isSidebarLayout() && anchor != NULL )
-		{
-			ICoord2D at;
-			anchor->winGetScreenPosition( &at.x, &at.y );
-			const Int gap = REAL_TO_INT( 6 * k );
-			if( at.x >= hud.sidebar.lo.x )
-			{
-				cardAt.x = hud.sidebar.lo.x - gap - size.x;
-				cardAt.y = at.y;
-			}
-			else
-			{
-				cardAt.x = min( max( at.x, hud.area.lo.x ), hud.sidebar.lo.x - gap - size.x );
-				// over the selection card when the pointer is on it or on the strip under it
-				cardAt.y = ( at.x < hud.card.hi.x ? hud.card.lo.y : hud.strip.lo.y ) - gap - cardHeight;
-			}
-			cardAt.x = max( cardAt.x, hud.area.lo.x );
-		}
-		else if( isSidebarLayout() )
-			cardAt.y = hud.strip.lo.y - REAL_TO_INT( 6 * k ) - cardHeight;	// no cell to lean on: over the strip
 		// a build tray button's card stands beside the tray, here and on every refill of a dirty bar
 		const ICoord2D cardSize = { size.x, cardHeight };
 		GroupPanel_buildTooltipPosition( anchor, &cardSize, &cardAt );

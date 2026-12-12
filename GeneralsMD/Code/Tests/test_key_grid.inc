@@ -563,7 +563,7 @@ TEST(key_grid_scheme_keys_the_places)
 	CHECK_EQ( hotkeySchemeFor( HUD_LAYOUT_GRID, TRUE ), (Int)HOTKEY_SCHEME_GRID );
 	CHECK_EQ( hotkeySchemeFor( HUD_LAYOUT_GRID, FALSE ), (Int)HOTKEY_SCHEME_CLASSIC );
 	CHECK_EQ( hotkeySchemeFor( HUD_LAYOUT_CLASSIC, TRUE ), (Int)HOTKEY_SCHEME_CLASSIC );
-	CHECK_EQ( hotkeySchemeFor( HUD_LAYOUT_SIDEBAR, TRUE ), (Int)HOTKEY_SCHEME_RED_ALERT );
+	CHECK_EQ( hotkeySchemeFor( HUD_LAYOUT_RETAIL, TRUE ), (Int)HOTKEY_SCHEME_CLASSIC );
 	CHECK_STR( HotkeyScheme_fileName( HOTKEY_SCHEME_GRID ), "HotkeysGrid.ini" );
 	CHECK_STR( HotkeyScheme_fixedLetters( HOTKEY_SCHEME_GRID ), "" );
 	Int count = 0;
@@ -638,26 +638,23 @@ TEST(key_grid_grid_keys_option_picks_the_scheme)
 	// either setter, in either order, keeps the scheme on the pair
 	grid->set( 0 );
 	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_CLASSIC );
-	layout->set( HUD_LAYOUT_SIDEBAR );
-	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_RED_ALERT );
+	layout->set( HUD_LAYOUT_RETAIL );
+	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_CLASSIC );
 	grid->set( 1 );
-	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_RED_ALERT );
+	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_CLASSIC );
 	layout->set( HUD_LAYOUT_GRID );
 	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_GRID );
 	layout->set( HUD_LAYOUT_CLASSIC );
 	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_CLASSIC );
 	CHECK( !hudLayoutHasCommandTabs( HUD_LAYOUT_GRID ) );
 
-	// the box's grid by window slot (Q W E R T Y U over A S D F G H J) on the bottom bar, never on the
-	// Red Alert sidebar's strip, whose bare Q W E R and D are its tabs and deploy
+	// the box's grid by window slot (Q W E R T Y U over A S D F G H J) on the bottom bar
 	const Bool wasGrid = HotKeyManager::commandBarGrid(), wasFixed = HotKeyManager::fixedOrderKeys();
 	HotKeyManager::setCommandBarGrid( FALSE );
 	HotKeyManager::setFixedOrderKeys( TRUE );
 	std::map< std::string, WideChar > none;
 	const AsciiString stop( "Command_Stop" );
 	CHECK_EQ( HotKeyManager::buttonKeyIn( stop, 'S', GUI_COMMAND_STOP, none, 0, -1, HOTKEY_SCHEME_CLASSIC ), (WideChar)'Q' );
-	layout->set( HUD_LAYOUT_SIDEBAR );
-	CHECK_EQ( HotKeyManager::buttonKeyIn( stop, 'S', GUI_COMMAND_STOP, none, 0, -1, HOTKEY_SCHEME_RED_ALERT ), (WideChar)'S' );
 	grid->set( 0 );
 	layout->set( HUD_LAYOUT_CLASSIC );
 	CHECK_EQ( HotKeyManager::buttonKeyIn( stop, 'S', GUI_COMMAND_STOP, none, 0, -1, HOTKEY_SCHEME_CLASSIC ), (WideChar)'S' );

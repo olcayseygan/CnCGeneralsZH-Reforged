@@ -696,8 +696,8 @@ void W3DView::buildCameraTransform( Matrix3D *transform, CameraTransformSource s
 	* moved the view, to know where the draw will put it. */
 //-------------------------------------------------------------------------------------------------
 /** The part of a view the interface leaves open, in screen pixels: the whole view less the command
-	* bar's window along the bottom under Classic (wherever its stage put it), or the Red Alert style
-	* sidebar and the strip under it (HudLayoutForScreen, every HudWidth).  A hidden bar covers nothing. */
+	* bar's window along the bottom (wherever its stage put it), or the phone's bar.  A hidden bar
+	* covers nothing. */
 static IRegion2D cameraOpenView( Int originX, Int originY, Int width, Int height )
 {
 	IRegion2D open;
@@ -717,15 +717,6 @@ static IRegion2D cameraOpenView( Int originX, Int originY, Int width, Int height
 		TheControlBar->getHudLayoutRects( &r );
 		if (r.phoneBody.lo.y > open.lo.y)
 			open.hi.y = min( open.hi.y, r.phoneBody.lo.y );
-	}
-	else if (TheControlBar->isSidebarLayout())
-	{
-		HudLayoutRects r;
-		HudLayoutForScreen( TheDisplay->getWidth(), TheDisplay->getHeight(), HUD_LAYOUT_SIDEBAR, TheGlobalData->m_hudWidth, &r );
-		if (r.sidebar.lo.x > open.lo.x)
-			open.hi.x = min( open.hi.x, r.sidebar.lo.x );
-		if (r.strip.lo.y > open.lo.y)
-			open.hi.y = min( open.hi.y, r.strip.lo.y );
 	}
 	else
 	{
@@ -836,8 +827,7 @@ void W3DView::calcCameraConstraints()
 		}
 
 		/* Retail held every side of the world to that one distance, so the bar over the bottom of the
-			 screen hid the map's last rows at the bottom edge, and the Red Alert style sidebar a strip at
-			 the right one: only hiding the interface showed them.  Each side now goes as far as the part
+			 screen hid the map's last rows at the bottom edge: only hiding the interface showed them.  Each side now goes as far as the part
 			 of the view the interface leaves open needs to bring the map's edge up to it, the same 5%
 			 short of that edge as retail stops short of the screen's, and never less far than retail did.
 			 The open view's edges are measured on the ground through their midpoints and taken along the

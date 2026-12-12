@@ -359,21 +359,16 @@ UIRect TheUIRect( void );
 /** The in-game interface's area for the "HudWidth" choice (HUD_WIDTH_* in Common/OptionsCatalog.h):
 	* centred, the full height, as wide as the screen or the chosen shape at this height, whichever is
 	* narrower, so a screen at or under that shape gets the whole screen.  16:9 is 16:9, 21:9 is 43:18
-	* (3440x1440).  Both layouts put their panels inside it; the world is still drawn over the whole
+	* (3440x1440).  Every layout puts its panels inside it; the world is still drawn over the whole
 	* screen.  An unknown choice is HUD_WIDTH_FULL. */
 //-------------------------------------------------------------------------------------------------
 IRegion2D HudAreaForScreen( Int screenWidth, Int screenHeight, Int hudWidth );
 
 //-------------------------------------------------------------------------------------------------
-/** Counts of the sidebar layout's cells (docs/plans/HUD-SIDEBAR-LAYOUT.md). */
+/** Counts of the phone bar's cells. */
 //-------------------------------------------------------------------------------------------------
 enum
 {
-	HUD_SIDEBAR_TABS = 4,							///< Q W E R: Bina, Yükseltmeler ve güçler, Piyade, Araç (SIDEBAR_TAB_*, ControlBarSidebar.h)
-	HUD_SIDEBAR_CAMEO_COLUMNS = 3,
-	HUD_SIDEBAR_CAMEO_ROWS = 7,
-	HUD_SIDEBAR_CAMEOS = HUD_SIDEBAR_CAMEO_COLUMNS * HUD_SIDEBAR_CAMEO_ROWS,
-	HUD_SIDEBAR_PICKER_CHIPS = 4,			///< factories 1..4 beside "Tümü", each chip its building's icon and number
 	HUD_STRIP_BUTTONS = 14,						///< ButtonCommand01..14, the selection's commands
 	HUD_TRAY_CELLS = 6,								///< the card's tray: a single unit's upgrades, a multi-selection's types, or a factory's queue (ButtonQueue01..06)
 	HUD_PHONE_SELECT_KEYS = 4,				///< the phone bar's selection keys: army, infantry, vehicle, aircraft
@@ -392,81 +387,41 @@ enum { HUD_CAMEO_ART_W = 60, HUD_CAMEO_ART_H = 48 };
 IRegion2D HudFitAspect( const IRegion2D &cell, Int w, Int h );
 
 //-------------------------------------------------------------------------------------------------
-/** Every rectangle of the in-game interface for one screen, one layout and one HudWidth, in screen
-	* pixels, hi exclusive (a cell [lo, hi) as placeWindowAt takes it).  The design is 1920x1080 and
-	* scales by k = H/1080, smaller only where the area is too narrow for the strip's fourteen buttons
-	* and its clock beside the sidebar (under 1328:1080, narrower than 5:4).  One k for both axes, so
-	* every cell keeps the design's shape; only the strip's length and, under 1328:1080, the sidebar's
-	* height differ from the design's shape, and the plates are drawn in slices for that (W3DControlBar's
-	* drawSidebarBackground).  The sidebar stands
-	* on the area's right edge, top to bottom; the strip runs along the bottom from the area's left
-	* edge to the sidebar; the selection card sits on the strip at the area's left; the superweapon
-	* rows and the general's powers window lean on the sidebar's left edge.  `play` (the open world),
-	* `sidebar` and `strip` tile `area` exactly.  Cells inside one group never overlap.
-	*
-	* Under HUD_LAYOUT_CLASSIC only screen, world, area, play (= area), scale and layout are filled and
-	* every cell is zero: the Classic bar places its own panels, anchored to `area`.
-	*
-	* Row-major arrays: cameos[ row * HUD_SIDEBAR_CAMEO_COLUMNS + column ].  The card is welded to the
-	* strip (card.hi.y == strip.lo.y, card.lo.x == area.lo.x): a medallion at its left (the portrait, the
-	* rank under it) and beside it a lower label plate (the name, the health groove, the tray). */
+/** Every rectangle of the in-game interface for one screen and one HudWidth, in screen pixels, hi
+	* exclusive (a cell [lo, hi) as placeWindowAt takes it).  HudLayoutForScreen fills only screen,
+	* world, area, play (= area) and scale, every cell zero: the Classic bar places its own panels,
+	* anchored to `area`.  HudLayoutForPhone fills the phone's PC bar, cells and all. */
 //-------------------------------------------------------------------------------------------------
 struct HudLayoutRects
 {
-	Int layout;												///< HUD_LAYOUT_CLASSIC or HUD_LAYOUT_SIDEBAR, as laid out
 	Real scale;												///< k: design pixels to screen pixels
 	IRegion2D screen;									///< 0,0 W x H
-	IRegion2D world;									///< what the 3D view draws: the whole screen in phase 1
+	IRegion2D world;									///< what the 3D view draws: the whole screen
 	IRegion2D area;										///< HudAreaForScreen: the centred part the interface keeps to
-	IRegion2D play;										///< the world the interface leaves open inside `area`: left of the sidebar, above the strip
-
-	// the sidebar, right edge on area's right edge: 1600,0 320x1080.  Down to the tabs everything stands
-	// on one grid of four 70 wide columns 8 apart over the radar's 1608..1912 (x 1608, 1686, 1764, 1842),
-	// a wide piece taking two; under the tabs the power rail runs down the left and the picker, the
-	// cameos and the arrows fill 1624..1912
-	IRegion2D sidebar;
-	IRegion2D menuButton;							///< 1608,8 70x32 (ButtonOptions), column 0
-	IRegion2D money;									///< 1686,8 148x32 (MoneyDisplay), columns 1 and 2
-	IRegion2D diplomacyButton;				///< 1842,8 70x32 (PopupCommunicator), column 3
-	IRegion2D radar;									///< 1608,56 304x304, the box the radar is fitted into
-	IRegion2D sellButton;							///< 1608,368 70x36 "Sat", column 0
-	IRegion2D repairButton;						///< 1686,368 70x36 "Onar", column 1
-	IRegion2D generalButton;					///< 1764,368 148x36 (ButtonGeneral), columns 2 and 3
-	IRegion2D tabs[ HUD_SIDEBAR_TABS ];	///< y 420 70x36, one a column: x 1608 / 1686 / 1764 / 1842
-	IRegion2D powerRail;							///< 1608,459 12x613, the vertical power bar, from the picker's top to H - 8
-	IRegion2D pickerAll;							///< 1624,459 50x28 "Tümü", a chip's size, 3 under the tabs
-	IRegion2D pickerChips[ HUD_SIDEBAR_PICKER_CHIPS ];	///< y 459 h 28 w 50 from x 1680, pitch 56 (6 apart, as the cameo wells are; to 1898)
-	IRegion2D cameos[ HUD_SIDEBAR_CAMEOS ];	///< 3x7 wells of 92x75, x 1624 + 98 a column (to 1912), y 491 + 79 a row (to 1040); the cameo 3 inside, 86x69, the art's 5:4
-	IRegion2D arrowUp;								///< 1624,1044 140x28, bottom-anchored
-	IRegion2D arrowDown;							///< 1772,1044 140x28, bottom-anchored
-
-	// the command strip along the bottom: 0,1016 1600x64, from area's left edge to the sidebar
-	IRegion2D strip;
-	IRegion2D stripButtons[ HUD_STRIP_BUTTONS ];	///< 60x48, the art's own size, at x 8 + 64i, y 1024 (ButtonCommand01..14 in order, to 900)
-	IRegion2D stripClock;							///< 96x48, right edge 4 short of the strip's (1500,1024 at 1920)
-
-	// the selection card rising from the strip's top edge at area's left: 0,896 470x120 (its bounds)
-	IRegion2D card;
-	IRegion2D medallion;							///< 0,896 136x120: the portrait's frame, full height
-	IRegion2D portrait;								///< 8,904 116x90: the selection's picture's well (the picture HudFitAspect'd in it, 113x90)
-	IRegion2D rankRect;								///< 10,998 112x14: the rank's chevrons, centred
-	IRegion2D labelPlate;							///< 136,932 334x84: the plate beside the medallion, lower than it
-	IRegion2D nameText;								///< 146,935 274x18: the name, bold, left-aligned
-	IRegion2D healthBar;							///< 146,956 316x6: the health groove, its fill a pixel inside
-	IRegion2D tray;										///< 140,966 326x50: the tiles' well
-	IRegion2D trayCells[ HUD_TRAY_CELLS ];	///< 50x42 at x 146 + 53i, y 970; a button 2 inside, 5:4 centred (46x37)
-
-	// leaning on the sidebar's left edge
-	IRegion2D powersWindow;						///< the general's powers window: 1400,64 192x240
-	IRegion2D superweaponRow;					///< the lowest timer row, 1312,968 288x40, right edge on the sidebar's; the next climbs by superweaponRowPitch
-	Int superweaponRowPitch;					///< 44 at 1920x1080: row n is superweaponRow moved up n * pitch
+	IRegion2D play;										///< the world the interface leaves open inside `area`
 
 	// The phone's PC layout (HudLayoutForPhone), the owner's second draft of 2026-12-12: a low bar across
 	// the bottom with a tower standing on each end, the radar's at the left and the 7x2 command grid's at
 	// the right.  It fills screen, world, area, play and scale, the keys (menuButton, diplomacyButton the
 	// chat key, generalButton, money, powerRail lying flat under it, radar), the fourteen commands in
 	// stripButtons (HUD_GRID_COLUMNS a row), and the card's cells (card, medallion, portrait, rankRect,
-	// nameText, healthBar, tray, trayCells), and leaves every other sidebar cell zero
+	// labelPlate, nameText, healthBar, tray, trayCells)
+	IRegion2D menuButton;							///< ButtonOptions
+	IRegion2D money;									///< MoneyDisplay
+	IRegion2D diplomacyButton;				///< PopupCommunicator, the chat key
+	IRegion2D radar;									///< the box the radar is fitted into
+	IRegion2D generalButton;					///< ButtonGeneral
+	IRegion2D powerRail;							///< the power bar lying flat in the money glass's foot
+	IRegion2D stripButtons[ HUD_STRIP_BUTTONS ];	///< ButtonCommand01..14, HUD_GRID_COLUMNS a row
+	IRegion2D card;										///< the selection card's bounds
+	IRegion2D medallion;							///< the portrait's frame
+	IRegion2D portrait;								///< the selection's picture's well (the picture HudFitAspect'd in it)
+	IRegion2D rankRect;								///< the rank's chevrons, centred
+	IRegion2D labelPlate;							///< the plate beside the medallion
+	IRegion2D nameText;								///< the name, bold, left-aligned
+	IRegion2D healthBar;							///< the health groove, its fill a pixel inside
+	IRegion2D tray;										///< the tiles' well
+	IRegion2D trayCells[ HUD_TRAY_CELLS ];	///< a button 2 inside, 5:4 centred
 	Bool phone;
 	Int trayCellCount;								///< how many trayCells hold a cell; the rest are zero
 	IRegion2D phoneBody;							///< the low bar: the screen's whole width, from its top to the foot
@@ -480,10 +435,10 @@ struct HudLayoutRects
 };
 
 //-------------------------------------------------------------------------------------------------
-/** Fill `out` for a screen, a layout (HUD_LAYOUT_*) and a HudWidth (HUD_WIDTH_*).  Pure: it reads
-	* nothing but its arguments.  An unknown layout is Classic; a screen of no size leaves `out` zero. */
+/** Fill `out` for a screen and a HudWidth (HUD_WIDTH_*): the area and the scale, every cell zero.
+	* Pure: it reads nothing but its arguments.  A screen of no size leaves `out` zero. */
 //-------------------------------------------------------------------------------------------------
-void HudLayoutForScreen( Int screenWidth, Int screenHeight, Int layout, Int hudWidth, HudLayoutRects *out );
+void HudLayoutForScreen( Int screenWidth, Int screenHeight, Int hudWidth, HudLayoutRects *out );
 
 //-------------------------------------------------------------------------------------------------
 /** Fill `out` for the phone's PC layout on a screen with the OS's safe area margins (TheDeviceInsets),

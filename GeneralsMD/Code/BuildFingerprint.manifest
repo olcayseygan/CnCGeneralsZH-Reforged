@@ -1468,7 +1468,6 @@ GameEngine/Include/GameClient/CommandXlat.h
 GameEngine/Include/GameClient/ControlBar.h
 GameEngine/Include/GameClient/ControlBarKeyGrid.h
 GameEngine/Include/GameClient/ControlBarScheme.h
-GameEngine/Include/GameClient/ControlBarSidebar.h
 GameEngine/Include/GameClient/Credits.h
 GameEngine/Include/GameClient/DIKeyCodes.h
 GameEngine/Include/GameClient/DebugDisplay.h
@@ -2139,12 +2138,11 @@ GameEngine/Source/GameClient/GUI/ControlBar/ControlBarBeacon.cpp
 GameEngine/Source/GameClient/GUI/ControlBar/ControlBarCommand.cpp
 GameEngine/Source/GameClient/GUI/ControlBar/ControlBarCommandProcessing.cpp
 GameEngine/Source/GameClient/GUI/ControlBar/ControlBarKeyGrid.cpp
+GameEngine/Source/GameClient/GUI/ControlBar/ControlBarLayout.cpp
 GameEngine/Source/GameClient/GUI/ControlBar/ControlBarMultiSelect.cpp
 GameEngine/Source/GameClient/GUI/ControlBar/ControlBarOCLTimer.cpp
 GameEngine/Source/GameClient/GUI/ControlBar/ControlBarObserver.cpp
 GameEngine/Source/GameClient/GUI/ControlBar/ControlBarScheme.cpp
-GameEngine/Source/GameClient/GUI/ControlBar/ControlBarSidebar.cpp
-GameEngine/Source/GameClient/GUI/ControlBar/ControlBarSidebarLayout.cpp
 GameEngine/Source/GameClient/GUI/ControlBar/ControlBarStructureInventory.cpp
 GameEngine/Source/GameClient/GUI/ControlBar/ControlBarUnderConstruction.cpp
 GameEngine/Source/GameClient/GUI/DisconnectMenu/DisconnectMenu.cpp

@@ -1,16 +1,15 @@
-// The keyboard schemes' tables, files and bar letters (GameClient/HotkeyScheme.h); lane B of
-// docs/plans/HOTKEY-SCHEME-RA.md fills it.
+// The keyboard schemes' tables, files and bar letters (GameClient/HotkeyScheme.h).
 
 #include "GameClient/HotkeyScheme.h"
 
-/* HotkeyScheme.cpp: the Red Alert table gives each command one chord and each chord one command, or
-   one key press would fire two things.  Classic has no table at all. */
-TEST(hotkey_scheme_red_alert_table_is_one_command_a_chord)
+/* HotkeyScheme.cpp: Key Grid's table gives each command one chord and each chord one command, or one
+   key press would fire two things.  Classic has no table at all. */
+TEST(hotkey_scheme_grid_table_is_one_command_a_chord)
 {
 	Int count = -1;
 	CHECK( HotkeyScheme_keys( HOTKEY_SCHEME_CLASSIC, &count ) == NULL );
 	CHECK_EQ( count, 0 );
-	const HotkeySchemeKey *keys = HotkeyScheme_keys( HOTKEY_SCHEME_RED_ALERT, &count );
+	const HotkeySchemeKey *keys = HotkeyScheme_keys( HOTKEY_SCHEME_GRID, &count );
 	CHECK( keys != NULL && count > 0 );
 	for( Int one = 0; keys && one < count; one++ )
 	{
@@ -22,88 +21,37 @@ TEST(hotkey_scheme_red_alert_table_is_one_command_a_chord)
 				|| strcmp( keys[ one ].modifiers, keys[ other ].modifiers ) != 0 );
 		}
 	}
+	// the scheme numbers are what the loops over HOTKEY_SCHEME_COUNT load, no gap between them
+	CHECK_EQ( (Int)HOTKEY_SCHEME_COUNT, 2 );
 }
 
-/* The Hotkeys page shows Red Alert's defaults as that scheme's game keys: the tabs bare, the commands
-   no language file binds (deploy, sell, repair, the Z hold) as rows, a Classic key on a Red Alert chord
-   gone, and none of the launcher's defaults, since that file has no launcher part. */
-TEST(hotkey_scheme_rows_show_red_alert_defaults)
-{
-	static const char MAP[] =
-		"CommandMap SELECT_MATCHING_UNITS\r\n  Key = KEY_E\r\n  Modifiers = NONE\r\n  UseableIn = GAME\r\n  Category = SELECTION\r\nEnd\r\n"
-		"CommandMap SELECT_NEXT_WORKER\r\n  Key = KEY_T\r\n  Modifiers = NONE\r\n  UseableIn = GAME\r\n  Category = SELECTION\r\nEnd\r\n"
-		"CommandMap VIEW_COMMAND_CENTER\r\n  Key = KEY_H\r\n  Modifiers = NONE\r\n  UseableIn = GAME\r\n  Category = SELECTION\r\nEnd\r\n"
-		"CommandMap SELECT_ALL_AIRCRAFT\r\n  Key = KEY_W\r\n  Modifiers = NONE\r\n  UseableIn = GAME\r\n  Category = SELECTION\r\nEnd\r\n";
-	const std::vector< HotkeyCommandRow > classic = Hotkeys_commandRows( MAP );
-	std::vector< HotkeyCommandRow > rows = classic;
-	HotkeyScheme_applyToRows( rows, HOTKEY_SCHEME_CLASSIC );
-	CHECK_EQ( (Int)rows.size(), (Int)classic.size() );
-	for( size_t each = 0; each < rows.size() && each < classic.size(); each++ )
-		CHECK( rows[ each ].binding == classic[ each ].binding && rows[ each ].launcherDefault == classic[ each ].launcherDefault );
-
-	HotkeyScheme_applyToRows( rows, HOTKEY_SCHEME_RED_ALERT );
-	struct Want { const char *id; const char *key; const char *modifiers; };
-	static const Want WANTS[] =
-	{
-		{ "TOGGLE_COMMAND_TAB_BUILDINGS", "KEY_Q", "NONE" }, { "TOGGLE_COMMAND_TAB_DEFENSE", "KEY_R", "NONE" },
-		{ "SELECT_MATCHING_UNITS", "KEY_T", "NONE" }, { "SELECT_NEXT_WORKER", "", "NONE" },
-		{ "VIEW_COMMAND_CENTER", "KEY_H", "NONE" }, { "SELECT_ALL_AIRCRAFT", "", "NONE" },
-		{ "SIGNAL_ATTACK", "KEY_F6", "NONE" }, { "DEPLOY", "KEY_D", "NONE" }, { "SELL_MODE", "KEY_L", "NONE" },
-		{ "REPAIR_MODE", "KEY_K", "NONE" }, { "BEGIN_WAYPOINTS_KEY", "KEY_Z", "NONE" },
-		{ "COMMAND_SLOT01", "KEY_Q", "ALT" }, { "SHORTCUT_SLOT08", "KEY_F8", "SHIFT" },
-	};
-	for( size_t want = 0; want < sizeof( WANTS ) / sizeof( WANTS[ 0 ] ); want++ )
-	{
-		const HotkeyCommandRow *row = NULL;
-		for( size_t each = 0; each < rows.size() && row == NULL; each++ )
-			row = rows[ each ].id == WANTS[ want ].id ? &rows[ each ] : NULL;
-		CHECK( row != NULL );
-		if( row != NULL )
-			CHECK( row->binding == HotkeyBinding( WANTS[ want ].key, WANTS[ want ].modifiers ) );
-	}
-	Bool anyLauncher = FALSE;
-	const HotkeyCommandRow *zHold = NULL;
-	for( size_t each = 0; each < rows.size(); each++ )
-	{
-		anyLauncher = anyLauncher || rows[ each ].launcherDefault;
-		zHold = rows[ each ].id == "BEGIN_WAYPOINTS_KEY" ? &rows[ each ] : zHold;
-	}
-	CHECK( !anyLauncher );
-	CHECK( zHold != NULL && zHold->pair == "END_WAYPOINTS_KEY" && zHold->usableIn == "GAME" && !zHold->hold );
-	// Red Alert's Alt+F is a bar slot, which leaves the watcher's free camera on it (Hotkeys_canClash)
-	const HotkeyCommandRow *freeCamera = NULL;
-	for( size_t each = 0; each < rows.size(); each++ )
-		freeCamera = rows[ each ].id == "OBSERVER_CAMERA_FREE" ? &rows[ each ] : freeCamera;
-	CHECK( freeCamera != NULL && freeCamera->binding == HotkeyBinding( "KEY_F", "ALT" ) );
-}
-
-/* Classic keeps Hotkeys.ini, which the launcher reads byte for byte; Red Alert has its own file. */
+/* Classic keeps Hotkeys.ini, which the launcher reads byte for byte; Key Grid has its own file. */
 TEST(hotkey_scheme_file_names_differ)
 {
 	CHECK_STR( HotkeyScheme_fileName( HOTKEY_SCHEME_CLASSIC ), "Hotkeys.ini" );
-	CHECK_STR( HotkeyScheme_fileName( HOTKEY_SCHEME_RED_ALERT ), "HotkeysRedAlert.ini" );
+	CHECK_STR( HotkeyScheme_fileName( HOTKEY_SCHEME_GRID ), "HotkeysGrid.ini" );
 	CHECK_STR( HotkeyScheme_fixedLetters( HOTKEY_SCHEME_CLASSIC ), "ASGYVNCH" );
-	CHECK_STR( HotkeyScheme_fixedLetters( HOTKEY_SCHEME_RED_ALERT ), "ASGYVLCH" );
+	CHECK_STR( HotkeyScheme_fixedLetters( HOTKEY_SCHEME_GRID ), "" );
 }
 
-/* A Red Alert file the page writes reads back as written, the Z hold's release half included, and a
-   key equal to the scheme's default is no change. */
-TEST(hotkey_scheme_red_alert_file_round_trips)
+/* A Key Grid file the page writes reads back as written, the path build hold's release half included,
+   and a key equal to the scheme's default is no change. */
+TEST(hotkey_scheme_grid_file_round_trips)
 {
 	std::vector< HotkeyCommandRow > rows = Hotkeys_commandRows( HOTKEYS_COMMAND_MAP );
-	HotkeyScheme_applyToRows( rows, HOTKEY_SCHEME_RED_ALERT );
+	HotkeyScheme_applyToRows( rows, HOTKEY_SCHEME_GRID );
 	HotkeysFile file;
-	file.commands[ "DEPLOY" ] = HotkeyBinding( "KEY_J", "NONE" );
-	file.commands[ "BEGIN_WAYPOINTS_KEY" ] = HotkeyBinding( "KEY_X", "CTRL" );
-	file.commands[ "SELL_MODE" ] = HotkeyBinding( "", "NONE" );
+	file.commands[ "DEPLOY" ] = HotkeyBinding( "KEY_P", "NONE" );
+	file.commands[ "BEGIN_PATH_BUILD" ] = HotkeyBinding( "KEY_X", "CTRL" );
+	file.commands[ "FOLLOW" ] = HotkeyBinding( "", "NONE" );
 	file.buttons[ "Command_Sell" ] = "U";
 	const std::string text = Hotkeys_format( file, rows );
-	CHECK( text.find( "CommandMap END_WAYPOINTS_KEY\r\n  Key = KEY_X\r\n  Transition = UP\r\n" ) != std::string::npos );
+	CHECK( text.find( "CommandMap END_PATH_BUILD\r\n  Key = KEY_X\r\n  Transition = UP\r\n" ) != std::string::npos );
 	const HotkeysFile again = Hotkeys_parse( text, rows );
 	CHECK( again.commands.size() == file.commands.size() );
-	CHECK( again.commands.count( "DEPLOY" ) && again.commands.find( "DEPLOY" )->second == HotkeyBinding( "KEY_J", "NONE" ) );
-	CHECK( again.commands.count( "BEGIN_WAYPOINTS_KEY" ) && again.commands.find( "BEGIN_WAYPOINTS_KEY" )->second == HotkeyBinding( "KEY_X", "CTRL" ) );
-	CHECK( again.commands.count( "SELL_MODE" ) && again.commands.find( "SELL_MODE" )->second == HotkeyBinding() );
+	CHECK( again.commands.count( "DEPLOY" ) && again.commands.find( "DEPLOY" )->second == HotkeyBinding( "KEY_P", "NONE" ) );
+	CHECK( again.commands.count( "BEGIN_PATH_BUILD" ) && again.commands.find( "BEGIN_PATH_BUILD" )->second == HotkeyBinding( "KEY_X", "CTRL" ) );
+	CHECK( again.commands.count( "FOLLOW" ) && again.commands.find( "FOLLOW" )->second == HotkeyBinding() );
 	CHECK( again.buttons.count( "Command_Sell" ) && again.buttons.find( "Command_Sell" )->second == "U" );
 	CHECK( Hotkeys_format( again, rows ) == text );
 }
@@ -128,29 +76,18 @@ TEST(hotkey_scheme_deploy_takes_first_own_command)
 		CHECK_EQ( HotkeyScheme_firstOwnSlot( own + each, all, 1 ), 0 );
 }
 
-/* Under Red Alert a label's letter the player did not choose gives way when the table binds it bare
-   (D deploy, Q the tab, N next unit) or it is a fixed letter (L sell); his own D stays, and Classic is
-   as it was.  Sell's fixed letter is L there and N in Classic. */
+/* Under Classic a label's letter stands unless it is a fixed letter: N is sell's, so a build button
+   labelled N gives it up, and sell itself takes N. */
 TEST(hotkey_scheme_label_gives_way)
 {
 	const AsciiString build( "Command_ConstructAmericaVehicleHumvee" );
 	const std::map< std::string, WideChar > none;
-	CHECK_EQ( HotKeyManager::buttonKeyIn( build, 'D', GUI_COMMAND_UNIT_BUILD, none, -1, -1, HOTKEY_SCHEME_RED_ALERT ), 0 );
-	CHECK_EQ( HotKeyManager::buttonKeyIn( build, 'q', GUI_COMMAND_UNIT_BUILD, none, -1, -1, HOTKEY_SCHEME_RED_ALERT ), 0 );
-	CHECK_EQ( HotKeyManager::buttonKeyIn( build, 'N', GUI_COMMAND_UNIT_BUILD, none, -1, -1, HOTKEY_SCHEME_RED_ALERT ), 0 );
-	CHECK_EQ( HotKeyManager::buttonKeyIn( build, 'L', GUI_COMMAND_UNIT_BUILD, none, -1, -1, HOTKEY_SCHEME_RED_ALERT ), 0 );
-	CHECK_EQ( HotKeyManager::buttonKeyIn( build, 'J', GUI_COMMAND_UNIT_BUILD, none, -1, -1, HOTKEY_SCHEME_RED_ALERT ), (WideChar)'J' );
 	CHECK_EQ( HotKeyManager::buttonKeyIn( build, 'D', GUI_COMMAND_UNIT_BUILD, none, -1, -1, HOTKEY_SCHEME_CLASSIC ), (WideChar)'D' );
 	CHECK_EQ( HotKeyManager::buttonKeyIn( build, 'L', GUI_COMMAND_UNIT_BUILD, none, -1, -1, HOTKEY_SCHEME_CLASSIC ), (WideChar)'L' );
 	CHECK_EQ( HotKeyManager::buttonKeyIn( build, 'N', GUI_COMMAND_UNIT_BUILD, none, -1, -1, HOTKEY_SCHEME_CLASSIC ), 0 );
-	std::map< std::string, WideChar > mine;
-	mine[ "command_constructamericavehiclehumvee" ] = 'D';
-	CHECK_EQ( HotKeyManager::buttonKeyIn( build, 'V', GUI_COMMAND_UNIT_BUILD, mine, -1, -1, HOTKEY_SCHEME_RED_ALERT ), (WideChar)'D' );
 
 	const AsciiString sell( "Command_Sell" );
-	CHECK_EQ( HotKeyManager::buttonKeyIn( sell, 'S', GUI_COMMAND_SELL, none, -1, -1, HOTKEY_SCHEME_RED_ALERT ), (WideChar)'L' );
 	CHECK_EQ( HotKeyManager::buttonKeyIn( sell, 'S', GUI_COMMAND_SELL, none, -1, -1, HOTKEY_SCHEME_CLASSIC ), (WideChar)'N' );
-	CHECK_EQ( HotKeyManager::fixedKey( sell, GUI_COMMAND_SELL, HOTKEY_SCHEME_RED_ALERT ), (WideChar)'L' );
 	CHECK_EQ( HotKeyManager::fixedKey( sell, GUI_COMMAND_SELL, HOTKEY_SCHEME_CLASSIC ), (WideChar)'N' );
-	CHECK_EQ( HotKeyManager::fixedKey( AsciiString( "Command_Stop" ), GUI_COMMAND_STOP, HOTKEY_SCHEME_RED_ALERT ), (WideChar)'S' );
+	CHECK_EQ( HotKeyManager::fixedKey( AsciiString( "Command_Stop" ), GUI_COMMAND_STOP, HOTKEY_SCHEME_CLASSIC ), (WideChar)'S' );
 }

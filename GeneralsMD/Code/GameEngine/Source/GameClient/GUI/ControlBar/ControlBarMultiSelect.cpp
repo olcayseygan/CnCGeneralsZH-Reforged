@@ -41,7 +41,7 @@
 #include "GameClient/Display.h"
 #include "GameClient/Drawable.h"
 
-extern IRegion2D SidebarWellInset( const IRegion2D &cell, Real k, Int side, Int foot );	// ControlBarSidebarLayout.cpp
+extern IRegion2D ControlBar_wellInset( const IRegion2D &cell, Real k, Int side, Int foot );	// ControlBarLayout.cpp
 #include "GameClient/GameClient.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GameWindow.h"
@@ -207,13 +207,13 @@ void ControlBar::updateMultiSelectStrip( void )
 	setPortraitByObject( NULL );
 
 	//
-	// The sidebar's card keeps its portrait in the medallion: the focused type's, with how many of it
-	// are selected, and still no upgrades.  Its tray holds six types; a selection of more shows the
-	// first six and the focus keys still reach the rest
+	// The phone's card keeps its portrait in the medallion: the focused type's, with how many of it
+	// are selected, and still no upgrades.  Its tray holds what fits; a selection of more shows the
+	// first ones and the focus keys still reach the rest
 	//
-	const Bool sidebar = hasSelectionCard();
+	const Bool card = hasSelectionCard();
 	Int trayCells = 0;
-	if( sidebar )
+	if( card )
 	{
 		HudLayoutRects hud;
 		getHudLayoutRects( &hud );
@@ -232,7 +232,7 @@ void ControlBar::updateMultiSelectStrip( void )
 		if( win == NULL )
 			continue;
 
-		if( (Int)i < m_multiSelectGroupCount && ( !sidebar || (Int)i < trayCells ) )
+		if( (Int)i < m_multiSelectGroupCount && ( !card || (Int)i < trayCells ) )
 		{
 			const ThingTemplate *type = m_multiSelectGroupTemplate[ i ];
 			win->winHide( FALSE );
@@ -265,7 +265,7 @@ static void portraitBarTooltip( GameWindow *window, WinInstanceData *instData, U
 //-------------------------------------------------------------------------------------------------
 WindowMsgHandledType ControlBar_portraitBarInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
-	// the sidebar's card is its bounds: the world shows above the label plate, beside the medallion's
+	// the phone's card is its bounds: the world shows above the label plate, beside the medallion's
 	// top, and a click there is the world's
 	if( TheControlBar->hasSelectionCard() && msg >= GWM_LEFT_DOWN && msg <= GWM_RIGHT_DRAG )
 	{
@@ -395,12 +395,12 @@ void ControlBar::layoutMultiSelectTiles( Int count )
 	Int cellW = hudSize.x / n;
 	Int cellH = hudSize.y / n;
 
-	// The sidebar's card has a tray on its label plate (HudLayoutRects::trayCells): tile i is cell i,
-	// left to right, the types past its six are not shown (updateMultiSelectStrip)
+	// The phone's card has a tray (HudLayoutRects::trayCells): tile i is cell i, left to right, the
+	// types past its cells are not shown (updateMultiSelectStrip)
 	HudLayoutRects hud;
 	ICoord2D hudAt = { 0, 0 };
-	const Bool sidebar = hasSelectionCard();
-	if( sidebar )
+	const Bool card = hasSelectionCard();
+	if( card )
 	{
 		getHudLayoutRects( &hud );
 		m_rightHUDWindow->winGetScreenPosition( &hudAt.x, &hudAt.y );
@@ -429,10 +429,10 @@ void ControlBar::layoutMultiSelectTiles( Int count )
 		GameWindow *tile = m_multiSelectTiles[ i ];
 		if( tile == NULL )
 			continue;
-		if( sidebar )
+		if( card )
 		{
 			// in the art's well, 2 in from every edge, at the cameo's 5:4
-			const IRegion2D cell = HudFitAspect( SidebarWellInset( hud.trayCells[ MIN( i, (Int)HUD_TRAY_CELLS - 1 ) ], hud.scale, 2, 2 ),
+			const IRegion2D cell = HudFitAspect( ControlBar_wellInset( hud.trayCells[ MIN( i, (Int)HUD_TRAY_CELLS - 1 ) ], hud.scale, 2, 2 ),
 				HUD_CAMEO_ART_W, HUD_CAMEO_ART_H );
 			tile->winSetPosition( cell.lo.x - hudAt.x, cell.lo.y - hudAt.y );
 			tile->winSetSize( cell.width(), cell.height() );

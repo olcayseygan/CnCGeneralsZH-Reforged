@@ -954,6 +954,20 @@ def enum_count(name):
     return None
 
 
+def retired_values(count_name):
+    """The values of an enum that a removed choice keeps reserved (HUD_LAYOUT_REMOVED_SIDEBAR = 1):
+    no combo entry shows them, so they need no caption."""
+    prefix = count_name.rsplit("_COUNT", 1)[0]
+    pattern = re.compile(r"\b%s_REMOVED_\w+\s*=\s*(\d+)" % re.escape(prefix))
+    found = set()
+    for root, _dirs, files in os.walk(INCLUDE):
+        for filename in files:
+            if filename.endswith(".h"):
+                with open(os.path.join(root, filename), "rb") as fp:
+                    found.update(int(value) for value in pattern.findall(fp.read().decode("latin-1")))
+    return found
+
+
 def overlaps(container_window):
     """Two visible windows in one container drawn over each other, through the whole tree."""
     found = []
@@ -1000,8 +1014,9 @@ def selfcheck():
             if count is None:
                 problems.append("%s: no header declares %s" % (row["ini"], constant))
                 continue
+            retired = retired_values(constant)
             for entry_index in range(int(row["lo"]), count):
-                if "%s%d" % (label, entry_index) not in keys:
+                if entry_index not in retired and "%s%d" % (label, entry_index) not in keys:
                     problems.append("%s entry %s%d is not in Patch.str" % (row["ini"], label, entry_index))
 
     # every row, fader and rail choice has its pane sentences in both languages, and its name

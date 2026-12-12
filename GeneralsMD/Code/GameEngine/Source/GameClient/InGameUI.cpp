@@ -71,7 +71,6 @@
 #include "GameClient/CommandXlat.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/ControlBarScheme.h"
-#include "GameClient/ControlBarSidebar.h"
 #include "GameClient/MetaEvent.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/Diplomacy.h"
@@ -203,7 +202,6 @@ enum
 	HUD_TRAY_TAB_TEXT_INSET_Y	= 2,
 	HUD_HERO_BAR_W					= 3,		///< the hero cell's upright health bar, beside the cameo
 	SUPERWEAPON_TRAY_DROP		= 4,		///< between the info strip's foot and the superweapon tray's top
-	SIDEBAR_SUPERWEAPON_ROWS	= 6,	///< the Red Alert style layout's named superweapon rows before the "+N" tab
 	HUD_READY_GLOW_PERIOD_MS	= 1400,	///< one breath of a charged superweapon's glow
 	HUD_READY_SHIMMER_RISE	= 85		///< percent of the cameo the shimmer's top edge climbs in a breath
 };
@@ -218,30 +216,13 @@ static Int stripPixels( Int nominal )
 	return REAL_TO_INT_CEIL( nominal * ControlBarHudPageScale() );
 }
 
-//-------------------------------------------------------------------------------------------------
-/** The Red Alert style layout is on screen (docs/plans/HUD-SIDEBAR-LAYOUT.md); observers, replays and
-	* a defeated player keep Classic, which isSidebarLayout says. */
-//-------------------------------------------------------------------------------------------------
-static Bool sidebarLayoutOn( void )
-{
-	return TheGlobalData->m_hudLayout == HUD_LAYOUT_SIDEBAR && TheControlBar != NULL && TheControlBar->isSidebarLayout();
-}
-
-/// every rectangle of the layout on screen, in the HudWidth area
-static HudLayoutRects hudRects( void )
-{
-	HudLayoutRects r;
-	HudLayoutForScreen( TheDisplay->getWidth(), TheDisplay->getHeight(),
-											sidebarLayoutOn() ? HUD_LAYOUT_SIDEBAR : HUD_LAYOUT_CLASSIC, TheGlobalData->m_hudWidth, &r );
-	return r;
-}
-
 /// the world the interface leaves open, whose sides the pieces EA pinned to the screen's edges stand on:
-/// the HudWidth area under Classic, so a 16:9 choice on a 32:9 screen keeps them in the middle, and left
-/// of the sidebar and above the strip under Red Alert style
+/// the HudWidth area, so a 16:9 choice on a 32:9 screen keeps them in the middle
 static IRegion2D hudPlay( void )
 {
-	return hudRects().play;
+	HudLayoutRects r;
+	HudLayoutForScreen( TheDisplay->getWidth(), TheDisplay->getHeight(), TheGlobalData->m_hudWidth, &r );
+	return r.play;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -4182,8 +4163,7 @@ void InGameUI::fadeClassicMessages( void )
 //-------------------------------------------------------------------------------------------------
 /** Where an x EA gave as a fraction of its 800 wide screen lands at the HUD's one scale: as far from
 	* the nearer side edge as EA's was, so a column EA put on the right stays on the right of a 32:9
-	* screen.  The edges are hudPlay's: the HudWidth area's, and the sidebar's left under Red Alert
-	* style.  At 4:3 this is EA's own position. */
+	* screen.  The edges are hudPlay's, the HudWidth area's.  At 4:3 this is EA's own position. */
 //-------------------------------------------------------------------------------------------------
 static Int hudEdgeX( Real fraction )
 {
@@ -4419,11 +4399,6 @@ static Int controlBarTop( void )
 //-------------------------------------------------------------------------------------------------
 static Int radarFrameTop( void )
 {
-	// the Red Alert style radar is up in the sidebar: what stood on the radar's frame on the left
-	// stands on the selection card instead (every caller stands at the left edge, where the card is)
-	if( sidebarLayoutOn() )
-		return hudRects().card.lo.y;
-
 	static NameKeyType radarKey = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:LeftHUD" );
 	const Image *const *frame = TheControlBar->getControlBarSchemeManager()->getRadarFrame();
 	GameWindow *radar = TheWindowManager->winGetWindowFromId( NULL, radarKey );
@@ -6850,38 +6825,10 @@ void InGameUI::createGarrisonHint( const GameMessage *msg )
 	* in just a tooltip.  An object might get a tooltip and show its hit points.
  */
 //-------------------------------------------------------------------------------------------------
-Bool InGameUI::isOverSidebarHud( const ICoord2D &pixel ) const
-{
-	if( !sidebarLayoutOn() )
-		return FALSE;
-	const HudLayoutRects r = hudRects();
-	auto inside = [ &pixel ]( const IRegion2D &box )
-	{
-		return pixel.x >= box.lo.x && pixel.x < box.hi.x && pixel.y >= box.lo.y && pixel.y < box.hi.y;
-	};
-	return inside( r.sidebar ) || inside( r.strip ) || inside( r.card );
-}
-
 void InGameUI::createMouseoverHint( const GameMessage *msg )
 {
 	if (m_isScrolling || m_isSelecting)
 		return; // no mouseover for you
-
-	// The Red Alert style layout's parent window is full screen and see-through, so the world's pick
-	// ran under its steel and an object's tooltip and highlight showed through the sidebar.
-	// SelectionXlat sends one location hint as the cursor comes onto the steel and none while it stays:
-	// that one lets go of whatever was under the cursor in the world
-	if( TheMouse && isOverSidebarHud( TheMouse->getMouseStatus()->pos ) )
-	{
-		if( m_mousedOverDrawableID != INVALID_DRAWABLE_ID )
-		{
-			m_mousedOverDrawableID = INVALID_DRAWABLE_ID;
-			TheMouse->resetTooltipDelay();
-		}
-		TheMouse->setCursorTooltip( UnicodeString::TheEmptyString );
-		setMouseCursor( Mouse::ARROW );
-		return;
-	}
 
 	// a signal armed off the bar is where the next click goes, over a unit, the ground or the radar
 	if( isSignalArmed() )
@@ -8902,7 +8849,7 @@ void InGameUI::disregardDrawable( Drawable *draw )
 //-------------------------------------------------------------------------------------------------
 /** The IncomeReadout option's figure, "+2,400/min", on a readout plate of the side's own at the money
 	* box's right end: over the box's top edge on a bar along the bottom of the screen, under its foot
-	* on the sidebar, whose box stands at the top.  Its own plate and not the box's text, because the
+	* where the box stands at the top.  Its own plate and not the box's text, because the
 	* box is sized for the money: at 1920x1080 the Reforged bar's glass is about 151 pixels and
 	* "$ 15,400" already takes 100 of them, so "+2,400/min" beside it never fitted. */
 //-------------------------------------------------------------------------------------------------
@@ -8939,7 +8886,7 @@ static void drawIncomeReadout( void )
 	money->winGetScreenPosition( &x, &y );
 	money->winGetSize( &w, &h );
 	// clear of the box's frame above it, which stands a third of the glass's height over the glass;
-	// the sidebar's box has a 16 pixel gap at 1080 to the radar under it, so a hair under its foot
+	// a box at the top, a hair under its foot
 	const Bool above = y > TheDisplay->getHeight() / 2;
 	const Int air = above ? h / 3 : 1;
 	const Int tall = textH + 2 * hudReadoutFrame();
@@ -9194,8 +9141,7 @@ void InGameUI::postDraw( void )
 			Int seconds;
 			Int percent;				///< of the charge done, for the sweep
 			ObjectID jump;			///< the local player's own building, which a click looks at; INVALID_ID otherwise
-			SuperweaponInfo *info;	///< its timer, whose strings the Red Alert style rows write into
-			Bool enemy;					///< the local player's enemy's: a red row
+			SuperweaponInfo *info;	///< its timer, whose strings the cameo tray writes into
 			AsciiString power;	///< the special power's name, "GUI:<power>" its label
 		};
 		std::vector< ListedSuperweapon > listed;
@@ -9313,10 +9259,9 @@ void InGameUI::postDraw( void )
                 const ObjectID jump = owningObject->getControllingPlayer() == ThePlayerList->getLocalPlayer()
                                       ? owningObject->getID() : INVALID_ID;
                 const CommandButton *shortcut = powerButton( info->getSpecialPowerTemplate() );
-                const Bool enemy = ThePlayerList->getLocalPlayer()->getRelationship( owningObject->getTeam() ) == ENEMIES;
                 ListedSuperweapon line = { shortcut ? shortcut->getButtonImage() : NULL,
                                            clientColor( info->getColor() ), isReady, readySecs, percent, jump,
-                                           info, enemy, mapIt->first };
+                                           info, mapIt->first };
                 listed.push_back( line );
                 if (info->getSpecialPowerTemplate()->isSharedNSync())
                   break; // Wow, it is almost too easy!
@@ -9335,211 +9280,18 @@ void InGameUI::postDraw( void )
 		// a watcher reads every clock on the observer console's tiles and dossier: the top of his screen stays clear
 		if( !m_superweaponHiddenByScript && !listed.empty() && !localPlayerWatching() )
 		{
-			// soonest first, charged ones ahead of all.  The Red Alert style rows, which do not scroll, put the
-			// local player's own first so six rows and a "+N" never leave your own nuke behind the tag; the
-			// cameo tray scrolls to every one, so it is the clock alone (issue #316).  The Classic layout
-			// keeps EA's order
+			// soonest first, charged ones ahead of all: the cameo tray scrolls to every one, so it is the
+			// clock alone (issue #316).  The Classic layout keeps EA's order
 			const HudCellStyle style = hudCellStyle();
-			const HudLayoutRects rects = hudRects();
 			if( TheGlobalData->m_hudLayout != HUD_LAYOUT_RETAIL )
 			{
-				const Bool ownFirst = rects.layout == HUD_LAYOUT_SIDEBAR;
-				std::stable_sort( listed.begin(), listed.end(), [ ownFirst ]( const ListedSuperweapon &a, const ListedSuperweapon &b )
+				std::stable_sort( listed.begin(), listed.end(), []( const ListedSuperweapon &a, const ListedSuperweapon &b )
 					{
-						const Bool ownA = a.jump != INVALID_ID, ownB = b.jump != INVALID_ID;
-						if( ownFirst && ownA != ownB )
-							return ownA;
 						return a.ready != b.ready ? a.ready : a.seconds < b.seconds;
 					} );
 			}
 
-			if( rects.layout == HUD_LAYOUT_SIDEBAR )
-			{
-				//
-				// The Red Alert style layout writes them as named rows (the wireframe's bottom right): from
-				// superweaponRow up, superweaponRowPitch apart, the right edge on the sidebar's left.  Each
-				// row is the side's SuperweaponOwn or SuperweaponEnemy plate (SW_ROW_W x SW_ROW_H at 1080,
-				// the sidebar art): the power's cameo in its icon well, its name (EA's own "GUI:<power>"
-				// countdown label) and the time left or "Ready" in its glass, the charge filling its groove,
-				// teal for your own and your allies', red for an enemy's.  Without the plate a flat one with
-				// the same seats stands in.  Past SIDEBAR_SUPERWEAPON_ROWS a "+N" tab sticks up from the top
-				// row.  A click on a row looks at your own building, as a cell's does.
-				//
-				// the art's own pixels, which the seats below are read in; the row on screen is superweaponRow
-				enum { SW_ROW_W = 288, SW_ROW_H = 40 };
-				const Bool more = (Int)listed.size() > SIDEBAR_SUPERWEAPON_ROWS;
-				const Int rows = more ? SIDEBAR_SUPERWEAPON_ROWS : (Int)listed.size();
-				const Int edge = rects.sidebar.lo.x;
-				for( Int each = 0; each < rows; each++ )
-				{
-					IRegion2D &row = m_superweaponPlace[ each ];
-					row.hi.x = edge;
-					row.lo.x = edge - rects.superweaponRow.width();
-					row.hi.y = rects.superweaponRow.hi.y - each * rects.superweaponRowPitch;
-					row.lo.y = row.hi.y - rects.superweaponRow.height();
-					m_superweaponJump[ each ] = listed[ each ].jump;
-				}
-				m_superweaponCells = rows;
-				m_superweaponTab = more ? hudTab( 1, edge, m_superweaponPlace[ rows - 1 ].lo.y, -1 ) : noHudTab();
-
-				// a seat on the plate, in its art pixels, on screen
-				auto seat = []( const IRegion2D &row, Int x0, Int y0, Int x1, Int y1 )
-				{
-					const Real sx = row.width() / (Real)SW_ROW_W, sy = row.height() / (Real)SW_ROW_H;
-					IRegion2D at;
-					at.lo.x = row.lo.x + REAL_TO_INT_FLOOR( x0 * sx + 0.5f );
-					at.lo.y = row.lo.y + REAL_TO_INT_FLOOR( y0 * sy + 0.5f );
-					at.hi.x = row.lo.x + REAL_TO_INT_FLOOR( x1 * sx + 0.5f );
-					at.hi.y = row.lo.y + REAL_TO_INT_FLOOR( y1 * sy + 0.5f );
-					return at;
-				};
-				// icon well 4..46 x 4..36, glass 52..270 x 4..26, groove 52..270 x 29..35, lamp 274..284 x 14..26
-				auto iconWell = [ & ]( const IRegion2D &row ) { return seat( row, 4, 4, 46, 36 ); };
-				auto textGlass = [ & ]( const IRegion2D &row ) { return seat( row, 52, 4, 270, 26 ); };
-				auto groove = [ & ]( const IRegion2D &row ) { return seat( row, 52, 29, 270, 35 ); };
-
-				const Image *ownPlate = Sidebar_image( "SuperweaponOwn" );
-				const Image *enemyPlate = Sidebar_image( "SuperweaponEnemy" );
-				const Color teal = GameMakeColor( 40, 190, 160, 255 );
-				const Color red = GameMakeColor( 214, 72, 52, 255 );
-				TheDisplay->beginBatch2D();
-				for( Int each = 0; each < rows; each++ )
-				{
-					const ListedSuperweapon &line = listed[ each ];
-					const IRegion2D &row = m_superweaponPlace[ each ];
-					const IRegion2D icon = iconWell( row );
-					const IRegion2D glass = textGlass( row );
-					const IRegion2D charge = groove( row );
-					const Image *plate = line.enemy ? enemyPlate : ownPlate;
-					if( plate != NULL )
-						TheDisplay->drawImage( plate, row.lo.x, row.lo.y, row.hi.x, row.hi.y );
-					else
-					{
-						const Color tint = line.enemy ? red : teal;
-						TheDisplay->drawFillRect( row.lo.x, row.lo.y, row.width(), row.height(), GameMakeColor( 6, 9, 11, 200 ) );
-						TheDisplay->drawOpenRect( row.lo.x, row.lo.y, row.width(), row.height(), 1, tint );
-						TheDisplay->drawOpenRect( icon.lo.x - 1, icon.lo.y - 1, icon.width() + 2, icon.height() + 2, 1, tint );
-						TheDisplay->drawFillRect( glass.lo.x, glass.lo.y, glass.width(), glass.height(), GameMakeColor( 0, 0, 0, 120 ) );
-						TheDisplay->drawFillRect( charge.lo.x, charge.lo.y, charge.width(), charge.height(), GameMakeColor( 0, 0, 0, 170 ) );
-					}
-					if( line.cameo != NULL )
-						TheDisplay->drawImage( line.cameo, icon.lo.x + 1, icon.lo.y + 1, icon.hi.x - 1, icon.hi.y - 1 );
-					// the charge fills the groove, teal for yours and your allies', red for an enemy's, all of it
-					// once it is ready
-					TheDisplay->drawFillRect( charge.lo.x, charge.lo.y, charge.width() * ( line.ready ? 100 : line.percent ) / 100,
-																		charge.height(), line.enemy ? red : teal );
-				}
-				TheDisplay->endBatch2D();
-
-				// the name and the clock in the glass, bold: the largest of the superweapon font's sizes
-				// whose line fits it with 3 rows to spare, found once for a glass height.  A 22 pixel glass
-				// at 1080 takes a 19 pixel line, a cap of about 12
-				const Int glassH = textGlass( m_superweaponPlace[ 0 ] ).height();
-				static Int s_fitGlass = -1;
-				static Int s_fitPoint = 4;
-				if( s_fitGlass != glassH )
-				{
-					s_fitGlass = glassH;
-					s_fitPoint = 4;
-					for( Int point = 40; point > 4; point-- )
-					{
-						const GameFont *font = TheFontLibrary->getFont( m_superweaponNormalFont,
-							TheGlobalLanguageData->adjustFontSize( point ), TRUE );
-						if( font != NULL && font->height <= glassH - 3 )
-						{
-							s_fitPoint = point;
-							break;
-						}
-					}
-				}
-
-				const UnicodeString readyText = TheGameText->fetch( "GUI:SidebarSuperweaponReady" );
-				const Color drop = GameMakeColor( 0, 0, 0, 255 );
-				for( Int each = 0; each < rows; each++ )
-				{
-					const ListedSuperweapon &line = listed[ each ];
-					const IRegion2D &row = m_superweaponPlace[ each ];
-					const IRegion2D glass = textGlass( row );
-					AsciiString label;
-					label.format( "GUI:%s", line.power.str() );
-					UnicodeString time;
-					if( line.ready )
-						time = readyText;
-					else
-						time.format( u"%d:%2.2d", line.seconds / 60, line.seconds % 60 );
-					line.info->setFont( m_superweaponNormalFont, s_fitPoint, TRUE );
-					const UnicodeString full = TheGameText->fetch( label );
-					DisplayString *name = line.info->getNameString();
-					DisplayString *clock = line.info->getTimeString();
-					clock->setText( time );
-
-					const Int gap = MAX( 2, glass.height() / 3 );
-					const Int textY = glass.lo.y + ( glass.height() - name->getFont()->height ) / 2;
-					const Int clockX = glass.hi.x - gap - clock->getWidth();
-					// the name gives way to the time, held steady: a quarter of the glass for the clock, more
-					// only when the clock itself is wider
-					const Int clockRoom = MAX( clock->getWidth(), glass.width() / 4 );
-					IRegion2D room;
-					room.lo.x = glass.lo.x + gap;
-					room.lo.y = glass.lo.y;
-					room.hi.x = glass.hi.x - gap - clockRoom - gap;
-					room.hi.y = glass.hi.y;
-
-					// a name wider than its room loses letters off its end for an ellipsis, measured in the
-					// row's font ("Particle Uplink C…").  Measuring needs the text in the string, and every
-					// change rebuilds its quads, so the count kept is remembered per row against the name,
-					// the room and the font, and worked out again only when one of them changes
-					static UnsignedInt s_nameKey[ SIDEBAR_SUPERWEAPON_ROWS ];		// 0 is never a key: nothing worked out yet
-					static Int s_nameChars[ SIDEBAR_SUPERWEAPON_ROWS ];
-					const WideChar ellipsis = (WideChar)0x2026;
-					const Int roomW = room.hi.x - room.lo.x;
-					UnsignedInt key = (UnsignedInt)roomW * 131u + (UnsignedInt)s_fitPoint * 7919u;
-					for( Int c = 0; c < full.getLength(); c++ )
-						key = key * 31u + (UnsignedInt)full.getCharAt( c );
-					key |= 1u;
-					if( key != s_nameKey[ each ] )
-					{
-						s_nameKey[ each ] = key;
-						s_nameChars[ each ] = -1;
-						name->setText( full );
-						if( name->getWidth() > roomW )
-						{
-							UnicodeString marked = full;
-							marked.concat( ellipsis );
-							name->setText( marked );
-							const Int ellipsisW = name->getWidth() - name->getWidth( full.getLength() );
-							Int keep = full.getLength();
-							while( keep > 0 && name->getWidth( keep ) + ellipsisW > roomW )
-								keep--;
-							while( keep > 0 && full.getCharAt( keep - 1 ) == (WideChar)' ' )
-								keep--;
-							s_nameChars[ each ] = keep;
-						}
-					}
-					UnicodeString shown = full;
-					if( s_nameChars[ each ] >= 0 )
-					{
-						shown.clear();
-						for( Int c = 0; c < s_nameChars[ each ]; c++ )
-							shown.concat( full.getCharAt( c ) );
-						shown.concat( ellipsis );
-					}
-					name->setText( shown );
-
-					// the name in the row's own colour, the clock white
-					const Color ink = line.enemy ? GameMakeColor( 255, 128, 108, 255 ) : GameMakeColor( 110, 232, 204, 255 );
-					clock->draw( clockX, textY, GameMakeColor( 240, 244, 246, 255 ), drop );
-					name->setClipRegion( &room );
-					name->draw( room.lo.x, textY, ink, drop );
-				}
-				if( more )
-				{
-					UnicodeString rest;
-					rest.format( u"+%d", (Int)listed.size() - rows );
-					drawHudTab( style.tabUp, m_superweaponTab, -1, cellString( m_superweaponMoreText, rest ) );
-				}
-			}
-			else if( TheGlobalData->m_hudLayout == HUD_LAYOUT_RETAIL )
+			if( TheGlobalData->m_hudLayout == HUD_LAYOUT_RETAIL )
 			{
 				//
 				// The Classic layout draws them as EA's game did, the 1.04 code with only its loop over
@@ -9631,7 +9383,8 @@ void InGameUI::postDraw( void )
 				const Int cameoH = style.cameoH;
 				// the cells stand the tray's closing edge in from the screen's edge (drawHudTray); under
 				// touch left of the points plate, the top right corner being the touch HUD's
-				const Int edge = TouchControls_enabled() ? MIN( rects.play.hi.x, TouchControls_topTrayRight() ) : rects.play.hi.x;
+				const Int playRight = hudPlay().hi.x;
+				const Int edge = TouchControls_enabled() ? MIN( playRight, TouchControls_topTrayRight() ) : playRight;
 				const Int right = edge - ( style.superweapon.close != NULL ? style.superweapon.openW : 0 );
 				const Int top = max( hudStripBottom(), TheUIRect().y ) + stripPixels( SUPERWEAPON_TRAY_DROP ) + style.superweapon.footH;
 				// Under the pointer a tray that has more than its two rows opens downward to every row, up to
@@ -9705,8 +9458,7 @@ void InGameUI::postDraw( void )
 				// to the bottom right, so a light picture or the charge's scrim never swallows them.  A charged
 				// one keeps its name and wears no number: zero seconds says nothing the glow does not.  The type
 				// follows the cameo, so every HUD Size keeps it in proportion: a 49 pixel cameo at 1080 takes a
-				// 16 pixel name line and a 27 pixel clock line.  The strings are the timer's own two, which only
-				// the Red Alert style rows use otherwise; the fonts are worked out once per cameo size, and a
+				// 16 pixel name line and a 27 pixel clock line.  The strings are the timer's own two; the fonts are worked out once per cameo size, and a
 				// name is fitted again only when its string holds none in that font or one too wide
 				//
 				static Int s_fitCameoW = -1;
@@ -12938,8 +12690,8 @@ static Int drawAodPanel( Int top, const AsciiString &fontName )
 
 //-------------------------------------------------------------------------------------------------
 /** King of the Hill's summit board under the info strip, one width at every seat count and in every HUD
-	* layout, centred on the open world (hudPlay: left of the Red Alert sidebar, above the bar, the grid
-	* tray and the minimap, all of which sit lower or to the side).  Its crest carries the points to win on
+	* layout, centred on the open world (hudPlay: above the bar, the grid tray and the minimap, all of
+	* which sit lower or to the side).  Its crest carries the points to win on
 	* the left, the hill's tower in the holder's colour with his name in the middle and the time left on the
 	* right.  Under it a line a team, Koth_boardRows' top three and the viewer's team as a fourth when it is
 	* not among them: its place, a stripe of its colour, its name, a climb bar filled to its share of the
@@ -13580,7 +13332,7 @@ void InGameUI::drawHudOverlay( void )
 	// screen grew: the lettering inside it scales and the margin around it did not, so a 1440-tall
 	// shot and a 1080-tall one did not overlay however the text was sized.
 	const Int pad = stripPixels( 2 );
-	// the box's right edge, or hudPlay's where that is nearer: the sidebar's left under Red Alert style
+	// the box's right edge, or hudPlay's where that is nearer
 	const UIRect box = TheUIRect();
 	const Int right = min( box.x + box.w, (Int)hudPlay().hi.x );
 	Int x = right - stripWidth - pad - stripPixels( 4 );
@@ -13905,8 +13657,7 @@ static void drawSteelTray( Int x, Int y, Int width, Int height )
 	* foot, the words in a sunk tray after a chip.  Info is trimmed in Generals blue; maintenance in the
 	* warning colour, with a warning stripe down the tray and its words bold.  The plate is as wide as its
 	* words, and the words wrap to more lines rather than lose any.  In the shell it stays left of the
-	* main menu's logo (board x 1240); in a match it keeps to the open world (left of the sidebar, inside
-	* the HudWidth area) and stands under the top right info strip, peace time and a kick vote's plate
+	* main menu's logo (board x 1240); in a match it keeps to the open world (inside the HudWidth area) and stands under the top right info strip, peace time and a kick vote's plate
 	* when they show (m_noticeTop).  Drawn, not a window: it takes no click. */
 //-------------------------------------------------------------------------------------------------
 void InGameUI::drawOnlineNotice( void )
@@ -14478,9 +14229,7 @@ void InGameUI::drawProductionList( void )
 	// screen's edge; Apocalypse has no such HUD and keeps it
 	if( !DirectStrikeHud_isShowing() )
 		m_heroCell = drawHeroCell( style, foot - style.cellH, m_hero );
-	// the Red Alert style sidebar's cameos wear their own queue's clocks and counts; the hero's cell
-	// stays, over the selection card (radarFrameTop)
-	if( m_productionListCount == 0 || sidebarLayoutOn() )
+	if( m_productionListCount == 0 )
 		return;
 
 	// a cell wearing an "x5" stands for five.  Only a full list leaves anything out, and the tab
@@ -16457,10 +16206,7 @@ void InGameUI::drawRadarAlarmPointers( void )
 	TheTacticalView->getOrigin( &originX, &originY );
 	const Real left = originX + margin;
 	const Real top = max( originY, hudStripBottom() ) + margin;		// under the info strip, which paints after
-	// the Red Alert style sidebar stands over the view's right side and holds the radar itself
-	const Bool sidebar = sidebarLayoutOn();
-	const Int viewRight = originX + TheTacticalView->getWidth();
-	const Real right = ( sidebar ? min( viewRight, (Int)hudPlay().hi.x ) : viewRight ) - margin;
+	const Real right = originX + TheTacticalView->getWidth() - margin;
 	const Real bottom = min( originY + TheTacticalView->getHeight(), barTop ) - margin;
 	if( right <= left || bottom <= top )
 		return;
@@ -16474,7 +16220,7 @@ void InGameUI::drawRadarAlarmPointers( void )
 	{
 		static NameKeyType radarKey = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:LeftHUD" );
 		GameWindow *radar = TheWindowManager->winGetWindowFromId( NULL, radarKey );
-		if( !sidebar && radar && !radar->winIsHidden() )
+		if( radar && !radar->winIsHidden() )
 		{
 			IRegion2D inner, outer;
 			radar->winGetScreenPosition( &inner.lo.x, &inner.lo.y );
@@ -17166,8 +16912,8 @@ void InGameUI::removeIdleWorker( Object *obj, Int playerNumber )
 
 // The worker key and the worker button.  With IdleWorkerCamera on (the default) every layout centres
 // the camera on the worker picked, or on what carries it, each press, as the original game's
-// selectNextIdleWorker did; off, only Classic, the original game's bar, does (issue #232) and Reforged
-// and Red Alert Style leave the camera where the player has it.
+// selectNextIdleWorker did; off, only Classic, the original game's bar, does (issue #232) and the
+// other layouts leave the camera where the player has it.
 Object *InGameUI::selectNextIdleWorker( void )
 {
 	// the same walk the button's light comes from, so a lit button always has a worker to give

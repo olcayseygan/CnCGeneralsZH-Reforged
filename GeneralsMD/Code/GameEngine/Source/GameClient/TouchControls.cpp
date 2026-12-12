@@ -24,7 +24,6 @@
 #include "Common/Upgrade.h"
 #include "GameClient/CommandXlat.h"
 #include "GameClient/ControlBar.h"
-#include "GameClient/ControlBarSidebar.h"
 #include "GameClient/DirectStrikeHud.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
@@ -1440,13 +1439,13 @@ Bool repairable( const Object *obj )
 	return obj->isKindOf( KINDOF_STRUCTURE ) && body != NULL && body->getHealth() < body->getMaxHealth();
 }
 
-/// the bar's checks before it offers Sell (the sidebar's Sat asks the same)
+/// the bar's checks before it offers Sell
 Bool sellable( const Object *obj )
 {
 	return !obj->testStatus( OBJECT_STATUS_SOLD ) && AIGroup::mayPlayerSell( obj );
 }
 
-/// the sidebar's Onar: a builder the logic picks repairs `building`, nobody selected
+/// a builder the logic picks repairs `building`, nobody selected
 void giveRepair( ObjectID building )
 {
 	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_DO_REPAIR );
@@ -1468,7 +1467,7 @@ void giveEvacuate( ObjectID building )
 	restoreSelection();
 }
 
-/// the sidebar's research press: `button`'s upgrade in `building`
+/// a research press: `button`'s upgrade in `building`
 void giveUpgrade( ObjectID building, const CommandButton *button )
 {
 	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_QUEUE_UPGRADE );
@@ -1917,7 +1916,7 @@ Int buildGroupOf( const ThingTemplate *thing )
 }
 
 /* ÜRET's fan (`structures` FALSE) or İNŞA's: every unit your factories offer, or every structure your
-	 builders do, as the sidebar's tabs list them, in their groups.  A unit carries its lines. */
+	 builders do, in their groups.  A unit carries its lines. */
 void fillMakeable( const Item *category, Bool structures, Fan &fan )
 {
 	Player *player = ThePlayerList->getLocalPlayer();
@@ -1963,7 +1962,7 @@ void fillMakeable( const Item *category, Bool structures, Fan &fan )
 			showLine( fan.items[ i ], NULL );
 }
 
-/// what a power on the tray fires from: its most ready holder, as the tray and the sidebar ask
+/// what a power on the tray fires from: its most ready holder, as the tray asks
 Object *powerHolder( const CommandButton *button )
 {
 	Player *player = ThePlayerList->getLocalPlayer();
@@ -3148,10 +3147,56 @@ void lookAtMinimap( const IRegion2D &box, const ICoord2D &at, Bool blind = FALSE
 		TheTacticalView->lookAt( &world );
 }
 
-/// İNŞA's structure as a ghost on the crosshair for the builder the sidebar would pick, nobody selected
+/// whether `obj` is a live builder whose bar puts `thing` up now
+Bool offersStructure( Object *obj, const ThingTemplate *thing )
+{
+	if( obj == NULL || obj->isEffectivelyDead() || !obj->isKindOf( KINDOF_DOZER ) )
+		return FALSE;
+	const CommandSet *set = TheControlBar->findCommandSet( obj->getCommandSetString() );
+	if( set == NULL )
+		return FALSE;
+	for( Int i = 0; i < MAX_COMMANDS_PER_SET; i++ )
+	{
+		const CommandButton *button = set->getCommandButton( i );
+		if( button != NULL && button->getCommandType() == GUI_COMMAND_DOZER_CONSTRUCT && button->getThingTemplate() == thing )
+			return TheControlBar->getButtonAvailability( button, obj ) == COMMAND_AVAILABLE;
+	}
+	return FALSE;
+}
+
+struct BuilderSearch
+{
+	const ThingTemplate *thing;
+	Object *found;
+};
+
+void findBuilder( Object *obj, void *userData )
+{
+	BuilderSearch *search = (BuilderSearch *)userData;
+	if( search->found == NULL && offersStructure( obj, search->thing ) )
+		search->found = obj;
+}
+
+/** The builder to place `thing` for: the bar's stand-in when it offers it, a free one first, else the
+	* first of the player's builders that does (a captured one for a structure only it offers); NULL
+	* when none can. */
+Object *builderFor( const ThingTemplate *thing )
+{
+	for( Int freeOnly = 1; freeOnly >= 0; freeOnly-- )
+	{
+		Drawable *standIn = TheControlBar->findStandInBuilder( freeOnly != 0 );
+		if( standIn != NULL && offersStructure( standIn->getObject(), thing ) )
+			return standIn->getObject();
+	}
+	BuilderSearch search = { thing, NULL };
+	ThePlayerList->getLocalPlayer()->iterateObjects( findBuilder, &search );
+	return search.found;
+}
+
+/// İNŞA's structure as a ghost on the crosshair for its builder (builderFor), nobody selected
 void placeStructure( const Item &item )
 {
-	Object *builder = Sidebar_builderFor( item.thing );
+	Object *builder = builderFor( item.thing );
 	if (builder != NULL)
 		ControlBar::startStructurePlacement( item.button, builder );
 }
@@ -3326,7 +3371,7 @@ void giveKeyDefault( Control key )
 	}
 }
 
-/// DUR with buildings selected: each of them that may be sold, the sidebar's Sat
+/// DUR with buildings selected: each of them that may be sold
 void sellSelected( void )
 {
 	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();

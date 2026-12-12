@@ -246,7 +246,7 @@ public:  // enumerations and types
 		HIJACK,
 		SABOTAGE,
 		CAR_BOMB,
-		// the Red Alert sidebar's sell mode, which EA never had: over a building that sells, and over anything else
+		// the removed Red Alert style sidebar's sell mode, kept so the cursor names stay in step: over a building that sells, and over anything else
 		SELL,
 		SELL_INVALID,
 

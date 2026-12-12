@@ -58,7 +58,6 @@
 #include "GameClient/KeyDefs.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/InGameUI.h"
-#include "GameClient/ControlBarSidebar.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/TouchControls.h"
 #include "GameClient/TouchBox.h"

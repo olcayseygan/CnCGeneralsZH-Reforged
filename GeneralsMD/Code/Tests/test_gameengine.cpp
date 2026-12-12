@@ -178,7 +178,6 @@ static int GetSystemMetrics( int which )
 #include "GameClient/ParticleSys.h"
 #include "GameClient/FXList.h"
 #include "GameClient/ControlBar.h"
-#include "GameClient/ControlBarSidebar.h"
 #include "GameClient/GroupPanel.h"
 #include "GameClient/Display.h"
 #include "GameLogic/AI.h"
@@ -2666,12 +2665,12 @@ TEST(hotkeys_file_reads_the_launchers_rows_and_leaves_its_defaults_out)
 	CHECK( hold != NULL && hold->barOnly && hold->binding == HotkeyBinding( "", "CTRL" ) && hold->pair == "END_FORCEATTACK" );
 	CHECK( idle != NULL && idle->launcherDefault && idle->binding.key == "KEY_I" );
 	// the signals to the allies start on Alt and Z, X and C (issue 129) and the bar's command tabs on
-	// Ctrl with Q, W, E and R, the game's own keys (MetaMap::keepArrowsForCamera), so the options
+	// Ctrl with Q, W and E, the game's own keys (MetaMap::keepArrowsForCamera), so the options
 	// menu shows them with no launcher part in the file (item 546)
 	static const char *const ASKS[][ 4 ] = { { "SIGNAL_ATTACK", "KEY_Z", "ALT", "INFORMATION" },
 		{ "SIGNAL_DEFEND", "KEY_X", "ALT", "INFORMATION" }, { "SIGNAL_ATTENTION", "KEY_C", "ALT", "INFORMATION" },
 		{ "TOGGLE_COMMAND_TAB_BUILDINGS", "KEY_Q", "CTRL", "INTERFACE" }, { "TOGGLE_COMMAND_TAB_GROUND", "KEY_W", "CTRL", "INTERFACE" },
-		{ "TOGGLE_COMMAND_TAB_AIRCRAFT", "KEY_E", "CTRL", "INTERFACE" }, { "TOGGLE_COMMAND_TAB_DEFENSE", "KEY_R", "CTRL", "INTERFACE" },
+		{ "TOGGLE_COMMAND_TAB_AIRCRAFT", "KEY_E", "CTRL", "INTERFACE" },
 		{ "TOGGLE_KEY_GRID_TRAY", "KEY_TAB", "CTRL", "INTERFACE" } };
 	for( size_t ask = 0; ask < sizeof( ASKS ) / sizeof( ASKS[ 0 ] ); ask++ )
 	{
@@ -12251,10 +12250,10 @@ TEST(touch_layout_splits_the_phone_ui_from_the_match_controls)
 	CHECK_EQ( data->m_touchLayout, (Int)TOUCH_LAYOUT_ANDROID );
 
 	data->m_touchControls = FALSE;
-	data->m_hudLayout = HUD_LAYOUT_SIDEBAR;
+	data->m_hudLayout = HUD_LAYOUT_GRID;
 	layout->set( TOUCH_LAYOUT_PC );
 	forcePhoneOptions();
-	CHECK_EQ( data->m_hudLayout, (Int)HUD_LAYOUT_SIDEBAR );
+	CHECK_EQ( data->m_hudLayout, (Int)HUD_LAYOUT_GRID );
 	CHECK( !TouchControls_enabled() );
 
 	data->m_touchControls = TRUE;
@@ -12626,8 +12625,8 @@ TEST(ui_wrapLines_appends_to_caller_vector)
 
 /** The interface's layout and width: Classic and the whole screen with no line, so a key-less file
 	 is the Classic game, and both rebuild the shell on Accept since the bar reads them as it is laid out.
-	 The layout brings its keys: the sidebar Red Alert's, Classic the Classic ones, and a HotkeyScheme
-	 line of its own is a key nothing reads any more. */
+	 The layout brings its keys: Key Grid its own with Grid Keys ticked, every other the Classic ones,
+	 and a HotkeyScheme line of its own is a key nothing reads any more. */
 TEST(hud_layout_and_width_round_trip_through_options_ini)
 {
 	CHECK( findOptionDef( "HotkeyScheme" ) == NULL );
@@ -12653,13 +12652,27 @@ TEST(hud_layout_and_width_round_trip_through_options_ini)
 	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_CLASSIC );
 
 	UserPreferences pref;
-	pref[ AsciiString( "HudLayout" ) ] = AsciiString( "1" );
+	pref[ AsciiString( "HudLayout" ) ] = AsciiString( "3" );
 	pref[ AsciiString( "HudWidth" ) ] = AsciiString( "2" );
-	pref[ AsciiString( "HotkeyScheme" ) ] = AsciiString( "0" );
+	pref[ AsciiString( "HotkeyScheme" ) ] = AsciiString( "1" );
 	loadOptionsFromPreferences( pref );
-	CHECK_EQ( TheGlobalData->m_hudLayout, (Int)HUD_LAYOUT_SIDEBAR );
+	CHECK_EQ( TheGlobalData->m_hudLayout, (Int)HUD_LAYOUT_GRID );
 	CHECK_EQ( TheGlobalData->m_hudWidth, (Int)HUD_WIDTH_16_9 );
-	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_RED_ALERT );
+	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_CLASSIC );
+
+	// 1 was the Red Alert style sidebar, gone on 2026-12-12: a file that still says so opens on Reforged
+	pref[ AsciiString( "HudLayout" ) ] = AsciiString( "1" );
+	loadOptionsFromPreferences( pref );
+	CHECK_EQ( TheGlobalData->m_hudLayout, (Int)HUD_LAYOUT_CLASSIC );
+	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_CLASSIC );
+	CHECK_EQ( clampOptionValue( *layout, HUD_LAYOUT_REMOVED_SIDEBAR ), (Int)HUD_LAYOUT_CLASSIC );
+	// and the combo lists Reforged, Classic and Key Grid, never the gap
+	CHECK_EQ( optionValueForEntry( *layout, 0 ), (Int)HUD_LAYOUT_CLASSIC );
+	CHECK_EQ( optionValueForEntry( *layout, 1 ), (Int)HUD_LAYOUT_RETAIL );
+	CHECK_EQ( optionValueForEntry( *layout, 2 ), (Int)HUD_LAYOUT_GRID );
+	CHECK_EQ( optionEntryForValue( *layout, HUD_LAYOUT_RETAIL ), 1 );
+	CHECK_EQ( optionEntryForValue( *layout, HUD_LAYOUT_GRID ), 2 );
+	CHECK_EQ( optionEntryForValue( *layout, HUD_LAYOUT_REMOVED_SIDEBAR ), 0 );
 
 	pref[ AsciiString( "HudLayout" ) ] = AsciiString( "7" );
 	pref[ AsciiString( "HudWidth" ) ] = AsciiString( "9" );
@@ -12685,18 +12698,15 @@ TEST(hud_layout_and_width_round_trip_through_options_ini)
 	// the menu's Accept goes through the same setter
 	layout->set( HUD_LAYOUT_CLASSIC );
 	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_CLASSIC );
-	layout->set( HUD_LAYOUT_SIDEBAR );
-	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_RED_ALERT );
 	layout->set( HUD_LAYOUT_RETAIL );
 	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_CLASSIC );
 
-	// Classic stands on the Reforged bar's rectangles, and only Reforged has the command tabs
-	HudLayoutRects reforged, retail;
-	HudLayoutForScreen( 1920, 1080, HUD_LAYOUT_CLASSIC, HUD_WIDTH_FULL, &reforged );
-	HudLayoutForScreen( 1920, 1080, HUD_LAYOUT_RETAIL, HUD_WIDTH_FULL, &retail );
-	CHECK_EQ( retail.layout, (Int)HUD_LAYOUT_CLASSIC );
-	CHECK_EQ( retail.play.hi.x, reforged.play.hi.x );
-	CHECK_EQ( retail.play.hi.y, reforged.play.hi.y );
+	// every layout stands on one set of rectangles, the whole screen open; only Reforged has the
+	// command tabs
+	HudLayoutRects rects;
+	HudLayoutForScreen( 1920, 1080, HUD_WIDTH_FULL, &rects );
+	CHECK_EQ( rects.play.hi.x, 1920 );
+	CHECK_EQ( rects.play.hi.y, 1080 );
 	CHECK( hudLayoutHasCommandTabs( HUD_LAYOUT_CLASSIC ) );
 	CHECK( !hudLayoutHasCommandTabs( HUD_LAYOUT_RETAIL ) );
 	CHECK( !hudLayoutHasCommandTabs( HUD_LAYOUT_GRID ) );
@@ -24862,128 +24872,19 @@ static void checkHudCells( const IRegion2D *const *cells, Int count, const IRegi
 
 TEST(hud_layout_rects_tile_the_screen)
 {
-	/* The sidebar layout's rectangles (docs/plans/HUD-SIDEBAR-LAYOUT.md): the 1920x1080 design as drawn,
-		 and at every other screen and HudWidth the open world, the sidebar and the strip tile the HUD
-		 area with no cell of one group on another. */
+	/* The interface's area and scale at every screen and HudWidth: the area centred and the full
+		 height, the open world all of it, and the cells left for the bar's own layout. */
 	HudLayoutRects r;
-	HudLayoutForScreen( 1920, 1080, HUD_LAYOUT_SIDEBAR, HUD_WIDTH_FULL, &r );
-	CHECK_EQ( r.layout, (Int)HUD_LAYOUT_SIDEBAR );
-	CHECK_EQ( r.sidebar.lo.x, 1600 );
-	CHECK_EQ( r.sidebar.width(), 320 );
-	CHECK_EQ( r.sidebar.height(), 1080 );
-	CHECK_EQ( r.strip.lo.y, 1016 );
-	CHECK_EQ( r.strip.height(), 64 );
-	CHECK_EQ( r.strip.width(), 1600 );
-	CHECK_EQ( r.play.hi.x, 1600 );
-	CHECK_EQ( r.play.hi.y, 1016 );
-	CHECK_EQ( r.radar.lo.x, 1608 );
-	CHECK_EQ( r.radar.lo.y, 56 );
-	CHECK_EQ( r.radar.width(), 304 );
-	// down to the tabs one grid of four 70 wide columns 8 apart over the radar's width: the menu, the
-	// Sell key and the first tab share column 0, the money and the General button two columns each
-	for( Int i = 0; i < HUD_SIDEBAR_TABS; ++i )
-	{
-		CHECK_EQ( r.tabs[ i ].lo.x, 1608 + 78 * i );
-		CHECK_EQ( r.tabs[ i ].width(), 70 );
-		CHECK_EQ( r.tabs[ i ].lo.y, 420 );
-	}
-	CHECK_EQ( r.tabs[ 3 ].hi.x, r.radar.hi.x );
-	CHECK_EQ( r.menuButton.lo.x, r.tabs[ 0 ].lo.x );
-	CHECK_EQ( r.menuButton.hi.x, r.tabs[ 0 ].hi.x );
-	CHECK_EQ( r.sellButton.lo.x, r.tabs[ 0 ].lo.x );
-	CHECK_EQ( r.sellButton.hi.x, r.tabs[ 0 ].hi.x );
-	CHECK_EQ( r.repairButton.lo.x, r.tabs[ 1 ].lo.x );
-	CHECK_EQ( r.repairButton.hi.x, r.tabs[ 1 ].hi.x );
-	CHECK_EQ( r.money.lo.x, r.tabs[ 1 ].lo.x );
-	CHECK_EQ( r.money.hi.x, r.tabs[ 2 ].hi.x );
-	CHECK_EQ( r.generalButton.lo.x, r.tabs[ 2 ].lo.x );
-	CHECK_EQ( r.generalButton.hi.x, r.tabs[ 3 ].hi.x );
-	CHECK_EQ( r.diplomacyButton.lo.x, r.tabs[ 3 ].lo.x );
-	CHECK_EQ( r.diplomacyButton.hi.x, r.tabs[ 3 ].hi.x );
-	CHECK_EQ( r.powerRail.lo.y, r.pickerAll.lo.y );
-	CHECK( r.powerRail.hi.x < r.pickerAll.lo.x );
-	// three wells of 92x75 across the tabs' 1624..1912, seven rows down to 1040, 4 over the arrows
-	CHECK_EQ( HUD_SIDEBAR_CAMEO_COLUMNS, 3 );
-	CHECK_EQ( HUD_SIDEBAR_CAMEO_ROWS, 7 );
-	CHECK_EQ( r.cameos[ 0 ].lo.x, 1624 );
-	CHECK_EQ( r.cameos[ 0 ].width(), 92 );
-	CHECK_EQ( r.cameos[ 0 ].height(), 75 );
-	CHECK_EQ( r.cameos[ 1 ].lo.x, 1722 );
-	CHECK_EQ( r.cameos[ 1 ].lo.y, 491 );
-	CHECK_EQ( r.cameos[ 2 ].hi.x, 1912 );
-	CHECK_EQ( r.cameos[ HUD_SIDEBAR_CAMEO_COLUMNS ].lo.y, 570 );
-	CHECK_EQ( r.cameos[ HUD_SIDEBAR_CAMEOS - 1 ].lo.y, 965 );		// 491 + 6 * 79
-	CHECK_EQ( r.cameos[ HUD_SIDEBAR_CAMEOS - 1 ].hi.y, 1040 );
-	CHECK_EQ( r.arrowDown.lo.y, 1044 );
-	CHECK_EQ( r.pickerAll.lo.x, 1624 );
-	CHECK_EQ( r.pickerAll.width(), 50 );
-	CHECK_EQ( r.pickerAll.height(), 28 );
-	CHECK_EQ( r.pickerChips[ 0 ].lo.x, 1680 );
-	CHECK_EQ( r.pickerChips[ 0 ].lo.x - r.pickerAll.hi.x, r.cameos[ 1 ].lo.x - r.cameos[ 0 ].hi.x );
-	CHECK_EQ( r.pickerChips[ HUD_SIDEBAR_PICKER_CHIPS - 1 ].lo.x, 1848 );
-	CHECK_EQ( r.pickerChips[ HUD_SIDEBAR_PICKER_CHIPS - 1 ].width(), 50 );
-	CHECK_EQ( r.pickerChips[ HUD_SIDEBAR_PICKER_CHIPS - 1 ].hi.x, 1898 );
-	for( Int i = 0; i < HUD_SIDEBAR_PICKER_CHIPS; ++i )
-		CHECK_EQ( r.pickerChips[ i ].width(), r.pickerAll.width() );
-	CHECK_EQ( r.pickerChips[ 0 ].lo.y, 459 );
-	CHECK_EQ( r.pickerAll.lo.y - r.tabs[ 0 ].hi.y, 3 );
-	CHECK_EQ( r.cameos[ 0 ].lo.y - r.pickerAll.hi.y, 4 );
-	CHECK_EQ( r.pickerChips[ 0 ].height(), 28 );
-	CHECK_EQ( r.powerRail.hi.y, 1072 );
-	// the commands at the art's own 60x48, 8 in from the strip's top and foot like the clock
-	CHECK_EQ( r.stripButtons[ 13 ].lo.x, 840 );
-	CHECK_EQ( r.stripButtons[ 13 ].hi.x, 900 );
-	CHECK_EQ( r.stripButtons[ 0 ].lo.y, 1024 );
-	CHECK_EQ( r.stripButtons[ 0 ].width(), HUD_CAMEO_ART_W );
-	CHECK_EQ( r.stripButtons[ 0 ].height(), HUD_CAMEO_ART_H );
-	CHECK_EQ( r.stripClock.lo.x, 1500 );
-	CHECK_EQ( r.card.lo.x, 0 );
-	CHECK_EQ( r.card.lo.y, 896 );
-	CHECK_EQ( r.card.hi.x, 470 );
-	CHECK_EQ( r.card.hi.y, 1016 );
-	CHECK_EQ( r.medallion.hi.x, 136 );
-	CHECK_EQ( r.portrait.lo.x, 8 );
-	CHECK_EQ( r.portrait.lo.y, 904 );
-	CHECK_EQ( r.portrait.hi.x, 124 );
-	CHECK_EQ( r.portrait.hi.y, 994 );
-	CHECK_EQ( r.rankRect.lo.y, 998 );
-	CHECK_EQ( r.rankRect.hi.y, 1012 );
-	CHECK_EQ( r.labelPlate.lo.x, 136 );
-	CHECK_EQ( r.labelPlate.lo.y, 932 );
-	CHECK_EQ( r.nameText.lo.x, 146 );
-	CHECK_EQ( r.nameText.lo.y, 935 );
-	CHECK_EQ( r.nameText.hi.y, 953 );
-	CHECK_EQ( r.healthBar.lo.y, 956 );
-	CHECK_EQ( r.healthBar.hi.x, 462 );
-	CHECK_EQ( r.healthBar.hi.y, 962 );
-	CHECK_EQ( r.tray.lo.x, 140 );
-	CHECK_EQ( r.tray.lo.y, 966 );
-	CHECK_EQ( r.trayCells[ 0 ].lo.x, 146 );
-	CHECK_EQ( r.trayCells[ 0 ].lo.y, 970 );
-	CHECK_EQ( r.trayCells[ 0 ].width(), 50 );
-	CHECK_EQ( r.trayCells[ 0 ].height(), 42 );
-	CHECK_EQ( r.trayCells[ HUD_TRAY_CELLS - 1 ].lo.x, 411 );
-	CHECK_EQ( r.trayCells[ HUD_TRAY_CELLS - 1 ].hi.y, 1012 );
-	CHECK_EQ( r.powersWindow.lo.x, 1400 );
-	CHECK_EQ( r.superweaponRow.hi.x, 1600 );
-	CHECK_EQ( r.superweaponRow.hi.x, r.sidebar.lo.x );
-	CHECK_EQ( r.superweaponRow.width(), 288 );
-	CHECK_EQ( r.superweaponRow.height(), 40 );
-	CHECK_EQ( r.superweaponRow.hi.y, 1008 );
-	CHECK_EQ( r.superweaponRowPitch, 44 );
 
-	// the pictures keep the art's 5:4 in wells of another shape: the portrait in its 116x90, a tray
-	// tile in what 2 in from its 50x42 leaves
-	IRegion2D fit = HudFitAspect( r.portrait, HUD_CAMEO_ART_W, HUD_CAMEO_ART_H );
+	// the pictures keep the art's 5:4 in wells of another shape: a 116x90 portrait well, a tray tile in
+	// what 2 in from its 50x42 leaves
+	const IRegion2D portrait = { { 8, 904 }, { 124, 994 } };
+	IRegion2D fit = HudFitAspect( portrait, HUD_CAMEO_ART_W, HUD_CAMEO_ART_H );
 	CHECK_EQ( fit.width(), 113 );
 	CHECK_EQ( fit.height(), 90 );
 	CHECK_EQ( fit.lo.x, 9 );
-	CHECK_EQ( fit.lo.y, r.portrait.lo.y );
-	IRegion2D well = r.trayCells[ 0 ];
-	well.lo.x += 2;
-	well.lo.y += 2;
-	well.hi.x -= 2;
-	well.hi.y -= 2;
+	CHECK_EQ( fit.lo.y, portrait.lo.y );
+	const IRegion2D well = { { 148, 972 }, { 194, 1010 } };
 	fit = HudFitAspect( well, HUD_CAMEO_ART_W, HUD_CAMEO_ART_H );
 	CHECK_EQ( fit.width(), 46 );
 	CHECK_EQ( fit.height(), 37 );
@@ -24991,11 +24892,12 @@ TEST(hud_layout_rects_tile_the_screen)
 	IRegion2D none = { { 5, 5 }, { 5, 9 } };
 	CHECK_EQ( HudFitAspect( none, HUD_CAMEO_ART_W, HUD_CAMEO_ART_H ).hi.y, 9 );		// no width: as it went in
 
-	// Classic fills the area only
-	HudLayoutForScreen( 1920, 1080, HUD_LAYOUT_CLASSIC, HUD_WIDTH_FULL, &r );
-	CHECK_EQ( r.layout, (Int)HUD_LAYOUT_CLASSIC );
+	// the area only, every cell left to the bar
+	HudLayoutForScreen( 1920, 1080, HUD_WIDTH_FULL, &r );
 	CHECK_EQ( r.area.width(), 1920 );
-	CHECK_EQ( r.sidebar.width(), 0 );
+	CHECK_EQ( r.card.width(), 0 );
+	CHECK_EQ( r.radar.width(), 0 );
+	CHECK( !r.phone );
 
 	// HudWidth: 1920x1080 is the whole screen at every choice; ultrawide narrows to a centred 16:9 or 43:18
 	for( Int c = 0; c < HUD_WIDTH_COUNT; ++c )
@@ -25012,9 +24914,9 @@ TEST(hud_layout_rects_tile_the_screen)
 	CHECK_EQ( HudAreaForScreen( 5120, 1440, HUD_WIDTH_21_9 ).width(), 3440 );
 	CHECK_EQ( HudAreaForScreen( 5120, 1440, HUD_WIDTH_FULL ).width(), 5120 );
 	CHECK_EQ( HudAreaForScreen( 1024, 768, HUD_WIDTH_16_9 ).width(), 1024 );
-	HudLayoutForScreen( 5120, 1440, HUD_LAYOUT_SIDEBAR, HUD_WIDTH_16_9, &r );
-	CHECK_EQ( r.sidebar.hi.x, 3840 );
-	CHECK_EQ( r.strip.lo.x, 1280 );
+	HudLayoutForScreen( 5120, 1440, HUD_WIDTH_16_9, &r );
+	CHECK_EQ( r.area.lo.x, 1280 );
+	CHECK_EQ( r.area.hi.x, 3840 );
 	CHECK_EQ( r.world.width(), 5120 );
 
 	static const Int screens[][ 2 ] =
@@ -25027,93 +24929,16 @@ TEST(hud_layout_rects_tile_the_screen)
 		for( Int c = 0; c < HUD_WIDTH_COUNT; ++c )
 		{
 			const Int w = screens[ s ][ 0 ], h = screens[ s ][ 1 ];
-			HudLayoutForScreen( w, h, HUD_LAYOUT_SIDEBAR, c, &r );
+			HudLayoutForScreen( w, h, c, &r );
 
 			CHECK( hudRegionInside( r.area, r.screen ) );
 			CHECK_EQ( r.area.height(), h );
 			CHECK( ( w - r.area.hi.x ) - r.area.lo.x >= 0 && ( w - r.area.hi.x ) - r.area.lo.x <= 1 );		// centred, an odd pixel on the right
 			CHECK_EQ( r.world.width(), w );
-			CHECK_EQ( r.sidebar.hi.x, r.area.hi.x );
-			CHECK_EQ( r.strip.lo.x, r.area.lo.x );
-
-			// play, sidebar and strip tile the area
-			CHECK( hudRegionInside( r.play, r.area ) );
-			CHECK( hudRegionInside( r.sidebar, r.area ) );
-			CHECK( hudRegionInside( r.strip, r.area ) );
-			CHECK( !hudRegionsOverlap( r.play, r.sidebar ) );
-			CHECK( !hudRegionsOverlap( r.play, r.strip ) );
-			CHECK( !hudRegionsOverlap( r.sidebar, r.strip ) );
-			CHECK_EQ( hudRegionArea( r.play ) + hudRegionArea( r.sidebar ) + hudRegionArea( r.strip ), hudRegionArea( r.area ) );
+			CHECK_EQ( hudRegionArea( r.play ), hudRegionArea( r.area ) );
+			CHECK( r.scale > 0.0f );
 			if( c == HUD_WIDTH_FULL )
 				CHECK_EQ( hudRegionArea( r.area ), w * h );
-
-			const IRegion2D *side[ 11 + HUD_SIDEBAR_TABS + HUD_SIDEBAR_PICKER_CHIPS + HUD_SIDEBAR_CAMEOS ];
-			Int n = 0;
-			side[ n++ ] = &r.menuButton;
-			side[ n++ ] = &r.money;
-			side[ n++ ] = &r.diplomacyButton;
-			side[ n++ ] = &r.radar;
-			side[ n++ ] = &r.sellButton;
-			side[ n++ ] = &r.repairButton;
-			side[ n++ ] = &r.generalButton;
-			side[ n++ ] = &r.powerRail;
-			side[ n++ ] = &r.pickerAll;
-			side[ n++ ] = &r.arrowUp;
-			side[ n++ ] = &r.arrowDown;
-			for( Int i = 0; i < HUD_SIDEBAR_TABS; ++i )
-				side[ n++ ] = &r.tabs[ i ];
-			for( Int i = 0; i < HUD_SIDEBAR_PICKER_CHIPS; ++i )
-				side[ n++ ] = &r.pickerChips[ i ];
-			for( Int i = 0; i < HUD_SIDEBAR_CAMEOS; ++i )
-				side[ n++ ] = &r.cameos[ i ];
-			checkHudCells( side, n, r.sidebar );
-
-			// one k across and down: every command button and cameo well keeps its design shape to a
-			// pixel each way, so nothing drawn over one is stretched, and the grid stays over the arrows
-			for( Int i = 0; i < HUD_STRIP_BUTTONS; ++i )
-				CHECK( abs( r.stripButtons[ i ].width() * HUD_CAMEO_ART_H - r.stripButtons[ i ].height() * HUD_CAMEO_ART_W )
-					<= HUD_CAMEO_ART_W + HUD_CAMEO_ART_H );
-			for( Int i = 0; i < HUD_SIDEBAR_CAMEOS; ++i )
-				CHECK( abs( r.cameos[ i ].width() * 75 - r.cameos[ i ].height() * 92 ) <= 92 + 75 );
-			CHECK( r.cameos[ HUD_SIDEBAR_CAMEOS - 1 ].hi.y <= r.arrowUp.lo.y );
-
-			const IRegion2D *strip[ HUD_STRIP_BUTTONS + 2 ];
-			n = 0;
-			for( Int i = 0; i < HUD_STRIP_BUTTONS; ++i )
-				strip[ n++ ] = &r.stripButtons[ i ];
-			strip[ n++ ] = &r.stripClock;
-			checkHudCells( strip, n, r.strip );
-
-			// the card welded to the strip: the medallion and the label plate side by side in it, the
-			// portrait and the rank in the medallion, the name, the groove and the tray on the plate, the
-			// tray's cells in the tray
-			const IRegion2D *card[] = { &r.medallion, &r.labelPlate };
-			checkHudCells( card, 2, r.card );
-			CHECK_EQ( r.card.hi.y, r.strip.lo.y );
-			CHECK_EQ( r.card.lo.x, r.area.lo.x );
-			CHECK_EQ( r.medallion.lo.x, r.card.lo.x );
-			CHECK_EQ( r.medallion.hi.x, r.labelPlate.lo.x );
-			CHECK_EQ( r.medallion.hi.y, r.strip.lo.y );
-			CHECK_EQ( r.labelPlate.hi.y, r.strip.lo.y );
-			CHECK( r.labelPlate.lo.y > r.medallion.lo.y );		// the plate stands lower
-			const IRegion2D *medallion[] = { &r.portrait, &r.rankRect };
-			checkHudCells( medallion, 2, r.medallion );
-			const IRegion2D *plate[] = { &r.nameText, &r.healthBar, &r.tray };
-			checkHudCells( plate, 3, r.labelPlate );
-			const IRegion2D *tray[ HUD_TRAY_CELLS ];
-			for( Int i = 0; i < HUD_TRAY_CELLS; ++i )
-			{
-				tray[ i ] = &r.trayCells[ i ];
-				CHECK( i == 0 || r.trayCells[ i ].lo.x >= r.trayCells[ i - 1 ].hi.x );
-			}
-			checkHudCells( tray, HUD_TRAY_CELLS, r.tray );
-
-			// the world-side pieces stand in the open world and clear of each other
-			CHECK( hudRegionInside( r.card, r.play ) );
-			CHECK( hudRegionInside( r.powersWindow, r.play ) );
-			CHECK( hudRegionInside( r.superweaponRow, r.play ) );
-			CHECK( !hudRegionsOverlap( r.card, r.superweaponRow ) );
-			CHECK( r.superweaponRowPitch >= r.superweaponRow.height() );
 		}
 	}
 }
@@ -25261,30 +25086,9 @@ TEST(phone_layout_message_rows_stand_under_the_glass_clear_of_every_key)
 	}
 }
 
-TEST(sidebar_scroll_keeps_the_window_full)
-{
-	/* The sidebar's cameos scroll three to a row in a window of seven rows: the first row shown never
-		 goes above the top, and never so far down that the window shows empty rows a shorter scroll
-		 would have filled. */
-	const Int cols = HUD_SIDEBAR_CAMEO_COLUMNS, rows = HUD_SIDEBAR_CAMEO_ROWS;
-	CHECK_EQ( cols * rows, 21 );
-	CHECK_EQ( Sidebar_scroll( 0, cols, rows, 3 ), 0 );
-	CHECK_EQ( Sidebar_scroll( 5, cols, rows, 2 ), 0 );			// fits: no scrolling
-	CHECK_EQ( Sidebar_scroll( 21, cols, rows, 1 ), 0 );			// exactly the window
-	CHECK_EQ( Sidebar_scroll( 22, cols, rows, 5 ), 1 );			// eight rows, the odd cell alone on the last
-	CHECK_EQ( Sidebar_scroll( 22, cols, rows, 1 ), 1 );
-	CHECK_EQ( Sidebar_scroll( 22, cols, rows, -2 ), 0 );
-	CHECK_EQ( Sidebar_scroll( 35, cols, rows, 6 ), 5 );			// twelve rows
-	CHECK_EQ( Sidebar_scroll( 36, cols, rows, 6 ), 5 );
-	CHECK_EQ( Sidebar_scroll( 36, cols, rows, 0x7fff ), 5 );
-	CHECK_EQ( Sidebar_scroll( 36, cols, rows, 3 ), 3 );
-	CHECK_EQ( Sidebar_scroll( 36, 0, rows, 3 ), 0 );				// no grid
-	CHECK_EQ( Sidebar_scroll( 36, cols, 0, 3 ), 0 );
-}
-
 TEST(power_rail_scale_and_state)
 {
-	/* The sidebar's power rail (W3DPowerDrawV): one linear scale whose top is a quarter over the larger
+	/* Key Grid's power rail (W3DPowerDrawV): one linear scale whose top is a quarter over the larger
 		 of production and consumption, so the larger stands at four fifths of the rail; Red Alert's three
 		 colours on the Classic bar's yellow range. */
 	CHECK_EQ( PowerRail_blocks( 10, 10, 4, 100 ), 80 );
@@ -25304,108 +25108,6 @@ TEST(power_rail_scale_and_state)
 	CHECK_EQ( PowerRail_state( 10, 10, 5 ), (Int)POWER_RAIL_YELLOW );
 	CHECK_EQ( PowerRail_state( 10, 11, 5 ), (Int)POWER_RAIL_RED );
 	CHECK_EQ( PowerRail_state( 0, 0, 5 ), (Int)POWER_RAIL_GREEN );
-}
-
-TEST(sidebar_show_order_groups_by_country_then_first_seen)
-{
-	/* The owner's order for a tab: the player's own country first, each foreign one in the order he
-		 gained it, and inside a country the order each item first showed, so a newly unlocked item ends
-		 its own country's group rather than the list. */
-	std::vector< Int > order;
-	const Int countries[] = { 0, 1, 0, 0, 1, 2 };
-	const Int seen[] = { 0, 1, 2, 5, 3, 4 };
-	Sidebar_showOrder( std::vector< Int >( countries, countries + 6 ), std::vector< Int >( seen, seen + 6 ), order );
-	const Int wanted[] = { 0, 2, 3, 1, 4, 5 };
-	CHECK_EQ( (Int)order.size(), 6 );
-	for( Int i = 0; i < 6 && i < (Int)order.size(); i++ )
-		CHECK_EQ( order[ i ], wanted[ i ] );
-
-	// a start-of-match list, all one country and seen in gather order, keeps that order
-	const Int own[] = { 0, 0, 0 };
-	const Int gathered[] = { 2, 0, 1 };
-	Sidebar_showOrder( std::vector< Int >( own, own + 3 ), std::vector< Int >( gathered, gathered + 3 ), order );
-	CHECK_EQ( (Int)order.size(), 3 );
-	CHECK( order.size() == 3 && order[ 0 ] == 1 && order[ 1 ] == 2 && order[ 2 ] == 0 );
-	Sidebar_showOrder( std::vector< Int >(), std::vector< Int >(), order );
-	CHECK_EQ( (Int)order.size(), 0 );
-}
-
-TEST(sidebar_sell_press_sells_the_selection_or_toggles_the_cursor)
-{
-	/* The owner's Sat: with own sellable structures selected the press sells them at once; with none it
-		 puts the sell cursor on; with the cursor on it takes it off, whatever is selected by then. */
-	CHECK_EQ( Sidebar_sellPress( FALSE, TRUE ), (Int)SIDEBAR_SELL_PRESS_SELECTED );
-	CHECK_EQ( Sidebar_sellPress( FALSE, FALSE ), (Int)SIDEBAR_SELL_PRESS_MODE_ON );
-	CHECK_EQ( Sidebar_sellPress( TRUE, FALSE ), (Int)SIDEBAR_SELL_PRESS_MODE_OFF );
-	CHECK_EQ( Sidebar_sellPress( TRUE, TRUE ), (Int)SIDEBAR_SELL_PRESS_MODE_OFF );
-}
-
-TEST(sidebar_chip_press_lights_a_set)
-{
-	/* Several factories selected light several chips; on the picker a plain press lights one chip
-		 alone, Shift puts a chip into the lit set or takes it out, and Tümü empties it.  The set stays
-		 sorted by ObjectID, which is the order the batch is spread in. */
-	std::vector< ObjectID > picks;
-	Sidebar_pressChip( picks, (ObjectID)7, FALSE );
-	CHECK_EQ( (Int)picks.size(), 1 );
-	CHECK_EQ( (Int)picks[ 0 ], 7 );
-
-	Sidebar_pressChip( picks, (ObjectID)3, TRUE );
-	Sidebar_pressChip( picks, (ObjectID)9, TRUE );
-	CHECK_EQ( (Int)picks.size(), 3 );
-	CHECK_EQ( (Int)picks[ 0 ], 3 );
-	CHECK_EQ( (Int)picks[ 1 ], 7 );
-	CHECK_EQ( (Int)picks[ 2 ], 9 );
-
-	Sidebar_pressChip( picks, (ObjectID)7, TRUE );		// lit: out again
-	CHECK_EQ( (Int)picks.size(), 2 );
-	CHECK_EQ( (Int)picks[ 0 ], 3 );
-	CHECK_EQ( (Int)picks[ 1 ], 9 );
-
-	Sidebar_pressChip( picks, (ObjectID)9, FALSE );		// a plain press: that one alone
-	CHECK_EQ( (Int)picks.size(), 1 );
-	CHECK_EQ( (Int)picks[ 0 ], 9 );
-
-	Sidebar_pressChip( picks, (ObjectID)9, TRUE );		// the last one out is Tümü
-	CHECK( picks.empty() );
-
-	Sidebar_pressChip( picks, (ObjectID)3, TRUE );
-	Sidebar_pressChip( picks, (ObjectID)9, TRUE );
-	Sidebar_pressChip( picks, INVALID_ID, FALSE );		// Tümü
-	CHECK( picks.empty() );
-	Sidebar_pressChip( picks, (ObjectID)5, FALSE );
-	Sidebar_pressChip( picks, INVALID_ID, TRUE );			// Tümü with Shift is still Tümü
-	CHECK( picks.empty() );
-}
-
-TEST(sidebar_batch_spreads_over_lit_factories)
-{
-	/* A cameo click with several factories lit hands each unit of the batch to the lit factory with
-		 the fewest in its queue, this batch's units counted, the first (lowest ObjectID) on a tie, and
-		 never to a full queue; -1 once every queue is full. */
-	std::vector< UnsignedInt > queued, caps;
-	queued.push_back( 2 ); caps.push_back( 9 );
-	queued.push_back( 0 ); caps.push_back( 9 );
-	queued.push_back( 0 ); caps.push_back( 1 );
-
-	const Int expected[] = { 1, 2, 1, 0, 1, 0, 1 };
-	for( Int each = 0; each < (Int)ARRAY_SIZE( expected ); each++ )
-	{
-		const Int at = Sidebar_nextFactory( queued, caps );
-		CHECK_EQ( at, expected[ each ] );
-	}
-	CHECK_EQ( (Int)queued[ 0 ], 4 );
-	CHECK_EQ( (Int)queued[ 1 ], 4 );
-	CHECK_EQ( (Int)queued[ 2 ], 1 );
-
-	std::vector< UnsignedInt > full( 2, 5 ), fullCaps( 2, 5 );
-	const Int none = Sidebar_nextFactory( full, fullCaps );
-	CHECK_EQ( none, -1 );
-	CHECK_EQ( (Int)full[ 0 ], 5 );
-
-	std::vector< UnsignedInt > one( 1, 0 ), noCaps;
-	const Int unmatched = Sidebar_nextFactory( one, noCaps );	// no cap for it: not taken
-	CHECK_EQ( unmatched, -1 );
 }
 
 TEST(a_plate_covers_the_windows_its_panel_is_responsible_for)

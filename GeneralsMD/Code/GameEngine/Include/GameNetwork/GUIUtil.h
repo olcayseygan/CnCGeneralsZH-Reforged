@@ -184,6 +184,9 @@ void InitLobbySeatVisuals(GameWindow *parent, const char *layoutFilename);
 void SnapLobbyRulesLists(GameWindow *parent, const char *layoutFilename);
 void UpdateLobbySeatVisuals(GameInfo *myGame);
 void ShutdownLobbySeatVisuals(void);
+// A game being deleted: the room stops drawing it. A LAN host leaving deletes the guest's game while
+// the room is still on screen, sliding out, and the room's next frame read freed memory.
+void ForgetLobbyRoomGame(const GameInfo *game);
 // Which of the layout's seat rows shows each seat, -1 for a seat on no row. Every room's rows are its
 // seats in order (the init calls above set that); the skirmish room scrolls more seats than it has
 // rows over them and says here which row now shows which seat, for the card, bar and swatch windows

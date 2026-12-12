@@ -630,6 +630,11 @@ GameInfo::GameInfo()
 	reset();
 }
 
+GameInfo::~GameInfo()
+{
+	ForgetLobbyRoomGame(this);
+}
+
 void GameInfo::init( void )
 {
 	reset();

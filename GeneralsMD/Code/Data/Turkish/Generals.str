@@ -7009,14 +7009,6 @@ CONTROLBAR:ToolTipForceAttack
 "Bir sonraki tıklama imlecin altındaki her şeye saldırır, zemin ve kendi tarafınız da buna dahil. Vazgeçmek için düğmeye yeniden tıklayın."
 END
 
-CONTROLBAR:HoldFire
-"Ateşi &Tut"
-END
-
-CONTROLBAR:ToolTipHoldFire
-"Yalnızca saldırmasını emrettiğiniz hedefe ateş eder, görünmez drone gizli kalır. Serbest ateş için yeniden tıklayın."
-END
-
 CONTROLBAR:ToolTipCommandStop
 "Birliğe ne yapıyorsa bırakıp durma emri verin"
 END

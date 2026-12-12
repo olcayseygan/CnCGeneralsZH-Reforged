@@ -345,8 +345,9 @@ void StartPressed(void)
 	}
 
 	// Check for too many players
+	// a co-op mission seats its two commanders on its one country, however many starts its map has
 	const MapMetaData *md = TheMapCache->findMap( myGame->getMap() );
-	if (!md || md->m_numPlayers < numUsers)
+	if (myGame->getCoopKind() <= 0 && (!md || md->m_numPlayers < numUsers))
 	{
 		if (TheLAN->AmIHost())
 		{
@@ -1382,6 +1383,8 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		TheLAN->GetMyGame()->setCaptain( TRUE );
 	if (TheLAN->AmIHost() && TheHostGameMode == HOST_MODE_NOMAD && TheLAN->GetMyGame() != NULL)
 		TheLAN->GetMyGame()->setSmallMap( TRUE );
+	// the lobby's Missions picker answered CO-OP: the room stands on TheCoopPick's mission (below)
+	const Bool coopHost = TheLAN->AmIHost() && TheHostGameMode == HOST_MODE_COOP && TheCoopPick.kind > 0;
 	// Deathmatch is the room's kill target: set here, it stays the room's and travels in DM= to the joiners
 	if (TheLAN->AmIHost() && TheLAN->GetMyGame() != NULL)
 	{
@@ -1468,6 +1471,30 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 			game->adjustSlotsForMap();
 			FitKothRoom(game);
 			buttonSelectMap->winEnable( FALSE );
+		}
+		// a co-op room: the mission's map, its keys in the options for every seat, two seats and the rest closed
+		if (coopHost)
+		{
+			const AsciiString missionMap = GameLogic_setUpCoopMission( TheCoopPick.kind, TheCoopPick.campaign, TheCoopPick.mission,
+				TheCoopPick.difficulty, TheCoopPick.general );
+			if (missionMap.isNotEmpty())
+			{
+				game->setMap( missionMap );
+				AsciiString lowerMission = missionMap;
+				lowerMission.toLower();
+				std::map<AsciiString, MapMetaData>::iterator mission = TheMapCache->find( lowerMission );
+				if (mission != TheMapCache->end())
+				{
+					game->setMapCRC( mission->second.m_CRC );
+					game->setMapSize( mission->second.m_filesize );
+				}
+			}
+			game->setCoop( TheCoopPick.kind, TheCoopPick.campaign, TheCoopPick.mission, TheCoopPick.difficulty, TheCoopPick.general );
+			for (Int i = 1; i < MAX_SLOTS; ++i)
+				game->getSlot( i )->setState( i < COOP_SEATS ? SLOT_OPEN : SLOT_CLOSED );
+			buttonSelectMap->winEnable( FALSE );
+			DEBUG_LOG(("LAN COOP host room map=%s campaign=%s mission=%d difficulty=%d general=%d\n", game->getMap().str(),
+				TheCoopPick.campaign.str(), TheCoopPick.mission, TheCoopPick.difficulty, TheCoopPick.general));
 		}
 
 		//GadgetTextEntrySetText(comboBoxPlayer[0], TheLAN->GetMyName());

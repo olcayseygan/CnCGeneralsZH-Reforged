@@ -5239,8 +5239,8 @@ namespace
 		UnicodeString name;
 		if (item.group >= 0)
 			name = roomCountText("GUI:RoomTeam", item.group + 1);
-		else if (IsAodMap(theRoomGame->getMap()))
-			name = TheGameText->fetch("GUI:RoomAodTeam");	// every seat plays together
+		else if (IsAodMap(theRoomGame->getMap()) || roomCoop())
+			name = TheGameText->fetch("GUI:RoomAodTeam");	// every seat plays together, a co-op room's on one country
 		else
 			name = TheGameText->fetch(item.group == LOBBY_GROUP_ALONE ? "GUI:RoomNoTeam" : "GUI:RoomNoTeamYet");
 		GameFont *label = LobbyMenuFont(UIStyle::MENU_TEXT_LABEL, TRUE);
@@ -5890,9 +5890,17 @@ namespace
 			subtitle.concat(UIStyle::HEADER_JOINER);
 			subtitle.concat(TheGameText->fetch("GUI:GameModeAodSeats"));
 		}
+		else if (roomCoop())
+		{
+			// the mode in the title, the mission after it ("USA 2, Hard"); both seats are one country, so no format
+			if (theRoomKind != ROOM_ONLINE)
+				title = UIStyle::capitals(TheGameText->fetch("GUI:LobbyModeCoop"));
+			subtitle = CoopMissionLabel(theRoomGame->getCoopKind(), theRoomGame->getCoopCampaign(), theRoomGame->getCoopMission(),
+				theRoomGame->getCoopDifficulty(), theRoomGame->getCoopGeneral());
+		}
 		else if (md)
 			subtitle = md->m_displayName;
-		if (!apocalypse && !IsAodMap(theRoomGame->getMap()))	// every Art of Defense seat plays together: no "1 v 1"
+		if (!apocalypse && !IsAodMap(theRoomGame->getMap()) && !roomCoop())	// every Art of Defense seat plays together: no "1 v 1"
 		{
 			// the format: each team's seated count, a player with no team on his own
 			Int sizes[MAX_SLOTS], teams[MAX_SLOTS], groups = 0;

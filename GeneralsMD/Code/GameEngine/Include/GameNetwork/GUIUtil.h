@@ -468,6 +468,8 @@ struct CoopPick
 	Int general;					///< a Challenge's general (ChallengeGenerals' index), else -1
 };
 extern CoopPick TheCoopPick;
+/// the online hub's Missions picker over the LAN lobby: every mission open, no SOLO; CO-OP fills TheCoopPick and calls host
+void OpenLanMissionPicker( void (*host)( void ) );
 /* A co-op win's NEXT MISSION on the score screen: both players back on the hub, the host hosting TheCoopPick
 	 (already the next mission) and asking its partner again (invite{mate}), the partner taking that host's
 	 invite; each room then accepts or starts by itself.  until 0: none; it lapses, so a partner who pressed

@@ -1176,7 +1176,8 @@ void GameClient::update( void )
 			 of the loop's wall clock in a normal match.  -jumpToFrame skips it the same way until its
 			 frame, past the first, which draws the load away. */
 		const Bool jumping = ( TheGlobalData->m_noDraw > TheGameLogic->getFrame() && TheGameLogic->getFrame() > 0 )
-			|| TheObserverCamera.replaySkipsDraw( TheGameLogic->getFrame() );	// -directorreplays draws its replays alone
+			|| TheObserverCamera.replaySkipsDraw( TheGameLogic->getFrame() )	// -directorreplays draws its replays alone
+			|| ( CutsceneSkip_active() && !CutsceneSkip_drawsThisPass() );	// a skipped scene, drawn ten times a second
 		if (!TheGlobalData->m_headless && !jumping)
 		{
 #ifdef DEBUG_LOGGING

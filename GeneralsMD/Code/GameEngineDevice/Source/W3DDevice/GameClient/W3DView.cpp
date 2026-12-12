@@ -147,10 +147,13 @@ Bool W3DView::drawsDrawables( void )
 /* The camera's own clock: the wall clock, and while a -video range records the time of the picture
 	 being drawn, which is what the footage shows however long the picture took to draw and save.  A
 	 scripted pan that freezes the logic keeps the wall clock: the picture's time stands still with the
-	 logic, and W3DDisplay::draw loops until the pan is done. */
+	 logic, and W3DDisplay::draw loops until the pan is done.  A skipped scene (Space, CutsceneSkip_start)
+	 runs its logic as fast as the machine goes, so its camera keeps the logic's time too and lands with
+	 the script that waits for it. */
 static Bool onPictureClock( View *view )
 {
-	return GameEngine_isVideoFrame() && !( view->isTimeFrozen() && !view->isCameraMovementFinished() );
+	return ( GameEngine_isVideoFrame() || CutsceneSkip_active() )
+		&& !( view->isTimeFrozen() && !view->isCameraMovementFinished() );
 }
 
 static UnsignedInt cameraClockMilliseconds( View *view )

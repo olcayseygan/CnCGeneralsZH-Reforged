@@ -43,6 +43,7 @@
 #include "Common/ActionManager.h"
 #include "Common/DrawnPath.h"
 #include "Common/GameAudio.h"
+#include "Common/AudioAffect.h"
 #include "Common/GameEngine.h"
 #include "Common/GameState.h"
 #include "Common/RandomValue.h"
@@ -9047,10 +9048,87 @@ static void drawFlowFieldDebugOverlay()
 	}
 }
 
+//-------------------------------------------------------------------------------------------------
+// Space skips a mission's scripted scene (InGameUI.h).  Client only: it moves the pacer and the draw,
+// never a logic frame.
+//-------------------------------------------------------------------------------------------------
+static Bool s_cutsceneSkipping = FALSE;
+static AudioAffect s_cutsceneMuted = (AudioAffect)0;		///< the kinds the skip turned off, turned on again after
+static UnsignedInt s_cutsceneLastDrawMs = 0;
+static const UnsignedInt CUTSCENE_SKIP_DRAW_MS = 100;
+static DisplayString *s_cutsceneHint = NULL;
+
+Bool CutsceneSkip_available( void )
+{
+	return TheGameLogic != NULL && TheGameLogic->isInGame() && TheGameLogic->getGameMode() == GAME_SINGLE_PLAYER
+		&& !TheGameLogic->isInReplayGame() && TheNetwork == NULL && !TheGameLogic->isGamePaused()
+		&& TheInGameUI != NULL && !TheInGameUI->getInputEnabled() && !TheInGameUI->isQuitMenuVisible()
+		&& TheDisplay != NULL && TheDisplay->isLetterBoxed() && !TheDisplay->isMoviePlaying();
+}
+
+void CutsceneSkip_start( void )
+{
+	if (s_cutsceneSkipping || !CutsceneSkip_available())
+		return;
+	s_cutsceneSkipping = TRUE;
+	s_cutsceneLastDrawMs = Clock_Milliseconds();
+	static const AudioAffect KINDS[] = { AudioAffect_Sound, AudioAffect_Sound3D, AudioAffect_Speech };
+	Int muted = 0;
+	for (Int i = 0; i < (Int)ARRAY_SIZE( KINDS ); ++i)
+		if (TheAudio && TheAudio->isOn( KINDS[ i ] ))
+			muted |= KINDS[ i ];
+	s_cutsceneMuted = (AudioAffect)muted;
+	if (TheAudio && muted)
+		TheAudio->setOn( FALSE, s_cutsceneMuted );
+	DEBUG_LOG(( "CUTSCENE SKIP from frame %u\n", TheGameLogic->getFrame() ));
+}
+
+Bool CutsceneSkip_active( void )
+{
+	if (s_cutsceneSkipping && !CutsceneSkip_available())
+	{
+		s_cutsceneSkipping = FALSE;
+		if (TheAudio && s_cutsceneMuted)
+			TheAudio->setOn( TRUE, s_cutsceneMuted );
+		s_cutsceneMuted = (AudioAffect)0;
+		DEBUG_LOG(( "CUTSCENE SKIP over at frame %u\n", TheGameLogic ? TheGameLogic->getFrame() : 0 ));
+	}
+	return s_cutsceneSkipping;
+}
+
+Bool CutsceneSkip_drawsThisPass( void )
+{
+	const UnsignedInt now = Clock_Milliseconds();
+	if (now - s_cutsceneLastDrawMs < CUTSCENE_SKIP_DRAW_MS)
+		return FALSE;
+	s_cutsceneLastDrawMs = now;
+	return TRUE;
+}
+
+/// "Space: skip" in the bottom right corner, on the letterbox's bar, while a scene can be skipped
+static void drawCutsceneSkipHint( void )
+{
+	if (s_cutsceneSkipping || !CutsceneSkip_available())
+		return;
+	if (s_cutsceneHint == NULL)
+		s_cutsceneHint = TheDisplayStringManager->newDisplayString();
+	GameFont *font = UIStyle::menuFont( UIStyle::MENU_TEXT_LABEL, TRUE );
+	if (s_cutsceneHint->getFont() != font)
+		s_cutsceneHint->setFont( font );
+	const UnicodeString words = TheGameText->fetch( "GUI:SkipScene" );
+	if (s_cutsceneHint->getText().compare( words ) != 0)
+		s_cutsceneHint->setText( words );
+	Int width, height;
+	s_cutsceneHint->getSize( &width, &height );
+	const Int pad = UIStyle::px( 24.0f );
+	s_cutsceneHint->draw( TheDisplay->getWidth() - pad - width, TheDisplay->getHeight() - pad - height, UIStyle::MUTED, UIStyle::SHADOW );
+}
+
 void InGameUI::postDraw( void )
 {
 	// drawHudOverlay is NOT called here - it goes on top of everything, see W3DInGameUI::draw
 	m_hudCellDrawnPass = m_hudCellPass;
+	drawCutsceneSkipHint();
 	drawIncomeReadout();
 	drawRadarAlarmPointers();
 	drawProductionList();

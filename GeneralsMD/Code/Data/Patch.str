@@ -9180,6 +9180,10 @@ GUI:LobbyHintHost
 "Nothing to join yet"
 END
 
+GUI:SkipScene
+"Space: skip"
+END
+
 GUI:LobbyPickedGame
 "Picked game"
 END

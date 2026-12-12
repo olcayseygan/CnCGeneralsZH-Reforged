@@ -23361,6 +23361,10 @@ GUI:LobbyHintHost
 "Katılacak oyun yok"
 END
 
+GUI:SkipScene
+"Boşluk: atla"
+END
+
 GUI:LobbyPickedGame
 "Seçili oyun"
 END

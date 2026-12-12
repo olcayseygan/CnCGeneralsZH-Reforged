@@ -105,7 +105,8 @@ ParachuteContain::ParachuteContain( Thing *thing, const ModuleData *moduleData )
 	m_rollRate = 0;
 	m_isLandingOverrideSet = FALSE;
 	m_startZ = NO_START_Z;
-	
+	m_crateHoldFrames = 0;
+
 	//Added By Sadullah Nader
 	//Initializations 
 	m_landingOverride.zero();
@@ -424,6 +425,7 @@ UpdateSleepTime ParachuteContain::update( void )
 				draw->setInstanceMatrix(&tmp);
 			}
 
+			holdCrateShortOfItsSpot(rider);
 			positionContainedObjectsRelativeToContainer();
 		}
 	}
@@ -642,6 +644,47 @@ void ParachuteContain::positionContainedObjectsRelativeToContainer()
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Issue 312: a Supply Drop Zone crate pays only by touching a building, and a chute steering for the
+	* zone ran out of air before it got there.  The plane drops its six crates from 340 short of the zone
+	* to 90 short, so the first one needs the whole fall to come back and the last one flies past on the
+	* plane's speed; with the zone 30 higher than the ground the plane flew over, 4 crates of 18 lay
+	* beside it unpaid, 50 higher 9 of 18, and every later drop piled onto them.  A chute carrying a
+	* crate to a spot now stays above the ground until it is over that spot, then lands.  Only crates:
+	* a soldier or a tank landing off the mark still fights, and held over one point a whole paradrop
+	* would come down on one spot. */
+void ParachuteContain::holdCrateShortOfItsSpot( Object *rider )
+{
+	const Real HOLD_HEIGHT = 20.0f;
+	const Real HOLD_RADIUS = 15.0f;	// wider than the 10 the locomotor calls close enough, or it could stop short and hang
+	const Real HOLD_SECONDS = 10.0f;
+	if( !m_opened || !m_isLandingOverrideSet || rider == NULL || !rider->isKindOf( KINDOF_CRATE ) )
+		return;
+	if( m_crateHoldFrames >= (UnsignedInt)( HOLD_SECONDS * LOGICFRAMES_PER_GAME_SECOND ) )
+		return;
+
+	Object *parachute = getObject();
+	Coord3D position = *parachute->getPosition();
+	const Real dx = m_landingOverride.x - position.x;
+	const Real dy = m_landingOverride.y - position.y;
+	const Real riderHeight = rider->getHeightAboveTerrain();
+	if( dx * dx + dy * dy <= HOLD_RADIUS * HOLD_RADIUS || riderHeight >= HOLD_HEIGHT )
+		return;
+
+	position.z += HOLD_HEIGHT - riderHeight;
+	parachute->setPosition( &position );
+	PhysicsBehavior *physics = parachute->getPhysics();
+	if( physics )
+		physics->scrubVelocityZ( 0.0f );
+
+	// at 2.0x a crate passed within the locomotor's 10 of its spot on the plane's speed, the move
+	// counted as done and the chute drifted on: steer it back
+	AIUpdateInterface *parachuteAI = parachute->getAI();
+	if( parachuteAI && parachuteAI->isIdle() )
+		parachuteAI->aiMoveToPosition( &m_landingOverride, CMD_FROM_AI );
+	++m_crateHoldFrames;
+}
+
+//-------------------------------------------------------------------------------------------------
 void ParachuteContain::setOverrideDestination( const Coord3D *override )
 {
 	// Instead of trying to float straight down, I am going to nail this spot.
@@ -721,13 +764,14 @@ void ParachuteContain::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: m_crateHoldFrames, how long a crate's chute was held short of its spot */
 // ------------------------------------------------------------------------------------------------
 void ParachuteContain::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -787,6 +831,10 @@ void ParachuteContain::xfer( Xfer *xfer )
 
 	// opened
 	xfer->xferBool( &m_opened );
+
+	// frames a crate's chute was held short of its spot
+	if( version >= 2 )
+		xfer->xferUnsignedInt( &m_crateHoldFrames );
 
 }  // end xfer
 

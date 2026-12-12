@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Every Supply Drop Zone crate pays
+
+A drop zone pays only for the crates that touch it, and the plane lets its six crates go over a long stretch on the way in. On flat ground the first one already landed 33 short of the middle, two short of missing. Where the zone stood higher than the ground the plane flew over, the shorter fall left them beside it: 4 crates in 18 at 30 higher, 9 in 18 at 50, lying there for good and piling up drop after drop, which is the heap a player posted on GitHub. A crate's parachute now stays in the air until it is over the zone, then sets down. In the same drops every crate is paid, at 1.0x, 1.5x and 2.0x game speed.
+
 ## A LAN room no longer crashes when its host leaves
 
 If the host closed a LAN room while you sat in it, the game took you back to the lobby but threw the room away while its screen was still sliding out, and the last frames of that screen read a room that no longer existed. Eleven crash reports from v4.5.2 and v5.0.0 died on exactly that frame. The room now forgets the game the moment it goes, and the screen slides out on nothing.

@@ -47,6 +47,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "Lib/WideCharFns.h"
+#include "Lib/Clock.h"	// a log line's time only: what the power change costs
 
 #define DEFINE_SCIENCE_AVAILABILITY_NAMES
 
@@ -4318,6 +4319,8 @@ void Player::onPowerBrownOutChange( Bool brownOut )
 	if( TheGameState->isInLoadGame() )
 		return;
 
+	const Int64 startTicks = Clock_Ticks();
+
 	// Everything that changes due to Player's power supply goes in here.
 	if( brownOut )
 		disableRadar();
@@ -4325,6 +4328,9 @@ void Player::onPowerBrownOutChange( Bool brownOut )
 		enableRadar(); //This doesn't give radar necessarily, it just removes the restriction
 
 	iterateObjects( doPowerDisable, &brownOut );// This function is so cool.
+
+	DEBUG_LOG(( "POWER: player %d %s on frame %u in %.2f ms\n", getPlayerIndex(), brownOut ? "browned out" : "powered again",
+		TheGameLogic->getFrame(), (double)( Clock_Ticks() - startTicks ) * 1000.0 / (double)Clock_Ticks_Per_Second() ));
 }
 
 

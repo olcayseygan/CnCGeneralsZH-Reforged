@@ -1,53 +1,38 @@
-# Laser General power restore with a crowd in reach (GitHub #216, kanban 895).
+# Issue #216: a Laser General base loses its power under a crowd and gets it back. Eight laser Patriots
+# draw 5 power each, so eight plants hold them; the plants are handed to the other side on frame 150,
+# the Patriots stand dark while 140 Chinese tanks walk in, and the plants are handed back on frame 600 (no building is made that frame) with
+# the crowd among the turrets. The question is what the frames around 600 cost.
 #
-# Fifteen Laser Defense turrets (Lazr_AmericaPatriotBattery, 5 power each) on ten Laser General power
-# plants (8 each), 80 made for 75 drawn (the first block's west column refuses its slope, LBC_NOT_FLAT_ENOUGH,
-# so 10 of the 12 asked for stand).  Each cycle hands one plant to slot 1 (72 for 75: the base
-# browns out), walks 200 enemy Workers into the turrets' reach while they are dark, then hands the
-# plant back: the restore frame.  Five cycles; the restore frames are file frames 400, 850, 1300,
-# 1750 and 2200.  handover is setTeam, the call a capture ends in, and moves the energy the way a
-# plant dying and a new one finishing do (Player::onPowerBrownOutChange).  glowbase.txt's ground.
-#
-#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
-#     -map "Maps\Winter Wolf\Winter Wolf.map" -autoskirmish 2 -takeover
-#     -side 0 FactionAmerica -side 1 FactionGLA -seed 7 -maxframes 2500
+#   generals.exe -quickstart -noshellmap -observer -multiInstance -noFPSLimit -win -xres 1280 -yres 720
+#     -map "Maps\Twilight Flame\Twilight Flame.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmericaLaserGeneral -side 1 FactionChina -seed 7 -maxframes 1200 -slowframe 12
 #     -scenario laserpower -logPrefix laserpower_
-#
-# File frames are retail's 30 a second, so at the native 150% speed the restores land on logic frames
-# 267, 567, 867, 1167 and 1467; add -slowframe 2 to see each one's SLOW LOGIC FRAME line.  2026-12-04,
-# 15 turrets over 600 Workers: brownout ticks 13.5 ms and the restore tick 17.8 before the halted AIs
-# left the mood search batch and spread their first look; 6.5 and 8.8 after.  LOGICTIME p99 14.50 to 9.25.
 
-20    spawn      0  Lazr_AmericaPowerPlant         10  950 980    90
-20    spawn      0  Lazr_AmericaPowerPlant         2   995 1180   90
-20    spawn      0  Lazr_AmericaPatriotBattery     15  1320 1120  45
-60    tally      0  Lazr_AmericaPatriotBattery     15
-60    tally      0  Lazr_AmericaPowerPlant         10
-
-100   handover   0  Lazr_AmericaPowerPlant  950 980  1
-110   spawn      1  GLAInfantryWorker              200 1760 1120  14
-111   move       1  GLAInfantryWorker                  1560 1120
-400   handover   1  Lazr_AmericaPowerPlant  950 980  0
-
-550   handover   0  Lazr_AmericaPowerPlant  950 980  1
-560   spawn      1  GLAInfantryWorker              200 1760 1120  14
-561   move       1  GLAInfantryWorker                  1560 1120
-850   handover   1  Lazr_AmericaPowerPlant  950 980  0
-
-1000  handover   0  Lazr_AmericaPowerPlant  950 980  1
-1010  spawn      1  GLAInfantryWorker              200 1760 1120  14
-1011  move       1  GLAInfantryWorker                  1560 1120
-1300  handover   1  Lazr_AmericaPowerPlant  950 980  0
-
-1450  handover   0  Lazr_AmericaPowerPlant  950 980  1
-1460  spawn      1  GLAInfantryWorker              200 1760 1120  14
-1461  move       1  GLAInfantryWorker                  1560 1120
-1750  handover   1  Lazr_AmericaPowerPlant  950 980  0
-
-1900  handover   0  Lazr_AmericaPowerPlant  950 980  1
-1910  spawn      1  GLAInfantryWorker              200 1760 1120  14
-1911  move       1  GLAInfantryWorker                  1560 1120
-2200  handover   1  Lazr_AmericaPowerPlant  950 980  0
-
-2450  tally      0  Lazr_AmericaPatriotBattery     15
-2450  tally      1  GLAInfantryWorker
+30    spawn      0  Lazr_AmericaPowerPlant        1   start0:-420:-300
+30    spawn      0  Lazr_AmericaPowerPlant        1   start0:-300:-300
+30    spawn      0  Lazr_AmericaPowerPlant        1   start0:-180:-300
+30    spawn      0  Lazr_AmericaPowerPlant        1   start0:-60:-300
+30    spawn      0  Lazr_AmericaPowerPlant        1   start0:60:-300
+30    spawn      0  Lazr_AmericaPowerPlant        1   start0:180:-300
+30    spawn      0  Lazr_AmericaPowerPlant        1   start0:300:-300
+30    spawn      0  Lazr_AmericaPowerPlant        1   start0:420:-300
+30    spawn      0  Lazr_AmericaPatriotBattery    8   start0:0:300         70
+30    spawn      1  ChinaTankBattleMaster         80  start0:0:1000        40
+30    spawn      1  ChinaTankGattling             60  start0:250:1000      40
+150   handover   0  Lazr_AmericaPowerPlant  start0:-420:-300  1
+150   handover   0  Lazr_AmericaPowerPlant  start0:-300:-300  1
+150   handover   0  Lazr_AmericaPowerPlant  start0:-180:-300  1
+150   handover   0  Lazr_AmericaPowerPlant  start0:-60:-300  1
+150   handover   0  Lazr_AmericaPowerPlant  start0:60:-300  1
+150   handover   0  Lazr_AmericaPowerPlant  start0:180:-300  1
+150   handover   0  Lazr_AmericaPowerPlant  start0:300:-300  1
+150   handover   0  Lazr_AmericaPowerPlant  start0:420:-300  1
+300   attackmove 1  *  start0
+600   handover   1  Lazr_AmericaPowerPlant  start0:-420:-300  0
+600   handover   1  Lazr_AmericaPowerPlant  start0:-300:-300  0
+600   handover   1  Lazr_AmericaPowerPlant  start0:-180:-300  0
+600   handover   1  Lazr_AmericaPowerPlant  start0:-60:-300  0
+600   handover   1  Lazr_AmericaPowerPlant  start0:60:-300  0
+600   handover   1  Lazr_AmericaPowerPlant  start0:180:-300  0
+600   handover   1  Lazr_AmericaPowerPlant  start0:300:-300  0
+600   handover   1  Lazr_AmericaPowerPlant  start0:420:-300  0

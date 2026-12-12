@@ -621,7 +621,8 @@ ScenarioParseResult ScenarioDrill_parseLine( const char *line, ScenarioAction *a
 
 		case SCENARIO_ACTION_STANCE:
 			action->name = tokens[ SCENARIO_STANCE_NAME_TOKEN ];
-			if (action->name != "aggressive" && action->name != "defensive")
+			if (action->name != "aggressive" && action->name != "defensive" && action->name != "holdfire"
+					&& action->name != "fireatwill")
 				return SCENARIO_PARSE_BAD_ACTION;
 			break;
 
@@ -2225,7 +2226,14 @@ static Bool executeStance( const ScenarioAction &action, Player *player, AIGroup
 {
 	GameMessage *msg = newInstance( GameMessage )( GameMessage::MSG_SET_STANCE );
 	msg->friend_setPlayerIndex( player->getPlayerIndex() );
-	msg->appendIntegerArgument( action.name == "aggressive" ? 1 : 0 );
+	Int stance = 0;
+	if( action.name == "aggressive" )
+		stance = 1;
+	else if( action.name == "holdfire" )
+		stance = 2;
+	else if( action.name == "fireatwill" )
+		stance = 3;
+	msg->appendIntegerArgument( stance );
 	TheGameLogic->logicMessageDispatcher( msg, group );
 	msg->deleteInstance();
 

@@ -893,11 +893,13 @@ Int GroupPanel_queueUnit( const ThingTemplate *thing, Int squad, ObjectID factor
 	if( cost > 0 )
 		wanted = min( wanted, (Int)( player->getMoney()->countMoney() / (UnsignedInt)cost ) );
 
+	// building into a squad is an option, off by default: then every unit comes out into none
+	const Int intoSquad = TheGlobalData->m_groupProduction ? squad : -1;
 	for( Int each = 0; each < wanted; each++ )
 	{
 		GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_QUEUE_UNIT_FOR_GROUP );
 		msg->appendIntegerArgument( thing->getTemplateID() );
-		msg->appendIntegerArgument( squad );
+		msg->appendIntegerArgument( intoSquad );
 		if( factory != INVALID_ID )
 			msg->appendObjectIDArgument( factory );
 	}
@@ -1755,8 +1757,9 @@ void GroupPanel_draw( Int rightTop )
 	}
 
 	// the tray closes for good once the selection leaves the squad, so a box round the same units
-	// does not open it again; a squad with a building in it keeps its pick but gets no tray
-	if( !chosenSquadSelected( player ) )
+	// does not open it again; a squad with a building in it keeps its pick but gets no tray, and no squad
+	// gets one while building into a squad is off in Options
+	if( !chosenSquadSelected( player ) || !TheGlobalData->m_groupProduction )
 		s_chosenSquad = -1;
 	s_shownSquad = isValidHotkeySquadIndex( s_chosenSquad ) && !chosenHasStructure() ? s_chosenSquad : -1;
 	selectArrivals( player );

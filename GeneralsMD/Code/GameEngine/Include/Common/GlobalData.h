@@ -421,6 +421,7 @@ public:
 	Int m_hudWidth;								///< "HudWidth": HUD_WIDTH_FULL, _21_9 or _16_9, the interface's centred area (client only)
 	Int m_hotkeyScheme;						///< HOTKEY_SCHEME_CLASSIC, _RED_ALERT or _GRID, set from m_hudLayout and m_gridKeys (hotkeySchemeFor, client only)
 	Bool m_gridKeys;							///< "GridKeys": command buttons pressed by where they stand (OptionsCatalog.cpp, client only)
+	Bool m_groupProduction;				///< "GroupProduction": units built into a hotkey squad, the group panel's tray and TEAM's (GroupPanel.cpp, client only)
 	Int m_mouseStyle;							///< MOUSE_STYLE_CLASSIC or MOUSE_STYLE_REFORGED, set by -mouse only (client only, never GameLogic)
 	Bool isClassicMouse() const { return m_mouseStyle == MOUSE_STYLE_CLASSIC; }
 	Bool m_touchControls;					///< the phone UI (TouchUI.h): on Android, or -touch (client only)

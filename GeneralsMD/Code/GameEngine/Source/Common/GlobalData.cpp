@@ -1065,6 +1065,7 @@ GlobalData::GlobalData()
 	m_hudWidth = HUD_WIDTH_FULL;
 	m_hotkeyScheme = HOTKEY_SCHEME_CLASSIC;
 	m_gridKeys = FALSE;
+	m_groupProduction = FALSE;
 	// the game's own mouse unless the launcher passes -mouse reforged
 	m_mouseStyle = MOUSE_STYLE_CLASSIC;
 	// a phone has no mouse; anywhere else -touch tries them with one

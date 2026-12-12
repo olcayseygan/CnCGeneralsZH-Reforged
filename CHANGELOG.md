@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Building into squads is a choice now
+
+Pressing a squad's number used to slide a build tray out on the right every time, and on Key Grid it put a switch on the column, whether you ever built into squads or not. That is a box now, Squad Builds under Options, Interface, and it starts off: a number selects the squad and nothing else opens. Tick it and the tray, Key Grid's squad deck and the phone's TEAM builds work as before.
+
 ## The PC layout on a phone gets a bar made for fingers
 
 Pick the PC layout on a phone and you used to get the desktop bar shrunk to the screen: command buttons a third the width of a thumb, a radar the size of a stamp, the menu keys stacked in a column you had to aim at, and on a 20:9 phone empty battlefield on both sides of it. The phone now gets its own bar, cut in your side's colours. A low strip one key high runs across the whole bottom edge, with a tower standing on each end: the radar in the left one, the fourteen commands in two rows of seven in the right one. Between them sit the selection's portrait, its name and rank, its health and a row of small icons for every upgrade the unit carries, and on a 20:9 phone the army, infantry, vehicle and aircraft keys beside them. A group's unit types or a factory's queue rise above the strip only while there is something to show, so the middle of the bottom edge is battlefield the rest of the time. The bar takes 14% of the screen's height in the middle instead of the 29% a first cut of it did. Menu, chat and beacon stand on their own at the top left, the general and the idle worker at the top right, your money and power in a small glass between, and on 18:9 and 16:9 phones the four selection keys move up under the general. Every key is at least 48 dp square, nothing sits under a notch, a punch hole, a rounded corner or the gesture bar, and the steel itself still reaches the screen's edges. The desktop bar and the Android twin-thumb layout are unchanged.

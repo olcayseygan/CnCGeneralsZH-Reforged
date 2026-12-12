@@ -1144,6 +1144,14 @@ OPTIONTIP:GridKeys
 "Each command button is pressed by its place on the bar instead of its own letter. Picking Key Grid turns it on."
 END
 
+GUI:GroupProduction
+"Squad Builds"
+END
+
+OPTIONTIP:GroupProduction
+"Pick a squad by its number and a tray of its units opens; what you build there comes out into that squad. Off, a number only selects."
+END
+
 GUI:PlayerColors
 "Player Colors"
 END

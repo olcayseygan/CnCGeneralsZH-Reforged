@@ -122,6 +122,7 @@ namespace
 	std::vector< Buildable > s_all;			///< scratch for the gather
 	std::vector< Int > s_count;					///< per s_list entry: units queued over every factory
 	std::vector< Int > s_clock;					///< per s_list entry: the furthest head of a queue, -1 for none
+	std::vector< Int > s_seconds;				///< per s_list entry: seconds until the furthest head is done, -1 for none
 	std::vector< ObjectID > s_producer;		///< per s_list entry: a research's building to queue it at, else INVALID_ID
 	std::vector< ObjectID > s_researcher;	///< per s_list entry: the building a research is under way at, else INVALID_ID
 	GameWinDrawFunc s_cameoDraw = NULL;		///< the image push button's draw, under a research cell's badge
@@ -1824,6 +1825,7 @@ static void fillList( Player *player )
 	}
 	s_count.assign( s_list.size(), 0 );
 	s_clock.assign( s_list.size(), -1 );
+	s_seconds.assign( s_list.size(), -1 );
 	s_researcher.assign( s_list.size(), INVALID_ID );
 
 	if( s_tab != s_loggedTab || (Int)s_list.size() != s_loggedCount )
@@ -1980,7 +1982,10 @@ static void gatherProgress( Object *obj, void *userData )
 				if( !isResearch( s_list[ at ] ) || s_list[ at ].button->getUpgradeTemplate() != p->getProductionUpgrade() )
 					continue;
 				s_count[ at ]++;
-				s_clock[ at ] = max( s_clock[ at ], p == head ? REAL_TO_INT( p->getPercentComplete() ) : 0 );
+				const Int percent = p == head ? REAL_TO_INT( p->getPercentComplete() ) : 0;
+				if( p == head && percent >= s_clock[ at ] )
+					s_seconds[ at ] = ControlBar_productionSecondsLeft( p, obj->getControllingPlayer() );
+				s_clock[ at ] = max( s_clock[ at ], percent );
 				s_researcher[ at ] = obj->getID();
 				break;
 			}
@@ -1995,8 +2000,11 @@ static void gatherProgress( Object *obj, void *userData )
 			if( s_list[ at ].thing != p->getProductionObject() && !s_list[ at ].thing->isEquivalentTo( p->getProductionObject() ) )
 				continue;
 			s_count[ at ]++;
-			if( p == head )
-				s_clock[ at ] = max( s_clock[ at ], REAL_TO_INT( p->getPercentComplete() ) );
+			if( p == head && REAL_TO_INT( p->getPercentComplete() ) >= s_clock[ at ] )
+			{
+				s_clock[ at ] = REAL_TO_INT( p->getPercentComplete() );
+				s_seconds[ at ] = ControlBar_productionSecondsLeft( p, obj->getControllingPlayer() );
+			}
 			break;
 		}
 	}
@@ -2198,7 +2206,7 @@ void Sidebar_update( void )
 		if( s_count[ at ] > 0 )
 			win->winSetStatus( WIN_STATUS_CANCEL_WHEN_DISABLED );
 		if( s_clock[ at ] >= 0 )
-			GadgetButtonDrawInverseClock( win, s_clock[ at ], CLOCK_COLOR );
+			GadgetButtonDrawInverseClock( win, s_clock[ at ], CLOCK_COLOR, s_seconds[ at ] );
 		else
 			GadgetButtonClearClock( win );
 		GadgetButtonSetCount( win, isResearch( entry ) ? 0 : s_count[ at ] );

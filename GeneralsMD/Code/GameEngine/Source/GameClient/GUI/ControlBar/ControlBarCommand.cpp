@@ -122,6 +122,21 @@ Int ControlBar_secondsFromFrames( Real frames )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Seconds one queue entry still needs, worked out as the production list over the radar does:
+	* its build time for the producer's owner, less the share already done. */
+//-------------------------------------------------------------------------------------------------
+Int ControlBar_productionSecondsLeft( const ProductionEntry *entry, Player *owner )
+{
+	Int buildFrames = 0;
+	if( entry->getProductionType() == PRODUCTION_UNIT && entry->getProductionObject() != NULL )
+		buildFrames = entry->getProductionObject()->calcTimeToBuild( owner );
+	else if( entry->getProductionType() == PRODUCTION_UPGRADE && entry->getProductionUpgrade() != NULL )
+		buildFrames = entry->getProductionUpgrade()->calcTimeToBuild( owner );
+
+	return ControlBar_secondsFromFrames( buildFrames * ( 1.0f - entry->getPercentComplete() / 100.0f ) );
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Is any selected building of the local player's researching or holding 'upgrade' in its queue?
 	* Hands back the queue entry when the upgrade is the one being worked on right now (that is the
 	* one that has progress to show), and NULL when it is merely waiting its turn. */
@@ -976,7 +991,8 @@ void ControlBar::updateBuildQueue( Object *obj, ProductionUpdateInterface *pu )
 	if( m_sidebarLayout )
 		SidebarCard_setQueueProgress( pu->firstProduction()->getPercentComplete() / 100.0f );
 	else
-		GadgetButtonDrawInverseClock( m_queueData[ 0 ].control, pu->firstProduction()->getPercentComplete(), m_buildUpClockColor );
+		GadgetButtonDrawInverseClock( m_queueData[ 0 ].control, pu->firstProduction()->getPercentComplete(), m_buildUpClockColor,
+																	ControlBar_productionSecondsLeft( pu->firstProduction(), obj->getControllingPlayer() ) );
 
 }  // end updateBuildQueue
 
@@ -1096,7 +1112,8 @@ void ControlBar::updateContextCommand( void )
 				const ProductionEntry *first = pu->firstProduction();
 				if( first && first->getProductionType() == PRODUCTION_UNIT &&
 						first->getProductionObject() == command->getThingTemplate() )
-					GadgetButtonDrawInverseClock( win, first->getPercentComplete(), BuildClockColor );
+					GadgetButtonDrawInverseClock( win, first->getPercentComplete(), BuildClockColor,
+																				ControlBar_productionSecondsLeft( first, obj->getControllingPlayer() ) );
 			}
 		}
 
@@ -1118,7 +1135,8 @@ void ControlBar::updateContextCommand( void )
 			{
 				upgradeQueuedHere = TRUE;
 				if( entry )
-					GadgetButtonDrawInverseClock( win, entry->getPercentComplete(), BuildClockColor );
+					GadgetButtonDrawInverseClock( win, entry->getPercentComplete(), BuildClockColor,
+																				ControlBar_productionSecondsLeft( entry, obj->getControllingPlayer() ) );
 				else
 					/* queued but not started - no percentage to show, so show the full scrim. Without
 						 it a waiting upgrade is indistinguishable from one that was never ordered. */
@@ -1753,7 +1771,8 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 					if ( w->getStatus() == RELOADING_CLIP)
 					{
 						Int percent = w->getPercentReadyToFire() * 100;
-						GadgetButtonDrawInverseClock( applyToWin, percent, m_buildUpClockColor );
+						GadgetButtonDrawInverseClock( applyToWin, percent, m_buildUpClockColor,
+																					ControlBar_secondsFromFrames( (Real)w->getPossibleNextShotFrame() - (Real)now ) );
 					}
 					return COMMAND_NOT_READY;
 				}
@@ -1868,7 +1887,11 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 			{
 				Int percent =  mod->getPercentReady() * 100;
 
-				GadgetButtonDrawInverseClock( applyToWin, percent, m_buildUpClockColor );
+				// a power held back by something other than its timer (disabled, out of power) is ready
+				// by the clock already, and says no seconds
+				const UnsignedInt now = TheGameLogic->getFrame();
+				const Int seconds = mod->getReadyFrame() > now ? ControlBar_secondsFromFrames( (Real)( mod->getReadyFrame() - now ) ) : -1;
+				GadgetButtonDrawInverseClock( applyToWin, percent, m_buildUpClockColor, seconds );
 				return COMMAND_NOT_READY;
 			}
 			else if( SpecialAbilityUpdate *spUpdate = obj->findSpecialAbilityUpdate( command->getSpecialPowerTemplate()->getSpecialPowerType() ) )

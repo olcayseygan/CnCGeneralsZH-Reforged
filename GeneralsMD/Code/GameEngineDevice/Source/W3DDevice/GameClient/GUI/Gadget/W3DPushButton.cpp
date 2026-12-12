@@ -61,6 +61,7 @@
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/InGameUI.h"		// HudReadout_draw, the plate every corner marking stands on
 #include "Common/GlobalData.h"
+#include "Common/OptionsCatalog.h"		// HUD_LAYOUT_RETAIL: Classic's buttons carry no seconds
 #include "Lib/Clock.h"
 #include "W3DDevice/GameClient/W3DGameWindow.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
@@ -329,6 +330,25 @@ static void drawCountBadge( GameWindow *window, Int count )
 	drawBadge( window, text, COUNT_BADGE_DESIGN_POINTS, HUD_READOUT_BOTTOM_RIGHT, GameMakeColor( 255, 255, 255, 255 ) );
 
 }  // end drawCountBadge
+
+/** The seconds a clock has left, a step under the queue count: the count is the bigger news. */
+static const Real CLOCK_SECONDS_DESIGN_POINTS = 10.0f;
+
+// drawClockSeconds ===========================================================
+/** The seconds left on a button's clock in its bottom left corner, "12s" as the production list
+	* over the radar writes them; a button too narrow for the s gets the bare number.  Classic keeps
+	* 1.04's bare pictures, as it keeps no production list. */
+//=============================================================================
+static void drawClockSeconds( GameWindow *window, Int seconds )
+{
+	if( TheGlobalData->m_hudLayout == HUD_LAYOUT_RETAIL )
+		return;
+
+	UnicodeString text;
+	text.format( u"%ds", seconds );
+	drawBadge( window, text, CLOCK_SECONDS_DESIGN_POINTS, HUD_READOUT_BOTTOM_LEFT, GameMakeColor( 245, 245, 245, 255 ) );
+
+}  // end drawClockSeconds
 
 // drawBadge ==================================================================
 /** One corner marking: `text` on its plate in `corner` of the button's inner
@@ -600,6 +620,9 @@ void W3DGadgetPushButtonDraw( GameWindow *window, WinInstanceData *instData )
 		if( pData->drawCount > 0 )
 			drawCountBadge( window, pData->drawCount );
 
+		if( pData->drawClock != NO_CLOCK && pData->clockSeconds > 0 )
+			drawClockSeconds( window, pData->clockSeconds );
+
 		if( pData->drawRepeat )
 			drawRepeatMark( window );
 	}
@@ -780,6 +803,9 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 
 		if( pData->drawCount > 0 )
 			drawCountBadge( window, pData->drawCount );
+
+		if( pData->drawClock != NO_CLOCK && pData->clockSeconds > 0 )
+			drawClockSeconds( window, pData->clockSeconds );
 
 		if( pData->drawRepeat )
 			drawRepeatMark( window );
@@ -1046,6 +1072,9 @@ void W3DGadgetPushButtonImageDrawThree(GameWindow *window, WinInstanceData *inst
 
 		if( pData->drawCount > 0 )
 			drawCountBadge( window, pData->drawCount );
+
+		if( pData->drawClock != NO_CLOCK && pData->clockSeconds > 0 )
+			drawClockSeconds( window, pData->clockSeconds );
 
 		if( pData->drawRepeat )
 			drawRepeatMark( window );

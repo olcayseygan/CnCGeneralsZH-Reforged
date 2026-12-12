@@ -39,6 +39,7 @@
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GlobalLanguage.h"
+#include "GameClient/TouchUI.h"
 //#include "GameLogic/ScriptEngine.h"
 //#include "GameLogic/GameLogic.h"
 
@@ -240,11 +241,153 @@ void HudLayoutForScreen( Int screenWidth, Int screenHeight, Int layout, Int hudW
 	m.areaBottom( &out->tray, 140, 966, 326, 50 );
 	for( Int i = 0; i < HUD_TRAY_CELLS; ++i )
 		m.areaBottom( &out->trayCells[ i ], 146.0f + 53.0f * i, 970, 50, 42 );
+	out->trayCellCount = HUD_TRAY_CELLS;
 
 	// against the sidebar's left edge
 	setRegion( &out->powersWindow, m.lx( 1400 ), m.ty( 64 ), m.lx( 1592 ), m.ty( 304 ) );
 	setRegion( &out->superweaponRow, m.lx( 1312 ), m.by( 968 ), m.lx( 1600 ), m.by( 1008 ) );
 	out->superweaponRowPitch = m.len( 44 );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The phone bar's measures in dp, the owner's draft of 2026-12-12: a key TOUCH_TARGET_DP square, a
+	* command cell 56 wide so the 5:4 art stretches little, the radar's well, the pads round the body and
+	* the three plates along the top. */
+//-------------------------------------------------------------------------------------------------
+namespace
+{
+	const Real PHONE_FOOT_DP = 16.0f;				///< the least room under the bar, the gesture bar's
+	const Real PHONE_KEY_GAP_DP = 8.0f;
+	const Real PHONE_CELL_W_DP = 56.0f;
+	const Real PHONE_CELL_GAP_DP = 6.0f;
+	const Real PHONE_RADAR_DP = 112.0f;
+	const Real PHONE_BODY_PAD_DP = 6.0f;
+	const Real PHONE_PANEL_GAP_DP = 12.0f;
+	const Real PHONE_TOP_PAD_DP = 4.0f;
+	const Real PHONE_PLATE_PAD_DP = 8.0f;
+	const Real PHONE_MONEY_W_DP = 220.0f;
+	const Real PHONE_MONEY_H_DP = 30.0f;
+	const Real PHONE_RAIL_GAP_DP = 6.0f;
+	const Real PHONE_RAIL_H_DP = 10.0f;
+	const Real PHONE_PORTRAIT_W_DP = 88.0f;
+	const Real PHONE_RANK_H_DP = 14.0f;
+	const Real PHONE_NAME_H_DP = 18.0f;
+	const Real PHONE_HEALTH_GAP_DP = 2.0f;
+	const Real PHONE_HEALTH_H_DP = 6.0f;
+	/// the card draws its name at 11 times the scale, which this makes 13 dp, the touch text floor
+	const Real PHONE_TEXT_SCALE = 13.0f / 11.0f;
+}
+
+//-------------------------------------------------------------------------------------------------
+void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int insetTop, Int insetRight, Int insetBottom,
+												HudLayoutRects *out )
+{
+	if( out == NULL )
+		return;
+	memset( out, 0, sizeof( *out ) );
+	if( screenWidth <= 0 || screenHeight <= 0 )
+		return;
+
+	const Real perDp = TouchUI_pixelsPerDpOn( screenWidth, screenHeight );
+	auto px = [ perDp ]( Real dp ) { return (Int)( dp * perDp + 0.5f ); };
+	const Int key = px( TOUCH_TARGET_DP );
+	const Int keyGap = px( PHONE_KEY_GAP_DP );
+	const Int cellW = px( PHONE_CELL_W_DP );
+	const Int cellGap = px( PHONE_CELL_GAP_DP );
+	const Int bodyPad = px( PHONE_BODY_PAD_DP );
+	const Int panelGap = px( PHONE_PANEL_GAP_DP );
+	const Int platePad = px( PHONE_PLATE_PAD_DP );
+
+	out->layout = HUD_LAYOUT_RETAIL;
+	out->phone = TRUE;
+	out->scale = perDp * PHONE_TEXT_SCALE;
+	setRegion( &out->screen, 0, 0, screenWidth, screenHeight );
+	out->world = out->screen;
+	out->area = out->screen;
+
+	// the safe area: the keys stay inside it, the steel runs to the screen's edges
+	const Int left = MAX( insetLeft, px( TOUCH_SIDE_INSET_DP ) );
+	const Int right = screenWidth - MAX( insetRight, px( TOUCH_SIDE_INSET_DP ) );
+	const Int top = MAX( insetTop, 0 );
+	const Int foot = screenHeight - MAX( insetBottom, px( PHONE_FOOT_DP ) );
+
+	// The bottom, from the foot up and from both sides in: the radar at the left, the four selection
+	// keys two by two at the right, the command grid against them and the card taking what is left
+	const Int contentBottom = foot - bodyPad;
+	const Int gridTop = contentBottom - 2 * key - keyGap;
+	const Int bodyTop = gridTop - bodyPad;
+	const Int radarTop = contentBottom - px( PHONE_RADAR_DP );
+	const Int towerTop = radarTop - bodyPad;
+	const Int radarRight = left + px( PHONE_RADAR_DP );
+	const Int selectLeft = right - 2 * key - keyGap;
+	const Int gridLeft = selectLeft - panelGap - ( HUD_GRID_COLUMNS * cellW + ( HUD_GRID_COLUMNS - 1 ) * cellGap );
+	const Int panelLeft = radarRight + panelGap;
+	const Int panelRight = gridLeft - panelGap;
+
+	setRegion( &out->phoneBody, 0, bodyTop, screenWidth, screenHeight );
+	setRegion( &out->phoneRadarTower, 0, towerTop, radarRight + bodyPad, screenHeight );
+	setRegion( &out->phoneSelectTower, selectLeft - bodyPad, towerTop, screenWidth, screenHeight );
+	setRegion( &out->play, 0, 0, screenWidth, bodyTop );
+	setRegion( &out->radar, left, radarTop, radarRight, contentBottom );
+
+	for( Int i = 0; i < HUD_STRIP_BUTTONS; i++ )
+	{
+		const Int x = gridLeft + ( i % HUD_GRID_COLUMNS ) * ( cellW + cellGap );
+		const Int y = gridTop + ( i / HUD_GRID_COLUMNS ) * ( key + keyGap );
+		setRegion( &out->stripButtons[ i ], x, y, x + cellW, y + key );
+	}
+	for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; i++ )
+	{
+		const Int x = selectLeft + ( i % 2 ) * ( key + keyGap );
+		const Int y = gridTop + ( i / 2 ) * ( key + keyGap );
+		setRegion( &out->selectKeys[ i ], x, y, x + key, y + key );
+	}
+
+	// The card: the portrait over its rank at the left, and where a key's width is left beside it the
+	// name, the health groove and a row of tray cells; a 16:9 phone has the portrait alone
+	setRegion( &out->card, panelLeft, gridTop, panelRight, contentBottom );
+	const Int medallionRight = MIN( panelRight, panelLeft + px( PHONE_PORTRAIT_W_DP ) );
+	const Int rankTop = contentBottom - px( PHONE_RANK_H_DP );
+	setRegion( &out->medallion, panelLeft, gridTop, medallionRight, contentBottom );
+	setRegion( &out->portrait, panelLeft, gridTop, medallionRight, rankTop );
+	setRegion( &out->rankRect, panelLeft, rankTop, medallionRight, contentBottom );
+	const Int labelLeft = medallionRight + keyGap;
+	if( labelLeft + key <= panelRight )
+	{
+		const Int nameFoot = gridTop + px( PHONE_NAME_H_DP );
+		const Int healthTop = nameFoot + px( PHONE_HEALTH_GAP_DP );
+		setRegion( &out->labelPlate, labelLeft, gridTop, panelRight, contentBottom );
+		setRegion( &out->nameText, labelLeft, gridTop, panelRight, nameFoot );
+		setRegion( &out->healthBar, labelLeft, healthTop, panelRight, healthTop + px( PHONE_HEALTH_H_DP ) );
+		setRegion( &out->tray, labelLeft, contentBottom - key, panelRight, contentBottom );
+		out->trayCellCount = MIN( (Int)HUD_TRAY_CELLS, ( panelRight - labelLeft + cellGap ) / ( key + cellGap ) );
+		for( Int i = 0; i < out->trayCellCount; i++ )
+		{
+			const Int x = labelLeft + i * ( key + cellGap );
+			setRegion( &out->trayCells[ i ], x, contentBottom - key, x + key, contentBottom );
+		}
+	}
+
+	// The top: menu, chat and beacon on the left plate, general and the idle worker on the right one,
+	// the money over the power rail on the plate between
+	const Int keyTop = top + px( PHONE_TOP_PAD_DP );
+	const Int keyFoot = keyTop + key;
+	setRegion( &out->menuButton, left, keyTop, left + key, keyFoot );
+	setRegion( &out->diplomacyButton, left + key + keyGap, keyTop, left + 2 * key + keyGap, keyFoot );
+	setRegion( &out->beaconButton, left + 2 * ( key + keyGap ), keyTop, left + 3 * key + 2 * keyGap, keyFoot );
+	setRegion( &out->generalButton, right - key, keyTop, right, keyFoot );
+	setRegion( &out->workerButton, right - 2 * key - keyGap, keyTop, right - key - keyGap, keyFoot );
+
+	const Int middle = screenWidth / 2;
+	const Int moneyHalf = px( PHONE_MONEY_W_DP ) / 2;
+	const Int railTop = keyTop + px( PHONE_MONEY_H_DP ) + px( PHONE_RAIL_GAP_DP );
+	setRegion( &out->money, middle - moneyHalf, keyTop, middle + moneyHalf, keyTop + px( PHONE_MONEY_H_DP ) );
+	setRegion( &out->powerRail, middle - moneyHalf, railTop, middle + moneyHalf, railTop + px( PHONE_RAIL_H_DP ) );
+
+	const Int plateFoot = keyFoot + px( PHONE_TOP_PAD_DP );
+	setRegion( &out->phoneTopLeft, 0, 0, out->beaconButton.hi.x + platePad, plateFoot );
+	setRegion( &out->phoneTopRight, out->workerButton.lo.x - platePad, 0, screenWidth, plateFoot );
+	setRegion( &out->phoneTopMoney, middle - moneyHalf - platePad, 0, middle + moneyHalf + platePad, plateFoot );
 }
 
 

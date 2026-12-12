@@ -1110,6 +1110,13 @@ public:
 		* a replay and a defeated player get the Classic bar whatever the option says. */
 	Bool isSidebarLayout( void ) const { return m_sidebarLayout; }
 
+	/** TRUE while the bar stands as the phone's PC layout (TouchLayout PC on a touch screen, HudLayoutForPhone):
+		* the Classic bar's windows on a bar across the whole bottom and three plates along the top. */
+	Bool isPhoneLayout( void ) const { return m_phoneLayout; }
+
+	/// the selection card's readout and tray (the sidebar's and the phone's) stand in for the Classic portrait well
+	Bool hasSelectionCard( void ) const { return m_sidebarLayout || m_phoneLayout; }
+
 	/** Every rectangle of the interface on this screen for the layout the bar stands in now and the
 		* HudWidth option: HudLayoutForScreen (GameClient/Display.h).  Under Classic only the area is set. */
 	void getHudLayoutRects( HudLayoutRects *out ) const;
@@ -1418,6 +1425,12 @@ protected:
 	void updateSelectionCardReadout( void );			///< the card's name, rank and health, copied for its draw (ControlBar::update)
 	void arrangeStripByRole( void );							///< the strip's buttons by role: own left, Attack Stop Guard right, the container's before them
 	Bool m_sidebarLayout;													///< see isSidebarLayout
+	Bool seatTakesOwnLayout( void ) const;				///< a playing seat in a match, the bar's windows found: the sidebar and the phone may lay out
+	void standFrameOverScreen( const HudLayoutRects &hud );	///< the master frame over the whole screen, its children left where they stand
+	void layoutSelectionCard( const HudLayoutRects &hud );	///< the right HUD's windows onto the card's cells, the sidebar's or the phone's
+	Bool wantsPhoneLayout( void ) const;					///< a touch screen on the PC layout, a seat that plays
+	void layoutPhone( void );											///< layoutPanels' second half on the phone, after the Classic pass
+	Bool m_phoneLayout;														///< see isPhoneLayout
 	std::vector< GameWindow * > m_sidebarHidden;	///< windows layoutSidebar (and layoutKeyGrid) hid that were showing
 	Bool m_sidebarBlockSaved;											///< the strip blocker's enabled state below was saved
 	Bool m_sidebarBlockEnabled;										///< ...and what it was under Classic

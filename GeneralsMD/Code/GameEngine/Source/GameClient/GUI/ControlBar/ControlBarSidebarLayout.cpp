@@ -6,6 +6,7 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include "Common/DeviceInsets.h"
 #include "Common/FunctionLexicon.h"
 #include "Common/GlobalData.h"
 #include "Common/NameKeyGenerator.h"
@@ -27,6 +28,7 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Image.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/TouchUI.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/BodyModule.h"
@@ -149,7 +151,7 @@ static WindowMsgHandledType passToParent( GameWindow *window, UnsignedInt msg, W
 void ControlBar::updateSelectionCardReadout( void )
 {
 	s_card.shown = FALSE;
-	if( !m_sidebarLayout )
+	if( !hasSelectionCard() )
 		return;
 
 	// the queue's bar only while the queue stands in the tray (updateBuildQueue sets it while it does)
@@ -289,6 +291,20 @@ Bool ControlBar::wantsSidebarLayout( void ) const
 {
 	if( TheGlobalData == NULL || TheGlobalData->m_hudLayout != HUD_LAYOUT_SIDEBAR )
 		return FALSE;
+	return seatTakesOwnLayout();
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool ControlBar::wantsPhoneLayout( void ) const
+{
+	if( TheGlobalData == NULL || !TouchUI_enabled() || TheGlobalData->m_touchLayout != TOUCH_LAYOUT_PC )
+		return FALSE;
+	return seatTakesOwnLayout();
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool ControlBar::seatTakesOwnLayout( void ) const
+{
 	if( TheGameLogic == NULL || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame()
 			|| TheGameLogic->isInReplayGame() )
 		return FALSE;
@@ -298,7 +314,7 @@ Bool ControlBar::wantsSidebarLayout( void ) const
 	if( m_rightHUDWindow == NULL || m_rightHUDUnitSelectParent == NULL || m_contextParent[ CP_COMMAND ] == NULL )
 		return FALSE;
 
-	// observers and a defeated player keep the Classic bar until phase 4's observer sidebar
+	// observers and a defeated player keep the Classic bar (the sidebar until phase 4's observer sidebar)
 	if( m_isObserverCommandBar )
 		return FALSE;
 	if( m_controlBarSchemeManager != NULL && m_controlBarSchemeManager->getCurrentSide().compareNoCase( "Observer" ) == 0 )
@@ -312,6 +328,13 @@ void ControlBar::getHudLayoutRects( HudLayoutRects *out ) const
 {
 	if( out == NULL )
 		return;
+	if( m_phoneLayout )
+	{
+		const DeviceInsets &insets = TheDeviceInsets();
+		HudLayoutForPhone( TheDisplay ? TheDisplay->getWidth() : 0, TheDisplay ? TheDisplay->getHeight() : 0,
+			insets.left, insets.top, insets.right, insets.bottom, out );
+		return;
+	}
 	HudLayoutForScreen( TheDisplay ? TheDisplay->getWidth() : 0, TheDisplay ? TheDisplay->getHeight() : 0,
 		m_sidebarLayout ? HUD_LAYOUT_SIDEBAR : HUD_LAYOUT_CLASSIC,
 		TheGlobalData ? TheGlobalData->m_hudWidth : (Int)HUD_WIDTH_FULL, out );
@@ -527,6 +550,24 @@ static TextData *moneyText( GameWindow *money )
 	return (TextData *)money->winGetUserData();
 }
 
+/// the money readout left-aligned (the sidebar's glass) or centred (the phone's), the scheme's alignment
+/// saved the first time for restoreClassicWindows
+static void alignMoneyText( GameWindow *money, ControlBarSchemeManager *schemes, Bool centered )
+{
+	TextData *text = moneyText( money );
+	if( text == NULL )
+		return;
+	if( !s_moneySaved )
+	{
+		s_moneyCentered = text->centered;
+		s_moneyLeftMargin = text->leftMargin;
+		s_moneySide = schemes ? schemes->getCurrentSide() : AsciiString::TheEmptyString;
+		s_moneySaved = TRUE;
+	}
+	text->centered = centered;
+	text->leftMargin = 0;
+}
+
 //-------------------------------------------------------------------------------------------------
 void ControlBar::restoreClassicWindows( void )
 {
@@ -582,6 +623,220 @@ void ControlBar::restoreClassicWindows( void )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The frame covers the screen: the window manager hands the pointer to a top-level window by its
+	* rectangle first, and the sidebar runs to the top, the phone's plates along it.  It is SEE_THRU and
+	* passes what it is given (ControlBarInput), so only the blockers stop a click.  Its children are moved
+	* the other way so they stand where they stood on screen. */
+//-------------------------------------------------------------------------------------------------
+void ControlBar::standFrameOverScreen( const HudLayoutRects &hud )
+{
+	GameWindow *parent = m_contextParent[ CP_MASTER ];
+	ICoord2D at;
+	parent->winGetScreenPosition( &at.x, &at.y );
+	for( GameWindow *child = parent->winGetChild(); child; child = child->winGetNext() )
+	{
+		Int x, y;
+		child->winGetPosition( &x, &y );
+		child->winSetPosition( x + at.x - hud.screen.lo.x, y + at.y - hud.screen.lo.y );
+	}
+	parent->winSetPosition( hud.screen.lo.x, hud.screen.lo.y );
+	parent->winSetSize( hud.screen.width(), hud.screen.height() );
+	m_panelOrigin = hud.screen.lo;
+	// neither minimises (switchControlBarStage); a bar a script hid stays hidden
+	if( m_currentControlBarStage != CONTROL_BAR_STAGE_HIDDEN )
+		m_currentControlBarStage = CONTROL_BAR_STAGE_DEFAULT;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The selection card, the sidebar's welded to its strip and the phone's between the radar and the
+	* grid: the right HUD covers the card, so a click on any of it reaches its tiles (portraitBarInput),
+	* and draws nothing there itself (the card's plate is the layout background's).  The portrait, name,
+	* rank and health stand in `portrait`; beside or under them the tray holds a multi-selection's type
+	* tiles (layoutMultiSelectTiles) or a factory's queue (updateBuildQueue), never both, or a single
+	* unit's upgrade cameos.  A tray cell the layout has no room for hides what would stand in it. */
+//-------------------------------------------------------------------------------------------------
+void ControlBar::layoutSelectionCard( const HudLayoutRects &hud )
+{
+	placeWindowAt( m_rightHUDWindow, hud.card );
+	// its input passes clicks off the medallion and the plate to the world (Classic keeps it once a
+	// multi-selection has set it, as before)
+	m_rightHUDWindow->winSetInputFunc( ControlBar_portraitBarInput );
+	GameWinDrawFunc noDraw =TheFunctionLexicon ? TheFunctionLexicon->gameWinDrawFunc( NAMEKEY( "W3DNoDraw" ) ) : NULL;
+	if( noDraw != NULL && m_rightHUDWindow->winGetDrawFunc() != noDraw )
+	{
+		s_classicRightHUDDraw = m_rightHUDWindow->winGetDrawFunc();
+		m_rightHUDWindow->winSetDrawFunc( noDraw );
+	}
+	// The portrait's parent spans the card: the picture in the medallion and the upgrade cameos in the
+	// tray are its children, so both stay inside it (tooltips).  A click it does not give a child goes on
+	// to the right HUD (passToParent: a type tile's, portraitBarInput).  Its painted well (the Classic
+	// 3x3) goes, and it draws the name, rank, health and the queue's progress instead
+	placeWindowAt( m_rightHUDUnitSelectParent, hud.card );
+	if( BitTest( m_rightHUDUnitSelectParent->winGetStatus(), WIN_STATUS_IMAGE ) )
+	{
+		m_rightHUDUnitSelectParent->winClearStatus( WIN_STATUS_IMAGE );
+		s_unitSelectedImageCleared = TRUE;
+	}
+	if( m_rightHUDUnitSelectParent->winGetDrawFunc() != drawSelectionCard )
+	{
+		s_classicUnitSelectedDraw = m_rightHUDUnitSelectParent->winGetDrawFunc();
+		m_rightHUDUnitSelectParent->winSetDrawFunc( drawSelectionCard );
+	}
+	if( m_rightHUDUnitSelectParent->winGetInputFunc() != passToParent )
+	{
+		s_classicUnitSelectedInput = m_rightHUDUnitSelectParent->winGetInputFunc();
+		m_rightHUDUnitSelectParent->winSetInputFunc( passToParent );
+	}
+	// the portrait at the art's own shape (120x96) in the medallion's well, which is a little wider
+	placeWindowAt( m_rightHUDCameoWindow, HudFitAspect( hud.portrait, HUD_CAMEO_ART_W, HUD_CAMEO_ART_H ) );
+
+	// a single unit's upgrades in the tray's first tiles, each 2 in from its tile's edges
+	for( Int i = 0; i < MAX_RIGHT_HUD_UPGRADE_CAMEOS; i++ )
+	{
+		if( i < hud.trayCellCount )
+			placeWindowAt( m_rightHUDUpgradeCameos[ i ], trayCameo( hud.trayCells[ i ], hud.scale ) );
+		else
+			hideForSidebar( m_rightHUDUpgradeCameos[ i ] );
+	}
+
+	// a factory's queue in the tray, ButtonQueue01.. left to right, its Classic well art off.
+	// ponytail: the tray holds six at most (three on a 20:9 phone, none on a 16:9 one), so the queue's
+	// later entries do not show (and cannot be cancelled from here); a "+3" if the owner wants them
+	GameWindow *queue = m_contextParent[ CP_BUILD_QUEUE ];
+	if( queue != NULL )
+	{
+		IRegion2D trayBox = hud.tray;
+		if( hud.trayCellCount > 0 )
+		{
+			trayBox = hud.trayCells[ 0 ];
+			trayBox.hi = hud.trayCells[ hud.trayCellCount - 1 ].hi;
+		}
+		placeWindowAt( queue, trayBox );
+		if( BitTest( queue->winGetStatus(), WIN_STATUS_IMAGE ) )
+		{
+			queue->winClearStatus( WIN_STATUS_IMAGE );
+			s_queueImageCleared = TRUE;
+		}
+		for( Int i = 0; i < MAX_BUILD_QUEUE_BUTTONS; i++ )
+		{
+			AsciiString name;
+			name.format( "ButtonQueue%02d", i + 1 );
+			GameWindow *button = barWindow( name.str() );
+			if( i < hud.trayCellCount )
+				placeWindowAt( button, trayCameo( hud.trayCells[ i ], hud.scale ) );
+			else
+				hideForSidebar( button );
+		}
+	}
+	if( !m_multiSelectTiles.empty() )
+		layoutMultiSelectTiles( (Int)m_multiSelectTiles.size() );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** layoutPanels' second half on the phone's PC layout (HudLayoutForPhone): the Classic pass has put
+	* every window where the Classic bar has it, and this moves ControlBar.wnd's windows onto the phone's
+	* cells through placeWindowAt only, as layoutSidebar does, so a later Classic pass finds the record
+	* true.  The steel under them is W3DControlBar's drawPhoneBackground, from the same rectangles. */
+//-------------------------------------------------------------------------------------------------
+void ControlBar::layoutPhone( void )
+{
+	GameWindow *parent = m_contextParent[ CP_MASTER ];
+	if( parent == NULL || TheDisplay == NULL )
+		return;
+	HudLayoutRects hud;
+	getHudLayoutRects( &hud );
+	standFrameOverScreen( hud );
+
+	// what the world must not take a click through, for the group panel and InGameUI
+	m_panelRect[ CB_PANEL_LEFT ] = hud.phoneRadarTower;
+	m_panelRect[ CB_PANEL_CENTER ] = hud.phoneBody;
+	m_panelRect[ CB_PANEL_RIGHT ] = hud.phoneSelectTower;
+
+	// the top: menu, chat and beacon at the left, general and the idle worker at the right, the money
+	// over the power rail between
+	placeWindowAt( barWindow( "ButtonOptions" ), hud.menuButton );
+	placeWindowAt( barWindow( "PopupCommunicator" ), hud.diplomacyButton );
+	placeWindowAt( barWindow( "ButtonPlaceBeacon" ), hud.beaconButton );
+	placeWindowAt( barWindow( "ButtonGeneral" ), hud.generalButton );
+	placeWindowAt( barWindow( "ButtonIdleWorker" ), hud.workerButton );
+	GameWindow *money = barWindow( "MoneyDisplay" );
+	placeWindowAt( money, hud.money );
+	alignMoneyText( money, m_controlBarSchemeManager, TRUE );
+	placeWindowAt( barWindow( "PowerWindow" ), hud.powerRail );
+
+	// the radar in the left tower, EA's under-attack lamp on its top right corner at its own size
+	placeWindowAt( barWindow( "LeftHUD" ), hud.radar );
+	if( m_radarAttackGlowWindow != NULL )
+	{
+		ICoord2D size;
+		m_radarAttackGlowWindow->winGetSize( &size.x, &size.y );
+		IRegion2D lamp;
+		lamp.lo.x = hud.radar.hi.x - size.x;
+		lamp.lo.y = hud.radar.lo.y;
+		lamp.hi.x = hud.radar.hi.x;
+		lamp.hi.y = hud.radar.lo.y + size.y;
+		placeWindowAt( m_radarAttackGlowWindow, lamp );
+	}
+
+	// the four selection keys two by two in the right tower, shown whatever Classic hides (showIdleButtons)
+	static const char *const selectNames[ HUD_PHONE_SELECT_KEYS ] =
+	{
+		"ButtonSelectArmy", "ButtonIdleInfantry", "ButtonIdleVehicle", "ButtonIdleAircraft"
+	};
+	for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; i++ )
+	{
+		GameWindow *key = barWindow( selectNames[ i ] );
+		placeWindowAt( key, hud.selectKeys[ i ] );
+		if( key != NULL )
+			key->winHide( FALSE );
+	}
+
+	// The blockers on the steel: the radar's over its tower, the production plate's over the body (it is
+	// disabled in ControlBar.wnd, where the command grid blocks, but the body blocks with nothing selected
+	// too), the upgrades' over the right tower and the general's over the money plate.  The plates'
+	// gaps between the top keys are the world's
+	placeWindowAt( barWindow( "ControlBarProBlockInputRadar" ), hud.phoneRadarTower );
+	GameWindow *bodyBlock = barWindow( "ControlBarProBlockInputProduction" );
+	if( bodyBlock != NULL )
+	{
+		if( !m_sidebarBlockSaved )
+		{
+			m_sidebarBlockEnabled = BitTest( bodyBlock->winGetStatus(), WIN_STATUS_ENABLED ) ? TRUE : FALSE;
+			m_sidebarBlockSaved = TRUE;
+		}
+		bodyBlock->winEnable( TRUE );
+		placeWindowAt( bodyBlock, hud.phoneBody );
+	}
+	placeWindowAt( barWindow( "ControlBarProBlockInputUpgrades" ), hud.phoneSelectTower );
+	placeWindowAt( barWindow( "ControlBarProBlockInputGenPowerButton" ), hud.phoneTopMoney );
+
+	// the selection's commands, ButtonCommand01..07 over 08..14, and the panes that stand in for them
+	placeWindowAt( m_contextParent[ CP_COMMAND ], hud.phoneBody );
+	IRegion2D grid = hud.stripButtons[ 0 ];
+	grid.hi = hud.stripButtons[ HUD_STRIP_BUTTONS - 1 ].hi;
+	for( Int i = 0; i < HUD_STRIP_BUTTONS && i < MAX_COMMANDS_PER_SET; i++ )
+		placeWindowAt( m_commandWindows[ i ], hud.stripButtons[ i ] );
+	ControlBar_fitWindowTree( this, m_contextParent[ CP_UNDER_CONSTRUCTION ], grid );
+	ControlBar_fitWindowTree( this, m_contextParent[ CP_OCL_TIMER ], grid );
+	ControlBar_fitWindowTree( this, m_contextParent[ CP_BEACON ], grid );
+
+	layoutSelectionCard( hud );
+
+	// what the phone's bar has no place for: the bar's size keys (it does not minimise), the general's
+	// rank bar (the General key flashes for a point to spend), the general's portrait and flag the
+	// Classic right panel shows with nothing selected, and the money blocker the general's has replaced
+	static const char *const hiddenNames[] =
+	{
+		"ButtonLarge", "ButtonSmall", "ButtonMedium", "GeneralsExp", "ExpBarForeground", "WinGeneralPortrait", "WinFlag",
+		"ControlBarProBlockInputMoney", "ObserverPlayerInfoWindow", "ObserverPlayerListWindow",
+	};
+	for( Int i = 0; i < (Int)( sizeof( hiddenNames ) / sizeof( hiddenNames[ 0 ] ) ); i++ )
+		hideForSidebar( barWindow( hiddenNames[ i ] ) );
+
+	fitRadarToMap( TRUE );
+}
+
+//-------------------------------------------------------------------------------------------------
 /** layoutPanels' second half under the sidebar.  The Classic pass has just put every window where the
 	* Classic bar has it and written that down; this moves ControlBar.wnd's windows onto the sidebar's,
 	* the strip's and the card's cells through placeWindowAt only, so the record stays true and a later
@@ -594,27 +849,7 @@ void ControlBar::layoutSidebar( void )
 		return;
 	HudLayoutRects hud;
 	getHudLayoutRects( &hud );
-
-	//
-	// The frame covers the screen: the window manager hands the pointer to a top-level window by its
-	// rectangle first, and the sidebar runs to the top.  It is SEE_THRU and passes what it is given
-	// (ControlBarInput), so only the blockers below stop a click.  Its children are moved the other way
-	// so they stand where they stood on screen.
-	//
-	ICoord2D at;
-	parent->winGetScreenPosition( &at.x, &at.y );
-	for( GameWindow *child = parent->winGetChild(); child; child = child->winGetNext() )
-	{
-		Int x, y;
-		child->winGetPosition( &x, &y );
-		child->winSetPosition( x + at.x - hud.screen.lo.x, y + at.y - hud.screen.lo.y );
-	}
-	parent->winSetPosition( hud.screen.lo.x, hud.screen.lo.y );
-	parent->winSetSize( hud.screen.width(), hud.screen.height() );
-	m_panelOrigin = hud.screen.lo;
-	// the sidebar does not minimise (switchControlBarStage); a bar a script hid stays hidden
-	if( m_currentControlBarStage != CONTROL_BAR_STAGE_HIDDEN )
-		m_currentControlBarStage = CONTROL_BAR_STAGE_DEFAULT;
+	standFrameOverScreen( hud );
 
 	// what the world must not take a click through, for the group panel, InGameUI
 	IRegion2D left = hud.strip;
@@ -635,19 +870,7 @@ void ControlBar::layoutSidebar( void )
 	IRegion2D moneyAt = hud.money;
 	moneyAt.lo.x = MIN( hud.money.lo.x + REAL_TO_INT( 24 * hud.scale + 0.5f ), hud.money.hi.x - 1 );
 	placeWindowAt( money, moneyAt );
-	TextData *moneyData = moneyText( money );
-	if( moneyData != NULL )
-	{
-		if( !s_moneySaved )
-		{
-			s_moneyCentered = moneyData->centered;
-			s_moneyLeftMargin = moneyData->leftMargin;
-			s_moneySide = m_controlBarSchemeManager ? m_controlBarSchemeManager->getCurrentSide() : AsciiString::TheEmptyString;
-			s_moneySaved = TRUE;
-		}
-		moneyData->centered = FALSE;
-		moneyData->leftMargin = 0;
-	}
+	alignMoneyText( money, m_controlBarSchemeManager, FALSE );
 	placeWindowAt( barWindow( "LeftHUD" ), hud.radar );
 	if( m_radarAttackGlowWindow != NULL )
 	{
@@ -708,77 +931,7 @@ void ControlBar::layoutSidebar( void )
 	ControlBar_fitWindowTree( this, m_contextParent[ CP_OCL_TIMER ], buttons );
 	ControlBar_fitWindowTree( this, m_contextParent[ CP_BEACON ], buttons );
 
-	//
-	// The selection card, welded to the strip: the right HUD covers the card, so a click on any of it
-	// reaches its tiles (portraitBarInput), and draws nothing there itself (the card's plate is the
-	// sidebar background's).  The portrait, name, rank and health stand in `portrait`; under them the
-	// flat row on the strip holds a multi-selection's type tiles (layoutMultiSelectTiles) or a factory's
-	// queue (updateBuildQueue), never both; a single unit's upgrade cameos climb from the card's top
-	//
-	placeWindowAt( m_rightHUDWindow, hud.card );
-	// its input passes clicks off the medallion and the plate to the world (Classic keeps it once a
-	// multi-selection has set it, as before)
-	m_rightHUDWindow->winSetInputFunc( ControlBar_portraitBarInput );
-	GameWinDrawFunc noDraw =TheFunctionLexicon ? TheFunctionLexicon->gameWinDrawFunc( NAMEKEY( "W3DNoDraw" ) ) : NULL;
-	if( noDraw != NULL && m_rightHUDWindow->winGetDrawFunc() != noDraw )
-	{
-		s_classicRightHUDDraw = m_rightHUDWindow->winGetDrawFunc();
-		m_rightHUDWindow->winSetDrawFunc( noDraw );
-	}
-	// The portrait's parent spans the card: the picture in the medallion and the upgrade cameos in the
-	// tray are its children, so both stay inside it (tooltips).  A click it does not give a child goes on
-	// to the right HUD (passToParent: a type tile's, portraitBarInput).  Its painted well (the Classic
-	// 3x3) goes, and it draws the name, rank, health and the queue's progress instead
-	placeWindowAt( m_rightHUDUnitSelectParent, hud.card );
-	if( BitTest( m_rightHUDUnitSelectParent->winGetStatus(), WIN_STATUS_IMAGE ) )
-	{
-		m_rightHUDUnitSelectParent->winClearStatus( WIN_STATUS_IMAGE );
-		s_unitSelectedImageCleared = TRUE;
-	}
-	if( m_rightHUDUnitSelectParent->winGetDrawFunc() != drawSelectionCard )
-	{
-		s_classicUnitSelectedDraw = m_rightHUDUnitSelectParent->winGetDrawFunc();
-		m_rightHUDUnitSelectParent->winSetDrawFunc( drawSelectionCard );
-	}
-	if( m_rightHUDUnitSelectParent->winGetInputFunc() != passToParent )
-	{
-		s_classicUnitSelectedInput = m_rightHUDUnitSelectParent->winGetInputFunc();
-		m_rightHUDUnitSelectParent->winSetInputFunc( passToParent );
-	}
-	// the portrait at the art's own shape (120x96) in the medallion's well, which is a little wider
-	placeWindowAt( m_rightHUDCameoWindow, HudFitAspect( hud.portrait, HUD_CAMEO_ART_W, HUD_CAMEO_ART_H ) );
-
-	// a single unit's upgrades in the tray's first five tiles, each 2 in from its tile's edges
-	for( Int i = 0; i < MAX_RIGHT_HUD_UPGRADE_CAMEOS && i < HUD_TRAY_CELLS; i++ )
-		placeWindowAt( m_rightHUDUpgradeCameos[ i ], trayCameo( hud.trayCells[ i ], hud.scale ) );
-
-	// a factory's queue in the tray, ButtonQueue01..06 left to right, its Classic well art off.
-	// ponytail: the tray holds six, so the queue's seventh to ninth entries do not show (and cannot be
-	// cancelled from here); a "+3" if the owner wants them
-	GameWindow *queue = m_contextParent[ CP_BUILD_QUEUE ];
-	if( queue != NULL )
-	{
-		IRegion2D trayBox = hud.trayCells[ 0 ];
-		trayBox.hi = hud.trayCells[ HUD_TRAY_CELLS - 1 ].hi;
-		placeWindowAt( queue, trayBox );
-		if( BitTest( queue->winGetStatus(), WIN_STATUS_IMAGE ) )
-		{
-			queue->winClearStatus( WIN_STATUS_IMAGE );
-			s_queueImageCleared = TRUE;
-		}
-		for( Int i = 0; i < MAX_BUILD_QUEUE_BUTTONS; i++ )
-		{
-			AsciiString name;
-			name.format( "ButtonQueue%02d", i + 1 );
-			GameWindow *button = barWindow( name.str() );
-			if( i < HUD_TRAY_CELLS )
-				placeWindowAt( button, trayCameo( hud.trayCells[ i ], hud.scale ) );
-			else
-				hideForSidebar( button );
-		}
-	}
-	if( !m_multiSelectTiles.empty() )
-		layoutMultiSelectTiles( (Int)m_multiSelectTiles.size() );
+	layoutSelectionCard( hud );
 
 	// No idle keys and no beacon key on the sidebar (the owner's, 2026-11-20): the worker, infantry,
 	// vehicle and aircraft keys, the army key and the beacon key are hidden, their hotkeys the command

@@ -2209,6 +2209,7 @@ ControlBar::ControlBar( void )
 	}
 	m_panelOrigin.x = m_panelOrigin.y = 0;
 	m_sidebarLayout = FALSE;
+	m_phoneLayout = FALSE;
 	m_sidebarBlockSaved = FALSE;
 	m_sidebarBlockEnabled = FALSE;
 	m_keyGridLayout = FALSE;
@@ -2895,8 +2896,8 @@ Bool ControlBar::holdsRaisedRadarPoint( const GameWindow *window, Int x, Int y )
 //-------------------------------------------------------------------------------------------------
 Bool ControlBar::letsClickThrough( GameWindow *window, Int x, Int y )
 {
-	// the sidebar's blockers are its plates, rectangles to the pixel: nothing over them is the world's
-	if( m_sidebarLayout )
+	// the sidebar's and the phone's blockers are their plates, rectangles to the pixel: nothing over them is the world's
+	if( m_sidebarLayout || m_phoneLayout )
 		return FALSE;
 
 	GameWindow *frame = window->winGetParent();
@@ -3273,12 +3274,15 @@ void ControlBar::layoutPanels( void )
 	// rectangles back from this same pass, not from the sidebar's.
 	//
 	const Bool sidebar = wantsSidebarLayout();
-	if( sidebar != m_sidebarLayout )
+	// the phone's PC layout the same way: the Classic pass first, then layoutPhone moves the windows
+	const Bool phone = !sidebar && wantsPhoneLayout();
+	if( sidebar != m_sidebarLayout || phone != m_phoneLayout )
 		markUIDirty();
 	m_sidebarLayout = sidebar;
+	m_phoneLayout = phone;
 	// Key Grid comes after the Classic pass the same way, its left half moved by layoutKeyGrid, which
 	// fitRadarToMap runs below (the radar box takes the map's shape)
-	const Bool keyGrid = !sidebar && wantsKeyGridLayout();
+	const Bool keyGrid = !sidebar && !phone && wantsKeyGridLayout();
 	const Bool keyGridChanged = keyGrid != m_keyGridLayout;
 	if( keyGridChanged )
 		markUIDirty();
@@ -3294,7 +3298,10 @@ void ControlBar::layoutPanels( void )
 	{
 		restoreClassicWindows();
 		Sidebar_hide();
-		fitRadarToMap( TRUE );
+		if( phone )
+			layoutPhone();
+		else
+			fitRadarToMap( TRUE );
 	}
 
 	// the stages put the frame back here (setDefaultControlBarConfig), so it is wherever this layout left it
@@ -3428,9 +3435,10 @@ void ControlBar::fitRadarToMap( Bool fromLayout )
 	//
 	// The sidebar's radar box is a fixed well at every Minimap Size: the window takes the map's shape
 	// inside it, centred, so Radar::findDrawPositions finds nothing to letterbox.  The blocker is the
-	// sidebar's and stays; the under-attack lamp keeps the box's top right corner.
+	// sidebar's and stays; the under-attack lamp keeps the box's top right corner.  The phone's radar
+	// tower is the same fixed well.
 	//
-	if( m_sidebarLayout )
+	if( m_sidebarLayout || m_phoneLayout )
 	{
 		enum { RADAR_BEZEL = 1 };	// W3DLeftHUDDraw paints the radar a pixel inside the window
 		const IRegion2D &square = box[ RADAR_FIT_RADAR ];
@@ -3782,6 +3790,7 @@ void ControlBar::shutdownWindows( void )
 
 	// the windows come back from ControlBar.wnd as the Classic bar has them; the next layout decides
 	m_sidebarLayout = FALSE;
+	m_phoneLayout = FALSE;
 	m_sidebarHidden.clear();
 	m_sidebarBlockSaved = FALSE;
 	m_keyGridLayout = FALSE;
@@ -4275,7 +4284,8 @@ void ControlBar::update( void )
 
 	// the seat may have lost or won the sidebar since the last layout (a defeat, the match starting
 	// after the scheme was set); a scheme change usually lays the bar out again, this catches the rest
-	if( wantsSidebarLayout() != m_sidebarLayout || ( !m_sidebarLayout && wantsKeyGridLayout() != m_keyGridLayout ) )
+	if( wantsSidebarLayout() != m_sidebarLayout || ( !m_sidebarLayout && wantsPhoneLayout() != m_phoneLayout )
+			|| ( !m_sidebarLayout && !m_phoneLayout && wantsKeyGridLayout() != m_keyGridLayout ) )
 		layoutPanels();
 
 	// the scheme lays the bar out before the map is loaded, so the radar takes the map's shape here
@@ -4479,11 +4489,10 @@ void ControlBar::update( void )
 
 	// the sidebar card's name, rank and health, from the selection the bar has just settled on, and the
 	// strip's buttons by role (a transport's or a garrison's slots change without a context switch)
-	if( m_sidebarLayout )
-	{
+	if( hasSelectionCard() )
 		updateSelectionCardReadout();
+	if( m_sidebarLayout )
 		arrangeStripByRole();
-	}
 	// and Key Grid's cells by place, for the same reason, with the squad tray's switch
 	arrangeKeyGrid();
 	updateKeyGridSwitch();
@@ -6120,8 +6129,9 @@ void ControlBar::showIdleButtons( Bool show )
 		NAMEKEY( "ControlBar.wnd:ButtonSelectArmy" ),
 	};
 	// the Classic layout (HUD_LAYOUT_RETAIL) keeps the original game's worker key alone: no select
-	// army or idle infantry, vehicle and aircraft column (issue #232); their hotkeys still work
-	const Bool classic = TheGlobalData->m_hudLayout == HUD_LAYOUT_RETAIL;
+	// army or idle infantry, vehicle and aircraft column (issue #232); their hotkeys still work.  The
+	// phone's bar has them all, a phone having no hotkeys (its right tower, layoutPhone)
+	const Bool classic = TheGlobalData->m_hudLayout == HUD_LAYOUT_RETAIL && !m_phoneLayout;
 	for( Int i = 0; i < 5; i++ )
 	{
 		GameWindow *win = TheWindowManager->winGetWindowFromId( NULL, ids[ i ] );
@@ -6628,7 +6638,7 @@ void ControlBar::togglePurchaseScience( void )
 
 void ControlBar::toggleControlBarStage( void )
 {
-	if( m_sidebarLayout )
+	if( hasSelectionCard() )
 		return;
 	if(m_currentControlBarStage == CONTROL_BAR_STAGE_DEFAULT )
 		switchControlBarStage(CONTROL_BAR_STAGE_LOW);
@@ -6641,9 +6651,9 @@ void ControlBar::switchControlBarStage( ControlBarStages stage )
 {
 	if(stage < CONTROL_BAR_STAGE_DEFAULT || stage >= MAX_CONTROL_BAR_STAGES)
 		return;
-	// the sidebar does not minimise: its panels are drawn from HudLayoutRects and would stand still
-	// while the windows on them dropped away (toggleControlBarStage, restoreStageAfterScheme)
-	if( stage == CONTROL_BAR_STAGE_LOW && m_sidebarLayout )
+	// the sidebar and the phone's bar do not minimise: their panels are drawn from HudLayoutRects and
+	// would stand still while the windows on them dropped away (toggleControlBarStage, restoreStageAfterScheme)
+	if( stage == CONTROL_BAR_STAGE_LOW && hasSelectionCard() )
 		stage = CONTROL_BAR_STAGE_DEFAULT;
 	// Retail returned here during playback, so a replay never laid its observer bar out: the command
 	// grid and the portrait plate stayed up, empty, over the battlefield.  A replay is watched like

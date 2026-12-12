@@ -25118,6 +25118,74 @@ TEST(hud_layout_rects_tile_the_screen)
 	}
 }
 
+TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
+{
+	/* The phone's PC layout (HudLayoutForPhone) on 20:9, 19.5:9, 18:9 and 16:9 screens, with and without
+		 a notch and a gesture bar: every key at least TOUCH_TARGET_DP square, inside the safe area, clear of
+		 every other, and the steel to the screen's edges under them. */
+	struct Screen { Int w, h, left, top, right, bottom; };
+	const Screen screens[] =
+	{
+		{ 2400, 1080, 0, 0, 0, 0 },
+		{ 2400, 1080, 110, 0, 0, 60 },
+		{ 2340, 1080, 0, 0, 96, 48 },
+		{ 2160, 1080, 0, 0, 0, 0 },
+		{ 1920, 1080, 0, 0, 0, 0 },
+		{ 1600, 720, 0, 0, 0, 0 },
+	};
+	for( const Screen &s : screens )
+	{
+		HudLayoutRects r;
+		HudLayoutForPhone( s.w, s.h, s.left, s.top, s.right, s.bottom, &r );
+		CHECK( r.phone );
+		const Int finger = (Int)( TOUCH_TARGET_DP * TouchUI_pixelsPerDpOn( s.w, s.h ) );
+		IRegion2D safe;
+		safe.lo.x = s.left;
+		safe.lo.y = s.top;
+		safe.hi.x = s.w - s.right;
+		safe.hi.y = s.h - s.bottom;
+
+		const IRegion2D *keys[ HUD_STRIP_BUTTONS + HUD_PHONE_SELECT_KEYS + HUD_TRAY_CELLS + 5 ];
+		Int count = 0;
+		for( Int i = 0; i < HUD_STRIP_BUTTONS; ++i )
+			keys[ count++ ] = &r.stripButtons[ i ];
+		for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i )
+			keys[ count++ ] = &r.selectKeys[ i ];
+		for( Int i = 0; i < r.trayCellCount; ++i )
+			keys[ count++ ] = &r.trayCells[ i ];
+		keys[ count++ ] = &r.menuButton;
+		keys[ count++ ] = &r.diplomacyButton;
+		keys[ count++ ] = &r.beaconButton;
+		keys[ count++ ] = &r.generalButton;
+		keys[ count++ ] = &r.workerButton;
+		checkHudCells( keys, count, safe );
+		for( Int i = 0; i < count; ++i )
+			CHECK( keys[ i ]->width() >= finger && keys[ i ]->height() >= finger );
+
+		// the money glass and the card's portrait, clear of the keys round them
+		CHECK( hudRegionInside( r.money, safe ) );
+		CHECK( !hudRegionsOverlap( r.phoneTopMoney, r.phoneTopLeft ) );
+		CHECK( !hudRegionsOverlap( r.phoneTopMoney, r.phoneTopRight ) );
+		CHECK( r.medallion.width() > 0 );
+		CHECK( r.medallion.hi.x <= r.stripButtons[ 0 ].lo.x );
+		CHECK( r.medallion.lo.x >= r.radar.hi.x );
+
+		// the body runs edge to edge and the world stands on it
+		CHECK_EQ( r.phoneBody.lo.x, 0 );
+		CHECK_EQ( r.phoneBody.hi.x, s.w );
+		CHECK_EQ( r.phoneBody.hi.y, s.h );
+		CHECK_EQ( r.play.hi.y, r.phoneBody.lo.y );
+		CHECK( hudRegionInside( r.radar, r.phoneRadarTower ) );
+	}
+
+	// a 20:9 screen holds tray cells beside the portrait; 16:9 has the portrait alone
+	HudLayoutRects wide, narrow;
+	HudLayoutForPhone( 2400, 1080, 0, 0, 0, 0, &wide );
+	HudLayoutForPhone( 1920, 1080, 0, 0, 0, 0, &narrow );
+	CHECK( wide.trayCellCount >= 3 );
+	CHECK_EQ( narrow.trayCellCount, 0 );
+}
+
 TEST(sidebar_scroll_keeps_the_window_full)
 {
 	/* The sidebar's cameos scroll three to a row in a window of seven rows: the first row shown never

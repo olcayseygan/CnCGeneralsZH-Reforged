@@ -516,7 +516,7 @@ static Bool isCameraRotateMeta( GameMessage::Type meta )
 
 //-------------------------------------------------------------------------------------------------
 /** The modifiers a record does not care about.  Shift as above, and Ctrl for the camera's rotate
-	* keys: Ctrl held snaps the turn to 45 degrees (View_cameraTurnSnaps, GitHub #292), so Ctrl must
+	* keys: Ctrl held snaps the turn to 45 degrees (GitHub #292), so Ctrl must
 	* neither stop the key from starting the turn nor, let go of or pressed late, from ending it.  A
 	* player who bound something else to Ctrl and the same key keeps it: then the rotate record wants
 	* Ctrl as it is written. */

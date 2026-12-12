@@ -60,9 +60,7 @@ static void set_m_cameraBoundaryMargin( Int value )
 	}
 }
 OPTION_BOOL_ACCESSORS( m_edgeScrollInWindowedMode )
-OPTION_BOOL_ACCESSORS( m_snapCameraRotateTo45 )
 OPTION_BOOL_ACCESSORS( m_gridBuildPlacement )
-OPTION_BOOL_ACCESSORS( m_snapBuildPlacementTo45 )
 OPTION_BOOL_ACCESSORS( m_snapBuildToNeighbour )
 OPTION_BOOL_ACCESSORS( m_nudgeBuildPlacement )
 OPTION_BOOL_ACCESSORS( m_zoomToCursor )
@@ -429,23 +427,16 @@ const OptionDef TheOptionCatalog[] =
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_edgeScrollInWindowedMode, set_m_edgeScrollInWindowedMode },
 
-	// On Options > Controls in both interfaces, with the three building placement rows below it, and
-	// all four off until ticked.  Their keys are new: the old ones (SnapCameraRotateTo45,
-	// GridBuildPlacement, SnapBuildPlacementTo45) sit in every Options.ini saved while they defaulted
-	// on, as a "yes" nobody chose, and would have kept the snaps on.  GameData.ini keeps the old names.
-	{ "CameraSnapTo45",						OPT_WND( "CheckSnapCamera45" ), "GUI:SnapCamera45",
-		OPTION_BOOL, APPLY_LIVE, 0, 1,
-		get_m_snapCameraRotateTo45, set_m_snapCameraRotateTo45 },
-
+	// On Options > Controls in both interfaces, with the building placement rows below it, all off
+	// until ticked.  The key is new: the old one (GridBuildPlacement) sits in every Options.ini saved
+	// while it defaulted on, as a "yes" nobody chose.  GameData.ini keeps the old name.  The two 45
+	// degree boxes went with GitHub #292 and #300: Ctrl held is the 45 degree step for the camera and
+	// a dragged building alike, and an old CameraSnapTo45 or BuildSnapTo45 line is a key nothing reads.
 	// Off, a structure goes wherever the cursor is and the white grid lines under the ghost go
 	// with it; the red wash over cells nothing can stand on stays (W3DInGameUI::drawBuildGrid).
 	{ "BuildGrid",								OPT_WND( "CheckGridBuild" ), "GUI:GridBuild",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_gridBuildPlacement, set_m_gridBuildPlacement },
-
-	{ "BuildSnapTo45",						OPT_WND( "CheckSnapBuild45" ), "GUI:SnapBuild45",
-		OPTION_BOOL, APPLY_LIVE, 0, 1,
-		get_m_snapBuildPlacementTo45, set_m_snapBuildPlacementTo45 },
 
 	// InGameUI::snapPlacementToNeighbour: a structure dropped within a few cells of another lands
 	// flush against its edge.

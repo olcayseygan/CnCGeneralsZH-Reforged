@@ -15691,14 +15691,6 @@ TOOLTIP:EdgeScrollWindowed
 "Orijinal oyun, pencereli modda ekran kenarından kaydırmaz. İkinci bir monitörde ya da kenarlıksız modda bunu geri almak için açın."
 END
 
-GUI:SnapCamera45
-"Adımlı Kamera"
-END
-
-TOOLTIP:SnapCamera45
-"Döndürülen kamera herhangi bir yerde durmak yerine sekiz 45 derecelik yönden birine oturur. Döndürürken Shift'i basılı tutarsan o dönüşte diğer davranış geçerli olur."
-END
-
 GUI:GridBuild
 "Izgaralı İnşa"
 END
@@ -15713,14 +15705,6 @@ END
 
 TOOLTIP:NudgeBuild
 "Yeri dolu olan bir yapı, imlecin altında kırmızıya dönmek yerine sığdığı en yakın yere kayar."
-END
-
-GUI:SnapBuild45
-"Adımlı Bina"
-END
-
-TOOLTIP:SnapBuild45
-"Sürükleyerek döndürme sekiz 45 derecelik yönden birine oturur; üssün kenarı boyunca dizilen duvarlar ve savunmalar için gereken de budur."
 END
 
 GUI:SnapBuildNeighbour
@@ -17766,7 +17750,7 @@ GUI:LoadTip8
 END
 
 GUI:LoadTip9
-"Bina yerleştirirken Ctrl'yi basılı tutun, tuş basılı kaldıkça ızgaraya oturtma tersine döner."
+"Kamerayı döndürürken ya da binayı sürüklerken Ctrl'yi basılı tutun, 45 derecelik adımlarla döner. Binada ızgaraya oturtmayı da tersine çevirir."
 END
 
 GUI:LoadTip10
@@ -23159,14 +23143,6 @@ OPTIONTIP:IsometricCamera
 "Uzaktan düz bakış: birlikler ekranın üstünde de altında da aynı boydadır."
 END
 
-OPTIONTIP:SnapCamera45
-"Kamera dönüşü sekiz 45 derecelik yönde durur. Serbest döndürmek için Shift'e basılı tutun. Kutu kapalıyken Ctrl'ye basılı tutarsan o dönüş oturur."
-END
-
-OPTIONNAME:SnapCamera45
-"Adımlı Kamera Dönüşü"
-END
-
 OPTIONTIP:DrawAnchor
 "Sağ tuşla kaydırmanın başladığı yeri işaretler."
 END
@@ -23209,10 +23185,6 @@ END
 
 OPTIONTIP:NudgeBuild
 "Dolu yere konan bina kırmızıya dönmek yerine en yakın boş yere kayar."
-END
-
-OPTIONTIP:SnapBuild45
-"Yerleştirirken döndürülen bina sekiz 45 derecelik yönde durur; düz duvar ve savunma için."
 END
 
 OPTIONTIP:ChromaLighting

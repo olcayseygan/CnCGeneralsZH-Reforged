@@ -2825,8 +2825,8 @@ namespace
 		"UnderwaterClarity", "Reflections", "WaterReflectionDetail",
 		"SpeakerType", "IncomeSound", "LegacySound", "DynamicMusic",
 		"StartAtMaxZoom", "IdleWorkerCamera", "EdgeScrollWindowed", "IsometricCamera",
-		"SnapCamera45", "DrawAnchor", "MoveAnchor", "DoubleClickAttackMove", "DragTolerance",
-		"GridBuild", "SnapBuildNeighbour", "NudgeBuild", "SnapBuild45", "ChromaLighting",
+		"DrawAnchor", "MoveAnchor", "DoubleClickAttackMove", "DragTolerance",
+		"GridBuild", "SnapBuildNeighbour", "NudgeBuild", "ChromaLighting",
 		"IncomeReadout", "HudWidth", "MenuTransitionSpeed", "TargetMarkers", "HitFlash",
 		"BehindBuilding", "HealthBarColors", "AircraftAltitudeLine", "EmptyBuildingPips",
 	};

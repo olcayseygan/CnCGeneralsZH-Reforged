@@ -11715,20 +11715,6 @@ TEST(camera_heading_snaps_to_the_nearest_eighth_on_both_sides_of_zero)
 	CHECK_NEAR( View_snapAngleToEighth( -3.0f * step + 0.05f ), -3.0f * step, 0.0001f );
 }
 
-/** GitHub #292: the camera turns smoothly by default and Ctrl held snaps it; the 45 degree box keeps
-	 its meaning and Shift still flips the box for one turn.  Ctrl beats both. */
-TEST(camera_turn_snaps_with_ctrl_and_shift_flips_the_box)
-{
-	CHECK( !View_cameraTurnSnaps( FALSE, FALSE, FALSE ) );
-	CHECK( View_cameraTurnSnaps( FALSE, FALSE, TRUE ) );
-	CHECK( View_cameraTurnSnaps( FALSE, TRUE, FALSE ) );
-	CHECK( View_cameraTurnSnaps( FALSE, TRUE, TRUE ) );
-	CHECK( View_cameraTurnSnaps( TRUE, FALSE, FALSE ) );
-	CHECK( View_cameraTurnSnaps( TRUE, FALSE, TRUE ) );
-	CHECK( !View_cameraTurnSnaps( TRUE, TRUE, FALSE ) );
-	CHECK( View_cameraTurnSnaps( TRUE, TRUE, TRUE ) );
-}
-
 /** One press of a rotate key is one eighth, from whatever the heading happens to be - including a
 	 heading a script left off the grid, which is snapped first so the key never lands between two
 	 eighths. */
@@ -25993,8 +25979,7 @@ TEST(gameplay_conveniences_are_forced_on_and_left_the_catalog)
 		 keys of their own: the old ones are a "yes" in every Options.ini saved while they defaulted on. */
 	static const char *const menu[] =
 	{
-		"CameraSnapTo45", "BuildGrid", "BuildSnapTo45", "BuildSnapToNeighbour", "OpenAtMaxZoom",
-		"WheelZoomToCursor", "BuildNudge", NULL
+		"BuildGrid", "BuildSnapToNeighbour", "OpenAtMaxZoom", "WheelZoomToCursor", "BuildNudge", NULL
 	};
 	for( Int i = 0; menu[ i ] != NULL; ++i )
 	{
@@ -26009,7 +25994,7 @@ TEST(gameplay_conveniences_are_forced_on_and_left_the_catalog)
 	static const char *const retired[] =
 	{
 		"SnapCameraRotateTo45", "GridBuildPlacement", "SnapBuildPlacementTo45", "StartAtMaxZoom",
-		"ZoomToCursor", NULL
+		"ZoomToCursor", "CameraSnapTo45", "BuildSnapTo45", NULL
 	};
 	for( Int i = 0; retired[ i ] != NULL; ++i )
 		CHECK( findOptionDef( retired[ i ] ) == NULL );
@@ -27140,7 +27125,7 @@ TEST(no_options_file_is_the_classic_game_with_every_added_row_off)
 	static const char *const off[] =
 	{
 		"CleanFftWater",
-		"CameraBoundaryMargin", "EdgeScrollInWindowedMode", "CameraSnapTo45", "BuildGrid", "BuildSnapTo45",
+		"CameraBoundaryMargin", "EdgeScrollInWindowedMode", "BuildGrid",
 		"BuildSnapToNeighbour", "BuildNudge", "WheelZoomToCursor", "IsometricCamera", "OpenAtMaxZoom",
 		"DynamicMusic", "FormationDrag", "BuildWithoutWorker", "ChromaLighting", "TextureFilter", "Bloom", "MSAA",
 		"VSync", "WaterStyle", "CloudStyle", "LightingStyle", "OrderLines", "ShowNetBox", "UseShadowVolumesForSkins",

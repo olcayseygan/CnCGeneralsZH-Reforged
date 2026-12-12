@@ -248,16 +248,6 @@ Real View_stepAngleByEighths( Real angle, Int steps )
 }
 
 /**
- * Smooth turning is the default and Ctrl held snaps the turn to the eighths (GitHub #292).  The
- * SnapCameraRotateTo45 box keeps its meaning, the eighths by default, and Shift still flips the box
- * for one turn (#95).  Ctrl wins over both: with Ctrl down the turn always steps.
- */
-Bool View_cameraTurnSnaps( Bool snapOption, Bool shift, Bool ctrl )
-{
-	return ctrl || snapOption != shift;
-}
-
-/**
  * Rotate the view around the up axis by the given angle.
  */
 void View::setAngle( Real angle )

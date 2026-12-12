@@ -3863,16 +3863,15 @@ void InGameUI::update( void )
 		cameraSteps = 4.0f;
 
 	//
-	// SnapCameraRotateTo45 makes the heading discrete rather than smoothed-then-settled: the camera
+	// Ctrl held makes the heading discrete rather than smoothed-then-settled: the camera
 	// stands on an eighth and jumps to the next one, so there is no in-between heading to look at
 	// and nothing left to settle when the key comes up.  The angle is therefore not accumulated per
 	// frame at all - a press turns the view one eighth and holding the key repeats that on a fixed
 	// interval, which is what the rotate keys do in Stronghold.
 	//
 	const UnsignedInt CAMERA_SNAP_REPEAT_MS = 250;
-	// Ctrl held snaps and Shift flips the option while held, the same as on the middle-button drag
-	// (LookAtXlat, View_cameraTurnSnaps).
-	if( View_cameraTurnSnaps( TheGlobalData->m_snapCameraRotateTo45, TheKeyboard->isShift(), TheKeyboard->isCtrl() ) )
+	// The turn is smooth unless Ctrl is held, the same as on the middle-button drag (GitHub #292).
+	if( TheKeyboard->isCtrl() )
 	{
 		if( (m_cameraRotatingLeft || m_cameraRotatingRight) && m_cameraRotatingLeft != m_cameraRotatingRight
 				&& cameraNowMs - m_cameraSnapRepeatMs >= CAMERA_SNAP_REPEAT_MS )
@@ -7999,9 +7998,9 @@ Real InGameUI::computePlacementAngle( const ICoord2D *start, const ICoord2D *end
 
 	Real angle = v.toAngle();
 
-	// optional 45 degree snap (BuildSnapTo45 in Options.ini) - lines walls and
-	// defenses up with the base instead of leaving them at whatever the drag produced.
-	if( TheGlobalData->m_snapBuildPlacementTo45 )
+	// Ctrl held snaps to 45 degrees, as it does the camera (GitHub #300): lines walls and defences
+	// up with the base.  The same Ctrl flips the build grid (gridPlacementOn), the owner's choice.
+	if( TheKeyboard && TheKeyboard->isCtrl() )
 		angle = snapAngleTo45( angle );
 
 	return angle;

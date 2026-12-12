@@ -281,7 +281,6 @@ GROUP_LAYOUT = [
             check("IdleWorkerCamera", "CheckIdleWorkerCamera", MORE),
             check("EdgeScrollWindowed", "CheckEdgeScrollWindowed", MORE),
             check("IsometricCamera", "CheckIsometricCamera", MORE),
-            check("SnapCamera45", "CheckSnapCamera45", MORE),
             check("DrawAnchor", "CheckBoxDrawAnchor", MORE),
             check("MoveAnchor", "CheckBoxMoveAnchor", MORE)]),
         ("GUI:OptionsHeadOrders", [
@@ -295,8 +294,7 @@ GROUP_LAYOUT = [
             check("BuildWithoutWorker", "CheckBuildWithoutWorker"),
             check("GridBuild", "CheckGridBuild", MORE),
             check("SnapBuildNeighbour", "CheckSnapBuildNeighbour", MORE),
-            check("NudgeBuild", "CheckNudgeBuild", MORE),
-            check("SnapBuild45", "CheckSnapBuild45", MORE)]),
+            check("NudgeBuild", "CheckNudgeBuild", MORE)]),
         ("GUI:OptionsHeadDevices", [
             check("ChromaLighting", "CheckChromaLighting", MORE)])]),
 

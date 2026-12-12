@@ -2,8 +2,9 @@
 
   one-finger  the PC layout (-touch pc): one finger does everything.  A tap orders the selected humvee,
               a finger held still then drawn away pans the camera, gives no order and keeps the selection.
-  two-thumbs  the Android layout (-touch): two thumbs at once, as on a controller.  The right thumb's
-              SELECT takes what is under the crosshair; the left thumb holds the camera stick over while
+  two-thumbs  the Android layout (-touch): two thumbs at once, as on a controller, the map never touched.
+              The right thumb's SELECT takes the command center under the crosshair and a flick out of
+              UNITS queues a dozer from it; the left thumb holds the camera stick over while
               the right thumb presses MOVE, and the humvee drives to where the crosshair went.
 
 Start the game first, for example
@@ -31,6 +32,9 @@ PAN_PIXELS = 250
 PAN_STEPS = 10
 PAN_SECONDS = 1.5
 STICK_SECONDS = 1.5
+FAN_RING_DP = 132			# RADIAL_RING: from a key's centre to its fan's items
+FLICK_STEPS = 6
+FLICK_SECONDS = 0.4
 # the Android layout's dp: 1/460.8 of the height, capped by 1/819.2 of the width (TouchUI)
 DP_PER_HEIGHT = 460.8
 DP_PER_WIDTH = 819.2
@@ -110,6 +114,7 @@ def two_thumbs(control, width, height):
     stick = (round((36 + 8 + 60) * dp), round(height - (18 + 48 + 8 + 60) * dp))
     select_key = (round(width - 202 * dp), round(height - 62 * dp))
     move_key = (round(width - 166 * dp), round(height - 182 * dp))
+    produce_key = (round(width - 166 * dp), round(height - 262 * dp))
 
     look = control.send("status")["camera"]
     control.spawn(0, HUMVEE, 1, look[0] - HUMVEE_OFFSET, look[1] + HUMVEE_OFFSET)
@@ -117,6 +122,22 @@ def two_thumbs(control, width, height):
     control.send(f"touch hold 1 {select_key[0]} {select_key[1]} {TAP_MS}")
     time.sleep(1.0)
     failures += report("right thumb SELECT takes the crosshair's", selected(control) >= 1, f"{selected(control)} selected")
+
+    # the command center is selected: UNITS opens its fan, a flick toward the crosshair picks its one unit
+    money_before = control.send("objects 0")["money"]
+    centre = (width // 2, height // 2)
+    reach = FAN_RING_DP * dp
+    across = (centre[0] - produce_key[0], centre[1] - produce_key[1])
+    length = (across[0] ** 2 + across[1] ** 2) ** 0.5
+    control.send(f"touch down 1 {produce_key[0]} {produce_key[1]}")
+    for step in range(1, FLICK_STEPS + 1):
+        share = reach * step / FLICK_STEPS / length
+        control.send(f"touch move 1 {round(produce_key[0] + across[0] * share)} {round(produce_key[1] + across[1] * share)}")
+        time.sleep(FLICK_SECONDS / FLICK_STEPS)
+    control.send("touch up 1")
+    time.sleep(1.0)
+    money_after = control.send("objects 0")["money"]
+    failures += report("right thumb UNITS flick queues a unit", money_after < money_before, f"money {money_before} -> {money_after}")
     control.send("select all")
 
     start = humvee_at(control)

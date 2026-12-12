@@ -690,18 +690,21 @@ void ControlBar::layoutSelectionCard( const HudLayoutRects &hud )
 	// the portrait at the art's own shape (120x96) in the medallion's well, which is a little wider
 	placeWindowAt( m_rightHUDCameoWindow, HudFitAspect( hud.portrait, HUD_CAMEO_ART_W, HUD_CAMEO_ART_H ) );
 
-	// a single unit's upgrades in the tray's first tiles, each 2 in from its tile's edges
+	// a single unit's upgrades: the phone's small strip under the name, the sidebar's tray tiles each 2 in
+	// from its tile's edges
 	for( Int i = 0; i < MAX_RIGHT_HUD_UPGRADE_CAMEOS; i++ )
 	{
-		if( i < hud.trayCellCount )
+		if( hud.phone && i < HUD_UPGRADE_ICONS )
+			placeWindowAt( m_rightHUDUpgradeCameos[ i ], HudFitAspect( hud.upgradeIcons[ i ], HUD_CAMEO_ART_W, HUD_CAMEO_ART_H ) );
+		else if( !hud.phone && i < hud.trayCellCount )
 			placeWindowAt( m_rightHUDUpgradeCameos[ i ], trayCameo( hud.trayCells[ i ], hud.scale ) );
 		else
 			hideForSidebar( m_rightHUDUpgradeCameos[ i ] );
 	}
 
 	// a factory's queue in the tray, ButtonQueue01.. left to right, its Classic well art off.
-	// ponytail: the tray holds six at most (three on a 20:9 phone, none on a 16:9 one), so the queue's
-	// later entries do not show (and cannot be cancelled from here); a "+3" if the owner wants them
+	// ponytail: the tray holds six at most, so the queue's later entries do not show (and cannot be
+	// cancelled from here); a "+3" if the owner wants them (todo #1181)
 	GameWindow *queue = m_contextParent[ CP_BUILD_QUEUE ];
 	if( queue != NULL )
 	{
@@ -750,10 +753,10 @@ void ControlBar::layoutPhone( void )
 	// what the world must not take a click through, for the group panel and InGameUI
 	m_panelRect[ CB_PANEL_LEFT ] = hud.phoneRadarTower;
 	m_panelRect[ CB_PANEL_CENTER ] = hud.phoneBody;
-	m_panelRect[ CB_PANEL_RIGHT ] = hud.phoneSelectTower;
+	m_panelRect[ CB_PANEL_RIGHT ] = hud.phoneGridTower;
 
-	// the top: menu, chat and beacon at the left, general and the idle worker at the right, the money
-	// over the power rail between
+	// the top: menu, chat and beacon at the left, general and the idle worker at the right, the money's
+	// glass with the power rail in its foot between
 	placeWindowAt( barWindow( "ButtonOptions" ), hud.menuButton );
 	placeWindowAt( barWindow( "PopupCommunicator" ), hud.diplomacyButton );
 	placeWindowAt( barWindow( "ButtonPlaceBeacon" ), hud.beaconButton );
@@ -778,7 +781,8 @@ void ControlBar::layoutPhone( void )
 		placeWindowAt( m_radarAttackGlowWindow, lamp );
 	}
 
-	// the four selection keys two by two in the right tower, shown whatever Classic hides (showIdleButtons)
+	// the four selection keys in a row, on the bar or under the top right keys, shown whatever Classic
+	// hides (showIdleButtons)
 	static const char *const selectNames[ HUD_PHONE_SELECT_KEYS ] =
 	{
 		"ButtonSelectArmy", "ButtonIdleInfantry", "ButtonIdleVehicle", "ButtonIdleAircraft"
@@ -791,10 +795,10 @@ void ControlBar::layoutPhone( void )
 			key->winHide( FALSE );
 	}
 
-	// The blockers on the steel: the radar's over its tower, the production plate's over the body (it is
-	// disabled in ControlBar.wnd, where the command grid blocks, but the body blocks with nothing selected
-	// too), the upgrades' over the right tower and the general's over the money plate.  The plates'
-	// gaps between the top keys are the world's
+	// The blockers on the steel: the radar's over its tower, the production plate's over the bar (it is
+	// disabled in ControlBar.wnd, where the command grid blocks, but the bar blocks with nothing selected
+	// too), the upgrades' over the grid's tower and the general's over the money's glass.  The gaps
+	// between the top keys are the world's
 	placeWindowAt( barWindow( "ControlBarProBlockInputRadar" ), hud.phoneRadarTower );
 	GameWindow *bodyBlock = barWindow( "ControlBarProBlockInputProduction" );
 	if( bodyBlock != NULL )
@@ -807,11 +811,12 @@ void ControlBar::layoutPhone( void )
 		bodyBlock->winEnable( TRUE );
 		placeWindowAt( bodyBlock, hud.phoneBody );
 	}
-	placeWindowAt( barWindow( "ControlBarProBlockInputUpgrades" ), hud.phoneSelectTower );
+	placeWindowAt( barWindow( "ControlBarProBlockInputUpgrades" ), hud.phoneGridTower );
 	placeWindowAt( barWindow( "ControlBarProBlockInputGenPowerButton" ), hud.phoneTopMoney );
 
-	// the selection's commands, ButtonCommand01..07 over 08..14, and the panes that stand in for them
-	placeWindowAt( m_contextParent[ CP_COMMAND ], hud.phoneBody );
+	// the selection's commands, ButtonCommand01..07 over 08..14 in the right tower, and the panes that
+	// stand in for them
+	placeWindowAt( m_contextParent[ CP_COMMAND ], hud.phoneGridTower );
 	IRegion2D grid = hud.stripButtons[ 0 ];
 	grid.hi = hud.stripButtons[ HUD_STRIP_BUTTONS - 1 ].hi;
 	for( Int i = 0; i < HUD_STRIP_BUTTONS && i < MAX_COMMANDS_PER_SET; i++ )

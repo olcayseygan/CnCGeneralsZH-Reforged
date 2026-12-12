@@ -932,6 +932,8 @@ public:
 		screen (x, y) on one of those type tiles keeps only that type selected, and
 		with shift drops that type from the selection; FALSE when (x, y) is on no tile */
 	Bool clickMultiSelectTile( Int x, Int y );
+	/// the type tile shown at screen (x, y), its group index, or -1
+	Int multiSelectTileAt( Int x, Int y ) const;
 
 	/** how long a half-finished two key press waits for its second key, the powers tray's row and
 		the promotion screen's marked column */

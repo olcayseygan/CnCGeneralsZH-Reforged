@@ -274,7 +274,9 @@ WindowMsgHandledType ControlBar_portraitBarInput( GameWindow *window, UnsignedIn
 		const Int x = LOLONGTOSHORT( mData1 ), y = HILONGTOSHORT( mData1 );
 		const Bool onMedallion = x >= hud.medallion.lo.x && x < hud.medallion.hi.x && y >= hud.medallion.lo.y && y < hud.medallion.hi.y;
 		const Bool onPlate = x >= hud.labelPlate.lo.x && x < hud.labelPlate.hi.x && y >= hud.labelPlate.lo.y && y < hud.labelPlate.hi.y;
-		if( !onMedallion && !onPlate )
+		// the phone's tray stands over the bar on open world, so it holds a click only on a type tile
+		const Bool onTile = hud.phone && TheControlBar->multiSelectTileAt( x, y ) >= 0;
+		if( !onMedallion && !onPlate && !onTile )
 			return MSG_IGNORED;
 	}
 
@@ -292,17 +294,25 @@ WindowMsgHandledType ControlBar_portraitBarInput( GameWindow *window, UnsignedIn
 	* MSG_REMOVE_FROM_SELECTED_GROUP for the logic's group and deselectDrawable for the client's.
 	* A plain click removes every other type, shift and a click removes the clicked one. */
 //-------------------------------------------------------------------------------------------------
-Bool ControlBar::clickMultiSelectTile( Int x, Int y )
+Int ControlBar::multiSelectTileAt( Int x, Int y ) const
 {
 	if( m_currContext != CB_CONTEXT_MULTI_SELECT )
-		return FALSE;
-
+		return -1;
 	for( Int group = 0; group < m_multiSelectGroupCount && group < (Int)m_multiSelectTiles.size(); group++ )
 	{
 		GameWindow *tile = m_multiSelectTiles[ group ];
-		if( tile == NULL || tile->winIsHidden() || !tile->winPointInWindow( x, y ) )
-			continue;
+		if( tile != NULL && !tile->winIsHidden() && tile->winPointInWindow( x, y ) )
+			return group;
+	}
+	return -1;
+}
 
+//-------------------------------------------------------------------------------------------------
+Bool ControlBar::clickMultiSelectTile( Int x, Int y )
+{
+	const Int group = multiSelectTileAt( x, y );
+	if( group >= 0 )
+	{
 		const ThingTemplate *clicked = m_multiSelectGroupTemplate[ group ];
 		const Bool dropClicked = TheKeyboard->isShift();
 		// a copy: deselectDrawable takes each one out of the list being walked

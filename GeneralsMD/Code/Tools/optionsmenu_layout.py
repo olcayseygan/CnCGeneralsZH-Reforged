@@ -277,6 +277,7 @@ GROUP_LAYOUT = [
             slider("TouchDragSpeed", "LabelTouchDragSpeed", "SliderTouchDragSpeed", "ValueTouchDragSpeed"),
             check("ZoomToCursor", "CheckZoomToCursor"),
             check("CameraShake", "CheckCameraShake"),
+            check("ScreenFlashes", "CheckScreenFlashes"),
             check("StartAtMaxZoom", "CheckStartAtMaxZoom", MORE),
             check("IdleWorkerCamera", "CheckIdleWorkerCamera", MORE),
             check("EdgeScrollWindowed", "CheckEdgeScrollWindowed", MORE),
@@ -415,6 +416,8 @@ NEW_VIEWS = [
     ("CHECK", "CheckSkipIntro", "GUI:SkipIntro"),
     ("CHECK", "CheckSkipCutscenes", "GUI:SkipCutscenes"),
     ("CHECK", "CheckDisableAIContent", "GUI:DisableAIContent"),
+    # the catalog's ScreenFlashes row, a map script's white flash drawn or not (issue 313, 2026-12-12)
+    ("CHECK", "CheckScreenFlashes", "GUI:ScreenFlashes"),
     # the catalog's TouchDragSpeed row, how fast two fingers drag the map (2026-12-05); shown under touch only
     ("LABEL", "LabelTouchDragSpeed", "GUI:TouchDragSpeed"),
     ("SLIDER", "SliderTouchDragSpeed", None),
@@ -999,9 +1002,10 @@ def selfcheck():
     # the plan's 118, Key Grid's Grid Keys and Ground Relief (2026-11-27), Income Sound, Income
     # Readout and Alternate Mouse (2026-11-28), Ally Cameras, Skip Intro and Skip Cutscenes (2026-11-29),
     # No AI Content (2026-12-01), the touch controls' Map Drag Speed (2026-12-05) and Target Markers
-    # (2026-12-07), Announcer (2026-12-08), the phone's Touch Layout (2026-12-11)
-    if len(stems) != 111:
-        problems.append("%d settings on the screen, expected 111" % len(stems))
+    # (2026-12-07), Announcer (2026-12-08), the phone's Touch Layout (2026-12-11), Screen Flashes
+    # (2026-12-12)
+    if len(stems) != 112:
+        problems.append("%d settings on the screen, expected 112" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

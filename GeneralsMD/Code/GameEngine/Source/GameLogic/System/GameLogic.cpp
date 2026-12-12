@@ -53,6 +53,7 @@
 #include "Common/PerfTimer.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/Science.h"
 #include "Common/PlayerTemplate.h"
 #include "Common/Radar.h"
 #include "Common/RandomValue.h"
@@ -3723,6 +3724,52 @@ void GameLogic::writeMismatchDump( Int numPlayers, UnsignedInt crcFrame )
 		}
 		fprintf( fp, "\n" );
 	}
+
+	/* The CRC carries a player's points and not what they bought, so a purchase one machine allowed and the
+		 other refused (v5.0.0 reports 6038 and 6039, Golden Oasis, frame 7114) shows only as points
+		 apart.  What each player owns, and what scripts barred or hid, as this machine holds it now: the first
+		 line that differs between two dumps is the state the purchase was judged on. */
+	const std::vector<AsciiString> scienceNames = TheScienceStore->friend_getScienceNames();
+	fprintf( fp, "Sciences by player, as held when this file was written (rank, owned; disabled and hidden by scripts):\n" );
+	for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )
+	{
+		const Player *player = ThePlayerList->getNthPlayer( i );
+		AsciiString owned, disabled, hidden;
+		const ScienceVec &sciences = player->getSciences();
+		for( ScienceVec::const_iterator it = sciences.begin(); it != sciences.end(); ++it )
+		{
+			owned.concat( ' ' );
+			owned.concat( TheScienceStore->getInternalNameForScience( *it ) );
+		}
+		for( size_t s = 0; s < scienceNames.size(); ++s )
+		{
+			const ScienceType science = TheScienceStore->getScienceFromInternalName( scienceNames[s] );
+			if( player->isScienceDisabled( science ) )
+			{
+				disabled.concat( ' ' );
+				disabled.concat( scienceNames[s] );
+			}
+			if( player->isScienceHidden( science ) )
+			{
+				hidden.concat( ' ' );
+				hidden.concat( scienceNames[s] );
+			}
+		}
+		fprintf( fp, "%7d rank %d, owned:%s\n", i, player->getRankLevel(), owned.isEmpty() ? " none" : owned.str() );
+		if( !disabled.isEmpty() || !hidden.isEmpty() )
+			fprintf( fp, "%7s disabled:%s; hidden:%s\n", "", disabled.isEmpty() ? " none" : disabled.str(),
+				hidden.isEmpty() ? " none" : hidden.str() );
+	}
+	fprintf( fp, "\n" );
+
+	/* A map's script that names "<Local Player>" means a different player on every machine of a network game
+		 (ScriptEngine::getPlayerFromAsciiString).  v5.0.0 report 5939/5940 split on frame 0 with each machine's
+		 own player holding a shroud the others did not, on a user map: the line names any action that did it. */
+	const std::vector<AsciiString> &localPlayerActions = ScriptActions_localPlayerActions();
+	fprintf( fp, "Script actions run for <Local Player>, each machine's own player in a network game:" );
+	for( size_t i = 0; i < localPlayerActions.size(); ++i )
+		fprintf( fp, " %s", localPlayerActions[i].str() );
+	fprintf( fp, "%s\n\n", localPlayerActions.empty() ? " none" : "" );
 
 	/* What the machine was told to do between the frame before and this one (CRCSnapshot::m_commands).
 		 Same lines in both dumps and a different world: the same orders ran differently.  A line that

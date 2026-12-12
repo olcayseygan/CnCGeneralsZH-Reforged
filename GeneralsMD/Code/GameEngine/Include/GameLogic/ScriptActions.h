@@ -67,6 +67,11 @@ public:
 };  // end class ScriptActionsInterface
 extern ScriptActionsInterface *TheScriptActions;   ///< singleton definition
 
+/** The script actions this match ran with "<Local Player>" for an argument while nobody holds the keyboard
+	* seat, which is every LAN and online game: there the name is each machine's own player, so whatever logic
+	* such an action changes comes out different on every machine.  Read by the mismatch dump. */
+const std::vector<AsciiString> &ScriptActions_localPlayerActions();
+
 
 //-----------------------------------------------------------------------------
 // ScriptActions

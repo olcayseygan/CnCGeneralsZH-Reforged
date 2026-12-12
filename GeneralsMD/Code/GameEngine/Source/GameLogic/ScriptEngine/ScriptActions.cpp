@@ -171,6 +171,32 @@ static Bool apocalypseLocalFallen( void )
 
 // GLOBALS ////////////////////////////////////////////////////////////////////////////////////////
 ScriptActionsInterface *TheScriptActions = NULL;
+
+static std::vector<AsciiString> s_localPlayerActions;
+
+const std::vector<AsciiString> &ScriptActions_localPlayerActions()
+{
+	return s_localPlayerActions;
+}
+
+/* Notes an action that names "<Local Player>" while no keyboard seat is held (ScriptEngine::
+	 getPlayerFromAsciiString then answers each machine's own player).  A note only: nothing reads it but the
+	 mismatch dump, so the match plays the same with it as without. */
+static void noteLocalPlayerAction( ScriptAction *pAction )
+{
+	if( ThePlayerList->getKeyboardPlayer() != NULL )
+		return;
+	for( Int i = 0; i < pAction->getNumParameters(); ++i )
+	{
+		if( pAction->getParameter( i )->getString() != LOCAL_PLAYER )
+			continue;
+		const ActionTemplate *actionTemplate = TheScriptEngine->getActionTemplate( pAction->getActionType() );
+		const AsciiString name = actionTemplate ? actionTemplate->m_internalName : AsciiString( "unknown action" );
+		if( std::find( s_localPlayerActions.begin(), s_localPlayerActions.end(), name ) == s_localPlayerActions.end() )
+			s_localPlayerActions.push_back( name );
+		return;
+	}
+}
 GameWindow *ScriptActions::m_messageWindow = NULL;
 
 //-------------------------------------------------------------------------------------------------
@@ -206,6 +232,7 @@ void ScriptActions::reset( void )
 {
 	m_suppressNewWindows = FALSE;
 	closeWindows(FALSE); // Close victory or defeat windows.
+	s_localPlayerActions.clear();
 
 }  // end reset
 
@@ -6609,6 +6636,7 @@ void ScriptActions::doNamedSetTrainHeld( const AsciiString &locoName, const Bool
 //-------------------------------------------------------------------------------------------------
 void ScriptActions::executeAction( ScriptAction *pAction )
 {
+	noteLocalPlayerAction( pAction );
 	switch (pAction->getActionType()) {
 		default: 
 			DEBUG_CRASH(("Unknown ScriptAction type %d", pAction->getActionType())); return;

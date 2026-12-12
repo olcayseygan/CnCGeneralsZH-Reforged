@@ -1,0 +1,158 @@
+"""The two phone layouts played the way each is meant to be, against a running game's -control port.
+
+  one-finger  the PC layout (-touch pc): one finger does everything.  A tap orders the selected humvee,
+              a finger held still then drawn away pans the camera, gives no order and keeps the selection.
+  two-thumbs  the Android layout (-touch): two thumbs at once, as on a controller.  The right thumb's
+              SELECT takes what is under the crosshair; the left thumb holds the camera stick over while
+              the right thumb presses MOVE, and the humvee drives to where the crosshair went.
+
+Start the game first, for example
+  generals.exe -touch pc -win -xres 1600 -yres 720 -quickstart -noshellmap -randommap 7 -autoskirmish 4
+               -teams 2 -seed 1 -side 0 FactionAmerica -control 29751
+then run  python touch_layout_drills.py one-finger 29751 1600 720  (or two-thumbs on a -touch game).
+Each check prints PASS or FAIL; the exit code counts the failures.  The game is told to quit at the end.
+"""
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from control_client import Control  # noqa: E402
+
+HUMVEE = "AmericaVehicleHumvee"
+CONNECT_SECONDS = 180
+SETTLE_SECONDS = 4.0
+TAP_MS = 120
+HOLD_SECONDS = 0.8
+MOVE_SECONDS = 5.0
+MOVED_UNITS = 20
+HUMVEE_OFFSET = 60			# world units from the camera's point, clear of the command center
+PAN_PIXELS = 250
+PAN_STEPS = 10
+PAN_SECONDS = 1.5
+STICK_SECONDS = 1.5
+# the Android layout's dp: 1/460.8 of the height, capped by 1/819.2 of the width (TouchUI)
+DP_PER_HEIGHT = 460.8
+DP_PER_WIDTH = 819.2
+
+
+def connect(port):
+    deadline = time.time() + CONNECT_SECONDS
+    while True:
+        try:
+            return Control(port, timeout=30.0)
+        except OSError:
+            if time.time() > deadline:
+                raise
+            time.sleep(1.0)
+
+
+def humvee_at(control):
+    reply = control.send("objects 0")
+    for thing in reply.get("objects", []):
+        if thing.get("template") == HUMVEE:
+            return thing["x"], thing["y"]
+    raise LookupError(f"slot 0 owns no {HUMVEE}: {str(reply)[:300]}")
+
+
+def apart(first, second):
+    return abs(first[0] - second[0]) + abs(first[1] - second[1])
+
+
+def report(name, passed, detail):
+    print(f"{'PASS' if passed else 'FAIL'} {name}: {detail}")
+    return 0 if passed else 1
+
+
+def selected(control):
+    return control.send("status")["selected"]
+
+
+def spawn_selected_humvee(control):
+    look = control.send("status")["camera"]
+    control.spawn(0, HUMVEE, 1, look[0] - HUMVEE_OFFSET, look[1] + HUMVEE_OFFSET)
+    time.sleep(1.5)
+    control.send("select all")
+    return look
+
+
+def one_finger(control, width, height):
+    failures = 0
+    spawn_selected_humvee(control)
+    point = (width // 4, height // 4)		# open ground: the screen's middle is the command center
+
+    start = humvee_at(control)
+    control.send(f"touch hold 0 {point[0]} {point[1]} {TAP_MS}")
+    time.sleep(MOVE_SECONDS)
+    ordered = humvee_at(control)
+    failures += report("tap orders", apart(start, ordered) > MOVED_UNITS, f"{start} -> {ordered}")
+
+    camera_before = control.send("status")["camera"]
+    control.send(f"touch down 0 {point[0]} {point[1]}")
+    time.sleep(HOLD_SECONDS)
+    for step in range(1, PAN_STEPS + 1):
+        control.send(f"touch move 0 {point[0] - step * PAN_PIXELS // PAN_STEPS} {point[1]}")
+        time.sleep(PAN_SECONDS / PAN_STEPS)
+    control.send("touch up 0")
+    time.sleep(MOVE_SECONDS)
+    camera_after = control.send("status")["camera"]
+    panned = humvee_at(control)
+    failures += report("hold and drag pans", apart(camera_before, camera_after) > MOVED_UNITS,
+                       f"{camera_before} -> {camera_after}")
+    failures += report("the pan gives no order", apart(ordered, panned) <= MOVED_UNITS, f"{ordered} -> {panned}")
+    failures += report("the pan keeps the selection", selected(control) >= 1, f"{selected(control)} selected")
+    return failures
+
+
+def two_thumbs(control, width, height):
+    failures = 0
+    dp = min(height / DP_PER_HEIGHT, width / DP_PER_WIDTH)
+    stick = (round((36 + 8 + 60) * dp), round(height - (18 + 48 + 8 + 60) * dp))
+    select_key = (round(width - 202 * dp), round(height - 62 * dp))
+    move_key = (round(width - 166 * dp), round(height - 182 * dp))
+
+    look = control.send("status")["camera"]
+    control.spawn(0, HUMVEE, 1, look[0] - HUMVEE_OFFSET, look[1] + HUMVEE_OFFSET)
+    time.sleep(1.5)
+    control.send(f"touch hold 1 {select_key[0]} {select_key[1]} {TAP_MS}")
+    time.sleep(1.0)
+    failures += report("right thumb SELECT takes the crosshair's", selected(control) >= 1, f"{selected(control)} selected")
+    control.send("select all")
+
+    start = humvee_at(control)
+    camera_before = control.send("status")["camera"]
+    control.send(f"touch down 0 {stick[0]} {stick[1]}")
+    control.send(f"touch move 0 {stick[0] + round(50 * dp)} {stick[1]}")
+    time.sleep(STICK_SECONDS)
+    camera_held = control.send("status")["camera"]
+    failures += report("left thumb's stick pans", apart(camera_before, camera_held) > MOVED_UNITS,
+                       f"{camera_before} -> {camera_held}")
+    control.send(f"touch hold 1 {move_key[0]} {move_key[1]} {TAP_MS}")
+    time.sleep(1.0)
+    control.send("touch up 0")
+    time.sleep(MOVE_SECONDS)
+    end = humvee_at(control)
+    failures += report("right thumb MOVE while the left holds", apart(start, end) > MOVED_UNITS, f"{start} -> {end}")
+    return failures
+
+
+DRILLS = {"one-finger": one_finger, "two-thumbs": two_thumbs}
+
+
+def main(argv):
+    if len(argv) != 5 or argv[1] not in DRILLS:
+        print(__doc__)
+        return 2
+    drill, port, width, height = argv[1], int(argv[2]), int(argv[3]), int(argv[4])
+    control = connect(port)
+    while not control.send("status").get("inGame"):
+        time.sleep(1.0)
+    time.sleep(SETTLE_SECONDS)
+    try:
+        return DRILLS[drill](control, width, height)
+    finally:
+        control.send("quit")
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -235,7 +235,8 @@ class GameInfo
 {
 public:
 	GameInfo();
-	
+	virtual ~GameInfo();			///< the lobby room lets go of a game deleted under it
+
 	void init( void );
 	virtual void reset( void );
 

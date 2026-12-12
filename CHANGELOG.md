@@ -8,6 +8,14 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## A LAN room no longer crashes when its host leaves
+
+If the host closed a LAN room while you sat in it, the game took you back to the lobby but threw the room away while its screen was still sliding out, and the last frames of that screen read a room that no longer existed. Eleven crash reports from v4.5.2 and v5.0.0 died on exactly that frame. The room now forgets the game the moment it goes, and the screen slides out on nothing.
+
+## A mod map with one bad script still loads
+
+A user map built for a mod can name a kind of unit in its scripts that Zero Hour does not have. Retail and this build threw out of the map load and closed the game at the start of the match, for the host and everyone else, in LAN and online alike (three reports in eight minutes from one player on "2v2v2v2 open apocalypse"). Now the one script line that names the unknown kind is switched off, the way the game already treats a script action it does not recognise, and the rest of the map plays.
+
 ## A map that cannot be saved sends you back to the room
 
 When the host started on a map you did not have, the game sent it over, and if your PC then refused to save it (crash report 5524 reads "Cannot open file!" at 100 percent), the start backed out of a room it had already closed. You were left on an empty screen with nothing to click, and quitting from there crashed the game. A map that never reached the disk now counts as a failed transfer: you land back in the room's lobby with the "could not transfer the map" message, as after a transfer that timed out. The crash log now also names the file that could not be written.

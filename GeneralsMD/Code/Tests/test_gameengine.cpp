@@ -29683,6 +29683,88 @@ TEST(script_parameter_counts_are_rejected_before_allocating_or_reading_parameter
 	}
 }
 
+/* Crash reports 5116 to 5118: a user map made for a mod named a kind of object this game lacks in one
+ * of its scripts, the reader threw, and the throw took the whole game down at the start of the match.
+ * The action or condition naming it now loads (and is switched off, NO_OP or CONDITION_FALSE), the
+ * parameter reads as KINDOF_INVALID, and a known kind keeps its index, so the rest of the map plays. */
+static std::string scriptChunkWithKindOf(Int type, const char *kind)
+{
+	std::string bytes("CkMp\0\0\0\0", 8);
+	const unsigned short kindLength = (unsigned short)strlen(kind);
+	const Int id = 0, parameters = 1, parameterType = Parameter::KIND_OF_PARAM, kindIndex = 0;
+	const Int dataSize = 4 + 4 + 4 + 4 + 4 + 2 + kindLength;
+	const Real noReal = 0.0f;
+	const unsigned short version = 1;
+	bytes.append((const char *)&id, sizeof(id));
+	bytes.append((const char *)&version, sizeof(version));
+	bytes.append((const char *)&dataSize, sizeof(dataSize));
+	bytes.append((const char *)&type, sizeof(type));
+	bytes.append((const char *)&parameters, sizeof(parameters));
+	bytes.append((const char *)&parameterType, sizeof(parameterType));
+	bytes.append((const char *)&kindIndex, sizeof(kindIndex));
+	bytes.append((const char *)&noReal, sizeof(noReal));
+	bytes.append((const char *)&kindLength, sizeof(kindLength));
+	bytes.append(kind);
+	return bytes;
+}
+
+TEST(script_with_an_unknown_kindof_loads_switched_off)
+{
+	CHECK(bootOnce());
+	// the readers look the template up by type; a version 1 chunk compares no names, so a bare engine serves
+	ScriptEngine engine;
+	ScriptEngine *savedEngine = TheScriptEngine;
+	TheScriptEngine = &engine;
+	const char *kinds[] = {"INFANTRY", "MOD_ONLY_KIND"};
+	for (Int k = 0; k < 2; ++k) {
+		const Bool known = k == 0;
+		for (Int action = 0; action < 2; ++action) {
+			const Int type = action ? (Int)ScriptAction::DEBUG_MESSAGE_BOX : (Int)Condition::CONDITION_TRUE;
+			const std::string bytes = scriptChunkWithKindOf(type, kinds[k]);
+			MemoryChunkInputStream stream(bytes.data(), (Int)bytes.size());
+			DataChunkInput input(&stream);
+			DataChunkVersionType readVersion;
+			input.openDataChunk(&readVersion);
+			DataChunkInfo info;
+			info.version = 1;
+			Bool threw = FALSE;
+			Script *script = newInstance(Script);
+			OrCondition *orCondition = newInstance(OrCondition);
+			try {
+				if (action) ScriptAction::ParseActionDataChunk(input, &info, script);
+				else Condition::ParseConditionDataChunk(input, &info, orCondition);
+			} catch (...) { threw = TRUE; }
+			CHECK(!threw);
+			// a bare engine's templates take no parameters, so anything with one ends NO_OP or
+			// CONDITION_FALSE on its count; the proof here is that it loads at all, where the old reader threw
+			if (action)
+				CHECK(script->getAction() != NULL);
+			else
+				CHECK(orCondition->getFirstAndCondition() != NULL);
+			script->deleteInstance();
+			orCondition->deleteInstance();
+		}
+
+		// the parameter itself: a known kind keeps its index, an unknown one reads as no kind at all
+		const std::string bytes = scriptChunkWithKindOf(0, kinds[k]);
+		MemoryChunkInputStream stream(bytes.data(), (Int)bytes.size());
+		DataChunkInput input(&stream);
+		DataChunkVersionType readVersion;
+		input.openDataChunk(&readVersion);
+		input.readInt();
+		input.readInt();
+		Parameter *parameter = NULL;
+		try { parameter = Parameter::ReadParameter(input); } catch (...) {}
+		CHECK(parameter != NULL);
+		if (parameter) {
+			const Int expectedKind = known ? (Int)KINDOF_INFANTRY : (Int)KINDOF_INVALID;
+			CHECK_EQ(parameter->getInt(), expectedKind);
+			parameter->deleteInstance();
+		}
+	}
+	TheScriptEngine = savedEngine;
+}
+
 /* Telling a click from a drag.
  *
  * Three terms, and each of them has been wrong at some point. The screen distance was compared one

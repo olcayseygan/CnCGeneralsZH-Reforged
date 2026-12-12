@@ -7768,6 +7768,14 @@ void ShutdownLobbySeatVisuals(void)
 	resetSeatRows();
 }
 
+void ForgetLobbyRoomGame(const GameInfo *game)
+{
+	if (theRoomGame != game)
+		return;
+	DEBUG_LOG(("ForgetLobbyRoomGame - the room still held the game being deleted, dropped\n"));
+	theRoomGame = NULL;
+}
+
 static void showColor(GameWindow *window, Color color)
 {
 	if (window)

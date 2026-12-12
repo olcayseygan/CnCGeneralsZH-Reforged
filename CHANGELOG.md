@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## No more lag while a defence rides the crosshair on a phone
+
+A phone stuttered for as long as a Patriot, a Gattling Cannon or any other defence was waiting to be placed, and ran smoothly again the moment it went down. The ground it would cover was worked out afresh, all at once, every time the ghost moved half a step: two to three milliseconds a time on a desktop, many times that on a phone, and on a phone the crosshair moves with the camera, so that was nearly every frame. The new spot is now worked out a slice at a time inside a small budget each frame while the old picture stays up, and swaps in once it is whole. On a desktop it still lands in the same frame; on a slow phone it trails the ghost by a few frames instead of stalling the game.
+
 ## Units fight on their way into a tunnel
 
 A unit taking the tunnels on an attack move or to a rally point fought once it came up at the far end, but the walk to the near mouth was a plain move: it drove past whatever was shooting at it. A player saw Quad Cannons roll out of an Arms Dealer under Ranger fire and go straight into the tunnel beside it. That walk is an attack move now, and the unit goes down once the fight is done. In that test three Quads used to leave three of four Rangers standing and the Arms Dealer at half health; now they kill all four, the Arms Dealer keeps three quarters of its health, and the Quads still go through the tunnel to the rally point. The computer's GLA waves and the units it calls home through its tunnels fight on the way in too. Replays with a tunnel trip in them recorded before this change play out differently.

@@ -5,7 +5,9 @@
   two-thumbs  the Android layout (-touch): two thumbs at once, as on a controller, the map never touched.
               The right thumb's SELECT takes the command center under the crosshair and a flick out of
               UNITS queues a dozer from it; the left thumb holds the camera stick over while
-              the right thumb presses MOVE, and the humvee drives to where the crosshair went.
+              the right thumb presses MOVE, and the humvee drives to where the crosshair went; the
+              stick takes the crosshair onto open ground, a glide through BUILD's fan picks the Cold
+              Fusion Reactor and PLACE lays it there.
 
 Start the game first, for example
   generals.exe -touch pc -win -xres 1600 -yres 720 -quickstart -noshellmap -randommap 7 -autoskirmish 4
@@ -33,6 +35,10 @@ PAN_STEPS = 10
 PAN_SECONDS = 1.5
 STICK_SECONDS = 1.5
 FAN_RING_DP = 132			# RADIAL_RING: from a key's centre to its fan's items
+FAN_REST_SECONDS = 0.4
+# BUILD's fan as a USA dozer's stands on a 20:9 and a 16:9 screen, in dp from the key: out to BASE, on to the
+# Cold Fusion Reactor, the one structure a fresh base can afford with nothing standing before it
+BUILD_PATH_DP = [(20, 129), (-23, 234)]
 FLICK_STEPS = 6
 FLICK_SECONDS = 0.4
 # the Android layout's dp: 1/460.8 of the height, capped by 1/819.2 of the width (TouchUI)
@@ -115,6 +121,8 @@ def two_thumbs(control, width, height):
     select_key = (round(width - 202 * dp), round(height - 62 * dp))
     move_key = (round(width - 166 * dp), round(height - 182 * dp))
     produce_key = (round(width - 166 * dp), round(height - 262 * dp))
+    build_key = (round(width - 166 * dp), round(height - 342 * dp))
+    main_key = (round(width - (36 + 12 + 54) * dp), round(height - (18 + 8 + 54) * dp))
 
     look = control.send("status")["camera"]
     control.spawn(0, HUMVEE, 1, look[0] - HUMVEE_OFFSET, look[1] + HUMVEE_OFFSET)
@@ -124,17 +132,9 @@ def two_thumbs(control, width, height):
     failures += report("right thumb SELECT takes the crosshair's", selected(control) >= 1, f"{selected(control)} selected")
 
     # the command center is selected: UNITS opens its fan, a flick toward the crosshair picks its one unit
+    crosshair = (width // 2, height // 2)
     money_before = control.send("objects 0")["money"]
-    centre = (width // 2, height // 2)
-    reach = FAN_RING_DP * dp
-    across = (centre[0] - produce_key[0], centre[1] - produce_key[1])
-    length = (across[0] ** 2 + across[1] ** 2) ** 0.5
-    control.send(f"touch down 1 {produce_key[0]} {produce_key[1]}")
-    for step in range(1, FLICK_STEPS + 1):
-        share = reach * step / FLICK_STEPS / length
-        control.send(f"touch move 1 {round(produce_key[0] + across[0] * share)} {round(produce_key[1] + across[1] * share)}")
-        time.sleep(FLICK_SECONDS / FLICK_STEPS)
-    control.send("touch up 1")
+    flick(control, produce_key, crosshair, FAN_RING_DP * dp)
     time.sleep(1.0)
     money_after = control.send("objects 0")["money"]
     failures += report("right thumb UNITS flick queues a unit", money_after < money_before, f"money {money_before} -> {money_after}")
@@ -154,7 +154,46 @@ def two_thumbs(control, width, height):
     time.sleep(MOVE_SECONDS)
     end = humvee_at(control)
     failures += report("right thumb MOVE while the left holds", apart(start, end) > MOVED_UNITS, f"{start} -> {end}")
+
+    # the crosshair onto open ground clear of the humvee, then BUILD's fan out to a structure and PLACE lays it there
+    control.send(f"touch down 0 {stick[0]} {stick[1]}")
+    control.send(f"touch move 0 {stick[0]} {stick[1] - round(50 * dp)}")
+    time.sleep(STICK_SECONDS)
+    control.send("touch up 0")
+    money_before = control.send("objects 0")["money"]
+    path = [(round(build_key[0] + x * dp), round(build_key[1] + y * dp)) for x, y in BUILD_PATH_DP]
+    glide(control, build_key, path, rest=FAN_REST_SECONDS)
+    time.sleep(0.5)
+    control.send(f"touch hold 1 {main_key[0]} {main_key[1]} {TAP_MS}")
+    time.sleep(1.5)
+    owned = control.send("objects 0")
+    rising = [thing["template"] for thing in owned["objects"] if thing.get("underConstruction")]
+    failures += report("right thumb BUILD flick and PLACE lay a structure", bool(rising),
+                       f"money {money_before} -> {owned['money']}, rising {rising}")
     return failures
+
+
+def flick(control, key, toward, reach):
+    """One thumb from `key` straight toward `toward` for `reach` pixels, then up."""
+    across = (toward[0] - key[0], toward[1] - key[1])
+    length = (across[0] ** 2 + across[1] ** 2) ** 0.5
+    glide(control, key, [(round(key[0] + across[0] * reach / length), round(key[1] + across[1] * reach / length))])
+
+
+def glide(control, key, path, rest=0.0):
+    """One thumb down on `key`, through each point of `path` in FLICK_STEPS moves, resting `rest` seconds at each
+    (a unit rested on in UNITS queues one more every 250 ms), then up."""
+    control.send(f"touch down 1 {key[0]} {key[1]}")
+    here = key
+    for point in path:
+        for step in range(1, FLICK_STEPS + 1):
+            x = here[0] + (point[0] - here[0]) * step // FLICK_STEPS
+            y = here[1] + (point[1] - here[1]) * step // FLICK_STEPS
+            control.send(f"touch move 1 {x} {y}")
+            time.sleep(FLICK_SECONDS / FLICK_STEPS)
+        time.sleep(rest)
+        here = point
+    control.send("touch up 1")
 
 
 DRILLS = {"one-finger": one_finger, "two-thumbs": two_thumbs}

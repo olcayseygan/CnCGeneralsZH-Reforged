@@ -15919,6 +15919,14 @@ OPTIONTIP:GridKeys
 "Her komut tuşuna kendi harfiyle değil, çubuktaki yeriyle basılır. Tuş Izgarası seçilince açılır."
 END
 
+GUI:GroupProduction
+"Takıma Üret"
+END
+
+OPTIONTIP:GroupProduction
+"Bir takımı numarasıyla seçince birimlerinin tepsisi açılır; oradan ürettiğin birim o takıma katılır. Kapalıyken numara yalnızca seçer."
+END
+
 GUI:PlayerColors
 "Oyuncu Renkleri"
 END

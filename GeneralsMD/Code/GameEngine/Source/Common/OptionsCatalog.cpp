@@ -158,6 +158,8 @@ static void set_m_hudLayout( Int value )
 	TheWritableGlobalData->m_hudLayout = value;
 	TheWritableGlobalData->m_hotkeyScheme = hotkeySchemeFor( value, TheGlobalData->m_gridKeys );
 }
+static Int get_m_groupProduction( void ) { return TheGlobalData->m_groupProduction ? 1 : 0; }
+static void set_m_groupProduction( Int value ) { TheWritableGlobalData->m_groupProduction = value != 0; }
 static Int get_m_gridKeys( void ) { return TheGlobalData->m_gridKeys ? 1 : 0; }
 static void set_m_gridKeys( Int value )
 {
@@ -804,6 +806,13 @@ const OptionDef TheOptionCatalog[] =
 	{ "GridKeys",									OPT_WND( "CheckGridKeys" ), "GUI:GridKeys",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_gridKeys, set_m_gridKeys },
+
+	// Building into a squad (the owner's, 2026-12-12: off by default): the group panel's build tray for
+	// a squad picked by its number, Key Grid's squad deck and the phone's TEAM builds.  Off, a number
+	// key only selects and every unit comes out into no squad (GroupPanel_queueUnit).  Client only.
+	{ "GroupProduction",					OPT_WND( "CheckGroupProduction" ), "GUI:GroupProduction",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_m_groupProduction, set_m_groupProduction },
 
 	// How wide the interface may spread, for either layout: the whole screen, or a centred 21:9 or
 	// 16:9 area on a screen wider than that, the world still drawn edge to edge (HudAreaForScreen).

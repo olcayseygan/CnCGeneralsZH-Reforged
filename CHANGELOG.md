@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Players with another edition of Generals can join your game
+
+Online, a room is open to you only if your game data checks out the same as the host's, and part of that check was every unit and building model, byte for byte, including the ones Zero Hour borrows from the original Generals. Generals comes in more than one edition, and their model files are not byte-identical. On v5.0.0, ten of the sixty players the server saw starting a Play vs AI match had a different base Generals edition, and they and everyone else were locked out of each other's rooms with "same game version, different game data files". Repairing could not help, because nothing was broken. The check now covers what the game itself uses from a model, its bones, animations and part names and a bridge's measurements, and leaves out the surfaces that are only drawn. Two editions whose models differ only in their looks now see each other's rooms. A model whose bones really differ still keeps the two apart, since that would split the match.
+
 ## Arabic in chat and names reads the way it is written
 
 Type Arabic into the chat, a player name or a room name and the game used to draw every letter on its own, in the order you typed it, so a word came out as a row of loose letters spelled backwards. Letters now join their neighbours the way Arabic is written, lam and alef become their one ligature, vowel marks do not break a word, and a line holding Arabic runs right to left with any English words and numbers inside it still reading left to right. Persian's extra letters join too. The menus stay in English or Turkish. On a phone, and on Mac and Linux, the game's own font has no Arabic letters, so it now borrows the system's Arabic font for them instead of drawing empty boxes.

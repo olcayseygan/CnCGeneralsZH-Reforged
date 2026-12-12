@@ -347,8 +347,9 @@ static const Int MODEL_CHECKSUM_LINE_LENGTH = 1024;
 	 the folder in Documents, which outlives every reinstall, carried a model's CRC from one install or
 	 one build into the next, and a clean install was refused every online join as "another version"
 	 until the player deleted the folder.  Format 2 also keys a line on the archive's full path, so two
-	 installs sharing one Documents folder no longer share lines either. */
-static const Int MODEL_CHECKSUM_FORMAT = 2;
+	 installs sharing one Documents folder no longer share lines either.  Format 3 hashes a model's
+	 logic view (FileSystem::modelLogicView) instead of its bytes. */
+static const Int MODEL_CHECKSUM_FORMAT = 3;
 
 static AsciiString modelChecksumCacheHeader( void )
 {
@@ -453,13 +454,15 @@ static Bool isSameFile( const FileInfo &left, const FileInfo &right )
 
 //-------------------------------------------------------------------------------------------------
 /** Every model's bones place fire points, turret pivots and dock positions in logic, so a model
-	* that differs between two machines splits their match.  Each model's bytes go into the checksum
+	* that differs between two machines splits their match.  Each model's logic view
+	* (FileSystem::modelLogicView: every chunk but the meshes that are only drawn) goes into the checksum
 	* as retail resolves it: a loose model beats every archive, and a later patch archive beats an
 	* earlier one, but a model in the fork's Reforged*.big counts as the retail copy it covers.  So
 	* the rebuilt models are a download a player may skip or switch off (Options > Detailed Models)
 	* and Classic Graphics, which mounts none of them, keeps the same checksum.  That holds because
 	* Tools/artpack.py only packs a model that keeps every retail bone where retail has it: what the
-	* logic reads of a model is its bones, never its meshes.
+	* logic reads of a model is its bones, never its meshes, a bridge's pieces excepted (their
+	* vertices give the bridge its width).
 	* Reading all of them is about 375 MB, so what a model hashed to is kept in the user folder
 	* against the size and write time of the file it came from, and read again only when that file
 	* changes.
@@ -519,7 +522,13 @@ static void checksumModels( XferCRC &xferCRC )
 				Int fileSize = file->size();
 				char *contents = file->readEntireAndClose();
 				CRC modelCRC;
-				modelCRC.computeCRC( contents, fileSize );
+				if (i < modelCount)
+				{
+					const std::string view = FileSystem::modelLogicView( contents, (UnsignedInt)fileSize );
+					modelCRC.computeCRC( view.data(), (Int)view.size() );
+				}
+				else
+					modelCRC.computeCRC( contents, fileSize );
 				delete [] contents;
 				entry.crc = modelCRC.get();
 				++modelsRead;

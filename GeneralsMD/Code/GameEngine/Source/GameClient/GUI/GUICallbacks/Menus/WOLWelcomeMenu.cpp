@@ -1827,6 +1827,9 @@ static Int s_mpGeneral = -1;						///< the Challenge's general
 static Int s_mpMission = 0;
 static Int s_mpDifficulty = DIFFICULTY_NORMAL;
 static UnsignedInt s_mpSerial = 0;			///< OnlineGetMissionsDone's serial the pick was made against
+/// set while the picker stands over the LAN lobby (OpenLanMissionPicker): no server, so every mission is open
+/// and none is won, no SOLO, and CO-OP hosts a LAN room through it
+static void (*s_mpLanHost)( void ) = NULL;
 
 enum MissionCell { MP_SIDE, MP_CAMPAIGN, MP_GENERAL, MP_MISSION, MP_DIFFICULTY, MP_BACK, MP_SOLO, MP_COOP };
 struct MpCell { IRegion2D at; Int kind, index; };		///< at is on the 1080 board
@@ -1902,7 +1905,7 @@ static Mission *mpMissionAt( Campaign *c, Int index )
 static Int mpDone( Campaign *c )
 {
 	Int done = 0;
-	if (c)
+	if (c && s_mpLanHost == NULL)
 		OnlineGetMissionsDone( c->m_name, done );
 	return done;
 }
@@ -1970,8 +1973,10 @@ static IRegion2D mpLayout( void )
 		mpAdd( MP_MISSION, i, left + i * ( tileW + MP_GAP ), box.lo.y + MP_TILES_TOP, left + i * ( tileW + MP_GAP ) + tileW, box.lo.y + MP_TILES_TOP + MP_TILE_H );
 	for (Int i = 0; i < 3; ++i)
 		mpAdd( MP_DIFFICULTY, i, left + i * ( 200 + MP_GAP ), box.lo.y + MP_DIFF_TOP, left + i * ( 200 + MP_GAP ) + 200, box.lo.y + MP_DIFF_TOP + 48 );
-	static const Int keys[] = { MP_COOP, MP_SOLO, MP_BACK };
-	for (Int i = 0; i < 3; ++i)
+	static const Int onlineKeys[] = { MP_COOP, MP_SOLO, MP_BACK }, lanKeys[] = { MP_COOP, MP_BACK };
+	const Int *keys = s_mpLanHost ? lanKeys : onlineKeys;
+	const Int keyCount = s_mpLanHost ? (Int)ARRAY_SIZE( lanKeys ) : (Int)ARRAY_SIZE( onlineKeys );
+	for (Int i = 0; i < keyCount; ++i)
 	{
 		const IRegion2D k = UIStyle::boxKeyRect1080( box, i );
 		mpAdd( keys[ i ], 0, k.lo.x, k.lo.y, k.hi.x, k.hi.y );
@@ -2066,7 +2071,7 @@ static void drawMissionPicker( GameWindow *window, WinInstanceData *instData )
 			{
 				// the main menu's tile: its number, the picked one green with a lit foot; a won one has a lit
 				// corner, a locked one is dimmed
-				const Bool picked = cell.index == s_mpMission, locked = cell.index > done, won = cell.index < done;
+				const Bool picked = cell.index == s_mpMission, locked = s_mpLanHost == NULL && cell.index > done, won = cell.index < done;
 				TheDisplay->drawFillRect( r.lo.x, r.lo.y, r.hi.x - r.lo.x, r.hi.y - r.lo.y, GameMakeColor( 0, 0, 0, locked ? 90 : 150 ) );
 				if (picked)
 				{
@@ -2135,7 +2140,7 @@ static void closeMissionPicker( void )
 			TheDisplayStringManager->freeDisplayString( s_mpTexts[ k ] );
 		s_mpTexts[ k ] = NULL;
 	}
-	TheWindowManager->winSetFocus( parentWOLWelcome );
+	TheWindowManager->winSetFocus( s_mpLanHost ? NULL : parentWOLWelcome );
 }
 
 /// SOLO: the mission alone, started as the main menu starts one (a Challenge as its screen does); the hub
@@ -2231,7 +2236,10 @@ static void hostCoopMission( void )
 	TheCoopPick.difficulty = s_mpDifficulty;
 	TheCoopPick.general = campaign->isChallengeCampaign() ? s_mpGeneral : -1;
 	TheCoopContinue.until = 0;		// a pick of its own, not the last mission's sequel
-	hostCoopRoom();
+	if (s_mpLanHost)
+		s_mpLanHost();
+	else
+		hostCoopRoom();
 }
 
 /* NEXT MISSION's hold: the shell's still over the hub, from its init until the next room's co-op screen takes
@@ -2371,7 +2379,7 @@ static void mpRelease( Int x, Int y )
 				mpRepick();
 				break;
 			case MP_MISSION:
-				if (cell.index <= mpDone( mpCampaign() ))
+				if (s_mpLanHost || cell.index <= mpDone( mpCampaign() ))
 					s_mpMission = cell.index;
 				break;
 			case MP_DIFFICULTY:
@@ -2446,11 +2454,8 @@ static WindowMsgHandledType missionPickerSystem( GameWindow *window, UnsignedInt
 	return GameWinDefaultSystem( window, msg, mData1, mData2 );
 }
 
-static void openMissionPicker( void )
+static void openMissionPickerWindow( void )
 {
-	if (s_mpWindow || !OnlineCoopAvailable())
-		return;
-	OnlineRequestMissions();
 	OptionPreferences pref;
 	s_mpDifficulty = max( 0, min( 2, pref.getCampaignDifficulty() ) );
 	Int unused = 0;
@@ -2466,7 +2471,24 @@ static void openMissionPicker( void )
 	s_mpWindow->winSetInputFunc( missionPickerInput );
 	TheWindowManager->winSetModal( s_mpWindow );
 	TheWindowManager->winSetFocus( s_mpWindow );
-	DEBUG_LOG(("ONLINE MISSIONS picker open side=%d next=%d\n", s_mpSide, s_mpMission));
+	DEBUG_LOG(("%s MISSIONS picker open side=%d next=%d\n", s_mpLanHost ? "LAN" : "ONLINE", s_mpSide, s_mpMission));
+}
+
+static void openMissionPicker( void )
+{
+	if (s_mpWindow || !OnlineCoopAvailable())
+		return;
+	s_mpLanHost = NULL;
+	OnlineRequestMissions();
+	openMissionPickerWindow();
+}
+
+void OpenLanMissionPicker( void (*host)( void ) )
+{
+	if (s_mpWindow || host == NULL)
+		return;
+	s_mpLanHost = host;
+	openMissionPickerWindow();
 }
 
 /* -online scripting: -onlinemap "mission:<solo|coop>:<side>:<mission>:<difficulty>[:<general>]" makes the

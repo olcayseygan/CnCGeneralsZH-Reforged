@@ -93,6 +93,7 @@ private:
 	void updateOffsetsFromBones();
 	void calcSwayMtx(const Coord3D* offset, Matrix3D* mtx);
 	void setSwayMatrices();
+	void holdCrateShortOfItsSpot(Object* rider);
 
 	Real m_pitch;
 	Real m_roll;
@@ -112,6 +113,7 @@ private:
 	Bool m_needToUpdateRiderBones;
 	Bool m_needToUpdateParaBones;
 	Bool m_opened;
+	UnsignedInt m_crateHoldFrames;	///< frames a crate's chute has been held up short of its landing spot
 };
 
 #endif // __ParachuteContain_H_

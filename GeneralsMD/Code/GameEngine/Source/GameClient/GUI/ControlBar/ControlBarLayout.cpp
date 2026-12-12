@@ -28,6 +28,7 @@
 #include "GameClient/Image.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/TouchUI.h"
+#include "GameClient/UIStyle.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/BodyModule.h"
@@ -80,8 +81,11 @@ static void drawSelectionCard( GameWindow *window, WinInstanceData *instData )
 	TheControlBar->getHudLayoutRects( &hud );
 	const Real k = hud.scale;
 
-	// the name: one bold line, left-aligned, clipped to its rect
-	const IRegion2D &text = hud.nameText;
+	// the name: one bold line, left-aligned, shortened to fit (never cut mid-letter), over the rank's
+	// place too when there is no rank
+	IRegion2D text = hud.nameText;
+	if( s_card.rank == NULL )
+		text.hi.x = hud.rankRect.hi.x;
 	if( s_cardName == NULL )
 		s_cardName = TheDisplayStringManager->newDisplayString();
 	if( s_cardName != NULL && text.width() > 4 )
@@ -90,8 +94,9 @@ static void drawSelectionCard( GameWindow *window, WinInstanceData *instData )
 		if( s_cardName->getFont() != font )
 			s_cardName->setFont( font );
 		s_cardName->setWordWrap( 0 );
-		if( s_cardName->getText().compare( s_card.name ) != 0 )
-			s_cardName->setText( s_card.name );
+		const UnicodeString fitted = UIStyle::fitText( s_card.name, font, text.width() );
+		if( s_cardName->getText().compare( fitted ) != 0 )
+			s_cardName->setText( fitted );
 		IRegion2D clip = text;
 		s_cardName->setClipRegion( &clip );
 		Int w, h;
@@ -639,8 +644,9 @@ void ControlBar::layoutPhone( void )
 	placeWindowAt( m_contextParent[ CP_COMMAND ], hud.phoneGridTower );
 	IRegion2D grid = hud.stripButtons[ 0 ];
 	grid.hi = hud.stripButtons[ HUD_STRIP_BUTTONS - 1 ].hi;
+	// each key at the cameo's 5:4 in its well, never squeezed to the well's shape
 	for( Int i = 0; i < HUD_STRIP_BUTTONS && i < MAX_COMMANDS_PER_SET; i++ )
-		placeWindowAt( m_commandWindows[ i ], hud.stripButtons[ i ] );
+		placeWindowAt( m_commandWindows[ i ], HudFitAspect( hud.stripButtons[ i ], HUD_CAMEO_ART_W, HUD_CAMEO_ART_H ) );
 	ControlBar_fitWindowTree( this, m_contextParent[ CP_UNDER_CONSTRUCTION ], grid );
 	ControlBar_fitWindowTree( this, m_contextParent[ CP_OCL_TIMER ], grid );
 	ControlBar_fitWindowTree( this, m_contextParent[ CP_BEACON ], grid );

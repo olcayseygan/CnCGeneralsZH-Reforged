@@ -25016,8 +25016,13 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 		CHECK( r.phoneBody.height() <= (Int)( 72 * perDp ) + s.bottom );
 		CHECK( hudRegionInside( r.radar, r.phoneRadarTower ) );
 		CHECK_EQ( r.radar.width(), r.radar.height() );
+		// a command cell is as wide as the cameo's 5:4 at a key's height allows, 50 dp at the least
 		for( Int i = 0; i < HUD_STRIP_BUTTONS; ++i )
+		{
 			CHECK( hudRegionInside( r.stripButtons[ i ], r.phoneGridTower ) );
+			CHECK( r.stripButtons[ i ].width() >= (Int)( 50 * perDp ) );
+			CHECK( r.stripButtons[ i ].width() <= (Int)( 60 * perDp ) + 1 );
+		}
 		CHECK_EQ( r.phoneRadarTower.lo.x, 0 );
 		CHECK_EQ( r.phoneGridTower.hi.x, s.w );
 		CHECK( r.phoneRadarTower.lo.y < r.phoneBody.lo.y );

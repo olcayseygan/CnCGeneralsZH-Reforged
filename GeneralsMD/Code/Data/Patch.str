@@ -924,14 +924,6 @@ TOOLTIP:EdgeScrollWindowed
 "Retail refuses to scroll from the screen edge in windowed mode. Turn this on to get it back on a second monitor or in borderless."
 END
 
-GUI:SnapCamera45
-"Snap Cam. Turn"
-END
-
-TOOLTIP:SnapCamera45
-"Rotating the camera clicks to the eight 45 degree headings instead of stopping anywhere. Hold Shift while turning to get the other behaviour for that turn."
-END
-
 GUI:GridBuild
 "Grid Placement"
 END
@@ -946,14 +938,6 @@ END
 
 TOOLTIP:NudgeBuild
 "A structure whose spot is blocked slides to the nearest one it fits instead of going red under the cursor."
-END
-
-GUI:SnapBuild45
-"Snap Bldg. Turn"
-END
-
-TOOLTIP:SnapBuild45
-"Drag-to-rotate clicks to the eight 45 degree headings, which is what walls and defenses along a base edge want."
 END
 
 GUI:SnapBuildNeighbour
@@ -3131,7 +3115,7 @@ GUI:LoadTip8
 END
 
 GUI:LoadTip9
-"Hold Ctrl while placing a building to flip grid placement for as long as the key is down."
+"Hold Ctrl while turning the camera or dragging a building to step it by 45 degrees. On a building it also flips grid placement."
 END
 
 GUI:LoadTip10
@@ -8986,14 +8970,6 @@ OPTIONTIP:IsometricCamera
 "A flat view from far away: units are the same size at the top and bottom of the screen."
 END
 
-OPTIONTIP:SnapCamera45
-"Camera turns stop at the eight 45 degree directions. Hold Shift to turn freely. With the box off, hold Ctrl to snap one turn."
-END
-
-OPTIONNAME:SnapCamera45
-"Snap Camera Turn"
-END
-
 OPTIONTIP:DrawAnchor
 "Marks the spot where a right-drag scroll started."
 END
@@ -9036,10 +9012,6 @@ END
 
 OPTIONTIP:NudgeBuild
 "A building placed on a blocked spot slides to the nearest free one instead of turning red."
-END
-
-OPTIONTIP:SnapBuild45
-"Turning a building while placing it stops at the eight 45 degree directions, for straight walls and defences."
 END
 
 OPTIONTIP:ChromaLighting

@@ -217,8 +217,6 @@ static const INI::RealRange PARTITION_CELL_SIZE_RANGE = { 20.0f, 400.0f };
 	{ "UseCameraConstraints",				INI::parseBool,				NULL,			offsetof( GlobalData, m_useCameraConstraints ) },
 	{ "CameraBoundaryMargin",				INI::parseInt,				NULL,			offsetof( GlobalData, m_cameraBoundaryMargin ) },
 	{ "EdgeScrollInWindowedMode",	INI::parseBool,				NULL,			offsetof( GlobalData, m_edgeScrollInWindowedMode ) },
-	{ "SnapBuildPlacementTo45",		INI::parseBool,				NULL,			offsetof( GlobalData, m_snapBuildPlacementTo45 ) },
-	{ "SnapCameraRotateTo45",			INI::parseBool,				NULL,			offsetof( GlobalData, m_snapCameraRotateTo45 ) },
 	{ "GridBuildPlacement",				INI::parseBool,				NULL,			offsetof( GlobalData, m_gridBuildPlacement ) },
 	{ "NudgeBuildPlacement",			INI::parseBool,				NULL,			offsetof( GlobalData, m_nudgeBuildPlacement ) },
 	{ "MoneyPerMinute",						INI::parseInt,				NULL,			offsetof( GlobalData, m_moneyPerMinute ) },
@@ -1283,7 +1281,6 @@ GlobalData::GlobalData()
 	m_useCameraConstraints = TRUE;
 	m_cameraBoundaryMargin = 0;		// retail's limit; above 0 a manual pan may pull back inside limits a scripted path widened
 	m_edgeScrollInWindowedMode = FALSE;
-	m_snapCameraRotateTo45 = FALSE;
 	m_zoomToCursor = FALSE;		// the wheel zooms on the middle of the screen, as 1.04 did, until ticked
 	m_zoomSpeed = 100;				// a notch moves the camera the 60 units it always did
 	m_touchDragSpeed = 100;		// the ground stays under the fingers, as the drag always did
@@ -1299,7 +1296,6 @@ GlobalData::GlobalData()
 	m_textureFilterMode = 0;	// bilinear, as retail shipped it; anisotropic is the option's 2
 	m_anisotropyLevel = 0;		// whatever the card offers, capped at 16 in _Init_Filters
 
-	m_snapBuildPlacementTo45 = FALSE;
 	m_gridBuildPlacement = FALSE;
 	m_snapBuildToNeighbour = FALSE;
 	m_nudgeBuildPlacement = FALSE;

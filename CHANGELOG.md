@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Ctrl is the 45 degree key
+
+Turning the camera in steps and aiming a building in steps were two boxes in Options, each changing the default for every turn, and Shift flipped the camera's box for one turn. Two players on GitHub asked for one key instead. The camera now always turns smoothly, and holding Ctrl while you turn it, with the middle button or the rotate keys, steps it through the eight 45 degree headings. Dragging a building to aim it works the same way: hold Ctrl and it snaps to 45 degrees, which is what a wall along a base edge wants. On a building the same Ctrl still flips grid placement while it is held, as before. Both boxes are gone from Options, Controls, and an old setting left in your options file is ignored.
+
 ## Screen Flashes can be turned off
 
 Eastern Everglades and Rocky Rampage fake their lightning with a white flash over the whole screen, and some missions do the same for a big blast. A player on GitHub said it hurt their eyes. There never was a lightning effect in the game; it is the map's script whitening the picture. Options, Controls has a Screen Flashes box now, beside Camera Shake: untick it and the flash is not drawn while the storm and everything else on the map play as before. It only changes your own screen, so it is safe in any online game. It is on by default.

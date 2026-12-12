@@ -282,7 +282,6 @@ GROUP_LAYOUT = [
             check("IdleWorkerCamera", "CheckIdleWorkerCamera", MORE),
             check("EdgeScrollWindowed", "CheckEdgeScrollWindowed", MORE),
             check("IsometricCamera", "CheckIsometricCamera", MORE),
-            check("SnapCamera45", "CheckSnapCamera45", MORE),
             check("DrawAnchor", "CheckBoxDrawAnchor", MORE),
             check("MoveAnchor", "CheckBoxMoveAnchor", MORE)]),
         ("GUI:OptionsHeadOrders", [
@@ -296,8 +295,7 @@ GROUP_LAYOUT = [
             check("BuildWithoutWorker", "CheckBuildWithoutWorker"),
             check("GridBuild", "CheckGridBuild", MORE),
             check("SnapBuildNeighbour", "CheckSnapBuildNeighbour", MORE),
-            check("NudgeBuild", "CheckNudgeBuild", MORE),
-            check("SnapBuild45", "CheckSnapBuild45", MORE)]),
+            check("NudgeBuild", "CheckNudgeBuild", MORE)]),
         ("GUI:OptionsHeadDevices", [
             check("ChromaLighting", "CheckChromaLighting", MORE)])]),
 
@@ -329,6 +327,10 @@ GROUP_LAYOUT = [
 
 # the rail's two choices, not rows: their pane sentences are OPTIONTIP:Look and OPTIONTIP:Quality
 RAIL_STEMS = ["Look", "Quality"]
+
+# Controls whose catalog row was removed: a master that still holds one loses it on the next run.
+# The two 45 degree snap boxes went when Ctrl became the step (GitHub #292, #300, 2026-12-12).
+RETIRED_CONTROLS = ("CheckSnapCamera45", "CheckSnapBuild45")
 
 # Controls a merge, the rail, or the Quality preset took off the screen.  They stay, hidden, as the model
 # the code reads and writes: a catalog row keeps its widget and its Options.ini key, so nobody's choice
@@ -639,6 +641,8 @@ def build(layout, g=DESKTOP):
         else:
             kept.append(child)
     old.children = kept
+    for name in RETIRED_CONTROLS:
+        waiting.pop(name, None)
 
     templates = {}
     for key, name in TEMPLATES.items():
@@ -1003,9 +1007,9 @@ def selfcheck():
     # Readout and Alternate Mouse (2026-11-28), Ally Cameras, Skip Intro and Skip Cutscenes (2026-11-29),
     # No AI Content (2026-12-01), the touch controls' Map Drag Speed (2026-12-05) and Target Markers
     # (2026-12-07), Announcer (2026-12-08), the phone's Touch Layout (2026-12-11), Screen Flashes
-    # (2026-12-12)
-    if len(stems) != 112:
-        problems.append("%d settings on the screen, expected 112" % len(stems))
+    # (2026-12-12), less the two 45 degree snap boxes that Ctrl replaced (GitHub #292, #300)
+    if len(stems) != 110:
+        problems.append("%d settings on the screen, expected 110" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

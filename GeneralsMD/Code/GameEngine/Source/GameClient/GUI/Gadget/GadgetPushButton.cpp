@@ -609,6 +609,7 @@ PushButtonData * getNewPushButtonData( void )
 	p->userData = NULL;
 	p->drawBorder = FALSE;
 	p->drawClock = NO_CLOCK;
+	p->clockSeconds = -1;
 	p->drawCount = 0;
 	p->drawRepeat = FALSE;
 	p->overlayImage = NULL;
@@ -673,7 +674,7 @@ void GadgetButtonSetBorder( GameWindow *g, Color color, Bool drawBorder = TRUE )
 	* the renderer runs free, so every frame in between drew a cameo with no radial fill on it
 	* and the production progress flickered. */
 //=============================================================================
-void GadgetButtonDrawClock( GameWindow *g, Int percent, Color color )
+void GadgetButtonDrawClock( GameWindow *g, Int percent, Color color, Int seconds )
 {
 
 	if( g == NULL )
@@ -687,6 +688,7 @@ void GadgetButtonDrawClock( GameWindow *g, Int percent, Color color )
 	pData->drawClock = NORMAL_CLOCK;
 	pData->percentClock = percent;
 	pData->colorClock = color;
+	pData->clockSeconds = seconds;
 	g->winSetUserData(pData);
 
 }
@@ -694,7 +696,7 @@ void GadgetButtonDrawClock( GameWindow *g, Int percent, Color color )
 // GadgetButtonDrawInverseClock ======================================================
 /** Set to draw an inversed rectClock on the button */
 //=============================================================================
-void GadgetButtonDrawInverseClock( GameWindow *g, Int percent, Color color )
+void GadgetButtonDrawInverseClock( GameWindow *g, Int percent, Color color, Int seconds )
 {
 
 	if( g == NULL )
@@ -708,6 +710,7 @@ void GadgetButtonDrawInverseClock( GameWindow *g, Int percent, Color color )
 	pData->drawClock = INVERSE_CLOCK;
 	pData->percentClock = percent;
 	pData->colorClock = color;
+	pData->clockSeconds = seconds;
 	g->winSetUserData(pData);
 
 }
@@ -727,6 +730,7 @@ void GadgetButtonClearClock( GameWindow *g )
 		return;
 
 	pData->drawClock = NO_CLOCK;
+	pData->clockSeconds = -1;
 
 }
 

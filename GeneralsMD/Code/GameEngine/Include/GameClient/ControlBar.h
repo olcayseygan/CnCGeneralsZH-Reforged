@@ -68,6 +68,7 @@ class AudioEventRTS;
 class ControlBarSchemeManager;
 class UpgradeTemplate;
 class ProductionUpdateInterface;
+class ProductionEntry;
 class GameWindowTransitionsHandler;
 class DisplayString;
 struct HudLayoutRects;
@@ -1768,6 +1769,7 @@ extern void ControlBarLayoutUniform( GameWindow *root, Real anchorFracX, Real an
 //-------------------------------------------------------------------------------------------------
 extern Int ControlBar_secondsFromFrames( Real frames );
 extern Int ControlBar_secondsFromFramesAt( Real frames, Int logicFps );	///< ...at a rate you name
+extern Int ControlBar_productionSecondsLeft( const ProductionEntry *entry, Player *owner );	///< a queue entry's seconds left, as the production list counts them
 
 //-------------------------------------------------------------------------------------------------
 /** What the build card's draw (W3DCommandBarHelpPopupDraw) puts beside the .wnd's texts: the price and

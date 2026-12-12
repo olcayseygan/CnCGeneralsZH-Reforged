@@ -517,6 +517,11 @@ static GameWindow *theTouchRows = NULL, *theChatList = NULL, *theChatEntry = NUL
 static Int theRowFirst = 0, theRowCarry = 0, theRowCount = 0, theRowsShown = 1, theRowPitch = 1;
 static Int theChatSeen = 0;
 static MenuBox::TextPool theTouchWords;
+/// a player's sheet wears their side's steel (TouchSteel), the promotion page's; a watcher's keeps the menus' look
+static Bool theSteel = FALSE;
+static const Color STEEL_LIT = GameMakeColor( 0, 227, 255, 255 );	///< the promotion page's cyan on its main key
+static const Real STEEL_KEY_PAD_DP = 10.0f;		///< across, from a steel key's edge to its word
+static const Real STEEL_ROW_GAP_DP = 4.0f;		///< between two players' tags
 
 void ShowDiplomacy( Bool immediate );
 
@@ -576,18 +581,35 @@ static UIStyle::KeyState touchKeyState( Int action, Int arg )
 	return thePressedAction == action && thePressedArg == arg ? UIStyle::KEY_PRESSED : UIStyle::KEY_NORMAL;
 }
 
+/// a key in the side's bezel, its word in capitals cut to fit inside it, centred
+static void steelKey( const IRegion2D &box, const UnicodeString &label, Bool pressed, Color ink )
+{
+	TouchSteel::bezel( box, pressed, FALSE );
+	GameFont *font = touchBody( TRUE );
+	const Int room = max( 1, box.hi.x - box.lo.x - 2 * TouchUI_dp( STEEL_KEY_PAD_DP ) );
+	touchWords( UIStyle::fitText( UIStyle::capitals( label ), font, room ), font, ( box.lo.x + box.hi.x ) / 2,
+		( box.lo.y + box.hi.y ) / 2, ink, MenuBox::CENTRE );
+}
+
 /// a key drawn and kept for the presses; its word in capitals
 static void touchKey( const IRegion2D &box, const UnicodeString &label, Int action, Int arg, Bool primary = FALSE )
 {
-	UIStyle::menuKey( box, theTouchWords.get( UIStyle::capitals( label ) ), touchKeyState( action, arg ), primary );
+	if (theSteel)
+		steelKey( box, label, touchKeyState( action, arg ) == UIStyle::KEY_PRESSED, primary ? STEEL_LIT : UIStyle::INK );
+	else
+		UIStyle::menuKey( box, theTouchWords.get( UIStyle::capitals( label ) ), touchKeyState( action, arg ), primary );
 	const TouchKey key = { box, action, arg };
 	theTouchKeys.push_back( key );
 }
 
-/// a toggle: a tab, the open one lit
+/// a toggle: a tab, the open one lit (in steel held in, its word green)
 static void touchToggle( const IRegion2D &box, const UnicodeString &label, Bool open, Int action, Int arg )
 {
-	UIStyle::menuTab( box, theTouchWords.get( UIStyle::capitals( label ) ), open, touchKeyState( action, arg ) == UIStyle::KEY_PRESSED );
+	const Bool pressed = touchKeyState( action, arg ) == UIStyle::KEY_PRESSED;
+	if (theSteel)
+		steelKey( box, label, open || pressed, open ? UIStyle::ACTIVE : UIStyle::INK );
+	else
+		UIStyle::menuTab( box, theTouchWords.get( UIStyle::capitals( label ) ), open, pressed );
 	const TouchKey key = { box, action, arg };
 	theTouchKeys.push_back( key );
 }
@@ -629,7 +651,17 @@ static void drawTouchRow( const IRegion2D &row, Int slotNum, Bool zebra, Bool ma
 	if (slot == NULL || player == NULL)
 		return;
 	const Bool local = slotNum == TheGameInfo->getLocalSlotNum();
-	UIStyle::menuRow( row, local ? UIStyle::ROW_LOCAL : UIStyle::ROW_PLAIN, zebra );
+	if (theSteel)
+	{
+		// each seat its own tag, a hair apart; one's own with the lit edge
+		const Int half = TouchUI_dp( STEEL_ROW_GAP_DP ) / 2;
+		const IRegion2D tag = MenuBox::region( row.lo.x, row.lo.y + half, row.hi.x, row.hi.y - half );
+		TouchSteel::tag( tag );
+		if (local)
+			MenuBox::outline( tag, UIStyle::EDGE_LIT );
+	}
+	else
+		UIStyle::menuRow( row, local ? UIStyle::ROW_LOCAL : UIStyle::ROW_PLAIN, zebra );
 	const Int rowH = row.hi.y - row.lo.y, ym = ( row.lo.y + row.hi.y ) / 2;
 	const Int pad = TouchUI_dp( 6.0f ), gap = TouchUI_gap();
 	const Bool inGame = seatInGame( slot, slotNum );
@@ -646,7 +678,7 @@ static void drawTouchRow( const IRegion2D &row, Int slotNum, Bool zebra, Bool ma
 	UIStyle::coverImage( UIStyle::factionPortrait( armyTemplate ), pic.lo.x, pic.lo.y, ps, ps, &pic );
 	if (out)
 		MenuBox::fill( pic, GameMakeColor( 0, 0, 0, 150 ) );
-	MenuBox::outline( pic, UIStyle::FRAME );
+	MenuBox::outline( pic, theSteel ? GameMakeColor( 0, 0, 0, 220 ) : UIStyle::FRAME );
 
 	const Color colour = TheMultiplayerSettings->getColor( slot->getApparentColor() )->getColor();
 	const Int stripeX = pic.hi.x + TouchUI_dp( 10.0f ), stripeW = TouchUI_dp( 6.0f );
@@ -669,9 +701,11 @@ static void drawTouchRow( const IRegion2D &row, Int slotNum, Bool zebra, Bool ma
 			right -= wordKey + gap;
 		}
 	}
-	if (mayGiveTo( slotNum, player, mayGive ))
+	// the gift only where the name keeps a few letters beside it: the keys never run over the picture
+	const Int sendW = TouchUI_dp( 96.0f ), amountW = TouchUI_dp( 96.0f ), nameFloor = TouchUI_dp( 64.0f );
+	const Int giftW = sendW + gap + keyH + amountW + keyH + gap;
+	if (mayGiveTo( slotNum, player, mayGive ) && right - giftW >= nameX + nameFloor)
 	{
-		const Int sendW = TouchUI_dp( 96.0f ), amountW = TouchUI_dp( 96.0f );
 		touchKey( MenuBox::region( right - sendW, keyTop, right, keyTop + keyH ), TheGameText->fetch( "GUI:MoneyTransferSend" ), TA_GIFT_SEND, slotNum );
 		right -= sendW + gap;
 		touchKey( MenuBox::region( right - keyH, keyTop, right, keyTop + keyH ), UnicodeString( u"+" ), TA_GIFT_PLUS, slotNum );
@@ -923,10 +957,26 @@ static void drawTouchChat( const TouchBox::Sheet &s )
 	const Bool empty = theChatList == NULL || GadgetListBoxGetNumEntries( theChatList ) == 0;
 	if (theChatList)
 	{
+		// on steel the list draws no ground or frame of its own: the tag under it is the panel
+		static Int dressedSteel = -1;
+		if (dressedSteel != (Int)theSteel)
+		{
+			dressedSteel = (Int)theSteel;
+			if (theSteel)
+			{
+				const Color none = WIN_COLOR_UNDEFINED, picked = UIStyle::withAlpha( UIStyle::EDGE, 90 );
+				GadgetListBoxSetColors( theChatList, none, none, picked, none, none, none, picked, none, none, none, picked, none );
+			}
+			else
+				UIStyle::setMenuListBox( theChatList );
+		}
 		theChatList->winHide( empty );
 		touchPlace( theChatList, history );
 	}
-	MenuBox::outline( history, UIStyle::withAlpha( UIStyle::FRAME, 140 ) );
+	if (theSteel)
+		TouchSteel::tag( history );
+	else
+		MenuBox::outline( history, UIStyle::withAlpha( UIStyle::FRAME, 140 ) );
 	if (empty)
 		touchWords( TheGameText->fetch( "GUI:TouchChatEmpty" ), touchBody(), ( history.lo.x + history.hi.x ) / 2, ( history.lo.y + history.hi.y ) / 2,
 			UIStyle::MUTED, MenuBox::CENTRE );
@@ -935,9 +985,18 @@ static void drawTouchChat( const TouchBox::Sheet &s )
 	const IRegion2D send = TouchBox::sheetKey( s, 0 );
 	touchKey( send, TheGameText->fetch( "GUI:TouchChatSend" ), TA_SEND, 0, TRUE );
 	const IRegion2D field = MenuBox::region( s.keys.lo.x, s.keys.lo.y, send.lo.x - gap, s.keys.hi.y );
-	MenuBox::fill( field, GameMakeColor( 0, 0, 0, 200 ) );
 	const Bool focused = theChatEntry != NULL && TheWindowManager->winGetFocus() == theChatEntry;
-	MenuBox::outline( field, focused ? UIStyle::EDGE_LIT : UIStyle::EDGE );
+	if (theSteel)
+	{
+		TouchSteel::tag( field );
+		if (focused)
+			MenuBox::outline( field, UIStyle::EDGE_LIT );
+	}
+	else
+	{
+		MenuBox::fill( field, GameMakeColor( 0, 0, 0, 200 ) );
+		MenuBox::outline( field, focused ? UIStyle::EDGE_LIT : UIStyle::EDGE );
+	}
 	const Int inset = TouchUI_dp( 12.0f );
 	touchPlace( theChatEntry, MenuBox::region( field.lo.x + inset, field.lo.y, field.hi.x - inset, field.hi.y ) );
 }
@@ -957,7 +1016,16 @@ static void touchSheetDraw( GameWindow *window, WinInstanceData *instData )
 	const Bool watcherPlayers = players && localWatching() && TheControlBar->getControlBarSchemeManager()->getTabPanelImage() != NULL;
 	// a player's rows run to the sheet's foot; the Communicator's line and a watcher's facts take the key row
 	const TouchBox::Sheet s = placedSheet( !players || watcherPlayers );
-	TouchBox::drawSheet( s, NULL, touchKeyState( TA_BACK, 0 ), FALSE );
+	theSteel = !localWatching() && TouchSteel::use( ThePlayerList->getLocalPlayer() );
+	if (theSteel)
+	{
+		// edge to edge on the side's plate, the bar its hanging plate across the top, as the promotion page
+		TouchSteel::backdrop();
+		TouchSteel::bar( MenuBox::region( 0, s.barBottom - TouchBox::barBottom(), TheDisplay->getWidth(), s.barBottom ) );
+		steelKey( s.back, TheGameText->fetch( "GUI:Back" ), touchKeyState( TA_BACK, 0 ) == UIStyle::KEY_PRESSED, UIStyle::INK );
+	}
+	else
+		TouchBox::drawSheet( s, NULL, touchKeyState( TA_BACK, 0 ), FALSE );
 	const TouchKey back = { s.back, TA_BACK, 0 };
 	theTouchKeys.push_back( back );
 

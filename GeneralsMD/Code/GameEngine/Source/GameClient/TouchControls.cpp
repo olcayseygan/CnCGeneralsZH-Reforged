@@ -5968,10 +5968,20 @@ static Bool pcLayoutLive( void )
 		&& TheTacticalView != NULL && TheInGameUI != NULL && TheInGameUI->getInputEnabled();
 }
 
-/* The mouse's press on the map in the PC layout: held still TOUCH_LONG_PRESS_MS it is a right click
-	 there (the window system does the same over its windows), and its lift then clicks nothing. */
-struct PcPress { Bool down; Bool moved; Bool taken; ICoord2D at; UnsignedInt since; };
-static PcPress thePcPress = { FALSE, FALSE, FALSE, { 0, 0 }, 0 };
+/* The mouse's press on the map in the PC layout, the whole game under one finger: a tap is a left click,
+	 a drag the box, and held still TOUCH_LONG_PRESS_MS the finger becomes the right button there (the
+	 window system does the same over its windows).  Lifted where it was held it is the right click, the
+	 order; drawn away first it is the right drag, the camera's pan, as on the desktop. */
+struct PcPress { Bool down; Bool moved; Bool taken; Bool rightHeld; ICoord2D at; UnsignedInt since; UnsignedInt rightTime; };
+static PcPress thePcPress = { FALSE, FALSE, FALSE, FALSE, { 0, 0 }, 0, 0 };
+
+static void appendPcRightButton( GameMessage::Type type, const ICoord2D &at, UnsignedInt time )
+{
+	GameMessage *msg = TheMessageStream->appendMessage( type );
+	msg->appendPixelArgument( at );
+	msg->appendIntegerArgument( 0 );
+	msg->appendIntegerArgument( time );
+}
 
 static void pcLongPress( void )
 {
@@ -5980,14 +5990,19 @@ static void pcLongPress( void )
 		return;
 	thePcPress.taken = TRUE;
 	forgetMousePress();
-	const GameMessage::Type presses[] = { GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN, GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_UP };
-	for (Int i = 0; i < 2; ++i)
-	{
-		GameMessage *msg = TheMessageStream->appendMessage( presses[ i ] );
-		msg->appendPixelArgument( thePcPress.at );
-		msg->appendIntegerArgument( 0 );
-		msg->appendIntegerArgument( TheMouse->getMouseStatus()->time );	// one time for both: a click, never a hold
-	}
+	thePcPress.rightTime = TheMouse->getMouseStatus()->time;
+	thePcPress.rightHeld = TRUE;
+	appendPcRightButton( GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN, thePcPress.at, thePcPress.rightTime );
+}
+
+/// the held right button let go: at the press's own time when the finger stayed put, so it is a click
+static void pcRightLift( const ICoord2D &at )
+{
+	if (!thePcPress.rightHeld)
+		return;
+	thePcPress.rightHeld = FALSE;
+	const UnsignedInt time = thePcPress.moved ? TheMouse->getMouseStatus()->time : thePcPress.rightTime;
+	appendPcRightButton( GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_UP, thePcPress.moved ? at : thePcPress.at, time );
 }
 
 /// the PC layout's share of the translator: the gesture, the long press, and nothing of the keys
@@ -5999,7 +6014,12 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 			if (pcLayoutLive())
 			{
 				if (theGestureOn)
+				{
+					// a second finger makes the pan and pinch: the held right button lets go, as a drag
+					thePcPress.moved = TRUE;
+					pcRightLift( thePcPress.at );
 					followGesture();
+				}
 				pcLongPress();
 			}
 			return KEEP_MESSAGE;
@@ -6008,6 +6028,7 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 		case GameMessage::MSG_RAW_MOUSE_LEFT_DOUBLE_CLICK:
 		{
 			const ICoord2D &at = msg->getArgument( 0 )->pixel;
+			pcRightLift( at );		// a lift that never came lets the right button go first
 			thePcPress.down = FALSE;
 			if (GeneralsExpPoints_touchBack( at.x, at.y, TRUE ))
 				return DESTROY_MESSAGE;
@@ -6029,7 +6050,9 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 				thePcPress.moved = TRUE;
 			const Bool held = grabOf( TOUCH_POINTER_MOUSE ) != NULL || thePcPress.taken;
 			TouchControls_pointerMove( TOUCH_POINTER_MOUSE, at.x, at.y );
-			return held ? DESTROY_MESSAGE : KEEP_MESSAGE;
+			// the held right button's pan follows the pointer's position, never the left button's drag
+			const Bool rightPan = thePcPress.rightHeld && msg->getType() == GameMessage::MSG_RAW_MOUSE_POSITION;
+			return held && !rightPan ? DESTROY_MESSAGE : KEEP_MESSAGE;
 		}
 
 		case GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP:
@@ -6038,6 +6061,7 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 			if (GeneralsExpPoints_touchBack( at.x, at.y, FALSE ))
 				return DESTROY_MESSAGE;
 			const Bool held = grabOf( TOUCH_POINTER_MOUSE ) != NULL || (thePcPress.down && thePcPress.taken);
+			pcRightLift( at );
 			thePcPress.down = FALSE;
 			TouchControls_pointerUp( TOUCH_POINTER_MOUSE, at.x, at.y );
 			return held ? DESTROY_MESSAGE : KEEP_MESSAGE;

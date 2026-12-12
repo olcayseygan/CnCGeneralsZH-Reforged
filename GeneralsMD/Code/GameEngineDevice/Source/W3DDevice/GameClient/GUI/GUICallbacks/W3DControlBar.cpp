@@ -971,8 +971,12 @@ static void drawPhoneBackground( void )
 	for( Int each = 0; each < HUD_PHONE_SELECT_KEYS; each++ )
 		drawPhoneWell( r.selectKeys[ each ], sheet, unit );
 
-	drawPhoneWell( r.medallion, sheet, unit );
-	drawPhoneWell( r.healthBar, sheet, 0 );
+	// the card's portrait and health only once something is selected: with nothing they were two empty holes
+	if( TheControlBar->getCurrentContext() != CB_CONTEXT_NONE )
+	{
+		drawPhoneWell( r.medallion, sheet, unit );
+		drawPhoneWell( r.healthBar, sheet, 0 );
+	}
 
 	static NameKeyType queueID = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:ProductionQueueWindow" );
 	GameWindow *queue = TheWindowManager->winGetWindowFromId( NULL, queueID );

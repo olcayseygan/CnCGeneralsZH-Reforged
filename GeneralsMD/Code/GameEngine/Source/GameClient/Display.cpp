@@ -136,12 +136,14 @@ namespace
 {
 	const Real PHONE_FOOT_DP = 4.0f;				///< the least room under the bar where the OS keeps none
 	const Real PHONE_PAD_DP = 6.0f;					///< round the bar's row and the towers' contents
-	const Real PHONE_CELL_W_DP = 50.0f;
+	const Real PHONE_CELL_W_DP = 60.0f;				///< a command cell: the cameo's own 5:4 at the key's height
+	const Real PHONE_CELL_LEAST_W_DP = 50.0f;	///< narrowed to this at most where the card needs the room
 	const Real PHONE_CELL_GAP_DP = 4.0f;
 	const Real PHONE_ROW_GAP_DP = 6.0f;			///< between the grid's two rows
 	const Real PHONE_TOWER_PAD_DP = 10.0f;		///< a tower's steel past its contents' inner edge
 	const Real PHONE_PANEL_GAP_DP = 12.0f;
 	const Real PHONE_KEY_GAP_DP = 6.0f;			///< between the selection keys, and the tray's cells
+	const Int PHONE_TRAY_LEAST_CELLS = 4;			///< the tray over the card keeps room for this many keys
 	const Real PHONE_PORTRAIT_W_DP = 56.0f;
 	const Real PHONE_LABEL_W_DP = 120.0f;
 	const Real PHONE_LABEL_GAP_DP = 8.0f;
@@ -176,7 +178,6 @@ void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int in
 	auto px = [ perDp ]( Real dp ) { return (Int)( dp * perDp + 0.5f ); };
 	const Int key = px( TOUCH_TARGET_DP );
 	const Int pad = px( PHONE_PAD_DP );
-	const Int cellW = px( PHONE_CELL_W_DP );
 	const Int cellGap = px( PHONE_CELL_GAP_DP );
 	const Int rowGap = px( PHONE_ROW_GAP_DP );
 	const Int towerPad = px( PHONE_TOWER_PAD_DP );
@@ -204,6 +205,22 @@ void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int in
 	const Int gridTop = rowBottom - 2 * key - rowGap;
 	const Int towerTop = gridTop - pad;
 	const Int radarRight = left + ( rowBottom - gridTop );
+
+	// The command cells at the cameo's own 5:4, narrower only as far as the card between the towers needs
+	// (with the selection keys after it where they still fit at the narrowest cell), never under
+	// PHONE_CELL_LEAST_W_DP; the buttons are fitted to 5:4 inside them (layoutPhone)
+	const Int trayLeastW = PHONE_TRAY_LEAST_CELLS * key + ( PHONE_TRAY_LEAST_CELLS - 1 ) * keyGap;
+	const Int cardW = MAX( trayLeastW, px( PHONE_PORTRAIT_W_DP ) + px( PHONE_LABEL_GAP_DP ) + px( PHONE_LABEL_W_DP ) );
+	const Int selectWidth = HUD_PHONE_SELECT_KEYS * key + ( HUD_PHONE_SELECT_KEYS - 1 ) * keyGap;
+	auto cellFitting = [ & ]( Int beside )
+	{
+		const Int gridRoom = right - ( radarRight + towerPad + panelGap + cardW + beside + panelGap + towerPad );
+		return ( gridRoom - ( HUD_GRID_COLUMNS - 1 ) * cellGap ) / HUD_GRID_COLUMNS;
+	};
+	const Int leastCell = px( PHONE_CELL_LEAST_W_DP );
+	const Int selectFitting = cellFitting( panelGap + selectWidth );
+	const Int cellFits = selectFitting >= leastCell ? selectFitting : cellFitting( 0 );
+	const Int cellW = MAX( leastCell, MIN( px( PHONE_CELL_W_DP ), cellFits ) );
 	const Int gridLeft = right - ( HUD_GRID_COLUMNS * cellW + ( HUD_GRID_COLUMNS - 1 ) * cellGap );
 
 	setRegion( &out->phoneBody, 0, barTop, screenWidth, screenHeight );
@@ -274,7 +291,6 @@ void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int in
 
 	// The selection keys in a row on the bar after the card, or where a 16:9 or 18:9 bar has no room for
 	// them, a row under the general and the worker
-	const Int selectWidth = HUD_PHONE_SELECT_KEYS * key + ( HUD_PHONE_SELECT_KEYS - 1 ) * keyGap;
 	const Bool onBar = labelRight + panelGap + selectWidth <= centreRight;
 	const Int selectLeft = onBar ? labelRight + panelGap : right - selectWidth;
 	const Int selectTop = onBar ? rowTop : keyFoot + topGap;

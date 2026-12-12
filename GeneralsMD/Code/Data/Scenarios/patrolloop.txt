@@ -1,0 +1,31 @@
+# A shift route closed on its first point is a patrol (GitHub #303). Two Scorpions are shift-moved
+# round a triangle and then shift-moved back onto its first corner, which closes the list; two Quad
+# Cannons get the same kind of triangle and a last click somewhere else, which is an ordinary list.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -map "Maps\Alpine Assault\Alpine Assault.map" -autoskirmish 2 -takeover
+#     -side 0 FactionGLA -side 1 FactionAmerica -seed 1 -maxframes 3600
+#     -scenario patrolloop -logPrefix patrolloop_
+#
+# The log's "order queue:" lines show the Scorpions' list closed and going round again. The arrive
+# lines watched from late frames are the proof: the Scorpions come back to their first corner after
+# every lap, while the Quad Cannons, whose list ended at its last point, never see theirs again.
+#
+# See mobstress.txt for the line grammar.
+
+30    spawn            0  GLATankScorpion          2  760 920   30
+30    spawn            0  GLAVehicleQuadCannon     2  760 880   30
+
+60    shiftmove        0  GLATankScorpion           1000 900
+61    shiftmove        0  GLATankScorpion           1100 1150
+62    shiftmove        0  GLATankScorpion           900 1250
+63    shiftmove        0  GLATankScorpion           1010 905
+
+60    shiftmove        0  GLAVehicleQuadCannon      800 1400
+61    shiftmove        0  GLAVehicleQuadCannon      1000 1500
+62    shiftmove        0  GLAVehicleQuadCannon      700 1600
+63    shiftmove        0  GLAVehicleQuadCannon      600 1350
+
+1200  arrive           0  GLATankScorpion           1000 900 120
+2400  arrive           0  GLATankScorpion           1000 900 120
+1200  arrive           0  GLAVehicleQuadCannon      800 1400 120

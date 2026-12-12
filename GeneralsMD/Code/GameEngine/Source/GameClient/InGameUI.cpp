@@ -5961,18 +5961,24 @@ void InGameUI::addQueuedOrderTail( OrderHint& hint, const OrderChain& chain, con
 {
 	// what each leg starts from, so snapOrderHintsToOutlines can put that end on an outline too.  An
 	// upgrade or ability is used where the step before ends and passes that step's target on
+	// A patrol (GitHub #303) draws its whole route once more after what is owed, so the thread closes
+	// into the ring the units keep walking.
 	ObjectID fromTarget = hint.target;
-	for( std::vector<QueuedOrder>::const_iterator order = chain.m_pending.begin();
-			 order != chain.m_pending.end(); ++order )
+	const std::vector<QueuedOrder> *lists[] = { &chain.m_pending, chain.m_patrol ? &chain.m_route : NULL };
+	for( Int list = 0; list < (Int)ARRAY_SIZE( lists ) && lists[ list ] != NULL; ++list )
 	{
-		if( !getQueuedOrderHint( *order, hint ) )
-			continue;
+		for( std::vector<QueuedOrder>::const_iterator order = lists[ list ]->begin();
+				 order != lists[ list ]->end(); ++order )
+		{
+			if( !getQueuedOrderHint( *order, hint ) )
+				continue;
 
-		hint.fromTarget = fromTarget;
-		addOrderHint( hint, previous );
-		hint.from = hint.to;
-		if( hint.kind != ORDER_HINT_ABILITY && hint.kind != ORDER_HINT_UPGRADE )
-			fromTarget = hint.target;
+			hint.fromTarget = fromTarget;
+			addOrderHint( hint, previous );
+			hint.from = hint.to;
+			if( hint.kind != ORDER_HINT_ABILITY && hint.kind != ORDER_HINT_UPGRADE )
+				fromTarget = hint.target;
+		}
 	}
 	hint.fromTarget = INVALID_ID;
 }

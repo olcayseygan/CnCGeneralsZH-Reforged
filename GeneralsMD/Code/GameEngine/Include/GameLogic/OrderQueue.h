@@ -39,6 +39,10 @@
 // with shift is the other way round: it goes on the ground and is paid for at once, and the builder's
 // step is to go and put it up when its list gets there.
 //
+// A shift move or attack move back onto the list's first point closes it into a patrol (GitHub #303):
+// that click is not a step of its own, and the whole list starts over each time it is done, until an
+// order without shift ends it.
+//
 // Everything here is logic state: it is saved with the player, and a replay rebuilds it from the
 // recorded messages.
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -106,6 +110,8 @@ struct OrderChain
 	UnsignedInt							m_settledFrames;		///< how many frames in a row nobody has been working on m_active
 	Bool										m_waitingForRearm;	///< the order stands, but its aircraft have gone home for ammo
 	Bool										m_armedThisStep;		///< an aircraft of the chain has been seen with ammo since m_active went out
+	std::vector<QueuedOrder>	m_route;						///< every order the list was given, in order, so a patrol can go round again
+	Bool										m_patrol;						///< the route was closed on its first point: it starts over when it is done
 };
 
 typedef std::list<OrderChain> OrderChainList;

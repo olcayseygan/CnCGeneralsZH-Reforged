@@ -244,7 +244,6 @@ enum GUICommandType : Int
 	
 	GUI_COMMAND_SELECT_ALL_UNITS_OF_TYPE,
 	GUI_COMMAND_FORCE_ATTACK,							///< arm force-fire; the next click attacks whatever is under the pointer
-	GUI_COMMAND_TOGGLE_HOLD_FIRE,					///< the selection picks no targets of its own, or does again (issue 290)
 
 	// add more commands here, don't forget to update the string command list below too ...
 
@@ -296,7 +295,6 @@ static const char *TheGuiCommandNames[] =
 	"SPECIAL_POWER_CONSTRUCT_FROM_SHORTCUT", 
 	"SELECT_ALL_UNITS_OF_TYPE",
 	"FORCE_ATTACK",
-	"TOGGLE_HOLD_FIRE",
 
 	NULL
 };

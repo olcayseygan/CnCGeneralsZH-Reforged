@@ -8,9 +8,9 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
-## Hold Fire for the Sentry Drone
+## A hidden Sentry Drone stays hidden
 
-A Sentry Drone with its gun shoots whatever comes near, and every shot gives away the hidden drone you parked to watch a road. Its bar has a Hold Fire button now. While it is lit the drone picks no target of its own; tell it to attack and it fires, then goes quiet again once that target is dead instead of turning on the next one. Two hidden drones on Hold Fire let three Rebels and a Technical walk past untouched, killed the Technical when ordered to, and left the Rebels standing. Click the button again and the drone fires at will as before. Every general's Sentry Drone has it.
+Two seconds after you park a Sentry Drone it turns invisible, and for a long stretch of this build's releases a drone with its gun opened fire on anything that came near, which gave it away with the first shot. A player on GitHub parked drones to watch a road and lost every one of them that way. The hidden drone now holds its fire until you tell it to attack, as it did in the original game, and with no button to remember. Two hidden drones let three Rebels and a Technical walk past untouched, killed the Technical when ordered to, and left the Rebels standing. A drone you can see still shoots on its own, as before. The same goes for the Air Force, Laser and Superweapon generals' drones. Replays recorded before this change play out differently.
 
 ## Every Supply Drop Zone crate pays
 

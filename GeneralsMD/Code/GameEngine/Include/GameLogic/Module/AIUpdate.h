@@ -384,9 +384,6 @@ public:
 	// shoot, and goes after it the way a computer player's unit does.  Defensive is EA's rule
 	Bool hasAggressiveStance() const { return m_aggressiveStance; }
 	void setAggressiveStance( Bool aggressive ) { m_aggressiveStance = aggressive; }
-	// Hold fire (issue 290): the unit picks no target of its own, so it shoots only what it is told to
-	Bool isHoldingFire() const { return m_holdFire; }
-	void setHoldFire( Bool hold ) { m_holdFire = hold; }
 	// The aggressive stance's leash: an idle unit that goes after something remembers where it stood,
 	// drops the chase once its victim is farther from that spot than it looks for targets, and walks
 	// back once the fight is over.  Any order from somebody else ends it.
@@ -905,7 +902,6 @@ private:
 	GuardMode							m_guardMode;
 	Real									m_guardRadius;				///< set by a player's guard order; 0 for the vision-based range
 	Bool									m_aggressiveStance;		///< set by MSG_SET_STANCE; FALSE is the defensive stance, EA's
-	Bool									m_holdFire;						///< set by MSG_SET_STANCE 2 and 3; TRUE picks no target of its own
 	GuardTargetType				m_guardTargetType[2];
 	Coord3D								m_locationToGuard;
 	ObjectID							m_objectToGuard;

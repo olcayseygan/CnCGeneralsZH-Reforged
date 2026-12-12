@@ -1914,11 +1914,6 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 			break;
 		}  
 
-		case GUI_COMMAND_TOGGLE_HOLD_FIRE:
-			if( obj->getAI() && obj->getAI()->isHoldingFire() )
-				return COMMAND_ACTIVE;
-			break;
-
 		case GUI_COMMAND_TOGGLE_OVERCHARGE:
 		{
 			OverchargeBehaviorInterface *obi;

@@ -345,7 +345,6 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_guardMode = GUARDMODE_NORMAL;
 	m_guardRadius = 0.0f;
 	m_aggressiveStance = FALSE;
-	m_holdFire = FALSE;
 	m_guardTargetType[0] = m_guardTargetType[1] = GUARDTARGET_NONE;
 	m_locationToGuard.zero();
 	m_objectToGuard = INVALID_ID;
@@ -7542,10 +7541,6 @@ Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuring
 		return NULL;  // we are doing a special ability.  Shouldn't auto-acquire a target at this time.  jba.
 	}
 
-	// hold fire: no target of its own, idle or after the one it was told to shoot is gone
-	if (m_holdFire)
-		return NULL;
-
 	const AIUpdateModuleData* d = getAIUpdateModuleData();
 	
 	if (calledDuringIdle)
@@ -7657,7 +7652,7 @@ Object *AIUpdateInterface::runMoodScan( const MoodScan &scan, AI::ScanJob *job )
 Bool AIUpdateInterface::wouldSearchForMoodTarget( Bool calledDuringIdle )
 {
 	Object *obj = getObject();
-	if (obj->isEffectivelyDead() || obj->testStatus(OBJECT_STATUS_IS_USING_ABILITY) || m_holdFire)
+	if (obj->isEffectivelyDead() || obj->testStatus(OBJECT_STATUS_IS_USING_ABILITY))
 		return FALSE;
 
 	const AIUpdateModuleData* d = getAIUpdateModuleData();
@@ -8478,8 +8473,7 @@ void AIUpdateInterface::crc( Xfer *x )
 	* 26: the building or transport the production rally point sends the unit into, not in the CRC either
 	* 27: the aggressive stance's post and its flag, not in the CRC either
 	* 28: what an enter order's tunnel trip goes into, not in the CRC either
-	* 29: how long a flow route has been held at a standstill, not in the CRC either
-	* 31: hold fire, not in the CRC either */
+	* 29: how long a flow route has been held at a standstill, not in the CRC either */
 // ------------------------------------------------------------------------------------------------
 void AIUpdateInterface::xfer( Xfer *xfer )
 {
@@ -8487,7 +8481,7 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 	/* crc() runs this same function, so every byte written here is also the object's CRC, and a new
 		 field would split the CRC from every replay and pin recorded before it.  The CRC therefore sees
 		 version 24 and none of what 25 adds, which is movement state the CRC'd positions already follow. */
-  const XferVersion currentVersion = ( xfer->getXferMode() == XFER_CRC ) ? 24 : 31;
+  const XferVersion currentVersion = ( xfer->getXferMode() == XFER_CRC ) ? 24 : 30;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
  
@@ -8968,9 +8962,6 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 		// a save made while a fighting trip walks to its near mouth owes it the way in
 		xfer->xferObjectID(&m_tunnelTripEntrance);
 	}
-
-	if (version >= 31)
-		xfer->xferBool(&m_holdFire);
 
 }  // end xfer
 

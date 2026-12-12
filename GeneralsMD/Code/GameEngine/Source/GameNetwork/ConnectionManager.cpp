@@ -1448,7 +1448,7 @@ void ConnectionManager::processFile(NetFileCommandMsg *msg)
 	}
 	else
 	{
-		DEBUG_LOG(("Cannot open file!\n"));
+		DEBUG_LOG(("Cannot open file! '%s' could not be created (errno %d)\n", realFileName.str(), errno));
 	}
 
 	DEBUG_LOG(("ConnectionManager::processFile() - sending a NetFileProgressCommandMsg\n"));

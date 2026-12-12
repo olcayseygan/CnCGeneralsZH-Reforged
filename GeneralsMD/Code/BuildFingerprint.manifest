@@ -5354,6 +5354,7 @@ Tools/timingTest/StdAfx.h
 Tools/timingTest/timingTest.cpp
 Tools/timingTest/timingTest.dsp
 Tools/timingTest/timingTest.dsw
+Tools/touch_layout_drills.py
 Tools/ui_walk.py
 Tools/unix_define_check.py
 Tools/vendor.ps1

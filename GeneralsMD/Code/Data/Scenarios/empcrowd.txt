@@ -1,0 +1,24 @@
+# Issue #302: several of the Superweapon General's EMP Patriots firing into a large armoured wave.
+# Every missile leaves an EMP sphere, and every vehicle a sphere disables got at least fifteen spark
+# systems that live as long as the disable, however many it already wore; a tank standing in front of
+# eight Patriots is hit again every second or two.
+#
+#   generals.exe -quickstart -noshellmap -observer -multiInstance -noFPSLimit -win -xres 1280 -yres 720
+#     -map "Maps\Twilight Flame\Twilight Flame.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmericaSuperWeaponGeneral -side 1 FactionChina -seed 7 -maxframes 1800
+#     -scenario empcrowd -logPrefix empcrowd_
+#
+# Measured 2026-12-12 from the PARTICLES lines: before, the systems climbed from 542 at frame 500 to
+# 3019 at frame 900; with a victim disabled for more than half the time left out of the sparks, 1153
+# at the worst (frame 900). CRC 0x288A6349 at frame 1800 both ways, frame time 2.3 ms mean both ways
+# on an RTX 4060 Ti. The two slow logic frames (753 and 1772, 22 ms) are partition queries and
+# destroys of AIUpdateInterface, not the EMP bursts: EMPUpdate made one query on frame 753.
+
+30    spawn      0  SupW_AmericaPowerPlant        4   start0:0:-250        90
+30    spawn      0  SupW_AmericaPatriotBattery    8   start0:0:350         70
+30    spawn      1  ChinaTankBattleMaster         40  start0:0:900         40
+30    spawn      1  ChinaTankGattling             30  start0:250:900       40
+90    attackmove 1  *  start0
+600   spawn      1  ChinaTankBattleMaster         40  start0:0:900         40
+600   spawn      1  ChinaTankGattling             30  start0:-250:900      40
+630   attackmove 1  *  start0

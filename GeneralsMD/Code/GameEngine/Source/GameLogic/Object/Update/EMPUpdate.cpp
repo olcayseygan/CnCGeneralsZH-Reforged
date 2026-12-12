@@ -309,8 +309,17 @@ void EMPUpdate::doDisableAttack( void )
 					continue;
 			}
 
+			/* A victim still disabled for more than half the time wears sparks enough: EA gave it fifteen
+				 more systems a hit, each living the whole disable, and a tank in front of eight EMP Patriots
+				 is hit every second or two, so a wave in the line stood under 3000 systems (issue #302).
+				 Logic only reads its own disable here; what it decides is whether the client draws sparks. */
+			const UnsignedInt disabledFrames = empFrames( curVictim, data->m_disabledDuration );
+			const UnsignedInt now = TheGameLogic->getFrame();
+			const UnsignedInt disabledUntil = curVictim->getDisabledUntil( DISABLED_EMP );
+			const Bool sparksStillShowing = disabledUntil > now && disabledUntil - now > disabledFrames / 2;
+
 			//Disable the target for a specified amount of time.
-			curVictim->setDisabledUntil( DISABLED_EMP, TheGameLogic->getFrame() + empFrames( curVictim, data->m_disabledDuration ) );
+			curVictim->setDisabledUntil( DISABLED_EMP, now + disabledFrames );
 
 			//Kris -- October 28, 2003 -- Patch 1.01
 			if( intendedVictim == curVictim )
@@ -325,7 +334,7 @@ void EMPUpdate::doDisableAttack( void )
 			{
 
 				const ParticleSystemTemplate *tmp = data->m_disableFXParticleSystem;
-				if (tmp)
+				if (tmp && !sparksStillShowing)
 				{
 					Real victimHeight = curVictim->getGeometryInfo().getMaxHeightAbovePosition();
 					Real victimFootprintArea = curVictim->getGeometryInfo().getFootprintArea();

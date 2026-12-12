@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## A map that cannot be saved sends you back to the room
+
+When the host started on a map you did not have, the game sent it over, and if your PC then refused to save it (crash report 5524 reads "Cannot open file!" at 100 percent), the start backed out of a room it had already closed. You were left on an empty screen with nothing to click, and quitting from there crashed the game. A map that never reached the disk now counts as a failed transfer: you land back in the room's lobby with the "could not transfer the map" message, as after a transfer that timed out. The crash log now also names the file that could not be written.
+
 ## No more lag while a defence rides the crosshair on a phone
 
 A phone stuttered for as long as a Patriot, a Gattling Cannon or any other defence was waiting to be placed, and ran smoothly again the moment it went down. The ground it would cover was worked out afresh, all at once, every time the ghost moved half a step: two to three milliseconds a time on a desktop, many times that on a phone, and on a phone the crosshair moves with the camera, so that was nearly every frame. The new spot is now worked out a slice at a time inside a small budget each frame while the old picture stays up, and swaps in once it is whole. On a desktop it still lands in the same frame; on a slow phone it trails the ghost by a few frames instead of stalling the game.

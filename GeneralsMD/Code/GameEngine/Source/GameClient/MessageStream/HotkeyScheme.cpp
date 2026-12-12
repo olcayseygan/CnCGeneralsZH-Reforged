@@ -1,4 +1,4 @@
-// The keyboard schemes' table (GameClient/HotkeyScheme.h, docs/plans/HOTKEY-SCHEME-RA.md).
+// The keyboard schemes' table (GameClient/HotkeyScheme.h).
 // Distributed under the repository's GPL-3.0 terms; see LICENSE.md.
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
@@ -14,66 +14,6 @@
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
 
-/// What Red Alert changes over Classic.  A and G stay the bar's, S stop and X scatter stay, Alt held
-/// stays waypoints and Z held joins it; F is left empty.
-static const HotkeySchemeKey RED_ALERT_KEYS[] =
-{
-	// the four production tabs on the bare letters, Ctrl taken off
-	{ "TOGGLE_COMMAND_TAB_BUILDINGS",	"KEY_Q",	"NONE",		TRUE },
-	{ "TOGGLE_COMMAND_TAB_GROUND",		"KEY_W",	"NONE",		TRUE },
-	{ "TOGGLE_COMMAND_TAB_AIRCRAFT",	"KEY_E",	"NONE",		TRUE },
-	{ "TOGGLE_COMMAND_TAB_DEFENSE",		"KEY_R",	"NONE",		TRUE },
-	{ "REPAIR_MODE",									"KEY_K",	"NONE",		TRUE },
-	{ "SELL_MODE",										"KEY_L",	"NONE",		TRUE },
-	{ "DEPLOY",												"KEY_D",	"NONE",		TRUE },
-	{ "SELECT_MATCHING_UNITS",				"KEY_T",	"NONE",		TRUE },
-	{ "SELECT_ALL",										"KEY_P",	"NONE",		TRUE },
-	{ "SELECT_NEXT_UNIT",							"KEY_N",	"NONE",		TRUE },
-	{ "SELECT_PREV_UNIT",							"KEY_M",	"NONE",		TRUE },
-	{ "BEGIN_WAYPOINTS_KEY",					"KEY_Z",	"NONE",		TRUE },
-	// the taunt keys: cheer and the three signals to the allies
-	{ "ALL_CHEER",										"KEY_F5",	"NONE",		TRUE },
-	{ "SIGNAL_ATTACK",								"KEY_F6",	"NONE",		TRUE },
-	{ "SIGNAL_DEFEND",								"KEY_F7",	"NONE",		TRUE },
-	{ "SIGNAL_ATTENTION",							"KEY_F8",	"NONE",		TRUE },
-	{ "PLACE_BEACON",									"KEY_B",	"NONE",		TRUE },
-	// bookmarks 5-8 give F5-F8 to the taunts; select all aircraft gives W to a tab
-	{ "VIEW_VIEW5",										"",				"NONE",		FALSE },
-	{ "VIEW_VIEW6",										"",				"NONE",		FALSE },
-	{ "VIEW_VIEW7",										"",				"NONE",		FALSE },
-	{ "VIEW_VIEW8",										"",				"NONE",		FALSE },
-	{ "SAVE_VIEW5",										"",				"NONE",		FALSE },
-	{ "SAVE_VIEW6",										"",				"NONE",		FALSE },
-	{ "SAVE_VIEW7",										"",				"NONE",		FALSE },
-	{ "SAVE_VIEW8",										"",				"NONE",		FALSE },
-	{ "SELECT_ALL_AIRCRAFT",					"",				"NONE",		FALSE },
-	// the strip's cells by place, on the space Alt+Z/X/C left
-	{ "COMMAND_SLOT01",								"KEY_Q",	"ALT",		FALSE },
-	{ "COMMAND_SLOT02",								"KEY_W",	"ALT",		FALSE },
-	{ "COMMAND_SLOT03",								"KEY_E",	"ALT",		FALSE },
-	{ "COMMAND_SLOT04",								"KEY_R",	"ALT",		FALSE },
-	{ "COMMAND_SLOT05",								"KEY_T",	"ALT",		FALSE },
-	{ "COMMAND_SLOT06",								"KEY_Y",	"ALT",		FALSE },
-	{ "COMMAND_SLOT07",								"KEY_U",	"ALT",		FALSE },
-	{ "COMMAND_SLOT08",								"KEY_I",	"ALT",		FALSE },
-	{ "COMMAND_SLOT09",								"KEY_O",	"ALT",		FALSE },
-	{ "COMMAND_SLOT10",								"KEY_P",	"ALT",		FALSE },
-	{ "COMMAND_SLOT11",								"KEY_A",	"ALT",		FALSE },
-	{ "COMMAND_SLOT12",								"KEY_S",	"ALT",		FALSE },
-	{ "COMMAND_SLOT13",								"KEY_D",	"ALT",		FALSE },
-	{ "COMMAND_SLOT14",								"KEY_F",	"ALT",		FALSE },
-	// the general's powers
-	{ "SHORTCUT_SLOT01",							"KEY_F1",	"SHIFT",	FALSE },
-	{ "SHORTCUT_SLOT02",							"KEY_F2",	"SHIFT",	FALSE },
-	{ "SHORTCUT_SLOT03",							"KEY_F3",	"SHIFT",	FALSE },
-	{ "SHORTCUT_SLOT04",							"KEY_F4",	"SHIFT",	FALSE },
-	{ "SHORTCUT_SLOT05",							"KEY_F5",	"SHIFT",	FALSE },
-	{ "SHORTCUT_SLOT06",							"KEY_F6",	"SHIFT",	FALSE },
-	{ "SHORTCUT_SLOT07",							"KEY_F7",	"SHIFT",	FALSE },
-	{ "SHORTCUT_SLOT08",							"KEY_F8",	"SHIFT",	FALSE },
-	{ "TOGGLE_PURCHASE_SCIENCE",			"KEY_G",	"CTRL",		FALSE },
-};
-
 /// What Key Grid changes over Classic: the bar's eighteen places on their own letters, bare, in
 /// CommandPlace order (ControlBar_commandPlaceKey), and the commands the English CommandMap.ini had on
 /// those letters moved to letters it leaves free, U J M I K L O bare and U J M under Ctrl.  Stop alone
@@ -81,47 +21,42 @@ static const HotkeySchemeKey RED_ALERT_KEYS[] =
 /// tray's Ctrl+Tab is every scheme's (MetaMap's fork defaults).
 static const HotkeySchemeKey GRID_KEYS[] =
 {
-	{ "COMMAND_SLOT01",								"KEY_Q",	"NONE",		FALSE },
-	{ "COMMAND_SLOT02",								"KEY_W",	"NONE",		FALSE },
-	{ "COMMAND_SLOT03",								"KEY_E",	"NONE",		FALSE },
-	{ "COMMAND_SLOT04",								"KEY_R",	"NONE",		FALSE },
-	{ "COMMAND_SLOT05",								"KEY_T",	"NONE",		FALSE },
-	{ "COMMAND_SLOT06",								"KEY_Y",	"NONE",		FALSE },
-	{ "COMMAND_SLOT07",								"KEY_A",	"NONE",		FALSE },
-	{ "COMMAND_SLOT08",								"KEY_S",	"NONE",		FALSE },
-	{ "COMMAND_SLOT09",								"KEY_D",	"NONE",		FALSE },
-	{ "COMMAND_SLOT10",								"KEY_F",	"NONE",		FALSE },
-	{ "COMMAND_SLOT11",								"KEY_G",	"NONE",		FALSE },
-	{ "COMMAND_SLOT12",								"KEY_H",	"NONE",		FALSE },
-	{ "COMMAND_SLOT13",								"KEY_Z",	"NONE",		FALSE },
-	{ "COMMAND_SLOT14",								"KEY_X",	"NONE",		FALSE },
-	{ "COMMAND_SLOT15",								"KEY_C",	"NONE",		FALSE },
-	{ "COMMAND_SLOT16",								"KEY_V",	"NONE",		FALSE },
-	{ "COMMAND_SLOT17",								"KEY_B",	"NONE",		FALSE },
-	{ "COMMAND_SLOT18",								"KEY_N",	"NONE",		FALSE },
+	{ "COMMAND_SLOT01",								"KEY_Q",	"NONE" },
+	{ "COMMAND_SLOT02",								"KEY_W",	"NONE" },
+	{ "COMMAND_SLOT03",								"KEY_E",	"NONE" },
+	{ "COMMAND_SLOT04",								"KEY_R",	"NONE" },
+	{ "COMMAND_SLOT05",								"KEY_T",	"NONE" },
+	{ "COMMAND_SLOT06",								"KEY_Y",	"NONE" },
+	{ "COMMAND_SLOT07",								"KEY_A",	"NONE" },
+	{ "COMMAND_SLOT08",								"KEY_S",	"NONE" },
+	{ "COMMAND_SLOT09",								"KEY_D",	"NONE" },
+	{ "COMMAND_SLOT10",								"KEY_F",	"NONE" },
+	{ "COMMAND_SLOT11",								"KEY_G",	"NONE" },
+	{ "COMMAND_SLOT12",								"KEY_H",	"NONE" },
+	{ "COMMAND_SLOT13",								"KEY_Z",	"NONE" },
+	{ "COMMAND_SLOT14",								"KEY_X",	"NONE" },
+	{ "COMMAND_SLOT15",								"KEY_C",	"NONE" },
+	{ "COMMAND_SLOT16",								"KEY_V",	"NONE" },
+	{ "COMMAND_SLOT17",								"KEY_B",	"NONE" },
+	{ "COMMAND_SLOT18",								"KEY_N",	"NONE" },
 	// Q select all, E matching units, H the command center, X scatter, W all aircraft and F the
 	// replay's fast forward gave their letters to the grid
-	{ "SELECT_MATCHING_UNITS",				"KEY_U",	"NONE",		FALSE },
-	{ "SELECT_ALL",										"KEY_J",	"NONE",		FALSE },
-	{ "VIEW_COMMAND_CENTER",					"KEY_M",	"NONE",		FALSE },
-	{ "SELECT_NEXT_IDLE_WORKER",			"KEY_I",	"NONE",		FALSE },
-	{ "SELECT_ALL_AIRCRAFT",					"KEY_U",	"CTRL",		FALSE },
-	{ "SCATTER",											"KEY_J",	"CTRL",		FALSE },
-	{ "TOGGLE_FAST_FORWARD_REPLAY",		"KEY_M",	"CTRL",		FALSE },
+	{ "SELECT_MATCHING_UNITS",				"KEY_U",	"NONE" },
+	{ "SELECT_ALL",										"KEY_J",	"NONE" },
+	{ "VIEW_COMMAND_CENTER",					"KEY_M",	"NONE" },
+	{ "SELECT_NEXT_IDLE_WORKER",			"KEY_I",	"NONE" },
+	{ "SELECT_ALL_AIRCRAFT",					"KEY_U",	"CTRL" },
+	{ "SCATTER",											"KEY_J",	"CTRL" },
+	{ "TOGGLE_FAST_FORWARD_REPLAY",		"KEY_M",	"CTRL" },
 	// D deploy, F follow and the Z held for a path of walls gave theirs too
-	{ "DEPLOY",												"KEY_K",	"NONE",		FALSE },
-	{ "FOLLOW",												"KEY_L",	"NONE",		FALSE },
-	{ "BEGIN_PATH_BUILD",							"KEY_O",	"NONE",		FALSE },
+	{ "DEPLOY",												"KEY_K",	"NONE" },
+	{ "FOLLOW",												"KEY_L",	"NONE" },
+	{ "BEGIN_PATH_BUILD",							"KEY_O",	"NONE" },
 };
 
 //-------------------------------------------------------------------------------------------------
 const HotkeySchemeKey *HotkeyScheme_keys( Int scheme, Int *count )
 {
-	if( scheme == HOTKEY_SCHEME_RED_ALERT )
-	{
-		*count = (Int)( sizeof( RED_ALERT_KEYS ) / sizeof( RED_ALERT_KEYS[ 0 ] ) );
-		return RED_ALERT_KEYS;
-	}
 	if( scheme == HOTKEY_SCHEME_GRID )
 	{
 		*count = (Int)( sizeof( GRID_KEYS ) / sizeof( GRID_KEYS[ 0 ] ) );
@@ -134,18 +69,14 @@ const HotkeySchemeKey *HotkeyScheme_keys( Int scheme, Int *count )
 //-------------------------------------------------------------------------------------------------
 const char *HotkeyScheme_fileName( Int scheme )
 {
-	if( scheme == HOTKEY_SCHEME_GRID )
-		return "HotkeysGrid.ini";
-	return scheme == HOTKEY_SCHEME_RED_ALERT ? "HotkeysRedAlert.ini" : "Hotkeys.ini";
+	return scheme == HOTKEY_SCHEME_GRID ? "HotkeysGrid.ini" : "Hotkeys.ini";
 }
 
 //-------------------------------------------------------------------------------------------------
 const char *HotkeyScheme_fixedLetters( Int scheme )
 {
 	// Key Grid's orders stand on their places (S stop, D attack move, X guard), not on fixed letters
-	if( scheme == HOTKEY_SCHEME_GRID )
-		return "";
-	return scheme == HOTKEY_SCHEME_RED_ALERT ? "ASGYVLCH" : "ASGYVNCH";
+	return scheme == HOTKEY_SCHEME_GRID ? "" : "ASGYVNCH";
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -167,7 +98,7 @@ void HotkeyScheme_applyToRows( std::vector< HotkeyCommandRow > &rows, Int scheme
 			at++;
 		if( at == rows.size() )
 		{
-			// a command no language file binds: Deploy, the sidebar's sell and repair, the Z hold
+			// a command no language file binds: Deploy, the path build hold
 			HotkeyCommandRow row;
 			row.id = keys[ key ].command;
 			row.usableIn = "GAME";

@@ -56,7 +56,6 @@
 #include "GameClient/GameWindowGlobal.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetPushButton.h"
-#include "GameClient/ControlBarSidebar.h"	// Sidebar_keyFont, Sidebar_drawKeyBadge: the sidebar layout's key badge
 #include "GameClient/Display.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/InGameUI.h"		// HudReadout_draw, the plate every corner marking stands on
@@ -166,8 +165,8 @@ static Bool isReadyCount( const UnicodeString &text )
 // drawReadyCountBadge ========================================================
 /** How many of a power's superweapons are ready, gold on the readout's dark plate in the button's
 	* top left corner: Arial bold at READY_COUNT_DESIGN_POINTS times the bar's scale, whatever font
-	* the button's window carries (the sidebar's code-made cells carry none and drew it in a serif),
-	* and a point smaller until it is no taller and no wider than three fifths of the button, so the
+	* the button's window carries (a code-made cell carries none and would draw it in a serif), and a
+	* point smaller until it is no taller and no wider than three fifths of the button, so the
 	* picture still shows round it at every size the powers draw at. */
 //=============================================================================
 static void drawReadyCountBadge( GameWindow *window, const UnicodeString &text, Color color )
@@ -250,14 +249,6 @@ static void drawButtonText( GameWindow *window, WinInstanceData *instData )
 		if( isReadyCount( text->getText() ) )
 		{
 			drawReadyCountBadge( window, text->getText(), keyColor );
-			return;
-		}
-		// the Red Alert style layout's one badge, the size and place its tabs wear
-		GameFont *sidebarFont = Sidebar_keyFont();
-		if( sidebarFont != NULL )
-		{
-			IRegion2D cell = { { origin.x, origin.y }, { origin.x + size.x, origin.y + size.y } };
-			Sidebar_drawKeyBadge( badgeString( text->getText(), sidebarFont ), cell, 2.0f, keyColor );
 			return;
 		}
 		drawClassicKeyBadge( window, text->getText(), keyColor );

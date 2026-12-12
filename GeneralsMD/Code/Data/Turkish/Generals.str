@@ -17164,12 +17164,8 @@ GUI:HudLayout0
 "Reforged"
 END
 
-GUI:HudLayout1
-"Red Alert Tarzı"
-END
-
 TOOLTIP:HudLayout
-"Reforged, komuta çubuğunu altta, bu sürümün eklediği her şeyle tutar: yapım sekmeleri, mini haritanın üstündeki işaret tuşları, üretim listesi, takım listesi ve üretim tepsisi, kahraman tuşu, süper silah simgeleri ve tepsideki general güçleri. Klasik, aynı çubuğun ilk oyundaki hâlidir, bunların hiçbiri yok: süper silahlar ad ve süre olarak yazılır, generalin güçleri sağ kenarda tek sütunda aşağıdan yukarı dizilir. Red Alert tarzı bina ve birim üretimini sağdaki yan panele taşır, seçili birimlerin komutlarını alttaki şeride koyar ve Red Alert 2'nin tuşlarını bu oyuna uyduğu yerde alır: yapım sekmeleri için Q W E R, konuşlanmak için D, satmak için L, onarmak için K, ara noktalar için basılı Z. Tuş Izgarası, klavyeye göre yeniden kurulmuş Reforged çubuğudur: komutlar kaydırmalı altışar tuşluk üç sırada, Q W E R T Y, altında A S D F G H, en altta Z X C V B N; mini haritanın kutusu her haritanın kendi biçimini alır. Izgara Tuşları açıkken her tuş harfini taşır ve o harf ona basar; hepsini seç, aynı birimleri seç, karargah ve boştaki işçi J, U, M ve I'ya geçer. Reforged ve Klasik oyunun kendi tuşlarını paylaşır, Red Alert tarzı ve Tuş Izgarası kendi tuşlarını tutar; hepsi Kısayollar sayfasında değişir."
+"Reforged, komuta çubuğunu altta, bu sürümün eklediği her şeyle tutar: yapım sekmeleri, mini haritanın üstündeki işaret tuşları, üretim listesi, takım listesi ve üretim tepsisi, kahraman tuşu, süper silah simgeleri ve tepsideki general güçleri. Klasik, aynı çubuğun ilk oyundaki hâlidir, bunların hiçbiri yok: süper silahlar ad ve süre olarak yazılır, generalin güçleri sağ kenarda tek sütunda aşağıdan yukarı dizilir. Tuş Izgarası, klavyeye göre yeniden kurulmuş Reforged çubuğudur: komutlar kaydırmalı altışar tuşluk üç sırada, Q W E R T Y, altında A S D F G H, en altta Z X C V B N; mini haritanın kutusu her haritanın kendi biçimini alır. Izgara Tuşları açıkken her tuş harfini taşır ve o harf ona basar; hepsini seç, aynı birimleri seç, karargah ve boştaki işçi J, U, M ve I'ya geçer. Reforged ve Klasik oyunun kendi tuşlarını paylaşır, Tuş Izgarası kendi tuşlarını tutar; hepsi Kısayollar sayfasında değişir."
 END
 
 GUI:HudWidth
@@ -17190,38 +17186,6 @@ END
 
 TOOLTIP:HudWidth
 "Ekran seçilenden genişse arayüz o oranda ortalanmış bir alana toplanır, çubuk gözünün önünde kalır. Savaş alanı yine bütün ekranı kaplar."
-END
-
-GUI:SidebarTab0
-"Bina"
-END
-
-GUI:SidebarTab1
-"Yükseltmeler ve güçler"
-END
-
-GUI:SidebarTab2
-"Piyade"
-END
-
-GUI:SidebarTab3
-"Araç"
-END
-
-GUI:SidebarAll
-"Tümü"
-END
-
-GUI:SidebarSell
-"Sat"
-END
-
-GUI:SidebarRepair
-"Onar"
-END
-
-GUI:SidebarSuperweaponReady
-"Hazır"
 END
 
 GUI:MenuTransitionSpeed
@@ -17540,10 +17504,6 @@ GUI:HotkeysCommandTOGGLE_COMMAND_TAB_AIRCRAFT
 "Hava araçları sekmesi"
 END
 
-GUI:HotkeysCommandTOGGLE_COMMAND_TAB_DEFENSE
-"Yan Panel 4. Sekme"
-END
-
 GUI:HotkeysCommandSIGNAL_ATTACK
 "İşaret: buraya saldır"
 END
@@ -17657,10 +17617,6 @@ GUI:HotkeyScheme0
 END
 
 GUI:HotkeyScheme1
-"Red Alert"
-END
-
-GUI:HotkeyScheme2
 "Tuş Izgarası"
 END
 
@@ -17672,20 +17628,8 @@ GUI:HotkeysCommandDEPLOY
 "Konuşlan"
 END
 
-GUI:HotkeysCommandSELL_MODE
-"Satış modu"
-END
-
 GUI:HotkeysCommandTOGGLE_KEY_GRID_TRAY
 "Takım tepsisi"
-END
-
-GUI:HotkeysCommandREPAIR_MODE
-"Onarım modu"
-END
-
-GUI:HotkeysCommandBEGIN_WAYPOINTS_KEY
-"Ara nokta modu (basılı tut)"
 END
 
 // Maç yükleme ekranı (LoadScreen.cpp içindeki LoadScreenBoard)
@@ -23212,7 +23156,7 @@ OPTIONTIP:ChromaLighting
 END
 
 OPTIONTIP:HudLayout
-"Reforged; sekmeli, üretim listeli, güç tepsili alt çubuktur. Klasik 2003 çubuğudur; Red Alert Tarzı inşayı yan panele taşır, Red Alert 2 tuşlarını kullanır. Tuş Izgarası komutları klavye gibi dizer, her biri kendi harfinde."
+"Reforged; sekmeli, üretim listeli, güç tepsili alt çubuktur. Klasik 2003 çubuğudur. Tuş Izgarası komutları klavye gibi dizer, her biri kendi harfinde."
 END
 
 OPTIONTIP:MinimapSize

@@ -2499,12 +2499,8 @@ GUI:HudLayout0
 "Reforged"
 END
 
-GUI:HudLayout1
-"Red Alert Style"
-END
-
 TOOLTIP:HudLayout
-"Reforged keeps the command bar along the bottom with everything this version adds: the build tabs, the signal keys over the minimap, the production list, the squad list with its build tray, the hero's button, superweapon icons and the general's powers in a tray. Classic is that bar as the original game had it, none of those: the superweapons written out as a name and a time, the general's powers in one column climbing the right edge. Red Alert Style moves building and training into a sidebar down the right, puts the selected units' commands in a strip along the bottom, and takes Red Alert 2's keys where they fit this game: Q W E R for the build tabs, D to deploy, L to sell, K to repair, Z held for waypoints. Key Grid is the Reforged bar rebuilt round the keyboard: the commands in three staggered rows of six, Q W E R T Y over A S D F G H over Z X C V B N, and the minimap's box cut to each map's shape. With Grid Keys ticked each button wears its letter and that letter presses it; select all, matching units, the command center and the idle worker move to J, U, M and I. Reforged and Classic share the game's own keys, Red Alert Style and Key Grid keep their own; change any of them on the Hotkeys page."
+"Reforged keeps the command bar along the bottom with everything this version adds: the build tabs, the signal keys over the minimap, the production list, the squad list with its build tray, the hero's button, superweapon icons and the general's powers in a tray. Classic is that bar as the original game had it, none of those: the superweapons written out as a name and a time, the general's powers in one column climbing the right edge. Key Grid is the Reforged bar rebuilt round the keyboard: the commands in three staggered rows of six, Q W E R T Y over A S D F G H over Z X C V B N, and the minimap's box cut to each map's shape. With Grid Keys ticked each button wears its letter and that letter presses it; select all, matching units, the command center and the idle worker move to J, U, M and I. Reforged and Classic share the game's own keys, Key Grid keeps its own; change any of them on the Hotkeys page."
 END
 
 GUI:HudWidth
@@ -2525,38 +2521,6 @@ END
 
 TOOLTIP:HudWidth
 "On a screen wider than the choice, the interface is pulled into a centered area of that shape, so the bar stays in front of you. The battlefield still fills the whole screen."
-END
-
-GUI:SidebarTab0
-"Buildings"
-END
-
-GUI:SidebarTab1
-"Upgrades and powers"
-END
-
-GUI:SidebarTab2
-"Infantry"
-END
-
-GUI:SidebarTab3
-"Vehicles"
-END
-
-GUI:SidebarAll
-"All"
-END
-
-GUI:SidebarSell
-"Sell"
-END
-
-GUI:SidebarRepair
-"Repair"
-END
-
-GUI:SidebarSuperweaponReady
-"Ready"
 END
 
 GUI:MenuTransitionSpeed
@@ -2897,10 +2861,6 @@ GUI:HotkeysCommandTOGGLE_COMMAND_TAB_AIRCRAFT
 "Aircraft tab"
 END
 
-GUI:HotkeysCommandTOGGLE_COMMAND_TAB_DEFENSE
-"Sidebar Fourth Tab"
-END
-
 GUI:HotkeysCommandSIGNAL_ATTACK
 "Signal: attack here"
 END
@@ -3014,10 +2974,6 @@ GUI:HotkeyScheme0
 END
 
 GUI:HotkeyScheme1
-"Red Alert"
-END
-
-GUI:HotkeyScheme2
 "Key Grid"
 END
 
@@ -3029,20 +2985,8 @@ GUI:HotkeysCommandDEPLOY
 "Deploy"
 END
 
-GUI:HotkeysCommandSELL_MODE
-"Sell mode"
-END
-
-GUI:HotkeysCommandREPAIR_MODE
-"Repair mode"
-END
-
 GUI:HotkeysCommandTOGGLE_KEY_GRID_TRAY
 "Squad tray"
-END
-
-GUI:HotkeysCommandBEGIN_WAYPOINTS_KEY
-"Waypoint mode (hold)"
 END
 
 // The match load screen (LoadScreenBoard in LoadScreen.cpp)
@@ -9027,7 +8971,7 @@ OPTIONTIP:ChromaLighting
 END
 
 OPTIONTIP:HudLayout
-"Reforged is the bottom bar with tabs, production list and power tray. Classic is the 2003 bar; Red Alert Style moves building into a sidebar and uses Red Alert 2's keys. Key Grid lays the commands out like the keyboard, each on its letter."
+"Reforged is the bottom bar with tabs, production list and power tray. Classic is the 2003 bar. Key Grid lays the commands out like the keyboard, each on its letter."
 END
 
 OPTIONTIP:MinimapSize

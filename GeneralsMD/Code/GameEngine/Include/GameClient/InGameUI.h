@@ -233,7 +233,7 @@ public:
 	void drawName(Int x, Int y, Color color, Color dropColor);
 	void drawTime(Int x, Int y, Color color, Color dropColor);
 	Real getHeight() const;
-	/// the strings setText fills, for a layout that places them itself (the Red Alert style rows)
+	/// the strings setText fills, for a layout that places them itself
 	DisplayString *getNameString() const { return m_nameDisplayString; }
 	DisplayString *getTimeString() const { return m_timeDisplayString; }
 
@@ -1237,9 +1237,6 @@ public:  // ********************************************************************
 
   // mouse over information	
 	virtual DrawableID getMousedOverDrawableID( void ) const;	///< Get drawble ID of drawable under cursor
-	/// the Red Alert style layout is on and `pixel` is on its steel (sidebar, strip or card), where the
-	/// world under it is not to be picked; always FALSE under Classic
-	Bool isOverSidebarHud( const ICoord2D &pixel ) const;
 	
 	/// Set the ingame flag as to if we have the Quit menu up or not
 	virtual void setQuitMenuVisible( Bool t ) { m_isQuitMenuVisible = t; }

@@ -5,8 +5,7 @@
 // the cycle, day amber, dusk orange, night dark red (a Blood Moon's brighter) and dawn pale, with the mark
 // riding it at the hour; a lamp a seat beside the channel, a fallen seat's dark and struck; and the foot well
 // the next wave: its number and when, or the gate it gathers at with an arrow to it, or while a Blood Moon's
-// boss is announced the boss, lit red.  Under the sidebar layout it stands on the command strip right of
-// the selection card, under Key Grid on the deck's top row.  Its pieces are ReforgedMatchClock.tga
+// boss is announced the boss, lit red.  Under Key Grid it stands on the deck's top row.  Its pieces are ReforgedMatchClock.tga
 // (Tools/hud_match_clock.py); a missing piece is left out.
 //
 // Thread: LOGIC-THREAD.md.  MatchClock_gather and MatchClock_draw run from InGameUI::drawHudOverlay at
@@ -53,7 +52,6 @@ namespace
 	const Real SEATS_X0 = 164.0f, SEATS_X1 = 206.0f, SEATS_Y = 56.0f;	///< the outer lamps' middles in the 156..214 well
 	const Real FOOT_X0 = 22.0f, FOOT_Y0 = 68.0f, FOOT_X1 = 214.0f, FOOT_Y1 = 98.0f;
 	const Real MARK_TOP = 20.0f, MARK_CHANNEL = 18.0f, SMALL = 18.0f, LAMP = 14.0f;
-	const Real STRIP_GAP = 10.0f;															///< the sidebar layout: off the selection card
 	const Real DECK_GAP = 6.0f;																///< Key Grid: over the deck's top row
 	const Real DESIGN_W = 800.0f, DESIGN_H = 600.0f;					///< the bar's design units, which the schemes' 1920x1080 map onto
 
@@ -140,21 +138,11 @@ static const char *gaugeSide( void )
 
 /** Where the gauge's canvas stands on the screen and its scale, 1080 pixels to screen pixels: on the
 	* Reforged and Classic bars' rail as the centre piece is placed, moved with the bar as it drops or slides
-	* in; on the sidebar layout's strip right of the selection card; on Key Grid's deck.  FALSE while the bar
-	* is hidden. */
+	* in; on Key Grid's deck.  FALSE while the bar is hidden. */
 static Bool gaugePlace( Real *x, Real *y, Real *k )
 {
 	if( TheControlBar == NULL || TheDisplay == NULL )
 		return FALSE;
-	if( TheControlBar->isSidebarLayout() )
-	{
-		HudLayoutRects r;
-		TheControlBar->getHudLayoutRects( &r );
-		*k = r.scale;
-		*x = r.card.hi.x + ( STRIP_GAP - PLATE_X0 ) * *k;
-		*y = r.strip.lo.y - PLATE_Y1 * *k;
-		return r.scale > 0.0f;
-	}
 	static NameKeyType barKey = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:ControlBarParent" );
 	GameWindow *bar = TheWindowManager->winGetWindowFromId( NULL, barKey );
 	if( bar == NULL || bar->winIsHidden() )

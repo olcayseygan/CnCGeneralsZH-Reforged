@@ -23,7 +23,7 @@
 // command on the left with its chord, and on the right the command bar of one building or unit,
 // picked by general and object, with each button's letter.  A double click, Enter or Change waits for
 // the key; Esc lets go.  The page edits the keyboard scheme of the layout the HudLayout combo shows
-// and the Grid Keys box (hotkeySchemeFor), Classic in Hotkeys.ini, Red Alert in HotkeysRedAlert.ini, Key Grid in HotkeysGrid.ini
+// and the Grid Keys box (hotkeySchemeFor), Classic in Hotkeys.ini, Key Grid in HotkeysGrid.ini
 // (HotkeyScheme_fileName); picking the other layout puts this scheme's edits aside and shows the other's.  Nothing is written until Accept, which writes
 // each scheme's file that changed, in the user data folder in the launcher's own format
 // (Hotkeys_format in HotKey.cpp), and reads every key again, so a key changed from Esc > Options in a
@@ -128,12 +128,21 @@ Int s_openScheme = HOTKEY_SCHEME_CLASSIC;	///< the scheme in force when the page
 GameWindow *s_gridCheck = NULL;					///< the catalog's Grid Keys box on the Interface page, which picks Key Grid's keys with its layout
 Bool s_openGridKeys = FALSE;							///< the box as the page opened: a change gives the bar its letters again on Accept
 
+/// the layout the combo shows, its entry turned back into the layout (optionValueForEntry)
+Int shownLayout( void )
+{
+	Int entry = -1;
+	const OptionDef *layouts = findOptionDef( "HudLayout" );
+	if( s_schemeCombo == NULL || layouts == NULL )
+		return TheGlobalData->m_hudLayout;
+	GadgetComboBoxGetSelectedPos( s_schemeCombo, &entry );
+	return entry >= 0 ? optionValueForEntry( *layouts, entry ) : TheGlobalData->m_hudLayout;
+}
+
 /// the scheme of the layout the combo shows and the Grid Keys box (hotkeySchemeFor)
 Int shownScheme( void )
 {
-	Int layout = TheGlobalData->m_hudLayout;
-	if( s_schemeCombo )
-		GadgetComboBoxGetSelectedPos( s_schemeCombo, &layout );
+	const Int layout = shownLayout();
 	const Bool grid = s_gridCheck ? GadgetCheckBoxIsChecked( s_gridCheck ) : TheGlobalData->m_gridKeys;
 	return hotkeySchemeFor( layout, grid );
 }
@@ -182,8 +191,8 @@ void swapShown( Int scheme )
 	s_launcherButtons.swap( stash.launcherButtons );
 }
 
-/// A scheme's rows and file into the shown keys: Classic's with Hotkeys.ini's launcher part, Red
-/// Alert's rows with its defaults in place of the game's own.
+/// A scheme's rows and file into the shown keys: Classic's with Hotkeys.ini's launcher part, Key
+/// Grid's rows with its defaults in place of the game's own.
 void loadShown( Int scheme, const std::string& commandMapText )
 {
 	s_rows = Hotkeys_commandRows( commandMapText );
@@ -925,12 +934,7 @@ Bool OptionsHotkeysSystem( UnsignedInt msg, GameWindow *control, WindowMsgData r
 	if( control != NULL && ( control == s_schemeCombo || ( control == s_gridCheck && s_gridCheck != NULL ) ) )
 	{
 		if( control == s_schemeCombo && msg == GCM_SELECTED && s_gridCheck != NULL )
-		{
-			Int layout = -1;
-			GadgetComboBoxGetSelectedPos( s_schemeCombo, &layout );
-			if( layout >= 0 && layout < HUD_LAYOUT_COUNT )
-				GadgetCheckBoxSetChecked( s_gridCheck, layout == HUD_LAYOUT_GRID );
-		}
+			GadgetCheckBoxSetChecked( s_gridCheck, shownLayout() == HUD_LAYOUT_GRID );
 		if( shownScheme() != s_scheme )
 			showScheme( shownScheme() );
 		return FALSE;

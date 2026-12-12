@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## The Red Alert Style layout is gone
+
+Layout under Options, Interface now offers Reforged, Classic and Key Grid. The Red Alert Style sidebar is gone, and with it the Red Alert keys: Q W E R for its tabs, L to sell, K to repair and Z held for waypoints. If you played on it, the game opens on Reforged, and the Hotkeys page edits the Classic keys or Key Grid's. A Hotkeys file that still names the old sell or repair keys loads as before; those keys simply do nothing now.
+
 ## Building into squads is a choice now
 
 Pressing a squad's number used to slide a build tray out on the right every time, and on Key Grid it put a switch on the column, whether you ever built into squads or not. That is a box now, Squad Builds under Options, Interface, and it starts off: a number selects the squad and nothing else opens. Tick it and the tray, Key Grid's squad deck and the phone's TEAM builds work as before.
@@ -80,7 +84,7 @@ The GLA computer's capturer uses the tunnels too. The soldier it sends to take a
 
 ## Every superweapon countdown is reachable
 
-The tray of countdowns in the top right holds twelve, and in a big game the rest used to hide behind a "+N" tag for good. Rest the pointer on the tray and it opens downward to every countdown there is, up to eight rows: with 23 Particle Cannons it goes from two rows and a "+11" tag to four full rows, and it stays open as you move down it. Move the pointer away and it folds back to two. Past eight rows the open tray scrolls like the closed one: roll the wheel over it to move a row at a time, or click the tag to step down a row (round to the top after the last) and right-click it to step back up. The tag counts the ones out of sight. They read like a page, the next to fire at the top left and the rest left to right, row by row, charged ones first, yours mixed in with everyone else's by time left. The Red Alert style rows keep yours first, since they do not scroll.
+The tray of countdowns in the top right holds twelve, and in a big game the rest used to hide behind a "+N" tag for good. Rest the pointer on the tray and it opens downward to every countdown there is, up to eight rows: with 23 Particle Cannons it goes from two rows and a "+11" tag to four full rows, and it stays open as you move down it. Move the pointer away and it folds back to two. Past eight rows the open tray scrolls like the closed one: roll the wheel over it to move a row at a time, or click the tag to step down a row (round to the top after the last) and right-click it to step back up. The tag counts the ones out of sight. They read like a page, the next to fire at the top left and the rest left to right, row by row, charged ones first, yours mixed in with everyone else's by time left.
 
 ## Jets turn as tight as they did in Zero Hour, and land on the first try
 

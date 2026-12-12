@@ -41,7 +41,6 @@
 #include "GameClient/ControlBar.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/ControlBarScheme.h"
-#include "GameClient/ControlBarSidebar.h"
 #include "GameClient/Image.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/VideoPlayer.h"
@@ -121,13 +120,6 @@ static void readPowerForDraw( const Player *player, Int &production, Int &consum
 	}
 	production = player->getEnergy()->getProduction();
 	consumption = player->getEnergy()->getConsumption();
-}
-
-/// the Red Alert style layout is on screen (docs/plans/HUD-SIDEBAR-LAYOUT.md); observers, replays and a
-/// defeated player keep Classic, which isSidebarLayout says
-static Bool sidebarLayoutOn( void )
-{
-	return TheGlobalData && TheGlobalData->m_hudLayout == HUD_LAYOUT_SIDEBAR && TheControlBar && TheControlBar->isSidebarLayout();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -548,8 +540,7 @@ void W3DPowerDrawA( GameWindow *window, WinInstanceData *instData )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The Red Alert style layout's power rail down the sidebar's left edge (HudLayoutRects::powerRail),
-	* Red Alert's power bar: blocks from the foot on one linear scale whose top is a quarter over the
+/** Key Grid's power rail stood on end in its spine, after Red Alert's power bar: blocks from the foot on one linear scale whose top is a quarter over the
 	* larger of production and consumption, so the two always stand at a readable height against each
 	* other.  The rail is lit up to the production; the part of it in use, up to the consumption, in
 	* the state's colour (green, yellow within PowerBarYellowRange of the limit, red past it), the part
@@ -584,13 +575,8 @@ void W3DPowerDrawV( GameWindow *window, WinInstanceData *instData )
 	const Bool blinkOn = ( Clock_Milliseconds() / 250 ) % 2 == 0;
 	const Color shortfall = blinkOn ? GameMakeColor( 255, 70, 50, 255 ) : GameMakeColor( 90, 20, 16, 255 );
 
-	// the side's sidebar plate has the rail's channel sunk in it; without the plate the rail gets a
-	// dark well of its own
+	// Key Grid's spine has the rail's channel sunk in it
 	const Int bottom = pos.y + size.y;
-	const Bool channel = Sidebar_image( "Plate" ) != NULL;
-	if( !channel )
-		TheDisplay->drawFillRect( pos.x, pos.y, size.x, size.y, GameMakeColor( 6, 8, 10, 220 ) );
-	const Int inset = channel ? 0 : 1;
 
 	// in blocks as Red Alert's is, 4 high with a 1 gap at 1080, from the foot
 	const Real k = TheDisplay->getHeight() / 1080.0f;
@@ -610,7 +596,7 @@ void W3DPowerDrawV( GameWindow *window, WinInstanceData *instData )
 			c = spare;
 		else if( each < used )
 			c = shortfall;
-		TheDisplay->drawFillRect( pos.x + inset, bottom - each * pitch - blockH, size.x - 2 * inset, blockH, c );
+		TheDisplay->drawFillRect( pos.x, bottom - each * pitch - blockH, size.x, blockH, c );
 	}
 
 	// the production's cap: a light bar, 2 high at 1080, over its top block
@@ -851,247 +837,6 @@ static const Image *plateImage( const ControlBarPlate *plate )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** A steel panel of the Red Alert style layout: a flat face with a 1 px bevel, lit along the top and
-	* left and shaded along the bottom and right, or turned the other way for a well sunk into it. */
-//-------------------------------------------------------------------------------------------------
-static void drawSteelPanel( const IRegion2D &r, Color face, Bool sunk )
-{
-	const Int w = r.hi.x - r.lo.x, h = r.hi.y - r.lo.y;
-	if( w <= 2 || h <= 2 )
-		return;
-	const Color light = GameMakeColor( 132, 140, 148, 255 );
-	const Color shade = GameMakeColor( 14, 16, 18, 255 );
-	const Color top = sunk ? shade : light, foot = sunk ? light : shade;
-	TheDisplay->drawFillRect( r.lo.x, r.lo.y, w, h, face );
-	TheDisplay->drawFillRect( r.lo.x, r.lo.y, w, 1, top );
-	TheDisplay->drawFillRect( r.lo.x, r.lo.y, 1, h, top );
-	TheDisplay->drawFillRect( r.lo.x, r.hi.y - 1, w, 1, foot );
-	TheDisplay->drawFillRect( r.hi.x - 1, r.lo.y, 1, h, foot );
-}
-
-//-------------------------------------------------------------------------------------------------
-/** A plate designed `designLength` along the run and `designSide` across it, over `r` at the layout's
-	* k, so its pixels stay square however long `r` is: the head, design [0, head) along the run, from
-	* r's start, the tail, [tail, designLength), to r's end, and the band between them repeated, the
-	* last copy cut.  At the design's own length that is the plate drawn once, whole.  Along x for the
-	* strip (a 21:9 strip is longer than 1600:64, a 4:3 one shorter), along y for the sidebar (a screen
-	* narrower than 1328:1080 shrinks k by its width and leaves the sidebar taller than 1080k).  The
-	* slices are in design pixels, so a sheet cut at twice the size slices the same. */
-//-------------------------------------------------------------------------------------------------
-static void drawPlateRun( const Image *image, const IRegion2D &r, Real k, Bool alongX, Int designLength, Int designSide,
-													Int head, Int tail )
-{
-	if( r.width() <= 0 || r.height() <= 0 )
-		return;
-	// a plate of another shape than the design the slices were measured on goes on whole, as it used to
-	const Int artLength = alongX ? image->getImageWidth() : image->getImageHeight();
-	const Int artSide = alongX ? image->getImageHeight() : image->getImageWidth();
-	const Int skew = artLength * designSide - artSide * designLength;
-	if( k <= 0.0f || artLength <= 0 || artSide <= 0 || skew > designLength || -skew > designLength
-			|| head <= 0 || tail - head < 3 || tail >= designLength )
-	{
-		TheDisplay->drawImage( image, r.lo.x, r.lo.y, r.hi.x, r.hi.y );
-		return;
-	}
-	// along the run in HudLayoutForScreen's own rounding (HudMapper::len), so the painted wells and
-	// glass land on the windows it placed; across, the plate fills r
-	auto len = [ k ]( Int design ) { return (Int)( design * k + 0.5f ); };
-	const Int start = alongX ? r.lo.x : r.lo.y, end = alongX ? r.hi.x : r.hi.y;
-	const Int whole = len( designLength );
-
-	// the plate with its start at `at` along the run, drawn only over [lo, hi).  drawImage's clipping
-	// turns a quad lying wholly outside the region inside out, so such a slice is not drawn at all
-	auto slice = [ & ]( Int at, Int lo, Int hi )
-	{
-		lo = MAX( lo, at );
-		hi = MIN( hi, at + whole );
-		if( hi <= lo )
-			return;
-		IRegion2D clip = r;
-		if( alongX )
-		{
-			clip.lo.x = lo;
-			clip.hi.x = hi;
-		}
-		else
-		{
-			clip.lo.y = lo;
-			clip.hi.y = hi;
-		}
-		TheDisplay->setClipRegion( &clip );
-		TheDisplay->enableClipping( TRUE );
-		if( alongX )
-			TheDisplay->drawImage( image, at, r.lo.y, at + whole, r.hi.y );
-		else
-			TheDisplay->drawImage( image, r.lo.x, at, r.hi.x, at + whole );
-		TheDisplay->enableClipping( FALSE );
-	};
-
-	// a run shorter than head and tail together keeps the tail whole and cuts the head
-	const Int tailAt = MAX( start, end - len( designLength - tail ) );
-	const Int headEnd = MIN( start + len( head ), tailAt );
-	slice( start, start, headEnd );
-
-	// the band: first the plate in its own place, which at the design's length is all of it, then
-	// copies of design [head + 1, tail - 1) end to end, the last one cut.  A design pixel in from each
-	// end, so at a scale between texels the filter never reaches the head's or the tail's last column
-	// (the clock glass's edge was a faint line at every repeat)
-	Int at = start + len( tail ) >= tailAt ? tailAt : start + len( tail - 1 );
-	slice( start, headEnd, at );
-	const Int band = MAX( 1, len( tail - head - 2 ) );
-	for( ; at < tailAt; at += band )
-		slice( at - len( head + 1 ), at, MIN( at + band, tailAt ) );
-	slice( end - whole, tailAt, end );
-}
-
-/// The sidebar plate (320x1080) and its slices (drawPlateRun, along y): the top down to the cameo
-/// grid's foot (1040) stands on the top, the arrows and the rail's foot from 1044 on the bottom, as
-/// HudLayoutForScreen anchors them, and the plain rows between, crossed only by the rail's channel,
-/// repeat
-enum { SIDEBAR_PLATE_W = 320, SIDEBAR_PLATE_H = 1080, SIDEBAR_PLATE_HEAD = 1040, SIDEBAR_PLATE_TAIL = 1044 };
-/// The strip plate (1600x64) and its slices (along x): the fourteen command wells to 904 from the
-/// area's left, the clock's glass from 1496 to the sidebar, and the plain 592 between, where the idle
-/// row moves about, repeat
-enum { STRIP_PLATE_W = 1600, STRIP_PLATE_H = 64, STRIP_PLATE_HEAD = 904, STRIP_PLATE_TAIL = 1496 };
-
-//-------------------------------------------------------------------------------------------------
-/** The Red Alert style layout's steel, from HudLayoutForScreen alone: the sidebar and the railed strip
-	* as panels, a well under each command slot, the selection card, the power rail and the radar box
-	* sunk in rims (the side's radar frame over that where its scheme names one), the cameo grid
-	* in the general's powers tray's cells and edges, its open side on the sidebar's right edge as the
-	* powers tray's is on the screen's.  That is the stand-in: a side whose sheet has the sidebar's
-	* Plate, Strip and Card wears those instead, each on its rect, and the plate brings the radar's
-	* glass, the rail's channel and the production floor with it.  The windows on it draw after. */
-//-------------------------------------------------------------------------------------------------
-static void drawSidebarBackground( void )
-{
-	HudLayoutRects r;
-	HudLayoutForScreen( TheDisplay->getWidth(), TheDisplay->getHeight(), HUD_LAYOUT_SIDEBAR, TheGlobalData->m_hudWidth, &r );
-	const Color steel = GameMakeColor( 52, 58, 64, 255 );
-	const Color rim = GameMakeColor( 76, 84, 92, 255 );
-	const Color well = GameMakeColor( 14, 17, 20, 255 );
-	const Color glass = GameMakeColor( 6, 8, 10, 255 );
-	const Real k = r.scale;
-	auto px = [ k ]( Int design ) { return MAX( 1, REAL_TO_INT_CEIL( design * k ) ); };
-	auto grow = []( const IRegion2D &a, Int by )
-	{
-		IRegion2D g = a;
-		g.lo.x -= by;
-		g.lo.y -= by;
-		g.hi.x += by;
-		g.hi.y += by;
-		return g;
-	};
-
-	// the side's own plates where its sheet has them (hud_command_bar.py --sidebar, lane C's
-	// Sidebar_image), each standing on its rect at its own shape; the flat steel below is the stand-in
-	// for a missing one
-	const Image *plate = Sidebar_image( "Plate" );
-	const Image *strip = Sidebar_image( "Strip" );
-	const Image *card = Sidebar_image( "Card" );
-
-	TheDisplay->beginBatch2D();
-	if( plate != NULL )
-		drawPlateRun( plate, r.sidebar, k, FALSE, SIDEBAR_PLATE_H, SIDEBAR_PLATE_W, SIDEBAR_PLATE_HEAD, SIDEBAR_PLATE_TAIL );
-	else
-		drawSteelPanel( r.sidebar, steel, FALSE );
-
-	// the strip: steel under a rail along its top edge, and a sunk well for each of the fourteen
-	// command slots, so a selection's buttons sit in fixed places whichever of them it has.  The
-	// strip plate has the wells and the clock's glass in it
-	if( strip != NULL )
-		drawPlateRun( strip, r.strip, k, TRUE, STRIP_PLATE_W, STRIP_PLATE_H, STRIP_PLATE_HEAD, STRIP_PLATE_TAIL );
-	else
-	{
-		drawSteelPanel( r.strip, steel, FALSE );
-		IRegion2D rail = r.strip;
-		rail.hi.y = rail.lo.y + px( 4 );
-		drawSteelPanel( rail, rim, FALSE );
-		TheDisplay->drawFillRect( rail.lo.x, rail.hi.y, rail.hi.x - rail.lo.x, 1, glass );
-		for( Int each = 0; each < HUD_STRIP_BUTTONS; each++ )
-			drawSteelPanel( grow( r.stripButtons[ each ], px( 2 ) ), well, TRUE );
-	}
-
-	// the selection card, standing on the strip at the area's left (the owner's V1): the side's Card
-	// plate, or raised steel with the medallion raised on it, the label's plate, the health groove sunk
-	// and the tray's floor with a well under each of its tiles
-	if( card != NULL )
-		TheDisplay->drawImage( card, r.card.lo.x, r.card.lo.y, r.card.hi.x, r.card.hi.y );
-	else
-	{
-		drawSteelPanel( r.card, steel, FALSE );
-		drawSteelPanel( r.medallion, rim, FALSE );
-		drawSteelPanel( r.labelPlate, rim, FALSE );
-		drawSteelPanel( r.healthBar, glass, TRUE );
-		drawSteelPanel( r.tray, well, TRUE );
-		for( Int each = 0; each < (Int)( sizeof( r.trayCells ) / sizeof( r.trayCells[ 0 ] ) ); each++ )
-			drawSteelPanel( r.trayCells[ each ], glass, TRUE );
-	}
-
-	// the power rail sunk into the sidebar, the radar in a raised rim round its box, the box a well,
-	// so the bands a map narrower than the box leaves are part of the frame: the plate has the rail's
-	// channel and the radar's glass and rim in it.  W3DPowerDrawV fills the rail
-	if( plate == NULL )
-	{
-		drawSteelPanel( grow( r.powerRail, px( 2 ) ), well, TRUE );
-		drawSteelPanel( grow( r.radar, px( 4 ) ), rim, FALSE );
-		drawSteelPanel( r.radar, well, TRUE );
-	}
-
-	// the map's own window sunk into it with dark glass under it, which is all that shows while the
-	// player has no radar
-	static NameKeyType radarID = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:LeftHUD" );
-	GameWindow *radar = TheWindowManager->winGetWindowFromId( NULL, radarID );
-	if( radar != NULL && !radar->winIsHidden() )
-	{
-		IRegion2D map;
-		radar->winGetScreenPosition( &map.lo.x, &map.lo.y );
-		radar->winGetSize( &map.hi.x, &map.hi.y );
-		map.hi.x += map.lo.x;
-		map.hi.y += map.lo.y;
-		drawSteelPanel( grow( map, 1 ), glass, TRUE );
-	}
-
-	// the cameos: the plate's production floor holds them, and each cameo window wears its own well
-	if( plate != NULL )
-	{
-		TheDisplay->endBatch2D();
-		return;
-	}
-
-	// each cameo's cell takes half the gap to its neighbours, so the cells tile the grid
-	const Int gapX = r.cameos[ 1 ].lo.x - r.cameos[ 0 ].hi.x;
-	const Int gapY = r.cameos[ HUD_SIDEBAR_CAMEO_COLUMNS ].lo.y - r.cameos[ 0 ].hi.y;
-	IRegion2D cells[ HUD_SIDEBAR_CAMEOS ];
-	IRegion2D grid = r.cameos[ 0 ];
-	for( Int each = 0; each < HUD_SIDEBAR_CAMEOS; each++ )
-	{
-		IRegion2D &c = cells[ each ];
-		c = r.cameos[ each ];
-		c.lo.x -= gapX / 2;
-		c.hi.x += gapX - gapX / 2;
-		c.lo.y -= gapY / 2;
-		c.hi.y += gapY - gapY / 2;
-		if( each % HUD_SIDEBAR_CAMEO_COLUMNS == HUD_SIDEBAR_CAMEO_COLUMNS - 1 )
-			c.hi.x = r.sidebar.hi.x - 1;
-		grid.lo.x = MIN( grid.lo.x, c.lo.x );
-		grid.lo.y = MIN( grid.lo.y, c.lo.y );
-		grid.hi.x = MAX( grid.hi.x, c.hi.x );
-		grid.hi.y = MAX( grid.hi.y, c.hi.y );
-	}
-	if( !ControlBarDrawPowerTrayBox( cells, HUD_SIDEBAR_CAMEOS, grid ) )
-	{
-		drawSteelPanel( grid, well, TRUE );
-		for( Int each = 0; each < HUD_SIDEBAR_CAMEOS; each++ )
-			drawSteelPanel( r.cameos[ each ], well, TRUE );
-	}
-	TheDisplay->endBatch2D();
-
-	// round wherever ControlBar::fitRadarToMap stood the map inside its box
-	ControlBarDrawRadarFrame();
-}
-
-//-------------------------------------------------------------------------------------------------
 /** One side's sheet metal on the phone's bar, after the owner's second draft (experiments/phone-pc-hud/
 	* layout-v2.html): the plate's face from its top to its foot, its rims, the trim along its top in the
 	* side's colour and the rivets. */
@@ -1253,12 +998,6 @@ void W3DCommandBarBackgroundDraw( GameWindow *window, WinInstanceData *instData 
 	if( man == NULL || TheDisplay == NULL )
 		return;
 
-	// the Red Alert style layout wears no plate and no painting: they are cut for the Classic panels
-	if( sidebarLayoutOn() )
-	{
-		drawSidebarBackground();
-		return;
-	}
 	if( TheControlBar->isPhoneLayout() )
 	{
 		drawPhoneBackground();
@@ -1317,7 +1056,7 @@ void W3DCommandBarForegroundDraw( GameWindow *window, WinInstanceData *instData 
 {
 	// the scheme's foreground layers, moved with the bar the same way as W3DCommandBarBackgroundDraw's
 	ControlBarSchemeManager *man = TheControlBar ? TheControlBar->getControlBarSchemeManager() : NULL;
-	if( man == NULL || TheDisplay == NULL || !man->isCurrentSchemePainted() || sidebarLayoutOn() || TheControlBar->isPhoneLayout() )
+	if( man == NULL || TheDisplay == NULL || !man->isCurrentSchemePainted() || TheControlBar->isPhoneLayout() )
 		return;
 
 	ICoord2D offset;

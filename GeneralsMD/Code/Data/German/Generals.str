@@ -14605,20 +14605,8 @@ TOOLTIP:EdgeScrollWindowed
 "Das Original scrollt im Fenstermodus nicht vom Bildschirmrand. Schalte dies ein, um es auf einem zweiten Monitor oder randlos zurückzubekommen."
 END
 
-GUI:SnapCamera45
-"Kam. einrasten"
-END
-
-OPTIONNAME:SnapCamera45
-"Kamera einrasten"
-END
-
 OPTIONNAME:SelectionOutlines
 "Auswahlringe"
-END
-
-TOOLTIP:SnapCamera45
-"Die Kameradrehung rastet auf den acht 45-Grad-Richtungen ein, statt irgendwo anzuhalten."
 END
 
 GUI:GridBuild
@@ -14635,14 +14623,6 @@ END
 
 TOOLTIP:NudgeBuild
 "Ein Gebäude, dessen Stelle blockiert ist, rutscht zur nächsten, auf die es passt, statt unter dem Cursor rot zu werden."
-END
-
-GUI:SnapBuild45
-"Bau einrasten"
-END
-
-TOOLTIP:SnapBuild45
-"Drehen per Ziehen rastet auf den acht 45-Grad-Richtungen ein, was Mauern und Verteidigung am Basisrand brauchen."
 END
 
 GUI:SnapBuildNeighbour
@@ -18259,7 +18239,7 @@ GUI:LoadTip8
 END
 
 GUI:LoadTip9
-"Halte beim Platzieren eines Gebäudes Strg, um das Bauraster umzuschalten, solange die Taste gedrückt ist."
+"Halte Strg beim Drehen der Kamera oder beim Ziehen eines Gebäudes, um in 45-Grad-Schritten zu drehen. Bei einem Gebäude schaltet Strg auch das Bauraster um."
 END
 
 GUI:LoadWaiting

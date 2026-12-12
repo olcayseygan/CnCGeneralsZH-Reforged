@@ -16357,20 +16357,8 @@ TOOLTIP:EdgeScrollWindowed
 "Le jeu d'origine refuse de défiler depuis le bord de l'écran en mode fenêtré. Activez cette option pour le retrouver sur un second moniteur ou en mode sans bordure."
 END
 
-GUI:SnapCamera45
-"Crans caméra"
-END
-
-OPTIONNAME:SnapCamera45
-"Crans de caméra"
-END
-
 OPTIONNAME:SelectionOutlines
 "Contour de sélection"
-END
-
-TOOLTIP:SnapCamera45
-"La rotation de la caméra s'arrête sur les huit directions à 45 degrés au lieu de n'importe où. Maintenez Maj en tournant pour obtenir l'autre comportement le temps de cette rotation."
 END
 
 GUI:GridBuild
@@ -16387,14 +16375,6 @@ END
 
 TOOLTIP:NudgeBuild
 "Une structure dont l'emplacement est bloqué glisse jusqu'au plus proche où elle tient au lieu de virer au rouge sous le curseur."
-END
-
-GUI:SnapBuild45
-"Crans bâtiments"
-END
-
-TOOLTIP:SnapBuild45
-"La rotation par glissement s'arrête sur les huit directions à 45 degrés, ce qu'il faut pour les murs et les défenses le long du bord d'une base."
 END
 
 GUI:SnapBuildNeighbour
@@ -17674,7 +17654,7 @@ GUI:LoadTip8
 END
 
 GUI:LoadTip9
-"Maintenez Ctrl en plaçant un bâtiment pour inverser le placement sur grille tant que la touche est enfoncée."
+"Maintenez Ctrl en tournant la caméra ou en faisant glisser un bâtiment pour le tourner par crans de 45 degrés. Sur un bâtiment, Ctrl inverse aussi le placement sur grille."
 END
 
 GUI:LoadTip10

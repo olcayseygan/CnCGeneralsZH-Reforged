@@ -1723,6 +1723,20 @@ void PathfindCellInfo::releaseCellInfos(void)
 	s_firstFree = NULL;
 }
 
+/* A hint that a cache line is about to be read, as PM_PREFETCH in PartitionManager.cpp.  It decides
+	 nothing, so no claim and no search can depend on it. */
+#if defined(__GNUC__) || defined(__clang__)
+	#define PF_PREFETCH(addr) __builtin_prefetch(addr)
+#elif defined(_M_X64) || defined(_M_IX86)
+	#include <xmmintrin.h>
+	#define PF_PREFETCH(addr) _mm_prefetch((const char *)(addr), _MM_HINT_T0)
+#elif defined(_M_ARM64)
+	#include <intrin.h>
+	#define PF_PREFETCH(addr) __prefetch(addr)
+#else
+	#define PF_PREFETCH(addr) ((void)0)
+#endif
+
 /**
  * Gets a pathfindcellinfo.
  */
@@ -1732,6 +1746,12 @@ PathfindCellInfo *PathfindCellInfo::getACellInfo(PathfindCell *cell,const ICoord
 	if (s_firstFree) {
 		DEBUG_ASSERTCRASH(s_firstFree->m_isFree, ("Should be freed."));
 		s_firstFree = s_firstFree->m_pathParent;
+		/* The free list's next link lives in the info it names, scattered by the order searches
+			 released them, so every allocation waited on a miss to read it: 3.6% of a 32-player
+			 match's logic on this one line (GitHub #272). Asked for now, the next one is in by the
+			 next allocation. The list and its order are untouched. */
+		if (s_firstFree)
+			PF_PREFETCH(s_firstFree);
 		info->m_isFree = false;  // Just allocated it.
 		info->m_cell = cell;
 		info->m_pos = pos;
@@ -2403,22 +2423,18 @@ Int PathfindCell::releaseOpenList( PathfindCell *list )
 	openBucketReset();
 	theOpenListTail = NULL;
 	Int count = 0;
-	while (list) {
+	PathfindCellInfo *curInfo = list ? list->m_info : NULL;
+	while (curInfo) {
 		count++;
-		DEBUG_ASSERTCRASH(list->m_info, ("Has to have info."));
-		DEBUG_ASSERTCRASH(list->m_info->m_closed==FALSE && list->m_info->m_open==TRUE, ("Serious error - Invalid flags. jba"));
-		PathfindCell *cur = list;
-		PathfindCellInfo *curInfo = list->m_info;
-		if (curInfo->m_nextOpen) {
-			list = curInfo->m_nextOpen->m_cell;
-		}	else {
-			list = NULL;
-		}
-		DEBUG_ASSERTCRASH(cur == curInfo->m_cell, ("Bad backpointer in PathfindCellInfo"));
+		DEBUG_ASSERTCRASH(curInfo->m_closed==FALSE && curInfo->m_open==TRUE, ("Serious error - Invalid flags. jba"));
+		PathfindCellInfo *nextInfo = curInfo->m_nextOpen;
+		PathfindCell *cur = curInfo->m_cell;
+		DEBUG_ASSERTCRASH(cur->m_info == curInfo, ("Bad backpointer in PathfindCellInfo"));
 		curInfo->m_nextOpen = NULL;
 		curInfo->m_prevOpen = NULL;
 		curInfo->m_open = FALSE;
 		cur->releaseInfo();
+		curInfo = nextInfo;
 	}
 	return count;
 }
@@ -2426,23 +2442,23 @@ Int PathfindCell::releaseOpenList( PathfindCell *list )
 /// remove all cells from "closed" list
 Int PathfindCell::releaseClosedList( PathfindCell *list )
 {
+	/* Both lists are walked info to info. Going through each info's cell to reach the next info put
+		 the cell, a miss of its own in a 16 MB map late in a large match, on the chain every step
+		 waited for; off the chain, the cell's read overlaps the next info's. Same cells, same order,
+		 same free list: GitHub #272 measured this walk at 4.5% of a 32-player match's logic. */
 	Int count = 0;
-	while (list) {
+	PathfindCellInfo *curInfo = list ? list->m_info : NULL;
+	while (curInfo) {
 		count++;
-		DEBUG_ASSERTCRASH(list->m_info, ("Has to have info."));
-		DEBUG_ASSERTCRASH(list->m_info->m_closed==TRUE && list->m_info->m_open==FALSE, ("Serious error - Invalid flags. jba"));
-		PathfindCell *cur = list;
-		PathfindCellInfo *curInfo = list->m_info;
-		if (curInfo->m_nextOpen) {
-			list = curInfo->m_nextOpen->m_cell;
-		}	else {
-			list = NULL;
-		}
-		DEBUG_ASSERTCRASH(cur == curInfo->m_cell, ("Bad backpointer in PathfindCellInfo"));
+		DEBUG_ASSERTCRASH(curInfo->m_closed==TRUE && curInfo->m_open==FALSE, ("Serious error - Invalid flags. jba"));
+		PathfindCellInfo *nextInfo = curInfo->m_nextOpen;
+		PathfindCell *cur = curInfo->m_cell;
+		DEBUG_ASSERTCRASH(cur->m_info == curInfo, ("Bad backpointer in PathfindCellInfo"));
 		curInfo->m_nextOpen = NULL;
 		curInfo->m_prevOpen = NULL;
 		curInfo->m_closed = FALSE;
 		cur->releaseInfo();
+		curInfo = nextInfo;
 	}
 	return count;
 }
@@ -5511,20 +5527,6 @@ void Pathfinder::resetClaims( void )
 		memset(m_claimTouch, 0, (m_extent.hi.x+1)*(m_extent.hi.y+1)*sizeof(UnsignedShort));
 	}
 }
-
-/* A hint that a cache line is about to be read, as PM_PREFETCH in PartitionManager.cpp.  It decides
-	 nothing, so no claim can depend on it. */
-#if defined(__GNUC__) || defined(__clang__)
-	#define PF_PREFETCH(addr) __builtin_prefetch(addr)
-#elif defined(_M_X64) || defined(_M_IX86)
-	#include <xmmintrin.h>
-	#define PF_PREFETCH(addr) _mm_prefetch((const char *)(addr), _MM_HINT_T0)
-#elif defined(_M_ARM64)
-	#include <intrin.h>
-	#define PF_PREFETCH(addr) __prefetch(addr)
-#else
-	#define PF_PREFETCH(addr) ((void)0)
-#endif
 
 /* The dead slot is only remembered during the walk and written after it.  Reusing the first dead
 	 slot as soon as one turns up would let the same (cell, bucket) exist twice - the live copy further

@@ -25162,28 +25162,60 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 		for( Int i = 0; i < count; ++i )
 			CHECK( keys[ i ]->width() >= finger && keys[ i ]->height() >= finger );
 
-		// the money glass and the card's portrait, clear of the keys round them
-		CHECK( hudRegionInside( r.money, safe ) );
-		CHECK( !hudRegionsOverlap( r.phoneTopMoney, r.phoneTopLeft ) );
-		CHECK( !hudRegionsOverlap( r.phoneTopMoney, r.phoneTopRight ) );
-		CHECK( r.medallion.width() > 0 );
-		CHECK( r.medallion.hi.x <= r.stripButtons[ 0 ].lo.x );
-		CHECK( r.medallion.lo.x >= r.radar.hi.x );
+		// the money's glass, the portrait and the label clear of every key
+		const IRegion2D *open[] = { &r.phoneTopMoney, &r.medallion, &r.labelPlate };
+		for( const IRegion2D *piece : open )
+		{
+			CHECK( piece->width() > 0 && piece->height() > 0 );
+			CHECK( hudRegionInside( *piece, safe ) );
+			for( Int i = 0; i < count; ++i )
+				CHECK( !hudRegionsOverlap( *piece, *keys[ i ] ) );
+		}
+		CHECK( hudRegionInside( r.money, r.phoneTopMoney ) );
+		CHECK( hudRegionInside( r.powerRail, r.phoneTopMoney ) );
 
-		// the body runs edge to edge and the world stands on it
+		// the upgrade strip under the name, each icon on the label and clear of the others
+		const IRegion2D *icons[ HUD_UPGRADE_ICONS ];
+		for( Int i = 0; i < HUD_UPGRADE_ICONS; ++i )
+			icons[ i ] = &r.upgradeIcons[ i ];
+		checkHudCells( icons, HUD_UPGRADE_ICONS, r.labelPlate );
+		CHECK( r.upgradeIcons[ 0 ].lo.y >= r.healthBar.hi.y );
+
+		// the low bar runs edge to edge, one key high, with the world standing on it; the towers stand on
+		// its ends round the radar and the grid, and the card sits between them
+		const Real perDp = TouchUI_pixelsPerDpOn( s.w, s.h );
 		CHECK_EQ( r.phoneBody.lo.x, 0 );
 		CHECK_EQ( r.phoneBody.hi.x, s.w );
 		CHECK_EQ( r.phoneBody.hi.y, s.h );
 		CHECK_EQ( r.play.hi.y, r.phoneBody.lo.y );
+		CHECK( r.phoneBody.height() <= (Int)( 72 * perDp ) + s.bottom );
 		CHECK( hudRegionInside( r.radar, r.phoneRadarTower ) );
+		CHECK_EQ( r.radar.width(), r.radar.height() );
+		for( Int i = 0; i < HUD_STRIP_BUTTONS; ++i )
+			CHECK( hudRegionInside( r.stripButtons[ i ], r.phoneGridTower ) );
+		CHECK_EQ( r.phoneRadarTower.lo.x, 0 );
+		CHECK_EQ( r.phoneGridTower.hi.x, s.w );
+		CHECK( r.phoneRadarTower.lo.y < r.phoneBody.lo.y );
+		CHECK( r.medallion.lo.x >= r.phoneRadarTower.hi.x );
+		CHECK( r.labelPlate.hi.x <= r.phoneGridTower.lo.x );
+		CHECK( hudRegionInside( r.medallion, r.phoneBody ) );
+
+		// the tray stands over the card on the world, never on a tower
+		CHECK( r.trayCellCount >= 4 );
+		CHECK( hudRegionInside( r.tray, r.play ) );
+		CHECK( !hudRegionsOverlap( r.tray, r.phoneRadarTower ) );
+		CHECK( !hudRegionsOverlap( r.tray, r.phoneGridTower ) );
+		CHECK( hudRegionInside( r.tray, r.card ) );
 	}
 
-	// a 20:9 screen holds tray cells beside the portrait; 16:9 has the portrait alone
+	// a 20:9 bar holds the selection keys beside the card; a 16:9 one sends them up under the general
 	HudLayoutRects wide, narrow;
 	HudLayoutForPhone( 2400, 1080, 0, 0, 0, 0, &wide );
 	HudLayoutForPhone( 1920, 1080, 0, 0, 0, 0, &narrow );
-	CHECK( wide.trayCellCount >= 3 );
-	CHECK_EQ( narrow.trayCellCount, 0 );
+	CHECK( wide.selectKeys[ 0 ].lo.y >= wide.phoneBody.lo.y );
+	CHECK( narrow.selectKeys[ 0 ].lo.y > narrow.generalButton.hi.y );
+	CHECK( narrow.selectKeys[ HUD_PHONE_SELECT_KEYS - 1 ].hi.x <= narrow.generalButton.hi.x );
+	CHECK_EQ( wide.trayCellCount, (Int)HUD_TRAY_CELLS );
 }
 
 TEST(sidebar_scroll_keeps_the_window_full)

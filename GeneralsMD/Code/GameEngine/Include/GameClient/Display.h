@@ -376,8 +376,9 @@ enum
 	HUD_SIDEBAR_PICKER_CHIPS = 4,			///< factories 1..4 beside "Tümü", each chip its building's icon and number
 	HUD_STRIP_BUTTONS = 14,						///< ButtonCommand01..14, the selection's commands
 	HUD_TRAY_CELLS = 6,								///< the card's tray: a single unit's upgrades, a multi-selection's types, or a factory's queue (ButtonQueue01..06)
-	HUD_PHONE_SELECT_KEYS = 4,				///< the phone bar's right tower: army, infantry, vehicle, aircraft
+	HUD_PHONE_SELECT_KEYS = 4,				///< the phone bar's selection keys: army, infantry, vehicle, aircraft
 	HUD_GRID_COLUMNS = 7,							///< the Classic and phone command grid: ButtonCommand01..07 over 08..14
+	HUD_UPGRADE_ICONS = 5,						///< the phone card's upgrade strip, one icon for each of the right HUD's upgrade cameos
 };
 
 /// The shape of a cameo, a command button and a general's power button: retail draws every one of them
@@ -460,22 +461,22 @@ struct HudLayoutRects
 	IRegion2D superweaponRow;					///< the lowest timer row, 1312,968 288x40, right edge on the sidebar's; the next climbs by superweaponRowPitch
 	Int superweaponRowPitch;					///< 44 at 1920x1080: row n is superweaponRow moved up n * pitch
 
-	// The phone's PC layout (HudLayoutForPhone).  It fills screen, world,
-	// area, play and scale, the keys above (menuButton, diplomacyButton the chat key, generalButton,
-	// money, powerRail lying flat under it, radar), the fourteen commands in stripButtons as a 7x2 grid
-	// (HUD_GRID_COLUMNS a row), and the card's cells (card, medallion, portrait, rankRect, labelPlate,
+	// The phone's PC layout (HudLayoutForPhone), the owner's second draft of 2026-12-12: a low bar across
+	// the bottom with a tower standing on each end, the radar's at the left and the 7x2 command grid's at
+	// the right.  It fills screen, world, area, play and scale, the keys (menuButton, diplomacyButton the
+	// chat key, generalButton, money, powerRail lying flat under it, radar), the fourteen commands in
+	// stripButtons (HUD_GRID_COLUMNS a row), and the card's cells (card, medallion, portrait, rankRect,
 	// nameText, healthBar, tray, trayCells), and leaves every other sidebar cell zero
 	Bool phone;
-	Int trayCellCount;								///< how many trayCells hold a cell; the rest are zero (none on a 16:9 phone)
-	IRegion2D phoneBody;							///< the bar's low run: the screen's whole width, from the grid's top to the foot
-	IRegion2D phoneRadarTower;				///< the left end standing over the body round the radar
-	IRegion2D phoneSelectTower;				///< the right end standing over it round the four selection keys
-	IRegion2D phoneTopLeft;						///< the top left plate: menu, chat, beacon
-	IRegion2D phoneTopMoney;					///< the top centre plate: the money over the power rail
-	IRegion2D phoneTopRight;					///< the top right plate: general, idle worker
+	Int trayCellCount;								///< how many trayCells hold a cell; the rest are zero
+	IRegion2D phoneBody;							///< the low bar: the screen's whole width, from its top to the foot
+	IRegion2D phoneRadarTower;				///< the left tower standing on the bar round the radar
+	IRegion2D phoneGridTower;					///< the right tower standing on it round the command grid
+	IRegion2D phoneTopMoney;					///< the money's glass with the power rail in its foot
 	IRegion2D beaconButton;
 	IRegion2D workerButton;
-	IRegion2D selectKeys[ HUD_PHONE_SELECT_KEYS ];	///< two by two: army, infantry over vehicle, aircraft
+	IRegion2D selectKeys[ HUD_PHONE_SELECT_KEYS ];	///< in a row on the bar beside the card, or at the top right left of the worker where the bar has no room
+	IRegion2D upgradeIcons[ HUD_UPGRADE_ICONS ];	///< a unit's upgrades, small, under the name: only to be seen, not touched
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -487,8 +488,10 @@ void HudLayoutForScreen( Int screenWidth, Int screenHeight, Int layout, Int hudW
 //-------------------------------------------------------------------------------------------------
 /** Fill `out` for the phone's PC layout on a screen with the OS's safe area margins (TheDeviceInsets),
 	* all in pixels.  Laid out in dp (TouchUI.h): every key at least TOUCH_TARGET_DP both ways, the sides
-	* at least TOUCH_SIDE_INSET_DP in and the foot at least 16 dp up (the gesture bar), the steel to the screen's
-	* edges.  Pure: it reads nothing but its arguments.  A screen of no size leaves `out` zero. */
+	* at least TOUCH_SIDE_INSET_DP in and the foot inside the safe area, the steel to the screen's edges.
+	* The tray (a group's types, a factory's queue) stands over the card, above the bar, and only shows
+	* with something in it.  Pure: it reads nothing but its arguments.  A screen of no size leaves `out`
+	* zero. */
 //-------------------------------------------------------------------------------------------------
 void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int insetTop, Int insetRight, Int insetBottom,
 												HudLayoutRects *out );

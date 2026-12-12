@@ -1092,20 +1092,99 @@ static void drawSidebarBackground( void )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The phone's PC layout's steel, from HudLayoutForPhone through the bar: the body across the bottom
-	* edge to edge with the radar's and the selection keys' towers standing on it, three plates along the
-	* top, a sunk well under each command cell, each tray cell and the radar, the card raised.  Stand-in
-	* steel until the sides' phone sheets exist.  The windows on it draw after. */
+/** One side's sheet metal on the phone's bar, after the owner's second draft (experiments/phone-pc-hud/
+	* layout-v2.html): the plate's face from its top to its foot, its rims, the trim along its top in the
+	* side's colour and the rivets. */
+//-------------------------------------------------------------------------------------------------
+struct PhoneSheet
+{
+	Color top, foot, rimLight, rimShade, trim, rivet, well;
+};
+
+static PhoneSheet phoneSheetForLocalSide( void )
+{
+	const Player *local = ThePlayerList ? ThePlayerList->getLocalPlayer() : NULL;
+	const AsciiString side = local ? local->getBaseSide() : AsciiString::TheEmptyString;
+	if( side.compareNoCase( "GLA" ) == 0 )
+	{
+		const PhoneSheet gla = { GameMakeColor( 107, 90, 66, 255 ), GameMakeColor( 63, 51, 38, 255 ), GameMakeColor( 160, 138, 102, 255 ),
+			GameMakeColor( 28, 21, 14, 255 ), GameMakeColor( 95, 174, 60, 255 ), GameMakeColor( 140, 118, 86, 255 ), GameMakeColor( 18, 15, 11, 255 ) };
+		return gla;
+	}
+	if( side.compareNoCase( "China" ) == 0 )
+	{
+		const PhoneSheet china = { GameMakeColor( 104, 64, 56, 255 ), GameMakeColor( 58, 32, 29, 255 ), GameMakeColor( 166, 112, 96, 255 ),
+			GameMakeColor( 26, 12, 10, 255 ), GameMakeColor( 222, 168, 52, 255 ), GameMakeColor( 150, 100, 84, 255 ), GameMakeColor( 18, 10, 9, 255 ) };
+		return china;
+	}
+	if( side.compareNoCase( "USA" ) == 0 || side.compareNoCase( "America" ) == 0 )
+	{
+		const PhoneSheet usa = { GameMakeColor( 78, 92, 110, 255 ), GameMakeColor( 40, 48, 60, 255 ), GameMakeColor( 140, 160, 184, 255 ),
+			GameMakeColor( 12, 16, 22, 255 ), GameMakeColor( 92, 168, 232, 255 ), GameMakeColor( 120, 138, 160, 255 ), GameMakeColor( 10, 13, 18, 255 ) };
+		return usa;
+	}
+	const PhoneSheet steel = { GameMakeColor( 84, 90, 96, 255 ), GameMakeColor( 44, 48, 52, 255 ), GameMakeColor( 140, 148, 156, 255 ),
+		GameMakeColor( 14, 16, 18, 255 ), GameMakeColor( 200, 60, 50, 255 ), GameMakeColor( 120, 126, 132, 255 ), GameMakeColor( 12, 14, 16, 255 ) };
+	return steel;
+}
+
+static Color mixColor( Color from, Color to, Int step, Int steps )
+{
+	UnsignedByte fromR, fromG, fromB, fromA, toR, toG, toB, toA;
+	GameGetColorComponents( from, &fromR, &fromG, &fromB, &fromA );
+	GameGetColorComponents( to, &toR, &toG, &toB, &toA );
+	return GameMakeColor( fromR + ( toR - fromR ) * step / steps, fromG + ( toG - fromG ) * step / steps,
+		fromB + ( toB - fromB ) * step / steps, 255 );
+}
+
+/// a plate of the sheet over `r`: no rim, trim or rivets along its foot where it stands on the bar
+static void drawPhonePlate( const IRegion2D &r, const PhoneSheet &sheet, Int unit, Bool standsOnBar )
+{
+	enum { BANDS = 12 };
+	const Int w = r.width(), h = r.height();
+	if( w <= 4 || h <= 4 )
+		return;
+	for( Int band = 0; band < BANDS; band++ )
+	{
+		const Int y0 = r.lo.y + h * band / BANDS, y1 = r.lo.y + h * ( band + 1 ) / BANDS;
+		TheDisplay->drawFillRect( r.lo.x, y0, w, y1 - y0, mixColor( sheet.top, sheet.foot, band, BANDS - 1 ) );
+	}
+	const Int rim = MAX( 1, unit );
+	TheDisplay->drawFillRect( r.lo.x, r.lo.y, w, rim, sheet.rimLight );
+	TheDisplay->drawFillRect( r.lo.x, r.lo.y, rim, h, sheet.rimLight );
+	TheDisplay->drawFillRect( r.hi.x - rim, r.lo.y, rim, h, sheet.rimShade );
+	TheDisplay->drawFillRect( r.lo.x + 3 * unit, r.lo.y + 2 * unit, w - 6 * unit, unit, sheet.trim );
+	if( standsOnBar )
+		return;
+	TheDisplay->drawFillRect( r.lo.x, r.hi.y - rim, w, rim, sheet.rimShade );
+	const Int rivet = MAX( 2, 2 * unit );
+	TheDisplay->drawFillRect( r.lo.x + 3 * unit, r.hi.y - 3 * unit - rivet, rivet, rivet, sheet.rivet );
+	TheDisplay->drawFillRect( r.hi.x - 3 * unit - rivet, r.hi.y - 3 * unit - rivet, rivet, rivet, sheet.rivet );
+}
+
+/// a well sunk into the sheet round `r`, `by` out from it
+static void drawPhoneWell( const IRegion2D &r, const PhoneSheet &sheet, Int by )
+{
+	const Int x = r.lo.x - by, y = r.lo.y - by, w = r.width() + 2 * by, h = r.height() + 2 * by;
+	TheDisplay->drawFillRect( x, y, w, h, sheet.well );
+	TheDisplay->drawFillRect( x, y, w, 1, sheet.rimShade );
+	TheDisplay->drawFillRect( x, y + h - 1, w, 1, sheet.rimLight );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The phone's PC layout's sheet metal, from HudLayoutForPhone through the bar: the low bar across the
+	* bottom edge to edge with the radar's and the command grid's towers standing on its ends, a small
+	* plate under each top key and the money's glass, a sunk well under each command cell, selection key
+	* and the radar, and the tray's plate over the card only while a group's types or a factory's queue
+	* stand in it.  The side's colours are drawn, not its art (todo #1180).  The windows draw after. */
 //-------------------------------------------------------------------------------------------------
 static void drawPhoneBackground( void )
 {
 	HudLayoutRects r;
 	TheControlBar->getHudLayoutRects( &r );
-	const Color steel = GameMakeColor( 52, 58, 64, 255 );
-	const Color rim = GameMakeColor( 76, 84, 92, 255 );
-	const Color well = GameMakeColor( 14, 17, 20, 255 );
-	const Color glass = GameMakeColor( 6, 8, 10, 255 );
-	const Int bevel = MAX( 1, REAL_TO_INT( r.scale * 2.0f ) );
+	const PhoneSheet sheet = phoneSheetForLocalSide();
+	const Int unit = MAX( 1, REAL_TO_INT( r.scale * 11.0f / 13.0f + 0.5f ) );
+	const Int pad = 5 * unit;
 	auto grow = []( const IRegion2D &a, Int by )
 	{
 		IRegion2D g = a;
@@ -1117,27 +1196,47 @@ static void drawPhoneBackground( void )
 	};
 
 	TheDisplay->beginBatch2D();
-	drawSteelPanel( r.phoneTopLeft, steel, FALSE );
-	drawSteelPanel( r.phoneTopMoney, steel, FALSE );
-	drawSteelPanel( r.phoneTopRight, steel, FALSE );
-	drawSteelPanel( grow( r.money, bevel ), glass, TRUE );
-	drawSteelPanel( grow( r.powerRail, bevel ), well, TRUE );
+	const IRegion2D *topKeys[] = { &r.menuButton, &r.diplomacyButton, &r.beaconButton, &r.workerButton, &r.generalButton };
+	for( Int each = 0; each < (Int)( sizeof( topKeys ) / sizeof( topKeys[ 0 ] ) ); each++ )
+		drawPhonePlate( grow( *topKeys[ each ], pad ), sheet, unit, FALSE );
+	drawPhonePlate( grow( r.phoneTopMoney, pad ), sheet, unit, FALSE );
+	drawPhoneWell( r.money, sheet, unit );
+	drawPhoneWell( r.powerRail, sheet, unit );
 
-	drawSteelPanel( r.phoneBody, steel, FALSE );
-	drawSteelPanel( r.phoneRadarTower, steel, FALSE );
-	drawSteelPanel( r.phoneSelectTower, steel, FALSE );
-	drawSteelPanel( grow( r.radar, bevel ), well, TRUE );
+	// the towers first, so the bar's top rim runs over their feet and the three read as one piece
+	drawPhonePlate( r.phoneRadarTower, sheet, unit, TRUE );
+	drawPhonePlate( r.phoneGridTower, sheet, unit, TRUE );
+	IRegion2D bar = r.phoneBody;
+	bar.lo.x = r.phoneRadarTower.hi.x - 2 * unit;
+	bar.hi.x = r.phoneGridTower.lo.x + 2 * unit;
+	drawPhonePlate( bar, sheet, unit, TRUE );
+	IRegion2D under = r.phoneBody;
+	under.lo.y = r.phoneBody.lo.y + 4 * unit;
+	TheDisplay->drawFillRect( under.lo.x, under.lo.y, under.width(), under.height(), sheet.foot );
+
+	drawPhoneWell( r.radar, sheet, 2 * unit );
 	for( Int each = 0; each < HUD_STRIP_BUTTONS; each++ )
-		drawSteelPanel( grow( r.stripButtons[ each ], bevel ), well, TRUE );
-	for( Int each = 0; each < HUD_PHONE_SELECT_KEYS; each++ )
-		drawSteelPanel( grow( r.selectKeys[ each ], bevel ), well, TRUE );
-
-	drawSteelPanel( r.medallion, rim, FALSE );
-	if( r.labelPlate.width() > 0 )
+		drawPhoneWell( r.stripButtons[ each ], sheet, unit );
+	if( r.selectKeys[ 0 ].lo.y < r.phoneBody.lo.y )
 	{
-		drawSteelPanel( r.healthBar, glass, TRUE );
+		IRegion2D row = r.selectKeys[ 0 ];
+		row.hi = r.selectKeys[ HUD_PHONE_SELECT_KEYS - 1 ].hi;
+		drawPhonePlate( grow( row, pad ), sheet, unit, FALSE );
+	}
+	for( Int each = 0; each < HUD_PHONE_SELECT_KEYS; each++ )
+		drawPhoneWell( r.selectKeys[ each ], sheet, unit );
+
+	drawPhoneWell( r.medallion, sheet, unit );
+	drawPhoneWell( r.healthBar, sheet, 0 );
+
+	static NameKeyType queueID = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:ProductionQueueWindow" );
+	GameWindow *queue = TheWindowManager->winGetWindowFromId( NULL, queueID );
+	const Bool trayInUse = TheControlBar->getCurrentContext() == CB_CONTEXT_MULTI_SELECT || ( queue != NULL && !queue->winIsHidden() );
+	if( trayInUse && r.trayCellCount > 0 )
+	{
+		drawPhonePlate( grow( r.tray, pad ), sheet, unit, FALSE );
 		for( Int each = 0; each < r.trayCellCount; each++ )
-			drawSteelPanel( r.trayCells[ each ], glass, TRUE );
+			drawPhoneWell( r.trayCells[ each ], sheet, unit );
 	}
 	TheDisplay->endBatch2D();
 

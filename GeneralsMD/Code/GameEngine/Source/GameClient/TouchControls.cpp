@@ -419,7 +419,7 @@ const Color SHADOW = GameMakeColor( 0, 0, 0, 255 );
 /// a match on the screen under touch: the science screen and the chat take touch sizes then
 Bool matchShown( void )
 {
-	if (!TouchControls_enabled())		// the PC layout's match is the desktop's, its science screen and chat too
+	if (!TouchControls_enabled())		// the PC layout's match is the desktop's but for its bar, messages and science page
 		return FALSE;
 	if (TheGameLogic == NULL || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame())
 		return FALSE;
@@ -5964,6 +5964,8 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 		{
 			const ICoord2D &at = msg->getArgument( 0 )->pixel;
 			thePcPress.down = FALSE;
+			if (GeneralsExpPoints_touchBack( at.x, at.y, TRUE ))
+				return DESTROY_MESSAGE;
 			if (!pcLayoutLive() || TheWindowManager->getWindowUnderCursor( at.x, at.y ) != NULL)
 				return KEEP_MESSAGE;
 			thePcPress.down = TRUE;
@@ -5988,6 +5990,8 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 		case GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP:
 		{
 			const ICoord2D &at = msg->getArgument( 0 )->pixel;
+			if (GeneralsExpPoints_touchBack( at.x, at.y, FALSE ))
+				return DESTROY_MESSAGE;
 			const Bool held = grabOf( TOUCH_POINTER_MOUSE ) != NULL || (thePcPress.down && thePcPress.taken);
 			thePcPress.down = FALSE;
 			TouchControls_pointerUp( TOUCH_POINTER_MOUSE, at.x, at.y );
@@ -6256,11 +6260,49 @@ Bool TouchControls_openColumns( Int *left, Int *right )
 	return *right > *left;
 }
 
+/* The PC layout's bar on a phone (HudLayoutForPhone) while the message rows are laid out for it, else NULL:
+	 the rows then go under the money's glass, centred and clear of the bar's top keys, MESSAGE_ROWS of them. */
+static const HudLayoutRects *thePhoneHud = NULL;
+
+/// the PC layout's bar as it stands now, in `hud`; NULL while the match is not on that bar
+static const HudLayoutRects *phoneBarHud( HudLayoutRects &hud )
+{
+	if (TheControlBar == NULL || !TheControlBar->isPhoneLayout())
+		return NULL;
+	TheControlBar->getHudLayoutRects( &hud );
+	return hud.phone ? &hud : NULL;
+}
+
+/* The span of rows y0 to y1 centred on `middle` inside left to right, `clear` off every box beside it,
+	 narrowed to the same width each side; FALSE when a box stands across the middle there or the span is
+	 under MESSAGE_LEAST */
+static Bool spanBetween( const IRegion2D *boxes, Int count, Int y0, Int y1, Int middle, Int clear, Int &left, Int &right )
+{
+	for (Int i = 0; i < count; ++i)
+	{
+		const IRegion2D &box = boxes[ i ];
+		if (box.hi.y <= y0 || box.lo.y >= y1)
+			continue;
+		if (box.lo.x < middle && box.hi.x > middle)
+			return FALSE;
+		if (box.hi.x <= middle)
+			left = max( left, box.hi.x + clear );
+		else
+			right = min( right, box.lo.x - clear );
+	}
+	const Int half = min( middle - left, right - middle );
+	left = middle - half;
+	right = middle + half;
+	return 2 * half >= px( MESSAGE_LEAST );
+}
+
 /* The message band's top: under the plates across the top (the money, the points, the top right plate,
 	 Direct Strike's strip, the mode's chip), not under the minimap's plate and the key row beside it, which
 	 stand at the band's left side instead */
 static Int messageTop( void )
 {
+	if (thePhoneHud != NULL)
+		return thePhoneHud->phoneTopMoney.hi.y + px( MESSAGE_CLEAR );
 	const Bool live = matchShown();
 	Int foot = topRightPlate().hi.y;
 	if (live && laneMatch())
@@ -6276,10 +6318,12 @@ static Int messageTop( void )
 }
 
 /// the lowest pixel a message row reaches: the focus area's top or MESSAGE_LEAST_ROWS rows down, whichever is
-/// lower, and over the open chat line where that stands higher
+/// lower, and over the open chat line where that stands higher; on the PC layout's bar MESSAGE_ROWS rows down
 Int messageFoot( void )
 {
 	const Int top = messageTop();
+	if (thePhoneHud != NULL)
+		return min( top + MESSAGE_ROWS * px( MESSAGE_PITCH ), thePhoneHud->play.hi.y - px( MESSAGE_CLEAR ) );
 	Int foot = max( focusArea().lo.y, top + MESSAGE_LEAST_ROWS * px( MESSAGE_PITCH ) );
 	if (matchShown() && IsInGameChatActive())
 	{
@@ -6302,9 +6346,26 @@ Bool messageSpan( Int y0, Int y1, Int &left, Int &right )
 	left = px( SAFE_SIDE + leftShift() );
 	right = screenPixelsWide() - px( SAFE_SIDE + rightShift() );
 	const Int middle = screenPixelsWide() / 2;
-	// SOHBET's place is kept clear whether or not this match has it, so the rows never hop
-	IRegion2D boxes[ 12 ];
+	IRegion2D boxes[ 6 + HUD_PHONE_SELECT_KEYS ];
 	Int count = 0;
+	if (thePhoneHud != NULL)
+	{
+		// the PC layout's bar: its keys in the top corners, the select keys under the general's on 16:9; the
+		// outer keys stand on the safe area's edges, so the rows keep between them
+		const HudLayoutRects &hud = *thePhoneHud;
+		left = min( hud.menuButton.lo.x, min( hud.diplomacyButton.lo.x, hud.beaconButton.lo.x ) );
+		right = max( hud.generalButton.hi.x, hud.workerButton.hi.x );
+		boxes[ count++ ] = hud.menuButton;
+		boxes[ count++ ] = hud.diplomacyButton;
+		boxes[ count++ ] = hud.beaconButton;
+		boxes[ count++ ] = hud.generalButton;
+		boxes[ count++ ] = hud.workerButton;
+		boxes[ count++ ] = hud.phoneTopMoney;
+		for (Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i)
+			boxes[ count++ ] = hud.selectKeys[ i ];
+		return spanBetween( boxes, count, y0, y1, middle, clear, left, right );
+	}
+	// SOHBET's place is kept clear whether or not this match has it, so the rows never hop
 	boxes[ count++ ] = chatKey();
 	boxes[ count++ ] = optionsBox();
 	if (lane)
@@ -6324,24 +6385,9 @@ Bool messageSpan( Int y0, Int y1, Int &left, Int &right )
 		if (live && modeWindow() != MODE_WINDOW_NONE)
 			boxes[ count++ ] = modeChipBox();
 	}
-	for (Int i = 0; i < count; ++i)
-	{
-		const IRegion2D &box = boxes[ i ];
-		if (box.hi.y <= y0 || box.lo.y >= y1)
-			continue;
-		if (box.lo.x < middle && box.hi.x > middle)
-			return FALSE;
-		if (box.hi.x <= middle)
-			left = max( left, box.hi.x + clear );
-		else
-			right = min( right, box.lo.x - clear );
-	}
 	// a pixel more off the arc: its reach is rounded to the pixel, its keys' edges are not
 	right = min( right, px( arcLeftDp( y0 / dpPixels(), y1 / dpPixels() ) ) - clear - 1 );
-	const Int half = min( middle - left, right - middle );
-	left = middle - half;
-	right = middle + half;
-	return 2 * half >= px( MESSAGE_LEAST );
+	return spanBetween( boxes, count, y0, y1, middle, clear, left, right );
 }
 
 /// the message rows, top to bottom from under the top plates, each as wide as messageSpan leaves it; how many
@@ -6377,9 +6423,30 @@ Int TouchControls_messageRows( Int width, Int height, IRegion2D *rows, Int most 
 	return count;
 }
 
+Int TouchControls_phoneMessageRows( Int width, Int height, const HudLayoutRects &hud, IRegion2D *rows, Int most )
+{
+	theLayoutWidth = width;
+	theLayoutHeight = height;
+	thePhoneHud = &hud;
+	const Int count = messageRows( rows, most );
+	thePhoneHud = NULL;
+	theLayoutWidth = theLayoutHeight = 0;
+	return count;
+}
+
+Bool TouchControls_drawsMessages( void )
+{
+	HudLayoutRects hud;
+	return TouchControls_enabled() || phoneBarHud( hud ) != NULL;
+}
+
 Int TouchControls_messageFoot( void )
 {
-	return messageFoot();
+	HudLayoutRects hud;
+	thePhoneHud = TouchControls_enabled() ? NULL : phoneBarHud( hud );
+	const Int foot = messageFoot();
+	thePhoneHud = NULL;
+	return foot;
 }
 
 /// a chat line's "[name] words" apart, its leading tags ("[ADMIN] [name]") joined into the name; FALSE, with
@@ -6514,7 +6581,10 @@ void TouchControls_drawMessages( const UnicodeString *lines, const Color *colour
 	if (theBigMapOpen)
 		return;
 	IRegion2D rows[ MESSAGE_ROWS ];
+	HudLayoutRects hud;
+	thePhoneHud = TouchControls_enabled() ? NULL : phoneBarHud( hud );
 	const Int rowCount = messageRows( rows, MESSAGE_ROWS );
+	thePhoneHud = NULL;
 	if (rowCount == 0)
 		return;
 	Int shown = min( count, rowCount );
@@ -6580,6 +6650,8 @@ void TouchControls_draw( void )
 		if (IsInGameChatActive())
 			InGameChat_touchLayout( chatBar(), dp );
 	}
+	else if (TheControlBar != NULL && TheControlBar->isPhoneLayout())
+		GeneralsExpPoints_touchLayout( IRegion2D(), dpPixels() );	// the page fills the screen; it reads no area
 	if (!controlsLive())
 		return;
 	keepDesktopBarAway();

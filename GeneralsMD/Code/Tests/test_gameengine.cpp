@@ -25218,6 +25218,49 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 	CHECK_EQ( wide.trayCellCount, (Int)HUD_TRAY_CELLS );
 }
 
+TEST(phone_layout_message_rows_stand_under_the_glass_clear_of_every_key)
+{
+	/* The message lines on the phone's PC layout: the touch HUD's rows, under the money's glass and off
+		 every top key, the select keys too where 16:9 lifts them, at least three rows of them. */
+	struct Screen { Int w, h, left, top, right, bottom; };
+	const Screen screens[] =
+	{
+		{ 2400, 1080, 0, 0, 0, 0 },
+		{ 2400, 1080, 110, 0, 0, 60 },
+		{ 2340, 1080, 0, 0, 96, 48 },
+		{ 1920, 1080, 0, 0, 0, 0 },
+		{ 1600, 720, 0, 0, 0, 0 },
+	};
+	const Int ROWS_WANTED = 6, ROWS_LEAST = 3;
+	for( const Screen &s : screens )
+	{
+		HudLayoutRects r;
+		HudLayoutForPhone( s.w, s.h, s.left, s.top, s.right, s.bottom, &r );
+		IRegion2D rows[ 6 ];
+		const Int count = TouchControls_phoneMessageRows( s.w, s.h, r, rows, ROWS_WANTED );
+		CHECK( count >= ROWS_LEAST );
+		const IRegion2D *keys[ 6 + HUD_PHONE_SELECT_KEYS ] =
+			{ &r.menuButton, &r.diplomacyButton, &r.beaconButton, &r.generalButton, &r.workerButton, &r.phoneTopMoney };
+		Int keyCount = 6;
+		for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i )
+			keys[ keyCount++ ] = &r.selectKeys[ i ];
+		for( Int i = 0; i < count; ++i )
+		{
+			const IRegion2D &row = rows[ i ];
+			CHECK( row.lo.y >= r.phoneTopMoney.hi.y );
+			CHECK( row.hi.y <= r.play.hi.y );
+			CHECK( row.lo.x >= s.left && row.hi.x <= s.w - s.right );
+			CHECK_EQ( row.lo.x + row.hi.x, s.w );
+			for( Int k = 0; k < keyCount; ++k )
+			{
+				const IRegion2D &key = *keys[ k ];
+				const Bool meet = row.lo.x < key.hi.x && key.lo.x < row.hi.x && row.lo.y < key.hi.y && key.lo.y < row.hi.y;
+				CHECK( !meet );
+			}
+		}
+	}
+}
+
 TEST(sidebar_scroll_keeps_the_window_full)
 {
 	/* The sidebar's cameos scroll three to a row in a window of seven rows: the first row shown never

@@ -4203,8 +4203,9 @@ void InGameUI::drawClassicMessages( void )
 		return;
 
 	// the screen's own top left corner, not the menus' 4:3 box; HudWidth's centred area's on a screen
-	// wider than the choice; under touch, the touch HUD's rows at the top middle, newest first
-	if( TouchControls_enabled() )
+	// wider than the choice; under touch (the PC layout's bar too), the touch HUD's rows at the top middle,
+	// newest first
+	if( TouchControls_drawsMessages() )
 	{
 		UnicodeString lines[ CLASSIC_MESSAGES ];
 		Color colours[ CLASSIC_MESSAGES ];
@@ -4253,7 +4254,7 @@ Int InGameUI::getMessageLinesBottom( void ) const
 {
 	GameFont *font = TheFontLibrary->getFont( m_messageFont,
 		TheGlobalLanguageData->adjustFontSize( m_messagePointSize ), m_messageBold );
-	if( TouchControls_enabled() )
+	if( TouchControls_drawsMessages() )
 		return TouchControls_messageFoot();
 	return m_messagePosition.y + ( font != NULL ? CLASSIC_MESSAGES * font->height : 0 );
 }

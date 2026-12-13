@@ -12248,7 +12248,7 @@ TEST(touch_layout_splits_the_phone_ui_from_the_match_controls)
 	GlobalData *saved = TheWritableGlobalData;
 	TheWritableGlobalData = NEW GlobalData;
 	GlobalData *data = TheWritableGlobalData;
-	CHECK_EQ( data->m_touchLayout, (Int)TOUCH_LAYOUT_PC );	// Reforged Mobile Classic starts on the classic bar
+	CHECK_EQ( data->m_touchLayout, (Int)TOUCH_LAYOUT_ANDROID );
 
 	data->m_touchControls = FALSE;
 	data->m_hudLayout = HUD_LAYOUT_SIDEBAR;

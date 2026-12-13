@@ -2686,6 +2686,13 @@ Bool placing( void )
 	return TheInGameUI->getPendingPlaceType() != NULL;
 }
 
+/// with a ghost up the arc is PLACE, CANCEL and BUILD (to switch structure), as aim mode is FIRE and CANCEL
+Bool placeHides( Control control )
+{
+	return control < ARC_KEYS && control != CONTROL_MAIN && control != CONTROL_STOP && control != CONTROL_BUILD
+		&& !laneMatch() && placing();
+}
+
 /* One structure of yours still going up: DUR's stop message cancels it, refund and all, by
 	 CommandXlat's own rule. DUR never sells; SAT lives in the CONTEXT fan, aimed at one building. */
 Bool cancellableSelected( void )
@@ -2712,10 +2719,12 @@ Bool keyUsable( Control control )
 			return hold == DSTOUCH_HOLD_CARD || hold == DSTOUCH_HOLD_UNIT;
 		return fanKey( control ) && !laneHides( control ) && fanOf( control, NULL ).count > 0;
 	}
+	if (placeHides( control ))
+		return FALSE;
 	const Bool any = TheInGameUI->getSelectCount() > 0;
 	switch (control)
 	{
-		case CONTROL_MAIN:		return placing() || (mainIsRepair() ? repairTarget() != NULL : !buildingSelected() || mainIsRally());
+		case CONTROL_MAIN:		return placing() ? TheInGameUI->isPlacementLegal() : (mainIsRepair() ? repairTarget() != NULL : !buildingSelected() || mainIsRally());
 		case CONTROL_MOVE:		return any && !buildingSelected();
 		case CONTROL_STOP:		return placing() || (buildingSelected() ? cancellableSelected() : any);
 		case CONTROL_TEAM:		return theLitTeam >= 0 || fanOf( CONTROL_TEAM, NULL ).count > 0;
@@ -4759,6 +4768,8 @@ void drawArc( const ContextLook &context )
 				drawNameplate( TEXT_KEY + i, word( "GUI:TouchCancel" ), at.x, at.y, FALSE );
 			continue;
 		}
+		if (placeHides( control ))
+			continue;
 		const Bool usable = control == CONTROL_CONTEXT ? context.usable : keyUsable( control );
 		const Color ink = usable ? WHITE : DIM;
 		theKeyAlpha = fanOpen && control != theFan.key ? FADED_ALPHA : 255;
@@ -4799,7 +4810,7 @@ void drawArc( const ContextLook &context )
 			case CONTROL_CONTEXT:	glyph = context.glyph; key = NULL; break;
 			case CONTROL_POWERS:	glyph = GLYPH_POWERS; key = "GUI:TouchPowers"; break;
 			case CONTROL_BUILD:		glyph = GLYPH_BUILD; key = laneMatch() ? "GUI:TouchLaneShop" : "GUI:TouchBuild"; break;
-			case CONTROL_STOP:		glyph = GLYPH_STOP; key = "GUI:TouchStop"; break;
+			case CONTROL_STOP:		glyph = place && !laneMatch() ? GLYPH_CLOSE : GLYPH_STOP; key = place && !laneMatch() ? "GUI:TouchCancel" : "GUI:TouchStop"; break;
 			case CONTROL_RALLY:		glyph = GLYPH_RALLY; key = "GUI:TouchRally"; break;
 			default:							break;
 		}
@@ -6108,6 +6119,9 @@ Bool TouchControls_pointerDown( Int64 id, Int x, Int y )
 		}
 		return TRUE;
 	}
+	// a ghost up: a press on a hidden arc key is nothing, never the map's click that would place it
+	if (placeHides( control ))
+		return TRUE;
 
 	addGrab( id, control, x, y );
 	switch (control)

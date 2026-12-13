@@ -181,6 +181,12 @@ def two_thumbs(control, width, height):
     path = [(round(build_key[0] + x * dp), round(build_key[1] + y * dp)) for x, y in BUILD_PATH_DP]
     glide(control, build_key, path, rest=FAN_REST_SECONDS)
     time.sleep(0.5)
+    # with the ghost up the arc is BUILD, CANCEL and PLACE only: MOVE's spot neither orders nor drops the ghost
+    parked = humvee_at(control)
+    control.send(f"touch hold 1 {move_key[0]} {move_key[1]} {TAP_MS}")
+    time.sleep(2.0)
+    stayed = humvee_at(control)
+    failures += report("MOVE is dead while placing", apart(parked, stayed) <= MOVED_UNITS, f"{parked} -> {stayed}")
     control.send(f"touch hold 1 {main_key[0]} {main_key[1]} {TAP_MS}")
     time.sleep(1.5)
     owned = control.send("objects 0")

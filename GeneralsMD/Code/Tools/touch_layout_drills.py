@@ -6,8 +6,8 @@
               The right thumb's SELECT takes the command center under the crosshair, STOP leaves it
               standing (alone and after a tap on UNITS), and a flick out of
               UNITS queues a dozer from it; the left thumb holds the camera stick over while
-              the right thumb presses MOVE, and the humvee drives to where the crosshair went; the
-              stick takes the crosshair onto open ground, a glide through BUILD's fan picks the Cold
+              the right thumb presses MOVE, and the humvee drives to where the crosshair went; a
+              small push on the stick pans slowly enough to aim; the stick takes the crosshair onto open ground, a glide through BUILD's fan picks the Cold
               Fusion Reactor and PLACE lays it there.
 
 Start the game first, for example
@@ -35,6 +35,9 @@ PAN_PIXELS = 250
 PAN_STEPS = 10
 PAN_SECONDS = 1.5
 STICK_SECONDS = 1.5
+FINE_PUSH_DP = 15			# of the stick's 60 dp throw
+# a 15 dp push pans about 7% of a 50 dp push's distance on the curve, 18% on a straight line
+FINE_PAN_SHARE = 0.1
 FAN_RING_DP = 132			# RADIAL_RING: from a key's centre to its fan's items
 FAN_REST_SECONDS = 0.4
 # BUILD's fan as a USA dozer's stands on a 20:9 and a 16:9 screen, in dp from the key: out to BASE, on to the
@@ -171,6 +174,17 @@ def two_thumbs(control, width, height):
     time.sleep(MOVE_SECONDS)
     end = humvee_at(control)
     failures += report("right thumb MOVE while the left holds", apart(start, end) > MOVED_UNITS, f"{start} -> {end}")
+
+    # the stick's curve: a small push aims, panning far less than the big push above did in the same time
+    fine_before = control.send("status")["camera"]
+    control.send(f"touch down 0 {stick[0]} {stick[1]}")
+    control.send(f"touch move 0 {stick[0] - round(FINE_PUSH_DP * dp)} {stick[1]}")
+    time.sleep(STICK_SECONDS)
+    fine_after = control.send("status")["camera"]
+    control.send("touch up 0")
+    fine, full = apart(fine_before, fine_after), apart(camera_before, camera_held)
+    failures += report("a small stick push pans slowly", fine < full * FINE_PAN_SHARE,
+                       f"{fine:.0f} against {full:.0f} for the {FINE_PUSH_DP} and 50 dp pushes")
 
     # the crosshair onto open ground clear of the humvee, then BUILD's fan out to a structure and PLACE lays it there
     control.send(f"touch down 0 {stick[0]} {stick[1]}")

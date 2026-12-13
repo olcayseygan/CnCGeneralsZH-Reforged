@@ -197,6 +197,7 @@ const UnsignedInt SELECT_GROW_MS = 1200;	///< from the smallest circle to the la
 const UnsignedInt MINIMAP_HOLD_MS = 450;	///< a press on the small minimap this long opens the big one
 const UnsignedInt MINIMAP_AGAIN_MS = 600;	///< and so does a second tap this soon after the first
 const Real STICK_DEAD = 0.12f;					///< of the stick's radius, so a resting thumb does not drift the camera
+const Real STICK_CURVE = 1.6f;					///< the push's power past the dead zone: a half push pans at a third of full speed
 const Real TURN_SLOP_DP = 12.0f;				///< a finger on YERLEŞTİR that moved further turns the building instead of putting it down
 const UnsignedInt LONG_PRESS_MS = 500;	///< a finger resting this long on a team before it lets go also takes the camera there
 
@@ -4389,8 +4390,10 @@ void drawStick( void )
 		fillDisc( stick.x, stick.y, radius, GameMakeColor( 6, 16, 24, 190 ) );
 		drawRing( stick.x, stick.y, radius, lineWidth() * 2.0f, GameMakeColor( 120, 145, 170, 255 ) );
 	}
+	const Image *knobArt = imageNamed( "TouchStickKnob" );
+	const Int knobRadius = knobArt != NULL ? REAL_TO_INT( artPixels( knobArt->getImageWidth() ) * scale / 2.0f ) : radius / 3;
 	ICoord2D knob = stick;
-	if (theStickHeld)
+	if (theStickHeld && radius > 0)
 	{
 		Real dx = (Real)(theStickAt.x - stick.x), dy = (Real)(theStickAt.y - stick.y);
 		const Real length = sqrtf( dx * dx + dy * dy );
@@ -4399,10 +4402,12 @@ void drawStick( void )
 			dx *= radius / length;
 			dy *= radius / length;
 		}
-		knob.x = stick.x + REAL_TO_INT( dx );
-		knob.y = stick.y + REAL_TO_INT( dy );
+		// the input reads the full throw; the knob travels only until its edge meets the rim, so at full push
+		// it stays inside its ring and off ZOOM's track beside it
+		const Real travel = (Real)max( 0, radius - knobRadius ) / radius;
+		knob.x = stick.x + REAL_TO_INT( dx * travel );
+		knob.y = stick.y + REAL_TO_INT( dy * travel );
 	}
-	const Int knobRadius = radius / 3;
 	if (!drawCentred( "TouchStickKnob", knob.x, knob.y, scale ))
 	{
 		fillDisc( knob.x, knob.y, knobRadius, theStickHeld ? GameMakeColor( 80, 110, 140, 240 ) : GameMakeColor( 40, 60, 80, 230 ) );
@@ -6689,16 +6694,25 @@ Coord2D TouchControls_stick( void )
 	push.x = (Real)(theStickAt.x - centre.x) / radius;
 	push.y = (Real)(theStickAt.y - centre.y) / radius;
 	const Real length = sqrtf( push.x * push.x + push.y * push.y );
-	if (length <= STICK_DEAD)
+	const Real response = TouchControls_stickResponse( length );
+	if (response <= 0.0f)
 	{
 		push.x = push.y = 0.0f;
 		return push;
 	}
-	// past the dead zone the push starts again from nothing and ends at the rim
-	const Real scale = min( 1.0f, (length - STICK_DEAD) / (1.0f - STICK_DEAD) ) / length;
-	push.x *= scale;
-	push.y *= scale;
+	push.x *= response / length;
+	push.y *= response / length;
 	return push;
+}
+
+Real TouchControls_stickResponse( Real push )
+{
+	if (push <= STICK_DEAD)
+		return 0.0f;
+	// past the dead zone the push starts again from nothing and ends at the rim, curved so a wobbling
+	// thumb near the centre moves the camera slowly enough to aim
+	const Real t = min( 1.0f, (push - STICK_DEAD) / (1.0f - STICK_DEAD) );
+	return powf( t, STICK_CURVE );
 }
 
 void TouchControls_draw( void )

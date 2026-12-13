@@ -77,6 +77,10 @@ Int TouchControls_topTrayRight( void );
 /// The stick's push, -1..1 on each axis (y down the screen), zero when nobody holds it
 Coord2D TouchControls_stick( void );
 
+/// The camera speed, 0..1, of a stick pushed `push` of its radius out: nothing inside the dead zone, then
+/// a curve that keeps the slow speeds wide for aiming and reaches full speed at the rim
+Real TouchControls_stickResponse( Real push );
+
 /// The suffix of a side's own touch sheets for a player template's side ("AmericaLaserGeneral" is
 /// "America", "GLAToxinGeneral" "Gla"); "" for an observer or a civilian, who draw the shared sheets
 const char *TouchControls_sideSuffix( const char *side );

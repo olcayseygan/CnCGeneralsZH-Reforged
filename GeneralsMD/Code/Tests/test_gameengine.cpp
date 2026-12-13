@@ -12301,6 +12301,24 @@ TEST(touch_ui_dp_points_and_layout_names)
 	CHECK_STR( TouchUI_layoutName( ".wnd" ).str(), ".wnd" );
 }
 
+/** The Android stick pans nothing inside its dead zone, full speed at the rim, and a third of it at
+	 half the throw past the dead zone, so a wobbling thumb aims instead of jumping the camera. */
+TEST(touch_stick_response_curves_fine_aim)
+{
+	CHECK_EQ( TouchControls_stickResponse( 0.0f ), 0.0f );
+	CHECK_EQ( TouchControls_stickResponse( 0.12f ), 0.0f );
+	CHECK_NEAR( TouchControls_stickResponse( 1.0f ), 1.0f, 1e-6f );
+	CHECK_NEAR( TouchControls_stickResponse( 1.4f ), 1.0f, 1e-6f );
+	CHECK_NEAR( TouchControls_stickResponse( 0.56f ), 0.33f, 0.01f );
+	Real last = 0.0f;
+	for (Int step = 0; step <= 88; ++step)
+	{
+		const Real response = TouchControls_stickResponse( 0.12f + step * 0.01f );
+		CHECK( response >= last );
+		last = response;
+	}
+}
+
 /** The in-match touch HUD's side sheets are picked by the template's side, generals included and
 	 Türkiye by its own name (its base side is USA); an observer or a civilian draws the shared set.  A
 	 unit held in ÜRET's fan is one under 250 ms, one more each 250 ms after, cut to the purse but never

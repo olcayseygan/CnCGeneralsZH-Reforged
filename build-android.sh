@@ -115,17 +115,20 @@ fi
 if [ -z "$CRASH_URL" ] && [ -e "$LAUNCHER/main.js" ]; then
   CRASH_URL=$(sed -n "s/^const CRASH_REPORT_URL = '\([^']*\)'.*/\1/p" "$LAUNCHER/main.js" | tr -d '\r' | head -n 1)
 fi
+# Reforged Mobile Classic @port 14/12/2026 The address alone is enough for Play online: the
+# server list comes from the channel's host (Servers.load).  The public key is only needed to
+# verify an update, so each goes in on its own -- the address without the key keeps the update
+# prompt off while the servers still load.
 channel_args=()
-if [ -n "$CHANNEL_URL" ] && [ -n "$CHANNEL_PUBKEY" ]; then
-  channel_args+=("-PzhChannelUrl=$CHANNEL_URL" "-PzhChannelPubkey=$CHANNEL_PUBKEY")
-fi
+if [ -n "$CHANNEL_URL" ]; then channel_args+=("-PzhChannelUrl=$CHANNEL_URL"); fi
+if [ -n "$CHANNEL_PUBKEY" ]; then channel_args+=("-PzhChannelPubkey=$CHANNEL_PUBKEY"); fi
 if [ -n "$CRASH_URL" ]; then channel_args+=("-PzhCrashUrl=$CRASH_URL"); fi
 
 echo "[android] sdk:    $SDK"
 echo "[android] ndk:    $NDK ($NDK_VERSION)"
 echo "[android] cmake:  $CMAKE"
 echo "[android] config: $CONFIG, arm64-v8a, android-$API, package $APP_ID, version $VERSION_NAME ($VERSION_CODE)"
-echo "[android] update check: $([ -n "$CHANNEL_URL" ] && [ -n "$CHANNEL_PUBKEY" ] && echo on || echo off), crash report: $([ -n "$CRASH_URL" ] && echo on || echo off)"
+echo "[android] online servers: $([ -n "$CHANNEL_URL" ] && echo on || echo off), update check: $([ -n "$CHANNEL_URL" ] && [ -n "$CHANNEL_PUBKEY" ] && echo on || echo off), crash report: $([ -n "$CRASH_URL" ] && echo on || echo off)"
 echo "[android] tree:   $BUILD"
 
 # --- third-party sources, as for Linux; a phone takes no upscaled art ---

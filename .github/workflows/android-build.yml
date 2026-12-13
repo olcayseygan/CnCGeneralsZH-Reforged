@@ -35,6 +35,9 @@ env:
   # A versionCode of its own for every run, so a new APK installs over the last one and keeps its
   # data (build-android.sh adds this to the game's version).
   ZH_ANDROID_VERSION_CODE: ${{ github.run_number }}
+  # The release channel's address, from a repository variable: Play online reads the server list
+  # from it.  No public key, so the update prompt stays off (see build-android.sh).
+  ZH_CHANNEL_URL: ${{ vars.ZH_CHANNEL_URL }}
 
 jobs:
   apk:

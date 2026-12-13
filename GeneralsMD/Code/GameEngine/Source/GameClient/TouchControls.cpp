@@ -1911,8 +1911,9 @@ void fillOwn( Object *building, const Item *category, Fan &fan )
 }
 
 /* FORCE's target: what a Ctrl click at the crosshair would force fire on, by the desktop's own pick and test
-	 (CommandXlat's evaluateForceAttack), the ground when nothing is there.  Never an enemy, whose attack BAĞLAM's
-	 ATTACK already gives.  FALSE when the selection can force fire on neither. */
+	 (CommandXlat's evaluateForceAttack), the ground when nothing is there.  BAĞLAM's snapped target first, so
+	 FORCE fires on the thing the fan is ringed round.  Never an enemy, whose attack BAĞLAM's ATTACK already
+	 gives.  FALSE when the selection can force fire on neither. */
 Bool forceTarget( Drawable **draw, Coord3D *world )
 {
 	*draw = NULL;
@@ -1921,7 +1922,9 @@ Bool forceTarget( Drawable **draw, Coord3D *world )
 	const ICoord2D centre = crosshair();
 	if (!TheTacticalView->screenToTerrain( &centre, world ))
 		return FALSE;
-	Drawable *picked = TheTacticalView->pickDrawable( &centre, TRUE, (PickType)getPickTypesForContext( TRUE ) );
+	const Target aimed = aimTarget();
+	Drawable *picked = aimed.obj != NULL ? aimed.obj->getDrawable()
+		: TheTacticalView->pickDrawable( &centre, TRUE, (PickType)getPickTypesForContext( TRUE ) );
 	if (picked != NULL && (picked->getObject() == NULL || classify( picked ).aim == AIM_ENEMY))
 		return FALSE;
 	if (TheGameClient->evaluateForceAttack( picked, world, CommandTranslator::EVALUATE_ONLY ) == GameMessage::MSG_INVALID)
@@ -4074,9 +4077,21 @@ void giveOrder( const Order &order )
 //-------------------------------------------------------------------------------------------------
 // the fan's fingers
 
+/// BAĞLAM's fan for `target` holds an item aimed at it, not only FORCE and ROUTE, which serve anywhere
+Bool contextAimed( const Target &target )
+{
+	Fan fan;
+	fan.count = 0;
+	fillContext( target, NULL, fan );
+	for (Int i = 0; i < fan.count; ++i)
+		if (fan.items[ i ].job != JOB_FORCE && fan.items[ i ].job != JOB_ROUTE)
+			return TRUE;
+	return FALSE;
+}
+
 /* A fan key tapped rather than held: its default on the tick, or its fan left open for a second tap
 	 where it has none (GÜÇLER, İNŞA, TAKIM with no team lit, IDLE with no idle worker, BAĞLAM over your own
-	 sound building). */
+	 sound building or with only FORCE and ROUTE in it). */
 void tapFanKey( Control key )
 {
 	if (!keyUsable( key ))
@@ -4087,9 +4102,10 @@ void tapFanKey( Control key )
 		stays = TRUE;		// no key of Direct Strike's has a job of its own: the fan stays for a second tap
 	else if (key == CONTROL_CONTEXT)
 	{
-		// over your own sound building, and over the ground where the fan holds only FORCE and ROUTE
+		// over your own sound building, and wherever the fan holds only FORCE and ROUTE: the ground, or
+		// a building to take with only vehicles selected
 		const Target target = aimTarget();
-		stays = (target.aim == AIM_OWN && !repairable( target.obj )) || target.aim == AIM_NONE;
+		stays = target.aim == AIM_OWN ? !repairable( target.obj ) : !contextAimed( target );
 	}
 	if (stays)
 		openFan( key, TRUE );
@@ -5497,8 +5513,9 @@ void drawArc( const ContextLook &context )
 				key = pickUp ? "GUI:TouchMove" : "GUI:TouchPlace";
 			}
 			drawGlyph( glyph, at.x, at.y - px( army ? 22.0f : 18.0f ), px( 30.0f ), !usable );
-			if (TheInGameUI->isInWaypointMode() && !place && !laneMatch())
-				drawRoutePip( at.x - radius * 7 / 10, at.y - radius * 7 / 10 );		// ROUTE on: each order a point on the path
+			// ROUTE on: each order a point on the path, and while placing each building queued behind the dozer's job
+			if (TheInGameUI->isInWaypointMode() && !laneMatch())
+				drawRoutePip( at.x - radius * 7 / 10, at.y - radius * 7 / 10 );
 			if (fanOpen)
 				continue;
 			DisplayString *text = textOf( TEXT_MAIN, word( key ), MAIN_LABEL_DP );
@@ -6949,6 +6966,12 @@ enum { PC_KEY_FORCE, PC_KEY_ROUTE };
 static Bool pcOrderKeyShown( Int key )
 {
 	if (!pcLayoutLive() || laneMatch() || watching())
+		return FALSE;
+	// the quit menu, the general's page, the Tab screen, a mode's window or a message box over the match:
+	// the keys would paint over it and take its taps (the overlay draws after the windows, and this
+	// translator runs before theirs).  controlsLive's own tests: it reads the Android layout's switch, off here
+	if (TheInGameUI->isQuitMenuVisible() || TheControlBar == NULL || TheControlBar->isPurchaseScienceVisible()
+			|| Diplomacy_isShown() || modeWindowShown() || TheWindowManager->winGetModalWindow() != NULL)
 		return FALSE;
 	if (key == PC_KEY_FORCE)
 		return TheInGameUI->isForceAttackArmed() || selectionCanForce();

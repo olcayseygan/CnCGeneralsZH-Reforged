@@ -290,6 +290,16 @@ def pc_force_and_route(control, width, height):
     humvee = max((t for t in control.send("objects 0")["objects"] if t["template"] == HUMVEE), key=lambda t: t["id"])
     keys = order_keys(control)
     failures += report("PC FORCE and ROUTE show for a selected humvee", keys[0][4] == 1 and keys[1][4] == 1, f"{keys}")
+    # the quit menu over the match: both keys go (shown is the test a tap on them passes too), and come back after
+    control.send("key KEY_ESC")
+    time.sleep(1.0)
+    menu = order_keys(control)
+    control.send("key KEY_ESC")
+    time.sleep(1.0)
+    back = order_keys(control)
+    failures += report("PC FORCE and ROUTE stand aside for the quit menu",
+                       menu[0][4] == 0 and menu[1][4] == 0 and back[0][4] == 1 and back[1][4] == 1,
+                       f"menu up {menu}, closed {back}")
     center = command_center(control)
     force = key_middle(keys[0])
     control.send(f"touch hold 0 {force[0]} {force[1]} {TAP_MS}")

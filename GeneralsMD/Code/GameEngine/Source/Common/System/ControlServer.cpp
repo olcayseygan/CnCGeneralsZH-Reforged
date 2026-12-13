@@ -917,8 +917,10 @@ static void replyStatus( void )
 	Bool contextLit = FALSE;
 	UnsignedInt exactPick = 0;
 	const UnsignedInt aim = TouchControls_aimTarget( &contextLit, &exactPick );
-	char aimPiece[ 96 ];
-	snprintf( aimPiece, sizeof( aimPiece ), ",\"aim\":%u,\"pick\":%u,\"context\":%s", aim, exactPick, contextLit ? "true" : "false" );
+	// and the most any key's nameplate has run past its key's width this match, so a drill can tell none did
+	char aimPiece[ 128 ];
+	snprintf( aimPiece, sizeof( aimPiece ), ",\"aim\":%u,\"pick\":%u,\"context\":%s,\"plateOver\":%d", aim, exactPick,
+		contextLit ? "true" : "false", TouchControls_nameplateOver() );
 	fan += aimPiece;
 	// where the fan's lit item shows its price (its tag, or the title plate at the top) and the money's plate,
 	// so a drill can tell the price stands by the item and nothing covers the money

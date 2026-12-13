@@ -16,7 +16,8 @@
               to capture it.  Then a humvee of ours far off comes under fire and a tap on ALERT takes the
               camera to it.  IDLE held opens its fan and its INFANTRY, VEHICLES and ARMY take the idle
               ones of each.  Last, CONTEXT snaps to a Ranger 12 dp off the crosshair and sends the selected
-              humvee at it, where a stealthed Jarmen Kell leaves it dim.
+              humvee at it, where a stealthed Jarmen Kell leaves it dim.  At the end no key's nameplate the
+              run drew stood wider than its key.
               TOUCH_DRILL_SHOTS=1 in the environment saves stills of the main key's face on the way.
   fan-price   the Android layout's prices alone: BUILD's fan rested on the Cold Fusion Reactor, its tag read for
               the price and its colour against the purse, then the first power POWERS offers aimed and its
@@ -301,6 +302,10 @@ def two_thumbs(control, width, height):
     failures += alert_goes_to_the_fight(control, alert_key)
     failures += idle_fan_picks(control, idle_key)
     failures += context_snaps(control, stick, select_key, context_key, alert_key, dp, width, height)
+    # every nameplate the run drew, in every state it passed through (CANCEL while placing, CONTEXT's ATTACK,
+    # the language's long words), stood within its key's width
+    over = control.send("status").get("plateOver", 0)
+    failures += report("no nameplate wider than its key", -(2 ** 31) < over <= 0, f"widest {over} px past its key")
     return failures
 
 

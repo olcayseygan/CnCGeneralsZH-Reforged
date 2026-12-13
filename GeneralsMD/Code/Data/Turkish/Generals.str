@@ -24301,10 +24301,6 @@ GUI:TouchRepair
 "ONAR"
 END
 
-GUI:TouchCamera
-"KAMERA"
-END
-
 GUI:TouchPoint
 "%d PUAN"
 END
@@ -24337,8 +24333,8 @@ GUI:TouchBuild
 "İNŞA"
 END
 
-GUI:TouchStrike
-"HAVA SALDIRISI"
+GUI:TouchStrike_Short
+"SALDIR"
 END
 
 GUI:TouchStrikeSelected
@@ -24347,6 +24343,10 @@ END
 
 GUI:TouchCapture
 "ELE GEÇİR"
+END
+
+GUI:TouchCapture_Short
+"AL"
 END
 
 GUI:TouchCaptureGoing
@@ -24383,6 +24383,10 @@ END
 
 GUI:TouchGarrison
 "BİNAYA GİR"
+END
+
+GUI:TouchGarrison_Short
+"GİR"
 END
 
 GUI:TouchEvacuate

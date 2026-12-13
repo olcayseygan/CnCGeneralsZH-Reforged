@@ -237,7 +237,7 @@ const Real TITLE_PAD = 24.0f;
 const Real TITLE_PAD_LEAST = 16.0f;			///< what a title that fills its slot keeps of the pad each side: the plate's bevel
 const Real TITLE_DP = 14.0f;
 const Real NAMEPLATE_DROP = 28.0f;			///< a ring key's name, this far under its centre
-const Real NAMEPLATE_PAD = 10.0f;
+const Real NAMEPLATE_PAD = 6.0f;					///< each side of its word; the word is fitted so the plate is never wider than its key
 const Real NAMEPLATE_HALF_HEIGHT = 11.0f;
 const UnsignedInt RADIAL_OPEN_MS = 300;	///< a finger resting on a category this long opens it too
 const UnsignedInt RADIAL_MORE_MS = 400;	///< and on More this long turns the page
@@ -414,9 +414,8 @@ Bool theGestureGroundFound = FALSE;
 
 enum
 {
-	TEXT_MAIN, TEXT_KEY,
-	TEXT_CAMERA = TEXT_KEY + ARC_KEYS,		///< the arc keys' names, one each
-	TEXT_DOLLAR, TEXT_MONEY, TEXT_POWER, TEXT_POINTS, TEXT_CHIP, TEXT_SELL_GLYPH, TEXT_UNITS,
+	TEXT_MAIN, TEXT_KEY,							///< the arc keys' names, one each
+	TEXT_DOLLAR = TEXT_KEY + ARC_KEYS, TEXT_MONEY, TEXT_POWER, TEXT_POINTS, TEXT_CHIP, TEXT_SELL_GLYPH, TEXT_UNITS,
 	TEXT_TEAM, TEXT_TEAM_LIT, TEXT_ALERT, TEXT_IDLE_BADGE, TEXT_TAB, TEXT_NO_RADAR, TEXT_NO_RADAR_LINE, TEXT_NORTH, TEXT_ZOOM_IN, TEXT_ZOOM_OUT, TEXT_EMPTY_FAN, TEXT_TOAST, TEXT_MODE_CHIP, TEXT_LANE_MONEY, TEXT_LANE_CLOCK,
 	TEXT_RADIAL_NAME,		///< level one's, then level two's
 	TEXT_RADIAL_BADGE = TEXT_RADIAL_NAME + 2 * RADIAL_MOST,
@@ -4813,6 +4812,16 @@ void drawBigMap( Player *player )
 		drawBlindMap( glass );
 }
 
+/// a small chevron at (cx, cy) pointing `dx`, `dy` (one of them 0, the other 1 or -1), `size` pixels long
+void drawChevron( Int cx, Int cy, Int dx, Int dy, Int size, Color color )
+{
+	const Int half = size / 2;
+	const Int tipX = cx + dx * half / 2, tipY = cy + dy * half / 2;
+	const Int backX = cx - dx * half / 2, backY = cy - dy * half / 2;
+	TheDisplay->drawLine( backX - dy * half, backY - dx * half, tipX, tipY, lineWidth() * 1.5f, color );
+	TheDisplay->drawLine( backX + dy * half, backY + dx * half, tipX, tipY, lineWidth() * 1.5f, color );
+}
+
 void drawStick( void )
 {
 	ICoord2D stick;
@@ -4826,6 +4835,15 @@ void drawStick( void )
 		fillDisc( stick.x, stick.y, radius, GameMakeColor( 6, 16, 24, 190 ) );
 		drawRing( stick.x, stick.y, radius, lineWidth() * 2.0f, GameMakeColor( 120, 145, 170, 255 ) );
 	}
+	// four chevrons pointing out, their tips 6 dp inside the rim, in place of a written CAMERA: the stick says
+	// what it does by its look, and the knob passes over them
+	const Int CHEVRON_DP = 12;
+	const Int out = radius - px( 6.0f + CHEVRON_DP / 4.0f );
+	const Color mark = GameMakeColor( 170, 178, 190, 255 );
+	drawChevron( stick.x, stick.y - out, 0, -1, px( (Real)CHEVRON_DP ), mark );
+	drawChevron( stick.x + out, stick.y, 1, 0, px( (Real)CHEVRON_DP ), mark );
+	drawChevron( stick.x, stick.y + out, 0, 1, px( (Real)CHEVRON_DP ), mark );
+	drawChevron( stick.x - out, stick.y, -1, 0, px( (Real)CHEVRON_DP ), mark );
 	const Image *knobArt = imageNamed( "TouchStickKnob" );
 	const Int knobRadius = knobArt != NULL ? REAL_TO_INT( artPixels( knobArt->getImageWidth() ) * scale / 2.0f ) : radius / 3;
 	ICoord2D knob = stick;
@@ -4849,18 +4867,6 @@ void drawStick( void )
 		fillDisc( knob.x, knob.y, knobRadius, theStickHeld ? GameMakeColor( 80, 110, 140, 240 ) : GameMakeColor( 40, 60, 80, 230 ) );
 		drawRing( knob.x, knob.y, knobRadius, lineWidth(), GameMakeColor( 170, 190, 210, 255 ) );
 	}
-	drawText( TEXT_CAMERA, word( "GUI:TouchCamera" ), LABEL_DP, stick.x, stick.y + px( 44.0f * scale ), ALIGN_MIDDLE, ALIGN_MIDDLE,
-		GameMakeColor( 170, 178, 190, 255 ) );
-}
-
-/// a small chevron at (cx, cy) pointing `dx`, `dy` (one of them 0, the other 1 or -1), `size` pixels long
-void drawChevron( Int cx, Int cy, Int dx, Int dy, Int size, Color color )
-{
-	const Int half = size / 2;
-	const Int tipX = cx + dx * half / 2, tipY = cy + dy * half / 2;
-	const Int backX = cx - dx * half / 2, backY = cy - dy * half / 2;
-	TheDisplay->drawLine( backX - dy * half, backY - dx * half, tipX, tipY, lineWidth() * 1.5f, color );
-	TheDisplay->drawLine( backX + dy * half, backY + dx * half, tipX, tipY, lineWidth() * 1.5f, color );
 }
 
 /* ZOOM and TURN: each a TouchButton well with its ends marked (+ and - for the zoom, the way it turns for
@@ -5091,9 +5097,16 @@ Int nameplateSlide( const IRegion2D &plate, Int cx, Int cy )
 	return max( -most, min( most, slide ) );
 }
 
-/// a ring key's word on TouchNameplate standing under the key's centre, or on a tag without the art
-void drawNameplate( Int slot, const UnicodeString &string, Int cx, Int cy, Bool dim )
+/// the most any nameplate drawn this match ran past its key's width, in pixels (0 or less: none did)
+Int theNameplateOver = INT_MIN;
+
+/* A ring key's word on TouchNameplate standing under the key's centre, or on a tag without the art.  The
+	 word is fitted to the key's width less the pad (UIStyle's abbreviation, the ellipsis last), so the plate
+	 is never wider than the key of `radius` it hangs from and no two plates overlap. */
+void drawNameplate( Int slot, const UnicodeString &whole, Int cx, Int cy, Int radius, Bool dim )
 {
+	const Int widest = max( 1, 2 * radius - 2 * px( NAMEPLATE_PAD ) );
+	const UnicodeString string = UIStyle::fitText( whole, textOf( slot, whole, LABEL_DP )->getFont(), widest );
 	DisplayString *text = textOf( slot, string, LABEL_DP );
 	Int width = 0, height = 0;
 	text->getSize( &width, &height );
@@ -5103,6 +5116,7 @@ void drawNameplate( Int slot, const UnicodeString &string, Int cx, Int cy, Bool 
 	plate.hi.x = cx + width / 2 + px( NAMEPLATE_PAD );
 	plate.lo.y = y - px( NAMEPLATE_HALF_HEIGHT );
 	plate.hi.y = y + px( NAMEPLATE_HALF_HEIGHT );
+	theNameplateOver = max( theNameplateOver, (plate.hi.x - plate.lo.x) - 2 * radius );
 	const Int slide = nameplateSlide( plate, cx, cy );
 	plate.lo.x += slide;
 	plate.hi.x += slide;
@@ -5164,13 +5178,15 @@ ContextLook contextLook( void )
 	}
 	else if (look.target.aim == AIM_GARRISON && look.usable)
 	{
+		// the long states take one short word on the key's plate (ENTER, STRIKE, TAKE); the fan's items and
+		// title keep the whole names, and the glyph already tells the state
 		look.glyph = GLYPH_GARRISON;
-		look.label = word( "GUI:TouchGarrison" );
+		look.label = word( "GUI:TouchGarrison_Short" );
 	}
 	else if (strike)
 	{
 		look.glyph = GLYPH_STRIKE;
-		look.label = word( "GUI:TouchStrike" );
+		look.label = word( "GUI:TouchStrike_Short" );
 	}
 	else if (attack)
 	{
@@ -5180,7 +5196,7 @@ ContextLook contextLook( void )
 	else if (capture)
 	{
 		look.glyph = GLYPH_CAPTURE;
-		look.label = word( "GUI:TouchCapture" );
+		look.label = word( "GUI:TouchCapture_Short" );
 	}
 	else if (look.target.obj != NULL && look.target.obj->isKindOf( KINDOF_STRUCTURE )
 		&& (look.target.aim == AIM_CAPTURE || look.target.aim == AIM_ENEMY) && beingTaken( look.target.obj ))
@@ -5222,7 +5238,7 @@ void drawArc( const ContextLook &context )
 			if (fire)
 				drawText( TEXT_MAIN, word( "GUI:TouchFire" ), MAIN_LABEL_DP, at.x, at.y + px( 13.0f ), ALIGN_MIDDLE, ALIGN_MIDDLE, WHITE );
 			else
-				drawNameplate( TEXT_KEY + i, word( "GUI:TouchCancel" ), at.x, at.y, FALSE );
+				drawNameplate( TEXT_KEY + i, word( "GUI:TouchCancel" ), at.x, at.y, radius, FALSE );
 			continue;
 		}
 		if (placeHides( control ))
@@ -5291,7 +5307,7 @@ void drawArc( const ContextLook &context )
 			drawGlyph( glyph, at.x, at.y, px( 26.0f ), !usable );
 		const UnicodeString name = key != NULL ? word( key ) : context.label;
 		if (!name.isEmpty() && !fanOpen)
-			drawNameplate( TEXT_KEY + i, name, at.x, at.y, !usable );
+			drawNameplate( TEXT_KEY + i, name, at.x, at.y, radius, !usable );
 	}
 	theKeyAlpha = 255;
 }
@@ -5308,7 +5324,7 @@ void drawTeamKey( void )
 	drawKey( at.x, at.y, radius, FALSE, isHeld( CONTROL_TEAM ) || (fanOpen && theFan.key == CONTROL_TEAM), !usable );
 	drawGlyph( GLYPH_TEAM, at.x, at.y, px( 26.0f ), !usable );
 	if (!fanOpen)
-		drawNameplate( TEXT_TEAM, word( "GUI:TouchTeam" ), at.x, at.y, !usable );
+		drawNameplate( TEXT_TEAM, word( "GUI:TouchTeam" ), at.x, at.y, radius, !usable );
 	if (theLitTeam >= 0)
 		drawBadge( TEXT_TEAM_LIT, theLitTeam, at.x + radius, at.y - radius + px( 16.0f ) );
 	theKeyAlpha = 255;
@@ -6548,8 +6564,8 @@ IRegion2D TouchControls_focusArea( Int width, Int height )
 
 Int TouchControls_permanentRects( Int width, Int height, IRegion2D *rects, Int most )
 {
-	// a nameplate's half width at its widest: a word of about ten capitals at LABEL_DP, and its pad
-	const Real NAMEPLATE_WIDEST_HALF = 48.0f;
+	// a nameplate's half width at its widest: its word is fitted to the 72 dp key it hangs from
+	const Real NAMEPLATE_WIDEST_HALF = KEY_RADIUS;
 	theLayoutWidth = width;
 	theLayoutHeight = height;
 	Int count = 0;
@@ -6635,6 +6651,11 @@ UnicodeString TouchControls_fitFanTitle( const UnicodeString &name, const Unicod
 		}
 	}
 	return price;
+}
+
+Int TouchControls_nameplateOver( void )
+{
+	return theNameplateOver;
 }
 
 UnsignedInt TouchControls_aimTarget( Bool *contextLit, UnsignedInt *exact )

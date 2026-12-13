@@ -124,6 +124,10 @@ UnicodeString TouchControls_fitFanTitle( const UnicodeString &name, const Unicod
 /// it, and what the exact pick under the crosshair alone finds into `exact`; for a drill on the -control port
 UnsignedInt TouchControls_aimTarget( Bool *contextLit, UnsignedInt *exact );
 
+/// The most, in pixels, any ring key's nameplate drawn this match ran past its key's width: 0 or less when
+/// every plate stood within its key, INT_MIN before the first was drawn.  For a drill on the -control port
+Int TouchControls_nameplateOver( void );
+
 /// Draws the controls over the interface, its windows included; recorded with the HUD overlay (W3DInGameUI)
 void TouchControls_draw( void );
 

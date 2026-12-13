@@ -10123,10 +10123,6 @@ GUI:TouchRepair
 "REPAIR"
 END
 
-GUI:TouchCamera
-"CAMERA"
-END
-
 GUI:TouchPoint
 "%d POINT"
 END
@@ -10159,8 +10155,8 @@ GUI:TouchBuild
 "BUILD"
 END
 
-GUI:TouchStrike
-"AIR STRIKE"
+GUI:TouchStrike_Short
+"STRIKE"
 END
 
 GUI:TouchStrikeSelected
@@ -10169,6 +10165,10 @@ END
 
 GUI:TouchCapture
 "CAPTURE"
+END
+
+GUI:TouchCapture_Short
+"TAKE"
 END
 
 GUI:TouchCaptureGoing
@@ -10205,6 +10205,10 @@ END
 
 GUI:TouchGarrison
 "GARRISON"
+END
+
+GUI:TouchGarrison_Short
+"ENTER"
 END
 
 GUI:TouchEvacuate

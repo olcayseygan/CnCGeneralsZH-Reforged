@@ -46,6 +46,8 @@
 #include "GameClient/TouchBox.h"
 #include "GameClient/TouchControls.h"
 #include "GameClient/UIStyle.h"
+
+#include <string>
 #include "GameClient/View.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/AodDirector.h"
@@ -4060,18 +4062,24 @@ void followHeldFan( void )
 
 enum Align { ALIGN_START, ALIGN_MIDDLE, ALIGN_END };
 
-DisplayString *textOf( Int slot, const UnicodeString &string, Real sizeDp )
+/// the font every text of the controls at `sizeDp` is drawn in
+GameFont *fontOf( Real sizeDp )
 {
 	enum { SMALLEST_POINT_SIZE = 8 };
+	// a font is asked for in points, which GDI draws at 96 to the inch: a pixel is three quarters of a point
+	const Real POINTS_PER_PIXEL = 72.0f / 96.0f;
+	const Int size = max( REAL_TO_INT( px( sizeDp ) * POINTS_PER_PIXEL ), (Int)SMALLEST_POINT_SIZE );
+	return TheFontLibrary->getFont( "Arial", size, TRUE );
+}
+
+DisplayString *textOf( Int slot, const UnicodeString &string, Real sizeDp )
+{
 	if (theTexts[ slot ] == NULL)
 		theTexts[ slot ] = TheDisplayStringManager->newDisplayString();
 	DisplayString *text = theTexts[ slot ];
 	if (text->getText().compare( string ) != 0)
 		text->setText( string );
-	// a font is asked for in points, which GDI draws at 96 to the inch: a pixel is three quarters of a point
-	const Real POINTS_PER_PIXEL = 72.0f / 96.0f;
-	const Int size = max( REAL_TO_INT( px( sizeDp ) * POINTS_PER_PIXEL ), (Int)SMALLEST_POINT_SIZE );
-	GameFont *font = TheFontLibrary->getFont( "Arial", size, TRUE );
+	GameFont *font = fontOf( sizeDp );
 	if (text->getFont() != font)
 		text->setFont( font );
 	return text;
@@ -5100,13 +5108,29 @@ Int nameplateSlide( const IRegion2D &plate, Int cx, Int cy )
 /// the most any nameplate drawn this match ran past its key's width, in pixels (0 or less: none did)
 Int theNameplateOver = INT_MIN;
 
+/// a nameplate slot's last word as asked, the room and font it was fitted to, and what fitting gave: the
+/// fitting measures in a fresh string, so it runs again only when one of the three changes.  std strings,
+/// as UIStyle's caches keep: a UnicodeString left in a global would be freed after the allocator is gone
+struct FittedPlate { std::basic_string< WideChar > whole; Int widest; GameFont *font; std::basic_string< WideChar > fitted; };
+FittedPlate theFittedPlates[ TEXT_COUNT ];
+Int theContextPlateSlot = -1;			///< the slot of CONTEXT's plate in the last arc drawn, -1 when it had none
+
 /* A ring key's word on TouchNameplate standing under the key's centre, or on a tag without the art.  The
 	 word is fitted to the key's width less the pad (UIStyle's abbreviation, the ellipsis last), so the plate
 	 is never wider than the key of `radius` it hangs from and no two plates overlap. */
 void drawNameplate( Int slot, const UnicodeString &whole, Int cx, Int cy, Int radius, Bool dim )
 {
 	const Int widest = max( 1, 2 * radius - 2 * px( NAMEPLATE_PAD ) );
-	const UnicodeString string = UIStyle::fitText( whole, textOf( slot, whole, LABEL_DP )->getFont(), widest );
+	GameFont *font = fontOf( LABEL_DP );
+	FittedPlate &fit = theFittedPlates[ slot ];
+	if (fit.widest != widest || fit.font != font || fit.whole.compare( whole.str() ) != 0)
+	{
+		fit.whole = whole.str();
+		fit.widest = widest;
+		fit.font = font;
+		fit.fitted = UIStyle::fitText( whole, font, widest ).str();
+	}
+	const UnicodeString string( fit.fitted.c_str() );
 	DisplayString *text = textOf( slot, string, LABEL_DP );
 	Int width = 0, height = 0;
 	text->getSize( &width, &height );
@@ -5216,6 +5240,7 @@ void drawArc( const ContextLook &context )
 	const Bool repair = mainIsRepair();
 	const Bool place = placing();
 	const Bool fanOpen = theFan.key != CONTROL_NONE && (theFan.sticky || heldPastTap( grabOn( theFan.key ) ));
+	theContextPlateSlot = -1;
 	for (Int i = 0; i < ARC_KEYS; ++i)
 	{
 		const Control control = (Control)i;
@@ -5307,7 +5332,11 @@ void drawArc( const ContextLook &context )
 			drawGlyph( glyph, at.x, at.y, px( 26.0f ), !usable );
 		const UnicodeString name = key != NULL ? word( key ) : context.label;
 		if (!name.isEmpty() && !fanOpen)
+		{
 			drawNameplate( TEXT_KEY + i, name, at.x, at.y, radius, !usable );
+			if (control == CONTROL_CONTEXT)
+				theContextPlateSlot = TEXT_KEY + i;
+		}
 	}
 	theKeyAlpha = 255;
 }
@@ -6656,6 +6685,11 @@ UnicodeString TouchControls_fitFanTitle( const UnicodeString &name, const Unicod
 Int TouchControls_nameplateOver( void )
 {
 	return theNameplateOver;
+}
+
+UnicodeString TouchControls_contextPlate( void )
+{
+	return theContextPlateSlot >= 0 ? UnicodeString( theFittedPlates[ theContextPlateSlot ].fitted.c_str() ) : UnicodeString();
 }
 
 UnsignedInt TouchControls_aimTarget( Bool *contextLit, UnsignedInt *exact )

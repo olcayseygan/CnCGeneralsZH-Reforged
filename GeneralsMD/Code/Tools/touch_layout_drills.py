@@ -13,7 +13,7 @@
               and held while the stick pans it keeps everything the circle passed over; the main key on an
               enemy under the crosshair turns the selected humvee from the enemy beside it onto that one,
               on a civilian building rides a Ranger into it and on an enemy barracks sends a Black Lotus
-              to capture it.  Then a humvee of ours far off comes under fire and a tap on ALERT takes the
+              to capture it, CONTEXT's plate saying ENTER and TAKE (GİR and AL) before each press.  Then a humvee of ours far off comes under fire and a tap on ALERT takes the
               camera to it.  IDLE held opens its fan and its INFANTRY, VEHICLES and ARMY take the idle
               ones of each.  Last, CONTEXT snaps to a Ranger 12 dp off the crosshair and sends the selected
               humvee at it, where a stealthed Jarmen Kell leaves it dim.  At the end no key's nameplate the
@@ -85,6 +85,8 @@ GARRISON_RIDER = "AmericaInfantryRanger"
 GARRISON_BUILDING = "GermanPub01"
 CAPTURER = "ChinaInfantryBlackLotus"
 CAPTURE_BUILDING = "ChinaBarracks"
+GARRISON_PLATE = ("ENTER", "GİR")		# GUI:TouchGarrison_Short in Patch.str and the Turkish Generals.str
+CAPTURE_PLATE = ("TAKE", "AL")			# GUI:TouchCapture_Short
 BUILDING_SEARCH = 500		# world units round the crosshair a spot for the building is looked for in
 SPOT_STEP = 50				# world units between the rings of spots tried
 ONTO_UNITS = 12				# the crosshair this near the building's middle counts as on it
@@ -296,16 +298,19 @@ def two_thumbs(control, width, height):
     basis = pan_basis(control, stick, dp)
     keys = (select_key, move_key, main_key)
     failures += main_takes_building(control, stick, keys, dp, basis, "MAIN on a civilian building garrisons it",
-                                    GARRISON_RIDER, GARRISON_BUILDING, "civilian")
+                                    GARRISON_RIDER, GARRISON_BUILDING, "civilian", GARRISON_PLATE)
     failures += main_takes_building(control, stick, keys, dp, basis, "MAIN on an enemy building captures it",
-                                    CAPTURER, CAPTURE_BUILDING, str(ENEMY_SLOT))
+                                    CAPTURER, CAPTURE_BUILDING, str(ENEMY_SLOT), CAPTURE_PLATE)
     failures += alert_goes_to_the_fight(control, alert_key)
     failures += idle_fan_picks(control, idle_key)
     failures += context_snaps(control, stick, select_key, context_key, alert_key, dp, width, height)
     # every nameplate the run drew, in every state it passed through (CANCEL while placing, CONTEXT's ATTACK,
-    # the language's long words), stood within its key's width
-    over = control.send("status").get("plateOver", 0)
-    failures += report("no nameplate wider than its key", -(2 ** 31) < over <= 0, f"widest {over} px past its key")
+    # ENTER and TAKE, the language's long words), stood within its key's width.  The words are fitted to the key
+    # before the plate is measured, so this proves the fitting's measure agrees with the plate's; an exe without
+    # the field fails rather than passing on nothing
+    over = control.send("status").get("plateOver")
+    failures += report("no nameplate wider than its key", over is not None and -(2 ** 31) < over <= 0,
+                       f"widest {over} px past its key" if over is not None else "status has no plateOver")
     return failures
 
 
@@ -542,10 +547,11 @@ def pan_onto(control, stick, dp, basis, goal):
     return ((goal[0] - here[0]) ** 2 + (goal[1] - here[1]) ** 2) ** 0.5
 
 
-def main_takes_building(control, stick, keys, dp, basis, name, rider, building, owner):
+def main_takes_building(control, stick, keys, dp, basis, name, rider, building, owner, plate_words):
     """The main key with one infantry selected and a building under the crosshair gives the selection's right click
     on it: a Ranger rides into a civilian building, a Black Lotus captures an enemy's.  Either way the building
-    ends up ours, which `objects 0` shows."""
+    ends up ours, which `objects 0` shows.  Before the press CONTEXT's plate says the state's short word, one of
+    `plate_words` (English and Turkish)."""
     select_key, move_key, main_key = keys
     aim = crosshair_ground(control)
     seat = -1 if owner == "civilian" else int(owner)
@@ -606,13 +612,16 @@ def main_takes_building(control, stick, keys, dp, basis, name, rider, building, 
     if SHOTS:
         control.send("screenshot")		# the main key's face on the building: GARRISON or CAPTURE
         time.sleep(0.5)
+    plate = control.send("status").get("contextPlate")
+    failures = report(f"CONTEXT's plate says {'/'.join(plate_words)} on the {building}", plate in plate_words,
+                      f"it says {plate!r}")
     tap(control, main_key)
     ours = False
     deadline = time.time() + TAKE_SECONDS
     while not ours and time.time() < deadline:
         time.sleep(1.0)
         ours = any(t["id"] == placed[0]["id"] for t in control.send("objects 0")["objects"])
-    return report(name, picked == 1 and ours,
+    return failures + report(name, picked == 1 and ours,
                   f"{picked} {rider} picked, the crosshair {off:.0f} units from the {building}'s middle after a "
                   f"({error[0]:.0f},{error[1]:.0f}) correction, ours: {ours}")
 

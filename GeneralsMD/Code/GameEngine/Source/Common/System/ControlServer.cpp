@@ -880,6 +880,8 @@ static const char *seatRefusal( Int slot, Bool orders )
 	return NULL;
 }
 
+static void appendJsonString( std::string &out, const UnicodeString &text );
+
 static void replyStatus( void )
 {
 	const Bool inGame = TheGameLogic && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame();
@@ -922,6 +924,9 @@ static void replyStatus( void )
 	snprintf( aimPiece, sizeof( aimPiece ), ",\"aim\":%u,\"pick\":%u,\"context\":%s,\"plateOver\":%d", aim, exactPick,
 		contextLit ? "true" : "false", TouchControls_nameplateOver() );
 	fan += aimPiece;
+	// and the word CONTEXT's plate shows, so a drill can tell its short states were drawn
+	fan += ",\"contextPlate\":";
+	appendJsonString( fan, TouchControls_contextPlate() );
 	// where the fan's lit item shows its price (its tag, or the title plate at the top) and the money's plate,
 	// so a drill can tell the price stands by the item and nothing covers the money
 	IRegion2D litTag, title, money;

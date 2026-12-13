@@ -1073,8 +1073,9 @@ GlobalData::GlobalData()
 #else
 	m_touchControls = FALSE;
 #endif
-	// the twin thumbs until the first-run question or the Options row says PC (MainMenu.cpp)
-	m_touchLayout = TOUCH_LAYOUT_ANDROID;
+	// Reforged Mobile Classic @port 13/12/2026 The classic bar with native touch gestures is this
+	// fork's mobile interface, so it starts there; the twin-thumb layout is still a choice in Options.
+	m_touchLayout = TOUCH_LAYOUT_PC;
 	m_touchLayoutFromCommandLine = FALSE;
 	// the lobby's own colours until somebody asks for something else
 	m_playerColorScheme = PLAYER_COLORS_ORIGINAL;

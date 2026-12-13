@@ -210,6 +210,7 @@ const UnsignedInt MINIMAP_HOLD_MS = 450;	///< a press on the small minimap this 
 const UnsignedInt MINIMAP_AGAIN_MS = 600;	///< and so does a second tap this soon after the first
 const Real STICK_DEAD = 0.12f;					///< of the stick's radius, so a resting thumb does not drift the camera
 const Real STICK_CURVE = 1.6f;					///< the push's power past the dead zone: a half push pans at a third of full speed
+const Real STICK_TAP_DP = 30.0f;				///< a stick tap goes down this near its middle; two within MINIMAP_AGAIN_MS open the big map
 const Real AIM_SNAP_DP = 20.0f;					///< BAĞLAM takes an enemy or a building this near the crosshair when none is exactly under it
 const Real AIM_HOLD_DP = 30.0f;					///< and keeps it until it is this far, so the lock does not flicker between two infantry
 const Real AIM_FRICTION = 0.5f;					///< the stick's speed while the crosshair holds a target
@@ -388,6 +389,7 @@ UnsignedInt theSelectTapAt = 0;		///< when the last tap on the select button let
 Int theSelectTapStep = 0;					///< and which of a run of quick taps it was: 1 picks, 2 the type, 3 the map
 std::vector<ObjectID> thePainted;	///< yours the select circle has passed over while it is held, IDs since a unit dies mid-hold
 UnsignedInt theMinimapTapAt = 0;	///< when the small minimap was last tapped
+UnsignedInt theStickTapAt = 0;		///< when the stick was last tapped, 0 after a push or a hold
 Bool theBigMapOpen = FALSE;
 Bool theBigMapEscape = FALSE;			///< Escape closed the big map: its key up is eaten too
 Int theLitTeam = -1;							///< the hotkey squad TAKIM picked last: ÜRET's units are born into it, -1 none
@@ -7012,6 +7014,8 @@ void TouchControls_pointerMove( Int64 id, Int x, Int y )
 	{
 		theStickAt.x = x;
 		theStickAt.y = y;
+		if (abs( x - grab->from.x ) > TouchUI_tapSlop() || abs( y - grab->from.y ) > TouchUI_tapSlop())
+			grab->moved = TRUE;		// a push, not a tap
 	}
 	else if (grab->control == CONTROL_BIG_MAP && controlsLive())
 	{
@@ -7044,8 +7048,23 @@ void TouchControls_pointerUp( Int64 id, Int x, Int y )
 	switch (grab->control)
 	{
 		case CONTROL_STICK:
+		{
 			theStickHeld = FALSE;
+			/* two quick taps near its middle open the big map, the minimap's job without the regrip to the top
+				 left; on the lift, so the second finger is never the open map's CLOSE */
+			const ICoord2D centre = keyCentre( CONTROL_STICK );
+			const Real dx = (Real)(grab->from.x - centre.x), dy = (Real)(grab->from.y - centre.y);
+			const Real reach = STICK_TAP_DP * dpPixels();
+			const Bool tap = !grab->moved && now - grab->since < SELECT_TAP_MS && dx * dx + dy * dy <= reach * reach;
+			if (tap && theStickTapAt != 0 && now - theStickTapAt <= MINIMAP_AGAIN_MS && controlsLive() && !laneMatch())
+			{
+				theBigMapOpen = TRUE;
+				theStickTapAt = 0;
+			}
+			else
+				theStickTapAt = tap ? now : 0;
 			break;
+		}
 		case CONTROL_SELECT:
 			if (theSelectHeld)
 			{

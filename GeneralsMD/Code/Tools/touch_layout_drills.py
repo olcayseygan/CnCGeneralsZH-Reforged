@@ -16,7 +16,9 @@
               to capture it, CONTEXT's plate saying ENTER and TAKE (GİR and AL) before each press.  Then a humvee of ours far off comes under fire and a tap on ALERT takes the
               camera to it.  IDLE held opens its fan and its INFANTRY, VEHICLES and ARMY take the idle
               ones of each.  Last, CONTEXT snaps to a Ranger 12 dp off the crosshair and sends the selected
-              humvee at it, where a stealthed Jarmen Kell leaves it dim.  At the end no key's nameplate the
+              humvee at it, where a stealthed Jarmen Kell leaves it dim.  Two taps on the stick open the big
+              map, a tap on its middle takes the camera to the world's middle and a tap beside it closes it.
+              At the end no key's nameplate the
               run drew stood wider than its key.
               TOUCH_DRILL_SHOTS=1 in the environment saves stills of the main key's face on the way.
   fan-price   the Android layout's prices alone: BUILD's fan rested on the Cold Fusion Reactor, its tag read for
@@ -100,6 +102,7 @@ IDLE_DP = (140, 314)
 ALERT_HOLD_MS = 700			# past the 450 ms hold that sends the camera home
 AWAY_SECONDS = 1.5			# a full stick push this long, about 360 units: the camera well off what a key jumps to
 JUMP_NEAR = 150				# world units: the camera this near what ALERT or IDLE jumped to counts as there
+STICK_TAP_GAP = 0.2			# from one stick tap's lift to the next one's press, well inside MINIMAP_AGAIN_MS
 ALERT_FAR = 900				# world units from the camera to the humvee whose fight ALERT goes to
 HIT_SECONDS = 12			# the most waited for that humvee's first hit
 IDLE_ITEMS = ["worker", "infantry", "vehicles", "aircraft", "army"]	# IDLE's fan in its order, every kind there dim or not
@@ -306,6 +309,7 @@ def two_thumbs(control, width, height):
     failures += idle_fan_picks(control, idle_key)
     failures += context_snaps(control, stick, select_key, context_key, alert_key, dp, width, height)
     failures += points_key(control, width, height)
+    failures += stick_opens_big_map(control, width, height)
     # every nameplate the run drew, in every state it passed through (CANCEL while placing, CONTEXT's ATTACK,
     # ENTER and TAKE, the language's long words), stood within its key's width.  The words are fitted to the key
     # before the plate is measured, so this proves the fitting's measure agrees with the plate's; an exe without
@@ -873,6 +877,37 @@ def points_key(control, width, height):
     return failures
 
 
+def stick_opens_big_map(control, width, height):
+    """Two taps on the stick open the big map (PHONE-HUD-PLAN.md, Android 13): a tap on the map's middle then takes
+    the camera to the world's middle, and a tap at the screen's left edge, off the map, closes it, so the stick
+    pans again rather than closing it."""
+    dp = min(height / DP_PER_HEIGHT, width / DP_PER_WIDTH)
+    if dp_cap > 0:
+        dp = min(dp, dp_cap)
+    stick = (round((36 + 8 + 60) * dp), round(height - (18 + 48 + 8 + 60) * dp))
+    world = control.send("mapinfo")
+    middle = (world["x0"] + world["width"] / 2, world["y0"] + world["height"] / 2)
+    if distance(control.send("status")["camera"], middle) <= 2 * JUMP_NEAR:
+        stick_pan(control, stick, (round(50 * dp), 0), AWAY_SECONDS)
+    before = distance(control.send("status")["camera"], middle)
+    for _ in range(2):
+        control.send(f"touch hold 0 {stick[0]} {stick[1]} {TAP_MS}")
+        time.sleep(TAP_MS / 1000 + STICK_TAP_GAP)
+    control.send(f"touch hold 1 {width // 2} {height // 2} {TAP_MS}")
+    time.sleep(1.0)
+    after = distance(control.send("status")["camera"], middle)
+    failures = report("two stick taps open the big map", before > JUMP_NEAR >= after,
+                      f"the camera {before:.0f} -> {after:.0f} units from the map's middle after a tap on the big map's")
+    control.send(f"touch hold 1 2 {height // 2} {TAP_MS}")
+    time.sleep(0.5)
+    still = control.send("status")["camera"]
+    stick_pan(control, stick, (round(50 * dp), 0))
+    panned = control.send("status")["camera"]
+    failures += report("a tap off the big map closes it", apart(still, panned) > MOVED_UNITS,
+                       f"the stick then pans {still} -> {panned}")
+    return failures
+
+
 def select_taps_and_sweep(control, stick, select_key, dp):
     """SELECT tapped twice takes the picked one's type on the screen, three times the map; held while the stick
     pans it keeps everything the circle passed over.  Crusaders and Paladins, so the humvee from before stays out of
@@ -964,7 +999,8 @@ def glide(control, key, path, rest=0.0, before_up=None):
     control.send("touch up 1")
 
 
-DRILLS = {"one-finger": one_finger, "two-thumbs": two_thumbs, "fan-price": fan_price_drill, "points-key": points_key}
+DRILLS = {"one-finger": one_finger, "two-thumbs": two_thumbs, "fan-price": fan_price_drill, "points-key": points_key,
+          "big-map": stick_opens_big_map}
 
 
 def main(argv):

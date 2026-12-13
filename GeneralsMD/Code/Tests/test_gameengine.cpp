@@ -141,6 +141,7 @@ static int GetSystemMetrics( int which )
 #endif
 #include "Common/OptionsCatalog.h"
 #include "GameClient/TouchUI.h"
+#include "Common/DeviceInsets.h"
 #include "GameClient/TouchBox.h"
 #include "GameClient/TouchControls.h"
 #include "Platform/WaterScreenReflection.h"
@@ -12301,6 +12302,40 @@ TEST(touch_ui_dp_points_and_layout_names)
 	CHECK_STR( TouchUI_layoutName( ".wnd" ).str(), ".wnd" );
 }
 
+/** The device's dp cap (DeviceInsets::pixelsPerDpCap): a phone up to 412 Android dp tall keeps
+	 height / 460.8, and a tablet's dp stops at the size it has on that phone, so its clusters keep a
+	 phone's millimetres and the screen gets more dp of map.  No cap (0) is the old dp. */
+TEST(touch_ui_dp_cap_keeps_phones_and_shrinks_tablets)
+{
+	// a 2340x1080 phone at density 2.625 drawn at its own size: the cap is over its dp, nothing moves
+	const Real phoneCap = TouchUI_pixelsPerDpCapFor( 2.625f, 1080, 1080 );
+	CHECK_NEAR( phoneCap, 2.347f, 0.01f );
+	CHECK_NEAR( TouchUI_pixelsPerDpOn( 2340, 1080, phoneCap ), 1080.0f / 460.8f, 0.0001f );
+	CHECK_EQ( TouchUI_pixelsPerDpOn( 2340, 1080, phoneCap ), TouchUI_pixelsPerDpOn( 2340, 1080, 0.0f ) );
+
+	// a 2560x1600 tablet at density 2: 1.788 pixels a dp, a 1432 x 895 dp screen, where it was 3.125
+	const Real tabletCap = TouchUI_pixelsPerDpCapFor( 2.0f, 1600, 1600 );
+	CHECK_NEAR( tabletCap, 1.788f, 0.01f );
+	CHECK_NEAR( TouchUI_pixelsPerDpOn( 2560, 1600, 0.0f ), 3.125f, 0.0001f );
+	const Real tablet = TouchUI_pixelsPerDpOn( 2560, 1600, tabletCap );
+	CHECK_NEAR( tablet, 1.788f, 0.01f );
+	CHECK_NEAR( 2560.0f / tablet, 1432.0f, 1.0f );
+	CHECK_NEAR( 1600.0f / tablet, 895.0f, 1.0f );
+	// drawn below its own resolution the cap shrinks with the game's pixels
+	CHECK_NEAR( TouchUI_pixelsPerDpCapFor( 2.0f, 800, 1600 ), tabletCap / 2.0f, 0.0001f );
+	CHECK_EQ( TouchUI_pixelsPerDpCapFor( 0.0f, 1600, 1600 ), 0.0f );
+
+	// the two-argument form and TouchUI_dpOn read the device's cap; 0 is the old dp
+	DeviceInsets &insets = TheDeviceInsets();
+	const Real saved = insets.pixelsPerDpCap;
+	insets.pixelsPerDpCap = 0.0f;
+	CHECK_EQ( TouchUI_dpOn( 48.0f, 2560, 1600 ), 150 );
+	insets.pixelsPerDpCap = tabletCap;
+	CHECK_NEAR( TouchUI_pixelsPerDpOn( 2560, 1600 ), tablet, 0.0001f );
+	CHECK_EQ( TouchUI_dpOn( 48.0f, 2560, 1600 ), 86 );
+	insets.pixelsPerDpCap = saved;
+}
+
 /** The Android stick pans nothing inside its dead zone, full speed at the rim, and a third of it at
 	 half the throw past the dead zone, so a wobbling thumb aims instead of jumping the camera. */
 TEST(touch_stick_response_curves_fine_aim)
@@ -12348,13 +12383,18 @@ TEST(touch_hud_side_suffix_and_held_unit_count)
 
 /** The owner's focus area (2026-12-05): no key, stick, plate, chip, strip or title plate of the touch
 	 match HUD enters the middle of the screen at 16:9, 21:9, 20:9, 4:3 and a 1600x720 phone, and the
-	 area is the generous middle (over 45% of the width and over 55% of the height). */
+	 area is the generous middle (over 45% of the width and over 55% of the height).  The last screen is a
+	 2560x1600 tablet with its dp capped (1.788 pixels): the keys keep a phone's size in their corners. */
 TEST(touch_hud_keeps_out_of_the_focus_area)
 {
-	const Int sizes[][ 2 ] = { { 1920, 1080 }, { 2520, 1080 }, { 1600, 720 }, { 2048, 1536 }, { 2400, 1080 }, { 2000, 923 } };
+	const Int sizes[][ 3 ] = { { 1920, 1080, 0 }, { 2520, 1080, 0 }, { 1600, 720, 0 }, { 2048, 1536, 0 }, { 2400, 1080, 0 },
+		{ 2000, 923, 0 }, { 2560, 1600, 1 } };
+	DeviceInsets &insets = TheDeviceInsets();
+	const Real savedCap = insets.pixelsPerDpCap;
 	for (Int s = 0; s < (Int)(sizeof( sizes ) / sizeof( sizes[ 0 ] )); ++s)
 	{
 		const Int w = sizes[ s ][ 0 ], h = sizes[ s ][ 1 ];
+		insets.pixelsPerDpCap = sizes[ s ][ 2 ] ? TouchUI_pixelsPerDpCapFor( 2.0f, h, h ) : 0.0f;
 		const IRegion2D focus = TouchControls_focusArea( w, h );
 		CHECK( focus.hi.x - focus.lo.x > w * 45 / 100 );
 		CHECK( focus.hi.y - focus.lo.y > h * 55 / 100 );
@@ -12372,6 +12412,33 @@ TEST(touch_hud_keeps_out_of_the_focus_area)
 					r.lo.x, r.lo.y, r.hi.x, r.hi.y, focus.lo.x, focus.lo.y, focus.hi.x, focus.hi.y );
 			CHECK( clear );
 		}
+	}
+
+	// the capped tablet's main key (0), BUILD (6) and stick (9) stand as far from their corners and are as
+	// big, in dp, as on a 2400x1080 phone, so a thumb finds them at a phone's reach
+	IRegion2D phone[ 32 ], tablet[ 32 ];
+	insets.pixelsPerDpCap = 0.0f;
+	TouchControls_permanentRects( 2400, 1080, phone, 32 );
+	const Real phoneDp = TouchUI_pixelsPerDpOn( 2400, 1080 );
+	insets.pixelsPerDpCap = TouchUI_pixelsPerDpCapFor( 2.0f, 1600, 1600 );
+	TouchControls_permanentRects( 2560, 1600, tablet, 32 );
+	const Real tabletDp = TouchUI_pixelsPerDpOn( 2560, 1600 );
+	insets.pixelsPerDpCap = savedCap;
+	CHECK_NEAR( tabletDp, 1.788f, 0.01f );
+	CHECK( tablet[ 0 ].height() < phone[ 0 ].height() );		// 0.76 of the phone's pixels; uncapped it was 1.33
+	const Int corner[] = { 0, 6, 9 };
+	for (Int c = 0; c < 3; ++c)
+	{
+		const IRegion2D &p = phone[ corner[ c ] ], &t = tablet[ corner[ c ] ];
+		const Bool right = corner[ c ] != 9;
+		const Real phoneSide = right ? ( 2400 - p.hi.x ) / phoneDp : p.lo.x / phoneDp;
+		const Real tabletSide = right ? ( 2560 - t.hi.x ) / tabletDp : t.lo.x / tabletDp;
+		printf( "  control %d: %.1f dp from the side and %.1f dp up on the phone, %.1f and %.1f on the tablet\n", corner[ c ],
+			phoneSide, ( 1080 - p.hi.y ) / phoneDp, tabletSide, ( 1600 - t.hi.y ) / tabletDp );
+		CHECK_NEAR( tabletSide, phoneSide, 1.5f );
+		CHECK_NEAR( ( 1600 - t.hi.y ) / tabletDp, ( 1080 - p.hi.y ) / phoneDp, 1.5f );
+		CHECK_NEAR( t.width() / tabletDp, p.width() / phoneDp, 1.5f );
+		CHECK_NEAR( t.height() / tabletDp, p.height() / phoneDp, 1.5f );
 	}
 }
 
@@ -24965,8 +25032,10 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 {
 	/* The phone's PC layout (HudLayoutForPhone) on 20:9, 19.5:9, 18:9 and 16:9 screens, with and without
 		 a notch and a gesture bar: every key at least TOUCH_TARGET_DP square, inside the safe area, clear of
-		 every other, and the steel to the screen's edges under them. */
-	struct Screen { Int w, h, left, top, right, bottom; };
+		 every other, and the steel to the screen's edges under them.  The last two are a 2560x1600 tablet
+		 with the device's dp cap (1.788 pixels, TouchUI_pixelsPerDpCapFor at density 2): the same layout in
+		 dp, every piece anchored to its edge, so the bar keeps a phone's size and the rest is map. */
+	struct Screen { Int w, h, left, top, right, bottom; Real density; };
 	const Screen screens[] =
 	{
 		{ 2400, 1080, 0, 0, 0, 0 },
@@ -24975,9 +25044,14 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 		{ 2160, 1080, 0, 0, 0, 0 },
 		{ 1920, 1080, 0, 0, 0, 0 },
 		{ 1600, 720, 0, 0, 0, 0 },
+		{ 2560, 1600, 0, 0, 0, 0, 2.0f },
+		{ 2560, 1600, 0, 48, 0, 72, 2.0f },
 	};
+	DeviceInsets &insets = TheDeviceInsets();
+	const Real savedCap = insets.pixelsPerDpCap;
 	for( const Screen &s : screens )
 	{
+		insets.pixelsPerDpCap = TouchUI_pixelsPerDpCapFor( s.density, s.h, s.h );
 		HudLayoutRects r;
 		HudLayoutForPhone( s.w, s.h, s.left, s.top, s.right, s.bottom, &r );
 		CHECK( r.phone );
@@ -25081,6 +25155,45 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 		CHECK( !hudRegionsOverlap( r.tray, r.phoneGridTower ) );
 		CHECK( hudRegionInside( r.tray, r.card ) );
 	}
+
+	// what the cap does to the PC layout: on the capped tablet the top keys, the select row, the bar, the
+	// radar and the command cells are the size, in dp, they are on a 2400x1080 phone and as far from
+	// their edges, so the hand finds them where a phone puts them; uncapped they were 1.75 times that
+	HudLayoutRects phone, tablet, bigTablet;
+	insets.pixelsPerDpCap = 0.0f;
+	HudLayoutForPhone( 2400, 1080, 0, 0, 0, 0, &phone );
+	HudLayoutForPhone( 2560, 1600, 0, 0, 0, 0, &bigTablet );
+	const Real phoneDp = TouchUI_pixelsPerDpOn( 2400, 1080 );
+	insets.pixelsPerDpCap = TouchUI_pixelsPerDpCapFor( 2.0f, 1600, 1600 );
+	HudLayoutForPhone( 2560, 1600, 0, 0, 0, 0, &tablet );
+	const Real tabletDp = TouchUI_pixelsPerDpOn( 2560, 1600 );
+	insets.pixelsPerDpCap = savedCap;
+	struct Piece { const IRegion2D *p, *t; Bool right, foot; };
+	const Piece pieces[] =
+	{
+		{ &phone.menuButton, &tablet.menuButton, FALSE, FALSE },
+		{ &phone.generalButton, &tablet.generalButton, TRUE, FALSE },
+		{ &phone.selectKeys[ 0 ], &tablet.selectKeys[ 0 ], TRUE, TRUE },
+		{ &phone.workerButton, &tablet.workerButton, TRUE, TRUE },
+		{ &phone.radar, &tablet.radar, FALSE, TRUE },
+		{ &phone.stripButtons[ HUD_STRIP_BUTTONS - 1 ], &tablet.stripButtons[ HUD_STRIP_BUTTONS - 1 ], TRUE, TRUE },
+	};
+	for( const Piece &piece : pieces )
+	{
+		const IRegion2D &p = *piece.p, &t = *piece.t;
+		const Real phoneSide = piece.right ? ( 2400 - p.hi.x ) / phoneDp : p.lo.x / phoneDp;
+		const Real tabletSide = piece.right ? ( 2560 - t.hi.x ) / tabletDp : t.lo.x / tabletDp;
+		CHECK_NEAR( tabletSide, phoneSide, 1.5f );
+		if( piece.foot )
+			CHECK_NEAR( ( 1600 - t.hi.y ) / tabletDp, ( 1080 - p.hi.y ) / phoneDp, 1.5f );
+		else
+			CHECK_NEAR( t.lo.y / tabletDp, p.lo.y / phoneDp, 1.5f );
+		CHECK_NEAR( t.width() / tabletDp, p.width() / phoneDp, 1.5f );
+		CHECK_NEAR( t.height() / tabletDp, p.height() / phoneDp, 1.5f );
+	}
+	CHECK_NEAR( tablet.phoneBody.height() / tabletDp, phone.phoneBody.height() / phoneDp, 1.5f );
+	CHECK( tablet.menuButton.width() * 17 < bigTablet.menuButton.width() * 10 );
+	CHECK( tablet.play.height() > bigTablet.play.height() );
 
 	// a 20:9 bar's cells take the cameo's whole 5:4 (60 dp) now the select row stands on the step, and the
 	// select row is the same distance up from the foot on 20:9 as on 16:9

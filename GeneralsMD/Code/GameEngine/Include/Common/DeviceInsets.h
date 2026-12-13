@@ -22,6 +22,8 @@
 //
 //   left, top, right, bottom	the safe area's margins: a camera hole, rounded corners, the gesture bar
 //   keyboardTop							the first row the soft keyboard covers, -1 while it is hidden
+//   pixelsPerDpCap						the most game pixels a touch dp may take (TouchUI_pixelsPerDpOn), 0 for no cap:
+//														the size a dp has on a 412 dp tall phone, so a tablet keeps a phone's clusters
 //
 // Everywhere else (Windows, a desktop SDL build, a desktop -touch run) it stays all zero with no
 // keyboard, so a reader needs no platform test of its own.
@@ -37,12 +39,13 @@ struct DeviceInsets
 {
 	Int left, top, right, bottom;
 	Int keyboardTop;
+	Real pixelsPerDpCap;
 };
 
 /** The one copy.  Main thread only, as the window's events are. */
 inline DeviceInsets &TheDeviceInsets()
 {
-	static DeviceInsets insets = { 0, 0, 0, 0, -1 };
+	static DeviceInsets insets = { 0, 0, 0, 0, -1, 0.0f };
 	return insets;
 }
 

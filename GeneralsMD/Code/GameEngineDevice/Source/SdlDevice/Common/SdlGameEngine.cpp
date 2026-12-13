@@ -52,6 +52,7 @@
 #ifdef __ANDROID__
 #include "Common/DeviceInsets.h"
 #include "GameClient/Display.h"
+#include "GameClient/TouchUI.h"
 #include <jni.h>
 #endif
 
@@ -520,11 +521,17 @@ static void updateDeviceInsets( SDL_Window *window )
 		insets.bottom = toGameUp( windowHeight - safe.y - safe.h, gameHeight, windowHeight );
 	}
 
+	/* The touch dp's cap (TouchUI_pixelsPerDpCapFor): a tablet's clusters keep a phone's size in
+		 millimetres and the room they leave is map; a phone is unchanged.  The content scale is Android's
+		 density, pixels per Android dp. */
+	int pixelWidth = 0, pixelHeight = 0;
+	SDL_GetWindowSizeInPixels( window, &pixelWidth, &pixelHeight );
+	insets.pixelsPerDpCap = TouchUI_pixelsPerDpCapFor( SDL_GetDisplayContentScale( SDL_GetDisplayForWindow( window ) ),
+		gameHeight, pixelHeight );
+
 	insets.keyboardTop = -1;
 	if (!s_keyboardShown)
 		return;
-	int pixelWidth = 0, pixelHeight = 0;
-	SDL_GetWindowSizeInPixels( window, &pixelWidth, &pixelHeight );
 	const int keyboard = androidKeyboardPixels();
 	if (keyboard < 0 || pixelHeight <= 0)
 		insets.keyboardTop = gameHeight / 2;		// ponytail: Android gave no height, so half the screen is a guess

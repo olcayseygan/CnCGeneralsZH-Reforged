@@ -1723,15 +1723,18 @@ static void handleCommand( const AsciiString &command )
 		return;
 	}
 
-	/* insets <left> <top> <right> <bottom>: a phone's safe area margins in game pixels on a desktop run,
-		 where TheDeviceInsets stays zero, so a -touch screen can be looked at as a phone lays it out.
-		 Screens laid out once take it when they are next opened. */
+	/* insets <left> <top> <right> <bottom> [<pixels per dp cap>]: a phone's safe area margins in game
+		 pixels on a desktop run, where TheDeviceInsets stays zero, so a -touch screen can be looked at as a
+		 phone lays it out; the cap (0 or left out for none) makes the screen a tablet's, 1.788 for a
+		 2560x1600 one at density 2.  Screens laid out once take it when they are next opened. */
 	if (strncmp( command.str(), "insets ", 7 ) == 0)
 	{
 		Int l = 0, t = 0, r = 0, b = 0;
-		if (sscanf( command.str() + 7, "%d %d %d %d", &l, &t, &r, &b ) != 4 || l < 0 || t < 0 || r < 0 || b < 0)
+		float cap = 0.0f;
+		const Int read = sscanf( command.str() + 7, "%d %d %d %d %f", &l, &t, &r, &b, &cap );
+		if (read < 4 || l < 0 || t < 0 || r < 0 || b < 0 || cap < 0.0f)
 		{
-			replyError( "insets <left> <top> <right> <bottom>, game pixels, none below 0" );
+			replyError( "insets <left> <top> <right> <bottom> [<pixels per dp cap>], none below 0" );
 			return;
 		}
 		DeviceInsets &insets = TheDeviceInsets();
@@ -1739,6 +1742,7 @@ static void handleCommand( const AsciiString &command )
 		insets.top = t;
 		insets.right = r;
 		insets.bottom = b;
+		insets.pixelsPerDpCap = cap;
 		replyOk( "\"insets\":true" );
 		return;
 	}

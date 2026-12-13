@@ -19,6 +19,9 @@ Start the game first, for example
   generals.exe -touch pc -win -xres 1600 -yres 720 -quickstart -noshellmap -randommap 7 -autoskirmish 4
                -teams 2 -seed 1 -side 0 FactionAmerica -control 29751
 then run  python touch_layout_drills.py one-finger 29751 1600 720  (or two-thumbs on a -touch game).
+A sixth argument, pixels per dp, plays the screen as a tablet whose dp the device caps there (1.788 for a
+2560x1600 one at density 2): the game is told the cap through the control port's insets command and the
+keys are pressed where the capped layout puts them.
 Each check prints PASS or FAIL; the exit code counts the failures.  The game is told to quit at the end.
 """
 import math
@@ -83,6 +86,7 @@ RIDER_APART = 50			# world units from the building's middle to the infantry, ins
 # the Android layout's dp: 1/460.8 of the height, capped by 1/819.2 of the width (TouchUI)
 DP_PER_HEIGHT = 460.8
 DP_PER_WIDTH = 819.2
+dp_cap = 0.0				# the device's cap on a dp's pixels, 0 for none (the sixth argument)
 
 
 def connect(port):
@@ -156,6 +160,8 @@ def one_finger(control, width, height):
 def two_thumbs(control, width, height):
     failures = 0
     dp = min(height / DP_PER_HEIGHT, width / DP_PER_WIDTH)
+    if dp_cap > 0:
+        dp = min(dp, dp_cap)
     stick = (round((36 + 8 + 60) * dp), round(height - (18 + 48 + 8 + 60) * dp))
     select_key = (round(width - 202 * dp), round(height - 62 * dp))
     move_key = (round(width - 166 * dp), round(height - 182 * dp))
@@ -527,13 +533,17 @@ DRILLS = {"one-finger": one_finger, "two-thumbs": two_thumbs}
 
 
 def main(argv):
-    if len(argv) != 5 or argv[1] not in DRILLS:
+    global dp_cap
+    if len(argv) not in (5, 6) or argv[1] not in DRILLS:
         print(__doc__)
         return 2
     drill, port, width, height = argv[1], int(argv[2]), int(argv[3]), int(argv[4])
+    dp_cap = float(argv[5]) if len(argv) == 6 else 0.0
     control = connect(port)
     while not control.send("status").get("inGame"):
         time.sleep(1.0)
+    if dp_cap > 0:
+        control.send(f"insets 0 0 0 0 {dp_cap}")
     time.sleep(SETTLE_SECONDS)
     try:
         return DRILLS[drill](control, width, height)

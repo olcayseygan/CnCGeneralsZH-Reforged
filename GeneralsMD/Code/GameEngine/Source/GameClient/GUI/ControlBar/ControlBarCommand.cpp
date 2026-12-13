@@ -893,8 +893,8 @@ UnsignedInt getQueueCap( const ProductionUpdateInterface *pu )
 //-------------------------------------------------------------------------------------------------
 /** The build queue, EA's: the first MAX_BUILD_QUEUE_BUTTONS entries of the producer's queue
 	* on the queue buttons, each a cancel of its own entry.  The phone's tray shows fewer cells than
-	* that: past them its last cell stands for the queue's tail, the last entry's cameo with how many
-	* entries it stands for on its badge, and a tap takes the last entry back, so every entry can be
+	* that: past them its last cell stands for the queue's tail, the last entry's cameo with "+N" on its
+	* badge for the N entries no cell shows, and a tap takes the last entry back, so every entry can be
 	* seen and refunded with no paging (PHONE-HUD-PLAN.md, PC package 8a). */
 //-------------------------------------------------------------------------------------------------
 void ControlBar::populateBuildQueue( Object *producer )
@@ -923,8 +923,6 @@ void ControlBar::populateBuildQueue( Object *producer )
 			while( pu->nextProduction( production ) )
 				production = pu->nextProduction( production );
 		GameWindow *control = m_queueData[ windowIndex ].control;
-		if( windowIndex == tailCell )
-			GadgetButtonSetCount( control, count - tailCell );
 		control->winEnable( TRUE );
 		control->winSetStatus( WIN_STATUS_USE_OVERLAY_STATES );
 		if( production->getProductionType() == PRODUCTION_UNIT )
@@ -942,6 +940,9 @@ void ControlBar::populateBuildQueue( Object *producer )
 			m_queueData[ windowIndex ].upgradeToResearch = production->getProductionUpgrade();
 			GadgetButtonSetEnabledImage( control, production->getProductionUpgrade()->getButtonImage() );
 		}
+		// after setControlCommand, which wipes a recycled button's badge
+		if( windowIndex == tailCell )
+			GadgetButtonSetCount( control, -( count - cells ) );	// "+N", the entries no cell shows
 	}
 
 	m_displayedQueueCount = pu->getProductionCount();

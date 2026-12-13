@@ -312,12 +312,16 @@ static DisplayString *badgeString( const UnicodeString &text, GameFont *font )
 
 // drawCountBadge =============================================================
 /** Draw a small number badge in the button's bottom right corner (queued unit
-	* counts, selection sizes).  One shared DisplayString serves every button. */
+	* counts, selection sizes; below 0 "+N", the phone tray's hidden queue entries).  One shared
+	* DisplayString serves every button. */
 //=============================================================================
 static void drawCountBadge( GameWindow *window, Int count )
 {
 	UnicodeString text;
-	text.format( u"%d", count );
+	if( count < 0 )
+		text.format( u"+%d", -count );
+	else
+		text.format( u"%d", count );
 	drawBadge( window, text, COUNT_BADGE_DESIGN_POINTS, HUD_READOUT_BOTTOM_RIGHT, GameMakeColor( 255, 255, 255, 255 ) );
 
 }  // end drawCountBadge
@@ -608,7 +612,7 @@ void W3DGadgetPushButtonDraw( GameWindow *window, WinInstanceData *instData )
 			TheDisplay->drawOpenRect(origin.x -1, origin.y - 1, size.x + 2, size.y + 2,1 , pData->colorBorder);
 		}
 
-		if( pData->drawCount > 0 )
+		if( pData->drawCount != 0 )
 			drawCountBadge( window, pData->drawCount );
 
 		if( pData->drawClock != NO_CLOCK && pData->clockSeconds > 0 )
@@ -792,7 +796,7 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 
 		}
 
-		if( pData->drawCount > 0 )
+		if( pData->drawCount != 0 )
 			drawCountBadge( window, pData->drawCount );
 
 		if( pData->drawClock != NO_CLOCK && pData->clockSeconds > 0 )
@@ -1061,7 +1065,7 @@ void W3DGadgetPushButtonImageDrawThree(GameWindow *window, WinInstanceData *inst
 			TheDisplay->drawOpenRect(start.x - 1, start.y - 1, size.x + 2, size.y + 2, 1, pData->colorBorder);
 		}
 
-		if( pData->drawCount > 0 )
+		if( pData->drawCount != 0 )
 			drawCountBadge( window, pData->drawCount );
 
 		if( pData->drawClock != NO_CLOCK && pData->clockSeconds > 0 )

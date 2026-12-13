@@ -256,6 +256,30 @@ static void portraitBarTooltip( GameWindow *window, WinInstanceData *instData, U
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The phone tray's queue cell that shows and holds an entry at screen (x, y), or NULL.  The right
+	* HUD stands over the card and so over the queue's window: a tap meant for a cell comes here first.
+	* The hit is the tray's whole 48 dp key (hud.trayCells), not the 5:4 cameo fitted inside it, so a
+	* tap on the key's margin is the cell's too and never falls through to the world. */
+//-------------------------------------------------------------------------------------------------
+static GameWindow *queueCellAt( const HudLayoutRects &hud, Int x, Int y )
+{
+	for( Int i = 0; i < MAX_BUILD_QUEUE_BUTTONS && i < hud.trayCellCount; i++ )
+	{
+		const IRegion2D &key = hud.trayCells[ i ];
+		if( x < key.lo.x || x >= key.hi.x || y < key.lo.y || y >= key.hi.y )
+			continue;
+		AsciiString name;
+		name.format( "ControlBar.wnd:ButtonQueue%02d", i + 1 );
+		GameWindow *cell = TheWindowManager->winGetWindowFromId( NULL, TheNameKeyGenerator->nameToKey( name ) );
+		GameWindow *queue = cell != NULL ? cell->winGetParent() : NULL;
+		if( queue != NULL && !queue->winIsHidden() && !cell->winIsHidden() && TheWindowManager->isEnabled( cell ) )
+			return cell;
+		return NULL;
+	}
+	return NULL;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** The right HUD's input.  A tile that is not the focused type is disabled to wear its darkened
 	* look, so its clicks land here on the parent and never on the tile; the focused tile ignores
 	* them and they come here too.  A press that went down in the world is the selection translator's,
@@ -264,23 +288,6 @@ static void portraitBarTooltip( GameWindow *window, WinInstanceData *instData, U
 	* release, so nothing can go stale.  Everything else goes on to the wall the .wnd gave the HUD,
 	* which lets go of that world press. */
 //-------------------------------------------------------------------------------------------------
-/// the phone tray's queue cell that shows and holds an entry at screen (x, y), or NULL.  The right HUD
-/// stands over the card and so over the queue's window: a tap meant for a cell comes here first
-static GameWindow *queueCellAt( Int x, Int y )
-{
-	for( Int i = 0; i < MAX_BUILD_QUEUE_BUTTONS; i++ )
-	{
-		AsciiString name;
-		name.format( "ControlBar.wnd:ButtonQueue%02d", i + 1 );
-		GameWindow *cell = TheWindowManager->winGetWindowFromId( NULL, TheNameKeyGenerator->nameToKey( name ) );
-		GameWindow *queue = cell != NULL ? cell->winGetParent() : NULL;
-		if( queue != NULL && !queue->winIsHidden() && !cell->winIsHidden() && TheWindowManager->isEnabled( cell )
-				&& cell->winPointInWindow( x, y ) )
-			return cell;
-	}
-	return NULL;
-}
-
 WindowMsgHandledType ControlBar_portraitBarInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
 	// a phone tray's queue cell under the click: the cell's own press, which takes its entry back (the
@@ -297,7 +304,7 @@ WindowMsgHandledType ControlBar_portraitBarInput( GameWindow *window, UnsignedIn
 		const Bool onPlate = x >= hud.labelPlate.lo.x && x < hud.labelPlate.hi.x && y >= hud.labelPlate.lo.y && y < hud.labelPlate.hi.y;
 		// the phone's tray stands over the bar on open world, so it holds a click only on a type tile
 		const Bool onTile = hud.phone && TheControlBar->multiSelectTileAt( x, y ) >= 0;
-		queueCell = hud.phone ? queueCellAt( x, y ) : NULL;
+		queueCell = hud.phone ? queueCellAt( hud, x, y ) : NULL;
 		if( !onMedallion && !onPlate && !onTile && queueCell == NULL )
 			return MSG_IGNORED;
 	}

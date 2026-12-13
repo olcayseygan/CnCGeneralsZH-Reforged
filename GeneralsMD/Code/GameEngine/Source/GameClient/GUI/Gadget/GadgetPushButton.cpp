@@ -623,7 +623,8 @@ PushButtonData * getNewPushButtonData( void )
 }
 
 // GadgetButtonSetCount =======================================================
-/** Set the number badge drawn in the button's bottom right corner, 0 for none */
+/** Set the number badge drawn in the button's bottom right corner, 0 for none; -N draws "+N", the
+	* entries a cell stands for beyond the one it shows (the phone tray's queue tail) */
 //=============================================================================
 void GadgetButtonSetCount( GameWindow *g, Int count )
 {

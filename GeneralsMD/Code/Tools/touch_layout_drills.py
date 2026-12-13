@@ -1,15 +1,18 @@
 """The two phone layouts played the way each is meant to be, against a running game's -control port.
 
-  one-finger  the PC layout (-touch pc): one finger does everything.  First a tapped barracks queues six
-              Rangers and a Missile Defender, more than the tray has cells, and a tap on the last cell takes the
-              Missile Defender back, the queue's hidden tail.  A tap orders the selected humvee,
+  one-finger  the PC layout (-touch pc): one finger does everything.  First a tapped barracks queues three
+              entries more than the tray has cells, Flash-Bang Grenades last, and three taps on the last cell (the
+              first in the key's margin) drain the queue's hidden tail, the upgrade first, until every entry has a
+              cell.  A tap orders the selected humvee,
               a finger held still then drawn away pans the camera, gives no order and keeps the selection.
   two-thumbs  the Android layout (-touch): two thumbs at once, as on a controller, the map never touched.
               First, while the dozer still stands idle, the left thumb's IDLE selects it and takes the
               camera there, and ALERT held takes the camera home to the command center.  The right thumb's SELECT takes the command center under the crosshair, STOP leaves it
               standing (alone and after a tap on UNITS), and a flick out of
               UNITS queues a dozer from it; with three in its line, UNITS held out to CANCEL and its first item
-              takes the last dozer back, the price refunded; the left thumb holds the camera stick over while
+              takes the last dozer back, the price refunded; then with a far barracks researching, CANCEL lifted
+              on stays up and taps on its ring take every entry back, the upgrade too, the fan up after each;
+              the left thumb holds the camera stick over while
               the right thumb presses MOVE, and the humvee drives to where the crosshair went; a
               small push on the stick pans slowly enough to aim; the stick takes the crosshair onto open ground, a glide through BUILD's fan picks the Cold
               Fusion Reactor and PLACE lays it there; SELECT tapped twice takes the type, three times the map,
@@ -126,6 +129,8 @@ FIRST_SCIENCE = "SCIENCE_SpyDrone"		# a rank 1, one point USA science: spends th
 QUEUE_UNIT = "AmericaVehicleDozer"		# the command center's one unit, queued for UNITS' CANCEL
 TRAY_BARRACKS = "AmericaBarracks"		# the PC tray's queue: six Rangers then a Missile Defender, past the tray's cells
 TRAY_LAST = "AmericaInfantryMissileDefender"
+TRAY_UPGRADE = "Upgrade_AmericaRangerFlashBangGrenade"	# researched at the barracks, the queue's upgrade on both layouts
+TRAY_HEAD_UPGRADE = "Upgrade_InfantryCaptureBuilding"		# a long research at the queue's head, so nothing finishes mid-drill
 # the Android layout's dp: 1/460.8 of the height, capped by 1/819.2 of the width (TouchUI)
 DP_PER_HEIGHT = 460.8
 DP_PER_WIDTH = 819.2
@@ -209,25 +214,27 @@ def line_of(control, building_id):
     return (building["queue"] if building else []), owned["money"]
 
 
-def queue_cells(control):
-    """The tray's queue cells that show and hold an entry, by number: [(number, centre)]."""
+def queue_cells(control, holding=True):
+    """The tray's queue cells that show (and with `holding` hold an entry), by number: [(number, (x, y, w, h))],
+    the rect the cameo's window has, which is smaller than its 48 dp key."""
     cells = []
     for window in control.send("uitree").get("windows", []):
         name = window.get("n", "")
         at = name.rfind("ButtonQueue")
-        if at < 0 or not window.get("e") or not name[at + len("ButtonQueue"):].isdigit():
+        if at < 0 or (holding and not window.get("e")) or not name[at + len("ButtonQueue"):].isdigit():
             continue
-        x, y, w, h = window["r"]
-        cells.append((int(name[at + len("ButtonQueue"):]), (x + w // 2, y + h // 2)))
+        cells.append((int(name[at + len("ButtonQueue"):]), tuple(window["r"])))
     return sorted(cells)
 
 
 def tray_tail_cancels(control, spot):
-    """A barracks put down under `spot` and tapped, six Rangers and a Missile Defender queued in it.  The tray
-    holds fewer cells than seven, so its last cell stands for the tail and wears the Missile Defender; one tap on
-    it takes the Missile Defender back and leaves the Rangers.  A tray without the tail showed a Ranger there, and
-    the tap took a Ranger."""
-    name = "one finger takes the queue's hidden tail back"
+    """A barracks put down under `spot` and tapped, Capture Building, the tray's cell count of Rangers, a Missile
+    Defender and Flash-Bang Grenades queued in it, three past the tray.  Its last cell stands for the tail: three taps on it take
+    back the upgrade (a cancel of research), the Missile Defender and a Ranger, each time the tail's last entry and
+    the next one standing there after, until the queue fits the tray and every entry has a cell of its own.  The
+    first tap lands in the key's margin above the cameo, which is the key's and not the world's: that tap used to
+    fall through and deselect the barracks."""
+    name = "one finger drains the queue's hidden tail"
     ground = control.send(f"ground {spot[0]} {spot[1]}").get("ground")
     if not ground:
         return report(name, False, f"no ground under {spot}")
@@ -239,20 +246,42 @@ def tray_tail_cancels(control, spot):
     barracks = next((thing for thing in control.send("objects 0")["objects"] if thing["template"] == TRAY_BARRACKS), None)
     if picked != TRAY_BARRACKS or barracks is None:
         return report(name, False, f"the tap selected {picked!r}, not the barracks ({str(spawned)[:120]})")
-    control.send(f"produce 0 {barracks['id']} {GARRISON_RIDER} 6")
+    # a long research at the head holds the line, so no Ranger walks out between the taps
+    head = control.send(f"cmd 0 upgrade {barracks['id']} {TRAY_HEAD_UPGRADE}")
+    time.sleep(0.5)
+    tray = len(queue_cells(control, holding=False))		# an empty queue's tray is hidden, so counted now
+    control.send(f"produce 0 {barracks['id']} {GARRISON_RIDER} {tray}")
     control.send(f"produce 0 {barracks['id']} {TRAY_LAST} 1")
+    upgrade = control.send(f"cmd 0 upgrade {barracks['id']} {TRAY_UPGRADE}")
     time.sleep(1.0)
-    cells = queue_cells(control)
-    before, _ = line_of(control, barracks["id"])
-    if not cells or len(before) <= len(cells):
-        return report(name, False, f"{len(cells)} cells for a queue of {len(before)}: {before}")
-    control.send(f"touch hold 0 {cells[-1][1][0]} {cells[-1][1][1]} {TAP_MS}")
-    time.sleep(1.0)
+    expected = [TRAY_UPGRADE, TRAY_LAST, GARRISON_RIDER]
+    steps = []
+    passed = tray > 0
+    for tap, took in enumerate(expected):
+        cells = queue_cells(control)
+        before, _ = line_of(control, barracks["id"])
+        if not cells or len(before) <= tray or before[-1] != took:
+            steps.append(f"tap {tap + 1}: {len(cells)} cells of {tray} for {before} ({str(head)[:80]}, {str(upgrade)[:80]})")
+            passed = False
+            break
+        if SHOTS and tap == 0:
+            control.send("screenshot")		# the tail cell's "+N" badge on the upgrade's cameo
+            time.sleep(0.5)
+        x, y, w, h = cells[-1][1]
+        at =(x + w // 2, y - 3) if tap == 0 else (x + w // 2, y + h // 2)
+        control.send(f"touch hold 0 {at[0]} {at[1]} {TAP_MS}")
+        time.sleep(1.0)
+        after, _ = line_of(control, barracks["id"])
+        # the head may have finished on its own between the reads; the tail is what the tap owes
+        ok = after in (before[:-1], before[1:-1])
+        passed = passed and ok
+        steps.append(f"{len(before)}->{len(after)} took {before[-1]}{'' if ok else ' FAILED'}")
     after, _ = line_of(control, barracks["id"])
+    shown = queue_cells(control)
     picked = control.send("status").get("selectedTemplate")
-    return report(name, picked == TRAY_BARRACKS and before[-1] == TRAY_LAST and TRAY_LAST not in after and GARRISON_RIDER in after,
-                  f"{len(cells)} cells, queue {len(before)} -> {len(after)}, last {before[-1]} -> {after[-1] if after else None}, "
-                  f"{picked} still selected")
+    fits = len(after) <= tray and len(shown) == len(after)
+    return report(name, passed and fits and picked == TRAY_BARRACKS,
+                  f"{tray} cells, {', '.join(steps)}, then {len(after)} entries on {len(shown)} cells, {picked} still selected")
 
 
 def slide(control, start, goal):
@@ -292,6 +321,66 @@ def units_fan_cancels(control, produce_key):
     return report(name, len(before) >= 2 and len(after) == len(before) - 1 and money_after > money_before,
                   f"fan {len(first)} items, CANCEL {len(second)}, line {len(before)} -> {len(after)}, "
                   f"money {money_before} -> {money_after}")
+
+
+def every_entry(control):
+    """Every entry in every line of slot 0, and the money."""
+    owned = control.send("objects 0")
+    return [entry for thing in owned["objects"] for entry in thing.get("queue", [])], owned["money"]
+
+
+def units_fan_taps_cancel(control, produce_key, look):
+    """A barracks far off researches Flash-Bang Grenades beside the command center's dozers.  UNITS held, the thumb
+    out onto CANCEL and lifted there: CANCEL's ring stays up.  Then taps on its first item, one after another,
+    each taking an entry back with the fan still up, until no line holds anything; the upgrade goes with the
+    rest, its price back.  The barracks is sold after."""
+    name = "right thumb taps in CANCEL's ring take every entry back, the upgrade too"
+    barracks = None
+    # spawn refuses a structure where a player could not build one: round the base until one stands
+    for x, y in ((-350, -350), (350, -350), (-350, 350), (350, 350), (0, -450), (-450, 0), (450, 0), (0, 450)):
+        control.spawn(0, TRAY_BARRACKS, 1, look[0] + x, look[1] + y)
+        time.sleep(0.5)
+        barracks = next((thing for thing in control.send("objects 0")["objects"] if thing["template"] == TRAY_BARRACKS), None)
+        if barracks is not None:
+            break
+    if barracks is None:
+        return report(name, False, f"no ground for a barracks round {look}")
+    researching = control.send(f"cmd 0 upgrade {barracks['id']} {TRAY_UPGRADE}")
+    time.sleep(1.0)
+    before, money_before = every_entry(control)
+    control.send(f"touch down 1 {produce_key[0]} {produce_key[1]}")
+    time.sleep(IDLE_FAN_OPEN_SECONDS)
+    first = control.send("status").get("fan", [])
+    if first:
+        slide(control, produce_key, first[-1])
+        time.sleep(FAN_REST_SECONDS)
+    control.send("touch up 1")
+    time.sleep(0.5)
+    if SHOTS:
+        control.send("screenshot")		# CANCEL open on its own, its ring of entries
+        time.sleep(0.5)
+    taps, stayed = [], True
+    for _ in range(len(before) + 2):
+        ring = control.send("status").get("fanTwo", [])
+        if not ring:
+            break
+        held, _ = every_entry(control)
+        control.send(f"touch hold 1 {ring[0][0]} {ring[0][1]} {TAP_MS}")
+        time.sleep(0.8)
+        left, _ = every_entry(control)
+        status = control.send("status")
+        taps.append(f"{len(held)}->{len(left)}")
+        # the fan stays up after every cancel but the last, which empties CANCEL itself
+        if (left and not status.get("fan")) or len(left) >= len(held):
+            stayed = False
+    after, money_after = every_entry(control)
+    if control.send("status").get("fan"):
+        control.send(f"touch hold 1 {produce_key[0]} {produce_key[1]} {TAP_MS}")		# its own key closes it
+    control.send(f"cmd 0 sell {barracks['id']}")
+    time.sleep(0.5)
+    return report(name, TRAY_UPGRADE in before and not after and len(taps) >= 2 and stayed and money_after > money_before,
+                  f"{len(first)} first items, {before} -> {after}, taps {' '.join(taps)}, each took one with the fan up: {stayed}, "
+                  f"money {money_before} -> {money_after} ({str(researching)[:80]})")
 
 
 def two_thumbs(control, width, height):
@@ -343,6 +432,7 @@ def two_thumbs(control, width, height):
     money_after = control.send("objects 0")["money"]
     failures += report("right thumb UNITS flick queues a unit", money_after < money_before, f"money {money_before} -> {money_after}")
     failures += units_fan_cancels(control, produce_key)
+    failures += units_fan_taps_cancel(control, produce_key, look)
     control.send("select all")
 
     start = humvee_at(control)

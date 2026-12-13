@@ -827,17 +827,14 @@ void handleFingerUp( Int64 fingerID, Bool canceled, Int px, Int py, UnsignedInt 
 				// and Challenge checkboxes are exactly that) would never see a usable click.
 				TheWindowManager->winProcessMouseEvent( GWM_MOUSE_POS, &uiPoint, NULL );
 
-				// A long press on shell UI is a right-click.  The menus still expect one:
-				// the lobby's player menu opens from GLM_RIGHT_CLICKED, which only a
-				// GWM_RIGHT_UP produces.  It belongs here rather than in UI_PRESS, which
-				// only admits GWS_PUSH_BUTTON leaves -- a list, a panel or a slider never
-				// takes that path at all, and a list is the only thing with a right-click
-				// menu to open.  Shell only: in game a long press means cancelOrDeselect.
-				const Bool shellLongPress =
-					( TheShell != NULL && TheShell->isShellActive() ) && heldMs >= LONG_PRESS_MS;
-
-				const GameWindowMessage downMsg = shellLongPress ? GWM_RIGHT_DOWN : GWM_LEFT_DOWN;
-				const GameWindowMessage upMsg   = shellLongPress ? GWM_RIGHT_UP   : GWM_LEFT_UP;
+				// Reforged Mobile Classic @port 14/12/2026 A tap is always a LEFT click, however
+				// long the finger rested: a hold used to replay a right-click on shell UI (for the
+				// lobby's player menu), and a tap that lasts past the long-press delay then read
+				// as a right-click on a button that wanted a left one -- "the button cannot be
+				// tapped".  A right-click gesture can come back as its own explicit gesture if a
+				// menu needs it; the plain tap must never carry one.
+				const GameWindowMessage downMsg = GWM_LEFT_DOWN;
+				const GameWindowMessage upMsg   = GWM_LEFT_UP;
 
 				const WinInputReturnCode usedDown =
 					TheWindowManager->winProcessMouseEvent( downMsg, &uiPoint, NULL );
@@ -851,7 +848,7 @@ void handleFingerUp( Int64 fingerID, Bool canceled, Int px, Int py, UnsignedInt 
 				nowhere.y = -1;
 				TheWindowManager->winProcessMouseEvent( GWM_MOUSE_POS, &nowhere, NULL );
 
-				trace( "wm", (Int)usedDown, (Int)usedUp, shellLongPress ? 1 : 0 );
+				trace( "wm", (Int)usedDown, (Int)usedUp, (Int)heldMs );
 				if( usedDown == WIN_INPUT_USED || usedUp == WIN_INPUT_USED )
 					break;
 			}

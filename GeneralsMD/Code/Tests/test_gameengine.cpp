@@ -12387,8 +12387,9 @@ TEST(touch_hud_side_suffix_and_held_unit_count)
 	 2560x1600 tablet with its dp capped (1.788 pixels): the keys keep a phone's size in their corners. */
 TEST(touch_hud_keeps_out_of_the_focus_area)
 {
+	// 16:9, 21:9, 20:9 (1600x720 and 2400x1080), 4:3, 18:9 (2160x1080), 19.5:9 (2000x923) and the capped tablet
 	const Int sizes[][ 3 ] = { { 1920, 1080, 0 }, { 2520, 1080, 0 }, { 1600, 720, 0 }, { 2048, 1536, 0 }, { 2400, 1080, 0 },
-		{ 2000, 923, 0 }, { 2560, 1600, 1 } };
+		{ 2160, 1080, 0 }, { 2000, 923, 0 }, { 2560, 1600, 1 } };
 	DeviceInsets &insets = TheDeviceInsets();
 	const Real savedCap = insets.pixelsPerDpCap;
 	for (Int s = 0; s < (Int)(sizeof( sizes ) / sizeof( sizes[ 0 ] )); ++s)
@@ -12402,11 +12403,12 @@ TEST(touch_hud_keeps_out_of_the_focus_area)
 		IRegion2D rects[ 32 ];
 		const Int count = TouchControls_permanentRects( w, h, rects, 32 );
 		CHECK( count >= 30 );		// the camera's ZOOM and TURN sliders are the last two
-		// the left thumb's row over the stick, ALERT (11), IDLE (12) and TAKIM (10) left to right: a finger wide,
-		// inside the safe side, over ZOOM (the next to last) and under the minimap's plate (13), apart
+		// the left thumb's row over the stick, ALERT (11) and IDLE (12) left to right: a finger wide, inside the safe
+		// side, over ZOOM (the next to last) and under the minimap's plate (13), apart; TAKIM (10) on the stick's ring
+		// under IDLE, a finger wide, clear of IDLE and of ZOOM's track
 		const Real dp = TouchUI_pixelsPerDpOn( w, h );
-		const Int row[] = { 11, 12, 10 };
-		for (Int r = 0; r < 3; ++r)
+		const Int row[] = { 11, 12 };
+		for (Int r = 0; r < 2; ++r)
 		{
 			const IRegion2D &k = rects[ row[ r ] ];
 			CHECK( k.width() >= 48.0f * dp - 2.0f && k.height() >= 48.0f * dp - 2.0f );
@@ -12415,6 +12417,10 @@ TEST(touch_hud_keeps_out_of_the_focus_area)
 			if (r > 0)
 				CHECK( k.lo.x >= rects[ row[ r - 1 ] ].hi.x + REAL_TO_INT( 6.0f * dp ) );
 		}
+		const IRegion2D &team = rects[ 10 ], &idle = rects[ 12 ], &zoom = rects[ count - 2 ];
+		CHECK( team.width() >= 48.0f * dp - 2.0f && team.height() >= 48.0f * dp - 2.0f );
+		CHECK( team.lo.y >= idle.hi.y );
+		CHECK( team.hi.x <= zoom.lo.x + 1 || team.hi.y <= zoom.lo.y );
 		// the player's row under the money: SOHBET (boxes + 2), the players' key beside it (boxes + 5) and, where it
 		// stands below the money (4:3), the points key (boxes + 7) share both edges, 48 dp tall, 8 dp apart
 		const Int boxes = count - 17;

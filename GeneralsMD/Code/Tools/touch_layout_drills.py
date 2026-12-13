@@ -8,8 +8,8 @@
   two-thumbs  the Android layout (-touch): two thumbs at once, as on a controller, the map never touched.
               First, while the dozer still stands idle, the left thumb's IDLE selects it and takes the
               camera there, and ALERT held takes the camera home to the command center.  The right thumb's SELECT takes the command center under the crosshair, STOP leaves it
-              standing (alone and after a tap on UNITS), and a flick out of
-              UNITS queues a dozer from it; with three in its line, UNITS held out to CANCEL and its first item
+              standing (alone and after a tap on UNITS), and a glide out of
+              UNITS onto its wheel's dozer queues one; with three in its line, UNITS held out to CANCEL and its first item
               takes the last dozer back, the price refunded; then with a far barracks researching, CANCEL lifted
               on stays up and taps on its ring take every entry back, the upgrade too, the fan up after each;
               the left thumb holds the camera stick over while
@@ -66,7 +66,6 @@ STICK_SECONDS = 1.5
 FINE_PUSH_DP = 15			# of the stick's 60 dp throw
 # a 15 dp push pans about 7% of a 50 dp push's distance on the curve, 18% on a straight line
 FINE_PAN_SHARE = 0.1
-FAN_RING_DP = 132			# RADIAL_RING: from a key's centre to its fan's items
 FAN_REST_SECONDS = 0.4
 # BUILD's fan as a USA dozer's, by item where the game says each stands: out to BASE (the first category), on to
 # the Cold Fusion Reactor (its first structure), the one a fresh base can afford with nothing standing before it
@@ -641,10 +640,10 @@ def two_thumbs(control, width, height):
         failures += report(name, bool(centers) and owned["money"] <= money_before and still >= 1,
                            f"money {money_before} -> {owned['money']}, {centers}, {still} still selected")
 
-    # the command center is selected: UNITS opens its fan, a flick toward the crosshair picks its one unit
-    crosshair = (width // 2, height // 2)
+    # the command center is selected: UNITS opens its wheel, one glide out onto its one unit and a lift queues it
+    # (the wheel's item stands in its slot, not toward the crosshair as the round fan's did)
     money_before = control.send("objects 0")["money"]
-    flick(control, produce_key, crosshair, FAN_RING_DP * dp)
+    fan_glide(control, produce_key, (0, 0))
     time.sleep(1.0)
     money_after = control.send("objects 0")["money"]
     failures += report("right thumb UNITS flick queues a unit", money_after < money_before, f"money {money_before} -> {money_after}")
@@ -1432,13 +1431,6 @@ def chip_takes_the_type(control, width, dp):
                   and twice.get("selectedTemplate") == shown,
                   f"{before['selected']} mixed -> {once['selected']} -> {twice['selected']} of {len(owned)} {shown} "
                   f"({had} before the spawns, {near} after the near one)")
-
-
-def flick(control, key, toward, reach):
-    """One thumb from `key` straight toward `toward` for `reach` pixels, then up."""
-    across = (toward[0] - key[0], toward[1] - key[1])
-    length = (across[0] ** 2 + across[1] ** 2) ** 0.5
-    glide(control, key, [(round(key[0] + across[0] * reach / length), round(key[1] + across[1] * reach / length))])
 
 
 def fan_glide(control, key, picks, before_up=None):

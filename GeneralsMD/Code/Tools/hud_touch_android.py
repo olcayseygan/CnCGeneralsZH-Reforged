@@ -18,8 +18,7 @@ MappedImages/HandCreated/ReforgedHudTouchAndroid<Side>.ini.  Where each piece st
                           painted for F, ending where its trim ring's shape ends (glow and feather follow the ring,
                           never a disc), laid over the body: Ground (attack-move), Own (the army), Enemy, Capture,
                           Enter, Repair, Rally, Place, Fire (an aimed power), Cancel (under an open wheel).
-                          The glyph (ACT_GLYPH dp) and the code's one-line word under it at ACT_WORD_DP stand as
-                          one group on the lens's middle.
+                          The glyph (ACT_GLYPH dp) stands alone on the lens's middle; a face has no caption.
     Key<K>{,P,I}          centred on the key: Select, Move, Stop, Cancel 48 dp; Context (a bare body: the code lays
                           the side's Glyph<G> of its job on it), Build, Units, Powers 54 dp with the lip on the side
                           their wheel opens (OUTER's angles), Team 54 dp on the left row, its lip up and right
@@ -97,9 +96,8 @@ CODE = {"America": "usa", "China": "china", "Gla": "gla"}
 SAFE_SIDE, SAFE_FOOT = 36, 18
 RH = 60                         # the act housing's radius round the act key's centre
 LENS = 0.70                     # the lens's radius, a share of RH
-ACT_GLYPH = 40                  # the face's glyph, dp square: glyph and word stand as one group on the lens's middle
-ACT_GLYPH_DP = 10               # the glyph this far over the centre
-ACT_WORD_DP = 20                # and the code's one-line word this far under it (TouchControls' ACT_WORD_DP)
+ACT_GLYPH = 46                  # the face's glyph, dp square, alone on the lens's middle: the faces carry no word
+ACT_GLYPH_DP = 0                # the glyph this far over the centre
 CMD, WHL, PAD = 48, 54, 8       # a command key, a wheel key, the shadow's room round a piece
 R1, R2, RAIL_W = 94, 142, 14    # the rails' radii from the act centre and their width
 INNER = {"Select": 191, "Move": 225, "Stop": 259}
@@ -109,7 +107,8 @@ INNER = {"Select": 191, "Move": 225, "Stop": 259}
 OUTER = {"Context": 174, "Build": 208, "Units": 242, "Powers": 276}
 OUTER_SEED = {"Team": 60, "Build": 61, "Units": 62, "Powers": 63, "Context": 64}
 TEAM_FACE = 315                 # TEAM's lip on the left row: up and right, the way its fan opens toward the crosshair
-NARROW_GAP = (189, 213)         # RailsNarrow's outer rail stops short of the focus area at 16:9 between these angles
+NARROW_GAP = (189, 234)         # RailsNarrow's outer rail is cut between these angles: the first run ends past BUILD
+                                # (at 174), the second starts under UNITS (231 to 253), so no bare stub shows in the slot
 STICK_R, KNOB = 60, 52
 ANCHOR_DP = 48                  # act-anchored pieces: the act centre this far in from their right and foot
 INNER_RING = (66, 140, 180, 270)
@@ -983,7 +982,7 @@ def housing(side, face, seed=70):
     if hot:
         edge = lens & (Dw < 6 * K)
         a.emit += (ndi.gaussian_filter(edge.astype(np.float32), 3 * K * a.S) * 0.9)[..., None] * np.array(col, np.float32) * 0.6
-    # the glyph over the middle, the code's word under it at ACT_WORD_DP: one group centred on the lens
+    # the glyph alone on the lens's middle (the mockup's 10-act-key-faces): no caption under it
     a.emboss(gname, c[0], c[1] - d(ACT_GLYPH_DP), d(ACT_GLYPH), lit=col if hot else None)
     img = a.render(sh_off=(2.0, 3.2), sh_blur=3.0, sh_k=0.7)
     # where the face's own paint ends: the lens and its trim ring, at the picture's size
@@ -1506,9 +1505,10 @@ def tray_reference(side, n=3, seed=41):
 
 
 # ---------------------------------------------------------------------------------------------- small pieces
-ZOOM_W, ZOOM_H = 28, 176          # dp: the zoom rail fills its track's length (TouchControls' zoomTrack, 176 dp)
-ZOOM_TRAVEL = 64                  # the thumb's centre this far each way from the middle: (176 - 48) / 2
-THUMB_W, THUMB_H = 40, 18
+ZOOM_W, ZOOM_H = 26, 120          # dp: as tall as the stick's ring (TouchControls' zoomTrack, 2 x STICK_RADIUS)
+ZOOM_TRAVEL = 36                  # the thumb's centre this far each way from the middle: (120 - 48) / 2
+ZOOM_TROUGH = 16                  # the trough down its middle, about 60% of the rail's width
+THUMB_W, THUMB_H = 32, 10         # a thin bar lying across the trough
 
 
 def zoom_rail(side, seed=6):
@@ -1527,13 +1527,14 @@ def zoom_rail(side, seed=6):
     D = a.layer(m, 2.8, 1.8, P["shell"])
     a.layer(D > 2.2 * K, 2.0, 1.4, P["face"])
     mid = h / 2
-    s0, s1 = mid - d(ZOOM_TRAVEL + 8), mid + d(ZOOM_TRAVEL + 8)       # the slot: the thumb's whole travel
-    a.sink(a.mask([well_poly(side, w / 2 - d(3.5), s0, w / 2 + d(3.5), s1, d(2), seed + 1)]), 2.6, 1.0, P["glass"])
-    for i in range(1, 8):
-        y = s0 + (s1 - s0) * i / 8
-        a.sink(a.lines([(w / 2 - d(9), y), (w / 2 - d(5.5), y)], 0.9 * K), 0.6, 0.3, P["shell"])
-    a.emboss("zoomin", w / 2, d(7.5), d(12))
-    a.emboss("zoomout", w / 2, h - d(7.5), d(12))
+    s0, s1 = mid - d(ZOOM_TRAVEL + 5), mid + d(ZOOM_TRAVEL + 5)       # the trough: the thumb's whole travel
+    half = d(ZOOM_TROUGH) / 2
+    a.sink(a.mask([well_poly(side, w / 2 - half, s0, w / 2 + half, s1, d(3), seed + 1)]), 2.6, 1.0, P["glass"])
+    for i in range(1, 6):
+        y = s0 + (s1 - s0) * i / 6
+        a.sink(a.lines([(w / 2 - half + d(2), y), (w / 2 + half - d(2), y)], 0.6 * K), 0.4, 0.2, P["shell"])
+    a.emboss("zoomin", w / 2, d(8), d(12))
+    a.emboss("zoomout", w / 2, h - d(8), d(12))
     if side == "china":
         a.paint((D > 1.4 * K) & (D < 3.2 * K) & (a.Y < d(16)), P["trim"], 0.1)
         for y in (s0 + d(3), s1 - d(3)):

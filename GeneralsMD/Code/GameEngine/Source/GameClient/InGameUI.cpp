@@ -13182,7 +13182,9 @@ void InGameUI::drawHudOverlay( void )
 
 	// ShowNetBox is the player's switch for the readout.  Peace time is a rule of the match rather
 	// than a readout, so while it runs the strip stays up with only that segment in it.
-	const Bool showInfo = TheGlobalData->m_showNetBox;
+	// Under touch the top edge is the ribbon's and the plates', and this strip ran under the rank plate: the phone
+	// keeps it off whatever the switch says, as it does the match clock above
+	const Bool showInfo = TheGlobalData->m_showNetBox && !touch;
 	const Bool peace = TheGameLogic->isPeaceTime();
 	if( !showInfo && !peace )
 		return;

@@ -158,6 +158,14 @@ public:
 	virtual void drawImageWedge( const Image *image, Int startX, Int startY, Int endX, Int endY,
 															 Real fromDegrees, Real sweepDegrees, Color color = 0xFFFFFFFF ) { }
 
+	/** draw the part of an image fit within the screen coordinates that lies inside a ring's piece round
+		* (apexX, apexY), whose centre need not be the box's: `innerRadius` to `outerRadius` pixels out, from
+		* `fromRadians` through `sweepRadians` as the screen measures them (0 right, y down).  The piece has to
+		* lie inside the box.  The image's alpha, `color` multiplied in; no clip region.  A display without it
+		* draws nothing. */
+	virtual void drawImageSector( const Image *image, Int startX, Int startY, Int endX, Int endY, Int apexX, Int apexY,
+																Real innerRadius, Real outerRadius, Real fromRadians, Real sweepRadians, Color color = 0xFFFFFFFF ) { }
+
 	/** The menu backdrop: what stands behind a menu's glass, blurred (UI-STYLE's radius 14 at 1080),
 		* drawn into the box from (startX, startY) to (endX, endY).  A display that can (Direct3D 11,
 		* while the interface goes to the screen over a finished world) draws it and returns TRUE; the

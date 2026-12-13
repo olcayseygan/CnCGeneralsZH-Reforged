@@ -46,6 +46,10 @@
 
 #include <math.h>
 
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
+
 namespace {
 
 // ------------------------------------------------------------------------------------------------
@@ -334,10 +338,16 @@ ICoord2D touchPixel( Int x, Int y )
 
 // Reforged Mobile Classic @port 13/12/2026 The same short trace MYSOREZ writes: what the touch
 // layer decided, so a device log can tell a tap from a hold and a button press from a map click.
+// On Android it goes to logcat (tag gxtouch): the app's stderr is discarded there, and the
+// engine log is a no-op in release builds.
 void trace( const char *what, Int a = 0, Int b = 0, Int c = 0 )
 {
+#ifdef __ANDROID__
+	__android_log_print( ANDROID_LOG_INFO, "gxtouch", "%s %d %d %d", what, a, b, c );
+#else
 	fprintf( stderr, "[gxtouch] %s %d %d %d\n", what, a, b, c );
 	fflush( stderr );
+#endif
 }
 
 void pushMousePosition( Int x, Int y )
@@ -466,6 +476,7 @@ void panReleaseVelocity( UnsignedInt liftMs, Real &velX, Real &velY )
 
 void handleFingerDown( Int64 fingerID, Int px, Int py )
 {
+	trace( "down", px, py, (Int)fingerID );
 	if( s_touch.phase == TouchState::IDLE || s_touch.phase == TouchState::MOMENTUM )
 	{
 		// A finger landing directly on a GUI window skips the PENDING classification and gets
@@ -868,6 +879,7 @@ void handleFingerUp( Int64 fingerID, Bool canceled, Int px, Int py, UnsignedInt 
 			}
 			else
 			{
+				trace( "tap", s_touch.downX, s_touch.downY, isDoubleTap ? 1 : 0 );
 				TouchInput::tap( s_touch.downX, s_touch.downY );
 			}
 

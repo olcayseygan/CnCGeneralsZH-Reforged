@@ -40,6 +40,7 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/Mouse.h"
+#include "GameClient/SelectionInfo.h"
 #include "GameClient/SelectionPriority.h"
 #include "GameClient/MatchClock.h"
 #include "GameClient/SelectionXlat.h"
@@ -322,7 +323,9 @@ enum Job
 	JOB_TEAM_NEW,			///< the selection made the first free team
 	JOB_PROMOTE,			///< the promotion screen, where the points buy the general's ranks
 	JOB_IDLE,					///< IdleKind `category`: the next idle one selected and looked at, or the idle army
-	JOB_LANE				///< Direct Strike: DirectStrikeTouchKind `category` with `value` and `thing` (DirectStrikeHud_touchDo)
+	JOB_FORCE,				///< the selection force fires on what is under the crosshair, the ground with nothing there (Ctrl's click)
+	JOB_ROUTE,				///< waypoint mode on or off (Alt held): every order then goes on the end of the units' list
+	JOB_LANE			///< Direct Strike: DirectStrikeTouchKind `category` with `value` and `thing` (DirectStrikeHud_touchDo)
 };
 
 struct Item
@@ -425,7 +428,8 @@ enum
 	TEXT_MAIN, TEXT_KEY,							///< the arc keys' names, one each
 	TEXT_DOLLAR = TEXT_KEY + ARC_KEYS, TEXT_MONEY, TEXT_POWER, TEXT_POINTS, TEXT_CHIP, TEXT_SELL_GLYPH, TEXT_UNITS,
 	TEXT_TEAM, TEXT_TEAM_LIT, TEXT_ALERT, TEXT_IDLE_BADGE, TEXT_TAB, TEXT_NO_RADAR, TEXT_NO_RADAR_LINE, TEXT_NORTH, TEXT_EMPTY_FAN, TEXT_TOAST, TEXT_MODE_CHIP, TEXT_LANE_MONEY, TEXT_LANE_CLOCK,
-	TEXT_RADIAL_NAME,		///< level one's, then level two's
+	TEXT_ORDER_KEY,			///< the PC layout's FORCE and ROUTE, one each
+	TEXT_RADIAL_NAME = TEXT_ORDER_KEY + HUD_PHONE_ORDER_KEYS,		///< level one's, then level two's
 	TEXT_RADIAL_BADGE = TEXT_RADIAL_NAME + 2 * RADIAL_MOST,
 	TEXT_TITLE = TEXT_RADIAL_BADGE + 2 * RADIAL_MOST,
 	TEXT_LIT_TAG, TEXT_LIT_PRICE, TEXT_TITLE_MEASURE,	///< the lit item's tag measured whole, its price, the title's fitting
@@ -1906,18 +1910,92 @@ void fillOwn( Object *building, const Item *category, Fan &fan )
 		addItem( fan, JOB_EVACUATE, word( "GUI:TouchEvacuate" ), GLYPH_EVACUATE ).object = building->getID();
 }
 
+/* FORCE's target: what a Ctrl click at the crosshair would force fire on, by the desktop's own pick and test
+	 (CommandXlat's evaluateForceAttack), the ground when nothing is there.  Never an enemy, whose attack BAĞLAM's
+	 ATTACK already gives.  FALSE when the selection can force fire on neither. */
+Bool forceTarget( Drawable **draw, Coord3D *world )
+{
+	*draw = NULL;
+	if (TheInGameUI->getSelectCount() == 0 || !TheInGameUI->areSelectedObjectsControllable())
+		return FALSE;
+	const ICoord2D centre = crosshair();
+	if (!TheTacticalView->screenToTerrain( &centre, world ))
+		return FALSE;
+	Drawable *picked = TheTacticalView->pickDrawable( &centre, TRUE, (PickType)getPickTypesForContext( TRUE ) );
+	if (picked != NULL && (picked->getObject() == NULL || classify( picked ).aim == AIM_ENEMY))
+		return FALSE;
+	if (TheGameClient->evaluateForceAttack( picked, world, CommandTranslator::EVALUATE_ONLY ) == GameMessage::MSG_INVALID)
+		return FALSE;
+	*draw = picked;
+	return TRUE;
+}
+
+/// the selection holds something that walks or flies, which ROUTE's points are for
+Bool selectionMoves( void )
+{
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	if (selected == NULL || !TheInGameUI->areSelectedObjectsControllable())
+		return FALSE;
+	for (DrawableList::const_iterator it = selected->begin(); it != selected->end(); ++it)
+	{
+		const Object *obj = (*it)->getObject();
+		if (obj != NULL && !obj->isKindOf( KINDOF_STRUCTURE ) && !obj->isKindOf( KINDOF_IMMOBILE ))
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/* The two orders a mouse gives with a key held, at the end of BAĞLAM's fan: FORCE, Ctrl's force fire on the
+	 crosshair's own building, a bridge, a neutral or the bare ground; ROUTE over the ground, Alt's waypoint
+	 mode, which stays on until ROUTE is lifted on again.  Neither lights BAĞLAM (contextLook). */
+void addKeyOrders( const Target &target, Fan &fan )
+{
+	Drawable *draw = NULL;
+	Coord3D world;
+	if (forceTarget( &draw, &world ))
+		addItem( fan, JOB_FORCE, word( "GUI:TouchForce" ), GLYPH_ATTACK );
+	if (target.aim == AIM_NONE && (selectionMoves() || TheInGameUI->isInWaypointMode()))
+		addItem( fan, JOB_ROUTE, word( "GUI:TouchRoute" ), GLYPH_RALLY );
+}
+
+/// FORCE lifted on: the desktop's own Ctrl click at the crosshair, its voice and a route's queue mark with it
+void giveForce( void )
+{
+	Drawable *draw = NULL;
+	Coord3D world;
+	if (forceTarget( &draw, &world ))
+		TheGameClient->evaluateForceAttack( draw, &world, CommandTranslator::DO_COMMAND );
+}
+
+/// ROUTE lifted on: Alt pressed or let go, the desktop's own messages
+void toggleRoute( void )
+{
+	TheMessageStream->appendMessage( TheInGameUI->isInWaypointMode() ? GameMessage::MSG_META_END_WAYPOINTS : GameMessage::MSG_META_BEGIN_WAYPOINTS );
+}
+
 /* BAĞLAM's items for what the crosshair is on.  Over an enemy the selection's attack, each kind of
 	 aircraft ready for it and, at a building, each kind of infantry that can take it; over a building
-	 to take, the infantry; over one to garrison, the infantry that fit; over your own, its fan. */
-void fillContext( const Target &target, const Item *category, Fan &fan )
+	 to take, the infantry; over one to garrison, the infantry that fit; over your own, its fan.  FORCE
+	 and ROUTE close it where they serve. */
+void addContextTargets( const Target &target, Fan &fan );
+void fillContext(const Target &target, const Item *category, Fan &fan )
 {
 	if (target.aim == AIM_OWN)
 	{
 		fillOwn( target.obj, category, fan );
+		if (category == NULL)
+			addKeyOrders( target, fan );
 		return;
 	}
 	if (category != NULL)
 		return;
+	addContextTargets( target, fan );
+	addKeyOrders( target, fan );
+}
+
+/// BAĞLAM's items for a target not yours: fillContext's first part
+void addContextTargets( const Target &target, Fan &fan )
+{
 	switch (target.aim)
 	{
 		case AIM_ENEMY:
@@ -3752,6 +3830,8 @@ void doItem( const Item &item, Bool rested )
 		case JOB_TEAM:						pickTeam( item.category, rested ); return;
 		case JOB_TEAM_NEW:				makeTeam(); return;
 		case JOB_IDLE:						giveIdle( item.category ); return;
+		case JOB_FORCE:						giveForce(); return;
+		case JOB_ROUTE:						toggleRoute(); return;
 		case JOB_PROMOTE:					TheMessageStream->appendMessage( GameMessage::MSG_META_TOGGLE_PURCHASE_SCIENCE ); return;	// the points key's own message
 		case JOB_LANE:
 		{
@@ -3983,6 +4063,9 @@ void giveOrder( const Order &order )
 		return;
 
 	const GameMessage::Type type = order.control == CONTROL_MAIN ? GameMessage::MSG_DO_ATTACKMOVETO : GameMessage::MSG_DO_MOVETO;
+	// ROUTE on: a point on the end of the units' list, as a click with Alt held (CommandXlat) gives
+	if (TheInGameUI->isInWaypointMode())
+		TheInGameUI->markNextOrderQueued( ORDER_QUEUE_APPEND );
 	GameMessage *msg = TheMessageStream->appendMessage( type );
 	msg->appendLocationArgument( world );
 	pickAndPlayUnitVoiceResponse( selected, type );
@@ -4004,8 +4087,9 @@ void tapFanKey( Control key )
 		stays = TRUE;		// no key of Direct Strike's has a job of its own: the fan stays for a second tap
 	else if (key == CONTROL_CONTEXT)
 	{
+		// over your own sound building, and over the ground where the fan holds only FORCE and ROUTE
 		const Target target = aimTarget();
-		stays = target.aim == AIM_OWN && !repairable( target.obj );
+		stays = (target.aim == AIM_OWN && !repairable( target.obj )) || target.aim == AIM_NONE;
 	}
 	if (stays)
 		openFan( key, TRUE );
@@ -5286,13 +5370,15 @@ ContextLook contextLook( void )
 	fan.count = 0;
 	fillContext( look.target, NULL, fan );
 	Bool strike = FALSE, attack = FALSE, capture = FALSE;
+	Int aimed = 0;		// FORCE and ROUTE serve anywhere, so they never light the key: lit still means a target
 	for (Int i = 0; i < fan.count; ++i)
 	{
 		strike = strike || fan.items[ i ].job == JOB_STRIKE;
 		attack = attack || fan.items[ i ].job == JOB_ATTACK;
 		capture = capture || fan.items[ i ].job == JOB_CAPTURE;
+		aimed += fan.items[ i ].job != JOB_FORCE && fan.items[ i ].job != JOB_ROUTE ? 1 : 0;
 	}
-	look.usable = fan.count > 0;
+	look.usable = aimed > 0;
 	if (look.target.aim == AIM_OWN && look.usable)
 	{
 		// a tap repairs a damaged one; a sound one has no tap of its own, the key opens its fan
@@ -5330,6 +5416,14 @@ ContextLook contextLook( void )
 		look.label = word( "GUI:TouchCaptureGoing" );
 	}
 	return look;
+}
+
+/// ROUTE on: the route's flag on a dark disc in a gold ring, on the corner of the key whose orders it queues
+void drawRoutePip( Int cx, Int cy )
+{
+	fillDisc( cx, cy, px( 11.0f ), GameMakeColor( 6, 12, 18, 220 * theKeyAlpha / 255 ) );
+	drawRing( cx, cy, px( 11.0f ), lineWidth() * 1.5f, GOLD );
+	drawGlyph( GLYPH_RALLY, cx, cy, px( 14.0f ), FALSE );
 }
 
 void drawArc( const ContextLook &context )
@@ -5403,6 +5497,8 @@ void drawArc( const ContextLook &context )
 				key = pickUp ? "GUI:TouchMove" : "GUI:TouchPlace";
 			}
 			drawGlyph( glyph, at.x, at.y - px( army ? 22.0f : 18.0f ), px( 30.0f ), !usable );
+			if (TheInGameUI->isInWaypointMode() && !place && !laneMatch())
+				drawRoutePip( at.x - radius * 7 / 10, at.y - radius * 7 / 10 );		// ROUTE on: each order a point on the path
 			if (fanOpen)
 				continue;
 			DisplayString *text = textOf( TEXT_MAIN, word( key ), MAIN_LABEL_DP );
@@ -6830,12 +6926,106 @@ static Bool pcLayoutLive( void )
 		&& TheTacticalView != NULL && TheInGameUI != NULL && TheInGameUI->getInputEnabled();
 }
 
+static const HudLayoutRects *phoneBarHud( HudLayoutRects &hud );
+
+/// the selection holds something of yours that can shoot, which FORCE is for
+static Bool selectionCanForce( void )
+{
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	if (selected == NULL || !TheInGameUI->areSelectedObjectsControllable())
+		return FALSE;
+	for (DrawableList::const_iterator it = selected->begin(); it != selected->end(); ++it)
+		if ((*it)->getObject() != NULL && (*it)->getObject()->isAbleToAttack())
+			return TRUE;
+	return FALSE;
+}
+
+/* The PC layout's FORCE and ROUTE (HudLayoutRects::phoneOrderKeys), one finger's Ctrl and Alt.  FORCE arms force
+	 fire for the next tap as the desktop's attack key does (MSG_META_TOGGLE_FORCEATTACK, spent by the tap's order);
+	 ROUTE holds waypoint mode until it is tapped again, so every order goes on the end of the units' list.  Each
+	 shows for a selection it serves, and while it is on, so it can always be put off. */
+enum { PC_KEY_FORCE, PC_KEY_ROUTE };
+
+static Bool pcOrderKeyShown( Int key )
+{
+	if (!pcLayoutLive() || laneMatch() || watching())
+		return FALSE;
+	if (key == PC_KEY_FORCE)
+		return TheInGameUI->isForceAttackArmed() || selectionCanForce();
+	return TheInGameUI->isInWaypointMode() || selectionMoves();
+}
+
+static Bool pcOrderKeyOn( Int key )
+{
+	return key == PC_KEY_FORCE ? TheInGameUI->isForceAttackArmed() : TheInGameUI->isInWaypointMode();
+}
+
+/// the shown order key under a pixel, -1 for none
+static Int pcOrderKeyAt( Int x, Int y )
+{
+	HudLayoutRects hud;
+	if (!pcLayoutLive() || phoneBarHud( hud ) == NULL)
+		return -1;
+	for (Int key = 0; key < HUD_PHONE_ORDER_KEYS; ++key)
+		if (pcOrderKeyShown( key ) && inside( hud.phoneOrderKeys[ key ], x, y ))
+			return key;
+	return -1;
+}
+
+/// an order key tapped: the attack key's own message, or Alt pressed or let go
+static void pressPcOrderKey( Int key )
+{
+	if (key == PC_KEY_FORCE)
+		TheMessageStream->appendMessage( GameMessage::MSG_META_TOGGLE_FORCEATTACK );
+	else
+		TheMessageStream->appendMessage( TheInGameUI->isInWaypointMode() ? GameMessage::MSG_META_END_WAYPOINTS : GameMessage::MSG_META_BEGIN_WAYPOINTS );
+}
+
+/// the order keys over the bar: the glyph and a word, lit with a gold ring while on
+static void drawPcOrderKeys( void )
+{
+	HudLayoutRects hud;
+	if (!pcLayoutLive() || phoneBarHud( hud ) == NULL)
+		return;
+	static const Glyph glyphs[ HUD_PHONE_ORDER_KEYS ] = { GLYPH_ATTACK, GLYPH_RALLY };
+	static const char *const words[ HUD_PHONE_ORDER_KEYS ] = { "GUI:TouchForce", "GUI:TouchRoute" };
+	for (Int key = 0; key < HUD_PHONE_ORDER_KEYS; ++key)
+	{
+		if (!pcOrderKeyShown( key ))
+			continue;
+		const IRegion2D &box = hud.phoneOrderKeys[ key ];
+		const Int cx = (box.lo.x + box.hi.x) / 2, cy = (box.lo.y + box.hi.y) / 2, radius = box.width() / 2;
+		const Bool on = pcOrderKeyOn( key );
+		drawKey( cx, cy, radius, FALSE, on, FALSE );
+		if (on)
+			drawRing( cx, cy, radius, lineWidth() * 2.0f, GOLD );
+		drawGlyph( glyphs[ key ], cx, cy, px( 24.0f ), FALSE );
+		drawNameplate( TEXT_ORDER_KEY + key, word( words[ key ] ), cx, cy, radius, FALSE );
+	}
+}
+
+Int TouchControls_pcOrderKeys( IRegion2D *keys, Bool *shown, Bool *on )
+{
+	HudLayoutRects hud;
+	const Bool bar = TheControlBar != NULL && phoneBarHud( hud ) != NULL;
+	Int count = 0;
+	for (Int key = 0; key < HUD_PHONE_ORDER_KEYS; ++key)
+	{
+		keys[ key ] = bar ? hud.phoneOrderKeys[ key ] : IRegion2D();
+		shown[ key ] = bar && pcOrderKeyShown( key );
+		on[ key ] = TheInGameUI != NULL && pcOrderKeyOn( key );
+		count += shown[ key ] ? 1 : 0;
+	}
+	return count;
+}
+
 /* The mouse's press on the map in the PC layout, the whole game under one finger: a tap is a left click,
 	 a drag the box, and held still TOUCH_LONG_PRESS_MS the finger becomes the right button there (the
 	 window system does the same over its windows).  Lifted where it was held it is the right click, the
 	 order; drawn away first it is the right drag, the camera's pan, as on the desktop. */
 struct PcPress { Bool down; Bool moved; Bool taken; Bool rightHeld; ICoord2D at; UnsignedInt since; UnsignedInt rightTime; };
 static PcPress thePcPress = { FALSE, FALSE, FALSE, FALSE, { 0, 0 }, 0, 0 };
+static Int thePcOrderKey = -1;		///< the order key a finger went down on, -1 for none
 
 static void appendPcRightButton( GameMessage::Type type, const ICoord2D &at, UnsignedInt time )
 {
@@ -6894,6 +7084,10 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 			thePcPress.down = FALSE;
 			if (GeneralsExpPoints_touchBack( at.x, at.y, TRUE ))
 				return DESTROY_MESSAGE;
+			// FORCE or ROUTE: the key's, never the map's, acting as the finger lifts on it
+			thePcOrderKey = pcOrderKeyAt( at.x, at.y );
+			if (thePcOrderKey >= 0)
+				return DESTROY_MESSAGE;
 			if (!pcLayoutLive() || TheWindowManager->getWindowUnderCursor( at.x, at.y ) != NULL)
 				return KEEP_MESSAGE;
 			thePcPress.down = TRUE;
@@ -6908,6 +7102,8 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 		case GameMessage::MSG_RAW_MOUSE_LEFT_DRAG:
 		{
 			const ICoord2D &at = msg->getArgument( 0 )->pixel;
+			if (thePcOrderKey >= 0)
+				return msg->getType() == GameMessage::MSG_RAW_MOUSE_LEFT_DRAG ? DESTROY_MESSAGE : KEEP_MESSAGE;
 			if (thePcPress.down && (abs( at.x - thePcPress.at.x ) > TouchUI_tapSlop() || abs( at.y - thePcPress.at.y ) > TouchUI_tapSlop()))
 				thePcPress.moved = TRUE;
 			const Bool held = grabOf( TOUCH_POINTER_MOUSE ) != NULL || thePcPress.taken;
@@ -6922,6 +7118,14 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 			const ICoord2D &at = msg->getArgument( 0 )->pixel;
 			if (GeneralsExpPoints_touchBack( at.x, at.y, FALSE ))
 				return DESTROY_MESSAGE;
+			if (thePcOrderKey >= 0)
+			{
+				const Int pressed = thePcOrderKey;
+				thePcOrderKey = -1;
+				if (pcOrderKeyAt( at.x, at.y ) == pressed)
+					pressPcOrderKey( pressed );
+				return DESTROY_MESSAGE;
+			}
 			const Bool held = grabOf( TOUCH_POINTER_MOUSE ) != NULL || (thePcPress.down && thePcPress.taken);
 			pcRightLift( at );
 			thePcPress.down = FALSE;
@@ -6940,7 +7144,7 @@ Bool TouchControls_pointerDown( Int64 id, Int x, Int y )
 	if (pcLayout())
 	{
 		if (!pcLayoutLive() || grabOf( id ) != NULL || theGrabCount >= MAX_GRABS
-				|| TheWindowManager->getWindowUnderCursor( x, y ) != NULL)
+				|| TheWindowManager->getWindowUnderCursor( x, y ) != NULL || pcOrderKeyAt( x, y ) >= 0)
 			return FALSE;
 		addMapFinger( id, x, y );
 		return grabOf( id ) != NULL;
@@ -7313,7 +7517,7 @@ Bool messageSpan( Int y0, Int y1, Int &left, Int &right )
 	left = px( SAFE_SIDE + leftShift() );
 	right = screenPixelsWide() - px( SAFE_SIDE + rightShift() );
 	const Int middle = screenPixelsWide() / 2;
-	IRegion2D boxes[ 6 + HUD_PHONE_SELECT_KEYS ];
+	IRegion2D boxes[ 6 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS ];
 	Int count = 0;
 	if (thePhoneHud != NULL)
 	{
@@ -7330,6 +7534,9 @@ Bool messageSpan( Int y0, Int y1, Int &left, Int &right )
 		boxes[ count++ ] = hud.phoneTopMoney;
 		for (Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i)
 			boxes[ count++ ] = hud.selectKeys[ i ];
+		// FORCE and ROUTE kept clear whether they show or not, so the rows never hop with the selection
+		for (Int i = 0; i < HUD_PHONE_ORDER_KEYS; ++i)
+			boxes[ count++ ] = hud.phoneOrderKeys[ i ];
 		return spanBetween( boxes, count, y0, y1, middle, clear, left, right );
 	}
 	// SOHBET's place is kept clear whether or not this match has it, so the rows never hop
@@ -7634,6 +7841,7 @@ void TouchControls_draw( void )
 	}
 	else if (TheControlBar != NULL && TheControlBar->isPhoneLayout())
 		GeneralsExpPoints_touchLayout( IRegion2D(), dpPixels() );	// the page fills the screen; it reads no area
+	drawPcOrderKeys();		// the PC layout's only keys of ours
 	if (!controlsLive())
 		return;
 	keepDesktopBarAway();

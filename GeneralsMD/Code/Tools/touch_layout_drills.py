@@ -131,6 +131,11 @@ TRAY_BARRACKS = "AmericaBarracks"		# the PC tray's queue: six Rangers then a Mis
 TRAY_LAST = "AmericaInfantryMissileDefender"
 TRAY_UPGRADE = "Upgrade_AmericaRangerFlashBangGrenade"	# researched at the barracks, the queue's upgrade on both layouts
 TRAY_HEAD_UPGRADE = "Upgrade_InfantryCaptureBuilding"		# a long research at the queue's head, so nothing finishes mid-drill
+# FORCE and ROUTE (PHONE-HUD-PLAN.md, critic gap 2): a unit on a route this near a point has passed through it
+ROUTE_NEAR = 60
+ROUTE_MARGIN = 25			# and this much nearer the first point than a straight drive to the second passes it
+ROUTE_SECONDS = 30			# the most a humvee is watched driving its two points
+ROUTE_POLL = 0.25
 # the Android layout's dp: 1/460.8 of the height, capped by 1/819.2 of the width (TouchUI)
 DP_PER_HEIGHT = 460.8
 DP_PER_WIDTH = 819.2
@@ -189,6 +194,9 @@ def one_finger(control, width, height):
     time.sleep(MOVE_SECONDS)
     ordered = humvee_at(control)
     failures += report("tap orders", apart(start, ordered) > MOVED_UNITS, f"{start} -> {ordered}")
+    # while the camera still looks at the base, the command center in the screen's middle
+    failures += pc_force_and_route(control, width, height)
+    ordered = humvee_at(control)		# where the route left it
 
     camera_before = control.send("status")["camera"]
     control.send(f"touch down 0 {point[0]} {point[1]}")
@@ -204,6 +212,198 @@ def one_finger(control, width, height):
                        f"{camera_before} -> {camera_after}")
     failures += report("the pan gives no order", apart(ordered, panned) <= MOVED_UNITS, f"{ordered} -> {panned}")
     failures += report("the pan keeps the selection", selected(control) >= 1, f"{selected(control)} selected")
+    return failures
+
+
+def order_keys(control):
+    """FORCE's and ROUTE's [x0, y0, x1, y1, shown, on] from status: the PC layout's keys, and on either layout the
+    mode each puts on (force fire armed, waypoint mode)."""
+    return control.send("status").get("orderKeys") or [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]]
+
+
+def key_middle(rect):
+    return (rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2
+
+
+def command_center(control):
+    return next((t for t in control.send("objects 0")["objects"] if "CommandCenter" in t["template"]), None)
+
+
+def unit_by_id(control, unit_id):
+    return next((t for t in control.send("objects 0")["objects"] if t["id"] == unit_id), None)
+
+
+class Trail:
+    """The unit's positions, read between the drill's presses and every ROUTE_POLL seconds of its waits (a humvee
+    reaches a point in about a second, and the port takes one connection)."""
+
+    def __init__(self, control, unit_id):
+        self.control, self.unit_id, self.points, self.moving = control, unit_id, [], True
+
+    def sample(self):
+        unit = unit_by_id(self.control, self.unit_id)
+        if unit is not None:
+            self.points.append((unit["x"], unit["y"]))
+            self.moving = bool(unit.get("moving"))
+
+    def wait(self, seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            self.sample()
+            time.sleep(min(ROUTE_POLL, max(0.0, end - time.time())))
+
+    def follows(self, first, second):
+        """Wait up to ROUTE_SECONDS for the unit to stand at `second`; how near it came to `first` on the way, and
+        how far from `second` it ended."""
+        deadline = time.time() + ROUTE_SECONDS
+        while time.time() < deadline:
+            self.wait(ROUTE_POLL)
+            if self.points and distance(self.points[-1], second) < ROUTE_NEAR and not self.moving:
+                break
+        if not self.points or first is None or second is None:
+            return float("inf"), float("inf")
+        return min(distance(p, first) for p in self.points), distance(self.points[-1], second)
+
+
+def off_the_line(start, end, point):
+    """How far `point` lies from the straight line start to end, in world units."""
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    length = max(1e-6, (dx * dx + dy * dy) ** 0.5)
+    return abs(dx * (point[1] - start[1]) - dy * (point[0] - start[0])) / length
+
+
+def went_by_route(start, first, second, near_first, end_off):
+    """The unit went through `first` on its way to `second`: it came near the first point, far nearer than the
+    straight drive to the second would have taken it (a queued step ends inside its arrival's reach, not on the
+    point), and it ended at the second."""
+    return (near_first < ROUTE_NEAR and near_first + ROUTE_MARGIN < off_the_line(start, second, first)
+            and end_off < ROUTE_NEAR)
+
+
+def pc_force_and_route(control, width, height):
+    """The PC layout's FORCE and ROUTE over the radar's tower, one finger: both show with the humvee selected.  FORCE
+    tapped arms force fire, and a tap on our own command center in the screen's middle sets the humvee on it, which
+    only force fire does, the arm spent; then ROUTE tapped on, two taps on the map lay two points and the humvee
+    drives through the first to the second, where without the route the second tap would have replaced the first;
+    ROUTE tapped again puts it off."""
+    failures = 0
+    humvee = max((t for t in control.send("objects 0")["objects"] if t["template"] == HUMVEE), key=lambda t: t["id"])
+    keys = order_keys(control)
+    failures += report("PC FORCE and ROUTE show for a selected humvee", keys[0][4] == 1 and keys[1][4] == 1, f"{keys}")
+    center = command_center(control)
+    force = key_middle(keys[0])
+    control.send(f"touch hold 0 {force[0]} {force[1]} {TAP_MS}")
+    time.sleep(0.5)
+    armed = order_keys(control)[0][5]
+    control.send(f"touch hold 0 {width // 2} {height // 2} {TAP_MS}")
+    time.sleep(1.5)
+    victim = (unit_by_id(control, humvee["id"]) or {}).get("victim", 0)
+    spent = order_keys(control)[0][5]
+    # a plain tap on open ground beside it calls the fire off, as a player would (not on the humvee itself, which
+    # would only pick it, and not the port's stop, which changes the logic's selected group under the client)
+    control.send(f"touch hold 0 {width * 5 // 16} {height // 5} {TAP_MS}")
+    time.sleep(2.0)
+    failures += report("PC FORCE then a tap fires on our own command center",
+                       center is not None and armed == 1 and victim == center["id"] and spent == 0,
+                       f"armed {armed}, victim {victim} (the command center {center and center['id']}), after {spent}")
+
+    route = key_middle(keys[1])
+    control.send(f"touch hold 0 {route[0]} {route[1]} {TAP_MS}")
+    time.sleep(0.5)
+    on = order_keys(control)[1][5]
+    start = (unit_by_id(control, humvee["id"]) or humvee)
+    start = (start["x"], start["y"])
+    # the humvee stands where the plain tap sent it: straight up from it, then far right of it
+    first_px, second_px = (width * 5 // 16, height // 12), (width * 9 // 16, height // 5)
+    first, second = ground(control, *first_px), ground(control, *second_px)
+    # watched from the first tap: a humvee reaches the first point in about a second.  The second tap past the
+    # double click's time, so it is a tap of its own
+    trail = Trail(control, humvee["id"])
+    control.send(f"touch hold 0 {first_px[0]} {first_px[1]} {TAP_MS}")
+    trail.wait(0.6)
+    control.send(f"touch hold 0 {second_px[0]} {second_px[1]} {TAP_MS}")
+    near_first, end_off = trail.follows(first, second)
+    control.send(f"touch hold 0 {route[0]} {route[1]} {TAP_MS}")
+    time.sleep(0.5)
+    off = order_keys(control)[1][5]
+    if first is None or second is None:
+        return failures + report("PC ROUTE lays a path", False, f"no ground under {first_px} or {second_px}")
+    return failures + report("PC ROUTE lays a path, the humvee through both points",
+                             on == 1 and off == 0 and went_by_route(start, first, second, near_first, end_off),
+                             f"on {on}, off {off}, came {near_first:.0f} from the first point "
+                             f"({off_the_line(start, second, first):.0f} off the straight line), ended {end_off:.0f} from the second; "
+                             f"{start} -> {first} -> {second}")
+
+
+def context_force_and_route(control, stick, context_key, stop_key, main_key, alert_key, dp, width, height):
+    """CONTEXT's FORCE and ROUTE, two thumbs.  With the humvee alone selected and our own command center under the
+    crosshair, CONTEXT held ends its fan in FORCE, and lifting there sets the humvee on the command center, which
+    only force fire does; STOP calls it off.  Then the stick takes the crosshair onto bare ground, where CONTEXT
+    stays dim but its fan holds FORCE and ROUTE: ROUTE on, MAIN pressed, the stick on, MAIN again, ROUTE off, and the
+    humvee drives through the first point to the second.  ALERT held takes the camera home after."""
+    failures = 0
+    middle = (width // 2, height // 2)
+    control.send("select all")
+    time.sleep(0.5)
+    humvee = max((t for t in control.send("objects 0")["objects"] if t["template"] == HUMVEE), key=lambda t: t["id"])
+    center = command_center(control)
+
+    def lift_on_last(key):
+        control.send(f"touch down 1 {key[0]} {key[1]}")
+        time.sleep(IDLE_FAN_OPEN_SECONDS)
+        items = control.send("status").get("fan", [])
+        if items:
+            slide(control, key, items[-1])
+            time.sleep(FAN_REST_SECONDS)
+        control.send("touch up 1")
+        time.sleep(0.5)
+        return len(items)
+
+    items = lift_on_last(context_key)
+    time.sleep(1.0)
+    victim = (unit_by_id(control, humvee["id"]) or {}).get("victim", 0)
+    tap(control, stop_key)
+    time.sleep(0.5)
+    failures += report("CONTEXT's FORCE fires on our own command center",
+                       center is not None and victim == center["id"],
+                       f"fan {items} items, victim {victim} (the command center {center and center['id']}), "
+                       f"{selected(control)} selected")
+
+    # onto bare ground: a full push left at a time until nothing stands exactly under the crosshair
+    for _ in range(PANS_MOST):
+        stick_pan(control, stick, (-round(50 * dp), 0), FOCUS_PAN_SECONDS)
+        time.sleep(0.3)
+        status = control.send("status")
+        if not status.get("pick") and not status.get("aim") and ground(control, *middle):
+            break
+    status = control.send("status")
+    start = unit_by_id(control, humvee["id"])
+    start = (start["x"], start["y"]) if start else (0, 0)
+    route_items = lift_on_last(context_key)
+    on = order_keys(control)[1][5]
+    first = ground(control, *middle)
+    trail = Trail(control, humvee["id"])
+    tap(control, main_key)
+    trail.wait(0.4)
+    stick_pan(control, stick, (0, -round(50 * dp)), FOCUS_REACH_SECONDS)
+    second = ground(control, *middle)
+    tap(control, main_key)
+    near_first, end_off = trail.follows(first, second)
+    # off the humvee, which now stands under the crosshair, onto ground again for ROUTE's second lift
+    stick_pan(control, stick, (0, -round(50 * dp)), FOCUS_REACH_SECONDS)
+    lift_on_last(context_key)
+    off = order_keys(control)[1][5]
+    if first is None or second is None:
+        failures += report("CONTEXT's ROUTE lays a path", False, "no ground under the crosshair")
+    else:
+        failures += report("CONTEXT's ROUTE lays a path, MAIN's points one after the other",
+                           not status.get("context") and route_items == 2 and on == 1 and off == 0
+                           and went_by_route(start, first, second, near_first, end_off),
+                           f"CONTEXT lit {status.get('context')}, fan {route_items} items, on {on}, off {off}, came "
+                           f"{near_first:.0f} from the first point ({off_the_line(start, second, first):.0f} off the "
+                           f"straight line), ended {end_off:.0f} from the second")
+    control.send(f"touch hold 0 {alert_key[0]} {alert_key[1]} {ALERT_HOLD_MS}")
+    time.sleep(ALERT_HOLD_MS / 1000 + 1.0)
     return failures
 
 
@@ -405,6 +605,8 @@ def two_thumbs(control, width, height):
     look = control.send("status")["camera"]
     control.spawn(0, HUMVEE, 1, look[0] - HUMVEE_OFFSET, look[1] + HUMVEE_OFFSET)
     time.sleep(1.5)
+    # the command center still under the crosshair; the camera comes home after
+    failures += context_force_and_route(control, stick, context_key, stop_key, main_key, alert_key, dp, width, height)
     control.send(f"touch hold 1 {select_key[0]} {select_key[1]} {TAP_MS}")
     time.sleep(1.0)
     failures += report("right thumb SELECT takes the crosshair's", selected(control) >= 1, f"{selected(control)} selected")

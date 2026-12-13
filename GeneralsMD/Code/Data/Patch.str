@@ -10299,6 +10299,14 @@ GUI:TouchFire
 "FIRE"
 END
 
+GUI:TouchForce
+"FORCE"
+END
+
+GUI:TouchRoute
+"ROUTE"
+END
+
 GUI:TouchCancel
 "CANCEL"
 END

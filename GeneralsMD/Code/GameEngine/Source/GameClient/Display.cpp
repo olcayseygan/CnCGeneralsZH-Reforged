@@ -237,6 +237,13 @@ void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int in
 		setRegion( &out->selectKeys[ i ], x, selectTop, x + key, selectFoot );
 	}
 	setRegion( &out->phoneSelectStep, selectLeft - towerPad, selectTop - pad, screenWidth, towerTop + px( PHONE_STEP_GAP_DP ) / 2 );
+	// FORCE and ROUTE over the radar's tower at the left edge, level with the select row: the one finger's Ctrl
+	// and Alt, drawn by TouchControls and only for a selection they serve
+	for( Int i = 0; i < HUD_PHONE_ORDER_KEYS; i++ )
+	{
+		const Int x = left + i * ( key + keyGap );
+		setRegion( &out->phoneOrderKeys[ i ], x, selectTop, x + key, selectFoot );
+	}
 	setRegion( &out->play, 0, 0, screenWidth, barTop );
 	setRegion( &out->radar, left, gridTop, radarRight, rowBottom );
 	for( Int i = 0; i < HUD_STRIP_BUTTONS; i++ )

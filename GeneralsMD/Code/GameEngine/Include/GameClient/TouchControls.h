@@ -136,6 +136,10 @@ Int TouchControls_pointsBadge( IRegion2D *key, IRegion2D *badge );
 /// the word CONTEXT's plate showed in the last arc drawn, as fitted to its key; empty when it showed none
 UnicodeString TouchControls_contextPlate( void );
 
+/// The PC layout's FORCE and ROUTE keys (HUD_PHONE_ORDER_KEYS of each): where each stands (zero off that bar),
+/// whether it shows and whether it is on (force fire armed, waypoint mode); how many show.  For a drill
+Int TouchControls_pcOrderKeys( IRegion2D *keys, Bool *shown, Bool *on );
+
 /// Draws the controls over the interface, its windows included; recorded with the HUD overlay (W3DInGameUI)
 void TouchControls_draw( void );
 

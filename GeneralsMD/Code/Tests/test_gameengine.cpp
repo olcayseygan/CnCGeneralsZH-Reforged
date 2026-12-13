@@ -25155,12 +25155,19 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 		safe.hi.x = s.w - s.right;
 		safe.hi.y = s.h - s.bottom;
 
-		const IRegion2D *keys[ HUD_STRIP_BUTTONS + HUD_PHONE_SELECT_KEYS + HUD_TRAY_CELLS + 5 ];
+		const IRegion2D *keys[ HUD_STRIP_BUTTONS + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS + HUD_TRAY_CELLS + 5 ];
 		Int count = 0;
 		for( Int i = 0; i < HUD_STRIP_BUTTONS; ++i )
 			keys[ count++ ] = &r.stripButtons[ i ];
 		for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i )
 			keys[ count++ ] = &r.selectKeys[ i ];
+		// FORCE and ROUTE over the radar's tower, clear of the tower and the card's tray
+		for( Int i = 0; i < HUD_PHONE_ORDER_KEYS; ++i )
+		{
+			keys[ count++ ] = &r.phoneOrderKeys[ i ];
+			CHECK( r.phoneOrderKeys[ i ].hi.y <= r.phoneRadarTower.lo.y );
+			CHECK( r.phoneOrderKeys[ i ].hi.x <= r.phoneRadarTower.hi.x );
+		}
 		for( Int i = 0; i < r.trayCellCount; ++i )
 			keys[ count++ ] = &r.trayCells[ i ];
 		keys[ count++ ] = &r.menuButton;

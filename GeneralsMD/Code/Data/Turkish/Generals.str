@@ -24477,6 +24477,14 @@ GUI:TouchFire
 "ATEŞ"
 END
 
+GUI:TouchForce
+"ZORLA"
+END
+
+GUI:TouchRoute
+"ROTA"
+END
+
 GUI:TouchCancel
 "VAZGEÇ"
 END

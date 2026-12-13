@@ -372,6 +372,7 @@ enum
 	HUD_STRIP_BUTTONS = 14,						///< ButtonCommand01..14, the selection's commands
 	HUD_TRAY_CELLS = 6,								///< the card's tray: a single unit's upgrades, a multi-selection's types, or a factory's queue (ButtonQueue01..06)
 	HUD_PHONE_SELECT_KEYS = 4,				///< the phone bar's selection keys: army, infantry, vehicle, aircraft
+	HUD_PHONE_ORDER_KEYS = 2,					///< the phone bar's order keys over the radar's tower: force fire, route (TouchControls draws them)
 	HUD_GRID_COLUMNS = 7,							///< the Classic and phone command grid: ButtonCommand01..07 over 08..14
 	HUD_UPGRADE_ICONS = 5,						///< the phone card's upgrade strip, one icon for each of the right HUD's upgrade cameos
 };
@@ -434,6 +435,7 @@ struct HudLayoutRects
 	IRegion2D beaconButton;
 	IRegion2D workerButton;						///< the select row's first key
 	IRegion2D selectKeys[ HUD_PHONE_SELECT_KEYS ];	///< select army (at the row's right end), idle infantry, vehicle, aircraft: the select row on the step
+	IRegion2D phoneOrderKeys[ HUD_PHONE_ORDER_KEYS ];	///< FORCE then ROUTE over the radar's tower, level with the select row; shown only for a selection they serve
 	IRegion2D upgradeIcons[ HUD_UPGRADE_ICONS ];	///< a unit's upgrades, small, under the name: only to be seen, not touched
 };
 

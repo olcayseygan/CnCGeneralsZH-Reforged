@@ -17,8 +17,8 @@
               small push on the stick pans slowly enough to aim; the stick takes the crosshair onto open ground, a glide through BUILD's fan picks the Cold
               Fusion Reactor and PLACE lays it there; SELECT tapped twice takes the type, three times the map,
               and held while the stick pans it keeps everything the circle passed over; on that mixed lot the
-              selection chip at the top right keeps the portrait's type, a second tap that type across the
-              map; the main key on an
+              selection chip at the top right keeps the portrait's type and takes the one more on the screen,
+              a second tap the one far off; the main key on an
               enemy under the crosshair turns the selected humvee from the enemy beside it onto that one,
               on a civilian building rides a Ranger into it and on an enemy barracks sends a Black Lotus
               to capture it, CONTEXT's plate saying ENTER and TAKE (GİR and AL) before each press.  Then a humvee of ours far off comes under fire and a tap on ALERT takes the
@@ -1383,29 +1383,36 @@ def select_taps_and_sweep(control, stick, select_key, dp):
 def chip_takes_the_type(control, width, dp):
     """The selection chip at the top right (PHONE-HUD-PLAN.md, critic gap 11): on the mixed Crusaders and Paladins
     the sweep left, a tap keeps only the portrait's type, on the screen; a second tap soon after takes it across the
-    map.  The chip's middle: 36 + 4 dp safe side, the 48 dp options key and 8 dp gap, then half its 128 dp."""
+    map.  The chip's middle: 36 + 4 dp safe side, the 48 dp options key and 8 dp gap, then half its 128 dp.
+    One more of the type unselected under the crosshair and one far off: the first tap must take the near one and
+    leave the far one, or the screen step fell back to the map (it does when nothing new of the type is on screen)."""
     chip = (round(width - 160 * dp), round(29 * dp))
     before = control.send("status")
     shown = before.get("selectedTemplate", "")
-    # one more of the portrait's type far off the screen, which only the map's step can take
     look = before["camera"]
     world = control.send("mapinfo")
     towards = (world["x0"] + world["width"] / 2 - look[0], world["y0"] + world["height"] / 2 - look[1])
     length = max(1.0, (towards[0] ** 2 + towards[1] ** 2) ** 0.5)
-    control.spawn(0, shown, 1, look[0] + towards[0] * TYPE_FAR / length, look[1] + towards[1] * TYPE_FAR / length)
-    time.sleep(1.5)
-    owned = [t for t in control.send("objects 0")["objects"] if t["template"] == shown]
-    tap(control, chip)
+    control.spawn(0, shown, 1, look[0] - 60, look[1] - 60)
     time.sleep(1.0)
-    once = control.send("status")
+    near = len([t for t in control.send("objects 0")["objects"] if t["template"] == shown])
+    # the far one further on when a cliff refuses it (1280x720's camera puts TYPE_FAR on one)
+    for reach in (TYPE_FAR, TYPE_FAR * 1.3, TYPE_FAR * 1.6):
+        control.spawn(0, shown, 1, look[0] + towards[0] * reach / length, look[1] + towards[1] * reach / length)
+        time.sleep(1.0)
+        owned = [t for t in control.send("objects 0")["objects"] if t["template"] == shown]
+        if len(owned) > near:
+            break
+    # the second tap inside SELECT_MATCHING_AGAIN_MS (500 ms) of the first
     tap(control, chip)
     time.sleep(0.25)
+    once = control.send("status")
     tap(control, chip)
     time.sleep(1.0)
     twice = control.send("status")
     narrowed = once["selected"] < before["selected"] and once.get("selectedTemplate") == shown
-    return report("the selection chip takes the portrait's type, twice the map",
-                  narrowed and 0 < once["selected"] <= len(owned) == twice["selected"]
+    return report("the selection chip takes the portrait's type on the screen, twice the map",
+                  narrowed and 0 < once["selected"] < len(owned) == twice["selected"]
                   and twice.get("selectedTemplate") == shown,
                   f"{before['selected']} mixed -> {once['selected']} -> {twice['selected']} of {len(owned)} {shown}")
 

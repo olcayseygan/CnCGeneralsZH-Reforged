@@ -177,7 +177,11 @@ install_zlib() {
     return 0
   fi
   local archive source
-  archive=$(get_file 'https://zlib.net/fossils/zlib-1.1.4.tar.gz' "$work/zlib-1.1.4.tar.gz")
+  # Reforged Mobile Classic @port 13/12/2026 zlib.net answered GitHub's runners with something that
+  # was not a gzip archive (four checked attempts), while it is fine from other hosts.  The author's
+  # own GitHub tag is the same 1.1.4 tree, and is the fallback when the official fossil fails.
+  archive=$(get_file 'https://zlib.net/fossils/zlib-1.1.4.tar.gz' "$work/zlib-1.1.4.tar.gz") \
+    || archive=$(get_file 'https://github.com/madler/zlib/archive/refs/tags/v1.1.4.tar.gz' "$work/zlib-1.1.4.tar.gz")
   source=$(expand_source "$archive" 'zlib')
   local IFS=$'\n'
   copy_files "$destination" $(list_top_level "$source" '.c,.h' 'maketree.c')

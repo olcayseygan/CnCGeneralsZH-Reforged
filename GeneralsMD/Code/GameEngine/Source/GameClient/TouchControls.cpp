@@ -4686,6 +4686,9 @@ ContextLook contextLook( void )
 		look.usable = keyUsable( CONTROL_CONTEXT );
 		return look;
 	}
+	// AIM and a ghost hide the CONTEXT key, so no mark over the target either
+	if (aiming() || placeHides( CONTROL_CONTEXT ))
+		return look;
 	look.target = targetUnderCrosshair();
 	Fan fan;
 	fan.count = 0;

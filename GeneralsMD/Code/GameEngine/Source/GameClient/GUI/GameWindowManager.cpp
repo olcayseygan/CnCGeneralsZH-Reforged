@@ -986,6 +986,10 @@ void GameWindowManager::touchCancelPress( const ICoord2D &pos )
 	GameWindow *window = m_grabWindow;
 	if( window == NULL )
 		return;
+	// Reforged Mobile Classic @port 14/12/2026 The press was taken back (the finger moved
+	// past the slop on a button): this clears the window's selected state through the
+	// leaving message, so the matching up is ignored and the button never activates.
+	touchTrace( "tcan", touchPtr( window ), pos.x, pos.y );
 	BitClear( window->m_status, WIN_STATUS_ACTIVE );
 	m_grabWindow = NULL;
 	winSendInputMsg( window, GWM_MOUSE_LEAVING, SHORTTOLONG( pos.x, pos.y ), 0 );
@@ -1132,6 +1136,9 @@ Bool GameWindowManager::touchGesture( GameWindowMessage msg, ICoord2D *mousePos,
 
 			// the finger pulls the content: up shows what is below
 			const Int pixels = thePress.last.y - mousePos->y;
+			// Reforged Mobile Classic @port 14/12/2026 A wheel notch, and how far the finger moved.
+			if( thePress.scroll == TOUCH_SCROLL_WHEEL )
+				touchTrace( "tgest", pixels, thePress.start.x, thePress.start.y );
 			touchScroll( thePress.start, pixels );
 			if( now - thePress.sampleMs >= 8 )
 			{

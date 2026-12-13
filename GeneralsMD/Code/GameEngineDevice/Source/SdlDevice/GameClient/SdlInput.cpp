@@ -334,6 +334,8 @@ Bool SdlInput_dispatch( const SDL_Event &event )
 			theWheelCarry += event.wheel.y * 120.0f;
 			const Int delta = (Int)theWheelCarry;		// toward zero: the fraction waits for the next event
 			theWheelCarry -= (Real)delta;
+			// Reforged Mobile Classic @port 14/12/2026 Where a wheel event comes from, and who it is for.
+			touchTrace( "wheel_in", (Int)event.wheel.which, (Int)event.wheel.y, delta );
 			if (delta == 0 || SdlMouse::active() == NULL)
 				return TRUE;
 			Int x, y;

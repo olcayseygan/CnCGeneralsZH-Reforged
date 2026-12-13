@@ -38,6 +38,11 @@ env:
   # The release channel's address, from a repository variable: Play online reads the server list
   # from it.  No public key, so the update prompt stays off (see build-android.sh).
   ZH_CHANNEL_URL: ${{ vars.ZH_CHANNEL_URL }}
+  # ccache keeps compiled objects between runs (the engine is the slow part); BASEDIR makes the
+  # cache independent of the runner's checkout path.
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_SLOPPINESS: time_macros
+  CCACHE_MAXSIZE: 2G
 
 jobs:
   apk:
@@ -63,7 +68,7 @@ jobs:
       - name: Host tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build unzip xz-utils
+          sudo apt-get install -y ninja-build unzip xz-utils ccache
 
       # The third-party archives vendor.sh fetches, kept between runs: the fetch is the flaky,
       # slow part and the versions are pinned in vendor.sh, whose hash is the key.
@@ -72,6 +77,24 @@ jobs:
           path: /tmp/zhr-vendor
           key: vendor-${{ hashFiles('GeneralsMD/Code/Tools/vendor.sh') }}
           restore-keys: vendor-
+
+      # Compiled objects (ccache) kept between runs: a run that changes a few files reuses
+      # almost everything, which is most of the build time.  A rolling key: the newest run
+      # saves, everything older restores.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-${{ github.sha }}
+          restore-keys: ccache-
+
+      # Gradle's downloaded dependencies and wrapper, kept between runs.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('GeneralsMD/Android/**/*.gradle*', 'GeneralsMD/Android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-
 
       - name: Android NDK and platform
         run: |

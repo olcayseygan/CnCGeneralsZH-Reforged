@@ -157,11 +157,19 @@ if [ -e "$BUILD/cmake/CMakeCache.txt" ]; then
 fi
 if [ ! -e "$BUILD/cmake/build.ninja" ] || [ "$cached" != "$CONFIG" ]; then
   echo "[android] configuring"
+  # ccache, when the machine has it, keeps compiled objects between builds -- a CI run that
+  # changes a few files then reuses the rest instead of compiling the engine again.
+  launcher_args=()
+  if command -v ccache >/dev/null 2>&1; then
+    launcher_args+=("-DCMAKE_C_COMPILER_LAUNCHER=ccache" "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache")
+    echo "[android] ccache: on ($(ccache -s 2>/dev/null | grep -i 'cache size' || echo enabled))"
+  fi
   "$CMAKE" -S "$(native "$SRC")" -B "$(native "$BUILD/cmake")" -G Ninja \
     -DCMAKE_MAKE_PROGRAM="$(native "$NINJA")" \
     -DCMAKE_TOOLCHAIN_FILE="$(native "$NDK/build/cmake/android.toolchain.cmake")" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM="android-$API" -DANDROID_STL=c++_static \
     -DCMAKE_BUILD_TYPE="$CONFIG" \
+    ${launcher_args[@]+"${launcher_args[@]}"} \
     -DZH_HOST_BUILD_FINGERPRINT="$(native "$FINGERPRINT")" || fail "configure failed."
 fi
 echo "[android] building libmain.so"

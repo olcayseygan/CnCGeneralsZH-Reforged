@@ -207,6 +207,10 @@ WindowMsgHandledType GadgetPushButtonInput( GameWindow *window,
 				TheWindowManager->winSendSystemMsg( instData->getOwner(), GBM_SELECTED,
 																						(WindowMsgData)window, mData1 );
 			}
+			// Reforged Mobile Classic @port 14/12/2026 The button's state after the press:
+			// WIN_STATE_SELECTED is what the release needs to still find.
+			touchTrace( "btn_dn", touchPtr( window ), (Int)instData->m_state,
+				buttonTriggersOnMouseDown(window) ? 1 : 0 );
 
 			break;
 		}  // end left down
@@ -214,6 +218,9 @@ WindowMsgHandledType GadgetPushButtonInput( GameWindow *window,
 		//-------------------------------------------------------------------------
 		case GWM_LEFT_UP:
 		{
+			// Reforged Mobile Classic @port 14/12/2026 The state the release is judged on.
+			touchTrace( "btn_up", touchPtr( window ), (Int)instData->m_state,
+				BitTest( window->winGetStatus(), WIN_STATUS_CHECK_LIKE ) ? 1 : 0 );
 
 			//
 			// note check like selected messages aren't sent here ... they are sent

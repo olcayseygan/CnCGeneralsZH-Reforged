@@ -141,15 +141,18 @@ const Real STICK_FROM_LEFT = SAFE_SIDE + 8.0f + STICK_RADIUS;
 const Real STICK_FROM_BOTTOM = SAFE_FOOT + SLIDER_THICK + 8.0f + STICK_RADIUS;
 /* TAKIM on the stick's ring at its top right, as the mockup stands it (experiments/phone-hud-design/android-c-radial),
 	 TEAM_RING dp from the stick's middle at 68 degrees over its right: its rim 3 dp off the stick's, its box short
-	 of ZOOM's track.  ALERT and IDLE, the d-pad jobs of a console RTS (PHONE-HUD-PLAN.md, Android 7), in a row over
-	 the stick, ALERT from the safe side and IDLE KEY_GAP right of it, their boxes KEY_GAP over TAKIM's. */
+	 of ZOOM's track.  ALERT and IDLE, the d-pad jobs of a console RTS (PHONE-HUD-PLAN.md, Android 7), dock on its
+	 top left as TAKIM does on its right (review 18-2: a row 130 px over the stick floated): ALERT on the stick's ring
+	 at 120 degrees, its rim 3 dp off the stick's and its box half a dp in from the safe side, IDLE KEY_GAP over it.
+	 No ring place further left stays inside the safe side, so the pair stands as a column. */
 const Real SMALL_KEY_RADIUS = 24.0f;
 const Real TEAM_RING = 90.0f;
 const Real TEAM_FROM_LEFT = STICK_FROM_LEFT + TEAM_RING * 0.3746f;		///< cos 68
 const Real TEAM_FROM_BOTTOM = STICK_FROM_BOTTOM + TEAM_RING * 0.9272f;	///< sin 68
-const Real ALERT_FROM_LEFT = SAFE_SIDE + SMALL_KEY_RADIUS;
-const Real IDLE_FROM_LEFT = ALERT_FROM_LEFT + 2.0f * SMALL_KEY_RADIUS + KEY_GAP;
-const Real DPAD_FROM_BOTTOM = TEAM_FROM_BOTTOM + WHEEL_KEY_RADIUS + KEY_GAP + SMALL_KEY_RADIUS;
+const Real ALERT_RING = STICK_RADIUS + 3.0f + SMALL_KEY_RADIUS;
+const Real ALERT_FROM_LEFT = STICK_FROM_LEFT - ALERT_RING * 0.5f;		///< cos 120
+const Real ALERT_FROM_BOTTOM = STICK_FROM_BOTTOM + ALERT_RING * 0.8660f;	///< sin 120
+const Real IDLE_FROM_BOTTOM = ALERT_FROM_BOTTOM + 2.0f * SMALL_KEY_RADIUS + KEY_GAP;
 const UnsignedInt ALERT_FRESH_SECONDS = 10;	///< an alarm this young lights ALERT
 const Real REACH = 1.1f;							///< a thumb on a key's rim still counts; at 1.1 two arc keys never overlap
 
@@ -773,9 +776,18 @@ IRegion2D titleSlot( void )
 	return slot;
 }
 
-/// an arc key Direct Strike has no use for: nothing of the player's walks on his orders
-Bool laneHides( Control control )
+/// the wheel's art is there: a kind of unit's items on ÜRET's wheel start with its factories' rally
+Bool rallyOnWheel( void )
 {
+	return !laneMatch() && imageNamed( "TouchAWheelBed" ) != NULL;
+}
+
+/* An arc key not drawn: in Direct Strike the ones it has no use for (nothing of the player's walks on
+	 his orders); elsewhere RALLY once the wheel holds it (the reviewer's 18-2, a key off both rails) */
+Bool keyHidden( Control control )
+{
+	if (control == CONTROL_RALLY && rallyOnWheel())
+		return TRUE;
 	return laneMatch() && (control == CONTROL_SELECT || control == CONTROL_MOVE || control == CONTROL_POWERS
 		|| control == CONTROL_RALLY || control == CONTROL_TEAM || control == CONTROL_IDLE);
 }
@@ -890,8 +902,8 @@ void spotOf( Control control, ICoord2D &centre, Int &radius )
 	}
 	if (control == CONTROL_ALERT || control == CONTROL_IDLE)
 	{
-		centre.x = REAL_TO_INT( ((control == CONTROL_ALERT ? ALERT_FROM_LEFT : IDLE_FROM_LEFT) + leftShift()) * dp );
-		centre.y = REAL_TO_INT( screenPixelsHigh() - (DPAD_FROM_BOTTOM + footShift()) * dp );
+		centre.x = REAL_TO_INT( (ALERT_FROM_LEFT + leftShift()) * dp );
+		centre.y = REAL_TO_INT( screenPixelsHigh() - ((control == CONTROL_ALERT ? ALERT_FROM_BOTTOM : IDLE_FROM_BOTTOM) + footShift()) * dp );
 		radius = REAL_TO_INT( SMALL_KEY_RADIUS * dp );
 		return;
 	}
@@ -944,7 +956,7 @@ Control controlAt( Int x, Int y )
 	// a watcher has no arc and no TAKIM: a finger there is the map's
 	const Bool watcher = watching();
 	for (Int i = 0; i < ARC_KEYS && !watcher; ++i)
-		if (!laneHides( (Control)i ) && onKey( (Control)i, x, y ))
+		if (!keyHidden( (Control)i ) && onKey( (Control)i, x, y ))
 			return (Control)i;
 
 	// the camera's sliders, beside and under the stick in every match
@@ -955,7 +967,7 @@ Control controlAt( Int x, Int y )
 
 	// the left thumb's d-pad, a player's in every match; Direct Strike has no idle units to find
 	for (Int key = CONTROL_ALERT; key <= CONTROL_IDLE && !watcher; ++key)
-		if (!laneHides( (Control)key ) && onKey( (Control)key, x, y ))
+		if (!keyHidden( (Control)key ) && onKey( (Control)key, x, y ))
 			return (Control)key;
 
 	if (laneMatch())
@@ -1013,7 +1025,7 @@ Real arcLeftDp( Real top, Real foot )
 	Real left = screenWidthDp();
 	for (Int i = 0; i < ARC_KEYS; ++i)
 	{
-		if (laneHides( (Control)i ))
+		if (keyHidden( (Control)i ))
 			continue;
 		ICoord2D centre;
 		Int radius;
@@ -2125,7 +2137,8 @@ void fillGrouped( Fan &fan, const Fan &all, Int groupCount, const char *const *w
 	}
 	if (category != NULL)
 		return;
-	if (usedCount <= 1)
+	// the wheel always stands its groups on the inner ring, one group too (Direct Strike's lists never come here)
+	if (usedCount <= 1 && imageNamed( "TouchAWheelBed" ) == NULL)
 	{
 		fan = all;
 		return;
@@ -2135,8 +2148,24 @@ void fillGrouped( Fan &fan, const Fan &all, Int groupCount, const char *const *w
 			addItem( fan, JOB_OPEN, word( words[ group ] ), glyphs[ group ] ).category = group;
 }
 
-/// ÜRET's kinds of unit, which are its kinds of factory; UNITS_QUEUE is its CANCEL, every line's entries
+/// ÜRET's kinds of unit, which are its kinds of factory (in RallyGroup's order); UNITS_QUEUE is its CANCEL,
+/// every line's entries
 enum UnitGroup { UNITS_INFANTRY, UNITS_VEHICLES, UNITS_AIRCRAFT, UNIT_GROUPS, UNITS_QUEUE = UNIT_GROUPS };
+static_assert( (Int)UNITS_INFANTRY == (Int)RALLY_BARRACKS && (Int)UNITS_VEHICLES == (Int)RALLY_FACTORY
+	&& (Int)UNITS_AIRCRAFT == (Int)RALLY_AIRFIELD, "a kind of unit names its kind of factory's rally" );
+
+void fillRally( Fan &fan );
+
+/// on the wheel a kind of unit's items start with TOPLANMA for its kind of factory, since RALLY left the arc
+void addFactoryRally( Fan &fan, Int group )
+{
+	Fan rallies;
+	rallies.count = 0;
+	fillRally( rallies );
+	for (Int i = 0; i < rallies.count; ++i)
+		if (rallies.items[ i ].category == group)
+			fan.items[ fan.count++ ] = rallies.items[ i ];
+}
 const char *const theUnitGroupWords[ UNIT_GROUPS ] = { "GUI:TouchInfantry", "GUI:TouchVehicles", "GUI:TouchAircraft" };
 const Glyph theUnitGroupGlyphs[ UNIT_GROUPS ] = { GLYPH_INFANTRY, GLYPH_PRODUCE, GLYPH_STRIKE };
 
@@ -2241,7 +2270,11 @@ void fillMakeable( const Item *category, Bool structures, Fan &fan )
 		fillGrouped( fan, all, BUILD_GROUPS, theBuildGroupWords, glyphs, category );
 	}
 	else
+	{
+		if (category != NULL && rallyOnWheel())
+			addFactoryRally( fan, category->category );
 		fillGrouped( fan, all, UNIT_GROUPS, theUnitGroupWords, theUnitGroupGlyphs, category );
+	}
 	for (Int i = 0; i < fan.count; ++i)
 		if (fan.items[ i ].job == JOB_QUEUE_UNIT)
 			showLine( fan.items[ i ], NULL );
@@ -2857,8 +2890,10 @@ struct FanState
 	UnsignedInt litSince;
 	Int repeats;							///< units the finger holds on the lit one, queued only when it lets go there
 	Real reached;							///< the farthest the held finger has gone from the key, in pixels
+	Bool openedFirst;					///< the wheel opened its first category itself, no finger on one yet
+	Bool firstOffered;				///< it did so once already: a category closed later (CANCEL emptied) stays closed
 };
-FanState theFan = { CONTROL_NONE, FALSE, { 0, 0 }, -1, -1, -1, 0, 0, 0.0f };
+FanState theFan = { CONTROL_NONE, FALSE, { 0, 0 }, -1, -1, -1, 0, 0, 0.0f, FALSE, FALSE };
 
 /// the power being aimed (AIM), and the mark where the last one went
 struct PowerAim { Bool on; Item item; };
@@ -2882,6 +2917,8 @@ void openFan( Control key, Bool sticky )
 	theFan.litSince = Clock_Milliseconds();
 	theFan.repeats = 0;
 	theFan.reached = 0.0f;
+	theFan.openedFirst = FALSE;
+	theFan.firstOffered = FALSE;
 }
 
 void closeFan( void )
@@ -3003,6 +3040,16 @@ FanView viewFan( void )
 	// a flat wheel's items are all on the outer ring: none opens a level past it
 	if (view.wheel && !view.inner)
 		theFan.opened = -1;
+	/* a wheel of categories never opens empty: the first one stands lit with its items out on the rim.  Once only, so
+		 a category that closes later (CANCEL's last entry taken back) leaves the rim empty, and the next tap at the
+		 same place queues nothing of another category's */
+	if (view.inner && !theFan.firstOffered && theFan.opened < 0 && view.shown[ 0 ].count > 0 && view.shown[ 0 ].items[ 0 ].job == JOB_OPEN)
+	{
+		theFan.opened = 0;
+		theFan.openedFirst = TRUE;
+	}
+	if (view.inner)
+		theFan.firstOffered = TRUE;
 	if (theFan.opened >= 0)
 	{
 		view.all[ 1 ] = fanOf( theFan.key, &view.shown[ 0 ].items[ theFan.opened ] );
@@ -3083,7 +3130,9 @@ void followWheel( const FanView &view, const ICoord2D &finger, UnsignedInt now )
 	{
 		/* The first category opens at once.  Another, while one is open, only once the finger rests on it: a thumb
 			 going out from its category to an item on the outer ring crosses its neighbours on the way */
-		const Bool rested = theFan.opened < 0 || now - theFan.litSince >= WHEEL_SWITCH_MS;
+		const Bool rested = theFan.opened < 0 || theFan.openedFirst || now - theFan.litSince >= WHEEL_SWITCH_MS;
+		if (item.job == JOB_OPEN && rested)
+			theFan.openedFirst = FALSE;
 		if (item.job == JOB_OPEN && theFan.opened != place && rested)
 		{
 			theFan.opened = place;
@@ -3255,7 +3304,7 @@ Bool keyUsable( Control control )
 			return hold != DSTOUCH_HOLD_NONE;
 		if (control == CONTROL_STOP)
 			return hold == DSTOUCH_HOLD_CARD || hold == DSTOUCH_HOLD_UNIT;
-		return fanKey( control ) && !laneHides( control ) && fanOf( control, NULL ).count > 0;
+		return fanKey( control ) && !keyHidden( control ) && fanOf( control, NULL ).count > 0;
 	}
 	if (placeHides( control ))
 		return FALSE;
@@ -4422,6 +4471,7 @@ void liftFan( const Grab &grab, Int x, Int y )
 	{
 		case JOB_OPEN:
 			theFan.opened = theFan.litPlace;
+			theFan.openedFirst = FALSE;
 			theFan.sticky = TRUE;
 			return;
 		case JOB_MORE:
@@ -4464,6 +4514,7 @@ Bool tapOpenFan( Int x, Int y )
 	{
 		case JOB_OPEN:
 			theFan.opened = place;
+			theFan.openedFirst = FALSE;
 			theFan.page[ 1 ] = 0;
 			return TRUE;
 		case JOB_MORE:
@@ -6140,7 +6191,7 @@ void drawArc( const ContextLook &context )
 			continue;
 		if (wheel && control != CONTROL_MAIN)
 			continue;
-		if (laneHides( control ))
+		if (keyHidden( control ))
 			continue;
 		if (aiming())
 		{
@@ -6349,7 +6400,7 @@ void drawDpad( void )
 	for (Int key = CONTROL_ALERT; key <= CONTROL_IDLE; ++key)
 	{
 		const Control control = (Control)key;
-		if (laneHides( control ) || (fanOpen && theFan.key != control && !laneMatch()))
+		if (keyHidden( control ) || (fanOpen && theFan.key != control && !laneMatch()))
 			continue;
 		ICoord2D at;
 		Int radius;
@@ -6846,7 +6897,7 @@ const char *sideGlyphName( Glyph glyph )
 		case GLYPH_TEAM:			return "Team";
 		case GLYPH_UNITS:			return "Units";
 		case GLYPH_INFANTRY:	return "Infantry";
-		case GLYPH_BASE:			return "Bolt";
+		case GLYPH_BASE:			return "Base";
 		case GLYPH_STASH:			return "Base";
 		case GLYPH_DEFENCE:		return "Defense";
 		case GLYPH_SUPPORT:		return "Support";
@@ -6873,6 +6924,32 @@ ICoord2D wheelPoint( const ICoord2D &act, Real dp, Real degrees )
 	return at;
 }
 
+/// the box `string` at `sizeDp` takes centred on (x, y), with no plate round it
+IRegion2D textBox( Int slot, const UnicodeString &string, Real sizeDp, Int x, Int y )
+{
+	Int width = 0, height = 0;
+	textOf( slot, string, sizeDp )->getSize( &width, &height );
+	IRegion2D box;
+	box.lo.x = x - width / 2;
+	box.lo.y = y - height / 2;
+	box.hi.x = box.lo.x + width;
+	box.hi.y = box.lo.y + height;
+	return box;
+}
+
+/* A category's word under its glyph on the wheel's inner ring: the mockup's 11 dp, under LABEL_DP's floor on
+	 purpose (review 18-2), since four slots of 22 degrees hold no 13 dp word whole and the callout tag names the
+	 lit one at LABEL_DP anyway */
+const Real WHEEL_WORD_DP = 11.0f;
+
+/// a word's width at WHEEL_WORD_DP, as TouchControls_fitFanTitle measures
+Int wheelWordWidth( const UnicodeString &text, void * )
+{
+	Int width = 0, height = 0;
+	textOf( TEXT_TITLE_MEASURE, text, WHEEL_WORD_DP )->getSize( &width, &height );
+	return width;
+}
+
 /// `box` lies wholly inside the ring's piece from `inner` to `outer` dp between `from` and `to` degrees round the act key
 Bool boxInSlot( const IRegion2D &box, const ICoord2D &act, Real inner, Real outer, Real from, Real to )
 {
@@ -6887,6 +6964,32 @@ Bool boxInSlot( const IRegion2D &box, const ICoord2D &act, Real inner, Real oute
 			return FALSE;
 	}
 	return TRUE;
+}
+
+/* An inner slot's word centred on (x, y): whole where its box lies inside the slot clear of its trim, else
+	 shortened (UIStyle::abbreviate, as the fan's title is) until it does, nothing when no shortening fits.  Kept
+	 per slot, since the shortening measures the word again for every width it tries. */
+UnicodeString slotWord( Int slot, const UnicodeString &word, const ICoord2D &act, Int x, Int y, Real from, Real to )
+{
+	const Real TRIM_DP = 4.0f, TRIM_DEGREES = 1.5f;
+	static UnicodeString asked[ 2 * RADIAL_MOST ], fitted[ 2 * RADIAL_MOST ];
+	static ICoord2D askedAt[ 2 * RADIAL_MOST ];
+	if (asked[ slot ].compare( word ) == 0 && askedAt[ slot ].x == x && askedAt[ slot ].y == y)
+		return fitted[ slot ];
+	asked[ slot ] = word;
+	askedAt[ slot ].x = x;
+	askedAt[ slot ].y = y;
+	fitted[ slot ] = word;
+	const Real inner = WHEEL_INNER_FROM + TRIM_DP, outer = WHEEL_INNER_TO - TRIM_DP;
+	const Real first = from + TRIM_DEGREES, last = to - TRIM_DEGREES;
+	for (Int room = wheelWordWidth( word, NULL ) - px( 2.0f ); room > 0; room -= px( 2.0f ))
+	{
+		if (boxInSlot( textBox( TEXT_RADIAL_NAME + slot, fitted[ slot ], WHEEL_WORD_DP, x, y ), act, inner, outer, first, last ))
+			return fitted[ slot ];
+		fitted[ slot ] = TouchControls_fitFanTitle( word, UnicodeString::TheEmptyString, room, TheGlobalData->m_textLanguage, wheelWordWidth, NULL );
+	}
+	fitted[ slot ] = UnicodeString::TheEmptyString;
+	return fitted[ slot ];
 }
 
 /* An outer slot's cameo masked to its window: the picture over the window's bounds at its own shape, only the
@@ -6964,14 +7067,14 @@ void drawWheel( const FanView &view )
 			const Int slot = level * RADIAL_MOST + place;
 			if (inner)
 			{
-				// a category: its glyph over its word, the word only where it fits inside the slot whole or shortened
-				const ICoord2D glyphAt = wheelPoint( act, WHEEL_INNER_FROM + 30.0f, middle );
-				drawItemGlyph( item.glyph, glyphAt.x, glyphAt.y - px( 6.0f ), 24.0f, !item.usable );
-				const ICoord2D &wordAt = glyphAt;
-				const UnicodeString label = itemLabel( item );
-				IRegion2D box = tagBox( TEXT_RADIAL_NAME + slot, label, wordAt.x, wordAt.y + px( 16.0f ), ALIGN_MIDDLE, ALIGN_MIDDLE );
-				if (boxInSlot( box, act, WHEEL_INNER_FROM + 2.0f, WHEEL_INNER_TO - 2.0f, from + 1.0f, to - 1.0f ))
-					drawText( TEXT_RADIAL_NAME + slot, label, LABEL_DP, wordAt.x, wordAt.y + px( 16.0f ), ALIGN_MIDDLE, ALIGN_MIDDLE, item.usable ? WHITE : DIM );
+				// a category: its glyph out on the slot's middle line and its word in from it, so the word stands under
+				// the glyph on the upright slots and beside it on the low ones (a word straight under the glyph drops
+				// out of a tilted slot), whole where it fits inside the slot, else shortened to fit
+				const ICoord2D glyphAt = wheelPoint( act, WHEEL_INNER_FROM + 50.0f, middle );
+				drawItemGlyph( item.glyph, glyphAt.x, glyphAt.y, 24.0f, !item.usable );
+				const ICoord2D wordAt = wheelPoint( act, WHEEL_INNER_FROM + 21.0f, middle );
+				const UnicodeString label = slotWord( slot, itemLabel( item ), act, wordAt.x, wordAt.y, from, to );
+				drawText( TEXT_RADIAL_NAME + slot, label, WHEEL_WORD_DP, wordAt.x, wordAt.y, ALIGN_MIDDLE, ALIGN_MIDDLE, item.usable ? WHITE : DIM );
 				if (item.badge >= 0)
 				{
 					const ICoord2D at = wheelPoint( act, WHEEL_INNER_TO - 12.0f, middle );
@@ -7000,10 +7103,9 @@ void drawWheel( const FanView &view )
 			}
 			if (item.cost > 0)
 			{
+				// the price in the side's gold at the window's rim, red when short; no plate, the text's shadow is enough
 				const ICoord2D at = wheelPoint( act, WHEEL_PRICE_AT, middle );
 				const Color ink = shortOf( item ) ? GameMakeColor( 255, 110, 90, 255 ) : GameMakeColor( 242, 194, 48, 255 );
-				const IRegion2D box = tagBox( TEXT_RADIAL_NAME + slot, priceOf( item ), at.x, at.y, ALIGN_MIDDLE, ALIGN_MIDDLE );
-				fillBox( box, GameMakeColor( 6, 9, 13, 170 ) );
 				drawText( TEXT_RADIAL_NAME + slot, priceOf( item ), LABEL_DP, at.x, at.y, ALIGN_MIDDLE, ALIGN_MIDDLE, ink );
 			}
 			if (item.badge >= 0)
@@ -8508,7 +8610,7 @@ Bool TouchControls_openColumns( Int *left, Int *right )
 	*right = centre.x - radius;
 	for (Int i = 0; i < ARC_KEYS; ++i)
 	{
-		if (i == CONTROL_MAIN || laneHides( (Control)i ))
+		if (i == CONTROL_MAIN || keyHidden( (Control)i ))
 			continue;
 		spotOf( (Control)i, centre, radius );
 		*right = min( *right, centre.x - radius );

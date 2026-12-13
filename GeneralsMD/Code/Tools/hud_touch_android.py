@@ -554,6 +554,14 @@ def icon(kind, N):
             x, y = 0.18 + i * 0.075, 0.24 - i * 0.065
             d.ellipse(S(x - 0.035, y - 0.035, x + 0.035, y + 0.035), fill=255)
         rrect(0.36, 0.46, 0.84, 0.74, 0.08, fill=0)
+    elif kind == "army":                                   # three soldiers' busts, the middle one in front: the whole army
+        for cx, cy, r, front in ((0.24, 0.40, 0.11, False), (0.76, 0.40, 0.11, False), (0.5, 0.34, 0.14, True)):
+            if front:
+                d.ellipse(S(cx - r - 0.05, cy - r - 0.05, cx + r + 0.05, cy + r + 0.05), fill=0)
+                d.pieslice(S(cx - 0.30, cy + r + 0.02, cx + 0.30, cy + r + 0.62), 180, 360, fill=0)
+            d.ellipse(S(cx - r, cy - r, cx + r, cy + r), fill=255)
+            sw = 0.22 if front else 0.17
+            d.pieslice(S(cx - sw, cy + r + 0.06, cx + sw, cy + r + 0.06 + 2 * sw), 180, 360, fill=255)
     elif kind == "alert":                                  # a siren and its rays
         d.pieslice(S(0.24, 0.32, 0.76, 0.84), 180, 360, fill=255)
         d.rectangle(S(0.24, 0.58, 0.76, 0.72), fill=255)
@@ -896,15 +904,16 @@ def key_art(side, size_dp, kind, glyph, face=225, seed=0, state="", lit=None):
 
 # ---------------------------------------------------------------------------------------------- the act housing
 FACES = {   # face: (glyph, colour, lit)
-    "Ground": ("amove", "accent", False), "Own": ("select", "accent", True), "Enemy": ("attack", "red", True),
+    "Ground": ("attack", "accent", False), "Own": ("army", "accent", True), "Enemy": ("attack", "red", True),
     "Capture": ("capture", "amber", True), "Enter": ("enter", "accent", True), "Repair": ("repair", "amber", True),
     "Rally": ("rally", "accent", True), "Place": ("place", "green", True), "Fire": ("powers", "red", True),
-    "Cancel": ("cancel", "red", True),
+    "Cancel": ("cancel", "steel", False),
 }
+STEEL = (176, 182, 190)       # the cancel X under an open wheel: plain steel, no glow (review 18-2)
 
 
 def face_colour(side, key):
-    return {"red": RED, "amber": AMBER, "green": GREEN, "accent": SIDES[side]["accent"]}[key]
+    return {"red": RED, "amber": AMBER, "green": GREEN, "steel": STEEL, "accent": SIDES[side]["accent"]}[key]
 
 
 def housing_outline(side, c, rh, seed):
@@ -948,7 +957,7 @@ def housing(side, face, seed=70):
         lens = a.mask([ragged(c[0], c[1], lr * 0.98, seed + 3, n=11, lo=0.96, hi=1.04)])
         rim = (a.dist(~lens, "edt") < 5.5 * K) & ~lens & m
     trim_mat = (tuple(int(v * 0.72) for v in col), P["paint"], 0.8, 40)
-    a.layer(rim, 1.0, 1.0, trim_mat if (hot or ckey != "accent") else P["trim"])
+    a.layer(rim, 1.0, 1.0, trim_mat if (hot or ckey not in ("accent", "steel")) else P["trim"])
     if hot:
         a.glow(rim, col, 0.55, 2.0)
     if side == "usa":

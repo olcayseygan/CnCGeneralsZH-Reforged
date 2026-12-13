@@ -6306,6 +6306,17 @@ Int TouchControls_permanentRects( Int width, Int height, IRegion2D *rects, Int m
 	return count;
 }
 
+Int TouchControls_fanItems( ICoord2D *centres, Int most )
+{
+	if (!fanShown())
+		return 0;
+	const FanView view = viewFan();
+	Int count = 0;
+	for (; count < view.ring[ 0 ].count && count < most; ++count)
+		centres[ count ] = view.ring[ 0 ].centre[ count ];
+	return count;
+}
+
 Bool TouchControls_enabled( void )
 {
 	return TheGlobalData != NULL && TheGlobalData->m_touchControls && TheGlobalData->m_touchLayout != TOUCH_LAYOUT_PC;

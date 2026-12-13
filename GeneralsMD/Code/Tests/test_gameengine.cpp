@@ -12478,11 +12478,14 @@ TEST(touch_messages_stay_over_the_focus_area)
 			CHECK( abs( r.lo.x + r.hi.x - w ) <= 1 );
 			CHECK( i < 3 || r.hi.y <= focus.lo.y );
 			CHECK( i == 0 || r.lo.y >= rows[ i - 1 ].hi.y );
-			// a player's rows: a watcher's OYUNCULAR (14, 15), the mode's chip (20), Direct Strike's strip (24) and
-			// a fan's title (25) stand in other matches or only while a fan is open
+			// a player's rows: a watcher's OYUNCULAR, the mode's chip, Direct Strike's strip and a fan's title stand
+			// in other matches or only while a fan is open.  Counted from the end of TouchControls_permanentRects'
+			// seventeen boxes, so a new arc or d-pad key ahead of them moves nothing here.
+			CHECK( keys < 32 );
+			const Int boxes = keys - 17;
 			for (Int k = 0; k < keys; ++k)
 			{
-				if (k == 14 || k == 15 || k == 20 || k == 24 || k == 25)
+				if (k == boxes + 3 || k == boxes + 4 || k == boxes + 9 || k == boxes + 13 || k == boxes + 14)
 					continue;
 				const IRegion2D &key = rects[ k ];
 				const Bool clear = r.hi.x <= key.lo.x || r.lo.x >= key.hi.x || r.hi.y <= key.lo.y || r.lo.y >= key.hi.y;

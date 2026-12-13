@@ -897,14 +897,31 @@ static void replyStatus( void )
 		TheTacticalView->getPosition( &camera );
 	// and which way it faces, in degrees, so a script can tell a free turn from a 45 degree step
 	const Real heading = TheTacticalView ? TheTacticalView->getAngle() * (180.0f / PI) : 0.0f;
+	// what the first selected drawable is, so a script can tell which unit a key picked
+	const DrawableList *selection = TheInGameUI ? TheInGameUI->getAllSelectedDrawables() : NULL;
+	const Drawable *first = selection && !selection->empty() ? selection->front() : NULL;
+	const Object *firstObject = first ? first->getObject() : NULL;
+	// a phone fan's first level where it stands, so a drill presses an item where it is drawn
+	ICoord2D fanItems[ 16 ];
+	const Int fanCount = TouchControls_fanItems( fanItems, 16 );
+	std::string fan = "[";
+	for (Int i = 0; i < fanCount; ++i)
+	{
+		char spot[ 32 ];
+		snprintf( spot, sizeof( spot ), "%s[%d,%d]", i ? "," : "", fanItems[ i ].x, fanItems[ i ].y );
+		fan += spot;
+	}
+	fan += "]";
 	// how many drawables are selected, so a script can tell whether a click on the world reached it
-	sprintf( piece, "{\"ok\":true,\"frame\":%d,\"inGame\":%s,\"screen\":\"%s\",\"options\":%s,\"camera\":[%.1f,%.1f],\"heading\":%.2f,\"selected\":%d,\"players\":[",
+	sprintf( piece, "{\"ok\":true,\"frame\":%d,\"inGame\":%s,\"screen\":\"%s\",\"options\":%s,\"camera\":[%.1f,%.1f],\"heading\":%.2f,\"selected\":%d,"
+					 "\"selectedTemplate\":\"%s\",\"fan\":%s,\"players\":[",
 					 TheGameLogic ? (Int)TheGameLogic->getFrame() : 0,
 					 inGame ? "true" : "false",
 					 screen ? screen->getFilename().str() : "",
 					 options && !options->isHidden() ? "true" : "false",
 					 camera.x, camera.y, heading,
-					 TheInGameUI ? TheInGameUI->getSelectCount() : 0 );
+					 TheInGameUI ? TheInGameUI->getSelectCount() : 0,
+					 firstObject ? firstObject->getTemplate()->getName().str() : "", fan.c_str() );
 	for( const char *at = piece; *at; ++at )
 		reply.push_back( *at );
 

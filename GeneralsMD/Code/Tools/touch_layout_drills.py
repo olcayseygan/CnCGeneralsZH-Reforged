@@ -13,8 +13,9 @@
               and held while the stick pans it keeps everything the circle passed over; the main key on an
               enemy under the crosshair turns the selected humvee from the enemy beside it onto that one,
               on a civilian building rides a Ranger into it and on an enemy barracks sends a Black Lotus
-              to capture it.  Last, a humvee of ours far off comes under fire and a tap on ALERT takes the
-              camera to it.
+              to capture it.  Then a humvee of ours far off comes under fire and a tap on ALERT takes the
+              camera to it.  Last, IDLE held opens its fan and its INFANTRY, VEHICLES and ARMY take the idle
+              ones of each.
               TOUCH_DRILL_SHOTS=1 in the environment saves stills of the main key's face on the way.
 
 Start the game first, for example
@@ -93,6 +94,8 @@ AWAY_SECONDS = 1.5			# a full stick push this long, about 360 units: the camera 
 JUMP_NEAR = 150				# world units: the camera this near what ALERT or IDLE jumped to counts as there
 ALERT_FAR = 900				# world units from the camera to the humvee whose fight ALERT goes to
 HIT_SECONDS = 12			# the most waited for that humvee's first hit
+IDLE_ITEMS = ["worker", "infantry", "vehicles", "aircraft", "army"]	# IDLE's fan in its order, every kind there dim or not
+IDLE_FAN_OPEN_SECONDS = 0.6	# IDLE held this long: past the tap, its fan up
 # the Android layout's dp: 1/460.8 of the height, capped by 1/819.2 of the width (TouchUI)
 DP_PER_HEIGHT = 460.8
 DP_PER_WIDTH = 819.2
@@ -275,6 +278,53 @@ def two_thumbs(control, width, height):
     failures += main_takes_building(control, stick, keys, dp, basis, "MAIN on an enemy building captures it",
                                     CAPTURER, CAPTURE_BUILDING, str(ENEMY_SLOT))
     failures += alert_goes_to_the_fight(control, alert_key)
+    failures += idle_fan_picks(control, idle_key)
+    return failures
+
+
+def idle_fan_pick(control, idle_key, place):
+    """IDLE held into its fan, the thumb slid onto item `place` where the game says it stands, then lifted.  The
+    status after, or None when the fan never showed its five items."""
+    control.send(f"touch down 1 {idle_key[0]} {idle_key[1]}")
+    time.sleep(IDLE_FAN_OPEN_SECONDS)
+    items = control.send("status").get("fan", [])
+    if len(items) != len(IDLE_ITEMS):
+        control.send("touch up 1")
+        return None
+    goal = items[place]
+    for step in range(1, FLICK_STEPS + 1):
+        control.send(f"touch move 1 {idle_key[0] + (goal[0] - idle_key[0]) * step // FLICK_STEPS} "
+                     f"{idle_key[1] + (goal[1] - idle_key[1]) * step // FLICK_STEPS}")
+        time.sleep(FLICK_SECONDS / FLICK_STEPS)
+    time.sleep(FAN_REST_SECONDS)
+    control.send("touch up 1")
+    time.sleep(1.0)
+    return control.send("status")
+
+
+def idle_fan_picks(control, idle_key):
+    """IDLE's fan, every kind meaning idle: INFANTRY takes one idle infantry, VEHICLES one idle vehicle, ARMY every
+    idle fighting unit at once.  Two fresh Rangers stand idle by the camera; the drill's Crusaders, Paladins and
+    humvees stand idle where they were left."""
+    failures = 0
+    look = control.send("status")["camera"]
+    control.spawn(0, "AmericaInfantryRanger", 2, look[0] + 30, look[1] - 30)
+    time.sleep(1.5)
+    owned = control.send("objects 0")["objects"]
+    infantry = {t["template"] for t in owned if "Infantry" in t["template"]}
+    vehicles = {t["template"] for t in owned if t["kind"] == "unit" and "Infantry" not in t["template"]}
+    units = sum(1 for t in owned if t["kind"] == "unit")
+    for place, kinds in ((IDLE_ITEMS.index("infantry"), infantry), (IDLE_ITEMS.index("vehicles"), vehicles)):
+        status = idle_fan_pick(control, idle_key, place)
+        picked = status["selected"] if status else 0
+        which = status.get("selectedTemplate", "") if status else "no fan"
+        failures += report(f"left thumb IDLE fan {IDLE_ITEMS[place].upper()} takes one", picked == 1 and which in kinds,
+                           f"{picked} selected ({which})")
+    status = idle_fan_pick(control, idle_key, IDLE_ITEMS.index("army"))
+    picked = status["selected"] if status else 0
+    failures += report("left thumb IDLE fan ARMY takes the idle army", 3 <= picked <= units,
+                       f"{picked} selected of {units} units, two idle Rangers and an idle vehicle at the least"
+                       + ("" if status else ", no fan"))
     return failures
 
 
@@ -299,9 +349,12 @@ def idle_then_home(control, stick, idle_key, alert_key, dp):
     before = camera_from(control, dozers)
     tap(control, idle_key)
     time.sleep(1.0)
-    picked, after = selected(control), camera_from(control, dozers)
-    failures += report("left thumb IDLE finds the dozer", picked == 1 and before > JUMP_NEAR >= after,
-                       f"{picked} selected of {len(dozers)} dozers, the camera {before:.0f} -> {after:.0f} units from one")
+    status = control.send("status")
+    picked, which, after = status["selected"], status.get("selectedTemplate", ""), camera_from(control, dozers)
+    failures += report("left thumb IDLE finds the dozer",
+                       picked == 1 and which in {t["template"] for t in dozers} and before > JUMP_NEAR >= after,
+                       f"{picked} selected ({which}) of {len(dozers)} dozers, "
+                       f"the camera {before:.0f} -> {after:.0f} units from one")
     stick_pan(control, stick, (round(50 * dp), 0), AWAY_SECONDS)
     before = camera_from(control, centers)
     control.send(f"touch hold 0 {alert_key[0]} {alert_key[1]} {ALERT_HOLD_MS}")

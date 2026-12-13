@@ -104,6 +104,10 @@ IRegion2D TouchControls_focusArea( Int width, Int height );
 /// their keys, the mode's chip, Direct Strike's strip and a fan's title plate.  Returns how many
 Int TouchControls_permanentRects( Int width, Int height, IRegion2D *rects, Int most );
 
+/// The open fan's first level, item centres in screen pixels into `centres` (at most `most`), in the fan's own
+/// order; 0 with no fan up.  For a drill on the -control port, which presses an item where it stands
+Int TouchControls_fanItems( ICoord2D *centres, Int most );
+
 /// Draws the controls over the interface, its windows included; recorded with the HUD overlay (W3DInGameUI)
 void TouchControls_draw( void );
 

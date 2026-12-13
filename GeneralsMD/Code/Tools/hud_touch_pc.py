@@ -27,18 +27,20 @@ below is dp.
                   Powers (L the tray open, I none bought), General (G a point waiting).  L is pressed or open.
     Scope{,I}     72 x 56, the radar's round scope (I: no radar, the sweep dark).  The code draws the blips.
     Notch         4 x 12, the made-power mark the code stands on the gauge at what the plants make.
-    Lamp{Amber,Red}  8 x 8, a lit lamp over a keel or money plate socket: amber (255,160,0) when power is short, red
-                  overloaded; both sockets stay dark, tinted glass while the power is fine.
+    Lamp{Amber,Red}  12 x 12 (LAMP), a lit lamp over a keel or money plate socket, centre on the socket's centre: amber
+                  (255,160,0) when power is short, red overloaded; both sockets (the side's bezel, America an octagon,
+                  China stepped, round tinted glass) stay dark while the power is fine.
     Medallion     24 round, the general's waiting points (the code strikes the figure); Pip 20 round, a count in
                   the side's fastener (idle units, ready powers).  The general key wears the rank ribbon across its
-                  glass's head (RANK_WINDOW, a dark window the code writes the rank in), the stars under it, so the
+                  glass's head (RANK_WINDOW, a sunk glass the code writes the rank in), the stars under it, so the
                   powers row hanging under the pod never covers it and the medallion keeps the foot's corner.
     PowerTray{L,Cell,R}  the powers row under PodRight: L its battlefield end (22 wide), Cell 74 a power, tiled,
                   R 8 to the right safe line, open right; 90 tall from the pod's foot.
     PowerCell{,L}, PowerCellRim{,L}  70 x 70 power key, cameo window POWER_WELL; Rim is the frame alone, drawn over
                   the code's cameo so the picture takes the window's shape.  PowerShade, PowerSweep, PowerEdge,
-                  PowerReady on the key's own canvas, cut by angle round the well's centre: the grey of a power still
-                  charging, the ring of the share charged, its leading edge, the green ring once ready;
+                  PowerReady on the key's own canvas, cut by angle (clockwise from twelve) round POWER_CENTRE: the grey
+                  of a power still charging over the whole window, the ring of the share charged, its leading edge, the
+                  green ring once ready, the rings along the lip just outside the window;
                   PowerLamp 14 x 7, the green lamp in the band when ready (green on every side: amber and red warn).
     Left edge:
     SquadRail{T,C,B}  the hinge rail standing on the left safe line (x -3..5): T 12 tall, C 64 a tab (tiled), B 8.
@@ -56,9 +58,12 @@ below is dp.
     The strip (a selection, sized to it; each name again with Compact for the 16:9 set, STRIP and STRIP_COMPACT):
     Strip{L,Chip,Key,Sep,R}  the plate in slices one key tall plus 6 each way: L the left end (PADX), Chip and Key
                   a slot each (key width plus its 4 gap, tiled), Sep the gap between groups (SEC), R the right end.
-    Chip{,L}, ChipRim{,L}  a selected type: portrait window CHIP_WELL, a band under it for the health segments and
-                  the count; Rim is the frame alone over the code's cameo.  ChipSeg{,Off} one health segment.
-    Stamp         the count's plate in the chip's band.
+                  Lay each slice from the rounded end of the one before (x_i = round(sum of dp widths * px a dp)),
+                  never from rounded widths, or a pixel of ground shows between slices.
+    Chip{,L}, ChipRim{,L}  a selected type: portrait window 4..chip-4 x 4..h-4-band, a band under it for the health
+                  segments (from STRIP's seg) and the count; Rim is the frame alone over the code's cameo.
+                  ChipSeg{,Off} one health segment.
+    Stamp         the count's plate at STRIP's stamp rect in the chip's band, clear of the rim's cut corner.
     Cmd<G>{,L,I}  a command key, glyph struck in, a word band the code writes in: Attack, Guard, Stop, Capture,
                   Evac, Release, Rally, Place, Cancel, Page, Flash, Trap, Detector; Cmd{,L,I} blank.
     The build drawer (full height from the right, open right, top and foot):
@@ -140,12 +145,14 @@ RUST = np.array([128, 62, 26], np.float32)
 # the places the pieces are painted for, dp
 POD_KEY, POD_FOOT = 56, 66
 KEEL = {"usa": (160, 52), "china": (160, 52), "gla": (136, 40)}
-KEEL_GAUGE = (27, 36, 128, 42)          # the gauge track in the keel's body (America and China)
-KEEL_LAMPS = ((134, 39), (145, 39))     # amber and red sockets' centres
+KEEL_GAUGE = (27, 34, 116, 40)          # the gauge track in the keel's body (America and China)
+KEEL_LAMPS = ((126, 37), (142, 37))     # amber and red sockets' centres, LAMP (12) across, 4 apart
 TAB_W, TAB_H = 67, 58
 BUILD, STEP_KEY = 76, 56
-STRIP = dict(chip=70, key=58, h=74, sec=12, padx=8, band=18)
-STRIP_COMPACT = dict(chip=56, key=48, h=64, sec=10, padx=6, band=14)
+# stamp: the count plate's rect in a chip's body, inside the band (h-4-band .. h-4) and clear of the rim's cut corner;
+# seg: the first health segment's top left, the segments running right at seg width + 1 up to the stamp
+STRIP = dict(chip=70, key=58, h=74, sec=12, padx=8, band=18, stamp=(48, 55, 63, 67), seg=(6, 58.5))
+STRIP_COMPACT = dict(chip=56, key=48, h=64, sec=10, padx=6, band=14, stamp=(37, 48, 49, 58), seg=(5, 50.5))
 POWER = 70
 TILE = (206, 112)
 BED_H = 118
@@ -927,11 +934,14 @@ def key(side, w, h, glyph=None, state="", seed=0, band=0, cuts=None, square="", 
         P.tier([rib], 1.2, 0.5, S["accent"] if st != "dim" else S["flange"], spec=0.5, brush=0.2)
         for xx in (rx0 + u(6), rx1 - u(8)):
             P.paint([box(xx, ry0 + u(1), xx + u(2), ry1 - u(1))], S["accent_hi"], spec=0.5)
-        w0 = [u(v) for v in RANK_WINDOW]
-        P.tier([box(*w0)], -0.9, 0.3, (12, 12, 14), spec=0.2, brush=0, glass=True)
+        w0 = [u(v) for v in RANK_WINDOW]       # a sunk glass in the side's cut, a light lip along its foot
+        P.tier([outline(side_s, *w0, u(2), seed=seed + 9)], -1.2, 0.5, S["glass"], spec=0.5, brush=0, glass=True)
+        P.paint([box(w0[0] + u(1.5), w0[3], w0[2] - u(1.5), w0[3] + 1)], tuple(min(255, c + 50) for c in S["lip"]), spec=0.8)
         gy = (ry1 + face[3]) / 2
     if glyph:
-        gs = min(face[2] - face[0], (face[3] - face[1]) if not ribbon else (face[3] - gy) * 2) * gsize
+        # under a ribbon the glyph takes about 62% of the glass's width (its drawing fills 0.9 of its square), centred
+        # in the glass left under the ribbon
+        gs = (face[2] - face[0]) * 0.69 if ribbon else min(face[2] - face[0], face[3] - face[1]) * gsize
         P.emboss(glyph, (face[0] + face[2]) / 2, gy, gs, S, state="armed" if st == "lit" else st)
     return P.out(), at, poly
 
@@ -1033,7 +1043,7 @@ def keel(side):
         P.tier([box(u(t[0]), u(t[1]), u(t[2]), u(t[3]))], -0.8, 0.3, (4, 6, 8), spec=0.2, brush=0, glass=True)
         P.paint([box(u(t[0]), u(t[3]), u(t[2]), u(t[3] + 0.5))], (60, 66, 74))
         for (lx, ly), col in zip(KEEL_LAMPS, (AMBER, RED)):
-            lamp_socket(P, S, u(lx), u(ly), col)
+            lamp_socket(P, s, u(lx), u(ly), col)
     if s == "usa":
         for xx, pt in ((x0 - u(4), 1), (x1 + u(4), -1)):
             for i in range(2):
@@ -1119,26 +1129,51 @@ def pip(side):
     return P.out(), at
 
 
-def lamp_socket(P, S, cx, cy, col):
-    """An unlit lamp: a thin bezel round a recessed lens of dark tinted glass, a glint at its top left, so it reads as
-    a lamp that is off and not as an empty hole."""
-    P.tier([[(cx + u(4.2) * math.cos(a), cy + u(4.2) * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 24)]], 0.5, 0.4,
-           S["lip"], spec=0.5, brush=0)
-    lens = tuple(int(c * 0.22) + 8 for c in col)
-    P.tier([[(cx + u(3.2) * math.cos(a), cy + u(3.2) * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 24)]], -0.5, 0.25,
-           lens, spec=0.6, brush=0, glass=True)
-    P.dome(cx, cy + u(0.4), u(2.6), 0.5, lens, spec=0.7)
-    P.dome(cx - u(1.0), cy - u(1.1), u(0.8), 0.3, (200, 196, 186), spec=1.0)
+LAMP, LAMP_LENS = 12, 4.4      # dp: a power lamp's bezel across, its lens's radius
+
+
+def lamp_bezel(s, cx, cy, r):
+    """A lamp's bezel ring cut the side's way: America an octagon, China a stepped square, the GLA a hex nut."""
+    if s == "usa":
+        return [(cx + r * math.cos(math.pi / 8 + i * math.pi / 4), cy + r * math.sin(math.pi / 8 + i * math.pi / 4)) for i in range(8)]
+    if s == "china":
+        return outline("china", cx - r, cy - r, cx + r, cy + r, r * 0.55)
+    return [(cx + r * math.cos(0.3 + i * math.pi / 3), cy + r * math.sin(0.3 + i * math.pi / 3)) for i in range(6)]
+
+
+def lamp_lens(P, cx, cy, col, lit):
+    """The round lens in a lamp's bezel: dark tinted glass with a crescent of its colour low and a glint high when
+    off, so it reads as a lamp that is out and not as a screw head; full colour and alight when on."""
+    r = u(LAMP_LENS)
+    disc = [[(cx + r * math.cos(a), cy + r * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 32)]]
+    tint = tuple(int(c * (0.62 if lit else 0.30)) + 10 for c in col)
+    m = P.tier(disc, -0.5, 0.25, tint, spec=0.6, brush=0, glass=True)
+    P.dome(cx, cy + u(0.3), r * 0.86, 0.6, tint, spec=0.8)
+    H, W = P.hg.shape
+    yy, xx = np.mgrid[0:H, 0:W]
+    dy = ((yy + 0.5) / SS + P.oy - cy) / r
+    low = np.clip(dy, 0, 1) * m                    # the colour caught in the lens's lower half
+    P.emit += low[..., None] * np.array(col, np.float32) * (0.45 if lit else 0.22)
+    if lit:
+        P.emit[m] += np.array(col, np.float32) * 0.45
+    P.dome(cx - r * 0.36, cy - r * 0.38, r * 0.28, 0.3, (236, 232, 222), spec=1.0)
+
+
+def lamp_socket(P, s, cx, cy, col):
+    """An unlit lamp: the side's bezel round a recessed lens of tinted glass."""
+    S = SIDES[s]
+    P.tier([lamp_bezel(s, cx, cy, u(LAMP / 2))], 0.7, 0.45, S["lip"], spec=0.55, brush=0)
+    P.tier([lamp_bezel(s, cx, cy, u(LAMP / 2 - 1.1))], -0.3, 0.3, S["flange"], spec=0.3, brush=0)
+    lamp_lens(P, cx, cy, col, False)
 
 
 def lamp(side, col):
-    """A lit lamp over a socket: the lens in the warning's own colour (amber 255,160,0; red), not the side's."""
-    P, at = canvas(0, 0, 8, 8, 94)
-    P.dome(u(4), u(4), u(3.2), 0.7, tuple(int(c * 0.6) for c in col), spec=0.3)
-    P.emit[P.mask([[(u(4) + u(3.2) * math.cos(a), u(4) + u(3.2) * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 20)]])] += \
-        np.array(col, np.float32) * 0.4
-    P.dome(u(3.0), u(2.9), u(0.8), 0.3, (255, 236, 200), spec=1.0)
-    P.halo((u(1.5), u(1.5), u(6.5), u(6.5)), col, 3, 0.7)
+    """A lit lamp over a socket: the lens in the warning's own colour (amber 255,160,0; red), not the side's; the
+    bezel's centre is the piece's centre, LAMP across."""
+    P, at = canvas(0, 0, LAMP, LAMP, 94)
+    lamp_lens(P, u(LAMP / 2), u(LAMP / 2), col, True)
+    e = LAMP / 2 - LAMP_LENS
+    P.halo((u(e), u(e), u(LAMP - e), u(LAMP - e)), col, 3, 0.7)
     return P.out(shadow=False), at
 
 
@@ -1150,6 +1185,7 @@ def notch(side):
 
 # ------------------------------------------------------------------------------------------------ powers
 POWER_BAND = 14
+POWER_CENTRE = (35, 28)     # body dp: the window's centre, round which the code cuts the shade and the rings by angle
 
 
 def power_cell(side, lit):
@@ -1157,16 +1193,15 @@ def power_cell(side, lit):
     return img, at, poly
 
 
-def power_overlays(side, size_like):
-    """B's state language on the power key's own canvas, cut by angle round the window's centre by the code: the
-    grey of a power still charging, the ring of the share charged, its near white leading edge, the side's ring once
-    ready.  Flat layers, no shadow."""
+def power_overlays(side, size_like, at, poly):
+    """B's state language on the power key's own canvas, cut by angle round POWER_CENTRE by the code: the grey of a power still charging fills the whole window (its polygon, so the cameo's corners grey too);
+    the ring of the share charged, its near white leading edge and the green ring once ready run along the key's lip
+    just outside the window, so the window never clips them.  Flat layers, no shadow."""
     W, H = size_like
-    fi = 4
-    cx, cy = PAD + POWER / 2, PAD + (fi + POWER - fi - POWER_BAND) / 2
-    R = (POWER - 2 * fi - POWER_BAND) / 2 - 1.5
-    yy, xx = np.mgrid[0:H * SS, 0:W * SS]
-    d = np.hypot((xx + 0.5) / SS / K - cx, (yy + 0.5) / SS / K - cy)
+    m = Image.new("L", (W * SS, H * SS), 0)
+    ImageDraw.Draw(m).polygon([((at[0] + x) * SS, (at[1] + y) * SS) for x, y in poly], fill=255)
+    m = np.asarray(m) > 127
+    d = ndi.distance_transform_edt(~m) / (SS * K)       # dp outside the window, 0 inside
 
     def img(a, rgb):
         a = a.reshape(H, SS, W, SS).mean(axis=(1, 3))
@@ -1175,13 +1210,11 @@ def power_overlays(side, size_like):
         out[..., 3] = np.clip(a, 0, 1) * 255
         return Image.fromarray(out.astype(np.uint8), "RGBA")
 
-    win = np.clip((R + 1.2 - d) * K * SS / 3, 0, 1)
-    ring = np.clip(1 - np.abs(d - (R - 1.6)) / 1.6, 0, 1)
+    ring = np.clip(1 - np.abs(d - 1.5) / 1.0, 0, 1) * ~m        # 2 dp wide, 0.5 to 2.5 dp off the glass
     S = SIDES[CODE_OF[side]]
-    ready = READY
-    bloom = np.exp(-np.maximum(d - R, 0) / 3.0) * (d > R - 3.2) * 0.5
-    return {"PowerShade": img(win * 0.62, (12, 14, 16)), "PowerSweep": img(ring * 0.95, S["lit"]),
-            "PowerEdge": img(ring, (236, 246, 255)), "PowerReady": img(np.maximum(ring, bloom), ready)}
+    bloom = np.exp(-np.maximum(d - 2.5, 0) / 1.2) * ~m * (d > 1.5) * 0.55
+    return {"PowerShade": img(m * 0.62, (12, 14, 16)), "PowerSweep": img(ring * 0.95, S["lit"]),
+            "PowerEdge": img(ring, (236, 246, 255)), "PowerReady": img(np.maximum(ring, bloom), READY)}
 
 
 def power_lamp(side):
@@ -1314,8 +1347,10 @@ def squad_tab(side, state, plus=False):
 # ------------------------------------------------------------------------------------------------ the minimap frame
 def map_frame(side, mm):
     """The always-on minimap's housing round its glass, square on the screen's left and foot: America a machined
-    bezel with cut corners, screws and range ticks; China two stepped frames with red lacquer between and gold studs;
-    the GLA scrap strips welded round it, crooked, an odd bolt on each."""
+    bezel with cut corners, screws and range ticks; China two stepped frames with red lacquer between and gold studs,
+    a stepped corner and a riveted lacquer band from the screen's edge into the step; the GLA scrap strips welded round
+    it, crooked, an odd bolt on each.  The slab left of the glass carries a seam and two fasteners (the GLA a crooked
+    sheet welded on), so it never reads as a bare plate."""
     S, s = SIDES[side], CODE_OF[side]
     P, at = canvas(0, 0, mm, mm, 61, "LB")
     g = (0, 0, u(mm), u(mm))
@@ -1325,13 +1360,35 @@ def map_frame(side, mm):
         c = u(14)
         shape = [(x0, y0), (x1 - c, y0), (x1, y0 + c), (x1, y1), (x0, y1)]
     elif s == "china":
-        shape = [(x0, y0)] + list(reversed(eave_end_top(x1, y0, u(EAVE_E * 0.6), u(EAVE_R * 0.6), 1)))[::-1][:0] + \
-            [(x1 - u(6), y0)] + step_pts("TR", (x1, y0), u(10))[1:] + [(x1, y1), (x0, y1)]
+        step = u(12)
+        shape = [(x0, y0)] + step_pts("TR", (x1, y0), step) + [(x1, y1), (x0, y1)]
     else:
         shape = [(x0, y0 + u(2)), (u(mm * 0.55), y0 - u(1)), (u(mm * 0.6), y0 + u(3)), (x1 - u(4), y0 + u(2)), (x1 + u(2), y0 + u(12)),
                  (x1 - u(1), u(mm * 0.5)), (x1 + u(1), y1), (x0, y1)]
     P.panel([shape], S, s, 2.4, 6.0)
     m = mm
+    # the slab left of the glass (screen edge to the frame) is broken by a seam and two of the side's fasteners
+    sx = -u(20)
+    if s == "gla":      # a scrap sheet welded over it out of square instead of a clean seam
+        t = math.radians(2.5)
+        a, b, c_, d = -u(30), u(m * 0.18), -u(10), u(m * 0.86)
+        pc = ((a + c_) / 2, (b + d) / 2)
+        patch = [(pc[0] + (x - pc[0]) * math.cos(t) - (y - pc[1]) * math.sin(t), pc[1] + (x - pc[0]) * math.sin(t) + (y - pc[1]) * math.cos(t))
+                 for x, y in box(a, b, c_, d)]
+        P.tier([patch], 0.9, 0.45, tuple(v * 0.86 for v in S["steel"]), spec=0.25)
+        P.weld(patch[0], patch[3], r=u(0.6))
+        P.weld(patch[2], patch[3], r=u(0.6))
+        for i, (x, y) in enumerate(((patch[1][0] - u(4), patch[1][1] + u(5)), (patch[2][0] - u(5), patch[2][1] - u(8)))):
+            P.nut(x, y, u(1.7 + 0.3 * i), 6, 1.0, S["stud"], rot=0.4 + i)
+            P.streak(x, y + u(2), u(16), u(1.2))
+    else:
+        P.paint([box(sx - u(0.5), y0 + u(3), sx + u(0.5), y1)], (26, 24, 22) if s == "china" else (28, 32, 38))
+        P.paint([box(sx + u(0.5), y0 + u(3), sx + u(0.9), y1)], tuple(min(255, c + 30) for c in S["steel"]))
+        for y in (u(m * 0.22), u(m * 0.78)):
+            if s == "usa":
+                P.nut(sx + u(7), y, u(1.9), 8, 1.0, S["stud"], rot=math.pi / 8)
+            else:
+                P.dome(sx + u(7), y, u(1.4), 1.0, S["stud"], spec=0.9)
     if s == "usa":
         ring = (-u(6), -u(6), u(m + 6), u(m + 6))
         P.tier([outline("usa", *ring, u(10), open_="LB")], 1.2, 0.8, S["lip"], spec=0.6)
@@ -1345,9 +1402,12 @@ def map_frame(side, mm):
         P.tier([outline("china", -u(7), -u(7), u(m + 7), u(m + 7), u(6), open_="LB")], 1.0, 0.6, S["steel"], spec=0.4)
         P.paint([outline("china", -u(4.5), -u(4.5), u(m + 4.5), u(m + 4.5), u(4), open_="LB")], S["accent"], spec=0.95)
         P.tier([outline("china", -u(3), -u(3), u(m + 3), u(m + 3), u(3), open_="LB")], 0.8, 0.5, GOLD, spec=0.9, brush=0)
-        for x, y in ((u(m + 3.6), -u(3.6)), (u(m * 0.5), -u(5.6)), (u(m + 5.6), u(m * 0.5))):
-            P.dome(x, y, u(1.3), 0.9, S["stud"], spec=0.9)
-        lacquer(P, S, u(4), u(m - 10), y0 + u(1.4), u(2.0))
+        for y in (u(m * 0.25), u(m * 0.5), u(m * 0.75)):
+            P.dome(u(m + 5.6), y, u(1.3), 0.9, S["stud"], spec=0.9)
+        ly, lh = y0 + u(0.4), u(1.6)        # the top band runs on the shell from the screen's edge into the corner's step
+        lacquer(P, S, x0, x1 - step - u(0.8), ly, lh)
+        for x in np.arange(u(-28), x1 - step - u(3), u(10)):
+            P.dome(x, ly + lh / 2, u(0.8), 0.6, S["stud"], spec=0.9)
     else:
         strips = [(-u(8), -u(7), u(m + 5), -u(1), -0.8), (u(m + 1), -u(4), u(m + 8), u(m + 6), 0.6)]
         for i, (a, b, c, d, deg) in enumerate(strips):
@@ -1494,7 +1554,8 @@ def chip_seg(side, L, on):
 def stamp(side, L):
     """The count's plate on a chip's band: a stamped plate, two rivets."""
     S, s = SIDES[side], CODE_OF[side]
-    w, h = (17, 14) if L is STRIP else (14, 12)
+    x0, y0, x1, y1 = L["stamp"]
+    w, h = x1 - x0, y1 - y0
     P, at = canvas(0, 0, w, h, 310)
     P.tier([outline(s, 0, 0, u(w), u(h), u(2.5), seed=310)], 1.0, 0.5, S["lip"], spec=0.5, brush=0.5)
     P.tier([box(u(1.4), u(1.4), u(w - 1.4), u(h - 1.4))], -0.8, 0.4, (18, 20, 22), spec=0.2, brush=0)
@@ -1712,7 +1773,7 @@ def plate_with_well(side, w, h, seed, wells, glyph=None):
             P.tier([box(*r)], -1.2, 0.4, (4, 6, 8), spec=0.2, brush=0, glass=True)
             P.paint([box(r[0], r[3], r[2], r[3] + u(0.5))], (60, 66, 74))
         elif kind in ("amber", "red"):
-            lamp_socket(P, S, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, AMBER if kind == "amber" else RED)
+            lamp_socket(P, s, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, AMBER if kind == "amber" else RED)
         elif kind == "bolt":
             P.emboss("bolt", (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, r[3] - r[1], S)
         elif kind == "build":
@@ -1729,8 +1790,8 @@ def plate_with_well(side, w, h, seed, wells, glyph=None):
 
 
 BUILDER_WELL = (4, 4, 64, 52)
-MONEY_PLATE = [(3, 3, 255, 47, "glass"), (111, 18, 113, 32, "bolt"), (128, 21, 226, 29, "track"), (233, 21, 241, 29, "amber"),
-               (244, 21, 252, 29, "red")]
+MONEY_PLATE = [(3, 3, 255, 47, "glass"), (111, 18, 113, 32, "bolt"), (128, 21, 219, 29, "track"), (225, 19, 237, 31, "amber"),
+               (241, 19, 253, 31, "red")]
 MONEY_PLATE_GLA = (140, [(3, 3, 137, 47, "glass")])     # no power: the plate holds the money alone
 BUILDING_WELL = [(3, 3, 117, 47, "glass"), (12, 34, 108, 40, "track"), (6, 8, 28, 30, "build")]
 
@@ -1806,15 +1867,16 @@ def upgrade(side, on):
     """An upgrade's cameo frame on the card: a well for the code's cameo; On wears the tick plate at its corner."""
     S, s = SIDES[side], CODE_OF[side]
     img, at, poly = key(side, 80, 66, state="L" if on else "", seed=720)
-    if on:
-        P, tat = canvas(0, 0, 80, 66, 721)
-        cx, cy = u(68), u(54)
-        P.tier([outline(s, cx - u(10), cy - u(10), cx + u(10), cy + u(10), u(3), seed=721)], 1.4, 0.6, S["accent"], spec=0.6, brush=0)
-        P.emboss("tick", cx, cy, u(15), S, groove=False)
-        t = P.out()
-        img = img.copy()
-        img.alpha_composite(t)
-    return img, at, poly
+    if not on:
+        return img, at, poly
+    P, tat = canvas(0, 0, 80, 66, 721)
+    cx, cy = u(68), u(54)
+    P.tier([outline(s, cx - u(10), cy - u(10), cx + u(10), cy + u(10), u(3), seed=721)], 1.4, 0.6, S["accent"], spec=0.6, brush=0)
+    P.emboss("tick", cx, cy, u(15), S, groove=False)
+    t = P.out()
+    img = img.copy()
+    img.alpha_composite(t)
+    return img, at, poly, t      # t, the tick plate, goes back over the rim after its window is cut
 
 
 # ------------------------------------------------------------------------------------------------ every piece
@@ -1836,10 +1898,13 @@ def pieces(side_name):
         out[n] = (v[0], v[1])
 
     def add_rim(n, v):
-        img, at, poly = v
+        img, at, poly = v[:3]
         out[n] = (img, at)
+        rim = rim_of(img, at, poly)
+        if len(v) > 3:              # a layer standing over the window (the upgrade's tick) survives the cut
+            rim.alpha_composite(v[3])
         out[n.replace("Cell", "CellRim").replace("Chip", "ChipRim").replace("Tile", "TileRim").replace("Upgrade", "UpgradeRim")
-            if n[:4] in ("Powe", "Chip", "Tile", "Upgr") else n + "Rim"] = (rim_of(img, at, poly), at)
+            if n[:4] in ("Powe", "Chip", "Tile", "Upgr") else n + "Rim"] = (rim, at)
 
     add("PodLeft", pod(s, False))
     add("PodRight", pod(s, True))
@@ -1862,8 +1927,9 @@ def pieces(side_name):
     for n, v in power_tray(s).items():
         add(n, v)
     for lit in (False, True):
-        add_rim("PowerCell" + ("L" if lit else ""), power_cell(s, lit))
-    for n, img in power_overlays(s, out["PowerCell"][0].size).items():
+        cell = power_cell(s, lit)
+        add_rim("PowerCell" + ("L" if lit else ""), cell)
+    for n, img in power_overlays(s, out["PowerCell"][0].size, cell[1], cell[2]).items():
         out[n] = (img, out["PowerCell"][1])
     add("PowerLamp", power_lamp(s))
     for n, v in squad_rail(s).items():
@@ -1966,6 +2032,9 @@ def check(side, named, origin):
         assert abs(named["StripChip" + sfx].width - u(L["chip"] + 4)) <= 1, side
         assert abs(named["StripKey" + sfx].width - u(L["key"] + 4)) <= 1, side
         assert L["key"] >= 48 and L["h"] >= 48, sfx
+        x0, y0, x1, y1 = L["stamp"]     # the count plate inside the band and the rim's inner lip (its cut corner)
+        c = min(L["chip"], L["h"]) * 0.2
+        assert y0 >= L["h"] - 4 - L["band"] and y1 <= L["h"] - 4 and x1 + y1 - 2.5 < L["chip"] + L["h"] - 3.6 - 0.8 * c, sfx
         for g in CMD_GLYPHS:
             assert named["Cmd" + name(g) + sfx].size == named["Cmd" + sfx].size, g
     for a, b in (("PowerCell", "PowerShade"), ("PowerCell", "PowerReady"), ("PowerCell", "PowerCellRim"), ("Tile", "TileRim"),

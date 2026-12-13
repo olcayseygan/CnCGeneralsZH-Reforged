@@ -29,7 +29,7 @@ Status is what the code does; a behavior is only *validated* after it was exerci
 | Behavior | Status | Where |
 |---|---|---|
 | UI tap: activate the button exactly once | Implemented | `ClassicTouch.cpp` UI_PRESS; deferred press for fire-on-down buttons |
-| UI long press: show its description, activate nothing | **Partial**: the press is suppressed on release while a description is up, but the description itself cannot appear yet - `ControlBar::setTouchHoldPoint` / `isBuildTooltipLayoutVisible` are stubs in `TouchInput.cpp` | `TouchInput.cpp` `reportUiHold`, `isDescriptionShown` |
+| UI long press: show its description, activate nothing | Implemented (`502ac33a7`): `ControlBar::setTouchHoldPoint` + `isBuildTooltipLayoutVisible` re-hit-test the held point every frame; the release while reading withdraws the press | `TouchInput.cpp` `reportUiHold`, `isDescriptionShown`; `ControlBar::update` |
 | Battlefield tap: native selection or contextual order | Implemented | `TouchInput::tap` |
 | Double tap: select visible units of the same type | Implemented | `TouchInput::doubleTap` -> `selectMatchingAcrossScreen` |
 | One-finger drag: camera movement | Implemented | `ClassicTouch.cpp` PANNING (+ momentum) |
@@ -43,22 +43,17 @@ Status is what the code does; a behavior is only *validated* after it was exerci
 
 ## Remaining discrepancies against MYSOREZ
 
-1. **UI long press description.** MYSOREZ's `ControlBar::setTouchHoldPoint(x, y, held)` lets
-   `ControlBar::update()` re-hit-test the held point every frame (widget pointers do not survive
-   a bar rebuild) and keep the description popup alive; `isBuildTooltipLayoutVisible()` reports it
-   so the release can withdraw the press. Here both are no-op stubs. Consequence: a long hold on
-   a command button currently activates it on release instead of reading its description.
-2. **Double-tap guard hint.** MYSOREZ calls `InGameUI::triggerTouchAttackMoveGuardHint(&pos)`
-   after a double tap on bare ground in guard mode; this engine has only the mouse-position
-   reading version, so the guard order is given without its ground decal.
-3. **Shell long-press right-click.** MYSOREZ replays a right-click on shell UI after a 600 ms
+1. **Shell long-press right-click.** MYSOREZ replays a right-click on shell UI after a 600 ms
    hold (the lobby's player menu). Here it was deliberately removed at the owner's request: a
    tap is always a left click, however long the finger rests. A right-click gesture can return
    as an explicit gesture if a menu needs it.
-- **Touch input overlay.** MYSOREZ ships an on-screen overlay (gesture phase, pointer, camera
-  anchor). Not ported; the `[gxtouch]` logcat trace covers the same values for diagnosis.
-- **`getWindowForInputAt` vs `getWindowUnderCursor`.** Same semantics (skip
-  `WIN_STATUS_NO_INPUT`); the name differs because the engines differ.
+2. **Touch input overlay.** MYSOREZ ships an on-screen overlay (gesture phase, pointer, camera
+   anchor). Not ported; the `[gxtouch]` logcat trace covers the same values for diagnosis.
+3. **`getWindowForInputAt` vs `getWindowUnderCursor`.** Same semantics (skip
+   `WIN_STATUS_NO_INPUT`); the name differs because the engines differ.
+
+The two control-bar stubs are gone: the hold-to-read description and the double-tap guard
+hint are ported (`502ac33a7`).
 
 ## The lifecycle trace (diagnosing a button)
 
@@ -73,6 +68,10 @@ wmi             each input message a window got, and its handled/ignored answer
 gbm             a push button sent GBM_SELECTED (1 = on down, 2 = on up, -1 = up ignored)
 cb              the control bar callback received it (window, control id, message)
 ui_up           release: deferred press, description held, canceled
+btn_dn/btn_up   the button's own state after the press / at the release
+tcan            the WM's touch layer took the press back (clears selected state)
+tgest           a wheel notch replayed from a touch drag (pixels moved, anchor)
+wheel_in        an SDL wheel event arrived (which device, delta, notch)
 ```
 
 A tap that never reaches `gbm`/`cb` failed before activation (hit test, enabled state,

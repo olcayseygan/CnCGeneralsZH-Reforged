@@ -78,6 +78,22 @@ jobs:
           "$sdkmanager" "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
+      # Reforged Mobile Classic @port 13/12/2026 The same signing key on every run, so an APK
+      # installs over the last one and keeps the app's data.  Without the secret the automatic
+      # debug key is used, as before.
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ZH_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "no signing key secret: the debug key is used"; exit 0; fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/zh-mobile-classic.jks"
+          {
+            echo "ZH_KEYSTORE_FILE=$RUNNER_TEMP/zh-mobile-classic.jks"
+            echo "ZH_KEYSTORE_PASSWORD=${{ secrets.ZH_KEYSTORE_PASSWORD }}"
+            echo "ZH_KEY_ALIAS=${{ secrets.ZH_KEY_ALIAS }}"
+            echo "ZH_KEY_PASSWORD=${{ secrets.ZH_KEY_PASSWORD }}"
+          } >> "$GITHUB_ENV"
+
       - name: Build the APK
         run: ./build-android.sh
 

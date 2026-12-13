@@ -8,6 +8,12 @@ apply plugin: 'com.android.application'
 
 def prop = { String name, String fallback -> project.hasProperty(name) ? project.property(name).toString() : fallback }
 
+// Reforged Mobile Classic @port 13/12/2026 One signing key for every CI build.  Android refuses
+// an update signed with a different key, and a runner's automatic debug key is new on every run,
+// so each APK used to be un-installable over the last.  Set from the environment (the workflow's
+// secrets); without it the normal debug key is used.
+def stableKeystore = System.getenv('ZH_KEYSTORE_FILE')
+
 android {
     namespace 'org.libsdl.app'
     compileSdk Integer.parseInt(prop('zhCompileSdk', '35'))
@@ -27,9 +33,24 @@ android {
             abiFilters 'arm64-v8a'
         }
     }
+    signingConfigs {
+        if (stableKeystore) {
+            stable {
+                storeFile file(stableKeystore)
+                storePassword System.getenv('ZH_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ZH_KEY_ALIAS')
+                keyPassword System.getenv('ZH_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
+        }
+        debug {
+            if (stableKeystore) {
+                signingConfig signingConfigs.stable
+            }
         }
     }
     lint {

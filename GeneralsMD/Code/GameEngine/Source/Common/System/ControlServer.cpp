@@ -886,7 +886,7 @@ static void replyStatus( void )
 	const Bool ownSeatOnly = isGuardedMatch();
 
 	std::vector<char> reply;
-	char piece[ 512 ];
+	char piece[ 1024 ];
 
 	// which front-end screen is up, so a script driving the menus can tell where its clicks landed
 	WindowLayout *screen = TheShell ? TheShell->top() : NULL;
@@ -912,6 +912,14 @@ static void replyStatus( void )
 		fan += spot;
 	}
 	fan += "]";
+	// what the phone's CONTEXT key aims at, the aim assist's snap included, and whether it is lit for it
+	// and what the exact pick alone finds there, so a drill can tell a snap from a hit
+	Bool contextLit = FALSE;
+	UnsignedInt exactPick = 0;
+	const UnsignedInt aim = TouchControls_aimTarget( &contextLit, &exactPick );
+	char aimPiece[ 96 ];
+	snprintf( aimPiece, sizeof( aimPiece ), ",\"aim\":%u,\"pick\":%u,\"context\":%s", aim, exactPick, contextLit ? "true" : "false" );
+	fan += aimPiece;
 	// how many drawables are selected, so a script can tell whether a click on the world reached it
 	sprintf( piece, "{\"ok\":true,\"frame\":%d,\"inGame\":%s,\"screen\":\"%s\",\"options\":%s,\"camera\":[%.1f,%.1f],\"heading\":%.2f,\"selected\":%d,"
 					 "\"selectedTemplate\":\"%s\",\"fan\":%s,\"players\":[",
@@ -1761,6 +1769,24 @@ static void handleCommand( const AsciiString &command )
 		insets.bottom = b;
 		insets.pixelsPerDpCap = cap;
 		replyOk( "\"insets\":true" );
+		return;
+	}
+
+	/* ground <x> <y>: the terrain under that screen pixel in world units, so a drill can stand a unit a
+		 given distance off the phone's crosshair as the screen measures it */
+	if (strncmp( command.str(), "ground ", 7 ) == 0)
+	{
+		ICoord2D pixel = { 0, 0 };
+		Coord3D world = { 0.0f, 0.0f, 0.0f };
+		if (sscanf( command.str() + 7, "%d %d", &pixel.x, &pixel.y ) != 2 || TheTacticalView == NULL
+			|| !TheTacticalView->screenToTerrain( &pixel, &world ))
+		{
+			replyError( "ground <x> <y>: a screen pixel over the terrain, in a match" );
+			return;
+		}
+		char piece[ 96 ];
+		snprintf( piece, sizeof( piece ), "\"ground\":[%.1f,%.1f,%.1f]", world.x, world.y, world.z );
+		replyOk( piece );
 		return;
 	}
 

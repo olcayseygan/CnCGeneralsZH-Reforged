@@ -108,6 +108,10 @@ Int TouchControls_permanentRects( Int width, Int height, IRegion2D *rects, Int m
 /// order; 0 with no fan up.  For a drill on the -control port, which presses an item where it stands
 Int TouchControls_fanItems( ICoord2D *centres, Int most );
 
+/// BAĞLAM's target as the aim assist found it on the last drawing pass (0 for none), whether the key is lit for
+/// it, and what the exact pick under the crosshair alone finds into `exact`; for a drill on the -control port
+UnsignedInt TouchControls_aimTarget( Bool *contextLit, UnsignedInt *exact );
+
 /// Draws the controls over the interface, its windows included; recorded with the HUD overlay (W3DInGameUI)
 void TouchControls_draw( void );
 

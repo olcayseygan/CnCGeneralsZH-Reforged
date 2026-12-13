@@ -14,8 +14,9 @@
               enemy under the crosshair turns the selected humvee from the enemy beside it onto that one,
               on a civilian building rides a Ranger into it and on an enemy barracks sends a Black Lotus
               to capture it.  Then a humvee of ours far off comes under fire and a tap on ALERT takes the
-              camera to it.  Last, IDLE held opens its fan and its INFANTRY, VEHICLES and ARMY take the idle
-              ones of each.
+              camera to it.  IDLE held opens its fan and its INFANTRY, VEHICLES and ARMY take the idle
+              ones of each.  Last, CONTEXT snaps to a Ranger 12 dp off the crosshair and sends the selected
+              humvee at it, where a stealthed Jarmen Kell leaves it dim.
               TOUCH_DRILL_SHOTS=1 in the environment saves stills of the main key's face on the way.
 
 Start the game first, for example
@@ -96,6 +97,18 @@ ALERT_FAR = 900				# world units from the camera to the humvee whose fight ALERT
 HIT_SECONDS = 12			# the most waited for that humvee's first hit
 IDLE_ITEMS = ["worker", "infantry", "vehicles", "aircraft", "army"]	# IDLE's fan in its order, every kind there dim or not
 IDLE_FAN_OPEN_SECONDS = 0.6	# IDLE held this long: past the tap, its fan up
+# CONTEXT's aim assist (PHONE-HUD-PLAN.md, Android 8): an enemy this far right of the crosshair, inside the 20 dp snap
+CONTEXT_DP = (76, 182)		# CONTEXT from the right and the foot
+SNAP_OFF_DP = 12
+KELL = "GLAInfantryJarmenKell"
+STEALTH_SECONDS = 5			# Kell cloaks 2.5 s after he last fired or moved
+WATCH_LEFT_DP = (100, 130, 160)	# the power plant looked for this far left of the crosshair, nearest first
+KELL_CLEAR = 500			# world units from Kell's spot to the nearest of ours: past his reach and our sight
+PANS_MOST = 5				# full pushes right looked for that spot in, AWAY_SECONDS each
+HELD_FRAMES = 3		# logic frames a held step runs for the order: the order, and frames to act on it
+WATCH_SLIDE = 25			# world units the power plant may slide from there to legal ground
+WATCH_CLEAR = 55			# and no nearer the spot than this, its footprint clear of the crosshair
+WATCH_BUILDING = "AmericaPowerPlant"	# sees the spot for us and takes no sniper's shot
 # the Android layout's dp: 1/460.8 of the height, capped by 1/819.2 of the width (TouchUI)
 DP_PER_HEIGHT = 460.8
 DP_PER_WIDTH = 819.2
@@ -184,6 +197,7 @@ def two_thumbs(control, width, height):
     main_key = (round(width - (36 + 12 + 54) * dp), round(height - (18 + 8 + 54) * dp))
     alert_key = (round(ALERT_DP[0] * dp), round(height - ALERT_DP[1] * dp))
     idle_key = (round(IDLE_DP[0] * dp), round(height - IDLE_DP[1] * dp))
+    context_key = (round(width - CONTEXT_DP[0] * dp), round(height - CONTEXT_DP[1] * dp))
 
     # first, while the match's dozer still stands idle (the UNITS and BUILD steps below give it work)
     failures += idle_then_home(control, stick, idle_key, alert_key, dp)
@@ -279,6 +293,7 @@ def two_thumbs(control, width, height):
                                     CAPTURER, CAPTURE_BUILDING, str(ENEMY_SLOT))
     failures += alert_goes_to_the_fight(control, alert_key)
     failures += idle_fan_picks(control, idle_key)
+    failures += context_snaps(control, stick, select_key, context_key, alert_key, dp, width, height)
     return failures
 
 
@@ -561,6 +576,128 @@ def main_focus_fires(control, stick, select_key, main_key, dp):
     return report("MAIN on an enemy attacks that one", passed,
                   f"{picked} selected, {reach:.0f} units away, victim {before} -> {after} "
                   f"(the crosshair's {far}, the nearer {close['id']})")
+
+
+def ground(control, x, y):
+    """The world point under screen pixel (x, y), None off the terrain."""
+    reply = control.send(f"ground {x} {y}")
+    return reply["ground"][:2] if reply.get("ok") else None
+
+
+def victims(control):
+    """Each unit of ours by id, with what it is attacking (0 for nothing)."""
+    return {t["id"]: t.get("victim", 0) for t in control.send("objects 0")["objects"]}
+
+
+def context_snaps(control, stick, select_key, context_key, alert_key, dp, width, height):
+    """CONTEXT's aim assist: an enemy SNAP_OFF_DP right of the crosshair, nothing exactly under it.  A stealthed Jarmen
+    Kell there leaves CONTEXT dim and aims at nothing; a Ranger there lights it, and a tap sends the selected humvee
+    at that Ranger.  The humvee is picked near home, then left out of sight and out of Kell's reach (the enemy's AI
+    snipes its driver otherwise), so it can only go for the Ranger because the tap named it; a power plant of ours
+    lets the spot be seen.  Run last, so Kell and the Ranger are in no later step's way."""
+    failures = 0
+    name = "CONTEXT stays dim over a stealthed Jarmen Kell beside the crosshair"
+    middle = (width // 2, height // 2)
+    control.send(f"touch hold 0 {alert_key[0]} {alert_key[1]} {ALERT_HOLD_MS}")
+    time.sleep(ALERT_HOLD_MS / 1000 + 1.0)
+    stick_pan(control, stick, (round(50 * dp), 0), AWAY_SECONDS)
+    # spawn refuses water and cliffs, so outward from the crosshair until the humvee stands; SELECT held over it
+    known = {t["id"] for t in control.send("objects 0")["objects"]}
+    aim = ground(control, *middle)
+    ours = []
+    for ring in range(0, BUILDING_SEARCH, SPOT_STEP):
+        for turn in range(max(1, ring * 6 // SPOT_STEP)):
+            angle = 2 * math.pi * turn / max(1, ring * 6 // SPOT_STEP)
+            control.spawn(0, HUMVEE, 1, aim[0] + ring * math.cos(angle), aim[1] + ring * math.sin(angle))
+            time.sleep(0.2)
+            ours = [t for t in control.send("objects 0")["objects"] if t["template"] == HUMVEE and t["id"] not in known]
+            if ours:
+                break
+        if ours:
+            break
+    if not ours:
+        return report(name, False, f"no ground for a humvee within {BUILDING_SEARCH} of {aim}")
+    home = (ours[0]["x"], ours[0]["y"])
+    time.sleep(1.0)
+    control.send(f"touch down 1 {select_key[0]} {select_key[1]}")
+    time.sleep(FOCUS_SELECT_SECONDS)
+    control.send("touch up 1")
+    time.sleep(0.5)
+    picked = selected(control)
+    # Kell fires on whatever of ours he reaches, and firing uncloaks him, so his spot has nothing of ours within
+    # KELL_CLEAR: from home left, down, up, then right, a full push at a time until the camera finds one where he
+    # stands (spawn refuses water and cliffs) or stops
+    known = {t["id"] for t in control.send(f"objects {ENEMY_SLOT}")["objects"]}
+    spot, nearest, full, kell = None, 0.0, round(50 * dp), []
+    for push in ((-full, 0), (0, full), (0, -full), (full, 0)):
+        control.send(f"touch hold 0 {alert_key[0]} {alert_key[1]} {ALERT_HOLD_MS}")
+        time.sleep(ALERT_HOLD_MS / 1000 + 1.0)
+        last = control.send("status")["camera"]
+        for _ in range(PANS_MOST):
+            stick_pan(control, stick, push, AWAY_SECONDS)
+            here = control.send("status")["camera"]
+            if apart(here, last) < MOVED_UNITS:
+                break		# the map's edge
+            last = here
+            near = ground(control, middle[0] + round(SNAP_OFF_DP * dp), middle[1])
+            nearest = min(distance(near, (t["x"], t["y"])) for t in control.send("objects 0")["objects"]) if near else 0.0
+            if nearest < KELL_CLEAR:
+                continue
+            control.spawn(ENEMY_SLOT, KELL, 1, near[0], near[1])
+            time.sleep(0.3)
+            kell = [t["id"] for t in control.send(f"objects {ENEMY_SLOT}")["objects"]
+                    if t["template"] == KELL and t["id"] not in known]
+            if kell:
+                spot = near
+                break
+        if spot:
+            break
+    if not spot:
+        return report(name, False, f"no ground for Kell {KELL_CLEAR} units clear of everything of ours")
+    # the power plant beside the spot but never over it or the crosshair, where it would be the exact pick
+    site = {}
+    for left in WATCH_LEFT_DP:
+        aside = ground(control, middle[0] - round(left * dp), middle[1])
+        if aside is None:
+            continue
+        site = control.send(f"buildspot 0 {WATCH_BUILDING} {aside[0]:.0f} {aside[1]:.0f} {WATCH_SLIDE}")
+        if site.get("ok") and distance(spot, (site["x"], site["y"])) >= WATCH_CLEAR:
+            control.spawn(0, WATCH_BUILDING, 1, site["x"], site["y"])
+            break
+        site = {}
+    time.sleep(STEALTH_SECONDS)
+    status = control.send("status")
+    failures += report(name, picked >= 1 and kell and not status["context"] and status["aim"] not in kell,
+                       f"{picked} selected, Kell {kell}, aim {status['aim']}, lit {status['context']}, "
+                       f"power plant {bool(site)}, the humvee {distance(home, spot):.0f} units behind, the nearest of ours "
+                       f"{nearest:.0f} before the plant")
+    known = {t["id"] for t in control.send(f"objects {ENEMY_SLOT}")["objects"]}
+    # the logic held from here: the enemy's AI sends a fresh Ranger scouting at once, off the spot in a fifth of a second
+    control.send("step 1")
+    control.spawn(ENEMY_SLOT, GARRISON_RIDER, 1, spot[0], spot[1])
+    control.send("step 1")
+    time.sleep(0.5)		# drawing passes go on while the logic is held, and the aim is found in them
+    rangers = [t["id"] for t in control.send(f"objects {ENEMY_SLOT}")["objects"]
+               if t["template"] == GARRISON_RIDER and t["id"] not in known]
+    status = control.send("status")
+    before = victims(control)
+    failures += report(f"CONTEXT lights on a Ranger {SNAP_OFF_DP} dp off the crosshair",
+                       rangers and status["context"] and status["aim"] == rangers[0] and status["pick"] != rangers[0],
+                       f"Ranger {rangers}, aim {status['aim']} (the exact pick {status['pick']}), lit {status['context']}")
+    if SHOTS:
+        control.send("screenshot")		# CONTEXT's ATTACK mark on the snapped Ranger, the crosshair brighter
+        time.sleep(0.5)
+    tap(control, context_key)
+    time.sleep(0.5)		# the order waits on the touch frame tick, then on the next logic frame
+    control.send(f"step {HELD_FRAMES}")
+    after = victims(control)
+    control.send("step release")
+    # none of ours on the Ranger before the tap, the selection on it after: out of sight, only the order could name it
+    went = [unit for unit, victim in after.items() if rangers and victim == rangers[0] and before.get(unit) != victim]
+    failures += report("CONTEXT's attack carries the snapped Ranger",
+                       rangers and went and not any(victim in rangers for victim in before.values()),
+                       f"{len(went)} of {picked} selected sent at the Ranger {rangers}")
+    return failures
 
 
 def stick_pan(control, stick, push, seconds=STICK_SECONDS):

@@ -208,6 +208,10 @@ const UnsignedInt MINIMAP_HOLD_MS = 450;	///< a press on the small minimap this 
 const UnsignedInt MINIMAP_AGAIN_MS = 600;	///< and so does a second tap this soon after the first
 const Real STICK_DEAD = 0.12f;					///< of the stick's radius, so a resting thumb does not drift the camera
 const Real STICK_CURVE = 1.6f;					///< the push's power past the dead zone: a half push pans at a third of full speed
+const Real AIM_SNAP_DP = 20.0f;					///< BAĞLAM takes an enemy or a building this near the crosshair when none is exactly under it
+const Real AIM_HOLD_DP = 30.0f;					///< and keeps it until it is this far, so the lock does not flicker between two infantry
+const Real AIM_FRICTION = 0.5f;					///< the stick's speed while the crosshair holds a target
+const Real AIM_FRICTION_BELOW = 0.6f;		///< a push this strong or more (after the curve) pans at full speed whatever it holds
 const Real TURN_SLOP_DP = 12.0f;				///< a finger on YERLEŞTİR that moved further turns the building instead of putting it down
 const UnsignedInt LONG_PRESS_MS = 500;	///< a finger resting this long on a team before it lets go also takes the camera there
 
@@ -978,16 +982,8 @@ Bool mainIsRepair( void )
 	return TRUE;
 }
 
-/// the structure under the crosshair the selection can repair (own or allied, damaged), or none
-Object *repairTarget( void )
-{
-	const ICoord2D centre = crosshair();
-	Drawable *underCrosshair = TheTacticalView->pickDrawable( &centre, FALSE, PICK_TYPE_SELECTABLE );
-	Object *obj = underCrosshair != NULL ? underCrosshair->getObject() : NULL;
-	if (obj == NULL || !TheInGameUI->canSelectedObjectsDoAction( InGameUI::ACTIONTYPE_REPAIR_OBJECT, obj, InGameUI::SELECTION_ANY ))
-		return NULL;
-	return obj;
-}
+/// the structure at the crosshair the selection can repair (own or allied, damaged), or none; with the aim assist
+Object *repairTarget( void );
 
 //-------------------------------------------------------------------------------------------------
 // BAĞLAM: what the crosshair is on decides what the key offers.  Over an enemy, aircraft of yours
@@ -1079,13 +1075,11 @@ Bool garrisonable( const Object *building )
 }
 struct Target { Object *obj; Aim aim; };
 
-/* What is under the crosshair as the mouse's hover finds it: drawn there, and for anything not yours
-	 seen now, so nothing here knows more than the screen shows. */
-Target targetUnderCrosshair( void )
+/* What BAĞLAM makes of one drawable: drawn, and for anything not yours seen now, so nothing here knows
+	 more than the screen shows. */
+Target classify( Drawable *draw )
 {
 	Target target = { NULL, AIM_NONE };
-	const ICoord2D centre = crosshair();
-	Drawable *draw = TheTacticalView->pickDrawable( &centre, FALSE, PICK_TYPE_SELECTABLE );
 	Object *obj = draw != NULL ? draw->getObject() : NULL;
 	if (obj == NULL || obj->isEffectivelyDead())
 		return target;
@@ -1113,6 +1107,16 @@ Target targetUnderCrosshair( void )
 	target.obj = target.aim != AIM_NONE ? obj : NULL;
 	return target;
 }
+
+/// the one model exactly under the crosshair as the mouse's hover finds it: the main key's target, never snapped
+Target targetUnderCrosshair( void )
+{
+	const ICoord2D centre = crosshair();
+	return classify( TheTacticalView->pickDrawable( &centre, FALSE, PICK_TYPE_SELECTABLE ) );
+}
+
+/// BAĞLAM's target, with the aim assist: the exact pick, else an enemy or a building near the crosshair
+Target aimTarget( void );
 
 /// one kind of unit able to act on the target: the generals' copies of a type count as the type
 struct Kind { const ThingTemplate *type; Int ready; ObjectID nearest; Real nearestDistance; };
@@ -1303,7 +1307,7 @@ void sendCapturer( const Object *building, ObjectID unit )
 /// `kind` NULL: the nearest infantry of any kind.  Read again on the tick, so who goes is who can then
 void giveCapture( const ThingTemplate *kind )
 {
-	const Target target = targetUnderCrosshair();
+	const Target target = aimTarget();
 	if (target.obj == NULL || (target.aim != AIM_CAPTURE && target.aim != AIM_ENEMY))
 		return;
 	const Kinds kinds = readyCapturers( target.obj );
@@ -1328,16 +1332,20 @@ void sendAircraft( const Object *target, ObjectID aircraft )
 	}
 }
 
+/* The right click's own test (CommandXlat): an attack now or after a drive.  canSelectedObjectsDoAction
+	 refuses ACTIONTYPE_ATTACK_OBJECT outright, so asked that way BAĞLAM never offered the selection's attack. */
 Bool selectionCanAttack( const Object *target )
 {
-	return TheInGameUI->getSelectCount() > 0
-		&& TheInGameUI->canSelectedObjectsDoAction( InGameUI::ACTIONTYPE_ATTACK_OBJECT, target, InGameUI::SELECTION_ANY );
+	if (TheInGameUI->getSelectCount() == 0)
+		return FALSE;
+	const CanAttackResult result = TheInGameUI->getCanSelectedObjectsAttack( InGameUI::ACTIONTYPE_ATTACK_OBJECT, target, InGameUI::SELECTION_ANY );
+	return result == ATTACKRESULT_POSSIBLE || result == ATTACKRESULT_POSSIBLE_AFTER_MOVING;
 }
 
 /// the selection's attack on the enemy under the crosshair, a right click's order
 void giveAttack( void )
 {
-	const Target target = targetUnderCrosshair();
+	const Target target = aimTarget();
 	if (target.aim != AIM_ENEMY || !selectionCanAttack( target.obj ))
 		return;
 	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_DO_ATTACK_OBJECT );
@@ -1349,7 +1357,7 @@ void giveAttack( void )
 	 again on the tick, so what goes is what is ready then. */
 void giveStrike( const ThingTemplate *kind )
 {
-	const Target target = targetUnderCrosshair();
+	const Target target = aimTarget();
 	if (target.aim != AIM_ENEMY)
 		return;
 	const Kinds kinds = readyAircraft( target.obj );
@@ -1429,7 +1437,7 @@ Int seatsFree( const Object *building )
 	 Read again on the tick, so who goes is who can then. */
 void giveGarrison( const ThingTemplate *kind, Int count )
 {
-	const Target target = targetUnderCrosshair();
+	const Target target = aimTarget();
 	if (target.obj == NULL || !garrisonable( target.obj ))
 		return;
 	if (count <= 0)
@@ -2209,7 +2217,7 @@ Fan fanOf( Control key, const Item *category )
 	}
 	switch (key)
 	{
-		case CONTROL_CONTEXT:	fillContext( targetUnderCrosshair(), category, fan ); break;
+		case CONTROL_CONTEXT:	fillContext( aimTarget(), category, fan ); break;
 		case CONTROL_PRODUCE:	fillMakeable( category, FALSE, fan ); break;
 		case CONTROL_BUILD:		fillMakeable( category, TRUE, fan ); break;
 		case CONTROL_POWERS:	if (category == NULL) fillPowers( fan ); break;
@@ -3145,6 +3153,159 @@ void collectUnderCrosshair( Real radius, CircleHits &hits )
 	TheTacticalView->iterateDrawablesInRegion( &region, collectInCircle, &hits );
 }
 
+/// how far `draw` stands from the crosshair on the screen, measured as the select circle lies on the ground
+Real crosshairDistance( const Drawable *draw )
+{
+	ICoord2D at;
+	if (!TheTacticalView->worldToScreen( draw->getPosition(), &at ))
+		return 1.0e9f;
+	const ICoord2D centre = crosshair();
+	const Real dx = (Real)(at.x - centre.x), dy = (Real)(at.y - centre.y) / SELECT_SQUASH;
+	return sqrtf( dx * dx + dy * dy );
+}
+
+/// one the aim assist may take: drawn and not hidden from this player, standing in nothing
+Bool snappable( const Drawable *draw )
+{
+	const Object *obj = draw != NULL ? draw->getObject() : NULL;
+	return obj != NULL && !obj->isEffectivelyDead() && obj->getContainedBy() == NULL
+		&& !draw->isDrawableEffectivelyHidden() && draw->getStealthLook() != STEALTHLOOK_INVISIBLE;
+}
+
+/// on an equal distance: enemy units, enemy structures, then a building to take, then one to garrison
+Int snapRank( const Target &target )
+{
+	switch (target.aim)
+	{
+		case AIM_ENEMY:			return target.obj->isKindOf( KINDOF_STRUCTURE ) ? 1 : 0;
+		case AIM_CAPTURE:		return 2;
+		case AIM_GARRISON:	return 3;
+		default:						return 4;
+	}
+}
+
+Bool snapsTo( const Target &target )
+{
+	return target.aim == AIM_ENEMY || target.aim == AIM_CAPTURE || target.aim == AIM_GARRISON;
+}
+
+/* BAĞLAM's target once a drawing pass: the exact pick when it is anything BAĞLAM acts on, your own
+	 included; else the enemy, building to take or building to garrison nearest the crosshair inside
+	 AIM_SNAP_DP, held until it leaves AIM_HOLD_DP.  Only drawn, seen, unhidden ones, the same test the
+	 exact pick passes, so the snap knows no more than the screen shows.  Your own units never snap:
+	 SELECT already does. */
+UnsignedInt theDrawPass = 0;				///< counts TouchControls_draw's passes; the aim is read once in each
+UnsignedInt theAimPass = ~0u;
+ObjectID theAimID = INVALID_ID;
+Aim theAimKind = AIM_NONE;
+ObjectID theAimLock = INVALID_ID;		///< the snapped one the crosshair holds, kept while it stays near
+
+Target findAimTarget( void )
+{
+	Target exact = targetUnderCrosshair();
+	if (exact.aim != AIM_NONE)
+	{
+		theAimLock = INVALID_ID;
+		return exact;
+	}
+	Target none = { NULL, AIM_NONE };
+	if (TheDisplay == NULL)
+		return none;
+	Object *locked = theAimLock != INVALID_ID ? TheGameLogic->findObjectByID( theAimLock ) : NULL;
+	if (locked != NULL && snappable( locked->getDrawable() ) && crosshairDistance( locked->getDrawable() ) <= px( AIM_HOLD_DP ))
+	{
+		const Target held = classify( locked->getDrawable() );
+		if (snapsTo( held ))
+			return held;
+	}
+	theAimLock = INVALID_ID;
+	CircleHits hits;
+	collectUnderCrosshair( (Real)px( AIM_SNAP_DP ), hits );
+	Target best = none;
+	Real bestDistance = 0.0f;
+	for (DrawableListIt it = hits.found.begin(); it != hits.found.end(); ++it)
+	{
+		if (!snappable( *it ))
+			continue;
+		const Target target = classify( *it );
+		if (!snapsTo( target ))
+			continue;
+		const Real distance = crosshairDistance( *it );
+		if (best.obj == NULL || distance < bestDistance || (distance == bestDistance && snapRank( target ) < snapRank( best )))
+		{
+			best = target;
+			bestDistance = distance;
+		}
+	}
+	if (best.obj != NULL)
+		theAimLock = best.obj->getID();
+	return best;
+}
+
+Target aimTarget( void )
+{
+	Target target = { NULL, AIM_NONE };
+	if (theAimPass != theDrawPass)
+	{
+		theAimPass = theDrawPass;
+		target = findAimTarget();
+		theAimID = target.obj != NULL ? target.obj->getID() : INVALID_ID;
+		theAimKind = target.aim;
+		return target;
+	}
+	// IDs only across the pass: what was aimed at may have died since
+	Object *obj = theAimID != INVALID_ID ? TheGameLogic->findObjectByID( theAimID ) : NULL;
+	if (obj != NULL && !obj->isEffectivelyDead())
+	{
+		target.obj = obj;
+		target.aim = theAimKind;
+	}
+	return target;
+}
+
+Bool canRepair( const Object *obj )
+{
+	return obj != NULL && TheInGameUI->canSelectedObjectsDoAction( InGameUI::ACTIONTYPE_REPAIR_OBJECT, obj, InGameUI::SELECTION_ANY );
+}
+
+/// the exact pick when the selection can repair it, else the nearest such near the crosshair, as BAĞLAM snaps
+Object *repairTarget( void )
+{
+	const ICoord2D centre = crosshair();
+	Drawable *underCrosshair = TheTacticalView->pickDrawable( &centre, FALSE, PICK_TYPE_SELECTABLE );
+	Object *exact = underCrosshair != NULL ? underCrosshair->getObject() : NULL;
+	if (canRepair( exact ))
+		return exact;
+	if (TheDisplay == NULL)
+		return NULL;
+	CircleHits hits;
+	collectUnderCrosshair( (Real)px( AIM_SNAP_DP ), hits );
+	Object *best = NULL;
+	Real bestDistance = 0.0f;
+	for (DrawableListIt it = hits.found.begin(); it != hits.found.end(); ++it)
+	{
+		if (!snappable( *it ) || !canRepair( (*it)->getObject() ))
+			continue;
+		const Real distance = crosshairDistance( *it );
+		if (best == NULL || distance < bestDistance)
+		{
+			best = (*it)->getObject();
+			bestDistance = distance;
+		}
+	}
+	return best;
+}
+
+/* The crosshair holds something the aim assist acts on: BAĞLAM's enemy or building, or the dozers'
+	 repair.  The stick slows over it and the crosshair draws brighter, so a lock is felt and seen.  Not
+	 while a ghost, an aim, a fan or the big map is up, where the crosshair's target means nothing. */
+Bool aimLocked( void )
+{
+	if (watching() || laneMatch() || placing() || aiming() || fanShown() || theBigMapOpen || TheInGameUI == NULL)
+		return FALSE;
+	return snapsTo( aimTarget() ) || (mainIsRepair() && repairTarget() != NULL);
+}
+
 Bool isMineToBoxSelect( Drawable *draw )
 {
 	const Object *obj = draw->getObject();
@@ -3539,7 +3700,7 @@ void doItem( const Item &item, Bool rested )
 	 nearest infantry; over one to garrison, as many as fit; over your own damaged one, its repair. */
 void giveContextDefault( void )
 {
-	const Target target = targetUnderCrosshair();
+	const Target target = aimTarget();
 	switch (target.aim)
 	{
 		case AIM_ENEMY:
@@ -3752,7 +3913,7 @@ void tapFanKey( Control key )
 		stays = TRUE;		// no key of Direct Strike's has a job of its own: the fan stays for a second tap
 	else if (key == CONTROL_CONTEXT)
 	{
-		const Target target = targetUnderCrosshair();
+		const Target target = aimTarget();
 		stays = target.aim == AIM_OWN && !repairable( target.obj );
 	}
 	if (stays)
@@ -4818,13 +4979,18 @@ void drawArcPart( Int cx, Int cy, Int radius, Real fraction, Real width, Color c
 	}
 }
 
-void drawCrosshair( void )
+/// `locked`: the crosshair holds a target (aimLocked), and its art goes down twice, the soft edges brighter
+void drawCrosshair( Bool locked = FALSE )
 {
 	const ICoord2D centre = crosshair();
 	if (drawCentred( "TouchCrosshair", centre.x, centre.y ))
+	{
+		if (locked)
+			drawCentred( "TouchCrosshair", centre.x, centre.y );
 		return;
+	}
 	const Int radius = px( 13.0f );
-	const Real width = max( 2.0f, 1.1f * dpPixels() );
+	const Real width = max( 2.0f, (locked ? 1.8f : 1.1f) * dpPixels() );
 	const Color colours[ 2 ] = { GameMakeColor( 0, 0, 0, 150 ), GameMakeColor( 255, 255, 255, 235 ) };
 	const Real widths[ 2 ] = { width + 3.0f, width };
 	for (Int pass = 0; pass < 2; ++pass)
@@ -4962,7 +5128,7 @@ ContextLook contextLook( void )
 	// AIM and a ghost hide the CONTEXT key, so no mark over the target either
 	if (aiming() || placeHides( CONTROL_CONTEXT ))
 		return look;
-	look.target = targetUnderCrosshair();
+	look.target = aimTarget();
 	Fan fan;
 	fan.count = 0;
 	fillContext( look.target, NULL, fan );
@@ -6317,6 +6483,19 @@ Int TouchControls_fanItems( ICoord2D *centres, Int most )
 	return count;
 }
 
+UnsignedInt TouchControls_aimTarget( Bool *contextLit, UnsignedInt *exact )
+{
+	*contextLit = FALSE;
+	*exact = 0;
+	if (!controlsLive())
+		return 0;
+	const ContextLook look = contextLook();
+	const Target picked = targetUnderCrosshair();
+	*exact = picked.obj != NULL ? (UnsignedInt)picked.obj->getID() : 0;
+	*contextLit = look.usable;
+	return look.target.obj != NULL ? (UnsignedInt)look.target.obj->getID() : 0;
+}
+
 Bool TouchControls_enabled( void )
 {
 	return TheGlobalData != NULL && TheGlobalData->m_touchControls && TheGlobalData->m_touchLayout != TOUCH_LAYOUT_PC;
@@ -7079,12 +7258,15 @@ Coord2D TouchControls_stick( void )
 	push.x = (Real)(theStickAt.x - centre.x) / radius;
 	push.y = (Real)(theStickAt.y - centre.y) / radius;
 	const Real length = sqrtf( push.x * push.x + push.y * push.y );
-	const Real response = TouchControls_stickResponse( length );
+	Real response = TouchControls_stickResponse( length );
 	if (response <= 0.0f)
 	{
 		push.x = push.y = 0.0f;
 		return push;
 	}
+	// friction: a fine push slows further over a target, so the crosshair stays on it; a full one never does
+	if (response < AIM_FRICTION_BELOW && aimLocked())
+		response *= AIM_FRICTION;
 	push.x *= response / length;
 	push.y *= response / length;
 	return push;
@@ -7102,6 +7284,7 @@ Real TouchControls_stickResponse( Real push )
 
 void TouchControls_draw( void )
 {
+	++theDrawPass;		// BAĞLAM's aim is found again, once for this pass
 	noticeNewMatch();
 	if (matchShown())
 	{
@@ -7158,7 +7341,7 @@ void TouchControls_draw( void )
 		drawBigMap( player );
 		return;
 	}
-	drawCrosshair();
+	drawCrosshair( aimLocked() );
 	drawSelectCircle();
 	drawAim();
 	drawTopHud( player );

@@ -3,7 +3,8 @@
   one-finger  the PC layout (-touch pc): one finger does everything.  A tap orders the selected humvee,
               a finger held still then drawn away pans the camera, gives no order and keeps the selection.
   two-thumbs  the Android layout (-touch): two thumbs at once, as on a controller, the map never touched.
-              The right thumb's SELECT takes the command center under the crosshair, STOP leaves it
+              First, while the dozer still stands idle, the left thumb's IDLE selects it and takes the
+              camera there, and ALERT held takes the camera home to the command center.  The right thumb's SELECT takes the command center under the crosshair, STOP leaves it
               standing (alone and after a tap on UNITS), and a flick out of
               UNITS queues a dozer from it; the left thumb holds the camera stick over while
               the right thumb presses MOVE, and the humvee drives to where the crosshair went; a
@@ -12,7 +13,8 @@
               and held while the stick pans it keeps everything the circle passed over; the main key on an
               enemy under the crosshair turns the selected humvee from the enemy beside it onto that one,
               on a civilian building rides a Ranger into it and on an enemy barracks sends a Black Lotus
-              to capture it.
+              to capture it.  Last, a humvee of ours far off comes under fire and a tap on ALERT takes the
+              camera to it.
               TOUCH_DRILL_SHOTS=1 in the environment saves stills of the main key's face on the way.
 
 Start the game first, for example
@@ -83,6 +85,14 @@ TAKE_SECONDS = 25			# from the tap to the building's being ours, the walk and a 
 SELECT_FULL_SECONDS = 1.6	# SELECT held this long: past the tap and the 1.2 s the circle grows for
 WALK_SECONDS = 8			# the most MOVE's walk to the crosshair is waited for
 RIDER_APART = 50			# world units from the building's middle to the infantry, inside SELECT's full circle
+# the left thumb's d-pad over TEAM (PHONE-HUD-PLAN.md, Android 7), in dp from the left and the foot
+ALERT_DP = (68, 314)
+IDLE_DP = (140, 314)
+ALERT_HOLD_MS = 700			# past the 450 ms hold that sends the camera home
+AWAY_SECONDS = 1.5			# a full stick push this long, about 360 units: the camera well off what a key jumps to
+JUMP_NEAR = 150				# world units: the camera this near what ALERT or IDLE jumped to counts as there
+ALERT_FAR = 900				# world units from the camera to the humvee whose fight ALERT goes to
+HIT_SECONDS = 12			# the most waited for that humvee's first hit
 # the Android layout's dp: 1/460.8 of the height, capped by 1/819.2 of the width (TouchUI)
 DP_PER_HEIGHT = 460.8
 DP_PER_WIDTH = 819.2
@@ -169,6 +179,11 @@ def two_thumbs(control, width, height):
     stop_key = (round(width - 76 * dp), round(height - 262 * dp))
     build_key = (round(width - 166 * dp), round(height - 342 * dp))
     main_key = (round(width - (36 + 12 + 54) * dp), round(height - (18 + 8 + 54) * dp))
+    alert_key = (round(ALERT_DP[0] * dp), round(height - ALERT_DP[1] * dp))
+    idle_key = (round(IDLE_DP[0] * dp), round(height - IDLE_DP[1] * dp))
+
+    # first, while the match's dozer still stands idle (the UNITS and BUILD steps below give it work)
+    failures += idle_then_home(control, stick, idle_key, alert_key, dp)
 
     look = control.send("status")["camera"]
     control.spawn(0, HUMVEE, 1, look[0] - HUMVEE_OFFSET, look[1] + HUMVEE_OFFSET)
@@ -259,7 +274,75 @@ def two_thumbs(control, width, height):
                                     GARRISON_RIDER, GARRISON_BUILDING, "civilian")
     failures += main_takes_building(control, stick, keys, dp, basis, "MAIN on an enemy building captures it",
                                     CAPTURER, CAPTURE_BUILDING, str(ENEMY_SLOT))
+    failures += alert_goes_to_the_fight(control, alert_key)
     return failures
+
+
+def distance(first, second):
+    return math.hypot(first[0] - second[0], first[1] - second[1])
+
+
+def camera_from(control, things):
+    """How far the camera's point is from the nearest of `things`, inf with none."""
+    look = control.send("status")["camera"]
+    return min((distance(look, (t["x"], t["y"])) for t in things), default=float("inf"))
+
+
+def idle_then_home(control, stick, idle_key, alert_key, dp):
+    """IDLE tapped with the camera panned off the base selects the idle dozer and goes to it; ALERT held with the
+    camera panned off again goes home to the command center, where the steps after this one want it."""
+    failures = 0
+    owned = control.send("objects 0")["objects"]
+    dozers = [t for t in owned if t["kind"] == "builder"]
+    centers = [t for t in owned if "CommandCenter" in t["template"]]
+    stick_pan(control, stick, (round(50 * dp), 0), AWAY_SECONDS)
+    before = camera_from(control, dozers)
+    tap(control, idle_key)
+    time.sleep(1.0)
+    picked, after = selected(control), camera_from(control, dozers)
+    failures += report("left thumb IDLE finds the dozer", picked == 1 and before > JUMP_NEAR >= after,
+                       f"{picked} selected of {len(dozers)} dozers, the camera {before:.0f} -> {after:.0f} units from one")
+    stick_pan(control, stick, (round(50 * dp), 0), AWAY_SECONDS)
+    before = camera_from(control, centers)
+    control.send(f"touch hold 0 {alert_key[0]} {alert_key[1]} {ALERT_HOLD_MS}")
+    time.sleep(ALERT_HOLD_MS / 1000 + 1.0)
+    after = camera_from(control, centers)
+    failures += report("left thumb ALERT held goes home", before > JUMP_NEAR >= after,
+                       f"the camera {before:.0f} -> {after:.0f} units from the command center")
+    return failures
+
+
+def alert_goes_to_the_fight(control, alert_key):
+    """A humvee of ours ALERT_FAR toward the map's middle, an enemy one beside it; once ours is hit, a tap on ALERT
+    takes the camera to it, the spacebar's job."""
+    look = control.send("status")["camera"]
+    world = control.send("mapinfo")
+    middle = (world["x0"] + world["width"] / 2, world["y0"] + world["height"] / 2)
+    towards = (middle[0] - look[0], middle[1] - look[1])
+    length = max(1.0, math.hypot(*towards))
+    spot = (look[0] + towards[0] * ALERT_FAR / length, look[1] + towards[1] * ALERT_FAR / length)
+    known = {t["id"] for t in control.send("objects 0")["objects"]}
+    control.spawn(0, HUMVEE, 1, spot[0], spot[1])
+    time.sleep(1.0)
+    ours = [t for t in control.send("objects 0")["objects"] if t["template"] == HUMVEE and t["id"] not in known]
+    if not ours:
+        return report("left thumb ALERT jumps to the attack", False, f"no humvee stood at {spot}")
+    control.spawn(ENEMY_SLOT, HUMVEE, 1, ours[0]["x"] + 40, ours[0]["y"])
+    hit = None
+    deadline = time.time() + HIT_SECONDS
+    while hit is None and time.time() < deadline:
+        time.sleep(0.5)
+        now = [t for t in control.send("objects 0")["objects"] if t["id"] == ours[0]["id"]]
+        if not now or now[0]["health"] < ours[0]["health"]:
+            hit = now[0] if now else ours[0]
+    if hit is None:
+        return report("left thumb ALERT jumps to the attack", False, f"the humvee at {spot} was never hit")
+    before = distance(control.send("status")["camera"], (hit["x"], hit["y"]))
+    tap(control, alert_key)
+    time.sleep(1.0)
+    after = distance(control.send("status")["camera"], (hit["x"], hit["y"]))
+    return report("left thumb ALERT jumps to the attack", before > JUMP_NEAR >= after,
+                  f"the camera {before:.0f} -> {after:.0f} units from the humvee under fire")
 
 
 def crosshair_ground(control):

@@ -1376,6 +1376,7 @@ public:  // ********************************************************************
 	Object *selectNextIdleUnit( KindOfMaskType mustBeSet, KindOfMaskType mustBeClear );	///< the same cycle for fighting units of those kinds standing with no order; what it selected, or NULL
 	Int selectAllIdleUnits( KindOfMaskType mustBeSet, KindOfMaskType mustBeClear );	///< every one that cycle visits at once, the camera left alone; how many
 	static Bool isIdleCombatUnit( const Object *obj );	///< the local player's fighting unit standing with no order
+	static Int idleWorkerCount( void );	///< the local player's dozers and workers the worker key would pick: the twin thumbs' IDLE badge
 	/// the kinds a MSG_META_SELECT_NEXT_IDLE_* key cycles over: vehicles are ground vehicles only
 	static void idleUnitKinds( GameMessage::Type t, KindOfMaskType *mustBeSet, KindOfMaskType *mustBeClear );
 	void updateIdleUnitButtons( void );	///< the idle infantry, vehicle, aircraft and worker buttons lit while one of their kind stands idle

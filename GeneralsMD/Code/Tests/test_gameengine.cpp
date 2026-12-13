@@ -12401,7 +12401,19 @@ TEST(touch_hud_keeps_out_of_the_focus_area)
 		CHECK( focus.lo.x + focus.hi.x >= w - 1 && focus.lo.x + focus.hi.x <= w + 1 );
 		IRegion2D rects[ 32 ];
 		const Int count = TouchControls_permanentRects( w, h, rects, 32 );
-		CHECK( count >= 26 );		// the camera's ZOOM and TURN sliders are the last two
+		CHECK( count >= 30 );		// the camera's ZOOM and TURN sliders are the last two
+		// the left thumb's d-pad over TAKIM (11 ALERT, 12 IDLE): a finger wide, inside the safe side, clear of TAKIM
+		// (10), the minimap's plate (13) and ZOOM (the next to last)
+		const Real dp = TouchUI_pixelsPerDpOn( w, h );
+		for (Int key = 11; key <= 12; ++key)
+		{
+			const IRegion2D &k = rects[ key ];
+			CHECK( k.width() >= 48.0f * dp - 2.0f && k.height() >= 48.0f * dp - 2.0f );
+			CHECK( k.lo.x >= 36.0f * dp - 1.0f );
+			CHECK( k.hi.y <= rects[ 10 ].lo.y && k.lo.y >= rects[ 13 ].hi.y );
+			CHECK( k.hi.x <= rects[ count - 2 ].lo.x );
+		}
+		CHECK( rects[ 11 ].hi.x <= rects[ 12 ].lo.x );
 		for (Int i = 0; i < count; ++i)
 		{
 			const IRegion2D &r = rects[ i ];

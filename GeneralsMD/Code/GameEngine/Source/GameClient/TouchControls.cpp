@@ -78,6 +78,7 @@ enum Control
 	CONTROL_MAIN, CONTROL_SELECT, CONTROL_MOVE, CONTROL_PRODUCE, CONTROL_CONTEXT,
 	CONTROL_POWERS, CONTROL_BUILD, CONTROL_STOP, CONTROL_RALLY,
 	CONTROL_STICK, CONTROL_TEAM,
+	CONTROL_ALERT, CONTROL_IDLE,				///< the left thumb's d-pad over TAKIM: the last alarm (held, the base) and the idle units
 	CONTROL_MINIMAP, CONTROL_POINTS, CONTROL_OPTIONS, CONTROL_CLOSE, CONTROL_BIG_MAP, CONTROL_CHAT, CONTROL_TAB,
 	CONTROL_ZOOM, CONTROL_TURN,				///< the camera's sliders by the stick: its height and its heading
 	CONTROL_MODE_CHIP, CONTROL_MODE_BACK,	///< a mode's chip, which opens its window, and the window's BACK
@@ -129,6 +130,14 @@ const Real STICK_FROM_LEFT = SAFE_SIDE + 8.0f + STICK_RADIUS;
 const Real STICK_FROM_BOTTOM = SAFE_FOOT + SLIDER_THICK + 8.0f + STICK_RADIUS;
 const Real TEAM_FROM_LEFT = STICK_FROM_LEFT;	///< TAKIM stands over the stick, 12 dp of gap between them
 const Real TEAM_FROM_BOTTOM = 242.0f;
+/* ALERT and IDLE, the d-pad jobs of a console RTS (PHONE-HUD-PLAN.md, Android 7): two 48 dp keys side by side in
+	 the band between the minimap's plate and TAKIM, 12 dp over TAKIM's top, hung from the foot so they follow it
+	 on 4:3.  At 460.8 dp high that leaves 10.3 dp under the plate; IDLE's right edge stops 6 dp short of ZOOM. */
+const Real SMALL_KEY_RADIUS = 24.0f;
+const Real ALERT_FROM_LEFT = SAFE_SIDE + 8.0f + SMALL_KEY_RADIUS;
+const Real IDLE_FROM_LEFT = ALERT_FROM_LEFT + 3.0f * SMALL_KEY_RADIUS;
+const Real DPAD_FROM_BOTTOM = TEAM_FROM_BOTTOM + KEY_RADIUS + 12.0f + SMALL_KEY_RADIUS;
+const UnsignedInt ALERT_FRESH_SECONDS = 10;	///< an alarm this young lights ALERT
 const Real REACH = 1.1f;							///< a thumb on a key's rim still counts; at 1.1 two arc keys never overlap
 
 /* The top plates hug what they carry, about 5 dp of steel round it (round 7, kanban #1059: they
@@ -300,7 +309,8 @@ enum Job
 	JOB_TEAM,					///< team `category` selected
 	JOB_TEAM_NEW,			///< the selection made the first free team
 	JOB_PROMOTE,			///< the promotion screen, where the points buy the general's ranks
-	JOB_LANE					///< Direct Strike: DirectStrikeTouchKind `category` with `value` and `thing` (DirectStrikeHud_touchDo)
+	JOB_IDLE,					///< IdleKind `category`: the next idle one selected and looked at, or the idle army
+	JOB_LANE				///< Direct Strike: DirectStrikeTouchKind `category` with `value` and `thing` (DirectStrikeHud_touchDo)
 };
 
 struct Item
@@ -402,7 +412,7 @@ enum
 	TEXT_MAIN, TEXT_KEY,
 	TEXT_CAMERA = TEXT_KEY + ARC_KEYS,		///< the arc keys' names, one each
 	TEXT_DOLLAR, TEXT_MONEY, TEXT_POWER, TEXT_POINTS, TEXT_CHIP, TEXT_SELL_GLYPH, TEXT_UNITS,
-	TEXT_TEAM, TEXT_TEAM_LIT, TEXT_TAB, TEXT_NO_RADAR, TEXT_NO_RADAR_LINE, TEXT_NORTH, TEXT_ZOOM_IN, TEXT_ZOOM_OUT, TEXT_EMPTY_FAN, TEXT_TOAST, TEXT_MODE_CHIP, TEXT_LANE_MONEY, TEXT_LANE_CLOCK,
+	TEXT_TEAM, TEXT_TEAM_LIT, TEXT_ALERT, TEXT_IDLE_BADGE, TEXT_TAB, TEXT_NO_RADAR, TEXT_NO_RADAR_LINE, TEXT_NORTH, TEXT_ZOOM_IN, TEXT_ZOOM_OUT, TEXT_EMPTY_FAN, TEXT_TOAST, TEXT_MODE_CHIP, TEXT_LANE_MONEY, TEXT_LANE_CLOCK,
 	TEXT_RADIAL_NAME,		///< level one's, then level two's
 	TEXT_RADIAL_BADGE = TEXT_RADIAL_NAME + 2 * RADIAL_MOST,
 	TEXT_TITLE = TEXT_RADIAL_BADGE + 2 * RADIAL_MOST,
@@ -709,7 +719,7 @@ IRegion2D laneInfoBox( void )
 Bool laneHides( Control control )
 {
 	return laneMatch() && (control == CONTROL_SELECT || control == CONTROL_MOVE || control == CONTROL_POWERS
-		|| control == CONTROL_RALLY || control == CONTROL_TEAM);
+		|| control == CONTROL_RALLY || control == CONTROL_TEAM || control == CONTROL_IDLE);
 }
 
 /* The map: square, as large as the safe area holds BIG_MAP_MARGIN in from its top and foot, on the middle
@@ -750,6 +760,13 @@ void spotOf( Control control, ICoord2D &centre, Int &radius )
 		centre.x = REAL_TO_INT( ((stick ? STICK_FROM_LEFT : TEAM_FROM_LEFT) + leftShift()) * dp );
 		centre.y = REAL_TO_INT( screenPixelsHigh() - ((stick ? STICK_FROM_BOTTOM : TEAM_FROM_BOTTOM) + footShift()) * dp );
 		radius = REAL_TO_INT( (stick ? STICK_RADIUS : KEY_RADIUS) * dp );
+		return;
+	}
+	if (control == CONTROL_ALERT || control == CONTROL_IDLE)
+	{
+		centre.x = REAL_TO_INT( ((control == CONTROL_ALERT ? ALERT_FROM_LEFT : IDLE_FROM_LEFT) + leftShift()) * dp );
+		centre.y = REAL_TO_INT( screenPixelsHigh() - (DPAD_FROM_BOTTOM + footShift()) * dp );
+		radius = REAL_TO_INT( SMALL_KEY_RADIUS * dp );
 		return;
 	}
 	centre.x = REAL_TO_INT( (screenWidthDp() - theArcFromRight[ control ] - rightShift()) * dp );
@@ -807,6 +824,11 @@ Control controlAt( Int x, Int y )
 		return CONTROL_ZOOM;
 	if (inside( turnTrack(), x, y ))
 		return CONTROL_TURN;
+
+	// the left thumb's d-pad, a player's in every match; Direct Strike has no idle units to find
+	for (Int key = CONTROL_ALERT; key <= CONTROL_IDLE && !watcher; ++key)
+		if (!laneHides( (Control)key ) && onKey( (Control)key, x, y ))
+			return (Control)key;
 
 	if (laneMatch())
 	{
@@ -2056,6 +2078,92 @@ void fillTeams( Fan &fan )
 		addItem( fan, JOB_TEAM_NEW, word( "GUI:TouchNewTeam" ), GLYPH_TEAM );
 }
 
+/* IDLE's kinds, in its fan's order: the worker key's dozers and workers, the three Next Idle keys' kinds and
+	 every idle fighting unit at once.  Each kind's art is the desktop bar's button for it, kept filled by the
+	 side's scheme while the bar stands hidden, so the fan wears the side's look. */
+enum IdleKind { IDLE_WORKER, IDLE_INFANTRY, IDLE_VEHICLE, IDLE_AIRCRAFT, IDLE_ARMY, IDLE_KINDS };
+const GameMessage::Type theIdleKeys[ IDLE_KINDS ] =
+{
+	GameMessage::MSG_META_SELECT_NEXT_IDLE_WORKER, GameMessage::MSG_META_SELECT_NEXT_IDLE_INFANTRY,
+	GameMessage::MSG_META_SELECT_NEXT_IDLE_VEHICLE, GameMessage::MSG_META_SELECT_NEXT_IDLE_AIRCRAFT,
+	GameMessage::MSG_META_SELECT_NEXT_IDLE_UNIT
+};
+
+const Image *barButtonImage( const char *window )
+{
+	GameWindow *win = TheWindowManager->winGetWindowFromId( NULL, TheNameKeyGenerator->nameToKey( window ) );
+	return win != NULL ? win->winGetEnabledImage( 0 ) : NULL;
+}
+
+/// how many of each kind stand idle, read once a second: the key's badge and dim, and the fan's counts
+const Int *idleCounts( void )
+{
+	static Int counts[ IDLE_KINDS ] = { 0 };
+	static UnsignedInt readAt = 0;
+	const UnsignedInt now = Clock_Milliseconds();
+	if (readAt != 0 && now - readAt < 1000)
+		return counts;
+	readAt = now;
+	for (Int kind = 0; kind < IDLE_KINDS; ++kind)
+		counts[ kind ] = 0;
+	counts[ IDLE_WORKER ] = InGameUI::idleWorkerCount();
+	KindOfMaskType set[ IDLE_ARMY ], clear[ IDLE_ARMY ];
+	for (Int kind = IDLE_INFANTRY; kind < IDLE_ARMY; ++kind)
+		InGameUI::idleUnitKinds( theIdleKeys[ kind ], &set[ kind ], &clear[ kind ] );
+	for (Object *obj = TheGameLogic->getFirstObject(); obj != NULL; obj = obj->getNextObject())
+	{
+		if (!InGameUI::isIdleCombatUnit( obj ))
+			continue;
+		++counts[ IDLE_ARMY ];
+		for (Int kind = IDLE_INFANTRY; kind < IDLE_ARMY; ++kind)
+			if (obj->isKindOfMulti( set[ kind ], clear[ kind ] ))
+				++counts[ kind ];
+	}
+	return counts;
+}
+
+Bool anyIdle( void )
+{
+	return idleCounts()[ IDLE_WORKER ] > 0 || idleCounts()[ IDLE_ARMY ] > 0;
+}
+
+/// IDLE's fan: a kind with none idle stands dim, so the five always sit in the same places
+void fillIdle( Fan &fan )
+{
+	const char *const words[ IDLE_KINDS ] = { "GUI:TouchWorker", "GUI:TouchInfantry", "GUI:TouchVehicles", "GUI:TouchAircraft", "GUI:TouchArmy" };
+	const char *const art[ IDLE_KINDS ] = { "ControlBar.wnd:ButtonIdleWorker", "ControlBar.wnd:ButtonIdleInfantry",
+		"ControlBar.wnd:ButtonIdleVehicle", "ControlBar.wnd:ButtonIdleAircraft", "ControlBar.wnd:ButtonSelectArmy" };
+	const Glyph glyphs[ IDLE_KINDS ] = { GLYPH_BUILD, GLYPH_INFANTRY, GLYPH_PRODUCE, GLYPH_STRIKE, GLYPH_ARMY };
+	const Int *counts = idleCounts();
+	for (Int kind = 0; kind < IDLE_KINDS; ++kind)
+	{
+		Item &item = addItem( fan, JOB_IDLE, word( words[ kind ] ), glyphs[ kind ], barButtonImage( art[ kind ] ) );
+		item.category = kind;
+		item.badge = counts[ kind ] > 0 ? counts[ kind ] : -1;
+		item.usable = counts[ kind ] > 0;
+	}
+}
+
+/// the camera onto what an idle key picked, on every layout: off the screen it would be no use to a thumb
+void lookAtPicked( const Object *picked )
+{
+	if (picked != NULL)
+		TheTacticalView->lookAt( picked->getPosition() );
+}
+
+/// one of IDLE's kinds: the next idle one of it selected and looked at, or every idle fighting unit (ARMY)
+void giveIdle( Int kind )
+{
+	KindOfMaskType set, clear;
+	InGameUI::idleUnitKinds( theIdleKeys[ kind ], &set, &clear );
+	if (kind == IDLE_ARMY)
+		TheInGameUI->selectAllIdleUnits( set, clear );
+	else if (kind == IDLE_WORKER)
+		lookAtPicked( TheInGameUI->selectNextIdleWorker() );
+	else
+		lookAtPicked( TheInGameUI->selectNextIdleUnit( set, clear ) );
+}
+
 /// the items of `key`'s fan: level one, or with `category` the items under that level one item
 /// a Direct Strike list as fan items: a card's cameo, the rest a glyph; the upgrades a category of their own
 void fillLane( Int list, Fan &fan )
@@ -2107,6 +2215,7 @@ Fan fanOf( Control key, const Item *category )
 		case CONTROL_POWERS:	if (category == NULL) fillPowers( fan ); break;
 		case CONTROL_RALLY:		if (category == NULL) fillRally( fan ); break;
 		case CONTROL_TEAM:		if (category == NULL) fillTeams( fan ); break;
+		case CONTROL_IDLE:		if (category == NULL) fillIdle( fan ); break;
 		default:							break;
 	}
 	return fan;
@@ -2667,10 +2776,17 @@ Bool fanKey( Control control )
 		case CONTROL_BUILD:
 		case CONTROL_RALLY:
 		case CONTROL_TEAM:
+		case CONTROL_IDLE:
 			return TRUE;
 		default:
 			return FALSE;
 	}
+}
+
+/// the left thumb's keys over the stick: TAKIM and the d-pad
+Bool leftKey( Control control )
+{
+	return control == CONTROL_TEAM || control == CONTROL_ALERT || control == CONTROL_IDLE;
 }
 
 /// a fan stands open: left open by a tap, or held past a tap
@@ -2679,10 +2795,10 @@ Bool fanShown( void )
 	return theFan.key != CONTROL_NONE && (theFan.sticky || heldPastTap( grabOn( theFan.key ) ));
 }
 
-/// a key an open fan dims: every arc key and TAKIM but the fan's own, which take no finger while it is up
+/// a key an open fan dims: every arc key and the left thumb's but the fan's own, which take no finger while it is up
 Bool dimmedUnderFan( Control control )
 {
-	return fanShown() && control != theFan.key && ((control >= 0 && control < ARC_KEYS) || control == CONTROL_TEAM);
+	return fanShown() && control != theFan.key && ((control >= 0 && control < ARC_KEYS) || leftKey( control ));
 }
 
 /// a structure stands on the crosshair as a ghost: the main key is YERLEŞTİR
@@ -2711,9 +2827,12 @@ Bool cancellableSelected( void )
 
 Bool keyUsable( Control control )
 {
-	// a watcher owns nothing: the arc and TAKIM are not there for them
-	if (watching() && (control < ARC_KEYS || control == CONTROL_TEAM))
+	// a watcher owns nothing: the arc and the left thumb's keys are not there for them
+	if (watching() && (control < ARC_KEYS || leftKey( control )))
 		return FALSE;
+	// ALERT always has its hold, the base, with no alarm to go to
+	if (control == CONTROL_ALERT)
+		return TRUE;
 	if (laneMatch())
 	{
 		// PLACE puts down or picks up at the crosshair, STOP drops what is held
@@ -2733,7 +2852,8 @@ Bool keyUsable( Control control )
 		case CONTROL_MOVE:		return any && !buildingSelected();
 		case CONTROL_STOP:		return placing() || (buildingSelected() ? cancellableSelected() : any);
 		case CONTROL_TEAM:		return theLitTeam >= 0 || fanOf( CONTROL_TEAM, NULL ).count > 0;
-		default:							return fanKey( control ) ? fanOf( control, NULL ).count > 0 : TRUE;
+		case CONTROL_IDLE:		return anyIdle();
+		default:						return fanKey( control ) ? fanOf( control, NULL ).count > 0 : TRUE;
 	}
 }
 
@@ -3380,6 +3500,7 @@ void doItem( const Item &item, Bool rested )
 		case JOB_POWER:						pickPower( item ); return;
 		case JOB_TEAM:						pickTeam( item.category, rested ); return;
 		case JOB_TEAM_NEW:				makeTeam(); return;
+		case JOB_IDLE:						giveIdle( item.category ); return;
 		case JOB_PROMOTE:					TheMessageStream->appendMessage( GameMessage::MSG_META_TOGGLE_PURCHASE_SCIENCE ); return;	// the points key's own message
 		case JOB_LANE:
 		{
@@ -3453,6 +3574,7 @@ void giveKeyDefault( Control key )
 		case CONTROL_PRODUCE:	selectFactories(); return;
 		case CONTROL_RALLY:		giveRally( RALLY_ALL ); return;
 		case CONTROL_TEAM:		pickTeam( theLitTeam, FALSE ); return;
+		case CONTROL_IDLE:		giveIdle( IDLE_WORKER ); return;
 		default:							return;
 	}
 }
@@ -3504,6 +3626,12 @@ void giveOrder( const Order &order )
 			fireAim();
 		else
 			cancelAim();
+		return;
+	}
+	if (order.control == CONTROL_ALERT)
+	{
+		// the spacebar's own message, older alarms on each tap soon after; held, the base's (Direct Strike: the plot)
+		TheMessageStream->appendMessage( order.tap ? GameMessage::MSG_META_VIEW_LAST_RADAR_EVENT : GameMessage::MSG_META_VIEW_COMMAND_CENTER );
 		return;
 	}
 	if (fanKey( order.control ))
@@ -3612,12 +3740,14 @@ void giveOrder( const Order &order )
 // the fan's fingers
 
 /* A fan key tapped rather than held: its default on the tick, or its fan left open for a second tap
-	 where it has none (GÜÇLER, İNŞA, TAKIM with no team lit, BAĞLAM over your own sound building). */
+	 where it has none (GÜÇLER, İNŞA, TAKIM with no team lit, IDLE with no idle worker, BAĞLAM over your own
+	 sound building). */
 void tapFanKey( Control key )
 {
 	if (!keyUsable( key ))
 		return;
-	Bool stays = key == CONTROL_POWERS || key == CONTROL_BUILD || (key == CONTROL_TEAM && theLitTeam < 0);
+	Bool stays = key == CONTROL_POWERS || key == CONTROL_BUILD || (key == CONTROL_TEAM && theLitTeam < 0)
+		|| (key == CONTROL_IDLE && idleCounts()[ IDLE_WORKER ] == 0);
 	if (laneMatch())
 		stays = TRUE;		// no key of Direct Strike's has a job of its own: the fan stays for a second tap
 	else if (key == CONTROL_CONTEXT)
@@ -4181,9 +4311,11 @@ void drawGlyph( Glyph art, Int cx, Int cy, Int size, Bool dim )
 }
 
 /// a round key: its steel, its glass, pressed lighter, dimmed darker
+/// a round key; the arc key's art is painted at KEY_RADIUS, so a smaller key (the d-pad's) draws it scaled down
 void drawKey( Int cx, Int cy, Int radius, Bool main, Bool pressed, Bool dim )
 {
-	if (!drawCentred( nameWith( main ? "TouchMainKey" : "TouchArcKey", dim ? "I" : pressed ? "P" : "" ), cx, cy ))
+	const Real scale = main || radius >= px( KEY_RADIUS ) ? 1.0f : radius / (KEY_RADIUS * dpPixels());
+	if (!drawCentred( nameWith( main ? "TouchMainKey" : "TouchArcKey", dim ? "I" : pressed ? "P" : "" ), cx, cy, scale ))
 	{
 		fillDisc( cx, cy, radius, GameMakeColor( 70, 90, 110, 230 ) );
 		fillDisc( cx, cy, radius - px( 6.0f ), pressed ? GameMakeColor( 50, 90, 120, 235 ) : GameMakeColor( 6, 16, 24, 235 ) );
@@ -4428,7 +4560,7 @@ IRegion2D badgeBox( Int slot, Int count, Int right, Int foot )
 	return box;
 }
 
-void drawBadge( Int slot, Int count, Int right, Int foot )
+void drawBadge( Int slot, Int count, Int right, Int foot, Color ink = WHITE )
 {
 	const IRegion2D box = badgeBox( slot, count, right, foot );
 	DisplayString *text = theTexts[ slot ];
@@ -4439,7 +4571,7 @@ void drawBadge( Int slot, Int count, Int right, Int foot )
 		fillBox( box, GameMakeColor( 6, 10, 14, 225 ) );
 		outlineBox( box, lineWidth(), GameMakeColor( 170, 180, 190, 255 ) );
 	}
-	text->draw( box.lo.x + px( 4.0f ), (box.lo.y + box.hi.y - height) / 2, WHITE, SHADOW );
+	text->draw( box.lo.x + px( 4.0f ), (box.lo.y + box.hi.y - height) / 2, ink, SHADOW );
 }
 
 /* The big map without a radar: the ground's own picture where the map stands, dark under the radar
@@ -4998,6 +5130,80 @@ void drawTeamKey( void )
 		drawNameplate( TEXT_TEAM, word( "GUI:TouchTeam" ), at.x, at.y, !usable );
 	if (theLitTeam >= 0)
 		drawBadge( TEXT_TEAM_LIT, theLitTeam, at.x + radius, at.y - radius + px( 16.0f ) );
+	theKeyAlpha = 255;
+}
+
+/// the desktop bar's art for a d-pad key inside it, grey when it has nothing to do; FALSE without the art
+Bool drawKeyArt( const char *window, const ICoord2D &at, Bool dim )
+{
+	const Image *image = barButtonImage( window );
+	if (image == NULL)
+		return FALSE;
+	const Int half = px( 15.0f );
+	TheDisplay->drawImage( image, at.x - half, at.y - half, at.x + half, at.y + half, faded( theKeyAlpha ),
+		dim ? Display::DRAW_IMAGE_GRAYSCALE : Display::DRAW_IMAGE_ALPHA );
+	return TRUE;
+}
+
+/// ALERT's second job, home: a small house on a dark disc (the BASE glyph is a power plant's bolt on some sides)
+void drawHousePip( Int cx, Int cy )
+{
+	const Int half = px( 5.0f );
+	fillDisc( cx, cy, px( 9.0f ), GameMakeColor( 6, 12, 18, 220 * theKeyAlpha / 255 ) );
+	const Color ink = GameMakeColor( 236, 238, 242, theKeyAlpha );
+	const Real width = lineWidth() * 1.5f;
+	TheDisplay->drawLine( cx - half - px( 1.5f ), cy, cx, cy - half - px( 1.0f ), width, ink );
+	TheDisplay->drawLine( cx, cy - half - px( 1.0f ), cx + half + px( 1.5f ), cy, width, ink );
+	TheDisplay->drawOpenRect( cx - half, cy, 2 * half, half + px( 1.0f ), width, ink );
+}
+
+/* ALERT and IDLE over TAKIM, no word on either.  ALERT wears the bar's "!" key: dim before the first alarm, a
+	 steady cyan rim while one is under ALERT_FRESH_SECONDS old, a red rim beating once a second for an attack, an
+	 infiltration or a building lost, and a house in its corner for the hold.  IDLE wears the worker button, the
+	 idle workers' count on a gold badge, dim while nothing of yours stands idle. */
+void drawDpad( void )
+{
+	const Bool fanOpen = fanShown();
+	for (Int key = CONTROL_ALERT; key <= CONTROL_IDLE; ++key)
+	{
+		const Control control = (Control)key;
+		if (laneHides( control ))
+			continue;
+		ICoord2D at;
+		Int radius;
+		spotOf( control, at, radius );
+		theKeyAlpha = fanOpen && theFan.key != control ? FADED_ALPHA : 255;
+		const Bool held = isHeld( control ) || (fanOpen && theFan.key == control);
+		if (control == CONTROL_ALERT)
+		{
+			RadarEventType type = RADAR_EVENT_INVALID;
+			UnsignedInt made = 0;
+			const Bool event = TheRadar != NULL && TheRadar->getLastEvent( &type, &made );
+			const UnsignedInt frame = TheGameLogic->getFrame();
+			const Bool fresh = event && frame >= made && frame - made < ALERT_FRESH_SECONDS * LOGICFRAMES_PER_SECOND;
+			drawKey( at.x, at.y, radius, FALSE, held, !event );
+			if (!drawKeyArt( "ControlBar.wnd:ButtonPlaceBeacon", at, !event ))
+				drawText( TEXT_ALERT, UnicodeString( u"!" ), GLYPH_DP, at.x, at.y, ALIGN_MIDDLE, ALIGN_MIDDLE, event ? WHITE : DIM );
+			drawHousePip( at.x + radius * 7 / 10, at.y + radius * 7 / 10 );
+			if (fresh)
+			{
+				const Bool alarm = type == RADAR_EVENT_UNDER_ATTACK || type == RADAR_EVENT_INFILTRATION || type == RADAR_EVENT_STRUCTURE_LOST;
+				// the alarm's beat on the wall clock, once a second, never quite out
+				const Real beat = 0.5f + 0.5f * cosf( 2.0f * PI * (Clock_Milliseconds() % 1000) / 1000.0f );
+				const UnsignedInt alpha = alarm ? (UnsignedInt)(90 + 165 * beat) : 255;
+				const Color rim = alarm ? GameMakeColor( 240, 70, 50, alpha * theKeyAlpha / 255 ) : GameMakeColor( 0, 227, 255, theKeyAlpha );
+				drawRing( at.x, at.y, radius + px( 2.0f ), 3.0f * dpPixels(), rim );
+			}
+			continue;
+		}
+		const Int workers = idleCounts()[ IDLE_WORKER ];
+		const Bool usable = keyUsable( control );
+		drawKey( at.x, at.y, radius, FALSE, held, !usable );
+		if (!drawKeyArt( "ControlBar.wnd:ButtonIdleWorker", at, !usable ))
+			drawGlyph( GLYPH_BUILD, at.x, at.y, px( 22.0f ), !usable );
+		if (workers > 0 && !fanOpen)
+			drawBadge( TEXT_IDLE_BADGE, workers, at.x + radius + px( 4.0f ), at.y - radius + px( 12.0f ), GOLD );
+	}
 	theKeyAlpha = 255;
 }
 
@@ -6071,14 +6277,14 @@ Int TouchControls_permanentRects( Int width, Int height, IRegion2D *rects, Int m
 	theLayoutWidth = width;
 	theLayoutHeight = height;
 	Int count = 0;
-	// the arc (ATEŞ and VAZGEÇ while aiming stand on the main key and DUR), TAKIM and the stick
-	for (Int i = 0; i <= CONTROL_TEAM && count < most; ++i)
+	// the arc (ATEŞ and VAZGEÇ while aiming stand on the main key and DUR), TAKIM, the stick and the d-pad
+	for (Int i = 0; i <= CONTROL_IDLE && count < most; ++i)
 	{
 		ICoord2D centre;
 		Int radius;
 		spotOf( (Control)i, centre, radius );
 		IRegion2D &box = rects[ count++ ];
-		const Bool plate = i != CONTROL_MAIN && i != CONTROL_STICK;
+		const Bool plate = i != CONTROL_MAIN && i != CONTROL_STICK && i != CONTROL_ALERT && i != CONTROL_IDLE;
 		const Int half = plate ? max( radius, px( NAMEPLATE_WIDEST_HALF ) ) : radius;
 		box.lo.x = centre.x - half;
 		box.hi.x = centre.x + half;
@@ -6254,7 +6460,7 @@ Bool TouchControls_pointerDown( Int64 id, Int x, Int y )
 		addGrab( id, CONTROL_PLATE, x, y );		// a held fan's dimmed keys take no finger
 		return TRUE;
 	}
-	const Bool footKey = control < ARC_KEYS || control == CONTROL_STICK || control == CONTROL_TEAM
+	const Bool footKey = control < ARC_KEYS || control == CONTROL_STICK || leftKey( control )
 		|| control == CONTROL_ZOOM || control == CONTROL_TURN;
 	if (footKey && control != CONTROL_NONE && TheDeviceInsets().keyboardTop >= 0)
 		return FALSE;		// not drawn while the soft keyboard is up
@@ -6325,6 +6531,7 @@ Bool TouchControls_pointerDown( Int64 id, Int x, Int y )
 			theModeWindowOpen = FALSE;
 			break;
 		case CONTROL_MINIMAP:
+		case CONTROL_ALERT:
 		case CONTROL_PLATE:
 			break;		// they act as they lift, or never
 		default:
@@ -6430,6 +6637,11 @@ void TouchControls_pointerUp( Int64 id, Int x, Int y )
 					theMinimapTapAt = now;
 				}
 			}
+			break;
+		case CONTROL_ALERT:
+			// a tap: the last alarm; held as long as the minimap's hold, the base
+			if (controlsLive())
+				queueOrder( CONTROL_ALERT, 0.0f, now - grab->since < MINIMAP_HOLD_MS );
 			break;
 		case CONTROL_MAIN:
 			/* YERLEŞTİR lifted: the building goes down at once, turned or not (owner, 2026-12-05: a turn
@@ -6921,6 +7133,8 @@ void TouchControls_draw( void )
 			return;
 		drawStick();
 		drawSliders();
+		if (!watching())
+			drawDpad();
 		drawArc( contextLook() );
 		drawFan();
 		drawToast();
@@ -6945,7 +7159,10 @@ void TouchControls_draw( void )
 		drawStick();
 		drawSliders();
 		if (!watching())
+		{
 			drawTeamKey();
+			drawDpad();
+		}
 	}
 	drawTopRight();
 	// a watcher gets the camera, OYUNCULAR, the minimap and the chat: no arc, no fan

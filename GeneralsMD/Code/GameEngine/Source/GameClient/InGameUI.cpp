@@ -16968,6 +16968,15 @@ static Bool isIdleOfKinds( const Object *obj, const KindOfMaskType &mustBeSet, c
 	return InGameUI::isIdleCombatUnit( obj ) && obj->isKindOfMulti( mustBeSet, mustBeClear );
 }
 
+Int InGameUI::idleWorkerCount( void )
+{
+	Int count = 0;
+	for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
+		if( isIdleWorker( obj ) )
+			++count;
+	return count;
+}
+
 void InGameUI::idleUnitKinds( GameMessage::Type t, KindOfMaskType *mustBeSet, KindOfMaskType *mustBeClear )
 {
 	if( t == GameMessage::MSG_META_SELECT_NEXT_IDLE_WORKER )

@@ -10251,6 +10251,14 @@ GUI:TouchAircraft
 "AIRCRAFT"
 END
 
+GUI:TouchWorker
+"WORKER"
+END
+
+GUI:TouchArmy
+"ARMY"
+END
+
 GUI:TouchBarracks
 "BARRACKS"
 END

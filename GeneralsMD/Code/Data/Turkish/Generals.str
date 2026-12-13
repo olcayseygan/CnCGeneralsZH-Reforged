@@ -24429,6 +24429,14 @@ GUI:TouchAircraft
 "UÇAKLAR"
 END
 
+GUI:TouchWorker
+"İŞÇİ"
+END
+
+GUI:TouchArmy
+"ORDU"
+END
+
 GUI:TouchBarracks
 "KIŞLA"
 END

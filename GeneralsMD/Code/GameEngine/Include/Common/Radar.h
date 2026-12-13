@@ -253,6 +253,15 @@ public:
 
 	Bool getLastEventLoc( Coord3D *eventPos );							///< get last event loc (if any)
 	Bool cycleEventLoc( Coord3D *eventPos );								///< the spacebar: the last event, and an older one on each press soon after
+	/// the last event's type and the logic frame it was made on, for the twin thumbs' ALERT key; FALSE with none
+	Bool getLastEvent( RadarEventType *type, UnsignedInt *frame ) const
+	{
+		if( m_lastRadarEvent < 0 )
+			return FALSE;
+		*type = m_event[ m_lastRadarEvent ].type;
+		*frame = m_event[ m_lastRadarEvent ].createFrame;
+		return TRUE;
+	}
 	void tryUnderAttackEvent( const Object *obj );					///< try to make an "under attack" event if it's the proper time
 	void tryInfiltrationEvent( const Object *obj );					///< try to make an "infiltration" event if it's the proper time
  	Bool tryEvent( RadarEventType event, const Coord3D *pos,

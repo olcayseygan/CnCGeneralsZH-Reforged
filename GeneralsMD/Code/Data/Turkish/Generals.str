@@ -24413,24 +24413,48 @@ GUI:TouchProduction
 "ÜRETİM"
 END
 
+GUI:TouchProduction_Short
+"ÜRET"
+END
+
 GUI:TouchDefence
 "SAVUNMA"
+END
+
+GUI:TouchDefence_Short
+"SAV"
 END
 
 GUI:TouchSupport
 "DESTEK"
 END
 
+GUI:TouchSupport_Short
+"DEST"
+END
+
 GUI:TouchInfantry
 "PİYADE"
+END
+
+GUI:TouchInfantry_Short
+"PİY"
 END
 
 GUI:TouchVehicles
 "ARAÇLAR"
 END
 
+GUI:TouchVehicles_Short
+"ARAÇ"
+END
+
 GUI:TouchAircraft
 "UÇAKLAR"
+END
+
+GUI:TouchAircraft_Short
+"UÇAK"
 END
 
 GUI:TouchWorker

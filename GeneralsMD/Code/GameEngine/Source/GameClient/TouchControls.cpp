@@ -356,6 +356,7 @@ struct Item
 	const Image *picture;			///< a cameo, else the glyph
 	Glyph glyph;
 	UnicodeString name;
+	UnicodeString shortName;	///< the hand-written short form a wheel slot falls back to, empty for none
 };
 
 AsciiString nameWith( const char *name, const char *suffix )
@@ -1880,6 +1881,7 @@ Item &addItem( Fan &fan, Job job, const UnicodeString &name, Glyph glyph, const 
 	item.picture = picture;
 	item.glyph = glyph;
 	item.name = name;
+	item.shortName.clear();
 	return item;
 }
 
@@ -2147,7 +2149,13 @@ void fillGrouped( Fan &fan, const Fan &all, Int groupCount, const char *const *w
 	}
 	for (Int group = 0; group < groupCount; ++group)
 		if (used[ group ])
-			addItem( fan, JOB_OPEN, word( words[ group ] ), glyphs[ group ] ).category = group;
+		{
+			Item &item = addItem( fan, JOB_OPEN, word( words[ group ] ), glyphs[ group ] );
+			item.category = group;
+			const AsciiString shortKey = nameWith( words[ group ], "_Short" );
+			if (UIStyle::hasText( shortKey.str() ))
+				item.shortName = word( shortKey.str() );
+		}
 }
 
 /// ÜRET's kinds of unit, which are its kinds of factory (in RallyGroup's order); UNITS_QUEUE is its CANCEL,
@@ -4609,6 +4617,24 @@ IRegion2D drawText( Int slot, const UnicodeString &string, Real sizeDp, Int x, I
 	return box;
 }
 
+/// a line centred on (x, y) keyed out of a busy picture under it: a dark outline all round, then the ink
+void drawOutlinedText( Int slot, const UnicodeString &string, Real sizeDp, Int x, Int y, Color color )
+{
+	DisplayString *text = textOf( slot, string, sizeDp );
+	Int width = 0, height = 0;
+	text->getSize( &width, &height );
+	const Int left = x - width / 2, top = y - height / 2;
+	const Int o = max( 1, px( 1.0f ) );
+	const Color dark = GameMakeColor( 0, 0, 0, 230 );
+	// each pass draws the ink's shape twice in the dark: at the pass's corner and at its opposite one
+	const Int corners[ 2 ][ 2 ] = { { -o, -o }, { o, -o } };
+	for (Int i = 0; i < 2; ++i)
+		text->draw( left + corners[ i ][ 0 ], top + corners[ i ][ 1 ], dark, dark, -2 * corners[ i ][ 0 ], -2 * corners[ i ][ 1 ] );
+	text->draw( left - o, top, dark, dark, 2 * o, 0 );
+	text->draw( left, top - o, dark, dark, 0, 2 * o );
+	text->draw( left, top, color, SHADOW );
+}
+
 void fillBox( const IRegion2D &box, Color color )
 {
 	TheDisplay->drawFillRect( box.lo.x, box.lo.y, box.hi.x - box.lo.x, box.hi.y - box.lo.y, color );
@@ -5224,7 +5250,8 @@ Int thePointsBadgeCount = 0;											///< and the count it showed, 0 when hidd
 	 gold corner badge, none at zero.  It wrote "1 POINT" before, and nothing pulled the eye to it. */
 /* The side's rank key (TouchARank, hud_touch_android.py) at its own size on the points key's middle: the side's rank
 	 sign, the general's rank written on its promotion ribbon, the ribbon lit and breathing (TouchARankL faded in on a
-	 2 s beat) while points wait, and the unspent count on the side's gold badge right of it, inside the key.  FALSE
+	 2 s beat, the rank sign gold and the rim glowing) while points wait, and the unspent count on the side's gold badge
+	 seated on its top right corner.  FALSE
 	 without the art. */
 Bool drawSideRankKey( const IRegion2D &key, Player *player )
 {
@@ -5247,18 +5274,23 @@ Bool drawSideRankKey( const IRegion2D &key, Player *player )
 	const Int ribbonY = cy - px( KEY_HEIGHT_DP / 2.0f - RIBBON_TOP_DP - RIBBON_TEXT_DP / 2.0f );
 	UnicodeString rank;
 	rank.format( u"%d", player->getRankLevel() );
-	// the GLA's ribbon is hazard yellow: its figure in dark ink, as stamped
+	// the GLA's ribbon is hazard yellow, and every side's lights up pale while points wait: its figure in dark ink there,
+	// as stamped (white on the lit ribbon was lost, review 19-1)
 	const Bool gla = strcmp( theSideSuffix, "Gla" ) == 0;
 	drawText( TEXT_RANK, rank, LABEL_DP, ribbonX, ribbonY, ALIGN_MIDDLE, ALIGN_MIDDLE,
-		gla ? GameMakeColor( 30, 22, 10, 255 ) : points > 0 ? WHITE : POWER_WORD_COLOUR );
+		gla || points > 0 ? GameMakeColor( 30, 22, 10, 255 ) : POWER_WORD_COLOUR );
 	thePointsBadge.lo.x = thePointsBadge.lo.y = thePointsBadge.hi.x = thePointsBadge.hi.y = 0;
 	thePointsBadgeCount = 0;
 	if (points <= 0)
 		return TRUE;
-	const Int badgeX = cx + px( KEY_WIDTH_DP / 2.0f + 16.0f );
-	if (!drawSideBadge( TEXT_POINTS, points, badgeX, cy ))
+	// seated on the key's top right corner, a third of it over the rim as IDLE's is, its top flush with the key's and
+	// clear of the ribbon's figure; it stood loose right of the key before (review 19-1)
+	const Real BADGE_HALF_DP = 9.0f, BADGE_OVER_DP = 6.0f;
+	const Int badgeX = cx + px( KEY_WIDTH_DP / 2.0f + BADGE_HALF_DP - BADGE_OVER_DP );
+	const Int badgeY = cy - px( KEY_HEIGHT_DP / 2.0f - BADGE_HALF_DP );
+	if (!drawSideBadge( TEXT_POINTS, points, badgeX, badgeY ))
 		return TRUE;
-	thePointsBadge = sideBadgeBox( TEXT_POINTS, points, badgeX, cy );
+	thePointsBadge = sideBadgeBox( TEXT_POINTS, points, badgeX, badgeY );
 	thePointsBadgeCount = points;
 	return TRUE;
 }
@@ -6152,7 +6184,7 @@ const char *actFace( const ContextLook &context, Bool place, Bool army, Bool rep
 }
 
 /* The crosshair's state (TouchACross<state>) from the look the arc draws, so its colour is the act key's job:
-	 red only on the one enemy the key attacks (the exact pick, never a snap), amber where it captures, blue where
+	 red on the enemy the key attacks or CONTEXT's snap holds, amber where it captures, blue where
 	 it goes in, green on your own, white where it attack-moves; plain white while placing, aiming or under a fan. */
 const char *crossState( const ContextLook &context )
 {
@@ -6164,6 +6196,20 @@ const char *crossState( const ContextLook &context )
 		case MAIN_CAPTURE:	return "Capture";
 		case MAIN_GARRISON:	return "Enter";
 		default:						break;
+	}
+	// the exact pick holds nothing the act key acts on, but the aim assist holds a target near the crosshair that
+	// CONTEXT acts on, and marks it: the crosshair wears that target's colour, so the reticle and the mark agree and a
+	// few pixels of drift off a moving enemy do not flip it back to white (review 19-1)
+	if (context.usable && snapsTo( context.target ))
+	{
+		switch (context.glyph)
+		{
+			case GLYPH_ATTACK:
+			case GLYPH_STRIKE:		return "Enemy";
+			case GLYPH_CAPTURE:		return "Capture";
+			case GLYPH_GARRISON:	return "Enter";
+			default:							break;
+		}
 	}
 	return context.target.aim == AIM_OWN ? "Own" : "Ground";
 }
@@ -6898,6 +6944,17 @@ Bool shortOf( const Item &item )
 	return item.cost > (Int)ThePlayerList->getLocalPlayer()->getMoney()->countMoney() - moneyOnTheWay();
 }
 
+/* Whether the wheel wears the lock on `item`: what cannot be had yet, its prerequisites missing or its queue full,
+	 never a thing whose only lack is money.  The bar reports a short purse as RESTRICTED as well, so a short item
+	 wore the chains of a locked one; its red price says it now, and its cameo keeps its colour (review 19-1). */
+Bool lockedOf( const Item &item )
+{
+	if (item.usable || item.progress >= 0.0f || item.job == JOB_MORE)
+		return FALSE;
+	Player *player = ThePlayerList->getLocalPlayer();
+	return !(item.thing != NULL && item.cost > 0 && shortOf( item ) && player != NULL && player->canBuild( item.thing ));
+}
+
 /// between a name and its price on the lit tag and the title
 UnicodeString priceJoiner( void )
 {
@@ -7086,14 +7143,6 @@ IRegion2D textBox( Int slot, const UnicodeString &string, Real sizeDp, Int x, In
 	 lit one at LABEL_DP anyway */
 const Real WHEEL_WORD_DP = 11.0f;
 
-/// a word's width at WHEEL_WORD_DP, as TouchControls_fitFanTitle measures
-Int wheelWordWidth( const UnicodeString &text, void * )
-{
-	Int width = 0, height = 0;
-	textOf( TEXT_TITLE_MEASURE, text, WHEEL_WORD_DP )->getSize( &width, &height );
-	return width;
-}
-
 /// `box` lies wholly inside the ring's piece from `inner` to `outer` dp between `from` and `to` degrees round the act key
 Bool boxInSlot( const IRegion2D &box, const ICoord2D &act, Real inner, Real outer, Real from, Real to )
 {
@@ -7110,10 +7159,12 @@ Bool boxInSlot( const IRegion2D &box, const ICoord2D &act, Real inner, Real oute
 	return TRUE;
 }
 
-/* An inner slot's word centred on (x, y): whole where its box lies inside the slot clear of its trim, else
-	 shortened (UIStyle::abbreviate, as the fan's title is) until it does, nothing when no shortening fits.  Kept
-	 per slot, since the shortening measures the word again for every width it tries. */
-UnicodeString slotWord( Int slot, const UnicodeString &word, const ICoord2D &act, Int x, Int y, Real from, Real to )
+/* An inner slot's word centred on (x, y): whole where its box lies inside the slot clear of its trim, else the
+	 hand-written short form (PROD, DEF) where that does, else nothing and the glyph alone.  Never cut with an
+	 ellipsis: "PR..." on a primary control read as broken (review 19-1), and the callout names the lit one whole.
+	 Kept per slot, since it measures the words again. */
+UnicodeString slotWord( Int slot, const UnicodeString &word, const UnicodeString &shortWord, const ICoord2D &act, Int x, Int y,
+	Real from, Real to )
 {
 	const Real TRIM_DP = 4.0f, TRIM_DEGREES = 1.5f;
 	static UnicodeString asked[ 2 * RADIAL_MOST ], fitted[ 2 * RADIAL_MOST ];
@@ -7123,14 +7174,15 @@ UnicodeString slotWord( Int slot, const UnicodeString &word, const ICoord2D &act
 	asked[ slot ] = word;
 	askedAt[ slot ].x = x;
 	askedAt[ slot ].y = y;
-	fitted[ slot ] = word;
 	const Real inner = WHEEL_INNER_FROM + TRIM_DP, outer = WHEEL_INNER_TO - TRIM_DP;
 	const Real first = from + TRIM_DEGREES, last = to - TRIM_DEGREES;
-	for (Int room = wheelWordWidth( word, NULL ) - px( 2.0f ); room > 0; room -= px( 2.0f ))
+	const UnicodeString tries[ 2 ] = { word, UIStyle::capitals( shortWord ) };
+	for (Int i = 0; i < 2; ++i)
 	{
-		if (boxInSlot( textBox( TEXT_RADIAL_NAME + slot, fitted[ slot ], WHEEL_WORD_DP, x, y ), act, inner, outer, first, last ))
+		fitted[ slot ] = tries[ i ];
+		if (!fitted[ slot ].isEmpty()
+			&& boxInSlot( textBox( TEXT_RADIAL_NAME + slot, fitted[ slot ], WHEEL_WORD_DP, x, y ), act, inner, outer, first, last ))
 			return fitted[ slot ];
-		fitted[ slot ] = TouchControls_fitFanTitle( word, UnicodeString::TheEmptyString, room, TheGlobalData->m_textLanguage, wheelWordWidth, NULL );
 	}
 	fitted[ slot ] = UnicodeString::TheEmptyString;
 	return fitted[ slot ];
@@ -7166,7 +7218,9 @@ void drawWheelCameo( const Item &item, const ICoord2D &act, Real from, Real to )
 	const Int x1 = cx + REAL_TO_INT( width / 2.0f ) + 1, y1 = cy + REAL_TO_INT( height / 2.0f ) + 1;
 	const Real inner = WHEEL_WINDOW_FROM * dpPixels(), outer = WHEEL_WINDOW_TO * dpPixels();
 	const Real a0 = windowFrom * PI / 180.0f, sweep = (windowTo - windowFrom) * PI / 180.0f;
-	const UnsignedInt shade = item.usable ? 255 : 120;
+	// a thing only money stands between keeps its colour: its red price says what it lacks
+	const Bool moneyOnly = !item.usable && item.progress < 0.0f && item.job != JOB_MORE && !lockedOf( item );
+	const UnsignedInt shade = item.usable || moneyOnly ? 255 : 120;
 	TheDisplay->drawImageSector( item.picture, x0, y0, x1, y1, act.x, act.y, inner, outer, a0, sweep, GameMakeColor( shade, shade, shade, 255 ) );
 	if (item.progress >= 0.0f && item.progress < 1.0f)
 	{
@@ -7185,10 +7239,42 @@ void drawWheelCameo( const Item &item, const ICoord2D &act, Real from, Real to )
 	 in its slot (a cameo masked to the window, else the side's glyph, the price at the window's end, a count on its
 	 badge, the lock on what cannot be had yet), the lit slot's raised rim, and one callout tag naming what the
 	 finger is on.  Nothing of it stands loose on the map. */
+/* The bed with its outer ring stopped after the last of `outerCount` items: the art's six pockets drawn only as far
+	 as items stand in them, cut in the gap after the last one, so a short list leaves no empty stone across the
+	 screen (review 19-1: six empty pockets of eight covered a quarter of a 16:9 screen on the GLA).  The part round
+	 the act key and under the inner ring is drawn whole.  Both pieces stay inside the art's box, as
+	 drawImageSector asks: the act key's centre is ANCHOR_DP in from the box's right and foot. */
+void drawWheelBed( const ICoord2D &act, Int outerCount )
+{
+	const Image *bed = imageNamed( "TouchAWheelBed" );
+	if (bed == NULL)
+		return;
+	if (outerCount >= WHEEL_OUTER_SLOTS)
+	{
+		drawAnchored( "TouchAWheelBed", act.x, act.y );
+		return;
+	}
+	const Real ANCHOR_DP = 48.0f;
+	const Int right = act.x + px( ANCHOR_DP ), foot = act.y + px( ANCHOR_DP );
+	const Int left = right - artPixels( bed->getImageWidth() ), top = foot - artPixels( bed->getImageHeight() );
+	const Real dp = dpPixels(), RADIANS = PI / 180.0f;
+	const Real split = (WHEEL_INNER_TO + WHEEL_OUTER_FROM) / 2.0f * dp;		// the gap between the two rings
+	const Real reach = (Real)min( act.x - left, act.y - top );
+	const Color color = faded( theKeyAlpha );
+	// round the act key and under the inner ring: 165 to 285 degrees keeps a 143 dp reach inside the 48 dp anchor
+	TheDisplay->drawImageSector( bed, left, top, right, foot, act.x, act.y, 0.0f, split, 165.0f * RADIANS, 120.0f * RADIANS, color );
+	if (outerCount <= 0)
+		return;
+	// the outer ring from just before its first pocket (175 degrees: its full reach still inside the anchor) to the
+	// gap after its last item
+	const Real end = 180.0f + 90.0f * outerCount / WHEEL_OUTER_SLOTS;
+	TheDisplay->drawImageSector( bed, left, top, right, foot, act.x, act.y, split, reach, 175.0f * RADIANS, (end - 175.0f) * RADIANS, color );
+}
+
 void drawWheel( const FanView &view )
 {
 	const ICoord2D act = view.ring[ 0 ].origin;
-	drawAnchored( "TouchAWheelBed", act.x, act.y );
+	drawWheelBed( act, view.ring[ view.inner ? 1 : 0 ].count );
 	const Int innerSlots = wheelInnerSlots( view.shown[ 0 ].count );
 	if (view.inner)
 	{
@@ -7216,18 +7302,19 @@ void drawWheel( const FanView &view )
 			const Int slot = level * RADIAL_MOST + place;
 			if (inner)
 			{
-				// a category: its glyph out on the slot's middle line and its word in from it, so the word stands under
-				// the glyph on the upright slots and beside it on the low ones (a word straight under the glyph drops
-				// out of a tilted slot), whole where it fits inside the slot, else shortened to fit
-				const ICoord2D glyphAt = wheelPoint( act, WHEEL_INNER_FROM + 50.0f, middle );
-				drawItemGlyph( item.glyph, glyphAt.x, glyphAt.y, 24.0f, !item.usable );
-				const ICoord2D wordAt = wheelPoint( act, WHEEL_INNER_FROM + 21.0f, middle );
-				const UnicodeString label = slotWord( slot, itemLabel( item ), act, wordAt.x, wordAt.y, from, to );
+				// a category: its glyph in on the slot's middle line and its word out from it, where the slot is wide
+				// enough for four letters across a tilted slot (a word in at 87 dp held one letter and an ellipsis there);
+				// whole where it fits inside the slot, else the short form, else the glyph alone
+				const ICoord2D glyphAt = wheelPoint( act, WHEEL_INNER_FROM + 27.0f, middle );
+				drawItemGlyph( item.glyph, glyphAt.x, glyphAt.y, 22.0f, !item.usable );
+				const ICoord2D wordAt = wheelPoint( act, WHEEL_INNER_FROM + 53.0f, middle );
+				const UnicodeString label = slotWord( slot, itemLabel( item ), item.shortName, act, wordAt.x, wordAt.y, from, to );
 				drawText( TEXT_RADIAL_NAME + slot, label, WHEEL_WORD_DP, wordAt.x, wordAt.y, ALIGN_MIDDLE, ALIGN_MIDDLE, item.usable ? WHITE : DIM );
 				if (item.badge >= 0)
 				{
-					const ICoord2D at = wheelPoint( act, WHEEL_INNER_TO - 12.0f, middle );
-					drawSideBadge( TEXT_RADIAL_BADGE + slot, item.badge, at.x, at.y );
+					// on the glyph's top right corner, as IDLE's count sits on its key
+					const Int corner = px( 11.0f );
+					drawSideBadge( TEXT_RADIAL_BADGE + slot, item.badge, glyphAt.x + corner, glyphAt.y - corner );
 				}
 				if (isLit)
 				{
@@ -7245,17 +7332,18 @@ void drawWheel( const FanView &view )
 				const ICoord2D at = wheelPoint( act, (WHEEL_WINDOW_FROM + WHEEL_WINDOW_TO) / 2.0f, middle );
 				drawItemGlyph( item.glyph, at.x, at.y, 28.0f, !item.usable );
 			}
-			if (!item.usable && item.progress < 0.0f && item.job != JOB_MORE)
+			if (lockedOf( item ))
 			{
 				const ICoord2D at = wheelPoint( act, (WHEEL_WINDOW_FROM + WHEEL_WINDOW_TO) / 2.0f, middle );
 				drawCentred( "TouchALock", at.x, at.y );
 			}
 			if (item.cost > 0)
 			{
-				// the price in the side's gold at the window's rim, red when short; no plate, the text's shadow is enough
+				// the price in the side's gold at the window's rim, red when short, keyed out of the cameo by a dark
+				// outline all round it (a drop shadow alone lost "$2,000" on a pale building, review 19-1)
 				const ICoord2D at = wheelPoint( act, WHEEL_PRICE_AT, middle );
 				const Color ink = shortOf( item ) ? GameMakeColor( 255, 110, 90, 255 ) : GameMakeColor( 242, 194, 48, 255 );
-				drawText( TEXT_RADIAL_NAME + slot, priceOf( item ), LABEL_DP, at.x, at.y, ALIGN_MIDDLE, ALIGN_MIDDLE, ink );
+				drawOutlinedText( TEXT_RADIAL_NAME + slot, priceOf( item ), LABEL_DP, at.x, at.y, ink );
 			}
 			if (item.badge >= 0)
 			{
@@ -7316,7 +7404,7 @@ void drawWheel( const FanView &view )
 		drawPlate( box );
 	const Int textTop = (box.lo.y + box.hi.y - height) / 2;
 	if (category != NULL)
-		category->draw( box.lo.x + pad, textTop, DIM, SHADOW );
+		category->draw( box.lo.x + pad, textTop, GameMakeColor( 168, 176, 188, 255 ), SHADOW );	// dim, yet readable on the glass
 	theLitCategoryShown = category != NULL;
 	const Int nameLeft = box.lo.x + pad + categoryWidth;
 	name->draw( nameLeft, textTop, WHITE, SHADOW );

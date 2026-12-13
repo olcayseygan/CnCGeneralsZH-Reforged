@@ -10235,24 +10235,48 @@ GUI:TouchProduction
 "PRODUCTION"
 END
 
+GUI:TouchProduction_Short
+"PROD"
+END
+
 GUI:TouchDefence
 "DEFENSE"
+END
+
+GUI:TouchDefence_Short
+"DEF"
 END
 
 GUI:TouchSupport
 "SUPPORT"
 END
 
+GUI:TouchSupport_Short
+"SUPP"
+END
+
 GUI:TouchInfantry
 "INFANTRY"
+END
+
+GUI:TouchInfantry_Short
+"INF"
 END
 
 GUI:TouchVehicles
 "VEHICLES"
 END
 
+GUI:TouchVehicles_Short
+"VEH"
+END
+
 GUI:TouchAircraft
 "AIRCRAFT"
+END
+
+GUI:TouchAircraft_Short
+"AIR"
 END
 
 GUI:TouchWorker

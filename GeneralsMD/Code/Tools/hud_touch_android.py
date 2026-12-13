@@ -361,10 +361,14 @@ class Art:
         im.paste(icon(kind, N), (int(round((cx + self.pad) * self.S - N / 2)), int(round((cy + self.pad) * self.S - N / 2))))
         return np.array(im) > 127
 
-    def emboss(self, kind, cx, cy, size, lit=None, dim=False, k=1.0):
-        """A glyph pressed out of the surface in the side's finish (sprayed stencil paint on the GLA)."""
+    def emboss(self, kind, cx, cy, size, lit=None, dim=False, k=1.0, fade=1.0):
+        """A glyph pressed out of the surface in the side's finish (sprayed stencil paint on the GLA).  fade below 1
+        mixes its colour toward the glass and lowers it, as a glyph seen faintly."""
         m = self.glyph(kind, cx, cy, size)
         mat = self.side["glyph_dim"] if dim else self.side["glyph"]
+        if fade < 1.0:
+            mat = (tuple(int(v * fade + g * (1 - fade)) for v, g in zip(mat[0], self.side["glass"][0])),) + mat[1:]
+            k *= fade
         if lit and not dim:
             mat = (tuple(min(255, int(v * 0.55 + c * 0.55)) for v, c in zip(mat[0], lit)),) + mat[1:]
         if self.side["glyph_kind"] == "spray":
@@ -393,7 +397,7 @@ class Art:
         self.emit += m[..., None] * np.array(rgb, np.float32) * 0.8 * k
         return m
 
-    def hatch(self, m, step_dp=3.4):
+    def hatch(self, m, step_dp=5.0):
         """B's passive key: a slot cover over the well, raised bars of the face's steel slanting across the glass, so
         a key with nothing to do reads as shut on dark ground, not by its grey glyph alone (dark slashes on dark glass
         did not show at the key's size)."""
@@ -900,8 +904,15 @@ def key_art(side, size_dp, kind, glyph, face=225, seed=0, state="", lit=None, ov
     if overlay:
         return key_overlay(a, well, overlay)
     a.sink(well, 4.4 if state == "P" else 3.4, 1.6, P["glass"])
+    gsize = r * (1.0 if kind == "cmd" else 0.92)
     if state == "I":
-        a.hatch(well)
+        # the cover's bars round the glyph, never through it: the glyph stands clear on the dark glass inside a
+        # 1.6 dp margin, faded, so the key reads as a shut slot and not as a screen-door filter (review 19-1)
+        clear = np.zeros(well.shape, bool)
+        if glyph:
+            gm = a.glyph(glyph, r, r, gsize)
+            clear = gm | (a.dist(~gm, "edt") < 1.6 * K)
+        a.hatch(well & ~clear)
     if state == "L":
         a.ring_glow(r, r, r * 0.66, 1.4 * K, AMBER, k=0.9)
     if state == "R":
@@ -909,7 +920,7 @@ def key_art(side, size_dp, kind, glyph, face=225, seed=0, state="", lit=None, ov
         a.glow(ring, RED, 0.9, 1.6)
     glit = {"P": P["accent"], "L": AMBER, "R": RED}.get(state, lit)
     if glyph:           # None: a bare body, the code lays the side's Glyph<G> on it (CONTEXT, whose job changes)
-        a.emboss(glyph, r, r, r * (1.0 if kind == "cmd" else 0.92), lit=glit, dim=(state == "I"))
+        a.emboss(glyph, r, r, gsize, lit=glit, dim=(state == "I"), fade=0.55 if state == "I" else 1.0)
     return a.render()
 
 
@@ -925,16 +936,18 @@ def key_overlay(a, well, kind):
     r = a.w / 2
     wf = well.astype(np.float32)
     inward = a.dist(well, "edt") / K                         # dp in from the well's edge
-    rim = (well & (inward < 2.0)).astype(np.float32)
+    # the lit rim 3.2 dp wide along the well's edge, so the charged share reads at a glance (review 19-1: 2 dp was a
+    # sliver at twelve o'clock); the shade at 55% so the glyph still shows through a power just begun
+    rim = (well & (inward < 3.2)).astype(np.float32)
     bright = tuple(min(255, int(v * 0.6 + 255 * 0.4)) for v in P["accent"])
     layers = []
     if kind == "Shade":
-        layers.append((wf * 0.68, (0, 0, 0)))
+        layers.append((wf * 0.55, (0, 0, 0)))
     else:
         halo = np.clip(ndi.gaussian_filter(rim, 1.6 * K * S) * 1.8, 0, 1) * wf
         if kind == "Ready":
             layers.append((wf * 0.18, P["accent"]))
-        layers.append((halo * (0.55 if kind == "Sweep" else 0.85), P["accent"]))
+        layers.append((halo * (0.7 if kind == "Sweep" else 0.85), P["accent"]))
         layers.append((rim, bright))
         if kind == "Ready":
             band = np.exp(-((((a.X - r) + (a.Y - r)) + r * 0.35) / (r * 0.14)) ** 2) * wf
@@ -954,12 +967,14 @@ def key_overlay(a, well, kind):
 
 # ---------------------------------------------------------------------------------------------- the act housing
 FACES = {   # face: (glyph, colour, lit)
-    "Ground": ("attack", "accent", False), "Own": ("army", "accent", True), "Enemy": ("attack", "red", True),
+    # Ground is attack-move, the chevrons in the sight's ring, so it differs from Enemy's reticle by shape as well as
+    # by colour; Cancel is the mockup's red ring with a pale red X on every side (review 19-1)
+    "Ground": ("amove", "accent", False), "Own": ("army", "accent", True), "Enemy": ("attack", "red", True),
     "Capture": ("capture", "amber", True), "Enter": ("enter", "accent", True), "Repair": ("repair", "amber", True),
     "Rally": ("rally", "accent", True), "Place": ("place", "green", True), "Fire": ("powers", "red", True),
-    "Cancel": ("cancel", "steel", False),
+    "Cancel": ("cancel", "red", True),
 }
-STEEL = (176, 182, 190)       # the cancel X under an open wheel: plain steel, no glow (review 18-2)
+STEEL = (176, 182, 190)
 
 
 def face_colour(side, key):
@@ -1518,13 +1533,19 @@ def rank_key(side, lit):
     m = rank_glyph_mask(a, side, d(22), h / 2, d(28))
     p = np.clip(a.dist(m, "edt") / (0.6 * K), 0, 1)
     a.hgt += (1.0 * K * p).astype(np.float32)
-    a.material(m, P["glyph"] if lit else P["glyph_dim"])
+    # lit while a point waits: the rank sign turns gold and the key's rim glows in the side's light, as a power's
+    # ready glow does, so the plate itself says there is something to spend (review 19-1)
+    a.material(m, (GOLD, "gold", 1.0, 34) if lit else P["glyph_dim"])
     tab = [(w - d(23), d(4)), (w - d(5), d(4)), (w - d(5), d(38)), (w - d(14), d(33)), (w - d(23), d(38))]
     tm = a.mask([tab])
     a.layer(tm, 1.8, 0.8, P["trim_lit"] if lit else P["trim"])
     if lit:
         a.glow(tm, P["accent"], 0.35, 1.2)
-        a.glow(m, P["accent"], 0.3, 1.4)
+        a.glow(m, GOLD, 0.45, 1.4)
+        a.emit[m] += np.array(GOLD, np.float32) * 0.2
+        rim = key & (a.dist(key, "edt") < 2.2 * K)
+        a.paint(rim, P["trim_lit"], 0.0)
+        a.glow(rim, P["accent"], 0.8, 1.8)
     return a.render()
 
 
@@ -1722,8 +1743,11 @@ def pill(side, kind):
         a.paint(D > 1.4 * K, (GOLD, "gold", 0.9, 34))
         a.sink(D > 3.0 * K, 0.6, 0.6, ((214, 164, 34), "gold", 0.6, 24))
     else:
+        # the +N chip a filled plate of the side's lit trim, its face a shade deeper so the white figure reads: a
+        # hollow ring read as a bracket on the USA's tray (review 19-1)
         D = a.layer(m, 2.0, 1.0, P["trim_lit"])
-        a.sink(D > 1.6 * K, 1.4, 0.6, P["glass"])
+        deep = tuple(int(v * 0.45) for v in P["trim_lit"][0])
+        a.sink(D > 1.6 * K, 0.6, 0.6, (deep,) + P["trim_lit"][1:])
     img = a.render(shadow=False)
     return dict(zip((kind + "L", kind + "C", kind + "R"), three(img, int(d(9)))))
 

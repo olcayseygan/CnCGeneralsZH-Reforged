@@ -37,7 +37,10 @@ final class Servers {
     }
 
     private static final String SERVERS_PATH = "/api/online/servers";
-    private static final int PING_TIMEOUT_MS = 3000, LIST_TIMEOUT_MS = 5000, LIST_LIMIT = 1 << 20;
+    // The site answers the server list slowly -- measured at about 25 seconds -- and a short wait
+    // reads as "no internet": the list comes back empty and ONLINE stays disabled.  The fetch
+    // runs off the UI thread, so the longer wait costs nothing while it is down.
+    private static final int PING_TIMEOUT_MS = 3000, LIST_TIMEOUT_MS = 45000, LIST_LIMIT = 1 << 20;
     // A list longer than this is the site gone wrong, not a fleet; the rest read as not answering.
     private static final int MAX_PINGED = 16;
     // The host goes onto the game's command line, split on spaces: names and IPv4 only.

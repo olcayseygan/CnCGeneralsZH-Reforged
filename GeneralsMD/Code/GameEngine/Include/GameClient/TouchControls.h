@@ -104,9 +104,10 @@ IRegion2D TouchControls_focusArea( Int width, Int height );
 /// their keys, the mode's chip, Direct Strike's strip and a fan's title plate.  Returns how many
 Int TouchControls_permanentRects( Int width, Int height, IRegion2D *rects, Int most );
 
-/// The open fan's first level, item centres in screen pixels into `centres` (at most `most`), in the fan's own
-/// order; 0 with no fan up.  For a drill on the -control port, which presses an item where it stands
-Int TouchControls_fanItems( ICoord2D *centres, Int most );
+/// The open fan's first level (`level` 0) or its open second level (1), item centres in screen pixels into
+/// `centres` (at most `most`), in the fan's own order; 0 with no fan or no such level up.  For a drill on the
+/// -control port, which presses an item where it stands
+Int TouchControls_fanItems( ICoord2D *centres, Int most, Int level = 0 );
 
 /// What the last drawing pass showed of the open fan's lit item, in screen pixels: its tag with the price
 /// beside it into `litTag`, the title plate at the top (drawn when that tag found no clear side, or for an

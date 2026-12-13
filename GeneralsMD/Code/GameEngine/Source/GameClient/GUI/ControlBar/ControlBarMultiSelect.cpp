@@ -34,6 +34,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "Common/MessageStream.h"
+#include "Common/NameKeyGenerator.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Upgrade.h"
 #include "GameClient/GameText.h"
@@ -263,8 +264,28 @@ static void portraitBarTooltip( GameWindow *window, WinInstanceData *instData, U
 	* release, so nothing can go stale.  Everything else goes on to the wall the .wnd gave the HUD,
 	* which lets go of that world press. */
 //-------------------------------------------------------------------------------------------------
+/// the phone tray's queue cell that shows and holds an entry at screen (x, y), or NULL.  The right HUD
+/// stands over the card and so over the queue's window: a tap meant for a cell comes here first
+static GameWindow *queueCellAt( Int x, Int y )
+{
+	for( Int i = 0; i < MAX_BUILD_QUEUE_BUTTONS; i++ )
+	{
+		AsciiString name;
+		name.format( "ControlBar.wnd:ButtonQueue%02d", i + 1 );
+		GameWindow *cell = TheWindowManager->winGetWindowFromId( NULL, TheNameKeyGenerator->nameToKey( name ) );
+		GameWindow *queue = cell != NULL ? cell->winGetParent() : NULL;
+		if( queue != NULL && !queue->winIsHidden() && !cell->winIsHidden() && TheWindowManager->isEnabled( cell )
+				&& cell->winPointInWindow( x, y ) )
+			return cell;
+	}
+	return NULL;
+}
+
 WindowMsgHandledType ControlBar_portraitBarInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
+	// a phone tray's queue cell under the click: the cell's own press, which takes its entry back (the
+	// last cell, standing for the queue's tail, the last entry)
+	GameWindow *queueCell = NULL;
 	// the phone's card is its bounds: the world shows above the label plate, beside the medallion's
 	// top, and a click there is the world's
 	if( TheControlBar->hasSelectionCard() && msg >= GWM_LEFT_DOWN && msg <= GWM_RIGHT_DRAG )
@@ -276,8 +297,14 @@ WindowMsgHandledType ControlBar_portraitBarInput( GameWindow *window, UnsignedIn
 		const Bool onPlate = x >= hud.labelPlate.lo.x && x < hud.labelPlate.hi.x && y >= hud.labelPlate.lo.y && y < hud.labelPlate.hi.y;
 		// the phone's tray stands over the bar on open world, so it holds a click only on a type tile
 		const Bool onTile = hud.phone && TheControlBar->multiSelectTileAt( x, y ) >= 0;
-		if( !onMedallion && !onPlate && !onTile )
+		queueCell = hud.phone ? queueCellAt( x, y ) : NULL;
+		if( !onMedallion && !onPlate && !onTile && queueCell == NULL )
 			return MSG_IGNORED;
+	}
+	if( queueCell != NULL && msg == GWM_LEFT_UP && !TheSelectionTranslator->isLeftMouseButtonDown() )
+	{
+		TheControlBar->processContextSensitiveButtonClick( queueCell, GBM_SELECTED );
+		return GameWinBlockInput( window, msg, mData1, mData2 );
 	}
 
 	// the click's own position, which the window manager packed into mData1: the cursor's

@@ -309,6 +309,7 @@ enum Job
 	JOB_CAPTURE,			///< one infantry of `thing`'s kind, the nearest able one
 	JOB_QUEUE_UNIT,		///< one `thing` queued, in `object` or in a factory the logic picks
 	JOB_QUEUE_UPGRADE,	///< `button`'s upgrade researched in `object`
+	JOB_CANCEL,				///< an entry of `object`'s line taken back: production `value` (`category` 0) or upgrade key `value` (1)
 	JOB_ABILITY,			///< `button`'s power, one that wants no target, used by `object`
 	JOB_REPAIR,				///< `object` repaired by a builder the logic picks
 	JOB_SELL,					///< `object` sold
@@ -1546,6 +1547,14 @@ void giveUpgrade( ObjectID building, const CommandButton *button )
 	msg->appendIntegerArgument( button->getUpgradeTemplate()->getUpgradeNameKey() );
 }
 
+/// a JOB_CANCEL item's entry taken back, refund and all: the production strip's cancel, the producer named
+void giveCancel( const Item &item )
+{
+	GameMessage *msg = TheMessageStream->appendMessage( item.category == 0 ? GameMessage::MSG_CANCEL_UNIT_CREATE : GameMessage::MSG_CANCEL_UPGRADE );
+	msg->appendIntegerArgument( item.value );
+	msg->appendObjectIDArgument( item.object );
+}
+
 /// the bar's press of a power that wants no target (a battle plan): used by `holder` alone, nobody selected
 void giveAbility( ObjectID holder, const CommandButton *button )
 {
@@ -1959,8 +1968,8 @@ void fillGrouped( Fan &fan, const Fan &all, Int groupCount, const char *const *w
 			addItem( fan, JOB_OPEN, word( words[ group ] ), glyphs[ group ] ).category = group;
 }
 
-/// ÜRET's kinds of unit, which are its kinds of factory
-enum UnitGroup { UNITS_INFANTRY, UNITS_VEHICLES, UNITS_AIRCRAFT, UNIT_GROUPS };
+/// ÜRET's kinds of unit, which are its kinds of factory; UNITS_QUEUE is its CANCEL, every line's entries
+enum UnitGroup { UNITS_INFANTRY, UNITS_VEHICLES, UNITS_AIRCRAFT, UNIT_GROUPS, UNITS_QUEUE = UNIT_GROUPS };
 const char *const theUnitGroupWords[ UNIT_GROUPS ] = { "GUI:TouchInfantry", "GUI:TouchVehicles", "GUI:TouchAircraft" };
 const Glyph theUnitGroupGlyphs[ UNIT_GROUPS ] = { GLYPH_INFANTRY, GLYPH_PRODUCE, GLYPH_STRIKE };
 
@@ -1986,11 +1995,49 @@ Int buildGroupOf( const ThingTemplate *thing )
 	return thing->isKindOf( KINDOF_FS_BASE_DEFENSE ) ? BUILD_DEFENCE : BUILD_SUPPORT;
 }
 
+/* One building's line for ÜRET's CANCEL, its last entry first, the head's progress on its arc: what the
+	 production strip on the desktop lists and takes back at a right click, the producer named. */
+void addLineEntries( Object *obj, void *userData )
+{
+	Fan &fan = *(Fan *)userData;
+	ProductionUpdateInterface *production = obj->getProductionUpdateInterface();
+	if (production == NULL || obj->isEffectivelyDead())
+		return;
+	const ProductionEntry *entries[ FAN_MOST ];
+	Int count = 0;
+	for (const ProductionEntry *entry = production->firstProduction(); entry != NULL && count < FAN_MOST; entry = production->nextProduction( entry ))
+		entries[ count++ ] = entry;
+	while (count > 0)
+	{
+		const ProductionEntry *entry = entries[ --count ];
+		const ThingTemplate *made = entry->getProductionType() == PRODUCTION_UNIT ? entry->getProductionObject() : NULL;
+		const UpgradeTemplate *upgrade = entry->getProductionType() == PRODUCTION_UPGRADE ? entry->getProductionUpgrade() : NULL;
+		if (made == NULL && upgrade == NULL)
+			continue;
+		Item &item = made != NULL
+			? addItem( fan, JOB_CANCEL, made->getDisplayName(), GLYPH_PRODUCE, made->getButtonImage() )
+			: addItem( fan, JOB_CANCEL, TheGameText->fetch( upgrade->getDisplayNameLabel() ), GLYPH_UPGRADE, upgrade->getButtonImage() );
+		item.thing = made;
+		item.object = obj->getID();
+		item.category = made != NULL ? 0 : 1;
+		item.value = made != NULL ? (Int)entry->getProductionID() : (Int)upgrade->getUpgradeNameKey();
+		if (count == 0)
+			item.progress = entry->getPercentComplete() / 100.0f;
+	}
+}
+
 /* ÜRET's fan (`structures` FALSE) or İNŞA's: every unit your factories offer, or every structure your
-	 builders do, in their groups.  A unit carries its lines. */
+	 builders do, in their groups.  A unit carries its lines.  While anything of yours is in a line, ÜRET's
+	 first level ends in CANCEL (gap 1 of PHONE-HUD-PLAN.md), whose items are every entry, each line's last
+	 first: letting go on one takes it back. */
 void fillMakeable( const Item *category, Bool structures, Fan &fan )
 {
 	Player *player = ThePlayerList->getLocalPlayer();
+	if (!structures && category != NULL && category->category == UNITS_QUEUE)
+	{
+		player->iterateObjects( addLineEntries, &fan );
+		return;
+	}
 	std::vector< GroupPanelBuildable > list;
 	if (structures)
 		GroupPanel_gatherConstructible( player, list );
@@ -2031,6 +2078,17 @@ void fillMakeable( const Item *category, Bool structures, Fan &fan )
 	for (Int i = 0; i < fan.count; ++i)
 		if (fan.items[ i ].job == JOB_QUEUE_UNIT)
 			showLine( fan.items[ i ], NULL );
+	if (structures || category != NULL)
+		return;
+	Fan line;
+	line.count = 0;
+	player->iterateObjects( addLineEntries, &line );
+	if (line.count > 0)
+	{
+		Item &cancel = addItem( fan, JOB_OPEN, word( "GUI:TouchCancel" ), GLYPH_CLOSE );
+		cancel.category = UNITS_QUEUE;
+		cancel.badge = line.count;
+	}
 }
 
 /// what a power on the tray fires from: its most ready holder, as the tray asks
@@ -3719,6 +3777,7 @@ void doItem( const Item &item, Bool rested )
 	switch (item.job)
 	{
 		case JOB_QUEUE_UPGRADE:		giveUpgrade( item.object, item.button ); return;
+		case JOB_CANCEL:					giveCancel( item ); return;
 		case JOB_ABILITY:					giveAbility( item.object, item.button ); return;
 		case JOB_REPAIR:					giveRepair( item.object ); return;
 		case JOB_SELL:						giveSell( item.object ); return;
@@ -4006,7 +4065,7 @@ void liftFan( const Grab &grab, Int x, Int y )
 }
 
 /* A tap while a fan stands open: on an item it picks it (a category opens, More turns its page, a
-	 unit queues one and the fan stays); anywhere else the fan closes, and only a tap on its own key is
+	 unit queues one or an entry goes back and the fan stays); anywhere else the fan closes, and only a tap on its own key is
 	 the fan's. */
 Bool tapOpenFan( Int x, Int y )
 {
@@ -4031,6 +4090,7 @@ Bool tapOpenFan( Int x, Int y )
 				theFan.opened = -1;
 			return TRUE;
 		case JOB_QUEUE_UNIT:
+		case JOB_CANCEL:					// the fan stays, for the next unit or the next entry back
 			if (item.usable)
 				queueItem( item );
 			return TRUE;
@@ -6663,14 +6723,14 @@ Int TouchControls_permanentRects( Int width, Int height, IRegion2D *rects, Int m
 	return count;
 }
 
-Int TouchControls_fanItems( ICoord2D *centres, Int most )
+Int TouchControls_fanItems( ICoord2D *centres, Int most, Int level )
 {
-	if (!fanShown())
+	if (!fanShown() || level < 0 || level > 1)
 		return 0;
 	const FanView view = viewFan();
 	Int count = 0;
-	for (; count < view.ring[ 0 ].count && count < most; ++count)
-		centres[ count ] = view.ring[ 0 ].centre[ count ];
+	for (; count < view.ring[ level ].count && count < most; ++count)
+		centres[ count ] = view.ring[ level ].centre[ count ];
 	return count;
 }
 

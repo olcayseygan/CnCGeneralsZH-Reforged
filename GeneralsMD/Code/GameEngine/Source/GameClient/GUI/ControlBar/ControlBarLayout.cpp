@@ -527,9 +527,8 @@ void ControlBar::layoutSelectionCard( const HudLayoutRects &hud )
 			hideForLayout( m_rightHUDUpgradeCameos[ i ] );
 	}
 
-	// a factory's queue in the tray, ButtonQueue01.. left to right, its Classic well art off.
-	// ponytail: the tray holds six at most, so the queue's later entries do not show (and cannot be
-	// cancelled from here); a "+3" if the owner wants them (todo #1181)
+	// a factory's queue in the tray, ButtonQueue01.. left to right, its Classic well art off.  The tray
+	// holds six at most; a longer queue's tail stands on the last cell with its count (populateBuildQueue)
 	GameWindow *queue = m_contextParent[ CP_BUILD_QUEUE ];
 	if( queue != NULL )
 	{

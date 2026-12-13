@@ -913,6 +913,15 @@ static void replyStatus( void )
 		snprintf( spot, sizeof( spot ), "%s[%d,%d]", i ? "," : "", fanItems[ i ].x, fanItems[ i ].y );
 		fan += spot;
 	}
+	// and its open second level, so a drill lets go on a category's item where it is drawn
+	const Int fanTwoCount = TouchControls_fanItems( fanItems, 16, 1 );
+	fan += "],\"fanTwo\":[";
+	for (Int i = 0; i < fanTwoCount; ++i)
+	{
+		char spot[ 32 ];
+		snprintf( spot, sizeof( spot ), "%s[%d,%d]", i ? "," : "", fanItems[ i ].x, fanItems[ i ].y );
+		fan += spot;
+	}
 	fan += "]";
 	// what the phone's CONTEXT key aims at, the aim assist's snap included, and whether it is lit for it
 	// and what the exact pick alone finds there, so a drill can tell a snap from a hit

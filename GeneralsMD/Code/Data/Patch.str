@@ -10303,8 +10303,20 @@ GUI:TouchForce
 "FORCE"
 END
 
+GUI:TouchForce_Short
+"FIRE"
+END
+
 GUI:TouchRoute
 "ROUTE"
+END
+
+GUI:TouchRoute_Short
+"PATH"
+END
+
+GUI:TouchCharge
+"CHARGE"
 END
 
 GUI:TouchCancel

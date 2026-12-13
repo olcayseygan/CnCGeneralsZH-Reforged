@@ -15,13 +15,16 @@ MappedImages/HandCreated/ReforgedHudTouchAndroid<Side>.ini.  Where each piece st
 
     ActBody, ActFace<F>   centred on the act key's centre; the body is the corner housing (radius 60, grown square
                           into the screen's corner), a face is the lens and its trim ring cut from the same housing
-                          painted for F and feathered at its edge, laid over the body: Ground (attack-move), Own
-                          (the army), Enemy, Capture, Enter, Repair, Rally, Place, Fire (an aimed power), Cancel.
-                          The face's one short word is the code's, under the glyph at ACT_WORD_DP below the centre.
+                          painted for F, ending where its trim ring's shape ends (glow and feather follow the ring,
+                          never a disc), laid over the body: Ground (attack-move), Own (the army), Enemy, Capture,
+                          Enter, Repair, Rally, Place, Fire (an aimed power), Cancel (under an open wheel).
+                          The glyph (ACT_GLYPH dp) and the code's one-line word under it at ACT_WORD_DP stand as
+                          one group on the lens's middle.
     Key<K>{,P,I}          centred on the key: Select, Move, Stop, Cancel 48 dp; Team, Build, Units, Powers 54 dp
                           with the lip on the side their wheel opens (OUTER's angles); Alert{,P,I,L,R} and
                           Idle{,P,I} 48 dp (L a fresh alert's amber ring, R an alarm's red rim, beaten by the code).
                           P is pressed (the well sunk deeper, the glyph lit), I passive (dim glyph, hatched well).
+    PipBase               centred on a 48 dp key's rim at 45 degrees (ALERT's lower right): home, its hold.
     Rails                 the two curved tracks the keys stand on; anchored like the wheel pieces below.
     Stick, Knob{,P}       centred on the stick: the base for a 60 dp radius stick with its direction notches cut
                           in the rim and a see-through floor, the knob 52 dp.
@@ -33,7 +36,8 @@ MappedImages/HandCreated/ReforgedHudTouchAndroid<Side>.ini.  Where each piece st
                           WheelInner<n> the inner ring of n (2, 3 or 4) category slots (INNER_RING).
     WheelLitOuter<i>, WheelLitInner<n>_<i>
                           a lit slot's raised trim, centred on the slot's middle (radius (r0 + r1) / 2, the
-                          slot's middle angle), transparent inside so the cameo shows.
+                          slot's middle angle): the bright rim, its glow round it, a band of light fading in over
+                          the cameo, a shadow under it for the lift; see-through inside so the cameo shows.
     Lock                  the lock chain and padlock, centred on a locked slot's window.
     Tag{L,C,R}            the lit item's name plate, a 3-slice 26 dp tall; R ends in the pointer.
     Ribbon{Wide,Compact}  the top left plate, its top left corner on the screen's: minimap glass at
@@ -47,7 +51,8 @@ MappedImages/HandCreated/ReforgedHudTouchAndroid<Side>.ini.  Where each piece st
                           the menu key's gear socket to the screen's right edge.
     Rail, RailThumb       the slim zoom rail (22 x 150 dp) and its thumb; Compass the N strip (120 x 24 dp).
     Badge{L,C,R}, Chip{L,C,R}
-                          the gold count badge and the tray's +N chip, 3-slices 18 dp tall, no shadow.
+                          the gold count badge (IDLE's count seated on its rim; the code writes the figure in dark
+                          ink) and the tray's +N chip, 3-slices 18 dp tall, no shadow.
     Sheet{TL,T,TR,L,C,R,BL,B,BR}, Well{...}, SheetKey{,L,Prime}{L,C,R}
                           the map and menu sheets filling the safe area (9-slice, flush with the top), the big
                           map's bezel, and the sheets' row keys (3-slice, 56 dp tall: plain, lit, the one primary).
@@ -82,8 +87,9 @@ CODE = {"America": "usa", "China": "china", "Gla": "gla"}
 SAFE_SIDE, SAFE_FOOT = 36, 18
 RH = 60                         # the act housing's radius round the act key's centre
 LENS = 0.70                     # the lens's radius, a share of RH
-ACT_GLYPH_DP = 17               # the face's glyph (30 dp) stands this far over the centre
-ACT_WORD_DP = 13                # and the code's word this far under it (TouchControls' drawArc)
+ACT_GLYPH = 40                  # the face's glyph, dp square: glyph and word stand as one group on the lens's middle
+ACT_GLYPH_DP = 10               # the glyph this far over the centre
+ACT_WORD_DP = 20                # and the code's one-line word this far under it (TouchControls' ACT_WORD_DP)
 CMD, WHL, PAD = 48, 54, 8       # a command key, a wheel key, the shadow's room round a piece
 R1, R2, RAIL_W = 94, 142, 14    # the rails' radii from the act centre and their width
 INNER = {"Select": 191, "Move": 225, "Stop": 259}
@@ -106,7 +112,7 @@ SIDES = {
         face2=((92, 104, 122), "brushed", 0.45, 22), trim=((52, 82, 190), "enamel", 0.7, 40),
         trim_lit=((96, 146, 255), "enamel", 0.8, 40), stud=((176, 184, 196), "brushed", 0.8, 30),
         glass=((14, 20, 30), "glass", 0.9, 70), floor=((20, 28, 40), "brushed", 0.3, 20),
-        glyph=((200, 214, 234), "brushed", 0.8, 34), glyph_dim=((88, 96, 108), "brushed", 0.4, 20), glyph_kind="stamp",
+        glyph=((200, 214, 234), "brushed", 0.8, 34), glyph_dim=((136, 146, 160), "brushed", 0.4, 20), glyph_kind="stamp",
         accent=(110, 186, 255), ink=(236, 242, 250), paint="enamel"),
     "china": dict(
         metric="cheb",
@@ -114,7 +120,7 @@ SIDES = {
         face2=((90, 80, 70), "cast", 0.35, 18), trim=((164, 30, 22), "lacquer", 1.0, 70),
         trim_lit=((226, 56, 36), "lacquer", 1.0, 70), stud=((222, 172, 66), "gold", 1.0, 34),
         glass=((30, 12, 10), "glass", 0.9, 70), floor=((40, 16, 14), "lacquer", 0.6, 40),
-        glyph=((226, 178, 70), "gold", 1.0, 34), glyph_dim=((104, 84, 50), "cast", 0.4, 20), glyph_kind="cast",
+        glyph=((226, 178, 70), "gold", 1.0, 34), glyph_dim=((156, 126, 74), "cast", 0.4, 20), glyph_kind="cast",
         accent=(255, 196, 82), ink=(250, 236, 206), paint="lacquer"),
     "gla": dict(
         metric="edt",
@@ -122,7 +128,7 @@ SIDES = {
         face2=((116, 96, 66), "scrap", 0.25, 12), trim=((204, 158, 40), "paint", 0.3, 14),
         trim_lit=((246, 196, 70), "paint", 0.4, 16), stud=((150, 140, 124), "scrap", 0.5, 20),
         glass=((46, 44, 28), "dent", 0.35, 12), floor=((50, 46, 32), "dent", 0.3, 12),
-        glyph=((246, 234, 196), "paint", 0.2, 10), glyph_dim=((96, 88, 66), "paint", 0.1, 8), glyph_kind="spray",
+        glyph=((246, 234, 196), "paint", 0.2, 10), glyph_dim=((170, 160, 130), "paint", 0.1, 8), glyph_kind="spray",
         accent=(255, 162, 52), ink=(242, 232, 208), paint="paint"),
 }
 RED, AMBER, GREEN, GOLD = (255, 66, 50), (255, 176, 48), (96, 236, 104), (242, 194, 48)
@@ -477,10 +483,24 @@ def icon(kind, N):
         d.rectangle(S(0.04, 0.85, 0.5, 0.97), fill=255)
         for y in (0.36, 0.58):
             d.polygon(P([(0.2, y), (0.3, y + 0.08), (0.2, y + 0.16)]), fill=0)
-    elif kind == "powers":                                 # a general's star raining three strikes
-        star(0.5, 0.36, 0.36, 0.15)
-        for x, tilt in ((0.2, -0.08), (0.5, 0.0), (0.8, 0.08)):
-            d.polygon(P([(x - 0.075, 0.66), (x + 0.075, 0.66), (x + tilt + 0.015, 0.98), (x + tilt - 0.015, 0.98)]), fill=255)
+    elif kind == "powers":                                 # a bomb diving onto its burst (the mockup's)
+        def rot(pts, cx, cy, deg):
+            ca, sa = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+            return [(cx + (x - cx) * ca - (y - cy) * sa, cy + (x - cx) * sa + (y - cy) * ca) for x, y in pts]
+        bx, by = 0.60, 0.40
+        body = [(bx + 0.17 * math.cos(t), by + 0.31 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 40)]
+        d.polygon(P(rot(body, bx, by, -40)), fill=255)
+        for sx in (-1, 1):
+            fin = [(bx + sx * 0.05, by - 0.24), (bx + sx * 0.21, by - 0.48), (bx + sx * 0.02, by - 0.41)]
+            d.polygon(P(rot(fin, bx, by, -40)), fill=255)
+        band = rot([(bx - 0.18, by - 0.05), (bx + 0.18, by - 0.05)], bx, by, -40)
+        bar(band[0][0], band[0][1], band[1][0], band[1][1], 0.05, 0)
+        ox, oy = 0.24, 0.78
+        for a_ in (140, 180, 220, 260, 300):
+            d.polygon(P([(ox + 0.11 * math.cos(math.radians(a_ - 15)), oy + 0.11 * math.sin(math.radians(a_ - 15))),
+                         (ox + 0.24 * math.cos(math.radians(a_)), oy + 0.24 * math.sin(math.radians(a_))),
+                         (ox + 0.11 * math.cos(math.radians(a_ + 15)), oy + 0.11 * math.sin(math.radians(a_ + 15)))]), fill=255)
+        d.ellipse(S(ox - 0.10, oy - 0.10, ox + 0.10, oy + 0.10), fill=255)
     elif kind == "rally":                                  # the rally flag, solid
         d.rectangle(S(0.16, 0.05, 0.31, 0.9), fill=255)
         d.polygon(P([(0.31, 0.06), (0.94, 0.27), (0.31, 0.52)]), fill=255)
@@ -499,16 +519,12 @@ def icon(kind, N):
         d.rectangle(S(0.58, 0.58, 0.8, 0.94), fill=0)
         d.polygon(P([(0.02, 0.68), (0.36, 0.68), (0.36, 0.56), (0.62, 0.76), (0.36, 0.96), (0.36, 0.84), (0.02, 0.84)]), fill=0)
         d.polygon(P([(0.0, 0.7), (0.34, 0.7), (0.34, 0.6), (0.56, 0.76), (0.34, 0.92), (0.34, 0.82), (0.0, 0.82)]), fill=255)
-    elif kind == "capture":                                # an oil derrick
-        lx = lambda y: 0.2 + (0.88 - y) / 0.82 * 0.22  # noqa: E731
-        bar(0.2, 0.9, 0.42, 0.06, 0.13)
-        bar(0.8, 0.9, 0.58, 0.06, 0.13)
-        for y in (0.34, 0.6):
-            bar(lx(y), y, 1 - lx(y), y, 0.1)
-        bar(lx(0.34), 0.34, 1 - lx(0.6), 0.6, 0.08)
-        bar(1 - lx(0.34), 0.34, lx(0.6), 0.6, 0.08)
-        d.rectangle(S(0.36, 0.02, 0.64, 0.12), fill=255)
-        d.rectangle(S(0.06, 0.86, 0.94, 0.98), fill=255)
+    elif kind == "capture":                                # your flag planted on a battlement (the mockup's)
+        d.rectangle(S(0.10, 0.66, 0.90, 0.96), fill=255)
+        for x in (0.26, 0.5, 0.74):
+            d.rectangle(S(x - 0.06, 0.66, x + 0.06, 0.76), fill=0)
+        d.rectangle(S(0.26, 0.02, 0.38, 0.66), fill=255)
+        d.polygon(P([(0.38, 0.03), (0.90, 0.16), (0.38, 0.33)]), fill=255)
     elif kind == "team":                                   # a dog tag on its chain (the squad's number is the code's)
         rrect(0.04, 0.3, 0.96, 0.9, 0.22)
         d.ellipse(S(0.12, 0.52, 0.24, 0.64), fill=0)
@@ -570,6 +586,9 @@ def icon(kind, N):
         d.rectangle(S(0.25, 0.37, 0.59, 0.47), fill=255)
         if kind == "zoomin":
             d.rectangle(S(0.37, 0.25, 0.47, 0.59), fill=255)
+    elif kind == "home":                                   # home, the base at a glance: a gabled house and its door
+        d.polygon(P([(0.5, 0.04), (0.98, 0.48), (0.84, 0.48), (0.84, 0.96), (0.16, 0.96), (0.16, 0.48), (0.02, 0.48)]), fill=255)
+        d.rectangle(S(0.40, 0.62, 0.60, 0.96), fill=0)
     elif kind == "base":                                   # a command centre: low block, tower, mast and dish
         d.rectangle(S(0.06, 0.56, 0.94, 0.92), fill=255)
         d.rectangle(S(0.3, 0.34, 0.66, 0.56), fill=255)
@@ -649,7 +668,8 @@ def icon(kind, N):
 
 GLYPHS = ("attack", "amove", "select", "move", "stop", "units", "build", "powers", "rally", "repair", "enter", "capture",
           "team", "alert", "idle", "cancel", "place", "chat", "beacon", "settings", "points", "zoomin", "zoomout", "base",
-          "defense", "support", "factory", "infantry", "jet", "bolt", "lock", "back", "play", "expand", "collapse", "rotate")
+          "defense", "support", "factory", "infantry", "jet", "bolt", "lock", "back", "play", "expand", "collapse", "rotate",
+          "home")
 
 
 # ---------------------------------------------------------------------------------------------- outlines
@@ -939,28 +959,34 @@ def housing(side, face, seed=70):
     if hot:
         edge = lens & (Dw < 6 * K)
         a.emit += (ndi.gaussian_filter(edge.astype(np.float32), 3 * K * a.S) * 0.9)[..., None] * np.array(col, np.float32) * 0.6
-    # the glyph stands over the middle where the code drew its own, the code's word under it at ACT_WORD_DP
-    a.emboss(gname, c[0], c[1] - d(ACT_GLYPH_DP), d(30), lit=col if hot else None)
-    return a.render(sh_off=(2.0, 3.2), sh_blur=3.0, sh_k=0.7)
+    # the glyph over the middle, the code's word under it at ACT_WORD_DP: one group centred on the lens
+    a.emboss(gname, c[0], c[1] - d(ACT_GLYPH_DP), d(ACT_GLYPH), lit=col if hot else None)
+    img = a.render(sh_off=(2.0, 3.2), sh_blur=3.0, sh_k=0.7)
+    # where the face's own paint ends: the lens and its trim ring, at the picture's size
+    ring = Image.fromarray(((lens | rim) * 255).astype(np.uint8), "L").resize(img.size, Image.BOX)
+    return img, np.asarray(ring) > 127
+
+
+FACE_GLOW, FACE_FEATHER = 2.0, 3.0     # dp: a face keeps its rim's glow this far out, then fades over this much
 
 
 def act_pieces(side):
-    """ActBody (the Ground face's housing) and every face as the lens and trim cut from its own housing,
-    feathered over its last 3 dp so it lies on the body without a seam."""
+    """ActBody (the Ground face's housing) and every face as the lens and trim cut from its own housing.  A face
+    ends where its trim ring's shape ends (the octagon, the steps, the ragged ring), its glow kept FACE_GLOW dp
+    past the rim and feathered over FACE_FEATHER, so it lies on the body without a seam and no round halo."""
     out = {}
     lr = d(RH) * LENS
     cut = lr + d(10)
     for face in FACES:
-        img = housing(side, face)
+        img, ring = housing(side, face)
         if face == "Ground":
             out["ActBody"] = img
         cx, cy = img.width / 2, img.height / 2
         x0, y0 = int(round(cx - cut)), int(round(cy - cut))
         x1, y1 = img.width - x0, img.height - y0
         crop = img.crop((x0, y0, x1, y1))
-        yy, xx = np.mgrid[0:crop.height, 0:crop.width]
-        r = np.hypot(xx + 0.5 - crop.width / 2, yy + 0.5 - crop.height / 2)
-        fe = np.clip((cut - r) / d(3), 0, 1)
+        out_d = ndi.distance_transform_edt(~ring[y0:y1, x0:x1])
+        fe = np.clip((d(FACE_GLOW + FACE_FEATHER) - out_d) / d(FACE_FEATHER), 0, 1)
         arr = np.asarray(crop).copy()
         arr[..., 3] = (arr[..., 3] * fe).astype(np.uint8)
         out["ActFace" + face] = Image.fromarray(arr, "RGBA")
@@ -1093,22 +1119,37 @@ def slot_lit(side, ring, i, seed=130):
     ox, oy = rm * math.cos(math.radians(mid)), rm * math.sin(math.radians(mid))
     hx = max(abs(x - ox) for x, _ in outline) + d(5)
     hy = max(abs(y - oy) for _, y in outline) + d(5)
-    a = Art(2 * hx, 2 * hy, pad=d(2), seed=seed + i, side=side, ss=3)
+    a = Art(2 * hx, 2 * hy, pad=d(4), seed=seed + i, side=side, ss=3)
     C = (hx - ox, hy - oy)
     sm = a.mask([sector(C, r0, r1, s0, s1, side, seed + i, cut=d(4))])
     SD = a.dist(sm)
-    edge = sm & (SD < 2.6 * K)
+    edge = sm & (SD < 3.0 * K)
     a.layer(edge, 2.6, 1.0, P["trim_lit"])
-    a.glow(edge, P["accent"], 0.55, 1.6)
-    halo = ndi.gaussian_filter(edge.astype(np.float32), 1.6 * K * a.S)
+    a.glow(edge, P["accent"], 0.75, 1.6)
+    a.emit[edge] += np.array(P["accent"], np.float32) * 0.35
     img = a.render(shadow=False)
-    al = np.asarray(img)[..., 3].astype(np.float32)
-    glow = np.asarray(Image.fromarray((np.clip(halo * 1.6, 0, 1) * 200).astype(np.uint8), "L").resize(img.size, Image.BOX)).astype(np.float32)
-    arr = np.asarray(img).copy()
-    under = al < glow
-    arr[under, :3] = P["accent"]
-    arr[..., 3] = np.maximum(al, glow).astype(np.uint8)
-    return Image.fromarray(arr, "RGBA")
+
+    def low(v):            # a float field at the piece's size, 0..1
+        return np.asarray(Image.fromarray((np.clip(v, 0, 1) * 255).astype(np.uint8), "L").resize(img.size, Image.BOX)) / 255.0
+    # the slot stands lifted: a soft shadow under it down and right, outside the slot only
+    S = a.S
+    lift = ndi.shift(ndi.gaussian_filter(sm.astype(np.float32), 1.6 * K * S), (2.4 * K * S, 1.4 * K * S), order=1)
+    shadow = low(lift * 0.5 * ~sm)
+    # the bright rim's soft glow out round it, and an inner band of light fading in from the rim over the cameo
+    halo = low(np.clip(ndi.gaussian_filter(edge.astype(np.float32), 2.2 * K * S) * 2.0, 0, 1) * 0.85)
+    band = low(np.clip(1 - (SD - 3.0 * K) / (9.0 * K), 0, 1) ** 1.5 * (sm & ~edge) * 0.6)
+    acc = np.array(P["accent"], np.float32)
+
+    def layer(rgb, alpha):
+        lay = np.zeros(img.size[::-1] + (4,), np.uint8)
+        lay[..., :3] = rgb
+        lay[..., 3] = (alpha * 255).astype(np.uint8)
+        return Image.fromarray(lay)
+    out = layer((0, 0, 0), shadow)
+    out.alpha_composite(layer(acc, halo))
+    out.alpha_composite(layer(np.minimum(acc * 0.6 + 110, 255), band))
+    out.alpha_composite(img)
+    return out
 
 
 def lock_badge(side, seed=400):
@@ -1555,6 +1596,29 @@ def name_tag(side, seed=99):
     return dict(zip(("TagL", "TagC", "TagR"), three(img, int(d(14)))))
 
 
+PIP = 20    # dp: a pip seated on a 48 dp key's rim at 45 degrees (ALERT's home)
+
+
+def pip(side, glyph, seed=60):
+    """A small plate seated on a key's rim: the side's cut round dark glass, one glyph of the set in it."""
+    P = SIDES[side]
+    s = d(PIP)
+    r = s / 2
+    a = Art(s, s, pad=d(3), seed=seed, side=side)
+    if side == "usa":
+        poly = octagon(r, r, r)
+    elif side == "china":
+        poly = stepped(r, r, r * 0.97, r * 0.16, r * 0.13)
+    else:
+        poly = ragged(r, r, r * 0.93, seed, n=7, lo=0.95, hi=1.08)
+    m = a.mask([poly])
+    D = a.layer(m, 2.4, 1.0, P["shell"])
+    a.layer(D > 1.4 * K, 1.0, 0.8, P["face2"])
+    a.sink(a.dist(m, "cheb" if side == "china" else "edt") > 3.0 * K, 1.6, 0.8, P["glass"])
+    a.emboss(glyph, r, r - d(0.5), d(12), k=0.7)
+    return a.render(sh_off=(0.8, 1.4), sh_blur=1.2, sh_k=0.7)
+
+
 def glyph_piece(side, kind):
     """One glyph of the set at 32 dp, raised in the side's finish (the GLA's sprayed), on nothing."""
     P = SIDES[side]
@@ -1656,6 +1720,7 @@ def pieces(side_name):
         out["KeyAlert" + st] = key_art(side, CMD, "cmd", "alert", 45, 57, st)
     for st in ("", "P", "I"):
         out["KeyIdle" + st] = key_art(side, CMD, "cmd", "idle", 45, 58, st)
+    out["PipBase"] = pip(side, "home")
     out["Rails"] = rails(side)
     out["Stick"] = stick(side)
     out["Knob"] = knob(side, False)
@@ -1749,7 +1814,7 @@ def check(side, named):
     """What the code and A2 lean on: every piece the C++ draws is there, centred pieces are square round their
     centre, the act faces match the body's size, the 3-slices share a height, glyph sizes agree."""
     for n in ("ActBody", "Stick", "Knob", "KnobP", "KeyAlert", "KeyAlertI", "KeyAlertL", "KeyAlertR", "KeyIdle", "KeyIdleI",
-              "CrossGround", "CrossOwn", "CrossEnemy", "CrossCapture", "CrossEnter"):
+              "CrossGround", "CrossOwn", "CrossEnemy", "CrossCapture", "CrossEnter", "PipBase"):
         assert n in named, "%s lacks %s" % (side, n)
         assert named[n].width == named[n].height, "%s%s is not square round its centre" % (n, side)
     for f in FACES:

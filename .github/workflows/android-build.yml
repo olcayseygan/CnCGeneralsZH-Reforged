@@ -59,6 +59,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build unzip xz-utils
 
+      # The third-party archives vendor.sh fetches, kept between runs: the fetch is the flaky,
+      # slow part and the versions are pinned in vendor.sh, whose hash is the key.
+      - uses: actions/cache@v4
+        with:
+          path: /tmp/zhr-vendor
+          key: vendor-${{ hashFiles('GeneralsMD/Code/Tools/vendor.sh') }}
+          restore-keys: vendor-
+
       - name: Android NDK and platform
         run: |
           sdkmanager=$(command -v sdkmanager || true)

@@ -75,13 +75,41 @@ get_file() { # url destination -> prints destination
   if [ -e "$destination" ]; then printf '%s\n' "$destination"; return 0; fi
   mkdir -p "$(dirname "$destination")"
   step "downloading $(basename "$destination")"
-  if ! curl -fsSL "$url" -o "$destination.part.$$"; then
+  # Reforged Mobile Classic @port 13/12/2026 A flaky fetch gave tar "not in gzip format" and stopped
+  # the whole build (GitHub Actions, zlib).  Retry, and check the archive before keeping it: a
+  # truncated transfer or an error page saved with a 200 must never be taken as downloaded.
+  local attempt
+  for attempt in 1 2 3 4; do
+    if curl -fsSL --retry 2 --retry-all-errors --retry-delay 2 --connect-timeout 20 \
+        "$url" -o "$destination.part.$$"; then
+      case "$destination" in
+        *.tar.gz|*.tgz)
+          if ! gzip -t "$destination.part.$$" 2>/dev/null; then
+            step "bad archive from $url (attempt $attempt), retrying"
+            rm -f "$destination.part.$$"
+            sleep 3
+            continue
+          fi
+          ;;
+        *.zip)
+          if ! unzip -tqq "$destination.part.$$" >/dev/null 2>&1; then
+            step "bad archive from $url (attempt $attempt), retrying"
+            rm -f "$destination.part.$$"
+            sleep 3
+            continue
+          fi
+          ;;
+      esac
+      mv -f "$destination.part.$$" "$destination"
+      printf '%s\n' "$destination"
+      return 0
+    fi
     rm -f "$destination.part.$$"
-    echo "[vendor] ERROR: could not download $url" >&2
-    return 1
-  fi
-  mv -f "$destination.part.$$" "$destination"
-  printf '%s\n' "$destination"
+    step "download failed (attempt $attempt), retrying"
+    sleep 3
+  done
+  echo "[vendor] ERROR: could not download $url" >&2
+  return 1
 }
 
 # Unpacks into a folder of its own and hands back whatever single directory the archive contained,

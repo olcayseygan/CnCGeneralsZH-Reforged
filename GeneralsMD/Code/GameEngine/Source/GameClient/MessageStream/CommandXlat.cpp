@@ -4619,10 +4619,31 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			// Those are aimed with the left button in every mouse, so a right click while a key is armed
 			// puts the key down and gives no order, and a right click with Ctrl held gives none either.
 			// A pan leaves the key armed.
-			if( TheInGameUI->isOrderKeyArmed() || TheInGameUI->isInForceAttackMode() )
+			//
+			// Reforged Mobile Classic @port 13/12/2026 The touch force-attack button is a mode, not
+			// a held key: a finger has no Ctrl, so on a touch session a right click while it is lit
+			// is the attack Ctrl+click gives (evaluateForceAttack, as the left button does), and
+			// the mode stays on until its button is pressed again.  An armed key still cancels
+			// first, and the desktop mouse keeps its cancel.
+			const Bool forceAttackMode = TheInGameUI->isInForceAttackMode();
+			if( TheInGameUI->isOrderKeyArmed() || forceAttackMode )
 			{
+				const Bool armed = TheInGameUI->isOrderKeyArmed();
 				if( isRightClick )
 					TheInGameUI->clearAttackMoveToMode();
+
+				if( isRightClick && forceAttackMode && !armed && TheGlobalData->rightButtonOrders()
+						&& TouchUI_enabled() && TheTacticalView != NULL
+						&& msg->getArgument( 0 )->pixelRegion.height() == 0 && msg->getArgument( 0 )->pixelRegion.width() == 0 )
+				{
+					Coord3D pos;
+					TheTacticalView->screenToTerrain( &msg->getArgument( 0 )->pixel, &pos );
+					UnsignedInt pickType = getPickTypesForContext( TRUE );
+					Drawable *draw = TheTacticalView->pickDrawable( &msg->getArgument( 0 )->pixelRegion.lo,
+																													TRUE, (PickType) pickType );
+					evaluateForceAttack( draw, &pos, DO_COMMAND );
+				}
+
 				disp = DESTROY_MESSAGE;
 				break;
 			}

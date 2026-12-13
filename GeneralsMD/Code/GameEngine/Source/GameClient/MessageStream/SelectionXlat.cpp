@@ -1209,7 +1209,11 @@ GameMessageDisposition SelectionTranslator::translateGameMessage(const GameMessa
 				//Added support to cancel the GUI command without deselecting the unit(s) involved
 				//when you right click.
 				// an armed order key keeps the group: the click behind this release is its order
+				// Reforged Mobile Classic @port 13/12/2026 the touch order buttons are Ctrl and Alt
+				// without a keyboard: while either mode is on the group stays, as it does with the
+				// key held, and the click behind this release is the order
 				if( !TheInGameUI->getGUICommand() && !TheInGameUI->isOrderKeyArmed()
+						&& !TheInGameUI->isInForceAttackMode() && !TheInGameUI->isInWaypointMode()
 						&& !TheKeyboard->isShift() && !TheKeyboard->isCtrl() && !TheKeyboard->isAlt() )
 				{
 					//No GUI command mode, so a click on empty ground deselects everyone.  Not in Classic's
@@ -1326,7 +1330,7 @@ GameMessageDisposition SelectionTranslator::translateGameMessage(const GameMessa
 			// cancel again and deselects, as Classic's does; an armed key or Ctrl's force fire only
 			// goes down (CommandXlat), keeping the group.
 			else if( TheGlobalData->leftButtonOrders() && !TheInGameUI->isOrderKeyArmed()
-							 && !TheInGameUI->isInForceAttackMode() )
+							 && !TheInGameUI->isInForceAttackMode() && !TheInGameUI->isInWaypointMode() )
 			{
 				deselectAll();
 			}

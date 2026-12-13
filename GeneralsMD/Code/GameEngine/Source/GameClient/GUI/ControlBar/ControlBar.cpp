@@ -2229,6 +2229,9 @@ ControlBar::ControlBar( void )
 	// removed from multiplayer branch
 		//m_commandMarkers[ i ] = NULL;
 	}
+	// Reforged Mobile Classic @port 13/12/2026 made on the first touch session (initTouchModeButtons)
+	m_touchForceAttackButton = NULL;
+	m_touchWaypointButton = NULL;
 
 	for( i = 0; i < MAX_PURCHASE_SCIENCE_RANK_1; i++ )
 		m_sciencePurchaseWindowsRank1[i] = NULL;
@@ -3752,6 +3755,9 @@ void ControlBar::init( void )
 
 	// TheCommandStore loaded the buttons and sets before the game logic existed; their images are ours
 	postProcessCommands();
+	// Reforged Mobile Classic @port 13/12/2026 the classic bar's touch order buttons, after the
+	// INI's own so their art lookup sees the whole mapped image collection
+	initTouchModeButtons();
 
 	// Init the scheme manager, this will call it's won INI init funciton.
 	m_controlBarSchemeManager = NEW ControlBarSchemeManager;
@@ -5853,6 +5859,26 @@ void CommandButton::cacheButtonImage()
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Reforged Mobile Classic @port 13/12/2026 Fill in a command button built in code rather than
+	parsed from INI -- see ControlBar::initTouchModeButtons for the ones that exist.
+
+	CHECK_LIKE: the button stays drawn pressed while its mode is on, driven every frame by
+	getCommandAvailability() returning COMMAND_ACTIVE -- the mechanism the game already uses for
+	Overcharge.  OK_FOR_MULTI_SELECT: both modes apply to whatever is selected. */
+//-------------------------------------------------------------------------------------------------
+void CommandButton::initTouchModeButton( GUICommandType command, const char *textLabel,
+																				 const char *descriptionLabel, const char *buttonImageName )
+{
+	m_command = command;
+	m_options = CHECK_LIKE | OK_FOR_MULTI_SELECT;
+	m_textLabel = textLabel;
+	m_descriptionLabel = descriptionLabel;
+	m_buttonImageName = buttonImageName;
+	m_commandButtonBorder = COMMAND_BUTTON_BORDER_ACTION;
+	cacheButtonImage();
+}
+
+//-------------------------------------------------------------------------------------------------
 /** post process step, after all commands and command sets are loaded */
 //-------------------------------------------------------------------------------------------------
 void ControlBar::postProcessCommands( void )
@@ -5864,6 +5890,65 @@ void ControlBar::postProcessCommands( void )
 		for ( Overridable *o = button; o; o = o->friend_getNextOverride() )
 			static_cast<CommandButton *>( o )->cacheButtonImage();
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The first of `names` this install has a mapped image for, NULL if none.
+	Reforged Mobile Classic @port 13/12/2026: a button with no picture would keep showing the
+	previous command's art in its slot (setControlCommand only ever sets an image, never clears
+	one), so a touch order button is only made when there is something for it to wear. */
+//-------------------------------------------------------------------------------------------------
+static const char *firstMappedImage( const char *const names[], Int count )
+{
+	if( TheMappedImageCollection == NULL )
+		return NULL;
+	for( Int i = 0; i < count; ++i )
+		if( TheMappedImageCollection->findImageByName( names[ i ] ) != NULL )
+			return names[ i ];
+	return NULL;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Reforged Mobile Classic @port 13/12/2026 The touch order buttons (the reference port's
+	ControlBar::initTouchModeButtons): Ctrl and Alt for a finger.
+
+	Only in a touch session: everywhere else Ctrl and Alt already do this, and the buttons would
+	only take room on the bar.
+
+	The pictures are the game's own.  SNForceAttack is the bar art this fork already draws for
+	Command_ForceAttack (ReforgedForceAttack.ini); SCCAttack, the attack cursor's art, is the
+	fallback.  SSRally is the flag the game puts on a rally point, with the fork's touch rally key
+	as its fallback.  A missing picture means no button, never a button with stale art. */
+//-------------------------------------------------------------------------------------------------
+void ControlBar::initTouchModeButtons()
+{
+	if( !TouchUI_enabled() || TheCommandStore == NULL )
+		return;
+
+	static const char *const forceAttackImages[] = { "SNForceAttack", "SCCAttack" };
+	static const char *const waypointImages[] = { "SSRally", "TouchIconRally" };
+	const char *forceAttackImage = firstMappedImage( forceAttackImages, ARRAY_SIZE( forceAttackImages ) );
+	const char *waypointImage = firstMappedImage( waypointImages, ARRAY_SIZE( waypointImages ) );
+
+	if( forceAttackImage != NULL )
+	{
+		CommandButton *forceAttack = TheCommandStore->friend_newCommandButton( "Reforged_Command_TouchForceAttack" );
+		forceAttack->initTouchModeButton( GUI_COMMAND_FORCE_ATTACK,
+																			"CONTROLBAR:ForceAttack", "CONTROLBAR:ToolTipForceAttack", forceAttackImage );
+		m_touchForceAttackButton = forceAttack;
+	}
+	else
+		DEBUG_LOG(( "[touchmodes] no force-attack image; no force-attack button\n" ));
+
+	if( waypointImage != NULL )
+	{
+		CommandButton *waypoints = TheCommandStore->friend_newCommandButton( "Reforged_Command_TouchWaypoints" );
+		waypoints->initTouchModeButton( GUI_COMMAND_WAYPOINTS,
+																		"CONTROLBAR:Waypoints", "CONTROLBAR:ToolTipWayPoints", waypointImage );
+		m_touchWaypointButton = waypoints;
+	}
+	else
+		DEBUG_LOG(( "[touchmodes] no waypoint image; no waypoint button\n" ));
 }
 
 //-------------------------------------------------------------------------------------------------

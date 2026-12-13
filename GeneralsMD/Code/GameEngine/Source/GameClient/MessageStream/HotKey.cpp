@@ -660,7 +660,10 @@ WideChar HotKeyManager::buttonKeyIn( const AsciiString& button, WideChar labelKe
 {
 	scheme = schemeOf( scheme );
 	// Force Attack is Ctrl.  The English label's F is not the key and may not bind the button.
-	if( commandType == GUI_COMMAND_FORCE_ATTACK )
+	// Reforged Mobile Classic @port 13/12/2026 Waypoints is Alt, held, for the same reason: its
+	// touch button (ControlBar::initTouchModeButtons) is a modifier, not a lettered command, and
+	// a W taken from a real command would leave that command without its key.
+	if( commandType == GUI_COMMAND_FORCE_ATTACK || commandType == GUI_COMMAND_WAYPOINTS )
 		return 0;
 	AsciiString lower = button;
 	lower.toLower();

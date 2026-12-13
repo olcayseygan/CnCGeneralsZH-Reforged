@@ -62,6 +62,9 @@ public:
 	const CommandButton *getCommandButtons( void ) { return m_commandButtons; }
 	CommandButton *friend_getCommandButtons( void ) { return m_commandButtons; }	///< for ControlBar::postProcessCommands' image cache
 	CommandSet *friend_getCommandSets( void ) { return m_commandSets; }				///< for ControlBar::initWindows' count of slots
+	// Reforged Mobile Classic @port 13/12/2026 a button built in code rather than parsed from INI:
+	// the classic bar's touch order buttons (ControlBar::initTouchModeButtons)
+	CommandButton *friend_newCommandButton( const AsciiString& name ) { return newCommandButton( name ); }
 
 	static void parseCommandButtonDefinition( INI *ini );
 	static void parseCommandSetDefinition( INI *ini );

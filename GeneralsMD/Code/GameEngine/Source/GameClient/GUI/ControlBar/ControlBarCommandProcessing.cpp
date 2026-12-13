@@ -970,8 +970,37 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 		}
 		
 		//---------------------------------------------------------------------------------------------
-		case GUI_COMMAND_WAYPOINTS:
+		case GUI_COMMAND_FORCE_ATTACK:
+		{
+			// Reforged Mobile Classic @port 13/12/2026 The classic bar's touch force-attack button
+			// (a CommandButton built in code, ControlBar::initTouchModeButtons) is Ctrl for a
+			// finger: it switches InGameUI's force-attack mode, and a tap on the world while it is
+			// on is the MSG_DO_FORCE_ATTACK_* a Ctrl+click sends.  A mode, not a one-shot, so
+			// artillery can be aimed shot after shot; the button stays lit while it is on
+			// (getCommandAvailability returns COMMAND_ACTIVE).  The INI's Command_ForceAttack, if
+			// a set ever carries it, does the same.
+			const Bool enable = !TheInGameUI->isInForceAttackMode();
+			TheInGameUI->setForceAttackMode( enable );
+			if( enable )
+				TheInGameUI->setWaypointMode( FALSE );
 			break;
+		}
+
+		//---------------------------------------------------------------------------------------------
+		case GUI_COMMAND_WAYPOINTS:
+		{
+			// Reforged Mobile Classic @port 13/12/2026 The touch waypoint button is Alt for a
+			// finger: it holds InGameUI's waypoint mode on until pressed again, and every order
+			// given meanwhile is MSG_ADD_WAYPOINT, exactly as while Alt is held.  Only that
+			// button: GUI_COMMAND_WAYPOINTS was never given behaviour for a button from the INI.
+			if( commandButton != m_touchWaypointButton )
+				break;
+			const Bool enable = !TheInGameUI->isInWaypointMode();
+			TheInGameUI->setWaypointMode( enable );
+			if( enable )
+				TheInGameUI->setForceAttackMode( FALSE );
+			break;
+		}
 
 		//-------------------------------------------------------------------------------------------------
 		case GUI_COMMAND_EXIT_CONTAINER:

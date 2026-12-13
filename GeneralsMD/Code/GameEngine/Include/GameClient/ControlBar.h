@@ -391,7 +391,12 @@ public:
 
 	// bleah. shouldn't be const, but is. sue me. (srj)
 	void setFlashCount(Int c) const { LOGIC_CENSUS( CENSUS_CONTROLBAR ); m_flashCount = c; }
-	
+
+	// Reforged Mobile Classic @port 13/12/2026 Fill in a button built in code rather than
+	// parsed from INI -- see ControlBar::initTouchModeButtons for the ones that exist.
+	void initTouchModeButton( GUICommandType command, const char *textLabel,
+														const char *descriptionLabel, const char *buttonImageName );
+
 	// only for ControlBar!
 	void friend_addToList(CommandButton** list) {	m_next = *list;	*list = this; }
 	void friend_setCommandType(GUICommandType c) { m_command = c; }
@@ -1524,6 +1529,17 @@ protected:
 
 	GameWindow *m_commandWindows[ MAX_COMMANDS_PER_SET ];			///< command window controls for easy access
 	Int m_commandUpgradeRank[ MAX_COMMANDS_PER_SET ];					///< each window's upgradeRank on the bar populateCommand last filled (HotKeyManager::playerButtonKey)
+
+	// Reforged Mobile Classic @port 13/12/2026 Ctrl and Alt for a finger: the touch order
+	// buttons.  Built in code (initTouchModeButtons), never part of a CommandSet from the
+	// game's INI, and placed into free command slots on top of whatever the selection's own
+	// set shows (addTouchOrderButtons).  NULL when the art is missing or this is not a touch
+	// session -- a mouse player has Ctrl and Alt and needs neither.
+	const CommandButton *m_touchForceAttackButton;
+	const CommandButton *m_touchWaypointButton;
+	void initTouchModeButtons();
+	Int collectTouchOrderButtons( const CommandButton *out[], Int maxCount ) const;
+	void addTouchOrderButtons( const CommandSet *commandSet );
 
 
 	/** A player upgrade is researched once, so it goes to exactly one of the selected buildings -

@@ -49,6 +49,7 @@
 #include "GameLogic/Module/OverchargeBehavior.h"
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Module/SpecialPowerModule.h"
+#include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/TransportContain.h"
 #include "GameLogic/Module/MobNexusContain.h"
 #include "GameLogic/Module/SpecialAbilityUpdate.h"
@@ -483,6 +484,141 @@ Object *ControlBar_foreignBuilder( const GameWindow *win )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Reforged Mobile Classic @port 13/12/2026 Can this object be given a force-attack order at all?
+
+	Not Object::isAbleToAttack() on its own: that answers "is anything stopping it from
+	attacking right now" and is TRUE for an object with no weapon whatsoever, which would put
+	the button on a dozer.  A real weapon is required -- on the object, or on a passenger its
+	container lets fire out (a garrisoned building, an Overlord bunker, a Humvee with infantry
+	in it).  Game logic relies on isAbleToAttack(), so the UI walks the weapon slots itself. */
+//-------------------------------------------------------------------------------------------------
+static Bool hasForceAttackWeapon( const Object *obj )
+{
+	// Object::hasAnyDamageWeapon() counts DAMAGE_DISARM, which is what a USA dozer clears mines
+	// with; a force-attack button on it would be no attack at all.
+	for( Int slot = PRIMARY_WEAPON; slot < WEAPONSLOT_COUNT; ++slot )
+	{
+		const Weapon *weapon = obj->getWeaponInWeaponSlot( (WeaponSlotType)slot );
+		if( weapon && weapon->isDamageWeapon() && weapon->getDamageType() != DAMAGE_DISARM )
+			return TRUE;
+	}
+	return FALSE;
+}
+
+static Bool canBeOrderedToForceAttack( const Object *obj )
+{
+	if( !obj->isAbleToAttack() )
+		return FALSE;
+	if( hasForceAttackWeapon( obj ) )
+		return TRUE;
+
+	const ContainModuleInterface *contain = obj->getContain();
+	if( contain == NULL || contain->getContainCount() == 0 )
+		return FALSE;
+	const ContainedItemsList *passengers = contain->getContainedItemsList();
+	if( passengers == NULL )
+		return FALSE;
+	for( ContainedItemsList::const_iterator it = passengers->begin(); it != passengers->end(); ++it )
+	{
+		const Object *passenger = *it;
+		if( passenger && hasForceAttackWeapon( passenger ) && contain->isPassengerAllowedToFire( passenger->getID() ) )
+			return TRUE;
+	}
+	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Reforged Mobile Classic @port 13/12/2026 The touch order buttons the current selection can
+	use, in the order they are laid out: force attack (a weapon), waypoints (something that
+	moves).  Only the local player's own objects count: an order is only ever given to those.
+	Returns how many were written to out. */
+//-------------------------------------------------------------------------------------------------
+Int ControlBar::collectTouchOrderButtons( const CommandButton *out[], Int maxCount ) const
+{
+	if( TheInGameUI == NULL )
+		return 0;
+
+	Bool canAttack = FALSE;
+	Bool canMove = FALSE;
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	if( selected == NULL )
+		return 0;
+	for( DrawableListCIt it = selected->begin(); it != selected->end(); ++it )
+	{
+		const Drawable *draw = *it;
+		const Object *obj = draw ? draw->getObject() : NULL;
+		if( obj == NULL || !obj->isLocallyControlled() || obj->isKindOf( KINDOF_IGNORED_IN_GUI ) )
+			continue;
+		if( canBeOrderedToForceAttack( obj ) )
+			canAttack = TRUE;
+		if( obj->isMobile() && !obj->isKindOf( KINDOF_STRUCTURE ) )
+			canMove = TRUE;
+	}
+
+	const CommandButton *wanted[ 2 ];
+	wanted[ 0 ] = canAttack ? m_touchForceAttackButton : NULL;
+	wanted[ 1 ] = canMove ? m_touchWaypointButton : NULL;
+
+	Int count = 0;
+	for( Int b = 0; b < (Int)ARRAY_SIZE( wanted ) && count < maxCount; ++b )
+		if( wanted[ b ] != NULL )
+			out[ count++ ] = wanted[ b ];
+	return count;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Reforged Mobile Classic @port 13/12/2026 Put the touch order buttons (see
+	collectTouchOrderButtons) on the command bar that was just populated.
+
+	commandSet is the set the bar was filled from: the single selection's own, or in a
+	multi-selection the focused type's representative, which is what this fork's multi-select
+	shows (populateMultiSelect), so there is no separate common-command table to consult here.
+
+	A slot is free only if the SET leaves it empty, not merely if its window is hidden right now:
+	a transport's passenger slots are hidden while nobody is inside, and a button parked there
+	would be displaced the moment someone boards.  Free slots are taken from the end of the grid
+	backwards, and nothing already on the bar is ever covered.
+
+	Reforged Mobile Classic @todo the reference port also puts an arrow in the last cell and a
+	second page of orders when they do not all fit (transports, builders).  Not ported yet: with
+	no free slot the buttons simply stay off the bar. */
+//-------------------------------------------------------------------------------------------------
+void ControlBar::addTouchOrderButtons( const CommandSet *commandSet )
+{
+	// an open command tab covers the grid and repopulates it when it closes; the sidebar is the
+	// build list, not the command grid (its own touch handling is separate)
+	if( m_commandTab != COMMAND_TAB_NONE || m_sidebarLayout )
+		return;
+
+	const CommandButton *wanted[ 2 ];
+	const Int count = collectTouchOrderButtons( wanted, ARRAY_SIZE( wanted ) );
+	if( count == 0 )
+		return;
+
+	Int freeSlots[ MAX_COMMANDS_PER_SET ];
+	Int freeCount = 0;
+	for( Int i = MAX_COMMANDS_PER_SET - 1; i >= 0 && freeCount < count; --i )
+	{
+		if( m_commandWindows[ i ] == NULL )
+			continue;
+		if( commandSet != NULL && commandSet->getCommandButton( i ) != NULL )
+			continue;
+		freeSlots[ freeCount++ ] = i;
+	}
+	if( freeCount < count )
+		return;
+
+	for( Int b = 0; b < count; ++b )
+	{
+		GameWindow *win = m_commandWindows[ freeSlots[ b ] ];
+		win->winHide( FALSE );
+		win->winEnable( TRUE );
+		setControlCommand( win, wanted[ b ] );
+	}
+}
+
+
+//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 void ControlBar::populateCommand( Object *obj )
 {
@@ -784,6 +920,10 @@ void ControlBar::populateCommand( Object *obj )
 		showRallyPoint( predicted ? predicted : exit->getRallyPoint() );
 
 	}  // end if
+
+	// Reforged Mobile Classic @port 13/12/2026 the touch order buttons go into the cells the set
+	// left empty, after it has filled the rest
+	addTouchOrderButtons( commandSet );
 
 	//
 	// to avoid a one frame delay where windows may become enabled/disabled, run the update
@@ -1993,6 +2133,25 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 		case GUI_COMMAND_SELECT_ALL_UNITS_OF_TYPE:
 		{
 			//We can *always* select a unit :)
+			return COMMAND_AVAILABLE;
+		}
+
+		case GUI_COMMAND_FORCE_ATTACK:
+		{
+			// Reforged Mobile Classic @port 13/12/2026 The touch force-attack button is check-like:
+			// COMMAND_ACTIVE keeps it drawn pressed while InGameUI's mode is on, and the mode is
+			// re-read here every frame so the look always follows the flag (the same mechanism
+			// Overcharge uses).
+			if( TheInGameUI && TheInGameUI->isInForceAttackMode() )
+				return COMMAND_ACTIVE;
+			return COMMAND_AVAILABLE;
+		}
+
+		case GUI_COMMAND_WAYPOINTS:
+		{
+			// Reforged Mobile Classic @port 13/12/2026 the same for the touch waypoint button (Alt)
+			if( TheInGameUI && TheInGameUI->isInWaypointMode() )
+				return COMMAND_ACTIVE;
 			return COMMAND_AVAILABLE;
 		}
 	}

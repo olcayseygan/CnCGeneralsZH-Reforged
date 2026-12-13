@@ -6419,7 +6419,7 @@ Bool messageSpan( Int y0, Int y1, Int &left, Int &right )
 	Int count = 0;
 	if (thePhoneHud != NULL)
 	{
-		// the PC layout's bar: its keys in the top corners, the select keys under the general's on 16:9; the
+		// the PC layout's bar: its keys in the top corners and the select row on the grid tower's step; the
 		// outer keys stand on the safe area's edges, so the rows keep between them
 		const HudLayoutRects &hud = *thePhoneHud;
 		left = min( hud.menuButton.lo.x, min( hud.diplomacyButton.lo.x, hud.beaconButton.lo.x ) );

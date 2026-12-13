@@ -145,21 +145,23 @@ namespace
 	const Real PHONE_KEY_GAP_DP = 6.0f;			///< between the selection keys, and the tray's cells
 	const Int PHONE_TRAY_LEAST_CELLS = 4;			///< the tray over the card keeps room for this many keys
 	const Real PHONE_PORTRAIT_W_DP = 56.0f;
-	const Real PHONE_LABEL_W_DP = 120.0f;
+	const Real PHONE_LABEL_W_DP = 146.0f;
 	const Real PHONE_LABEL_GAP_DP = 8.0f;
 	const Real PHONE_NAME_H_DP = 16.0f;
 	const Real PHONE_RANK_W_DP = 36.0f;
 	const Real PHONE_HEALTH_GAP_DP = 2.0f;
 	const Real PHONE_HEALTH_H_DP = 4.0f;
-	const Real PHONE_ICON_DP = 20.0f;
+	const Real PHONE_ICON_W_DP = 26.0f;				///< an upgrade's cameo, 5:4 as near as whole dp go
+	const Real PHONE_ICON_H_DP = 21.0f;
 	const Real PHONE_ICON_GAP_DP = 3.0f;
+	const Real PHONE_STEP_GAP_DP = 4.0f;			///< the select row's keys over the grid tower's top
 	const Real PHONE_TOP_PAD_DP = 8.0f;
 	const Real PHONE_TOP_GAP_DP = 10.0f;			///< between the top keys
 	const Real PHONE_MONEY_W_DP = 150.0f;
 	const Real PHONE_MONEY_H_DP = 26.0f;
 	const Real PHONE_RAIL_INSET_DP = 8.0f;
-	const Real PHONE_RAIL_H_DP = 4.0f;
-	const Real PHONE_GLASS_H_DP = 36.0f;			///< the money's glass with the rail in its foot
+	const Real PHONE_RAIL_H_DP = 6.0f;
+	const Real PHONE_GLASS_H_DP = 40.0f;			///< the money's glass with the rail in its foot
 	/// the card draws its name at 11 times the scale, which this makes 13 dp, the touch text floor
 	const Real PHONE_TEXT_SCALE = 13.0f / 11.0f;
 }
@@ -206,26 +208,35 @@ void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int in
 	const Int towerTop = gridTop - pad;
 	const Int radarRight = left + ( rowBottom - gridTop );
 
-	// The command cells at the cameo's own 5:4, narrower only as far as the card between the towers needs
-	// (with the selection keys after it where they still fit at the narrowest cell), never under
-	// PHONE_CELL_LEAST_W_DP; the buttons are fitted to 5:4 inside them (layoutPhone)
+	// The command cells at the cameo's own 5:4, narrower only as far as the card between the towers needs,
+	// never under PHONE_CELL_LEAST_W_DP; the buttons are fitted to 5:4 inside them (layoutPhone)
 	const Int trayLeastW = PHONE_TRAY_LEAST_CELLS * key + ( PHONE_TRAY_LEAST_CELLS - 1 ) * keyGap;
 	const Int cardW = MAX( trayLeastW, px( PHONE_PORTRAIT_W_DP ) + px( PHONE_LABEL_GAP_DP ) + px( PHONE_LABEL_W_DP ) );
-	const Int selectWidth = HUD_PHONE_SELECT_KEYS * key + ( HUD_PHONE_SELECT_KEYS - 1 ) * keyGap;
-	auto cellFitting = [ & ]( Int beside )
-	{
-		const Int gridRoom = right - ( radarRight + towerPad + panelGap + cardW + beside + panelGap + towerPad );
-		return ( gridRoom - ( HUD_GRID_COLUMNS - 1 ) * cellGap ) / HUD_GRID_COLUMNS;
-	};
-	const Int leastCell = px( PHONE_CELL_LEAST_W_DP );
-	const Int selectFitting = cellFitting( panelGap + selectWidth );
-	const Int cellFits = selectFitting >= leastCell ? selectFitting : cellFitting( 0 );
-	const Int cellW = MAX( leastCell, MIN( px( PHONE_CELL_W_DP ), cellFits ) );
+	const Int gridRoom = right - ( radarRight + towerPad + panelGap + cardW + panelGap + towerPad );
+	const Int cellFits = ( gridRoom - ( HUD_GRID_COLUMNS - 1 ) * cellGap ) / HUD_GRID_COLUMNS;
+	const Int cellW = MAX( px( PHONE_CELL_LEAST_W_DP ), MIN( px( PHONE_CELL_W_DP ), cellFits ) );
 	const Int gridLeft = right - ( HUD_GRID_COLUMNS * cellW + ( HUD_GRID_COLUMNS - 1 ) * cellGap );
 
 	setRegion( &out->phoneBody, 0, barTop, screenWidth, screenHeight );
 	setRegion( &out->phoneRadarTower, 0, towerTop, radarRight + towerPad, screenHeight );
 	setRegion( &out->phoneGridTower, gridLeft - towerPad, towerTop, screenWidth, screenHeight );
+
+	// The select row on a step of the grid tower, right over the commands where the right thumb rests:
+	// the idle worker, infantry, vehicle and aircraft keys, and select army last, nearest the thumb and
+	// the screen's edge.  The same place on every aspect, so the hand learns it once
+	const Int stepKeys = HUD_PHONE_SELECT_KEYS + 1;
+	const Int selectLeft = right - ( stepKeys * key + ( stepKeys - 1 ) * keyGap );
+	const Int selectFoot = towerTop - px( PHONE_STEP_GAP_DP );
+	const Int selectTop = selectFoot - key;
+	setRegion( &out->workerButton, selectLeft, selectTop, selectLeft + key, selectFoot );
+	for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; i++ )
+	{
+		// selectKeys[ 0 ] is select army, at the row's right end; infantry, vehicle, aircraft before it
+		const Int slot = i == 0 ? HUD_PHONE_SELECT_KEYS : i;
+		const Int x = selectLeft + slot * ( key + keyGap );
+		setRegion( &out->selectKeys[ i ], x, selectTop, x + key, selectFoot );
+	}
+	setRegion( &out->phoneSelectStep, selectLeft - towerPad, selectTop - pad, screenWidth, towerTop + px( PHONE_STEP_GAP_DP ) / 2 );
 	setRegion( &out->play, 0, 0, screenWidth, barTop );
 	setRegion( &out->radar, left, gridTop, radarRight, rowBottom );
 	for( Int i = 0; i < HUD_STRIP_BUTTONS; i++ )
@@ -244,7 +255,7 @@ void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int in
 	const Int labelRight = labelLeft + px( PHONE_LABEL_W_DP );
 	const Int nameFoot = rowTop + px( PHONE_NAME_H_DP );
 	const Int healthTop = nameFoot + px( PHONE_HEALTH_GAP_DP );
-	const Int icon = px( PHONE_ICON_DP );
+	const Int iconW = px( PHONE_ICON_W_DP ), iconH = px( PHONE_ICON_H_DP );
 	setRegion( &out->medallion, centreLeft, rowTop, portraitRight, rowBottom );
 	out->portrait = out->medallion;
 	setRegion( &out->labelPlate, labelLeft, rowTop, labelRight, rowBottom );
@@ -253,8 +264,8 @@ void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int in
 	setRegion( &out->healthBar, labelLeft, healthTop, labelRight, healthTop + px( PHONE_HEALTH_H_DP ) );
 	for( Int i = 0; i < HUD_UPGRADE_ICONS; i++ )
 	{
-		const Int x = labelLeft + i * ( icon + px( PHONE_ICON_GAP_DP ) );
-		setRegion( &out->upgradeIcons[ i ], x, rowBottom - icon, x + icon, rowBottom );
+		const Int x = labelLeft + i * ( iconW + px( PHONE_ICON_GAP_DP ) );
+		setRegion( &out->upgradeIcons[ i ], x, rowBottom - iconH, x + iconW, rowBottom );
 	}
 
 	// The tray stands over the card, above the bar, as far as the grid's tower: a group's types or a
@@ -270,15 +281,17 @@ void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int in
 		setRegion( &out->tray, centreLeft, trayBottom - key, out->trayCells[ out->trayCellCount - 1 ].hi.x, trayBottom );
 	setRegion( &out->card, centreLeft, trayBottom - key, MAX( labelRight, out->tray.hi.x ), rowBottom );
 
-	// The top: menu, chat and beacon at the left, general and the idle worker at the right, each on its
-	// own, and the money's glass between with the power rail in its foot
+	// The top, the keys a match needs least, far from the thumb: menu, chat and beacon on one plate at the
+	// left, the general's promotion on its own at the right, and the money's glass between with the power
+	// rail in its foot; each plate runs off the screen's edges
 	const Int keyTop = top + px( PHONE_TOP_PAD_DP );
 	const Int keyFoot = keyTop + key;
 	setRegion( &out->menuButton, left, keyTop, left + key, keyFoot );
 	setRegion( &out->diplomacyButton, left + key + topGap, keyTop, left + 2 * key + topGap, keyFoot );
 	setRegion( &out->beaconButton, left + 2 * ( key + topGap ), keyTop, left + 3 * key + 2 * topGap, keyFoot );
 	setRegion( &out->generalButton, right - key, keyTop, right, keyFoot );
-	setRegion( &out->workerButton, right - 2 * key - topGap, keyTop, right - key - topGap, keyFoot );
+	setRegion( &out->phoneMenuPlate, 0, 0, out->beaconButton.hi.x + pad, keyFoot + pad );
+	setRegion( &out->phoneGeneralPlate, out->generalButton.lo.x - pad, 0, screenWidth, keyFoot + pad );
 
 	const Int middle = screenWidth / 2;
 	const Int moneyHalf = px( PHONE_MONEY_W_DP ) / 2;
@@ -288,17 +301,6 @@ void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int in
 	setRegion( &out->money, middle - moneyHalf, keyTop, middle + moneyHalf, keyTop + px( PHONE_MONEY_H_DP ) );
 	setRegion( &out->powerRail, middle - moneyHalf + railInset, glassFoot - railInset / 2 - px( PHONE_RAIL_H_DP ),
 		middle + moneyHalf - railInset, glassFoot - railInset / 2 );
-
-	// The selection keys in a row on the bar after the card, or where a 16:9 or 18:9 bar has no room for
-	// them, a row under the general and the worker
-	const Bool onBar = labelRight + panelGap + selectWidth <= centreRight;
-	const Int selectLeft = onBar ? labelRight + panelGap : right - selectWidth;
-	const Int selectTop = onBar ? rowTop : keyFoot + topGap;
-	for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; i++ )
-	{
-		const Int x = selectLeft + i * ( key + keyGap );
-		setRegion( &out->selectKeys[ i ], x, selectTop, x + key, selectTop + key );
-	}
 }
 
 

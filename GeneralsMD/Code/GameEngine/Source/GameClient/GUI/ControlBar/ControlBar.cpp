@@ -7127,6 +7127,10 @@ void ControlBar::powerTrayMetrics( const Image *const *tray, ICoord2D *origin, I
 	*bottom =TheDisplay->getHeight() - REAL_TO_INT( ( 1080 - POWER_TRAY_FOOT_Y ) * k );
 	HudLayoutRects hud;
 	getHudLayoutRects( &hud );
+	// the phone's PC bar stands its select row on a step over the grid tower, where the tray's foot
+	// would be: the tray climbs from the step's top instead
+	if( hud.phoneSelectStep.hi.x > hud.phoneSelectStep.lo.x )
+		*bottom = MIN( *bottom, hud.phoneSelectStep.lo.y );
 	origin->x = hud.play.hi.x - powerTrayClosingEdge( hud, *left ) - cols * cell->x - *left;
 	origin->y = *bottom - *foot - rows * cell->y - *top;
 }

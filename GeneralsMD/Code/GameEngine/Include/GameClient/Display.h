@@ -402,7 +402,7 @@ struct HudLayoutRects
 
 	// The phone's PC layout (HudLayoutForPhone), the owner's second draft of 2026-12-12: a low bar across
 	// the bottom with a tower standing on each end, the radar's at the left and the 7x2 command grid's at
-	// the right.  It fills screen, world, area, play and scale, the keys (menuButton, diplomacyButton the
+	// the right, a step on the grid's tower holding the select row (2026-12-13).  It fills screen, world, area, play and scale, the keys (menuButton, diplomacyButton the
 	// chat key, generalButton, money, powerRail lying flat under it, radar), the fourteen commands in
 	// stripButtons (HUD_GRID_COLUMNS a row), and the card's cells (card, medallion, portrait, rankRect,
 	// labelPlate, nameText, healthBar, tray, trayCells)
@@ -428,9 +428,12 @@ struct HudLayoutRects
 	IRegion2D phoneRadarTower;				///< the left tower standing on the bar round the radar
 	IRegion2D phoneGridTower;					///< the right tower standing on it round the command grid
 	IRegion2D phoneTopMoney;					///< the money's glass with the power rail in its foot
+	IRegion2D phoneSelectStep;				///< the step on the grid tower's top that holds the select row, to the screen's right edge
+	IRegion2D phoneMenuPlate;					///< the plate under menu, chat and beacon, from the screen's top left corner
+	IRegion2D phoneGeneralPlate;			///< the plate under the general's key, from the screen's top right corner
 	IRegion2D beaconButton;
-	IRegion2D workerButton;
-	IRegion2D selectKeys[ HUD_PHONE_SELECT_KEYS ];	///< in a row on the bar beside the card, or at the top right left of the worker where the bar has no room
+	IRegion2D workerButton;						///< the select row's first key
+	IRegion2D selectKeys[ HUD_PHONE_SELECT_KEYS ];	///< select army (at the row's right end), idle infantry, vehicle, aircraft: the select row on the step
 	IRegion2D upgradeIcons[ HUD_UPGRADE_ICONS ];	///< a unit's upgrades, small, under the name: only to be seen, not touched
 };
 

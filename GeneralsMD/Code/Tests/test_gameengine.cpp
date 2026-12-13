@@ -25005,6 +25005,32 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 			icons[ i ] = &r.upgradeIcons[ i ];
 		checkHudCells( icons, HUD_UPGRADE_ICONS, r.labelPlate );
 		CHECK( r.upgradeIcons[ 0 ].lo.y >= r.healthBar.hi.y );
+		const Real dp = TouchUI_pixelsPerDpOn( s.w, s.h );
+		CHECK( r.upgradeIcons[ 0 ].height() >= (Int)( 20 * dp ) );
+
+		// the select row (the worker, infantry, vehicle, aircraft, then select army) on a step of the grid
+		// tower, right over the commands, army nearest the thumb at the safe area's right edge
+		const IRegion2D *row[ HUD_PHONE_SELECT_KEYS + 1 ] = { &r.workerButton };
+		for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i )
+			row[ i + 1 ] = &r.selectKeys[ i ];
+		for( const IRegion2D *k : row )
+		{
+			CHECK( hudRegionInside( *k, r.phoneSelectStep ) );
+			CHECK( k->hi.y < r.phoneGridTower.lo.y && k->lo.y > r.phoneGridTower.lo.y - 2 * finger );
+			CHECK( k->lo.x >= r.workerButton.lo.x && k->hi.x <= r.selectKeys[ 0 ].hi.x );
+		}
+		CHECK_EQ( r.selectKeys[ 0 ].hi.x, s.w - MAX( s.right, (Int)( TOUCH_SIDE_INSET_DP * dp + 0.5f ) ) );
+		CHECK( r.phoneSelectStep.lo.x >= r.phoneGridTower.lo.x );
+		CHECK_EQ( r.phoneSelectStep.hi.x, s.w );
+		CHECK( r.phoneSelectStep.hi.y <= r.stripButtons[ 0 ].lo.y );
+		CHECK( hudRegionInside( r.phoneSelectStep, r.play ) );
+
+		// the top's plates run off the screen's corners under their keys
+		CHECK( hudRegionInside( r.menuButton, r.phoneMenuPlate ) && hudRegionInside( r.beaconButton, r.phoneMenuPlate ) );
+		CHECK( hudRegionInside( r.generalButton, r.phoneGeneralPlate ) );
+		CHECK_EQ( r.phoneMenuPlate.lo.x, 0 );
+		CHECK_EQ( r.phoneGeneralPlate.hi.x, s.w );
+		CHECK( !hudRegionsOverlap( r.phoneMenuPlate, r.phoneTopMoney ) && !hudRegionsOverlap( r.phoneGeneralPlate, r.phoneTopMoney ) );
 
 		// the low bar runs edge to edge, one key high, with the world standing on it; the towers stand on
 		// its ends round the radar and the grid, and the card sits between them
@@ -25038,13 +25064,13 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 		CHECK( hudRegionInside( r.tray, r.card ) );
 	}
 
-	// a 20:9 bar holds the selection keys beside the card; a 16:9 one sends them up under the general
+	// a 20:9 bar's cells take the cameo's whole 5:4 (60 dp) now the select row stands on the step, and the
+	// select row is the same distance up from the foot on 20:9 as on 16:9
 	HudLayoutRects wide, narrow;
 	HudLayoutForPhone( 2400, 1080, 0, 0, 0, 0, &wide );
 	HudLayoutForPhone( 1920, 1080, 0, 0, 0, 0, &narrow );
-	CHECK( wide.selectKeys[ 0 ].lo.y >= wide.phoneBody.lo.y );
-	CHECK( narrow.selectKeys[ 0 ].lo.y > narrow.generalButton.hi.y );
-	CHECK( narrow.selectKeys[ HUD_PHONE_SELECT_KEYS - 1 ].hi.x <= narrow.generalButton.hi.x );
+	CHECK( wide.stripButtons[ 0 ].width() >= (Int)( 59 * TouchUI_pixelsPerDpOn( 2400, 1080 ) ) );
+	CHECK_EQ( wide.selectKeys[ 0 ].lo.y, narrow.selectKeys[ 0 ].lo.y );
 	CHECK_EQ( wide.trayCellCount, (Int)HUD_TRAY_CELLS );
 }
 

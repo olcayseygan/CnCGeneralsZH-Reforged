@@ -580,8 +580,8 @@ void ControlBar::layoutPhone( void )
 	m_panelRect[ CB_PANEL_CENTER ] = hud.phoneBody;
 	m_panelRect[ CB_PANEL_RIGHT ] = hud.phoneGridTower;
 
-	// the top: menu, chat and beacon at the left, general and the idle worker at the right, the money's
-	// glass with the power rail in its foot between
+	// the top: menu, chat and beacon at the left, the general at the right, the money's glass with the
+	// power rail in its foot between; the idle worker leads the select row on the grid tower's step
 	placeWindowAt( barWindow( "ButtonOptions" ), hud.menuButton );
 	placeWindowAt( barWindow( "PopupCommunicator" ), hud.diplomacyButton );
 	placeWindowAt( barWindow( "ButtonPlaceBeacon" ), hud.beaconButton );
@@ -606,8 +606,8 @@ void ControlBar::layoutPhone( void )
 		placeWindowAt( m_radarAttackGlowWindow, lamp );
 	}
 
-	// the four selection keys in a row, on the bar or under the top right keys, shown whatever Classic
-	// hides (showIdleButtons)
+	// the four selection keys in the select row after the worker, shown whatever Classic hides
+	// (showIdleButtons)
 	static const char *const selectNames[ HUD_PHONE_SELECT_KEYS ] =
 	{
 		"ButtonSelectArmy", "ButtonIdleInfantry", "ButtonIdleVehicle", "ButtonIdleAircraft"
@@ -622,8 +622,8 @@ void ControlBar::layoutPhone( void )
 
 	// The blockers on the steel: the radar's over its tower, the production plate's over the bar (it is
 	// disabled in ControlBar.wnd, where the command grid blocks, but the bar blocks with nothing selected
-	// too), the upgrades' over the grid's tower and the general's over the money's glass.  The gaps
-	// between the top keys are the world's
+	// too), the upgrades' over the grid's tower, the money's (which the phone's money needs not) over the
+	// tower's step and the general's over the money's glass.  The gaps between the top keys are the world's
 	placeWindowAt( barWindow( "ControlBarProBlockInputRadar" ), hud.phoneRadarTower );
 	GameWindow *bodyBlock = barWindow( "ControlBarProBlockInputProduction" );
 	if( bodyBlock != NULL )
@@ -637,6 +637,7 @@ void ControlBar::layoutPhone( void )
 		placeWindowAt( bodyBlock, hud.phoneBody );
 	}
 	placeWindowAt( barWindow( "ControlBarProBlockInputUpgrades" ), hud.phoneGridTower );
+	placeWindowAt( barWindow( "ControlBarProBlockInputMoney" ), hud.phoneSelectStep );
 	placeWindowAt( barWindow( "ControlBarProBlockInputGenPowerButton" ), hud.phoneTopMoney );
 
 	// the selection's commands, ButtonCommand01..07 over 08..14 in the right tower, and the panes that
@@ -655,11 +656,11 @@ void ControlBar::layoutPhone( void )
 
 	// what the phone's bar has no place for: the bar's size keys (it does not minimise), the general's
 	// rank bar (the General key flashes for a point to spend), the general's portrait and flag the
-	// Classic right panel shows with nothing selected, and the money blocker the general's has replaced
+	// Classic right panel shows with nothing selected
 	static const char *const hiddenNames[] =
 	{
 		"ButtonLarge", "ButtonSmall", "ButtonMedium", "GeneralsExp", "ExpBarForeground", "WinGeneralPortrait", "WinFlag",
-		"ControlBarProBlockInputMoney", "ObserverPlayerInfoWindow", "ObserverPlayerListWindow",
+		"ObserverPlayerInfoWindow", "ObserverPlayerListWindow",
 	};
 	for( Int i = 0; i < (Int)( sizeof( hiddenNames ) / sizeof( hiddenNames[ 0 ] ) ); i++ )
 		hideForLayout( barWindow( hiddenNames[ i ] ) );

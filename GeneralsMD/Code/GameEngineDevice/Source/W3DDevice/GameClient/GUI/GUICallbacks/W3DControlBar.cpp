@@ -43,6 +43,7 @@
 #include "GameClient/ControlBarScheme.h"
 #include "GameClient/Image.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/TouchUI.h"
 #include "GameClient/VideoPlayer.h"
 #include "GameLogic/GameLogic.h"
 #include "Common/LogicThread.h"
@@ -837,155 +838,121 @@ static const Image *plateImage( const ControlBarPlate *plate )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** One side's sheet metal on the phone's bar, after the owner's second draft (experiments/phone-pc-hud/
-	* layout-v2.html): the plate's face from its top to its foot, its rims, the trim along its top in the
-	* side's colour and the rivets. */
+/** The phone bar's art, Tools/hud_phone_bar.py's pieces <Prefix>Phone<Piece> on ReforgedHud<Side>Phone,
+	* the prefix the local side's (AmericaPro, ChinaPro, GlaPro; any other side takes America's).  Each is
+	* painted PHONE_TEXELS_PER_DP texels a dp and drawn at the screen's own dp, so it lands on the layout's
+	* rects at any size.  A piece reaches PHONE_OVER_DP past the corner it is anchored by on the sides
+	* facing the world (an eave, a ledge's point, the shadow) and as far as any screen may need on the
+	* sides running off the screen, so no piece needs a clip.  hud_phone_bar.py's compose() is this rule
+	* line for line. */
 //-------------------------------------------------------------------------------------------------
-struct PhoneSheet
+namespace
 {
-	Color top, foot, rimLight, rimShade, trim, rivet, well;
-};
+	enum PhonePiece
+	{
+		PHONE_TOWER_LEFT, PHONE_TOWER_RIGHT, PHONE_STEP, PHONE_BAR, PHONE_TOP_LEFT, PHONE_TOP_RIGHT, PHONE_MONEY,
+		PHONE_SOCKET, PHONE_TRAY_CAP, PHONE_TRAY_CELL, PHONE_TRAY_LAST, PHONE_PIECE_COUNT
+	};
+	const char *const PHONE_PIECE_NAMES[ PHONE_PIECE_COUNT ] =
+	{
+		"TowerLeft", "TowerRight", "Step", "Bar", "TopLeft", "TopRight", "Money", "Socket", "TrayCap", "TrayCell", "TrayLast"
+	};
+	const Real PHONE_TEXELS_PER_DP = 2.0f;
+	const Real PHONE_OVER_DP = 20.0f;
+	const Real PHONE_SOCKET_LIP_DP = 1.5f;		///< a command cell's socket past the cell
+	const Real PHONE_PLATE_PAD_DP = 6.0f;			///< the money's plate past its glass, the tray's past its cells
+}
 
-static PhoneSheet phoneSheetForLocalSide( void )
+static const Image *phonePiece( PhonePiece piece )
 {
+	if( TheMappedImageCollection == NULL )
+		return NULL;
 	const Player *local = ThePlayerList ? ThePlayerList->getLocalPlayer() : NULL;
 	const AsciiString side = local ? local->getBaseSide() : AsciiString::TheEmptyString;
-	if( side.compareNoCase( "GLA" ) == 0 )
-	{
-		const PhoneSheet gla = { GameMakeColor( 107, 90, 66, 255 ), GameMakeColor( 63, 51, 38, 255 ), GameMakeColor( 160, 138, 102, 255 ),
-			GameMakeColor( 28, 21, 14, 255 ), GameMakeColor( 95, 174, 60, 255 ), GameMakeColor( 140, 118, 86, 255 ), GameMakeColor( 18, 15, 11, 255 ) };
-		return gla;
-	}
-	if( side.compareNoCase( "China" ) == 0 )
-	{
-		const PhoneSheet china = { GameMakeColor( 104, 64, 56, 255 ), GameMakeColor( 58, 32, 29, 255 ), GameMakeColor( 166, 112, 96, 255 ),
-			GameMakeColor( 26, 12, 10, 255 ), GameMakeColor( 222, 168, 52, 255 ), GameMakeColor( 150, 100, 84, 255 ), GameMakeColor( 18, 10, 9, 255 ) };
-		return china;
-	}
-	if( side.compareNoCase( "USA" ) == 0 || side.compareNoCase( "America" ) == 0 )
-	{
-		const PhoneSheet usa = { GameMakeColor( 78, 92, 110, 255 ), GameMakeColor( 40, 48, 60, 255 ), GameMakeColor( 140, 160, 184, 255 ),
-			GameMakeColor( 12, 16, 22, 255 ), GameMakeColor( 92, 168, 232, 255 ), GameMakeColor( 120, 138, 160, 255 ), GameMakeColor( 10, 13, 18, 255 ) };
-		return usa;
-	}
-	const PhoneSheet steel = { GameMakeColor( 84, 90, 96, 255 ), GameMakeColor( 44, 48, 52, 255 ), GameMakeColor( 140, 148, 156, 255 ),
-		GameMakeColor( 14, 16, 18, 255 ), GameMakeColor( 200, 60, 50, 255 ), GameMakeColor( 120, 126, 132, 255 ), GameMakeColor( 12, 14, 16, 255 ) };
-	return steel;
+	AsciiString name( side.compareNoCase( "GLA" ) == 0 ? "GlaPro" : side.compareNoCase( "China" ) == 0 ? "ChinaPro" : "AmericaPro" );
+	name.concat( "Phone" );
+	name.concat( PHONE_PIECE_NAMES[ piece ] );
+	return TheMappedImageCollection->findImageByName( name );
 }
 
-static Color mixColor( Color from, Color to, Int step, Int steps )
+/// a piece with its texel (ax, ay) on the screen's (x, y), k pixels a texel
+static void drawPhonePiece( PhonePiece piece, Int x, Int y, Real ax, Real ay, Real k )
 {
-	UnsignedByte fromR, fromG, fromB, fromA, toR, toG, toB, toA;
-	GameGetColorComponents( from, &fromR, &fromG, &fromB, &fromA );
-	GameGetColorComponents( to, &toR, &toG, &toB, &toA );
-	return GameMakeColor( fromR + ( toR - fromR ) * step / steps, fromG + ( toG - fromG ) * step / steps,
-		fromB + ( toB - fromB ) * step / steps, 255 );
-}
-
-/// a plate of the sheet over `r`: no rim, trim or rivets along its foot where it stands on the bar
-static void drawPhonePlate( const IRegion2D &r, const PhoneSheet &sheet, Int unit, Bool standsOnBar )
-{
-	enum { BANDS = 12 };
-	const Int w = r.width(), h = r.height();
-	if( w <= 4 || h <= 4 )
+	const Image *image = phonePiece( piece );
+	if( image == NULL )
 		return;
-	for( Int band = 0; band < BANDS; band++ )
-	{
-		const Int y0 = r.lo.y + h * band / BANDS, y1 = r.lo.y + h * ( band + 1 ) / BANDS;
-		TheDisplay->drawFillRect( r.lo.x, y0, w, y1 - y0, mixColor( sheet.top, sheet.foot, band, BANDS - 1 ) );
-	}
-	const Int rim = MAX( 1, unit );
-	TheDisplay->drawFillRect( r.lo.x, r.lo.y, w, rim, sheet.rimLight );
-	TheDisplay->drawFillRect( r.lo.x, r.lo.y, rim, h, sheet.rimLight );
-	TheDisplay->drawFillRect( r.hi.x - rim, r.lo.y, rim, h, sheet.rimShade );
-	TheDisplay->drawFillRect( r.lo.x + 3 * unit, r.lo.y + 2 * unit, w - 6 * unit, unit, sheet.trim );
-	if( standsOnBar )
-		return;
-	TheDisplay->drawFillRect( r.lo.x, r.hi.y - rim, w, rim, sheet.rimShade );
-	const Int rivet = MAX( 2, 2 * unit );
-	TheDisplay->drawFillRect( r.lo.x + 3 * unit, r.hi.y - 3 * unit - rivet, rivet, rivet, sheet.rivet );
-	TheDisplay->drawFillRect( r.hi.x - 3 * unit - rivet, r.hi.y - 3 * unit - rivet, rivet, rivet, sheet.rivet );
-}
-
-/// a well sunk into the sheet round `r`, `by` out from it
-static void drawPhoneWell( const IRegion2D &r, const PhoneSheet &sheet, Int by )
-{
-	const Int x = r.lo.x - by, y = r.lo.y - by, w = r.width() + 2 * by, h = r.height() + 2 * by;
-	TheDisplay->drawFillRect( x, y, w, h, sheet.well );
-	TheDisplay->drawFillRect( x, y, w, 1, sheet.rimShade );
-	TheDisplay->drawFillRect( x, y + h - 1, w, 1, sheet.rimLight );
+	const Int x0 = REAL_TO_INT_FLOOR( x - ax * k + 0.5f ), y0 = REAL_TO_INT_FLOOR( y - ay * k + 0.5f );
+	TheDisplay->drawImage( image, x0, y0, x0 + REAL_TO_INT_FLOOR( image->getImageWidth() * k + 0.5f ),
+		y0 + REAL_TO_INT_FLOOR( image->getImageHeight() * k + 0.5f ) );
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The phone's PC layout's sheet metal, from HudLayoutForPhone through the bar: the low bar across the
-	* bottom edge to edge with the radar's and the command grid's towers standing on its ends, a small
-	* plate under each top key and the money's glass, a sunk well under each command cell, selection key
-	* and the radar, and the tray's plate over the card only while a group's types or a factory's queue
-	* stand in it.  The side's colours are drawn, not its art (todo #1180).  The windows draw after. */
+/** The phone's PC layout's steel, from HudLayoutForPhone through the bar, back to front: the low bar with
+	* the card's glass in it, the radar's tower with its glass, the grid's tower with the step holding the
+	* select row's sockets, a socket under each command cell, the plates under the top keys and the money's
+	* glass with the power rail's channel, and the tray's plate over the card only while a group's types or
+	* a factory's queue stand in it.  The windows draw after. */
 //-------------------------------------------------------------------------------------------------
 static void drawPhoneBackground( void )
 {
 	HudLayoutRects r;
 	TheControlBar->getHudLayoutRects( &r );
-	const PhoneSheet sheet = phoneSheetForLocalSide();
-	const Int unit = MAX( 1, REAL_TO_INT( r.scale * 11.0f / 13.0f + 0.5f ) );
-	const Int pad = 5 * unit;
-	auto grow = []( const IRegion2D &a, Int by )
-	{
-		IRegion2D g = a;
-		g.lo.x -= by;
-		g.lo.y -= by;
-		g.hi.x += by;
-		g.hi.y += by;
-		return g;
-	};
+	const Real perDp = TouchUI_pixelsPerDpOn( TheDisplay->getWidth(), TheDisplay->getHeight() );
+	const Real k = perDp / PHONE_TEXELS_PER_DP;
+	const Real over = PHONE_OVER_DP * PHONE_TEXELS_PER_DP;
+	auto width = []( PhonePiece piece ) { const Image *image = phonePiece( piece ); return image ? (Real)image->getImageWidth() : 0.0f; };
+	auto height = []( PhonePiece piece ) { const Image *image = phonePiece( piece ); return image ? (Real)image->getImageHeight() : 0.0f; };
+	const Int pad = REAL_TO_INT_FLOOR( PHONE_PLATE_PAD_DP * perDp + 0.5f );
 
 	TheDisplay->beginBatch2D();
-	const IRegion2D *topKeys[] = { &r.menuButton, &r.diplomacyButton, &r.beaconButton, &r.workerButton, &r.generalButton };
-	for( Int each = 0; each < (Int)( sizeof( topKeys ) / sizeof( topKeys[ 0 ] ) ); each++ )
-		drawPhonePlate( grow( *topKeys[ each ], pad ), sheet, unit, FALSE );
-	drawPhonePlate( grow( r.phoneTopMoney, pad ), sheet, unit, FALSE );
-	drawPhoneWell( r.money, sheet, unit );
-	drawPhoneWell( r.powerRail, sheet, unit );
-
-	// the towers first, so the bar's top rim runs over their feet and the three read as one piece
-	drawPhonePlate( r.phoneRadarTower, sheet, unit, TRUE );
-	drawPhonePlate( r.phoneGridTower, sheet, unit, TRUE );
-	IRegion2D bar = r.phoneBody;
-	bar.lo.x = r.phoneRadarTower.hi.x - 2 * unit;
-	bar.hi.x = r.phoneGridTower.lo.x + 2 * unit;
-	drawPhonePlate( bar, sheet, unit, TRUE );
-	IRegion2D under = r.phoneBody;
-	under.lo.y = r.phoneBody.lo.y + 4 * unit;
-	TheDisplay->drawFillRect( under.lo.x, under.lo.y, under.width(), under.height(), sheet.foot );
-
-	drawPhoneWell( r.radar, sheet, 2 * unit );
-	for( Int each = 0; each < HUD_STRIP_BUTTONS; each++ )
-		drawPhoneWell( r.stripButtons[ each ], sheet, unit );
-	if( r.selectKeys[ 0 ].lo.y < r.phoneBody.lo.y )
+	drawPhonePiece( PHONE_BAR, r.phoneRadarTower.hi.x, r.phoneBody.lo.y, over, over, k );
+	drawPhonePiece( PHONE_TOWER_LEFT, r.phoneRadarTower.hi.x, r.phoneRadarTower.lo.y, width( PHONE_TOWER_LEFT ) - over, over, k );
+	drawPhonePiece( PHONE_TOWER_RIGHT, r.phoneGridTower.lo.x, r.phoneGridTower.lo.y, over, over, k );
+	drawPhonePiece( PHONE_STEP, r.phoneSelectStep.lo.x, r.phoneSelectStep.lo.y, over, over, k );
+	const Image *socket = phonePiece( PHONE_SOCKET );
+	const Int lip = REAL_TO_INT_FLOOR( PHONE_SOCKET_LIP_DP * perDp + 0.5f );
+	for( Int each = 0; socket != NULL && each < HUD_STRIP_BUTTONS; each++ )
 	{
-		IRegion2D row = r.selectKeys[ 0 ];
-		row.hi = r.selectKeys[ HUD_PHONE_SELECT_KEYS - 1 ].hi;
-		drawPhonePlate( grow( row, pad ), sheet, unit, FALSE );
+		const IRegion2D &cell = r.stripButtons[ each ];
+		TheDisplay->drawImage( socket, cell.lo.x - lip, cell.lo.y - lip, cell.hi.x + lip, cell.hi.y + lip );
 	}
-	for( Int each = 0; each < HUD_PHONE_SELECT_KEYS; each++ )
-		drawPhoneWell( r.selectKeys[ each ], sheet, unit );
-
-	// the card's portrait and health only once something is selected: with nothing they were two empty holes
-	if( TheControlBar->getCurrentContext() != CB_CONTEXT_NONE )
-	{
-		drawPhoneWell( r.medallion, sheet, unit );
-		drawPhoneWell( r.healthBar, sheet, 0 );
-	}
+	drawPhonePiece( PHONE_TOP_LEFT, r.phoneMenuPlate.hi.x, r.phoneMenuPlate.hi.y, width( PHONE_TOP_LEFT ) - over, height( PHONE_TOP_LEFT ) - over, k );
+	drawPhonePiece( PHONE_TOP_RIGHT, r.phoneGeneralPlate.lo.x, r.phoneGeneralPlate.hi.y, over, height( PHONE_TOP_RIGHT ) - over, k );
+	drawPhonePiece( PHONE_MONEY, ( r.phoneTopMoney.lo.x + r.phoneTopMoney.hi.x ) / 2, r.phoneTopMoney.hi.y + pad,
+		width( PHONE_MONEY ) / 2, height( PHONE_MONEY ) - over, k );
 
 	static NameKeyType queueID = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:ProductionQueueWindow" );
 	GameWindow *queue = TheWindowManager->winGetWindowFromId( NULL, queueID );
-	const Bool trayInUse = TheControlBar->getCurrentContext() == CB_CONTEXT_MULTI_SELECT || ( queue != NULL && !queue->winIsHidden() );
-	if( trayInUse && r.trayCellCount > 0 )
+	const Bool multiSelect = TheControlBar->getCurrentContext() == CB_CONTEXT_MULTI_SELECT;
+	const Bool queueShown = queue != NULL && !queue->winIsHidden();
+	// the tray's plate runs only as far as its last cell in use: a group's type tile, or a queue entry (an
+	// empty one is disabled), so two types are two sockets over the card and not six
+	Int cellsInUse = 0;
+	for( Int each = 0; each < r.trayCellCount && ( multiSelect || queueShown ); each++ )
 	{
-		drawPhonePlate( grow( r.tray, pad ), sheet, unit, FALSE );
-		for( Int each = 0; each < r.trayCellCount; each++ )
-			drawPhoneWell( r.trayCells[ each ], sheet, unit );
+		const IRegion2D &cell = r.trayCells[ each ];
+		Bool inUse = FALSE;
+		if( multiSelect )
+			inUse = TheControlBar->multiSelectTileAt( ( cell.lo.x + cell.hi.x ) / 2, ( cell.lo.y + cell.hi.y ) / 2 ) >= 0;
+		else
+		{
+			AsciiString name;
+			name.format( "ControlBar.wnd:ButtonQueue%02d", each + 1 );
+			GameWindow *entry = TheWindowManager->winGetWindowFromId( queue, TheNameKeyGenerator->nameToKey( name ) );
+			inUse = entry != NULL && entry->winGetEnabled();
+		}
+		if( inUse )
+			cellsInUse = each + 1;
+	}
+	if( cellsInUse > 0 )
+	{
+		// the cap before the first cell, one cell and the gap after it each up to the last, the last with the end
+		const Real top = over + PHONE_PLATE_PAD_DP * PHONE_TEXELS_PER_DP;
+		const Int last = cellsInUse - 1;
+		drawPhonePiece( PHONE_TRAY_CAP, r.trayCells[ 0 ].lo.x, r.trayCells[ 0 ].lo.y, width( PHONE_TRAY_CAP ), top, k );
+		for( Int each = 0; each < last; each++ )
+			drawPhonePiece( PHONE_TRAY_CELL, r.trayCells[ each ].lo.x, r.trayCells[ each ].lo.y, 0.0f, top, k );
+		drawPhonePiece( PHONE_TRAY_LAST, r.trayCells[ last ].lo.x, r.trayCells[ last ].lo.y, 0.0f, top, k );
 	}
 	TheDisplay->endBatch2D();
 

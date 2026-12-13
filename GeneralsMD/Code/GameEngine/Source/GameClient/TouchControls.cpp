@@ -931,7 +931,7 @@ Bool mainIsRally( void )
 		&& TheInGameUI->canSelectedObjectsDoAction( InGameUI::ACTIONTYPE_SET_RALLY_POINT, NULL, InGameUI::SELECTION_ALL, FALSE );
 }
 
-/// a building is what is selected: the main key is the rally point and the stop key sells
+/// a building is what is selected: the main key is the rally point and the stop key only cancels a build
 Bool buildingSelected( void )
 {
 	const Object *obj = firstSelected();
@@ -2686,19 +2686,15 @@ Bool placing( void )
 	return TheInGameUI->getPendingPlaceType() != NULL;
 }
 
-/// a structure of yours among the selection that may be sold now, for DUR's SAT
-Bool sellableSelected( void )
+/* One structure of yours still going up: DUR's stop message cancels it, refund and all, by
+	 CommandXlat's own rule. DUR never sells; SAT lives in the CONTEXT fan, aimed at one building. */
+Bool cancellableSelected( void )
 {
 	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
-	if (selected == NULL)
-		return FALSE;
-	for (DrawableList::const_iterator it = selected->begin(); it != selected->end(); ++it)
-	{
-		const Object *obj = (*it)->getObject();
-		if (obj != NULL && obj->isKindOf( KINDOF_STRUCTURE ) && obj->isLocallyControlled() && sellable( obj ))
-			return TRUE;
-	}
-	return FALSE;
+	const Int count = selected != NULL ? (Int)selected->size() : 0;
+	const Object *obj = count == 1 ? selected->front()->getObject() : NULL;
+	return Command_stopMeansCancelConstruction( count, obj != NULL && obj->isLocallyControlled(),
+		obj != NULL && obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) );
 }
 
 Bool keyUsable( Control control )
@@ -2721,7 +2717,7 @@ Bool keyUsable( Control control )
 	{
 		case CONTROL_MAIN:		return placing() || (mainIsRepair() ? repairTarget() != NULL : !buildingSelected() || mainIsRally());
 		case CONTROL_MOVE:		return any && !buildingSelected();
-		case CONTROL_STOP:		return placing() || (buildingSelected() ? sellableSelected() : any);
+		case CONTROL_STOP:		return placing() || (buildingSelected() ? cancellableSelected() : any);
 		case CONTROL_TEAM:		return theLitTeam >= 0 || fanOf( CONTROL_TEAM, NULL ).count > 0;
 		default:							return fanKey( control ) ? fanOf( control, NULL ).count > 0 : TRUE;
 	}
@@ -3371,20 +3367,6 @@ void giveKeyDefault( Control key )
 	}
 }
 
-/// DUR with buildings selected: each of them that may be sold
-void sellSelected( void )
-{
-	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
-	if (selected == NULL)
-		return;
-	for (DrawableList::const_iterator it = selected->begin(); it != selected->end(); ++it)
-	{
-		const Object *obj = (*it)->getObject();
-		if (obj != NULL && obj->isKindOf( KINDOF_STRUCTURE ) && obj->isLocallyControlled() && sellable( obj ))
-			giveSell( obj->getID() );
-	}
-}
-
 void giveOrder( const Order &order )
 {
 	if (aiming() && (order.control == CONTROL_MAIN || order.control == CONTROL_STOP))
@@ -3436,8 +3418,6 @@ void giveOrder( const Order &order )
 		case CONTROL_STOP:
 			if (placing())
 				TheInGameUI->placeBuildAvailable( NULL, NULL );
-			else if (buildingSelected())
-				sellSelected();
 			else
 				TheMessageStream->appendMessage( GameMessage::MSG_META_STOP );	// the stop key's own message, so a building still going up is cancelled as the key does
 			return;
@@ -4753,7 +4733,6 @@ void drawArc( const ContextLook &context )
 	const Bool army = !laneMatch() && TheInGameUI->getSelectCount() == 0;
 	const Bool repair = mainIsRepair();
 	const Bool place = placing();
-	const Bool sell = !place && building;
 	const Bool fanOpen = theFan.key != CONTROL_NONE && (theFan.sticky || heldPastTap( grabOn( theFan.key ) ));
 	for (Int i = 0; i < ARC_KEYS; ++i)
 	{
@@ -4820,7 +4799,7 @@ void drawArc( const ContextLook &context )
 			case CONTROL_CONTEXT:	glyph = context.glyph; key = NULL; break;
 			case CONTROL_POWERS:	glyph = GLYPH_POWERS; key = "GUI:TouchPowers"; break;
 			case CONTROL_BUILD:		glyph = GLYPH_BUILD; key = laneMatch() ? "GUI:TouchLaneShop" : "GUI:TouchBuild"; break;
-			case CONTROL_STOP:		glyph = sell && !laneMatch() ? GLYPH_SELL : GLYPH_STOP; key = sell && !laneMatch() ? "GUI:TouchSell" : "GUI:TouchStop"; break;
+			case CONTROL_STOP:		glyph = GLYPH_STOP; key = "GUI:TouchStop"; break;
 			case CONTROL_RALLY:		glyph = GLYPH_RALLY; key = "GUI:TouchRally"; break;
 			default:							break;
 		}

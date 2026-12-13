@@ -3,7 +3,8 @@
   one-finger  the PC layout (-touch pc): one finger does everything.  A tap orders the selected humvee,
               a finger held still then drawn away pans the camera, gives no order and keeps the selection.
   two-thumbs  the Android layout (-touch): two thumbs at once, as on a controller, the map never touched.
-              The right thumb's SELECT takes the command center under the crosshair and a flick out of
+              The right thumb's SELECT takes the command center under the crosshair, STOP leaves it
+              standing (alone and after a tap on UNITS), and a flick out of
               UNITS queues a dozer from it; the left thumb holds the camera stick over while
               the right thumb presses MOVE, and the humvee drives to where the crosshair went; the
               stick takes the crosshair onto open ground, a glide through BUILD's fan picks the Cold
@@ -121,6 +122,7 @@ def two_thumbs(control, width, height):
     select_key = (round(width - 202 * dp), round(height - 62 * dp))
     move_key = (round(width - 166 * dp), round(height - 182 * dp))
     produce_key = (round(width - 166 * dp), round(height - 262 * dp))
+    stop_key = (round(width - 76 * dp), round(height - 262 * dp))
     build_key = (round(width - 166 * dp), round(height - 342 * dp))
     main_key = (round(width - (36 + 12 + 54) * dp), round(height - (18 + 8 + 54) * dp))
 
@@ -130,6 +132,21 @@ def two_thumbs(control, width, height):
     control.send(f"touch hold 1 {select_key[0]} {select_key[1]} {TAP_MS}")
     time.sleep(1.0)
     failures += report("right thumb SELECT takes the crosshair's", selected(control) >= 1, f"{selected(control)} selected")
+
+    # STOP never sells: not with the command center selected, nor after UNITS selected every factory beside it
+    for name, before in (("STOP never sells the selected building", None), ("STOP never sells after UNITS", produce_key)):
+        if before:
+            control.send(f"touch hold 1 {before[0]} {before[1]} {TAP_MS}")
+            time.sleep(0.5)
+        money_before = control.send("objects 0")["money"]
+        control.send(f"touch hold 1 {stop_key[0]} {stop_key[1]} {TAP_MS}")
+        time.sleep(1.0)
+        owned = control.send("objects 0")
+        centers = [thing["template"] for thing in owned["objects"] if "CommandCenter" in thing["template"]]
+        # a sale pays out only at its end, but marks the building unselectable at once, so the selection tells first
+        still = selected(control)
+        failures += report(name, bool(centers) and owned["money"] <= money_before and still >= 1,
+                           f"money {money_before} -> {owned['money']}, {centers}, {still} still selected")
 
     # the command center is selected: UNITS opens its fan, a flick toward the crosshair picks its one unit
     crosshair = (width // 2, height // 2)

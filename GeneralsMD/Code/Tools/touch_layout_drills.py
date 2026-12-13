@@ -245,6 +245,16 @@ def select_taps_and_sweep(control, stick, select_key, dp):
     upward = (before[0] - look[0], before[1] - look[1])
     reach = max(1.0, (upward[0] ** 2 + upward[1] ** 2) ** 0.5)
     upward = (upward[0] / reach, upward[1] / reach)
+    # the crosshair on bare ground: the first tap picks nothing, the second takes every unit but the dozers
+    tap(control, select_key)
+    time.sleep(0.25)
+    picked = selected(control)
+    tap(control, select_key)
+    time.sleep(0.5)
+    army = selected(control)
+    units = sum(1 for t in control.send("objects 0")["objects"] if t["kind"] == "unit")
+    failures += report("SELECT on bare ground twice takes the army", picked == 0 and army == units > 0,
+                       f"{picked} -> {army} selected of {units} units")
     world = control.send("mapinfo")
     middle = (world["x0"] + world["width"] / 2, world["y0"] + world["height"] / 2)
     towards = (middle[0] - look[0], middle[1] - look[1])

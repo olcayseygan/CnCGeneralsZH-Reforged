@@ -3151,8 +3151,11 @@ void widenSelection( Int step )
 		refused.set( KINDOF_DOZER );
 		refused.set( KINDOF_HARVESTER );
 		refused.set( KINDOF_STRUCTURE );
-		found = TheInGameUI->selectAllUnitsByTypeAcrossMap( required, refused, FALSE );
-		if (found <= 0)
+		// the region call, not ...AcrossMap: that one says "selected across map" even when it took nothing
+		found = TheInGameUI->selectAllUnitsByTypeAcrossRegion( NULL, required, refused, FALSE );
+		if (found > 0)
+			TheInGameUI->message( TheGameText->fetch( "GUI:SelectedAcrossMap" ) );
+		else
 			found = -1;
 	}
 	else if (step == 2)

@@ -2847,8 +2847,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			// on: the wide selection is a decision, not something that happens to you because the
 			// screen happened to hold nothing new.
 			//
-			enum { SELECT_MATCHING_AGAIN_MS = 500 };		///< real time: the client frame rate is uncapped
-			static UnsignedInt s_lastMatchingMs = 0;
+			static UnsignedInt s_lastMatchingMs = 0;	// SELECT_MATCHING_AGAIN_MS is real time: the client frame rate is uncapped
 
 			const UnsignedInt now = Clock_Milliseconds();
 			const Bool again = ( s_lastMatchingMs != 0

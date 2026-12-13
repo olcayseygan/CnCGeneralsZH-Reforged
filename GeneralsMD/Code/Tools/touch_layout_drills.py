@@ -8,7 +8,8 @@
               UNITS queues a dozer from it; the left thumb holds the camera stick over while
               the right thumb presses MOVE, and the humvee drives to where the crosshair went; a
               small push on the stick pans slowly enough to aim; the stick takes the crosshair onto open ground, a glide through BUILD's fan picks the Cold
-              Fusion Reactor and PLACE lays it there.
+              Fusion Reactor and PLACE lays it there; SELECT tapped twice takes the type, three times the map,
+              and held while the stick pans it keeps everything the circle passed over.
 
 Start the game first, for example
   generals.exe -touch pc -win -xres 1600 -yres 720 -quickstart -noshellmap -randommap 7 -autoskirmish 4
@@ -45,6 +46,12 @@ FAN_REST_SECONDS = 0.4
 BUILD_PATH_DP = [(20, 129), (-23, 234)]
 FLICK_STEPS = 6
 FLICK_SECONDS = 0.4
+TYPE_UNIT = "AmericaTankCrusader"
+TYPE_FAR = 1200				# world units toward the map's middle: off the screen at the default zoom
+SWEEP_UNIT = "AmericaTankPaladin"
+SWEEP_APART = 250			# world units from the Crusaders to the Paladins
+SWEEP_GROW_SECONDS = 1.0	# SELECT held this long first, so the circle has grown round the whole first group
+SWEEP_SECONDS = 2.5			# a full push up, about 600 units past both groups
 # the Android layout's dp: 1/460.8 of the height, capped by 1/819.2 of the width (TouchUI)
 DP_PER_HEIGHT = 460.8
 DP_PER_WIDTH = 819.2
@@ -207,6 +214,77 @@ def two_thumbs(control, width, height):
     rising = [thing["template"] for thing in owned["objects"] if thing.get("underConstruction")]
     failures += report("right thumb BUILD flick and PLACE lay a structure", bool(rising),
                        f"money {money_before} -> {owned['money']}, rising {rising}")
+
+    failures += select_taps_and_sweep(control, stick, select_key, dp)
+    return failures
+
+
+def stick_pan(control, stick, push, seconds=STICK_SECONDS):
+    """The left thumb pushes the stick by `push` pixels for `seconds`, then lets go."""
+    control.send(f"touch down 0 {stick[0]} {stick[1]}")
+    control.send(f"touch move 0 {stick[0] + push[0]} {stick[1] + push[1]}")
+    time.sleep(seconds)
+    control.send("touch up 0")
+    time.sleep(0.3)
+
+
+def tap(control, key):
+    control.send(f"touch hold 1 {key[0]} {key[1]} {TAP_MS}")
+
+
+def select_taps_and_sweep(control, stick, select_key, dp):
+    """SELECT tapped twice takes the picked one's type on the screen, three times the map; held while the stick
+    pans it keeps everything the circle passed over.  Crusaders and Paladins, so the humvee from before stays out of
+    the count, on ground panned down clear of the base, between it and the new structure."""
+    failures = 0
+    full = round(50 * dp)
+    before = control.send("status")["camera"]
+    stick_pan(control, stick, (0, full))
+    look = control.send("status")["camera"]
+    # the world direction a push up pans, which the camera's heading turns
+    upward = (before[0] - look[0], before[1] - look[1])
+    reach = max(1.0, (upward[0] ** 2 + upward[1] ** 2) ** 0.5)
+    upward = (upward[0] / reach, upward[1] / reach)
+    world = control.send("mapinfo")
+    middle = (world["x0"] + world["width"] / 2, world["y0"] + world["height"] / 2)
+    towards = (middle[0] - look[0], middle[1] - look[1])
+    length = max(1.0, (towards[0] ** 2 + towards[1] ** 2) ** 0.5)
+    far = (look[0] + towards[0] * TYPE_FAR / length, look[1] + towards[1] * TYPE_FAR / length)
+    for x, y in ((look[0], look[1]), (look[0] + 40, look[1]), (look[0], look[1] + 40), far):
+        control.spawn(0, TYPE_UNIT, 1, x, y)
+    time.sleep(1.5)
+    tap(control, select_key)
+    time.sleep(0.25)
+    first = selected(control)
+    tap(control, select_key)
+    time.sleep(0.25)
+    second = selected(control)
+    tap(control, select_key)
+    time.sleep(1.0)
+    third = selected(control)
+    failures += report("SELECT twice takes the type, three times the map", (first, second, third) == (1, 3, 4),
+                       f"{first} -> {second} -> {third} selected")
+
+    # the crosshair still on the three Crusaders, two Paladins SWEEP_APART up the screen from them; the camera pans
+    # up past both under a held SELECT, so neither group is in the circle by the time it lets go
+    for side in (-20, 20):
+        control.spawn(0, SWEEP_UNIT, 1, look[0] + upward[0] * SWEEP_APART - upward[1] * side,
+                      look[1] + upward[1] * SWEEP_APART + upward[0] * side)
+    time.sleep(1.5)
+    owned = control.send("objects 0")["objects"]
+    near = [t for t in owned if t["template"] == TYPE_UNIT and apart(look, (t["x"], t["y"])) < SWEEP_APART / 2]
+    paladins = [t for t in owned if t["template"] == SWEEP_UNIT]
+    control.send(f"touch down 1 {select_key[0]} {select_key[1]}")
+    time.sleep(SWEEP_GROW_SECONDS)
+    stick_pan(control, stick, (0, -full), SWEEP_SECONDS)
+    control.send("touch up 1")
+    time.sleep(1.0)
+    swept = selected(control)
+    after = control.send("status")["camera"]
+    failures += report("SELECT held sweeps what the circle passed",
+                       len(near) == 3 and paladins and swept == len(near) + len(paladins),
+                       f"{swept} selected of {len(near)} Crusaders and {len(paladins)} Paladins passed, "
+                       f"the camera {look} -> {after}")
     return failures
 
 

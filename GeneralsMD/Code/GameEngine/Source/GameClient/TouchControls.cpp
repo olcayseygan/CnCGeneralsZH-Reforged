@@ -363,6 +363,9 @@ ICoord2D theStickAt;							///< the stick's finger, while it holds the stick
 Bool theStickHeld = FALSE;
 UnsignedInt theSelectSince = 0;		///< when the select button went down, while it is held
 Bool theSelectHeld = FALSE;
+UnsignedInt theSelectTapAt = 0;		///< when the last tap on the select button let go, 0 after a hold
+Int theSelectTapStep = 0;					///< and which of a run of quick taps it was: 1 picks, 2 the type, 3 the map
+std::vector<ObjectID> thePainted;	///< yours the select circle has passed over while it is held, IDs since a unit dies mid-hold
 UnsignedInt theMinimapTapAt = 0;	///< when the small minimap was last tapped
 Bool theBigMapOpen = FALSE;
 Bool theBigMapEscape = FALSE;			///< Escape closed the big map: its key up is eaten too
@@ -3043,9 +3046,52 @@ void selectOnly( const DrawableList &chosen )
 	}
 }
 
+/// one the held select circle takes: drag-selectable, standing outside every building and transport
+Bool sweepable( Drawable *draw )
+{
+	return draw != NULL && CanSelectDrawable( draw, TRUE ) && draw->getObject()->getContainedBy() == NULL
+		&& draw->getObject()->isLocallyControlled();
+}
+
+/// SELECT held past a tap, every frame: whatever of yours the circle is over joins those it passed, so a
+/// stick panning the camera under a held SELECT sweeps up everything on the way
+void paintUnderCrosshair( void )
+{
+	const UnsignedInt held = Clock_Milliseconds() - theSelectSince;
+	if (held < SELECT_TAP_MS || TheDisplay == NULL)
+		return;
+	CircleHits hits;
+	collectUnderCrosshair( selectRadius( held ), hits );
+	for (DrawableListIt it = hits.found.begin(); it != hits.found.end(); ++it)
+	{
+		if (!sweepable( *it ))
+			continue;
+		const ObjectID id = (*it)->getObject()->getID();
+		if (std::find( thePainted.begin(), thePainted.end(), id ) == thePainted.end())
+			thePainted.push_back( id );
+	}
+}
+
+/// what a held SELECT holds now: those it passed, those still alive and free, and what the circle is over
+void sweptUnderCrosshair( Real radius, DrawableList &swept )
+{
+	for (std::vector<ObjectID>::const_iterator it = thePainted.begin(); it != thePainted.end(); ++it)
+	{
+		Object *obj = TheGameLogic->findObjectByID( *it );
+		Drawable *draw = obj != NULL && !obj->isEffectivelyDead() ? obj->getDrawable() : NULL;
+		if (sweepable( draw ))
+			swept.push_back( draw );
+	}
+	CircleHits hits;
+	collectUnderCrosshair( radius, hits );
+	for (DrawableListIt it = hits.found.begin(); it != hits.found.end(); ++it)
+		if (sweepable( *it ) && std::find( swept.begin(), swept.end(), *it ) == swept.end())
+			swept.push_back( *it );
+}
+
 /* What the select button picked: a tap the one of yours nearest the crosshair, buildings too; a hold
-	 every unit of yours in the circle, the army before the workers as a box takes it (SelectionPriority.h).
-	 Nothing of yours in it clears the selection. */
+	 every unit of yours the circle was over while it grew, the army before the workers as a box takes it
+	 (SelectionPriority.h).  Nothing of yours in it clears the selection. */
 void selectUnderCrosshair( Real radius, Bool tap )
 {
 	CircleHits hits;
@@ -3082,12 +3128,42 @@ void selectUnderCrosshair( Real radius, Bool tap )
 	}
 	else
 	{
-		for (DrawableListIt it = hits.found.begin(); it != hits.found.end(); ++it)
-			if (CanSelectDrawable( *it, TRUE ) && (*it)->getObject()->getContainedBy() == NULL)
-				chosen.push_back( *it );
+		sweptUnderCrosshair( radius, chosen );
 		prioritizeMilitaryBoxSelection( chosen, isMineToBoxSelect );
 	}
 	selectOnly( chosen );
+}
+
+/* A second quick tap on SELECT takes every one of the picked one's type on the screen, a third the whole
+	 map: the calls MSG_META_SELECT_MATCHING_UNITS makes, at the same SELECT_MATCHING_AGAIN_MS, made here
+	 since the first tap was no matching press.  With nothing picked the second tap takes the whole army,
+	 the step the main key cannot take.  The engine's own line says the scope. */
+void widenSelection( Int step )
+{
+	theLitTeam = -1;
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	Int found;
+	if (selected == NULL || selected->empty())
+	{
+		KindOfMaskType required;
+		KindOfMaskType refused;
+		refused.set( KINDOF_IGNORES_SELECT_ALL );
+		refused.set( KINDOF_DOZER );
+		refused.set( KINDOF_HARVESTER );
+		refused.set( KINDOF_STRUCTURE );
+		found = TheInGameUI->selectAllUnitsByTypeAcrossMap( required, refused, FALSE );
+		if (found <= 0)
+			found = -1;
+	}
+	else if (step == 2)
+		found = TheInGameUI->selectUnitsMatchingCurrentSelection();
+	else
+		found = TheInGameUI->selectMatchingAcrossMap();
+	if (found < 0)
+	{
+		theToastKey = "GUI:TouchNoArmy";
+		theToastUntil = Clock_Milliseconds() + TOAST_MS;
+	}
 }
 
 /// a working factory of yours: ÜRET's tap selects them all (not the airfields, whose rally is their pads)
@@ -3411,7 +3487,10 @@ void giveOrder( const Order &order )
 	switch (order.control)
 	{
 		case CONTROL_SELECT:
-			selectUnderCrosshair( order.radius, order.tap );
+			if (order.tap && order.times >= 2)
+				widenSelection( order.times );
+			else
+				selectUnderCrosshair( order.radius, order.tap );
 			return;
 		case CONTROL_POINTS:
 			TheMessageStream->appendMessage( GameMessage::MSG_META_TOGGLE_PURCHASE_SCIENCE );
@@ -4597,12 +4676,19 @@ void drawSelectCircle( void )
 	if (!drawCentred( "TouchSelectRing", centre.x, centre.y, radius / (SELECT_RING_ART_DP * dp) ))
 		drawGroundRing( centre.x, centre.y, radius, lineWidth() * 2.0f, GameMakeColor( 0, 227, 255, 220 ) );
 
-	CircleHits hits;
-	collectUnderCrosshair( radius, hits );
+	// what the release would take, those the circle passed included, each of them on a small ring of its own
+	DrawableList swept;
+	sweptUnderCrosshair( radius, swept );
 	Int count = 0;
-	for (DrawableListIt it = hits.found.begin(); it != hits.found.end(); ++it)
-		if (isMineToBoxSelect( *it ))
-			++count;
+	for (DrawableListIt it = swept.begin(); it != swept.end(); ++it)
+	{
+		if (!isMineToBoxSelect( *it ))
+			continue;
+		++count;
+		ICoord2D at;
+		if (held > SELECT_TAP_MS && TheTacticalView->worldToScreen( (*it)->getPosition(), &at ))
+			drawGroundRing( at.x, at.y, start * 0.5f, lineWidth(), GameMakeColor( 0, 227, 255, 150 ) );
+	}
 	UnicodeString units;
 	units.format( word( "GUI:TouchUnits" ), count );
 	drawTag( TEXT_UNITS, units, centre.x, centre.y - REAL_TO_INT( radius * SELECT_SQUASH ) - px( 22.0f ), ALIGN_MIDDLE, ALIGN_END, FALSE );
@@ -6142,6 +6228,7 @@ Bool TouchControls_pointerDown( Int64 id, Int x, Int y )
 		case CONTROL_SELECT:
 			theSelectHeld = TRUE;
 			theSelectSince = Clock_Milliseconds();
+			thePainted.clear();
 			break;
 		case CONTROL_ZOOM:
 		case CONTROL_TURN:
@@ -6249,7 +6336,16 @@ void TouchControls_pointerUp( Int64 id, Int x, Int y )
 				if (TheDisplay != NULL)
 				{
 					const UnsignedInt held = now - theSelectSince;
-					queueOrder( CONTROL_SELECT, selectRadius( held ), held < SELECT_TAP_MS );
+					const Bool tap = held < SELECT_TAP_MS;
+					// a tap let go this soon after the last one widens what that one took; the first still picks at once
+					if (!tap)
+						theSelectTapStep = 0;
+					else if (theSelectTapStep > 0 && theSelectTapStep < 3 && now - theSelectTapAt <= SELECT_MATCHING_AGAIN_MS)
+						++theSelectTapStep;
+					else
+						theSelectTapStep = 1;
+					theSelectTapAt = tap ? now : 0;
+					queueOrder( CONTROL_SELECT, selectRadius( held ), tap, NULL, FALSE, max( 1, theSelectTapStep ) );
 				}
 			}
 			break;
@@ -6818,6 +6914,8 @@ GameMessageDisposition TouchControlsTranslator::translateGameMessage( const Game
 			{
 				for (Int i = 0; i < count; ++i)
 					giveOrder( theOrders[ i ] );
+				if (theSelectHeld)
+					paintUnderCrosshair();
 				followHeldFan();
 				followSliders();
 				if (theGestureOn)

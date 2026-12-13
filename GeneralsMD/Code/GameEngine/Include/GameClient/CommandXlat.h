@@ -36,6 +36,11 @@
 
 enum GUICommandType : Int;
 
+/// real time: a second select-matching press this soon after the first takes the whole map, not the
+/// screen.  The keyboard's and the PC layout's MSG_META_SELECT_MATCHING_UNITS and the Android SELECT
+/// key's taps share it, so the second press feels the same everywhere
+enum { SELECT_MATCHING_AGAIN_MS = 500 };
+
 //-----------------------------------------------------------------------------
 class CommandTranslator : public GameMessageTranslator
 {

@@ -95,4 +95,9 @@
         <item quantity="one">%1$d player</item>
         <item quantity="other">%1$d players</item>
     </plurals>
+
+    <!-- All files access: the game's folder moves into Documents/ZhReforged and survives an uninstall -->
+    <string name="zh_storage_title">YOUR FILES</string>
+    <string name="zh_storage_body">Keep the game data, mods, settings and saves in Documents/ZhReforged</string>
+    <string name="zh_storage_grant">ALLOW</string>
 </resources>

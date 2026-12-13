@@ -24,6 +24,9 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Asked only when the player taps the scan key -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- The game's files live in Documents/ZhReforged so they outlive an uninstall; the home screen
+         offers the "All files access" screen that grants it, and the app keeps working without it. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <!-- A newer APK from the channel goes to the system installer, which asks the player -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- A network match behind another app plays on under MatchKeepAliveService; the notification is asked for

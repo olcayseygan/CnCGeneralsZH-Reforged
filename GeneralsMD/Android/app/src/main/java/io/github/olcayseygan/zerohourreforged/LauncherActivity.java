@@ -2,13 +2,16 @@ package io.github.olcayseygan.zerohourreforged;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.graphics.Insets;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.TextureView;
@@ -67,6 +70,9 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
     private TextView scanStatus, folderNote;
     private LinearLayout addressRow;
     private EditText address;
+
+    // all-files access, for the folder under Documents; remembered to see it granted in onResume
+    private boolean documentsBefore;
 
     // progress screen
     private Transfer transfer;
@@ -171,6 +177,14 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
             scanner.start();
         if (battle != null)
             battle.resume();
+        // Back from the All files access screen: the move into Documents/ZhReforged runs now, and the
+        // home screen is rebuilt without the storage block.
+        boolean documents = ZeroHourActivity.documentsAllowed();
+        if (homeShown && panel != null && documents && !documentsBefore) {
+            root = ZeroHourActivity.dataFolder(this);
+            home();
+        }
+        documentsBefore = documents;
     }
 
     @Override
@@ -492,6 +506,26 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
             });
         ((Look.Key) online.getTag()).setEnabled(onlineOpen && server != null);
         blocks.addView(online, homeRow());
+
+        // All files access: with it the game's folder is Documents/ZhReforged, so the player's data,
+        // mods, settings and saves survive an uninstall; the game plays without it from its own folder.
+        if (!ZeroHourActivity.documentsAllowed())
+            blocks.addView(homeBlock(getString(R.string.zh_storage_title), getString(R.string.zh_storage_body), null,
+                getString(R.string.zh_storage_grant), false, this::askDocuments), homeRow());
+    }
+
+    /** Opens Android's All files access screen for this app, where the player flips the switch. */
+    private void askDocuments() {
+        try {
+            startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:" + getPackageName())));
+        } catch (ActivityNotFoundException e) {
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+            } catch (ActivityNotFoundException again) {
+                // no such screen: the app keeps its own folder
+            }
+        }
     }
 
     private LinearLayout.LayoutParams homeRow() {

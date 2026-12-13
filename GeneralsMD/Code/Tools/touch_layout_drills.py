@@ -16,7 +16,9 @@
               the right thumb presses MOVE, and the humvee drives to where the crosshair went; a
               small push on the stick pans slowly enough to aim; the stick takes the crosshair onto open ground, a glide through BUILD's fan picks the Cold
               Fusion Reactor and PLACE lays it there; SELECT tapped twice takes the type, three times the map,
-              and held while the stick pans it keeps everything the circle passed over; the main key on an
+              and held while the stick pans it keeps everything the circle passed over; on that mixed lot the
+              selection chip at the top right keeps the portrait's type, a second tap that type across the
+              map; the main key on an
               enemy under the crosshair turns the selected humvee from the enemy beside it onto that one,
               on a civilian building rides a Ranger into it and on an enemy barracks sends a Black Lotus
               to capture it, CONTEXT's plate saying ENTER and TAKE (GİR and AL) before each press.  Then a humvee of ours far off comes under fire and a tap on ALERT takes the
@@ -699,6 +701,7 @@ def two_thumbs(control, width, height):
                        f"money {money_before} -> {owned['money']}, rising {rising}")
 
     failures += select_taps_and_sweep(control, stick, select_key, dp)
+    failures += chip_takes_the_type(control, width, dp)
     failures += main_focus_fires(control, stick, select_key, main_key, dp)
     # clear of that fight, onto fresh ground for the buildings
     stick_pan(control, stick, (0, round(50 * dp)), STICK_SECONDS)
@@ -1375,6 +1378,36 @@ def select_taps_and_sweep(control, stick, select_key, dp):
                        f"{swept} selected of {len(near)} Crusaders and {len(paladins)} Paladins passed, "
                        f"the camera {look} -> {after}")
     return failures
+
+
+def chip_takes_the_type(control, width, dp):
+    """The selection chip at the top right (PHONE-HUD-PLAN.md, critic gap 11): on the mixed Crusaders and Paladins
+    the sweep left, a tap keeps only the portrait's type, on the screen; a second tap soon after takes it across the
+    map.  The chip's middle: 36 + 4 dp safe side, the 48 dp options key and 8 dp gap, then half its 128 dp."""
+    chip = (round(width - 160 * dp), round(29 * dp))
+    before = control.send("status")
+    shown = before.get("selectedTemplate", "")
+    # one more of the portrait's type far off the screen, which only the map's step can take
+    look = before["camera"]
+    world = control.send("mapinfo")
+    towards = (world["x0"] + world["width"] / 2 - look[0], world["y0"] + world["height"] / 2 - look[1])
+    length = max(1.0, (towards[0] ** 2 + towards[1] ** 2) ** 0.5)
+    control.spawn(0, shown, 1, look[0] + towards[0] * TYPE_FAR / length, look[1] + towards[1] * TYPE_FAR / length)
+    time.sleep(1.5)
+    owned = [t for t in control.send("objects 0")["objects"] if t["template"] == shown]
+    tap(control, chip)
+    time.sleep(1.0)
+    once = control.send("status")
+    tap(control, chip)
+    time.sleep(0.25)
+    tap(control, chip)
+    time.sleep(1.0)
+    twice = control.send("status")
+    narrowed = once["selected"] < before["selected"] and once.get("selectedTemplate") == shown
+    return report("the selection chip takes the portrait's type, twice the map",
+                  narrowed and 0 < once["selected"] <= len(owned) == twice["selected"]
+                  and twice.get("selectedTemplate") == shown,
+                  f"{before['selected']} mixed -> {once['selected']} -> {twice['selected']} of {len(owned)} {shown}")
 
 
 def flick(control, key, toward, reach):

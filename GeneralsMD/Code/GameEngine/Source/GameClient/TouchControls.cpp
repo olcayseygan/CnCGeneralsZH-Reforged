@@ -85,6 +85,7 @@ enum Control
 	CONTROL_MINIMAP, CONTROL_POINTS, CONTROL_OPTIONS, CONTROL_CLOSE, CONTROL_BIG_MAP, CONTROL_CHAT, CONTROL_TAB,
 	CONTROL_ZOOM, CONTROL_TURN,				///< the camera's sliders by the stick: its height and its heading
 	CONTROL_MODE_CHIP, CONTROL_MODE_BACK,	///< a mode's chip, which opens its window, and the window's BACK
+	CONTROL_SELECTION,						///< the selection chip at the top right while something is selected: its type
 	CONTROL_PLATE,
 	CONTROL_GESTURE
 };
@@ -904,6 +905,8 @@ Control controlAt( Int x, Int y )
 			return CONTROL_TAB;
 		if (modeWindow() != MODE_WINDOW_NONE && inside( modeChipBox(), x, y ))
 			return CONTROL_MODE_CHIP;
+		if (!watcher && TheInGameUI->getSelectCount() > 0 && inside( chipBox(), x, y ))
+			return CONTROL_SELECTION;
 		if (!watcher && inside( pointsKey(), x, y ))
 			return CONTROL_POINTS;
 		if (!watcher && inside( pointsPlate(), x, y ))
@@ -3622,6 +3625,28 @@ void widenSelection( Int step )
 	}
 }
 
+/* The selection chip tapped: every one of the portrait's type on the screen, tapped again soon after the
+	 whole map, as the desktop's select-matching key (PHONE-HUD-PLAN.md, critic gap 11).  A mixed selection is cut
+	 to the portrait's type first, so the tap means the unit the chip shows. */
+UnsignedInt theChipTapAt = 0;		///< when the selection chip was last tapped
+void selectChipType( void )
+{
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	if (selected == NULL || selected->empty())
+		return;
+	const UnsignedInt now = Clock_Milliseconds();
+	const Bool again = theChipTapAt != 0 && now - theChipTapAt <= SELECT_MATCHING_AGAIN_MS;
+	theChipTapAt = now;
+	const ThingTemplate *shown = selected->front()->getTemplate();
+	DrawableList same;
+	for (DrawableList::const_iterator it = selected->begin(); it != selected->end(); ++it)
+		if ((*it)->getTemplate() == shown)
+			same.push_back( *it );
+	if (same.size() != selected->size())
+		selectOnly( same );
+	widenSelection( again ? 3 : 2 );
+}
+
 /// a working factory of yours: ÜRET's tap selects them all (not the airfields, whose rally is their pads)
 void collectFactory( Object *obj, void *userData )
 {
@@ -4000,6 +4025,9 @@ void giveOrder( const Order &order )
 			return;
 		case CONTROL_POINTS:
 			TheMessageStream->appendMessage( GameMessage::MSG_META_TOGGLE_PURCHASE_SCIENCE );
+			return;
+		case CONTROL_SELECTION:
+			selectChipType();
 			return;
 		case CONTROL_OPTIONS:
 			TheMessageStream->appendMessage( GameMessage::MSG_META_OPTIONS );
@@ -4888,9 +4916,13 @@ void drawTopRight( void )
 	if (!artPlate)
 		drawPlate( topRightPlate() );
 
+	// a key while a tap on it takes the portrait's type, a recessed readout while it has nothing to take
 	const IRegion2D chip = chipBox();
-	drawWell( chip, artPlate );
 	const Int count = TheInGameUI->getSelectCount();
+	if (count > 0 && !watching())
+		drawButton( chip, isHeld( CONTROL_SELECTION ), FALSE );
+	else
+		drawWell( chip, artPlate );
 	Int x = chip.lo.x + px( 8.0f );
 	const Int mid = (chip.lo.y + chip.hi.y) / 2;
 	const Object *obj = firstSelected();

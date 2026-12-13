@@ -18,19 +18,23 @@ MappedImages/HandCreated/ReforgedHudTouchAndroid<Side>.ini.  Where each piece st
                           painted for F, ending where its trim ring's shape ends (glow and feather follow the ring,
                           never a disc), laid over the body: Ground (attack-move), Own (the army), Enemy, Capture,
                           Enter, Repair, Rally, Place, Fire (an aimed power), Cancel (under an open wheel).
-                          The glyph (ACT_GLYPH dp) stands alone on the lens's middle; a face has no caption.
+                          The glyph (ACT_GLYPH dp) stands ACT_GLYPH_DP over the lens's middle; the code writes
+                          the face's one short word under it.
     Key<K>{,P,I}          centred on the key: Select, Move, Stop, Cancel 48 dp; Context (a bare body: the code lays
                           the side's Glyph<G> of its job on it), Build, Units, Powers 54 dp with the lip on the side
                           their wheel opens (OUTER's angles), Team 54 dp on the left row, its lip up and right
                           (TEAM_FACE); Alert{,P,I,L,R} and
                           Idle{,P,I} 48 dp (L a fresh alert's amber ring, R an alarm's red rim, beaten by the code).
                           P is pressed (the well sunk deeper, the glyph lit), I passive (dim glyph, the well shut
-                          by a cover of slanting steel bars).  KeyPowers{Shade,Sweep,Ready} are flat layers on the
-                          POWERS key's own canvas the code cuts by angle round its centre: the dark of a power still
-                          charging, the rim lit for the share charged, the whole rim and a glint once one is ready.
-                          Rally{,P,I} (over POWERS), Menu{,P} (the top right gear), Force{,P} and Route{,P} (the PC
-                          bar's FIRE and PATH) 48 dp.  The game draws every key at its own size round its centre,
-                          glyph only, no plate.
+                          by a cover of slanting steel bars round a clear porthole, the glyph PASSIVE_GLYPH of its
+                          size).  KeyPowers{Shade,Sweep,Edge,Ready} are flat layers on the POWERS key's own canvas the
+                          code cuts by angle round its centre: the grey of a power still charging, a ring of constant
+                          width inscribed in the well for the share charged, the same ring near white for the sweep's
+                          leading edge, the ring in READY's colour with an outward bloom once one is ready; the
+                          rings stop short of the glyph.  Rally{,P,I} (over POWERS), Menu{,P} (the top right gear),
+                          Chat{,P} and Players{,P} (the top left's keys), Force{,P} and Route{,P} (the PC bar's FIRE
+                          and PATH) 48 dp.  The game draws every key at its own size round its centre, glyph only,
+                          no plate.
     FanWedge              the open fan's lit sector, a disc FAN_WEDGE_DP across at half density the code cuts a
                           wedge of from the key's centre (drawImageWedge): the slot darkened, the side's light
                           rising to a rim at the reach, clear inside the cancel ring.
@@ -62,6 +66,9 @@ MappedImages/HandCreated/ReforgedHudTouchAndroid<Side>.ini.  Where each piece st
                           cap (its shadow's PAD on the left, TRAY_CAP texels of plate after it) with the group card,
                           a cell per selected type (TRAY_STEP texels each, tiled, never stretched), the end with
                           the menu key's gear socket to the screen's right edge.
+    TrayCount, TraySlot   the selection tray as the code lays it today, TRAY_SOCKET dp each, top left at their
+                          place: the count socket (army glyph, the code's figure, a health trough TRAY_BAR) and a
+                          type's cell (portrait window TRAY_WINDOW, foot plate TRAY_FOOT for its "x3").
     Rail, RailThumb       the slim zoom rail (ZOOM_W x ZOOM_H dp, centred in ZOOM's track) and its thumb; Compass
                           the N strip (120 x 24 dp, centred in TURN's track) and CompassThumb, TURN's frame over it.
     Badge{L,C,R}, Chip{L,C,R}
@@ -101,8 +108,9 @@ CODE = {"America": "usa", "China": "china", "Gla": "gla"}
 SAFE_SIDE, SAFE_FOOT = 36, 18
 RH = 60                         # the act housing's radius round the act key's centre
 LENS = 0.70                     # the lens's radius, a share of RH
-ACT_GLYPH = 46                  # the face's glyph, dp square, alone on the lens's middle: the faces carry no word
-ACT_GLYPH_DP = 0                # the glyph this far over the centre
+ACT_GLYPH = 40                  # the face's glyph, dp square, over the lens's middle
+ACT_GLYPH_DP = 6                # the glyph this far over the centre: the code writes the face's one word under it, at
+                                # TouchControls' ACT_WORD_DP, inside the lens
 CMD, WHL, PAD = 48, 54, 8       # a command key, a wheel key, the shadow's room round a piece
 R1, R2, RAIL_W = 94, 142, 14    # the rails' radii from the act centre and their width
 INNER = {"Select": 191, "Move": 225, "Stop": 259}
@@ -147,12 +155,16 @@ SIDES = {
         shell=((44, 33, 24), "scrap", 0.12, 10), face=((150, 126, 88), "scrap", 0.3, 14),
         face2=((116, 96, 66), "scrap", 0.25, 12), trim=((204, 158, 40), "paint", 0.3, 14),
         trim_lit=((246, 196, 70), "paint", 0.4, 16), stud=((150, 140, 124), "scrap", 0.5, 20),
-        glass=((46, 44, 28), "dent", 0.35, 12), floor=((50, 46, 32), "dent", 0.3, 12),
+        # the well behind a glyph an even dark tone, about 20% luminance: the dented, mottled glass ate the white
+        # glyphs on it (review 19-2)
+        glass=((54, 51, 40), "flat", 0.2, 10), floor=((50, 46, 32), "dent", 0.3, 12),
         glyph=((246, 234, 196), "paint", 0.2, 10), glyph_dim=((170, 160, 130), "paint", 0.1, 8), glyph_kind="spray",
         accent=(255, 162, 52), ink=(242, 232, 208), paint="paint"),
 }
 RED, AMBER, GREEN, GOLD = (255, 66, 50), (255, 176, 48), (96, 236, 104), (242, 194, 48)
 FRIEND = (124, 226, 150)        # the crosshair on something of yours
+READY = {"usa": (84, 222, 255), "china": (255, 200, 58), "gla": (255, 168, 40)}    # a charged power's ring: cyan, gold, amber
+PASSIVE_GLYPH = 0.65            # a passive key's glyph, a share of its rest size, so the cover's bars ring it clear
 
 
 # ---------------------------------------------------------------------------------------------- the painter
@@ -378,6 +390,8 @@ class Art:
             sp = (rng.random(m.shape) < halo * 0.45) & ~m & self.cov
             self.alb[sp] = self.alb[sp] * 0.45 + np.array(mat[0], np.float32) * 0.55
             n = ndi.gaussian_filter(rng.standard_normal(m.shape).astype(np.float32), 0.8 * S)
+            # a 1 dp dark keyline round the stencil, so a pale glyph holds its edge on the scrap (review 19-2)
+            self.paint((self.dist(~m, "edt") < 1.0 * self.dp) & ~m & self.cov, ((20, 16, 12), "flat", 0.05, 6))
             self.paint(m & ~(n / (n.std() + 1e-6) > 2.1), mat, -0.12)
         else:
             p = np.clip(self.dist(m, "edt") / (0.6 * self.dp), 0, 1)
@@ -405,7 +419,9 @@ class Art:
         s = m & ((u - np.floor(u)) < 0.40)
         rgb, kind, spec, gloss = self.side["face2"]
         self.hgt[s] += 0.6 * self.dp
-        self.material(s, (tuple(v * 0.62 for v in rgb), kind, spec * 0.5, gloss))
+        # the GLA's bars painted flat: rusted scrap bars over its well read as mud at a key's size (review 19-2)
+        self.material(s, (tuple(v * (0.85 if kind == "scrap" else 0.62) for v in rgb), "flat" if kind == "scrap" else kind,
+                          spec * 0.5, gloss))
 
     def render(self, shadow=True, sh_off=(1.6, 2.6), sh_blur=2.2, sh_k=0.62):
         S = self.S
@@ -574,6 +590,14 @@ def icon(kind, N):
             d.ellipse(S(cx - r, cy - r, cx + r, cy + r), fill=255)
             sw = 0.22 if front else 0.17
             d.pieslice(S(cx - sw, cy + r + 0.06, cx + sw, cy + r + 0.06 + 2 * sw), 180, 360, fill=255)
+    elif kind == "players":                                # two commanders' busts, one behind the other: the match's players
+        for cx, cy, r, front in ((0.34, 0.30, 0.13, False), (0.62, 0.42, 0.15, True)):
+            if front:
+                d.ellipse(S(cx - r - 0.06, cy - r - 0.06, cx + r + 0.06, cy + r + 0.06), fill=0)
+                d.pieslice(S(cx - 0.34, cy + r - 0.02, cx + 0.34, cy + r + 0.66), 180, 360, fill=0)
+            d.ellipse(S(cx - r, cy - r, cx + r, cy + r), fill=255)
+            sw = 0.26 if front else 0.21
+            d.pieslice(S(cx - sw, cy + r + 0.05, cx + sw, cy + r + 0.05 + 2 * sw), 180, 360, fill=255)
     elif kind == "alert":                                  # a siren and its rays
         d.pieslice(S(0.24, 0.32, 0.76, 0.84), 180, 360, fill=255)
         d.rectangle(S(0.24, 0.58, 0.76, 0.72), fill=255)
@@ -711,7 +735,7 @@ def icon(kind, N):
 GLYPHS = ("attack", "amove", "select", "move", "stop", "units", "build", "powers", "rally", "repair", "enter", "capture",
           "team", "alert", "idle", "cancel", "place", "chat", "beacon", "settings", "points", "zoomin", "zoomout", "base",
           "defense", "support", "factory", "infantry", "jet", "bolt", "lock", "back", "play", "expand", "collapse", "rotate",
-          "home", "context")
+          "home", "context", "players")
 
 
 # ---------------------------------------------------------------------------------------------- outlines
@@ -902,17 +926,18 @@ def key_art(side, size_dp, kind, glyph, face=225, seed=0, state="", lit=None, ov
     else:
         well = (D > r * 0.40) & (rad < r * 0.98)
     if overlay:
-        return key_overlay(a, well, overlay)
+        return key_overlay(a, well, overlay, a.glyph(glyph, r, r, r * (1.0 if kind == "cmd" else 0.92)))
     a.sink(well, 4.4 if state == "P" else 3.4, 1.6, P["glass"])
     gsize = r * (1.0 if kind == "cmd" else 0.92)
     if state == "I":
-        # the cover's bars round the glyph, never through it: the glyph stands clear on the dark glass inside a
-        # 1.6 dp margin, faded, so the key reads as a shut slot and not as a screen-door filter (review 19-1)
-        clear = np.zeros(well.shape, bool)
-        if glyph:
-            gm = a.glyph(glyph, r, r, gsize)
-            clear = gm | (a.dist(~gm, "edt") < 1.6 * K)
-        a.hatch(well & ~clear)
+        # the cover's bars ring a clear porthole, never cross the symbol: the glyph smaller and faded, a disc of its
+        # reach plus 3 dp kept clear of bars (review 19-2: the bars ran through STOP's hand and CONTEXT's marks).
+        # CONTEXT is a bare body here; the code lays its glyph at PASSIVE_GLYPH of 24 dp, so its porthole is sized
+        # for the widest of CONTEXT's glyphs
+        gsize *= PASSIVE_GLYPH
+        gm = a.glyph(glyph or "context", r, r, gsize if glyph else d(24) * PASSIVE_GLYPH)
+        reach = float(np.hypot(a.X[gm] - r, a.Y[gm] - r).max()) if gm.any() else 0.0
+        a.hatch(well & ~a.disc(r, r, reach + d(3)))
     if state == "L":
         a.ring_glow(r, r, r * 0.66, 1.4 * K, AMBER, k=0.9)
     if state == "R":
@@ -924,34 +949,45 @@ def key_art(side, size_dp, kind, glyph, face=225, seed=0, state="", lit=None, ov
     return a.render()
 
 
-OVERLAYS = ("Shade", "Sweep", "Ready")
+OVERLAYS = ("Shade", "Sweep", "Edge", "Ready")
+SWEEP_W = 3.0           # dp: the charge ring's width, on a circle inscribed in the well
+SWEEP_IN = 1.2          # dp: its outer edge this far inside the inscribed circle
 
 
-def key_overlay(a, well, kind):
+def key_overlay(a, well, kind, glyph):
     """B's state language for a key that charges (POWERS), flat layers on the key's own canvas that the code cuts by
-    angle round the key's centre (drawImageWedge): Shade darkens the well where the power still charges, Sweep lights
-    the well's rim in the side's light for the share already charged, Ready lights the whole rim and lays a glint
-    across the glass for a power just charged.  Painted, not lit: they are light and shadow over the key, no metal."""
+    angle round the key's centre (drawImageWedge).  Shade greys the whole well (the code draws it over the share still
+    to charge): a neutral dark at 58% that takes the glyph's colour down without losing its silhouette.  Sweep is a
+    ring SWEEP_W dp wide of constant width on a circle inscribed in the well, centred on the key, in the side's light;
+    Edge the same ring near white, which the code draws over a sliver at the sweep's end as its 1 dp leading edge.
+    Ready is that ring in the side's ready colour (READY) with a bloom outward to the well's edge and the centre left
+    clear, so the glyph keeps its own colour.  The lit rings stop 0.8 dp short of the key's glyph, so they read as
+    lying under it.  Painted, not lit: they are light and shadow over the key, no metal
+    (review 19-2: a band that followed the well's edge ran 4 to 10 px wide, and the ready wash flattened the glyph)."""
     S, P = a.S, a.side
     r = a.w / 2
+    under = (a.dist(~glyph, "edt") >= 0.8 * K).astype(np.float32)     # 0 on the glyph and its margin
     wf = well.astype(np.float32)
-    inward = a.dist(well, "edt") / K                         # dp in from the well's edge
-    # the lit rim 3.2 dp wide along the well's edge, so the charged share reads at a glance (review 19-1: 2 dp was a
-    # sliver at twelve o'clock); the shade at 55% so the glyph still shows through a power just begun
-    rim = (well & (inward < 3.2)).astype(np.float32)
-    bright = tuple(min(255, int(v * 0.6 + 255 * 0.4)) for v in P["accent"])
+    inscribed = float(a.dist(well, "edt")[int((r + a.pad) * S), int((r + a.pad) * S)])    # texels, centre to well edge
+    rad = np.hypot(a.X - r, a.Y - r)
+    r1 = inscribed - d(SWEEP_IN)
+    r0 = r1 - d(SWEEP_W)
+    # the ring antialiased by its distance to either edge at the supersampled size
+    ring = (np.clip((rad - r0) * S + 0.5, 0, 1) * np.clip((r1 - rad) * S + 0.5, 0, 1)).astype(np.float32)
+    ring_under = ring * under
     layers = []
     if kind == "Shade":
-        layers.append((wf * 0.55, (0, 0, 0)))
+        layers.append((wf * 0.58, (30, 30, 32)))
+    elif kind == "Sweep":
+        layers.append((ring_under * 0.95, P["accent"]))
+    elif kind == "Edge":
+        layers.append((ring_under, tuple(min(255, int(v * 0.3 + 255 * 0.7)) for v in P["accent"])))
     else:
-        halo = np.clip(ndi.gaussian_filter(rim, 1.6 * K * S) * 1.8, 0, 1) * wf
-        if kind == "Ready":
-            layers.append((wf * 0.18, P["accent"]))
-        layers.append((halo * (0.7 if kind == "Sweep" else 0.85), P["accent"]))
-        layers.append((rim, bright))
-        if kind == "Ready":
-            band = np.exp(-((((a.X - r) + (a.Y - r)) + r * 0.35) / (r * 0.14)) ** 2) * wf
-            layers.append((band * 0.32, (255, 255, 255)))
+        col = READY[a.sname]
+        outside = np.clip((rad - r1) / max(1.0, inscribed - r1 + d(4)), 0, 1)
+        bloom = np.clip(ndi.gaussian_filter(ring, 1.4 * K * S) * 2.0, 0, 1) * wf * (rad > r1) * (1 - outside * 0.5) * under
+        layers.append((bloom * 0.75, col))
+        layers.append((ring_under, tuple(min(255, int(v * 0.8 + 255 * 0.2)) for v in col)))
     prem = np.zeros(well.shape + (3,), np.float32)
     alpha = np.zeros(well.shape, np.float32)
     for al, col in layers:
@@ -1056,7 +1092,8 @@ def housing(side, face, seed=70):
     if hot:
         edge = lens & (Dw < 6 * K)
         a.emit += (ndi.gaussian_filter(edge.astype(np.float32), 3 * K * a.S) * 0.9)[..., None] * np.array(col, np.float32) * 0.6
-    # the glyph alone on the lens's middle (the mockup's 10-act-key-faces): no caption under it
+    # the glyph over the lens's middle (the mockup's 10-act-key-faces), room under it for B's one word, which the code
+    # writes in the side's ink
     a.emboss(gname, c[0], c[1] - d(ACT_GLYPH_DP), d(ACT_GLYPH), lit=col if hot else None)
     img = a.render(sh_off=(2.0, 3.2), sh_blur=3.0, sh_k=0.7)
     # where the face's own paint ends: the lens and its trim ring, at the picture's size
@@ -1398,10 +1435,13 @@ def crosshair(side, state):
     if state in CROSS_GLYPH:
         # the act key's own glyph in the middle instead of the pip, so capture and enter differ by shape and not by
         # colour alone: the flag on its battlement, the arrow going in at the door
+        # 19 dp, its ink's own bounds centred on the crosshair (the box's middle sat it up and left), a 1 dp dark
+        # keyline round it (review 19-2)
         N = int(CROSS_GLYPH_DP * q)
         g = icon(CROSS_GLYPH[state], N)
-        keyline = g.filter(ImageFilter.MaxFilter(2 * int(1.2 * q) + 1)).point(lambda v: int(v * 0.75))
-        at = (int(X - N / 2), int(Y - N / 2))
+        x0, y0, x1, y1 = g.getbbox()
+        keyline = g.filter(ImageFilter.MaxFilter(2 * int(1.0 * q) + 1)).point(lambda v: min(255, int(v * 1.2)))
+        at = (int(round(X - (x0 + x1) / 2)), int(round(Y - (y0 + y1) / 2)))
         for mask, rgb in ((keyline, (0, 0, 0)), (g, col)):
             ink = Image.new("RGBA", g.size, rgb + (0,))
             ink.putalpha(mask)
@@ -1414,7 +1454,7 @@ def crosshair(side, state):
 
 
 CROSS_GLYPH = {"Capture": "capture", "Enter": "enter"}
-CROSS_GLYPH_DP = 15     # inside the brackets' 8 dp clear middle reach, 7.5 dp each way
+CROSS_GLYPH_DP = 19     # 9.5 dp each way, inside the brackets, which start 8 dp out on the far axis only
 
 
 # ---------------------------------------------------------------------------------------------- the top edge
@@ -1600,6 +1640,46 @@ def tray_reference(side, n=3, seed=41):
                 TrayEnd=img.crop((x0 + n * TRAY_STEP, 0, img.width, img.height)))
 
 
+TRAY_SOCKET = (40, 44)            # dp: the selection tray's count socket and each type cell (TouchControls' TRAY_CELL_DP)
+TRAY_WINDOW = (3, 3, 37, 29)      # a cell's portrait window inside it
+TRAY_FOOT = (3, 31, 37, 41)       # a cell's foot plate under it, where the code writes "x3"
+TRAY_BAR = (6, 37, 34, 40)        # the count socket's health trough, 3 dp tall along its foot
+
+
+def tray_socket(side, kind, seed=43):
+    """B's selection tray on the top right, one bezelled socket a piece in the side's cut: Count, the army glyph struck
+    over the glass where the code writes the total and lays the group's health in the trough along the foot; Slot, a
+    type's cell, a glass window for its portrait over a dark foot plate for its count (review 19-2: one portrait and
+    a loose figure stood in for the mockup's count key and cells)."""
+    P = SIDES[side]
+    w, h = d(TRAY_SOCKET[0]), d(TRAY_SOCKET[1])
+    a = Art(w, h, seed=seed + (kind == "Slot"), side=side)
+    m = a.mask([well_poly(side, 0, 0, w, h, d(7), seed)])
+    D = a.layer(m, 3.0, 2.0, P["shell"])
+    a.layer(D > 2.2 * K, 2.2, 1.4, P["face2"])
+    met = "cheb" if side == "china" else "edt"
+    if kind == "Count":
+        g = a.dist(m, met) > 3.6 * K
+        a.sink(g, 2.4, 1.0, P["glass"])
+        a.emboss("army", w / 2, d(11), d(15), dim=True)
+        bx0, by0, bx1, by1 = (d(v) for v in TRAY_BAR)
+        a.sink(a.mask([[(bx0, by0), (bx1, by0), (bx1, by1), (bx0, by1)]]), 0.8, 0.3, ((8, 10, 8), "flat", 0.1, 8))
+    else:
+        x0, y0, x1, y1 = (d(v) for v in TRAY_WINDOW)
+        a.sink(a.mask([well_poly(side, x0, y0, x1, y1, d(3), seed + 5)]), 2.2, 0.8, ((6, 8, 10), "flat", 0.1, 8))
+        x0, y0, x1, y1 = (d(v) for v in TRAY_FOOT)
+        a.sink(a.mask([well_poly(side, x0, y0, x1, y1, d(2), seed + 9)]), 1.0, 0.5, ((12, 12, 14), "flat", 0.1, 8))
+    if side == "usa":
+        for p in ((d(4), d(4)), (w - d(4), d(4))):
+            a.stud(p[0], p[1], 1.2 * K, P["stud"])
+    elif side == "china":
+        a.paint((D > 1.0 * K) & (D < 2.2 * K) & (a.Y < d(5)), P["trim"], 0.0)
+    else:
+        a.bolt(w - d(4.5), d(4.5), 1.3 * K, 25)
+        a.scratches(D > 0, 6, seed)
+    return a.render()
+
+
 # ---------------------------------------------------------------------------------------------- small pieces
 ZOOM_W, ZOOM_H = 26, 120          # dp: as tall as the stick's ring (TouchControls' zoomTrack, 2 x STICK_RADIUS)
 ZOOM_TRAVEL = 36                  # the thumb's centre this far each way from the middle: (120 - 48) / 2
@@ -1766,9 +1846,22 @@ def name_tag(side, seed=99):
     else:
         body = [(d(2), d(2)), (w - d(13), 0), (w, h / 2 + d(1)), (w - d(11), h), (d(1), h - d(1)), (0, d(5))]
     m = a.mask([body])
+    # the frame in the side's own material, a dark glass inside for the words (review 19-2: one navy slab with a grey
+    # border on all three): America brushed steel with a cyan keyline, China red lacquer with a gold bead, the GLA bone
+    # with a rusted rim
+    frame = {"usa": P["face"], "china": P["trim"], "gla": ((198, 184, 150), "paint", 0.2, 10)}[side]
     D = a.layer(m, 2.8, 1.6, P["shell"])
-    a.layer(D > 2.0 * K, 1.6, 1.0, P["face"])
-    a.sink(D > 3.0 * K, 1.6, 1.0, P["glass"])
+    a.layer(D > 1.6 * K, 1.6, 1.0, frame)
+    if side == "gla":
+        a.paint((D > 1.6 * K) & (D < 2.8 * K), ((112, 54, 26), "scrap", 0.15, 8))
+        a.scratches(D > 1.6 * K, 8, seed)
+    a.sink(D > 4.6 * K, 1.6, 1.0, ((14, 16, 20), "glass", 0.9, 70) if side != "gla" else P["glass"])
+    line = (D > 3.8 * K) & (D < 4.6 * K)
+    if side == "usa":
+        a.paint(line, mat_paint(side, (84, 222, 255), 0.8, 40))
+        a.glow(line, (84, 222, 255), 0.35)
+    elif side == "china":
+        a.paint(line, P["stud"])
     tip = m & (a.X > w - d(14)) & (D > 0.8 * K) & (D < 2.4 * K)
     a.glow(tip, P["accent"], 0.5)
     img = a.render(shadow=False)
@@ -1894,9 +1987,11 @@ def pieces(side_name):
     out["KeyCancelP"] = key_art(side, CMD, "cmd", "cancel", 11, 50, "P")
     # the arc's other command key, RALLY over POWERS, with its glyph struck in; the menu key at the top right; the PC
     # bar's FIRE and PATH keys
+    # and the top left's CHAT and PLAYERS keys in the same small-key bezel (review 19-2: plain dark squares before)
     for name, glyph, seed, states in (("Rally", "rally", 53, ("", "P", "I")),
                                       ("Menu", "settings", 55, ("", "P")), ("Force", "attack", 56, ("", "P")),
-                                      ("Route", "rally", 59, ("", "P"))):
+                                      ("Route", "rally", 59, ("", "P")), ("Chat", "chat", 65, ("", "P")),
+                                      ("Players", "players", 66, ("", "P"))):
         for st in states:
             out["Key" + name + st] = key_art(side, CMD, "cmd", glyph, 45, seed, st)
     out["FanWedge"] = fan_wedge(side)
@@ -1933,6 +2028,8 @@ def pieces(side_name):
     out["Rank"] = rank_key(side, False)
     out["RankL"] = rank_key(side, True)
     out.update(tray_reference(side))
+    for kind in ("Count", "Slot"):
+        out["Tray" + kind] = tray_socket(side, kind)
     out["Rail"] = zoom_rail(side)
     out["RailThumb"] = rail_thumb(side)
     out["Compass"] = compass(side)

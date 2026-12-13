@@ -447,7 +447,8 @@ enum
 	TEXT_RANK,				///< the general's rank on the side's rank key's ribbon
 	TEXT_CHIP_MORE,		///< the selection chip's +N: kinds selected beyond the portrait's
 	TEXT_LIT_CATEGORY,	///< the wheel's callout: the lit item's category, dim, before its name
-	TEXT_ORDER_KEY,			///< the PC layout's FORCE and ROUTE, one each
+	TEXT_TRAY_CELL,			///< the side's tray: each type cell's "x3", one each
+	TEXT_ORDER_KEY = TEXT_TRAY_CELL + 3,		///< the PC layout's FORCE and ROUTE, one each
 	TEXT_RADIAL_NAME = TEXT_ORDER_KEY + HUD_PHONE_ORDER_KEYS,		///< level one's, then level two's
 	TEXT_RADIAL_BADGE = TEXT_RADIAL_NAME + 2 * RADIAL_MOST,
 	TEXT_TITLE = TEXT_RADIAL_BADGE + 2 * RADIAL_MOST,
@@ -655,11 +656,37 @@ Bool pointsBelow( void )
 
 const Real POINTS_KEY_WIDTH = POINTS_KEY_INSET - POINTS_KEY_RIGHT_INSET;
 
+Bool laneMatch( void );
+
+/* B's tray on the side's art (hud_touch_android.py's TrayCount and TraySlot, TRAY_CELL_DP each): the count socket and
+	 up to three type cells, wider than the shared chip, so the rank key beside it stands SIDE_TRAY_SHIFT further left
+	 inside the points plate's old room (review 19-2: one portrait and a loose figure stood for three cells). */
+const Real TRAY_CELL_DP = 40.0f, TRAY_CELL_HEIGHT_DP = 44.0f, TRAY_GAP_DP = 2.0f;
+const Int TRAY_CELLS = 3;
+const Real SIDE_TRAY_WIDTH = TRAY_CELL_DP * (TRAY_CELLS + 1) + TRAY_GAP_DP * TRAY_CELLS;
+const Real SIDE_TRAY_SHIFT = 40.0f;
+const Real SIDE_POINTS_KEY_WIDTH = 108.0f;		///< the rank key's 64 dp art and its badge, inside the old plate's left edge
+
+Bool sideTray( void )
+{
+	return !laneMatch() && !watching() && imageNamed( "TouchATrayCount" ) != NULL;
+}
+
+Real chipWidth( void )
+{
+	return sideTray() ? SIDE_TRAY_WIDTH : CHIP_WIDTH;
+}
+
 IRegion2D pointsKey( void )
 {
 	if (pointsBelow())
 	{
 		return fromTopLeft( boxAt( AFTER_CHAT_LEFT, CHAT_KEY_TOP, AFTER_CHAT_LEFT + POINTS_KEY_WIDTH, CHAT_KEY_TOP + TOP_KEY ) );
+	}
+	if (sideTray())
+	{
+		const Real right = screenWidthDp() - POINTS_KEY_RIGHT_INSET - SIDE_TRAY_SHIFT;
+		return fromTopRight( boxAt( right - SIDE_POINTS_KEY_WIDTH, TOP_KEY_TOP, right, TOP_KEY_TOP + TOP_KEY ) );
 	}
 	return fromTopRight( boxAt( screenWidthDp() - POINTS_KEY_INSET, TOP_KEY_TOP, screenWidthDp() - POINTS_KEY_RIGHT_INSET, TOP_KEY_TOP + TOP_KEY ) );
 }
@@ -685,7 +712,7 @@ IRegion2D pointsPlate( void )
 
 Real topRightPlateLeftDp( void )
 {
-	return screenWidthDp() - SAFE_SIDE - 4.0f - TOP_KEY - 8.0f - CHIP_WIDTH - 4.0f;
+	return screenWidthDp() - SAFE_SIDE - 4.0f - TOP_KEY - 8.0f - chipWidth() - 4.0f;
 }
 
 IRegion2D optionsBox( void )
@@ -697,7 +724,7 @@ IRegion2D optionsBox( void )
 IRegion2D chipBox( void )
 {
 	const Real right = screenWidthDp() - SAFE_SIDE - 4.0f - TOP_KEY - 8.0f;
-	return fromTopRight( boxAt( right - CHIP_WIDTH, TOP_KEY_TOP, right, TOP_KEY_TOP + TOP_KEY ) );
+	return fromTopRight( boxAt( right - chipWidth(), TOP_KEY_TOP, right, TOP_KEY_TOP + TOP_KEY ) );
 }
 
 IRegion2D topRightPlate( void )
@@ -4717,7 +4744,7 @@ Bool drawCentred( const AsciiString &name, Int cx, Int cy, Real scale = 1.0f )
 	 painted for, so a key the layout sizes otherwise still fits its spot. */
 const Real ANDROID_KEY_DP = 48.0f;				///< TouchAKey<K>: ALERT, IDLE and the arc's small keys
 const Real ANDROID_STICK_DP = 60.0f;			///< TouchAStick's radius
-const Real ACT_WORD_DP = 20.0f;					///< the act key's word this far under its centre, its glyph over it (hud_touch_android.py)
+const Real ACT_WORD_DP = 27.0f;					///< the act key's word this far under its centre, its glyph 6 dp over it (hud_touch_android.py)
 const UnsignedInt ANDROID_DIM_SHADE = 150;	///< a key with nothing to do drawn this grey
 const UnsignedInt ANDROID_PRESS_LIFT = 56;	///< and a held one's face added this much light
 
@@ -5274,20 +5301,18 @@ Bool drawSideRankKey( const IRegion2D &key, Player *player )
 	const Int ribbonY = cy - px( KEY_HEIGHT_DP / 2.0f - RIBBON_TOP_DP - RIBBON_TEXT_DP / 2.0f );
 	UnicodeString rank;
 	rank.format( u"%d", player->getRankLevel() );
-	// the GLA's ribbon is hazard yellow, and every side's lights up pale while points wait: its figure in dark ink there,
-	// as stamped (white on the lit ribbon was lost, review 19-1)
-	const Bool gla = strcmp( theSideSuffix, "Gla" ) == 0;
-	drawText( TEXT_RANK, rank, LABEL_DP, ribbonX, ribbonY, ALIGN_MIDDLE, ALIGN_MIDDLE,
-		gla || points > 0 ? GameMakeColor( 30, 22, 10, 255 ) : POWER_WORD_COLOUR );
+	// white with a 1 dp dark outline, so it holds on the pale ribbon, lit or not, on every side (the mockup's; a dark
+	// figure on the lit ribbon read as a smudge, review 19-2)
+	drawOutlinedText( TEXT_RANK, rank, LABEL_DP, ribbonX, ribbonY, WHITE );
 	thePointsBadge.lo.x = thePointsBadge.lo.y = thePointsBadge.hi.x = thePointsBadge.hi.y = 0;
 	thePointsBadgeCount = 0;
 	if (points <= 0)
 		return TRUE;
-	// seated on the key's top right corner, a third of it over the rim as IDLE's is, its top flush with the key's and
-	// clear of the ribbon's figure; it stood loose right of the key before (review 19-1)
-	const Real BADGE_HALF_DP = 9.0f, BADGE_OVER_DP = 6.0f;
-	const Int badgeX = cx + px( KEY_WIDTH_DP / 2.0f + BADGE_HALF_DP - BADGE_OVER_DP );
-	const Int badgeY = cy - px( KEY_HEIGHT_DP / 2.0f - BADGE_HALF_DP );
+	// seated on the key's top right corner, 4 dp further out and up than review 19-1 sat it (a third over the rim), so it
+	// clears the ribbon's figure, which it touched (review 19-2)
+	const Real BADGE_HALF_DP = 9.0f, BADGE_OVER_DP = 6.0f, BADGE_OUT_DP = 4.0f;
+	const Int badgeX = cx + px( KEY_WIDTH_DP / 2.0f + BADGE_HALF_DP - BADGE_OVER_DP + BADGE_OUT_DP );
+	const Int badgeY = cy - px( KEY_HEIGHT_DP / 2.0f - BADGE_HALF_DP + BADGE_OUT_DP );
 	if (!drawSideBadge( TEXT_POINTS, points, badgeX, badgeY ))
 		return TRUE;
 	thePointsBadge = sideBadgeBox( TEXT_POINTS, points, badgeX, badgeY );
@@ -5431,9 +5456,126 @@ Int selectedKinds( void )
 	return (Int)kinds.size();
 }
 
+/* B's tray on the side's art, laid in chipBox from its left: the count socket (the army struck in, the total, the
+	 group's health along its foot, 3 dp tall) and a cell a type, the portrait's type first then the most numerous,
+	 each its portrait over "x3".  More types than TRAY_CELLS: the last cell is "+N" for the types left over.  Nothing
+	 selected: the count socket alone at 0, no empty plate (review 19-2). */
+void drawSideTray( void )
+{
+	const IRegion2D chip = chipBox();
+	const Int cellWidth = px( TRAY_CELL_DP ), cellHeight = px( TRAY_CELL_HEIGHT_DP ), gap = px( TRAY_GAP_DP );
+	const Int top = (chip.lo.y + chip.hi.y - cellHeight) / 2;
+	const UnsignedInt shade = isHeld( CONTROL_SELECTION ) ? 200 : 255;
+	const Color colour = GameMakeColor( shade, shade, shade, 255 );
+	struct Kind { const ThingTemplate *thing; const Image *portrait; Int count; };
+	std::vector< Kind > kinds;
+	Real health = 0.0f;
+	Int bodies = 0;
+	const Object *first = firstSelected();
+	static const DrawableList none;
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	if (selected == NULL)
+		selected = &none;
+	for (DrawableList::const_iterator it = selected->begin(); it != selected->end(); ++it)
+	{
+		const Object *obj = (*it)->getObject();
+		if (obj == NULL)
+			continue;
+		if (const BodyModuleInterface *body = obj->getBodyModule())
+			if (body->getMaxHealth() > 0.0f)
+			{
+				health += body->getHealth() / body->getMaxHealth();
+				++bodies;
+			}
+		size_t k = 0;
+		while (k < kinds.size() && kinds[ k ].thing != obj->getTemplate())
+			++k;
+		if (k == kinds.size())
+		{
+			const Image *portrait = obj->getTemplate()->getSelectedPortraitImage();
+			Kind kind = { obj->getTemplate(), portrait != NULL ? portrait : obj->getTemplate()->getButtonImage(), 0 };
+			kinds.push_back( kind );
+		}
+		++kinds[ k ].count;
+	}
+	// the portrait's type first, as a tap on the tray takes it; then the most numerous
+	for (size_t i = 0; i < kinds.size(); ++i)
+		for (size_t j = i + 1; j < kinds.size(); ++j)
+		{
+			const Bool firstJ = first != NULL && kinds[ j ].thing == first->getTemplate();
+			const Bool firstI = first != NULL && kinds[ i ].thing == first->getTemplate();
+			if (firstJ || (!firstI && kinds[ j ].count > kinds[ i ].count))
+				std::swap( kinds[ i ], kinds[ j ] );
+		}
+	const Int count = TheInGameUI->getSelectCount();
+
+	// the count socket
+	Int x = chip.lo.x;
+	if (const Image *socket = imageNamed( "TouchATrayCount" ))
+		drawImageCentred( socket, x + cellWidth / 2, top + cellHeight / 2, 1.0f, colour );
+	UnicodeString figure;
+	figure.format( u"%d", count );
+	drawText( TEXT_CHIP, figure, 16.0f, x + cellWidth / 2, top + px( 26.0f ), ALIGN_MIDDLE, ALIGN_MIDDLE, count > 0 ? WHITE : DIM );
+	if (bodies > 0)
+	{
+		// hud_touch_android.py's TRAY_BAR: 6 to 34 dp across, 37 to 40 down
+		IRegion2D bar = { { x + px( 6.0f ), top + px( 37.0f ) }, { x + px( 34.0f ), top + px( 40.0f ) } };
+		const Real share = health / bodies;
+		bar.hi.x = bar.lo.x + REAL_TO_INT( (bar.hi.x - bar.lo.x) * share );
+		fillBox( bar, share > 0.5f ? GameMakeColor( 110, 226, 90, 255 ) : share > 0.25f ? GameMakeColor( 240, 200, 60, 255 )
+			: GameMakeColor( 240, 70, 50, 255 ) );
+	}
+
+	// a cell a type, the last "+N" when they overflow
+	theChipMore = 0;
+	const Int shown = (Int)kinds.size() > TRAY_CELLS ? TRAY_CELLS - 1 : (Int)kinds.size();
+	const Int cells = (Int)kinds.size() > TRAY_CELLS ? TRAY_CELLS : shown;
+	for (Int i = 0; i < cells; ++i)
+	{
+		x = chip.lo.x + (i + 1) * (cellWidth + gap);
+		if (const Image *slot = imageNamed( "TouchATraySlot" ))
+			drawImageCentred( slot, x + cellWidth / 2, top + cellHeight / 2, 1.0f, colour );
+		// hud_touch_android.py's TRAY_WINDOW (3 to 37 across, 3 to 29 down) and TRAY_FOOT (31 to 41 down)
+		const Int wx0 = x + px( 3.0f ), wy0 = top + px( 3.0f ), wx1 = x + px( 37.0f ), wy1 = top + px( 29.0f );
+		const Int footMid = top + px( 36.0f );
+		UnicodeString tag;
+		if (i < shown)
+		{
+			const Kind &kind = kinds[ i ];
+			if (kind.portrait != NULL && kind.portrait->getImageHeight() > 0)
+			{
+				// the portrait whole inside the window at its own shape, the glass round it
+				const Real aspect = (Real)kind.portrait->getImageWidth() / kind.portrait->getImageHeight();
+				Int w = wx1 - wx0, h = wy1 - wy0;
+				if (w > REAL_TO_INT( h * aspect ))
+					w = REAL_TO_INT( h * aspect );
+				else
+					h = REAL_TO_INT( w / aspect );
+				const Int cx = (wx0 + wx1) / 2, cy = (wy0 + wy1) / 2;
+				TheDisplay->drawImage( kind.portrait, cx - w / 2, cy - h / 2, cx - w / 2 + w, cy - h / 2 + h, colour );
+			}
+			tag.format( u"x%d", kind.count );
+			drawText( TEXT_TRAY_CELL + i, tag, 11.0f, wx1 - px( 2.0f ), footMid, ALIGN_END, ALIGN_MIDDLE, WHITE );
+		}
+		else
+		{
+			theChipMore = (Int)kinds.size() - shown;
+			tag.format( u"+%d", theChipMore );
+			drawText( TEXT_TRAY_CELL + i, tag, FIGURE_DP, (wx0 + wx1) / 2, (wy0 + wy1) / 2, ALIGN_MIDDLE, ALIGN_MIDDLE, sideLight() );
+		}
+	}
+}
+
 /// the top right plate: the selection chip and the options key
 void drawTopRight( void )
 {
+	if (sideTray())
+	{
+		drawSideTray();
+		const IRegion2D options = optionsBox();
+		if (drawAndroidKeyOwn( "Menu", isHeld( CONTROL_OPTIONS ) ? "P" : "", (options.lo.x + options.hi.x) / 2, (options.lo.y + options.hi.y) / 2 ))
+			return;
+	}
 	const Bool artPlate = drawOnRightEdge( "TouchTopRight", px( topShift() ) );
 	if (!artPlate)
 		drawPlate( topRightPlate() );
@@ -6184,8 +6326,12 @@ const char *actFace( const ContextLook &context, Bool place, Bool army, Bool rep
 }
 
 /* The crosshair's state (TouchACross<state>) from the look the arc draws, so its colour is the act key's job:
-	 red on the enemy the key attacks or CONTEXT's snap holds, amber where it captures, blue where
-	 it goes in, green on your own, white where it attack-moves; plain white while placing, aiming or under a fan. */
+	 red on the enemy the key attacks, amber where it captures, blue where it goes in, green on your own, white
+	 where it attack-moves; plain white while placing, aiming or under a fan.  The act key takes the exact pick
+	 only (mainTargetAct), so the aim assist's snap never colours the reticle: an enemy CONTEXT holds near the
+	 crosshair wears CONTEXT's own mark, and the reticle stays white over the attack move the key would give.
+	 Your own unit under the crosshair turns it green while the key still attack-moves: green says whose it is,
+	 the key's face says what a tap does. */
 const char *crossState( const ContextLook &context )
 {
 	if (watching() || placing() || aiming() || fanShown() || theBigMapOpen)
@@ -6197,31 +6343,30 @@ const char *crossState( const ContextLook &context )
 		case MAIN_GARRISON:	return "Enter";
 		default:						break;
 	}
-	// the exact pick holds nothing the act key acts on, but the aim assist holds a target near the crosshair that
-	// CONTEXT acts on, and marks it: the crosshair wears that target's colour, so the reticle and the mark agree and a
-	// few pixels of drift off a moving enemy do not flip it back to white (review 19-1)
-	if (context.usable && snapsTo( context.target ))
-	{
-		switch (context.glyph)
-		{
-			case GLYPH_ATTACK:
-			case GLYPH_STRIKE:		return "Enemy";
-			case GLYPH_CAPTURE:		return "Capture";
-			case GLYPH_GARRISON:	return "Enter";
-			default:							break;
-		}
-	}
-	return context.target.aim == AIM_OWN ? "Own" : "Ground";
+	return context.target.aim == AIM_OWN ? "Own" : "Ground";		// your own never snaps: AIM_OWN is the exact pick
 }
 
-/* The act key's word, fitted to the lens: the hand-written "<key>_Short" form where the whole does not fit, then
-	 the language's abbreviation, never a second line.  Fitted once per word and room, as a nameplate is.  It is
-	 not drawn: the side's faces are glyph only (experiments/phone-hud-design/android-c-radial, 10-act-key-faces),
-	 and the fitted word is what the status and the drill read. */
+/// the side's ink (hud_touch_android.py's SIDES ink): America's cold white, China's and the GLA's warm bone
+Color sideInk( void )
+{
+	if (strcmp( theSideSuffix, "China" ) == 0)
+		return GameMakeColor( 250, 236, 206, 255 );
+	if (strcmp( theSideSuffix, "Gla" ) == 0)
+		return GameMakeColor( 242, 232, 208, 255 );
+	return GameMakeColor( 236, 242, 250, 255 );
+}
+
+const Real ACT_WORD_FONT_DP = 11.0f;		///< B's one short word under the act face's glyph
+const Real ACT_WORD_WIDEST_DP = 48.0f;	///< the lens's width at the word's line, on the narrowest side's cut
+
+/* The act key's word, fitted to the lens under the face's glyph and written there in the side's ink, B's one short
+	 word (ATTACK, CHARGE, TAKE, ENTER, CANCEL): the hand-written "<key>_Short" form where the whole does not fit,
+	 then the language's abbreviation, never a second line.  Fitted once per word and room, as a nameplate is; the
+	 fitted word is also what the status and the drill read.  `ink` DIM draws it dim, anything else in the side's ink. */
 void drawActWord( const char *key, Int cx, Int cy, Int radius, Color ink )
 {
-	const Int widest = REAL_TO_INT( radius * 1.2f );
-	GameFont *font = fontOf( MAIN_LABEL_DP );
+	const Int widest = min( REAL_TO_INT( radius * 1.2f ), px( ACT_WORD_WIDEST_DP ) );
+	GameFont *font = fontOf( ACT_WORD_FONT_DP );
 	const UnicodeString whole = word( key );
 	FittedPlate &fit = theFittedPlates[ TEXT_MAIN ];
 	if (fit.widest != widest || fit.font != font || fit.whole.compare( whole.str() ) != 0)
@@ -6234,7 +6379,14 @@ void drawActWord( const char *key, Int cx, Int cy, Int radius, Color ink )
 		fit.fitted = UIStyle::fitText( whole, font, widest,
 			UIStyle::hasText( shortKey.str() ) ? word( shortKey.str() ) : UnicodeString::TheEmptyString ).str();
 	}
-	textOf( TEXT_MAIN, UnicodeString( fit.fitted.c_str() ), MAIN_LABEL_DP )->setWordWrap( 0 );
+	DisplayString *text = textOf( TEXT_MAIN, UnicodeString( fit.fitted.c_str() ), ACT_WORD_FONT_DP );
+	text->setWordWrap( 0 );
+	Int width = 0, height = 0;
+	text->getSize( &width, &height );
+	const UnsignedInt alpha = theKeyAlpha;
+	const Color face = ink == DIM ? DIM : sideInk();
+	text->draw( cx - width / 2, cy - height / 2, GameMakeColor( (face >> 16) & 0xFF, (face >> 8) & 0xFF, face & 0xFF, alpha ),
+		GameMakeColor( 0, 0, 0, alpha * 3 / 4 ) );
 }
 
 /// CONTEXT's job in the side's glyph set (TouchAGlyph<name>), NULL for one the set lacks
@@ -6294,7 +6446,13 @@ void drawPowersState( const ICoord2D &at )
 		const Real done = min( 1.0f, charged ) * 360.0f;
 		drawCentredWedge( "TouchAKeyPowersShade", at.x, at.y, done, 360.0f - done, faded( theKeyAlpha ) );
 		if (done > 0.0f)
+		{
+			// the ring for the share charged, its last 1 dp (4.5 degrees on the 13 dp ring) near white: the leading edge
+			const Real EDGE_DEGREES = 4.5f;
 			drawCentredWedge( "TouchAKeyPowersSweep", at.x, at.y, 0.0f, done, faded( theKeyAlpha ) );
+			const Real edge = min( done, EDGE_DEGREES );
+			drawCentredWedge( "TouchAKeyPowersEdge", at.x, at.y, done - edge, edge, faded( theKeyAlpha ) );
+		}
 		return;
 	}
 	if (ready == 0)
@@ -6340,8 +6498,9 @@ Bool drawSideArcKey( Control control, const ContextLook &context, const ICoord2D
 		return FALSE;
 	if (control == CONTROL_POWERS && usable && !pressed)
 		drawPowersState( at );
+	// a passive CONTEXT's glyph at hud_touch_android.py's PASSIVE_GLYPH, inside the porthole its cover's bars leave clear
 	if (glyph != NULL)
-		drawAndroidGlyph( glyph, at.x, at.y, 24.0f, !usable );
+		drawAndroidGlyph( glyph, at.x, at.y, usable || pressed ? 24.0f : 24.0f * 0.65f, !usable );
 	// fitted as the shared key's plate would be, its 72 dp key's width: no plate is drawn, the word is what status says
 	const Int slot = TEXT_KEY + control;
 	fitPlate( slot, key != NULL ? word( key ) : context.label, max( radius, px( KEY_RADIUS ) ), UnicodeString::TheEmptyString );
@@ -6586,10 +6745,13 @@ void drawHousePip( Int cx, Int cy )
 void drawDpad( void )
 {
 	const Bool fanOpen = fanShown();
+	// a wheel in the right corner leaves them where they are, faded, docked on the stick's ring as the mockup keeps them
+	// (review 19-2: they vanished); any other fan still clears them away
+	const Bool wheel = fanOpen && wheelFan();
 	for (Int key = CONTROL_ALERT; key <= CONTROL_IDLE; ++key)
 	{
 		const Control control = (Control)key;
-		if (keyHidden( control ) || (fanOpen && theFan.key != control && !laneMatch()))
+		if (keyHidden( control ) || (fanOpen && !wheel && theFan.key != control && !laneMatch()))
 			continue;
 		ICoord2D at;
 		Int radius;
@@ -6656,7 +6818,11 @@ void drawChatKey( void )
 	if (!InGameChat_communicatorAvailable())
 		return;
 	const IRegion2D key = chatKey();
-	drawButton( key, isHeld( CONTROL_CHAT ) || IsInGameChatActive(), FALSE );
+	const Bool held = isHeld( CONTROL_CHAT ) || IsInGameChatActive();
+	// the side's small key, as the arc's are cut (TouchAKeyChat, 48 dp); a watcher's 52 dp key keeps the plain one
+	if (!watching() && drawAndroidKeyOwn( "Chat", held ? "P" : "", (key.lo.x + key.hi.x) / 2, (key.lo.y + key.hi.y) / 2 ))
+		return;
+	drawButton( key, held, FALSE );
 	drawGlyph( GLYPH_CHAT, (key.lo.x + key.hi.x) / 2, (key.lo.y + key.hi.y) / 2, px( 24.0f ), FALSE );
 }
 
@@ -6666,6 +6832,8 @@ void drawTabKey( void )
 	if (!watching())
 	{
 		const IRegion2D key = playerTabKey();
+		if (drawAndroidKeyOwn( "Players", isHeld( CONTROL_TAB ) ? "P" : "", (key.lo.x + key.hi.x) / 2, (key.lo.y + key.hi.y) / 2 ))
+			return;
 		drawButton( key, isHeld( CONTROL_TAB ), FALSE );
 		drawGlyph( GLYPH_PLAYERS, (key.lo.x + key.hi.x) / 2, (key.lo.y + key.hi.y) / 2, px( 24.0f ), FALSE );
 		return;
@@ -6952,7 +7120,20 @@ Bool lockedOf( const Item &item )
 	if (item.usable || item.progress >= 0.0f || item.job == JOB_MORE)
 		return FALSE;
 	Player *player = ThePlayerList->getLocalPlayer();
-	return !(item.thing != NULL && item.cost > 0 && shortOf( item ) && player != NULL && player->canBuild( item.thing ));
+	if (player == NULL || item.cost <= 0 || !shortOf( item ))
+		return TRUE;
+	if (item.thing != NULL)
+		return !player->canBuild( item.thing );
+	// an upgrade short of money: the bar's money test stands before its science test, so a missing science still locks
+	if (item.job == JOB_QUEUE_UPGRADE && item.button != NULL)
+	{
+		const ScienceVec &need = item.button->getScienceVec();
+		for (size_t i = 0; i < need.size(); ++i)
+			if (!player->hasScience( need[ i ] ))
+				return TRUE;
+		return FALSE;
+	}
+	return TRUE;
 }
 
 /// between a name and its price on the lit tag and the title
@@ -7302,13 +7483,22 @@ void drawWheel( const FanView &view )
 			const Int slot = level * RADIAL_MOST + place;
 			if (inner)
 			{
-				// a category: its glyph in on the slot's middle line and its word out from it, where the slot is wide
-				// enough for four letters across a tilted slot (a word in at 87 dp held one letter and an ellipsis there);
-				// whole where it fits inside the slot, else the short form, else the glyph alone
-				const ICoord2D glyphAt = wheelPoint( act, WHEEL_INNER_FROM + 27.0f, middle );
+				// a category: its glyph on top and its word under it, both on the slot's middle, as the mockup stacks
+				// them (review 19-2: the word stood out past the glyph, over it on the upright slots); whole where it
+				// fits inside the slot, else the short form.  A slot of five or more is too narrow at the middle for
+				// four letters (18 degrees there is about 27 dp), so it keeps the earlier layout: the glyph in, the word
+				// out where the ring is widest, else the glyph alone
+				const ICoord2D centre = wheelPoint( act, (WHEEL_INNER_FROM + WHEEL_INNER_TO) / 2.0f, middle );
+				ICoord2D glyphAt = { centre.x, centre.y - px( 8.0f ) };
+				ICoord2D wordAt = { centre.x, centre.y + px( 10.0f ) };
+				UnicodeString label = slotWord( slot, itemLabel( item ), item.shortName, act, wordAt.x, wordAt.y, from, to );
+				if (label.isEmpty())
+				{
+					glyphAt = wheelPoint( act, WHEEL_INNER_FROM + 27.0f, middle );
+					wordAt = wheelPoint( act, WHEEL_INNER_FROM + 53.0f, middle );
+					label = slotWord( slot, itemLabel( item ), item.shortName, act, wordAt.x, wordAt.y, from, to );
+				}
 				drawItemGlyph( item.glyph, glyphAt.x, glyphAt.y, 22.0f, !item.usable );
-				const ICoord2D wordAt = wheelPoint( act, WHEEL_INNER_FROM + 53.0f, middle );
-				const UnicodeString label = slotWord( slot, itemLabel( item ), item.shortName, act, wordAt.x, wordAt.y, from, to );
 				drawText( TEXT_RADIAL_NAME + slot, label, WHEEL_WORD_DP, wordAt.x, wordAt.y, ALIGN_MIDDLE, ALIGN_MIDDLE, item.usable ? WHITE : DIM );
 				if (item.badge >= 0)
 				{
@@ -7393,9 +7583,13 @@ void drawWheel( const FanView &view )
 		textOf( TEXT_LIT_PRICE, tail, LABEL_DP )->getSize( &tailWidth, &tailHeight );
 	}
 	const Int tagHeight = px( 26.0f ), pointer = px( 14.0f ), pad = px( 10.0f );
+	// a thing not yet allowed wears the lock before its name as it does on its slot (review 19-2)
+	const Real LOCK_DP = 15.0f;
+	const Bool locked = lockedOf( *lit ) && imageNamed( "TouchAGlyphLock" ) != NULL;
+	const Int lockWidth = locked ? px( LOCK_DP + 4.0f ) : 0;
 	IRegion2D box;
 	box.hi.x = tip.x;
-	box.lo.x = tip.x - pointer - pad - categoryWidth - nameWidth - tailWidth - pad;
+	box.lo.x = tip.x - pointer - pad - categoryWidth - lockWidth - nameWidth - tailWidth - pad;
 	box.lo.y = tip.y - tagHeight / 2;
 	box.hi.y = box.lo.y + tagHeight;
 	box = keptInside( box, boxAt( SAFE_SIDE + leftShift(), TOP_RIGHT_FOOT + topShift(), screenWidthDp() - SAFE_SIDE - rightShift(),
@@ -7406,7 +7600,9 @@ void drawWheel( const FanView &view )
 	if (category != NULL)
 		category->draw( box.lo.x + pad, textTop, GameMakeColor( 168, 176, 188, 255 ), SHADOW );	// dim, yet readable on the glass
 	theLitCategoryShown = category != NULL;
-	const Int nameLeft = box.lo.x + pad + categoryWidth;
+	if (locked)
+		drawAndroidGlyph( "Lock", box.lo.x + pad + categoryWidth + px( LOCK_DP / 2.0f ), (box.lo.y + box.hi.y) / 2, LOCK_DP, FALSE );
+	const Int nameLeft = box.lo.x + pad + categoryWidth + lockWidth;
 	name->draw( nameLeft, textTop, WHITE, SHADOW );
 	theLitShort = lit->cost > 0 && shortOf( *lit );
 	theLitCost = lit->cost;
@@ -9278,6 +9474,7 @@ void TouchControls_draw( void )
 	++theDrawPass;		// BAĞLAM's aim is found again, once for this pass
 	theLitTagShown = theTitleShown = theLitShort = FALSE;
 	theLitCost = 0;
+	theActFaceShown = "";		// set again by drawActKey when the side's act key draws this pass
 	noticeNewMatch();
 	if (matchShown())
 	{

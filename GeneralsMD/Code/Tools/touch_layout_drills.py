@@ -10,7 +10,9 @@
               small push on the stick pans slowly enough to aim; the stick takes the crosshair onto open ground, a glide through BUILD's fan picks the Cold
               Fusion Reactor and PLACE lays it there; SELECT tapped twice takes the type, three times the map,
               and held while the stick pans it keeps everything the circle passed over; the main key on an
-              enemy under the crosshair turns the selected humvee from the enemy beside it onto that one.
+              enemy under the crosshair turns the selected humvee from the enemy beside it onto that one,
+              on a civilian building rides a Ranger into it and on an enemy barracks sends a Black Lotus
+              to capture it.
               TOUCH_DRILL_SHOTS=1 in the environment saves stills of the main key's face on the way.
 
 Start the game first, for example
@@ -19,6 +21,7 @@ Start the game first, for example
 then run  python touch_layout_drills.py one-finger 29751 1600 720  (or two-thumbs on a -touch game).
 Each check prints PASS or FAIL; the exit code counts the failures.  The game is told to quit at the end.
 """
+import math
 import os
 import sys
 import time
@@ -64,6 +67,19 @@ FOCUS_DOWN = -68			# world y from the camera's point to the ground under the scr
 FOCUS_SEEN_SECONDS = 0.8	# from the crosshair's enemy spawning to its being seen and drawn
 FOCUS_ENGAGE_SECONDS = 0.4	# from the near enemy spawning to our humvee firing on it
 SHOTS = bool(os.environ.get("TOUCH_DRILL_SHOTS"))	# set: the game saves a still at the views worth checking
+# the main key on a building: a Ranger rides into a civilian pub (GARRISON), a Black Lotus takes an enemy barracks
+# (CAPTURE), each spawned on buildable ground found near the crosshair and panned under it
+GARRISON_RIDER = "AmericaInfantryRanger"
+GARRISON_BUILDING = "GermanPub01"
+CAPTURER = "ChinaInfantryBlackLotus"
+CAPTURE_BUILDING = "ChinaBarracks"
+BUILDING_SEARCH = 500		# world units round the crosshair a spot for the building is looked for in
+SPOT_STEP = 50				# world units between the rings of spots tried
+ONTO_UNITS = 12				# the crosshair this near the building's middle counts as on it
+TAKE_SECONDS = 25			# from the tap to the building's being ours, the walk and a Black Lotus's capture included
+SELECT_FULL_SECONDS = 1.6	# SELECT held this long: past the tap and the 1.2 s the circle grows for
+WALK_SECONDS = 8			# the most MOVE's walk to the crosshair is waited for
+RIDER_APART = 50			# world units from the building's middle to the infantry, inside SELECT's full circle
 # the Android layout's dp: 1/460.8 of the height, capped by 1/819.2 of the width (TouchUI)
 DP_PER_HEIGHT = 460.8
 DP_PER_WIDTH = 819.2
@@ -229,7 +245,130 @@ def two_thumbs(control, width, height):
 
     failures += select_taps_and_sweep(control, stick, select_key, dp)
     failures += main_focus_fires(control, stick, select_key, main_key, dp)
+    # clear of that fight, onto fresh ground for the buildings
+    stick_pan(control, stick, (0, round(50 * dp)), STICK_SECONDS)
+    basis = pan_basis(control, stick, dp)
+    keys = (select_key, move_key, main_key)
+    failures += main_takes_building(control, stick, keys, dp, basis, "MAIN on a civilian building garrisons it",
+                                    GARRISON_RIDER, GARRISON_BUILDING, "civilian")
+    failures += main_takes_building(control, stick, keys, dp, basis, "MAIN on an enemy building captures it",
+                                    CAPTURER, CAPTURE_BUILDING, str(ENEMY_SLOT))
     return failures
+
+
+def crosshair_ground(control):
+    """The ground under the screen's middle, as main_focus_fires found it: FOCUS_DOWN from the camera's point."""
+    look = control.send("status")["camera"]
+    return look[0], look[1] + FOCUS_DOWN
+
+
+def pan_basis(control, stick, dp):
+    """World units a second the camera goes under a full push right and a full push up, measured here."""
+    full = round(50 * dp)
+    basis = []
+    for push in ((full, 0), (0, -full)):
+        before = control.send("status")["camera"]
+        stick_pan(control, stick, push, FOCUS_REACH_SECONDS)
+        after = control.send("status")["camera"]
+        basis.append(((after[0] - before[0]) / FOCUS_REACH_SECONDS, (after[1] - before[1]) / FOCUS_REACH_SECONDS))
+    return basis
+
+
+def pan_onto(control, stick, dp, basis, goal):
+    """The stick steers the crosshair onto `goal`, a push right then one up at a time, until it is ONTO_UNITS away;
+    returns how far it ended."""
+    full = round(50 * dp)
+    (rx, ry), (ux, uy) = basis
+    det = rx * uy - ry * ux
+    for _ in range(8):
+        here = crosshair_ground(control)
+        want = (goal[0] - here[0], goal[1] - here[1])
+        off = (want[0] ** 2 + want[1] ** 2) ** 0.5
+        if off < ONTO_UNITS or abs(det) < 1e-6:
+            return off
+        right = (want[0] * uy - want[1] * ux) / det
+        up = (rx * want[1] - ry * want[0]) / det
+        if abs(right) > 0.01:
+            stick_pan(control, stick, (full if right > 0 else -full, 0), abs(right))
+        if abs(up) > 0.01:
+            stick_pan(control, stick, (0, -full if up > 0 else full), abs(up))
+    here = crosshair_ground(control)
+    return ((goal[0] - here[0]) ** 2 + (goal[1] - here[1]) ** 2) ** 0.5
+
+
+def main_takes_building(control, stick, keys, dp, basis, name, rider, building, owner):
+    """The main key with one infantry selected and a building under the crosshair gives the selection's right click
+    on it: a Ranger rides into a civilian building, a Black Lotus captures an enemy's.  Either way the building
+    ends up ours, which `objects 0` shows."""
+    select_key, move_key, main_key = keys
+    aim = crosshair_ground(control)
+    seat = -1 if owner == "civilian" else int(owner)
+    known = {t["id"] for t in control.send(f"objects {seat}")["objects"]}
+    placed = []
+    # spawn refuses a structure where a player could not build one, so try outward from the crosshair until one stands
+    for ring in range(0, BUILDING_SEARCH, SPOT_STEP):
+        for turn in range(max(1, ring * 6 // SPOT_STEP)):
+            angle = 2 * math.pi * turn / max(1, ring * 6 // SPOT_STEP)
+            spot = {"x": aim[0] + ring * math.cos(angle), "y": aim[1] + ring * math.sin(angle)}
+            control.send(f"spawn {owner} {building} 1 {spot['x']:.0f} {spot['y']:.0f}")
+            time.sleep(0.2)
+            # near the spot: the enemy's AI may finish a building of the same name anywhere meanwhile
+            placed = [t for t in control.send(f"objects {seat}")["objects"] if t["template"] == building
+                      and t["id"] not in known and apart((spot["x"], spot["y"]), (t["x"], t["y"])) < 40]
+            if placed:
+                break
+        if placed:
+            break
+    if not placed:
+        return report(name, False, f"no ground for a {building} within {BUILDING_SEARCH} of {aim}")
+    spot = {"x": placed[0]["x"], "y": placed[0]["y"]}
+    # the infantry beside it, inside sight so the building is seen and drawn
+    walkers = []
+    for x, y in ((RIDER_APART, 0), (-RIDER_APART, 0), (0, -RIDER_APART), (0, RIDER_APART)):
+        control.spawn(0, rider, 1, spot["x"] + x, spot["y"] + y)
+        time.sleep(0.3)
+        walkers = [t for t in control.send("objects 0")["objects"] if t["template"] == rider]
+        if walkers:
+            break
+    if not walkers:
+        return report(name, False, f"no ground for a {rider} beside the {building}")
+    time.sleep(1.0)
+    # SELECT held over it, as a player picks: the selection then reaches the orders as a group (a script's pick
+    # does not).  FOCUS_DOWN is only roughly the crosshair's ground away from where it was measured: here it put
+    # the crosshair well up the screen from the unit, outside a tap's circle and at the edge of the full one.
+    # So the full circle sweeps down across it, which keeps everything it passed
+    pan_onto(control, stick, dp, basis, (walkers[0]["x"], walkers[0]["y"]))
+    control.send(f"touch down 1 {select_key[0]} {select_key[1]}")
+    time.sleep(SELECT_FULL_SECONDS)
+    stick_pan(control, stick, (0, round(50 * dp)), FOCUS_REACH_SECONDS)
+    control.send("touch up 1")
+    time.sleep(0.5)
+    picked = selected(control)
+    # MOVE says where the crosshair's ground really is: the unit walks there, and the miss is the estimate's error
+    # (about 70 units up the screen at the barracks, which put the crosshair on the ground behind it)
+    guess = crosshair_ground(control)
+    tap(control, move_key)
+    time.sleep(1.0)
+    for _ in range(int(WALK_SECONDS)):
+        walking = [t for t in control.send("objects 0")["objects"] if t["id"] == walkers[0]["id"]]
+        if not walking or not walking[0].get("moving"):
+            break
+        time.sleep(1.0)
+    error = (walking[0]["x"] - guess[0], walking[0]["y"] - guess[1]) if walking else (0.0, 0.0)
+    off = pan_onto(control, stick, dp, basis, (spot["x"] - error[0], spot["y"] - error[1]))
+    time.sleep(0.3)
+    if SHOTS:
+        control.send("screenshot")		# the main key's face on the building: GARRISON or CAPTURE
+        time.sleep(0.5)
+    tap(control, main_key)
+    ours = False
+    deadline = time.time() + TAKE_SECONDS
+    while not ours and time.time() < deadline:
+        time.sleep(1.0)
+        ours = any(t["id"] == placed[0]["id"] for t in control.send("objects 0")["objects"])
+    return report(name, picked == 1 and ours,
+                  f"{picked} {rider} picked, the crosshair {off:.0f} units from the {building}'s middle after a "
+                  f"({error[0]:.0f},{error[1]:.0f}) correction, ours: {ours}")
 
 
 def main_focus_fires(control, stick, select_key, main_key, dp):

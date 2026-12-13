@@ -3459,21 +3459,41 @@ void giveKeyDefault( Control key )
 
 /* The main key on the one thing exactly under the crosshair: the selection's own right click on it
 	 (evaluateContextCommand, as a press on an enemy's radar blip gives), an attack on an enemy, a ride
-	 into a building or a capture.  MSG_INVALID over ground, over your own or where the selection has no
+	 into a building or a capture.  MAIN_NONE over ground, over your own or where the selection has no
 	 such order, and the key attack-moves.  The exact pick only, so a near miss never turns the attack
-	 move into one target; the selection only, never a unit from outside it as BAĞLAM's tap may send. */
-GameMessage::Type mainTargetOrder( CommandTranslator::CommandEvaluateType type )
+	 move into one target; the selection only, never a unit from outside it as BAĞLAM's tap may send.
+	 The face follows what the order does, not its message: a hijack or a sabotage is an MSG_ENTER and a
+	 hack a special power like a capture, all on an enemy, so they read ATTACK (MAIN_TARGET).  On a
+	 building not an enemy's only a ride in or a capture is taken; anything else there attack-moves. */
+enum MainAct { MAIN_NONE, MAIN_TARGET, MAIN_GARRISON, MAIN_CAPTURE };
+
+MainAct mainTargetAct( Bool give )
 {
 	if (placing() || aiming() || laneMatch() || TheInGameUI->getSelectCount() == 0
 		|| buildingSelected() || mainIsRally() || mainIsRepair())
-		return GameMessage::MSG_INVALID;
+		return MAIN_NONE;
 	const Target target = targetUnderCrosshair();
 	Drawable *draw = target.obj != NULL ? target.obj->getDrawable() : NULL;
 	if (draw == NULL || (target.aim != AIM_ENEMY && target.aim != AIM_GARRISON && target.aim != AIM_CAPTURE))
-		return GameMessage::MSG_INVALID;
+		return MAIN_NONE;
 	Coord3D world = *target.obj->getPosition();
-	const GameMessage::Type order = TheGameClient->evaluateContextCommand( draw, &world, type );
-	return order == GameMessage::MSG_IMPOSSIBLE_ATTACK_HINT ? GameMessage::MSG_INVALID : order;
+	const GameMessage::Type order = TheGameClient->evaluateContextCommand( draw, &world, CommandTranslator::EVALUATE_ONLY );
+	if (order == GameMessage::MSG_INVALID || order == GameMessage::MSG_IMPOSSIBLE_ATTACK_HINT)
+		return MAIN_NONE;
+	// the capture branch stands before the hacks in evaluateContextCommand, so a selection able to
+	// capture this building got a capture, and one that can't got something else
+	MainAct act = MAIN_NONE;
+	if (order != GameMessage::MSG_ENTER && order != GameMessage::MSG_DO_ATTACK_OBJECT
+		&& target.obj->isKindOf( KINDOF_STRUCTURE ) && target.obj->isKindOf( KINDOF_CAPTURABLE )
+		&& TheInGameUI->canSelectedObjectsDoAction( InGameUI::ACTIONTYPE_CAPTURE_BUILDING, target.obj, InGameUI::SELECTION_ANY ))
+		act = MAIN_CAPTURE;
+	else if (order == GameMessage::MSG_ENTER && target.aim != AIM_ENEMY && garrisonable( target.obj ))
+		act = MAIN_GARRISON;
+	else if (target.aim == AIM_ENEMY)
+		act = MAIN_TARGET;
+	if (give && act != MAIN_NONE)
+		TheGameClient->evaluateContextCommand( draw, &world, CommandTranslator::DO_COMMAND );
+	return act;
 }
 
 void giveOrder( const Order &order )
@@ -3579,7 +3599,7 @@ void giveOrder( const Order &order )
 	}
 
 	// on an enemy, a building to enter or one to take: the selection's right click on it, else the attack move
-	if (order.control == CONTROL_MAIN && mainTargetOrder( CommandTranslator::DO_COMMAND ) != GameMessage::MSG_INVALID)
+	if (order.control == CONTROL_MAIN && mainTargetAct( TRUE ) != MAIN_NONE)
 		return;
 
 	const GameMessage::Type type = order.control == CONTROL_MAIN ? GameMessage::MSG_DO_ATTACKMOVETO : GameMessage::MSG_DO_MOVETO;
@@ -4785,7 +4805,7 @@ void drawNameplate( Int slot, const UnicodeString &string, Int cx, Int cy, Bool 
 /* How BAĞLAM looks for what the crosshair is on: its glyph, its word and whether it acts.  With
 	 nothing to do, and over your own sound building whose fan it opens, it is BAĞLAM itself, the spec's
 	 name, dim when it does nothing; a watcher has no BAĞLAM (`glyph` GLYPH_COUNT, no word). */
-struct ContextLook { Glyph glyph; UnicodeString label; Bool usable; Target target; GameMessage::Type main; };
+struct ContextLook { Glyph glyph; UnicodeString label; Bool usable; Target target; MainAct main; };
 
 ContextLook contextLook( void )
 {
@@ -4794,11 +4814,11 @@ ContextLook contextLook( void )
 	look.usable = FALSE;
 	look.target.obj = NULL;
 	look.target.aim = AIM_NONE;
-	look.main = GameMessage::MSG_INVALID;
+	look.main = MAIN_NONE;
 	if (watching())
 		return look;
 	// what the main key does to the thing under the crosshair, read once a frame with the rest
-	look.main = mainTargetOrder( CommandTranslator::EVALUATE_ONLY );
+	look.main = mainTargetAct( FALSE );
 	look.glyph = GLYPH_CONTEXT;
 	look.label = word( "GUI:TouchContext" );
 	if (laneMatch())
@@ -4905,21 +4925,21 @@ void drawArc( const ContextLook &context )
 			Glyph glyph = place ? GLYPH_BUILD : army ? GLYPH_ARMY : repair ? GLYPH_REPAIR : (building || rally) ? GLYPH_RALLY : GLYPH_ATTACK;
 			const char *key = place ? "GUI:TouchPlace" : army ? "GUI:TouchSelectArmy" : repair ? "GUI:TouchRepair"
 				: (building || rally) ? "GUI:TouchRally" : "GUI:TouchAttack";
-			if (context.main == GameMessage::MSG_ENTER)
+			if (context.main == MAIN_GARRISON)
 			{
 				glyph = GLYPH_GARRISON;
 				key = "GUI:TouchGarrison";
 			}
-			else if (context.main == GameMessage::MSG_DO_ATTACK_OBJECT)
-			{
-				// focus fire: a red ring round the crosshair, so it is told from the attack move at a glance
-				const ICoord2D centre = crosshair();
-				drawRing( centre.x, centre.y, px( 15.0f ), 3.0f * dpPixels(), GameMakeColor( 240, 70, 50, 255 ) );
-			}
-			else if (context.main != GameMessage::MSG_INVALID)
+			else if (context.main == MAIN_CAPTURE)
 			{
 				glyph = GLYPH_CAPTURE;
 				key = "GUI:TouchCapture";
+			}
+			else if (context.main == MAIN_TARGET)
+			{
+				// that one enemy: a red ring round the crosshair, so it is told from the attack move at a glance
+				const ICoord2D centre = crosshair();
+				drawRing( centre.x, centre.y, px( 15.0f ), 3.0f * dpPixels(), GameMakeColor( 240, 70, 50, 255 ) );
 			}
 			if (laneMatch())
 			{

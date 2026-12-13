@@ -1,0 +1,72 @@
+# The Android APK (arm64-v8a), built on GitHub's runners by build-android.sh.
+#
+#   zerohour-android-debug   the debug-signed APK and the overlay the phone keeps beside the game data
+#
+# Run it from Actions -> Android build -> Run workflow, or let a push to main that touches the
+# engine start it. It needs no game data: the APK carries code only, and the phone gets the
+# .big files and the overlay separately (build-android.sh prints where).
+
+name: Android build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'GeneralsMD/Code/**'
+      - 'GeneralsMD/Android/**'
+      - 'build-android.sh'
+      - '.github/workflows/android-build.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Android APK (arm64-v8a)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # The hosted runner has ~14 GB free; the engine build wants most of it. The Android
+      # SDK stays, its emulator and system images do not (no emulator runs here).
+      - name: Room on the runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL \
+            "$ANDROID_HOME/emulator" "$ANDROID_HOME/system-images"
+          df -h /
+
+      - name: Host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build unzip xz-utils
+
+      - name: Android NDK and platform
+        run: |
+          sdkmanager=$(command -v sdkmanager || true)
+          if [ -z "$sdkmanager" ]; then sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"; fi
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Build the APK
+        run: ./build-android.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zerohour-android-debug
+          path: |
+            build-android/ZeroHourReforged.apk
+            build-android/overlay
+          if-no-files-found: error
+          retention-days: 30

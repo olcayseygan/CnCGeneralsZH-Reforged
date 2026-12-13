@@ -923,6 +923,19 @@ static void replyStatus( void )
 		fan += spot;
 	}
 	fan += "]";
+	// and the phone's round keys where this screen stands them, [x,y,radius] each in TouchControls' order, so a
+	// drill presses a key where it is drawn whatever the layout
+	ICoord2D keyCentres[ 16 ];
+	Int keyRadii[ 16 ];
+	const Int keyCount = TouchControls_keySpots( keyCentres, keyRadii, 16 );
+	fan += ",\"keys\":[";
+	for (Int i = 0; i < keyCount; ++i)
+	{
+		char spot[ 48 ];
+		snprintf( spot, sizeof( spot ), "%s[%d,%d,%d]", i ? "," : "", keyCentres[ i ].x, keyCentres[ i ].y, keyRadii[ i ] );
+		fan += spot;
+	}
+	fan += "]";
 	// what the phone's CONTEXT key aims at, the aim assist's snap included, and whether it is lit for it
 	// and what the exact pick alone finds there, so a drill can tell a snap from a hit
 	Bool contextLit = FALSE;
@@ -974,16 +987,19 @@ static void replyStatus( void )
 	fan += "]";
 	// how many drawables are selected, so a script can tell whether a click on the world reached it
 	sprintf( piece, "{\"ok\":true,\"frame\":%d,\"inGame\":%s,\"screen\":\"%s\",\"options\":%s,\"camera\":[%.1f,%.1f],\"heading\":%.2f,\"selected\":%d,"
-					 "\"selectedTemplate\":\"%s\",\"fan\":%s,\"players\":[",
+					 "\"selectedTemplate\":\"%s\",\"fan\":",
 					 TheGameLogic ? (Int)TheGameLogic->getFrame() : 0,
 					 inGame ? "true" : "false",
 					 screen ? screen->getFilename().str() : "",
 					 options && !options->isHidden() ? "true" : "false",
 					 camera.x, camera.y, heading,
 					 TheInGameUI ? TheInGameUI->getSelectCount() : 0,
-					 firstObject ? firstObject->getTemplate()->getName().str() : "", fan.c_str() );
+					 firstObject ? firstObject->getTemplate()->getName().str() : "" );
+	// the fan's pieces outgrew the fixed buffer: they go in straight from the string
+	fan += ",\"players\":[";
 	for( const char *at = piece; *at; ++at )
 		reply.push_back( *at );
+	reply.insert( reply.end(), fan.begin(), fan.end() );
 
 	if (inGame && ThePlayerList)
 	{

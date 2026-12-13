@@ -101,9 +101,12 @@ const Real SAFE_SIDE = 36.0f;					///< the camera hole and the edge swipe for Ba
 const Real SAFE_FOOT = 18.0f;
 
 const Real MAIN_RADIUS = 54.0f;
-const Real KEY_RADIUS = 36.0f;
-const Real MAIN_FROM_RIGHT = SAFE_SIDE + 12.0f + MAIN_RADIUS;
-const Real MAIN_FROM_BOTTOM = SAFE_FOOT + 8.0f + MAIN_RADIUS;
+const Real KEY_RADIUS = 36.0f;					///< the shared art's key, painted at this radius; the layout's keys are smaller
+/* The act key's housing reaches the safe side and the safe foot (the look the owner picked, 2026-12-13: the
+	 corner console of experiments/phone-hud-design/android-c-radial): its centre ACT_HOUSING in from both. */
+const Real ACT_HOUSING = 60.0f;				///< TouchAActBody's housing radius (hud_touch_android.py's RH)
+const Real MAIN_FROM_RIGHT = SAFE_SIDE + ACT_HOUSING;
+const Real MAIN_FROM_BOTTOM = SAFE_FOOT + ACT_HOUSING;
 
 /* The focus area (owner, 2026-12-05: "no permanently shown UI may enter it, you can't see the field"):
 	 the middle FOCUS_ACROSS of the screen's width by FOCUS_DOWN of its height, round the crosshair.  The
@@ -115,15 +118,19 @@ const Real MAIN_FROM_BOTTOM = SAFE_FOOT + 8.0f + MAIN_RADIUS;
 const Real FOCUS_ACROSS = 0.46f;
 const Real FOCUS_DOWN = 0.56f;
 
-/* The arc keys tightened into the bottom right corner, in dp from the screen's right and bottom edges
-	 to each centre: two columns over the main key and a row left of it along the foot, at least 8 dp
-	 between neighbours' rims and their reach never overlapping at REACH, every nameplate clear of the
-	 next key.  The farthest key is 67 mm from the thumb's pivot.
-	 It took over from two rings round the main key (158 and 252 dp), whose inner keys reached a third of
-	 the way across a 16:9 screen into the field.  In order: the main key, SEÇ, HAREKET, ÜRET, BAĞLAM,
-	 GÜÇLER, İNŞA, DUR (VAZGEÇ while aiming), TOPLANMA. */
-const Real theArcFromRight[ ARC_KEYS ] = { MAIN_FROM_RIGHT, 202.0f, 166.0f, 166.0f, 76.0f, 292.0f, 166.0f, 76.0f, 76.0f };
-const Real theArcFromBottom[ ARC_KEYS ] = { MAIN_FROM_BOTTOM, 62.0f, 182.0f, 262.0f, 182.0f, 62.0f, 342.0f, 262.0f, 342.0f };
+/* The arc keys on two rails round the act key (hud_touch_android.py's R1, R2, INNER and OUTER), at degrees as
+	 the screen turns them (180 left, 270 up): SEÇ, HAREKET and DUR on the inner rail, 48 dp, and BAĞLAM, İNŞA, ÜRET
+	 and GÜÇLER on the outer one in the inner rail's gaps, 54 dp, their lips toward the wheel.  Where the focus area
+	 reaches İNŞA's 208 degree slot (a 16:9 or 4:3 screen, at most 248 dp from the right edge to it) İNŞA takes
+	 BAĞLAM's 174 and BAĞLAM stands on the foot left of it, and the outer rail is cut round the slot: no ring of
+	 seven keys fits that corner outside the focus area.  TOPLANMA stands over GÜÇLER.  Every pair 6 dp or more
+	 apart at the rims and their reach never overlapping at REACH; the farthest key is 55 mm from the thumb's pivot
+	 (BAĞLAM on a 16:9 screen's foot; TOPLANMA, 52 mm, on a wider one), where the two columns before it reached 67. */
+const Real INNER_RAIL = 94.0f, OUTER_RAIL = 142.0f;
+const Real CMD_KEY_RADIUS = 24.0f, WHEEL_KEY_RADIUS = 27.0f;	///< TouchAKey<K>'s 48 dp and the wheel keys' 54
+const Real KEY_GAP = 8.0f;									///< between a key off the rails and its neighbour
+const Real theArcDegrees[ ARC_KEYS ] = { 0.0f, 191.0f, 225.0f, 242.0f, 174.0f, 276.0f, 208.0f, 259.0f, 0.0f };
+const Real NARROW_BUILD_DEGREES = 174.0f;
 /* The stick with its two sliders (owner, 2026-12-05): ZOOM standing on its right, TURN lying under it, each a
 	 SLIDER_THICK track whose thumb is as big.  The stick gave up 12 dp of radius for them: at 72 the ZOOM track
 	 crossed into the focus area on a 16:9 screen, whose left edge is 221 dp in. */
@@ -132,15 +139,16 @@ const Real SLIDER_GAP = 6.0f;					///< between the stick's rim and ZOOM's track
 const Real STICK_RADIUS = 60.0f;
 const Real STICK_FROM_LEFT = SAFE_SIDE + 8.0f + STICK_RADIUS;
 const Real STICK_FROM_BOTTOM = SAFE_FOOT + SLIDER_THICK + 8.0f + STICK_RADIUS;
-const Real TEAM_FROM_LEFT = STICK_FROM_LEFT;	///< TAKIM stands over the stick, 12 dp of gap between them
-const Real TEAM_FROM_BOTTOM = 242.0f;
-/* ALERT and IDLE, the d-pad jobs of a console RTS (PHONE-HUD-PLAN.md, Android 7): two 48 dp keys side by side in
-	 the band between the minimap's plate and TAKIM, 12 dp over TAKIM's top, hung from the foot so they follow it
-	 on 4:3.  At 460.8 dp high that leaves 10.3 dp under the plate; IDLE's right edge stops 6 dp short of ZOOM. */
+/* ALERT, IDLE and TAKIM, the d-pad jobs of a console RTS (PHONE-HUD-PLAN.md, Android 7), in one row over the stick
+	 and ZOOM (direction B's left arc, grafted on C): ALERT from the safe side, 48 dp, IDLE 8 dp right of it, TAKIM's
+	 54 dp wheel key 8 dp right again, their middles KEY_GAP over ZOOM's top plus TAKIM's half.  TAKIM's right edge is
+	 202 dp in, 19 dp short of the focus area on a 16:9 screen. */
 const Real SMALL_KEY_RADIUS = 24.0f;
-const Real ALERT_FROM_LEFT = SAFE_SIDE + 8.0f + SMALL_KEY_RADIUS;
-const Real IDLE_FROM_LEFT = ALERT_FROM_LEFT + 3.0f * SMALL_KEY_RADIUS;
-const Real DPAD_FROM_BOTTOM = TEAM_FROM_BOTTOM + KEY_RADIUS + 12.0f + SMALL_KEY_RADIUS;
+const Real ALERT_FROM_LEFT = SAFE_SIDE + SMALL_KEY_RADIUS;
+const Real IDLE_FROM_LEFT = ALERT_FROM_LEFT + 2.0f * SMALL_KEY_RADIUS + KEY_GAP;
+const Real TEAM_FROM_LEFT = IDLE_FROM_LEFT + SMALL_KEY_RADIUS + KEY_GAP + WHEEL_KEY_RADIUS;
+const Real DPAD_FROM_BOTTOM = STICK_FROM_BOTTOM + STICK_RADIUS + KEY_GAP + WHEEL_KEY_RADIUS;	///< ZOOM's top, KEY_GAP, TAKIM's half
+const Real TEAM_FROM_BOTTOM = DPAD_FROM_BOTTOM;
 const UnsignedInt ALERT_FRESH_SECONDS = 10;	///< an alarm this young lights ALERT
 const Real REACH = 1.1f;							///< a thumb on a key's rim still counts; at 1.1 two arc keys never overlap
 
@@ -420,6 +428,8 @@ Int theMapFingerCount = 0;
 Bool theGestureOn = FALSE;
 Real theGestureSpread = 0.0f;			///< the fingers' distance when the gesture began
 Real theGestureHeight = 0.0f;			///< the camera's height above the ground then
+Real theGestureTwist = 0.0f;			///< the line between the fingers' bearing on the screen then, radians
+Real theGestureHeading = 0.0f;		///< and the camera's heading
 Coord3D theGestureGround;					///< the ground under the fingers' midpoint then
 Coord3D theGestureCamera;					///< the camera's position then
 Bool theGestureGroundFound = FALSE;
@@ -798,6 +808,62 @@ IRegion2D turnTrack( void )
 
 IRegion2D sliderTrack( Control control ) { return control == CONTROL_ZOOM ? zoomTrack() : turnTrack(); }
 
+/// a spot on a rail round the act key at `degrees` (180 left, 270 up), in dp from the right and the foot
+void railSpot( Real degrees, Real rail, Real &fromRight, Real &fromBottom )
+{
+	const Real angle = degrees * PI / 180.0f;
+	fromRight = MAIN_FROM_RIGHT - rail * cosf( angle );
+	fromBottom = MAIN_FROM_BOTTOM - rail * sinf( angle );
+}
+
+/// the focus area reaches İNŞA's 208 degree slot on the outer rail (16:9, 4:3): the narrow arc, İNŞA at 174
+Bool narrowArc( void )
+{
+	Real fromRight, fromBottom;
+	railSpot( theArcDegrees[ CONTROL_BUILD ], OUTER_RAIL, fromRight, fromBottom );
+	const Real focusFromRight = screenWidthDp() * (1.0f - FOCUS_ACROSS) / 2.0f;
+	const Real focusFoot = screenHeightDp() * (1.0f - FOCUS_DOWN) / 2.0f;
+	// a dp to spare for the pixels' rounding
+	return fromRight + rightShift() + WHEEL_KEY_RADIUS + 1.0f > focusFromRight
+		&& fromBottom + footShift() + WHEEL_KEY_RADIUS + 1.0f > focusFoot;
+}
+
+/// an arc key's middle in dp from the right and the foot, before the safe area's shift, and its radius
+void arcSpot( Control control, Real &fromRight, Real &fromBottom, Real &radius )
+{
+	const Bool narrow = narrowArc();
+	switch (control)
+	{
+		case CONTROL_MAIN:
+			fromRight = MAIN_FROM_RIGHT;
+			fromBottom = MAIN_FROM_BOTTOM;
+			radius = MAIN_RADIUS;
+			return;
+		case CONTROL_RALLY:
+			// over GÜÇLER, a gap between their rims
+			railSpot( theArcDegrees[ CONTROL_POWERS ], OUTER_RAIL, fromRight, fromBottom );
+			fromBottom += WHEEL_KEY_RADIUS + KEY_GAP + CMD_KEY_RADIUS;
+			radius = CMD_KEY_RADIUS;
+			return;
+		case CONTROL_CONTEXT:
+			railSpot( theArcDegrees[ CONTROL_CONTEXT ], OUTER_RAIL, fromRight, fromBottom );
+			if (narrow)
+				fromRight += 2.0f * WHEEL_KEY_RADIUS + KEY_GAP;		// on the foot, left of İNŞA in its slot
+			radius = WHEEL_KEY_RADIUS;
+			return;
+		case CONTROL_SELECT:
+		case CONTROL_MOVE:
+		case CONTROL_STOP:
+			railSpot( theArcDegrees[ control ], INNER_RAIL, fromRight, fromBottom );
+			radius = CMD_KEY_RADIUS;
+			return;
+		default:
+			railSpot( control == CONTROL_BUILD && narrow ? NARROW_BUILD_DEGREES : theArcDegrees[ control ], OUTER_RAIL, fromRight, fromBottom );
+			radius = WHEEL_KEY_RADIUS;
+			return;
+	}
+}
+
 void spotOf( Control control, ICoord2D &centre, Int &radius )
 {
 	const Real dp = dpPixels();
@@ -806,7 +872,7 @@ void spotOf( Control control, ICoord2D &centre, Int &radius )
 		const Bool stick = control == CONTROL_STICK;
 		centre.x = REAL_TO_INT( ((stick ? STICK_FROM_LEFT : TEAM_FROM_LEFT) + leftShift()) * dp );
 		centre.y = REAL_TO_INT( screenPixelsHigh() - ((stick ? STICK_FROM_BOTTOM : TEAM_FROM_BOTTOM) + footShift()) * dp );
-		radius = REAL_TO_INT( (stick ? STICK_RADIUS : KEY_RADIUS) * dp );
+		radius = REAL_TO_INT( (stick ? STICK_RADIUS : WHEEL_KEY_RADIUS) * dp );
 		return;
 	}
 	if (control == CONTROL_ALERT || control == CONTROL_IDLE)
@@ -816,9 +882,11 @@ void spotOf( Control control, ICoord2D &centre, Int &radius )
 		radius = REAL_TO_INT( SMALL_KEY_RADIUS * dp );
 		return;
 	}
-	centre.x = REAL_TO_INT( (screenWidthDp() - theArcFromRight[ control ] - rightShift()) * dp );
-	centre.y = REAL_TO_INT( screenPixelsHigh() - (theArcFromBottom[ control ] + footShift()) * dp );
-	radius = REAL_TO_INT( (control == CONTROL_MAIN ? MAIN_RADIUS : KEY_RADIUS) * dp );
+	Real fromRight, fromBottom, keyRadius;
+	arcSpot( control, fromRight, fromBottom, keyRadius );
+	centre.x = REAL_TO_INT( (screenWidthDp() - fromRight - rightShift()) * dp );
+	centre.y = REAL_TO_INT( screenPixelsHigh() - (fromBottom + footShift()) * dp );
+	radius = REAL_TO_INT( keyRadius * dp );
 }
 
 /// the focus area in pixels: the middle of the screen no key, stick or plate stands in (FOCUS_ACROSS, FOCUS_DOWN)
@@ -2597,10 +2665,13 @@ Ring ringOne( Control key, Int count )
 Bool ringClear( const Ring &ring, Control key, const Ring &one )
 {
 	const Real item = RADIAL_ITEM_RADIUS * dpPixels(), gap = RADIAL_CLEARANCE * dpPixels();
-	const ICoord2D held = keyCentre( key ), main = keyCentre( CONTROL_MAIN );
+	ICoord2D held;
+	Int heldRadius;
+	spotOf( key, held, heldRadius );
+	const ICoord2D main = keyCentre( CONTROL_MAIN );
 	for (Int i = 0; i < ring.count; ++i)
 	{
-		if (distanceBetween( ring.centre[ i ], held ) < KEY_RADIUS * dpPixels() + item + gap
+		if (distanceBetween( ring.centre[ i ], held ) < heldRadius + item + gap
 			|| distanceBetween( ring.centre[ i ], main ) < MAIN_RADIUS * dpPixels() + item + gap)
 			return FALSE;
 		for (Int j = 0; j < one.count; ++j)
@@ -3106,6 +3177,12 @@ Real gestureSpread( void )
 	return sqrtf( dx * dx + dy * dy );
 }
 
+/// the line from the first map finger to the second's bearing on the screen, radians
+Real gestureTwist( void )
+{
+	return atan2f( (Real)(theMapFingers[ 1 ].at.y - theMapFingers[ 0 ].at.y), (Real)(theMapFingers[ 1 ].at.x - theMapFingers[ 0 ].at.x) );
+}
+
 /* The mouse's press already reached the selection translator, which is drawing a box from it or will
 	 click where it lifts.  A gesture takes the finger, so the press is forgotten as if it never came. */
 void forgetMousePress( void )
@@ -3144,6 +3221,8 @@ void startGesture( void )
 	}
 	theGestureOn = TRUE;
 	theGestureSpread = gestureSpread();
+	theGestureTwist = gestureTwist();
+	theGestureHeading = TheTacticalView->getAngle();
 	theGestureHeight = TheTacticalView->getHeightAboveGround();
 	TheTacticalView->getPosition( &theGestureCamera );
 	const ICoord2D mid = gestureMidpoint();
@@ -3162,6 +3241,16 @@ void followGesture( void )
 	const Real spread = gestureSpread();
 	if (theGestureSpread > 0.0f && spread > 0.0f)
 		TheTacticalView->setHeightAboveGround( theGestureHeight * theGestureSpread / spread );
+	// the twist turns the camera with the fingers, so the ground turns under them as it slides; a pinch wobbles a
+	// few degrees, so the turn starts only past TWIST_DEAD and follows from there without a jump
+	const Real TWIST_DEAD = 8.0f * PI / 180.0f;
+	Real twist = gestureTwist() - theGestureTwist;
+	while (twist > PI)
+		twist -= 2.0f * PI;
+	while (twist < -PI)
+		twist += 2.0f * PI;
+	if (fabsf( twist ) > TWIST_DEAD)
+		TheTacticalView->setAngle( theGestureHeading + twist - (twist > 0.0f ? TWIST_DEAD : -TWIST_DEAD) );
 	if (!theGestureGroundFound)
 		return;
 	const ICoord2D mid = gestureMidpoint();
@@ -4444,8 +4533,22 @@ Bool drawAndroidKeyOwn( const char *kind, const char *state, Int cx, Int cy )
 Int androidKeyRadius( const char *kind )
 {
 	const Bool wheel = strcmp( kind, "Team" ) == 0 || strcmp( kind, "Build" ) == 0 || strcmp( kind, "Units" ) == 0
-		|| strcmp( kind, "Powers" ) == 0;
+		|| strcmp( kind, "Powers" ) == 0 || strcmp( kind, "Context" ) == 0;
 	return px( wheel ? 27.0f : ANDROID_KEY_DP / 2.0f );
+}
+
+/// an act-anchored piece (Rails, WheelBed, ...) at its own size: hud_touch_android.py paints the act key's centre
+/// ANCHOR_DP in from the piece's right and foot, so that point lands on (cx, cy)
+Bool drawAnchored( const AsciiString &name, Int cx, Int cy )
+{
+	const Real ANCHOR_DP = 48.0f;
+	const Image *image = imageNamed( name );
+	if (image == NULL)
+		return FALSE;
+	const Int right = cx + px( ANCHOR_DP ), foot = cy + px( ANCHOR_DP );
+	TheDisplay->drawImage( image, right - artPixels( image->getImageWidth() ), foot - artPixels( image->getImageHeight() ),
+		right, foot, faded( theKeyAlpha ) );
+	return TRUE;
 }
 
 /// the side's own glyph TouchAGlyph<name> (32 dp) at `size` dp centred on (cx, cy), grey when dim; FALSE without it
@@ -5833,8 +5936,9 @@ Bool drawSideArcKey( Control control, const ContextLook &context, const ICoord2D
 		return FALSE;
 	if (glyph != NULL)
 		drawAndroidGlyph( glyph, at.x, at.y, 24.0f, !usable );
+	// fitted as the shared key's plate would be, its 72 dp key's width: no plate is drawn, the word is what status says
 	const Int slot = TEXT_KEY + control;
-	fitPlate( slot, key != NULL ? word( key ) : context.label, radius, UnicodeString::TheEmptyString );
+	fitPlate( slot, key != NULL ? word( key ) : context.label, max( radius, px( KEY_RADIUS ) ), UnicodeString::TheEmptyString );
 	if (control == CONTROL_CONTEXT)
 		theContextPlateSlot = slot;
 	return TRUE;
@@ -5849,6 +5953,14 @@ void drawArc( const ContextLook &context )
 	const Bool place = placing();
 	const Bool fanOpen = theFan.key != CONTROL_NONE && (theFan.sticky || heldPastTap( grabOn( theFan.key ) ));
 	theContextPlateSlot = -1;
+	// the two rails the keys stand on, under them, faint with the rest while a fan is open over the corner
+	if (!laneMatch() && !aiming())
+	{
+		const ICoord2D act = keyCentre( CONTROL_MAIN );
+		theKeyAlpha = fanOpen ? FADED_ALPHA : 255;
+		drawAnchored( narrowArc() ? "TouchARailsNarrow" : "TouchARails", act.x, act.y );
+		theKeyAlpha = 255;
+	}
 	for (Int i = 0; i < ARC_KEYS; ++i)
 	{
 		const Control control = (Control)i;
@@ -7319,8 +7431,10 @@ IRegion2D TouchControls_focusArea( Int width, Int height )
 
 Int TouchControls_permanentRects( Int width, Int height, IRegion2D *rects, Int most )
 {
-	// a nameplate's half width at its widest: its word is fitted to the 72 dp key it hangs from
+	// a nameplate's half width at its widest: its word is fitted to the 72 dp key it hangs from.  Only Direct Strike's
+	// shared keys wear one; the side's own keys show their glyph alone
 	const Real NAMEPLATE_WIDEST_HALF = KEY_RADIUS;
+	const Bool plates = laneMatch();
 	theLayoutWidth = width;
 	theLayoutHeight = height;
 	Int count = 0;
@@ -7331,7 +7445,7 @@ Int TouchControls_permanentRects( Int width, Int height, IRegion2D *rects, Int m
 		Int radius;
 		spotOf( (Control)i, centre, radius );
 		IRegion2D &box = rects[ count++ ];
-		const Bool plate = i != CONTROL_MAIN && i != CONTROL_STICK && i != CONTROL_ALERT && i != CONTROL_IDLE;
+		const Bool plate = plates && i != CONTROL_MAIN && i != CONTROL_STICK && i != CONTROL_ALERT && i != CONTROL_IDLE;
 		const Int half = plate ? max( radius, px( NAMEPLATE_WIDEST_HALF ) ) : radius;
 		box.lo.x = centre.x - half;
 		box.hi.x = centre.x + half;
@@ -7346,6 +7460,14 @@ Int TouchControls_permanentRects( Int width, Int height, IRegion2D *rects, Int m
 	for (Int i = 0; i < (Int)(sizeof( boxes ) / sizeof( boxes[ 0 ] )) && count < most; ++i)
 		rects[ count++ ] = boxes[ i ];
 	theLayoutWidth = theLayoutHeight = 0;
+	return count;
+}
+
+Int TouchControls_keySpots( ICoord2D *centres, Int *radii, Int most )
+{
+	Int count = 0;
+	for (; count <= CONTROL_IDLE && count < most; ++count)
+		spotOf( (Control)count, centres[ count ], radii[ count ] );
 	return count;
 }
 

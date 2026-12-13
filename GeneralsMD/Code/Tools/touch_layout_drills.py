@@ -68,9 +68,9 @@ FINE_PUSH_DP = 15			# of the stick's 60 dp throw
 FINE_PAN_SHARE = 0.1
 FAN_RING_DP = 132			# RADIAL_RING: from a key's centre to its fan's items
 FAN_REST_SECONDS = 0.4
-# BUILD's fan as a USA dozer's stands on a 20:9 and a 16:9 screen, in dp from the key: out to BASE, on to the
-# Cold Fusion Reactor, the one structure a fresh base can afford with nothing standing before it
-BUILD_PATH_DP = [(20, 129), (-23, 234)]
+# BUILD's fan as a USA dozer's, by item where the game says each stands: out to BASE (the first category), on to
+# the Cold Fusion Reactor (its first structure), the one a fresh base can afford with nothing standing before it
+BUILD_PICKS = (0, 0)
 FLICK_STEPS = 6
 FLICK_SECONDS = 0.4
 TYPE_UNIT = "AmericaTankCrusader"
@@ -104,9 +104,6 @@ TAKE_SECONDS = 25			# from the tap to the building's being ours, the walk and a 
 SELECT_FULL_SECONDS = 1.6	# SELECT held this long: past the tap and the 1.2 s the circle grows for
 WALK_SECONDS = 8			# the most MOVE's walk to the crosshair is waited for
 RIDER_APART = 50			# world units from the building's middle to the infantry, inside SELECT's full circle
-# the left thumb's d-pad over TEAM (PHONE-HUD-PLAN.md, Android 7), in dp from the left and the foot
-ALERT_DP = (68, 314)
-IDLE_DP = (140, 314)
 ALERT_HOLD_MS = 700			# past the 450 ms hold that sends the camera home
 AWAY_SECONDS = 1.5			# a full stick push this long, about 360 units: the camera well off what a key jumps to
 JUMP_NEAR = 150				# world units: the camera this near what ALERT or IDLE jumped to counts as there
@@ -116,7 +113,6 @@ HIT_SECONDS = 12			# the most waited for that humvee's first hit
 IDLE_ITEMS = ["worker", "infantry", "vehicles", "aircraft", "army"]	# IDLE's fan in its order, every kind there dim or not
 IDLE_FAN_OPEN_SECONDS = 0.6	# IDLE held this long: past the tap, its fan up
 # CONTEXT's aim assist (PHONE-HUD-PLAN.md, Android 8): an enemy this far right of the crosshair, inside the 20 dp snap
-CONTEXT_DP = (76, 182)		# CONTEXT from the right and the foot
 SNAP_OFF_DP = 12
 KELL = "GLAInfantryJarmenKell"
 STEALTH_SECONDS = 5			# Kell cloaks 2.5 s after he last fired or moved
@@ -221,6 +217,19 @@ def order_keys(control):
     """FORCE's and ROUTE's [x0, y0, x1, y1, shown, on] from status: the PC layout's keys, and on either layout the
     mode each puts on (force fire armed, waypoint mode)."""
     return control.send("status").get("orderKeys") or [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]]
+
+
+KEY_NAMES = ("main", "select", "move", "produce", "context", "powers", "build", "stop", "rally", "stick", "team",
+             "alert", "idle")		# TouchControls' Control order, as status's "keys" lists them
+
+
+def layout_keys(control):
+    """Every round key's centre where the game stands it on this screen, by name, from status: the layout moves
+    with the screen's shape (İNŞA's slot on a 16:9 screen), so no drill keeps its own copy."""
+    keys = control.send("status").get("keys") or []
+    if len(keys) != len(KEY_NAMES):
+        raise SystemExit(f"status lists {len(keys)} keys, {len(KEY_NAMES)} expected: an exe without the keys field")
+    return {name: (spot[0], spot[1]) for name, spot in zip(KEY_NAMES, keys)}
 
 
 def key_middle(rect):
@@ -600,16 +609,10 @@ def two_thumbs(control, width, height):
     dp = min(height / DP_PER_HEIGHT, width / DP_PER_WIDTH)
     if dp_cap > 0:
         dp = min(dp, dp_cap)
-    stick = (round((36 + 8 + 60) * dp), round(height - (18 + 48 + 8 + 60) * dp))
-    select_key = (round(width - 202 * dp), round(height - 62 * dp))
-    move_key = (round(width - 166 * dp), round(height - 182 * dp))
-    produce_key = (round(width - 166 * dp), round(height - 262 * dp))
-    stop_key = (round(width - 76 * dp), round(height - 262 * dp))
-    build_key = (round(width - 166 * dp), round(height - 342 * dp))
-    main_key = (round(width - (36 + 12 + 54) * dp), round(height - (18 + 8 + 54) * dp))
-    alert_key = (round(ALERT_DP[0] * dp), round(height - ALERT_DP[1] * dp))
-    idle_key = (round(IDLE_DP[0] * dp), round(height - IDLE_DP[1] * dp))
-    context_key = (round(width - CONTEXT_DP[0] * dp), round(height - CONTEXT_DP[1] * dp))
+    keys = layout_keys(control)
+    stick, select_key, move_key, produce_key = keys["stick"], keys["select"], keys["move"], keys["produce"]
+    stop_key, build_key, main_key, context_key = keys["stop"], keys["build"], keys["main"], keys["context"]
+    alert_key, idle_key = keys["alert"], keys["idle"]
 
     # first, while the match's dozer still stands idle (the UNITS and BUILD steps below give it work)
     failures += idle_then_home(control, stick, idle_key, alert_key, dp)
@@ -681,10 +684,8 @@ def two_thumbs(control, width, height):
     time.sleep(STICK_SECONDS)
     control.send("touch up 0")
     money_before = control.send("objects 0")["money"]
-    path = [(round(build_key[0] + x * dp), round(build_key[1] + y * dp)) for x, y in BUILD_PATH_DP]
     priced = []
-    glide(control, build_key, path, rest=FAN_REST_SECONDS,
-          before_up=lambda: priced.append(fan_price(control, path[-1], dp, money_before)))
+    fan_glide(control, build_key, BUILD_PICKS, before_up=lambda lit: priced.append(fan_price(control, lit, dp, money_before)))
     failures += report(*priced[0])
     time.sleep(0.5)
     # with the ghost up the arc is BUILD, CANCEL and PLACE only: MOVE's spot neither orders nor drops the ghost
@@ -790,15 +791,12 @@ def fan_price_drill(control, width, height):
     dp = min(height / DP_PER_HEIGHT, width / DP_PER_WIDTH)
     if dp_cap > 0:
         dp = min(dp, dp_cap)
-    stick = (round((36 + 8 + 60) * dp), round(height - (18 + 48 + 8 + 60) * dp))
-    build_key = (round(width - 166 * dp), round(height - 342 * dp))
-    powers_key = (round(width - 292 * dp), round(height - 62 * dp))
-    stop_key = (round(width - 76 * dp), round(height - 262 * dp))
+    keys = layout_keys(control)
+    stick, build_key, powers_key, stop_key = keys["stick"], keys["build"], keys["powers"], keys["stop"]
     stick_pan(control, stick, (0, -round(50 * dp)))
     purse = control.send("objects 0")["money"]
-    path = [(round(build_key[0] + x * dp), round(build_key[1] + y * dp)) for x, y in BUILD_PATH_DP]
     priced = []
-    glide(control, build_key, path, rest=FAN_REST_SECONDS, before_up=lambda: priced.append(fan_price(control, path[-1], dp, purse)))
+    fan_glide(control, build_key, BUILD_PICKS, before_up=lambda lit: priced.append(fan_price(control, lit, dp, purse)))
     failures = report(*priced[0])
     time.sleep(0.5)
     control.send(f"touch hold 1 {stop_key[0]} {stop_key[1]} {TAP_MS}")		# the ghost put away
@@ -1276,7 +1274,7 @@ def points_key(control, width, height):
     failures += report("a point waiting draws its count on the key", after == before + 1 and status.get("pointsShown") == after and inside,
                        f"points {before} -> {after}, shown {status.get('pointsShown')}, badge {badge} in key {key}")
     if SHOTS:
-        powers_key = (round(width - 292 * dp), round(height - 62 * dp))
+        powers_key = layout_keys(control)["powers"]
         control.send(f"touch down 1 {powers_key[0]} {powers_key[1]}")
         time.sleep(IDLE_FAN_OPEN_SECONDS)
         control.send("screenshot")			# the POWERS fan, PROMOTE last with the rank star and its count
@@ -1293,7 +1291,7 @@ def stick_opens_big_map(control, width, height):
     dp = min(height / DP_PER_HEIGHT, width / DP_PER_WIDTH)
     if dp_cap > 0:
         dp = min(dp, dp_cap)
-    stick = (round((36 + 8 + 60) * dp), round(height - (18 + 48 + 8 + 60) * dp))
+    stick = layout_keys(control)["stick"]
     world = control.send("mapinfo")
     middle = (world["x0"] + world["width"] / 2, world["y0"] + world["height"] / 2)
     if distance(control.send("status")["camera"], middle) <= 2 * JUMP_NEAR:
@@ -1441,6 +1439,24 @@ def flick(control, key, toward, reach):
     across = (toward[0] - key[0], toward[1] - key[1])
     length = (across[0] ** 2 + across[1] ** 2) ** 0.5
     glide(control, key, [(round(key[0] + across[0] * reach / length), round(key[1] + across[1] * reach / length))])
+
+
+def fan_glide(control, key, picks, before_up=None):
+    """One thumb down on `key` until its fan is up, onto first-level item picks[0] where status says it stands,
+    resting there, then onto the second level's picks[1]; `before_up(lit)` with the item it rests on, then up."""
+    control.send(f"touch down 1 {key[0]} {key[1]}")
+    time.sleep(IDLE_FAN_OPEN_SECONDS)
+    here = key
+    for level, pick in zip(("fan", "fanTwo"), picks):
+        items = control.send("status").get(level, [])
+        if len(items) <= pick:
+            break
+        slide(control, here, items[pick])
+        time.sleep(FAN_REST_SECONDS)
+        here = tuple(items[pick])
+    if before_up:
+        before_up(here)
+    control.send("touch up 1")
 
 
 def glide(control, key, path, rest=0.0, before_up=None):

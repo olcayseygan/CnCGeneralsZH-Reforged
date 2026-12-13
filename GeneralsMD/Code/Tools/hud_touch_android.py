@@ -20,18 +20,21 @@ MappedImages/HandCreated/ReforgedHudTouchAndroid<Side>.ini.  Where each piece st
                           Enter, Repair, Rally, Place, Fire (an aimed power), Cancel (under an open wheel).
                           The glyph (ACT_GLYPH dp) and the code's one-line word under it at ACT_WORD_DP stand as
                           one group on the lens's middle.
-    Key<K>{,P,I}          centred on the key: Select, Move, Stop, Cancel 48 dp; Team, Build, Units, Powers 54 dp
-                          with the lip on the side their wheel opens (OUTER's angles); Alert{,P,I,L,R} and
+    Key<K>{,P,I}          centred on the key: Select, Move, Stop, Cancel 48 dp; Context (a bare body: the code lays
+                          the side's Glyph<G> of its job on it), Build, Units, Powers 54 dp with the lip on the side
+                          their wheel opens (OUTER's angles), Team 54 dp on the left row, its lip up and right
+                          (TEAM_FACE); Alert{,P,I,L,R} and
                           Idle{,P,I} 48 dp (L a fresh alert's amber ring, R an alarm's red rim, beaten by the code).
                           P is pressed (the well sunk deeper, the glyph lit), I passive (dim glyph, hatched well).
-                          Rally{,P,I}, Context{,P,I} (a bare body: the code lays the side's Glyph<G> of its job on
-                          it), Menu{,P} (the top right gear), Force{,P} and Route{,P} (the PC bar's FIRE and PATH)
-                          48 dp.  The game draws every key at its own size round its centre, glyph only, no plate.
+                          Rally{,P,I} (over POWERS), Menu{,P} (the top right gear), Force{,P} and Route{,P} (the PC
+                          bar's FIRE and PATH) 48 dp.  The game draws every key at its own size round its centre,
+                          glyph only, no plate.
     FanWedge              the open fan's lit sector, a disc FAN_WEDGE_DP across at half density the code cuts a
                           wedge of from the key's centre (drawImageWedge): the slot darkened, the side's light
                           rising to a rim at the reach, clear inside the cancel ring.
     PipBase               centred on a 48 dp key's rim at 45 degrees (ALERT's lower right): home, its hold.
-    Rails                 the two curved tracks the keys stand on; anchored like the wheel pieces below.
+    Rails, RailsNarrow    the two curved tracks the keys stand on; anchored like the wheel pieces below.  Narrow is
+                          the 16:9 and 4:3 one, its outer rail cut round the slot the focus area reaches (NARROW_GAP).
     Stick, Knob{,P}       centred on the stick: the base for a 60 dp radius stick with its direction notches cut
                           in the rim and a see-through floor, the knob 52 dp.
     Cross<S>              centred on the crosshair: Ground, Own, Enemy, Capture, Enter.
@@ -100,7 +103,13 @@ ACT_WORD_DP = 20                # and the code's one-line word this far under it
 CMD, WHL, PAD = 48, 54, 8       # a command key, a wheel key, the shadow's room round a piece
 R1, R2, RAIL_W = 94, 142, 14    # the rails' radii from the act centre and their width
 INNER = {"Select": 191, "Move": 225, "Stop": 259}
-OUTER = {"Team": 174, "Build": 208, "Units": 242, "Powers": 276}
+# the outer ring's wheel keys (A2's layout): CONTEXT on the foot where TEAM stood in the mockup, which went to the
+# left thumb's row with ALERT and IDLE; on a screen whose focus area reaches the 208 degree slot (16:9, 4:3) BUILD
+# stands at 174 and CONTEXT on the foot left of it, so the outer rail is cut round that slot (RailsNarrow)
+OUTER = {"Context": 174, "Build": 208, "Units": 242, "Powers": 276}
+OUTER_SEED = {"Team": 60, "Build": 61, "Units": 62, "Powers": 63, "Context": 64}
+TEAM_FACE = 315                 # TEAM's lip on the left row: up and right, the way its fan opens toward the crosshair
+NARROW_GAP = (189, 213)         # RailsNarrow's outer rail stops short of the focus area at 16:9 between these angles
 STICK_R, KNOB = 60, 52
 ANCHOR_DP = 48                  # act-anchored pieces: the act centre this far in from their right and foot
 INNER_RING = (66, 140, 180, 270)
@@ -1016,11 +1025,14 @@ def anchored_art(side, reach_dp, seed, ss=2):
     return a, (d(reach_dp), d(reach_dp))
 
 
-def rails(side, seed=80):
-    """The curved tracks the key rings stand on: three tiers, the side's inlay and end fittings."""
+def rails(side, seed=80, narrow=False):
+    """The curved tracks the key rings stand on: three tiers, the side's inlay and end fittings.  narrow: the outer
+    rail in two runs either side of NARROW_GAP, its 208 degree slot left to the focus area of a 16:9 screen."""
     P = SIDES[side]
     a, C = anchored_art(side, R2 + 22, seed)
-    for i, (R, a0, a1) in enumerate(((d(R1), 176, 274), (d(R2), 163, 287))):
+    runs = [(d(R1), 176, 274)]
+    runs += [(d(R2), 163, NARROW_GAP[0]), (d(R2), NARROW_GAP[1], 287)] if narrow else [(d(R2), 163, 287)]
+    for i, (R, a0, a1) in enumerate(runs):
         w = d(RAIL_W)
         m = a.mask([sector(C, R - w / 2, R + w / 2, a0, a1, side, seed + i, cut=w * 0.32)])
         D = a.layer(m, 2.4, 1.6, P["shell"])
@@ -1780,24 +1792,26 @@ def pieces(side_name):
             out["Key" + name + st] = key_art(side, CMD, "cmd", glyph, (deg + 180) % 360, 50 + i, st)
     out["KeyCancel"] = key_art(side, CMD, "cmd", "cancel", 11, 50, "X")
     out["KeyCancelP"] = key_art(side, CMD, "cmd", "cancel", 11, 50, "P")
-    # the arc's other command keys, each with its own glyph struck in; CONTEXT a bare body for the side's Glyph<G>
-    # of its job; the menu key at the top right; the PC bar's FIRE and PATH keys
-    for name, glyph, seed, states in (("Rally", "rally", 53, ("", "P", "I")), ("Context", None, 54, ("", "P", "I")),
+    # the arc's other command key, RALLY over POWERS, with its glyph struck in; the menu key at the top right; the PC
+    # bar's FIRE and PATH keys
+    for name, glyph, seed, states in (("Rally", "rally", 53, ("", "P", "I")),
                                       ("Menu", "settings", 55, ("", "P")), ("Force", "attack", 56, ("", "P")),
                                       ("Route", "rally", 59, ("", "P"))):
         for st in states:
             out["Key" + name + st] = key_art(side, CMD, "cmd", glyph, 45, seed, st)
     out["FanWedge"] = fan_wedge(side)
     out["CompassThumb"] = rail_thumb(side, 9, across=False)
-    for i, (name, deg) in enumerate(OUTER.items()):
+    for name, deg in list(OUTER.items()) + [("Team", TEAM_FACE)]:
+        glyph = None if name == "Context" else name.lower()        # CONTEXT a bare body for the side's Glyph<G>
         for st in ("", "P", "I"):
-            out["Key" + name + st] = key_art(side, WHL, "wheel", name.lower(), deg, 60 + i, st)
+            out["Key" + name + st] = key_art(side, WHL, "wheel", glyph, deg, OUTER_SEED[name], st)
     for st in ("", "P", "I", "L", "R"):
         out["KeyAlert" + st] = key_art(side, CMD, "cmd", "alert", 45, 57, st)
     for st in ("", "P", "I"):
         out["KeyIdle" + st] = key_art(side, CMD, "cmd", "idle", 45, 58, st)
     out["PipBase"] = pip(side, "home")
     out["Rails"] = rails(side)
+    out["RailsNarrow"] = rails(side, narrow=True)
     out["Stick"] = stick(side)
     out["Knob"] = knob(side, False)
     out["KnobP"] = knob(side, True)

@@ -104,6 +104,11 @@ IRegion2D TouchControls_focusArea( Int width, Int height );
 /// their keys, the mode's chip, Direct Strike's strip and a fan's title plate.  Returns how many
 Int TouchControls_permanentRects( Int width, Int height, IRegion2D *rects, Int most );
 
+/// The round keys where this screen stands them, in screen pixels: centre and radius of the act key, the arc's
+/// keys, the stick, TAKIM, ALERT and IDLE in that order (13), into `centres` and `radii` (at most `most`).  For a
+/// drill on the -control port, which presses a key where it is drawn.  Returns how many
+Int TouchControls_keySpots( ICoord2D *centres, Int *radii, Int most );
+
 /// The open fan's first level (`level` 0) or its open second level (1), item centres in screen pixels into
 /// `centres` (at most `most`), in the fan's own order; 0 with no fan or no such level up.  For a drill on the
 /// -control port, which presses an item where it stands

@@ -12402,18 +12402,19 @@ TEST(touch_hud_keeps_out_of_the_focus_area)
 		IRegion2D rects[ 32 ];
 		const Int count = TouchControls_permanentRects( w, h, rects, 32 );
 		CHECK( count >= 30 );		// the camera's ZOOM and TURN sliders are the last two
-		// the left thumb's d-pad over TAKIM (11 ALERT, 12 IDLE): a finger wide, inside the safe side, clear of TAKIM
-		// (10), the minimap's plate (13) and ZOOM (the next to last)
+		// the left thumb's row over the stick, ALERT (11), IDLE (12) and TAKIM (10) left to right: a finger wide,
+		// inside the safe side, over ZOOM (the next to last) and under the minimap's plate (13), apart
 		const Real dp = TouchUI_pixelsPerDpOn( w, h );
-		for (Int key = 11; key <= 12; ++key)
+		const Int row[] = { 11, 12, 10 };
+		for (Int r = 0; r < 3; ++r)
 		{
-			const IRegion2D &k = rects[ key ];
+			const IRegion2D &k = rects[ row[ r ] ];
 			CHECK( k.width() >= 48.0f * dp - 2.0f && k.height() >= 48.0f * dp - 2.0f );
 			CHECK( k.lo.x >= 36.0f * dp - 1.0f );
-			CHECK( k.hi.y <= rects[ 10 ].lo.y && k.lo.y >= rects[ 13 ].hi.y );
-			CHECK( k.hi.x <= rects[ count - 2 ].lo.x );
+			CHECK( k.hi.y <= rects[ count - 2 ].lo.y && k.lo.y >= rects[ 13 ].hi.y );
+			if (r > 0)
+				CHECK( k.lo.x >= rects[ row[ r - 1 ] ].hi.x + REAL_TO_INT( 6.0f * dp ) );
 		}
-		CHECK( rects[ 11 ].hi.x <= rects[ 12 ].lo.x );
 		// the player's row under the money: SOHBET (boxes + 2), the players' key beside it (boxes + 5) and, where it
 		// stands below the money (4:3), the points key (boxes + 7) share both edges, 48 dp tall, 8 dp apart
 		const Int boxes = count - 17;

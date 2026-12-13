@@ -12414,6 +12414,15 @@ TEST(touch_hud_keeps_out_of_the_focus_area)
 			CHECK( k.hi.x <= rects[ count - 2 ].lo.x );
 		}
 		CHECK( rects[ 11 ].hi.x <= rects[ 12 ].lo.x );
+		// the player's row under the money: SOHBET (boxes + 2), the players' key beside it (boxes + 5) and, where it
+		// stands below the money (4:3), the points key (boxes + 7) share both edges, 48 dp tall, 8 dp apart
+		const Int boxes = count - 17;
+		const IRegion2D &chat = rects[ boxes + 2 ], &players = rects[ boxes + 5 ], &points = rects[ boxes + 7 ];
+		CHECK( chat.lo.y == players.lo.y && chat.hi.y == players.hi.y );
+		CHECK_NEAR( chat.height(), 48.0f * dp, 1.5f );
+		CHECK_NEAR( (Real)( players.lo.x - chat.hi.x ), 8.0f * dp, 1.5f );
+		if (points.lo.y > rects[ boxes + 1 ].hi.y)
+			CHECK( points.lo.y == chat.lo.y && points.hi.y == chat.hi.y && points.lo.x == players.lo.x );
 		for (Int i = 0; i < count; ++i)
 		{
 			const IRegion2D &r = rects[ i ];

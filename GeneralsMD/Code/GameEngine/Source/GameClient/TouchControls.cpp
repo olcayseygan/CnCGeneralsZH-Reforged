@@ -178,7 +178,7 @@ const Real MESSAGE_NAME_GAP = 6.0f;			///< between the name and his words
 enum { MESSAGE_ROWS = 6 };						///< InGameUI's CLASSIC_MESSAGES, and the most rows the band holds
 enum { MESSAGE_LEAST_ROWS = 3 };				///< the band's rows however soon the focus area starts
 enum { MESSAGE_PLATE_ALPHA = 215 };			///< the plate's darkness at full strength: 84%
-const Real SQUARE_KEY = 52.0f;				///< close, chat and the players' key
+const Real SQUARE_KEY = 52.0f;				///< close, and a watcher's chat and players' keys
 const Real TOP_KEY = 48.0f;						///< settings and the points key on the top plates: the spec's smallest target
 const Real TOP_KEY_TOP = 5.0f;
 const Real CHIP_WIDTH = 128.0f;
@@ -421,7 +421,7 @@ enum
 {
 	TEXT_MAIN, TEXT_KEY,							///< the arc keys' names, one each
 	TEXT_DOLLAR = TEXT_KEY + ARC_KEYS, TEXT_MONEY, TEXT_POWER, TEXT_POINTS, TEXT_CHIP, TEXT_SELL_GLYPH, TEXT_UNITS,
-	TEXT_TEAM, TEXT_TEAM_LIT, TEXT_ALERT, TEXT_IDLE_BADGE, TEXT_TAB, TEXT_NO_RADAR, TEXT_NO_RADAR_LINE, TEXT_NORTH, TEXT_ZOOM_IN, TEXT_ZOOM_OUT, TEXT_EMPTY_FAN, TEXT_TOAST, TEXT_MODE_CHIP, TEXT_LANE_MONEY, TEXT_LANE_CLOCK,
+	TEXT_TEAM, TEXT_TEAM_LIT, TEXT_ALERT, TEXT_IDLE_BADGE, TEXT_TAB, TEXT_NO_RADAR, TEXT_NO_RADAR_LINE, TEXT_NORTH, TEXT_EMPTY_FAN, TEXT_TOAST, TEXT_MODE_CHIP, TEXT_LANE_MONEY, TEXT_LANE_CLOCK,
 	TEXT_RADIAL_NAME,		///< level one's, then level two's
 	TEXT_RADIAL_BADGE = TEXT_RADIAL_NAME + 2 * RADIAL_MOST,
 	TEXT_TITLE = TEXT_RADIAL_BADGE + 2 * RADIAL_MOST,
@@ -583,12 +583,22 @@ Real keyRowTop( void )
 	return watching() ? MINIMAP_TOP : CHAT_KEY_TOP;
 }
 
+/// SOHBET's size: a player's row under the money is TOP_KEY tall, so chat, points and players share both
+/// edges; a watcher's pairs with the 52 dp OYUNCULAR beside it
+Real chatKeySize( void )
+{
+	return watching() ? SQUARE_KEY : TOP_KEY;
+}
+
 /// SOHBET: under the money, beside the minimap's plate, where no width of screen puts anything else
 IRegion2D chatKey( void )
 {
-	const Real top = keyRowTop();
-	return fromTopLeft( boxAt( CHAT_KEY_LEFT, top, CHAT_KEY_LEFT + SQUARE_KEY, top + SQUARE_KEY ) );
+	const Real top = keyRowTop(), size = chatKeySize();
+	return fromTopLeft( boxAt( CHAT_KEY_LEFT, top, CHAT_KEY_LEFT + size, top + size ) );
 }
+
+/// a player's key right of SOHBET on the row under the money
+const Real AFTER_CHAT_LEFT = CHAT_KEY_LEFT + TOP_KEY + 8.0f;
 
 /// OYUNCULAR, a watcher's: right of SOHBET, or in its place where the match has nobody to talk to; on a
 /// watcher's key row, since nobody else has the key
@@ -605,7 +615,7 @@ IRegion2D tabKey( void ) { return tabKeyBeside( InGameChat_communicatorAvailable
 /// to), as tall as the top keys so it stays over the focus area, clear of the mode's chip to its right
 IRegion2D playerTabKeyBeside( Bool chat )
 {
-	const Real left = chat ? CHAT_KEY_LEFT + SQUARE_KEY + 8.0f : CHAT_KEY_LEFT;
+	const Real left = chat ? AFTER_CHAT_LEFT : CHAT_KEY_LEFT;
 	return fromTopLeft( boxAt( left, CHAT_KEY_TOP, left + TOP_KEY, CHAT_KEY_TOP + TOP_KEY ) );
 }
 
@@ -623,8 +633,7 @@ IRegion2D pointsKey( void )
 {
 	if (pointsBelow())
 	{
-		const Real left = CHAT_KEY_LEFT + SQUARE_KEY + 8.0f;
-		return fromTopLeft( boxAt( left, CHAT_KEY_TOP, left + POINTS_KEY_WIDTH, CHAT_KEY_TOP + TOP_KEY ) );
+		return fromTopLeft( boxAt( AFTER_CHAT_LEFT, CHAT_KEY_TOP, AFTER_CHAT_LEFT + POINTS_KEY_WIDTH, CHAT_KEY_TOP + TOP_KEY ) );
 	}
 	return fromTopRight( boxAt( screenWidthDp() - POINTS_KEY_INSET, TOP_KEY_TOP, screenWidthDp() - POINTS_KEY_RIGHT_INSET, TOP_KEY_TOP + TOP_KEY ) );
 }
@@ -635,7 +644,7 @@ IRegion2D playerTabKey( void )
 	const Bool chat = InGameChat_communicatorAvailable();
 	if (!chat || !pointsBelow())
 		return playerTabKeyBeside( chat );
-	const Real left = CHAT_KEY_LEFT + SQUARE_KEY + 8.0f + POINTS_KEY_WIDTH + 8.0f;
+	const Real left = AFTER_CHAT_LEFT + POINTS_KEY_WIDTH + 8.0f;
 	return fromTopLeft( boxAt( left, CHAT_KEY_TOP, left + TOP_KEY, CHAT_KEY_TOP + TOP_KEY ) );
 }
 
@@ -937,7 +946,7 @@ IRegion2D chatBar( void )
 	if (beforeArc - afterStick >= CHAT_BAR_LEAST)
 		return boxAt( afterStick, foot - CHAT_BAR_HEIGHT, beforeArc, foot );
 	// left of the arc's columns, which stand over the main key
-	const Real top = keyRowTop() + SQUARE_KEY + CHAT_GAP + topShift();
+	const Real top = keyRowTop() + chatKeySize() + CHAT_GAP + topShift();
 	const Real beforeColumns = arcLeftDp( top, top + CHAT_BAR_HEIGHT ) - CHAT_GAP;
 	return boxAt( CHAT_KEY_LEFT + leftShift(), top, beforeColumns, top + CHAT_BAR_HEIGHT );
 }
@@ -4916,8 +4925,12 @@ void drawSlider( Control control )
 	const Color mark = GameMakeColor( 170, 178, 190, 255 );
 	if (zoom)
 	{
-		drawText( TEXT_ZOOM_IN, UnicodeString( u"+" ), FIGURE_DP, cx, track.lo.y + end, ALIGN_MIDDLE, ALIGN_MIDDLE, mark );
-		drawText( TEXT_ZOOM_OUT, UnicodeString( u"-" ), FIGURE_DP, cx, track.hi.y - end, ALIGN_MIDDLE, ALIGN_MIDDLE, mark );
+		// + and - drawn as strokes the way TURN's chevrons are, so the minus is as long as the plus
+		const Int arm = px( 12.0f ) / 2;
+		const Int plusY = track.lo.y + end, minusY = track.hi.y - end;
+		TheDisplay->drawLine( cx - arm, plusY, cx + arm, plusY, lineWidth() * 1.5f, mark );
+		TheDisplay->drawLine( cx, plusY - arm, cx, plusY + arm, lineWidth() * 1.5f, mark );
+		TheDisplay->drawLine( cx - arm, minusY, cx + arm, minusY, lineWidth() * 1.5f, mark );
 	}
 	else
 	{

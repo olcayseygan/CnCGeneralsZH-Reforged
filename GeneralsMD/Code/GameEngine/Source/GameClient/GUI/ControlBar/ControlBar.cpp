@@ -2160,6 +2160,9 @@ ControlBar::ControlBar( void )
 	m_currentControlBarStage = CONTROL_BAR_STAGE_DEFAULT;
 	m_buildToolTipLayout = NULL;
 	m_showBuildToolTipLayout = FALSE;
+	// Reforged Mobile Classic @port 14/12/2026 the touch hold point (see ControlBar.h)
+	m_touchHoldActive = FALSE;
+	m_touchHoldPoint.x = m_touchHoldPoint.y = 0;
 
 	// Added By Sadullah Nader
 	// initializing vars to zero
@@ -4324,6 +4327,25 @@ void ControlBar::update( void )
 		}
 
 
+
+	// Reforged Mobile Classic @port 14/12/2026 A finger held on a command button keeps its
+	// description alive (MYSOREZ).  A press cannot stand in for a hover: the window manager
+	// suppresses tooltips while a button is held, and the popup is DELETED on any frame where
+	// m_showBuildToolTipLayout is false -- a flag cleared at the bottom of this update.  So while
+	// a finger is genuinely held on a button, assert the flag directly, from the hold POINT
+	// re-hit-tested every frame: the bar rebuilds its command windows underneath the finger and
+	// a stored window pointer would silently stop matching.
+	if( m_touchHoldActive && TheInGameUI && !TheInGameUI->areTooltipsDisabled() && TheWindowManager )
+	{
+		GameWindow *held = TheWindowManager->getWindowUnderCursor( m_touchHoldPoint.x, m_touchHoldPoint.y );
+		if( held != NULL && !BitTest( held->winGetStyle(), GWS_PUSH_BUTTON ) )
+			held = held->winPointInChild( m_touchHoldPoint.x, m_touchHoldPoint.y, TRUE );
+		if( held != NULL && BitTest( held->winGetStyle(), GWS_PUSH_BUTTON ) )
+		{
+			showBuildTooltipLayout( held );
+			m_showBuildToolTipLayout = TRUE;
+		}
+	}
 
 	// every other use of m_buildToolTipLayout is null-guarded; this one was not
 	if( m_buildToolTipLayout && !m_buildToolTipLayout->isHidden())

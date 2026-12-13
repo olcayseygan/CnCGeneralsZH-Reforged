@@ -2419,6 +2419,18 @@ void InGameUI::triggerDoubleClickAttackMoveGuardHint( void )
 		m_duringDoubleClickAttackMoveGuardHintTimer = 11;
 }
 
+// Reforged Mobile Classic @port 14/12/2026 The touch entry point (MYSOREZ): the same hint, at the
+// point the double tap ordered -- TheMouse's position is a leftover on a touchscreen, and a finger
+// generates no mouseover hints to create the decal anyway.
+void InGameUI::triggerTouchAttackMoveGuardHint( const Coord3D *pos )
+{
+	if( pos != NULL )
+	{
+		m_duringDoubleClickAttackMoveGuardHintStashedPosition = *pos;
+		m_duringDoubleClickAttackMoveGuardHintTimer = 11;
+	}
+}
+
 
 //-------------------------------------------------------------------------------------------------
 /** Handle the placement "icons" that appear at the cursor when we're putting down a 

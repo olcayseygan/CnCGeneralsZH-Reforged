@@ -1415,6 +1415,8 @@ public:
 	void unregisterWindowLayout(WindowLayout *layout); // stop updates for this layout
 
   void triggerDoubleClickAttackMoveGuardHint( void );
+  /// The same hint at the point a touch actually ordered (a finger has no mouse position).
+  void triggerTouchAttackMoveGuardHint( const Coord3D *pos );
   
 
 public:

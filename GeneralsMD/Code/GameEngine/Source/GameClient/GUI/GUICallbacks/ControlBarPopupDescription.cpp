@@ -687,6 +687,14 @@ const BuildTooltipFigures& ControlBarBuildTooltipFigures( void )
 	return theFigures;
 }
 
+// Reforged Mobile Classic @port 14/12/2026 Lets touch input tell a hold that was read from one
+// that was not: a finger released while this popup is up was reading, not choosing (MYSOREZ's
+// ControlBar::isBuildTooltipLayoutVisible).
+Bool ControlBar::isBuildTooltipLayoutVisible() const
+{
+	return m_buildToolTipLayout != NULL && !m_buildToolTipLayout->isHidden();
+}
+
 void ControlBarPopupDescriptionUpdateFunc( WindowLayout *layout, void *param )
 {
 	if(TheScriptEngine->isGameEnding())

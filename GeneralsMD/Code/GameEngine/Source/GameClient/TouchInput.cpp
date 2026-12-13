@@ -54,24 +54,19 @@ namespace
 {
 
 
-	// Reforged Mobile Classic @port 2026-12-13 The MYSOREZ control bar has two touch hooks
-	// this engine's ControlBar does not expose yet: a hold point that keeps a held command
-	// button's description alive, and a visibility test for the description popup.  They are
-	// declared narrowly here -- ControlBar.h already does not compile standalone from every
-	// include order, and expanding it is not this port's business -- with a no-op fallback.
-	//
-	// TODO(port): add ControlBar::setTouchHoldPoint(Int x, Int y, Bool held) and
-	// ControlBar::isBuildTooltipLayoutVisible(), then delegate to them below.
+	// Reforged Mobile Classic @port 14/12/2026 The MYSOREZ control bar hooks: a hold point
+	// that keeps a held command button's description alive, and a visibility test for the
+	// description popup.  The control bar re-hit-tests the point every frame rather than
+	// trusting a window pointer its own rebuilds invalidate (ControlBar::update).
 	void controlBarSetTouchHoldPoint( Int x, Int y, Bool held )
 	{
-		(void)x;
-		(void)y;
-		(void)held;
+		if( TheControlBar != NULL )
+			TheControlBar->setTouchHoldPoint( x, y, held );
 	}
 
 	Bool controlBarIsBuildTooltipLayoutVisible( void )
 	{
-		return FALSE;
+		return TheControlBar != NULL && TheControlBar->isBuildTooltipLayoutVisible();
 	}
 
 	/**
@@ -443,13 +438,9 @@ namespace TouchInput
 						ThePlayerList->getLocalPlayer()->getAcademyStats()
 							->recordDoubleClickAttackMoveOrderGiven();
 
-					// Reforged Mobile Classic @port 2026-12-13 MYSOREZ calls the touch
-					// entry point triggerTouchAttackMoveGuardHint(&pos) here, because
-					// InGameUI::triggerDoubleClickAttackMoveGuardHint() reads TheMouse's
-					// position and creates no decal for a finger.  Reforged has only the
-					// mouse-reading version, so the guard order is given but its ground
-					// hint is not drawn.
-					// TODO(port): add InGameUI::triggerTouchAttackMoveGuardHint(const Coord3D *).
+					// The touch entry point, not the mouse one: that reads TheMouse's
+					// position, which on a touch device is not where the player pointed.
+					TheInGameUI->triggerTouchAttackMoveGuardHint( &pos );
 					return;
 				}
 			}

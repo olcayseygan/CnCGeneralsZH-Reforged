@@ -86,6 +86,15 @@ Data/Art/Textures/ReforgedHudObsPlayerWindow.dds
 Data/Art/Textures/ReforgedHudObsSpec.dds
 Data/Art/Textures/ReforgedHudObsTabComm.dds
 Data/Art/Textures/ReforgedHudObsTabPanel.dds
+Data/Art/Textures/ReforgedHudTouchAndroidAmerica1.dds
+Data/Art/Textures/ReforgedHudTouchAndroidAmerica2.dds
+Data/Art/Textures/ReforgedHudTouchAndroidAmerica3.dds
+Data/Art/Textures/ReforgedHudTouchAndroidChina1.dds
+Data/Art/Textures/ReforgedHudTouchAndroidChina2.dds
+Data/Art/Textures/ReforgedHudTouchAndroidChina3.dds
+Data/Art/Textures/ReforgedHudTouchAndroidGla1.dds
+Data/Art/Textures/ReforgedHudTouchAndroidGla2.dds
+Data/Art/Textures/ReforgedHudTouchAndroidGla3.dds
 Data/Art/Textures/ReforgedHudTouchKeys.dds
 Data/Art/Textures/ReforgedHudTouchKeysAmerica.dds
 Data/Art/Textures/ReforgedHudTouchKeysChina.dds
@@ -766,6 +775,9 @@ Data/INI/MappedImages/HandCreated/ReforgedHudObsPieces.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudObsPlayerWindow.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudObsSpec.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudObsTabPanel.ini
+Data/INI/MappedImages/HandCreated/ReforgedHudTouchAndroidAmerica.ini
+Data/INI/MappedImages/HandCreated/ReforgedHudTouchAndroidChina.ini
+Data/INI/MappedImages/HandCreated/ReforgedHudTouchAndroidGla.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTouchKeys.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTouchKeysAmerica.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudTouchKeysChina.ini
@@ -5190,6 +5202,7 @@ Tools/hud_key_grid.py
 Tools/hud_match_clock.py
 Tools/hud_phone_bar.py
 Tools/hud_sidebar.py
+Tools/hud_touch_android.py
 Tools/include_case_check.py
 Tools/install-guard.sh
 Tools/lanlobby_layout.py

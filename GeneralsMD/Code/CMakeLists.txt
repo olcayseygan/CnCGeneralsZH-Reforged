@@ -1279,6 +1279,8 @@ list(FILTER ZH_FORK_TEXTURES INCLUDE REGEX "\\.([tT][gG][aA]|[dD][dD][sS])$")
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedHudTouch(Plates|Keys|Promote)(America|China|Gla)\\.dds$")
 # The phone's PC bar a side (Tools/hud_phone_bar.py): the same, drawn only under -touch pc on a phone.
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedHud(America|China|Gla)Phone\\.dds$")
+# The Android twin-thumb HUD a side (Tools/hud_touch_android.py): the same, drawn only under -touch.
+list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedHudTouchAndroid(America|China|Gla)[0-9]+\\.dds$")
 # The lobbies' platform marks (Tools/platform_icons.py): a name of the fork's own, drawn only before a player's name in
 # the menus, so a build without them still joins one with them.
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedPlatforms\\.tga$")

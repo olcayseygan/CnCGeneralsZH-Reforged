@@ -4379,6 +4379,50 @@ Bool drawCentred( const AsciiString &name, Int cx, Int cy, Real scale = 1.0f )
 	return TRUE;
 }
 
+/* The Android HUD's own pieces (Tools/hud_touch_android.py, TouchA<Piece><Side>), each painted for the place it
+	 stands; a side's sheet only, so a watcher, who has no side, keeps the shared art.  Sizes in dp they are
+	 painted for, so a key the layout sizes otherwise still fits its spot. */
+const Real ANDROID_KEY_DP = 48.0f;				///< TouchAKey<K>: ALERT, IDLE and the arc's small keys
+const Real ANDROID_STICK_DP = 60.0f;			///< TouchAStick's radius
+const UnsignedInt ANDROID_DIM_SHADE = 150;	///< a key with nothing to do drawn this grey
+const UnsignedInt ANDROID_PRESS_LIFT = 56;	///< and a held one's face added this much light
+
+/// `image` at its own size times `scale`, centred on (cx, cy), in `colour` and `mode`
+void drawImageCentred( const Image *image, Int cx, Int cy, Real scale, Color colour, Display::DrawImageMode mode = Display::DRAW_IMAGE_ALPHA )
+{
+	const Int halfWidth = REAL_TO_INT( artPixels( image->getImageWidth() ) * scale / 2.0f );
+	const Int halfHeight = REAL_TO_INT( artPixels( image->getImageHeight() ) * scale / 2.0f );
+	TheDisplay->drawImage( image, cx - halfWidth, cy - halfHeight, cx + halfWidth, cy + halfHeight, colour, mode );
+}
+
+/// the act key's corner housing and the lens of `face` (Ground, Own, Enemy, ...) over it; FALSE without the art
+Bool drawActKey( Int cx, Int cy, Int radius, const char *face, Bool pressed, Bool dim )
+{
+	const Image *body = imageNamed( "TouchAActBody" );
+	const Image *lens = imageNamed( nameWith( "TouchAActFace", face ) );
+	if (body == NULL || lens == NULL)
+		return FALSE;
+	const Real scale = radius / (MAIN_RADIUS * dpPixels());
+	const UnsignedInt shade = dim ? ANDROID_DIM_SHADE : 255;
+	const Color colour = GameMakeColor( shade, shade, shade, theKeyAlpha );
+	drawImageCentred( body, cx, cy, scale, colour );
+	drawImageCentred( lens, cx, cy, scale, colour );
+	if (pressed)
+	{
+		const UnsignedInt lift = ANDROID_PRESS_LIFT * theKeyAlpha / 255;
+		drawImageCentred( lens, cx, cy, scale, GameMakeColor( lift, lift, lift, 255 ), Display::DRAW_IMAGE_ADDITIVE );
+	}
+	return TRUE;
+}
+
+/// TouchAKey<kind><state> fitted to a key of `radius`; FALSE without the art
+Bool drawAndroidKey( const char *kind, const char *state, Int cx, Int cy, Int radius )
+{
+	AsciiString name = nameWith( "TouchAKey", kind );
+	name.concat( state );
+	return drawCentred( name, cx, cy, radius / (ANDROID_KEY_DP / 2.0f * dpPixels()) );
+}
+
 /// the part of a round piece fitted to the circle of `radius` round (cx, cy) a wedge from its centre
 /// covers: `from` clockwise from the right, through `sweep`, in radians as the screen measures them
 Bool drawWedge( const char *name, Int cx, Int cy, Int radius, Real from, Real sweep, Color color )
@@ -5065,8 +5109,10 @@ void drawStick( void )
 	spotOf( CONTROL_STICK, stick, radius );
 	// the art is painted for a 72 dp stick
 	const Real ART_STICK_RADIUS = 72.0f;
-	const Real scale = STICK_RADIUS / ART_STICK_RADIUS;
-	if (!drawCentred( "TouchStick", stick.x, stick.y, scale ))
+	// the side's own stick, painted for this radius with its direction notches cut in the rim
+	const Bool android = drawCentred( "TouchAStick", stick.x, stick.y, STICK_RADIUS / ANDROID_STICK_DP );
+	const Real scale = android ? STICK_RADIUS / ANDROID_STICK_DP : STICK_RADIUS / ART_STICK_RADIUS;
+	if (!android && !drawCentred( "TouchStick", stick.x, stick.y, scale ))
 	{
 		fillDisc( stick.x, stick.y, radius, GameMakeColor( 6, 16, 24, 190 ) );
 		drawRing( stick.x, stick.y, radius, lineWidth() * 2.0f, GameMakeColor( 120, 145, 170, 255 ) );
@@ -5076,11 +5122,15 @@ void drawStick( void )
 	const Int CHEVRON_DP = 12;
 	const Int out = radius - px( 6.0f + CHEVRON_DP / 4.0f );
 	const Color mark = GameMakeColor( 170, 178, 190, 255 );
-	drawChevron( stick.x, stick.y - out, 0, -1, px( (Real)CHEVRON_DP ), mark );
-	drawChevron( stick.x + out, stick.y, 1, 0, px( (Real)CHEVRON_DP ), mark );
-	drawChevron( stick.x, stick.y + out, 0, 1, px( (Real)CHEVRON_DP ), mark );
-	drawChevron( stick.x - out, stick.y, -1, 0, px( (Real)CHEVRON_DP ), mark );
-	const Image *knobArt = imageNamed( "TouchStickKnob" );
+	if (!android)
+	{
+		drawChevron( stick.x, stick.y - out, 0, -1, px( (Real)CHEVRON_DP ), mark );
+		drawChevron( stick.x + out, stick.y, 1, 0, px( (Real)CHEVRON_DP ), mark );
+		drawChevron( stick.x, stick.y + out, 0, 1, px( (Real)CHEVRON_DP ), mark );
+		drawChevron( stick.x - out, stick.y, -1, 0, px( (Real)CHEVRON_DP ), mark );
+	}
+	const char *knobName = android ? (theStickHeld ? "TouchAKnobP" : "TouchAKnob") : "TouchStickKnob";
+	const Image *knobArt = imageNamed( knobName );
 	const Int knobRadius = knobArt != NULL ? REAL_TO_INT( artPixels( knobArt->getImageWidth() ) * scale / 2.0f ) : radius / 3;
 	ICoord2D knob = stick;
 	if (theStickHeld && radius > 0)
@@ -5098,7 +5148,7 @@ void drawStick( void )
 		knob.x = stick.x + REAL_TO_INT( dx * travel );
 		knob.y = stick.y + REAL_TO_INT( dy * travel );
 	}
-	if (!drawCentred( "TouchStickKnob", knob.x, knob.y, scale ))
+	if (!drawCentred( knobName, knob.x, knob.y, scale ))
 	{
 		fillDisc( knob.x, knob.y, knobRadius, theStickHeld ? GameMakeColor( 80, 110, 140, 240 ) : GameMakeColor( 40, 60, 80, 230 ) );
 		drawRing( knob.x, knob.y, knobRadius, lineWidth(), GameMakeColor( 170, 190, 210, 255 ) );
@@ -5244,10 +5294,17 @@ void drawArcPart( Int cx, Int cy, Int radius, Real fraction, Real width, Color c
 void drawCrosshair( Bool locked = FALSE )
 {
 	const ICoord2D centre = crosshair();
-	if (drawCentred( "TouchCrosshair", centre.x, centre.y ))
+	// the side's reticle in the colour of what the crosshair is on, read only where aimLocked reads it (the read
+	// holds the snap), plain while placing, aiming or under a fan
+	const char *const CROSS_FOR_AIM[] = { "TouchACrossGround", "TouchACrossEnemy", "TouchACrossCapture", "TouchACrossOwn", "TouchACrossEnter" };
+	const Bool aimRead = !(watching() || placing() || aiming() || fanShown() || theBigMapOpen);
+	const char *cross = laneMatch() ? "TouchCrosshair" : CROSS_FOR_AIM[ aimRead ? aimTarget().aim : AIM_NONE ];
+	if (imageNamed( cross ) == NULL)
+		cross = "TouchCrosshair";
+	if (drawCentred( cross, centre.x, centre.y ))
 	{
 		if (locked)
-			drawCentred( "TouchCrosshair", centre.x, centre.y );
+			drawCentred( cross, centre.x, centre.y );
 		return;
 	}
 	const Int radius = px( 13.0f );
@@ -5474,6 +5531,24 @@ void drawRoutePip( Int cx, Int cy )
 	drawGlyph( GLYPH_RALLY, cx, cy, px( 14.0f ), FALSE );
 }
 
+/// the act key's face (TouchAActFace<face>) for what it does now, the same choice its glyph and word make
+const char *actFace( const ContextLook &context, Bool place, Bool army, Bool repair, Bool rally )
+{
+	if (context.main == MAIN_GARRISON)
+		return "Enter";
+	if (context.main == MAIN_CAPTURE)
+		return "Capture";
+	if (place)
+		return "Place";
+	if (army)
+		return "Own";
+	if (repair)
+		return "Repair";
+	if (rally)
+		return "Rally";
+	return context.main == MAIN_TARGET ? "Enemy" : "Ground";
+}
+
 void drawArc( const ContextLook &context )
 {
 	const Bool building = buildingSelected();
@@ -5500,8 +5575,11 @@ void drawArc( const ContextLook &context )
 			if (control != CONTROL_MAIN && control != CONTROL_STOP)
 				continue;
 			const Bool fire = control == CONTROL_MAIN;
-			drawKey( at.x, at.y, radius, fire, isHeld( control ), FALSE );
-			drawGlyph( fire ? GLYPH_POWERS : GLYPH_CLOSE, at.x, fire ? at.y - px( 18.0f ) : at.y, px( fire ? 30.0f : 26.0f ), FALSE );
+			if (!fire || !drawActKey( at.x, at.y, radius, "Fire", isHeld( control ), FALSE ))
+			{
+				drawKey( at.x, at.y, radius, fire, isHeld( control ), FALSE );
+				drawGlyph( fire ? GLYPH_POWERS : GLYPH_CLOSE, at.x, fire ? at.y - px( 18.0f ) : at.y, px( fire ? 30.0f : 26.0f ), FALSE );
+			}
 			if (fire)
 				drawText( TEXT_MAIN, word( "GUI:TouchFire" ), MAIN_LABEL_DP, at.x, at.y + px( 13.0f ), ALIGN_MIDDLE, ALIGN_MIDDLE, WHITE );
 			else
@@ -5513,7 +5591,12 @@ void drawArc( const ContextLook &context )
 		const Bool usable = control == CONTROL_CONTEXT ? context.usable : keyUsable( control );
 		const Color ink = usable ? WHITE : DIM;
 		theKeyAlpha = fanOpen && control != theFan.key ? FADED_ALPHA : 255;
-		drawKey( at.x, at.y, radius, control == CONTROL_MAIN, isHeld( control ) || (fanOpen && control == theFan.key), !usable );
+		const Bool pressed = isHeld( control ) || (fanOpen && control == theFan.key);
+		// the act key in the side's corner housing, its lens painted for the job: the glyph is in the art
+		const Bool actArt = control == CONTROL_MAIN && !laneMatch()
+			&& drawActKey( at.x, at.y, radius, actFace( context, place, army, repair, building || rally ), pressed, !usable );
+		if (!actArt)
+			drawKey( at.x, at.y, radius, control == CONTROL_MAIN, pressed, !usable );
 
 		if (control == CONTROL_MAIN)
 		{
@@ -5534,8 +5617,10 @@ void drawArc( const ContextLook &context )
 			else if (context.main == MAIN_TARGET)
 			{
 				// that one enemy: a red ring round the crosshair, so it is told from the attack move at a glance
+				// (the side's own crosshair turns red itself)
 				const ICoord2D centre = crosshair();
-				drawRing( centre.x, centre.y, px( 15.0f ), 3.0f * dpPixels(), GameMakeColor( 240, 70, 50, 255 ) );
+				if (imageNamed( "TouchACrossEnemy" ) == NULL)
+					drawRing( centre.x, centre.y, px( 15.0f ), 3.0f * dpPixels(), GameMakeColor( 240, 70, 50, 255 ) );
 			}
 			if (laneMatch())
 			{
@@ -5544,7 +5629,8 @@ void drawArc( const ContextLook &context )
 				glyph = pickUp ? GLYPH_MOVE : GLYPH_BUILD;
 				key = pickUp ? "GUI:TouchMove" : "GUI:TouchPlace";
 			}
-			drawGlyph( glyph, at.x, at.y - px( army ? 22.0f : 18.0f ), px( 30.0f ), !usable );
+			if (!actArt)
+				drawGlyph( glyph, at.x, at.y - px( army ? 22.0f : 18.0f ), px( 30.0f ), !usable );
 			// ROUTE on: each order a point on the path, and while placing each building queued behind the dozer's job
 			if (TheInGameUI->isInWaypointMode() && !laneMatch())
 				drawRoutePip( at.x - radius * 7 / 10, at.y - radius * 7 / 10 );
@@ -5652,16 +5738,28 @@ void drawDpad( void )
 			const Bool event = TheRadar != NULL && TheRadar->getLastEvent( &type, &made );
 			const UnsignedInt frame = TheGameLogic->getFrame();
 			const Bool fresh = event && frame >= made && frame - made < ALERT_FRESH_SECONDS * LOGICFRAMES_PER_SECOND;
-			drawKey( at.x, at.y, radius, FALSE, held, !event );
-			if (!drawKeyArt( "ControlBar.wnd:ButtonPlaceBeacon", at, !event ))
-				drawText( TEXT_ALERT, UnicodeString( u"!" ), GLYPH_DP, at.x, at.y, ALIGN_MIDDLE, ALIGN_MIDDLE, event ? WHITE : DIM );
-			drawHousePip( at.x + radius * 7 / 10, at.y + radius * 7 / 10 );
-			if (fresh)
+			const Bool alarm = fresh && (type == RADAR_EVENT_UNDER_ATTACK || type == RADAR_EVENT_INFILTRATION || type == RADAR_EVENT_STRUCTURE_LOST);
+			// the alarm's beat on the wall clock, once a second, never quite out
+			const Real beat = 0.5f + 0.5f * cosf( 2.0f * PI * (Clock_Milliseconds() % 1000) / 1000.0f );
+			const UnsignedInt alpha = alarm ? (UnsignedInt)(90 + 165 * beat) : 255;
+			// the side's own key: dim with no alert, an amber ring while one is fresh, the red rim beating for an alarm
+			const Bool android = drawAndroidKey( "Alert", !event ? "I" : held ? "P" : fresh && !alarm ? "L" : "", at.x, at.y, radius );
+			if (android && alarm)
 			{
-				const Bool alarm = type == RADAR_EVENT_UNDER_ATTACK || type == RADAR_EVENT_INFILTRATION || type == RADAR_EVENT_STRUCTURE_LOST;
-				// the alarm's beat on the wall clock, once a second, never quite out
-				const Real beat = 0.5f + 0.5f * cosf( 2.0f * PI * (Clock_Milliseconds() % 1000) / 1000.0f );
-				const UnsignedInt alpha = alarm ? (UnsignedInt)(90 + 165 * beat) : 255;
+				const UnsignedInt keyAlpha = theKeyAlpha;
+				theKeyAlpha = alpha * keyAlpha / 255;
+				drawAndroidKey( "Alert", "R", at.x, at.y, radius );
+				theKeyAlpha = keyAlpha;
+			}
+			if (!android)
+			{
+				drawKey( at.x, at.y, radius, FALSE, held, !event );
+				if (!drawKeyArt( "ControlBar.wnd:ButtonPlaceBeacon", at, !event ))
+					drawText( TEXT_ALERT, UnicodeString( u"!" ), GLYPH_DP, at.x, at.y, ALIGN_MIDDLE, ALIGN_MIDDLE, event ? WHITE : DIM );
+			}
+			drawHousePip( at.x + radius * 7 / 10, at.y + radius * 7 / 10 );
+			if (fresh && !android)
+			{
 				const Color rim = alarm ? GameMakeColor( 240, 70, 50, alpha * theKeyAlpha / 255 ) : GameMakeColor( 0, 227, 255, theKeyAlpha );
 				drawRing( at.x, at.y, radius + px( 2.0f ), 3.0f * dpPixels(), rim );
 			}
@@ -5669,9 +5767,12 @@ void drawDpad( void )
 		}
 		const Int workers = idleCounts()[ IDLE_WORKER ];
 		const Bool usable = keyUsable( control );
-		drawKey( at.x, at.y, radius, FALSE, held, !usable );
-		if (!drawKeyArt( "ControlBar.wnd:ButtonIdleWorker", at, !usable ))
-			drawGlyph( GLYPH_BUILD, at.x, at.y, px( 22.0f ), !usable );
+		if (!drawAndroidKey( "Idle", !usable ? "I" : held ? "P" : "", at.x, at.y, radius ))
+		{
+			drawKey( at.x, at.y, radius, FALSE, held, !usable );
+			if (!drawKeyArt( "ControlBar.wnd:ButtonIdleWorker", at, !usable ))
+				drawGlyph( GLYPH_BUILD, at.x, at.y, px( 22.0f ), !usable );
+		}
 		if (workers > 0 && !fanOpen)
 			drawBadge( TEXT_IDLE_BADGE, workers, at.x + radius + px( 4.0f ), at.y - radius + px( 12.0f ), GOLD );
 	}

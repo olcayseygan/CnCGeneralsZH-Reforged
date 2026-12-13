@@ -10107,6 +10107,10 @@ GUI:TouchRally
 "RALLY"
 END
 
+GUI:TouchRally_Short
+"RALLY"
+END
+
 GUI:TouchSelectArmy
 "SELECT ARMY"
 END
@@ -10172,6 +10176,10 @@ GUI:TouchMore
 END
 
 GUI:TouchPlace
+"PLACE"
+END
+
+GUI:TouchPlace_Short
 "PLACE"
 END
 

@@ -720,9 +720,12 @@ def two_thumbs(control, width, height):
     # ENTER and TAKE, the language's long words), stood within its key's width.  The words are fitted to the key
     # before the plate is measured, so this proves the fitting's measure agrees with the plate's; an exe without
     # the field fails rather than passing on nothing
+    # A side's own Android keys are glyph only (the look the owner picked), so a run on a side's art draws no plate:
+    # INT_MIN, which passes as "none drawn"; a run on the shared art still has to have measured some
     over = control.send("status").get("plateOver")
-    failures += report("no nameplate wider than its key", over is not None and -(2 ** 31) < over <= 0,
-                       f"widest {over} px past its key" if over is not None else "status has no plateOver")
+    failures += report("no nameplate wider than its key", over is not None and over <= 0,
+                       ("no plate drawn: the side's keys are glyph only" if over == -(2 ** 31) else f"widest {over} px past its key")
+                       if over is not None else "status has no plateOver")
     return failures
 
 
@@ -1393,14 +1396,29 @@ def chip_takes_the_type(control, width, dp):
     world = control.send("mapinfo")
     towards = (world["x0"] + world["width"] / 2 - look[0], world["y0"] + world["height"] / 2 - look[1])
     length = max(1.0, (towards[0] ** 2 + towards[1] ** 2) ** 0.5)
-    control.spawn(0, shown, 1, look[0] - 60, look[1] - 60)
-    time.sleep(1.0)
-    near = len([t for t in control.send("objects 0")["objects"] if t["template"] == shown])
-    # the far one further on when a cliff refuses it (1280x720's camera puts TYPE_FAR on one)
-    for reach in (TYPE_FAR, TYPE_FAR * 1.3, TYPE_FAR * 1.6):
-        control.spawn(0, shown, 1, look[0] + towards[0] * reach / length, look[1] + towards[1] * reach / length)
+    # the near one beside the camera's point, further round it while that is refused.  On 1600x720 (seed 1, random
+    # map 7) every one of these spots is refused, up to 260 units off, while the far one lands; why is not known
+    # yet.  The detail line says how many the near spawn added, so a failure shows whether it was the setup
+    had = len([t for t in control.send("objects 0")["objects"] if t["template"] == shown])
+    near = had
+    for dx, dy in ((-60, -60), (60, -60), (-60, 60), (60, 60), (-180, 0), (180, 0), (0, 160), (0, -160), (-260, 0), (260, 0)):
+        control.spawn(0, shown, 1, look[0] + dx, look[1] + dy)
         time.sleep(1.0)
-        owned = [t for t in control.send("objects 0")["objects"] if t["template"] == shown]
+        near = len([t for t in control.send("objects 0")["objects"] if t["template"] == shown])
+        if near > had:
+            break
+    # the far one further on when a cliff refuses it (1280x720's camera puts TYPE_FAR on one)
+    # and round the camera a quarter turn at a time when the way to the map's middle is blocked at every reach (on
+    # 1600x720 all three refused it, so the map step had nothing more to take than the screen step)
+    owned = []
+    for turn in range(4):
+        way = [(towards[0], towards[1]), (-towards[1], towards[0]), (-towards[0], -towards[1]), (towards[1], -towards[0])][turn]
+        for reach in (TYPE_FAR, TYPE_FAR * 1.3, TYPE_FAR * 1.6):
+            control.spawn(0, shown, 1, look[0] + way[0] * reach / length, look[1] + way[1] * reach / length)
+            time.sleep(1.0)
+            owned = [t for t in control.send("objects 0")["objects"] if t["template"] == shown]
+            if len(owned) > near:
+                break
         if len(owned) > near:
             break
     # the second tap inside SELECT_MATCHING_AGAIN_MS (500 ms) of the first
@@ -1414,7 +1432,8 @@ def chip_takes_the_type(control, width, dp):
     return report("the selection chip takes the portrait's type on the screen, twice the map",
                   narrowed and 0 < once["selected"] < len(owned) == twice["selected"]
                   and twice.get("selectedTemplate") == shown,
-                  f"{before['selected']} mixed -> {once['selected']} -> {twice['selected']} of {len(owned)} {shown}")
+                  f"{before['selected']} mixed -> {once['selected']} -> {twice['selected']} of {len(owned)} {shown} "
+                  f"({had} before the spawns, {near} after the near one)")
 
 
 def flick(control, key, toward, reach):

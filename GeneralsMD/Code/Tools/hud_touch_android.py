@@ -24,6 +24,12 @@ MappedImages/HandCreated/ReforgedHudTouchAndroid<Side>.ini.  Where each piece st
                           with the lip on the side their wheel opens (OUTER's angles); Alert{,P,I,L,R} and
                           Idle{,P,I} 48 dp (L a fresh alert's amber ring, R an alarm's red rim, beaten by the code).
                           P is pressed (the well sunk deeper, the glyph lit), I passive (dim glyph, hatched well).
+                          Rally{,P,I}, Context{,P,I} (a bare body: the code lays the side's Glyph<G> of its job on
+                          it), Menu{,P} (the top right gear), Force{,P} and Route{,P} (the PC bar's FIRE and PATH)
+                          48 dp.  The game draws every key at its own size round its centre, glyph only, no plate.
+    FanWedge              the open fan's lit sector, a disc FAN_WEDGE_DP across at half density the code cuts a
+                          wedge of from the key's centre (drawImageWedge): the slot darkened, the side's light
+                          rising to a rim at the reach, clear inside the cancel ring.
     PipBase               centred on a 48 dp key's rim at 45 degrees (ALERT's lower right): home, its hold.
     Rails                 the two curved tracks the keys stand on; anchored like the wheel pieces below.
     Stick, Knob{,P}       centred on the stick: the base for a 60 dp radius stick with its direction notches cut
@@ -49,7 +55,8 @@ MappedImages/HandCreated/ReforgedHudTouchAndroid<Side>.ini.  Where each piece st
                           cap (its shadow's PAD on the left, TRAY_CAP texels of plate after it) with the group card,
                           a cell per selected type (TRAY_STEP texels each, tiled, never stretched), the end with
                           the menu key's gear socket to the screen's right edge.
-    Rail, RailThumb       the slim zoom rail (22 x 150 dp) and its thumb; Compass the N strip (120 x 24 dp).
+    Rail, RailThumb       the slim zoom rail (ZOOM_W x ZOOM_H dp, centred in ZOOM's track) and its thumb; Compass
+                          the N strip (120 x 24 dp, centred in TURN's track) and CompassThumb, TURN's frame over it.
     Badge{L,C,R}, Chip{L,C,R}
                           the gold count badge (IDLE's count seated on its rim; the code writes the figure in dark
                           ink) and the tray's +N chip, 3-slices 18 dp tall, no shadow.
@@ -458,6 +465,13 @@ def icon(kind, N):
             d.polygon(P([(sx, sy), (sx + dx * a, sy), (sx + dx * a, sy + dy * WT), (sx + dx * WT, sy + dy * WT),
                          (sx + dx * WT, sy + dy * a), (sx, sy + dy * a)]), fill=255)
         d.polygon(P([(0.5, 0.33), (0.64, 0.5), (0.5, 0.67), (0.36, 0.5)]), fill=255)
+    elif kind == "context":                                # CONTEXT at rest: four arrowheads closing on what is in the sight
+        d.ellipse(S(0.41, 0.41, 0.59, 0.59), fill=255)
+        for a in range(4):
+            c, s = math.cos(a * math.pi / 2), math.sin(a * math.pi / 2)
+            tip, back, half = 0.24, 0.46, 0.13
+            d.polygon(P([(0.5 + c * tip, 0.5 + s * tip), (0.5 + c * back - s * half, 0.5 + s * back + c * half),
+                         (0.5 + c * back + s * half, 0.5 + s * back - c * half)]), fill=255)
     elif kind == "move":
         d.polygon(P([(0.06, 0.4), (0.48, 0.4), (0.48, 0.16), (0.94, 0.5), (0.48, 0.84), (0.48, 0.6), (0.06, 0.6)]), fill=255)
     elif kind == "stop":                                   # a raised palm
@@ -669,7 +683,7 @@ def icon(kind, N):
 GLYPHS = ("attack", "amove", "select", "move", "stop", "units", "build", "powers", "rally", "repair", "enter", "capture",
           "team", "alert", "idle", "cancel", "place", "chat", "beacon", "settings", "points", "zoomin", "zoomout", "base",
           "defense", "support", "factory", "infantry", "jet", "bolt", "lock", "back", "play", "expand", "collapse", "rotate",
-          "home")
+          "home", "context")
 
 
 # ---------------------------------------------------------------------------------------------- outlines
@@ -867,7 +881,8 @@ def key_art(side, size_dp, kind, glyph, face=225, seed=0, state="", lit=None):
         a.paint(ring, mat_paint(side, (170, 30, 24)))
         a.glow(ring, RED, 0.9, 1.6)
     glit = {"P": P["accent"], "L": AMBER, "R": RED}.get(state, lit)
-    a.emboss(glyph, r, r, r * (1.0 if kind == "cmd" else 0.92), lit=glit, dim=(state == "I"))
+    if glyph:           # None: a bare body, the code lays the side's Glyph<G> on it (CONTEXT, whose job changes)
+        a.emboss(glyph, r, r, r * (1.0 if kind == "cmd" else 0.92), lit=glit, dim=(state == "I"))
     return a.render()
 
 
@@ -1479,10 +1494,16 @@ def tray_reference(side, n=3, seed=41):
 
 
 # ---------------------------------------------------------------------------------------------- small pieces
+ZOOM_W, ZOOM_H = 28, 176          # dp: the zoom rail fills its track's length (TouchControls' zoomTrack, 176 dp)
+ZOOM_TRAVEL = 64                  # the thumb's centre this far each way from the middle: (176 - 48) / 2
+THUMB_W, THUMB_H = 40, 18
+
+
 def zoom_rail(side, seed=6):
-    """The slim zoom rail: a plate with a slot down its middle and the magnifiers stamped at its ends."""
+    """The slim zoom rail standing in ZOOM's track at its length: a plate with a slot down its middle as long as the
+    thumb travels and the magnifiers stamped at its ends, clear of the thumb at either stop."""
     P = SIDES[side]
-    w, h = d(22), d(150)
+    w, h = d(ZOOM_W), d(ZOOM_H)
     a = Art(w, h, seed=seed, side=side)
     if side == "usa":
         poly = well_poly(side, 0, 0, w, h, d(6))
@@ -1493,36 +1514,57 @@ def zoom_rail(side, seed=6):
     m = a.mask([poly])
     D = a.layer(m, 2.8, 1.8, P["shell"])
     a.layer(D > 2.2 * K, 2.0, 1.4, P["face"])
-    a.sink(a.mask([well_poly(side, w / 2 - d(3.5), d(26), w / 2 + d(3.5), h - d(26), d(2), seed + 1)]), 2.6, 1.0, P["glass"])
+    mid = h / 2
+    s0, s1 = mid - d(ZOOM_TRAVEL + 8), mid + d(ZOOM_TRAVEL + 8)       # the slot: the thumb's whole travel
+    a.sink(a.mask([well_poly(side, w / 2 - d(3.5), s0, w / 2 + d(3.5), s1, d(2), seed + 1)]), 2.6, 1.0, P["glass"])
     for i in range(1, 8):
-        y = d(26) + (h - d(52)) * i / 8
-        a.sink(a.lines([(w / 2 - d(8), y), (w / 2 - d(5), y)], 0.9 * K), 0.6, 0.3, P["shell"])
-    a.emboss("zoomin", w / 2, d(12), d(15))
-    a.emboss("zoomout", w / 2, h - d(12), d(15))
+        y = s0 + (s1 - s0) * i / 8
+        a.sink(a.lines([(w / 2 - d(9), y), (w / 2 - d(5.5), y)], 0.9 * K), 0.6, 0.3, P["shell"])
+    a.emboss("zoomin", w / 2, d(7.5), d(12))
+    a.emboss("zoomout", w / 2, h - d(7.5), d(12))
     if side == "china":
-        a.paint((D > 1.4 * K) & (D < 3.2 * K) & (a.Y < d(20)), P["trim"], 0.1)
-    elif side == "gla":
-        a.bolt(w / 2, h / 2, 1.6 * K, 20)
-        a.scratches(D > 0, 6, seed)
+        a.paint((D > 1.4 * K) & (D < 3.2 * K) & (a.Y < d(16)), P["trim"], 0.1)
+        for y in (s0 + d(3), s1 - d(3)):
+            a.dome(w - d(5), y, 1.1 * K, 0.9, P["stud"])
+    elif side == "usa":
+        for y in (s0 + d(4), s1 - d(4)):
+            a.stud(w - d(5.5), y, 1.3 * K, P["stud"])
+    else:
+        a.bolt(w - d(6), mid + d(20), 1.6 * K, 20)
+        a.weld((d(3), mid - d(30)), (d(3), mid - d(12)), 0.8 * K)
+        a.scratches(D > 0, 8, seed)
     return a.render()
 
 
-def rail_thumb(side, seed=7):
+def rail_thumb(side, seed=7, across=True):
+    """ZOOM's thumb lying across its rail (THUMB_W x THUMB_H), or across=False TURN's standing frame over the
+    compass strip: a window the bearing's tape shows through, its pointer notch lit at the top."""
     P = SIDES[side]
-    w, h = d(30), d(16)
+    w, h = (d(THUMB_W), d(THUMB_H)) if across else (d(26), d(34))
     a = Art(w, h, seed=seed, side=side)
     m = a.mask([well_poly(side, 0, 0, w, h, d(4), seed)])
+    if not across:
+        m &= ~a.mask([well_poly(side, d(5), d(6), w - d(5), h - d(6), d(2), seed + 1)])
     D = a.layer(m, 3.2, 1.4, P["shell"])
     a.layer(D > 1.6 * K, 2.0, 1.0, P["face"])
-    for i in (-1, 0, 1):
-        x = w / 2 + i * d(4)
-        a.sink(a.lines([(x, d(4)), (x, h - d(4))], 1.0 * K), 0.8, 0.3, P["shell"])
-    a.paint(a.lines([(d(3), h / 2), (w - d(3), h / 2)], 0.8 * K) & (D > 1.6 * K), P["trim_lit"], 0.0)
+    if across:
+        for i in (-1, 0, 1):
+            x = w / 2 + i * d(4)
+            a.sink(a.lines([(x, d(4)), (x, h - d(4))], 1.0 * K), 0.8, 0.3, P["shell"])
+        a.paint(a.lines([(d(3), h / 2), (w - d(3), h / 2)], 0.8 * K) & (D > 1.6 * K), P["trim_lit"], 0.0)
+    else:
+        ptr = a.mask([[(w / 2 - d(3.5), d(1.5)), (w / 2 + d(3.5), d(1.5)), (w / 2, d(5.5))]])
+        a.layer(ptr, 0.8, 0.4, P["trim_lit"])
+        a.glow(ptr, P["accent"], 0.6)
+        for y in (h / 2 - d(4), h / 2, h / 2 + d(4)):
+            for x in (d(2.5), w - d(2.5)):
+                a.sink(a.lines([(x - d(1.2), y), (x + d(1.2), y)], 0.8 * K) & m, 0.6, 0.3, P["shell"])
     return a.render()
 
 
 def compass(side, seed=8):
-    """The thin N strip: a plate round a glass the code writes the bearing's ticks and N into, a fixed pointer."""
+    """The thin N strip lying in TURN's track (its 120 dp): a plate round a glass the code writes the bearing's
+    ticks and N into; the heading is read under TURN's thumb, the frame CompassThumb."""
     P = SIDES[side]
     w, h = d(120), d(24)
     a = Art(w, h, seed=seed, side=side)
@@ -1530,9 +1572,6 @@ def compass(side, seed=8):
     D = a.layer(m, 2.8, 1.6, P["shell"])
     a.layer(D > 2.0 * K, 1.8, 1.2, P["face"])
     a.sink(a.mask([well_poly(side, d(10), d(4), w - d(10), h - d(4), d(3), seed + 2)]), 2.6, 1.0, P["glass"])
-    ptr = a.mask([[(w / 2 - d(3.5), d(1)), (w / 2 + d(3.5), d(1)), (w / 2, d(6))]])
-    a.layer(ptr, 1.2, 0.5, P["trim_lit"])
-    a.glow(ptr, P["accent"], 0.6)
     for x in (d(5), w - d(5)):
         if side == "usa":
             a.stud(x, h / 2, 1.5 * K, P["stud"])
@@ -1541,6 +1580,34 @@ def compass(side, seed=8):
         else:
             a.bolt(x, h / 2 + (d(2) if x > w / 2 else -d(1)), 1.5 * K, 15)
     return a.render()
+
+
+FAN_WEDGE_DP, FAN_WEDGE_K = 340, K / 2     # the lit fan sector's disc: the wheel's reach, a soft piece at half density
+FAN_WEDGE_HOLE = 48 / 170                   # TouchControls' WEDGE_INNER: the cancel ring's share of the reach
+FAN_GLOW = {"usa": (128, 200, 255), "china": (255, 196, 82), "gla": (250, 214, 70)}   # ice blue, gold, hazard yellow
+
+
+def fan_wedge(side):
+    """The open fan's lit sector, a disc the code draws a wedge of (drawImageWedge) from the key's centre: the slot
+    darkened, a band of the side's light rising to a bright rim at the reach and its halo just inside, clear in the
+    cancel ring.  A glow and no metal, so it is painted flat rather than lit."""
+    s = int(round(FAN_WEDGE_DP * FAN_WEDGE_K))
+    y, x = np.mgrid[0:s, 0:s].astype(np.float32) + 0.5
+    r = np.hypot(x - s / 2, y - s / 2) / (s / 2)                      # 0 at the centre, 1 at the reach
+    hole = FAN_WEDGE_HOLE
+    glow = np.array(FAN_GLOW[side], np.float32)
+    inside = np.clip((r - hole) / 0.02, 0, 1) * np.clip((1.0 - r) / 0.01, 0, 1)
+    band = np.clip((r - 0.62) / 0.33, 0, 1) ** 2.2                    # light rising toward the rim
+    rim = np.exp(-((r - 0.965) / 0.012) ** 2)                         # the bright edge
+    halo = np.exp(-((r - 0.94) / 0.045) ** 2) * 0.55
+    inner = np.exp(-((r - hole - 0.02) / 0.015) ** 2) * 0.5            # a thin lit lip on the cancel ring's side
+    light = np.clip(band * 0.45 + rim + halo + inner, 0, 1)
+    dark = np.array((4, 6, 8), np.float32)
+    k = light[..., None]
+    rgb = dark * (1 - k) + np.minimum(255, glow * (0.7 + 0.5 * k)) * k
+    alpha = inside * np.clip(0.42 + light * 0.58, 0, 1) * 255
+    out = np.dstack([rgb, alpha]).clip(0, 255).astype(np.uint8)
+    return Image.fromarray(out, "RGBA")
 
 
 def three(img, cap):
@@ -1713,6 +1780,15 @@ def pieces(side_name):
             out["Key" + name + st] = key_art(side, CMD, "cmd", glyph, (deg + 180) % 360, 50 + i, st)
     out["KeyCancel"] = key_art(side, CMD, "cmd", "cancel", 11, 50, "X")
     out["KeyCancelP"] = key_art(side, CMD, "cmd", "cancel", 11, 50, "P")
+    # the arc's other command keys, each with its own glyph struck in; CONTEXT a bare body for the side's Glyph<G>
+    # of its job; the menu key at the top right; the PC bar's FIRE and PATH keys
+    for name, glyph, seed, states in (("Rally", "rally", 53, ("", "P", "I")), ("Context", None, 54, ("", "P", "I")),
+                                      ("Menu", "settings", 55, ("", "P")), ("Force", "attack", 56, ("", "P")),
+                                      ("Route", "rally", 59, ("", "P"))):
+        for st in states:
+            out["Key" + name + st] = key_art(side, CMD, "cmd", glyph, 45, seed, st)
+    out["FanWedge"] = fan_wedge(side)
+    out["CompassThumb"] = rail_thumb(side, 9, across=False)
     for i, (name, deg) in enumerate(OUTER.items()):
         for st in ("", "P", "I"):
             out["Key" + name + st] = key_art(side, WHL, "wheel", name.lower(), deg, 60 + i, st)

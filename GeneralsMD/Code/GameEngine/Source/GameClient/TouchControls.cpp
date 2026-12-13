@@ -429,6 +429,7 @@ enum
 	TEXT_MAIN, TEXT_KEY,							///< the arc keys' names, one each
 	TEXT_DOLLAR = TEXT_KEY + ARC_KEYS, TEXT_MONEY, TEXT_POWER, TEXT_POINTS, TEXT_CHIP, TEXT_SELL_GLYPH, TEXT_UNITS,
 	TEXT_TEAM, TEXT_TEAM_LIT, TEXT_ALERT, TEXT_IDLE_BADGE, TEXT_TAB, TEXT_NO_RADAR, TEXT_NO_RADAR_LINE, TEXT_NORTH, TEXT_EMPTY_FAN, TEXT_TOAST, TEXT_MODE_CHIP, TEXT_LANE_MONEY, TEXT_LANE_CLOCK,
+	TEXT_RANK,				///< the general's rank on the side's rank key's ribbon
 	TEXT_ORDER_KEY,			///< the PC layout's FORCE and ROUTE, one each
 	TEXT_RADIAL_NAME = TEXT_ORDER_KEY + HUD_PHONE_ORDER_KEYS,		///< level one's, then level two's
 	TEXT_RADIAL_BADGE = TEXT_RADIAL_NAME + 2 * RADIAL_MOST,
@@ -4416,12 +4417,46 @@ Bool drawActKey( Int cx, Int cy, Int radius, const char *face, Bool pressed, Boo
 	return TRUE;
 }
 
-/// TouchAKey<kind><state> fitted to a key of `radius`; FALSE without the art
+/// TouchAKey<kind><state> fitted to a key of `radius`; FALSE without the art, and in Direct Strike, whose match keeps
+/// the shared art as its act key does
 Bool drawAndroidKey( const char *kind, const char *state, Int cx, Int cy, Int radius )
 {
+	if (laneMatch())
+		return FALSE;
 	AsciiString name = nameWith( "TouchAKey", kind );
 	name.concat( state );
 	return drawCentred( name, cx, cy, radius / (ANDROID_KEY_DP / 2.0f * dpPixels()) );
+}
+
+/// TouchAKey<kind><state> at the size it was painted for (48 dp, the wheel keys 54), centred on (cx, cy): the arc's
+/// keys take more ground to the finger than they show, never a stretched picture
+Bool drawAndroidKeyOwn( const char *kind, const char *state, Int cx, Int cy )
+{
+	if (laneMatch())
+		return FALSE;
+	AsciiString name = nameWith( "TouchAKey", kind );
+	name.concat( state );
+	return drawCentred( name, cx, cy );
+}
+
+/// the half width the key art of `kind` shows, in pixels (its shadow's pad left out), the key's radius where it
+/// draws at its own size: 24 dp, or 27 for the wheel keys
+Int androidKeyRadius( const char *kind )
+{
+	const Bool wheel = strcmp( kind, "Team" ) == 0 || strcmp( kind, "Build" ) == 0 || strcmp( kind, "Units" ) == 0
+		|| strcmp( kind, "Powers" ) == 0;
+	return px( wheel ? 27.0f : ANDROID_KEY_DP / 2.0f );
+}
+
+/// the side's own glyph TouchAGlyph<name> (32 dp) at `size` dp centred on (cx, cy), grey when dim; FALSE without it
+Bool drawAndroidGlyph( const char *name, Int cx, Int cy, Real size, Bool dim )
+{
+	const Image *glyph = laneMatch() ? NULL : imageNamed( nameWith( "TouchAGlyph", name ) );
+	if (glyph == NULL)
+		return FALSE;
+	const UnsignedInt shade = dim ? ANDROID_DIM_SHADE : 255;
+	drawImageCentred( glyph, cx, cy, size / 32.0f, GameMakeColor( shade, shade, shade, theKeyAlpha ) );
+	return TRUE;
 }
 
 /// the part of a round piece fitted to the circle of `radius` round (cx, cy) a wedge from its centre
@@ -4832,6 +4867,8 @@ void drawRankStars( Int cx, Int cy, Int room, Int rank, Color color )
 
 IRegion2D badgeBox( Int slot, Int count, Int right, Int foot );
 void drawBadge( Int slot, Int count, Int right, Int foot, Color ink );
+IRegion2D sideBadgeBox( Int slot, Int count, Int cx, Int cy );
+Bool drawSideBadge( Int slot, Int count, Int cx, Int cy );
 
 IRegion2D thePointsBadge = { { 0, 0 }, { 0, 0 } };	///< the points key's count where the last pass drew it, all zero when hidden
 Int thePointsBadgeCount = 0;											///< and the count it showed, 0 when hidden
@@ -4839,8 +4876,51 @@ Int thePointsBadgeCount = 0;											///< and the count it showed, 0 when hidd
 /* The points key, which opens the promotion screen: the general's rank in stars centred on it, gold
 	 and breathing on a 2 s wall-clock beat while points wait, dim with none, and the unspent count on a
 	 gold corner badge, none at zero.  It wrote "1 POINT" before, and nothing pulled the eye to it. */
+/* The side's rank key (TouchARank, hud_touch_android.py) at its own size on the points key's middle: the side's rank
+	 sign, the general's rank written on its promotion ribbon, the ribbon lit and breathing (TouchARankL faded in on a
+	 2 s beat) while points wait, and the unspent count on the side's gold badge right of it, inside the key.  FALSE
+	 without the art. */
+Bool drawSideRankKey( const IRegion2D &key, Player *player )
+{
+	const Image *rest = laneMatch() ? NULL : imageNamed( "TouchARank" );
+	if (rest == NULL)
+		return FALSE;
+	const Int points = player->getSciencePurchasePoints();
+	const Int cx = (key.lo.x + key.hi.x) / 2, cy = (key.lo.y + key.hi.y) / 2;
+	const UnsignedInt shade = isHeld( CONTROL_POINTS ) ? 200 : 255;
+	drawImageCentred( rest, cx, cy, 1.0f, GameMakeColor( shade, shade, shade, 255 ) );
+	if (points > 0)
+	{
+		const Real beat = 0.5f + 0.5f * cosf( 2.0f * PI * (Clock_Milliseconds() % 2000) / 2000.0f );
+		if (const Image *lit = imageNamed( "TouchARankL" ))
+			drawImageCentred( lit, cx, cy, 1.0f, GameMakeColor( 255, 255, 255, (Int)(150 + 105 * beat) ) );
+	}
+	// the ribbon: hud_touch_android.py's rank_key() puts it 23 to 5 dp from the key's right, 4 to 38 dp down its 44
+	const Real KEY_WIDTH_DP = 64.0f, KEY_HEIGHT_DP = 44.0f, RIBBON_MID_DP = 14.0f, RIBBON_TOP_DP = 4.0f, RIBBON_TEXT_DP = 16.0f;
+	const Int ribbonX = cx + px( KEY_WIDTH_DP / 2.0f - RIBBON_MID_DP );
+	const Int ribbonY = cy - px( KEY_HEIGHT_DP / 2.0f - RIBBON_TOP_DP - RIBBON_TEXT_DP / 2.0f );
+	UnicodeString rank;
+	rank.format( u"%d", player->getRankLevel() );
+	// the GLA's ribbon is hazard yellow: its figure in dark ink, as stamped
+	const Bool gla = strcmp( theSideSuffix, "Gla" ) == 0;
+	drawText( TEXT_RANK, rank, LABEL_DP, ribbonX, ribbonY, ALIGN_MIDDLE, ALIGN_MIDDLE,
+		gla ? GameMakeColor( 30, 22, 10, 255 ) : points > 0 ? WHITE : POWER_WORD_COLOUR );
+	thePointsBadge.lo.x = thePointsBadge.lo.y = thePointsBadge.hi.x = thePointsBadge.hi.y = 0;
+	thePointsBadgeCount = 0;
+	if (points <= 0)
+		return TRUE;
+	const Int badgeX = cx + px( KEY_WIDTH_DP / 2.0f + 16.0f );
+	if (!drawSideBadge( TEXT_POINTS, points, badgeX, cy ))
+		return TRUE;
+	thePointsBadge = sideBadgeBox( TEXT_POINTS, points, badgeX, cy );
+	thePointsBadgeCount = points;
+	return TRUE;
+}
+
 void drawPointsKey( const IRegion2D &key, Player *player )
 {
+	if (drawSideRankKey( key, player ))
+		return;
 	const Int points = player->getSciencePurchasePoints();
 	drawButton( key, isHeld( CONTROL_POINTS ), FALSE );
 	Color stars = DIM;
@@ -4938,7 +5018,8 @@ void drawTopHud( Player *player )
 		return;
 	drawMoney( moneyGlass(), MONEY_INSET_DP, player, moneyArt );
 
-	if (!pointsBelow())
+	// the side's rank key stands on its own: the wide shared plate under it read empty round a key a third its width
+	if (!pointsBelow() && (laneMatch() || imageNamed( "TouchARank" ) == NULL))
 		drawPlatePiece( "TouchPointsPlate", pointsPlate() );
 	drawPointsKey( pointsKey(), player );
 }
@@ -4998,6 +5079,9 @@ void drawTopRight( void )
 	drawText( TEXT_CHIP, chipText, LABEL_DP, x, mid, ALIGN_START, ALIGN_MIDDLE, count > 0 ? WHITE : POWER_WORD_COLOUR );
 
 	const IRegion2D options = optionsBox();
+	// the side's menu key, the gear struck in, painted 48 dp for this box
+	if (drawAndroidKeyOwn( "Menu", isHeld( CONTROL_OPTIONS ) ? "P" : "", (options.lo.x + options.hi.x) / 2, (options.lo.y + options.hi.y) / 2 ))
+		return;
 	drawButton( options, isHeld( CONTROL_OPTIONS ), FALSE );
 	drawGlyph( GLYPH_OPTIONS, (options.lo.x + options.hi.x) / 2, (options.lo.y + options.hi.y) / 2, px( 26.0f ), FALSE );
 }
@@ -5034,11 +5118,9 @@ void drawBadge( Int slot, Int count, Int right, Int foot, Color ink = WHITE )
 
 /// `count` on the side's gold badge (TouchABadge, 18 dp tall), centred on (cx, cy) and never narrower than tall,
 /// in dark ink as a stamped figure; FALSE without the art
-Bool drawSideBadge( Int slot, Int count, Int cx, Int cy )
+IRegion2D sideBadgeBox( Int slot, Int count, Int cx, Int cy )
 {
 	const Real BADGE_DP = 18.0f, BADGE_PAD_DP = 5.0f;
-	if (imageNamed( "TouchABadgeL" ) == NULL)
-		return FALSE;
 	UnicodeString number;
 	number.format( u"%d", count );
 	DisplayString *text = textOf( slot, number, LABEL_DP );
@@ -5050,6 +5132,17 @@ Bool drawSideBadge( Int slot, Int count, Int cx, Int cy )
 	box.hi.x = cx + half;
 	box.lo.y = cy - px( BADGE_DP / 2.0f );
 	box.hi.y = cy + px( BADGE_DP / 2.0f );
+	return box;
+}
+
+Bool drawSideBadge( Int slot, Int count, Int cx, Int cy )
+{
+	if (laneMatch() || imageNamed( "TouchABadgeL" ) == NULL)
+		return FALSE;
+	const IRegion2D box = sideBadgeBox( slot, count, cx, cy );
+	DisplayString *text = theTexts[ slot ];
+	Int width = 0, height = 0;
+	text->getSize( &width, &height );
 	drawThree( "TouchABadge", box );
 	text->draw( cx - width / 2, cy - height / 2, GameMakeColor( 28, 20, 6, theKeyAlpha ), GameMakeColor( 255, 236, 160, theKeyAlpha / 2 ) );
 	return TRUE;
@@ -5134,7 +5227,7 @@ void drawStick( void )
 	// the art is painted for a 72 dp stick
 	const Real ART_STICK_RADIUS = 72.0f;
 	// the side's own stick, painted for this radius with its direction notches cut in the rim
-	const Bool android = drawCentred( "TouchAStick", stick.x, stick.y, STICK_RADIUS / ANDROID_STICK_DP );
+	const Bool android = !laneMatch() && drawCentred( "TouchAStick", stick.x, stick.y, STICK_RADIUS / ANDROID_STICK_DP );
 	const Real scale = android ? STICK_RADIUS / ANDROID_STICK_DP : STICK_RADIUS / ART_STICK_RADIUS;
 	if (!android && !drawCentred( "TouchStick", stick.x, stick.y, scale ))
 	{
@@ -5182,10 +5275,62 @@ void drawStick( void )
 /* ZOOM and TURN: each a TouchButton well with its ends marked (+ and - for the zoom, the way it turns for
 	 the heading) and a round key of the arc's art as its thumb, off the middle as far as the finger pushes.
 	 TURN's thumb carries the compass: its needle points where the map's north stands on the screen. */
+/// the bearing `bearing` (radians, 0 north, east a quarter turn on) as an offset from the heading the camera faces,
+/// -PI to PI
+Real bearingOff( Real bearing )
+{
+	Real off = bearing - TheTacticalView->getAngle();
+	while (off > PI)
+		off -= 2.0f * PI;
+	while (off < -PI)
+		off += 2.0f * PI;
+	return off;
+}
+
+/* ZOOM and TURN in the side's art, each at the size it was painted for, centred in its track (whose whole 48 dp the
+	 finger still has): the slim rail with the magnifiers at its ends and its thumb across it, and the N strip with
+	 the heading's tape in its glass, read under TURN's frame (a cardinal tick every quarter, a short one between, N
+	 written where north lies).  FALSE without the art: a watcher and Direct Strike keep the shared track. */
+Bool drawSideSlider( Control control, const IRegion2D &track, Int travel )
+{
+	const Bool zoom = control == CONTROL_ZOOM;
+	if (laneMatch() || imageNamed( zoom ? "TouchARail" : "TouchACompass" ) == NULL)
+		return FALSE;
+	const Int cx = (track.lo.x + track.hi.x) / 2, cy = (track.lo.y + track.hi.y) / 2;
+	if (zoom)
+	{
+		drawCentred( "TouchARail", cx, cy );
+		drawCentred( "TouchARailThumb", cx, cy - travel );
+		return TRUE;
+	}
+	drawCentred( "TouchACompass", cx, cy );
+	const Real GLASS_HALF_DP = 50.0f, GLASS_HALF_DOWN_DP = 8.0f;		// hud_touch_android.py's compass(): 10 to 110 of 120, 4 to 20 of 24
+	const Real perRadian = px( GLASS_HALF_DP - 4.0f ) / (PI / 2.0f);		// a quarter turn either way shows
+	const Color tick = GameMakeColor( 186, 192, 200, theKeyAlpha );
+	for (Int k = 0; k < 8; ++k)
+	{
+		const Real off = bearingOff( k * PI / 4.0f );
+		const Int x = cx + REAL_TO_INT( off * perRadian );
+		if (x < cx - px( GLASS_HALF_DP - 4.0f ) || x > cx + px( GLASS_HALF_DP - 4.0f ))
+			continue;
+		if (k == 0)
+		{
+			drawText( TEXT_NORTH, word( "GUI:TouchNorth" ), LABEL_DP, x, cy, ALIGN_MIDDLE, ALIGN_MIDDLE, WHITE );
+			continue;
+		}
+		const Int reach = px( k % 2 == 0 ? GLASS_HALF_DOWN_DP - 2.0f : 3.0f );
+		TheDisplay->drawLine( x, cy - reach, x, cy + reach, lineWidth() * (k % 2 == 0 ? 1.5f : 1.0f), tick );
+	}
+	drawCentred( "TouchACompassThumb", cx + travel, cy );
+	return TRUE;
+}
+
 void drawSlider( Control control )
 {
 	const IRegion2D track = sliderTrack( control );
 	const Bool held = grabOn( control ) != NULL;
+	if (drawSideSlider( control, track, REAL_TO_INT( sliderPush( control ) * sliderTravel( control ) ) ))
+		return;
 	drawButton( track, FALSE, FALSE );
 	const Bool zoom = control == CONTROL_ZOOM;
 	const Int cx = (track.lo.x + track.hi.x) / 2, cy = (track.lo.y + track.hi.y) / 2;
@@ -5428,8 +5573,9 @@ Int theContextPlateSlot = -1;			///< the slot of CONTEXT's plate in the last arc
 /* A ring key's word on TouchNameplate standing under the key's centre, or on a tag without the art.  The
 	 word is fitted to the key's width less the pad (UIStyle's abbreviation, the ellipsis last), so the plate
 	 is never wider than the key of `radius` it hangs from and no two plates overlap. */
-void drawNameplate( Int slot, const UnicodeString &whole, Int cx, Int cy, Int radius, Bool dim,
-	const UnicodeString &shortForm = UnicodeString::TheEmptyString )
+/// `whole` fitted to a key of `radius` in `slot`'s plate, by the language's short form before any ellipsis; kept,
+/// so a key that shows no plate (the side's glyph-only keys) still says what word its job is
+UnicodeString fitPlate( Int slot, const UnicodeString &whole, Int radius, const UnicodeString &shortForm )
 {
 	const Int widest = max( 1, 2 * radius - 2 * px( NAMEPLATE_PAD ) );
 	GameFont *font = fontOf( LABEL_DP );
@@ -5441,7 +5587,13 @@ void drawNameplate( Int slot, const UnicodeString &whole, Int cx, Int cy, Int ra
 		fit.font = font;
 		fit.fitted = UIStyle::fitText( whole, font, widest, shortForm ).str();
 	}
-	const UnicodeString string( fit.fitted.c_str() );
+	return UnicodeString( fit.fitted.c_str() );
+}
+
+void drawNameplate( Int slot, const UnicodeString &whole, Int cx, Int cy, Int radius, Bool dim,
+	const UnicodeString &shortForm = UnicodeString::TheEmptyString )
+{
+	const UnicodeString string = fitPlate( slot, whole, radius, shortForm );
 	DisplayString *text = textOf( slot, string, LABEL_DP );
 	Int width = 0, height = 0;
 	text->getSize( &width, &height );
@@ -5462,6 +5614,28 @@ void drawNameplate( Int slot, const UnicodeString &whole, Int cx, Int cy, Int ra
 		return;
 	}
 	text->draw( mid - width / 2, y - height / 2, dim ? DIM : WHITE, SHADOW );
+}
+
+/// a word already fitted to a key of `radius` on the side's chip (TouchAChip, 18 dp tall), its foot at `foot`,
+/// centred over cx; the shared tag without the art.  Counted against the key's width as a nameplate is
+void drawChipWord( Int slot, const UnicodeString &string, Int cx, Int foot, Int radius, Bool lit )
+{
+	const Real CHIP_DP = 18.0f;
+	DisplayString *text = textOf( slot, string, LABEL_DP );
+	Int width = 0, height = 0;
+	text->getSize( &width, &height );
+	IRegion2D plate;
+	plate.lo.x = cx - width / 2 - px( NAMEPLATE_PAD );
+	plate.hi.x = cx + width / 2 + px( NAMEPLATE_PAD );
+	plate.lo.y = foot - px( CHIP_DP );
+	plate.hi.y = foot;
+	theNameplateOver = max( theNameplateOver, (plate.hi.x - plate.lo.x) - 2 * radius );
+	if (!drawThree( "TouchAChip", plate ))
+	{
+		drawTagIn( slot, string, plate, FALSE );
+		return;
+	}
+	text->draw( cx - width / 2, (plate.lo.y + plate.hi.y - height) / 2, lit ? GOLD : WHITE, SHADOW );
 }
 
 /* How BAĞLAM looks for what the crosshair is on: its glyph, its word and whether it acts.  With
@@ -5614,6 +5788,58 @@ void drawActWord( const char *key, Int cx, Int cy, Int radius, Color ink )
 	text->draw( cx - width / 2, cy - height / 2, ink, SHADOW );
 }
 
+/// CONTEXT's job in the side's glyph set (TouchAGlyph<name>), NULL for one the set lacks
+const char *contextGlyphName( Glyph glyph )
+{
+	switch (glyph)
+	{
+		case GLYPH_CONTEXT:		return "Context";
+		case GLYPH_ATTACK:		return "Attack";
+		case GLYPH_CAPTURE:		return "Capture";
+		case GLYPH_GARRISON:	return "Enter";
+		case GLYPH_REPAIR:		return "Repair";
+		case GLYPH_STRIKE:		return "Powers";
+		default:							return NULL;
+	}
+}
+
+/* An arc key other than the act key in the side's own art (TouchAKey<K>, hud_touch_android.py), at the size it was
+	 painted for round the key's centre: the glyph struck into it, CONTEXT's laid on from the side's set, so one side
+	 never shows two glyph colours.  No word plate (the look the owner picked has none on these keys); the word is
+	 fitted all the same, so TouchControls_contextPlate still says CONTEXT's job.  FALSE without the art, a watcher's
+	 and Direct Strike's case, where the shared key and its plate draw. */
+Bool drawSideArcKey( Control control, const ContextLook &context, const ICoord2D &at, Int radius, Bool pressed, Bool usable, Bool place )
+{
+	const char *kind = NULL;
+	const char *key = NULL;
+	switch (control)
+	{
+		case CONTROL_SELECT:		kind = "Select"; key = "GUI:TouchSelect"; break;
+		case CONTROL_MOVE:			kind = "Move"; key = "GUI:TouchMove"; break;
+		case CONTROL_PRODUCE:		kind = "Units"; key = "GUI:TouchProduce"; break;
+		case CONTROL_CONTEXT:		kind = "Context"; break;
+		case CONTROL_POWERS:		kind = "Powers"; key = "GUI:TouchPowers"; break;
+		case CONTROL_BUILD:			kind = "Build"; key = "GUI:TouchBuild"; break;
+		case CONTROL_STOP:			kind = place ? "Cancel" : "Stop"; key = place ? "GUI:TouchCancel" : "GUI:TouchStop"; break;
+		case CONTROL_RALLY:			kind = "Rally"; key = "GUI:TouchRally"; break;
+		default:								return FALSE;
+	}
+	const char *glyph = control == CONTROL_CONTEXT ? contextGlyphName( context.glyph ) : NULL;
+	if (control == CONTROL_CONTEXT && glyph == NULL)
+		return FALSE;
+	const Bool cancel = strcmp( kind, "Cancel" ) == 0;
+	const char *state = pressed ? "P" : (!usable && !cancel) ? "I" : "";
+	if (!drawAndroidKeyOwn( kind, state, at.x, at.y ))
+		return FALSE;
+	if (glyph != NULL)
+		drawAndroidGlyph( glyph, at.x, at.y, 24.0f, !usable );
+	const Int slot = TEXT_KEY + control;
+	fitPlate( slot, key != NULL ? word( key ) : context.label, radius, UnicodeString::TheEmptyString );
+	if (control == CONTROL_CONTEXT)
+		theContextPlateSlot = slot;
+	return TRUE;
+}
+
 void drawArc( const ContextLook &context )
 {
 	const Bool building = buildingSelected();
@@ -5641,6 +5867,12 @@ void drawArc( const ContextLook &context )
 				continue;
 			const Bool fire = control == CONTROL_MAIN;
 			const Bool fireArt = fire && drawActKey( at.x, at.y, radius, "Fire", isHeld( control ), FALSE );
+			// CANCEL on STOP's spot: the side's red-rimmed abort key, glyph only, its word kept for the drill
+			if (!fire && drawAndroidKeyOwn( "Cancel", isHeld( control ) ? "P" : "", at.x, at.y ))
+			{
+				fitPlate( TEXT_KEY + i, word( "GUI:TouchCancel" ), radius, UnicodeString::TheEmptyString );
+				continue;
+			}
 			if (!fireArt)
 			{
 				drawKey( at.x, at.y, radius, fire, isHeld( control ), FALSE );
@@ -5674,6 +5906,10 @@ void drawArc( const ContextLook &context )
 		}
 		const Bool actArt = control == CONTROL_MAIN && !laneMatch()
 			&& drawActKey( at.x, at.y, radius, actFace( context, place, army, repair, building || rally ), pressed, !usable );
+		// the side's own key painted for the arc, its glyph struck in (CONTEXT's laid on, as its job changes): no word
+		// plate, as the picked look has none; the word is still fitted, so the drill and the status say what it means
+		if (control != CONTROL_MAIN && drawSideArcKey( control, context, at, radius, pressed, usable, place ))
+			continue;
 		if (!actArt)
 			drawKey( at.x, at.y, radius, control == CONTROL_MAIN, pressed, !usable );
 
@@ -5774,7 +6010,18 @@ void drawTeamKey( void )
 	const Bool fanOpen = theFan.key != CONTROL_NONE && (theFan.sticky || heldPastTap( grabOn( theFan.key ) ));
 	const Bool usable = keyUsable( CONTROL_TEAM );
 	theKeyAlpha = fanOpen && theFan.key != CONTROL_TEAM ? FADED_ALPHA : 255;
-	drawKey( at.x, at.y, radius, FALSE, isHeld( CONTROL_TEAM ) || (fanOpen && theFan.key == CONTROL_TEAM), !usable );
+	const Bool pressed = isHeld( CONTROL_TEAM ) || (fanOpen && theFan.key == CONTROL_TEAM);
+	// the side's opaque wheel key, the dog tag struck in, as the rest of the cluster; the lit squad on its gold badge
+	if (drawAndroidKeyOwn( "Team", pressed ? "P" : !usable ? "I" : "", at.x, at.y ))
+	{
+		fitPlate( TEXT_TEAM, word( "GUI:TouchTeam" ), radius, UnicodeString::TheEmptyString );
+		const Int rim = androidKeyRadius( "Team" ) * 7 / 10;
+		if (theLitTeam >= 0 && !drawSideBadge( TEXT_TEAM_LIT, theLitTeam, at.x + rim, at.y - rim ))
+			drawBadge( TEXT_TEAM_LIT, theLitTeam, at.x + radius, at.y - radius + px( 16.0f ) );
+		theKeyAlpha = 255;
+		return;
+	}
+	drawKey( at.x, at.y, radius, FALSE, pressed, !usable );
 	drawGlyph( GLYPH_TEAM, at.x, at.y, px( 26.0f ), !usable );
 	if (!fanOpen)
 		drawNameplate( TEXT_TEAM, word( "GUI:TouchTeam" ), at.x, at.y, radius, !usable );
@@ -5904,12 +6151,29 @@ void drawTabKey( void )
 		ALIGN_MIDDLE, ALIGN_MIDDLE, WHITE );
 }
 
+/// the fans wear the side's Android art: its lit sector, and no separate cancel ring round the open key
+Bool sideFanArt( void )
+{
+	return !laneMatch() && imageNamed( "TouchAFanWedge" ) != NULL;
+}
+
 /// the lit direction: TouchFanWedge over the sector from `apex`, its two straight sides drawn as lines
 void drawLitWedge( const ICoord2D &apex, Real from, Real to, Int radius, Bool strong )
 {
 	const UnsignedInt alpha = strong ? 255 : 147;
-	drawWedge( "TouchFanWedge", apex.x, apex.y, radius, from, to - from, faded( alpha ) );
-	const Color side = GameMakeColor( 0, 227, 255, strong ? 200 : 120 );
+	// the side's own sector (TouchAFanWedge): the slot darkened under a band of the side's light rising to a lit rim,
+	// its straight sides in the same light; the shared cyan one without it
+	const char *sideName = theSideSuffix;
+	const Bool sideArt = sideFanArt();
+	drawWedge( sideArt ? "TouchAFanWedge" : "TouchFanWedge", apex.x, apex.y, radius, from, to - from, faded( alpha ) );
+	Color side = GameMakeColor( 0, 227, 255, strong ? 200 : 120 );
+	if (sideArt)
+	{
+		// hud_touch_android.py's FAN_GLOW: ice blue, gold, hazard yellow
+		const Bool china = strcmp( sideName, "China" ) == 0, gla = strcmp( sideName, "Gla" ) == 0;
+		side = china ? GameMakeColor( 255, 196, 82, strong ? 220 : 130 ) : gla ? GameMakeColor( 250, 214, 70, strong ? 220 : 130 )
+			: GameMakeColor( 128, 200, 255, strong ? 220 : 130 );
+	}
 	const Real angles[ 2 ] = { from, to };
 	for (Int i = 0; i < 2; ++i)
 		TheDisplay->drawLine( apex.x + REAL_TO_INT( WEDGE_INNER * radius * cosf( angles[ i ] ) ), apex.y + REAL_TO_INT( WEDGE_INNER * radius * sinf( angles[ i ] ) ),
@@ -6287,7 +6551,7 @@ void drawFan( void )
 		// word on the held key itself, where the finger is; a word out where items would stand floated
 		// off on its own and read as an item
 		const ICoord2D origin = keyCentre( theFan.key );
-		if (!drawCentred( "TouchFanCancel", origin.x, origin.y ))
+		if (!sideFanArt() && !drawCentred( "TouchFanCancel", origin.x, origin.y ))
 			drawRing( origin.x, origin.y, px( RADIAL_CANCEL ), lineWidth(), GameMakeColor( 255, 200, 60, 160 ) );
 		drawTag( TEXT_EMPTY_FAN, word( "GUI:TouchNone" ), origin.x, origin.y, ALIGN_MIDDLE, ALIGN_MIDDLE, TRUE );
 		return;
@@ -6310,7 +6574,8 @@ void drawFan( void )
 		const Int reach = REAL_TO_INT( distanceBetween( apex, view.ring[ 1 ].centre[ theFan.litPlace ] ) ) + px( RADIAL_ITEM_RADIUS + WEDGE_BEYOND );
 		drawLitWedge( apex, from, to, reach, TRUE );
 	}
-	if (!drawCentred( "TouchFanCancel", one.origin.x, one.origin.y ))
+	// the cancel ring round the open key; the side's own key, drawn pressed with its rim lit, is that ring already
+	if (!sideFanArt() && !drawCentred( "TouchFanCancel", one.origin.x, one.origin.y ))
 		drawRing( one.origin.x, one.origin.y, px( RADIAL_CANCEL ), lineWidth(), GameMakeColor( 255, 200, 60, 160 ) );
 
 	const UnsignedInt now = Clock_Milliseconds();
@@ -7269,6 +7534,14 @@ static void drawPcOrderKeys( void )
 		const IRegion2D &box = hud.phoneOrderKeys[ key ];
 		const Int cx = (box.lo.x + box.hi.x) / 2, cy = (box.lo.y + box.hi.y) / 2, radius = box.width() / 2;
 		const Bool on = pcOrderKeyOn( key );
+		// the side's own key (TouchAKeyForce, TouchAKeyRoute) at its 48 dp, lit while on, and its word on the side's
+		// chip standing over the key, clear of the bar's top edge
+		if (drawAndroidKeyOwn( key == PC_KEY_FORCE ? "Force" : "Route", on ? "P" : "", cx, cy ))
+		{
+			const UnicodeString fitted = fitPlate( TEXT_ORDER_KEY + key, word( words[ key ] ), radius, word( shortWords[ key ] ) );
+			drawChipWord( TEXT_ORDER_KEY + key, fitted, cx, cy - androidKeyRadius( "Force" ) - px( 4.0f ), radius, on );
+			continue;
+		}
 		drawKey( cx, cy, radius, FALSE, on, FALSE );
 		if (on)
 			drawRing( cx, cy, radius, lineWidth() * 2.0f, GOLD );
@@ -8114,6 +8387,8 @@ void TouchControls_draw( void )
 	}
 	else if (TheControlBar != NULL && TheControlBar->isPhoneLayout())
 		GeneralsExpPoints_touchLayout( IRegion2D(), dpPixels() );	// the page fills the screen; it reads no area
+	if (pcLayoutLive())
+		noticeSide();		// FIRE and PATH wear the side's keys
 	drawPcOrderKeys();		// the PC layout's only keys of ours
 	if (!controlsLive())
 		return;

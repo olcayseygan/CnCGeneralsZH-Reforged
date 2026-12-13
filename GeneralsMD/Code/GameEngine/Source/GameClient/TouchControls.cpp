@@ -284,7 +284,9 @@ enum Glyph
 	GLYPH_ATTACK, GLYPH_ARMY, GLYPH_RALLY, GLYPH_SELECT, GLYPH_MOVE, GLYPH_STOP, GLYPH_SELL, GLYPH_POWERS, GLYPH_OPTIONS, GLYPH_CLOSE,
 	GLYPH_REPAIR, GLYPH_PRODUCE, GLYPH_BUILD, GLYPH_STRIKE, GLYPH_CONTEXT, GLYPH_CAPTURE, GLYPH_TEAM, GLYPH_UPGRADE,
 	GLYPH_UNITS, GLYPH_INFANTRY, GLYPH_BASE, GLYPH_DEFENCE, GLYPH_SUPPORT, GLYPH_MORE, GLYPH_GARRISON, GLYPH_CHAT,
-	GLYPH_EVACUATE, GLYPH_STASH, GLYPH_PLAYERS, GLYPH_COUNT
+	GLYPH_EVACUATE, GLYPH_STASH, GLYPH_PLAYERS,
+	GLYPH_RANK,		///< one rank star, the points key's own: PROMOTE in the POWERS fan
+	GLYPH_COUNT
 };
 const char *const theIcons[ GLYPH_COUNT ] =
 {
@@ -293,6 +295,7 @@ const char *const theIcons[ GLYPH_COUNT ] =
 	"TouchIconBuild", "TouchIconAirStrike", "TouchIconContext", "TouchIconCapture", "TouchIconTeam", "TouchIconUpgrade",
 	"TouchIconUnits", "TouchIconInfantry", "TouchIconBase", "TouchIconDefence", "TouchIconSupport", "TouchIconMore",
 	"TouchIconGarrison", "TouchIconChat", "TouchIconEvacuate", "TouchIconStash", "TouchIconPlayers",
+	"TouchIconRank",	// no art: drawn in lines, as the points key's stars are
 };
 
 /// what a fan's item does when the finger lets go on it
@@ -2061,7 +2064,7 @@ void fillPowers( Fan &fan )
 	// last, so ringOne stands it at the end farthest from the thumb, the powers nearest
 	const Int points = ThePlayerList->getLocalPlayer()->getSciencePurchasePoints();
 	if (points > 0)
-		addItem( fan, JOB_PROMOTE, word( "GUI:TouchPromote" ), GLYPH_POWERS ).badge = points;
+		addItem( fan, JOB_PROMOTE, word( "GUI:TouchPromote" ), GLYPH_RANK ).badge = points;
 }
 
 /// TOPLANMA's fan: every building that rallies, then each kind of factory there is
@@ -4387,6 +4390,9 @@ void drawGlyph( Glyph art, Int cx, Int cy, Int size, Bool dim )
 		case GLYPH_POWERS:
 			drawStars( cx, cy, size / 3, color );
 			break;
+		case GLYPH_RANK:
+			drawStar( cx, cy, h, width, color );
+			break;
 		case GLYPH_OPTIONS:
 			for (Int i = -1; i <= 1; ++i)
 			{
@@ -4580,16 +4586,35 @@ void drawRankStars( Int cx, Int cy, Int room, Int rank, Color color )
 		drawStar( cx + (2 * i - (rank - 1)) * pitch / 2, cy, radius, width, color );
 }
 
-/// the points key, which opens the promotion screen, with the general's rank in stars and the count
+IRegion2D badgeBox( Int slot, Int count, Int right, Int foot );
+void drawBadge( Int slot, Int count, Int right, Int foot, Color ink );
+
+IRegion2D thePointsBadge = { { 0, 0 }, { 0, 0 } };	///< the points key's count where the last pass drew it, all zero when hidden
+Int thePointsBadgeCount = 0;											///< and the count it showed, 0 when hidden
+
+/* The points key, which opens the promotion screen: the general's rank in stars centred on it, gold
+	 and breathing on a 2 s wall-clock beat while points wait, dim with none, and the unspent count on a
+	 gold corner badge, none at zero.  It wrote "1 POINT" before, and nothing pulled the eye to it. */
 void drawPointsKey( const IRegion2D &key, Player *player )
 {
 	const Int points = player->getSciencePurchasePoints();
 	drawButton( key, isHeld( CONTROL_POINTS ), FALSE );
-	const Int pointsMid = (key.lo.y + key.hi.y) / 2;
-	drawRankStars( key.lo.x + px( 33.0f ), pointsMid, px( 46.0f ), player->getRankLevel(), points > 0 ? GOLD : DIM );
-	UnicodeString pointsText;
-	pointsText.format( word( points == 1 ? "GUI:TouchPoint" : "GUI:TouchPoints" ), points );
-	drawText( TEXT_POINTS, pointsText, LABEL_DP, key.lo.x + px( 64.0f ), pointsMid, ALIGN_START, ALIGN_MIDDLE, points > 0 ? GOLD : DIM );
+	Color stars = DIM;
+	if (points > 0)
+	{
+		const Real beat = 0.5f + 0.5f * cosf( 2.0f * PI * (Clock_Milliseconds() % 2000) / 2000.0f );
+		stars = GameMakeColor( 255, 200, 60, (Int)(110 + 145 * beat) );
+	}
+	drawRankStars( (key.lo.x + key.hi.x) / 2, (key.lo.y + key.hi.y) / 2, px( 70.0f ), player->getRankLevel(), stars );
+	thePointsBadge.lo.x = thePointsBadge.lo.y = thePointsBadge.hi.x = thePointsBadge.hi.y = 0;
+	thePointsBadgeCount = 0;
+	if (points <= 0)
+		return;
+	const Int right = key.hi.x - px( 6.0f );
+	const Int foot = key.lo.y + px( 20.0f );
+	thePointsBadge = badgeBox( TEXT_POINTS, points, right, foot );
+	thePointsBadgeCount = points;
+	drawBadge( TEXT_POINTS, points, right, foot, GOLD );
 }
 
 /* The map, or without a radar (GLA before its Radar Van, whose Upgrade_GLARadar is the side's only
@@ -6685,6 +6710,13 @@ UnicodeString TouchControls_fitFanTitle( const UnicodeString &name, const Unicod
 Int TouchControls_nameplateOver( void )
 {
 	return theNameplateOver;
+}
+
+Int TouchControls_pointsBadge( IRegion2D *key, IRegion2D *badge )
+{
+	*key = pointsKey();
+	*badge = thePointsBadge;
+	return thePointsBadgeCount;
 }
 
 UnicodeString TouchControls_contextPlate( void )

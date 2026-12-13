@@ -24301,14 +24301,6 @@ GUI:TouchRepair
 "ONAR"
 END
 
-GUI:TouchPoint
-"%d PUAN"
-END
-
-GUI:TouchPoints
-"%d PUAN"
-END
-
 GUI:TouchNoneSelected
 "Seçim yok"
 END

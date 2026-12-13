@@ -116,6 +116,7 @@ HELD_FRAMES = 3		# logic frames a held step runs for the order: the order, and f
 WATCH_SLIDE = 25			# world units the power plant may slide from there to legal ground
 WATCH_CLEAR = 55			# and no nearer the spot than this, its footprint clear of the crosshair
 WATCH_BUILDING = "AmericaPowerPlant"	# sees the spot for us and takes no sniper's shot
+FIRST_SCIENCE = "SCIENCE_SpyDrone"		# a rank 1, one point USA science: spends the point a general starts with
 # the Android layout's dp: 1/460.8 of the height, capped by 1/819.2 of the width (TouchUI)
 DP_PER_HEIGHT = 460.8
 DP_PER_WIDTH = 819.2
@@ -304,6 +305,7 @@ def two_thumbs(control, width, height):
     failures += alert_goes_to_the_fight(control, alert_key)
     failures += idle_fan_picks(control, idle_key)
     failures += context_snaps(control, stick, select_key, context_key, alert_key, dp, width, height)
+    failures += points_key(control, width, height)
     # every nameplate the run drew, in every state it passed through (CANCEL while placing, CONTEXT's ATTACK,
     # ENTER and TAKE, the language's long words), stood within its key's width.  The words are fitted to the key
     # before the plate is measured, so this proves the fitting's measure agrees with the plate's; an exe without
@@ -811,6 +813,66 @@ def tap(control, key):
     control.send(f"touch hold 1 {key[0]} {key[1]} {TAP_MS}")
 
 
+def local_points(control):
+    return next(player for player in control.send("status")["players"] if player["slot"] == 0)["points"]
+
+
+def type_console(control, text):
+    """A console line typed the way a player types it: the key above Tab, the letters, Enter, the key again."""
+    control.send("key KEY_TICK")
+    for letter in text:
+        control.send("key KEY_SPACE" if letter == " " else "key KEY_" + letter.upper())
+    control.send("key KEY_ENTER")
+    control.send("key KEY_TICK")
+
+
+def points_key(control, width, height):
+    """The points key at the top right draws its state (PHONE-HUD-PLAN.md, Android 11): no badge with no point,
+    a gold badge saying 1 inside the key once the console's points cheat grants one.  Stills of both, and of the
+    POWERS fan with PROMOTE's rank star in it, with TOUCH_DRILL_SHOTS=1."""
+    dp = min(height / DP_PER_HEIGHT, width / DP_PER_WIDTH)
+    if dp_cap > 0:
+        dp = min(dp, dp_cap)
+    failures = 0
+    # a general starts with his first point: the Spy Drone spends it, so the key is seen with none
+    if local_points(control) > 0:
+        control.send(f"purchase 0 {FIRST_SCIENCE}")
+        deadline = time.time() + 5.0
+        while local_points(control) > 0 and time.time() < deadline:
+            time.sleep(0.2)
+        time.sleep(0.5)
+    before = local_points(control)
+    status = control.send("status")
+    if SHOTS:
+        control.send("screenshot")			# the points key with no point: dim stars, no badge
+        time.sleep(0.5)
+    failures += report("no point, no badge", before == 0 and status.get("pointsShown") == 0 and not any(status.get("pointsBadge") or [1]),
+                       f"points {before}, shown {status.get('pointsShown')}, badge {status.get('pointsBadge')}")
+    type_console(control, "points 1")
+    deadline = time.time() + 5.0
+    while local_points(control) == before and time.time() < deadline:
+        time.sleep(0.2)
+    time.sleep(0.5)
+    after = local_points(control)
+    if SHOTS:
+        control.send("screenshot")			# the points key with the point: gold stars, the gold badge
+        time.sleep(0.5)
+    status = control.send("status")
+    key, badge = status.get("pointsKey") or [0, 0, 0, 0], status.get("pointsBadge") or [0, 0, 0, 0]
+    inside = any(badge) and key[0] <= badge[0] and badge[2] <= key[2] and key[1] <= badge[1] and badge[3] <= key[3]
+    failures += report("a point waiting draws its count on the key", after == before + 1 and status.get("pointsShown") == after and inside,
+                       f"points {before} -> {after}, shown {status.get('pointsShown')}, badge {badge} in key {key}")
+    if SHOTS:
+        powers_key = (round(width - 292 * dp), round(height - 62 * dp))
+        control.send(f"touch down 1 {powers_key[0]} {powers_key[1]}")
+        time.sleep(IDLE_FAN_OPEN_SECONDS)
+        control.send("screenshot")			# the POWERS fan, PROMOTE last with the rank star and its count
+        time.sleep(0.5)
+        control.send(f"touch up 1 {powers_key[0]} {powers_key[1]}")
+        time.sleep(0.5)
+    return failures
+
+
 def select_taps_and_sweep(control, stick, select_key, dp):
     """SELECT tapped twice takes the picked one's type on the screen, three times the map; held while the stick
     pans it keeps everything the circle passed over.  Crusaders and Paladins, so the humvee from before stays out of
@@ -902,7 +964,7 @@ def glide(control, key, path, rest=0.0, before_up=None):
     control.send("touch up 1")
 
 
-DRILLS = {"one-finger": one_finger, "two-thumbs": two_thumbs, "fan-price": fan_price_drill}
+DRILLS = {"one-finger": one_finger, "two-thumbs": two_thumbs, "fan-price": fan_price_drill, "points-key": points_key}
 
 
 def main(argv):

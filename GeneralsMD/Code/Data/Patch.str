@@ -10123,14 +10123,6 @@ GUI:TouchRepair
 "REPAIR"
 END
 
-GUI:TouchPoint
-"%d POINT"
-END
-
-GUI:TouchPoints
-"%d POINTS"
-END
-
 GUI:TouchNoneSelected
 "None selected"
 END

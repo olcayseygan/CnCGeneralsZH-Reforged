@@ -128,6 +128,10 @@ UnsignedInt TouchControls_aimTarget( Bool *contextLit, UnsignedInt *exact );
 /// every plate stood within its key, INT_MIN before the first was drawn.  For a drill on the -control port
 Int TouchControls_nameplateOver( void );
 
+/// The points key where it stands into `key`, and the unspent count's badge on it as the last drawing pass
+/// put it into `badge` (all zero when hidden); the count that badge showed, 0 for none.  For a drill
+Int TouchControls_pointsBadge( IRegion2D *key, IRegion2D *badge );
+
 /// the word CONTEXT's plate showed in the last arc drawn, as fitted to its key; empty when it showed none
 UnicodeString TouchControls_contextPlate( void );
 

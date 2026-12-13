@@ -941,6 +941,14 @@ static void replyStatus( void )
 			money.lo.x, money.lo.y, money.hi.x, money.hi.y, litShort ? "true" : "false", litCost );
 		fan += pricePiece;
 	}
+	// the phone's points key and the unspent count's badge on it, so a drill can tell the count is drawn and where
+	IRegion2D pointsKeyBox, pointsBadgeBox;
+	const Int pointsShown = TouchControls_pointsBadge( &pointsKeyBox, &pointsBadgeBox );
+	char pointsPiece[ 160 ];
+	snprintf( pointsPiece, sizeof( pointsPiece ), ",\"pointsKey\":[%d,%d,%d,%d],\"pointsBadge\":[%d,%d,%d,%d],\"pointsShown\":%d",
+		pointsKeyBox.lo.x, pointsKeyBox.lo.y, pointsKeyBox.hi.x, pointsKeyBox.hi.y,
+		pointsBadgeBox.lo.x, pointsBadgeBox.lo.y, pointsBadgeBox.hi.x, pointsBadgeBox.hi.y, pointsShown );
+	fan += pointsPiece;
 	// how many drawables are selected, so a script can tell whether a click on the world reached it
 	sprintf( piece, "{\"ok\":true,\"frame\":%d,\"inGame\":%s,\"screen\":\"%s\",\"options\":%s,\"camera\":[%.1f,%.1f],\"heading\":%.2f,\"selected\":%d,"
 					 "\"selectedTemplate\":\"%s\",\"fan\":%s,\"players\":[",

@@ -27,7 +27,8 @@ below is dp.
                   Powers (L the tray open, I none bought), General (G a point waiting).  L is pressed or open.
     Scope{,I}     72 x 56, the radar's round scope (I: no radar, the sweep dark).  The code draws the blips.
     Notch         4 x 12, the made-power mark the code stands on the gauge at what the plants make.
-    Lamp{Amber,Red}  8 x 8, a lit lamp over a keel or money plate socket: amber when power is short, red overloaded.
+    Lamp{Amber,Red}  8 x 8, a lit lamp over a keel or money plate socket: amber (255,160,0) when power is short, red
+                  overloaded; both sockets stay dark, tinted glass while the power is fine.
     Medallion     24 round, the general's waiting points (the code strikes the figure); Pip 20 round, a count in
                   the side's fastener (idle units, ready powers).  The general key wears the rank ribbon across its
                   glass's head (RANK_WINDOW, a dark window the code writes the rank in), the stars under it, so the
@@ -37,8 +38,8 @@ below is dp.
     PowerCell{,L}, PowerCellRim{,L}  70 x 70 power key, cameo window POWER_WELL; Rim is the frame alone, drawn over
                   the code's cameo so the picture takes the window's shape.  PowerShade, PowerSweep, PowerEdge,
                   PowerReady on the key's own canvas, cut by angle round the well's centre: the grey of a power still
-                  charging, the ring of the share charged, its leading edge, the side's ring once ready;
-                  PowerLamp 14 x 7, the gold lamp in the band when ready.
+                  charging, the ring of the share charged, its leading edge, the green ring once ready;
+                  PowerLamp 14 x 7, the green lamp in the band when ready (green on every side: amber and red warn).
     Left edge:
     SquadRail{T,C,B}  the hinge rail standing on the left safe line (x -3..5): T 12 tall, C 64 a tab (tiled), B 8.
     Squad{,L,E}   67 x 58 tab, number glass 48 wide and a count plate (code's figures); L the current squad, E empty.
@@ -64,12 +65,16 @@ below is dp.
     DrawerEdge    the sheet's left edge, 22 wide, 120 tall, tiled down; DrawerFloor 128 square, its floor, tiled.
     DrawerClose{,L}  60 x 58 slide-back key.  BuilderPlate 210 x 56: portrait window BUILDER_WELL, the name and a
                   health trough the code fills.  MoneyPlate 258 x 50: money glass, the gauge track and two lamp
-                  sockets.  BuildingWell 120 x 50: a glass with a progress trough, the code writes "40%".
+                  sockets (the GLA 140 x 50, the money alone).  BuildingWell 120 x 50: a glass with a progress
+                  trough, the code writes "40%".
     Bed{L,C,R}    a category's row bed, BED_H tall: L 90 with the category plaque's seat, C 64 tiled, R 10.
+    BedRule       4 x 100, the rule between a row's last tile and the order standing after it.
     Plaque<C>{,L}  80 x 114, the category tab: Economy, Army, Defense, glyph struck in, a count socket (code's figure).
     Tile{,S,I}, TileRim{,S,I}  206 x 112 build tile: cameo window TILE_WELL, name, power and price wells (TILE_*),
-                  S short of money (hazard foot), I locked (dim).  Lock 52 x 52, the padlock on its hasp over a
-                  locked tile's picture; Link 20 x 20, the arrow to what it needs.  OrderDetector{,L} 170 x 108,
+                  S short of money (hazard foot), I locked (dim, TILE_NEED a red rimmed well for the needed
+                  building's cameo); the GLA's tiles have no power well, a taller price (TILE_PRICE_GLA).
+                  Lock 52 x 52, the padlock on its hasp over a locked tile's picture; Link 20 x 20, the arrow from
+                  the needed building to the lock, laid across the gap between the two wells.  OrderDetector{,L} 170 x 108,
                   an order standing in a row's last place (clear mines), 18 word band.  TitleBuild 30, the crane
                   beside the code's BUILD title.  The floors start 9 in from a plate's edge (FLOOR_IN): the code
                   tiles DrawerFloor from DrawerEdge's right end and CardFloor from 9 inside the card.
@@ -78,8 +83,12 @@ below is dp.
     Well{TL,T,TR,L,C,R,BL,B,BR}  the card's sunk glass panels, corners WELL_NINE.
     CardClose{,L} 56 x 56.  Stat{Dmg,Rng,Spd,Arm} 24 glyphs; Lamp{On,Off} 9 x 14 a stat segment; HpSeg{,Off}
                   8 x 14 a health segment; Armor{Infantry,Vehicle,Aircraft,Structure} 28; Upgrade{,On},
-                  UpgradeRim{,On} 80 x 66 (On has its tick); Chevron{,Off} 20 x 10; SelectAll{,L}, Follow{,L}
-                  112 x 112 with a word band.
+                  UpgradeRim{,On} 80 x 66 (On has its tick); Chevron{,Off} 20 x 10; Weapon{Cannon,Gun,Missile}
+                  56, the weapon well's silhouette; SelectAll{,L}, Follow{,L} 136 x 156 with a word band.
+                  The card's layout (pc-a-bar's): the head well with name and rank; column A the unit seen live
+                  (the world at 1:1, never a stretched cameo) over the health and rank wells; column B a well a
+                  row for damage, range, speed (glyph, word, ten lamps, figure) and armour (class glyph and
+                  word), then the weapon well; column C six upgrade cells over the two actions.
 
     python Tools/hud_touch_pc.py --png DIR [--side America|China|Gla]   every sheet, piece and a contact sheet
     python Tools/hud_touch_pc.py --ship                                 the dds and INIs into Code/Data and Run
@@ -123,7 +132,8 @@ SIDES = {
                 accent_hi=(206, 150, 56), stud=(118, 110, 98), glass=(21, 18, 13), glass_lit=(56, 38, 14),
                 lit=(250, 182, 72), floor=(102, 86, 64), glyph=(236, 220, 188)),
 }
-GREEN, RED, GOLD, AMBER = (96, 220, 92), (238, 76, 60), (242, 194, 48), (240, 160, 40)
+GREEN, RED, GOLD, AMBER = (96, 220, 92), (238, 76, 60), (242, 194, 48), (255, 160, 0)
+READY = (104, 236, 112)         # a charged power's ring and lamp, green on every side (amber and red are the keel's warnings)
 WHITE = (250, 250, 246)
 RUST = np.array([128, 62, 26], np.float32)
 
@@ -140,6 +150,8 @@ POWER = 70
 TILE = (206, 112)
 BED_H = 118
 CARD_NINE, WELL_NINE = 24, 8
+CARD_ACTION = (136, 156)        # SELECT ALL and FOLLOW, side by side under the upgrades, to the card's foot
+WEAPON_GLYPH = 56               # the weapon's silhouette in the card's weapon well
 
 
 # ------------------------------------------------------------------------------------------------ the painter
@@ -754,6 +766,26 @@ def glyph_layers(kind, n):
         for cx in (0.3, 0.5, 0.7):
             disc(cx, 0.44, 0.08, "accent")
             poly([(cx - 0.1, 0.72), (cx - 0.07, 0.56), (cx + 0.07, 0.56), (cx + 0.1, 0.72)], "accent")
+    elif kind == "cannon":        # a tank gun side on: breech, long barrel, muzzle brake, the mount
+        rect(0.04, 0.32, 0.32, 0.68)
+        rect(0.32, 0.44, 0.86, 0.56)
+        rect(0.84, 0.38, 0.96, 0.62, "accent")
+        rect(0.12, 0.68, 0.26, 0.84)
+        rect(0.08, 0.4, 0.28, 0.46, fill=0)
+    elif kind == "gun":           # a machine gun: stock, receiver, ammunition box, barrel with its jacket
+        poly([(0.02, 0.4), (0.22, 0.42), (0.22, 0.56), (0.06, 0.64)])
+        rect(0.22, 0.38, 0.6, 0.56)
+        rect(0.6, 0.43, 0.94, 0.5)
+        for x in (0.64, 0.72, 0.8):
+            rect(x, 0.41, x + 0.04, 0.52, fill=0)
+        rect(0.34, 0.56, 0.5, 0.74, "accent")
+        poly([(0.22, 0.56), (0.3, 0.56), (0.26, 0.76), (0.18, 0.76)])
+    elif kind == "missile":       # a missile in flight: body, nose, fins, its flame
+        rect(0.2, 0.43, 0.76, 0.57)
+        poly([(0.76, 0.43), (0.96, 0.5), (0.76, 0.57)])
+        poly([(0.2, 0.43), (0.1, 0.28), (0.3, 0.28), (0.4, 0.43)], "accent")
+        poly([(0.2, 0.57), (0.1, 0.72), (0.3, 0.72), (0.4, 0.57)], "accent")
+        poly([(0.2, 0.46), (0.02, 0.5), (0.2, 0.54)], "red")
     elif kind == "tick":
         line([(0.16, 0.52), (0.42, 0.76), (0.86, 0.22)], T * 1.7, "white")
     elif kind == "build":         # a tower crane: lattice mast, lattice jib, counterweight, hook on its cable
@@ -1000,10 +1032,8 @@ def keel(side):
         t = KEEL_GAUGE      # the gauge's track, sunk a step deeper in the glass, a rule along its foot
         P.tier([box(u(t[0]), u(t[1]), u(t[2]), u(t[3]))], -0.8, 0.3, (4, 6, 8), spec=0.2, brush=0, glass=True)
         P.paint([box(u(t[0]), u(t[3]), u(t[2]), u(t[3] + 0.5))], (60, 66, 74))
-        for lx, ly in KEEL_LAMPS:    # the lamps' sockets: a dark lens in a bezel
-            P.tier([[(u(lx) + u(4.2) * math.cos(a), u(ly) + u(4.2) * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 24)]], 0.6, 0.5,
-                   S["lip"], spec=0.5, brush=0)
-            P.dome(u(lx), u(ly), u(3.0), -0.6, (26, 22, 20), spec=0.8)
+        for (lx, ly), col in zip(KEEL_LAMPS, (AMBER, RED)):
+            lamp_socket(P, S, u(lx), u(ly), col)
     if s == "usa":
         for xx, pt in ((x0 - u(4), 1), (x1 + u(4), -1)):
             for i in range(2):
@@ -1089,11 +1119,26 @@ def pip(side):
     return P.out(), at
 
 
+def lamp_socket(P, S, cx, cy, col):
+    """An unlit lamp: a thin bezel round a recessed lens of dark tinted glass, a glint at its top left, so it reads as
+    a lamp that is off and not as an empty hole."""
+    P.tier([[(cx + u(4.2) * math.cos(a), cy + u(4.2) * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 24)]], 0.5, 0.4,
+           S["lip"], spec=0.5, brush=0)
+    lens = tuple(int(c * 0.22) + 8 for c in col)
+    P.tier([[(cx + u(3.2) * math.cos(a), cy + u(3.2) * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 24)]], -0.5, 0.25,
+           lens, spec=0.6, brush=0, glass=True)
+    P.dome(cx, cy + u(0.4), u(2.6), 0.5, lens, spec=0.7)
+    P.dome(cx - u(1.0), cy - u(1.1), u(0.8), 0.3, (200, 196, 186), spec=1.0)
+
+
 def lamp(side, col):
+    """A lit lamp over a socket: the lens in the warning's own colour (amber 255,160,0; red), not the side's."""
     P, at = canvas(0, 0, 8, 8, 94)
-    P.dome(u(4), u(4), u(3.0), 0.9, tuple(min(255, int(c * 0.8)) for c in col), spec=0.9)
-    P.emit[P.mask([[(u(4) + u(3) * math.cos(a), u(4) + u(3) * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 20)]])] += np.array(col, np.float32) * 0.6
-    P.halo((u(1.5), u(1.5), u(6.5), u(6.5)), col, 3, 0.8)
+    P.dome(u(4), u(4), u(3.2), 0.7, tuple(int(c * 0.6) for c in col), spec=0.3)
+    P.emit[P.mask([[(u(4) + u(3.2) * math.cos(a), u(4) + u(3.2) * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 20)]])] += \
+        np.array(col, np.float32) * 0.4
+    P.dome(u(3.0), u(2.9), u(0.8), 0.3, (255, 236, 200), spec=1.0)
+    P.halo((u(1.5), u(1.5), u(6.5), u(6.5)), col, 3, 0.7)
     return P.out(shadow=False), at
 
 
@@ -1133,7 +1178,7 @@ def power_overlays(side, size_like):
     win = np.clip((R + 1.2 - d) * K * SS / 3, 0, 1)
     ring = np.clip(1 - np.abs(d - (R - 1.6)) / 1.6, 0, 1)
     S = SIDES[CODE_OF[side]]
-    ready = A.READY[CODE_OF[side]]
+    ready = READY
     bloom = np.exp(-np.maximum(d - R, 0) / 3.0) * (d > R - 3.2) * 0.5
     return {"PowerShade": img(win * 0.62, (12, 14, 16)), "PowerSweep": img(ring * 0.95, S["lit"]),
             "PowerEdge": img(ring, (236, 246, 255)), "PowerReady": img(np.maximum(ring, bloom), ready)}
@@ -1142,9 +1187,9 @@ def power_overlays(side, size_like):
 def power_lamp(side):
     P, at = canvas(0, 0, 14, 7, 96)
     m = P.tier([[(u(7) + u(7) * math.cos(a), u(3.5) + u(3.5) * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 32)]], 0.8, 0.6,
-               (232, 186, 52), spec=0.9, brush=0)
-    P.emit[m] += np.array(GOLD, np.float32) * 0.5
-    P.halo((u(1), u(1), u(13), u(6)), GOLD, 3, 0.9)
+               tuple(int(c * 0.75) for c in READY), spec=0.9, brush=0)
+    P.emit[m] += np.array(READY, np.float32) * 0.45
+    P.halo((u(1), u(1), u(13), u(6)), READY, 3, 0.9)
     return P.out(shadow=False), at
 
 
@@ -1248,7 +1293,9 @@ def squad_tab(side, state, plus=False):
         P.paint([bar], S["lit"])
         P.emit[P.mask([bar])] += np.array(S["lit"], np.float32)
     cp = (face[2] + u(2.5), u(14), u(TAB_W) - u(3.5), u(TAB_H) - u(14))
-    if st != "dim" and not plus:
+    if st == "dim":         # an empty squad keeps its number's plate, dark, so the rail's figures all stand in tabs
+        P.tier([box(*cp)], -0.8, 0.5, (14, 14, 15), spec=0.1, brush=0)
+    elif not plus:
         P.tier([box(*cp)], -1.0, 0.5, (20, 20, 22), spec=0.2, brush=0)
         if s == "china":
             for yy in (u(6), u(TAB_H - 6)):
@@ -1516,6 +1563,31 @@ def bed(side):
             "BedR": (img.crop((X(w - 10), 0, img.width, img.height)), (0, at[1]))}
 
 
+BED_RULE = (4, 100)     # dp: the rule standing between a row's buildings and the order in its last place
+
+
+def bed_rule(side):
+    """A rule set into the bed between the tiles and an order: a sunk groove with its lit lip, the side's fitting at
+    each end (an octagon stud, a gold rivet, a weld bead)."""
+    S, s = SIDES[side], CODE_OF[side]
+    w, h = BED_RULE
+    P, at = canvas(0, 0, w, h, 535)
+    P.tier([box(0, 0, u(w), u(h))], -1.4, 0.4, (12, 13, 15), spec=0.2, brush=0)
+    edge = GOLD if s == "china" else S["lip"]
+    P.paint([box(u(w - 1.2), u(3), u(w), u(h - 3))], edge, spec=0.7)
+    if s == "usa":
+        for yy in (u(2), u(h - 2)):
+            P.nut(u(w / 2), yy, u(1.6), 8, 0.8, S["stud"], rot=math.pi / 8)
+    elif s == "china":
+        for yy in (u(2), u(h / 2), u(h - 2)):
+            P.dome(u(w / 2), yy, u(1.2), 0.8, S["stud"], spec=0.9)
+    else:
+        P.weld((u(w / 2), u(h * 0.62)), (u(w / 2), u(h * 0.8)), r=u(0.7))
+        P.nut(u(w / 2), u(3), u(1.7), 6, 0.9, S["stud"], rot=0.8)
+        P.streak(u(w / 2), u(5), u(18), u(1.1))
+    return P.out(shadow=False), at
+
+
 def plaque(side, glyph, lit):
     """The category's tab: raised steel at the bed's left, its glyph struck in, a count socket under it."""
     S, s = SIDES[side], CODE_OF[side]
@@ -1547,11 +1619,14 @@ TILE_WELL = (5, 12, 115, 100)        # the cameo window in a tile's body (110 x 
 TILE_NAME = (121, 5, 201, 40)
 TILE_POWER = (121, 45, 201, 72)
 TILE_PRICE = (121, 83, 201, 107)
+TILE_PRICE_GLA = (121, 52, 201, 104)  # the GLA has no power: its price takes the power's row too, a taller glass
+TILE_NEED = (121, 45, 201, 107)       # a locked tile's prerequisite: the needed building's cameo, red rimmed
 
 
 def tile(side, state):
-    """A build tile: the cameo window at the left, the name, power and price wells to its right.  S short of money
-    (a hazard foot on the price), I locked (dim, no price; the code lays Lock and the needed building over it)."""
+    """A build tile: the cameo window at the left, the name, power and price wells to its right (the GLA: name and a
+    taller price, no power).  S short of money (a hazard foot on the price), I locked (dim, no price: a red rimmed
+    well where the code lays the needed building's cameo, Lock over the picture and Link between them)."""
     S, s = SIDES[side], CODE_OF[side]
     w, h = TILE
     seed = 610
@@ -1563,12 +1638,18 @@ def tile(side, state):
     P.tier([poly], -2.2, 0.8, S["glass"], glass=True, brush=0)
     n = [u(v) for v in TILE_NAME]
     P.tier([box(*n)], -0.9, 0.5, (26, 28, 32), spec=0.2, brush=0)
-    if state != "I":
-        pw = [u(v) for v in TILE_POWER]
-        P.tier([outline(s, *pw, u(4), seed=seed + 2)], 0.9, 0.5, S["lip"], spec=0.5, brush=0.6)
-        P.tier([box(pw[0] + u(2), pw[1] + u(2), pw[2] - u(2), pw[3] - u(2))], -1.6, 0.5, (16, 18, 20), spec=0.2, brush=0)
-        P.emboss("bolt", pw[0] + u(14), (pw[1] + pw[3]) / 2, u(18), S)
-        pr = [u(v) for v in TILE_PRICE]
+    if state == "I":
+        nd = [u(v) for v in TILE_NEED]
+        P.tier([box(nd[0] - u(1.2), nd[1] - u(1.2), nd[2] + u(1.2), nd[3] + u(1.2))], 0.6, 0.4, (150, 40, 30), spec=0.5, brush=0)
+        nm = P.tier([box(*nd)], -1.8, 0.6, S["glass"], glass=True, brush=0)
+        P.rim(nm, (226, 64, 46), 0.85, 1.0)
+    else:
+        if s != "gla":
+            pw = [u(v) for v in TILE_POWER]
+            P.tier([outline(s, *pw, u(4), seed=seed + 2)], 0.9, 0.5, S["lip"], spec=0.5, brush=0.6)
+            P.tier([box(pw[0] + u(2), pw[1] + u(2), pw[2] - u(2), pw[3] - u(2))], -1.6, 0.5, (16, 18, 20), spec=0.2, brush=0)
+            P.emboss("bolt", pw[0] + u(14), (pw[1] + pw[3]) / 2, u(18), S)
+        pr = [u(v) for v in (TILE_PRICE if s != "gla" else TILE_PRICE_GLA)]
         P.tier([outline(s, *pr, u(4), seed=seed + 1)], -1.6, 0.6, S["glass"], glass=True, brush=0)
         if state == "S":
             for k in range(14):
@@ -1630,11 +1711,8 @@ def plate_with_well(side, w, h, seed, wells, glyph=None):
         elif kind == "track":
             P.tier([box(*r)], -1.2, 0.4, (4, 6, 8), spec=0.2, brush=0, glass=True)
             P.paint([box(r[0], r[3], r[2], r[3] + u(0.5))], (60, 66, 74))
-        elif kind == "lamp":
-            cx, cy = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
-            P.tier([[(cx + u(4.2) * math.cos(a), cy + u(4.2) * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 24)]], 0.6, 0.5,
-                   S["lip"], spec=0.5, brush=0)
-            P.dome(cx, cy, u(3.0), -0.6, (26, 22, 20), spec=0.8)
+        elif kind in ("amber", "red"):
+            lamp_socket(P, S, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, AMBER if kind == "amber" else RED)
         elif kind == "bolt":
             P.emboss("bolt", (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, r[3] - r[1], S)
         elif kind == "build":
@@ -1651,8 +1729,9 @@ def plate_with_well(side, w, h, seed, wells, glyph=None):
 
 
 BUILDER_WELL = (4, 4, 64, 52)
-MONEY_PLATE = [(3, 3, 255, 47, "glass"), (111, 18, 113, 32, "bolt"), (128, 21, 226, 29, "track"), (233, 21, 241, 29, "lamp"),
-               (244, 21, 252, 29, "lamp")]
+MONEY_PLATE = [(3, 3, 255, 47, "glass"), (111, 18, 113, 32, "bolt"), (128, 21, 226, 29, "track"), (233, 21, 241, 29, "amber"),
+               (244, 21, 252, 29, "red")]
+MONEY_PLATE_GLA = (140, [(3, 3, 137, 47, "glass")])     # no power: the plate holds the money alone
 BUILDING_WELL = [(3, 3, 117, 47, "glass"), (12, 34, 108, 40, "track"), (6, 8, 28, 30, "build")]
 
 
@@ -1819,7 +1898,9 @@ def pieces(side_name):
         add("DrawerClose" + st, key(s, 60, 58, "slide", st, seed=540, cuts={"TL": u(14), "BL": u(14)} if s == "usa" else None, gsize=0.62))
     img, at, polys = plate_with_well(s, 210, 56, 541, [BUILDER_WELL + ("well",), (72, 38, 202, 44, "track")])
     out["BuilderPlate"] = (img, at)
-    out["MoneyPlate"] = plate_with_well(s, 258, 50, 546, MONEY_PLATE if s != "gla" else MONEY_PLATE[:1])[:2]
+    mw, mwells = (258, MONEY_PLATE) if s != "gla" else MONEY_PLATE_GLA
+    out["MoneyPlate"] = plate_with_well(s, mw, 50, 546, mwells)[:2]
+    add("BedRule", bed_rule(s))
     out["BuildingWell"] = plate_with_well(s, 120, 50, 548, BUILDING_WELL)[:2]
     for n, v in bed(s).items():
         add(n, v)
@@ -1847,13 +1928,15 @@ def pieces(side_name):
     add("HpSegOff", seg(s, 8, 14, False))
     for n, g in (("Infantry", "infantry"), ("Vehicle", "vehicle"), ("Aircraft", "aircraft"), ("Structure", "structure")):
         add("Armor" + n, glyph_piece(s, g, 28))
+    for n in ("Cannon", "Gun", "Missile"):
+        add("Weapon" + n, glyph_piece(s, n.lower(), WEAPON_GLYPH))
     for on in (False, True):
         add_rim("Upgrade" + ("On" if on else ""), upgrade(s, on))
     add("Chevron", chevron(s, True))
     add("ChevronOff", chevron(s, False))
     for n, g in (("SelectAll", "selectall"), ("Follow", "follow")):
         for st in ("", "L"):
-            add(n + st, key(s, 112, 112, g, st, seed=730, band=22, gsize=0.62))
+            add(n + st, key(s, CARD_ACTION[0], CARD_ACTION[1], g, st, seed=730, band=22, gsize=0.55))
     return out
 
 

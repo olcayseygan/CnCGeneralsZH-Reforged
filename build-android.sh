@@ -93,6 +93,13 @@ V_MAJOR=$(version_part MAJOR); V_MINOR=$(version_part MINOR); V_BUILD=$(version_
 [ -n "$V_MAJOR" ] && [ -n "$V_MINOR" ] && [ -n "$V_BUILD" ] || fail "no VERSION_MAJOR/MINOR/BUILDNUM in $SRC/CMakeLists.txt."
 VERSION_NAME="$V_MAJOR.$V_MINOR.$V_BUILD"
 VERSION_CODE=$((V_MAJOR * 10000 + V_MINOR * 100 + V_BUILD))
+# Reforged Mobile Classic @port 13/12/2026 A CI build gets a versionCode above the game's own.
+# Android refuses an APK whose versionCode is already installed -- Xiaomi's installer says only
+# "App not installed" -- which reads as an app that cannot be updated.  The package id and the
+# signing key do not change, so installing the new build over the old one keeps the app's data.
+if [ -n "${ZH_ANDROID_VERSION_CODE:-}" ]; then
+  VERSION_CODE=$((VERSION_CODE + ZH_ANDROID_VERSION_CODE))
+fi
 
 # --- the channel and the crash service, from the environment or the launcher checkout beside source/ ---
 LAUNCHER="$ROOT/../launcher"

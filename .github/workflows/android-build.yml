@@ -32,6 +32,9 @@ concurrency:
 
 env:
   ZH_ANDROID_APP_ID: ${{ inputs.app_id || 'io.github.olcayseygan.zerohourreforged.mobileclassic' }}
+  # A versionCode of its own for every run, so a new APK installs over the last one and keeps its
+  # data (build-android.sh adds this to the game's version).
+  ZH_ANDROID_VERSION_CODE: ${{ github.run_number }}
 
 jobs:
   apk:

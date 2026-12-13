@@ -444,6 +444,8 @@ enum
 	TEXT_DOLLAR = TEXT_KEY + ARC_KEYS, TEXT_MONEY, TEXT_POWER, TEXT_POINTS, TEXT_CHIP, TEXT_SELL_GLYPH, TEXT_UNITS,
 	TEXT_TEAM, TEXT_TEAM_LIT, TEXT_ALERT, TEXT_IDLE_BADGE, TEXT_TAB, TEXT_NO_RADAR, TEXT_NO_RADAR_LINE, TEXT_NORTH, TEXT_EMPTY_FAN, TEXT_TOAST, TEXT_MODE_CHIP, TEXT_LANE_MONEY, TEXT_LANE_CLOCK,
 	TEXT_RANK,				///< the general's rank on the side's rank key's ribbon
+	TEXT_CHIP_MORE,		///< the selection chip's +N: kinds selected beyond the portrait's
+	TEXT_LIT_CATEGORY,	///< the wheel's callout: the lit item's category, dim, before its name
 	TEXT_ORDER_KEY,			///< the PC layout's FORCE and ROUTE, one each
 	TEXT_RADIAL_NAME = TEXT_ORDER_KEY + HUD_PHONE_ORDER_KEYS,		///< level one's, then level two's
 	TEXT_RADIAL_BADGE = TEXT_RADIAL_NAME + 2 * RADIAL_MOST,
@@ -4701,6 +4703,8 @@ void drawImageCentred( const Image *image, Int cx, Int cy, Real scale, Color col
 	TheDisplay->drawImage( image, cx - halfWidth, cy - halfHeight, cx + halfWidth, cy + halfHeight, colour, mode );
 }
 
+const char *theActFaceShown = "";		///< the act key's face the last pass drew, empty for the shared key
+
 /// the act key's corner housing and the lens of `face` (Ground, Own, Enemy, ...) over it; FALSE without the art
 Bool drawActKey( Int cx, Int cy, Int radius, const char *face, Bool pressed, Bool dim )
 {
@@ -4708,6 +4712,7 @@ Bool drawActKey( Int cx, Int cy, Int radius, const char *face, Bool pressed, Boo
 	const Image *lens = imageNamed( nameWith( "TouchAActFace", face ) );
 	if (body == NULL || lens == NULL)
 		return FALSE;
+	theActFaceShown = face;
 	const Real scale = radius / (MAIN_RADIUS * dpPixels());
 	const UnsignedInt shade = dim ? ANDROID_DIM_SHADE : 255;
 	const Color colour = GameMakeColor( shade, shade, shade, theKeyAlpha );
@@ -4788,6 +4793,29 @@ Bool drawWedge( const char *name, Int cx, Int cy, Int radius, Real from, Real sw
 	const Real FROM_TWELVE = 90.0f;		// drawImageWedge counts from 12 o'clock
 	TheDisplay->drawImageWedge( image, cx - radius, cy - radius, cx + radius, cy + radius, from * DEGREES + FROM_TWELVE, sweep * DEGREES, color );
 	return TRUE;
+}
+
+/// a piece at its own size centred on (cx, cy) as drawCentred puts it, only the part a wedge from that centre
+/// covers: `fromDegrees` clockwise from twelve o'clock through `sweepDegrees`; FALSE without the art
+Bool drawCentredWedge( const char *name, Int cx, Int cy, Real fromDegrees, Real sweepDegrees, Color color )
+{
+	const Image *image = imageNamed( name );
+	if (image == NULL)
+		return FALSE;
+	const Int halfWidth = REAL_TO_INT( artPixels( image->getImageWidth() ) / 2.0f );
+	const Int halfHeight = REAL_TO_INT( artPixels( image->getImageHeight() ) / 2.0f );
+	TheDisplay->drawImageWedge( image, cx - halfWidth, cy - halfHeight, cx + halfWidth, cy + halfHeight, fromDegrees, sweepDegrees, color );
+	return TRUE;
+}
+
+/// the side's light (hud_touch_android.py's accent): America's ice blue, China's gold, the GLA's orange
+Color sideLight( UnsignedInt alpha = 255 )
+{
+	if (strcmp( theSideSuffix, "China" ) == 0)
+		return GameMakeColor( 255, 196, 82, alpha );
+	if (strcmp( theSideSuffix, "Gla" ) == 0)
+		return GameMakeColor( 255, 162, 52, alpha );
+	return GameMakeColor( 110, 186, 255, alpha );
 }
 
 void stretch( const Image *image, Int x0, Int y0, Int x1, Int y1 )
@@ -5353,6 +5381,24 @@ Bool drawOnRightEdge( const char *name, Int y )
 	return TRUE;
 }
 
+Int theChipMore = 0;		///< the +N the selection chip showed last pass, 0 for none
+
+/// how many kinds of thing the selection holds
+Int selectedKinds( void )
+{
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	if (selected == NULL)
+		return 0;
+	std::vector< const ThingTemplate * > kinds;
+	for (DrawableList::const_iterator it = selected->begin(); it != selected->end(); ++it)
+	{
+		const Object *obj = (*it)->getObject();
+		if (obj != NULL && std::find( kinds.begin(), kinds.end(), obj->getTemplate() ) == kinds.end())
+			kinds.push_back( obj->getTemplate() );
+	}
+	return (Int)kinds.size();
+}
+
 /// the top right plate: the selection chip and the options key
 void drawTopRight( void )
 {
@@ -5383,7 +5429,38 @@ void drawTopRight( void )
 	}
 	// nothing selected on a side with its own art: the empty count tile, the squad glyph struck in dim, never a sentence
 	const Bool emptyTile = count == 0 && !laneMatch() && drawAndroidGlyph( "Team", (chip.lo.x + chip.hi.x) / 2, mid, 26.0f, TRUE );
-	if (!emptyTile)
+	// B's tray on the side's art: the count beside the portrait as a figure, no word, and the kinds the portrait does
+	// not show on the side's +N chip after it (TouchAChip, 18 dp tall)
+	const Bool sideChip = count > 0 && !laneMatch() && !watching() && imageNamed( "TouchAChipL" ) != NULL;
+	theChipMore = 0;
+	if (sideChip)
+	{
+		UnicodeString figure;
+		figure.format( u"%d", count );
+		Int width = 0, height = 0;
+		textOf( TEXT_CHIP, figure, FIGURE_DP )->getSize( &width, &height );
+		drawText( TEXT_CHIP, figure, FIGURE_DP, x, mid, ALIGN_START, ALIGN_MIDDLE, WHITE );
+		const Int more = selectedKinds() - 1;
+		if (more > 0)
+		{
+			UnicodeString plus;
+			plus.format( u"+%d", more );
+			DisplayString *text = textOf( TEXT_CHIP_MORE, plus, LABEL_DP );
+			Int plusWidth = 0, plusHeight = 0;
+			text->getSize( &plusWidth, &plusHeight );
+			IRegion2D plate;
+			plate.lo.x = x + width + px( 6.0f );
+			plate.hi.x = plate.lo.x + max( plusWidth + 2 * px( NAMEPLATE_PAD ), px( 18.0f ) );
+			plate.lo.y = mid - px( 9.0f );
+			plate.hi.y = plate.lo.y + px( 18.0f );
+			if (plate.hi.x <= chip.hi.x - px( 4.0f ) && drawThree( "TouchAChip", plate ))
+			{
+				text->draw( (plate.lo.x + plate.hi.x - plusWidth) / 2, (plate.lo.y + plate.hi.y - plusHeight) / 2, WHITE, SHADOW );
+				theChipMore = more;
+			}
+		}
+	}
+	if (!emptyTile && !sideChip)
 	{
 		// in capitals, as every other plate's word, by the language's rule; a count with its word too wide
 		// for the well beside the portrait is the count alone, never a word cut off
@@ -5784,12 +5861,18 @@ void drawArcPart( Int cx, Int cy, Int radius, Real fraction, Real width, Color c
 
 /// `locked`: the crosshair holds a target (aimLocked), and its art goes down twice, the soft edges brighter.
 /// `state`: the side's reticle TouchACross<state> for what the act key does there (crossState), NULL for the plain one
+const char *theCrossShown = "";		///< the side's reticle state the last pass drew, empty for the shared one
+
 void drawCrosshair( Bool locked = FALSE, const char *state = NULL )
 {
 	const ICoord2D centre = crosshair();
 	AsciiString cross( "TouchCrosshair" );
+	theCrossShown = "";
 	if (state != NULL && imageNamed( nameWith( "TouchACross", state ) ) != NULL)
+	{
 		cross = nameWith( "TouchACross", state );
+		theCrossShown = state;
+	}
 	if (drawCentred( cross, centre.x, centre.y ))
 	{
 		if (locked)
@@ -6123,6 +6206,64 @@ const char *contextGlyphName( Glyph glyph )
 	}
 }
 
+/// the powers on POWERS' fan: how many stand ready, and with none ready how far the one nearest to ready has
+/// charged, 0 to 1 (-1 with one ready, or none charging)
+Real powersCharged( Int &ready )
+{
+	const Fan fan = fanOf( CONTROL_POWERS, NULL );
+	Real charged = -1.0f;
+	ready = 0;
+	for (Int i = 0; i < fan.count; ++i)
+	{
+		const Item &item = fan.items[ i ];
+		if (item.job != JOB_POWER)
+			continue;
+		if (item.usable)
+			++ready;
+		else if (item.progress >= 0.0f)
+			charged = max( charged, item.progress );
+	}
+	return ready > 0 ? -1.0f : charged;
+}
+
+const UnsignedInt POWER_READY_FLASH_MS = 3000;	///< a power just charged: POWERS' rim beats twice and settles
+const UnsignedInt POWER_READY_REST = 170;				///< then stays lit this bright while one waits
+
+/* B's state language on POWERS, drawn over the side's key: while every power still charges, the glass darkened
+	 for the share still to run, swept clockwise from twelve with the rim lit for the share done; while one is ready,
+	 the rim lit, beating twice for POWER_READY_FLASH_MS when one has just charged.  A key with no power at all is
+	 the hatched passive key, so the three states read apart without a word. */
+void drawPowersState( const ICoord2D &at )
+{
+	static Int lastReady = 0;
+	static UnsignedInt readyAt = 0;
+	Int ready = 0;
+	const Real charged = powersCharged( ready );
+	const UnsignedInt now = Clock_Milliseconds();
+	if (ready > lastReady)
+		readyAt = now;
+	lastReady = ready;
+	if (charged >= 0.0f)
+	{
+		const Real done = min( 1.0f, charged ) * 360.0f;
+		drawCentredWedge( "TouchAKeyPowersShade", at.x, at.y, done, 360.0f - done, faded( theKeyAlpha ) );
+		if (done > 0.0f)
+			drawCentredWedge( "TouchAKeyPowersSweep", at.x, at.y, 0.0f, done, faded( theKeyAlpha ) );
+		return;
+	}
+	if (ready == 0)
+		return;
+	UnsignedInt alpha = POWER_READY_REST;
+	if (readyAt != 0 && now - readyAt < POWER_READY_FLASH_MS)
+	{
+		const Real t = (now - readyAt) / (Real)POWER_READY_FLASH_MS;
+		const Real beat = 0.5f + 0.5f * cosf( 2.0f * PI * 2.0f * t );
+		alpha = max( alpha, (UnsignedInt)(255.0f * (1.0f - t * 0.6f) * beat) );
+	}
+	if (const Image *glow = imageNamed( "TouchAKeyPowersReady" ))
+		drawImageCentred( glow, at.x, at.y, 1.0f, faded( alpha * theKeyAlpha / 255 ) );
+}
+
 /* An arc key other than the act key in the side's own art (TouchAKey<K>, hud_touch_android.py), at the size it was
 	 painted for round the key's centre: the glyph struck into it, CONTEXT's laid on from the side's set, so one side
 	 never shows two glyph colours.  No word plate (the look the owner picked has none on these keys); the word is
@@ -6151,6 +6292,8 @@ Bool drawSideArcKey( Control control, const ContextLook &context, const ICoord2D
 	const char *state = pressed ? "P" : (!usable && !cancel) ? "I" : "";
 	if (!drawAndroidKeyOwn( kind, state, at.x, at.y ))
 		return FALSE;
+	if (control == CONTROL_POWERS && usable && !pressed)
+		drawPowersState( at );
 	if (glyph != NULL)
 		drawAndroidGlyph( glyph, at.x, at.y, 24.0f, !usable );
 	// fitted as the shared key's plate would be, its 72 dp key's width: no plate is drawn, the word is what status says
@@ -6795,6 +6938,7 @@ UnicodeString fittedTitle( const Item &item )
 	 aimed, and whether the price was drawn red. */
 IRegion2D theLitTagBox, theTitleBox;
 Bool theLitTagShown = FALSE, theTitleShown = FALSE, theLitShort = FALSE;
+Bool theLitCategoryShown = FALSE;		///< the wheel's callout led with the lit item's category
 Int theLitCost = 0;
 
 /// TouchFanTitle's plate for `title` (fittedTitle's), on the middle of titleSlot and never wider; a title
@@ -7030,6 +7174,10 @@ void drawWheelCameo( const Item &item, const ICoord2D &act, Real from, Real to )
 		const Real done = max( 0.0f, item.progress );
 		TheDisplay->drawImageSector( item.picture, x0, y0, x1, y1, act.x, act.y, inner, outer, a0 + sweep * done, sweep * (1.0f - done),
 			GameMakeColor( 0, 0, 0, 170 ) );
+		// the sweep's leading edge across the window in the side's light, so the charge reads as it moves
+		const Real edge = windowFrom + (windowTo - windowFrom) * done;
+		const ICoord2D edgeIn = wheelPoint( act, WHEEL_WINDOW_FROM, edge ), edgeOut = wheelPoint( act, WHEEL_WINDOW_TO, edge );
+		TheDisplay->drawLine( edgeIn.x, edgeIn.y, edgeOut.x, edgeOut.y, lineWidth() * 2.0f, sideLight() );
 	}
 }
 
@@ -7051,6 +7199,7 @@ void drawWheel( const FanView &view )
 	logFanLayout( view );
 	const Item *lit = litItem( view );
 	theLitTagShown = FALSE;
+	theLitCategoryShown = FALSE;
 	for (Int level = 0; level < 2; ++level)
 	{
 		const Bool inner = level == 0 && view.inner;
@@ -7126,7 +7275,9 @@ void drawWheel( const FanView &view )
 	if (lit == NULL)
 		return;
 
-	// the callout: one tag pointing at the lit slot from just past the rim, its name, and its price beside it
+	// the callout: one tag pointing at the lit slot from just past the rim, B's name plate on it: the category the
+	// item sits in dim before its name, the name white (a locked item says so by its lock and its grey cameo), the
+	// price gold, red when the purse less what is on its way cannot pay it
 	Real from, to;
 	wheelSlot( theFan.litPlace, theFan.litLevel == 0 && view.inner ? innerSlots : WHEEL_OUTER_SLOTS, from, to );
 	const ICoord2D tip = wheelPoint( act, WHEEL_CALLOUT_AT, (from + to) / 2.0f );
@@ -7134,6 +7285,16 @@ void drawWheel( const FanView &view )
 	DisplayString *name = textOf( TEXT_LIT_TAG, label, LABEL_DP );
 	Int nameWidth = 0, height = 0;
 	name->getSize( &nameWidth, &height );
+	DisplayString *category = NULL;
+	Int categoryWidth = 0;
+	const Int wordGap = px( 8.0f );
+	if (theFan.litLevel == 1 && view.inner && theFan.opened >= 0 && theFan.opened < view.shown[ 0 ].count)
+	{
+		category = textOf( TEXT_LIT_CATEGORY, itemLabel( view.shown[ 0 ].items[ theFan.opened ] ), LABEL_DP );
+		Int categoryHeight = 0;
+		category->getSize( &categoryWidth, &categoryHeight );
+		categoryWidth += wordGap;
+	}
 	UnicodeString tail;
 	Int tailWidth = 0;
 	if (lit->cost > 0)
@@ -7146,7 +7307,7 @@ void drawWheel( const FanView &view )
 	const Int tagHeight = px( 26.0f ), pointer = px( 14.0f ), pad = px( 10.0f );
 	IRegion2D box;
 	box.hi.x = tip.x;
-	box.lo.x = tip.x - pointer - pad - nameWidth - tailWidth - pad;
+	box.lo.x = tip.x - pointer - pad - categoryWidth - nameWidth - tailWidth - pad;
 	box.lo.y = tip.y - tagHeight / 2;
 	box.hi.y = box.lo.y + tagHeight;
 	box = keptInside( box, boxAt( SAFE_SIDE + leftShift(), TOP_RIGHT_FOOT + topShift(), screenWidthDp() - SAFE_SIDE - rightShift(),
@@ -7154,11 +7315,15 @@ void drawWheel( const FanView &view )
 	if (!drawThree( "TouchATag", box ))
 		drawPlate( box );
 	const Int textTop = (box.lo.y + box.hi.y - height) / 2;
-	name->draw( box.lo.x + pad, textTop, lit->usable ? WHITE : DIM, SHADOW );
+	if (category != NULL)
+		category->draw( box.lo.x + pad, textTop, DIM, SHADOW );
+	theLitCategoryShown = category != NULL;
+	const Int nameLeft = box.lo.x + pad + categoryWidth;
+	name->draw( nameLeft, textTop, WHITE, SHADOW );
 	theLitShort = lit->cost > 0 && shortOf( *lit );
 	theLitCost = lit->cost;
 	if (lit->cost > 0)
-		theTexts[ TEXT_LIT_PRICE ]->draw( box.lo.x + pad + nameWidth, textTop,
+		theTexts[ TEXT_LIT_PRICE ]->draw( nameLeft + nameWidth, textTop,
 			theLitShort ? GameMakeColor( 255, 110, 90, 255 ) : GameMakeColor( 242, 194, 48, 255 ), SHADOW );
 	theLitTagBox = box;
 	theLitTagShown = TRUE;
@@ -8059,6 +8224,17 @@ Int TouchControls_pointsBadge( IRegion2D *key, IRegion2D *badge )
 	*key = pointsKey();
 	*badge = thePointsBadge;
 	return thePointsBadgeCount;
+}
+
+void TouchControls_drawnStates( AsciiString *actFace, AsciiString *cross, Int *chipMore, Real *powersCharge, Int *powersReady,
+	Bool *litCategory )
+{
+	*actFace = theActFaceShown;
+	*cross = theCrossShown;
+	*chipMore = theChipMore;
+	*powersReady = 0;
+	*powersCharge = TheGameLogic != NULL && TheGameLogic->isInGame() && TheControlBar != NULL ? powersCharged( *powersReady ) : -1.0f;
+	*litCategory = theLitCategoryShown;
 }
 
 UnicodeString TouchControls_contextPlate( void )

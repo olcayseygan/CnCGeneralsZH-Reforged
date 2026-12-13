@@ -949,6 +949,20 @@ static void replyStatus( void )
 	// and the word CONTEXT's plate shows, so a drill can tell its short states were drawn
 	fan += ",\"contextPlate\":";
 	appendJsonString( fan, TouchControls_contextPlate() );
+	// the states the Android art drew: the act key's face, the crosshair's, the selection chip's +N, POWERS' charge
+	// and how many powers wait, and whether the wheel's callout named the category
+	{
+		AsciiString actFace, cross;
+		Int chipMore = 0, powersReady = 0;
+		Real powersCharge = -1.0f;
+		Bool litCategory = FALSE;
+		TouchControls_drawnStates( &actFace, &cross, &chipMore, &powersCharge, &powersReady, &litCategory );
+		char statePiece[ 192 ];
+		snprintf( statePiece, sizeof( statePiece ), ",\"actFace\":\"%s\",\"cross\":\"%s\",\"chipMore\":%d,\"powersCharge\":%.3f,"
+			"\"powersReady\":%d,\"litCategory\":%s", actFace.str(), cross.str(), chipMore, powersCharge, powersReady,
+			litCategory ? "true" : "false" );
+		fan += statePiece;
+	}
 	// where the fan's lit item shows its price (its tag, or the title plate at the top) and the money's plate,
 	// so a drill can tell the price stands by the item and nothing covers the money
 	IRegion2D litTag, title, money;

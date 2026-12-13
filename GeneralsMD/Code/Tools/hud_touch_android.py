@@ -24,7 +24,10 @@ MappedImages/HandCreated/ReforgedHudTouchAndroid<Side>.ini.  Where each piece st
                           their wheel opens (OUTER's angles), Team 54 dp on the left row, its lip up and right
                           (TEAM_FACE); Alert{,P,I,L,R} and
                           Idle{,P,I} 48 dp (L a fresh alert's amber ring, R an alarm's red rim, beaten by the code).
-                          P is pressed (the well sunk deeper, the glyph lit), I passive (dim glyph, hatched well).
+                          P is pressed (the well sunk deeper, the glyph lit), I passive (dim glyph, the well shut
+                          by a cover of slanting steel bars).  KeyPowers{Shade,Sweep,Ready} are flat layers on the
+                          POWERS key's own canvas the code cuts by angle round its centre: the dark of a power still
+                          charging, the rim lit for the share charged, the whole rim and a glint once one is ready.
                           Rally{,P,I} (over POWERS), Menu{,P} (the top right gear), Force{,P} and Route{,P} (the PC
                           bar's FIRE and PATH) 48 dp.  The game draws every key at its own size round its centre,
                           glyph only, no plate.
@@ -36,7 +39,9 @@ MappedImages/HandCreated/ReforgedHudTouchAndroid<Side>.ini.  Where each piece st
                           the 16:9 and 4:3 one, its outer rail cut round the slot the focus area reaches (NARROW_GAP).
     Stick, Knob{,P}       centred on the stick: the base for a 60 dp radius stick with its direction notches cut
                           in the rim and a see-through floor, the knob 52 dp.
-    Cross<S>              centred on the crosshair: Ground, Own, Enemy, Capture, Enter.
+    Cross<S>              centred on the crosshair: Ground, Own, Enemy, Capture, Enter.  Each differs in shape as
+                          well as colour: Ground the open ticks, Enemy the ring, Capture the flag and Enter the arrow
+                          in the middle where the others have the pip.
     WheelBed, WheelInner<n>, Rails
                           act-anchored: the act key's centre is at (w - M, h - M) of the piece, M = ANCHOR_DP.
                           The bed carries the outer ring's six slots (OUTER_RING, 15 degrees each from 180 to
@@ -388,12 +393,15 @@ class Art:
         self.emit += m[..., None] * np.array(rgb, np.float32) * 0.8 * k
         return m
 
-    def hatch(self, m, step_dp=3.2):
-        """B's passive key: the well hatched with dark slashes."""
+    def hatch(self, m, step_dp=3.4):
+        """B's passive key: a slot cover over the well, raised bars of the face's steel slanting across the glass, so
+        a key with nothing to do reads as shut on dark ground, not by its grey glyph alone (dark slashes on dark glass
+        did not show at the key's size)."""
         u = (self.X - self.Y) / (step_dp * self.dp)
-        s = m & ((u - np.floor(u)) < 0.34)
-        self.alb[s] *= 0.45
-        self.spec[s] *= 0.3
+        s = m & ((u - np.floor(u)) < 0.40)
+        rgb, kind, spec, gloss = self.side["face2"]
+        self.hgt[s] += 0.6 * self.dp
+        self.material(s, (tuple(v * 0.62 for v in rgb), kind, spec * 0.5, gloss))
 
     def render(self, shadow=True, sh_off=(1.6, 2.6), sh_blur=2.2, sh_k=0.62):
         S = self.S
@@ -818,10 +826,11 @@ def mat_paint(side, rgb, spec=0.6, gloss=30):
 
 
 # ---------------------------------------------------------------------------------------------- keys
-def key_art(side, size_dp, kind, glyph, face=225, seed=0, state="", lit=None):
+def key_art(side, size_dp, kind, glyph, face=225, seed=0, state="", lit=None, overlay=None):
     """A key drawn for its place.  kind: 'cmd' (a plain plate) or 'wheel' (a lip standing proud on the side its
     wheel opens, face degrees, with three fan notches).  state: '' rest, 'P' pressed, 'I' passive, 'L' a fresh
-    alert's amber ring, 'R' an alarm's red rim, 'X' the placing abort plate's red rim."""
+    alert's amber ring, 'R' an alarm's red rim, 'X' the placing abort plate's red rim.  overlay: instead of the key,
+    one of key_overlay's flat layers over this key's well, on the same canvas."""
     P = SIDES[side]
     size = d(size_dp)
     r = size / 2
@@ -888,6 +897,8 @@ def key_art(side, size_dp, kind, glyph, face=225, seed=0, state="", lit=None):
         well = a.dist(m & (rad < r), "cheb") > r * 0.40 * 0.95
     else:
         well = (D > r * 0.40) & (rad < r * 0.98)
+    if overlay:
+        return key_overlay(a, well, overlay)
     a.sink(well, 4.4 if state == "P" else 3.4, 1.6, P["glass"])
     if state == "I":
         a.hatch(well)
@@ -900,6 +911,45 @@ def key_art(side, size_dp, kind, glyph, face=225, seed=0, state="", lit=None):
     if glyph:           # None: a bare body, the code lays the side's Glyph<G> on it (CONTEXT, whose job changes)
         a.emboss(glyph, r, r, r * (1.0 if kind == "cmd" else 0.92), lit=glit, dim=(state == "I"))
     return a.render()
+
+
+OVERLAYS = ("Shade", "Sweep", "Ready")
+
+
+def key_overlay(a, well, kind):
+    """B's state language for a key that charges (POWERS), flat layers on the key's own canvas that the code cuts by
+    angle round the key's centre (drawImageWedge): Shade darkens the well where the power still charges, Sweep lights
+    the well's rim in the side's light for the share already charged, Ready lights the whole rim and lays a glint
+    across the glass for a power just charged.  Painted, not lit: they are light and shadow over the key, no metal."""
+    S, P = a.S, a.side
+    r = a.w / 2
+    wf = well.astype(np.float32)
+    inward = a.dist(well, "edt") / K                         # dp in from the well's edge
+    rim = (well & (inward < 2.0)).astype(np.float32)
+    bright = tuple(min(255, int(v * 0.6 + 255 * 0.4)) for v in P["accent"])
+    layers = []
+    if kind == "Shade":
+        layers.append((wf * 0.68, (0, 0, 0)))
+    else:
+        halo = np.clip(ndi.gaussian_filter(rim, 1.6 * K * S) * 1.8, 0, 1) * wf
+        if kind == "Ready":
+            layers.append((wf * 0.18, P["accent"]))
+        layers.append((halo * (0.55 if kind == "Sweep" else 0.85), P["accent"]))
+        layers.append((rim, bright))
+        if kind == "Ready":
+            band = np.exp(-((((a.X - r) + (a.Y - r)) + r * 0.35) / (r * 0.14)) ** 2) * wf
+            layers.append((band * 0.32, (255, 255, 255)))
+    prem = np.zeros(well.shape + (3,), np.float32)
+    alpha = np.zeros(well.shape, np.float32)
+    for al, col in layers:
+        al = np.clip(al, 0, 1)
+        prem = np.array(col, np.float32) * al[..., None] + prem * (1 - al[..., None])
+        alpha = al + alpha * (1 - al)
+    h, w = a.ch, a.cw
+    prem = prem.reshape(h, S, w, S, 3).mean((1, 3))
+    alpha = alpha.reshape(h, S, w, S).mean((1, 3))
+    rgb = prem / np.maximum(alpha, 1e-4)[..., None]
+    return Image.fromarray(np.dstack([rgb, alpha * 255]).clip(0, 255).astype(np.uint8), "RGBA")
 
 
 # ---------------------------------------------------------------------------------------------- the act housing
@@ -1330,10 +1380,26 @@ def crosshair(side, state):
         dr.line(s_, fill=col + (255,), width=w, joint="curve")
     if state == "Enemy":
         dr.ellipse((X - rr, Y - rr, X + rr, Y + rr), outline=col + (255,), width=w)
-    r = 2.4 * q
-    dr.ellipse((X - r - q, Y - r - q, X + r + q, Y + r + q), fill=(0, 0, 0, 190))
-    dr.ellipse((X - r, Y - r, X + r, Y + r), fill=col + (255,))
+    if state in CROSS_GLYPH:
+        # the act key's own glyph in the middle instead of the pip, so capture and enter differ by shape and not by
+        # colour alone: the flag on its battlement, the arrow going in at the door
+        N = int(CROSS_GLYPH_DP * q)
+        g = icon(CROSS_GLYPH[state], N)
+        keyline = g.filter(ImageFilter.MaxFilter(2 * int(1.2 * q) + 1)).point(lambda v: int(v * 0.75))
+        at = (int(X - N / 2), int(Y - N / 2))
+        for mask, rgb in ((keyline, (0, 0, 0)), (g, col)):
+            ink = Image.new("RGBA", g.size, rgb + (0,))
+            ink.putalpha(mask)
+            lay.alpha_composite(ink, at)
+    else:
+        r = 2.4 * q
+        dr.ellipse((X - r - q, Y - r - q, X + r + q, Y + r + q), fill=(0, 0, 0, 190))
+        dr.ellipse((X - r, Y - r, X + r, Y + r), fill=col + (255,))
     return lay.resize((int(size), int(size)), Image.BOX)
+
+
+CROSS_GLYPH = {"Capture": "capture", "Enter": "enter"}
+CROSS_GLYPH_DP = 15     # inside the brackets' 8 dp clear middle reach, 7.5 dp each way
 
 
 # ---------------------------------------------------------------------------------------------- the top edge
@@ -1815,6 +1881,8 @@ def pieces(side_name):
         glyph = None if name == "Context" else name.lower()        # CONTEXT a bare body for the side's Glyph<G>
         for st in ("", "P", "I"):
             out["Key" + name + st] = key_art(side, WHL, "wheel", glyph, deg, OUTER_SEED[name], st)
+    for ov in OVERLAYS:
+        out["KeyPowers" + ov] = key_art(side, WHL, "wheel", "powers", OUTER["Powers"], OUTER_SEED["Powers"], overlay=ov)
     for st in ("", "P", "I", "L", "R"):
         out["KeyAlert" + st] = key_art(side, CMD, "cmd", "alert", 45, 57, st)
     for st in ("", "P", "I"):
@@ -1919,6 +1987,8 @@ def check(side, named):
         assert named[n].width == named[n].height, "%s%s is not square round its centre" % (n, side)
     for f in FACES:
         assert named["ActFace" + f].size == named["ActFaceGround"].size, f
+    for ov in OVERLAYS:         # cut by angle round the key's centre: on the key's own canvas
+        assert named["KeyPowers" + ov].size == named["KeyPowers"].size, ov
     for pre in ("Badge", "Chip", "Tag", "SheetKey", "SheetKeyL", "SheetKeyPrime"):
         hs = {named[pre + s].height for s in "LCR"}
         assert len(hs) == 1, "%s's slices differ in height" % pre

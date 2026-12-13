@@ -138,6 +138,13 @@ Int TouchControls_nameplateOver( void );
 /// put it into `badge` (all zero when hidden); the count that badge showed, 0 for none.  For a drill
 Int TouchControls_pointsBadge( IRegion2D *key, IRegion2D *badge );
 
+/// The states the Android art drew on the last pass, for a drill: the act key's face and the crosshair's state
+/// (empty where the shared art drew), the selection chip's +N (0 for none), the POWERS key's charge with none
+/// ready (-1 with one ready or none charging) and how many are ready, and whether the wheel's callout led with
+/// the lit item's category
+void TouchControls_drawnStates( AsciiString *actFace, AsciiString *cross, Int *chipMore, Real *powersCharge, Int *powersReady,
+	Bool *litCategory );
+
 /// the word CONTEXT's plate showed in the last arc drawn, as fitted to its key; empty when it showed none
 UnicodeString TouchControls_contextPlate( void );
 

@@ -10,6 +10,11 @@ name: Android build
 
 on:
   workflow_dispatch:
+    inputs:
+      app_id:
+        description: Android application id (a test build uses its own, so it sits beside an installed release)
+        type: string
+        default: io.github.olcayseygan.zerohourreforged.mobileclassic
   push:
     branches: [main]
     paths:
@@ -24,6 +29,9 @@ permissions:
 concurrency:
   group: android-build-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  ZH_ANDROID_APP_ID: ${{ inputs.app_id || 'io.github.olcayseygan.zerohourreforged.mobileclassic' }}
 
 jobs:
   apk:

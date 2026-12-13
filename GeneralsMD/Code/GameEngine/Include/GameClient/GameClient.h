@@ -127,6 +127,12 @@ public:
 	virtual GameMessage::Type evaluateContextCommand( Drawable *draw, 
 																										const Coord3D *pos, 
 																										CommandTranslator::CommandEvaluateType cmdType );
+	/// Reforged Mobile Classic @port 2026-12-13 The force-attack half of the same question, for
+	/// the touch tap: GameClient owns the CommandTranslator the mouse path reaches, so it owns
+	/// this too rather than the touch layer reaching into the translator chain.
+	virtual GameMessage::Type evaluateForceAttack( Drawable *draw,
+																								 const Coord3D *pos,
+																								 CommandTranslator::CommandEvaluateType cmdType );
 	void addTextBearingDrawable( Drawable *tbd );
 	void flushTextBearingDrawables( void);
 

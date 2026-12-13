@@ -56,6 +56,7 @@
 #include "GameClient/Anim2D.h"
 #include "GameClient/CampaignManager.h"
 #include "GameClient/ChallengeGenerals.h"
+#include "GameClient/ClassicTouch.h"
 #include "GameClient/CommandXlat.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/Diplomacy.h"
@@ -398,6 +399,10 @@ void GameClient::init( void )
 		// ahead of the window system, so the console owns the key above Tab and every key it types
 		m_translators[ m_numTranslators++ ] =	TheMessageStream->attachTranslator( MSGNEW("GameClientSubsystem") GameConsoleTranslator, 5 );
 		// ahead of the windows, so a thumb on a touch control is the control's and not the command bar's
+		// Reforged Mobile Classic @port 2026-12-13 The classic touch model comes first of the two touch
+		// layers: it only does anything in TOUCH_LAYOUT_PC, and it needs the frame tick before the
+		// twin-thumb controls would.
+		m_translators[ m_numTranslators++ ] =	TheMessageStream->attachTranslator( MSGNEW("GameClientSubsystem") ClassicTouchTranslator, 7 );
 		m_translators[ m_numTranslators++ ] =	TheMessageStream->attachTranslator( MSGNEW("GameClientSubsystem") TouchControlsTranslator, 8 );
 		m_translators[ m_numTranslators++ ] =	TheMessageStream->attachTranslator( MSGNEW("GameClientSubsystem") WindowTranslator,     10 );
 		m_translators[ m_numTranslators++ ] =	TheMessageStream->attachTranslator( MSGNEW("GameClientSubsystem") MetaEventTranslator,	20 );
@@ -1675,6 +1680,21 @@ GameMessage::Type GameClient::evaluateContextCommand( Drawable *draw,
 		return GameMessage::MSG_INVALID;
 
 }  // end evaluateContextCommand
+
+// ------------------------------------------------------------------------------------------------
+// Reforged Mobile Classic @port 2026-12-13 Same forwarding, for the force-attack evaluation the
+// touch tap needs when the force-attack mode is on.
+GameMessage::Type GameClient::evaluateForceAttack( Drawable *draw,
+																									 const Coord3D *pos,
+																									 CommandTranslator::CommandEvaluateType cmdType )
+{
+
+	if( m_commandTranslator )
+		return m_commandTranslator->evaluateForceAttack( draw, pos, cmdType );
+	else
+		return GameMessage::MSG_INVALID;
+
+}  // end evaluateForceAttack
 
 //-------------------------------------------------------------------------------------------------
 /** Get the ray effect data for a drawable */

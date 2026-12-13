@@ -152,6 +152,12 @@ public:
 	virtual void lookAt( const Coord3D *o );														///< Center the view on the given coordinate
 	virtual void initHeightForMap( void ) {};														///<  Init the camera height for the map at the current position.
 	virtual void scrollBy( Coord2D *delta );														///< Shift the view by the given delta
+	// Reforged Mobile Classic @port 2026-12-13 The touch gesture layer drives the camera through
+	// the same entry points the mouse and keyboard already use.  These are thin wrappers over the
+	// virtuals above, so a view that overrides them (W3DView overrides scrollBy, setHeightAboveGround
+	// and setAngle) answers exactly as it does for the mouse.  The MYSOREZ port gates its user*
+	// calls on a user-control lock; this engine has no such lock, so the delegation is direct.
+	virtual void userScrollBy( Coord2D *delta ) { scrollBy( delta ); }
 
 	virtual void moveCameraTo(const Coord3D *o, Int frames, Int shutter, Bool orient, Real easeIn, Real easeOut) { lookAt( o ); }
 	virtual void moveCameraAlongWaypointPath(Waypoint *way, Int frames, Int shutter, Bool orient, Real easeIn, Real easeOut) { }
@@ -198,11 +204,18 @@ public:
 	virtual Real getPitch( void ) { return m_pitchAngle; }							///< Return current camera pitch
 	virtual void setAngleAndPitchToDefault( void );											///< Set the view angle back to default 
 	virtual void getPosition(Coord3D *pos)	{ *pos=m_pos;}							///< Returns position camera is looking at (z will be zero)
+	/// Reforged Mobile Classic @port 2026-12-13 A public way to move the look point, for touch
+	/// panning: setPosition itself is protected, and W3DView's recalc is done by forceRedraw().
+	virtual void userSetPosition( const Coord3D *pos ) { setPosition( pos ); }
 
 	virtual const Coord3D& get3DCameraPosition() const = 0;							///< Returns the actual camera position
 
 	virtual Real getZoom() { return m_zoom; }
 	virtual void setZoom(Real z) { m_zoom = z; }
+	/// Reforged Mobile Classic @port 2026-12-13 Zoom by a delta in height-above-ground units, the
+	/// unit the pinch is calibrated in.  Delegates to setHeightAboveGround so W3DView's clamp,
+	/// scripted-camera stop and recalculation all still happen; setZoom alone would bypass them.
+	virtual void userZoom( Real heightDelta ) { setHeightAboveGround( getHeightAboveGround() + heightDelta ); }
 	virtual Real getHeightAboveGround() { return m_heightAboveGround; }
 	virtual void setHeightAboveGround(Real z) { m_heightAboveGround = z; }
 	virtual void zoomIn( Real steps = 1.0f );														///< Zoom in, closer to the ground, limit to min

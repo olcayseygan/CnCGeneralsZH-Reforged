@@ -236,6 +236,14 @@ void SdlMouse::update( void )
 	Mouse::update();
 }
 
+// Reforged Mobile Classic @port 2026-12-13 See Mouse::setTouchCursorPos and SdlMouse.h.
+void SdlMouse::setTouchCursorPos( Int x, Int y )
+{
+	m_currMouse.pos.x = x;
+	m_currMouse.pos.y = y;
+	m_positionReported = TRUE;	// the finger is the latest report; update() must not re-ask the idle pointer
+}
+
 void SdlMouse::addEvent( EventKind kind, Int x, Int y, Button button, Int clicks, Int wheelDelta, UnsignedInt timeMs )
 {
 	// a full ring drops the event, as Win32Mouse's does

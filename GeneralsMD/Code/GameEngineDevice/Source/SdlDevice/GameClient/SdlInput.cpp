@@ -20,6 +20,9 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include "Common/GlobalData.h"
+#include "Common/OptionsCatalog.h"
+#include "GameClient/ClassicTouch.h"
 #include "GameClient/Display.h"
 #include "GameClient/IMEManagerPosix.h"
 #include "GameClient/TouchControls.h"
@@ -73,6 +76,27 @@ UnsignedInt milliseconds( Uint64 timestampNs )
 SDL_FingerID theMouseFinger = 0;	///< the finger SDL is turning into the mouse, while theMouseFingerDown
 Bool theMouseFingerDown = FALSE;
 
+/* Reforged Mobile Classic @port 2026-12-13 In the PC touch layout ClassicTouch owns every finger,
+	 so SDL's own touch-to-mouse synthesis must be off there -- otherwise each finger also arrives as
+	 a mouse event and the tap is handled twice.  Every other layout keeps the default (on), because
+	 the twin-thumb controls are built on the first finger being the mouse.  Applied on change only;
+	 SdlInput_dispatch also drops a synthesized mouse event if the hint did not take in time. */
+void syncTouchMouseHint( void )
+{
+	static Int theAppliedLayout = -1;
+	const Int layout = TheGlobalData != NULL ? TheGlobalData->m_touchLayout : -1;
+	if( layout == theAppliedLayout )
+		return;
+	// Only the PC touch layout changes the hint: it owns every finger, so SDL must not also
+	// synthesize a mouse from them.  Every other layout keeps whatever the hint was (SDL's
+	// default is on, which the twin-thumb controls expect), so leaving PC restores it.
+	if( theAppliedLayout == TOUCH_LAYOUT_PC )
+		SDL_SetHint( SDL_HINT_TOUCH_MOUSE_EVENTS, "1" );
+	if( layout == TOUCH_LAYOUT_PC )
+		SDL_SetHint( SDL_HINT_TOUCH_MOUSE_EVENTS, "0" );
+	theAppliedLayout = layout;
+}
+
 /* SDL makes the first finger down the mouse and every other finger only a finger (SDL_touch.c, its
 	 touch_mouse_events).  The mouse events already carry that one to the touch controls, so it is only
 	 followed here to know which finger it is, by the same rule; the others go to the controls straight,
@@ -82,6 +106,33 @@ void touchFinger( const SDL_TouchFingerEvent &finger, Uint32 type )
 {
 	if (finger.touchID == SDL_MOUSE_TOUCHID || finger.touchID == SDL_PEN_TOUCHID)
 		return;
+
+	// Reforged Mobile Classic @port 2026-12-13 The PC layout's classic touch model takes every real
+	// finger, including the first one SDL would otherwise turn into the mouse: no mouse-finger
+	// bookkeeping runs there because there is no synthesized mouse to follow.
+	if (ClassicTouch_enabled())
+	{
+		SDL_Window *window = SdlInput_gameWindow();
+		if (window == NULL)
+			return;
+		Int windowWidth = 0, windowHeight = 0;
+		SDL_GetWindowSize( window, &windowWidth, &windowHeight );
+		Int x = 0, y = 0;
+		SdlInput_toGamePixels( finger.x * windowWidth, finger.y * windowHeight, x, y );
+
+		ClassicTouchFingerEvent classic = CLASSIC_TOUCH_FINGER_MOTION;
+		switch (type)
+		{
+			case SDL_EVENT_FINGER_DOWN:		classic = CLASSIC_TOUCH_FINGER_DOWN; break;
+			case SDL_EVENT_FINGER_UP:			classic = CLASSIC_TOUCH_FINGER_UP; break;
+			case SDL_EVENT_FINGER_CANCELED:	classic = CLASSIC_TOUCH_FINGER_CANCELED; break;
+			default: break;		// SDL_EVENT_FINGER_MOTION
+		}
+		ClassicTouch_handleFinger( (Int64)finger.fingerID, classic, x, y,
+			(UnsignedInt)( finger.timestamp / 1000000ULL ) );
+		return;
+	}
+
 	const Bool down = type == SDL_EVENT_FINGER_DOWN;
 	const Bool up = type == SDL_EVENT_FINGER_UP || type == SDL_EVENT_FINGER_CANCELED;
 	if (theMouseFingerDown && finger.fingerID == theMouseFinger)
@@ -123,6 +174,7 @@ void SdlInput_install( void )
 	installed = TRUE;
 	SDL_SetHint( SDL_HINT_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK, "0" );	// force fire is Control + LEFT click
 	SDL_SetHint( SDL_HINT_IME_IMPLEMENTED_UI, "composition" );				// W3DTextEntry draws it; the platform draws candidates
+	syncTouchMouseHint();		// Reforged Mobile Classic @port 2026-12-13 off in the PC touch layout
 	PosixIMEManager::DeviceHooks hooks = { startTextInput, stopTextInput };
 	PosixIMEManager::setDeviceHooks( hooks );
 }
@@ -177,6 +229,7 @@ void SdlInput_resetWheel( void )
 Bool SdlInput_dispatch( const SDL_Event &event )
 {
 	SdlInput_install();
+	syncTouchMouseHint();		// the layout can change from the options menu
 	switch (event.type)
 	{
 		case SDL_EVENT_WINDOW_RESIZED:
@@ -227,6 +280,10 @@ Bool SdlInput_dispatch( const SDL_Event &event )
 
 		case SDL_EVENT_MOUSE_MOTION:
 		{
+			// Reforged Mobile Classic @port 2026-12-13 In the PC touch layout the finger's
+			// synthesized mouse copy is dropped: ClassicTouch already handled the finger.
+			if (ClassicTouch_enabled() && event.motion.which == SDL_TOUCH_MOUSEID)
+				return TRUE;
 			if (SdlMouse::active() == NULL)
 				return TRUE;
 			Int x, y;
@@ -238,6 +295,9 @@ Bool SdlInput_dispatch( const SDL_Event &event )
 		case SDL_EVENT_MOUSE_BUTTON_DOWN:
 		case SDL_EVENT_MOUSE_BUTTON_UP:
 		{
+			// Reforged Mobile Classic @port 2026-12-13 As above, for the synthesized button.
+			if (ClassicTouch_enabled() && event.button.which == SDL_TOUCH_MOUSEID)
+				return TRUE;
 			SdlMouse::Button button;
 			switch (event.button.button)
 			{
@@ -259,6 +319,9 @@ Bool SdlInput_dispatch( const SDL_Event &event )
 
 		case SDL_EVENT_MOUSE_WHEEL:
 		{
+			// Reforged Mobile Classic @port 2026-12-13 As above, for the synthesized wheel.
+			if (ClassicTouch_enabled() && event.wheel.which == SDL_TOUCH_MOUSEID)
+				return TRUE;
 			// 120 a notch, WHEEL_DELTA; SDL has already applied the user's natural-scrolling setting
 			theWheelCarry += event.wheel.y * 120.0f;
 			const Int delta = (Int)theWheelCarry;		// toward zero: the fraction waits for the next event

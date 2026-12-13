@@ -1461,6 +1461,7 @@ GameEngine/Include/GameClient/CampaignManager.h
 GameEngine/Include/GameClient/ChallengeGenerals.h
 GameEngine/Include/GameClient/ChromaKeyboard.h
 GameEngine/Include/GameClient/CinemaDirector.h
+GameEngine/Include/GameClient/ClassicTouch.h
 GameEngine/Include/GameClient/ClickTolerance.h
 GameEngine/Include/GameClient/ClientRandomValue.h
 GameEngine/Include/GameClient/Color.h
@@ -1578,6 +1579,7 @@ GameEngine/Include/GameClient/TerrainRoads.h
 GameEngine/Include/GameClient/TerrainVisual.h
 GameEngine/Include/GameClient/TouchBox.h
 GameEngine/Include/GameClient/TouchControls.h
+GameEngine/Include/GameClient/TouchInput.h
 GameEngine/Include/GameClient/TouchUI.h
 GameEngine/Include/GameClient/UIStyle.h
 GameEngine/Include/GameClient/UiAnimClock.h
@@ -2115,6 +2117,7 @@ GameEngine/Source/GameClient/AircraftEffects.cpp
 GameEngine/Source/GameClient/AllyViews.cpp
 GameEngine/Source/GameClient/ChromaKeyboard.cpp
 GameEngine/Source/GameClient/CinemaDirector.cpp
+GameEngine/Source/GameClient/ClassicTouch.cpp
 GameEngine/Source/GameClient/Color.cpp
 GameEngine/Source/GameClient/Credits.cpp
 GameEngine/Source/GameClient/DirectStrikeEndScreen.cpp
@@ -2278,6 +2281,7 @@ GameEngine/Source/GameClient/TankSkin.cpp
 GameEngine/Source/GameClient/Terrain/TerrainRoads.cpp
 GameEngine/Source/GameClient/Terrain/TerrainVisual.cpp
 GameEngine/Source/GameClient/TouchControls.cpp
+GameEngine/Source/GameClient/TouchInput.cpp
 GameEngine/Source/GameClient/VideoPlayer.cpp
 GameEngine/Source/GameClient/VideoStream.cpp
 GameEngine/Source/GameClient/View.cpp

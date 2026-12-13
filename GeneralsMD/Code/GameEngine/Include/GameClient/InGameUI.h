@@ -1112,6 +1112,15 @@ public:  // ********************************************************************
 	virtual void setRadiusCursor(RadiusCursorType r, const SpecialPowerTemplate* sp, WeaponSlotType wslot);
 	virtual void setRadiusCursorNone() { setRadiusCursor(RADIUSCURSOR_NONE, NULL, PRIMARY_WEAPON); }
 
+	// Reforged Mobile Classic @port 2026-12-13 Where a finger is aiming, reported by the touch
+	// gesture layer (ClassicTouch/TouchInput), so the radius preview stops reading TheMouse's
+	// leftover position on a device that has no pointer.  See m_touchAimKnown.
+	void setTouchAimPoint( Int x, Int y, Bool valid ) { m_touchAimKnown = TRUE; m_touchAimValid = valid; m_touchAimPoint.x = x; m_touchAimPoint.y = y; }
+	void clearTouchAimPoint( void ) { m_touchAimKnown = FALSE; m_touchAimValid = FALSE; }
+	Bool isTouchAimKnown( void ) const { return m_touchAimKnown; }
+	Bool isTouchAimValid( void ) const { return m_touchAimValid; }
+	const ICoord2D &getTouchAimPoint( void ) const { return m_touchAimPoint; }
+
 	/** The Machined Reticle ground markers (W3DGroundMarkers) draw the radius cursors, the delivery
 		* planes' lanes, the countdowns and the click markers: under the Reforged graphics, once their
 		* atlas texture really loaded.  Otherwise the retail decals and the old marks stay.  The delivery
@@ -1849,6 +1858,13 @@ protected:
 	RadiusDecal									m_curRadiusCursorCentre;	///< the guard marker's shield, apart from its ring so it never stretches
 	RadiusDecal									m_aodZones[ 6 ];					///< Art of Defense: the no-build zone round each lane's entry, AOD_LANES_MOST of them (updateAodZones)
 	RadiusCursorType						m_curRcType;
+	// Reforged Mobile Classic @port 2026-12-13 The explicit aim point (see setTouchAimPoint).
+	// A mouse position is always a truthful answer to "where is the player pointing"; a touch
+	// device has nowhere to point between gestures, and the last mouse position is a leftover
+	// from the previous attempt.  m_touchAimKnown says whether there is an answer at all.
+	Bool												m_touchAimKnown;
+	Bool												m_touchAimValid;
+	ICoord2D										m_touchAimPoint;
 	GroundMarkerAim							m_markerAim;							///< the same cursor for the ground markers, which keep its press across a refresh
 	std::vector<GroundMarkerShot>	m_markerShots;					///< clicks not yet taken (takeGroundMarkerShots)
 

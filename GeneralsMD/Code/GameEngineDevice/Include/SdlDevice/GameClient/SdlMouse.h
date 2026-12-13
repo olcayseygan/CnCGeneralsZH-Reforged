@@ -62,6 +62,9 @@ public:
 	virtual void releaseCapture( void );
 	virtual void setVisibility( Bool visible );
 	virtual Bool isCursorInWindow( void ) const { return m_cursorInWindow; }
+	/// Reforged Mobile Classic @port 2026-12-13 See Mouse::setTouchCursorPos: also marks the
+	/// position as reported, so update() keeps it instead of re-asking an idle pointer.
+	virtual void setTouchCursorPos( Int x, Int y );
 
 	/// What SdlInput_dispatch hands over, already in game pixels
 	enum EventKind { EVENT_NONE = 0, EVENT_MOVE, EVENT_BUTTON_DOWN, EVENT_BUTTON_UP, EVENT_WHEEL };

@@ -332,6 +332,14 @@ ICoord2D touchPixel( Int x, Int y )
 	return p;
 }
 
+// Reforged Mobile Classic @port 13/12/2026 The same short trace MYSOREZ writes: what the touch
+// layer decided, so a device log can tell a tap from a hold and a button press from a map click.
+void trace( const char *what, Int a = 0, Int b = 0, Int c = 0 )
+{
+	fprintf( stderr, "[gxtouch] %s %d %d %d\n", what, a, b, c );
+	fflush( stderr );
+}
+
 void pushMousePosition( Int x, Int y )
 {
 	if( TheMessageStream == NULL )
@@ -489,6 +497,7 @@ void handleFingerDown( Int64 fingerID, Int px, Int py )
 			s_touch.downY = s_touch.lastY = py;
 			s_touch.downTicks = Clock_Milliseconds();
 			pushMousePosition( px, py );
+			trace( "ui_down", px, py, 0 );
 
 			// Command buttons act on the DOWN (WIN_STATUS_ON_MOUSE_DOWN), so no handling of
 			// the release could take it back.  A finger cannot hover, so the hold is its only
@@ -761,6 +770,7 @@ void handleFingerUp( Int64 fingerID, Bool canceled, Int px, Int py, UnsignedInt 
 				break;
 
 			const UnsignedInt heldMs = Clock_Milliseconds() - s_touch.downTicks;
+			trace( "pending_up", (Int)heldMs, s_touch.downX, s_touch.downY );
 
 			// A long press on the minimap moves the camera there instead.  Tested BEFORE the
 			// deselect branch and before the window-manager replay, because both would
@@ -830,6 +840,7 @@ void handleFingerUp( Int64 fingerID, Bool canceled, Int px, Int py, UnsignedInt 
 				nowhere.y = -1;
 				TheWindowManager->winProcessMouseEvent( GWM_MOUSE_POS, &nowhere, NULL );
 
+				trace( "wm", (Int)usedDown, (Int)usedUp, shellLongPress ? 1 : 0 );
 				if( usedDown == WIN_INPUT_USED || usedUp == WIN_INPUT_USED )
 					break;
 			}
@@ -1035,6 +1046,7 @@ void handleFingerUp( Int64 fingerID, Bool canceled, Int px, Int py, UnsignedInt 
 					TouchInput::withdrawReadButtonPress();
 				pushMouseButton( GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP, s_touch.downX, s_touch.downY );
 			}
+			trace( "ui_up", s_touch.deferredPress ? 1 : 0, readHold ? 1 : 0, canceled ? 1 : 0 );
 			s_touch.deferredPress = FALSE;
 
 			pushPointerGone();

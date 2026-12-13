@@ -9,7 +9,9 @@
               the right thumb presses MOVE, and the humvee drives to where the crosshair went; a
               small push on the stick pans slowly enough to aim; the stick takes the crosshair onto open ground, a glide through BUILD's fan picks the Cold
               Fusion Reactor and PLACE lays it there; SELECT tapped twice takes the type, three times the map,
-              and held while the stick pans it keeps everything the circle passed over.
+              and held while the stick pans it keeps everything the circle passed over; the main key on an
+              enemy under the crosshair turns the selected humvee from the enemy beside it onto that one.
+              TOUCH_DRILL_SHOTS=1 in the environment saves stills of the main key's face on the way.
 
 Start the game first, for example
   generals.exe -touch pc -win -xres 1600 -yres 720 -quickstart -noshellmap -randommap 7 -autoskirmish 4
@@ -17,6 +19,7 @@ Start the game first, for example
 then run  python touch_layout_drills.py one-finger 29751 1600 720  (or two-thumbs on a -touch game).
 Each check prints PASS or FAIL; the exit code counts the failures.  The game is told to quit at the end.
 """
+import os
 import sys
 import time
 from pathlib import Path
@@ -52,6 +55,15 @@ SWEEP_UNIT = "AmericaTankPaladin"
 SWEEP_APART = 250			# world units from the Crusaders to the Paladins
 SWEEP_GROW_SECONDS = 1.0	# SELECT held this long first, so the circle has grown round the whole first group
 SWEEP_SECONDS = 2.5			# a full push up, about 600 units past both groups
+ENEMY_SLOT = 2				# -autoskirmish 4 -teams 2: slots 2 and 3 are the other team
+NEAR_ENEMY = 45				# world units from our humvee to the enemy it takes on by itself
+FOCUS_PAN_SECONDS = 0.75	# a full push this long, about 250 units
+FOCUS_REACH_SECONDS = 0.3	# about 100 units across, so the crosshair's enemy is inside our humvee's sight
+FOCUS_SELECT_SECONDS = 1.2	# SELECT held this long: the full circle, 138 dp
+FOCUS_DOWN = -68			# world y from the camera's point to the ground under the screen's middle (+y up the screen)
+FOCUS_SEEN_SECONDS = 0.8	# from the crosshair's enemy spawning to its being seen and drawn
+FOCUS_ENGAGE_SECONDS = 0.4	# from the near enemy spawning to our humvee firing on it
+SHOTS = bool(os.environ.get("TOUCH_DRILL_SHOTS"))	# set: the game saves a still at the views worth checking
 # the Android layout's dp: 1/460.8 of the height, capped by 1/819.2 of the width (TouchUI)
 DP_PER_HEIGHT = 460.8
 DP_PER_WIDTH = 819.2
@@ -216,7 +228,58 @@ def two_thumbs(control, width, height):
                        f"money {money_before} -> {owned['money']}, rising {rising}")
 
     failures += select_taps_and_sweep(control, stick, select_key, dp)
+    failures += main_focus_fires(control, stick, select_key, main_key, dp)
     return failures
+
+
+def main_focus_fires(control, stick, select_key, main_key, dp):
+    """The main key on an enemy under the crosshair attacks that one with the selection, where an attack move
+    would take the nearest.  A humvee of ours picked by SELECT, the camera pushed a little away from it, an enemy
+    humvee right beside ours, which our humvee takes on by itself, then a second at the crosshair inside our sight.  The camera's point (status) lies about 70 units up the screen from the ground under the
+    screen's middle here, so the target is put that far down and SELECT is held rather than tapped."""
+    if SHOTS:
+        control.send("screenshot")		# the main key's face over the civilian building the sweep ends on: ATTACK
+        time.sleep(0.5)
+    # off that building onto open ground, so the humvee stands where it is put
+    stick_pan(control, stick, (round(50 * dp), 0), FOCUS_PAN_SECONDS)
+    look = control.send("status")["camera"]
+    control.spawn(0, HUMVEE, 1, look[0], look[1])
+    time.sleep(1.5)
+    ours = min((t for t in control.send("objects 0")["objects"] if t["template"] == HUMVEE),
+               key=lambda t: apart(look, (t["x"], t["y"])))
+    control.send(f"touch down 1 {select_key[0]} {select_key[1]}")
+    time.sleep(FOCUS_SELECT_SECONDS)
+    control.send("touch up 1")
+    time.sleep(0.5)
+    picked = selected(control)
+    stick_pan(control, stick, (round(50 * dp), 0), FOCUS_REACH_SECONDS)
+    there = control.send("status")["camera"]
+    if SHOTS:
+        control.send("screenshot")		# the main key's face on open ground: ATTACK, no ring
+        time.sleep(0.5)
+    # the near enemy first, so our humvee has taken it on before the other comes into sight; then the crosshair's,
+    # pressed soon after it is seen, before the fight draws it off (a structure would stay put, but the ground here
+    # is too steep for one)
+    away = (there[0] - look[0], there[1] - look[1])
+    reach = max(1.0, (away[0] ** 2 + away[1] ** 2) ** 0.5)
+    near = (ours["x"] + away[0] * NEAR_ENEMY / reach, ours["y"] + away[1] * NEAR_ENEMY / reach)
+    control.spawn(ENEMY_SLOT, HUMVEE, 1, near[0], near[1])
+    time.sleep(FOCUS_ENGAGE_SECONDS)
+    control.spawn(ENEMY_SLOT, HUMVEE, 1, there[0], there[1] + FOCUS_DOWN)
+    time.sleep(FOCUS_SEEN_SECONDS)
+    enemies = [t for t in control.send(f"objects {ENEMY_SLOT}")["objects"] if t["template"] == HUMVEE]
+    close = min(enemies, key=lambda t: apart(near, (t["x"], t["y"])))
+    far = [t["id"] for t in enemies if t["id"] != close["id"] and apart(there, (t["x"], t["y"])) < 150]
+    before = next((t.get("victim", 0) for t in control.send("objects 0")["objects"] if t["id"] == ours["id"]), 0)
+    if SHOTS:
+        control.send("screenshot")		# the main key's face on an enemy: ATTACK and the red ring
+    tap(control, main_key)
+    time.sleep(1.0)
+    after = next((t.get("victim", 0) for t in control.send("objects 0")["objects"] if t["id"] == ours["id"]), 0)
+    passed = picked == 1 and before == close["id"] and after in far
+    return report("MAIN on an enemy attacks that one", passed,
+                  f"{picked} selected, {reach:.0f} units away, victim {before} -> {after} "
+                  f"(the crosshair's {far}, the nearer {close['id']})")
 
 
 def stick_pan(control, stick, push, seconds=STICK_SECONDS):

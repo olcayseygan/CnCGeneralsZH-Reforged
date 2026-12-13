@@ -30,6 +30,7 @@
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GadgetPushButton.h"
+#include "GameClient/GameClient.h"
 #include "GameClient/GameFont.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindowManager.h"
@@ -3456,6 +3457,25 @@ void giveKeyDefault( Control key )
 	}
 }
 
+/* The main key on the one thing exactly under the crosshair: the selection's own right click on it
+	 (evaluateContextCommand, as a press on an enemy's radar blip gives), an attack on an enemy, a ride
+	 into a building or a capture.  MSG_INVALID over ground, over your own or where the selection has no
+	 such order, and the key attack-moves.  The exact pick only, so a near miss never turns the attack
+	 move into one target; the selection only, never a unit from outside it as BAĞLAM's tap may send. */
+GameMessage::Type mainTargetOrder( CommandTranslator::CommandEvaluateType type )
+{
+	if (placing() || aiming() || laneMatch() || TheInGameUI->getSelectCount() == 0
+		|| buildingSelected() || mainIsRally() || mainIsRepair())
+		return GameMessage::MSG_INVALID;
+	const Target target = targetUnderCrosshair();
+	Drawable *draw = target.obj != NULL ? target.obj->getDrawable() : NULL;
+	if (draw == NULL || (target.aim != AIM_ENEMY && target.aim != AIM_GARRISON && target.aim != AIM_CAPTURE))
+		return GameMessage::MSG_INVALID;
+	Coord3D world = *target.obj->getPosition();
+	const GameMessage::Type order = TheGameClient->evaluateContextCommand( draw, &world, type );
+	return order == GameMessage::MSG_IMPOSSIBLE_ATTACK_HINT ? GameMessage::MSG_INVALID : order;
+}
+
 void giveOrder( const Order &order )
 {
 	if (aiming() && (order.control == CONTROL_MAIN || order.control == CONTROL_STOP))
@@ -3557,6 +3577,10 @@ void giveOrder( const Order &order )
 		}
 		return;
 	}
+
+	// on an enemy, a building to enter or one to take: the selection's right click on it, else the attack move
+	if (order.control == CONTROL_MAIN && mainTargetOrder( CommandTranslator::DO_COMMAND ) != GameMessage::MSG_INVALID)
+		return;
 
 	const GameMessage::Type type = order.control == CONTROL_MAIN ? GameMessage::MSG_DO_ATTACKMOVETO : GameMessage::MSG_DO_MOVETO;
 	GameMessage *msg = TheMessageStream->appendMessage( type );
@@ -4761,7 +4785,7 @@ void drawNameplate( Int slot, const UnicodeString &string, Int cx, Int cy, Bool 
 /* How BAĞLAM looks for what the crosshair is on: its glyph, its word and whether it acts.  With
 	 nothing to do, and over your own sound building whose fan it opens, it is BAĞLAM itself, the spec's
 	 name, dim when it does nothing; a watcher has no BAĞLAM (`glyph` GLYPH_COUNT, no word). */
-struct ContextLook { Glyph glyph; UnicodeString label; Bool usable; Target target; };
+struct ContextLook { Glyph glyph; UnicodeString label; Bool usable; Target target; GameMessage::Type main; };
 
 ContextLook contextLook( void )
 {
@@ -4770,8 +4794,11 @@ ContextLook contextLook( void )
 	look.usable = FALSE;
 	look.target.obj = NULL;
 	look.target.aim = AIM_NONE;
+	look.main = GameMessage::MSG_INVALID;
 	if (watching())
 		return look;
+	// what the main key does to the thing under the crosshair, read once a frame with the rest
+	look.main = mainTargetOrder( CommandTranslator::EVALUATE_ONLY );
 	look.glyph = GLYPH_CONTEXT;
 	look.label = word( "GUI:TouchContext" );
 	if (laneMatch())
@@ -4878,6 +4905,22 @@ void drawArc( const ContextLook &context )
 			Glyph glyph = place ? GLYPH_BUILD : army ? GLYPH_ARMY : repair ? GLYPH_REPAIR : (building || rally) ? GLYPH_RALLY : GLYPH_ATTACK;
 			const char *key = place ? "GUI:TouchPlace" : army ? "GUI:TouchSelectArmy" : repair ? "GUI:TouchRepair"
 				: (building || rally) ? "GUI:TouchRally" : "GUI:TouchAttack";
+			if (context.main == GameMessage::MSG_ENTER)
+			{
+				glyph = GLYPH_GARRISON;
+				key = "GUI:TouchGarrison";
+			}
+			else if (context.main == GameMessage::MSG_DO_ATTACK_OBJECT)
+			{
+				// focus fire: a red ring round the crosshair, so it is told from the attack move at a glance
+				const ICoord2D centre = crosshair();
+				drawRing( centre.x, centre.y, px( 15.0f ), 3.0f * dpPixels(), GameMakeColor( 240, 70, 50, 255 ) );
+			}
+			else if (context.main != GameMessage::MSG_INVALID)
+			{
+				glyph = GLYPH_CAPTURE;
+				key = "GUI:TouchCapture";
+			}
 			if (laneMatch())
 			{
 				// a unit under the crosshair with nothing held is picked up to move; anything held goes down

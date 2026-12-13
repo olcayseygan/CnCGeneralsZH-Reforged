@@ -12546,8 +12546,9 @@ TEST(touch_fan_title_keeps_the_price_whole)
 	for (Int i = 0; tailWhole && i < tail.getLength(); ++i)
 		tailWhole = cut.getCharAt( cutLength - tail.getLength() + i ) == tail.getCharAt( i );
 	CHECK( tailWhole );
-	// room for the price and no letter of the name: the price alone
+	// room for the price and no letter of the name, or two letters and the ellipsis ("CO…"): the price alone
 	CHECK( TouchControls_fitFanTitle( name, price, 95, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ) == price );
+	CHECK( TouchControls_fitFanTitle( name, price, 120, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ) == price );
 	CHECK( TouchControls_fitFanTitle( name, price, 60, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ) == price );
 	// no price (a power): the name alone, shortened like any
 	CHECK( TouchControls_fitFanTitle( name, UnicodeString::TheEmptyString, 400, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ) == name );

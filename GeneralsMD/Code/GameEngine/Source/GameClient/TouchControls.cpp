@@ -234,6 +234,7 @@ const Real RADIAL_TOP = 6.0f;						///< no item nearer the screen's top than thi
 const Real RADIAL_NAME_GAP = 10.0f;			///< from an item's rim to its name's tag: at 6 a corner tag read as touching the rim
 const Real TITLE_HEIGHT = 40.0f;				///< TouchFanTitle, hanging from the screen's top
 const Real TITLE_PAD = 24.0f;
+const Real TITLE_PAD_LEAST = 16.0f;			///< what a title that fills its slot keeps of the pad each side: the plate's bevel
 const Real TITLE_DP = 14.0f;
 const Real NAMEPLATE_DROP = 28.0f;			///< a ring key's name, this far under its centre
 const Real NAMEPLATE_PAD = 10.0f;
@@ -5689,17 +5690,25 @@ Int titleWidth( const UnicodeString &text, void * )
 	return width;
 }
 
-/// the title plate's words for `item`, fitted to titleSlot: only the name is shortened, and with no room
-/// for it the price stands alone
+/// the title plate's words for `item`, fitted to titleSlot less TITLE_PAD_LEAST a side: only the name is
+/// shortened, and with no room for it the price stands alone.  An aimed power's name has the same room
+/// and is cut only where it would reach the money or the top right plates
 UnicodeString fittedTitle( const Item &item )
 {
 	const IRegion2D slot = titleSlot();
-	return TouchControls_fitFanTitle( itemLabel( item ), priceOf( item ), slot.hi.x - slot.lo.x - 2 * px( TITLE_PAD ),
+	return TouchControls_fitFanTitle( itemLabel( item ), priceOf( item ), slot.hi.x - slot.lo.x - 2 * px( TITLE_PAD_LEAST ),
 		TheGlobalData->m_textLanguage, titleWidth, NULL );
 }
 
-/// TouchFanTitle's plate for `title` (fittedTitle's), on the middle of titleSlot and never wider; a price
-/// alone in a narrow slot takes some of the pad
+/* What the last drawing pass showed of the lit item, for a drill on the -control port: its tag with the
+	 price beside the item, the title plate at the top when that tag found no clear side or a power is
+	 aimed, and whether the price was drawn red. */
+IRegion2D theLitTagBox, theTitleBox;
+Bool theLitTagShown = FALSE, theTitleShown = FALSE, theLitShort = FALSE;
+Int theLitCost = 0;
+
+/// TouchFanTitle's plate for `title` (fittedTitle's), on the middle of titleSlot and never wider; a title
+/// that fills the slot keeps only TITLE_PAD_LEAST of the pad
 IRegion2D fanTitlePlate( const UnicodeString &title )
 {
 	DisplayString *text = textOf( TEXT_TITLE, title, TITLE_DP );
@@ -5722,12 +5731,9 @@ void drawFanTitle( const Item &item )
 	if (!drawThree( "TouchFanTitle", plate ))
 		drawPlate( plate );
 	text->draw( (plate.lo.x + plate.hi.x - width) / 2, (plate.lo.y + plate.hi.y - height) / 2, WHITE, SHADOW );
+	theTitleShown = TRUE;
+	theTitleBox = plate;
 }
-
-/* What the last drawFan pass showed of the lit item, for a drill on the -control port: its tag with the
-	 price beside the item, and the title plate at the top when that tag found no clear side. */
-IRegion2D theLitTagBox, theTitleBox;
-Bool theLitTagShown = FALSE, theTitleShown = FALSE;
 
 /// the lit item's tag, name and price: the name as every tag's, the price after it, red when the purse,
 /// less what is on its way, cannot pay it
@@ -5739,7 +5745,9 @@ void drawLitTag( Int slot, const Item &item, const IRegion2D &box, Bool dim )
 	theTexts[ slot ]->getSize( &width, &height );
 	UnicodeString tail = priceJoiner();
 	tail.concat( priceOf( item ) );
-	const Color ink = shortOf( item ) ? GameMakeColor( 255, 110, 90, 255 ) : dim ? DIM : WHITE;
+	theLitShort = shortOf( item );
+	theLitCost = item.cost;
+	const Color ink = theLitShort ? GameMakeColor( 255, 110, 90, 255 ) : dim ? DIM : WHITE;
 	textOf( TEXT_LIT_PRICE, tail, LABEL_DP )->draw( box.lo.x + px( TAG_PAD_ACROSS ) + width, box.lo.y + px( TAG_PAD_DOWN ), ink, SHADOW );
 }
 
@@ -5780,7 +5788,6 @@ void logFanLayout( const FanView &view )
 	 level two), level two, their counts and names, and the lit item's name on the title plate. */
 void drawFan( void )
 {
-	theLitTagShown = theTitleShown = FALSE;
 	if (theFan.key == CONTROL_NONE || (!theFan.sticky && !heldPastTap( grabOn( theFan.key ) )))
 		return;
 	const FanView view = viewFan();
@@ -5867,7 +5874,8 @@ void drawFan( void )
 			 wrong item).  The side is the one facing away from the key, along the level's own direction (its
 			 items' directions summed), whose tags meet the least in `clear` and stand nearest their own
 			 items, the first in facingSides' rank on a tie.  The safe area's edge pushing a tag back over
-			 its own item counts as meeting it, so another side wins. */
+			 its own item counts as meeting it, so another side wins.  The trial weighs the plain names, the
+			 lit one's price left out, so the column holds still while the thumb slides from item to item. */
 		const Ring &ring = view.ring[ level ];
 		Real acrossSum = 0.0f, downSum = 0.0f;
 		for (Int place = 0; place < ring.count; ++place)
@@ -5884,10 +5892,8 @@ void drawFan( void )
 			Int faults = 0;
 			for (Int place = 0; place < ring.count; ++place)
 			{
-				const Item &item = view.shown[ level ].items[ place ];
-				const Bool isLit = level == theFan.litLevel && place == theFan.litPlace;
-				const IRegion2D tag = isLit ? nameTag( TEXT_LIT_TAG, fanTitle( item ), ring.centre[ place ], theNameSides[ order[ i ] ] )
-					: nameTag( TEXT_RADIAL_NAME + level * RADIAL_MOST + place, itemLabel( item ), ring.centre[ place ], theNameSides[ order[ i ] ] );
+				const IRegion2D tag = nameTag( TEXT_RADIAL_NAME + level * RADIAL_MOST + place, itemLabel( view.shown[ level ].items[ place ] ),
+					ring.centre[ place ], theNameSides[ order[ i ] ] );
 				faults += nameFaults( trial, tag, ring.centre[ place ], theNameSides[ order[ i ] ] );
 				keepClearOf( trial, tag );
 			}
@@ -5903,15 +5909,16 @@ void drawFan( void )
 			const Int slot = level * RADIAL_MOST + place;
 			const UnicodeString label = itemLabel( item );
 			const Bool dim = !item.usable || (level == 0 && second);
-			// the lit item's tag carries its price beside it, where the thumb is, on the first side clear of
-			// everything; with none the name goes alone as any other, and the title plate takes the price
+			// the lit item's tag carries its price beside it, where the thumb is: on the column's side, else the
+			// first clear one in the level's facing order; with none the name goes alone as any other, and the
+			// title plate takes the price
 			const Bool isLit = level == theFan.litLevel && place == theFan.litPlace;
 			if (isLit)
 			{
 				const UnicodeString title = fanTitle( item );
 				IRegion2D tag = nameTag( TEXT_LIT_TAG, title, ring.centre[ place ], theNameSides[ bestSide ] );
-				for (Int side = 0; side < NAME_SIDES && meetings( clear, tag ) > 0; ++side)
-					tag = nameTag( TEXT_LIT_TAG, title, ring.centre[ place ], theNameSides[ side ] );
+				for (Int i = 0; i < NAME_SIDES && meetings( clear, tag ) > 0; ++i)
+					tag = nameTag( TEXT_LIT_TAG, title, ring.centre[ place ], theNameSides[ order[ i ] ] );
 				if (meetings( clear, tag ) == 0)
 				{
 					keepClearOf( clear, tag );
@@ -5942,12 +5949,8 @@ void drawFan( void )
 		}
 	}
 	theLitTagShown = litTagDrawn;
-	theTitleShown = lit != NULL && !litTagDrawn;
-	if (theTitleShown)
-	{
+	if (lit != NULL && !litTagDrawn)
 		drawFanTitle( *lit );
-		theTitleBox = fanTitlePlate( fittedTitle( *lit ) );
-	}
 }
 
 /// BAĞLAM's glyph small over the target it would act on
@@ -6586,15 +6589,21 @@ Int TouchControls_fanItems( ICoord2D *centres, Int most )
 	return count;
 }
 
-Bool TouchControls_fanPrice( IRegion2D *litTag, IRegion2D *title, IRegion2D *money )
+Bool TouchControls_fanPrice( IRegion2D *litTag, IRegion2D *title, IRegion2D *money, Bool *shortOfIt, Int *cost )
 {
 	*money = moneyPlate();
 	litTag->lo.x = litTag->lo.y = litTag->hi.x = litTag->hi.y = 0;
 	*title = *litTag;
-	if (!fanShown())
+	*shortOfIt = FALSE;
+	*cost = 0;
+	if (!fanShown() && !aiming())
 		return FALSE;
 	if (theLitTagShown)
+	{
 		*litTag = theLitTagBox;
+		*shortOfIt = theLitShort;
+		*cost = theLitCost;
+	}
 	if (theTitleShown)
 		*title = theTitleBox;
 	return TRUE;
@@ -6611,7 +6620,15 @@ UnicodeString TouchControls_fitFanTitle( const UnicodeString &name, const Unicod
 	if (room > 0)
 	{
 		UnicodeString title = UIStyle::abbreviate( name, UnicodeString::TheEmptyString, room, language, measure, context );
-		if (measure( title, context ) <= room)
+		// a name cut to one or two letters ("CO…", "S…" in a 4:3 tablet's slot) says nothing the item's own
+		// tag does not; the price goes alone then
+		Int letters = 0;
+		for (Int i = 0; i < title.getLength(); ++i)
+		{
+			const WideChar c = title.getCharAt( i );
+			letters += c != u' ' && c != u'.' && c != (WideChar)0x2026 ? 1 : 0;
+		}
+		if (letters >= 3 && measure( title, context ) <= room)
 		{
 			title.concat( tail );
 			return title;
@@ -7422,6 +7439,8 @@ Real TouchControls_stickResponse( Real push )
 void TouchControls_draw( void )
 {
 	++theDrawPass;		// BAĞLAM's aim is found again, once for this pass
+	theLitTagShown = theTitleShown = theLitShort = FALSE;
+	theLitCost = 0;
 	noticeNewMatch();
 	if (matchShown())
 	{

@@ -18,6 +18,9 @@
               ones of each.  Last, CONTEXT snaps to a Ranger 12 dp off the crosshair and sends the selected
               humvee at it, where a stealthed Jarmen Kell leaves it dim.
               TOUCH_DRILL_SHOTS=1 in the environment saves stills of the main key's face on the way.
+  fan-price   the Android layout's prices alone: BUILD's fan rested on the Cold Fusion Reactor, its tag read for
+              the price and its colour against the purse, then the first power POWERS offers aimed and its
+              name's plate checked clear of the money (buy one with a -scenario purchase first).
 
 Start the game first, for example
   generals.exe -touch pc -win -xres 1600 -yres 720 -quickstart -noshellmap -randommap 7 -autoskirmish 4
@@ -74,6 +77,7 @@ FOCUS_DOWN = -68			# world y from the camera's point to the ground under the scr
 FOCUS_SEEN_SECONDS = 0.8	# from the crosshair's enemy spawning to its being seen and drawn
 FOCUS_ENGAGE_SECONDS = 0.4	# from the near enemy spawning to our humvee firing on it
 SHOTS = bool(os.environ.get("TOUCH_DRILL_SHOTS"))	# set: the game saves a still at the views worth checking
+FALLBACK = bool(os.environ.get("TOUCH_DRILL_FALLBACK"))	# set: the build keeps the lit tag off, the title plate stands in
 # the main key on a building: a Ranger rides into a civilian pub (GARRISON), a Black Lotus takes an enemy barracks
 # (CAPTURE), each spawned on buildable ground found near the crosshair and panned under it
 GARRISON_RIDER = "AmericaInfantryRanger"
@@ -267,7 +271,8 @@ def two_thumbs(control, width, height):
     money_before = control.send("objects 0")["money"]
     path = [(round(build_key[0] + x * dp), round(build_key[1] + y * dp)) for x, y in BUILD_PATH_DP]
     priced = []
-    glide(control, build_key, path, rest=FAN_REST_SECONDS, before_up=lambda: priced.append(fan_price(control, path[-1], dp)))
+    glide(control, build_key, path, rest=FAN_REST_SECONDS,
+          before_up=lambda: priced.append(fan_price(control, path[-1], dp, money_before)))
     failures += report(*priced[0])
     time.sleep(0.5)
     # with the ghost up the arc is BUILD, CANCEL and PLACE only: MOVE's spot neither orders nor drops the ghost
@@ -303,20 +308,77 @@ def meets(a, b):
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
-def fan_price(control, lit_at, dp):
-    """With the thumb resting on BUILD's Cold Fusion Reactor: the lit item's price stands on its tag beside it, no
-    title plate at the top, and the tag clear of the money's plate.  A (name, passed, detail) for report."""
+def fan_price(control, lit_at, dp, purse):
+    """With the thumb resting on BUILD's Cold Fusion Reactor: the lit item's price stands on its tag beside it, red
+    exactly when it costs more than `purse` (nothing is on its way to a site here), no title plate at the top, and
+    the tag clear of the money's plate.  A build whose tag is kept off (FALLBACK) draws the title plate instead,
+    which has to stand right of the money and clear of it.  A (name, passed, detail) for report."""
     if SHOTS:
         control.send("screenshot")		# the lit item's tag, name and price, beside the item and the money clear
         time.sleep(0.5)
     status = control.send("status")
     tag, title, money = status.get("litTag"), status.get("title"), status.get("money")
-    name = "the lit item's price stands by it, the money uncovered"
+    short, cost = status.get("litShort"), status.get("litCost", 0)
     if tag is None or money is None:
-        return name, False, "no fan up"
+        return "the lit item's price", False, "no fan up"
+    if FALLBACK:
+        passed = any(title) and not any(tag) and not meets(title, money) and title[0] >= money[2]
+        return "the fallback title stands right of the money", passed, f"title {title}, money {money}"
     near = any(tag) and max(tag[0] - lit_at[0], lit_at[0] - tag[2], tag[1] - lit_at[1], lit_at[1] - tag[3]) <= 60 * dp
-    passed = near and not any(title) and not meets(tag, money)
-    return name, passed, f"tag {tag}, title {title}, money {money}, item at {lit_at}"
+    passed = near and not any(title) and not meets(tag, money) and cost > 0 and short == (cost > purse)
+    return ("the lit item's price stands by it, the money uncovered", passed,
+            f"tag {tag}, title {title}, money {money}, item at {lit_at}, ${cost} {'red' if short else 'white'} on ${purse}")
+
+
+def aimed_title(control, powers_key, stop_key):
+    """POWERS held into its fan, the thumb onto its first power and lifted: the power is aimed, its name on the
+    title plate at the top right of the money and clear of it.  STOP then puts the aim away."""
+    control.send(f"touch down 1 {powers_key[0]} {powers_key[1]}")
+    time.sleep(IDLE_FAN_OPEN_SECONDS)
+    items = control.send("status").get("fan", [])
+    if not items:
+        control.send("touch up 1")
+        return report("an aimed power's name stands right of the money", False, "POWERS opened no fan")
+    item = items[0]
+    for step in range(1, FLICK_STEPS + 1):
+        control.send(f"touch move 1 {powers_key[0] + (item[0] - powers_key[0]) * step // FLICK_STEPS} "
+                     f"{powers_key[1] + (item[1] - powers_key[1]) * step // FLICK_STEPS}")
+        time.sleep(FLICK_SECONDS / FLICK_STEPS)
+    time.sleep(FAN_REST_SECONDS)
+    control.send(f"touch up 1 {item[0]} {item[1]}")
+    time.sleep(0.5)
+    if SHOTS:
+        control.send("screenshot")		# the aimed power's name on the title plate
+        time.sleep(0.5)
+    status = control.send("status")
+    title, money = status.get("title") or [0, 0, 0, 0], status.get("money") or [0, 0, 0, 0]
+    control.send(f"touch hold 1 {stop_key[0]} {stop_key[1]} {TAP_MS}")
+    time.sleep(0.5)
+    return report("an aimed power's name stands right of the money", any(title) and not meets(title, money) and title[0] >= money[2],
+                  f"title {title}, money {money}, power at {item}")
+
+
+def fan_price_drill(control, width, height):
+    """BUILD's fan rested on the Cold Fusion Reactor, then a power aimed: what fan_price and aimed_title check.  A
+    game started with -startingcash 500 shows the price red; one with an A-10 strike bought (a -scenario purchase)
+    has a power to aim; TOUCH_DRILL_FALLBACK=1 for a build that keeps the lit tag off and draws the title."""
+    dp = min(height / DP_PER_HEIGHT, width / DP_PER_WIDTH)
+    if dp_cap > 0:
+        dp = min(dp, dp_cap)
+    stick = (round((36 + 8 + 60) * dp), round(height - (18 + 48 + 8 + 60) * dp))
+    build_key = (round(width - 166 * dp), round(height - 342 * dp))
+    powers_key = (round(width - 292 * dp), round(height - 62 * dp))
+    stop_key = (round(width - 76 * dp), round(height - 262 * dp))
+    stick_pan(control, stick, (0, -round(50 * dp)))
+    purse = control.send("objects 0")["money"]
+    path = [(round(build_key[0] + x * dp), round(build_key[1] + y * dp)) for x, y in BUILD_PATH_DP]
+    priced = []
+    glide(control, build_key, path, rest=FAN_REST_SECONDS, before_up=lambda: priced.append(fan_price(control, path[-1], dp, purse)))
+    failures = report(*priced[0])
+    time.sleep(0.5)
+    control.send(f"touch hold 1 {stop_key[0]} {stop_key[1]} {TAP_MS}")		# the ghost put away
+    time.sleep(0.5)
+    return failures + aimed_title(control, powers_key, stop_key)
 
 
 def idle_fan_pick(control, idle_key, place):
@@ -826,7 +888,7 @@ def glide(control, key, path, rest=0.0, before_up=None):
     control.send("touch up 1")
 
 
-DRILLS = {"one-finger": one_finger, "two-thumbs": two_thumbs}
+DRILLS = {"one-finger": one_finger, "two-thumbs": two_thumbs, "fan-price": fan_price_drill}
 
 
 def main(argv):

@@ -109,13 +109,14 @@ Int TouchControls_permanentRects( Int width, Int height, IRegion2D *rects, Int m
 Int TouchControls_fanItems( ICoord2D *centres, Int most );
 
 /// What the last drawing pass showed of the open fan's lit item, in screen pixels: its tag with the price
-/// beside it into `litTag`, the title plate at the top (drawn only when that tag found no clear side) into
-/// `title`, each all zero when not drawn, and the money's plate into `money`.  FALSE with no fan up
-Bool TouchControls_fanPrice( IRegion2D *litTag, IRegion2D *title, IRegion2D *money );
+/// beside it into `litTag`, the title plate at the top (drawn when that tag found no clear side, or for an
+/// aimed power) into `title`, each all zero when not drawn, and the money's plate into `money`; whether the
+/// tag's price was drawn red and that price into `shortOfIt` and `cost`.  FALSE with no fan up and no aim
+Bool TouchControls_fanPrice( IRegion2D *litTag, IRegion2D *title, IRegion2D *money, Bool *shortOfIt, Int *cost );
 
 /// The fan's title for an item named `name` costing `price` ("$1,000", empty for none), fitted to `widest`
-/// pixels as `measure` measures: whole, else the name shortened (UIStyle::abbreviate) before " · price",
-/// else the price alone, since the name stands on the item's own tag
+/// pixels as `measure` measures: whole, else the name shortened (UIStyle::abbreviate, three letters at the
+/// least) before " · price", else the price alone, since the name stands on the item's own tag
 UnicodeString TouchControls_fitFanTitle( const UnicodeString &name, const UnicodeString &price, Int widest, Int language,
 	Int (*measure)( const UnicodeString &text, void *context ), void *context );
 

@@ -923,12 +923,15 @@ static void replyStatus( void )
 	// where the fan's lit item shows its price (its tag, or the title plate at the top) and the money's plate,
 	// so a drill can tell the price stands by the item and nothing covers the money
 	IRegion2D litTag, title, money;
-	if (TouchControls_fanPrice( &litTag, &title, &money ))
+	Bool litShort = FALSE;
+	Int litCost = 0;
+	if (TouchControls_fanPrice( &litTag, &title, &money, &litShort, &litCost ))
 	{
-		char pricePiece[ 160 ];
-		snprintf( pricePiece, sizeof( pricePiece ), ",\"litTag\":[%d,%d,%d,%d],\"title\":[%d,%d,%d,%d],\"money\":[%d,%d,%d,%d]",
+		char pricePiece[ 224 ];
+		snprintf( pricePiece, sizeof( pricePiece ), ",\"litTag\":[%d,%d,%d,%d],\"title\":[%d,%d,%d,%d],\"money\":[%d,%d,%d,%d],"
+			"\"litShort\":%s,\"litCost\":%d",
 			litTag.lo.x, litTag.lo.y, litTag.hi.x, litTag.hi.y, title.lo.x, title.lo.y, title.hi.x, title.hi.y,
-			money.lo.x, money.lo.y, money.hi.x, money.hi.y );
+			money.lo.x, money.lo.y, money.hi.x, money.hi.y, litShort ? "true" : "false", litCost );
 		fan += pricePiece;
 	}
 	// how many drawables are selected, so a script can tell whether a click on the world reached it

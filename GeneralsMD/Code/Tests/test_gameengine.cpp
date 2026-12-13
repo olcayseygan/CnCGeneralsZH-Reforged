@@ -12548,6 +12548,24 @@ TEST(touch_sheet_fills_the_safe_area)
 	CHECK_EQ( n.body.hi.x, 1780 );
 	CHECK_EQ( TouchBox::sheetKey( n, 0 ).hi.x, 1780 );
 
+	// a 2560x1600 tablet with the device's dp cap (1.788 pixels): the sheet still fills the safe area, its
+	// bar, BACK, key row and main key keep a phone's dp, and the body takes the rest (about 700 dp of it)
+	DeviceInsets &insets = TheDeviceInsets();
+	const Real savedCap = insets.pixelsPerDpCap;
+	insets.pixelsPerDpCap = TouchUI_pixelsPerDpCapFor( 2.0f, 1600, 1600 );
+	const TouchBox::Sheet t = TouchBox::sheetOn( 2560, 1600, 64, 0, 64, 0, TRUE );
+	const Real tabletDp = TouchUI_pixelsPerDpOn( 2560, 1600 );
+	insets.pixelsPerDpCap = savedCap;
+	CHECK_EQ( t.whole.lo.x, 64 );
+	CHECK_EQ( t.whole.hi.x, 2496 );
+	CHECK_EQ( t.whole.hi.y, 1600 );
+	CHECK_EQ( t.back.hi.y - t.back.lo.y, 86 );
+	CHECK_NEAR( ( t.keys.hi.y - t.keys.lo.y ) / tabletDp, TOUCH_PRIMARY_KEY_DP, 1.0f );
+	CHECK_NEAR( ( TouchBox::sheetKey( t, 0 ).hi.x - TouchBox::sheetKey( t, 0 ).lo.x ) / tabletDp, TOUCH_PRIMARY_KEY_WIDTH_DP, 1.0f );
+	CHECK_NEAR( t.barBottom / tabletDp, s.barBottom / TouchUI_pixelsPerDpOn( 2400, 1080 ), 1.0f );
+	CHECK_EQ( TouchBox::sheetKey( t, 0 ).hi.x, t.body.hi.x );
+	CHECK( ( t.body.hi.y - t.body.lo.y ) / tabletDp > 650.0f );
+
 	// no keys: the body runs to the foot and the row has no height
 	const TouchBox::Sheet bare = TouchBox::sheetOn( 2400, 1080, 84, 0, 84, 0, FALSE );
 	CHECK_EQ( bare.body.hi.y, 1061 );
@@ -12616,6 +12634,26 @@ TEST(touch_seat_sheet_holds_the_rows_boxes)
 	CHECK_EQ( label.lo.x, right.lo.x );
 	CHECK_EQ( label.lo.y, s.body.lo.y + 2 * ( band + box + s.gap ) );
 	CHECK( field.hi.y <= s.body.hi.y );
+
+	/* A 2560x1600 tablet with the device's dp cap: the sheet's boxes are dp like the words and insets the
+		 room draws in them (roomFieldPx is dp too), so a computer's six fields stand 48 to 72 dp tall, 86 to
+		 129 pixels, where the room's own board grows with the screen. */
+	DeviceInsets &insets = TheDeviceInsets();
+	const Real savedCap = insets.pixelsPerDpCap;
+	insets.pixelsPerDpCap = TouchUI_pixelsPerDpCapFor( 2.0f, 1600, 1600 );
+	const TouchBox::Sheet t = TouchBox::sheetOn( 2560, 1600, 64, 0, 64, 0, FALSE );
+	const Int tabletBand = TouchUI_dpOn( 28.0f, 2560, 1600 ), tabletBox = TouchUI_dpOn( TOUCH_TARGET_DP, 2560, 1600 );
+	const Real tabletDp = TouchUI_pixelsPerDpOn( 2560, 1600 );
+	insets.pixelsPerDpCap = savedCap;
+	CHECK_EQ( tabletBox, 86 );
+	for( Int i = 0; i < 6; ++i )
+	{
+		LobbySeatSheetPlace( t.body, i, 6, t.gap, tabletBand, tabletBox, &label, &field );
+		const Real tall = ( field.hi.y - field.lo.y ) / tabletDp;
+		CHECK( tall >= TOUCH_TARGET_DP - 0.5f );
+		CHECK( tall <= TOUCH_TARGET_DP * 1.5f + 0.5f );
+		CHECK( field.hi.y <= t.body.hi.y );
+	}
 }
 
 /** The seat sheet as drawn (LobbySeatSheetPlace): an odd count's first field runs the body's whole

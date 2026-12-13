@@ -323,6 +323,36 @@ TEST(end_screen_touch_board_meets_the_spec_sizes)
 	const TouchBoard lifted = touchPhone( 2400, 56 );
 	CHECK( lifted.keysBottom < b.keysBottom );
 	CHECK_EQ( lifted.keysTop, lifted.keysBottom - TOUCH_KEY_HEIGHT );
+
+	// a 2560x1600 tablet with the device's dp cap (1.788 pixels): a unit keeps a phone's pixels and the
+	// board has more of them, 1591 x 995 where every board before was 512 high, and still holds together
+	DeviceInsets &insets = TheDeviceInsets();
+	const Real savedCap = insets.pixelsPerDpCap;
+	insets.pixelsPerDpCap = TouchUI_pixelsPerDpCapFor( 2.0f, 1600, 1600 );
+	const TouchBoard t = EndScreen::touchBoard( 2560, 1600, 64, 64, 0, 0 );
+	insets.pixelsPerDpCap = savedCap;
+	CHECK_NEAR( t.unit, 1.788f * TOUCH_UNIT_DP, 0.01f );
+	CHECK_NEAR( t.width, 1591, 2 );
+	CHECK_NEAR( t.height, 995, 2 );
+	CHECK_EQ( t.left, 40 );
+	CHECK_EQ( t.right, t.width - 40 );
+	CHECK_EQ( t.top, TOUCH_EDGE );
+	CHECK_EQ( t.keysBottom, t.height - TOUCH_EDGE );
+	CHECK( t.contentBottom - t.contentTop > b.contentBottom - b.contentTop );
+	// the keys and tabs keep their unit sizes at the board's own edges
+	Int x0, x1;
+	touchKeyRect( t, 0, 3, x0, x1 );
+	CHECK_EQ( x1, t.right );
+	CHECK_EQ( x1 - x0, TOUCH_KEY_PRIMARY );
+	touchKeyRect( t, 2, 3, x0, x1 );
+	CHECK_EQ( x1 - x0, TOUCH_KEY_SECONDARY );
+	touchTabRect( t, 3, 4, x0, x1 );
+	CHECK_EQ( x1, t.right );
+	CHECK_EQ( x1 - x0, TOUCH_TAB_WIDTH );
+	touchTabRect( t, 0, 4, x0, x1 );
+	CHECK( x0 - t.left >= TOUCH_TITLE_LEAST );
+	// six Direct Strike seats fit its taller content with the tallest rows
+	CHECK_EQ( touchDirectStrikeRow( 6, t.contentBottom - t.contentTop ), TOUCH_DS_ROW_MOST );
 }
 
 TEST(end_screen_touch_keys_primary_right_secondaries_left)

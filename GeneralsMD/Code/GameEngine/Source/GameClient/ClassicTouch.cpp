@@ -40,15 +40,12 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/Shell.h"
 #include "GameClient/TouchInput.h"
+#include "GameClient/TouchTrace.h"
 #include "GameClient/View.h"
 #include "GameLogic/GameLogic.h"
 #include "Lib/Clock.h"
 
 #include <math.h>
-
-#ifdef __ANDROID__
-#include <android/log.h>
-#endif
 
 namespace {
 
@@ -336,20 +333,6 @@ ICoord2D touchPixel( Int x, Int y )
 	return p;
 }
 
-// Reforged Mobile Classic @port 13/12/2026 The same short trace MYSOREZ writes: what the touch
-// layer decided, so a device log can tell a tap from a hold and a button press from a map click.
-// On Android it goes to logcat (tag gxtouch): the app's stderr is discarded there, and the
-// engine log is a no-op in release builds.
-void trace( const char *what, Int a = 0, Int b = 0, Int c = 0 )
-{
-#ifdef __ANDROID__
-	__android_log_print( ANDROID_LOG_INFO, "gxtouch", "%s %d %d %d", what, a, b, c );
-#else
-	fprintf( stderr, "[gxtouch] %s %d %d %d\n", what, a, b, c );
-	fflush( stderr );
-#endif
-}
-
 void pushMousePosition( Int x, Int y )
 {
 	if( TheMessageStream == NULL )
@@ -476,7 +459,7 @@ void panReleaseVelocity( UnsignedInt liftMs, Real &velX, Real &velY )
 
 void handleFingerDown( Int64 fingerID, Int px, Int py )
 {
-	trace( "down", px, py, (Int)fingerID );
+	touchTrace( "down", px, py, (Int)fingerID );
 	if( s_touch.phase == TouchState::IDLE || s_touch.phase == TouchState::MOMENTUM )
 	{
 		// A finger landing directly on a GUI window skips the PENDING classification and gets
@@ -508,7 +491,9 @@ void handleFingerDown( Int64 fingerID, Int px, Int py )
 			s_touch.downY = s_touch.lastY = py;
 			s_touch.downTicks = Clock_Milliseconds();
 			pushMousePosition( px, py );
-			trace( "ui_down", px, py, 0 );
+			// Window identity, status (the enabled bit is WIN_STATUS_ENABLED) and style.
+			touchTrace( "hit", touchPtr( uiHit ), (Int)uiHit->winGetStatus(), (Int)uiHit->winGetStyle() );
+			touchTrace( "ui_down", px, py, 0 );
 
 			// Command buttons act on the DOWN (WIN_STATUS_ON_MOUSE_DOWN), so no handling of
 			// the release could take it back.  A finger cannot hover, so the hold is its only
@@ -781,7 +766,7 @@ void handleFingerUp( Int64 fingerID, Bool canceled, Int px, Int py, UnsignedInt 
 				break;
 
 			const UnsignedInt heldMs = Clock_Milliseconds() - s_touch.downTicks;
-			trace( "pending_up", (Int)heldMs, s_touch.downX, s_touch.downY );
+			touchTrace( "pending_up", (Int)heldMs, s_touch.downX, s_touch.downY );
 
 			// A long press on the minimap moves the camera there instead.  Tested BEFORE the
 			// deselect branch and before the window-manager replay, because both would
@@ -848,7 +833,7 @@ void handleFingerUp( Int64 fingerID, Bool canceled, Int px, Int py, UnsignedInt 
 				nowhere.y = -1;
 				TheWindowManager->winProcessMouseEvent( GWM_MOUSE_POS, &nowhere, NULL );
 
-				trace( "wm", (Int)usedDown, (Int)usedUp, (Int)heldMs );
+				touchTrace( "wm", (Int)usedDown, (Int)usedUp, (Int)heldMs );
 				if( usedDown == WIN_INPUT_USED || usedUp == WIN_INPUT_USED )
 					break;
 			}
@@ -876,7 +861,7 @@ void handleFingerUp( Int64 fingerID, Bool canceled, Int px, Int py, UnsignedInt 
 			}
 			else
 			{
-				trace( "tap", s_touch.downX, s_touch.downY, isDoubleTap ? 1 : 0 );
+				touchTrace( "tap", s_touch.downX, s_touch.downY, isDoubleTap ? 1 : 0 );
 				TouchInput::tap( s_touch.downX, s_touch.downY );
 			}
 
@@ -1055,7 +1040,7 @@ void handleFingerUp( Int64 fingerID, Bool canceled, Int px, Int py, UnsignedInt 
 					TouchInput::withdrawReadButtonPress();
 				pushMouseButton( GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP, s_touch.downX, s_touch.downY );
 			}
-			trace( "ui_up", s_touch.deferredPress ? 1 : 0, readHold ? 1 : 0, canceled ? 1 : 0 );
+			touchTrace( "ui_up", s_touch.deferredPress ? 1 : 0, readHold ? 1 : 0, canceled ? 1 : 0 );
 			s_touch.deferredPress = FALSE;
 
 			pushPointerGone();

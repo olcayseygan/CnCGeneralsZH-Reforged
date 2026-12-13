@@ -44,6 +44,7 @@
 #include "GameClient/Gadget.h"
 #include "GameClient/GameWindowGlobal.h"
 #include "GameClient/GadgetListBox.h"
+#include "GameClient/TouchTrace.h"
 #include "GameClient/GadgetComboBox.h"
 #include "GameClient/GadgetTabControl.h"
 #include "GameClient/GadgetProgressBar.h"
@@ -760,7 +761,16 @@ WindowMsgHandledType GameWindowManager::winSendInputMsg( GameWindow *window,
 	if( msg != GWM_DESTROY && BitTest( window->m_status, WIN_STATUS_DESTROYED ) )
 		return MSG_IGNORED;
 
-	return window->m_input( window, msg, mData1, mData2 );
+	const WindowMsgHandledType handled = window->m_input( window, msg, mData1, mData2 );
+
+	// Reforged Mobile Classic @port 14/12/2026 The dispatch and consumption stage of the
+	// touch lifecycle: which window got which input message, and whether it used it.
+	// Mouse positions and enter/leave are left out -- they fire every frame and carry no
+	// button decision.
+	if( msg != GWM_MOUSE_POS && msg != GWM_MOUSE_ENTERING && msg != GWM_MOUSE_LEAVING )
+		touchTrace( "wmi", touchPtr( window ), (Int)msg, (Int)handled );
+
+	return handled;
 
 }  // end winSendInputMsg
 

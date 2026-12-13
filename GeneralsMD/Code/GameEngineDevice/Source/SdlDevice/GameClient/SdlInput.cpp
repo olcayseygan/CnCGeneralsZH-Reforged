@@ -26,6 +26,7 @@
 #include "GameClient/Display.h"
 #include "GameClient/IMEManagerPosix.h"
 #include "GameClient/TouchControls.h"
+#include "GameClient/TouchTrace.h"
 #include "SdlDevice/GameClient/SdlInput.h"
 #include "SdlDevice/GameClient/SdlKeyTable.h"
 #include "SdlDevice/GameClient/SdlKeyboard.h"
@@ -127,6 +128,13 @@ void touchFinger( const SDL_TouchFingerEvent &finger, Uint32 type )
 			case SDL_EVENT_FINGER_UP:			classic = CLASSIC_TOUCH_FINGER_UP; break;
 			case SDL_EVENT_FINGER_CANCELED:	classic = CLASSIC_TOUCH_FINGER_CANCELED; break;
 			default: break;		// SDL_EVENT_FINGER_MOTION
+		}
+		// The lifecycle's first two stages: the SDL window coordinate and the game pixel it
+		// became. Only down and up -- motion would flood the log.
+		if( classic != CLASSIC_TOUCH_FINGER_MOTION )
+		{
+			touchTrace( "map", (Int)( finger.x * windowWidth ), (Int)( finger.y * windowHeight ), (Int)classic );
+			touchTrace( "px", x, y, (Int)classic );
 		}
 		ClassicTouch_handleFinger( (Int64)finger.fingerID, classic, x, y,
 			(UnsignedInt)( finger.timestamp / 1000000ULL ) );

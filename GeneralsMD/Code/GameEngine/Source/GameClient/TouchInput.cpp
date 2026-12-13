@@ -46,27 +46,12 @@
 #include "GameClient/SelectionInfo.h"
 #include "GameClient/SelectionXlat.h"
 #include "GameClient/TouchInput.h"
+#include "GameClient/TouchTrace.h"
 #include "GameClient/View.h"
 #include "GameLogic/Object.h"
 
-#ifdef __ANDROID__
-#include <android/log.h>
-#endif
-
 namespace
 {
-	// Reforged Mobile Classic @port 14/12/2026 The same logcat trace as ClassicTouch.cpp's
-	// (tag gxtouch): which rule a committed tap resolved to, so a device log shows why a tap
-	// selected, ordered or did nothing.
-	void trace( const char *what, Int a = 0, Int b = 0 )
-	{
-#ifdef __ANDROID__
-		__android_log_print( ANDROID_LOG_INFO, "gxtouch", "%s %d %d", what, a, b );
-#else
-		fprintf( stderr, "[gxtouch] %s %d %d\n", what, a, b );
-		fflush( stderr );
-#endif
-	}
 
 
 	// Reforged Mobile Classic @port 2026-12-13 The MYSOREZ control bar has two touch hooks
@@ -339,7 +324,7 @@ namespace TouchInput
 		// be read as a move order.
 		if( hasArmedCommand() )
 		{
-			trace( "tap_armed", x, y );
+			touchTrace( "tap_armed", x, y );
 			return;
 		}
 
@@ -347,7 +332,7 @@ namespace TouchInput
 		//     finger, your own units included, is the target -- never a selection.
 		if( forceAttackTap( pixel ) )
 		{
-			trace( "tap_force", x, y );
+			touchTrace( "tap_force", x, y );
 			return;
 		}
 
@@ -368,7 +353,7 @@ namespace TouchInput
 															 selectionInteractsWith( selectable, pos );
 				if( !interacts )
 				{
-					trace( "tap_select", x, y );
+					touchTrace( "tap_select", x, y );
 					selectOnly( selectable, TRUE );
 					return;
 				}
@@ -382,14 +367,14 @@ namespace TouchInput
 		// 3. An order, if there is anything to order.
 		if( hasControllableSelection() )
 		{
-			trace( "tap_order", x, y );
+			touchTrace( "tap_order", x, y );
 			issueContextOrder( pickForOrder( pixel ), pos );
 			return;
 		}
 
 		// 4. Nothing selectable, nothing to order: a tap on empty ground clears the
 		//    selection, the same as a click on empty ground does.
-		trace( "tap_clear", x, y );
+		touchTrace( "tap_clear", x, y );
 		if( selectable != NULL )
 			selectOnly( selectable, TRUE );
 		else

@@ -12524,6 +12524,36 @@ TEST(touch_fan_label_drops_hotkey_marker)
 	CHECK( TouchControls_withoutHotkey( UnicodeString::TheEmptyString ).isEmpty() );
 }
 
+static Int fanTitleWidth( const UnicodeString &text, void * )
+{
+	return text.getLength() * 10;
+}
+
+/** The fan's title plate fits its slot (PHONE-HUD-PLAN.md, Android 9): the name shortened, the price kept
+	 whole, and with no room for any name the price alone.  Ten pixels a character, so a width is a length. */
+TEST(touch_fan_title_keeps_the_price_whole)
+{
+	const UnicodeString name( u"COLD FUSION REACTOR" ), price( u"$1,000" );
+	const UnicodeString whole( u"COLD FUSION REACTOR · $1,000" ), tail( u" · $1,000" );
+	CHECK( TouchControls_fitFanTitle( name, price, 400, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ) == whole );
+	// a 200 px slot: the name cut to 11 letters or fewer, " · $1,000" after it untouched
+	const UnicodeString cut = TouchControls_fitFanTitle( name, price, 200, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL );
+	const Int cutLength = cut.getLength();
+	CHECK( cutLength * 10 <= 200 );
+	CHECK( cutLength > tail.getLength() && cut.getCharAt( 0 ) == u'C' );
+	CHECK( cut != whole );
+	Bool tailWhole = cutLength >= tail.getLength();
+	for (Int i = 0; tailWhole && i < tail.getLength(); ++i)
+		tailWhole = cut.getCharAt( cutLength - tail.getLength() + i ) == tail.getCharAt( i );
+	CHECK( tailWhole );
+	// room for the price and no letter of the name: the price alone
+	CHECK( TouchControls_fitFanTitle( name, price, 95, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ) == price );
+	CHECK( TouchControls_fitFanTitle( name, price, 60, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ) == price );
+	// no price (a power): the name alone, shortened like any
+	CHECK( TouchControls_fitFanTitle( name, UnicodeString::TheEmptyString, 400, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ) == name );
+	CHECK( TouchControls_fitFanTitle( name, UnicodeString::TheEmptyString, 100, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ).getLength() * 10 <= 100 );
+}
+
 /** The touch sheet every opened box fills the screen with (TouchBox::Sheet): the whole safe area, BACK
 	 48 dp tall at the bar's left, the body between the bar and the 64 dp key row, the main key at the
 	 row's right end and the next one a gap to its left; without keys the body runs to the foot.  A

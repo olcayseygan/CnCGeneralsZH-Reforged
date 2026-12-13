@@ -266,7 +266,9 @@ def two_thumbs(control, width, height):
     control.send("touch up 0")
     money_before = control.send("objects 0")["money"]
     path = [(round(build_key[0] + x * dp), round(build_key[1] + y * dp)) for x, y in BUILD_PATH_DP]
-    glide(control, build_key, path, rest=FAN_REST_SECONDS)
+    priced = []
+    glide(control, build_key, path, rest=FAN_REST_SECONDS, before_up=lambda: priced.append(fan_price(control, path[-1], dp)))
+    failures += report(*priced[0])
     time.sleep(0.5)
     # with the ghost up the arc is BUILD, CANCEL and PLACE only: MOVE's spot neither orders nor drops the ghost
     parked = humvee_at(control)
@@ -295,6 +297,26 @@ def two_thumbs(control, width, height):
     failures += idle_fan_picks(control, idle_key)
     failures += context_snaps(control, stick, select_key, context_key, alert_key, dp, width, height)
     return failures
+
+
+def meets(a, b):
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def fan_price(control, lit_at, dp):
+    """With the thumb resting on BUILD's Cold Fusion Reactor: the lit item's price stands on its tag beside it, no
+    title plate at the top, and the tag clear of the money's plate.  A (name, passed, detail) for report."""
+    if SHOTS:
+        control.send("screenshot")		# the lit item's tag, name and price, beside the item and the money clear
+        time.sleep(0.5)
+    status = control.send("status")
+    tag, title, money = status.get("litTag"), status.get("title"), status.get("money")
+    name = "the lit item's price stands by it, the money uncovered"
+    if tag is None or money is None:
+        return name, False, "no fan up"
+    near = any(tag) and max(tag[0] - lit_at[0], lit_at[0] - tag[2], tag[1] - lit_at[1], lit_at[1] - tag[3]) <= 60 * dp
+    passed = near and not any(title) and not meets(tag, money)
+    return name, passed, f"tag {tag}, title {title}, money {money}, item at {lit_at}"
 
 
 def idle_fan_pick(control, idle_key, place):
@@ -786,9 +808,9 @@ def flick(control, key, toward, reach):
     glide(control, key, [(round(key[0] + across[0] * reach / length), round(key[1] + across[1] * reach / length))])
 
 
-def glide(control, key, path, rest=0.0):
+def glide(control, key, path, rest=0.0, before_up=None):
     """One thumb down on `key`, through each point of `path` in FLICK_STEPS moves, resting `rest` seconds at each
-    (a unit rested on in UNITS queues one more every 250 ms), then up."""
+    (a unit rested on in UNITS queues one more every 250 ms), then `before_up()` if given, then up."""
     control.send(f"touch down 1 {key[0]} {key[1]}")
     here = key
     for point in path:
@@ -799,6 +821,8 @@ def glide(control, key, path, rest=0.0):
             time.sleep(FLICK_SECONDS / FLICK_STEPS)
         time.sleep(rest)
         here = point
+    if before_up:
+        before_up()
     control.send("touch up 1")
 
 

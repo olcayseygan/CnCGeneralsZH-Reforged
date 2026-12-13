@@ -920,6 +920,17 @@ static void replyStatus( void )
 	char aimPiece[ 96 ];
 	snprintf( aimPiece, sizeof( aimPiece ), ",\"aim\":%u,\"pick\":%u,\"context\":%s", aim, exactPick, contextLit ? "true" : "false" );
 	fan += aimPiece;
+	// where the fan's lit item shows its price (its tag, or the title plate at the top) and the money's plate,
+	// so a drill can tell the price stands by the item and nothing covers the money
+	IRegion2D litTag, title, money;
+	if (TouchControls_fanPrice( &litTag, &title, &money ))
+	{
+		char pricePiece[ 160 ];
+		snprintf( pricePiece, sizeof( pricePiece ), ",\"litTag\":[%d,%d,%d,%d],\"title\":[%d,%d,%d,%d],\"money\":[%d,%d,%d,%d]",
+			litTag.lo.x, litTag.lo.y, litTag.hi.x, litTag.hi.y, title.lo.x, title.lo.y, title.hi.x, title.hi.y,
+			money.lo.x, money.lo.y, money.hi.x, money.hi.y );
+		fan += pricePiece;
+	}
 	// how many drawables are selected, so a script can tell whether a click on the world reached it
 	sprintf( piece, "{\"ok\":true,\"frame\":%d,\"inGame\":%s,\"screen\":\"%s\",\"options\":%s,\"camera\":[%.1f,%.1f],\"heading\":%.2f,\"selected\":%d,"
 					 "\"selectedTemplate\":\"%s\",\"fan\":%s,\"players\":[",

@@ -680,6 +680,13 @@ GameMessageDisposition LookAtTranslator::translateGameMessage(const GameMessage 
 			// Notches, and a touchpad sends fractions of one.
 			Real spin = msg->getArgument( 1 )->real;
 
+			// Reforged Mobile Classic @port 14/12/2026 Not in the menus: a swipe there scrolls
+			// the menu (the classic touch model replays it as wheel notches over the window
+			// under the finger), and a notch the menu did not take must not zoom the shellmap
+			// behind it.  Same rule as the side buttons below.
+			if (TheShell->isShellActive() || !TheInGameUI->getInputEnabled())
+				break;
+
 			//
 			// Ctrl+wheel turns the structure on the cursor by 45 degrees a notch instead of zooming.
 			// The wheel is otherwise wasted while placing, and the drag-to-aim interface it replaces

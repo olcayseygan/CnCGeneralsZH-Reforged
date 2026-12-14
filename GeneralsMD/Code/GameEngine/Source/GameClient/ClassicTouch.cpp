@@ -661,8 +661,10 @@ void handleFingerMotion( Int64 fingerID, Int px, Int py, UnsignedInt timestampMs
 	{
 		s_touch.lastX = px;
 		s_touch.lastY = py;
-		// the stored pointer follows the finger a press decision depends on
-		if( ( s_touch.phase == TouchState::UI_PRESS || s_touch.phase == TouchState::PENDING ) && TheMouse != NULL )
+		// the stored pointer follows the finger a press decision depends on, and the window the
+		// replayed wheel notches go to is the one under it
+		if( ( s_touch.phase == TouchState::UI_PRESS || s_touch.phase == TouchState::PENDING ||
+				s_touch.phase == TouchState::LIST_SCROLL ) && TheMouse != NULL )
 			TheMouse->setPosition( px, py );
 		if( s_touch.phase == TouchState::PANNING )
 			recordPanSample( (Real)px, (Real)py, timestampMs );

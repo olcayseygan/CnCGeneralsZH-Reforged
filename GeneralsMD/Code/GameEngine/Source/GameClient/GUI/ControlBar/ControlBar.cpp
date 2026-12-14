@@ -2432,6 +2432,13 @@ static Real touchBarGrowth( const IRegion2D &area, Real dispH )
 	return MAX( 1.0f, MIN( TOUCH_BAR_GROWTH, room ) );
 }
 
+Real ControlBarTouchGrowth( void )
+{
+	if( TheDisplay == NULL )
+		return 1.0f;
+	return touchBarGrowth( displayHudArea(), (Real)TheDisplay->getHeight() );
+}
+
 void ControlBarHudPieceTransform( Int panel, Real dispW, Real dispH, Real *sx, Real *sy, Real *originX )
 {
 	// the anchor lands on that fraction of the HudWidth area, the whole screen at Full
@@ -7078,7 +7085,8 @@ void ControlBar::rearrangeSpecialPowerShortcutGrid( void )
 void ControlBar::powerTrayMetrics( const Image *const *tray, ICoord2D *origin, ICoord2D *cell,
 																	 Int *left, Int *top, Int *foot, Int *bottom )
 {
-	const Real k = TheDisplay->getHeight() / 1080.0f;
+	// grown with the bar on a phone, so it still stands on the general's tab instead of over it
+	const Real k = TheDisplay->getHeight() / 1080.0f * ControlBarTouchGrowth();
 	cell->x = REAL_TO_INT_CEIL( tray[ ControlBarScheme::TRAY_CELL ]->getImageWidth() * k );
 	cell->y = REAL_TO_INT_CEIL( tray[ ControlBarScheme::TRAY_CELL ]->getImageHeight() * k );
 	const Image *edgeLeft = tray[ ControlBarScheme::TRAY_EDGE_LEFT ];

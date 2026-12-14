@@ -1713,6 +1713,9 @@ extern Bool ControlBarPanelDesignToScreen( Int panel, const IRegion2D *design,
 	* anchor: 800x600 design units to the screen for 'panel' (CB_PANEL_LEFT, _CENTER, _RIGHT). */
 extern void ControlBarHudPieceTransform( Int panel, Real dispW, Real dispH, Real *sx, Real *sy, Real *originX );
 
+/// how much larger than a desktop's the pieces stand on this screen: over 1 only on a wide phone's PC layout
+extern Real ControlBarTouchGrowth( void );
+
 /// which of those pieces a window whose middle is at this design x belongs to
 extern Int ControlBarHudPieceForDesignX( Real designCenterX );
 

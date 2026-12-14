@@ -462,6 +462,18 @@ void handleFingerDown( Int64 fingerID, Int px, Int py )
 	touchTrace( "down", px, py, (Int)fingerID );
 	if( s_touch.phase == TouchState::IDLE || s_touch.phase == TouchState::MOMENTUM )
 	{
+		// Reforged Mobile Classic @port 14/12/2026 The window manager publishes
+		// TheMouse's stored point every frame; on a touchscreen nothing moves it, so
+		// it stays wherever the last real mouse event left it.  The WM's touch
+		// scroll then reads that stale point as a huge drag right after a press,
+		// takes the press back (clearing the button's selected state, so the
+		// release is ignored and no command runs) and replays wheel notches.
+		// While the classic model owns the fingers, the stored point is the
+		// finger's.  (MYSOREZ: "the mouse's own position each pass is the
+		// finger's, not the cursor's".)
+		if( TheMouse != NULL )
+			TheMouse->setPosition( px, py );
+
 		// A finger landing directly on a GUI window skips the PENDING classification and gets
 		// a REAL, immediate LEFT_BUTTON_DOWN instead: holding a group-panel button must start
 		// accumulating WIN_STATE_SELECTED at the physical touch-down, not 0-250ms later at a
@@ -620,6 +632,9 @@ void handleFingerMotion( Int64 fingerID, Int px, Int py, UnsignedInt timestampMs
 	{
 		s_touch.lastX = px;
 		s_touch.lastY = py;
+		// the stored pointer follows the finger a press decision depends on
+		if( ( s_touch.phase == TouchState::UI_PRESS || s_touch.phase == TouchState::PENDING ) && TheMouse != NULL )
+			TheMouse->setPosition( px, py );
 		if( s_touch.phase == TouchState::PANNING )
 			recordPanSample( (Real)px, (Real)py, timestampMs );
 		if( s_touch.phase == TouchState::TWOFINGER )

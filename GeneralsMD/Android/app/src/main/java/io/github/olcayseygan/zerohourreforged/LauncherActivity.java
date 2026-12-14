@@ -525,16 +525,17 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
         ((Look.Key) online.getTag()).setEnabled(onlineOpen && server != null);
         blocks.addView(online, homeRow());
 
+        // The logs as one zip, for a control problem that cannot be watched live: the engine's
+        // log, this app's own system log and the settings that shaped the run.  Right below
+        // OFFLINE and ONLINE, where it is looked for.
+        blocks.addView(homeBlock(getString(R.string.zh_logs_title), getString(R.string.zh_logs_body), null,
+            getString(R.string.zh_logs_share), false, this::shareLogs), homeRow());
+
         // All files access: with it the game's folder is Documents/ZhReforged, so the player's data,
         // mods, settings and saves survive an uninstall; the game plays without it from its own folder.
         if (!ZeroHourActivity.documentsAllowed())
             blocks.addView(homeBlock(getString(R.string.zh_storage_title), getString(R.string.zh_storage_body), null,
                 getString(R.string.zh_storage_grant), false, this::askDocuments), homeRow());
-
-        // The logs as one zip, for a control problem that cannot be watched live: the engine's
-        // log, this app's own system log and the settings that shaped the run.
-        blocks.addView(homeBlock(getString(R.string.zh_logs_title), getString(R.string.zh_logs_body), null,
-            getString(R.string.zh_logs_share), false, this::shareLogs), homeRow());
     }
 
     /** Opens Android's All files access screen for this app, where the player flips the switch. */

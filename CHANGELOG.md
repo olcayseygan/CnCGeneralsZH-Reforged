@@ -22,6 +22,8 @@ The load bar now fills the whole way at the pace the load really goes. It used t
 
 That first pass still left the hill stuttering through the middle of the bar, because each building was set up in one go: up to a quarter of a second without a single picture. The load now draws between a building's states, between the rows of the pathfinding map and while the collapse pieces are read. On a 2v2 Twilight Flame load the pauses longer than a twentieth of a second went from about 60 to 2, and the shot of the hill went from 369 pictures to 577. The bar is now weighed by what each step really costs, mostly how many new models it loads, so it moves at an even pace instead of crawling through the first buildings and racing at the end. The cloud shadow over the ground is worked out in 46 ms instead of 344, to the same bytes. One pause remains, about two thirds of a second right as the screen appears, while the map's ground is built.
 
+The tanks on the hill no longer stare straight ahead. Each turret holds a bearing for a few seconds and then swings to another, never more than about 20 degrees off the hull's line, as if it were picking out targets, and no two turn together.
+
 ## The Red Alert Style layout is gone
 
 Layout under Options, Interface now offers Reforged, Classic and Key Grid. The Red Alert Style sidebar is gone, and with it the Red Alert keys: Q W E R for its tabs, L to sell, K to repair and Z held for waypoints. If you played on it, the game opens on Reforged, and the Hotkeys page edits the Classic keys or Key Grid's. A Hotkeys file that still names the old sell or repair keys loads as before; those keys simply do nothing now.

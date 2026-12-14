@@ -25,6 +25,7 @@
 
 #include "Common/OptionsCatalog.h"
 #include "Common/AudioAffect.h"
+#include "Common/CpuClusters.h"
 #include "Common/GameAudio.h"
 #include "Common/GameEngine.h"
 #include "Common/GameLOD.h"
@@ -60,9 +61,7 @@ static void set_m_cameraBoundaryMargin( Int value )
 	}
 }
 OPTION_BOOL_ACCESSORS( m_edgeScrollInWindowedMode )
-OPTION_BOOL_ACCESSORS( m_snapCameraRotateTo45 )
 OPTION_BOOL_ACCESSORS( m_gridBuildPlacement )
-OPTION_BOOL_ACCESSORS( m_snapBuildPlacementTo45 )
 OPTION_BOOL_ACCESSORS( m_snapBuildToNeighbour )
 OPTION_BOOL_ACCESSORS( m_nudgeBuildPlacement )
 OPTION_BOOL_ACCESSORS( m_zoomToCursor )
@@ -71,6 +70,7 @@ OPTION_INT_ACCESSORS( m_touchDragSpeed )
 OPTION_INT_ACCESSORS( m_announcerVolume )	// ModeAnnouncer reads it as each line starts
 OPTION_BOOL_ACCESSORS( m_isometricCamera )
 OPTION_BOOL_ACCESSORS( m_cameraShake )
+OPTION_BOOL_ACCESSORS( m_screenFlashes )
 OPTION_BOOL_ACCESSORS( m_startAtMaxZoom )
 
 // This catalog loads before there is a mouse, so the value waits in GlobalData and Mouse::parseIni
@@ -158,6 +158,8 @@ static void set_m_hudLayout( Int value )
 	TheWritableGlobalData->m_hudLayout = value;
 	TheWritableGlobalData->m_hotkeyScheme = hotkeySchemeFor( value, TheGlobalData->m_gridKeys );
 }
+static Int get_m_groupProduction( void ) { return TheGlobalData->m_groupProduction ? 1 : 0; }
+static void set_m_groupProduction( Int value ) { TheWritableGlobalData->m_groupProduction = value != 0; }
 static Int get_m_gridKeys( void ) { return TheGlobalData->m_gridKeys ? 1 : 0; }
 static void set_m_gridKeys( Int value )
 {
@@ -165,6 +167,7 @@ static void set_m_gridKeys( Int value )
 	TheWritableGlobalData->m_hotkeyScheme = hotkeySchemeFor( TheGlobalData->m_hudLayout, value != 0 );
 }
 OPTION_INT_ACCESSORS( m_hudWidth )
+OPTION_INT_ACCESSORS( m_touchLayout )
 OPTION_INT_ACCESSORS( m_playerColorScheme )
 OPTION_INT_ACCESSORS( m_textLanguage )
 OPTION_BOOL_ACCESSORS( m_showOrderLines )
@@ -241,6 +244,9 @@ Int frameRateLimitForLevel( Int level )
 // the Smoke box's order, entry to level: Off, Original, Thick, Very Thick
 static const Int TheSmokeEntries[ SMOKE_LEVEL_COUNT ] = { SMOKE_LEVEL_OFF, 0, 1, 2 };
 
+// the HudLayout box's order, entry to layout: Reforged, Classic, Key Grid; 1 is no layout any more
+static const Int TheHudLayoutEntries[] = { HUD_LAYOUT_CLASSIC, HUD_LAYOUT_RETAIL, HUD_LAYOUT_GRID };
+
 /// the rows whose box lists their levels in an order of its own, or NULL
 static const Int *optionEntryOrder( const OptionDef& def, Int *count )
 {
@@ -258,6 +264,11 @@ static const Int *optionEntryOrder( const OptionDef& def, Int *count )
 	{
 		*count = SMOKE_LEVEL_COUNT;
 		return TheSmokeEntries;
+	}
+	if( strcmp( def.iniKey, "HudLayout" ) == 0 )
+	{
+		*count = (Int)( sizeof( TheHudLayoutEntries ) / sizeof( TheHudLayoutEntries[ 0 ] ) );
+		return TheHudLayoutEntries;
 	}
 	return NULL;
 }
@@ -428,23 +439,16 @@ const OptionDef TheOptionCatalog[] =
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_edgeScrollInWindowedMode, set_m_edgeScrollInWindowedMode },
 
-	// On Options > Controls in both interfaces, with the three building placement rows below it, and
-	// all four off until ticked.  Their keys are new: the old ones (SnapCameraRotateTo45,
-	// GridBuildPlacement, SnapBuildPlacementTo45) sit in every Options.ini saved while they defaulted
-	// on, as a "yes" nobody chose, and would have kept the snaps on.  GameData.ini keeps the old names.
-	{ "CameraSnapTo45",						OPT_WND( "CheckSnapCamera45" ), "GUI:SnapCamera45",
-		OPTION_BOOL, APPLY_LIVE, 0, 1,
-		get_m_snapCameraRotateTo45, set_m_snapCameraRotateTo45 },
-
+	// On Options > Controls in both interfaces, with the building placement rows below it, all off
+	// until ticked.  The key is new: the old one (GridBuildPlacement) sits in every Options.ini saved
+	// while it defaulted on, as a "yes" nobody chose.  GameData.ini keeps the old name.  The two 45
+	// degree boxes went with GitHub #292 and #300: Ctrl held is the 45 degree step for the camera and
+	// a dragged building alike, and an old CameraSnapTo45 or BuildSnapTo45 line is a key nothing reads.
 	// Off, a structure goes wherever the cursor is and the white grid lines under the ghost go
 	// with it; the red wash over cells nothing can stand on stays (W3DInGameUI::drawBuildGrid).
 	{ "BuildGrid",								OPT_WND( "CheckGridBuild" ), "GUI:GridBuild",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_gridBuildPlacement, set_m_gridBuildPlacement },
-
-	{ "BuildSnapTo45",						OPT_WND( "CheckSnapBuild45" ), "GUI:SnapBuild45",
-		OPTION_BOOL, APPLY_LIVE, 0, 1,
-		get_m_snapBuildPlacementTo45, set_m_snapBuildPlacementTo45 },
 
 	// InGameUI::snapPlacementToNeighbour: a structure dropped within a few cells of another lands
 	// flush against its edge.
@@ -493,6 +497,13 @@ const OptionDef TheOptionCatalog[] =
 	{ "CameraShake",							OPT_WND( "CheckCameraShake" ), "GUI:CameraShake",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_cameraShake, set_m_cameraShake },
+
+	// Issue 313: Eastern Everglades and Rocky Rampage fake their lightning with a map script's white
+	// additive fade, and the missions use it for blasts.  Off, W3DStatusCircle draws no additive fade;
+	// the logic never reads the fade, so it is the player's own.  On Options > Controls by Camera Shake.
+	{ "ScreenFlashes",						OPT_WND( "CheckScreenFlashes" ), "GUI:ScreenFlashes",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_m_screenFlashes, set_m_screenFlashes },
 
 	// A match opens as far out as the wheel goes, or 300 over the ground (View::setZoomToStart).
 	// Read when the map loads, so it counts from the next match.  On Options > Controls in both
@@ -782,13 +793,13 @@ const OptionDef TheOptionCatalog[] =
 		OPTION_ENUM, APPLY_LIVE, 0, HEALTH_BAR_COLORS_COUNT - 1,
 		get_m_healthBarColors, set_m_healthBarColors },
 
-	// Where the in-game interface sits: 0 Classic, the bar along the bottom, 1 the Red Alert style
-	// sidebar down the right with a command strip under the world (docs/plans/HUD-SIDEBAR-LAYOUT.md),
-	// 2 the same bar with the fork's pieces left off (HUD_LAYOUT_RETAIL, shown as Classic; 0 is shown
-	// as Reforged), 3 the Reforged bar with its commands as a keyboard (HUD_LAYOUT_GRID, Key Grid).
+	// Where the in-game interface sits: 0 Classic, the bar along the bottom, shown as Reforged; 1 was
+	// the Red Alert style sidebar and reads as 0 since 2026-12-12 (clampOptionValue); 2 the same bar
+	// with the fork's pieces left off (HUD_LAYOUT_RETAIL, shown as Classic), 3 the Reforged bar with its
+	// commands as a keyboard (HUD_LAYOUT_GRID, Key Grid).  The box lists 0, 2 and 3 (optionEntryOrder).
 	// Read as the bar is laid out, so Accept builds the shell and the bar again, in a match too.
 	// Every menu is fitted; MenuLayout, HudScale and the old InterfaceStyle are gone for good.  The
-	// layout brings its keys too, Classic's, Red Alert's or Key Grid's (set_m_hudLayout); HotkeyScheme
+	// layout brings its keys too, Classic's or Key Grid's (set_m_hudLayout); HotkeyScheme
 	// was a row of its own until 2026-11-16, and a line left from then is a key nothing reads.
 	{ "HudLayout",								OPT_WND( "ComboBoxHudLayout" ), "GUI:HudLayout",
 		OPTION_ENUM, APPLY_SHELL_REBUILD, 0, HUD_LAYOUT_COUNT - 1,
@@ -804,11 +815,25 @@ const OptionDef TheOptionCatalog[] =
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_gridKeys, set_m_gridKeys },
 
+	// Building into a squad (the owner's, 2026-12-12: off by default): the group panel's build tray for
+	// a squad picked by its number, Key Grid's squad deck and the phone's TEAM builds.  Off, a number
+	// key only selects and every unit comes out into no squad (GroupPanel_queueUnit).  Client only.
+	{ "GroupProduction",					OPT_WND( "CheckGroupProduction" ), "GUI:GroupProduction",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_m_groupProduction, set_m_groupProduction },
+
 	// How wide the interface may spread, for either layout: the whole screen, or a centred 21:9 or
 	// 16:9 area on a screen wider than that, the world still drawn edge to edge (HudAreaForScreen).
 	{ "HudWidth",									OPT_WND( "ComboBoxHudWidth" ), "GUI:HudWidth",
 		OPTION_ENUM, APPLY_SHELL_REBUILD, 0, HUD_WIDTH_COUNT - 1,
 		get_m_hudWidth, set_m_hudWidth },
+
+	// The phone's match controls: the twin thumbs or the desktop's Classic bar with a finger as the
+	// mouse (TOUCH_LAYOUT_*).  Shown under touch only, where HudLayout and HudWidth are not; Accept
+	// builds the bar again, in a match too, and forcePhoneOptions puts PC's bar in force.  Client only.
+	{ "TouchLayout",							OPT_WND( "ComboBoxTouchLayout" ), "GUI:TouchLayout",
+		OPTION_ENUM, APPLY_SHELL_REBUILD, 0, TOUCH_LAYOUT_COUNT - 1,
+		get_m_touchLayout, set_m_touchLayout },
 
 	// Whose colour a player is drawn in.  Purely local: the match still agrees on the lobby's
 	// colours and this only changes what this screen puts on top of them, so two people in the same
@@ -1295,6 +1320,9 @@ Int clampOptionValue( const OptionDef& def, Int value )
 	if( value >= FRAME_RATE_LIMIT_30 && !( TheGlobalData && TheGlobalData->m_touchControls )
 		&& strcmp( def.iniKey, "FrameRateLimit" ) == 0 )
 		return FRAME_RATE_LIMIT_60;
+	// 1 was the Red Alert style sidebar, gone on 2026-12-12: its player opens on the Reforged bar
+	if( value == HUD_LAYOUT_REMOVED_SIDEBAR && strcmp( def.iniKey, "HudLayout" ) == 0 )
+		return HUD_LAYOUT_CLASSIC;
 	return value;
 }
 
@@ -1702,6 +1730,21 @@ Bool optionHiddenOnPhone( const OptionDef& def )
 	return FALSE;
 }
 
+Int phoneMaxShadowQuality( void )
+{
+	return CpuClusters_isWeakPhone() ? (Int)WEAK_PHONE_MAX_SHADOW_QUALITY : (Int)PHONE_MAX_SHADOW_QUALITY;
+}
+
+Int phoneTextureFilteringEntryCount( void )
+{
+	return CpuClusters_isWeakPhone() ? (Int)WEAK_PHONE_TEXTURE_FILTERING_ENTRY_COUNT : (Int)PHONE_TEXTURE_FILTERING_ENTRY_COUNT;
+}
+
+Int phoneMaxParticleCount( void )
+{
+	return CpuClusters_isWeakPhone() ? (Int)WEAK_PHONE_MAX_PARTICLE_COUNT : (Int)PHONE_MAX_PARTICLE_COUNT;
+}
+
 void forcePhoneOptions( void )
 {
 	if( TheWritableGlobalData == NULL || !TheGlobalData->m_touchControls )
@@ -1713,20 +1756,26 @@ void forcePhoneOptions( void )
 		if( def && def->get() != 0 )
 			def->set( 0 );
 	}
+	// the PC layout plays on the desktop's Classic bar, the owner's pick, its keys with it (set_m_hudLayout)
+	if( TheGlobalData->m_touchLayout == TOUCH_LAYOUT_PC )
+		if( const OptionDef *layout = findOptionDef( "HudLayout" ) )
+			layout->set( HUD_LAYOUT_RETAIL );
 
 	GlobalData *data = TheWritableGlobalData;
 	// EA's heat shimmer is Heat Haze's other half on the screen; -rtShadows traces over any level
 	data->m_useHeatEffects = FALSE;
 	data->m_rtShadows = FALSE;
-	data->m_shadowQuality = min( data->m_shadowQuality, (Int)PHONE_MAX_SHADOW_QUALITY );
+	data->m_shadowQuality = min( data->m_shadowQuality, phoneMaxShadowQuality() );
 	// 0 is the card's own choice, which a recent one makes 16x
 	if( data->m_anisotropyLevel <= 0 || data->m_anisotropyLevel > PHONE_MAX_ANISOTROPY )
 		data->m_anisotropyLevel = PHONE_MAX_ANISOTROPY;
+	if( phoneTextureFilteringEntryCount() <= TEXTURE_FILTER_ANISOTROPIC )
+		data->m_textureFilterMode = min( data->m_textureFilterMode, (Int)TEXTURE_FILTER_ANISOTROPIC - 1 );
 	if( data->m_frameRateLimit != FRAME_RATE_LIMIT_30 )
 		data->m_frameRateLimit = FRAME_RATE_LIMIT_60;
-	data->m_maxParticleCount = min( data->m_maxParticleCount, (Int)PHONE_MAX_PARTICLE_COUNT );
-	if( data->m_particleCapOverride > PHONE_MAX_PARTICLE_COUNT )
-		data->m_particleCapOverride = PHONE_MAX_PARTICLE_COUNT;
+	data->m_maxParticleCount = min( data->m_maxParticleCount, phoneMaxParticleCount() );
+	if( data->m_particleCapOverride > phoneMaxParticleCount() )
+		data->m_particleCapOverride = phoneMaxParticleCount();
 	data->m_gpuParticleCapacity = min( data->m_gpuParticleCapacity, (Int)PHONE_GPU_PARTICLE_CAPACITY );
 	if( data->m_gpuParticleCapacityOverride > PHONE_GPU_PARTICLE_CAPACITY )
 		data->m_gpuParticleCapacityOverride = PHONE_GPU_PARTICLE_CAPACITY;
@@ -1735,9 +1784,11 @@ void forcePhoneOptions( void )
 Int phoneGraphicsQualityValue( const GraphicsQualityRow &row, Int value )
 {
 	if( strcmp( row.control, "ParticleCapSlider" ) == 0 )
-		return min( value, (Int)PHONE_MAX_PARTICLE_COUNT );
+		return min( value, phoneMaxParticleCount() );
 	if( strcmp( row.control, "ComboBoxShadowQuality" ) == 0 )
-		return min( value, (Int)PHONE_MAX_SHADOW_QUALITY );
+		return min( value, phoneMaxShadowQuality() );
+	if( strcmp( row.control, "ComboBoxTextureFilter" ) == 0 && phoneTextureFilteringEntryCount() <= TEXTURE_FILTER_ANISOTROPIC )
+		return min( value, (Int)TEXTURE_FILTER_ANISOTROPIC - 1 );
 	if( strcmp( row.control, "SliderAnisotropy" ) == 0 && ( value <= 0 || value > PHONE_MAX_ANISOTROPY ) )
 		return PHONE_MAX_ANISOTROPY;
 	// forcePhoneOptions holds EA's shimmer off, so a preset's column with it on matched no phone's boxes

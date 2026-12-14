@@ -1,0 +1,18 @@
+# A Raptor flown at cruise into rising ground. On Golden Oasis's north east the ground east of
+# 3500,1200 climbs 97 over 300 (Scenarios/jethill.txt). The jet starts over the low ground to the
+# west and is sent east across the rise, then back.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -map "Maps\Golden Oasis\Golden Oasis.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmerica -side 1 FactionChina -seed 7 -maxframes 900
+#     -scenario jetridge -logPrefix jetridge_
+#
+# Measured 2026-12-11 with a temporary per-frame height trace (PreferredHeight 100). Held over the
+# ground under it, the Raptor reached the rise at its cruise height and came within 41 of the slope
+# before it had climbed. Held over the highest ground of the next two game seconds of its track
+# (Locomotor::getJetSurfaceHtAhead), it was already climbing at x 3930 with the ground 44 up and never
+# came closer than 90.
+
+30    spawn      0  AmericaJetRaptor             1   2400 1200
+31    move       0  AmericaJetRaptor                 4400 1200
+400   move       0  AmericaJetRaptor                 2400 1200

@@ -25,6 +25,7 @@
 #include "Common/FileSystem.h"
 #include "GameClient/Display.h"
 #include "GameClient/GameClient.h"
+#include "GameClient/TouchUI.h"
 #include "SdlDevice/GameClient/AniCursor.h"
 #include "SdlDevice/GameClient/SdlInput.h"
 #include "SdlDevice/GameClient/SdlMouse.h"
@@ -315,7 +316,8 @@ void SdlMouse::translateEvent( UnsignedInt eventIndex, MouseIO *result )
 
 void SdlMouse::setVisibility( Bool visible )
 {
-	Mouse::setVisibility( visible );
+	// a touch screen has no pointer to show, in the menus or a match (kanban #1147)
+	Mouse::setVisibility( visible && !TouchUI_enabled() );
 	SdlMouse::setCursor( getMouseCursor() );
 }
 

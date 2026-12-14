@@ -1,0 +1,33 @@
+# The superweapon tray under the pointer (GitHub issue 316): Particle Cannon uplinks for the local
+# player in front of both bases, more than the tray's two rows hold (the log says how many stood: some
+# spots are rough ground). An observer's HUD has no tray, so seat 0 is taken over. Drive it with
+# -control: hover off the tray and take a screenshot (two rows and a "+N" tab), then hover on it and
+# take another (every row, no tab).
+#
+#   generals.exe -win -xres 1280 -yres 720 -quickstart -noshellmap -multiInstance
+#     -map "Maps\Tournament Desert\Tournament Desert.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmerica -side 1 FactionGLA -seed 1
+#     -scenario swtray -control 8797 -logPrefix swtray_
+10    spawn      0  AmericaParticleCannonUplink     1   start0:-440:220
+10    spawn      0  AmericaParticleCannonUplink     1   start0:-220:220
+10    spawn      0  AmericaParticleCannonUplink     1   start0:0:220
+10    spawn      0  AmericaParticleCannonUplink     1   start0:220:220
+10    spawn      0  AmericaParticleCannonUplink     1   start0:440:220
+10    spawn      0  AmericaParticleCannonUplink     1   start0:-330:340
+10    spawn      0  AmericaParticleCannonUplink     1   start0:-110:340
+10    spawn      0  AmericaParticleCannonUplink     1   start0:110:340
+10    spawn      0  AmericaParticleCannonUplink     1   start0:330:340
+10    spawn      0  AmericaParticleCannonUplink     1   start0:-330:460
+10    spawn      0  AmericaParticleCannonUplink     1   start0:-110:460
+10    spawn      0  AmericaParticleCannonUplink     1   start0:110:460
+10    spawn      0  AmericaParticleCannonUplink     1   start1:-440:-220
+10    spawn      0  AmericaParticleCannonUplink     1   start1:-220:-220
+10    spawn      0  AmericaParticleCannonUplink     1   start1:0:-220
+10    spawn      0  AmericaParticleCannonUplink     1   start1:220:-220
+10    spawn      0  AmericaParticleCannonUplink     1   start1:440:-220
+10    spawn      0  AmericaParticleCannonUplink     1   start1:-330:-340
+10    spawn      0  AmericaParticleCannonUplink     1   start1:-110:-340
+10    spawn      0  AmericaParticleCannonUplink     1   start1:110:-340
+10    spawn      0  AmericaParticleCannonUplink     1   start1:330:-340
+10    spawn      0  AmericaParticleCannonUplink     1   start1:-110:-460
+10    spawn      0  AmericaParticleCannonUplink     1   start1:110:-460

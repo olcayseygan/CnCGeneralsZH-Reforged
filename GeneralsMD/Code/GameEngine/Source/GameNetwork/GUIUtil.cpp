@@ -1232,13 +1232,20 @@ Int SupplyPileLimitFromComboBox(GameWindow *comboBox)
 }
 
 // -----------------------------------------------------------------------------
-// The network rooms' game speed, PLAYER_GAME_SPEED_PERCENTS as 1.0x, 1.25x, 1.5x, 2.0x of retail: the
-// skirmish room's list, which the host picks from and a joiner sees greyed, following the host.
+// The network rooms' game speed: the slow room picks 0.5x and 0.75x (wall pacing over retail's speed,
+// GameSpeed_isRoomSlow), then PLAYER_GAME_SPEED_PERCENTS as 1.0x, 1.25x, 1.5x, 2.0x of retail, the
+// skirmish room's list.  The host picks from it and a joiner sees it greyed, following the host.
 void PopulateGameSpeedComboBox(GameWindow *comboBox, GameInfo *myGame, Bool hostMayEdit)
 {
   GadgetComboBoxReset(comboBox);
 
   Color color = comboBox->winGetEnabled() ? comboBox->winGetEnabledTextColor() : comboBox->winGetDisabledTextColor();
+  for ( Int i = 0; i < ROOM_SLOW_GAME_SPEED_COUNT; i++ )
+  {
+    const Int speed = ROOM_SLOW_GAME_SPEED_PERCENTS[i];
+    Int newIndex = GadgetComboBoxAddEntry(comboBox, GameSpeedText( speed ), color);
+    GadgetComboBoxSetItemData(comboBox, newIndex, (void *)(intptr_t)speed);
+  }
   for ( Int i = 0; i < PLAYER_GAME_SPEED_COUNT; i++ )
   {
     const Int speed = PLAYER_GAME_SPEED_PERCENTS[i];
@@ -1310,7 +1317,8 @@ Int GameSpeedFromComboBox(GameWindow *comboBox, GameInfo *myGame)
   GadgetComboBoxGetSelectedPos(comboBox, &selIndex);
   if ( selIndex < 0 )
     return myGame->getDefaultGameSpeedPercent();
-  return ClampPlayerGameSpeedPercent( (Int)(intptr_t)GadgetComboBoxGetItemData(comboBox, selIndex) );
+  const Int speed = (Int)(intptr_t)GadgetComboBoxGetItemData(comboBox, selIndex);
+  return GameSpeed_isRoomSlow( speed ) ? speed : ClampPlayerGameSpeedPercent( speed );
 }
 
 // -----------------------------------------------------------------------------
@@ -5231,8 +5239,8 @@ namespace
 		UnicodeString name;
 		if (item.group >= 0)
 			name = roomCountText("GUI:RoomTeam", item.group + 1);
-		else if (IsAodMap(theRoomGame->getMap()))
-			name = TheGameText->fetch("GUI:RoomAodTeam");	// every seat plays together
+		else if (IsAodMap(theRoomGame->getMap()) || roomCoop())
+			name = TheGameText->fetch("GUI:RoomAodTeam");	// every seat plays together, a co-op room's on one country
 		else
 			name = TheGameText->fetch(item.group == LOBBY_GROUP_ALONE ? "GUI:RoomNoTeam" : "GUI:RoomNoTeamYet");
 		GameFont *label = LobbyMenuFont(UIStyle::MENU_TEXT_LABEL, TRUE);
@@ -5882,9 +5890,17 @@ namespace
 			subtitle.concat(UIStyle::HEADER_JOINER);
 			subtitle.concat(TheGameText->fetch("GUI:GameModeAodSeats"));
 		}
+		else if (roomCoop())
+		{
+			// the mode in the title, the mission after it ("USA 2, Hard"); both seats are one country, so no format
+			if (theRoomKind != ROOM_ONLINE)
+				title = UIStyle::capitals(TheGameText->fetch("GUI:LobbyModeCoop"));
+			subtitle = CoopMissionLabel(theRoomGame->getCoopKind(), theRoomGame->getCoopCampaign(), theRoomGame->getCoopMission(),
+				theRoomGame->getCoopDifficulty(), theRoomGame->getCoopGeneral());
+		}
 		else if (md)
 			subtitle = md->m_displayName;
-		if (!apocalypse && !IsAodMap(theRoomGame->getMap()))	// every Art of Defense seat plays together: no "1 v 1"
+		if (!apocalypse && !IsAodMap(theRoomGame->getMap()) && !roomCoop())	// every Art of Defense seat plays together: no "1 v 1"
 		{
 			// the format: each team's seated count, a player with no team on his own
 			Int sizes[MAX_SLOTS], teams[MAX_SLOTS], groups = 0;
@@ -7758,6 +7774,14 @@ void ShutdownLobbySeatVisuals(void)
 	for (Int i = 0; i < MAX_SLOTS; ++i)
 		theSeatCard[i] = theSeatBar[i] = theSeatSwatch[i] = theSeatTeam[i] = NULL;
 	resetSeatRows();
+}
+
+void ForgetLobbyRoomGame(const GameInfo *game)
+{
+	if (theRoomGame != game)
+		return;
+	DEBUG_LOG(("ForgetLobbyRoomGame - the room still held the game being deleted, dropped\n"));
+	theRoomGame = NULL;
 }
 
 static void showColor(GameWindow *window, Color color)

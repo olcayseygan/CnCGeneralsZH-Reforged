@@ -25373,6 +25373,25 @@ void AIPlayer::logOpeningCensus( void )
  * derrick is free money for whoever walks up to it next, and a captured one is free money for
  * whoever walks up to it after that.
  */
+/** A capturer whose way to its building is shorter through our tunnels goes down them and comes up
+	* near it, the way a player's move order does (TunnelTracker::findTunnelShortcut); the next check
+	* finds it standing there and takes the building.  It used to walk the whole way round with a mouth
+	* beside it and another beside the derrick (GitHub #323).  TRUE when it went. */
+static Bool aiCapturerTakesTunnel( Object *capturer, const Object *target, Int playerIndex )
+{
+	const Coord3D *from = capturer->getPosition();
+	const Coord3D *to = target->getPosition();
+	const Real walk = (Real)sqrt( sqr( to->x - from->x ) + sqr( to->y - from->y ) );
+	Object *entrance = TunnelTracker::findTunnelShortcut( capturer, from, to, walk );
+	if( entrance == NULL || !capturer->getAI()->takeTunnelTrip( entrance, to, TUNNEL_TRIP_MOVE, CMD_FROM_AI ) )
+		return FALSE;
+
+	DEBUG_LOG(("AI CAPTURE frame %d player %d sends its capturer through tunnel %d to a '%s' %d, a %.0f walk\n",
+		TheGameLogic->getFrame(), playerIndex, entrance->getID(), target->getTemplate()->getName().str(), target->getID(), walk));
+	return TRUE;
+}
+
+//----------------------------------------------------------------------------------------------------------
 void AIPlayer::doCapture( void )
 {
 	if( --m_captureTimer > 0 )
@@ -25526,6 +25545,9 @@ void AIPlayer::doCapture( void )
 		return;
 	}
 
+	if( aiCapturerTakesTunnel( capturer, target, m_player->getPlayerIndex() ) )
+		return;
+
 	//
 	// canCaptureBuilding refuses through the shroud, the capture itself has a range and an upgrade not
 	// in yet reads as not ready, so a target we know about but cannot take from here is walked to first
@@ -25641,6 +25663,9 @@ void AIPlayer::doSecondCapturer( const Object *firstTarget )
 			ai->aiGuardObject( ours, GUARDMODE_NORMAL, CMD_FROM_AI );
 		return;
 	}
+
+	if( aiCapturerTakesTunnel( second, target, m_player->getPlayerIndex() ) )
+		return;
 
 	SpecialPowerModuleInterface *mod = second->findSpecialPowerModuleInterface( SPECIAL_INFANTRY_CAPTURE_BUILDING );
 	if( mod && TheActionManager->canCaptureBuilding( second, target, CMD_FROM_AI ) )

@@ -141,6 +141,7 @@ static int GetSystemMetrics( int which )
 #endif
 #include "Common/OptionsCatalog.h"
 #include "GameClient/TouchUI.h"
+#include "Common/DeviceInsets.h"
 #include "GameClient/TouchBox.h"
 #include "GameClient/TouchControls.h"
 #include "Platform/WaterScreenReflection.h"
@@ -178,7 +179,6 @@ static int GetSystemMetrics( int which )
 #include "GameClient/ParticleSys.h"
 #include "GameClient/FXList.h"
 #include "GameClient/ControlBar.h"
-#include "GameClient/ControlBarSidebar.h"
 #include "GameClient/GroupPanel.h"
 #include "GameClient/Display.h"
 #include "GameLogic/AI.h"
@@ -207,6 +207,7 @@ static int GetSystemMetrics( int which )
 #include "GameLogic/Module/SupplyCenterProductionExitUpdate.h"
 #include "WWMath/matrix3d.h"
 #include "Common/JobSystem.h"
+#include "Common/CpuClusters.h"
 #include "Common/CriticalSection.h"
 #include "GameClient/Drawable.h"
 #include "Common/BuildAssistant.h"
@@ -2665,12 +2666,12 @@ TEST(hotkeys_file_reads_the_launchers_rows_and_leaves_its_defaults_out)
 	CHECK( hold != NULL && hold->barOnly && hold->binding == HotkeyBinding( "", "CTRL" ) && hold->pair == "END_FORCEATTACK" );
 	CHECK( idle != NULL && idle->launcherDefault && idle->binding.key == "KEY_I" );
 	// the signals to the allies start on Alt and Z, X and C (issue 129) and the bar's command tabs on
-	// Ctrl with Q, W, E and R, the game's own keys (MetaMap::keepArrowsForCamera), so the options
+	// Ctrl with Q, W and E, the game's own keys (MetaMap::keepArrowsForCamera), so the options
 	// menu shows them with no launcher part in the file (item 546)
 	static const char *const ASKS[][ 4 ] = { { "SIGNAL_ATTACK", "KEY_Z", "ALT", "INFORMATION" },
 		{ "SIGNAL_DEFEND", "KEY_X", "ALT", "INFORMATION" }, { "SIGNAL_ATTENTION", "KEY_C", "ALT", "INFORMATION" },
 		{ "TOGGLE_COMMAND_TAB_BUILDINGS", "KEY_Q", "CTRL", "INTERFACE" }, { "TOGGLE_COMMAND_TAB_GROUND", "KEY_W", "CTRL", "INTERFACE" },
-		{ "TOGGLE_COMMAND_TAB_AIRCRAFT", "KEY_E", "CTRL", "INTERFACE" }, { "TOGGLE_COMMAND_TAB_DEFENSE", "KEY_R", "CTRL", "INTERFACE" },
+		{ "TOGGLE_COMMAND_TAB_AIRCRAFT", "KEY_E", "CTRL", "INTERFACE" },
 		{ "TOGGLE_KEY_GRID_TRAY", "KEY_TAB", "CTRL", "INTERFACE" } };
 	for( size_t ask = 0; ask < sizeof( ASKS ) / sizeof( ASKS[ 0 ] ); ask++ )
 	{
@@ -7022,6 +7023,55 @@ TEST(match_pace_is_frames_per_second_limit_at_every_game_speed)
 	CHECK_EQ( game.getGameSpeedPercent(), 125 );
 	game.reset();
 	CHECK_EQ( game.getGameSpeedPercent(), (Int)PLAYER_GAME_SPEED_PERCENT_DEFAULT );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
+TEST(slow_room_speeds_are_retail_game_speed_on_fewer_ticks)
+{
+	/* 0.5x and 0.75x, a LAN or custom online room's slow picks, are wall pacing alone: MSG_NEW_GAME gets
+	   retail's game speed, so the simulation and its CRC are 1.0x's, and the room ticks that share of the
+	   match's frames a second (15 and 23 at 30).  Every other pick ticks the match's frames. */
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	TheWritableGlobalData->m_framesPerSecondLimit = LOGICFRAMES_PER_SECOND;
+
+	for( Int i = 0; i < ROOM_SLOW_GAME_SPEED_COUNT; ++i )
+	{
+		const Int pick = ROOM_SLOW_GAME_SPEED_PERCENTS[ i ];
+		CHECK( GameSpeed_isRoomSlow( pick ) );
+		CHECK( GameSpeed_isRoomAllowed( pick ) );
+		CHECK( !GameSpeed_isAllowed( pick ) );		// never a game speed: no save or replay field of its own
+		CHECK_EQ( ClampPlayerGameSpeedPercent( GameSpeed_ofRoomPick( pick ) ), (Int)RETAIL_GAME_SPEED_PERCENT );
+	}
+	CHECK_EQ( GameEngine_roomFramesPerSecond( 50 ), ( (Int)LOGICFRAMES_PER_SECOND + 1 ) / 2 );
+	CHECK_EQ( GameEngine_roomFramesPerSecond( 75 ), ( (Int)LOGICFRAMES_PER_SECOND * 75 + 50 ) / 100 );
+	if( LOGICFRAMES_PER_SECOND == 30 )
+	{
+		CHECK_EQ( GameEngine_roomFramesPerSecond( 50 ), 15 );
+		CHECK_EQ( GameEngine_roomFramesPerSecond( 75 ), 23 );
+	}
+	for( Int i = 0; i < PLAYER_GAME_SPEED_COUNT; ++i )
+	{
+		const Int pick = PLAYER_GAME_SPEED_PERCENTS[ i ];
+		CHECK( !GameSpeed_isRoomSlow( pick ) );
+		CHECK_EQ( GameSpeed_ofRoomPick( pick ), pick );
+		CHECK_EQ( GameEngine_roomFramesPerSecond( pick ), (Int)LOGICFRAMES_PER_SECOND );
+	}
+	// -fps for a test scales the slow room too
+	TheWritableGlobalData->m_framesPerSecondLimit = 2 * LOGICFRAMES_PER_SECOND;
+	CHECK_EQ( GameEngine_roomFramesPerSecond( 50 ), (Int)LOGICFRAMES_PER_SECOND );
+
+	// a room's setter keeps the slow picks and still snaps anything else to a player's speed
+	SkirmishGameInfo room;
+	room.init();
+	room.setGameSpeedPercent( 50 );
+	CHECK_EQ( room.getGameSpeedPercent(), 50 );
+	room.setGameSpeedPercent( 75 );
+	CHECK_EQ( room.getGameSpeedPercent(), 75 );
+	room.setGameSpeedPercent( 60 );
+	CHECK_EQ( room.getGameSpeedPercent(), (Int)RETAIL_GAME_SPEED_PERCENT );
 
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;
@@ -11666,20 +11716,6 @@ TEST(camera_heading_snaps_to_the_nearest_eighth_on_both_sides_of_zero)
 	CHECK_NEAR( View_snapAngleToEighth( -3.0f * step + 0.05f ), -3.0f * step, 0.0001f );
 }
 
-/** GitHub #292: the camera turns smoothly by default and Ctrl held snaps it; the 45 degree box keeps
-	 its meaning and Shift still flips the box for one turn.  Ctrl beats both. */
-TEST(camera_turn_snaps_with_ctrl_and_shift_flips_the_box)
-{
-	CHECK( !View_cameraTurnSnaps( FALSE, FALSE, FALSE ) );
-	CHECK( View_cameraTurnSnaps( FALSE, FALSE, TRUE ) );
-	CHECK( View_cameraTurnSnaps( FALSE, TRUE, FALSE ) );
-	CHECK( View_cameraTurnSnaps( FALSE, TRUE, TRUE ) );
-	CHECK( View_cameraTurnSnaps( TRUE, FALSE, FALSE ) );
-	CHECK( View_cameraTurnSnaps( TRUE, FALSE, TRUE ) );
-	CHECK( !View_cameraTurnSnaps( TRUE, TRUE, FALSE ) );
-	CHECK( View_cameraTurnSnaps( TRUE, TRUE, TRUE ) );
-}
-
 /** One press of a rotate key is one eighth, from whatever the heading happens to be - including a
 	 heading a script left off the grid, which is snapped first so the key never lands between two
 	 eighths. */
@@ -12201,6 +12237,42 @@ TEST(phone_options_hide_cap_and_leave_the_desktop_alone)
 	TheWritableGlobalData = saved;
 }
 
+/** The phone's two layouts (kanban #1147): Android is the twin thumbs over the phone UI, PC keeps the
+	 phone UI's menus and takes the thumbs away for the desktop's Classic bar, which forcePhoneOptions
+	 holds; a desktop without -touch is neither and keeps its own bar. */
+TEST(touch_layout_splits_the_phone_ui_from_the_match_controls)
+{
+	const OptionDef *layout = findOptionDef( "TouchLayout" );
+	CHECK( layout != NULL );
+	CHECK( !optionHiddenOnPhone( *layout ) );
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	GlobalData *data = TheWritableGlobalData;
+	CHECK_EQ( data->m_touchLayout, (Int)TOUCH_LAYOUT_ANDROID );
+
+	data->m_touchControls = FALSE;
+	data->m_hudLayout = HUD_LAYOUT_GRID;
+	layout->set( TOUCH_LAYOUT_PC );
+	forcePhoneOptions();
+	CHECK_EQ( data->m_hudLayout, (Int)HUD_LAYOUT_GRID );
+	CHECK( !TouchControls_enabled() );
+
+	data->m_touchControls = TRUE;
+	layout->set( TOUCH_LAYOUT_ANDROID );
+	forcePhoneOptions();
+	CHECK_EQ( data->m_hudLayout, 0 );
+	CHECK( TouchControls_enabled() );
+
+	layout->set( TOUCH_LAYOUT_PC );
+	forcePhoneOptions();
+	CHECK_EQ( data->m_hudLayout, (Int)HUD_LAYOUT_RETAIL );
+	CHECK( !TouchControls_enabled() );
+	CHECK_EQ( data->m_hotkeyScheme, (Int)hotkeySchemeFor( HUD_LAYOUT_RETAIL, data->m_gridKeys ) );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
 /** The touch layer's arithmetic: a dp is the screen height over 460.8, never rounds a real size to
 	 nothing, a font's points are three quarters of its em, and a layout's touch master is the same
 	 name with Touch before .wnd. */
@@ -12228,6 +12300,58 @@ TEST(touch_ui_dp_points_and_layout_names)
 	CHECK_STR( TouchUI_layoutName( "Menus/MainMenuTouch.wnd" ).str(), "Menus/MainMenuTouch.wnd" );
 	CHECK_STR( TouchUI_layoutName( "foo.ini" ).str(), "foo.ini" );
 	CHECK_STR( TouchUI_layoutName( ".wnd" ).str(), ".wnd" );
+}
+
+/** The device's dp cap (DeviceInsets::pixelsPerDpCap): a phone up to 412 Android dp tall keeps
+	 height / 460.8, and a tablet's dp stops at the size it has on that phone, so its clusters keep a
+	 phone's millimetres and the screen gets more dp of map.  No cap (0) is the old dp. */
+TEST(touch_ui_dp_cap_keeps_phones_and_shrinks_tablets)
+{
+	// a 2340x1080 phone at density 2.625 drawn at its own size: the cap is over its dp, nothing moves
+	const Real phoneCap = TouchUI_pixelsPerDpCapFor( 2.625f, 1080, 1080 );
+	CHECK_NEAR( phoneCap, 2.347f, 0.01f );
+	CHECK_NEAR( TouchUI_pixelsPerDpOn( 2340, 1080, phoneCap ), 1080.0f / 460.8f, 0.0001f );
+	CHECK_EQ( TouchUI_pixelsPerDpOn( 2340, 1080, phoneCap ), TouchUI_pixelsPerDpOn( 2340, 1080, 0.0f ) );
+
+	// a 2560x1600 tablet at density 2: 1.788 pixels a dp, a 1432 x 895 dp screen, where it was 3.125
+	const Real tabletCap = TouchUI_pixelsPerDpCapFor( 2.0f, 1600, 1600 );
+	CHECK_NEAR( tabletCap, 1.788f, 0.01f );
+	CHECK_NEAR( TouchUI_pixelsPerDpOn( 2560, 1600, 0.0f ), 3.125f, 0.0001f );
+	const Real tablet = TouchUI_pixelsPerDpOn( 2560, 1600, tabletCap );
+	CHECK_NEAR( tablet, 1.788f, 0.01f );
+	CHECK_NEAR( 2560.0f / tablet, 1432.0f, 1.0f );
+	CHECK_NEAR( 1600.0f / tablet, 895.0f, 1.0f );
+	// drawn below its own resolution the cap shrinks with the game's pixels
+	CHECK_NEAR( TouchUI_pixelsPerDpCapFor( 2.0f, 800, 1600 ), tabletCap / 2.0f, 0.0001f );
+	CHECK_EQ( TouchUI_pixelsPerDpCapFor( 0.0f, 1600, 1600 ), 0.0f );
+
+	// the two-argument form and TouchUI_dpOn read the device's cap; 0 is the old dp
+	DeviceInsets &insets = TheDeviceInsets();
+	const Real saved = insets.pixelsPerDpCap;
+	insets.pixelsPerDpCap = 0.0f;
+	CHECK_EQ( TouchUI_dpOn( 48.0f, 2560, 1600 ), 150 );
+	insets.pixelsPerDpCap = tabletCap;
+	CHECK_NEAR( TouchUI_pixelsPerDpOn( 2560, 1600 ), tablet, 0.0001f );
+	CHECK_EQ( TouchUI_dpOn( 48.0f, 2560, 1600 ), 86 );
+	insets.pixelsPerDpCap = saved;
+}
+
+/** The Android stick pans nothing inside its dead zone, full speed at the rim, and a third of it at
+	 half the throw past the dead zone, so a wobbling thumb aims instead of jumping the camera. */
+TEST(touch_stick_response_curves_fine_aim)
+{
+	CHECK_EQ( TouchControls_stickResponse( 0.0f ), 0.0f );
+	CHECK_EQ( TouchControls_stickResponse( 0.12f ), 0.0f );
+	CHECK_NEAR( TouchControls_stickResponse( 1.0f ), 1.0f, 1e-6f );
+	CHECK_NEAR( TouchControls_stickResponse( 1.4f ), 1.0f, 1e-6f );
+	CHECK_NEAR( TouchControls_stickResponse( 0.56f ), 0.33f, 0.01f );
+	Real last = 0.0f;
+	for (Int step = 0; step <= 88; ++step)
+	{
+		const Real response = TouchControls_stickResponse( 0.12f + step * 0.01f );
+		CHECK( response >= last );
+		last = response;
+	}
 }
 
 /** The in-match touch HUD's side sheets are picked by the template's side, generals included and
@@ -12259,20 +12383,55 @@ TEST(touch_hud_side_suffix_and_held_unit_count)
 
 /** The owner's focus area (2026-12-05): no key, stick, plate, chip, strip or title plate of the touch
 	 match HUD enters the middle of the screen at 16:9, 21:9, 20:9, 4:3 and a 1600x720 phone, and the
-	 area is the generous middle (over 45% of the width and over 55% of the height). */
+	 area is the generous middle (over 45% of the width and over 55% of the height).  The last screen is a
+	 2560x1600 tablet with its dp capped (1.788 pixels): the keys keep a phone's size in their corners. */
 TEST(touch_hud_keeps_out_of_the_focus_area)
 {
-	const Int sizes[][ 2 ] = { { 1920, 1080 }, { 2520, 1080 }, { 1600, 720 }, { 2048, 1536 }, { 2400, 1080 }, { 2000, 923 } };
+	// 16:9, 21:9, 20:9 (1600x720 and 2400x1080), 4:3, 18:9 (2160x1080), 19.5:9 (2000x923) and the capped tablet
+	const Int sizes[][ 3 ] = { { 1920, 1080, 0 }, { 2520, 1080, 0 }, { 1600, 720, 0 }, { 2048, 1536, 0 }, { 2400, 1080, 0 },
+		{ 2160, 1080, 0 }, { 2000, 923, 0 }, { 2560, 1600, 1 } };
+	DeviceInsets &insets = TheDeviceInsets();
+	const Real savedCap = insets.pixelsPerDpCap;
 	for (Int s = 0; s < (Int)(sizeof( sizes ) / sizeof( sizes[ 0 ] )); ++s)
 	{
 		const Int w = sizes[ s ][ 0 ], h = sizes[ s ][ 1 ];
+		insets.pixelsPerDpCap = sizes[ s ][ 2 ] ? TouchUI_pixelsPerDpCapFor( 2.0f, h, h ) : 0.0f;
 		const IRegion2D focus = TouchControls_focusArea( w, h );
 		CHECK( focus.hi.x - focus.lo.x > w * 45 / 100 );
 		CHECK( focus.hi.y - focus.lo.y > h * 55 / 100 );
 		CHECK( focus.lo.x + focus.hi.x >= w - 1 && focus.lo.x + focus.hi.x <= w + 1 );
 		IRegion2D rects[ 32 ];
 		const Int count = TouchControls_permanentRects( w, h, rects, 32 );
-		CHECK( count >= 26 );		// the camera's ZOOM and TURN sliders are the last two
+		CHECK( count >= 30 );		// the camera's ZOOM and TURN sliders are the last two
+		// the left thumb's column docked on the stick's top left, ALERT (11) on its ring and IDLE (12) over it: a finger
+		// wide, inside the safe side, under the minimap's plate (13), apart; ALERT's rim off the stick's (9) and left
+		// of TAKIM (10), which docks on the ring's top right, a finger wide, clear of ZOOM's track
+		const Real dp = TouchUI_pixelsPerDpOn( w, h );
+		const Int column[] = { 11, 12 };
+		for (Int c = 0; c < 2; ++c)
+		{
+			const IRegion2D &k = rects[ column[ c ] ];
+			CHECK( k.width() >= 48.0f * dp - 2.0f && k.height() >= 48.0f * dp - 2.0f );
+			CHECK( k.lo.x >= 36.0f * dp - 1.0f );
+			CHECK( k.lo.y >= rects[ 13 ].hi.y );
+		}
+		const IRegion2D &stick = rects[ 9 ], &team = rects[ 10 ], &alert = rects[ 11 ], &idle = rects[ 12 ], &zoom = rects[ count - 2 ];
+		CHECK( idle.hi.y + REAL_TO_INT( 6.0f * dp ) <= alert.lo.y );
+		const Real apartX = (alert.lo.x + alert.hi.x - stick.lo.x - stick.hi.x) / 2.0f;
+		const Real apartY = (alert.lo.y + alert.hi.y - stick.lo.y - stick.hi.y) / 2.0f;
+		CHECK( sqrtf( apartX * apartX + apartY * apartY ) >= (stick.width() + alert.width()) / 2.0f + 2.0f * dp );
+		CHECK( alert.hi.x <= team.lo.x && idle.hi.x <= team.lo.x );
+		CHECK( team.width() >= 48.0f * dp - 2.0f && team.height() >= 48.0f * dp - 2.0f );
+		CHECK( team.hi.x <= zoom.lo.x + 1 || team.hi.y <= zoom.lo.y );
+		// the player's row under the money: SOHBET (boxes + 2), the players' key beside it (boxes + 5) and, where it
+		// stands below the money (4:3), the points key (boxes + 7) share both edges, 48 dp tall, 8 dp apart
+		const Int boxes = count - 17;
+		const IRegion2D &chat = rects[ boxes + 2 ], &players = rects[ boxes + 5 ], &points = rects[ boxes + 7 ];
+		CHECK( chat.lo.y == players.lo.y && chat.hi.y == players.hi.y );
+		CHECK_NEAR( chat.height(), 48.0f * dp, 1.5f );
+		CHECK_NEAR( (Real)( players.lo.x - chat.hi.x ), 8.0f * dp, 1.5f );
+		if (points.lo.y > rects[ boxes + 1 ].hi.y)
+			CHECK( points.lo.y == chat.lo.y && points.hi.y == chat.hi.y && points.lo.x == players.lo.x );
 		for (Int i = 0; i < count; ++i)
 		{
 			const IRegion2D &r = rects[ i ];
@@ -12283,6 +12442,33 @@ TEST(touch_hud_keeps_out_of_the_focus_area)
 					r.lo.x, r.lo.y, r.hi.x, r.hi.y, focus.lo.x, focus.lo.y, focus.hi.x, focus.hi.y );
 			CHECK( clear );
 		}
+	}
+
+	// the capped tablet's main key (0), BUILD (6) and stick (9) stand as far from their corners and are as
+	// big, in dp, as on a 2400x1080 phone, so a thumb finds them at a phone's reach
+	IRegion2D phone[ 32 ], tablet[ 32 ];
+	insets.pixelsPerDpCap = 0.0f;
+	TouchControls_permanentRects( 2400, 1080, phone, 32 );
+	const Real phoneDp = TouchUI_pixelsPerDpOn( 2400, 1080 );
+	insets.pixelsPerDpCap = TouchUI_pixelsPerDpCapFor( 2.0f, 1600, 1600 );
+	TouchControls_permanentRects( 2560, 1600, tablet, 32 );
+	const Real tabletDp = TouchUI_pixelsPerDpOn( 2560, 1600 );
+	insets.pixelsPerDpCap = savedCap;
+	CHECK_NEAR( tabletDp, 1.788f, 0.01f );
+	CHECK( tablet[ 0 ].height() < phone[ 0 ].height() );		// 0.76 of the phone's pixels; uncapped it was 1.33
+	const Int corner[] = { 0, 6, 9 };
+	for (Int c = 0; c < 3; ++c)
+	{
+		const IRegion2D &p = phone[ corner[ c ] ], &t = tablet[ corner[ c ] ];
+		const Bool right = corner[ c ] != 9;
+		const Real phoneSide = right ? ( 2400 - p.hi.x ) / phoneDp : p.lo.x / phoneDp;
+		const Real tabletSide = right ? ( 2560 - t.hi.x ) / tabletDp : t.lo.x / tabletDp;
+		printf( "  control %d: %.1f dp from the side and %.1f dp up on the phone, %.1f and %.1f on the tablet\n", corner[ c ],
+			phoneSide, ( 1080 - p.hi.y ) / phoneDp, tabletSide, ( 1600 - t.hi.y ) / tabletDp );
+		CHECK_NEAR( tabletSide, phoneSide, 1.5f );
+		CHECK_NEAR( ( 1600 - t.hi.y ) / tabletDp, ( 1080 - p.hi.y ) / phoneDp, 1.5f );
+		CHECK_NEAR( t.width() / tabletDp, p.width() / phoneDp, 1.5f );
+		CHECK_NEAR( t.height() / tabletDp, p.height() / phoneDp, 1.5f );
 	}
 }
 
@@ -12310,11 +12496,14 @@ TEST(touch_messages_stay_over_the_focus_area)
 			CHECK( abs( r.lo.x + r.hi.x - w ) <= 1 );
 			CHECK( i < 3 || r.hi.y <= focus.lo.y );
 			CHECK( i == 0 || r.lo.y >= rows[ i - 1 ].hi.y );
-			// a player's rows: a watcher's OYUNCULAR (14, 15), the mode's chip (20), Direct Strike's strip (24) and
-			// a fan's title (25) stand in other matches or only while a fan is open
+			// a player's rows: a watcher's OYUNCULAR, the mode's chip, Direct Strike's strip and a fan's title stand
+			// in other matches or only while a fan is open.  Counted from the end of TouchControls_permanentRects'
+			// seventeen boxes, so a new arc or d-pad key ahead of them moves nothing here.
+			CHECK( keys < 32 );
+			const Int boxes = keys - 17;
 			for (Int k = 0; k < keys; ++k)
 			{
-				if (k == 14 || k == 15 || k == 20 || k == 24 || k == 25)
+				if (k == boxes + 3 || k == boxes + 4 || k == boxes + 9 || k == boxes + 13 || k == boxes + 14)
 					continue;
 				const IRegion2D &key = rects[ k ];
 				const Bool clear = r.hi.x <= key.lo.x || r.lo.x >= key.hi.x || r.hi.y <= key.lo.y || r.lo.y >= key.hi.y;
@@ -12351,6 +12540,37 @@ TEST(touch_fan_label_drops_hotkey_marker)
 	CHECK( TouchControls_withoutHotkey( UnicodeString( u"&Build" ) ) == UnicodeString( u"Build" ) );
 	CHECK( TouchControls_withoutHotkey( UnicodeString( u"Rally Point" ) ) == UnicodeString( u"Rally Point" ) );
 	CHECK( TouchControls_withoutHotkey( UnicodeString::TheEmptyString ).isEmpty() );
+}
+
+static Int fanTitleWidth( const UnicodeString &text, void * )
+{
+	return text.getLength() * 10;
+}
+
+/** The fan's title plate fits its slot (PHONE-HUD-PLAN.md, Android 9): the name shortened, the price kept
+	 whole, and with no room for any name the price alone.  Ten pixels a character, so a width is a length. */
+TEST(touch_fan_title_keeps_the_price_whole)
+{
+	const UnicodeString name( u"COLD FUSION REACTOR" ), price( u"$1,000" );
+	const UnicodeString whole( u"COLD FUSION REACTOR · $1,000" ), tail( u" · $1,000" );
+	CHECK( TouchControls_fitFanTitle( name, price, 400, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ) == whole );
+	// a 200 px slot: the name cut to 11 letters or fewer, " · $1,000" after it untouched
+	const UnicodeString cut = TouchControls_fitFanTitle( name, price, 200, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL );
+	const Int cutLength = cut.getLength();
+	CHECK( cutLength * 10 <= 200 );
+	CHECK( cutLength > tail.getLength() && cut.getCharAt( 0 ) == u'C' );
+	CHECK( cut != whole );
+	Bool tailWhole = cutLength >= tail.getLength();
+	for (Int i = 0; tailWhole && i < tail.getLength(); ++i)
+		tailWhole = cut.getCharAt( cutLength - tail.getLength() + i ) == tail.getCharAt( i );
+	CHECK( tailWhole );
+	// room for the price and no letter of the name, or two letters and the ellipsis ("CO…"): the price alone
+	CHECK( TouchControls_fitFanTitle( name, price, 95, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ) == price );
+	CHECK( TouchControls_fitFanTitle( name, price, 120, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ) == price );
+	CHECK( TouchControls_fitFanTitle( name, price, 60, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ) == price );
+	// no price (a power): the name alone, shortened like any
+	CHECK( TouchControls_fitFanTitle( name, UnicodeString::TheEmptyString, 400, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ) == name );
+	CHECK( TouchControls_fitFanTitle( name, UnicodeString::TheEmptyString, 100, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ).getLength() * 10 <= 100 );
 }
 
 /** The touch sheet every opened box fills the screen with (TouchBox::Sheet): the whole safe area, BACK
@@ -12391,6 +12611,24 @@ TEST(touch_sheet_fills_the_safe_area)
 	CHECK_EQ( n.whole.hi.x, 1836 );
 	CHECK_EQ( n.body.hi.x, 1780 );
 	CHECK_EQ( TouchBox::sheetKey( n, 0 ).hi.x, 1780 );
+
+	// a 2560x1600 tablet with the device's dp cap (1.788 pixels): the sheet still fills the safe area, its
+	// bar, BACK, key row and main key keep a phone's dp, and the body takes the rest (about 700 dp of it)
+	DeviceInsets &insets = TheDeviceInsets();
+	const Real savedCap = insets.pixelsPerDpCap;
+	insets.pixelsPerDpCap = TouchUI_pixelsPerDpCapFor( 2.0f, 1600, 1600 );
+	const TouchBox::Sheet t = TouchBox::sheetOn( 2560, 1600, 64, 0, 64, 0, TRUE );
+	const Real tabletDp = TouchUI_pixelsPerDpOn( 2560, 1600 );
+	insets.pixelsPerDpCap = savedCap;
+	CHECK_EQ( t.whole.lo.x, 64 );
+	CHECK_EQ( t.whole.hi.x, 2496 );
+	CHECK_EQ( t.whole.hi.y, 1600 );
+	CHECK_EQ( t.back.hi.y - t.back.lo.y, 86 );
+	CHECK_NEAR( ( t.keys.hi.y - t.keys.lo.y ) / tabletDp, TOUCH_PRIMARY_KEY_DP, 1.0f );
+	CHECK_NEAR( ( TouchBox::sheetKey( t, 0 ).hi.x - TouchBox::sheetKey( t, 0 ).lo.x ) / tabletDp, TOUCH_PRIMARY_KEY_WIDTH_DP, 1.0f );
+	CHECK_NEAR( t.barBottom / tabletDp, s.barBottom / TouchUI_pixelsPerDpOn( 2400, 1080 ), 1.0f );
+	CHECK_EQ( TouchBox::sheetKey( t, 0 ).hi.x, t.body.hi.x );
+	CHECK( ( t.body.hi.y - t.body.lo.y ) / tabletDp > 650.0f );
 
 	// no keys: the body runs to the foot and the row has no height
 	const TouchBox::Sheet bare = TouchBox::sheetOn( 2400, 1080, 84, 0, 84, 0, FALSE );
@@ -12460,6 +12698,26 @@ TEST(touch_seat_sheet_holds_the_rows_boxes)
 	CHECK_EQ( label.lo.x, right.lo.x );
 	CHECK_EQ( label.lo.y, s.body.lo.y + 2 * ( band + box + s.gap ) );
 	CHECK( field.hi.y <= s.body.hi.y );
+
+	/* A 2560x1600 tablet with the device's dp cap: the sheet's boxes are dp like the words and insets the
+		 room draws in them (roomFieldPx is dp too), so a computer's six fields stand 48 to 72 dp tall, 86 to
+		 129 pixels, where the room's own board grows with the screen. */
+	DeviceInsets &insets = TheDeviceInsets();
+	const Real savedCap = insets.pixelsPerDpCap;
+	insets.pixelsPerDpCap = TouchUI_pixelsPerDpCapFor( 2.0f, 1600, 1600 );
+	const TouchBox::Sheet t = TouchBox::sheetOn( 2560, 1600, 64, 0, 64, 0, FALSE );
+	const Int tabletBand = TouchUI_dpOn( 28.0f, 2560, 1600 ), tabletBox = TouchUI_dpOn( TOUCH_TARGET_DP, 2560, 1600 );
+	const Real tabletDp = TouchUI_pixelsPerDpOn( 2560, 1600 );
+	insets.pixelsPerDpCap = savedCap;
+	CHECK_EQ( tabletBox, 86 );
+	for( Int i = 0; i < 6; ++i )
+	{
+		LobbySeatSheetPlace( t.body, i, 6, t.gap, tabletBand, tabletBox, &label, &field );
+		const Real tall = ( field.hi.y - field.lo.y ) / tabletDp;
+		CHECK( tall >= TOUCH_TARGET_DP - 0.5f );
+		CHECK( tall <= TOUCH_TARGET_DP * 1.5f + 0.5f );
+		CHECK( field.hi.y <= t.body.hi.y );
+	}
 }
 
 /** The seat sheet as drawn (LobbySeatSheetPlace): an odd count's first field runs the body's whole
@@ -12554,8 +12812,8 @@ TEST(ui_wrapLines_appends_to_caller_vector)
 
 /** The interface's layout and width: Classic and the whole screen with no line, so a key-less file
 	 is the Classic game, and both rebuild the shell on Accept since the bar reads them as it is laid out.
-	 The layout brings its keys: the sidebar Red Alert's, Classic the Classic ones, and a HotkeyScheme
-	 line of its own is a key nothing reads any more. */
+	 The layout brings its keys: Key Grid its own with Grid Keys ticked, every other the Classic ones,
+	 and a HotkeyScheme line of its own is a key nothing reads any more. */
 TEST(hud_layout_and_width_round_trip_through_options_ini)
 {
 	CHECK( findOptionDef( "HotkeyScheme" ) == NULL );
@@ -12581,13 +12839,27 @@ TEST(hud_layout_and_width_round_trip_through_options_ini)
 	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_CLASSIC );
 
 	UserPreferences pref;
-	pref[ AsciiString( "HudLayout" ) ] = AsciiString( "1" );
+	pref[ AsciiString( "HudLayout" ) ] = AsciiString( "3" );
 	pref[ AsciiString( "HudWidth" ) ] = AsciiString( "2" );
-	pref[ AsciiString( "HotkeyScheme" ) ] = AsciiString( "0" );
+	pref[ AsciiString( "HotkeyScheme" ) ] = AsciiString( "1" );
 	loadOptionsFromPreferences( pref );
-	CHECK_EQ( TheGlobalData->m_hudLayout, (Int)HUD_LAYOUT_SIDEBAR );
+	CHECK_EQ( TheGlobalData->m_hudLayout, (Int)HUD_LAYOUT_GRID );
 	CHECK_EQ( TheGlobalData->m_hudWidth, (Int)HUD_WIDTH_16_9 );
-	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_RED_ALERT );
+	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_CLASSIC );
+
+	// 1 was the Red Alert style sidebar, gone on 2026-12-12: a file that still says so opens on Reforged
+	pref[ AsciiString( "HudLayout" ) ] = AsciiString( "1" );
+	loadOptionsFromPreferences( pref );
+	CHECK_EQ( TheGlobalData->m_hudLayout, (Int)HUD_LAYOUT_CLASSIC );
+	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_CLASSIC );
+	CHECK_EQ( clampOptionValue( *layout, HUD_LAYOUT_REMOVED_SIDEBAR ), (Int)HUD_LAYOUT_CLASSIC );
+	// and the combo lists Reforged, Classic and Key Grid, never the gap
+	CHECK_EQ( optionValueForEntry( *layout, 0 ), (Int)HUD_LAYOUT_CLASSIC );
+	CHECK_EQ( optionValueForEntry( *layout, 1 ), (Int)HUD_LAYOUT_RETAIL );
+	CHECK_EQ( optionValueForEntry( *layout, 2 ), (Int)HUD_LAYOUT_GRID );
+	CHECK_EQ( optionEntryForValue( *layout, HUD_LAYOUT_RETAIL ), 1 );
+	CHECK_EQ( optionEntryForValue( *layout, HUD_LAYOUT_GRID ), 2 );
+	CHECK_EQ( optionEntryForValue( *layout, HUD_LAYOUT_REMOVED_SIDEBAR ), 0 );
 
 	pref[ AsciiString( "HudLayout" ) ] = AsciiString( "7" );
 	pref[ AsciiString( "HudWidth" ) ] = AsciiString( "9" );
@@ -12613,18 +12885,15 @@ TEST(hud_layout_and_width_round_trip_through_options_ini)
 	// the menu's Accept goes through the same setter
 	layout->set( HUD_LAYOUT_CLASSIC );
 	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_CLASSIC );
-	layout->set( HUD_LAYOUT_SIDEBAR );
-	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_RED_ALERT );
 	layout->set( HUD_LAYOUT_RETAIL );
 	CHECK_EQ( TheGlobalData->m_hotkeyScheme, (Int)HOTKEY_SCHEME_CLASSIC );
 
-	// Classic stands on the Reforged bar's rectangles, and only Reforged has the command tabs
-	HudLayoutRects reforged, retail;
-	HudLayoutForScreen( 1920, 1080, HUD_LAYOUT_CLASSIC, HUD_WIDTH_FULL, &reforged );
-	HudLayoutForScreen( 1920, 1080, HUD_LAYOUT_RETAIL, HUD_WIDTH_FULL, &retail );
-	CHECK_EQ( retail.layout, (Int)HUD_LAYOUT_CLASSIC );
-	CHECK_EQ( retail.play.hi.x, reforged.play.hi.x );
-	CHECK_EQ( retail.play.hi.y, reforged.play.hi.y );
+	// every layout stands on one set of rectangles, the whole screen open; only Reforged has the
+	// command tabs
+	HudLayoutRects rects;
+	HudLayoutForScreen( 1920, 1080, HUD_WIDTH_FULL, &rects );
+	CHECK_EQ( rects.play.hi.x, 1920 );
+	CHECK_EQ( rects.play.hi.y, 1080 );
 	CHECK( hudLayoutHasCommandTabs( HUD_LAYOUT_CLASSIC ) );
 	CHECK( !hudLayoutHasCommandTabs( HUD_LAYOUT_RETAIL ) );
 	CHECK( !hudLayoutHasCommandTabs( HUD_LAYOUT_GRID ) );
@@ -12854,15 +13123,22 @@ TEST(an_armed_unit_sees_little_further_than_it_can_shoot)
 	CHECK_NEAR( Object_armedShroudClearingRange( 0.0f, 100.0f ), 0.0f, 0.0001f );
 }
 
-/** Three units of range for every unit of height over the target, never more than doubling the
-	 range, and nothing taken away for standing lower. */
-TEST(high_ground_reaches_further_and_low_ground_no_shorter)
+/** A shell lobbed at 45 degrees: from h above, a range R lands R/2 * (1 + sqrt(1 + 4h/R)) away.  The
+	 first units of height give about one unit of range each and later ones less, up to half the range;
+	 uphill the same curve takes range away, down to a quarter of it. */
+TEST(high_ground_reaches_further_and_low_ground_shorter)
 {
-	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, 20.0f ), 60.0f, 0.0001f );
-	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, 400.0f ), 200.0f, 0.0001f );
-	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, FLT_MAX ), 200.0f, 0.0001f );
 	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, 0.0f ), 0.0f, 0.0001f );
-	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, -40.0f ), 0.0f, 0.0001f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, 1.0f ), 0.995f, 0.001f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, 50.0f ), 41.42f, 0.01f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, 150.0f ), 100.0f, 0.01f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, 400.0f ), 100.0f, 0.0001f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, FLT_MAX ), 100.0f, 0.0001f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, -1.0f ), -1.005f, 0.001f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, -20.0f ), -22.54f, 0.01f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, -37.5f ), -50.0f, 0.01f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 200.0f, -FLT_MAX ), -50.0f, 0.0001f );
+	CHECK_NEAR( Weapon_highGroundRangeBonus( 0.0f, 50.0f ), 0.0f, 0.0001f );
 }
 
 /** A hill hides the ground behind it. Standing in the middle of flat ground with a wall of high cells
@@ -21346,19 +21622,28 @@ TEST(influence_map_covers_what_a_gun_reaches_and_the_high_ground_reaches_further
 	CHECK_EQ( 0.0f, map.enemyAt( 675.0f, 525.0f, AITHREAT_COST_MIX ) );			// 175 away, out of a 100 gun's reach
 	CHECK_EQ( 0.0f, map.friendAt( 500.0f, 500.0f ) );
 
-	// the same gun thirty units up reaches 90 further (three a unit), which covers the 175 cell
+	// the same gun 75 units up reaches half again (the cap), which covers the cell 128 away and not 177
 	map.clear();
-	stampCost( map, 500.0f, 500.0f, 30.0f, 100.0f, 1000.0f );
-	CHECK_EQ( 1000.0f, map.enemyAt( 675.0f, 525.0f, AITHREAT_COST_MIX ) );
-	CHECK_EQ( 0.0f, map.enemyAt( 775.0f, 525.0f, AITHREAT_COST_MIX ) );
+	stampCost( map, 500.0f, 500.0f, 75.0f, 100.0f, 1000.0f );
+	CHECK_EQ( 1000.0f, map.enemyAt( 625.0f, 525.0f, AITHREAT_COST_MIX ) );
+	CHECK_EQ( 0.0f, map.enemyAt( 675.0f, 525.0f, AITHREAT_COST_MIX ) );
 
-	// ... and a cell on a hill as high as the gun gets no bonus against it
+	// ... a cell on a hill as high as the gun gets no bonus against it
+	map.clear();
+	for( Int row = 0; row < map.getRows(); ++row )
+		for( Int col = 0; col < map.getCols(); ++col )
+			map.setCellHeight( col, row, 75.0f );
+	stampCost( map, 500.0f, 500.0f, 75.0f, 100.0f, 1000.0f );
+	CHECK_EQ( 0.0f, map.enemyAt( 625.0f, 525.0f, AITHREAT_COST_MIX ) );
+
+	// ... and a gun 30 below the cells reaches a quarter less, so the cell 79 away is out of it
 	map.clear();
 	for( Int row = 0; row < map.getRows(); ++row )
 		for( Int col = 0; col < map.getCols(); ++col )
 			map.setCellHeight( col, row, 30.0f );
-	stampCost( map, 500.0f, 500.0f, 30.0f, 100.0f, 1000.0f );
-	CHECK_EQ( 0.0f, map.enemyAt( 675.0f, 525.0f, AITHREAT_COST_MIX ) );
+	stampCost( map, 500.0f, 500.0f, 0.0f, 100.0f, 1000.0f );
+	CHECK_EQ( 1000.0f, map.enemyAt( 525.0f, 525.0f, AITHREAT_COST_MIX ) );
+	CHECK_EQ( 0.0f, map.enemyAt( 575.0f, 525.0f, AITHREAT_COST_MIX ) );
 
 	stampCost( map, 500.0f, 500.0f, 30.0f, 100.0f, 500.0f );
 	CHECK_EQ( 1500.0f, map.enemyAt( 500.0f, 500.0f, AITHREAT_COST_MIX ) );
@@ -24774,128 +25059,19 @@ static void checkHudCells( const IRegion2D *const *cells, Int count, const IRegi
 
 TEST(hud_layout_rects_tile_the_screen)
 {
-	/* The sidebar layout's rectangles (docs/plans/HUD-SIDEBAR-LAYOUT.md): the 1920x1080 design as drawn,
-		 and at every other screen and HudWidth the open world, the sidebar and the strip tile the HUD
-		 area with no cell of one group on another. */
+	/* The interface's area and scale at every screen and HudWidth: the area centred and the full
+		 height, the open world all of it, and the cells left for the bar's own layout. */
 	HudLayoutRects r;
-	HudLayoutForScreen( 1920, 1080, HUD_LAYOUT_SIDEBAR, HUD_WIDTH_FULL, &r );
-	CHECK_EQ( r.layout, (Int)HUD_LAYOUT_SIDEBAR );
-	CHECK_EQ( r.sidebar.lo.x, 1600 );
-	CHECK_EQ( r.sidebar.width(), 320 );
-	CHECK_EQ( r.sidebar.height(), 1080 );
-	CHECK_EQ( r.strip.lo.y, 1016 );
-	CHECK_EQ( r.strip.height(), 64 );
-	CHECK_EQ( r.strip.width(), 1600 );
-	CHECK_EQ( r.play.hi.x, 1600 );
-	CHECK_EQ( r.play.hi.y, 1016 );
-	CHECK_EQ( r.radar.lo.x, 1608 );
-	CHECK_EQ( r.radar.lo.y, 56 );
-	CHECK_EQ( r.radar.width(), 304 );
-	// down to the tabs one grid of four 70 wide columns 8 apart over the radar's width: the menu, the
-	// Sell key and the first tab share column 0, the money and the General button two columns each
-	for( Int i = 0; i < HUD_SIDEBAR_TABS; ++i )
-	{
-		CHECK_EQ( r.tabs[ i ].lo.x, 1608 + 78 * i );
-		CHECK_EQ( r.tabs[ i ].width(), 70 );
-		CHECK_EQ( r.tabs[ i ].lo.y, 420 );
-	}
-	CHECK_EQ( r.tabs[ 3 ].hi.x, r.radar.hi.x );
-	CHECK_EQ( r.menuButton.lo.x, r.tabs[ 0 ].lo.x );
-	CHECK_EQ( r.menuButton.hi.x, r.tabs[ 0 ].hi.x );
-	CHECK_EQ( r.sellButton.lo.x, r.tabs[ 0 ].lo.x );
-	CHECK_EQ( r.sellButton.hi.x, r.tabs[ 0 ].hi.x );
-	CHECK_EQ( r.repairButton.lo.x, r.tabs[ 1 ].lo.x );
-	CHECK_EQ( r.repairButton.hi.x, r.tabs[ 1 ].hi.x );
-	CHECK_EQ( r.money.lo.x, r.tabs[ 1 ].lo.x );
-	CHECK_EQ( r.money.hi.x, r.tabs[ 2 ].hi.x );
-	CHECK_EQ( r.generalButton.lo.x, r.tabs[ 2 ].lo.x );
-	CHECK_EQ( r.generalButton.hi.x, r.tabs[ 3 ].hi.x );
-	CHECK_EQ( r.diplomacyButton.lo.x, r.tabs[ 3 ].lo.x );
-	CHECK_EQ( r.diplomacyButton.hi.x, r.tabs[ 3 ].hi.x );
-	CHECK_EQ( r.powerRail.lo.y, r.pickerAll.lo.y );
-	CHECK( r.powerRail.hi.x < r.pickerAll.lo.x );
-	// three wells of 92x75 across the tabs' 1624..1912, seven rows down to 1040, 4 over the arrows
-	CHECK_EQ( HUD_SIDEBAR_CAMEO_COLUMNS, 3 );
-	CHECK_EQ( HUD_SIDEBAR_CAMEO_ROWS, 7 );
-	CHECK_EQ( r.cameos[ 0 ].lo.x, 1624 );
-	CHECK_EQ( r.cameos[ 0 ].width(), 92 );
-	CHECK_EQ( r.cameos[ 0 ].height(), 75 );
-	CHECK_EQ( r.cameos[ 1 ].lo.x, 1722 );
-	CHECK_EQ( r.cameos[ 1 ].lo.y, 491 );
-	CHECK_EQ( r.cameos[ 2 ].hi.x, 1912 );
-	CHECK_EQ( r.cameos[ HUD_SIDEBAR_CAMEO_COLUMNS ].lo.y, 570 );
-	CHECK_EQ( r.cameos[ HUD_SIDEBAR_CAMEOS - 1 ].lo.y, 965 );		// 491 + 6 * 79
-	CHECK_EQ( r.cameos[ HUD_SIDEBAR_CAMEOS - 1 ].hi.y, 1040 );
-	CHECK_EQ( r.arrowDown.lo.y, 1044 );
-	CHECK_EQ( r.pickerAll.lo.x, 1624 );
-	CHECK_EQ( r.pickerAll.width(), 50 );
-	CHECK_EQ( r.pickerAll.height(), 28 );
-	CHECK_EQ( r.pickerChips[ 0 ].lo.x, 1680 );
-	CHECK_EQ( r.pickerChips[ 0 ].lo.x - r.pickerAll.hi.x, r.cameos[ 1 ].lo.x - r.cameos[ 0 ].hi.x );
-	CHECK_EQ( r.pickerChips[ HUD_SIDEBAR_PICKER_CHIPS - 1 ].lo.x, 1848 );
-	CHECK_EQ( r.pickerChips[ HUD_SIDEBAR_PICKER_CHIPS - 1 ].width(), 50 );
-	CHECK_EQ( r.pickerChips[ HUD_SIDEBAR_PICKER_CHIPS - 1 ].hi.x, 1898 );
-	for( Int i = 0; i < HUD_SIDEBAR_PICKER_CHIPS; ++i )
-		CHECK_EQ( r.pickerChips[ i ].width(), r.pickerAll.width() );
-	CHECK_EQ( r.pickerChips[ 0 ].lo.y, 459 );
-	CHECK_EQ( r.pickerAll.lo.y - r.tabs[ 0 ].hi.y, 3 );
-	CHECK_EQ( r.cameos[ 0 ].lo.y - r.pickerAll.hi.y, 4 );
-	CHECK_EQ( r.pickerChips[ 0 ].height(), 28 );
-	CHECK_EQ( r.powerRail.hi.y, 1072 );
-	// the commands at the art's own 60x48, 8 in from the strip's top and foot like the clock
-	CHECK_EQ( r.stripButtons[ 13 ].lo.x, 840 );
-	CHECK_EQ( r.stripButtons[ 13 ].hi.x, 900 );
-	CHECK_EQ( r.stripButtons[ 0 ].lo.y, 1024 );
-	CHECK_EQ( r.stripButtons[ 0 ].width(), HUD_CAMEO_ART_W );
-	CHECK_EQ( r.stripButtons[ 0 ].height(), HUD_CAMEO_ART_H );
-	CHECK_EQ( r.stripClock.lo.x, 1500 );
-	CHECK_EQ( r.card.lo.x, 0 );
-	CHECK_EQ( r.card.lo.y, 896 );
-	CHECK_EQ( r.card.hi.x, 470 );
-	CHECK_EQ( r.card.hi.y, 1016 );
-	CHECK_EQ( r.medallion.hi.x, 136 );
-	CHECK_EQ( r.portrait.lo.x, 8 );
-	CHECK_EQ( r.portrait.lo.y, 904 );
-	CHECK_EQ( r.portrait.hi.x, 124 );
-	CHECK_EQ( r.portrait.hi.y, 994 );
-	CHECK_EQ( r.rankRect.lo.y, 998 );
-	CHECK_EQ( r.rankRect.hi.y, 1012 );
-	CHECK_EQ( r.labelPlate.lo.x, 136 );
-	CHECK_EQ( r.labelPlate.lo.y, 932 );
-	CHECK_EQ( r.nameText.lo.x, 146 );
-	CHECK_EQ( r.nameText.lo.y, 935 );
-	CHECK_EQ( r.nameText.hi.y, 953 );
-	CHECK_EQ( r.healthBar.lo.y, 956 );
-	CHECK_EQ( r.healthBar.hi.x, 462 );
-	CHECK_EQ( r.healthBar.hi.y, 962 );
-	CHECK_EQ( r.tray.lo.x, 140 );
-	CHECK_EQ( r.tray.lo.y, 966 );
-	CHECK_EQ( r.trayCells[ 0 ].lo.x, 146 );
-	CHECK_EQ( r.trayCells[ 0 ].lo.y, 970 );
-	CHECK_EQ( r.trayCells[ 0 ].width(), 50 );
-	CHECK_EQ( r.trayCells[ 0 ].height(), 42 );
-	CHECK_EQ( r.trayCells[ HUD_TRAY_CELLS - 1 ].lo.x, 411 );
-	CHECK_EQ( r.trayCells[ HUD_TRAY_CELLS - 1 ].hi.y, 1012 );
-	CHECK_EQ( r.powersWindow.lo.x, 1400 );
-	CHECK_EQ( r.superweaponRow.hi.x, 1600 );
-	CHECK_EQ( r.superweaponRow.hi.x, r.sidebar.lo.x );
-	CHECK_EQ( r.superweaponRow.width(), 288 );
-	CHECK_EQ( r.superweaponRow.height(), 40 );
-	CHECK_EQ( r.superweaponRow.hi.y, 1008 );
-	CHECK_EQ( r.superweaponRowPitch, 44 );
 
-	// the pictures keep the art's 5:4 in wells of another shape: the portrait in its 116x90, a tray
-	// tile in what 2 in from its 50x42 leaves
-	IRegion2D fit = HudFitAspect( r.portrait, HUD_CAMEO_ART_W, HUD_CAMEO_ART_H );
+	// the pictures keep the art's 5:4 in wells of another shape: a 116x90 portrait well, a tray tile in
+	// what 2 in from its 50x42 leaves
+	const IRegion2D portrait = { { 8, 904 }, { 124, 994 } };
+	IRegion2D fit = HudFitAspect( portrait, HUD_CAMEO_ART_W, HUD_CAMEO_ART_H );
 	CHECK_EQ( fit.width(), 113 );
 	CHECK_EQ( fit.height(), 90 );
 	CHECK_EQ( fit.lo.x, 9 );
-	CHECK_EQ( fit.lo.y, r.portrait.lo.y );
-	IRegion2D well = r.trayCells[ 0 ];
-	well.lo.x += 2;
-	well.lo.y += 2;
-	well.hi.x -= 2;
-	well.hi.y -= 2;
+	CHECK_EQ( fit.lo.y, portrait.lo.y );
+	const IRegion2D well = { { 148, 972 }, { 194, 1010 } };
 	fit = HudFitAspect( well, HUD_CAMEO_ART_W, HUD_CAMEO_ART_H );
 	CHECK_EQ( fit.width(), 46 );
 	CHECK_EQ( fit.height(), 37 );
@@ -24903,11 +25079,11 @@ TEST(hud_layout_rects_tile_the_screen)
 	IRegion2D none = { { 5, 5 }, { 5, 9 } };
 	CHECK_EQ( HudFitAspect( none, HUD_CAMEO_ART_W, HUD_CAMEO_ART_H ).hi.y, 9 );		// no width: as it went in
 
-	// Classic fills the area only
-	HudLayoutForScreen( 1920, 1080, HUD_LAYOUT_CLASSIC, HUD_WIDTH_FULL, &r );
-	CHECK_EQ( r.layout, (Int)HUD_LAYOUT_CLASSIC );
+	// the area only, every cell left to the bar
+	HudLayoutForScreen( 1920, 1080, HUD_WIDTH_FULL, &r );
 	CHECK_EQ( r.area.width(), 1920 );
-	CHECK_EQ( r.sidebar.width(), 0 );
+	CHECK_EQ( r.radar.width(), 0 );
+	CHECK( !r.phone );
 
 	// HudWidth: 1920x1080 is the whole screen at every choice; ultrawide narrows to a centred 16:9 or 43:18
 	for( Int c = 0; c < HUD_WIDTH_COUNT; ++c )
@@ -24924,9 +25100,9 @@ TEST(hud_layout_rects_tile_the_screen)
 	CHECK_EQ( HudAreaForScreen( 5120, 1440, HUD_WIDTH_21_9 ).width(), 3440 );
 	CHECK_EQ( HudAreaForScreen( 5120, 1440, HUD_WIDTH_FULL ).width(), 5120 );
 	CHECK_EQ( HudAreaForScreen( 1024, 768, HUD_WIDTH_16_9 ).width(), 1024 );
-	HudLayoutForScreen( 5120, 1440, HUD_LAYOUT_SIDEBAR, HUD_WIDTH_16_9, &r );
-	CHECK_EQ( r.sidebar.hi.x, 3840 );
-	CHECK_EQ( r.strip.lo.x, 1280 );
+	HudLayoutForScreen( 5120, 1440, HUD_WIDTH_16_9, &r );
+	CHECK_EQ( r.area.lo.x, 1280 );
+	CHECK_EQ( r.area.hi.x, 3840 );
 	CHECK_EQ( r.world.width(), 5120 );
 
 	static const Int screens[][ 2 ] =
@@ -24939,121 +25115,631 @@ TEST(hud_layout_rects_tile_the_screen)
 		for( Int c = 0; c < HUD_WIDTH_COUNT; ++c )
 		{
 			const Int w = screens[ s ][ 0 ], h = screens[ s ][ 1 ];
-			HudLayoutForScreen( w, h, HUD_LAYOUT_SIDEBAR, c, &r );
+			HudLayoutForScreen( w, h, c, &r );
 
 			CHECK( hudRegionInside( r.area, r.screen ) );
 			CHECK_EQ( r.area.height(), h );
 			CHECK( ( w - r.area.hi.x ) - r.area.lo.x >= 0 && ( w - r.area.hi.x ) - r.area.lo.x <= 1 );		// centred, an odd pixel on the right
 			CHECK_EQ( r.world.width(), w );
-			CHECK_EQ( r.sidebar.hi.x, r.area.hi.x );
-			CHECK_EQ( r.strip.lo.x, r.area.lo.x );
-
-			// play, sidebar and strip tile the area
-			CHECK( hudRegionInside( r.play, r.area ) );
-			CHECK( hudRegionInside( r.sidebar, r.area ) );
-			CHECK( hudRegionInside( r.strip, r.area ) );
-			CHECK( !hudRegionsOverlap( r.play, r.sidebar ) );
-			CHECK( !hudRegionsOverlap( r.play, r.strip ) );
-			CHECK( !hudRegionsOverlap( r.sidebar, r.strip ) );
-			CHECK_EQ( hudRegionArea( r.play ) + hudRegionArea( r.sidebar ) + hudRegionArea( r.strip ), hudRegionArea( r.area ) );
+			CHECK_EQ( hudRegionArea( r.play ), hudRegionArea( r.area ) );
+			CHECK( r.scale > 0.0f );
 			if( c == HUD_WIDTH_FULL )
 				CHECK_EQ( hudRegionArea( r.area ), w * h );
-
-			const IRegion2D *side[ 11 + HUD_SIDEBAR_TABS + HUD_SIDEBAR_PICKER_CHIPS + HUD_SIDEBAR_CAMEOS ];
-			Int n = 0;
-			side[ n++ ] = &r.menuButton;
-			side[ n++ ] = &r.money;
-			side[ n++ ] = &r.diplomacyButton;
-			side[ n++ ] = &r.radar;
-			side[ n++ ] = &r.sellButton;
-			side[ n++ ] = &r.repairButton;
-			side[ n++ ] = &r.generalButton;
-			side[ n++ ] = &r.powerRail;
-			side[ n++ ] = &r.pickerAll;
-			side[ n++ ] = &r.arrowUp;
-			side[ n++ ] = &r.arrowDown;
-			for( Int i = 0; i < HUD_SIDEBAR_TABS; ++i )
-				side[ n++ ] = &r.tabs[ i ];
-			for( Int i = 0; i < HUD_SIDEBAR_PICKER_CHIPS; ++i )
-				side[ n++ ] = &r.pickerChips[ i ];
-			for( Int i = 0; i < HUD_SIDEBAR_CAMEOS; ++i )
-				side[ n++ ] = &r.cameos[ i ];
-			checkHudCells( side, n, r.sidebar );
-
-			// one k across and down: every command button and cameo well keeps its design shape to a
-			// pixel each way, so nothing drawn over one is stretched, and the grid stays over the arrows
-			for( Int i = 0; i < HUD_STRIP_BUTTONS; ++i )
-				CHECK( abs( r.stripButtons[ i ].width() * HUD_CAMEO_ART_H - r.stripButtons[ i ].height() * HUD_CAMEO_ART_W )
-					<= HUD_CAMEO_ART_W + HUD_CAMEO_ART_H );
-			for( Int i = 0; i < HUD_SIDEBAR_CAMEOS; ++i )
-				CHECK( abs( r.cameos[ i ].width() * 75 - r.cameos[ i ].height() * 92 ) <= 92 + 75 );
-			CHECK( r.cameos[ HUD_SIDEBAR_CAMEOS - 1 ].hi.y <= r.arrowUp.lo.y );
-
-			const IRegion2D *strip[ HUD_STRIP_BUTTONS + 2 ];
-			n = 0;
-			for( Int i = 0; i < HUD_STRIP_BUTTONS; ++i )
-				strip[ n++ ] = &r.stripButtons[ i ];
-			strip[ n++ ] = &r.stripClock;
-			checkHudCells( strip, n, r.strip );
-
-			// the card welded to the strip: the medallion and the label plate side by side in it, the
-			// portrait and the rank in the medallion, the name, the groove and the tray on the plate, the
-			// tray's cells in the tray
-			const IRegion2D *card[] = { &r.medallion, &r.labelPlate };
-			checkHudCells( card, 2, r.card );
-			CHECK_EQ( r.card.hi.y, r.strip.lo.y );
-			CHECK_EQ( r.card.lo.x, r.area.lo.x );
-			CHECK_EQ( r.medallion.lo.x, r.card.lo.x );
-			CHECK_EQ( r.medallion.hi.x, r.labelPlate.lo.x );
-			CHECK_EQ( r.medallion.hi.y, r.strip.lo.y );
-			CHECK_EQ( r.labelPlate.hi.y, r.strip.lo.y );
-			CHECK( r.labelPlate.lo.y > r.medallion.lo.y );		// the plate stands lower
-			const IRegion2D *medallion[] = { &r.portrait, &r.rankRect };
-			checkHudCells( medallion, 2, r.medallion );
-			const IRegion2D *plate[] = { &r.nameText, &r.healthBar, &r.tray };
-			checkHudCells( plate, 3, r.labelPlate );
-			const IRegion2D *tray[ HUD_TRAY_CELLS ];
-			for( Int i = 0; i < HUD_TRAY_CELLS; ++i )
-			{
-				tray[ i ] = &r.trayCells[ i ];
-				CHECK( i == 0 || r.trayCells[ i ].lo.x >= r.trayCells[ i - 1 ].hi.x );
-			}
-			checkHudCells( tray, HUD_TRAY_CELLS, r.tray );
-
-			// the world-side pieces stand in the open world and clear of each other
-			CHECK( hudRegionInside( r.card, r.play ) );
-			CHECK( hudRegionInside( r.powersWindow, r.play ) );
-			CHECK( hudRegionInside( r.superweaponRow, r.play ) );
-			CHECK( !hudRegionsOverlap( r.card, r.superweaponRow ) );
-			CHECK( r.superweaponRowPitch >= r.superweaponRow.height() );
 		}
 	}
 }
 
-TEST(sidebar_scroll_keeps_the_window_full)
+TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 {
-	/* The sidebar's cameos scroll three to a row in a window of seven rows: the first row shown never
-		 goes above the top, and never so far down that the window shows empty rows a shorter scroll
-		 would have filled. */
-	const Int cols = HUD_SIDEBAR_CAMEO_COLUMNS, rows = HUD_SIDEBAR_CAMEO_ROWS;
-	CHECK_EQ( cols * rows, 21 );
-	CHECK_EQ( Sidebar_scroll( 0, cols, rows, 3 ), 0 );
-	CHECK_EQ( Sidebar_scroll( 5, cols, rows, 2 ), 0 );			// fits: no scrolling
-	CHECK_EQ( Sidebar_scroll( 21, cols, rows, 1 ), 0 );			// exactly the window
-	CHECK_EQ( Sidebar_scroll( 22, cols, rows, 5 ), 1 );			// eight rows, the odd cell alone on the last
-	CHECK_EQ( Sidebar_scroll( 22, cols, rows, 1 ), 1 );
-	CHECK_EQ( Sidebar_scroll( 22, cols, rows, -2 ), 0 );
-	CHECK_EQ( Sidebar_scroll( 35, cols, rows, 6 ), 5 );			// twelve rows
-	CHECK_EQ( Sidebar_scroll( 36, cols, rows, 6 ), 5 );
-	CHECK_EQ( Sidebar_scroll( 36, cols, rows, 0x7fff ), 5 );
-	CHECK_EQ( Sidebar_scroll( 36, cols, rows, 3 ), 3 );
-	CHECK_EQ( Sidebar_scroll( 36, 0, rows, 3 ), 0 );				// no grid
-	CHECK_EQ( Sidebar_scroll( 36, cols, 0, 3 ), 0 );
+	/* The phone's PC layout (HudLayoutForPhone) on 20:9, 19.5:9, 18:9 and 16:9 screens, with and without
+		 a notch and a gesture bar: every key at least TOUCH_TARGET_DP square, inside the safe area, clear of
+		 every other, and the steel to the screen's edges under them.  The last two are a 2560x1600 tablet
+		 with the device's dp cap (1.788 pixels, TouchUI_pixelsPerDpCapFor at density 2): the same layout in
+		 dp, every piece anchored to its edge, so the bar keeps a phone's size and the rest is map. */
+	struct Screen { Int w, h, left, top, right, bottom; Real density; };
+	const Screen screens[] =
+	{
+		{ 2400, 1080, 0, 0, 0, 0 },
+		{ 2400, 1080, 110, 0, 0, 60 },
+		{ 2340, 1080, 0, 0, 96, 48 },
+		{ 2160, 1080, 0, 0, 0, 0 },
+		{ 1920, 1080, 0, 0, 0, 0 },
+		{ 1600, 720, 0, 0, 0, 0 },
+		{ 2560, 1600, 0, 0, 0, 0, 2.0f },
+		{ 2560, 1600, 0, 48, 0, 72, 2.0f },
+	};
+	DeviceInsets &insets = TheDeviceInsets();
+	const Real savedCap = insets.pixelsPerDpCap;
+	for( const Screen &s : screens )
+	{
+		insets.pixelsPerDpCap = TouchUI_pixelsPerDpCapFor( s.density, s.h, s.h );
+		HudLayoutRects r;
+		HudLayoutForPhone( s.w, s.h, s.left, s.top, s.right, s.bottom, &r );
+		CHECK( r.phone );
+		const Int finger = (Int)( TOUCH_TARGET_DP * TouchUI_pixelsPerDpOn( s.w, s.h ) );
+		IRegion2D safe;
+		safe.lo.x = s.left;
+		safe.lo.y = s.top;
+		safe.hi.x = s.w - s.right;
+		safe.hi.y = s.h - s.bottom;
+
+		// every key of the C look, our own and the windows', a finger wide, inside the safe area, apart
+		const IRegion2D *keys[ 8 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS + HUD_PHONE_SQUAD_TABS + HUD_TRAY_CELLS ];
+		Int count = 0;
+		keys[ count++ ] = &r.menuButton;
+		keys[ count++ ] = &r.scopeButton;
+		keys[ count++ ] = &r.alertButton;
+		keys[ count++ ] = &r.camButton;
+		keys[ count++ ] = &r.powersButton;
+		keys[ count++ ] = &r.generalButton;
+		keys[ count++ ] = &r.shiftButton;
+		keys[ count++ ] = &r.workerButton;
+		for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i )
+			keys[ count++ ] = &r.selectKeys[ i ];
+		// FORCE and ROUTE over the minimap's frame
+		for( Int i = 0; i < HUD_PHONE_ORDER_KEYS; ++i )
+		{
+			keys[ count++ ] = &r.phoneOrderKeys[ i ];
+			CHECK( r.phoneOrderKeys[ i ].hi.y <= r.phoneRadarTower.lo.y );
+			CHECK( r.phoneOrderKeys[ i ].hi.x <= r.phoneRadarTower.hi.x );
+		}
+		// the tabs that stand while FORCE and ROUTE show; the rest only while they do not, over the frame
+		for( Int i = 0; i < r.squadTabCountClear; ++i )
+			keys[ count++ ] = &r.squadTabs[ i ];
+		for( Int i = 0; i < r.trayCellCount; ++i )
+			keys[ count++ ] = &r.trayCells[ i ];
+		checkHudCells( keys, count, safe );
+		for( Int i = r.squadTabCountClear; i < r.squadTabCount; ++i )
+			CHECK( r.squadTabs[ i ].hi.y <= r.phoneRadarTower.lo.y && hudRegionInside( r.squadTabs[ i ], safe ) );
+		for( Int i = 0; i < count; ++i )
+			CHECK( keys[ i ]->width() >= finger && keys[ i ]->height() >= finger );
+		CHECK( r.buildButton.width() >= finger && hudRegionInside( r.buildButton, safe ) );
+
+		// the pods in the top corners hold their keys, the keel between them holds the money and the gauge
+		CHECK( hudRegionInside( r.menuButton, r.phoneMenuPlate ) && hudRegionInside( r.alertButton, r.phoneMenuPlate ) );
+		CHECK( hudRegionInside( r.scopeButton, r.phoneMenuPlate ) );
+		CHECK( hudRegionInside( r.powersButton, r.phoneGeneralPlate ) && hudRegionInside( r.generalButton, r.phoneGeneralPlate ) );
+		CHECK( hudRegionInside( r.camButton, r.phoneGeneralPlate ) );
+		CHECK( !hudRegionsOverlap( r.phoneMenuPlate, r.phoneTopMoney ) && !hudRegionsOverlap( r.phoneGeneralPlate, r.phoneTopMoney ) );
+
+		// the ribbon's keys and the superweapon clocks under the keel stay out of the focus area; each clock a
+		// finger's key inside the safe area, clear of the money, of each other and of every power cell
+		const IRegion2D focus = TouchControls_focusArea( s.w, s.h );
+		for( Int i = 0; i < 6; ++i )		// the top's six: menu, scope, alert, CAM, powers, general
+			CHECK( !hudRegionsOverlap( *keys[ i ], focus ) );
+		for( Int clocks = 1; clocks <= 2 * HUD_PHONE_CLOCK_CELLS; ++clocks )
+		{
+			// hung from each side's own keel foot: America's and China's 52 dp, the GLA's 40
+			const Bool gla = clocks > HUD_PHONE_CLOCK_CELLS;
+			const Int count = gla ? clocks - HUD_PHONE_CLOCK_CELLS : clocks;
+			IRegion2D cells[ HUD_PHONE_CLOCK_CELLS ], wells[ HUD_PHONE_CLOCK_CELLS ], labels[ HUD_PHONE_CLOCK_CELLS ];
+			CHECK_EQ( HudPhoneClockLayout( r, gla, count, cells, wells, labels ), count );
+			IRegion2D keel = r.phoneTopMoney;
+			keel.hi.y = keel.lo.y + (Int)( ( gla ? 40.0f : 52.0f ) * TouchUI_pixelsPerDpOn( s.w, s.h ) + 0.5f );
+			HudPhonePowerTray tray;
+			HudPhonePowerTrayLayout( r, HUD_PHONE_POWER_CELLS, &tray );
+			for( Int i = 0; i < count; ++i )
+			{
+				CHECK_EQ( cells[ i ].lo.y, keel.hi.y );
+				CHECK( cells[ i ].width() >= finger && cells[ i ].height() >= finger );
+				CHECK( hudRegionInside( cells[ i ], safe ) && hudRegionInside( wells[ i ], cells[ i ] ) );
+				CHECK( hudRegionInside( labels[ i ], cells[ i ] ) && labels[ i ].lo.y >= wells[ i ].hi.y );
+				CHECK( !hudRegionsOverlap( cells[ i ], focus ) && !hudRegionsOverlap( cells[ i ], keel ) );
+				CHECK( !hudRegionsOverlap( cells[ i ], r.phoneMenuPlate ) && !hudRegionsOverlap( cells[ i ], r.phoneGeneralPlate ) );
+				for( Int j = 0; j < i; ++j )
+					CHECK( !hudRegionsOverlap( cells[ i ], cells[ j ] ) );
+				for( Int j = 0; j < tray.count; ++j )
+					CHECK( !hudRegionsOverlap( cells[ i ], tray.cells[ j ] ) );
+			}
+		}
+		CHECK( hudRegionInside( r.money, r.phoneTopMoney ) );
+		CHECK( hudRegionInside( r.powerRail, r.phoneTopMoney ) );
+		CHECK( hudRegionInside( r.phoneTopMoney, safe ) );
+		CHECK( abs( r.phoneTopMoney.lo.x + r.phoneTopMoney.hi.x - s.w ) <= 1 );
+
+		// the type row on the tower's step, ADD first (its own socket, never a strip slot), select army at its right
+		// end over BUILD at the safe corner
+		const Real dp = TouchUI_pixelsPerDpOn( s.w, s.h );
+		const IRegion2D *row[ HUD_PHONE_SELECT_KEYS + 2 ] = { &r.shiftButton, &r.workerButton };
+		for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i )
+			row[ i + 2 ] = &r.selectKeys[ i ];
+		for( const IRegion2D *k : row )
+		{
+			CHECK( hudRegionInside( *k, r.phoneSelectStep ) );
+			CHECK( k->lo.x >= r.shiftButton.lo.x && k->hi.x <= r.selectKeys[ 0 ].hi.x );
+			CHECK( k->hi.y <= r.buildButton.lo.y );
+		}
+		CHECK( r.shiftButton.hi.x < r.workerButton.lo.x );
+		const Int safeRight = s.w - MAX( s.right, (Int)( TOUCH_SIDE_INSET_DP * dp + 0.5f ) );
+		CHECK( abs( r.selectKeys[ 0 ].hi.x - safeRight ) <= 1 );
+		CHECK_EQ( r.buildButton.hi.x, safeRight );
+		CHECK( abs( r.selectKeys[ 0 ].hi.x - r.buildButton.hi.x ) <= 1 );
+		CHECK( hudRegionInside( r.phoneSelectStep, r.phoneGridTower ) && hudRegionInside( r.buildButton, r.phoneGridTower ) );
+
+		// the minimap square in its frame at the bottom left; the strip's room between the frame and BUILD,
+		// standing on the foot, the play area above it
+		CHECK( hudRegionInside( r.radar, r.phoneRadarTower ) );
+		CHECK( hudRegionInside( r.radar, safe ) );
+		CHECK_EQ( r.radar.width(), r.radar.height() );
+		CHECK_EQ( r.phoneRadarTower.lo.x, 0 );
+		CHECK_EQ( r.phoneRadarTower.hi.y, s.h );
+		CHECK( r.phoneStripSpace.lo.x >= r.phoneRadarTower.hi.x );
+		CHECK( r.phoneStripSpace.hi.x <= r.buildButton.lo.x );
+		CHECK( hudRegionInside( r.phoneStripSpace, safe ) );
+		CHECK_EQ( r.phoneStripSpace.hi.y, r.buildButton.hi.y );
+		CHECK_EQ( r.play.hi.y, r.phoneBody.lo.y );
+		CHECK_EQ( r.phoneBody.lo.y, r.phoneStripSpace.lo.y );
+		CHECK_EQ( r.phoneCompact, s.w < (Int)( 960 * dp + 0.5f ) );
+
+		// the squads on the left edge, three tabs at the least, over FORCE and ROUTE; a factory's queue over
+		// the strip's room, never on the tower
+		CHECK( r.squadTabCount >= ( s.bottom == 0 ? 3 : 2 ) );		// a tall gesture bar lifts FORCE and ROUTE into the third
+		CHECK( r.squadTabCountClear >= 2 );
+		CHECK( r.squadTabs[ r.squadTabCountClear - 1 ].hi.y <= r.phoneOrderKeys[ 0 ].lo.y );
+		CHECK( r.squadTabs[ 0 ].lo.y >= r.phoneMenuPlate.hi.y );
+		CHECK( hudRegionInside( r.squadTabs[ 0 ], r.play ) );
+		CHECK( r.trayCellCount >= 3 );
+		CHECK( hudRegionInside( r.tray, r.play ) );
+		CHECK( !hudRegionsOverlap( r.tray, r.phoneGridTower ) );
+		CHECK( r.tray.lo.x >= r.phoneStripSpace.lo.x );
+
+		// nothing permanent in the focus area: at rest the bottom middle is open from the frame to the tower
+		// (the queue's cells, last in keys, stand there only while a factory is selected)
+		const IRegion2D middle = { { r.phoneRadarTower.hi.x, r.phoneGridTower.lo.y }, { r.phoneGridTower.lo.x, s.h } };
+		for( Int i = 0; i < count - r.trayCellCount; ++i )
+			CHECK( !hudRegionsOverlap( middle, *keys[ i ] ) );
+	}
+
+	// what the cap does to the PC layout: on the capped tablet the top keys, the type row, BUILD, the
+	// minimap and the squads are the size, in dp, they are on a 2400x1080 phone and as far from their
+	// edges, so the hand finds them where a phone puts them; uncapped they were 1.75 times that
+	HudLayoutRects phone, tablet, bigTablet;
+	insets.pixelsPerDpCap = 0.0f;
+	HudLayoutForPhone( 2400, 1080, 0, 0, 0, 0, &phone );
+	HudLayoutForPhone( 2560, 1600, 0, 0, 0, 0, &bigTablet );
+	const Real phoneDp = TouchUI_pixelsPerDpOn( 2400, 1080 );
+	insets.pixelsPerDpCap = TouchUI_pixelsPerDpCapFor( 2.0f, 1600, 1600 );
+	HudLayoutForPhone( 2560, 1600, 0, 0, 0, 0, &tablet );
+	const Real tabletDp = TouchUI_pixelsPerDpOn( 2560, 1600 );
+	insets.pixelsPerDpCap = savedCap;
+	struct Piece { const IRegion2D *p, *t; Bool right, foot; };
+	const Piece pieces[] =
+	{
+		{ &phone.menuButton, &tablet.menuButton, FALSE, FALSE },
+		{ &phone.generalButton, &tablet.generalButton, TRUE, FALSE },
+		{ &phone.selectKeys[ 0 ], &tablet.selectKeys[ 0 ], TRUE, TRUE },
+		{ &phone.workerButton, &tablet.workerButton, TRUE, TRUE },
+		{ &phone.radar, &tablet.radar, FALSE, TRUE },
+		{ &phone.buildButton, &tablet.buildButton, TRUE, TRUE },
+		{ &phone.squadTabs[ 0 ], &tablet.squadTabs[ 0 ], FALSE, FALSE },
+	};
+	for( const Piece &piece : pieces )
+	{
+		const IRegion2D &p = *piece.p, &t = *piece.t;
+		const Real phoneSide = piece.right ? ( 2400 - p.hi.x ) / phoneDp : p.lo.x / phoneDp;
+		const Real tabletSide = piece.right ? ( 2560 - t.hi.x ) / tabletDp : t.lo.x / tabletDp;
+		CHECK_NEAR( tabletSide, phoneSide, 1.5f );
+		if( piece.foot )
+			CHECK_NEAR( ( 1600 - t.hi.y ) / tabletDp, ( 1080 - p.hi.y ) / phoneDp, 1.5f );
+		else
+			CHECK_NEAR( t.lo.y / tabletDp, p.lo.y / phoneDp, 1.5f );
+		CHECK_NEAR( t.width() / tabletDp, p.width() / phoneDp, 1.5f );
+		CHECK_NEAR( t.height() / tabletDp, p.height() / phoneDp, 1.5f );
+	}
+	CHECK_NEAR( tablet.phoneBody.height() / tabletDp, phone.phoneBody.height() / phoneDp, 1.5f );
+	CHECK( tablet.menuButton.width() * 17 < bigTablet.menuButton.width() * 10 );
+	CHECK( tablet.play.height() > bigTablet.play.height() );
+
+	// the type row is the same distance up from the foot on 20:9 as on 16:9; 16:9 takes the compact set
+	HudLayoutRects wide, narrow;
+	HudLayoutForPhone( 2400, 1080, 0, 0, 0, 0, &wide );
+	HudLayoutForPhone( 1920, 1080, 0, 0, 0, 0, &narrow );
+	CHECK_EQ( wide.selectKeys[ 0 ].lo.y, narrow.selectKeys[ 0 ].lo.y );
+	CHECK( !wide.phoneCompact && narrow.phoneCompact );
+}
+
+TEST(phone_layout_keeps_out_of_the_focus_area)
+{
+	/* The PC layout's twin of touch_hud_keeps_out_of_the_focus_area (critic gap 7): nothing the C look keeps on
+		 the screen enters TouchControls_focusArea.  That is the two pods with CAM and the powers key, the keel and
+		 the superweapon clocks under it, the squad rail and its tabs, FIRE and PATH and the minimap's frame; a LAN
+		 or online match widens the pods for chat and the beacon.  The same screens as the Android test, the
+		 capped tablet among them, and 1280x720.  The tower and the open powers tray do enter it, as the owner's
+		 picked mockups draw them: phone_layout_DEFECT_tower_and_powers_tray_enter_the_focus_area pins how far. */
+	struct Screen { Int w, h; Bool capped; };
+	const Screen screens[] = { { 1920, 1080 }, { 2520, 1080 }, { 1600, 720 }, { 1280, 720 }, { 2048, 1536 }, { 2400, 1080 },
+		{ 2160, 1080 }, { 2000, 923 }, { 2560, 1600, TRUE } };
+	DeviceInsets &insets = TheDeviceInsets();
+	const Real savedCap = insets.pixelsPerDpCap;
+	for( const Screen &s : screens )
+	{
+		insets.pixelsPerDpCap = s.capped ? TouchUI_pixelsPerDpCapFor( 2.0f, s.h, s.h ) : 0.0f;
+		const IRegion2D focus = TouchControls_focusArea( s.w, s.h );
+		for( Int comm = 0; comm < 2; ++comm )
+		{
+			HudLayoutRects r;
+			HudLayoutForPhone( s.w, s.h, 0, 0, 0, 0, &r, comm != 0 );
+			const IRegion2D *pieces[ 16 + HUD_PHONE_SQUAD_TABS + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS
+				+ HUD_PHONE_POWER_CELLS + HUD_PHONE_CLOCK_CELLS ];
+			Int count = 0;
+			pieces[ count++ ] = &r.phoneMenuPlate;
+			pieces[ count++ ] = &r.phoneGeneralPlate;
+			pieces[ count++ ] = &r.phoneTopMoney;
+			pieces[ count++ ] = &r.camButton;
+			pieces[ count++ ] = &r.powersButton;
+			pieces[ count++ ] = &r.phoneRadarTower;
+			pieces[ count++ ] = &r.squadRail;
+			if( comm )
+			{
+				pieces[ count++ ] = &r.chatButton;
+				pieces[ count++ ] = &r.beaconButton;
+			}
+			for( Int i = 0; i < r.squadTabCount; ++i )
+				pieces[ count++ ] = &r.squadTabs[ i ];
+			for( Int i = 0; i < HUD_PHONE_ORDER_KEYS; ++i )
+				pieces[ count++ ] = &r.phoneOrderKeys[ i ];
+			// Apocalypse's clock, its own plate (hud_touch_pc.py's MatchClock) in the ribbon, or hung from the left pod
+			// where the ribbon is too short: clear of the keel, both pods and the squads, at its drawn size
+			IRegion2D ribbon;
+			Bool compact = FALSE;
+			CHECK( HudPhoneRibbonSlot( r, &ribbon, &compact ) );
+			pieces[ count++ ] = &ribbon;
+			const Real dp = TouchUI_pixelsPerDpOn( s.w, s.h );
+			printf( "  %dx%d%s%s: the match clock (%.0f,%.0f) %.0f x %.0f dp%s\n", s.w, s.h, s.capped ? " capped" : "",
+				comm ? " with chat" : "", ribbon.lo.x / dp, ribbon.lo.y / dp, ribbon.width() / dp, ribbon.height() / dp,
+				compact ? " compact" : "" );
+			CHECK_NEAR( ribbon.width() / dp, compact ? HUD_PHONE_CLOCK_COMPACT_W_DP : HUD_PHONE_CLOCK_W_DP, 1.5f );
+			CHECK_NEAR( ribbon.height() / dp, HUD_PHONE_CLOCK_H_DP, 1.5f );
+			CHECK( !hudRegionsOverlap( ribbon, r.phoneTopMoney ) && !hudRegionsOverlap( ribbon, r.phoneMenuPlate )
+				&& !hudRegionsOverlap( ribbon, r.phoneGeneralPlate ) && !hudRegionsOverlap( ribbon, r.squadRail ) );
+			// in the ribbon, past the 8 dp the keel's wing and the pod's corner reach, 4 dp of air more each side (the
+			// compact plate touched both at 16:9, review 23-2)
+			if( ribbon.lo.y == r.phoneTopMoney.lo.y )
+				CHECK( ( ribbon.lo.x - r.phoneTopMoney.hi.x ) / dp >= 12.0f && ( r.phoneGeneralPlate.lo.x - ribbon.hi.x ) / dp >= 12.0f );
+			for( Int i = 0; i < r.squadTabCount; ++i )
+				CHECK( !hudRegionsOverlap( ribbon, r.squadTabs[ i ] ) );
+			// nor do the chat and message rows of an Apocalypse match run across it (the reviewer's 23-1 1)
+			IRegion2D rows[ 8 ];
+			const Int rowCount = TouchControls_phoneMessageRows( s.w, s.h, r, rows, 8, TRUE );
+			CHECK( rowCount >= 3 );
+			for( Int i = 0; i < rowCount; ++i )
+				CHECK( !hudRegionsOverlap( rows[ i ], ribbon ) );
+			// the open powers tray hangs from the right pod's foot toward the keel: the clock stays above it
+			HudPhonePowerTray tray;
+			HudPhonePowerTrayLayout( r, HUD_PHONE_POWER_CELLS, &tray );
+			for( Int i = 0; i < tray.rows; ++i )
+				CHECK( !hudRegionsOverlap( tray.row[ i ], ribbon ) );
+			IRegion2D clocks[ HUD_PHONE_CLOCK_CELLS ], wells[ HUD_PHONE_CLOCK_CELLS ], labels[ HUD_PHONE_CLOCK_CELLS ];
+			const Int clockCount = HudPhoneClockLayout( r, FALSE, HUD_PHONE_CLOCK_CELLS, clocks, wells, labels );
+			for( Int i = 0; i < clockCount; ++i )
+				pieces[ count++ ] = &clocks[ i ];
+			for( Int i = 0; i < count; ++i )
+			{
+				const IRegion2D &p = *pieces[ i ];
+				CHECK( p.width() > 0 && p.height() > 0 );
+				if( hudRegionsOverlap( p, focus ) )
+					printf( "  %dx%d%s%s: piece %d (%d,%d)-(%d,%d) enters the focus area (%d,%d)-(%d,%d)\n", s.w, s.h,
+						s.capped ? " capped" : "", comm ? " with chat" : "", i, p.lo.x, p.lo.y, p.hi.x, p.hi.y,
+						focus.lo.x, focus.lo.y, focus.hi.x, focus.hi.y );
+				CHECK( !hudRegionsOverlap( p, focus ) );
+			}
+		}
+	}
+	insets.pixelsPerDpCap = savedCap;
+}
+
+TEST(phone_layout_DEFECT_tower_and_powers_tray_enter_the_focus_area)
+{
+	/* What the focus-area rule and the owner's picked PC mockups (pc-c-drawer, 2026-12-13) disagree on: the
+		 tower's type row (ADD, the builder, three kinds and the army over BUILD) is about 363 dp wide, and right of
+		 the focus area there are 185 dp at 16:9 and 240 at 20:9, so its step reaches the area's bottom right
+		 corner; the powers tray, open from its key, hangs into the area's top right.  Pinned until the owner
+		 rules: neither ever crosses the screen's middle line, and the tower's top stays a finger under the
+		 middle, so the point the eye rests on stays clear.  A change that moves either has to change this. */
+	struct Screen { Int w, h; Bool capped; };
+	const Screen screens[] = { { 1920, 1080 }, { 2520, 1080 }, { 1600, 720 }, { 1280, 720 }, { 2048, 1536 }, { 2400, 1080 },
+		{ 2160, 1080 }, { 2000, 923 }, { 2560, 1600, TRUE } };
+	DeviceInsets &insets = TheDeviceInsets();
+	const Real savedCap = insets.pixelsPerDpCap;
+	for( const Screen &s : screens )
+	{
+		insets.pixelsPerDpCap = s.capped ? TouchUI_pixelsPerDpCapFor( 2.0f, s.h, s.h ) : 0.0f;
+		const IRegion2D focus = TouchControls_focusArea( s.w, s.h );
+		const Real dp = TouchUI_pixelsPerDpOn( s.w, s.h );
+		HudLayoutRects r;
+		HudLayoutForPhone( s.w, s.h, 0, 0, 0, 0, &r );
+		HudPhonePowerTray tray;
+		HudPhonePowerTrayLayout( r, HUD_PHONE_POWER_CELLS, &tray );
+		IRegion2D trayBox = tray.cells[ 0 ];
+		for( Int i = 1; i < tray.count; ++i )
+		{
+			trayBox.lo.x = MIN( trayBox.lo.x, tray.cells[ i ].lo.x );
+			trayBox.hi.y = MAX( trayBox.hi.y, tray.cells[ i ].hi.y );
+		}
+		const IRegion2D &tower = r.phoneGridTower;
+		printf( "  %dx%d%s: the tower %.0f x %.0f dp into the focus area, %.0f dp right of the middle and %.0f under it;"
+			" the open tray %.0f x %.0f dp in, %.0f dp right of the middle\n", s.w, s.h, s.capped ? " capped" : "",
+			MAX( 0, focus.hi.x - tower.lo.x ) / dp, MAX( 0, focus.hi.y - tower.lo.y ) / dp, ( tower.lo.x - s.w / 2 ) / dp,
+			( tower.lo.y - s.h / 2 ) / dp, MAX( 0, focus.hi.x - trayBox.lo.x ) / dp, MAX( 0, trayBox.hi.y - focus.lo.y ) / dp,
+			( trayBox.lo.x - s.w / 2 ) / dp );
+		CHECK( tower.lo.x > s.w / 2 );
+		CHECK( tower.lo.y - s.h / 2 >= TOUCH_TARGET_DP * dp );
+		CHECK( trayBox.lo.x > s.w / 2 );
+	}
+	insets.pixelsPerDpCap = savedCap;
+}
+
+/// a cap of the strip's condensed face at the 13 dp floor on a 720 tall phone (20 px), a little over half its em
+static Int phoneKeyLetters( const UnicodeString &text, void * )
+{
+	return 12 * text.getLength();
+}
+
+TEST(phone_strip_key_words_shorten_and_never_drop_in_their_safe_band)
+{
+	// 1280 x 720, the 16:9 set: the narrowest command key (48 dp), its word band 4 dp in from each side, as
+	// W3DControlBar's drawPhoneStrip lays it.  Every key's word draws, whole or in its short form
+	HudLayoutRects r;
+	HudLayoutForPhone( 1280, 720, 0, 0, 0, 0, &r );
+	CHECK( r.phoneCompact );
+	const HudPhoneStripMetrics m = HudPhoneStripMetricsFor( TRUE );
+	const Real dp = TouchUI_pixelsPerDpOn( 1280, 720 );
+	const Int widest = (Int)( ( m.key - 2 * 4.0f ) * dp ) - 2;
+	CHECK( m.keyBand >= TOUCH_TEXT_SMALL_DP );
+	static const char16_t *const WORDS[] = { u"ATTACK", u"GUARD", u"STOP", u"CAPTURE", u"EVAC", u"RELEASE", u"RALLY", u"PLACE",
+		u"CANCEL", u"FLASH", u"TRAP", u"FIRE", u"PATH" };
+	Int shortened = 0;
+	for( const char16_t *word : WORDS )
+	{
+		const UnicodeString text( word );
+		const UnicodeString fitted = UIStyle::abbreviate( text, UnicodeString::TheEmptyString, widest, TEXT_LANGUAGE_ENGLISH,
+			phoneKeyLetters, NULL );
+		CHECK( ControlBar_touchKeyWordShown( fitted ) );
+		CHECK( phoneKeyLetters( fitted, NULL ) <= widest );
+		if( fitted.compare( text ) != 0 )
+			++shortened;
+	}
+	CHECK( shortened > 0 );		// the band is narrow enough that some do shorten, so the rule is exercised
+	CHECK( !ControlBar_touchKeyWordShown( UnicodeString( u"ATT\x2026" ) ) );
+
+	// the game's face is wider than the rule above: GUARD left a 16:9 key bare (1280 x 720, 2026-12-14), as
+	// English has no cut for it.  At four letters' room every word still shows, its short form or that's head
+	const Int fourLetters = 4 * 12;
+	for( const char16_t *word : WORDS )
+	{
+		const UnicodeString fitted = ControlBar_fitTouchKeyWord( UnicodeString( word ), fourLetters, phoneKeyLetters, NULL,
+			TEXT_LANGUAGE_ENGLISH );
+		CHECK( ControlBar_touchKeyWordShown( fitted ) );
+		CHECK( phoneKeyLetters( fitted, NULL ) <= fourLetters );
+	}
+	CHECK( ControlBar_fitTouchKeyWord( UnicodeString( u"GUARD" ), fourLetters, phoneKeyLetters, NULL,
+		TEXT_LANGUAGE_ENGLISH ).compare( UnicodeString( u"GRD" ) ) == 0 );
+	CHECK( ControlBar_touchKeyShortForm( UnicodeString( u"GUARD" ) ).compare( UnicodeString( u"GRD" ) ) == 0 );
+	CHECK( ControlBar_touchKeyShortForm( UnicodeString( u"FIRE" ) ).compare( UnicodeString( u"FRE" ) ) == 0 );
+	CHECK( ControlBar_touchKeyShortForm( UnicodeString( u"RUN" ) ).isEmpty() );
+}
+
+TEST(phone_held_key_card_stands_beside_its_key_never_over_it)
+{
+	for( Int w : { 1600, 1280 } )
+	{
+		HudLayoutRects r;
+		HudLayoutForPhone( w, 720, 0, 0, 0, 0, &r );
+		const Real dp = TouchUI_pixelsPerDpOn( w, 720 );
+		const Int lift = (Int)( 6 * dp + 0.5f );
+		const ICoord2D size = { (Int)( 220 * dp ), (Int)( 120 * dp ) };
+		auto card = [ & ]( const ICoord2D &at ) { return IRegion2D{ at, { at.x + size.x, at.y + size.y } }; };
+		auto onScreen = [ & ]( const ICoord2D &at ) { return at.x >= r.radar.lo.x && at.y >= 0 && at.x + size.x <= w && at.y + size.y <= 720; };
+		ICoord2D at;
+
+		// a strip key left of the type row: the card's right edge on the key's, its foot 6 dp over the strip's top
+		const IRegion2D key = { { r.phoneSelectStep.lo.x - 200, r.phoneStripSpace.lo.y }, { r.phoneSelectStep.lo.x - 140, r.phoneStripSpace.hi.y } };
+		HudPhoneCardAt( r, key, size, &at );
+		CHECK_EQ( at.x + size.x, key.hi.x );
+		CHECK( abs( r.phoneStripSpace.lo.y - ( at.y + size.y ) - lift ) <= 1 );
+		CHECK( !hudRegionsOverlap( card( at ), key ) && onScreen( at ) );
+
+		// a type key on the step: its foot 6 dp over the step
+		HudPhoneCardAt( r, r.selectKeys[ 1 ], size, &at );
+		CHECK( abs( r.phoneSelectStep.lo.y - ( at.y + size.y ) - lift ) <= 1 );
+		CHECK( !hudRegionsOverlap( card( at ), r.selectKeys[ 1 ] ) && onScreen( at ) );
+		HudPhoneCardAt( r, r.selectKeys[ 0 ], size, &at );
+		CHECK( at.x + size.x <= r.generalButton.hi.x && !hudRegionsOverlap( card( at ), r.selectKeys[ 0 ] ) );
+
+		// a key near the left edge: the card stays right of the minimap's left
+		const IRegion2D leftKey = { { r.radar.lo.x, key.lo.y }, { r.radar.lo.x + 60, key.hi.y } };
+		HudPhoneCardAt( r, leftKey, size, &at );
+		CHECK_EQ( at.x, r.radar.lo.x );
+
+		// a top pod key: the card's head 6 dp under the pods
+		HudPhoneCardAt( r, r.powersButton, size, &at );
+		CHECK_EQ( at.y, MAX( r.phoneMenuPlate.hi.y, r.phoneGeneralPlate.hi.y ) + lift );
+		CHECK( !hudRegionsOverlap( card( at ), r.powersButton ) && onScreen( at ) );
+
+		// a power cell under the right pod: the card 6 dp left of the column
+		HudPhonePowerTray tray;
+		HudPhonePowerTrayLayout( r, 3, &tray );
+		for( Int i = 0; i < tray.count; ++i )
+		{
+			HudPhoneCardAt( r, tray.cells[ i ], size, &at );
+			CHECK( !hudRegionsOverlap( card( at ), tray.cells[ i ] ) && onScreen( at ) );
+			CHECK( at.x + size.x <= tray.cells[ i ].lo.x - lift || at.x == r.radar.lo.x );
+		}
+	}
+}
+
+TEST(phone_strip_stands_right_with_the_bottom_middle_open)
+{
+	/* HudPhoneStripLayout on the C look's 20:9 and 16:9 test screens (1600x720, 1280x720): the strip right
+		 against BUILD's gap, its slots apart and inside the plate, the chips before the commands; a selection
+		 the size of the mockups' (three types, three orders, three commands and RELEASE; one type and the same
+		 keys) leaves at least HUD_PHONE_OPEN_MIDDLE_DP of the bottom middle open, measured in dp from the
+		 minimap's frame, or with the minimap folded away (as the mockups have a selection) from the left safe
+		 line; one too long for the room says so. */
+	struct Case { Int w, h, chips, keys; Bool folds; };
+	const Case cases[] =
+	{
+		{ 1600, 720, 3, 7, TRUE },		// 20:9: 716 dp of room beside the frame; folded, the frame's too
+		{ 1600, 720, 1, 7, FALSE },
+		{ 1280, 720, 3, 7, TRUE },		// 16:9: 523 dp beside the frame, the compact set
+		{ 1280, 720, 1, 7, TRUE },
+	};
+	for( const Case &c : cases )
+	{
+		HudLayoutRects r;
+		HudLayoutForPhone( c.w, c.h, 0, 0, 0, 0, &r );
+		const Real dp = TouchUI_pixelsPerDpOn( c.w, c.h );
+		Bool chip[ HUD_PHONE_STRIP_ITEMS ];
+		const Int count = c.chips + c.keys;
+		for( Int i = 0; i < count; ++i )
+			chip[ i ] = i < c.chips;
+		HudPhoneStrip strip;
+		CHECK_EQ( HudPhoneStripLayout( r, chip, count, c.chips, &strip ), !c.folds );
+		if( c.folds )
+		{
+			CHECK( r.phoneStripSpaceFolded.width() > r.phoneStripSpace.width() );
+			CHECK( HudPhoneStripLayout( r, chip, count, c.chips, &strip, TRUE ) );
+			CHECK( strip.folded );
+		}
+		const IRegion2D &space = c.folds ? r.phoneStripSpaceFolded : r.phoneStripSpace;
+		for( Int i = 0; i < HUD_PHONE_ORDER_KEYS; ++i )
+			CHECK( !hudRegionsOverlap( strip.plate, r.phoneOrderKeys[ i ] ) );
+		CHECK_EQ( strip.count, count );
+		CHECK_EQ( strip.split, c.chips );
+		CHECK( abs( strip.plate.hi.x - space.hi.x ) <= 1 );
+		CHECK( hudRegionInside( strip.plate, space ) );
+		const HudPhoneStripMetrics m = HudPhoneStripMetricsFor( r.phoneCompact );
+		for( Int i = 0; i < count; ++i )
+		{
+			CHECK( hudRegionInside( strip.items[ i ], strip.plate ) );
+			CHECK_NEAR( strip.items[ i ].width() / dp, chip[ i ] ? m.chip : m.key, 1.0f );
+			CHECK( strip.items[ i ].height() >= (Int)( TOUCH_TARGET_DP * dp ) );
+			if( i > 0 )
+				CHECK( strip.items[ i ].lo.x > strip.items[ i - 1 ].hi.x );
+		}
+		const Real openDp = ( strip.plate.lo.x - space.lo.x ) / dp;
+		printf( "  phone strip %dx%d, %d types and %d keys%s: plate %.0f dp, the bottom middle open %.0f dp\n",
+			c.w, c.h, c.chips, c.keys, c.folds ? ", minimap folded" : "", strip.plate.width() / dp, openDp );
+		CHECK( openDp >= HUD_PHONE_OPEN_MIDDLE_DP - 0.5f );
+	}
+
+	// past the room the layout refuses, so the bar pages the commands
+	HudLayoutRects r;
+	HudLayoutForPhone( 1280, 720, 0, 0, 0, 0, &r );
+	Bool chip[ HUD_PHONE_STRIP_ITEMS ];
+	for( Int i = 0; i < HUD_PHONE_STRIP_ITEMS; ++i )
+		chip[ i ] = i < HUD_PHONE_STRIP_CHIPS;
+	HudPhoneStrip strip;
+	CHECK( !HudPhoneStripLayout( r, chip, HUD_PHONE_STRIP_ITEMS, HUD_PHONE_STRIP_CHIPS, &strip ) );
+	CHECK( !HudPhoneStripLayout( r, chip, HUD_PHONE_STRIP_ITEMS, HUD_PHONE_STRIP_CHIPS, &strip, TRUE ) );
+}
+
+TEST(phone_bar_power_tray_squads_and_comm_keys_keep_clear)
+{
+	/* The C look's pieces round the left column and the right pod: the squad tabs end PHONE_ORDER_PLATE_DP plus
+		 the clearance over FIRE and PATH's plates; the powers tray hangs under the right pod inside the safe line,
+		 every cell a finger wide and apart; a match with other players widens both pods for chat and the beacon,
+		 each key a finger wide inside its pod and clear of the keel. */
+	struct Screen { Int w, h; };
+	const Screen screens[] = { { 1600, 720 }, { 1280, 720 }, { 2400, 1080 } };
+	for( const Screen &s : screens )
+	{
+		const Real dp = TouchUI_pixelsPerDpOn( s.w, s.h );
+		const Int finger = (Int)( TOUCH_TARGET_DP * dp );
+		HudLayoutRects r;
+		HudLayoutForPhone( s.w, s.h, 0, 0, 0, 0, &r );
+		CHECK( !r.phoneCommKeys );
+		const Int plateTop = r.phoneOrderKeys[ 0 ].lo.y - (Int)( 22.0f * dp + 0.5f );
+		printf( "  phone %dx%d: %d squad tabs, %d of them with FORCE and ROUTE up\n", s.w, s.h, r.squadTabCount, r.squadTabCountClear );
+		CHECK( r.squadTabCount >= 3 );
+		CHECK( r.squadTabCountClear >= 2 && r.squadTabCountClear <= r.squadTabCount );
+		CHECK( r.squadRail.hi.y <= r.phoneRadarTower.lo.y );
+		const IRegion2D &lastClear = r.squadTabs[ r.squadTabCountClear - 1 ];
+		CHECK( lastClear.hi.y < plateTop );
+		CHECK( lastClear.lo.y + (Int)( 72.0f * dp + 0.5f ) <= r.phoneOrderKeys[ 0 ].lo.y + 1 );		// its rail's foot
+
+		for( Int count = 1; count <= HUD_PHONE_POWER_CELLS; ++count )
+		{
+			HudPhonePowerTray tray;
+			HudPhonePowerTrayLayout( r, count, &tray );
+			CHECK_EQ( tray.count, count );
+			CHECK( tray.perRow >= 1 && tray.rows == ( count + tray.perRow - 1 ) / tray.perRow );
+			for( Int i = 0; i < count; ++i )
+			{
+				CHECK( tray.cells[ i ].width() >= finger && tray.cells[ i ].height() >= finger );
+				CHECK( tray.cells[ i ].lo.y >= r.phoneGeneralPlate.hi.y );
+				CHECK( tray.cells[ i ].hi.x <= s.w );
+				CHECK( hudRegionInside( tray.wells[ i ], tray.cells[ i ] ) );
+				for( Int j = 0; j < i; ++j )
+					CHECK( !hudRegionsOverlap( tray.cells[ i ], tray.cells[ j ] ) );
+			}
+		}
+
+		HudLayoutRects comm;
+		HudLayoutForPhone( s.w, s.h, 0, 0, 0, 0, &comm, TRUE );
+		CHECK( comm.phoneCommKeys );
+		CHECK( comm.chatButton.width() >= finger && comm.beaconButton.width() >= finger );
+		CHECK( hudRegionInside( comm.chatButton, comm.phoneMenuPlate ) );
+		CHECK( hudRegionInside( comm.beaconButton, comm.phoneGeneralPlate ) );
+		CHECK( !hudRegionsOverlap( comm.phoneMenuPlate, comm.phoneTopMoney ) );
+		CHECK( !hudRegionsOverlap( comm.phoneGeneralPlate, comm.phoneTopMoney ) );
+		const IRegion2D *keys[] = { &comm.menuButton, &comm.scopeButton, &comm.alertButton, &comm.chatButton,
+			&comm.beaconButton, &comm.camButton, &comm.powersButton, &comm.generalButton };
+		CHECK( hudRegionInside( comm.camButton, comm.phoneGeneralPlate ) );
+		for( Int i = 0; i < (Int)ARRAY_SIZE( keys ); ++i )
+			for( Int j = 0; j < i; ++j )
+				CHECK( !hudRegionsOverlap( *keys[ i ], *keys[ j ] ) );
+	}
+}
+
+TEST(phone_layout_message_rows_stand_under_the_glass_clear_of_every_key)
+{
+	/* The message lines on the phone's PC layout: the touch HUD's rows, under the money's glass and off
+		 every top key, the select keys too where 16:9 lifts them, at least three rows of them. */
+	struct Screen { Int w, h, left, top, right, bottom; };
+	const Screen screens[] =
+	{
+		{ 2400, 1080, 0, 0, 0, 0 },
+		{ 2400, 1080, 110, 0, 0, 60 },
+		{ 2340, 1080, 0, 0, 96, 48 },
+		{ 1920, 1080, 0, 0, 0, 0 },
+		{ 1600, 720, 0, 0, 0, 0 },
+	};
+	const Int ROWS_WANTED = 6, ROWS_LEAST = 3;
+	for( const Screen &s : screens )
+	{
+		HudLayoutRects r;
+		HudLayoutForPhone( s.w, s.h, s.left, s.top, s.right, s.bottom, &r );
+		IRegion2D rows[ 6 ];
+		const Int count = TouchControls_phoneMessageRows( s.w, s.h, r, rows, ROWS_WANTED );
+		CHECK( count >= ROWS_LEAST );
+		const IRegion2D *keys[ 5 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_SQUAD_TABS ] =
+			{ &r.phoneMenuPlate, &r.phoneGeneralPlate, &r.shiftButton, &r.workerButton, &r.phoneTopMoney };
+		Int keyCount = 5;
+		for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i )
+			keys[ keyCount++ ] = &r.selectKeys[ i ];
+		for( Int i = 0; i < r.squadTabCount; ++i )
+			keys[ keyCount++ ] = &r.squadTabs[ i ];
+		for( Int i = 0; i < count; ++i )
+		{
+			const IRegion2D &row = rows[ i ];
+			CHECK( row.lo.y >= r.phoneTopMoney.hi.y );
+			CHECK( row.hi.y <= r.play.hi.y );
+			CHECK( row.lo.x >= s.left && row.hi.x <= s.w - s.right );
+			CHECK_EQ( row.lo.x + row.hi.x, s.w );
+			for( Int k = 0; k < keyCount; ++k )
+			{
+				const IRegion2D &key = *keys[ k ];
+				const Bool meet = row.lo.x < key.hi.x && key.lo.x < row.hi.x && row.lo.y < key.hi.y && key.lo.y < row.hi.y;
+				CHECK( !meet );
+			}
+		}
+	}
 }
 
 TEST(power_rail_scale_and_state)
 {
-	/* The sidebar's power rail (W3DPowerDrawV): one linear scale whose top is a quarter over the larger
+	/* Key Grid's power rail (W3DPowerDrawV): one linear scale whose top is a quarter over the larger
 		 of production and consumption, so the larger stands at four fifths of the rail; Red Alert's three
 		 colours on the Classic bar's yellow range. */
 	CHECK_EQ( PowerRail_blocks( 10, 10, 4, 100 ), 80 );
@@ -25073,108 +25759,6 @@ TEST(power_rail_scale_and_state)
 	CHECK_EQ( PowerRail_state( 10, 10, 5 ), (Int)POWER_RAIL_YELLOW );
 	CHECK_EQ( PowerRail_state( 10, 11, 5 ), (Int)POWER_RAIL_RED );
 	CHECK_EQ( PowerRail_state( 0, 0, 5 ), (Int)POWER_RAIL_GREEN );
-}
-
-TEST(sidebar_show_order_groups_by_country_then_first_seen)
-{
-	/* The owner's order for a tab: the player's own country first, each foreign one in the order he
-		 gained it, and inside a country the order each item first showed, so a newly unlocked item ends
-		 its own country's group rather than the list. */
-	std::vector< Int > order;
-	const Int countries[] = { 0, 1, 0, 0, 1, 2 };
-	const Int seen[] = { 0, 1, 2, 5, 3, 4 };
-	Sidebar_showOrder( std::vector< Int >( countries, countries + 6 ), std::vector< Int >( seen, seen + 6 ), order );
-	const Int wanted[] = { 0, 2, 3, 1, 4, 5 };
-	CHECK_EQ( (Int)order.size(), 6 );
-	for( Int i = 0; i < 6 && i < (Int)order.size(); i++ )
-		CHECK_EQ( order[ i ], wanted[ i ] );
-
-	// a start-of-match list, all one country and seen in gather order, keeps that order
-	const Int own[] = { 0, 0, 0 };
-	const Int gathered[] = { 2, 0, 1 };
-	Sidebar_showOrder( std::vector< Int >( own, own + 3 ), std::vector< Int >( gathered, gathered + 3 ), order );
-	CHECK_EQ( (Int)order.size(), 3 );
-	CHECK( order.size() == 3 && order[ 0 ] == 1 && order[ 1 ] == 2 && order[ 2 ] == 0 );
-	Sidebar_showOrder( std::vector< Int >(), std::vector< Int >(), order );
-	CHECK_EQ( (Int)order.size(), 0 );
-}
-
-TEST(sidebar_sell_press_sells_the_selection_or_toggles_the_cursor)
-{
-	/* The owner's Sat: with own sellable structures selected the press sells them at once; with none it
-		 puts the sell cursor on; with the cursor on it takes it off, whatever is selected by then. */
-	CHECK_EQ( Sidebar_sellPress( FALSE, TRUE ), (Int)SIDEBAR_SELL_PRESS_SELECTED );
-	CHECK_EQ( Sidebar_sellPress( FALSE, FALSE ), (Int)SIDEBAR_SELL_PRESS_MODE_ON );
-	CHECK_EQ( Sidebar_sellPress( TRUE, FALSE ), (Int)SIDEBAR_SELL_PRESS_MODE_OFF );
-	CHECK_EQ( Sidebar_sellPress( TRUE, TRUE ), (Int)SIDEBAR_SELL_PRESS_MODE_OFF );
-}
-
-TEST(sidebar_chip_press_lights_a_set)
-{
-	/* Several factories selected light several chips; on the picker a plain press lights one chip
-		 alone, Shift puts a chip into the lit set or takes it out, and Tümü empties it.  The set stays
-		 sorted by ObjectID, which is the order the batch is spread in. */
-	std::vector< ObjectID > picks;
-	Sidebar_pressChip( picks, (ObjectID)7, FALSE );
-	CHECK_EQ( (Int)picks.size(), 1 );
-	CHECK_EQ( (Int)picks[ 0 ], 7 );
-
-	Sidebar_pressChip( picks, (ObjectID)3, TRUE );
-	Sidebar_pressChip( picks, (ObjectID)9, TRUE );
-	CHECK_EQ( (Int)picks.size(), 3 );
-	CHECK_EQ( (Int)picks[ 0 ], 3 );
-	CHECK_EQ( (Int)picks[ 1 ], 7 );
-	CHECK_EQ( (Int)picks[ 2 ], 9 );
-
-	Sidebar_pressChip( picks, (ObjectID)7, TRUE );		// lit: out again
-	CHECK_EQ( (Int)picks.size(), 2 );
-	CHECK_EQ( (Int)picks[ 0 ], 3 );
-	CHECK_EQ( (Int)picks[ 1 ], 9 );
-
-	Sidebar_pressChip( picks, (ObjectID)9, FALSE );		// a plain press: that one alone
-	CHECK_EQ( (Int)picks.size(), 1 );
-	CHECK_EQ( (Int)picks[ 0 ], 9 );
-
-	Sidebar_pressChip( picks, (ObjectID)9, TRUE );		// the last one out is Tümü
-	CHECK( picks.empty() );
-
-	Sidebar_pressChip( picks, (ObjectID)3, TRUE );
-	Sidebar_pressChip( picks, (ObjectID)9, TRUE );
-	Sidebar_pressChip( picks, INVALID_ID, FALSE );		// Tümü
-	CHECK( picks.empty() );
-	Sidebar_pressChip( picks, (ObjectID)5, FALSE );
-	Sidebar_pressChip( picks, INVALID_ID, TRUE );			// Tümü with Shift is still Tümü
-	CHECK( picks.empty() );
-}
-
-TEST(sidebar_batch_spreads_over_lit_factories)
-{
-	/* A cameo click with several factories lit hands each unit of the batch to the lit factory with
-		 the fewest in its queue, this batch's units counted, the first (lowest ObjectID) on a tie, and
-		 never to a full queue; -1 once every queue is full. */
-	std::vector< UnsignedInt > queued, caps;
-	queued.push_back( 2 ); caps.push_back( 9 );
-	queued.push_back( 0 ); caps.push_back( 9 );
-	queued.push_back( 0 ); caps.push_back( 1 );
-
-	const Int expected[] = { 1, 2, 1, 0, 1, 0, 1 };
-	for( Int each = 0; each < (Int)ARRAY_SIZE( expected ); each++ )
-	{
-		const Int at = Sidebar_nextFactory( queued, caps );
-		CHECK_EQ( at, expected[ each ] );
-	}
-	CHECK_EQ( (Int)queued[ 0 ], 4 );
-	CHECK_EQ( (Int)queued[ 1 ], 4 );
-	CHECK_EQ( (Int)queued[ 2 ], 1 );
-
-	std::vector< UnsignedInt > full( 2, 5 ), fullCaps( 2, 5 );
-	const Int none = Sidebar_nextFactory( full, fullCaps );
-	CHECK_EQ( none, -1 );
-	CHECK_EQ( (Int)full[ 0 ], 5 );
-
-	std::vector< UnsignedInt > one( 1, 0 ), noCaps;
-	const Int unmatched = Sidebar_nextFactory( one, noCaps );	// no cap for it: not taken
-	CHECK_EQ( unmatched, -1 );
 }
 
 TEST(a_plate_covers_the_windows_its_panel_is_responsible_for)
@@ -25892,8 +26476,7 @@ TEST(gameplay_conveniences_are_forced_on_and_left_the_catalog)
 		 keys of their own: the old ones are a "yes" in every Options.ini saved while they defaulted on. */
 	static const char *const menu[] =
 	{
-		"CameraSnapTo45", "BuildGrid", "BuildSnapTo45", "BuildSnapToNeighbour", "OpenAtMaxZoom",
-		"WheelZoomToCursor", "BuildNudge", NULL
+		"BuildGrid", "BuildSnapToNeighbour", "OpenAtMaxZoom", "WheelZoomToCursor", "BuildNudge", NULL
 	};
 	for( Int i = 0; menu[ i ] != NULL; ++i )
 	{
@@ -25908,7 +26491,7 @@ TEST(gameplay_conveniences_are_forced_on_and_left_the_catalog)
 	static const char *const retired[] =
 	{
 		"SnapCameraRotateTo45", "GridBuildPlacement", "SnapBuildPlacementTo45", "StartAtMaxZoom",
-		"ZoomToCursor", NULL
+		"ZoomToCursor", "CameraSnapTo45", "BuildSnapTo45", NULL
 	};
 	for( Int i = 0; retired[ i ] != NULL; ++i )
 		CHECK( findOptionDef( retired[ i ] ) == NULL );
@@ -26936,7 +27519,7 @@ TEST(ultra_static_lod_is_high_with_the_ceiling_raised)
 	CHECK( ultra.m_gpuParticleCapacity > high.m_gpuParticleCapacity );
 	// the page's fields are the quality slider's at Ultra's step, as GameLODManager::init sets them
 	applyGraphicsQualityStep( ultra, TheGraphicsQualityAnchors[ STATIC_GAME_LOD_ULTRA ] );
-	CHECK_EQ( ultra.m_maxParticleCount, 5000 );
+	CHECK_EQ( ultra.m_maxParticleCount, 1000000 );	// the Particle Limit's Ultra tier since 7d862b8ce
 	CHECK_EQ( (Int)ultra.m_enableDynamicLOD, 0 );
 	CHECK_EQ( (Int)ultra.m_useHeatEffects, 1 );
 	CHECK_EQ( ultra.m_textureReduction, 0 );
@@ -27039,7 +27622,7 @@ TEST(no_options_file_is_the_classic_game_with_every_added_row_off)
 	static const char *const off[] =
 	{
 		"CleanFftWater",
-		"CameraBoundaryMargin", "EdgeScrollInWindowedMode", "CameraSnapTo45", "BuildGrid", "BuildSnapTo45",
+		"CameraBoundaryMargin", "EdgeScrollInWindowedMode", "BuildGrid",
 		"BuildSnapToNeighbour", "BuildNudge", "WheelZoomToCursor", "IsometricCamera", "OpenAtMaxZoom",
 		"DynamicMusic", "FormationDrag", "BuildWithoutWorker", "ChromaLighting", "TextureFilter", "Bloom", "MSAA",
 		"VSync", "WaterStyle", "CloudStyle", "LightingStyle", "OrderLines", "ShowNetBox", "UseShadowVolumesForSkins",
@@ -29582,6 +30165,88 @@ TEST(script_parameter_counts_are_rejected_before_allocating_or_reading_parameter
 	}
 }
 
+/* Crash reports 5116 to 5118: a user map made for a mod named a kind of object this game lacks in one
+ * of its scripts, the reader threw, and the throw took the whole game down at the start of the match.
+ * The action or condition naming it now loads (and is switched off, NO_OP or CONDITION_FALSE), the
+ * parameter reads as KINDOF_INVALID, and a known kind keeps its index, so the rest of the map plays. */
+static std::string scriptChunkWithKindOf(Int type, const char *kind)
+{
+	std::string bytes("CkMp\0\0\0\0", 8);
+	const unsigned short kindLength = (unsigned short)strlen(kind);
+	const Int id = 0, parameters = 1, parameterType = Parameter::KIND_OF_PARAM, kindIndex = 0;
+	const Int dataSize = 4 + 4 + 4 + 4 + 4 + 2 + kindLength;
+	const Real noReal = 0.0f;
+	const unsigned short version = 1;
+	bytes.append((const char *)&id, sizeof(id));
+	bytes.append((const char *)&version, sizeof(version));
+	bytes.append((const char *)&dataSize, sizeof(dataSize));
+	bytes.append((const char *)&type, sizeof(type));
+	bytes.append((const char *)&parameters, sizeof(parameters));
+	bytes.append((const char *)&parameterType, sizeof(parameterType));
+	bytes.append((const char *)&kindIndex, sizeof(kindIndex));
+	bytes.append((const char *)&noReal, sizeof(noReal));
+	bytes.append((const char *)&kindLength, sizeof(kindLength));
+	bytes.append(kind);
+	return bytes;
+}
+
+TEST(script_with_an_unknown_kindof_loads_switched_off)
+{
+	CHECK(bootOnce());
+	// the readers look the template up by type; a version 1 chunk compares no names, so a bare engine serves
+	ScriptEngine engine;
+	ScriptEngine *savedEngine = TheScriptEngine;
+	TheScriptEngine = &engine;
+	const char *kinds[] = {"INFANTRY", "MOD_ONLY_KIND"};
+	for (Int k = 0; k < 2; ++k) {
+		const Bool known = k == 0;
+		for (Int action = 0; action < 2; ++action) {
+			const Int type = action ? (Int)ScriptAction::DEBUG_MESSAGE_BOX : (Int)Condition::CONDITION_TRUE;
+			const std::string bytes = scriptChunkWithKindOf(type, kinds[k]);
+			MemoryChunkInputStream stream(bytes.data(), (Int)bytes.size());
+			DataChunkInput input(&stream);
+			DataChunkVersionType readVersion;
+			input.openDataChunk(&readVersion);
+			DataChunkInfo info;
+			info.version = 1;
+			Bool threw = FALSE;
+			Script *script = newInstance(Script);
+			OrCondition *orCondition = newInstance(OrCondition);
+			try {
+				if (action) ScriptAction::ParseActionDataChunk(input, &info, script);
+				else Condition::ParseConditionDataChunk(input, &info, orCondition);
+			} catch (...) { threw = TRUE; }
+			CHECK(!threw);
+			// a bare engine's templates take no parameters, so anything with one ends NO_OP or
+			// CONDITION_FALSE on its count; the proof here is that it loads at all, where the old reader threw
+			if (action)
+				CHECK(script->getAction() != NULL);
+			else
+				CHECK(orCondition->getFirstAndCondition() != NULL);
+			script->deleteInstance();
+			orCondition->deleteInstance();
+		}
+
+		// the parameter itself: a known kind keeps its index, an unknown one reads as no kind at all
+		const std::string bytes = scriptChunkWithKindOf(0, kinds[k]);
+		MemoryChunkInputStream stream(bytes.data(), (Int)bytes.size());
+		DataChunkInput input(&stream);
+		DataChunkVersionType readVersion;
+		input.openDataChunk(&readVersion);
+		input.readInt();
+		input.readInt();
+		Parameter *parameter = NULL;
+		try { parameter = Parameter::ReadParameter(input); } catch (...) {}
+		CHECK(parameter != NULL);
+		if (parameter) {
+			const Int expectedKind = known ? (Int)KINDOF_INFANTRY : (Int)KINDOF_INVALID;
+			CHECK_EQ(parameter->getInt(), expectedKind);
+			parameter->deleteInstance();
+		}
+	}
+	TheScriptEngine = savedEngine;
+}
+
 /* Telling a click from a drag.
  *
  * Three terms, and each of them has been wrong at some point. The screen distance was compared one
@@ -31015,6 +31680,29 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
 	CHECK( !guest.getDirectStrikeMixed() );
 
+	/* A LAN or custom online room's slow picks travel as SP=50 and SP=75 and come back as themselves (the
+		 engine plays them as retail's game speed on fewer ticks a wall second); a speed no build offers
+		 still refuses the string, and the room's default writes no SP at all. */
+	CHECK( strstr( picked.str(), "SP=" ) == NULL );
+	const Int slowPicks[] = { 50, 75 };
+	for( Int i = 0; i < 2; ++i )
+	{
+		host.setGameSpeedPercent( slowPicks[ i ] );
+		CHECK_EQ( host.getGameSpeedPercent(), slowPicks[ i ] );
+		const AsciiString slow = GameInfoOptionsString( &host, mapPath, 0 );
+		AsciiString key;
+		key.format( "SP=%d;", slowPicks[ i ] );
+		CHECK( strstr( slow.str(), key.str() ) != NULL );
+		CHECK( ParseAsciiStringToGameInfo( &guest, slow ) );
+		CHECK_EQ( guest.getGameSpeedPercent(), slowPicks[ i ] );
+	}
+	host.setGameSpeedPercent( host.getDefaultGameSpeedPercent() );
+	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	CHECK_EQ( guest.getGameSpeedPercent(), guest.getDefaultGameSpeedPercent() );
+	AsciiString unknownSpeed = picked;
+	unknownSpeed.concat( "SP=60;" );
+	CHECK( !ParseAsciiStringToGameInfo( &guest, unknownSpeed ) );
+
 	/* The longest string a room can send with the cycle on: eight people at the longest name the LAN
 		 lobby takes, every other seat a computer with a personality and a handicap, every rule set.  It
 		 has to fit the LAN lobby's parts (m_lanMaxOptionsLength) and the online server's 4096 (MAX_OPTS
@@ -32000,6 +32688,51 @@ namespace {
 		memcpy( &header[20], &count, 4 );
 		return w3dChunk( 0x100, w3dChunk( 0x101, header ) + w3dChunk( 0x102, pivots ) );
 	}
+}
+
+/* GitHub #328: the INI CRC hashes a model's logic view, so two editions of a model that differ only in
+	 what is drawn join each other's games, and anything the logic reads still parts them. */
+TEST(model_crc_view_drops_mesh_bytes_and_keeps_bones_animations_and_names)
+{
+	const UnsignedInt bone[] = { 1 }, root[] = { 0 };
+	const char *const part[] = { "TRTEST.BODY" };
+	const std::string bones = hierarchy( pivot( "ROOTTRANSFORM", -1, 0 ) + pivot( "TURRET", 0, 2.0f ), 2 );
+	const std::string anim = w3dChunk( 0x280, "turret" );
+	const std::string hlod = w3dChunk( 0x700, hlodHeader( "TRTEST", "TRTEST", 1 ) + hlodLevel( part, bone, 1, 0.0f ) );
+	const std::string base = bones + meshPrototype( "TRTEST", "BODY", "vertices" ) + anim + hlod;
+	const std::string redrawn = bones + meshPrototype( "TRTEST", "BODY", "other vertices, a new texture" ) + anim + hlod;
+	const std::string moved = hierarchy( pivot( "ROOTTRANSFORM", -1, 0 ) + pivot( "TURRET", 0, 3.0f ), 2 )
+		+ meshPrototype( "TRTEST", "BODY", "vertices" ) + anim + hlod;
+	const std::string reanimated = bones + meshPrototype( "TRTEST", "BODY", "vertices" ) + w3dChunk( 0x280, "turreT" ) + hlod;
+	const std::string renamed = bones + meshPrototype( "TRTEST", "HULL", "vertices" ) + anim + hlod;
+	const std::string rebound = bones + meshPrototype( "TRTEST", "BODY", "vertices" ) + anim
+		+ w3dChunk( 0x700, hlodHeader( "TRTEST", "TRTEST", 1 ) + hlodLevel( part, root, 1, 0.0f ) );
+
+	const std::string view = FileSystem::modelLogicView( base.data(), (UnsignedInt)base.size() );
+	CHECK( view == FileSystem::modelLogicView( redrawn.data(), (UnsignedInt)redrawn.size() ) );
+	CHECK( view != FileSystem::modelLogicView( moved.data(), (UnsignedInt)moved.size() ) );
+	CHECK( view != FileSystem::modelLogicView( reanimated.data(), (UnsignedInt)reanimated.size() ) );
+	CHECK( view != FileSystem::modelLogicView( renamed.data(), (UnsignedInt)renamed.size() ) );
+	CHECK( view != FileSystem::modelLogicView( rebound.data(), (UnsignedInt)rebound.size() ) );
+
+	// a bridge piece's vertices give the bridge its width in logic, so they stay in
+	const std::string bridge = bones + meshPrototype( "TRTEST", "BRIDGE_LEFT", "vertices" ) + anim + hlod;
+	const std::string widened = bones + meshPrototype( "TRTEST", "BRIDGE_LEFT", "wider vertices" ) + anim + hlod;
+	CHECK( FileSystem::modelLogicView( bridge.data(), (UnsignedInt)bridge.size() )
+		!= FileSystem::modelLogicView( widened.data(), (UnsignedInt)widened.size() ) );
+
+	// anything else a sub-object may be (a box here) goes in whole
+	std::string box( 68, '\0' );
+	memcpy( &box[8], "TRTEST.BOX", 10 );
+	std::string boxed = base + w3dChunk( 0x740, box );
+	box[60] = 1;
+	const std::string resized = base + w3dChunk( 0x740, box );
+	CHECK( FileSystem::modelLogicView( boxed.data(), (UnsignedInt)boxed.size() )
+		!= FileSystem::modelLogicView( resized.data(), (UnsignedInt)resized.size() ) );
+
+	// a file that does not add up hashes whole, so a broken copy never passes for a clean one
+	const std::string cut = base.substr( 0, base.size() - 3 );
+	CHECK( FileSystem::modelLogicView( cut.data(), (UnsignedInt)cut.size() ) == cut );
 }
 
 #include "WW3D2/assetmgr.h"
@@ -36016,6 +36749,62 @@ TEST(flowfield_crosses_bridge_over_water)
 	CHECK_EQ(s.layer, bridge.layer);
 }
 
+/* A unit on a bridge's rail cell (deck, not a node) is routed along the deck, never from the water under
+	 it, and a goal snapped near the deck lands on the deck (todo 1144). */
+TEST(flowfield_unit_on_deck_rail_stays_on_deck)
+{
+	FlowFieldEngine engine;
+	engine.initBlankForTest(48, 32);
+	for (int32_t y = 0; y < 32; ++y)
+	{
+		for (int32_t x = 20; x <= 31; ++x)
+			engine.setTestCellCost(FLOW_LOCO_INFANTRY, x, y, FlowFieldEngine::kBlockedCost, 0);
+	}
+
+	FlowBridgeDesc bridge;
+	bridge.layer = static_cast<PathfindLayerEnum>(LAYER_GROUND + 1);
+	bridge.x0 = 20;
+	bridge.y0 = 15;
+	bridge.width = 12;
+	bridge.height = 2;
+	bridge.destroyed = FALSE;
+	bridge.startCell = { 19, 15 };
+	bridge.endCell = { 32, 15 };
+	bridge.passable.assign(bridge.width * bridge.height, 1);
+	for (int32_t x = 0; x < bridge.width; ++x)
+		bridge.passable[bridge.width + x] = 0;	// row 16 is the rail
+	engine.addTestBridge(bridge);
+	engine.finalizeTestMap();
+
+	ICoord2D deck = { 0, 0 };
+	CHECK(engine.findNearestPassableCell(23, 16, bridge.layer, FLOW_LOCO_INFANTRY, 2, deck));
+	CHECK_EQ(deck.x, 23);
+	CHECK_EQ(deck.y, 15);
+
+	ICoord2D anchor = { 0, 0 };
+	CHECK(engine.ensureReachable(10, 15, LAYER_GROUND, 42, 15, LAYER_GROUND, FLOW_LOCO_INFANTRY, 1, &anchor));
+	const Coord3D onRail = { 215.0f, 165.0f, 0.0f };
+	const Coord3D goalPos = { 425.0f, 155.0f, 0.0f };
+	FlowSampleResult s = engine.sampleDirection(onRail, bridge.layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
+	CHECK(s.valid);
+	CHECK_EQ(s.layer, bridge.layer);
+	CHECK(s.steerPos.x > onRail.x);
+	CHECK(s.steerPos.y < 170.0f);
+
+	// three cells short of the far bank the field already steers for the ground: still on the deck
+	const Coord3D nearEnd = { 295.0f, 155.0f, 0.0f };
+	s = engine.sampleDirection(nearEnd, bridge.layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
+	CHECK(s.valid);
+	CHECK_EQ(s.layer, bridge.layer);
+	CHECK(s.steerPos.x > nearEnd.x);
+
+	// off the deck onto the bank: the ground
+	const Coord3D pastEnd = { 335.0f, 155.0f, 0.0f };
+	s = engine.sampleDirection(pastEnd, bridge.layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
+	CHECK(s.valid);
+	CHECK_EQ(s.layer, LAYER_GROUND);
+}
+
 TEST(flowfield_deterministic_across_runs)
 {
 	FlowFieldEngine a, b;
@@ -36560,4 +37349,49 @@ TEST(koth_map_every_start_walks_to_the_others_and_up_to_the_crown)
 			CHECK( RandomMapGenerator::isPlayable( settings ) );
 		}
 	}
+}
+
+/// a sysfs cpu directory with one cpu_capacity a core, under the working directory
+static void writeCpuCapacities( const char *root, const Int *capacities, Int cores )
+{
+	std::error_code ec;
+	std::filesystem::remove_all( root, ec );
+	for( Int core = 0; core < cores; ++core )
+	{
+		char path[ 128 ];
+		snprintf( path, sizeof( path ), "%s/cpu%d", root, core );
+		std::filesystem::create_directories( path, ec );
+		char file[ 160 ], value[ 16 ];
+		snprintf( file, sizeof( file ), "%s/cpu_capacity", path );
+		snprintf( value, sizeof( value ), "%d\n", capacities[ core ] );
+		writeFile( file, value );
+	}
+}
+
+/* GitHub #321: a Redmi 14C's Helio G81 is two Cortex-A75 and six A55, and the job pool and the
+   weak-phone tier read the fast ones off cpu_capacity. */
+TEST(cpu_clusters_count_the_fast_cores_of_a_phone)
+{
+	const char *root = "zhtestcpu";
+	Int cores = 0;
+
+	// Helio G81 as an EAS kernel reports it: A55 first, the A75 last
+	const Int helio[] = { 382, 382, 382, 382, 382, 382, 1024, 1024 };
+	writeCpuCapacities( root, helio, 8 );
+	CHECK_EQ( (Int)CpuClusters_readFastCores( root, &cores ), 0xC0 );
+	CHECK_EQ( cores, 8 );
+
+	// a flagship's prime core, four middle ones a little under it and three small ones: five fast
+	const Int flagship[] = { 230, 230, 230, 870, 870, 870, 870, 1024 };
+	writeCpuCapacities( root, flagship, 8 );
+	CHECK_EQ( (Int)CpuClusters_readFastCores( root, &cores ), 0xF8 );
+
+	// a kernel without the file says nothing, and the pool keeps its old count
+	std::error_code ec;
+	std::filesystem::remove_all( root, ec );
+	CHECK_EQ( (Int)CpuClusters_readFastCores( root, &cores ), 0 );
+	CHECK_EQ( cores, 0 );
+
+	// a desktop build is never a weak phone, whatever its cores
+	CHECK( !CpuClusters_isWeakPhone() );
 }

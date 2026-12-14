@@ -417,13 +417,16 @@ public:
 	Bool m_showObjectHealth;			///< debug display object health
 	Int m_healthBarMode;					///< HealthBarModeType: which units wear a bar at all
 	Int m_healthBarColors;				///< 0 the green-to-red health ramp, 1 the owner's player colour (client only)
-	Int m_hudLayout;							///< "HudLayout": HUD_LAYOUT_CLASSIC, _SIDEBAR, _RETAIL or _GRID (OptionsCatalog.h, client only)
+	Int m_hudLayout;							///< "HudLayout": HUD_LAYOUT_CLASSIC, _RETAIL or _GRID (OptionsCatalog.h, client only)
 	Int m_hudWidth;								///< "HudWidth": HUD_WIDTH_FULL, _21_9 or _16_9, the interface's centred area (client only)
-	Int m_hotkeyScheme;						///< HOTKEY_SCHEME_CLASSIC, _RED_ALERT or _GRID, set from m_hudLayout and m_gridKeys (hotkeySchemeFor, client only)
+	Int m_hotkeyScheme;						///< HOTKEY_SCHEME_CLASSIC or _GRID, set from m_hudLayout and m_gridKeys (hotkeySchemeFor, client only)
 	Bool m_gridKeys;							///< "GridKeys": command buttons pressed by where they stand (OptionsCatalog.cpp, client only)
+	Bool m_groupProduction;				///< "GroupProduction": units built into a hotkey squad, the group panel's tray and TEAM's (GroupPanel.cpp, client only)
 	Int m_mouseStyle;							///< MOUSE_STYLE_CLASSIC or MOUSE_STYLE_REFORGED, set by -mouse only (client only, never GameLogic)
 	Bool isClassicMouse() const { return m_mouseStyle == MOUSE_STYLE_CLASSIC; }
-	Bool m_touchControls;					///< the twin-thumb touch controls (TouchControls.h): on Android, or -touch (client only)
+	Bool m_touchControls;					///< the phone UI (TouchUI.h): on Android, or -touch (client only)
+	Int m_touchLayout;						///< "TouchLayout": TOUCH_LAYOUT_ANDROID the twin thumbs, _PC the desktop bar and a finger as the mouse (OptionsCatalog.h, client only)
+	Bool m_touchLayoutFromCommandLine;		///< -touch pc|android named the layout, so the first-run question stays away (MainMenu.cpp)
 	/// EA's Alternate Mouse Setup for the mouse of this run: each mouse keeps its own box, so Classic's
 	/// default (off, the left orders, as 1.04 shipped) and Reforged's (on, the right orders) never move
 	/// each other
@@ -510,8 +513,6 @@ public:
 	Bool m_useCameraConstraints;		///< constrain camera movement to the map and its configured margin
 	Int m_cameraBoundaryMargin;		///< world units permitted beyond the map; 0 uses the original framing limit
 	Bool m_edgeScrollInWindowedMode;	///< allow screen-edge scrolling while running in a window
-	Bool m_snapBuildPlacementTo45;		///< quantize the drag-to-rotate build placement angle to 45 degrees
-	Bool m_snapCameraRotateTo45;		///< quantize the camera heading to 45 degrees when a middle-drag rotate ends
 	Bool m_gridBuildPlacement;			///< quantize structure placement to the pathfinder's build grid
 	Bool m_snapBuildToNeighbour;		///< pull a structure flush against the edge of one already standing beside it
 	Bool m_nudgeBuildPlacement;			///< slide a blocked structure to the nearest spot it does fit
@@ -523,6 +524,7 @@ public:
 	Int m_touchDragSpeed;			///< "TouchDragSpeed" in Options.ini: percent of the fingers' way two fingers on the map slide the camera; 100 keeps the ground under them (client only)
 	Bool m_isometricCamera;				///< the tactical view from far off down a narrow cone, near enough orthographic
 	Bool m_cameraShake;						///< "CameraShake": blasts and scripts may shake the view (client only)
+	Bool m_screenFlashes;					///< "ScreenFlashes": a map script may flash the screen white, its lightning (client only)
 	Int m_dragTolerance;				///< pixels the pointer may travel with a button held before the press is a drag; replaces Mouse.ini's DragTolerance
 	Bool m_formationDrag;				///< with the move, attack move or guard key armed, a left drag spreads the selection along the line drawn
 	Bool m_buildWithoutWorker;			///< with nothing selected the command bar shows a builder's buildings; off, an empty bar as 1.04 had it

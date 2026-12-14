@@ -14605,20 +14605,8 @@ TOOLTIP:EdgeScrollWindowed
 "Das Original scrollt im Fenstermodus nicht vom Bildschirmrand. Schalte dies ein, um es auf einem zweiten Monitor oder randlos zurückzubekommen."
 END
 
-GUI:SnapCamera45
-"Kam. einrasten"
-END
-
-OPTIONNAME:SnapCamera45
-"Kamera einrasten"
-END
-
 OPTIONNAME:SelectionOutlines
 "Auswahlringe"
-END
-
-TOOLTIP:SnapCamera45
-"Die Kameradrehung rastet auf den acht 45-Grad-Richtungen ein, statt irgendwo anzuhalten."
 END
 
 GUI:GridBuild
@@ -14635,14 +14623,6 @@ END
 
 TOOLTIP:NudgeBuild
 "Ein Gebäude, dessen Stelle blockiert ist, rutscht zur nächsten, auf die es passt, statt unter dem Cursor rot zu werden."
-END
-
-GUI:SnapBuild45
-"Bau einrasten"
-END
-
-TOOLTIP:SnapBuild45
-"Drehen per Ziehen rastet auf den acht 45-Grad-Richtungen ein, was Mauern und Verteidigung am Basisrand brauchen."
 END
 
 GUI:SnapBuildNeighbour
@@ -15253,12 +15233,8 @@ GUI:HudLayout0
 "Reforged"
 END
 
-GUI:HudLayout1
-"Red-Alert-Stil"
-END
-
 TOOLTIP:HudLayout
-"Reforged lässt die Befehlsleiste unten, mit allem, was diese Version hinzufügt: Bau-Reiter, Signaltasten über der Minikarte, Produktionsliste, Truppliste mit Bauablage, Heldentaste, Superwaffen-Symbole und die Generalsfähigkeiten in einer Ablage. Klassisch zeigt diese Leiste wie im Originalspiel, ohne all das: die Superwaffen als Name und Zeit, die Generalsfähigkeiten in einer Spalte, die am rechten Rand von unten nach oben wächst. Der Red-Alert-Stil legt Bau und Ausbildung in eine Seitenleiste rechts, die Befehle der gewählten Einheiten in eine Leiste unten und übernimmt die Tasten von Red Alert 2, wo sie zu diesem Spiel passen: Q W E R für die Bau-Reiter, D zum Entfalten, L zum Verkaufen, K zum Reparieren, Z gehalten für Wegpunkte. Reforged und Klassisch teilen sich die Tasten des Spiels, der Red-Alert-Stil hat seine eigenen; beide ändern sich auf der Seite Hotkeys."
+"Reforged lässt die Befehlsleiste unten, mit allem, was diese Version hinzufügt: Bau-Reiter, Signaltasten über der Minikarte, Produktionsliste, Truppliste mit Bauablage, Heldentaste, Superwaffen-Symbole und die Generalsfähigkeiten in einer Ablage. Klassisch zeigt diese Leiste wie im Originalspiel, ohne all das: die Superwaffen als Name und Zeit, die Generalsfähigkeiten in einer Spalte, die am rechten Rand von unten nach oben wächst. Reforged und Klassisch teilen sich die Tasten des Spiels; sie ändern sich auf der Seite Hotkeys."
 END
 
 GUI:HudWidth
@@ -15279,38 +15255,6 @@ END
 
 TOOLTIP:HudWidth
 "Auf einem breiteren Bildschirm als die Wahl rückt die Oberfläche in einen mittigen Bereich in diesem Format, damit die Leiste vor dir bleibt. Das Schlachtfeld füllt weiter den ganzen Bildschirm."
-END
-
-GUI:SidebarTab0
-"Gebäude"
-END
-
-GUI:SidebarTab1
-"Upgrades und Fähigkeiten"
-END
-
-GUI:SidebarTab2
-"Infanterie"
-END
-
-GUI:SidebarTab3
-"Fahrzeuge"
-END
-
-GUI:SidebarAll
-"Alle"
-END
-
-GUI:SidebarSell
-"Verkaufen"
-END
-
-GUI:SidebarRepair
-"Reparieren"
-END
-
-GUI:SidebarSuperweaponReady
-"Bereit"
 END
 
 GUI:MenuTransitionSpeed
@@ -15669,32 +15613,12 @@ GUI:HotkeyScheme0
 "Klassisch"
 END
 
-GUI:HotkeyScheme1
-"Red Alert"
-END
-
 GUI:HotkeysEditingScheme
 "Du bearbeitest die Belegung %s."
 END
 
 GUI:HotkeysCommandDEPLOY
 "Entfalten"
-END
-
-GUI:HotkeysCommandSELL_MODE
-"Verkaufsmodus"
-END
-
-GUI:HotkeysCommandREPAIR_MODE
-"Reparaturmodus"
-END
-
-GUI:HotkeysCommandBEGIN_WAYPOINTS_KEY
-"Wegpunktmodus (halten)"
-END
-
-GUI:HotkeysCommandTOGGLE_COMMAND_TAB_DEFENSE
-"Vierter Reiter der Seitenleiste"
 END
 
 GUI:MoneyTransferTitle
@@ -18259,7 +18183,7 @@ GUI:LoadTip8
 END
 
 GUI:LoadTip9
-"Halte beim Platzieren eines Gebäudes Strg, um das Bauraster umzuschalten, solange die Taste gedrückt ist."
+"Halte Strg beim Drehen der Kamera oder beim Ziehen eines Gebäudes, um in 45-Grad-Schritten zu drehen. Bei einem Gebäude schaltet Strg auch das Bauraster um."
 END
 
 GUI:LoadWaiting

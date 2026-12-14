@@ -121,6 +121,10 @@ public:
 	virtual void drawImageWedge( const Image *image, Int startX, Int startY, Int endX, Int endY,
 															 Real fromDegrees, Real sweepDegrees, Color color = 0xFFFFFFFF );
 
+	/// the part of an image inside a ring's piece round any centre, as a strip of quads with matching UVs
+	virtual void drawImageSector( const Image *image, Int startX, Int startY, Int endX, Int endY, Int apexX, Int apexY,
+																Real innerRadius, Real outerRadius, Real fromRadians, Real sweepRadians, Color color = 0xFFFFFFFF );
+
 	virtual Bool drawBackdropBlur( Int startX, Int startY, Int endX, Int endY );
 	virtual void staleBackdrop( void );
 

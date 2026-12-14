@@ -2242,6 +2242,9 @@ static Bool rejoinStartMatch( const AsciiString &options, Int gameSpeedPercent )
 	// the speed the server set the match up with (a Quick Match's settled pick), over the replay's own
 	if (s_rejoin.speed)
 		gameSpeedPercent = s_rejoin.speed;
+	// a custom room's slow pick (SP=50 or 75) recorded retail's speed; the options keep the wall pace
+	else if (GameSpeed_isRoomSlow( TheGameSpyGame->getGameSpeedPercent() ) && gameSpeedPercent == RETAIL_GAME_SPEED_PERCENT)
+		gameSpeedPercent = TheGameSpyGame->getGameSpeedPercent();
 	TheGameSpyGame->setGameSpeedPercent( gameSpeedPercent );
 	placeRejoinSeats();
 	TheGameSpyGame->setGameInProgress( TRUE );

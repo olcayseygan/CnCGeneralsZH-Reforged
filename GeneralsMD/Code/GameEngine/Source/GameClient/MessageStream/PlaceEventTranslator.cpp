@@ -39,7 +39,6 @@
 
 #include "GameClient/CommandXlat.h"
 #include "GameClient/ControlBar.h"
-#include "GameClient/ControlBarSidebar.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/Eva.h"
 #include "GameClient/Mouse.h"
@@ -202,6 +201,9 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 			// over the observer board it steps the picked stat and never zooms; a window under the pointer,
 			// the menus and the chat among them, took the wheel before it got here
 			if( TheInGameUI->handleConsoleWheel( &msg->getArgument( 0 )->pixel, msg->getArgument( 1 )->real ) )
+				return DESTROY_MESSAGE;
+			// over a superweapon tray that holds more than it shows it scrolls the tray
+			if( TheInGameUI->handleSuperweaponWheel( &msg->getArgument( 0 )->pixel, msg->getArgument( 1 )->real ) )
 				return DESTROY_MESSAGE;
 			if( TheInGameUI->getPendingPlaceType() && TheInGameUI->isPlacementAnchored() &&
 					TheInGameUI->placesRow() )
@@ -548,12 +550,6 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 							placeMsg->appendLocationArgument( worldEnd );
 
 						}  // end if
-
-						// a structure put on the cursor from the sidebar with a builder chip picked goes to
-						// that builder, selected or not (the logic checks it is the player's and can)
-						const ObjectID namedBuilder = Sidebar_placementBuilder();
-						if( namedBuilder != INVALID_ID )
-							placeMsg->appendObjectIDArgument( namedBuilder );
 
 						//
 						// The order is on its way; the structure will not be on the ground for another

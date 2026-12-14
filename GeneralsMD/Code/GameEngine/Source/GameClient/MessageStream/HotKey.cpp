@@ -475,7 +475,7 @@ static std::map< std::string, WideChar > s_playerButtonKeys;
 	* orders to another letter, or none, like every other button.  No button keeps one of these
 	* letters from its label; the player may give one to any button, and on a bar where the fixed order
 	* stands too, the order gets the key (addHotKey).  The launcher holds the same table (hotkeys.js,
-	* FIXED_KEYS).  The letters are HotkeyScheme_fixedLetters, in this order; Red Alert's sell is L. */
+	* FIXED_KEYS).  The letters are HotkeyScheme_fixedLetters, in this order. */
 enum { FIXED_ATTACK_MOVE, FIXED_STOP, FIXED_GUARD, FIXED_RALLY, FIXED_EVACUATE, FIXED_SELL, FIXED_COMBAT_DROP, FIXED_SWITCH };
 /** FixedOrderKeys in Hotkeys.ini: with Enabled = No none of the above holds, and every button, the
 	* orders included, wears its label's letter or the player's, as in the game as shipped.  Read with
@@ -510,12 +510,12 @@ static Int schemeOf( Int scheme )
 
 /** The command bar grid by window slot (commandBarGridKey): CommandBarGrid in Hotkeys.ini, or the Grid
 	* Keys box (GlobalData m_gridKeys) on the bottom bar.  Never on Key Grid's bar, whose grid is its
-	* places', and the box never on the Red Alert sidebar, whose bare Q W E R are its tabs and D deploy. */
+	* places'. */
 static Bool slotGridOn( void )
 {
 	if( TheControlBar != NULL && TheControlBar->isKeyGridLayout() )
 		return FALSE;
-	const Bool box = TheGlobalData != NULL && TheGlobalData->m_gridKeys && TheGlobalData->m_hudLayout != HUD_LAYOUT_SIDEBAR;
+	const Bool box = TheGlobalData != NULL && TheGlobalData->m_gridKeys;
 	return s_commandBarGrid || box;
 }
 
@@ -553,7 +553,7 @@ static WideChar fixedButtonKey( const AsciiString& lowerName, Int commandType, I
 }
 
 /** A letter (upper case) the scheme's table puts a command on bare, KEY_<letter> with no modifier:
-	* Red Alert's Q W E R tabs, D deploy, T, P, N, M, K, L, B, Z.  Classic has no table. */
+	* Key Grid's eighteen place letters and U J M I K L O.  Classic has no table. */
 static Bool schemeHoldsLetter( Int scheme, WideChar letter )
 {
 	Int count = 0;
@@ -692,8 +692,8 @@ WideChar HotKeyManager::buttonKeyIn( const AsciiString& button, WideChar labelKe
 	}
 	if( letter >= 'a' && letter <= 'z' )
 		letter -= 'a' - 'A';
-	// a label's own fixed letter gives way, and under Red Alert one its table binds bare (Q the tab, D
-	// deploy); one the player chose stays, and the bar's fixed order still takes it first (addHotKey)
+	// a label's own fixed letter gives way, and one the scheme's table binds bare; one the player chose
+	// stays, and the bar's fixed order still takes it first (addHotKey)
 	if( !chosen && letter != 0 && letter < 0x80 &&
 			( ( s_fixedOrderKeys && strchr( HotkeyScheme_fixedLetters( scheme ), (char)letter ) != NULL )
 				|| schemeHoldsLetter( scheme, letter ) ) )
@@ -802,27 +802,6 @@ void HotKeyManager::loadPlayerKeys( void )
 	{
 		DEBUG_LOG(( "HOTKEYS: %s stopped at a block it could not read; the keys before it stand\n", hotkeys.str() ));
 	}
-
-	// Red Alert's tabs sit on the bare letters, so Ctrl+R is nobody's to win back
-	if( scheme == HOTKEY_SCHEME_RED_ALERT )
-		return;
-	// the sidebar's fourth tab took Ctrl+R by default (MetaMap::keepArrowsForCamera) before the
-	// player's file was read; a key of his own on Ctrl+R wins it back
-	// the map's records are its own and only handed out const; this one is changed in place
-	MetaMapRec *tab = NULL;
-	for( const MetaMapRec *rec = TheMetaMap->getFirstMetaMapRec(); rec && tab == NULL; rec = rec->m_next )
-		if( rec->m_meta == GameMessage::MSG_META_TOGGLE_COMMAND_TAB_DEFENSE )
-			tab = const_cast< MetaMapRec * >( rec );
-	if( tab == NULL || tab->m_key != MK_R || tab->m_modState != CTRL || tab->m_usableIn == COMMANDUSABLE_NONE )
-		return;
-	for( const MetaMapRec *rec = TheMetaMap->getFirstMetaMapRec(); rec; rec = rec->m_next )
-		if( rec != tab && rec->m_key == MK_R && rec->m_modState == CTRL && rec->m_usableIn != COMMANDUSABLE_NONE )
-		{
-			DEBUG_LOG(( "HOTKEYS: Ctrl+R is the player's own; the sidebar's fourth tab goes without a key\n" ));
-			tab->m_key = MK_NONE;
-			tab->m_usableIn = COMMANDUSABLE_NONE;
-			return;
-		}
 }
 
 //-----------------------------------------------------------------------------
@@ -1034,13 +1013,12 @@ std::vector< HotkeyCommandRow > Hotkeys_commandRows( const std::string& commandM
 		unbound.push_back( commandRow( SELECTION[ each ], "SELECTION" ) );
 	unbound.push_back( commandRow( "TOGGLE_PAUSE", "INTERFACE" ) );
 	unbound.push_back( commandRow( "TOGGLE_PURCHASE_SCIENCE", "INTERFACE" ) );
-	// the bar's command tabs on Ctrl with Q, W, E and R, and the signals to the allies on Alt with Z, X
+	// the bar's command tabs on Ctrl with Q, W and E, and the signals to the allies on Alt with Z, X
 	// and C: the game's own keys (MetaMap::keepArrowsForCamera puts them on with no file). Request money
 	// has no key: Alt+V is evacuate in place.
 	unbound.push_back( commandRow( "TOGGLE_COMMAND_TAB_BUILDINGS", "INTERFACE", "KEY_Q", "CTRL" ) );
 	unbound.push_back( commandRow( "TOGGLE_COMMAND_TAB_GROUND", "INTERFACE", "KEY_W", "CTRL" ) );
 	unbound.push_back( commandRow( "TOGGLE_COMMAND_TAB_AIRCRAFT", "INTERFACE", "KEY_E", "CTRL" ) );
-	unbound.push_back( commandRow( "TOGGLE_COMMAND_TAB_DEFENSE", "INTERFACE", "KEY_R", "CTRL" ) );
 	// Key Grid's deck between the commands and the squad's build tray, on Ctrl+Tab as the game puts it on
 	unbound.push_back( commandRow( "TOGGLE_KEY_GRID_TRAY", "INTERFACE", "KEY_TAB", "CTRL" ) );
 	unbound.push_back( commandRow( "SIGNAL_ATTACK", "INFORMATION", "KEY_Z", "ALT" ) );

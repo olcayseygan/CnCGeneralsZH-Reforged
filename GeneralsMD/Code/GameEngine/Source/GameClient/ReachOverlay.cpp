@@ -748,6 +748,8 @@ static ReachEntry theGhost;
 static const ThingTemplate *theGhostTemplate = NULL;
 static Coord3D theGhostAt;
 static Bool theGhostShown = FALSE;
+static ReachEntry theGhostTrace;						///< the cursor's next grid, worked out a slice a frame, never drawn
+static ReachShooter theGhostTraceShooter;		///< the spot and building that grid is for
 static std::vector< const ReachOverlayField * > theShown;
 
 static UnsignedInt mix( UnsignedInt hash, UnsignedInt value )
@@ -813,6 +815,7 @@ static void clearAll( void )
 	theGhostShown = FALSE;
 	theGhostTemplate = NULL;
 	theGhost.built = FALSE;
+	theGhostTrace.tracing = FALSE;
 }
 
 void ReachOverlay_update( void )
@@ -866,23 +869,40 @@ void ReachOverlay_update( void )
 	if( pending != NULL && icon != NULL
 			&& ghostShooter( pending, icon->getPosition()->x, icon->getPosition()->y, ThePlayerList->getLocalPlayer(), ghost ) )
 	{
+		// The new spot's grid is worked out beside the shown one inside the frame budget, as a selected
+		// defence's is, and they swap once it is whole.  Worked out in one go it cost 2 to 3 ms here
+		// every time the ghost moved half a step, which a touch crosshair carried by the camera does
+		// every frame, and a phone ten times slower lagged for as long as a defence was on the cursor.
 		const Bool moved = pending != theGhostTemplate || !theGhost.built
 			|| sqr( ghost.center.x - theGhostAt.x ) + sqr( ghost.center.y - theGhostAt.y ) > sqr( 0.5f * GHOST_STEP );
-		if( moved )
+		if( moved && ( !theGhostTrace.tracing || theGhostTraceShooter.tmpl != pending ) )
 		{
-			theGhostTemplate = pending;
-			theGhostAt = ghost.center;
-			traceGeometry( theGhost, ghost, GHOST_STEP );
+			theGhostTraceShooter = ghost;
+			beginTrace( theGhostTrace, ghost, GHOST_STEP );
+		}
+		if( theGhostTrace.tracing )
+		{
 			builtOne = TRUE;
+			if( traceRows( theGhostTrace, theGhostTraceShooter, &start, BUILD_BUDGET_MS ) )
+			{
+				finishTrace( theGhostTrace, theGhostTraceShooter );
+				std::swap( theGhost, theGhostTrace );
+				theGhostTemplate = theGhostTraceShooter.tmpl;
+				theGhostAt = theGhostTraceShooter.center;
+				theGhost.fogFrame = 0;
+			}
 		}
-		if( moved || now - theGhost.fogFrame >= FOG_REFRESH_FRAMES )
+		if( theGhost.built && theGhostTemplate == pending )
 		{
-			shadeField( theGhost );
-			theGhost.fogFrame = now;
+			if( now - theGhost.fogFrame >= FOG_REFRESH_FRAMES )
+			{
+				shadeField( theGhost );
+				theGhost.fogFrame = now;
+			}
+			theGhost.field.opacity = 1.0f;
+			theShown.push_back( &theGhost.field );
+			theGhostShown = TRUE;
 		}
-		theGhost.field.opacity = 1.0f;
-		theShown.push_back( &theGhost.field );
-		theGhostShown = TRUE;
 	}
 
 	for( size_t k = 0; k < wanted.size(); ++k )

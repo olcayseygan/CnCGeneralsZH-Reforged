@@ -946,14 +946,19 @@ private:
 // EXTERNALS //////////////////////////////////////////////////////////////////////////////////////
 extern WeaponStore *TheWeaponStore;
 
-///< how much further a range reaches from heightAboveTarget above what it is aimed at; never less
+///< how much further a range reaches from heightAboveTarget above what it is aimed at, between
+///< -range/4 (below it) and +range/2
 extern Real Weapon_highGroundRangeBonus( Real range, Real heightAboveTarget );
 
 ///< Weapon_highGroundRangeBonus in a match; nothing in the battle behind the main menu
 extern Real Weapon_elevationRangeBonus( Real range, Real heightAboveTarget );
 
-///< range as source reaches something standing at targetZ; an aircraft gets no high ground
-extern Real Weapon_elevatedRange( const Object *source, Real range, Real targetZ );
+///< range as source, standing where it is or at from, reaches something at targetZ; an aircraft
+///< gets no high ground
+extern Real Weapon_elevatedRange( const Object *source, Real range, Real targetZ, const Coord3D *from = NULL );
+
+///< the same against target, whom no height helps or hinders while it flies
+extern Real Weapon_elevatedRange( const Object *source, Real range, const Object *target, const Coord3D *from = NULL );
 
 #endif // __WEAPON_H_
 

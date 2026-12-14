@@ -651,6 +651,42 @@ static Bool sameLogicView( const std::string &master, const std::string &copy, B
 	return wheelsAnswerNothing( wheels, known, publicBones );
 }
 
+/// TRUE for a MESH whose MESH_HEADER3 names a bridge piece: W3DBridge::load matches <model>.BRIDGE_LEFT,
+/// _SPAN and _RIGHT by prefix and takes the bridge's width from their vertices, which the logic then
+/// places the bridge and its pathfinding with (TerrainLogic::addBridgeToLogic).
+static Bool isBridgeMesh( const W3DChunk &mesh )
+{
+	std::vector<W3DChunk> parts;
+	if ( !walkChunks( mesh.whole + 8, mesh.length, parts ) )
+		return TRUE;
+	for ( size_t p = 0; p < parts.size(); ++p )
+		if ( parts[p].type == 0x01F && parts[p].length >= 40 )
+			return chunkName( parts[p].whole + 16, 16 ).compare( 0, 7, "BRIDGE_" ) == 0;
+	return TRUE;
+}
+
+/** The bytes of a model the INI CRC hashes: every chunk whole and in file order but a MESH, which goes
+	* in by its name alone, since HLodClass leaves out a sub-object that names none.  A bridge piece is
+	* the one mesh the logic measures, so it goes in whole too.  Two retail editions whose models differ
+	* only in what is drawn then carry one INI CRC: v5.0.0's online players split into three, ten of
+	* sixty on another edition of the base game's W3D.big (GitHub #328).  A file that does not walk is
+	* its whole bytes. */
+std::string FileSystem::modelLogicView( const char *bytes, UnsignedInt size )
+{
+	std::vector<W3DChunk> chunks;
+	if ( !walkChunks( bytes, size, chunks ) )
+		return std::string( bytes, size );
+	std::string view;
+	for ( size_t i = 0; i < chunks.size(); ++i )
+		if ( chunks[i].type != 0x000 || isBridgeMesh( chunks[i] ) )
+			view.append( chunks[i].whole, 8 + chunks[i].length );
+	std::set<std::string> defined;
+	readPrototypes( chunks, defined );
+	for ( std::set<std::string>::const_iterator it = defined.begin(); it != defined.end(); ++it )
+		view.append( it->c_str(), it->size() + 1 );
+	return view;
+}
+
 /// The names of the hierarchies a file defines, upper case.
 static void readHierarchyNames( const std::string &file, std::vector<std::string> &names )
 {

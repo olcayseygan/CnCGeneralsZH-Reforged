@@ -1,0 +1,29 @@
+# Issue 312: Supply Drop Zone crates left lying beside the zone, never collected. Three drop zones of
+# seat 0 stand side by side on Twilight Flame and fly their drops (the first plane about 2600 frames
+# after a zone stands at 1.5x, then one every 2400). Each drop is six crates of 250 a zone, so seat 0's
+# money in the tallies rises by 4500 a round when every crate is paid. A crate lying on the ground is
+# not counted alive (it has no health), so read the money, never the crate count.
+#
+#   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
+#     -map "Maps\Twilight Flame\Twilight Flame.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmerica -side 1 FactionChina -seed 7 -maxframes 8000
+#     -scenario dropzonecrates -logPrefix dropzonecrates_
+#
+# On this flat ground every crate was paid even before the fix, with 2 to spare: the first crate leaves
+# the plane 340 short of its zone and lands 33 short, and a zone takes a crate up to 39 from its
+# centre. The fault shows where a zone stands higher than the ground its plane flies over, so the fall
+# is shorter. To stage that here, put a loose Data\INI\Locomotor.ini in Run, the retail one from
+# INIZH.big with B52Locomotor's PreferredHeight lowered from 100: the plane then flies that much lower
+# over the zones. On 2026-12-12, before the fix, the first round paid 14 crates of 18 at 70 and 9 of 18
+# at 50 (money 12250 at frame 4300 instead of 14500); after it, 18 of 18 at 100, 70, 50 and 35, at game
+# speeds 1.0x, 1.5x and 2.0x. Remove the loose file afterwards: it is in the multiplayer INI checksum.
+
+30     spawn      0  AmericaSupplyDropZone        1   start0:300:300
+31     spawn      0  AmericaSupplyDropZone        1   start0:420:300
+32     spawn      0  AmericaSupplyDropZone        1   start0:360:420
+
+40     tally      0  AmericaSupplyDropZone        3
+
+4300   tally      0  AmericaSupplyDropZone        3
+6700   tally      0  AmericaSupplyDropZone        3
+7900   tally      0  AmericaSupplyDropZone        3

@@ -79,7 +79,6 @@
 #include "GameClient/ControlBar.h"
 #include "GameClient/ControlBarKeyGrid.h"
 #include "GameClient/ControlBarScheme.h"
-#include "GameClient/ControlBarSidebar.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayStringManager.h"
@@ -2208,9 +2207,11 @@ ControlBar::ControlBar( void )
 		m_panelRect[ i ].hi.x = m_panelRect[ i ].hi.y = 0;
 	}
 	m_panelOrigin.x = m_panelOrigin.y = 0;
-	m_sidebarLayout = FALSE;
-	m_sidebarBlockSaved = FALSE;
-	m_sidebarBlockEnabled = FALSE;
+	m_phoneLayout = FALSE;
+	m_phoneStripPage = 0;
+	m_phonePowersHidden = TRUE;		// the general's tray starts folded; the powers key opens it
+	m_blockerSaved = FALSE;
+	m_blockerEnabled = FALSE;
 	m_keyGridLayout = FALSE;
 	m_keyGridTrayView = FALSE;
 	m_keyGridSwitchParent = NULL;
@@ -2541,14 +2542,13 @@ void ControlBarLayoutUniform( GameWindow *root, Real anchorFracX, Real anchorFra
 	// The anchor is a point that does not move: the same fraction of the screen and of the design
 	// space.  (1,1) keeps the bottom right corner where it was however wide the screen is, which is
 	// what a bar hanging off the right edge above the command bar wants.  The fraction is of the world
-	// the interface leaves open (HudLayoutRects::play): the HudWidth area under Classic, left of the
-	// sidebar and above the strip under the sidebar.
+	// the interface leaves open (HudLayoutRects::play): the HudWidth area.
 	//
 	HudLayoutRects hud;
 	if( TheControlBar != NULL )
 		TheControlBar->getHudLayoutRects( &hud );
 	else
-		HudLayoutForScreen( REAL_TO_INT( dispW ), REAL_TO_INT( dispH ), HUD_LAYOUT_CLASSIC,
+		HudLayoutForScreen( REAL_TO_INT( dispW ), REAL_TO_INT( dispH ),
 			TheGlobalData ? TheGlobalData->m_hudWidth : (Int)HUD_WIDTH_FULL, &hud );
 	const Real originX = hud.play.lo.x + hud.play.width() * anchorFracX - CONTROL_BAR_DESIGN_W * anchorFracX * sx;
 	const Real originY = hud.play.lo.y + hud.play.height() * anchorFracY - CONTROL_BAR_DESIGN_H * anchorFracY * sy;
@@ -2895,9 +2895,41 @@ Bool ControlBar::holdsRaisedRadarPoint( const GameWindow *window, Int x, Int y )
 //-------------------------------------------------------------------------------------------------
 Bool ControlBar::letsClickThrough( GameWindow *window, Int x, Int y )
 {
-	// the sidebar's blockers are its plates, rectangles to the pixel: nothing over them is the world's
-	if( m_sidebarLayout )
-		return FALSE;
+	// the phone's blockers are its plates, rectangles to the pixel: nothing over them is the world's.  The
+	// right HUD spans the strip's chips and the queue over it, and between them a click is a command's or
+	// the world's
+	if( m_phoneLayout )
+	{
+		// a queue cell's cameo is smaller than a finger on the compact strip: the touch reach round it is its
+		// chip's, which the right HUD takes whole (portraitBarInput), never the button's grown target, whose
+		// press a release outside the button drops
+		if( window->winGetParent() == m_contextParent[ CP_BUILD_QUEUE ] && !window->winPointInWindow( x, y ) )
+			return TRUE;
+		if( window != m_rightHUDWindow )
+			return FALSE;
+		const GameWindow *hit = window->winPointInChild( x, y, TRUE );
+		if( hit != window && hit != m_rightHUDUnitSelectParent && hit != m_contextParent[ CP_BUILD_QUEUE ] )
+			return FALSE;
+		// a chip's rim round its picture and a queue cell's round its cameo are the chip's (portraitBarInput)
+		auto holds = [ x, y ]( const IRegion2D &r ) { return x >= r.lo.x && x < r.hi.x && y >= r.lo.y && y < r.hi.y; };
+		const PhoneStripState &strip = ControlBar_phoneStrip();
+		for( Int i = 0; strip.shown && i < strip.strip.split; i++ )
+			if( holds( strip.strip.items[ i ] ) )
+				return FALSE;
+		GameWindow *queue = m_contextParent[ CP_BUILD_QUEUE ];
+		HudLayoutRects hud;
+		getHudLayoutRects( &hud );
+		for( Int i = 0; queue != NULL && !queue->winIsHidden() && i < hud.trayCellCount; i++ )
+		{
+			if( !holds( hud.trayCells[ i ] ) )
+				continue;
+			AsciiString name;
+			name.format( "ControlBar.wnd:ButtonQueue%02d", i + 1 );
+			GameWindow *cell = TheWindowManager->winGetWindowFromId( NULL, TheNameKeyGenerator->nameToKey( name ) );
+			return cell == NULL || !cell->winGetEnabled();		// an empty cell has no chip drawn: the world's
+		}
+		return TRUE;
+	}
 
 	GameWindow *frame = window->winGetParent();
 	if( frame == NULL || m_controlBarSchemeManager == NULL || TheDisplay == NULL )
@@ -3169,18 +3201,13 @@ void ControlBar_logPlacement( const char *tag, Int frame )
 			tip->hide( TRUE );
 	}
 
-	// the layout the bar stands in, and the sidebar's rectangle under it (0,0 0x0 under Classic)
-	HudLayoutRects hud;
-	TheControlBar->getHudLayoutRects( &hud );
-
 	// what the bar shows against what is selected: an empty selection showing a command set is a
 	// builder standing in, which only Reforged has
-	DEBUG_LOG(("UIDRILL: frame %d %s top %d money %d origin (%d,%d) marker (%d,%d) live (%d,%d) tip (%d,%d %dx%d) screen %dx%d selected %d context %d layout %d sidebar (%d,%d %dx%d)\n",
+	DEBUG_LOG(("UIDRILL: frame %d %s top %d money %d origin (%d,%d) marker (%d,%d) live (%d,%d) tip (%d,%d %dx%d) screen %dx%d selected %d context %d\n",
 		frame, tag, top, money, origin->x, origin->y, markX, markY, liveX, liveY,
 		tipX, tipY, tipW, tipH,
 		TheDisplay->getWidth(), TheDisplay->getHeight(),
-		TheInGameUI ? TheInGameUI->getSelectCount() : -1, (Int)TheControlBar->getCurrentContext(),
-		hud.layout, hud.sidebar.lo.x, hud.sidebar.lo.y, hud.sidebar.width(), hud.sidebar.height()));
+		TheInGameUI ? TheInGameUI->getSelectCount() : -1, (Int)TheControlBar->getCurrentContext()));
 }
 
 void ControlBar::forEachPlacedWindow( Int *topOut, Int *moneyOut )
@@ -3205,12 +3232,6 @@ void ControlBar::layoutPanels( void )
 
 	// what the .wnd loader already multiplied every x coordinate by, so we can divide it back out
 	const Real loadScaleX = dispW / CONTROL_BAR_DESIGN_W;
-
-	// The sidebar does not slide (ShowControlBar): a slide still running from the Classic bar is put
-	// at its rest now, before the frame's position is read, or it would go on moving the frame the
-	// sidebar is about to stand at the screen's top
-	if( wantsSidebarLayout() && m_animateWindowManager != NULL )
-		m_animateWindowManager->reset();
 
 	Int p;
 	for( p = 0; p < CB_PANEL_COUNT; p++ )
@@ -3266,19 +3287,19 @@ void ControlBar::layoutPanels( void )
 	m_trayFramePlaced = FALSE;
 
 	//
-	// The sidebar always comes after the Classic pass above, never instead of it: the pass reads every
-	// window's authored rectangle out of theControlBarPlacement and writes it back there, and
-	// layoutSidebar moves windows only through placeWindowAt, which keeps that record true.  So a seat
+	// The phone's PC layout always comes after the Classic pass above, never instead of it: the pass
+	// reads every window's authored rectangle out of theControlBarPlacement and writes it back there,
+	// and layoutPhone moves windows only through placeWindowAt, which keeps that record true.  So a seat
 	// that drops to the Classic bar mid-match (a defeat, the observer's scheme) gets the Classic
-	// rectangles back from this same pass, not from the sidebar's.
+	// rectangles back from this same pass.
 	//
-	const Bool sidebar = wantsSidebarLayout();
-	if( sidebar != m_sidebarLayout )
+	const Bool phone = wantsPhoneLayout();
+	if( phone != m_phoneLayout )
 		markUIDirty();
-	m_sidebarLayout = sidebar;
+	m_phoneLayout = phone;
 	// Key Grid comes after the Classic pass the same way, its left half moved by layoutKeyGrid, which
 	// fitRadarToMap runs below (the radar box takes the map's shape)
-	const Bool keyGrid = !sidebar && wantsKeyGridLayout();
+	const Bool keyGrid = !phone && wantsKeyGridLayout();
 	const Bool keyGridChanged = keyGrid != m_keyGridLayout;
 	if( keyGridChanged )
 		markUIDirty();
@@ -3288,14 +3309,11 @@ void ControlBar::layoutPanels( void )
 	if( keyGridChanged && TheGlobalData != NULL && TheGlobalData->m_hotkeyScheme == HOTKEY_SCHEME_GRID
 			&& TheMetaMap != NULL && TheHotKeyManager != NULL )
 		HotKeyManager::reloadKeys();
-	if( sidebar )
-		layoutSidebar();
+	restoreClassicWindows();
+	if( phone )
+		layoutPhone();
 	else
-	{
-		restoreClassicWindows();
-		Sidebar_hide();
 		fitRadarToMap( TRUE );
-	}
 
 	// the stages put the frame back here (setDefaultControlBarConfig), so it is wherever this layout left it
 	parent->winGetPosition( &m_defaultControlBarPosition.x, &m_defaultControlBarPosition.y );
@@ -3426,11 +3444,11 @@ void ControlBar::fitRadarToMap( Bool fromLayout )
 	}
 
 	//
-	// The sidebar's radar box is a fixed well at every Minimap Size: the window takes the map's shape
+	// The phone's radar tower is a fixed well at every Minimap Size: the window takes the map's shape
 	// inside it, centred, so Radar::findDrawPositions finds nothing to letterbox.  The blocker is the
-	// sidebar's and stays; the under-attack lamp keeps the box's top right corner.
+	// tower's and stays; the under-attack lamp keeps the box's top right corner.
 	//
-	if( m_sidebarLayout )
+	if( m_phoneLayout )
 	{
 		enum { RADAR_BEZEL = 1 };	// W3DLeftHUDDraw paints the radar a pixel inside the window
 		const IRegion2D &square = box[ RADAR_FIT_RADAR ];
@@ -3781,9 +3799,10 @@ void ControlBar::shutdownWindows( void )
 	m_radarSquareGrown = FALSE;
 
 	// the windows come back from ControlBar.wnd as the Classic bar has them; the next layout decides
-	m_sidebarLayout = FALSE;
-	m_sidebarHidden.clear();
-	m_sidebarBlockSaved = FALSE;
+	m_phoneLayout = FALSE;
+	m_layoutHidden.clear();
+	ControlBar_forgetPhoneWindows();
+	m_blockerSaved = FALSE;
 	m_keyGridLayout = FALSE;
 	m_keyGridTrayView = FALSE;
 	shutdownKeyGrid();
@@ -4273,9 +4292,9 @@ void ControlBar::update( void )
 			clearSpecialPowerShortcutRow();
 	}
 
-	// the seat may have lost or won the sidebar since the last layout (a defeat, the match starting
+	// the seat may have lost or won its own layout since the last one (a defeat, the match starting
 	// after the scheme was set); a scheme change usually lays the bar out again, this catches the rest
-	if( wantsSidebarLayout() != m_sidebarLayout || ( !m_sidebarLayout && wantsKeyGridLayout() != m_keyGridLayout ) )
+	if( wantsPhoneLayout() != m_phoneLayout || ( !m_phoneLayout && wantsKeyGridLayout() != m_keyGridLayout ) )
 		layoutPanels();
 
 	// the scheme lays the bar out before the map is loaded, so the radar takes the map's shape here
@@ -4340,6 +4359,8 @@ void ControlBar::update( void )
 	if( logicTick )
 		updateSpecialPowerShortcut();
 	rearrangeSpecialPowerShortcutGrid();
+	if( m_phoneLayout )
+		layoutPhoneStrip();
 	// if we're an observer, don't do the complete update
 	if( m_isObserverCommandBar)
 	{
@@ -4384,10 +4405,6 @@ void ControlBar::update( void )
 
 		return;
 	}
-
-	// the sidebar's cameos, their clocks and counts: every client frame, as the bar's own buttons
-	if( m_sidebarLayout )
-		Sidebar_update();
 
 	const Bool flashTick = logicTick && (logicNow % ConvertRetailFramesWall( 10U ) == 0);
 
@@ -4456,8 +4473,7 @@ void ControlBar::update( void )
 	// nothing selected and nothing standing in: a builder that is made or bought later, or the
 	// option switched on, gets the bar, which no selection event would announce either
 	//
-	// (the sidebar has no stand-in: its cameos build without one)
-	else if( logicTick && ( logicNow % LOGICFRAMES_PER_SECOND ) == 0 && !m_sidebarLayout
+	else if( logicTick && ( logicNow % LOGICFRAMES_PER_SECOND ) == 0
 					 && ( buildingsTab || ( TheInGameUI->getSelectCount() == 0 && m_commandTab == COMMAND_TAB_NONE ) )
 					 && m_currentSelectedDrawable == NULL && findStandInBuilder( FALSE ) )
 	{
@@ -4477,14 +4493,11 @@ void ControlBar::update( void )
 		repopulateBuildTooltipLayout();
 	}
 
-	// the sidebar card's name, rank and health, from the selection the bar has just settled on, and the
-	// strip's buttons by role (a transport's or a garrison's slots change without a context switch)
-	if( m_sidebarLayout )
-	{
+	// the phone card's name, rank and health, from the selection the bar has just settled on
+	if( hasSelectionCard() )
 		updateSelectionCardReadout();
-		arrangeStripByRole();
-	}
-	// and Key Grid's cells by place, for the same reason, with the squad tray's switch
+	// and Key Grid's cells by place (a transport's or a garrison's slots change without a context
+	// switch), with the squad tray's switch
 	arrangeKeyGrid();
 	updateKeyGridSwitch();
 
@@ -4644,14 +4657,8 @@ const Image *ControlBar::getStarImage(void )
 	if(!win)
 		return NULL;
 
-	// the sidebar's General key flashes between its own off and lit states where the sheet has them
 	const Image *enable = m_generalButtonEnable;
 	const Image *highlight = m_generalButtonHighlight;
-	if( m_sidebarLayout && Sidebar_image( "KeyGeneral" ) != NULL )
-	{
-		enable = Sidebar_image( "KeyGeneral" );
-		highlight = Sidebar_image( "KeyGeneralH" ) ? Sidebar_image( "KeyGeneralH" ) : enable;
-	}
 
 	if(!m_genStarFlash)
 	{
@@ -4741,8 +4748,7 @@ void ControlBar::evaluateContextUI( void )
 	// the builder it is already showing.
 	//
 	// a unit tab: every unit the player's factories offer, in pages over the grid
-	if( ( m_commandTab == COMMAND_TAB_GROUND || m_commandTab == COMMAND_TAB_AIRCRAFT ) && !m_isObserverCommandBar
-			&& !m_sidebarLayout )
+	if( ( m_commandTab == COMMAND_TAB_GROUND || m_commandTab == COMMAND_TAB_AIRCRAFT ) && !m_isObserverCommandBar )
 	{
 		m_standInBuilderID = INVALID_DRAWABLE_ID;
 		m_contextParent[ CP_COMMAND ]->winHide( FALSE );
@@ -4752,11 +4758,9 @@ void ControlBar::evaluateContextUI( void )
 
 	// the buildings tab is the stand-in builder's bar, whatever is selected and whatever
 	// BuildWithoutWorker says: the tab is the player asking for it
-	// The sidebar's cameos build without a stand-in, so there an empty selection is an empty strip
-	if( ( TheInGameUI->getSelectCount() == 0 || ( m_commandTab == COMMAND_TAB_BUILDINGS && !m_sidebarLayout ) )
-			&& !m_isObserverCommandBar )
+	if( ( TheInGameUI->getSelectCount() == 0 || m_commandTab == COMMAND_TAB_BUILDINGS ) && !m_isObserverCommandBar )
 	{
-		Drawable *builder = m_sidebarLayout ? NULL : findStandInBuilder( FALSE );
+		Drawable *builder = findStandInBuilder( FALSE );
 		m_standInBuilderID = builder ? builder->getID() : INVALID_DRAWABLE_ID;
 		if( builder )
 			switchToContext( CB_CONTEXT_COMMAND, builder );
@@ -5655,8 +5659,7 @@ void ControlBar::switchToContext( ControlBarContext context, Drawable *draw )
 	// save our context
 	m_currContext = context;
 
-	// the sidebar's strip stands its buttons by role, not by slot, and Key Grid by place
-	arrangeStripByRole();
+	// Key Grid stands its buttons by place, not by slot
 	arrangeKeyGrid();
 
 }  // end switchToContext
@@ -5665,6 +5668,11 @@ void ControlBar::setCommandBarBorder( GameWindow *button, CommandButtonMappedBor
 {
 	if(!button)
 		return;
+
+	// the phone's chips and keys are framed by their own art: the desktop's coloured border showed as light
+	// squares at a cameo's corners, past the frame's chamfer
+	if( m_phoneLayout )
+		type = COMMAND_BUTTON_BORDER_NONE;
 
 	switch( type )
 	{
@@ -6120,18 +6128,16 @@ void ControlBar::showIdleButtons( Bool show )
 		NAMEKEY( "ControlBar.wnd:ButtonSelectArmy" ),
 	};
 	// the Classic layout (HUD_LAYOUT_RETAIL) keeps the original game's worker key alone: no select
-	// army or idle infantry, vehicle and aircraft column (issue #232); their hotkeys still work
-	const Bool classic = TheGlobalData->m_hudLayout == HUD_LAYOUT_RETAIL;
+	// army or idle infantry, vehicle and aircraft column (issue #232); their hotkeys still work.  The
+	// phone's bar has them all, a phone having no hotkeys (its right tower, layoutPhone)
+	const Bool classic = TheGlobalData->m_hudLayout == HUD_LAYOUT_RETAIL && !m_phoneLayout;
 	for( Int i = 0; i < 5; i++ )
 	{
 		GameWindow *win = TheWindowManager->winGetWindowFromId( NULL, ids[ i ] );
-		// the Red Alert style sidebar has no idle keys (layoutSidebar); restoreClassicWindows brings them back
-		if( win && show && m_sidebarLayout )
-			hideForSidebar( win );
 		// Key Grid has the worker key on its shelf and no select army or idle infantry, vehicle and
 		// aircraft column (layoutKeyGrid); restoreClassicWindows brings them back
-		else if( win && show && m_keyGridLayout && i > 0 )
-			hideForSidebar( win );
+		if( win && show && m_keyGridLayout && i > 0 )
+			hideForLayout( win );
 		else if( win )
 			win->winHide( !show || ( classic && i > 0 ) );
 	}
@@ -6167,11 +6173,7 @@ void ControlBar::setControlBarSchemeByPlayer(Player *p)
 		showIdleButtons( TRUE );
 		if (buttonGeneral)
 		{
-			// the sidebar has no General button (layoutSidebar); restoreClassicWindows brings it back
-			if( m_sidebarLayout )
-				hideForSidebar( buttonGeneral );
-			else
-				buttonGeneral->winHide(FALSE);
+			buttonGeneral->winHide(FALSE);
 			buttonGeneral->winEnable(TRUE);
 		}
 	}
@@ -6220,11 +6222,7 @@ void ControlBar::setControlBarSchemeByPlayerTemplate( const PlayerTemplate *pt)
 		showIdleButtons( TRUE );
 		if (buttonGeneral)
 		{
-			// the sidebar has no General button (layoutSidebar); restoreClassicWindows brings it back
-			if( m_sidebarLayout )
-				hideForSidebar( buttonGeneral );
-			else
-				buttonGeneral->winHide(FALSE);
+			buttonGeneral->winHide(FALSE);
 			buttonGeneral->winEnable(TRUE);
 		}
 	}
@@ -6628,7 +6626,7 @@ void ControlBar::togglePurchaseScience( void )
 
 void ControlBar::toggleControlBarStage( void )
 {
-	if( m_sidebarLayout )
+	if( hasSelectionCard() )
 		return;
 	if(m_currentControlBarStage == CONTROL_BAR_STAGE_DEFAULT )
 		switchControlBarStage(CONTROL_BAR_STAGE_LOW);
@@ -6641,9 +6639,9 @@ void ControlBar::switchControlBarStage( ControlBarStages stage )
 {
 	if(stage < CONTROL_BAR_STAGE_DEFAULT || stage >= MAX_CONTROL_BAR_STAGES)
 		return;
-	// the sidebar does not minimise: its panels are drawn from HudLayoutRects and would stand still
-	// while the windows on them dropped away (toggleControlBarStage, restoreStageAfterScheme)
-	if( stage == CONTROL_BAR_STAGE_LOW && m_sidebarLayout )
+	// the phone's bar does not minimise: its panels are drawn from HudLayoutRects and would stand
+	// still while the windows on them dropped away (toggleControlBarStage, restoreStageAfterScheme)
+	if( stage == CONTROL_BAR_STAGE_LOW && hasSelectionCard() )
 		stage = CONTROL_BAR_STAGE_DEFAULT;
 	// Retail returned here during playback, so a replay never laid its observer bar out: the command
 	// grid and the portrait plate stayed up, empty, over the battlefield.  A replay is watched like
@@ -6931,10 +6929,13 @@ void ControlBar::initSpecialPowershortcutBar( Player *player)
 	* draws only inside its own window, so the slots together are the outline and nothing overlaps. */
 //-------------------------------------------------------------------------------------------------
 /** How thick the edge closing the powers tray's outer side is: none on the screen's edge, where the
-	* tray was drawn open, the left edge's thickness where it stops short of it (the sidebar's left
-	* edge, a HudWidth area narrower than the screen). */
+	* tray was drawn open, the left edge's thickness where it stops short of it (a HudWidth area
+	* narrower than the screen). */
 static Int powerTrayClosingEdge( const HudLayoutRects &hud, Int left )
 {
+	// the phone's powers stand inside the safe area: the tray closes on the tower's right end
+	if( hud.phone && hud.phoneSelectStep.hi.x < hud.play.hi.x )
+		return hud.play.hi.x - hud.phoneSelectStep.hi.x + left;
 	return hud.play.hi.x < hud.screen.hi.x ? left : 0;
 }
 
@@ -7026,18 +7027,6 @@ void ControlBar::arrangeSpecialPowerShortcutGrid( void )
 	const Image *const *tray = m_controlBarSchemeManager->getPowerTray();
 	m_trayLaidOutMask = visibleSpecialPowerShortcutMask();
 	m_trayLaidOutFor = tray;
-	if( m_sidebarLayout )
-	{
-		// No wing beside the sidebar (the owner's, 2026-11-20): the powers fire from its Upgrades and
-		// powers tab and from their keys.  The tray stays shown, since the keys and the two-key chords
-		// resolve only while it is (resolveSpecialPowerShortcutSlot) and the tab's cells fire its
-		// buttons (getShownPowerShortcut), but it stands past the screen's right edge, where it draws
-		// nothing and takes no click
-		m_specialPowerShortcutParent->winSetPosition( TheDisplay->getWidth() + 16, 0 );
-		m_trayFramePlaced = TRUE;
-		return;
-	}
-
 	if( tray == NULL )
 		return;
 
@@ -7183,6 +7172,10 @@ void ControlBar::powerTrayMetrics( const Image *const *tray, ICoord2D *origin, I
 	*bottom =TheDisplay->getHeight() - REAL_TO_INT( ( 1080 - POWER_TRAY_FOOT_Y ) * k );
 	HudLayoutRects hud;
 	getHudLayoutRects( &hud );
+	// the phone's PC bar stands its select row on a step over the grid tower, where the tray's foot
+	// would be: the tray climbs from the step's top instead
+	if( hud.phoneSelectStep.hi.x > hud.phoneSelectStep.lo.x )
+		*bottom = MIN( *bottom, hud.phoneSelectStep.lo.y );
 	origin->x = hud.play.hi.x - powerTrayClosingEdge( hud, *left ) - cols * cell->x - *left;
 	origin->y = *bottom - *foot - rows * cell->y - *top;
 }

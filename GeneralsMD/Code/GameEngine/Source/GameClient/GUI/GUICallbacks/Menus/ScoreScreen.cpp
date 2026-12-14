@@ -1033,13 +1033,13 @@ void ScoreScreenInit( WindowLayout *layout, void *userData )
 	// finishSinglePlayerInit puts where the table was.  The panel stops above the chat after a
 	// network match and above the "game saved" line after a mission.
 	hideScoreTable();
-	// -online co-op: the verdict, the mission and the keys; no table, graph or chat
-	const Bool coopPlain = !TheGameLogic->isInReplayGame() && TheGameLogic->isCoopMission() && TheGameSpyGame
-		&& TheGameSpyGame->getCoopKind() > 0;
+	// co-op, LAN or online: the verdict, the mission and the keys; no table, graph or chat
+	const Bool coopPlain = !TheGameLogic->isInReplayGame() && TheGameLogic->isCoopMission() && TheGameInfo
+		&& TheGameInfo->getCoopKind() > 0;
 	if (coopPlain)
 	{
-		ScoreScreenGraphsPlain( CoopMissionLabel( TheGameSpyGame->getCoopKind(), TheGameSpyGame->getCoopCampaign(),
-			TheGameSpyGame->getCoopMission(), TheGameSpyGame->getCoopDifficulty(), TheGameSpyGame->getCoopGeneral() ) );
+		ScoreScreenGraphsPlain( CoopMissionLabel( TheGameInfo->getCoopKind(), TheGameInfo->getCoopCampaign(),
+			TheGameInfo->getCoopMission(), TheGameInfo->getCoopDifficulty(), TheGameInfo->getCoopGeneral() ) );
 		if (listboxChatWindowScoreScreen)
 			listboxChatWindowScoreScreen->winHide( TRUE );
 		if (textEntryChat)

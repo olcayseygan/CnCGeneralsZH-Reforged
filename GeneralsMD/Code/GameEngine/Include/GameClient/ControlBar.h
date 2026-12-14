@@ -68,6 +68,7 @@ class AudioEventRTS;
 class ControlBarSchemeManager;
 class UpgradeTemplate;
 class ProductionUpdateInterface;
+class ProductionEntry;
 class GameWindowTransitionsHandler;
 class DisplayString;
 struct HudLayoutRects;
@@ -931,6 +932,8 @@ public:
 		screen (x, y) on one of those type tiles keeps only that type selected, and
 		with shift drops that type from the selection; FALSE when (x, y) is on no tile */
 	Bool clickMultiSelectTile( Int x, Int y );
+	/// the type tile shown at screen (x, y), its group index, or -1
+	Int multiSelectTileAt( Int x, Int y ) const;
 
 	/** how long a half-finished two key press waits for its second key, the powers tray's row and
 		the promotion screen's marked column */
@@ -1070,8 +1073,6 @@ public:
 	void drawSpecialPowerShortcutMultiplierText();
 	/// `win`'s gold number: how many of `command`'s superweapons are ready, from two up, as retail showed it
 	void setShortcutReadyCount( GameWindow *win, const CommandButton *command ) const;
-	/// the sidebar's General key, shown only while there are points or a talent to spend (ControlBarSidebarLayout.cpp)
-	void updateSidebarGeneralKey( void );
 
 	Bool hasAnyShortcutSelection() const;
 
@@ -1104,13 +1105,18 @@ public:
 		* set - because it remembers both the authored rectangle and the one it last handed out. */
 	void layoutPanels( void );
 
-	/** TRUE while the bar stands as the Red Alert style sidebar (HudLayout 1, docs/plans/HUD-SIDEBAR-LAYOUT.md):
-		* what layoutPanels last laid out, so everything asking agrees with what is on screen.  An observer,
-		* a replay and a defeated player get the Classic bar whatever the option says. */
-	Bool isSidebarLayout( void ) const { return m_sidebarLayout; }
+	/** TRUE while the bar stands as the phone's PC layout (TouchLayout PC on a touch screen, HudLayoutForPhone):
+		* the Classic bar's windows on a bar across the whole bottom and three plates along the top.  What
+		* layoutPanels last laid out, so everything asking agrees with what is on screen.  An observer, a
+		* replay and a defeated player get the Classic bar whatever the option says. */
+	Bool isPhoneLayout( void ) const { return m_phoneLayout; }
+
+	/// the phone's selection card, readout and tray, stands in for the Classic portrait well
+	Bool hasSelectionCard( void ) const { return m_phoneLayout; }
 
 	/** Every rectangle of the interface on this screen for the layout the bar stands in now and the
-		* HudWidth option: HudLayoutForScreen (GameClient/Display.h).  Under Classic only the area is set. */
+		* HudWidth option: HudLayoutForPhone on the phone's PC bar, else HudLayoutForScreen
+		* (GameClient/Display.h), which sets only the area. */
 	void getHudLayoutRects( HudLayoutRects *out ) const;
 
 	static void startStructurePlacement( const CommandButton *button, Object *builder, Drawable *source = NULL );	///< a structure on the cursor for builder (source: its drawable when NULL), refused with the bar's message on no money, full queue or cap
@@ -1243,14 +1249,11 @@ public:
 
 	/// The general's power shortcut window `i` while the powers tray shows it, else NULL: what the
 	/// player owns and may fire, his bought powers and his superweapons, captured ones too
-	/// (populateSpecialPowerShortcut).  The sidebar's powers tab lists the same buttons.
+	/// (populateSpecialPowerShortcut).  The phone's powers radial lists the same buttons.
 	GameWindow *getShownPowerShortcut( Int i ) const;
 
-	/// The sidebar's power cell `cell`, carrying one of those buttons: its availability, with the
-	/// recharge clock drawn on it as the tray's own button gets it
-	CommandAvailability getPowerCellAvailability( const CommandButton *command, Object *holder, GameWindow *cell ) const { return getCommandAvailability( command, holder, cell ); }
-
-	/// A press on that cell: the tray button's own processing, which finds the holder itself
+	/// A press on one of those buttons from elsewhere: the tray button's own processing, which finds the
+	/// holder itself
 	void firePowerCell( GameWindow *cell );
 
 protected:
@@ -1409,17 +1412,28 @@ protected:
 	ICoord2D m_panelOrigin;													///< where the frame was put, so the plates can follow it
 	Bool m_UIDirty;																///< the context UI must be re-evaluated
 
-	// the sidebar layout (ControlBarSidebarLayout.cpp)
-	Bool wantsSidebarLayout( void ) const;				///< the option asks for it and this seat may have it
-	void layoutSidebar( void );										///< layoutPanels' second half under the sidebar, after the Classic pass
-	void hideForSidebar( GameWindow *window );		///< hide a window the sidebar has no place for, remembered for Classic
-	void restoreClassicWindows( void );						///< what hideForSidebar and layoutSidebar changed, put back
+	// the phone's PC layout and what Key Grid shares with it (ControlBarLayout.cpp)
+	void hideForLayout( GameWindow *window );			///< hide a window the layout has no place for, remembered for Classic
+	void restoreClassicWindows( void );						///< what hideForLayout and the layouts changed, put back
 	void updateSelectionCardReadout( void );			///< the card's name, rank and health, copied for its draw (ControlBar::update)
-	void arrangeStripByRole( void );							///< the strip's buttons by role: own left, Attack Stop Guard right, the container's before them
-	Bool m_sidebarLayout;													///< see isSidebarLayout
-	std::vector< GameWindow * > m_sidebarHidden;	///< windows layoutSidebar (and layoutKeyGrid) hid that were showing
-	Bool m_sidebarBlockSaved;											///< the strip blocker's enabled state below was saved
-	Bool m_sidebarBlockEnabled;										///< ...and what it was under Classic
+	Bool seatTakesOwnLayout( void ) const;				///< a playing seat in a match, the bar's windows found: the phone and Key Grid may lay out
+	void standFrameOverScreen( const HudLayoutRects &hud );	///< the master frame over the whole screen, its children left where they stand
+	void layoutSelectionCard( const HudLayoutRects &hud );	///< the right HUD's windows onto the phone card's cells
+	Bool wantsPhoneLayout( void ) const;					///< a touch screen on the PC layout, a seat that plays
+	void layoutPhone( void );											///< layoutPanels' second half on the phone, after the Classic pass
+public:
+	void layoutPhoneStrip( void );								///< the phone's strip sized to the selection, every frame (update)
+	void turnPhoneStripPage( void );							///< the strip's page key: the selection's next commands
+	void togglePhonePowers( void ) { m_phonePowersHidden = !m_phonePowersHidden; }	///< the right pod's powers key
+	Bool phonePowersShown( void ) const;					///< the general's powers stand in their tray
+	Bool holdTakesKind( GameWindow *window ) const;	///< an idle type key: a held finger takes all of its kind
+protected:
+	Int m_phoneStripPage;													///< which page of the selection's commands the strip shows
+	Bool m_phonePowersHidden;											///< the powers key put the general's tray away
+	Bool m_phoneLayout;														///< see isPhoneLayout
+	std::vector< GameWindow * > m_layoutHidden;		///< windows layoutPhone and layoutKeyGrid hid that were showing
+	Bool m_blockerSaved;													///< the production blocker's enabled state below was saved
+	Bool m_blockerEnabled;												///< ...and what it was under Classic
 
 	// the Key Grid layout (ControlBarKeyGrid.cpp, HUD_LAYOUT_GRID)
 	Bool wantsKeyGridLayout( void ) const;				///< the option asks for it and this seat may have it
@@ -1768,6 +1782,7 @@ extern void ControlBarLayoutUniform( GameWindow *root, Real anchorFracX, Real an
 //-------------------------------------------------------------------------------------------------
 extern Int ControlBar_secondsFromFrames( Real frames );
 extern Int ControlBar_secondsFromFramesAt( Real frames, Int logicFps );	///< ...at a rate you name
+extern Int ControlBar_productionSecondsLeft( const ProductionEntry *entry, Player *owner );	///< a queue entry's seconds left, as the production list counts them
 
 //-------------------------------------------------------------------------------------------------
 /** What the build card's draw (W3DCommandBarHelpPopupDraw) puts beside the .wnd's texts: the price and
@@ -1788,6 +1803,87 @@ struct BuildTooltipFigures
 	UnicodeString cellValue[ MAX_CELLS ];
 };
 extern const BuildTooltipFigures& ControlBarBuildTooltipFigures( void );
+
+//-------------------------------------------------------------------------------------------------
+// What the phone's PC bar and Key Grid share (ControlBarLayout.cpp, ControlBarKeyGrid.cpp)
+//-------------------------------------------------------------------------------------------------
+/** A Classic pane (the construction timer, the beacon, the portrait) onto `to`, what it holds scaled
+	* with it at one scale, through placeWindowAt. */
+void ControlBar_fitWindowTree( ControlBar *bar, GameWindow *window, const IRegion2D &to );
+
+/** The power bar stood on end (W3DPowerDrawV); restoreClassicWindows lays it down again. */
+void ControlBar_standPowerOnEnd( GameWindow *power );
+
+/** Key Grid's shelf keys back in the scheme's own art (ControlBarKeyGrid.cpp); restoreClassicWindows. */
+void ControlBar_restoreKeyGridKeys( void );
+
+/** The phone's strip as the bar last laid it (Display.h): what W3DControlBar draws under the windows. */
+struct PhoneStripState;
+const PhoneStripState &ControlBar_phoneStrip( void );
+
+/** The windows the phone layout changed are going with the bar's tree: nothing of theirs is kept. */
+void ControlBar_forgetPhoneWindows( void );
+
+/** One of the phone's C pieces (Tools/hud_touch_pc.py's TouchP<piece><Side>, the local player's side)
+	* drawn at the screen's dp with its body's top left on (x, y).  FALSE when the piece is missing. */
+Bool ControlBar_drawTouchPiece( const char *piece, Int x, Int y );
+
+/** The piece's size on this screen, pixels, and its body's origin inside it; FALSE when missing. */
+Bool ControlBar_touchPieceSize( const char *piece, ICoord2D *size, ICoord2D *origin );
+
+/** A strip chip's picture window (the cameo's shape inside the chip, over its band). */
+IRegion2D ControlBar_phoneChipCameo( const HudLayoutRects &hud, const IRegion2D &chip );
+/** The rims over the strip's chips, after the windows have drawn their pictures; with them the build ring and
+	* queued count on a cameo being made and the charge on each power in the tray. */
+void ControlBar_drawPhoneStripRims( void );
+/** TRUE for a button whose clock the phone's bar draws itself: the button draws no wipe, badge or seconds, and
+	* a power still charging draws grey. */
+Bool ControlBar_phoneOwnsClock( const GameWindow *window );
+/** TRUE while the phone's open powers tray shows a cell for `power`: the keel's clock for the same weapon stands
+	* down so the one charge is not shown twice. */
+Bool ControlBar_phoneTrayListsPower( const SpecialPowerTemplate *power );
+/** The piece at its own size centred on (cx, cy), only the wedge from that centre `fromDegrees` clockwise from
+	* twelve o'clock through `sweepDegrees`, tinted by `color`; FALSE without the art. */
+Bool ControlBar_drawTouchPieceWedge( const char *piece, Int cx, Int cy, Real fromDegrees, Real sweepDegrees, Color color );
+
+/** A word centred in `box` on the phone's bar in the HUD's condensed face, a size smaller until it fits (to
+	* the touch floor, then shortened), never cut mid-letter; `slot` keeps one string for each word drawn in a
+	* pass (PHONE_WORD_SLOTS of them); a key's word that does not fit at the floor takes its short form (ATTCK,
+	* RLSE) and is left off only when nothing but a cut one fits.  The second form takes the ink, the size and
+	* whether it stands right, and shortens past the floor. */
+enum { PHONE_WORD_BAND_FIRST = 72, PHONE_WORD_SLOTS = 128 };	///< the chips' prices and counts from BAND_FIRST
+void ControlBar_drawTouchWord( Int slot, const UnicodeString &text, const IRegion2D &box, Bool dim );
+void ControlBar_drawTouchText( Int slot, const UnicodeString &text, const IRegion2D &box, Color ink, Real sizeDp, Bool right );
+/** Whether a key's word as UIStyle::abbreviate fitted it is drawn: whole or shortened, never cut with the ellipsis. */
+Bool ControlBar_touchKeyWordShown( const UnicodeString &fitted );
+/// a key's word with its inner vowels out (GUARD to GRD), its short form in the band; empty when it has none
+UnicodeString ControlBar_touchKeyShortForm( const UnicodeString &word );
+/// a key's word fitted in widest: whole, abbreviated, its short form, or that cut to three letters before
+/// the ellipsis (measure and context as UIStyle::abbreviate takes them; language a TextLanguage)
+UnicodeString ControlBar_fitTouchKeyWord( const UnicodeString &word, Int widest, Int (*measure)( const UnicodeString &, void * ),
+	void *context, Int language );
+
+/** A plate of the phone's C look in nine slices (Tools/hud_touch_pc.py's nine_master, kind "Card" or "Well")
+	* round `box`, its body: the corners at their size, the edges and the floor stretched.  FALSE when missing. */
+Bool ControlBar_drawTouchNine( const char *kind, const IRegion2D &box );
+
+/** The vertical power rail's state (W3DPowerDrawV). */
+enum PowerRailState
+{
+	POWER_RAIL_GREEN,		///< room to spare
+	POWER_RAIL_YELLOW,	///< consumption within `yellowRange` of production, as the Classic bar's yellow
+	POWER_RAIL_RED,			///< consumption over production: brownout
+
+	POWER_RAIL_STATES
+};
+
+/** Pure: the rail's state for `production` and `consumption`; nothing used is green. */
+Int PowerRail_state( Int production, Int consumption, Int yellowRange );
+
+/** Pure: how many of the rail's `blocks` `amount` lights, on the one linear scale the rail draws
+	* production and consumption on: its top a quarter over the larger of the two, so that one stands at
+	* four fifths of the rail.  Anything above nothing lights at least one block; none when both are 0. */
+Int PowerRail_blocks( Int amount, Int production, Int consumption, Int blocks );
 
 #endif  // end __CONTROLBAR_H_
 

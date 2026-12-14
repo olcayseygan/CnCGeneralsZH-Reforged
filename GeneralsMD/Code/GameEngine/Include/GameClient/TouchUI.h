@@ -64,9 +64,16 @@ const UnsignedInt TOUCH_LONG_PRESS_MS = 500;		///< a press held this long is a r
 /// the phone UI is on: TheGlobalData->m_touchControls (FALSE before GlobalData exists)
 Bool TouchUI_enabled( void );
 
-/// pixels in one dp on this display, and on a screen that many pixels wide and high
+/// pixels in one dp on this display, and on a screen that many pixels wide and high; both take the
+/// device's cap (TheDeviceInsets().pixelsPerDpCap), so a tablet's dp is the size it is on a phone
 Real TouchUI_pixelsPerDp( void );
 Real TouchUI_pixelsPerDpOn( Int screenWidth, Int screenHeight );
+/// the same with the cap given, 0 for none: min( height / 460.8, width / 819.2, cap )
+Real TouchUI_pixelsPerDpOn( Int screenWidth, Int screenHeight, Real cap );
+/// the cap for a display of that density (pixels per Android dp) drawn `gameHeight` game pixels high
+/// on `pixelHeight` of its own: the game pixels a dp takes on a phone 412 Android dp tall, the
+/// tallest, so a phone keeps height / 460.8 and a tablet's clusters keep a phone's size; 0 if unknown
+Real TouchUI_pixelsPerDpCapFor( Real density, Int gameHeight, Int pixelHeight );
 /// a length in dp as whole pixels on this display, never 0 for a length that is not 0
 Int TouchUI_dp( Real dp );
 Int TouchUI_dpOn( Real dp, Int screenWidth, Int screenHeight );

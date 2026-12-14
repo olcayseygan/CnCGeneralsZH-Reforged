@@ -1254,11 +1254,14 @@ static void fillCatalogWidgets( void )
 				Int entries = shownHi - def.lo + 1;
 				if( strcmp( def.iniKey, "ShadowQuality" ) == 0 && TouchUI_enabled() )
 				{
-					shownHi = min( shownHi, (Int)PHONE_MAX_SHADOW_QUALITY );
+					shownHi = min( shownHi, phoneMaxShadowQuality() );
 					entries = shownHi - def.lo + 1;
 				}
 				if( strcmp( def.iniKey, "FrameRateLimit" ) == 0 )
 					entries = TouchUI_enabled() ? 2 : (Int)FRAME_RATE_LIMIT_30;
+				// 1, the removed sidebar, is no entry
+				if( strcmp( def.iniKey, "HudLayout" ) == 0 )
+					entries = HUD_LAYOUT_COUNT - 1;
 				for( Int entry = 0; entry < entries; ++entry )
 				{
 					AsciiString key;
@@ -1299,12 +1302,14 @@ static void fillCatalogWidgets( void )
 //-------------------------------------------------------------------------------------------------
 static void hidePhoneRows( void )
 {
-	// and the other way: the touch controls' own row does nothing with a mouse
+	// and the other way: the touch rows do nothing with a mouse
 	if( !TouchUI_enabled() )
 	{
-		if( const OptionDef *def = findOptionDef( "TouchDragSpeed" ) )
-			if( GameWindow *widget = findOptionWidget( *def ) )
-				widget->winHide( TRUE );
+		static const char *const touchOnly[] = { "TouchDragSpeed", "TouchLayout" };
+		for( Int i = 0; i < ARRAY_SIZE( touchOnly ); ++i )
+			if( const OptionDef *def = findOptionDef( touchOnly[ i ] ) )
+				if( GameWindow *widget = findOptionWidget( *def ) )
+					widget->winHide( TRUE );
 		return;
 	}
 	for( Int i = 0; i < TheOptionCatalogCount; ++i )
@@ -1320,7 +1325,7 @@ static void hidePhoneRows( void )
 	{
 		Int lo = 0, hi = 0;
 		GadgetSliderGetMinMax( sliderParticleCap, &lo, &hi );
-		TheWindowManager->winSendSystemMsg( sliderParticleCap, GSM_SET_MIN_MAX, lo, min( hi, (Int)PHONE_MAX_PARTICLE_COUNT ) );
+		TheWindowManager->winSendSystemMsg( sliderParticleCap, GSM_SET_MIN_MAX, lo, min( hi, phoneMaxParticleCount() ) );
 		GadgetSliderSetPosition( sliderParticleCap, TheGlobalData->m_maxParticleCount );
 	}
 }
@@ -2823,8 +2828,8 @@ namespace
 		"UnderwaterClarity", "Reflections", "WaterReflectionDetail",
 		"SpeakerType", "IncomeSound", "LegacySound", "DynamicMusic",
 		"StartAtMaxZoom", "IdleWorkerCamera", "EdgeScrollWindowed", "IsometricCamera",
-		"SnapCamera45", "DrawAnchor", "MoveAnchor", "DoubleClickAttackMove", "DragTolerance",
-		"GridBuild", "SnapBuildNeighbour", "NudgeBuild", "SnapBuild45", "ChromaLighting",
+		"DrawAnchor", "MoveAnchor", "DoubleClickAttackMove", "DragTolerance",
+		"GridBuild", "SnapBuildNeighbour", "NudgeBuild", "ChromaLighting",
 		"IncomeReadout", "HudWidth", "MenuTransitionSpeed", "TargetMarkers", "HitFlash",
 		"BehindBuilding", "HealthBarColors", "AircraftAltitudeLine", "EmptyBuildingPips",
 	};
@@ -5195,6 +5200,14 @@ static Int lookShownValue( const char *stem, Int otherwise )
 	return value >= 0 ? value : otherwise;
 }
 
+/// the layout the HudLayout box shows now, its entry turned back into the layout
+static Int lookShownLayout( void )
+{
+	const OptionDef *layouts = findOptionDef( "HudLayout" );
+	const Int entry = lookShownValue( "HudLayout", -1 );
+	return entry >= 0 && layouts != NULL ? optionValueForEntry( *layouts, entry ) : (Int)HUD_LAYOUT_CLASSIC;
+}
+
 static void lookMiniWorld( const IRegion2D &r )
 {
 	lookFill( r, GameMakeColor( 46, 52, 40, 255 ) );
@@ -5213,29 +5226,15 @@ static void lookMiniRadar( const IRegion2D &r )
 	lookOutline( r, UIStyle::EDGE_LIT );
 }
 
-/** The interface on rects.screen as a layout places it.  The sidebar's every piece is the rects'; the
-	* bottom bar paints its own plates, so those are its painting's boxes at 1920x1080 (hud_command_bar.py's
-	* layout()), anchored to the area as the bar is: the radar box left, the centre plate centred, the
+/** The interface on rects.screen as a layout places it.  The bottom bar paints its own plates, so those
+	* are its painting's boxes at 1920x1080 (hud_command_bar.py's layout()), anchored to the area as the
+	* bar is: the radar box left, the centre plate centred, the
 	* right box right, all at the rects' scale.  layout is the row's value (Classic keeps no command tabs),
 	* minimap Minimap Size's percent, growing the radar up and right from its corner. */
 static void lookMiniHud( const LookMini &m, const HudLayoutRects &r, Int layout, Int minimap )
 {
 	lookMiniWorld( m.map( r.screen ) );
-	if( r.layout == HUD_LAYOUT_SIDEBAR )
-	{
-		lookMiniPlate( m.map( r.sidebar ) );
-		lookMiniPlate( m.map( r.strip ) );
-		lookMiniPlate( m.map( r.card ) );
-		lookMiniRadar( m.map( r.radar ) );
-		lookFill( m.map( r.powerRail ), UIStyle::EDGE_LIT );
-		for( Int i = 0; i < HUD_SIDEBAR_TABS; ++i )
-			lookOutline( m.map( r.tabs[ i ] ), UIStyle::EDGE_LIT );
-		for( Int i = 0; i < HUD_SIDEBAR_CAMEOS; ++i )
-			lookOutline( m.map( r.cameos[ i ] ), UIStyle::FRAME );
-		for( Int i = 0; i < HUD_STRIP_BUTTONS; ++i )
-			lookOutline( m.map( r.stripButtons[ i ] ), UIStyle::FRAME );
-	}
-	else if( layout == HUD_LAYOUT_GRID )
+	if( layout == HUD_LAYOUT_GRID )
 	{
 		// Key Grid's console on today's glass (KeyGridLayoutForScreen) and the Reforged right box
 		KeyGridRects kg;
@@ -5386,24 +5385,20 @@ static void lookDrawRowValue( const AsciiString &stem, Int value, const IRegion2
 	HudLayoutRects r;
 	if( stem == "HudLayout" )
 	{
-		HudLayoutForScreen( 1920, 1080, value, HUD_WIDTH_FULL, &r );
+		HudLayoutForScreen( 1920, 1080, HUD_WIDTH_FULL, &r );
 		lookMiniHud( LookMini( box, 1920.0f, 1080.0f ), r, value, 100 );
 	}
 	else if( stem == "HudWidth" )
 	{
 		// a 32:9 screen, where every choice parts from the others
-		const Int layout = lookShownValue( "HudLayout", HUD_LAYOUT_CLASSIC );
-		HudLayoutForScreen( 5120, 1440, layout, value, &r );
+		HudLayoutForScreen( 5120, 1440, value, &r );
 		lookFill( box, GameMakeColor( 0, 0, 0, 200 ) );
-		lookMiniHud( LookMini( box, 5120.0f, 1440.0f ), r, layout, 100 );
+		lookMiniHud( LookMini( box, 5120.0f, 1440.0f ), r, lookShownLayout(), 100 );
 	}
 	else if( stem == "MinimapSize" )
 	{
-		Int layout = lookShownValue( "HudLayout", HUD_LAYOUT_CLASSIC );
-		if( layout == HUD_LAYOUT_SIDEBAR )
-			layout = HUD_LAYOUT_CLASSIC;
-		HudLayoutForScreen( 1920, 1080, layout, HUD_WIDTH_FULL, &r );
-		lookMiniHud( LookMini( box, 1920.0f, 1080.0f ), r, layout, value );
+		HudLayoutForScreen( 1920, 1080, HUD_WIDTH_FULL, &r );
+		lookMiniHud( LookMini( box, 1920.0f, 1080.0f ), r, lookShownLayout(), value );
 	}
 	else if( stem == "HealthBars" )
 		lookMiniUnits( box, value, lookShownValue( "HealthBarColors", 0 ), lookShownValue( "PlayerColors", 0 ) );
@@ -5559,7 +5554,7 @@ static Bool lookCollectShots( const AsciiString &stem, const LookItem *item, std
 		picked = lookValueOf( control );
 		GameWindow *list = GadgetComboBoxGetListBox( control );
 		const Int count = list ? GadgetListBoxGetNumEntries( list ) : 0;
-		const OptionDef *levels = stem == "Smoke" ? findOptionDef( "Smoke" ) : NULL;
+		const OptionDef *levels = stem == "Smoke" || stem == "HudLayout" ? findOptionDef( stem.str() ) : NULL;
 		if( levels )
 			picked = optionValueForEntry( *levels, picked );
 		for( Int e = 0; e < count; ++e )
@@ -6207,7 +6202,7 @@ static void lookStyle( void )
 	// the merged views' entries; Reflections only where Modern water's reflections draw
 	// the phone's list stops at Anisotropic 4x, and its water is Classic, which has no reflections
 	lookFillView( s_lookFiltering, "GUI:OptionsFiltering%d",
-		TouchUI_enabled() ? (Int)PHONE_TEXTURE_FILTERING_ENTRY_COUNT : (Int)TEXTURE_FILTERING_ENTRY_COUNT );
+		TouchUI_enabled() ? phoneTextureFilteringEntryCount() : (Int)TEXTURE_FILTERING_ENTRY_COUNT );
 	lookFillView( s_lookReflections, "GUI:OptionsReflections%d", WATER_REFLECTIONS_ENTRY_COUNT );
 	if( s_lookReflections )
 		s_lookReflections->winHide( !modernWaterSettingsSupported() || TouchUI_enabled() );

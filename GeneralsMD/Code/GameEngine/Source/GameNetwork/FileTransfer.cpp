@@ -35,6 +35,7 @@
 
 #include "Common/RandomMapGenerator.h"
 #include "GameClient/LoadScreen.h"
+#include "GameClient/MapUtil.h"
 #include "GameClient/Shell.h"
 #include "GameNetwork/FileTransfer.h"
 #include "GameNetwork/NetworkUtil.h"
@@ -283,6 +284,17 @@ Bool DoAnyMapTransfers(GameInfo *game)
 		ok = doFileTransfer(GetReadmeFromMap(game->getMap()), ls, mask);
 	if (ok)
 		ok = doFileTransfer(game->getMap(), ls, mask);
+	// Every chunk can arrive and the write still fail (issue 308: "Cannot open file!" on a guest's disk).
+	// That start used to count as a success with the room already shut down above, so the caller's own
+	// check backed out of a room that was no longer there and left the player on an empty screen until
+	// the game crashed. A missing map fails here instead, and the room comes back as after a timeout.
+	if (ok)
+	{
+		TheMapCache->updateCache();
+		ok = TheMapCache->findMap(game->getMap()) != NULL;
+		if (!ok)
+			DEBUG_LOG(("DoAnyMapTransfers - every file arrived but '%s' is still not on disk\n", game->getMap().str()));
+	}
 	delete ls;
 	ls = NULL;
 	if (!ok)

@@ -2027,14 +2027,29 @@ Int parseMouseStyle(char *args[], int num)
 
 /* -touch: the twin-thumb touch controls Android has by default (TouchControls.h), to try them on a
 	 desktop.  The mouse's left button is the first finger there on every build, as SDL's first finger is
-	 on a phone; -control's touch verbs put more fingers down.  -touch off takes them away on a phone. */
+	 on a phone; -control's touch verbs put more fingers down.  -touch off takes them away on a phone.
+	 -touch pc and -touch android pick the layout for the run over Options.ini's TouchLayout (and so skip
+	 the first-run question): pc is the desktop Classic bar with a finger as the mouse. */
 Int parseTouchControls(char *args[], int num)
 {
 	if (TheWritableGlobalData)
 	{
 		const Bool off = num > 1 && strcasecmp(args[1], "off") == 0;
 		TheWritableGlobalData->m_touchControls = !off;
-		return off ? 2 : 1;
+		if (off)
+			return 2;
+		if (num > 1 && strcasecmp(args[1], "pc") == 0)
+		{
+			TheWritableGlobalData->m_touchLayout = TOUCH_LAYOUT_PC;
+			TheWritableGlobalData->m_touchLayoutFromCommandLine = TRUE;
+			return 2;
+		}
+		if (num > 1 && strcasecmp(args[1], "android") == 0)
+		{
+			TheWritableGlobalData->m_touchLayout = TOUCH_LAYOUT_ANDROID;
+			TheWritableGlobalData->m_touchLayoutFromCommandLine = TRUE;
+			return 2;
+		}
 	}
 	return 1;
 }
@@ -2629,13 +2644,15 @@ Int parseDayNight(char *args[], int num)
 	 pace and taken to the nearest of PLAYER_GAME_SPEED_PERCENTS (100, 125, 150, 200).  The game time
 	 each tick advances: the match still ticks LOGICFRAMES_PER_SECOND times a second, its CRC differs per
 	 speed, and the replay carries the speed (GS=).  A -netgame run plays it as its room's speed (SP=),
-	 and without it a LAN room's retail pace (LANAPI::StartAutomatedGame).  Not
+	 and without it a LAN room's retail pace (LANAPI::StartAutomatedGame); a -netgame run also takes a
+	 room's slow pick, 50 or 75, which an -autoskirmish clamps to 100.  Not
 	 -turbo, which fast-forwards a drawing run as fast as it goes. */
 Int parseGameSpeed(char *args[], int num)
 {
 	if (TheWritableGlobalData && num > 1)
 	{
-		TheWritableGlobalData->m_autoSkirmishGameSpeedPercent = ClampPlayerGameSpeedPercent( atoi( args[1] ) );
+		const Int asked = atoi( args[1] );
+		TheWritableGlobalData->m_autoSkirmishGameSpeedPercent = GameSpeed_isRoomSlow( asked ) ? asked : ClampPlayerGameSpeedPercent( asked );
 		return 2;
 	}
 	return 1;

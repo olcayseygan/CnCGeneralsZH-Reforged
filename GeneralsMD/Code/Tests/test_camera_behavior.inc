@@ -542,7 +542,6 @@ TEST(right_drag_pans_past_the_drag_tolerance_and_middle_drag_turns)
 	// no edge scrolling, so the pointer positions below mean only what the buttons make of them
 	f.global->m_windowed = TRUE;
 	f.global->m_edgeScrollInWindowedMode = FALSE;
-	f.global->m_snapCameraRotateTo45 = FALSE;
 	f.mouse.m_dragTolerance = 4;
 	const auto mouse = [&f](GameMessage::Type type, Int x, Int y)
 	{
@@ -581,32 +580,22 @@ TEST(right_drag_pans_past_the_drag_tolerance_and_middle_drag_turns)
 	mouse(GameMessage::MSG_RAW_MOUSE_MIDDLE_BUTTON_UP, 350, 300);
 	CHECK(!f.camera.isMovingCamera());
 
-	// Shift flips the 45 degree steps for the drag: with them off, the held key lands it on an eighth,
-	// and with them on it turns freely.  0.1 off an eighth is no eighth, so each check can fail.
+	// Shift turns nothing into steps: the drag stays smooth.  0.1 off an eighth is no eighth, so each
+	// check can fail.
 	f.view.setAngle( 0.1f );
 	f.keyboard.modifiers(KEY_STATE_LSHIFT);
-	mouse(GameMessage::MSG_RAW_MOUSE_MIDDLE_BUTTON_DOWN, 300, 300);
-	mouse(GameMessage::MSG_RAW_MOUSE_POSITION, 370, 300);
-	CHECK_NEAR(f.view.getAngle(), PI / 4.0f, 0.0001f);
-	mouse(GameMessage::MSG_RAW_MOUSE_MIDDLE_BUTTON_UP, 370, 300);
-	f.global->m_snapCameraRotateTo45 = TRUE;
-	f.view.setAngle( 0.1f );
 	mouse(GameMessage::MSG_RAW_MOUSE_MIDDLE_BUTTON_DOWN, 300, 300);
 	mouse(GameMessage::MSG_RAW_MOUSE_POSITION, 310, 300);
 	CHECK_NEAR(f.view.getAngle(), 0.2f, 0.0001f);
 	mouse(GameMessage::MSG_RAW_MOUSE_MIDDLE_BUTTON_UP, 310, 300);
-	f.keyboard.modifiers(0);
-	f.global->m_snapCameraRotateTo45 = FALSE;
 
-	// Ctrl snaps the drag to the eighths with the box off (GitHub #292), and still does with the box
-	// on and Shift held, where Shift alone would have turned freely
+	// Ctrl snaps the drag to the eighths (GitHub #292), Shift beside it or not
 	f.view.setAngle( 0.1f );
 	f.keyboard.modifiers(KEY_STATE_LCONTROL);
 	mouse(GameMessage::MSG_RAW_MOUSE_MIDDLE_BUTTON_DOWN, 300, 300);
 	mouse(GameMessage::MSG_RAW_MOUSE_POSITION, 370, 300);
 	CHECK_NEAR(f.view.getAngle(), PI / 4.0f, 0.0001f);
 	mouse(GameMessage::MSG_RAW_MOUSE_MIDDLE_BUTTON_UP, 370, 300);
-	f.global->m_snapCameraRotateTo45 = TRUE;
 	f.keyboard.modifiers(KEY_STATE_LCONTROL | KEY_STATE_LSHIFT);
 	f.view.setAngle( 0.1f );
 	mouse(GameMessage::MSG_RAW_MOUSE_MIDDLE_BUTTON_DOWN, 300, 300);
@@ -614,7 +603,6 @@ TEST(right_drag_pans_past_the_drag_tolerance_and_middle_drag_turns)
 	CHECK_NEAR(f.view.getAngle(), 0.0f, 0.0001f);
 	mouse(GameMessage::MSG_RAW_MOUSE_MIDDLE_BUTTON_UP, 310, 300);
 	// let go of Ctrl and the next drag is free again
-	f.global->m_snapCameraRotateTo45 = FALSE;
 	f.keyboard.modifiers(0);
 	f.view.setAngle( 0.1f );
 	mouse(GameMessage::MSG_RAW_MOUSE_MIDDLE_BUTTON_DOWN, 300, 300);

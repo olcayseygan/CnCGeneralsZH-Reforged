@@ -59,6 +59,7 @@
 #include "GameClient/LookAtXlat.h"
 #include "GameClient/Shell.h"
 #include "GameClient/Display.h"
+#include "GameClient/InGameUI.h"
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -431,6 +432,16 @@ GameMessageDisposition WindowTranslator::translateGameMessage(const GameMessage 
 				&& TheGlobalData->m_allowExitOutOfMovies == TRUE )
 			{
 				TheDisplay->stopMovie();
+				returnCode = WIN_INPUT_USED;
+			}
+
+			// Space in a mission's scripted scene skips it (CutsceneSkip_start); its press is swallowed below
+			if(returnCode != WIN_INPUT_USED
+				&& (key == KEY_SPACE)
+				&& (BitTest( state, KEY_STATE_UP ))
+				&& CutsceneSkip_available() )
+			{
+				CutsceneSkip_start();
 				returnCode = WIN_INPUT_USED;
 			}
 

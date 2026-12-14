@@ -1177,7 +1177,8 @@ void GameClient::update( void )
 			 of the loop's wall clock in a normal match.  -jumpToFrame skips it the same way until its
 			 frame, past the first, which draws the load away. */
 		const Bool jumping = ( TheGlobalData->m_noDraw > TheGameLogic->getFrame() && TheGameLogic->getFrame() > 0 )
-			|| TheObserverCamera.replaySkipsDraw( TheGameLogic->getFrame() );	// -directorreplays draws its replays alone
+			|| TheObserverCamera.replaySkipsDraw( TheGameLogic->getFrame() )	// -directorreplays draws its replays alone
+			|| ( CutsceneSkip_active() && !CutsceneSkip_drawsThisPass() );	// a skipped scene, drawn ten times a second
 		if (!TheGlobalData->m_headless && !jumping)
 		{
 #ifdef DEBUG_LOGGING
@@ -1675,6 +1676,12 @@ GameMessage::Type GameClient::evaluateContextCommand( Drawable *draw,
 		return GameMessage::MSG_INVALID;
 
 }  // end evaluateContextCommand
+
+// ------------------------------------------------------------------------------------------------
+GameMessage::Type GameClient::evaluateForceAttack( Drawable *draw, const Coord3D *pos, CommandTranslator::CommandEvaluateType cmdType )
+{
+	return m_commandTranslator ? m_commandTranslator->evaluateForceAttack( draw, pos, cmdType ) : GameMessage::MSG_INVALID;
+}
 
 //-------------------------------------------------------------------------------------------------
 /** Get the ray effect data for a drawable */

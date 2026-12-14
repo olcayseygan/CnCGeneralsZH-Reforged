@@ -60,6 +60,7 @@
 #include "GameClient/GameFont.h"
 #include "GameClient/GlobalLanguage.h"
 #include "WW3D2/dx8wrapper.h"
+#include "Lib/ArabicText.h"
 
 // DEFINES ////////////////////////////////////////////////////////////////////
 #ifdef _INTERNAL
@@ -318,6 +319,10 @@ Int W3DDisplayString::getWidth( Int charPos )
 	{
 		const WideChar *text = m_textString.str();
 		WideChar ch;
+
+		// Arabic is drawn joined, a lam-alef one glyph for two letters: the whole width is the drawn one (GitHub #321)
+		if ( charPos == -1 && ArabicText::needsPreparing( text ) )
+			return (Int)m_textRenderer.Get_Text_Extents( text ).X;
 
 		while ( (ch = *text++ ) != 0 && ( charPos == -1 || count < charPos ) ) 
 		{

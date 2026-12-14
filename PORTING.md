@@ -55,6 +55,11 @@ The app carries no upscaled art, and neither do the Linux packages (see [Linux p
 `ZH_X86_64_GENERALS=<an x86_64 build's generals>` makes the app universal2. The deployment target defaults
 to macOS 13.0, and an API newer than the target is a build error.
 
+To measure an explicit Apple silicon scheduling profile, configure a separate build directory with
+`-DZH_MACOS_TUNE_CPU=apple-m2` (or another profile from `apple-m1` through `apple-m5` that both compilers
+support). This sets `-mtune` for the project's C and C++ targets without raising the instruction-set
+baseline. Leave the setting empty for the compiler's default scheduling profile.
+
 ### Linux
 
 On Linux the script checks for a compiler, CMake, Ninja and the headers SDL3 builds against, through

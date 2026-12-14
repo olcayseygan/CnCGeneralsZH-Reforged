@@ -854,7 +854,7 @@ void GameSpyStagingRoom::sendOnlineReport( const char *from )
 	report.sawDesync = TheNetwork->sawCRCMismatch();
 	report.surrendered = FALSE;		// a surrender is a defeat here, and the winner already says so
 	report.map = getMap();				// a Quick Match's generated map: the server never learns its name otherwise
-	report.speed = getGameSpeedPercent();
+	report.speed = GameSpeed_ofRoomPick( getGameSpeedPercent() );	// the game speed played: a slow room pick is retail's on a slower clock
 	report.winningTeam = -1;
 	report.numPlayers = 0;
 	Int teamsLeft = 0;

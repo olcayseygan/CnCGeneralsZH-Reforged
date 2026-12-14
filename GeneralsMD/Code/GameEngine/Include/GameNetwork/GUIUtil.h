@@ -184,6 +184,9 @@ void InitLobbySeatVisuals(GameWindow *parent, const char *layoutFilename);
 void SnapLobbyRulesLists(GameWindow *parent, const char *layoutFilename);
 void UpdateLobbySeatVisuals(GameInfo *myGame);
 void ShutdownLobbySeatVisuals(void);
+// A game being deleted: the room stops drawing it. A LAN host leaving deletes the guest's game while
+// the room is still on screen, sliding out, and the room's next frame read freed memory.
+void ForgetLobbyRoomGame(const GameInfo *game);
 // Which of the layout's seat rows shows each seat, -1 for a seat on no row. Every room's rows are its
 // seats in order (the init calls above set that); the skirmish room scrolls more seats than it has
 // rows over them and says here which row now shows which seat, for the card, bar and swatch windows
@@ -465,6 +468,8 @@ struct CoopPick
 	Int general;					///< a Challenge's general (ChallengeGenerals' index), else -1
 };
 extern CoopPick TheCoopPick;
+/// the online hub's Missions picker over the LAN lobby: every mission open, no SOLO; CO-OP fills TheCoopPick and calls host
+void OpenLanMissionPicker( void (*host)( void ) );
 /* A co-op win's NEXT MISSION on the score screen: both players back on the hub, the host hosting TheCoopPick
 	 (already the next mission) and asking its partner again (invite{mate}), the partner taking that host's
 	 invite; each room then accepts or starts by itself.  until 0: none; it lapses, so a partner who pressed

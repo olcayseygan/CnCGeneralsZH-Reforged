@@ -731,6 +731,22 @@ TOOLTIP:TouchDragSpeed
 "How fast the camera follows two fingers dragging the map. Takes effect on Accept."
 END
 
+GUI:TouchLayout
+"Controls"
+END
+
+GUI:TouchLayout0
+"Android"
+END
+
+GUI:TouchLayout1
+"PC"
+END
+
+GUI:TouchLayoutPick
+"Choose Your Controls"
+END
+
 GUI:DragTolerance
 "Drag Threshold"
 END
@@ -884,6 +900,14 @@ TOOLTIP:CameraShake
 "Blasts shake the camera. A nuke or a big building coming down nearby kicks it hard for a moment. Untick to keep the view still. Applies when you press Accept."
 END
 
+GUI:ScreenFlashes
+"Screen Flashes"
+END
+
+TOOLTIP:ScreenFlashes
+"Some maps flash the whole screen white for lightning, and some missions for a blast. Untick to keep the screen steady. Applies when you press Accept."
+END
+
 GUI:IsometricCamera
 "Isometric View"
 END
@@ -900,14 +924,6 @@ TOOLTIP:EdgeScrollWindowed
 "Retail refuses to scroll from the screen edge in windowed mode. Turn this on to get it back on a second monitor or in borderless."
 END
 
-GUI:SnapCamera45
-"Snap Cam. Turn"
-END
-
-TOOLTIP:SnapCamera45
-"Rotating the camera clicks to the eight 45 degree headings instead of stopping anywhere. Hold Shift while turning to get the other behaviour for that turn."
-END
-
 GUI:GridBuild
 "Grid Placement"
 END
@@ -922,14 +938,6 @@ END
 
 TOOLTIP:NudgeBuild
 "A structure whose spot is blocked slides to the nearest one it fits instead of going red under the cursor."
-END
-
-GUI:SnapBuild45
-"Snap Bldg. Turn"
-END
-
-TOOLTIP:SnapBuild45
-"Drag-to-rotate clicks to the eight 45 degree headings, which is what walls and defenses along a base edge want."
 END
 
 GUI:SnapBuildNeighbour
@@ -1134,6 +1142,14 @@ END
 
 OPTIONTIP:GridKeys
 "Each command button is pressed by its place on the bar instead of its own letter. Picking Key Grid turns it on."
+END
+
+GUI:GroupProduction
+"Squad Builds"
+END
+
+OPTIONTIP:GroupProduction
+"Pick a squad by its number and a tray of its units opens; what you build there comes out into that squad. Off, a number only selects."
 END
 
 GUI:PlayerColors
@@ -2483,12 +2499,8 @@ GUI:HudLayout0
 "Reforged"
 END
 
-GUI:HudLayout1
-"Red Alert Style"
-END
-
 TOOLTIP:HudLayout
-"Reforged keeps the command bar along the bottom with everything this version adds: the build tabs, the signal keys over the minimap, the production list, the squad list with its build tray, the hero's button, superweapon icons and the general's powers in a tray. Classic is that bar as the original game had it, none of those: the superweapons written out as a name and a time, the general's powers in one column climbing the right edge. Red Alert Style moves building and training into a sidebar down the right, puts the selected units' commands in a strip along the bottom, and takes Red Alert 2's keys where they fit this game: Q W E R for the build tabs, D to deploy, L to sell, K to repair, Z held for waypoints. Key Grid is the Reforged bar rebuilt round the keyboard: the commands in three staggered rows of six, Q W E R T Y over A S D F G H over Z X C V B N, and the minimap's box cut to each map's shape. With Grid Keys ticked each button wears its letter and that letter presses it; select all, matching units, the command center and the idle worker move to J, U, M and I. Reforged and Classic share the game's own keys, Red Alert Style and Key Grid keep their own; change any of them on the Hotkeys page."
+"Reforged keeps the command bar along the bottom with everything this version adds: the build tabs, the signal keys over the minimap, the production list, the squad list with its build tray, the hero's button, superweapon icons and the general's powers in a tray. Classic is that bar as the original game had it, none of those: the superweapons written out as a name and a time, the general's powers in one column climbing the right edge. Key Grid is the Reforged bar rebuilt round the keyboard: the commands in three staggered rows of six, Q W E R T Y over A S D F G H over Z X C V B N, and the minimap's box cut to each map's shape. With Grid Keys ticked each button wears its letter and that letter presses it; select all, matching units, the command center and the idle worker move to J, U, M and I. Reforged and Classic share the game's own keys, Key Grid keeps its own; change any of them on the Hotkeys page."
 END
 
 GUI:HudWidth
@@ -2509,38 +2521,6 @@ END
 
 TOOLTIP:HudWidth
 "On a screen wider than the choice, the interface is pulled into a centered area of that shape, so the bar stays in front of you. The battlefield still fills the whole screen."
-END
-
-GUI:SidebarTab0
-"Buildings"
-END
-
-GUI:SidebarTab1
-"Upgrades and powers"
-END
-
-GUI:SidebarTab2
-"Infantry"
-END
-
-GUI:SidebarTab3
-"Vehicles"
-END
-
-GUI:SidebarAll
-"All"
-END
-
-GUI:SidebarSell
-"Sell"
-END
-
-GUI:SidebarRepair
-"Repair"
-END
-
-GUI:SidebarSuperweaponReady
-"Ready"
 END
 
 GUI:MenuTransitionSpeed
@@ -2881,10 +2861,6 @@ GUI:HotkeysCommandTOGGLE_COMMAND_TAB_AIRCRAFT
 "Aircraft tab"
 END
 
-GUI:HotkeysCommandTOGGLE_COMMAND_TAB_DEFENSE
-"Sidebar Fourth Tab"
-END
-
 GUI:HotkeysCommandSIGNAL_ATTACK
 "Signal: attack here"
 END
@@ -2998,10 +2974,6 @@ GUI:HotkeyScheme0
 END
 
 GUI:HotkeyScheme1
-"Red Alert"
-END
-
-GUI:HotkeyScheme2
 "Key Grid"
 END
 
@@ -3013,20 +2985,8 @@ GUI:HotkeysCommandDEPLOY
 "Deploy"
 END
 
-GUI:HotkeysCommandSELL_MODE
-"Sell mode"
-END
-
-GUI:HotkeysCommandREPAIR_MODE
-"Repair mode"
-END
-
 GUI:HotkeysCommandTOGGLE_KEY_GRID_TRAY
 "Squad tray"
-END
-
-GUI:HotkeysCommandBEGIN_WAYPOINTS_KEY
-"Waypoint mode (hold)"
 END
 
 // The match load screen (LoadScreenBoard in LoadScreen.cpp)
@@ -3107,7 +3067,7 @@ GUI:LoadTip8
 END
 
 GUI:LoadTip9
-"Hold Ctrl while placing a building to flip grid placement for as long as the key is down."
+"Hold Ctrl while turning the camera or dragging a building to step it by 45 degrees. On a building it also flips grid placement."
 END
 
 GUI:LoadTip10
@@ -8930,6 +8890,10 @@ OPTIONTIP:TouchDragSpeed
 "How fast the camera follows two fingers dragging the map. At 100 the ground stays under your fingers."
 END
 
+OPTIONTIP:TouchLayout
+"Android puts a camera stick and order keys under your thumbs. PC brings the desktop command bar: tap to click, hold to right click, drag two fingers to move the camera."
+END
+
 OPTIONTIP:ZoomToCursor
 "The wheel zooms toward the cursor instead of the screen centre."
 END
@@ -8942,6 +8906,10 @@ OPTIONTIP:CameraShake
 "Nukes and big blasts nearby shake the camera. Turn it off if it bothers you."
 END
 
+OPTIONTIP:ScreenFlashes
+"Lightning on stormy maps and some mission blasts flash the screen white. Turn it off if it hurts your eyes."
+END
+
 OPTIONTIP:IdleWorkerCamera
 "The idle worker button also moves the camera to the worker it picks."
 END
@@ -8952,14 +8920,6 @@ END
 
 OPTIONTIP:IsometricCamera
 "A flat view from far away: units are the same size at the top and bottom of the screen."
-END
-
-OPTIONTIP:SnapCamera45
-"Camera turns stop at the eight 45 degree directions. Hold Shift to turn freely. With the box off, hold Ctrl to snap one turn."
-END
-
-OPTIONNAME:SnapCamera45
-"Snap Camera Turn"
 END
 
 OPTIONTIP:DrawAnchor
@@ -9006,16 +8966,12 @@ OPTIONTIP:NudgeBuild
 "A building placed on a blocked spot slides to the nearest free one instead of turning red."
 END
 
-OPTIONTIP:SnapBuild45
-"Turning a building while placing it stops at the eight 45 degree directions, for straight walls and defences."
-END
-
 OPTIONTIP:ChromaLighting
 "Razer keyboards and mice light up your command bar, power and money during a match."
 END
 
 OPTIONTIP:HudLayout
-"Reforged is the bottom bar with tabs, production list and power tray. Classic is the 2003 bar; Red Alert Style moves building into a sidebar and uses Red Alert 2's keys. Key Grid lays the commands out like the keyboard, each on its letter."
+"Reforged is the bottom bar with tabs, production list and power tray. Classic is the 2003 bar. Key Grid lays the commands out like the keyboard, each on its letter."
 END
 
 OPTIONTIP:MinimapSize
@@ -9174,6 +9130,10 @@ END
 
 GUI:LobbyHintHost
 "Nothing to join yet"
+END
+
+GUI:SkipScene
+"Space: skip"
 END
 
 GUI:LobbyPickedGame
@@ -10147,6 +10107,10 @@ GUI:TouchRally
 "RALLY"
 END
 
+GUI:TouchRally_Short
+"RALLY"
+END
+
 GUI:TouchSelectArmy
 "SELECT ARMY"
 END
@@ -10161,18 +10125,6 @@ END
 
 GUI:TouchRepair
 "REPAIR"
-END
-
-GUI:TouchCamera
-"CAMERA"
-END
-
-GUI:TouchPoint
-"%d POINT"
-END
-
-GUI:TouchPoints
-"%d POINTS"
 END
 
 GUI:TouchNoneSelected
@@ -10199,8 +10151,8 @@ GUI:TouchBuild
 "BUILD"
 END
 
-GUI:TouchStrike
-"AIR STRIKE"
+GUI:TouchStrike_Short
+"STRIKE"
 END
 
 GUI:TouchStrikeSelected
@@ -10209,6 +10161,30 @@ END
 
 GUI:TouchCapture
 "CAPTURE"
+END
+
+GUI:TouchCapture_Short
+"TAKE"
+END
+
+GUI:TouchGuard
+"GUARD"
+END
+
+GUI:TouchEvac
+"EVAC"
+END
+
+GUI:TouchFlash
+"FLASH"
+END
+
+GUI:TouchTrap
+"TRAP"
+END
+
+GUI:TouchRelease
+"RELEASE"
 END
 
 GUI:TouchCaptureGoing
@@ -10220,6 +10196,10 @@ GUI:TouchMore
 END
 
 GUI:TouchPlace
+"PLACE"
+END
+
+GUI:TouchPlace_Short
 "PLACE"
 END
 
@@ -10239,8 +10219,16 @@ GUI:TouchUpgrades
 "UPGRADES"
 END
 
+GUI:TouchAbilities
+"ABILITIES"
+END
+
 GUI:TouchGarrison
 "GARRISON"
+END
+
+GUI:TouchGarrison_Short
+"ENTER"
 END
 
 GUI:TouchEvacuate
@@ -10267,24 +10255,56 @@ GUI:TouchProduction
 "PRODUCTION"
 END
 
+GUI:TouchProduction_Short
+"PROD"
+END
+
 GUI:TouchDefence
 "DEFENSE"
+END
+
+GUI:TouchDefence_Short
+"DEF"
 END
 
 GUI:TouchSupport
 "SUPPORT"
 END
 
+GUI:TouchSupport_Short
+"SUPP"
+END
+
 GUI:TouchInfantry
 "INFANTRY"
+END
+
+GUI:TouchInfantry_Short
+"INF"
 END
 
 GUI:TouchVehicles
 "VEHICLES"
 END
 
+GUI:TouchVehicles_Short
+"VEH"
+END
+
 GUI:TouchAircraft
 "AIRCRAFT"
+END
+
+GUI:TouchAircraft_Short
+"AIR"
+END
+
+GUI:TouchWorker
+"WORKER"
+END
+
+GUI:TouchArmy
+"ARMY"
 END
 
 GUI:TouchBarracks
@@ -10329,6 +10349,26 @@ END
 
 GUI:TouchFire
 "FIRE"
+END
+
+GUI:TouchForce
+"FORCE"
+END
+
+GUI:TouchForce_Short
+"FIRE"
+END
+
+GUI:TouchRoute
+"ROUTE"
+END
+
+GUI:TouchRoute_Short
+"PATH"
+END
+
+GUI:TouchCharge
+"CHARGE"
 END
 
 GUI:TouchCancel

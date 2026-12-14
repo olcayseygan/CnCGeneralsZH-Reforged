@@ -277,11 +277,11 @@ GROUP_LAYOUT = [
             slider("TouchDragSpeed", "LabelTouchDragSpeed", "SliderTouchDragSpeed", "ValueTouchDragSpeed"),
             check("ZoomToCursor", "CheckZoomToCursor"),
             check("CameraShake", "CheckCameraShake"),
+            check("ScreenFlashes", "CheckScreenFlashes"),
             check("StartAtMaxZoom", "CheckStartAtMaxZoom", MORE),
             check("IdleWorkerCamera", "CheckIdleWorkerCamera", MORE),
             check("EdgeScrollWindowed", "CheckEdgeScrollWindowed", MORE),
             check("IsometricCamera", "CheckIsometricCamera", MORE),
-            check("SnapCamera45", "CheckSnapCamera45", MORE),
             check("DrawAnchor", "CheckBoxDrawAnchor", MORE),
             check("MoveAnchor", "CheckBoxMoveAnchor", MORE)]),
         ("GUI:OptionsHeadOrders", [
@@ -295,15 +295,16 @@ GROUP_LAYOUT = [
             check("BuildWithoutWorker", "CheckBuildWithoutWorker"),
             check("GridBuild", "CheckGridBuild", MORE),
             check("SnapBuildNeighbour", "CheckSnapBuildNeighbour", MORE),
-            check("NudgeBuild", "CheckNudgeBuild", MORE),
-            check("SnapBuild45", "CheckSnapBuild45", MORE)]),
+            check("NudgeBuild", "CheckNudgeBuild", MORE)]),
         ("GUI:OptionsHeadDevices", [
             check("ChromaLighting", "CheckChromaLighting", MORE)])]),
 
     ("PageInterface", [
         ("GUI:OptionsHeadBar", [
+            combo("TouchLayout", "LabelTouchLayout", "ComboBoxTouchLayout"),
             combo("HudLayout", "LabelHudLayout", "ComboBoxHudLayout"),
             check("GridKeys", "CheckGridKeys"),
+            check("GroupProduction", "CheckGroupProduction"),
             slider("MinimapSize", "LabelMinimapSize", "SliderMinimapSize", "ValueMinimapSize"),
             check("AllyViews", "CheckAllyViews"),
             check("NetBox", "CheckNetBox"),
@@ -327,6 +328,10 @@ GROUP_LAYOUT = [
 
 # the rail's two choices, not rows: their pane sentences are OPTIONTIP:Look and OPTIONTIP:Quality
 RAIL_STEMS = ["Look", "Quality"]
+
+# Controls whose catalog row was removed: a master that still holds one loses it on the next run.
+# The two 45 degree snap boxes went when Ctrl became the step (GitHub #292, #300, 2026-12-12).
+RETIRED_CONTROLS = ("CheckSnapCamera45", "CheckSnapBuild45")
 
 # Controls a merge, the rail, or the Quality preset took off the screen.  They stay, hidden, as the model
 # the code reads and writes: a catalog row keeps its widget and its Options.ini key, so nobody's choice
@@ -401,6 +406,8 @@ NEW_VIEWS = [
     ("COMBO", "ComboBoxParticleCap", None),
     # Key Grid's Grid Keys box (2026-11-27), the catalog's GridKeys row
     ("CHECK", "CheckGridKeys", "GUI:GridKeys"),
+    # the catalog's GroupProduction row, building into a squad, off by default (2026-12-12)
+    ("CHECK", "CheckGroupProduction", "GUI:GroupProduction"),
     # the catalog's TerrainRelief row, Ground Relief (2026-11-27)
     ("CHECK", "CheckTerrainRelief", "GUI:TerrainRelief"),
     # the catalog's IncomeSound row, the cash ding on a deposit (2026-11-28)
@@ -414,10 +421,15 @@ NEW_VIEWS = [
     ("CHECK", "CheckSkipIntro", "GUI:SkipIntro"),
     ("CHECK", "CheckSkipCutscenes", "GUI:SkipCutscenes"),
     ("CHECK", "CheckDisableAIContent", "GUI:DisableAIContent"),
+    # the catalog's ScreenFlashes row, a map script's white flash drawn or not (issue 313, 2026-12-12)
+    ("CHECK", "CheckScreenFlashes", "GUI:ScreenFlashes"),
     # the catalog's TouchDragSpeed row, how fast two fingers drag the map (2026-12-05); shown under touch only
     ("LABEL", "LabelTouchDragSpeed", "GUI:TouchDragSpeed"),
     ("SLIDER", "SliderTouchDragSpeed", None),
     ("VALUE", "ValueTouchDragSpeed", None),
+    # the catalog's TouchLayout row, the phone's PC or Android match controls (2026-12-11); shown under touch only
+    ("LABEL", "LabelTouchLayout", "GUI:TouchLayout"),
+    ("COMBO", "ComboBoxTouchLayout", None),
     # the catalog's TargetMarkers row, Reforged or Classic power markers (2026-12-07)
     ("LABEL", "LabelTargetMarkers", "GUI:TargetMarkers"),
     ("COMBO", "ComboBoxTargetMarkers", None),
@@ -632,6 +644,8 @@ def build(layout, g=DESKTOP):
         else:
             kept.append(child)
     old.children = kept
+    for name in RETIRED_CONTROLS:
+        waiting.pop(name, None)
 
     templates = {}
     for key, name in TEMPLATES.items():
@@ -940,6 +954,20 @@ def enum_count(name):
     return None
 
 
+def retired_values(count_name):
+    """The values of an enum that a removed choice keeps reserved (HUD_LAYOUT_REMOVED_SIDEBAR = 1):
+    no combo entry shows them, so they need no caption."""
+    prefix = count_name.rsplit("_COUNT", 1)[0]
+    pattern = re.compile(r"\b%s_REMOVED_\w+\s*=\s*(\d+)" % re.escape(prefix))
+    found = set()
+    for root, _dirs, files in os.walk(INCLUDE):
+        for filename in files:
+            if filename.endswith(".h"):
+                with open(os.path.join(root, filename), "rb") as fp:
+                    found.update(int(value) for value in pattern.findall(fp.read().decode("latin-1")))
+    return found
+
+
 def overlaps(container_window):
     """Two visible windows in one container drawn over each other, through the whole tree."""
     found = []
@@ -986,8 +1014,9 @@ def selfcheck():
             if count is None:
                 problems.append("%s: no header declares %s" % (row["ini"], constant))
                 continue
+            retired = retired_values(constant)
             for entry_index in range(int(row["lo"]), count):
-                if "%s%d" % (label, entry_index) not in keys:
+                if entry_index not in retired and "%s%d" % (label, entry_index) not in keys:
                     problems.append("%s entry %s%d is not in Patch.str" % (row["ini"], label, entry_index))
 
     # every row, fader and rail choice has its pane sentences in both languages, and its name
@@ -995,9 +1024,11 @@ def selfcheck():
     # the plan's 118, Key Grid's Grid Keys and Ground Relief (2026-11-27), Income Sound, Income
     # Readout and Alternate Mouse (2026-11-28), Ally Cameras, Skip Intro and Skip Cutscenes (2026-11-29),
     # No AI Content (2026-12-01), the touch controls' Map Drag Speed (2026-12-05) and Target Markers
-    # (2026-12-07), Announcer (2026-12-08)
-    if len(stems) != 110:
-        problems.append("%d settings on the screen, expected 110" % len(stems))
+    # (2026-12-07), Announcer (2026-12-08), the phone's Touch Layout (2026-12-11), Screen Flashes
+    # (2026-12-12), Squad Builds (2026-12-12), less the two 45 degree snap boxes that Ctrl
+    # replaced (GitHub #292, #300)
+    if len(stems) != 111:
+        problems.append("%d settings on the screen, expected 111" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

@@ -72,6 +72,7 @@
 #include "Common/OptionsCatalog.h"		// frameRateLimitForLevel, the picture cap's rate
 #include "Common/PerfTimer.h"
 #include "Common/JobSystem.h"
+#include "Common/CpuClusters.h"
 #include "Common/LogicThread.h"
 #include "GameLogic/TerrainLogic.h"		// -autocamera needs the map extent and the ground height
 #include "Common/RandomValue.h"
@@ -346,8 +347,9 @@ static const Int MODEL_CHECKSUM_LINE_LENGTH = 1024;
 	 the folder in Documents, which outlives every reinstall, carried a model's CRC from one install or
 	 one build into the next, and a clean install was refused every online join as "another version"
 	 until the player deleted the folder.  Format 2 also keys a line on the archive's full path, so two
-	 installs sharing one Documents folder no longer share lines either. */
-static const Int MODEL_CHECKSUM_FORMAT = 2;
+	 installs sharing one Documents folder no longer share lines either.  Format 3 hashes a model's
+	 logic view (FileSystem::modelLogicView) instead of its bytes. */
+static const Int MODEL_CHECKSUM_FORMAT = 3;
 
 static AsciiString modelChecksumCacheHeader( void )
 {
@@ -452,13 +454,15 @@ static Bool isSameFile( const FileInfo &left, const FileInfo &right )
 
 //-------------------------------------------------------------------------------------------------
 /** Every model's bones place fire points, turret pivots and dock positions in logic, so a model
-	* that differs between two machines splits their match.  Each model's bytes go into the checksum
+	* that differs between two machines splits their match.  Each model's logic view
+	* (FileSystem::modelLogicView: every chunk but the meshes that are only drawn) goes into the checksum
 	* as retail resolves it: a loose model beats every archive, and a later patch archive beats an
 	* earlier one, but a model in the fork's Reforged*.big counts as the retail copy it covers.  So
 	* the rebuilt models are a download a player may skip or switch off (Options > Detailed Models)
 	* and Classic Graphics, which mounts none of them, keeps the same checksum.  That holds because
 	* Tools/artpack.py only packs a model that keeps every retail bone where retail has it: what the
-	* logic reads of a model is its bones, never its meshes.
+	* logic reads of a model is its bones, never its meshes, a bridge's pieces excepted (their
+	* vertices give the bridge its width).
 	* Reading all of them is about 375 MB, so what a model hashed to is kept in the user folder
 	* against the size and write time of the file it came from, and read again only when that file
 	* changes.
@@ -523,7 +527,13 @@ static void checksumModels( XferCRC &xferCRC )
 				Int fileSize = file->size();
 				char *contents = file->readEntireAndClose();
 				CRC modelCRC;
-				modelCRC.computeCRC( contents, fileSize );
+				if (i < modelCount)
+				{
+					const std::string view = FileSystem::modelLogicView( contents, (UnsignedInt)fileSize );
+					modelCRC.computeCRC( view.data(), (Int)view.size() );
+				}
+				else
+					modelCRC.computeCRC( contents, fileSize );
 				delete [] contents;
 				entry.crc = modelCRC.get();
 				++modelsRead;
@@ -983,7 +993,7 @@ static void startAutoSkirmish( Int numPlayersWanted )
 	TheSkirmishGameInfo->setDeathmatchTarget( findEarlyCommandLineValue( L"-dmtarget", kothValue, sizeof( kothValue ) ) ? Deathmatch_clampTarget( atoi( kothValue ) ) : 0 );
 	TheSkirmishGameInfo->setDeathmatchMinutes( findEarlyCommandLineValue( L"-dmminutes", kothValue, sizeof( kothValue ) ) ? Deathmatch_clampMinutes( atoi( kothValue ) ) : (Int)DEATHMATCH_MINUTES_ROOM );
 	TheSkirmishGameInfo->setSuperweaponRestriction( (UnsignedShort)TheGlobalData->m_superweapons );
-	TheSkirmishGameInfo->setGameSpeedPercent( TheGlobalData->m_autoSkirmishGameSpeedPercent );
+	TheSkirmishGameInfo->setGameSpeedPercent( ClampPlayerGameSpeedPercent( TheGlobalData->m_autoSkirmishGameSpeedPercent ) );	// a room's slow pick is no skirmish speed
 	if (TheGlobalData->m_startingCash > 0)
 	{
 		Money cash;
@@ -1205,6 +1215,8 @@ void GameEngine::init( int argc, char *argv[] )
 		/* THREADING-ROADMAP.md 3.1.  Started before anything can fork and joined in ~GameEngine.
 			 Costs one thread per spare core sitting on a semaphore until something uses it. */
 		JobSystem::init();
+		// the render runs here beside the tick; on a phone both belong on the fast cores (GitHub #321)
+		CpuClusters_pinThisThreadToFastCores();
 
 		// LOGIC-THREAD.md phase 1: the thread the ticks run on, always.
 		LogicThread::init();
@@ -1982,11 +1994,20 @@ Int GameEngine_matchFramesPerSecond( void )
 	return fps > 1000 ? 1000 : fps;
 }
 
+Int GameEngine_roomFramesPerSecond( Int roomSpeedPercent )
+{
+	const Int fps = GameEngine_matchFramesPerSecond();
+	if (!GameSpeed_isRoomSlow( roomSpeedPercent ))
+		return fps;
+	const Int slowed = ( fps * roomSpeedPercent + RETAIL_GAME_SPEED_PERCENT / 2 ) / RETAIL_GAME_SPEED_PERCENT;
+	return slowed > 0 ? slowed : 1;
+}
+
 void GameEngine_appendNewGameRates( GameMessage *msg, Int gameSpeedPercent )
 {
 	DEBUG_ASSERTCRASH( msg->getArgumentCount() == 3, ("MSG_NEW_GAME's rates go after its mode, difficulty and rank points") );
-	msg->appendIntegerArgument( GameEngine_matchFramesPerSecond() );
-	msg->appendIntegerArgument( ClampPlayerGameSpeedPercent( gameSpeedPercent ) );
+	msg->appendIntegerArgument( GameEngine_roomFramesPerSecond( gameSpeedPercent ) );
+	msg->appendIntegerArgument( ClampPlayerGameSpeedPercent( GameSpeed_ofRoomPick( gameSpeedPercent ) ) );
 }
 
 Int GameEngine_missionFramesPerSecond( Int askedRetailFps, Int matchFps )
@@ -2031,11 +2052,11 @@ static Bool lastPassWasFast( void );	// below, beside s_passWasFast
 	 recorded (or the speed keys' share of that), so their animations follow the pacer as a mission's do,
 	 both ways.  A pass that ran a tick a pass (replay fast-forward, a seek, -turbo, -headless) has no
 	 pacer and keeps the wall clock, 1, so a -turbo proof shot keeps its animation phase.  A network game
-	 keeps the native tick. */
+	 follows its room's rate the same way: the native tick, or fewer at a room's slow pick (0.5x is 15). */
 Real GameEngine_missionTimeRate( void )
 {
-	if (TheGameLogic == NULL || TheNetwork != NULL || lastPassWasFast()
-			|| !( TheGameLogic->isInSinglePlayerGame() || TheGameLogic->isInSkirmishGame() || TheGameLogic->isInReplayGame() ))
+	if (TheGameLogic == NULL || lastPassWasFast()
+			|| !( TheNetwork != NULL || TheGameLogic->isInSinglePlayerGame() || TheGameLogic->isInSkirmishGame() || TheGameLogic->isInReplayGame() ))
 		return 1.0f;
 	const Int fps = pacedFramesPerSecond( TheGameEngine->getFramesPerSecondLimit() );
 	return fps > 0 ? (Real)fps / (Real)LOGICFRAMES_PER_SECOND : 1.0f;
@@ -3438,6 +3459,10 @@ void GameEngine::planLogicPass( LogicPassPlan &plan )
 	Bool fastMode = TheGlobalData->m_TiVOFastMode && TheGameLogic->isInReplayGame();
 #endif
 	fastMode = fastMode || TheTacticalView->getTimeMultiplier() > 1 || TheScriptEngine->isTimeFast();
+
+	/* Space in a mission's scripted scene: the scene a logic frame a pass until it hands the controls back.
+		 A single-player mission alone, so no network owns the clock (CutsceneSkip_available). */
+	fastMode = fastMode || CutsceneSkip_active();
 
 	/* -headless has no picture to pace the tick against and nobody watching it go by, so it runs
 		 a logic frame every pass and the match plays out as fast as the machine manages.  Same

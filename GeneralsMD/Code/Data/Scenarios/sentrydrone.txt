@@ -1,16 +1,18 @@
 # Two Sentry Drones with the gun, which a war factory researches from frame 20 to 919, parked from
 # frame 30 so they have long gone invisible when three Rebels walk past them 100 to the east and a
-# Technical parks beside them on frame 1000. Nobody orders the drones to do anything.
+# Technical parks beside them on frame 1000. Nobody orders the drones to do anything until frame
+# 1700, when both are told to attack the Technical.
 #
 #   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
 #     -map "Maps\Twilight Flame\Twilight Flame.map" -autoskirmish 2 -takeover
-#     -side 0 FactionAmerica -side 1 FactionGLA -seed 1 -maxframes 1700
+#     -side 0 FactionAmerica -side 1 FactionGLA -seed 1 -maxframes 2300
 #     -scenario sentrydrone -logPrefix sentrydrone_
 #
-# Measured 2026-10-05. Before, with EA's AutoAcquireEnemiesWhenIdle = Yes, the hidden drones never
-# fired: the frame 1690 tally had all three Rebels and the Technical alive and untouched. With
-# Stealthed added (FixesReforged.ini) they open fire and all four are dead by then. A drone spawned
-# beside the enemy fired either way, because it had not gone invisible yet.
+# Measured 2026-10-05: with EA's AutoAcquireEnemiesWhenIdle = Yes the hidden drones never fired, and
+# with Stealthed added all four enemies were dead by frame 1690. Issue 290 (2026-12-12) wanted the
+# hidden drone quiet, so EA's line is back. What to read: the frame 1690 tally has the three Rebels
+# and the Technical alive, the frame 2290 tally the Technical dead and the Rebels still alive. A
+# drone spawned beside the enemy fires either way, because it has not gone invisible yet.
 
 5     spawn         0  AmericaPowerPlant              1   700 2700
 5     spawn         0  AmericaWarFactory              1   700 3000
@@ -23,3 +25,6 @@
 1690  tally         1  GLAInfantryRebel
 1690  tally         1  GLAVehicleTechnical*
 1690  tally         0  AmericaVehicleSentryDrone
+1700  forceattack   0  AmericaVehicleSentryDrone      1  GLAVehicleTechnical*
+2290  tally         1  GLAInfantryRebel
+2290  tally         1  GLAVehicleTechnical*

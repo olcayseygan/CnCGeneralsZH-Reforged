@@ -1,0 +1,44 @@
+# Laser General power restore under a fighting crowd (GitHub #216), laserpower.txt's twin with tanks
+# that shoot back in place of Workers. Eight Laser Defense turrets (5 power each) on eight plants; the
+# plants are handed to slot 1 on file frame 150, the turrets stand dark while 140 Chinese tanks walk in,
+# and the plants are handed back on file frame 600 (logic frame 400 at the native 150% speed) with the
+# crowd among the turrets. handover moves no building, so the restore tick carries the power change
+# alone.
+#
+#   generals.exe -quickstart -noshellmap -observer -multiInstance -noFPSLimit -win -xres 1280 -yres 720
+#     -map "Maps\Twilight Flame\Twilight Flame.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmericaLaserGeneral -side 1 FactionChina -seed 7 -maxframes 1200 -slowframe 12
+#     -scenario laserpowertanks -logPrefix laserpowertanks_
+#
+# 2026-12-12, two runs: logic frame 400 is under the 12 ms slow-frame mark in both, the power change
+# itself (Player::onPowerBrownOutChange, timed for the measurement and taken out again) 0.00 to 0.01 ms.
+# Every slow frame of the run (12 to 25 ms) is the crowd fighting: tank AI, partition scans, wrecks.
+
+30    spawn      0  Lazr_AmericaPowerPlant        1   start0:-420:-300
+30    spawn      0  Lazr_AmericaPowerPlant        1   start0:-300:-300
+30    spawn      0  Lazr_AmericaPowerPlant        1   start0:-180:-300
+30    spawn      0  Lazr_AmericaPowerPlant        1   start0:-60:-300
+30    spawn      0  Lazr_AmericaPowerPlant        1   start0:60:-300
+30    spawn      0  Lazr_AmericaPowerPlant        1   start0:180:-300
+30    spawn      0  Lazr_AmericaPowerPlant        1   start0:300:-300
+30    spawn      0  Lazr_AmericaPowerPlant        1   start0:420:-300
+30    spawn      0  Lazr_AmericaPatriotBattery    8   start0:0:300         70
+30    spawn      1  ChinaTankBattleMaster         80  start0:0:1000        40
+30    spawn      1  ChinaTankGattling             60  start0:250:1000      40
+150   handover   0  Lazr_AmericaPowerPlant  start0:-420:-300  1
+150   handover   0  Lazr_AmericaPowerPlant  start0:-300:-300  1
+150   handover   0  Lazr_AmericaPowerPlant  start0:-180:-300  1
+150   handover   0  Lazr_AmericaPowerPlant  start0:-60:-300  1
+150   handover   0  Lazr_AmericaPowerPlant  start0:60:-300  1
+150   handover   0  Lazr_AmericaPowerPlant  start0:180:-300  1
+150   handover   0  Lazr_AmericaPowerPlant  start0:300:-300  1
+150   handover   0  Lazr_AmericaPowerPlant  start0:420:-300  1
+300   attackmove 1  *  start0
+600   handover   1  Lazr_AmericaPowerPlant  start0:-420:-300  0
+600   handover   1  Lazr_AmericaPowerPlant  start0:-300:-300  0
+600   handover   1  Lazr_AmericaPowerPlant  start0:-180:-300  0
+600   handover   1  Lazr_AmericaPowerPlant  start0:-60:-300  0
+600   handover   1  Lazr_AmericaPowerPlant  start0:60:-300  0
+600   handover   1  Lazr_AmericaPowerPlant  start0:180:-300  0
+600   handover   1  Lazr_AmericaPowerPlant  start0:300:-300  0
+600   handover   1  Lazr_AmericaPowerPlant  start0:420:-300  0

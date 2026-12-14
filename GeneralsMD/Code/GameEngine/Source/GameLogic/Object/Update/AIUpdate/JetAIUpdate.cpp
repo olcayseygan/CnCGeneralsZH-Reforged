@@ -62,7 +62,8 @@ const Real BIGNUM = 99999.0f;
 	circuit first, at its corner speed: out along the side of the runway two turn radii off the centre
 	line, round onto a JET_FINAL_DIST final, and in, slowing to MinSpeed over the threshold. Its
 	height follows the same glide measured along the circuit, so it comes down through the turns, and
-	a jet above the glide comes down to it no steeper than JET_STEEPEST_DESCENT; one that would reach
+	a jet above the glide comes down to it no steeper than JET_STEEPEST_DESCENT, or on the final at
+	MinSpeed and up to JET_FINAL_DESCENT; one that would reach
 	the turn in more than JET_HIGH_AT_TURN_IN above it flies the circuit further out, up to
 	JET_MAX_EXTRA_CIRCUIT. Once it starts the turn in it stays on the final, turning towards the
 	runway, and only gives it up past the threshold too high to land. An airfield's runway is
@@ -86,13 +87,20 @@ static const Real JET_GLIDE_SLOPE = 0.176f;		// tan 10 degrees
 static const Real JET_FLARE_DIST = 50.0f;
 static const Real JET_ROLLOUT_END_SHARE = 0.2f;
 static const Real JET_MIN_LOOKAHEAD = 60.0f;		// the steering point runs at least this far ahead on the centre line
-static const Real JET_GO_AROUND_HEIGHT = 10.0f;	// past the threshold higher than this, it goes round
+static const Real JET_GO_AROUND_HEIGHT = 10.0f;	// the margin over the runway the takeoff, the approach check and the return plan keep
+// Past the threshold on the final higher than this it goes round; lower, it lands, long if it must.
+// At JET_GO_AROUND_HEIGHT a jet crossing 14 to 19 high went round, where it had the runway to come down on.
+static const Real JET_LAND_LONG_HEIGHT = 20.0f;
 static const Real JET_LINE_UP_SLACK = 8.0f;			// this far off the centre line it lands anyway
 static const Real JET_LINE_UP_ROOM = 3.0f;			// otherwise it needs this many times its distance off it to line up in
 static const Real JET_HIGH_ON_FINAL = 20.0f;		// more than this above the glide, it flies the circuit instead of diving
 static const Real JET_STEEPEST_DESCENT = 0.27f;	// tan 15 degrees: a jet above its glide comes down to it no steeper
 // the lift cap is the template's, so setMaxLift does not steepen this. Both jets sank about 19 a second
 static const Real JET_LANDING_SINK = 18.0f;
+// On the final the jet may come down to the glide this steeply, tan 25 degrees. The plans above are
+// made at JET_STEEPEST_DESCENT, and the servo's lag ate all of that: Raptors and Auroras handed a
+// final 500 out and 125 up, just on the 15 degrees, crossed the threshold 25 to 30 high and went round.
+static const Real JET_FINAL_DESCENT = 0.47f;
 static const Real JET_FINAL_DIST = 150.0f;			// the straight final after the circuit's turn in
 static const Real JET_HIGH_AT_TURN_IN = 10.0f;		// more than this above the glide at the turn in, the circuit runs further out
 static const Real JET_MAX_EXTRA_CIRCUIT = 300.0f;	// a high jet flies the circuit at most this much further out
@@ -511,13 +519,6 @@ Bool JetAIUpdate::isOutOfSpecialReloadAmmo() const
 Bool JetAIUpdate::isReturningForLanding() const
 {
 	return getStateMachine()->getCurrentStateID() == RETURNING_FOR_LANDING;
-}
-
-//-------------------------------------------------------------------------------------------------
-Bool JetAIUpdate::isFlyingHome() const
-{
-	StateID id = getStateMachine()->getCurrentStateID();
-	return id == RETURNING_FOR_LANDING || id == RETURN_TO_DEAD_AIRFIELD;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1392,7 +1393,7 @@ private:
 		Real circuitSpeed = loco->getJetCornerSpeed(bdt);
 		if (circuitSpeed < minSpeed)
 			circuitSpeed = minSpeed;
-		Real rate = loco->getJetMaxYawRate(bdt, circuitSpeed);
+		Real rate = loco->getJetMaxYawRate(bdt);
 		Real radius = (rate > 0.0f) ? circuitSpeed / rate : 0.0f;
 		Real deckOffset = pp->getLandingDeckHeightOffset();
 		// the turn onto the final starts a radius further out than the final itself
@@ -1414,7 +1415,9 @@ private:
 		Real glide = JetRunway_slopeHeight(toThreshold - lead, BIGNUM, JET_GLIDE_SLOPE, JET_FLARE_DIST);
 		Bool linedUp = along < 0.0f && fabs(offLine) < PI / 2.0f && height <= glide + JET_HIGH_ON_FINAL &&
 			(fabs(across) <= JET_LINE_UP_SLACK || -along >= JET_LINE_UP_ROOM * fabs(across));
-		Bool rollingOut = along >= 0.0f && height <= JET_GO_AROUND_HEIGHT;
+		// a jet off the final crossing the runway low is no landing, so the longer one is the final's alone
+		Real landHeight = jetAI->friend_isOnFinal() ? JET_LAND_LONG_HEIGHT : JET_GO_AROUND_HEIGHT;
+		Bool rollingOut = along >= 0.0f && height <= landHeight;
 
 		// The circuit runs out along the side of the runway the jet is heading for, two radii off the
 		// centre line, to where the turn in starts.
@@ -1442,9 +1445,9 @@ private:
 		{
 			if (onFinal)
 			{
-				DEBUG_LOG(("JET LANDING frame %d '%s' %d goes around at (%.0f,%.0f) along %.0f\n",
+				DEBUG_LOG(("JET LANDING frame %d '%s' %d goes around at (%.0f,%.0f) along %.0f across %.0f height %.0f\n",
 					TheGameLogic->getFrame(), jet->getTemplate()->getName().str(), jet->getID(),
-					pos->x, pos->y, along));
+					pos->x, pos->y, along, across, height));
 			}
 			if (onFinal && !deck)
 				pp->releaseRunway(jet->getID());
@@ -1457,9 +1460,9 @@ private:
 		jetAI->friend_setOnFinal(onFinal);
 		if (onFinal && !wasOnFinal)
 		{
-			DEBUG_LOG(("JET LANDING frame %d '%s' %d on final at (%.0f,%.0f) along %.0f across %.0f heading %.0f%s\n",
+			DEBUG_LOG(("JET LANDING frame %d '%s' %d on final at (%.0f,%.0f) along %.0f across %.0f heading %.0f height %.0f glide %.0f%s\n",
 				TheGameLogic->getFrame(), jet->getTemplate()->getName().str(), jet->getID(),
-				pos->x, pos->y, along, across, offLine * (180.0f / PI), reversed ? " from the far end" : ""));
+				pos->x, pos->y, along, across, offLine * (180.0f / PI), height, glide, reversed ? " from the far end" : ""));
 		}
 		else if (!onFinal && TheGameLogic->getFrame() % LOGICFRAMES_PER_SECOND == 0)
 		{
@@ -1499,10 +1502,24 @@ private:
 			if (along >= 0.0f)
 			{
 				if (along >= runway - JET_LINE_UP_SLACK)
+				{
+					if (height > 1.0f)
+					{
+						DEBUG_LOG(("JET LANDING frame %d '%s' %d reaches the end of the runway %.0f up\n",
+							TheGameLogic->getFrame(), jet->getTemplate()->getName().str(), jet->getID(), height));
+					}
 					return STATE_SUCCESS;
+				}
 				// slow down the length of the runway, to a crawl at its end
 				Real endSpeed = JET_ROLLOUT_END_SHARE * minSpeed;
 				wantSpeed = endSpeed + (minSpeed - endSpeed) * (runway - along) / runway;
+			}
+			else if (height > glide)
+			{
+				// Above the glide it comes down at MinSpeed, the speed the return planned the final
+				// at: its wings sink no faster than JET_LANDING_SINK, so every frame flown faster
+				// is height still left over the threshold, and it went round.
+				wantSpeed = minSpeed;
 			}
 			else if (-along < turnIn)
 			{
@@ -1522,9 +1539,11 @@ private:
 			glide = JetRunway_slopeHeight(toTurn + PI * radius + turnIn - lead, BIGNUM, JET_GLIDE_SLOPE, JET_FLARE_DIST);
 		}
 
-		// never climb back up to the glide, and come down to it no steeper than JET_STEEPEST_DESCENT
+		// never climb back up to the glide, and come down to it no steeper than JET_STEEPEST_DESCENT,
+		// or JET_FINAL_DESCENT on the final
 		Real wantHeight = (glide < height) ? glide : height;
-		Real steepest = height - JET_HEIGHT_LAG_FRAMES * JET_STEEPEST_DESCENT * speed;
+		Real descent = onFinal ? JET_FINAL_DESCENT : JET_STEEPEST_DESCENT;
+		Real steepest = height - JET_HEIGHT_LAG_FRAMES * descent * speed;
 		if (wantHeight < steepest && !rollingOut)
 			wantHeight = steepest;
 		goal.z = (wantHeight > 0.0f) ? runwayZ + deckOffset + wantHeight : runwayZ;
@@ -1540,7 +1559,7 @@ private:
 		Real speed = jet->getPhysics()->getForwardSpeed2D();
 		if (speed < loco->getMinSpeed())
 			speed = loco->getMinSpeed();
-		Real rate = loco->getJetMaxYawRate(jet->getBodyModule()->getDamageState(), speed);
+		Real rate = loco->getJetMaxYawRate(jet->getBodyModule()->getDamageState());
 		Real look = (rate > 0.0f) ? 2.0f * speed / rate : JET_MIN_LOOKAHEAD;
 		return (look > JET_MIN_LOOKAHEAD) ? look : JET_MIN_LOOKAHEAD;
 	}
@@ -2305,7 +2324,7 @@ public:
 		Real circuitSpeed = loco->getJetCornerSpeed(bdt);
 		if (circuitSpeed < minSpeed)
 			circuitSpeed = minSpeed;
-		Real rate = loco->getJetMaxYawRate(bdt, circuitSpeed);
+		Real rate = loco->getJetMaxYawRate(bdt);
 		Real radius = (rate > 0.0f) ? circuitSpeed / rate : 0.0f;
 		Real turnIn = JET_FINAL_DIST + radius;
 
@@ -2365,8 +2384,8 @@ public:
 		Real goalAlong = hold;
 		Real goalAcross = 0.0f;
 		// The circle the jet flies while it turns for home: full yaw, this locomotor's top speed.
-		// The circuit radius above falls off above corner speed, and a join planned on it cuts the chord.
-		Real homeRate = loco->getJetMaxYawRate(bdt, 0.0f);
+		// The circuit radius above is flown at half that speed, and a join planned on it cuts the chord.
+		Real homeRate = loco->getJetMaxYawRate(bdt);
 		Real planR = (homeRate > 0.0f) ? loco->getMaxSpeedForCondition(bdt) / homeRate : 2.0f * radius;
 		const Coord3D* vel = jet->getPhysics()->getVelocity();
 		Real speed2D = sqrt(sqr(vel->x) + sqr(vel->y));

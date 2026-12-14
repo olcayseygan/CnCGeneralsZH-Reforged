@@ -494,7 +494,7 @@ static const char * findGameMessageNameByType(GameMessage::Type type)
 	* the same: shift on top of it queues the circle, so pressing shift must neither end the hold nor
 	* stop it from starting.  So are the camera's rotate keys: shift held over them flips the 45 degree
 	* steps (InGameUI::update), and a key let go with shift down still has to end the turn.  The
-	* waypoint key (Z under Red Alert) is a hold like Force Attack's: shift queues the points. */
+	* second waypoint key is a hold like Force Attack's: shift queues the points. */
 //-------------------------------------------------------------------------------------------------
 static Bool metaIgnoresShift(const MetaMapRec *map)
 {
@@ -516,7 +516,7 @@ static Bool isCameraRotateMeta( GameMessage::Type meta )
 
 //-------------------------------------------------------------------------------------------------
 /** The modifiers a record does not care about.  Shift as above, and Ctrl for the camera's rotate
-	* keys: Ctrl held snaps the turn to 45 degrees (View_cameraTurnSnaps, GitHub #292), so Ctrl must
+	* keys: Ctrl held snaps the turn to 45 degrees (GitHub #292), so Ctrl must
 	* neither stop the key from starting the turn nor, let go of or pressed late, from ending it.  A
 	* player who bound something else to Ctrl and the same key keeps it: then the rotate record wants
 	* Ctrl as it is written. */
@@ -666,8 +666,8 @@ GameMessageDisposition MetaEventTranslator::translateGameMessage(const GameMessa
 			}
 		}
 
-		// P pauses and resumes a replay ahead of every record: the Red Alert keys give P to select all,
-		// and nobody selects anything in a replay
+		// P pauses and resumes a replay ahead of every record: a player may give P to select all, and
+		// nobody selects anything in a replay
 		const Bool replayPause = !isModifierKey && key == MK_P && newModState == NONE &&
 			TheGameLogic->isInReplayGame() && ( keyState & KEY_STATE_DOWN ) && !( keyState & KEY_STATE_AUTOREPEAT );
 		if( replayPause )
@@ -1056,8 +1056,6 @@ void MetaMap::keepArrowsForCamera()
 		{ GameMessage::MSG_META_TOGGLE_COMMAND_TAB_BUILDINGS, MK_Q, CTRL },
 		{ GameMessage::MSG_META_TOGGLE_COMMAND_TAB_GROUND, MK_W, CTRL },
 		{ GameMessage::MSG_META_TOGGLE_COMMAND_TAB_AIRCRAFT, MK_E, CTRL },
-		// and the sidebar's fourth tab, R beside them
-		{ GameMessage::MSG_META_TOGGLE_COMMAND_TAB_DEFENSE, MK_R, CTRL },
 		// the observer HUD on Alt, in their own space: a player's command on the same chord takes nothing
 		{ GameMessage::MSG_META_OBSERVER_CAMERA_FREE, MK_F, ALT },
 		{ GameMessage::MSG_META_OBSERVER_CAMERA_FOLLOW, MK_G, ALT },

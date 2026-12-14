@@ -191,10 +191,10 @@ enum { SUN_SHAFTS_LEVEL_COUNT = 3 };
 enum { HEALTH_BAR_COLORS_COUNT = 2 };
 
 // The in-game interface's layout ("HudLayout", GlobalData m_hudLayout): 0 Classic, today's bar along the
-// bottom, the default; 1 the Red Alert style sidebar down the right with a command strip along the
-// bottom (docs/plans/HUD-SIDEBAR-LAYOUT.md).  HudLayoutForScreen (GameClient/Display.h) places it.
-// Strings: GUI:HudLayout, GUI:HudLayout0, GUI:HudLayout1, TOOLTIP:HudLayout; the sidebar's own
-// GUI:SidebarTab0..3 (Bina, Yükseltmeler ve güçler, Piyade, Araç), GUI:SidebarAll, later GUI:SidebarSell, GUI:SidebarRepair.
+// bottom, the default.  1 was the Red Alert style sidebar, removed on 2026-12-12; a stored 1 reads as 0
+// (OptionsCatalog.cpp, clampOptionValue) and the number stays free so 2 and 3 keep their meaning.
+// HudLayoutForScreen (GameClient/Display.h) places it.  Strings: GUI:HudLayout, GUI:HudLayout0,
+// TOOLTIP:HudLayout.
 // The owner's two looks of the bottom bar (2026-11-20, TODO "HUD Design and Features" 5): 0, the code's
 // HUD_LAYOUT_CLASSIC since it is the Classic bar's geometry, is shown as "Reforged", the bar with
 // everything the fork added; 2 HUD_LAYOUT_RETAIL, shown as "Classic", stands on the same rectangles, so
@@ -209,16 +209,24 @@ enum { HEALTH_BAR_COLORS_COUNT = 2 };
 // as 0 first, then ControlBar::layoutKeyGrid moves the left half.  The plain layout held 3 only on
 // 2026-11-20 between v4.2.0 and v4.3.0, never in a release, so a dev machine that picked it that
 // afternoon is the only one that opens on Key Grid.  GUI:HudLayout3.
-enum { HUD_LAYOUT_CLASSIC, HUD_LAYOUT_SIDEBAR, HUD_LAYOUT_RETAIL, HUD_LAYOUT_GRID, HUD_LAYOUT_COUNT };
-/// the bottom bar's Buildings, Ground and Aircraft tabs and their painted socket: Reforged's alone (the sidebar has its own)
+enum { HUD_LAYOUT_CLASSIC = 0, HUD_LAYOUT_REMOVED_SIDEBAR = 1, HUD_LAYOUT_RETAIL = 2, HUD_LAYOUT_GRID = 3, HUD_LAYOUT_COUNT = 4 };
+/// the bottom bar's Buildings, Ground and Aircraft tabs and their painted socket: Reforged's alone
 inline Bool hudLayoutHasCommandTabs( Int layout ) { return layout != HUD_LAYOUT_RETAIL && layout != HUD_LAYOUT_GRID; }
 
-// How wide the in-game interface may spread ("HudWidth", GlobalData m_hudWidth), for either layout: 0 the
+// How wide the in-game interface may spread ("HudWidth", GlobalData m_hudWidth), for every layout: 0 the
 // whole screen, the default; 1 a centred 21:9 area, 2 a centred 16:9 one, so a player on a wider screen
-// keeps the bar and the sidebar in front of him while the world still fills the screen.  21:9 is 43:18,
+// keeps the bar in front of him while the world still fills the screen.  21:9 is 43:18,
 // a 3440x1440 panel's own shape, so no 21:9 screen loses a column to it.  HudAreaForScreen (Display.h).
 // Strings: GUI:HudWidth, GUI:HudWidth0..2, TOOLTIP:HudWidth.
 enum { HUD_WIDTH_FULL, HUD_WIDTH_21_9, HUD_WIDTH_16_9, HUD_WIDTH_COUNT };
+
+// The phone's match controls ("TouchLayout", GlobalData m_touchLayout; kanban 1147, the owner's of
+// 2026-12-11): 0 Android, the twin-thumb touch HUD (TouchControls.h), the default; 1 PC, the desktop's
+// Classic bar (HUD_LAYOUT_RETAIL, held by forcePhoneOptions) with a finger as the mouse: a tap is a left
+// click, a long press a right click, two fingers on the map pan and pinch.  The menus stay the phone's
+// either way.  Asked once on a phone's first main menu while Options.ini has no line for it; shown on
+// the Interface page under touch only.  Strings: GUI:TouchLayout, GUI:TouchLayout0..1, OPTIONTIP:TouchLayout.
+enum { TOUCH_LAYOUT_ANDROID, TOUCH_LAYOUT_PC, TOUCH_LAYOUT_COUNT };
 
 // The income beside the money on the command bar ("IncomeReadout", GlobalData m_incomeReadout): 0 none,
 // the default, 1 "+40/s", 2 "+2400/min", over the last half minute (IncomeReadings, ScoreScreenLayout.h).
@@ -231,20 +239,15 @@ enum { INCOME_READOUT_OFF, INCOME_READOUT_PER_SECOND, INCOME_READOUT_PER_MINUTE,
 // Strings: GUI:TargetMarkers, GUI:TargetMarkers0..1.
 enum { TARGET_MARKERS_REFORGED, TARGET_MARKERS_CLASSIC, TARGET_MARKERS_COUNT };
 
-// The keyboard scheme (GlobalData m_hotkeyScheme): 0 Classic, today's keys, the default; 1 Red Alert,
-// Red Alert 2's defaults fitted to this game, kept in its own HotkeysRedAlert.ini
-// (docs/plans/HOTKEY-SCHEME-RA.md).  The table is GameClient/HotkeyScheme.h.  It has no Options.ini key
-// or control of its own: the layout picks it, the Red Alert style sidebar the Red Alert keys and Classic
-// the Classic ones.  HudLayout's catalog setter keeps the field on it, and the Hotkeys page follows the
-// HudLayout combo through it.  2 Key Grid, the Key Grid layout's with its Grid Keys box ticked
-// ("GridKeys", GlobalData m_gridKeys): the eighteen places on their letters bare and the commands Classic
-// had on them moved to U J M I, kept in HotkeysGrid.ini.  Key Grid with the box clear plays Classic's keys.
-// Both setters, HudLayout's and GridKeys', put the pair's scheme in force.
-enum { HOTKEY_SCHEME_CLASSIC, HOTKEY_SCHEME_RED_ALERT, HOTKEY_SCHEME_GRID, HOTKEY_SCHEME_COUNT };
+// The keyboard scheme (GlobalData m_hotkeyScheme): 0 Classic, today's keys, the default.  The table is
+// GameClient/HotkeyScheme.h.  It has no Options.ini key or control of its own: the layout picks it, and
+// the Hotkeys page follows the HudLayout combo through it.  1 Key Grid, the Key Grid layout's with its
+// Grid Keys box ticked ("GridKeys", GlobalData m_gridKeys): the eighteen places on their letters bare and
+// the commands Classic had on them moved to U J M I, kept in HotkeysGrid.ini.  Key Grid with the box
+// clear plays Classic's keys.  Both setters, HudLayout's and GridKeys', put the pair's scheme in force.
+enum { HOTKEY_SCHEME_CLASSIC, HOTKEY_SCHEME_GRID, HOTKEY_SCHEME_COUNT };
 inline Int hotkeySchemeFor( Int layout, Bool gridKeys )
 {
-	if( layout == HUD_LAYOUT_SIDEBAR )
-		return HOTKEY_SCHEME_RED_ALERT;
 	return layout == HUD_LAYOUT_GRID && gridKeys ? HOTKEY_SCHEME_GRID : HOTKEY_SCHEME_CLASSIC;
 }
 
@@ -259,8 +262,8 @@ enum { FRAME_RATE_LIMIT_60 = 4, FRAME_RATE_LIMIT_30 = 7, FRAME_RATE_LIMIT_COUNT 
 extern Int frameRateLimitForLevel( Int level );
 
 /** A catalog combo box's entry for a stored value and back: value minus lo, except FrameRateLimit,
-	 whose box lists the rates fastest first while its levels keep the order they were added in, and
-	 Smoke, whose box lists Off first. */
+	 whose box lists the rates fastest first while its levels keep the order they were added in,
+	 Smoke, whose box lists Off first, and HudLayout, whose box skips the removed 1. */
 extern Int optionEntryForValue( const OptionDef& def, Int value );
 extern Int optionValueForEntry( const OptionDef& def, Int entry );
 
@@ -396,6 +399,20 @@ enum
 	PHONE_MAX_PARTICLE_COUNT = 1500,				///< the particle slider's ceiling, the High column's middle
 	PHONE_GPU_PARTICLE_CAPACITY = 131072,		///< the GPU particle ring at the Low preset's size
 };
+
+// A weak phone (two fast cores or fewer, CpuClusters.h; GitHub #321's Redmi 14C with a Mali-G52) takes
+// lower ceilings again, shown as the shorter lists its options screen offers.
+enum
+{
+	WEAK_PHONE_MAX_SHADOW_QUALITY = 0,					///< Low, the 1024 map
+	WEAK_PHONE_TEXTURE_FILTERING_ENTRY_COUNT = 2,	///< Bilinear and Trilinear, no anisotropic sampling
+	WEAK_PHONE_MAX_PARTICLE_COUNT = 750,				///< half the phone's ceiling
+};
+
+/** This phone's ceilings: the weak tier's on a weak phone, the phone's elsewhere. */
+extern Int phoneMaxShadowQuality( void );
+extern Int phoneTextureFilteringEntryCount( void );
+extern Int phoneMaxParticleCount( void );
 
 /** A row the phone does not show and Accept does not write. */
 extern Bool optionHiddenOnPhone( const OptionDef& def );

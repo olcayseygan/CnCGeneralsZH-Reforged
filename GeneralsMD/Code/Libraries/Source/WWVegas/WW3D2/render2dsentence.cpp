@@ -46,7 +46,36 @@
 #include "wwprofile.h"
 #include "wwmemlog.h"
 #include "dx8wrapper.h"
+#include "Lib/ArabicText.h"
 #include <math.h>
+#include <vector>
+
+namespace {
+/// the text as the renderer draws it: Arabic joined and laid right to left (GitHub #321), anything else as given
+class DrawableText
+{
+public:
+	/** dropHotKeyMarkers: the sentence parses '&' hotkey markers, which would break a join and land at
+		* the far end once reordered; the marked letter is drawn like the rest anyway, so take them out. */
+	DrawableText( const WideChar *text, bool dropHotKeyMarkers ) : Text( text )
+	{
+		if( text == NULL || !ArabicText::needsPreparing( text ) )
+			return;
+		std::vector<WideChar> logical;
+		for( const WideChar *p = text; *p != 0; ++p )
+			if( !( dropHotKeyMarkers && *p == u'&' && p[ 1 ] > u' ' ) )
+				logical.push_back( *p );
+		logical.push_back( 0 );
+		Prepared.resize( logical.size() );
+		ArabicText::prepare( &logical[ 0 ], &Prepared[ 0 ], (int)Prepared.size() );
+		Text = &Prepared[ 0 ];
+	}
+	const WideChar *Get( void ) const { return Text; }
+private:
+	const WideChar *Text;
+	std::vector<WideChar> Prepared;
+};
+}
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -299,8 +328,10 @@ Render2DSentenceClass::Set_Location (const Vector2 &loc)
 //
 ////////////////////////////////////////////////////////////////////////////////////
 Vector2
-Render2DSentenceClass::Get_Text_Extents (const WideChar *text)
+Render2DSentenceClass::Get_Text_Extents (const WideChar *logicalText)
 {
+	const DrawableText drawable( logicalText, ParseHotKey );
+	const WideChar *text = drawable.Get();
 	Vector2 extent (0, Font->Get_Char_Height());
 
 	while (*text) {
@@ -323,7 +354,8 @@ Render2DSentenceClass::Get_Text_Extents (const WideChar *text)
 Vector2
 Render2DSentenceClass::Get_Formatted_Text_Extents (const WideChar *text)
 {
-	return Build_Sentence_Not_Centered(text, NULL, NULL, true);
+	const DrawableText drawable( text, ParseHotKey );
+	return Build_Sentence_Not_Centered(drawable.Get(), NULL, NULL, true);
 }
 
 
@@ -1246,11 +1278,13 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WideChar *text
 //
 ////////////////////////////////////////////////////////////////////////////////////
 void
-Render2DSentenceClass::Build_Sentence (const WideChar *text, int *hkX, int *hkY)
+Render2DSentenceClass::Build_Sentence (const WideChar *logicalText, int *hkX, int *hkY)
 {
-	if (text == NULL) {
+	if (logicalText == NULL) {
 		return ;
 	}
+	const DrawableText drawable( logicalText, ParseHotKey );
+	const WideChar *text = drawable.Get();
 
 	//	With no render device there is nowhere to rasterize a glyph: Allocate_New_Surface would ask
 	//	CreateImageSurface of a null device and take the process with it.  Measure the text and stop

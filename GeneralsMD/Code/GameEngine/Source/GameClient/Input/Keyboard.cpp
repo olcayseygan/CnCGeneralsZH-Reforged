@@ -720,6 +720,7 @@ Keyboard::Keyboard( void )
 	memset( m_keys, 0, sizeof( m_keys ) );
 	memset( m_keyStatus, 0, sizeof( m_keyStatus ) );
 	m_modifiers = KEY_STATE_NONE;
+	m_touchShift = FALSE;
 	m_shift2Key = KEY_NONE;
 
 	memset( m_keyNames, 0, sizeof( m_keyNames ) );
@@ -975,7 +976,8 @@ WideChar Keyboard::translateKey( WideChar keyCode )
 				return( m_keyNames[ ubKeyCode ].shifted2 );
 			}
 			
-			if( isShift() || getCapsState() && GameIsAlpha( m_keyNames[ ubKeyCode ].stdKey ) )
+			// the keys' own shift: the phone's latched one never capitalises what is typed
+			if( ( m_modifiers & ( KEY_STATE_LSHIFT | KEY_STATE_RSHIFT ) ) || getCapsState() && GameIsAlpha( m_keyNames[ ubKeyCode ].stdKey ) )
 			{
 				return( m_keyNames[ ubKeyCode ].shifted );
 			}
@@ -985,11 +987,11 @@ WideChar Keyboard::translateKey( WideChar keyCode )
 }  // end translateKey
 
 //-------------------------------------------------------------------------------------------------
-/** returns true if any shift state is pressed */
+/** returns true if any shift state is pressed, the phone's latched one included */
 //-------------------------------------------------------------------------------------------------
 Bool Keyboard::isShift()
 {
-		if( m_modifiers & KEY_STATE_LSHIFT || m_modifiers & KEY_STATE_RSHIFT || m_modifiers & KEY_STATE_SHIFT2 )
+		if( m_touchShift || m_modifiers & KEY_STATE_LSHIFT || m_modifiers & KEY_STATE_RSHIFT || m_modifiers & KEY_STATE_SHIFT2 )
 		{
 			return TRUE;
 		}

@@ -54,6 +54,7 @@
 #include "GameClient/Gadget.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/TouchUI.h"
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -76,6 +77,11 @@ static Bool buttonTriggersOnMouseDown(GameWindow *window)
 {
 	// Buttons with the on down status set trigger on mouse down. jba. [8/6/2003]
 	Bool onDown = BitTest( window->winGetStatus(), WIN_STATUS_ON_MOUSE_DOWN);
+
+	// A finger fires on its lift: a held one shows the key's card (or right clicks) instead, so a long
+	// press on a build key reads its card without buying it
+	if( TouchUI_enabled() )
+		onDown = FALSE;
 
 	// Checkboxes always trigger on mouse down. jba [8/6/2003]
 	if (BitTest( window->winGetStatus(), WIN_STATUS_CHECK_LIKE )) {
@@ -609,6 +615,7 @@ PushButtonData * getNewPushButtonData( void )
 	p->userData = NULL;
 	p->drawBorder = FALSE;
 	p->drawClock = NO_CLOCK;
+	p->clockSeconds = -1;
 	p->drawCount = 0;
 	p->drawRepeat = FALSE;
 	p->overlayImage = NULL;
@@ -616,7 +623,8 @@ PushButtonData * getNewPushButtonData( void )
 }
 
 // GadgetButtonSetCount =======================================================
-/** Set the number badge drawn in the button's bottom right corner, 0 for none */
+/** Set the number badge drawn in the button's bottom right corner, 0 for none; -N draws "+N", the
+	* entries a cell stands for beyond the one it shows (the phone tray's queue tail) */
 //=============================================================================
 void GadgetButtonSetCount( GameWindow *g, Int count )
 {
@@ -673,7 +681,7 @@ void GadgetButtonSetBorder( GameWindow *g, Color color, Bool drawBorder = TRUE )
 	* the renderer runs free, so every frame in between drew a cameo with no radial fill on it
 	* and the production progress flickered. */
 //=============================================================================
-void GadgetButtonDrawClock( GameWindow *g, Int percent, Color color )
+void GadgetButtonDrawClock( GameWindow *g, Int percent, Color color, Int seconds )
 {
 
 	if( g == NULL )
@@ -687,6 +695,7 @@ void GadgetButtonDrawClock( GameWindow *g, Int percent, Color color )
 	pData->drawClock = NORMAL_CLOCK;
 	pData->percentClock = percent;
 	pData->colorClock = color;
+	pData->clockSeconds = seconds;
 	g->winSetUserData(pData);
 
 }
@@ -694,7 +703,7 @@ void GadgetButtonDrawClock( GameWindow *g, Int percent, Color color )
 // GadgetButtonDrawInverseClock ======================================================
 /** Set to draw an inversed rectClock on the button */
 //=============================================================================
-void GadgetButtonDrawInverseClock( GameWindow *g, Int percent, Color color )
+void GadgetButtonDrawInverseClock( GameWindow *g, Int percent, Color color, Int seconds )
 {
 
 	if( g == NULL )
@@ -708,6 +717,7 @@ void GadgetButtonDrawInverseClock( GameWindow *g, Int percent, Color color )
 	pData->drawClock = INVERSE_CLOCK;
 	pData->percentClock = percent;
 	pData->colorClock = color;
+	pData->clockSeconds = seconds;
 	g->winSetUserData(pData);
 
 }
@@ -727,6 +737,7 @@ void GadgetButtonClearClock( GameWindow *g )
 		return;
 
 	pData->drawClock = NO_CLOCK;
+	pData->clockSeconds = -1;
 
 }
 

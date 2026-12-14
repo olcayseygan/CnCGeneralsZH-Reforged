@@ -2,7 +2,7 @@
 // the Reforged bar with its commands as three staggered keyboard rows of six on a deck that hangs off the
 // radar box, the box cut to the map's own shape.  The pure half (where everything stands, which structure
 // the rows open with) and ControlBar's half: ControlBar.wnd's windows put on those rectangles after
-// layoutPanels' Classic pass, through placeWindowAt only, as the sidebar does, and the console's art
+// layoutPanels' Classic pass, through placeWindowAt only, as the phone's bar does, and the console's art
 // drawn under them.  Client only: nothing here reaches the logic.
 // Distributed under the repository's GPL-3.0 terms; see LICENSE.md.
 
@@ -25,7 +25,6 @@
 #include "GameClient/ControlBar.h"
 #include "GameClient/ControlBarKeyGrid.h"
 #include "GameClient/ControlBarScheme.h"
-#include "GameClient/ControlBarSidebar.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
@@ -502,7 +501,7 @@ Bool ControlBar::wantsKeyGridLayout( void ) const
 	// the windows are looked up after initWindows' first layout; update() lays Key Grid out after
 	if( m_rightHUDWindow == NULL || m_contextParent[ CP_COMMAND ] == NULL || m_contextParent[ CP_MASTER ] == NULL )
 		return FALSE;
-	// observers and a defeated player keep the Reforged bar, as under the sidebar
+	// observers and a defeated player keep the Reforged bar, as on the phone
 	if( m_isObserverCommandBar )
 		return FALSE;
 	if( m_controlBarSchemeManager != NULL && m_controlBarSchemeManager->getCurrentSide().compareNoCase( "Observer" ) == 0 )
@@ -583,10 +582,10 @@ void ControlBar::layoutKeyGrid( void )
 	GameWindow *rowsBlock = barWindow( "ControlBarProBlockInputProduction" );
 	if( rowsBlock != NULL )
 	{
-		if( !m_sidebarBlockSaved )
+		if( !m_blockerSaved )
 		{
-			m_sidebarBlockEnabled = BitTest( rowsBlock->winGetStatus(), WIN_STATUS_ENABLED ) ? TRUE : FALSE;
-			m_sidebarBlockSaved = TRUE;
+			m_blockerEnabled = BitTest( rowsBlock->winGetStatus(), WIN_STATUS_ENABLED ) ? TRUE : FALSE;
+			m_blockerSaved = TRUE;
 		}
 		rowsBlock->winEnable( TRUE );
 		placeWindowAt( rowsBlock, moved( kg.rows, d ) );
@@ -643,7 +642,7 @@ void ControlBar::layoutKeyGrid( void )
 	// The worker key stands on the shelf
 	static const char *const hiddenNames[] = { "ButtonIdleInfantry", "ButtonIdleVehicle", "ButtonIdleAircraft", "ButtonSelectArmy" };
 	for( Int i = 0; i < (Int)( sizeof( hiddenNames ) / sizeof( hiddenNames[ 0 ] ) ); i++ )
-		hideForSidebar( barWindow( hiddenNames[ i ] ) );
+		hideForLayout( barWindow( hiddenNames[ i ] ) );
 
 	// what the left panel blocks the world under, for the group panel, InGameUI
 	m_panelRect[ CB_PANEL_LEFT ] = moved( joined( joined( kg.box, kg.shelf ), kg.deck ), d );

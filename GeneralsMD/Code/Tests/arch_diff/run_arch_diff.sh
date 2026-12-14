@@ -77,8 +77,8 @@ set -uo pipefail
 
 SKIP=77
 
-here="$(cd "$(dirname "$0")" && pwd)"
-code_root="${1:-$(cd "$here/../.." && pwd)}"
+here="$(CDPATH= cd "$(dirname "$0")" && pwd)"
+code_root="${1:-$(CDPATH= cd "$here/../.." && pwd)}"
 work="${2:-${TMPDIR:-/tmp}/zhr-arch-diff}"
 known="$here/known_differences.txt"
 
@@ -89,6 +89,7 @@ mkdir -p "$work"
 
 # --- can this machine do the job at all? -----------------------------------------------------
 command -v clang++ >/dev/null 2>&1 || skip "no clang++ on PATH"
+command -v perl >/dev/null 2>&1 || skip "no Perl on PATH to bound the runtime canaries"
 
 probe="$here/arch_probe.cpp"
 [ -e "$probe" ] || { echo "[arch-diff] ERROR: $probe is missing"; exit 1; }
@@ -102,10 +103,19 @@ clang -arch x86_64 "$work/canary_x86.c" -o "$work/canary_x86" 2>/dev/null \
   || skip "this clang cannot target x86_64 (no cross toolchain)"
 clang -arch arm64  "$work/canary_arm.c" -o "$work/canary_arm" 2>/dev/null \
   || skip "this clang cannot target arm64"
-"$work/canary_x86" >/dev/null 2>&1 \
-  || skip "x86_64 binaries do not run here (Rosetta 2 is not installed)"
-"$work/canary_arm" >/dev/null 2>&1 \
-  || skip "arm64 binaries do not run here"
+
+# A stalled Rosetta launch must not leave this capability check waiting forever.
+run_canary() {
+  local binary="$1" architecture="$2" failure="$3" status
+  perl -e 'alarm 10; exec @ARGV' "$binary" >/dev/null 2>&1 && return 0
+  status=$?
+  if [ "$(kill -l "$status" 2>/dev/null)" = ALRM ]; then
+    skip "$architecture runtime did not respond within 10 seconds"
+  fi
+  skip "$failure (canary exit $status)"
+}
+run_canary "$work/canary_x86" x86_64 "x86_64 binaries do not run here; check Rosetta 2"
+run_canary "$work/canary_arm" arm64 "arm64 binaries do not run here"
 
 # --- what the probe can reach today ----------------------------------------------------------
 # dettrig.cpp still needs two spellings the Microsoft CRT provides and clang does not.  Both are

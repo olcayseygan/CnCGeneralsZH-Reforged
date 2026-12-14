@@ -246,8 +246,8 @@ namespace UIStyle
 		* general, Random and anything else keeps armyPortrait. */
 	const Image *factionPortrait( const PlayerTemplate *army );
 	/// image scaled to cover the box, keeping its shape, the overflow cut off: sideways evenly, from the
-	/// top a quarter of it, so a portrait keeps its head.  within, when given, is a clip the caller holds:
-	/// the picture stays inside it too, and it is the clip again afterwards (else clipping goes off)
+	/// top a quarter of it, so a portrait keeps its head.  within, when given, bounds the picture too.
+	/// Clipping is off afterwards either way
 	void coverImage( const Image *image, Int x, Int y, Int width, Int height, const IRegion2D *within = NULL );
 	/// a rating to two decimals, the language's way: 22.70, and 22,70 in Turkish, German, French,
 	/// Russian and Ukrainian; sign puts a + before a rise, for a change.  Never "-0.00".

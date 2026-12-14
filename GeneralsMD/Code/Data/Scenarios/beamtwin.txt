@@ -1,0 +1,30 @@
+# Two Particle Cannons fired into a GLA base on Twilight Flame, for the cannon's looks and their cost:
+# EA's Uplink (white beam) at the command centre and the Superweapon General's (pink) 400 north of
+# it, both at frame 60, so the dish, the launch and two beams burning through buildings and moving
+# vehicles are all on screen in one run. The Easy AI leaves the beams on EA's S curve, so they sweep.
+# Same seats, map and seed as beambase. Cost run (drawn, Reforged look, the pcfilm camera):
+#
+#   generals.exe -quickstart -noshellmap -observer -multiInstance -noFPSLimit -win -xres 1920 -yres 1080
+#     -map "Maps\Twilight Flame\Twilight Flame.map" -autoskirmish 2 -aidiff easy
+#     -side 0 FactionGLA -side 1 FactionAmerica -seed 7 -maxframes 480 -scenario beamtwin
+#     -cinema pcfilm -logPrefix pccost_
+#
+# Add -video 0 480 <name> for the film. The uplinks land at (1733,4405) and (1983,4405).
+
+10    spawn      1  AmericaParticleCannonUplink        1   start1:0:200
+10    spawn      1  SupW_AmericaParticleCannonUplink   1   start1:250:200
+10    spawn      1  AmericaPowerPlant                  6   start1:-260:40    90
+10    spawn      1  AmericaPowerPlant                  4   start1:0:-260     90
+
+20    spawn      0  GLAPalace                          1   start0:260:0
+20    spawn      0  GLAArmsDealer                      1   start0:0:260
+20    spawn      0  GLABarracks                        1   start0:0:-240
+20    spawn      0  GLASupplyStash                     2   start0:240:240    180
+20    spawn      0  GLATunnelNetwork                   1   start0:-220:-220
+20    spawn      0  GLATankScorpion                    8   start0:-400:120   30
+20    spawn      0  GLAVehicleTechnical                6   start0:-400:-120  30
+
+60    move       0  GLATankScorpion                        start0:400:120
+60    move       0  GLAVehicleTechnical*                   start0:400:-120
+60    power      1  AmericaParticleCannonUplink        start0
+60    power      1  SupW_AmericaParticleCannonUplink   start0:0:400

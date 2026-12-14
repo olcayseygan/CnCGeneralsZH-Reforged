@@ -34,6 +34,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "Common/MessageStream.h"
+#include "Common/NameKeyGenerator.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Upgrade.h"
 #include "GameClient/GameText.h"
@@ -41,7 +42,7 @@
 #include "GameClient/Display.h"
 #include "GameClient/Drawable.h"
 
-extern IRegion2D SidebarWellInset( const IRegion2D &cell, Real k, Int side, Int foot );	// ControlBarSidebarLayout.cpp
+extern IRegion2D ControlBar_wellInset( const IRegion2D &cell, Real k, Int side, Int foot );	// ControlBarLayout.cpp
 #include "GameClient/GameClient.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GameWindow.h"
@@ -207,17 +208,14 @@ void ControlBar::updateMultiSelectStrip( void )
 	setPortraitByObject( NULL );
 
 	//
-	// The sidebar's card keeps its portrait in the medallion: the focused type's, with how many of it
-	// are selected, and still no upgrades.  Its tray holds six types; a selection of more shows the
-	// first six and the focus keys still reach the rest
+	// The phone's card keeps its portrait in the medallion: the focused type's, with how many of it
+	// are selected, and still no upgrades.  Its tray holds what fits; a selection of more shows the
+	// first ones and the focus keys still reach the rest
 	//
-	const Bool sidebar = isSidebarLayout();
-	if( sidebar )
-	{
-		const ThingTemplate *focused = m_multiSelectGroupTemplate[ m_multiSelectFocus ];
-		setPortraitByImage( focused->getSelectedPortraitImage() ? focused->getSelectedPortraitImage() : focused->getButtonImage() );
-		GadgetButtonSetCount( m_rightHUDCameoWindow, m_multiSelectGroupSize[ m_multiSelectFocus ] );
-	}
+	// The phone's strip shows each type on a chip of its own, the first HUD_PHONE_STRIP_CHIPS of them; the
+	// focus keys still reach the rest
+	const Bool card = hasSelectionCard();
+	const Int trayCells = HUD_PHONE_STRIP_CHIPS;
 
 	// one cell per selected type with its count; the focused type is the lit one, the rest
 	// wear the darkened overlay state.  A cell is drawn from the portrait art, as large as the
@@ -228,13 +226,13 @@ void ControlBar::updateMultiSelectStrip( void )
 		if( win == NULL )
 			continue;
 
-		if( (Int)i < m_multiSelectGroupCount && ( !sidebar || (Int)i < HUD_TRAY_CELLS ) )
+		if( (Int)i < m_multiSelectGroupCount && ( !card || (Int)i < trayCells ) )
 		{
 			const ThingTemplate *type = m_multiSelectGroupTemplate[ i ];
 			win->winHide( FALSE );
 			win->winSetEnabledImage( 0, type->getSelectedPortraitImage() ? type->getSelectedPortraitImage() : type->getButtonImage() );
 			win->winEnable( (Int)i == m_multiSelectFocus );
-			GadgetButtonSetCount( win, m_multiSelectGroupSize[ i ] );
+			GadgetButtonSetCount( win, card ? 0 : m_multiSelectGroupSize[ i ] );		// the phone's chip stamps its own
 		}
 		else
 			win->winHide( TRUE );
@@ -251,6 +249,30 @@ static void portraitBarTooltip( GameWindow *window, WinInstanceData *instData, U
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The phone tray's queue cell that shows and holds an entry at screen (x, y), or NULL.  The right
+	* HUD stands over the card and so over the queue's window: a tap meant for a cell comes here first.
+	* The hit is the tray's whole 48 dp key (hud.trayCells), not the 5:4 cameo fitted inside it, so a
+	* tap on the key's margin is the cell's too and never falls through to the world. */
+//-------------------------------------------------------------------------------------------------
+static GameWindow *queueCellAt( const HudLayoutRects &hud, Int x, Int y )
+{
+	for( Int i = 0; i < MAX_BUILD_QUEUE_BUTTONS && i < hud.trayCellCount; i++ )
+	{
+		const IRegion2D &key = hud.trayCells[ i ];
+		if( x < key.lo.x || x >= key.hi.x || y < key.lo.y || y >= key.hi.y )
+			continue;
+		AsciiString name;
+		name.format( "ControlBar.wnd:ButtonQueue%02d", i + 1 );
+		GameWindow *cell = TheWindowManager->winGetWindowFromId( NULL, TheNameKeyGenerator->nameToKey( name ) );
+		GameWindow *queue = cell != NULL ? cell->winGetParent() : NULL;
+		if( queue != NULL && !queue->winIsHidden() && !cell->winIsHidden() && TheWindowManager->isEnabled( cell ) )
+			return cell;
+		return NULL;
+	}
+	return NULL;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** The right HUD's input.  A tile that is not the focused type is disabled to wear its darkened
 	* look, so its clicks land here on the parent and never on the tile; the focused tile ignores
 	* them and they come here too.  A press that went down in the world is the selection translator's,
@@ -261,17 +283,31 @@ static void portraitBarTooltip( GameWindow *window, WinInstanceData *instData, U
 //-------------------------------------------------------------------------------------------------
 WindowMsgHandledType ControlBar_portraitBarInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
-	// the sidebar's card is its bounds: the world shows above the label plate, beside the medallion's
-	// top, and a click there is the world's
-	if( TheControlBar->isSidebarLayout() && msg >= GWM_LEFT_DOWN && msg <= GWM_RIGHT_DRAG )
+	// a phone tray's queue cell under the click: the cell's own press, which takes its entry back (the
+	// last cell, standing for the queue's tail, the last entry)
+	GameWindow *queueCell = NULL;
+	// the phone's strip: a click holds on a chip (a type tile, the portrait) or a queue cell, and between
+	// them it is a command's or the world's
+	if( TheControlBar->hasSelectionCard() && msg >= GWM_LEFT_DOWN && msg <= GWM_RIGHT_DRAG )
 	{
 		HudLayoutRects hud;
 		TheControlBar->getHudLayoutRects( &hud );
 		const Int x = LOLONGTOSHORT( mData1 ), y = HILONGTOSHORT( mData1 );
-		const Bool onMedallion = x >= hud.medallion.lo.x && x < hud.medallion.hi.x && y >= hud.medallion.lo.y && y < hud.medallion.hi.y;
-		const Bool onPlate = x >= hud.labelPlate.lo.x && x < hud.labelPlate.hi.x && y >= hud.labelPlate.lo.y && y < hud.labelPlate.hi.y;
-		if( !onMedallion && !onPlate )
+		const PhoneStripState &strip = ControlBar_phoneStrip();
+		Bool onChip = FALSE;
+		for( Int i = 0; strip.shown && i < strip.strip.split; i++ )
+		{
+			const IRegion2D &chip = strip.strip.items[ i ];
+			onChip = onChip || ( x >= chip.lo.x && x < chip.hi.x && y >= chip.lo.y && y < chip.hi.y );
+		}
+		queueCell = queueCellAt( hud, x, y );
+		if( !onChip && queueCell == NULL )
 			return MSG_IGNORED;
+	}
+	if( queueCell != NULL && msg == GWM_LEFT_UP && !TheSelectionTranslator->isLeftMouseButtonDown() )
+	{
+		TheControlBar->processContextSensitiveButtonClick( queueCell, GBM_SELECTED );
+		return GameWinBlockInput( window, msg, mData1, mData2 );
 	}
 
 	// the click's own position, which the window manager packed into mData1: the cursor's
@@ -279,7 +315,13 @@ WindowMsgHandledType ControlBar_portraitBarInput( GameWindow *window, UnsignedIn
 	// socket's click, a replayed input), and a tile under the cursor rather than the click was
 	// never the one meant
 	if( msg == GWM_LEFT_UP && !TheSelectionTranslator->isLeftMouseButtonDown() )
+	{
 		TheControlBar->clickMultiSelectTile( LOLONGTOSHORT( mData1 ), HILONGTOSHORT( mData1 ) );
+		// the phone's chip, cut to its type, takes the rest of that type on the screen, a second tap the map
+		// (the select-matching key's own window); with Shift a chip leaves the selection instead
+		if( TheControlBar->isPhoneLayout() && !TheKeyboard->isShift() )
+			TheMessageStream->appendMessage( GameMessage::MSG_META_SELECT_MATCHING_UNITS );
+	}
 	return GameWinBlockInput( window, msg, mData1, mData2 );
 }
 
@@ -288,17 +330,25 @@ WindowMsgHandledType ControlBar_portraitBarInput( GameWindow *window, UnsignedIn
 	* MSG_REMOVE_FROM_SELECTED_GROUP for the logic's group and deselectDrawable for the client's.
 	* A plain click removes every other type, shift and a click removes the clicked one. */
 //-------------------------------------------------------------------------------------------------
-Bool ControlBar::clickMultiSelectTile( Int x, Int y )
+Int ControlBar::multiSelectTileAt( Int x, Int y ) const
 {
 	if( m_currContext != CB_CONTEXT_MULTI_SELECT )
-		return FALSE;
-
+		return -1;
 	for( Int group = 0; group < m_multiSelectGroupCount && group < (Int)m_multiSelectTiles.size(); group++ )
 	{
 		GameWindow *tile = m_multiSelectTiles[ group ];
-		if( tile == NULL || tile->winIsHidden() || !tile->winPointInWindow( x, y ) )
-			continue;
+		if( tile != NULL && !tile->winIsHidden() && tile->winPointInWindow( x, y ) )
+			return group;
+	}
+	return -1;
+}
 
+//-------------------------------------------------------------------------------------------------
+Bool ControlBar::clickMultiSelectTile( Int x, Int y )
+{
+	const Int group = multiSelectTileAt( x, y );
+	if( group >= 0 )
+	{
 		const ThingTemplate *clicked = m_multiSelectGroupTemplate[ group ];
 		const Bool dropClicked = TheKeyboard->isShift();
 		// a copy: deselectDrawable takes each one out of the list being walked
@@ -381,18 +431,8 @@ void ControlBar::layoutMultiSelectTiles( Int count )
 	Int cellW = hudSize.x / n;
 	Int cellH = hudSize.y / n;
 
-	// The sidebar's card has a tray on its label plate (HudLayoutRects::trayCells): tile i is cell i,
-	// left to right, the types past its six are not shown (updateMultiSelectStrip)
-	HudLayoutRects hud;
-	ICoord2D hudAt = { 0, 0 };
-	const Bool sidebar = isSidebarLayout();
-	if( sidebar )
-	{
-		getHudLayoutRects( &hud );
-		m_rightHUDWindow->winGetScreenPosition( &hudAt.x, &hudAt.y );
-		cellW = hud.trayCells[ 0 ].width();
-		cellH = hud.trayCells[ 0 ].height();
-	}
+	// the phone's strip has a chip for each type it shows (updateMultiSelectStrip), laid every frame
+	const Bool card = hasSelectionCard();
 
 	// the tiles' clicks reach the HUD itself, see portraitBarInput
 	m_rightHUDWindow->winSetInputFunc( ControlBar_portraitBarInput );
@@ -415,15 +455,8 @@ void ControlBar::layoutMultiSelectTiles( Int count )
 		GameWindow *tile = m_multiSelectTiles[ i ];
 		if( tile == NULL )
 			continue;
-		if( sidebar )
-		{
-			// in the art's well, 2 in from every edge, at the cameo's 5:4
-			const IRegion2D cell = HudFitAspect( SidebarWellInset( hud.trayCells[ MIN( i, (Int)HUD_TRAY_CELLS - 1 ) ], hud.scale, 2, 2 ),
-				HUD_CAMEO_ART_W, HUD_CAMEO_ART_H );
-			tile->winSetPosition( cell.lo.x - hudAt.x, cell.lo.y - hudAt.y );
-			tile->winSetSize( cell.width(), cell.height() );
-			continue;
-		}
+		if( card )
+			continue;	// a chip of the strip each, laid every frame (layoutPhoneStrip)
 		Int col = i % n;
 		Int row = i / n;
 		tile->winSetPosition( col * cellW + 1, row * cellH + 1 );

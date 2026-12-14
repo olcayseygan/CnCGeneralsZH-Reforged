@@ -1504,7 +1504,7 @@ Object *AI::findClosestEnemy( const Object *me, Real range, UnsignedInt qualifie
 
 	/* The late filters answer one yes or no together, so they can run cheapest first, with the line of
 		 sight, two line walks across terrain and pathfind cells, last. A ground unit's search runs out to
-		 twice its reach for the high ground (getNextMoodTarget), and the elevated reach filter throws most
+		 half again its reach for the high ground (getNextMoodTarget), and the elevated reach filter throws most
 		 of that ring away for the price of a distance; it used to do so after the walks.
 		 Two of them can leave state behind. The fog filter's shroud query records what each player has
 		 seen (PartitionData::getShroudedStatus), so with UNFOGGED it is asked of exactly the objects it

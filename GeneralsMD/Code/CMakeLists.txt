@@ -40,6 +40,36 @@ else()
   endif()
 endif()
 
+# Optional fixed scheduling target for experiments on Apple silicon. Keep the
+# compiler's default when unset so release builds do not depend on the build Mac.
+if(ZH_PLATFORM_MACOS)
+  set(ZH_MACOS_TUNE_CPU "" CACHE STRING "Explicit Apple silicon scheduling target (apple-m1 through apple-m5)")
+  if(NOT "${ZH_MACOS_TUNE_CPU}" STREQUAL "")
+    if(NOT ZH_MACOS_TUNE_CPU MATCHES "^apple-m[1-5]$")
+      message(FATAL_ERROR "ZH_MACOS_TUNE_CPU must be empty or apple-m1 through apple-m5.")
+    endif()
+
+    set(_zh_macos_arch "${CMAKE_OSX_ARCHITECTURES}")
+    if("${_zh_macos_arch}" STREQUAL "")
+      set(_zh_macos_arch "${CMAKE_SYSTEM_PROCESSOR}")
+    endif()
+    if(NOT _zh_macos_arch MATCHES "^(arm64|aarch64)$")
+      message(FATAL_ERROR "ZH_MACOS_TUNE_CPU requires a single arm64 macOS target.")
+    endif()
+
+    include(CheckCCompilerFlag)
+    include(CheckCXXCompilerFlag)
+    set(_zh_macos_tune_flag "-mtune=${ZH_MACOS_TUNE_CPU}")
+    string(MAKE_C_IDENTIFIER "ZH_HAS_${ZH_MACOS_TUNE_CPU}_TUNING" _zh_macos_tune_check)
+    check_c_compiler_flag("${_zh_macos_tune_flag}" "${_zh_macos_tune_check}_C")
+    check_cxx_compiler_flag("${_zh_macos_tune_flag}" "${_zh_macos_tune_check}_CXX")
+    if(NOT ${_zh_macos_tune_check}_C OR NOT ${_zh_macos_tune_check}_CXX)
+      message(FATAL_ERROR "Both C and C++ compilers must support ${_zh_macos_tune_flag}.")
+    endif()
+    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:${_zh_macos_tune_flag}>")
+  endif()
+endif()
+
 # The other half of the split.  A target that only Windows can build is gated out below; a target
 # whose sources do not compile under clang *yet* is a different thing, and this is it.  Those stay
 # defined on macOS, so that tasks B1-B6 have something to drive with --target and see real errors
@@ -1247,12 +1277,18 @@ list(FILTER ZH_FORK_TEXTURES INCLUDE REGEX "\\.([tT][gG][aA]|[dD][dD][sS])$")
 # The touch HUD's sheets a side (experiments/android-touch-mockups/sides.py): names of the fork's own, so a loose copy
 # draws without the list, and art only the phone's HUD shows; kept out so the INI CRC stays the desktop's.
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedHudTouch(Plates|Keys|Promote)(America|China|Gla)\\.dds$")
+# The Android twin-thumb HUD a side (Tools/hud_touch_android.py): the same, drawn only under -touch.
+list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedHudTouchAndroid(America|China|Gla)[0-9]+\\.dds$")
+# The phone's ribbon-and-drawer PC bar a side (Tools/hud_touch_pc.py): the same, drawn only under -touch pc.
+list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedHudTouchPc(America|China|Gla)[0-9]+\\.dds$")
 # The lobbies' platform marks (Tools/platform_icons.py): a name of the fork's own, drawn only before a player's name in
 # the menus, so a build without them still joins one with them.
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedPlatforms\\.tga$")
 # The versus load screen's hillside (LSScene.w3d and its LSGround* textures): names of the fork's own, drawn only
 # while a match loads, so a build without them still joins one with them (checksumModels skips LSScene too).
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^[Ll][Ss][Gg][Rr][Oo][Uu][Nn][Dd].*\\.([tT][gG][aA]|[dD][dD][sS])$")
+# The touch first-run question's two match shots (Tools/layout_cards.py): a name of the fork's own, drawn only on that menu card.
+list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedLayoutCards\\.tga$")
 list(SORT ZH_FORK_TEXTURES)
 set(ZH_FORK_TEXTURE_LINES "")
 foreach(_zh_texture IN LISTS ZH_FORK_TEXTURES)
@@ -1415,10 +1451,21 @@ foreach(name test_premain_strings test_premain_unicode)
   add_test(NAME ${name} COMMAND ${name})
 endforeach()
 target_compile_definitions(test_premain_unicode PRIVATE ZH_PREMAIN_UNICODE_FIRST)
+# More strings sharing one buffer than its 16-bit reference count holds: the real strings and memory
+# manager, as above.  See Tests/test_string_shares.cpp.
+add_executable(test_string_shares ${CMAKE_CURRENT_SOURCE_DIR}/Tests/test_string_shares.cpp
+  ${GE}/Source/Common/System/GameMemory.cpp ${GE}/Source/Common/System/MemoryInit.cpp
+  ${GE}/Source/Common/System/UnicodeString.cpp ${GE}/Source/Common/System/AsciiString.cpp
+  ${GE}/Source/Common/System/WideCharFns.cpp)
+target_include_directories(test_string_shares PRIVATE $<TARGET_PROPERTY:gameengine,INCLUDE_DIRECTORIES>)
+target_compile_definitions(test_string_shares PRIVATE $<TARGET_PROPERTY:gameengine,COMPILE_DEFINITIONS>)
+set_target_properties(test_string_shares PROPERTIES CXX_STANDARD 17)
+target_link_libraries(test_string_shares PRIVATE ${ZH_ZHIO_LIBS})
+add_test(NAME test_string_shares COMMAND test_string_shares)
 # GCC's eager vtables name ~AudioEventRTS from these three; they link the real memory manager and strings,
 # so only the audio event is stubbed (Tests/gcc_eager_vtable_stubs.cpp).  POSIX only: MSVC names none of it.
 if(ZH_PLATFORM_POSIX)
-  foreach(name gametext_csf test_premain_strings test_premain_unicode)
+  foreach(name gametext_csf test_premain_strings test_premain_unicode test_string_shares)
     target_sources(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Tests/gcc_eager_vtable_stubs.cpp)
     target_compile_definitions(${name} PRIVATE ZH_EAGER_VTABLE_STUB_NO_POOL)
   endforeach()
@@ -1427,7 +1474,7 @@ endif()
 # way of linking its new and delete first).  These tests build GameMemory.cpp themselves and link no
 # GameEngine.lib, so they drop that request (W2).
 if(MSVC)
-  foreach(name gametext_csf test_premain_strings test_premain_unicode)
+  foreach(name gametext_csf test_premain_strings test_premain_unicode test_string_shares)
     target_link_options(${name} PRIVATE /NODEFAULTLIB:GameEngine.lib $<$<CONFIG:Debug>:/NODEFAULTLIB:GameEngineDebug.lib>)
   endforeach()
 endif()
@@ -2576,6 +2623,8 @@ target_include_directories(test_observerhud PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/
 # GameClient/GrownRadarSize.h: how tall Minimap Size draws the radar in a side's frame.
 add_lib_test(test_grown_radar)
 target_include_directories(test_grown_radar PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngine/Include)
+# Lib/ArabicText.h: typed Arabic joined and laid right to left for the renderer (GitHub #321).
+add_lib_test(test_arabic_text)
 # W3DDevice/GameClient/TerrainSubdivide.h: the subdivided ground through the samples, near the plane.
 add_lib_test(test_terrain_subdivide)
 target_include_directories(test_terrain_subdivide PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Include)
@@ -2758,7 +2807,7 @@ endif()  # ZH_PLATFORM_WINDOWS - Windows-only support library tests
 # each what it lacks; outside _DEBUG it compiles to nothing, so a Release link is unchanged.
 if(MSVC)
   foreach(name test_wwlib test_wwmath test_smooth_motion wwmath_selfcheck test_wwsaveload test_wwutil
-               test_ww3d2 gametext_csf test_premain_strings test_premain_unicode)
+               test_ww3d2 gametext_csf test_premain_strings test_premain_unicode test_string_shares)
     if(TARGET ${name})
       target_sources(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Tests/debug_build_stubs.cpp)
     endif()
@@ -2773,12 +2822,13 @@ if(MSVC)
     target_sources(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Tests/debug_build_stubs.cpp)
   endforeach()
   foreach(name widechar_crc_gate widechar_file_selfcheck widechar_format_selfcheck gametext_csf
-               test_premain_strings test_premain_unicode)
+               test_premain_strings test_premain_unicode test_string_shares)
     target_compile_definitions(${name} PRIVATE ZH_DEBUG_STUBS_CRASH)
   endforeach()
   target_compile_definitions(gametext_csf PRIVATE ZH_DEBUG_STUBS_GAMEMEMORY)
   target_compile_definitions(test_premain_strings PRIVATE ZH_DEBUG_STUBS_GAMEMEMORY ZH_DEBUG_STUBS_GLOBALDATA)
   target_compile_definitions(test_premain_unicode PRIVATE ZH_DEBUG_STUBS_GAMEMEMORY ZH_DEBUG_STUBS_GLOBALDATA)
+  target_compile_definitions(test_string_shares PRIVATE ZH_DEBUG_STUBS_GAMEMEMORY ZH_DEBUG_STUBS_GLOBALDATA)
 endif()
 
 # Phase 3 checkpoint: boots the memory manager, name keys and file system, then

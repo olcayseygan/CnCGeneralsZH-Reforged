@@ -1,0 +1,16 @@
+# Seconds on the command bar's buttons (GitHub issue 320): an American base with a war factory and the
+# command center queueing tanks and dozers, and the paradrop fired once so its general's power button
+# counts down. Drive it with -control: pick AmericaWarFactory, then AmericaCommandCenter, and take a
+# screenshot each time. The build button, the queue over the portrait and the production list over
+# the radar read the same seconds; the paradrop button and its shortcut read the same countdown.
+#
+#   generals.exe -win -xres 1280 -yres 720 -quickstart -noshellmap -multiInstance
+#     -map "Maps\Tournament Desert\Tournament Desert.map" -autoskirmish 2 -takeover
+#     -side 0 FactionAmerica -side 1 FactionGLA -seed 1 -startingcash 50000
+#     -scenario btnsecs -control 8796 -logPrefix btnsecs_
+10    spawn      0  AmericaPowerPlant               2   start0:-260:40    90
+10    spawn      0  AmericaWarFactory               1   start0:0:-320
+20    purchase   0  SCIENCE_Paradrop1
+40    produce    0  AmericaWarFactory               AmericaTankCrusader 3
+40    produce    0  AmericaCommandCenter            AmericaVehicleDozer 4
+60    power      0  AmericaCommandCenter            start1  SuperweaponParadropAmerica

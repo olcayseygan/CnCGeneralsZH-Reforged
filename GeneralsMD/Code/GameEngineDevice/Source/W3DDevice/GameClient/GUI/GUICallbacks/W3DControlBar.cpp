@@ -38,12 +38,16 @@
 #include "GameClient/Display.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/GameFont.h"
+#include "GameClient/GameText.h"
+#include "Common/NameKeyGenerator.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/ControlBarScheme.h"
-#include "GameClient/ControlBarSidebar.h"
 #include "GameClient/Image.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/TouchControls.h"
+#include "GameClient/TouchUI.h"
+#include "GameClient/UIStyle.h"
 #include "GameClient/VideoPlayer.h"
 #include "GameLogic/GameLogic.h"
 #include "Common/LogicThread.h"
@@ -123,13 +127,6 @@ static void readPowerForDraw( const Player *player, Int &production, Int &consum
 	consumption = player->getEnergy()->getConsumption();
 }
 
-/// the Red Alert style layout is on screen (docs/plans/HUD-SIDEBAR-LAYOUT.md); observers, replays and a
-/// defeated player keep Classic, which isSidebarLayout says
-static Bool sidebarLayoutOn( void )
-{
-	return TheGlobalData && TheGlobalData->m_hudLayout == HUD_LAYOUT_SIDEBAR && TheControlBar && TheControlBar->isSidebarLayout();
-}
-
 //-------------------------------------------------------------------------------------------------
 void W3DCameoMovieDraw( GameWindow *window, WinInstanceData *instData )
 {
@@ -181,6 +178,23 @@ void W3DLeftHUDDraw( GameWindow *window, WinInstanceData *instData )
 		TheRadar->draw( pos.x + 1, pos.y + 1, size.x - 2, size.y - 2 );
 
 	}  // end else if
+	else if( TheControlBar != NULL && TheControlBar->isPhoneLayout() )
+	{
+		// the phone's minimap stays in its frame without a radar: the ground's own picture at a third of its
+		// light, and the lamp's word saying why there is nothing on it
+		ICoord2D pos, size, ul, lr;
+		window->winGetScreenPosition( &pos.x, &pos.y );
+		window->winGetSize( &size.x, &size.y );
+		TheRadar->findDrawPositions( pos.x + 1, pos.y + 1, size.x - 2, size.y - 2, &ul, &lr );
+		if( TheRadar->drawTerrain( ul.x, ul.y, lr.x, lr.y, FALSE ) )
+			TheDisplay->drawFillRect( pos.x + 1, pos.y + 1, size.x - 2, size.y - 2, GameMakeColor( 4, 8, 10, 166 ) );
+		const Real perDp = TouchUI_pixelsPerDpOn( TheDisplay->getWidth(), TheDisplay->getHeight() );
+		const Int band = REAL_TO_INT_FLOOR( 18.0f * perDp + 0.5f );
+		const IRegion2D lamp = { { pos.x, pos.y + ( size.y - band ) / 2 }, { pos.x + size.x, pos.y + ( size.y + band ) / 2 } };
+		TheDisplay->drawFillRect( lamp.lo.x, lamp.lo.y, lamp.width(), lamp.height(), GameMakeColor( 0, 0, 0, 170 ) );
+		ControlBar_drawTouchText( PHONE_WORD_SLOTS - 1, UIStyle::capitals( TheGameText->fetch( "GUI:TouchNoRadar" ) ), lamp,
+			GameMakeColor( 238, 76, 60, 255 ), 13.0f, FALSE );
+	}
 
 
 }  // end W3DLeftHUDDraw
@@ -548,8 +562,7 @@ void W3DPowerDrawA( GameWindow *window, WinInstanceData *instData )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The Red Alert style layout's power rail down the sidebar's left edge (HudLayoutRects::powerRail),
-	* Red Alert's power bar: blocks from the foot on one linear scale whose top is a quarter over the
+/** Key Grid's power rail stood on end in its spine, after Red Alert's power bar: blocks from the foot on one linear scale whose top is a quarter over the
 	* larger of production and consumption, so the two always stand at a readable height against each
 	* other.  The rail is lit up to the production; the part of it in use, up to the consumption, in
 	* the state's colour (green, yellow within PowerBarYellowRange of the limit, red past it), the part
@@ -584,13 +597,8 @@ void W3DPowerDrawV( GameWindow *window, WinInstanceData *instData )
 	const Bool blinkOn = ( Clock_Milliseconds() / 250 ) % 2 == 0;
 	const Color shortfall = blinkOn ? GameMakeColor( 255, 70, 50, 255 ) : GameMakeColor( 90, 20, 16, 255 );
 
-	// the side's sidebar plate has the rail's channel sunk in it; without the plate the rail gets a
-	// dark well of its own
+	// Key Grid's spine has the rail's channel sunk in it
 	const Int bottom = pos.y + size.y;
-	const Bool channel = Sidebar_image( "Plate" ) != NULL;
-	if( !channel )
-		TheDisplay->drawFillRect( pos.x, pos.y, size.x, size.y, GameMakeColor( 6, 8, 10, 220 ) );
-	const Int inset = channel ? 0 : 1;
 
 	// in blocks as Red Alert's is, 4 high with a 1 gap at 1080, from the foot
 	const Real k = TheDisplay->getHeight() / 1080.0f;
@@ -610,7 +618,7 @@ void W3DPowerDrawV( GameWindow *window, WinInstanceData *instData )
 			c = spare;
 		else if( each < used )
 			c = shortfall;
-		TheDisplay->drawFillRect( pos.x + inset, bottom - each * pitch - blockH, size.x - 2 * inset, blockH, c );
+		TheDisplay->drawFillRect( pos.x, bottom - each * pitch - blockH, size.x, blockH, c );
 	}
 
 	// the production's cap: a light bar, 2 high at 1080, over its top block
@@ -851,244 +859,414 @@ static const Image *plateImage( const ControlBarPlate *plate )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** A steel panel of the Red Alert style layout: a flat face with a 1 px bevel, lit along the top and
-	* left and shaded along the bottom and right, or turned the other way for a well sunk into it. */
+/** The phone's C look, Tools/hud_touch_pc.py's pieces (TouchP<Piece><Side>), each drawn with its body's
+	* top left on its HudLayoutForPhone rect (ControlBar_drawTouchPiece).  The pieces reach past their
+	* bodies on the sides facing the world and off the screen, so none needs a clip. */
 //-------------------------------------------------------------------------------------------------
-static void drawSteelPanel( const IRegion2D &r, Color face, Bool sunk )
+namespace
 {
-	const Int w = r.hi.x - r.lo.x, h = r.hi.y - r.lo.y;
-	if( w <= 2 || h <= 2 )
-		return;
-	const Color light = GameMakeColor( 132, 140, 148, 255 );
-	const Color shade = GameMakeColor( 14, 16, 18, 255 );
-	const Color top = sunk ? shade : light, foot = sunk ? light : shade;
-	TheDisplay->drawFillRect( r.lo.x, r.lo.y, w, h, face );
-	TheDisplay->drawFillRect( r.lo.x, r.lo.y, w, 1, top );
-	TheDisplay->drawFillRect( r.lo.x, r.lo.y, 1, h, top );
-	TheDisplay->drawFillRect( r.lo.x, r.hi.y - 1, w, 1, foot );
-	TheDisplay->drawFillRect( r.hi.x - 1, r.lo.y, 1, h, foot );
-}
-
-//-------------------------------------------------------------------------------------------------
-/** A plate designed `designLength` along the run and `designSide` across it, over `r` at the layout's
-	* k, so its pixels stay square however long `r` is: the head, design [0, head) along the run, from
-	* r's start, the tail, [tail, designLength), to r's end, and the band between them repeated, the
-	* last copy cut.  At the design's own length that is the plate drawn once, whole.  Along x for the
-	* strip (a 21:9 strip is longer than 1600:64, a 4:3 one shorter), along y for the sidebar (a screen
-	* narrower than 1328:1080 shrinks k by its width and leaves the sidebar taller than 1080k).  The
-	* slices are in design pixels, so a sheet cut at twice the size slices the same. */
-//-------------------------------------------------------------------------------------------------
-static void drawPlateRun( const Image *image, const IRegion2D &r, Real k, Bool alongX, Int designLength, Int designSide,
-													Int head, Int tail )
-{
-	if( r.width() <= 0 || r.height() <= 0 )
-		return;
-	// a plate of another shape than the design the slices were measured on goes on whole, as it used to
-	const Int artLength = alongX ? image->getImageWidth() : image->getImageHeight();
-	const Int artSide = alongX ? image->getImageHeight() : image->getImageWidth();
-	const Int skew = artLength * designSide - artSide * designLength;
-	if( k <= 0.0f || artLength <= 0 || artSide <= 0 || skew > designLength || -skew > designLength
-			|| head <= 0 || tail - head < 3 || tail >= designLength )
+	const Real PHONE_SLOT_GAP_DP = 4.0f;			///< a strip slot past its key (HudPhoneStripLayout)
+	const Real PHONE_STRIP_ROW_DP = 6.0f;			///< the strip's plate past its key row
+	const Real PHONE_LAMP_X_DP = 120.0f;				///< the keel's amber lamp socket's left (KEEL_LAMPS 126 - 6), red 16 on
+	const Real PHONE_LAMP_STEP_DP = 16.0f;
+	const Real PHONE_LAMP_Y_DP = 31.0f;
+	const Real PHONE_BUILD_BAND_DP = 18.0f;			///< BUILD's word band at its foot
+	const Real PHONE_BAND_FOOT_DP = 4.0f;			///< a key's word band over its foot
+	const Real PHONE_KEY_FACE_DP = 4.0f;				///< a key's glass inside its frame (hud_touch_pc.py key's fi)
+	const Real PHONE_WORD_SIDE_DP = 4.0f;			///< a strip key's word off its frame's sides
+	const Real PHONE_RANK_MIDDLE_X_DP = 28.0f, PHONE_RANK_MIDDLE_Y_DP = 13.0f;	///< the general key's ribbon's middle (key's rib)
+	const Int PHONE_RANK_STARS_MOST = 5;				///< the general's top rank: five stars fill the ribbon between its tails
+	const Real PHONE_MEDALLION_DP = 24.0f;			///< the points medallion, on the general key's lower right
+	const Real PHONE_PIP_DP = 20.0f;					///< a count's pip: idle workers, ready powers
+	const Real PHONE_KEEL_GLA_W_DP = 136.0f, PHONE_KEEL_GLA_H_DP = 40.0f;	///< the GLA's keel, the money alone
+	const Real PHONE_KEEL_GLASS_X_DP = 9.0f, PHONE_KEEL_GLASS_Y_DP = 5.0f, PHONE_KEEL_TEXT_FOOT_DP = 32.0f;
+	const Real PHONE_MONEY_DP = 20.0f;				///< the keel's figure
+	const Color PHONE_GOLD = GameMakeColor( 242, 194, 48, 255 );
+	const Color PHONE_SHORT = GameMakeColor( 238, 76, 60, 255 );
+	const Color PHONE_INK = GameMakeColor( 240, 236, 220, 255 );
+	const Color PHONE_DARK_INK = GameMakeColor( 28, 20, 6, 255 );
+	const Real PHONE_GAUGE_HEADROOM = 1.25f;			///< the gauge's full track past the larger of output and load
+	const Real PHONE_NOTCH_HALF_DP = 2.0f;			///< the Notch piece (4 x 6), inside the 6 dp track, clear of the figure
+	const Real PHONE_INCOME_DP = 9.0f;				///< the green "+75" at the glass's top right: a 12 dp em
+	const Real PHONE_INCOME_W_DP = 44.0f, PHONE_INCOME_H_DP = 14.0f, PHONE_INCOME_GAP_DP = 2.0f;
+	const UnsignedInt PHONE_INCOME_SHOWN_SECONDS = 3;	///< how long a rise in the money stays up, wall seconds
+	const Color PHONE_INCOME_INK = GameMakeColor( 150, 240, 140, 255 );
+	const Real PHONE_RANK_STAR_DP = 7.0f;				///< a rank star on the general's ribbon (RankStar), one a rank
+	const Color PHONE_GAUGE_TRACK = GameMakeColor( 14, 46, 22, 255 );
+	const Color PHONE_GAUGE_GREEN = GameMakeColor( 96, 220, 92, 255 );
+	const Color PHONE_GAUGE_AMBER = GameMakeColor( 255, 160, 0, 255 );
+	const Color PHONE_GAUGE_RED = GameMakeColor( 238, 76, 60, 255 );
+	enum
 	{
-		TheDisplay->drawImage( image, r.lo.x, r.lo.y, r.hi.x, r.hi.y );
-		return;
-	}
-	// along the run in HudLayoutForScreen's own rounding (HudMapper::len), so the painted wells and
-	// glass land on the windows it placed; across, the plate fills r
-	auto len = [ k ]( Int design ) { return (Int)( design * k + 0.5f ); };
-	const Int start = alongX ? r.lo.x : r.lo.y, end = alongX ? r.hi.x : r.hi.y;
-	const Int whole = len( designLength );
-
-	// the plate with its start at `at` along the run, drawn only over [lo, hi).  drawImage's clipping
-	// turns a quad lying wholly outside the region inside out, so such a slice is not drawn at all
-	auto slice = [ & ]( Int at, Int lo, Int hi )
-	{
-		lo = MAX( lo, at );
-		hi = MIN( hi, at + whole );
-		if( hi <= lo )
-			return;
-		IRegion2D clip = r;
-		if( alongX )
-		{
-			clip.lo.x = lo;
-			clip.hi.x = hi;
-		}
-		else
-		{
-			clip.lo.y = lo;
-			clip.hi.y = hi;
-		}
-		TheDisplay->setClipRegion( &clip );
-		TheDisplay->enableClipping( TRUE );
-		if( alongX )
-			TheDisplay->drawImage( image, at, r.lo.y, at + whole, r.hi.y );
-		else
-			TheDisplay->drawImage( image, r.lo.x, at, r.hi.x, at + whole );
-		TheDisplay->enableClipping( FALSE );
+		WORD_BUILD, WORD_STAMP, WORD_KEY_FIRST, WORD_STAMP_FIRST = WORD_KEY_FIRST + HUD_PHONE_STRIP_ITEMS,
+		WORD_MONEY = WORD_STAMP_FIRST + HUD_PHONE_STRIP_ITEMS, WORD_MONEY_SIGN, WORD_INCOME, WORD_POINTS, WORD_IDLE, WORD_READY,
+		WORD_POWER_CLOCK_FIRST, WORD_END = WORD_POWER_CLOCK_FIRST + HUD_PHONE_POWER_CELLS
 	};
-
-	// a run shorter than head and tail together keeps the tail whole and cuts the head
-	const Int tailAt = MAX( start, end - len( designLength - tail ) );
-	const Int headEnd = MIN( start + len( head ), tailAt );
-	slice( start, start, headEnd );
-
-	// the band: first the plate in its own place, which at the design's length is all of it, then
-	// copies of design [head + 1, tail - 1) end to end, the last one cut.  A design pixel in from each
-	// end, so at a scale between texels the filter never reaches the head's or the tail's last column
-	// (the clock glass's edge was a faint line at every repeat)
-	Int at = start + len( tail ) >= tailAt ? tailAt : start + len( tail - 1 );
-	slice( start, headEnd, at );
-	const Int band = MAX( 1, len( tail - head - 2 ) );
-	for( ; at < tailAt; at += band )
-		slice( at - len( head + 1 ), at, MIN( at + band, tailAt ) );
-	slice( end - whole, tailAt, end );
+	static_assert( WORD_END <= PHONE_WORD_BAND_FIRST, "the bar's own words run into the strip's band slots" );
+	const Real PHONE_POWER_BAND_Y0_DP = 52.0f, PHONE_POWER_BAND_Y1_DP = 66.0f;	///< a power cell's band under its cameo (POWER_BAND)
+	const Real PHONE_POWER_LAMP_DP = 12.0f;			///< the gold ready lamp in that band (hud_touch_pc.py's LAMP)
+	const Real PHONE_POWER_CLOCK_DP = 13.0f;
 }
 
-/// The sidebar plate (320x1080) and its slices (drawPlateRun, along y): the top down to the cameo
-/// grid's foot (1040) stands on the top, the arrows and the rail's foot from 1044 on the bottom, as
-/// HudLayoutForScreen anchors them, and the plain rows between, crossed only by the rail's channel,
-/// repeat
-enum { SIDEBAR_PLATE_W = 320, SIDEBAR_PLATE_H = 1080, SIDEBAR_PLATE_HEAD = 1040, SIDEBAR_PLATE_TAIL = 1044 };
-/// The strip plate (1600x64) and its slices (along x): the fourteen command wells to 904 from the
-/// area's left, the clock's glass from 1496 to the sidebar, and the plain 592 between, where the idle
-/// row moves about, repeat
-enum { STRIP_PLATE_W = 1600, STRIP_PLATE_H = 64, STRIP_PLATE_HEAD = 904, STRIP_PLATE_TAIL = 1496 };
+/// the piece's name with the 16:9 set's suffix when the layout is compact
+static AsciiString compactPiece( const char *piece, Bool compact )
+{
+	AsciiString name( piece );
+	if( compact )
+		name.concat( "Compact" );
+	return name;
+}
 
 //-------------------------------------------------------------------------------------------------
-/** The Red Alert style layout's steel, from HudLayoutForScreen alone: the sidebar and the railed strip
-	* as panels, a well under each command slot, the selection card, the power rail and the radar box
-	* sunk in rims (the side's radar frame over that where its scheme names one), the cameo grid
-	* in the general's powers tray's cells and edges, its open side on the sidebar's right edge as the
-	* powers tray's is on the screen's.  That is the stand-in: a side whose sheet has the sidebar's
-	* Plate, Strip and Card wears those instead, each on its rect, and the plate brings the radar's
-	* glass, the rail's channel and the production floor with it.  The windows on it draw after. */
+/** The strip: its plate in slices laid from the rounded sum of the dp before each (hud_touch_pc.py's rule,
+	* so no ground shows between two), a frame under each slot (a chip for a picture, a key with its glyph
+	* struck for an order), the health segments and the count on a chip's band, the word on a key's. */
 //-------------------------------------------------------------------------------------------------
-static void drawSidebarBackground( void )
+static void drawPhoneStrip( const HudLayoutRects &r, Real perDp, Bool words )
+{
+	const PhoneStripState &state = ControlBar_phoneStrip();
+	if( !state.shown || state.strip.count <= 0 )
+		return;
+	const HudPhoneStrip &strip = state.strip;
+	const Bool compact = r.phoneCompact;
+	const HudPhoneStripMetrics m = HudPhoneStripMetricsFor( compact );
+	auto px = [ perDp ]( Real dp ) { return REAL_TO_INT_FLOOR( dp * perDp + 0.5f ); };
+	const Int left = strip.plate.lo.x, top = strip.plate.lo.y;
+	// the pieces go in the 2D batch, the words after it so they stand on their pieces
+	auto piece = [ & ]( const AsciiString &name, Int x, Int y ) { if( !words ) ControlBar_drawTouchPiece( name.str(), x, y ); };
+	auto say = [ & ]( Int slot, const UnicodeString &text, const IRegion2D &box, Bool dim ) { if( words ) ControlBar_drawTouchWord( slot, text, box, dim ); };
+
+	piece( compactPiece( "StripL", compact ), left, top );
+	Real at = m.padx;
+	const Bool separated = strip.split > 0 && strip.split < strip.count;
+	for( Int i = 0; i < strip.count; i++ )
+	{
+		if( separated && i == strip.split )
+		{
+			piece( compactPiece( "StripSep", compact ), left + px( at ), top );
+			at += m.sec;
+		}
+		const Bool chip = state.items[ i ].kind == PHONE_ITEM_PORTRAIT || state.items[ i ].kind == PHONE_ITEM_TILE
+			|| state.items[ i ].kind == PHONE_ITEM_CAMEO;
+		piece( compactPiece( chip ? "StripChip" : "StripKey", compact ), left + px( at ), top );
+		at += ( chip ? m.chip : m.key ) + PHONE_SLOT_GAP_DP;
+	}
+	piece( compactPiece( "StripR", compact ), left + px( at ), top );
+
+	for( Int i = 0; i < strip.count; i++ )
+	{
+		const PhoneStripItem &item = state.items[ i ];
+		const IRegion2D &slot = strip.items[ i ];
+		if( item.kind == PHONE_ITEM_PANE )
+			continue;
+		const IRegion2D band = { { slot.lo.x, slot.hi.y - px( m.keyBand + PHONE_BAND_FOOT_DP ) }, { slot.hi.x, slot.hi.y - px( PHONE_BAND_FOOT_DP ) } };
+		if( item.kind == PHONE_ITEM_GLYPH || item.kind == PHONE_ITEM_PAGE || item.kind == PHONE_ITEM_RELEASE
+				|| item.kind == PHONE_ITEM_FORCE || item.kind == PHONE_ITEM_ROUTE )
+		{
+			AsciiString name( "Cmd" );
+			name.concat( item.glyph != NULL ? item.glyph : "" );
+			name.concat( item.dim ? "I" : item.lit ? "L" : "" );
+			piece( compactPiece( name.str(), compact ), slot.lo.x, slot.lo.y );
+			const IRegion2D wordBand = { { band.lo.x + px( PHONE_WORD_SIDE_DP ), band.lo.y }, { band.hi.x - px( PHONE_WORD_SIDE_DP ), band.hi.y } };
+			say( WORD_KEY_FIRST + i, item.word, wordBand, item.dim );
+			continue;
+		}
+		piece( compactPiece( item.lit && item.kind != PHONE_ITEM_CAMEO ? "ChipL" : "Chip", compact ), slot.lo.x, slot.lo.y );
+		// a type tile's picture is the strip's, in its own colours whichever type is the focus; the rim, the
+		// health, the count and a cameo's price go over it after the windows (ControlBar_drawPhoneStripRims)
+		if( !words && item.kind == PHONE_ITEM_TILE && item.picture != NULL )
+		{
+			const IRegion2D well = ControlBar_phoneChipCameo( r, slot );
+			TheDisplay->drawImage( item.picture, well.lo.x, well.lo.y, well.hi.x, well.hi.y );
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The phone's PC layout in the C look, back to front from HudLayoutForPhone: the pods with their keys'
+	* frames, the keel with its power lamps, the minimap's frame, the tower with the type keys and BUILD,
+	* the strip while something is selected and a chip under each queue entry over it.  The windows on
+	* them (menu, general, the type keys, the commands) draw only what a C piece cannot: a cameo, a clock,
+	* a count. */
+//-------------------------------------------------------------------------------------------------
+static void drawPhoneBackground( void )
 {
 	HudLayoutRects r;
-	HudLayoutForScreen( TheDisplay->getWidth(), TheDisplay->getHeight(), HUD_LAYOUT_SIDEBAR, TheGlobalData->m_hudWidth, &r );
-	const Color steel = GameMakeColor( 52, 58, 64, 255 );
-	const Color rim = GameMakeColor( 76, 84, 92, 255 );
-	const Color well = GameMakeColor( 14, 17, 20, 255 );
-	const Color glass = GameMakeColor( 6, 8, 10, 255 );
-	const Real k = r.scale;
-	auto px = [ k ]( Int design ) { return MAX( 1, REAL_TO_INT_CEIL( design * k ) ); };
-	auto grow = []( const IRegion2D &a, Int by )
-	{
-		IRegion2D g = a;
-		g.lo.x -= by;
-		g.lo.y -= by;
-		g.hi.x += by;
-		g.hi.y += by;
-		return g;
-	};
+	TheControlBar->getHudLayoutRects( &r );
+	const Real perDp = TouchUI_pixelsPerDpOn( TheDisplay->getWidth(), TheDisplay->getHeight() );
+	auto px = [ perDp ]( Real dp ) { return REAL_TO_INT_FLOOR( dp * perDp + 0.5f ); };
+	auto window = []( const char *name ) { return TheWindowManager->winGetWindowFromId( NULL, TheNameKeyGenerator->nameToKey( AsciiString( name ) ) ); };
+	auto shownAndEnabled = [ & ]( const char *name ) { GameWindow *w = window( name ); return w != NULL && !w->winIsHidden() && w->winGetEnabled(); };
+	Player *player = ThePlayerList ? ThePlayerList->getLocalPlayer() : NULL;
+	const Bool gla = player != NULL && player->getBaseSide().compareNoCase( "GLA" ) == 0;
 
-	// the side's own plates where its sheet has them (hud_command_bar.py --sidebar, lane C's
-	// Sidebar_image), each standing on its rect at its own shape; the flat steel below is the stand-in
-	// for a missing one
-	const Image *plate = Sidebar_image( "Plate" );
-	const Image *strip = Sidebar_image( "Strip" );
-	const Image *card = Sidebar_image( "Card" );
-
+	const PhoneStripState &strip = ControlBar_phoneStrip();
 	TheDisplay->beginBatch2D();
-	if( plate != NULL )
-		drawPlateRun( plate, r.sidebar, k, FALSE, SIDEBAR_PLATE_H, SIDEBAR_PLATE_W, SIDEBAR_PLATE_HEAD, SIDEBAR_PLATE_TAIL );
+	ControlBar_drawTouchPiece( r.phoneCommKeys ? "PodLeftWide" : "PodLeft", r.phoneMenuPlate.lo.x, r.phoneMenuPlate.lo.y );
+	ControlBar_drawTouchPiece( r.phoneCommKeys ? "PodRightWide" : "PodRight", r.phoneGeneralPlate.lo.x, r.phoneGeneralPlate.lo.y );
+	ControlBar_drawTouchPiece( "KeyMenu", r.menuButton.lo.x, r.menuButton.lo.y );
+	ControlBar_drawTouchPiece( hasRadarForDraw( player ) ? "Scope" : "ScopeI", r.scopeButton.lo.x, r.scopeButton.lo.y );
+	// ALERT grey at rest, lit while the last radar event is fresh, the red rim for an alarm
+	{
+		RadarEventType type = RADAR_EVENT_INVALID;
+		UnsignedInt made = 0;
+		const Bool event = TheRadar != NULL && TheRadar->getLastEvent( &type, &made );
+		const UnsignedInt frame = TheGameLogic->getFrame();
+		const Bool fresh = event && frame >= made && frame - made < 10 * LOGICFRAMES_PER_SECOND;
+		const Bool alarm = fresh && ( type == RADAR_EVENT_UNDER_ATTACK || type == RADAR_EVENT_INFILTRATION || type == RADAR_EVENT_STRUCTURE_LOST );
+		ControlBar_drawTouchPiece( alarm ? "KeyAlertR" : fresh ? "KeyAlertL" : "KeyAlertI", r.alertButton.lo.x, r.alertButton.lo.y );
+	}
+	if( r.phoneCommKeys )
+	{
+		ControlBar_drawTouchPiece( "KeyChat", r.chatButton.lo.x, r.chatButton.lo.y );
+		ControlBar_drawTouchPiece( "KeyBeacon", r.beaconButton.lo.x, r.beaconButton.lo.y );
+	}
+	// CAM lit while a finger holds it (its dial is TouchControls', over the windows)
+	{
+		Real camPush = 0.0f;
+		Int camAxis = 0;
+		ControlBar_drawTouchPiece( TouchControls_camPush( &camPush, &camAxis ) ? "KeyCamL" : "KeyCam", r.camButton.lo.x, r.camButton.lo.y );
+	}
+	// the powers key: none bought dark, the tray open lit; a pip with how many are ready
+	const Bool powers = TheControlBar->phonePowersShown();
+	ControlBar_drawTouchPiece( strip.powersOwned == 0 ? "KeyPowersI" : powers ? "KeyPowersL" : "KeyPowers", r.powersButton.lo.x, r.powersButton.lo.y );
+	const Int points = player != NULL ? player->getSciencePurchasePoints() : 0;
+	ControlBar_drawTouchPiece( points > 0 ? "KeyGeneralG" : "KeyGeneral", r.generalButton.lo.x, r.generalButton.lo.y );
+	const IRegion2D medallion = { { r.generalButton.hi.x - px( PHONE_MEDALLION_DP ), r.generalButton.hi.y - px( PHONE_MEDALLION_DP ) }, r.generalButton.hi };
+	if( points > 0 )
+		ControlBar_drawTouchPiece( "Medallion", medallion.lo.x, medallion.lo.y );
+	const IRegion2D readyPip = { { r.powersButton.hi.x - px( PHONE_PIP_DP ), r.powersButton.hi.y - px( PHONE_PIP_DP ) }, r.powersButton.hi };
+	if( strip.powersReady > 0 )
+		ControlBar_drawTouchPiece( "Pip", readyPip.lo.x, readyPip.lo.y );
+
+	// the powers tray under the right pod: its left end, a cell a power, its end at the safe line; a power key
+	// under each power's cameo, lit when it is ready
+	if( strip.powersShown > 0 )
+	{
+		HudPhonePowerTray tray;
+		HudPhonePowerTrayLayout( r, strip.powersShown, &tray );
+		for( Int row = 0; row < tray.rows; row++ )
+		{
+			const Int inRow = MIN( tray.perRow, tray.count - row * tray.perRow );
+			ControlBar_drawTouchPiece( "PowerTrayL", tray.row[ row ].lo.x, tray.row[ row ].lo.y );
+			for( Int c = 0; c < inRow; c++ )
+				ControlBar_drawTouchPiece( "PowerTrayCell", tray.row[ row ].lo.x + px( 22.0f + c * 74.0f ), tray.row[ row ].lo.y );
+			ControlBar_drawTouchPiece( "PowerTrayR", tray.row[ row ].lo.x + px( 22.0f + inRow * 74.0f ), tray.row[ row ].lo.y );
+		}
+		// under each cameo, in the cell's band: the money plate's round lamp lit gold when it is ready, its m:ss
+		// while it charges
+		for( Int i = 0; i < tray.count; i++ )
+		{
+			const IRegion2D &cell = tray.cells[ i ];
+			ControlBar_drawTouchPiece( strip.powerReady[ i ] ? "PowerCellL" : "PowerCell", cell.lo.x, cell.lo.y );
+			const IRegion2D band = { { cell.lo.x, cell.lo.y + px( PHONE_POWER_BAND_Y0_DP ) }, { cell.hi.x, cell.lo.y + px( PHONE_POWER_BAND_Y1_DP ) } };
+			if( strip.powerReady[ i ] )
+			{
+				const Int lamp = px( PHONE_POWER_LAMP_DP );
+				ControlBar_drawTouchPiece( "LampGold", ( band.lo.x + band.hi.x - lamp ) / 2, ( band.lo.y + band.hi.y - lamp ) / 2 );
+			}
+			else if( strip.powerSeconds[ i ] >= 0 )
+			{
+				UnicodeString clock;
+				clock.format( u"%d:%02d", strip.powerSeconds[ i ] / 60, strip.powerSeconds[ i ] % 60 );
+				ControlBar_drawTouchText( WORD_POWER_CLOCK_FIRST + i, clock, band, PHONE_INK, PHONE_POWER_CLOCK_DP, FALSE );
+			}
+		}
+	}
+
+	// the keel, its amber lamp lit near the limit and its red past it (the GLA has no power and no lamps: its
+	// narrower keel hangs from the same middle, its glass the money's alone)
+	const Int keelX = r.phoneTopMoney.lo.x + ( gla ? ( r.phoneTopMoney.width() - px( PHONE_KEEL_GLA_W_DP ) ) / 2 : 0 );
+	ControlBar_drawTouchPiece( "Keel", keelX, r.phoneTopMoney.lo.y );
+	IRegion2D moneyGlass = r.money;
+	if( gla )
+	{
+		moneyGlass.lo.x = keelX + px( PHONE_KEEL_GLASS_X_DP );
+		moneyGlass.hi.x = keelX + px( PHONE_KEEL_GLA_W_DP - PHONE_KEEL_GLASS_X_DP );
+		moneyGlass.lo.y = r.phoneTopMoney.lo.y + px( PHONE_KEEL_GLASS_Y_DP );
+		moneyGlass.hi.y = r.phoneTopMoney.lo.y + px( PHONE_KEEL_GLA_H_DP - PHONE_KEEL_GLASS_Y_DP );
+	}
 	else
-		drawSteelPanel( r.sidebar, steel, FALSE );
-
-	// the strip: steel under a rail along its top edge, and a sunk well for each of the fourteen
-	// command slots, so a selection's buttons sit in fixed places whichever of them it has.  The
-	// strip plate has the wells and the clock's glass in it
-	if( strip != NULL )
-		drawPlateRun( strip, r.strip, k, TRUE, STRIP_PLATE_W, STRIP_PLATE_H, STRIP_PLATE_HEAD, STRIP_PLATE_TAIL );
-	else
 	{
-		drawSteelPanel( r.strip, steel, FALSE );
-		IRegion2D rail = r.strip;
-		rail.hi.y = rail.lo.y + px( 4 );
-		drawSteelPanel( rail, rim, FALSE );
-		TheDisplay->drawFillRect( rail.lo.x, rail.hi.y, rail.hi.x - rail.lo.x, 1, glass );
-		for( Int each = 0; each < HUD_STRIP_BUTTONS; each++ )
-			drawSteelPanel( grow( r.stripButtons[ each ], px( 2 ) ), well, TRUE );
+		moneyGlass.lo.x = r.phoneTopMoney.lo.x + px( PHONE_KEEL_GLASS_X_DP );
+		moneyGlass.hi.x = r.phoneTopMoney.hi.x - px( PHONE_KEEL_GLASS_X_DP );
+		moneyGlass.lo.y = r.phoneTopMoney.lo.y + px( PHONE_KEEL_GLASS_Y_DP );
+		moneyGlass.hi.y = r.phoneTopMoney.lo.y + px( PHONE_KEEL_TEXT_FOOT_DP );
 	}
-
-	// the selection card, standing on the strip at the area's left (the owner's V1): the side's Card
-	// plate, or raised steel with the medallion raised on it, the label's plate, the health groove sunk
-	// and the tray's floor with a well under each of its tiles
-	if( card != NULL )
-		TheDisplay->drawImage( card, r.card.lo.x, r.card.lo.y, r.card.hi.x, r.card.hi.y );
-	else
+	if( !gla && player != NULL && TheGlobalData != NULL )
 	{
-		drawSteelPanel( r.card, steel, FALSE );
-		drawSteelPanel( r.medallion, rim, FALSE );
-		drawSteelPanel( r.labelPlate, rim, FALSE );
-		drawSteelPanel( r.healthBar, glass, TRUE );
-		drawSteelPanel( r.tray, well, TRUE );
-		for( Int each = 0; each < (Int)( sizeof( r.trayCells ) / sizeof( r.trayCells[ 0 ] ) ); each++ )
-			drawSteelPanel( r.trayCells[ each ], glass, TRUE );
+		Int production, consumption;
+		readPowerForDraw( player, production, consumption );
+		const Int state = PowerRail_state( MAX( production, 0 ), MAX( consumption, 0 ), TheGlobalData->m_powerBarYellowRange );
+		// an unlit lamp is the keel's own socket, painted into it: only a lit one is drawn over
+		const Int lampY = r.phoneTopMoney.lo.y + px( PHONE_LAMP_Y_DP );
+		if( state == POWER_RAIL_YELLOW )
+			ControlBar_drawTouchPiece( "LampAmber", r.phoneTopMoney.lo.x + px( PHONE_LAMP_X_DP ), lampY );
+		if( state == POWER_RAIL_RED )
+			ControlBar_drawTouchPiece( "LampRed", r.phoneTopMoney.lo.x + px( PHONE_LAMP_X_DP + PHONE_LAMP_STEP_DP ), lampY );
+
+		// the gauge: a dark green track, the load lit in the state's colour, a notch where the output stands.
+		// Scaled to the larger of the two and a quarter more, so neither end sits on the track's end
+		const Int trackW = r.powerRail.hi.x - r.powerRail.lo.x;
+		const Int trackH = r.powerRail.hi.y - r.powerRail.lo.y;
+		const Real scale = MAX( 1.0f, (Real)MAX( production, consumption ) * PHONE_GAUGE_HEADROOM );
+		const Int loadW = MIN( trackW, REAL_TO_INT_FLOOR( trackW * MAX( consumption, 0 ) / scale + 0.5f ) );
+		const Int notchX = r.powerRail.lo.x + MIN( trackW, REAL_TO_INT_FLOOR( trackW * MAX( production, 0 ) / scale + 0.5f ) );
+		const Color loadInk = state == POWER_RAIL_RED ? PHONE_GAUGE_RED : state == POWER_RAIL_YELLOW ? PHONE_GAUGE_AMBER : PHONE_GAUGE_GREEN;
+		TheDisplay->drawFillRect( r.powerRail.lo.x, r.powerRail.lo.y, trackW, trackH, PHONE_GAUGE_TRACK );
+		if( loadW > 0 )
+			TheDisplay->drawFillRect( r.powerRail.lo.x, r.powerRail.lo.y, loadW, trackH, loadInk );
+		ControlBar_drawTouchPiece( "Notch", notchX - px( PHONE_NOTCH_HALF_DP ), r.powerRail.lo.y );
 	}
 
-	// the power rail sunk into the sidebar, the radar in a raised rim round its box, the box a well,
-	// so the bands a map narrower than the box leaves are part of the frame: the plate has the rail's
-	// channel and the radar's glass and rim in it.  W3DPowerDrawV fills the rail
-	if( plate == NULL )
-	{
-		drawSteelPanel( grow( r.powerRail, px( 2 ) ), well, TRUE );
-		drawSteelPanel( grow( r.radar, px( 4 ) ), rim, FALSE );
-		drawSteelPanel( r.radar, well, TRUE );
-	}
+	// the minimap's frame, folded away with it under a long 16:9 selection
+	const Bool mapFolded = strip.shown && strip.strip.folded;
+	if( !mapFolded )
+		ControlBar_drawTouchPiece( r.phoneCompact ? "MapFrameCompact" : "MapFrame", r.radar.lo.x, r.radar.lo.y );
 
-	// the map's own window sunk into it with dark glass under it, which is all that shows while the
-	// player has no radar
-	static NameKeyType radarID = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:LeftHUD" );
-	GameWindow *radar = TheWindowManager->winGetWindowFromId( NULL, radarID );
-	if( radar != NULL && !radar->winIsHidden() )
+	// the tower: a type key dark while it has nobody idle to pick, BUILD with its word; the worker key's pip
+	// with how many builders stand idle, at its lower right, its centre on the key's foot edge
+	ControlBar_drawTouchPiece( "Tower", r.phoneGridTower.lo.x, r.phoneGridTower.lo.y );
+	// ADD, the desktop's Shift latched: dark with nothing selected, lit while armed, held down while locked
 	{
-		IRegion2D map;
-		radar->winGetScreenPosition( &map.lo.x, &map.lo.y );
-		radar->winGetSize( &map.hi.x, &map.hi.y );
-		map.hi.x += map.lo.x;
-		map.hi.y += map.lo.y;
-		drawSteelPanel( grow( map, 1 ), glass, TRUE );
+		const Int latch = TouchControls_shiftLatch();
+		const Bool selection = TheInGameUI->getSelectCount() > 0;
+		ControlBar_drawTouchPiece( !selection ? "TypeAddI" : latch == TOUCH_SHIFT_LOCKED ? "TypeAddK" : latch == TOUCH_SHIFT_ARMED ? "TypeAddL" : "TypeAdd",
+			r.shiftButton.lo.x, r.shiftButton.lo.y );
 	}
+	ControlBar_drawTouchPiece( shownAndEnabled( "ControlBar.wnd:ButtonIdleWorker" ) ? "TypeWorker" : "TypeWorkerI", r.workerButton.lo.x, r.workerButton.lo.y );
+	const Int idleWorkers = InGameUI::idleWorkerCount();
+	const IRegion2D idlePip = { { r.workerButton.hi.x - px( PHONE_PIP_DP ), r.workerButton.hi.y - px( PHONE_PIP_DP / 2 ) },
+		{ r.workerButton.hi.x, r.workerButton.hi.y + px( PHONE_PIP_DP / 2 ) } };
+	if( idleWorkers > 0 )
+		ControlBar_drawTouchPiece( "Pip", idlePip.lo.x, idlePip.lo.y );
+	ControlBar_drawTouchPiece( "TypeArmy", r.selectKeys[ 0 ].lo.x, r.selectKeys[ 0 ].lo.y );
+	static const char *const typeNames[ HUD_PHONE_SELECT_KEYS ] = { NULL, "Infantry", "Vehicle", "Aircraft" };
+	static const char *const typeWindows[ HUD_PHONE_SELECT_KEYS ] =
+	{
+		NULL, "ControlBar.wnd:ButtonIdleInfantry", "ControlBar.wnd:ButtonIdleVehicle", "ControlBar.wnd:ButtonIdleAircraft"
+	};
+	for( Int i = 1; i < HUD_PHONE_SELECT_KEYS; i++ )
+	{
+		AsciiString piece( "Type" );
+		piece.concat( typeNames[ i ] );
+		if( !shownAndEnabled( typeWindows[ i ] ) )
+			piece.concat( "I" );
+		ControlBar_drawTouchPiece( piece.str(), r.selectKeys[ i ].lo.x, r.selectKeys[ i ].lo.y );
+	}
+	ControlBar_drawTouchPiece( "Build", r.buildButton.lo.x, r.buildButton.lo.y );
 
-	// the cameos: the plate's production floor holds them, and each cameo window wears its own well
-	if( plate != NULL )
-	{
-		TheDisplay->endBatch2D();
-		return;
-	}
+	drawPhoneStrip( r, perDp, FALSE );
 
-	// each cameo's cell takes half the gap to its neighbours, so the cells tile the grid
-	const Int gapX = r.cameos[ 1 ].lo.x - r.cameos[ 0 ].hi.x;
-	const Int gapY = r.cameos[ HUD_SIDEBAR_CAMEO_COLUMNS ].lo.y - r.cameos[ 0 ].hi.y;
-	IRegion2D cells[ HUD_SIDEBAR_CAMEOS ];
-	IRegion2D grid = r.cameos[ 0 ];
-	for( Int each = 0; each < HUD_SIDEBAR_CAMEOS; each++ )
+	// the queue's tray, a step standing on the strip's room with a slot an entry, and a chip under each entry
+	static NameKeyType queueID = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:ProductionQueueWindow" );
+	GameWindow *queue = TheWindowManager->winGetWindowFromId( NULL, queueID );
+	Bool entered[ HUD_TRAY_CELLS ] = { FALSE };
+	Int entries = 0;
+	for( Int each = 0; queue != NULL && !queue->winIsHidden() && each < r.trayCellCount; each++ )
 	{
-		IRegion2D &c = cells[ each ];
-		c = r.cameos[ each ];
-		c.lo.x -= gapX / 2;
-		c.hi.x += gapX - gapX / 2;
-		c.lo.y -= gapY / 2;
-		c.hi.y += gapY - gapY / 2;
-		if( each % HUD_SIDEBAR_CAMEO_COLUMNS == HUD_SIDEBAR_CAMEO_COLUMNS - 1 )
-			c.hi.x = r.sidebar.hi.x - 1;
-		grid.lo.x = MIN( grid.lo.x, c.lo.x );
-		grid.lo.y = MIN( grid.lo.y, c.lo.y );
-		grid.hi.x = MAX( grid.hi.x, c.hi.x );
-		grid.hi.y = MAX( grid.hi.y, c.hi.y );
+		AsciiString name;
+		name.format( "ControlBar.wnd:ButtonQueue%02d", each + 1 );
+		GameWindow *entry = TheWindowManager->winGetWindowFromId( queue, TheNameKeyGenerator->nameToKey( name ) );
+		entered[ each ] = entry != NULL && entry->winGetEnabled();
+		if( entered[ each ] )
+			entries = each + 1;
 	}
-	if( !ControlBarDrawPowerTrayBox( cells, HUD_SIDEBAR_CAMEOS, grid ) )
+	if( entries > 0 )
 	{
-		drawSteelPanel( grid, well, TRUE );
-		for( Int each = 0; each < HUD_SIDEBAR_CAMEOS; each++ )
-			drawSteelPanel( r.cameos[ each ], well, TRUE );
+		const HudPhoneStripMetrics m = HudPhoneStripMetricsFor( r.phoneCompact );
+		const Int plateTop = r.tray.lo.y - px( PHONE_STRIP_ROW_DP );
+		const Int plateLeft = r.tray.lo.x - px( m.padx );
+		ControlBar_drawTouchPiece( compactPiece( "QueueL", r.phoneCompact ).str(), plateLeft, plateTop );
+		for( Int each = 0; each < entries; each++ )
+			ControlBar_drawTouchPiece( compactPiece( "QueueCell", r.phoneCompact ).str(), plateLeft + px( m.padx + each * ( m.chip + PHONE_SLOT_GAP_DP ) ), plateTop );
+		ControlBar_drawTouchPiece( compactPiece( "QueueR", r.phoneCompact ).str(), plateLeft + px( m.padx + entries * ( m.chip + PHONE_SLOT_GAP_DP ) ), plateTop );
 	}
+	for( Int each = 0; each < entries; each++ )
+		if( entered[ each ] )
+			ControlBar_drawTouchPiece( r.phoneCompact ? "ChipCompact" : "Chip", r.trayCells[ each ].lo.x, r.trayCells[ each ].lo.y );
 	TheDisplay->endBatch2D();
 
-	// round wherever ControlBar::fitRadarToMap stood the map inside its box
-	ControlBarDrawRadarFrame();
+	// BUILD's word inside its key's lane: the band between the frame's sides, over the frame's foot
+	const IRegion2D buildBand = { { r.buildButton.lo.x + px( PHONE_KEY_FACE_DP ), r.buildButton.hi.y - px( PHONE_BUILD_BAND_DP + PHONE_KEY_FACE_DP ) },
+		{ r.buildButton.hi.x - px( PHONE_KEY_FACE_DP ), r.buildButton.hi.y - px( PHONE_KEY_FACE_DP ) } };
+	ControlBar_drawTouchWord( WORD_BUILD, UIStyle::capitals( TheGameText->fetch( "GUI:TouchBuild" ) ), buildBand, FALSE );
+	drawPhoneStrip( r, perDp, TRUE );
+
+	// the money: a gold $ and the white figure, centred together in the keel's glass
+	if( player != NULL )
+	{
+		const UnicodeString figure = UIStyle::grouped( (Int)player->getMoney()->countMoney() );
+		const Int signW = px( PHONE_MONEY_DP * 0.55f );
+		const Int figureW = px( PHONE_MONEY_DP * 0.5f ) * figure.getLength();
+		const Int startX = ( moneyGlass.lo.x + moneyGlass.hi.x - signW - figureW ) / 2;
+		const IRegion2D sign = { { startX, moneyGlass.lo.y }, { startX + signW, moneyGlass.hi.y } };
+		const IRegion2D digits = { { startX + signW, moneyGlass.lo.y }, { moneyGlass.hi.x, moneyGlass.hi.y } };
+		ControlBar_drawTouchText( WORD_MONEY_SIGN, UnicodeString( u"$" ), sign, PHONE_GOLD, PHONE_MONEY_DP, FALSE );
+		ControlBar_drawTouchText( WORD_MONEY, figure, IRegion2D{ digits.lo, { digits.lo.x + figureW + px( 4.0f ), digits.hi.y } }, PHONE_INK,
+			PHONE_MONEY_DP, FALSE );
+
+		// cash flowing in: what the money rose by lately, green at the glass's top right, up for a few seconds after
+		// the last rise (spending shows nothing)
+		static Int s_lastMoney = -1;
+		static UnsignedInt s_lastFrame = 0;
+		static Int s_income = 0;
+		static UnsignedInt s_incomeUntil = 0;
+		const Int money = (Int)player->getMoney()->countMoney();
+		const UnsignedInt frame = TheGameLogic->getFrame();
+		if( frame < s_lastFrame || frame == 0 )
+		{
+			s_lastMoney = -1;		// a new match: its starting money is no income
+			s_incomeUntil = 0;
+		}
+		if( s_lastMoney >= 0 && money > s_lastMoney )
+		{
+			s_income = frame < s_incomeUntil ? s_income + money - s_lastMoney : money - s_lastMoney;
+			s_incomeUntil = frame + PHONE_INCOME_SHOWN_SECONDS * LOGICFRAMES_PER_SECOND;
+		}
+		s_lastMoney = money;
+		s_lastFrame = frame;
+		if( frame < s_incomeUntil && s_income > 0 )
+		{
+			UnicodeString income( u"+" );
+			income.concat( UIStyle::grouped( s_income ) );
+			// never over the figure: the GLA's narrow glass leaves it the room past the figure's end alone
+			const Int figureEnd = startX + signW + figureW + px( PHONE_INCOME_GAP_DP );
+			const IRegion2D at = { { MAX( figureEnd, moneyGlass.hi.x - px( PHONE_INCOME_W_DP ) ), moneyGlass.lo.y },
+				{ moneyGlass.hi.x, moneyGlass.lo.y + px( PHONE_INCOME_H_DP ) } };
+			ControlBar_drawTouchText( WORD_INCOME, income, at, PHONE_INCOME_INK, PHONE_INCOME_DP, TRUE );
+		}
+	}
+
+	// the general's rank as stars along the ribbon, the points waiting as the medallion's figure (the one number on
+	// the key); the ready powers and the idle workers on their pips
+	if( player != NULL )
+	{
+		const Int stars = MIN( player->getRankLevel(), PHONE_RANK_STARS_MOST );
+		const Real firstX = PHONE_RANK_MIDDLE_X_DP - stars * PHONE_RANK_STAR_DP / 2.0f;
+		for( Int star = 0; star < stars; star++ )
+			ControlBar_drawTouchPiece( "RankStar", r.generalButton.lo.x + px( firstX + star * PHONE_RANK_STAR_DP ),
+				r.generalButton.lo.y + px( PHONE_RANK_MIDDLE_Y_DP - PHONE_RANK_STAR_DP / 2.0f ) );
+	}
+	UnicodeString count;
+	if( points > 0 )
+	{
+		count.format( u"%d", points );
+		ControlBar_drawTouchText( WORD_POINTS, count, medallion, PHONE_DARK_INK, 13.0f, FALSE );
+	}
+	if( strip.powersReady > 0 )
+	{
+		count.format( u"%d", strip.powersReady );
+		ControlBar_drawTouchText( WORD_READY, count, readyPip, PHONE_INK, 13.0f, FALSE );
+	}
+	if( idleWorkers > 0 )
+	{
+		count.format( u"%d", idleWorkers );
+		ControlBar_drawTouchText( WORD_IDLE, count, idlePip, PHONE_INK, 13.0f, FALSE );
+	}
+
+	if( !mapFolded )
+		ControlBarDrawRadarFrame();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1101,10 +1279,9 @@ void W3DCommandBarBackgroundDraw( GameWindow *window, WinInstanceData *instData 
 	if( man == NULL || TheDisplay == NULL )
 		return;
 
-	// the Red Alert style layout wears no plate and no painting: they are cut for the Classic panels
-	if( sidebarLayoutOn() )
+	if( TheControlBar->isPhoneLayout() )
 	{
-		drawSidebarBackground();
+		drawPhoneBackground();
 		return;
 	}
 
@@ -1160,7 +1337,7 @@ void W3DCommandBarForegroundDraw( GameWindow *window, WinInstanceData *instData 
 {
 	// the scheme's foreground layers, moved with the bar the same way as W3DCommandBarBackgroundDraw's
 	ControlBarSchemeManager *man = TheControlBar ? TheControlBar->getControlBarSchemeManager() : NULL;
-	if( man == NULL || TheDisplay == NULL || !man->isCurrentSchemePainted() || sidebarLayoutOn() )
+	if( man == NULL || TheDisplay == NULL || !man->isCurrentSchemePainted() || TheControlBar->isPhoneLayout() )
 		return;
 
 	ICoord2D offset;
@@ -1432,7 +1609,9 @@ void W3DCommandBarHelpPopupDraw( GameWindow *window, WinInstanceData *instData )
 	if( figures.cellCount == 0 && art.head[ 0 ] )
 		for( Int piece = ControlBarScheme::FRAME_TL; piece <= ControlBarScheme::FRAME_TR; ++piece )
 			pieces[ piece ] = art.head[ piece ];
-	ControlBarDrawNinePieceBox( pieces, card, k );
+	// the phone's bar: its side's own card plate, cut for its place by hud_touch_pc.py
+	if( !( TheControlBar->isPhoneLayout() && ControlBar_drawTouchNine( "Card", card ) ) )
+		ControlBarDrawNinePieceBox( pieces, card, k );
 
 	auto px = [k]( Int at1080 ) { return REAL_TO_INT( at1080 * k ); };
 	const Int iconSize = px( 16 );

@@ -1035,6 +1035,7 @@ private:
 	Bool				m_hasTunnelTrip;						///< True from the order to enter a tunnel until the walk from the exit to m_tunnelTripGoal is ordered.
 	TunnelTripEnd	m_tunnelTripEnd;					///< How the last leg from the far mouth to m_tunnelTripGoal is walked.
 	ObjectID		m_tunnelTripTarget;					///< What a TUNNEL_TRIP_ENTER goes into once out of the far mouth.
+	ObjectID		m_tunnelTripEntrance;				///< The near mouth while a fighting trip attack-moves to it; the enter is ordered once it is idle there.
 	Bool				m_isSeekingGarrison;				///< True from the auto garrison key until the unit is inside, is out of seats or is given another order.
 	Coord3D			m_garrisonSearchCenter;			///< Where the unit stood when the key was pressed; the area it searches is around this.
 	std::vector<ObjectID>	m_garrisonSearchTried;	///< The buildings this search has walked to, each only once, which is what ends it.

@@ -55,6 +55,7 @@
 #include "GameClient/LookAtXlat.h"
 #include "GameClient/ObserverCamera.h"
 #include "GameClient/TouchControls.h"
+#include "GameClient/TouchUI.h"
 #include "GameLogic/Module/UpdateModule.h"
 #include "GameLogic/GameLogic.h"
 
@@ -607,7 +608,7 @@ GameMessageDisposition LookAtTranslator::translateGameMessage(const GameMessage 
 			// stopped passing -mouse, and a borderless window has no desktop around it to scroll from.
 			const Bool edgeScrollAllowed = (!TheGlobalData->m_windowed || TheGlobalData->m_edgeScrollInWindowedMode)
 																			&& TheMouse->isCursorInWindow() && !TheObserverCamera.isDriving()
-																			&& !TouchControls_enabled();	// a finger lifted at the edge leaves the pointer there
+																			&& !TouchUI_enabled();	// a finger lifted at the edge leaves the pointer there, in either touch layout
 
 			if (m_isScrolling)
 			{
@@ -628,9 +629,8 @@ GameMessageDisposition LookAtTranslator::translateGameMessage(const GameMessage 
 
 				Real angle = FACTOR * (m_currentPos.x - m_anchor.x);
 
-				// Ctrl held snaps to the eighths; Shift held turns the other way to the option for as
-				// long as it is held (View_cameraTurnSnaps).
-				if (View_cameraTurnSnaps( TheGlobalData->m_snapCameraRotateTo45, TheKeyboard->isShift(), TheKeyboard->isCtrl() ))
+				// smooth, and Ctrl held snaps to the eighths (GitHub #292)
+				if (TheKeyboard->isCtrl())
 				{
 					// discrete heading: the drag turns an angle we keep to ourselves and the camera
 					// jumps to the eighth it is nearest, as the mouse crosses each halfway point.

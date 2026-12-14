@@ -16357,20 +16357,8 @@ TOOLTIP:EdgeScrollWindowed
 "Le jeu d'origine refuse de défiler depuis le bord de l'écran en mode fenêtré. Activez cette option pour le retrouver sur un second moniteur ou en mode sans bordure."
 END
 
-GUI:SnapCamera45
-"Crans caméra"
-END
-
-OPTIONNAME:SnapCamera45
-"Crans de caméra"
-END
-
 OPTIONNAME:SelectionOutlines
 "Contour de sélection"
-END
-
-TOOLTIP:SnapCamera45
-"La rotation de la caméra s'arrête sur les huit directions à 45 degrés au lieu de n'importe où. Maintenez Maj en tournant pour obtenir l'autre comportement le temps de cette rotation."
 END
 
 GUI:GridBuild
@@ -16387,14 +16375,6 @@ END
 
 TOOLTIP:NudgeBuild
 "Une structure dont l'emplacement est bloqué glisse jusqu'au plus proche où elle tient au lieu de virer au rouge sous le curseur."
-END
-
-GUI:SnapBuild45
-"Crans bâtiments"
-END
-
-TOOLTIP:SnapBuild45
-"La rotation par glissement s'arrête sur les huit directions à 45 degrés, ce qu'il faut pour les murs et les défenses le long du bord d'une base."
 END
 
 GUI:SnapBuildNeighbour
@@ -17133,12 +17113,8 @@ GUI:HudLayout0
 "Reforged"
 END
 
-GUI:HudLayout1
-"Style Red Alert"
-END
-
 TOOLTIP:HudLayout
-"Reforged garde la barre de commande en bas avec tout ce que cette version ajoute : onglets de construction, touches de signal au-dessus de la minicarte, liste de production, liste des escouades et son plateau de production, bouton du héros, icônes des superarmes et pouvoirs du général dans un plateau. Classique montre cette barre comme dans le jeu d'origine, sans rien de tout cela : les superarmes écrites en nom et en temps, les pouvoirs du général en une colonne qui monte du bas le long du bord droit. Style Red Alert place la construction et l'entraînement dans une barre latérale à droite, les ordres des unités sélectionnées dans une bande en bas, et reprend les touches de Red Alert 2 là où elles conviennent à ce jeu : Q W E R pour les onglets de construction, D pour déployer, L pour vendre, K pour réparer, Z maintenu pour les points de passage. Reforged et Classique partagent les touches du jeu et Style Red Alert garde les siennes ; les deux se changent dans la page Raccourcis."
+"Reforged garde la barre de commande en bas avec tout ce que cette version ajoute : onglets de construction, touches de signal au-dessus de la minicarte, liste de production, liste des escouades et son plateau de production, bouton du héros, icônes des superarmes et pouvoirs du général dans un plateau. Classique montre cette barre comme dans le jeu d'origine, sans rien de tout cela : les superarmes écrites en nom et en temps, les pouvoirs du général en une colonne qui monte du bas le long du bord droit. Reforged et Classique partagent les touches du jeu ; elles se changent dans la page Raccourcis."
 END
 
 GUI:HudWidth
@@ -17159,38 +17135,6 @@ END
 
 TOOLTIP:HudWidth
 "Sur un écran plus large que ce choix, l'interface se resserre dans une zone centrée de ce format, pour garder la barre devant vous. Le champ de bataille occupe toujours tout l'écran."
-END
-
-GUI:SidebarTab0
-"Bâtiments"
-END
-
-GUI:SidebarTab1
-"Améliorations et pouvoirs"
-END
-
-GUI:SidebarTab2
-"Infanterie"
-END
-
-GUI:SidebarTab3
-"Véhicules"
-END
-
-GUI:SidebarAll
-"Tout"
-END
-
-GUI:SidebarSell
-"Vendre"
-END
-
-GUI:SidebarRepair
-"Réparer"
-END
-
-GUI:SidebarSuperweaponReady
-"Prêt"
 END
 
 GUI:MenuTransitionSpeed
@@ -17569,32 +17513,12 @@ GUI:HotkeyScheme0
 "Classique"
 END
 
-GUI:HotkeyScheme1
-"Red Alert"
-END
-
 GUI:HotkeysEditingScheme
 "Modification des touches %s."
 END
 
 GUI:HotkeysCommandDEPLOY
 "Déployer"
-END
-
-GUI:HotkeysCommandSELL_MODE
-"Mode vente"
-END
-
-GUI:HotkeysCommandREPAIR_MODE
-"Mode réparation"
-END
-
-GUI:HotkeysCommandBEGIN_WAYPOINTS_KEY
-"Points de passage (maintenir)"
-END
-
-GUI:HotkeysCommandTOGGLE_COMMAND_TAB_DEFENSE
-"Quatrième onglet de la barre latérale"
 END
 
 GUI:LoadModeSkirmish
@@ -17674,7 +17598,7 @@ GUI:LoadTip8
 END
 
 GUI:LoadTip9
-"Maintenez Ctrl en plaçant un bâtiment pour inverser le placement sur grille tant que la touche est enfoncée."
+"Maintenez Ctrl en tournant la caméra ou en faisant glisser un bâtiment pour le tourner par crans de 45 degrés. Sur un bâtiment, Ctrl inverse aussi le placement sur grille."
 END
 
 GUI:LoadTip10

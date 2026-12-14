@@ -342,18 +342,22 @@ Int UDP::Write(const unsigned char *msg,UnsignedInt len,UnsignedInt IP,UnsignedS
         }
       freeifaddrs(interfaces);
     }
-    if (!info.ipi_ifindex) { m_lastError = EADDRNOTAVAIL; return -1; }
-    struct iovec part = {(void *)msg, len};
-    union { struct cmsghdr alignment; char bytes[CMSG_SPACE(sizeof(info))]; } control = {};
-    struct msghdr header = {};
-    header.msg_name = &to; header.msg_namelen = sizeof(to);
-    header.msg_iov = &part; header.msg_iovlen = 1;
-    header.msg_control = control.bytes; header.msg_controllen = sizeof(control.bytes);
-    struct cmsghdr *c = CMSG_FIRSTHDR(&header);
-    c->cmsg_level = IPPROTO_IP; c->cmsg_type = IP_PKTINFO; c->cmsg_len = CMSG_LEN(sizeof(info));
-    memcpy(CMSG_DATA(c), &info, sizeof(info));
-    retval = (Int)sendmsg(fd, &header, 0);
-  } else
+    if (info.ipi_ifindex) {
+      struct iovec part = {(void *)msg, len};
+      union { struct cmsghdr alignment; char bytes[CMSG_SPACE(sizeof(info))]; } control = {};
+      struct msghdr header = {};
+      header.msg_name = &to; header.msg_namelen = sizeof(to);
+      header.msg_iov = &part; header.msg_iovlen = 1;
+      header.msg_control = control.bytes; header.msg_controllen = sizeof(control.bytes);
+      struct cmsghdr *c = CMSG_FIRSTHDR(&header);
+      c->cmsg_level = IPPROTO_IP; c->cmsg_type = IP_PKTINFO; c->cmsg_len = CMSG_LEN(sizeof(info));
+      memcpy(CMSG_DATA(c), &info, sizeof(info));
+      const Int sent = (Int)sendmsg(fd, &header, 0);
+      if (sent >= 0) return sent;
+    }
+    // If the interface disappeared or Darwin rejected IP_PKTINFO, try the
+    // socket's normal broadcast route. Report the error only if that fails too.
+  }
 #endif
   retval=sendto(fd,(const char *)msg,len,0,(struct sockaddr *)&to,sizeof(to));
   #ifdef _WINDOWS

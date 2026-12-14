@@ -15506,6 +15506,22 @@ TOOLTIP:TouchDragSpeed
 "İki parmakla haritayı sürüklerken kameranın ne kadar hızlı izlediği. Kabul ile uygulanır."
 END
 
+GUI:TouchLayout
+"Kontroller"
+END
+
+GUI:TouchLayout0
+"Android"
+END
+
+GUI:TouchLayout1
+"PC"
+END
+
+GUI:TouchLayoutPick
+"Kontrolleri Seç"
+END
+
 GUI:DragTolerance
 "Sürükleme Eşiği"
 END
@@ -15659,6 +15675,14 @@ TOOLTIP:CameraShake
 "Patlamalar kamerayı sarsar. Yakında bir nükleer patlama ya da büyük bir binanın yıkılması onu bir an sertçe iter. Görüntünün sabit kalması için işareti kaldır. Kabul Et'e basınca uygulanır."
 END
 
+GUI:ScreenFlashes
+"Ekran Parlaması"
+END
+
+TOOLTIP:ScreenFlashes
+"Bazı haritalar şimşek için, bazı görevler de bir patlama için tüm ekranı beyaza boyar. Ekranın sabit kalması için işareti kaldır. Kabul Et'e basınca uygulanır."
+END
+
 GUI:IsometricCamera
 "İzometrik Bakış"
 END
@@ -15675,14 +15699,6 @@ TOOLTIP:EdgeScrollWindowed
 "Orijinal oyun, pencereli modda ekran kenarından kaydırmaz. İkinci bir monitörde ya da kenarlıksız modda bunu geri almak için açın."
 END
 
-GUI:SnapCamera45
-"Adımlı Kamera"
-END
-
-TOOLTIP:SnapCamera45
-"Döndürülen kamera herhangi bir yerde durmak yerine sekiz 45 derecelik yönden birine oturur. Döndürürken Shift'i basılı tutarsan o dönüşte diğer davranış geçerli olur."
-END
-
 GUI:GridBuild
 "Izgaralı İnşa"
 END
@@ -15697,14 +15713,6 @@ END
 
 TOOLTIP:NudgeBuild
 "Yeri dolu olan bir yapı, imlecin altında kırmızıya dönmek yerine sığdığı en yakın yere kayar."
-END
-
-GUI:SnapBuild45
-"Adımlı Bina"
-END
-
-TOOLTIP:SnapBuild45
-"Sürükleyerek döndürme sekiz 45 derecelik yönden birine oturur; üssün kenarı boyunca dizilen duvarlar ve savunmalar için gereken de budur."
 END
 
 GUI:SnapBuildNeighbour
@@ -15909,6 +15917,14 @@ END
 
 OPTIONTIP:GridKeys
 "Her komut tuşuna kendi harfiyle değil, çubuktaki yeriyle basılır. Tuş Izgarası seçilince açılır."
+END
+
+GUI:GroupProduction
+"Takıma Üret"
+END
+
+OPTIONTIP:GroupProduction
+"Bir takımı numarasıyla seçince birimlerinin tepsisi açılır; oradan ürettiğin birim o takıma katılır. Kapalıyken numara yalnızca seçer."
 END
 
 GUI:PlayerColors
@@ -17148,12 +17164,8 @@ GUI:HudLayout0
 "Reforged"
 END
 
-GUI:HudLayout1
-"Red Alert Tarzı"
-END
-
 TOOLTIP:HudLayout
-"Reforged, komuta çubuğunu altta, bu sürümün eklediği her şeyle tutar: yapım sekmeleri, mini haritanın üstündeki işaret tuşları, üretim listesi, takım listesi ve üretim tepsisi, kahraman tuşu, süper silah simgeleri ve tepsideki general güçleri. Klasik, aynı çubuğun ilk oyundaki hâlidir, bunların hiçbiri yok: süper silahlar ad ve süre olarak yazılır, generalin güçleri sağ kenarda tek sütunda aşağıdan yukarı dizilir. Red Alert tarzı bina ve birim üretimini sağdaki yan panele taşır, seçili birimlerin komutlarını alttaki şeride koyar ve Red Alert 2'nin tuşlarını bu oyuna uyduğu yerde alır: yapım sekmeleri için Q W E R, konuşlanmak için D, satmak için L, onarmak için K, ara noktalar için basılı Z. Tuş Izgarası, klavyeye göre yeniden kurulmuş Reforged çubuğudur: komutlar kaydırmalı altışar tuşluk üç sırada, Q W E R T Y, altında A S D F G H, en altta Z X C V B N; mini haritanın kutusu her haritanın kendi biçimini alır. Izgara Tuşları açıkken her tuş harfini taşır ve o harf ona basar; hepsini seç, aynı birimleri seç, karargah ve boştaki işçi J, U, M ve I'ya geçer. Reforged ve Klasik oyunun kendi tuşlarını paylaşır, Red Alert tarzı ve Tuş Izgarası kendi tuşlarını tutar; hepsi Kısayollar sayfasında değişir."
+"Reforged, komuta çubuğunu altta, bu sürümün eklediği her şeyle tutar: yapım sekmeleri, mini haritanın üstündeki işaret tuşları, üretim listesi, takım listesi ve üretim tepsisi, kahraman tuşu, süper silah simgeleri ve tepsideki general güçleri. Klasik, aynı çubuğun ilk oyundaki hâlidir, bunların hiçbiri yok: süper silahlar ad ve süre olarak yazılır, generalin güçleri sağ kenarda tek sütunda aşağıdan yukarı dizilir. Tuş Izgarası, klavyeye göre yeniden kurulmuş Reforged çubuğudur: komutlar kaydırmalı altışar tuşluk üç sırada, Q W E R T Y, altında A S D F G H, en altta Z X C V B N; mini haritanın kutusu her haritanın kendi biçimini alır. Izgara Tuşları açıkken her tuş harfini taşır ve o harf ona basar; hepsini seç, aynı birimleri seç, karargah ve boştaki işçi J, U, M ve I'ya geçer. Reforged ve Klasik oyunun kendi tuşlarını paylaşır, Tuş Izgarası kendi tuşlarını tutar; hepsi Kısayollar sayfasında değişir."
 END
 
 GUI:HudWidth
@@ -17174,38 +17186,6 @@ END
 
 TOOLTIP:HudWidth
 "Ekran seçilenden genişse arayüz o oranda ortalanmış bir alana toplanır, çubuk gözünün önünde kalır. Savaş alanı yine bütün ekranı kaplar."
-END
-
-GUI:SidebarTab0
-"Bina"
-END
-
-GUI:SidebarTab1
-"Yükseltmeler ve güçler"
-END
-
-GUI:SidebarTab2
-"Piyade"
-END
-
-GUI:SidebarTab3
-"Araç"
-END
-
-GUI:SidebarAll
-"Tümü"
-END
-
-GUI:SidebarSell
-"Sat"
-END
-
-GUI:SidebarRepair
-"Onar"
-END
-
-GUI:SidebarSuperweaponReady
-"Hazır"
 END
 
 GUI:MenuTransitionSpeed
@@ -17524,10 +17504,6 @@ GUI:HotkeysCommandTOGGLE_COMMAND_TAB_AIRCRAFT
 "Hava araçları sekmesi"
 END
 
-GUI:HotkeysCommandTOGGLE_COMMAND_TAB_DEFENSE
-"Yan Panel 4. Sekme"
-END
-
 GUI:HotkeysCommandSIGNAL_ATTACK
 "İşaret: buraya saldır"
 END
@@ -17641,10 +17617,6 @@ GUI:HotkeyScheme0
 END
 
 GUI:HotkeyScheme1
-"Red Alert"
-END
-
-GUI:HotkeyScheme2
 "Tuş Izgarası"
 END
 
@@ -17656,20 +17628,8 @@ GUI:HotkeysCommandDEPLOY
 "Konuşlan"
 END
 
-GUI:HotkeysCommandSELL_MODE
-"Satış modu"
-END
-
 GUI:HotkeysCommandTOGGLE_KEY_GRID_TRAY
 "Takım tepsisi"
-END
-
-GUI:HotkeysCommandREPAIR_MODE
-"Onarım modu"
-END
-
-GUI:HotkeysCommandBEGIN_WAYPOINTS_KEY
-"Ara nokta modu (basılı tut)"
 END
 
 // Maç yükleme ekranı (LoadScreen.cpp içindeki LoadScreenBoard)
@@ -17750,7 +17710,7 @@ GUI:LoadTip8
 END
 
 GUI:LoadTip9
-"Bina yerleştirirken Ctrl'yi basılı tutun, tuş basılı kaldıkça ızgaraya oturtma tersine döner."
+"Kamerayı döndürürken ya da binayı sürüklerken Ctrl'yi basılı tutun, 45 derecelik adımlarla döner. Binada ızgaraya oturtmayı da tersine çevirir."
 END
 
 GUI:LoadTip10
@@ -23115,6 +23075,10 @@ OPTIONTIP:TouchDragSpeed
 "İki parmakla haritayı sürüklerken kameranın ne kadar hızlı izlediği. 100'de zemin parmaklarının altında kalır."
 END
 
+OPTIONTIP:TouchLayout
+"Android, başparmaklarının altına bir kamera çubuğu ve emir tuşları koyar. PC, masaüstünün komut çubuğunu getirir: dokunmak tıklar, basılı tutmak sağ tıklar, iki parmakla sürüklemek kamerayı kaydırır."
+END
+
 OPTIONTIP:ZoomToCursor
 "Tekerlek ekranın ortası yerine imlecin olduğu yere yakınlaştırır."
 END
@@ -23127,6 +23091,10 @@ OPTIONTIP:CameraShake
 "Yakındaki nükleer ve büyük patlamalar kamerayı sarsar. Rahatsız ediyorsa kapatın."
 END
 
+OPTIONTIP:ScreenFlashes
+"Fırtınalı haritalardaki şimşek ve bazı görev patlamaları ekranı beyaza boyar. Gözünüzü yoruyorsa kapatın."
+END
+
 OPTIONTIP:IdleWorkerCamera
 "Boştaki işçi tuşu kamerayı seçtiği işçiye de götürür."
 END
@@ -23137,14 +23105,6 @@ END
 
 OPTIONTIP:IsometricCamera
 "Uzaktan düz bakış: birlikler ekranın üstünde de altında da aynı boydadır."
-END
-
-OPTIONTIP:SnapCamera45
-"Kamera dönüşü sekiz 45 derecelik yönde durur. Serbest döndürmek için Shift'e basılı tutun. Kutu kapalıyken Ctrl'ye basılı tutarsan o dönüş oturur."
-END
-
-OPTIONNAME:SnapCamera45
-"Adımlı Kamera Dönüşü"
 END
 
 OPTIONTIP:DrawAnchor
@@ -23191,16 +23151,12 @@ OPTIONTIP:NudgeBuild
 "Dolu yere konan bina kırmızıya dönmek yerine en yakın boş yere kayar."
 END
 
-OPTIONTIP:SnapBuild45
-"Yerleştirirken döndürülen bina sekiz 45 derecelik yönde durur; düz duvar ve savunma için."
-END
-
 OPTIONTIP:ChromaLighting
 "Razer klavye ve fareler maç sırasında komuta çubuğunu, elektriği ve parayı ışıkla gösterir."
 END
 
 OPTIONTIP:HudLayout
-"Reforged; sekmeli, üretim listeli, güç tepsili alt çubuktur. Klasik 2003 çubuğudur; Red Alert Tarzı inşayı yan panele taşır, Red Alert 2 tuşlarını kullanır. Tuş Izgarası komutları klavye gibi dizer, her biri kendi harfinde."
+"Reforged; sekmeli, üretim listeli, güç tepsili alt çubuktur. Klasik 2003 çubuğudur. Tuş Izgarası komutları klavye gibi dizer, her biri kendi harfinde."
 END
 
 OPTIONTIP:MinimapSize
@@ -23355,6 +23311,10 @@ END
 
 GUI:LobbyHintHost
 "Katılacak oyun yok"
+END
+
+GUI:SkipScene
+"Boşluk: atla"
 END
 
 GUI:LobbyPickedGame
@@ -24325,6 +24285,10 @@ GUI:TouchRally
 "TOPLANMA"
 END
 
+GUI:TouchRally_Short
+"TOPLAN"
+END
+
 GUI:TouchSelectArmy
 "ORDUYU SEÇ"
 END
@@ -24339,18 +24303,6 @@ END
 
 GUI:TouchRepair
 "ONAR"
-END
-
-GUI:TouchCamera
-"KAMERA"
-END
-
-GUI:TouchPoint
-"%d PUAN"
-END
-
-GUI:TouchPoints
-"%d PUAN"
 END
 
 GUI:TouchNoneSelected
@@ -24377,8 +24329,8 @@ GUI:TouchBuild
 "İNŞA"
 END
 
-GUI:TouchStrike
-"HAVA SALDIRISI"
+GUI:TouchStrike_Short
+"SALDIR"
 END
 
 GUI:TouchStrikeSelected
@@ -24387,6 +24339,30 @@ END
 
 GUI:TouchCapture
 "ELE GEÇİR"
+END
+
+GUI:TouchCapture_Short
+"AL"
+END
+
+GUI:TouchGuard
+"KORU"
+END
+
+GUI:TouchEvac
+"BOŞALT"
+END
+
+GUI:TouchFlash
+"FLAŞ"
+END
+
+GUI:TouchTrap
+"TUZAK"
+END
+
+GUI:TouchRelease
+"BIRAK"
 END
 
 GUI:TouchCaptureGoing
@@ -24399,6 +24375,10 @@ END
 
 GUI:TouchPlace
 "YERLEŞTİR"
+END
+
+GUI:TouchPlace_Short
+"KOY"
 END
 
 GUI:TouchTeam
@@ -24417,8 +24397,16 @@ GUI:TouchUpgrades
 "GELİŞTİRMELER"
 END
 
+GUI:TouchAbilities
+"YETENEKLER"
+END
+
 GUI:TouchGarrison
 "BİNAYA GİR"
+END
+
+GUI:TouchGarrison_Short
+"GİR"
 END
 
 GUI:TouchEvacuate
@@ -24445,24 +24433,56 @@ GUI:TouchProduction
 "ÜRETİM"
 END
 
+GUI:TouchProduction_Short
+"ÜRET"
+END
+
 GUI:TouchDefence
 "SAVUNMA"
+END
+
+GUI:TouchDefence_Short
+"SAV"
 END
 
 GUI:TouchSupport
 "DESTEK"
 END
 
+GUI:TouchSupport_Short
+"DEST"
+END
+
 GUI:TouchInfantry
 "PİYADE"
+END
+
+GUI:TouchInfantry_Short
+"PİY"
 END
 
 GUI:TouchVehicles
 "ARAÇLAR"
 END
 
+GUI:TouchVehicles_Short
+"ARAÇ"
+END
+
 GUI:TouchAircraft
 "UÇAKLAR"
+END
+
+GUI:TouchAircraft_Short
+"UÇAK"
+END
+
+GUI:TouchWorker
+"İŞÇİ"
+END
+
+GUI:TouchArmy
+"ORDU"
 END
 
 GUI:TouchBarracks
@@ -24507,6 +24527,26 @@ END
 
 GUI:TouchFire
 "ATEŞ"
+END
+
+GUI:TouchForce
+"ZORLA"
+END
+
+GUI:TouchForce_Short
+"ATEŞ"
+END
+
+GUI:TouchRoute
+"ROTA"
+END
+
+GUI:TouchRoute_Short
+"YOL"
+END
+
+GUI:TouchCharge
+"HÜCUM"
 END
 
 GUI:TouchCancel

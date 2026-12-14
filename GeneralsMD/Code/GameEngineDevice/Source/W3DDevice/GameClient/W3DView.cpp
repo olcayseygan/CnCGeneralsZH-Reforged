@@ -147,10 +147,13 @@ Bool W3DView::drawsDrawables( void )
 /* The camera's own clock: the wall clock, and while a -video range records the time of the picture
 	 being drawn, which is what the footage shows however long the picture took to draw and save.  A
 	 scripted pan that freezes the logic keeps the wall clock: the picture's time stands still with the
-	 logic, and W3DDisplay::draw loops until the pan is done. */
+	 logic, and W3DDisplay::draw loops until the pan is done.  A skipped scene (Space, CutsceneSkip_start)
+	 runs its logic as fast as the machine goes, so its camera keeps the logic's time too and lands with
+	 the script that waits for it. */
 static Bool onPictureClock( View *view )
 {
-	return GameEngine_isVideoFrame() && !( view->isTimeFrozen() && !view->isCameraMovementFinished() );
+	return ( GameEngine_isVideoFrame() || CutsceneSkip_active() )
+		&& !( view->isTimeFrozen() && !view->isCameraMovementFinished() );
 }
 
 static UnsignedInt cameraClockMilliseconds( View *view )
@@ -693,8 +696,8 @@ void W3DView::buildCameraTransform( Matrix3D *transform, CameraTransformSource s
 	* moved the view, to know where the draw will put it. */
 //-------------------------------------------------------------------------------------------------
 /** The part of a view the interface leaves open, in screen pixels: the whole view less the command
-	* bar's window along the bottom under Classic (wherever its stage put it), or the Red Alert style
-	* sidebar and the strip under it (HudLayoutForScreen, every HudWidth).  A hidden bar covers nothing. */
+	* bar's window along the bottom (wherever its stage put it), or the phone's bar.  A hidden bar
+	* covers nothing. */
 static IRegion2D cameraOpenView( Int originX, Int originY, Int width, Int height )
 {
 	IRegion2D open;
@@ -708,14 +711,12 @@ static IRegion2D cameraOpenView( Int originX, Int originY, Int width, Int height
 	if (bar == NULL || CinemaDirector_isHudHidden() || TheDisplay == NULL)
 		return open;
 
-	if (TheControlBar->isSidebarLayout())
+	if (TheControlBar->isPhoneLayout())
 	{
 		HudLayoutRects r;
-		HudLayoutForScreen( TheDisplay->getWidth(), TheDisplay->getHeight(), HUD_LAYOUT_SIDEBAR, TheGlobalData->m_hudWidth, &r );
-		if (r.sidebar.lo.x > open.lo.x)
-			open.hi.x = min( open.hi.x, r.sidebar.lo.x );
-		if (r.strip.lo.y > open.lo.y)
-			open.hi.y = min( open.hi.y, r.strip.lo.y );
+		TheControlBar->getHudLayoutRects( &r );
+		if (r.phoneBody.lo.y > open.lo.y)
+			open.hi.y = min( open.hi.y, r.phoneBody.lo.y );
 	}
 	else
 	{
@@ -826,8 +827,7 @@ void W3DView::calcCameraConstraints()
 		}
 
 		/* Retail held every side of the world to that one distance, so the bar over the bottom of the
-			 screen hid the map's last rows at the bottom edge, and the Red Alert style sidebar a strip at
-			 the right one: only hiding the interface showed them.  Each side now goes as far as the part
+			 screen hid the map's last rows at the bottom edge: only hiding the interface showed them.  Each side now goes as far as the part
 			 of the view the interface leaves open needs to bring the map's edge up to it, the same 5%
 			 short of that edge as retail stops short of the screen's, and never less far than retail did.
 			 The open view's edges are measured on the ground through their midpoints and taken along the

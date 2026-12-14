@@ -322,7 +322,7 @@ public:
 		MSG_META_TOGGLE_COMMAND_TAB_BUILDINGS,			///< open/close the control bar's Buildings tab, client only (fork)
 		MSG_META_TOGGLE_COMMAND_TAB_GROUND,					///< open/close the Ground tab (fork)
 		MSG_META_TOGGLE_COMMAND_TAB_AIRCRAFT,				///< open/close the Aircraft tab (fork)
-		MSG_META_TOGGLE_COMMAND_TAB_DEFENSE,				///< the sidebar's fourth tab (Ctrl+R, vehicles: tabs go by place); nothing in the Classic bar (fork)
+		MSG_META_TOGGLE_COMMAND_TAB_DEFENSE,				///< the removed Red Alert style sidebar's fourth tab; does nothing, kept so the numbering stays (fork)
 		
 		MSG_META_BEGIN_CAMERA_ROTATE_LEFT,
 		MSG_META_END_CAMERA_ROTATE_LEFT,
@@ -498,9 +498,9 @@ public:
 		MSG_META_SIGNAL_DEFEND,											///< smoke for the allies: defend here (fork)
 		MSG_META_SIGNAL_ATTENTION,									///< smoke for the allies: look here (fork)
 		MSG_META_REQUEST_MONEY,											///< ask the allies for money: the computer's team board and a chat line (fork)
-		MSG_META_SELL_MODE,													///< enter the sidebar's sell cursor (Red Alert scheme, fork)
-		MSG_META_REPAIR_MODE,												///< enter the sidebar's repair cursor (Red Alert scheme, fork)
-		MSG_META_BEGIN_WAYPOINTS_KEY,								///< second waypoint-mode key held, Z under Red Alert (fork)
+		MSG_META_SELL_MODE,													///< the removed sidebar's sell cursor; does nothing, kept so the numbering stays (fork)
+		MSG_META_REPAIR_MODE,												///< the removed sidebar's repair cursor; does nothing, kept so the numbering stays (fork)
+		MSG_META_BEGIN_WAYPOINTS_KEY,								///< second waypoint-mode key held (fork)
 		MSG_META_END_WAYPOINTS_KEY,									///< that key let go (fork)
 		MSG_META_OBSERVER_CAMERA_FREE,							///< observer HUD: free camera (fork; only while watching)
 		MSG_META_OBSERVER_CAMERA_FOLLOW,						///< observer HUD: follow the selected seat

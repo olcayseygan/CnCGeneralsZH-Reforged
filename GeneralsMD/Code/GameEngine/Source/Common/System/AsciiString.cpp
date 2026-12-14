@@ -91,6 +91,23 @@ void AsciiString::freeBytes(void)
 }
 
 // -----------------------------------------------------
+/* A buffer 65,535 strings share (MAX_SHARES, AsciiString.h): the first few times in a run say
+	 which text it was.  The limit shows nowhere else. */
+void AsciiString::noteShareRefused(const char *text)
+{
+	/* Atomic: any thread's strings can be the ones that are full. */
+	static std::atomic<Int> refused(0);
+	static std::atomic<Bool> noting(FALSE);		// the log's own strings are copied too
+	Int seen = refused.fetch_add(1, std::memory_order_relaxed);
+	if ((seen < 8 || seen % 4096 == 0) && !noting.exchange(TRUE))
+	{
+		DEBUG_LOG(("ASCIISTRING: '%s' is shared by %d strings; further copies get a buffer of its own\n",
+			text, (Int)MAX_SHARES));
+		noting.store(FALSE);
+	}
+}
+
+// -----------------------------------------------------
 #ifdef _DEBUG
 void AsciiString::validate() const
 {

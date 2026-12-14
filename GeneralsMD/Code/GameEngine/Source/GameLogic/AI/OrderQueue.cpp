@@ -49,6 +49,10 @@
 // at 150 are 0.2 game seconds, still invisible.
 static const UnsignedInt STEP_SETTLE_FRAMES = 4 * LOGICFRAMES_PER_RETAIL_FRAME;
 
+// How near the list's first point a shift move has to land to close the list into a patrol: four
+// pathfinding cells, about the size of the marker the first point draws at the default zoom.
+static const Real PATROL_CLOSE_RADIUS = 40.0f;
+
 //-------------------------------------------------------------------------------------------------
 QueuedOrder::QueuedOrder( void ) : m_type( GameMessage::MSG_INVALID )
 {
@@ -180,8 +184,45 @@ void QueuedOrder::xfer( Xfer *xfer )
 }
 
 //-------------------------------------------------------------------------------------------------
-OrderChain::OrderChain( void ) : m_settledFrames( 0 ), m_waitingForRearm( FALSE ), m_armedThisStep( FALSE )
+OrderChain::OrderChain( void ) : m_settledFrames( 0 ), m_waitingForRearm( FALSE ), m_armedThisStep( FALSE ), m_patrol( FALSE )
 {
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Does this shift click close the chain's list into a patrol?  A move or attack move that lands on
+	* the first point of a list that already has somewhere else to go. */
+//-------------------------------------------------------------------------------------------------
+static Bool OrderQueue_closesPatrol( const OrderChain& chain, const GameMessage *msg )
+{
+	if( chain.m_patrol || chain.m_route.size() < 2 )
+		return FALSE;
+	if( msg->getType() != GameMessage::MSG_DO_MOVETO && msg->getType() != GameMessage::MSG_DO_ATTACKMOVETO )
+		return FALSE;
+
+	Coord3D first;
+	if( !chain.m_route.front().getDestination( &first ) )
+		return FALSE;
+
+	const Real closeSquared = PATROL_CLOSE_RADIUS * PATROL_CLOSE_RADIUS;
+	const Coord3D& clicked = msg->getArgument( 0 )->location;
+	const Real dx = clicked.x - first.x;
+	const Real dy = clicked.y - first.y;
+	if( dx * dx + dy * dy > closeSquared )
+		return FALSE;
+
+	// a lap has to take the units somewhere, or a route that never leaves the first point would go
+	// round again every few frames with nobody moving
+	for( std::vector<QueuedOrder>::const_iterator order = chain.m_route.begin() + 1; order != chain.m_route.end(); ++order )
+	{
+		Coord3D other;
+		if( !order->getDestination( &other ) )
+			continue;
+		const Real ox = other.x - first.x;
+		const Real oy = other.y - first.y;
+		if( ox * ox + oy * oy > closeSquared )
+			return TRUE;
+	}
+	return FALSE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -703,6 +744,8 @@ void OrderQueue::queueOrder( GameMessage *msg, const std::vector<ObjectID>& sele
 	chain.m_members = loose;
 	m_chains.push_back( chain );
 	OrderChain& added = m_chains.back();
+	added.m_route.push_back( QueuedOrder() );
+	added.m_route.back().copyFrom( msg );
 
 	if( msg->getType() == GameMessage::MSG_DO_MOVETO && allWalking )
 	{
@@ -793,6 +836,7 @@ void OrderQueue::addChain( GameMessage *msg, const std::vector<ObjectID>& member
 	OrderChain chain;
 	chain.m_members = members;
 	chain.m_active.copyFrom( msg );
+	chain.m_route.push_back( chain.m_active );
 	m_chains.push_back( chain );
 }
 
@@ -803,6 +847,16 @@ void OrderQueue::appendOrder( OrderChain& chain, GameMessage *msg, Player *owner
 	if( isTerminal( chain.m_active.getType() )
 			|| ( !chain.m_pending.empty() && isTerminal( chain.m_pending.back().getType() ) ) )
 		return;
+
+	if( OrderQueue_closesPatrol( chain, msg ) )
+	{
+		chain.m_patrol = TRUE;
+		OrderQueue_log( "closed into a patrol", chain, owner );
+		return;
+	}
+
+	chain.m_route.push_back( QueuedOrder() );
+	chain.m_route.back().copyFrom( msg );
 
 	if( msg->getType() == GameMessage::MSG_DO_MOVETO && chain.m_pending.empty()
 			&& chain.m_active.getType() == GameMessage::MSG_DO_MOVETO )
@@ -1021,8 +1075,20 @@ static Bool OrderQueue_isPowerCharging( const QueuedOrder& order, const std::vec
 //-------------------------------------------------------------------------------------------------
 Bool OrderQueue::advance( OrderChain& chain, Player *owner )
 {
-	while( !chain.m_pending.empty() )
+	// a patrol starts over once a call, so a route whose every target has died ends instead of spinning
+	Bool roundAgain = chain.m_patrol;
+	for( ;; )
 	{
+		if( chain.m_pending.empty() )
+		{
+			if( !roundAgain )
+				break;
+			roundAgain = FALSE;
+			chain.m_pending = chain.m_route;
+			OrderQueue_log( "patrol, round again", chain, owner );
+			continue;
+		}
+
 		const QueuedOrder next = chain.m_pending.front();
 
 		const ObjectID targetID = next.getTargetID();
@@ -1104,11 +1170,12 @@ Bool OrderQueue::advance( OrderChain& chain, Player *owner )
 //-------------------------------------------------------------------------------------------------
 /** Version Info:
 	* 1: Initial version
-	* 2: m_armedThisStep */
+	* 2: m_armedThisStep
+	* 3: m_route and m_patrol (GitHub #303) */
 //-------------------------------------------------------------------------------------------------
 void OrderQueue::xfer( Xfer *xfer )
 {
-	XferVersion currentVersion = 2;
+	XferVersion currentVersion = 3;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -1133,5 +1200,15 @@ void OrderQueue::xfer( Xfer *xfer )
 		xfer->xferBool( &it->m_waitingForRearm );
 		if( version >= 2 )
 			xfer->xferBool( &it->m_armedThisStep );
+		if( version >= 3 )
+		{
+			UnsignedShort routeCount = (UnsignedShort)it->m_route.size();
+			xfer->xferUnsignedShort( &routeCount );
+			if( xfer->getXferMode() == XFER_LOAD )
+				it->m_route.resize( routeCount );
+			for( std::vector<QueuedOrder>::iterator order = it->m_route.begin(); order != it->m_route.end(); ++order )
+				order->xfer( xfer );
+			xfer->xferBool( &it->m_patrol );
+		}
 	}
 }

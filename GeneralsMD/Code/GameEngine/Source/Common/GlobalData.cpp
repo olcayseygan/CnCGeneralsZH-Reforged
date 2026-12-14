@@ -217,8 +217,6 @@ static const INI::RealRange PARTITION_CELL_SIZE_RANGE = { 20.0f, 400.0f };
 	{ "UseCameraConstraints",				INI::parseBool,				NULL,			offsetof( GlobalData, m_useCameraConstraints ) },
 	{ "CameraBoundaryMargin",				INI::parseInt,				NULL,			offsetof( GlobalData, m_cameraBoundaryMargin ) },
 	{ "EdgeScrollInWindowedMode",	INI::parseBool,				NULL,			offsetof( GlobalData, m_edgeScrollInWindowedMode ) },
-	{ "SnapBuildPlacementTo45",		INI::parseBool,				NULL,			offsetof( GlobalData, m_snapBuildPlacementTo45 ) },
-	{ "SnapCameraRotateTo45",			INI::parseBool,				NULL,			offsetof( GlobalData, m_snapCameraRotateTo45 ) },
 	{ "GridBuildPlacement",				INI::parseBool,				NULL,			offsetof( GlobalData, m_gridBuildPlacement ) },
 	{ "NudgeBuildPlacement",			INI::parseBool,				NULL,			offsetof( GlobalData, m_nudgeBuildPlacement ) },
 	{ "MoneyPerMinute",						INI::parseInt,				NULL,			offsetof( GlobalData, m_moneyPerMinute ) },
@@ -1067,6 +1065,7 @@ GlobalData::GlobalData()
 	m_hudWidth = HUD_WIDTH_FULL;
 	m_hotkeyScheme = HOTKEY_SCHEME_CLASSIC;
 	m_gridKeys = FALSE;
+	m_groupProduction = FALSE;
 	// the game's own mouse unless the launcher passes -mouse reforged
 	m_mouseStyle = MOUSE_STYLE_CLASSIC;
 	// a phone has no mouse; anywhere else -touch tries them with one
@@ -1075,6 +1074,9 @@ GlobalData::GlobalData()
 #else
 	m_touchControls = FALSE;
 #endif
+	// the twin thumbs until the first-run question or the Options row says PC (MainMenu.cpp)
+	m_touchLayout = TOUCH_LAYOUT_ANDROID;
+	m_touchLayoutFromCommandLine = FALSE;
 	// the lobby's own colours until somebody asks for something else
 	m_playerColorScheme = PLAYER_COLORS_ORIGINAL;
 	// the words the game shipped with until somebody picks a translation
@@ -1280,12 +1282,12 @@ GlobalData::GlobalData()
 	m_useCameraConstraints = TRUE;
 	m_cameraBoundaryMargin = 0;		// retail's limit; above 0 a manual pan may pull back inside limits a scripted path widened
 	m_edgeScrollInWindowedMode = FALSE;
-	m_snapCameraRotateTo45 = FALSE;
 	m_zoomToCursor = FALSE;		// the wheel zooms on the middle of the screen, as 1.04 did, until ticked
 	m_zoomSpeed = 100;				// a notch moves the camera the 60 units it always did
 	m_touchDragSpeed = 100;		// the ground stays under the fingers, as the drag always did
 	m_isometricCamera = FALSE;
 	m_cameraShake = TRUE;
+	m_screenFlashes = TRUE;
 	m_dragTolerance = 25;		// what Mouse.ini in INIZH.big says, so nothing moves until the slider does
 	// a left drag with the move, attack move or guard key armed draws a formation line
 	m_formationDrag = FALSE;
@@ -1295,7 +1297,6 @@ GlobalData::GlobalData()
 	m_textureFilterMode = 0;	// bilinear, as retail shipped it; anisotropic is the option's 2
 	m_anisotropyLevel = 0;		// whatever the card offers, capped at 16 in _Init_Filters
 
-	m_snapBuildPlacementTo45 = FALSE;
 	m_gridBuildPlacement = FALSE;
 	m_snapBuildToNeighbour = FALSE;
 	m_nudgeBuildPlacement = FALSE;

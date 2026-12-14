@@ -2209,7 +2209,7 @@ ControlBar::ControlBar( void )
 	m_panelOrigin.x = m_panelOrigin.y = 0;
 	m_phoneLayout = FALSE;
 	m_phoneStripPage = 0;
-	m_phonePowersHidden = FALSE;
+	m_phonePowersHidden = TRUE;		// the general's tray starts folded; the powers key opens it
 	m_blockerSaved = FALSE;
 	m_blockerEnabled = FALSE;
 	m_keyGridLayout = FALSE;
@@ -5668,6 +5668,11 @@ void ControlBar::setCommandBarBorder( GameWindow *button, CommandButtonMappedBor
 {
 	if(!button)
 		return;
+
+	// the phone's chips and keys are framed by their own art: the desktop's coloured border showed as light
+	// squares at a cameo's corners, past the frame's chamfer
+	if( m_phoneLayout )
+		type = COMMAND_BUTTON_BORDER_NONE;
 
 	switch( type )
 	{

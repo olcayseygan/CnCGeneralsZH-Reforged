@@ -154,9 +154,10 @@ TAB_W, TAB_H = 67, 58
 TAB_GLASS_W = 44                        # the number's glass; the count plate takes the rest, two figures wide
 BUILD, STEP_KEY = 76, 56
 # stamp: the count plate's rect in a chip's body, inside the band (h-4-band .. h-4) and clear of the rim's cut corner;
-# seg: the first health segment's top left, the segments running right at seg width + 1 up to the stamp
-STRIP = dict(chip=70, key=58, h=74, sec=12, padx=8, band=18, stamp=(48, 55, 63, 67), seg=(6, 58.5))
-STRIP_COMPACT = dict(chip=56, key=48, h=64, sec=10, padx=6, band=14, stamp=(34, 48, 49, 58), seg=(5, 50.5))
+# seg: the first health segment's top left, the segments running right at seg width + 1 up to the stamp.  The stamp
+# is wide enough for two figures at the 13 dp floor: China's "21" ran out of a 15 dp one
+STRIP = dict(chip=70, key=58, h=74, sec=12, padx=8, band=18, stamp=(43, 55, 63, 67), seg=(6, 58.5))
+STRIP_COMPACT = dict(chip=56, key=48, h=64, sec=10, padx=6, band=14, stamp=(30, 48, 49, 58), seg=(5, 50.5))
 POWER = 70
 TILE = (206, 112)
 BED_H = 118
@@ -705,6 +706,18 @@ def glyph_layers(kind, n):
         poly([(0.5, 0.42), (0.94, 0.66), (0.5, 0.9), (0.06, 0.66)])
         poly([(0.5, 0.52), (0.76, 0.66), (0.5, 0.8), (0.24, 0.66)], fill=0)
         line([(0.22, 0.24), (0.4, 0.4), (0.78, 0.04)], T * 1.3, "green")
+    elif kind == "force":         # force fire: a sight on the spot itself, a burst at its middle
+        ring(0.5, 0.5, 0.3)
+        for a in range(4):
+            ang = a * math.pi / 2 + math.pi / 4
+            line([(0.5 + 0.36 * math.cos(ang), 0.5 + 0.36 * math.sin(ang)), (0.5 + 0.47 * math.cos(ang), 0.5 + 0.47 * math.sin(ang))], T * 0.8)
+        poly(star_pts(0.5, 0.5, 0.17), "red")
+    elif kind == "route":         # waypoints: three markers on the units' way, the line between them
+        line([(0.14, 0.82), (0.44, 0.52), (0.62, 0.7), (0.86, 0.22)], T * 0.7, "accent")
+        for x, y in ((0.14, 0.82), (0.44, 0.52), (0.62, 0.7)):
+            disc(x, y, 0.08)
+        poly([(0.86, 0.06), (0.86, 0.36), (0.8, 0.36), (0.8, 0.06)])
+        poly([(0.86, 0.06), (0.98, 0.12), (0.86, 0.18)], "red")
     elif kind == "cancel":
         line([(0.2, 0.2), (0.8, 0.8)], T * 1.4)
         line([(0.8, 0.2), (0.2, 0.8)], T * 1.4)
@@ -905,9 +918,11 @@ def fittings(P, side, r, face, seed, band=0):
 STATE = {"": "n", "L": "lit", "I": "dim", "R": "alert", "G": "gold", "S": "n"}
 
 
-def key(side, w, h, glyph=None, state="", seed=0, band=0, cuts=None, square="", gsize=0.7, hazard=False, ribbon=False):
+def key(side, w, h, glyph=None, state="", seed=0, band=0, cuts=None, square="", gsize=0.7, hazard=False, ribbon=False,
+        crisp=False):
     """One key at its own size: frame, the glass well cut in the side's silhouette, a glyph struck in, a band under
-    the glass for the code's word.  Returns the piece, its body origin and the well's polygon in body dp."""
+    the glass for the code's word.  Returns the piece, its body origin and the well's polygon in body dp.  A crisp
+    lit key keeps its light inside the frame: no halo behind it, a harder ring round the glass instead."""
     side_s = side
     S = SIDES[side]
     st = STATE[state]
@@ -915,7 +930,7 @@ def key(side, w, h, glyph=None, state="", seed=0, band=0, cuts=None, square="", 
     r = (0, 0, u(w), u(h))
     fi = u(4)
     face = (fi, fi, u(w) - fi, u(h) - fi - u(band))
-    if st == "lit":
+    if st == "lit" and not crisp:
         P.halo(r, S["lit"], 5, 0.55)
     elif st == "alert":
         P.halo(r, (255, 60, 40), 6, 0.8)
@@ -925,7 +940,9 @@ def key(side, w, h, glyph=None, state="", seed=0, band=0, cuts=None, square="", 
     poly = well_outline(side_s, *face, seed=seed)
     glass = S["glass_lit"] if st == "lit" else tuple(int(v * 0.7) for v in S["glass"]) if st == "dim" else S["glass"]
     wm = P.tier([poly], -2.2, 0.8, glass, spec=0.5, brush=0.0, glass=True)
-    if st == "lit":
+    if st == "lit" and crisp:
+        P.rim(wm, S["lit"], 1.2, 2.0)
+    elif st == "lit":
         P.rim(wm, S["lit"], 0.95, 1.2)
         P.glow(wm, S["lit"], 0.22, reach=3.0, base=0.0)
         cxm = (face[0] + face[2]) / 2     # an engraved notch over the glass, lit
@@ -1906,7 +1923,8 @@ def upgrade(side, on):
 # ------------------------------------------------------------------------------------------------ every piece
 CODE_OF = {s: s for s in SIDES}
 CODE_OF.update({n: c for n, c in CODE.items()})
-CMD_GLYPHS = ("attack", "guard", "stop", "capture", "evac", "release", "rally", "place", "cancel", "page", "flash", "trap", "detector")
+CMD_GLYPHS = ("attack", "guard", "stop", "capture", "evac", "release", "rally", "place", "cancel", "page", "flash", "trap", "detector",
+              "force", "route")
 
 
 def name(kind):
@@ -1978,7 +1996,8 @@ def pieces(side_name):
         for n, v in strip(s, L).items():
             add(n + suffix, v)
         for st in ("", "L"):
-            add_rim("Chip" + st + suffix, key(s, L["chip"], L["h"], None, st, seed=300, band=L["band"]))
+            # China's lit chip: a ring inside its frame, its halo bled past the chip onto its neighbours
+            add_rim("Chip" + st + suffix, key(s, L["chip"], L["h"], None, st, seed=300, band=L["band"], crisp=(s == "china")))
         add("ChipSeg" + suffix, chip_seg(s, L, True))
         add("ChipSegOff" + suffix, chip_seg(s, L, False))
         add("Stamp" + suffix, stamp(s, L))

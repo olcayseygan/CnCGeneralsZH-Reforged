@@ -8,6 +8,7 @@
 
 #include <map>
 #include <string>
+#include <utility>
 
 #include "Common/DeviceInsets.h"
 #include "Common/File.h"
@@ -22,6 +23,7 @@
 #include "Common/Upgrade.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/ControlBarScheme.h"
+#include "GameClient/DirectStrikeHud.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
@@ -34,6 +36,7 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Image.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/TouchControls.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameLogic/GameLogic.h"
@@ -212,9 +215,12 @@ Bool ControlBar_drawTouchPiece( const char *piece, Int x, Int y )
 }
 
 //-------------------------------------------------------------------------------------------------
-static const Real PHONE_WORD_DP = 14.0f;		///< a key's word, down to TOUCH_TEXT_SMALL_DP before a letter goes
+static const Real PHONE_WORD_DP = 13.0f;		///< a key's word, at the floor: a word that does not fit there is left off
 static const char *const PHONE_HUD_FACE = "Bahnschrift SemiBold Condensed";	///< the mockups' face, Windows' own
-void ControlBar_drawTouchText( Int slot, const UnicodeString &text, const IRegion2D &box, Color ink, Real sizeDp, Bool right )
+
+/** Draws text into its slot's string, a size smaller at a time to the floor; past the floor a figure or a
+	* name is abbreviated, a key's word (whole) left off, so a glyph never wears a run of consonants. */
+static void drawTouchFitted( Int slot, const UnicodeString &text, const IRegion2D &box, Color ink, Real sizeDp, Bool right, Bool whole )
 {
 	static DisplayString *strings[ PHONE_WORD_SLOTS ];
 	if( slot < 0 || slot >= PHONE_WORD_SLOTS || text.isEmpty() || TheDisplay == NULL || box.width() <= 4 )
@@ -239,6 +245,8 @@ void ControlBar_drawTouchText( Int slot, const UnicodeString &text, const IRegio
 			break;
 		points--;
 	}
+	if( whole && fitted.compare( text ) != 0 )
+		return;
 	if( string->getFont() != font )
 		string->setFont( font );
 	if( string->getText().compare( fitted ) != 0 )
@@ -249,10 +257,15 @@ void ControlBar_drawTouchText( Int slot, const UnicodeString &text, const IRegio
 	string->draw( x, box.lo.y + ( box.height() - h ) / 2, ink, GameMakeColor( 0, 0, 0, 255 ) );
 }
 
+void ControlBar_drawTouchText( Int slot, const UnicodeString &text, const IRegion2D &box, Color ink, Real sizeDp, Bool right )
+{
+	drawTouchFitted( slot, text, box, ink, sizeDp, right, FALSE );
+}
+
 void ControlBar_drawTouchWord( Int slot, const UnicodeString &text, const IRegion2D &box, Bool dim )
 {
 	const Color ink = dim ? GameMakeColor( 140, 140, 140, 255 ) : GameMakeColor( 240, 236, 220, 255 );
-	ControlBar_drawTouchText( slot, text, box, ink, PHONE_WORD_DP, FALSE );
+	drawTouchFitted( slot, text, box, ink, PHONE_WORD_DP, FALSE, TRUE );
 }
 
 /// the head of a factory's queue, 0..1, below 0 while the tray holds no queue (updateBuildQueue)
@@ -402,8 +415,8 @@ namespace
 {
 	/// a chip's band under its picture (hud_touch_pc.py's STRIP seg and stamp), the 16:9 set's second
 	struct ChipBand { Real segW, segX, segY, stampX0, stampY0, stampX1, stampY1; };
-	const ChipBand CHIP_BAND = { 5.0f, 6.0f, 58.5f, 48.0f, 55.0f, 63.0f, 67.0f };
-	const ChipBand CHIP_BAND_COMPACT = { 4.0f, 5.0f, 50.5f, 34.0f, 48.0f, 49.0f, 58.0f };
+	const ChipBand CHIP_BAND = { 5.0f, 6.0f, 58.5f, 43.0f, 55.0f, 63.0f, 67.0f };
+	const ChipBand CHIP_BAND_COMPACT = { 4.0f, 5.0f, 50.5f, 30.0f, 48.0f, 49.0f, 58.0f };
 	const Real CHIP_BAND_FOOT_DP = 4.0f;			///< the band over the chip's foot
 	const Real CHIP_FIGURE_DP = 13.0f;				///< the count and the price, the touch text floor
 	const Int CHIP_COUNT_MOST = 99;					///< two figures in the socket; past them "99+"
@@ -443,8 +456,8 @@ void ControlBar_drawPhoneStripRims( void )
 		if( item.kind == PHONE_ITEM_CAMEO && item.price > 0 )
 		{
 			const IRegion2D priceBand = { { slot.lo.x, slot.hi.y - px( band + CHIP_BAND_FOOT_DP ) }, { slot.hi.x, slot.hi.y - px( CHIP_BAND_FOOT_DP ) } };
-			UnicodeString price;
-			price.format( u"$%d", item.price );
+			UnicodeString price( u"$" );
+			price.concat( UIStyle::grouped( item.price ) );		// the keel's grouping: $1,200
 			ControlBar_drawTouchText( PHONE_WORD_BAND_FIRST + i, price, priceBand, item.short_ ? CHIP_SHORT : CHIP_GOLD, CHIP_FIGURE_DP, FALSE );
 		}
 
@@ -558,6 +571,9 @@ Int PowerRail_blocks( Int amount, Int production, Int consumption, Int blocks )
 Bool ControlBar::wantsPhoneLayout( void ) const
 {
 	if( TheGlobalData == NULL || !TouchUI_enabled() || TheGlobalData->m_touchLayout != TOUCH_LAYOUT_PC )
+		return FALSE;
+	// a Direct Strike seat plays on its lane HUD, which hides the bar: none of the phone's keys work there
+	if( DirectStrikeHud_touchSeated() )
 		return FALSE;
 	return seatTakesOwnLayout();
 }
@@ -953,6 +969,8 @@ void ControlBar::layoutPhoneStrip( void )
 			if( state.powersOwned < HUD_PHONE_POWER_CELLS )
 			{
 				state.powerReady[ state.powersOwned ] = ready;
+				const PushButtonData *data = (const PushButtonData *)button->winGetUserData();
+				state.powerSeconds[ state.powersOwned ] = ready || data == NULL ? -1 : data->clockSeconds;
 				shown[ state.powersOwned ] = i;
 			}
 			state.powersOwned++;
@@ -995,6 +1013,8 @@ void ControlBar::layoutPhoneStrip( void )
 	}
 	if( anything && m_currContext == CB_CONTEXT_MULTI_SELECT )
 	{
+		const Player *owner = ThePlayerList ? ThePlayerList->getLocalPlayer() : NULL;
+		Int worth[ HUD_PHONE_STRIP_CHIPS ];
 		for( Int g = 0; g < m_multiSelectGroupCount && g < (Int)m_multiSelectTiles.size() && chipCount < HUD_PHONE_STRIP_CHIPS; g++ )
 		{
 			GameWindow *tile = m_multiSelectTiles[ g ];
@@ -1007,7 +1027,18 @@ void ControlBar::layoutPhoneStrip( void )
 			chips[ chipCount ].count = m_multiSelectGroupSize[ g ];
 			chips[ chipCount ].health = s_card.shown ? s_card.groupHealth[ g ] : -1.0f;
 			chips[ chipCount ].picture = type->getSelectedPortraitImage() ? type->getSelectedPortraitImage() : type->getButtonImage();
+			worth[ chipCount ] = owner != NULL ? type->calcCostToBuild( owner ) : 0;
 			chipWindows[ chipCount++ ] = tile;
+		}
+		// the dearest type first, the strongest by the price it was bought at; ties keep the desktop's order
+		for( Int i = 1; i < chipCount; i++ )
+		{
+			for( Int j = i; j > 0 && worth[ j ] > worth[ j - 1 ]; j-- )
+			{
+				std::swap( worth[ j ], worth[ j - 1 ] );
+				std::swap( chips[ j ], chips[ j - 1 ] );
+				std::swap( chipWindows[ j ], chipWindows[ j - 1 ] );
+			}
 		}
 	}
 	else if( anything && m_rightHUDCameoWindow != NULL && !m_rightHUDCameoWindow->winIsHidden() )
@@ -1073,6 +1104,9 @@ void ControlBar::layoutPhoneStrip( void )
 	while( fixed < commandCount && commands[ fixed ].kind == PHONE_ITEM_GLYPH && phoneGlyphRank( commands[ fixed ].glyph ) > 0 )
 		fixed++;
 	const Int paged = commandCount - fixed;
+	IRegion2D orderBoxes[ HUD_PHONE_ORDER_KEYS ];
+	Bool orderShown[ HUD_PHONE_ORDER_KEYS ], orderOn[ HUD_PHONE_ORDER_KEYS ];
+	TouchControls_pcOrderKeys( orderBoxes, orderShown, orderOn );
 	Int count = 0, pageCount = 1, page = 0;
 	HudPhoneStrip strip;
 	auto add = [ & ]( Bool isChip, const PhoneStripItem &item, GameWindow *win )
@@ -1100,6 +1134,16 @@ void ControlBar::layoutPhoneStrip( void )
 			add( TRUE, chips[ i ], chipWindows[ i ] );
 		for( Int i = 0; i < fixed; i++ )
 			add( FALSE, commands[ i ], commandWindows[ i ] );
+		// FIRE and PATH beside them in the same keys, the touch layer's own (TouchControls_pcOrderKeys): no window
+		for( Int k = 0; anything && k < HUD_PHONE_ORDER_KEYS; k++ )
+		{
+			if( !orderShown[ k ] )
+				continue;
+			PhoneStripItem order = key( k == 0 ? PHONE_ITEM_FORCE : PHONE_ITEM_ROUTE, k == 0 ? "Force" : "Route" );
+			order.word = phoneGlyphWord( k == 0 ? "Force_Short" : "Route_Short" );
+			order.lit = orderOn[ k ];
+			add( FALSE, order, NULL );
+		}
 		for( Int i = fixed + first; i < fixed + first + perPage && i < commandCount; i++ )
 			add( commands[ i ].kind != PHONE_ITEM_GLYPH, commands[ i ], commandWindows[ i ] );
 		for( Int i = 0; panes && anything && i < PHONE_PANE_KEYS; i++ )
@@ -1259,7 +1303,9 @@ void ControlBar::layoutPhone( void )
 	placeWindowAt( money, hud.money );
 	centreMoneyText( money, m_controlBarSchemeManager );
 	keyDrawsNothing( money );		// the keel's figure is W3DControlBar's, a gold $ and white digits
-	placeWindowAt( barWindow( "PowerWindow" ), hud.powerRail );
+	GameWindow *power = barWindow( "PowerWindow" );
+	placeWindowAt( power, hud.powerRail );
+	keyDrawsNothing( power );		// the keel's gauge is W3DControlBar's: a dark green track, the load, a notch at the output
 
 	// the radar in the left tower, EA's under-attack lamp on its top right corner at its own size
 	placeWindowAt( barWindow( "LeftHUD" ), hud.radar );

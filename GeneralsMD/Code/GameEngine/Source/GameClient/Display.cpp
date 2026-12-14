@@ -127,13 +127,12 @@ void HudLayoutForScreen( Int screenWidth, Int screenHeight, Int hudWidth, HudLay
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The phone bar's measures in dp, the drawer look the owner picked on 2026-12-13 (C,
-	* experiments/phone-hud-design/pc-c-drawer): every size is the body of a piece Tools/hud_touch_pc.py
-	* paints at the same size, so each piece lands on its rect. */
+/** The phone bar's measures in dp, the drawer look the owner picked on 2026-12-13 (C): every size is
+	* the body of a piece Tools/hud_touch_pc.py paints at the same size, so each piece lands on its rect. */
 //-------------------------------------------------------------------------------------------------
 namespace
 {
-	const Real PHONE_FOOT_DP = 4.0f;				///< the least room under the bar where the OS keeps none
+	const Real PHONE_FOOT_DP = 16.0f;				///< the gesture bar's band under the bar where the OS keeps none
 	const Real PHONE_COMPACT_BELOW_DP = 960.0f;	///< a screen narrower than this (a 16:9 phone) takes the compact set
 	const Real PHONE_POD_FOOT_DP = 66.0f;			///< the pods' bodies from the top
 	const Real PHONE_POD_KEY_TOP_DP = 4.0f;

@@ -8597,10 +8597,9 @@ const Int SQUAD_COUNT_MOST = 99;			///< two figures fit the plate
 /// rest over (SQUAD_TAB_MORE), theSquadFirst the first shown
 static void pcSquadTabs( Int *squads, Int *hidden = NULL )
 {
-	// FORCE and ROUTE up over the minimap's frame take the rail's last tab
+	// FIRE and PATH stand in the strip's keys, so the rail keeps every tab whatever is selected
 	HudLayoutRects hud;
-	const Bool orders = pcOrderKeyShown( PC_KEY_FORCE ) || pcOrderKeyShown( PC_KEY_ROUTE );
-	const Int tabCount = phoneBarHud( hud ) == NULL ? 0 : orders ? hud.squadTabCountClear : hud.squadTabCount;
+	const Int tabCount = phoneBarHud( hud ) == NULL ? 0 : hud.squadTabCount;
 	for (Int tab = 0; tab < HUD_PHONE_SQUAD_TABS; ++tab)
 		squads[ tab ] = SQUAD_TAB_NONE;
 	Int live[ NUM_HOTKEY_SQUADS + 1 ];
@@ -8642,7 +8641,8 @@ static Bool pcKeyBox( const HudLayoutRects &hud, Int key, IRegion2D *box )
 {
 	switch (key)
 	{
-		case PC_KEY_FORCE: case PC_KEY_ROUTE: *box = hud.phoneOrderKeys[ key ]; return TRUE;
+		case PC_KEY_FORCE: return pcStripKey( PHONE_ITEM_FORCE, box );
+		case PC_KEY_ROUTE: return pcStripKey( PHONE_ITEM_ROUTE, box );
 		case PC_KEY_SCOPE: *box = hud.scopeButton; return TRUE;
 		case PC_KEY_ALERT: *box = hud.alertButton; return TRUE;
 		case PC_KEY_POWERS: *box = hud.powersButton; return TRUE;
@@ -8667,7 +8667,11 @@ static Bool pcOrderKeyShown( Int key )
 	// translator runs before theirs).  controlsLive's own tests: it reads the Android layout's switch, off here
 	if (TheInGameUI->isQuitMenuVisible() || TheControlBar == NULL || TheControlBar->isPurchaseScienceVisible()
 			|| Diplomacy_isShown() || modeWindowShown() || TheWindowManager->winGetModalWindow() != NULL)
+	{
+		// the big map closes under it, so it does not pop back when it goes
+		theBigMapOpen = FALSE;
 		return FALSE;
+	}
 	// the big map stands over everything, alone
 	if (theBigMapOpen)
 		return key == PC_KEY_BIG_MAP;
@@ -8813,39 +8817,8 @@ static void drawPcSquads( const HudLayoutRects &hud )
 	}
 }
 
-/// the order keys over the bar: the glyph and a word, lit with a gold ring while on
-static void drawPcOrderKeys( void )
-{
-	HudLayoutRects hud;
-	if (!pcLayoutLive() || phoneBarHud( hud ) == NULL)
-		return;
-	static const Glyph glyphs[ HUD_PHONE_ORDER_KEYS ] = { GLYPH_ATTACK, GLYPH_RALLY };
-	static const char *const words[ HUD_PHONE_ORDER_KEYS ] = { "GUI:TouchForce", "GUI:TouchRoute" };
-	// FORCE and ROUTE outrun a 48 dp key's plate: their hand-written short words (FIRE, PATH) before any ellipsis
-	static const char *const shortWords[ HUD_PHONE_ORDER_KEYS ] = { "GUI:TouchForce_Short", "GUI:TouchRoute_Short" };
-	for (Int key = 0; key < HUD_PHONE_ORDER_KEYS; ++key)
-	{
-		if (!pcOrderKeyShown( key ))
-			continue;
-		const IRegion2D &box = hud.phoneOrderKeys[ key ];
-		const Int cx = (box.lo.x + box.hi.x) / 2, cy = (box.lo.y + box.hi.y) / 2, radius = box.width() / 2;
-		const Bool on = pcOrderKeyOn( key );
-		// the side's own key (TouchAKeyForce, TouchAKeyRoute) at its 48 dp, lit while on, and its word on the side's
-		// chip standing over the key, clear of the bar's top edge
-		if (drawAndroidKeyOwn( key == PC_KEY_FORCE ? "Force" : "Route", on ? "P" : "", cx, cy ))
-		{
-			const UnicodeString fitted = fitPlate( TEXT_ORDER_KEY + key, word( words[ key ] ), radius, word( shortWords[ key ] ) );
-			drawChipWord( TEXT_ORDER_KEY + key, fitted, cx, cy - androidKeyRadius( "Force" ) - px( 4.0f ), radius, on );
-			continue;
-		}
-		drawKey( cx, cy, radius, FALSE, on, FALSE );
-		if (on)
-			drawRing( cx, cy, radius, lineWidth() * 2.0f, GOLD );
-		drawGlyph( glyphs[ key ], cx, cy, px( 24.0f ), FALSE );
-		drawNameplate( TEXT_ORDER_KEY + key, word( words[ key ] ), cx, cy, radius, FALSE, word( shortWords[ key ] ) );
-	}
-}
-
+/// FIRE and PATH: drawn by the bar as two of the strip's keys (W3DControlBar's drawPhoneStrip), their boxes the
+/// strip's last; a key the strip has no slot for yet answers an empty box
 Int TouchControls_pcOrderKeys( IRegion2D *keys, Bool *shown, Bool *on )
 {
 	HudLayoutRects hud;
@@ -8853,7 +8826,9 @@ Int TouchControls_pcOrderKeys( IRegion2D *keys, Bool *shown, Bool *on )
 	Int count = 0;
 	for (Int key = 0; key < HUD_PHONE_ORDER_KEYS; ++key)
 	{
-		keys[ key ] = bar ? hud.phoneOrderKeys[ key ] : IRegion2D();
+		keys[ key ] = IRegion2D();
+		if (bar)
+			pcKeyBox( hud, key, &keys[ key ] );
 		shown[ key ] = bar && pcOrderKeyShown( key );
 		on[ key ] = TheInGameUI != NULL && pcOrderKeyOn( key );
 		count += shown[ key ] ? 1 : 0;
@@ -9709,7 +9684,6 @@ void TouchControls_draw( void )
 			drawPcSquads( hud );
 		}
 	}
-	drawPcOrderKeys();		// the PC layout's FORCE and ROUTE
 	if (!controlsLive())
 		return;
 	keepDesktopBarAway();

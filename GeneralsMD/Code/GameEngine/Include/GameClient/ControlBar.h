@@ -1837,8 +1837,9 @@ void ControlBar_drawPhoneStripRims( void );
 
 /** A word centred in `box` on the phone's bar in the HUD's condensed face, a size smaller until it fits (to
 	* the touch floor, then shortened), never cut mid-letter; `slot` keeps one string for each word drawn in a
-	* pass (PHONE_WORD_SLOTS of them).  The second form takes the ink, the size and whether it stands right. */
-enum { PHONE_WORD_BAND_FIRST = 64, PHONE_WORD_SLOTS = 128 };	///< the chips' prices and counts from BAND_FIRST
+	* pass (PHONE_WORD_SLOTS of them); a key's word that does not fit at the floor is left off.  The second form
+	* takes the ink, the size and whether it stands right, and shortens past the floor. */
+enum { PHONE_WORD_BAND_FIRST = 72, PHONE_WORD_SLOTS = 128 };	///< the chips' prices and counts from BAND_FIRST
 void ControlBar_drawTouchWord( Int slot, const UnicodeString &text, const IRegion2D &box, Bool dim );
 void ControlBar_drawTouchText( Int slot, const UnicodeString &text, const IRegion2D &box, Color ink, Real sizeDp, Bool right );
 

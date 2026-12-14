@@ -384,7 +384,7 @@ enum
 	HUD_GRID_COLUMNS = 7,							///< the Classic command grid: ButtonCommand01..07 over 08..14
 	HUD_PHONE_SQUAD_TABS = 10,				///< the phone's squad tabs at most, one a hotkey squad
 	HUD_PHONE_STRIP_CHIPS = 5,				///< the selection's types the phone's strip shows at most
-	HUD_PHONE_STRIP_ITEMS = HUD_PHONE_STRIP_CHIPS + HUD_STRIP_BUTTONS + 2,	///< chips, commands, RELEASE and the page key
+	HUD_PHONE_STRIP_ITEMS = HUD_PHONE_STRIP_CHIPS + HUD_STRIP_BUTTONS + HUD_PHONE_ORDER_KEYS + 2,	///< chips, commands, FIRE and PATH, RELEASE and the page key
 	HUD_PHONE_DRAWER_ROWS = 3,				///< the build drawer's rows: economy, army, defence
 	HUD_PHONE_DRAWER_PER_ROW = 4,			///< a drawer row's tiles at most (20:9; 16:9 holds 3)
 };
@@ -530,6 +530,8 @@ enum PhoneStripItemKind
 	PHONE_ITEM_PAGE,				///< the next page of a selection's commands, a key
 	PHONE_ITEM_PANE,				///< a key's room under a Classic pane (the construction timer, the beacon)
 	PHONE_ITEM_RELEASE,			///< the strip's end: let the selection go, a key
+	PHONE_ITEM_FORCE,				///< FIRE: force fire for the next tap, a key after the three every army has
+	PHONE_ITEM_ROUTE,				///< PATH: waypoint mode, a key after FIRE
 };
 
 struct PhoneStripItem
@@ -558,6 +560,7 @@ struct PhoneStripState
 	Int powersReady;				///< of them, ready to fire
 	Int powersShown;				///< in the tray now (0 while it is folded)
 	Bool powerReady[ HUD_PHONE_POWER_CELLS ];	///< each tray cell's power ready
+	Int powerSeconds[ HUD_PHONE_POWER_CELLS ];	///< each tray cell's seconds still to run, -1 for none
 };
 
 /** A tile of the build drawer as the bar last read it (ControlBar::layoutPhoneStrip, the client pass). */

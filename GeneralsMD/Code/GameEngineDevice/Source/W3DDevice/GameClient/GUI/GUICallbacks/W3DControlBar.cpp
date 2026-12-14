@@ -872,7 +872,7 @@ namespace
 	const Real PHONE_BUILD_BAND_DP = 18.0f;			///< BUILD's word band at its foot
 	const Real PHONE_BAND_FOOT_DP = 4.0f;			///< a key's word band over its foot
 	const Real PHONE_KEY_FACE_DP = 4.0f;				///< a key's glass inside its frame (hud_touch_pc.py key's fi)
-	const Real PHONE_WORD_SIDE_DP = 1.5f;			///< a strip key's word off its frame's sides: the band runs under the bevel
+	const Real PHONE_WORD_SIDE_DP = 4.0f;			///< a strip key's word off its frame's sides
 	const Real PHONE_RANK_X0_DP = 21.0f, PHONE_RANK_Y0_DP = 8.0f;	///< the general key's rank window (RANK_WINDOW)
 	const Real PHONE_RANK_X1_DP = 35.0f, PHONE_RANK_Y1_DP = 18.0f;
 	const Real PHONE_MEDALLION_DP = 24.0f;			///< the points medallion, on the general key's lower right
@@ -884,11 +884,22 @@ namespace
 	const Color PHONE_SHORT = GameMakeColor( 238, 76, 60, 255 );
 	const Color PHONE_INK = GameMakeColor( 240, 236, 220, 255 );
 	const Color PHONE_DARK_INK = GameMakeColor( 28, 20, 6, 255 );
+	const Real PHONE_GAUGE_HEADROOM = 1.25f;			///< the gauge's full track past the larger of output and load
+	const Real PHONE_NOTCH_HALF_DP = 2.0f, PHONE_NOTCH_RISE_DP = 3.0f;	///< the Notch piece (4 x 12) centred on the 6 dp track
+	const Color PHONE_GAUGE_TRACK = GameMakeColor( 14, 46, 22, 255 );
+	const Color PHONE_GAUGE_GREEN = GameMakeColor( 96, 220, 92, 255 );
+	const Color PHONE_GAUGE_AMBER = GameMakeColor( 255, 160, 0, 255 );
+	const Color PHONE_GAUGE_RED = GameMakeColor( 238, 76, 60, 255 );
 	enum
 	{
 		WORD_BUILD, WORD_STAMP, WORD_KEY_FIRST, WORD_STAMP_FIRST = WORD_KEY_FIRST + HUD_PHONE_STRIP_ITEMS,
-		WORD_MONEY = WORD_STAMP_FIRST + HUD_PHONE_STRIP_ITEMS, WORD_MONEY_SIGN, WORD_RANK, WORD_POINTS, WORD_IDLE, WORD_READY
+		WORD_MONEY = WORD_STAMP_FIRST + HUD_PHONE_STRIP_ITEMS, WORD_MONEY_SIGN, WORD_RANK, WORD_POINTS, WORD_IDLE, WORD_READY,
+		WORD_POWER_CLOCK_FIRST, WORD_END = WORD_POWER_CLOCK_FIRST + HUD_PHONE_POWER_CELLS
 	};
+	static_assert( WORD_END <= PHONE_WORD_BAND_FIRST, "the bar's own words run into the strip's band slots" );
+	const Real PHONE_POWER_BAND_Y0_DP = 52.0f, PHONE_POWER_BAND_Y1_DP = 66.0f;	///< a power cell's band under its cameo (POWER_BAND)
+	const Real PHONE_POWER_PIP_DP = 8.0f;			///< the green ready pip in that band
+	const Real PHONE_POWER_CLOCK_DP = 13.0f;
 }
 
 /// the piece's name with the 16:9 set's suffix when the layout is compact
@@ -943,7 +954,8 @@ static void drawPhoneStrip( const HudLayoutRects &r, Real perDp, Bool words )
 		if( item.kind == PHONE_ITEM_PANE )
 			continue;
 		const IRegion2D band = { { slot.lo.x, slot.hi.y - px( m.band + PHONE_BAND_FOOT_DP ) }, { slot.hi.x, slot.hi.y - px( PHONE_BAND_FOOT_DP ) } };
-		if( item.kind == PHONE_ITEM_GLYPH || item.kind == PHONE_ITEM_PAGE || item.kind == PHONE_ITEM_RELEASE )
+		if( item.kind == PHONE_ITEM_GLYPH || item.kind == PHONE_ITEM_PAGE || item.kind == PHONE_ITEM_RELEASE
+				|| item.kind == PHONE_ITEM_FORCE || item.kind == PHONE_ITEM_ROUTE )
 		{
 			AsciiString name( "Cmd" );
 			name.concat( item.glyph != NULL ? item.glyph : "" );
@@ -1029,8 +1041,24 @@ static void drawPhoneBackground( void )
 				ControlBar_drawTouchPiece( "PowerTrayCell", tray.row[ row ].lo.x + px( 22.0f + c * 74.0f ), tray.row[ row ].lo.y );
 			ControlBar_drawTouchPiece( "PowerTrayR", tray.row[ row ].lo.x + px( 22.0f + inRow * 74.0f ), tray.row[ row ].lo.y );
 		}
+		// under each cameo, in the cell's band: a green pip when it is ready, its m:ss while it charges
 		for( Int i = 0; i < tray.count; i++ )
-			ControlBar_drawTouchPiece( strip.powerReady[ i ] ? "PowerCellL" : "PowerCell", tray.cells[ i ].lo.x, tray.cells[ i ].lo.y );
+		{
+			const IRegion2D &cell = tray.cells[ i ];
+			ControlBar_drawTouchPiece( strip.powerReady[ i ] ? "PowerCellL" : "PowerCell", cell.lo.x, cell.lo.y );
+			const IRegion2D band = { { cell.lo.x, cell.lo.y + px( PHONE_POWER_BAND_Y0_DP ) }, { cell.hi.x, cell.lo.y + px( PHONE_POWER_BAND_Y1_DP ) } };
+			if( strip.powerReady[ i ] )
+			{
+				const Int pip = px( PHONE_POWER_PIP_DP );
+				TheDisplay->drawFillRect( ( band.lo.x + band.hi.x - pip ) / 2, ( band.lo.y + band.hi.y - pip ) / 2, pip, pip, PHONE_GAUGE_GREEN );
+			}
+			else if( strip.powerSeconds[ i ] >= 0 )
+			{
+				UnicodeString clock;
+				clock.format( u"%d:%02d", strip.powerSeconds[ i ] / 60, strip.powerSeconds[ i ] % 60 );
+				ControlBar_drawTouchText( WORD_POWER_CLOCK_FIRST + i, clock, band, PHONE_INK, PHONE_POWER_CLOCK_DP, FALSE );
+			}
+		}
 	}
 
 	// the keel, its amber lamp lit near the limit and its red past it (the GLA has no power and no lamps: its
@@ -1057,9 +1085,25 @@ static void drawPhoneBackground( void )
 		Int production, consumption;
 		readPowerForDraw( player, production, consumption );
 		const Int state = PowerRail_state( MAX( production, 0 ), MAX( consumption, 0 ), TheGlobalData->m_powerBarYellowRange );
+		// an unlit lamp is the keel's own socket, painted into it: only a lit one is drawn over
 		const Int lampY = r.phoneTopMoney.lo.y + px( PHONE_LAMP_Y_DP );
-		ControlBar_drawTouchPiece( state == POWER_RAIL_YELLOW ? "LampAmber" : "LampOff", r.phoneTopMoney.lo.x + px( PHONE_LAMP_X_DP ), lampY );
-		ControlBar_drawTouchPiece( state == POWER_RAIL_RED ? "LampRed" : "LampOff", r.phoneTopMoney.lo.x + px( PHONE_LAMP_X_DP + PHONE_LAMP_STEP_DP ), lampY );
+		if( state == POWER_RAIL_YELLOW )
+			ControlBar_drawTouchPiece( "LampAmber", r.phoneTopMoney.lo.x + px( PHONE_LAMP_X_DP ), lampY );
+		if( state == POWER_RAIL_RED )
+			ControlBar_drawTouchPiece( "LampRed", r.phoneTopMoney.lo.x + px( PHONE_LAMP_X_DP + PHONE_LAMP_STEP_DP ), lampY );
+
+		// the gauge: a dark green track, the load lit in the state's colour, a notch where the output stands.
+		// Scaled to the larger of the two and a quarter more, so neither end sits on the track's end
+		const Int trackW = r.powerRail.hi.x - r.powerRail.lo.x;
+		const Int trackH = r.powerRail.hi.y - r.powerRail.lo.y;
+		const Real scale = MAX( 1.0f, (Real)MAX( production, consumption ) * PHONE_GAUGE_HEADROOM );
+		const Int loadW = MIN( trackW, REAL_TO_INT_FLOOR( trackW * MAX( consumption, 0 ) / scale + 0.5f ) );
+		const Int notchX = r.powerRail.lo.x + MIN( trackW, REAL_TO_INT_FLOOR( trackW * MAX( production, 0 ) / scale + 0.5f ) );
+		const Color loadInk = state == POWER_RAIL_RED ? PHONE_GAUGE_RED : state == POWER_RAIL_YELLOW ? PHONE_GAUGE_AMBER : PHONE_GAUGE_GREEN;
+		TheDisplay->drawFillRect( r.powerRail.lo.x, r.powerRail.lo.y, trackW, trackH, PHONE_GAUGE_TRACK );
+		if( loadW > 0 )
+			TheDisplay->drawFillRect( r.powerRail.lo.x, r.powerRail.lo.y, loadW, trackH, loadInk );
+		ControlBar_drawTouchPiece( "Notch", notchX - px( PHONE_NOTCH_HALF_DP ), r.powerRail.lo.y - px( PHONE_NOTCH_RISE_DP ) );
 	}
 
 	// the minimap's frame, folded away with it under a long 16:9 selection
@@ -1068,11 +1112,12 @@ static void drawPhoneBackground( void )
 		ControlBar_drawTouchPiece( r.phoneCompact ? "MapFrameCompact" : "MapFrame", r.radar.lo.x, r.radar.lo.y );
 
 	// the tower: a type key dark while it has nobody idle to pick, BUILD with its word; the worker key's pip
-	// with how many builders stand idle, at its lower left
+	// with how many builders stand idle, at its lower right, its centre on the key's foot edge
 	ControlBar_drawTouchPiece( "Tower", r.phoneGridTower.lo.x, r.phoneGridTower.lo.y );
 	ControlBar_drawTouchPiece( shownAndEnabled( "ControlBar.wnd:ButtonIdleWorker" ) ? "TypeWorker" : "TypeWorkerI", r.workerButton.lo.x, r.workerButton.lo.y );
 	const Int idleWorkers = InGameUI::idleWorkerCount();
-	const IRegion2D idlePip = { { r.workerButton.lo.x, r.workerButton.hi.y - px( PHONE_PIP_DP ) }, { r.workerButton.lo.x + px( PHONE_PIP_DP ), r.workerButton.hi.y } };
+	const IRegion2D idlePip = { { r.workerButton.hi.x - px( PHONE_PIP_DP ), r.workerButton.hi.y - px( PHONE_PIP_DP / 2 ) },
+		{ r.workerButton.hi.x, r.workerButton.hi.y + px( PHONE_PIP_DP / 2 ) } };
 	if( idleWorkers > 0 )
 		ControlBar_drawTouchPiece( "Pip", idlePip.lo.x, idlePip.lo.y );
 	ControlBar_drawTouchPiece( "TypeArmy", r.selectKeys[ 0 ].lo.x, r.selectKeys[ 0 ].lo.y );

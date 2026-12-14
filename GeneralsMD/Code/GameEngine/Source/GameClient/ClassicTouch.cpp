@@ -41,6 +41,7 @@
 #include "GameClient/Shell.h"
 #include "GameClient/TouchInput.h"
 #include "GameClient/TouchTrace.h"
+#include "GameClient/TouchUI.h"
 #include "GameClient/View.h"
 #include "GameLogic/GameLogic.h"
 #include "Lib/Clock.h"
@@ -357,6 +358,17 @@ void pushMouseButton( GameMessage::Type type, Int x, Int y )
 	msg->appendPixelArgument( touchPixel( x, y ) );
 	msg->appendIntegerArgument( TheKeyboard ? TheKeyboard->getModifierFlags() : 0 );
 	msg->appendIntegerArgument( (Int)s_eventMs );	// the finger event's own time, as Mouse.cpp reports it
+}
+
+// One wheel notch at a point, as Mouse.cpp writes it: "Real spin in notches, + is away, - is toward user".
+void pushMouseWheel( Real notches, Int x, Int y )
+{
+	if( TheMessageStream == NULL )
+		return;
+	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_RAW_MOUSE_WHEEL );
+	msg->appendPixelArgument( touchPixel( x, y ) );
+	msg->appendRealArgument( notches );
+	msg->appendIntegerArgument( TheKeyboard ? TheKeyboard->getModifierFlags() : 0 );
 }
 
 // The truthful statement after a lift is not "the pointer moved somewhere else", it is "there is
@@ -685,6 +697,19 @@ void handleFingerMotion( Int64 fingerID, Int px, Int py, UnsignedInt timestampMs
 				s_touch.listScrollCarry = 0.0f;
 				touchTrace( "list_scroll", s_touch.downX, s_touch.downY, 0 );
 			}
+			else if( !( TheGameLogic != NULL && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame() ) )
+			{
+				// Reforged Mobile Classic @port 14/12/2026 In the menus a swipe scrolls what
+				// is under it, as on any phone: the drag becomes wheel notches over the
+				// window at the finger (WindowXlat hands them to the list or panel there).
+				// No camera pan in the shell -- its camera does not move -- which is why the
+				// swipe used to do nothing at all.  Same phase as a list scroll, with no list:
+				// the motion branch replays notches instead of moving a list directly.
+				s_touch.phase = TouchState::LIST_SCROLL;
+				s_touch.listLastY = s_touch.downY;
+				s_touch.listScrollCarry = 0.0f;
+				touchTrace( "menu_scroll", s_touch.downX, s_touch.downY, 0 );
+			}
 			else if( TheInGameUI != NULL && TheInGameUI->getPendingPlaceType() != NULL )
 			{
 				// Building placement: a drag past the dead zone while a build is pending is
@@ -737,14 +762,35 @@ void handleFingerMotion( Int64 fingerID, Int px, Int py, UnsignedInt timestampMs
 		// Move/End; this engine has the direct equivalent, GadgetListBoxScrollPixels, so the
 		// list follows the finger with no window-manager grab and nothing to release.
 		recordPanSample( (Real)px, (Real)py, timestampMs );	// the swipe's speed at lift, for the flick
-		if( listBoxAt( s_touch.downX, s_touch.downY ) == s_touch.listBox )
+		if( s_touch.listBox != NULL )
 		{
-			s_touch.listScrollCarry += (Real)( s_touch.listLastY - py );	// drag up = later rows
+			if( listBoxAt( s_touch.downX, s_touch.downY ) == s_touch.listBox )
+			{
+				s_touch.listScrollCarry += (Real)( s_touch.listLastY - py );	// drag up = later rows
+				s_touch.listLastY = py;
+				const Int pixels = (Int)s_touch.listScrollCarry;
+				s_touch.listScrollCarry -= (Real)pixels;
+				if( pixels != 0 && GadgetListBoxScrollPixels( s_touch.listBox, pixels ) != pixels )
+					s_touch.listScrollCarry = 0.0f;	// hit an end: do not bank a jump for the way back
+			}
+		}
+		else
+		{
+			// Wheel mode (a menu swipe that began off a list): one notch per list row of drag,
+			// signed like Mouse.cpp writes them -- drag up (later rows) is a notch toward the user.
+			s_touch.listScrollCarry += (Real)( s_touch.listLastY - py );
 			s_touch.listLastY = py;
-			const Int pixels = (Int)s_touch.listScrollCarry;
-			s_touch.listScrollCarry -= (Real)pixels;
-			if( pixels != 0 && GadgetListBoxScrollPixels( s_touch.listBox, pixels ) != pixels )
-				s_touch.listScrollCarry = 0.0f;	// hit an end: do not bank a jump for the way back
+			const Real notch = (Real)( TouchUI_listRow() > 1 ? TouchUI_listRow() : 1 );
+			while( s_touch.listScrollCarry >= notch )
+			{
+				pushMouseWheel( -1.0f, px, py );
+				s_touch.listScrollCarry -= notch;
+			}
+			while( s_touch.listScrollCarry <= -notch )
+			{
+				pushMouseWheel( 1.0f, px, py );
+				s_touch.listScrollCarry += notch;
+			}
 		}
 	}
 	else if( s_touch.phase == TouchState::SELECTING && fingerID == s_touch.finger1 )

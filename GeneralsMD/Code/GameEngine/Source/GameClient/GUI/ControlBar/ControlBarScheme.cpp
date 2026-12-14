@@ -1435,7 +1435,7 @@ const Image *const *ControlBarSchemeManager::getRadarFrame( void ) const
 
 void ControlBarSchemeManager::radarFrameRect( const Image *const *frame, const IRegion2D& radar, IRegion2D *outer )
 {
-	const Real k = TheDisplay->getHeight() / 1080.0f;
+	const Real k = TheDisplay->getHeight() / 1080.0f * ControlBarTouchGrowth();
 	const Image *tl = frame[ ControlBarScheme::FRAME_TL ];
 	const Image *br = frame[ ControlBarScheme::FRAME_BR ];
 	outer->lo.x = radar.lo.x - REAL_TO_INT_CEIL( tl->getImageWidth() * k );

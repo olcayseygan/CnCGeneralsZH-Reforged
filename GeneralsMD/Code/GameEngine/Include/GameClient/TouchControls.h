@@ -65,8 +65,9 @@ Int TouchControls_messageFoot( void );
 /// The message rows on a width x height screen, top to bottom (for the tests); how many
 Int TouchControls_messageRows( Int width, Int height, IRegion2D *rows, Int most );
 
-/// The same rows under the PC layout's bar `hud` (HudLayoutForPhone) on a width x height screen (the tests)
-Int TouchControls_phoneMessageRows( Int width, Int height, const HudLayoutRects &hud, IRegion2D *rows, Int most );
+/// The same rows under the PC layout's bar `hud` (HudLayoutForPhone) on a width x height screen (the tests);
+/// matchClock: as in an Apocalypse match, with its clock hung in the ribbon (HudPhoneRibbonSlot)
+Int TouchControls_phoneMessageRows( Int width, Int height, const HudLayoutRects &hud, IRegion2D *rows, Int most, Bool matchClock = FALSE );
 
 /// TRUE while the message lines are the touch HUD's rows: the twin thumbs, or the PC layout's bar on a phone
 Bool TouchControls_drawsMessages( void );

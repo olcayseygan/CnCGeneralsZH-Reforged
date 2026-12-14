@@ -317,25 +317,31 @@ Int HudPhoneClockLayout( const HudLayoutRects &hud, Bool gla, Int count, IRegion
 }
 
 //-------------------------------------------------------------------------------------------------
-Bool HudPhoneRibbonSlot( const HudLayoutRects &hud, IRegion2D *slot )
+Bool HudPhoneRibbonSlot( const HudLayoutRects &hud, IRegion2D *slot, Bool *compact )
 {
 	if( !hud.phone )
 		return FALSE;
 	const Real perDp = hud.scale / PHONE_TEXT_SCALE;
 	auto px = [ perDp ]( Real dp ) { return (Int)( dp * perDp + 0.5f ); };
-	// the match clock's plate is 212 x 98: no lower than 40 dp, its figures' least readable size
-	const Real PLATE_LEAST_W_DP = 40.0f * 212.0f / 98.0f, GAP_DP = 8.0f;
-	const Int gap = px( GAP_DP );
-	setRegion( slot, hud.phoneTopMoney.hi.x + gap, hud.phoneTopMoney.lo.y, hud.phoneGeneralPlate.lo.x - gap, hud.phoneTopMoney.hi.y );
-	if( slot->width() >= px( PLATE_LEAST_W_DP ) )
+	const Int gap = px( 8.0f ), height = px( (Real)HUD_PHONE_CLOCK_H_DP );
+	const Int roomLeft = hud.phoneTopMoney.hi.x + gap, roomRight = hud.phoneGeneralPlate.lo.x - gap;
+	const Int wide = px( (Real)HUD_PHONE_CLOCK_W_DP ), narrow = px( (Real)HUD_PHONE_CLOCK_COMPACT_W_DP );
+	if( compact != NULL )
+		*compact = roomRight - roomLeft < wide;
+	const Int width = roomRight - roomLeft >= wide ? wide : narrow;
+	if( roomRight - roomLeft >= width )
+	{
+		const Int x0 = ( roomLeft + roomRight - width ) / 2;
+		setRegion( slot, x0, hud.phoneTopMoney.lo.y, x0 + width, hud.phoneTopMoney.lo.y + height );
 		return TRUE;
-	// 16:9 with chat and the beacon in the pods leaves the ribbon about 31 dp: under the left pod then, right of the
-	// squad tabs and short of the middle of the map (TouchControls_focusArea)
+	}
+	// 16:9 with chat and the beacon in the pods leaves the ribbon about 31 dp: hung from the left pod's foot then,
+	// right of the squad tabs and short of the middle of the map (TouchControls_focusArea)
 	const Int tabsRight = hud.squadTabCount > 0 ? MAX( hud.squadRail.hi.x, hud.squadTabs[ 0 ].hi.x ) : hud.squadRail.hi.x;
 	const IRegion2D focus = TouchControls_focusArea( hud.screen.hi.x, hud.screen.hi.y );
-	const Int x0 = tabsRight + gap, y0 = hud.phoneMenuPlate.hi.y + gap;
-	setRegion( slot, x0, y0, MIN( x0 + px( PHONE_KEEL_H_DP * 212.0f / 98.0f ), focus.lo.x - gap ), y0 + px( PHONE_KEEL_H_DP ) );
-	return slot->width() >= px( PLATE_LEAST_W_DP );
+	const Int x0 = tabsRight + gap, y0 = hud.phoneMenuPlate.hi.y;
+	setRegion( slot, x0, y0, x0 + narrow, y0 + height );
+	return slot->hi.x <= focus.lo.x - gap;
 }
 
 //-------------------------------------------------------------------------------------------------

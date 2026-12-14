@@ -25378,20 +25378,33 @@ TEST(phone_layout_keeps_out_of_the_focus_area)
 				pieces[ count++ ] = &r.squadTabs[ i ];
 			for( Int i = 0; i < HUD_PHONE_ORDER_KEYS; ++i )
 				pieces[ count++ ] = &r.phoneOrderKeys[ i ];
-			// a mode's plate in the ribbon (Apocalypse's match clock), under the left pod where the ribbon is too short:
-			// clear of the keel, both pods and the squads, and wide enough for the clock's 212 x 98 plate at 40 dp tall
-			// at the least, so its figures stay readable
+			// Apocalypse's clock, its own plate (hud_touch_pc.py's MatchClock) in the ribbon, or hung from the left pod
+			// where the ribbon is too short: clear of the keel, both pods and the squads, at its drawn size
 			IRegion2D ribbon;
-			CHECK( HudPhoneRibbonSlot( r, &ribbon ) );
+			Bool compact = FALSE;
+			CHECK( HudPhoneRibbonSlot( r, &ribbon, &compact ) );
 			pieces[ count++ ] = &ribbon;
 			const Real dp = TouchUI_pixelsPerDpOn( s.w, s.h );
-			printf( "  %dx%d%s%s: the mode plate's room (%.0f,%.0f) %.0f x %.0f dp\n", s.w, s.h, s.capped ? " capped" : "",
-				comm ? " with chat" : "", ribbon.lo.x / dp, ribbon.lo.y / dp, ribbon.width() / dp, ribbon.height() / dp );
-			CHECK( ribbon.width() * 98 + 1 >= (Int)( 40.0f * dp * 212 ) );
+			printf( "  %dx%d%s%s: the match clock (%.0f,%.0f) %.0f x %.0f dp%s\n", s.w, s.h, s.capped ? " capped" : "",
+				comm ? " with chat" : "", ribbon.lo.x / dp, ribbon.lo.y / dp, ribbon.width() / dp, ribbon.height() / dp,
+				compact ? " compact" : "" );
+			CHECK_NEAR( ribbon.width() / dp, compact ? HUD_PHONE_CLOCK_COMPACT_W_DP : HUD_PHONE_CLOCK_W_DP, 1.5f );
+			CHECK_NEAR( ribbon.height() / dp, HUD_PHONE_CLOCK_H_DP, 1.5f );
 			CHECK( !hudRegionsOverlap( ribbon, r.phoneTopMoney ) && !hudRegionsOverlap( ribbon, r.phoneMenuPlate )
 				&& !hudRegionsOverlap( ribbon, r.phoneGeneralPlate ) && !hudRegionsOverlap( ribbon, r.squadRail ) );
 			for( Int i = 0; i < r.squadTabCount; ++i )
 				CHECK( !hudRegionsOverlap( ribbon, r.squadTabs[ i ] ) );
+			// nor do the chat and message rows of an Apocalypse match run across it (the reviewer's 23-1 1)
+			IRegion2D rows[ 8 ];
+			const Int rowCount = TouchControls_phoneMessageRows( s.w, s.h, r, rows, 8, TRUE );
+			CHECK( rowCount >= 3 );
+			for( Int i = 0; i < rowCount; ++i )
+				CHECK( !hudRegionsOverlap( rows[ i ], ribbon ) );
+			// the open powers tray hangs from the right pod's foot toward the keel: the clock stays above it
+			HudPhonePowerTray tray;
+			HudPhonePowerTrayLayout( r, HUD_PHONE_POWER_CELLS, &tray );
+			for( Int i = 0; i < tray.rows; ++i )
+				CHECK( !hudRegionsOverlap( tray.row[ i ], ribbon ) );
 			IRegion2D clocks[ HUD_PHONE_CLOCK_CELLS ], wells[ HUD_PHONE_CLOCK_CELLS ], labels[ HUD_PHONE_CLOCK_CELLS ];
 			const Int clockCount = HudPhoneClockLayout( r, FALSE, HUD_PHONE_CLOCK_CELLS, clocks, wells, labels );
 			for( Int i = 0; i < clockCount; ++i )

@@ -8392,10 +8392,13 @@ UnicodeString TouchControls_withoutHotkey( const UnicodeString &label )
 
 IRegion2D TouchControls_focusArea( Int width, Int height )
 {
+	// put back what was laid out before: HudPhoneRibbonSlot asks this from inside the message rows' own layout
+	const Int savedWidth = theLayoutWidth, savedHeight = theLayoutHeight;
 	theLayoutWidth = width;
 	theLayoutHeight = height;
 	const IRegion2D box = focusArea();
-	theLayoutWidth = theLayoutHeight = 0;
+	theLayoutWidth = savedWidth;
+	theLayoutHeight = savedHeight;
 	return box;
 }
 
@@ -9534,6 +9537,14 @@ Bool TouchControls_openColumns( Int *left, Int *right )
 /* The PC layout's bar on a phone (HudLayoutForPhone) while the message rows are laid out for it, else NULL:
 	 the rows then go under the money's glass, centred and clear of the bar's top keys, MESSAGE_ROWS of them. */
 static const HudLayoutRects *thePhoneHud = NULL;
+static Bool thePhoneClockLaidOut = FALSE;		///< TouchControls_phoneMessageRows' word that Apocalypse's clock is up
+
+/// Apocalypse's clock on the PC layout's bar (HudPhoneRibbonSlot), which the message rows keep clear of; FALSE without it
+static Bool phoneClockPlate( IRegion2D &plate )
+{
+	const Bool shown = thePhoneClockLaidOut || ( MatchClock_wanted() && !watching() );
+	return thePhoneHud != NULL && shown && HudPhoneRibbonSlot( *thePhoneHud, &plate );
+}
 
 /// the PC layout's bar as it stands now, in `hud`; NULL while the match is not on that bar
 static const HudLayoutRects *phoneBarHud( HudLayoutRects &hud )
@@ -9577,8 +9588,12 @@ static Int messageTop( void )
 		// under the superweapon clocks when they hang from the keel (HudPhoneClockLayout)
 		IRegion2D clock[ HUD_PHONE_CLOCK_CELLS ], window[ HUD_PHONE_CLOCK_CELLS ], label[ HUD_PHONE_CLOCK_CELLS ];
 		const Int clocks = TheInGameUI != NULL ? TheInGameUI->superweaponCellsShown() : 0;
-		const Int foot = HudPhoneClockLayout( *thePhoneHud, powerless(), clocks, clock, window, label ) > 0 ? clock[ 0 ].hi.y
+		Int foot = HudPhoneClockLayout( *thePhoneHud, powerless(), clocks, clock, window, label ) > 0 ? clock[ 0 ].hi.y
 			: thePhoneHud->phoneTopMoney.hi.y;
+		// and under Apocalypse's clock where it hangs in the ribbon beside the keel, taller than the keel
+		IRegion2D plate;
+		if( phoneClockPlate( plate ) && plate.lo.y < thePhoneHud->phoneTopMoney.hi.y )
+			foot = max( foot, plate.hi.y );
 		return foot + px( MESSAGE_CLEAR );
 	}
 	const Bool live = matchShown();
@@ -9624,7 +9639,7 @@ Bool messageSpan( Int y0, Int y1, Int &left, Int &right )
 	left = px( SAFE_SIDE + leftShift() );
 	right = screenPixelsWide() - px( SAFE_SIDE + rightShift() );
 	const Int middle = screenPixelsWide() / 2;
-	IRegion2D boxes[ 7 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS + HUD_PHONE_SQUAD_TABS ];
+	IRegion2D boxes[ 8 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS + HUD_PHONE_SQUAD_TABS ];
 	Int count = 0;
 	if (thePhoneHud != NULL)
 	{
@@ -9646,6 +9661,10 @@ Bool messageSpan( Int y0, Int y1, Int &left, Int &right )
 		// FORCE and ROUTE kept clear whether they show or not, so the rows never hop with the selection
 		for (Int i = 0; i < HUD_PHONE_ORDER_KEYS; ++i)
 			boxes[ count++ ] = hud.phoneOrderKeys[ i ];
+		// Apocalypse's clock, in the ribbon or (16:9 with chat) hung from the left pod beside the squads
+		IRegion2D plate;
+		if (phoneClockPlate( plate ))
+			boxes[ count++ ] = plate;
 		return spanBetween( boxes, count, y0, y1, middle, clear, left, right );
 	}
 	// SOHBET's place is kept clear whether or not this match has it, so the rows never hop
@@ -9706,12 +9725,14 @@ Int TouchControls_messageRows( Int width, Int height, IRegion2D *rows, Int most 
 	return count;
 }
 
-Int TouchControls_phoneMessageRows( Int width, Int height, const HudLayoutRects &hud, IRegion2D *rows, Int most )
+Int TouchControls_phoneMessageRows( Int width, Int height, const HudLayoutRects &hud, IRegion2D *rows, Int most, Bool matchClock )
 {
 	theLayoutWidth = width;
 	theLayoutHeight = height;
 	thePhoneHud = &hud;
+	thePhoneClockLaidOut = matchClock;
 	const Int count = messageRows( rows, most );
+	thePhoneClockLaidOut = FALSE;
 	thePhoneHud = NULL;
 	theLayoutWidth = theLayoutHeight = 0;
 	return count;

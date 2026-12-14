@@ -1868,6 +1868,54 @@ def name_tag(side, seed=99):
     return dict(zip(("TagL", "TagC", "TagR"), three(img, int(d(14)))))
 
 
+MODE_CHIP_H, MODE_CHIP_CAP = 48, 22    # dp: TouchControls' TOP_KEY, the mode chip's height; each end slice's width
+
+
+def mode_chip(side, seed=101):
+    """The mode's chip right of the money (Apocalypse's clocks, Art of Defense's lives and wave), TOP_KEY tall and as
+    wide as the top row leaves it: the side's frame round a dark glass (America brushed steel with a cyan keyline and
+    an octagon stud each end, China red lacquer with a gold bead and gold studs, the GLA bone over rust with a hex bolt
+    each end), cut as a 3-slice whose middle is the frame and glass alone.  The code lays the clock's marks (the PC
+    layout's sun, moon, chevrons, gate arrows and skull) and the figures in the glass.  Review 23-2: the Direct Strike
+    key it borrowed was a flat black box beside a money plate in the side's metal."""
+    P = SIDES[side]
+    w, h = d(MODE_CHIP_CAP * 2 + 40), d(MODE_CHIP_H)
+    a = Art(w, h, pad=0, seed=seed, side=side)
+    if side == "usa":
+        k = d(9)
+        body = [(k, 0), (w - k, 0), (w, k), (w, h - k), (w - k, h), (k, h), (0, h - k), (0, k)]
+    elif side == "china":
+        s = d(5)
+        body = [(s, 0), (w - s, 0), (w - s, s), (w, s), (w, h - s), (w - s, h - s), (w - s, h), (s, h), (s, h - s), (0, h - s),
+                (0, s), (s, s)]
+    else:
+        body = [(d(2), d(2)), (w - d(4), 0), (w, d(7)), (w - d(1), h - d(3)), (w - d(7), h), (d(2), h - d(1)), (0, h - d(9)), (d(1), d(10))]
+    # a texel clear of the canvas's edge all round, so the frame's distance runs from every side (pad 0: the slices are the
+    # key's full height)
+    m = a.mask([[(1.5 + x * (w - 3) / w, 1.5 + y * (h - 3) / h) for x, y in body]])
+    # the GLA's bone a smooth coat here: its mottle, cut off at the end slices, showed a seam where the middle stretches
+    frame = {"usa": P["face"], "china": P["trim"], "gla": ((198, 184, 150), "lacquer", 0.2, 10)}[side]
+    D = a.layer(m, 2.8, 1.6, P["shell"])
+    a.layer(D > 1.6 * K, 1.6, 1.0, frame)
+    if side == "gla":
+        a.paint((D > 1.6 * K) & (D < 3.2 * K), ((112, 54, 26), "lacquer", 0.15, 8))
+        a.scratches((D > 1.6 * K) & ((a.X < d(MODE_CHIP_CAP - 2)) | (a.X > w - d(MODE_CHIP_CAP - 2))), 8, seed)
+    a.sink(D > 6.0 * K, 1.8, 1.0, ((14, 16, 20), "glass", 0.9, 70) if side != "gla" else P["glass"])
+    line = (D > 5.2 * K) & (D < 6.0 * K)
+    if side == "usa":
+        a.paint(line, mat_paint(side, (84, 222, 255), 0.8, 40))
+        a.glow(line, (84, 222, 255), 0.3)
+    elif side == "china":
+        a.paint(line, P["stud"])
+    for x in (d(3.2), w - d(3.2)):
+        if side == "gla":
+            a.bolt(x, h / 2, 1.3 * K, 15)
+        else:
+            a.stud(x, h / 2, 1.5 * K, P["stud"], 8 if side == "usa" else 4, 22.5 if side == "usa" else 45, 1.2)
+    img = a.render(shadow=False)
+    return dict(zip(("ModeChipL", "ModeChipC", "ModeChipR"), three(img, int(d(MODE_CHIP_CAP)))))
+
+
 PIP = 20    # dp: a pip seated on a 48 dp key's rim at 45 degrees (ALERT's home)
 
 
@@ -2023,6 +2071,7 @@ def pieces(side_name):
         out["WheelLitOuter%d" % i] = slot_lit(side, OUTER_RING, i)
     out["Lock"] = lock_badge(side)
     out.update(name_tag(side))
+    out.update(mode_chip(side))
     for kind in ("Wide", "Compact"):
         out["Ribbon" + kind] = ribbon(side, kind)
     out["Rank"] = rank_key(side, False)
@@ -2110,7 +2159,7 @@ def check(side, named):
         assert named["ActFace" + f].size == named["ActFaceGround"].size, f
     for ov in OVERLAYS:         # cut by angle round the key's centre: on the key's own canvas
         assert named["KeyPowers" + ov].size == named["KeyPowers"].size, ov
-    for pre in ("Badge", "Chip", "Tag", "SheetKey", "SheetKeyL", "SheetKeyPrime"):
+    for pre in ("Badge", "Chip", "Tag", "ModeChip", "SheetKey", "SheetKeyL", "SheetKeyPrime"):
         hs = {named[pre + s].height for s in "LCR"}
         assert len(hs) == 1, "%s's slices differ in height" % pre
     assert named["TrayCell"].width == TRAY_STEP and named["TrayCap"].width == TRAY_CAP + int(PAD * K), \

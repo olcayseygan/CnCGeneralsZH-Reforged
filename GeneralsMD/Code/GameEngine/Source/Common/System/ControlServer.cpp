@@ -1895,6 +1895,10 @@ static void handleCommand( const AsciiString &command )
 			replyError( "no display" );
 			return;
 		}
+		// a shot of the HUD with the message rows empty: the last shot's "Screen Captured" note and a command's own line
+		// ("Selected across map") stood over the top middle of every review still (review 23-2)
+		if (TheInGameUI != NULL)
+			TheInGameUI->freeMessageResources();
 		TheDisplay->takeScreenShot();
 		replyOk( "\"screenshot\":\"requested\"" );
 		return;

@@ -33,10 +33,13 @@ below is dp.
                   the m:ss in; G once it is charged, a gold rim and a gold lamp in the well.  Rim is the frame alone.
     MatchClock, MatchClockCompact  Apocalypse's day and wave clock, open top: 128 x 60 in the ribbon between the
                   keel and the right pod (the phase's well and the wave's side by side, the cycle's channel and a lamp
-                  well under them), 88 x 60 with the two wells stacked where the ribbon has 88 to 127 (16:9), or
-                  hung from the left pod's foot beside the squads (16:9 with chat).  MATCH_CLOCK has the rects the code
-                  writes in.  Clock{Sun,Moon,Blood,Skull,Wave}, ClockArrow0..7  CLOCK_GLYPH marks in their state's own
-                  colour (the arrow 0 north, clockwise in eighths); ClockSeat 7 round, a white lamp the code tints.
+                  well under them), 80 x 60 with the two wells stacked where the ribbon has 80 to 127 (16:9), or
+                  hung from the left pod's foot beside the squads (16:9 with chat).  The night's gold badge at the
+                  phase well's top right.  MATCH_CLOCK has the rects the code writes in.  Clock{Sun,Moon,Blood,Skull,
+                  Wave}, ClockArrow0..7  CLOCK_GLYPH marks in their state's own colour (the arrow 0 north, clockwise in
+                  eighths); ClockRide{Sun,Moon,Blood} CLOCK_RIDE, the phase's mark in a dark disc riding the channel at
+                  the hour; ClockSeat 9 round (ClockSeatSmall 6, two rows past four seats), a white lamp in a dark rim
+                  the code tints.
     KeyChat{,L}, KeyBeacon{,L}  56 x 56: a field radio, a flare on its stake.
     Keel          the money glass hanging from the top's middle, open top: America and China 160 x 52 with the
                   power gauge's track (KEEL_GAUGE) and two lamp sockets at its right end (KEEL_LAMPS); the GLA 136 x 40
@@ -1203,25 +1206,34 @@ def match_clock(side, compact):
     open top from the screen's top like the keel, MATCH_CLOCK wide: two wells, the phase's (the code lays the sun, moon
     or Blood Moon on DISC with the night's number in the BADGE socket, the time left in the phase in TIME) and the
     wave's (the gate's arrow or the wave's chevrons on ARROW, the countdown in WHEN); the wide plate adds the cycle's
-    channel and a lamp well for the seats under them.  No word on the plate."""
+    channel and a lamp well for the seats under them.  No word on the plate.  Both hang from shoulders that flare at
+    the top the way the keel's wings do; the compact plate's body is 72 of its 80, its shoulders the full 80, so at
+    16:9 it keeps 5 dp of air to the keel's wing and to the right pod (review 23-2)."""
     S, s = SIDES[side], CODE_OF[side]
     L = MATCH_CLOCK_COMPACT if compact else MATCH_CLOCK
     w, h = L["size"]
     P, at = canvas(-30, 0, w + 30, h, 36 + compact, "T")
-    x0, x1, y1 = 0, u(w), u(h)
-    # the compact plate has 1.5 dp of room each side at 16:9: nothing of it reaches past its body there
-    sh = 0 if compact else 1
-    if s == "usa":     # machined: the keel's swept shoulders, 45 degree cuts at the foot
+    b0, b1 = L.get("body", (0, w))
+    x0, x1, y1 = u(b0), u(b1), u(h)
+    f = u(b0) if compact else u(12)         # how far the shoulders reach past the body at the top
+    if s == "usa" and compact:
+        # the keel's wing sweeps 26 dp past its body at the top and 10 at 14 down; 16:9's ribbon puts this plate 13.5 dp
+        # past the body, so its head is cut in at the wing's own slant, 4 dp clear of it, and the right cut matches
+        c, k = u(8), u(USA_COMPACT_CUT)
+        shape = [(x0 + k, 0), (x1 - k, 0), (x1, k), (x1, y1 - c), (x1 - c, y1), (x0 + c, y1), (x0, y1 - c), (x0, k)]
+    elif s == "usa":   # machined: the keel's swept shoulders, 45 degree cuts at the foot
         c = u(8)
-        shape = [(x0 - u(12) * sh, 0), (x1 + u(12) * sh, 0), (x1 + u(4) * sh, u(8)), (x1, u(10)), (x1, y1 - c), (x1 - c, y1), (x0 + c, y1),
-                 (x0, y1 - c), (x0, u(10)), (x0 - u(4) * sh, u(8))]
-    elif s == "china":     # the compact plate has 1.5 dp each side at 16:9: its eaves flick out no further than its body
+        shape = [(x0 - f, 0), (x1 + f, 0), (x1 + f / 3, u(8)), (x1, u(10)), (x1, y1 - c), (x1 - c, y1), (x0 + c, y1),
+                 (x0, y1 - c), (x0, u(10)), (x0 - f / 3, u(8))]
+    elif s == "china":     # the compact plate's eaves flick out no further than its shoulders
         e, rise = (u(3), u(5)) if compact else (u(EAVE_E * 0.6), u(EAVE_R * 0.7))
-        top = 0 if compact else u(8)
-        shape = [(x0 - top, 0), (x1 + top, 0)] + eave_end_bottom(x1, y1, e, rise, 1) + list(reversed(eave_end_bottom(x0, y1, e, rise, -1)))
+        top = u(3.5) if compact else u(8)      # the keel's top reaches 10 past its body: 4 dp clear of it at 16:9
+        shape = ([(x0 - top, 0), (x1 + top, 0), (x1 + top * 0.3, u(7)), (x1, u(9))] + eave_end_bottom(x1, y1, e, rise, 1)
+                 + list(reversed(eave_end_bottom(x0, y1, e, rise, -1))) + [(x0, u(9)), (x0 - top * 0.3, u(7))])
     else:              # scrap cut in a few steps, the foot ragged
-        shape = [(x0 - u(6) * sh, 0), (x1 + u(3) * sh, 0), (x1 + u(1) * sh, y1 - u(14)), (x1 - u(8), y1 - u(9)), (x1 - u(11), y1 + u(1)),
-                 (x0 + u(w * 0.45), y1 + u(1)), (x0 + u(w * 0.42), y1 - u(3)), (x0 + u(3), y1 - u(3)), (x0 - u(3) * sh, y1 - u(15))]
+        g = u(8) if compact else f
+        shape = [(x0 - g / 2, 0), (x1 + g / 4, 0), (x1 + g / 12, y1 - u(14)), (x1 - u(8), y1 - u(9)), (x1 - u(11), y1 + u(1)),
+                 (x0 + u(w * 0.45), y1 + u(1)), (x0 + u(w * 0.42), y1 - u(3)), (x0 + u(3), y1 - u(3)), (x0 - g / 4, y1 - u(15))]
     P.panel([shape], S, s, 2.4, 6.0)
     for i, name_ in enumerate(("phase", "wave", "channel", "seats")):
         if name_ not in L:
@@ -1231,15 +1243,19 @@ def match_clock(side, compact):
             P.tier([box(*r)], -1.6, 0.5, (4, 6, 8), spec=0.2, brush=0, glass=True)
             P.paint([box(r[0], r[3], r[2], r[3] + u(0.5))], (60, 66, 74))
         else:
-            P.tier([outline(s, *r, u(4 if name_ != "seats" else 3), seed=37 + i)], -2.2, 0.9, S["glass"], glass=True, brush=0, spec=0.5)
-    bx, by, br = L["badge"]         # the night's number: a raised socket of the side's metal pinned to the disc
-    P.tier([lamp_bezel(s, u(bx), u(by), u(br))], 1.2, 0.6, S["lip"], spec=0.6, brush=0)
-    P.tier([[(u(bx) + u(br - 1.4) * math.cos(a), u(by) + u(br - 1.4) * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 40)]],
-           -1.0, 0.4, (16, 16, 18), spec=0.3, brush=0, glass=True)
+            c = u(4 if name_ != "seats" else 3)
+            # America's compact phase well follows the head's cut at its top corners, 4 dp of frame inside it
+            cuts = {"TL": u(USA_COMPACT_CUT - 1), "TR": u(USA_COMPACT_CUT - 1)} if s == "usa" and compact and name_ == "phase" else None
+            P.tier([outline(s, *r, c, seed=37 + i, cuts=cuts)], -2.2, 0.9, S["glass"], glass=True, brush=0, spec=0.5)
+    # the night's number: the side's gold badge (the pip's bezel cut, the medallion's gold) at the phase well's top right
+    # corner, well clear of the sun (review 23-2: pinned to the disc, the sun's rays ran over it)
+    bx, by, br = L["badge"]
+    P.tier([lamp_bezel(s, u(bx), u(by), u(br))], 1.4, 0.7, (214, 164, 44), spec=0.85, brush=0.1)
+    P.tier([lamp_bezel(s, u(bx), u(by), u(br * BADGE_FACE))], -0.9, 0.4, (24, 24, 26), spec=0.2, brush=0)
     if s == "usa":
         for xx in (x0 + u(2.6), x1 - u(2.6)):
             P.nut(xx, y1 - u(14), u(1.5), 8, 0.8, S["stud"], rot=math.pi / 8)
-        for xx, pt in ((x0 - u(2), 1), (x1 + u(2), -1)):
+        for xx, pt in (() if compact else ((x0 - u(2), 1), (x1 + u(2), -1))):     # the wide shoulders' chevrons
             ch = xx - pt * u(5)
             P.paint([[(ch - pt * u(4), u(2)), (ch - pt * u(2), u(2)), (ch, u(6)), (ch - pt * u(2), u(10)), (ch - pt * u(4), u(10)),
                       (ch - pt * u(2), u(6))]], S["accent_hi"], spec=0.6)
@@ -1263,13 +1279,31 @@ def clock_glyph(side, kind):
                                                                     "red": (226, 44, 32)})
 
 
-def clock_seat(side):
-    """A seat's lamp in the clock's lamp well, lit white for the code to tint with the player's colour."""
-    P, at = canvas(0, 0, CLOCK_SEAT, CLOCK_SEAT, 96)
-    r = u(CLOCK_SEAT / 2 - 0.6)
-    c = u(CLOCK_SEAT / 2)
+def clock_seat(side, size):
+    """A seat's lamp in the clock's lamp well, lit white for the code to tint with the player's colour, in a dark rim
+    so a pale colour still has an edge (review 23-2): CLOCK_SEAT for four seats or fewer, CLOCK_SEAT_SMALL two rows of
+    four for more."""
+    P, at = canvas(0, 0, size, size, 96)
+    c = u(size / 2)
+    P.tier([[(c + u(size / 2 - 0.2) * math.cos(a), c + u(size / 2 - 0.2) * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 40)]],
+           0.4, 0.3, (18, 18, 20), spec=0.3, brush=0)
+    r = u(size / 2 - 1.3)
     P.dome(c, c, r, 1.0, (236, 236, 236), spec=0.9)
     P.dome(c - r * 0.36, c - r * 0.38, r * 0.28, 0.3, (255, 255, 255), spec=1.0)
+    return P.out(shadow=False), at
+
+
+def clock_ride(side, kind):
+    """The phase's mark riding the cycle's channel at the hour (the mockup's moon on the bar): the glyph in a dark disc
+    under the side's bezel, so it reads on any phase's colour; CLOCK_RIDE across, a step taller than the channel."""
+    S, s = SIDES[side], CODE_OF[side]
+    P, at = canvas(0, 0, CLOCK_RIDE, CLOCK_RIDE, 97)
+    c = u(CLOCK_RIDE / 2)
+    P.tier([lamp_bezel(s, c, c, u(CLOCK_RIDE / 2 - 0.2))], 1.0, 0.5, S["lip"], spec=0.6, brush=0)
+    P.tier([[(c + u(CLOCK_RIDE * 0.38) * math.cos(a), c + u(CLOCK_RIDE * 0.38) * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 40)]],
+           -0.6, 0.3, (14, 14, 16), spec=0.3, brush=0)
+    P.emboss(kind, c, c, u(CLOCK_RIDE * 0.66), S, dh=1.2, groove=False,
+             colours={"ink": (226, 230, 240), "gold": (255, 196, 64), "red": (226, 44, 32)})
     return P.out(shadow=False), at
 
 
@@ -1710,12 +1744,15 @@ CLOCK_CELL = (52, 48)           # Display.cpp's HudPhoneClockLayout: a superweap
 CLOCK_BAND = 15                 # its figure's well under the picture (the glass 4..29, the well 30.5..44)
 # Apocalypse's day and wave clock in the ribbon (Display.cpp's HudPhoneRibbonSlot, MatchClock.cpp's PHONE_* rects): body
 # dp rects the code writes and lays marks in.  disc and arrow are a CLOCK_GLYPH mark's centre, badge the night socket's
-# centre and radius; time, when the figures' boxes.  The compact plate stacks the two wells for 16:9's 91 dp of ribbon
-MATCH_CLOCK = dict(size=(128, 60), phase=(5, 4, 63, 40), wave=(67, 4, 123, 40), channel=(5, 45, 89, 55), seats=(93, 44, 123, 56),
-                   disc=(16, 19), badge=(25, 31, 7), time=(32, 6, 62, 38), arrow=(78, 22), when=(89, 6, 122, 38))
-MATCH_CLOCK_COMPACT = dict(size=(88, 60), phase=(5, 4, 83, 28), wave=(5, 31, 83, 55), disc=(14, 16), badge=(22, 23, 6),
-                           time=(30, 5, 82, 27), arrow=(15, 43), when=(28, 32, 82, 54))
-CLOCK_GLYPH, CLOCK_SEAT = 18, 7
+# centre and radius (its face BADGE_FACE of it, where the figure goes); time, when the figures' boxes, each right after
+# its mark.  The compact plate stacks the two wells for 16:9's 91 dp of ribbon, its body 4..76 under 80 dp shoulders
+MATCH_CLOCK = dict(size=(128, 60), phase=(5, 4, 70, 40), wave=(74, 4, 123, 40), channel=(7, 43, 77, 56), seats=(81, 42, 121, 57),
+                   disc=(15, 22), badge=(61, 13, 7), time=(25, 6, 52, 38), arrow=(84, 22), when=(94, 6, 122, 38))
+MATCH_CLOCK_COMPACT = dict(size=(80, 60), body=(4, 76), phase=(8, 4, 72, 28), wave=(8, 31, 72, 55), disc=(20, 17),
+                           badge=(63, 18, 7), time=(30, 5, 56, 27), arrow=(20, 43), when=(30, 32, 56, 54))
+USA_COMPACT_CUT = 13            # America's compact head cut in this far each side, 45 degrees, clear of the keel's wing
+CLOCK_GLYPH, CLOCK_SEAT, CLOCK_SEAT_SMALL, CLOCK_RIDE = 18, 9, 6, 15
+BADGE_FACE = 0.74
 
 
 def cam_dial(side):
@@ -2311,7 +2348,10 @@ def pieces(side_name):
         add("Clock" + n, clock_glyph(s, g))
     for step in range(8):
         add("ClockArrow%d" % step, clock_glyph(s, "gatearrow%d" % step))
-    add("ClockSeat", clock_seat(s))
+    add("ClockSeat", clock_seat(s, CLOCK_SEAT))
+    add("ClockSeatSmall", clock_seat(s, CLOCK_SEAT_SMALL))
+    for n, g in (("Sun", "sun"), ("Moon", "moon"), ("Blood", "bloodmoon")):
+        add("ClockRide" + n, clock_ride(s, g))
     for st in ("", "G"):
         add_rim("ClockCell" + st, key(s, CLOCK_CELL[0], CLOCK_CELL[1], None, st, seed=470, band=CLOCK_BAND, label=True))
     for st in ("", "L", "G"):
@@ -2446,7 +2486,12 @@ def check(side, named, origin):
             assert named["Cmd" + name(g) + sfx].size == named["Cmd" + sfx].size, g
     assert min(CLOCK_CELL) >= 48 and CAM_PUCK < CAM_DIAL - 2 * CAM_ARM
     # Display.h's HUD_PHONE_CLOCK_*: the compact clock fits 16:9's 91 dp of ribbon, both stand above the powers row (66)
-    assert MATCH_CLOCK["size"] == (128, 60) and MATCH_CLOCK_COMPACT["size"] == (88, 60) and POD_FOOT > 60
+    assert MATCH_CLOCK["size"] == (128, 60) and MATCH_CLOCK_COMPACT["size"] == (80, 60) and POD_FOOT > 60
+    # the night's badge stands clear of the phase's mark, its time and its well's edge (review 23-2: it sat on the sun)
+    for L in (MATCH_CLOCK, MATCH_CLOCK_COMPACT):
+        (bx, by, br), (dx, dy), t, ph = L["badge"], L["disc"], L["time"], L["phase"]
+        assert bx - br >= dx + CLOCK_GLYPH / 2 + 2 * br and bx - br >= t[2] and ph[0] <= bx - br and bx + br <= ph[2] \
+            and ph[1] <= by - br and by + br <= ph[3], L
     for a, b in (("ClockCell", "ClockCellRim"), ("ClockCell", "ClockCellRimG"),("KeyCam", "KeyPowers"), ("CamPuck", "CamPuckL"),
                  ("PowerCell", "PowerCellRim"), ("Tile", "TileRim"),
                  ("Tile", "TileS"), ("Tile", "TileI"), ("Squad", "SquadPlus"), ("Upgrade", "UpgradeOn")):

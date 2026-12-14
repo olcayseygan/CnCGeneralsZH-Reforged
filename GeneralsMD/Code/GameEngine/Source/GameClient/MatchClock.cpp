@@ -273,13 +273,18 @@ void MatchClock_gather( UnsignedInt frame, MatchClockState &state )
 namespace
 {
 	/// hud_touch_pc.py's MATCH_CLOCK and MATCH_CLOCK_COMPACT, body dp: the phase's disc and the wave's mark (centres),
-	/// the night's badge (centre and radius), the boxes the figures go in, the cycle's channel and the seats' well
+	/// the night's badge (centre and radius) at the phase well's top right, the boxes the figures go in right after their
+	/// marks, the cycle's channel and the seats' well
 	struct PhoneClockRects { Real disc[ 2 ], badge[ 3 ], time[ 4 ], arrow[ 2 ], when[ 4 ], channel[ 4 ], seats[ 4 ]; };
-	const PhoneClockRects PHONE_CLOCK = { { 16, 19 }, { 25, 31, 7 }, { 32, 6, 62, 38 }, { 78, 22 }, { 89, 6, 122, 38 },
-		{ 5, 45, 89, 55 }, { 93, 44, 123, 56 } };
-	const PhoneClockRects PHONE_CLOCK_COMPACT = { { 14, 16 }, { 22, 23, 6 }, { 30, 5, 82, 27 }, { 15, 43 }, { 28, 32, 82, 54 },
+	const PhoneClockRects PHONE_CLOCK = { { 15, 22 }, { 61, 13, 7 }, { 25, 6, 52, 38 }, { 84, 22 }, { 94, 6, 122, 38 },
+		{ 7, 43, 77, 56 }, { 81, 42, 121, 57 } };
+	const PhoneClockRects PHONE_CLOCK_COMPACT = { { 20, 17 }, { 63, 18, 7 }, { 30, 5, 56, 27 }, { 20, 43 }, { 30, 32, 56, 54 },
 		{ 0, 0, 0, 0 }, { 0, 0, 0, 0 } };
 	const Real PHONE_GLYPH_DP = 18.0f;				///< CLOCK_GLYPH
+	const Real PHONE_BADGE_FACE = 0.74f;			///< BADGE_FACE: the badge's dark face, where its figure goes
+	const Real PHONE_RIDE_DP = 15.0f;					///< CLOCK_RIDE
+	const Real PHONE_SEAT_DP = 9.0f, PHONE_SEAT_SMALL_DP = 6.0f, PHONE_SEAT_PITCH_DP = 10.0f;	///< CLOCK_SEAT, CLOCK_SEAT_SMALL
+	const Color PHONE_INK = GameMakeColor( 8, 8, 10, 255 );
 	const Real PHONE_TIME_DP = 13.0f, PHONE_WHEN_DP = 15.0f, PHONE_BADGE_DP = 10.0f, PHONE_TEXT_FLOOR_DP = 10.0f;
 	const char *const PHONE_FACE = "Bahnschrift SemiBold Condensed";	///< the phone bar's face (ControlBarLayout.cpp)
 	const Color PHONE_GOLD = GameMakeColor( 255, 200, 70, 255 );
@@ -343,7 +348,8 @@ static void drawPhone( const MatchClockState &state )
 		if( state.nightCount > 0 )
 		{
 			const Real *b = L.badge;
-			const Real badgeBox[ 4 ] = { b[ 0 ] - b[ 2 ], b[ 1 ] - b[ 2 ], b[ 0 ] + b[ 2 ], b[ 1 ] + b[ 2 ] };
+			const Real face = b[ 2 ] * PHONE_BADGE_FACE;
+			const Real badgeBox[ 4 ] = { b[ 0 ] - face, b[ 1 ] - face, b[ 0 ] + face, b[ 1 ] + face };
 			UnicodeString number;
 			number.format( u"%d", state.nightCount );
 			phoneText( TEXT_NUMBER, number, rect( badgeBox ), state.bloodMoon ? BLOOD_TEXT : WHITE, PHONE_BADGE_DP, perDp );
@@ -364,7 +370,9 @@ static void drawPhone( const MatchClockState &state )
 	if( compact )
 		return;
 
-	// the cycle: each phase its colour over its share, the part gone by darkened, a white tick at the hour
+	// the cycle: each phase its colour over its share, inked apart, the part gone by darkened, and the phase's own mark
+	// in its dark disc riding it at the hour (the mockup's moon on the bar; a bare white tick and edgeless colours read
+	// as a fault, review 23-2)
 	UnsignedInt cycle = 0, before = 0;
 	for( Int p = 0; p < MATCHCLOCK_PHASES; ++p )
 	{
@@ -377,6 +385,7 @@ static void drawPhone( const MatchClockState &state )
 	const Int barX = channel.lo.x + inset, barY = channel.lo.y + inset, barW = channel.width() - 2 * inset, barH = channel.height() - 2 * inset;
 	if( state.hasCycle && cycle > 0 && barW > 0 && barH > 0 )
 	{
+		const Int ink = max( REAL_TO_INT( 0.75f * perDp + 0.5f ), 1 );
 		Int segmentX = barX;
 		UnsignedInt sum = 0;
 		for( Int p = 0; p < MATCHCLOCK_PHASES; ++p )
@@ -391,19 +400,37 @@ static void drawPhone( const MatchClockState &state )
 		const Int markX = barX + (Int)( (UnsignedInt64)barW * at / cycle );
 		if( markX > barX )
 			TheDisplay->drawFillRect( barX, barY, markX - barX, barH, PAST );
-		TheDisplay->drawFillRect( markX - inset / 2, channel.lo.y, max( inset, 2 ), channel.height(), WHITE );
+		sum = 0;
+		for( Int p = 0; p + 1 < MATCHCLOCK_PHASES; ++p )
+		{
+			sum += state.phaseFrames[ p ];
+			TheDisplay->drawFillRect( barX + (Int)( (UnsignedInt64)barW * sum / cycle ) - ink / 2, barY, ink, barH, PHONE_INK );
+		}
+		TheDisplay->drawOpenRect( barX - ink, barY - ink, barW + 2 * ink, barH + 2 * ink, (Real)ink, PHONE_INK );
+		const Int rideHalf = REAL_TO_INT_FLOOR( PHONE_RIDE_DP * perDp / 2.0f + 0.5f );
+		const Int rideX = MIN( MAX( markX, channel.lo.x + rideHalf ), channel.hi.x - rideHalf );
+		ControlBar_drawTouchPiece( state.phase == 0 ? "ClockRideSun" : state.bloodMoon ? "ClockRideBlood" : "ClockRideMoon",
+			rideX - rideHalf, ( channel.lo.y + channel.hi.y ) / 2 - rideHalf );
 	}
 
-	// the seats: a lamp each in the player's colour, a fallen seat's dark
+	// the seats: a lamp each in the player's colour in its dark rim, a fallen seat's dark; past four, two rows of smaller
+	// lamps, so eight still stand apart
 	if( state.seats > 0 )
 	{
 		const Real *s = L.seats;
-		const Real first = s[ 0 ] + 5.0f, last = s[ 2 ] - 5.0f;
-		const Real pitch = state.seats > 1 ? min( 7.0f, ( last - first ) / ( state.seats - 1 ) ) : 0.0f;
-		const Real start = ( first + last ) / 2.0f - pitch * ( state.seats - 1 ) / 2.0f;
+		const Bool rows = state.seats > 4;
+		const Int perRow = rows ? ( state.seats + 1 ) / 2 : state.seats;
+		const Real pitch = PHONE_SEAT_PITCH_DP, middle = ( s[ 0 ] + s[ 2 ] ) / 2.0f;
+		const Real lampDp = rows ? PHONE_SEAT_SMALL_DP : PHONE_SEAT_DP;
 		for( Int i = 0; i < state.seats; ++i )
-			ControlBar_drawTouchPieceWedge( "ClockSeat", X( start + pitch * i ), Y( ( s[ 1 ] + s[ 3 ] ) / 2.0f ), 0.0f, 360.0f,
+		{
+			const Int row = rows ? i / perRow : 0, place = rows ? i % perRow : i;
+			const Int inRow = rows ? ( row == 0 ? perRow : state.seats - perRow ) : state.seats;
+			const Real cx = middle + pitch * ( place - ( inRow - 1 ) / 2.0f );
+			const Real cy = rows ? ( row == 0 ? s[ 1 ] + 0.5f + lampDp / 2.0f : s[ 3 ] - 0.5f - lampDp / 2.0f ) : ( s[ 1 ] + s[ 3 ] ) / 2.0f;
+			ControlBar_drawTouchPieceWedge( rows ? "ClockSeatSmall" : "ClockSeat", X( cx ), Y( cy ), 0.0f, 360.0f,
 				state.seatAlive[ i ] ? ( state.seatColor[ i ] | 0xFF000000 ) : PHONE_FALLEN );
+		}
 	}
 }
 

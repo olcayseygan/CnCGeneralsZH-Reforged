@@ -4859,6 +4859,9 @@ static void saveScreenShot(void)
 	// HUD on every shot after the first carried the one before it in its picture
 	if (!TheGlobalData->m_cinemaScript.isEmpty())
 		return;
+	// nor under -control, whose scripts shoot the HUD over and over and want its message rows clear
+	if (TheGlobalData->m_controlPort != 0)
+		return;
 
 	UnicodeString ufileName;
 	ufileName.translate(leafname);

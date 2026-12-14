@@ -532,10 +532,11 @@ Int HudPhoneClockLayout( const HudLayoutRects &hud, Bool gla, Int count, IRegion
 
 /** Where Apocalypse's day and wave clock hangs on the phone's PC layout (hud_touch_pc.py's MatchClock, its body):
 	* from the keel's top in the middle of the ribbon's room between the keel and the right pod, 8 dp clear of both,
-	* the 128 x 60 dp plate where that room holds it, else the 88 x 60 dp compact one (*compact set); where not even
-	* that fits (16:9 with chat and the beacon in the pods) the compact one hangs from the left pod's foot right of the
-	* squad tabs, short of the focus area.  FALSE when neither can. */
-enum { HUD_PHONE_CLOCK_W_DP = 128, HUD_PHONE_CLOCK_COMPACT_W_DP = 88, HUD_PHONE_CLOCK_H_DP = 60 };
+	* the 128 x 60 dp plate where that room holds it, else the 80 x 60 dp compact one (*compact set), which leaves 16:9's
+	* 91 dp ribbon about 5 dp of air each side to the keel's wing and the pod; where not even that fits (16:9 with chat and
+	* the beacon in the pods) the compact one hangs from the left pod's foot right of the squad tabs, short of the focus
+	* area.  FALSE when neither can. */
+enum { HUD_PHONE_CLOCK_W_DP = 128, HUD_PHONE_CLOCK_COMPACT_W_DP = 80, HUD_PHONE_CLOCK_H_DP = 60 };
 Bool HudPhoneRibbonSlot( const HudLayoutRects &hud, IRegion2D *slot, Bool *compact = NULL );
 
 /** Where the phone's card for a held key stands, never over the key: a top pod key's card hangs 6 dp under the

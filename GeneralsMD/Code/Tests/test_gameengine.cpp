@@ -25392,6 +25392,10 @@ TEST(phone_layout_keeps_out_of_the_focus_area)
 			CHECK_NEAR( ribbon.height() / dp, HUD_PHONE_CLOCK_H_DP, 1.5f );
 			CHECK( !hudRegionsOverlap( ribbon, r.phoneTopMoney ) && !hudRegionsOverlap( ribbon, r.phoneMenuPlate )
 				&& !hudRegionsOverlap( ribbon, r.phoneGeneralPlate ) && !hudRegionsOverlap( ribbon, r.squadRail ) );
+			// in the ribbon, past the 8 dp the keel's wing and the pod's corner reach, 4 dp of air more each side (the
+			// compact plate touched both at 16:9, review 23-2)
+			if( ribbon.lo.y == r.phoneTopMoney.lo.y )
+				CHECK( ( ribbon.lo.x - r.phoneTopMoney.hi.x ) / dp >= 12.0f && ( r.phoneGeneralPlate.lo.x - ribbon.hi.x ) / dp >= 12.0f );
 			for( Int i = 0; i < r.squadTabCount; ++i )
 				CHECK( !hudRegionsOverlap( ribbon, r.squadTabs[ i ] ) );
 			// nor do the chat and message rows of an Apocalypse match run across it (the reviewer's 23-1 1)

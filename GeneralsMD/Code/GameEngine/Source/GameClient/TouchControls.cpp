@@ -445,6 +445,7 @@ enum
 	TEXT_MAIN, TEXT_KEY,							///< the arc keys' names, one each
 	TEXT_DOLLAR = TEXT_KEY + ARC_KEYS, TEXT_MONEY, TEXT_POWER, TEXT_POINTS, TEXT_CHIP, TEXT_SELL_GLYPH, TEXT_UNITS,
 	TEXT_TEAM, TEXT_TEAM_LIT, TEXT_ALERT, TEXT_IDLE_BADGE, TEXT_TAB, TEXT_NO_RADAR, TEXT_NO_RADAR_LINE, TEXT_NORTH, TEXT_EMPTY_FAN, TEXT_TOAST, TEXT_MODE_CHIP, TEXT_LANE_MONEY, TEXT_LANE_CLOCK,
+	TEXT_MODE_PHASE,	///< Apocalypse's chip: the time left in the phase, before the wave's countdown
 	TEXT_RANK,				///< the general's rank on the side's rank key's ribbon
 	TEXT_CHIP_MORE,		///< the selection chip's +N: kinds selected beyond the portrait's
 	TEXT_LIT_CATEGORY,	///< the wheel's callout: the lit item's category, dim, before its name
@@ -5358,19 +5359,25 @@ void drawMinimap( const IRegion2D &well, Player *player )
 	const Bool radar = radarShown( player );
 	if (radar)
 		TheRadar->findDrawPositions( well.lo.x, well.lo.y, well.hi.x - well.lo.x, well.hi.y - well.lo.y, &box.lo, &box.hi );
-	fillBox( box, GameMakeColor( 6, 10, 12, 255 ) );
+	// the empty glass in the side's own light (America's ice blue, China's ember, the GLA's amber): America's blue was
+	// every side's (review 23-2)
+	const Bool china = strcmp( theSideSuffix, "China" ) == 0, gla = strcmp( theSideSuffix, "Gla" ) == 0;
+	const Color glass = china ? GameMakeColor( 12, 7, 6, 255 ) : gla ? GameMakeColor( 11, 9, 5, 255 ) : GameMakeColor( 6, 10, 12, 255 );
+	const Color rim = china ? GameMakeColor( 182, 150, 120, 255 ) : gla ? GameMakeColor( 178, 162, 128, 255 ) : GameMakeColor( 140, 160, 180, 255 );
+	fillBox( box, glass );
 	if (radar)
 		TheRadar->draw( box.lo.x, box.lo.y, box.hi.x - box.lo.x, box.hi.y - box.lo.y );
 	else
 	{
 		enum { GLOW_BANDS = 12 };
+		const Int glowR = china ? 110 : gla ? 104 : 40, glowG = china ? 46 : gla ? 74 : 80, glowB = china ? 26 : gla ? 30 : 100;
 		const Int glow = (box.hi.y - box.lo.y) * 2 / 5;
 		for (Int i = 0; i < GLOW_BANDS; ++i)
 		{
 			IRegion2D band = box;
 			band.hi.y = box.hi.y - glow * i / GLOW_BANDS;
 			band.lo.y = box.hi.y - glow * (i + 1) / GLOW_BANDS;
-			fillBox( band, GameMakeColor( 40, 80, 100, 64 * (GLOW_BANDS - i) / GLOW_BANDS ) );
+			fillBox( band, GameMakeColor( glowR, glowG, glowB, 64 * (GLOW_BANDS - i) / GLOW_BANDS ) );
 		}
 		const Int pitch = max( 3, px( 1.4f ) );
 		for (Int y = box.lo.y + pitch - 1; y < box.hi.y; y += pitch)
@@ -5384,7 +5391,7 @@ void drawMinimap( const IRegion2D &well, Player *player )
 		drawText( TEXT_NO_RADAR, UIStyle::capitals( word( "GUI:TouchNoRadar" ) ), LABEL_DP, (box.lo.x + box.hi.x) / 2, (box.lo.y + box.hi.y) / 2,
 			ALIGN_MIDDLE, ALIGN_MIDDLE, POWER_WORD_COLOUR );
 	}
-	outlineBox( box, lineWidth(), GameMakeColor( 140, 160, 180, 255 ) );
+	outlineBox( box, lineWidth(), rim );
 }
 
 /// a plate's art at its own size, or the plain plate over `box` without it; whether the art drew
@@ -6522,8 +6529,9 @@ void drawArc( const ContextLook &context )
 	theContextPlateSlot = -1;
 	// an open wheel covers the corner: only the act key stands over it, its cancel zone
 	const Bool wheel = fanOpen && wheelFan();
-	// the two rails the keys stand on, under them, faint with the rest while a fan is open over the corner
-	if (!laneMatch() && !aiming() && !wheel)
+	// the two rails the keys stand on, under them, faint with the rest while a fan is open over the corner; none while a
+	// structure is placed, when the arc keeps only its placing keys and bare rails read as a broken layout (review 23-2)
+	if (!laneMatch() && !aiming() && !wheel && !place)
 	{
 		const ICoord2D act = keyCentre( CONTROL_MAIN );
 		theKeyAlpha = fanOpen ? FADED_ALPHA : 255;
@@ -6758,7 +6766,10 @@ void drawDpad( void )
 		ICoord2D at;
 		Int radius;
 		spotOf( control, at, radius );
-		theKeyAlpha = fanOpen && theFan.key != control ? FADED_ALPHA : 255;
+		// under the wheel they stand opaque in their side's resting dim face ("I"): at 18% alpha they read as half drawn
+		// (review 23-2)
+		const Bool under = wheel && theFan.key != control;
+		theKeyAlpha = fanOpen && theFan.key != control && !under ? FADED_ALPHA : 255;
 		const Bool held = isHeld( control ) || (fanOpen && theFan.key == control);
 		if (control == CONTROL_ALERT)
 		{
@@ -6773,8 +6784,8 @@ void drawDpad( void )
 			const UnsignedInt alpha = alarm ? (UnsignedInt)(90 + 165 * beat) : 255;
 			// the side's own key: at rest with no alert (its hold still goes home, so it is never drawn passive), an
 			// amber ring while one is fresh, the red rim beating for an alarm
-			const Bool android = drawAndroidKey( "Alert", held ? "P" : fresh && !alarm ? "L" : "", at.x, at.y, radius );
-			if (android && alarm)
+			const Bool android = drawAndroidKey( "Alert", under ? "I" : held ? "P" : fresh && !alarm ? "L" : "", at.x, at.y, radius );
+			if (android && alarm && !under)
 			{
 				const UnsignedInt keyAlpha = theKeyAlpha;
 				theKeyAlpha = alpha * keyAlpha / 255;
@@ -6799,7 +6810,7 @@ void drawDpad( void )
 		}
 		const Int workers = idleCounts()[ IDLE_WORKER ];
 		const Bool usable = keyUsable( control );
-		const Bool android = drawAndroidKey( "Idle", !usable ? "I" : held ? "P" : "", at.x, at.y, radius );
+		const Bool android = drawAndroidKey( "Idle", !usable || under ? "I" : held ? "P" : "", at.x, at.y, radius );
 		if (!android)
 		{
 			drawKey( at.x, at.y, radius, FALSE, held, !usable );
@@ -7883,6 +7894,76 @@ void drawOptionsKey( void )
 	drawGlyph( GLYPH_OPTIONS, (options.lo.x + options.hi.x) / 2, (options.lo.y + options.hi.y) / 2, px( 26.0f ), FALSE );
 }
 
+const Real MODE_CHIP_GLASS_DP = 6.0f;		///< hud_touch_android.py's ModeChip: its frame, the glass inside it
+
+/* Apocalypse in the chip's glass, as the PC layout's clock plate draws it (MatchClock.cpp): the wave's mark (the gate's
+	 arrow, the chevrons with no gate named, a skull for a boss) with its countdown in gold right after it, and where the
+	 glass has room the phase's sun, moon or Blood Moon with the time left in it before them.  The marks are the PC
+	 clock's own (Tools/hud_touch_pc.py's Clock* pieces).  It wrote "W1 0:22" before (review 23-2).  FALSE without the
+	 marks or with nothing to show, for the written fallback. */
+Bool drawApocalypseChip( const IRegion2D &box )
+{
+	MatchClockState clock;
+	MatchClock_gather( TheGameLogic->getFrame(), clock );
+	const UnsignedInt fps = max( 1u, clock.framesPerSecond );
+	struct Pair { AsciiString mark; UnicodeString text; Color ink; Int slot; Int width; };
+	Pair pairs[ 2 ];
+	Int count = 0;
+	if (clock.hasCycle)
+	{
+		Pair &p = pairs[ count++ ];
+		p.mark = clock.phase == 0 ? "ClockSun" : clock.bloodMoon ? "ClockBlood" : "ClockMoon";
+		const UnsignedInt left = clock.phaseFrames[ clock.phase ] > clock.intoPhase ? clock.phaseFrames[ clock.phase ] - clock.intoPhase : 0;
+		p.text = clockOf( (Int)(left / fps) );
+		p.ink = clock.bloodMoon ? GameMakeColor( 255, 120, 100, 255 ) : WHITE;
+		p.slot = TEXT_MODE_PHASE;
+	}
+	if (clock.wave > 0)
+	{
+		Pair &p = pairs[ count++ ];
+		if (clock.bosses > 0)
+			p.mark = "ClockSkull";
+		else if (clock.gate >= 0)
+			p.mark.format( "ClockArrow%d", clock.gateStep );
+		else
+			p.mark = "ClockWave";
+		p.text = clockOf( (Int)(clock.waveFrames / fps) );
+		p.ink = clock.bosses > 0 ? GameMakeColor( 255, 112, 92, 255 ) : GOLD;
+		p.slot = TEXT_MODE_CHIP;
+	}
+	ICoord2D size, origin;
+	if (count == 0 || !ControlBar_touchPieceSize( pairs[ 0 ].mark.str(), &size, &origin ))
+		return FALSE;
+	// the PC clock's figure size: at the money's 18 dp both pairs overran the 132 dp chip of a 20:9 phone
+	const Real figureDp = 15.0f;
+	const Int glyph = px( 18.0f ), gap = px( 3.0f ), pairGap = px( 10.0f );		// hud_touch_pc.py's CLOCK_GLYPH
+	const Int room = box.hi.x - box.lo.x - 2 * px( MODE_CHIP_GLASS_DP + 2.0f );
+	Int total = 0;
+	for (Int i = 0; i < count; ++i)
+	{
+		Int height = 0;
+		textOf( pairs[ i ].slot, pairs[ i ].text, figureDp )->getSize( &pairs[ i ].width, &height );
+		total += glyph + gap + pairs[ i ].width;
+	}
+	total += pairGap * (count - 1);
+	Int first = 0;
+	if (total > room && count == 2)		// the wave's pair alone where both do not fit: it is what the chip is for
+	{
+		total -= glyph + gap + pairs[ 0 ].width + pairGap;
+		first = 1;
+	}
+	const Int mid = (box.lo.y + box.hi.y) / 2;
+	Int x = (box.lo.x + box.hi.x) / 2 - total / 2;
+	for (Int i = first; i < count; ++i)
+	{
+		ControlBar_drawTouchPiece( pairs[ i ].mark.str(), x, mid - glyph / 2 );
+		x += glyph + gap;
+		drawText( pairs[ i ].slot, pairs[ i ].text, figureDp, x, mid, ALIGN_START, ALIGN_MIDDLE, pairs[ i ].ink );
+		x += pairs[ i ].width + pairGap;
+	}
+	return TRUE;
+}
+
 /// the mode's chip, a key that opens its window: Art of Defense's lives and wave, Apocalypse's next wave's clock
 void drawModeChip( void )
 {
@@ -7892,7 +7973,21 @@ void drawModeChip( void )
 	const IRegion2D box = modeChipBox();
 	if (box.hi.x - box.lo.x < px( TOP_KEY ))
 		return;
-	drawButton( box, isHeld( CONTROL_MODE_CHIP ), FALSE );
+	// the side's chip plate (hud_touch_android.py's ModeChip), Apocalypse's clocks as the PC clock's marks and figures
+	if (drawThree( "TouchAModeChip", box ))
+	{
+		if (isHeld( CONTROL_MODE_CHIP ))
+		{
+			IRegion2D glass = box;
+			const Int frame = px( MODE_CHIP_GLASS_DP );
+			glass.lo.x += frame; glass.lo.y += frame; glass.hi.x -= frame; glass.hi.y -= frame;
+			fillBox( glass, GameMakeColor( 0, 0, 0, 90 ) );
+		}
+		if (mode == MODE_WINDOW_APOCALYPSE && drawApocalypseChip( box ))
+			return;
+	}
+	else
+		drawButton( box, isHeld( CONTROL_MODE_CHIP ), FALSE );
 	UnicodeString text;
 	Color ink = WHITE;
 	if (mode == MODE_WINDOW_AOD)

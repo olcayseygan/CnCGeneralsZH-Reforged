@@ -323,8 +323,9 @@ Bool HudPhoneRibbonSlot( const HudLayoutRects &hud, IRegion2D *slot, Bool *compa
 		return FALSE;
 	const Real perDp = hud.scale / PHONE_TEXT_SCALE;
 	auto px = [ perDp ]( Real dp ) { return (Int)( dp * perDp + 0.5f ); };
-	const Int gap = px( 8.0f ), height = px( (Real)HUD_PHONE_CLOCK_H_DP );
-	const Int roomLeft = hud.phoneTopMoney.hi.x + gap, roomRight = hud.phoneGeneralPlate.lo.x - gap;
+	// the keel's wing and the pod's corner reach 8 dp past the plates, and the clock keeps 4 dp of air past them
+	const Int gap = px( 8.0f ), air = px( 12.0f ), height = px( (Real)HUD_PHONE_CLOCK_H_DP );
+	const Int roomLeft = hud.phoneTopMoney.hi.x + air, roomRight = hud.phoneGeneralPlate.lo.x - air;
 	const Int wide = px( (Real)HUD_PHONE_CLOCK_W_DP ), narrow = px( (Real)HUD_PHONE_CLOCK_COMPACT_W_DP );
 	if( compact != NULL )
 		*compact = roomRight - roomLeft < wide;

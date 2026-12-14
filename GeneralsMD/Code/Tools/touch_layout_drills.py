@@ -124,6 +124,7 @@ JUMP_NEAR = 150				# world units: the camera this near what ALERT or IDLE jumped
 STICK_TAP_GAP = 0.2			# from one stick tap's lift to the next one's press, well inside MINIMAP_AGAIN_MS
 ALERT_FAR = 900				# world units from the camera to the humvee whose fight ALERT goes to
 HIT_SECONDS = 12			# the most waited for that humvee's first hit
+MAP_MARGIN = 400			# world units inside the map's edge the crosshair is brought back to before a spawn under it
 IDLE_ITEMS = ["worker", "infantry", "vehicles", "aircraft", "army"]	# IDLE's fan in its order, every kind there dim or not
 IDLE_FAN_OPEN_SECONDS = 0.6	# IDLE held this long: past the tap, its fan up
 # CONTEXT's aim assist (PHONE-HUD-PLAN.md, Android 8): an enemy this far right of the crosshair, inside the 20 dp snap
@@ -152,6 +153,7 @@ ROUTE_POLL = 0.25
 DP_PER_HEIGHT = 460.8
 DP_PER_WIDTH = 819.2
 dp_cap = 0.0				# the device's cap on a dp's pixels, 0 for none (the sixth argument)
+screen = (0, 0)				# the game's width and height in pixels (the third and fourth)
 
 
 def connect(port):
@@ -819,7 +821,7 @@ def two_thumbs(control, width, height):
                        f"money {money_before} -> {owned['money']}, rising {rising}")
 
     failures += select_taps_and_sweep(control, stick, select_key, dp)
-    failures += chip_takes_the_type(control, width, dp)
+    failures += chip_takes_the_type(control, stick, width, dp)
     failures += main_focus_fires(control, stick, select_key, main_key, dp)
     # clear of that fight, onto fresh ground for the buildings
     stick_pan(control, stick, (0, round(50 * dp)), STICK_SECONDS)
@@ -1014,12 +1016,14 @@ def alert_goes_to_the_fight(control, alert_key):
     length = max(1.0, math.hypot(*towards))
     spot = (look[0] + towards[0] * ALERT_FAR / length, look[1] + towards[1] * ALERT_FAR / length)
     known = {t["id"] for t in control.send("objects 0")["objects"]}
-    control.spawn(0, HUMVEE, 1, spot[0], spot[1])
-    time.sleep(1.0)
+    spawn_beside(control, 0, HUMVEE, spot, 60)		# round the spot while it is water (1280x720)
+    time.sleep(0.5)
     ours = [t for t in control.send("objects 0")["objects"] if t["template"] == HUMVEE and t["id"] not in known]
     if not ours:
         return report("left thumb ALERT jumps to the attack", False, f"no humvee stood at {spot}")
-    control.spawn(ENEMY_SLOT, HUMVEE, 1, ours[0]["x"] + 40, ours[0]["y"])
+    # beside ours, round it while the spot is refused (on 1600x720 the first one fell in water and nothing fired)
+    if not spawn_beside(control, ENEMY_SLOT, HUMVEE, (ours[0]["x"], ours[0]["y"]), 40):
+        return report("left thumb ALERT jumps to the attack", False, f"no enemy humvee stood beside ours at {spot}")
     hit = None
     deadline = time.time() + HIT_SECONDS
     while hit is None and time.time() < deadline:
@@ -1035,6 +1039,58 @@ def alert_goes_to_the_fight(control, alert_key):
     after = distance(control.send("status")["camera"], (hit["x"], hit["y"]))
     return report("left thumb ALERT jumps to the attack", before > JUMP_NEAR >= after,
                   f"the camera {before:.0f} -> {after:.0f} units from the humvee under fire")
+
+
+def count_of(control, slot, template):
+    return len([t for t in control.send(f"objects {slot}")["objects"] if t["template"] == template])
+
+
+def spawn_beside(control, slot, template, spot, reach):
+    """One `template` for `slot` at `spot`, else `reach` units round it an eighth of a turn at a time, then twice as
+    far: the spawn guard refuses water, cliffs and the map's rim.  True once one stood."""
+    had = count_of(control, slot, template)
+    tries = [(0.0, 0.0)] + [(scale * reach * math.cos(turn * math.pi / 4), scale * reach * math.sin(turn * math.pi / 4))
+                            for scale in (1, 2) for turn in range(8)]
+    for dx, dy in tries:
+        control.spawn(slot, template, 1, spot[0] + dx, spot[1] + dy)
+        time.sleep(0.5)
+        if count_of(control, slot, template) > had:
+            return True
+    return False
+
+
+def middle_ground(control):
+    """The ground under the screen's middle pixel, where the crosshair stands, from the game itself; the camera's
+    point when the middle is off the terrain.  The camera's point can lie off the map (1600x720 near the map's rim:
+    every spawn at it was refused as OFF_MAP), so a unit meant for the crosshair goes here."""
+    found = ground(control, screen[0] // 2, screen[1] // 2)
+    if found:
+        return found[0], found[1]
+    return crosshair_ground(control)
+
+
+def back_onto_the_map(control, stick, dp):
+    """The stick takes the crosshair MAP_MARGIN inside the map's edge when it stands nearer or past it.  SELECT's
+    sweep ends past the map's foot on 1600x720 (seed 1, random map 7), where every spawn for the crosshair was refused
+    as OFF_MAP; the steps after it put units under the crosshair."""
+    world = control.send("mapinfo")
+    # the spawn guard reads the pathfinder's cells (OFF_MAP past them), which can end short of the playable extent
+    low = (world["x0"] + MAP_MARGIN, world["y0"] + MAP_MARGIN)
+    high = (min(world["x0"] + world["width"], world["cols"] * world["cell"]) - MAP_MARGIN,
+            min(world["y0"] + world["height"], world["rows"] * world["cell"]) - MAP_MARGIN)
+    under = middle_ground(control)
+    goal = (min(max(under[0], low[0]), high[0]), min(max(under[1], low[1]), high[1]))
+    # pan_basis would push past the edge the camera already leans on and measure nothing there, so this steers by
+    # the camera's own frame (heading 0 here: +x right, +y up the screen), a short full push at a time
+    full = round(50 * dp)
+    for _ in range(12):
+        want = (goal[0] - under[0], goal[1] - under[1])
+        if abs(want[0]) < 1 and abs(want[1]) < 1:
+            break
+        push = (full if want[0] >= 1 else -full if want[0] <= -1 else 0, -full if want[1] >= 1 else full if want[1] <= -1 else 0)
+        stick_pan(control, stick, push, FOCUS_REACH_SECONDS)
+        under = middle_ground(control)
+        goal = (min(max(under[0], low[0]), high[0]), min(max(under[1], low[1]), high[1]))
 
 
 def crosshair_ground(control):
@@ -1159,18 +1215,21 @@ def main_takes_building(control, stick, keys, dp, basis, name, rider, building, 
 def main_focus_fires(control, stick, select_key, main_key, dp):
     """The main key on an enemy under the crosshair attacks that one with the selection, where an attack move
     would take the nearest.  A humvee of ours picked by SELECT, the camera pushed a little away from it, an enemy
-    humvee right beside ours, which our humvee takes on by itself, then a second at the crosshair inside our sight.  The camera's point (status) lies about 70 units up the screen from the ground under the
-    screen's middle here, so the target is put that far down and SELECT is held rather than tapped."""
+    humvee right beside ours, which our humvee takes on by itself, then a second at the crosshair inside our sight.
+    Ours and the target stand on the ground the game finds under the screen's middle (the camera's point can lie off
+    the map), and SELECT is held rather than tapped."""
     if SHOTS:
         control.send("screenshot")		# the main key's face over the civilian building the sweep ends on: ATTACK
         time.sleep(0.5)
+    back_onto_the_map(control, stick, dp)
     # off that building onto open ground, so the humvee stands where it is put
     stick_pan(control, stick, (round(50 * dp), 0), FOCUS_PAN_SECONDS)
     look = control.send("status")["camera"]
-    control.spawn(0, HUMVEE, 1, look[0], look[1])
-    time.sleep(1.5)
+    under = middle_ground(control)
+    spawn_beside(control, 0, HUMVEE, under, 30)
+    time.sleep(1.0)
     ours = min((t for t in control.send("objects 0")["objects"] if t["template"] == HUMVEE),
-               key=lambda t: apart(look, (t["x"], t["y"])))
+               key=lambda t: apart(under, (t["x"], t["y"])))
     control.send(f"touch down 1 {select_key[0]} {select_key[1]}")
     time.sleep(FOCUS_SELECT_SECONDS)
     control.send("touch up 1")
@@ -1187,13 +1246,14 @@ def main_focus_fires(control, stick, select_key, main_key, dp):
     away = (there[0] - look[0], there[1] - look[1])
     reach = max(1.0, (away[0] ** 2 + away[1] ** 2) ** 0.5)
     near = (ours["x"] + away[0] * NEAR_ENEMY / reach, ours["y"] + away[1] * NEAR_ENEMY / reach)
-    control.spawn(ENEMY_SLOT, HUMVEE, 1, near[0], near[1])
+    spawn_beside(control, ENEMY_SLOT, HUMVEE, near, 15)
     time.sleep(FOCUS_ENGAGE_SECONDS)
-    control.spawn(ENEMY_SLOT, HUMVEE, 1, there[0], there[1] + FOCUS_DOWN)
+    aim = middle_ground(control)
+    control.spawn(ENEMY_SLOT, HUMVEE, 1, aim[0], aim[1])
     time.sleep(FOCUS_SEEN_SECONDS)
     enemies = [t for t in control.send(f"objects {ENEMY_SLOT}")["objects"] if t["template"] == HUMVEE]
     close = min(enemies, key=lambda t: apart(near, (t["x"], t["y"])))
-    far = [t["id"] for t in enemies if t["id"] != close["id"] and apart(there, (t["x"], t["y"])) < 150]
+    far = [t["id"] for t in enemies if t["id"] != close["id"] and apart(aim, (t["x"], t["y"])) < 150]
     before = next((t.get("victim", 0) for t in control.send("objects 0")["objects"] if t["id"] == ours["id"]), 0)
     if SHOTS:
         control.send("screenshot")		# the main key's face on an enemy: ATTACK and the red ring
@@ -1356,7 +1416,7 @@ def type_console(control, text):
 
 def points_key(control, width, height):
     """The points key at the top right draws its state (PHONE-HUD-PLAN.md, Android 11): no badge with no point,
-    a gold badge saying 1 inside the key once the console's points cheat grants one.  Stills of both, and of the
+    a gold badge saying 1 on the key's top right corner once the console's points cheat grants one.  Stills of both, and of the
     POWERS fan with PROMOTE's rank star in it, with TOUCH_DRILL_SHOTS=1."""
     dp = min(height / DP_PER_HEIGHT, width / DP_PER_WIDTH)
     if dp_cap > 0:
@@ -1387,7 +1447,11 @@ def points_key(control, width, height):
         time.sleep(0.5)
     status = control.send("status")
     key, badge = status.get("pointsKey") or [0, 0, 0, 0], status.get("pointsBadge") or [0, 0, 0, 0]
-    inside = any(badge) and key[0] <= badge[0] and badge[2] <= key[2] and key[1] <= badge[1] and badge[3] <= key[3]
+    # the side's gold badge is seated on the rank key's top right corner, over its rim (review 19-2), so its middle is
+    # on the key, in its right half, and the whole badge on the screen
+    mid = key_middle(badge)
+    inside = any(badge) and key[0] <= mid[0] <= key[2] and key[1] <= mid[1] <= key[3] and 2 * mid[0] >= key[0] + key[2] \
+        and badge[0] >= 0 and badge[1] >= 0 and badge[2] <= width and badge[3] <= height
     failures += report("a point waiting draws its count on the key", after == before + 1 and status.get("pointsShown") == after and inside,
                        f"points {before} -> {after}, shown {status.get('pointsShown')}, badge {badge} in key {key}")
     if SHOTS:
@@ -1498,26 +1562,28 @@ def select_taps_and_sweep(control, stick, select_key, dp):
     return failures
 
 
-def chip_takes_the_type(control, width, dp):
+def chip_takes_the_type(control, stick, width, dp):
     """The selection chip at the top right (PHONE-HUD-PLAN.md, critic gap 11): on the mixed Crusaders and Paladins
     the sweep left, a tap keeps only the portrait's type, on the screen; a second tap soon after takes it across the
     map.  The chip's middle: 36 + 4 dp safe side, the 48 dp options key and 8 dp gap, then half its 128 dp.
     One more of the type unselected under the crosshair and one far off: the first tap must take the near one and
     leave the far one, or the screen step fell back to the map (it does when nothing new of the type is on screen)."""
     chip = (round(width - 160 * dp), round(29 * dp))
+    back_onto_the_map(control, stick, dp)
     before = control.send("status")
     shown = before.get("selectedTemplate", "")
     look = before["camera"]
     world = control.send("mapinfo")
     towards = (world["x0"] + world["width"] / 2 - look[0], world["y0"] + world["height"] / 2 - look[1])
     length = max(1.0, (towards[0] ** 2 + towards[1] ** 2) ** 0.5)
-    # the near one beside the camera's point, further round it while that is refused.  On 1600x720 (seed 1, random
-    # map 7) every one of these spots is refused, up to 260 units off, while the far one lands; why is not known
-    # yet.  The detail line says how many the near spawn added, so a failure shows whether it was the setup
+    # the near one beside the ground under the crosshair, further round it while that is refused.  The camera's point
+    # served before and lies off the map on 1600x720 (seed 1, random map 7), where every spot round it was refused
+    # as OFF_MAP.  The detail line says how many the near spawn added, so a failure shows whether it was the setup
     had = len([t for t in control.send("objects 0")["objects"] if t["template"] == shown])
     near = had
+    under = middle_ground(control)
     for dx, dy in ((-60, -60), (60, -60), (-60, 60), (60, 60), (-180, 0), (180, 0), (0, 160), (0, -160), (-260, 0), (260, 0)):
-        control.spawn(0, shown, 1, look[0] + dx, look[1] + dy)
+        control.spawn(0, shown, 1, under[0] + dx, under[1] + dy)
         time.sleep(1.0)
         near = len([t for t in control.send("objects 0")["objects"] if t["template"] == shown])
         if near > had:
@@ -1592,11 +1658,12 @@ DRILLS = {"one-finger": one_finger, "two-thumbs": two_thumbs, "fan-price": fan_p
 
 
 def main(argv):
-    global dp_cap
+    global dp_cap, screen
     if len(argv) not in (5, 6) or argv[1] not in DRILLS:
         print(__doc__)
         return 2
     drill, port, width, height = argv[1], int(argv[2]), int(argv[3]), int(argv[4])
+    screen = (width, height)
     dp_cap = float(argv[5]) if len(argv) == 6 else 0.0
     control = connect(port)
     while not control.send("status").get("inGame"):

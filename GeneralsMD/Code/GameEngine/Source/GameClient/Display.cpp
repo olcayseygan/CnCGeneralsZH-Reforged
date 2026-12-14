@@ -40,6 +40,7 @@
 #include "GameClient/GameText.h"
 #include "GameClient/GlobalLanguage.h"
 #include "GameClient/TouchUI.h"
+#include "GameClient/TouchControls.h"
 //#include "GameLogic/ScriptEngine.h"
 //#include "GameLogic/GameLogic.h"
 
@@ -313,6 +314,28 @@ Int HudPhoneClockLayout( const HudLayoutRects &hud, Bool gla, Int count, IRegion
 		setRegion( &labels[ i ], x + px( labelSide ), top + px( labelTop ), x + px( cellW - labelSide ), top + px( cellH - window ) );
 	}
 	return count;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool HudPhoneRibbonSlot( const HudLayoutRects &hud, IRegion2D *slot )
+{
+	if( !hud.phone )
+		return FALSE;
+	const Real perDp = hud.scale / PHONE_TEXT_SCALE;
+	auto px = [ perDp ]( Real dp ) { return (Int)( dp * perDp + 0.5f ); };
+	// the match clock's plate is 212 x 98: no lower than 40 dp, its figures' least readable size
+	const Real PLATE_LEAST_W_DP = 40.0f * 212.0f / 98.0f, GAP_DP = 8.0f;
+	const Int gap = px( GAP_DP );
+	setRegion( slot, hud.phoneTopMoney.hi.x + gap, hud.phoneTopMoney.lo.y, hud.phoneGeneralPlate.lo.x - gap, hud.phoneTopMoney.hi.y );
+	if( slot->width() >= px( PLATE_LEAST_W_DP ) )
+		return TRUE;
+	// 16:9 with chat and the beacon in the pods leaves the ribbon about 31 dp: under the left pod then, right of the
+	// squad tabs and short of the middle of the map (TouchControls_focusArea)
+	const Int tabsRight = hud.squadTabCount > 0 ? MAX( hud.squadRail.hi.x, hud.squadTabs[ 0 ].hi.x ) : hud.squadRail.hi.x;
+	const IRegion2D focus = TouchControls_focusArea( hud.screen.hi.x, hud.screen.hi.y );
+	const Int x0 = tabsRight + gap, y0 = hud.phoneMenuPlate.hi.y + gap;
+	setRegion( slot, x0, y0, MIN( x0 + px( PHONE_KEEL_H_DP * 212.0f / 98.0f ), focus.lo.x - gap ), y0 + px( PHONE_KEEL_H_DP ) );
+	return slot->width() >= px( PLATE_LEAST_W_DP );
 }
 
 //-------------------------------------------------------------------------------------------------

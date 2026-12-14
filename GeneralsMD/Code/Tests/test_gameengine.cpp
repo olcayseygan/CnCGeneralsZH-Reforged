@@ -25338,6 +25338,120 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 	CHECK( !wide.phoneCompact && narrow.phoneCompact );
 }
 
+TEST(phone_layout_keeps_out_of_the_focus_area)
+{
+	/* The PC layout's twin of touch_hud_keeps_out_of_the_focus_area (critic gap 7): nothing the C look keeps on
+		 the screen enters TouchControls_focusArea.  That is the two pods with CAM and the powers key, the keel and
+		 the superweapon clocks under it, the squad rail and its tabs, FIRE and PATH and the minimap's frame; a LAN
+		 or online match widens the pods for chat and the beacon.  The same screens as the Android test, the
+		 capped tablet among them, and 1280x720.  The tower and the open powers tray do enter it, as the owner's
+		 picked mockups draw them: phone_layout_DEFECT_tower_and_powers_tray_enter_the_focus_area pins how far. */
+	struct Screen { Int w, h; Bool capped; };
+	const Screen screens[] = { { 1920, 1080 }, { 2520, 1080 }, { 1600, 720 }, { 1280, 720 }, { 2048, 1536 }, { 2400, 1080 },
+		{ 2160, 1080 }, { 2000, 923 }, { 2560, 1600, TRUE } };
+	DeviceInsets &insets = TheDeviceInsets();
+	const Real savedCap = insets.pixelsPerDpCap;
+	for( const Screen &s : screens )
+	{
+		insets.pixelsPerDpCap = s.capped ? TouchUI_pixelsPerDpCapFor( 2.0f, s.h, s.h ) : 0.0f;
+		const IRegion2D focus = TouchControls_focusArea( s.w, s.h );
+		for( Int comm = 0; comm < 2; ++comm )
+		{
+			HudLayoutRects r;
+			HudLayoutForPhone( s.w, s.h, 0, 0, 0, 0, &r, comm != 0 );
+			const IRegion2D *pieces[ 16 + HUD_PHONE_SQUAD_TABS + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS
+				+ HUD_PHONE_POWER_CELLS + HUD_PHONE_CLOCK_CELLS ];
+			Int count = 0;
+			pieces[ count++ ] = &r.phoneMenuPlate;
+			pieces[ count++ ] = &r.phoneGeneralPlate;
+			pieces[ count++ ] = &r.phoneTopMoney;
+			pieces[ count++ ] = &r.camButton;
+			pieces[ count++ ] = &r.powersButton;
+			pieces[ count++ ] = &r.phoneRadarTower;
+			pieces[ count++ ] = &r.squadRail;
+			if( comm )
+			{
+				pieces[ count++ ] = &r.chatButton;
+				pieces[ count++ ] = &r.beaconButton;
+			}
+			for( Int i = 0; i < r.squadTabCount; ++i )
+				pieces[ count++ ] = &r.squadTabs[ i ];
+			for( Int i = 0; i < HUD_PHONE_ORDER_KEYS; ++i )
+				pieces[ count++ ] = &r.phoneOrderKeys[ i ];
+			// a mode's plate in the ribbon (Apocalypse's match clock), under the left pod where the ribbon is too short:
+			// clear of the keel, both pods and the squads, and wide enough for the clock's 212 x 98 plate at 40 dp tall
+			// at the least, so its figures stay readable
+			IRegion2D ribbon;
+			CHECK( HudPhoneRibbonSlot( r, &ribbon ) );
+			pieces[ count++ ] = &ribbon;
+			const Real dp = TouchUI_pixelsPerDpOn( s.w, s.h );
+			printf( "  %dx%d%s%s: the mode plate's room (%.0f,%.0f) %.0f x %.0f dp\n", s.w, s.h, s.capped ? " capped" : "",
+				comm ? " with chat" : "", ribbon.lo.x / dp, ribbon.lo.y / dp, ribbon.width() / dp, ribbon.height() / dp );
+			CHECK( ribbon.width() * 98 + 1 >= (Int)( 40.0f * dp * 212 ) );
+			CHECK( !hudRegionsOverlap( ribbon, r.phoneTopMoney ) && !hudRegionsOverlap( ribbon, r.phoneMenuPlate )
+				&& !hudRegionsOverlap( ribbon, r.phoneGeneralPlate ) && !hudRegionsOverlap( ribbon, r.squadRail ) );
+			for( Int i = 0; i < r.squadTabCount; ++i )
+				CHECK( !hudRegionsOverlap( ribbon, r.squadTabs[ i ] ) );
+			IRegion2D clocks[ HUD_PHONE_CLOCK_CELLS ], wells[ HUD_PHONE_CLOCK_CELLS ], labels[ HUD_PHONE_CLOCK_CELLS ];
+			const Int clockCount = HudPhoneClockLayout( r, FALSE, HUD_PHONE_CLOCK_CELLS, clocks, wells, labels );
+			for( Int i = 0; i < clockCount; ++i )
+				pieces[ count++ ] = &clocks[ i ];
+			for( Int i = 0; i < count; ++i )
+			{
+				const IRegion2D &p = *pieces[ i ];
+				CHECK( p.width() > 0 && p.height() > 0 );
+				if( hudRegionsOverlap( p, focus ) )
+					printf( "  %dx%d%s%s: piece %d (%d,%d)-(%d,%d) enters the focus area (%d,%d)-(%d,%d)\n", s.w, s.h,
+						s.capped ? " capped" : "", comm ? " with chat" : "", i, p.lo.x, p.lo.y, p.hi.x, p.hi.y,
+						focus.lo.x, focus.lo.y, focus.hi.x, focus.hi.y );
+				CHECK( !hudRegionsOverlap( p, focus ) );
+			}
+		}
+	}
+	insets.pixelsPerDpCap = savedCap;
+}
+
+TEST(phone_layout_DEFECT_tower_and_powers_tray_enter_the_focus_area)
+{
+	/* What the focus-area rule and the owner's picked PC mockups (pc-c-drawer, 2026-12-13) disagree on: the
+		 tower's type row (ADD, the builder, three kinds and the army over BUILD) is about 363 dp wide, and right of
+		 the focus area there are 185 dp at 16:9 and 240 at 20:9, so its step reaches the area's bottom right
+		 corner; the powers tray, open from its key, hangs into the area's top right.  Pinned until the owner
+		 rules: neither ever crosses the screen's middle line, and the tower's top stays a finger under the
+		 middle, so the point the eye rests on stays clear.  A change that moves either has to change this. */
+	struct Screen { Int w, h; Bool capped; };
+	const Screen screens[] = { { 1920, 1080 }, { 2520, 1080 }, { 1600, 720 }, { 1280, 720 }, { 2048, 1536 }, { 2400, 1080 },
+		{ 2160, 1080 }, { 2000, 923 }, { 2560, 1600, TRUE } };
+	DeviceInsets &insets = TheDeviceInsets();
+	const Real savedCap = insets.pixelsPerDpCap;
+	for( const Screen &s : screens )
+	{
+		insets.pixelsPerDpCap = s.capped ? TouchUI_pixelsPerDpCapFor( 2.0f, s.h, s.h ) : 0.0f;
+		const IRegion2D focus = TouchControls_focusArea( s.w, s.h );
+		const Real dp = TouchUI_pixelsPerDpOn( s.w, s.h );
+		HudLayoutRects r;
+		HudLayoutForPhone( s.w, s.h, 0, 0, 0, 0, &r );
+		HudPhonePowerTray tray;
+		HudPhonePowerTrayLayout( r, HUD_PHONE_POWER_CELLS, &tray );
+		IRegion2D trayBox = tray.cells[ 0 ];
+		for( Int i = 1; i < tray.count; ++i )
+		{
+			trayBox.lo.x = MIN( trayBox.lo.x, tray.cells[ i ].lo.x );
+			trayBox.hi.y = MAX( trayBox.hi.y, tray.cells[ i ].hi.y );
+		}
+		const IRegion2D &tower = r.phoneGridTower;
+		printf( "  %dx%d%s: the tower %.0f x %.0f dp into the focus area, %.0f dp right of the middle and %.0f under it;"
+			" the open tray %.0f x %.0f dp in, %.0f dp right of the middle\n", s.w, s.h, s.capped ? " capped" : "",
+			MAX( 0, focus.hi.x - tower.lo.x ) / dp, MAX( 0, focus.hi.y - tower.lo.y ) / dp, ( tower.lo.x - s.w / 2 ) / dp,
+			( tower.lo.y - s.h / 2 ) / dp, MAX( 0, focus.hi.x - trayBox.lo.x ) / dp, MAX( 0, trayBox.hi.y - focus.lo.y ) / dp,
+			( trayBox.lo.x - s.w / 2 ) / dp );
+		CHECK( tower.lo.x > s.w / 2 );
+		CHECK( tower.lo.y - s.h / 2 >= TOUCH_TARGET_DP * dp );
+		CHECK( trayBox.lo.x > s.w / 2 );
+	}
+	insets.pixelsPerDpCap = savedCap;
+}
+
 /// a cap of the strip's condensed face at the 13 dp floor on a 720 tall phone (20 px), a little over half its em
 static Int phoneKeyLetters( const UnicodeString &text, void * )
 {

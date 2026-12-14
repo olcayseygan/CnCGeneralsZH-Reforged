@@ -143,6 +143,20 @@ static Bool gaugePlace( Real *x, Real *y, Real *k )
 {
 	if( TheControlBar == NULL || TheDisplay == NULL )
 		return FALSE;
+	// the phone's PC layout: in the ribbon's room right of the keel, the plate as tall as the keel (narrower where the
+	// room is), as pc-c-drawer's Apocalypse mockup has it.  On the bar's rail it stood over the tower's step
+	if( TheControlBar->isPhoneLayout() )
+	{
+		HudLayoutRects hud;
+		TheControlBar->getHudLayoutRects( &hud );
+		IRegion2D slot;
+		if( !HudPhoneRibbonSlot( hud, &slot ) )
+			return FALSE;
+		*k = MIN( slot.height() / ( PLATE_Y1 - PLATE_Y0 ), slot.width() / ( PLATE_X1 - PLATE_X0 ) );
+		*x = ( slot.lo.x + slot.hi.x ) / 2.0f - ( PLATE_X0 + PLATE_X1 ) / 2.0f * *k;
+		*y = slot.lo.y - PLATE_Y0 * *k;
+		return *k > 0.0f;
+	}
 	static NameKeyType barKey = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:ControlBarParent" );
 	GameWindow *bar = TheWindowManager->winGetWindowFromId( NULL, barKey );
 	if( bar == NULL || bar->winIsHidden() )

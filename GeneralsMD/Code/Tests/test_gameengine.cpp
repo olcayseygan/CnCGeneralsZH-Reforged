@@ -12290,9 +12290,14 @@ TEST(touch_layout_splits_the_phone_ui_from_the_match_controls)
 
 	layout->set( TOUCH_LAYOUT_PC );
 	forcePhoneOptions();
-	CHECK_EQ( data->m_hudLayout, (Int)HUD_LAYOUT_RETAIL );
+	CHECK_EQ( data->m_hudLayout, (Int)HUD_LAYOUT_CLASSIC );
 	CHECK( !TouchControls_enabled() );
-	CHECK_EQ( data->m_hotkeyScheme, (Int)hotkeySchemeFor( HUD_LAYOUT_RETAIL, data->m_gridKeys ) );
+	CHECK_EQ( data->m_hotkeyScheme, (Int)hotkeySchemeFor( HUD_LAYOUT_CLASSIC, data->m_gridKeys ) );
+
+	// a Classic line in a phone's file still gives way to the Reforged bar
+	data->m_hudLayout = HUD_LAYOUT_RETAIL;
+	forcePhoneOptions();
+	CHECK_EQ( data->m_hudLayout, (Int)HUD_LAYOUT_CLASSIC );
 
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;

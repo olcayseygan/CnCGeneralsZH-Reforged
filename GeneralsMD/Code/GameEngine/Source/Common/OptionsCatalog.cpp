@@ -828,7 +828,7 @@ const OptionDef TheOptionCatalog[] =
 		OPTION_ENUM, APPLY_SHELL_REBUILD, 0, HUD_WIDTH_COUNT - 1,
 		get_m_hudWidth, set_m_hudWidth },
 
-	// The phone's match controls: the twin thumbs or the desktop's Classic bar with a finger as the
+	// The phone's match controls: the twin thumbs or the desktop's Reforged bar with a finger as the
 	// mouse (TOUCH_LAYOUT_*).  Shown under touch only, where HudLayout and HudWidth are not; Accept
 	// builds the bar again, in a match too, and forcePhoneOptions puts PC's bar in force.  Client only.
 	{ "TouchLayout",							OPT_WND( "ComboBoxTouchLayout" ), "GUI:TouchLayout",
@@ -1756,10 +1756,8 @@ void forcePhoneOptions( void )
 		if( def && def->get() != 0 )
 			def->set( 0 );
 	}
-	// the PC layout plays on the desktop's Classic bar, the owner's pick, its keys with it (set_m_hudLayout)
-	if( TheGlobalData->m_touchLayout == TOUCH_LAYOUT_PC )
-		if( const OptionDef *layout = findOptionDef( "HudLayout" ) )
-			layout->set( HUD_LAYOUT_RETAIL );
+	// the PC layout plays on the desktop's Reforged bar (HudLayout 0 above), the owner's pick of
+	// 2026-12-14 over Classic: its powers stack beside the portrait instead of over it
 
 	GlobalData *data = TheWritableGlobalData;
 	// EA's heat shimmer is Heat Haze's other half on the screen; -rtShadows traces over any level

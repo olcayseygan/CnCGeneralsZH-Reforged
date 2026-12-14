@@ -138,17 +138,18 @@ namespace
 	const Real PHONE_POD_KEY_TOP_DP = 4.0f;
 	const Real PHONE_POD_KEY_DP = 56.0f;
 	const Real PHONE_POD_LEFT_W_DP = 202.0f;
-	const Real PHONE_POD_RIGHT_W_DP = 126.0f;
+	const Real PHONE_POD_RIGHT_W_DP = 186.0f;
 	const Real PHONE_MENU_X_DP = 2.0f;				///< the left pod's keys: menu, the scope (wider), alert
 	const Real PHONE_SCOPE_X_DP = 62.0f;
 	const Real PHONE_SCOPE_W_DP = 72.0f;
 	const Real PHONE_ALERT_X_DP = 138.0f;
-	const Real PHONE_POWERS_X_DP = 8.0f;			///< the right pod's keys: powers, general
-	const Real PHONE_GENERAL_X_DP = 68.0f;
-	const Real PHONE_POD_KEY_PITCH_DP = 60.0f;	///< the wide pods' added key: chat after alert, the beacon before powers
+	const Real PHONE_CAM_X_DP = 8.0f;				///< the right pod's keys: the camera's spring, powers, general
+	const Real PHONE_POWERS_X_DP = 68.0f;
+	const Real PHONE_GENERAL_X_DP = 128.0f;
+	const Real PHONE_POD_KEY_PITCH_DP = 60.0f;	///< the wide pods' added key: chat after alert, the beacon before the camera
 	const Real PHONE_CHAT_X_DP = 198.0f;
 	const Real PHONE_POD_LEFT_WIDE_W_DP = 262.0f;
-	const Real PHONE_POD_RIGHT_WIDE_W_DP = 186.0f;
+	const Real PHONE_POD_RIGHT_WIDE_W_DP = 246.0f;
 	const Real PHONE_KEEL_W_DP = 160.0f;
 	const Real PHONE_KEEL_H_DP = 52.0f;
 	const Real PHONE_KEEL_GLASS_X_DP = 9.0f;		///< the money's line in the keel's glass, over the gauge
@@ -287,6 +288,28 @@ void HudPhonePowerTrayLayout( const HudLayoutRects &hud, Int count, HudPhonePowe
 }
 
 //-------------------------------------------------------------------------------------------------
+Int HudPhoneClockLayout( const HudLayoutRects &hud, Int count, IRegion2D *cells, IRegion2D *wells )
+{
+	count = MIN( count, (Int)HUD_PHONE_CLOCK_CELLS );
+	if( !hud.phone || count <= 0 )
+		return 0;
+	const Real perDp = hud.scale / PHONE_TEXT_SCALE;
+	auto px = [ perDp ]( Real dp ) { return (Int)( dp * perDp + 0.5f ); };
+	// hud_touch_pc.py's ClockCell: 52 x 48, its window 4 in from each side
+	const Real cellW = 52.0f, cellH = 48.0f, gap = 2.0f, window = 4.0f;
+	const Int middle = ( hud.phoneTopMoney.lo.x + hud.phoneTopMoney.hi.x ) / 2;
+	const Int left = middle - px( count * cellW + ( count - 1 ) * gap ) / 2;
+	const Int top = hud.phoneTopMoney.hi.y;
+	for( Int i = 0; i < count; i++ )
+	{
+		const Int x = left + px( i * ( cellW + gap ) );
+		setRegion( &cells[ i ], x, top, x + px( cellW ), top + px( cellH ) );
+		setRegion( &wells[ i ], x + px( window ), top + px( window ), x + px( cellW - window ), top + px( cellH - window ) );
+	}
+	return count;
+}
+
+//-------------------------------------------------------------------------------------------------
 void HudPhoneDrawerLayout( const HudLayoutRects &hud, Bool gla, HudPhoneDrawer *out )
 {
 	memset( out, 0, sizeof( *out ) );
@@ -374,12 +397,13 @@ void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int in
 	setRegion( &out->phoneGeneralPlate, right - px( commKeys ? PHONE_POD_RIGHT_WIDE_W_DP : PHONE_POD_RIGHT_W_DP ), top, right,
 		top + px( PHONE_POD_FOOT_DP ) );
 	const Real shift = commKeys ? PHONE_POD_KEY_PITCH_DP : 0.0f;
+	podKey( &out->camButton, out->phoneGeneralPlate.lo.x + px( PHONE_CAM_X_DP + shift ), key );
 	podKey( &out->powersButton, out->phoneGeneralPlate.lo.x + px( PHONE_POWERS_X_DP + shift ), key );
 	podKey( &out->generalButton, out->phoneGeneralPlate.lo.x + px( PHONE_GENERAL_X_DP + shift ), key );
 	if( commKeys )
 	{
 		podKey( &out->chatButton, left + px( PHONE_CHAT_X_DP ), key );
-		podKey( &out->beaconButton, out->phoneGeneralPlate.lo.x + px( PHONE_POWERS_X_DP ), key );
+		podKey( &out->beaconButton, out->phoneGeneralPlate.lo.x + px( PHONE_CAM_X_DP ), key );
 	}
 
 	// The keel from the top's middle: the money in its glass over the power gauge

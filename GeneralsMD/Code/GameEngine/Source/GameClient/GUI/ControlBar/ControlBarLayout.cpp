@@ -931,6 +931,20 @@ Bool ControlBar::phonePowersShown( void ) const
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The infantry, vehicle and aircraft keys answer a right click with every one of their kind
+	(ControlBarCallback); on the phone a held finger is that right click, not the key's card */
+Bool ControlBar::holdTakesKind( GameWindow *window ) const
+{
+	static const char *const kindKeys[] = { "ControlBar.wnd:ButtonIdleInfantry", "ControlBar.wnd:ButtonIdleVehicle", "ControlBar.wnd:ButtonIdleAircraft" };
+	if( window == NULL )
+		return FALSE;
+	for( Int k = 0; k < (Int)ARRAY_SIZE( kindKeys ); k++ )
+		if( window->winGetWindowId() == (Int)TheNameKeyGenerator->nameToKey( kindKeys[ k ] ) )
+			return TRUE;
+	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
 void ControlBar::turnPhoneStripPage( void )
 {
 	m_phoneStripPage++;
@@ -1150,6 +1164,13 @@ void ControlBar::layoutPhoneStrip( void )
 			add( FALSE, key( PHONE_ITEM_PANE, NULL ), NULL );
 		if( anything )
 		{
+			// ADD, the desktop's Shift: lit while armed, held down while locked
+			const Int latch = TouchControls_shiftLatch();
+			PhoneStripItem plus = key( PHONE_ITEM_SHIFT, "Add" );
+			plus.word = phoneGlyphWord( "Add" );
+			plus.lit = latch != TOUCH_SHIFT_OFF;
+			plus.locked = latch == TOUCH_SHIFT_LOCKED;
+			add( FALSE, plus, NULL );
 			PhoneStripItem release = key( PHONE_ITEM_RELEASE, "Release" );
 			release.word = phoneGlyphWord( "Release" );
 			add( FALSE, release, NULL );

@@ -4,7 +4,10 @@
               entries more than the tray has cells, Flash-Bang Grenades last, and three taps on the last cell (the
               first in the key's margin) drain the queue's hidden tail, the upgrade first, until every entry has a
               cell.  A tap orders the selected humvee,
-              a finger held still then drawn away pans the camera, gives no order and keeps the selection.
+              a finger held still then drawn away pans the camera with the pressed ground kept under it, gives no
+              order and keeps the selection.  Then the P3 keys: the vehicles' type key held takes every vehicle,
+              the strip's first chip tapped twice its type across the map, ADD arms, locks and lets go (an armed
+              ADD drops after one tap), CAM pushed up zooms, pushed aside turns, and two taps put both back.
   two-thumbs  the Android layout (-touch): two thumbs at once, as on a controller, the map never touched.
               First, while the dozer still stands idle, the left thumb's IDLE selects it and takes the
               camera there, and ALERT held takes the camera home to the command center.  The right thumb's SELECT takes the command center under the crosshair, STOP leaves it
@@ -62,6 +65,18 @@ HUMVEE_OFFSET = 60			# world units from the camera's point, clear of the command
 PAN_PIXELS = 250
 PAN_STEPS = 10
 PAN_SECONDS = 1.5
+PAN_KEPT_UNITS = 25			# world units the ground under the finger's end may lie from where it went down
+# the P3 keys in status's pcKeys, in TouchControls_pcDrillKeys' order
+PC_CAM, PC_ADD, PC_VEHICLES, PC_CHIP = range(4)
+TYPE_HOLD_MS = 900			# past TOUCH_LONG_PRESS_MS (500): the type key's hold, the desktop's right click
+CAM_HOLD_SECONDS = 1.0
+CAM_PUSH_PX = 60			# past CAM's 32 dp travel on a 720 line screen (50 px)
+CAM_ZOOM_UNITS = 20			# the height a second's full push up takes off at the least
+CAM_TURN_DEGREES = 15		# and the heading (status gives degrees) a second's full push aside turns at the least
+# two taps put the height and heading back this near where they started: the default height is 310 where the
+# quickstart camera starts at 300, so a reset lands 10 over the start
+CAM_BACK_UNITS = 15
+CAM_BACK_DEGREES = 1
 STICK_SECONDS = 1.5
 FINE_PUSH_DP = 15			# of the stick's 60 dp throw
 # a 15 dp push pans about 7% of a 50 dp push's distance on the curve, 18% on a straight line
@@ -196,20 +211,123 @@ def one_finger(control, width, height):
     ordered = humvee_at(control)		# where the route left it
 
     camera_before = control.send("status")["camera"]
+    pressed_ground = ground(control, *point)
     control.send(f"touch down 0 {point[0]} {point[1]}")
     time.sleep(HOLD_SECONDS)
     for step in range(1, PAN_STEPS + 1):
         control.send(f"touch move 0 {point[0] - step * PAN_PIXELS // PAN_STEPS} {point[1]}")
         time.sleep(PAN_SECONDS / PAN_STEPS)
+    under_finger = ground(control, point[0] - PAN_PIXELS, point[1])
     control.send("touch up 0")
     time.sleep(MOVE_SECONDS)
     camera_after = control.send("status")["camera"]
     panned = humvee_at(control)
     failures += report("hold and drag pans", apart(camera_before, camera_after) > MOVED_UNITS,
                        f"{camera_before} -> {camera_after}")
+    failures += report("the pan keeps the ground under the finger",
+                       pressed_ground is not None and under_finger is not None
+                       and distance(pressed_ground, under_finger) < PAN_KEPT_UNITS,
+                       f"pressed on {pressed_ground}, the finger's end over {under_finger}")
     failures += report("the pan gives no order", apart(ordered, panned) <= MOVED_UNITS, f"{ordered} -> {panned}")
     failures += report("the pan keeps the selection", selected(control) >= 1, f"{selected(control)} selected")
+    failures += pc_packages(control, width, height)
     return failures
+
+
+def pc_key(control, index):
+    """A P3 key's middle from status's pcKeys (CAM, ADD, the vehicles' type key, the strip's first chip), None
+    where it is not up."""
+    box = control.send("status")["pcKeys"][index]
+    return key_middle(box) if box[2] > box[0] else None
+
+
+def pc_packages(control, width, height):
+    """The old PC packages under one finger (PHONE-HUD-PLAN.md, design P3).  A second humvee beside the first, both
+    on the screen (critic gap 15): the vehicles' type key held takes every vehicle of ours; the strip's first chip
+    tapped twice takes every one of its type on the map; ADD tapped arms the Shift latch, again inside 400 ms locks
+    it, again lets it go, and armed it drops after the next tap on the map.  CAM pushed up zooms in, pushed aside
+    turns the camera, and two taps put both back; the height and heading come from status."""
+    failures = 0
+    first = humvee_at(control)
+    control.spawn(0, HUMVEE, 1, first[0] + HUMVEE_OFFSET, first[1])
+    time.sleep(1.5)
+    humvees = len([t for t in control.send("objects 0")["objects"] if t["template"] == HUMVEE])
+
+    before = selected(control)
+    vehicles = pc_key(control, PC_VEHICLES)
+    control.send(f"touch hold 0 {vehicles[0]} {vehicles[1]} {TYPE_HOLD_MS}")
+    time.sleep(1.0)
+    held = selected(control)
+    failures += report("the vehicles key held takes every vehicle", held >= humvees and held > before,
+                       f"{before} -> {held} selected, {humvees} humvees")
+
+    chip = pc_key(control, PC_CHIP)
+    shown = ""
+    if chip is not None:
+        tap(control, chip)
+        time.sleep(0.15)
+        tap(control, chip)
+        time.sleep(1.0)
+        status = control.send("status")
+        shown = status.get("selectedTemplate", "")
+        owned = len([t for t in control.send("objects 0")["objects"] if t["template"] == shown])
+        twice = status["selected"]
+    else:
+        owned = twice = -1
+    failures += report("the first chip tapped twice takes its type on the map", chip is not None and 0 < twice == owned,
+                       f"{twice} selected of {owned} {shown}")
+
+    add = pc_key(control, PC_ADD)
+    latches = []
+    for _ in range(3):
+        if add is not None:
+            tap(control, add)
+        time.sleep(0.25)
+        latches.append(control.send("status")["shiftLatch"])
+    if add is not None:
+        tap(control, add)
+    time.sleep(0.6)
+    armed = control.send("status")["shiftLatch"]
+    tap(control, (width // 4, height // 4))
+    time.sleep(0.6)
+    dropped = control.send("status")["shiftLatch"]
+    failures += report("ADD arms, locks and lets go, armed it drops after one tap",
+                       add is not None and latches == [1, 2, 0] and armed == 1 and dropped == 0,
+                       f"taps {latches}, armed {armed}, after a tap on the map {dropped}")
+
+    cam = pc_key(control, PC_CAM)
+    start = control.send("status")
+    failures += cam_push(control, cam, (0, -cam[1]) if cam else None, "height", lambda a, b: b < a - CAM_ZOOM_UNITS,
+                         "CAM pushed up zooms in")
+    failures += cam_push(control, cam, (CAM_PUSH_PX, 0) if cam else None, "heading",
+                         lambda a, b: abs(b - a) > CAM_TURN_DEGREES, "CAM pushed aside turns")
+    if cam is not None:
+        tap(control, cam)
+        time.sleep(0.15)
+        tap(control, cam)
+    time.sleep(1.0)
+    reset = control.send("status")
+    failures += report("CAM tapped twice puts the height and the turn back",
+                       cam is not None and abs(reset["height"] - start["height"]) < CAM_BACK_UNITS
+                       and abs(reset["heading"] - start["heading"]) < CAM_BACK_DEGREES,
+                       f"height {start['height']} -> {reset['height']}, heading {start['heading']} -> {reset['heading']}")
+    return failures
+
+
+def cam_push(control, cam, push, field, moved, name):
+    """CAM held and pushed by `push` pixels for CAM_HOLD_SECONDS; whether status's `field` moved as `moved` says."""
+    if cam is None:
+        return report(name, False, "no CAM key")
+    before = control.send("status")[field]
+    control.send(f"touch down 0 {cam[0]} {cam[1]}")
+    for step in range(1, PAN_STEPS + 1):
+        control.send(f"touch move 0 {cam[0] + push[0] * step // PAN_STEPS} {cam[1] + push[1] * step // PAN_STEPS}")
+        time.sleep(0.03)
+    time.sleep(CAM_HOLD_SECONDS)
+    control.send("touch up 0")
+    time.sleep(0.5)
+    after = control.send("status")[field]
+    return report(name, moved(before, after), f"{field} {before} -> {after}")
 
 
 def order_keys(control):

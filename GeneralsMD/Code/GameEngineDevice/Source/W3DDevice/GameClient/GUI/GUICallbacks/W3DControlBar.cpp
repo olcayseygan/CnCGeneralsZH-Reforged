@@ -45,6 +45,7 @@
 #include "GameClient/ControlBarScheme.h"
 #include "GameClient/Image.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/TouchControls.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/VideoPlayer.h"
@@ -955,11 +956,12 @@ static void drawPhoneStrip( const HudLayoutRects &r, Real perDp, Bool words )
 			continue;
 		const IRegion2D band = { { slot.lo.x, slot.hi.y - px( m.band + PHONE_BAND_FOOT_DP ) }, { slot.hi.x, slot.hi.y - px( PHONE_BAND_FOOT_DP ) } };
 		if( item.kind == PHONE_ITEM_GLYPH || item.kind == PHONE_ITEM_PAGE || item.kind == PHONE_ITEM_RELEASE
-				|| item.kind == PHONE_ITEM_FORCE || item.kind == PHONE_ITEM_ROUTE )
+				|| item.kind == PHONE_ITEM_FORCE || item.kind == PHONE_ITEM_ROUTE || item.kind == PHONE_ITEM_SHIFT )
 		{
+			// a key held down (ADD locked) wears its own pressed face
 			AsciiString name( "Cmd" );
 			name.concat( item.glyph != NULL ? item.glyph : "" );
-			name.concat( item.dim ? "I" : item.lit ? "L" : "" );
+			name.concat( item.dim ? "I" : item.locked ? "K" : item.lit ? "L" : "" );
 			piece( compactPiece( name.str(), compact ), slot.lo.x, slot.lo.y );
 			const IRegion2D wordBand = { { band.lo.x + px( PHONE_WORD_SIDE_DP ), band.lo.y }, { band.hi.x - px( PHONE_WORD_SIDE_DP ), band.hi.y } };
 			say( WORD_KEY_FIRST + i, item.word, wordBand, item.dim );
@@ -1014,6 +1016,12 @@ static void drawPhoneBackground( void )
 	{
 		ControlBar_drawTouchPiece( "KeyChat", r.chatButton.lo.x, r.chatButton.lo.y );
 		ControlBar_drawTouchPiece( "KeyBeacon", r.beaconButton.lo.x, r.beaconButton.lo.y );
+	}
+	// CAM lit while a finger holds it (its dial is TouchControls', over the windows)
+	{
+		Real camPush = 0.0f;
+		Int camAxis = 0;
+		ControlBar_drawTouchPiece( TouchControls_camPush( &camPush, &camAxis ) ? "KeyCamL" : "KeyCam", r.camButton.lo.x, r.camButton.lo.y );
 	}
 	// the powers key: none bought dark, the tray open lit; a pip with how many are ready
 	const Bool powers = TheControlBar->phonePowersShown();

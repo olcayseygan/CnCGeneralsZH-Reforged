@@ -7468,7 +7468,8 @@ Bool InGameUI::isOrderDragButton( Bool rightButton ) const
 //-------------------------------------------------------------------------------------------------
 Bool InGameUI::isMoveLineHeld( void ) const
 {
-	if( !TheKeyboard->isShift() || TheKeyboard->isCtrl() || TheKeyboard->isAlt() )
+	// the phone's latched + adds to the selection and the queue; a held finger's drag stays the pan
+	if( !TheKeyboard->isShift() || TheKeyboard->isTouchShift() || TheKeyboard->isCtrl() || TheKeyboard->isAlt() )
 		return FALSE;
 	if( !TheGlobalData->m_formationDrag || isOrderKeyArmed() || m_forceAttackMode
 			|| getGUICommand() != NULL || m_pendingPlaceType != NULL )
@@ -9118,7 +9119,7 @@ void InGameUI::postDraw( void )
 	// the pointer over the last pass's tray opens it to every row; the open tray's own box keeps it
 	// open while the pointer runs down it.  Touch has no pointer resting anywhere
 	const ICoord2D pointer = TheMouse->getMouseStatus()->pos;
-	const Bool superweaponTrayOpen = !TouchControls_enabled()
+	const Bool superweaponTrayOpen = !TouchControls_enabled() && !( TheControlBar != NULL && TheControlBar->isPhoneLayout() )
 		&& pointer.x >= m_superweaponTray.lo.x && pointer.x < m_superweaponTray.hi.x
 		&& pointer.y >= m_superweaponTray.lo.y && pointer.y < m_superweaponTray.hi.y;
 	m_superweaponTray = noHudTab();
@@ -9291,7 +9292,72 @@ void InGameUI::postDraw( void )
 					} );
 			}
 
-			if( TheGlobalData->m_hudLayout == HUD_LAYOUT_RETAIL )
+			HudLayoutRects phoneHud;
+			if( TheControlBar != NULL && TheControlBar->isPhoneLayout() )
+				TheControlBar->getHudLayoutRects( &phoneHud );
+			else
+				phoneHud.phone = FALSE;
+			if( phoneHud.phone )
+			{
+				//
+				// The phone's PC layout hangs the soonest few under the keel (HudPhoneClockLayout), each in its side's
+				// clock cell, a finger's key that looks at the weapon: the cameo, the charge's scrim swept off, the
+				// cell lit once it is charged, and while it charges its seconds alone, in its owner's colour
+				//
+				IRegion2D cells[ HUD_PHONE_CLOCK_CELLS ], wells[ HUD_PHONE_CLOCK_CELLS ];
+				const Int cameos = HudPhoneClockLayout( phoneHud, (Int)listed.size(), cells, wells );
+				for( Int each = 0; each < cameos; each++ )
+				{
+					m_superweaponPlace[ each ] = cells[ each ];
+					m_superweaponJump[ each ] = listed[ each ].jump;
+				}
+				m_superweaponCells = cameos;
+				TheDisplay->beginBatch2D();
+				for( Int each = 0; each < cameos; each++ )
+				{
+					const ListedSuperweapon &line = listed[ each ];
+					const IRegion2D &well = wells[ each ];
+					if( line.cameo != NULL )
+						TheDisplay->drawImage( line.cameo, well.lo.x, well.lo.y, well.hi.x, well.hi.y );
+					if( !line.ready )
+						TheDisplay->drawRemainingRectClock( well.lo.x, well.lo.y, well.width(), well.height(), line.percent,
+																								GameMakeColor( 0, 0, 0, 130 ) );
+					ControlBar_drawTouchPiece( line.ready ? "ClockCellRimL" : "ClockCellRim", cells[ each ].lo.x, cells[ each ].lo.y );
+				}
+				TheDisplay->endBatch2D();
+				static GameFont *s_phoneClockFont = NULL;
+				static Int s_phoneClockLine = -1;
+				const Int clockLine = wells[ 0 ].height() / 2;
+				if( cameos > 0 && s_phoneClockLine != clockLine )
+				{
+					s_phoneClockLine = clockLine;
+					s_phoneClockFont = NULL;
+					for( Int point = clockLine; point > 4 && s_phoneClockFont == NULL; point-- )
+					{
+						GameFont *font = TheFontLibrary->getFont( m_superweaponNormalFont, TheGlobalLanguageData->adjustFontSize( point ), TRUE );
+						if( font != NULL && font->height <= clockLine )
+							s_phoneClockFont = font;
+					}
+				}
+				for( Int each = 0; each < cameos && s_phoneClockFont != NULL; each++ )
+				{
+					const ListedSuperweapon &line = listed[ each ];
+					if( line.ready )
+						continue;
+					const IRegion2D &well = wells[ each ];
+					DisplayString *clock = line.info->getTimeString();
+					UnicodeString seconds;
+					seconds.format( u"%d", line.seconds > 0 ? line.seconds : 0 );
+					clock->setFont( s_phoneClockFont );
+					clock->setText( seconds );
+					IRegion2D clip = cells[ each ];
+					clock->setClipRegion( &clip );
+					const Int x = well.lo.x + ( well.width() - clock->getWidth() ) / 2;
+					const Int y = well.hi.y - s_phoneClockFont->height;
+					clock->draw( x, y, UIStyle::readable( readableHouseColor( line.owner ) ), GameMakeColor( 0, 0, 0, 220 ), 1, 1 );
+				}
+			}
+			else if( TheGlobalData->m_hudLayout == HUD_LAYOUT_RETAIL )
 			{
 				//
 				// The Classic layout draws them as EA's game did, the 1.04 code with only its loop over

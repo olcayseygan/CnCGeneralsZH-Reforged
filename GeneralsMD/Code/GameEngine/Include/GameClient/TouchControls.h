@@ -151,6 +151,19 @@ UnicodeString TouchControls_contextPlate( void );
 /// The PC layout's FORCE and ROUTE keys (HUD_PHONE_ORDER_KEYS of each): where each stands (zero off that bar),
 /// whether it shows and whether it is on (force fire armed, waypoint mode); how many show.  For a drill
 Int TouchControls_pcOrderKeys( IRegion2D *keys, Bool *shown, Bool *on );
+/** The PC layout's keys a drill presses for the P3 packages, an empty box where one is not up: CAM, the strip's
+	* ADD, the vehicles' type key and the strip's first chip. */
+enum { TOUCH_PC_DRILL_CAM, TOUCH_PC_DRILL_ADD, TOUCH_PC_DRILL_VEHICLES, TOUCH_PC_DRILL_CHIP, TOUCH_PC_DRILL_KEYS };
+void TouchControls_pcDrillKeys( IRegion2D *boxes );
+
+/// The PC layout's ADD key, the desktop's Shift for one finger: TOUCH_SHIFT_OFF, armed for the next action, or
+/// locked on until it is tapped again
+enum { TOUCH_SHIFT_OFF, TOUCH_SHIFT_ARMED, TOUCH_SHIFT_LOCKED };
+Int TouchControls_shiftLatch( void );
+
+/// The PC layout's CAM key while a finger holds it: the push -1..1 up (zoom in) and across (turn), the axis the
+/// push took (0 none, 1 zoom, 2 turn); FALSE while nobody holds it
+Bool TouchControls_camPush( Real *push, Int *axis );
 
 /// Draws the controls over the interface, its windows included; recorded with the HUD overlay (W3DInGameUI)
 void TouchControls_draw( void );

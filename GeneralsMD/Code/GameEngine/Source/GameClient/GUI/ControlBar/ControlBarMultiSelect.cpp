@@ -315,7 +315,13 @@ WindowMsgHandledType ControlBar_portraitBarInput( GameWindow *window, UnsignedIn
 	// socket's click, a replayed input), and a tile under the cursor rather than the click was
 	// never the one meant
 	if( msg == GWM_LEFT_UP && !TheSelectionTranslator->isLeftMouseButtonDown() )
+	{
 		TheControlBar->clickMultiSelectTile( LOLONGTOSHORT( mData1 ), HILONGTOSHORT( mData1 ) );
+		// the phone's chip, cut to its type, takes the rest of that type on the screen, a second tap the map
+		// (the select-matching key's own window); with Shift a chip leaves the selection instead
+		if( TheControlBar->isPhoneLayout() && !TheKeyboard->isShift() )
+			TheMessageStream->appendMessage( GameMessage::MSG_META_SELECT_MATCHING_UNITS );
+	}
 	return GameWinBlockInput( window, msg, mData1, mData2 );
 }
 

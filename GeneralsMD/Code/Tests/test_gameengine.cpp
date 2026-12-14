@@ -25164,11 +25164,12 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 		safe.hi.y = s.h - s.bottom;
 
 		// every key of the C look, our own and the windows', a finger wide, inside the safe area, apart
-		const IRegion2D *keys[ 6 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS + HUD_PHONE_SQUAD_TABS + HUD_TRAY_CELLS ];
+		const IRegion2D *keys[ 7 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS + HUD_PHONE_SQUAD_TABS + HUD_TRAY_CELLS ];
 		Int count = 0;
 		keys[ count++ ] = &r.menuButton;
 		keys[ count++ ] = &r.scopeButton;
 		keys[ count++ ] = &r.alertButton;
+		keys[ count++ ] = &r.camButton;
 		keys[ count++ ] = &r.powersButton;
 		keys[ count++ ] = &r.generalButton;
 		keys[ count++ ] = &r.workerButton;
@@ -25197,7 +25198,32 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 		CHECK( hudRegionInside( r.menuButton, r.phoneMenuPlate ) && hudRegionInside( r.alertButton, r.phoneMenuPlate ) );
 		CHECK( hudRegionInside( r.scopeButton, r.phoneMenuPlate ) );
 		CHECK( hudRegionInside( r.powersButton, r.phoneGeneralPlate ) && hudRegionInside( r.generalButton, r.phoneGeneralPlate ) );
+		CHECK( hudRegionInside( r.camButton, r.phoneGeneralPlate ) );
 		CHECK( !hudRegionsOverlap( r.phoneMenuPlate, r.phoneTopMoney ) && !hudRegionsOverlap( r.phoneGeneralPlate, r.phoneTopMoney ) );
+
+		// the ribbon's keys and the superweapon clocks under the keel stay out of the focus area; each clock a
+		// finger's key inside the safe area, clear of the money, of each other and of every power cell
+		const IRegion2D focus = TouchControls_focusArea( s.w, s.h );
+		for( Int i = 0; i < 6; ++i )		// the top's six: menu, scope, alert, CAM, powers, general
+			CHECK( !hudRegionsOverlap( *keys[ i ], focus ) );
+		for( Int clocks = 1; clocks <= HUD_PHONE_CLOCK_CELLS; ++clocks )
+		{
+			IRegion2D cells[ HUD_PHONE_CLOCK_CELLS ], wells[ HUD_PHONE_CLOCK_CELLS ];
+			CHECK_EQ( HudPhoneClockLayout( r, clocks, cells, wells ), clocks );
+			HudPhonePowerTray tray;
+			HudPhonePowerTrayLayout( r, HUD_PHONE_POWER_CELLS, &tray );
+			for( Int i = 0; i < clocks; ++i )
+			{
+				CHECK( cells[ i ].width() >= finger && cells[ i ].height() >= finger );
+				CHECK( hudRegionInside( cells[ i ], safe ) && hudRegionInside( wells[ i ], cells[ i ] ) );
+				CHECK( !hudRegionsOverlap( cells[ i ], focus ) && !hudRegionsOverlap( cells[ i ], r.phoneTopMoney ) );
+				CHECK( !hudRegionsOverlap( cells[ i ], r.phoneMenuPlate ) && !hudRegionsOverlap( cells[ i ], r.phoneGeneralPlate ) );
+				for( Int j = 0; j < i; ++j )
+					CHECK( !hudRegionsOverlap( cells[ i ], cells[ j ] ) );
+				for( Int j = 0; j < tray.count; ++j )
+					CHECK( !hudRegionsOverlap( cells[ i ], tray.cells[ j ] ) );
+			}
+		}
 		CHECK( hudRegionInside( r.money, r.phoneTopMoney ) );
 		CHECK( hudRegionInside( r.powerRail, r.phoneTopMoney ) );
 		CHECK( hudRegionInside( r.phoneTopMoney, safe ) );
@@ -25418,7 +25444,8 @@ TEST(phone_bar_power_tray_squads_and_comm_keys_keep_clear)
 		CHECK( !hudRegionsOverlap( comm.phoneMenuPlate, comm.phoneTopMoney ) );
 		CHECK( !hudRegionsOverlap( comm.phoneGeneralPlate, comm.phoneTopMoney ) );
 		const IRegion2D *keys[] = { &comm.menuButton, &comm.scopeButton, &comm.alertButton, &comm.chatButton,
-			&comm.beaconButton, &comm.powersButton, &comm.generalButton };
+			&comm.beaconButton, &comm.camButton, &comm.powersButton, &comm.generalButton };
+		CHECK( hudRegionInside( comm.camButton, comm.phoneGeneralPlate ) );
 		for( Int i = 0; i < (Int)ARRAY_SIZE( keys ); ++i )
 			for( Int j = 0; j < i; ++j )
 				CHECK( !hudRegionsOverlap( *keys[ i ], *keys[ j ] ) );

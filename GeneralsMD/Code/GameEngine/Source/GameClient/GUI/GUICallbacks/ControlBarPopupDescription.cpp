@@ -131,6 +131,9 @@ static Bool useAnimation = FALSE;
 static UnicodeString metaKeySuffix( GameMessage::Type meta )
 {
 	UnicodeString suffix;
+	// a touch screen has no keyboard, so a card names no key
+	if( TheGlobalData != NULL && TheGlobalData->m_touchControls )
+		return suffix;
 	for( const MetaMapRec *rec = TheMetaMap->getFirstMetaMapRec(); rec; rec = rec->m_next )
 	{
 		if( rec->m_meta != meta || rec->m_transition != DOWN || !( rec->m_usableIn & COMMANDUSABLE_GAME ) )
@@ -170,7 +173,7 @@ static UnicodeString metaKeySuffix( GameMessage::Type meta )
 static UnicodeString paintedKeySuffix( GameWindow *win, const CommandButton *command )
 {
 	UnicodeString suffix;
-	if( win == NULL || TheHotKeyManager == NULL || !BitTest( win->winGetStyle(), GWS_PUSH_BUTTON )
+	if( ( TheGlobalData != NULL && TheGlobalData->m_touchControls ) || win == NULL || TheHotKeyManager == NULL || !BitTest( win->winGetStyle(), GWS_PUSH_BUTTON )
 			|| (const CommandButton *)GadgetButtonGetData( win ) != command )
 		return suffix;
 	const UnicodeString painted = win->winGetText();

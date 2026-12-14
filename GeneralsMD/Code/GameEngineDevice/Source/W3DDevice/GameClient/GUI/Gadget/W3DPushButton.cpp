@@ -253,8 +253,8 @@ static void drawButtonText( GameWindow *window, WinInstanceData *instData )
 			drawReadyCountBadge( window, text->getText(), keyColor );
 			return;
 		}
-		// a phone has no keyboard: its cameos carry no key letter
-		if( TheControlBar == NULL || !TheControlBar->isPhoneLayout() )
+		// a touch screen has no keyboard: its cameos carry no key letter, on either touch layout
+		if( !TheGlobalData->m_touchControls )
 			drawClassicKeyBadge( window, text->getText(), keyColor );
 		return;
 	}

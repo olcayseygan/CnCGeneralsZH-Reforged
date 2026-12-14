@@ -39,6 +39,7 @@
 #include "GameClient/Image.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/KeyDefs.h"
+#include "GameClient/Keyboard.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/SelectionInfo.h"
 #include "GameClient/SelectionPriority.h"
@@ -8577,11 +8578,13 @@ static Bool selectionCanForce( void )
 	 ROUTE holds waypoint mode until it is tapped again, so every order goes on the end of the units' list.  Each
 	 shows for a selection it serves, and while it is on, so it can always be put off.  The C look's keys of ours
 	 follow them: the scope opening the big map, the alert, the powers key folding the tray, BUILD, the strip's
-	 page key and the squad tabs down the left edge; and while the big map is open, the whole screen is its key. */
+	 page key, ADD (Shift) and CAM, and the squad tabs down the left edge; and while the big map is open, the whole
+	 screen is its key. */
 enum
 {
 	PC_KEY_FORCE, PC_KEY_ROUTE,
-	PC_KEY_SCOPE = HUD_PHONE_ORDER_KEYS, PC_KEY_ALERT, PC_KEY_POWERS, PC_KEY_BUILD, PC_KEY_PAGE, PC_KEY_RELEASE, PC_KEY_BIG_MAP,
+	PC_KEY_SCOPE = HUD_PHONE_ORDER_KEYS, PC_KEY_ALERT, PC_KEY_POWERS, PC_KEY_BUILD, PC_KEY_PAGE, PC_KEY_RELEASE, PC_KEY_SHIFT,
+	PC_KEY_CAM, PC_KEY_BIG_MAP,
 	PC_KEY_SQUAD,		///< the first squad tab, HUD_PHONE_SQUAD_TABS of them
 	PC_KEY_COUNT = PC_KEY_SQUAD + HUD_PHONE_SQUAD_TABS
 };
@@ -8649,6 +8652,8 @@ static Bool pcKeyBox( const HudLayoutRects &hud, Int key, IRegion2D *box )
 		case PC_KEY_BUILD: *box = hud.buildButton; return TRUE;
 		case PC_KEY_PAGE: return pcStripKey( PHONE_ITEM_PAGE, box );
 		case PC_KEY_RELEASE: return pcStripKey( PHONE_ITEM_RELEASE, box );
+		case PC_KEY_SHIFT: return pcStripKey( PHONE_ITEM_SHIFT, box );
+		case PC_KEY_CAM: *box = hud.camButton; return TRUE;
 		case PC_KEY_BIG_MAP: *box = boxAt( 0.0f, 0.0f, screenWidthDp() + 1.0f, screenHeightDp() + 1.0f ); return TRUE;
 		default:
 			if (key - PC_KEY_SQUAD >= hud.squadTabCount)
@@ -8680,7 +8685,9 @@ static Bool pcOrderKeyShown( Int key )
 		case PC_KEY_FORCE: return TheInGameUI->isForceAttackArmed() || selectionCanForce();
 		case PC_KEY_ROUTE: return TheInGameUI->isInWaypointMode() || selectionMoves();
 		case PC_KEY_BIG_MAP: return FALSE;
-		case PC_KEY_SCOPE: case PC_KEY_ALERT: case PC_KEY_POWERS: case PC_KEY_BUILD: case PC_KEY_PAGE: case PC_KEY_RELEASE: return TRUE;
+		case PC_KEY_SCOPE: case PC_KEY_ALERT: case PC_KEY_POWERS: case PC_KEY_BUILD: case PC_KEY_PAGE: case PC_KEY_RELEASE:
+		case PC_KEY_SHIFT: case PC_KEY_CAM:
+			return TRUE;
 		default:
 		{
 			Int squads[ HUD_PHONE_SQUAD_TABS ];
@@ -8732,11 +8739,173 @@ static void selectNextBuilder( void )
 	selectOnly( chosen );
 }
 
+/* ADD, the desktop's Shift for one finger.  A tap arms it for the next action: a tap or a box adds to the
+	 selection, a build key queues five, a structure lays a row.  A second tap within SHIFT_LOCK_MS locks it on
+	 until a third; a tap on a lit key puts it off.  Shift is the keyboard's own state (Keyboard::setTouchShift)
+	 and the add to the selection the Shift key's prefer selection mode, so everything reads it as the desktop
+	 does.  An armed ADD lets go the client frame after the next lift anywhere else, once the selection
+	 translator has had it; a structure on the cursor keeps it for the tap that sets the structure down. */
+const UnsignedInt SHIFT_LOCK_MS = 400;
+static Int theShiftLatch = TOUCH_SHIFT_OFF;
+static UnsignedInt theShiftArmedMs = 0;
+static UnsignedInt theShiftDropFrame = 0;		///< the client frame an armed ADD lets go on, 0 for none due
+
+static void setShiftLatch( Int latch )
+{
+	theShiftLatch = latch;
+	theShiftDropFrame = 0;
+	TheKeyboard->setTouchShift( latch != TOUCH_SHIFT_OFF );
+	TheInGameUI->setPreferSelectionMode( latch != TOUCH_SHIFT_OFF );
+}
+
+static void tapShiftKey( void )
+{
+	const UnsignedInt now = Clock_Milliseconds();
+	if (theShiftLatch == TOUCH_SHIFT_OFF)
+	{
+		setShiftLatch( TOUCH_SHIFT_ARMED );
+		theShiftArmedMs = now;
+	}
+	else if (theShiftLatch == TOUCH_SHIFT_ARMED && now - theShiftArmedMs <= SHIFT_LOCK_MS)
+		setShiftLatch( TOUCH_SHIFT_LOCKED );
+	else
+		setShiftLatch( TOUCH_SHIFT_OFF );
+}
+
+/// once a frame tick: ADD off with the selection gone, the mode cleared (a lost focus) or its action spent
+static void followShiftLatch( void )
+{
+	if (theShiftLatch == TOUCH_SHIFT_OFF)
+		return;
+	if (!pcLayoutLive() || !TheInGameUI->isInPreferSelectionMode() || TheInGameUI->getSelectCount() == 0)
+	{
+		setShiftLatch( TOUCH_SHIFT_OFF );
+		return;
+	}
+	if (theShiftLatch != TOUCH_SHIFT_ARMED || theShiftDropFrame == 0 || TheGameClient->getFrame() < theShiftDropFrame)
+		return;
+	if (TheInGameUI->getPendingPlaceType() != NULL)
+		theShiftDropFrame = 0;
+	else
+		setShiftLatch( TOUCH_SHIFT_OFF );
+}
+
+Int TouchControls_shiftLatch( void )
+{
+	return theShiftLatch;
+}
+
+/* CAM, the camera's spring in the right pod (Android's ZOOM and TURN sliders in one key).  The push is the
+	 finger's way from where it went down over CAM_TRAVEL_DP, the key's middle to the screen's top, so a full push
+	 in is in reach of a key that stands at the top; the axis the push first takes past
+	 the dead middle is the one it drives until the lift: up zooms in and down out, across turns, each at a rate
+	 in proportion to the push (the sliders' own rates).  Two taps put the default zoom and heading back. */
+const Real CAM_TRAVEL_DP = 32.0f;
+enum { CAM_AXIS_NONE, CAM_AXIS_ZOOM, CAM_AXIS_TURN };
+struct CamHold { Bool held; ICoord2D from; ICoord2D at; Int axis; UnsignedInt since; UnsignedInt tick; };
+static CamHold theCam = { FALSE, { 0, 0 }, { 0, 0 }, CAM_AXIS_NONE, 0, 0 };
+static UnsignedInt theCamTapAt = 0;
+
+/// the push across (turn right) and up (zoom in), -1 to 1 each
+static void camPushes( Real *across, Real *up )
+{
+	const Real travel = (Real)max( 1, px( CAM_TRAVEL_DP ) );
+	*across = max( -1.0f, min( 1.0f, (theCam.at.x - theCam.from.x) / travel ) );
+	*up = max( -1.0f, min( 1.0f, (theCam.from.y - theCam.at.y) / travel ) );
+}
+
+Bool TouchControls_camPush( Real *push, Int *axis )
+{
+	*push = 0.0f;
+	*axis = theCam.axis;
+	if (!theCam.held)
+		return FALSE;
+	Real across, up;
+	camPushes( &across, &up );
+	*push = theCam.axis == CAM_AXIS_TURN ? across : theCam.axis == CAM_AXIS_ZOOM ? up : 0.0f;
+	return TRUE;
+}
+
+static void holdCam( const ICoord2D &at )
+{
+	theCam.held = TRUE;
+	theCam.from = theCam.at = at;
+	theCam.axis = CAM_AXIS_NONE;
+	theCam.since = theCam.tick = Clock_Milliseconds();
+}
+
+/// once a frame tick while CAM is held: the axis taken, then the camera moved for the time since the last
+static void followCam( void )
+{
+	if (!theCam.held)
+		return;
+	Real across, up;
+	camPushes( &across, &up );
+	if (theCam.axis == CAM_AXIS_NONE && max( fabsf( across ), fabsf( up ) ) > SLIDER_DEAD)
+		theCam.axis = fabsf( up ) >= fabsf( across ) ? CAM_AXIS_ZOOM : CAM_AXIS_TURN;
+	const UnsignedInt now = Clock_Milliseconds();
+	const Real seconds = min( 100u, now - theCam.tick ) / 1000.0f;
+	theCam.tick = now;
+	const Real push = theCam.axis == CAM_AXIS_ZOOM ? up : across;
+	const Real beyond = fabsf( push ) - SLIDER_DEAD;
+	if (theCam.axis == CAM_AXIS_NONE || beyond <= 0.0f)
+		return;
+	const Real rate = (push < 0.0f ? -1.0f : 1.0f) * beyond / (1.0f - SLIDER_DEAD);
+	if (theCam.axis == CAM_AXIS_ZOOM)
+		TheTacticalView->zoomIn( rate * ZOOM_STEPS_PER_SECOND * seconds );
+	else
+		TheTacticalView->setAngle( TheTacticalView->getAngle() + rate * TURN_RADIANS_PER_SECOND * seconds );
+}
+
+/// CAM let go: a short still press is a tap, and a second tap soon after the first puts the default view back
+static void liftCam( void )
+{
+	if (!theCam.held)
+		return;
+	theCam.held = FALSE;
+	const UnsignedInt now = Clock_Milliseconds();
+	const Bool tap = theCam.axis == CAM_AXIS_NONE && now - theCam.since <= SLIDER_TAP_MS;
+	theCam.axis = CAM_AXIS_NONE;
+	if (!tap)
+		return;
+	if (theCamTapAt != 0 && now - theCamTapAt <= SLIDER_AGAIN_MS)
+	{
+		TheTacticalView->setZoomToDefault();
+		TheTacticalView->setAngleAndPitchToDefault();
+		theCamTapAt = 0;
+		return;
+	}
+	theCamTapAt = now;
+}
+
+/// while CAM is held, its dial hangs under it (hud_touch_pc.py's cam_dial): a puck at the well's middle that runs
+/// with the push along the axis taken, up the well for in and across it for the turn
+const Real CAM_DIAL_DP = 96.0f;
+const Real CAM_DIAL_GAP_DP = 4.0f;		///< the dial's top under the pod's foot
+const Real CAM_PUCK_DP = 28.0f;
+const Real CAM_PUCK_RUN_DP = 30.0f;		///< the puck's middle from the well's at a full push
+static void drawCamDial( const HudLayoutRects &hud )
+{
+	Real push = 0.0f;
+	Int axis = CAM_AXIS_NONE;
+	if (!TouchControls_camPush( &push, &axis ))
+		return;
+	const Int middleX = (hud.camButton.lo.x + hud.camButton.hi.x) / 2;
+	const Int dialTop = hud.phoneGeneralPlate.hi.y + px( CAM_DIAL_GAP_DP );
+	ControlBar_drawTouchPiece( "CamDial", middleX - px( CAM_DIAL_DP / 2.0f ), dialTop );
+	const Int run = REAL_TO_INT( push * px( CAM_PUCK_RUN_DP ) );
+	const Int puckX = middleX + (axis == CAM_AXIS_TURN ? run : 0);
+	const Int puckY = dialTop + px( CAM_DIAL_DP / 2.0f ) - (axis == CAM_AXIS_ZOOM ? run : 0);
+	ControlBar_drawTouchPiece( axis == CAM_AXIS_NONE ? "CamPuck" : "CamPuckL", puckX - px( CAM_PUCK_DP / 2.0f ), puckY - px( CAM_PUCK_DP / 2.0f ) );
+}
+
 /// a key of ours tapped at (x, y): the desktop's own messages and the bar's own switches
 static void pressPcOrderKey( Int key, Int x, Int y )
 {
 	switch (key)
 	{
+		case PC_KEY_SHIFT: tapShiftKey(); return;
+		case PC_KEY_CAM: return;		// liftCam's
 		case PC_KEY_FORCE: TheMessageStream->appendMessage( GameMessage::MSG_META_TOGGLE_FORCEATTACK ); return;
 		case PC_KEY_ROUTE:
 			TheMessageStream->appendMessage( TheInGameUI->isInWaypointMode() ? GameMessage::MSG_META_END_WAYPOINTS : GameMessage::MSG_META_BEGIN_WAYPOINTS );
@@ -8836,12 +9005,33 @@ Int TouchControls_pcOrderKeys( IRegion2D *keys, Bool *shown, Bool *on )
 	return count;
 }
 
+void TouchControls_pcDrillKeys( IRegion2D *boxes )
+{
+	for (Int i = 0; i < TOUCH_PC_DRILL_KEYS; ++i)
+		boxes[ i ] = IRegion2D();
+	HudLayoutRects hud;
+	if (TheControlBar == NULL || phoneBarHud( hud ) == NULL)
+		return;
+	boxes[ TOUCH_PC_DRILL_CAM ] = hud.camButton;
+	pcKeyBox( hud, PC_KEY_SHIFT, &boxes[ TOUCH_PC_DRILL_ADD ] );
+	boxes[ TOUCH_PC_DRILL_VEHICLES ] = hud.selectKeys[ 2 ];		// Army, Infantry, Vehicle, Aircraft
+	const PhoneStripState &state = ControlBar_phoneStrip();
+	if (state.shown && state.strip.split > 0)
+		boxes[ TOUCH_PC_DRILL_CHIP ] = state.strip.items[ 0 ];
+}
+
 /* The mouse's press on the map in the PC layout, the whole game under one finger: a tap is a left click,
 	 a drag the box, and held still TOUCH_LONG_PRESS_MS the finger becomes the right button there (the
 	 window system does the same over its windows).  Lifted where it was held it is the right click, the
-	 order; drawn away first it is the right drag, the camera's pan, as on the desktop. */
-struct PcPress { Bool down; Bool moved; Bool taken; Bool rightHeld; ICoord2D at; UnsignedInt since; UnsignedInt rightTime; };
-static PcPress thePcPress = { FALSE, FALSE, FALSE, FALSE, { 0, 0 }, 0, 0 };
+	 order, sent as it lifts (clickOwed); drawn away first it pans, the ground it went down on kept under the
+	 finger as the two finger gesture keeps it (panning).  Only a drag the right button draws a line with (the
+	 desktop's Shift move line) holds the real right button down from the hold on. */
+struct PcPress
+{
+	Bool down; Bool moved; Bool taken; Bool rightHeld; ICoord2D at; UnsignedInt since; UnsignedInt rightTime;
+	Bool clickOwed; Bool panning; Bool panGroundFound; Coord3D panGround; Coord3D panCamera; ICoord2D panAt;
+};
+static PcPress thePcPress = { FALSE, FALSE, FALSE, FALSE, { 0, 0 }, 0, 0, FALSE, FALSE, FALSE, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0 } };
 static Int thePcOrderKey = -1;		///< the order key a finger went down on, -1 for none
 
 static void appendPcRightButton( GameMessage::Type type, const ICoord2D &at, UnsignedInt time )
@@ -8860,8 +9050,43 @@ static void pcLongPress( void )
 	thePcPress.taken = TRUE;
 	forgetMousePress();
 	thePcPress.rightTime = TheMouse->getMouseStatus()->time;
-	thePcPress.rightHeld = TRUE;
+	if (TheInGameUI->isOrderDragButton( TRUE ) && TheInGameUI->wantsDragLine())
+	{
+		thePcPress.rightHeld = TRUE;
+		appendPcRightButton( GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN, thePcPress.at, thePcPress.rightTime );
+		return;
+	}
+	thePcPress.clickOwed = TRUE;
+	TheTacticalView->getPosition( &thePcPress.panCamera );
+	thePcPress.panGroundFound = TheTacticalView->screenToTerrain( &thePcPress.at, &thePcPress.panGround );
+}
+
+/// the held finger's pan: the camera slid so the ground the press went down on is under the finger again, scaled
+/// by the Map Drag Speed option from where the pan began (followGesture's rule, one finger)
+static void followPcPan( void )
+{
+	if (!thePcPress.panning || !thePcPress.panGroundFound)
+		return;
+	Coord3D ground;
+	if (!TheTacticalView->screenToTerrain( &thePcPress.panAt, &ground ))
+		return;
+	Coord3D position;
+	TheTacticalView->getPosition( &position );
+	const Real PERCENT = 100.0f;
+	const Real speed = TheGlobalData->m_touchDragSpeed / PERCENT;
+	position.x = thePcPress.panCamera.x + (position.x + thePcPress.panGround.x - ground.x - thePcPress.panCamera.x) * speed;
+	position.y = thePcPress.panCamera.y + (position.y + thePcPress.panGround.y - ground.y - thePcPress.panCamera.y) * speed;
+	TheTacticalView->lookAt( &position );
+}
+
+/// a held still finger lifted: the right click it owes, at the press's own place and time
+static void payPcClick( void )
+{
+	if (!thePcPress.clickOwed)
+		return;
+	thePcPress.clickOwed = FALSE;
 	appendPcRightButton( GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN, thePcPress.at, thePcPress.rightTime );
+	appendPcRightButton( GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_UP, thePcPress.at, thePcPress.rightTime );
 }
 
 /// the held right button let go: at the press's own time when the finger stayed put, so it is a click
@@ -8884,13 +9109,18 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 			{
 				if (theGestureOn)
 				{
-					// a second finger makes the pan and pinch: the held right button lets go, as a drag
+					// a second finger makes the pan and pinch: the held right button lets go, as a drag, and a held
+					// finger's click or pan is the gesture's now
 					thePcPress.moved = TRUE;
+					thePcPress.clickOwed = thePcPress.panning = FALSE;
 					pcRightLift( thePcPress.at );
 					followGesture();
 				}
 				pcLongPress();
+				followPcPan();		// the camera drawn since the last move settles the ground under the finger
+				followCam();
 			}
+			followShiftLatch();
 			return KEEP_MESSAGE;
 
 		case GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN:
@@ -8899,10 +9129,13 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 			const ICoord2D &at = msg->getArgument( 0 )->pixel;
 			pcRightLift( at );		// a lift that never came lets the right button go first
 			thePcPress.down = FALSE;
+			thePcPress.clickOwed = thePcPress.panning = FALSE;
 			if (GeneralsExpPoints_touchBack( at.x, at.y, TRUE ))
 				return DESTROY_MESSAGE;
-			// FORCE or ROUTE: the key's, never the map's, acting as the finger lifts on it
+			// a key of ours: the key's, never the map's, acting as the finger lifts on it; CAM from the press on
 			thePcOrderKey = pcOrderKeyAt( at.x, at.y );
+			if (thePcOrderKey == PC_KEY_CAM)
+				holdCam( at );
 			if (thePcOrderKey >= 0)
 				return DESTROY_MESSAGE;
 			if (!pcLayoutLive() || TheWindowManager->getWindowUnderCursor( at.x, at.y ) != NULL)
@@ -8920,9 +9153,23 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 		{
 			const ICoord2D &at = msg->getArgument( 0 )->pixel;
 			if (thePcOrderKey >= 0)
+			{
+				if (thePcOrderKey == PC_KEY_CAM)
+					theCam.at = at;
 				return msg->getType() == GameMessage::MSG_RAW_MOUSE_LEFT_DRAG ? DESTROY_MESSAGE : KEEP_MESSAGE;
+			}
 			if (thePcPress.down && (abs( at.x - thePcPress.at.x ) > TouchUI_tapSlop() || abs( at.y - thePcPress.at.y ) > TouchUI_tapSlop()))
 				thePcPress.moved = TRUE;
+			// the held finger drawn away: no click, the pan
+			if (thePcPress.clickOwed && thePcPress.moved)
+			{
+				thePcPress.clickOwed = FALSE;
+				thePcPress.panning = TRUE;
+			}
+			// the camera follows once a frame on the tick: screenToTerrain reads the last drawn camera, so a
+			// second step before the next draw would add the same slide again and run away
+			if (thePcPress.panning)
+				thePcPress.panAt = at;
 			const Bool held = grabOf( TOUCH_POINTER_MOUSE ) != NULL || thePcPress.taken;
 			TouchControls_pointerMove( TOUCH_POINTER_MOUSE, at.x, at.y );
 			// the held right button's pan follows the pointer's position, never the left button's drag
@@ -8935,16 +9182,26 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 			const ICoord2D &at = msg->getArgument( 0 )->pixel;
 			if (GeneralsExpPoints_touchBack( at.x, at.y, FALSE ))
 				return DESTROY_MESSAGE;
-			if (thePcOrderKey >= 0)
+			// any lift but on ADD or CAM spends an armed ADD, the frame after this one's translators had it
+			const Int pressed = thePcOrderKey;
+			if (theShiftLatch == TOUCH_SHIFT_ARMED && pressed != PC_KEY_SHIFT && pressed != PC_KEY_CAM)
+				theShiftDropFrame = TheGameClient->getFrame() + 1;
+			if (pressed >= 0)
 			{
-				const Int pressed = thePcOrderKey;
 				thePcOrderKey = -1;
-				if (pcOrderKeyAt( at.x, at.y ) == pressed)
+				if (pressed == PC_KEY_CAM)
+				{
+					theCam.at = at;
+					liftCam();
+				}
+				else if (pcOrderKeyAt( at.x, at.y ) == pressed)
 					pressPcOrderKey( pressed, at.x, at.y );
 				return DESTROY_MESSAGE;
 			}
 			const Bool held = grabOf( TOUCH_POINTER_MOUSE ) != NULL || (thePcPress.down && thePcPress.taken);
 			pcRightLift( at );
+			payPcClick();
+			thePcPress.panning = FALSE;
 			thePcPress.down = FALSE;
 			TouchControls_pointerUp( TOUCH_POINTER_MOUSE, at.x, at.y );
 			return held ? DESTROY_MESSAGE : KEEP_MESSAGE;
@@ -9299,7 +9556,14 @@ static Bool spanBetween( const IRegion2D *boxes, Int count, Int y0, Int y1, Int 
 static Int messageTop( void )
 {
 	if (thePhoneHud != NULL)
-		return thePhoneHud->phoneTopMoney.hi.y + px( MESSAGE_CLEAR );
+	{
+		// under the superweapon clocks when they hang from the keel (HudPhoneClockLayout)
+		IRegion2D clock[ HUD_PHONE_CLOCK_CELLS ], window[ HUD_PHONE_CLOCK_CELLS ];
+		const Int clocks = TheInGameUI != NULL ? TheInGameUI->superweaponCellsShown() : 0;
+		const Int foot = HudPhoneClockLayout( *thePhoneHud, clocks, clock, window ) > 0 ? clock[ 0 ].hi.y
+			: thePhoneHud->phoneTopMoney.hi.y;
+		return foot + px( MESSAGE_CLEAR );
+	}
 	const Bool live = matchShown();
 	Int foot = topRightPlate().hi.y;
 	if (live && laneMatch())
@@ -9682,6 +9946,7 @@ void TouchControls_draw( void )
 		{
 			ControlBar_drawPhoneStripRims();
 			drawPcSquads( hud );
+			drawCamDial( hud );
 		}
 	}
 	if (!controlsLive())

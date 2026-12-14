@@ -1426,6 +1426,7 @@ public:
 	void turnPhoneStripPage( void );							///< the strip's page key: the selection's next commands
 	void togglePhonePowers( void ) { m_phonePowersHidden = !m_phonePowersHidden; }	///< the right pod's powers key
 	Bool phonePowersShown( void ) const;					///< the general's powers stand in their tray
+	Bool holdTakesKind( GameWindow *window ) const;	///< an idle type key: a held finger takes all of its kind
 protected:
 	Int m_phoneStripPage;													///< which page of the selection's commands the strip shows
 	Bool m_phonePowersHidden;											///< the powers key put the general's tray away

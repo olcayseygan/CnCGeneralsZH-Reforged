@@ -10367,6 +10367,10 @@ GUI:TouchRoute_Short
 "PATH"
 END
 
+GUI:TouchAdd
+"ADD"
+END
+
 GUI:TouchCharge
 "CHARGE"
 END

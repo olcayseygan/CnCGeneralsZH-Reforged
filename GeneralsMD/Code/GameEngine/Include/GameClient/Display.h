@@ -384,7 +384,7 @@ enum
 	HUD_GRID_COLUMNS = 7,							///< the Classic command grid: ButtonCommand01..07 over 08..14
 	HUD_PHONE_SQUAD_TABS = 10,				///< the phone's squad tabs at most, one a hotkey squad
 	HUD_PHONE_STRIP_CHIPS = 5,				///< the selection's types the phone's strip shows at most
-	HUD_PHONE_STRIP_ITEMS = HUD_PHONE_STRIP_CHIPS + HUD_STRIP_BUTTONS + HUD_PHONE_ORDER_KEYS + 2,	///< chips, commands, FIRE and PATH, RELEASE and the page key
+	HUD_PHONE_STRIP_ITEMS = HUD_PHONE_STRIP_CHIPS + HUD_STRIP_BUTTONS + HUD_PHONE_ORDER_KEYS + 3,	///< chips, commands, FIRE and PATH, ADD, RELEASE and the page key
 	HUD_PHONE_DRAWER_ROWS = 3,				///< the build drawer's rows: economy, army, defence
 	HUD_PHONE_DRAWER_PER_ROW = 4,			///< a drawer row's tiles at most (20:9; 16:9 holds 3)
 };
@@ -423,7 +423,8 @@ struct HudLayoutRects
 	IRegion2D menuButton;							///< ButtonOptions, the left pod's first key
 	IRegion2D scopeButton;						///< the radar's scope in the left pod: opens the big map
 	IRegion2D alertButton;						///< the left pod's last key: the camera to the last alert
-	IRegion2D powersButton;						///< the right pod's first key: the general's powers
+	IRegion2D camButton;							///< the right pod's first key: CAM, the camera's spring (zoom, turn, reset)
+	IRegion2D powersButton;						///< the right pod's key after CAM: the general's powers
 	IRegion2D generalButton;					///< ButtonGeneral, the right pod's last key
 	IRegion2D money;									///< MoneyDisplay, the keel's glass over its gauge
 	IRegion2D powerRail;							///< the keel's power gauge track (America and China)
@@ -520,6 +521,12 @@ struct HudPhonePowerTray
 };
 void HudPhonePowerTrayLayout( const HudLayoutRects &hud, Int count, HudPhonePowerTray *out );
 
+/** The superweapon clocks on the phone's PC layout: up to HUD_PHONE_CLOCK_CELLS cells hanging from the keel's
+	* foot side by side, centred under it and clear of the middle of the map, each a 52 x 48 dp key (a tap looks at
+	* the weapon) with its cameo window.  Answers how many it placed. */
+enum { HUD_PHONE_CLOCK_CELLS = 3 };
+Int HudPhoneClockLayout( const HudLayoutRects &hud, Int count, IRegion2D *cells, IRegion2D *wells );
+
 /** What stands in a slot of the phone's strip (ControlBar::layoutPhoneStrip). */
 enum PhoneStripItemKind
 {
@@ -532,6 +539,7 @@ enum PhoneStripItemKind
 	PHONE_ITEM_RELEASE,			///< the strip's end: let the selection go, a key
 	PHONE_ITEM_FORCE,				///< FIRE: force fire for the next tap, a key after the three every army has
 	PHONE_ITEM_ROUTE,				///< PATH: waypoint mode, a key after FIRE
+	PHONE_ITEM_SHIFT,				///< ADD: the desktop's Shift latched for the next action or locked, a key before RELEASE
 };
 
 struct PhoneStripItem
@@ -540,6 +548,7 @@ struct PhoneStripItem
 	const char *glyph;			///< the Cmd piece's glyph for a glyph key ("Attack"), NULL for the rest
 	UnicodeString word;			///< the command's word for the key's band, empty for a chip
 	Bool lit;								///< the focused type, a key under the finger
+	Bool locked;						///< ADD held on past its next action
 	Bool dim;								///< a command that cannot be used now
 	Real health;						///< a chip's health 0..1, below 0 for none
 	Int count;							///< a chip's count, 0 for one alone; the page key's page count

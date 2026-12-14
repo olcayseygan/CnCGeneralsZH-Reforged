@@ -899,6 +899,8 @@ static void replyStatus( void )
 		TheTacticalView->getPosition( &camera );
 	// and which way it faces, in degrees, so a script can tell a free turn from a 45 degree step
 	const Real heading = TheTacticalView ? TheTacticalView->getAngle() * (180.0f / PI) : 0.0f;
+	// and how high over the ground it stands, so a script can tell a zoom
+	const Real height = TheTacticalView ? TheTacticalView->getHeightAboveGround() : 0.0f;
 	// what the first selected drawable is, so a script can tell which unit a key picked
 	const DrawableList *selection = TheInGameUI ? TheInGameUI->getAllSelectedDrawables() : NULL;
 	const Drawable *first = selection && !selection->empty() ? selection->front() : NULL;
@@ -999,14 +1001,28 @@ static void replyStatus( void )
 		fan += spot;
 	}
 	fan += "]";
+	// the PC layout's CAM, ADD, vehicles' type key and first chip, [x0,y0,x1,y1] each, and the ADD latch's state
+	IRegion2D drillKeys[ TOUCH_PC_DRILL_KEYS ];
+	TouchControls_pcDrillKeys( drillKeys );
+	fan += ",\"pcKeys\":[";
+	for (Int i = 0; i < TOUCH_PC_DRILL_KEYS; ++i)
+	{
+		char spot[ 80 ];
+		snprintf( spot, sizeof( spot ), "%s[%d,%d,%d,%d]", i ? "," : "", drillKeys[ i ].lo.x, drillKeys[ i ].lo.y,
+			drillKeys[ i ].hi.x, drillKeys[ i ].hi.y );
+		fan += spot;
+	}
+	char latchPiece[ 32 ];
+	snprintf( latchPiece, sizeof( latchPiece ), "],\"shiftLatch\":%d", TouchControls_shiftLatch() );
+	fan += latchPiece;
 	// how many drawables are selected, so a script can tell whether a click on the world reached it
-	sprintf( piece, "{\"ok\":true,\"frame\":%d,\"inGame\":%s,\"screen\":\"%s\",\"options\":%s,\"camera\":[%.1f,%.1f],\"heading\":%.2f,\"selected\":%d,"
+	sprintf( piece, "{\"ok\":true,\"frame\":%d,\"inGame\":%s,\"screen\":\"%s\",\"options\":%s,\"camera\":[%.1f,%.1f],\"heading\":%.2f,\"height\":%.1f,\"selected\":%d,"
 					 "\"selectedTemplate\":\"%s\",\"fan\":",
 					 TheGameLogic ? (Int)TheGameLogic->getFrame() : 0,
 					 inGame ? "true" : "false",
 					 screen ? screen->getFilename().str() : "",
 					 options && !options->isHidden() ? "true" : "false",
-					 camera.x, camera.y, heading,
+					 camera.x, camera.y, heading, height,
 					 TheInGameUI ? TheInGameUI->getSelectCount() : 0,
 					 firstObject ? firstObject->getTemplate()->getName().str() : "" );
 	// the fan's pieces outgrew the fixed buffer: they go in straight from the string

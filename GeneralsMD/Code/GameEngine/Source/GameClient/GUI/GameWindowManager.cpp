@@ -1017,10 +1017,12 @@ static Int touchScrollBy( GameWindowManager *manager, Int scroll, GameWindow *li
 
 // A pressed window that keeps the drag for itself: a slider, its thumb, a field, a draggable window.
 /// the phone's PC bar: a key with a card of its own (a build, a command, an idle key) shows it under a held
-/// finger, where the desktop shows it under the pointer, in place of the long press's right click
+/// finger, where the desktop shows it under the pointer, in place of the long press's right click; a type key
+/// keeps the right click, which takes every one of its kind
 static Bool touchPeeksCard( GameWindow *window )
 {
-	return window != NULL && window->winGetTooltipFunc() != NULL && TheControlBar != NULL && TheControlBar->isPhoneLayout();
+	return window != NULL && window->winGetTooltipFunc() != NULL && TheControlBar != NULL && TheControlBar->isPhoneLayout()
+		&& !TheControlBar->holdTakesKind( window );
 }
 
 static Bool touchKeepsDrag( GameWindow *window )

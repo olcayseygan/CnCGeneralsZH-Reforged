@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## EMP sparks last through repeated hits
+
+A vehicle under steady EMP fire could stop sparking while it was still disabled. Hits spaced farther apart could pile a second set of sparks on top of the first. Each hit now keeps one set going on the vehicle for as long as a fresh hit would.
+
 ## A phone on the PC layout plays on the desktop's bar
 
 Pick PC under Touch Layout on a phone and the match shows the desktop's Reforged command bar, its general's powers stacked beside the portrait instead of over it, with a finger as the mouse (a tap is a left click, a hold is a right click, two fingers pan and pinch). On a phone wider than 16:9 that bar used to be scaled to the screen's height alone, with battlefield left over at both ends and buttons too small to hit; it now grows into that room, a quarter bigger on a 20:9 screen, so the buttons take a fingertip.

@@ -113,6 +113,7 @@ struct TouchState
 									// was armed -- the finger IS the aiming reticle, and release commits it
 		LIST_SCROLL,	// finger1 landed on a list box and dragged past the dead zone -- the list follows
 									// the finger, nothing goes to the window manager, release selects nothing
+		LIST_FLING,		// the finger lifted from a list mid-swipe -- the list coasts, slowing down
 		UI_PRESS			// finger1 landed directly on a GameWindow -- LEFT_BUTTON_DOWN already sent
 	};
 
@@ -172,6 +173,10 @@ struct TouchState
 	// LIST_SCROLL: the list's finger position on the last motion, and the sub-pixel carry.
 	Int listLastY;
 	Real listScrollCarry;
+	// LIST_FLING: the list's coasting speed, in pixels per SECOND (positive = towards later
+	// rows), and when it last advanced.
+	Real listMomentumY;
+	UnsignedInt listMomentumLastMs;
 
 	TouchState()
 	{
@@ -203,6 +208,8 @@ struct TouchState
 		lastTapX = lastTapY = 0.0f;
 		listLastY = 0;
 		listScrollCarry = 0.0f;
+		listMomentumY = 0.0f;
+		listMomentumLastMs = 0;
 	}
 };
 
@@ -460,7 +467,7 @@ void panReleaseVelocity( UnsignedInt liftMs, Real &velX, Real &velY )
 void handleFingerDown( Int64 fingerID, Int px, Int py )
 {
 	touchTrace( "down", px, py, (Int)fingerID );
-	if( s_touch.phase == TouchState::IDLE || s_touch.phase == TouchState::MOMENTUM )
+	if( s_touch.phase == TouchState::IDLE || s_touch.phase == TouchState::MOMENTUM || s_touch.phase == TouchState::LIST_FLING )
 	{
 		// Reforged Mobile Classic @port 14/12/2026 The window manager publishes
 		// TheMouse's stored point every frame; on a touchscreen nothing moves it, so
@@ -557,6 +564,7 @@ void handleFingerDown( Int64 fingerID, Int px, Int py )
 		s_touch.downY = s_touch.lastY = py;
 		s_touch.downTicks = Clock_Milliseconds();
 		s_touch.listBox = listBoxAt( px, py );
+		touchTrace( "list_at", touchPtr( s_touch.listBox ), px, py );
 
 		// Move the cursor to the touch point NOW (motion clicks nothing, so the deferred-tap
 		// protection is intact).  This lets the GUI process hover over the next frame(s)
@@ -666,6 +674,7 @@ void handleFingerMotion( Int64 fingerID, Int px, Int py, UnsignedInt timestampMs
 				s_touch.phase = TouchState::LIST_SCROLL;
 				s_touch.listLastY = s_touch.downY;
 				s_touch.listScrollCarry = 0.0f;
+				touchTrace( "list_scroll", s_touch.downX, s_touch.downY, 0 );
 			}
 			else if( TheInGameUI != NULL && TheInGameUI->getPendingPlaceType() != NULL )
 			{
@@ -709,6 +718,7 @@ void handleFingerMotion( Int64 fingerID, Int px, Int py, UnsignedInt timestampMs
 				s_touch.panLastPxY = (Real)py;
 				resetPanSamples();
 				recordPanSample( (Real)px, (Real)py, timestampMs );
+				touchTrace( "pan_start", s_touch.downX, s_touch.downY, 0 );
 			}
 		}
 	}
@@ -717,6 +727,7 @@ void handleFingerMotion( Int64 fingerID, Int px, Int py, UnsignedInt timestampMs
 		// Reforged Mobile Classic @port 2026-12-13 MYSOREZ has GadgetListBoxTouchScrollBegin/
 		// Move/End; this engine has the direct equivalent, GadgetListBoxScrollPixels, so the
 		// list follows the finger with no window-manager grab and nothing to release.
+		recordPanSample( (Real)px, (Real)py, timestampMs );	// the swipe's speed at lift, for the flick
 		if( listBoxAt( s_touch.downX, s_touch.downY ) == s_touch.listBox )
 		{
 			s_touch.listScrollCarry += (Real)( s_touch.listLastY - py );	// drag up = later rows
@@ -769,6 +780,8 @@ void handleFingerUp( Int64 fingerID, Bool canceled, Int px, Int py, UnsignedInt 
 	Bool continueAsSinglePan = FALSE;
 	// Set when a fast PANNING release coasts into MOMENTUM instead of stopping dead.
 	Bool startedMomentum = FALSE;
+	// Set when a fast LIST_SCROLL release coasts into LIST_FLING instead.
+	Bool startedListFling = FALSE;
 
 	switch( s_touch.phase )
 	{
@@ -1020,9 +1033,23 @@ void handleFingerUp( Int64 fingerID, Bool canceled, Int px, Int py, UnsignedInt 
 
 		case TouchState::LIST_SCROLL:
 		{
-			// The drag was a scroll: nothing to select, nothing to click.  There is no grab to
-			// release (the list is scrolled directly, see handleFingerMotion).
-			s_touch.listBox = NULL;
+			// A fast swipe keeps the list moving after the finger lifts, slowing down -- the
+			// phone flick everywhere else on the system.  Same velocity estimate and friction
+			// as the camera's coast, applied to the list instead of the camera.
+			Real velX, velY;
+			panReleaseVelocity( timestampMs, velX, velY );
+			const Real listSpeed = -velY;	// towards later rows, as the drag's pixels are
+			if( fabsf( listSpeed ) >= MOMENTUM_MIN_START_PX_PER_SEC && s_touch.listBox != NULL )
+			{
+				s_touch.listMomentumY = listSpeed;
+				s_touch.listMomentumLastMs = Clock_Milliseconds();
+				s_touch.phase = TouchState::LIST_FLING;
+				startedListFling = TRUE;	// the tail must not reset the phase
+			}
+			else
+			{
+				s_touch.listBox = NULL;
+			}
 			break;
 		}
 
@@ -1067,7 +1094,7 @@ void handleFingerUp( Int64 fingerID, Bool canceled, Int px, Int py, UnsignedInt 
 			break;
 	}
 
-	if( !continueAsSinglePan && !startedMomentum )
+	if( !continueAsSinglePan && !startedMomentum && !startedListFling )
 		s_touch.phase = TouchState::IDLE;
 }
 
@@ -1203,6 +1230,28 @@ void ClassicTouch_perFrame( void )
 		const Real speed = fabsf( s_touch.panVelX ) + fabsf( s_touch.panVelY );
 		if( speed < MOMENTUM_STOP_PX_PER_SEC )
 			s_touch.phase = TouchState::IDLE;
+	}
+	else if( s_touch.phase == TouchState::LIST_FLING )
+	{
+		// The list coasts after a fast swipe, slowing down; advanced by elapsed time like the
+		// camera's coast, and clamped the same way when a stall left a large gap.
+		const UnsignedInt nowMs = Clock_Milliseconds();
+		Real dt = (Real)(UnsignedInt)( nowMs - s_touch.listMomentumLastMs ) * 0.001f;
+		s_touch.listMomentumLastMs = nowMs;
+		if( dt > 0.05f )
+			dt = 0.05f;
+		s_touch.listScrollCarry += s_touch.listMomentumY * dt;
+		const Int pixels = (Int)s_touch.listScrollCarry;
+		s_touch.listScrollCarry -= (Real)pixels;
+		if( pixels != 0 && ( s_touch.listBox == NULL ||
+				GadgetListBoxScrollPixels( s_touch.listBox, pixels ) != pixels ) )
+			s_touch.listMomentumY = 0.0f;	// the list is gone, or at an end
+		s_touch.listMomentumY *= powf( MOMENTUM_FRICTION_PER_60TH, dt * 60.0f );
+		if( fabsf( s_touch.listMomentumY ) < MOMENTUM_STOP_PX_PER_SEC )
+		{
+			s_touch.phase = TouchState::IDLE;
+			s_touch.listBox = NULL;
+		}
 	}
 }
 

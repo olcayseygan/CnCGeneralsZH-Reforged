@@ -147,6 +147,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
                 public void run() {
                     list = Channel.read(LauncherActivity.this);
                     update = Channel.check(LauncherActivity.this, list, installedCode);
+                    android.util.Log.i(Servers.TAG, "channel list " + (list != null) + ", update " + (update != null));
                     updateChecked = true;
                     runOnUiThread(new Runnable() {
                         @Override

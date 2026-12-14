@@ -1,6 +1,7 @@
 package io.github.olcayseygan.zerohourreforged;
 
 import android.content.Context;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -28,6 +29,9 @@ import java.util.regex.Pattern;
  * The site's address is the channel's host, so nothing of it is written here.
  */
 final class Servers {
+    /** The launcher's log tag: what the online path did, for the shared diagnostics. */
+    static final String TAG = "zh-launcher";
+
     static final class Server {
         String name, region, host;
         int port, players;
@@ -51,16 +55,26 @@ final class Servers {
     /** The servers with their pings, or null when the site did not answer. Blocks: call it off the UI thread. */
     static List<Server> load(Context context) {
         String channel = Channel.channelUrl(context);
-        if (channel == null)
+        if (channel == null) {
+            Log.w(TAG, "server list: no channel url");
             return null;
+        }
         List<Server> servers;
         try {
             URL site = new URL(channel);
-            servers = parse(new String(get(site.getProtocol() + "://" + site.getAuthority() + SERVERS_PATH), StandardCharsets.UTF_8));
+            String url = site.getProtocol() + "://" + site.getAuthority() + SERVERS_PATH;
+            long started = System.nanoTime();
+            byte[] body = get(url);
+            Log.i(TAG, "server list " + url + ": " + body.length + " bytes in "
+                + ((System.nanoTime() - started) / 1000000) + " ms");
+            servers = parse(new String(body, StandardCharsets.UTF_8));
         } catch (IOException | org.json.JSONException e) {
+            Log.w(TAG, "server list failed", e);
             return null;
         }
         ping(servers);
+        for (Server s : servers)
+            Log.i(TAG, "server " + s.name + " " + s.host + ":" + s.port + " online=" + s.online + " ping=" + s.ping);
         return servers;
     }
 

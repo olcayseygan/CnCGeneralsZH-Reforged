@@ -3597,11 +3597,11 @@ void followSliders( void )
 		TheTacticalView->setAngle( TheTacticalView->getAngle() + turn * TURN_RADIANS_PER_SECOND * seconds );
 }
 
-/// two taps on a slider: its axis back to the game's default
+/// two taps on a slider: its axis back to where the match opened
 void resetSlider( Control control )
 {
 	if (control == CONTROL_ZOOM)
-		TheTacticalView->setZoomToDefault();
+		TheTacticalView->setZoomToStart( FALSE );
 	else
 		TheTacticalView->setAngleAndPitchToDefault();
 }
@@ -8652,7 +8652,7 @@ static Bool pcKeyBox( const HudLayoutRects &hud, Int key, IRegion2D *box )
 		case PC_KEY_BUILD: *box = hud.buildButton; return TRUE;
 		case PC_KEY_PAGE: return pcStripKey( PHONE_ITEM_PAGE, box );
 		case PC_KEY_RELEASE: return pcStripKey( PHONE_ITEM_RELEASE, box );
-		case PC_KEY_SHIFT: return pcStripKey( PHONE_ITEM_SHIFT, box );
+		case PC_KEY_SHIFT: *box = hud.shiftButton; return TRUE;
 		case PC_KEY_CAM: *box = hud.camButton; return TRUE;
 		case PC_KEY_BIG_MAP: *box = boxAt( 0.0f, 0.0f, screenWidthDp() + 1.0f, screenHeightDp() + 1.0f ); return TRUE;
 		default:
@@ -8749,11 +8749,13 @@ const UnsignedInt SHIFT_LOCK_MS = 400;
 static Int theShiftLatch = TOUCH_SHIFT_OFF;
 static UnsignedInt theShiftArmedMs = 0;
 static UnsignedInt theShiftDropFrame = 0;		///< the client frame an armed ADD lets go on, 0 for none due
+static Bool theShiftPlacingAtLift = FALSE;	///< a structure was on the cursor at that lift: the lift set it down
 
 static void setShiftLatch( Int latch )
 {
 	theShiftLatch = latch;
 	theShiftDropFrame = 0;
+	theShiftPlacingAtLift = FALSE;
 	TheKeyboard->setTouchShift( latch != TOUCH_SHIFT_OFF );
 	TheInGameUI->setPreferSelectionMode( latch != TOUCH_SHIFT_OFF );
 }
@@ -8784,7 +8786,9 @@ static void followShiftLatch( void )
 	}
 	if (theShiftLatch != TOUCH_SHIFT_ARMED || theShiftDropFrame == 0 || TheGameClient->getFrame() < theShiftDropFrame)
 		return;
-	if (TheInGameUI->getPendingPlaceType() != NULL)
+	// the lift that picked a structure keeps ADD for the tap that sets it down; the tap that set one down (the
+	// queue's Shift keeps the next one on the cursor) spends it
+	if (TheInGameUI->getPendingPlaceType() != NULL && !theShiftPlacingAtLift)
 		theShiftDropFrame = 0;
 	else
 		setShiftLatch( TOUCH_SHIFT_OFF );
@@ -8870,7 +8874,7 @@ static void liftCam( void )
 		return;
 	if (theCamTapAt != 0 && now - theCamTapAt <= SLIDER_AGAIN_MS)
 	{
-		TheTacticalView->setZoomToDefault();
+		TheTacticalView->setZoomToStart( FALSE );		// the height the match opened at
 		TheTacticalView->setAngleAndPitchToDefault();
 		theCamTapAt = 0;
 		return;
@@ -8881,7 +8885,7 @@ static void liftCam( void )
 /// while CAM is held, its dial hangs under it (hud_touch_pc.py's cam_dial): a puck at the well's middle that runs
 /// with the push along the axis taken, up the well for in and across it for the turn
 const Real CAM_DIAL_DP = 96.0f;
-const Real CAM_DIAL_GAP_DP = 4.0f;		///< the dial's top under the pod's foot
+const Real CAM_DIAL_GAP_DP = 0.0f;		///< the dial hangs flush from the pod's foot, its top edge square
 const Real CAM_PUCK_DP = 28.0f;
 const Real CAM_PUCK_RUN_DP = 30.0f;		///< the puck's middle from the well's at a full push
 static void drawCamDial( const HudLayoutRects &hud )
@@ -8904,7 +8908,10 @@ static void pressPcOrderKey( Int key, Int x, Int y )
 {
 	switch (key)
 	{
-		case PC_KEY_SHIFT: tapShiftKey(); return;
+		case PC_KEY_SHIFT:		// dark with nothing selected: nothing to add to
+			if (TheInGameUI->getSelectCount() > 0)
+				tapShiftKey();
+			return;
 		case PC_KEY_CAM: return;		// liftCam's
 		case PC_KEY_FORCE: TheMessageStream->appendMessage( GameMessage::MSG_META_TOGGLE_FORCEATTACK ); return;
 		case PC_KEY_ROUTE:
@@ -9128,6 +9135,8 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 		{
 			const ICoord2D &at = msg->getArgument( 0 )->pixel;
 			pcRightLift( at );		// a lift that never came lets the right button go first
+			theCam.held = FALSE;		// and CAM's, so its dial never stays up
+			theCam.axis = CAM_AXIS_NONE;
 			thePcPress.down = FALSE;
 			thePcPress.clickOwed = thePcPress.panning = FALSE;
 			if (GeneralsExpPoints_touchBack( at.x, at.y, TRUE ))
@@ -9185,7 +9194,10 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 			// any lift but on ADD or CAM spends an armed ADD, the frame after this one's translators had it
 			const Int pressed = thePcOrderKey;
 			if (theShiftLatch == TOUCH_SHIFT_ARMED && pressed != PC_KEY_SHIFT && pressed != PC_KEY_CAM)
+			{
 				theShiftDropFrame = TheGameClient->getFrame() + 1;
+				theShiftPlacingAtLift = TheInGameUI->getPendingPlaceType() != NULL;
+			}
 			if (pressed >= 0)
 			{
 				thePcOrderKey = -1;
@@ -9558,9 +9570,9 @@ static Int messageTop( void )
 	if (thePhoneHud != NULL)
 	{
 		// under the superweapon clocks when they hang from the keel (HudPhoneClockLayout)
-		IRegion2D clock[ HUD_PHONE_CLOCK_CELLS ], window[ HUD_PHONE_CLOCK_CELLS ];
+		IRegion2D clock[ HUD_PHONE_CLOCK_CELLS ], window[ HUD_PHONE_CLOCK_CELLS ], label[ HUD_PHONE_CLOCK_CELLS ];
 		const Int clocks = TheInGameUI != NULL ? TheInGameUI->superweaponCellsShown() : 0;
-		const Int foot = HudPhoneClockLayout( *thePhoneHud, clocks, clock, window ) > 0 ? clock[ 0 ].hi.y
+		const Int foot = HudPhoneClockLayout( *thePhoneHud, powerless(), clocks, clock, window, label ) > 0 ? clock[ 0 ].hi.y
 			: thePhoneHud->phoneTopMoney.hi.y;
 		return foot + px( MESSAGE_CLEAR );
 	}
@@ -9607,7 +9619,7 @@ Bool messageSpan( Int y0, Int y1, Int &left, Int &right )
 	left = px( SAFE_SIDE + leftShift() );
 	right = screenPixelsWide() - px( SAFE_SIDE + rightShift() );
 	const Int middle = screenPixelsWide() / 2;
-	IRegion2D boxes[ 6 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS + HUD_PHONE_SQUAD_TABS ];
+	IRegion2D boxes[ 7 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS + HUD_PHONE_SQUAD_TABS ];
 	Int count = 0;
 	if (thePhoneHud != NULL)
 	{
@@ -9618,6 +9630,7 @@ Bool messageSpan( Int y0, Int y1, Int &left, Int &right )
 		right = max( hud.phoneGeneralPlate.hi.x, hud.workerButton.hi.x );
 		boxes[ count++ ] = hud.phoneMenuPlate;
 		boxes[ count++ ] = hud.phoneGeneralPlate;
+		boxes[ count++ ] = hud.shiftButton;
 		boxes[ count++ ] = hud.workerButton;
 		boxes[ count++ ] = hud.phoneTopMoney;
 		// the squad tabs too, whether a team stands on them or not

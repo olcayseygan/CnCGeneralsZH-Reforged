@@ -1838,11 +1838,24 @@ void ControlBar_drawPhoneStripRims( void );
 
 /** A word centred in `box` on the phone's bar in the HUD's condensed face, a size smaller until it fits (to
 	* the touch floor, then shortened), never cut mid-letter; `slot` keeps one string for each word drawn in a
-	* pass (PHONE_WORD_SLOTS of them); a key's word that does not fit at the floor is left off.  The second form
-	* takes the ink, the size and whether it stands right, and shortens past the floor. */
+	* pass (PHONE_WORD_SLOTS of them); a key's word that does not fit at the floor takes its short form (ATTCK,
+	* RLSE) and is left off only when nothing but a cut one fits.  The second form takes the ink, the size and
+	* whether it stands right, and shortens past the floor. */
 enum { PHONE_WORD_BAND_FIRST = 72, PHONE_WORD_SLOTS = 128 };	///< the chips' prices and counts from BAND_FIRST
 void ControlBar_drawTouchWord( Int slot, const UnicodeString &text, const IRegion2D &box, Bool dim );
 void ControlBar_drawTouchText( Int slot, const UnicodeString &text, const IRegion2D &box, Color ink, Real sizeDp, Bool right );
+/** Whether a key's word as UIStyle::abbreviate fitted it is drawn: whole or shortened, never cut with the ellipsis. */
+Bool ControlBar_touchKeyWordShown( const UnicodeString &fitted );
+/// a key's word with its inner vowels out (GUARD to GRD), its short form in the band; empty when it has none
+UnicodeString ControlBar_touchKeyShortForm( const UnicodeString &word );
+/// a key's word fitted in widest: whole, abbreviated, its short form, or that cut to three letters before
+/// the ellipsis (measure and context as UIStyle::abbreviate takes them; language a TextLanguage)
+UnicodeString ControlBar_fitTouchKeyWord( const UnicodeString &word, Int widest, Int (*measure)( const UnicodeString &, void * ),
+	void *context, Int language );
+
+/** A plate of the phone's C look in nine slices (Tools/hud_touch_pc.py's nine_master, kind "Card" or "Well")
+	* round `box`, its body: the corners at their size, the edges and the floor stretched.  FALSE when missing. */
+Bool ControlBar_drawTouchNine( const char *kind, const IRegion2D &box );
 
 /** The vertical power rail's state (W3DPowerDrawV). */
 enum PowerRailState

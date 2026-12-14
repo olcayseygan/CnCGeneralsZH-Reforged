@@ -214,12 +214,95 @@ Bool ControlBar_drawTouchPiece( const char *piece, Int x, Int y )
 	return TRUE;
 }
 
+Bool ControlBar_drawTouchNine( const char *kind, const IRegion2D &box )
+{
+	static const char *const PARTS[ ControlBarScheme::FRAME_PIECE_COUNT ] = { "TL", "T", "TR", "L", "C", "R", "BL", "B", "BR" };
+	const Image *images[ ControlBarScheme::FRAME_PIECE_COUNT ];
+	Coord2D origins[ ControlBarScheme::FRAME_PIECE_COUNT ];
+	for( Int part = 0; part < ControlBarScheme::FRAME_PIECE_COUNT; part++ )
+	{
+		AsciiString name( kind );
+		name.concat( PARTS[ part ] );
+		images[ part ] = TheDisplay != NULL ? touchPcPiece( name.str(), &origins[ part ] ) : NULL;
+		if( images[ part ] == NULL )
+			return FALSE;
+	}
+	// hud_touch_pc.py's nine_master: the top left slice carries the shadow's margin past the body (its origin) and
+	// the corner; the far slices the corner and the margin past it
+	const Real k = touchPcPixelsPerTexel();
+	const Int margin = REAL_TO_INT_FLOOR( origins[ 0 ].x * k + 0.5f );
+	const Int corner = MIN( REAL_TO_INT_FLOOR( images[ 0 ]->getImageWidth() * k + 0.5f ) - margin, MIN( box.width(), box.height() ) / 2 );
+	const Int xs[ 4 ] = { box.lo.x - margin, box.lo.x + corner, box.hi.x - corner, box.hi.x + margin };
+	const Int ys[ 4 ] = { box.lo.y - margin, box.lo.y + corner, box.hi.y - corner, box.hi.y + margin };
+	for( Int part = 0; part < ControlBarScheme::FRAME_PIECE_COUNT; part++ )
+		TheDisplay->drawImage( images[ part ], xs[ part % 3 ], ys[ part / 3 ], xs[ part % 3 + 1 ], ys[ part / 3 + 1 ] );
+	return TRUE;
+}
+
 //-------------------------------------------------------------------------------------------------
 static const Real PHONE_WORD_DP = 13.0f;		///< a key's word, at the floor: a word that does not fit there is left off
 static const char *const PHONE_HUD_FACE = "Bahnschrift SemiBold Condensed";	///< the mockups' face, Windows' own
+static const WideChar PHONE_CUT_MARK = 0x2026;		///< UIStyle::abbreviate's last resort, a word cut short
+
+Bool ControlBar_touchKeyWordShown( const UnicodeString &fitted )
+{
+	const Int length = fitted.getLength();
+	return length > 0 && fitted.getCharAt( length - 1 ) != PHONE_CUT_MARK;
+}
+
+UnicodeString ControlBar_touchKeyShortForm( const UnicodeString &word )
+{
+	const Int length = word.getLength();
+	UnicodeString dropped;
+	if( length < 4 )
+		return dropped;
+	dropped.concat( word.getCharAt( 0 ) );
+	for( Int at = 1; at + 1 < length; at++ )
+	{
+		const WideChar letter = word.getCharAt( at );
+		switch( letter )
+		{
+			case u'A': case u'E': case u'I': case u'O': case u'U':
+			case u'a': case u'e': case u'i': case u'o': case u'u':
+				break;
+			default:
+				dropped.concat( letter );
+		}
+	}
+	dropped.concat( word.getCharAt( length - 1 ) );
+	return dropped.getLength() < length ? dropped : UnicodeString();
+}
+
+UnicodeString ControlBar_fitTouchKeyWord( const UnicodeString &word, Int widest, UIStyle::TextMeasure measure, void *context, Int language )
+{
+	const UnicodeString dropped = ControlBar_touchKeyShortForm( word );
+	UnicodeString fitted = UIStyle::abbreviate( word, dropped, widest, language, measure, context );
+	// narrower still, the dropped form's head, down to three letters (CAPTURE to CPTR, CPT)
+	for( Int keep = dropped.getLength() - 1; keep >= 3 && !ControlBar_touchKeyWordShown( fitted ); keep-- )
+	{
+		UnicodeString head;
+		for( Int at = 0; at < keep; at++ )
+			head.concat( dropped.getCharAt( at ) );
+		fitted = UIStyle::abbreviate( word, head, widest, language, measure, context );
+	}
+	return fitted;
+}
+
+/// a key word's width in the font the context names, as UIStyle's own fit measures it
+static Int touchKeyWordWidth( const UnicodeString &text, void *context )
+{
+	DisplayString *string = TheDisplayStringManager->newDisplayString();
+	string->setFont( (GameFont *)context );
+	string->setText( text );
+	Int width = 0, height = 0;
+	string->getSize( &width, &height );
+	TheDisplayStringManager->freeDisplayString( string );
+	return width;
+}
 
 /** Draws text into its slot's string, a size smaller at a time to the floor; past the floor a figure or a
-	* name is abbreviated, a key's word (whole) left off, so a glyph never wears a run of consonants. */
+	* name is abbreviated, a key's word (whole) takes its inner vowels out (GUARD to GRD: English cuts only a
+	* word of six letters so) and is left off only when not even that fits. */
 static void drawTouchFitted( Int slot, const UnicodeString &text, const IRegion2D &box, Color ink, Real sizeDp, Bool right, Bool whole )
 {
 	static DisplayString *strings[ PHONE_WORD_SLOTS ];
@@ -240,12 +323,13 @@ static void drawTouchFitted( Int slot, const UnicodeString &text, const IRegion2
 		font = TheFontLibrary->getFont( PHONE_HUD_FACE, points, FALSE );
 		if( font == NULL )
 			return;
-		fitted = UIStyle::fitText( text, font, box.width() - 2 );
+		fitted = whole ? ControlBar_fitTouchKeyWord( text, box.width() - 2, touchKeyWordWidth, font, TheGlobalData->m_textLanguage )
+			: UIStyle::fitText( text, font, box.width() - 2 );
 		if( points <= floor || fitted.compare( text ) == 0 )
 			break;
 		points--;
 	}
-	if( whole && fitted.compare( text ) != 0 )
+	if( whole && !ControlBar_touchKeyWordShown( fitted ) )
 		return;
 	if( string->getFont() != font )
 		string->setFont( font );
@@ -275,6 +359,18 @@ void SelectionCard_setQueueProgress( Real progress )
 	s_queueProgress = progress;
 }
 
+/// the queue's entries past the tray's cells, the last cell standing for them (populateBuildQueue)
+static Int s_queueMore = 0;
+void SelectionCard_setQueueMore( Int more )
+{
+	s_queueMore = more;
+}
+
+static const Real QUEUE_BAR_DP = 5.0f;				///< the head's progress bar, in its chip's lower well
+static const Real QUEUE_BAR_SIDE_DP = 7.0f;		///< and in from the chip's sides, inside the well
+static const Real QUEUE_BADGE_DP = 20.0f;			///< the Pip piece, the "+N" badge
+static const Real QUEUE_WELL_FOOT_DP = 4.0f;		///< a chip's lower well over its foot (hud_touch_pc.py's key frame)
+
 //-------------------------------------------------------------------------------------------------
 /** WinUnitSelected's draw on the phone: the queue head's progress bar at its chip's foot.  The portrait,
 	* the type tiles and the queue's buttons are windows and draw themselves; this one draws after them (a
@@ -286,17 +382,35 @@ static void drawSelectionCard( GameWindow *window, WinInstanceData *instData )
 		return;
 	HudLayoutRects hud;
 	TheControlBar->getHudLayoutRects( &hud );
-	const Real k = hud.scale;
+	const Real perDp = TouchUI_pixelsPerDpOn( hud.screen.width(), hud.screen.height() );
+	auto px = [ perDp ]( Real dp ) { return REAL_TO_INT_FLOOR( dp * perDp + 0.5f ); };
+	const Real band = HudPhoneStripMetricsFor( hud.phoneCompact ).band;
 
-	// the queue's head: a 3 high bar along its tile's foot, how far it has come
+	// the queue's head: a bar in its chip's lower well (the band under the picture), how far it has come
 	if( s_queueProgress >= 0.0f && hud.trayCellCount > 0 )
 	{
 		const IRegion2D &cell = hud.trayCells[ 0 ];
-		const Int barH = MAX( 2, REAL_TO_INT( 3 * k + 0.5f ) );
-		TheDisplay->drawFillRect( cell.lo.x, cell.hi.y - barH, cell.width(), barH, GameMakeColor( 0, 0, 0, 220 ) );
-		const Int filled = REAL_TO_INT( cell.width() * MIN( 1.0f, s_queueProgress ) + 0.5f );
+		const Int barX = cell.lo.x + px( QUEUE_BAR_SIDE_DP ), barW = cell.width() - 2 * px( QUEUE_BAR_SIDE_DP );
+		const Int barH = px( QUEUE_BAR_DP );
+		const Int barY = cell.hi.y - px( QUEUE_WELL_FOOT_DP + band / 2.0f ) - barH / 2;
+		TheDisplay->drawFillRect( barX, barY, barW, barH, GameMakeColor( 0, 0, 0, 220 ) );
+		const Int filled = REAL_TO_INT( barW * MIN( 1.0f, s_queueProgress ) + 0.5f );
 		if( filled > 0 )
-			TheDisplay->drawFillRect( cell.lo.x, cell.hi.y - barH, filled, barH, GameMakeColor( 255, 200, 40, 255 ) );
+			TheDisplay->drawFillRect( barX, barY, filled, barH, GameMakeColor( 255, 200, 40, 255 ) );
+	}
+
+	// the entries no cell shows: the side's count badge on the last cell's top right corner, "+N" in it
+	static const NameKeyType queueID = NAMEKEY( "ControlBar.wnd:ProductionQueueWindow" );
+	GameWindow *queue = TheWindowManager->winGetWindowFromId( NULL, queueID );
+	if( s_queueMore > 0 && hud.trayCellCount > 0 && queue != NULL && !queue->winIsHidden() )
+	{
+		const IRegion2D &last = hud.trayCells[ hud.trayCellCount - 1 ];
+		const Int badge = px( QUEUE_BADGE_DP );
+		const IRegion2D at = { { last.hi.x - badge, last.lo.y - badge / 2 }, { last.hi.x, last.lo.y + badge - badge / 2 } };
+		ControlBar_drawTouchPiece( "Pip", at.lo.x, at.lo.y );
+		UnicodeString more;
+		more.format( u"+%d", s_queueMore );
+		ControlBar_drawTouchText( PHONE_WORD_SLOTS - 2, more, at, GameMakeColor( 240, 236, 220, 255 ), TOUCH_TEXT_SMALL_DP, FALSE );
 	}
 }
 
@@ -1164,13 +1278,7 @@ void ControlBar::layoutPhoneStrip( void )
 			add( FALSE, key( PHONE_ITEM_PANE, NULL ), NULL );
 		if( anything )
 		{
-			// ADD, the desktop's Shift: lit while armed, held down while locked
-			const Int latch = TouchControls_shiftLatch();
-			PhoneStripItem plus = key( PHONE_ITEM_SHIFT, "Add" );
-			plus.word = phoneGlyphWord( "Add" );
-			plus.lit = latch != TOUCH_SHIFT_OFF;
-			plus.locked = latch == TOUCH_SHIFT_LOCKED;
-			add( FALSE, plus, NULL );
+			// ADD, the desktop's Shift, has its own socket on the select step (HudLayoutForPhone's shiftButton)
 			PhoneStripItem release = key( PHONE_ITEM_RELEASE, "Release" );
 			release.word = phoneGlyphWord( "Release" );
 			add( FALSE, release, NULL );

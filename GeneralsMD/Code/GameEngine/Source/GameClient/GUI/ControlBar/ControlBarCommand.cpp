@@ -72,6 +72,7 @@
 #include "GameClient/Display.h"
 
 extern void SelectionCard_setQueueProgress( Real progress );	// ControlBarLayout.cpp
+extern void SelectionCard_setQueueMore( Int more );				// ControlBarLayout.cpp
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -940,10 +941,12 @@ void ControlBar::populateBuildQueue( Object *producer )
 			m_queueData[ windowIndex ].upgradeToResearch = production->getProductionUpgrade();
 			GadgetButtonSetEnabledImage( control, production->getProductionUpgrade()->getButtonImage() );
 		}
-		// after setControlCommand, which wipes a recycled button's badge
-		if( windowIndex == tailCell )
+		// after setControlCommand, which wipes a recycled button's badge; the phone's tray wears its side's
+		// count badge instead, drawn by the card
+		if( windowIndex == tailCell && !isPhoneLayout() )
 			GadgetButtonSetCount( control, -( count - cells ) );	// "+N", the entries no cell shows
 	}
+	SelectionCard_setQueueMore( tailCell >= 0 ? count - cells : 0 );
 
 	m_displayedQueueCount = pu->getProductionCount();
 

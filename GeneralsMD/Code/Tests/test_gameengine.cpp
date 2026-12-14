@@ -25164,7 +25164,7 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 		safe.hi.y = s.h - s.bottom;
 
 		// every key of the C look, our own and the windows', a finger wide, inside the safe area, apart
-		const IRegion2D *keys[ 7 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS + HUD_PHONE_SQUAD_TABS + HUD_TRAY_CELLS ];
+		const IRegion2D *keys[ 8 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS + HUD_PHONE_SQUAD_TABS + HUD_TRAY_CELLS ];
 		Int count = 0;
 		keys[ count++ ] = &r.menuButton;
 		keys[ count++ ] = &r.scopeButton;
@@ -25172,6 +25172,7 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 		keys[ count++ ] = &r.camButton;
 		keys[ count++ ] = &r.powersButton;
 		keys[ count++ ] = &r.generalButton;
+		keys[ count++ ] = &r.shiftButton;
 		keys[ count++ ] = &r.workerButton;
 		for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i )
 			keys[ count++ ] = &r.selectKeys[ i ];
@@ -25206,17 +25207,24 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 		const IRegion2D focus = TouchControls_focusArea( s.w, s.h );
 		for( Int i = 0; i < 6; ++i )		// the top's six: menu, scope, alert, CAM, powers, general
 			CHECK( !hudRegionsOverlap( *keys[ i ], focus ) );
-		for( Int clocks = 1; clocks <= HUD_PHONE_CLOCK_CELLS; ++clocks )
+		for( Int clocks = 1; clocks <= 2 * HUD_PHONE_CLOCK_CELLS; ++clocks )
 		{
-			IRegion2D cells[ HUD_PHONE_CLOCK_CELLS ], wells[ HUD_PHONE_CLOCK_CELLS ];
-			CHECK_EQ( HudPhoneClockLayout( r, clocks, cells, wells ), clocks );
+			// hung from each side's own keel foot: America's and China's 52 dp, the GLA's 40
+			const Bool gla = clocks > HUD_PHONE_CLOCK_CELLS;
+			const Int count = gla ? clocks - HUD_PHONE_CLOCK_CELLS : clocks;
+			IRegion2D cells[ HUD_PHONE_CLOCK_CELLS ], wells[ HUD_PHONE_CLOCK_CELLS ], labels[ HUD_PHONE_CLOCK_CELLS ];
+			CHECK_EQ( HudPhoneClockLayout( r, gla, count, cells, wells, labels ), count );
+			IRegion2D keel = r.phoneTopMoney;
+			keel.hi.y = keel.lo.y + (Int)( ( gla ? 40.0f : 52.0f ) * TouchUI_pixelsPerDpOn( s.w, s.h ) + 0.5f );
 			HudPhonePowerTray tray;
 			HudPhonePowerTrayLayout( r, HUD_PHONE_POWER_CELLS, &tray );
-			for( Int i = 0; i < clocks; ++i )
+			for( Int i = 0; i < count; ++i )
 			{
+				CHECK_EQ( cells[ i ].lo.y, keel.hi.y );
 				CHECK( cells[ i ].width() >= finger && cells[ i ].height() >= finger );
 				CHECK( hudRegionInside( cells[ i ], safe ) && hudRegionInside( wells[ i ], cells[ i ] ) );
-				CHECK( !hudRegionsOverlap( cells[ i ], focus ) && !hudRegionsOverlap( cells[ i ], r.phoneTopMoney ) );
+				CHECK( hudRegionInside( labels[ i ], cells[ i ] ) && labels[ i ].lo.y >= wells[ i ].hi.y );
+				CHECK( !hudRegionsOverlap( cells[ i ], focus ) && !hudRegionsOverlap( cells[ i ], keel ) );
 				CHECK( !hudRegionsOverlap( cells[ i ], r.phoneMenuPlate ) && !hudRegionsOverlap( cells[ i ], r.phoneGeneralPlate ) );
 				for( Int j = 0; j < i; ++j )
 					CHECK( !hudRegionsOverlap( cells[ i ], cells[ j ] ) );
@@ -25229,17 +25237,19 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 		CHECK( hudRegionInside( r.phoneTopMoney, safe ) );
 		CHECK( abs( r.phoneTopMoney.lo.x + r.phoneTopMoney.hi.x - s.w ) <= 1 );
 
-		// the type row on the tower's step, select army at its right end over BUILD at the safe corner
+		// the type row on the tower's step, ADD first (its own socket, never a strip slot), select army at its right
+		// end over BUILD at the safe corner
 		const Real dp = TouchUI_pixelsPerDpOn( s.w, s.h );
-		const IRegion2D *row[ HUD_PHONE_SELECT_KEYS + 1 ] = { &r.workerButton };
+		const IRegion2D *row[ HUD_PHONE_SELECT_KEYS + 2 ] = { &r.shiftButton, &r.workerButton };
 		for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i )
-			row[ i + 1 ] = &r.selectKeys[ i ];
+			row[ i + 2 ] = &r.selectKeys[ i ];
 		for( const IRegion2D *k : row )
 		{
 			CHECK( hudRegionInside( *k, r.phoneSelectStep ) );
-			CHECK( k->lo.x >= r.workerButton.lo.x && k->hi.x <= r.selectKeys[ 0 ].hi.x );
+			CHECK( k->lo.x >= r.shiftButton.lo.x && k->hi.x <= r.selectKeys[ 0 ].hi.x );
 			CHECK( k->hi.y <= r.buildButton.lo.y );
 		}
+		CHECK( r.shiftButton.hi.x < r.workerButton.lo.x );
 		const Int safeRight = s.w - MAX( s.right, (Int)( TOUCH_SIDE_INSET_DP * dp + 0.5f ) );
 		CHECK( abs( r.selectKeys[ 0 ].hi.x - safeRight ) <= 1 );
 		CHECK_EQ( r.buildButton.hi.x, safeRight );
@@ -25326,6 +25336,79 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 	HudLayoutForPhone( 1920, 1080, 0, 0, 0, 0, &narrow );
 	CHECK_EQ( wide.selectKeys[ 0 ].lo.y, narrow.selectKeys[ 0 ].lo.y );
 	CHECK( !wide.phoneCompact && narrow.phoneCompact );
+}
+
+/// a cap of the strip's condensed face at the 13 dp floor on a 720 tall phone (20 px), a little over half its em
+static Int phoneKeyLetters( const UnicodeString &text, void * )
+{
+	return 12 * text.getLength();
+}
+
+TEST(phone_strip_key_words_shorten_and_never_drop_in_their_safe_band)
+{
+	// 1280 x 720, the 16:9 set: the narrowest command key (48 dp), its word band 4 dp in from each side, as
+	// W3DControlBar's drawPhoneStrip lays it.  Every key's word draws, whole or in its short form
+	HudLayoutRects r;
+	HudLayoutForPhone( 1280, 720, 0, 0, 0, 0, &r );
+	CHECK( r.phoneCompact );
+	const HudPhoneStripMetrics m = HudPhoneStripMetricsFor( TRUE );
+	const Real dp = TouchUI_pixelsPerDpOn( 1280, 720 );
+	const Int widest = (Int)( ( m.key - 2 * 4.0f ) * dp ) - 2;
+	CHECK( m.keyBand >= TOUCH_TEXT_SMALL_DP );
+	static const char16_t *const WORDS[] = { u"ATTACK", u"GUARD", u"STOP", u"CAPTURE", u"EVAC", u"RELEASE", u"RALLY", u"PLACE",
+		u"CANCEL", u"FLASH", u"TRAP", u"FIRE", u"PATH" };
+	Int shortened = 0;
+	for( const char16_t *word : WORDS )
+	{
+		const UnicodeString text( word );
+		const UnicodeString fitted = UIStyle::abbreviate( text, UnicodeString::TheEmptyString, widest, TEXT_LANGUAGE_ENGLISH,
+			phoneKeyLetters, NULL );
+		CHECK( ControlBar_touchKeyWordShown( fitted ) );
+		CHECK( phoneKeyLetters( fitted, NULL ) <= widest );
+		if( fitted.compare( text ) != 0 )
+			++shortened;
+	}
+	CHECK( shortened > 0 );		// the band is narrow enough that some do shorten, so the rule is exercised
+	CHECK( !ControlBar_touchKeyWordShown( UnicodeString( u"ATT\x2026" ) ) );
+
+	// the game's face is wider than the rule above: GUARD left a 16:9 key bare (1280 x 720, 2026-12-14), as
+	// English has no cut for it.  At four letters' room every word still shows, its short form or that's head
+	const Int fourLetters = 4 * 12;
+	for( const char16_t *word : WORDS )
+	{
+		const UnicodeString fitted = ControlBar_fitTouchKeyWord( UnicodeString( word ), fourLetters, phoneKeyLetters, NULL,
+			TEXT_LANGUAGE_ENGLISH );
+		CHECK( ControlBar_touchKeyWordShown( fitted ) );
+		CHECK( phoneKeyLetters( fitted, NULL ) <= fourLetters );
+	}
+	CHECK( ControlBar_fitTouchKeyWord( UnicodeString( u"GUARD" ), fourLetters, phoneKeyLetters, NULL,
+		TEXT_LANGUAGE_ENGLISH ).compare( UnicodeString( u"GRD" ) ) == 0 );
+	CHECK( ControlBar_touchKeyShortForm( UnicodeString( u"GUARD" ) ).compare( UnicodeString( u"GRD" ) ) == 0 );
+	CHECK( ControlBar_touchKeyShortForm( UnicodeString( u"FIRE" ) ).compare( UnicodeString( u"FRE" ) ) == 0 );
+	CHECK( ControlBar_touchKeyShortForm( UnicodeString( u"RUN" ) ).isEmpty() );
+}
+
+TEST(phone_held_key_card_stands_over_the_step_beside_its_key)
+{
+	for( Int w : { 1600, 1280 } )
+	{
+		HudLayoutRects r;
+		HudLayoutForPhone( w, 720, 0, 0, 0, 0, &r );
+		const Real dp = TouchUI_pixelsPerDpOn( w, 720 );
+		const ICoord2D size = { (Int)( 220 * dp ), (Int)( 120 * dp ) };
+		// a key at the strip's middle: the card's right edge on the key's, its foot 6 dp over the step
+		const IRegion2D key = { { w / 2 - 30, r.phoneStripSpace.lo.y }, { w / 2 + 30, r.phoneStripSpace.hi.y } };
+		ICoord2D at;
+		HudPhoneCardAt( r, key, size, &at );
+		CHECK_EQ( at.x + size.x, key.hi.x );
+		CHECK( abs( r.phoneSelectStep.lo.y - ( at.y + size.y ) - (Int)( 6 * dp + 0.5f ) ) <= 1 );
+		// a key near either edge: the card stays between the minimap's left and the general key's right
+		const IRegion2D leftKey = { { r.radar.lo.x, key.lo.y }, { r.radar.lo.x + 60, key.hi.y } };
+		HudPhoneCardAt( r, leftKey, size, &at );
+		CHECK_EQ( at.x, r.radar.lo.x );
+		HudPhoneCardAt( r, r.selectKeys[ 0 ], size, &at );
+		CHECK( at.x + size.x <= r.generalButton.hi.x );
+	}
 }
 
 TEST(phone_strip_stands_right_with_the_bottom_middle_open)
@@ -25473,9 +25556,9 @@ TEST(phone_layout_message_rows_stand_under_the_glass_clear_of_every_key)
 		IRegion2D rows[ 6 ];
 		const Int count = TouchControls_phoneMessageRows( s.w, s.h, r, rows, ROWS_WANTED );
 		CHECK( count >= ROWS_LEAST );
-		const IRegion2D *keys[ 4 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_SQUAD_TABS ] =
-			{ &r.phoneMenuPlate, &r.phoneGeneralPlate, &r.workerButton, &r.phoneTopMoney };
-		Int keyCount = 4;
+		const IRegion2D *keys[ 5 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_SQUAD_TABS ] =
+			{ &r.phoneMenuPlate, &r.phoneGeneralPlate, &r.shiftButton, &r.workerButton, &r.phoneTopMoney };
+		Int keyCount = 5;
 		for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i )
 			keys[ keyCount++ ] = &r.selectKeys[ i ];
 		for( Int i = 0; i < r.squadTabCount; ++i )

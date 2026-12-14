@@ -954,14 +954,13 @@ static void drawPhoneStrip( const HudLayoutRects &r, Real perDp, Bool words )
 		const IRegion2D &slot = strip.items[ i ];
 		if( item.kind == PHONE_ITEM_PANE )
 			continue;
-		const IRegion2D band = { { slot.lo.x, slot.hi.y - px( m.band + PHONE_BAND_FOOT_DP ) }, { slot.hi.x, slot.hi.y - px( PHONE_BAND_FOOT_DP ) } };
+		const IRegion2D band = { { slot.lo.x, slot.hi.y - px( m.keyBand + PHONE_BAND_FOOT_DP ) }, { slot.hi.x, slot.hi.y - px( PHONE_BAND_FOOT_DP ) } };
 		if( item.kind == PHONE_ITEM_GLYPH || item.kind == PHONE_ITEM_PAGE || item.kind == PHONE_ITEM_RELEASE
-				|| item.kind == PHONE_ITEM_FORCE || item.kind == PHONE_ITEM_ROUTE || item.kind == PHONE_ITEM_SHIFT )
+				|| item.kind == PHONE_ITEM_FORCE || item.kind == PHONE_ITEM_ROUTE )
 		{
-			// a key held down (ADD locked) wears its own pressed face
 			AsciiString name( "Cmd" );
 			name.concat( item.glyph != NULL ? item.glyph : "" );
-			name.concat( item.dim ? "I" : item.locked ? "K" : item.lit ? "L" : "" );
+			name.concat( item.dim ? "I" : item.lit ? "L" : "" );
 			piece( compactPiece( name.str(), compact ), slot.lo.x, slot.lo.y );
 			const IRegion2D wordBand = { { band.lo.x + px( PHONE_WORD_SIDE_DP ), band.lo.y }, { band.hi.x - px( PHONE_WORD_SIDE_DP ), band.hi.y } };
 			say( WORD_KEY_FIRST + i, item.word, wordBand, item.dim );
@@ -1122,6 +1121,13 @@ static void drawPhoneBackground( void )
 	// the tower: a type key dark while it has nobody idle to pick, BUILD with its word; the worker key's pip
 	// with how many builders stand idle, at its lower right, its centre on the key's foot edge
 	ControlBar_drawTouchPiece( "Tower", r.phoneGridTower.lo.x, r.phoneGridTower.lo.y );
+	// ADD, the desktop's Shift latched: dark with nothing selected, lit while armed, held down while locked
+	{
+		const Int latch = TouchControls_shiftLatch();
+		const Bool selection = TheInGameUI->getSelectCount() > 0;
+		ControlBar_drawTouchPiece( !selection ? "TypeAddI" : latch == TOUCH_SHIFT_LOCKED ? "TypeAddK" : latch == TOUCH_SHIFT_ARMED ? "TypeAddL" : "TypeAdd",
+			r.shiftButton.lo.x, r.shiftButton.lo.y );
+	}
 	ControlBar_drawTouchPiece( shownAndEnabled( "ControlBar.wnd:ButtonIdleWorker" ) ? "TypeWorker" : "TypeWorkerI", r.workerButton.lo.x, r.workerButton.lo.y );
 	const Int idleWorkers = InGameUI::idleWorkerCount();
 	const IRegion2D idlePip = { { r.workerButton.hi.x - px( PHONE_PIP_DP ), r.workerButton.hi.y - px( PHONE_PIP_DP / 2 ) },
@@ -1146,18 +1152,33 @@ static void drawPhoneBackground( void )
 
 	drawPhoneStrip( r, perDp, FALSE );
 
-	// a chip under each queue entry over the strip
+	// the queue's tray, a step standing on the strip's room with a slot an entry, and a chip under each entry
 	static NameKeyType queueID = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:ProductionQueueWindow" );
 	GameWindow *queue = TheWindowManager->winGetWindowFromId( NULL, queueID );
+	Bool entered[ HUD_TRAY_CELLS ] = { FALSE };
+	Int entries = 0;
 	for( Int each = 0; queue != NULL && !queue->winIsHidden() && each < r.trayCellCount; each++ )
 	{
 		AsciiString name;
 		name.format( "ControlBar.wnd:ButtonQueue%02d", each + 1 );
 		GameWindow *entry = TheWindowManager->winGetWindowFromId( queue, TheNameKeyGenerator->nameToKey( name ) );
-		if( entry == NULL || !entry->winGetEnabled() )
-			continue;
-		ControlBar_drawTouchPiece( r.phoneCompact ? "ChipCompact" : "Chip", r.trayCells[ each ].lo.x, r.trayCells[ each ].lo.y );
+		entered[ each ] = entry != NULL && entry->winGetEnabled();
+		if( entered[ each ] )
+			entries = each + 1;
 	}
+	if( entries > 0 )
+	{
+		const HudPhoneStripMetrics m = HudPhoneStripMetricsFor( r.phoneCompact );
+		const Int plateTop = r.tray.lo.y - px( PHONE_STRIP_ROW_DP );
+		const Int plateLeft = r.tray.lo.x - px( m.padx );
+		ControlBar_drawTouchPiece( compactPiece( "QueueL", r.phoneCompact ).str(), plateLeft, plateTop );
+		for( Int each = 0; each < entries; each++ )
+			ControlBar_drawTouchPiece( compactPiece( "QueueCell", r.phoneCompact ).str(), plateLeft + px( m.padx + each * ( m.chip + PHONE_SLOT_GAP_DP ) ), plateTop );
+		ControlBar_drawTouchPiece( compactPiece( "QueueR", r.phoneCompact ).str(), plateLeft + px( m.padx + entries * ( m.chip + PHONE_SLOT_GAP_DP ) ), plateTop );
+	}
+	for( Int each = 0; each < entries; each++ )
+		if( entered[ each ] )
+			ControlBar_drawTouchPiece( r.phoneCompact ? "ChipCompact" : "Chip", r.trayCells[ each ].lo.x, r.trayCells[ each ].lo.y );
 	TheDisplay->endBatch2D();
 
 	// BUILD's word inside its key's lane: the band between the frame's sides, over the frame's foot
@@ -1551,7 +1572,9 @@ void W3DCommandBarHelpPopupDraw( GameWindow *window, WinInstanceData *instData )
 	if( figures.cellCount == 0 && art.head[ 0 ] )
 		for( Int piece = ControlBarScheme::FRAME_TL; piece <= ControlBarScheme::FRAME_TR; ++piece )
 			pieces[ piece ] = art.head[ piece ];
-	ControlBarDrawNinePieceBox( pieces, card, k );
+	// the phone's bar: its side's own card plate, cut for its place by hud_touch_pc.py
+	if( !( TheControlBar->isPhoneLayout() && ControlBar_drawTouchNine( "Card", card ) ) )
+		ControlBarDrawNinePieceBox( pieces, card, k );
 
 	auto px = [k]( Int at1080 ) { return REAL_TO_INT( at1080 * k ); };
 	const Int iconSize = px( 16 );

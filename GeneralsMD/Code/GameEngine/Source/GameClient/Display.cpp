@@ -152,6 +152,7 @@ namespace
 	const Real PHONE_POD_RIGHT_WIDE_W_DP = 246.0f;
 	const Real PHONE_KEEL_W_DP = 160.0f;
 	const Real PHONE_KEEL_H_DP = 52.0f;
+	const Real PHONE_KEEL_GLA_H_DP = 40.0f;		///< the GLA's keel, the money's glass alone (W3DControlBar draws it)
 	const Real PHONE_KEEL_GLASS_X_DP = 9.0f;		///< the money's line in the keel's glass, over the gauge
 	const Real PHONE_KEEL_GLASS_Y_DP = 5.0f;
 	const Real PHONE_KEEL_TEXT_FOOT_DP = 32.0f;
@@ -162,7 +163,7 @@ namespace
 	const Real PHONE_MAP_DP = 120.0f;
 	const Real PHONE_MAP_COMPACT_DP = 108.0f;
 	const Real PHONE_MAP_RIM_DP = 10.0f;			///< the minimap's frame past its glass on the closed sides
-	const Real PHONE_TOWER_W_DP = 303.0f;
+	const Real PHONE_TOWER_W_DP = 363.0f;
 	const Real PHONE_TOWER_H_DP = 156.0f;
 	const Real PHONE_STEP_KEY_INSET_DP = 7.0f;	///< the type row's first key from the tower's corner
 	const Real PHONE_STEP_KEY_PITCH_DP = 60.0f;
@@ -184,11 +185,12 @@ namespace
 	const Real PHONE_TAB_CLEAR_DP = 8.0f;			///< the rail's foot over the order keys' word plates
 	const Real PHONE_ORDER_PLATE_DP = 22.0f;		///< an order key's word plate over its key (TouchControls' chip, 18 tall, 4 up)
 	const Real PHONE_TRAY_GAP_DP = 6.0f;			///< the queue over the strip, and clear of the tower
+	const Real PHONE_CARD_LIFT_DP = 6.0f;			///< a held key's card over the select step
 	/// the bar draws its words at 11 times the scale, which this makes 13 dp, the touch text floor
 	const Real PHONE_TEXT_SCALE = 13.0f / 11.0f;
-	/// hud_touch_pc.py's STRIP and STRIP_COMPACT: chip, key, height, sec, padx, band
-	const HudPhoneStripMetrics PHONE_STRIP = { 70.0f, 58.0f, 74.0f, 12.0f, 8.0f, 18.0f };
-	const HudPhoneStripMetrics PHONE_STRIP_COMPACT = { 56.0f, 48.0f, 64.0f, 10.0f, 6.0f, 14.0f };
+	/// hud_touch_pc.py's STRIP and STRIP_COMPACT: chip, key, height, sec, padx, band, keyband
+	const HudPhoneStripMetrics PHONE_STRIP = { 70.0f, 58.0f, 74.0f, 12.0f, 8.0f, 18.0f, 18.0f };
+	const HudPhoneStripMetrics PHONE_STRIP_COMPACT = { 56.0f, 48.0f, 64.0f, 10.0f, 6.0f, 14.0f, 17.0f };
 	/// the build drawer, hud_touch_pc.py's pieces: DrawerEdge 22 wide, the header's keys and plates, a row's
 	/// bed BED_H tall with its plaque seat (BedL 90) and its right end (BedR 10), TILE 206 x 112
 	const Real DRAWER_EDGE_DP = 22.0f;
@@ -288,25 +290,37 @@ void HudPhonePowerTrayLayout( const HudLayoutRects &hud, Int count, HudPhonePowe
 }
 
 //-------------------------------------------------------------------------------------------------
-Int HudPhoneClockLayout( const HudLayoutRects &hud, Int count, IRegion2D *cells, IRegion2D *wells )
+Int HudPhoneClockLayout( const HudLayoutRects &hud, Bool gla, Int count, IRegion2D *cells, IRegion2D *wells, IRegion2D *labels )
 {
 	count = MIN( count, (Int)HUD_PHONE_CLOCK_CELLS );
 	if( !hud.phone || count <= 0 )
 		return 0;
 	const Real perDp = hud.scale / PHONE_TEXT_SCALE;
 	auto px = [ perDp ]( Real dp ) { return (Int)( dp * perDp + 0.5f ); };
-	// hud_touch_pc.py's ClockCell: 52 x 48, its window 4 in from each side
-	const Real cellW = 52.0f, cellH = 48.0f, gap = 2.0f, window = 4.0f;
+	// hud_touch_pc.py's ClockCell: 52 x 48, the picture's glass 4 in from the sides and top down to the figure's
+	// dark well (CLOCK_BAND 15 over the 4 of frame at the foot)
+	const Real cellW = 52.0f, cellH = 48.0f, gap = 2.0f, window = 4.0f, labelTop = 30.5f, labelSide = 5.0f;
 	const Int middle = ( hud.phoneTopMoney.lo.x + hud.phoneTopMoney.hi.x ) / 2;
 	const Int left = middle - px( count * cellW + ( count - 1 ) * gap ) / 2;
-	const Int top = hud.phoneTopMoney.hi.y;
+	// hung from the side's own keel: the GLA's is the money's glass alone, shorter
+	const Int top = hud.phoneTopMoney.lo.y + px( gla ? PHONE_KEEL_GLA_H_DP : PHONE_KEEL_H_DP );
 	for( Int i = 0; i < count; i++ )
 	{
 		const Int x = left + px( i * ( cellW + gap ) );
 		setRegion( &cells[ i ], x, top, x + px( cellW ), top + px( cellH ) );
-		setRegion( &wells[ i ], x + px( window ), top + px( window ), x + px( cellW - window ), top + px( cellH - window ) );
+		setRegion( &wells[ i ], x + px( window ), top + px( window ), x + px( cellW - window ), top + px( labelTop - 1.5f ) );
+		setRegion( &labels[ i ], x + px( labelSide ), top + px( labelTop ), x + px( cellW - labelSide ), top + px( cellH - window ) );
 	}
 	return count;
+}
+
+//-------------------------------------------------------------------------------------------------
+void HudPhoneCardAt( const HudLayoutRects &hud, const IRegion2D &key, const ICoord2D &cardSize, ICoord2D *at )
+{
+	const Real perDp = hud.scale / PHONE_TEXT_SCALE;
+	const Int lift = (Int)( PHONE_CARD_LIFT_DP * perDp + 0.5f );
+	at->y = MAX( 0, hud.phoneSelectStep.lo.y - lift - cardSize.y );
+	at->x = MAX( hud.radar.lo.x, MIN( key.hi.x, hud.generalButton.hi.x ) - cardSize.x );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -431,8 +445,9 @@ void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int in
 		setRegion( &out->phoneOrderKeys[ i ], x, orderFoot - target, x + target, orderFoot );
 	}
 
-	// The tower at the bottom right, under the right thumb on every aspect: the idle builder, infantry,
-	// vehicle and aircraft on its step and select army last, over BUILD at the foot
+	// The tower at the bottom right, under the right thumb on every aspect: ADD (the latched Shift, a socket of
+	// its own so it never takes a command's slot), the idle builder, infantry, vehicle and aircraft on its step
+	// and select army last, over BUILD at the foot
 	const Int towerLeft = right - px( PHONE_TOWER_W_DP );
 	const Int towerTop = foot - px( PHONE_TOWER_H_DP );
 	setRegion( &out->phoneGridTower, towerLeft, towerTop, right, foot );
@@ -443,10 +458,11 @@ void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int in
 		const Int x = towerLeft + px( PHONE_STEP_KEY_INSET_DP + slot * PHONE_STEP_KEY_PITCH_DP );
 		setRegion( r, x, stepTop, x + key, stepTop + key );
 	};
-	stepKey( &out->workerButton, 0 );
+	stepKey( &out->shiftButton, 0 );
+	stepKey( &out->workerButton, 1 );
 	setRegion( &out->selectKeys[ 0 ], right - key, stepTop, right, stepTop + key );		// the step's last, on its right end however the dp round
 	for( Int i = 1; i < HUD_PHONE_SELECT_KEYS; i++ )
-		stepKey( &out->selectKeys[ i ], i );
+		stepKey( &out->selectKeys[ i ], i + 1 );
 	setRegion( &out->buildButton, right - px( PHONE_BUILD_DP ), foot - px( PHONE_BUILD_DP ), right, foot );
 
 	// The strip's room, from the minimap's frame to BUILD and one plate high off the foot, which clears the
@@ -467,7 +483,7 @@ void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int in
 	const Int trayFoot = stripTop - px( PHONE_TRAY_GAP_DP );
 	const Int trayTop = trayFoot - px( strip.height );
 	const Int trayLeft = out->phoneStripSpace.lo.x;
-	const Int trayRoom = towerLeft - px( PHONE_TRAY_GAP_DP ) - trayLeft;
+	const Int trayRoom = towerLeft - px( PHONE_TRAY_GAP_DP + strip.padx ) - trayLeft;		// its plate's right end clear too
 	out->trayCellCount = MAX( 0, MIN( (Int)HUD_TRAY_CELLS, ( trayRoom + pitch - cellW ) / pitch ) );
 	for( Int i = 0; i < out->trayCellCount; i++ )
 		setRegion( &out->trayCells[ i ], trayLeft + i * pitch, trayTop, trayLeft + i * pitch + cellW, trayFoot );

@@ -716,6 +716,10 @@ static const CommandButton *powerButton( const SpecialPowerTemplate *powerTempla
 	return NULL;
 }
 
+/// the phone's superweapon clocks: the grey over the share still charging, and the face of their m:ss
+static const Color PHONE_CLOCK_GREY = GameMakeColor( 92, 92, 92, 190 );
+static const char *const PHONE_CLOCK_FACE = "Bahnschrift SemiBold Condensed";
+
 static const Image *superweaponCameo( const SpecialPowerTemplate *powerTemplate )
 {
 	const CommandButton *button = powerButton( powerTemplate );
@@ -9282,9 +9286,15 @@ void InGameUI::postDraw( void )
 		if( !m_superweaponHiddenByScript && !listed.empty() && !localPlayerWatching() )
 		{
 			// soonest first, charged ones ahead of all: the cameo tray scrolls to every one, so it is the
-			// clock alone (issue #316).  The Classic layout keeps EA's order
+			// clock alone (issue #316).  The Classic layout keeps EA's order; the phone's, Classic or not, shows
+			// only the first few, so it takes the soonest too
 			const HudCellStyle style = hudCellStyle();
-			if( TheGlobalData->m_hudLayout != HUD_LAYOUT_RETAIL )
+			HudLayoutRects phoneHud;
+			if( TheControlBar != NULL && TheControlBar->isPhoneLayout() )
+				TheControlBar->getHudLayoutRects( &phoneHud );
+			else
+				phoneHud.phone = FALSE;
+			if( TheGlobalData->m_hudLayout != HUD_LAYOUT_RETAIL || phoneHud.phone )
 			{
 				std::stable_sort( listed.begin(), listed.end(), []( const ListedSuperweapon &a, const ListedSuperweapon &b )
 					{
@@ -9292,20 +9302,19 @@ void InGameUI::postDraw( void )
 					} );
 			}
 
-			HudLayoutRects phoneHud;
-			if( TheControlBar != NULL && TheControlBar->isPhoneLayout() )
-				TheControlBar->getHudLayoutRects( &phoneHud );
-			else
-				phoneHud.phone = FALSE;
 			if( phoneHud.phone )
 			{
 				//
-				// The phone's PC layout hangs the soonest few under the keel (HudPhoneClockLayout), each in its side's
-				// clock cell, a finger's key that looks at the weapon: the cameo, the charge's scrim swept off, the
-				// cell lit once it is charged, and while it charges its seconds alone, in its owner's colour
+				// The phone's PC layout hangs the soonest few from its side's keel (HudPhoneClockLayout), each in its
+				// side's clock cell, a finger's key that looks at the weapon: the cameo at its own shape, greyed and
+				// swept clockwise back to colour as it charges, and its m:ss in the dark well under it in its owner's
+				// colour; charged, the cell's gold rim and the well's gold lamp instead
 				//
-				IRegion2D cells[ HUD_PHONE_CLOCK_CELLS ], wells[ HUD_PHONE_CLOCK_CELLS ];
-				const Int cameos = HudPhoneClockLayout( phoneHud, (Int)listed.size(), cells, wells );
+				const Player *local = ThePlayerList != NULL ? ThePlayerList->getLocalPlayer() : NULL;
+				const Bool gla = local != NULL && local->getPlayerTemplate() != NULL
+					&& local->getPlayerTemplate()->getBaseSide().compareNoCase( "GLA" ) == 0;
+				IRegion2D cells[ HUD_PHONE_CLOCK_CELLS ], wells[ HUD_PHONE_CLOCK_CELLS ], labels[ HUD_PHONE_CLOCK_CELLS ];
+				const Int cameos = HudPhoneClockLayout( phoneHud, gla, (Int)listed.size(), cells, wells, labels );
 				for( Int each = 0; each < cameos; each++ )
 				{
 					m_superweaponPlace[ each ] = cells[ each ];
@@ -9316,25 +9325,25 @@ void InGameUI::postDraw( void )
 				for( Int each = 0; each < cameos; each++ )
 				{
 					const ListedSuperweapon &line = listed[ each ];
-					const IRegion2D &well = wells[ each ];
+					const IRegion2D picture = HudFitAspect( wells[ each ], HUD_CAMEO_ART_W, HUD_CAMEO_ART_H );
 					if( line.cameo != NULL )
-						TheDisplay->drawImage( line.cameo, well.lo.x, well.lo.y, well.hi.x, well.hi.y );
+						TheDisplay->drawImage( line.cameo, picture.lo.x, picture.lo.y, picture.hi.x, picture.hi.y );
 					if( !line.ready )
-						TheDisplay->drawRemainingRectClock( well.lo.x, well.lo.y, well.width(), well.height(), line.percent,
-																								GameMakeColor( 0, 0, 0, 130 ) );
-					ControlBar_drawTouchPiece( line.ready ? "ClockCellRimL" : "ClockCellRim", cells[ each ].lo.x, cells[ each ].lo.y );
+						TheDisplay->drawRemainingRectClock( picture.lo.x, picture.lo.y, picture.width(), picture.height(), line.percent,
+																								PHONE_CLOCK_GREY );
+					ControlBar_drawTouchPiece( line.ready ? "ClockCellRimG" : "ClockCellRim", cells[ each ].lo.x, cells[ each ].lo.y );
 				}
 				TheDisplay->endBatch2D();
 				static GameFont *s_phoneClockFont = NULL;
 				static Int s_phoneClockLine = -1;
-				const Int clockLine = wells[ 0 ].height() / 2;
+				const Int clockLine = labels[ 0 ].height();
 				if( cameos > 0 && s_phoneClockLine != clockLine )
 				{
 					s_phoneClockLine = clockLine;
 					s_phoneClockFont = NULL;
 					for( Int point = clockLine; point > 4 && s_phoneClockFont == NULL; point-- )
 					{
-						GameFont *font = TheFontLibrary->getFont( m_superweaponNormalFont, TheGlobalLanguageData->adjustFontSize( point ), TRUE );
+						GameFont *font = TheFontLibrary->getFont( PHONE_CLOCK_FACE, point, FALSE );
 						if( font != NULL && font->height <= clockLine )
 							s_phoneClockFont = font;
 					}
@@ -9344,16 +9353,17 @@ void InGameUI::postDraw( void )
 					const ListedSuperweapon &line = listed[ each ];
 					if( line.ready )
 						continue;
-					const IRegion2D &well = wells[ each ];
+					const IRegion2D &label = labels[ each ];
+					const Int seconds = line.seconds > 0 ? line.seconds : 0;
 					DisplayString *clock = line.info->getTimeString();
-					UnicodeString seconds;
-					seconds.format( u"%d", line.seconds > 0 ? line.seconds : 0 );
+					UnicodeString time;
+					time.format( u"%d:%02d", seconds / 60, seconds % 60 );
 					clock->setFont( s_phoneClockFont );
-					clock->setText( seconds );
-					IRegion2D clip = cells[ each ];
+					clock->setText( time );
+					IRegion2D clip = label;
 					clock->setClipRegion( &clip );
-					const Int x = well.lo.x + ( well.width() - clock->getWidth() ) / 2;
-					const Int y = well.hi.y - s_phoneClockFont->height;
+					const Int x = label.lo.x + ( label.width() - clock->getWidth() ) / 2;
+					const Int y = label.lo.y + ( label.height() - s_phoneClockFont->height ) / 2;
 					clock->draw( x, y, UIStyle::readable( readableHouseColor( line.owner ) ), GameMakeColor( 0, 0, 0, 220 ), 1, 1 );
 				}
 			}
@@ -13412,7 +13422,9 @@ void InGameUI::drawHudOverlay( void )
 		HudLayoutRects hud;
 		TheControlBar->getHudLayoutRects( &hud );
 		x = hud.squadRail.hi.x + stripPixels( 4 ) + ( hud.squadTabCount > 0 ? hud.squadTabs[ 0 ].width() : 0 ) + pad;
-		y = hud.phoneMenuPlate.hi.y + stripPixels( 4 );
+		// and under the superweapon clocks hanging from the keel when there are any, which its line would cross
+		const Int clocksFoot = m_superweaponCells > 0 ? (Int)m_superweaponPlace[ 0 ].hi.y : 0;
+		y = MAX( hud.phoneMenuPlate.hi.y, clocksFoot ) + stripPixels( 4 );
 	}
 
 	// a plate behind it, so it stays legible over bright terrain

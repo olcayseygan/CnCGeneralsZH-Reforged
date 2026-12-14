@@ -25,10 +25,12 @@ below is dp.
                   the alert, the beacon 8..64 before CAM (then 68..124), the powers (128..184) and the general
                   (188..244).
     KeyCam{,L}    56 x 56: CAM, the camera's spring key, a field camera with the zoom's arrow and the turn's arc.
-    CamDial       96 x 96 hanging centred under CAM while it is held: a cross track, the zoom's plus and minus at its
-                  ends, a turn arrow each side.  CamPuck{,L} 28 x 28, the knob the code runs along the push's arm.
-    ClockCell{,L}, ClockCellRim{,L}  52 x 48: a superweapon's clock under the keel (HudPhoneClockLayout), cameo
-                  window 4 in from each side; L once it is charged.  Rim is the frame alone over the code's cameo.
+    CamDial       96 x 96 hanging flush from the pod's foot under CAM while it is held (square on top): a cross track,
+                  the zoom's plus and minus beside its top and foot ends, a turn arrow each side.  CamPuck{,L} 28 x 28,
+                  the knob the code runs along the push's arm.
+    ClockCell{,G}, ClockCellRim{,G}  52 x 48: a superweapon's clock under its side's keel (HudPhoneClockLayout), cameo
+                  glass 4 in from the sides and top down to y 29, a dark figure well under it (CLOCK_BAND) the code writes
+                  the m:ss in; G once it is charged, a gold rim and a gold lamp in the well.  Rim is the frame alone.
     KeyChat{,L}, KeyBeacon{,L}  56 x 56: a field radio, a flare on its stake.
     Keel          the money glass hanging from the top's middle, open top: America and China 160 x 52 with the
                   power gauge's track (KEEL_GAUGE) and two lamp sockets at its right end (KEEL_LAMPS); the GLA 136 x 40
@@ -60,12 +62,13 @@ below is dp.
     MapFrame, MapFrameCompact  the always-on minimap's housing round its glass, 120 square at 20:9, 108 at 16:9;
                   body = the glass, open left and foot.
     Bottom right:
-    Tower         the select step over the BUILD socket, open right and foot: body 303 x 156 ending at the right
-                  safe line and the foot line; step keys at y 7..63 from x 7, 60 apart; BUILD 76 square at 227..303,
-                  80..156.
-    Type<K>{,L,I}  56 x 56: Worker (the side's own builder), Infantry, Vehicle, Aircraft, Army (no I).  Infantry,
-                  Vehicle and Aircraft wear a lit corner at the glass's foot right (HOLD_MARK): held, they take
-                  every one of the kind.
+    Tower         the select step over the BUILD socket, open right and foot: body 363 x 156 ending at the right
+                  safe line and the foot line; six step keys at y 7..63 from x 7, 60 apart; BUILD 76 square at
+                  287..363, 80..156.
+    Type<K>{,L,I}  56 x 56: Add (the latched Shift, K locked: crisp lit, a lit bar along its head), Worker (the side's
+                  own builder), Infantry, Vehicle, Aircraft, Army (no I).  Infantry, Vehicle and Aircraft wear a solid
+                  triangle in the side's accent at the glass's foot right (HOLD_MARK legs): held, they take every one
+                  of the kind.
     Build{,L}     76 x 76 with an 18 tall word band the code writes BUILD in.
     The strip (a selection, sized to it; each name again with Compact for the 16:9 set, STRIP and STRIP_COMPACT):
     Strip{L,Chip,Key,Sep,R}  the plate in slices one key tall plus 6 each way: L the left end (PADX), Chip and Key
@@ -76,9 +79,11 @@ below is dp.
                   segments (from STRIP's seg) and the count; Rim is the frame alone over the code's cameo.
                   ChipSeg{,Off} one health segment.
     Stamp         the count's plate at STRIP's stamp rect in the chip's band, clear of the rim's cut corner.
-    Cmd<G>{,L,I}  a command key, glyph struck in, a word band the code writes in: Attack, Guard, Stop, Capture,
-                  Evac, Release, Rally, Place, Cancel, Page, Flash, Trap, Detector, Force, Route, Add (Shift: two
-                  figures and a plus); Cmd{,L,I} blank.  CmdAddK is ADD locked: crisp lit, a lit bar along its head.
+    Cmd<G>{,L,I}  a command key, glyph struck in, its own word band (STRIP's keyband) the code writes in: Attack,
+                  Guard, Stop, Capture, Evac, Release, Rally, Place, Cancel, Page, Flash, Trap, Detector, Force, Route;
+                  Cmd{,L,I} blank.
+    Queue{L,Cell,R}  a factory's queue tray, a step standing on the strip's room: L its left end (PADX), Cell a
+                  chip's slot (tiled), R; one chip row plus 6 over and 6 under, down to the strip's top.
     The build drawer (full height from the right, open right, top and foot):
     DrawerEdge    the sheet's left edge, 22 wide, 120 tall, tiled down; DrawerFloor 128 square, its floor, tiled.
     DrawerClose{,L}  60 x 58 slide-back key.  BuilderPlate 210 x 56: portrait window BUILDER_WELL, the name and a
@@ -151,6 +156,7 @@ SIDES = {
                 lit=(250, 182, 72), floor=(102, 86, 64), glyph=(236, 220, 188)),
 }
 GREEN, RED, GOLD, AMBER = (96, 220, 92), (238, 76, 60), (242, 194, 48), (255, 160, 0)
+LABEL_WELL = (12, 13, 15)       # a clock's dark figure well
 READY = (104, 236, 112)         # a charged power's ring and lamp, green on every side (amber and red are the keel's warnings)
 WHITE = (250, 250, 246)
 RUST = np.array([128, 62, 26], np.float32)
@@ -166,8 +172,9 @@ BUILD, STEP_KEY = 76, 56
 # stamp: the count plate's rect in a chip's body, inside the band (h-4-band .. h-4) and clear of the rim's cut corner;
 # seg: the first health segment's top left, the segments running right at seg width + 1 up to the stamp.  The stamp
 # is wide enough for two figures at the 13 dp floor: China's "21" ran out of a 15 dp one
-STRIP = dict(chip=70, key=58, h=74, sec=12, padx=8, band=18, stamp=(43, 55, 63, 67), seg=(6, 58.5))
-STRIP_COMPACT = dict(chip=56, key=48, h=64, sec=10, padx=6, band=14, stamp=(30, 48, 49, 58), seg=(5, 50.5))
+# keyband: a command key's own word band under its glass, Display.cpp's keyBand: the code writes the word in exactly it
+STRIP = dict(chip=70, key=58, h=74, sec=12, padx=8, band=18, keyband=18, stamp=(43, 55, 63, 67), seg=(6, 58.5))
+STRIP_COMPACT = dict(chip=56, key=48, h=64, sec=10, padx=6, band=14, keyband=17, stamp=(30, 48, 49, 58), seg=(5, 50.5))
 POWER = 70
 TILE = (206, 112)
 BED_H = 118
@@ -941,11 +948,11 @@ def fittings(P, side, r, face, seed, band=0):
 
 
 STATE = {"": "n", "L": "lit", "I": "dim", "R": "alert", "G": "gold", "S": "n", "K": "lit"}
-HOLD_MARK = 18      # dp: the legs of the lit corner a type key wears where a held finger takes every one of its kind
+HOLD_MARK = 6       # dp: the legs of the solid corner a type key wears where a held finger takes every one of its kind
 
 
 def key(side, w, h, glyph=None, state="", seed=0, band=0, cuts=None, square="", gsize=0.7, hazard=False, ribbon=False,
-        crisp=False, held=False):
+        crisp=False, held=False, label=False):
     """One key at its own size: frame, the glass well cut in the side's silhouette, a glyph struck in, a band under
     the glass for the code's word.  Returns the piece, its body origin and the well's polygon in body dp.  A crisp
     lit key keeps its light inside the frame: no halo behind it, a harder ring round the glass instead.  K is a key
@@ -982,18 +989,32 @@ def key(side, w, h, glyph=None, state="", seed=0, band=0, cuts=None, square="", 
         P.rim(wm, (255, 70, 50), 0.95, 1.4)
     elif st == "gold":
         P.rim(wm, GOLD, 0.9, 1.4)
-    if st != "dim":
+    if st != "dim" and not label:
         fittings(P, side_s, r, face, seed, u(band))
+    if label and band:      # a dark sunk well across the band for the code's figure; charged, a gold lamp in it
+        lx0, ly0, lx1, ly1 = face[0] + u(1), face[3] + u(1.5), face[2] - u(1), u(h) - fi
+        P.tier([box(lx0, ly0, lx1, ly1)], -1.4, 0.4, LABEL_WELL, spec=0.2, brush=0.0)
+        if st == "gold":
+            cx, cy, rr = (lx0 + lx1) / 2, (ly0 + ly1) / 2, (ly1 - ly0) * 0.34
+            P.dome(cx, cy, rr, 0.8, GOLD, spec=1.0)
+            P.emit[P.mask([[(cx - rr, cy - rr), (cx + rr, cy - rr), (cx + rr, cy + rr), (cx - rr, cy + rr)]])] += \
+                np.array(GOLD, np.float32) * 0.5
     if state == "K":         # latched: the head's lip lit end to end
         bar = P.mask([box(face[0] + u(5), u(0.7), face[2] - u(5), u(3.0))])
         P.alb[bar] = S["lit"]
         P.emit[bar] += np.array(S["lit"], np.float32) * 0.9
     if held and st != "dim":
-        corner = P.mask([[(face[2] - u(HOLD_MARK), face[3]), (face[2], face[3]), (face[2], face[3] - u(HOLD_MARK))]])
-        corner &= ndi.binary_erosion(wm, iterations=max(1, int(SS * K)))
-        col = S["lit"]
+        # a whole solid triangle, moved in from the corner until the side's cut well holds all of it, flat (no scan)
+        inner = ndi.binary_erosion(wm, iterations=max(1, int(SS * K)))
+        for inset in range(2, 14):
+            x1, y1 = face[2] - u(inset), face[3] - u(inset)
+            corner = P.mask([[(x1 - u(HOLD_MARK), y1), (x1, y1), (x1, y1 - u(HOLD_MARK))]])
+            if not (corner & ~inner).any():
+                break
+        P.glass[corner] = False
+        col = S["accent_hi"]
         P.alb[corner] = col
-        P.emit[corner] += np.array(col, np.float32) * (0.85 if st == "lit" else 0.45)
+        P.emit[corner] += np.array(col, np.float32) * (0.85 if st == "lit" else 0.5)
     if hazard or state == "S":       # GLA: slashes along the top edge of a key that commits
         for i in range(5):
             x = u(8) + i * u(5.5)
@@ -1504,7 +1525,7 @@ def map_frame(side, mm):
 
 
 # ------------------------------------------------------------------------------------------------ the tower and the type row
-STEP = [("Worker", None), ("Infantry", "infantry"), ("Vehicle", "vehicle"), ("Aircraft", "aircraft"), ("Army", "army")]
+STEP = [("Add", "add"), ("Worker", None),("Infantry", "infantry"), ("Vehicle", "vehicle"), ("Aircraft", "aircraft"), ("Army", "army")]
 HELD_TYPES = ("Infantry", "Vehicle", "Aircraft")      # held, every one of the kind (the desktop's right click)
 
 
@@ -1512,6 +1533,7 @@ HELD_TYPES = ("Infantry", "Vehicle", "Aircraft")      # held, every one of the k
 CAM_DIAL, CAM_PUCK = 96, 28     # TouchControls' CAM_DIAL_DP and CAM_PUCK_DP
 CAM_ARM = 22                    # the cross track's width
 CLOCK_CELL = (52, 48)           # Display.cpp's HudPhoneClockLayout: a superweapon's clock under the keel, window 4 in
+CLOCK_BAND = 15                 # its figure's well under the picture (the glass 4..29, the well 30.5..44)
 
 
 def cam_dial(side):
@@ -1519,15 +1541,17 @@ def cam_dial(side):
     track sunk in it, the zoom's plus at the top end and minus at the foot, a turn arrow at each side's end.  The code
     runs the puck along the arm the push took."""
     S, s = SIDES[side], CODE_OF[side]
-    P, at = canvas(0, 0, CAM_DIAL, CAM_DIAL, 480)
+    P, at = canvas(0, 0, CAM_DIAL, CAM_DIAL, 480, "T")      # square on top: it hangs flush from the pod's foot
     d = u(CAM_DIAL)
-    P.panel([outline(s, 0, 0, d, d, u(18), seed=480)], S, s, 2.6, 6.0)
+    P.panel([outline(s, 0, 0, d, d, u(18), open_="T", seed=480)], S, s, 2.6, 6.0)
     c, a = d / 2, u(CAM_ARM) / 2
     track = [(c - a, u(8)), (c + a, u(8)), (c + a, c - a), (d - u(8), c - a), (d - u(8), c + a), (c + a, c + a),
              (c + a, d - u(8)), (c - a, d - u(8)), (c - a, c + a), (u(8), c + a), (u(8), c - a), (c - a, c - a)]
     P.tier([track], -2.0, 0.8, S["glass"], spec=0.4, brush=0, glass=True)
-    P.emboss("plus", c, u(17), u(12), S)
-    P.paint([box(c - u(5), d - u(18), c + u(5), d - u(16))], S["glyph"])
+    # the zoom's plus and minus beside the track's ends, where the puck never covers them
+    side_x = c + a + u(9)
+    P.emboss("plus", side_x, u(15), u(12), S)
+    P.paint([box(side_x - u(5), d - u(16), side_x + u(5), d - u(14))], S["glyph"])
     for sx in (-1, 1):
         tip = c + sx * (c - u(11))
         P.paint([[(tip, c), (tip - sx * u(6), c - u(5)), (tip - sx * u(6), c + u(5))]], S["accent_hi"], spec=0.4)
@@ -1569,7 +1593,7 @@ def cam_puck(side, lit):
 def tower(side):
     """The right thumb's tower: the select step on top of the BUILD socket, square on the screen's right and foot."""
     S, s = SIDES[side], CODE_OF[side]
-    w, h = 5 * STEP_KEY + 4 * 4 + 7, 7 + STEP_KEY + 7 + 10 + BUILD     # 303 x 156
+    w, h = 6 * STEP_KEY + 5 * 4 + 7, 7 + STEP_KEY + 7 + 10 + BUILD     # 363 x 156: ADD, worker, three types, army
     P, at = canvas(0, 0, w, h, 77, "RB")
     sx0, sy0 = 0, 0
     sy1 = u(7 + STEP_KEY + 6)
@@ -1673,6 +1697,40 @@ def strip(side, L):
             "StripSep": (img.crop((X(xs[3]), 0, X(xs[4]), img.height)), (0, at[1])),
             "StripKey": (img.crop((X(xs[4]), 0, X(xs[5]), img.height)), (0, at[1])),
             "StripR": (img.crop((X(xs[6]), 0, img.width, img.height)), (0, at[1]))}
+
+
+def queue_plate(side, L):
+    """A factory's queue tray, a step standing on the strip's room (mockup 6): a plate one chip row tall plus 6 over
+    it and 6 under it down to the strip's top, square at its foot where it stands, cut the side's way above.  Drawn
+    with two cell slots and cut: QueueL the left end (padx), QueueCell a chip's slot (chip + 4, tiled), QueueR."""
+    S, s = SIDES[side], CODE_OF[side]
+    ch, kh, px = L["chip"], L["h"], L["padx"]
+    xs = [0, px, px + ch + 4, px + 2 * (ch + 4)]
+    w, y1 = xs[-1] + px, kh + 12
+    P, at = canvas(0, 0, w, y1, 230)
+    x0, x1, yb = 0, u(w), u(y1)
+    if s == "usa":
+        c = u(10)
+        shape = [(x0 + c, 0), (x1 - u(px - 1), 0), (x1, u(px - 1)), (x1, yb), (x0, yb), (x0, c)]
+    elif s == "china":
+        shape = step_pts("TL", (x0, 0), u(8)) + step_pts("TR", (x1, 0), u(min(8, px - 1))) + [(x1, yb), (x0, yb)]
+    else:
+        shape = [(x0 + u(6), -u(2)), (x1 - u(px - 1), u(1)), (x1 + u(1), u(12)), (x1, yb), (x0, yb), (x0 - u(1), u(10))]
+    P.panel([shape], S, s, 2.6, 6.0)
+    P.tier([outline(s, u(xs[1] - 3), u(3), u(xs[3] - 1), u(6 + kh + 3), u(6), seed=231)], -1.4, 1.0, S["floor"],
+           spec=0.2, brush=0.6)
+    if s == "usa":
+        P.nut(u(px / 2), u(y1 - 8), u(1.6), 8, 0.9, S["stud"], rot=math.pi / 8)
+    elif s == "china":
+        lacquer(P, S, x0 + u(10), x1 - u(4), u(1.2), u(2.0))
+    else:
+        P.weld((u(2), u(y1 - 14)), (u(px - 1), u(y1 - 2)))
+        P.scratches(20, (x0, 0, x1, yb))
+    img = P.out()
+    X = lambda v: int(round(at[0] + u(v)))
+    return {"QueueL": (img.crop((0, 0, X(xs[1]), img.height)), at),
+            "QueueCell": (img.crop((X(xs[1]), 0, X(xs[2]), img.height)), (0, at[1])),
+            "QueueR": (img.crop((X(xs[3]), 0, img.width, img.height)), (0, at[1]))}
 
 
 def chip_seg(side, L, on):
@@ -2022,7 +2080,7 @@ def upgrade(side, on):
 CODE_OF = {s: s for s in SIDES}
 CODE_OF.update({n: c for n, c in CODE.items()})
 CMD_GLYPHS = ("attack", "guard", "stop", "capture", "evac", "release", "rally", "place", "cancel", "page", "flash", "trap", "detector",
-              "force", "route", "add")
+              "force", "route")
 
 
 def name(kind):
@@ -2065,8 +2123,8 @@ def pieces(side_name):
     add("CamDial", cam_dial(s))
     for st in ("", "L"):
         add("CamPuck" + st, cam_puck(s, st == "L"))
-    for st in ("", "L"):
-        add_rim("ClockCell" + st, key(s, CLOCK_CELL[0], CLOCK_CELL[1], None, st, seed=470))
+    for st in ("", "G"):
+        add_rim("ClockCell" + st, key(s, CLOCK_CELL[0], CLOCK_CELL[1], None, st, seed=470, band=CLOCK_BAND, label=True))
     for st in ("", "L", "G"):
         add("KeyGeneral" + st, key(s, POD_KEY, POD_KEY, "general", st, seed=45, ribbon=True))
     add("Scope", scope(s, False))
@@ -2093,12 +2151,14 @@ def pieces(side_name):
     add("MapFrameCompact", map_frame(s, 108))
     add("Tower", tower(s))
     for i, (n, g) in enumerate(STEP):
-        for st in ("", "L") + (("I",) if n != "Army" else ()):
+        for st in ("", "L") + (("I",) if n != "Army" else ()) + (("K",) if n == "Add" else ()):
             add("Type" + n + st, key(s, STEP_KEY, STEP_KEY, g or worker_glyph(s), st, seed=60 + i, held=n in HELD_TYPES))
     for st in ("", "L"):
         add("Build" + st, key(s, BUILD, BUILD, "build", st, seed=12, band=18, gsize=0.8))
     for L, suffix in ((STRIP, ""), (STRIP_COMPACT, "Compact")):
         for n, v in strip(s, L).items():
+            add(n + suffix, v)
+        for n, v in queue_plate(s, L).items():
             add(n + suffix, v)
         for st in ("", "L"):
             # China's lit chip: a ring inside its frame, its halo bled past the chip onto its neighbours
@@ -2107,11 +2167,10 @@ def pieces(side_name):
         add("ChipSegOff" + suffix, chip_seg(s, L, False))
         add("Stamp" + suffix, stamp(s, L))
         for st in ("", "L", "I"):
-            add("Cmd" + st + suffix, key(s, L["key"], L["h"], None, st, seed=340, band=L["band"] - 2))
+            add("Cmd" + st + suffix, key(s, L["key"], L["h"], None, st, seed=340, band=L["keyband"]))
             for g in CMD_GLYPHS:
                 hz = s == "gla" and g in ("place", "attack")
-                add("Cmd" + name(g) + st + suffix, key(s, L["key"], L["h"], g, st, seed=340 + len(g), band=L["band"] - 2, hazard=hz))
-        add("CmdAddK" + suffix, key(s, L["key"], L["h"], "add", "K", seed=343, band=L["band"] - 2))
+                add("Cmd" + name(g) + st + suffix, key(s, L["key"], L["h"], g, st, seed=340 + len(g), band=L["keyband"], hazard=hz))
     out["DrawerEdge"] = drawer_edge(s)
     out["DrawerFloor"] = floor_tile(s, 501)
     for st in ("", "L"):
@@ -2185,15 +2244,16 @@ def check(side, named, origin):
         # a tiled slot is its pitch in dp to a texel (K is not whole); the code lays slots at their dp pitch
         assert abs(named["StripChip" + sfx].width - u(L["chip"] + 4)) <= 1, side
         assert abs(named["StripKey" + sfx].width - u(L["key"] + 4)) <= 1, side
+        assert abs(named["QueueCell" + sfx].width - u(L["chip"] + 4)) <= 1, side
+        assert len({named["Queue" + p + sfx].height for p in ("L", "Cell", "R")}) == 1, side
         assert L["key"] >= 48 and L["h"] >= 48, sfx
         x0, y0, x1, y1 = L["stamp"]     # the count plate inside the band and the rim's inner lip (its cut corner)
         c = min(L["chip"], L["h"]) * 0.2
         assert y0 >= L["h"] - 4 - L["band"] and y1 <= L["h"] - 4 and x1 + y1 - 2.5 < L["chip"] + L["h"] - 3.6 - 0.8 * c, sfx
         for g in CMD_GLYPHS:
             assert named["Cmd" + name(g) + sfx].size == named["Cmd" + sfx].size, g
-        assert named["CmdAddK" + sfx].size == named["Cmd" + sfx].size
     assert min(CLOCK_CELL) >= 48 and CAM_PUCK < CAM_DIAL - 2 * CAM_ARM
-    for a, b in (("ClockCell", "ClockCellRim"), ("ClockCell", "ClockCellRimL"), ("KeyCam", "KeyPowers"), ("CamPuck", "CamPuckL"),
+    for a, b in (("ClockCell", "ClockCellRim"), ("ClockCell", "ClockCellRimG"),("KeyCam", "KeyPowers"), ("CamPuck", "CamPuckL"),
                  ("PowerCell", "PowerShade"), ("PowerCell", "PowerReady"), ("PowerCell", "PowerCellRim"), ("Tile", "TileRim"),
                  ("Tile", "TileS"), ("Tile", "TileI"), ("Squad", "SquadPlus"), ("Upgrade", "UpgradeOn")):
         assert named[a].size == named[b].size, (a, b)

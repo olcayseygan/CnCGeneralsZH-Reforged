@@ -10,7 +10,7 @@ found and fixed, EA's own, not port damage.**
 
 ## A phone on the PC layout plays on the desktop's bar
 
-Pick PC under Touch Layout on a phone and the match now shows the same command bar a desktop shows on Classic: radar, portrait, command buttons and the money readout in their usual places, the art and sizes unchanged. The two towers, the select step and the plates along the top are gone. A finger still works as the mouse: a tap is a left click, a hold is a right click, two fingers pan and pinch. The Android layout, with its twin thumbs, stays as it was.
+Pick PC under Touch Layout on a phone and the match now shows the same command bar a desktop shows on Classic: radar, portrait, command buttons and the money readout in their usual places, the art and sizes unchanged. The two towers, the select step and the plates along the top are gone. A finger still works as the mouse: a tap is a left click, a hold is a right click, two fingers pan and pinch. The Android layout, with its twin thumbs, stays as it was. On a phone wider than 16:9 the bar is drawn larger, a quarter bigger on a 20:9 screen, as far as the width allows, so the buttons take a fingertip.
 
 ## The armies line up on a hillside while the match loads
 

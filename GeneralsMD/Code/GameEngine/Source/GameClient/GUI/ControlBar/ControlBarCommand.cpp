@@ -71,9 +71,6 @@
 #include "GameClient/GameText.h"
 #include "GameClient/Display.h"
 
-extern void SelectionCard_setQueueProgress( Real progress );	// ControlBarLayout.cpp
-extern void SelectionCard_setQueueMore( Int more );				// ControlBarLayout.cpp
-
 #ifdef _INTERNAL
 // for occasional debugging...
 //#pragma optimize("", off)
@@ -893,10 +890,9 @@ UnsignedInt getQueueCap( const ProductionUpdateInterface *pu )
 
 //-------------------------------------------------------------------------------------------------
 /** The build queue, EA's: the first MAX_BUILD_QUEUE_BUTTONS entries of the producer's queue
-	* on the queue buttons, each a cancel of its own entry.  The phone's tray shows fewer cells than
-	* that: past them its last cell stands for the queue's tail, the last entry's cameo with "+N" on its
-	* badge for the N entries no cell shows, and a tap takes the last entry back, so every entry can be
-	* seen and refunded with no paging (PHONE-HUD-PLAN.md, PC package 8a). */
+	* on the queue buttons, each a cancel of its own entry.  Past them the last cell stands for the
+	* queue's tail, the last entry's cameo with "+N" on its badge for the N entries no cell shows, and a
+	* tap takes the last entry back, so every entry can be seen and refunded with no paging. */
 //-------------------------------------------------------------------------------------------------
 void ControlBar::populateBuildQueue( Object *producer )
 {
@@ -906,13 +902,7 @@ void ControlBar::populateBuildQueue( Object *producer )
 	resetBuildQueueButtons();
 
 	ProductionUpdateInterface *pu = producer->getProductionUpdateInterface();
-	Int cells = MAX_BUILD_QUEUE_BUTTONS;
-	if( hasSelectionCard() )
-	{
-		HudLayoutRects hud;
-		getHudLayoutRects( &hud );
-		cells = MIN( cells, hud.trayCellCount );
-	}
+	const Int cells = MAX_BUILD_QUEUE_BUTTONS;
 	const Int count = pu->getProductionCount();
 	const Int tailCell = cells > 0 && count > cells ? cells - 1 : -1;
 	Int windowIndex = 0;
@@ -941,12 +931,10 @@ void ControlBar::populateBuildQueue( Object *producer )
 			m_queueData[ windowIndex ].upgradeToResearch = production->getProductionUpgrade();
 			GadgetButtonSetEnabledImage( control, production->getProductionUpgrade()->getButtonImage() );
 		}
-		// after setControlCommand, which wipes a recycled button's badge; the phone's tray wears its side's
-		// count badge instead, drawn by the card
-		if( windowIndex == tailCell && !isPhoneLayout() )
+		// after setControlCommand, which wipes a recycled button's badge
+		if( windowIndex == tailCell )
 			GadgetButtonSetCount( control, -( count - cells ) );	// "+N", the entries no cell shows
 	}
-	SelectionCard_setQueueMore( tailCell >= 0 ? count - cells : 0 );
 
 	m_displayedQueueCount = pu->getProductionCount();
 
@@ -959,30 +947,12 @@ void ControlBar::populateBuildQueue( Object *producer )
 void ControlBar::updateBuildQueue( Object *obj, ProductionUpdateInterface *pu )
 {
 	GameWindow *queue = m_contextParent[ CP_BUILD_QUEUE ];
-	Bool busy = pu && pu->firstProduction() != NULL;
-
-	// the phone card's tray holds one thing: a production building's queue, while it has one, before its
-	// upgrades (hidden each pass, as the portrait shows them again); a unit's upgrades before its queue
-	if( busy && hasSelectionCard() )
-	{
-		const Bool building = obj != NULL && obj->isKindOf( KINDOF_STRUCTURE );
-		for( Int i = 0; i < MAX_RIGHT_HUD_UPGRADE_CAMEOS; i++ )
-		{
-			GameWindow *upgrade = m_rightHUDUpgradeCameos[ i ];
-			if( upgrade == NULL || upgrade->winIsHidden() )
-				continue;
-			if( building )
-				upgrade->winHide( TRUE );
-			else
-				busy = FALSE;
-		}
-	}
+	const Bool busy = pu && pu->firstProduction() != NULL;
 
 	if( !busy )
 	{
 		if( queue->winIsHidden() == FALSE )
 		{
-			// the portrait back, and on the phone's card the building's upgrades back in the tray
 			queue->winHide( TRUE );
 			setPortraitByObject( obj );
 		}
@@ -990,10 +960,8 @@ void ControlBar::updateBuildQueue( Object *obj, ProductionUpdateInterface *pu )
 	}
 
 	// the portrait is put back by anything that re-evaluates the selection, so it is taken off
-	// every frame the queue stands in its place, as EA did.  On the phone the queue stands in the card's
-	// tray beside the portrait, which stays
-	if( !hasSelectionCard() )
-		setPortraitByObject( NULL );
+	// every frame the queue stands in its place, as EA did
+	setPortraitByObject( NULL );
 	if( queue->winIsHidden() )
 	{
 		queue->winHide( FALSE );
@@ -1002,12 +970,7 @@ void ControlBar::updateBuildQueue( Object *obj, ProductionUpdateInterface *pu )
 	else if( pu->getProductionCount() != m_displayedQueueCount )
 		populateBuildQueue( obj );
 
-	// the phone card's tray tile shows the head's progress as a bar at its foot (drawn by the card), the
-	// Classic queue its scheme's clock
-	if( hasSelectionCard() )
-		SelectionCard_setQueueProgress( pu->firstProduction()->getPercentComplete() / 100.0f );
-	else
-		GadgetButtonDrawInverseClock( m_queueData[ 0 ].control, pu->firstProduction()->getPercentComplete(), m_buildUpClockColor,
+	GadgetButtonDrawInverseClock( m_queueData[ 0 ].control, pu->firstProduction()->getPercentComplete(), m_buildUpClockColor,
 																	ControlBar_productionSecondsLeft( pu->firstProduction(), obj->getControllingPlayer() ) );
 
 }  // end updateBuildQueue

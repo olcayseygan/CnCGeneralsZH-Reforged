@@ -23,8 +23,6 @@
 #include "Common/UnicodeString.h"
 #include "GameClient/Color.h"
 
-struct HudLayoutRects;
-
 /// Takes the mouse's left button where it lands on a control, and gives the queued orders out on the frame tick
 class TouchControlsTranslator : public GameMessageTranslator
 {
@@ -64,13 +62,6 @@ Int TouchControls_messageFoot( void );
 
 /// The message rows on a width x height screen, top to bottom (for the tests); how many
 Int TouchControls_messageRows( Int width, Int height, IRegion2D *rows, Int most );
-
-/// The same rows under the PC layout's bar `hud` (HudLayoutForPhone) on a width x height screen (the tests);
-/// matchClock: as in an Apocalypse match, with its clock hung in the ribbon (HudPhoneRibbonSlot)
-Int TouchControls_phoneMessageRows( Int width, Int height, const HudLayoutRects &hud, IRegion2D *rows, Int most, Bool matchClock = FALSE );
-
-/// TRUE while the message lines are the touch HUD's rows: the twin thumbs, or the PC layout's bar on a phone
-Bool TouchControls_drawsMessages( void );
 
 /// The right edge, in pixels, of the superweapon timers along the top: left of the points plate
 Int TouchControls_topTrayRight( void );
@@ -148,23 +139,6 @@ void TouchControls_drawnStates( AsciiString *actFace, AsciiString *cross, Int *c
 
 /// the word CONTEXT's plate showed in the last arc drawn, as fitted to its key; empty when it showed none
 UnicodeString TouchControls_contextPlate( void );
-
-/// The PC layout's FORCE and ROUTE keys (HUD_PHONE_ORDER_KEYS of each): where each stands (zero off that bar),
-/// whether it shows and whether it is on (force fire armed, waypoint mode); how many show.  For a drill
-Int TouchControls_pcOrderKeys( IRegion2D *keys, Bool *shown, Bool *on );
-/** The PC layout's keys a drill presses for the P3 packages, an empty box where one is not up: CAM, the strip's
-	* ADD, the vehicles' type key and the strip's first chip. */
-enum { TOUCH_PC_DRILL_CAM, TOUCH_PC_DRILL_ADD, TOUCH_PC_DRILL_VEHICLES, TOUCH_PC_DRILL_CHIP, TOUCH_PC_DRILL_KEYS };
-void TouchControls_pcDrillKeys( IRegion2D *boxes );
-
-/// The PC layout's ADD key, the desktop's Shift for one finger: TOUCH_SHIFT_OFF, armed for the next action, or
-/// locked on until it is tapped again
-enum { TOUCH_SHIFT_OFF, TOUCH_SHIFT_ARMED, TOUCH_SHIFT_LOCKED };
-Int TouchControls_shiftLatch( void );
-
-/// The PC layout's CAM key while a finger holds it: the push -1..1 up (zoom in) and across (turn), the axis the
-/// push took (0 none, 1 zoom, 2 turn); FALSE while nobody holds it
-Bool TouchControls_camPush( Real *push, Int *axis );
 
 /// Draws the controls over the interface, its windows included; recorded with the HUD overlay (W3DInGameUI)
 void TouchControls_draw( void );

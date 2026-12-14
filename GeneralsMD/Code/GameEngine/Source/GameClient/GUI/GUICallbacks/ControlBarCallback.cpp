@@ -615,16 +615,7 @@ WindowMsgHandledType ControlBarSystem( GameWindow *window, UnsignedInt msg,
 			Int controlID = control->winGetWindowId();
 			if( controlID == buttonCommunicator )
 			{
-				// the phone bar's chat key opens the sheet on its chat page where the match has anyone to
-				// talk to, as the twin thumbs' chat key does; a second press closes it
-				if( TheControlBar->isPhoneLayout() && !Diplomacy_isShown() && InGameChat_communicatorAvailable() )
-				{
-					Diplomacy_showCommunicator();
-					if( !Diplomacy_isShown() )
-						ToggleDiplomacy(FALSE);
-				}
-				else
-					ToggleDiplomacy(FALSE);
+				ToggleDiplomacy(FALSE);
 			}
 			else if( controlID == beaconPlacementButtonID )
 			{

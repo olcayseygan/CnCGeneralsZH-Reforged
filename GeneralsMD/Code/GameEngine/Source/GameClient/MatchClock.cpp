@@ -6,8 +6,7 @@
 // riding it at the hour; a lamp a seat beside the channel, a fallen seat's dark and struck; and the foot well
 // the next wave: its number and when, or the gate it gathers at with an arrow to it, or while a Blood Moon's
 // boss is announced the boss, lit red.  Under Key Grid it stands on the deck's top row.  Its pieces are ReforgedMatchClock.tga
-// (Tools/hud_match_clock.py); a missing piece is left out.  On the phone's PC layout the clock is its own plate in the
-// ribbon instead, drawn for that place by Tools/hud_touch_pc.py (drawPhone).
+// (Tools/hud_match_clock.py); a missing piece is left out.
 //
 // Thread: LOGIC-THREAD.md.  MatchClock_gather and MatchClock_draw run from InGameUI::drawHudOverlay at
 // the render's sync point, MatchClock_press on the input path, which runs there too.  The clock and the
@@ -270,179 +269,10 @@ void MatchClock_gather( UnsignedInt frame, MatchClockState &state )
 	}
 }
 
-namespace
-{
-	/// hud_touch_pc.py's MATCH_CLOCK and MATCH_CLOCK_COMPACT, body dp: the phase's disc and the wave's mark (centres),
-	/// the night's badge (centre and radius) at the phase well's top right, the boxes the figures go in right after their
-	/// marks, the cycle's channel and the seats' well
-	struct PhoneClockRects { Real disc[ 2 ], badge[ 3 ], time[ 4 ], arrow[ 2 ], when[ 4 ], channel[ 4 ], seats[ 4 ]; };
-	const PhoneClockRects PHONE_CLOCK = { { 15, 22 }, { 61, 13, 7 }, { 25, 6, 52, 38 }, { 84, 22 }, { 94, 6, 122, 38 },
-		{ 7, 43, 77, 56 }, { 81, 42, 121, 57 } };
-	const PhoneClockRects PHONE_CLOCK_COMPACT = { { 20, 17 }, { 63, 18, 7 }, { 30, 5, 56, 27 }, { 20, 43 }, { 30, 32, 56, 54 },
-		{ 0, 0, 0, 0 }, { 0, 0, 0, 0 } };
-	const Real PHONE_GLYPH_DP = 18.0f;				///< CLOCK_GLYPH
-	const Real PHONE_BADGE_FACE = 0.74f;			///< BADGE_FACE: the badge's dark face, where its figure goes
-	const Real PHONE_RIDE_DP = 15.0f;					///< CLOCK_RIDE
-	const Real PHONE_SEAT_DP = 9.0f, PHONE_SEAT_SMALL_DP = 6.0f, PHONE_SEAT_PITCH_DP = 10.0f;	///< CLOCK_SEAT, CLOCK_SEAT_SMALL
-	const Color PHONE_INK = GameMakeColor( 8, 8, 10, 255 );
-	const Real PHONE_TIME_DP = 13.0f, PHONE_WHEN_DP = 15.0f, PHONE_BADGE_DP = 10.0f, PHONE_TEXT_FLOOR_DP = 10.0f;
-	const char *const PHONE_FACE = "Bahnschrift SemiBold Condensed";	///< the phone bar's face (ControlBarLayout.cpp)
-	const Color PHONE_GOLD = GameMakeColor( 255, 200, 70, 255 );
-	const Color PHONE_BOSS = GameMakeColor( 255, 112, 92, 255 );
-	const Color PHONE_FALLEN = GameMakeColor( 52, 50, 50, 255 );
-}
-
-/// a figure centred in box in the phone's face, `sizeDp` points a dp, a point smaller at a time to the floor until it fits
-static void phoneText( Text which, const UnicodeString &text, const IRegion2D &box, Color ink, Real sizeDp, Real perDp )
-{
-	DisplayString *&string = s_text[ which ];
-	if( string == NULL )
-		string = TheDisplayStringManager->newDisplayString();
-	const Int floor = max( REAL_TO_INT( PHONE_TEXT_FLOOR_DP * perDp + 0.5f ), 7 );
-	Int w = 0, h = 0;
-	for( Int points = max( REAL_TO_INT( sizeDp * perDp + 0.5f ), floor ); points >= floor; --points )
-	{
-		GameFont *font = TheFontLibrary->getFont( PHONE_FACE, points, FALSE );
-		if( font == NULL )
-			return;
-		if( string->getFont() != font )
-			string->setFont( font );
-		if( string->getText().compare( text ) != 0 )
-			string->setText( text );
-		string->getSize( &w, &h );
-		if( w <= box.width() - 2 )
-			break;
-	}
-	string->draw( box.lo.x + ( box.width() - w ) / 2, box.lo.y + ( box.height() - h ) / 2, ink, DROP );
-}
-
-/** The phone's PC layout: the side's own plate hung in the ribbon (HudPhoneRibbonSlot), drawn for its place
-	* (hud_touch_pc.py's MatchClock): the sun, moon or Blood Moon with the night's number pinned to it and the time
-	* left in the phase; the gate's arrow (the wave's chevrons with no gate, a skull for a boss) and the countdown in
-	* gold; on the wide plate the cycle's channel and a lamp a seat under them.  No word: the desktop's plate shrunk to
-	* the ribbon wrote its figures 5 dp tall. */
-static void drawPhone( const MatchClockState &state )
-{
-	HudLayoutRects hud;
-	TheControlBar->getHudLayoutRects( &hud );
-	IRegion2D slot;
-	Bool compact = FALSE;
-	if( !HudPhoneRibbonSlot( hud, &slot, &compact ) )
-		return;
-	if( !ControlBar_drawTouchPiece( compact ? "MatchClockCompact" : "MatchClock", slot.lo.x, slot.lo.y ) )
-		return;
-	s_plate = slot;
-	s_drawnFrame = state.matchFrames;
-	const PhoneClockRects &L = compact ? PHONE_CLOCK_COMPACT : PHONE_CLOCK;
-	const Real perDp = TouchUI_pixelsPerDpOn( TheDisplay->getWidth(), TheDisplay->getHeight() );
-	auto X = [ & ]( Real dp ) { return slot.lo.x + REAL_TO_INT_FLOOR( dp * perDp + 0.5f ); };
-	auto Y = [ & ]( Real dp ) { return slot.lo.y + REAL_TO_INT_FLOOR( dp * perDp + 0.5f ); };
-	auto rect = [ & ]( const Real *r ) { IRegion2D box = { { X( r[ 0 ] ), Y( r[ 1 ] ) }, { X( r[ 2 ] ), Y( r[ 3 ] ) } }; return box; };
-	const Int half = REAL_TO_INT_FLOOR( PHONE_GLYPH_DP * perDp / 2.0f + 0.5f );
-	auto mark = [ & ]( const char *name, const Real *at ) { ControlBar_drawTouchPiece( name, X( at[ 0 ] ) - half, Y( at[ 1 ] ) - half ); };
-
-	// the phase: its disc, the night's number on the badge, the time left in it
-	if( state.hasCycle )
-	{
-		mark( state.phase == 0 ? "ClockSun" : state.bloodMoon ? "ClockBlood" : "ClockMoon", L.disc );
-		if( state.nightCount > 0 )
-		{
-			const Real *b = L.badge;
-			const Real face = b[ 2 ] * PHONE_BADGE_FACE;
-			const Real badgeBox[ 4 ] = { b[ 0 ] - face, b[ 1 ] - face, b[ 0 ] + face, b[ 1 ] + face };
-			UnicodeString number;
-			number.format( u"%d", state.nightCount );
-			phoneText( TEXT_NUMBER, number, rect( badgeBox ), state.bloodMoon ? BLOOD_TEXT : WHITE, PHONE_BADGE_DP, perDp );
-		}
-		const UnsignedInt left = state.phaseFrames[ state.phase ] > state.intoPhase ? state.phaseFrames[ state.phase ] - state.intoPhase : 0;
-		phoneText( TEXT_LEFT, clockText( left, state.framesPerSecond ), rect( L.time ), WHITE, PHONE_TIME_DP, perDp );
-	}
-
-	// the next wave: where it gathers (or a boss) and when
-	if( state.wave > 0 )
-	{
-		AsciiString arrow;
-		arrow.format( "ClockArrow%d", state.gateStep );
-		mark( state.bosses > 0 ? "ClockSkull" : state.gate >= 0 ? arrow.str() : "ClockWave", L.arrow );
-		phoneText( TEXT_WHEN, clockText( state.waveFrames, state.framesPerSecond ), rect( L.when ), state.bosses > 0 ? PHONE_BOSS : PHONE_GOLD,
-			PHONE_WHEN_DP, perDp );
-	}
-	if( compact )
-		return;
-
-	// the cycle: each phase its colour over its share, inked apart, the part gone by darkened, and the phase's own mark
-	// in its dark disc riding it at the hour (the mockup's moon on the bar; a bare white tick and edgeless colours read
-	// as a fault, review 23-2)
-	UnsignedInt cycle = 0, before = 0;
-	for( Int p = 0; p < MATCHCLOCK_PHASES; ++p )
-	{
-		cycle += state.phaseFrames[ p ];
-		if( p < state.phase )
-			before += state.phaseFrames[ p ];
-	}
-	const IRegion2D channel = rect( L.channel );
-	const Int inset = max( REAL_TO_INT( 2.0f * perDp + 0.5f ), 1 );
-	const Int barX = channel.lo.x + inset, barY = channel.lo.y + inset, barW = channel.width() - 2 * inset, barH = channel.height() - 2 * inset;
-	if( state.hasCycle && cycle > 0 && barW > 0 && barH > 0 )
-	{
-		const Int ink = max( REAL_TO_INT( 0.75f * perDp + 0.5f ), 1 );
-		Int segmentX = barX;
-		UnsignedInt sum = 0;
-		for( Int p = 0; p < MATCHCLOCK_PHASES; ++p )
-		{
-			sum += state.phaseFrames[ p ];
-			const Int segmentEnd = barX + (Int)( (UnsignedInt64)barW * sum / cycle );
-			if( segmentEnd > segmentX )
-				TheDisplay->drawFillRect( segmentX, barY, segmentEnd - segmentX, barH, phaseColor( p, !DayNight_isOn(), state.bloodMoon ) );
-			segmentX = segmentEnd;
-		}
-		const UnsignedInt at = before + min( state.intoPhase, state.phaseFrames[ state.phase ] );
-		const Int markX = barX + (Int)( (UnsignedInt64)barW * at / cycle );
-		if( markX > barX )
-			TheDisplay->drawFillRect( barX, barY, markX - barX, barH, PAST );
-		sum = 0;
-		for( Int p = 0; p + 1 < MATCHCLOCK_PHASES; ++p )
-		{
-			sum += state.phaseFrames[ p ];
-			TheDisplay->drawFillRect( barX + (Int)( (UnsignedInt64)barW * sum / cycle ) - ink / 2, barY, ink, barH, PHONE_INK );
-		}
-		TheDisplay->drawOpenRect( barX - ink, barY - ink, barW + 2 * ink, barH + 2 * ink, (Real)ink, PHONE_INK );
-		const Int rideHalf = REAL_TO_INT_FLOOR( PHONE_RIDE_DP * perDp / 2.0f + 0.5f );
-		const Int rideX = MIN( MAX( markX, channel.lo.x + rideHalf ), channel.hi.x - rideHalf );
-		ControlBar_drawTouchPiece( state.phase == 0 ? "ClockRideSun" : state.bloodMoon ? "ClockRideBlood" : "ClockRideMoon",
-			rideX - rideHalf, ( channel.lo.y + channel.hi.y ) / 2 - rideHalf );
-	}
-
-	// the seats: a lamp each in the player's colour in its dark rim, a fallen seat's dark; past four, two rows of smaller
-	// lamps, so eight still stand apart
-	if( state.seats > 0 )
-	{
-		const Real *s = L.seats;
-		const Bool rows = state.seats > 4;
-		const Int perRow = rows ? ( state.seats + 1 ) / 2 : state.seats;
-		const Real pitch = PHONE_SEAT_PITCH_DP, middle = ( s[ 0 ] + s[ 2 ] ) / 2.0f;
-		const Real lampDp = rows ? PHONE_SEAT_SMALL_DP : PHONE_SEAT_DP;
-		for( Int i = 0; i < state.seats; ++i )
-		{
-			const Int row = rows ? i / perRow : 0, place = rows ? i % perRow : i;
-			const Int inRow = rows ? ( row == 0 ? perRow : state.seats - perRow ) : state.seats;
-			const Real cx = middle + pitch * ( place - ( inRow - 1 ) / 2.0f );
-			const Real cy = rows ? ( row == 0 ? s[ 1 ] + 0.5f + lampDp / 2.0f : s[ 3 ] - 0.5f - lampDp / 2.0f ) : ( s[ 1 ] + s[ 3 ] ) / 2.0f;
-			ControlBar_drawTouchPieceWedge( rows ? "ClockSeatSmall" : "ClockSeat", X( cx ), Y( cy ), 0.0f, 360.0f,
-				state.seatAlive[ i ] ? ( state.seatColor[ i ] | 0xFF000000 ) : PHONE_FALLEN );
-		}
-	}
-}
-
 //-------------------------------------------------------------------------------------------------
 void MatchClock_draw( const MatchClockState &state, Int /*top*/ )
 {
 	s_plate.lo.x = s_plate.lo.y = s_plate.hi.x = s_plate.hi.y = 0;
-	if( TheControlBar != NULL && TheDisplay != NULL && TheControlBar->isPhoneLayout() )
-	{
-		drawPhone( state );
-		return;
-	}
 	Real ox, oy, k;
 	if( !gaugePlace( &ox, &oy, &k ) )
 		return;

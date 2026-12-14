@@ -125,36 +125,6 @@ static GameWindow *prevWindow = NULL;
 static Bool useAnimation = FALSE;
 
 //-------------------------------------------------------------------------------------------------
-/** The card's name and description in the phone bar's condensed face, sized by the card's own scale (512
-	* wide at 1080, as its rows are: the name 20 high, the text 17), or back in the .wnd's fonts off the phone. */
-//-------------------------------------------------------------------------------------------------
-static const char *const PHONE_CARD_FACE = "Bahnschrift SemiBold Condensed";
-static const Real PHONE_CARD_NAME_AT_1080 = 20.0f, PHONE_CARD_TEXT_AT_1080 = 17.0f;
-static void wearCardFace( GameWindow *card, Bool phone )
-{
-	static const NameKeyType nameID = NAMEKEY( "ControlBarPopupDescription.wnd:StaticTextName" );
-	static const NameKeyType textID = NAMEKEY( "ControlBarPopupDescription.wnd:StaticTextDescription" );
-	static GameFont *s_wndFonts[ 2 ] = { NULL, NULL };
-	GameWindow *windows[ 2 ] = { TheWindowManager->winGetWindowFromId( card, nameID ), TheWindowManager->winGetWindowFromId( card, textID ) };
-	Int width = 0, height = 0;
-	card->winGetSize( &width, &height );
-	const Real k = width / 512.0f;
-	const Real sizes[ 2 ] = { PHONE_CARD_NAME_AT_1080, PHONE_CARD_TEXT_AT_1080 };
-	for( Int each = 0; each < 2; each++ )
-	{
-		if( windows[ each ] == NULL )
-			continue;
-		GameFont *now = windows[ each ]->winGetFont();
-		if( s_wndFonts[ each ] == NULL && now != NULL && now->nameString.compare( PHONE_CARD_FACE ) != 0 )
-			s_wndFonts[ each ] = now;
-		GameFont *wanted = phone ? TheFontLibrary->getFont( PHONE_CARD_FACE, REAL_TO_INT( sizes[ each ] * k + 0.5f ), each == 0 )
-			: s_wndFonts[ each ];
-		if( wanted != NULL && wanted != now )
-			windows[ each ]->winSetFont( wanted );
-	}
-}
-
-//-------------------------------------------------------------------------------------------------
 /** " (Ctrl+Shift+I)" for the key the player's command map gives a meta event in a match, empty for
 	* one with no key.  The Idle Worker button has no letter of its own: its key is a chord in the
 	* command map, so the tooltip is the only place the button can say what it is. */
@@ -1339,8 +1309,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 	}
 	if( !cardWarning.isEmpty() )
 	{
-		// the phone's card is short: no blank line before the warning
-		descrip.concat( isPhoneLayout() ? u"\n" : u"\n\n" );
+		descrip.concat( u"\n\n" );
 		descrip.concat( cardWarning );
 	}
 	if( !cardRequires.isEmpty() )
@@ -1351,7 +1320,6 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 	}
 
 	GameWindow *win = TheWindowManager->winGetWindowFromId(m_buildToolTipLayout->getFirstWindow(), TheNameKeyGenerator->nameToKey("ControlBarPopupDescription.wnd:StaticTextName"));
-	wearCardFace( m_buildToolTipLayout->getFirstWindow(), isPhoneLayout() );
 	if(win)
 	{
 		if( commandButton && commandButton->getName() == "NonCommand_IdleWorker" )
@@ -1439,17 +1407,6 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 		// a build tray button's card stands beside the tray, here and on every refill of a dirty bar
 		const ICoord2D cardSize = { size.x, cardHeight };
 		GroupPanel_buildTooltipPosition( anchor, &cardSize, &cardAt );
-		// the phone's bar has no radar window to stand on: the held key's card stands over the select step,
-		// right-aligned to the key
-		if( isPhoneLayout() && anchor != NULL )
-		{
-			IRegion2D key;
-			anchor->winGetScreenPosition( &key.lo.x, &key.lo.y );
-			anchor->winGetSize( &key.hi.x, &key.hi.y );
-			key.hi.x += key.lo.x;
-			key.hi.y += key.lo.y;
-			HudPhoneCardAt( hud, key, cardSize, &cardAt );
-		}
 		cardAt.y = max( 0, min( cardAt.y, hud.screen.hi.y - cardHeight ) );
 		parent->winSetPosition( cardAt.x, cardAt.y );
 

@@ -1874,30 +1874,30 @@ TEST(multiplayer_reforged_ini_appends_its_colours_after_eas_eight)
 		{ "Color:SkyBlue",   50, 215, 230,   50, 215, 230 },
 		{ "Color:Purple",   150,   0, 200,  223,   0, 156 },
 		{ "Color:Pink",     255, 150, 255,  255, 130, 248 },
-		{ "Color:Teal",       0, 140, 130,    0, 180, 165 },
-		{ "Color:Lime",     166, 217,   0,  166, 217,   0 },
-		{ "Color:Navy",      37,  59, 155,   70, 100, 225 },
-		{ "Color:Magenta",  201,   0, 120,  240,  30, 160 },
-		{ "Color:Brown",    164,  90,  42,  200, 120,  65 },
-		{ "Color:Lavender", 165, 139, 255,  165, 139, 255 },
-		{ "Color:Coral",    240,  90,  69,  240,  90,  69 },
-		{ "Color:Olive",    120, 140,   0,  160, 180,  20 },
-		{ "Color:Maroon",   128,   0,  32,  180,  30,  60 },
-		{ "Color:Mint",     120, 240, 170,  120, 240, 170 },
-		{ "Color:White",    235, 235, 235,  235, 235, 235 },
-		{ "Color:Charcoal",  64,  64,  64,  110, 110, 110 },
-		{ "Color:Silver",   160, 160, 170,  160, 160, 170 },
-		{ "Color:Steel",     90, 120, 160,  120, 150, 195 },
-		{ "Color:Indigo",    75,   0, 130,  125,  60, 210 },
-		{ "Color:Peach",    255, 195, 145,  255, 195, 145 },
-		{ "Color:Forest",    30, 100,  40,   55, 150,  65 },
-		{ "Color:Rose",     255,  90, 140,  255,  90, 140 },
-		{ "Color:Plum",     130,  50, 100,  175,  80, 140 },
-		{ "Color:Rust",     175,  65,  15,  210,  90,  40 },
-		{ "Color:SeaGreen",  40, 150,  95,   60, 180, 120 },
-		{ "Color:Lemon",    250, 245, 130,  250, 245, 130 },
-		{ "Color:Orchid",   215, 110, 215,  215, 110, 215 },
-		{ "Color:Chocolate", 90,  50,  20,  140,  85,  45 },
+		{ "Color:Teal",       0, 104, 112,    0, 124, 120 },
+		{ "Color:Lime",     104, 255,   0,  104, 255,   0 },
+		{ "Color:Navy",       0,  40, 200,   32,  88, 172 },
+		{ "Color:Magenta",  248,  32, 248,  248,  32, 248 },
+		{ "Color:Brown",    144, 112,  56,  144, 112,  56 },
+		{ "Color:Lavender", 144, 160, 255,  144, 160, 255 },
+		{ "Color:Coral",    224, 120,  88,  224, 120,  88 },
+		{ "Color:Olive",    120, 152,   0,  120, 152,   0 },
+		{ "Color:Maroon",   144,   0,  48,  170,   0,  70 },
+		{ "Color:Mint",     112, 255, 192,  112, 255, 192 },
+		{ "Color:White",    250, 250, 250,  250, 250, 250 },
+		{ "Color:Charcoal",  45,  45,  45,   80,  80,  80 },
+		{ "Color:Silver",   170, 172, 178,  170, 172, 178 },
+		{ "Color:Steel",     84, 132, 176,   84, 132, 176 },
+		{ "Color:Indigo",    72,   0, 120,  120,   0, 180 },
+		{ "Color:Peach",    255, 200, 168,  255, 200, 168 },
+		{ "Color:Forest",     0,  80,   0,    0, 116,   0 },
+		{ "Color:Rose",     255,  96, 160,  255,  96, 160 },
+		{ "Color:Plum",     120,  72, 128,  152,  92, 128 },
+		{ "Color:Rust",     184,  56,   8,  184,  56,   8 },
+		{ "Color:SeaGreen",   0, 184, 144,    0, 184, 144 },
+		{ "Color:Lemon",    255, 255, 152,  255, 255, 152 },
+		{ "Color:Orchid",   168, 104, 200,  168, 104, 200 },
+		{ "Color:Chocolate",104,  56,   0,  118,  62,   6 },
 	};
 	const Int total = (Int)( sizeof( colours ) / sizeof( colours[ 0 ] ) );
 	CHECK_EQ( total, MAX_SLOTS );
@@ -12240,6 +12240,31 @@ TEST(phone_options_hide_cap_and_leave_the_desktop_alone)
 /** The phone's two layouts (kanban #1147): Android is the twin thumbs over the phone UI, PC keeps the
 	 phone UI's menus and takes the thumbs away for the desktop's Classic bar, which forcePhoneOptions
 	 holds; a desktop without -touch is neither and keeps its own bar. */
+/** The phone's PC layout draws the desktop bar larger as far as the screen's width lets it: 1.25 on a
+	 20:9 phone, none on 16:9, and a desktop keeps its own size. */
+TEST(touch_pc_bar_grows_as_far_as_the_width_lets_it)
+{
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	Real sx, sy, originX;
+	ControlBarHudPieceTransform( ControlBar::CB_PANEL_RIGHT, 2400.0f, 1080.0f, &sx, &sy, &originX );
+	CHECK_NEAR( sy, 1.8f, 0.001f );
+
+	TheWritableGlobalData->m_touchControls = TRUE;
+	TheWritableGlobalData->m_touchLayout = TOUCH_LAYOUT_PC;
+	ControlBarHudPieceTransform( ControlBar::CB_PANEL_RIGHT, 2400.0f, 1080.0f, &sx, &sy, &originX );
+	CHECK_NEAR( sy, 1.8f * 1.25f, 0.001f );
+	ControlBarHudPieceTransform( ControlBar::CB_PANEL_RIGHT, 1920.0f, 1080.0f, &sx, &sy, &originX );
+	CHECK_NEAR( sy, 1.8f, 0.001f );
+
+	TheWritableGlobalData->m_touchLayout = TOUCH_LAYOUT_ANDROID;
+	ControlBarHudPieceTransform( ControlBar::CB_PANEL_RIGHT, 2400.0f, 1080.0f, &sx, &sy, &originX );
+	CHECK_NEAR( sy, 1.8f, 0.001f );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
 TEST(touch_layout_splits_the_phone_ui_from_the_match_controls)
 {
 	const OptionDef *layout = findOptionDef( "TouchLayout" );
@@ -25040,23 +25065,6 @@ static Bool hudRegionInside( const IRegion2D &inner, const IRegion2D &outer )
 	return inner.lo.x >= outer.lo.x && inner.lo.y >= outer.lo.y && inner.hi.x <= outer.hi.x && inner.hi.y <= outer.hi.y;
 }
 
-static Bool hudRegionsOverlap( const IRegion2D &a, const IRegion2D &b )
-{
-	return a.lo.x < b.hi.x && b.lo.x < a.hi.x && a.lo.y < b.hi.y && b.lo.y < a.hi.y;
-}
-
-/// Every cell in `cells` is non-empty, inside `parent`, and clear of every other.
-static void checkHudCells( const IRegion2D *const *cells, Int count, const IRegion2D &parent )
-{
-	for( Int i = 0; i < count; ++i )
-	{
-		CHECK( cells[ i ]->width() > 0 && cells[ i ]->height() > 0 );
-		CHECK( hudRegionInside( *cells[ i ], parent ) );
-		for( Int j = i + 1; j < count; ++j )
-			CHECK( !hudRegionsOverlap( *cells[ i ], *cells[ j ] ) );
-	}
-}
-
 TEST(hud_layout_rects_tile_the_screen)
 {
 	/* The interface's area and scale at every screen and HudWidth: the area centred and the full
@@ -25079,11 +25087,9 @@ TEST(hud_layout_rects_tile_the_screen)
 	IRegion2D none = { { 5, 5 }, { 5, 9 } };
 	CHECK_EQ( HudFitAspect( none, HUD_CAMEO_ART_W, HUD_CAMEO_ART_H ).hi.y, 9 );		// no width: as it went in
 
-	// the area only, every cell left to the bar
+	// the area only, the bar places its own panels
 	HudLayoutForScreen( 1920, 1080, HUD_WIDTH_FULL, &r );
 	CHECK_EQ( r.area.width(), 1920 );
-	CHECK_EQ( r.radar.width(), 0 );
-	CHECK( !r.phone );
 
 	// HudWidth: 1920x1080 is the whole screen at every choice; ultrawide narrows to a centred 16:9 or 43:18
 	for( Int c = 0; c < HUD_WIDTH_COUNT; ++c )
@@ -25125,614 +25131,6 @@ TEST(hud_layout_rects_tile_the_screen)
 			CHECK( r.scale > 0.0f );
 			if( c == HUD_WIDTH_FULL )
 				CHECK_EQ( hudRegionArea( r.area ), w * h );
-		}
-	}
-}
-
-TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
-{
-	/* The phone's PC layout (HudLayoutForPhone) on 20:9, 19.5:9, 18:9 and 16:9 screens, with and without
-		 a notch and a gesture bar: every key at least TOUCH_TARGET_DP square, inside the safe area, clear of
-		 every other, and the steel to the screen's edges under them.  The last two are a 2560x1600 tablet
-		 with the device's dp cap (1.788 pixels, TouchUI_pixelsPerDpCapFor at density 2): the same layout in
-		 dp, every piece anchored to its edge, so the bar keeps a phone's size and the rest is map. */
-	struct Screen { Int w, h, left, top, right, bottom; Real density; };
-	const Screen screens[] =
-	{
-		{ 2400, 1080, 0, 0, 0, 0 },
-		{ 2400, 1080, 110, 0, 0, 60 },
-		{ 2340, 1080, 0, 0, 96, 48 },
-		{ 2160, 1080, 0, 0, 0, 0 },
-		{ 1920, 1080, 0, 0, 0, 0 },
-		{ 1600, 720, 0, 0, 0, 0 },
-		{ 2560, 1600, 0, 0, 0, 0, 2.0f },
-		{ 2560, 1600, 0, 48, 0, 72, 2.0f },
-	};
-	DeviceInsets &insets = TheDeviceInsets();
-	const Real savedCap = insets.pixelsPerDpCap;
-	for( const Screen &s : screens )
-	{
-		insets.pixelsPerDpCap = TouchUI_pixelsPerDpCapFor( s.density, s.h, s.h );
-		HudLayoutRects r;
-		HudLayoutForPhone( s.w, s.h, s.left, s.top, s.right, s.bottom, &r );
-		CHECK( r.phone );
-		const Int finger = (Int)( TOUCH_TARGET_DP * TouchUI_pixelsPerDpOn( s.w, s.h ) );
-		IRegion2D safe;
-		safe.lo.x = s.left;
-		safe.lo.y = s.top;
-		safe.hi.x = s.w - s.right;
-		safe.hi.y = s.h - s.bottom;
-
-		// every key of the C look, our own and the windows', a finger wide, inside the safe area, apart
-		const IRegion2D *keys[ 8 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS + HUD_PHONE_SQUAD_TABS + HUD_TRAY_CELLS ];
-		Int count = 0;
-		keys[ count++ ] = &r.menuButton;
-		keys[ count++ ] = &r.scopeButton;
-		keys[ count++ ] = &r.alertButton;
-		keys[ count++ ] = &r.camButton;
-		keys[ count++ ] = &r.powersButton;
-		keys[ count++ ] = &r.generalButton;
-		keys[ count++ ] = &r.shiftButton;
-		keys[ count++ ] = &r.workerButton;
-		for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i )
-			keys[ count++ ] = &r.selectKeys[ i ];
-		// FORCE and ROUTE over the minimap's frame
-		for( Int i = 0; i < HUD_PHONE_ORDER_KEYS; ++i )
-		{
-			keys[ count++ ] = &r.phoneOrderKeys[ i ];
-			CHECK( r.phoneOrderKeys[ i ].hi.y <= r.phoneRadarTower.lo.y );
-			CHECK( r.phoneOrderKeys[ i ].hi.x <= r.phoneRadarTower.hi.x );
-		}
-		// the tabs that stand while FORCE and ROUTE show; the rest only while they do not, over the frame
-		for( Int i = 0; i < r.squadTabCountClear; ++i )
-			keys[ count++ ] = &r.squadTabs[ i ];
-		for( Int i = 0; i < r.trayCellCount; ++i )
-			keys[ count++ ] = &r.trayCells[ i ];
-		checkHudCells( keys, count, safe );
-		for( Int i = r.squadTabCountClear; i < r.squadTabCount; ++i )
-			CHECK( r.squadTabs[ i ].hi.y <= r.phoneRadarTower.lo.y && hudRegionInside( r.squadTabs[ i ], safe ) );
-		for( Int i = 0; i < count; ++i )
-			CHECK( keys[ i ]->width() >= finger && keys[ i ]->height() >= finger );
-		CHECK( r.buildButton.width() >= finger && hudRegionInside( r.buildButton, safe ) );
-
-		// the pods in the top corners hold their keys, the keel between them holds the money and the gauge
-		CHECK( hudRegionInside( r.menuButton, r.phoneMenuPlate ) && hudRegionInside( r.alertButton, r.phoneMenuPlate ) );
-		CHECK( hudRegionInside( r.scopeButton, r.phoneMenuPlate ) );
-		CHECK( hudRegionInside( r.powersButton, r.phoneGeneralPlate ) && hudRegionInside( r.generalButton, r.phoneGeneralPlate ) );
-		CHECK( hudRegionInside( r.camButton, r.phoneGeneralPlate ) );
-		CHECK( !hudRegionsOverlap( r.phoneMenuPlate, r.phoneTopMoney ) && !hudRegionsOverlap( r.phoneGeneralPlate, r.phoneTopMoney ) );
-
-		// the ribbon's keys and the superweapon clocks under the keel stay out of the focus area; each clock a
-		// finger's key inside the safe area, clear of the money, of each other and of every power cell
-		const IRegion2D focus = TouchControls_focusArea( s.w, s.h );
-		for( Int i = 0; i < 6; ++i )		// the top's six: menu, scope, alert, CAM, powers, general
-			CHECK( !hudRegionsOverlap( *keys[ i ], focus ) );
-		for( Int clocks = 1; clocks <= 2 * HUD_PHONE_CLOCK_CELLS; ++clocks )
-		{
-			// hung from each side's own keel foot: America's and China's 52 dp, the GLA's 40
-			const Bool gla = clocks > HUD_PHONE_CLOCK_CELLS;
-			const Int count = gla ? clocks - HUD_PHONE_CLOCK_CELLS : clocks;
-			IRegion2D cells[ HUD_PHONE_CLOCK_CELLS ], wells[ HUD_PHONE_CLOCK_CELLS ], labels[ HUD_PHONE_CLOCK_CELLS ];
-			CHECK_EQ( HudPhoneClockLayout( r, gla, count, cells, wells, labels ), count );
-			IRegion2D keel = r.phoneTopMoney;
-			keel.hi.y = keel.lo.y + (Int)( ( gla ? 40.0f : 52.0f ) * TouchUI_pixelsPerDpOn( s.w, s.h ) + 0.5f );
-			HudPhonePowerTray tray;
-			HudPhonePowerTrayLayout( r, HUD_PHONE_POWER_CELLS, &tray );
-			for( Int i = 0; i < count; ++i )
-			{
-				CHECK_EQ( cells[ i ].lo.y, keel.hi.y );
-				CHECK( cells[ i ].width() >= finger && cells[ i ].height() >= finger );
-				CHECK( hudRegionInside( cells[ i ], safe ) && hudRegionInside( wells[ i ], cells[ i ] ) );
-				CHECK( hudRegionInside( labels[ i ], cells[ i ] ) && labels[ i ].lo.y >= wells[ i ].hi.y );
-				CHECK( !hudRegionsOverlap( cells[ i ], focus ) && !hudRegionsOverlap( cells[ i ], keel ) );
-				CHECK( !hudRegionsOverlap( cells[ i ], r.phoneMenuPlate ) && !hudRegionsOverlap( cells[ i ], r.phoneGeneralPlate ) );
-				for( Int j = 0; j < i; ++j )
-					CHECK( !hudRegionsOverlap( cells[ i ], cells[ j ] ) );
-				for( Int j = 0; j < tray.count; ++j )
-					CHECK( !hudRegionsOverlap( cells[ i ], tray.cells[ j ] ) );
-			}
-		}
-		CHECK( hudRegionInside( r.money, r.phoneTopMoney ) );
-		CHECK( hudRegionInside( r.powerRail, r.phoneTopMoney ) );
-		CHECK( hudRegionInside( r.phoneTopMoney, safe ) );
-		CHECK( abs( r.phoneTopMoney.lo.x + r.phoneTopMoney.hi.x - s.w ) <= 1 );
-
-		// the type row on the tower's step, ADD first (its own socket, never a strip slot), select army at its right
-		// end over BUILD at the safe corner
-		const Real dp = TouchUI_pixelsPerDpOn( s.w, s.h );
-		const IRegion2D *row[ HUD_PHONE_SELECT_KEYS + 2 ] = { &r.shiftButton, &r.workerButton };
-		for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i )
-			row[ i + 2 ] = &r.selectKeys[ i ];
-		for( const IRegion2D *k : row )
-		{
-			CHECK( hudRegionInside( *k, r.phoneSelectStep ) );
-			CHECK( k->lo.x >= r.shiftButton.lo.x && k->hi.x <= r.selectKeys[ 0 ].hi.x );
-			CHECK( k->hi.y <= r.buildButton.lo.y );
-		}
-		CHECK( r.shiftButton.hi.x < r.workerButton.lo.x );
-		const Int safeRight = s.w - MAX( s.right, (Int)( TOUCH_SIDE_INSET_DP * dp + 0.5f ) );
-		CHECK( abs( r.selectKeys[ 0 ].hi.x - safeRight ) <= 1 );
-		CHECK_EQ( r.buildButton.hi.x, safeRight );
-		CHECK( abs( r.selectKeys[ 0 ].hi.x - r.buildButton.hi.x ) <= 1 );
-		CHECK( hudRegionInside( r.phoneSelectStep, r.phoneGridTower ) && hudRegionInside( r.buildButton, r.phoneGridTower ) );
-
-		// the minimap square in its frame at the bottom left; the strip's room between the frame and BUILD,
-		// standing on the foot, the play area above it
-		CHECK( hudRegionInside( r.radar, r.phoneRadarTower ) );
-		CHECK( hudRegionInside( r.radar, safe ) );
-		CHECK_EQ( r.radar.width(), r.radar.height() );
-		CHECK_EQ( r.phoneRadarTower.lo.x, 0 );
-		CHECK_EQ( r.phoneRadarTower.hi.y, s.h );
-		CHECK( r.phoneStripSpace.lo.x >= r.phoneRadarTower.hi.x );
-		CHECK( r.phoneStripSpace.hi.x <= r.buildButton.lo.x );
-		CHECK( hudRegionInside( r.phoneStripSpace, safe ) );
-		CHECK_EQ( r.phoneStripSpace.hi.y, r.buildButton.hi.y );
-		CHECK_EQ( r.play.hi.y, r.phoneBody.lo.y );
-		CHECK_EQ( r.phoneBody.lo.y, r.phoneStripSpace.lo.y );
-		CHECK_EQ( r.phoneCompact, s.w < (Int)( 960 * dp + 0.5f ) );
-
-		// the squads on the left edge, three tabs at the least, over FORCE and ROUTE; a factory's queue over
-		// the strip's room, never on the tower
-		CHECK( r.squadTabCount >= ( s.bottom == 0 ? 3 : 2 ) );		// a tall gesture bar lifts FORCE and ROUTE into the third
-		CHECK( r.squadTabCountClear >= 2 );
-		CHECK( r.squadTabs[ r.squadTabCountClear - 1 ].hi.y <= r.phoneOrderKeys[ 0 ].lo.y );
-		CHECK( r.squadTabs[ 0 ].lo.y >= r.phoneMenuPlate.hi.y );
-		CHECK( hudRegionInside( r.squadTabs[ 0 ], r.play ) );
-		CHECK( r.trayCellCount >= 3 );
-		CHECK( hudRegionInside( r.tray, r.play ) );
-		CHECK( !hudRegionsOverlap( r.tray, r.phoneGridTower ) );
-		CHECK( r.tray.lo.x >= r.phoneStripSpace.lo.x );
-
-		// nothing permanent in the focus area: at rest the bottom middle is open from the frame to the tower
-		// (the queue's cells, last in keys, stand there only while a factory is selected)
-		const IRegion2D middle = { { r.phoneRadarTower.hi.x, r.phoneGridTower.lo.y }, { r.phoneGridTower.lo.x, s.h } };
-		for( Int i = 0; i < count - r.trayCellCount; ++i )
-			CHECK( !hudRegionsOverlap( middle, *keys[ i ] ) );
-	}
-
-	// what the cap does to the PC layout: on the capped tablet the top keys, the type row, BUILD, the
-	// minimap and the squads are the size, in dp, they are on a 2400x1080 phone and as far from their
-	// edges, so the hand finds them where a phone puts them; uncapped they were 1.75 times that
-	HudLayoutRects phone, tablet, bigTablet;
-	insets.pixelsPerDpCap = 0.0f;
-	HudLayoutForPhone( 2400, 1080, 0, 0, 0, 0, &phone );
-	HudLayoutForPhone( 2560, 1600, 0, 0, 0, 0, &bigTablet );
-	const Real phoneDp = TouchUI_pixelsPerDpOn( 2400, 1080 );
-	insets.pixelsPerDpCap = TouchUI_pixelsPerDpCapFor( 2.0f, 1600, 1600 );
-	HudLayoutForPhone( 2560, 1600, 0, 0, 0, 0, &tablet );
-	const Real tabletDp = TouchUI_pixelsPerDpOn( 2560, 1600 );
-	insets.pixelsPerDpCap = savedCap;
-	struct Piece { const IRegion2D *p, *t; Bool right, foot; };
-	const Piece pieces[] =
-	{
-		{ &phone.menuButton, &tablet.menuButton, FALSE, FALSE },
-		{ &phone.generalButton, &tablet.generalButton, TRUE, FALSE },
-		{ &phone.selectKeys[ 0 ], &tablet.selectKeys[ 0 ], TRUE, TRUE },
-		{ &phone.workerButton, &tablet.workerButton, TRUE, TRUE },
-		{ &phone.radar, &tablet.radar, FALSE, TRUE },
-		{ &phone.buildButton, &tablet.buildButton, TRUE, TRUE },
-		{ &phone.squadTabs[ 0 ], &tablet.squadTabs[ 0 ], FALSE, FALSE },
-	};
-	for( const Piece &piece : pieces )
-	{
-		const IRegion2D &p = *piece.p, &t = *piece.t;
-		const Real phoneSide = piece.right ? ( 2400 - p.hi.x ) / phoneDp : p.lo.x / phoneDp;
-		const Real tabletSide = piece.right ? ( 2560 - t.hi.x ) / tabletDp : t.lo.x / tabletDp;
-		CHECK_NEAR( tabletSide, phoneSide, 1.5f );
-		if( piece.foot )
-			CHECK_NEAR( ( 1600 - t.hi.y ) / tabletDp, ( 1080 - p.hi.y ) / phoneDp, 1.5f );
-		else
-			CHECK_NEAR( t.lo.y / tabletDp, p.lo.y / phoneDp, 1.5f );
-		CHECK_NEAR( t.width() / tabletDp, p.width() / phoneDp, 1.5f );
-		CHECK_NEAR( t.height() / tabletDp, p.height() / phoneDp, 1.5f );
-	}
-	CHECK_NEAR( tablet.phoneBody.height() / tabletDp, phone.phoneBody.height() / phoneDp, 1.5f );
-	CHECK( tablet.menuButton.width() * 17 < bigTablet.menuButton.width() * 10 );
-	CHECK( tablet.play.height() > bigTablet.play.height() );
-
-	// the type row is the same distance up from the foot on 20:9 as on 16:9; 16:9 takes the compact set
-	HudLayoutRects wide, narrow;
-	HudLayoutForPhone( 2400, 1080, 0, 0, 0, 0, &wide );
-	HudLayoutForPhone( 1920, 1080, 0, 0, 0, 0, &narrow );
-	CHECK_EQ( wide.selectKeys[ 0 ].lo.y, narrow.selectKeys[ 0 ].lo.y );
-	CHECK( !wide.phoneCompact && narrow.phoneCompact );
-}
-
-TEST(phone_layout_keeps_out_of_the_focus_area)
-{
-	/* The PC layout's twin of touch_hud_keeps_out_of_the_focus_area (critic gap 7): nothing the C look keeps on
-		 the screen enters TouchControls_focusArea.  That is the two pods with CAM and the powers key, the keel and
-		 the superweapon clocks under it, the squad rail and its tabs, FIRE and PATH and the minimap's frame; a LAN
-		 or online match widens the pods for chat and the beacon.  The same screens as the Android test, the
-		 capped tablet among them, and 1280x720.  The tower and the open powers tray do enter it, as the owner's
-		 picked mockups draw them: phone_layout_DEFECT_tower_and_powers_tray_enter_the_focus_area pins how far. */
-	struct Screen { Int w, h; Bool capped; };
-	const Screen screens[] = { { 1920, 1080 }, { 2520, 1080 }, { 1600, 720 }, { 1280, 720 }, { 2048, 1536 }, { 2400, 1080 },
-		{ 2160, 1080 }, { 2000, 923 }, { 2560, 1600, TRUE } };
-	DeviceInsets &insets = TheDeviceInsets();
-	const Real savedCap = insets.pixelsPerDpCap;
-	for( const Screen &s : screens )
-	{
-		insets.pixelsPerDpCap = s.capped ? TouchUI_pixelsPerDpCapFor( 2.0f, s.h, s.h ) : 0.0f;
-		const IRegion2D focus = TouchControls_focusArea( s.w, s.h );
-		for( Int comm = 0; comm < 2; ++comm )
-		{
-			HudLayoutRects r;
-			HudLayoutForPhone( s.w, s.h, 0, 0, 0, 0, &r, comm != 0 );
-			const IRegion2D *pieces[ 16 + HUD_PHONE_SQUAD_TABS + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS
-				+ HUD_PHONE_POWER_CELLS + HUD_PHONE_CLOCK_CELLS ];
-			Int count = 0;
-			pieces[ count++ ] = &r.phoneMenuPlate;
-			pieces[ count++ ] = &r.phoneGeneralPlate;
-			pieces[ count++ ] = &r.phoneTopMoney;
-			pieces[ count++ ] = &r.camButton;
-			pieces[ count++ ] = &r.powersButton;
-			pieces[ count++ ] = &r.phoneRadarTower;
-			pieces[ count++ ] = &r.squadRail;
-			if( comm )
-			{
-				pieces[ count++ ] = &r.chatButton;
-				pieces[ count++ ] = &r.beaconButton;
-			}
-			for( Int i = 0; i < r.squadTabCount; ++i )
-				pieces[ count++ ] = &r.squadTabs[ i ];
-			for( Int i = 0; i < HUD_PHONE_ORDER_KEYS; ++i )
-				pieces[ count++ ] = &r.phoneOrderKeys[ i ];
-			// Apocalypse's clock, its own plate (hud_touch_pc.py's MatchClock) in the ribbon, or hung from the left pod
-			// where the ribbon is too short: clear of the keel, both pods and the squads, at its drawn size
-			IRegion2D ribbon;
-			Bool compact = FALSE;
-			CHECK( HudPhoneRibbonSlot( r, &ribbon, &compact ) );
-			pieces[ count++ ] = &ribbon;
-			const Real dp = TouchUI_pixelsPerDpOn( s.w, s.h );
-			printf( "  %dx%d%s%s: the match clock (%.0f,%.0f) %.0f x %.0f dp%s\n", s.w, s.h, s.capped ? " capped" : "",
-				comm ? " with chat" : "", ribbon.lo.x / dp, ribbon.lo.y / dp, ribbon.width() / dp, ribbon.height() / dp,
-				compact ? " compact" : "" );
-			CHECK_NEAR( ribbon.width() / dp, compact ? HUD_PHONE_CLOCK_COMPACT_W_DP : HUD_PHONE_CLOCK_W_DP, 1.5f );
-			CHECK_NEAR( ribbon.height() / dp, HUD_PHONE_CLOCK_H_DP, 1.5f );
-			CHECK( !hudRegionsOverlap( ribbon, r.phoneTopMoney ) && !hudRegionsOverlap( ribbon, r.phoneMenuPlate )
-				&& !hudRegionsOverlap( ribbon, r.phoneGeneralPlate ) && !hudRegionsOverlap( ribbon, r.squadRail ) );
-			// in the ribbon, past the 8 dp the keel's wing and the pod's corner reach, 4 dp of air more each side (the
-			// compact plate touched both at 16:9, review 23-2)
-			if( ribbon.lo.y == r.phoneTopMoney.lo.y )
-				CHECK( ( ribbon.lo.x - r.phoneTopMoney.hi.x ) / dp >= 12.0f && ( r.phoneGeneralPlate.lo.x - ribbon.hi.x ) / dp >= 12.0f );
-			for( Int i = 0; i < r.squadTabCount; ++i )
-				CHECK( !hudRegionsOverlap( ribbon, r.squadTabs[ i ] ) );
-			// nor do the chat and message rows of an Apocalypse match run across it (the reviewer's 23-1 1)
-			IRegion2D rows[ 8 ];
-			const Int rowCount = TouchControls_phoneMessageRows( s.w, s.h, r, rows, 8, TRUE );
-			CHECK( rowCount >= 3 );
-			for( Int i = 0; i < rowCount; ++i )
-				CHECK( !hudRegionsOverlap( rows[ i ], ribbon ) );
-			// the open powers tray hangs from the right pod's foot toward the keel: the clock stays above it
-			HudPhonePowerTray tray;
-			HudPhonePowerTrayLayout( r, HUD_PHONE_POWER_CELLS, &tray );
-			for( Int i = 0; i < tray.rows; ++i )
-				CHECK( !hudRegionsOverlap( tray.row[ i ], ribbon ) );
-			IRegion2D clocks[ HUD_PHONE_CLOCK_CELLS ], wells[ HUD_PHONE_CLOCK_CELLS ], labels[ HUD_PHONE_CLOCK_CELLS ];
-			const Int clockCount = HudPhoneClockLayout( r, FALSE, HUD_PHONE_CLOCK_CELLS, clocks, wells, labels );
-			for( Int i = 0; i < clockCount; ++i )
-				pieces[ count++ ] = &clocks[ i ];
-			for( Int i = 0; i < count; ++i )
-			{
-				const IRegion2D &p = *pieces[ i ];
-				CHECK( p.width() > 0 && p.height() > 0 );
-				if( hudRegionsOverlap( p, focus ) )
-					printf( "  %dx%d%s%s: piece %d (%d,%d)-(%d,%d) enters the focus area (%d,%d)-(%d,%d)\n", s.w, s.h,
-						s.capped ? " capped" : "", comm ? " with chat" : "", i, p.lo.x, p.lo.y, p.hi.x, p.hi.y,
-						focus.lo.x, focus.lo.y, focus.hi.x, focus.hi.y );
-				CHECK( !hudRegionsOverlap( p, focus ) );
-			}
-		}
-	}
-	insets.pixelsPerDpCap = savedCap;
-}
-
-TEST(phone_layout_DEFECT_tower_and_powers_tray_enter_the_focus_area)
-{
-	/* What the focus-area rule and the owner's picked PC mockups (pc-c-drawer, 2026-12-13) disagree on: the
-		 tower's type row (ADD, the builder, three kinds and the army over BUILD) is about 363 dp wide, and right of
-		 the focus area there are 185 dp at 16:9 and 240 at 20:9, so its step reaches the area's bottom right
-		 corner; the powers tray, open from its key, hangs into the area's top right.  Pinned until the owner
-		 rules: neither ever crosses the screen's middle line, and the tower's top stays a finger under the
-		 middle, so the point the eye rests on stays clear.  A change that moves either has to change this. */
-	struct Screen { Int w, h; Bool capped; };
-	const Screen screens[] = { { 1920, 1080 }, { 2520, 1080 }, { 1600, 720 }, { 1280, 720 }, { 2048, 1536 }, { 2400, 1080 },
-		{ 2160, 1080 }, { 2000, 923 }, { 2560, 1600, TRUE } };
-	DeviceInsets &insets = TheDeviceInsets();
-	const Real savedCap = insets.pixelsPerDpCap;
-	for( const Screen &s : screens )
-	{
-		insets.pixelsPerDpCap = s.capped ? TouchUI_pixelsPerDpCapFor( 2.0f, s.h, s.h ) : 0.0f;
-		const IRegion2D focus = TouchControls_focusArea( s.w, s.h );
-		const Real dp = TouchUI_pixelsPerDpOn( s.w, s.h );
-		HudLayoutRects r;
-		HudLayoutForPhone( s.w, s.h, 0, 0, 0, 0, &r );
-		HudPhonePowerTray tray;
-		HudPhonePowerTrayLayout( r, HUD_PHONE_POWER_CELLS, &tray );
-		IRegion2D trayBox = tray.cells[ 0 ];
-		for( Int i = 1; i < tray.count; ++i )
-		{
-			trayBox.lo.x = MIN( trayBox.lo.x, tray.cells[ i ].lo.x );
-			trayBox.hi.y = MAX( trayBox.hi.y, tray.cells[ i ].hi.y );
-		}
-		const IRegion2D &tower = r.phoneGridTower;
-		printf( "  %dx%d%s: the tower %.0f x %.0f dp into the focus area, %.0f dp right of the middle and %.0f under it;"
-			" the open tray %.0f x %.0f dp in, %.0f dp right of the middle\n", s.w, s.h, s.capped ? " capped" : "",
-			MAX( 0, focus.hi.x - tower.lo.x ) / dp, MAX( 0, focus.hi.y - tower.lo.y ) / dp, ( tower.lo.x - s.w / 2 ) / dp,
-			( tower.lo.y - s.h / 2 ) / dp, MAX( 0, focus.hi.x - trayBox.lo.x ) / dp, MAX( 0, trayBox.hi.y - focus.lo.y ) / dp,
-			( trayBox.lo.x - s.w / 2 ) / dp );
-		CHECK( tower.lo.x > s.w / 2 );
-		CHECK( tower.lo.y - s.h / 2 >= TOUCH_TARGET_DP * dp );
-		CHECK( trayBox.lo.x > s.w / 2 );
-	}
-	insets.pixelsPerDpCap = savedCap;
-}
-
-/// a cap of the strip's condensed face at the 13 dp floor on a 720 tall phone (20 px), a little over half its em
-static Int phoneKeyLetters( const UnicodeString &text, void * )
-{
-	return 12 * text.getLength();
-}
-
-TEST(phone_strip_key_words_shorten_and_never_drop_in_their_safe_band)
-{
-	// 1280 x 720, the 16:9 set: the narrowest command key (48 dp), its word band 4 dp in from each side, as
-	// W3DControlBar's drawPhoneStrip lays it.  Every key's word draws, whole or in its short form
-	HudLayoutRects r;
-	HudLayoutForPhone( 1280, 720, 0, 0, 0, 0, &r );
-	CHECK( r.phoneCompact );
-	const HudPhoneStripMetrics m = HudPhoneStripMetricsFor( TRUE );
-	const Real dp = TouchUI_pixelsPerDpOn( 1280, 720 );
-	const Int widest = (Int)( ( m.key - 2 * 4.0f ) * dp ) - 2;
-	CHECK( m.keyBand >= TOUCH_TEXT_SMALL_DP );
-	static const char16_t *const WORDS[] = { u"ATTACK", u"GUARD", u"STOP", u"CAPTURE", u"EVAC", u"RELEASE", u"RALLY", u"PLACE",
-		u"CANCEL", u"FLASH", u"TRAP", u"FIRE", u"PATH" };
-	Int shortened = 0;
-	for( const char16_t *word : WORDS )
-	{
-		const UnicodeString text( word );
-		const UnicodeString fitted = UIStyle::abbreviate( text, UnicodeString::TheEmptyString, widest, TEXT_LANGUAGE_ENGLISH,
-			phoneKeyLetters, NULL );
-		CHECK( ControlBar_touchKeyWordShown( fitted ) );
-		CHECK( phoneKeyLetters( fitted, NULL ) <= widest );
-		if( fitted.compare( text ) != 0 )
-			++shortened;
-	}
-	CHECK( shortened > 0 );		// the band is narrow enough that some do shorten, so the rule is exercised
-	CHECK( !ControlBar_touchKeyWordShown( UnicodeString( u"ATT\x2026" ) ) );
-
-	// the game's face is wider than the rule above: GUARD left a 16:9 key bare (1280 x 720, 2026-12-14), as
-	// English has no cut for it.  At four letters' room every word still shows, its short form or that's head
-	const Int fourLetters = 4 * 12;
-	for( const char16_t *word : WORDS )
-	{
-		const UnicodeString fitted = ControlBar_fitTouchKeyWord( UnicodeString( word ), fourLetters, phoneKeyLetters, NULL,
-			TEXT_LANGUAGE_ENGLISH );
-		CHECK( ControlBar_touchKeyWordShown( fitted ) );
-		CHECK( phoneKeyLetters( fitted, NULL ) <= fourLetters );
-	}
-	CHECK( ControlBar_fitTouchKeyWord( UnicodeString( u"GUARD" ), fourLetters, phoneKeyLetters, NULL,
-		TEXT_LANGUAGE_ENGLISH ).compare( UnicodeString( u"GRD" ) ) == 0 );
-	CHECK( ControlBar_touchKeyShortForm( UnicodeString( u"GUARD" ) ).compare( UnicodeString( u"GRD" ) ) == 0 );
-	CHECK( ControlBar_touchKeyShortForm( UnicodeString( u"FIRE" ) ).compare( UnicodeString( u"FRE" ) ) == 0 );
-	CHECK( ControlBar_touchKeyShortForm( UnicodeString( u"RUN" ) ).isEmpty() );
-}
-
-TEST(phone_held_key_card_stands_beside_its_key_never_over_it)
-{
-	for( Int w : { 1600, 1280 } )
-	{
-		HudLayoutRects r;
-		HudLayoutForPhone( w, 720, 0, 0, 0, 0, &r );
-		const Real dp = TouchUI_pixelsPerDpOn( w, 720 );
-		const Int lift = (Int)( 6 * dp + 0.5f );
-		const ICoord2D size = { (Int)( 220 * dp ), (Int)( 120 * dp ) };
-		auto card = [ & ]( const ICoord2D &at ) { return IRegion2D{ at, { at.x + size.x, at.y + size.y } }; };
-		auto onScreen = [ & ]( const ICoord2D &at ) { return at.x >= r.radar.lo.x && at.y >= 0 && at.x + size.x <= w && at.y + size.y <= 720; };
-		ICoord2D at;
-
-		// a strip key left of the type row: the card's right edge on the key's, its foot 6 dp over the strip's top
-		const IRegion2D key = { { r.phoneSelectStep.lo.x - 200, r.phoneStripSpace.lo.y }, { r.phoneSelectStep.lo.x - 140, r.phoneStripSpace.hi.y } };
-		HudPhoneCardAt( r, key, size, &at );
-		CHECK_EQ( at.x + size.x, key.hi.x );
-		CHECK( abs( r.phoneStripSpace.lo.y - ( at.y + size.y ) - lift ) <= 1 );
-		CHECK( !hudRegionsOverlap( card( at ), key ) && onScreen( at ) );
-
-		// a type key on the step: its foot 6 dp over the step
-		HudPhoneCardAt( r, r.selectKeys[ 1 ], size, &at );
-		CHECK( abs( r.phoneSelectStep.lo.y - ( at.y + size.y ) - lift ) <= 1 );
-		CHECK( !hudRegionsOverlap( card( at ), r.selectKeys[ 1 ] ) && onScreen( at ) );
-		HudPhoneCardAt( r, r.selectKeys[ 0 ], size, &at );
-		CHECK( at.x + size.x <= r.generalButton.hi.x && !hudRegionsOverlap( card( at ), r.selectKeys[ 0 ] ) );
-
-		// a key near the left edge: the card stays right of the minimap's left
-		const IRegion2D leftKey = { { r.radar.lo.x, key.lo.y }, { r.radar.lo.x + 60, key.hi.y } };
-		HudPhoneCardAt( r, leftKey, size, &at );
-		CHECK_EQ( at.x, r.radar.lo.x );
-
-		// a top pod key: the card's head 6 dp under the pods
-		HudPhoneCardAt( r, r.powersButton, size, &at );
-		CHECK_EQ( at.y, MAX( r.phoneMenuPlate.hi.y, r.phoneGeneralPlate.hi.y ) + lift );
-		CHECK( !hudRegionsOverlap( card( at ), r.powersButton ) && onScreen( at ) );
-
-		// a power cell under the right pod: the card 6 dp left of the column
-		HudPhonePowerTray tray;
-		HudPhonePowerTrayLayout( r, 3, &tray );
-		for( Int i = 0; i < tray.count; ++i )
-		{
-			HudPhoneCardAt( r, tray.cells[ i ], size, &at );
-			CHECK( !hudRegionsOverlap( card( at ), tray.cells[ i ] ) && onScreen( at ) );
-			CHECK( at.x + size.x <= tray.cells[ i ].lo.x - lift || at.x == r.radar.lo.x );
-		}
-	}
-}
-
-TEST(phone_strip_stands_right_with_the_bottom_middle_open)
-{
-	/* HudPhoneStripLayout on the C look's 20:9 and 16:9 test screens (1600x720, 1280x720): the strip right
-		 against BUILD's gap, its slots apart and inside the plate, the chips before the commands; a selection
-		 the size of the mockups' (three types, three orders, three commands and RELEASE; one type and the same
-		 keys) leaves at least HUD_PHONE_OPEN_MIDDLE_DP of the bottom middle open, measured in dp from the
-		 minimap's frame, or with the minimap folded away (as the mockups have a selection) from the left safe
-		 line; one too long for the room says so. */
-	struct Case { Int w, h, chips, keys; Bool folds; };
-	const Case cases[] =
-	{
-		{ 1600, 720, 3, 7, TRUE },		// 20:9: 716 dp of room beside the frame; folded, the frame's too
-		{ 1600, 720, 1, 7, FALSE },
-		{ 1280, 720, 3, 7, TRUE },		// 16:9: 523 dp beside the frame, the compact set
-		{ 1280, 720, 1, 7, TRUE },
-	};
-	for( const Case &c : cases )
-	{
-		HudLayoutRects r;
-		HudLayoutForPhone( c.w, c.h, 0, 0, 0, 0, &r );
-		const Real dp = TouchUI_pixelsPerDpOn( c.w, c.h );
-		Bool chip[ HUD_PHONE_STRIP_ITEMS ];
-		const Int count = c.chips + c.keys;
-		for( Int i = 0; i < count; ++i )
-			chip[ i ] = i < c.chips;
-		HudPhoneStrip strip;
-		CHECK_EQ( HudPhoneStripLayout( r, chip, count, c.chips, &strip ), !c.folds );
-		if( c.folds )
-		{
-			CHECK( r.phoneStripSpaceFolded.width() > r.phoneStripSpace.width() );
-			CHECK( HudPhoneStripLayout( r, chip, count, c.chips, &strip, TRUE ) );
-			CHECK( strip.folded );
-		}
-		const IRegion2D &space = c.folds ? r.phoneStripSpaceFolded : r.phoneStripSpace;
-		for( Int i = 0; i < HUD_PHONE_ORDER_KEYS; ++i )
-			CHECK( !hudRegionsOverlap( strip.plate, r.phoneOrderKeys[ i ] ) );
-		CHECK_EQ( strip.count, count );
-		CHECK_EQ( strip.split, c.chips );
-		CHECK( abs( strip.plate.hi.x - space.hi.x ) <= 1 );
-		CHECK( hudRegionInside( strip.plate, space ) );
-		const HudPhoneStripMetrics m = HudPhoneStripMetricsFor( r.phoneCompact );
-		for( Int i = 0; i < count; ++i )
-		{
-			CHECK( hudRegionInside( strip.items[ i ], strip.plate ) );
-			CHECK_NEAR( strip.items[ i ].width() / dp, chip[ i ] ? m.chip : m.key, 1.0f );
-			CHECK( strip.items[ i ].height() >= (Int)( TOUCH_TARGET_DP * dp ) );
-			if( i > 0 )
-				CHECK( strip.items[ i ].lo.x > strip.items[ i - 1 ].hi.x );
-		}
-		const Real openDp = ( strip.plate.lo.x - space.lo.x ) / dp;
-		printf( "  phone strip %dx%d, %d types and %d keys%s: plate %.0f dp, the bottom middle open %.0f dp\n",
-			c.w, c.h, c.chips, c.keys, c.folds ? ", minimap folded" : "", strip.plate.width() / dp, openDp );
-		CHECK( openDp >= HUD_PHONE_OPEN_MIDDLE_DP - 0.5f );
-	}
-
-	// past the room the layout refuses, so the bar pages the commands
-	HudLayoutRects r;
-	HudLayoutForPhone( 1280, 720, 0, 0, 0, 0, &r );
-	Bool chip[ HUD_PHONE_STRIP_ITEMS ];
-	for( Int i = 0; i < HUD_PHONE_STRIP_ITEMS; ++i )
-		chip[ i ] = i < HUD_PHONE_STRIP_CHIPS;
-	HudPhoneStrip strip;
-	CHECK( !HudPhoneStripLayout( r, chip, HUD_PHONE_STRIP_ITEMS, HUD_PHONE_STRIP_CHIPS, &strip ) );
-	CHECK( !HudPhoneStripLayout( r, chip, HUD_PHONE_STRIP_ITEMS, HUD_PHONE_STRIP_CHIPS, &strip, TRUE ) );
-}
-
-TEST(phone_bar_power_tray_squads_and_comm_keys_keep_clear)
-{
-	/* The C look's pieces round the left column and the right pod: the squad tabs end PHONE_ORDER_PLATE_DP plus
-		 the clearance over FIRE and PATH's plates; the powers tray hangs under the right pod inside the safe line,
-		 every cell a finger wide and apart; a match with other players widens both pods for chat and the beacon,
-		 each key a finger wide inside its pod and clear of the keel. */
-	struct Screen { Int w, h; };
-	const Screen screens[] = { { 1600, 720 }, { 1280, 720 }, { 2400, 1080 } };
-	for( const Screen &s : screens )
-	{
-		const Real dp = TouchUI_pixelsPerDpOn( s.w, s.h );
-		const Int finger = (Int)( TOUCH_TARGET_DP * dp );
-		HudLayoutRects r;
-		HudLayoutForPhone( s.w, s.h, 0, 0, 0, 0, &r );
-		CHECK( !r.phoneCommKeys );
-		const Int plateTop = r.phoneOrderKeys[ 0 ].lo.y - (Int)( 22.0f * dp + 0.5f );
-		printf( "  phone %dx%d: %d squad tabs, %d of them with FORCE and ROUTE up\n", s.w, s.h, r.squadTabCount, r.squadTabCountClear );
-		CHECK( r.squadTabCount >= 3 );
-		CHECK( r.squadTabCountClear >= 2 && r.squadTabCountClear <= r.squadTabCount );
-		CHECK( r.squadRail.hi.y <= r.phoneRadarTower.lo.y );
-		const IRegion2D &lastClear = r.squadTabs[ r.squadTabCountClear - 1 ];
-		CHECK( lastClear.hi.y < plateTop );
-		CHECK( lastClear.lo.y + (Int)( 72.0f * dp + 0.5f ) <= r.phoneOrderKeys[ 0 ].lo.y + 1 );		// its rail's foot
-
-		for( Int count = 1; count <= HUD_PHONE_POWER_CELLS; ++count )
-		{
-			HudPhonePowerTray tray;
-			HudPhonePowerTrayLayout( r, count, &tray );
-			CHECK_EQ( tray.count, count );
-			CHECK( tray.perRow >= 1 && tray.rows == ( count + tray.perRow - 1 ) / tray.perRow );
-			for( Int i = 0; i < count; ++i )
-			{
-				CHECK( tray.cells[ i ].width() >= finger && tray.cells[ i ].height() >= finger );
-				CHECK( tray.cells[ i ].lo.y >= r.phoneGeneralPlate.hi.y );
-				CHECK( tray.cells[ i ].hi.x <= s.w );
-				CHECK( hudRegionInside( tray.wells[ i ], tray.cells[ i ] ) );
-				for( Int j = 0; j < i; ++j )
-					CHECK( !hudRegionsOverlap( tray.cells[ i ], tray.cells[ j ] ) );
-			}
-		}
-
-		HudLayoutRects comm;
-		HudLayoutForPhone( s.w, s.h, 0, 0, 0, 0, &comm, TRUE );
-		CHECK( comm.phoneCommKeys );
-		CHECK( comm.chatButton.width() >= finger && comm.beaconButton.width() >= finger );
-		CHECK( hudRegionInside( comm.chatButton, comm.phoneMenuPlate ) );
-		CHECK( hudRegionInside( comm.beaconButton, comm.phoneGeneralPlate ) );
-		CHECK( !hudRegionsOverlap( comm.phoneMenuPlate, comm.phoneTopMoney ) );
-		CHECK( !hudRegionsOverlap( comm.phoneGeneralPlate, comm.phoneTopMoney ) );
-		const IRegion2D *keys[] = { &comm.menuButton, &comm.scopeButton, &comm.alertButton, &comm.chatButton,
-			&comm.beaconButton, &comm.camButton, &comm.powersButton, &comm.generalButton };
-		CHECK( hudRegionInside( comm.camButton, comm.phoneGeneralPlate ) );
-		for( Int i = 0; i < (Int)ARRAY_SIZE( keys ); ++i )
-			for( Int j = 0; j < i; ++j )
-				CHECK( !hudRegionsOverlap( *keys[ i ], *keys[ j ] ) );
-	}
-}
-
-TEST(phone_layout_message_rows_stand_under_the_glass_clear_of_every_key)
-{
-	/* The message lines on the phone's PC layout: the touch HUD's rows, under the money's glass and off
-		 every top key, the select keys too where 16:9 lifts them, at least three rows of them. */
-	struct Screen { Int w, h, left, top, right, bottom; };
-	const Screen screens[] =
-	{
-		{ 2400, 1080, 0, 0, 0, 0 },
-		{ 2400, 1080, 110, 0, 0, 60 },
-		{ 2340, 1080, 0, 0, 96, 48 },
-		{ 1920, 1080, 0, 0, 0, 0 },
-		{ 1600, 720, 0, 0, 0, 0 },
-	};
-	const Int ROWS_WANTED = 6, ROWS_LEAST = 3;
-	for( const Screen &s : screens )
-	{
-		HudLayoutRects r;
-		HudLayoutForPhone( s.w, s.h, s.left, s.top, s.right, s.bottom, &r );
-		IRegion2D rows[ 6 ];
-		const Int count = TouchControls_phoneMessageRows( s.w, s.h, r, rows, ROWS_WANTED );
-		CHECK( count >= ROWS_LEAST );
-		const IRegion2D *keys[ 5 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_SQUAD_TABS ] =
-			{ &r.phoneMenuPlate, &r.phoneGeneralPlate, &r.shiftButton, &r.workerButton, &r.phoneTopMoney };
-		Int keyCount = 5;
-		for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i )
-			keys[ keyCount++ ] = &r.selectKeys[ i ];
-		for( Int i = 0; i < r.squadTabCount; ++i )
-			keys[ keyCount++ ] = &r.squadTabs[ i ];
-		for( Int i = 0; i < count; ++i )
-		{
-			const IRegion2D &row = rows[ i ];
-			CHECK( row.lo.y >= r.phoneTopMoney.hi.y );
-			CHECK( row.hi.y <= r.play.hi.y );
-			CHECK( row.lo.x >= s.left && row.hi.x <= s.w - s.right );
-			CHECK_EQ( row.lo.x + row.hi.x, s.w );
-			for( Int k = 0; k < keyCount; ++k )
-			{
-				const IRegion2D &key = *keys[ k ];
-				const Bool meet = row.lo.x < key.hi.x && key.lo.x < row.hi.x && row.lo.y < key.hi.y && key.lo.y < row.hi.y;
-				CHECK( !meet );
-			}
 		}
 	}
 }

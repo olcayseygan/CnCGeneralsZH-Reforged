@@ -1351,8 +1351,12 @@ void W3DRallyMarkers_endTake( void )
 		makeBeacon( points[ p ].x, points[ p ].y, points[ p ].z, points[ p ].finish, points[ p ].tint,
 								points[ p ].clickMs, 1.0f, 1.0f, FALSE, FALSE );
 
-	// the cursor aiming a rally point: a ghost frame under it, ghost rails from each building's natural point
-	if( TheMouse != NULL && TheMouse->getMouseCursor() == Mouse::SET_RALLY_POINT )
+	// the rally order armed (B or its button): a ghost frame under the cursor, ghost rails from each
+	// building's natural point. A factory merely selected shows the same cursor over every patch of
+	// ground, and a ghost following it all match was clutter (player report, 2026-12-14)
+	const CommandButton *armed = TheInGameUI != NULL ? TheInGameUI->getGUICommand() : NULL;
+	if( TheMouse != NULL && TheMouse->getMouseCursor() == Mouse::SET_RALLY_POINT
+			&& armed != NULL && armed->getCommandType() == GUI_COMMAND_SET_RALLY_POINT )
 	{
 		ICoord2D pixel = TheMouse->getMouseStatus()->pos;
 		Coord3D aim;

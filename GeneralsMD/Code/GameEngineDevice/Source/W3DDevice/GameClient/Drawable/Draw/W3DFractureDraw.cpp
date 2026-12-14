@@ -43,6 +43,7 @@
 #include "GameClient/ClientRandomValue.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
+#include "GameClient/LoadScreen.h"
 #include "GameClient/ParticleSys.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
@@ -2632,6 +2633,7 @@ void W3DFractureDraw::preloadAssets( TimeOfDay timeOfDay )
 			s->pinned = TRUE;
 			++s->users;
 		}
+		LoadScreen::pump();
 	}
 	// a set the last match pinned and this one cannot need goes
 	for( size_t i = 0; i < s_shared.size(); ++i )

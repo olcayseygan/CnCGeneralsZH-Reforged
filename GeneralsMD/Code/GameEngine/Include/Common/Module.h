@@ -128,6 +128,10 @@ public:
 		* Particle Cannon's damage radius does not depend on its beam being drawn. */
 	virtual Bool getLaserTemplateWidth( Real &width ) const { return FALSE; }
 
+	/** The models a draw module's states name, appended to names (repeats left in): what the load's
+		* preload weighs a template by, since loading a model it has not seen yet is most of its cost. */
+	virtual void appendModelNames( std::vector<AsciiString> &names ) const { }
+
 	static void buildFieldParse(MultiIniFieldParse& p)
 	{
 		// nothing

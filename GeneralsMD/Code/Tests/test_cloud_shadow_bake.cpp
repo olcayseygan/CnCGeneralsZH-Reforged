@@ -147,6 +147,55 @@ TEST(cloud_bodies_are_the_same_bytes_every_time)
 	CHECK(first == second);
 }
 
+TEST(cloud_bodies_are_the_texel_by_texel_noise)
+{
+	// bodies() reads its lattice and column steps from tables; the texture has to be what valueNoise
+	// gives texel by texel, mapped through the same percentiles and tint
+	const int side = 256;
+	const unsigned seed = 0x434C4F55u;
+	const std::vector<unsigned char> source = cloudTile();
+	std::vector<unsigned char> baked((size_t)side * side * 4);
+	bodies(&source[0], SOURCE, SOURCE, &baked[0], side, side * 4, seed);
+
+	int peak[3];
+	for (int ch = 0; ch < 3; ++ch)
+	{
+		std::vector<unsigned> histogram(256, 0);
+		for (int i = 0; i < SOURCE * SOURCE; ++i)
+			++histogram[255 - source[i * 4 + ch]];
+		peak[ch] = percentile(histogram, SOURCE * SOURCE, PEAK);
+	}
+	std::vector<unsigned short> noise((size_t)side * side);
+	std::vector<unsigned> histogram(65536, 0);
+	for (int y = 0; y < side; ++y)
+		for (int x = 0; x < side; ++x)
+		{
+			long long sum = 0, weights = 0;
+			for (int octave = 0; octave < OCTAVES; ++octave)
+			{
+				sum += (long long)(32 >> octave) * valueNoise(x, y, side, octaveCells(octave), seed + octave);
+				weights += 32 >> octave;
+			}
+			noise[(size_t)y * side + x] = (unsigned short)(sum / weights);
+			++histogram[noise[(size_t)y * side + x]];
+		}
+	const long long count = (long long)side * side;
+	const long long from = percentile(histogram, count, COVER_FROM);
+	long long full = percentile(histogram, count, COVER_FULL);
+	if (full <= from)
+		full = from + 1;
+	int differing = 0;
+	for (size_t i = 0; i < (size_t)count; ++i)
+	{
+		long long t = ((long long)noise[i] - from) * 65536 / (full - from);
+		t = t < 0 ? 0 : (t > 65536 ? 65536 : t);
+		const long long density = fade(t);
+		for (int ch = 0; ch < 3; ++ch)
+			differing += baked[i * 4 + ch] != (unsigned char)(255 - ((density * peak[ch] + 32768) >> 16));
+	}
+	CHECK_EQ(differing, 0);
+}
+
 TEST(cloud_bake_decodes_a_dxt1_block)
 {
 	// One 4x4 block: colour 0 pure red, colour 1 pure blue, so four colour mode, and the rows hold

@@ -95,4 +95,10 @@
         <item quantity="one">%1$d player</item>
         <item quantity="other">%1$d players</item>
     </plurals>
+
+    <!-- The logs as one zip, shared from the home screen -->
+    <string name="zh_logs_title">DIAGNOSTICS</string>
+    <string name="zh_logs_body">Logs and settings as one zip</string>
+    <string name="zh_logs_share">SHARE</string>
+    <string name="zh_logs_failed">No logs to share</string>
 </resources>

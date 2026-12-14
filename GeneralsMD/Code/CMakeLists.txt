@@ -117,6 +117,10 @@ endif()
 # that exist only as Windows names.
 if(ZH_PLATFORM_ANDROID)
   add_link_options(-Wl,--no-dependent-libraries)
+  # Android 15+ devices may run with 16 KB memory pages, and their installer refuses a native
+  # library whose ELF segments are not 16 KB aligned ("PAD segment not aligned").  NDK 27 does not
+  # align by default; on 4 KB-page devices the larger alignment only costs a little file size.
+  add_link_options(-Wl,-z,max-page-size=16384)
 endif()
 
 # compile_commands.json: every source's exact compile command, which Tools/syntax_sweep.py and

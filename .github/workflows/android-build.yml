@@ -35,9 +35,11 @@ env:
   # A versionCode of its own for every run, so a new APK installs over the last one and keeps its
   # data (build-android.sh adds this to the game's version).
   ZH_ANDROID_VERSION_CODE: ${{ github.run_number }}
-  # The release channel's address, from a repository variable: Play online reads the server list
-  # from it.  No public key, so the update prompt stays off (see build-android.sh).
+  # The release channel's address and public key, from repository variables: the launcher
+  # verifies the channel's signed list with them, and Play online reads the server list beside
+  # it.  (Our versionCode is far above the channel's Android entry, so no update is offered.)
   ZH_CHANNEL_URL: ${{ vars.ZH_CHANNEL_URL }}
+  ZH_CHANNEL_PUBKEY: ${{ vars.ZH_CHANNEL_PUBKEY }}
   # ccache keeps compiled objects between runs (the engine is the slow part); BASEDIR makes the
   # cache independent of the runner's checkout path.
   CCACHE_BASEDIR: ${{ github.workspace }}

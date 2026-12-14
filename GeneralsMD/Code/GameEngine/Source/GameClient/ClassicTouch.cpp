@@ -565,6 +565,15 @@ void handleFingerDown( Int64 fingerID, Int px, Int py )
 		s_touch.downTicks = Clock_Milliseconds();
 		s_touch.listBox = listBoxAt( px, py );
 		touchTrace( "list_at", touchPtr( s_touch.listBox ), px, py );
+		{
+			// What the finger actually landed on (style and status say what kind of window it
+			// is and whether it is enabled), so a swipe that should scroll a list but does not
+			// shows whether the list was even under the finger.
+			GameWindow *under = TheWindowManager != NULL ? TheWindowManager->getWindowUnderCursor( px, py ) : NULL;
+			touchTrace( "under", touchPtr( under ),
+				under != NULL ? (Int)under->winGetStyle() : 0,
+				under != NULL ? (Int)under->winGetStatus() : 0 );
+		}
 
 		// Move the cursor to the touch point NOW (motion clicks nothing, so the deferred-tap
 		// protection is intact).  This lets the GUI process hover over the next frame(s)

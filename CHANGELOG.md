@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## A phone on the PC layout plays on the desktop's bar
+
+Pick PC under Touch Layout on a phone and the match now shows the same command bar a desktop shows on Classic: radar, portrait, command buttons and the money readout in their usual places, the art and sizes unchanged. The two towers, the select step and the plates along the top are gone. A finger still works as the mouse: a tap is a left click, a hold is a right click, two fingers pan and pinch. The Android layout, with its twin thumbs, stays as it was.
+
 ## The armies line up on a hillside while the match loads
 
 A skirmish, LAN or online match now loads over a 3D hillside instead of the board of name rows. Each team takes the hill in turn, every player standing as his general's signature vehicle in team colour: a Laser General's Crusader, a Tank General's Emperor, a Toxin General's truck, a plain China's Battlemaster. The first seat stands on a mound at the front and the rest fill rows up the slope behind, as many as 31 on one stage, and the camera pulls back and tilts down as the rows deepen. A team holds the stage for five seconds, then the picture dips to black and the next team walks on. A free-for-all puts everyone on the hill at once. A plate at each vehicle's feet carries the player's name, yours in gold, with the general under it; a crowded stage names only its two front rows. The header shows the team on stage, its colour and how many of its players have finished loading; the tip and the load bar stay along the foot. A random seat whose side is still hidden stands as a Crusader. Observers are not shown. Campaign missions, Challenge and phones keep the old board, and so does any install without the hillside's art.

@@ -763,12 +763,9 @@ Int PowerRail_blocks( Int amount, Int production, Int consumption, Int blocks )
 //-------------------------------------------------------------------------------------------------
 Bool ControlBar::wantsPhoneLayout( void ) const
 {
-	if( TheGlobalData == NULL || !TouchUI_enabled() || TheGlobalData->m_touchLayout != TOUCH_LAYOUT_PC )
-		return FALSE;
-	// a Direct Strike seat plays on its lane HUD, which hides the bar: none of the phone's keys work there
-	if( DirectStrikeHud_touchSeated() )
-		return FALSE;
-	return seatTakesOwnLayout();
+	// the phone's PC layout plays on the desktop's bar as it is (the owner's, 2026-12-14): the rebuilt
+	// phone bar stays in the tree, unused, until it is deleted (kanban, Ports > Android)
+	return FALSE;
 }
 
 //-------------------------------------------------------------------------------------------------

@@ -113,8 +113,6 @@ public:
 	Bool isCtrl();
 	Bool isAlt();
 	Int getModifierFlags() { return m_modifiers; }
-	void setTouchShift( Bool on ) { m_touchShift = on; }	///< the phone's latched + key, a Shift held for the next action
-	Bool isTouchShift( void ) const { return m_touchShift; }
 
 	// access methods for key data
 	void resetKeys( void );												///< reset the state of the keys
@@ -140,7 +138,6 @@ protected:
 	void setKeyStateData( UnsignedByte key, UnsignedByte data );  ///< get key state
 
 	UnsignedShort m_modifiers;
-	Bool m_touchShift;												///< see setTouchShift
 	// internal keyboard data members
 	//Bool m_capsState;			// 1 if caps lock is on
 	//Bool m_shiftState;		// 1 if either shift key is pressed

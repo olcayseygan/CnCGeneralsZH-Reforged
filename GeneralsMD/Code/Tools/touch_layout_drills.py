@@ -1,13 +1,8 @@
 """The two phone layouts played the way each is meant to be, against a running game's -control port.
 
-  one-finger  the PC layout (-touch pc): one finger does everything.  First a tapped barracks queues three
-              entries more than the tray has cells, Flash-Bang Grenades last, and three taps on the last cell (the
-              first in the key's margin) drain the queue's hidden tail, the upgrade first, until every entry has a
-              cell.  A tap orders the selected humvee,
+  one-finger  the PC layout (-touch pc): one finger on the desktop's bar.  A tap orders the selected humvee,
               a finger held still then drawn away pans the camera with the pressed ground kept under it, gives no
-              order and keeps the selection.  Then the P3 keys: the vehicles' type key held takes every vehicle,
-              the strip's first chip tapped twice its type across the map, ADD arms, locks and lets go (an armed
-              ADD drops after one tap), CAM pushed up zooms, pushed aside turns, and two taps put both back.
+              order and keeps the selection.
   two-thumbs  the Android layout (-touch): two thumbs at once, as on a controller, the map never touched.
               First, while the dozer still stands idle, the left thumb's IDLE selects it and takes the
               camera there, and ALERT held takes the camera home to the command center.  The right thumb's SELECT takes the command center under the crosshair, STOP leaves it
@@ -66,17 +61,6 @@ PAN_PIXELS = 250
 PAN_STEPS = 10
 PAN_SECONDS = 1.5
 PAN_KEPT_UNITS = 25			# world units the ground under the finger's end may lie from where it went down
-# the P3 keys in status's pcKeys, in TouchControls_pcDrillKeys' order
-PC_CAM, PC_ADD, PC_VEHICLES, PC_CHIP = range(4)
-TYPE_HOLD_MS = 900			# past TOUCH_LONG_PRESS_MS (500): the type key's hold, the desktop's right click
-CAM_HOLD_SECONDS = 1.0
-CAM_PUSH_PX = 60			# past CAM's 32 dp travel on a 720 line screen (50 px)
-CAM_ZOOM_UNITS = 20			# the height a second's full push up takes off at the least
-CAM_TURN_DEGREES = 15		# and the heading (status gives degrees) a second's full push aside turns at the least
-# two taps put the height and heading back this near where they started: the default height is 310 where the
-# quickstart camera starts at 300, so a reset lands 10 over the start
-CAM_BACK_UNITS = 15
-CAM_BACK_DEGREES = 1
 STICK_SECONDS = 1.5
 FINE_PUSH_DP = 15			# of the stick's 60 dp throw
 # a 15 dp push pans about 7% of a 50 dp push's distance on the curve, 18% on a straight line
@@ -140,11 +124,9 @@ WATCH_CLEAR = 55			# and no nearer the spot than this, its footprint clear of th
 WATCH_BUILDING = "AmericaPowerPlant"	# sees the spot for us and takes no sniper's shot
 FIRST_SCIENCE = "SCIENCE_SpyDrone"		# a rank 1, one point USA science: spends the point a general starts with
 QUEUE_UNIT = "AmericaVehicleDozer"		# the command center's one unit, queued for UNITS' CANCEL
-TRAY_BARRACKS = "AmericaBarracks"		# the PC tray's queue: six Rangers then a Missile Defender, past the tray's cells
-TRAY_LAST = "AmericaInfantryMissileDefender"
-TRAY_UPGRADE = "Upgrade_AmericaRangerFlashBangGrenade"	# researched at the barracks, the queue's upgrade on both layouts
-TRAY_HEAD_UPGRADE = "Upgrade_InfantryCaptureBuilding"		# a long research at the queue's head, so nothing finishes mid-drill
-# FORCE and ROUTE (PHONE-HUD-PLAN.md, critic gap 2): a unit on a route this near a point has passed through it
+TRAY_BARRACKS = "AmericaBarracks"		# a far barracks for UNITS' CANCEL ring
+TRAY_UPGRADE = "Upgrade_AmericaRangerFlashBangGrenade"	# researched at that barracks
+# CONTEXT's FORCE and ROUTE (PHONE-HUD-PLAN.md, critic gap 2): a unit on a route this near a point has passed through it
 ROUTE_NEAR = 60
 ROUTE_MARGIN = 25			# and this much nearer the first point than a straight drive to the second passes it
 ROUTE_SECONDS = 30			# the most a humvee is watched driving its two points
@@ -198,8 +180,6 @@ def spawn_selected_humvee(control):
 
 def one_finger(control, width, height):
     failures = 0
-    # first, while the camera still looks at the base: the right side of the screen, clear of the humvee's ground
-    failures += tray_tail_cancels(control, (width * 3 // 4, height // 3))
     spawn_selected_humvee(control)
     point = (width // 4, height // 4)		# open ground: the screen's middle is the command center
 
@@ -208,9 +188,6 @@ def one_finger(control, width, height):
     time.sleep(MOVE_SECONDS)
     ordered = humvee_at(control)
     failures += report("tap orders", apart(start, ordered) > MOVED_UNITS, f"{start} -> {ordered}")
-    # while the camera still looks at the base, the command center in the screen's middle
-    failures += pc_force_and_route(control, width, height)
-    ordered = humvee_at(control)		# where the route left it
 
     camera_before = control.send("status")["camera"]
     pressed_ground = ground(control, *point)
@@ -232,110 +209,12 @@ def one_finger(control, width, height):
                        f"pressed on {pressed_ground}, the finger's end over {under_finger}")
     failures += report("the pan gives no order", apart(ordered, panned) <= MOVED_UNITS, f"{ordered} -> {panned}")
     failures += report("the pan keeps the selection", selected(control) >= 1, f"{selected(control)} selected")
-    failures += pc_packages(control, width, height)
     return failures
 
 
-def pc_key(control, index):
-    """A P3 key's middle from status's pcKeys (CAM, ADD, the vehicles' type key, the strip's first chip), None
-    where it is not up."""
-    box = control.send("status")["pcKeys"][index]
-    return key_middle(box) if box[2] > box[0] else None
-
-
-def pc_packages(control, width, height):
-    """The old PC packages under one finger (PHONE-HUD-PLAN.md, design P3).  A second humvee beside the first, both
-    on the screen (critic gap 15): the vehicles' type key held takes every vehicle of ours; the strip's first chip
-    tapped twice takes every one of its type on the map; ADD tapped arms the Shift latch, again inside 400 ms locks
-    it, again lets it go, and armed it drops after the next tap on the map.  CAM pushed up zooms in, pushed aside
-    turns the camera, and two taps put both back; the height and heading come from status."""
-    failures = 0
-    first = humvee_at(control)
-    control.spawn(0, HUMVEE, 1, first[0] + HUMVEE_OFFSET, first[1])
-    time.sleep(1.5)
-    humvees = len([t for t in control.send("objects 0")["objects"] if t["template"] == HUMVEE])
-
-    before = selected(control)
-    vehicles = pc_key(control, PC_VEHICLES)
-    control.send(f"touch hold 0 {vehicles[0]} {vehicles[1]} {TYPE_HOLD_MS}")
-    time.sleep(1.0)
-    held = selected(control)
-    failures += report("the vehicles key held takes every vehicle", held >= humvees and held > before,
-                       f"{before} -> {held} selected, {humvees} humvees")
-
-    chip = pc_key(control, PC_CHIP)
-    shown = ""
-    if chip is not None:
-        tap(control, chip)
-        time.sleep(0.15)
-        tap(control, chip)
-        time.sleep(1.0)
-        status = control.send("status")
-        shown = status.get("selectedTemplate", "")
-        owned = len([t for t in control.send("objects 0")["objects"] if t["template"] == shown])
-        twice = status["selected"]
-    else:
-        owned = twice = -1
-    failures += report("the first chip tapped twice takes its type on the map", chip is not None and 0 < twice == owned,
-                       f"{twice} selected of {owned} {shown}")
-
-    add = pc_key(control, PC_ADD)
-    latches = []
-    for _ in range(3):
-        if add is not None:
-            tap(control, add)
-        time.sleep(0.25)
-        latches.append(control.send("status")["shiftLatch"])
-    if add is not None:
-        tap(control, add)
-    time.sleep(0.6)
-    armed = control.send("status")["shiftLatch"]
-    tap(control, (width // 4, height // 4))
-    time.sleep(0.6)
-    dropped = control.send("status")["shiftLatch"]
-    failures += report("ADD arms, locks and lets go, armed it drops after one tap",
-                       add is not None and latches == [1, 2, 0] and armed == 1 and dropped == 0,
-                       f"taps {latches}, armed {armed}, after a tap on the map {dropped}")
-
-    cam = pc_key(control, PC_CAM)
-    start = control.send("status")
-    failures += cam_push(control, cam, (0, -cam[1]) if cam else None, "height", lambda a, b: b < a - CAM_ZOOM_UNITS,
-                         "CAM pushed up zooms in")
-    failures += cam_push(control, cam, (CAM_PUSH_PX, 0) if cam else None, "heading",
-                         lambda a, b: abs(b - a) > CAM_TURN_DEGREES, "CAM pushed aside turns")
-    if cam is not None:
-        tap(control, cam)
-        time.sleep(0.15)
-        tap(control, cam)
-    time.sleep(1.0)
-    reset = control.send("status")
-    failures += report("CAM tapped twice puts the height and the turn back",
-                       cam is not None and abs(reset["height"] - start["height"]) < CAM_BACK_UNITS
-                       and abs(reset["heading"] - start["heading"]) < CAM_BACK_DEGREES,
-                       f"height {start['height']} -> {reset['height']}, heading {start['heading']} -> {reset['heading']}")
-    return failures
-
-
-def cam_push(control, cam, push, field, moved, name):
-    """CAM held and pushed by `push` pixels for CAM_HOLD_SECONDS; whether status's `field` moved as `moved` says."""
-    if cam is None:
-        return report(name, False, "no CAM key")
-    before = control.send("status")[field]
-    control.send(f"touch down 0 {cam[0]} {cam[1]}")
-    for step in range(1, PAN_STEPS + 1):
-        control.send(f"touch move 0 {cam[0] + push[0] * step // PAN_STEPS} {cam[1] + push[1] * step // PAN_STEPS}")
-        time.sleep(0.03)
-    time.sleep(CAM_HOLD_SECONDS)
-    control.send("touch up 0")
-    time.sleep(0.5)
-    after = control.send("status")[field]
-    return report(name, moved(before, after), f"{field} {before} -> {after}")
-
-
-def order_keys(control):
-    """FORCE's and ROUTE's [x0, y0, x1, y1, shown, on] from status: the PC layout's keys, and on either layout the
-    mode each puts on (force fire armed, waypoint mode)."""
-    return control.send("status").get("orderKeys") or [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]]
+def waypoint_mode(control):
+    """1 while ROUTE's waypoint mode is on, from status."""
+    return control.send("status").get("waypointMode", 0)
 
 
 KEY_NAMES = ("main", "select", "move", "produce", "context", "powers", "build", "stop", "rally", "stick", "team",
@@ -410,71 +289,6 @@ def went_by_route(start, first, second, near_first, end_off):
             and end_off < ROUTE_NEAR)
 
 
-def pc_force_and_route(control, width, height):
-    """The PC layout's FORCE and ROUTE over the radar's tower, one finger: both show with the humvee selected.  FORCE
-    tapped arms force fire, and a tap on our own command center in the screen's middle sets the humvee on it, which
-    only force fire does, the arm spent; then ROUTE tapped on, two taps on the map lay two points and the humvee
-    drives through the first to the second, where without the route the second tap would have replaced the first;
-    ROUTE tapped again puts it off."""
-    failures = 0
-    humvee = max((t for t in control.send("objects 0")["objects"] if t["template"] == HUMVEE), key=lambda t: t["id"])
-    keys = order_keys(control)
-    failures += report("PC FORCE and ROUTE show for a selected humvee", keys[0][4] == 1 and keys[1][4] == 1, f"{keys}")
-    # the quit menu over the match: both keys go (shown is the test a tap on them passes too), and come back after
-    control.send("key KEY_ESC")
-    time.sleep(1.0)
-    menu = order_keys(control)
-    control.send("key KEY_ESC")
-    time.sleep(1.0)
-    back = order_keys(control)
-    failures += report("PC FORCE and ROUTE stand aside for the quit menu",
-                       menu[0][4] == 0 and menu[1][4] == 0 and back[0][4] == 1 and back[1][4] == 1,
-                       f"menu up {menu}, closed {back}")
-    center = command_center(control)
-    force = key_middle(keys[0])
-    control.send(f"touch hold 0 {force[0]} {force[1]} {TAP_MS}")
-    time.sleep(0.5)
-    armed = order_keys(control)[0][5]
-    control.send(f"touch hold 0 {width // 2} {height // 2} {TAP_MS}")
-    time.sleep(1.5)
-    victim = (unit_by_id(control, humvee["id"]) or {}).get("victim", 0)
-    spent = order_keys(control)[0][5]
-    # a plain tap on open ground beside it calls the fire off, as a player would (not on the humvee itself, which
-    # would only pick it, and not the port's stop, which changes the logic's selected group under the client)
-    control.send(f"touch hold 0 {width * 5 // 16} {height // 5} {TAP_MS}")
-    time.sleep(2.0)
-    failures += report("PC FORCE then a tap fires on our own command center",
-                       center is not None and armed == 1 and victim == center["id"] and spent == 0,
-                       f"armed {armed}, victim {victim} (the command center {center and center['id']}), after {spent}")
-
-    route = key_middle(keys[1])
-    control.send(f"touch hold 0 {route[0]} {route[1]} {TAP_MS}")
-    time.sleep(0.5)
-    on = order_keys(control)[1][5]
-    start = (unit_by_id(control, humvee["id"]) or humvee)
-    start = (start["x"], start["y"])
-    # the humvee stands where the plain tap sent it: straight up from it, then far right of it
-    first_px, second_px = (width * 5 // 16, height // 12), (width * 9 // 16, height // 5)
-    first, second = ground(control, *first_px), ground(control, *second_px)
-    # watched from the first tap: a humvee reaches the first point in about a second.  The second tap past the
-    # double click's time, so it is a tap of its own
-    trail = Trail(control, humvee["id"])
-    control.send(f"touch hold 0 {first_px[0]} {first_px[1]} {TAP_MS}")
-    trail.wait(0.6)
-    control.send(f"touch hold 0 {second_px[0]} {second_px[1]} {TAP_MS}")
-    near_first, end_off = trail.follows(first, second)
-    control.send(f"touch hold 0 {route[0]} {route[1]} {TAP_MS}")
-    time.sleep(0.5)
-    off = order_keys(control)[1][5]
-    if first is None or second is None:
-        return failures + report("PC ROUTE lays a path", False, f"no ground under {first_px} or {second_px}")
-    return failures + report("PC ROUTE lays a path, the humvee through both points",
-                             on == 1 and off == 0 and went_by_route(start, first, second, near_first, end_off),
-                             f"on {on}, off {off}, came {near_first:.0f} from the first point "
-                             f"({off_the_line(start, second, first):.0f} off the straight line), ended {end_off:.0f} from the second; "
-                             f"{start} -> {first} -> {second}")
-
-
 def context_force_and_route(control, stick, context_key, stop_key, main_key, alert_key, dp, width, height):
     """CONTEXT's FORCE and ROUTE, two thumbs.  With the humvee alone selected and our own command center under the
     crosshair, CONTEXT held ends its fan in FORCE, and lifting there sets the humvee on the command center, which
@@ -520,7 +334,7 @@ def context_force_and_route(control, stick, context_key, stop_key, main_key, ale
     start = unit_by_id(control, humvee["id"])
     start = (start["x"], start["y"]) if start else (0, 0)
     route_items = lift_on_last(context_key)
-    on = order_keys(control)[1][5]
+    on = waypoint_mode(control)
     first = ground(control, *middle)
     trail = Trail(control, humvee["id"])
     tap(control, main_key)
@@ -532,7 +346,7 @@ def context_force_and_route(control, stick, context_key, stop_key, main_key, ale
     # off the humvee, which now stands under the crosshair, onto ground again for ROUTE's second lift
     stick_pan(control, stick, (0, -round(50 * dp)), FOCUS_REACH_SECONDS)
     lift_on_last(context_key)
-    off = order_keys(control)[1][5]
+    off = waypoint_mode(control)
     if first is None or second is None:
         failures += report("CONTEXT's ROUTE lays a path", False, "no ground under the crosshair")
     else:
@@ -552,76 +366,6 @@ def line_of(control, building_id):
     owned = control.send("objects 0")
     building = next((thing for thing in owned["objects"] if thing["id"] == building_id), None)
     return (building["queue"] if building else []), owned["money"]
-
-
-def queue_cells(control, holding=True):
-    """The tray's queue cells that show (and with `holding` hold an entry), by number: [(number, (x, y, w, h))],
-    the rect the cameo's window has, which is smaller than its 48 dp key."""
-    cells = []
-    for window in control.send("uitree").get("windows", []):
-        name = window.get("n", "")
-        at = name.rfind("ButtonQueue")
-        if at < 0 or (holding and not window.get("e")) or not name[at + len("ButtonQueue"):].isdigit():
-            continue
-        cells.append((int(name[at + len("ButtonQueue"):]), tuple(window["r"])))
-    return sorted(cells)
-
-
-def tray_tail_cancels(control, spot):
-    """A barracks put down under `spot` and tapped, Capture Building, the tray's cell count of Rangers, a Missile
-    Defender and Flash-Bang Grenades queued in it, three past the tray.  Its last cell stands for the tail: three taps on it take
-    back the upgrade (a cancel of research), the Missile Defender and a Ranger, each time the tail's last entry and
-    the next one standing there after, until the queue fits the tray and every entry has a cell of its own.  The
-    first tap lands in the key's margin above the cameo, which is the key's and not the world's: that tap used to
-    fall through and deselect the barracks."""
-    name = "one finger drains the queue's hidden tail"
-    ground = control.send(f"ground {spot[0]} {spot[1]}").get("ground")
-    if not ground:
-        return report(name, False, f"no ground under {spot}")
-    spawned = control.spawn(0, TRAY_BARRACKS, 1, ground[0], ground[1])
-    time.sleep(1.5)
-    control.send(f"touch hold 0 {spot[0]} {spot[1]} {TAP_MS}")
-    time.sleep(1.0)
-    picked = control.send("status").get("selectedTemplate")
-    barracks = next((thing for thing in control.send("objects 0")["objects"] if thing["template"] == TRAY_BARRACKS), None)
-    if picked != TRAY_BARRACKS or barracks is None:
-        return report(name, False, f"the tap selected {picked!r}, not the barracks ({str(spawned)[:120]})")
-    # a long research at the head holds the line, so no Ranger walks out between the taps
-    head = control.send(f"cmd 0 upgrade {barracks['id']} {TRAY_HEAD_UPGRADE}")
-    time.sleep(0.5)
-    tray = len(queue_cells(control, holding=False))		# an empty queue's tray is hidden, so counted now
-    control.send(f"produce 0 {barracks['id']} {GARRISON_RIDER} {tray}")
-    control.send(f"produce 0 {barracks['id']} {TRAY_LAST} 1")
-    upgrade = control.send(f"cmd 0 upgrade {barracks['id']} {TRAY_UPGRADE}")
-    time.sleep(1.0)
-    expected = [TRAY_UPGRADE, TRAY_LAST, GARRISON_RIDER]
-    steps = []
-    passed = tray > 0
-    for tap, took in enumerate(expected):
-        cells = queue_cells(control)
-        before, _ = line_of(control, barracks["id"])
-        if not cells or len(before) <= tray or before[-1] != took:
-            steps.append(f"tap {tap + 1}: {len(cells)} cells of {tray} for {before} ({str(head)[:80]}, {str(upgrade)[:80]})")
-            passed = False
-            break
-        if SHOTS and tap == 0:
-            control.send("screenshot")		# the tail cell's "+N" badge on the upgrade's cameo
-            time.sleep(0.5)
-        x, y, w, h = cells[-1][1]
-        at =(x + w // 2, y - 3) if tap == 0 else (x + w // 2, y + h // 2)
-        control.send(f"touch hold 0 {at[0]} {at[1]} {TAP_MS}")
-        time.sleep(1.0)
-        after, _ = line_of(control, barracks["id"])
-        # the head may have finished on its own between the reads; the tail is what the tap owes
-        ok = after in (before[:-1], before[1:-1])
-        passed = passed and ok
-        steps.append(f"{len(before)}->{len(after)} took {before[-1]}{'' if ok else ' FAILED'}")
-    after, _ = line_of(control, barracks["id"])
-    shown = queue_cells(control)
-    picked = control.send("status").get("selectedTemplate")
-    fits = len(after) <= tray and len(shown) == len(after)
-    return report(name, passed and fits and picked == TRAY_BARRACKS,
-                  f"{tray} cells, {', '.join(steps)}, then {len(after)} entries on {len(shown)} cells, {picked} still selected")
 
 
 def slide(control, start, goal):

@@ -1196,8 +1196,6 @@ public:  // ********************************************************************
 	/// A production cell takes the camera to its building, or with `cancel` takes the newest of its
 	/// items off that building's queue; one of your own superweapons takes the camera to it
 	Bool handleHudCellClick( const ICoord2D *mouse, Bool cancel );
-	/// the superweapon cells the last pass drew (the phone's clocks under the keel), 0 for none
-	Int superweaponCellsShown( void ) const { return m_superweaponCells; }
 	/// Click on the GG surrender countdown Cancel button or the Match Paused Resume button
 	Bool handleOverlayClick( const ICoord2D *mouse );
 	/// Escape cancels an active GG surrender countdown

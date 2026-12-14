@@ -987,34 +987,11 @@ static void replyStatus( void )
 		pointsKeyBox.lo.x, pointsKeyBox.lo.y, pointsKeyBox.hi.x, pointsKeyBox.hi.y,
 		pointsBadgeBox.lo.x, pointsBadgeBox.lo.y, pointsBadgeBox.hi.x, pointsBadgeBox.hi.y, pointsShown );
 	fan += pointsPiece;
-	// the PC layout's FORCE and ROUTE keys, [x0,y0,x1,y1,shown,on] each, so a drill taps them where they stand and
-	// reads the mode they put on (on the Android layout too: "on" is the mode itself, ROUTE's from its fan)
-	IRegion2D orderKeys[ HUD_PHONE_ORDER_KEYS ];
-	Bool orderShown[ HUD_PHONE_ORDER_KEYS ], orderOn[ HUD_PHONE_ORDER_KEYS ];
-	TouchControls_pcOrderKeys( orderKeys, orderShown, orderOn );
-	fan += ",\"orderKeys\":[";
-	for (Int i = 0; i < HUD_PHONE_ORDER_KEYS; ++i)
-	{
-		char spot[ 96 ];
-		snprintf( spot, sizeof( spot ), "%s[%d,%d,%d,%d,%d,%d]", i ? "," : "", orderKeys[ i ].lo.x, orderKeys[ i ].lo.y,
-			orderKeys[ i ].hi.x, orderKeys[ i ].hi.y, orderShown[ i ] ? 1 : 0, orderOn[ i ] ? 1 : 0 );
-		fan += spot;
-	}
-	fan += "]";
-	// the PC layout's CAM, ADD, vehicles' type key and first chip, [x0,y0,x1,y1] each, and the ADD latch's state
-	IRegion2D drillKeys[ TOUCH_PC_DRILL_KEYS ];
-	TouchControls_pcDrillKeys( drillKeys );
-	fan += ",\"pcKeys\":[";
-	for (Int i = 0; i < TOUCH_PC_DRILL_KEYS; ++i)
-	{
-		char spot[ 80 ];
-		snprintf( spot, sizeof( spot ), "%s[%d,%d,%d,%d]", i ? "," : "", drillKeys[ i ].lo.x, drillKeys[ i ].lo.y,
-			drillKeys[ i ].hi.x, drillKeys[ i ].hi.y );
-		fan += spot;
-	}
-	char latchPiece[ 32 ];
-	snprintf( latchPiece, sizeof( latchPiece ), "],\"shiftLatch\":%d", TouchControls_shiftLatch() );
-	fan += latchPiece;
+	// the modes CONTEXT's FORCE and ROUTE put on, so a drill reads them: force fire armed, waypoint mode
+	char modePiece[ 64 ];
+	snprintf( modePiece, sizeof( modePiece ), ",\"forceArmed\":%d,\"waypointMode\":%d",
+		TheInGameUI != NULL && TheInGameUI->isForceAttackArmed() ? 1 : 0, TheInGameUI != NULL && TheInGameUI->isInWaypointMode() ? 1 : 0 );
+	fan += modePiece;
 	// how many drawables are selected, so a script can tell whether a click on the world reached it
 	sprintf( piece, "{\"ok\":true,\"frame\":%d,\"inGame\":%s,\"screen\":\"%s\",\"options\":%s,\"camera\":[%.1f,%.1f],\"heading\":%.2f,\"height\":%.1f,\"selected\":%d,"
 					 "\"selectedTemplate\":\"%s\",\"fan\":",

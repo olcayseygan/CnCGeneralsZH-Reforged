@@ -720,7 +720,6 @@ Keyboard::Keyboard( void )
 	memset( m_keys, 0, sizeof( m_keys ) );
 	memset( m_keyStatus, 0, sizeof( m_keyStatus ) );
 	m_modifiers = KEY_STATE_NONE;
-	m_touchShift = FALSE;
 	m_shift2Key = KEY_NONE;
 
 	memset( m_keyNames, 0, sizeof( m_keyNames ) );
@@ -987,11 +986,11 @@ WideChar Keyboard::translateKey( WideChar keyCode )
 }  // end translateKey
 
 //-------------------------------------------------------------------------------------------------
-/** returns true if any shift state is pressed, the phone's latched one included */
+/** returns true if any shift state is pressed */
 //-------------------------------------------------------------------------------------------------
 Bool Keyboard::isShift()
 {
-		if( m_touchShift || m_modifiers & KEY_STATE_LSHIFT || m_modifiers & KEY_STATE_RSHIFT || m_modifiers & KEY_STATE_SHIFT2 )
+		if( m_modifiers & KEY_STATE_LSHIFT || m_modifiers & KEY_STATE_RSHIFT || m_modifiers & KEY_STATE_SHIFT2 )
 		{
 			return TRUE;
 		}

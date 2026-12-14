@@ -41,8 +41,6 @@
 #include "GameClient/ControlBar.h"
 #include "GameClient/Display.h"
 #include "GameClient/Drawable.h"
-
-extern IRegion2D ControlBar_wellInset( const IRegion2D &cell, Real k, Int side, Int foot );	// ControlBarLayout.cpp
 #include "GameClient/GameClient.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GameWindow.h"
@@ -207,16 +205,6 @@ void ControlBar::updateMultiSelectStrip( void )
 	//
 	setPortraitByObject( NULL );
 
-	//
-	// The phone's card keeps its portrait in the medallion: the focused type's, with how many of it
-	// are selected, and still no upgrades.  Its tray holds what fits; a selection of more shows the
-	// first ones and the focus keys still reach the rest
-	//
-	// The phone's strip shows each type on a chip of its own, the first HUD_PHONE_STRIP_CHIPS of them; the
-	// focus keys still reach the rest
-	const Bool card = hasSelectionCard();
-	const Int trayCells = HUD_PHONE_STRIP_CHIPS;
-
 	// one cell per selected type with its count; the focused type is the lit one, the rest
 	// wear the darkened overlay state.  A cell is drawn from the portrait art, as large as the
 	// well itself for a one-type selection; the button cameo stretched to that size is a blur
@@ -226,13 +214,13 @@ void ControlBar::updateMultiSelectStrip( void )
 		if( win == NULL )
 			continue;
 
-		if( (Int)i < m_multiSelectGroupCount && ( !card || (Int)i < trayCells ) )
+		if( (Int)i < m_multiSelectGroupCount )
 		{
 			const ThingTemplate *type = m_multiSelectGroupTemplate[ i ];
 			win->winHide( FALSE );
 			win->winSetEnabledImage( 0, type->getSelectedPortraitImage() ? type->getSelectedPortraitImage() : type->getButtonImage() );
 			win->winEnable( (Int)i == m_multiSelectFocus );
-			GadgetButtonSetCount( win, card ? 0 : m_multiSelectGroupSize[ i ] );		// the phone's chip stamps its own
+			GadgetButtonSetCount( win, m_multiSelectGroupSize[ i ] );
 		}
 		else
 			win->winHide( TRUE );
@@ -249,30 +237,6 @@ static void portraitBarTooltip( GameWindow *window, WinInstanceData *instData, U
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The phone tray's queue cell that shows and holds an entry at screen (x, y), or NULL.  The right
-	* HUD stands over the card and so over the queue's window: a tap meant for a cell comes here first.
-	* The hit is the tray's whole 48 dp key (hud.trayCells), not the 5:4 cameo fitted inside it, so a
-	* tap on the key's margin is the cell's too and never falls through to the world. */
-//-------------------------------------------------------------------------------------------------
-static GameWindow *queueCellAt( const HudLayoutRects &hud, Int x, Int y )
-{
-	for( Int i = 0; i < MAX_BUILD_QUEUE_BUTTONS && i < hud.trayCellCount; i++ )
-	{
-		const IRegion2D &key = hud.trayCells[ i ];
-		if( x < key.lo.x || x >= key.hi.x || y < key.lo.y || y >= key.hi.y )
-			continue;
-		AsciiString name;
-		name.format( "ControlBar.wnd:ButtonQueue%02d", i + 1 );
-		GameWindow *cell = TheWindowManager->winGetWindowFromId( NULL, TheNameKeyGenerator->nameToKey( name ) );
-		GameWindow *queue = cell != NULL ? cell->winGetParent() : NULL;
-		if( queue != NULL && !queue->winIsHidden() && !cell->winIsHidden() && TheWindowManager->isEnabled( cell ) )
-			return cell;
-		return NULL;
-	}
-	return NULL;
-}
-
-//-------------------------------------------------------------------------------------------------
 /** The right HUD's input.  A tile that is not the focused type is disabled to wear its darkened
 	* look, so its clicks land here on the parent and never on the tile; the focused tile ignores
 	* them and they come here too.  A press that went down in the world is the selection translator's,
@@ -283,45 +247,12 @@ static GameWindow *queueCellAt( const HudLayoutRects &hud, Int x, Int y )
 //-------------------------------------------------------------------------------------------------
 WindowMsgHandledType ControlBar_portraitBarInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
-	// a phone tray's queue cell under the click: the cell's own press, which takes its entry back (the
-	// last cell, standing for the queue's tail, the last entry)
-	GameWindow *queueCell = NULL;
-	// the phone's strip: a click holds on a chip (a type tile, the portrait) or a queue cell, and between
-	// them it is a command's or the world's
-	if( TheControlBar->hasSelectionCard() && msg >= GWM_LEFT_DOWN && msg <= GWM_RIGHT_DRAG )
-	{
-		HudLayoutRects hud;
-		TheControlBar->getHudLayoutRects( &hud );
-		const Int x = LOLONGTOSHORT( mData1 ), y = HILONGTOSHORT( mData1 );
-		const PhoneStripState &strip = ControlBar_phoneStrip();
-		Bool onChip = FALSE;
-		for( Int i = 0; strip.shown && i < strip.strip.split; i++ )
-		{
-			const IRegion2D &chip = strip.strip.items[ i ];
-			onChip = onChip || ( x >= chip.lo.x && x < chip.hi.x && y >= chip.lo.y && y < chip.hi.y );
-		}
-		queueCell = queueCellAt( hud, x, y );
-		if( !onChip && queueCell == NULL )
-			return MSG_IGNORED;
-	}
-	if( queueCell != NULL && msg == GWM_LEFT_UP && !TheSelectionTranslator->isLeftMouseButtonDown() )
-	{
-		TheControlBar->processContextSensitiveButtonClick( queueCell, GBM_SELECTED );
-		return GameWinBlockInput( window, msg, mData1, mData2 );
-	}
-
 	// the click's own position, which the window manager packed into mData1: the cursor's
 	// (TheMouse's status) is not the click's when one is posted without moving it (the control
 	// socket's click, a replayed input), and a tile under the cursor rather than the click was
 	// never the one meant
 	if( msg == GWM_LEFT_UP && !TheSelectionTranslator->isLeftMouseButtonDown() )
-	{
 		TheControlBar->clickMultiSelectTile( LOLONGTOSHORT( mData1 ), HILONGTOSHORT( mData1 ) );
-		// the phone's chip, cut to its type, takes the rest of that type on the screen, a second tap the map
-		// (the select-matching key's own window); with Shift a chip leaves the selection instead
-		if( TheControlBar->isPhoneLayout() && !TheKeyboard->isShift() )
-			TheMessageStream->appendMessage( GameMessage::MSG_META_SELECT_MATCHING_UNITS );
-	}
 	return GameWinBlockInput( window, msg, mData1, mData2 );
 }
 
@@ -431,9 +362,6 @@ void ControlBar::layoutMultiSelectTiles( Int count )
 	Int cellW = hudSize.x / n;
 	Int cellH = hudSize.y / n;
 
-	// the phone's strip has a chip for each type it shows (updateMultiSelectStrip), laid every frame
-	const Bool card = hasSelectionCard();
-
 	// the tiles' clicks reach the HUD itself, see portraitBarInput
 	m_rightHUDWindow->winSetInputFunc( ControlBar_portraitBarInput );
 
@@ -455,8 +383,6 @@ void ControlBar::layoutMultiSelectTiles( Int count )
 		GameWindow *tile = m_multiSelectTiles[ i ];
 		if( tile == NULL )
 			continue;
-		if( card )
-			continue;	// a chip of the strip each, laid every frame (layoutPhoneStrip)
 		Int col = i % n;
 		Int row = i / n;
 		tile->winSetPosition( col * cellW + 1, row * cellH + 1 );

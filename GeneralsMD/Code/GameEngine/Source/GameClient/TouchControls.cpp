@@ -450,9 +450,7 @@ enum
 	TEXT_CHIP_MORE,		///< the selection chip's +N: kinds selected beyond the portrait's
 	TEXT_LIT_CATEGORY,	///< the wheel's callout: the lit item's category, dim, before its name
 	TEXT_TRAY_CELL,			///< the side's tray: each type cell's "x3", one each
-	TEXT_ORDER_KEY = TEXT_TRAY_CELL + 3,		///< the PC layout's FORCE and ROUTE, one each
-	TEXT_SQUAD_TAB = TEXT_ORDER_KEY + HUD_PHONE_ORDER_KEYS,		///< the PC layout's squad tabs: each one's number, then each one's count
-	TEXT_RADIAL_NAME = TEXT_SQUAD_TAB + 2 * HUD_PHONE_SQUAD_TABS,		///< level one's, then level two's
+	TEXT_RADIAL_NAME = TEXT_TRAY_CELL + 3,		///< level one's, then level two's
 	TEXT_RADIAL_BADGE = TEXT_RADIAL_NAME + 2 * RADIAL_MOST,
 	TEXT_TITLE = TEXT_RADIAL_BADGE + 2 * RADIAL_MOST,
 	TEXT_LIT_TAG, TEXT_LIT_PRICE, TEXT_TITLE_MEASURE,	///< the lit item's tag measured whole, its price, the title's fitting
@@ -473,7 +471,7 @@ const Color SHADOW = GameMakeColor( 0, 0, 0, 255 );
 /// a match on the screen under touch: the science screen and the chat take touch sizes then
 Bool matchShown( void )
 {
-	if (!TouchControls_enabled())		// the PC layout's match is the desktop's but for its bar, messages and science page
+	if (!TouchControls_enabled())		// the PC layout's match is the desktop's
 		return FALSE;
 	if (TheGameLogic == NULL || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame())
 		return FALSE;
@@ -7896,11 +7894,11 @@ void drawOptionsKey( void )
 
 const Real MODE_CHIP_GLASS_DP = 6.0f;		///< hud_touch_android.py's ModeChip: its frame, the glass inside it
 
-/* Apocalypse in the chip's glass, as the PC layout's clock plate draws it (MatchClock.cpp): the wave's mark (the gate's
-	 arrow, the chevrons with no gate named, a skull for a boss) with its countdown in gold right after it, and where the
-	 glass has room the phase's sun, moon or Blood Moon with the time left in it before them.  The marks are the PC
-	 clock's own (Tools/hud_touch_pc.py's Clock* pieces).  It wrote "W1 0:22" before (review 23-2).  FALSE without the
-	 marks or with nothing to show, for the written fallback. */
+/* Apocalypse in the chip's glass: the wave's mark (the gate's arrow, the chevrons with no gate named, a skull for a
+	 boss) with its countdown in gold right after it, and where the glass has room the phase's sun, moon or Blood Moon
+	 with the time left in it before them.  The marks are the touch pieces' Clock* (Tools/hud_touch_pc.py, drawn through
+	 ControlBar_drawTouchPiece).  It wrote "W1 0:22" before (review 23-2).  FALSE without the marks or with nothing to
+	 show, for the written fallback. */
 Bool drawApocalypseChip( const IRegion2D &box )
 {
 	MatchClockState clock;
@@ -8487,7 +8485,7 @@ UnicodeString TouchControls_withoutHotkey( const UnicodeString &label )
 
 IRegion2D TouchControls_focusArea( Int width, Int height )
 {
-	// put back what was laid out before: HudPhoneRibbonSlot asks this from inside the message rows' own layout
+	// put back what was laid out before: a caller may ask from inside a layout of its own
 	const Int savedWidth = theLayoutWidth, savedHeight = theLayoutHeight;
 	theLayoutWidth = width;
 	theLayoutHeight = height;
@@ -8657,479 +8655,6 @@ static Bool pcLayoutLive( void )
 		&& TheTacticalView != NULL && TheInGameUI != NULL && TheInGameUI->getInputEnabled();
 }
 
-static const HudLayoutRects *phoneBarHud( HudLayoutRects &hud );
-
-/// the selection holds something of yours that can shoot, which FORCE is for
-static Bool selectionCanForce( void )
-{
-	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
-	if (selected == NULL || !TheInGameUI->areSelectedObjectsControllable())
-		return FALSE;
-	for (DrawableList::const_iterator it = selected->begin(); it != selected->end(); ++it)
-		if ((*it)->getObject() != NULL && (*it)->getObject()->isAbleToAttack())
-			return TRUE;
-	return FALSE;
-}
-
-/* The PC layout's FORCE and ROUTE (HudLayoutRects::phoneOrderKeys), one finger's Ctrl and Alt.  FORCE arms force
-	 fire for the next tap as the desktop's attack key does (MSG_META_TOGGLE_FORCEATTACK, spent by the tap's order);
-	 ROUTE holds waypoint mode until it is tapped again, so every order goes on the end of the units' list.  Each
-	 shows for a selection it serves, and while it is on, so it can always be put off.  The C look's keys of ours
-	 follow them: the scope opening the big map, the alert, the powers key folding the tray, BUILD, the strip's
-	 page key, ADD (Shift) and CAM, and the squad tabs down the left edge; and while the big map is open, the whole
-	 screen is its key. */
-enum
-{
-	PC_KEY_FORCE, PC_KEY_ROUTE,
-	PC_KEY_SCOPE = HUD_PHONE_ORDER_KEYS, PC_KEY_ALERT, PC_KEY_POWERS, PC_KEY_BUILD, PC_KEY_PAGE, PC_KEY_RELEASE, PC_KEY_SHIFT,
-	PC_KEY_CAM, PC_KEY_BIG_MAP,
-	PC_KEY_SQUAD,		///< the first squad tab, HUD_PHONE_SQUAD_TABS of them
-	PC_KEY_COUNT = PC_KEY_SQUAD + HUD_PHONE_SQUAD_TABS
-};
-enum { SQUAD_TAB_NONE = -1, SQUAD_TAB_PLUS = -2, SQUAD_TAB_MORE = -3 };
-static Int theSquadFirst = 0;		///< the first live squad the tabs show when there are more than tabs
-static Bool pcOrderKeyShown( Int key );
-const Real SQUAD_GLASS_MIDDLE_DP = 26.0f;	///< the number glass's middle on a tab (4 + 44 / 2)
-const Real SQUAD_PLATE_MIDDLE_DP = 57.0f;	///< the count plate's middle (50.5 to 63.5)
-const Int SQUAD_COUNT_MOST = 99;			///< two figures fit the plate
-
-/// the squad each tab stands for: the teams with someone alive in the number keys' order, then a PLUS tab making
-/// the selection the first free team; SQUAD_TAB_NONE past them.  More than the rail holds: the last tab turns the
-/// rest over (SQUAD_TAB_MORE), theSquadFirst the first shown
-static void pcSquadTabs( Int *squads, Int *hidden = NULL )
-{
-	// FIRE and PATH stand in the strip's keys, so the rail keeps every tab whatever is selected
-	HudLayoutRects hud;
-	const Int tabCount = phoneBarHud( hud ) == NULL ? 0 : hud.squadTabCount;
-	for (Int tab = 0; tab < HUD_PHONE_SQUAD_TABS; ++tab)
-		squads[ tab ] = SQUAD_TAB_NONE;
-	Int live[ NUM_HOTKEY_SQUADS + 1 ];
-	Int liveCount = 0;
-	for (Int place = 0; place < NUM_HOTKEY_SQUADS; ++place)
-		if (lookAtTeam( teamAt( place ) ).count > 0)
-			live[ liveCount++ ] = teamAt( place );
-	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
-	if (selected != NULL && !selected->empty() && TheInGameUI->areSelectedObjectsControllable() && firstFreeTeam() >= 0)
-		live[ liveCount++ ] = SQUAD_TAB_PLUS;
-	const Bool turns = liveCount > tabCount && tabCount > 1;
-	const Int room = turns ? tabCount - 1 : tabCount;
-	if (!turns || theSquadFirst >= liveCount)
-		theSquadFirst = 0;
-	Int shown = 0;
-	for (; shown < room && theSquadFirst + shown < liveCount; ++shown)
-		squads[ shown ] = live[ theSquadFirst + shown ];
-	if (hidden != NULL)
-		*hidden = turns ? liveCount - shown : 0;
-	if (turns)
-		squads[ shown ] = SQUAD_TAB_MORE;
-}
-
-/// a strip key of ours (the page key, RELEASE), from the bar's last strip: FALSE while the strip has none
-static Bool pcStripKey( Int kind, IRegion2D *box )
-{
-	const PhoneStripState &state = ControlBar_phoneStrip();
-	for (Int i = 0; state.shown && i < state.strip.count; ++i)
-		if (state.items[ i ].kind == kind)
-		{
-			*box = state.strip.items[ i ];
-			return TRUE;
-		}
-	return FALSE;
-}
-
-/// a key of ours' box on this bar: FALSE when it has none here
-static Bool pcKeyBox( const HudLayoutRects &hud, Int key, IRegion2D *box )
-{
-	switch (key)
-	{
-		case PC_KEY_FORCE: return pcStripKey( PHONE_ITEM_FORCE, box );
-		case PC_KEY_ROUTE: return pcStripKey( PHONE_ITEM_ROUTE, box );
-		case PC_KEY_SCOPE: *box = hud.scopeButton; return TRUE;
-		case PC_KEY_ALERT: *box = hud.alertButton; return TRUE;
-		case PC_KEY_POWERS: *box = hud.powersButton; return TRUE;
-		case PC_KEY_BUILD: *box = hud.buildButton; return TRUE;
-		case PC_KEY_PAGE: return pcStripKey( PHONE_ITEM_PAGE, box );
-		case PC_KEY_RELEASE: return pcStripKey( PHONE_ITEM_RELEASE, box );
-		case PC_KEY_SHIFT: *box = hud.shiftButton; return TRUE;
-		case PC_KEY_CAM: *box = hud.camButton; return TRUE;
-		case PC_KEY_BIG_MAP: *box = boxAt( 0.0f, 0.0f, screenWidthDp() + 1.0f, screenHeightDp() + 1.0f ); return TRUE;
-		default:
-			if (key - PC_KEY_SQUAD >= hud.squadTabCount)
-				return FALSE;
-			*box = hud.squadTabs[ key - PC_KEY_SQUAD ];
-			return TRUE;
-	}
-}
-
-static Bool pcOrderKeyShown( Int key )
-{
-	if (!pcLayoutLive() || laneMatch() || watching())
-		return FALSE;
-	// the quit menu, the general's page, the Tab screen, a mode's window or a message box over the match:
-	// the keys would paint over it and take its taps (the overlay draws after the windows, and this
-	// translator runs before theirs).  controlsLive's own tests: it reads the Android layout's switch, off here
-	if (TheInGameUI->isQuitMenuVisible() || TheControlBar == NULL || TheControlBar->isPurchaseScienceVisible()
-			|| Diplomacy_isShown() || modeWindowShown() || TheWindowManager->winGetModalWindow() != NULL)
-	{
-		// the big map closes under it, so it does not pop back when it goes
-		theBigMapOpen = FALSE;
-		return FALSE;
-	}
-	// the big map stands over everything, alone
-	if (theBigMapOpen)
-		return key == PC_KEY_BIG_MAP;
-	switch (key)
-	{
-		case PC_KEY_FORCE: return TheInGameUI->isForceAttackArmed() || selectionCanForce();
-		case PC_KEY_ROUTE: return TheInGameUI->isInWaypointMode() || selectionMoves();
-		case PC_KEY_BIG_MAP: return FALSE;
-		case PC_KEY_SCOPE: case PC_KEY_ALERT: case PC_KEY_POWERS: case PC_KEY_BUILD: case PC_KEY_PAGE: case PC_KEY_RELEASE:
-		case PC_KEY_SHIFT: case PC_KEY_CAM:
-			return TRUE;
-		default:
-		{
-			Int squads[ HUD_PHONE_SQUAD_TABS ];
-			pcSquadTabs( squads );
-			return squads[ key - PC_KEY_SQUAD ] != SQUAD_TAB_NONE;
-		}
-	}
-}
-
-static Bool pcOrderKeyOn( Int key )
-{
-	return key == PC_KEY_FORCE ? TheInGameUI->isForceAttackArmed() : TheInGameUI->isInWaypointMode();
-}
-
-/// the shown order key under a pixel, -1 for none
-static Int pcOrderKeyAt( Int x, Int y )
-{
-	HudLayoutRects hud;
-	if (!pcLayoutLive() || phoneBarHud( hud ) == NULL)
-		return -1;
-	for (Int key = 0; key < PC_KEY_COUNT; ++key)
-	{
-		IRegion2D box;
-		if (pcKeyBox( hud, key, &box ) && inside( box, x, y ) && pcOrderKeyShown( key ))
-			return key;
-	}
-	return -1;
-}
-
-/// the builders of yours, for BUILD
-static void collectBuilder( Object *obj, void *userData )
-{
-	if (obj->isKindOf( KINDOF_DOZER ) && !obj->isEffectivelyDead() && obj->getDrawable() != NULL && obj->getContainedBy() == NULL)
-		((DrawableList *)userData)->push_back( obj->getDrawable() );
-}
-
-/// BUILD: a builder selected, so the strip shows what it puts up; again, the next one
-static void selectNextBuilder( void )
-{
-	DrawableList builders;
-	ThePlayerList->getLocalPlayer()->iterateObjects( collectBuilder, &builders );
-	if (builders.empty())
-		return;
-	Drawable *now = TheInGameUI->getSelectCount() == 1 ? TheInGameUI->getFirstSelectedDrawable() : NULL;
-	DrawableList::const_iterator it = std::find( builders.begin(), builders.end(), now );
-	Drawable *next = it == builders.end() || ++it == builders.end() ? builders.front() : *it;
-	DrawableList chosen;
-	chosen.push_back( next );
-	selectOnly( chosen );
-}
-
-/* ADD, the desktop's Shift for one finger.  A tap arms it for the next action: a tap or a box adds to the
-	 selection, a build key queues five, a structure lays a row.  A second tap within SHIFT_LOCK_MS locks it on
-	 until a third; a tap on a lit key puts it off.  Shift is the keyboard's own state (Keyboard::setTouchShift)
-	 and the add to the selection the Shift key's prefer selection mode, so everything reads it as the desktop
-	 does.  An armed ADD lets go the client frame after the next lift anywhere else, once the selection
-	 translator has had it; a structure on the cursor keeps it for the tap that sets the structure down. */
-const UnsignedInt SHIFT_LOCK_MS = 400;
-static Int theShiftLatch = TOUCH_SHIFT_OFF;
-static UnsignedInt theShiftArmedMs = 0;
-static UnsignedInt theShiftDropFrame = 0;		///< the client frame an armed ADD lets go on, 0 for none due
-static Bool theShiftPlacingAtLift = FALSE;	///< a structure was on the cursor at that lift: the lift set it down
-
-static void setShiftLatch( Int latch )
-{
-	theShiftLatch = latch;
-	theShiftDropFrame = 0;
-	theShiftPlacingAtLift = FALSE;
-	TheKeyboard->setTouchShift( latch != TOUCH_SHIFT_OFF );
-	TheInGameUI->setPreferSelectionMode( latch != TOUCH_SHIFT_OFF );
-}
-
-static void tapShiftKey( void )
-{
-	const UnsignedInt now = Clock_Milliseconds();
-	if (theShiftLatch == TOUCH_SHIFT_OFF)
-	{
-		setShiftLatch( TOUCH_SHIFT_ARMED );
-		theShiftArmedMs = now;
-	}
-	else if (theShiftLatch == TOUCH_SHIFT_ARMED && now - theShiftArmedMs <= SHIFT_LOCK_MS)
-		setShiftLatch( TOUCH_SHIFT_LOCKED );
-	else
-		setShiftLatch( TOUCH_SHIFT_OFF );
-}
-
-/// once a frame tick: ADD off with the selection gone, the mode cleared (a lost focus) or its action spent
-static void followShiftLatch( void )
-{
-	if (theShiftLatch == TOUCH_SHIFT_OFF)
-		return;
-	if (!pcLayoutLive() || !TheInGameUI->isInPreferSelectionMode() || TheInGameUI->getSelectCount() == 0)
-	{
-		setShiftLatch( TOUCH_SHIFT_OFF );
-		return;
-	}
-	if (theShiftLatch != TOUCH_SHIFT_ARMED || theShiftDropFrame == 0 || TheGameClient->getFrame() < theShiftDropFrame)
-		return;
-	// the lift that picked a structure keeps ADD for the tap that sets it down; the tap that set one down (the
-	// queue's Shift keeps the next one on the cursor) spends it
-	if (TheInGameUI->getPendingPlaceType() != NULL && !theShiftPlacingAtLift)
-		theShiftDropFrame = 0;
-	else
-		setShiftLatch( TOUCH_SHIFT_OFF );
-}
-
-Int TouchControls_shiftLatch( void )
-{
-	return theShiftLatch;
-}
-
-/* CAM, the camera's spring in the right pod (Android's ZOOM and TURN sliders in one key).  The push is the
-	 finger's way from where it went down over CAM_TRAVEL_DP, the key's middle to the screen's top, so a full push
-	 in is in reach of a key that stands at the top; the axis the push first takes past
-	 the dead middle is the one it drives until the lift: up zooms in and down out, across turns, each at a rate
-	 in proportion to the push (the sliders' own rates).  Two taps put the default zoom and heading back. */
-const Real CAM_TRAVEL_DP = 32.0f;
-enum { CAM_AXIS_NONE, CAM_AXIS_ZOOM, CAM_AXIS_TURN };
-struct CamHold { Bool held; ICoord2D from; ICoord2D at; Int axis; UnsignedInt since; UnsignedInt tick; };
-static CamHold theCam = { FALSE, { 0, 0 }, { 0, 0 }, CAM_AXIS_NONE, 0, 0 };
-static UnsignedInt theCamTapAt = 0;
-
-/// the push across (turn right) and up (zoom in), -1 to 1 each
-static void camPushes( Real *across, Real *up )
-{
-	const Real travel = (Real)max( 1, px( CAM_TRAVEL_DP ) );
-	*across = max( -1.0f, min( 1.0f, (theCam.at.x - theCam.from.x) / travel ) );
-	*up = max( -1.0f, min( 1.0f, (theCam.from.y - theCam.at.y) / travel ) );
-}
-
-Bool TouchControls_camPush( Real *push, Int *axis )
-{
-	*push = 0.0f;
-	*axis = theCam.axis;
-	if (!theCam.held)
-		return FALSE;
-	Real across, up;
-	camPushes( &across, &up );
-	*push = theCam.axis == CAM_AXIS_TURN ? across : theCam.axis == CAM_AXIS_ZOOM ? up : 0.0f;
-	return TRUE;
-}
-
-static void holdCam( const ICoord2D &at )
-{
-	theCam.held = TRUE;
-	theCam.from = theCam.at = at;
-	theCam.axis = CAM_AXIS_NONE;
-	theCam.since = theCam.tick = Clock_Milliseconds();
-}
-
-/// once a frame tick while CAM is held: the axis taken, then the camera moved for the time since the last
-static void followCam( void )
-{
-	if (!theCam.held)
-		return;
-	Real across, up;
-	camPushes( &across, &up );
-	if (theCam.axis == CAM_AXIS_NONE && max( fabsf( across ), fabsf( up ) ) > SLIDER_DEAD)
-		theCam.axis = fabsf( up ) >= fabsf( across ) ? CAM_AXIS_ZOOM : CAM_AXIS_TURN;
-	const UnsignedInt now = Clock_Milliseconds();
-	const Real seconds = min( 100u, now - theCam.tick ) / 1000.0f;
-	theCam.tick = now;
-	const Real push = theCam.axis == CAM_AXIS_ZOOM ? up : across;
-	const Real beyond = fabsf( push ) - SLIDER_DEAD;
-	if (theCam.axis == CAM_AXIS_NONE || beyond <= 0.0f)
-		return;
-	const Real rate = (push < 0.0f ? -1.0f : 1.0f) * beyond / (1.0f - SLIDER_DEAD);
-	if (theCam.axis == CAM_AXIS_ZOOM)
-		TheTacticalView->zoomIn( rate * ZOOM_STEPS_PER_SECOND * seconds );
-	else
-		TheTacticalView->setAngle( TheTacticalView->getAngle() + rate * TURN_RADIANS_PER_SECOND * seconds );
-}
-
-/// CAM let go: a short still press is a tap, and a second tap soon after the first puts the default view back
-static void liftCam( void )
-{
-	if (!theCam.held)
-		return;
-	theCam.held = FALSE;
-	const UnsignedInt now = Clock_Milliseconds();
-	const Bool tap = theCam.axis == CAM_AXIS_NONE && now - theCam.since <= SLIDER_TAP_MS;
-	theCam.axis = CAM_AXIS_NONE;
-	if (!tap)
-		return;
-	if (theCamTapAt != 0 && now - theCamTapAt <= SLIDER_AGAIN_MS)
-	{
-		TheTacticalView->setZoomToStart( FALSE );		// the height the match opened at
-		TheTacticalView->setAngleAndPitchToDefault();
-		theCamTapAt = 0;
-		return;
-	}
-	theCamTapAt = now;
-}
-
-/// while CAM is held, its dial hangs under it (hud_touch_pc.py's cam_dial): a puck at the well's middle that runs
-/// with the push along the axis taken, up the well for in and across it for the turn
-const Real CAM_DIAL_DP = 96.0f;
-const Real CAM_DIAL_GAP_DP = 0.0f;		///< the dial hangs flush from the pod's foot, its top edge square
-const Real CAM_PUCK_DP = 28.0f;
-const Real CAM_PUCK_RUN_DP = 30.0f;		///< the puck's middle from the well's at a full push
-static void drawCamDial( const HudLayoutRects &hud )
-{
-	Real push = 0.0f;
-	Int axis = CAM_AXIS_NONE;
-	if (!TouchControls_camPush( &push, &axis ))
-		return;
-	const Int middleX = (hud.camButton.lo.x + hud.camButton.hi.x) / 2;
-	const Int dialTop = hud.phoneGeneralPlate.hi.y + px( CAM_DIAL_GAP_DP );
-	ControlBar_drawTouchPiece( "CamDial", middleX - px( CAM_DIAL_DP / 2.0f ), dialTop );
-	const Int run = REAL_TO_INT( push * px( CAM_PUCK_RUN_DP ) );
-	const Int puckX = middleX + (axis == CAM_AXIS_TURN ? run : 0);
-	const Int puckY = dialTop + px( CAM_DIAL_DP / 2.0f ) - (axis == CAM_AXIS_ZOOM ? run : 0);
-	ControlBar_drawTouchPiece( axis == CAM_AXIS_NONE ? "CamPuck" : "CamPuckL", puckX - px( CAM_PUCK_DP / 2.0f ), puckY - px( CAM_PUCK_DP / 2.0f ) );
-}
-
-/// a key of ours tapped at (x, y): the desktop's own messages and the bar's own switches
-static void pressPcOrderKey( Int key, Int x, Int y )
-{
-	switch (key)
-	{
-		case PC_KEY_SHIFT:		// dark with nothing selected: nothing to add to
-			if (TheInGameUI->getSelectCount() > 0)
-				tapShiftKey();
-			return;
-		case PC_KEY_CAM: return;		// liftCam's
-		case PC_KEY_FORCE: TheMessageStream->appendMessage( GameMessage::MSG_META_TOGGLE_FORCEATTACK ); return;
-		case PC_KEY_ROUTE:
-			TheMessageStream->appendMessage( TheInGameUI->isInWaypointMode() ? GameMessage::MSG_META_END_WAYPOINTS : GameMessage::MSG_META_BEGIN_WAYPOINTS );
-			return;
-		case PC_KEY_SCOPE: theBigMapOpen = TRUE; return;
-		case PC_KEY_ALERT: TheMessageStream->appendMessage( GameMessage::MSG_META_VIEW_LAST_RADAR_EVENT ); return;
-		case PC_KEY_POWERS: TheControlBar->togglePhonePowers(); return;
-		case PC_KEY_BUILD: selectNextBuilder(); return;
-		case PC_KEY_PAGE: TheControlBar->turnPhoneStripPage(); return;
-		case PC_KEY_RELEASE: TheInGameUI->deselectAllDrawables(); return;
-		case PC_KEY_BIG_MAP:
-		{
-			// on the map the camera goes there, off it the dark; either way the map closes
-			const ICoord2D at = { x, y };
-			if (inside( bigMapBox(), x, y ))
-				lookAtMinimap( bigMapBox(), at, TRUE );
-			theBigMapOpen = FALSE;
-			return;
-		}
-		default:
-		{
-			Int squads[ HUD_PHONE_SQUAD_TABS ];
-			pcSquadTabs( squads );
-			const Int squad = squads[ key - PC_KEY_SQUAD ];
-			if (squad == SQUAD_TAB_MORE)
-				theSquadFirst += key - PC_KEY_SQUAD;		// the next tabs' worth; pcSquadTabs wraps it
-			else if (squad == SQUAD_TAB_PLUS)
-				makeTeam();
-			else if (squad >= 0)
-				pickTeam( squad, theLitTeam == squad );		// a second tap on the lit team takes the camera there
-			return;
-		}
-	}
-}
-
-/// the squad tabs down the left edge on their rail, the lit one raised, each with its number and its count
-static void drawPcSquads( const HudLayoutRects &hud )
-{
-	Int squads[ HUD_PHONE_SQUAD_TABS ];
-	Int hidden = 0;
-	pcSquadTabs( squads, &hidden );
-	Int shown = 0;
-	while (shown < hud.squadTabCount && squads[ shown ] != SQUAD_TAB_NONE)
-		++shown;
-	if (shown == 0 || !pcOrderKeyShown( PC_KEY_SQUAD ))
-		return;
-	const Int railX = hud.squadRail.lo.x;
-	const Int firstTab = hud.squadTabs[ 0 ].lo.y, pitch = hud.squadTabCount > 1 ? hud.squadTabs[ 1 ].lo.y - firstTab : px( 64.0f );
-	ControlBar_drawTouchPiece( "SquadRailT", railX, hud.squadRail.lo.y );
-	for (Int tab = 0; tab < shown; ++tab)
-		ControlBar_drawTouchPiece( "SquadRailC", railX, firstTab + tab * pitch );
-	ControlBar_drawTouchPiece( "SquadRailB", railX, firstTab + shown * pitch );
-	for (Int tab = 0; tab < shown; ++tab)
-	{
-		const IRegion2D &box = hud.squadTabs[ tab ];
-		const Int squad = squads[ tab ];
-		// the make-a-squad tab: an empty dashed slot with the number the selection would take, dim
-		if (squad == SQUAD_TAB_PLUS)
-		{
-			ControlBar_drawTouchPiece( "SquadPlus", box.lo.x, box.lo.y );
-			UnicodeString next;
-			next.format( u"%d", firstFreeTeam() );
-			drawText( TEXT_SQUAD_TAB + tab, next, 26.0f, box.lo.x + px( SQUAD_GLASS_MIDDLE_DP ), (box.lo.y + box.hi.y) / 2, ALIGN_MIDDLE,
-								ALIGN_MIDDLE, GameMakeColor( 150, 150, 150, 200 ) );
-			continue;
-		}
-		// the number large in the tab's glass, the count in its plate (hud_touch_pc.py's squad_tab); the turning tab
-		// an empty socket with the squads it hides
-		const Bool more = squad == SQUAD_TAB_MORE;
-		ControlBar_drawTouchPiece( more ? "SquadE" : squad == theLitTeam ? "SquadL" : "Squad", box.lo.x, box.lo.y );
-		UnicodeString number, count;
-		if (more)
-			number.format( u"+%d", hidden );
-		else
-		{
-			number.format( u"%d", squad );
-			count.format( u"%d", MIN( lookAtTeam( squad ).count, SQUAD_COUNT_MOST ) );
-		}
-		const Int middle = (box.lo.y + box.hi.y) / 2;
-		drawText( TEXT_SQUAD_TAB + tab, number, more ? 20.0f : 26.0f, box.lo.x + px( SQUAD_GLASS_MIDDLE_DP ), middle, ALIGN_MIDDLE, ALIGN_MIDDLE, WHITE );
-		if (!more)
-			drawText( TEXT_SQUAD_TAB + HUD_PHONE_SQUAD_TABS + tab, count, 13.0f, box.lo.x + px( SQUAD_PLATE_MIDDLE_DP ), middle, ALIGN_MIDDLE, ALIGN_MIDDLE, WHITE );
-	}
-}
-
-/// FIRE and PATH: drawn by the bar as two of the strip's keys (W3DControlBar's drawPhoneStrip), their boxes the
-/// strip's last; a key the strip has no slot for yet answers an empty box
-Int TouchControls_pcOrderKeys( IRegion2D *keys, Bool *shown, Bool *on )
-{
-	HudLayoutRects hud;
-	const Bool bar = TheControlBar != NULL && phoneBarHud( hud ) != NULL;
-	Int count = 0;
-	for (Int key = 0; key < HUD_PHONE_ORDER_KEYS; ++key)
-	{
-		keys[ key ] = IRegion2D();
-		if (bar)
-			pcKeyBox( hud, key, &keys[ key ] );
-		shown[ key ] = bar && pcOrderKeyShown( key );
-		on[ key ] = TheInGameUI != NULL && pcOrderKeyOn( key );
-		count += shown[ key ] ? 1 : 0;
-	}
-	return count;
-}
-
-void TouchControls_pcDrillKeys( IRegion2D *boxes )
-{
-	for (Int i = 0; i < TOUCH_PC_DRILL_KEYS; ++i)
-		boxes[ i ] = IRegion2D();
-	HudLayoutRects hud;
-	if (TheControlBar == NULL || phoneBarHud( hud ) == NULL)
-		return;
-	boxes[ TOUCH_PC_DRILL_CAM ] = hud.camButton;
-	pcKeyBox( hud, PC_KEY_SHIFT, &boxes[ TOUCH_PC_DRILL_ADD ] );
-	boxes[ TOUCH_PC_DRILL_VEHICLES ] = hud.selectKeys[ 2 ];		// Army, Infantry, Vehicle, Aircraft
-	const PhoneStripState &state = ControlBar_phoneStrip();
-	if (state.shown && state.strip.split > 0)
-		boxes[ TOUCH_PC_DRILL_CHIP ] = state.strip.items[ 0 ];
-}
-
 /* The mouse's press on the map in the PC layout, the whole game under one finger: a tap is a left click,
 	 a drag the box, and held still TOUCH_LONG_PRESS_MS the finger becomes the right button there (the
 	 window system does the same over its windows).  Lifted where it was held it is the right click, the
@@ -9142,7 +8667,6 @@ struct PcPress
 	Bool clickOwed; Bool panning; Bool panGroundFound; Coord3D panGround; Coord3D panCamera; ICoord2D panAt;
 };
 static PcPress thePcPress = { FALSE, FALSE, FALSE, FALSE, { 0, 0 }, 0, 0, FALSE, FALSE, FALSE, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0 } };
-static Int thePcOrderKey = -1;		///< the order key a finger went down on, -1 for none
 
 static void appendPcRightButton( GameMessage::Type type, const ICoord2D &at, UnsignedInt time )
 {
@@ -9228,9 +8752,7 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 				}
 				pcLongPress();
 				followPcPan();		// the camera drawn since the last move settles the ground under the finger
-				followCam();
 			}
-			followShiftLatch();
 			return KEEP_MESSAGE;
 
 		case GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN:
@@ -9238,17 +8760,9 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 		{
 			const ICoord2D &at = msg->getArgument( 0 )->pixel;
 			pcRightLift( at );		// a lift that never came lets the right button go first
-			theCam.held = FALSE;		// and CAM's, so its dial never stays up
-			theCam.axis = CAM_AXIS_NONE;
 			thePcPress.down = FALSE;
 			thePcPress.clickOwed = thePcPress.panning = FALSE;
 			if (GeneralsExpPoints_touchBack( at.x, at.y, TRUE ))
-				return DESTROY_MESSAGE;
-			// a key of ours: the key's, never the map's, acting as the finger lifts on it; CAM from the press on
-			thePcOrderKey = pcOrderKeyAt( at.x, at.y );
-			if (thePcOrderKey == PC_KEY_CAM)
-				holdCam( at );
-			if (thePcOrderKey >= 0)
 				return DESTROY_MESSAGE;
 			if (!pcLayoutLive() || TheWindowManager->getWindowUnderCursor( at.x, at.y ) != NULL)
 				return KEEP_MESSAGE;
@@ -9264,12 +8778,6 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 		case GameMessage::MSG_RAW_MOUSE_LEFT_DRAG:
 		{
 			const ICoord2D &at = msg->getArgument( 0 )->pixel;
-			if (thePcOrderKey >= 0)
-			{
-				if (thePcOrderKey == PC_KEY_CAM)
-					theCam.at = at;
-				return msg->getType() == GameMessage::MSG_RAW_MOUSE_LEFT_DRAG ? DESTROY_MESSAGE : KEEP_MESSAGE;
-			}
 			if (thePcPress.down && (abs( at.x - thePcPress.at.x ) > TouchUI_tapSlop() || abs( at.y - thePcPress.at.y ) > TouchUI_tapSlop()))
 				thePcPress.moved = TRUE;
 			// the held finger drawn away: no click, the pan
@@ -9294,25 +8802,6 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 			const ICoord2D &at = msg->getArgument( 0 )->pixel;
 			if (GeneralsExpPoints_touchBack( at.x, at.y, FALSE ))
 				return DESTROY_MESSAGE;
-			// any lift but on ADD or CAM spends an armed ADD, the frame after this one's translators had it
-			const Int pressed = thePcOrderKey;
-			if (theShiftLatch == TOUCH_SHIFT_ARMED && pressed != PC_KEY_SHIFT && pressed != PC_KEY_CAM)
-			{
-				theShiftDropFrame = TheGameClient->getFrame() + 1;
-				theShiftPlacingAtLift = TheInGameUI->getPendingPlaceType() != NULL;
-			}
-			if (pressed >= 0)
-			{
-				thePcOrderKey = -1;
-				if (pressed == PC_KEY_CAM)
-				{
-					theCam.at = at;
-					liftCam();
-				}
-				else if (pcOrderKeyAt( at.x, at.y ) == pressed)
-					pressPcOrderKey( pressed, at.x, at.y );
-				return DESTROY_MESSAGE;
-			}
 			const Bool held = grabOf( TOUCH_POINTER_MOUSE ) != NULL || (thePcPress.down && thePcPress.taken);
 			pcRightLift( at );
 			payPcClick();
@@ -9342,7 +8831,7 @@ Bool TouchControls_pointerDown( Int64 id, Int x, Int y )
 	if (pcLayout())
 	{
 		if (!pcLayoutLive() || grabOf( id ) != NULL || theGrabCount >= MAX_GRABS
-				|| TheWindowManager->getWindowUnderCursor( x, y ) != NULL || pcOrderKeyAt( x, y ) >= 0)
+				|| TheWindowManager->getWindowUnderCursor( x, y ) != NULL)
 			return FALSE;
 		addMapFinger( id, x, y );
 		return grabOf( id ) != NULL;
@@ -9629,27 +9118,6 @@ Bool TouchControls_openColumns( Int *left, Int *right )
 	return *right > *left;
 }
 
-/* The PC layout's bar on a phone (HudLayoutForPhone) while the message rows are laid out for it, else NULL:
-	 the rows then go under the money's glass, centred and clear of the bar's top keys, MESSAGE_ROWS of them. */
-static const HudLayoutRects *thePhoneHud = NULL;
-static Bool thePhoneClockLaidOut = FALSE;		///< TouchControls_phoneMessageRows' word that Apocalypse's clock is up
-
-/// Apocalypse's clock on the PC layout's bar (HudPhoneRibbonSlot), which the message rows keep clear of; FALSE without it
-static Bool phoneClockPlate( IRegion2D &plate )
-{
-	const Bool shown = thePhoneClockLaidOut || ( MatchClock_wanted() && !watching() );
-	return thePhoneHud != NULL && shown && HudPhoneRibbonSlot( *thePhoneHud, &plate );
-}
-
-/// the PC layout's bar as it stands now, in `hud`; NULL while the match is not on that bar
-static const HudLayoutRects *phoneBarHud( HudLayoutRects &hud )
-{
-	if (TheControlBar == NULL || !TheControlBar->isPhoneLayout())
-		return NULL;
-	TheControlBar->getHudLayoutRects( &hud );
-	return hud.phone ? &hud : NULL;
-}
-
 /* The span of rows y0 to y1 centred on `middle` inside left to right, `clear` off every box beside it,
 	 narrowed to the same width each side; FALSE when a box stands across the middle there or the span is
 	 under MESSAGE_LEAST */
@@ -9678,19 +9146,6 @@ static Bool spanBetween( const IRegion2D *boxes, Int count, Int y0, Int y1, Int 
 	 stand at the band's left side instead */
 static Int messageTop( void )
 {
-	if (thePhoneHud != NULL)
-	{
-		// under the superweapon clocks when they hang from the keel (HudPhoneClockLayout)
-		IRegion2D clock[ HUD_PHONE_CLOCK_CELLS ], window[ HUD_PHONE_CLOCK_CELLS ], label[ HUD_PHONE_CLOCK_CELLS ];
-		const Int clocks = TheInGameUI != NULL ? TheInGameUI->superweaponCellsShown() : 0;
-		Int foot = HudPhoneClockLayout( *thePhoneHud, powerless(), clocks, clock, window, label ) > 0 ? clock[ 0 ].hi.y
-			: thePhoneHud->phoneTopMoney.hi.y;
-		// and under Apocalypse's clock where it hangs in the ribbon beside the keel, taller than the keel
-		IRegion2D plate;
-		if( phoneClockPlate( plate ) && plate.lo.y < thePhoneHud->phoneTopMoney.hi.y )
-			foot = max( foot, plate.hi.y );
-		return foot + px( MESSAGE_CLEAR );
-	}
 	const Bool live = matchShown();
 	Int foot = topRightPlate().hi.y;
 	if (live && laneMatch())
@@ -9706,12 +9161,10 @@ static Int messageTop( void )
 }
 
 /// the lowest pixel a message row reaches: the focus area's top or MESSAGE_LEAST_ROWS rows down, whichever is
-/// lower, and over the open chat line where that stands higher; on the PC layout's bar MESSAGE_ROWS rows down
+/// lower, and over the open chat line where that stands higher
 Int messageFoot( void )
 {
 	const Int top = messageTop();
-	if (thePhoneHud != NULL)
-		return min( top + MESSAGE_ROWS * px( MESSAGE_PITCH ), thePhoneHud->play.hi.y - px( MESSAGE_CLEAR ) );
 	Int foot = max( focusArea().lo.y, top + MESSAGE_LEAST_ROWS * px( MESSAGE_PITCH ) );
 	if (matchShown() && IsInGameChatActive())
 	{
@@ -9734,34 +9187,8 @@ Bool messageSpan( Int y0, Int y1, Int &left, Int &right )
 	left = px( SAFE_SIDE + leftShift() );
 	right = screenPixelsWide() - px( SAFE_SIDE + rightShift() );
 	const Int middle = screenPixelsWide() / 2;
-	IRegion2D boxes[ 8 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS + HUD_PHONE_SQUAD_TABS ];
+	IRegion2D boxes[ 9 ];
 	Int count = 0;
-	if (thePhoneHud != NULL)
-	{
-		// the PC layout's ribbon: the two pods in the top corners with the keel between, and the type row on
-		// the tower; the pods stand on the safe area's edges, so the rows keep between them
-		const HudLayoutRects &hud = *thePhoneHud;
-		left = hud.phoneMenuPlate.lo.x;
-		right = max( hud.phoneGeneralPlate.hi.x, hud.workerButton.hi.x );
-		boxes[ count++ ] = hud.phoneMenuPlate;
-		boxes[ count++ ] = hud.phoneGeneralPlate;
-		boxes[ count++ ] = hud.shiftButton;
-		boxes[ count++ ] = hud.workerButton;
-		boxes[ count++ ] = hud.phoneTopMoney;
-		// the squad tabs too, whether a team stands on them or not
-		for (Int i = 0; i < hud.squadTabCount; ++i)
-			boxes[ count++ ] = hud.squadTabs[ i ];
-		for (Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i)
-			boxes[ count++ ] = hud.selectKeys[ i ];
-		// FORCE and ROUTE kept clear whether they show or not, so the rows never hop with the selection
-		for (Int i = 0; i < HUD_PHONE_ORDER_KEYS; ++i)
-			boxes[ count++ ] = hud.phoneOrderKeys[ i ];
-		// Apocalypse's clock, in the ribbon or (16:9 with chat) hung from the left pod beside the squads
-		IRegion2D plate;
-		if (phoneClockPlate( plate ))
-			boxes[ count++ ] = plate;
-		return spanBetween( boxes, count, y0, y1, middle, clear, left, right );
-	}
 	// SOHBET's place is kept clear whether or not this match has it, so the rows never hop
 	boxes[ count++ ] = chatKey();
 	boxes[ count++ ] = optionsBox();
@@ -9820,32 +9247,9 @@ Int TouchControls_messageRows( Int width, Int height, IRegion2D *rows, Int most 
 	return count;
 }
 
-Int TouchControls_phoneMessageRows( Int width, Int height, const HudLayoutRects &hud, IRegion2D *rows, Int most, Bool matchClock )
-{
-	theLayoutWidth = width;
-	theLayoutHeight = height;
-	thePhoneHud = &hud;
-	thePhoneClockLaidOut = matchClock;
-	const Int count = messageRows( rows, most );
-	thePhoneClockLaidOut = FALSE;
-	thePhoneHud = NULL;
-	theLayoutWidth = theLayoutHeight = 0;
-	return count;
-}
-
-Bool TouchControls_drawsMessages( void )
-{
-	HudLayoutRects hud;
-	return TouchControls_enabled() || phoneBarHud( hud ) != NULL;
-}
-
 Int TouchControls_messageFoot( void )
 {
-	HudLayoutRects hud;
-	thePhoneHud = TouchControls_enabled() ? NULL : phoneBarHud( hud );
-	const Int foot = messageFoot();
-	thePhoneHud = NULL;
-	return foot;
+	return messageFoot();
 }
 
 /// a chat line's "[name] words" apart, its leading tags ("[ADMIN] [name]") joined into the name; FALSE, with
@@ -9980,10 +9384,7 @@ void TouchControls_drawMessages( const UnicodeString *lines, const Color *colour
 	if (theBigMapOpen)
 		return;
 	IRegion2D rows[ MESSAGE_ROWS ];
-	HudLayoutRects hud;
-	thePhoneHud = TouchControls_enabled() ? NULL : phoneBarHud( hud );
 	const Int rowCount = messageRows( rows, MESSAGE_ROWS );
-	thePhoneHud = NULL;
 	if (rowCount == 0)
 		return;
 	Int shown = min( count, rowCount );
@@ -10064,24 +9465,6 @@ void TouchControls_draw( void )
 		GeneralsExpPoints_touchLayout( area, dp );
 		if (IsInGameChatActive())
 			InGameChat_touchLayout( chatBar(), dp );
-	}
-	else if (TheControlBar != NULL && TheControlBar->isPhoneLayout())
-		GeneralsExpPoints_touchLayout( IRegion2D(), dpPixels() );	// the page fills the screen; it reads no area
-	if (pcLayoutLive())
-	{
-		noticeSide();		// FIRE and PATH wear the side's keys
-		HudLayoutRects hud;
-		if (pcOrderKeyShown( PC_KEY_BIG_MAP ))
-		{
-			drawBigMap( ThePlayerList->getLocalPlayer() );
-			return;
-		}
-		if (phoneBarHud( hud ) != NULL)
-		{
-			ControlBar_drawPhoneStripRims();
-			drawPcSquads( hud );
-			drawCamDial( hud );
-		}
 	}
 	if (!controlsLive())
 		return;

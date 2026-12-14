@@ -711,20 +711,10 @@ static IRegion2D cameraOpenView( Int originX, Int originY, Int width, Int height
 	if (bar == NULL || CinemaDirector_isHudHidden() || TheDisplay == NULL)
 		return open;
 
-	if (TheControlBar->isPhoneLayout())
-	{
-		HudLayoutRects r;
-		TheControlBar->getHudLayoutRects( &r );
-		if (r.phoneBody.lo.y > open.lo.y)
-			open.hi.y = min( open.hi.y, r.phoneBody.lo.y );
-	}
-	else
-	{
-		Int x, y;
-		bar->winGetScreenPosition( &x, &y );
-		if (y > open.lo.y)
-			open.hi.y = min( open.hi.y, y );
-	}
+	Int x, y;
+	bar->winGetScreenPosition( &x, &y );
+	if (y > open.lo.y)
+		open.hi.y = min( open.hi.y, y );
 	return open;
 }
 

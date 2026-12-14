@@ -2207,9 +2207,6 @@ ControlBar::ControlBar( void )
 		m_panelRect[ i ].hi.x = m_panelRect[ i ].hi.y = 0;
 	}
 	m_panelOrigin.x = m_panelOrigin.y = 0;
-	m_phoneLayout = FALSE;
-	m_phoneStripPage = 0;
-	m_phonePowersHidden = TRUE;		// the general's tray starts folded; the powers key opens it
 	m_blockerSaved = FALSE;
 	m_blockerEnabled = FALSE;
 	m_keyGridLayout = FALSE;
@@ -2422,12 +2419,25 @@ static IRegion2D displayHudArea( void )
 	return controlBarArea( (Real)TheDisplay->getWidth(), (Real)TheDisplay->getHeight() );
 }
 
+/** The phone's PC layout draws the bar larger, the owner's "barely tappable" of 2026-12-14: up to
+	* TOUCH_BAR_GROWTH, as far as the HudWidth area's width lets the three pieces grow without meeting
+	* (the bar is HUD_ART_ASPECT wide at 1, so a 16:9 phone keeps 1 and a 20:9 one gets 1.25). */
+static const Real TOUCH_BAR_GROWTH = 1.4f;
+
+static Real touchBarGrowth( const IRegion2D &area, Real dispH )
+{
+	if( TheGlobalData == NULL || !TheGlobalData->m_touchControls || TheGlobalData->m_touchLayout != TOUCH_LAYOUT_PC || dispH <= 0.0f )
+		return 1.0f;
+	const Real room = (Real)area.width() / ( dispH * HUD_ART_ASPECT );
+	return MAX( 1.0f, MIN( TOUCH_BAR_GROWTH, room ) );
+}
+
 void ControlBarHudPieceTransform( Int panel, Real dispW, Real dispH, Real *sx, Real *sy, Real *originX )
 {
-	*sy = dispH / CONTROL_BAR_DESIGN_H;
-	*sx = *sy * HUD_ART_ASPECT * CONTROL_BAR_DESIGN_H / CONTROL_BAR_DESIGN_W;
 	// the anchor lands on that fraction of the HudWidth area, the whole screen at Full
 	const IRegion2D area = controlBarArea( dispW, dispH );
+	*sy = dispH / CONTROL_BAR_DESIGN_H * touchBarGrowth( area, dispH );
+	*sx = *sy * HUD_ART_ASPECT * CONTROL_BAR_DESIGN_H / CONTROL_BAR_DESIGN_W;
 	*originX = area.lo.x + area.width() * thePanelAnchorFraction[ panel ] - thePanelAnchorDesignX[ panel ] * *sx;
 }
 
@@ -2895,42 +2905,6 @@ Bool ControlBar::holdsRaisedRadarPoint( const GameWindow *window, Int x, Int y )
 //-------------------------------------------------------------------------------------------------
 Bool ControlBar::letsClickThrough( GameWindow *window, Int x, Int y )
 {
-	// the phone's blockers are its plates, rectangles to the pixel: nothing over them is the world's.  The
-	// right HUD spans the strip's chips and the queue over it, and between them a click is a command's or
-	// the world's
-	if( m_phoneLayout )
-	{
-		// a queue cell's cameo is smaller than a finger on the compact strip: the touch reach round it is its
-		// chip's, which the right HUD takes whole (portraitBarInput), never the button's grown target, whose
-		// press a release outside the button drops
-		if( window->winGetParent() == m_contextParent[ CP_BUILD_QUEUE ] && !window->winPointInWindow( x, y ) )
-			return TRUE;
-		if( window != m_rightHUDWindow )
-			return FALSE;
-		const GameWindow *hit = window->winPointInChild( x, y, TRUE );
-		if( hit != window && hit != m_rightHUDUnitSelectParent && hit != m_contextParent[ CP_BUILD_QUEUE ] )
-			return FALSE;
-		// a chip's rim round its picture and a queue cell's round its cameo are the chip's (portraitBarInput)
-		auto holds = [ x, y ]( const IRegion2D &r ) { return x >= r.lo.x && x < r.hi.x && y >= r.lo.y && y < r.hi.y; };
-		const PhoneStripState &strip = ControlBar_phoneStrip();
-		for( Int i = 0; strip.shown && i < strip.strip.split; i++ )
-			if( holds( strip.strip.items[ i ] ) )
-				return FALSE;
-		GameWindow *queue = m_contextParent[ CP_BUILD_QUEUE ];
-		HudLayoutRects hud;
-		getHudLayoutRects( &hud );
-		for( Int i = 0; queue != NULL && !queue->winIsHidden() && i < hud.trayCellCount; i++ )
-		{
-			if( !holds( hud.trayCells[ i ] ) )
-				continue;
-			AsciiString name;
-			name.format( "ControlBar.wnd:ButtonQueue%02d", i + 1 );
-			GameWindow *cell = TheWindowManager->winGetWindowFromId( NULL, TheNameKeyGenerator->nameToKey( name ) );
-			return cell == NULL || !cell->winGetEnabled();		// an empty cell has no chip drawn: the world's
-		}
-		return TRUE;
-	}
-
 	GameWindow *frame = window->winGetParent();
 	if( frame == NULL || m_controlBarSchemeManager == NULL || TheDisplay == NULL )
 		return FALSE;
@@ -3287,19 +3261,14 @@ void ControlBar::layoutPanels( void )
 	m_trayFramePlaced = FALSE;
 
 	//
-	// The phone's PC layout always comes after the Classic pass above, never instead of it: the pass
-	// reads every window's authored rectangle out of theControlBarPlacement and writes it back there,
-	// and layoutPhone moves windows only through placeWindowAt, which keeps that record true.  So a seat
-	// that drops to the Classic bar mid-match (a defeat, the observer's scheme) gets the Classic
-	// rectangles back from this same pass.
+	// Key Grid always comes after the Classic pass above, never instead of it: the pass reads every
+	// window's authored rectangle out of theControlBarPlacement and writes it back there, and Key Grid
+	// moves windows only through placeWindowAt, which keeps that record true.  So a seat that drops to
+	// the Classic bar mid-match (a defeat, the observer's scheme) gets the Classic rectangles back from
+	// this same pass.  Its left half is moved by layoutKeyGrid, which fitRadarToMap runs below (the
+	// radar box takes the map's shape)
 	//
-	const Bool phone = wantsPhoneLayout();
-	if( phone != m_phoneLayout )
-		markUIDirty();
-	m_phoneLayout = phone;
-	// Key Grid comes after the Classic pass the same way, its left half moved by layoutKeyGrid, which
-	// fitRadarToMap runs below (the radar box takes the map's shape)
-	const Bool keyGrid = !phone && wantsKeyGridLayout();
+	const Bool keyGrid = wantsKeyGridLayout();
 	const Bool keyGridChanged = keyGrid != m_keyGridLayout;
 	if( keyGridChanged )
 		markUIDirty();
@@ -3310,10 +3279,7 @@ void ControlBar::layoutPanels( void )
 			&& TheMetaMap != NULL && TheHotKeyManager != NULL )
 		HotKeyManager::reloadKeys();
 	restoreClassicWindows();
-	if( phone )
-		layoutPhone();
-	else
-		fitRadarToMap( TRUE );
+	fitRadarToMap( TRUE );
 
 	// the stages put the frame back here (setDefaultControlBarConfig), so it is wherever this layout left it
 	parent->winGetPosition( &m_defaultControlBarPosition.x, &m_defaultControlBarPosition.y );
@@ -3441,29 +3407,6 @@ void ControlBar::fitRadarToMap( Bool fromLayout )
 		box[ i ].hi.x += origin.x;
 		box[ i ].lo.y += origin.y;
 		box[ i ].hi.y += origin.y;
-	}
-
-	//
-	// The phone's radar tower is a fixed well at every Minimap Size: the window takes the map's shape
-	// inside it, centred, so Radar::findDrawPositions finds nothing to letterbox.  The blocker is the
-	// tower's and stays; the under-attack lamp keeps the box's top right corner.
-	//
-	if( m_phoneLayout )
-	{
-		enum { RADAR_BEZEL = 1 };	// W3DLeftHUDDraw paints the radar a pixel inside the window
-		const IRegion2D &square = box[ RADAR_FIT_RADAR ];
-		const Int boxW = square.width() - 2 * RADAR_BEZEL;
-		const Int boxH = square.height() - 2 * RADAR_BEZEL;
-		const Real aspect = m_radarFitWidth / m_radarFitHeight;
-		const Int insideW = MAX( 1, MIN( boxW, REAL_TO_INT( boxH * aspect + 0.5f ) ) );
-		const Int insideH = MAX( 1, MIN( boxH, REAL_TO_INT( boxW / aspect + 0.5f ) ) );
-		IRegion2D fit;
-		fit.lo.x = square.lo.x + ( boxW - insideW ) / 2;
-		fit.lo.y = square.lo.y + ( boxH - insideH ) / 2;
-		fit.hi.x = fit.lo.x + insideW + 2 * RADAR_BEZEL;
-		fit.hi.y = fit.lo.y + insideH + 2 * RADAR_BEZEL;
-		placeWindowAt( windows[ RADAR_FIT_RADAR ], fit );
-		return;
 	}
 
 	// a scheme without a frame keeps the square well, Minimap Size aside
@@ -3799,9 +3742,7 @@ void ControlBar::shutdownWindows( void )
 	m_radarSquareGrown = FALSE;
 
 	// the windows come back from ControlBar.wnd as the Classic bar has them; the next layout decides
-	m_phoneLayout = FALSE;
 	m_layoutHidden.clear();
-	ControlBar_forgetPhoneWindows();
 	m_blockerSaved = FALSE;
 	m_keyGridLayout = FALSE;
 	m_keyGridTrayView = FALSE;
@@ -4294,7 +4235,7 @@ void ControlBar::update( void )
 
 	// the seat may have lost or won its own layout since the last one (a defeat, the match starting
 	// after the scheme was set); a scheme change usually lays the bar out again, this catches the rest
-	if( wantsPhoneLayout() != m_phoneLayout || ( !m_phoneLayout && wantsKeyGridLayout() != m_keyGridLayout ) )
+	if( wantsKeyGridLayout() != m_keyGridLayout )
 		layoutPanels();
 
 	// the scheme lays the bar out before the map is loaded, so the radar takes the map's shape here
@@ -4359,8 +4300,6 @@ void ControlBar::update( void )
 	if( logicTick )
 		updateSpecialPowerShortcut();
 	rearrangeSpecialPowerShortcutGrid();
-	if( m_phoneLayout )
-		layoutPhoneStrip();
 	// if we're an observer, don't do the complete update
 	if( m_isObserverCommandBar)
 	{
@@ -4493,10 +4432,7 @@ void ControlBar::update( void )
 		repopulateBuildTooltipLayout();
 	}
 
-	// the phone card's name, rank and health, from the selection the bar has just settled on
-	if( hasSelectionCard() )
-		updateSelectionCardReadout();
-	// and Key Grid's cells by place (a transport's or a garrison's slots change without a context
+	// Key Grid's cells by place (a transport's or a garrison's slots change without a context
 	// switch), with the squad tray's switch
 	arrangeKeyGrid();
 	updateKeyGridSwitch();
@@ -5669,11 +5605,6 @@ void ControlBar::setCommandBarBorder( GameWindow *button, CommandButtonMappedBor
 	if(!button)
 		return;
 
-	// the phone's chips and keys are framed by their own art: the desktop's coloured border showed as light
-	// squares at a cameo's corners, past the frame's chamfer
-	if( m_phoneLayout )
-		type = COMMAND_BUTTON_BORDER_NONE;
-
 	switch( type )
 	{
 		case COMMAND_BUTTON_BORDER_BUILD:
@@ -6128,9 +6059,8 @@ void ControlBar::showIdleButtons( Bool show )
 		NAMEKEY( "ControlBar.wnd:ButtonSelectArmy" ),
 	};
 	// the Classic layout (HUD_LAYOUT_RETAIL) keeps the original game's worker key alone: no select
-	// army or idle infantry, vehicle and aircraft column (issue #232); their hotkeys still work.  The
-	// phone's bar has them all, a phone having no hotkeys (its right tower, layoutPhone)
-	const Bool classic = TheGlobalData->m_hudLayout == HUD_LAYOUT_RETAIL && !m_phoneLayout;
+	// army or idle infantry, vehicle and aircraft column (issue #232); their hotkeys still work
+	const Bool classic = TheGlobalData->m_hudLayout == HUD_LAYOUT_RETAIL;
 	for( Int i = 0; i < 5; i++ )
 	{
 		GameWindow *win = TheWindowManager->winGetWindowFromId( NULL, ids[ i ] );
@@ -6626,8 +6556,6 @@ void ControlBar::togglePurchaseScience( void )
 
 void ControlBar::toggleControlBarStage( void )
 {
-	if( hasSelectionCard() )
-		return;
 	if(m_currentControlBarStage == CONTROL_BAR_STAGE_DEFAULT )
 		switchControlBarStage(CONTROL_BAR_STAGE_LOW);
 	else
@@ -6639,10 +6567,6 @@ void ControlBar::switchControlBarStage( ControlBarStages stage )
 {
 	if(stage < CONTROL_BAR_STAGE_DEFAULT || stage >= MAX_CONTROL_BAR_STAGES)
 		return;
-	// the phone's bar does not minimise: its panels are drawn from HudLayoutRects and would stand
-	// still while the windows on them dropped away (toggleControlBarStage, restoreStageAfterScheme)
-	if( stage == CONTROL_BAR_STAGE_LOW && hasSelectionCard() )
-		stage = CONTROL_BAR_STAGE_DEFAULT;
 	// Retail returned here during playback, so a replay never laid its observer bar out: the command
 	// grid and the portrait plate stayed up, empty, over the battlefield.  A replay is watched like
 	// any observer seat, and the spectator page's replay strip stands where the grid was.
@@ -6933,9 +6857,6 @@ void ControlBar::initSpecialPowershortcutBar( Player *player)
 	* narrower than the screen). */
 static Int powerTrayClosingEdge( const HudLayoutRects &hud, Int left )
 {
-	// the phone's powers stand inside the safe area: the tray closes on the tower's right end
-	if( hud.phone && hud.phoneSelectStep.hi.x < hud.play.hi.x )
-		return hud.play.hi.x - hud.phoneSelectStep.hi.x + left;
 	return hud.play.hi.x < hud.screen.hi.x ? left : 0;
 }
 
@@ -7172,10 +7093,6 @@ void ControlBar::powerTrayMetrics( const Image *const *tray, ICoord2D *origin, I
 	*bottom =TheDisplay->getHeight() - REAL_TO_INT( ( 1080 - POWER_TRAY_FOOT_Y ) * k );
 	HudLayoutRects hud;
 	getHudLayoutRects( &hud );
-	// the phone's PC bar stands its select row on a step over the grid tower, where the tray's foot
-	// would be: the tray climbs from the step's top instead
-	if( hud.phoneSelectStep.hi.x > hud.phoneSelectStep.lo.x )
-		*bottom = MIN( *bottom, hud.phoneSelectStep.lo.y );
 	origin->x = hud.play.hi.x - powerTrayClosingEdge( hud, *left ) - cols * cell->x - *left;
 	origin->y = *bottom - *foot - rows * cell->y - *top;
 }

@@ -45,6 +45,8 @@
 #include "W3DDevice/GameClient/W3DAssetManager.h"
 #include "W3DDevice/GameClient/Module/W3DModelDraw.h"
 #include "W3DDevice/GameClient/ModelPreviewFrame.h"
+#include "W3DDevice/GameClient/W3DShaderManager.h"
+#include "W3DDevice/GameClient/W3DVolumetricShadow.h"
 #include "Common/GameLOD.h"
 #include "Common/GlobalData.h"
 #include "Common/ThingFactory.h"
@@ -61,6 +63,13 @@
 #include "WW3D2/meshmdl.h"
 #include "WW3D2/render2d.h"
 #include "WW3D2/dx11runtime.h"
+#include "WW3D2/dx8renderer.h"
+#include "Platform/RenderLighting.h"
+#include "Platform/RenderPost.h"
+#include "Platform/SunShadow.h"
+#if defined(_WIN32)
+#include "dx11post.h"	// DX11Post_Set_Warps; the library is not built off Windows
+#endif
 
 #include <math.h>
 #include <string.h>
@@ -779,6 +788,7 @@ struct ShowcaseStage
 	Int stage;
 	Int deepest;							// the back row in use, which decides the foliage shown
 	Bool drawn;								// has drawn whole once, no draw left out for a program compiling
+	Vector3 shadowLo, shadowHi;				// the world box the sun's map covers, round the units
 	std::vector<ShowcasePlaced> units;
 	LoadShowcaseCamera camera;
 };
@@ -792,7 +802,70 @@ struct ShowcasePart
 	Int hideFrom;							// hidden when the deepest row in use is this or more
 };
 
-SimpleSceneClass *s_showScene = NULL;
+// the sun's map reaches this far round the team's units, for the props beside them, and this high over
+// them, for the trees
+const float SHOWCASE_SHADOW_REACH = 160.0f;
+const float SHOWCASE_SHADOW_HEADROOM = 250.0f;
+const float SHOWCASE_SHADOW_FOOTROOM = 40.0f;
+
+/** The hillside's scene, which on Direct3D 11 draws as a match does wherever an option means anything
+	* without a map: the sun's map first (the Shadows check box and Shadow Quality), Sky And Ground Light,
+	* and the Ambient Occlusion option over the opaque draws.  Elsewhere it is the plain scene. */
+class ShowcaseSceneClass : public SimpleSceneClass
+{
+public:
+	std::vector<RenderObjClass *> casters;	///< this stage's units and the scene, for this draw only
+	RenderObjClass *land;									///< LSGROUND, which takes the shadows and casts none
+	Vector3 shadowLo, shadowHi;						///< the world box the sun's map covers
+	ShowcaseSceneClass( void ) : land( NULL ) {}
+	virtual void Customized_Render( RenderInfoClass &rinfo );
+};
+
+void ShowcaseSceneClass::Customized_Render( RenderInfoClass &rinfo )
+{
+	if( !Direct3D11_Is_Active() )
+	{
+		SimpleSceneClass::Customized_Render( rinfo );
+		return;
+	}
+	const Bool classic = TheGlobalData->m_classicGraphics;
+
+	// the camera handed to the backend as the shadow pass hands the match's, which the occlusion reads
+	Matrix4x4 view;
+	DX8Wrapper::Get_Transform( D3DTS_VIEW, view );
+	const Matrix4x4 deviceView = view.Transpose();
+	Direct3D11_Set_Scene_View( (const float *)&deviceView );
+
+	// Classic graphics has no sun's map (m_shadowMap), and the Shadows box unticked draws none in a match
+	if( TheGlobalData->m_shadowMap && TheGlobalData->m_useShadowVolumes && !casters.empty() )
+	{
+		const Vector3 toSun( -SHOWCASE_LIGHTS[0].direction[0], -SHOWCASE_LIGHTS[0].direction[1],
+			-SHOWCASE_LIGHTS[0].direction[2] );
+		if( land )
+			land->Set_Hidden( true );
+		W3DVolumetricShadowManager::renderSceneShadowMap( rinfo.Camera, toSun, shadowLo, shadowHi, &casters[0],
+			(Int)casters.size() );
+		if( land )
+			land->Set_Hidden( false );
+	}
+
+	// the match's last lights are not this scene's
+	const float noGain[3] = { 0.0f, 0.0f, 0.0f };
+	RenderLighting::SetHeadlights( NULL, 0, noGain );
+	RenderLighting::SetBlastLights( NULL, 0 );
+	RenderLighting::SetHemiAmbient( TheGlobalData->m_hemiAmbient && !classic );
+
+	SimpleSceneClass::Customized_Render( rinfo );
+
+	// the opaque draws down, then the occlusion over them and under whatever blends, as RTS3DScene::Flush;
+	// no map's shroud fades it
+	TheDX8MeshRenderer.Flush();
+	const float wholeRect[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+	Direct3D11_Set_Haze_Shroud( NULL, wholeRect );
+	RenderPost::OpaqueScene( TheGlobalData->m_ambientOcclusion && !classic );
+}
+
+ShowcaseSceneClass *s_showScene = NULL;
 CameraClass *s_showCamera = NULL;
 LightClass *s_showLights[SHOWCASE_LIGHT_COUNT] = { NULL };
 RenderObjClass *s_showGround = NULL;
@@ -911,6 +984,15 @@ ShowcaseStage &stageFor(Int stage, const std::vector<Display::ShowcaseUnit> &uni
 	}
 	s.camera = LoadShowcase_fit(points, LOAD_SHOWCASE_PITCH[deepest]);
 	s.deepest = deepest;
+	s.shadowLo.Set(1e9f, 1e9f, 1e9f);
+	s.shadowHi.Set(-1e9f, -1e9f, -1e9f);
+	for (size_t p = 0; p + 2 < points.size(); p += 3)
+	{
+		s.shadowLo.Update_Min(Vector3(points[p], points[p + 1], points[p + 2]));
+		s.shadowHi.Update_Max(Vector3(points[p], points[p + 1], points[p + 2]));
+	}
+	s.shadowLo -= Vector3(SHOWCASE_SHADOW_REACH, SHOWCASE_SHADOW_REACH, SHOWCASE_SHADOW_FOOTROOM);
+	s.shadowHi += Vector3(SHOWCASE_SHADOW_REACH, SHOWCASE_SHADOW_REACH, SHOWCASE_SHADOW_HEADROOM);
 	DEBUG_LOG(("SHOWCASE stage %d: %d units, deepest row %d, pitch %.0f, eye (%.0f, %.0f, %.0f)\n", stage, count, deepest,
 		LOAD_SHOWCASE_PITCH[deepest], s.camera.eye[0], s.camera.eye[1], s.camera.eye[2]));
 	s_stages.push_back(s);
@@ -945,6 +1027,7 @@ Bool W3DDisplay::openShowcase( void )
 	s_groundVertices.clear();
 	s_showParts.clear();
 	Bool tooLarge = FALSE;
+	RenderObjClass *land = NULL;
 	for( Int i = 0; i < s_showGround->Get_Num_Sub_Objects(); ++i )
 	{
 		RenderObjClass *part = s_showGround->Get_Sub_Object( i );
@@ -967,6 +1050,11 @@ Bool W3DDisplay::openShowcase( void )
 			}
 			if( model && nameHas( part->Get_Name(), "LSGROUND" ) )
 			{
+				if( land == NULL )
+				{
+					land = part;
+					land->Add_Ref();
+				}
 				const Matrix3D &tm = part->Get_Transform();
 				Vector3 *vertices = model->Get_Vertex_Array();
 				const TriIndex *triangles = model->Get_Polygon_Array();
@@ -985,11 +1073,13 @@ Bool W3DDisplay::openShowcase( void )
 	// drawn, such a mesh would break the heap; the board stays instead
 	if( tooLarge )
 	{
+		REF_PTR_RELEASE( land );
 		closeShowcase();
 		return FALSE;
 	}
 
-	s_showScene = NEW_REF( SimpleSceneClass, () );
+	s_showScene = NEW_REF( ShowcaseSceneClass, () );
+	s_showScene->land = land;
 	s_showCamera = NEW_REF( CameraClass, () );
 	s_showScene->Set_Ambient_Light( Vector3( SHOWCASE_AMBIENT[0], SHOWCASE_AMBIENT[1], SHOWCASE_AMBIENT[2] ) );
 	for( Int i = 0; i < SHOWCASE_LIGHT_COUNT; ++i )
@@ -1049,14 +1139,35 @@ void W3DDisplay::drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, co
 
 	// on Direct3D 11 the world's shadow receiving stays on after it (the preview's note)
 	Direct3D11_Clear_Shadow_Parameters();
+	s_showScene->casters.push_back( s_showGround );
 	for( size_t i = 0; i < s.units.size(); ++i )
 		for( size_t p = 0; p < s.units[i].model.parts.size(); ++p )
+		{
 			s_showScene->Add_Render_Object( s.units[i].model.parts[p] );
+			s_showScene->casters.push_back( s.units[i].model.parts[p] );
+		}
+	s_showScene->shadowLo = s.shadowLo;
+	s_showScene->shadowHi = s.shadowHi;
 	const unsigned long long waitedBefore = drawsWaited();
 	WW3D::Render( s_showScene, s_showCamera, false, true );
 	for( size_t i = 0; i < s.units.size(); ++i )
 		for( size_t p = 0; p < s.units[i].model.parts.size(); ++p )
 			s_showScene->Remove_Render_Object( s.units[i].model.parts[p] );
+	s_showScene->casters.clear();
+	// the plates and the rest of the board take no shadow
+	Direct3D11_Clear_Shadow_Parameters();
+	SunShadow::Clear( DX8Wrapper::_Get_D3D_Device() );
+	// the post chain over the sky and the hill, as the match runs it over the world before its interface
+	// (W3DView::draw): the glow, the grade, the tone mapping and the resolve of the multisampled scene
+	if( Direct3D11_Is_Active() )
+	{
+		W3DShaderManager::beginMainPostScene();
+		// a blast's ring left by the match's last view is no part of this picture (W3DView::updateScreenDistortions)
+#if defined(_WIN32)
+		DX11Post_Set_Warps( NULL, 0 );
+#endif
+		RenderPost::FinishScene();
+	}
 
 	// on Direct3D 11 a new program compiles off the frame and its draws are left out meanwhile: until the
 	// stage has drawn whole once nothing counts as shown, and the board covers the half picture
@@ -1108,7 +1219,11 @@ void W3DDisplay::closeShowcase( void )
 		REF_PTR_RELEASE( s_showParts[i].part );
 	s_showParts.clear();
 	if( s_showScene )
+	{
 		s_showScene->Remove_All_Render_Objects();
+		s_showScene->casters.clear();
+		REF_PTR_RELEASE( s_showScene->land );
+	}
 	for( Int i = 0; i < SHOWCASE_LIGHT_COUNT; ++i )
 		REF_PTR_RELEASE( s_showLights[i] );
 	REF_PTR_RELEASE( s_showCamera );

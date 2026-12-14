@@ -145,6 +145,9 @@ public:
 
 	virtual void drawModelPreview( const AsciiString &templateName, Int skin, Color house, Int x, Int y, Int w, Int h, Real turns, Bool dim, Bool still = FALSE, const char *state = NULL );	///< W3DModelPreview.cpp
 	virtual void freeModelPreviews( void );
+	virtual Bool openShowcase( void );	///< W3DModelPreview.cpp
+	virtual void drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, const IRegion2D &board, Real seconds );
+	virtual void closeShowcase( void );
 
 	virtual void toggleLetterBox(void);	///<enabled letter-boxed display
 	virtual void enableLetterBox(Bool enable);	///<forces letter-boxed display on/off

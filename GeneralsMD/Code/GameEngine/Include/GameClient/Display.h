@@ -256,6 +256,25 @@ public:
 	virtual void drawModelPreview( const AsciiString &templateName, Int skin, Color house, Int x, Int y, Int w, Int h, Real turns, Bool dim, Bool still = FALSE, const char *state = NULL ) {}
 	virtual void freeModelPreviews( void ) {}
 
+	/// one player's vehicle on the versus load screen's hillside; the draw writes where it stood
+	struct ShowcaseUnit
+	{
+		AsciiString templateName;		///< his general's signature vehicle
+		Color house;
+		Bool shown;									///< out: drawn, its feet on the screen
+		Int row;										///< out: its row on the hill, 0 the hero's mound
+		Real feetX, feetY;					///< out: the middle of its front edge on the ground, screen pixels
+		IRegion2D box;							///< out: its visible box on the screen
+	};
+	/** The versus load screen's 3D hillside (LoadScreenLayout.h's showcase): openShowcase loads the scene
+		* and says whether it is there; drawShowcase draws stage (a team, its units the same on every call
+		* for that stage) over the whole screen with the camera fitted to the 1920x1080 board at board,
+		* drifting by seconds on the wall clock, before the 2D over it; closeShowcase lets all of it go.
+		* No GameLogic: nothing of the logic frame or its random streams. */
+	virtual Bool openShowcase( void ) { return FALSE; }
+	virtual void drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, const IRegion2D &board, Real seconds ) {}
+	virtual void closeShowcase( void ) {}
+
 	virtual void setCinematicText( AsciiString string ) { m_cinematicText = string; }
 	virtual void setCinematicFont( GameFont *font ) { m_cinematicFont = font; }
 	virtual void setCinematicTextFrames( Int frames ) { m_cinematicTextFrames = frames; }

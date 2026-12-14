@@ -555,19 +555,30 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
 
     /**
      * Zips the game's logs, this app's own system log and the settings of the run, saves the zip
-     * in Downloads and opens the share sheet.  Without READ_LOGS Android hands a process only its
-     * own log lines, which is exactly the touch trace wanted here.
+     * in Downloads (and in the game's folder when it is public) and opens the share sheet.
+     * Without READ_LOGS Android hands a process only its own log lines, which is exactly the
+     * touch trace wanted here.
      */
     private void shareLogs() {
         if (sharingLogs)
             return;
         sharingLogs = true;
+        final String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
         new Thread(() -> {
             Uri shared = null;
             try {
-                File zip = new File(getCacheDir(), "zh-logs.zip");
+                File zip = new File(getCacheDir(), "zh-logs-" + stamp + ".zip");
                 writeLogsZip(zip);
-                shared = publishToDownloads(zip);
+                shared = publishToDownloads(zip, stamp);
+                // one for the phone's own file manager, when the folder is public
+                if (ZeroHourActivity.documentsAllowed()) {
+                    try (OutputStream out = new FileOutputStream(new File(root, zip.getName()));
+                         InputStream in = new FileInputStream(zip)) {
+                        copy(in, out);
+                    } catch (IOException e) {
+                        // the Downloads copy is still there
+                    }
+                }
             } catch (Exception e) {
                 // nothing to share: the toast below says so
             }
@@ -603,12 +614,28 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
                 addToZip(out, options, "Options.ini");
 
             Process p = new ProcessBuilder("logcat", "-d", "-v", "time").redirectErrorStream(true).start();
-            addToZip(out, p.getInputStream(), "logcat.txt");
+            java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+            copy(p.getInputStream(), buffer);
             try {
                 p.waitFor();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
+            String logText = buffer.toString("UTF-8");
+            addBytes(out, "logcat.txt", logText.getBytes(StandardCharsets.UTF_8));
+            // the same log cut down to the lines that matter for touch and online, so they can
+            // be read without hunting through everything else the phone wrote
+            StringBuilder wanted = new StringBuilder();
+            for (String line : logText.split("\n")) {
+                if (line.contains("gxtouch") || line.contains("zh-launcher"))
+                    wanted.append(line).append('\n');
+            }
+            addBytes(out, "touch-online.txt", wanted.toString().getBytes(StandardCharsets.UTF_8));
+
+            StringBuilder settings = new StringBuilder();
+            for (Map.Entry<String, ?> entry : prefs.getAll().entrySet())
+                settings.append(entry.getKey()).append(" = ").append(entry.getValue()).append('\n');
+            addBytes(out, "prefs.txt", settings.toString().getBytes(StandardCharsets.UTF_8));
 
             String info = "package " + getPackageName() + "\n"
                 + "version " + installedVersion + " (" + installedCode + ")\n"
@@ -616,10 +643,14 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
                 + " sdk " + android.os.Build.VERSION.SDK_INT + "\n"
                 + "root " + root.getAbsolutePath() + "\n"
                 + "documents " + ZeroHourActivity.documentsAllowed() + "\n";
-            out.putNextEntry(new ZipEntry("info.txt"));
-            out.write(info.getBytes(StandardCharsets.UTF_8));
-            out.closeEntry();
+            addBytes(out, "info.txt", info.getBytes(StandardCharsets.UTF_8));
         }
+    }
+
+    private static void addBytes(ZipOutputStream out, String name, byte[] bytes) throws IOException {
+        out.putNextEntry(new ZipEntry(name));
+        out.write(bytes);
+        out.closeEntry();
     }
 
     private static void addToZip(ZipOutputStream out, File file, String name) throws IOException {
@@ -645,8 +676,7 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
     }
 
     /** Puts the zip in Downloads and returns the URI the share sheet hands out. */
-    private Uri publishToDownloads(File zip) throws IOException {
-        String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
+    private Uri publishToDownloads(File zip, String stamp) throws IOException {
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, "zh-logs-" + stamp + ".zip");
         values.put(MediaStore.MediaColumns.MIME_TYPE, "application/zip");

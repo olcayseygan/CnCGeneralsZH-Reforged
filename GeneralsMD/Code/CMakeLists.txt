@@ -3113,6 +3113,7 @@ target_include_directories(test_posixpath PRIVATE ${WW}/WWLib ${WW}/WWDebug)
 set(ZH_POSIXLFS_SOURCES_NO_MAIN
   ${GE}/Source/Common/System/GameMemory.cpp ${GE}/Source/Common/System/MemoryInit.cpp
   ${GE}/Source/Common/System/CriticalSection.cpp ${GE}/Source/Common/System/JobSystem.cpp
+  ${GE}/Source/Common/System/CpuClusters.cpp
   ${GE}/Source/GameLogic/System/FPUControl.cpp ${GE}/Source/Common/System/ExecutableDirectory.cpp
   ${GE}/Source/Common/System/SubsystemInterface.cpp ${GE}/Source/Common/System/AsciiString.cpp
   ${GE}/Source/Common/System/WideCharFns.cpp ${GE}/Source/Common/System/File.cpp

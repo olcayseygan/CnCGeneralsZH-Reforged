@@ -92,6 +92,7 @@ static void drawFramerateBar(void);
 #include "GameClient/GameText.h"
 #include "GameClient/GameConsole.h"
 #include "GameClient/GraphDraw.h"
+#include "GameClient/LoadScreen.h"
 #include "GameClient/Line2D.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/Shell.h"
@@ -5629,6 +5630,8 @@ void W3DDisplay::preloadModelAssets( AsciiString model )
 
 		nameWithExtension.format( "%s.w3d", model.str() );
 		m_assetManager->Load_3D_Assets( nameWithExtension.str() );
+		// a unit's states are several models: a picture between them, not only between units
+		LoadScreen::pump();
 
 	}  // end if
 

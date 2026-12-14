@@ -277,7 +277,7 @@ public:
 	/** The versus load screen's 3D hillside (LoadScreenLayout.h's showcase): openShowcase loads the scene
 		* and says whether it is there; drawShowcase draws stage (a team, its units the same on every call
 		* for that stage) over the whole screen with the camera fitted to the 1920x1080 board at board,
-		* drifting by seconds on the wall clock, before the 2D over it; closeShowcase lets all of it go.
+		* drifting by seconds on the showcase's clock, before the 2D over it; closeShowcase lets all of it go.
 		* No GameLogic: nothing of the logic frame or its random streams. */
 	virtual Bool openShowcase( void ) { return FALSE; }
 	virtual void drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, const IRegion2D &board, Real seconds ) {}

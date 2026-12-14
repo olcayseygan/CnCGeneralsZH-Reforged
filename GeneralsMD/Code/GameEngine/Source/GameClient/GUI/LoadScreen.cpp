@@ -166,13 +166,17 @@ static const Int TELETYPE_UPDATE_FREQ = 2; // how many frames between teletype u
 
 static const Int LOAD_SHOWCASE_SKY_BANDS = 48;
 
-/// a picture a frame of the wall clock at 30 a second: the pump draws no more often than this
-static const UnsignedInt LOAD_PUMP_MS = 33;
+/// a picture a frame of the wall clock at 60 a second: the pump draws no more often than this (at 30 the
+/// showcase's drift read as stepping, the owner, 2026-12-14; a picture costs the load about 2 ms)
+static const UnsignedInt LOAD_PUMP_MS = 16;
 
 // the load screen being shown, the last percent it was given and when it last drew, for pump()
 static LoadScreen *s_loadShown = NULL;
 static Int s_loadPercent = 0;
 static UnsignedInt s_loadLastDraw = 0;
+// the long step stepShare() reports into, its first and last percent
+static Int s_stepFrom = 0;
+static Int s_stepTo = 0;
 
 LoadScreen::LoadScreen( void )
 {
@@ -188,6 +192,23 @@ void LoadScreen::pump( void )
 	if( s_loadShown == NULL || s_loadLastDraw == 0 || Clock_Milliseconds() - s_loadLastDraw < LOAD_PUMP_MS )
 		return;
 	s_loadShown->LoadScreen::update( s_loadPercent );
+}
+
+void LoadScreen::setStepRange( Int from, Int to )
+{
+	s_stepFrom = from;
+	s_stepTo = to;
+}
+
+void LoadScreen::stepShare( Real share )
+{
+	if( s_loadShown == NULL || s_loadLastDraw == 0 )
+		return;
+	const Int percent = s_stepFrom + REAL_TO_INT_FLOOR( (Real)( s_stepTo - s_stepFrom ) * min( max( share, 0.0f ), 1.0f ) );
+	if( percent > s_loadPercent )
+		s_loadShown->update( percent );
+	else
+		pump();
 }
 
 LoadScreen::~LoadScreen( void )
@@ -378,6 +399,7 @@ struct BoardStage
 	std::vector< Display::ShowcaseUnit > units;
 	std::vector< BoardPlate > plates;
 	Bool platesMade;
+	UnsignedInt litMs;					///< how long it has stood in the light, on the showcase's clock
 };
 
 /// a team's head over its rows in a wing
@@ -438,9 +460,13 @@ public:
 	void setRejoinProgress( Int percent, Bool waitingForLog );
 	void setTransfer( Int slot, Int percent, const UnicodeString &state );
 	void setTransferFoot( const UnicodeString *file, const UnicodeString *timeout );
+	/// the bar caught up with the last percent reported, and every team on the showcase lit its least time
+	Bool settled( void ) const;
 
 private:
 	enum Kind { BOARD_MATCH, BOARD_MISSION, BOARD_TRANSFER };
+
+	void fillBar( void );
 
 	static void drawWindow( GameWindow *window, WinInstanceData *instData );
 	void prepare( const UnicodeString &titleInCapitals, const UnicodeString &subtitle, Bool titleIsName, const char *tipKey );
@@ -560,7 +586,11 @@ private:
 	// the showcase's
 	Bool m_showcase;							///< the scene loaded: the hill instead of the wings and the middle
 	std::vector< BoardStage > m_stages;
-	UnsignedInt m_showSince;
+	UnsignedInt m_showClock;			///< the showcase's own clock: the wall's, held back over a long picture
+	UnsignedInt m_showWall;				///< the wall clock at the last picture, 0 before the first
+	// the bar's
+	Real m_barShown;							///< the percent the bar shows, filling toward m_localPercent
+	UnsignedInt m_barWall;				///< the wall clock at the bar's last fill, 0 before the first
 	DisplayString *m_showSubtitle;	///< the map and the format
 	DisplayString *m_measure;			///< a plate's name tried at each size
 };
@@ -568,7 +598,9 @@ private:
 LoadScreenBoard::LoadScreenBoard( void )
 {
 	m_showcase = FALSE;
-	m_showSince = 0;
+	m_showClock = m_showWall = 0;
+	m_barShown = 0.0f;
+	m_barWall = 0;
 	m_showSubtitle = m_measure = NULL;
 	m_kind = BOARD_MATCH;
 	m_width = TheDisplay->getWidth();
@@ -1231,6 +1263,7 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 		{
 			BoardStage stage;
 			stage.platesMade = FALSE;
+			stage.litMs = 0;
 			stage.color = teamColor[ t ];
 			if( apocalypse )
 				stage.words = UIStyle::capitals( TheGameText->fetch( "GUI:LoadSurvivors" ) );
@@ -1277,7 +1310,6 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 		}
 		m_showSubtitle = text( words, font( BOARD_SUBTITLE ) );
 		m_measure = text( UnicodeString::TheEmptyString, font( BOARD_NAME, TRUE ) );
-		m_showSince = Clock_Milliseconds();
 	}
 
 	refreshLabel();
@@ -1472,7 +1504,7 @@ void LoadScreenBoard::refreshLabel( void )
 	if( m_rejoinShown != -2 || m_kind == BOARD_TRANSFER )
 		return;
 	UnicodeString words;
-	if( m_network && m_localPercent > 100 )
+	if( m_network && m_localPercent > 100 && m_barShown >= 100.0f )
 	{
 		const BoardCard *slowest = NULL;
 		for( size_t each = 0; each < m_cards.size(); each++ )
@@ -1488,7 +1520,7 @@ void LoadScreenBoard::refreshLabel( void )
 	}
 	else
 	{
-		words.format( m_progressFormat, min( max( m_localPercent, 0 ), 100 ) );
+		words.format( m_progressFormat, REAL_TO_INT_FLOOR( m_barShown ) );
 		words = UIStyle::capitals( words );
 	}
 	m_label = words;
@@ -1655,6 +1687,39 @@ void LoadScreenBoard::setProgress( Int slot, Int percent )
 	refreshLabel();
 }
 
+/** The bar a picture on: a match's or a mission's fills toward the percent at its pace, so a step that
+	* jumps is seen filling; a transfer's and a rejoin's show their own figure as it is, which can go back. */
+void LoadScreenBoard::fillBar( void )
+{
+	const UnsignedInt now = Clock_Milliseconds();
+	if( m_kind == BOARD_TRANSFER || m_rejoinShown != -2 )
+		m_barShown = (Real)min( max( m_localPercent, 0 ), 100 );
+	else if( m_barWall != 0 )
+	{
+		const Int before = REAL_TO_INT_FLOOR( m_barShown );
+		m_barShown = LoadBar_fill( m_barShown, m_localPercent, now - m_barWall );
+		if( REAL_TO_INT_FLOOR( m_barShown ) != before )
+			refreshLabel();
+	}
+	m_barWall = now;
+}
+
+Bool LoadScreenBoard::settled( void ) const
+{
+	if( m_barShown < (Real)min( max( m_localPercent, 0 ), 100 ) )
+		return FALSE;
+	// a scene that never stands a unit (a model missing) lights no team: two whole cycles end the wait
+	const UnsignedInt period = LOAD_SHOWCASE_HOLD_MS + LOAD_SHOWCASE_FADE_MS;
+	if( m_showClock >= 2 * period * (UnsignedInt)m_stages.size() + LOAD_SHOWCASE_LEAST_MS )
+		return TRUE;
+	for( size_t each = 0; each < m_stages.size(); each++ )
+	{
+		if( m_stages[ each ].litMs < LOAD_SHOWCASE_LEAST_MS )
+			return FALSE;
+	}
+	return TRUE;
+}
+
 void LoadScreenBoard::setLocalProgress( Int percent )
 {
 	if( percent == m_localPercent )
@@ -1688,6 +1753,7 @@ void LoadScreenBoard::drawWindow( GameWindow *window, WinInstanceData *instData 
 
 void LoadScreenBoard::draw( void )
 {
+	fillBar();
 	if( m_tips.size() > 1 && Clock_Milliseconds() - m_tipSince > BOARD_TIP_MILLISECONDS )
 	{
 		m_tipAt = ( m_tipAt + 1 ) % (Int)m_tips.size();
@@ -1782,7 +1848,7 @@ void LoadScreenBoard::drawFoot( void )
 		UIStyle::drawTracked( m_tipLabel, capsFont, left + scaled( 10 ), tipMiddle - capsFont->height / 2, UIStyle::ACTIVE, UIStyle::MENU_LABEL_TRACKING );
 		m_tip->draw( left + chip + scaled( 18 ), tipMiddle - boardStringHeight( m_tip ) / 2, UIStyle::INK, BOARD_SHADOW );
 	}
-	boardDrawLoadBar( onScreen( LOAD_LEFT, LOAD_BAR_TOP, LOAD_RIGHT, LOAD_BAR_BOTTOM ), m_localPercent, m_label,
+	boardDrawLoadBar( onScreen( LOAD_LEFT, LOAD_BAR_TOP, LOAD_RIGHT, LOAD_BAR_BOTTOM ), REAL_TO_INT_FLOOR( m_barShown ), m_label,
 		font( BOARD_NAME, TRUE ), BOARD_BAR_TRACKING );
 }
 
@@ -2099,7 +2165,13 @@ void LoadScreenBoard::drawMatch( void )
 	* the team's head where the map's title stands. */
 void LoadScreenBoard::drawShowcase( void )
 {
-	const UnsignedInt elapsed = Clock_Milliseconds() - m_showSince;
+	// the showcase's clock: a picture the load held back moves it LOAD_SHOWCASE_STEP_MOST_MS at most, so
+	// the drift and the fades go on from where they stopped rather than jump
+	const UnsignedInt now = Clock_Milliseconds();
+	const UnsignedInt step = m_showWall == 0 ? 0 : min( now - m_showWall, LOAD_SHOWCASE_STEP_MOST_MS );
+	m_showWall = now;
+	m_showClock += step;
+	const UnsignedInt elapsed = m_showClock;
 	Real black = 0.0f;
 	const Int at = LoadShowcase_stage( elapsed, (Int)m_stages.size(), &black );
 	BoardStage &stage = m_stages[ at ];
@@ -2130,6 +2202,9 @@ void LoadScreenBoard::drawShowcase( void )
 		standing = stage.units[ u ].shown;
 	if( !standing )
 		black = 1.0f;
+	// out of the fade's darker half the team counts as seen toward its least time
+	if( black < 0.5f )
+		stage.litMs += step;
 
 	// the plates are laid out on the first frame the team stands, then hang from the feet as they drift
 	if( standing && !stage.platesMade )
@@ -2417,7 +2492,7 @@ void LoadScreenBoard::drawTouchFoot( void )
 			m_transferTimeout->draw( U( (Real)m_board.right ) - boardStringWidth( m_transferTimeout ), middle - boardStringHeight( m_transferTimeout ) / 2,
 				UIStyle::INK, BOARD_SHADOW );
 	}
-	boardDrawLoadBar( onTouch( (Real)m_board.left, m_board.keysTop + 8.0f, (Real)m_board.right, m_board.keysBottom - 8.0f ), m_localPercent, m_label,
+	boardDrawLoadBar( onTouch( (Real)m_board.left, m_board.keysTop + 8.0f, (Real)m_board.right, m_board.keysBottom - 8.0f ), REAL_TO_INT_FLOOR( m_barShown ), m_label,
 		font( BOARD_NAME, TRUE ), BOARD_BAR_TRACKING );
 }
 
@@ -2725,7 +2800,12 @@ SinglePlayerLoadScreen::~SinglePlayerLoadScreen( void )
 	
 	TheAudio->removeAudioEvent( m_ambientLoopHandle );
 	m_ambientLoopHandle = NULL;
-	
+
+}
+
+Bool SinglePlayerLoadScreen::isSettled( void ) const
+{
+	return m_board == NULL || m_board->settled();
 }
 
 void SinglePlayerLoadScreen::moveWindows( Int frame )
@@ -3780,6 +3860,11 @@ ShellGameLoadScreen::~ShellGameLoadScreen( void )
 	delete m_board;
 }
 
+Bool ShellGameLoadScreen::isSettled( void ) const
+{
+	return m_board == NULL || m_board->settled();
+}
+
 void ShellGameLoadScreen::init( GameInfo *game )
 {
 	static Bool firstLoad = TRUE;
@@ -3961,6 +4046,11 @@ MultiPlayerLoadScreen::~MultiPlayerLoadScreen( void )
 //	TheAudio->stopAudio( AudioAffect_Music );
 }
 
+Bool MultiPlayerLoadScreen::isSettled( void ) const
+{
+	return m_board == NULL || m_board->settled();
+}
+
 void MultiPlayerLoadScreen::init( GameInfo *game )
 {
 	// a skirmish has one machine loading and one bar; a LAN game gives every human his own
@@ -4053,6 +4143,11 @@ GameSpyLoadScreen::GameSpyLoadScreen( void )
 GameSpyLoadScreen::~GameSpyLoadScreen( void )
 {
 	delete m_board;
+}
+
+Bool GameSpyLoadScreen::isSettled( void ) const
+{
+	return m_board == NULL || m_board->settled();
 }
 
 void GameSpyLoadScreen::init( GameInfo *game )

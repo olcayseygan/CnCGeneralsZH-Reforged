@@ -497,6 +497,7 @@ static unsigned long long s_pacingPictures = 0;
 W3DDisplay::~W3DDisplay()
 {
 	freeModelPreviews();
+	closeShowcase();
 	W3DParticleSystemManager::releaseCloudResources();
 	W3DParticleSystemManager::releaseGpuResources();
 	// R1: how each captured model was treated per tick, for the snap rules' tuning.
@@ -1465,6 +1466,7 @@ void W3DDisplay::reset( void )
 
 	// a preview's models hold their prototypes; the next draw makes them again
 	freeModelPreviews();
+	closeShowcase();
 
 	// release any unused assets from W3D
 	/// @todo really need that "scene abstraction", having this stuff in the display is icky
@@ -3099,6 +3101,12 @@ AGAIN:
 					// the load screen's frames end here, and the console has to draw over them too
 					if( TheGameConsole )
 						TheGameConsole->render();
+					// F12 photographs the load screen as it does the match
+					if( s_screenShotPending )
+					{
+						s_screenShotPending = FALSE;
+						saveScreenShot();
+					}
 					WW3D::End_Render();
 					overlapWindow.close();
 					drawAgain = FALSE;

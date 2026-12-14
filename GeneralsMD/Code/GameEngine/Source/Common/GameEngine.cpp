@@ -488,6 +488,11 @@ static void checksumModels( XferCRC &xferCRC )
 	{
 		AsciiString model = files[i];
 		model.toLower();
+		// the versus load screen's hillside (LSScene) is drawn only while a match loads and no logic reads
+		// it, so a build without it still joins one with it
+		static const char SHOWCASE_SCENE_PREFIX[] = "art\\w3d\\lsscene";
+		if( i < modelCount && strncmp( model.str(), SHOWCASE_SCENE_PREFIX, sizeof( SHOWCASE_SCENE_PREFIX ) - 1 ) == 0 )
+			continue;
 
 		const Bool loose = TheLocalFileSystem->doesFileExist( model.str() );
 		// a fork texture with no loose copy is drawn from nowhere the CRC could vouch for: left out

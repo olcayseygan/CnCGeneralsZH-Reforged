@@ -826,11 +826,29 @@ void W3DShaderManager::pushProtoHaze(void)
 #endif
 }
 
-/** The SDL3 frame's post chain, opened with the same chain, glow, grade and HDR choices the
-	Direct3D 11 frame takes from the options.  Nothing on Windows. */
+#if defined(_WIN32)
+/** The Direct3D 11 chain's glow, grade, clarity and HDR choices from the options, pushed every frame
+	so a change on the options screen shows at once. */
+static void pushDirect3D11Post(void)
+{
+	const GlowTuning tuning = glowTuning();
+	DX11Post_Set_Bloom(tuning.threshold, tuning.intensity, tuning.additiveGain, tuning.blurPasses,
+		tuning.saturation);
+	const Bool reforged = TheGlobalData->m_lightingStyle == LIGHTING_STYLE_REFORGED;
+	DX11Post_Set_Grade(reforged ? 1.0f : 0.0f);
+	DX11Post_Set_Clarity(reforged ? REFORGED_CLARITY : 0.0f);
+	DX11Post_Set_Internal_Hdr(TheGlobalData->m_internalHdr != FALSE);
+}
+#endif
+
+/** The frame's post chain opened with the chain, glow, grade and HDR choices the options make: on
+	SDL3 the chain itself, on Direct3D 11 the choices alone, which the chain in place reads. */
 void W3DShaderManager::beginMainPostScene(void)
 {
-#if !defined(_WIN32)
+#if defined(_WIN32)
+	if (TheGlobalData && Direct3D11_Is_Active())
+		pushDirect3D11Post();
+#else
 	if (!TheGlobalData) return;
 	const GlowTuning tuning = glowTuning();
 	RenderPost::Settings settings;
@@ -856,14 +874,7 @@ static Int fixedFunctionBloomIntensity(void)
 	if (Direct3D11_Is_Active())
 	{
 #if defined(_WIN32)
-		//Pushed every frame, so a change on the options screen shows at once.
-		const GlowTuning tuning = glowTuning();
-		DX11Post_Set_Bloom(tuning.threshold, tuning.intensity, tuning.additiveGain, tuning.blurPasses,
-			tuning.saturation);
-		const Bool reforged = TheGlobalData->m_lightingStyle == LIGHTING_STYLE_REFORGED;
-		DX11Post_Set_Grade(reforged ? 1.0f : 0.0f);
-		DX11Post_Set_Clarity(reforged ? REFORGED_CLARITY : 0.0f);
-		DX11Post_Set_Internal_Hdr(TheGlobalData->m_internalHdr != FALSE);
+		pushDirect3D11Post();
 #endif
 		return 0;
 	}

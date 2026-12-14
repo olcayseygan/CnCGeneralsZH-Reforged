@@ -657,17 +657,21 @@ bool VertexShader_Generate(const VertexPipelineDescription & description,
 	if (description.FogEnabled) {
 		// FogParameters carries the start, the end and the density; the mode picks which two of
 		// them are read.  D3D9's factor is the weight of the unfogged colour, so 1 is no fog.
+		// The distance is the eye's, as D3D9's range fog takes it (DX8Wrapper turns D3DRS_RANGEFOGENABLE
+		// on): W3D's camera looks down -Z, so the view z the fog used to read was never positive and
+		// left every pixel unfogged.
+		body += "    float fog_distance = length(view_position.xyz);\n";
 		switch (description.FogVertexMode) {
 		case FF_FOG_LINEAR:
-			body += "    output.Fog = saturate((FogParameters.y - view_position.z)"
+			body += "    output.Fog = saturate((FogParameters.y - fog_distance)"
 				" / max(FogParameters.y - FogParameters.x, 0.0001));\n";
 			break;
 		case FF_FOG_EXP:
-			body += "    output.Fog = saturate(exp(-FogParameters.z * view_position.z));\n";
+			body += "    output.Fog = saturate(exp(-FogParameters.z * fog_distance));\n";
 			break;
 		case FF_FOG_EXP2:
 			body += "    output.Fog = saturate(exp(-FogParameters.z * FogParameters.z"
-				" * view_position.z * view_position.z));\n";
+				" * fog_distance * fog_distance));\n";
 			break;
 		default:
 			return false;

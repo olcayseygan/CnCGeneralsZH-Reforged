@@ -81,6 +81,10 @@ public:
 	virtual void processProgress(Int playerId, Int percentage) = 0;
 	virtual void setProgressRange( Int min, Int max ) = 0;
 	virtual void showRejoin( Int percent, Bool waitingForLog ) { }	///< a seat coming back catches up behind the board
+	/** From inside a long loading loop: the picture drawn again, at most every LOAD_PUMP_MS of the wall
+		* clock, with the percent the last step reported, so the screen's motion does not freeze between
+		* steps.  Draws only; nothing is sent and no logic is read.  Does nothing without a load screen. */
+	static void pump( void );
 protected:
 	void setLoadScreen( GameWindow *g ) { m_loadScreen = g; }
 	GameWindow *m_loadScreen;		///< The GameWindow that is our loadscreen

@@ -2605,6 +2605,11 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 				updateLoadProgress(progressCount);
 				timer = Clock_Milliseconds();
 			}
+			else
+			{
+				// a picture between the steps, the same percent: drawing only, no logic read
+				LoadScreen::pump();
+			}
 
 		}	// for, loading map objects
 

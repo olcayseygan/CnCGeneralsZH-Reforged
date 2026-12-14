@@ -31,6 +31,7 @@
 #define _LOADSCREENLAYOUT_H_
 
 #include <algorithm>
+#include <math.h>
 #include <string.h>
 #include <vector>
 #include "Lib/BaseType.h"
@@ -311,6 +312,392 @@ inline Int LoadScreen_missionPlace( const char *const chain[], Int count, const 
 			return each + 1;
 	}
 	return 0;
+}
+
+// The versus showcase (kanban 1142) ////////////////////////////////////////////////////////////////
+/* A match board's teams stand on one fixed hillside, LSScene, each player as his general's signature
+	 vehicle, the teams in turn.  The rows and the camera rule are the approved proof's, ported line for
+	 line from C:\zhr-proofs\2026-12-14\loadscreen-3d\natural2: placement.py (where unit i of a team of n
+	 stands) and render_natural.py's fit_camera (one rig whose pitch and dolly follow the deepest row used).
+	 Scene coordinates are the art's: game units, Z up, the hero's spot at the origin, +X screen right, the
+	 hill rising toward +Y away from a camera at -Y.  W3D vehicles face +X in model space. */
+
+const Int LOAD_SHOWCASE_ROWS = 5;
+const Int LOAD_SHOWCASE_CAPS[ LOAD_SHOWCASE_ROWS ] = { 1, 4, 6, 7, 13 };	///< the mound, then four tiers: 31 a stage
+const Int LOAD_SHOWCASE_MOST = 31;
+const Real LOAD_SHOWCASE_ARC_Y = -120.0f;			///< the rows' common centre, on the axis behind the camera's side
+const Real LOAD_SHOWCASE_ROW1_RADIUS = 160.0f;	///< row 1's mid radius from that centre
+const Real LOAD_SHOWCASE_ROW_DEPTH = 46.0f;			///< front to back of one tier
+const Real LOAD_SHOWCASE_RISE = 12.0f;					///< each tier this much higher than the one in front
+const Real LOAD_SHOWCASE_MOUND = 4.0f;					///< the hero's mound, nominal height
+const Real LOAD_SHOWCASE_GAP = 2.0f;						///< between neighbours along a row
+const Real LOAD_SHOWCASE_HERO_GAP = 30.0f;			///< row 1's hole behind the hero (arc length)
+const Real LOAD_SHOWCASE_HALF_ANGLE = 0.66f;		///< every tier spans this either side of the axis (radians)
+const Real LOAD_SHOWCASE_PITCH[ LOAD_SHOWCASE_ROWS ] = { 11.0f, 13.0f, 19.0f, 22.0f, 25.0f };	///< degrees down, by the deepest row
+const Real LOAD_SHOWCASE_HORIZON = 0.80f;				///< where the horizon sits in the board, 0 its foot
+const Real LOAD_SHOWCASE_TAN_HALF_X = 0.46630766f;	///< tan 25 degrees: the game's 50 degree field across the board
+const Real LOAD_SHOWCASE_ASPECT = 1080.0f / 1920.0f;
+const Real LOAD_SHOWCASE_HEAD = 36.0f;					///< every unit framed as if as tall as an Emperor
+/// the band the units are fitted into, fractions of the board from its left and its foot: over the foot's
+/// glass (y 884 on) with room for the hero's plate, kept LOAD_SHOWCASE_DRIFT_MARGIN in from the proof's
+/// 0.06, 0.94, 0.25, 0.70 so the camera's drift never pushes a unit out of it
+const Real LOAD_SHOWCASE_DRIFT_MARGIN = 0.02f;
+const Real LOAD_SHOWCASE_BAND_LEFT = 0.06f + LOAD_SHOWCASE_DRIFT_MARGIN;
+const Real LOAD_SHOWCASE_BAND_RIGHT = 0.94f - LOAD_SHOWCASE_DRIFT_MARGIN;
+const Real LOAD_SHOWCASE_BAND_FOOT = 0.25f + LOAD_SHOWCASE_DRIFT_MARGIN;
+const Real LOAD_SHOWCASE_BAND_TOP = 0.70f - LOAD_SHOWCASE_DRIFT_MARGIN;
+/// the team cycle on the wall clock: each team held, then black and back
+const UnsignedInt LOAD_SHOWCASE_HOLD_MS = 5000;
+const UnsignedInt LOAD_SHOWCASE_FADE_MS = 400;
+/// name plates: kept between the header's glass and the foot's (board pixels)
+const Int LOAD_SHOWCASE_CLEAR_TOP = 140;
+const Int LOAD_SHOWCASE_CLEAR_BOTTOM = 878;
+const Int LOAD_SHOWCASE_NAMED_MOST = 8;					///< past this many on a stage only rows 0 and 1 are named
+
+/// how many of a team of count stand on each row: each row full before the next starts
+inline void LoadShowcase_rowsFor( Int count, Int rows[ LOAD_SHOWCASE_ROWS ] )
+{
+	count = min( max( count, 0 ), LOAD_SHOWCASE_MOST );
+	for( Int r = 0; r < LOAD_SHOWCASE_ROWS; r++ )
+	{
+		rows[ r ] = min( LOAD_SHOWCASE_CAPS[ r ], count );
+		count -= rows[ r ];
+	}
+}
+
+/** The arc offsets (from the axis, along the row) of a row's units in fill order, given each one's width
+	* across: the row's first at the middle, the rest alternating left, right, outward (u4 u2 u0 u1 u3),
+	* neighbours their widths plus LOAD_SHOWCASE_GAP apart; row 1 parts round the hero's hole. */
+inline void LoadShowcase_rowLayout( Int row, const Real *widths, Int count, Real *out )
+{
+	std::vector< Int > left, right;
+	for( Int u = 0; u < count; u += 2 )
+		left.insert( left.begin(), u );		// u4 u2 u0
+	for( Int u = 1; u < count; u += 2 )
+		right.push_back( u );								// u1 u3
+	if( row == 1 )
+	{
+		Real x = -LOAD_SHOWCASE_HERO_GAP / 2;
+		for( Int k = (Int)left.size() - 1; k >= 0; k-- )		// inner first, outward
+		{
+			out[ left[ k ] ] = x - widths[ left[ k ] ] / 2;
+			x -= widths[ left[ k ] ] + LOAD_SHOWCASE_GAP;
+		}
+		x = LOAD_SHOWCASE_HERO_GAP / 2;
+		for( size_t k = 0; k < right.size(); k++ )
+		{
+			out[ right[ k ] ] = x + widths[ right[ k ] ] / 2;
+			x += widths[ right[ k ] ] + LOAD_SHOWCASE_GAP;
+		}
+		return;
+	}
+	Real total = LOAD_SHOWCASE_GAP * (Real)( count - 1 );
+	for( Int u = 0; u < count; u++ )
+		total += widths[ u ];
+	Real x = -total / 2;
+	left.insert( left.end(), right.begin(), right.end() );
+	for( size_t k = 0; k < left.size(); k++ )
+	{
+		out[ left[ k ] ] = x + widths[ left[ k ] ] / 2;
+		x += widths[ left[ k ] ] + LOAD_SHOWCASE_GAP;
+	}
+}
+
+/// a unit's visible box in its own model space: along is X (its length, W3D faces +X), across is Y
+struct LoadShowcaseFootprint
+{
+	Real alongLo, alongHi, acrossLo, acrossHi;
+};
+
+/// where a unit stands: its row, the model origin (z the tier's nominal height; the ground decides) and
+/// its turn about Z, the model's +X toward the rows' centre
+struct LoadShowcaseSpot
+{
+	Int row;
+	Real x, y, z, yaw;
+};
+
+/** Every unit of a team (its first player the hero) on the hill: rows filled in order, each unit centred on
+	* its own footprint at its row's mid radius, facing the arc centre (the hero faces -Y, the camera). */
+inline std::vector< LoadShowcaseSpot > LoadShowcase_place( const std::vector< LoadShowcaseFootprint > &units )
+{
+	std::vector< LoadShowcaseSpot > out;
+	Int rows[ LOAD_SHOWCASE_ROWS ];
+	LoadShowcase_rowsFor( (Int)units.size(), rows );
+	Int first = 0;
+	for( Int r = 0; r < LOAD_SHOWCASE_ROWS && rows[ r ] > 0; r++ )
+	{
+		std::vector< Real > widths( rows[ r ] ), offsets( rows[ r ] );
+		for( Int k = 0; k < rows[ r ]; k++ )
+			widths[ k ] = units[ first + k ].acrossHi - units[ first + k ].acrossLo;
+		LoadShowcase_rowLayout( r, &widths[ 0 ], rows[ r ], &offsets[ 0 ] );
+		const Real radius = r == 0 ? -LOAD_SHOWCASE_ARC_Y : LOAD_SHOWCASE_ROW1_RADIUS + ( r - 1 ) * LOAD_SHOWCASE_ROW_DEPTH;
+		for( Int k = 0; k < rows[ r ]; k++ )
+		{
+			const LoadShowcaseFootprint &f = units[ first + k ];
+			const Real cx = ( f.alongLo + f.alongHi ) / 2;
+			const Real cy = ( f.acrossLo + f.acrossHi ) / 2;
+			const Real theta = offsets[ k ] / radius;
+			const Real sx = radius * sinf( theta );
+			const Real sy = LOAD_SHOWCASE_ARC_Y + radius * cosf( theta );
+			LoadShowcaseSpot spot;
+			spot.row = r;
+			spot.yaw = atan2f( -cosf( theta ), -sinf( theta ) );
+			const Real c = cosf( spot.yaw ), s = sinf( spot.yaw );
+			spot.x = sx - ( c * cx - s * cy );
+			spot.y = sy - ( s * cx + c * cy );
+			spot.z = r == 0 ? LOAD_SHOWCASE_MOUND : LOAD_SHOWCASE_MOUND + LOAD_SHOWCASE_RISE * r;
+			out.push_back( spot );
+		}
+		first += rows[ r ];
+	}
+	return out;
+}
+
+/** The showcase's camera on the 1920x1080 board: aimed down +Y at pitch degrees, its view window shifted so
+	* the horizon sits at LOAD_SHOWCASE_HORIZON with sky above.  The view plane (at distance one) spans
+	* -tanHalfX..tanHalfX across and centreY -+ tanHalfY up. */
+struct LoadShowcaseCamera
+{
+	Real pitch;										///< radians down
+	Real eye[ 3 ];
+	Real tanHalfX, tanHalfY, centreY;
+};
+
+inline LoadShowcaseCamera LoadShowcase_camera( Real pitchDegrees )
+{
+	LoadShowcaseCamera camera;
+	camera.pitch = pitchDegrees * 3.14159265f / 180.0f;
+	camera.eye[ 0 ] = camera.eye[ 1 ] = camera.eye[ 2 ] = 0.0f;
+	camera.tanHalfX = LOAD_SHOWCASE_TAN_HALF_X;
+	camera.tanHalfY = LOAD_SHOWCASE_TAN_HALF_X * LOAD_SHOWCASE_ASPECT;
+	camera.centreY = tanf( camera.pitch ) - ( LOAD_SHOWCASE_HORIZON - 0.5f ) * 2.0f * camera.tanHalfY;
+	return camera;
+}
+
+/** A scene point on the board: across from its left and up from its foot as fractions, and its depth along
+	* the view (FALSE behind the eye). */
+inline Bool LoadShowcase_project( const LoadShowcaseCamera &camera, const Real point[ 3 ], Real *across, Real *up )
+{
+	const Real s = sinf( camera.pitch ), c = cosf( camera.pitch );
+	const Real dx = point[ 0 ] - camera.eye[ 0 ], dy = point[ 1 ] - camera.eye[ 1 ], dz = point[ 2 ] - camera.eye[ 2 ];
+	const Real depth = dy * c - dz * s;			// along (0, cos, -sin)
+	const Real high = dy * s + dz * c;			// along (0, sin, cos)
+	if( depth <= 0.0f )
+		return FALSE;
+	*across = 0.5f + dx / ( depth * 2.0f * camera.tanHalfX );
+	*up = 0.5f + ( high / depth - camera.centreY ) / ( 2.0f * camera.tanHalfY );
+	return TRUE;
+}
+
+/** fit_camera: from the points' middle, dolly back until every point lies across the band and they span no
+	* more than its height, then slide along the camera's up so their middle sits in the band's; sixteen
+	* rounds, since the dolly that follows moves the picture too.  points are x, y, z triples. */
+inline LoadShowcaseCamera LoadShowcase_fit( const std::vector< Real > &points, Real pitchDegrees )
+{
+	LoadShowcaseCamera camera = LoadShowcase_camera( pitchDegrees );
+	const Int count = (Int)points.size() / 3;
+	if( count == 0 )
+		return camera;
+	const Real fwd[ 3 ] = { 0.0f, cosf( camera.pitch ), -sinf( camera.pitch ) };
+	const Real upAxis[ 3 ] = { 0.0f, sinf( camera.pitch ), cosf( camera.pitch ) };
+	Real target[ 3 ] = { 0.0f, 0.0f, 0.0f };
+	for( Int i = 0; i < count; i++ )
+	{
+		target[ 1 ] += points[ i * 3 + 1 ] / count;
+		target[ 2 ] += points[ i * 3 + 2 ] / count;
+	}
+	Real hi = 4000.0f;
+	for( Int round = 0; round < 16; round++ )
+	{
+		Real lo = 10.0f;
+		hi = 4000.0f;
+		for( Int step = 0; step < 40; step++ )
+		{
+			const Real distance = ( lo + hi ) / 2;
+			for( Int a = 0; a < 3; a++ )
+				camera.eye[ a ] = target[ a ] - fwd[ a ] * distance;
+			Real minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f;
+			Bool front = TRUE;
+			for( Int i = 0; i < count && front; i++ )
+			{
+				Real x, y;
+				front = LoadShowcase_project( camera, &points[ i * 3 ], &x, &y );
+				minX = min( minX, x );
+				maxX = max( maxX, x );
+				minY = min( minY, y );
+				maxY = max( maxY, y );
+			}
+			const Bool fits = front && minX >= LOAD_SHOWCASE_BAND_LEFT && maxX <= LOAD_SHOWCASE_BAND_RIGHT
+				&& maxY - minY <= LOAD_SHOWCASE_BAND_TOP - LOAD_SHOWCASE_BAND_FOOT;
+			if( fits )
+				hi = distance;
+			else
+				lo = distance;
+		}
+		for( Int a = 0; a < 3; a++ )
+			camera.eye[ a ] = target[ a ] - fwd[ a ] * hi;
+		Real minY = 1e9f, maxY = -1e9f;
+		for( Int i = 0; i < count; i++ )
+		{
+			Real x, y;
+			if( LoadShowcase_project( camera, &points[ i * 3 ], &x, &y ) )
+			{
+				minY = min( minY, y );
+				maxY = max( maxY, y );
+			}
+		}
+		const Real middle = ( minY + maxY ) / 2;
+		const Real want = ( LOAD_SHOWCASE_BAND_FOOT + LOAD_SHOWCASE_BAND_TOP ) / 2;
+		const Real height = 2.0f * hi * camera.tanHalfY;		// the frame's height in world units at that depth
+		for( Int a = 0; a < 3; a++ )
+			target[ a ] += upAxis[ a ] * ( middle - want ) * height * 0.6f;		// damped
+	}
+	for( Int a = 0; a < 3; a++ )
+		camera.eye[ a ] = target[ a ] - fwd[ a ] * hi;
+	return camera;
+}
+
+/** The camera's handheld drift at seconds on the wall clock: a few units of sway and a fraction of a degree
+	* of yaw and pitch, each a sum of slow sines at unrelated periods, so the hill reads as live.  Never more
+	* than LOAD_SHOWCASE_DRIFT_UNITS each way or LOAD_SHOWCASE_DRIFT_TURN radians; the band's margin holds it. */
+const Real LOAD_SHOWCASE_DRIFT_UNITS = 3.0f;
+const Real LOAD_SHOWCASE_DRIFT_TURN = 0.006f;		///< about a third of a degree
+struct LoadShowcaseDrift
+{
+	Real x, y, z, yaw, pitch;
+};
+inline LoadShowcaseDrift LoadShowcase_drift( Real seconds )
+{
+	// three sines a channel, weights summing to one, periods between 5 and 19 s that share no ratio
+	struct Wave { Real period, weight, phase; };
+	static const Wave waves[ 5 ][ 3 ] =
+	{
+		{ { 7.3f, 0.5f, 0.0f }, { 11.9f, 0.3f, 1.7f }, { 5.1f, 0.2f, 4.1f } },
+		{ { 9.7f, 0.5f, 2.3f }, { 13.1f, 0.3f, 0.4f }, { 6.7f, 0.2f, 5.3f } },
+		{ { 8.9f, 0.5f, 3.1f }, { 17.3f, 0.3f, 2.9f }, { 5.9f, 0.2f, 0.9f } },
+		{ { 10.3f, 0.5f, 1.1f }, { 18.7f, 0.3f, 3.7f }, { 7.9f, 0.2f, 2.2f } },
+		{ { 12.7f, 0.5f, 4.4f }, { 15.1f, 0.3f, 1.3f }, { 6.1f, 0.2f, 3.3f } },
+	};
+	Real value[ 5 ];
+	for( Int channel = 0; channel < 5; channel++ )
+	{
+		value[ channel ] = 0.0f;
+		for( Int k = 0; k < 3; k++ )
+		{
+			const Wave &w = waves[ channel ][ k ];
+			value[ channel ] += w.weight * sinf( 6.2831853f * seconds / w.period + w.phase );
+		}
+	}
+	LoadShowcaseDrift drift;
+	drift.x = value[ 0 ] * LOAD_SHOWCASE_DRIFT_UNITS;
+	drift.y = value[ 1 ] * LOAD_SHOWCASE_DRIFT_UNITS;
+	drift.z = value[ 2 ] * LOAD_SHOWCASE_DRIFT_UNITS;
+	drift.yaw = value[ 3 ] * LOAD_SHOWCASE_DRIFT_TURN;
+	drift.pitch = value[ 4 ] * LOAD_SHOWCASE_DRIFT_TURN;
+	return drift;
+}
+
+/** Which stage shows at elapsed milliseconds of a cycle through stages teams, and how black it is (0 none,
+	* 1 all): each held LOAD_SHOWCASE_HOLD_MS, half the fade going out at its end and half coming in at the
+	* next one's start; the very first comes in with no fade.  A late draw lands on the right state. */
+inline Int LoadShowcase_stage( UnsignedInt elapsed, Int stages, Real *black )
+{
+	*black = 0.0f;
+	if( stages <= 1 )
+		return 0;
+	const UnsignedInt period = LOAD_SHOWCASE_HOLD_MS + LOAD_SHOWCASE_FADE_MS;
+	const Int stage = (Int)( ( elapsed / period ) % (UnsignedInt)stages );
+	const UnsignedInt into = elapsed % period;
+	const UnsignedInt half = LOAD_SHOWCASE_FADE_MS / 2;
+	if( into < half && elapsed >= period )
+		*black = 1.0f - (Real)into / (Real)half;
+	else if( into >= period - half )
+		*black = (Real)( into - ( period - half ) ) / (Real)half;
+	return stage;
+}
+
+/// a box on the board: left, top, right, bottom in 1080 pixels
+struct LoadShowcaseBox
+{
+	Real left, top, right, bottom;
+};
+
+inline Bool LoadShowcase_overlaps( const LoadShowcaseBox &a, const LoadShowcaseBox &b )
+{
+	return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+/** A name plate of width by height under unit self's feet (round 4 of the proof): just under the hull's
+	* lowest edge, sliding outward (away from the board's middle) and down until it clears every other unit's
+	* box and every plate already down; a unit on the back row may hang it over its head instead.  FALSE when
+	* no spot clears. */
+inline Bool LoadShowcase_plate( Real feetX, Real feetY, Int self, const std::vector< LoadShowcaseBox > &units, Bool backRow,
+	Real width, Real height, const std::vector< LoadShowcaseBox > &taken, LoadShowcaseBox *plate )
+{
+	const LoadShowcaseBox &own = units[ self ];
+	const Real y = max( feetY, own.bottom - 4.0f );
+	const Real away = feetX >= 960.0f ? 1.0f : -1.0f;
+	std::vector< Real > tops;
+	for( Int drop = 0; drop <= 64; drop += 16 )
+		tops.push_back( y + 4.0f + drop );
+	if( backRow )
+	{
+		tops.push_back( own.top - 6.0f - height );
+		tops.push_back( own.top - 6.0f - height - 34.0f );
+	}
+	for( size_t t = 0; t < tops.size(); t++ )
+	{
+		for( Int dx = 0; dx <= 60; dx += 20 )
+		{
+			LoadShowcaseBox b;
+			b.left = feetX + away * dx - width / 2;
+			b.right = b.left + width;
+			b.top = tops[ t ];
+			b.bottom = b.top + height;
+			if( b.bottom >= LOAD_SHOWCASE_CLEAR_BOTTOM || b.top <= LOAD_SHOWCASE_CLEAR_TOP || b.left <= LOAD_LEFT || b.right >= LOAD_RIGHT )
+				continue;
+			Bool clear = TRUE;
+			for( size_t u = 0; u < units.size() && clear; u++ )
+				clear = (Int)u == self || !LoadShowcase_overlaps( b, units[ u ] );
+			for( size_t p = 0; p < taken.size() && clear; p++ )
+				clear = !LoadShowcase_overlaps( b, taken[ p ] );
+			if( clear )
+			{
+				*plate = b;
+				return TRUE;
+			}
+		}
+	}
+	return FALSE;
+}
+
+/** A general's signature vehicle on the showcase, keyed by his PlayerTemplate's name (code, not INI, so
+	* the INI checksum never sees it): a plain side's main tank, and a random or unknown side the American
+	* one. */
+inline const char *LoadShowcase_signatureUnit( const char *side )
+{
+	static const char *const table[][ 2 ] =
+	{
+		{ "FactionAmerica", "AmericaTankCrusader" },
+		{ "FactionAmericaLaserGeneral", "Lazr_AmericaTankCrusader" },
+		{ "FactionAmericaSuperWeaponGeneral", "SupW_AmericaTankPaladin" },
+		{ "FactionAmericaAirForceGeneral", "AirF_AmericaTankAvenger" },
+		{ "FactionChina", "ChinaTankBattleMaster" },
+		{ "FactionChinaTankGeneral", "Tank_ChinaTankEmperor" },
+		{ "FactionChinaNukeGeneral", "Nuke_ChinaTankOverlord" },
+		{ "FactionChinaInfantryGeneral", "Infa_ChinaTankGattling" },
+		{ "FactionGLA", "GLATankScorpion" },
+		{ "FactionGLAToxinGeneral", "Chem_GLAVehicleToxinTruck" },
+		{ "FactionGLADemolitionGeneral", "Demo_GLAVehicleBombTruck" },
+		{ "FactionGLAStealthGeneral", "Slth_GLAVehicleRocketBuggy" },
+	};
+	for( size_t each = 0; side && each < sizeof( table ) / sizeof( table[ 0 ] ); each++ )
+	{
+		if( strcmp( table[ each ][ 0 ], side ) == 0 )
+			return table[ each ][ 1 ];
+	}
+	return "AmericaTankCrusader";
 }
 
 #endif // _LOADSCREENLAYOUT_H_

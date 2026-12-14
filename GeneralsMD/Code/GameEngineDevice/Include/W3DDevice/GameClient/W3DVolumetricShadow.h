@@ -83,6 +83,11 @@ public:
 	/// Draw every caster into the sun's depth buffer, before the frame itself is drawn.  Nothing
 	/// reads that buffer yet; SHADOW-MAP-PLAN.md phase 2 is what makes it a shadow.
 	void renderShadowMap( CameraClass &sceneCamera );
+	/// The same sun pass for a scene that is no map (the load screen's hillside): the casters given, in a
+	/// box round the world box lo to hi, from the sun toward towardSun.  The scene's own camera is
+	/// applied again afterwards, and its draws take the shadow until the next pass clears it.
+	static void renderSceneShadowMap( CameraClass &sceneCamera, const Vector3 &towardSun, const Vector3 &lo,
+		const Vector3 &hi, RenderObjClass *const *casters, Int casterCount );
 	void ReleaseResources(void);
 	Bool ReAcquireResources(void);
 

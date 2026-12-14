@@ -4495,12 +4495,21 @@ static Real shadowMapHalfWidth( const CameraClass &sceneCamera, const Matrix3D &
 		width and how far the box reaches toward the sun and away from it.  The sun's seat is set back
 		past the nearest corner and the far plane past the furthest, so nothing on the map falls out of
 		the box's depth however low the sun is. */
+static void sunBoxAround( const Vector3 &toSun, const Region3D &extent, Real lowest, Real highest, Vector3 *focus,
+	Real *halfWidth, Real *sunDistance, Real *farClip );
+
 static void wholeMapSunBox( const Vector3 &toSun, Vector3 *focus, Real *halfWidth, Real *sunDistance, Real *farClip )
 {
 	Region3D extent;
 	TheTerrainRenderObject->getDrawnExtent( &extent );	// the border ring is drawn, so it takes shadows too
-	const Real lowest = extent.lo.z;
-	const Real highest = extent.hi.z + SHADOW_MAP_WHOLE_MAP_HEADROOM;
+	sunBoxAround( toSun, extent, extent.lo.z, extent.hi.z + SHADOW_MAP_WHOLE_MAP_HEADROOM, focus, halfWidth, sunDistance,
+		farClip );
+}
+
+/** The box round an extent of the world from lowest to highest, as the freecam's is round the map. */
+static void sunBoxAround( const Vector3 &toSun, const Region3D &extent, Real lowest, Real highest, Vector3 *focus,
+	Real *halfWidth, Real *sunDistance, Real *farClip )
+{
 	focus->Set( (extent.lo.x + extent.hi.x) * 0.5f, (extent.lo.y + extent.hi.y) * 0.5f, lowest );
 
 	Matrix3D sunAtFocus;
@@ -4522,6 +4531,148 @@ static void wholeMapSunBox( const Vector3 &toSun, Vector3 *focus, Real *halfWidt
 	*halfWidth = WWMath::Ceil( across / SHADOW_MAP_HALF_WIDTH_STEP ) * SHADOW_MAP_HALF_WIDTH_STEP;
 	*sunDistance = towardSun + SHADOW_MAP_WHOLE_MAP_DEPTH_MARGIN + SHADOW_MAP_NEAR_CLIP;
 	*farClip = *sunDistance + awayFromSun + SHADOW_MAP_WHOLE_MAP_DEPTH_MARGIN;
+}
+
+/** The filter's limits were chosen in texels of the 900 box.  Held at the same width on the ground
+		as the box opens, a tank's edge stays as hard and a helicopter's shadow as pale from full height
+		as it does at the usual one; counted in texels they would both spread with the zoom.  The
+		freecam's larger map is the same rule: it is the width of a texel on the ground that counts. */
+static void sunFilterWidths( Real texelWidth, Real *narrowest, Real *widest )
+{
+	const Real texelsPerBoxTexel = (2.0f * SHADOW_MAP_HALF_WIDTH / (Real)SHADOW_MAP_TEXELS) / texelWidth;
+	/* Except that the narrowest never closes to a point inside one texel.  Held at its width on the
+		 ground it did: at the wheel's limit on a 1024 map it came to an eighth of a texel, every tap
+		 read the one texel, and a building's shadow ended in stairs a texel high.  The edge now spans
+		 two texels however wide the box opens, which is as hard as the map can draw it without steps. */
+	*narrowest = WWMath::Max( texelsPerBoxTexel * SHADOW_MAP_NARROWEST_TEXELS, SHADOW_MAP_NARROWEST_MAP_TEXELS );
+	*widest = WWMath::Max( *narrowest, texelsPerBoxTexel * ((TheGlobalData->m_shadowMapWidest > 0.0f)
+		? TheGlobalData->m_shadowMapWidest : SHADOW_MAP_WIDEST_TEXELS) );
+}
+
+/** And what turns the map into a shadow.  The matrix that takes a pixel from the frame's clip space
+		into the sun's is built in the backend, out of the sun's own view and projection as it held them
+		during the pass and the frame's as it holds them now: both are already there, in one convention,
+		and a matrix assembled on this side would have to agree with a layout it cannot see.
+		SHADOW-MAP-PLAN.md phase 2. */
+static void sayShadowParameters( Real texelWidth, Real farClip, Real narrowest, Real widest )
+{
+	/* The two conversions the filter needs, both of them the box's own arithmetic.  A texel is this
+		 many world units across, and a unit of depth is the whole of the near to far range, because
+		 an orthographic projection puts depth on a straight line. */
+	const Real worldPerTexel = texelWidth;
+	const Real unitsPerUnitOfDepth = farClip - SHADOW_MAP_NEAR_CLIP;
+	/* The bias is a share of that range, picked for the usual 3990 units.  The freecam's deeper box,
+		 or the usual one deepened for a low sun, would stretch it to tens of units and lift every
+		 shadow off its caster, so it is held at the same distance in the world: six units. */
+	const Real depthBias = SHADOW_MAP_DEPTH_BIAS * (SHADOW_MAP_FAR_CLIP - SHADOW_MAP_NEAR_CLIP) / unitsPerUnitOfDepth;
+
+	// -shadowtune overrules any of the four that it was given; a zero leaves the build's own.
+	const Real penumbra = (TheGlobalData->m_shadowMapPenumbra > 0.0f)
+		? TheGlobalData->m_shadowMapPenumbra : SHADOW_MAP_PENUMBRA_PER_UNIT;
+	const Real skyFill = (TheGlobalData->m_shadowMapSkyFill > 0.0f)
+		? TheGlobalData->m_shadowMapSkyFill : SHADOW_MAP_SKY_FILL;
+	Real strength = (TheGlobalData->m_shadowMapStrength > 0.0f)
+		? TheGlobalData->m_shadowMapStrength : SHADOW_MAP_STRENGTH;
+	if (TheGlobalData->m_lightingStyle == LIGHTING_STYLE_REFORGED && TheGlobalData->m_shadowMapStrength <= 0.0f)
+		strength = SHADOW_MAP_REFORGED_STRENGTH;
+
+	SunShadow::Parameters(DX8Wrapper::_Get_D3D_Device(), depthBias, strength, widest,
+		narrowest, penumbra / worldPerTexel, unitsPerUnitOfDepth, skyFill);
+}
+
+/** The sun's pass for the load screen's hillside, at the ShadowQuality option's size: the match's pass
+		with nothing of the map in it.  No volume list, no trees, bridges, smoke, cloak or cull; the box
+		stands still round the given extent, so it needs no snapping to its texels.  The Ray Traced level
+		draws High's map here, since the trace marches the map's ground, which this scene does not have. */
+void W3DVolumetricShadowManager::renderSceneShadowMap( CameraClass &sceneCamera, const Vector3 &towardSun,
+	const Vector3 &lo, const Vector3 &hi, RenderObjClass *const *casters, Int casterCount )
+{
+	IDirect3DDevice9 *device = DX8Wrapper::_Get_D3D_Device();
+	SunShadow::Clear( device );
+#ifdef _WIN32
+	Direct3D11_Set_Ray_Traced_Shadows( false );
+#endif
+	const Int mapLevel = (std::min)( TheGlobalData->m_shadowQuality, (Int)SHADOW_QUALITY_HIGH );
+	const UnsignedInt texels = (SHADOW_MAP_TEXELS / 2) << mapLevel;
+	if (!SunShadow::Begin( device, texels ))
+		return;
+
+	Vector3 toSun = towardSun;
+	toSun.Normalize();
+	Region3D extent;
+	extent.lo.set( lo.X, lo.Y, lo.Z );
+	extent.hi.set( hi.X, hi.Y, hi.Z );
+	Vector3 focus;
+	Real halfWidth;
+	Real sunDistance;
+	Real farClip;
+	sunBoxAround( toSun, extent, lo.Z, hi.Z, &focus, &halfWidth, &sunDistance, &farClip );
+	Matrix3D transform;
+	transform.Look_At( focus + toSun * sunDistance, focus, 0.0f );
+
+	CameraClass sun;
+	sun.Set_Projection_Type( CameraClass::ORTHO );
+	sun.Set_View_Plane( Vector2( -halfWidth, -halfWidth ), Vector2( halfWidth, halfWidth ) );
+	sun.Set_Clip_Planes( SHADOW_MAP_NEAR_CLIP, farClip );
+	sun.Set_Transform( transform );
+	Matrix4x4 projection;
+	sun.Get_D3D_Projection_Matrix( &projection );
+	DX8Wrapper::Set_Projection_Transform_With_Z_Bias( projection, SHADOW_MAP_NEAR_CLIP, farClip );
+	Matrix3D view;
+	transform.Get_Orthogonal_Inverse( view );
+	DX8Wrapper::Set_Transform( D3DTS_VIEW, view );
+
+	DX8Wrapper::Set_DX8_Render_State( D3DRS_COLORWRITEENABLE, 0 );
+	DX8Wrapper::Set_DX8_Render_State( D3DRS_ZENABLE, TRUE );
+	DX8Wrapper::Set_DX8_Render_State( D3DRS_ZWRITEENABLE, TRUE );
+	DX8Wrapper::Set_DX8_Render_State( D3DRS_ZFUNC, D3DCMP_LESSEQUAL );
+	DX8Wrapper::Set_DX8_Render_State( D3DRS_ALPHABLENDENABLE, FALSE );
+	DX8Wrapper::Set_DX8_Render_State( D3DRS_STENCILENABLE, FALSE );
+	DX8Wrapper::Set_DX8_Render_State( D3DRS_CULLMODE, D3DCULL_CW );	// back faces only, as the match's
+
+	RenderInfoClass sunInfo( sun );
+	sunInfo.Push_Override_Flags( RenderInfoClass::RINFO_OVERRIDE_SHADOW_RENDERING );
+#if defined(__linux__)
+	MeshClass::Shadow_Lean_Casters = false;
+#else
+	MeshClass::Shadow_Lean_Casters = Direct3D11_Shadow_Map_Bound() && !TheGlobalData->m_shadowMapOldCasters;
+#endif
+	for (Int i = 0; i < casterCount; ++i)
+		casters[ i ]->Render( sunInfo );
+	TheDX8MeshRenderer.Flush_Shadow_Casters();
+	MeshClass::Shadow_Lean_Casters = false;
+	TheDX8MeshRenderer.Flush();
+	WW3D::Render_And_Clear_Static_Sort_Lists( sunInfo );
+	SortingRendererClass::Flush();
+
+	DX8Wrapper::Set_DX8_Render_State( D3DRS_COLORWRITEENABLE,
+		D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE
+		| D3DCOLORWRITEENABLE_ALPHA );
+#if defined(__linux__)
+	DX8Wrapper::Invalidate_Cached_Render_States();
+#endif
+	const bool captured = SunShadow::End( device );
+	SunShadow::FillSmoke( device, NULL, 0, 0.0f );	// no smoke in this map
+
+	sceneCamera.Apply();
+	{
+		Matrix4x4 sceneView;
+		DX8Wrapper::Get_Transform( D3DTS_VIEW, sceneView );
+		const Matrix4x4 deviceView = sceneView.Transpose();
+#if defined(__linux__)
+		DX8Wrapper::_Set_DX8_Transform( D3DTS_VIEW, deviceView );
+#endif
+		Direct3D11_Set_Scene_View( (const float *)&deviceView );
+	}
+
+	const Real texelWidth = (2.0f * halfWidth) / (Real)texels;
+	Real narrowest, widest;
+	sunFilterWidths( texelWidth, &narrowest, &widest );
+#if defined(__linux__)
+	DX8Wrapper::Flush_Deferred_D3D9_State();
+#endif
+	if (captured)
+		sayShadowParameters( texelWidth, farClip, narrowest, widest );
 }
 
 /** The sun's depth pass.  The casters are the ones that cast a volume today, drawn again from the
@@ -4728,18 +4879,8 @@ void W3DVolumetricShadowManager::renderShadowMap( CameraClass &sceneCamera )
 #endif
 	Int castersOutOfView = 0;
 
-	/* The filter's limits were chosen in texels of the 900 box.  Held at the same width on the ground
-		 as the box opens, a tank's edge stays as hard and a helicopter's shadow as pale from full height
-		 as it does at the usual one; counted in texels they would both spread with the zoom.  The
-		 freecam's larger map is the same rule: it is the width of a texel on the ground that counts. */
-	const Real texelsPerBoxTexel = (2.0f * SHADOW_MAP_HALF_WIDTH / (Real)SHADOW_MAP_TEXELS) / texelWidth;
-	/* Except that the narrowest never closes to a point inside one texel.  Held at its width on the
-		 ground it did: at the wheel's limit on a 1024 map it came to an eighth of a texel, every tap
-		 read the one texel, and a building's shadow ended in stairs a texel high.  The edge now spans
-		 two texels however wide the box opens, which is as hard as the map can draw it without steps. */
-	const Real narrowest = WWMath::Max( texelsPerBoxTexel * SHADOW_MAP_NARROWEST_TEXELS, SHADOW_MAP_NARROWEST_MAP_TEXELS );
-	const Real widest = WWMath::Max( narrowest, texelsPerBoxTexel * ((TheGlobalData->m_shadowMapWidest > 0.0f)
-		? TheGlobalData->m_shadowMapWidest : SHADOW_MAP_WIDEST_TEXELS) );
+	Real narrowest, widest;
+	sunFilterWidths( texelWidth, &narrowest, &widest );
 
 	/* How far across the map a pixel reads, which is how far beside a caster's own outline its
 		 shadow can still darken one.  sun_reaching in ffshader.h: the blocker search's corner tap is
@@ -4955,31 +5096,6 @@ void W3DVolumetricShadowManager::renderShadowMap( CameraClass &sceneCamera )
 		Direct3D11_Set_Scene_View( (const float *)&deviceView );
 	}
 
-	/* And what turns the map into a shadow.  The matrix that takes a pixel from the frame's clip
-		 space into the sun's is built in the backend, out of the sun's own view and projection as it
-		 held them during the pass and the frame's as it holds them now: both are already there, in
-		 one convention, and a matrix assembled on this side would have to agree with a layout it
-		 cannot see.  SHADOW-MAP-PLAN.md phase 2. */
-	/* The two conversions the filter needs, both of them the box's own arithmetic.  A texel is this
-		 many world units across, and a unit of depth is the whole of the near to far range, because
-		 an orthographic projection puts depth on a straight line. */
-	const Real worldPerTexel = texelWidth;
-	const Real unitsPerUnitOfDepth = farClip - SHADOW_MAP_NEAR_CLIP;
-	/* The bias is a share of that range, picked for the usual 3990 units.  The freecam's deeper box,
-		 or the usual one deepened for a low sun, would stretch it to tens of units and lift every
-		 shadow off its caster, so it is held at the same distance in the world: six units. */
-	const Real depthBias = SHADOW_MAP_DEPTH_BIAS * (SHADOW_MAP_FAR_CLIP - SHADOW_MAP_NEAR_CLIP) / unitsPerUnitOfDepth;
-
-	// -shadowtune overrules any of the four that it was given; a zero leaves the build's own.
-	const Real penumbra = (TheGlobalData->m_shadowMapPenumbra > 0.0f)
-		? TheGlobalData->m_shadowMapPenumbra : SHADOW_MAP_PENUMBRA_PER_UNIT;
-	const Real skyFill = (TheGlobalData->m_shadowMapSkyFill > 0.0f)
-		? TheGlobalData->m_shadowMapSkyFill : SHADOW_MAP_SKY_FILL;
-	Real strength = (TheGlobalData->m_shadowMapStrength > 0.0f)
-		? TheGlobalData->m_shadowMapStrength : SHADOW_MAP_STRENGTH;
-	if (TheGlobalData->m_lightingStyle == LIGHTING_STYLE_REFORGED && TheGlobalData->m_shadowMapStrength <= 0.0f)
-		strength = SHADOW_MAP_REFORGED_STRENGTH;
-
 	/* Said last, and only on the way out: everything above can bail, and the volumes have to know
 		 whether this frame's shadows are in the map or still theirs to draw.  The count of casters is
 		 not part of that answer.  It was, and a frame that happened to hold none - a camera over open
@@ -4989,12 +5105,10 @@ void W3DVolumetricShadowManager::renderShadowMap( CameraClass &sceneCamera )
 #if defined(__linux__)
 	DX8Wrapper::Flush_Deferred_D3D9_State();	// as at the top: only the SDL device reads it
 	if (captured)
-		SunShadow::Parameters(DX8Wrapper::_Get_D3D_Device(), depthBias, strength, widest,
-			narrowest, penumbra / worldPerTexel, unitsPerUnitOfDepth, skyFill);
+		sayShadowParameters( texelWidth, farClip, narrowest, widest );
 #else
 	// Direct3D 11 takes the parameters whether or not the depth capture bound, as it always has.
-	SunShadow::Parameters(DX8Wrapper::_Get_D3D_Device(), depthBias, strength, widest,
-		narrowest, penumbra / worldPerTexel, unitsPerUnitOfDepth, skyFill);
+	sayShadowParameters( texelWidth, farClip, narrowest, widest );
 #endif
 #ifdef _WIN32
 	// The report is the dev switch's; a player on the Ray Traced level gets no line a second.

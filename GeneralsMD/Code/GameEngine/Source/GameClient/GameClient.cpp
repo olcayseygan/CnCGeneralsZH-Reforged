@@ -35,6 +35,7 @@
 #include "Platform/SleepMilliseconds.h"
 #include "Lib/Clock.h"
 #include "GameClient/GameClient.h"
+#include "GameClient/LoadScreen.h"
 #if !defined(_WIN32)
 #include "cpudetect.h"		// getPreloadMemoryStatus, off Windows
 #endif
@@ -1752,8 +1753,12 @@ void GameClient::preloadAssets( TimeOfDay timeOfDay )
 
 	// first, for every drawable in the map load the assets for all states we care about
 	Drawable *draw;
+	// six seconds of this held the load screen's picture still; the pump keeps it moving
 	for( draw = firstDrawable(); draw; draw = draw->getNextDrawable() )
+	{
 		draw->preloadAssets( timeOfDay );
+		LoadScreen::pump();
+	}
 
 	//
 	// now create a temporary drawble for each of the faction things we can create, preload
@@ -1789,6 +1794,7 @@ void GameClient::preloadAssets( TimeOfDay timeOfDay )
 
 			// destroy the drawable
 			TheGameClient->destroyDrawable( draw );
+			LoadScreen::pump();
 
 		}  // end if
 

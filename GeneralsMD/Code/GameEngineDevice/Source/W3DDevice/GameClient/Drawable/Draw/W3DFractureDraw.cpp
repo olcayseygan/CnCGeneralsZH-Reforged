@@ -2724,7 +2724,9 @@ void W3DFractureDraw::reactToImpact( const Coord3D &pos, Real radius, const Coor
 //-------------------------------------------------------------------------------------------------
 void W3DFractureDraw::updateAll( void )
 {
-	s_preloadWalked = FALSE;
+	// a picture of the load screen (LoadScreen::pump draws them between preloads) is still this load
+	if( !TheGameLogic->isLoadingMap() )
+		s_preloadWalked = FALSE;
 	{
 		const CostTimer timer;
 		for( size_t i = 0; i < s_modules.size(); ++i )

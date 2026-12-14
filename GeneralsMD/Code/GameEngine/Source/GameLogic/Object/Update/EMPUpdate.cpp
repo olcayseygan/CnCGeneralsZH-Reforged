@@ -53,6 +53,60 @@
 #include "GameClient/ParticleSys.h"
 #include "GameLogic/AodDirector.h"
 
+// Runs on the client after the tick, when the particle list can be read and updated.
+void EMPUpdate::showSparks( const ParticleSystemTemplate *tmp, const GeometryInfo &geometry,
+	ObjectID victimID, Real victimHeight, UnsignedInt emitterCount, UnsignedInt lifetime )
+{
+	// The disable timer is renewed on every hit. It cannot tell us whether the first
+	// sparks have gone out. Reuse the surviving emitters, keeping their staggered starts.
+	if (!emitterCount)
+		return;
+
+	LOGIC_CENSUS( CENSUS_PARTICLES );
+	for (ParticleSystem *sys : TheParticleSystemManager->getAllParticleSystems())
+	{
+		if (sys->getAttachedObject() != victimID || sys->getTemplate() != tmp || sys->isDestroyed())
+			continue;
+
+		if (sys->getSystemLifetimeLeft() < lifetime)
+			sys->setSystemLifetime( lifetime );
+		if (--emitterCount == 0)
+			return;
+	}
+
+	for (UnsignedInt e = 0; e < emitterCount; ++e)
+	{
+		ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(tmp);
+
+		if (sys)
+		{
+			Coord3D offs = {0,0,0};
+			// Where a spark sits inside the victim is a thing only this machine ever looks
+			// at, so it comes off the client stream.  Nothing in the simulation reads it.
+			geometry.makeRandomOffsetWithinFootprint( offs, TRUE );
+			offs.z = GameClientRandomValue(3, victimHeight);
+
+			//This puts all the sparks within a quadrahemicycloid (rectangular dome) volume
+			//The same shape as a four cornered camping dome tent, for those with less Greek
+			if (offs.length() > victimHeight)
+			{
+				Real resoreX = offs.x;
+				Real resoreY = offs.y;
+				offs.normalize();
+				offs.z *= victimHeight;
+				offs.x = resoreX;
+				offs.y = resoreY;
+			}
+
+			sys->attachToObjectID(victimID);
+			sys->setPosition( &offs );
+			sys->setSystemLifetime(lifetime);
+			// Client stream too: this line runs only where the drawable and the particle system exist.
+			sys->setInitialDelay(GameClientRandomValue(1,ConvertRetailFrames(100)));
+		}
+	}
+}
+
 /// an EMP's disabled time on its victim: an Art of Defense wave unit resisting EMP is out for less (AodDirector)
 static UnsignedInt empFrames( const Object *victim, UnsignedInt frames )
 {
@@ -309,17 +363,8 @@ void EMPUpdate::doDisableAttack( void )
 					continue;
 			}
 
-			/* A victim still disabled for more than half the time wears sparks enough: EA gave it fifteen
-				 more systems a hit, each living the whole disable, and a tank in front of eight EMP Patriots
-				 is hit every second or two, so a wave in the line stood under 3000 systems (issue #302).
-				 Logic only reads its own disable here; what it decides is whether the client draws sparks. */
-			const UnsignedInt disabledFrames = empFrames( curVictim, data->m_disabledDuration );
-			const UnsignedInt now = TheGameLogic->getFrame();
-			const UnsignedInt disabledUntil = curVictim->getDisabledUntil( DISABLED_EMP );
-			const Bool sparksStillShowing = disabledUntil > now && disabledUntil - now > disabledFrames / 2;
-
 			//Disable the target for a specified amount of time.
-			curVictim->setDisabledUntil( DISABLED_EMP, now + disabledFrames );
+			curVictim->setDisabledUntil( DISABLED_EMP, TheGameLogic->getFrame() + empFrames( curVictim, data->m_disabledDuration ) );
 
 			//Kris -- October 28, 2003 -- Patch 1.01
 			if( intendedVictim == curVictim )
@@ -334,7 +379,7 @@ void EMPUpdate::doDisableAttack( void )
 			{
 
 				const ParticleSystemTemplate *tmp = data->m_disableFXParticleSystem;
-				if (tmp && !sparksStillShowing)
+				if (tmp)
 				{
 					Real victimHeight = curVictim->getGeometryInfo().getMaxHeightAbovePosition();
 					Real victimFootprintArea = curVictim->getGeometryInfo().getFootprintArea();
@@ -348,38 +393,7 @@ void EMPUpdate::doDisableAttack( void )
 					const ObjectID victimID = curVictim->getID();
 					const UnsignedInt lifetime = MAX(0, data->m_disabledDuration - LOGICFRAMES_PER_GAME_SECOND);
 					LogicThread::callAfterTick( [tmp, geometry, victimID, victimHeight, emitterCount, lifetime]() {
-						for (Int e = 0 ; e < emitterCount; ++e)
-						{
-
-							ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(tmp);
-
-							if (sys)
-							{
-								Coord3D offs = {0,0,0};
-								// Where a spark sits inside the victim is a thing only this machine ever looks
-								// at, so it comes off the client stream.  Nothing in the simulation reads it.
-								geometry.makeRandomOffsetWithinFootprint( offs, TRUE );
-								offs.z = GameClientRandomValue(3, victimHeight);
-
-								//This puts all the sparks within a quadrahemicycloid (rectangular dome) volume
-								//The same shape as a four cornered camping dome tent, for those with less Greek
-								if (offs.length() > victimHeight)
-								{
-									Real resoreX = offs.x;
-									Real resoreY = offs.y;
-									offs.normalize();
-									offs.z *= victimHeight;
-									offs.x = resoreX;
-									offs.y = resoreY;
-								}
-
-								sys->attachToObjectID(victimID);
-								sys->setPosition( &offs );
-								sys->setSystemLifetime(lifetime);
-								// Client stream too: this line runs only where the drawable and the particle system exist.
-								sys->setInitialDelay(GameClientRandomValue(1,ConvertRetailFrames(100)));
-							}
-						}
+						showSparks( tmp, geometry, victimID, victimHeight, emitterCount, lifetime );
 					} );
 				} 
 			}

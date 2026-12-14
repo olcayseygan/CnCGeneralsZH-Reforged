@@ -37,6 +37,8 @@
 #include "GameLogic/Module/DieModule.h"
 #include "GameLogic/Weapon.h"
 
+class GeometryInfo;
+
 
 //-------------------------------------------------------------------------------------------------
 class EMPUpdateModuleData : public UpdateModuleData
@@ -127,6 +129,8 @@ public:
 
 	virtual UpdateSleepTime update( void );
 	void doDisableAttack( void );
+	static void showSparks( const ParticleSystemTemplate *tmp, const GeometryInfo &geometry,
+		ObjectID victimID, Real victimHeight, UnsignedInt emitterCount, UnsignedInt lifetime );
 
 protected:
 

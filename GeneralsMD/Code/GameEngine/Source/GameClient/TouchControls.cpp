@@ -449,7 +449,8 @@ enum
 	TEXT_LIT_CATEGORY,	///< the wheel's callout: the lit item's category, dim, before its name
 	TEXT_TRAY_CELL,			///< the side's tray: each type cell's "x3", one each
 	TEXT_ORDER_KEY = TEXT_TRAY_CELL + 3,		///< the PC layout's FORCE and ROUTE, one each
-	TEXT_RADIAL_NAME = TEXT_ORDER_KEY + HUD_PHONE_ORDER_KEYS,		///< level one's, then level two's
+	TEXT_SQUAD_TAB = TEXT_ORDER_KEY + HUD_PHONE_ORDER_KEYS,		///< the PC layout's squad tabs: each one's number, then each one's count
+	TEXT_RADIAL_NAME = TEXT_SQUAD_TAB + 2 * HUD_PHONE_SQUAD_TABS,		///< level one's, then level two's
 	TEXT_RADIAL_BADGE = TEXT_RADIAL_NAME + 2 * RADIAL_MOST,
 	TEXT_TITLE = TEXT_RADIAL_BADGE + 2 * RADIAL_MOST,
 	TEXT_LIT_TAG, TEXT_LIT_PRICE, TEXT_TITLE_MEASURE,	///< the lit item's tag measured whole, its price, the title's fitting
@@ -8574,8 +8575,65 @@ static Bool selectionCanForce( void )
 /* The PC layout's FORCE and ROUTE (HudLayoutRects::phoneOrderKeys), one finger's Ctrl and Alt.  FORCE arms force
 	 fire for the next tap as the desktop's attack key does (MSG_META_TOGGLE_FORCEATTACK, spent by the tap's order);
 	 ROUTE holds waypoint mode until it is tapped again, so every order goes on the end of the units' list.  Each
-	 shows for a selection it serves, and while it is on, so it can always be put off. */
-enum { PC_KEY_FORCE, PC_KEY_ROUTE };
+	 shows for a selection it serves, and while it is on, so it can always be put off.  The C look's keys of ours
+	 follow them: the scope opening the big map, the alert, the powers key folding the tray, BUILD, the strip's
+	 page key and the squad tabs down the left edge; and while the big map is open, the whole screen is its key. */
+enum
+{
+	PC_KEY_FORCE, PC_KEY_ROUTE,
+	PC_KEY_SCOPE = HUD_PHONE_ORDER_KEYS, PC_KEY_ALERT, PC_KEY_POWERS, PC_KEY_BUILD, PC_KEY_PAGE, PC_KEY_BIG_MAP,
+	PC_KEY_SQUAD,		///< the first squad tab, HUD_PHONE_SQUAD_TABS of them
+	PC_KEY_COUNT = PC_KEY_SQUAD + HUD_PHONE_SQUAD_TABS
+};
+enum { SQUAD_TAB_NONE = -1, SQUAD_TAB_PLUS = -2 };
+
+/// the squad each tab stands for: the teams with someone alive in the number keys' order, then a PLUS tab making
+/// the selection the first free team; SQUAD_TAB_NONE past them
+static void pcSquadTabs( Int *squads, Int tabCount )
+{
+	Int shown = 0;
+	for (Int place = 0; place < NUM_HOTKEY_SQUADS && shown < tabCount; ++place)
+		if (lookAtTeam( teamAt( place ) ).count > 0)
+			squads[ shown++ ] = teamAt( place );
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	if (shown < tabCount && selected != NULL && !selected->empty() && TheInGameUI->areSelectedObjectsControllable() && firstFreeTeam() >= 0)
+		squads[ shown++ ] = SQUAD_TAB_PLUS;
+	for (; shown < tabCount; ++shown)
+		squads[ shown ] = SQUAD_TAB_NONE;
+}
+
+/// the strip's page key, from the bar's last strip: FALSE while the strip has none
+static Bool pcPageKey( IRegion2D *box )
+{
+	const PhoneStripState &state = ControlBar_phoneStrip();
+	for (Int i = 0; state.shown && i < state.strip.count; ++i)
+		if (state.items[ i ].kind == PHONE_ITEM_PAGE)
+		{
+			*box = state.strip.items[ i ];
+			return TRUE;
+		}
+	return FALSE;
+}
+
+/// a key of ours' box on this bar: FALSE when it has none here
+static Bool pcKeyBox( const HudLayoutRects &hud, Int key, IRegion2D *box )
+{
+	switch (key)
+	{
+		case PC_KEY_FORCE: case PC_KEY_ROUTE: *box = hud.phoneOrderKeys[ key ]; return TRUE;
+		case PC_KEY_SCOPE: *box = hud.scopeButton; return TRUE;
+		case PC_KEY_ALERT: *box = hud.alertButton; return TRUE;
+		case PC_KEY_POWERS: *box = hud.powersButton; return TRUE;
+		case PC_KEY_BUILD: *box = hud.buildButton; return TRUE;
+		case PC_KEY_PAGE: return pcPageKey( box );
+		case PC_KEY_BIG_MAP: *box = boxAt( 0.0f, 0.0f, screenWidthDp() + 1.0f, screenHeightDp() + 1.0f ); return TRUE;
+		default:
+			if (key - PC_KEY_SQUAD >= hud.squadTabCount)
+				return FALSE;
+			*box = hud.squadTabs[ key - PC_KEY_SQUAD ];
+			return TRUE;
+	}
+}
 
 static Bool pcOrderKeyShown( Int key )
 {
@@ -8587,9 +8645,22 @@ static Bool pcOrderKeyShown( Int key )
 	if (TheInGameUI->isQuitMenuVisible() || TheControlBar == NULL || TheControlBar->isPurchaseScienceVisible()
 			|| Diplomacy_isShown() || modeWindowShown() || TheWindowManager->winGetModalWindow() != NULL)
 		return FALSE;
-	if (key == PC_KEY_FORCE)
-		return TheInGameUI->isForceAttackArmed() || selectionCanForce();
-	return TheInGameUI->isInWaypointMode() || selectionMoves();
+	// the big map stands over everything, alone
+	if (theBigMapOpen)
+		return key == PC_KEY_BIG_MAP;
+	switch (key)
+	{
+		case PC_KEY_FORCE: return TheInGameUI->isForceAttackArmed() || selectionCanForce();
+		case PC_KEY_ROUTE: return TheInGameUI->isInWaypointMode() || selectionMoves();
+		case PC_KEY_BIG_MAP: return FALSE;
+		case PC_KEY_SCOPE: case PC_KEY_ALERT: case PC_KEY_POWERS: case PC_KEY_BUILD: case PC_KEY_PAGE: return TRUE;
+		default:
+		{
+			Int squads[ HUD_PHONE_SQUAD_TABS ];
+			pcSquadTabs( squads, HUD_PHONE_SQUAD_TABS );
+			return squads[ key - PC_KEY_SQUAD ] != SQUAD_TAB_NONE;
+		}
+	}
 }
 
 static Bool pcOrderKeyOn( Int key )
@@ -8603,19 +8674,108 @@ static Int pcOrderKeyAt( Int x, Int y )
 	HudLayoutRects hud;
 	if (!pcLayoutLive() || phoneBarHud( hud ) == NULL)
 		return -1;
-	for (Int key = 0; key < HUD_PHONE_ORDER_KEYS; ++key)
-		if (pcOrderKeyShown( key ) && inside( hud.phoneOrderKeys[ key ], x, y ))
+	for (Int key = 0; key < PC_KEY_COUNT; ++key)
+	{
+		IRegion2D box;
+		if (pcKeyBox( hud, key, &box ) && inside( box, x, y ) && pcOrderKeyShown( key ))
 			return key;
+	}
 	return -1;
 }
 
-/// an order key tapped: the attack key's own message, or Alt pressed or let go
-static void pressPcOrderKey( Int key )
+/// the builders of yours, for BUILD
+static void collectBuilder( Object *obj, void *userData )
 {
-	if (key == PC_KEY_FORCE)
-		TheMessageStream->appendMessage( GameMessage::MSG_META_TOGGLE_FORCEATTACK );
-	else
-		TheMessageStream->appendMessage( TheInGameUI->isInWaypointMode() ? GameMessage::MSG_META_END_WAYPOINTS : GameMessage::MSG_META_BEGIN_WAYPOINTS );
+	if (obj->isKindOf( KINDOF_DOZER ) && !obj->isEffectivelyDead() && obj->getDrawable() != NULL && obj->getContainedBy() == NULL)
+		((DrawableList *)userData)->push_back( obj->getDrawable() );
+}
+
+/// BUILD: a builder selected, so the strip shows what it puts up; again, the next one
+static void selectNextBuilder( void )
+{
+	DrawableList builders;
+	ThePlayerList->getLocalPlayer()->iterateObjects( collectBuilder, &builders );
+	if (builders.empty())
+		return;
+	Drawable *now = TheInGameUI->getSelectCount() == 1 ? TheInGameUI->getFirstSelectedDrawable() : NULL;
+	DrawableList::const_iterator it = std::find( builders.begin(), builders.end(), now );
+	Drawable *next = it == builders.end() || ++it == builders.end() ? builders.front() : *it;
+	DrawableList chosen;
+	chosen.push_back( next );
+	selectOnly( chosen );
+}
+
+/// a key of ours tapped at (x, y): the desktop's own messages and the bar's own switches
+static void pressPcOrderKey( Int key, Int x, Int y )
+{
+	switch (key)
+	{
+		case PC_KEY_FORCE: TheMessageStream->appendMessage( GameMessage::MSG_META_TOGGLE_FORCEATTACK ); return;
+		case PC_KEY_ROUTE:
+			TheMessageStream->appendMessage( TheInGameUI->isInWaypointMode() ? GameMessage::MSG_META_END_WAYPOINTS : GameMessage::MSG_META_BEGIN_WAYPOINTS );
+			return;
+		case PC_KEY_SCOPE: theBigMapOpen = TRUE; return;
+		case PC_KEY_ALERT: TheMessageStream->appendMessage( GameMessage::MSG_META_VIEW_LAST_RADAR_EVENT ); return;
+		case PC_KEY_POWERS: TheControlBar->togglePhonePowers(); return;
+		case PC_KEY_BUILD: selectNextBuilder(); return;
+		case PC_KEY_PAGE: TheControlBar->turnPhoneStripPage(); return;
+		case PC_KEY_BIG_MAP:
+		{
+			// on the map the camera goes there, off it the dark; either way the map closes
+			const ICoord2D at = { x, y };
+			if (inside( bigMapBox(), x, y ))
+				lookAtMinimap( bigMapBox(), at, TRUE );
+			theBigMapOpen = FALSE;
+			return;
+		}
+		default:
+		{
+			Int squads[ HUD_PHONE_SQUAD_TABS ];
+			pcSquadTabs( squads, HUD_PHONE_SQUAD_TABS );
+			const Int squad = squads[ key - PC_KEY_SQUAD ];
+			if (squad == SQUAD_TAB_PLUS)
+				makeTeam();
+			else if (squad >= 0)
+				pickTeam( squad, theLitTeam == squad );		// a second tap on the lit team takes the camera there
+			return;
+		}
+	}
+}
+
+/// the squad tabs down the left edge on their rail, the lit one raised, each with its number and its count
+static void drawPcSquads( const HudLayoutRects &hud )
+{
+	Int squads[ HUD_PHONE_SQUAD_TABS ];
+	pcSquadTabs( squads, hud.squadTabCount );
+	Int shown = 0;
+	while (shown < hud.squadTabCount && squads[ shown ] != SQUAD_TAB_NONE)
+		++shown;
+	if (shown == 0 || !pcOrderKeyShown( PC_KEY_SQUAD ))
+		return;
+	const Int railX = hud.squadRail.lo.x;
+	const Int firstTab = hud.squadTabs[ 0 ].lo.y, pitch = hud.squadTabCount > 1 ? hud.squadTabs[ 1 ].lo.y - firstTab : px( 64.0f );
+	ControlBar_drawTouchPiece( "SquadRailT", railX, hud.squadRail.lo.y );
+	for (Int tab = 0; tab < shown; ++tab)
+		ControlBar_drawTouchPiece( "SquadRailC", railX, firstTab + tab * pitch );
+	ControlBar_drawTouchPiece( "SquadRailB", railX, firstTab + shown * pitch );
+	for (Int tab = 0; tab < shown; ++tab)
+	{
+		const IRegion2D &box = hud.squadTabs[ tab ];
+		const Int squad = squads[ tab ];
+		if (squad == SQUAD_TAB_PLUS)
+		{
+			ControlBar_drawTouchPiece( "SquadPlus", box.lo.x, box.lo.y );
+			continue;
+		}
+		ControlBar_drawTouchPiece( squad == theLitTeam ? "SquadL" : "Squad", box.lo.x, box.lo.y );
+		UnicodeString number, count;
+		number.format( u"%d", squad );
+		count.format( u"%d", lookAtTeam( squad ).count );
+		// the number large on the tab's face, the count small on its right lip, as the mockup has them
+		const Int lip = px( 14.0f );
+		drawText( TEXT_SQUAD_TAB + tab, number, 26.0f, (box.lo.x + box.hi.x - lip) / 2, (box.lo.y + box.hi.y) / 2, ALIGN_MIDDLE, ALIGN_MIDDLE, WHITE );
+		drawText( TEXT_SQUAD_TAB + HUD_PHONE_SQUAD_TABS + tab, count, 12.0f, box.hi.x - lip / 2, (box.lo.y + box.hi.y) / 2, ALIGN_MIDDLE, ALIGN_MIDDLE, WHITE );
+	}
 }
 
 /// the order keys over the bar: the glyph and a word, lit with a gold ring while on
@@ -8770,7 +8930,7 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 				const Int pressed = thePcOrderKey;
 				thePcOrderKey = -1;
 				if (pcOrderKeyAt( at.x, at.y ) == pressed)
-					pressPcOrderKey( pressed );
+					pressPcOrderKey( pressed, at.x, at.y );
 				return DESTROY_MESSAGE;
 			}
 			const Bool held = grabOf( TOUCH_POINTER_MOUSE ) != NULL || (thePcPress.down && thePcPress.taken);
@@ -8779,6 +8939,15 @@ static GameMessageDisposition pcTranslate( const GameMessage *msg )
 			TouchControls_pointerUp( TOUCH_POINTER_MOUSE, at.x, at.y );
 			return held ? DESTROY_MESSAGE : KEEP_MESSAGE;
 		}
+
+		case GameMessage::MSG_RAW_KEY_DOWN:
+		case GameMessage::MSG_RAW_KEY_UP:
+			// Escape (the phone's back) closes the big map, its key up eaten too
+			if (msg->getArgument( 0 )->integer != KEY_ESC || !(theBigMapOpen || theBigMapEscape))
+				return KEEP_MESSAGE;
+			theBigMapEscape = msg->getType() == GameMessage::MSG_RAW_KEY_DOWN;
+			theBigMapOpen = FALSE;
+			return DESTROY_MESSAGE;
 
 		default:
 			return KEEP_MESSAGE;
@@ -9164,21 +9333,22 @@ Bool messageSpan( Int y0, Int y1, Int &left, Int &right )
 	left = px( SAFE_SIDE + leftShift() );
 	right = screenPixelsWide() - px( SAFE_SIDE + rightShift() );
 	const Int middle = screenPixelsWide() / 2;
-	IRegion2D boxes[ 6 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS ];
+	IRegion2D boxes[ 6 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS + HUD_PHONE_SQUAD_TABS ];
 	Int count = 0;
 	if (thePhoneHud != NULL)
 	{
-		// the PC layout's bar: its keys in the top corners and the select row on the grid tower's step; the
-		// outer keys stand on the safe area's edges, so the rows keep between them
+		// the PC layout's ribbon: the two pods in the top corners with the keel between, and the type row on
+		// the tower; the pods stand on the safe area's edges, so the rows keep between them
 		const HudLayoutRects &hud = *thePhoneHud;
-		left = min( hud.menuButton.lo.x, min( hud.diplomacyButton.lo.x, hud.beaconButton.lo.x ) );
-		right = max( hud.generalButton.hi.x, hud.workerButton.hi.x );
-		boxes[ count++ ] = hud.menuButton;
-		boxes[ count++ ] = hud.diplomacyButton;
-		boxes[ count++ ] = hud.beaconButton;
-		boxes[ count++ ] = hud.generalButton;
+		left = hud.phoneMenuPlate.lo.x;
+		right = max( hud.phoneGeneralPlate.hi.x, hud.workerButton.hi.x );
+		boxes[ count++ ] = hud.phoneMenuPlate;
+		boxes[ count++ ] = hud.phoneGeneralPlate;
 		boxes[ count++ ] = hud.workerButton;
 		boxes[ count++ ] = hud.phoneTopMoney;
+		// the squad tabs too, whether a team stands on them or not
+		for (Int i = 0; i < hud.squadTabCount; ++i)
+			boxes[ count++ ] = hud.squadTabs[ i ];
 		for (Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i)
 			boxes[ count++ ] = hud.selectKeys[ i ];
 		// FORCE and ROUTE kept clear whether they show or not, so the rows never hop with the selection
@@ -9490,8 +9660,18 @@ void TouchControls_draw( void )
 	else if (TheControlBar != NULL && TheControlBar->isPhoneLayout())
 		GeneralsExpPoints_touchLayout( IRegion2D(), dpPixels() );	// the page fills the screen; it reads no area
 	if (pcLayoutLive())
+	{
 		noticeSide();		// FIRE and PATH wear the side's keys
-	drawPcOrderKeys();		// the PC layout's only keys of ours
+		HudLayoutRects hud;
+		if (pcOrderKeyShown( PC_KEY_BIG_MAP ))
+		{
+			drawBigMap( ThePlayerList->getLocalPlayer() );
+			return;
+		}
+		if (phoneBarHud( hud ) != NULL)
+			drawPcSquads( hud );
+	}
+	drawPcOrderKeys();		// the PC layout's FORCE and ROUTE
 	if (!controlsLive())
 		return;
 	keepDesktopBarAway();

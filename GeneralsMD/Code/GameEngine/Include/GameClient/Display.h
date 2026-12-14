@@ -380,9 +380,11 @@ enum
 	HUD_STRIP_BUTTONS = 14,						///< ButtonCommand01..14, the selection's commands
 	HUD_TRAY_CELLS = 6,								///< the card's tray: a single unit's upgrades, a multi-selection's types, or a factory's queue (ButtonQueue01..06)
 	HUD_PHONE_SELECT_KEYS = 4,				///< the phone bar's selection keys: army, infantry, vehicle, aircraft
-	HUD_PHONE_ORDER_KEYS = 2,					///< the phone bar's order keys over the radar's tower: force fire, route (TouchControls draws them)
-	HUD_GRID_COLUMNS = 7,							///< the Classic and phone command grid: ButtonCommand01..07 over 08..14
-	HUD_UPGRADE_ICONS = 5,						///< the phone card's upgrade strip, one icon for each of the right HUD's upgrade cameos
+	HUD_PHONE_ORDER_KEYS = 2,					///< the phone bar's order keys over the minimap's frame: force fire, route (TouchControls draws them)
+	HUD_GRID_COLUMNS = 7,							///< the Classic command grid: ButtonCommand01..07 over 08..14
+	HUD_PHONE_SQUAD_TABS = 10,				///< the phone's squad tabs at most, one a hotkey squad
+	HUD_PHONE_STRIP_CHIPS = 5,				///< the selection's types the phone's strip shows at most
+	HUD_PHONE_STRIP_ITEMS = HUD_PHONE_STRIP_CHIPS + HUD_STRIP_BUTTONS + 1,	///< chips, commands and the page key
 };
 
 /// The shape of a cameo, a command button and a general's power button: retail draws every one of them
@@ -409,42 +411,95 @@ struct HudLayoutRects
 	IRegion2D area;										///< HudAreaForScreen: the centred part the interface keeps to
 	IRegion2D play;										///< the world the interface leaves open inside `area`
 
-	// The phone's PC layout (HudLayoutForPhone), the owner's second draft of 2026-12-12: a low bar across
-	// the bottom with a tower standing on each end, the radar's at the left and the 7x2 command grid's at
-	// the right, a step on the grid's tower holding the select row (2026-12-13).  It fills screen, world, area, play and scale, the keys (menuButton, diplomacyButton the
-	// chat key, generalButton, money, powerRail lying flat under it, radar), the fourteen commands in
-	// stripButtons (HUD_GRID_COLUMNS a row), and the card's cells (card, medallion, portrait, rankRect,
-	// labelPlate, nameText, healthBar, tray, trayCells)
-	IRegion2D menuButton;							///< ButtonOptions
-	IRegion2D money;									///< MoneyDisplay
-	IRegion2D diplomacyButton;				///< PopupCommunicator, the chat key
-	IRegion2D radar;									///< the box the radar is fitted into
-	IRegion2D generalButton;					///< ButtonGeneral
-	IRegion2D powerRail;							///< the power bar lying flat in the money glass's foot
-	IRegion2D stripButtons[ HUD_STRIP_BUTTONS ];	///< ButtonCommand01..14, HUD_GRID_COLUMNS a row
-	IRegion2D card;										///< the selection card's bounds
-	IRegion2D medallion;							///< the portrait's frame
-	IRegion2D portrait;								///< the selection's picture's well (the picture HudFitAspect'd in it)
-	IRegion2D rankRect;								///< the rank's chevrons, centred
-	IRegion2D labelPlate;							///< the plate beside the medallion
-	IRegion2D nameText;								///< the name, bold, left-aligned
-	IRegion2D healthBar;							///< the health groove, its fill a pixel inside
-	IRegion2D tray;										///< the tiles' well
-	IRegion2D trayCells[ HUD_TRAY_CELLS ];	///< a button 2 inside, 5:4 centred
+	// The phone's PC layout (HudLayoutForPhone), the drawer look the owner picked on 2026-12-13 (C, the
+	// pieces Tools/hud_touch_pc.py paints at these sizes).  At rest: a pod in each top corner (menu, the
+	// radar's scope and the alert key at the left; the powers key and the general's at the right), the
+	// money's keel hanging from the top's middle, the minimap in its frame at the bottom left, and the
+	// tower at the bottom right, the type row on its step over the BUILD key.  The squads hang on a rail
+	// down the left edge.  A selection raises the strip (HudPhoneStripLayout) inside phoneStripSpace, a
+	// factory's queue stands over it in trayCells.
+	IRegion2D menuButton;							///< ButtonOptions, the left pod's first key
+	IRegion2D scopeButton;						///< the radar's scope in the left pod: opens the big map
+	IRegion2D alertButton;						///< the left pod's last key: the camera to the last alert
+	IRegion2D powersButton;						///< the right pod's first key: the general's powers
+	IRegion2D generalButton;					///< ButtonGeneral, the right pod's last key
+	IRegion2D money;									///< MoneyDisplay, the keel's glass over its gauge
+	IRegion2D powerRail;							///< the keel's power gauge track (America and China)
+	IRegion2D radar;									///< the minimap's glass (the radar is fitted into it)
+	IRegion2D buildButton;						///< BUILD, the tower's foot
+	IRegion2D tray;										///< the queue's cells together
+	IRegion2D trayCells[ HUD_TRAY_CELLS ];	///< a factory's queue over the strip, a chip each
 	Bool phone;
+	Bool phoneCompact;								///< the 16:9 size set (STRIP_COMPACT, MapFrameCompact)
 	Int trayCellCount;								///< how many trayCells hold a cell; the rest are zero
-	IRegion2D phoneBody;							///< the low bar: the screen's whole width, from its top to the foot
-	IRegion2D phoneRadarTower;				///< the left tower standing on the bar round the radar
-	IRegion2D phoneGridTower;					///< the right tower standing on it round the command grid
-	IRegion2D phoneTopMoney;					///< the money's glass with the power rail in its foot
-	IRegion2D phoneSelectStep;				///< the step on the grid tower's top that holds the select row, to the screen's right edge
-	IRegion2D phoneMenuPlate;					///< the plate under menu, chat and beacon, from the screen's top left corner
-	IRegion2D phoneGeneralPlate;			///< the plate under the general's key, from the screen's top right corner
-	IRegion2D beaconButton;
-	IRegion2D workerButton;						///< the select row's first key
-	IRegion2D selectKeys[ HUD_PHONE_SELECT_KEYS ];	///< select army (at the row's right end), idle infantry, vehicle, aircraft: the select row on the step
-	IRegion2D phoneOrderKeys[ HUD_PHONE_ORDER_KEYS ];	///< FORCE then ROUTE over the radar's tower, level with the select row; shown only for a selection they serve
-	IRegion2D upgradeIcons[ HUD_UPGRADE_ICONS ];	///< a unit's upgrades, small, under the name: only to be seen, not touched
+	Int squadTabCount;								///< how many squadTabs the left edge has room for
+	IRegion2D phoneBody;							///< the band the strip may cover: the screen's width, the strip's top to the foot
+	IRegion2D phoneRadarTower;				///< the minimap's frame, steel and all, from the screen's left and foot
+	IRegion2D phoneGridTower;					///< the tower: the type row's step over the BUILD socket, to the right and foot
+	IRegion2D phoneTopMoney;					///< the keel's body (the art's 160 x 52 dp)
+	IRegion2D phoneSelectStep;				///< the tower's step holding the type row
+	IRegion2D phoneMenuPlate;					///< the left pod's body, from the top
+	IRegion2D phoneGeneralPlate;			///< the right pod's body, from the top
+	IRegion2D phoneStripSpace;				///< where the strip may stand: its widest x, y the plate's top to its foot
+	IRegion2D squadRail;							///< the rail the squad tabs hang on, its body (x the safe line's)
+	IRegion2D squadTabs[ HUD_PHONE_SQUAD_TABS ];	///< the squads' tabs down the left edge, top first
+	IRegion2D workerButton;						///< the type row's first key: the idle builder
+	IRegion2D selectKeys[ HUD_PHONE_SELECT_KEYS ];	///< select army (at the row's right end, over BUILD), idle infantry, vehicle, aircraft
+	IRegion2D phoneOrderKeys[ HUD_PHONE_ORDER_KEYS ];	///< FORCE then ROUTE over the minimap's frame; shown only for a selection they serve
+};
+
+//-------------------------------------------------------------------------------------------------
+/** The phone strip's measures in dp for a layout (`compact` the 16:9 set): a chip (a selected type, a
+	* cameo command), a key (a glyph command), the key row's height with its word band, the separator
+	* between the two groups, the plate's end past the outer slots, the band under the picture. */
+//-------------------------------------------------------------------------------------------------
+struct HudPhoneStripMetrics { Real chip, key, height, sec, padx, band; };
+HudPhoneStripMetrics HudPhoneStripMetricsFor( Bool compact );
+
+//-------------------------------------------------------------------------------------------------
+/** The strip laid for `count` items, `chip[ i ]` TRUE for a chip-wide one, the first `split` of them
+	* the selection's chips and the rest its commands (a separator between).  It stands right-aligned in
+	* hud.phoneStripSpace, so the bottom middle left of it stays open; plate is its plate's body and
+	* items[ i ] each item's slot.  FALSE when it is wider than the space, the caller then pages the
+	* commands. */
+//-------------------------------------------------------------------------------------------------
+struct HudPhoneStrip
+{
+	Int count;
+	Int split;
+	IRegion2D plate;
+	IRegion2D items[ HUD_PHONE_STRIP_ITEMS ];
+};
+Bool HudPhoneStripLayout( const HudLayoutRects &hud, const Bool *chip, Int count, Int split, HudPhoneStrip *out );
+
+/** What stands in a slot of the phone's strip (ControlBar::layoutPhoneStrip). */
+enum PhoneStripItemKind
+{
+	PHONE_ITEM_PORTRAIT,		///< a single selection's picture, a chip
+	PHONE_ITEM_TILE,				///< a multi-selection's type, a chip
+	PHONE_ITEM_CAMEO,				///< a command drawn by its cameo (a unit to build, a power), a chip
+	PHONE_ITEM_GLYPH,				///< a command the strip strikes a glyph for (attack-move, guard, stop...), a key
+	PHONE_ITEM_PAGE,				///< the next page of a selection's commands, a key
+	PHONE_ITEM_PANE,				///< a key's room under a Classic pane (the construction timer, the beacon)
+};
+
+struct PhoneStripItem
+{
+	Int kind;								///< PhoneStripItemKind
+	const char *glyph;			///< the Cmd piece's glyph for a glyph key ("Attack"), NULL for the rest
+	UnicodeString word;			///< the command's word for the key's band, empty for a chip
+	Bool lit;								///< the focused type, a key under the finger
+	Bool dim;								///< a command that cannot be used now
+	Real health;						///< a chip's health 0..1, below 0 for none
+	Int count;							///< a chip's count, 0 for one alone
+};
+
+/** The phone's strip as the bar last laid it: what W3DControlBar draws under the windows. */
+struct PhoneStripState
+{
+	Bool shown;
+	HudPhoneStrip strip;
+	PhoneStripItem items[ HUD_PHONE_STRIP_ITEMS ];
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -457,9 +512,10 @@ void HudLayoutForScreen( Int screenWidth, Int screenHeight, Int hudWidth, HudLay
 /** Fill `out` for the phone's PC layout on a screen with the OS's safe area margins (TheDeviceInsets),
 	* all in pixels.  Laid out in dp (TouchUI.h): every key at least TOUCH_TARGET_DP both ways, the sides
 	* at least TOUCH_SIDE_INSET_DP in and the foot inside the safe area, the steel to the screen's edges.
-	* The tray (a group's types, a factory's queue) stands over the card, above the bar, and only shows
-	* with something in it.  Pure: it reads nothing but its arguments.  A screen of no size leaves `out`
-	* zero. */
+	* The C look: the ribbon's pods and keel at the top, the minimap at the bottom left, the tower with the
+	* type row and BUILD at the bottom right, the squads down the left edge, and the strip's room between
+	* the minimap and BUILD with a factory's queue over it.  Pure: it reads nothing but its arguments.  A
+	* screen of no size leaves `out` zero. */
 //-------------------------------------------------------------------------------------------------
 void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int insetTop, Int insetRight, Int insetBottom,
 												HudLayoutRects *out );

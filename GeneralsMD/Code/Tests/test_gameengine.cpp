@@ -25082,7 +25082,6 @@ TEST(hud_layout_rects_tile_the_screen)
 	// the area only, every cell left to the bar
 	HudLayoutForScreen( 1920, 1080, HUD_WIDTH_FULL, &r );
 	CHECK_EQ( r.area.width(), 1920 );
-	CHECK_EQ( r.card.width(), 0 );
 	CHECK_EQ( r.radar.width(), 0 );
 	CHECK( !r.phone );
 
@@ -25164,110 +25163,96 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 		safe.hi.x = s.w - s.right;
 		safe.hi.y = s.h - s.bottom;
 
-		const IRegion2D *keys[ HUD_STRIP_BUTTONS + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS + HUD_TRAY_CELLS + 5 ];
+		// every key of the C look, our own and the windows', a finger wide, inside the safe area, apart
+		const IRegion2D *keys[ 6 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_ORDER_KEYS + HUD_PHONE_SQUAD_TABS + HUD_TRAY_CELLS ];
 		Int count = 0;
-		for( Int i = 0; i < HUD_STRIP_BUTTONS; ++i )
-			keys[ count++ ] = &r.stripButtons[ i ];
+		keys[ count++ ] = &r.menuButton;
+		keys[ count++ ] = &r.scopeButton;
+		keys[ count++ ] = &r.alertButton;
+		keys[ count++ ] = &r.powersButton;
+		keys[ count++ ] = &r.generalButton;
+		keys[ count++ ] = &r.workerButton;
 		for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i )
 			keys[ count++ ] = &r.selectKeys[ i ];
-		// FORCE and ROUTE over the radar's tower, clear of the tower and the card's tray
+		// FORCE and ROUTE over the minimap's frame
 		for( Int i = 0; i < HUD_PHONE_ORDER_KEYS; ++i )
 		{
 			keys[ count++ ] = &r.phoneOrderKeys[ i ];
 			CHECK( r.phoneOrderKeys[ i ].hi.y <= r.phoneRadarTower.lo.y );
 			CHECK( r.phoneOrderKeys[ i ].hi.x <= r.phoneRadarTower.hi.x );
 		}
+		for( Int i = 0; i < r.squadTabCount; ++i )
+			keys[ count++ ] = &r.squadTabs[ i ];
 		for( Int i = 0; i < r.trayCellCount; ++i )
 			keys[ count++ ] = &r.trayCells[ i ];
-		keys[ count++ ] = &r.menuButton;
-		keys[ count++ ] = &r.diplomacyButton;
-		keys[ count++ ] = &r.beaconButton;
-		keys[ count++ ] = &r.generalButton;
-		keys[ count++ ] = &r.workerButton;
 		checkHudCells( keys, count, safe );
 		for( Int i = 0; i < count; ++i )
 			CHECK( keys[ i ]->width() >= finger && keys[ i ]->height() >= finger );
+		CHECK( r.buildButton.width() >= finger && hudRegionInside( r.buildButton, safe ) );
 
-		// the money's glass, the portrait and the label clear of every key
-		const IRegion2D *open[] = { &r.phoneTopMoney, &r.medallion, &r.labelPlate };
-		for( const IRegion2D *piece : open )
-		{
-			CHECK( piece->width() > 0 && piece->height() > 0 );
-			CHECK( hudRegionInside( *piece, safe ) );
-			for( Int i = 0; i < count; ++i )
-				CHECK( !hudRegionsOverlap( *piece, *keys[ i ] ) );
-		}
+		// the pods in the top corners hold their keys, the keel between them holds the money and the gauge
+		CHECK( hudRegionInside( r.menuButton, r.phoneMenuPlate ) && hudRegionInside( r.alertButton, r.phoneMenuPlate ) );
+		CHECK( hudRegionInside( r.scopeButton, r.phoneMenuPlate ) );
+		CHECK( hudRegionInside( r.powersButton, r.phoneGeneralPlate ) && hudRegionInside( r.generalButton, r.phoneGeneralPlate ) );
+		CHECK( !hudRegionsOverlap( r.phoneMenuPlate, r.phoneTopMoney ) && !hudRegionsOverlap( r.phoneGeneralPlate, r.phoneTopMoney ) );
 		CHECK( hudRegionInside( r.money, r.phoneTopMoney ) );
 		CHECK( hudRegionInside( r.powerRail, r.phoneTopMoney ) );
+		CHECK( hudRegionInside( r.phoneTopMoney, safe ) );
+		CHECK( abs( r.phoneTopMoney.lo.x + r.phoneTopMoney.hi.x - s.w ) <= 1 );
 
-		// the upgrade strip under the name, each icon on the label and clear of the others
-		const IRegion2D *icons[ HUD_UPGRADE_ICONS ];
-		for( Int i = 0; i < HUD_UPGRADE_ICONS; ++i )
-			icons[ i ] = &r.upgradeIcons[ i ];
-		checkHudCells( icons, HUD_UPGRADE_ICONS, r.labelPlate );
-		CHECK( r.upgradeIcons[ 0 ].lo.y >= r.healthBar.hi.y );
+		// the type row on the tower's step, select army at its right end over BUILD at the safe corner
 		const Real dp = TouchUI_pixelsPerDpOn( s.w, s.h );
-		CHECK( r.upgradeIcons[ 0 ].height() >= (Int)( 20 * dp ) );
-
-		// the select row (the worker, infantry, vehicle, aircraft, then select army) on a step of the grid
-		// tower, right over the commands, army nearest the thumb at the safe area's right edge
 		const IRegion2D *row[ HUD_PHONE_SELECT_KEYS + 1 ] = { &r.workerButton };
 		for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i )
 			row[ i + 1 ] = &r.selectKeys[ i ];
 		for( const IRegion2D *k : row )
 		{
 			CHECK( hudRegionInside( *k, r.phoneSelectStep ) );
-			CHECK( k->hi.y < r.phoneGridTower.lo.y && k->lo.y > r.phoneGridTower.lo.y - 2 * finger );
 			CHECK( k->lo.x >= r.workerButton.lo.x && k->hi.x <= r.selectKeys[ 0 ].hi.x );
+			CHECK( k->hi.y <= r.buildButton.lo.y );
 		}
-		CHECK_EQ( r.selectKeys[ 0 ].hi.x, s.w - MAX( s.right, (Int)( TOUCH_SIDE_INSET_DP * dp + 0.5f ) ) );
-		CHECK( r.phoneSelectStep.lo.x >= r.phoneGridTower.lo.x );
-		CHECK_EQ( r.phoneSelectStep.hi.x, s.w );
-		CHECK( r.phoneSelectStep.hi.y <= r.stripButtons[ 0 ].lo.y );
-		CHECK( hudRegionInside( r.phoneSelectStep, r.play ) );
+		const Int safeRight = s.w - MAX( s.right, (Int)( TOUCH_SIDE_INSET_DP * dp + 0.5f ) );
+		CHECK( abs( r.selectKeys[ 0 ].hi.x - safeRight ) <= 1 );
+		CHECK_EQ( r.buildButton.hi.x, safeRight );
+		CHECK( abs( r.selectKeys[ 0 ].hi.x - r.buildButton.hi.x ) <= 1 );
+		CHECK( hudRegionInside( r.phoneSelectStep, r.phoneGridTower ) && hudRegionInside( r.buildButton, r.phoneGridTower ) );
 
-		// the top's plates run off the screen's corners under their keys
-		CHECK( hudRegionInside( r.menuButton, r.phoneMenuPlate ) && hudRegionInside( r.beaconButton, r.phoneMenuPlate ) );
-		CHECK( hudRegionInside( r.generalButton, r.phoneGeneralPlate ) );
-		CHECK_EQ( r.phoneMenuPlate.lo.x, 0 );
-		CHECK_EQ( r.phoneGeneralPlate.hi.x, s.w );
-		CHECK( !hudRegionsOverlap( r.phoneMenuPlate, r.phoneTopMoney ) && !hudRegionsOverlap( r.phoneGeneralPlate, r.phoneTopMoney ) );
-
-		// the low bar runs edge to edge, one key high, with the world standing on it; the towers stand on
-		// its ends round the radar and the grid, and the card sits between them
-		const Real perDp = TouchUI_pixelsPerDpOn( s.w, s.h );
-		CHECK_EQ( r.phoneBody.lo.x, 0 );
-		CHECK_EQ( r.phoneBody.hi.x, s.w );
-		CHECK_EQ( r.phoneBody.hi.y, s.h );
-		CHECK_EQ( r.play.hi.y, r.phoneBody.lo.y );
-		CHECK( r.phoneBody.height() <= (Int)( 72 * perDp ) + s.bottom );
+		// the minimap square in its frame at the bottom left; the strip's room between the frame and BUILD,
+		// standing on the foot, the play area above it
 		CHECK( hudRegionInside( r.radar, r.phoneRadarTower ) );
+		CHECK( hudRegionInside( r.radar, safe ) );
 		CHECK_EQ( r.radar.width(), r.radar.height() );
-		// a command cell is as wide as the cameo's 5:4 at a key's height allows, 50 dp at the least
-		for( Int i = 0; i < HUD_STRIP_BUTTONS; ++i )
-		{
-			CHECK( hudRegionInside( r.stripButtons[ i ], r.phoneGridTower ) );
-			CHECK( r.stripButtons[ i ].width() >= (Int)( 50 * perDp ) );
-			CHECK( r.stripButtons[ i ].width() <= (Int)( 60 * perDp ) + 1 );
-		}
 		CHECK_EQ( r.phoneRadarTower.lo.x, 0 );
-		CHECK_EQ( r.phoneGridTower.hi.x, s.w );
-		CHECK( r.phoneRadarTower.lo.y < r.phoneBody.lo.y );
-		CHECK( r.medallion.lo.x >= r.phoneRadarTower.hi.x );
-		CHECK( r.labelPlate.hi.x <= r.phoneGridTower.lo.x );
-		CHECK( hudRegionInside( r.medallion, r.phoneBody ) );
+		CHECK_EQ( r.phoneRadarTower.hi.y, s.h );
+		CHECK( r.phoneStripSpace.lo.x >= r.phoneRadarTower.hi.x );
+		CHECK( r.phoneStripSpace.hi.x <= r.buildButton.lo.x );
+		CHECK( hudRegionInside( r.phoneStripSpace, safe ) );
+		CHECK_EQ( r.phoneStripSpace.hi.y, r.buildButton.hi.y );
+		CHECK_EQ( r.play.hi.y, r.phoneBody.lo.y );
+		CHECK_EQ( r.phoneBody.lo.y, r.phoneStripSpace.lo.y );
+		CHECK_EQ( r.phoneCompact, s.w < (Int)( 960 * dp + 0.5f ) );
 
-		// the tray stands over the card on the world, never on a tower
-		CHECK( r.trayCellCount >= 4 );
+		// the squads on the left edge, three tabs at the least, over FORCE and ROUTE; a factory's queue over
+		// the strip's room, never on the tower
+		CHECK( r.squadTabCount >= ( s.bottom == 0 ? 3 : 2 ) );		// a tall gesture bar lifts FORCE and ROUTE into the third
+		CHECK( r.squadTabs[ r.squadTabCount - 1 ].hi.y <= r.phoneOrderKeys[ 0 ].lo.y );
+		CHECK( r.squadTabs[ 0 ].lo.y >= r.phoneMenuPlate.hi.y );
+		CHECK( hudRegionInside( r.squadTabs[ 0 ], r.play ) );
+		CHECK( r.trayCellCount >= 3 );
 		CHECK( hudRegionInside( r.tray, r.play ) );
-		CHECK( !hudRegionsOverlap( r.tray, r.phoneRadarTower ) );
 		CHECK( !hudRegionsOverlap( r.tray, r.phoneGridTower ) );
-		CHECK( hudRegionInside( r.tray, r.card ) );
+		CHECK( r.tray.lo.x >= r.phoneStripSpace.lo.x );
+
+		// nothing permanent in the focus area: at rest the bottom middle is open from the frame to the tower
+		// (the queue's cells, last in keys, stand there only while a factory is selected)
+		const IRegion2D middle = { { r.phoneRadarTower.hi.x, r.phoneGridTower.lo.y }, { r.phoneGridTower.lo.x, s.h } };
+		for( Int i = 0; i < count - r.trayCellCount; ++i )
+			CHECK( !hudRegionsOverlap( middle, *keys[ i ] ) );
 	}
 
-	// what the cap does to the PC layout: on the capped tablet the top keys, the select row, the bar, the
-	// radar and the command cells are the size, in dp, they are on a 2400x1080 phone and as far from
-	// their edges, so the hand finds them where a phone puts them; uncapped they were 1.75 times that
+	// what the cap does to the PC layout: on the capped tablet the top keys, the type row, BUILD, the
+	// minimap and the squads are the size, in dp, they are on a 2400x1080 phone and as far from their
+	// edges, so the hand finds them where a phone puts them; uncapped they were 1.75 times that
 	HudLayoutRects phone, tablet, bigTablet;
 	insets.pixelsPerDpCap = 0.0f;
 	HudLayoutForPhone( 2400, 1080, 0, 0, 0, 0, &phone );
@@ -25285,7 +25270,8 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 		{ &phone.selectKeys[ 0 ], &tablet.selectKeys[ 0 ], TRUE, TRUE },
 		{ &phone.workerButton, &tablet.workerButton, TRUE, TRUE },
 		{ &phone.radar, &tablet.radar, FALSE, TRUE },
-		{ &phone.stripButtons[ HUD_STRIP_BUTTONS - 1 ], &tablet.stripButtons[ HUD_STRIP_BUTTONS - 1 ], TRUE, TRUE },
+		{ &phone.buildButton, &tablet.buildButton, TRUE, TRUE },
+		{ &phone.squadTabs[ 0 ], &tablet.squadTabs[ 0 ], FALSE, FALSE },
 	};
 	for( const Piece &piece : pieces )
 	{
@@ -25304,14 +25290,66 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 	CHECK( tablet.menuButton.width() * 17 < bigTablet.menuButton.width() * 10 );
 	CHECK( tablet.play.height() > bigTablet.play.height() );
 
-	// a 20:9 bar's cells take the cameo's whole 5:4 (60 dp) now the select row stands on the step, and the
-	// select row is the same distance up from the foot on 20:9 as on 16:9
+	// the type row is the same distance up from the foot on 20:9 as on 16:9; 16:9 takes the compact set
 	HudLayoutRects wide, narrow;
 	HudLayoutForPhone( 2400, 1080, 0, 0, 0, 0, &wide );
 	HudLayoutForPhone( 1920, 1080, 0, 0, 0, 0, &narrow );
-	CHECK( wide.stripButtons[ 0 ].width() >= (Int)( 59 * TouchUI_pixelsPerDpOn( 2400, 1080 ) ) );
 	CHECK_EQ( wide.selectKeys[ 0 ].lo.y, narrow.selectKeys[ 0 ].lo.y );
-	CHECK_EQ( wide.trayCellCount, (Int)HUD_TRAY_CELLS );
+	CHECK( !wide.phoneCompact && narrow.phoneCompact );
+}
+
+TEST(phone_strip_stands_right_with_the_bottom_middle_open)
+{
+	/* HudPhoneStripLayout on the C look's 20:9 and 16:9 test screens (1600x720, 1280x720): the strip right
+		 against BUILD's gap, its slots apart and inside the plate, the chips before the commands; a selection
+		 the size of the mockups' (three types and six keys, one type and six keys) leaves the bottom middle
+		 open between the minimap's frame and the strip, measured in dp; one too long for the room says so. */
+	struct Case { Int w, h, chips, keys; Real openLeastDp; };
+	const Case cases[] =
+	{
+		{ 1600, 720, 3, 6, 90.0f },		// 20:9: 716 dp of room, a 622 dp strip
+		{ 1600, 720, 1, 6, 240.0f },
+		{ 1280, 720, 3, 6, 6.0f },		// 16:9: 523 dp of room, the compact 514 dp strip
+		{ 1280, 720, 1, 6, 125.0f },
+	};
+	for( const Case &c : cases )
+	{
+		HudLayoutRects r;
+		HudLayoutForPhone( c.w, c.h, 0, 0, 0, 0, &r );
+		const Real dp = TouchUI_pixelsPerDpOn( c.w, c.h );
+		Bool chip[ HUD_PHONE_STRIP_ITEMS ];
+		const Int count = c.chips + c.keys;
+		for( Int i = 0; i < count; ++i )
+			chip[ i ] = i < c.chips;
+		HudPhoneStrip strip;
+		CHECK( HudPhoneStripLayout( r, chip, count, c.chips, &strip ) );
+		CHECK_EQ( strip.count, count );
+		CHECK_EQ( strip.split, c.chips );
+		CHECK( abs( strip.plate.hi.x - r.phoneStripSpace.hi.x ) <= 1 );
+		CHECK( hudRegionInside( strip.plate, r.phoneStripSpace ) );
+		const HudPhoneStripMetrics m = HudPhoneStripMetricsFor( r.phoneCompact );
+		for( Int i = 0; i < count; ++i )
+		{
+			CHECK( hudRegionInside( strip.items[ i ], strip.plate ) );
+			CHECK_NEAR( strip.items[ i ].width() / dp, chip[ i ] ? m.chip : m.key, 1.0f );
+			CHECK( strip.items[ i ].height() >= (Int)( TOUCH_TARGET_DP * dp ) );
+			if( i > 0 )
+				CHECK( strip.items[ i ].lo.x > strip.items[ i - 1 ].hi.x );
+		}
+		const Real openDp = ( strip.plate.lo.x - r.phoneRadarTower.hi.x ) / dp;
+		printf( "  phone strip %dx%d, %d types and %d keys: plate %.0f dp, the bottom middle open %.0f dp\n",
+			c.w, c.h, c.chips, c.keys, strip.plate.width() / dp, openDp );
+		CHECK( openDp >= c.openLeastDp );
+	}
+
+	// past the room the layout refuses, so the bar pages the commands
+	HudLayoutRects r;
+	HudLayoutForPhone( 1280, 720, 0, 0, 0, 0, &r );
+	Bool chip[ HUD_PHONE_STRIP_ITEMS ];
+	for( Int i = 0; i < HUD_PHONE_STRIP_ITEMS; ++i )
+		chip[ i ] = i < HUD_PHONE_STRIP_CHIPS;
+	HudPhoneStrip strip;
+	CHECK( !HudPhoneStripLayout( r, chip, HUD_PHONE_STRIP_ITEMS, HUD_PHONE_STRIP_CHIPS, &strip ) );
 }
 
 TEST(phone_layout_message_rows_stand_under_the_glass_clear_of_every_key)
@@ -25335,11 +25373,13 @@ TEST(phone_layout_message_rows_stand_under_the_glass_clear_of_every_key)
 		IRegion2D rows[ 6 ];
 		const Int count = TouchControls_phoneMessageRows( s.w, s.h, r, rows, ROWS_WANTED );
 		CHECK( count >= ROWS_LEAST );
-		const IRegion2D *keys[ 6 + HUD_PHONE_SELECT_KEYS ] =
-			{ &r.menuButton, &r.diplomacyButton, &r.beaconButton, &r.generalButton, &r.workerButton, &r.phoneTopMoney };
-		Int keyCount = 6;
+		const IRegion2D *keys[ 4 + HUD_PHONE_SELECT_KEYS + HUD_PHONE_SQUAD_TABS ] =
+			{ &r.phoneMenuPlate, &r.phoneGeneralPlate, &r.workerButton, &r.phoneTopMoney };
+		Int keyCount = 4;
 		for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; ++i )
 			keys[ keyCount++ ] = &r.selectKeys[ i ];
+		for( Int i = 0; i < r.squadTabCount; ++i )
+			keys[ keyCount++ ] = &r.squadTabs[ i ];
 		for( Int i = 0; i < count; ++i )
 		{
 			const IRegion2D &row = rows[ i ];

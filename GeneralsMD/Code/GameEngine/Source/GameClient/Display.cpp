@@ -127,43 +127,106 @@ void HudLayoutForScreen( Int screenWidth, Int screenHeight, Int hudWidth, HudLay
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The phone bar's measures in dp, the owner's second draft of 2026-12-12 (experiments/phone-pc-hud/
-	* layout-v2.html, B): a key TOUCH_TARGET_DP square, a command cell 50 wide so the 5:4 art stretches
-	* little, the low bar one key high, the towers two, the card a 56 dp portrait beside its name, health
-	* and upgrade strip, the top keys and the money each on their own. */
+/** The phone bar's measures in dp, the drawer look the owner picked on 2026-12-13 (C,
+	* experiments/phone-hud-design/pc-c-drawer): every size is the body of a piece Tools/hud_touch_pc.py
+	* paints at the same size, so each piece lands on its rect. */
 //-------------------------------------------------------------------------------------------------
 namespace
 {
 	const Real PHONE_FOOT_DP = 4.0f;				///< the least room under the bar where the OS keeps none
-	const Real PHONE_PAD_DP = 6.0f;					///< round the bar's row and the towers' contents
-	const Real PHONE_CELL_W_DP = 60.0f;				///< a command cell: the cameo's own 5:4 at the key's height
-	const Real PHONE_CELL_LEAST_W_DP = 50.0f;	///< narrowed to this at most where the card needs the room
-	const Real PHONE_CELL_GAP_DP = 4.0f;
-	const Real PHONE_ROW_GAP_DP = 6.0f;			///< between the grid's two rows
-	const Real PHONE_TOWER_PAD_DP = 10.0f;		///< a tower's steel past its contents' inner edge
-	const Real PHONE_PANEL_GAP_DP = 12.0f;
-	const Real PHONE_KEY_GAP_DP = 6.0f;			///< between the selection keys, and the tray's cells
-	const Int PHONE_TRAY_LEAST_CELLS = 4;			///< the tray over the card keeps room for this many keys
-	const Real PHONE_PORTRAIT_W_DP = 56.0f;
-	const Real PHONE_LABEL_W_DP = 146.0f;
-	const Real PHONE_LABEL_GAP_DP = 8.0f;
-	const Real PHONE_NAME_H_DP = 16.0f;
-	const Real PHONE_RANK_W_DP = 36.0f;
-	const Real PHONE_HEALTH_GAP_DP = 2.0f;
-	const Real PHONE_HEALTH_H_DP = 4.0f;
-	const Real PHONE_ICON_W_DP = 26.0f;				///< an upgrade's cameo, 5:4 as near as whole dp go
-	const Real PHONE_ICON_H_DP = 21.0f;
-	const Real PHONE_ICON_GAP_DP = 3.0f;
-	const Real PHONE_STEP_GAP_DP = 4.0f;			///< the select row's keys over the grid tower's top
-	const Real PHONE_TOP_PAD_DP = 8.0f;
-	const Real PHONE_TOP_GAP_DP = 10.0f;			///< between the top keys
-	const Real PHONE_MONEY_W_DP = 150.0f;
-	const Real PHONE_MONEY_H_DP = 26.0f;
-	const Real PHONE_RAIL_INSET_DP = 8.0f;
-	const Real PHONE_RAIL_H_DP = 6.0f;
-	const Real PHONE_GLASS_H_DP = 40.0f;			///< the money's glass with the rail in its foot
-	/// the card draws its name at 11 times the scale, which this makes 13 dp, the touch text floor
+	const Real PHONE_COMPACT_BELOW_DP = 960.0f;	///< a screen narrower than this (a 16:9 phone) takes the compact set
+	const Real PHONE_POD_FOOT_DP = 66.0f;			///< the pods' bodies from the top
+	const Real PHONE_POD_KEY_TOP_DP = 4.0f;
+	const Real PHONE_POD_KEY_DP = 56.0f;
+	const Real PHONE_POD_LEFT_W_DP = 202.0f;
+	const Real PHONE_POD_RIGHT_W_DP = 126.0f;
+	const Real PHONE_MENU_X_DP = 2.0f;				///< the left pod's keys: menu, the scope (wider), alert
+	const Real PHONE_SCOPE_X_DP = 62.0f;
+	const Real PHONE_SCOPE_W_DP = 72.0f;
+	const Real PHONE_ALERT_X_DP = 138.0f;
+	const Real PHONE_POWERS_X_DP = 8.0f;			///< the right pod's keys: powers, general
+	const Real PHONE_GENERAL_X_DP = 68.0f;
+	const Real PHONE_KEEL_W_DP = 160.0f;
+	const Real PHONE_KEEL_H_DP = 52.0f;
+	const Real PHONE_KEEL_GLASS_X_DP = 9.0f;		///< the money's line in the keel's glass, over the gauge
+	const Real PHONE_KEEL_GLASS_Y_DP = 5.0f;
+	const Real PHONE_KEEL_TEXT_FOOT_DP = 32.0f;
+	const Real PHONE_GAUGE_X0_DP = 27.0f;			///< the gauge track in the keel (hud_touch_pc.py KEEL_GAUGE)
+	const Real PHONE_GAUGE_Y0_DP = 34.0f;
+	const Real PHONE_GAUGE_X1_DP = 116.0f;
+	const Real PHONE_GAUGE_Y1_DP = 40.0f;
+	const Real PHONE_MAP_DP = 120.0f;
+	const Real PHONE_MAP_COMPACT_DP = 108.0f;
+	const Real PHONE_MAP_RIM_DP = 10.0f;			///< the minimap's frame past its glass on the closed sides
+	const Real PHONE_TOWER_W_DP = 303.0f;
+	const Real PHONE_TOWER_H_DP = 156.0f;
+	const Real PHONE_STEP_KEY_INSET_DP = 7.0f;	///< the type row's first key from the tower's corner
+	const Real PHONE_STEP_KEY_PITCH_DP = 60.0f;
+	const Real PHONE_STEP_FOOT_DP = 69.0f;			///< the step plate's foot from the tower's top
+	const Real PHONE_BUILD_DP = 76.0f;
+	const Real PHONE_STRIP_MAP_GAP_DP = 12.0f;		///< the strip's room clear of the minimap's frame
+	const Real PHONE_STRIP_BUILD_GAP_DP = 18.0f;	///< and of BUILD
+	const Real PHONE_STRIP_ROW_DP = 6.0f;			///< the strip's plate past its key row, top and foot
+	const Real PHONE_SLOT_GAP_DP = 4.0f;			///< a strip slot past its key, half each side
+	const Real PHONE_RAIL_LEFT_DP = 3.0f;			///< the squad rail from x -3 to 5 of the left safe line
+	const Real PHONE_RAIL_RIGHT_DP = 5.0f;
+	const Real PHONE_RAIL_CAP_DP = 12.0f;			///< the rail's top cap over the first tab
+	const Real PHONE_RAIL_FOOT_DP = 8.0f;
+	const Real PHONE_TAB_X0_DP = 7.0f;				///< a squad tab from the left safe line
+	const Real PHONE_TAB_X1_DP = 74.0f;
+	const Real PHONE_TAB_H_DP = 58.0f;
+	const Real PHONE_TAB_PITCH_DP = 64.0f;			///< the rail's tiled middle, one a tab
+	const Real PHONE_ORDER_GAP_DP = 6.0f;			///< FORCE and ROUTE over the minimap's frame, and between them
+	const Real PHONE_TAB_CLEAR_DP = 8.0f;			///< the last squad tab over the order keys
+	const Real PHONE_TRAY_GAP_DP = 6.0f;			///< the queue over the strip, and clear of the tower
+	/// the bar draws its words at 11 times the scale, which this makes 13 dp, the touch text floor
 	const Real PHONE_TEXT_SCALE = 13.0f / 11.0f;
+	/// hud_touch_pc.py's STRIP and STRIP_COMPACT: chip, key, height, sec, padx, band
+	const HudPhoneStripMetrics PHONE_STRIP = { 70.0f, 58.0f, 74.0f, 12.0f, 8.0f, 18.0f };
+	const HudPhoneStripMetrics PHONE_STRIP_COMPACT = { 56.0f, 48.0f, 64.0f, 10.0f, 6.0f, 14.0f };
+}
+
+//-------------------------------------------------------------------------------------------------
+HudPhoneStripMetrics HudPhoneStripMetricsFor( Bool compact )
+{
+	return compact ? PHONE_STRIP_COMPACT : PHONE_STRIP;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool HudPhoneStripLayout( const HudLayoutRects &hud, const Bool *chip, Int count, Int split, HudPhoneStrip *out )
+{
+	memset( out, 0, sizeof( *out ) );
+	count = MIN( count, (Int)HUD_PHONE_STRIP_ITEMS );
+	if( !hud.phone || count <= 0 )
+		return TRUE;
+	const Real perDp = hud.scale / PHONE_TEXT_SCALE;
+	const HudPhoneStripMetrics m = HudPhoneStripMetricsFor( hud.phoneCompact );
+	const Bool separated = split > 0 && split < count;
+	Real width = 2.0f * m.padx + ( separated ? m.sec : 0.0f );
+	for( Int i = 0; i < count; i++ )
+		width += ( chip[ i ] ? m.chip : m.key ) + PHONE_SLOT_GAP_DP;
+
+	// right-aligned against BUILD, so the bottom's middle left of it stays the world's; each slot from
+	// the rounded sum of the dp before it (hud_touch_pc.py's rule for the slices)
+	const Int right = hud.phoneStripSpace.hi.x;
+	const Int plateLeft = right - (Int)( width * perDp + 0.5f );
+	setRegion( &out->plate, plateLeft, hud.phoneStripSpace.lo.y, right, hud.phoneStripSpace.hi.y );
+	const Int rowTop = out->plate.lo.y + (Int)( PHONE_STRIP_ROW_DP * perDp + 0.5f );
+	const Int rowFoot = rowTop + (Int)( m.height * perDp + 0.5f );
+	Real at = m.padx;
+	for( Int i = 0; i < count; i++ )
+	{
+		if( separated && i == split )
+			at += m.sec;
+		const Real w = chip[ i ] ? m.chip : m.key;
+		const Int x0 = plateLeft + (Int)( ( at + PHONE_SLOT_GAP_DP / 2 ) * perDp + 0.5f );
+		const Int x1 = plateLeft + (Int)( ( at + PHONE_SLOT_GAP_DP / 2 + w ) * perDp + 0.5f );
+		setRegion( &out->items[ i ], x0, rowTop, x1, rowFoot );
+		at += w + PHONE_SLOT_GAP_DP;
+	}
+	out->count = count;
+	out->split = MAX( 0, MIN( split, count ) );
+	return plateLeft >= hud.phoneStripSpace.lo.x;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -178,16 +241,10 @@ void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int in
 
 	const Real perDp = TouchUI_pixelsPerDpOn( screenWidth, screenHeight );
 	auto px = [ perDp ]( Real dp ) { return (Int)( dp * perDp + 0.5f ); };
-	const Int key = px( TOUCH_TARGET_DP );
-	const Int pad = px( PHONE_PAD_DP );
-	const Int cellGap = px( PHONE_CELL_GAP_DP );
-	const Int rowGap = px( PHONE_ROW_GAP_DP );
-	const Int towerPad = px( PHONE_TOWER_PAD_DP );
-	const Int panelGap = px( PHONE_PANEL_GAP_DP );
-	const Int keyGap = px( PHONE_KEY_GAP_DP );
-	const Int topGap = px( PHONE_TOP_GAP_DP );
+	const Int key = px( PHONE_POD_KEY_DP );
 
 	out->phone = TRUE;
+	out->phoneCompact = screenWidth < px( PHONE_COMPACT_BELOW_DP );
 	out->scale = perDp * PHONE_TEXT_SCALE;
 	setRegion( &out->screen, 0, 0, screenWidth, screenHeight );
 	out->world = out->screen;
@@ -199,115 +256,97 @@ void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int in
 	const Int top = MAX( insetTop, 0 );
 	const Int foot = screenHeight - MAX( insetBottom, px( PHONE_FOOT_DP ) );
 
-	// The bar is one key high from the foot up; the towers stand on its ends two keys high, the radar's
-	// square at the left and the 7x2 grid at the right, both on the bar's row's foot
-	const Int rowBottom = foot - pad;
-	const Int rowTop = rowBottom - key;
-	const Int barTop = rowTop - pad;
-	const Int gridTop = rowBottom - 2 * key - rowGap;
-	const Int towerTop = gridTop - pad;
-	const Int radarRight = left + ( rowBottom - gridTop );
+	// The pods in the top corners, far from the thumb: menu, the radar's scope and alert at the left, the
+	// powers and the general at the right; their steel runs off the screen's edges
+	const Int keyTop = top + px( PHONE_POD_KEY_TOP_DP );
+	auto podKey = [ & ]( IRegion2D *r, Int x, Int w ) { setRegion( r, x, keyTop, x + w, keyTop + key ); };
+	setRegion( &out->phoneMenuPlate, left, top, left + px( PHONE_POD_LEFT_W_DP ), top + px( PHONE_POD_FOOT_DP ) );
+	podKey( &out->menuButton, left + px( PHONE_MENU_X_DP ), key );
+	podKey( &out->scopeButton, left + px( PHONE_SCOPE_X_DP ), px( PHONE_SCOPE_W_DP ) );
+	podKey( &out->alertButton, left + px( PHONE_ALERT_X_DP ), key );
+	setRegion( &out->phoneGeneralPlate, right - px( PHONE_POD_RIGHT_W_DP ), top, right, top + px( PHONE_POD_FOOT_DP ) );
+	podKey( &out->powersButton, out->phoneGeneralPlate.lo.x + px( PHONE_POWERS_X_DP ), key );
+	podKey( &out->generalButton, out->phoneGeneralPlate.lo.x + px( PHONE_GENERAL_X_DP ), key );
 
-	// The command cells at the cameo's own 5:4, narrower only as far as the card between the towers needs,
-	// never under PHONE_CELL_LEAST_W_DP; the buttons are fitted to 5:4 inside them (layoutPhone)
-	const Int trayLeastW = PHONE_TRAY_LEAST_CELLS * key + ( PHONE_TRAY_LEAST_CELLS - 1 ) * keyGap;
-	const Int cardW = MAX( trayLeastW, px( PHONE_PORTRAIT_W_DP ) + px( PHONE_LABEL_GAP_DP ) + px( PHONE_LABEL_W_DP ) );
-	const Int gridRoom = right - ( radarRight + towerPad + panelGap + cardW + panelGap + towerPad );
-	const Int cellFits = ( gridRoom - ( HUD_GRID_COLUMNS - 1 ) * cellGap ) / HUD_GRID_COLUMNS;
-	const Int cellW = MAX( px( PHONE_CELL_LEAST_W_DP ), MIN( px( PHONE_CELL_W_DP ), cellFits ) );
-	const Int gridLeft = right - ( HUD_GRID_COLUMNS * cellW + ( HUD_GRID_COLUMNS - 1 ) * cellGap );
+	// The keel from the top's middle: the money in its glass over the power gauge
+	const Int keelLeft = screenWidth / 2 - px( PHONE_KEEL_W_DP ) / 2;
+	setRegion( &out->phoneTopMoney, keelLeft, top, keelLeft + px( PHONE_KEEL_W_DP ), top + px( PHONE_KEEL_H_DP ) );
+	setRegion( &out->money, keelLeft + px( PHONE_KEEL_GLASS_X_DP ), top + px( PHONE_KEEL_GLASS_Y_DP ),
+		keelLeft + px( PHONE_KEEL_W_DP - PHONE_KEEL_GLASS_X_DP ), top + px( PHONE_KEEL_TEXT_FOOT_DP ) );
+	setRegion( &out->powerRail, keelLeft + px( PHONE_GAUGE_X0_DP ), top + px( PHONE_GAUGE_Y0_DP ),
+		keelLeft + px( PHONE_GAUGE_X1_DP ), top + px( PHONE_GAUGE_Y1_DP ) );
 
-	setRegion( &out->phoneBody, 0, barTop, screenWidth, screenHeight );
-	setRegion( &out->phoneRadarTower, 0, towerTop, radarRight + towerPad, screenHeight );
-	setRegion( &out->phoneGridTower, gridLeft - towerPad, towerTop, screenWidth, screenHeight );
+	// The minimap at the bottom left, its frame running off the screen's left and foot
+	const Int map = px( out->phoneCompact ? PHONE_MAP_COMPACT_DP : PHONE_MAP_DP );
+	const Int rim = px( PHONE_MAP_RIM_DP );
+	setRegion( &out->radar, left, foot - map, left + map, foot );
+	setRegion( &out->phoneRadarTower, 0, foot - map - rim, left + map + rim, screenHeight );
 
-	// The select row on a step of the grid tower, right over the commands where the right thumb rests:
-	// the idle worker, infantry, vehicle and aircraft keys, and select army last, nearest the thumb and
-	// the screen's edge.  The same place on every aspect, so the hand learns it once
-	const Int stepKeys = HUD_PHONE_SELECT_KEYS + 1;
-	const Int selectLeft = right - ( stepKeys * key + ( stepKeys - 1 ) * keyGap );
-	const Int selectFoot = towerTop - px( PHONE_STEP_GAP_DP );
-	const Int selectTop = selectFoot - key;
-	setRegion( &out->workerButton, selectLeft, selectTop, selectLeft + key, selectFoot );
-	for( Int i = 0; i < HUD_PHONE_SELECT_KEYS; i++ )
-	{
-		// selectKeys[ 0 ] is select army, at the row's right end; infantry, vehicle, aircraft before it
-		const Int slot = i == 0 ? HUD_PHONE_SELECT_KEYS : i;
-		const Int x = selectLeft + slot * ( key + keyGap );
-		setRegion( &out->selectKeys[ i ], x, selectTop, x + key, selectFoot );
-	}
-	setRegion( &out->phoneSelectStep, selectLeft - towerPad, selectTop - pad, screenWidth, towerTop + px( PHONE_STEP_GAP_DP ) / 2 );
-	// FORCE and ROUTE over the radar's tower at the left edge, level with the select row: the one finger's Ctrl
-	// and Alt, drawn by TouchControls and only for a selection they serve
+	// FORCE and ROUTE over the frame, the one finger's Ctrl and Alt, drawn by TouchControls and only for a
+	// selection they serve
+	const Int target = px( TOUCH_TARGET_DP );
+	const Int orderGap = px( PHONE_ORDER_GAP_DP );
+	const Int orderFoot = out->phoneRadarTower.lo.y - orderGap;
 	for( Int i = 0; i < HUD_PHONE_ORDER_KEYS; i++ )
 	{
-		const Int x = left + i * ( key + keyGap );
-		setRegion( &out->phoneOrderKeys[ i ], x, selectTop, x + key, selectFoot );
-	}
-	setRegion( &out->play, 0, 0, screenWidth, barTop );
-	setRegion( &out->radar, left, gridTop, radarRight, rowBottom );
-	for( Int i = 0; i < HUD_STRIP_BUTTONS; i++ )
-	{
-		const Int x = gridLeft + ( i % HUD_GRID_COLUMNS ) * ( cellW + cellGap );
-		const Int y = gridTop + ( i / HUD_GRID_COLUMNS ) * ( key + rowGap );
-		setRegion( &out->stripButtons[ i ], x, y, x + cellW, y + key );
+		const Int x = left + i * ( target + orderGap );
+		setRegion( &out->phoneOrderKeys[ i ], x, orderFoot - target, x + target, orderFoot );
 	}
 
-	// The card on the bar between the towers: the portrait, and beside it the name with the rank at its
-	// end, the health groove and the upgrade strip under them
-	const Int centreLeft = out->phoneRadarTower.hi.x + panelGap;
-	const Int centreRight = out->phoneGridTower.lo.x - panelGap;
-	const Int portraitRight = centreLeft + px( PHONE_PORTRAIT_W_DP );
-	const Int labelLeft = portraitRight + px( PHONE_LABEL_GAP_DP );
-	const Int labelRight = labelLeft + px( PHONE_LABEL_W_DP );
-	const Int nameFoot = rowTop + px( PHONE_NAME_H_DP );
-	const Int healthTop = nameFoot + px( PHONE_HEALTH_GAP_DP );
-	const Int iconW = px( PHONE_ICON_W_DP ), iconH = px( PHONE_ICON_H_DP );
-	setRegion( &out->medallion, centreLeft, rowTop, portraitRight, rowBottom );
-	out->portrait = out->medallion;
-	setRegion( &out->labelPlate, labelLeft, rowTop, labelRight, rowBottom );
-	setRegion( &out->nameText, labelLeft, rowTop, labelRight - px( PHONE_RANK_W_DP ), nameFoot );
-	setRegion( &out->rankRect, labelRight - px( PHONE_RANK_W_DP ), rowTop, labelRight, nameFoot );
-	setRegion( &out->healthBar, labelLeft, healthTop, labelRight, healthTop + px( PHONE_HEALTH_H_DP ) );
-	for( Int i = 0; i < HUD_UPGRADE_ICONS; i++ )
+	// The tower at the bottom right, under the right thumb on every aspect: the idle builder, infantry,
+	// vehicle and aircraft on its step and select army last, over BUILD at the foot
+	const Int towerLeft = right - px( PHONE_TOWER_W_DP );
+	const Int towerTop = foot - px( PHONE_TOWER_H_DP );
+	setRegion( &out->phoneGridTower, towerLeft, towerTop, right, foot );
+	setRegion( &out->phoneSelectStep, towerLeft, towerTop, right, towerTop + px( PHONE_STEP_FOOT_DP ) );
+	const Int stepTop = towerTop + px( PHONE_STEP_KEY_INSET_DP );
+	auto stepKey = [ & ]( IRegion2D *r, Int slot )
 	{
-		const Int x = labelLeft + i * ( iconW + px( PHONE_ICON_GAP_DP ) );
-		setRegion( &out->upgradeIcons[ i ], x, rowBottom - iconH, x + iconW, rowBottom );
-	}
+		const Int x = towerLeft + px( PHONE_STEP_KEY_INSET_DP + slot * PHONE_STEP_KEY_PITCH_DP );
+		setRegion( r, x, stepTop, x + key, stepTop + key );
+	};
+	stepKey( &out->workerButton, 0 );
+	setRegion( &out->selectKeys[ 0 ], right - key, stepTop, right, stepTop + key );		// the step's last, on its right end however the dp round
+	for( Int i = 1; i < HUD_PHONE_SELECT_KEYS; i++ )
+		stepKey( &out->selectKeys[ i ], i );
+	setRegion( &out->buildButton, right - px( PHONE_BUILD_DP ), foot - px( PHONE_BUILD_DP ), right, foot );
 
-	// The tray stands over the card, above the bar, as far as the grid's tower: a group's types or a
-	// factory's queue, each a key
-	const Int trayBottom = barTop - pad;
-	out->trayCellCount = MIN( (Int)HUD_TRAY_CELLS, ( centreRight - centreLeft + keyGap ) / ( key + keyGap ) );
+	// The strip's room, from the minimap's frame to BUILD and one plate high off the foot, which clears the
+	// tower's step; the world above it is the play area
+	const HudPhoneStripMetrics strip = HudPhoneStripMetricsFor( out->phoneCompact );
+	const Int stripTop = foot - px( strip.height + 2 * PHONE_STRIP_ROW_DP );
+	setRegion( &out->phoneStripSpace, out->phoneRadarTower.hi.x + px( PHONE_STRIP_MAP_GAP_DP ), stripTop,
+		out->buildButton.lo.x - px( PHONE_STRIP_BUILD_GAP_DP ), foot );
+	setRegion( &out->phoneBody, 0, stripTop, screenWidth, screenHeight );
+	setRegion( &out->play, 0, 0, screenWidth, stripTop );
+
+	// A factory's queue over the strip from its room's left, a chip each, short of the tower
+	const Int cellW = px( strip.chip );
+	const Int pitch = px( strip.chip + PHONE_SLOT_GAP_DP );
+	const Int trayFoot = stripTop - px( PHONE_TRAY_GAP_DP );
+	const Int trayTop = trayFoot - px( strip.height );
+	const Int trayLeft = out->phoneStripSpace.lo.x;
+	const Int trayRoom = towerLeft - px( PHONE_TRAY_GAP_DP ) - trayLeft;
+	out->trayCellCount = MAX( 0, MIN( (Int)HUD_TRAY_CELLS, ( trayRoom + pitch - cellW ) / pitch ) );
 	for( Int i = 0; i < out->trayCellCount; i++ )
-	{
-		const Int x = centreLeft + i * ( key + keyGap );
-		setRegion( &out->trayCells[ i ], x, trayBottom - key, x + key, trayBottom );
-	}
+		setRegion( &out->trayCells[ i ], trayLeft + i * pitch, trayTop, trayLeft + i * pitch + cellW, trayFoot );
 	if( out->trayCellCount > 0 )
-		setRegion( &out->tray, centreLeft, trayBottom - key, out->trayCells[ out->trayCellCount - 1 ].hi.x, trayBottom );
-	setRegion( &out->card, centreLeft, trayBottom - key, MAX( labelRight, out->tray.hi.x ), rowBottom );
+		setRegion( &out->tray, trayLeft, trayTop, out->trayCells[ out->trayCellCount - 1 ].hi.x, trayFoot );
 
-	// The top, the keys a match needs least, far from the thumb: menu, chat and beacon on one plate at the
-	// left, the general's promotion on its own at the right, and the money's glass between with the power
-	// rail in its foot; each plate runs off the screen's edges
-	const Int keyTop = top + px( PHONE_TOP_PAD_DP );
-	const Int keyFoot = keyTop + key;
-	setRegion( &out->menuButton, left, keyTop, left + key, keyFoot );
-	setRegion( &out->diplomacyButton, left + key + topGap, keyTop, left + 2 * key + topGap, keyFoot );
-	setRegion( &out->beaconButton, left + 2 * ( key + topGap ), keyTop, left + 3 * key + 2 * topGap, keyFoot );
-	setRegion( &out->generalButton, right - key, keyTop, right, keyFoot );
-	setRegion( &out->phoneMenuPlate, 0, 0, out->beaconButton.hi.x + pad, keyFoot + pad );
-	setRegion( &out->phoneGeneralPlate, out->generalButton.lo.x - pad, 0, screenWidth, keyFoot + pad );
-
-	const Int middle = screenWidth / 2;
-	const Int moneyHalf = px( PHONE_MONEY_W_DP ) / 2;
-	const Int railInset = px( PHONE_RAIL_INSET_DP );
-	const Int glassFoot = keyTop + px( PHONE_GLASS_H_DP );
-	setRegion( &out->phoneTopMoney, middle - moneyHalf, keyTop, middle + moneyHalf, glassFoot );
-	setRegion( &out->money, middle - moneyHalf, keyTop, middle + moneyHalf, keyTop + px( PHONE_MONEY_H_DP ) );
-	setRegion( &out->powerRail, middle - moneyHalf + railInset, glassFoot - railInset / 2 - px( PHONE_RAIL_H_DP ),
-		middle + moneyHalf - railInset, glassFoot - railInset / 2 );
+	// The squads on a rail down the left edge from the left pod's foot, as many tabs as stand over the
+	// order keys
+	const Int railTop = out->phoneMenuPlate.hi.y;
+	const Int firstTab = railTop + px( PHONE_RAIL_CAP_DP );
+	const Int tabRoomFoot = out->phoneOrderKeys[ 0 ].lo.y - px( PHONE_TAB_CLEAR_DP );
+	while( out->squadTabCount < HUD_PHONE_SQUAD_TABS )
+	{
+		const Int y = firstTab + px( out->squadTabCount * PHONE_TAB_PITCH_DP );
+		if( y + px( PHONE_TAB_H_DP ) > tabRoomFoot )
+			break;
+		setRegion( &out->squadTabs[ out->squadTabCount++ ], left + px( PHONE_TAB_X0_DP ), y, left + px( PHONE_TAB_X1_DP ), y + px( PHONE_TAB_H_DP ) );
+	}
+	setRegion( &out->squadRail, left - px( PHONE_RAIL_LEFT_DP ), railTop, left + px( PHONE_RAIL_RIGHT_DP ),
+		firstTab + px( out->squadTabCount * PHONE_TAB_PITCH_DP + PHONE_RAIL_FOOT_DP ) );
 }
 
 

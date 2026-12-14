@@ -6,7 +6,12 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include <map>
+#include <string>
+
 #include "Common/DeviceInsets.h"
+#include "Common/File.h"
+#include "Common/FileSystem.h"
 #include "Common/FunctionLexicon.h"
 #include "Common/GlobalData.h"
 #include "Common/NameKeyGenerator.h"
@@ -24,6 +29,7 @@
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GameFont.h"
 #include "GameClient/GameWindow.h"
+#include "GameClient/GameText.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Image.h"
 #include "GameClient/InGameUI.h"
@@ -46,19 +52,182 @@ static Bool s_unitSelectedImageCleared = FALSE;
 static Bool s_queueImageCleared = FALSE;		///< the production queue's Classic well art, off in the card's row
 
 //-------------------------------------------------------------------------------------------------
-/** What the card says beside the portrait, copied from the selection in ControlBar::update (the client
-	* pass, outside the render window, where the bar reads the logic for everything else) and drawn from
-	* the copy, so the draw never touches an Object. */
+/** What the strip's chips say under their pictures, copied from the selection in ControlBar::update (the
+	* client pass, outside the render window, where the bar reads the logic for everything else) and drawn
+	* from the copy, so the draw never touches an Object. */
 //-------------------------------------------------------------------------------------------------
 struct SelectionCardReadout
 {
 	Bool shown;
-	UnicodeString name;
-	Real health;					///< 0..1, below 0 for none (a multi-selection, a body without health)
-	const Image *rank;		///< the veterancy chevron, NULL for a regular
+	Real health;					///< 0..1 the selection's health summed, below 0 for none (a body without health)
+	Int count;						///< how many of the shown type, 0 for one alone
 };
-static SelectionCardReadout s_card = { FALSE, UnicodeString(), -1.0f, NULL };
-static DisplayString *s_cardName = NULL;
+static SelectionCardReadout s_card = { FALSE, -1.0f, 0 };
+
+/// the strip as layoutPhoneStrip last laid it, for W3DControlBar's draw and TouchControls' page key
+static PhoneStripState s_strip;
+const PhoneStripState &ControlBar_phoneStrip( void )
+{
+	return s_strip;
+}
+
+/// the command windows' own draws, put back by restoreClassicWindows; a glyph key's window draws nothing
+static GameWinDrawFunc s_commandDraw[ MAX_COMMANDS_PER_SET ];
+
+/// a key's own draw, kept while its C piece stands under it and the window draws nothing
+struct SavedKeyDraw { GameWindow *window; GameWinDrawFunc draw; };
+static std::vector< SavedKeyDraw > s_keyDraws;
+
+static GameWinDrawFunc noDrawFunc( void )
+{
+	return TheFunctionLexicon ? TheFunctionLexicon->gameWinDrawFunc( NAMEKEY( "W3DNoDraw" ) ) : NULL;
+}
+
+void ControlBar_forgetPhoneWindows( void )
+{
+	s_keyDraws.clear();
+	for( Int i = 0; i < MAX_COMMANDS_PER_SET; i++ )
+		s_commandDraw[ i ] = NULL;
+	s_strip.shown = FALSE;
+}
+
+static void keyDrawsNothing( GameWindow *window )
+{
+	GameWinDrawFunc noDraw = noDrawFunc();
+	if( window == NULL || noDraw == NULL || window->winGetDrawFunc() == noDraw )
+		return;
+	const SavedKeyDraw saved = { window, window->winGetDrawFunc() };
+	s_keyDraws.push_back( saved );
+	window->winSetDrawFunc( noDraw );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The phone's C pieces, each drawn with its body's top left on a layout corner.  The texel of that
+	* corner in each picture is the "; origin x y" line hud_touch_pc.py writes over its MappedImage in
+	* ReforgedHudTouchPc<Side>.ini, read once a side; a few differ by side (China's crested slices). */
+//-------------------------------------------------------------------------------------------------
+static const Real TOUCH_PC_TEXELS_PER_DP = 3.125f;		///< hud_touch_pc.py's K
+static std::map< std::string, Coord2D > s_touchPcOrigins;
+static AsciiString s_touchPcOriginSide;
+
+static const char *touchPcSide( void )
+{
+	const Player *local = ThePlayerList ? ThePlayerList->getLocalPlayer() : NULL;
+	const AsciiString side = local ? local->getBaseSide() : AsciiString::TheEmptyString;
+	if( side.compareNoCase( "GLA" ) == 0 )
+		return "Gla";
+	return side.compareNoCase( "China" ) == 0 ? "China" : "America";
+}
+
+static void loadTouchPcOrigins( const char *side )
+{
+	s_touchPcOrigins.clear();
+	s_touchPcOriginSide = side;
+	AsciiString path;
+	path.format( "Data\\INI\\MappedImages\\HandCreated\\ReforgedHudTouchPc%s.ini", side );
+	File *file = TheFileSystem->openFile( path.str(), File::READ );
+	if( file == NULL )
+	{
+		DEBUG_LOG(( "PHONE: no %s, the C pieces are not drawn\n", path.str() ));
+		return;
+	}
+	const Int size = file->size();
+	char *text = file->readEntireAndClose();
+	if( text == NULL )
+		return;
+	Coord2D origin = { 0.0f, 0.0f };
+	for( Int at = 0; at < size; )
+	{
+		Int end = at;
+		while( end < size && text[ end ] != '\n' )
+			end++;
+		const std::string line( text + at, end - at );
+		Real x, y;
+		char name[ 128 ];
+		if( sscanf( line.c_str(), "; origin %f %f", &x, &y ) == 2 )
+		{
+			origin.x = x;
+			origin.y = y;
+		}
+		else if( sscanf( line.c_str(), "MappedImage %127s", name ) == 1 )
+			s_touchPcOrigins[ name ] = origin;
+		at = end + 1;
+	}
+	delete [] text;
+}
+
+/// the piece's image and its body's origin texel, NULL when missing
+static const Image *touchPcPiece( const char *piece, Coord2D *origin )
+{
+	if( TheMappedImageCollection == NULL || TheFileSystem == NULL )
+		return NULL;
+	const char *side = touchPcSide();
+	if( s_touchPcOriginSide.compare( side ) != 0 )
+		loadTouchPcOrigins( side );
+	AsciiString name;
+	name.format( "TouchP%s%s", piece, side );
+	std::map< std::string, Coord2D >::const_iterator found = s_touchPcOrigins.find( name.str() );
+	if( found == s_touchPcOrigins.end() )
+		return NULL;
+	*origin = found->second;
+	return TheMappedImageCollection->findImageByName( name );
+}
+
+static Real touchPcPixelsPerTexel( void )
+{
+	return TouchUI_pixelsPerDpOn( TheDisplay->getWidth(), TheDisplay->getHeight() ) / TOUCH_PC_TEXELS_PER_DP;
+}
+
+Bool ControlBar_touchPieceSize( const char *piece, ICoord2D *size, ICoord2D *origin )
+{
+	Coord2D at;
+	const Image *image = TheDisplay != NULL ? touchPcPiece( piece, &at ) : NULL;
+	if( image == NULL )
+		return FALSE;
+	const Real k = touchPcPixelsPerTexel();
+	size->x = REAL_TO_INT_FLOOR( image->getImageWidth() * k + 0.5f );
+	size->y = REAL_TO_INT_FLOOR( image->getImageHeight() * k + 0.5f );
+	origin->x = REAL_TO_INT_FLOOR( at.x * k + 0.5f );
+	origin->y = REAL_TO_INT_FLOOR( at.y * k + 0.5f );
+	return TRUE;
+}
+
+Bool ControlBar_drawTouchPiece( const char *piece, Int x, Int y )
+{
+	Coord2D at;
+	const Image *image = TheDisplay != NULL ? touchPcPiece( piece, &at ) : NULL;
+	if( image == NULL )
+		return FALSE;
+	const Real k = touchPcPixelsPerTexel();
+	const Int x0 = REAL_TO_INT_FLOOR( x - at.x * k + 0.5f ), y0 = REAL_TO_INT_FLOOR( y - at.y * k + 0.5f );
+	TheDisplay->drawImage( image, x0, y0, x0 + REAL_TO_INT_FLOOR( image->getImageWidth() * k + 0.5f ),
+		y0 + REAL_TO_INT_FLOOR( image->getImageHeight() * k + 0.5f ) );
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+static const Real PHONE_WORD_DP = 13.0f;		///< the touch text floor
+void ControlBar_drawTouchWord( Int slot, const UnicodeString &text, const IRegion2D &box, Bool dim )
+{
+	static DisplayString *strings[ PHONE_WORD_SLOTS ];
+	if( slot < 0 || slot >= PHONE_WORD_SLOTS || text.isEmpty() || TheDisplay == NULL || box.width() <= 4 )
+		return;
+	if( strings[ slot ] == NULL )
+		strings[ slot ] = TheDisplayStringManager->newDisplayString();
+	DisplayString *string = strings[ slot ];
+	const Real perDp = TouchUI_pixelsPerDpOn( TheDisplay->getWidth(), TheDisplay->getHeight() );
+	GameFont *font = TheFontLibrary->getFont( "Arial", MAX( 7, REAL_TO_INT( PHONE_WORD_DP * perDp + 0.5f ) ), TRUE );
+	if( string->getFont() != font )
+		string->setFont( font );
+	string->setWordWrap( 0 );
+	const UnicodeString fitted = UIStyle::fitText( text, font, box.width() - 2 );
+	if( string->getText().compare( fitted ) != 0 )
+		string->setText( fitted );
+	Int w, h;
+	string->getSize( &w, &h );
+	const Color ink = dim ? GameMakeColor( 140, 140, 140, 255 ) : GameMakeColor( 240, 236, 220, 255 );
+	string->draw( box.lo.x + ( box.width() - w ) / 2, box.lo.y + ( box.height() - h ) / 2, ink, GameMakeColor( 0, 0, 0, 255 ) );
+}
 
 /// the head of a factory's queue, 0..1, below 0 while the tray holds no queue (updateBuildQueue)
 static Real s_queueProgress = -1.0f;
@@ -68,72 +237,20 @@ void SelectionCard_setQueueProgress( Real progress )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** WinUnitSelected's draw on the phone's card: the name on the label plate, the rank's chevrons under the
-	* portrait, the health groove, and the queue head's progress bar at its tile's foot.  The portrait,
-	* the upgrade cameos and the queue's buttons are windows and draw themselves; this one draws after
-	* them (a newer child of the right HUD than the queue), so the bar stands on its tile. */
+/** WinUnitSelected's draw on the phone: the queue head's progress bar at its chip's foot.  The portrait,
+	* the type tiles and the queue's buttons are windows and draw themselves; this one draws after them (a
+	* newer child of the right HUD than the queue), so the bar stands on its chip. */
 //-------------------------------------------------------------------------------------------------
 static void drawSelectionCard( GameWindow *window, WinInstanceData *instData )
 {
-	if( !s_card.shown || TheControlBar == NULL || TheDisplay == NULL )
+	if( TheControlBar == NULL || TheDisplay == NULL )
 		return;
 	HudLayoutRects hud;
 	TheControlBar->getHudLayoutRects( &hud );
 	const Real k = hud.scale;
 
-	// the name: one bold line, left-aligned, shortened to fit (never cut mid-letter), over the rank's
-	// place too when there is no rank
-	IRegion2D text = hud.nameText;
-	if( s_card.rank == NULL )
-		text.hi.x = hud.rankRect.hi.x;
-	if( s_cardName == NULL )
-		s_cardName = TheDisplayStringManager->newDisplayString();
-	if( s_cardName != NULL && text.width() > 4 )
-	{
-		GameFont *font = TheFontLibrary->getFont( "Arial", MAX( 7, REAL_TO_INT( 11 * k + 0.5f ) ), TRUE );
-		if( s_cardName->getFont() != font )
-			s_cardName->setFont( font );
-		s_cardName->setWordWrap( 0 );
-		const UnicodeString fitted = UIStyle::fitText( s_card.name, font, text.width() );
-		if( s_cardName->getText().compare( fitted ) != 0 )
-			s_cardName->setText( fitted );
-		IRegion2D clip = text;
-		s_cardName->setClipRegion( &clip );
-		Int w, h;
-		s_cardName->getSize( &w, &h );
-		s_cardName->draw( text.lo.x, text.lo.y + ( text.height() - h ) / 2, GameMakeColor( 245, 245, 245, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
-	}
-
-	// the rank's chevrons, their own shape, centred in their rect
-	const IRegion2D &rank = hud.rankRect;
-	if( s_card.rank != NULL && s_card.rank->getImageHeight() > 0 && rank.height() > 0 )
-	{
-		Int h = rank.height();
-		Int w = h * s_card.rank->getImageWidth() / s_card.rank->getImageHeight();
-		if( w > rank.width() )
-		{
-			w = rank.width();
-			h = w * s_card.rank->getImageHeight() / s_card.rank->getImageWidth();
-		}
-		const Int x = rank.lo.x + ( rank.width() - w ) / 2, y = rank.lo.y + ( rank.height() - h ) / 2;
-		TheDisplay->drawImage( s_card.rank, x, y, x + w, y + h );
-	}
-
-	// the health groove, its fill a pixel inside, green to yellow to red as the stock health bars go
-	const IRegion2D &bar = hud.healthBar;
-	if( s_card.health >= 0.0f && bar.width() > 2 && bar.height() > 2 )
-	{
-		const Real health = MIN( 1.0f, s_card.health );
-		const Color fill = health > 0.5f ? GameMakeColor( 40, 210, 70, 255 )
-			: ( health > 0.25f ? GameMakeColor( 230, 220, 0, 255 ) : GameMakeColor( 230, 0, 0, 255 ) );
-		TheDisplay->drawFillRect( bar.lo.x, bar.lo.y, bar.width(), bar.height(), GameMakeColor( 0, 0, 0, 200 ) );
-		const Int filled = REAL_TO_INT( ( bar.width() - 2 ) * health + 0.5f );
-		if( filled > 0 )
-			TheDisplay->drawFillRect( bar.lo.x + 1, bar.lo.y + 1, filled, bar.height() - 2, fill );
-	}
-
 	// the queue's head: a 3 high bar along its tile's foot, how far it has come
-	if( s_queueProgress >= 0.0f )
+	if( s_queueProgress >= 0.0f && hud.trayCellCount > 0 )
 	{
 		const IRegion2D &cell = hud.trayCells[ 0 ];
 		const Int barH = MAX( 2, REAL_TO_INT( 3 * k + 0.5f ) );
@@ -162,14 +279,12 @@ void ControlBar::updateSelectionCardReadout( void )
 	if( m_contextParent[ CP_BUILD_QUEUE ] == NULL || m_contextParent[ CP_BUILD_QUEUE ]->winIsHidden() )
 		s_queueProgress = -1.0f;
 
-	// a multi-selection: the focused type's name over its portrait, no rank or health of one unit
+	// a multi-selection: each type's chip has its count; the health is the whole selection's
 	if( m_currContext == CB_CONTEXT_MULTI_SELECT )
 	{
 		if( m_multiSelectFocus < 0 || m_multiSelectFocus >= m_multiSelectGroupCount )
 			return;
-		// the focused type and how many of it the selection holds, "Crusader x4"
-		s_card.name.format( u"%ls  x%d", m_multiSelectGroupTemplate[ m_multiSelectFocus ]->getDisplayName().str(),
-			m_multiSelectGroupSize[ m_multiSelectFocus ] );
+		s_card.count = m_multiSelectGroupSize[ m_multiSelectFocus ];
 		// the whole selection's health: its units' health summed over their maximums summed
 		Real health = 0.0f, most = 0.0f;
 		const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
@@ -183,7 +298,6 @@ void ControlBar::updateSelectionCardReadout( void )
 			most += body->getMaxHealth();
 		}
 		s_card.health = most > 0.0f ? health / most : -1.0f;
-		s_card.rank = NULL;
 		s_card.shown = TRUE;
 		return;
 	}
@@ -193,11 +307,9 @@ void ControlBar::updateSelectionCardReadout( void )
 	if( obj == NULL || TheInGameUI->getSelectCount() != 1 )
 		return;
 
-	// the drawable's template: a disguised enemy reads as what it wears, as its portrait does
-	s_card.name = draw->getTemplate()->getDisplayName();
 	const BodyModuleInterface *body = obj->getBodyModule();
 	s_card.health = body && body->getMaxHealth() > 0.0f ? body->getHealth() / body->getMaxHealth() : -1.0f;
-	s_card.rank = calculateVeterancyOverlayForObject( obj );
+	s_card.count = 0;
 	s_card.shown = TRUE;
 }
 
@@ -225,11 +337,25 @@ IRegion2D ControlBar_wellInset( const IRegion2D &cell, Real k, Int side, Int foo
 	return r;
 }
 
-/// a tray tile's cameo: 2 in from its well's edges at 1080 and the art's 5:4 centred in what is left
-static IRegion2D trayCameo( const IRegion2D &cell, Real k )
+/// a chip's picture: its portrait window (4 dp in, over the band, hud_touch_pc.py's Chip) and the
+/// art's 5:4 centred in it
+static const Real CHIP_WINDOW_INSET_DP = 4.0f;
+static IRegion2D chipCameo( const HudLayoutRects &hud, const IRegion2D &chip )
 {
-	return HudFitAspect( ControlBar_wellInset( cell, k, 2, 2 ), HUD_CAMEO_ART_W, HUD_CAMEO_ART_H );
+	const Real perDp = TouchUI_pixelsPerDpOn( hud.screen.width(), hud.screen.height() );
+	const Int inset = REAL_TO_INT( CHIP_WINDOW_INSET_DP * perDp + 0.5f );
+	const Int band = REAL_TO_INT( HudPhoneStripMetricsFor( hud.phoneCompact ).band * perDp + 0.5f );
+	IRegion2D well = chip;
+	well.lo.x += inset;
+	well.lo.y += inset;
+	well.hi.x -= inset;
+	well.hi.y -= inset + band;
+	return HudFitAspect( well, HUD_CAMEO_ART_W, HUD_CAMEO_ART_H );
 }
+
+/// a window the strip has no slot for this frame: one pixel off the screen's corner, where nothing
+/// reaches it (hiding it would read as the bar's own hide the next frame)
+static const IRegion2D PARKED = { { -2, -2 }, { -1, -1 } };
 
 //-------------------------------------------------------------------------------------------------
 static IRegion2D screenRect( GameWindow *window )
@@ -449,6 +575,18 @@ void ControlBar::restoreClassicWindows( void )
 		m_contextParent[ CP_BUILD_QUEUE ]->winSetStatus( WIN_STATUS_IMAGE );
 	s_queueImageCleared = FALSE;
 	s_card.shown = FALSE;
+
+	for( Int i = 0; i < MAX_COMMANDS_PER_SET; i++ )
+	{
+		if( s_commandDraw[ i ] != NULL && m_commandWindows[ i ] != NULL )
+			m_commandWindows[ i ]->winSetDrawFunc( s_commandDraw[ i ] );
+		s_commandDraw[ i ] = NULL;
+	}
+	for( size_t i = 0; i < s_keyDraws.size(); i++ )
+		if( s_keyDraws[ i ].window->winGetDrawFunc() == noDrawFunc() )
+			s_keyDraws[ i ].window->winSetDrawFunc( s_keyDraws[ i ].draw );
+	s_keyDraws.clear();
+	s_strip.shown = FALSE;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -477,15 +615,15 @@ void ControlBar::standFrameOverScreen( const HudLayoutRects &hud )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The phone's selection card, between the radar and the grid: the right HUD covers the card, so a click on any of it reaches its tiles (portraitBarInput),
-	* and draws nothing there itself (the card's plate is the layout background's).  The portrait, name,
-	* rank and health stand in `portrait`; beside or under them the tray holds a multi-selection's type
-	* tiles (layoutMultiSelectTiles) or a factory's queue (updateBuildQueue), never both, or a single
-	* unit's upgrade cameos.  A tray cell the layout has no room for hides what would stand in it. */
+/** The selection's half of the phone's strip: the right HUD spans the strip's chips (layoutPhoneStrip
+	* moves it with them each frame), so a click on any chip reaches its tile (portraitBarInput), and draws
+	* nothing there itself (the chips' frames are the layout background's).  A single selection's portrait
+	* stands in the first chip, a multi-selection's type tiles one a chip; a factory's queue stands over
+	* the strip in the tray (updateBuildQueue).  The strip has no room for a unit's upgrade cameos. */
 //-------------------------------------------------------------------------------------------------
 void ControlBar::layoutSelectionCard( const HudLayoutRects &hud )
 {
-	placeWindowAt( m_rightHUDWindow, hud.card );
+	placeWindowAt( m_rightHUDWindow, hud.phoneStripSpace );
 	// its input passes clicks off the medallion and the plate to the world (Classic keeps it once a
 	// multi-selection has set it, as before)
 	m_rightHUDWindow->winSetInputFunc( ControlBar_portraitBarInput );
@@ -499,7 +637,7 @@ void ControlBar::layoutSelectionCard( const HudLayoutRects &hud )
 	// tray are its children, so both stay inside it (tooltips).  A click it does not give a child goes on
 	// to the right HUD (passToParent: a type tile's, portraitBarInput).  Its painted well (the Classic
 	// 3x3) goes, and it draws the name, rank, health and the queue's progress instead
-	placeWindowAt( m_rightHUDUnitSelectParent, hud.card );
+	placeWindowAt( m_rightHUDUnitSelectParent, hud.phoneStripSpace );
 	if( BitTest( m_rightHUDUnitSelectParent->winGetStatus(), WIN_STATUS_IMAGE ) )
 	{
 		m_rightHUDUnitSelectParent->winClearStatus( WIN_STATUS_IMAGE );
@@ -515,17 +653,8 @@ void ControlBar::layoutSelectionCard( const HudLayoutRects &hud )
 		s_classicUnitSelectedInput = m_rightHUDUnitSelectParent->winGetInputFunc();
 		m_rightHUDUnitSelectParent->winSetInputFunc( passToParent );
 	}
-	// the portrait at the art's own shape (120x96) in the medallion's well, which is a little wider
-	placeWindowAt( m_rightHUDCameoWindow, HudFitAspect( hud.portrait, HUD_CAMEO_ART_W, HUD_CAMEO_ART_H ) );
-
-	// a single unit's upgrades: the small strip under the name
 	for( Int i = 0; i < MAX_RIGHT_HUD_UPGRADE_CAMEOS; i++ )
-	{
-		if( i < HUD_UPGRADE_ICONS )
-			placeWindowAt( m_rightHUDUpgradeCameos[ i ], HudFitAspect( hud.upgradeIcons[ i ], HUD_CAMEO_ART_W, HUD_CAMEO_ART_H ) );
-		else
-			hideForLayout( m_rightHUDUpgradeCameos[ i ] );
-	}
+		hideForLayout( m_rightHUDUpgradeCameos[ i ] );
 
 	// a factory's queue in the tray, ButtonQueue01.. left to right, its Classic well art off.  The tray
 	// holds six at most; a longer queue's tail stands on the last cell with its count (populateBuildQueue)
@@ -550,13 +679,326 @@ void ControlBar::layoutSelectionCard( const HudLayoutRects &hud )
 			name.format( "ButtonQueue%02d", i + 1 );
 			GameWindow *button = barWindow( name.str() );
 			if( i < hud.trayCellCount )
-				placeWindowAt( button, trayCameo( hud.trayCells[ i ], hud.scale ) );
+				placeWindowAt( button, chipCameo( hud, hud.trayCells[ i ] ) );
 			else
 				hideForLayout( button );
 		}
 	}
 	if( !m_multiSelectTiles.empty() )
 		layoutMultiSelectTiles( (Int)m_multiSelectTiles.size() );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The strip's commands half when a Classic pane stands in for the commands (the construction timer, the
+	* special power's timer, the beacon): PHONE_PANE_KEYS keys at the strip's right end, where
+	* layoutPhoneStrip lays the pane's slots.  One rect for every frame, so the pane is fitted once. */
+//-------------------------------------------------------------------------------------------------
+static const Int PHONE_PANE_KEYS = 3;
+static IRegion2D phonePaneRect( const HudLayoutRects &hud )
+{
+	const Bool chip[ PHONE_PANE_KEYS ] = { FALSE, FALSE, FALSE };
+	HudPhoneStrip strip;
+	HudPhoneStripLayout( hud, chip, PHONE_PANE_KEYS, 0, &strip );
+	IRegion2D r = strip.items[ 0 ];
+	r.hi = strip.items[ PHONE_PANE_KEYS - 1 ].hi;
+	return r;
+}
+
+/// a pane that stands in for the commands, shown
+static Bool paneShown( GameWindow *pane )
+{
+	return pane != NULL && !pane->winIsHidden();
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The glyph the strip strikes for a command (hud_touch_pc.py's Cmd<G>), NULL for a command drawn by its
+	* cameo: the orders every army has get a glyph, what is bought or built keeps its picture. */
+//-------------------------------------------------------------------------------------------------
+static const char *phoneGlyphFor( const CommandButton *command )
+{
+	switch( command->getCommandType() )
+	{
+		case GUI_COMMAND_ATTACK_MOVE:							return "Attack";
+		case GUI_COMMAND_GUARD:
+		case GUI_COMMAND_GUARD_WITHOUT_PURSUIT:
+		case GUI_COMMAND_GUARD_FLYING_UNITS_ONLY:	return "Guard";
+		case GUI_COMMAND_STOP:										return "Stop";
+		case GUI_COMMAND_SET_RALLY_POINT:					return "Rally";
+		case GUI_COMMAND_EVACUATE:								return "Evac";
+		default:																	break;
+	}
+	const AsciiString &name = command->getName();
+	if( strstr( name.str(), "Capture" ) != NULL )
+		return "Capture";
+	if( strstr( name.str(), "FlashBang" ) != NULL )
+		return "Flash";
+	return NULL;
+}
+
+/// where a glyph command stands in the commands half: the rest first, then stop, guard and attack-move
+/// last, under the thumb beside the army key
+static Int phoneGlyphRank( const char *glyph )
+{
+	if( glyph == NULL )
+		return 0;
+	if( strcmp( glyph, "Attack" ) == 0 )
+		return 1;
+	if( strcmp( glyph, "Guard" ) == 0 )
+		return 2;
+	if( strcmp( glyph, "Stop" ) == 0 )
+		return 3;
+	return 0;
+}
+
+/// the command's own word with its hotkey's ampersand taken out
+static UnicodeString phoneCommandWord( const CommandButton *command )
+{
+	if( command->getTextLabel().isEmpty() )
+		return UnicodeString::TheEmptyString;
+	const UnicodeString label = TheGameText->fetch( command->getTextLabel() );
+	UnicodeString word;
+	for( const WideChar *at = label.str(); *at != 0; at++ )
+		if( *at != u'&' )
+			word.concat( *at );
+	return word;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool ControlBar::phonePowersShown( void ) const
+{
+	return m_specialPowerShortcutParent != NULL && !m_specialPowerShortcutParent->winIsHidden();
+}
+
+//-------------------------------------------------------------------------------------------------
+void ControlBar::turnPhoneStripPage( void )
+{
+	m_phoneStripPage++;
+	layoutPhoneStrip();
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The strip, every frame: the selection's chips (its portrait, or each type of a multi-selection) and
+	* then its commands, sized to what it holds and right-aligned against BUILD so the bottom's middle stays
+	* the world's.  The command windows the bar shows are moved onto the strip's slots, a glyph key's window
+	* drawing nothing over the key W3DControlBar draws; what does not fit goes on a page the page key
+	* turns.  Nothing selected, no strip. */
+//-------------------------------------------------------------------------------------------------
+void ControlBar::layoutPhoneStrip( void )
+{
+	if( !m_phoneLayout || TheDisplay == NULL )
+		return;
+	HudLayoutRects hud;
+	getHudLayoutRects( &hud );
+	PhoneStripState &state = s_strip;
+
+	// the powers key: the general's tray away while it is off, back with its powers when it is on
+	if( m_specialPowerShortcutParent != NULL )
+	{
+		const Bool wanted = !m_phonePowersHidden && m_currentlyUsedSpecialPowersButtons > 0;
+		if( m_specialPowerShortcutParent->winIsHidden() == wanted )
+			m_specialPowerShortcutParent->winHide( !wanted );
+	}
+
+	PhoneStripItem chips[ HUD_PHONE_STRIP_CHIPS ];
+	GameWindow *chipWindows[ HUD_PHONE_STRIP_CHIPS ];
+	Int chipCount = 0;
+	const Bool anything = TheInGameUI->getSelectCount() > 0 && m_currContext != CB_CONTEXT_NONE;
+	for( Int i = 0; i < HUD_PHONE_STRIP_CHIPS; i++ )
+	{
+		chips[ i ] = PhoneStripItem();
+		chips[ i ].health = -1.0f;
+	}
+	if( anything && m_currContext == CB_CONTEXT_MULTI_SELECT )
+	{
+		for( Int g = 0; g < m_multiSelectGroupCount && g < (Int)m_multiSelectTiles.size() && chipCount < HUD_PHONE_STRIP_CHIPS; g++ )
+		{
+			GameWindow *tile = m_multiSelectTiles[ g ];
+			if( tile == NULL || tile->winIsHidden() )
+				continue;
+			chips[ chipCount ].kind = PHONE_ITEM_TILE;
+			chips[ chipCount ].lit = g == m_multiSelectFocus;
+			chips[ chipCount ].count = m_multiSelectGroupSize[ g ];
+			chips[ chipCount ].health = g == m_multiSelectFocus && s_card.shown ? s_card.health : -1.0f;
+			chipWindows[ chipCount++ ] = tile;
+		}
+	}
+	else if( anything && m_rightHUDCameoWindow != NULL && !m_rightHUDCameoWindow->winIsHidden() )
+	{
+		chips[ 0 ].kind = PHONE_ITEM_PORTRAIT;
+		chips[ 0 ].lit = TRUE;
+		chips[ 0 ].health = s_card.shown ? s_card.health : -1.0f;
+		chips[ 0 ].count = s_card.shown ? s_card.count : 0;
+		chipWindows[ chipCount++ ] = m_rightHUDCameoWindow;
+	}
+
+	// the commands the bar shows, the rest first and the three every army has at the end
+	PhoneStripItem commands[ MAX_COMMANDS_PER_SET ];
+	GameWindow *commandWindows[ MAX_COMMANDS_PER_SET ];
+	Int commandCount = 0;
+	const Bool panes = paneShown( m_contextParent[ CP_UNDER_CONSTRUCTION ] ) || paneShown( m_contextParent[ CP_OCL_TIMER ] )
+		|| paneShown( m_contextParent[ CP_BEACON ] );
+	const Bool commandsShown = anything && !panes && m_contextParent[ CP_COMMAND ] != NULL && !m_contextParent[ CP_COMMAND ]->winIsHidden();
+	// attack-move, guard and stop first, as the mockups have them, then the selection's own commands
+	static const Int RANK_ORDER[] = { 1, 2, 3, 0 };
+	for( Int step = 0; commandsShown && step < (Int)ARRAY_SIZE( RANK_ORDER ); step++ )
+	{
+		const Int rank = RANK_ORDER[ step ];
+		for( Int i = 0; i < MAX_COMMANDS_PER_SET; i++ )
+		{
+			GameWindow *win = m_commandWindows[ i ];
+			const CommandButton *command = win != NULL && !win->winIsHidden() ? (const CommandButton *)GadgetButtonGetData( win ) : NULL;
+			if( command == NULL )
+				continue;
+			const char *glyph = phoneGlyphFor( command );
+			if( phoneGlyphRank( glyph ) != rank )
+				continue;
+			PhoneStripItem &item = commands[ commandCount ];
+			item = PhoneStripItem();
+			item.kind = glyph != NULL ? PHONE_ITEM_GLYPH : PHONE_ITEM_CAMEO;
+			item.glyph = glyph;
+			item.word = glyph != NULL ? phoneCommandWord( command ) : UnicodeString::TheEmptyString;
+			item.dim = !win->winGetEnabled();
+			item.lit = BitTest( win->winGetInstanceData()->getState(), WIN_STATE_HILITED | WIN_STATE_SELECTED );
+			item.health = -1.0f;
+			commandWindows[ commandCount++ ] = win;
+		}
+	}
+
+	// a new selection starts on the first page
+	static const Drawable *lastSelected = NULL;
+	if( lastSelected != m_currentSelectedDrawable )
+		m_phoneStripPage = 0;
+	lastSelected = m_currentSelectedDrawable;
+
+	// the items: the chips, the three every army has (on every page), then as many of the rest as fit, with
+	// a page key in front of them when not all do
+	Bool chip[ HUD_PHONE_STRIP_ITEMS ];
+	PhoneStripItem items[ HUD_PHONE_STRIP_ITEMS ];
+	GameWindow *windows[ HUD_PHONE_STRIP_ITEMS ];
+	Int fixed = 0;
+	while( fixed < commandCount && commands[ fixed ].kind == PHONE_ITEM_GLYPH && phoneGlyphRank( commands[ fixed ].glyph ) > 0 )
+		fixed++;
+	const Int paged = commandCount - fixed;
+	Int perPage = paged;
+	Int count = 0;
+	HudPhoneStrip strip;
+	for( ;; )
+	{
+		const Bool pages = perPage < paged;
+		const Int pageCount = perPage > 0 ? ( paged + perPage - 1 ) / perPage : 1;
+		const Int first = pages ? ( m_phoneStripPage % pageCount ) * perPage : 0;
+		count = 0;
+		for( Int i = 0; i < chipCount; i++ )
+		{
+			chip[ count ] = TRUE;
+			items[ count ] = chips[ i ];
+			windows[ count++ ] = chipWindows[ i ];
+		}
+		for( Int i = 0; i < fixed; i++ )
+		{
+			chip[ count ] = FALSE;
+			items[ count ] = commands[ i ];
+			windows[ count++ ] = commandWindows[ i ];
+		}
+		if( pages )
+		{
+			chip[ count ] = FALSE;
+			items[ count ] = PhoneStripItem();
+			items[ count ].kind = PHONE_ITEM_PAGE;
+			items[ count ].glyph = "Page";
+			items[ count ].health = -1.0f;
+			windows[ count++ ] = NULL;
+		}
+		for( Int i = fixed + first; i < fixed + first + perPage && i < commandCount; i++ )
+		{
+			chip[ count ] = commands[ i ].kind != PHONE_ITEM_GLYPH;
+			items[ count ] = commands[ i ];
+			windows[ count++ ] = commandWindows[ i ];
+		}
+		for( Int i = 0; panes && anything && i < PHONE_PANE_KEYS; i++ )
+		{
+			chip[ count ] = FALSE;
+			items[ count ] = PhoneStripItem();
+			items[ count ].kind = PHONE_ITEM_PANE;
+			items[ count ].health = -1.0f;
+			windows[ count++ ] = NULL;
+		}
+		if( HudPhoneStripLayout( hud, chip, count, chipCount, &strip ) || perPage <= 1 )
+			break;
+		perPage--;
+	}
+
+	// the windows onto their slots: a chip's picture in its window over the band, a glyph key's window over
+	// the whole key and drawing nothing; every command window without a slot parked off the screen
+	Bool placed[ MAX_COMMANDS_PER_SET ] = { FALSE };
+	GameWinDrawFunc noDraw = TheFunctionLexicon ? TheFunctionLexicon->gameWinDrawFunc( NAMEKEY( "W3DNoDraw" ) ) : NULL;
+	IRegion2D chipsBox = PARKED, commandsBox = PARKED;
+	for( Int i = 0; i < strip.count; i++ )
+	{
+		GameWindow *win = windows[ i ];
+		const IRegion2D &slot = strip.items[ i ];
+		if( i < chipCount )
+			chipsBox = i == 0 ? slot : IRegion2D{ chipsBox.lo, slot.hi };
+		else
+		{
+			if( commandsBox.lo.x == PARKED.lo.x )
+				commandsBox = slot;
+			commandsBox.hi = slot.hi;
+		}
+		if( win == NULL )
+			continue;
+		const Bool glyph = items[ i ].kind == PHONE_ITEM_GLYPH;
+		placeWindowAt( win, glyph ? slot : chipCameo( hud, slot ) );
+		for( Int c = 0; c < MAX_COMMANDS_PER_SET; c++ )
+		{
+			if( m_commandWindows[ c ] != win )
+				continue;
+			placed[ c ] = TRUE;
+			if( s_commandDraw[ c ] == NULL )
+				s_commandDraw[ c ] = win->winGetDrawFunc();
+			GameWinDrawFunc draw = glyph && noDraw != NULL ? noDraw : s_commandDraw[ c ];
+			if( win->winGetDrawFunc() != draw )
+				win->winSetDrawFunc( draw );
+		}
+	}
+	for( Int c = 0; c < MAX_COMMANDS_PER_SET; c++ )
+		if( !placed[ c ] )
+			placeWindowAt( m_commandWindows[ c ], PARKED );
+	for( size_t t = 0; t < m_multiSelectTiles.size(); t++ )
+	{
+		Bool shown = FALSE;
+		for( Int i = 0; i < chipCount && i < strip.count; i++ )
+			shown = shown || windows[ i ] == m_multiSelectTiles[ t ];
+		if( !shown )
+			placeWindowAt( m_multiSelectTiles[ t ], PARKED );
+	}
+	for( Int i = 0; i < MAX_RIGHT_HUD_UPGRADE_CAMEOS; i++ )
+		if( m_rightHUDUpgradeCameos[ i ] != NULL && !m_rightHUDUpgradeCameos[ i ]->winIsHidden() )
+			m_rightHUDUpgradeCameos[ i ]->winHide( TRUE );
+
+	// the right HUD spans the chips and the queue over the strip (portraitBarInput sorts a click between
+	// them); the commands' parent spans the commands; the production blocker the plate
+	IRegion2D hudBox = chipsBox;
+	GameWindow *queue = m_contextParent[ CP_BUILD_QUEUE ];
+	if( queue != NULL && !queue->winIsHidden() && hud.trayCellCount > 0 )
+	{
+		if( hudBox.lo.x == PARKED.lo.x )
+			hudBox = hud.tray;
+		hudBox.lo.x = MIN( hudBox.lo.x, hud.tray.lo.x );
+		hudBox.lo.y = MIN( hudBox.lo.y, hud.tray.lo.y );
+		hudBox.hi.x = MAX( hudBox.hi.x, hud.tray.hi.x );
+		hudBox.hi.y = MAX( hudBox.hi.y, hud.tray.hi.y );
+	}
+	placeWindowAt( m_rightHUDWindow, hudBox );
+	placeWindowAt( m_rightHUDUnitSelectParent, chipsBox );
+	if( commandsShown )
+		placeWindowAt( m_contextParent[ CP_COMMAND ], commandsBox );
+	placeWindowAt( barWindow( "ControlBarProBlockInputProduction" ), strip.count > 0 ? strip.plate : PARKED );
+
+	state.shown = strip.count > 0;
+	state.strip = strip;
+	for( Int i = 0; i < HUD_PHONE_STRIP_ITEMS; i++ )
+		state.items[ i ] = i < strip.count ? items[ i ] : PhoneStripItem();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -579,11 +1021,12 @@ void ControlBar::layoutPhone( void )
 	m_panelRect[ CB_PANEL_CENTER ] = hud.phoneBody;
 	m_panelRect[ CB_PANEL_RIGHT ] = hud.phoneGridTower;
 
-	// the top: menu, chat and beacon at the left, the general at the right, the money's glass with the
-	// power rail in its foot between; the idle worker leads the select row on the grid tower's step
+	// the pods: menu at the left (the scope and alert beside it are TouchControls' keys), the general at
+	// the right; the keel's money between with the power gauge in its foot; the idle builder leads the
+	// type row on the tower's step.  Chat and the beacon have no key on the ribbon
 	placeWindowAt( barWindow( "ButtonOptions" ), hud.menuButton );
-	placeWindowAt( barWindow( "PopupCommunicator" ), hud.diplomacyButton );
-	placeWindowAt( barWindow( "ButtonPlaceBeacon" ), hud.beaconButton );
+	hideForLayout( barWindow( "PopupCommunicator" ) );
+	hideForLayout( barWindow( "ButtonPlaceBeacon" ) );
 	placeWindowAt( barWindow( "ButtonGeneral" ), hud.generalButton );
 	placeWindowAt( barWindow( "ButtonIdleWorker" ), hud.workerButton );
 	GameWindow *money = barWindow( "MoneyDisplay" );
@@ -617,12 +1060,17 @@ void ControlBar::layoutPhone( void )
 		placeWindowAt( key, hud.selectKeys[ i ] );
 		if( key != NULL )
 			key->winHide( FALSE );
+		keyDrawsNothing( key );
 	}
+	// the keys W3DControlBar draws as C pieces under them keep only their clicks
+	keyDrawsNothing( barWindow( "ButtonOptions" ) );
+	keyDrawsNothing( barWindow( "ButtonGeneral" ) );
+	keyDrawsNothing( barWindow( "ButtonIdleWorker" ) );
 
-	// The blockers on the steel: the radar's over its tower, the production plate's over the bar (it is
-	// disabled in ControlBar.wnd, where the command grid blocks, but the bar blocks with nothing selected
-	// too), the upgrades' over the grid's tower, the money's (which the phone's money needs not) over the
-	// tower's step and the general's over the money's glass.  The gaps between the top keys are the world's
+	// The blockers on the steel: the radar's over the minimap's frame, the step's and BUILD's over the
+	// tower (its L leaves the strip's corner open), the general's over the keel.  The production plate's
+	// stands under the strip while it shows (layoutPhoneStrip; it is disabled in ControlBar.wnd, where the
+	// command grid blocks).  The pods' gaps and the bottom's middle are the world's
 	placeWindowAt( barWindow( "ControlBarProBlockInputRadar" ), hud.phoneRadarTower );
 	GameWindow *bodyBlock = barWindow( "ControlBarProBlockInputProduction" );
 	if( bodyBlock != NULL )
@@ -633,25 +1081,21 @@ void ControlBar::layoutPhone( void )
 			m_blockerSaved = TRUE;
 		}
 		bodyBlock->winEnable( TRUE );
-		placeWindowAt( bodyBlock, hud.phoneBody );
+		placeWindowAt( bodyBlock, PARKED );
 	}
-	placeWindowAt( barWindow( "ControlBarProBlockInputUpgrades" ), hud.phoneGridTower );
-	placeWindowAt( barWindow( "ControlBarProBlockInputMoney" ), hud.phoneSelectStep );
+	placeWindowAt( barWindow( "ControlBarProBlockInputUpgrades" ), hud.phoneSelectStep );
+	placeWindowAt( barWindow( "ControlBarProBlockInputMoney" ), hud.buildButton );
 	placeWindowAt( barWindow( "ControlBarProBlockInputGenPowerButton" ), hud.phoneTopMoney );
 
-	// the selection's commands, ButtonCommand01..07 over 08..14 in the right tower, and the panes that
-	// stand in for them
-	placeWindowAt( m_contextParent[ CP_COMMAND ], hud.phoneGridTower );
-	IRegion2D grid = hud.stripButtons[ 0 ];
-	grid.hi = hud.stripButtons[ HUD_STRIP_BUTTONS - 1 ].hi;
-	// each key at the cameo's 5:4 in its well, never squeezed to the well's shape
-	for( Int i = 0; i < HUD_STRIP_BUTTONS && i < MAX_COMMANDS_PER_SET; i++ )
-		placeWindowAt( m_commandWindows[ i ], HudFitAspect( hud.stripButtons[ i ], HUD_CAMEO_ART_W, HUD_CAMEO_ART_H ) );
-	ControlBar_fitWindowTree( this, m_contextParent[ CP_UNDER_CONSTRUCTION ], grid );
-	ControlBar_fitWindowTree( this, m_contextParent[ CP_OCL_TIMER ], grid );
-	ControlBar_fitWindowTree( this, m_contextParent[ CP_BEACON ], grid );
+	// the selection's commands and the panes that stand in for them go into the strip every frame
+	// (layoutPhoneStrip); until then they stand in its room
+	placeWindowAt( m_contextParent[ CP_COMMAND ], hud.phoneStripSpace );
+	ControlBar_fitWindowTree( this, m_contextParent[ CP_UNDER_CONSTRUCTION ], phonePaneRect( hud ) );
+	ControlBar_fitWindowTree( this, m_contextParent[ CP_OCL_TIMER ], phonePaneRect( hud ) );
+	ControlBar_fitWindowTree( this, m_contextParent[ CP_BEACON ], phonePaneRect( hud ) );
 
 	layoutSelectionCard( hud );
+	layoutPhoneStrip();
 
 	// what the phone's bar has no place for: the bar's size keys (it does not minimise), the general's
 	// rank bar (the General key flashes for a point to spend), the general's portrait and flag the

@@ -1421,6 +1421,14 @@ protected:
 	void layoutSelectionCard( const HudLayoutRects &hud );	///< the right HUD's windows onto the phone card's cells
 	Bool wantsPhoneLayout( void ) const;					///< a touch screen on the PC layout, a seat that plays
 	void layoutPhone( void );											///< layoutPanels' second half on the phone, after the Classic pass
+public:
+	void layoutPhoneStrip( void );								///< the phone's strip sized to the selection, every frame (update)
+	void turnPhoneStripPage( void );							///< the strip's page key: the selection's next commands
+	void togglePhonePowers( void ) { m_phonePowersHidden = !m_phonePowersHidden; }	///< the right pod's powers key
+	Bool phonePowersShown( void ) const;					///< the general's powers stand in their tray
+protected:
+	Int m_phoneStripPage;													///< which page of the selection's commands the strip shows
+	Bool m_phonePowersHidden;											///< the powers key put the general's tray away
 	Bool m_phoneLayout;														///< see isPhoneLayout
 	std::vector< GameWindow * > m_layoutHidden;		///< windows layoutPhone and layoutKeyGrid hid that were showing
 	Bool m_blockerSaved;													///< the production blocker's enabled state below was saved
@@ -1807,6 +1815,25 @@ void ControlBar_standPowerOnEnd( GameWindow *power );
 
 /** Key Grid's shelf keys back in the scheme's own art (ControlBarKeyGrid.cpp); restoreClassicWindows. */
 void ControlBar_restoreKeyGridKeys( void );
+
+/** The phone's strip as the bar last laid it (Display.h): what W3DControlBar draws under the windows. */
+struct PhoneStripState;
+const PhoneStripState &ControlBar_phoneStrip( void );
+
+/** The windows the phone layout changed are going with the bar's tree: nothing of theirs is kept. */
+void ControlBar_forgetPhoneWindows( void );
+
+/** One of the phone's C pieces (Tools/hud_touch_pc.py's TouchP<piece><Side>, the local player's side)
+	* drawn at the screen's dp with its body's top left on (x, y).  FALSE when the piece is missing. */
+Bool ControlBar_drawTouchPiece( const char *piece, Int x, Int y );
+
+/** The piece's size on this screen, pixels, and its body's origin inside it; FALSE when missing. */
+Bool ControlBar_touchPieceSize( const char *piece, ICoord2D *size, ICoord2D *origin );
+
+/** A word centred in `box` on the phone's bar, shortened to fit, never cut mid-letter; `slot` keeps
+	* one string for each word drawn in a pass (PHONE_WORD_SLOTS of them). */
+enum { PHONE_WORD_SLOTS = 48 };
+void ControlBar_drawTouchWord( Int slot, const UnicodeString &text, const IRegion2D &box, Bool dim );
 
 /** The vertical power rail's state (W3DPowerDrawV). */
 enum PowerRailState

@@ -93,6 +93,13 @@ V_MAJOR=$(version_part MAJOR); V_MINOR=$(version_part MINOR); V_BUILD=$(version_
 [ -n "$V_MAJOR" ] && [ -n "$V_MINOR" ] && [ -n "$V_BUILD" ] || fail "no VERSION_MAJOR/MINOR/BUILDNUM in $SRC/CMakeLists.txt."
 VERSION_NAME="$V_MAJOR.$V_MINOR.$V_BUILD"
 VERSION_CODE=$((V_MAJOR * 10000 + V_MINOR * 100 + V_BUILD))
+# A CI build gets a versionCode above the game's own.
+# Android refuses an APK whose versionCode is already installed -- Xiaomi's installer says only
+# "App not installed" -- which reads as an app that cannot be updated.  The package id and the
+# signing key do not change, so installing the new build over the old one keeps the app's data.
+if [ -n "${ZH_ANDROID_VERSION_CODE:-}" ]; then
+  VERSION_CODE=$((VERSION_CODE + ZH_ANDROID_VERSION_CODE))
+fi
 
 # --- the channel and the crash service, from the environment or the launcher checkout beside source/ ---
 LAUNCHER="$ROOT/../launcher"
@@ -108,17 +115,20 @@ fi
 if [ -z "$CRASH_URL" ] && [ -e "$LAUNCHER/main.js" ]; then
   CRASH_URL=$(sed -n "s/^const CRASH_REPORT_URL = '\([^']*\)'.*/\1/p" "$LAUNCHER/main.js" | tr -d '\r' | head -n 1)
 fi
+# The address alone is enough for Play online: the
+# server list comes from the channel's host (Servers.load).  The public key is only needed to
+# verify an update, so each goes in on its own -- the address without the key keeps the update
+# prompt off while the servers still load.
 channel_args=()
-if [ -n "$CHANNEL_URL" ] && [ -n "$CHANNEL_PUBKEY" ]; then
-  channel_args+=("-PzhChannelUrl=$CHANNEL_URL" "-PzhChannelPubkey=$CHANNEL_PUBKEY")
-fi
+if [ -n "$CHANNEL_URL" ]; then channel_args+=("-PzhChannelUrl=$CHANNEL_URL"); fi
+if [ -n "$CHANNEL_PUBKEY" ]; then channel_args+=("-PzhChannelPubkey=$CHANNEL_PUBKEY"); fi
 if [ -n "$CRASH_URL" ]; then channel_args+=("-PzhCrashUrl=$CRASH_URL"); fi
 
 echo "[android] sdk:    $SDK"
 echo "[android] ndk:    $NDK ($NDK_VERSION)"
 echo "[android] cmake:  $CMAKE"
 echo "[android] config: $CONFIG, arm64-v8a, android-$API, package $APP_ID, version $VERSION_NAME ($VERSION_CODE)"
-echo "[android] update check: $([ -n "$CHANNEL_URL" ] && [ -n "$CHANNEL_PUBKEY" ] && echo on || echo off), crash report: $([ -n "$CRASH_URL" ] && echo on || echo off)"
+echo "[android] online servers: $([ -n "$CHANNEL_URL" ] && echo on || echo off), update check: $([ -n "$CHANNEL_URL" ] && [ -n "$CHANNEL_PUBKEY" ] && echo on || echo off), crash report: $([ -n "$CRASH_URL" ] && echo on || echo off)"
 echo "[android] tree:   $BUILD"
 
 # --- third-party sources, as for Linux; a phone takes no upscaled art ---
@@ -147,11 +157,19 @@ if [ -e "$BUILD/cmake/CMakeCache.txt" ]; then
 fi
 if [ ! -e "$BUILD/cmake/build.ninja" ] || [ "$cached" != "$CONFIG" ]; then
   echo "[android] configuring"
+  # ccache, when the machine has it, keeps compiled objects between builds -- a CI run that
+  # changes a few files then reuses the rest instead of compiling the engine again.
+  launcher_args=()
+  if command -v ccache >/dev/null 2>&1; then
+    launcher_args+=("-DCMAKE_C_COMPILER_LAUNCHER=ccache" "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache")
+    echo "[android] ccache: on ($(ccache -s 2>/dev/null | grep -i 'cache size' || echo enabled))"
+  fi
   "$CMAKE" -S "$(native "$SRC")" -B "$(native "$BUILD/cmake")" -G Ninja \
     -DCMAKE_MAKE_PROGRAM="$(native "$NINJA")" \
     -DCMAKE_TOOLCHAIN_FILE="$(native "$NDK/build/cmake/android.toolchain.cmake")" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM="android-$API" -DANDROID_STL=c++_static \
     -DCMAKE_BUILD_TYPE="$CONFIG" \
+    ${launcher_args[@]+"${launcher_args[@]}"} \
     -DZH_HOST_BUILD_FINGERPRINT="$(native "$FINGERPRINT")" || fail "configure failed."
 fi
 echo "[android] building libmain.so"

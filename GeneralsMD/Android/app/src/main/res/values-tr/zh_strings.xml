@@ -82,4 +82,10 @@
         <item quantity="one">%1$d oyuncu</item>
         <item quantity="other">%1$d oyuncu</item>
     </plurals>
+
+    <!-- The logs as one zip, shared from the home screen -->
+    <string name="zh_logs_title">TANILAMA</string>
+    <string name="zh_logs_body">Günlükler ve ayarlar tek zip</string>
+    <string name="zh_logs_share">PAYLAŞ</string>
+    <string name="zh_logs_failed">Paylaşılacak günlük yok</string>
 </resources>

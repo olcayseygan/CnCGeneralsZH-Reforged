@@ -2,13 +2,17 @@ package io.github.olcayseygan.zerohourreforged;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.graphics.Insets;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.TextureView;
@@ -22,12 +26,25 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import org.json.JSONObject;
 
+import java.io.BufferedOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import org.libsdl.app.R;
 
@@ -67,6 +84,9 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
     private TextView scanStatus, folderNote;
     private LinearLayout addressRow;
     private EditText address;
+
+    // one log share at a time: the zip is written off the UI thread
+    private boolean sharingLogs;
 
     // progress screen
     private Transfer transfer;
@@ -492,6 +512,117 @@ public class LauncherActivity extends Activity implements Transfer.Listener, Gam
             });
         ((Look.Key) online.getTag()).setEnabled(onlineOpen && server != null);
         blocks.addView(online, homeRow());
+
+        blocks.addView(homeBlock(getString(R.string.zh_logs_title), getString(R.string.zh_logs_body), null,
+            getString(R.string.zh_logs_share), false, this::shareLogs), homeRow());
+    }
+
+    /**
+     * Zips the game's logs, Options.ini, this app's own system log, its settings and the device, saves the
+     * zip in Downloads and opens the share sheet. Without READ_LOGS Android hands a process only its own
+     * log lines, so nothing of other apps goes in.
+     */
+    private void shareLogs() {
+        if (sharingLogs)
+            return;
+        sharingLogs = true;
+        final String name = "zh-logs-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".zip";
+        new Thread(() -> {
+            Uri shared = null;
+            try {
+                File zip = new File(getCacheDir(), name);
+                writeLogsZip(zip);
+                shared = publishToDownloads(zip, name);
+                zip.delete();
+            } catch (IOException e) {
+                android.util.Log.w(Servers.TAG, "log share failed", e);
+            }
+            final Uri uri = shared;
+            runOnUiThread(() -> {
+                sharingLogs = false;
+                if (uri == null) {
+                    Toast.makeText(this, R.string.zh_logs_failed, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType(ZIP_TYPE);
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.putExtra(Intent.EXTRA_SUBJECT, getString(R.string.zh_app_name) + " logs");
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(Intent.createChooser(send, getString(R.string.zh_logs_share)));
+            });
+        }, "zh-logs").start();
+    }
+
+    private static final String ZIP_TYPE = "application/zip";
+
+    private void writeLogsZip(File zip) throws IOException {
+        File userData = new File(root, USER_DATA);
+        try (ZipOutputStream out = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(zip)))) {
+            File[] logs = new File(userData, "Logs").listFiles();
+            if (logs != null) {
+                for (File log : logs) {
+                    if (log.isFile())
+                        addToZip(out, log, "Logs/" + log.getName());
+                }
+            }
+            File options = new File(userData, "Options.ini");
+            if (options.isFile())
+                addToZip(out, options, "Options.ini");
+
+            Process logcat = new ProcessBuilder("logcat", "-d", "-v", "time").redirectErrorStream(true).start();
+            out.putNextEntry(new ZipEntry("logcat.txt"));
+            copy(logcat.getInputStream(), out);
+            out.closeEntry();
+            logcat.destroy();
+
+            StringBuilder settings = new StringBuilder();
+            for (Map.Entry<String, ?> entry : prefs.getAll().entrySet())
+                settings.append(entry.getKey()).append(" = ").append(entry.getValue()).append('\n');
+            addBytes(out, "prefs.txt", settings.toString());
+
+            addBytes(out, "info.txt", "package " + getPackageName() + "\n"
+                + "version " + installedVersion + " (" + installedCode + ")\n"
+                + "device " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
+                + " sdk " + android.os.Build.VERSION.SDK_INT + "\n"
+                + "root " + root.getAbsolutePath() + "\n");
+        }
+    }
+
+    private static void addBytes(ZipOutputStream out, String name, String text) throws IOException {
+        out.putNextEntry(new ZipEntry(name));
+        out.write(text.getBytes(StandardCharsets.UTF_8));
+        out.closeEntry();
+    }
+
+    private static void addToZip(ZipOutputStream out, File file, String name) throws IOException {
+        try (InputStream in = new FileInputStream(file)) {
+            out.putNextEntry(new ZipEntry(name));
+            copy(in, out);
+            out.closeEntry();
+        }
+    }
+
+    private static void copy(InputStream in, OutputStream out) throws IOException {
+        byte[] buffer = new byte[65536];
+        for (int n; (n = in.read(buffer)) > 0; )
+            out.write(buffer, 0, n);
+    }
+
+    /** Puts the zip in Downloads and returns the URI the share sheet hands out, or null when Android refused. */
+    private Uri publishToDownloads(File zip, String name) throws IOException {
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        values.put(MediaStore.MediaColumns.MIME_TYPE, ZIP_TYPE);
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+        Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        if (uri == null)
+            return null;
+        try (OutputStream out = getContentResolver().openOutputStream(uri);
+             InputStream in = new FileInputStream(zip)) {
+            copy(in, out);
+        }
+        return uri;
     }
 
     private LinearLayout.LayoutParams homeRow() {

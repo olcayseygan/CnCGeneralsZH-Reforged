@@ -1,4 +1,8 @@
 CMakeLists.txt
+Data/Art/Textures/LSGround0.dds
+Data/Art/Textures/LSGround1.dds
+Data/Art/Textures/LSGround2.dds
+Data/Art/Textures/LSGroundDetail.tga
 Data/Art/Textures/LWFort_Concrete.tga
 Data/Art/Textures/LWFort_ConcreteD.tga
 Data/Art/Textures/LWFort_Decal.tga
@@ -153,6 +157,7 @@ Data/Art/Textures/ZBZRun.tga
 Data/Art/Textures/ZBZomb.tga
 Data/Art/W3D/AODBRIDGE.W3D
 Data/Art/W3D/AODBRIDGE_R.W3D
+Data/Art/W3D/LSScene.w3d
 Data/Art/W3D/LWFORT.W3D
 Data/Art/W3D/LWFORT.lwcollapse
 Data/Art/W3D/LWFORT.lwfrag

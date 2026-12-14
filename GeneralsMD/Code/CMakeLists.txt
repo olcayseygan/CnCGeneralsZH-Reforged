@@ -1250,6 +1250,9 @@ list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedHudTouch(Plates|Keys|Promot
 # The lobbies' platform marks (Tools/platform_icons.py): a name of the fork's own, drawn only before a player's name in
 # the menus, so a build without them still joins one with them.
 list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^ReforgedPlatforms\\.tga$")
+# The versus load screen's hillside (LSScene.w3d and its LSGround* textures): names of the fork's own, drawn only
+# while a match loads, so a build without them still joins one with them (checksumModels skips LSScene too).
+list(FILTER ZH_FORK_TEXTURES EXCLUDE REGEX "^[Ll][Ss][Gg][Rr][Oo][Uu][Nn][Dd].*\\.([tT][gG][aA]|[dD][dD][sS])$")
 list(SORT ZH_FORK_TEXTURES)
 set(ZH_FORK_TEXTURE_LINES "")
 foreach(_zh_texture IN LISTS ZH_FORK_TEXTURES)

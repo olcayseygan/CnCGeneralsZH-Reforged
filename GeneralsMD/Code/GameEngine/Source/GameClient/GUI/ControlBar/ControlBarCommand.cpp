@@ -72,6 +72,7 @@
 #include "GameClient/Display.h"
 
 extern void SelectionCard_setQueueProgress( Real progress );	// ControlBarLayout.cpp
+extern void SelectionCard_setQueueMore( Int more );				// ControlBarLayout.cpp
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -892,7 +893,10 @@ UnsignedInt getQueueCap( const ProductionUpdateInterface *pu )
 
 //-------------------------------------------------------------------------------------------------
 /** The build queue, EA's: the first MAX_BUILD_QUEUE_BUTTONS entries of the producer's queue
-	* on the queue buttons, each a cancel of its own entry. */
+	* on the queue buttons, each a cancel of its own entry.  The phone's tray shows fewer cells than
+	* that: past them its last cell stands for the queue's tail, the last entry's cameo with "+N" on its
+	* badge for the N entries no cell shows, and a tap takes the last entry back, so every entry can be
+	* seen and refunded with no paging (PHONE-HUD-PLAN.md, PC package 8a). */
 //-------------------------------------------------------------------------------------------------
 void ControlBar::populateBuildQueue( Object *producer )
 {
@@ -902,11 +906,23 @@ void ControlBar::populateBuildQueue( Object *producer )
 	resetBuildQueueButtons();
 
 	ProductionUpdateInterface *pu = producer->getProductionUpdateInterface();
+	Int cells = MAX_BUILD_QUEUE_BUTTONS;
+	if( hasSelectionCard() )
+	{
+		HudLayoutRects hud;
+		getHudLayoutRects( &hud );
+		cells = MIN( cells, hud.trayCellCount );
+	}
+	const Int count = pu->getProductionCount();
+	const Int tailCell = cells > 0 && count > cells ? cells - 1 : -1;
 	Int windowIndex = 0;
 	for( const ProductionEntry *production = pu->firstProduction();
 			 production && windowIndex < MAX_BUILD_QUEUE_BUTTONS;
 			 production = pu->nextProduction( production ), windowIndex++ )
 	{
+		if( windowIndex == tailCell )
+			while( pu->nextProduction( production ) )
+				production = pu->nextProduction( production );
 		GameWindow *control = m_queueData[ windowIndex ].control;
 		control->winEnable( TRUE );
 		control->winSetStatus( WIN_STATUS_USE_OVERLAY_STATES );
@@ -925,7 +941,12 @@ void ControlBar::populateBuildQueue( Object *producer )
 			m_queueData[ windowIndex ].upgradeToResearch = production->getProductionUpgrade();
 			GadgetButtonSetEnabledImage( control, production->getProductionUpgrade()->getButtonImage() );
 		}
+		// after setControlCommand, which wipes a recycled button's badge; the phone's tray wears its side's
+		// count badge instead, drawn by the card
+		if( windowIndex == tailCell && !isPhoneLayout() )
+			GadgetButtonSetCount( control, -( count - cells ) );	// "+N", the entries no cell shows
 	}
+	SelectionCard_setQueueMore( tailCell >= 0 ? count - cells : 0 );
 
 	m_displayedQueueCount = pu->getProductionCount();
 

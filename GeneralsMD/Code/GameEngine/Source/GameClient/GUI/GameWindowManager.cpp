@@ -1017,10 +1017,12 @@ static Int touchScrollBy( GameWindowManager *manager, Int scroll, GameWindow *li
 
 // A pressed window that keeps the drag for itself: a slider, its thumb, a field, a draggable window.
 /// the phone's PC bar: a key with a card of its own (a build, a command, an idle key) shows it under a held
-/// finger, where the desktop shows it under the pointer, in place of the long press's right click
+/// finger, where the desktop shows it under the pointer, in place of the long press's right click; a type key
+/// keeps the right click, which takes every one of its kind
 static Bool touchPeeksCard( GameWindow *window )
 {
-	return window != NULL && window->winGetTooltipFunc() != NULL && TheControlBar != NULL && TheControlBar->isPhoneLayout();
+	return window != NULL && window->winGetTooltipFunc() != NULL && TheControlBar != NULL && TheControlBar->isPhoneLayout()
+		&& !TheControlBar->holdTakesKind( window );
 }
 
 static Bool touchKeepsDrag( GameWindow *window )
@@ -1301,6 +1303,15 @@ void GameWindowManager::touchUpdate( void )
 			touchReplay( this, GWM_RIGHT_DOWN, thePress.start, NULL );
 			touchReplay( this, GWM_RIGHT_UP, thePress.start, NULL );
 		}
+	}
+	// a card's peek: the card waits out its key's tooltip delay over several hovers, and a finger held still sends
+	// no move to hover on, so the press hovers its key every frame until the finger strays or lifts
+	if( thePress.down && !lifted && thePress.peek && TheMouse != NULL )
+	{
+		const ICoord2D at = TheMouse->getMouseStatus()->pos;
+		const Int slop = TouchUI_tapSlop();
+		if( abs( at.x - thePress.start.x ) <= slop && abs( at.y - thePress.start.y ) <= slop )
+			touchReplay( this, GWM_MOUSE_POS, thePress.start, NULL );
 	}
 
 	// the fling: the lift's speed, falling off

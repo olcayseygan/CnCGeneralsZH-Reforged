@@ -24285,6 +24285,10 @@ GUI:TouchRally
 "TOPLANMA"
 END
 
+GUI:TouchRally_Short
+"TOPLAN"
+END
+
 GUI:TouchSelectArmy
 "ORDUYU SEÇ"
 END
@@ -24299,18 +24303,6 @@ END
 
 GUI:TouchRepair
 "ONAR"
-END
-
-GUI:TouchCamera
-"KAMERA"
-END
-
-GUI:TouchPoint
-"%d PUAN"
-END
-
-GUI:TouchPoints
-"%d PUAN"
 END
 
 GUI:TouchNoneSelected
@@ -24337,8 +24329,8 @@ GUI:TouchBuild
 "İNŞA"
 END
 
-GUI:TouchStrike
-"HAVA SALDIRISI"
+GUI:TouchStrike_Short
+"SALDIR"
 END
 
 GUI:TouchStrikeSelected
@@ -24347,6 +24339,30 @@ END
 
 GUI:TouchCapture
 "ELE GEÇİR"
+END
+
+GUI:TouchCapture_Short
+"AL"
+END
+
+GUI:TouchGuard
+"KORU"
+END
+
+GUI:TouchEvac
+"BOŞALT"
+END
+
+GUI:TouchFlash
+"FLAŞ"
+END
+
+GUI:TouchTrap
+"TUZAK"
+END
+
+GUI:TouchRelease
+"BIRAK"
 END
 
 GUI:TouchCaptureGoing
@@ -24359,6 +24375,10 @@ END
 
 GUI:TouchPlace
 "YERLEŞTİR"
+END
+
+GUI:TouchPlace_Short
+"KOY"
 END
 
 GUI:TouchTeam
@@ -24385,6 +24405,10 @@ GUI:TouchGarrison
 "BİNAYA GİR"
 END
 
+GUI:TouchGarrison_Short
+"GİR"
+END
+
 GUI:TouchEvacuate
 "TAHLİYE"
 END
@@ -24409,24 +24433,56 @@ GUI:TouchProduction
 "ÜRETİM"
 END
 
+GUI:TouchProduction_Short
+"ÜRET"
+END
+
 GUI:TouchDefence
 "SAVUNMA"
+END
+
+GUI:TouchDefence_Short
+"SAV"
 END
 
 GUI:TouchSupport
 "DESTEK"
 END
 
+GUI:TouchSupport_Short
+"DEST"
+END
+
 GUI:TouchInfantry
 "PİYADE"
+END
+
+GUI:TouchInfantry_Short
+"PİY"
 END
 
 GUI:TouchVehicles
 "ARAÇLAR"
 END
 
+GUI:TouchVehicles_Short
+"ARAÇ"
+END
+
 GUI:TouchAircraft
 "UÇAKLAR"
+END
+
+GUI:TouchAircraft_Short
+"UÇAK"
+END
+
+GUI:TouchWorker
+"İŞÇİ"
+END
+
+GUI:TouchArmy
+"ORDU"
 END
 
 GUI:TouchBarracks
@@ -24471,6 +24527,26 @@ END
 
 GUI:TouchFire
 "ATEŞ"
+END
+
+GUI:TouchForce
+"ZORLA"
+END
+
+GUI:TouchForce_Short
+"ATEŞ"
+END
+
+GUI:TouchRoute
+"ROTA"
+END
+
+GUI:TouchRoute_Short
+"YOL"
+END
+
+GUI:TouchCharge
+"HÜCUM"
 END
 
 GUI:TouchCancel

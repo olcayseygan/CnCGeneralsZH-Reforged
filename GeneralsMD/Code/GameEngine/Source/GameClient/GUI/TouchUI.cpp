@@ -35,9 +35,23 @@ Bool TouchUI_enabled( void )
 	return TheGlobalData != NULL && TheGlobalData->m_touchControls;
 }
 
+Real TouchUI_pixelsPerDpOn( Int screenWidth, Int screenHeight, Real cap )
+{
+	const Real perDp = min( (Real)screenHeight / TOUCH_DP_PER_HEIGHT, (Real)screenWidth / TOUCH_DP_PER_WIDTH );
+	return cap > 0.0f ? min( perDp, cap ) : perDp;
+}
+
+Real TouchUI_pixelsPerDpCapFor( Real density, Int gameHeight, Int pixelHeight )
+{
+	const Real TALLEST_PHONE_ANDROID_DP = 412.0f;		///< a landscape phone's height, Android dp, at most
+	if( density <= 0.0f || gameHeight <= 0 || pixelHeight <= 0 )
+		return 0.0f;
+	return density * ( TALLEST_PHONE_ANDROID_DP / TOUCH_DP_PER_HEIGHT ) * (Real)gameHeight / (Real)pixelHeight;
+}
+
 Real TouchUI_pixelsPerDpOn( Int screenWidth, Int screenHeight )
 {
-	return min( (Real)screenHeight / TOUCH_DP_PER_HEIGHT, (Real)screenWidth / TOUCH_DP_PER_WIDTH );
+	return TouchUI_pixelsPerDpOn( screenWidth, screenHeight, TheDeviceInsets().pixelsPerDpCap );
 }
 
 Real TouchUI_pixelsPerDp( void )

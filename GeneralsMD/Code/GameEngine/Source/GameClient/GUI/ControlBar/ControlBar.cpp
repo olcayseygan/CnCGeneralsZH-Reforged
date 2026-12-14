@@ -2208,6 +2208,8 @@ ControlBar::ControlBar( void )
 	}
 	m_panelOrigin.x = m_panelOrigin.y = 0;
 	m_phoneLayout = FALSE;
+	m_phoneStripPage = 0;
+	m_phonePowersHidden = TRUE;		// the general's tray starts folded; the powers key opens it
 	m_blockerSaved = FALSE;
 	m_blockerEnabled = FALSE;
 	m_keyGridLayout = FALSE;
@@ -2893,9 +2895,41 @@ Bool ControlBar::holdsRaisedRadarPoint( const GameWindow *window, Int x, Int y )
 //-------------------------------------------------------------------------------------------------
 Bool ControlBar::letsClickThrough( GameWindow *window, Int x, Int y )
 {
-	// the phone's blockers are its plates, rectangles to the pixel: nothing over them is the world's
+	// the phone's blockers are its plates, rectangles to the pixel: nothing over them is the world's.  The
+	// right HUD spans the strip's chips and the queue over it, and between them a click is a command's or
+	// the world's
 	if( m_phoneLayout )
-		return FALSE;
+	{
+		// a queue cell's cameo is smaller than a finger on the compact strip: the touch reach round it is its
+		// chip's, which the right HUD takes whole (portraitBarInput), never the button's grown target, whose
+		// press a release outside the button drops
+		if( window->winGetParent() == m_contextParent[ CP_BUILD_QUEUE ] && !window->winPointInWindow( x, y ) )
+			return TRUE;
+		if( window != m_rightHUDWindow )
+			return FALSE;
+		const GameWindow *hit = window->winPointInChild( x, y, TRUE );
+		if( hit != window && hit != m_rightHUDUnitSelectParent && hit != m_contextParent[ CP_BUILD_QUEUE ] )
+			return FALSE;
+		// a chip's rim round its picture and a queue cell's round its cameo are the chip's (portraitBarInput)
+		auto holds = [ x, y ]( const IRegion2D &r ) { return x >= r.lo.x && x < r.hi.x && y >= r.lo.y && y < r.hi.y; };
+		const PhoneStripState &strip = ControlBar_phoneStrip();
+		for( Int i = 0; strip.shown && i < strip.strip.split; i++ )
+			if( holds( strip.strip.items[ i ] ) )
+				return FALSE;
+		GameWindow *queue = m_contextParent[ CP_BUILD_QUEUE ];
+		HudLayoutRects hud;
+		getHudLayoutRects( &hud );
+		for( Int i = 0; queue != NULL && !queue->winIsHidden() && i < hud.trayCellCount; i++ )
+		{
+			if( !holds( hud.trayCells[ i ] ) )
+				continue;
+			AsciiString name;
+			name.format( "ControlBar.wnd:ButtonQueue%02d", i + 1 );
+			GameWindow *cell = TheWindowManager->winGetWindowFromId( NULL, TheNameKeyGenerator->nameToKey( name ) );
+			return cell == NULL || !cell->winGetEnabled();		// an empty cell has no chip drawn: the world's
+		}
+		return TRUE;
+	}
 
 	GameWindow *frame = window->winGetParent();
 	if( frame == NULL || m_controlBarSchemeManager == NULL || TheDisplay == NULL )
@@ -3767,6 +3801,7 @@ void ControlBar::shutdownWindows( void )
 	// the windows come back from ControlBar.wnd as the Classic bar has them; the next layout decides
 	m_phoneLayout = FALSE;
 	m_layoutHidden.clear();
+	ControlBar_forgetPhoneWindows();
 	m_blockerSaved = FALSE;
 	m_keyGridLayout = FALSE;
 	m_keyGridTrayView = FALSE;
@@ -4324,6 +4359,8 @@ void ControlBar::update( void )
 	if( logicTick )
 		updateSpecialPowerShortcut();
 	rearrangeSpecialPowerShortcutGrid();
+	if( m_phoneLayout )
+		layoutPhoneStrip();
 	// if we're an observer, don't do the complete update
 	if( m_isObserverCommandBar)
 	{
@@ -5632,6 +5669,11 @@ void ControlBar::setCommandBarBorder( GameWindow *button, CommandButtonMappedBor
 	if(!button)
 		return;
 
+	// the phone's chips and keys are framed by their own art: the desktop's coloured border showed as light
+	// squares at a cameo's corners, past the frame's chamfer
+	if( m_phoneLayout )
+		type = COMMAND_BUTTON_BORDER_NONE;
+
 	switch( type )
 	{
 		case COMMAND_BUTTON_BORDER_BUILD:
@@ -6891,6 +6933,9 @@ void ControlBar::initSpecialPowershortcutBar( Player *player)
 	* narrower than the screen). */
 static Int powerTrayClosingEdge( const HudLayoutRects &hud, Int left )
 {
+	// the phone's powers stand inside the safe area: the tray closes on the tower's right end
+	if( hud.phone && hud.phoneSelectStep.hi.x < hud.play.hi.x )
+		return hud.play.hi.x - hud.phoneSelectStep.hi.x + left;
 	return hud.play.hi.x < hud.screen.hi.x ? left : 0;
 }
 
@@ -7127,6 +7172,10 @@ void ControlBar::powerTrayMetrics( const Image *const *tray, ICoord2D *origin, I
 	*bottom =TheDisplay->getHeight() - REAL_TO_INT( ( 1080 - POWER_TRAY_FOOT_Y ) * k );
 	HudLayoutRects hud;
 	getHudLayoutRects( &hud );
+	// the phone's PC bar stands its select row on a step over the grid tower, where the tray's foot
+	// would be: the tray climbs from the step's top instead
+	if( hud.phoneSelectStep.hi.x > hud.phoneSelectStep.lo.x )
+		*bottom = MIN( *bottom, hud.phoneSelectStep.lo.y );
 	origin->x = hud.play.hi.x - powerTrayClosingEdge( hud, *left ) - cols * cell->x - *left;
 	origin->y = *bottom - *foot - rows * cell->y - *top;
 }

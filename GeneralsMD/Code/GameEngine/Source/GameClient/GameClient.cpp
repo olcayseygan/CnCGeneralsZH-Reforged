@@ -1676,6 +1676,12 @@ GameMessage::Type GameClient::evaluateContextCommand( Drawable *draw,
 
 }  // end evaluateContextCommand
 
+// ------------------------------------------------------------------------------------------------
+GameMessage::Type GameClient::evaluateForceAttack( Drawable *draw, const Coord3D *pos, CommandTranslator::CommandEvaluateType cmdType )
+{
+	return m_commandTranslator ? m_commandTranslator->evaluateForceAttack( draw, pos, cmdType ) : GameMessage::MSG_INVALID;
+}
+
 //-------------------------------------------------------------------------------------------------
 /** Get the ray effect data for a drawable */
 void GameClient::getRayEffectData( Drawable *draw, RayEffectData *effectData )

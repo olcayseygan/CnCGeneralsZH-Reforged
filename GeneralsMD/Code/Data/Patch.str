@@ -10107,6 +10107,10 @@ GUI:TouchRally
 "RALLY"
 END
 
+GUI:TouchRally_Short
+"RALLY"
+END
+
 GUI:TouchSelectArmy
 "SELECT ARMY"
 END
@@ -10121,18 +10125,6 @@ END
 
 GUI:TouchRepair
 "REPAIR"
-END
-
-GUI:TouchCamera
-"CAMERA"
-END
-
-GUI:TouchPoint
-"%d POINT"
-END
-
-GUI:TouchPoints
-"%d POINTS"
 END
 
 GUI:TouchNoneSelected
@@ -10159,8 +10151,8 @@ GUI:TouchBuild
 "BUILD"
 END
 
-GUI:TouchStrike
-"AIR STRIKE"
+GUI:TouchStrike_Short
+"STRIKE"
 END
 
 GUI:TouchStrikeSelected
@@ -10169,6 +10161,30 @@ END
 
 GUI:TouchCapture
 "CAPTURE"
+END
+
+GUI:TouchCapture_Short
+"TAKE"
+END
+
+GUI:TouchGuard
+"GUARD"
+END
+
+GUI:TouchEvac
+"EVAC"
+END
+
+GUI:TouchFlash
+"FLASH"
+END
+
+GUI:TouchTrap
+"TRAP"
+END
+
+GUI:TouchRelease
+"RELEASE"
 END
 
 GUI:TouchCaptureGoing
@@ -10180,6 +10196,10 @@ GUI:TouchMore
 END
 
 GUI:TouchPlace
+"PLACE"
+END
+
+GUI:TouchPlace_Short
 "PLACE"
 END
 
@@ -10207,6 +10227,10 @@ GUI:TouchGarrison
 "GARRISON"
 END
 
+GUI:TouchGarrison_Short
+"ENTER"
+END
+
 GUI:TouchEvacuate
 "EVACUATE"
 END
@@ -10231,24 +10255,56 @@ GUI:TouchProduction
 "PRODUCTION"
 END
 
+GUI:TouchProduction_Short
+"PROD"
+END
+
 GUI:TouchDefence
 "DEFENSE"
+END
+
+GUI:TouchDefence_Short
+"DEF"
 END
 
 GUI:TouchSupport
 "SUPPORT"
 END
 
+GUI:TouchSupport_Short
+"SUPP"
+END
+
 GUI:TouchInfantry
 "INFANTRY"
+END
+
+GUI:TouchInfantry_Short
+"INF"
 END
 
 GUI:TouchVehicles
 "VEHICLES"
 END
 
+GUI:TouchVehicles_Short
+"VEH"
+END
+
 GUI:TouchAircraft
 "AIRCRAFT"
+END
+
+GUI:TouchAircraft_Short
+"AIR"
+END
+
+GUI:TouchWorker
+"WORKER"
+END
+
+GUI:TouchArmy
+"ARMY"
 END
 
 GUI:TouchBarracks
@@ -10293,6 +10349,26 @@ END
 
 GUI:TouchFire
 "FIRE"
+END
+
+GUI:TouchForce
+"FORCE"
+END
+
+GUI:TouchForce_Short
+"FIRE"
+END
+
+GUI:TouchRoute
+"ROUTE"
+END
+
+GUI:TouchRoute_Short
+"PATH"
+END
+
+GUI:TouchCharge
+"CHARGE"
 END
 
 GUI:TouchCancel

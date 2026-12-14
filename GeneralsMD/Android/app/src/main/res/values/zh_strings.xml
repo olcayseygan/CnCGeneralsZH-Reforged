@@ -100,4 +100,10 @@
     <string name="zh_storage_title">YOUR FILES</string>
     <string name="zh_storage_body">Keep the game data, mods, settings and saves in Documents/ZhReforged</string>
     <string name="zh_storage_grant">ALLOW</string>
+
+    <!-- The logs as one zip, shared from the home screen -->
+    <string name="zh_logs_title">LOGS</string>
+    <string name="zh_logs_body">The game log, this app\'s log and the settings, as one zip</string>
+    <string name="zh_logs_share">SHARE</string>
+    <string name="zh_logs_failed">No logs to share</string>
 </resources>

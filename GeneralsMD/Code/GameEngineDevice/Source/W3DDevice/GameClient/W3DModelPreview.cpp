@@ -766,8 +766,11 @@ const PreviewLight SHOWCASE_LIGHTS[] =
 };
 const Int SHOWCASE_LIGHT_COUNT = sizeof(SHOWCASE_LIGHTS) / sizeof(SHOWCASE_LIGHTS[0]);
 const float SHOWCASE_HAZE[3] = { 247.0f / 255.0f, 230.0f / 255.0f, 208.0f / 255.0f };
-const float SHOWCASE_HAZE_NEAR = 450.0f;
-const float SHOWCASE_HAZE_FAR = 4852.0f;		// the renders' ramp, 0.92 at 4500, run on to one
+// the renders mixed toward the haze in linear light, 0 at 450 to 0.92 at 4500; the fog mixes the
+// colour as it stands, so the same amounts left a dark crown at 3000 units nearly as dark as at 500.
+// This ramp is the one that, on a mid-dark tree, gives the renders' picture (0.28 at 1000, 0.68 at 2500)
+const float SHOWCASE_HAZE_NEAR = 0.0f;
+const float SHOWCASE_HAZE_FAR = 3900.0f;
 const float SHOWCASE_NEAR = 5.0f;
 const float SHOWCASE_FAR = 6500.0f;					// the horizon is about 5400 from the camera
 const float SHOWCASE_SINK = 0.4f;						// treads pressed into the ground a little
@@ -1010,7 +1013,12 @@ Bool W3DDisplay::openShowcase( void )
 		return TRUE;
 	if( m_assetManager == NULL )
 		return FALSE;
+	// the game loads every mesh with fog off (meshmdlio.cpp's post_process_fog runs only on request), and
+	// without it the haze never reached the scene: the crest's trees stood full dark against the pale sky
+	const Bool fogWas = m_assetManager->Get_Activate_Fog_On_Load();
+	m_assetManager->Set_Activate_Fog_On_Load( true );
 	s_showGround = m_assetManager->Create_Render_Obj( SHOWCASE_SCENE );
+	m_assetManager->Set_Activate_Fog_On_Load( fogWas );
 	if( s_showGround == NULL )
 	{
 		DEBUG_LOG(("SHOWCASE: no %s, the load screen keeps its board\n", SHOWCASE_SCENE));
@@ -1232,7 +1240,9 @@ void W3DDisplay::closeShowcase( void )
 		return;
 	REF_PTR_RELEASE( s_showGround );
 
-	// the scene's own prototypes (the HLOD and its meshes, all named LSScene...), nothing else's
+	// the scene's own prototypes (the HLOD and its meshes, all named LSScene...), nothing else's.  A load
+	// that got as far as the map's asset purge (doSmartAssetPurgeAndPreload) finds none left: that purge
+	// deleted all 83 while the instances held on, so nought here is no leak
 	// ponytail: its LSGround textures stay cached until the match's reset releases unused assets
 	if( m_assetManager == NULL )
 		return;
@@ -1246,5 +1256,5 @@ void W3DDisplay::closeShowcase( void )
 	m_assetManager->Release_Render_Obj_Iterator( it );
 	for( size_t i = 0; i < names.size(); ++i )
 		m_assetManager->Remove_Prototype( names[i] );
-	DEBUG_LOG(("SHOWCASE: closed, %d prototypes let go\n", (Int)names.size()));
+	DEBUG_LOG(("SHOWCASE: closed, %d prototypes let go (none left means the map's purge took them)\n", (Int)names.size()));
 }

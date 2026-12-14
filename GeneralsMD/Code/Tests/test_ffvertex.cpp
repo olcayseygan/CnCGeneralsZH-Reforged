@@ -247,12 +247,15 @@ TEST(ffvertex_the_three_fog_modes_each_write_their_own_factor)
 	description.FogVertexMode = FF_FOG_LINEAR;
 	std::string linear;
 	CHECK(VertexShader_Generate(description, VERTEX_SHADER_TARGET_D3D9, linear));
-	CHECK(contains(linear, "FogParameters.y - view_position.z"));
+	// the eye's distance, never the view z: W3D's camera looks down -Z, where that z is never positive
+	CHECK(contains(linear, "float fog_distance = length(view_position.xyz);"));
+	CHECK(contains(linear, "FogParameters.y - fog_distance"));
+	CHECK(!contains(linear, "view_position.z"));
 
 	description.FogVertexMode = FF_FOG_EXP;
 	std::string exponential;
 	CHECK(VertexShader_Generate(description, VERTEX_SHADER_TARGET_D3D9, exponential));
-	CHECK(contains(exponential, "exp(-FogParameters.z * view_position.z)"));
+	CHECK(contains(exponential, "exp(-FogParameters.z * fog_distance)"));
 
 	description.FogVertexMode = FF_FOG_EXP2;
 	std::string squared;

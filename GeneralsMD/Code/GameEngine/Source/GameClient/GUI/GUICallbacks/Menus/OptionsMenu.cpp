@@ -2774,6 +2774,10 @@ namespace
 	const Int LOOK_RAIL_RIGHT = 340;
 	const Int LOOK_ROWS_LEFT = 388;
 	Int LOOK_ROWS_RIGHT = 1340;
+	// a long page's scroll bar: the desktop's 4 px line at the column's edge, the phone's a thumb's width
+	// (24 dp) between the rows and the pane, inside the page window (Tools/optionsmenu_layout.py, TOUCH)
+	Int LOOK_TRACK_LEFT = 1336;
+	Int LOOK_TRACK_RIGHT = 1340;
 	const Int LOOK_LABEL_INSET = 16;			///< the label's left inside a row
 	Int LOOK_CONTROL_INSET = 552;					///< the control column's left inside a row (940; the phone's 768)
 	Int LOOK_PANE_LEFT = 1364;
@@ -3005,7 +3009,9 @@ static void lookUseTouchGeometry( void )
 	LOOK_BODY_BOTTOM = touch ? 882 : 954;
 	LOOK_ROWS_TOP = touch ? 280 : 186;
 	LOOK_GROUP_GAP = touch ? 19 : 16;
-	LOOK_ROWS_RIGHT = touch ? 1160 : 1340;
+	LOOK_ROWS_RIGHT = touch ? 1096 : 1340;
+	LOOK_TRACK_LEFT = touch ? 1112 : 1336;
+	LOOK_TRACK_RIGHT = touch ? 1168 : 1340;
 	LOOK_PANE_LEFT = touch ? 1184 : 1364;
 	LOOK_PANE_RIGHT = touch ? 1808 : 1860;
 	LOOK_CONTROL_INSET = touch ? 768 - 424 : 552;
@@ -4932,6 +4938,86 @@ static void lookSearchDraw( GameWindow *window, WinInstanceData *instData )
 	}
 }
 
+/// the phone's scroll thumb is never shorter than a finger
+static const Real LOOK_TOUCH_SCROLL_THUMB_DP = 48.0f;
+static Bool s_lookScrollDragging = FALSE;	///< the thumb is held, by a finger or the left button
+static Int s_lookScrollGrab = 0;					///< where on the thumb, screen pixels from its top
+
+/// a long page's scroll track on the screen
+static IRegion2D lookScrollTrack( void )
+{
+	return lookRect( LOOK_TRACK_LEFT, LOOK_ROWS_TOP, LOOK_TRACK_RIGHT, LOOK_BODY_BOTTOM );
+}
+
+/// the thumb's top and height on track for a page scrolled scroll of maxScroll
+static void lookScrollThumb( const IRegion2D &track, Int scroll, Int maxScroll, Int *top, Int *height )
+{
+	const Int span = track.hi.y - track.lo.y;
+	const Int least = TouchUI_enabled() ? TouchUI_dp( LOOK_TOUCH_SCROLL_THUMB_DP ) : 4;
+	*height = min( span, max( least, span * span / max( 1, span + lookPx( (Real)maxScroll ) ) ) );
+	*top = track.lo.y + ( span - *height ) * scroll / max( 1, maxScroll );
+}
+
+/** A long page's scroll bar: on the desktop a FRAME line with a cyan thumb; on the phone a groove down
+	* the bar's middle and a thumb its whole width, edged twice with a grip across it, as a slider's. */
+static void lookScrollBarDraw( Int scroll, Int maxScroll )
+{
+	const IRegion2D track = lookScrollTrack();
+	Int top, height;
+	lookScrollThumb( track, scroll, maxScroll, &top, &height );
+	if( !TouchUI_enabled() )
+	{
+		lookFill( track, UIStyle::FRAME );
+		UIStyle::litLine( track.lo.x, top, track.hi.x - track.lo.x, height, UIStyle::EDGE_LIT );
+		return;
+	}
+	const Int middle = ( track.lo.x + track.hi.x ) / 2;
+	const Int groove = max( 2, lookPx( 6.0f ) );
+	const IRegion2D line = { middle - groove / 2, track.lo.y, middle - groove / 2 + groove, track.hi.y };
+	lookFill( line, UIStyle::FRAME );
+	const IRegion2D thumb = { track.lo.x, top, track.hi.x, top + height };
+	lookFill( thumb, GameMakeColor( 0, 0, 0, 255 ) );
+	lookOutline( thumb, UIStyle::EDGE_LIT );
+	const IRegion2D inner = { thumb.lo.x + 1, thumb.lo.y + 1, thumb.hi.x - 1, thumb.hi.y - 1 };
+	lookOutline( inner, UIStyle::EDGE_LIT );
+	const Int grip = ( thumb.hi.x - thumb.lo.x ) / 3;
+	const Int gripMiddle = ( thumb.lo.y + thumb.hi.y ) / 2;
+	const Int gripGap = max( 3, lookPx( 8.0f ) );
+	for( Int k = -1; k <= 1; ++k )
+		TheDisplay->drawFillRect( middle - grip / 2, gripMiddle + k * gripGap - 1, grip, 2, UIStyle::EDGE_LIT );
+}
+
+/** A press on the bar takes the thumb where it lands, or brings the thumb's middle under it, and the
+	* drag that follows moves the page with it.  TRUE when the message was the bar's. */
+static Bool lookScrollBarInput( UnsignedInt msg, WindowMsgData mData1, Int maxScroll, Int *scroll )
+{
+	const Int x = (Int)( mData1 & 0xFFFF );
+	const Int y = (Int)( ( mData1 >> 16 ) & 0xFFFF );
+	const IRegion2D track = lookScrollTrack();
+	Int top, height;
+	lookScrollThumb( track, *scroll, maxScroll, &top, &height );
+	if( msg == GWM_LEFT_DOWN )
+	{
+		s_lookScrollDragging = FALSE;
+		const Bool touch = TouchUI_enabled();
+		if( x < track.lo.x - lookPx( touch ? 16.0f : 10.0f ) || x > track.hi.x + lookPx( touch ? 8.0f : 4.0f ) )
+			return FALSE;
+		s_lookScrollGrab = ( y >= top && y < top + height ) ? y - top : height / 2;
+		s_lookScrollDragging = TRUE;
+	}
+	else if( msg == GWM_LEFT_UP )
+	{
+		const Bool held = s_lookScrollDragging;
+		s_lookScrollDragging = FALSE;
+		return held;
+	}
+	else if( msg != GWM_LEFT_DRAG || !s_lookScrollDragging )
+		return FALSE;
+	const Int travel = max( 1, track.hi.y - track.lo.y - height );
+	*scroll = max( 0, min( maxScroll, maxScroll * ( y - s_lookScrollGrab - track.lo.y ) / travel ) );
+	return TRUE;
+}
+
 /// the page's own figure under its rows: the scroll track
 static void lookPageDraw( GameWindow *window, WinInstanceData *instData )
 {
@@ -4953,28 +5039,13 @@ static void lookPageDraw( GameWindow *window, WinInstanceData *instData )
 			return;
 		}
 		if( s_lookSearchFlow.maxScroll > 0 )
-		{
-			const IRegion2D track = lookRect( LOOK_ROWS_RIGHT - 4, LOOK_ROWS_TOP, LOOK_ROWS_RIGHT, LOOK_BODY_BOTTOM );
-			lookFill( track, UIStyle::FRAME );
-			const Int height = track.hi.y - track.lo.y;
-			const Int visible = height * height / max( 1, height + lookPx( (Real)s_lookSearchFlow.maxScroll ) );
-			const Int at = track.lo.y + ( height - visible ) * s_lookSearchScroll / max( 1, s_lookSearchFlow.maxScroll );
-			UIStyle::litLine( track.lo.x, at, track.hi.x - track.lo.x, max( 4, visible ), UIStyle::EDGE_LIT );
-		}
+			lookScrollBarDraw( s_lookSearchScroll, s_lookSearchFlow.maxScroll );
 		return;
 	}
 	LookPage &p = s_lookPage[ page ];
 
-	// a page taller than the body: a FRAME track at the column's right edge, the thumb cyan
 	if( p.flow.maxScroll > 0 )
-	{
-		const IRegion2D track = lookRect( LOOK_ROWS_RIGHT - 4, LOOK_ROWS_TOP, LOOK_ROWS_RIGHT, LOOK_BODY_BOTTOM );
-		lookFill( track, UIStyle::FRAME );
-		const Int height = track.hi.y - track.lo.y;
-		const Int visible = height * height / max( 1, height + lookPx( (Real)p.flow.maxScroll ) );
-		const Int at = track.lo.y + ( height - visible ) * p.scroll / max( 1, p.flow.maxScroll );
-		UIStyle::litLine( track.lo.x, at, track.hi.x - track.lo.x, max( 4, visible ), UIStyle::EDGE_LIT );
-	}
+		lookScrollBarDraw( p.scroll, p.flow.maxScroll );
 
 	// the phone's cue in the band under the rows: two chevrons and how many settings lie past the body,
 	// below while any do, else above, as the rooms' "13 SEATS BELOW" reads
@@ -5016,7 +5087,7 @@ static void lookPageDraw( GameWindow *window, WinInstanceData *instData )
 	}
 }
 
-/// the wheel scrolls a page taller than its body; a click on its track pages it
+/// the wheel scrolls a page taller than its body, and so does its bar (lookScrollBarInput)
 static WindowMsgHandledType lookPageInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
 {
 	if( s_lookSearching )
@@ -5029,17 +5100,8 @@ static WindowMsgHandledType lookPageInput( GameWindow *window, UnsignedInt msg, 
 			lookLayoutSearch();
 			return MSG_HANDLED;
 		}
-		if( msg == GWM_LEFT_DOWN )
+		if( lookScrollBarInput( msg, mData1, s_lookSearchFlow.maxScroll, &s_lookSearchScroll ) )
 		{
-			const Int screenX = (Int)( mData1 & 0xFFFF );
-			const Int x = lookBoardOf( screenX, FALSE );
-			const Int y = lookBoardOf( (Int)( ( mData1 >> 16 ) & 0xFFFF ), TRUE );
-			const Bool onTrack = TouchUI_enabled() ? screenX >= lookX( LOOK_ROWS_RIGHT - 14 ) && screenX <= lookX( LOOK_ROWS_RIGHT + 4 )
-				: !( x < LOOK_ROWS_RIGHT - 14 || x > LOOK_ROWS_RIGHT + 4 );
-			if( !onTrack )
-				return MSG_IGNORED;
-			const Int height = max( 1, LOOK_BODY_BOTTOM - LOOK_ROWS_TOP );
-			s_lookSearchScroll = s_lookSearchFlow.maxScroll * ( y - LOOK_ROWS_TOP ) / height;
 			lookLayoutSearch();
 			return MSG_HANDLED;
 		}
@@ -5058,18 +5120,8 @@ static WindowMsgHandledType lookPageInput( GameWindow *window, UnsignedInt msg, 
 		lookLayoutPage( page );
 		return MSG_HANDLED;
 	}
-	if( msg == GWM_LEFT_DOWN )
+	if( lookScrollBarInput( msg, mData1, p.flow.maxScroll, &p.scroll ) )
 	{
-		const Int screenX = (Int)( mData1 & 0xFFFF );
-		const Int x = lookBoardOf( screenX, FALSE );
-		const Int y = lookBoardOf( (Int)( ( mData1 >> 16 ) & 0xFFFF ), TRUE );
-		// the phone's x is stretched (lookX), so its track is found on the screen
-		const Bool onTrack = TouchUI_enabled() ? screenX >= lookX( LOOK_ROWS_RIGHT - 14 ) && screenX <= lookX( LOOK_ROWS_RIGHT + 4 )
-			: !( x < LOOK_ROWS_RIGHT - 14 || x > LOOK_ROWS_RIGHT + 4 );
-		if( !onTrack )
-			return MSG_IGNORED;
-		const Int height = max( 1, LOOK_BODY_BOTTOM - LOOK_ROWS_TOP );
-		p.scroll = p.flow.maxScroll * ( y - LOOK_ROWS_TOP ) / height;
 		lookLayoutPage( page );
 		return MSG_HANDLED;
 	}

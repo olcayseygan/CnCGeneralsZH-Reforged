@@ -12582,7 +12582,7 @@ static Int fanTitleWidth( const UnicodeString &text, void * )
 TEST(touch_fan_title_keeps_the_price_whole)
 {
 	const UnicodeString name( u"COLD FUSION REACTOR" ), price( u"$1,000" );
-	const UnicodeString whole( u"COLD FUSION REACTOR · $1,000" ), tail( u" · $1,000" );
+	const UnicodeString whole( u"COLD FUSION REACTOR \xB7 $1,000" ), tail( u" \xB7 $1,000" );
 	CHECK( TouchControls_fitFanTitle( name, price, 400, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL ) == whole );
 	// a 200 px slot: the name cut to 11 letters or fewer, " · $1,000" after it untouched
 	const UnicodeString cut = TouchControls_fitFanTitle( name, price, 200, TEXT_LANGUAGE_ENGLISH, fanTitleWidth, NULL );

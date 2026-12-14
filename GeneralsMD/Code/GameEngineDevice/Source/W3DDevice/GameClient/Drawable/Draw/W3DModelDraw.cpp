@@ -59,6 +59,7 @@
 #include "GameLogic/DayNightCycle.h"
 #include "GameLogic/GameLogic.h"		// for real-time frame
 #include "GameLogic/GhostObject.h"
+#include "GameClient/LoadScreen.h"
 #include "GameLogic/PartitionManager.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
@@ -1186,6 +1187,8 @@ void W3DModelDrawModuleData::validateStuffForTimeAndWeather(const Drawable* draw
 			continue;
 
 		c_it->validateStuff(NULL, draw->getScale(), m_extraPublicBones);
+		// a building's states cost the load up to a quarter second together; a picture between them
+		LoadScreen::pump();
 	}
 
 	for (TransitionMap::iterator t_it = m_transitionMap.begin(); t_it != m_transitionMap.end(); ++t_it)
@@ -1223,6 +1226,16 @@ void W3DModelDrawModuleData::validateStuffForTimeAndWeather(const Drawable* draw
 W3DModelDrawModuleData::~W3DModelDrawModuleData()
 {
 	m_conditionStateMap.clear();
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DModelDrawModuleData::appendModelNames( std::vector<AsciiString> &names ) const
+{
+	for( ModelConditionVector::const_iterator it = m_conditionStates.begin(); it != m_conditionStates.end(); ++it )
+	{
+		if( !it->m_modelName.isEmpty() )
+			names.push_back( it->m_modelName );
+	}
 }
 
 //-------------------------------------------------------------------------------------------------

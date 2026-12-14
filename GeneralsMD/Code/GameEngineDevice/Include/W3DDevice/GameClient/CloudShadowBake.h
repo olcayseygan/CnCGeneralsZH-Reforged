@@ -201,17 +201,49 @@ inline void bodies(const unsigned char *source, int sourceWidth, int sourceHeigh
 		peak[ch] = percentile(histogram, sourceCount, PEAK);
 	}
 
+	// valueNoise texel by texel, with what it works out per lattice point and per column taken once:
+	// the same integers, a tenth of the time (the bake held a map's load still for a third of a second).
+	// The texture is square, so a row's lattice step is a column's.
+	std::vector<long long> lattice[OCTAVES];
+	std::vector<unsigned> lower[OCTAVES], upper[OCTAVES];
+	std::vector<long long> blend[OCTAVES];
+	long long weights = 0;
+	for (int octave = 0; octave < OCTAVES; ++octave)
+	{
+		const int cells = octaveCells(octave);
+		lattice[octave].resize((size_t)cells * cells);
+		for (int j = 0; j < cells; ++j)
+			for (int i = 0; i < cells; ++i)
+				lattice[octave][(size_t)j * cells + i] = hash((unsigned)i, (unsigned)j, seed + octave) & 0xFFFF;
+		lower[octave].resize(side);
+		upper[octave].resize(side);
+		blend[octave].resize(side);
+		for (int t = 0; t < side; ++t)
+		{
+			const long long p = (long long)t * cells;
+			lower[octave][t] = (unsigned)(p / side);
+			upper[octave][t] = (lower[octave][t] + 1) % (unsigned)cells;
+			blend[octave][t] = fade((p % side) * 65536 / side);
+		}
+		weights += 32 >> octave;
+	}
+
 	std::vector<unsigned short> noise((size_t)side * side);
 	std::vector<unsigned> histogram(65536, 0);
 	for (int y = 0; y < side; ++y)
 		for (int x = 0; x < side; ++x)
 		{
-			long long sum = 0, weights = 0;
+			long long sum = 0;
 			for (int octave = 0; octave < OCTAVES; ++octave)
 			{
-				const long long weight = 32 >> octave;
-				sum += weight * valueNoise(x, y, side, octaveCells(octave), seed + octave);
-				weights += weight;
+				const size_t cells = (size_t)octaveCells(octave);
+				const long long *rowNear = &lattice[octave][lower[octave][y] * cells];
+				const long long *rowFar = &lattice[octave][upper[octave][y] * cells];
+				const unsigned ix = lower[octave][x], jx = upper[octave][x];
+				const long long fx = blend[octave][x], fy = blend[octave][y];
+				const long long top = rowNear[ix] + (((rowNear[jx] - rowNear[ix]) * fx) >> 16);
+				const long long bottom = rowFar[ix] + (((rowFar[jx] - rowFar[ix]) * fx) >> 16);
+				sum += (long long)(32 >> octave) * (top + (((bottom - top) * fy) >> 16));
 			}
 			const unsigned short v = (unsigned short)(sum / weights);
 			noise[(size_t)y * side + x] = v;

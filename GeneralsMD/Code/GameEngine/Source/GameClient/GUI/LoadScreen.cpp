@@ -66,6 +66,7 @@
 #include "Common/GameEngine.h"
 #include "Common/GameLOD.h"
 #include "Common/GameState.h"
+#include "Common/LatchRestore.h"
 #include "Common/MultiplayerSettings.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
@@ -174,6 +175,9 @@ static const UnsignedInt LOAD_PUMP_MS = 16;
 static LoadScreen *s_loadShown = NULL;
 static Int s_loadPercent = 0;
 static UnsignedInt s_loadLastDraw = 0;
+// set while update() draws: a model the picture itself builds (the showcase's units) passes the pumps
+// in the model code, which must not draw it again from inside
+static Bool s_loadDrawing = FALSE;
 // the long step stepShare() reports into, its first and last percent
 static Int s_stepFrom = 0;
 static Int s_stepTo = 0;
@@ -188,8 +192,11 @@ LoadScreen::LoadScreen( void )
 
 void LoadScreen::pump( void )
 {
-	// before the first step drew there is no screen to draw yet
-	if( s_loadShown == NULL || s_loadLastDraw == 0 || Clock_Milliseconds() - s_loadLastDraw < LOAD_PUMP_MS )
+	// before the first step drew there is no screen to draw yet. Only while a map or a save loads: a
+	// rejoining seat keeps its screen through the catch-up ticks, and the pathfinder's pumps run in those
+	if( s_loadDrawing || s_loadShown == NULL || s_loadLastDraw == 0 || Clock_Milliseconds() - s_loadLastDraw < LOAD_PUMP_MS )
+		return;
+	if( TheGameLogic == NULL || !( TheGameLogic->isLoadingMap() || TheGameLogic->isLoadingSave() ) )
 		return;
 	s_loadShown->LoadScreen::update( s_loadPercent );
 }
@@ -232,6 +239,7 @@ void LoadScreen::update( Int percent )
 
 	if( TheGameConsole )
 		TheGameConsole->readLoadScreenKeys();
+	LatchRestore<Bool> drawing( s_loadDrawing, TRUE );
 	TheWindowManager->update();
 	TheDisplay->update();
 	// redraw all views, update the GUI

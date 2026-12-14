@@ -3,6 +3,7 @@
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/TerrainLogic.h"
+#include "GameClient/LoadScreen.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -514,9 +515,13 @@ void FlowFieldEngine::initFromMap(
 	congestionDirty_ = FALSE;
 	congestionDirtyBounds_ = { 0, 0, -1, -1 };
 
+	// half a second on a 4-player map: the load screen draws between the steps (LoadScreen::pump draws
+	// only the client and reads nothing here)
 	FlowGridRect fullRect{ 0, 0, width_ - 1, height_ - 1 };
 	syncCellsFromMap(map, fullRect, clearance);
+	LoadScreen::pump();
 	rebuildMedial(fullRect);
+	LoadScreen::pump();
 
 	if (layers)
 	{
@@ -1004,8 +1009,13 @@ void FlowFieldEngine::releaseHpaNode(HpaLayer &layer, int32_t nodeId)
 
 void FlowFieldEngine::buildFullHpaGraph()
 {
-	FlowGridRect full{ 0, 0, width_ - 1, height_ - 1 };
-	updateHpaInDirtyRect(full);
+	// updateHpaInDirtyRect over the whole grid, a locomotor class at a time with a load screen picture
+	// between them
+	for (uint8_t loco = 0; loco < FLOW_LOCO_CLASS_COUNT; ++loco)
+	{
+		updateHpaLayerInRegion(loco, 0, 0, clustersX_ - 1, clustersY_ - 1);
+		LoadScreen::pump();
+	}
 }
 
 void FlowFieldEngine::updateHpaInDirtyRect(const FlowGridRect &dirty)
@@ -1056,6 +1066,7 @@ void FlowFieldEngine::updateHpaLayerInRegion(uint8_t loco, int32_t minCx, int32_
 			layer.clusterDirty[clusterIndex(cx, cy)] = 1;
 			layer.clusterDirty[clusterIndex(cx, cy + 1)] = 1;
 		}
+		LoadScreen::pump();
 	}
 
 	const int32_t vMinCx = std::max<int32_t>(0, minCx - 1);
@@ -1072,6 +1083,7 @@ void FlowFieldEngine::updateHpaLayerInRegion(uint8_t loco, int32_t minCx, int32_
 			layer.clusterDirty[clusterIndex(cx, cy)] = 1;
 			layer.clusterDirty[clusterIndex(cx + 1, cy)] = 1;
 		}
+		LoadScreen::pump();
 	}
 
 	const int32_t extMinCx = std::max<int32_t>(0, minCx - 1);
@@ -1088,6 +1100,8 @@ void FlowFieldEngine::updateHpaLayerInRegion(uint8_t loco, int32_t minCx, int32_
 			layer.clusterDirty[cIdx] = 0;
 			rebuildIntraClusterEdges(layer, loco, cx, cy);
 		}
+		// the whole grid at a map's load is a tenth of a second a class: a load screen picture a row
+		LoadScreen::pump();
 	}
 }
 

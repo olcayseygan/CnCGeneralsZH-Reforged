@@ -40,7 +40,6 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/Shell.h"
 #include "GameClient/TouchInput.h"
-#include "GameClient/TouchTrace.h"
 #include "GameClient/TouchUI.h"
 #include "GameClient/View.h"
 #include "GameLogic/GameLogic.h"
@@ -478,7 +477,6 @@ void panReleaseVelocity( UnsignedInt liftMs, Real &velX, Real &velY )
 
 void handleFingerDown( Int64 fingerID, Int px, Int py )
 {
-	touchTrace( "down", px, py, (Int)fingerID );
 	if( s_touch.phase == TouchState::IDLE || s_touch.phase == TouchState::MOMENTUM || s_touch.phase == TouchState::LIST_FLING )
 	{
 		// Reforged Mobile Classic @port 14/12/2026 The window manager publishes
@@ -522,9 +520,6 @@ void handleFingerDown( Int64 fingerID, Int px, Int py )
 			s_touch.downY = s_touch.lastY = py;
 			s_touch.downTicks = Clock_Milliseconds();
 			pushMousePosition( px, py );
-			// Window identity, status (the enabled bit is WIN_STATUS_ENABLED) and style.
-			touchTrace( "hit", touchPtr( uiHit ), (Int)uiHit->winGetStatus(), (Int)uiHit->winGetStyle() );
-			touchTrace( "ui_down", px, py, 0 );
 
 			// Command buttons act on the DOWN (WIN_STATUS_ON_MOUSE_DOWN), so no handling of
 			// the release could take it back.  A finger cannot hover, so the hold is its only
@@ -576,16 +571,6 @@ void handleFingerDown( Int64 fingerID, Int px, Int py )
 		s_touch.downY = s_touch.lastY = py;
 		s_touch.downTicks = Clock_Milliseconds();
 		s_touch.listBox = listBoxAt( px, py );
-		touchTrace( "list_at", touchPtr( s_touch.listBox ), px, py );
-		{
-			// What the finger actually landed on (style and status say what kind of window it
-			// is and whether it is enabled), so a swipe that should scroll a list but does not
-			// shows whether the list was even under the finger.
-			GameWindow *under = TheWindowManager != NULL ? TheWindowManager->getWindowUnderCursor( px, py ) : NULL;
-			touchTrace( "under", touchPtr( under ),
-				under != NULL ? (Int)under->winGetStyle() : 0,
-				under != NULL ? (Int)under->winGetStatus() : 0 );
-		}
 
 		// Move the cursor to the touch point NOW (motion clicks nothing, so the deferred-tap
 		// protection is intact).  This lets the GUI process hover over the next frame(s)
@@ -697,7 +682,6 @@ void handleFingerMotion( Int64 fingerID, Int px, Int py, UnsignedInt timestampMs
 				s_touch.phase = TouchState::LIST_SCROLL;
 				s_touch.listLastY = s_touch.downY;
 				s_touch.listScrollCarry = 0.0f;
-				touchTrace( "list_scroll", s_touch.downX, s_touch.downY, 0 );
 			}
 			else if( !( TheGameLogic != NULL && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame() ) )
 			{
@@ -710,7 +694,6 @@ void handleFingerMotion( Int64 fingerID, Int px, Int py, UnsignedInt timestampMs
 				s_touch.phase = TouchState::LIST_SCROLL;
 				s_touch.listLastY = s_touch.downY;
 				s_touch.listScrollCarry = 0.0f;
-				touchTrace( "menu_scroll", s_touch.downX, s_touch.downY, 0 );
 			}
 			else if( TheInGameUI != NULL && TheInGameUI->getPendingPlaceType() != NULL )
 			{
@@ -754,7 +737,6 @@ void handleFingerMotion( Int64 fingerID, Int px, Int py, UnsignedInt timestampMs
 				s_touch.panLastPxY = (Real)py;
 				resetPanSamples();
 				recordPanSample( (Real)px, (Real)py, timestampMs );
-				touchTrace( "pan_start", s_touch.downX, s_touch.downY, 0 );
 			}
 		}
 	}
@@ -851,7 +833,6 @@ void handleFingerUp( Int64 fingerID, Bool canceled, Int px, Int py, UnsignedInt 
 				break;
 
 			const UnsignedInt heldMs = Clock_Milliseconds() - s_touch.downTicks;
-			touchTrace( "pending_up", (Int)heldMs, s_touch.downX, s_touch.downY );
 
 			// A long press on the minimap moves the camera there instead.  Tested BEFORE the
 			// deselect branch and before the window-manager replay, because both would
@@ -917,8 +898,6 @@ void handleFingerUp( Int64 fingerID, Bool canceled, Int px, Int py, UnsignedInt 
 				nowhere.x = -1;
 				nowhere.y = -1;
 				TheWindowManager->winProcessMouseEvent( GWM_MOUSE_POS, &nowhere, NULL );
-
-				touchTrace( "wm", (Int)usedDown, (Int)usedUp, (Int)heldMs );
 				if( usedDown == WIN_INPUT_USED || usedUp == WIN_INPUT_USED )
 					break;
 			}
@@ -946,7 +925,6 @@ void handleFingerUp( Int64 fingerID, Bool canceled, Int px, Int py, UnsignedInt 
 			}
 			else
 			{
-				touchTrace( "tap", s_touch.downX, s_touch.downY, isDoubleTap ? 1 : 0 );
 				TouchInput::tap( s_touch.downX, s_touch.downY );
 			}
 
@@ -1139,7 +1117,6 @@ void handleFingerUp( Int64 fingerID, Bool canceled, Int px, Int py, UnsignedInt 
 					TouchInput::withdrawReadButtonPress();
 				pushMouseButton( GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP, s_touch.downX, s_touch.downY );
 			}
-			touchTrace( "ui_up", s_touch.deferredPress ? 1 : 0, readHold ? 1 : 0, canceled ? 1 : 0 );
 			s_touch.deferredPress = FALSE;
 
 			pushPointerGone();

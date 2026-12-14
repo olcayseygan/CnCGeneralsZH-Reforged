@@ -44,7 +44,6 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/Gadget.h"
-#include "GameClient/TouchTrace.h"
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/GUICallbacks.h"
@@ -598,9 +597,6 @@ WindowMsgHandledType ControlBarSystem( GameWindow *window, UnsignedInt msg,
 		case GBM_SELECTED_RIGHT:
 		{
 			GameWindow *control = (GameWindow *)mData1;
-			// Reforged Mobile Classic @port 14/12/2026 The command stage: the callback got the
-			// button's selected message (the window id says which command).
-			touchTrace( "cb", touchPtr( control ), (Int)control->winGetWindowId(), (Int)msg );
 			static NameKeyType beaconPlacementButtonID = NAMEKEY("ControlBar.wnd:ButtonPlaceBeacon");
 			static NameKeyType beaconDeleteButtonID = NAMEKEY("ControlBar.wnd:ButtonDeleteBeacon");
 			static NameKeyType beaconClearTextButtonID = NAMEKEY("ControlBar.wnd:ButtonClearBeaconText");

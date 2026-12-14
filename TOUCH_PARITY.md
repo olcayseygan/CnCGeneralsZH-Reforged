@@ -20,7 +20,7 @@ resolved natively through `pickDrawable` / `screenToTerrain` / `evaluateContextC
 | `SDL3GameEngine.cpp` `TouchState` machine | `ClassicTouch.cpp` | phases, thresholds and reasons kept; SDL plumbing mapped onto SdlInput |
 | `TouchInput.cpp` | `TouchInput.cpp` | the four engine calls, unchanged |
 | `SDL3Device` event pump | `GameEngineDevice/Source/SdlDevice/GameClient/SdlInput.cpp` | routes each finger to ClassicTouch when the PC/classic layout is on |
-| Touch input overlay (Setup -> Diagnostics) | not ported | the `[gxtouch]` logcat trace replaces it for diagnosis |
+| Touch input overlay (Setup -> Diagnostics) | not ported | a logcat trace is used for diagnosis instead |
 
 ## Required behaviors
 
@@ -48,32 +48,9 @@ Status is what the code does; a behavior is only *validated* after it was exerci
    tap is always a left click, however long the finger rests. A right-click gesture can return
    as an explicit gesture if a menu needs it.
 2. **Touch input overlay.** MYSOREZ ships an on-screen overlay (gesture phase, pointer, camera
-   anchor). Not ported; the `[gxtouch]` logcat trace covers the same values for diagnosis.
+   anchor). Not ported; a logcat trace of the touch decisions is used for diagnosis instead.
 3. **`getWindowForInputAt` vs `getWindowUnderCursor`.** Same semantics (skip
    `WIN_STATUS_NO_INPUT`); the name differs because the engines differ.
 
 The two control-bar stubs are gone: the hold-to-read description and the double-tap guard
 hint are ported (`502ac33a7`).
-
-## The lifecycle trace (diagnosing a button)
-
-Added in `89d259896`; see `GameClient/TouchTrace.h` for the field list. Read a tap's chain as:
-
-```
-map / px        SDL window coordinate -> game pixel    (SdlInput.cpp)
-down            finger down
-hit             window pointer, status (WIN_STATUS_ENABLED bit), style
-ui_down         a real UI press began
-wmi             each input message a window got, and its handled/ignored answer
-gbm             a push button sent GBM_SELECTED (1 = on down, 2 = on up, -1 = up ignored)
-cb              the control bar callback received it (window, control id, message)
-ui_up           release: deferred press, description held, canceled
-btn_dn/btn_up   the button's own state after the press / at the release
-tcan            the WM's touch layer took the press back (clears selected state)
-tgest           a wheel notch replayed from a touch drag (pixels moved, anchor)
-wheel_in        an SDL wheel event arrived (which device, delta, notch)
-```
-
-A tap that never reaches `gbm`/`cb` failed before activation (hit test, enabled state,
-or dispatch); one that reaches `cb` failed in the command itself. `pending_up` / `wm` /
-`tap*` cover the battlefield path instead.

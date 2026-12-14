@@ -46,7 +46,6 @@
 #include "GameClient/SelectionInfo.h"
 #include "GameClient/SelectionXlat.h"
 #include "GameClient/TouchInput.h"
-#include "GameClient/TouchTrace.h"
 #include "GameClient/View.h"
 #include "GameLogic/Object.h"
 
@@ -319,7 +318,6 @@ namespace TouchInput
 		// be read as a move order.
 		if( hasArmedCommand() )
 		{
-			touchTrace( "tap_armed", x, y );
 			return;
 		}
 
@@ -327,7 +325,6 @@ namespace TouchInput
 		//     finger, your own units included, is the target -- never a selection.
 		if( forceAttackTap( pixel ) )
 		{
-			touchTrace( "tap_force", x, y );
 			return;
 		}
 
@@ -348,7 +345,6 @@ namespace TouchInput
 															 selectionInteractsWith( selectable, pos );
 				if( !interacts )
 				{
-					touchTrace( "tap_select", x, y );
 					selectOnly( selectable, TRUE );
 					return;
 				}
@@ -362,14 +358,12 @@ namespace TouchInput
 		// 3. An order, if there is anything to order.
 		if( hasControllableSelection() )
 		{
-			touchTrace( "tap_order", x, y );
 			issueContextOrder( pickForOrder( pixel ), pos );
 			return;
 		}
 
 		// 4. Nothing selectable, nothing to order: a tap on empty ground clears the
 		//    selection, the same as a click on empty ground does.
-		touchTrace( "tap_clear", x, y );
 		if( selectable != NULL )
 			selectOnly( selectable, TRUE );
 		else

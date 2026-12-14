@@ -54,7 +54,6 @@
 #include "GameClient/Gadget.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/InGameUI.h"
-#include "GameClient/TouchTrace.h"
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -201,16 +200,9 @@ WindowMsgHandledType GadgetPushButtonInput( GameWindow *window,
 			}  // end else
 
 			if (buttonTriggersOnMouseDown(window)) {
-				// Reforged Mobile Classic @port 14/12/2026 The activation stage: the press
-				// that runs the button's command (flag 1 = on the down).
-				touchTrace( "gbm", touchPtr( window ), (Int)GWM_LEFT_DOWN, 1 );
 				TheWindowManager->winSendSystemMsg( instData->getOwner(), GBM_SELECTED,
 																						(WindowMsgData)window, mData1 );
 			}
-			// Reforged Mobile Classic @port 14/12/2026 The button's state after the press:
-			// WIN_STATE_SELECTED is what the release needs to still find.
-			touchTrace( "btn_dn", touchPtr( window ), (Int)instData->m_state,
-				buttonTriggersOnMouseDown(window) ? 1 : 0 );
 
 			break;
 		}  // end left down
@@ -218,9 +210,6 @@ WindowMsgHandledType GadgetPushButtonInput( GameWindow *window,
 		//-------------------------------------------------------------------------
 		case GWM_LEFT_UP:
 		{
-			// Reforged Mobile Classic @port 14/12/2026 The state the release is judged on.
-			touchTrace( "btn_up", touchPtr( window ), (Int)instData->m_state,
-				BitTest( window->winGetStatus(), WIN_STATUS_CHECK_LIKE ) ? 1 : 0 );
 
 			//
 			// note check like selected messages aren't sent here ... they are sent
@@ -232,8 +221,6 @@ WindowMsgHandledType GadgetPushButtonInput( GameWindow *window,
 
 				if (!buttonTriggersOnMouseDown(window)) {
 					// If it didn't trigger on mouse down, trigger on the mouse up. jba  [8/6/2003]
-					// Reforged Mobile Classic @port 14/12/2026 flag 2 = activated on the up.
-					touchTrace( "gbm", touchPtr( window ), (Int)GWM_LEFT_UP, 2 );
 					TheWindowManager->winSendSystemMsg( instData->getOwner(), GBM_SELECTED,
 																							(WindowMsgData)window, mData1 );
 				}
@@ -245,10 +232,6 @@ WindowMsgHandledType GadgetPushButtonInput( GameWindow *window,
 			{
 
 				// this up click was not meant for this button
-				// Reforged Mobile Classic @port 14/12/2026 The up was ignored: the button was
-				// not in its selected state (a press that never happened here, or a hold that
-				// was already answered).  -1 marks it.
-				touchTrace( "gbm", touchPtr( window ), (Int)GWM_LEFT_UP, -1 );
 				return MSG_IGNORED;
 
 			}

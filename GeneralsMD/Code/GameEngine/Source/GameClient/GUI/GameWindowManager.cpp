@@ -44,7 +44,6 @@
 #include "GameClient/Gadget.h"
 #include "GameClient/GameWindowGlobal.h"
 #include "GameClient/GadgetListBox.h"
-#include "GameClient/TouchTrace.h"
 #include "GameClient/GadgetComboBox.h"
 #include "GameClient/GadgetTabControl.h"
 #include "GameClient/GadgetProgressBar.h"
@@ -761,18 +760,7 @@ WindowMsgHandledType GameWindowManager::winSendInputMsg( GameWindow *window,
 	if( msg != GWM_DESTROY && BitTest( window->m_status, WIN_STATUS_DESTROYED ) )
 		return MSG_IGNORED;
 
-	const WindowMsgHandledType handled = window->m_input( window, msg, mData1, mData2 );
-
-	// Reforged Mobile Classic @port 14/12/2026 The dispatch and consumption stage of the
-	// touch lifecycle: which window got which input message, and whether it used it.
-	// Mouse positions and enter/leave are left out -- they fire every frame -- and so are
-	// wheel notches, which dispatch to the whole window chain per notch (tgest in
-	// ClassicTouch already records each replayed notch).
-	if( msg != GWM_MOUSE_POS && msg != GWM_MOUSE_ENTERING && msg != GWM_MOUSE_LEAVING &&
-			msg != GWM_WHEEL_UP && msg != GWM_WHEEL_DOWN )
-		touchTrace( "wmi", touchPtr( window ), (Int)msg, (Int)handled );
-
-	return handled;
+	return window->m_input( window, msg, mData1, mData2 );
 
 }  // end winSendInputMsg
 
@@ -988,10 +976,6 @@ void GameWindowManager::touchCancelPress( const ICoord2D &pos )
 	GameWindow *window = m_grabWindow;
 	if( window == NULL )
 		return;
-	// Reforged Mobile Classic @port 14/12/2026 The press was taken back (the finger moved
-	// past the slop on a button): this clears the window's selected state through the
-	// leaving message, so the matching up is ignored and the button never activates.
-	touchTrace( "tcan", touchPtr( window ), pos.x, pos.y );
 	BitClear( window->m_status, WIN_STATUS_ACTIVE );
 	m_grabWindow = NULL;
 	winSendInputMsg( window, GWM_MOUSE_LEAVING, SHORTTOLONG( pos.x, pos.y ), 0 );
@@ -1138,9 +1122,6 @@ Bool GameWindowManager::touchGesture( GameWindowMessage msg, ICoord2D *mousePos,
 
 			// the finger pulls the content: up shows what is below
 			const Int pixels = thePress.last.y - mousePos->y;
-			// Reforged Mobile Classic @port 14/12/2026 A wheel notch, and how far the finger moved.
-			if( thePress.scroll == TOUCH_SCROLL_WHEEL )
-				touchTrace( "tgest", pixels, thePress.start.x, thePress.start.y );
 			touchScroll( thePress.start, pixels );
 			if( now - thePress.sampleMs >= 8 )
 			{

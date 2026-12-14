@@ -26,7 +26,6 @@
 #include "GameClient/Display.h"
 #include "GameClient/IMEManagerPosix.h"
 #include "GameClient/TouchControls.h"
-#include "GameClient/TouchTrace.h"
 #include "SdlDevice/GameClient/SdlInput.h"
 #include "SdlDevice/GameClient/SdlKeyTable.h"
 #include "SdlDevice/GameClient/SdlKeyboard.h"
@@ -133,8 +132,6 @@ void touchFinger( const SDL_TouchFingerEvent &finger, Uint32 type )
 		// became. Only down and up -- motion would flood the log.
 		if( classic != CLASSIC_TOUCH_FINGER_MOTION )
 		{
-			touchTrace( "map", (Int)( finger.x * windowWidth ), (Int)( finger.y * windowHeight ), (Int)classic );
-			touchTrace( "px", x, y, (Int)classic );
 		}
 		ClassicTouch_handleFinger( (Int64)finger.fingerID, classic, x, y,
 			(UnsignedInt)( finger.timestamp / 1000000ULL ) );
@@ -334,8 +331,6 @@ Bool SdlInput_dispatch( const SDL_Event &event )
 			theWheelCarry += event.wheel.y * 120.0f;
 			const Int delta = (Int)theWheelCarry;		// toward zero: the fraction waits for the next event
 			theWheelCarry -= (Real)delta;
-			// Reforged Mobile Classic @port 14/12/2026 Where a wheel event comes from, and who it is for.
-			touchTrace( "wheel_in", (Int)event.wheel.which, (Int)event.wheel.y, delta );
 			if (delta == 0 || SdlMouse::active() == NULL)
 				return TRUE;
 			Int x, y;

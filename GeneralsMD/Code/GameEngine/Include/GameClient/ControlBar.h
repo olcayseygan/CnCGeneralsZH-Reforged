@@ -1833,8 +1833,18 @@ Bool ControlBar_touchPieceSize( const char *piece, ICoord2D *size, ICoord2D *ori
 
 /** A strip chip's picture window (the cameo's shape inside the chip, over its band). */
 IRegion2D ControlBar_phoneChipCameo( const HudLayoutRects &hud, const IRegion2D &chip );
-/** The rims over the strip's chips, after the windows have drawn their pictures. */
+/** The rims over the strip's chips, after the windows have drawn their pictures; with them the build ring and
+	* queued count on a cameo being made and the charge on each power in the tray. */
 void ControlBar_drawPhoneStripRims( void );
+/** TRUE for a button whose clock the phone's bar draws itself: the button draws no wipe, badge or seconds, and
+	* a power still charging draws grey. */
+Bool ControlBar_phoneOwnsClock( const GameWindow *window );
+/** TRUE while the phone's open powers tray shows a cell for `power`: the keel's clock for the same weapon stands
+	* down so the one charge is not shown twice. */
+Bool ControlBar_phoneTrayListsPower( const SpecialPowerTemplate *power );
+/** The piece at its own size centred on (cx, cy), only the wedge from that centre `fromDegrees` clockwise from
+	* twelve o'clock through `sweepDegrees`, tinted by `color`; FALSE without the art. */
+Bool ControlBar_drawTouchPieceWedge( const char *piece, Int cx, Int cy, Real fromDegrees, Real sweepDegrees, Color color );
 
 /** A word centred in `box` on the phone's bar in the HUD's condensed face, a size smaller until it fits (to
 	* the touch floor, then shortened), never cut mid-letter; `slot` keeps one string for each word drawn in a

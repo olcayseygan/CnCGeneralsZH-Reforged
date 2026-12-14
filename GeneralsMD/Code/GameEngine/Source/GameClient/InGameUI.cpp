@@ -9313,6 +9313,11 @@ void InGameUI::postDraw( void )
 				const Player *local = ThePlayerList != NULL ? ThePlayerList->getLocalPlayer() : NULL;
 				const Bool gla = local != NULL && local->getPlayerTemplate() != NULL
 					&& local->getPlayerTemplate()->getBaseSide().compareNoCase( "GLA" ) == 0;
+				// one of your own the open powers tray already shows charging is not shown twice
+				listed.erase( std::remove_if( listed.begin(), listed.end(), []( const ListedSuperweapon &line )
+					{
+						return line.jump != INVALID_ID && ControlBar_phoneTrayListsPower( line.info->getSpecialPowerTemplate() );
+					} ), listed.end() );
 				IRegion2D cells[ HUD_PHONE_CLOCK_CELLS ], wells[ HUD_PHONE_CLOCK_CELLS ], labels[ HUD_PHONE_CLOCK_CELLS ];
 				const Int cameos = HudPhoneClockLayout( phoneHud, gla, (Int)listed.size(), cells, wells, labels );
 				for( Int each = 0; each < cameos; each++ )

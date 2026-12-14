@@ -38,26 +38,28 @@ below is dp.
     Key<K>{,L,I,R,G}  56 x 56 pod keys, glyph struck in: Menu, Alert (R a live alert's red rim, I nothing new),
                   Powers (L the tray open, I none bought), General (G a point waiting).  L is pressed or open.
     Scope{,I}     72 x 56, the radar's round scope (I: no radar, the sweep dark).  The code draws the blips.
-    Notch         4 x 12, the made-power mark the code stands on the gauge at what the plants make.
+    Notch         4 x 6, the made-power mark the code stands inside the gauge's track at what the plants make.
     Lamp{Amber,Red}  12 x 12 (LAMP), a lit lamp over a keel or money plate socket, centre on the socket's centre: amber
                   (255,160,0) when power is short, red overloaded; both sockets (the side's bezel, America an octagon,
-                  China stepped, round tinted glass) stay dark while the power is fine.
+                  China stepped, round tinted glass) stay dark while the power is fine.  LampGold the same lamp lit
+                  gold, a ready power in its cell's band.
+    RankStar      7 x 7 (RANK_STAR), a gold star, one a rank laid edge to edge along the general key's ribbon.
     Medallion     24 round, the general's waiting points (the code strikes the figure); Pip 20 round, a count in
                   the side's fastener (idle units, ready powers).  The general key wears the rank ribbon across its
-                  glass's head (RANK_WINDOW, a sunk glass the code writes the rank in), the stars under it, so the
+                  glass's head (plain cloth the code lays a RankStar on for each rank), the glyph under it, so the
                   powers row hanging under the pod never covers it and the medallion keeps the foot's corner.
     PowerTray{L,Cell,R}  the powers row under PodRight: L its battlefield end (22 wide), Cell 74 a power, tiled,
                   R 8 to the right safe line, open right; 90 tall from the pod's foot.
     PowerCell{,L}, PowerCellRim{,L}  70 x 70 power key, cameo window POWER_WELL; Rim is the frame alone, drawn over
-                  the code's cameo so the picture takes the window's shape.  PowerShade, PowerSweep, PowerEdge,
-                  PowerReady on the key's own canvas, cut by angle (clockwise from twelve) round POWER_CENTRE: the grey
-                  of a power still charging over the whole window, the ring of the share charged, its leading edge, the
-                  green ring once ready, the rings along the lip just outside the window;
-                  PowerLamp 14 x 7, the green lamp in the band when ready (green on every side: amber and red warn).
+                  the code's cameo so the picture takes the window's shape.  PowerSweep and PowerEdge, the ring of the
+                  share charged and its near white lead along the lip just outside the window, each cut to a box
+                  centred on the window (POWER_CENTRE) because the code cuts them by angle (clockwise from twelve)
+                  round the box's centre; the code draws them centred on the window.
     Left edge:
     SquadRail{T,C,B}  the hinge rail standing on the left safe line (x -3..5): T 12 tall, C 64 a tab (tiled), B 8.
     Squad{,L,E}   67 x 58 tab, number glass 44 wide and a count plate 13 wide (code's figures); L current, E empty.
-    SquadPlus     67 x 58, the make-a-squad tab with its plus.
+    SquadPlus     67 x 58, the make-a-squad tab: an empty slot, dashes round the inside of its glass, the code's
+                  dim number of the squad it would make in it (no plus, which ADD's glyph carries).
     Bottom left:
     MapFrame, MapFrameCompact  the always-on minimap's housing round its glass, 120 square at 20:9, 108 at 16:9;
                   body = the glass, open left and foot.
@@ -65,7 +67,8 @@ below is dp.
     Tower         the select step over the BUILD socket, open right and foot: body 363 x 156 ending at the right
                   safe line and the foot line; six step keys at y 7..63 from x 7, 60 apart; BUILD 76 square at
                   287..363, 80..156.
-    Type<K>{,L,I}  56 x 56: Add (the latched Shift, K locked: crisp lit, a lit bar along its head), Worker (the side's
+    Type<K>{,L,I}  56 x 56: Add (the latched Shift, L armed: thin lit rim and head notch; K locked: crisp lit, the
+                  glyph in gold and a solid gold bar across the glass's foot), Worker (the side's
                   own builder), Infantry, Vehicle, Aircraft, Army (no I).  Infantry, Vehicle and Aircraft wear a solid
                   triangle in the side's accent at the glass's foot right (HOLD_MARK legs): held, they take every one
                   of the kind.
@@ -77,6 +80,8 @@ below is dp.
                   never from rounded widths, or a pixel of ground shows between slices.
     Chip{,L}, ChipRim{,L}  a selected type: portrait window 4..chip-4 x 4..h-4-band, a band under it for the health
                   segments (from STRIP's seg) and the count; Rim is the frame alone over the code's cameo.
+                  ChipSweep the side's dashed ring round the window's lip (SWEEP_DASHES a turn) a cameo being made
+                  wears, cut to a box centred on the window so the code's wedge sweeps it clockwise as it builds.
                   ChipSeg{,Off} one health segment.
     Stamp         the count's plate at STRIP's stamp rect in the chip's band, clear of the rim's cut corner.
     Cmd<G>{,L,I}  a command key, glyph struck in, its own word band (STRIP's keyband) the code writes in: Attack,
@@ -157,7 +162,6 @@ SIDES = {
 }
 GREEN, RED, GOLD, AMBER = (96, 220, 92), (238, 76, 60), (242, 194, 48), (255, 160, 0)
 LABEL_WELL = (12, 13, 15)       # a clock's dark figure well
-READY = (104, 236, 112)         # a charged power's ring and lamp, green on every side (amber and red are the keel's warnings)
 WHITE = (250, 250, 246)
 RUST = np.array([128, 62, 26], np.float32)
 
@@ -999,10 +1003,11 @@ def key(side, w, h, glyph=None, state="", seed=0, band=0, cuts=None, square="", 
             P.dome(cx, cy, rr, 0.8, GOLD, spec=1.0)
             P.emit[P.mask([[(cx - rr, cy - rr), (cx + rr, cy - rr), (cx + rr, cy + rr), (cx - rr, cy + rr)]])] += \
                 np.array(GOLD, np.float32) * 0.5
-    if state == "K":         # latched: the head's lip lit end to end
-        bar = P.mask([box(face[0] + u(5), u(0.7), face[2] - u(5), u(3.0))])
-        P.alb[bar] = S["lit"]
-        P.emit[bar] += np.array(S["lit"], np.float32) * 0.9
+    if state == "K":         # latched: a solid bar across the glass's foot, far from armed's thin rim and head notch
+        bar = P.mask([box(face[0] + u(6), face[3] - u(5.5), face[2] - u(6), face[3] - u(2.5))])
+        P.glass[bar] = False
+        P.alb[bar] = GOLD
+        P.emit[bar] += np.array(GOLD, np.float32) * 0.9
     if held and st != "dim":
         # a whole solid triangle, moved in from the corner until the side's cut well holds all of it, flat (no scan)
         inner = ndi.binary_erosion(wm, iterations=max(1, int(SS * K)))
@@ -1022,26 +1027,21 @@ def key(side, w, h, glyph=None, state="", seed=0, band=0, cuts=None, square="", 
                 break
             P.paint([[(x, u(0.8)), (x + u(2.6), u(0.8)), (x + u(5.2), u(3.4)), (x + u(2.6), u(3.4))]], (214, 172, 52), spec=0.3)
     gy = (face[1] + face[3]) / 2
-    if ribbon:      # the rank ribbon across the glass's head (the foot is the medallion's): swallowtail ends, a dark window
+    if ribbon:      # the rank ribbon across the glass's head (the foot is the medallion's): swallowtail ends, plain
+        # cloth the code lays the rank's stars on (RankStar), so the medallion's figure is the key's one number
         rx0, rx1, ry0, ry1 = face[0] + u(3), face[2] - u(3), face[1] + u(3), face[1] + u(15)
         n = u(3)
         rib = [(rx0, ry0), (rx1, ry0), (rx1 - n, (ry0 + ry1) / 2), (rx1, ry1), (rx0, ry1), (rx0 + n, (ry0 + ry1) / 2)]
         P.tier([rib], 1.2, 0.5, S["accent"] if st != "dim" else S["flange"], spec=0.5, brush=0.2)
-        for xx in (rx0 + u(6), rx1 - u(8)):
-            P.paint([box(xx, ry0 + u(1), xx + u(2), ry1 - u(1))], S["accent_hi"], spec=0.5)
-        w0 = [u(v) for v in RANK_WINDOW]       # a sunk glass in the side's cut, a light lip along its foot
-        P.tier([outline(side_s, *w0, u(2), seed=seed + 9)], -1.2, 0.5, S["glass"], spec=0.5, brush=0, glass=True)
-        P.paint([box(w0[0] + u(1.5), w0[3], w0[2] - u(1.5), w0[3] + 1)], tuple(min(255, c + 50) for c in S["lip"]), spec=0.8)
         gy = (ry1 + face[3]) / 2
     if glyph:
         # under a ribbon the glyph takes about 62% of the glass's width (its drawing fills 0.9 of its square), centred
         # in the glass left under the ribbon
         gs = (face[2] - face[0]) * 0.69 if ribbon else min(face[2] - face[0], face[3] - face[1]) * gsize
-        P.emboss(glyph, (face[0] + face[2]) / 2, gy, gs, S, state="armed" if st == "lit" else st)
+        gold = {"ink": GOLD, "accent": GOLD} if state == "K" else None       # latched: the glyph struck in gold
+        P.emboss(glyph, (face[0] + face[2]) / 2, gy - (u(2.5) if state == "K" else 0), gs * (0.9 if state == "K" else 1.0), S,
+                 state="armed" if st == "lit" else st, colours=gold)
     return P.out(), at, poly
-
-
-RANK_WINDOW = (21, 8, 35, 18)      # the general key's rank window, body dp
 
 
 def rim_of(img, at, poly, inset=1.2):
@@ -1277,9 +1277,11 @@ def lamp(side, col):
 
 
 def notch(side):
-    P, at = canvas(0, 0, 4, 12, 95)
-    P.tier([[(0, 0), (u(4), 0), (u(4), u(9)), (u(2), u(12)), (0, u(9))]], 1.0, 0.5, WHITE, spec=0.8, brush=0)
-    return P.out(shadow=True), at
+    """The output's mark on the power gauge: the track's own height, so it stands inside the bar and never reaches
+    the money's figure over it."""
+    P, at = canvas(0, 0, 4, 6, 95)
+    P.tier([[(0, 0), (u(4), 0), (u(4), u(4)), (u(2), u(6)), (0, u(4))]], 1.0, 0.5, WHITE, spec=0.8, brush=0)
+    return P.out(shadow=False), at
 
 
 # ------------------------------------------------------------------------------------------------ powers
@@ -1311,18 +1313,52 @@ def power_overlays(side, size_like, at, poly):
 
     ring = np.clip(1 - np.abs(d - 1.5) / 1.0, 0, 1) * ~m        # 2 dp wide, 0.5 to 2.5 dp off the glass
     S = SIDES[CODE_OF[side]]
-    bloom = np.exp(-np.maximum(d - 2.5, 0) / 1.2) * ~m * (d > 1.5) * 0.55
-    return {"PowerShade": img(m * 0.62, (12, 14, 16)), "PowerSweep": img(ring * 0.95, S["lit"]),
-            "PowerEdge": img(ring, (236, 246, 255)), "PowerReady": img(np.maximum(ring, bloom), READY)}
+    layers = {"PowerSweep": img(ring * 0.95, S["lit"]), "PowerEdge": img(ring, (236, 246, 255))}
+    return {n: centred(v, at, poly) for n, v in layers.items()}
 
 
-def power_lamp(side):
-    P, at = canvas(0, 0, 14, 7, 96)
-    m = P.tier([[(u(7) + u(7) * math.cos(a), u(3.5) + u(3.5) * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 32)]], 0.8, 0.6,
-               tuple(int(c * 0.75) for c in READY), spec=0.9, brush=0)
-    P.emit[m] += np.array(READY, np.float32) * 0.45
-    P.halo((u(1), u(1), u(13), u(6)), READY, 3, 0.9)
-    return P.out(shadow=False), at
+SWEEP_DASHES = {"usa": 8, "china": 12, "gla": 7}     # the build ring's dashes a turn, the mockups' hold ring's
+
+
+def build_ring(side, size_like, at, poly):
+    """The ring a cameo being made wears, in the side's light: dashes round the window's lip just outside the glass,
+    as many a turn as the side's hold ring has segments; the code cuts it by angle as the build runs."""
+    W, H = size_like
+    m = Image.new("L", (W * SS, H * SS), 0)
+    ImageDraw.Draw(m).polygon([((at[0] + x) * SS, (at[1] + y) * SS) for x, y in poly], fill=255)
+    m = np.asarray(m) > 127
+    d = ndi.distance_transform_edt(~m) / (SS * K)
+    xs, ys = [x for x, _ in poly], [y for _, y in poly]
+    cx, cy = (at[0] + (min(xs) + max(xs)) / 2) * SS, (at[1] + (min(ys) + max(ys)) / 2) * SS
+    yy, xx = np.mgrid[0:H * SS, 0:W * SS]
+    turn = (np.arctan2(xx + 0.5 - cx, -(yy + 0.5 - cy)) / (2 * math.pi)) % 1.0     # 0 at twelve, clockwise
+    dash = ((turn * SWEEP_DASHES[CODE_OF[side]]) % 1.0) < 0.64
+    ring = np.clip(1 - np.abs(d - 1.6) / 1.1, 0, 1) * ~m * dash
+    a = ring.reshape(H, SS, W, SS).mean(axis=(1, 3))
+    out = np.zeros((H, W, 4), np.float32)
+    out[..., :3] = SIDES[CODE_OF[side]]["lit"]
+    out[..., 3] = np.clip(a, 0, 1) * 255
+    return centred(Image.fromarray(out.astype(np.uint8), "RGBA"), at, poly)
+
+
+def centred(img, at, poly):
+    """A layer cut to a box centred on its window's middle, since the code's wedge turns round the box's centre:
+    the layer and its body origin in the cut."""
+    xs, ys = [x for x, _ in poly], [y for _, y in poly]
+    cx, cy = int(round(at[0] + (min(xs) + max(xs)) / 2)), int(round(at[1] + (min(ys) + max(ys)) / 2))
+    hw, hh = min(cx, img.width - cx), min(cy, img.height - cy)
+    return img.crop((cx - hw, cy - hh, cx + hw, cy + hh)), (at[0] - (cx - hw), at[1] - (cy - hh))
+
+
+RANK_STAR = 7      # dp: a rank star on the general key's ribbon, one a rank, laid edge to edge by the code
+
+
+def rank_star(side):
+    """A gold star struck proud, the general key's rank: five fill the ribbon between its tails."""
+    P, at = canvas(0, 0, RANK_STAR, RANK_STAR, 97)
+    c = u(RANK_STAR / 2)
+    P.tier([star_pts(c, c + u(0.3), u(RANK_STAR / 2 - 0.2), ri=0.44)], 1.0, 0.5, GOLD, spec=0.9, brush=0)
+    return P.out(shadow=True), at
 
 
 def power_tray(side):
@@ -1404,6 +1440,33 @@ def squad_rail(side):
             "SquadRailB": (img.crop((0, y(h - 8), img.width, img.height)), (at[0], 0))}
 
 
+def dashes(path, dash, gap):
+    """The pieces of a polyline `dash` long with `gap` between, walked from its first point."""
+    out, on, left = [], True, dash
+    for (x0, y0), (x1, y1) in zip(path, path[1:]):
+        length, done = math.hypot(x1 - x0, y1 - y0), 0.0
+        while done < length:
+            step = min(left, length - done)
+            a = (x0 + (x1 - x0) * done / length, y0 + (y1 - y0) * done / length)
+            done += step
+            b = (x0 + (x1 - x0) * done / length, y0 + (y1 - y0) * done / length)
+            if on:
+                out.append((a, b))
+            left -= step
+            if left <= 1e-6:
+                on = not on
+                left = dash if on else gap
+    return out
+
+
+def thick_segment(a, b, width):
+    """A segment as a quad `width` across."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    n = math.hypot(dx, dy) or 1.0
+    nx, ny = -dy / n * width / 2, dx / n * width / 2
+    return [(a[0] + nx, a[1] + ny), (b[0] + nx, b[1] + ny), (b[0] - nx, b[1] - ny), (a[0] - nx, a[1] - ny)]
+
+
 def squad_tab(side, state, plus=False):
     """A squad's tab: the number glass and a count plate set into the frame to its right (the code's figures); L the
     current squad, E an empty socket; plus the make-a-squad tab."""
@@ -1436,8 +1499,10 @@ def squad_tab(side, state, plus=False):
             P.nut((cp[0] + cp[2]) / 2, u(TAB_H) - u(6.5), u(1.5), 8, 0.8, S["stud"], rot=math.pi / 8)
         else:
             P.nut((cp[0] + cp[2]) / 2 + u(1), u(7), u(1.6), 6, 0.8, S["stud"], rot=1)
-    if plus:
-        P.emboss("plus", (face[0] + face[2]) / 2, (face[1] + face[3]) / 2, u(26), S)
+    if plus:        # an empty slot, dashes round the inside of its glass: the code sets the next squad's number in it, dim
+        ring = well_outline(s, face[0] + u(4), face[1] + u(4), face[2] - u(4), face[3] - u(4), seed=seed + 2)
+        for a, b in dashes(ring + ring[:1], u(4), u(3)):
+            P.paint([thick_segment(a, b, u(1.4))], S["lip"], spec=0.4)
     elif st == "dim":
         P.emboss("army", (face[0] + face[2]) / 2, (face[1] + face[3]) / 2, u(24), S, state="dim")
     return P.out(), at
@@ -2139,9 +2204,10 @@ def pieces(side_name):
     for lit in (False, True):
         cell = power_cell(s, lit)
         add_rim("PowerCell" + ("L" if lit else ""), cell)
-    for n, img in power_overlays(s, out["PowerCell"][0].size, cell[1], cell[2]).items():
-        out[n] = (img, out["PowerCell"][1])
-    add("PowerLamp", power_lamp(s))
+    for n, v in power_overlays(s, out["PowerCell"][0].size, cell[1], cell[2]).items():
+        out[n] = v
+    add("LampGold", lamp(s, GOLD))
+    add("RankStar", rank_star(s))
     for n, v in squad_rail(s).items():
         add(n, v)
     for st in ("", "L", "E"):
@@ -2162,7 +2228,9 @@ def pieces(side_name):
             add(n + suffix, v)
         for st in ("", "L"):
             # China's lit chip: a ring inside its frame, its halo bled past the chip onto its neighbours
-            add_rim("Chip" + st + suffix, key(s, L["chip"], L["h"], None, st, seed=300, band=L["band"], crisp=(s == "china")))
+            chip = key(s, L["chip"], L["h"], None, st, seed=300, band=L["band"], crisp=(s == "china"))
+            add_rim("Chip" + st + suffix, chip)
+        out["ChipSweep" + suffix] = build_ring(s, chip[0].size, chip[1], chip[2])
         add("ChipSeg" + suffix, chip_seg(s, L, True))
         add("ChipSegOff" + suffix, chip_seg(s, L, False))
         add("Stamp" + suffix, stamp(s, L))
@@ -2254,7 +2322,7 @@ def check(side, named, origin):
             assert named["Cmd" + name(g) + sfx].size == named["Cmd" + sfx].size, g
     assert min(CLOCK_CELL) >= 48 and CAM_PUCK < CAM_DIAL - 2 * CAM_ARM
     for a, b in (("ClockCell", "ClockCellRim"), ("ClockCell", "ClockCellRimG"),("KeyCam", "KeyPowers"), ("CamPuck", "CamPuckL"),
-                 ("PowerCell", "PowerShade"), ("PowerCell", "PowerReady"), ("PowerCell", "PowerCellRim"), ("Tile", "TileRim"),
+                 ("PowerCell", "PowerCellRim"), ("Tile", "TileRim"),
                  ("Tile", "TileS"), ("Tile", "TileI"), ("Squad", "SquadPlus"), ("Upgrade", "UpgradeOn")):
         assert named[a].size == named[b].size, (a, b)
     assert len({named["SquadRail" + p].width for p in "TCB"}) == 1

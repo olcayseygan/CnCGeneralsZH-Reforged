@@ -298,7 +298,8 @@ Int HudPhoneClockLayout( const HudLayoutRects &hud, Bool gla, Int count, IRegion
 	const Real perDp = hud.scale / PHONE_TEXT_SCALE;
 	auto px = [ perDp ]( Real dp ) { return (Int)( dp * perDp + 0.5f ); };
 	// hud_touch_pc.py's ClockCell: 52 x 48, the picture's glass 4 in from the sides and top down to the figure's
-	// dark well (CLOCK_BAND 15 over the 4 of frame at the foot)
+	// dark well (CLOCK_BAND 15 over the 4 of frame at the foot).  No taller: the keel's foot is 52 dp down and the
+	// focus area starts 101 dp down a 460.8 dp screen, so a cell under it has 49 dp
 	const Real cellW = 52.0f, cellH = 48.0f, gap = 2.0f, window = 4.0f, labelTop = 30.5f, labelSide = 5.0f;
 	const Int middle = ( hud.phoneTopMoney.lo.x + hud.phoneTopMoney.hi.x ) / 2;
 	const Int left = middle - px( count * cellW + ( count - 1 ) * gap ) / 2;
@@ -319,8 +320,33 @@ void HudPhoneCardAt( const HudLayoutRects &hud, const IRegion2D &key, const ICoo
 {
 	const Real perDp = hud.scale / PHONE_TEXT_SCALE;
 	const Int lift = (Int)( PHONE_CARD_LIFT_DP * perDp + 0.5f );
-	at->y = MAX( 0, hud.phoneSelectStep.lo.y - lift - cardSize.y );
-	at->x = MAX( hud.radar.lo.x, MIN( key.hi.x, hud.generalButton.hi.x ) - cardSize.x );
+	const Int left = hud.radar.lo.x, right = hud.generalButton.hi.x;
+	const Int podsFoot = MAX( hud.phoneMenuPlate.hi.y, hud.phoneGeneralPlate.hi.y );
+	auto underKeyRight = [ & ]() { return MAX( left, MIN( key.hi.x, right ) - cardSize.x ); };
+	if( key.hi.y <= podsFoot )
+	{
+		// a key in the top pods: the card's head under the pods, its right edge on the key's
+		at->y = podsFoot + lift;
+		at->x = underKeyRight();
+	}
+	else if( key.lo.y + key.hi.y < hud.screen.lo.y + hud.screen.hi.y )
+	{
+		// a power cell hanging under the right pod: the card left of the column, its head level with the key's
+		at->x = MAX( left, key.lo.x - lift - cardSize.x );
+		at->y = MAX( podsFoot + lift, MIN( key.lo.y, hud.phoneStripSpace.lo.y - lift - cardSize.y ) );
+	}
+	else if( key.hi.x <= hud.phoneSelectStep.lo.x )
+	{
+		// a strip key left of the type row: its foot over the strip's top
+		at->y = MAX( 0, hud.phoneStripSpace.lo.y - lift - cardSize.y );
+		at->x = underKeyRight();
+	}
+	else
+	{
+		// a type key or a strip key under the step: its foot over the step
+		at->y = MAX( 0, hud.phoneSelectStep.lo.y - lift - cardSize.y );
+		at->x = underKeyRight();
+	}
 }
 
 //-------------------------------------------------------------------------------------------------

@@ -24545,10 +24545,6 @@ GUI:TouchRoute_Short
 "YOL"
 END
 
-GUI:TouchAdd
-"EKLE"
-END
-
 GUI:TouchCharge
 "HÜCUM"
 END

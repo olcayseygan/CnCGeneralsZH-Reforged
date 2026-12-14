@@ -590,6 +590,8 @@ void W3DGadgetPushButtonDraw( GameWindow *window, WinInstanceData *instData )
 	}
 	
 	PushButtonData *pData = (PushButtonData *)window->winGetUserData();
+	// the phone's bar draws this button's clock its own way (a ring, a pip): no wipe, badge or seconds here
+	const Bool phoneClock = ControlBar_phoneOwnsClock( window );
 	if( pData )
 	{
 		if( pData->overlayImage )
@@ -598,7 +600,7 @@ void W3DGadgetPushButtonDraw( GameWindow *window, WinInstanceData *instData )
 			TheDisplay->drawImage( pData->overlayImage, origin.x, origin.y, origin.x + size.x, origin.y + size.y );
 		}
 
-		if( pData->drawClock )
+		if( pData->drawClock && !phoneClock )
 		{
 			if( pData->drawClock == NORMAL_CLOCK )
 			{
@@ -616,10 +618,10 @@ void W3DGadgetPushButtonDraw( GameWindow *window, WinInstanceData *instData )
 			TheDisplay->drawOpenRect(origin.x -1, origin.y - 1, size.x + 2, size.y + 2,1 , pData->colorBorder);
 		}
 
-		if( pData->drawCount != 0 )
+		if( pData->drawCount != 0 && !phoneClock )
 			drawCountBadge( window, pData->drawCount );
 
-		if( pData->drawClock != NO_CLOCK && pData->clockSeconds > 0 )
+		if( pData->drawClock != NO_CLOCK && pData->clockSeconds > 0 && !phoneClock )
 			drawClockSeconds( window, pData->clockSeconds );
 
 		if( pData->drawRepeat )
@@ -740,7 +742,8 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 			if( !BitTest( window->winGetStatus(), WIN_STATUS_ENABLED )
 					|| BitTest( window->winGetStatus(), WIN_STATUS_DRAW_DISABLED ) )
 			{
-				if( !BitTest( window->winGetStatus(), WIN_STATUS_NOT_READY ) )
+				// a power charging on the phone's tray draws grey too: the bar brings the share charged back in colour
+				if( !BitTest( window->winGetStatus(), WIN_STATUS_NOT_READY ) || ControlBar_phoneOwnsClock( window ) )
 				{
 					//The button is disabled -- but if the button isn't "ready", we don't want to do this because
 					//we want to show the button in color with just the clock overlay.
@@ -771,6 +774,7 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 		TheDisplay->drawVideoBuffer( instData->m_videoBuffer, start.x, start.y, start.x + size.x, start.y + size.y );
 	}
 	PushButtonData *pData = (PushButtonData *)window->winGetUserData();
+	const Bool phoneClock = ControlBar_phoneOwnsClock( window );
 
 	if( pData )
 	{
@@ -779,8 +783,8 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 			//Render the overlay image now.
 			TheDisplay->drawImage( pData->overlayImage, start.x, start.y, start.x + size.x, start.y + size.y );
 		}
-		
-		if( pData->drawClock )
+
+		if( pData->drawClock && !phoneClock )
 		{
 			if( pData->drawClock == NORMAL_CLOCK )
 			{
@@ -800,10 +804,10 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 
 		}
 
-		if( pData->drawCount != 0 )
+		if( pData->drawCount != 0 && !phoneClock )
 			drawCountBadge( window, pData->drawCount );
 
-		if( pData->drawClock != NO_CLOCK && pData->clockSeconds > 0 )
+		if( pData->drawClock != NO_CLOCK && pData->clockSeconds > 0 && !phoneClock )
 			drawClockSeconds( window, pData->clockSeconds );
 
 		if( pData->drawRepeat )
@@ -1042,6 +1046,7 @@ void W3DGadgetPushButtonImageDrawThree(GameWindow *window, WinInstanceData *inst
 		TheDisplay->drawVideoBuffer( instData->m_videoBuffer, start.x, start.y, start.x + size.x, start.y + size.y );
 	}
 	PushButtonData *pData = (PushButtonData *)window->winGetUserData();
+	const Bool phoneClock = ControlBar_phoneOwnsClock( window );
 
 	if( pData )
 	{
@@ -1051,7 +1056,7 @@ void W3DGadgetPushButtonImageDrawThree(GameWindow *window, WinInstanceData *inst
 			TheDisplay->drawImage( pData->overlayImage, origin.x, origin.y, origin.x + size.x, origin.y + size.y );
 		}
 
-		if( pData->drawClock )
+		if( pData->drawClock && !phoneClock )
 		{
 			if( pData->drawClock == NORMAL_CLOCK )
 			{
@@ -1069,10 +1074,10 @@ void W3DGadgetPushButtonImageDrawThree(GameWindow *window, WinInstanceData *inst
 			TheDisplay->drawOpenRect(start.x - 1, start.y - 1, size.x + 2, size.y + 2, 1, pData->colorBorder);
 		}
 
-		if( pData->drawCount != 0 )
+		if( pData->drawCount != 0 && !phoneClock )
 			drawCountBadge( window, pData->drawCount );
 
-		if( pData->drawClock != NO_CLOCK && pData->clockSeconds > 0 )
+		if( pData->drawClock != NO_CLOCK && pData->clockSeconds > 0 && !phoneClock )
 			drawClockSeconds( window, pData->clockSeconds );
 
 		if( pData->drawRepeat )

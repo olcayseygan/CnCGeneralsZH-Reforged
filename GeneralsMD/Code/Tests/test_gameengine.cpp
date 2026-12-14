@@ -25388,26 +25388,52 @@ TEST(phone_strip_key_words_shorten_and_never_drop_in_their_safe_band)
 	CHECK( ControlBar_touchKeyShortForm( UnicodeString( u"RUN" ) ).isEmpty() );
 }
 
-TEST(phone_held_key_card_stands_over_the_step_beside_its_key)
+TEST(phone_held_key_card_stands_beside_its_key_never_over_it)
 {
 	for( Int w : { 1600, 1280 } )
 	{
 		HudLayoutRects r;
 		HudLayoutForPhone( w, 720, 0, 0, 0, 0, &r );
 		const Real dp = TouchUI_pixelsPerDpOn( w, 720 );
+		const Int lift = (Int)( 6 * dp + 0.5f );
 		const ICoord2D size = { (Int)( 220 * dp ), (Int)( 120 * dp ) };
-		// a key at the strip's middle: the card's right edge on the key's, its foot 6 dp over the step
-		const IRegion2D key = { { w / 2 - 30, r.phoneStripSpace.lo.y }, { w / 2 + 30, r.phoneStripSpace.hi.y } };
+		auto card = [ & ]( const ICoord2D &at ) { return IRegion2D{ at, { at.x + size.x, at.y + size.y } }; };
+		auto onScreen = [ & ]( const ICoord2D &at ) { return at.x >= r.radar.lo.x && at.y >= 0 && at.x + size.x <= w && at.y + size.y <= 720; };
 		ICoord2D at;
+
+		// a strip key left of the type row: the card's right edge on the key's, its foot 6 dp over the strip's top
+		const IRegion2D key = { { r.phoneSelectStep.lo.x - 200, r.phoneStripSpace.lo.y }, { r.phoneSelectStep.lo.x - 140, r.phoneStripSpace.hi.y } };
 		HudPhoneCardAt( r, key, size, &at );
 		CHECK_EQ( at.x + size.x, key.hi.x );
-		CHECK( abs( r.phoneSelectStep.lo.y - ( at.y + size.y ) - (Int)( 6 * dp + 0.5f ) ) <= 1 );
-		// a key near either edge: the card stays between the minimap's left and the general key's right
+		CHECK( abs( r.phoneStripSpace.lo.y - ( at.y + size.y ) - lift ) <= 1 );
+		CHECK( !hudRegionsOverlap( card( at ), key ) && onScreen( at ) );
+
+		// a type key on the step: its foot 6 dp over the step
+		HudPhoneCardAt( r, r.selectKeys[ 1 ], size, &at );
+		CHECK( abs( r.phoneSelectStep.lo.y - ( at.y + size.y ) - lift ) <= 1 );
+		CHECK( !hudRegionsOverlap( card( at ), r.selectKeys[ 1 ] ) && onScreen( at ) );
+		HudPhoneCardAt( r, r.selectKeys[ 0 ], size, &at );
+		CHECK( at.x + size.x <= r.generalButton.hi.x && !hudRegionsOverlap( card( at ), r.selectKeys[ 0 ] ) );
+
+		// a key near the left edge: the card stays right of the minimap's left
 		const IRegion2D leftKey = { { r.radar.lo.x, key.lo.y }, { r.radar.lo.x + 60, key.hi.y } };
 		HudPhoneCardAt( r, leftKey, size, &at );
 		CHECK_EQ( at.x, r.radar.lo.x );
-		HudPhoneCardAt( r, r.selectKeys[ 0 ], size, &at );
-		CHECK( at.x + size.x <= r.generalButton.hi.x );
+
+		// a top pod key: the card's head 6 dp under the pods
+		HudPhoneCardAt( r, r.powersButton, size, &at );
+		CHECK_EQ( at.y, MAX( r.phoneMenuPlate.hi.y, r.phoneGeneralPlate.hi.y ) + lift );
+		CHECK( !hudRegionsOverlap( card( at ), r.powersButton ) && onScreen( at ) );
+
+		// a power cell under the right pod: the card 6 dp left of the column
+		HudPhonePowerTray tray;
+		HudPhonePowerTrayLayout( r, 3, &tray );
+		for( Int i = 0; i < tray.count; ++i )
+		{
+			HudPhoneCardAt( r, tray.cells[ i ], size, &at );
+			CHECK( !hudRegionsOverlap( card( at ), tray.cells[ i ] ) && onScreen( at ) );
+			CHECK( at.x + size.x <= tray.cells[ i ].lo.x - lift || at.x == r.radar.lo.x );
+		}
 	}
 }
 

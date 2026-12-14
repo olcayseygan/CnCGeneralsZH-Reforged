@@ -874,8 +874,8 @@ namespace
 	const Real PHONE_BAND_FOOT_DP = 4.0f;			///< a key's word band over its foot
 	const Real PHONE_KEY_FACE_DP = 4.0f;				///< a key's glass inside its frame (hud_touch_pc.py key's fi)
 	const Real PHONE_WORD_SIDE_DP = 4.0f;			///< a strip key's word off its frame's sides
-	const Real PHONE_RANK_X0_DP = 21.0f, PHONE_RANK_Y0_DP = 8.0f;	///< the general key's rank window (RANK_WINDOW)
-	const Real PHONE_RANK_X1_DP = 35.0f, PHONE_RANK_Y1_DP = 18.0f;
+	const Real PHONE_RANK_MIDDLE_X_DP = 28.0f, PHONE_RANK_MIDDLE_Y_DP = 13.0f;	///< the general key's ribbon's middle (key's rib)
+	const Int PHONE_RANK_STARS_MOST = 5;				///< the general's top rank: five stars fill the ribbon between its tails
 	const Real PHONE_MEDALLION_DP = 24.0f;			///< the points medallion, on the general key's lower right
 	const Real PHONE_PIP_DP = 20.0f;					///< a count's pip: idle workers, ready powers
 	const Real PHONE_KEEL_GLA_W_DP = 136.0f, PHONE_KEEL_GLA_H_DP = 40.0f;	///< the GLA's keel, the money alone
@@ -886,7 +886,12 @@ namespace
 	const Color PHONE_INK = GameMakeColor( 240, 236, 220, 255 );
 	const Color PHONE_DARK_INK = GameMakeColor( 28, 20, 6, 255 );
 	const Real PHONE_GAUGE_HEADROOM = 1.25f;			///< the gauge's full track past the larger of output and load
-	const Real PHONE_NOTCH_HALF_DP = 2.0f, PHONE_NOTCH_RISE_DP = 3.0f;	///< the Notch piece (4 x 12) centred on the 6 dp track
+	const Real PHONE_NOTCH_HALF_DP = 2.0f;			///< the Notch piece (4 x 6), inside the 6 dp track, clear of the figure
+	const Real PHONE_INCOME_DP = 9.0f;				///< the green "+75" at the glass's top right: a 12 dp em
+	const Real PHONE_INCOME_W_DP = 44.0f, PHONE_INCOME_H_DP = 14.0f, PHONE_INCOME_GAP_DP = 2.0f;
+	const UnsignedInt PHONE_INCOME_SHOWN_SECONDS = 3;	///< how long a rise in the money stays up, wall seconds
+	const Color PHONE_INCOME_INK = GameMakeColor( 150, 240, 140, 255 );
+	const Real PHONE_RANK_STAR_DP = 7.0f;				///< a rank star on the general's ribbon (RankStar), one a rank
 	const Color PHONE_GAUGE_TRACK = GameMakeColor( 14, 46, 22, 255 );
 	const Color PHONE_GAUGE_GREEN = GameMakeColor( 96, 220, 92, 255 );
 	const Color PHONE_GAUGE_AMBER = GameMakeColor( 255, 160, 0, 255 );
@@ -894,12 +899,12 @@ namespace
 	enum
 	{
 		WORD_BUILD, WORD_STAMP, WORD_KEY_FIRST, WORD_STAMP_FIRST = WORD_KEY_FIRST + HUD_PHONE_STRIP_ITEMS,
-		WORD_MONEY = WORD_STAMP_FIRST + HUD_PHONE_STRIP_ITEMS, WORD_MONEY_SIGN, WORD_RANK, WORD_POINTS, WORD_IDLE, WORD_READY,
+		WORD_MONEY = WORD_STAMP_FIRST + HUD_PHONE_STRIP_ITEMS, WORD_MONEY_SIGN, WORD_INCOME, WORD_POINTS, WORD_IDLE, WORD_READY,
 		WORD_POWER_CLOCK_FIRST, WORD_END = WORD_POWER_CLOCK_FIRST + HUD_PHONE_POWER_CELLS
 	};
 	static_assert( WORD_END <= PHONE_WORD_BAND_FIRST, "the bar's own words run into the strip's band slots" );
 	const Real PHONE_POWER_BAND_Y0_DP = 52.0f, PHONE_POWER_BAND_Y1_DP = 66.0f;	///< a power cell's band under its cameo (POWER_BAND)
-	const Real PHONE_POWER_PIP_DP = 8.0f;			///< the green ready pip in that band
+	const Real PHONE_POWER_LAMP_DP = 12.0f;			///< the gold ready lamp in that band (hud_touch_pc.py's LAMP)
 	const Real PHONE_POWER_CLOCK_DP = 13.0f;
 }
 
@@ -1048,7 +1053,8 @@ static void drawPhoneBackground( void )
 				ControlBar_drawTouchPiece( "PowerTrayCell", tray.row[ row ].lo.x + px( 22.0f + c * 74.0f ), tray.row[ row ].lo.y );
 			ControlBar_drawTouchPiece( "PowerTrayR", tray.row[ row ].lo.x + px( 22.0f + inRow * 74.0f ), tray.row[ row ].lo.y );
 		}
-		// under each cameo, in the cell's band: a green pip when it is ready, its m:ss while it charges
+		// under each cameo, in the cell's band: the money plate's round lamp lit gold when it is ready, its m:ss
+		// while it charges
 		for( Int i = 0; i < tray.count; i++ )
 		{
 			const IRegion2D &cell = tray.cells[ i ];
@@ -1056,8 +1062,8 @@ static void drawPhoneBackground( void )
 			const IRegion2D band = { { cell.lo.x, cell.lo.y + px( PHONE_POWER_BAND_Y0_DP ) }, { cell.hi.x, cell.lo.y + px( PHONE_POWER_BAND_Y1_DP ) } };
 			if( strip.powerReady[ i ] )
 			{
-				const Int pip = px( PHONE_POWER_PIP_DP );
-				TheDisplay->drawFillRect( ( band.lo.x + band.hi.x - pip ) / 2, ( band.lo.y + band.hi.y - pip ) / 2, pip, pip, PHONE_GAUGE_GREEN );
+				const Int lamp = px( PHONE_POWER_LAMP_DP );
+				ControlBar_drawTouchPiece( "LampGold", ( band.lo.x + band.hi.x - lamp ) / 2, ( band.lo.y + band.hi.y - lamp ) / 2 );
 			}
 			else if( strip.powerSeconds[ i ] >= 0 )
 			{
@@ -1110,7 +1116,7 @@ static void drawPhoneBackground( void )
 		TheDisplay->drawFillRect( r.powerRail.lo.x, r.powerRail.lo.y, trackW, trackH, PHONE_GAUGE_TRACK );
 		if( loadW > 0 )
 			TheDisplay->drawFillRect( r.powerRail.lo.x, r.powerRail.lo.y, loadW, trackH, loadInk );
-		ControlBar_drawTouchPiece( "Notch", notchX - px( PHONE_NOTCH_HALF_DP ), r.powerRail.lo.y - px( PHONE_NOTCH_RISE_DP ) );
+		ControlBar_drawTouchPiece( "Notch", notchX - px( PHONE_NOTCH_HALF_DP ), r.powerRail.lo.y );
 	}
 
 	// the minimap's frame, folded away with it under a long 16:9 selection
@@ -1199,17 +1205,48 @@ static void drawPhoneBackground( void )
 		ControlBar_drawTouchText( WORD_MONEY_SIGN, UnicodeString( u"$" ), sign, PHONE_GOLD, PHONE_MONEY_DP, FALSE );
 		ControlBar_drawTouchText( WORD_MONEY, figure, IRegion2D{ digits.lo, { digits.lo.x + figureW + px( 4.0f ), digits.hi.y } }, PHONE_INK,
 			PHONE_MONEY_DP, FALSE );
+
+		// cash flowing in: what the money rose by lately, green at the glass's top right, up for a few seconds after
+		// the last rise (spending shows nothing)
+		static Int s_lastMoney = -1;
+		static UnsignedInt s_lastFrame = 0;
+		static Int s_income = 0;
+		static UnsignedInt s_incomeUntil = 0;
+		const Int money = (Int)player->getMoney()->countMoney();
+		const UnsignedInt frame = TheGameLogic->getFrame();
+		if( frame < s_lastFrame || frame == 0 )
+		{
+			s_lastMoney = -1;		// a new match: its starting money is no income
+			s_incomeUntil = 0;
+		}
+		if( s_lastMoney >= 0 && money > s_lastMoney )
+		{
+			s_income = frame < s_incomeUntil ? s_income + money - s_lastMoney : money - s_lastMoney;
+			s_incomeUntil = frame + PHONE_INCOME_SHOWN_SECONDS * LOGICFRAMES_PER_SECOND;
+		}
+		s_lastMoney = money;
+		s_lastFrame = frame;
+		if( frame < s_incomeUntil && s_income > 0 )
+		{
+			UnicodeString income( u"+" );
+			income.concat( UIStyle::grouped( s_income ) );
+			// never over the figure: the GLA's narrow glass leaves it the room past the figure's end alone
+			const Int figureEnd = startX + signW + figureW + px( PHONE_INCOME_GAP_DP );
+			const IRegion2D at = { { MAX( figureEnd, moneyGlass.hi.x - px( PHONE_INCOME_W_DP ) ), moneyGlass.lo.y },
+				{ moneyGlass.hi.x, moneyGlass.lo.y + px( PHONE_INCOME_H_DP ) } };
+			ControlBar_drawTouchText( WORD_INCOME, income, at, PHONE_INCOME_INK, PHONE_INCOME_DP, TRUE );
+		}
 	}
 
-	// the general's rank in the ribbon's window, the points waiting on the medallion; the ready powers and the
-	// idle workers on their pips
+	// the general's rank as stars along the ribbon, the points waiting as the medallion's figure (the one number on
+	// the key); the ready powers and the idle workers on their pips
 	if( player != NULL )
 	{
-		const IRegion2D rank = { { r.generalButton.lo.x + px( PHONE_RANK_X0_DP ), r.generalButton.lo.y + px( PHONE_RANK_Y0_DP ) },
-			{ r.generalButton.lo.x + px( PHONE_RANK_X1_DP ), r.generalButton.lo.y + px( PHONE_RANK_Y1_DP ) } };
-		UnicodeString numeral;
-		numeral.format( u"%d", player->getRankLevel() );
-		ControlBar_drawTouchText( WORD_RANK, numeral, rank, PHONE_GOLD, 13.0f, FALSE );
+		const Int stars = MIN( player->getRankLevel(), PHONE_RANK_STARS_MOST );
+		const Real firstX = PHONE_RANK_MIDDLE_X_DP - stars * PHONE_RANK_STAR_DP / 2.0f;
+		for( Int star = 0; star < stars; star++ )
+			ControlBar_drawTouchPiece( "RankStar", r.generalButton.lo.x + px( firstX + star * PHONE_RANK_STAR_DP ),
+				r.generalButton.lo.y + px( PHONE_RANK_MIDDLE_Y_DP - PHONE_RANK_STAR_DP / 2.0f ) );
 	}
 	UnicodeString count;
 	if( points > 0 )

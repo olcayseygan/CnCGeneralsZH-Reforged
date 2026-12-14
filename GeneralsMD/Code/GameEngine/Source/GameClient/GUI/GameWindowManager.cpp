@@ -1304,6 +1304,15 @@ void GameWindowManager::touchUpdate( void )
 			touchReplay( this, GWM_RIGHT_UP, thePress.start, NULL );
 		}
 	}
+	// a card's peek: the card waits out its key's tooltip delay over several hovers, and a finger held still sends
+	// no move to hover on, so the press hovers its key every frame until the finger strays or lifts
+	if( thePress.down && !lifted && thePress.peek && TheMouse != NULL )
+	{
+		const ICoord2D at = TheMouse->getMouseStatus()->pos;
+		const Int slop = TouchUI_tapSlop();
+		if( abs( at.x - thePress.start.x ) <= slop && abs( at.y - thePress.start.y ) <= slop )
+			touchReplay( this, GWM_MOUSE_POS, thePress.start, NULL );
+	}
 
 	// the fling: the lift's speed, falling off
 	if( theFling.scroll != TOUCH_SCROLL_NONE && now != theFling.lastMs )

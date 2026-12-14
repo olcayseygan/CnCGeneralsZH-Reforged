@@ -8969,9 +8969,14 @@ static void drawPcSquads( const HudLayoutRects &hud )
 	{
 		const IRegion2D &box = hud.squadTabs[ tab ];
 		const Int squad = squads[ tab ];
+		// the make-a-squad tab: an empty dashed slot with the number the selection would take, dim
 		if (squad == SQUAD_TAB_PLUS)
 		{
 			ControlBar_drawTouchPiece( "SquadPlus", box.lo.x, box.lo.y );
+			UnicodeString next;
+			next.format( u"%d", firstFreeTeam() );
+			drawText( TEXT_SQUAD_TAB + tab, next, 26.0f, box.lo.x + px( SQUAD_GLASS_MIDDLE_DP ), (box.lo.y + box.hi.y) / 2, ALIGN_MIDDLE,
+								ALIGN_MIDDLE, GameMakeColor( 150, 150, 150, 200 ) );
 			continue;
 		}
 		// the number large in the tab's glass, the count in its plate (hud_touch_pc.py's squad_tab); the turning tab

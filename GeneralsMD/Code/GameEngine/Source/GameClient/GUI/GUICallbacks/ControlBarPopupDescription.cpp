@@ -1339,7 +1339,8 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 	}
 	if( !cardWarning.isEmpty() )
 	{
-		descrip.concat( u"\n\n" );
+		// the phone's card is short: no blank line before the warning
+		descrip.concat( isPhoneLayout() ? u"\n" : u"\n\n" );
 		descrip.concat( cardWarning );
 	}
 	if( !cardRequires.isEmpty() )

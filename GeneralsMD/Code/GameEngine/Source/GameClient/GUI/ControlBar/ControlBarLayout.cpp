@@ -42,6 +42,7 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/BodyModule.h"
+#include "GameLogic/Module/ProductionUpdate.h"
 
 extern WindowMsgHandledType ControlBar_portraitBarInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );	// ControlBarMultiSelect.cpp
 
@@ -214,6 +215,19 @@ Bool ControlBar_drawTouchPiece( const char *piece, Int x, Int y )
 	return TRUE;
 }
 
+Bool ControlBar_drawTouchPieceWedge( const char *piece, Int cx, Int cy, Real fromDegrees, Real sweepDegrees, Color color )
+{
+	Coord2D at;
+	const Image *image = TheDisplay != NULL ? touchPcPiece( piece, &at ) : NULL;
+	if( image == NULL )
+		return FALSE;
+	const Real k = touchPcPixelsPerTexel();
+	const Int halfWidth = REAL_TO_INT_FLOOR( image->getImageWidth() * k / 2.0f + 0.5f );
+	const Int halfHeight = REAL_TO_INT_FLOOR( image->getImageHeight() * k / 2.0f + 0.5f );
+	TheDisplay->drawImageWedge( image, cx - halfWidth, cy - halfHeight, cx + halfWidth, cy + halfHeight, fromDegrees, sweepDegrees, color );
+	return TRUE;
+}
+
 Bool ControlBar_drawTouchNine( const char *kind, const IRegion2D &box )
 {
 	static const char *const PARTS[ ControlBarScheme::FRAME_PIECE_COUNT ] = { "TL", "T", "TR", "L", "C", "R", "BL", "B", "BR" };
@@ -240,7 +254,9 @@ Bool ControlBar_drawTouchNine( const char *kind, const IRegion2D &box )
 }
 
 //-------------------------------------------------------------------------------------------------
-static const Real PHONE_WORD_DP = 13.0f;		///< a key's word, at the floor: a word that does not fit there is left off
+/// a key's word: GDI points, so its em is 4/3 of this, the mockups' 12 dp caps; a word that does not fit a
+/// point smaller takes its short form
+static const Real PHONE_WORD_DP = 9.0f;
 static const char *const PHONE_HUD_FACE = "Bahnschrift SemiBold Condensed";	///< the mockups' face, Windows' own
 static const WideChar PHONE_CUT_MARK = 0x2026;		///< UIStyle::abbreviate's last resort, a word cut short
 
@@ -314,7 +330,8 @@ static void drawTouchFitted( Int slot, const UnicodeString &text, const IRegion2
 	const Real perDp = TouchUI_pixelsPerDpOn( TheDisplay->getWidth(), TheDisplay->getHeight() );
 	string->setWordWrap( 0 );
 	// a size smaller at a time to the floor before a letter goes, so a word is abbreviated only past it
-	const Int floor = MAX( 7, REAL_TO_INT( TOUCH_TEXT_SMALL_DP * perDp + 0.5f ) );
+	const Real floorDp = sizeDp < TOUCH_TEXT_SMALL_DP ? sizeDp - 1.0f : TOUCH_TEXT_SMALL_DP;
+	const Int floor = MAX( 7, REAL_TO_INT( floorDp * perDp + 0.5f ) );
 	Int points = MAX( floor, REAL_TO_INT( sizeDp * perDp + 0.5f ) );
 	GameFont *font = NULL;
 	UnicodeString fitted;
@@ -520,11 +537,19 @@ IRegion2D ControlBar_phoneChipCameo( const HudLayoutRects &hud, const IRegion2D 
 	return chipCameo( hud, chip );
 }
 
+/// the windows whose clock the phone draws itself (a strip cameo being made, a power in the tray), so the button
+/// draws no wipe, badge or seconds of its own; laid afresh every frame
+static const GameWindow *s_phoneClockWindows[ HUD_PHONE_STRIP_ITEMS + HUD_PHONE_POWER_CELLS ];
+static Int s_phoneClockWindowCount = 0;
+/// the tray's power buttons in cell order, for their charge drawn over the windows
+static GameWindow *s_phonePowerWindows[ HUD_PHONE_POWER_CELLS ];
+
 //-------------------------------------------------------------------------------------------------
 /** The rims over the strip's chips, drawn after the windows (TouchControls_draw) so every picture, the
 	* type tiles' and the windows' own cameos alike, sits masked in its pocket: the lit rim on the focused
 	* type, the plain one on the rest. */
 //-------------------------------------------------------------------------------------------------
+
 namespace
 {
 	/// a chip's band under its picture (hud_touch_pc.py's STRIP seg and stamp), the 16:9 set's second
@@ -532,17 +557,52 @@ namespace
 	const ChipBand CHIP_BAND = { 5.0f, 6.0f, 58.5f, 43.0f, 55.0f, 63.0f, 67.0f };
 	const ChipBand CHIP_BAND_COMPACT = { 4.0f, 5.0f, 50.5f, 30.0f, 48.0f, 49.0f, 58.0f };
 	const Real CHIP_BAND_FOOT_DP = 4.0f;			///< the band over the chip's foot
-	const Real CHIP_FIGURE_DP = 13.0f;				///< the count and the price, the touch text floor
+	const Real CHIP_PRICE_DP = 9.0f;				///< the price, in points: a 12 dp em, the key words' size
+	/// the count in points, 2 dp under its socket's height so the digits keep clear of its lip (12 and 10 dp)
+	const Real CHIP_COUNT_DP = 8.0f;
+	const Real CHIP_COUNT_COMPACT_DP = 7.0f;
 	const Int CHIP_COUNT_MOST = 99;					///< two figures in the socket; past them "99+"
 	const Color CHIP_INK = GameMakeColor( 240, 236, 220, 255 );
 	const Color CHIP_GOLD = GameMakeColor( 242, 194, 48, 255 );
 	const Color CHIP_SHORT = GameMakeColor( 238, 76, 60, 255 );
+	const Color CHIP_DIM = GameMakeColor( 140, 140, 140, 255 );	///< a blocked key's price: no shortfall, just not now
+	const Color CHIP_WHITE = GameMakeColor( 255, 255, 255, 255 );
+	const Real DEGREES_A_PERCENT = 3.6f;
+	const Real CHIP_PIP_DP = 20.0f;					///< the queued count's pip (Pip), hung off the chip's top right
+	const Real CHIP_PIP_OUT_DP = 4.0f;				///< how far it stands past the chip's corner
+	const Real POWER_EDGE_DEGREES = 6.0f;			///< the near white lead of a power's charge ring
+}
+
+/** A power in the tray still charging: its picture grey (the button), the share charged back in colour clockwise
+	* from twelve, the side's ring along the lip as far and a near white lead at its end. */
+static void drawPhonePowerCharges( const PhoneStripState &state )
+{
+	for( Int i = 0; i < state.powersShown && i < HUD_PHONE_POWER_CELLS; i++ )
+	{
+		GameWindow *button = s_phonePowerWindows[ i ];
+		const PushButtonData *data = button != NULL ? (const PushButtonData *)button->winGetUserData() : NULL;
+		if( data == NULL || state.powerReady[ i ] || data->drawClock == NO_CLOCK )
+			continue;
+		Int x, y, width, height;
+		button->winGetScreenPosition( &x, &y );
+		button->winGetSize( &width, &height );
+		const Real done = MAX( 0, MIN( 100, data->percentClock ) ) * DEGREES_A_PERCENT;
+		const Image *cameo = GadgetButtonGetEnabledImage( button );
+		if( cameo != NULL && done > 0.0f )
+			TheDisplay->drawImageWedge( cameo, x, y, x + width, y + height, 0.0f, done, CHIP_WHITE );
+		const Int cx = x + width / 2, cy = y + height / 2;
+		ControlBar_drawTouchPieceWedge( "PowerSweep", cx, cy, 0.0f, done, CHIP_WHITE );
+		ControlBar_drawTouchPieceWedge( "PowerEdge", cx, cy, MAX( 0.0f, done - POWER_EDGE_DEGREES ), MIN( done, POWER_EDGE_DEGREES ), CHIP_WHITE );
+	}
 }
 
 void ControlBar_drawPhoneStripRims( void )
 {
 	const PhoneStripState &state = s_strip;
-	if( TheControlBar == NULL || !TheControlBar->isPhoneLayout() || !state.shown )
+	if( TheControlBar == NULL || !TheControlBar->isPhoneLayout() )
+		return;
+	drawPhonePowerCharges( state );
+	if( !state.shown )
 		return;
 	HudLayoutRects hud;
 	TheControlBar->getHudLayoutRects( &hud );
@@ -572,7 +632,26 @@ void ControlBar_drawPhoneStripRims( void )
 			const IRegion2D priceBand = { { slot.lo.x, slot.hi.y - px( band + CHIP_BAND_FOOT_DP ) }, { slot.hi.x, slot.hi.y - px( CHIP_BAND_FOOT_DP ) } };
 			UnicodeString price( u"$" );
 			price.concat( UIStyle::grouped( item.price ) );		// the keel's grouping: $1,200
-			ControlBar_drawTouchText( PHONE_WORD_BAND_FIRST + i, price, priceBand, item.short_ ? CHIP_SHORT : CHIP_GOLD, CHIP_FIGURE_DP, FALSE );
+			ControlBar_drawTouchText( PHONE_WORD_BAND_FIRST + i, price, priceBand, item.short_ ? CHIP_SHORT : item.dim ? CHIP_DIM : CHIP_GOLD,
+				CHIP_PRICE_DP, FALSE );
+		}
+
+		// the one being made: the side's dashed ring round its glass, clockwise from twelve as it builds, and how
+		// many of it are queued on a pip at the chip's top right
+		if( item.kind == PHONE_ITEM_CAMEO && item.building )
+		{
+			const IRegion2D glass = ControlBar_phoneChipCameo( hud, slot );
+			ControlBar_drawTouchPieceWedge( compact ? "ChipSweepCompact" : "ChipSweep", ( glass.lo.x + glass.hi.x ) / 2, ( glass.lo.y + glass.hi.y ) / 2,
+				0.0f, MAX( 0, MIN( 100, item.progress ) ) * DEGREES_A_PERCENT, CHIP_WHITE );
+		}
+		if( item.kind == PHONE_ITEM_CAMEO && item.queued > 0 )
+		{
+			const IRegion2D pip = { { slot.hi.x - px( CHIP_PIP_DP - CHIP_PIP_OUT_DP ), slot.lo.y - px( CHIP_PIP_OUT_DP ) },
+				{ slot.hi.x + px( CHIP_PIP_OUT_DP ), slot.lo.y + px( CHIP_PIP_DP - CHIP_PIP_OUT_DP ) } };
+			ControlBar_drawTouchPiece( "Pip", pip.lo.x, pip.lo.y );
+			UnicodeString queued;
+			queued.format( u"%d", item.queued );
+			ControlBar_drawTouchText( PHONE_WORD_BAND_FIRST + HUD_PHONE_STRIP_ITEMS + i, queued, pip, CHIP_INK, CHIP_COUNT_DP, FALSE );
 		}
 
 		// the health in segments up to the count's socket, the count in it
@@ -592,7 +671,7 @@ void ControlBar_drawPhoneStripRims( void )
 				count.format( u"%d+", CHIP_COUNT_MOST );
 			else
 				count.format( u"%d", item.count );
-			ControlBar_drawTouchText( PHONE_WORD_BAND_FIRST + HUD_PHONE_STRIP_ITEMS + i, count, stamp, CHIP_INK, CHIP_FIGURE_DP, FALSE );
+			ControlBar_drawTouchText( PHONE_WORD_BAND_FIRST + HUD_PHONE_STRIP_ITEMS + i, count, stamp, CHIP_INK, compact ? CHIP_COUNT_COMPACT_DP : CHIP_COUNT_DP, FALSE );
 		}
 	}
 }
@@ -1072,6 +1151,35 @@ void ControlBar::turnPhoneStripPage( void )
 	* drawing nothing over the key W3DControlBar draws; what does not fit goes on a page the page key
 	* turns.  Nothing selected, no strip. */
 //-------------------------------------------------------------------------------------------------
+Bool ControlBar_phoneTrayListsPower( const SpecialPowerTemplate *power )
+{
+	if( power == NULL || TheControlBar == NULL || !TheControlBar->isPhoneLayout() )
+		return FALSE;
+	for( Int i = 0; i < s_strip.powersShown && i < HUD_PHONE_POWER_CELLS; i++ )
+	{
+		const CommandButton *command = s_phonePowerWindows[ i ] != NULL ? (const CommandButton *)GadgetButtonGetData( s_phonePowerWindows[ i ] ) : NULL;
+		if( command != NULL && command->getSpecialPowerTemplate() == power )
+			return TRUE;
+	}
+	return FALSE;
+}
+
+static void ownPhoneClock( const GameWindow *window )
+{
+	if( s_phoneClockWindowCount < (Int)ARRAY_SIZE( s_phoneClockWindows ) )
+		s_phoneClockWindows[ s_phoneClockWindowCount++ ] = window;
+}
+
+Bool ControlBar_phoneOwnsClock( const GameWindow *window )
+{
+	if( TheControlBar == NULL || !TheControlBar->isPhoneLayout() )
+		return FALSE;
+	for( Int i = 0; i < s_phoneClockWindowCount; i++ )
+		if( s_phoneClockWindows[ i ] == window )
+			return TRUE;
+	return FALSE;
+}
+
 void ControlBar::layoutPhoneStrip( void )
 {
 	if( !m_phoneLayout || TheDisplay == NULL )
@@ -1079,6 +1187,7 @@ void ControlBar::layoutPhoneStrip( void )
 	HudLayoutRects hud;
 	getHudLayoutRects( &hud );
 	PhoneStripState &state = s_strip;
+	s_phoneClockWindowCount = 0;
 
 	// the powers key: the general's tray away while it is off, back with its powers when it is on.  The C tray
 	// hangs under the right pod (HudPhonePowerTrayLayout): each shown power's slot on its cell drawing nothing,
@@ -1125,6 +1234,8 @@ void ControlBar::layoutPhoneStrip( void )
 				if( slot != NULL && noDraw != NULL && slot->winGetDrawFunc() != noDraw )
 					slot->winSetDrawFunc( noDraw );
 				placeWindowAt( m_specialPowerShortcutButtons[ shown[ i ] ], tray.wells[ i ] );
+				s_phonePowerWindows[ i ] = m_specialPowerShortcutButtons[ shown[ i ] ];
+				ownPhoneClock( s_phonePowerWindows[ i ] );
 			}
 			state.powersShown = tray.count;
 		}
@@ -1190,6 +1301,11 @@ void ControlBar::layoutPhoneStrip( void )
 	static const Int RANK_ORDER[] = { 1, 2, 3, 0 };
 	Player *local = ThePlayerList ? ThePlayerList->getLocalPlayer() : NULL;
 	const Int money = local != NULL ? (Int)local->getMoney()->countMoney() : 0;
+	// a full queue blocks every build: those keys go grey, and a price on one is no shortfall to show red
+	Object *producer = m_currContext != CB_CONTEXT_MULTI_SELECT && m_currentSelectedDrawable != NULL
+		? m_currentSelectedDrawable->getObject() : NULL;
+	ProductionUpdateInterface *production = producer != NULL ? producer->getProductionUpdateInterface() : NULL;
+	const Bool queueFull = production != NULL && (UnsignedInt)production->getProductionCount() >= getQueueCap( production );
 	for( Int step = 0; commandsShown && step < (Int)ARRAY_SIZE( RANK_ORDER ); step++ )
 	{
 		const Int rank = RANK_ORDER[ step ];
@@ -1211,7 +1327,28 @@ void ControlBar::layoutPhoneStrip( void )
 			item.lit = BitTest( win->winGetInstanceData()->getState(), WIN_STATE_HILITED | WIN_STATE_SELECTED );
 			item.health = -1.0f;
 			item.price = glyph == NULL ? phoneCommandPrice( command, local ) : 0;
-			item.short_ = item.price > money;
+			item.short_ = !queueFull && item.price > money;
+			// the unit or upgrade being made draws the strip's own ring and queued count, not EA's wipe and badge
+			const PushButtonData *data = (const PushButtonData *)win->winGetUserData();
+			if( glyph == NULL && data != NULL && data->drawClock != NO_CLOCK )
+			{
+				item.building = TRUE;
+				item.progress = data->percentClock;
+				ownPhoneClock( win );
+			}
+			if( glyph == NULL && production != NULL && command->getCommandType() == GUI_COMMAND_UNIT_BUILD )
+			{
+				for( const ProductionEntry *entry = production->firstProduction(); entry != NULL; entry = production->nextProduction( entry ) )
+					if( entry->getProductionType() == PRODUCTION_UNIT && entry->getProductionObject() == command->getThingTemplate() )
+						item.queued++;
+				// the unit at the queue's head wears the build ring, as far round as it is made
+				const ProductionEntry *head = production->firstProduction();
+				if( head != NULL && head->getProductionObject() == command->getThingTemplate() )
+				{
+					item.building = TRUE;
+					item.progress = REAL_TO_INT( head->getPercentComplete() );
+				}
+			}
 			commandWindows[ commandCount++ ] = win;
 		}
 	}

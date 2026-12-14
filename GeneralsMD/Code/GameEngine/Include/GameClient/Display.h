@@ -530,8 +530,10 @@ void HudPhonePowerTrayLayout( const HudLayoutRects &hud, Int count, HudPhonePowe
 enum { HUD_PHONE_CLOCK_CELLS = 3 };
 Int HudPhoneClockLayout( const HudLayoutRects &hud, Bool gla, Int count, IRegion2D *cells, IRegion2D *wells, IRegion2D *labels );
 
-/** Where the phone's card for a held key stands: its foot 6 dp over the select step, its right edge on the key's,
-	* kept between the minimap's left and the general key's right. */
+/** Where the phone's card for a held key stands, never over the key: a top pod key's card hangs 6 dp under the
+	* pods, a power cell's stands 6 dp left of the powers column, a strip key's left of the type row stands 6 dp over
+	* the strip's top, and the rest (the type keys, the strip under the step) 6 dp over the select step; under or
+	* over a key its right edge is the key's, kept between the minimap's left and the general key's right. */
 void HudPhoneCardAt( const HudLayoutRects &hud, const IRegion2D &key, const ICoord2D &cardSize, ICoord2D *at );
 
 /** What stands in a slot of the phone's strip (ControlBar::layoutPhoneStrip). */
@@ -560,6 +562,9 @@ struct PhoneStripItem
 	const Image *picture;		///< a chip's cameo, drawn in its window under the rim (NULL for a key)
 	Int price;							///< a cameo command's price, 0 for none: its band says the word instead
 	Bool short_;						///< the price is more than the money
+	Bool building;					///< a cameo command whose unit or upgrade is the one being made
+	Int progress;						///< how far that making is, 0..100 percent
+	Int queued;							///< how many of a cameo's unit the producer has queued, 0 for none
 };
 
 /** The phone's strip as the bar last laid it: what W3DControlBar draws under the windows. */

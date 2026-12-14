@@ -1758,13 +1758,35 @@ void GameClient::preloadAssets( TimeOfDay timeOfDay )
 	PreloadMemoryStatus before, after;
 	getPreloadMemoryStatus(before);
 
-	// first, for every drawable in the map load the assets for all states we care about
+	// if this isn't one of the objects that can be preloaded ignore it.  A parachute and what hangs
+	// under it (a Supply Drop Zone crate) are made in the tick and asked for their bones in the same
+	// tick (ParachuteContain), before their flush; made here first, their module data has the bones
+	// already and the tick loads no model (LOGIC-THREAD.md M8)
+	auto preloads = []( const ThingTemplate *candidate )
+	{
+		return candidate->isKindOf( KINDOF_PRELOAD ) || candidate->isKindOf( KINDOF_PARACHUTE )
+			|| candidate->isKindOf( KINDOF_PARACHUTABLE ) || TheGlobalData->m_preloadEverything;
+	};
+
+	// the load bar walks this step by the drawables and templates done of all of them
 	Drawable *draw;
+	const ThingTemplate *tTemplate;
+	Int work = 0, done = 0;
+	for( draw = firstDrawable(); draw; draw = draw->getNextDrawable() )
+		++work;
+	for( tTemplate = TheThingFactory->firstTemplate(); tTemplate; tTemplate = tTemplate->friend_getNextTemplate() )
+	{
+		if( preloads( tTemplate ) )
+			++work;
+	}
+	work = max( work, 1 );
+
+	// first, for every drawable in the map load the assets for all states we care about
 	// six seconds of this held the load screen's picture still; the pump keeps it moving
 	for( draw = firstDrawable(); draw; draw = draw->getNextDrawable() )
 	{
 		draw->preloadAssets( timeOfDay );
-		LoadScreen::pump();
+		LoadScreen::stepShare( (Real)++done / (Real)work );
 	}
 
 	//
@@ -1772,7 +1794,6 @@ void GameClient::preloadAssets( TimeOfDay timeOfDay )
 	// their assets, and dump the drawable
 	//
 	AsciiString side;
-	const ThingTemplate *tTemplate;
 	Int preloaded = 0, considered = 0;
 	Int64 preloadStart, preloadEnd, preloadFreq = 0;
 	preloadStart = Clock_Ticks();
@@ -1782,16 +1803,12 @@ void GameClient::preloadAssets( TimeOfDay timeOfDay )
 	{
 		++considered;
 
-		// if this isn't one of the objects that can be preloaded ignore it.  A parachute and what hangs
-		// under it (a Supply Drop Zone crate) are made in the tick and asked for their bones in the same
-		// tick (ParachuteContain), before their flush; made here first, their module data has the bones
-		// already and the tick loads no model (LOGIC-THREAD.md M8)
-		if( tTemplate->isKindOf( KINDOF_PRELOAD ) == FALSE && tTemplate->isKindOf( KINDOF_PARACHUTE ) == FALSE
-				&& tTemplate->isKindOf( KINDOF_PARACHUTABLE ) == FALSE && !TheGlobalData->m_preloadEverything )
+		if( !preloads( tTemplate ) )
 			continue;
 
 		// create the drawable and do the preloading
 		draw = TheThingFactory->newDrawable( tTemplate );
+		++done;
 		if( draw )
 		{
 			++preloaded;
@@ -1801,7 +1818,7 @@ void GameClient::preloadAssets( TimeOfDay timeOfDay )
 
 			// destroy the drawable
 			TheGameClient->destroyDrawable( draw );
-			LoadScreen::pump();
+			LoadScreen::stepShare( (Real)done / (Real)work );
 
 		}  // end if
 

@@ -484,6 +484,17 @@ TEST(load_showcase_drift_stays_small_and_the_cycle_fades_between_teams)
 	CHECK_NEAR( black, 0.0f, 1e-6f );
 }
 
+TEST(load_bar_fills_toward_the_reported_percent_at_its_pace)
+{
+	// a jump from 0 to 96 is shown over 2.4 s, never at once
+	CHECK_NEAR( LoadBar_fill( 0.0f, 96, 33 ), 1.32f, 1e-4f );
+	CHECK_NEAR( LoadBar_fill( 0.0f, 96, 1000 ), 40.0f, 1e-4f );
+	CHECK_NEAR( LoadBar_fill( 90.0f, 96, 1000 ), 96.0f, 1e-4f );
+	// the network's "done, waiting" 101 fills to 100, and the bar never goes back
+	CHECK_NEAR( LoadBar_fill( 99.0f, 101, 1000 ), 100.0f, 1e-4f );
+	CHECK_NEAR( LoadBar_fill( 50.0f, 20, 1000 ), 50.0f, 1e-4f );
+}
+
 TEST(load_showcase_plates_clear_the_units_and_each_other)
 {
 	// two units side by side; the second plate slides off the first, and none lands on a hull

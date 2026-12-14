@@ -346,9 +346,25 @@ const Real LOAD_SHOWCASE_BAND_LEFT = 0.06f + LOAD_SHOWCASE_DRIFT_MARGIN;
 const Real LOAD_SHOWCASE_BAND_RIGHT = 0.94f - LOAD_SHOWCASE_DRIFT_MARGIN;
 const Real LOAD_SHOWCASE_BAND_FOOT = 0.25f + LOAD_SHOWCASE_DRIFT_MARGIN;
 const Real LOAD_SHOWCASE_BAND_TOP = 0.70f - LOAD_SHOWCASE_DRIFT_MARGIN;
-/// the team cycle on the wall clock: each team held, then black and back
+/// the team cycle on the showcase's clock: each team held, then black and back
 const UnsignedInt LOAD_SHOWCASE_HOLD_MS = 5000;
 const UnsignedInt LOAD_SHOWCASE_FADE_MS = 400;
+/// the match starts only once every team has stood this long in the light (the owner, 2026-12-14)
+const UnsignedInt LOAD_SHOWCASE_LEAST_MS = 3000;
+/// the showcase's clock moves at most this much a picture, so a picture the load held back resumes the
+/// drift and the fades where they stopped instead of jumping past what was not drawn
+const UnsignedInt LOAD_SHOWCASE_STEP_MOST_MS = 50;
+/// the load bar fills toward the percent reported at most this fast, so a step that jumps is still seen
+const Real LOAD_BAR_PERCENT_PER_SECOND = 40.0f;
+
+/// the load bar's shown percent ms after it showed shown, filling toward target (never back down)
+inline Real LoadBar_fill( Real shown, Int target, UnsignedInt ms )
+{
+	const Real goal = (Real)min( max( target, 0 ), 100 );
+	if( shown >= goal )
+		return shown;
+	return min( goal, shown + LOAD_BAR_PERCENT_PER_SECOND * (Real)ms / 1000.0f );
+}
 /// name plates: kept between the header's glass and the foot's (board pixels)
 const Int LOAD_SHOWCASE_CLEAR_TOP = 140;
 const Int LOAD_SHOWCASE_CLEAR_BOTTOM = 878;

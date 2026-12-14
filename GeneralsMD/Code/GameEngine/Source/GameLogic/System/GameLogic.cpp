@@ -188,15 +188,20 @@ GameLogic *TheGameLogic = NULL;
 
 
 // ------------------------------------------------------------------------------------------------
-/** This enum is for loading screen bar progress */
+/** This enum is for loading screen bar progress.  The shares follow where the time goes, measured on
+	* 2026-12-14 (a 2v2 on Twilight Flame, 9.6 s): the map and the sides about 15%, the map's objects 13%,
+	* the client's preload of every model the match can build 69%.  The per-seat loops spread their
+	* seats over a few percent; at a percent a seat MAX_SLOTS (32) took two thirds of the bar in a
+	* fifth of a second, and the bar sat at 96 for the preload's six seconds. */
 // ------------------------------------------------------------------------------------------------
 enum
 {
 	LOAD_PROGRESS_START =0,
 	LOAD_PROGRESS_POST_PARTICLE_INI_LOAD = LOAD_PROGRESS_START + 1,
-	LOAD_PROGRESS_POST_LOAD_MAP = LOAD_PROGRESS_POST_PARTICLE_INI_LOAD + 1,
-	LOAD_PROGRESS_SIDE_POPULATION = LOAD_PROGRESS_POST_LOAD_MAP + 1,  // Increment the next one by at least MAX_SLOTS
-	LOAD_PROGRESS_POST_SIDE_LIST_INIT = LOAD_PROGRESS_SIDE_POPULATION + 1 + MAX_SLOTS,
+	LOAD_PROGRESS_POST_LOAD_MAP = LOAD_PROGRESS_POST_PARTICLE_INI_LOAD + 5,
+	LOAD_PROGRESS_SIDE_POPULATION = LOAD_PROGRESS_POST_LOAD_MAP + 1,
+	LOAD_PROGRESS_SIDE_SPAN = 3,		// every seat's side within these
+	LOAD_PROGRESS_POST_SIDE_LIST_INIT = LOAD_PROGRESS_SIDE_POPULATION + LOAD_PROGRESS_SIDE_SPAN,
 	LOAD_PROGRESS_POST_PLAYER_LIST_RESET = LOAD_PROGRESS_POST_SIDE_LIST_INIT + 1,
 	LOAD_PROGRESS_POST_SCRIPT_ENGINE_NEW_MAP = LOAD_PROGRESS_POST_PLAYER_LIST_RESET + 1,
 	LOAD_PROGRESS_POST_VICTORY_CONDITION_SETUP = LOAD_PROGRESS_POST_SCRIPT_ENGINE_NEW_MAP + 2,
@@ -207,20 +212,28 @@ enum
 	LOAD_PROGRESS_POST_PATHFINDER_NEW_MAP = LOAD_PROGRESS_POST_BRIDGE_LOAD + 1,
 
 	LOAD_PROGRESS_LOOP_ALL_THE_FREAKN_OBJECTS = LOAD_PROGRESS_POST_BRIDGE_LOAD + 1,
-	// THE END OF THE BIG ASS PROGRESS PAUSE: 80, or lower when MAX_SLOTS steps for the network
-	// buildings and the four after them would otherwise run the bar past 100
-	LOAD_PROGRESS_MAX_ALL_THE_FREAKN_OBJECTS = ( 100 - MAX_SLOTS - 6 < 80 ) ? 100 - MAX_SLOTS - 6 : 80,
+	// the map's objects fill this much of the bar by how many of them are made
+	LOAD_PROGRESS_MAX_ALL_THE_FREAKN_OBJECTS = 32,
 
-	LOAD_PROGRESS_LOOP_INITIAL_NETWORK_BUILDINGS = LOAD_PROGRESS_MAX_ALL_THE_FREAKN_OBJECTS + 1,  // Increment the next one by at least MAX_SLOTS
-	LOAD_PROGRESS_POST_INITIAL_NETWORK_BUILDINGS = LOAD_PROGRESS_LOOP_INITIAL_NETWORK_BUILDINGS + MAX_SLOTS + 1,
+	LOAD_PROGRESS_LOOP_INITIAL_NETWORK_BUILDINGS = LOAD_PROGRESS_MAX_ALL_THE_FREAKN_OBJECTS + 1,
+	LOAD_PROGRESS_NETWORK_BUILDINGS_SPAN = 3,		// every seat's buildings within these
+	LOAD_PROGRESS_POST_INITIAL_NETWORK_BUILDINGS = LOAD_PROGRESS_LOOP_INITIAL_NETWORK_BUILDINGS + LOAD_PROGRESS_NETWORK_BUILDINGS_SPAN,
 
-	LOAD_PROGRESS_POST_PRELOAD_ASSETS = LOAD_PROGRESS_POST_INITIAL_NETWORK_BUILDINGS + 1,
+	// the client's preload reports its own share between these (LoadScreen::stepShare)
+	LOAD_PROGRESS_POST_PRELOAD_ASSETS = 95,
 	LOAD_PROGRESS_POST_STARTING_CAMERA = LOAD_PROGRESS_POST_PRELOAD_ASSETS + 1,
 	LOAD_PROGRESS_POST_STARTING_CAMERA_2 = LOAD_PROGRESS_POST_STARTING_CAMERA + 1,
 	LOAD_PROGRESS_END = 100,
 };
 static_assert( LOAD_PROGRESS_LOOP_ALL_THE_FREAKN_OBJECTS < LOAD_PROGRESS_MAX_ALL_THE_FREAKN_OBJECTS &&
+							 LOAD_PROGRESS_POST_INITIAL_NETWORK_BUILDINGS < LOAD_PROGRESS_POST_PRELOAD_ASSETS &&
 							 LOAD_PROGRESS_POST_STARTING_CAMERA_2 <= LOAD_PROGRESS_END, "load progress steps fit 0..100" );
+
+/** Seat at of MAX_SLOTS as a percent within span of the load bar from first (the load screen's only). */
+static Int loadProgressForSeat( Int first, Int span, Int at )
+{
+	return first + at * span / MAX_SLOTS;
+}
 
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
@@ -2072,7 +2085,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 			TheSidesList->addTeam(&d);
 
 			DEBUG_LOG(("Added side %d\n", i));
-			updateLoadProgress(progressCount + i);
+			updateLoadProgress(loadProgressForSeat(progressCount, LOAD_PROGRESS_SIDE_SPAN, i));
 		}		
 	}
 	//if(m_gameMode != GAME_REPLAY)
@@ -2461,7 +2474,12 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 	}
 
 	progressCount = LOAD_PROGRESS_LOOP_ALL_THE_FREAKN_OBJECTS;
-	Int timer = Clock_Milliseconds();
+	// the bar walks the objects' share by how many of them are made; counting draws nothing and reads
+	// nothing the match keeps
+	Int objectCount = 0;
+	Int objectAt = 0;
+	for (pMapObj = MapObject::getFirstMapObject(); pMapObj; pMapObj = pMapObj->getNext())
+		++objectCount;
 	if( loadingSaveGame ) {
 		// Loading a loadingSaveGame, need to add the trees to the client. jba. [8/11/2003]
 		for (pMapObj = MapObject::getFirstMapObject(); pMapObj; pMapObj = pMapObj->getNext()) 
@@ -2492,9 +2510,9 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 	else 
 	{
 
-		for (pMapObj = MapObject::getFirstMapObject(); pMapObj; pMapObj = pMapObj->getNext()) 
+		for (pMapObj = MapObject::getFirstMapObject(); pMapObj; pMapObj = pMapObj->getNext(), ++objectAt)
 		{
-		
+
 			if (pMapObj->getFlag(FLAG_BRIDGE_FLAGS) || pMapObj->getFlag(FLAG_ROAD_FLAGS)) {
 				continue;	// roads & bridges are special cased in the terrain side.
 			}
@@ -2599,12 +2617,12 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 
 			}  // end if
 		
-			if(Clock_Milliseconds() > timer + 500)
+			const Int objectsPercent = LOAD_PROGRESS_LOOP_ALL_THE_FREAKN_OBJECTS + ( objectAt + 1 ) *
+				( LOAD_PROGRESS_MAX_ALL_THE_FREAKN_OBJECTS - LOAD_PROGRESS_LOOP_ALL_THE_FREAKN_OBJECTS ) / max( objectCount, 1 );
+			if( objectsPercent > progressCount )
 			{
-				if(progressCount < LOAD_PROGRESS_MAX_ALL_THE_FREAKN_OBJECTS)
-					progressCount ++;
+				progressCount = objectsPercent;
 				updateLoadProgress(progressCount);
-				timer = Clock_Milliseconds();
 			}
 			else
 			{
@@ -2649,7 +2667,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 	if (!loadingSaveGame)
 		m_dayNight = m_dayNight && !TheDirectStrikeDirector->isActive() && !TheApocalypseDirector->isActive();
 
-	progressCount = LOAD_PROGRESS_LOOP_INITIAL_NETWORK_BUILDINGS;
+	progressCount = 0;		// seats placed, for the bar
 	/* Small Map (SMALL-MAP-MODE.md), read like Captain from the options every seat and the replay share; a mode map
 		 plays its own rules.  Everything it does happens here, once: a save keeps the objects and the overrides. */
 	const Bool smallMapRules = game && !isCoopMission() && game->getSmallMap()
@@ -2726,7 +2744,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 					placeNetworkBuildingsForPlayer(i, slot, player, pt, smallMap);
 			}
 
-			updateLoadProgress(progressCount++);
+			updateLoadProgress(loadProgressForSeat(LOAD_PROGRESS_LOOP_INITIAL_NETWORK_BUILDINGS, LOAD_PROGRESS_NETWORK_BUILDINGS_SPAN, progressCount++));
 
 		}
 	}
@@ -2748,6 +2766,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 	//
 	if( !isInShellGame() && !m_loadingWithoutScreen )
 	{
+		LoadScreen::setStepRange( LOAD_PROGRESS_POST_INITIAL_NETWORK_BUILDINGS, LOAD_PROGRESS_POST_PRELOAD_ASSETS );
 		if (TheGlobalData->m_preloadEverything)
 		{
 			for (Int td = TIME_OF_DAY_FIRST; td < TIME_OF_DAY_COUNT; ++td)
@@ -2928,6 +2947,20 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 	if (!loadingSaveGame && TheTerrainVisual) TheTerrainVisual->prewarmMapRenderData();
 
 	updateLoadProgress(LOAD_PROGRESS_END);
+
+	/* The board finishes before this seat says it is done: its bar filled to the end and every team on
+		 the versus showcase lit LOAD_SHOWCASE_LEAST_MS (the owner, 2026-12-14).  101 keeps the network
+		 quiet as the wait below does.  A wall-clock wait, no logic frame; headless draws no board, and a
+		 rejoining seat keeps its board up behind the catch-up. */
+	static const Int LOAD_SETTLE_POLL_MS = 15;
+	if( m_loadScreen && !TheGlobalData->m_headless && !( TheNetwork && TheNetwork->isRejoining() ) )
+	{
+		while( !m_loadScreen->isSettled() && !TheGameEngine->getQuitting() )
+		{
+			updateLoadProgress(LOAD_PROGRESS_END + 1);
+			sleepMilliseconds( LOAD_SETTLE_POLL_MS );
+		}
+	}
 
 	if(isInMultiplayerGame() && TheNetwork)
 	{

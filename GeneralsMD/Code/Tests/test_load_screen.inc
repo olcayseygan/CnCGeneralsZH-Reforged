@@ -451,6 +451,37 @@ TEST(load_showcase_camera_fits_the_band_at_every_depth)
 	}
 }
 
+TEST(load_showcase_turrets_scan_a_little_and_out_of_step)
+{
+	const Real frame = 1.0f / 30.0f;
+	for( Int seed = 0; seed < 8; seed++ )
+	{
+		Real most = 0.0f, fastest = 0.0f, lowest = 0.0f, highest = 0.0f;
+		Int still = 0, frames = 0;
+		Real last = LoadShowcase_turretScan( 0.0f, seed );
+		for( Real s = frame; s < 120.0f; s += frame )
+		{
+			const Real angle = LoadShowcase_turretScan( s, seed );
+			most = max( most, fabsf( angle ) );
+			lowest = min( lowest, angle );
+			highest = max( highest, angle );
+			fastest = max( fastest, fabsf( angle - last ) );
+			still += angle == last ? 1 : 0;
+			++frames;
+			last = angle;
+		}
+		CHECK( most <= LOAD_SHOWCASE_SCAN_TURN + 1e-5f );
+		CHECK( lowest < -0.1f && highest > 0.1f );		// it looks both ways
+		CHECK( fastest < 0.05f );		// no snap: under three degrees between two frames
+		CHECK( still > frames / 2 );		// and it holds a bearing most of the time
+	}
+	// two turrets never sweep as one
+	Int apart = 0;
+	for( Real s = 0.0f; s < 60.0f; s += 0.5f )
+		apart += fabsf( LoadShowcase_turretScan( s, 0 ) - LoadShowcase_turretScan( s, 1 ) ) > 0.05f ? 1 : 0;
+	CHECK( apart > 60 );
+}
+
 TEST(load_showcase_drift_stays_small_and_the_cycle_fades_between_teams)
 {
 	Real most = 0.0f, mostTurn = 0.0f, moved = 0.0f;

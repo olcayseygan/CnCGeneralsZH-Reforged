@@ -614,6 +614,43 @@ inline LoadShowcaseDrift LoadShowcase_drift( Real seconds )
 	return drift;
 }
 
+/** A turret on the hill looking for targets: it holds a bearing a few seconds, then swings to another, never
+	* more than LOAD_SHOWCASE_SCAN_TURN either side of straight ahead.  The bearings, how long each is held and
+	* where in its cycle a turret starts all come from its seed, so two turrets never swing together. */
+const Real LOAD_SHOWCASE_SCAN_TURN = 0.35f;					///< about 20 degrees
+const Real LOAD_SHOWCASE_SCAN_SWING = 0.9f;					///< seconds a swing takes, eased at both ends
+const Real LOAD_SHOWCASE_SCAN_HOLD_SHORTEST = 2.4f;	///< seconds a bearing is held, swing included
+const Real LOAD_SHOWCASE_SCAN_HOLD_SPREAD = 1.4f;		///< and up to this much longer, by the seed
+inline UnsignedInt LoadShowcase_scanHash( UnsignedInt value )
+{
+	value *= 0x9E3779B1u;
+	value ^= value >> 15;
+	value *= 0x85EBCA77u;
+	value ^= value >> 13;
+	return value;
+}
+inline Real LoadShowcase_scanUnit( UnsignedInt value )
+{
+	return (Real)( LoadShowcase_scanHash( value ) & 0xFFFF ) / 65535.0f;
+}
+inline Real LoadShowcase_scanBearing( Int seed, Int look )
+{
+	if( look < 0 )
+		return 0.0f;
+	return ( 2.0f * LoadShowcase_scanUnit( (UnsignedInt)seed * 7919u + (UnsignedInt)look * 104729u + 1u ) - 1.0f ) * LOAD_SHOWCASE_SCAN_TURN;
+}
+inline Real LoadShowcase_turretScan( Real seconds, Int seed )
+{
+	const Real hold = LOAD_SHOWCASE_SCAN_HOLD_SHORTEST + LOAD_SHOWCASE_SCAN_HOLD_SPREAD * LoadShowcase_scanUnit( (UnsignedInt)seed );
+	const Real start = hold * LoadShowcase_scanUnit( (UnsignedInt)seed + 0x51ED27u );
+	const Real t = max( seconds, 0.0f ) + start;
+	const Int look = (Int)floorf( t / hold );
+	const Real swing = min( ( t - look * hold ) / LOAD_SHOWCASE_SCAN_SWING, 1.0f );
+	const Real eased = swing * swing * ( 3.0f - 2.0f * swing );
+	const Real from = LoadShowcase_scanBearing( seed, look - 1 );
+	return from + ( LoadShowcase_scanBearing( seed, look ) - from ) * eased;
+}
+
 /** Which stage shows at elapsed milliseconds of a cycle through stages teams, and how black it is (0 none,
 	* 1 all): each held LOAD_SHOWCASE_HOLD_MS, half the fade going out at its end and half coming in at the
 	* next one's start; the very first comes in with no fade.  A late draw lands on the right state. */

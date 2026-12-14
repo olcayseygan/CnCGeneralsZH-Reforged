@@ -52,6 +52,7 @@
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "Common/ModuleFactory.h"
+#include "Common/NameKeyGenerator.h"
 #include "GameClient/LoadScreenLayout.h"
 #include "WW3D2/ww3d.h"
 #include "WW3D2/scene.h"
@@ -103,6 +104,14 @@ const PreviewLight PREVIEW_LIGHTS[] =
 };
 const Int PREVIEW_LIGHT_COUNT = sizeof(PREVIEW_LIGHTS) / sizeof(PREVIEW_LIGHTS[0]);
 
+/// a turret's bone in one of the model's parts, as its state names it (TurretBone, AltTurret)
+struct PreviewTurret
+{
+	size_t part;
+	Int bone;
+	float artAngle;
+};
+
 struct PreviewModel
 {
 	AsciiString templateName;
@@ -119,6 +128,7 @@ struct PreviewModel
 	std::vector<RenderObjClass *> rotors;	// the rotors' own parts, held, hidden in a still
 	float sweep;											// how far the corners reach from the up axis
 	float lowZ, highZ;								// and how low and high they go
+	std::vector<PreviewTurret> turrets;	// what the load screen's hillside turns
 };
 
 SimpleSceneClass *s_scene = NULL;
@@ -379,6 +389,17 @@ PreviewModel makeModel(const AsciiString &templateName, const AsciiString &state
 			hi.Update_Max(partHi);
 		}
 		m.parts.push_back(robj);
+		for (Int t = 0; t < MAX_TURRETS; ++t)
+		{
+			const ModelConditionInfo::TurretInfo &info = state->m_turrets[t];
+			if (info.m_turretAngleNameKey == NAMEKEY_INVALID)
+				continue;
+			const Int bone = robj->Get_Bone_Index(TheNameKeyGenerator->keyToName(info.m_turretAngleNameKey).str());
+			if (bone <= 0)
+				continue;
+			const PreviewTurret turret = { m.parts.size() - 1, bone, info.m_turretArtAngle };
+			m.turrets.push_back(turret);
+		}
 		DEBUG_LOG(("MODELPREVIEW: '%s' skin %d part '%s' box (%.1f,%.1f,%.1f) to (%.1f,%.1f,%.1f)\n", templateName.str(), skin,
 			state->m_modelName.str(), partLo.X, partLo.Y, partLo.Z, partHi.X, partHi.Y, partHi.Z));
 	}
@@ -996,8 +1017,11 @@ ShowcaseStage &stageFor(Int stage, const std::vector<Display::ShowcaseUnit> &uni
 	}
 	s.shadowLo -= Vector3(SHOWCASE_SHADOW_REACH, SHOWCASE_SHADOW_REACH, SHOWCASE_SHADOW_FOOTROOM);
 	s.shadowHi += Vector3(SHOWCASE_SHADOW_REACH, SHOWCASE_SHADOW_REACH, SHOWCASE_SHADOW_HEADROOM);
-	DEBUG_LOG(("SHOWCASE stage %d: %d units, deepest row %d, pitch %.0f, eye (%.0f, %.0f, %.0f)\n", stage, count, deepest,
-		LOAD_SHOWCASE_PITCH[deepest], s.camera.eye[0], s.camera.eye[1], s.camera.eye[2]));
+	Int turrets = 0;
+	for (size_t i = 0; i < s.units.size(); ++i)
+		turrets += (Int)s.units[i].model.turrets.size();
+	DEBUG_LOG(("SHOWCASE stage %d: %d units, %d turrets, deepest row %d, pitch %.0f, eye (%.0f, %.0f, %.0f)\n", stage, count,
+		turrets, deepest, LOAD_SHOWCASE_PITCH[deepest], s.camera.eye[0], s.camera.eye[1], s.camera.eye[2]));
 	s_stages.push_back(s);
 	return s_stages.back();
 }
@@ -1144,6 +1168,21 @@ void W3DDisplay::drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, co
 		Vector2( -s.camera.tanHalfX - board.lo.x * pixel, s.camera.centreY - s.camera.tanHalfY - ( H - board.hi.y ) * pixel ),
 		Vector2( s.camera.tanHalfX + ( W - board.hi.x ) * pixel, s.camera.centreY + s.camera.tanHalfY + board.lo.y * pixel ) );
 	s_showCamera->Set_Clip_Planes( SHOWCASE_NEAR, SHOWCASE_FAR );
+
+	// the turrets look about for targets, each on its own seed
+	for( size_t i = 0; i < s.units.size(); ++i )
+	{
+		const PreviewModel &model = s.units[i].model;
+		for( size_t t = 0; t < model.turrets.size(); ++t )
+		{
+			const PreviewTurret &turret = model.turrets[t];
+			const Int seed = ( stage * LOAD_SHOWCASE_MOST + (Int)i ) * MAX_TURRETS + (Int)t;
+			Matrix3D aim( true );
+			aim.Rotate_Z( turret.artAngle + LoadShowcase_turretScan( seconds, seed ) );
+			model.parts[ turret.part ]->Capture_Bone( turret.bone );
+			model.parts[ turret.part ]->Control_Bone( turret.bone, aim );
+		}
+	}
 
 	// on Direct3D 11 the world's shadow receiving stays on after it (the preview's note)
 	Direct3D11_Clear_Shadow_Parameters();

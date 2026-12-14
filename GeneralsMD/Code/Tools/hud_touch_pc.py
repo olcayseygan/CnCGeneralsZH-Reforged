@@ -20,6 +20,9 @@ below is dp.
     PodLeft       body 202 x 66 from the left safe line, open left and top: menu 2..58, scope 62..134, alert 138..194,
                   keys y 4..60, sunk in one floor.
     PodRight      body 126 x 66 ending at the right safe line, open right and top: powers 8..64, general 68..124.
+    PodLeftWide, PodRightWide  the same a key wider (262, 186) for a match with other players: chat 198..254 after
+                  the alert, the beacon 8..64 before the powers (then 68..124) and the general (128..184).
+    KeyChat{,L}, KeyBeacon{,L}  56 x 56: a field radio, a flare on its stake.
     Keel          the money glass hanging from the top's middle, open top: America and China 160 x 52 with the
                   power gauge's track (KEEL_GAUGE) and two lamp sockets at its right end (KEEL_LAMPS); the GLA 136 x 40
                   with no power.  The code writes the money left in the glass and fills the track.
@@ -44,7 +47,7 @@ below is dp.
                   PowerLamp 14 x 7, the green lamp in the band when ready (green on every side: amber and red warn).
     Left edge:
     SquadRail{T,C,B}  the hinge rail standing on the left safe line (x -3..5): T 12 tall, C 64 a tab (tiled), B 8.
-    Squad{,L,E}   67 x 58 tab, number glass 48 wide and a count plate (code's figures); L the current squad, E empty.
+    Squad{,L,E}   67 x 58 tab, number glass 44 wide and a count plate 13 wide (code's figures); L current, E empty.
     SquadPlus     67 x 58, the make-a-squad tab with its plus.
     Bottom left:
     MapFrame, MapFrameCompact  the always-on minimap's housing round its glass, 120 square at 20:9, 108 at 16:9;
@@ -148,11 +151,12 @@ KEEL = {"usa": (160, 52), "china": (160, 52), "gla": (136, 40)}
 KEEL_GAUGE = (27, 34, 116, 40)          # the gauge track in the keel's body (America and China)
 KEEL_LAMPS = ((126, 37), (142, 37))     # amber and red sockets' centres, LAMP (12) across, 4 apart
 TAB_W, TAB_H = 67, 58
+TAB_GLASS_W = 44                        # the number's glass; the count plate takes the rest, two figures wide
 BUILD, STEP_KEY = 76, 56
 # stamp: the count plate's rect in a chip's body, inside the band (h-4-band .. h-4) and clear of the rim's cut corner;
 # seg: the first health segment's top left, the segments running right at seg width + 1 up to the stamp
 STRIP = dict(chip=70, key=58, h=74, sec=12, padx=8, band=18, stamp=(48, 55, 63, 67), seg=(6, 58.5))
-STRIP_COMPACT = dict(chip=56, key=48, h=64, sec=10, padx=6, band=14, stamp=(37, 48, 49, 58), seg=(5, 50.5))
+STRIP_COMPACT = dict(chip=56, key=48, h=64, sec=10, padx=6, band=14, stamp=(34, 48, 49, 58), seg=(5, 50.5))
 POWER = 70
 TILE = (206, 112)
 BED_H = 118
@@ -710,6 +714,20 @@ def glyph_layers(kind, n):
             line([(x, 0.2), (x + 0.28, 0.5), (x, 0.8)], T * 1.3)
     elif kind == "page":
         line([(0.32, 0.14), (0.68, 0.5), (0.32, 0.86)], T * 1.5)
+    elif kind == "chat":          # a field radio, its whip aerial up and the handset hooked on its side
+        D().rounded_rectangle((0.1 * n, 0.36 * n, 0.66 * n, 0.92 * n), radius=0.07 * n, fill=255)
+        line([(0.56, 0.38), (0.72, 0.06)], T * 0.8)
+        for y in (0.5, 0.6, 0.7):
+            rect(0.18, y, 0.44, y + 0.045, fill=0)
+        disc(0.54, 0.8, 0.06, fill=0)
+        D("accent").rounded_rectangle((0.72 * n, 0.4 * n, 0.9 * n, 0.9 * n), radius=0.07 * n, fill=255)
+        rect(0.66, 0.54, 0.72, 0.62)
+    elif kind == "beacon":        # a flare burning on its stake
+        star = star_pts(0.5, 0.3, 0.28, 0.42, rot=-math.pi / 2)
+        poly(star, "red")
+        disc(0.5, 0.3, 0.1, "white")
+        poly([(0.43, 0.5), (0.57, 0.5), (0.55, 0.86), (0.45, 0.86)])
+        rect(0.26, 0.86, 0.74, 0.95)
     elif kind == "link":          # an arrow from the needed building to the lock
         poly([(0.04, 0.5), (0.42, 0.14), (0.42, 0.36), (0.96, 0.36), (0.96, 0.64), (0.42, 0.64), (0.42, 0.86)], "red")
     elif kind == "drum":          # economy: an oil drum with a coin
@@ -973,12 +991,16 @@ def well_box(poly):
 
 
 # ------------------------------------------------------------------------------------------------ the ribbon
-def pod(side, right):
+POD_LEFT_W, POD_RIGHT_W = 202, 126
+POD_KEY_PITCH = 60             # the wide pods' key more: chat after alert (198..254), the beacon before powers
+
+
+def pod(side, right, wide=False):
     """A corner pod hanging from the top: square on the screen's top and side, its battlefield corner cut the side's
-    way, one recessed floor under its keys."""
+    way, one recessed floor under its keys.  Wide: a match with other players, a key more each (chat, beacon)."""
     S, s = SIDES[side], CODE_OF[side]
-    w = 126 if right else 202
-    P, at = canvas(0, 0, w, POD_FOOT, 21 + right, "TR" if right else "TL")
+    w = (POD_RIGHT_W if right else POD_LEFT_W) + (POD_KEY_PITCH if wide else 0)
+    P, at = canvas(0, 0, w, POD_FOOT, 21 + right + 2 * wide, "TR" if right else "TL")
     y1 = u(POD_FOOT)
     xa, xb = (u(-OVER), u(w)) if not right else (0, u(w + OVER))      # the plate's extent, the screen side open
     if s == "usa":
@@ -995,7 +1017,7 @@ def pod(side, right):
             [(xa - u(6), 0), (xb, 0), (xb, y1 + u(3)), (xa + u(70), y1 + u(3)), (xa + u(62), y1 - u(3)), (xa + u(8), y1 - u(3)),
              (xa - u(2), y1 - u(16))]
     P.panel([shape], S, s, 2.6, 6.5)
-    kx0, kx1 = (u(-1), u(197)) if not right else (u(5), u(127))
+    kx0, kx1 = (u(-1), u(w - 5)) if not right else (u(5), u(w + 1))
     P.tier([outline(s, kx0, u(2), kx1, u(POD_KEY + 6), u(6), seed=21)], -1.4, 1.0, S["floor"], spec=0.2, brush=0.6)
     if s == "usa":
         P.nut(kx1 + u(4) if not right else kx0 - u(3), y1 - u(8), u(2.0), 8, 1.0, S["stud"], rot=math.pi / 8)
@@ -1317,7 +1339,7 @@ def squad_tab(side, state, plus=False):
         P.halo(r, S["lit"], 5, 0.55)
     frame(P, s, r, seed, st, square="TL BL")
     fi = u(4)
-    face = (fi, fi, fi + u(48), u(TAB_H) - fi - u(2))
+    face = (fi, fi, fi + u(TAB_GLASS_W), u(TAB_H) - fi - u(2))
     glass = S["glass_lit"] if st == "lit" else S["glass"] if st == "n" else tuple(int(v * 0.7) for v in S["glass"])
     wm = P.tier([well_outline(s, *face, seed=seed + 1)], -2.2, 0.8, glass, spec=0.5, brush=0, glass=True)
     if st == "lit":
@@ -1490,18 +1512,20 @@ def strip(side, L):
     eave = u(EAVE_R) if s == "china" else 0
     P, at = canvas(0, -eave / K, w, y1, 200)
     x0, x1 = 0, u(w)
+    # the right end is cut out of the last px dp alone (StripR), so its corners stand inside it: one reaching further
+    # in would be left a stub behind the last key's slice
     if s == "usa":
         c = u(12)
-        shape = [(x0 + c, 0), (x1 - u(22), 0), (x1, u(22)), (x1, u(y1 - 6)), (x1 - u(6), u(y1)), (x0 + u(6), u(y1)), (x0, u(y1 - 6)),
-                 (x0, c)]
+        shape = [(x0 + c, 0), (x1 - u(px - 1), 0), (x1, u(px - 1)), (x1, u(y1 - 6)), (x1 - u(6), u(y1)), (x0 + u(6), u(y1)),
+                 (x0, u(y1 - 6)), (x0, c)]
     elif s == "china":
         e, rise = u(EAVE_E), u(EAVE_R)
         shape = list(reversed(eave_end_top(x0, 0, e, rise, -1))) + eave_end_top(x1, 0, e, rise, 1) + \
             step_pts("BR", (x1, u(y1)), u(8)) + step_pts("BL", (x0, u(y1)), u(8))
     else:   # two sheets: the left one a step taller, welded where they meet at the separator
         seam = u(xs[3])
-        shape = [(x0 + u(8), -u(4)), (seam, -u(4)), (seam + u(6), u(1)), (x1 - u(26), u(1)), (x1 + u(2), u(18)),
-                 (x1, u(y1 - 3)), (x1 - u(10), u(y1 + 1)), (x0 + u(20), u(y1)), (x0 - u(2), u(y1 - 10)), (x0 - u(1), u(14))]
+        shape = [(x0 + u(8), -u(4)), (seam, -u(4)), (seam + u(6), u(1)), (x1 - u(px - 1), u(1)), (x1 + u(1), u(13)),
+                 (x1 + u(2), u(y1 - 9)), (x1 - u(px - 2), u(y1 + 1)), (x0 + u(20), u(y1)), (x0 - u(2), u(y1 - 10)), (x0 - u(1), u(14))]
     P.panel([shape], S, s, 2.8, 6.5)
     groups = [(xs[1], xs[3] - 4), (xs[4], xs[6] - 4)]
     for i, (a, b) in enumerate(groups):
@@ -1908,6 +1932,11 @@ def pieces(side_name):
 
     add("PodLeft", pod(s, False))
     add("PodRight", pod(s, True))
+    add("PodLeftWide", pod(s, False, True))
+    add("PodRightWide", pod(s, True, True))
+    for st in ("", "L"):
+        add("KeyChat" + st, key(s, POD_KEY, POD_KEY, "chat", st, seed=46))
+        add("KeyBeacon" + st, key(s, POD_KEY, POD_KEY, "beacon", st, seed=47))
     add("Keel", keel(s))
     for st in ("", "L"):
         add("KeyMenu" + st, key(s, POD_KEY, POD_KEY, "menu", st, seed=41))

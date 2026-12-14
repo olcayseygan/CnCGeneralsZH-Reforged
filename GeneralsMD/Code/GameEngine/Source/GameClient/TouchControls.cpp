@@ -8581,33 +8581,55 @@ static Bool selectionCanForce( void )
 enum
 {
 	PC_KEY_FORCE, PC_KEY_ROUTE,
-	PC_KEY_SCOPE = HUD_PHONE_ORDER_KEYS, PC_KEY_ALERT, PC_KEY_POWERS, PC_KEY_BUILD, PC_KEY_PAGE, PC_KEY_BIG_MAP,
+	PC_KEY_SCOPE = HUD_PHONE_ORDER_KEYS, PC_KEY_ALERT, PC_KEY_POWERS, PC_KEY_BUILD, PC_KEY_PAGE, PC_KEY_RELEASE, PC_KEY_BIG_MAP,
 	PC_KEY_SQUAD,		///< the first squad tab, HUD_PHONE_SQUAD_TABS of them
 	PC_KEY_COUNT = PC_KEY_SQUAD + HUD_PHONE_SQUAD_TABS
 };
-enum { SQUAD_TAB_NONE = -1, SQUAD_TAB_PLUS = -2 };
+enum { SQUAD_TAB_NONE = -1, SQUAD_TAB_PLUS = -2, SQUAD_TAB_MORE = -3 };
+static Int theSquadFirst = 0;		///< the first live squad the tabs show when there are more than tabs
+static Bool pcOrderKeyShown( Int key );
+const Real SQUAD_GLASS_MIDDLE_DP = 26.0f;	///< the number glass's middle on a tab (4 + 44 / 2)
+const Real SQUAD_PLATE_MIDDLE_DP = 57.0f;	///< the count plate's middle (50.5 to 63.5)
+const Int SQUAD_COUNT_MOST = 99;			///< two figures fit the plate
 
 /// the squad each tab stands for: the teams with someone alive in the number keys' order, then a PLUS tab making
-/// the selection the first free team; SQUAD_TAB_NONE past them
-static void pcSquadTabs( Int *squads, Int tabCount )
+/// the selection the first free team; SQUAD_TAB_NONE past them.  More than the rail holds: the last tab turns the
+/// rest over (SQUAD_TAB_MORE), theSquadFirst the first shown
+static void pcSquadTabs( Int *squads, Int *hidden = NULL )
 {
-	Int shown = 0;
-	for (Int place = 0; place < NUM_HOTKEY_SQUADS && shown < tabCount; ++place)
+	// FORCE and ROUTE up over the minimap's frame take the rail's last tab
+	HudLayoutRects hud;
+	const Bool orders = pcOrderKeyShown( PC_KEY_FORCE ) || pcOrderKeyShown( PC_KEY_ROUTE );
+	const Int tabCount = phoneBarHud( hud ) == NULL ? 0 : orders ? hud.squadTabCountClear : hud.squadTabCount;
+	for (Int tab = 0; tab < HUD_PHONE_SQUAD_TABS; ++tab)
+		squads[ tab ] = SQUAD_TAB_NONE;
+	Int live[ NUM_HOTKEY_SQUADS + 1 ];
+	Int liveCount = 0;
+	for (Int place = 0; place < NUM_HOTKEY_SQUADS; ++place)
 		if (lookAtTeam( teamAt( place ) ).count > 0)
-			squads[ shown++ ] = teamAt( place );
+			live[ liveCount++ ] = teamAt( place );
 	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
-	if (shown < tabCount && selected != NULL && !selected->empty() && TheInGameUI->areSelectedObjectsControllable() && firstFreeTeam() >= 0)
-		squads[ shown++ ] = SQUAD_TAB_PLUS;
-	for (; shown < tabCount; ++shown)
-		squads[ shown ] = SQUAD_TAB_NONE;
+	if (selected != NULL && !selected->empty() && TheInGameUI->areSelectedObjectsControllable() && firstFreeTeam() >= 0)
+		live[ liveCount++ ] = SQUAD_TAB_PLUS;
+	const Bool turns = liveCount > tabCount && tabCount > 1;
+	const Int room = turns ? tabCount - 1 : tabCount;
+	if (!turns || theSquadFirst >= liveCount)
+		theSquadFirst = 0;
+	Int shown = 0;
+	for (; shown < room && theSquadFirst + shown < liveCount; ++shown)
+		squads[ shown ] = live[ theSquadFirst + shown ];
+	if (hidden != NULL)
+		*hidden = turns ? liveCount - shown : 0;
+	if (turns)
+		squads[ shown ] = SQUAD_TAB_MORE;
 }
 
-/// the strip's page key, from the bar's last strip: FALSE while the strip has none
-static Bool pcPageKey( IRegion2D *box )
+/// a strip key of ours (the page key, RELEASE), from the bar's last strip: FALSE while the strip has none
+static Bool pcStripKey( Int kind, IRegion2D *box )
 {
 	const PhoneStripState &state = ControlBar_phoneStrip();
 	for (Int i = 0; state.shown && i < state.strip.count; ++i)
-		if (state.items[ i ].kind == PHONE_ITEM_PAGE)
+		if (state.items[ i ].kind == kind)
 		{
 			*box = state.strip.items[ i ];
 			return TRUE;
@@ -8625,7 +8647,8 @@ static Bool pcKeyBox( const HudLayoutRects &hud, Int key, IRegion2D *box )
 		case PC_KEY_ALERT: *box = hud.alertButton; return TRUE;
 		case PC_KEY_POWERS: *box = hud.powersButton; return TRUE;
 		case PC_KEY_BUILD: *box = hud.buildButton; return TRUE;
-		case PC_KEY_PAGE: return pcPageKey( box );
+		case PC_KEY_PAGE: return pcStripKey( PHONE_ITEM_PAGE, box );
+		case PC_KEY_RELEASE: return pcStripKey( PHONE_ITEM_RELEASE, box );
 		case PC_KEY_BIG_MAP: *box = boxAt( 0.0f, 0.0f, screenWidthDp() + 1.0f, screenHeightDp() + 1.0f ); return TRUE;
 		default:
 			if (key - PC_KEY_SQUAD >= hud.squadTabCount)
@@ -8653,11 +8676,11 @@ static Bool pcOrderKeyShown( Int key )
 		case PC_KEY_FORCE: return TheInGameUI->isForceAttackArmed() || selectionCanForce();
 		case PC_KEY_ROUTE: return TheInGameUI->isInWaypointMode() || selectionMoves();
 		case PC_KEY_BIG_MAP: return FALSE;
-		case PC_KEY_SCOPE: case PC_KEY_ALERT: case PC_KEY_POWERS: case PC_KEY_BUILD: case PC_KEY_PAGE: return TRUE;
+		case PC_KEY_SCOPE: case PC_KEY_ALERT: case PC_KEY_POWERS: case PC_KEY_BUILD: case PC_KEY_PAGE: case PC_KEY_RELEASE: return TRUE;
 		default:
 		{
 			Int squads[ HUD_PHONE_SQUAD_TABS ];
-			pcSquadTabs( squads, HUD_PHONE_SQUAD_TABS );
+			pcSquadTabs( squads );
 			return squads[ key - PC_KEY_SQUAD ] != SQUAD_TAB_NONE;
 		}
 	}
@@ -8719,6 +8742,7 @@ static void pressPcOrderKey( Int key, Int x, Int y )
 		case PC_KEY_POWERS: TheControlBar->togglePhonePowers(); return;
 		case PC_KEY_BUILD: selectNextBuilder(); return;
 		case PC_KEY_PAGE: TheControlBar->turnPhoneStripPage(); return;
+		case PC_KEY_RELEASE: TheInGameUI->deselectAllDrawables(); return;
 		case PC_KEY_BIG_MAP:
 		{
 			// on the map the camera goes there, off it the dark; either way the map closes
@@ -8731,9 +8755,11 @@ static void pressPcOrderKey( Int key, Int x, Int y )
 		default:
 		{
 			Int squads[ HUD_PHONE_SQUAD_TABS ];
-			pcSquadTabs( squads, HUD_PHONE_SQUAD_TABS );
+			pcSquadTabs( squads );
 			const Int squad = squads[ key - PC_KEY_SQUAD ];
-			if (squad == SQUAD_TAB_PLUS)
+			if (squad == SQUAD_TAB_MORE)
+				theSquadFirst += key - PC_KEY_SQUAD;		// the next tabs' worth; pcSquadTabs wraps it
+			else if (squad == SQUAD_TAB_PLUS)
 				makeTeam();
 			else if (squad >= 0)
 				pickTeam( squad, theLitTeam == squad );		// a second tap on the lit team takes the camera there
@@ -8746,7 +8772,8 @@ static void pressPcOrderKey( Int key, Int x, Int y )
 static void drawPcSquads( const HudLayoutRects &hud )
 {
 	Int squads[ HUD_PHONE_SQUAD_TABS ];
-	pcSquadTabs( squads, hud.squadTabCount );
+	Int hidden = 0;
+	pcSquadTabs( squads, &hidden );
 	Int shown = 0;
 	while (shown < hud.squadTabCount && squads[ shown ] != SQUAD_TAB_NONE)
 		++shown;
@@ -8767,14 +8794,22 @@ static void drawPcSquads( const HudLayoutRects &hud )
 			ControlBar_drawTouchPiece( "SquadPlus", box.lo.x, box.lo.y );
 			continue;
 		}
-		ControlBar_drawTouchPiece( squad == theLitTeam ? "SquadL" : "Squad", box.lo.x, box.lo.y );
+		// the number large in the tab's glass, the count in its plate (hud_touch_pc.py's squad_tab); the turning tab
+		// an empty socket with the squads it hides
+		const Bool more = squad == SQUAD_TAB_MORE;
+		ControlBar_drawTouchPiece( more ? "SquadE" : squad == theLitTeam ? "SquadL" : "Squad", box.lo.x, box.lo.y );
 		UnicodeString number, count;
-		number.format( u"%d", squad );
-		count.format( u"%d", lookAtTeam( squad ).count );
-		// the number large on the tab's face, the count small on its right lip, as the mockup has them
-		const Int lip = px( 14.0f );
-		drawText( TEXT_SQUAD_TAB + tab, number, 26.0f, (box.lo.x + box.hi.x - lip) / 2, (box.lo.y + box.hi.y) / 2, ALIGN_MIDDLE, ALIGN_MIDDLE, WHITE );
-		drawText( TEXT_SQUAD_TAB + HUD_PHONE_SQUAD_TABS + tab, count, 12.0f, box.hi.x - lip / 2, (box.lo.y + box.hi.y) / 2, ALIGN_MIDDLE, ALIGN_MIDDLE, WHITE );
+		if (more)
+			number.format( u"+%d", hidden );
+		else
+		{
+			number.format( u"%d", squad );
+			count.format( u"%d", MIN( lookAtTeam( squad ).count, SQUAD_COUNT_MOST ) );
+		}
+		const Int middle = (box.lo.y + box.hi.y) / 2;
+		drawText( TEXT_SQUAD_TAB + tab, number, more ? 20.0f : 26.0f, box.lo.x + px( SQUAD_GLASS_MIDDLE_DP ), middle, ALIGN_MIDDLE, ALIGN_MIDDLE, WHITE );
+		if (!more)
+			drawText( TEXT_SQUAD_TAB + HUD_PHONE_SQUAD_TABS + tab, count, 13.0f, box.lo.x + px( SQUAD_PLATE_MIDDLE_DP ), middle, ALIGN_MIDDLE, ALIGN_MIDDLE, WHITE );
 	}
 }
 
@@ -9669,7 +9704,10 @@ void TouchControls_draw( void )
 			return;
 		}
 		if (phoneBarHud( hud ) != NULL)
+		{
+			ControlBar_drawPhoneStripRims();
 			drawPcSquads( hud );
+		}
 	}
 	drawPcOrderKeys();		// the PC layout's FORCE and ROUTE
 	if (!controlsLive())

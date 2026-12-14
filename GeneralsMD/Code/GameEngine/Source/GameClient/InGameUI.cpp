@@ -13339,6 +13339,15 @@ void InGameUI::drawHudOverlay( void )
 	const Int right = min( box.x + box.w, (Int)hudPlay().hi.x );
 	Int x = right - stripWidth - pad - stripPixels( 4 );
 	Int y = box.y + stripPixels( 2 );
+	// the phone's PC bar hangs its keel from the top's middle and its pods from the corners: the line stands
+	// under the left pod, right of the squad tabs
+	if( TheControlBar != NULL && TheControlBar->isPhoneLayout() )
+	{
+		HudLayoutRects hud;
+		TheControlBar->getHudLayoutRects( &hud );
+		x = hud.squadRail.hi.x + stripPixels( 4 ) + ( hud.squadTabCount > 0 ? hud.squadTabs[ 0 ].width() : 0 ) + pad;
+		y = hud.phoneMenuPlate.hi.y + stripPixels( 4 );
+	}
 
 	// a plate behind it, so it stays legible over bright terrain
 	TheDisplay->drawFillRect( x - pad, y - 1, stripWidth + pad*2, textHeight + 2,

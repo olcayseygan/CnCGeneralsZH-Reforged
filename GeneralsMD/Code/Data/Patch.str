@@ -10167,6 +10167,26 @@ GUI:TouchCapture_Short
 "TAKE"
 END
 
+GUI:TouchGuard
+"GUARD"
+END
+
+GUI:TouchEvac
+"EVAC"
+END
+
+GUI:TouchFlash
+"FLASH"
+END
+
+GUI:TouchTrap
+"TRAP"
+END
+
+GUI:TouchRelease
+"RELEASE"
+END
+
 GUI:TouchCaptureGoing
 "On its way"
 END

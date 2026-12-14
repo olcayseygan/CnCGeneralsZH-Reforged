@@ -46,6 +46,7 @@
 #include "GameClient/Image.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/TouchUI.h"
+#include "GameClient/UIStyle.h"
 #include "GameClient/VideoPlayer.h"
 #include "GameLogic/GameLogic.h"
 #include "Common/LogicThread.h"
@@ -176,6 +177,23 @@ void W3DLeftHUDDraw( GameWindow *window, WinInstanceData *instData )
 		TheRadar->draw( pos.x + 1, pos.y + 1, size.x - 2, size.y - 2 );
 
 	}  // end else if
+	else if( TheControlBar != NULL && TheControlBar->isPhoneLayout() )
+	{
+		// the phone's minimap stays in its frame without a radar: the ground's own picture at a third of its
+		// light, and the lamp's word saying why there is nothing on it
+		ICoord2D pos, size, ul, lr;
+		window->winGetScreenPosition( &pos.x, &pos.y );
+		window->winGetSize( &size.x, &size.y );
+		TheRadar->findDrawPositions( pos.x + 1, pos.y + 1, size.x - 2, size.y - 2, &ul, &lr );
+		if( TheRadar->drawTerrain( ul.x, ul.y, lr.x, lr.y, FALSE ) )
+			TheDisplay->drawFillRect( pos.x + 1, pos.y + 1, size.x - 2, size.y - 2, GameMakeColor( 4, 8, 10, 166 ) );
+		const Real perDp = TouchUI_pixelsPerDpOn( TheDisplay->getWidth(), TheDisplay->getHeight() );
+		const Int band = REAL_TO_INT_FLOOR( 18.0f * perDp + 0.5f );
+		const IRegion2D lamp = { { pos.x, pos.y + ( size.y - band ) / 2 }, { pos.x + size.x, pos.y + ( size.y + band ) / 2 } };
+		TheDisplay->drawFillRect( lamp.lo.x, lamp.lo.y, lamp.width(), lamp.height(), GameMakeColor( 0, 0, 0, 170 ) );
+		ControlBar_drawTouchText( PHONE_WORD_SLOTS - 1, UIStyle::capitals( TheGameText->fetch( "GUI:TouchNoRadar" ) ), lamp,
+			GameMakeColor( 238, 76, 60, 255 ), 13.0f, FALSE );
+	}
 
 
 }  // end W3DLeftHUDDraw
@@ -848,26 +866,29 @@ namespace
 {
 	const Real PHONE_SLOT_GAP_DP = 4.0f;			///< a strip slot past its key (HudPhoneStripLayout)
 	const Real PHONE_STRIP_ROW_DP = 6.0f;			///< the strip's plate past its key row
-	const Real PHONE_SEG_W_DP = 5.0f;				///< a chip's health segment (hud_touch_pc.py chip_seg), 4 compact
-	const Real PHONE_SEG_W_COMPACT_DP = 4.0f;
-	const Real PHONE_SEG_X_DP = 6.0f;				///< the first segment's top left in the chip (STRIP seg)
-	const Real PHONE_SEG_Y_DP = 58.5f;
-	const Real PHONE_SEG_X_COMPACT_DP = 5.0f;
-	const Real PHONE_SEG_Y_COMPACT_DP = 50.5f;
-	const Real PHONE_STAMP_X0_DP = 48.0f;			///< the count's plate in the chip (STRIP stamp)
-	const Real PHONE_STAMP_Y0_DP = 55.0f;
-	const Real PHONE_STAMP_X1_DP = 63.0f;
-	const Real PHONE_STAMP_Y1_DP = 67.0f;
-	const Real PHONE_STAMP_X0_COMPACT_DP = 37.0f;
-	const Real PHONE_STAMP_Y0_COMPACT_DP = 48.0f;
-	const Real PHONE_STAMP_X1_COMPACT_DP = 49.0f;
-	const Real PHONE_STAMP_Y1_COMPACT_DP = 58.0f;
 	const Real PHONE_LAMP_X_DP = 120.0f;				///< the keel's amber lamp socket's left (KEEL_LAMPS 126 - 6), red 16 on
 	const Real PHONE_LAMP_STEP_DP = 16.0f;
 	const Real PHONE_LAMP_Y_DP = 31.0f;
 	const Real PHONE_BUILD_BAND_DP = 18.0f;			///< BUILD's word band at its foot
 	const Real PHONE_BAND_FOOT_DP = 4.0f;			///< a key's word band over its foot
-	enum { WORD_BUILD, WORD_STAMP, WORD_KEY_FIRST, WORD_STAMP_FIRST = WORD_KEY_FIRST + HUD_PHONE_STRIP_ITEMS };
+	const Real PHONE_KEY_FACE_DP = 4.0f;				///< a key's glass inside its frame (hud_touch_pc.py key's fi)
+	const Real PHONE_WORD_SIDE_DP = 1.5f;			///< a strip key's word off its frame's sides: the band runs under the bevel
+	const Real PHONE_RANK_X0_DP = 21.0f, PHONE_RANK_Y0_DP = 8.0f;	///< the general key's rank window (RANK_WINDOW)
+	const Real PHONE_RANK_X1_DP = 35.0f, PHONE_RANK_Y1_DP = 18.0f;
+	const Real PHONE_MEDALLION_DP = 24.0f;			///< the points medallion, on the general key's lower right
+	const Real PHONE_PIP_DP = 20.0f;					///< a count's pip: idle workers, ready powers
+	const Real PHONE_KEEL_GLA_W_DP = 136.0f, PHONE_KEEL_GLA_H_DP = 40.0f;	///< the GLA's keel, the money alone
+	const Real PHONE_KEEL_GLASS_X_DP = 9.0f, PHONE_KEEL_GLASS_Y_DP = 5.0f, PHONE_KEEL_TEXT_FOOT_DP = 32.0f;
+	const Real PHONE_MONEY_DP = 20.0f;				///< the keel's figure
+	const Color PHONE_GOLD = GameMakeColor( 242, 194, 48, 255 );
+	const Color PHONE_SHORT = GameMakeColor( 238, 76, 60, 255 );
+	const Color PHONE_INK = GameMakeColor( 240, 236, 220, 255 );
+	const Color PHONE_DARK_INK = GameMakeColor( 28, 20, 6, 255 );
+	enum
+	{
+		WORD_BUILD, WORD_STAMP, WORD_KEY_FIRST, WORD_STAMP_FIRST = WORD_KEY_FIRST + HUD_PHONE_STRIP_ITEMS,
+		WORD_MONEY = WORD_STAMP_FIRST + HUD_PHONE_STRIP_ITEMS, WORD_MONEY_SIGN, WORD_RANK, WORD_POINTS, WORD_IDLE, WORD_READY
+	};
 }
 
 /// the piece's name with the 16:9 set's suffix when the layout is compact
@@ -922,41 +943,23 @@ static void drawPhoneStrip( const HudLayoutRects &r, Real perDp, Bool words )
 		if( item.kind == PHONE_ITEM_PANE )
 			continue;
 		const IRegion2D band = { { slot.lo.x, slot.hi.y - px( m.band + PHONE_BAND_FOOT_DP ) }, { slot.hi.x, slot.hi.y - px( PHONE_BAND_FOOT_DP ) } };
-		if( item.kind == PHONE_ITEM_GLYPH || item.kind == PHONE_ITEM_PAGE )
+		if( item.kind == PHONE_ITEM_GLYPH || item.kind == PHONE_ITEM_PAGE || item.kind == PHONE_ITEM_RELEASE )
 		{
 			AsciiString name( "Cmd" );
 			name.concat( item.glyph != NULL ? item.glyph : "" );
 			name.concat( item.dim ? "I" : item.lit ? "L" : "" );
 			piece( compactPiece( name.str(), compact ), slot.lo.x, slot.lo.y );
-			say( WORD_KEY_FIRST + i, item.word, band, item.dim );
+			const IRegion2D wordBand = { { band.lo.x + px( PHONE_WORD_SIDE_DP ), band.lo.y }, { band.hi.x - px( PHONE_WORD_SIDE_DP ), band.hi.y } };
+			say( WORD_KEY_FIRST + i, item.word, wordBand, item.dim );
 			continue;
 		}
 		piece( compactPiece( item.lit && item.kind != PHONE_ITEM_CAMEO ? "ChipL" : "Chip", compact ), slot.lo.x, slot.lo.y );
-
-		// the health in segments up to the count's plate, the count on it
-		const Real segX = compact ? PHONE_SEG_X_COMPACT_DP : PHONE_SEG_X_DP;
-		const Real segY = compact ? PHONE_SEG_Y_COMPACT_DP : PHONE_SEG_Y_DP;
-		const Real segW = compact ? PHONE_SEG_W_COMPACT_DP : PHONE_SEG_W_DP;
-		const Real stampX0 = compact ? PHONE_STAMP_X0_COMPACT_DP : PHONE_STAMP_X0_DP;
-		if( item.health >= 0.0f )
+		// a type tile's picture is the strip's, in its own colours whichever type is the focus; the rim, the
+		// health, the count and a cameo's price go over it after the windows (ControlBar_drawPhoneStripRims)
+		if( !words && item.kind == PHONE_ITEM_TILE && item.picture != NULL )
 		{
-			const Int segments = (Int)( ( stampX0 - segX + 1.0f ) / ( segW + 1.0f ) );
-			const Int lit = REAL_TO_INT_FLOOR( MIN( 1.0f, item.health ) * segments + 0.5f );
-			for( Int s = 0; s < segments; s++ )
-				piece( compactPiece( s < lit ? "ChipSeg" : "ChipSegOff", compact ),
-					slot.lo.x + px( segX + s * ( segW + 1.0f ) ), slot.lo.y + px( segY ) );
-		}
-		if( item.count > 1 )
-		{
-			const IRegion2D stamp = compact
-				? IRegion2D{ { slot.lo.x + px( PHONE_STAMP_X0_COMPACT_DP ), slot.lo.y + px( PHONE_STAMP_Y0_COMPACT_DP ) },
-					{ slot.lo.x + px( PHONE_STAMP_X1_COMPACT_DP ), slot.lo.y + px( PHONE_STAMP_Y1_COMPACT_DP ) } }
-				: IRegion2D{ { slot.lo.x + px( PHONE_STAMP_X0_DP ), slot.lo.y + px( PHONE_STAMP_Y0_DP ) },
-					{ slot.lo.x + px( PHONE_STAMP_X1_DP ), slot.lo.y + px( PHONE_STAMP_Y1_DP ) } };
-			piece( compactPiece( "Stamp", compact ), stamp.lo.x, stamp.lo.y );
-			UnicodeString count;
-			count.format( u"%d", item.count );
-			say( WORD_STAMP_FIRST + i, count, stamp, FALSE );
+			const IRegion2D well = ControlBar_phoneChipCameo( r, slot );
+			TheDisplay->drawImage( item.picture, well.lo.x, well.lo.y, well.hi.x, well.hi.y );
 		}
 	}
 }
@@ -979,19 +982,76 @@ static void drawPhoneBackground( void )
 	Player *player = ThePlayerList ? ThePlayerList->getLocalPlayer() : NULL;
 	const Bool gla = player != NULL && player->getBaseSide().compareNoCase( "GLA" ) == 0;
 
+	const PhoneStripState &strip = ControlBar_phoneStrip();
 	TheDisplay->beginBatch2D();
-	ControlBar_drawTouchPiece( "PodLeft", r.phoneMenuPlate.lo.x, r.phoneMenuPlate.lo.y );
-	ControlBar_drawTouchPiece( "PodRight", r.phoneGeneralPlate.lo.x, r.phoneGeneralPlate.lo.y );
+	ControlBar_drawTouchPiece( r.phoneCommKeys ? "PodLeftWide" : "PodLeft", r.phoneMenuPlate.lo.x, r.phoneMenuPlate.lo.y );
+	ControlBar_drawTouchPiece( r.phoneCommKeys ? "PodRightWide" : "PodRight", r.phoneGeneralPlate.lo.x, r.phoneGeneralPlate.lo.y );
 	ControlBar_drawTouchPiece( "KeyMenu", r.menuButton.lo.x, r.menuButton.lo.y );
-	ControlBar_drawTouchPiece( "Scope", r.scopeButton.lo.x, r.scopeButton.lo.y );
-	ControlBar_drawTouchPiece( "KeyAlert", r.alertButton.lo.x, r.alertButton.lo.y );
+	ControlBar_drawTouchPiece( hasRadarForDraw( player ) ? "Scope" : "ScopeI", r.scopeButton.lo.x, r.scopeButton.lo.y );
+	// ALERT grey at rest, lit while the last radar event is fresh, the red rim for an alarm
+	{
+		RadarEventType type = RADAR_EVENT_INVALID;
+		UnsignedInt made = 0;
+		const Bool event = TheRadar != NULL && TheRadar->getLastEvent( &type, &made );
+		const UnsignedInt frame = TheGameLogic->getFrame();
+		const Bool fresh = event && frame >= made && frame - made < 10 * LOGICFRAMES_PER_SECOND;
+		const Bool alarm = fresh && ( type == RADAR_EVENT_UNDER_ATTACK || type == RADAR_EVENT_INFILTRATION || type == RADAR_EVENT_STRUCTURE_LOST );
+		ControlBar_drawTouchPiece( alarm ? "KeyAlertR" : fresh ? "KeyAlertL" : "KeyAlertI", r.alertButton.lo.x, r.alertButton.lo.y );
+	}
+	if( r.phoneCommKeys )
+	{
+		ControlBar_drawTouchPiece( "KeyChat", r.chatButton.lo.x, r.chatButton.lo.y );
+		ControlBar_drawTouchPiece( "KeyBeacon", r.beaconButton.lo.x, r.beaconButton.lo.y );
+	}
+	// the powers key: none bought dark, the tray open lit; a pip with how many are ready
 	const Bool powers = TheControlBar->phonePowersShown();
-	ControlBar_drawTouchPiece( powers ? "KeyPowersL" : "KeyPowers", r.powersButton.lo.x, r.powersButton.lo.y );
-	const Bool promote = player != NULL && player->getSciencePurchasePoints() > 0;
-	ControlBar_drawTouchPiece( promote ? "KeyGeneralG" : "KeyGeneral", r.generalButton.lo.x, r.generalButton.lo.y );
+	ControlBar_drawTouchPiece( strip.powersOwned == 0 ? "KeyPowersI" : powers ? "KeyPowersL" : "KeyPowers", r.powersButton.lo.x, r.powersButton.lo.y );
+	const Int points = player != NULL ? player->getSciencePurchasePoints() : 0;
+	ControlBar_drawTouchPiece( points > 0 ? "KeyGeneralG" : "KeyGeneral", r.generalButton.lo.x, r.generalButton.lo.y );
+	const IRegion2D medallion = { { r.generalButton.hi.x - px( PHONE_MEDALLION_DP ), r.generalButton.hi.y - px( PHONE_MEDALLION_DP ) }, r.generalButton.hi };
+	if( points > 0 )
+		ControlBar_drawTouchPiece( "Medallion", medallion.lo.x, medallion.lo.y );
+	const IRegion2D readyPip = { { r.powersButton.hi.x - px( PHONE_PIP_DP ), r.powersButton.hi.y - px( PHONE_PIP_DP ) }, r.powersButton.hi };
+	if( strip.powersReady > 0 )
+		ControlBar_drawTouchPiece( "Pip", readyPip.lo.x, readyPip.lo.y );
 
-	// the keel, its amber lamp lit near the limit and its red past it (the GLA has no power and no lamps)
-	ControlBar_drawTouchPiece( "Keel", r.phoneTopMoney.lo.x, r.phoneTopMoney.lo.y );
+	// the powers tray under the right pod: its left end, a cell a power, its end at the safe line; a power key
+	// under each power's cameo, lit when it is ready
+	if( strip.powersShown > 0 )
+	{
+		HudPhonePowerTray tray;
+		HudPhonePowerTrayLayout( r, strip.powersShown, &tray );
+		for( Int row = 0; row < tray.rows; row++ )
+		{
+			const Int inRow = MIN( tray.perRow, tray.count - row * tray.perRow );
+			ControlBar_drawTouchPiece( "PowerTrayL", tray.row[ row ].lo.x, tray.row[ row ].lo.y );
+			for( Int c = 0; c < inRow; c++ )
+				ControlBar_drawTouchPiece( "PowerTrayCell", tray.row[ row ].lo.x + px( 22.0f + c * 74.0f ), tray.row[ row ].lo.y );
+			ControlBar_drawTouchPiece( "PowerTrayR", tray.row[ row ].lo.x + px( 22.0f + inRow * 74.0f ), tray.row[ row ].lo.y );
+		}
+		for( Int i = 0; i < tray.count; i++ )
+			ControlBar_drawTouchPiece( strip.powerReady[ i ] ? "PowerCellL" : "PowerCell", tray.cells[ i ].lo.x, tray.cells[ i ].lo.y );
+	}
+
+	// the keel, its amber lamp lit near the limit and its red past it (the GLA has no power and no lamps: its
+	// narrower keel hangs from the same middle, its glass the money's alone)
+	const Int keelX = r.phoneTopMoney.lo.x + ( gla ? ( r.phoneTopMoney.width() - px( PHONE_KEEL_GLA_W_DP ) ) / 2 : 0 );
+	ControlBar_drawTouchPiece( "Keel", keelX, r.phoneTopMoney.lo.y );
+	IRegion2D moneyGlass = r.money;
+	if( gla )
+	{
+		moneyGlass.lo.x = keelX + px( PHONE_KEEL_GLASS_X_DP );
+		moneyGlass.hi.x = keelX + px( PHONE_KEEL_GLA_W_DP - PHONE_KEEL_GLASS_X_DP );
+		moneyGlass.lo.y = r.phoneTopMoney.lo.y + px( PHONE_KEEL_GLASS_Y_DP );
+		moneyGlass.hi.y = r.phoneTopMoney.lo.y + px( PHONE_KEEL_GLA_H_DP - PHONE_KEEL_GLASS_Y_DP );
+	}
+	else
+	{
+		moneyGlass.lo.x = r.phoneTopMoney.lo.x + px( PHONE_KEEL_GLASS_X_DP );
+		moneyGlass.hi.x = r.phoneTopMoney.hi.x - px( PHONE_KEEL_GLASS_X_DP );
+		moneyGlass.lo.y = r.phoneTopMoney.lo.y + px( PHONE_KEEL_GLASS_Y_DP );
+		moneyGlass.hi.y = r.phoneTopMoney.lo.y + px( PHONE_KEEL_TEXT_FOOT_DP );
+	}
 	if( !gla && player != NULL && TheGlobalData != NULL )
 	{
 		Int production, consumption;
@@ -1002,11 +1062,19 @@ static void drawPhoneBackground( void )
 		ControlBar_drawTouchPiece( state == POWER_RAIL_RED ? "LampRed" : "LampOff", r.phoneTopMoney.lo.x + px( PHONE_LAMP_X_DP + PHONE_LAMP_STEP_DP ), lampY );
 	}
 
-	ControlBar_drawTouchPiece( r.phoneCompact ? "MapFrameCompact" : "MapFrame", r.radar.lo.x, r.radar.lo.y );
+	// the minimap's frame, folded away with it under a long 16:9 selection
+	const Bool mapFolded = strip.shown && strip.strip.folded;
+	if( !mapFolded )
+		ControlBar_drawTouchPiece( r.phoneCompact ? "MapFrameCompact" : "MapFrame", r.radar.lo.x, r.radar.lo.y );
 
-	// the tower: a type key dark while it has nobody idle to pick, BUILD with its word
+	// the tower: a type key dark while it has nobody idle to pick, BUILD with its word; the worker key's pip
+	// with how many builders stand idle, at its lower left
 	ControlBar_drawTouchPiece( "Tower", r.phoneGridTower.lo.x, r.phoneGridTower.lo.y );
 	ControlBar_drawTouchPiece( shownAndEnabled( "ControlBar.wnd:ButtonIdleWorker" ) ? "TypeWorker" : "TypeWorkerI", r.workerButton.lo.x, r.workerButton.lo.y );
+	const Int idleWorkers = InGameUI::idleWorkerCount();
+	const IRegion2D idlePip = { { r.workerButton.lo.x, r.workerButton.hi.y - px( PHONE_PIP_DP ) }, { r.workerButton.lo.x + px( PHONE_PIP_DP ), r.workerButton.hi.y } };
+	if( idleWorkers > 0 )
+		ControlBar_drawTouchPiece( "Pip", idlePip.lo.x, idlePip.lo.y );
 	ControlBar_drawTouchPiece( "TypeArmy", r.selectKeys[ 0 ].lo.x, r.selectKeys[ 0 ].lo.y );
 	static const char *const typeNames[ HUD_PHONE_SELECT_KEYS ] = { NULL, "Infantry", "Vehicle", "Aircraft" };
 	static const char *const typeWindows[ HUD_PHONE_SELECT_KEYS ] =
@@ -1039,11 +1107,55 @@ static void drawPhoneBackground( void )
 	}
 	TheDisplay->endBatch2D();
 
-	const IRegion2D buildBand = { { r.buildButton.lo.x, r.buildButton.hi.y - px( PHONE_BUILD_BAND_DP ) }, r.buildButton.hi };
-	ControlBar_drawTouchWord( WORD_BUILD, TheGameText->fetch( "GUI:TouchBuild" ), buildBand, FALSE );
+	// BUILD's word inside its key's lane: the band between the frame's sides, over the frame's foot
+	const IRegion2D buildBand = { { r.buildButton.lo.x + px( PHONE_KEY_FACE_DP ), r.buildButton.hi.y - px( PHONE_BUILD_BAND_DP + PHONE_KEY_FACE_DP ) },
+		{ r.buildButton.hi.x - px( PHONE_KEY_FACE_DP ), r.buildButton.hi.y - px( PHONE_KEY_FACE_DP ) } };
+	ControlBar_drawTouchWord( WORD_BUILD, UIStyle::capitals( TheGameText->fetch( "GUI:TouchBuild" ) ), buildBand, FALSE );
 	drawPhoneStrip( r, perDp, TRUE );
 
-	ControlBarDrawRadarFrame();
+	// the money: a gold $ and the white figure, centred together in the keel's glass
+	if( player != NULL )
+	{
+		const UnicodeString figure = UIStyle::grouped( (Int)player->getMoney()->countMoney() );
+		const Int signW = px( PHONE_MONEY_DP * 0.55f );
+		const Int figureW = px( PHONE_MONEY_DP * 0.5f ) * figure.getLength();
+		const Int startX = ( moneyGlass.lo.x + moneyGlass.hi.x - signW - figureW ) / 2;
+		const IRegion2D sign = { { startX, moneyGlass.lo.y }, { startX + signW, moneyGlass.hi.y } };
+		const IRegion2D digits = { { startX + signW, moneyGlass.lo.y }, { moneyGlass.hi.x, moneyGlass.hi.y } };
+		ControlBar_drawTouchText( WORD_MONEY_SIGN, UnicodeString( u"$" ), sign, PHONE_GOLD, PHONE_MONEY_DP, FALSE );
+		ControlBar_drawTouchText( WORD_MONEY, figure, IRegion2D{ digits.lo, { digits.lo.x + figureW + px( 4.0f ), digits.hi.y } }, PHONE_INK,
+			PHONE_MONEY_DP, FALSE );
+	}
+
+	// the general's rank in the ribbon's window, the points waiting on the medallion; the ready powers and the
+	// idle workers on their pips
+	if( player != NULL )
+	{
+		const IRegion2D rank = { { r.generalButton.lo.x + px( PHONE_RANK_X0_DP ), r.generalButton.lo.y + px( PHONE_RANK_Y0_DP ) },
+			{ r.generalButton.lo.x + px( PHONE_RANK_X1_DP ), r.generalButton.lo.y + px( PHONE_RANK_Y1_DP ) } };
+		UnicodeString numeral;
+		numeral.format( u"%d", player->getRankLevel() );
+		ControlBar_drawTouchText( WORD_RANK, numeral, rank, PHONE_GOLD, 13.0f, FALSE );
+	}
+	UnicodeString count;
+	if( points > 0 )
+	{
+		count.format( u"%d", points );
+		ControlBar_drawTouchText( WORD_POINTS, count, medallion, PHONE_DARK_INK, 13.0f, FALSE );
+	}
+	if( strip.powersReady > 0 )
+	{
+		count.format( u"%d", strip.powersReady );
+		ControlBar_drawTouchText( WORD_READY, count, readyPip, PHONE_INK, 13.0f, FALSE );
+	}
+	if( idleWorkers > 0 )
+	{
+		count.format( u"%d", idleWorkers );
+		ControlBar_drawTouchText( WORD_IDLE, count, idlePip, PHONE_INK, 13.0f, FALSE );
+	}
+
+	if( !mapFolded )
+		ControlBarDrawRadarFrame();
 }
 
 //-------------------------------------------------------------------------------------------------

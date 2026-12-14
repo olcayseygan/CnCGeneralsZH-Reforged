@@ -61,6 +61,8 @@
 #include "GameClient/InGameUI.h"		// HudReadout_draw, the plate every corner marking stands on
 #include "Common/GlobalData.h"
 #include "Common/OptionsCatalog.h"		// HUD_LAYOUT_RETAIL: Classic's buttons carry no seconds
+#include "Common/Player.h"
+#include "GameClient/ControlBar.h"		// isPhoneLayout: no key letters on a phone
 #include "Lib/Clock.h"
 #include "W3DDevice/GameClient/W3DGameWindow.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
@@ -251,7 +253,9 @@ static void drawButtonText( GameWindow *window, WinInstanceData *instData )
 			drawReadyCountBadge( window, text->getText(), keyColor );
 			return;
 		}
-		drawClassicKeyBadge( window, text->getText(), keyColor );
+		// a phone has no keyboard: its cameos carry no key letter
+		if( TheControlBar == NULL || !TheControlBar->isPhoneLayout() )
+			drawClassicKeyBadge( window, text->getText(), keyColor );
 		return;
 	}
 

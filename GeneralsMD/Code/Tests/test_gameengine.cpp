@@ -25181,11 +25181,14 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 			CHECK( r.phoneOrderKeys[ i ].hi.y <= r.phoneRadarTower.lo.y );
 			CHECK( r.phoneOrderKeys[ i ].hi.x <= r.phoneRadarTower.hi.x );
 		}
-		for( Int i = 0; i < r.squadTabCount; ++i )
+		// the tabs that stand while FORCE and ROUTE show; the rest only while they do not, over the frame
+		for( Int i = 0; i < r.squadTabCountClear; ++i )
 			keys[ count++ ] = &r.squadTabs[ i ];
 		for( Int i = 0; i < r.trayCellCount; ++i )
 			keys[ count++ ] = &r.trayCells[ i ];
 		checkHudCells( keys, count, safe );
+		for( Int i = r.squadTabCountClear; i < r.squadTabCount; ++i )
+			CHECK( r.squadTabs[ i ].hi.y <= r.phoneRadarTower.lo.y && hudRegionInside( r.squadTabs[ i ], safe ) );
 		for( Int i = 0; i < count; ++i )
 			CHECK( keys[ i ]->width() >= finger && keys[ i ]->height() >= finger );
 		CHECK( r.buildButton.width() >= finger && hudRegionInside( r.buildButton, safe ) );
@@ -25235,7 +25238,8 @@ TEST(phone_layout_keys_are_a_finger_wide_inside_the_safe_area)
 		// the squads on the left edge, three tabs at the least, over FORCE and ROUTE; a factory's queue over
 		// the strip's room, never on the tower
 		CHECK( r.squadTabCount >= ( s.bottom == 0 ? 3 : 2 ) );		// a tall gesture bar lifts FORCE and ROUTE into the third
-		CHECK( r.squadTabs[ r.squadTabCount - 1 ].hi.y <= r.phoneOrderKeys[ 0 ].lo.y );
+		CHECK( r.squadTabCountClear >= 2 );
+		CHECK( r.squadTabs[ r.squadTabCountClear - 1 ].hi.y <= r.phoneOrderKeys[ 0 ].lo.y );
 		CHECK( r.squadTabs[ 0 ].lo.y >= r.phoneMenuPlate.hi.y );
 		CHECK( hudRegionInside( r.squadTabs[ 0 ], r.play ) );
 		CHECK( r.trayCellCount >= 3 );
@@ -25302,15 +25306,17 @@ TEST(phone_strip_stands_right_with_the_bottom_middle_open)
 {
 	/* HudPhoneStripLayout on the C look's 20:9 and 16:9 test screens (1600x720, 1280x720): the strip right
 		 against BUILD's gap, its slots apart and inside the plate, the chips before the commands; a selection
-		 the size of the mockups' (three types and six keys, one type and six keys) leaves the bottom middle
-		 open between the minimap's frame and the strip, measured in dp; one too long for the room says so. */
-	struct Case { Int w, h, chips, keys; Real openLeastDp; };
+		 the size of the mockups' (three types, three orders, three commands and RELEASE; one type and the same
+		 keys) leaves at least HUD_PHONE_OPEN_MIDDLE_DP of the bottom middle open, measured in dp from the
+		 minimap's frame, or with the minimap folded away (as the mockups have a selection) from the left safe
+		 line; one too long for the room says so. */
+	struct Case { Int w, h, chips, keys; Bool folds; };
 	const Case cases[] =
 	{
-		{ 1600, 720, 3, 6, 90.0f },		// 20:9: 716 dp of room, a 622 dp strip
-		{ 1600, 720, 1, 6, 240.0f },
-		{ 1280, 720, 3, 6, 6.0f },		// 16:9: 523 dp of room, the compact 514 dp strip
-		{ 1280, 720, 1, 6, 125.0f },
+		{ 1600, 720, 3, 7, TRUE },		// 20:9: 716 dp of room beside the frame; folded, the frame's too
+		{ 1600, 720, 1, 7, FALSE },
+		{ 1280, 720, 3, 7, TRUE },		// 16:9: 523 dp beside the frame, the compact set
+		{ 1280, 720, 1, 7, TRUE },
 	};
 	for( const Case &c : cases )
 	{
@@ -25322,11 +25328,20 @@ TEST(phone_strip_stands_right_with_the_bottom_middle_open)
 		for( Int i = 0; i < count; ++i )
 			chip[ i ] = i < c.chips;
 		HudPhoneStrip strip;
-		CHECK( HudPhoneStripLayout( r, chip, count, c.chips, &strip ) );
+		CHECK_EQ( HudPhoneStripLayout( r, chip, count, c.chips, &strip ), !c.folds );
+		if( c.folds )
+		{
+			CHECK( r.phoneStripSpaceFolded.width() > r.phoneStripSpace.width() );
+			CHECK( HudPhoneStripLayout( r, chip, count, c.chips, &strip, TRUE ) );
+			CHECK( strip.folded );
+		}
+		const IRegion2D &space = c.folds ? r.phoneStripSpaceFolded : r.phoneStripSpace;
+		for( Int i = 0; i < HUD_PHONE_ORDER_KEYS; ++i )
+			CHECK( !hudRegionsOverlap( strip.plate, r.phoneOrderKeys[ i ] ) );
 		CHECK_EQ( strip.count, count );
 		CHECK_EQ( strip.split, c.chips );
-		CHECK( abs( strip.plate.hi.x - r.phoneStripSpace.hi.x ) <= 1 );
-		CHECK( hudRegionInside( strip.plate, r.phoneStripSpace ) );
+		CHECK( abs( strip.plate.hi.x - space.hi.x ) <= 1 );
+		CHECK( hudRegionInside( strip.plate, space ) );
 		const HudPhoneStripMetrics m = HudPhoneStripMetricsFor( r.phoneCompact );
 		for( Int i = 0; i < count; ++i )
 		{
@@ -25336,10 +25351,10 @@ TEST(phone_strip_stands_right_with_the_bottom_middle_open)
 			if( i > 0 )
 				CHECK( strip.items[ i ].lo.x > strip.items[ i - 1 ].hi.x );
 		}
-		const Real openDp = ( strip.plate.lo.x - r.phoneRadarTower.hi.x ) / dp;
-		printf( "  phone strip %dx%d, %d types and %d keys: plate %.0f dp, the bottom middle open %.0f dp\n",
-			c.w, c.h, c.chips, c.keys, strip.plate.width() / dp, openDp );
-		CHECK( openDp >= c.openLeastDp );
+		const Real openDp = ( strip.plate.lo.x - space.lo.x ) / dp;
+		printf( "  phone strip %dx%d, %d types and %d keys%s: plate %.0f dp, the bottom middle open %.0f dp\n",
+			c.w, c.h, c.chips, c.keys, c.folds ? ", minimap folded" : "", strip.plate.width() / dp, openDp );
+		CHECK( openDp >= HUD_PHONE_OPEN_MIDDLE_DP - 0.5f );
 	}
 
 	// past the room the layout refuses, so the bar pages the commands
@@ -25350,6 +25365,64 @@ TEST(phone_strip_stands_right_with_the_bottom_middle_open)
 		chip[ i ] = i < HUD_PHONE_STRIP_CHIPS;
 	HudPhoneStrip strip;
 	CHECK( !HudPhoneStripLayout( r, chip, HUD_PHONE_STRIP_ITEMS, HUD_PHONE_STRIP_CHIPS, &strip ) );
+	CHECK( !HudPhoneStripLayout( r, chip, HUD_PHONE_STRIP_ITEMS, HUD_PHONE_STRIP_CHIPS, &strip, TRUE ) );
+}
+
+TEST(phone_bar_power_tray_squads_and_comm_keys_keep_clear)
+{
+	/* The C look's pieces round the left column and the right pod: the squad tabs end PHONE_ORDER_PLATE_DP plus
+		 the clearance over FIRE and PATH's plates; the powers tray hangs under the right pod inside the safe line,
+		 every cell a finger wide and apart; a match with other players widens both pods for chat and the beacon,
+		 each key a finger wide inside its pod and clear of the keel. */
+	struct Screen { Int w, h; };
+	const Screen screens[] = { { 1600, 720 }, { 1280, 720 }, { 2400, 1080 } };
+	for( const Screen &s : screens )
+	{
+		const Real dp = TouchUI_pixelsPerDpOn( s.w, s.h );
+		const Int finger = (Int)( TOUCH_TARGET_DP * dp );
+		HudLayoutRects r;
+		HudLayoutForPhone( s.w, s.h, 0, 0, 0, 0, &r );
+		CHECK( !r.phoneCommKeys );
+		const Int plateTop = r.phoneOrderKeys[ 0 ].lo.y - (Int)( 22.0f * dp + 0.5f );
+		printf( "  phone %dx%d: %d squad tabs, %d of them with FORCE and ROUTE up\n", s.w, s.h, r.squadTabCount, r.squadTabCountClear );
+		CHECK( r.squadTabCount >= 3 );
+		CHECK( r.squadTabCountClear >= 2 && r.squadTabCountClear <= r.squadTabCount );
+		CHECK( r.squadRail.hi.y <= r.phoneRadarTower.lo.y );
+		const IRegion2D &lastClear = r.squadTabs[ r.squadTabCountClear - 1 ];
+		CHECK( lastClear.hi.y < plateTop );
+		CHECK( lastClear.lo.y + (Int)( 72.0f * dp + 0.5f ) <= r.phoneOrderKeys[ 0 ].lo.y + 1 );		// its rail's foot
+
+		for( Int count = 1; count <= HUD_PHONE_POWER_CELLS; ++count )
+		{
+			HudPhonePowerTray tray;
+			HudPhonePowerTrayLayout( r, count, &tray );
+			CHECK_EQ( tray.count, count );
+			CHECK( tray.perRow >= 1 && tray.rows == ( count + tray.perRow - 1 ) / tray.perRow );
+			for( Int i = 0; i < count; ++i )
+			{
+				CHECK( tray.cells[ i ].width() >= finger && tray.cells[ i ].height() >= finger );
+				CHECK( tray.cells[ i ].lo.y >= r.phoneGeneralPlate.hi.y );
+				CHECK( tray.cells[ i ].hi.x <= s.w );
+				CHECK( hudRegionInside( tray.wells[ i ], tray.cells[ i ] ) );
+				for( Int j = 0; j < i; ++j )
+					CHECK( !hudRegionsOverlap( tray.cells[ i ], tray.cells[ j ] ) );
+			}
+		}
+
+		HudLayoutRects comm;
+		HudLayoutForPhone( s.w, s.h, 0, 0, 0, 0, &comm, TRUE );
+		CHECK( comm.phoneCommKeys );
+		CHECK( comm.chatButton.width() >= finger && comm.beaconButton.width() >= finger );
+		CHECK( hudRegionInside( comm.chatButton, comm.phoneMenuPlate ) );
+		CHECK( hudRegionInside( comm.beaconButton, comm.phoneGeneralPlate ) );
+		CHECK( !hudRegionsOverlap( comm.phoneMenuPlate, comm.phoneTopMoney ) );
+		CHECK( !hudRegionsOverlap( comm.phoneGeneralPlate, comm.phoneTopMoney ) );
+		const IRegion2D *keys[] = { &comm.menuButton, &comm.scopeButton, &comm.alertButton, &comm.chatButton,
+			&comm.beaconButton, &comm.powersButton, &comm.generalButton };
+		for( Int i = 0; i < (Int)ARRAY_SIZE( keys ); ++i )
+			for( Int j = 0; j < i; ++j )
+				CHECK( !hudRegionsOverlap( *keys[ i ], *keys[ j ] ) );
+	}
 }
 
 TEST(phone_layout_message_rows_stand_under_the_glass_clear_of_every_key)

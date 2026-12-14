@@ -384,7 +384,9 @@ enum
 	HUD_GRID_COLUMNS = 7,							///< the Classic command grid: ButtonCommand01..07 over 08..14
 	HUD_PHONE_SQUAD_TABS = 10,				///< the phone's squad tabs at most, one a hotkey squad
 	HUD_PHONE_STRIP_CHIPS = 5,				///< the selection's types the phone's strip shows at most
-	HUD_PHONE_STRIP_ITEMS = HUD_PHONE_STRIP_CHIPS + HUD_STRIP_BUTTONS + 1,	///< chips, commands and the page key
+	HUD_PHONE_STRIP_ITEMS = HUD_PHONE_STRIP_CHIPS + HUD_STRIP_BUTTONS + 2,	///< chips, commands, RELEASE and the page key
+	HUD_PHONE_DRAWER_ROWS = 3,				///< the build drawer's rows: economy, army, defence
+	HUD_PHONE_DRAWER_PER_ROW = 4,			///< a drawer row's tiles at most (20:9; 16:9 holds 3)
 };
 
 /// The shape of a cameo, a command button and a general's power button: retail draws every one of them
@@ -432,7 +434,8 @@ struct HudLayoutRects
 	Bool phone;
 	Bool phoneCompact;								///< the 16:9 size set (STRIP_COMPACT, MapFrameCompact)
 	Int trayCellCount;								///< how many trayCells hold a cell; the rest are zero
-	Int squadTabCount;								///< how many squadTabs the left edge has room for
+	Int squadTabCount;								///< how many squadTabs the left edge has room for over the minimap's frame
+	Int squadTabCountClear;						///< how many of them stand clear of FORCE and ROUTE and their word plates
 	IRegion2D phoneBody;							///< the band the strip may cover: the screen's width, the strip's top to the foot
 	IRegion2D phoneRadarTower;				///< the minimap's frame, steel and all, from the screen's left and foot
 	IRegion2D phoneGridTower;					///< the tower: the type row's step over the BUILD socket, to the right and foot
@@ -441,6 +444,10 @@ struct HudLayoutRects
 	IRegion2D phoneMenuPlate;					///< the left pod's body, from the top
 	IRegion2D phoneGeneralPlate;			///< the right pod's body, from the top
 	IRegion2D phoneStripSpace;				///< where the strip may stand: its widest x, y the plate's top to its foot
+	IRegion2D phoneStripSpaceFolded;	///< the same from the left safe line, the minimap folded away (16:9 only, else zero)
+	Bool phoneCommKeys;								///< the pods are the wide ones with chat (left) and the beacon (right)
+	IRegion2D chatButton;							///< PopupCommunicator, the wide left pod's last key (zero without comm keys)
+	IRegion2D beaconButton;						///< ButtonPlaceBeacon, the wide right pod's first key (zero without)
 	IRegion2D squadRail;							///< the rail the squad tabs hang on, its body (x the safe line's)
 	IRegion2D squadTabs[ HUD_PHONE_SQUAD_TABS ];	///< the squads' tabs down the left edge, top first
 	IRegion2D workerButton;						///< the type row's first key: the idle builder
@@ -459,18 +466,59 @@ HudPhoneStripMetrics HudPhoneStripMetricsFor( Bool compact );
 //-------------------------------------------------------------------------------------------------
 /** The strip laid for `count` items, `chip[ i ]` TRUE for a chip-wide one, the first `split` of them
 	* the selection's chips and the rest its commands (a separator between).  It stands right-aligned in
-	* hud.phoneStripSpace, so the bottom middle left of it stays open; plate is its plate's body and
-	* items[ i ] each item's slot.  FALSE when it is wider than the space, the caller then pages the
-	* commands. */
+	* hud.phoneStripSpace (`folded`: hud.phoneStripSpaceFolded, the 16:9 minimap folded away), so the bottom
+	* middle left of it stays open; plate is its plate's body and items[ i ] each item's slot.  FALSE when it
+	* leaves less than HUD_PHONE_OPEN_MIDDLE_DP of the space open, the caller then folds the minimap or pages
+	* the commands. */
 //-------------------------------------------------------------------------------------------------
 struct HudPhoneStrip
 {
 	Int count;
 	Int split;
+	Bool folded;
 	IRegion2D plate;
 	IRegion2D items[ HUD_PHONE_STRIP_ITEMS ];
 };
-Bool HudPhoneStripLayout( const HudLayoutRects &hud, const Bool *chip, Int count, Int split, HudPhoneStrip *out );
+const Real HUD_PHONE_OPEN_MIDDLE_DP = 80.0f;		///< the world the strip leaves open at the bottom, at the least
+Bool HudPhoneStripLayout( const HudLayoutRects &hud, const Bool *chip, Int count, Int split, HudPhoneStrip *out, Bool folded = FALSE );
+
+//-------------------------------------------------------------------------------------------------
+/** The build drawer (the C look's sheet from the right, full height): the header's close key, builder plate,
+	* title, page key and money plate; a row bed a category with its plaque and up to perRow tile slots (each
+	* tile's body, hud_touch_pc.py's TILE).  perRow is what the screen holds, 4 at 20:9 and 3 at 16:9; a
+	* category longer than that pages.  Pure: hud and `gla` (its money plate holds no power) alone. */
+//-------------------------------------------------------------------------------------------------
+struct HudPhoneDrawer
+{
+	IRegion2D sheet;			///< the whole sheet from its left edge (DrawerEdge) to the screen's right and foot
+	IRegion2D close;
+	IRegion2D builder;
+	IRegion2D title;
+	IRegion2D page;
+	IRegion2D money;
+	Int perRow;
+	IRegion2D bed[ HUD_PHONE_DRAWER_ROWS ];
+	IRegion2D plaque[ HUD_PHONE_DRAWER_ROWS ];
+	IRegion2D tiles[ HUD_PHONE_DRAWER_ROWS ][ HUD_PHONE_DRAWER_PER_ROW ];
+};
+void HudPhoneDrawerLayout( const HudLayoutRects &hud, Bool gla, HudPhoneDrawer *out );
+
+//-------------------------------------------------------------------------------------------------
+/** The general's powers tray hanging under the right pod (hud_touch_pc.py's PowerTray, 22 + 74 a cell + 8, 90
+	* tall a row): `count` powers in rows of as many as stand right of the keel, the row's tray from its left end
+	* to the right safe line, and each power key's body (70 square) and its cameo window. */
+//-------------------------------------------------------------------------------------------------
+enum { HUD_PHONE_POWER_CELLS = 12 };
+struct HudPhonePowerTray
+{
+	Int count;
+	Int perRow;
+	Int rows;
+	IRegion2D row[ HUD_PHONE_POWER_CELLS ];		///< each row's tray body, its left end's left to the safe line
+	IRegion2D cells[ HUD_PHONE_POWER_CELLS ];	///< each power key's body
+	IRegion2D wells[ HUD_PHONE_POWER_CELLS ];	///< its cameo window
+};
+void HudPhonePowerTrayLayout( const HudLayoutRects &hud, Int count, HudPhonePowerTray *out );
 
 /** What stands in a slot of the phone's strip (ControlBar::layoutPhoneStrip). */
 enum PhoneStripItemKind
@@ -481,6 +529,7 @@ enum PhoneStripItemKind
 	PHONE_ITEM_GLYPH,				///< a command the strip strikes a glyph for (attack-move, guard, stop...), a key
 	PHONE_ITEM_PAGE,				///< the next page of a selection's commands, a key
 	PHONE_ITEM_PANE,				///< a key's room under a Classic pane (the construction timer, the beacon)
+	PHONE_ITEM_RELEASE,			///< the strip's end: let the selection go, a key
 };
 
 struct PhoneStripItem
@@ -491,7 +540,10 @@ struct PhoneStripItem
 	Bool lit;								///< the focused type, a key under the finger
 	Bool dim;								///< a command that cannot be used now
 	Real health;						///< a chip's health 0..1, below 0 for none
-	Int count;							///< a chip's count, 0 for one alone
+	Int count;							///< a chip's count, 0 for one alone; the page key's page count
+	const Image *picture;		///< a chip's cameo, drawn in its window under the rim (NULL for a key)
+	Int price;							///< a cameo command's price, 0 for none: its band says the word instead
+	Bool short_;						///< the price is more than the money
 };
 
 /** The phone's strip as the bar last laid it: what W3DControlBar draws under the windows. */
@@ -500,6 +552,42 @@ struct PhoneStripState
 	Bool shown;
 	HudPhoneStrip strip;
 	PhoneStripItem items[ HUD_PHONE_STRIP_ITEMS ];
+	Int page;								///< the page shown, 0 first
+	Int pageCount;					///< 1 while the commands fit
+	Int powersOwned;				///< the general's powers bought, shown or not
+	Int powersReady;				///< of them, ready to fire
+	Int powersShown;				///< in the tray now (0 while it is folded)
+	Bool powerReady[ HUD_PHONE_POWER_CELLS ];	///< each tray cell's power ready
+};
+
+/** A tile of the build drawer as the bar last read it (ControlBar::layoutPhoneStrip, the client pass). */
+struct PhoneDrawerTile
+{
+	Bool shown;
+	Bool order;							///< an order in the row's last place (clear mines), drawn as the order key
+	const Image *picture;
+	const Image *needs;			///< a locked tile's first missing building's cameo, NULL when it is not locked
+	UnicodeString name;
+	Int price;
+	Int power;							///< what it makes (above 0) or takes (below)
+	Bool short_;						///< more than the money
+	Bool dim;								///< cannot be built now
+	Int command;						///< the bar's command window it stands for, -1 for none
+};
+
+/** The build drawer as the bar last read it: open, its builder, its tiles a row. */
+struct PhoneDrawerState
+{
+	Bool open;
+	const Image *builder;		///< the builder's portrait
+	UnicodeString builderName;
+	Real builderHealth;			///< 0..1
+	Int money;
+	Int production, consumption;	///< the power made and used
+	Bool gla;								///< no power
+	Int page, pageCount;
+	Int rowCount[ HUD_PHONE_DRAWER_ROWS ];	///< each category's buildings (all pages)
+	PhoneDrawerTile tiles[ HUD_PHONE_DRAWER_ROWS ][ HUD_PHONE_DRAWER_PER_ROW ];	///< this page's
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -514,11 +602,12 @@ void HudLayoutForScreen( Int screenWidth, Int screenHeight, Int hudWidth, HudLay
 	* at least TOUCH_SIDE_INSET_DP in and the foot inside the safe area, the steel to the screen's edges.
 	* The C look: the ribbon's pods and keel at the top, the minimap at the bottom left, the tower with the
 	* type row and BUILD at the bottom right, the squads down the left edge, and the strip's room between
-	* the minimap and BUILD with a factory's queue over it.  Pure: it reads nothing but its arguments.  A
-	* screen of no size leaves `out` zero. */
+	* the minimap and BUILD with a factory's queue over it.  `commKeys` (a match with other players) widens
+	* the pods by a key each: chat at the left, the beacon at the right.  Pure: it reads nothing but its
+	* arguments.  A screen of no size leaves `out` zero. */
 //-------------------------------------------------------------------------------------------------
 void HudLayoutForPhone( Int screenWidth, Int screenHeight, Int insetLeft, Int insetTop, Int insetRight, Int insetBottom,
-												HudLayoutRects *out );
+												HudLayoutRects *out, Bool commKeys = FALSE );
 
 //-------------------------------------------------------------------------------------------------
 inline Real TheUIScale( void )

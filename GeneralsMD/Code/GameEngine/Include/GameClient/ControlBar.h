@@ -1830,10 +1830,17 @@ Bool ControlBar_drawTouchPiece( const char *piece, Int x, Int y );
 /** The piece's size on this screen, pixels, and its body's origin inside it; FALSE when missing. */
 Bool ControlBar_touchPieceSize( const char *piece, ICoord2D *size, ICoord2D *origin );
 
-/** A word centred in `box` on the phone's bar, shortened to fit, never cut mid-letter; `slot` keeps
-	* one string for each word drawn in a pass (PHONE_WORD_SLOTS of them). */
-enum { PHONE_WORD_SLOTS = 48 };
+/** A strip chip's picture window (the cameo's shape inside the chip, over its band). */
+IRegion2D ControlBar_phoneChipCameo( const HudLayoutRects &hud, const IRegion2D &chip );
+/** The rims over the strip's chips, after the windows have drawn their pictures. */
+void ControlBar_drawPhoneStripRims( void );
+
+/** A word centred in `box` on the phone's bar in the HUD's condensed face, a size smaller until it fits (to
+	* the touch floor, then shortened), never cut mid-letter; `slot` keeps one string for each word drawn in a
+	* pass (PHONE_WORD_SLOTS of them).  The second form takes the ink, the size and whether it stands right. */
+enum { PHONE_WORD_BAND_FIRST = 64, PHONE_WORD_SLOTS = 128 };	///< the chips' prices and counts from BAND_FIRST
 void ControlBar_drawTouchWord( Int slot, const UnicodeString &text, const IRegion2D &box, Bool dim );
+void ControlBar_drawTouchText( Int slot, const UnicodeString &text, const IRegion2D &box, Color ink, Real sizeDp, Bool right );
 
 /** The vertical power rail's state (W3DPowerDrawV). */
 enum PowerRailState

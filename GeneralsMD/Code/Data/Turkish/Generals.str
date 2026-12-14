@@ -24345,6 +24345,26 @@ GUI:TouchCapture_Short
 "AL"
 END
 
+GUI:TouchGuard
+"KORU"
+END
+
+GUI:TouchEvac
+"BOŞALT"
+END
+
+GUI:TouchFlash
+"FLAŞ"
+END
+
+GUI:TouchTrap
+"TUZAK"
+END
+
+GUI:TouchRelease
+"BIRAK"
+END
+
 GUI:TouchCaptureGoing
 "Gidiyor"
 END

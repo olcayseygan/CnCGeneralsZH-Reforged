@@ -318,7 +318,7 @@ void AISkirmishPlayer::processBaseBuilding( void )
 						}
 					} else if (m_persona != AIPERSONA_TURTLE && curPlan->isKindOf(KINDOF_FS_BASE_DEFENSE)) {
 						KindOfMaskType defMust; defMust.set(KINDOF_FS_BASE_DEFENSE);
-						if (m_player->countObjects(defMust, noneNot) >= (isEasy ? 2 : 3)) {
+						if (m_player->countObjects(defMust, noneNot) >= (isEasy ? 1 : 2)) {
 							continue;
 						}
 					}
@@ -1415,9 +1415,9 @@ void AISkirmishPlayer::doTeamBuilding( void )
 			if (runsOwnAI() && m_rating < 0.5f * (AI_RATING_EASY + AI_RATING_MEDIUM)) {
 				m_teamDelay = 24 * LOGICFRAMES_PER_GAME_SECOND;
 			} else if (runsOwnAI() && m_rating < AI_RATING_HARD) {
-				m_teamDelay = 16 * LOGICFRAMES_PER_GAME_SECOND;
+				m_teamDelay = 18 * LOGICFRAMES_PER_GAME_SECOND;
 			} else if (runsOwnAI() && m_rating < AI_RATING_BRUTAL) {
-				m_teamDelay = 7 * LOGICFRAMES_PER_GAME_SECOND;
+				m_teamDelay = 8 * LOGICFRAMES_PER_GAME_SECOND;
 			} else if (runsOwnAI() && m_rating < AI_RATING_VICIOUS) {
 				m_teamDelay = 2 * LOGICFRAMES_PER_GAME_SECOND;
 			} else {

@@ -726,9 +726,9 @@ void AIPlayer::onStructureProduced( Object *factory, Object *bldg )
 		if( m_rating < 0.5f * (AI_RATING_EASY + AI_RATING_MEDIUM) )
 			m_teamDelay = max( m_teamDelay, 24 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_HARD )
-			m_teamDelay = max( m_teamDelay, 16 * LOGICFRAMES_PER_GAME_SECOND );
+			m_teamDelay = max( m_teamDelay, 18 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_BRUTAL )
-			m_teamDelay = max( m_teamDelay, 7 * LOGICFRAMES_PER_GAME_SECOND );
+			m_teamDelay = max( m_teamDelay, 8 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_VICIOUS )
 			m_teamDelay = max( m_teamDelay, 2 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_SAVAGE )
@@ -3028,9 +3028,9 @@ void AIPlayer::onUnitProduced( Object *factory, Object *unit )
 		if( m_rating < 0.5f * (AI_RATING_EASY + AI_RATING_MEDIUM) )
 			m_teamDelay = max( m_teamDelay, 24 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_HARD )
-			m_teamDelay = max( m_teamDelay, 16 * LOGICFRAMES_PER_GAME_SECOND );
+			m_teamDelay = max( m_teamDelay, 18 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_BRUTAL )
-			m_teamDelay = max( m_teamDelay, 7 * LOGICFRAMES_PER_GAME_SECOND );
+			m_teamDelay = max( m_teamDelay, 8 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_VICIOUS )
 			m_teamDelay = max( m_teamDelay, 2 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_SAVAGE )
@@ -9587,9 +9587,16 @@ void AIPlayer::buyEarlyIncome( void )
 		return;
 	Object *dozer = NULL;
 	m_player->iterateObjects( findAnyDozer, &dozer );
-	const Bool surplus = (Int)m_player->getMoney()->countMoney() > getSkillProfile()->m_cashHoardThreshold;
+	const Int bankVal = (Int)m_player->getMoney()->countMoney();
+	const Bool surplus = bankVal > getSkillProfile()->m_cashHoardThreshold;
 	if( dozer == NULL )
 		return;
+	// Do not starve early army production to save $2,500 for Strategy Center / Drop Zone / Black Market:
+	// require a finished War Factory and a minimum standing army (or comfortable cash) first.
+	const Bool hasWarFactory = readFactoryLoad( m_player, KINDOF_FS_WARFACTORY ).finished > 0;
+	if( !hasWarFactory && now < (UnsignedInt)(240 * LOGICFRAMES_PER_GAME_SECOND) )
+		return;
+	const Int armyVal = tallyBase( m_player ).army;
 	for( KindOfType kind : INCOME_BUILDINGS_BY_KIND )
 	{
 		TechCount owned;
@@ -9600,6 +9607,10 @@ void AIPlayer::buyEarlyIncome( void )
 		owned.standing = 0;
 		owned.onTheWay = 0;
 		m_player->iterateObjects( countTechBuildings, &owned );
+		const Int minArmyForIncome = (owned.standing == 0) ? 3500 : 6000;
+		const Int minBankOverride = (owned.standing == 0) ? 4500 : 5000;
+		if( armyVal < minArmyForIncome && bankVal < minBankOverride )
+			continue;
 		const Int maxParallelIncome = (runsOwnAI() && m_rating >= AI_RATING_SAVAGE && (Int)m_player->getMoney()->countMoney() >= 4000) ? 2 : 1;
 		if( owned.onTheWay >= maxParallelIncome || !incomeBuildingDue( m_rating, owned.standing, now, surplus ) )
 			continue;
@@ -12523,7 +12534,7 @@ void AIPlayer::defendHome( void )
 	const Bool isHardDef = !isEasyDef && !isMedDef && m_rating < AI_RATING_BRUTAL;
 	const Int EMERGENCY_QUEUE = isEasyDef ? 0 : (isMedDef || isHardDef) ? 1 : (m_rating >= AI_RATING_SAVAGE ? 3 : 2);
 	const Bool skipEmergencyTurn =
-		(isMedDef && ((TheGameLogic->getFrame() / WAVE_CHECK_RATE) % 3 != 0)) ||
+		(isMedDef && ((TheGameLogic->getFrame() / WAVE_CHECK_RATE) % 4 != 0)) ||
 		(isHardDef && ((TheGameLogic->getFrame() / WAVE_CHECK_RATE) % 2 != 0));
 	std::vector<Object *> owned;
 	m_player->iterateObjects( collectOwned, &owned );
@@ -14278,7 +14289,7 @@ Bool AIPlayer::doctrineMakeable( const std::vector<AIVisibleEnemy> &army, Real a
 //----------------------------------------------------------------------------------------------------------
 Int AIPlayer::trainDoctrine( Int budget )
 {
-	if( runsOwnAI() && m_rating < AI_RATING_HARD )
+	if( runsOwnAI() && m_rating < AI_RATING_BRUTAL )
 		return budget;
 	ensureDoctrine();
 	if( m_doctrine.empty() )
@@ -27248,6 +27259,10 @@ void AIPlayer::refreshRatedProfile( void )
 		m_ratedProfile.m_fireWordRadius = hard->m_fireWordRadius;
 		m_ratedProfile.m_retreatTtkRatio = hard->m_retreatTtkRatio;
 		if( m_rating >= AI_RATING_BRUTAL )
+		{
+			m_ratedProfile.m_tacticalMicro = TRUE;
+		}
+		if( m_rating >= AI_RATING_VICIOUS )
 		{
 			m_ratedProfile.m_focusFire = TRUE;
 			m_ratedProfile.m_retreatIndividualUnits = TRUE;

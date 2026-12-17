@@ -19138,7 +19138,7 @@ SCIENCE:ChinaTalent6B
 END
 
 CONTROLBAR:ToolTipChinaTalent6B
-"Bütün askerler yüzde 20 ucuza çıkar, Hackerlar da. Bir Komuta Merkezi, Kışla, Savaş Fabrikası ya da Dozer ayakta kaldıkça sürer."
+"Piyadeler yüzde 25, araçlar yüzde 10 ucuza çıkar. Bir Komuta Merkezi, Kışla, Savaş Fabrikası ya da Dozer ayakta kaldıkça sürer."
 END
 
 SCIENCE:ChinaTalent7A
@@ -19146,7 +19146,7 @@ SCIENCE:ChinaTalent7A
 END
 
 CONTROLBAR:ToolTipChinaTalent7A
-"Battlemaster tankları beşte bir daha fazla hasar kaldırır, 400'den 480'e."
+"Battlemaster tankları yüzde 20, Overlord tankları yüzde 25 daha fazla can kazanır."
 END
 
 SCIENCE:ChinaTalent7B
@@ -19154,7 +19154,7 @@ SCIENCE:ChinaTalent7B
 END
 
 CONTROLBAR:ToolTipChinaTalent7B
-"Gatling Tankları dörtte bir daha fazla hasar kaldırır, 300'den 375'e."
+"Gattling ve Dragon tankları yüzde 25 daha fazla can kazanır ve çatışma dışında kendi kendini tamir eder."
 END
 
 SCIENCE:ChinaTalent8A
@@ -19170,7 +19170,7 @@ SCIENCE:ChinaTalent8B
 END
 
 CONTROLBAR:ToolTipChinaTalent8B
-"Cehennem Topları dörtte bir daha fazla hasar kaldırır, 120'den 150'ye, ve yüzde 15 daha hızlı gider."
+"Inferno topları yüzde 25 can ve yüzde 15 hız, Nuke topları yüzde 30 can kazanır; ikisi de fabrikadan Veteran çıkar."
 END
 
 SCIENCE:ChinaTalent9A
@@ -19194,7 +19194,7 @@ SCIENCE:ChinaTalent10A
 END
 
 CONTROLBAR:ToolTipChinaTalent10A
-"Overlord tankları Savaş Fabrikasından tecrübeli çıkar."
+"Overlord tankları Savaş Fabrikasından yüksek ateş gücü, can ve kendi kendini tamir özelliğiyle Elit olarak çıkar."
 END
 
 SCIENCE:ChinaTalent10B
@@ -19218,7 +19218,7 @@ SCIENCE:TankTalent7B
 END
 
 CONTROLBAR:ToolTipTankTalent7B
-"Ejder Tankları ve Gatling Tankları dörtte bir daha fazla hasar kaldırır: tecrübe öncesi Ejder 400'den 500'e, Gatling 300'den 375'e."
+"Dragon ve Gattling tankları yüzde 25 daha fazla can kazanır ve fabrikadan Veteran çıkar."
 END
 
 SCIENCE:TankTalent8A
@@ -19234,7 +19234,7 @@ SCIENCE:TankTalent8B
 END
 
 CONTROLBAR:ToolTipTankTalent8B
-"Battlemaster tankları beşte bir daha fazla hasar kaldırır, tecrübe öncesi 400'den 480'e."
+"Battlemaster tankları yüzde 20 daha fazla can kazanır ve Savaş Fabrikasından Elit olarak çıkar."
 END
 
 SCIENCE:TankTalent10A
@@ -19258,7 +19258,7 @@ SCIENCE:InfantryTalent7A
 END
 
 CONTROLBAR:ToolTipInfantryTalent7A
-"Minigun Erleri beşte bir daha hızlı koşar, 25'ten 30'a."
+"Minigunner piyadeleri yüzde 20 daha hızlı yürür ve yüzde 25 daha fazla can kazanır."
 END
 
 SCIENCE:InfantryTalent7B
@@ -19266,7 +19266,7 @@ SCIENCE:InfantryTalent7B
 END
 
 CONTROLBAR:ToolTipInfantryTalent7B
-"Tank Avcıları dörtte bir daha fazla hasar kaldırır, tecrübe öncesi 100'den 125'e."
+"Tank Hunter piyadeleri yüzde 25 daha fazla can kazanır ve Kışladan Elit olarak çıkar."
 END
 
 SCIENCE:InfantryTalent8A
@@ -19282,7 +19282,7 @@ SCIENCE:InfantryTalent8B
 END
 
 CONTROLBAR:ToolTipInfantryTalent8B
-"Taarruz Birlik Taşıyıcıları dörtte bir daha fazla hasar kaldırır, 240'tan 300'e, ve yüzde 15 daha hızlı gider."
+"Assault Troop Crawler yüzde 25 can ve yüzde 15 hız, Helix helikopterleri yüzde 30 daha fazla can kazanır."
 END
 
 SCIENCE:InfantryTalent10A
@@ -19314,7 +19314,7 @@ SCIENCE:NukeTalent7B
 END
 
 CONTROLBAR:ToolTipNukeTalent7B
-"Nükleer Toplar yüzde 30 daha fazla hasar kaldırır, 240'tan 312'ye."
+"Nuke topları yüzde 30, Nükleer Battlemaster tankları yüzde 20 daha fazla can kazanır."
 END
 
 SCIENCE:NukeTalent8A
@@ -19330,7 +19330,7 @@ SCIENCE:NukeTalent8B
 END
 
 CONTROLBAR:ToolTipNukeTalent8B
-"MiG'ler dörtte bir daha fazla hasar kaldırır, 160'tan 200'e. Uçak Zırhı ile toplanır."
+"MiG uçakları yüzde 25, Helix helikopterleri yüzde 30 can kazanır ve ikisi de çatışma dışında kendini tamir eder."
 END
 
 SCIENCE:NukeTalent10A
@@ -19346,7 +19346,7 @@ SCIENCE:NukeTalent10B
 END
 
 CONTROLBAR:ToolTipNukeTalent10B
-"10 saniye hasar almayan Overlord her saniye 11 can, yüzde 1, onarır."
+"Overlord ve Nükleer Battlemaster tankları çatışma dışında kendi kendini tamir eder."
 END
 
 SCIENCE:AmericaTalent6A
@@ -19362,7 +19362,7 @@ SCIENCE:AmericaTalent6B
 END
 
 CONTROLBAR:ToolTipAmericaTalent6B
-"Piyade, araç ve hava araçları yüzde 50 daha hızlı tecrübe kazanır. İleri Eğitim de varsa iki kat yerine iki buçuk kat."
+"Piyadeler ve binalar yüzde 15 ucuza çıkar; tüm piyadeler, araçlar ve uçaklar yüzde 100 daha hızlı deneyim kazanır."
 END
 
 SCIENCE:AmericaTalent9A
@@ -19394,7 +19394,7 @@ SCIENCE:USATalent7B
 END
 
 CONTROLBAR:ToolTipUSATalent7B
-"Ranger'ların canı dörtte bir artar, 180'den 225'e. Füze Savunucularınınki 100'den 125'e."
+"Ranger ve Füze Savunmacıları yüzde 25 daha fazla can kazanır ve Kışladan Veteran çıkar."
 END
 
 SCIENCE:USATalent8A
@@ -19410,7 +19410,7 @@ SCIENCE:USATalent8B
 END
 
 CONTROLBAR:ToolTipUSATalent8B
-"Comanche'ların canı beşte bir artar, 220'den 264'e. Raptor'larınki 160'tan 192'ye."
+"Comanche, Raptor ve Stealth Fighter hava birimleri yüzde 20-25 can kazanır ve çatışma dışında kendini tamir eder."
 END
 
 SCIENCE:USATalent10A
@@ -19434,7 +19434,7 @@ SCIENCE:SuperweaponTalent7A
 END
 
 CONTROLBAR:ToolTipSuperweaponTalent7A
-"Aurora Alpha Bombacılarının canı dörtte bir artar, 80'den 100'e."
+"Aurora Alpha bombardıman uçakları yüzde 25 daha fazla can kazanır ve Havaalanından Veteran çıkar."
 END
 
 SCIENCE:SuperweaponTalent7B
@@ -19442,7 +19442,7 @@ SCIENCE:SuperweaponTalent7B
 END
 
 CONTROLBAR:ToolTipSuperweaponTalent7B
-"Humvee'lerin canı dörtte bir artar, 240'tan 300'e. Avenger'larınki 300'den 375'e."
+"Humvee ve Avenger araçları yüzde 25 daha fazla can kazanır ve Savaş Fabrikasından Veteran çıkar."
 END
 
 SCIENCE:SuperweaponTalent8A
@@ -19458,7 +19458,7 @@ SCIENCE:SuperweaponTalent8B
 END
 
 CONTROLBAR:ToolTipSuperweaponTalent8B
-"Tomahawk'lar yüzde 15 daha hızlı gider, canları dörtte bir artar, 180'den 225'e."
+"Tomahawk fırlatıcıları yüzde 25 can ve yüzde 15 hız kazanır, fabrikadan Veteran çıkar."
 END
 
 SCIENCE:SuperweaponTalent10A
@@ -19466,7 +19466,7 @@ SCIENCE:SuperweaponTalent10A
 END
 
 CONTROLBAR:ToolTipSuperweaponTalent10A
-"Süper silahlar yüzde 25 ucuza çıkar, Parçacık Topu 2500 yerine 1875. Bir Komuta Merkezi, Kışla, Savaş Fabrikası ya da Dozer ayakta kaldıkça sürer."
+"Parçacık Topu yüzde 15 daha ucuza inşa edilir."
 END
 
 SCIENCE:SuperweaponTalent10B
@@ -19474,7 +19474,7 @@ SCIENCE:SuperweaponTalent10B
 END
 
 CONTROLBAR:ToolTipSuperweaponTalent10B
-"Savunma binaları 3 saniye hasar almayınca kendi onarımlarına ek olarak saniyede 6 can daha onarır, neredeyse iki kat hızlı."
+"Üs savunmaları daha hızlı onarılır; Aurora Alpha ve Humvee birimleri çatışma dışında kendini tamir eder."
 END
 
 SCIENCE:LaserTalent7A
@@ -19490,7 +19490,7 @@ SCIENCE:LaserTalent7B
 END
 
 CONTROLBAR:ToolTipLaserTalent7B
-"Avenger'ların canı dörtte bir artar, 300'den 375'e."
+"Avenger ve Humvee araçları yüzde 25 daha fazla can kazanır ve Savaş Fabrikasından Veteran çıkar."
 END
 
 SCIENCE:LaserTalent8A
@@ -19506,7 +19506,7 @@ SCIENCE:LaserTalent8B
 END
 
 CONTROLBAR:ToolTipLaserTalent8B
-"Lazer Tankları yüzde 15 daha hızlı gider."
+"Lazer Tankları yüzde 15 daha hızlı gider ve çatışma dışında kendi kendini tamir eder."
 END
 
 SCIENCE:LaserTalent10A
@@ -19514,7 +19514,7 @@ SCIENCE:LaserTalent10A
 END
 
 CONTROLBAR:ToolTipLaserTalent10A
-"Lazer Tankları Savaş Fabrikasından tecrübeli çıkar."
+"Lazer Tankları Savaş Fabrikasından Elit olarak çıkar."
 END
 
 SCIENCE:LaserTalent10B
@@ -19530,7 +19530,7 @@ SCIENCE:AirForceTalent7A
 END
 
 CONTROLBAR:ToolTipAirForceTalent7A
-"Comanche'ların canı dörtte bir artar, 220'den 275'e."
+"Stealth Comanche helikopterleri yüzde 25 daha fazla can kazanır ve Havaalanından Veteran çıkar."
 END
 
 SCIENCE:AirForceTalent7B
@@ -19538,7 +19538,7 @@ SCIENCE:AirForceTalent7B
 END
 
 CONTROLBAR:ToolTipAirForceTalent7B
-"King Raptor'ların canı beşte bir artar, 240'tan 288'e."
+"King Raptor uçakları yüzde 20, Aurora uçakları yüzde 30 daha fazla can kazanır."
 END
 
 SCIENCE:AirForceTalent8A
@@ -19554,7 +19554,7 @@ SCIENCE:AirForceTalent8B
 END
 
 CONTROLBAR:ToolTipAirForceTalent8B
-"Muharebe Chinook'ları yüzde 15 daha hızlı uçar, canları dörtte bir artar, 350'den 437'ye."
+"Combat Chinook helikopterleri yüzde 25 can ve yüzde 15 hız kazanır, Havaalanından Veteran çıkar."
 END
 
 SCIENCE:AirForceTalent10A
@@ -19562,7 +19562,7 @@ SCIENCE:AirForceTalent10A
 END
 
 CONTROLBAR:ToolTipAirForceTalent10A
-"King Raptor'lar Hava Üssünden tecrübeli çıkar."
+"King Raptor ve Stealth Comanche hava birimleri Havaalanından Elit olarak çıkar."
 END
 
 SCIENCE:AirForceTalent10B
@@ -19586,7 +19586,7 @@ SCIENCE:GLATalent6B
 END
 
 CONTROLBAR:ToolTipGLATalent6B
-"Piyadeler yüzde 15 daha hızlı koşar, Öfkeli Kalabalık da. İşçiler hariç, onların kendi ayakkabısı var."
+"Tüm araçlar ve piyadeler yüzde 15 ucuza çıkar, piyadeler yüzde 15 daha hızlı yürür."
 END
 
 SCIENCE:GLATalent9A
@@ -19610,7 +19610,7 @@ SCIENCE:GLATalent7A
 END
 
 CONTROLBAR:ToolTipGLATalent7A
-"Silahlı Pikaplar ve Roketli Cipler yüzde 15 daha hızlı gider."
+"Technical ve Rocket Buggy araçları yüzde 15 daha hızlı gider ve yüzde 25 daha fazla can kazanır."
 END
 
 SCIENCE:GLATalent7B
@@ -19618,7 +19618,7 @@ SCIENCE:GLATalent7B
 END
 
 CONTROLBAR:ToolTipGLATalent7B
-"RPG Askerlerinin canı dörtte bir artar, 100'den 125'e."
+"RPG Trooper ve Rebel piyadeleri yüzde 25 daha fazla can kazanır ve Kışladan Veteran çıkar."
 END
 
 SCIENCE:GLATalent8A
@@ -19634,7 +19634,7 @@ SCIENCE:GLATalent8B
 END
 
 CONTROLBAR:ToolTipGLATalent8B
-"Scorpion'ların canı beşte bir artar, 370'ten 444'e. Marauder'larınki 500'den 600'e."
+"Scorpion ve Marauder tankları yüzde 20 daha fazla can kazanır ve çatışma dışında kendini tamir eder."
 END
 
 SCIENCE:GLATalent10A
@@ -19650,7 +19650,7 @@ SCIENCE:GLATalent10B
 END
 
 CONTROLBAR:ToolTipGLATalent10B
-"Marauder'lar Silah Tüccarından tecrübeli çıkar."
+"Marauder ve Scorpion tankları Silah Tüccarından Elit olarak çıkar."
 END
 
 SCIENCE:ToxinTalent7A
@@ -19666,7 +19666,7 @@ SCIENCE:ToxinTalent7B
 END
 
 CONTROLBAR:ToolTipToxinTalent7B
-"Marauder'ların canı dörtte bir artar, 500'den 625'e."
+"Marauder ve Scorpion tankları yüzde 25 daha fazla can kazanır ve Silah Tüccarından Veteran çıkar."
 END
 
 SCIENCE:ToxinTalent8A
@@ -19682,7 +19682,7 @@ SCIENCE:ToxinTalent8B
 END
 
 CONTROLBAR:ToolTipToxinTalent8B
-"SCUD Rampaları yüzde 15 daha hızlı gider, canları dörtte bir artar, 180'den 225'e."
+"Scud Fırlatıcıları yüzde 25 can ve yüzde 15 hız kazanır, Silah Tüccarından Veteran çıkar."
 END
 
 SCIENCE:ToxinTalent10A
@@ -19698,7 +19698,7 @@ SCIENCE:ToxinTalent10B
 END
 
 CONTROLBAR:ToolTipToxinTalent10B
-"Toksin Traktörleri Silah Tüccarından tecrübeli çıkar."
+"Toxin Tractor ve Marauder araçları Silah Tüccarından Elit olarak çıkar."
 END
 
 SCIENCE:DemolitionTalent7A
@@ -19706,7 +19706,7 @@ SCIENCE:DemolitionTalent7A
 END
 
 CONTROLBAR:ToolTipDemolitionTalent7A
-"Savaş Motorlarının canı dörtte bir artar, 100'den 125'e."
+"Combat Cycle yüzde 25 can kazanır; Combat Cycle ve Technical araçları fabrikadan Veteran çıkar."
 END
 
 SCIENCE:DemolitionTalent7B
@@ -19722,7 +19722,7 @@ SCIENCE:DemolitionTalent8A
 END
 
 CONTROLBAR:ToolTipDemolitionTalent8A
-"Patlayıcı Tuzaklar yarı fiyatına çıkar, 200 yerine 100, Hurda İnşaat ile 80. Bir Komuta Merkezi, Kışla, Silah Tüccarı ya da İşçi ayakta kaldıkça sürer."
+"Demo Tuzakları yüzde 50 ucuza kurulur; Teröristler 40 can kazanır ve Kışladan Veteran çıkar."
 END
 
 SCIENCE:DemolitionTalent8B
@@ -19730,7 +19730,7 @@ SCIENCE:DemolitionTalent8B
 END
 
 CONTROLBAR:ToolTipDemolitionTalent8B
-"Roketli Ciplerin canı yüzde 30 artar, 120'den 156'ya."
+"Rocket Buggy ve Quad Cannon araçları yüzde 30 daha fazla can kazanır ve Silah Tüccarından Veteran çıkar."
 END
 
 SCIENCE:DemolitionTalent10A
@@ -19746,7 +19746,7 @@ SCIENCE:DemolitionTalent10B
 END
 
 CONTROLBAR:ToolTipDemolitionTalent10B
-"SCUD Rampaları Silah Tüccarından tecrübeli çıkar."
+"Scud Fırlatıcıları ve Rocket Buggy araçları Silah Tüccarından Elit olarak çıkar."
 END
 
 SCIENCE:StealthTalent7A
@@ -19754,7 +19754,7 @@ SCIENCE:StealthTalent7A
 END
 
 CONTROLBAR:ToolTipStealthTalent7A
-"Jarmen Kell'in canı yüzde 30 artar, 200'den 260'a."
+"Jarmen Kell, Hijacker ve Rebel piyadeleri yüzde 30 can kazanır ve Kışladan Veteran çıkar."
 END
 
 SCIENCE:StealthTalent7B
@@ -19762,7 +19762,7 @@ SCIENCE:StealthTalent7B
 END
 
 CONTROLBAR:ToolTipStealthTalent7B
-"Silahlı Pikapların canı beşte bir artar, 180'den 216'ya. Roketli Ciplerinki 120'den 144'e."
+"Technical ve Rocket Buggy araçları yüzde 20 daha fazla can kazanır ve Silah Tüccarından Veteran çıkar."
 END
 
 SCIENCE:StealthTalent8A
@@ -19778,7 +19778,7 @@ SCIENCE:StealthTalent8B
 END
 
 CONTROLBAR:ToolTipStealthTalent8B
-"Bomba Kamyonları yüzde 15 daha hızlı gider, canları dörtte bir artar, 220'den 275'e."
+"Bomb Truck yüzde 25 can ve yüzde 15 hız, Quad Cannon yüzde 25 daha fazla can kazanır."
 END
 
 SCIENCE:StealthTalent10A
@@ -19794,7 +19794,7 @@ SCIENCE:StealthTalent10B
 END
 
 CONTROLBAR:ToolTipStealthTalent10B
-"GPS Karıştırıcı birlikleri yarısı kadar daha uzağa saklar, 100 yerine 150, hedef çemberi de büyür."
+"GPS Karıştırıcı yüzde 50 daha geniş alanı gizler; Quad Cannon ve Rocket Buggy araçları Elit olarak çıkar."
 END
 
 GUI:PlayerMapDiffers
@@ -20491,15 +20491,15 @@ SCIENCE:ChinaTalent6AShort
 END
 
 SCIENCE:ChinaTalent6BShort
-"Askerler yüzde 20 ucuz"
+"Piyade -%25, araç -%10"
 END
 
 SCIENCE:ChinaTalent7AShort
-"Battlemaster'lar daha sağlam"
+"Battlemaster & Overlord +%20-25 can"
 END
 
 SCIENCE:ChinaTalent7BShort
-"Gatling Tankları daha sağlam"
+"Gattling & Dragon +%25 can + tamir"
 END
 
 SCIENCE:ChinaTalent8AShort
@@ -20507,7 +20507,7 @@ SCIENCE:ChinaTalent8AShort
 END
 
 SCIENCE:ChinaTalent8BShort
-"Toplar sağlam, hızlı"
+"Inferno & Nuke Topu +can, Veteran"
 END
 
 SCIENCE:ChinaTalent9AShort
@@ -20519,7 +20519,7 @@ SCIENCE:ChinaTalent9BShort
 END
 
 SCIENCE:ChinaTalent10AShort
-"Overlordlar tecrübeli çıkar"
+"Overlord'lar Elit doğar"
 END
 
 SCIENCE:ChinaTalent10BShort
@@ -20531,7 +20531,7 @@ SCIENCE:TankTalent7AShort
 END
 
 SCIENCE:TankTalent7BShort
-"Ejder ve Gatling daha sağlam"
+"Dragon & Gattling +%25 can, Veteran"
 END
 
 SCIENCE:TankTalent8AShort
@@ -20539,7 +20539,7 @@ SCIENCE:TankTalent8AShort
 END
 
 SCIENCE:TankTalent8BShort
-"Battlemaster'lar daha sağlam"
+"Battlemaster +%20 can ve Elit"
 END
 
 SCIENCE:TankTalent10AShort
@@ -20551,11 +20551,11 @@ SCIENCE:TankTalent10BShort
 END
 
 SCIENCE:InfantryTalent7AShort
-"Minigun Erleri hızlı koşar"
+"Minigunner +%20 hız ve +%25 can"
 END
 
 SCIENCE:InfantryTalent7BShort
-"Tank Avcıları daha sağlam"
+"Tank Hunter +%25 can ve Elit"
 END
 
 SCIENCE:InfantryTalent8AShort
@@ -20563,7 +20563,7 @@ SCIENCE:InfantryTalent8AShort
 END
 
 SCIENCE:InfantryTalent8BShort
-"Taşıyıcılar sağlam, hızlı"
+"Troop Crawler & Helix +%25-30 can"
 END
 
 SCIENCE:InfantryTalent10AShort
@@ -20579,7 +20579,7 @@ SCIENCE:NukeTalent7AShort
 END
 
 SCIENCE:NukeTalent7BShort
-"Nükleer Toplar daha sağlam"
+"Nuke Topu +%30, Battlemaster +%20 can"
 END
 
 SCIENCE:NukeTalent8AShort
@@ -20587,7 +20587,7 @@ SCIENCE:NukeTalent8AShort
 END
 
 SCIENCE:NukeTalent8BShort
-"MiG'ler daha sağlam"
+"MiG & Helix +%25-30 can + tamir"
 END
 
 SCIENCE:NukeTalent10AShort
@@ -20595,7 +20595,7 @@ SCIENCE:NukeTalent10AShort
 END
 
 SCIENCE:NukeTalent10BShort
-"Overlord kendini onarır"
+"Overlord & Battlemaster kendi tamir"
 END
 
 SCIENCE:AmericaTalent6AShort
@@ -20603,7 +20603,7 @@ SCIENCE:AmericaTalent6AShort
 END
 
 SCIENCE:AmericaTalent6BShort
-"Daha hızlı tecrübe"
+"Piyade & bina -%15, +%100 XP"
 END
 
 SCIENCE:AmericaTalent9AShort
@@ -20619,7 +20619,7 @@ SCIENCE:USATalent7AShort
 END
 
 SCIENCE:USATalent7BShort
-"Ranger'lar daha sağlam"
+"Ranger & Füze Sav. +%25 can, Veteran"
 END
 
 SCIENCE:USATalent8AShort
@@ -20627,7 +20627,7 @@ SCIENCE:USATalent8AShort
 END
 
 SCIENCE:USATalent8BShort
-"Comanche, Raptor sağlam"
+"Uçaklar +%20-25 can + kendi tamir"
 END
 
 SCIENCE:USATalent10AShort
@@ -20639,11 +20639,11 @@ SCIENCE:USATalent10BShort
 END
 
 SCIENCE:SuperweaponTalent7AShort
-"Aurora Alpha daha sağlam"
+"Aurora Alpha +%25 can ve Veteran"
 END
 
 SCIENCE:SuperweaponTalent7BShort
-"Humvee, Avenger sağlam"
+"Humvee & Avenger +%25 can, Veteran"
 END
 
 SCIENCE:SuperweaponTalent8AShort
@@ -20651,15 +20651,15 @@ SCIENCE:SuperweaponTalent8AShort
 END
 
 SCIENCE:SuperweaponTalent8BShort
-"Tomahawk'lar sağlam, hızlı"
+"Tomahawk +%25 can, +%15 hız, Veteran"
 END
 
 SCIENCE:SuperweaponTalent10AShort
-"Süper silahlar yüzde 25 ucuz"
+"Süper silahlar %15 ucuz"
 END
 
 SCIENCE:SuperweaponTalent10BShort
-"Savunmalar hızlı onarılır"
+"Hızlı kule tamiri + birim tamiri"
 END
 
 SCIENCE:LaserTalent7AShort
@@ -20667,7 +20667,7 @@ SCIENCE:LaserTalent7AShort
 END
 
 SCIENCE:LaserTalent7BShort
-"Avenger'lar daha sağlam"
+"Avenger & Humvee +%25 can, Veteran"
 END
 
 SCIENCE:LaserTalent8AShort
@@ -20675,11 +20675,11 @@ SCIENCE:LaserTalent8AShort
 END
 
 SCIENCE:LaserTalent8BShort
-"Lazer Tankları hızlı gider"
+"Lazer Tank +%15 hız + kendi tamir"
 END
 
 SCIENCE:LaserTalent10AShort
-"Lazer Tankı tecrübeli çıkar"
+"Lazer Tankları Elit doğar"
 END
 
 SCIENCE:LaserTalent10BShort
@@ -20687,11 +20687,11 @@ SCIENCE:LaserTalent10BShort
 END
 
 SCIENCE:AirForceTalent7AShort
-"Comanche'lar daha sağlam"
+"Stealth Comanche +%25 can, Veteran"
 END
 
 SCIENCE:AirForceTalent7BShort
-"King Raptor'lar sağlam"
+"King Raptor +%20, Aurora +%30 can"
 END
 
 SCIENCE:AirForceTalent8AShort
@@ -20699,11 +20699,11 @@ SCIENCE:AirForceTalent8AShort
 END
 
 SCIENCE:AirForceTalent8BShort
-"Chinook'lar sağlam, hızlı"
+"Combat Chinook +%25 can, hız, Vet"
 END
 
 SCIENCE:AirForceTalent10AShort
-"King Raptor tecrübeli çıkar"
+"King Raptor & Comanche Elit doğar"
 END
 
 SCIENCE:AirForceTalent10BShort
@@ -20715,15 +20715,15 @@ SCIENCE:GLATalent6AShort
 END
 
 SCIENCE:GLATalent6BShort
-"Piyade daha hızlı koşar"
+"Birimler -%15, piyade +%15 hız"
 END
 
 SCIENCE:GLATalent7AShort
-"Pikap ve Cipler hızlı"
+"Technical & Buggy +%15 hız, +%25 can"
 END
 
 SCIENCE:GLATalent7BShort
-"RPG Askerleri sağlam"
+"RPG & Rebel +%25 can, Veteran"
 END
 
 SCIENCE:GLATalent8AShort
@@ -20731,7 +20731,7 @@ SCIENCE:GLATalent8AShort
 END
 
 SCIENCE:GLATalent8BShort
-"Scorpion, Marauder sağlam"
+"Scorpion & Marauder +%20 can + tamir"
 END
 
 SCIENCE:GLATalent9AShort
@@ -20747,7 +20747,7 @@ SCIENCE:GLATalent10AShort
 END
 
 SCIENCE:GLATalent10BShort
-"Marauder'lar tecrübeli çıkar"
+"Marauder & Scorpion Elit doğar"
 END
 
 SCIENCE:ToxinTalent7AShort
@@ -20755,7 +20755,7 @@ SCIENCE:ToxinTalent7AShort
 END
 
 SCIENCE:ToxinTalent7BShort
-"Marauder'lar daha sağlam"
+"Marauder & Scorpion +%25 can, Vet"
 END
 
 SCIENCE:ToxinTalent8AShort
@@ -20763,7 +20763,7 @@ SCIENCE:ToxinTalent8AShort
 END
 
 SCIENCE:ToxinTalent8BShort
-"SCUD Rampası sağlam, hızlı"
+"Scud Fırlatıcı +%25 can, hız, Vet"
 END
 
 SCIENCE:ToxinTalent10AShort
@@ -20771,11 +20771,11 @@ SCIENCE:ToxinTalent10AShort
 END
 
 SCIENCE:ToxinTalent10BShort
-"Traktörler tecrübeli çıkar"
+"Toxin Tractor & Marauder Elit doğar"
 END
 
 SCIENCE:DemolitionTalent7AShort
-"Savaş Motorları sağlam"
+"Combat Cycle & Technical +can, Vet"
 END
 
 SCIENCE:DemolitionTalent7BShort
@@ -20783,11 +20783,11 @@ SCIENCE:DemolitionTalent7BShort
 END
 
 SCIENCE:DemolitionTalent8AShort
-"Tuzaklar yarı fiyatına"
+"Demo Tuzağı -%50, Terörist +can/Vet"
 END
 
 SCIENCE:DemolitionTalent8BShort
-"Roketli Cipler sağlam"
+"Buggy & Quad +%30 can, Veteran"
 END
 
 SCIENCE:DemolitionTalent10AShort
@@ -20795,15 +20795,15 @@ SCIENCE:DemolitionTalent10AShort
 END
 
 SCIENCE:DemolitionTalent10BShort
-"Rampalar tecrübeli çıkar"
+"Scud & Rocket Buggy Elit doğar"
 END
 
 SCIENCE:StealthTalent7AShort
-"Jarmen Kell daha sağlam"
+"Jarmen, Hijacker & Rebel +can, Vet"
 END
 
 SCIENCE:StealthTalent7BShort
-"Pikap ve Cipler sağlam"
+"Technical & Buggy +%20 can, Veteran"
 END
 
 SCIENCE:StealthTalent8AShort
@@ -20811,7 +20811,7 @@ SCIENCE:StealthTalent8AShort
 END
 
 SCIENCE:StealthTalent8BShort
-"Kamyonlar sağlam, hızlı"
+"Bomb Truck & Quad +%25 can, hız"
 END
 
 SCIENCE:StealthTalent10AShort
@@ -20819,7 +20819,7 @@ SCIENCE:StealthTalent10AShort
 END
 
 SCIENCE:StealthTalent10BShort
-"Karıştırıcı geniş saklar"
+"GPS +%50 alan, Quad & Buggy Elit"
 END
 
 GUI:HudLayout2

@@ -4108,6 +4108,194 @@ struct FeedHit
 };
 static std::vector< FeedHit > theFeedHits;
 
+//-------------------------------------------------------------------------------------------------
+// World-space ability callout pills over units when they activate a skill or special power.
+//-------------------------------------------------------------------------------------------------
+struct UnitAbilityPopup
+{
+	ObjectID unitID;
+	Coord3D lastPos;
+	const SpecialPowerTemplate *power;
+	UnicodeString label;
+	const Image *icon;
+	Color ownerColor;
+	UnsignedInt bornMs;
+	DisplayString *text;
+};
+static std::vector< UnitAbilityPopup > theUnitAbilityPopups;
+static const UnsignedInt UNIT_ABILITY_POPUP_MS = 2400;
+static const UnsignedInt UNIT_ABILITY_FADE_MS = 650;
+static const UnsignedInt UNIT_ABILITY_DEDUP_MS = 900;
+
+static void clearUnitAbilityPopups( void )
+{
+	for( size_t i = 0; i < theUnitAbilityPopups.size(); ++i )
+		if( theUnitAbilityPopups[ i ].text != NULL )
+			TheDisplayStringManager->freeDisplayString( theUnitAbilityPopups[ i ].text );
+	theUnitAbilityPopups.clear();
+}
+
+static UnicodeString stripHotkeyAmpersand( const UnicodeString &src )
+{
+	UnicodeString out;
+	for( const WideChar *c = src.str(); *c != 0; ++c )
+		if( *c != L'&' )
+			out.concat( *c );
+	return out;
+}
+
+void InGameUI::noteUnitAbilityUsed( const Object *caster, const SpecialPowerTemplate *power )
+{
+	if( caster == NULL || power == NULL || TheControlBar == NULL )
+		return;
+	const Player *owner = caster->getControllingPlayer();
+	if( owner == NULL )
+		return;
+
+	// Extract everything needed on the logic thread, then defer client state mutation after tick.
+	const ObjectID id = caster->getID();
+	Coord3D pos;
+	caster->getHealthBoxPosition( pos );
+	if( LogicThread::defersEffects() )
+	{
+		LogicThread::callAfterTick( [=]() {
+			Object *live = TheGameLogic ? TheGameLogic->findObjectByID( id ) : NULL;
+			if( live != NULL )
+				noteUnitAbilityUsed( live, power );
+		} );
+		return;
+	}
+
+	UnicodeString label;
+	const Image *icon = NULL;
+	for( const CommandButton *btn = TheControlBar->getCommandButtons(); btn != NULL; btn = btn->getNext() )
+	{
+		if( btn->getSpecialPowerTemplate() == power )
+		{
+			if( !btn->getTextLabel().isEmpty() )
+				label = stripHotkeyAmpersand( TheGameText->fetch( btn->getTextLabel() ) );
+			icon = btn->getButtonImage();
+			if( !label.isEmpty() )
+				break;
+		}
+	}
+	if( label.isEmpty() )
+		return;
+
+	const UnsignedInt now = Clock_Milliseconds();
+	for( size_t i = 0; i < theUnitAbilityPopups.size(); ++i )
+	{
+		if( theUnitAbilityPopups[ i ].unitID == id && theUnitAbilityPopups[ i ].power == power &&
+				now - theUnitAbilityPopups[ i ].bornMs < UNIT_ABILITY_DEDUP_MS )
+		{
+			theUnitAbilityPopups[ i ].bornMs = now;
+			theUnitAbilityPopups[ i ].lastPos = pos;
+			return;
+		}
+	}
+
+	UnitAbilityPopup pop;
+	pop.unitID = id;
+	pop.lastPos = pos;
+	pop.power = power;
+	pop.label = label;
+	pop.icon = icon;
+	pop.ownerColor = Drawable_healthBarFillColor( clientPlayerColor( owner ) );
+	pop.bornMs = now;
+	pop.text = TheDisplayStringManager->newDisplayString();
+	if( pop.text != NULL )
+	{
+		pop.text->setFont( TheFontLibrary->getFont( getDrawableCaptionFontName(),
+			TheGlobalLanguageData->adjustFontSize( getDrawableCaptionPointSize() ), TRUE ) );
+		pop.text->setText( label );
+	}
+	if( theUnitAbilityPopups.size() >= 32 )
+	{
+		if( theUnitAbilityPopups.front().text != NULL )
+			TheDisplayStringManager->freeDisplayString( theUnitAbilityPopups.front().text );
+		theUnitAbilityPopups.erase( theUnitAbilityPopups.begin() );
+	}
+	theUnitAbilityPopups.push_back( pop );
+}
+
+static void drawUnitAbilityPopups( void )
+{
+	if( theUnitAbilityPopups.empty() || TheTacticalView == NULL || TheDisplay == NULL )
+		return;
+
+	const UnsignedInt now = Clock_Milliseconds();
+	const Int playerNdx = TheObserverCamera.getShroudPlayerIndex();
+	const Real uiScale = TheUIScale();
+
+	for( size_t i = 0; i < theUnitAbilityPopups.size(); )
+	{
+		UnitAbilityPopup &pop = theUnitAbilityPopups[ i ];
+		const UnsignedInt age = now - pop.bornMs;
+		if( age >= UNIT_ABILITY_POPUP_MS )
+		{
+			if( pop.text != NULL )
+				TheDisplayStringManager->freeDisplayString( pop.text );
+			theUnitAbilityPopups.erase( theUnitAbilityPopups.begin() + i );
+			continue;
+		}
+		++i;
+
+		Coord3D world = pop.lastPos;
+		if( Object *live = TheGameLogic ? TheGameLogic->findObjectByID( pop.unitID ) : NULL )
+		{
+			if( !live->isEffectivelyDead() )
+			{
+				live->getHealthBoxPosition( world );
+				pop.lastPos = world;
+			}
+		}
+
+		Int pCX, pCY;
+		ThePartitionManager->worldToCell( world.x, world.y, &pCX, &pCY );
+		if( ThePartitionManager->getShroudStatusForPlayer( playerNdx, pCX, pCY ) != CELLSHROUD_CLEAR )
+			continue;
+
+		ICoord2D screen;
+		if( !TheTacticalView->worldToScreen( &world, &screen ) || pop.text == NULL )
+			continue;
+
+		Int alpha = 255;
+		if( age > UNIT_ABILITY_POPUP_MS - UNIT_ABILITY_FADE_MS )
+			alpha = 255 - (Int)( 255 * (age - (UNIT_ABILITY_POPUP_MS - UNIT_ABILITY_FADE_MS)) / UNIT_ABILITY_FADE_MS );
+		if( alpha < 8 )
+			continue;
+
+		const Int rise = REAL_TO_INT( (14.0f + 22.0f * ((Real)age / (Real)UNIT_ABILITY_POPUP_MS)) * uiScale );
+		Int textW = 0, textH = 0;
+		pop.text->getSize( &textW, &textH );
+		const Int iconSize = (pop.icon != NULL) ? max( 12, REAL_TO_INT( 14.0f * uiScale ) ) : 0;
+		const Int padX = max( 4, REAL_TO_INT( 4.0f * uiScale ) );
+		const Int padY = max( 2, REAL_TO_INT( 2.0f * uiScale ) );
+		const Int accentW = max( 2, REAL_TO_INT( 2.0f * uiScale ) );
+		const Int gap = iconSize > 0 ? max( 3, REAL_TO_INT( 3.0f * uiScale ) ) : 0;
+		const Int boxH = max( textH, iconSize ) + padY * 2;
+		const Int boxW = accentW + padX + iconSize + gap + textW + padX;
+		const Int bx = screen.x - boxW / 2;
+		const Int by = screen.y - boxH - rise;
+
+		UnsignedByte r, g, b, a;
+		GameGetColorComponents( pop.ownerColor, &r, &g, &b, &a );
+		const Int bgAlpha = (alpha * 205) / 255;
+		TheDisplay->drawFillRect( bx, by, boxW, boxH, GameMakeColor( 10, 12, 16, bgAlpha ) );
+		TheDisplay->drawFillRect( bx, by, accentW, boxH, GameMakeColor( r, g, b, alpha ) );
+		TheDisplay->drawOpenRect( bx, by, boxW, boxH, 1.0f, GameMakeColor( r, g, b, (alpha * 140) / 255 ) );
+
+		Int cx = bx + accentW + padX;
+		if( pop.icon != NULL )
+		{
+			const Int iy = by + (boxH - iconSize) / 2;
+			TheDisplay->drawImage( pop.icon, cx, iy, cx + iconSize, iy + iconSize, GameMakeColor( 255, 255, 255, alpha ) );
+			cx += iconSize + gap;
+		}
+		pop.text->draw( cx, by + (boxH - textH) / 2, GameMakeColor( 255, 240, 180, alpha ), GameMakeColor( 0, 0, 0, alpha ) );
+	}
+}
+
 void InGameUI::powerUsedMessage( const Player *owner, const UnicodeString &power, const Coord3D *at )
 {
 	if( !localPlayerWatching() || owner == NULL || at == NULL || power.isEmpty() )
@@ -14436,14 +14624,14 @@ struct ConsoleHit
 	Int arg;
 };
 static std::vector< ConsoleHit > theConsoleHits;
-static IRegion2D theConsoleBlock[ 4 ];			///< radar, board, card: a press on any is the HUD's
+static IRegion2D theConsoleBlock[ 6 ];			///< radar, board, card, dropdown, top header, unit inspector: a press on any is the HUD's
 static Int theConsoleOrder[ MAX_PLAYER_COUNT ];	///< the player indices in the board's order, for prev and next
 static Int theConsoleOrderCount = 0;
 
 static void forgetConsole( void )
 {
 	theConsoleHits.clear();
-	for( Int each = 0; each < 4; each++ )
+	for( Int each = 0; each < 6; each++ )
 		theConsoleBlock[ each ] = noHudTab();
 	theConsoleShown = FALSE;
 }
@@ -15292,6 +15480,309 @@ static void drawObsStandings( const ObsMap &m, const IRegion2D &well, const std:
 	* panel, an open dropdown's list over all of it and the hovered key's tooltip on the radar's ledge.  See the
 	* section's head.  The right box steps away while the Tab screen is up: that lists every seat with more. */
 //-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+// Top-center broadcast match header bar: 2-team / 1v1 head-to-head scoreboard with team colours,
+// cash, income, army value, kills, centre match clock + speed/vision/camera strip and army balance
+// tug-of-war bar; falls back to a compact broadcast ticker pill on 3+ team / FFA matches.
+//-------------------------------------------------------------------------------------------------
+static IRegion2D drawObserverBroadcastHeader( const ObsMap &m, const std::vector< ConsoleSeat > &seats,
+	Bool teamed, Int teamCount, const Int *teamSize )
+{
+	using namespace DirectStrikeTheme;
+	const Int screenW = TheDisplay->getWidth();
+	const Int topY = m.S( 8 );
+
+	// Collect distinct active sides (either 2 teams or 2 players in 1v1).
+	struct SideSummary
+	{
+		UnicodeString name;
+		Color color;
+		Int cash;
+		Int income;
+		Int army;
+		Int kills;
+		Bool unlimited;
+		const Player *leadPlayer;
+	};
+	std::vector< SideSummary > sides;
+	if( teamed )
+	{
+		for( Int t = 0; t < teamCount; ++t )
+		{
+			if( teamSize[ t ] <= 0 )
+				continue;
+			SideSummary s;
+			s.color = Drawable_healthBarFillColor( consoleTeamColour( t ) );
+			s.cash = s.income = s.army = s.kills = 0;
+			s.unlimited = FALSE;
+			s.leadPlayer = NULL;
+			for( size_t i = 0; i < seats.size(); ++i )
+			{
+				if( seats[ i ].stats->team != t )
+					continue;
+				if( s.leadPlayer == NULL )
+					s.leadPlayer = seats[ i ].player;
+				s.cash += seats[ i ].stats->cash;
+				s.income += seats[ i ].stats->income;
+				s.army += seats[ i ].stats->army;
+				s.kills += seats[ i ].stats->kills;
+				if( seats[ i ].stats->unlimited )
+					s.unlimited = TRUE;
+			}
+			s.name.format( u"TEAM %d", t + 1 );
+			sides.push_back( s );
+		}
+	}
+	else
+	{
+		for( size_t i = 0; i < seats.size(); ++i )
+		{
+			SideSummary s;
+			s.name = seats[ i ].player->getPlayerDisplayName();
+			s.color = Drawable_healthBarFillColor( rackColour( seats[ i ].player ) );
+			s.cash = seats[ i ].stats->cash;
+			s.income = seats[ i ].stats->income;
+			s.army = seats[ i ].stats->army;
+			s.kills = seats[ i ].stats->kills;
+			s.unlimited = seats[ i ].stats->unlimited;
+			s.leadPlayer = seats[ i ].player;
+			sides.push_back( s );
+		}
+	}
+
+	UnicodeString clockText;
+	clockText.translate( AsciiString( spectatorClock( TheGameLogic->getFrame() ).c_str() ) );
+	const ObserverCameraMode camMode = TheObserverCamera.getMode();
+	const WideChar *camTag = (camMode == OBSERVER_CAMERA_FREE) ? u"FREE" : (camMode == OBSERVER_CAMERA_PLAYER) ? u"PLR" : u"AUTO";
+	const Int vision = TheObserverCamera.isFogOn() ? ( theConsoleVision == 1 ? 1 : 2 ) : 0;
+	const WideChar *visTag = (vision == 0) ? u"ALL" : (vision == 1) ? u"TEAM" : u"PLR";
+	UnicodeString statusLine;
+	statusLine.format( u"%s · %s", visTag, camTag );
+
+	if( sides.size() == 2 )
+	{
+		const Int barW = min( screenW - m.S( 40 ), m.S( 780 ) );
+		const Int barH = m.S( 58 );
+		const Int tugH = max( 4, m.S( 5 ) );
+		const Int x0 = (screenW - barW) / 2;
+		const Int x1 = x0 + barW;
+		const Int y0 = topY;
+		const Int y1 = y0 + barH;
+		const Int hubW = m.S( 138 );
+		const Int hubX0 = (screenW - hubW) / 2;
+		const Int hubX1 = hubX0 + hubW;
+		const Int accentW = max( 4, m.S( 5 ) );
+
+		// Main dark broadcast frame + subtle metallic border
+		obsFill( x0, y0, x1, y1 + tugH, GameMakeColor( 12, 15, 20, 222 ) );
+		TheDisplay->drawOpenRect( x0, y0, barW, barH + tugH, 1.0f, GameMakeColor( 95, 108, 126, 200 ) );
+		// Center hub darker inset with subtle gold top rule
+		obsFill( hubX0, y0 + 1, hubX1, y1, GameMakeColor( 7, 9, 13, 240 ) );
+		obsFill( hubX0, y0 + 1, hubX1, y0 + max( 2, m.S( 2 ) ), TEXT_GOLD );
+		obsFill( hubX0, y0 + 1, hubX0 + 1, y1, GameMakeColor( 70, 80, 95, 180 ) );
+		obsFill( hubX1 - 1, y0 + 1, hubX1, y1, GameMakeColor( 70, 80, 95, 180 ) );
+
+		// Center clock & vision/camera status
+		drawText( clockText, font( 22 ), screenW / 2, y0 + m.S( 4 ), m.S( 30 ), TEXT_WHITE, 0 );
+		drawText( statusLine, font( 12 ), screenW / 2, y0 + m.S( 35 ), m.S( 18 ), TEXT_GREY, 0 );
+
+		// Left and Right sides
+		GameFont *nameFont = font( 16 );
+		GameFont *statFont = font( 13 );
+		for( Int s = 0; s < 2; ++s )
+		{
+			const SideSummary &side = sides[ s ];
+			const Bool left = (s == 0);
+			const Int sx0 = left ? x0 + accentW + m.S( 10 ) : hubX1 + m.S( 10 );
+			const Int sx1 = left ? hubX0 - m.S( 10 ) : x1 - accentW - m.S( 10 );
+			if( left )
+				obsFill( x0 + 1, y0 + 1, x0 + 1 + accentW, y1, side.color );
+			else
+				obsFill( x1 - 1 - accentW, y0 + 1, x1 - 1, y1, side.color );
+
+			// Top row: Name (clickable to follow lead player)
+			drawText( side.name, nameFont, left ? sx0 : sx1, y0 + m.S( 4 ), m.S( 24 ), side.color, left ? -1 : 1 );
+			if( side.leadPlayer != NULL )
+			{
+				const IRegion2D hitR = ObsMap::box( left ? x0 : hubX1, y0, left ? hubX0 : x1, y1 );
+				const ConsoleHit hit = { hitR, CON_PICK, side.leadPlayer->getPlayerIndex() };
+				theConsoleHits.push_back( hit );
+			}
+
+			// Bottom row: Cash | Income | Army | Kills
+			UnicodeString cashStr = side.unlimited ? UnicodeString( u"∞" ) : broadcastNumber( "$", side.cash );
+			UnicodeString incStr = broadcastNumber( "+$", side.income );
+			incStr.concat( u"/m" );
+			UnicodeString armyStr = broadcastNumber( "A:", side.army );
+			UnicodeString killStr;
+			killStr.format( u"K:%d", side.kills );
+			UnicodeString statsLine;
+			if( left )
+				statsLine.format( u"%s   %s   %s   %s", cashStr.str(), incStr.str(), armyStr.str(), killStr.str() );
+			else
+				statsLine.format( u"%s   %s   %s   %s", killStr.str(), armyStr.str(), incStr.str(), cashStr.str() );
+			drawText( statsLine, statFont, left ? sx0 : sx1, y0 + m.S( 31 ), m.S( 22 ), TEXT_WHITE, left ? -1 : 1 );
+		}
+
+		// Bottom Army Power Tug-of-War Bar
+		const Int totalArmy = max( 0, sides[ 0 ].army ) + max( 0, sides[ 1 ].army );
+		const Int splitX = (totalArmy > 0)
+			? (x0 + 1 + (barW - 2) * max( 0, sides[ 0 ].army ) / totalArmy)
+			: (screenW / 2);
+		obsFill( x0 + 1, y1, splitX, y1 + tugH - 1, sides[ 0 ].color );
+		obsFill( splitX, y1, x1 - 1, y1 + tugH - 1, sides[ 1 ].color );
+		obsFill( screenW / 2 - 1, y1 - 1, screenW / 2 + 1, y1 + tugH, TEXT_WHITE );
+
+		return ObsMap::box( x0, y0, x1, y1 + tugH );
+	}
+
+	// FFA / 3+ teams: compact broadcast ticker pill
+	Int alive = 0;
+	for( size_t i = 0; i < seats.size(); ++i )
+		if( !seats[ i ].out )
+			++alive;
+	const Int pillW = m.S( 300 );
+	const Int pillH = m.S( 34 );
+	const Int x0 = (screenW - pillW) / 2;
+	const Int y0 = topY;
+	obsFill( x0, y0, x0 + pillW, y0 + pillH, GameMakeColor( 12, 15, 20, 220 ) );
+	obsFill( x0, y0, x0 + pillW, y0 + max( 2, m.S( 2 ) ), TEXT_GOLD );
+	TheDisplay->drawOpenRect( x0, y0, pillW, pillH, 1.0f, GameMakeColor( 95, 108, 126, 200 ) );
+	UnicodeString ticker;
+	ticker.format( u"%s   ·   %s   ·   %d/%d", clockText.str(), statusLine.str(), alive, (Int)seats.size() );
+	drawText( ticker, font( 15 ), screenW / 2, y0 + m.S( 2 ), pillH - m.S( 2 ), TEXT_WHITE, 0 );
+	return ObsMap::box( x0, y0, x0 + pillW, y0 + pillH );
+}
+
+//-------------------------------------------------------------------------------------------------
+// Observer Selected-Unit Inspector Card: shown when a single unit/building is selected, displaying
+// portrait, name, owner, veterancy stars, crisp numeric HP bar, cost, and all active upgrades.
+//-------------------------------------------------------------------------------------------------
+static IRegion2D drawObserverSelectedUnitCard( const ObsMap &m, const Drawable *draw, Bool panelOpen )
+{
+	using namespace DirectStrikeTheme;
+	if( draw == NULL )
+		return noHudTab();
+	const Object *obj = draw->getObject();
+	if( obj == NULL || obj->isEffectivelyDead() )
+		return noHudTab();
+
+	const ThingTemplate *thing = obj->getTemplate();
+	Player *owner = obj->getControllingPlayer();
+	const Color ownerCol = owner != NULL ? Drawable_healthBarFillColor( clientPlayerColor( owner ) ) : TEXT_GOLD;
+
+	// Collect active upgrades (object + player research for observer).
+	const UpgradeTemplate *upgrades[ MAX_UPGRADE_CAMEO_UPGRADES ];
+	Int upgradeCount = 0;
+	if( TheUpgradeCenter != NULL && thing != NULL )
+	{
+		for( Int u = 0; u < MAX_UPGRADE_CAMEO_UPGRADES; ++u )
+		{
+			const AsciiString name = thing->getUpgradeCameoName( u );
+			if( name.isEmpty() )
+				continue;
+			const UpgradeTemplate *ut = TheUpgradeCenter->findUpgrade( name );
+			if( ut == NULL || ut->getButtonImage() == NULL )
+				continue;
+			if( obj->hasUpgrade( ut ) || ( owner != NULL && owner->hasUpgradeComplete( ut ) ) )
+				upgrades[ upgradeCount++ ] = ut;
+		}
+	}
+
+	const Int screenW = TheDisplay->getWidth();
+	const Int screenH = TheDisplay->getHeight();
+	const Int cardW = m.S( 360 );
+	const Int upgRowH = upgradeCount > 0 ? m.S( 34 ) : 0;
+	const Int cardH = m.S( 88 ) + upgRowH;
+	const Int x0 = (screenW - cardW) / 2;
+	const Int bottomPad = panelOpen ? m.S( 236 ) : m.S( 16 );
+	const Int y0 = max( m.S( 80 ), screenH - bottomPad - cardH );
+	const Int x1 = x0 + cardW;
+	const Int y1 = y0 + cardH;
+
+	// Card frame with owner-coloured top accent bar
+	obsFill( x0, y0, x1, y1, GameMakeColor( 12, 15, 20, 228 ) );
+	obsFill( x0, y0, x1, y0 + max( 3, m.S( 3 ) ), ownerCol );
+	TheDisplay->drawOpenRect( x0, y0, cardW, cardH, 1.0f, GameMakeColor( 95, 108, 126, 200 ) );
+
+	// Portrait cameo
+	const Int pad = m.S( 10 );
+	const Int portSize = m.S( 64 );
+	const IRegion2D portR = ObsMap::box( x0 + pad, y0 + m.S( 12 ), x0 + pad + portSize, y0 + m.S( 12 ) + portSize );
+	obsSlot( portR, thing != NULL ? thing->getButtonImage() : NULL, FALSE, ownerCol );
+
+	// Veterancy stars along portrait bottom
+	const Int vet = (Int)obj->getVeterancyLevel();
+	const Image *star = art( OBS_ICON_STAR );
+	for( Int s = 0; s < vet && s < 3 && star != NULL; ++s )
+	{
+		const Int ss = m.S( 14 );
+		const Int sx = portR.lo.x + m.S( 4 ) + s * m.S( 16 );
+		const Int sy = portR.hi.y - ss - m.S( 2 );
+		TheDisplay->drawImage( star, sx, sy, sx + ss, sy + ss, TEXT_GOLD );
+	}
+
+	// Right column: Unit name, owner + cost, HP bar with numeric HP/MaxHP
+	const Int tx0 = portR.hi.x + m.S( 12 );
+	const Int tx1 = x1 - pad;
+	const UnicodeString unitName = thing != NULL ? thing->getDisplayName() : UnicodeString::TheEmptyString;
+	drawText( unitName, font( 16 ), tx0, y0 + m.S( 10 ), m.S( 22 ), TEXT_WHITE );
+
+	UnicodeString subLine;
+	if( owner != NULL )
+	{
+		subLine = owner->getPlayerDisplayName();
+		const Int cost = thing != NULL ? thing->calcCostToBuild( owner ) : 0;
+		if( cost > 0 )
+		{
+			UnicodeString costStr;
+			costStr.format( u"  ·  $%d", cost );
+			subLine.concat( costStr );
+		}
+	}
+	drawText( subLine, font( 12 ), tx0, y0 + m.S( 32 ), m.S( 18 ), ownerCol );
+
+	// HP bar with exact numeric HP / MaxHP
+	const BodyModuleInterface *body = obj->getBodyModule();
+	const Real hp = body != NULL ? body->getHealth() : 0.0f;
+	const Real maxHp = body != NULL ? body->getMaxHealth() : 0.0f;
+	const Real ratio = maxHp > 0.0f ? max( 0.0f, min( 1.0f, hp / maxHp ) ) : 0.0f;
+	const Int barY0 = y0 + m.S( 54 );
+	const Int barH = m.S( 18 );
+	const Int barW = tx1 - tx0;
+	Color hpCol = TEXT_GREEN;
+	if( ratio < 0.35f )
+		hpCol = TEXT_RED;
+	else if( ratio < 0.65f )
+		hpCol = GameMakeColor( 245, 200, 40, 255 );
+	obsFill( tx0, barY0, tx1, barY0 + barH, GameMakeColor( 24, 26, 30, 240 ) );
+	const Int fillW = Drawable_healthBarFillWidth( barW - 2, hp, maxHp );
+	if( fillW > 0 )
+		obsFill( tx0 + 1, barY0 + 1, tx0 + 1 + fillW, barY0 + barH - 1, hpCol );
+	TheDisplay->drawOpenRect( tx0, barY0, barW, barH, 1.0f, GameMakeColor( 0, 0, 0, 245 ) );
+	UnicodeString hpText;
+	hpText.format( u"%d / %d", REAL_TO_INT( hp + 0.5f ), REAL_TO_INT( maxHp + 0.5f ) );
+	drawText( hpText, font( 12 ), tx0 + barW / 2, barY0, barH, TEXT_WHITE, 0 );
+
+	// Active Upgrades strip along bottom of card
+	if( upgradeCount > 0 )
+	{
+		const Int uy0 = y0 + m.S( 84 );
+		obsHair( x0 + pad, x1 - pad, uy0 - m.S( 3 ) );
+		const Int uSize = m.S( 26 );
+		const Int uGap = m.S( 5 );
+		Int ux = x0 + pad;
+		for( Int u = 0; u < upgradeCount && ux + uSize <= x1 - pad; ++u )
+		{
+			const IRegion2D ur = ObsMap::box( ux, uy0, ux + uSize, uy0 + uSize );
+			obsSlot( ur, upgrades[ u ]->getButtonImage(), FALSE, TEXT_GOLD );
+			ux += uSize + uGap;
+		}
+	}
+
+	return ObsMap::box( x0, y0, x1, y1 );
+}
+
 void InGameUI::drawObserverConsole( void )
 {
 	forgetConsole();
@@ -15468,12 +15959,25 @@ void InGameUI::drawObserverConsole( void )
 			drawObsRoster( m, m.atR( rb.well ), columns, tier, head, seats, picked );
 	}
 
+	// Top-center esports broadcast header bar
+	if( !tabOpen && n > 0 )
+		theConsoleBlock[ 4 ] = drawObserverBroadcastHeader( m, seats, teamed, teamCount, teamSize );
+
 	// the followed player's panel, beside the roster; the standings show his row and leave the middle clear
-	if( pickedSeat != NULL && !theStandingsOpen && !theConsoleHidden[ CON_MODULE_DOSSIER ] )
+	const Bool panelShown = pickedSeat != NULL && !theStandingsOpen && !theConsoleHidden[ CON_MODULE_DOSSIER ];
+	if( panelShown )
 	{
 		m.shift = boxShown ? ObsHud_panelShift( rightX0 ) : 0;
 		theConsoleBlock[ 2 ] = drawObserverPanel( m, *pickedSeat, m_superweapons[ pickedSeat->index ] );
 		m.shift = 0;
+	}
+
+	// Single-selection unit inspector card (shows HP, veterancy, active upgrades)
+	if( !tabOpen && getSelectCount() == 1 )
+	{
+		const DrawableList *sel = getAllSelectedDrawables();
+		if( sel != NULL && !sel->empty() )
+			theConsoleBlock[ 5 ] = drawObserverSelectedUnitCard( m, sel->front(), panelShown );
 	}
 
 	// an open dropdown's list over everything, the current entry lit, the one under the pointer brighter
@@ -16466,7 +16970,7 @@ Bool InGameUI::handleHudCellClick( const ICoord2D *mouse, Bool cancel )
 	}
 	const Bool listWasOpen = theDropOpen >= 0;
 	theDropOpen = -1;
-	for( Int each = 0; each < 4; each++ )
+	for( Int each = 0; each < 6; each++ )
 		if( inside( theConsoleBlock[ each ] ) )
 			return TRUE;
 	if( listWasOpen )
@@ -16548,6 +17052,7 @@ void InGameUI::drawFloatingText( void )
 		}
 
 	}
+	drawUnitAbilityPopups();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -16555,6 +17060,7 @@ void InGameUI::drawFloatingText( void )
 //-------------------------------------------------------------------------------------------------
 void InGameUI::clearFloatingText( void )
 {
+	clearUnitAbilityPopups();
 	FloatingTextData *ftd;
 	// loop through and draw all the texts
 	for(FloatingTextListIt it = m_floatingTextList.begin(); it != m_floatingTextList.end();)

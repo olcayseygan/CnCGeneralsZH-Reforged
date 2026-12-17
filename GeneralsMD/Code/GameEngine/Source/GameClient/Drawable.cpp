@@ -6502,12 +6502,55 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 				drawOwnCountdown( m_chargeTimeDisplayString,
 													ControlBar_secondsFromFrames( INT_TO_REAL( chargeFramesLeft ) ),
 													boxX, chargeY );
+				stackY = chargeY - 18;
 			}
 			else
 				freeOwnCountdown( m_chargeTimeDisplayString );
 		}
 		else
 			freeOwnCountdown( m_chargeTimeDisplayString );
+
+		// Single-selection upgrade icons above the unit: shows every active upgrade on this unit
+		// (object-level always; player research for observers, own units and allies, matching the HUD).
+		if( isSelected() && TheInGameUI != NULL && TheInGameUI->getSelectCount() == 1 && TheUpgradeCenter != NULL )
+		{
+			const ThingTemplate *thing = obj->getTemplate();
+			const Player *owner = obj->getControllingPlayer();
+			const Player *local = ThePlayerList != NULL ? ThePlayerList->getLocalPlayer() : NULL;
+			const Bool researchShown = owner != NULL && ( local == NULL || !local->isPlayerActive() || owner == local
+				|| local->getRelationship( owner->getDefaultTeam() ) == ALLIES );
+
+			const Image *icons[ MAX_UPGRADE_CAMEO_UPGRADES ];
+			Int iconCount = 0;
+			for( Int u = 0; thing != NULL && u < MAX_UPGRADE_CAMEO_UPGRADES; ++u )
+			{
+				const AsciiString upgradeName = thing->getUpgradeCameoName( u );
+				if( upgradeName.isEmpty() )
+					continue;
+				const UpgradeTemplate *ut = TheUpgradeCenter->findUpgrade( upgradeName );
+				if( ut == NULL || ut->getButtonImage() == NULL )
+					continue;
+				if( obj->hasUpgrade( ut ) || ( researchShown && owner->hasUpgradeComplete( ut ) ) )
+					icons[ iconCount++ ] = ut->getButtonImage();
+			}
+
+			if( iconCount > 0 )
+			{
+				const Real uiScale = TheUIScale();
+				const Int iconSize = max( 14, REAL_TO_INT( 15.0f * uiScale ) );
+				const Int gap = max( 2, REAL_TO_INT( 2.0f * uiScale ) );
+				const Int totalW = iconCount * iconSize + (iconCount - 1) * gap;
+				const Int startX = boxX + (boxW - totalW) / 2;
+				const Int topY = stackY - iconSize - 2;
+				for( Int u = 0; u < iconCount; ++u )
+				{
+					const Int ix = startX + u * (iconSize + gap);
+					TheDisplay->drawFillRect( ix - 1, topY - 1, iconSize + 2, iconSize + 2, GameMakeColor( 0, 0, 0, 230 ) );
+					TheDisplay->drawImage( icons[ u ], ix, topY, ix + iconSize, topY + iconSize );
+					TheDisplay->drawOpenRect( ix - 1, topY - 1, iconSize + 2, iconSize + 2, 1.0f, GameMakeColor( 235, 195, 70, 235 ) );
+				}
+			}
+		}
 
 	}  // end if
 

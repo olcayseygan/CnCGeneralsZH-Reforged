@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Skirmish AI spends large cash hoards instead of sitting on them
+
+Lower rungs (Medium and Hard) had surplus unit spending turned off altogether and a factory-cap bug blocked Medium from ever putting up a second production building, so a long match left them sitting on 50,000+ cash. Surplus spending now kicks in as a hoard-drain valve once cash piles past each rung's threshold (6k on Hard, 10k on Medium, 20k on Easy) without flattening normal early- and mid-game difficulty separation, while Brutal and above drain large hoards faster with deeper factory queues (up to 5–7) and parallel extra factories.
+
+Older replays with computer players may play out differently.
+
 ## Infantry no longer march onto salvage crates they cannot pick up
 
 Computer players used to send nearby infantry (Red Guards, Tank Hunters, Rebels, Rangers) onto salvage crates dropped by wrecks, even though salvage crates only accept vehicles. The infantry stood over the crates unable to claim them while stealing the pickup call from nearby vehicles. `salvageCrateCall` now checks whether the crate's collide module actually accepts the unit before sending it.

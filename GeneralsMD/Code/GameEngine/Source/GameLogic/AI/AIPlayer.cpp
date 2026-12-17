@@ -13518,9 +13518,18 @@ void AIPlayer::doSpending( void )
 			m_player->getPlayerIndex(), fortune, bank, keep));
 	// a share of the hoard past the target goes with it, since the surplus is a share of the income and
 	// a bank already piled up never came down (Medium ended 15 minutes on Twilight Flame on 60,000 to
-	// 180,000); the doctrine has the first call on all of it and the surplus units take the rest
+	// 180,000); the doctrine has the first call on all of it and the surplus units take the rest.
+	// Once a bank climbs past 15,000, drain it decisively so no seat sits on 50k+ idle cash.
+	Real drainShare = aiRatingLerp( m_rating, DOCTRINE_DRAIN );
+	if( runsOwnAI() && bank > 15000 )
+	{
+		const Real hoardDrain = (m_rating >= AI_RATING_BRUTAL) ? 0.50f :
+			(m_rating >= AI_RATING_HARD) ? 0.35f : 0.25f;
+		if( hoardDrain > drainShare )
+			drainShare = hoardDrain;
+	}
 	const Int budget = max( surplus, fortune );
-	trainSurplus( trainDoctrine( budget + REAL_TO_INT_FLOOR( aiRatingLerp( m_rating, DOCTRINE_DRAIN ) * INT_TO_REAL( bank - target ) ) ) );
+	trainSurplus( trainDoctrine( budget + REAL_TO_INT_FLOOR( drainShare * INT_TO_REAL( bank - target ) ) ) );
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -13732,7 +13741,9 @@ void AIPlayer::addProductionForQueues( void )
 	const Int bank = (Int)m_player->getMoney()->countMoney();
 	const Bool hasWarFactory = readFactoryLoad( m_player, KINDOF_FS_WARFACTORY ).finished > 0;
 	const Bool richHighSkill = runsOwnAI() && m_rating >= AI_RATING_BRUTAL && bank > 3 * bankTarget();
-	const Int richCap = (m_rating >= AI_RATING_INSANE) ? 8 : (m_rating >= AI_RATING_SAVAGE) ? 6 : (m_rating >= AI_RATING_VICIOUS) ? 5 : 4;
+	const Bool hugeHoard = runsOwnAI() && bank > 20000;
+	const Int richCap = ((m_rating >= AI_RATING_INSANE) ? 8 : (m_rating >= AI_RATING_SAVAGE) ? 6 : (m_rating >= AI_RATING_VICIOUS) ? 5 : 4)
+		+ (hugeHoard ? 2 : 0);
 	Object *dozer = NULL;
 	m_player->iterateObjects( findAnyDozer, &dozer );
 	if( dozer == NULL )
@@ -13744,15 +13755,19 @@ void AIPlayer::addProductionForQueues( void )
 		const FactoryLoad load = readFactoryLoad( m_player, PRODUCTION_KIND[ k ] );
 		if( load.finished == 0 )
 			continue;
-		if( runsOwnAI() && m_rating < AI_RATING_HARD && (load.finished >= 1 || bank < 12000) )
+		if( runsOwnAI() && m_rating < AI_RATING_HARD && (load.finished >= 2 || bank < 12000) )
 			continue;
-		if( runsOwnAI() && m_rating < AI_RATING_BRUTAL && load.finished >= 2 )
+		const Int hardCap = (bank > 15000) ? 3 : 2;
+		if( runsOwnAI() && m_rating < AI_RATING_BRUTAL && load.finished >= hardCap )
 			continue;
-		// Never spam extra Barracks before a War Factory stands, and cap forced Barracks at 2.
+		// Never spam extra Barracks before a War Factory stands, and cap forced Barracks at 2 (3 on huge hoard).
 		if( k == 1 && !hasWarFactory )
 			continue;
-		const Int kindCap = (k == 1) ? min( richCap, 2 ) : richCap;
-		const Bool forceExtra = richHighSkill && load.constructing == 0 && load.finished < kindCap;
+		const Int barracksCap = hugeHoard ? 3 : 2;
+		const Int kindCap = (k == 1) ? min( richCap, barracksCap ) : richCap;
+		const Bool hardHoardExtra = runsOwnAI() && m_rating >= AI_RATING_HARD && m_rating < AI_RATING_BRUTAL && bank > 15000 && load.constructing == 0 && load.finished < hardCap;
+		const Int maxConstructing = (richHighSkill && hugeHoard) ? 2 : 1;
+		const Bool forceExtra = (richHighSkill && load.constructing < maxConstructing && load.finished < kindCap) || hardHoardExtra;
 		if( !queueExtraFactory( dozer, PRODUCTION_KIND[ k ], forceExtra ) )
 			continue;
 		DEBUG_LOG(("AI ECONOMY frame %d player %d puts up another %s, %d standing, %d in the bank\n",
@@ -13772,13 +13787,40 @@ void AIPlayer::trainSurplus( Int budget )
 {
 	if( budget <= 0 )
 		return;
-	// Easy, Medium and Hard do not run the surplus-spam loop; Brutal spends 55%, Vicious 80%, Savage+ 100%.
-	if( runsOwnAI() && m_rating < AI_RATING_BRUTAL )
-		return;
-	if( runsOwnAI() && m_rating < AI_RATING_VICIOUS )
-		budget = (budget * 11) / 20;
-	else if( runsOwnAI() && m_rating < AI_RATING_SAVAGE )
-		budget = (budget * 4) / 5;
+	const Int curBank = (Int)m_player->getMoney()->countMoney();
+	// Below Brutal, surplus spending stays off at normal bank levels so difficulty separation holds,
+	// but kicks in as a hoard-drain valve when cash piles up so no AI sits on 50k+ doing nothing.
+	if( runsOwnAI() )
+	{
+		if( m_rating < 0.5f * (AI_RATING_EASY + AI_RATING_MEDIUM) )
+		{
+			if( curBank < 20000 )
+				return;
+			budget = budget / 4;
+		}
+		else if( m_rating < AI_RATING_HARD )
+		{
+			if( curBank < 10000 )
+				return;
+			budget = (curBank >= 20000) ? (budget / 2) : ((budget * 3) / 10);
+		}
+		else if( m_rating < AI_RATING_BRUTAL )
+		{
+			if( curBank < 6000 )
+				return;
+			budget = (curBank >= 15000) ? ((budget * 3) / 4) : ((budget * 9) / 20);
+		}
+		else if( m_rating < AI_RATING_VICIOUS )
+		{
+			if( curBank < 12000 )
+				budget = (budget * 11) / 20;
+		}
+		else if( m_rating < AI_RATING_SAVAGE )
+		{
+			if( curBank < 12000 )
+				budget = (budget * 4) / 5;
+		}
+	}
 	std::vector<AIVisibleEnemy> army;
 	rememberedArmy( &army );
 	const Real airFloor = doctrineAirFloor();
@@ -13795,16 +13837,29 @@ void AIPlayer::trainSurplus( Int budget )
 	// a bank piled past a few targets queues deeper on every personality, by rating: one unit a factory a
 	// pass left an Elo 4200 seat on 19,960 where its Hard opponent held 6,142
 	// (not in an Apocalypse match, whose seats spend as they did)
-	const Int curBank = (Int)m_player->getMoney()->countMoney();
 	if( curBank > RICH_SURPLUS_BANKS * bankTarget() &&
 			!(TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) )
 		depth = aiRatingLerp( m_rating, RICH_SURPLUS_DEPTH );
-	if( runsOwnAI() && m_rating >= AI_RATING_BRUTAL &&
-			(curBank > 2 * bankTarget() || (m_rating >= AI_RATING_SAVAGE && curBank > 1500)) &&
-			!(TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) )
+	if( runsOwnAI() && !(TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) )
 	{
-		const Int highDepth = (m_rating >= AI_RATING_INSANE) ? 5 : (m_rating >= AI_RATING_SAVAGE) ? 4 : (m_rating >= AI_RATING_VICIOUS) ? 3 : 2;
-		depth = max( depth, highDepth );
+		if( m_rating >= AI_RATING_BRUTAL &&
+				(curBank > 2 * bankTarget() || (m_rating >= AI_RATING_SAVAGE && curBank > 1500)) )
+		{
+			Int highDepth = (m_rating >= AI_RATING_INSANE) ? 5 : (m_rating >= AI_RATING_SAVAGE) ? 4 : (m_rating >= AI_RATING_VICIOUS) ? 3 : 2;
+			if( curBank > 25000 )
+				highDepth = max( highDepth, 7 );
+			else if( curBank > 15000 )
+				highDepth = max( highDepth, 5 );
+			depth = max( depth, highDepth );
+		}
+		else if( m_rating >= AI_RATING_HARD && curBank > 12000 )
+		{
+			depth = max( depth, (curBank > 20000) ? 3 : 2 );
+		}
+		else if( m_rating >= 0.5f * (AI_RATING_EASY + AI_RATING_MEDIUM) && curBank > 20000 )
+		{
+			depth = max( depth, 2 );
+		}
 	}
 	if( persona )
 	{

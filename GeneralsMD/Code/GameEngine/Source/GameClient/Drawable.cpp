@@ -5957,7 +5957,9 @@ void Drawable::drawVeterancy( const IRegion2D *healthBarRegion )
 void Drawable::drawCaptureProgress( void )
 {
 	const Object *obj = getObject();
-	if( obj == NULL || !obj->isKindOf( KINDOF_INFANTRY ) )
+	// a man taking a building is using his ability from the door to the end, and asking every
+	// infantryman's modules was half the icon pass with 1443 units in view (2026-12-17)
+	if( obj == NULL || !obj->isKindOf( KINDOF_INFANTRY ) || !obj->testStatus( OBJECT_STATUS_IS_USING_ABILITY ) )
 		return;
 
 	ObjectID targetID = INVALID_ID;

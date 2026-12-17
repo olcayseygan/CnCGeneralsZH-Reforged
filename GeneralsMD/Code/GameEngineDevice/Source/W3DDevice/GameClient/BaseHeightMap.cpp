@@ -2043,6 +2043,11 @@ void BaseHeightMapRenderObjClass::allocateScorchBuffers(void)
 //=============================================================================
 void BaseHeightMapRenderObjClass::updateScorches(void)
 {
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if (m_scorchesPending && (now < m_scorchesBuilt || now - m_scorchesBuilt >= (UnsignedInt)GroundMarks::NEW_MARK_FRAMES)) {
+		m_scorchesPending = FALSE;
+		m_scorchesInBuffer = 0;
+	}
 	// Built already.  This read "> 1", so a map with exactly one scorch rebuilt it on every render
 	// pass, through two whole-buffer locks: 900 KB copied twice to draw one crater.
 	if (m_scorchesInBuffer > 0) {
@@ -2056,6 +2061,8 @@ void BaseHeightMapRenderObjClass::updateScorches(void)
 	if (!m_indexScorch[0] || !m_vertexScorch[0]) {
 		return;
 	}
+	m_scorchesPending = FALSE;	// every scorch on the list goes in now
+	m_scorchesBuilt = now;
 	m_curNumScorchVertices = 0;
 	m_curNumScorchIndices = 0;
 	for (Int b = 0; b < SCORCH_BUFFERS; b++) {
@@ -2256,6 +2263,8 @@ void BaseHeightMapRenderObjClass::clearAllScorches(void)
 	m_numScorches=0;
 	m_numStaticScorches=0;
 	m_scorchesInBuffer=0;
+	m_scorchesPending=FALSE;
+	m_scorchesBuilt=0;
 	m_groundMarks.clear();
 	m_groundMarksBuilt=0;
 	m_groundMarksPending=FALSE;
@@ -2384,7 +2393,10 @@ void BaseHeightMapRenderObjClass::addScorch(Vector3 location, Real radius, Scorc
 	m_scorches[m_numScorches].radius = radius;
 	m_scorches[m_numScorches].scorchType = type;
 	m_numScorches++;
-	m_scorchesInBuffer = 0; // force buffer regenerations.
+	// Not rebuilt at once: every shell of a big fight added one, and each rebuilt every scorch through
+	// two whole-buffer locks, 5% of a pass's CPU with 1443 units fighting (2026-12-17).  updateScorches
+	// takes them in after NEW_MARK_FRAMES, under the blast that made them.
+	m_scorchesPending = TRUE;
 #endif	
 }
 

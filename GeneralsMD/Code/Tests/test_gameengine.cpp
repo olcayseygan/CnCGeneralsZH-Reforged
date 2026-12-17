@@ -21201,10 +21201,9 @@ TEST(the_difficulty_ladder_climbs_in_every_direction_it_should)
 		CHECK( upper.m_expansionReach >= lower.m_expansionReach );
 	}
 
-	// the ends of the ladder are what they say they are: Easy ignores what it is facing and Brutal
-	// is the baseline, which means it counters fully
+	// Easy ignores what it is facing, Hard counters substantially, and higher rungs approach 1.0
 	CHECK_EQ( 0.0f, data.m_skill[ AISKILL_EASY ].m_counterCompositionWeight );
-	CHECK_EQ( 1.0f, data.m_skill[ AISKILL_BRUTAL ].m_counterCompositionWeight );
+	CHECK_NEAR( 0.65f, data.m_skill[ AISKILL_BRUTAL ].m_counterCompositionWeight, 0.01f );
 
 	// every rung scouts. An AI that never looks reads as broken, not as easy.
 	for( Int i = 0; i < AISKILL_COUNT; ++i )
@@ -21354,11 +21353,11 @@ TEST(an_ai_rating_is_easy_and_hard_at_their_anchors_and_one_curve_through_and_pa
 	CHECK( atMinus10.m_incomeBonusMaxPercent < easy.m_incomeBonusMaxPercent && atMinus10.m_incomeBonusMaxPercent >= 0 );
 	CHECK_EQ( 3, hard.m_secondBases );		// a count, no longer MAX_PLAYER_COUNT for "every empty start"
 	CHECK_EQ( 2, at15.m_secondBases );
-	// pace on EA's build delays: Hard is EA's, Easy half as slow again, a falling curve past both
+	// pace on EA's build delays: Hard is EA's, Easy 2.4x slower, a falling curve past both
 	CHECK_EQ( 1.0f, hard.m_buildDelayScale );
-	CHECK_EQ( 1.5f, easy.m_buildDelayScale );
-	CHECK_NEAR( 1.2f, at15.m_buildDelayScale, 1.0e-5f );
-	CHECK( at100.m_buildDelayScale > 0.5f && at100.m_buildDelayScale < 0.6f );
+	CHECK_EQ( 2.4f, easy.m_buildDelayScale );
+	CHECK_NEAR( 2.4f / 1.7f, at15.m_buildDelayScale, 1.0e-5f );
+	CHECK( at100.m_buildDelayScale > 0.35f && at100.m_buildDelayScale < 0.5f );
 	CHECK( atMinus10.m_buildDelayScale > easy.m_buildDelayScale );
 
 	// the curves themselves: a falling one hits Hard exactly and never 0, a rising share nears 1, Hard's 0
@@ -21387,18 +21386,13 @@ TEST(an_ai_rating_is_easy_and_hard_at_their_anchors_and_one_curve_through_and_pa
 	CHECK_EQ( 13, aiRatingLerp( 4133.33f, CENTERS ) );		// 3 + 3 * 3333.33 / 1000
 	CHECK_EQ( 2, aiRatingLerp( 466.67f, CENTERS ) );		// 3 / (1 + 333.33 / 1000)
 
-	// a Bool reads its nearest rung, so it flips at 1050 or 1550 and holds past the ends
-	CHECK( !easy.m_retreatIndividualUnits && medium.m_retreatIndividualUnits );
-	aiRatingProfile( 1049.9f, data.m_skill, &out );
-	CHECK( !out.m_retreatIndividualUnits );
-	aiRatingProfile( 1050.0f, data.m_skill, &out );
-	CHECK( out.m_retreatIndividualUnits );
+	// a Bool reads its nearest rung, so it flips at 1550 and holds past the ends
 	CHECK( !medium.m_massBeforeAttacking && hard.m_massBeforeAttacking );
 	aiRatingProfile( 1549.9f, data.m_skill, &out );
 	CHECK( !out.m_massBeforeAttacking );
 	aiRatingProfile( 1550.0f, data.m_skill, &out );
 	CHECK( out.m_massBeforeAttacking );
-	CHECK( at100.m_massBeforeAttacking && !atMinus10.m_retreatIndividualUnits );
+	CHECK( at100.m_massBeforeAttacking && !atMinus10.m_massBeforeAttacking );
 	CHECK_EQ( (Int)AISKILL_EASY, (Int)aiSkillOfRating( 1049.9f ) );
 	CHECK_EQ( (Int)AISKILL_MEDIUM, (Int)aiSkillOfRating( 1050.0f ) );
 	CHECK_EQ( (Int)AISKILL_MEDIUM, (Int)aiSkillOfRating( 1549.9f ) );
@@ -22364,8 +22358,8 @@ TEST(the_ladder_presses_more_buttons_as_it_climbs)
 {
 	TAiData data;
 	CHECK_EQ( 0, data.m_skill[ AISKILL_EASY ].m_unitAbilities );
-	CHECK_EQ( 1, data.m_skill[ AISKILL_MEDIUM ].m_unitAbilities );
-	CHECK_EQ( 2, data.m_skill[ AISKILL_BRUTAL ].m_unitAbilities );
+	CHECK_EQ( 0, data.m_skill[ AISKILL_MEDIUM ].m_unitAbilities );
+	CHECK_EQ( 1, data.m_skill[ AISKILL_BRUTAL ].m_unitAbilities );
 }
 
 
@@ -23134,8 +23128,8 @@ TEST(extra_factory_follows_the_queue)
 	const Int PASS = 10 * LOGICFRAMES_PER_GAME_SECOND;		// the spend pass that samples it (ECONOMY_CHECK_RATE)
 	const Int EASY = aiBacklogSamples( data.m_skill[ AISKILL_EASY ].m_factoryBacklogSeconds, PASS );
 	const Int HARD = aiBacklogSamples( data.m_skill[ AISKILL_BRUTAL ].m_factoryBacklogSeconds, PASS );
-	CHECK_EQ( 9, EASY );		// 90 s
-	CHECK_EQ( 8, aiBacklogSamples( data.m_skill[ AISKILL_MEDIUM ].m_factoryBacklogSeconds, PASS ) );		// 75 s, rounded up
+	CHECK_EQ( 18, EASY );		// 180 s
+	CHECK_EQ( 12, aiBacklogSamples( data.m_skill[ AISKILL_MEDIUM ].m_factoryBacklogSeconds, PASS ) );		// 120 s
 	CHECK_EQ( 5, HARD );		// 45 s, rounded up
 	CHECK_EQ( 1, aiBacklogSamples( 0.0f, PASS ) );
 	CHECK_EQ( AI_FACTORY_HISTORY_PASSES, aiBacklogSamples( 3600.0f, PASS ) );
@@ -23172,10 +23166,10 @@ TEST(extra_factory_follows_the_queue)
 	aiSampleFactories( &history, &count, TRUE, 0 );
 	aiSampleFactories( &history, &count, TRUE, 0 );
 	CHECK( aiWantsAnotherFactory( 1, 0, history, count, HARD ) );
-	CHECK( aiWantsAnotherFactory( 2, 0, 0x1FE, 9, EASY ) );		// 8 of 9, the newest idle
-	// under 80% holds: 3 of 5, 7 of 9
+	CHECK( aiWantsAnotherFactory( 2, 0, 0x3FFFE, 18, EASY ) );		// 17 of 18, the newest idle
+	// under 80% holds: 3 of 5, 14 of 18
 	CHECK( !aiWantsAnotherFactory( 1, 0, 0x15, 5, HARD ) );
-	CHECK( !aiWantsAnotherFactory( 2, 0, 0x1F6, 9, EASY ) );
+	CHECK( !aiWantsAnotherFactory( 2, 0, 0x3FFF0, 18, EASY ) );
 
 	// the window rolls: old full passes drop out of it
 	for( Int i = 0; i < 2; ++i )
@@ -23608,7 +23602,7 @@ TEST(a_cash_hoard_shortens_the_wait_but_only_so_far)
 	// the rated pace comes last, on the finished delay: Hard's 1 leaves every frame count as it was
 	for( Int frames = 0; frames <= 3000; frames += 7 )
 		CHECK_EQ( frames, aiScaledBuildDelay( frames, data.m_skill[ AISKILL_BRUTAL ].m_buildDelayScale ) );
-	CHECK_EQ( 450, aiScaledBuildDelay( 300, data.m_skill[ AISKILL_EASY ].m_buildDelayScale ) );
+	CHECK_EQ( 720, aiScaledBuildDelay( 300, data.m_skill[ AISKILL_EASY ].m_buildDelayScale ) );
 	AIDifficultyProfile at100;
 	aiRatingProfile( 4133.33f, data.m_skill, &at100 );
 	CHECK( aiScaledBuildDelay( 300, at100.m_buildDelayScale ) < 180 );
@@ -28592,16 +28586,12 @@ TEST(a_higher_rating_wants_superweapons_sooner_and_more)
 TEST(skirmish_income_outgrows_a_busy_factory_without_a_cash_hoard)
 {
 	const UnsignedInt sec = LOGICFRAMES_PER_GAME_SECOND;
-	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_EASY, 0, 0, FALSE ) );
-	CHECK( !AIPlayer::incomeBuildingDue( AI_RATING_EASY, 1, 1800 * sec, TRUE ) );
-	CHECK( !AIPlayer::incomeBuildingDue( AI_RATING_MEDIUM, 1, 360 * sec - 1, FALSE ) );
-	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_MEDIUM, 1, 360 * sec, FALSE ) );
-	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_MEDIUM, 2, 450 * sec, FALSE ) );
-	CHECK( !AIPlayer::incomeBuildingDue( AI_RATING_MEDIUM, 3, 1800 * sec, TRUE ) );
-	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_HARD, 4, 360 * sec, TRUE ) );
-	CHECK( !AIPlayer::incomeBuildingDue( AI_RATING_HARD, 4, 630 * sec - 1, FALSE ) );
-	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_HARD, 4, 630 * sec, FALSE ) );
-	CHECK( !AIPlayer::incomeBuildingDue( AI_RATING_HARD, 5, 1800 * sec, TRUE ) );
+	CHECK( !AIPlayer::incomeBuildingDue( AI_RATING_EASY, 0, 1800 * sec, TRUE ) );
+	CHECK( !AIPlayer::incomeBuildingDue( AI_RATING_MEDIUM, 0, 1800 * sec, TRUE ) );
+	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_HARD, 0, 0, FALSE ) );
+	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_HARD, 1, 360 * sec, FALSE ) );
+	CHECK( !AIPlayer::incomeBuildingDue( AI_RATING_HARD, 2, 1800 * sec, TRUE ) );
+	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_BRUTAL, 3, 540 * sec, FALSE ) );
 	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_INSANE, 10, 1800 * sec, FALSE ) );
 }
 

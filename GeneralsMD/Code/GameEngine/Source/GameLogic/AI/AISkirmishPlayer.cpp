@@ -297,6 +297,68 @@ void AISkirmishPlayer::processBaseBuilding( void )
 			if (runsOwnAI() && holdsExtraFactory(curPlan) && !(info->isPriorityBuild() && onEmptyStart(info->getLocation()))) {
 				continue;
 			}
+			if (runsOwnAI()) {
+				const UnsignedInt nowFrame = TheGameLogic->getFrame();
+				if (m_rating < AI_RATING_HARD) {
+					const Bool isEasy = m_rating < 0.5f * (AI_RATING_EASY + AI_RATING_MEDIUM);
+					KindOfMaskType noneNot;
+					if (curPlan->isKindOf(KINDOF_FS_SUPPLY_CENTER)) {
+						KindOfMaskType scMust; scMust.set(KINDOF_FS_SUPPLY_CENTER);
+						const Int scCount = m_player->countObjects(scMust, noneNot);
+						if (isEasy ? (scCount >= 1) : (scCount >= 2 || (scCount >= 1 && nowFrame < (UnsignedInt)(600 * LOGICFRAMES_PER_GAME_SECOND)))) {
+							continue;
+						}
+					} else if (curPlan->isKindOf(KINDOF_FS_SUPPLY_DROPZONE) || curPlan->isKindOf(KINDOF_FS_BLACK_MARKET)) {
+						// Easy and Medium do not build late-game passive income buildings.
+						continue;
+					} else if (curPlan->isKindOf(KINDOF_FS_SUPERWEAPON)) {
+						KindOfMaskType swMust; swMust.set(KINDOF_FS_SUPERWEAPON);
+						if (isEasy || m_player->countObjects(swMust, noneNot) >= 1) {
+							continue;
+						}
+					} else if (m_persona != AIPERSONA_TURTLE && curPlan->isKindOf(KINDOF_FS_BASE_DEFENSE)) {
+						KindOfMaskType defMust; defMust.set(KINDOF_FS_BASE_DEFENSE);
+						if (m_player->countObjects(defMust, noneNot) >= (isEasy ? 2 : 3)) {
+							continue;
+						}
+					}
+				} else {
+					KindOfMaskType noneNot;
+					if (m_rating < AI_RATING_BRUTAL) {
+						// Enforce Hard's own caps on retail build-list entries so Hard does not
+						// bypass MAX_WORKING_CENTERS/INCOME_BUILDINGS with 35-39 buildings.
+						if (curPlan->isKindOf(KINDOF_FS_SUPPLY_CENTER)) {
+							KindOfMaskType scMust; scMust.set(KINDOF_FS_SUPPLY_CENTER);
+							if (m_player->countObjects(scMust, noneNot) >= 2) {
+								continue;
+							}
+						} else if (curPlan->isKindOf(KINDOF_FS_SUPPLY_DROPZONE) || curPlan->isKindOf(KINDOF_FS_BLACK_MARKET)) {
+							KindOfMaskType incMust;
+							incMust.set(curPlan->isKindOf(KINDOF_FS_SUPPLY_DROPZONE) ? KINDOF_FS_SUPPLY_DROPZONE : KINDOF_FS_BLACK_MARKET);
+							if (m_player->countObjects(incMust, noneNot) >= 2) {
+								continue;
+							}
+						} else if (curPlan->isKindOf(KINDOF_FS_SUPERWEAPON)) {
+							KindOfMaskType swMust; swMust.set(KINDOF_FS_SUPERWEAPON);
+							if (m_player->countObjects(swMust, noneNot) >= 1) {
+								continue;
+							}
+						} else if (m_persona != AIPERSONA_TURTLE && curPlan->isKindOf(KINDOF_FS_BASE_DEFENSE)) {
+							KindOfMaskType defMust; defMust.set(KINDOF_FS_BASE_DEFENSE);
+							if (m_player->countObjects(defMust, noneNot) >= 6) {
+								continue;
+							}
+						}
+					}
+					if (m_persona != AIPERSONA_TURTLE && curPlan->isKindOf(KINDOF_FS_BASE_DEFENSE) &&
+							nowFrame < (UnsignedInt)(150 * LOGICFRAMES_PER_GAME_SECOND)) {
+						KindOfMaskType wfMust; wfMust.set(KINDOF_FS_WARFACTORY);
+						if (m_player->countObjects(wfMust, noneNot) == 0) {
+							continue;
+						}
+					}
+				}
+			}
 			// The safety check below is a range query over everything near the spot, most of a
 			// millisecond each late in a 4v4, and it ran for every unbuilt entry on every pass (36 of
 			// them, 28ms, in one frame). An entry that cannot change what this pass picks skips it.
@@ -1324,10 +1386,17 @@ void AISkirmishPlayer::doTeamBuilding( void )
 	if (m_player->getCanBuildUnits()) {
 		// See if we are ready to start trying a team.
 		if (!m_readyToBuildTeam) {
-			m_teamTimer--;
+			// Easy and Medium pause their next-team clock while a team is still being trained,
+			// so they do not maintain 100% factory uptime like Hard and Insane.
+			const Bool busyLowerRung = runsOwnAI() && m_rating < AI_RATING_HARD && !iterate_TeamBuildQueue().done();
+			if (!busyLowerRung) {
+				m_teamTimer--;
+			}
 			if (m_teamTimer<=0) {
 				m_readyToBuildTeam = true;
-				m_teamDelay = 0;
+				if (!runsOwnAI() || m_rating >= AI_RATING_VICIOUS) {
+					m_teamDelay = 0;
+				}
 			}
 			// EA's flat 3 seconds, as for the structure timer above
 			if (!runsOwnAI() && m_teamTimer > 3*LOGICFRAMES_PER_GAME_SECOND) {
@@ -1343,7 +1412,17 @@ void AISkirmishPlayer::doTeamBuilding( void )
 			if (m_readyToBuildTeam) {
 				processTeamBuilding();
 			}
-			m_teamDelay = 2*LOGICFRAMES_PER_GAME_SECOND; // check again in 5 seconds.
+			if (runsOwnAI() && m_rating < 0.5f * (AI_RATING_EASY + AI_RATING_MEDIUM)) {
+				m_teamDelay = 24 * LOGICFRAMES_PER_GAME_SECOND;
+			} else if (runsOwnAI() && m_rating < AI_RATING_HARD) {
+				m_teamDelay = 16 * LOGICFRAMES_PER_GAME_SECOND;
+			} else if (runsOwnAI() && m_rating < AI_RATING_BRUTAL) {
+				m_teamDelay = 7 * LOGICFRAMES_PER_GAME_SECOND;
+			} else if (runsOwnAI() && m_rating < AI_RATING_VICIOUS) {
+				m_teamDelay = 2 * LOGICFRAMES_PER_GAME_SECOND;
+			} else {
+				m_teamDelay = 1 * LOGICFRAMES_PER_GAME_SECOND;
+			}
 			// Note that this timer gets shortcut when a unit or building is completed.
 		}
 	}

@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Every difficulty rung plays in its own league
+
+Easy, Medium, Hard, Brutal, Vicious, Savage and Insane now sit much further apart without handing the computer free income. Previously, Medium kept up with Hard's factories and emergency counter-production while Insane spent its opening money on extra Dozers, early turrets and a third Supply Center before building a War Factory—so two Mediums routinely overwhelmed an Insane seat. Easy and Medium now play with realistic pauses between production clicks, smaller bases and no late-game passive income spam; Hard builds a steady two-dock economy and counter-army; and Brutal through Insane unlock focus fire, individual unit retreat, faster multi-factory scaling, map-wide expansion and zero-idle production, while keeping their opening disciplined until the first War Factory stands.
+
+Older replays with computer players may play out differently.
+
 ## A wall of Patriots buys you less time
 
 The skirmish AI used to send one replacement after another down a road covered by your defences, and it misread a Patriot Battery's linked secondary reach (450) as its normal range so artillery sat idle instead of shelling it. On Hard and up it now measures defences by their primary ground reach, checks the road to distant sites and hunting targets, stops trickling lone units into known turrets, detours builders and regrouping troops around guns, brings up artillery against a wall of defences and holds defenders home when it spots a tank column closing in. A factory spending every last dollar used to leave the USA waiting all game for a second Supply Drop Zone; the AI now saves for more income buildings as the match goes on (up to five on Hard and scaling further above it), while China trains more Hackers and parks them safely behind its base.

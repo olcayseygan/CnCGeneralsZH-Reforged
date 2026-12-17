@@ -719,7 +719,27 @@ void AIPlayer::onStructureProduced( Object *factory, Object *bldg )
 	// the opening build order is read from these: which building came up on which frame
 	DEBUG_LOG(("AI BUILT frame %d player %d '%s', %d in the bank\n", TheGameLogic->getFrame(),
 		m_player->getPlayerIndex(), bldg->getTemplate()->getName().str(), m_player->getMoney()->countMoney()));
-	m_teamDelay = 0; // Cause the update queues & selection to happen immediately.
+	if( runsOwnAI() )
+	{
+		// Realistic human macro reaction gaps between factory clicks: Easy/Medium leave factories
+		// idle like casual players; Hard has a human gap; Brutal is sharp; Vicious+ is frame-perfect.
+		if( m_rating < 0.5f * (AI_RATING_EASY + AI_RATING_MEDIUM) )
+			m_teamDelay = max( m_teamDelay, 24 * LOGICFRAMES_PER_GAME_SECOND );
+		else if( m_rating < AI_RATING_HARD )
+			m_teamDelay = max( m_teamDelay, 16 * LOGICFRAMES_PER_GAME_SECOND );
+		else if( m_rating < AI_RATING_BRUTAL )
+			m_teamDelay = max( m_teamDelay, 7 * LOGICFRAMES_PER_GAME_SECOND );
+		else if( m_rating < AI_RATING_VICIOUS )
+			m_teamDelay = max( m_teamDelay, 2 * LOGICFRAMES_PER_GAME_SECOND );
+		else if( m_rating < AI_RATING_SAVAGE )
+			m_teamDelay = max( m_teamDelay, 1 * LOGICFRAMES_PER_GAME_SECOND );
+		else
+			m_teamDelay = 0;
+	}
+	else
+	{
+		m_teamDelay = 0; // Cause the update queues & selection to happen immediately.
+	}
 	m_buildDelay = 0; // Cause 
 	/* Find the info building this. */
 	BuildListInfo *info;
@@ -810,8 +830,16 @@ void AIPlayer::checkForSupplyCenter( BuildListInfo *info, Object *bldg )
 			// Insane as at Hard.  Grown by the rating (1.6 times at Insane, a rich pile counting as two), an
 			// Insane USA ran 18 Chinooks on three centers by frame 7,000; at Hard's count it bought half as
 			// many and earned 4 to 6% less by frame 9,000, for $1,200 a Chinook.
-			const AIRungInt gatherers = { { resInfo->m_easy, resInfo->m_normal, resInfo->m_hard }, AIKNOB_OPEN };
-			desiredGatherers = aiRatingLerp( min( m_rating, AI_RATING_HARD ), gatherers );
+			// Smooth gatherer scaling across the ladder without any income cheat:
+			// Easy/Medium under-saturate docks; Hard runs near-optimal; Brutal+ runs full Hard count.
+			if( m_rating < 0.5f * (AI_RATING_EASY + AI_RATING_MEDIUM) )
+				desiredGatherers = 0; // +1 freebie below = 1 gatherer
+			else if( m_rating < AI_RATING_HARD )
+				desiredGatherers = max( 1, resInfo->m_normal - 1 );
+			else if( m_rating < AI_RATING_BRUTAL )
+				desiredGatherers = max( 1, resInfo->m_hard - 1 );
+			else
+				desiredGatherers = resInfo->m_hard;
 		} else if (resInfo) {
 			GameDifficulty difficulty = m_difficulty;
 			if (difficulty == DIFFICULTY_EASY) {
@@ -2993,7 +3021,27 @@ void AIPlayer::onUnitProduced( Object *factory, Object *unit )
 		DEBUG_LOG(("***AI PLAYER-Unit not found in production queue.\n"));
 	}
 
-	m_teamDelay = 0; // Cause the update queues & selection to happen immediately.
+	if( runsOwnAI() )
+	{
+		// Realistic human macro reaction gaps between factory clicks: Easy/Medium leave factories
+		// idle like casual players; Hard has a human gap; Brutal is sharp; Vicious+ is frame-perfect.
+		if( m_rating < 0.5f * (AI_RATING_EASY + AI_RATING_MEDIUM) )
+			m_teamDelay = max( m_teamDelay, 24 * LOGICFRAMES_PER_GAME_SECOND );
+		else if( m_rating < AI_RATING_HARD )
+			m_teamDelay = max( m_teamDelay, 16 * LOGICFRAMES_PER_GAME_SECOND );
+		else if( m_rating < AI_RATING_BRUTAL )
+			m_teamDelay = max( m_teamDelay, 7 * LOGICFRAMES_PER_GAME_SECOND );
+		else if( m_rating < AI_RATING_VICIOUS )
+			m_teamDelay = max( m_teamDelay, 2 * LOGICFRAMES_PER_GAME_SECOND );
+		else if( m_rating < AI_RATING_SAVAGE )
+			m_teamDelay = max( m_teamDelay, 1 * LOGICFRAMES_PER_GAME_SECOND );
+		else
+			m_teamDelay = 0;
+	}
+	else
+	{
+		m_teamDelay = 0; // Cause the update queues & selection to happen immediately.
+	}
 }
 
 /** How long a spot stays spoken for after a superweapon has been aimed at it.
@@ -6394,6 +6442,13 @@ void AIPlayer::queueUnits( void )
 	std::vector<Object *> ownObjects;
 	Bool ownRead = FALSE;
 
+	// Limit non-priority unit clicks per queueUnits pass on lower rungs (1 on Easy/Medium, 2 on Hard,
+	// unlimited on Brutal+) so lower difficulties do not fill every factory queue in one click.
+	Int nonPriorityQueued = 0;
+	const Int nonPriorityCap = !runsOwnAI() ? 999 :
+		(m_rating < AI_RATING_HARD) ? 1 :
+		(m_rating < AI_RATING_BRUTAL) ? 2 : 999;
+
 	// For each member of the current team to build, try to find a faction building to build it.
 	//
 	for ( DLINK_ITERATOR<TeamInQueue> iter = iterate_TeamBuildQueue(); !iter.done(); iter.advance())
@@ -6448,11 +6503,20 @@ void AIPlayer::queueUnits( void )
 			}
 			if (order->isWaitingToBuild())
 			{
-
+				if (!team->m_priorityBuild && nonPriorityQueued >= nonPriorityCap)
+				{
+					continue;
+				}
 				// start the creation of a new unit; past the bank target in a busy factory's queue too, as
 				// isPossibleToBuildTeam lets the team start: a rich GLA's Arms Dealer stayed queued with the
 				// signature units, and 43 SCUD Launchers its teams were given were never trained
-				startTraining( order, team->m_priorityBuild || (Int)m_player->getMoney()->countMoney() >= bankTarget(), team->m_team->getName());
+				const Bool busyOk = team->m_priorityBuild ||
+					((!runsOwnAI() || m_rating >= AI_RATING_HARD) && (Int)m_player->getMoney()->countMoney() >= bankTarget());
+				startTraining( order, busyOk, team->m_team->getName());
+				if (!team->m_priorityBuild && !order->isWaitingToBuild())
+				{
+					++nonPriorityQueued;
+				}
 			}
 			else
 			{
@@ -6472,6 +6536,9 @@ void AIPlayer::queueUnits( void )
  */
 Int AIPlayer::computeStructureDelay( void )
 {
+	// Never pop retail build-list structures faster than Hard (1.0f): below 1.0f Insane dumps
+	// 5-6 plan buildings/defenses in the first 20 seconds and bankrupts its opening.
+	const Real structScale = max( 1.0f, buildDelayScale() );
 	return aiScaledBuildDelay( aiHoardAdjustedDelay( computeBuildDelay( TheAI->getAiData()->m_structureSeconds,
 													  m_player->getMoney()->countMoney(),
 													  TheAI->getAiData()->m_resourcesPoor,
@@ -6481,7 +6548,7 @@ Int AIPlayer::computeStructureDelay( void )
 													  getBuildRateScale() ),
 															 m_player->getMoney()->countMoney(),
 															 hoardThreshold() ),
-														 buildDelayScale() );
+														 structScale );
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -6513,7 +6580,16 @@ Int AIPlayer::hoardThreshold( void )
  */
 Real AIPlayer::buildDelayScale( void )
 {
-	return runsOwnAI() ? getSkillProfile()->m_buildDelayScale : 1.0f;
+	if( !runsOwnAI() )
+		return 1.0f;
+	Real scale = getSkillProfile()->m_buildDelayScale;
+	if( m_rating < AI_RATING_HARD )
+	{
+		// Widen Easy/Medium macro pacing below Hard without altering the s_defaultSkillLadder curve.
+		const Real below = (AI_RATING_HARD - max( m_rating, AI_RATING_EASY )) / (AI_RATING_HARD - AI_RATING_EASY);
+		scale *= (1.0f + 2.6f * below);
+	}
+	return scale;
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -7371,7 +7447,7 @@ static Bool hasGuardNear( Player *player, const Coord3D *pos, Real reach )
 
 /** Supply centers an AI expands to on its own, counting only those beside a pile with boxes left, by
 	* rung: Easy, Medium, Hard. */
-static const AIRungInt MAX_WORKING_CENTERS = { { 3, 4, 6 }, AIKNOB_OPEN };
+static const AIRungInt MAX_WORKING_CENTERS = { { 1, 1, 2 }, AIKNOB_GATED };
 
 struct WorkingCenterCount
 {
@@ -7426,7 +7502,8 @@ void AIPlayer::doExpansion( void )
 	if( --m_expandTimer > 0 )
 		return;
 	const Bool opening = TheGameLogic->getFrame() < AI_PURCHASE_EARLY_FRAMES;
-	m_expandTimer = ( opening ? EXPANSION_OPENING_CHECK_SECONDS : EXPANSION_CHECK_SECONDS ) * LOGICFRAMES_PER_GAME_SECOND;
+	const Int midExpandSeconds = (runsOwnAI() && m_rating >= AI_RATING_BRUTAL) ? max( 15, EXPANSION_CHECK_SECONDS / 2 ) : EXPANSION_CHECK_SECONDS;
+	m_expandTimer = ( opening ? EXPANSION_OPENING_CHECK_SECONDS : midExpandSeconds ) * LOGICFRAMES_PER_GAME_SECOND;
 
 	if( !m_player->getCanBuildBase() || !m_baseCenterSet )
 	{
@@ -7492,6 +7569,17 @@ void AIPlayer::doExpansion( void )
 		DEBUG_LOG(("AI EXPAND frame %d player %d stopped by %d working supply centers, cap %d\n", TheGameLogic->getFrame(),
 			m_player->getPlayerIndex(), working.count, aiRatingLerp( m_rating, MAX_WORKING_CENTERS )));
 		return;
+	}
+	// Do not bankrupt the opening with a 2nd+ Supply Center and extra Chinooks before a War Factory stands.
+	if( working.count >= 1 && TheGameLogic->getFrame() < (UnsignedInt)(150 * LOGICFRAMES_PER_GAME_SECOND) )
+	{
+		KindOfMaskType wfMust, wfNot;
+		wfMust.set( KINDOF_FS_WARFACTORY );
+		if( m_player->countObjects( wfMust, wfNot ) == 0 )
+		{
+			logExpansionStop( m_player, "waiting for war factory" );
+			return;
+		}
 	}
 
 	//
@@ -8843,7 +8931,7 @@ Int AIPlayer::personaBuildingScore( const ThingTemplate *tmpl ) const
 /** Money units that earn in the open: what a player owns before an internet center stands, and what
 	it keeps beside the centers it has, by rung: Easy, Medium, Hard.  Four on every rung, and only Hard
 	ever bought any, so a China AI earned from three or four hackers all match. */
-static const AIRungInt MONEY_UNITS_IN_THE_OPEN = { { 2, 5, 8 }, AIKNOB_OPEN };
+static const AIRungInt MONEY_UNITS_IN_THE_OPEN = { { 0, 1, 5 }, AIKNOB_GATED };
 
 /** Fighting units for every money unit past that.  The hackers share the barracks queue with the
 	infantry, and a Hard Tank General with no ratio spent two thirds of 20,000 frames on them. */
@@ -9449,10 +9537,10 @@ static const KindOfType INCOME_BUILDINGS_BY_KIND[] = {
 /** From this far into the match a player that owns no drop zone or black market puts one up, and the
 	* building it waits on first, by rung: Easy, Medium, Hard.  Before it only the opening's purchase queue
 	* bought one (buyEarlyIncome), so one lost, or one whose prerequisite never stood, was never bought. */
-static const AIRungReal FIRST_INCOME_SECONDS = { { 600.0f, 360.0f, 180.0f }, AIKNOB_OPEN };
+static const AIRungReal FIRST_INCOME_SECONDS = { { 900.0f, 480.0f, 180.0f }, AIKNOB_OPEN };
 
 /** How many of each income building the player keeps. */
-static const AIRungInt INCOME_BUILDINGS = { { 1, 3, 5 }, AIKNOB_OPEN };
+static const AIRungInt INCOME_BUILDINGS = { { 0, 0, 2 }, AIKNOB_GATED };
 
 Bool AIPlayer::incomeBuildingDue( Real rating, Int standing, UnsignedInt frame, Bool surplus )
 {
@@ -9557,7 +9645,10 @@ const ThingTemplate *AIPlayer::missingPrerequisite( Object *dozer, KindOfType ki
 Bool AIPlayer::readyToPush( void )
 {
 	const UnsignedInt now = TheGameLogic->getFrame();
-	if( now < (UnsignedInt)(getSkillProfile()->m_firstPushSeconds * LOGICFRAMES_PER_GAME_SECOND) )
+	Real firstPush = getSkillProfile()->m_firstPushSeconds;
+	if( m_persona != AIPERSONA_ATTACKER && m_persona != AIPERSONA_RUSHER && firstPush < 120.0f )
+		firstPush = 120.0f;
+	if( now < (UnsignedInt)(firstPush * LOGICFRAMES_PER_GAME_SECOND) )
 		return FALSE;
 	if( now >= AI_PURCHASE_EARLY_FRAMES || !m_player->getCanBuildBase() )
 		return TRUE;
@@ -9611,8 +9702,20 @@ Bool AIPlayer::readyToPush( void )
 void AIPlayer::doEconomy( void )
 {
 	const AIDifficultyProfile *profile = getSkillProfile();
-	const Int phase = computeUpdatePhase( m_player->getPlayerIndex(), ECONOMY_CHECK_RATE );
-	if( (TheGameLogic->getFrame() + phase) % ECONOMY_CHECK_RATE != 0 )
+	Int rate = ECONOMY_CHECK_RATE;
+	if( runsOwnAI() )
+	{
+		if( m_rating < AI_RATING_HARD )
+			rate = (ECONOMY_CHECK_RATE * 5) / 2;
+		else if( m_rating < AI_RATING_BRUTAL )
+			rate = ECONOMY_CHECK_RATE;
+		else if( m_rating >= AI_RATING_SAVAGE )
+			rate = max( 1, ECONOMY_CHECK_RATE / 2 );
+		else
+			rate = max( 1, (ECONOMY_CHECK_RATE * 7) / 10 );
+	}
+	const Int phase = computeUpdatePhase( m_player->getPlayerIndex(), rate );
+	if( (TheGameLogic->getFrame() + phase) % rate != 0 )
 		return;
 	if( m_baseCenterSet )
 	{
@@ -9693,6 +9796,13 @@ void AIPlayer::doEconomy( void )
 		 ten found both on a job. Four China Tank AIs on Twilight Flame, seeds 7 to 9, free-for-all and
 		 2v2, 18,000 frames: 8 of the 24 never put up a war factory and never attacked. With this, none,
 		 39 attack waves became 82, and each spent 67,000 instead of 45,000. */
+	// Do not spend opening cash on 3rd/4th dozers or base defenses before a War Factory stands,
+	// otherwise Hard and Insane sabotage their opening with $2k-$3k of early Patriots and Dozers.
+	const UnsignedInt econNow = TheGameLogic->getFrame();
+	const Bool hasWarFactory = readFactoryLoad( m_player, KINDOF_FS_WARFACTORY ).finished > 0;
+	if( !hasWarFactory && econNow < (UnsignedInt)(180 * LOGICFRAMES_PER_GAME_SECOND) )
+		return;
+
 	DozerTally dozers = { 0, 0 };
 	m_player->iterateObjects( tallyDozer, &dozers );
 	if( dozers.dozers > 0 && dozers.building == dozers.dozers && dozers.dozers < MAX_ECONOMY_DOZERS )
@@ -10303,8 +10413,13 @@ void AIPlayer::doSuperweapons( void )
 	// holds its rating's share of the price (SUPERWEAPON_SPARE_BANK, all of it on Hard), or when the rating's
 	// clock says the next is due (SUPERWEAPON_SPARE_SECONDS), and then the purchase queue saves for it
 	const Real spareShare = aiSuperweaponSpareShare( m_rating );
+	Int swCap = aiSuperweaponMostStanding( m_rating );
+	if( runsOwnAI() && m_rating < 0.5f * (AI_RATING_EASY + AI_RATING_MEDIUM) )
+		swCap = 0;
+	else if( runsOwnAI() && m_rating < AI_RATING_HARD )
+		swCap = min( swCap, 1 );
 	if( superweapon && !priorityBuildPending( m_player, superweapon ) &&
-			tally.superweapons < aiSuperweaponMostStanding( m_rating ) &&
+			tally.superweapons < swCap &&
 			( tally.superweapons < 1 || aiSpareSuperweaponDue( m_rating, tally.superweapons, TheGameLogic->getFrame() ) ||
 				INT_TO_REAL( (Int)m_player->getMoney()->countMoney() ) >= spareShare * INT_TO_REAL( superweapon->calcCostToBuild( m_player ) ) ) )
 	{
@@ -10642,7 +10757,7 @@ static void collectObjects( Object *obj, void *userData )
 /** How long a ready power waits before this rung fires it.  Easy used to fire none of them: fired on the
 	* cooldown the strike powers made Easy the side that bombs you most, and the gate that stopped that also
 	* left it with no powers at all (40 ladder games, not one).  A minute's wait keeps Easy below Medium. */
-static const AIRungReal POWER_WAIT_SECONDS = { { 60.0f, 0.0f, 0.0f }, AIKNOB_OPEN };
+static const AIRungReal POWER_WAIT_SECONDS = { { 90.0f, 45.0f, 0.0f }, AIKNOB_OPEN };
 
 /** Powers held for value (-aiknobsoff powerhold): a ready strike waits while the best cell it knows is worth
 	* under this, from Medium up and rising past Hard, at most POWER_HOLD_SECONDS past ready.  Fired on the
@@ -10719,7 +10834,8 @@ void AIPlayer::doReadySpecialPowers( void )
 	const Bool belowMedium = !aiRatingReaches( m_rating, AISKILL_MEDIUM );
 	if( belowMedium && TheApocalypseDirector != NULL && TheApocalypseDirector->isActive() )
 		return;
-	const UnsignedInt wait = belowMedium ? (UnsignedInt)( aiRatingLerp( m_rating, POWER_WAIT_SECONDS ) * LOGICFRAMES_PER_GAME_SECOND ) : 0;
+	const Bool belowHard = !aiRatingReaches( m_rating, AISKILL_BRUTAL );
+	const UnsignedInt wait = belowHard ? (UnsignedInt)( aiRatingLerp( m_rating, POWER_WAIT_SECONDS ) * LOGICFRAMES_PER_GAME_SECOND ) : 0;
 	const Int phase = computeUpdatePhase( m_player->getPlayerIndex(), SPECIAL_POWER_CHECK_RATE );
 	if( (TheGameLogic->getFrame() + phase) % SPECIAL_POWER_CHECK_RATE != 0 )
 		return;
@@ -11245,7 +11361,7 @@ Bool AIPlayer::powerHoldHere( void )
 	* the cap bites below Hard and Insane loses nothing; unmeasured, the AI ATTENTION line says whether it does.
 	* ponytail: paid first come first served in each turn's ID order, not the hottest fight first; focus points
 	* placed by measureFight if the refused looks turn out to land on the fights that mattered. */
-static const AIRungReal ATTENTION_PER_SECOND = { { 30.0f, 120.0f, 400.0f }, AIKNOB_OPEN };
+static const AIRungReal ATTENTION_PER_SECOND = { { 15.0f, 35.0f, 120.0f }, AIKNOB_GATED };
 static const Real ATTENTION_BANK_SECONDS = 3.0f;
 
 void AIPlayer::refillAttention( void )
@@ -12366,10 +12482,15 @@ void AIPlayer::defendHome( void )
 	if( m_persona != AIPERSONA_NORMAL && !squatter )
 		personaChat( "Hit" );
 
-	// Two deep.  The queue this builds reads to doEconomy as a barracks that cannot keep up, and a rushed
-	// China bought a second barracks in the middle of the fight where its next building used to be the
-	// war factory; doEconomy buys nothing while the base is hit, which is what keeps that out.
-	const Int EMERGENCY_QUEUE = 2;
+	// Scale emergency defense production by difficulty rung: Easy does not panic-counter-spam,
+	// Medium reacts slowly with at most 1 unit, Hard queues 1 per factory, Brutal+ queues 2-3.
+	const Bool isEasyDef = m_rating < 0.5f * (AI_RATING_EASY + AI_RATING_MEDIUM);
+	const Bool isMedDef = !isEasyDef && m_rating < AI_RATING_HARD;
+	const Bool isHardDef = !isEasyDef && !isMedDef && m_rating < AI_RATING_BRUTAL;
+	const Int EMERGENCY_QUEUE = isEasyDef ? 0 : (isMedDef || isHardDef) ? 1 : (m_rating >= AI_RATING_SAVAGE ? 3 : 2);
+	const Bool skipEmergencyTurn =
+		(isMedDef && ((TheGameLogic->getFrame() / WAVE_CHECK_RATE) % 3 != 0)) ||
+		(isHardDef && ((TheGameLogic->getFrame() / WAVE_CHECK_RATE) % 2 != 0));
 	std::vector<Object *> owned;
 	m_player->iterateObjects( collectOwned, &owned );
 	std::vector<Object *> factories;
@@ -12390,11 +12511,16 @@ void AIPlayer::defendHome( void )
 				creditAnswer( entry->getProductionObject(), m_player, army, &answered );
 	}
 
-	for( std::vector<Object *>::const_iterator f = factories.begin(); f != factories.end(); ++f )
+	Int medTrained = 0;
+	for( std::vector<Object *>::const_iterator f = factories.begin(); !skipEmergencyTurn && EMERGENCY_QUEUE > 0 && f != factories.end(); ++f )
 	{
+		if( isMedDef && medTrained >= 1 )
+			break;
 		ProductionUpdateInterface *pu = (*f)->getProductionUpdateInterface();
-		while( pu->getProductionCount() < EMERGENCY_QUEUE )
+		while( (Int)pu->getProductionCount() < EMERGENCY_QUEUE )
 		{
+			if( isMedDef && medTrained >= 1 )
+				break;
 			// the kind with the most of its worth still unanswered, the first seen of two alike
 			size_t kind = 0;
 			for( size_t k = 1; k < army.size(); ++k )
@@ -12409,6 +12535,7 @@ void AIPlayer::defendHome( void )
 			// and never an Ambulance bought because nothing here hurts it
 			if( unit == NULL || score <= 0.0f || !buyUnit( pu, unit, AIBUY_EMERGENCY ) )
 				break;
+			++medTrained;
 			answered[ kind ] += INT_TO_REAL( unit->calcCostToBuild( m_player ) );
 			DEBUG_LOG(("AI DEFEND frame %d player %d trains '%s' at '%s' against %d intruders, %d in the bank\n",
 				TheGameLogic->getFrame(), m_player->getPlayerIndex(), unit->getName().str(), (*f)->getTemplate()->getName().str(),
@@ -12421,7 +12548,7 @@ void AIPlayer::defendHome( void )
 	// it over the minute its base was being hit
 	Object *dozer = NULL;
 	m_player->iterateObjects( findAnyDozer, &dozer );
-	if( dozer && m_player->getCanBuildBase() && !squatter )
+	if( dozer && m_player->getCanBuildBase() && !squatter && !isEasyDef && !isMedDef )
 	{
 		const ThingTemplate *defense = nextBaseDefense( dozer );
 		Bool going = FALSE;
@@ -12757,8 +12884,24 @@ void AIPlayer::doBuilders( void )
 				dozer->getID(), sat->x, sat->y));
 	}
 
-	// the floor of builders
-	const Int least = min( BUILDER_MOST, aiRatingLerp( m_rating, BUILDER_FLOOR ) );
+	// the floor of builders: during the opening, cap at 2 until a factory stands so an Insane
+	// seat does not spend $3,000-$4,000 on extra dozers before building a Barracks or War Factory.
+	Int least = min( BUILDER_MOST, aiRatingLerp( m_rating, BUILDER_FLOOR ) );
+	if( least > 2 && now < (UnsignedInt)(120 * LOGICFRAMES_PER_GAME_SECOND) )
+		least = 2;
+	else if( least > 2 )
+	{
+		Bool hasFactory = FALSE;
+		for( size_t i = 0; i < owned.size() && !hasFactory; ++i )
+		{
+			Object *obj = owned[ i ];
+			if( !obj->isEffectivelyDead() && !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) &&
+					(obj->isKindOf( KINDOF_FS_WARFACTORY ) || obj->isKindOf( KINDOF_FS_BARRACKS )) )
+				hasFactory = TRUE;
+		}
+		if( !hasFactory )
+			least = 2;
+	}
 	if( (Int)dozers.size() < least && centers > 0 && (Int)m_player->getMoney()->countMoney() >= BUILDER_BUY_BANK && !dozerInQueue() )
 	{
 		queueDozer();
@@ -12928,8 +13071,9 @@ static void addDefenceGun( std::vector<AIVisibleEnemy> *guns, std::vector<Real> 
 
 void AIPlayer::answerArmy( void )
 {
+	const Int answerRate = (runsOwnAI() && m_rating >= AI_RATING_BRUTAL) ? max( 1, ANSWER_RATE / 2 ) : ANSWER_RATE;
 	if( !runsOwnAI() || !m_baseCenterSet || !getSkillProfile()->m_answerArmy ||
-			(TheGameLogic->getFrame() + computeUpdatePhase( m_player->getPlayerIndex(), ANSWER_RATE ) + ANSWER_RATE - ANSWER_SLOT_OFFSET) % ANSWER_RATE != 0 )
+			(TheGameLogic->getFrame() + computeUpdatePhase( m_player->getPlayerIndex(), answerRate ) + answerRate - (ANSWER_SLOT_OFFSET % answerRate)) % answerRate != 0 )
 		return;
 	if( isBaseUnderAttack() )
 		return;		// defendHome's
@@ -12995,17 +13139,19 @@ void AIPlayer::answerArmy( void )
 
 	const Bool massArmor = army[ kind ].m_template->isKindOf( KINDOF_VEHICLE ) &&
 		!army[ kind ].m_template->isKindOf( KINDOF_AIRCRAFT ) && gap >= 4.0f * army[ kind ].m_cost;
+	const UnsignedInt maxQueue = (m_rating >= AI_RATING_SAVAGE) ? 3U : (massArmor || m_rating >= AI_RATING_BRUTAL) ? 2U : 1U;
+	const Int reserve = (massArmor || m_rating >= AI_RATING_SAVAGE) ? 0 : ANSWER_RESERVE;
 	for( std::vector<Object *>::const_iterator f = factories.begin(); f != factories.end() && answered[ kind ] < army[ kind ].m_weight; ++f )
 	{
 		ProductionUpdateInterface *pu = (*f)->getProductionUpdateInterface();
-		if( pu->getProductionCount() > (massArmor ? 2U : 1U) )
+		if( pu->getProductionCount() > maxQueue )
 			continue;
 		Real score = 0.0f;
 		const ThingTemplate *unit = bestDefender( *f, m_player, army[ kind ], TRUE, &score, reach[ kind ] );
 		if( unit == NULL || score < ANSWER_SCORE )
 			continue;
 		const Int cost = unit->calcCostToBuild( m_player );
-		if( m_player->getMoney()->countMoney() < (UnsignedInt)(cost + (massArmor ? 0 : ANSWER_RESERVE)) || !buyUnit( pu, unit, AIBUY_ARMY ) )
+		if( m_player->getMoney()->countMoney() < (UnsignedInt)(cost + reserve) || !buyUnit( pu, unit, AIBUY_ARMY ) )
 			continue;
 		answered[ kind ] += INT_TO_REAL( cost );
 		DEBUG_LOG(("AI ANSWER frame %d player %d trains '%s' at '%s' against '%s', %.0f of %.0f unanswered, score %.2f, %d in the bank\n",
@@ -13217,7 +13363,21 @@ void AIPlayer::doSpending( void )
 	if( !purchaseQueueOn() )
 		return;
 	const UnsignedInt now = TheGameLogic->getFrame();
-	if( (now + computeUpdatePhase( m_player->getPlayerIndex(), ECONOMY_CHECK_RATE ) + ECONOMY_CHECK_RATE - ECONOMY_SLOT_STEP) % ECONOMY_CHECK_RATE != 0 )
+	Int spendRate = ECONOMY_CHECK_RATE;
+	if( runsOwnAI() )
+	{
+		if( m_rating < 0.5f * (AI_RATING_EASY + AI_RATING_MEDIUM) )
+			spendRate = ECONOMY_CHECK_RATE * 3;
+		else if( m_rating < AI_RATING_HARD )
+			spendRate = (ECONOMY_CHECK_RATE * 5) / 2;
+		else if( m_rating < AI_RATING_BRUTAL )
+			spendRate = ECONOMY_CHECK_RATE;
+		else if( m_rating >= AI_RATING_SAVAGE )
+			spendRate = max( 1, ECONOMY_CHECK_RATE / 2 );
+		else
+			spendRate = max( 1, (ECONOMY_CHECK_RATE * 7) / 10 );
+	}
+	if( (now + computeUpdatePhase( m_player->getPlayerIndex(), spendRate ) + spendRate - (ECONOMY_SLOT_STEP % spendRate)) % spendRate != 0 )
 		return;
 
 	// whether every finished factory of each kind is full on this pass, into a rolling window the gate
@@ -13264,7 +13424,8 @@ void AIPlayer::doSpending( void )
 	// a base being hit is defendHome's, unless the bank has piled past the targets an extra factory waits
 	// for: an Elo 4200 GLA held at home by one Ranger kept one War Factory all match, full on every pass,
 	// with 43,535 in the bank.  The modes' seats spend as they did
-	if( isBaseUnderAttack() && ( bank < FACTORY_STRETCH_BANKS * bankTarget() ||
+	const Int attackSpendFloor = (runsOwnAI() && m_rating >= AI_RATING_BRUTAL) ? min( 2500, FACTORY_STRETCH_BANKS * bankTarget() ) : FACTORY_STRETCH_BANKS * bankTarget();
+	if( isBaseUnderAttack() && ( bank < attackSpendFloor ||
 			(TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) ||
 			(TheDirectStrikeDirector != NULL && TheDirectStrikeDirector->isActive()) ) )
 		return;
@@ -13337,7 +13498,10 @@ void AIPlayer::buyUpgradesForArmy( Bool overTarget )
 {
 	const AIDifficultyProfile *profile = getSkillProfile();
 	const UnsignedInt now = TheGameLogic->getFrame();
-	if( INT_TO_REAL( now ) < profile->m_upgradeStartSeconds * LOGICFRAMES_PER_GAME_SECOND )
+	const Real upgradeStart = max( 120.0f, profile->m_upgradeStartSeconds );
+	if( INT_TO_REAL( now ) < upgradeStart * LOGICFRAMES_PER_GAME_SECOND )
+		return;
+	if( readFactoryLoad( m_player, KINDOF_FS_WARFACTORY ).finished == 0 && now < (UnsignedInt)(240 * LOGICFRAMES_PER_GAME_SECOND) )
 		return;
 
 	// every player upgrade a building of ours offers and we could start: not owned, not on order, every
@@ -13501,6 +13665,13 @@ void AIPlayer::addProductionForQueues( void )
 {
 	if( !m_player->getCanBuildBase() || !m_baseCenterSet )
 		return;
+	// Easy never adds extra factories beyond its plan; Medium stays on 1 of each kind unless floating > $10k.
+	if( runsOwnAI() && m_rating < 0.5f * (AI_RATING_EASY + AI_RATING_MEDIUM) )
+		return;
+	const Int bank = (Int)m_player->getMoney()->countMoney();
+	const Bool hasWarFactory = readFactoryLoad( m_player, KINDOF_FS_WARFACTORY ).finished > 0;
+	const Bool richHighSkill = runsOwnAI() && m_rating >= AI_RATING_BRUTAL && bank > 3 * bankTarget();
+	const Int richCap = (m_rating >= AI_RATING_INSANE) ? 6 : (m_rating >= AI_RATING_SAVAGE) ? 5 : (m_rating >= AI_RATING_VICIOUS) ? 4 : 3;
 	Object *dozer = NULL;
 	m_player->iterateObjects( findAnyDozer, &dozer );
 	if( dozer == NULL )
@@ -13510,7 +13681,18 @@ void AIPlayer::addProductionForQueues( void )
 		// the first of a kind, and one put back, is the plan's when its scripts ask: from here an
 		// Easy computer stood its barracks and airfield in the first ten seconds, ahead of its plan
 		const FactoryLoad load = readFactoryLoad( m_player, PRODUCTION_KIND[ k ] );
-		if( load.finished == 0 || !queueExtraFactory( dozer, PRODUCTION_KIND[ k ] ) )
+		if( load.finished == 0 )
+			continue;
+		if( runsOwnAI() && m_rating < AI_RATING_HARD && (load.finished >= 1 || bank < 12000) )
+			continue;
+		if( runsOwnAI() && m_rating < AI_RATING_BRUTAL && load.finished >= 2 )
+			continue;
+		// Never spam extra Barracks before a War Factory stands, and cap forced Barracks at 2.
+		if( k == 1 && !hasWarFactory )
+			continue;
+		const Int kindCap = (k == 1) ? min( richCap, 2 ) : richCap;
+		const Bool forceExtra = richHighSkill && load.constructing == 0 && load.finished < kindCap;
+		if( !queueExtraFactory( dozer, PRODUCTION_KIND[ k ], forceExtra ) )
 			continue;
 		DEBUG_LOG(("AI ECONOMY frame %d player %d puts up another %s, %d standing, %d in the bank\n",
 			TheGameLogic->getFrame(), m_player->getPlayerIndex(),
@@ -13529,6 +13711,11 @@ void AIPlayer::trainSurplus( Int budget )
 {
 	if( budget <= 0 )
 		return;
+	// Easy, Medium and Hard do not run the surplus-spam loop; Brutal spends 75%, Vicious+ spends 100%.
+	if( runsOwnAI() && m_rating < AI_RATING_BRUTAL )
+		return;
+	if( runsOwnAI() && m_rating < AI_RATING_VICIOUS )
+		budget = (budget * 3) / 4;
 	std::vector<AIVisibleEnemy> army;
 	rememberedArmy( &army );
 	const Real airFloor = doctrineAirFloor();
@@ -13545,9 +13732,17 @@ void AIPlayer::trainSurplus( Int budget )
 	// a bank piled past a few targets queues deeper on every personality, by rating: one unit a factory a
 	// pass left an Elo 4200 seat on 19,960 where its Hard opponent held 6,142
 	// (not in an Apocalypse match, whose seats spend as they did)
-	if( (Int)m_player->getMoney()->countMoney() > RICH_SURPLUS_BANKS * bankTarget() &&
+	const Int curBank = (Int)m_player->getMoney()->countMoney();
+	if( curBank > RICH_SURPLUS_BANKS * bankTarget() &&
 			!(TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) )
 		depth = aiRatingLerp( m_rating, RICH_SURPLUS_DEPTH );
+	if( runsOwnAI() && m_rating >= AI_RATING_BRUTAL &&
+			(curBank > 2 * bankTarget() || (m_rating >= AI_RATING_SAVAGE && curBank > 1500)) &&
+			!(TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) )
+	{
+		const Int highDepth = (m_rating >= AI_RATING_INSANE) ? 5 : (m_rating >= AI_RATING_SAVAGE) ? 4 : 3;
+		depth = max( depth, highDepth );
+	}
 	if( persona )
 	{
 		taste = personaTaste();
@@ -14049,6 +14244,8 @@ Bool AIPlayer::doctrineMakeable( const std::vector<AIVisibleEnemy> &army, Real a
 //----------------------------------------------------------------------------------------------------------
 Int AIPlayer::trainDoctrine( Int budget )
 {
+	if( runsOwnAI() && m_rating < AI_RATING_HARD )
+		return budget;
 	ensureDoctrine();
 	if( m_doctrine.empty() )
 		return budget;
@@ -27016,6 +27213,11 @@ void AIPlayer::refreshRatedProfile( void )
 		m_ratedProfile.m_fireChargeOdds = hard->m_fireChargeOdds;
 		m_ratedProfile.m_fireWordRadius = hard->m_fireWordRadius;
 		m_ratedProfile.m_retreatTtkRatio = hard->m_retreatTtkRatio;
+		if( m_rating >= AI_RATING_BRUTAL )
+		{
+			m_ratedProfile.m_focusFire = TRUE;
+			m_ratedProfile.m_retreatIndividualUnits = TRUE;
+		}
 	}
 }
 

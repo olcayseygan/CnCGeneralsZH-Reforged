@@ -6510,44 +6510,81 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 		else
 			freeOwnCountdown( m_chargeTimeDisplayString );
 
-		// Single-selection upgrade icons above the unit: shows every active upgrade on this unit
-		// (object-level always; player research for observers, own units and allies, matching the HUD).
-		if( isSelected() && TheInGameUI != NULL && TheInGameUI->getSelectCount() == 1 && TheUpgradeCenter != NULL )
+		// Single-selection overlay attached directly above the unit (moves smoothly with it):
+		// shows active upgrade icons (object upgrades always; research for observers, own and allies),
+		// and in observer mode a compact name + numeric HP/MaxHP pill right above the bar.
+		if( isSelected() && TheInGameUI != NULL && TheInGameUI->getSelectCount() == 1 )
 		{
 			const ThingTemplate *thing = obj->getTemplate();
 			const Player *owner = obj->getControllingPlayer();
 			const Player *local = ThePlayerList != NULL ? ThePlayerList->getLocalPlayer() : NULL;
-			const Bool researchShown = owner != NULL && ( local == NULL || !local->isPlayerActive() || owner == local
+			const Bool isObserver = local != NULL && !local->isPlayerActive();
+			const Bool researchShown = owner != NULL && ( local == NULL || isObserver || owner == local
 				|| local->getRelationship( owner->getDefaultTeam() ) == ALLIES );
+			const Real uiScale = TheUIScale();
 
-			const Image *icons[ MAX_UPGRADE_CAMEO_UPGRADES ];
-			Int iconCount = 0;
-			for( Int u = 0; thing != NULL && u < MAX_UPGRADE_CAMEO_UPGRADES; ++u )
+			// 1) Active upgrade icons row right above stackY
+			if( TheUpgradeCenter != NULL && thing != NULL )
 			{
-				const AsciiString upgradeName = thing->getUpgradeCameoName( u );
-				if( upgradeName.isEmpty() )
-					continue;
-				const UpgradeTemplate *ut = TheUpgradeCenter->findUpgrade( upgradeName );
-				if( ut == NULL || ut->getButtonImage() == NULL )
-					continue;
-				if( obj->hasUpgrade( ut ) || ( researchShown && owner->hasUpgradeComplete( ut ) ) )
-					icons[ iconCount++ ] = ut->getButtonImage();
+				const Image *icons[ MAX_UPGRADE_CAMEO_UPGRADES ];
+				Int iconCount = 0;
+				for( Int u = 0; u < MAX_UPGRADE_CAMEO_UPGRADES; ++u )
+				{
+					const AsciiString upgradeName = thing->getUpgradeCameoName( u );
+					if( upgradeName.isEmpty() )
+						continue;
+					const UpgradeTemplate *ut = TheUpgradeCenter->findUpgrade( upgradeName );
+					if( ut == NULL || ut->getButtonImage() == NULL )
+						continue;
+					if( obj->hasUpgrade( ut ) || ( researchShown && owner->hasUpgradeComplete( ut ) ) )
+						icons[ iconCount++ ] = ut->getButtonImage();
+				}
+
+				if( iconCount > 0 )
+				{
+					const Int iconSize = max( 16, REAL_TO_INT( 17.0f * uiScale ) );
+					const Int gap = max( 2, REAL_TO_INT( 2.0f * uiScale ) );
+					const Int totalW = iconCount * iconSize + (iconCount - 1) * gap;
+					const Int startX = boxX + (boxW - totalW) / 2;
+					const Int topY = stackY - iconSize - 2;
+					for( Int u = 0; u < iconCount; ++u )
+					{
+						const Int ix = startX + u * (iconSize + gap);
+						TheDisplay->drawFillRect( ix - 1, topY - 1, iconSize + 2, iconSize + 2, GameMakeColor( 0, 0, 0, 235 ) );
+						TheDisplay->drawImage( icons[ u ], ix, topY, ix + iconSize, topY + iconSize );
+						TheDisplay->drawOpenRect( ix - 1, topY - 1, iconSize + 2, iconSize + 2, 1.0f, GameMakeColor( 235, 195, 70, 240 ) );
+					}
+					stackY = topY - 3;
+				}
 			}
 
-			if( iconCount > 0 )
+			// 2) In observer mode, compact name + exact HP/MaxHP pill tracking the unit above its bar
+			if( isObserver && thing != NULL )
 			{
-				const Real uiScale = TheUIScale();
-				const Int iconSize = max( 14, REAL_TO_INT( 15.0f * uiScale ) );
-				const Int gap = max( 2, REAL_TO_INT( 2.0f * uiScale ) );
-				const Int totalW = iconCount * iconSize + (iconCount - 1) * gap;
-				const Int startX = boxX + (boxW - totalW) / 2;
-				const Int topY = stackY - iconSize - 2;
-				for( Int u = 0; u < iconCount; ++u )
+				DisplayString *obsUnitTag = TheDisplayStringManager->newDisplayString();
+				if( obsUnitTag != NULL )
 				{
-					const Int ix = startX + u * (iconSize + gap);
-					TheDisplay->drawFillRect( ix - 1, topY - 1, iconSize + 2, iconSize + 2, GameMakeColor( 0, 0, 0, 230 ) );
-					TheDisplay->drawImage( icons[ u ], ix, topY, ix + iconSize, topY + iconSize );
-					TheDisplay->drawOpenRect( ix - 1, topY - 1, iconSize + 2, iconSize + 2, 1.0f, GameMakeColor( 235, 195, 70, 235 ) );
+					obsUnitTag->setFont( TheFontLibrary->getFont( TheInGameUI->getDrawableCaptionFontName(),
+						TheGlobalLanguageData->adjustFontSize( TheInGameUI->getDrawableCaptionPointSize() ), TRUE ) );
+					UnicodeString tag;
+					tag.format( u"%s  %d/%d", thing->getDisplayName().str(),
+						REAL_TO_INT( health + 0.5f ), REAL_TO_INT( maxHealth + 0.5f ) );
+					obsUnitTag->setText( tag );
+					Int tw = 0, th = 0;
+					obsUnitTag->getSize( &tw, &th );
+					const Int padX = max( 5, REAL_TO_INT( 5.0f * uiScale ) );
+					const Int padY = max( 2, REAL_TO_INT( 2.0f * uiScale ) );
+					const Int accentW = max( 2, REAL_TO_INT( 2.0f * uiScale ) );
+					const Int pillW = accentW + padX + tw + padX;
+					const Int pillH = th + padY * 2;
+					const Int px = boxX + (boxW - pillW) / 2;
+					const Int py = stackY - pillH;
+					const Color ownerCol = owner != NULL ? Drawable_healthBarFillColor( clientPlayerColor( owner ) ) : GameMakeColor( 235, 195, 70, 255 );
+					TheDisplay->drawFillRect( px, py, pillW, pillH, GameMakeColor( 10, 12, 16, 205 ) );
+					TheDisplay->drawFillRect( px, py, accentW, pillH, ownerCol );
+					TheDisplay->drawOpenRect( px, py, pillW, pillH, 1.0f, GameMakeColor( 95, 108, 126, 180 ) );
+					obsUnitTag->draw( px + accentW + padX, py + padY, GameMakeColor( 255, 255, 255, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
+					TheDisplayStringManager->freeDisplayString( obsUnitTag );
 				}
 			}
 		}

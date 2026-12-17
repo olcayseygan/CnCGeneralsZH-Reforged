@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## AI Surrender toggle in lobby settings
+
+Skirmish, LAN and custom online rooms now include an **AI Surrender** checkbox (on by default). Turn it off when you want computer players to fight until every last building is destroyed instead of conceding early.
+
 ## One Flag mode now supports AI opponents
 
 Human teammates on the same team still share one country under One Flag, while computer seats can now join the room with each AI controlling its own country (alone or allied against the human team).

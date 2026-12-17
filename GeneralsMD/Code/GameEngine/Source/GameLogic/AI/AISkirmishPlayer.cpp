@@ -1527,7 +1527,7 @@ static Real surrenderRating( Real rating )
 void AISkirmishPlayer::doSurrender( void )
 {
 	// a Direct Strike team loses only when its fortress falls; worth says nothing there
-	if( m_player->isPlayerDead() || TheDirectStrikeDirector->isActive() )
+	if( m_player->isPlayerDead() || TheDirectStrikeDirector->isActive() || !TheGameLogic->isAISurrender() )
 		return;
 
 	const UnsignedInt now = TheGameLogic->getFrame();

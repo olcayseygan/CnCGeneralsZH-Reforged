@@ -316,6 +316,7 @@ GameLogic::GameLogic( void )
 	m_supplyPileLimit = 0;
 	m_dayNight = FALSE;
 	m_extremeAI = FALSE;
+	m_aiSurrender = TRUE;
 	m_supplyRegrow = TRUE;
 	m_loadedRandomPending = FALSE;
 	m_loadedSleepyPending = FALSE;
@@ -578,7 +579,8 @@ void GameLogic::reset( void )
 	TheDeathmatchDirector->reset();
 	m_dayNight = FALSE;	// a load sets it from the save before its objects, a new game from its options
 	m_supplyRegrow = TRUE;	// the same
-	m_extremeAI = FALSE;	// the same
+	m_extremeAI = FALSE;
+	m_aiSurrender = TRUE;	// the same
 	DayNight_resetPicture();	// the shadow's darkness back; the next map keeps its own light
 
 	// a load that failed part way must not hand its stream or heap order to the next one
@@ -1758,6 +1760,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
       m_supplyRegrow = TheGameInfo->getSupplyRegrow();
       // the host's box the same way; -extremeai reaches it as TheSkirmishGameInfo's box for -autoskirmish
       m_extremeAI = TheGameInfo->getExtremeAI();
+      m_aiSurrender = TheGameInfo->getAISurrender();
     }
     else
     {
@@ -1771,6 +1774,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
       m_dayNight = FALSE;
       m_supplyRegrow = TRUE;
       m_extremeAI = FALSE;
+      m_aiSurrender = TRUE;
     }
 
     /* Pro Rules hold in the modes people play each other in, when the lobby's check box is ticked,
@@ -7558,13 +7562,14 @@ void GameLogic::prepareLogicForObjectLoad( void )
 	* 28: xfer m_extremeAI
 	* 29: xfer TheKothDirector
 	* 30: xfer TheDeathmatchDirector
+	* 31: xfer m_aiSurrender
 	*/
 // ------------------------------------------------------------------------------------------------
 void GameLogic::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 30;
+	const XferVersion currentVersion = 31;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -8116,6 +8121,11 @@ void GameLogic::xfer( Xfer *xfer )
     xfer->xferSnapshot( TheDeathmatchDirector );
   else if ( xfer->getXferMode() == XFER_LOAD )
     TheDeathmatchDirector->reset();	// the same
+
+  if ( version >= 31 )
+    xfer->xferBool( &m_aiSurrender );
+  else if ( xfer->getXferMode() == XFER_LOAD )
+    m_aiSurrender = TRUE;
 
 }  // end xfer
 

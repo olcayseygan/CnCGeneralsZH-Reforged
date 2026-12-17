@@ -365,6 +365,11 @@ public:
   Bool getExtremeAI( void ) const { return m_extremeAI; }
   void setExtremeAI( Bool on ) { m_extremeAI = on; }
 
+  // AI Surrender: the host's box in a skirmish, LAN or custom online room; on by default so computers
+  // concede when decisively beaten.  Off writes AS=0 and on writes nothing, keeping old replays intact.
+  Bool getAISurrender( void ) const { return m_aiSurrender; }
+  void setAISurrender( Bool on ) { m_aiSurrender = on; }
+
   // Supply piles regrow (SupplyWarehouseDockUpdate::update), the fork's own rule since v0.1.0: the host's
   // box in a skirmish, LAN or custom online room, on in a Quick Match and Play vs AI.  On is the default,
   // so the options string carries RG=0 only when it is off and every string without it, old replays
@@ -475,6 +480,7 @@ protected:
   Bool m_startShrouded; // the map starts black for every player, Hidden Map (-startshrouded, old replays)
   Bool m_dayNight; // the day and night cycle runs, DN in the options string
   Bool m_extremeAI; // skirmish computers earn their income bonus, EX=0 in the options string when not
+  Bool m_aiSurrender; // skirmish computers may surrender when beaten, AS=0 in the options string when not
   Bool m_supplyRegrow; // supply piles regrow, RG=0 in the options string when not
   Bool m_directStrikeMixed; // Direct Strike's Mixed rosters, MX in the options string
   Int m_aodLevel; // Art of Defense's difficulty, AL in the options string

@@ -31075,6 +31075,20 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
 	CHECK( !guest.getExtremeAI() );
 
+	/* AI Surrender is on by default and writes nothing; off writes AS=0 so old replays keep default on. */
+	CHECK( host.getAISurrender() );
+	CHECK( strstr( picked.str(), "AS=" ) == NULL );
+	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	CHECK( guest.getAISurrender() );
+	host.setAISurrender( FALSE );
+	const AsciiString noSurrender = GameInfoOptionsString( &host, mapPath, 0 );
+	host.setAISurrender( TRUE );
+	CHECK( strstr( noSurrender.str(), "AS=0;" ) != NULL );
+	CHECK( ParseAsciiStringToGameInfo( &guest, noSurrender ) );
+	CHECK( !guest.getAISurrender() );
+	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	CHECK( guest.getAISurrender() );
+
 	/* Supply piles regrow by default, so the key is written only when off (RG=0) and a string without it,
 		 every replay and room before the box, parses on. */
 	CHECK( host.getSupplyRegrow() );

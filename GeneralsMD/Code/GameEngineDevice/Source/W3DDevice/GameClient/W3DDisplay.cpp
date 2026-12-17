@@ -586,6 +586,10 @@ W3DDisplay::~W3DDisplay()
 		DEBUG_LOG(("-dx11 programs: %u shipped with the game, %u held at the end; %u compiled off the "
 			"frame (longest %.0f ms), %I64u draws left out while they compiled\n",
 			programsShipped, programsHeld, programsOffFrame, longestOffFrame, drawsWaited));
+		unsigned long long instancedDraws = 0;
+		unsigned long long instancesDrawn = 0;
+		Direct3D11_Instancing_Statistics( instancedDraws, instancesDrawn );
+		DEBUG_LOG(("-dx11 instancing: %I64u draws drew %I64u meshes\n", instancedDraws, instancesDrawn));
 
 		unsigned long long noBuffer = 0;
 		unsigned long long noStage = 0;

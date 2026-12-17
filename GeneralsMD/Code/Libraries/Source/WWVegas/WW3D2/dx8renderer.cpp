@@ -1822,6 +1822,228 @@ unsigned DX8TextureCategoryClass::Add_Mesh(
 
 // ----------------------------------------------------------------------------
 
+namespace {
+
+// One mesh a group may take, sorted by what one draw of a group shares: the model's polygons, the scale's
+// normalising and the light as Set_Light_Environment hands it over, carried here as a hash and compared
+// in full only between neighbours (point lights, which carry their object's centre, are never grouped).
+struct InstanceCandidate
+{
+	DX8PolygonRendererClass * Renderer;
+	unsigned long long LightHash;
+	int BaseVertexOffset;
+	int Scaled;
+	unsigned TaskIndex;
+	const LightEnvironmentClass * Light;
+	const float * World;
+};
+
+bool instance_candidate_less(const InstanceCandidate & left, const InstanceCandidate & right)
+{
+	if (left.Renderer != right.Renderer) return left.Renderer < right.Renderer;
+	if (left.LightHash != right.LightHash) return left.LightHash < right.LightHash;
+	if (left.BaseVertexOffset != right.BaseVertexOffset) return left.BaseVertexOffset < right.BaseVertexOffset;
+	if (left.Scaled != right.Scaled) return left.Scaled < right.Scaled;
+	return left.TaskIndex < right.TaskIndex;
+}
+
+const unsigned long long FNV_OFFSET = 14695981039346656037ull;
+const unsigned long long FNV_PRIME = 1099511628211ull;
+
+void hash_floats(unsigned long long & hash, const Vector3 & value)
+{
+	const unsigned char * bytes = reinterpret_cast<const unsigned char *>(&value);
+	for (unsigned index = 0; index < sizeof(Vector3); ++index) {
+		hash = (hash ^ bytes[index]) * FNV_PRIME;
+	}
+}
+
+bool same_light(const LightEnvironmentClass & left, const LightEnvironmentClass & right)
+{
+	if (&left == &right) {
+		return true;
+	}
+	if (left.Get_Light_Count() != right.Get_Light_Count()
+		|| memcmp(&left.Get_Equivalent_Ambient(), &right.Get_Equivalent_Ambient(), sizeof(Vector3)) != 0) {
+		return false;
+	}
+	for (int index = 0; index < left.Get_Light_Count(); ++index) {
+		if (memcmp(&left.Get_Light_Direction(index), &right.Get_Light_Direction(index), sizeof(Vector3)) != 0
+			|| memcmp(&left.Get_Light_Diffuse(index), &right.Get_Light_Diffuse(index), sizeof(Vector3)) != 0) {
+			return false;
+		}
+	}
+	return true;
+}
+
+bool same_group(const InstanceCandidate & left, const InstanceCandidate & right)
+{
+	return left.Renderer == right.Renderer && left.LightHash == right.LightHash
+		&& left.BaseVertexOffset == right.BaseVertexOffset && left.Scaled == right.Scaled
+		&& same_light(*left.Light, *right.Light);
+}
+
+// A mesh this pass draws as nothing but its world and its light: no camera facing, no skin, no sorting,
+// no look, no alpha or material override.
+bool fill_instance_candidate(MeshClass * mesh, DX8PolygonRendererClass * renderer, InstanceCandidate & candidate)
+{
+	MeshModelClass * model = mesh->Peek_Model();
+	if (model->Get_Flag(MeshModelClass::ALIGNED) || model->Get_Flag(MeshModelClass::ORIENTED)
+		|| model->Get_Flag(MeshModelClass::SKIN) || model->Get_Flag(MeshGeometryClass::SORT)
+		|| mesh->Get_Draw_Effect() != 0 || mesh->Get_Alpha_Override() != 1.0f
+		|| (mesh->Get_User_Data() != NULL && *(int *)mesh->Get_User_Data() == RenderObjClass::USER_DATA_MATERIAL_OVERRIDE)
+		|| mesh->Get_Base_Vertex_Offset() == VERTEX_BUFFER_OVERFLOW) {
+		return false;
+	}
+	const LightEnvironmentClass * light = mesh->Get_Lighting_Environment();
+	if (light == NULL) {
+		return false;
+	}
+	unsigned long long hash = FNV_OFFSET;
+	hash_floats(hash, light->Get_Equivalent_Ambient());
+	for (int index = 0; index < light->Get_Light_Count(); ++index) {
+		if (light->isPointLight(index)) {
+			return false;
+		}
+		hash_floats(hash, light->Get_Light_Direction(index));
+		hash_floats(hash, light->Get_Light_Diffuse(index));
+	}
+	candidate.Renderer = renderer;
+	candidate.LightHash = hash;
+	candidate.BaseVertexOffset = mesh->Get_Base_Vertex_Offset();
+	candidate.Scaled = mesh->Get_ObjectScale() != 1.0f;
+	candidate.Light = light;
+	candidate.World = mesh->Is_Transform_Identity() ? NULL : reinterpret_cast<const float *>(&mesh->Get_Transform());
+	return true;
+}
+
+// The category's tasks as walked, a drawn one put to NULL; the list is laid again from it.
+std::vector<PolyRenderTaskClass *> _CategoryTasks;
+std::vector<InstanceCandidate> _InstanceCandidates;
+std::vector<const float *> _InstanceWorlds;
+
+}
+
+void DX8TextureCategoryClass::Render_Instanced(void)
+{
+	#ifdef WWDEBUG
+	if (WW3D::Expose_Prelit()) return;
+	#endif
+	// The groups draw ahead of the category's other meshes, so only where the depth test and write
+	// leave the nearest surface standing whatever the order.
+	const ShaderClass shader = Get_Shader();
+	if (m_gForceMultiply || DX8RendererDebugger::Is_Enabled()
+		|| shader.Get_Src_Blend_Func() != ShaderClass::SRCBLEND_ONE
+		|| shader.Get_Dst_Blend_Func() != ShaderClass::DSTBLEND_ZERO
+		|| shader.Get_Depth_Mask() != ShaderClass::DEPTH_WRITE_ENABLE
+		|| (shader.Get_Depth_Compare() != ShaderClass::PASS_LEQUAL
+			&& shader.Get_Depth_Compare() != ShaderClass::PASS_LESS)) {
+		return;
+	}
+
+	_CategoryTasks.clear();
+	_InstanceCandidates.clear();
+	// Render's own walk drops or cuts at whatever is not plainly this frame's task; past a foreign one
+	// nothing is read, and it stays where the laid list ends.
+	PolyRenderTaskClass * past_walk = render_task_head;
+	for (; past_walk != NULL && past_walk->Belongs_To(this); past_walk = past_walk->Get_Next_Visible()) {
+		PolyRenderTaskClass * task = past_walk;
+		_CategoryTasks.push_back(task);
+		MeshClass * mesh = task->Peek_Mesh();
+		DX8PolygonRendererClass * renderer = task->Peek_Polygon_Renderer();
+		if (mesh == NULL || renderer == NULL || mesh->Num_Refs() <= 0
+			|| task->Get_Queued_Frame() != WW3D::Get_Frame_Count()) {
+			continue;
+		}
+		InstanceCandidate candidate;
+		if (!fill_instance_candidate(mesh, renderer, candidate)) {
+			continue;
+		}
+		candidate.TaskIndex = (unsigned)(_CategoryTasks.size() - 1);
+		_InstanceCandidates.push_back(candidate);
+	}
+	if (_InstanceCandidates.size() < 2) {
+		return;
+	}
+	std::sort(_InstanceCandidates.begin(), _InstanceCandidates.end(), instance_candidate_less);
+
+	// The view and the projection the instances are multiplied by are the backend's once applied.
+	DX8Wrapper::Apply_Render_State_Changes();
+	if (!Direct3D11_Instancing_Ready()) {
+		return;
+	}
+
+	bool any_drawn = false;
+	size_t begin = 0;
+	while (begin < _InstanceCandidates.size()) {
+		size_t end = begin + 1;
+		while (end < _InstanceCandidates.size() && same_group(_InstanceCandidates[begin], _InstanceCandidates[end])) {
+			++end;
+		}
+		if (end - begin >= 2) {
+			_InstanceWorlds.clear();
+			for (size_t index = begin; index < end; ++index) {
+				_InstanceWorlds.push_back(_InstanceCandidates[index].World);
+			}
+			const InstanceCandidate & key = _InstanceCandidates[begin];
+			MeshClass * mesh = _CategoryTasks[key.TaskIndex]->Peek_Mesh();
+			DX8Wrapper::Set_Light_Environment(mesh->Get_Lighting_Environment());
+			if (key.Scaled) {
+				DX8Wrapper::Set_DX8_Render_State(D3DRS_NORMALIZENORMALS, true);
+			}
+			const bool team_glow = mesh->Peek_Model()->Get_Flag(MeshGeometryClass::TEAM_GLOW) != 0;
+			if (team_glow) {
+				RenderTeamGlow::SetDraw(true);
+			}
+			DX8Wrapper::Apply_Render_State_Changes();
+			bool drawn = false;
+			if (Direct3D11_Set_Instances(&_InstanceWorlds[0], (unsigned)_InstanceWorlds.size())) {
+				key.Renderer->Render(key.BaseVertexOffset);
+				drawn = Direct3D11_Instanced_Draw_Made();
+				Direct3D11_Set_Instances(NULL, 0);
+			}
+			if (team_glow) {
+				RenderTeamGlow::SetDraw(false);
+			}
+			if (key.Scaled) {
+				DX8Wrapper::Set_DX8_Render_State(D3DRS_NORMALIZENORMALS, false);
+			}
+			// Not drawn (a program still compiling, a state that refuses instances): Render draws them
+			// one at a time as ever.
+			if (drawn) {
+				any_drawn = true;
+				for (size_t index = begin; index < end; ++index) {
+					PolyRenderTaskClass *& task = _CategoryTasks[_InstanceCandidates[index].TaskIndex];
+					delete task;
+					task = NULL;
+				}
+			}
+		}
+		begin = end;
+	}
+	if (!any_drawn) {
+		return;
+	}
+
+	PolyRenderTaskClass * last = NULL;
+	render_task_head = past_walk;
+	for (size_t index = 0; index < _CategoryTasks.size(); ++index) {
+		PolyRenderTaskClass * task = _CategoryTasks[index];
+		if (task == NULL) {
+			continue;
+		}
+		if (last == NULL) {
+			render_task_head = task;
+		} else {
+			last->Set_Next_Visible(task);
+		}
+		last = task;
+	}
+	if (last != NULL) {
+		last->Set_Next_Visible(past_walk);
+	}
+}
+
 void DX8TextureCategoryClass::Render(void)
 {
 	#ifdef WWDEBUG
@@ -1866,6 +2088,10 @@ void DX8TextureCategoryClass::Render(void)
 		DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND,D3DBLEND_DESTCOLOR);
 	}
 
+
+	if (Direct3D11_Instancing_Ready()) {
+		Render_Instanced();
+	}
 
 	bool renderTasksRemaining=false;
 

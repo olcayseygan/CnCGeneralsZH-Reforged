@@ -22,6 +22,7 @@
 
 #include <map>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <string>
 
@@ -849,6 +850,27 @@ void Direct3D11_Set_Fire_Look(bool fire)
 	if (Active) {
 		Backend.Set_Fire_Look(fire);
 	}
+}
+
+bool Direct3D11_Instancing_Ready()
+{
+	static const bool turned_off = getenv("ZHR_NO_INSTANCING") != NULL;
+	return !turned_off && Direct3D11_Present_Is_Enabled() && Backend.Instancing_Ready();
+}
+
+bool Direct3D11_Set_Instances(const float * const * worlds, unsigned count)
+{
+	return Active && Backend.Set_Instances(worlds, count);
+}
+
+bool Direct3D11_Instanced_Draw_Made()
+{
+	return Active && Backend.Instanced_Draw_Made();
+}
+
+void Direct3D11_Instancing_Statistics(unsigned long long & draws, unsigned long long & instances)
+{
+	Backend.Instancing_Statistics(draws, instances);
 }
 
 void Direct3D11_Set_Heat_Splats(const float * splats, unsigned count)

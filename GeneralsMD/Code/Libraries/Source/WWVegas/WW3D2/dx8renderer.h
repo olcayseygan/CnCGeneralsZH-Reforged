@@ -107,6 +107,9 @@ public:
 	static DX8FVFCategoryContainer *	Peek_Container_Of(DX8PolygonRendererClass * p_renderer,MeshClass * p_mesh);
 
 	void									Render(void);
+	// Render's first step on the Direct3D 11 frame: the queued opaque meshes that share a polygon
+	// renderer, a light and nothing that changes a draw are drawn as instances and taken off the list.
+	void									Render_Instanced(void);
 	bool									Anything_To_Render() { return (render_task_head != NULL); }
 	void									Clear_Render_List() { render_task_head = NULL; }
 

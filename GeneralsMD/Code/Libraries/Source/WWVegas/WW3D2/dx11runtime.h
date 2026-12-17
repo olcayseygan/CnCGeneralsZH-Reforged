@@ -273,6 +273,17 @@ void Direct3D11_Set_Smoke_Glow(bool glow);
 // seed in the second coordinate set (DX11BackendClass::Set_Fire_Look).  The sorting pool sets it.
 void Direct3D11_Set_Fire_Look(bool fire);
 
+// The scene's opaque meshes drawn instanced (DX11BackendClass::Set_Instances): ready says the frame
+// can take it now, set makes the indexed draws that follow one per world (rows of a Matrix3D, NULL
+// for identity) until a count of nought, and made says whether the last indexed draw was drawn.
+// The mesh renderer asks for it; ZHR_NO_INSTANCING in the environment turns it off for a before
+// and after on one exe.
+bool Direct3D11_Instancing_Ready();
+bool Direct3D11_Set_Instances(const float * const * worlds, unsigned count);
+bool Direct3D11_Instanced_Draw_Made();
+// For the shutdown report: the instanced draws made and the meshes they drew.
+void Direct3D11_Instancing_Statistics(unsigned long long & draws, unsigned long long & instances);
+
 // -heathaze: the flames in view as heat splats for this frame, consumed by the next
 // Direct3D11_Finish_Scene (DX11PostProcessClass::Heat_Haze_Scene).  Each splat is
 // DIRECT3D11_HEAT_SPLAT_FLOATS floats: centre x, y and half width, half height in the frame's

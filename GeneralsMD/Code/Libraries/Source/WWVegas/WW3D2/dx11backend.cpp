@@ -348,6 +348,14 @@ DX11BackendClass::DX11BackendClass()
 	ShadowCasterCutCapture = 0;
 	ShadowCasterInstances = NULL;
 	ShadowCasterCapacity = 0;
+	InstanceCount = 0;
+	InstanceRing = NULL;
+	InstanceRingCapacity = 0;
+	InstanceRingUsed = 0;
+	InstanceRingOffset = 0;
+	LastIndexedDrawMade = false;
+	InstancedDraws = 0;
+	InstancesDrawn = 0;
 	ShadowCasterBones = NULL;
 	ShadowCasterBonesView = NULL;
 	ShadowCasterBonesCapacity = 0;
@@ -705,6 +713,7 @@ void DX11BackendClass::Shutdown()
 	Release_Terrain_Relief();
 	Release_Terrain_Ledges();
 	Release_Shadow_Casters();
+	Release_Instances();
 	Release_Scene_Depth();
 	Release_Depth_Resolve();
 	Release_Scene_Colour();
@@ -1574,6 +1583,112 @@ bool DX11BackendClass::Upload_Shadow_Casters(const float * const * worlds, const
 		}
 		context->Unmap(ShadowCasterBones, 0);
 	}
+	return true;
+}
+
+// The first ring holds a crowd's opaque mesh pieces for a few frames before it wraps.
+static const unsigned INSTANCE_RING_FIRST_INSTANCES = 16384;
+static const unsigned INSTANCE_BYTES = INSTANCE_ROWS * 4 * sizeof(float);
+
+void DX11BackendClass::Release_Instances()
+{
+	if (InstanceRing != NULL) {
+		InstanceRing->Release();
+		InstanceRing = NULL;
+	}
+	InstanceRingCapacity = 0;
+	InstanceRingUsed = 0;
+	InstanceCount = 0;
+}
+
+// The scene's own target, not the sun's map, a mirror or a filter's texture, and the generated
+// programs: what Set_Instances' draws were checked against.
+bool DX11BackendClass::Instancing_Ready() const
+{
+	// An affine view, which leaves the world view's last column (0,0,0,1) for the program to rebuild.
+	const bool affine_view = View[3] == 0.0f && View[7] == 0.0f && View[11] == 0.0f && View[15] == 1.0f;
+	return Device != NULL && !ShadowMapBound && !RayCapturing && CurrentTarget == NULL && affine_view
+		&& VertexProgram == ENGINE_SHADER_NONE && PixelProgram == ENGINE_SHADER_NONE;
+}
+
+bool DX11BackendClass::Set_Instances(const float * const * worlds, unsigned count)
+{
+	if (count == 0) {
+		if (InstanceCount != 0) {
+			InstanceCount = 0;
+			PipelineChanged = true;
+		}
+		return true;
+	}
+	if (!Instancing_Ready()) {
+		return false;
+	}
+
+	ID3D11DeviceContext * context = Device->Get_Context();
+	if (InstanceRingCapacity < count) {
+		Release_Instances();
+		unsigned capacity = INSTANCE_RING_FIRST_INSTANCES;
+		while (capacity < count) {
+			capacity *= 2;
+		}
+		D3D11_BUFFER_DESC buffer;
+		memset(&buffer, 0, sizeof(buffer));
+		buffer.ByteWidth = capacity * INSTANCE_BYTES;
+		buffer.Usage = D3D11_USAGE_DYNAMIC;
+		buffer.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+		buffer.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+		if (FAILED(Device->Get_Device()->CreateBuffer(&buffer, NULL, &InstanceRing))) {
+			Note_Refusal("the device refused the mesh instances' ring");
+			InstanceRing = NULL;
+			return false;
+		}
+		InstanceRingCapacity = capacity;
+	}
+	const bool wraps = InstanceRingUsed + count > InstanceRingCapacity;
+	D3D11_MAPPED_SUBRESOURCE mapped;
+	if (FAILED(context->Map(InstanceRing, 0, wraps ? D3D11_MAP_WRITE_DISCARD : D3D11_MAP_WRITE_NO_OVERWRITE,
+			0, &mapped))) {
+		return false;
+	}
+	if (wraps) {
+		InstanceRingUsed = 0;
+	}
+
+	/* Upload_Vertex_Constants' three products for each world, in its order: world times view, that
+		 times the projection, and the world view's inverse transpose.  multiply_rows is multiply to the
+		 bit.  The projection's rows, then the other two's first three columns (INSTANCE_ROWS). */
+	float identity[16];
+	world_from_rows(IDENTITY_ROWS, identity);
+	float * target = static_cast<float *>(mapped.pData) + InstanceRingUsed * INSTANCE_ROWS * 4;
+	for (unsigned instance = 0; instance < count; ++instance, target += INSTANCE_ROWS * 4) {
+		float world[16];
+		float world_view[16];
+		float normal_transform[16];
+		if (worlds[instance] == NULL) {
+			memcpy(world, identity, sizeof(world));
+		} else {
+			world_from_rows(worlds[instance], world);
+		}
+		multiply_rows(world, View, world_view);
+		multiply_rows(world_view, Projection, target);
+		inverse_transpose(world_view, normal_transform);
+		for (unsigned column = 0; column < 3; ++column) {
+			for (unsigned row = 0; row < 4; ++row) {
+				target[16 + column * 4 + row] = world_view[row * 4 + column];
+				target[28 + column * 4 + row] = normal_transform[row * 4 + column];
+			}
+		}
+	}
+	context->Unmap(InstanceRing, 0);
+
+	InstanceRingOffset = InstanceRingUsed * INSTANCE_BYTES;
+	InstanceRingUsed += count;
+	// A draw the wrapper drops before it reaches here must not read as this one made.
+	LastIndexedDrawMade = false;
+	if (InstanceCount == 0) {
+		PipelineChanged = true;
+	}
+	InstanceCount = count;
 	return true;
 }
 
@@ -3576,7 +3691,22 @@ bool DX11BackendClass::Build_Vertex_Description(VertexPipelineDescription & desc
 	// SoftParticlesAllowed carries the Classic setting, and the sun's caster pass writes depth alone.
 	description.HemiAmbient = HemiAmbient && SoftParticlesAllowed && !ShadowMapBound
 		&& description.LightingEnabled && (VertexFormat & D3DFVF_XYZRHW) == 0;
+	description.Instanced = Draws_Instanced();
 	return true;
+}
+
+bool DX11BackendClass::Draws_Instanced() const
+{
+	if (InstanceCount == 0 || !Instancing_Ready() || (VertexFormat & D3DFVF_XYZRHW) != 0) {
+		return false;
+	}
+	// vs_4_0 reads sixteen inputs at most, the vertex's and the instance's together.
+	static const unsigned VS_4_0_INPUTS = 16;
+	D3D11_INPUT_ELEMENT_DESC elements[MAXIMUM_LAYOUT_ELEMENTS];
+	unsigned element_count = 0;
+	unsigned stride = 0;
+	return DX11Layout_From_FVF(VertexFormat, elements, element_count, stride)
+		&& element_count + INSTANCE_ROWS <= VS_4_0_INPUTS;
 }
 
 bool DX11BackendClass::Resolve(Pipeline & pipeline)
@@ -3717,12 +3847,25 @@ bool DX11BackendClass::Resolve(Pipeline & pipeline)
 
 	Dump_Program(key, vertex_hlsl, pixel_hlsl);
 
-	D3D11_INPUT_ELEMENT_DESC elements[MAXIMUM_LAYOUT_ELEMENTS];
+	D3D11_INPUT_ELEMENT_DESC elements[MAXIMUM_LAYOUT_ELEMENTS + INSTANCE_ROWS];
 	unsigned element_count = 0;
 	unsigned stride = 0;
 	if (!DX11Layout_From_FVF(VertexFormat, elements, element_count, stride)) {
 		Refuse(key, REFUSED_NO_LAYOUT);
 		return false;
+	}
+	// An instanced program's rows come from the second stream, one set an instance.
+	if (vertex_description.Instanced) {
+		for (unsigned row = 0; row < INSTANCE_ROWS; ++row, ++element_count) {
+			D3D11_INPUT_ELEMENT_DESC & element = elements[element_count];
+			element.SemanticName = "INSTANCE";
+			element.SemanticIndex = row;
+			element.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
+			element.InputSlot = 1;
+			element.AlignedByteOffset = row * 4 * sizeof(float);
+			element.InputSlotClass = D3D11_INPUT_PER_INSTANCE_DATA;
+			element.InstanceDataStepRate = 1;
+		}
 	}
 
 	std::vector<unsigned char> vertex_code;
@@ -4643,7 +4786,20 @@ bool DX11BackendClass::Draw_Indexed_Strip(unsigned index_count, unsigned start_i
 bool DX11BackendClass::Draw_Indexed(unsigned index_count, unsigned start_index,
 	unsigned base_vertex, D3D11_PRIMITIVE_TOPOLOGY topology)
 {
+	LastIndexedDrawMade = Draw_Indexed_Once(index_count, start_index, base_vertex, topology);
+	return LastIndexedDrawMade;
+}
+
+bool DX11BackendClass::Draw_Indexed_Once(unsigned index_count, unsigned start_index,
+	unsigned base_vertex, D3D11_PRIMITIVE_TOPOLOGY topology)
+{
 	Pipeline pipeline;
+	// Instances a draw cannot take (a state Instancing_Ready refuses came in after Set_Instances) are
+	// not drawn as one: the caller draws them one at a time.
+	if (InstanceCount != 0 && !Draws_Instanced()) {
+		++DrawsRefused;
+		return false;
+	}
 	if (StreamBuffer == NULL || IndexBuffer == NULL) {
 		++RefusedNoBuffer;
 		++DrawsRefused;
@@ -4679,7 +4835,15 @@ bool DX11BackendClass::Draw_Indexed(unsigned index_count, unsigned start_index,
 	if (water) {
 		Bind_Water();
 	}
-	context->DrawIndexed(index_count, start_index, base_vertex);
+	if (InstanceCount != 0) {
+		const UINT instance_stride = INSTANCE_BYTES;
+		context->IASetVertexBuffers(1, 1, &InstanceRing, &instance_stride, &InstanceRingOffset);
+		context->DrawIndexedInstanced(index_count, InstanceCount, start_index, base_vertex, 0);
+		++InstancedDraws;
+		InstancesDrawn += InstanceCount;
+	} else {
+		context->DrawIndexed(index_count, start_index, base_vertex);
+	}
 	if (water) {
 		Unbind_Water();
 	}
@@ -4706,6 +4870,11 @@ bool DX11BackendClass::Draw_Indexed(unsigned index_count, unsigned start_index,
 bool DX11BackendClass::Draw_Triangles(unsigned vertex_count, unsigned start_vertex)
 {
 	Pipeline pipeline;
+	// Only the indexed draws take instances.
+	if (InstanceCount != 0) {
+		++DrawsRefused;
+		return false;
+	}
 	if (StreamBuffer == NULL) {
 		++RefusedNoBuffer;
 		++DrawsRefused;

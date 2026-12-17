@@ -1798,6 +1798,207 @@ TEST(dx11backend_instanced_shadow_casters_write_the_depth_the_old_draws_write)
 	backend.Shutdown();
 }
 
+// The scene's instanced meshes (Set_Instances) have to land as the same mesh drawn once a world does,
+// colour and depth to the bit: a later pass of the same mesh tests depth for equality.  Two lit copies,
+// turned, moved and tilted in depth under a view that moves them, so the world view, its normal
+// transform and the projection all reach the picture.
+TEST(dx11backend_instanced_scene_meshes_draw_what_one_draw_a_world_draws)
+{
+	DX11DeviceClass device;
+	CHECK(device.Create_Offscreen());
+	ID3D11Device * d3d = device.Get_Device();
+	ID3D11DeviceContext * context = device.Get_Context();
+
+	DX11BackendClass backend;
+	CHECK(backend.Initialise(&device));
+
+	D3D11_TEXTURE2D_DESC colour_description;
+	memset(&colour_description, 0, sizeof(colour_description));
+	colour_description.Width = TARGET_SIZE;
+	colour_description.Height = TARGET_SIZE;
+	colour_description.MipLevels = 1;
+	colour_description.ArraySize = 1;
+	colour_description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+	colour_description.SampleDesc.Count = 1;
+	colour_description.Usage = D3D11_USAGE_DEFAULT;
+	colour_description.BindFlags = D3D11_BIND_RENDER_TARGET;
+	D3D11_TEXTURE2D_DESC depth_description = colour_description;
+	depth_description.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+	depth_description.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+
+	ID3D11Texture2D * colour = NULL;
+	ID3D11Texture2D * depth = NULL;
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&colour_description, NULL, &colour)));
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&depth_description, NULL, &depth)));
+	ID3D11RenderTargetView * colour_view = NULL;
+	ID3D11DepthStencilView * depth_view = NULL;
+	CHECK(SUCCEEDED(d3d->CreateRenderTargetView(colour, NULL, &colour_view)));
+	CHECK(SUCCEEDED(d3d->CreateDepthStencilView(depth, NULL, &depth_view)));
+
+	D3D11_TEXTURE2D_DESC colour_staging_description = colour_description;
+	colour_staging_description.Usage = D3D11_USAGE_STAGING;
+	colour_staging_description.BindFlags = 0;
+	colour_staging_description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+	D3D11_TEXTURE2D_DESC depth_staging_description = depth_description;
+	depth_staging_description.Usage = D3D11_USAGE_STAGING;
+	depth_staging_description.BindFlags = 0;
+	depth_staging_description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+	ID3D11Texture2D * colour_staging = NULL;
+	ID3D11Texture2D * depth_staging = NULL;
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&colour_staging_description, NULL, &colour_staging)));
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&depth_staging_description, NULL, &depth_staging)));
+
+	backend.Set_Viewport(0, 0, TARGET_SIZE, TARGET_SIZE);
+	configure_unlit_pass_through(backend);
+	backend.Set_Render_State(D3DRS_ZENABLE, D3DZB_TRUE);
+	backend.Set_Render_State(D3DRS_ZWRITEENABLE, TRUE);
+	backend.Set_Render_State(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+
+	// Lit by a light at a slant, so a wrong normal transform is a wrong colour.
+	backend.Set_Render_State(D3DRS_LIGHTING, TRUE);
+	backend.Set_Render_State(D3DRS_SPECULARENABLE, FALSE);
+	backend.Set_Render_State(D3DRS_DIFFUSEMATERIALSOURCE, D3DMCS_MATERIAL);
+	backend.Set_Render_State(D3DRS_AMBIENT, 0xff202020);
+	const float white[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+	const float black[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	backend.Set_Material(white, white, black, black, 1.0f);
+	const float light_diffuse[4] = { 0.25f, 0.5f, 0.75f, 1.0f };
+	const float direction[4] = { 0.4f, -0.3f, 0.866f, 0.0f };
+	const float attenuation[4] = { 1.0f, 0.0f, 0.0f, 100000.0f };
+	backend.Set_Light(0, D3DLIGHT_DIRECTIONAL, black, direction, light_diffuse, black,
+		attenuation, black, black);
+
+	float view[16];
+	set_identity(view);
+	view[12] = 0.05f;
+	view[13] = -0.1f;
+	view[14] = 0.5f;
+	backend.Set_Transform(D3DTS_VIEW, view);
+	float projection[16];
+	set_identity(projection);
+	projection[0] = 0.5f;
+	projection[5] = 0.5f;
+	projection[10] = 0.1f;
+	backend.Set_Transform(D3DTS_PROJECTION, projection);
+
+	float worlds[2][16];
+	const float angles[2] = { 0.5236f, -1.1f };
+	const float moves[2][3] = { { 0.3f, -0.2f, 2.75f }, { -0.45f, 0.35f, 3.1f } };
+	for (unsigned copy = 0; copy < 2; ++copy) {
+		set_identity(worlds[copy]);
+		worlds[copy][0] = cosf(angles[copy]);
+		worlds[copy][1] = sinf(angles[copy]);
+		worlds[copy][4] = -sinf(angles[copy]);
+		worlds[copy][5] = cosf(angles[copy]);
+		worlds[copy][12] = moves[copy][0];
+		worlds[copy][13] = moves[copy][1];
+		worlds[copy][14] = moves[copy][2];
+	}
+
+	BackendVertex vertices_data[4];
+	memcpy(vertices_data, QUAD_VERTICES, sizeof(vertices_data));
+	const float depths_at[4] = { 0.37f, 1.91f, 4.13f, 2.59f };
+	for (unsigned index = 0; index < 4; ++index) {
+		vertices_data[index].Position[0] *= 1.3f;
+		vertices_data[index].Position[1] *= 0.9f;
+		vertices_data[index].Position[2] = depths_at[index];
+	}
+	ID3D11Buffer * vertices = NULL;
+	CHECK(DX11Resource_Create_Vertex_Buffer(d3d, sizeof(vertices_data), D3DPOOL_MANAGED, 0,
+		vertices_data, &vertices));
+	ID3D11Buffer * indices = NULL;
+	CHECK(DX11Resource_Create_Index_Buffer(d3d, sizeof(QUAD_INDICES), D3DPOOL_MANAGED, 0,
+		QUAD_INDICES, &indices));
+	backend.Set_Stream_Source(vertices, sizeof(BackendVertex), 0);
+	backend.Set_Indices(indices, DXGI_FORMAT_R16_UINT);
+
+	const float clear_colour[4] = { 0.0f, 1.0f, 0.0f, 1.0f };
+	std::vector<unsigned> pictures[2];
+	for (unsigned pass = 0; pass < 2; ++pass) {
+		context->ClearRenderTargetView(colour_view, clear_colour);
+		context->ClearDepthStencilView(depth_view, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+		context->OMSetRenderTargets(1, &colour_view, depth_view);
+		if (pass == 0) {
+			for (unsigned copy = 0; copy < 2; ++copy) {
+				backend.Set_Transform(D3DTS_WORLD, worlds[copy]);
+				CHECK(backend.Draw_Indexed_Triangles(6, 0, 0));
+			}
+		} else {
+			// The rows of a Matrix3D, what the mesh renderer hands over.
+			float rows[2][12];
+			for (unsigned copy = 0; copy < 2; ++copy) {
+				for (unsigned row = 0; row < 3; ++row) {
+					for (unsigned column = 0; column < 4; ++column) {
+						rows[copy][row * 4 + column] = worlds[copy][column * 4 + row];
+					}
+				}
+			}
+			const float * const instance_rows[2] = { rows[0], rows[1] };
+			CHECK(backend.Instancing_Ready());
+			CHECK(backend.Set_Instances(instance_rows, 2));
+			CHECK(backend.Draw_Indexed_Triangles(6, 0, 0));
+			CHECK(backend.Instanced_Draw_Made());
+			CHECK(backend.Set_Instances(NULL, 0));
+		}
+		context->CopyResource(colour_staging, colour);
+		context->CopyResource(depth_staging, depth);
+		D3D11_MAPPED_SUBRESOURCE colour_mapped;
+		D3D11_MAPPED_SUBRESOURCE depth_mapped;
+		CHECK(SUCCEEDED(context->Map(colour_staging, 0, D3D11_MAP_READ, 0, &colour_mapped)));
+		CHECK(SUCCEEDED(context->Map(depth_staging, 0, D3D11_MAP_READ, 0, &depth_mapped)));
+		for (unsigned y = 0; y < TARGET_SIZE; ++y) {
+			const unsigned * colour_row = reinterpret_cast<const unsigned *>(
+				static_cast<const unsigned char *>(colour_mapped.pData) + colour_mapped.RowPitch * y);
+			const unsigned * depth_row = reinterpret_cast<const unsigned *>(
+				static_cast<const unsigned char *>(depth_mapped.pData) + depth_mapped.RowPitch * y);
+			for (unsigned x = 0; x < TARGET_SIZE; ++x) {
+				pictures[pass].push_back(colour_row[x]);
+				pictures[pass].push_back(depth_row[x] & 0x00ffffff);
+			}
+		}
+		context->Unmap(depth_staging, 0);
+		context->Unmap(colour_staging, 0);
+	}
+
+	// The plain pass has to have drawn something and left something, or the comparison proves nothing.
+	unsigned covered = 0;
+	for (size_t texel = 1; texel < pictures[0].size(); texel += 2) {
+		if (pictures[0][texel] != 0x00ffffff) {
+			++covered;
+		}
+	}
+	printf("  %u of %u pixels covered\n", covered, TARGET_SIZE * TARGET_SIZE);
+	CHECK(covered > 0);
+	CHECK(covered < TARGET_SIZE * TARGET_SIZE);
+	unsigned differing = 0;
+	for (size_t value = 0; value < pictures[0].size() && value < pictures[1].size(); ++value) {
+		if (pictures[0][value] != pictures[1][value]) {
+			++differing;
+		}
+	}
+	if (differing != 0) {
+		printf("  %u colour or depth values differ\n", differing);
+	}
+	CHECK_EQ(pictures[1].size(), pictures[0].size());
+	CHECK_EQ(differing, 0u);
+
+	unsigned long long instanced_draws = 0;
+	unsigned long long instances = 0;
+	backend.Instancing_Statistics(instanced_draws, instances);
+	CHECK_EQ(instanced_draws, 1ull);
+	CHECK_EQ(instances, 2ull);
+
+	indices->Release();
+	vertices->Release();
+	depth_staging->Release();
+	colour_staging->Release();
+	depth_view->Release();
+	colour_view->Release();
+	depth->Release();
+	colour->Release();
+	backend.Shutdown();
+}
+
 // A skin skinned in the depth pass's vertex program has to leave the depth the CPU fill leaves
 // (Matrix3D::Transform_Vector per vertex, then drawn with an identity world), within a level or
 // two of a 24-bit depth for the order the GPU adds the products in: two copies of a quad whose

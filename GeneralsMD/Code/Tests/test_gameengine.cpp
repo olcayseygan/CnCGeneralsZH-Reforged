@@ -3068,16 +3068,16 @@ TEST(skirmish_ai_earnings_bonus_when_behind)
 	}
 }
 
-/* Player.cpp: each rung banks its rated income percent even in standard skirmish, and the lobby's
-	 Extreme AI box boosts the base by 1.5x plus the falling-behind catch-up bonus. */
+/* Player.cpp: the rung's percent and the bonus only under the lobby's Extreme AI box; off, a computer
+	 banks what a human does whatever its rung and however far behind it is. */
 TEST(skirmish_ai_income_flat_without_extreme_ai)
 {
-	CHECK_EQ( SkirmishAIIncomePercent( FALSE, 160, 0 ), 160 );
-	CHECK_EQ( SkirmishAIIncomePercent( FALSE, 160, 200 ), 160 );
-	CHECK_EQ( SkirmishAIIncomePercent( FALSE, 40, 25 ), 40 );
-	CHECK_EQ( SkirmishAIIncomePercent( TRUE, 160, 200 ), 440 );
-	CHECK_EQ( SkirmishAIIncomePercent( TRUE, 100, 0 ), 150 );
-	CHECK_EQ( EarnedAmount( 1000, SkirmishAIIncomePercent( FALSE, 160, 200 ) ), 1600u );
+	CHECK_EQ( SkirmishAIIncomePercent( FALSE, 150, 0 ), 100 );
+	CHECK_EQ( SkirmishAIIncomePercent( FALSE, 150, 100 ), 100 );
+	CHECK_EQ( SkirmishAIIncomePercent( FALSE, 100, 25 ), 100 );
+	CHECK_EQ( SkirmishAIIncomePercent( TRUE, 150, 100 ), 250 );
+	CHECK_EQ( SkirmishAIIncomePercent( TRUE, 100, 0 ), 100 );
+	CHECK_EQ( EarnedAmount( 1000, SkirmishAIIncomePercent( FALSE, 150, 100 ) ), 1000u );
 }
 
 /* Player.cpp: the bonus weighs whole sides, not one seat against another. */
@@ -21340,15 +21340,15 @@ TEST(an_ai_rating_is_easy_and_hard_at_their_anchors_and_one_curve_through_and_pa
 	CHECK( hard.m_scoutIntervalSeconds > at100.m_scoutIntervalSeconds && at100.m_scoutIntervalSeconds > 0.0f );
 	CHECK( easy.m_scoutIntervalSeconds < atMinus10.m_scoutIntervalSeconds );
 	CHECK( easy.m_minAttackPower > atMinus10.m_minAttackPower && atMinus10.m_minAttackPower > 0.0f );
-	// wide income ladder: Easy 40%, Medium 100%, Hard 160%, scaling steeply to ~448% at Insane (4200)
-	CHECK_EQ( 40, easy.m_incomePercent );
+	// income, the owner's 2026-11-17 call: Easy 1.0x up to 1.25x, Hard 1.5x up to 2.5x, rising on past Hard
+	CHECK_EQ( 100, easy.m_incomePercent );
 	CHECK_EQ( 25, easy.m_incomeBonusMaxPercent );
-	CHECK_EQ( 160, hard.m_incomePercent );
-	CHECK_EQ( 200, hard.m_incomeBonusMaxPercent );
-	CHECK_EQ( 100, at15.m_incomePercent );
-	CHECK( at15.m_incomeBonusMaxPercent == 112 || at15.m_incomeBonusMaxPercent == 113 );
-	CHECK_EQ( 440, at100.m_incomePercent );
-	CHECK_EQ( 608, at100.m_incomeBonusMaxPercent );
+	CHECK_EQ( 150, hard.m_incomePercent );
+	CHECK_EQ( 100, hard.m_incomeBonusMaxPercent );
+	CHECK_EQ( 125, at15.m_incomePercent );
+	CHECK( at15.m_incomeBonusMaxPercent == 62 || at15.m_incomeBonusMaxPercent == 63 );
+	CHECK_EQ( 267, at100.m_incomePercent );
+	CHECK_EQ( 275, at100.m_incomeBonusMaxPercent );
 	CHECK( atMinus10.m_incomePercent < easy.m_incomePercent && atMinus10.m_incomePercent > 0 );
 	CHECK( atMinus10.m_incomeBonusMaxPercent < easy.m_incomeBonusMaxPercent && atMinus10.m_incomeBonusMaxPercent >= 0 );
 	CHECK_EQ( 3, hard.m_secondBases );		// a count, no longer MAX_PLAYER_COUNT for "every empty start"
@@ -28589,10 +28589,10 @@ TEST(skirmish_income_outgrows_a_busy_factory_without_a_cash_hoard)
 	CHECK( !AIPlayer::incomeBuildingDue( AI_RATING_EASY, 0, 1800 * sec, TRUE ) );
 	CHECK( !AIPlayer::incomeBuildingDue( AI_RATING_MEDIUM, 0, 1800 * sec, TRUE ) );
 	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_HARD, 0, 0, FALSE ) );
-	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_HARD, 1, 360 * sec, FALSE ) );
+	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_HARD, 1, 300 * sec, FALSE ) );
 	CHECK( !AIPlayer::incomeBuildingDue( AI_RATING_HARD, 2, 1800 * sec, TRUE ) );
-	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_BRUTAL, 3, 540 * sec, FALSE ) );
-	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_INSANE, 10, 1800 * sec, FALSE ) );
+	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_BRUTAL, 5, 420 * sec, FALSE ) );
+	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_INSANE, 20, 600 * sec, FALSE ) );
 }
 
 /* The owner, 2026-12-06: every level up stands more superweapons.  The count a rating keeps rises one

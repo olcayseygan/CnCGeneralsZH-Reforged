@@ -3763,7 +3763,7 @@ Int IncomeBonusStep( Int bonus, Int target, Int maxBonus )
 
 Int SkirmishAIIncomePercent( Bool extremeAI, Int ratedPercent, Int bonus )
 {
-  return extremeAI ? (ratedPercent * 3) / 2 + bonus : ratedPercent;
+  return extremeAI ? ratedPercent + bonus : 100;
 }
 
 Int Player::incomePercent( void )

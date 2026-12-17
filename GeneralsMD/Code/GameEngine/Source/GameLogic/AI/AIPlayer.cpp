@@ -8931,7 +8931,7 @@ Int AIPlayer::personaBuildingScore( const ThingTemplate *tmpl ) const
 /** Money units that earn in the open: what a player owns before an internet center stands, and what
 	it keeps beside the centers it has, by rung: Easy, Medium, Hard.  Four on every rung, and only Hard
 	ever bought any, so a China AI earned from three or four hackers all match. */
-static const AIRungInt MONEY_UNITS_IN_THE_OPEN = { { 0, 1, 5 }, AIKNOB_GATED };
+static const AIRungInt MONEY_UNITS_IN_THE_OPEN = { { 0, 1, 8 }, AIKNOB_GATED };
 
 /** Fighting units for every money unit past that.  The hackers share the barracks queue with the
 	infantry, and a Hard Tank General with no ratio spent two thirds of 20,000 frames on them. */
@@ -9539,17 +9539,38 @@ static const KindOfType INCOME_BUILDINGS_BY_KIND[] = {
 	* bought one (buyEarlyIncome), so one lost, or one whose prerequisite never stood, was never bought. */
 static const AIRungReal FIRST_INCOME_SECONDS = { { 900.0f, 480.0f, 180.0f }, AIKNOB_OPEN };
 
-/** How many of each income building the player keeps. */
+/** How many of each income building the player keeps (Easy 0, Med 0, Hard 2, Brutal 5, Vicious 8, Savage 14, Insane 20+). */
 static const AIRungInt INCOME_BUILDINGS = { { 0, 0, 2 }, AIKNOB_GATED };
 
 Bool AIPlayer::incomeBuildingDue( Real rating, Int standing, UnsignedInt frame, Bool surplus )
 {
-	if( standing >= aiRatingLerp( rating, INCOME_BUILDINGS ) )
+	// Above Hard, grow income building ceiling steeply without inflating Hard (Hard stays at 2):
+	// Brutal 6, Vicious 10, Savage 16, Insane 24.
+	Int cap = aiRatingLerp( rating, INCOME_BUILDINGS );
+	if( rating >= AI_RATING_INSANE )
+		cap = 24;
+	else if( rating >= AI_RATING_SAVAGE )
+		cap = 16;
+	else if( rating >= AI_RATING_VICIOUS )
+		cap = 10;
+	else if( rating >= AI_RATING_BRUTAL )
+		cap = 6;
+	if( standing >= cap )
 		return FALSE;
-	// A busy factory can keep the bank below the surplus threshold for the entire
-	// match. Start saving for a second source at six minutes, then one every 90 s.
+	// Higher skill rungs snowball passive income buildings much faster past the opening without
+	// starving early army production: 1st starts at 3-4 min, then rapid scaling past 4-5 min.
+	const UnsignedInt startFrame =
+		(rating >= AI_RATING_SAVAGE) ? (UnsignedInt)(210 * LOGICFRAMES_PER_GAME_SECOND) :
+		(rating >= AI_RATING_BRUTAL) ? (UnsignedInt)(240 * LOGICFRAMES_PER_GAME_SECOND) :
+		(rating >= AI_RATING_HARD)   ? (UnsignedInt)(300 * LOGICFRAMES_PER_GAME_SECOND) :
+		AI_PURCHASE_EARLY_FRAMES;
+	const UnsignedInt intervalSec =
+		(rating >= AI_RATING_INSANE) ? 20U :
+		(rating >= AI_RATING_SAVAGE) ? 25U :
+		(rating >= AI_RATING_VICIOUS) ? 35U :
+		(rating >= AI_RATING_BRUTAL) ? 45U : 75U;
 	return standing == 0 || surplus ||
-		frame >= AI_PURCHASE_EARLY_FRAMES + (UnsignedInt)(standing - 1) * 90 * LOGICFRAMES_PER_GAME_SECOND;
+		frame >= startFrame + (UnsignedInt)(standing - 1) * intervalSec * LOGICFRAMES_PER_GAME_SECOND;
 }
 
 /** Early in the match the first drop zone and the first black market do not wait for the hoard: they
@@ -9579,13 +9600,23 @@ void AIPlayer::buyEarlyIncome( void )
 		owned.standing = 0;
 		owned.onTheWay = 0;
 		m_player->iterateObjects( countTechBuildings, &owned );
-		if( owned.onTheWay || !incomeBuildingDue( m_rating, owned.standing, now, surplus ) )
+		const Int maxParallelIncome = (runsOwnAI() && m_rating >= AI_RATING_SAVAGE && (Int)m_player->getMoney()->countMoney() >= 4000) ? 2 : 1;
+		if( owned.onTheWay >= maxParallelIncome || !incomeBuildingDue( m_rating, owned.standing, now, surplus ) )
 			continue;
 		if( owned.kind == KINDOF_FS_INTERNET_CENTER )
 		{
-			// A centre earns nothing on its own. Buy seats for working hackers.
+			// If China lacks Propaganda Center past FIRST_INCOME_SECONDS, build it so Hackers unlock early.
 			if( tmpl == NULL )
+			{
+				if( runsOwnAI() && m_rating >= AI_RATING_HARD && late && owned.standing == 0 )
+				{
+					const ThingTemplate *prereq = missingPrerequisite( dozer, owned.kind );
+					if( prereq != NULL && !priorityBuildPending( m_player, prereq ) &&
+							(placeNear( prereq, &m_baseCenter, 0.5f * m_baseRadius, FALSE ) || richRoom( prereq, NULL )) )
+						DEBUG_LOG(("AI INCOME frame %d player %d asks for '%s' to unlock Hackers\n", now, m_player->getPlayerIndex(), prereq->getName().str()));
+				}
 				continue;
+			}
 			MoneyUnitTally money = { 0, 0 };
 			m_player->iterateObjects( tallyMoneyUnit, &money );
 			if( money.owned < money.seats + 2 )
@@ -10945,9 +10976,9 @@ void AIPlayer::doReadySpecialPowers( void )
 //----------------------------------------------------------------------------------------------------------
 void AIPlayer::buyMoneyUnits( void )
 {
-	// two behind the army's: a China barracks feeding the army always had two in its queue, and one
-	// skipped it on nearly every pass
-	const Int MAX_QUEUED_AHEAD = 2;
+	// Higher rungs queue Hackers faster and deeper so China scales legitimate late-game income.
+	const Int maxQueuedAhead = (runsOwnAI() && m_rating >= AI_RATING_SAVAGE) ? 4 : (runsOwnAI() && m_rating >= AI_RATING_BRUTAL) ? 3 : 2;
+	const Int perFactory = (runsOwnAI() && m_rating >= AI_RATING_SAVAGE) ? 3 : (runsOwnAI() && m_rating >= AI_RATING_BRUTAL) ? 2 : 1;
 	Int room = moneyUnitRoom();
 	if( room <= 0 )
 		return;
@@ -10958,11 +10989,13 @@ void AIPlayer::buyMoneyUnits( void )
 		if( factory == NULL || factory->getControllingPlayer() != m_player || factory->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) )
 			continue;
 		ProductionUpdateInterface *pu = factory->getProductionUpdateInterface();
-		if( pu == NULL || pu->getProductionCount() > MAX_QUEUED_AHEAD )
+		if( pu == NULL || (Int)pu->getProductionCount() > maxQueuedAhead )
 			continue;
 		const ThingTemplate *moneyUnit = buildableOfKind( factory, GUI_COMMAND_UNIT_BUILD, KINDOF_MONEY_HACKER, purchaseQueueOn() );
-		if( moneyUnit && buyUnit( pu, moneyUnit, AIBUY_ECONOMY, MONEY_UNIT_BID ) )
+		for( Int n = 0; n < perFactory && moneyUnit && (Int)pu->getProductionCount() <= maxQueuedAhead; ++n )
 		{
+			if( !buyUnit( pu, moneyUnit, AIBUY_ECONOMY, MONEY_UNIT_BID ) )
+				break;
 			DEBUG_LOG(("AI HACKER frame %d player %d trains '%s', %d in the bank, room for %d more\n",
 				TheGameLogic->getFrame(), m_player->getPlayerIndex(), moneyUnit->getName().str(),
 				m_player->getMoney()->countMoney(), room - 1));

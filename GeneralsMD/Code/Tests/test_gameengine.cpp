@@ -31329,6 +31329,29 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 		teams.getSlot( 3 )->setTeamNumber( -1 );
 		CHECK_STR( teams.captainStartRefusal(), "GUI:CaptainNeedsTeams" );
 		CHECK_EQ( teams.captainOwnerSlot( 3 ), 3 );
+
+		// One Flag co-op humans vs AI: 2 humans on team 0 share one country, each AI controls its own
+		SkirmishGameInfo coopVsAI;
+		coopVsAI.init();
+		coopVsAI.setCaptain( TRUE );
+		GameSlot h0, h1, ai0, ai1;
+		h0.setState( SLOT_PLAYER, playerName ); h0.setTeamNumber( 0 );
+		h1.setState( SLOT_PLAYER, playerName ); h1.setTeamNumber( 0 );
+		ai0.setState( SLOT_BRUTAL_AI ); ai0.setTeamNumber( 1 );
+		ai1.setState( SLOT_BRUTAL_AI ); ai1.setTeamNumber( 1 );
+		coopVsAI.setSlot( 0, h0 );
+		coopVsAI.setSlot( 1, h1 );
+		coopVsAI.setSlot( 2, ai0 );
+		CHECK( coopVsAI.captainStartRefusal() == NULL );
+		CHECK_EQ( coopVsAI.captainOwnerSlot( 0 ), 0 );
+		CHECK_EQ( coopVsAI.captainOwnerSlot( 1 ), 0 );
+		CHECK( coopVsAI.isCaptainMate( 1 ) );
+		CHECK_EQ( coopVsAI.captainOwnerSlot( 2 ), 2 );
+		CHECK( !coopVsAI.isCaptainMate( 2 ) );
+		coopVsAI.setSlot( 3, ai1 );
+		CHECK( coopVsAI.captainStartRefusal() == NULL );
+		CHECK_EQ( coopVsAI.captainOwnerSlot( 3 ), 3 );
+		CHECK( !coopVsAI.isCaptainMate( 3 ) );
 	}
 
 	// the host's answer to a guest's request

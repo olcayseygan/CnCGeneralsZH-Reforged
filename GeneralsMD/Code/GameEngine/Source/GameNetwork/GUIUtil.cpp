@@ -4419,23 +4419,23 @@ namespace
 			&& !roomCoop() && !roomDirectStrike() && !IsApocalypseMap(theRoomGame->getMap()) && !IsAodMap(theRoomGame->getMap());
 	}
 
-	/// the seat whose boxes a One Flag team's head shows: its first playing seat, -1 for none
+	/// the seat whose boxes a One Flag team's head shows: its first playing human seat, -1 for none (AI keeps its own)
 	Int roomCaptainOwner(Int team)
 	{
 		for (Int i = 0; team >= 0 && i < MAX_SLOTS; ++i)
 		{
 			const GameSlot *slot = theRoomGame->getConstSlot(i);
-			if (slot && slot->isOccupied() && slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER && slot->getTeamNumber() == team)
+			if (slot && slot->isOccupied() && !slot->isAI() && slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER && slot->getTeamNumber() == team)
 				return theRoomGame->captainOwnerSlot(i);
 		}
 		return -1;
 	}
 
-	/// a One Flag seat whose army, colour and handicap are its team's head's
+	/// a One Flag human seat whose army, colour and handicap are its team's head's (each AI keeps its own country)
 	Bool roomCaptainTeamed(const GameSlot *slot)
 	{
-		return roomCaptain() && slot != NULL && slot->isOccupied() && slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER
-			&& slot->getTeamNumber() >= 0;
+		return roomCaptain() && slot != NULL && slot->isOccupied() && !slot->isAI()
+			&& slot->getPlayerTemplate() != PLAYERTEMPLATE_OBSERVER && slot->getTeamNumber() >= 0;
 	}
 
 	/* What a co-op room shows, on every refresh: no Select Map and no presets, since the map is the mission's,

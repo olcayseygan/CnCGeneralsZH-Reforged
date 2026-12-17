@@ -4294,11 +4294,9 @@ static Bool computeHealthRegion( const Drawable *draw, IRegion2D& region )
 	healthBoxWidth = MAX( healthBoxWidth, MIN( mobSpan, MOB_BAR_MAX_WIDTH * healthBoxWidth ) );
 
 	// do this so health bar doesn't get too skinny or fat after scaling
-	//healthBoxHeight = max(3.0f, healthBoxHeight);
-	// two thirds of the thickness it had: at full height a screen of bars drew the eye away from the
-	// units under them.  drawHealthBar still floors it at three pixels, a one pixel fill inside its
-	// outline, and gives the lost health a dark slot so a thin bar still reads.
-	healthBoxHeight = 2.0f * uiScale;
+	// three base pixels scaled with the screen gives a solid multi-pixel interior fill inside the
+	// dark frame (3 px fill at 1080p), so remaining vs lost health reads at a glance
+	healthBoxHeight = 3.0f * uiScale;
 
 	// figure out the final region for the health box
 	region.lo.x = screenCenter.x - healthBoxWidth * 0.45f;
@@ -6134,6 +6132,63 @@ static Real reloadBarFraction( const Object *obj )
 }
 
 //-------------------------------------------------------------------------------------------------
+Color Drawable_healthBarFillColor( Color ownerColor )
+{
+	UnsignedByte r, g, b, a;
+	GameGetColorComponents( ownerColor, &r, &g, &b, &a );
+
+	Real rf = (Real)r;
+	Real gf = (Real)g;
+	Real bf = (Real)b;
+	Real lum = 0.299f * rf + 0.587f * gf + 0.114f * bf;
+	const Real minLum = 92.0f;
+
+	if( lum < minLum )
+	{
+		const Real peak = max( rf, max( gf, bf ) );
+		if( peak > 0.0f && lum > 1.0f )
+		{
+			Real scale = minLum / lum;
+			const Real maxScale = min( 1.5f, 255.0f / peak );
+			if( scale > maxScale )
+				scale = maxScale;
+			rf *= scale;
+			gf *= scale;
+			bf *= scale;
+			lum = 0.299f * rf + 0.587f * gf + 0.114f * bf;
+		}
+		if( lum < minLum )
+		{
+			const Real t = (minLum - lum) / (255.0f - lum);
+			rf += (255.0f - rf) * t;
+			gf += (255.0f - gf) * t;
+			bf += (255.0f - bf) * t;
+		}
+		r = (UnsignedByte)min( 255, max( 0, (Int)(rf + 0.5f) ) );
+		g = (UnsignedByte)min( 255, max( 0, (Int)(gf + 0.5f) ) );
+		b = (UnsignedByte)min( 255, max( 0, (Int)(bf + 0.5f) ) );
+	}
+
+	return GameMakeColor( r, g, b, 255 );
+}
+
+//-------------------------------------------------------------------------------------------------
+Int Drawable_healthBarFillWidth( Int innerWidth, Real health, Real maxHealth )
+{
+	if( innerWidth <= 0 || health <= 0.0f || maxHealth <= 0.0f )
+		return 0;
+	if( health >= maxHealth )
+		return innerWidth;
+
+	Int fill = (Int)( innerWidth * (health / maxHealth) + 0.5f );
+	if( fill < 1 )
+		fill = 1;
+	if( innerWidth >= 4 && fill >= innerWidth )
+		fill = innerWidth - 1;
+	return fill;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** The colours of this drawable's health bar at `healthRatio`: blue to cyan while disabled, the
 	* owner's colour under HealthBarColors 1, otherwise retail's ramp from green through yellow to red.
 	* The HUD's hero cell asks here too, so its bar reads like the one over the hero's head. */
@@ -6144,28 +6199,23 @@ void Drawable::healthBarColors( Real healthRatio, Color *color, Color *outlineCo
 	if( obj != NULL && Drawable_disabledShowsBlueHealthBar( obj->getDisabledFlags() ) )
 	{
 		*color = GameMakeColor( 0, healthRatio * 255.0f, 255, 255 );//blue to cyan
-		*outlineColor = GameMakeColor( 0, healthRatio * 128.0f, 128, 255 );//dark blue to dark cyan
+		*outlineColor = GameMakeColor( 0, 0, 0, 240 );
 	}
 	else if( obj != NULL &&
 					 TheGlobalData->m_healthBarColors == 1 &&
 					 obj->getControllingPlayer() != NULL &&
 					 obj->getControllingPlayer()->getPlayerColor() != 0 )
 	{
-		// HealthBarColors 1: the bar wears its owner's colour, the one the minimap and the selection
-		// rings use, and the bar's length alone says how hurt it is.  The outline is the same colour
-		// darkened, so a light player colour still reads against light ground.  Civilians, crates
-		// and anything else with no colour to borrow keep the ramp below.
-		UnsignedByte r, g, b, a;
-		GameGetColorComponents( clientPlayerColor( obj->getControllingPlayer() ), &r, &g, &b, &a );
-
-		*color = GameMakeColor( r, g, b, 255 );				// the stored colour's alpha is not ours to trust
-		*outlineColor = GameDarkenColor( *color, 60 );
+		// HealthBarColors 1: the bar wears its owner's colour, lifted when dark (Charcoal, Forest,
+		// Indigo, Navy, Maroon) so the filled stretch stays distinct from the dark empty slot.
+		// Civilians, crates and anything else with no colour to borrow keep the ramp below.
+		*color = Drawable_healthBarFillColor( clientPlayerColor( obj->getControllingPlayer() ) );
+		*outlineColor = GameMakeColor( 0, 0, 0, 240 );
 	}
 	else //retail's ramp for every owner: green at full health, through yellow, to red
 	{
-		RGBColor inColor, outColor;
+		RGBColor inColor;
 		inColor.blue = 0; // health bars do not display blue...
-		outColor.blue = 0; // health bars do not display blue...
 
 		if( healthRatio >= 0.5f )
 		{
@@ -6177,9 +6227,6 @@ void Drawable::healthBarColors( Real healthRatio, Color *color, Color *outlineCo
 			inColor.red = 1.0f;
 			inColor.green = 1.0f - ((0.5f - healthRatio) / 0.5f);
 		}
-
-		outColor.red = inColor.red * 0.5f;
-		outColor.green =inColor.green * 0.5f;
 
 		if( m_conditionState.test( MODELCONDITION_REALLY_DAMAGED ) == TRUE )
 		{//average the above color with red
@@ -6193,7 +6240,7 @@ void Drawable::healthBarColors( Real healthRatio, Color *color, Color *outlineCo
 		}
 
 		*color =        GameMakeColor( 255.0 * inColor.red, 255.0 * inColor.green, 255.0 * inColor.blue, 255);
-		*outlineColor = GameMakeColor( 255.0 * outColor.red, 255.0 * outColor.green, 255.0 * outColor.blue, 255);
+		*outlineColor = GameMakeColor( 0, 0, 0, 240 );
 	}
 }
 
@@ -6278,10 +6325,12 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 		healthBarColors( healthRatio, &color, &outlineColor );
 
 
-///		Real scale = 1.3f / TheTacticalView->getZoom();
-		Real healthBoxWidth = healthBarRegion->hi.x - healthBarRegion->lo.x;
-			
-		Real healthBoxHeight = max(3, healthBarRegion->hi.y - healthBarRegion->lo.y);
+		const Int boxX = healthBarRegion->lo.x;
+		const Int boxY = healthBarRegion->lo.y;
+		const Int boxW = max( 4, healthBarRegion->hi.x - healthBarRegion->lo.x );
+		const Int boxH = max( 4, healthBarRegion->hi.y - healthBarRegion->lo.y );
+		Real healthBoxWidth = (Real)boxW;
+		Real healthBoxHeight = (Real)boxH;
 		Real healthBoxOutlineSize = 1.0f;
 
 		//
@@ -6292,30 +6341,27 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 		//
 		TheGameClient->addHealthBarPickRegion( this, *healthBarRegion );
 
-		// draw the health box outline
-		TheDisplay->drawOpenRect( healthBarRegion->lo.x, healthBarRegion->lo.y, healthBoxWidth, healthBoxHeight,
-															healthBoxOutlineSize, outlineColor );
+		// Solid dark backing gives an exact 1 px border on all four sides without Add_Outline's
+		// sub-pixel overlap, and keeps colour out of the empty stretch so lost health reads clearly.
+		TheDisplay->drawFillRect( boxX, boxY, boxW, boxH, outlineColor );
 
 		// a selected drawable wears a white frame one pixel outside its bar, so a selection still
 		// reads in a crowd where every unit carries a bar, without reserving a row above the bar for
-		// a marker. It sits outside rather than replacing the outline, so the bar keeps its owner
-		// colour all the way round.
+		// a marker. It sits outside rather than replacing the dark border, so bright fill colours
+		// stay separated from the selection frame.
 		if( isSelected() )
-			TheDisplay->drawOpenRect( healthBarRegion->lo.x - 1, healthBarRegion->lo.y - 1,
-																healthBoxWidth + 2, healthBoxHeight + 2,
+			TheDisplay->drawOpenRect( boxX - 1, boxY - 1,
+																boxW + 2, boxH + 2,
 																healthBoxOutlineSize, GameMakeColor( 255, 255, 255, 255 ) );
 
-		// draw a filled bar for the health
-		const Int healthFillWidth = (Int)((healthBoxWidth - 2) * healthRatio);
-		TheDisplay->drawFillRect( healthBarRegion->lo.x + 1, healthBarRegion->lo.y + 1,
-															healthFillWidth, healthBoxHeight - 2,
-															color );
-
-		// the health already lost is a near black slot rather than bare ground, so the length of the
-		// fill reads at a glance on a thin bar, and in owner colour on a map of the same colour
-		TheDisplay->drawFillRect( healthBarRegion->lo.x + 1 + healthFillWidth, healthBarRegion->lo.y + 1,
-															(healthBoxWidth - 2) - healthFillWidth, healthBoxHeight - 2,
-															GameMakeColor( 10, 10, 10, 190 ) );
+		// The lost-health interior is a dark charcoal slot inside the black frame so the full bar
+		// extent stays visible even on dark or night terrain, with the remaining health drawn over it.
+		const Int innerW = boxW - 2;
+		const Int innerH = boxH - 2;
+		const Int healthFillWidth = Drawable_healthBarFillWidth( innerW, health, maxHealth );
+		TheDisplay->drawFillRect( boxX + 1, boxY + 1, innerW, innerH, GameMakeColor( 28, 28, 32, 230 ) );
+		if( healthFillWidth > 0 )
+			TheDisplay->drawFillRect( boxX + 1, boxY + 1, healthFillWidth, innerH, color );
 
 		// bars stack upwards from just above the health bar, each clearing what is drawn over the one below it
 		Int stackY = healthBarRegion->lo.y - 3;

@@ -131,6 +131,13 @@ extern Bool Drawable_hitFlashDue( UnsignedInt hitFrame, UnsignedInt flashedHitFr
 ///< whether these disabled flags mean the health bar is drawn blue instead of the owner's colour
 extern Bool Drawable_disabledShowsBlueHealthBar( DisabledMaskType disabledFlags );
 
+///< lift a dark player colour enough to read clearly against a health bar's dark empty slot
+extern Color Drawable_healthBarFillColor( Color ownerColor );
+
+///< interior fill width in pixels for a health bar of innerWidth pixels: at least 1 px while alive,
+///< and at least 1 px of dark empty slot once damaged on bars wide enough to show it
+extern Int Drawable_healthBarFillWidth( Int innerWidth, Real health, Real maxHealth );
+
 ///< one member of an Angry Mob, as the render's sync point saw it: where it is shown, how big it is
 struct MobMemberForDraw
 {

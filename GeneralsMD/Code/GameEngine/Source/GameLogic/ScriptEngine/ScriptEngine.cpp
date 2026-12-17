@@ -505,6 +505,7 @@ m_closeWindowTimer(0),
 m_curFadeFrame(0),
 m_curFadeValue(0.0f),
 m_endGameTimer(0),
+m_coopCameraDoneFrame(0),
 m_fadeFramesDecrease(0),
 m_fadeFramesHold(0),
 m_fadeFramesIncrease(0),
@@ -5338,6 +5339,7 @@ void ScriptEngine::reset( void )
 	m_numFlags = 1;
 	m_endGameTimer = -1;
 	m_closeWindowTimer = -1;
+	m_coopCameraDoneFrame = 0;
 
 	m_callingTeam = NULL;
 	m_callingObject = NULL;
@@ -5519,6 +5521,7 @@ void ScriptEngine::newMap( void )
 	m_flagIndex.clear();
 	m_endGameTimer = -1;
 	m_closeWindowTimer = -1;
+	m_coopCameraDoneFrame = 0;
 #ifdef SPECIAL_SCRIPT_PROFILING
 #ifdef DEBUG_LOGGING
 	m_numFrames=0;
@@ -5965,6 +5968,21 @@ void ScriptEngine::startEndGameTimer( void )
 {
 	m_endGameTimer = FRAMES_TO_SHOW_WIN_LOSE_MESSAGE;
 }  // end startEndGameTimer
+
+void ScriptEngine::noteCoopCameraMove( Real sec )
+{
+	if( TheGameLogic == NULL || !TheGameLogic->isCoopMission() )
+		return;
+	const Real frames = (sec > 0.0f ? sec : 0.0f) * (Real)LOGICFRAMES_PER_GAME_SECOND;
+	const UnsignedInt done = TheGameLogic->getFrame() + (UnsignedInt)(frames > 1.0f ? frames : 1.0f);
+	if( done > m_coopCameraDoneFrame )
+		m_coopCameraDoneFrame = done;
+}
+
+Bool ScriptEngine::isCoopCameraFinished( void ) const
+{
+	return TheGameLogic == NULL || TheGameLogic->getFrame() >= m_coopCameraDoneFrame;
+}
 
 //-------------------------------------------------------------------------------------------------
 /** startCloseWindowTimer */

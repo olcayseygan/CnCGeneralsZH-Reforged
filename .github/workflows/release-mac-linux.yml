@@ -111,13 +111,12 @@ jobs:
           if-no-files-found: error
 
   # The Intel half of a universal2 app: generals alone, for make-macos-app.sh to lipo with the arm64 one.
-  # When it fails the app ships arm64 only.
+  # Must succeed for universal releases so we never silently ship an arm64-only zip (issue #344).
   macos-x86_64:
     name: macOS x86_64 generals
     if: ${{ github.event_name == 'push' || inputs.universal }}
     runs-on: macos-15-intel
     timeout-minutes: 180
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
         with:
@@ -134,7 +133,7 @@ jobs:
   macos:
     name: macOS app and ctest
     needs: macos-x86_64
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (needs.macos-x86_64.result == 'success' || needs.macos-x86_64.result == 'skipped') }}
     runs-on: macos-15
     timeout-minutes: 180
     steps:

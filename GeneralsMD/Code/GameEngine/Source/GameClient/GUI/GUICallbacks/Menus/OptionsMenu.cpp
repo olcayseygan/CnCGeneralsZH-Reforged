@@ -5800,12 +5800,47 @@ static void lookPaneDraw( GameWindow *window, WinInstanceData *instData )
 
 	std::vector< LookShot > shots;
 	Int picked = -1;
-	if( !lookCollectShots( stem, item, shots, picked ) )
-		return;
+	const Bool hasShots = lookCollectShots( stem, item, shots, picked );
+	UnicodeString tipText;
+	if( !hasShots )
+	{
+		AsciiString tipKey;
+		tipKey.format( "OPTIONTIP:%s", stem.str() );
+		Bool exists = FALSE;
+		tipText = TheGameText->fetch( tipKey, &exists );
+		if( !exists || tipText.isEmpty() )
+			return;
+	}
 
 	GameFont *title = UIStyle::menuFont( UIStyle::MENU_TEXT_KEY, TRUE );
 	const Int innerW = lookSpan( LOOK_PANE_INNER_LEFT, LOOK_PANE_INNER_RIGHT );
 	const Int titleH = touch ? max( 36, lookBoardLength( title ? title->height : 0 ) + 12 ) : 34;
+	if( !hasShots )
+	{
+		// Text-only description popover for options without preview stills (e.g. Squad Builds, #347).
+		GameFont *body = UIStyle::menuFont( UIStyle::MENU_TEXT_KEY, FALSE );
+		DisplayString *ds = TheDisplayStringManager->newDisplayString();
+		if( ds == NULL )
+			return;
+		ds->setFont( body );
+		ds->setWordWrap( innerW );
+		ds->setText( tipText );
+		Int textW = 0, textH = 0;
+		ds->getSize( &textW, &textH );
+		const Int bodyBoardH = max( 44, lookBoardLength( textH ) + 16 );
+		const Int popH = 14 + titleH + 8 + bodyBoardH + 10;
+		Int popTop = anchorY - popH / 2;
+		popTop = max( LOOK_BODY_TOP, min( LOOK_BODY_BOTTOM - popH, popTop ) );
+		const IRegion2D pop = lookRect( LOOK_PANE_LEFT, popTop, LOOK_PANE_RIGHT, popTop + popH );
+		if( connectFromX >= 0 && connectY >= pop.lo.y && connectY <= pop.hi.y )
+			UIStyle::litLine( connectFromX, connectY, max( 1, pop.lo.x - connectFromX ), 1, UIStyle::EDGE_LIT );
+		lookFill( pop, GameMakeColor( 8, 12, 18, 232 ) );
+		lookOutline( pop, UIStyle::EDGE );
+		lookDraw( UIStyle::fitText( label, title, innerW ), title, lookX( LOOK_PANE_INNER_LEFT ), lookY( popTop + 14 + titleH / 2 ), UIStyle::INK );
+		ds->draw( lookX( LOOK_PANE_INNER_LEFT ), lookY( popTop + 14 + titleH + 8 ), UIStyle::INK, GameMakeColor( 0, 0, 0, 180 ) );
+		TheDisplayStringManager->freeDisplayString( ds );
+		return;
+	}
 	const Int contentH = lookShotsHeight( shots );
 	const Int popH = 14 + titleH + 8 + contentH + 10;
 	Int popTop = anchorY - popH / 2;

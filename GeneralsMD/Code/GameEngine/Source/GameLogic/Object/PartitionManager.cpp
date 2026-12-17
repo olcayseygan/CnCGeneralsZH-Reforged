@@ -7482,6 +7482,13 @@ Bool PartitionFilterPossibleToAttack::allow(Object *objOther)
 													 objOther->isKindOf(KINDOF_TECH_BASE_DEFENSE)))
 		return FALSE;
 
+	// Attack Move / auto-acquire should ignore capturable Oil Derricks when they will not respawn (#334);
+	// explicit player attack orders bypass this filter and still destroy them.
+	if (TheGameLogic != NULL && TheGameLogic->getTechRespawnDelay() == 0 &&
+			objOther->isKindOf(KINDOF_TECH_BUILDING) && objOther->isKindOf(KINDOF_CAPTURABLE) &&
+			objOther->isKindOf(KINDOF_CASH_GENERATOR))
+		return FALSE;
+
 	CanAttackResult result = m_obj->getAbleToAttackSpecificObject( m_attackType, objOther, m_commandSource );
 	if( result == ATTACKRESULT_POSSIBLE || result == ATTACKRESULT_POSSIBLE_AFTER_MOVING )
 	{

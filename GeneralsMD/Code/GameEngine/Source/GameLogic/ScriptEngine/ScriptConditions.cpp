@@ -2766,6 +2766,10 @@ Bool ScriptConditions::evaluateCondition( Condition *pCondition )
 		case Condition::TEAM_HAS_UNITS: 
 			return evaluateHasUnits(pCondition->getParameter(0));
 		case Condition::CAMERA_MOVEMENT_FINISHED:
+			// In Co-op Campaign, wait deterministically for scripted camera move durations so
+			// intro transports (e.g. USA04 Tomahawks, #340) finish landing before handover.
+			if (TheGameLogic && TheGameLogic->isCoopMission())
+				return TheScriptEngine->isCoopCameraFinished();
 			// A scripted camera move runs on this machine's wall clock (W3DView::updateView), so in a
 			// multiplayer or skirmish session it counts as finished at once on every machine.
 			if (TheGameEngine->isMultiplayerSession())

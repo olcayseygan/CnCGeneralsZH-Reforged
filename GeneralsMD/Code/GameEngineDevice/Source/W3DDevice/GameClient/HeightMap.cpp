@@ -1881,8 +1881,12 @@ or already waiting, takes over. */
 void HeightMapRenderObjClass::spreadLightingChanged( void )
 {
 	const Bool wholeWanted = m_needFullUpdate;
+	const Bool skirtSceneryWasStale = m_skirtSceneryStale;
 	BaseHeightMapRenderObjClass::staticLightingChanged();
 	m_needFullUpdate = wholeWanted;
+	// Avoid rebuilding all off-map skirt trees on every coarse day/night or apocalypse tint step (#342).
+	if( !wholeWanted )
+		m_skirtSceneryStale = skirtSceneryWasStale;
 	if (wholeWanted)
 		return;
 	// a spread already under way goes on from its row and wraps, so steps closer than eight frames

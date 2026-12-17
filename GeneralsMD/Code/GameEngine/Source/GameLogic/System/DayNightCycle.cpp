@@ -688,7 +688,10 @@ static void applyMapLightImpl( const DayNightPalette &palette, Real rawAmount, c
 	/* The night look (cloud shadow and water) and the stencil shadows' fade move on steps of their own,
 		 none of which relights anything, so they ease where the light's step would show.  Palettes with
 		 a fixed sun (Apocalypse) leave the clouds, water and stencil alpha untouched. */
-	const Int lookStep = palette.sunMoves ? roundToInt( sky.look * (Real)LOOK_STEPS ) : theLookStep;
+	// On baked-terrain renderers (macOS/Linux/D3D9 where fine==FALSE), each LOOK_STEPS tick
+	// refilters a 1024x1024 cloud mipmap chain on CPU and rebuilds water VBs (#342); use 4 steps.
+	const Int activeLookSteps = fine ? LOOK_STEPS : 4;
+	const Int lookStep = palette.sunMoves ? roundToInt( sky.look * (Real)activeLookSteps ) : theLookStep;
 	const Int stencilStep = palette.sunMoves ? roundToInt( sky.shadow * (Real)STENCIL_STEPS ) : theStencilStep;
 	const Bool lightMoved = !( theStepApplied && theAppliedFine == fine && theAppliedPaletteTag == paletteTag
 		&& sameStep( step, theAppliedStep ) );
@@ -697,13 +700,13 @@ static void applyMapLightImpl( const DayNightPalette &palette, Real rawAmount, c
 	if( palette.sunMoves && !TheGlobalData->m_headless && TheGameClient != NULL )
 	{
 		if( lookStep != theLookStep )
-			TheGameClient->setNightLook( (Real)lookStep / (Real)LOOK_STEPS );
+			TheGameClient->setNightLook( (Real)lookStep / (Real)activeLookSteps );
 		if( stencilStep != theStencilStep )
 			TheGameClient->setShadowFade( (Real)stencilStep / (Real)STENCIL_STEPS );		// the stencil shadows, -d3d9 and Classic
 	}
 	theLookStep = lookStep;
 	theStencilStep = stencilStep;
-	theNightLook = lookStep >= LOOK_STEPS;
+	theNightLook = lookStep >= activeLookSteps;
 	if( !lightMoved )
 		return;
 	/* The first step after a keep, and any step where the ground changed between lit every frame and

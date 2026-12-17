@@ -309,6 +309,8 @@ public:
 	virtual const ConditionTemplate *getConditionTemplate( Int ndx); ///< Get the template for a script Condition.
 	virtual void startEndGameTimer(void); ///< Starts the end game timer after a mission is won or lost.
 	Bool isGameEnding( void ) { return m_endGameTimer >= 0;	}
+	void noteCoopCameraMove( Real sec );
+	Bool isCoopCameraFinished( void ) const;
 	virtual void startQuickEndGameTimer(void); ///< Starts the quick end game timer after a campaign is won or lost.
 	virtual void startCloseWindowTimer(void); ///< Starts the timer to close windows after a mission is won or lost.
 	virtual void runScript(const AsciiString& scriptName, Team *pThisTeam=NULL); ///<  Runs a script.
@@ -528,6 +530,7 @@ protected:
 	AttackPriorityInfo m_attackPriorityInfo[MAX_ATTACK_PRIORITIES];
 	Int								m_numAttackInfo;
 	Int								m_endGameTimer;
+	UnsignedInt						m_coopCameraDoneFrame;
 	Int								m_closeWindowTimer;
 	Team							*m_callingTeam;					///< Team that is calling script, used for THIS_TEAM
 	Object						*m_callingObject;					///< Object that is calling script, used for THIS_OBJECT

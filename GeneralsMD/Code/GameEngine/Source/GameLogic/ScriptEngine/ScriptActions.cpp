@@ -885,6 +885,8 @@ void ScriptActions::doCreateReinforcements(const AsciiString& team, const AsciiS
 void ScriptActions::doMoveCameraTo(const AsciiString& waypoint, Real sec, Real cameraStutterSec, Real easeIn, Real easeOut)
 {
 	noteView( TheTerrainLogic->getWaypointByName( waypoint ) != NULL, LogicThread::VIEW_MOVES );
+	if( TheScriptEngine && TheTerrainLogic->getWaypointByName( waypoint ) != NULL )
+		TheScriptEngine->noteCoopCameraMove( sec );
 	VIEW_AFTER_TICK( [=]() { doMoveCameraTo( waypoint, sec, cameraStutterSec, easeIn, easeOut ); } );
 	for (Waypoint *way = TheTerrainLogic->getFirstWaypoint(); way; way = way->getNext()) {
 		if (way->getName() == waypoint) {
@@ -1065,6 +1067,8 @@ void ScriptActions::doRotateCameraTowardWaypoint(const AsciiString& waypointName
 void ScriptActions::doMoveCameraAlongWaypointPath(const AsciiString& waypoint, Real sec, Real cameraStutterSec, Real easeIn, Real easeOut)
 {
 	noteView( TheTerrainLogic->getWaypointByName( waypoint ) != NULL, LogicThread::VIEW_MOVES );
+	if( TheScriptEngine && TheTerrainLogic->getWaypointByName( waypoint ) != NULL )
+		TheScriptEngine->noteCoopCameraMove( sec );
 	VIEW_AFTER_TICK( [=]() { doMoveCameraAlongWaypointPath( waypoint, sec, cameraStutterSec, easeIn, easeOut ); } );
 	for (Waypoint *way = TheTerrainLogic->getFirstWaypoint(); way; way = way->getNext()) {
 		if (way->getName() == waypoint) {

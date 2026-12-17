@@ -1095,9 +1095,17 @@ void SpecialAbilityUpdate::startPreparation()
         draw->setAnimationCompletionTime(data->m_preparationFrames);
 
       //Warn the victim so he might have a chance to react!
-      if( target && target->isLocallyControlled() )
+      if( target )
       {
-        TheEva->setShouldPlay( EVA_BuildingBeingStolen );
+        // Keep GLA Stealth buildings revealed while capture is in progress so re-cloaking does not abort capture (#336).
+        StealthUpdate *stealth = target->getStealth();
+        if( stealth )
+        {
+          stealth->keepDetected( 3 );
+          target->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_DETECTED ) );
+        }
+        if( target->isLocallyControlled() )
+          TheEva->setShouldPlay( EVA_BuildingBeingStolen );
       }
       TheRadar->tryInfiltrationEvent( target );
       
@@ -1130,9 +1138,16 @@ void SpecialAbilityUpdate::startPreparation()
         }
 
         //Warn the victim so he might have a chance to react!
-        if( spTemplate->getSpecialPowerType() == SPECIAL_BLACKLOTUS_CAPTURE_BUILDING && target && target->isLocallyControlled() )
+        if( spTemplate->getSpecialPowerType() == SPECIAL_BLACKLOTUS_CAPTURE_BUILDING && target )
         {
-          TheEva->setShouldPlay( EVA_BuildingBeingStolen );
+          StealthUpdate *stealth = target->getStealth();
+          if( stealth )
+          {
+            stealth->keepDetected( 3 );
+            target->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_DETECTED ) );
+          }
+          if( target->isLocallyControlled() )
+            TheEva->setShouldPlay( EVA_BuildingBeingStolen );
         }
         TheRadar->tryInfiltrationEvent( target );
 
@@ -1242,6 +1257,13 @@ Bool SpecialAbilityUpdate::continuePreparation()
         //It's been captured by a colleague, so cancel!
         return false;
       }
+
+      // Keep stealthed buildings revealed for the duration of the capture (#336).
+      if( StealthUpdate *stealth = target->getStealth() )
+      {
+        stealth->keepDetected( 3 );
+        target->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_DETECTED ) );
+      }
         
       //Specialized code that specifically creates and looks up a laser update.
       for( std::list<ObjectID>::iterator it = m_specialObjectIDList.begin(); it != m_specialObjectIDList.end(); ++it )
@@ -1275,6 +1297,13 @@ Bool SpecialAbilityUpdate::continuePreparation()
       {
         //It's been captured by a colleague, so cancel!
         return false;
+      }
+
+      // Keep stealthed buildings revealed for the duration of the capture (#336).
+      if( StealthUpdate *stealth = target->getStealth() )
+      {
+        stealth->keepDetected( 3 );
+        target->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_DETECTED ) );
       }
 
       if (data->m_doCaptureFX)

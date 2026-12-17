@@ -1687,7 +1687,14 @@ static UnsignedInt mixOverlayColor( UnsignedInt from, UnsignedInt to, Real share
 	return mixed;
 }
 
-static void layPlayableEdgeBand( GroundOverlayQuads &quads, const Real edge[ 4 ], const PlayableEdgeBand &band )
+/// one quad of the survey line, kept between frames: corners on the drawn ground and their colours
+struct PlayableEdgeQuad
+{
+	Vector3 corner[ 4 ];
+	UnsignedInt color[ 4 ];
+};
+
+static void layPlayableEdgeBand( std::vector<PlayableEdgeQuad> &quads, const Real edge[ 4 ], const PlayableEdgeBand &band )
 {
 	const Bool alongX = ( band.side % 2 ) == 0;
 	const Real fixed = alongX ? ( band.side == 0 ? edge[ 1 ] : edge[ 3 ] ) : ( band.side == 1 ? edge[ 0 ] : edge[ 2 ] );
@@ -1722,8 +1729,8 @@ static void layPlayableEdgeBand( GroundOverlayQuads &quads, const Real edge[ 4 ]
 				const Real d0 = band.nearD + span * s0, d1 = band.nearD + span * s1;
 				const UnsignedInt c0 = mixOverlayColor( band.nearColor, band.farColor, s0 );
 				const UnsignedInt c1 = mixOverlayColor( band.nearColor, band.farColor, s1 );
-				quads.add( point( a + band.skew * s0, d0 ), point( b + band.skew * s0, d0 ),
-									 point( b + band.skew * s1, d1 ), point( a + band.skew * s1, d1 ), c0, c0, c1, c1 );
+				quads.push_back( { { point( a + band.skew * s0, d0 ), point( b + band.skew * s0, d0 ),
+														 point( b + band.skew * s1, d1 ), point( a + band.skew * s1, d1 ) }, { c0, c0, c1, c1 } } );
 			}
 		}
 		a = b;
@@ -1748,6 +1755,8 @@ static const Real PLAYABLE_EDGE_BRACKET_ARM = 60.0f;	// each corner's L, along b
 static const Real PLAYABLE_EDGE_BRACKET_IN = 4.0f;		// how far it reaches into the map
 static const Real PLAYABLE_EDGE_BRACKET_OUT = 1.5f;		// and past the edge
 
+static void layPlayableEdge( std::vector<PlayableEdgeQuad> &quads, const Real edge[ 4 ] );
+
 //-------------------------------------------------------------------------------------------------
 /** A survey line round the playable area, laid on the ground like the build grid, so where the map ends
 	* is read at a glance: the ground past the edge shaded, a dashed white line on a dark rim, a tick
@@ -1760,8 +1769,36 @@ void W3DInGameUI::drawPlayableEdge( Bool shadeByShroud )
 		return;
 
 	setGroundOverlayState( GRID_PULL, shadeByShroud );
-	GroundOverlayQuads &quads = theGroundOverlayQuads;
 	const Real *edge = m_playableEdge;
+
+	/* The line is laid on the drawn ground every few units round the whole map, about twenty thousand
+		 quads on Twilight Flame, and the ground lookups behind them were 15% of a pass's CPU with 1443
+		 units in view (2026-12-17).  So it is laid once and laid again only when the boundary or the
+		 drawn ground moves. */
+	static std::vector<PlayableEdgeQuad> laid;
+	static const BaseHeightMapRenderObjClass *laidOn = NULL;
+	static UnsignedInt laidRevision = 0;
+	static Real laidEdge[ 4 ] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	const UnsignedInt revision = TheTerrainRenderObject ? TheTerrainRenderObject->drawnRevision() : 0;
+	if( laid.empty() || laidOn != TheTerrainRenderObject || laidRevision != revision
+			|| memcmp( laidEdge, edge, sizeof( laidEdge ) ) != 0 )
+	{
+		laid.clear();
+		layPlayableEdge( laid, edge );
+		laidOn = TheTerrainRenderObject;
+		laidRevision = revision;
+		memcpy( laidEdge, edge, sizeof( laidEdge ) );
+	}
+
+	GroundOverlayQuads &quads = theGroundOverlayQuads;
+	for( const PlayableEdgeQuad &q : laid )
+		quads.add( q.corner[ 0 ], q.corner[ 1 ], q.corner[ 2 ], q.corner[ 3 ], q.color[ 0 ], q.color[ 1 ], q.color[ 2 ], q.color[ 3 ] );
+	quads.flush();
+}
+
+/// every band of the survey line, all four sides, into quads
+static void layPlayableEdge( std::vector<PlayableEdgeQuad> &quads, const Real edge[ 4 ] )
+{
 	const UnsignedInt shade = overlayColor( 0, PLAYABLE_EDGE_SHADE_ALPHA );
 	const UnsignedInt clear = overlayColor( 0, 0.0f );
 	const UnsignedInt rim = overlayColor( PLAYABLE_EDGE_RIM_RGB, PLAYABLE_EDGE_RIM_ALPHA );
@@ -1784,7 +1821,6 @@ void W3DInGameUI::drawPlayableEdge( Bool shadeByShroud )
 		layPlayableEdgeBand( quads, edge, { side, hi - PLAYABLE_EDGE_BRACKET_ARM, hi + PLAYABLE_EDGE_BRACKET_OUT,
 																				-PLAYABLE_EDGE_BRACKET_IN, PLAYABLE_EDGE_BRACKET_OUT, white, white, 0.0f, 0.0f, 0.0f, 0.0f } );
 	}
-	quads.flush();
 }
 
 //-------------------------------------------------------------------------------------------------

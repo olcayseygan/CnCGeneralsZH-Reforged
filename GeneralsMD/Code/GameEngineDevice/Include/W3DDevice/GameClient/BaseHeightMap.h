@@ -349,6 +349,8 @@ protected:
 	GroundMarks::Ring m_groundMarks;	///< drawn from the same buffers as the scorches, newest first and in at most half of them
 	UnsignedInt m_groundMarksBuilt;		///< logic frame they last went into the buffers
 	Bool m_groundMarksPending;				///< one was added since
+	UnsignedInt m_scorchesBuilt = 0;	///< logic frame the scorches last went into the buffers
+	Bool m_scorchesPending = FALSE;		///< a scorch was added since, waiting for NEW_MARK_FRAMES as the marks do
 
 	GroundMarks::Craters m_craters;		///< Battle Marks' craters, one buffer pair of their own, rebuilt only when one is added
 	CraterTextureClass *m_craterTexture;

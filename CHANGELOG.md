@@ -8,6 +8,22 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Every difficulty rung plays in its own league
+
+Easy, Medium, Hard, Brutal, Vicious, Savage and Insane now sit much further apart without handing the computer free income—unless you turn on the Extreme AI lobby option, every player and AI banks the exact same 100% of what they gather. Previously, Medium kept up with Hard's factories and emergency counter-production while Insane spent its opening money on extra Dozers, early turrets and a third Supply Center before building a War Factory—so two Mediums routinely overwhelmed an Insane seat. Easy and Medium now play with realistic pauses between production clicks, smaller bases and no late-game passive income spam; Hard builds a steady two-dock economy and counter-army; and Brutal through Insane unlock focus fire, individual unit retreat, faster multi-factory scaling (up to 8 factories and 6 Dozers), map-wide expansion and zero-idle production, while keeping their opening disciplined until the first War Factory stands.
+
+Above Hard, the computer now builds its economic lead the honest way: Brutal scales up to 6 Supply Drop Zones or Black Markets, Vicious 10, Savage 16 and Insane 24 (building two in parallel when the bank allows), while China rushes its Propaganda Center to unlock Hackers early, trains multiple Hackers per pass and shelters them in Internet Centers.
+
+Older replays with computer players may play out differently.
+
+## A wall of Patriots buys you less time
+
+The skirmish AI used to send one replacement after another down a road covered by your defences, and it misread a Patriot Battery's linked secondary reach (450) as its normal range so artillery sat idle instead of shelling it. On Hard and up it now measures defences by their primary ground reach, checks the road to distant sites and hunting targets, stops trickling lone units into known turrets, detours builders and regrouping troops around guns, brings up artillery against a wall of defences and holds defenders home when it spots a tank column closing in. A factory spending every last dollar used to leave the USA waiting all game for a second Supply Drop Zone; the AI now saves for more income buildings as the match goes on (up to five on Hard and scaling further above it), while China trains more Hackers and parks them safely behind its base.
+
+Stacking superweapons gives the AI a reason to keep spare power for two lost plants and build a backup Command Center on its own side. A launch warning scatters troops and repairing Dozers away from its base, and Dozers hit by anthrax or radiation pull out instead of driving back into the hazard. Strikes and superweapons now aim directly onto known enemy silos—and follow up on damaged ones—instead of grazing them from the edge of the blast radius, and the AI remembers a target only when it actually gives the order to fire.
+
+Older replays with computer players may play out differently.
+
 ## A phone on the PC layout plays on the desktop's bar
 
 Pick PC under Touch Layout on a phone and the match shows the desktop's Reforged command bar, its general's powers stacked beside the portrait instead of over it, with a finger as the mouse (a tap is a left click, a hold is a right click, two fingers pan and pinch). On a phone wider than 16:9 that bar used to be scaled to the screen's height alone, with battlefield left over at both ends and buttons too small to hit; it now grows into that room, a quarter bigger on a 20:9 screen, so the buttons take a fingertip.

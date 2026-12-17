@@ -542,10 +542,9 @@ Int CustomMatchPreferences::getPreferredFaction(void)
 		else if (TheGameInfo && TheGameInfo->oldFactionsOnly() && !fac->isOldFaction())
 			ret = PLAYERTEMPLATE_RANDOM;
 		else {
-			// Prevent from loading the disabled Generals, in case you had previously selected one as your preferred faction.
-			// This is also enforced at GUI setup (GUIUtil.cpp and GameLogic.cpp).
-			// @todo: unlock these when something rad happens
-			Bool disallowLockedGenerals = TRUE;
+			// Allow General Leang (Boss) in offline Skirmish only; keep locked everywhere else.
+			const Bool allowBossInSkirmish = (TheGameInfo != NULL && TheGameInfo == TheSkirmishGameInfo && fac->getSide().compareNoCase("Boss") == 0);
+			Bool disallowLockedGenerals = !allowBossInSkirmish;
 			const GeneralPersona *general = TheChallengeGenerals->getGeneralByTemplateName(fac->getName());
 			Bool startsLocked = general ? !general->isStartingEnabled() : FALSE;
 			if (disallowLockedGenerals && startsLocked)

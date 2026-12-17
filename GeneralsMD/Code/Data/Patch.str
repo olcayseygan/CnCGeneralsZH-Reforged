@@ -4913,7 +4913,7 @@ SCIENCE:ChinaTalent6B
 END
 
 CONTROLBAR:ToolTipChinaTalent6B
-"Every soldier costs 20 percent less, Hackers included, for as long as you have a Command Center, a Barracks, a War Factory or a Dozer left."
+"Infantry cost 25 percent less and vehicles cost 10 percent less, for as long as you have a Command Center, a Barracks, a War Factory or a Dozer left."
 END
 
 SCIENCE:ChinaTalent7A
@@ -4921,7 +4921,7 @@ SCIENCE:ChinaTalent7A
 END
 
 CONTROLBAR:ToolTipChinaTalent7A
-"Battlemaster Tanks take a fifth more damage before they die, 400 to 480."
+"Battlemasters gain 20 percent more health and Overlords gain 25 percent more health."
 END
 
 SCIENCE:ChinaTalent7B
@@ -4929,7 +4929,7 @@ SCIENCE:ChinaTalent7B
 END
 
 CONTROLBAR:ToolTipChinaTalent7B
-"Gattling Tanks take a quarter more damage before they die, 300 to 375."
+"Gattling Tanks and Dragon Tanks gain 25 percent more health and repair themselves out of combat."
 END
 
 SCIENCE:ChinaTalent8A
@@ -4945,7 +4945,7 @@ SCIENCE:ChinaTalent8B
 END
 
 CONTROLBAR:ToolTipChinaTalent8B
-"Inferno Cannons take a quarter more damage, 120 to 150, and drive 15 percent faster."
+"Inferno Cannons gain 25 percent health and 15 percent speed, Nuke Cannons gain 30 percent health, and both leave the factory as veterans."
 END
 
 SCIENCE:ChinaTalent9A
@@ -4969,7 +4969,7 @@ SCIENCE:ChinaTalent10A
 END
 
 CONTROLBAR:ToolTipChinaTalent10A
-"Overlord Tanks leave the War Factory as veterans."
+"Overlords leave the War Factory as Elite units with higher firepower, health and self-repair."
 END
 
 SCIENCE:ChinaTalent10B
@@ -4993,7 +4993,7 @@ SCIENCE:TankTalent7B
 END
 
 CONTROLBAR:ToolTipTankTalent7B
-"Dragon Tanks and Gattling Tanks take a quarter more damage before they die: a Dragon 400 to 500, a Gattling 300 to 375, before veterancy."
+"Dragon Tanks and Gattling Tanks gain 25 percent more health and leave the factory as veterans."
 END
 
 SCIENCE:TankTalent8A
@@ -5009,7 +5009,7 @@ SCIENCE:TankTalent8B
 END
 
 CONTROLBAR:ToolTipTankTalent8B
-"Battlemaster Tanks take a fifth more damage before they die, 400 to 480 before veterancy."
+"Battlemasters gain 20 percent more health and leave the War Factory as Elite units."
 END
 
 SCIENCE:TankTalent10A
@@ -5033,7 +5033,7 @@ SCIENCE:InfantryTalent7A
 END
 
 CONTROLBAR:ToolTipInfantryTalent7A
-"Minigunners run a fifth faster, 25 to 30."
+"Minigunners move 20 percent faster and gain 25 percent more health."
 END
 
 SCIENCE:InfantryTalent7B
@@ -5041,7 +5041,7 @@ SCIENCE:InfantryTalent7B
 END
 
 CONTROLBAR:ToolTipInfantryTalent7B
-"Tank Hunters take a quarter more damage before they die, 100 to 125 before veterancy."
+"Tank Hunters gain 25 percent more health and leave the Barracks as Elite units."
 END
 
 SCIENCE:InfantryTalent8A
@@ -5057,7 +5057,7 @@ SCIENCE:InfantryTalent8B
 END
 
 CONTROLBAR:ToolTipInfantryTalent8B
-"Assault Troop Crawlers take a quarter more damage, 240 to 300, and drive 15 percent faster."
+"Assault Troop Crawlers gain 25 percent health and 15 percent speed; Helix gunships gain 30 percent health."
 END
 
 SCIENCE:InfantryTalent10A
@@ -5089,7 +5089,7 @@ SCIENCE:NukeTalent7B
 END
 
 CONTROLBAR:ToolTipNukeTalent7B
-"Nuke Cannons take 30 percent more damage before they die, 240 to 312."
+"Nuke Cannons gain 30 percent more health and Nuclear Battlemasters gain 20 percent more health."
 END
 
 SCIENCE:NukeTalent8A
@@ -5105,7 +5105,7 @@ SCIENCE:NukeTalent8B
 END
 
 CONTROLBAR:ToolTipNukeTalent8B
-"MiGs take a quarter more damage before they die, 160 to 200. Stacks with Aircraft Armor."
+"MiGs gain 25 percent health, Helix gunships gain 30 percent health, and both repair themselves out of combat."
 END
 
 SCIENCE:NukeTalent10A
@@ -5121,7 +5121,7 @@ SCIENCE:NukeTalent10B
 END
 
 CONTROLBAR:ToolTipNukeTalent10B
-"An Overlord that takes no damage for 10 seconds repairs 11 health, 1 percent, every second."
+"Overlords and Nuclear Battlemasters repair themselves out of combat."
 END
 
 // America's cards: rows 6 and 9 for all four America generals, rows 7, 8 and 10 each general's own
@@ -5139,7 +5139,7 @@ SCIENCE:AmericaTalent6B
 END
 
 CONTROLBAR:ToolTipAmericaTalent6B
-"Infantry, vehicles and aircraft gain experience 50 percent faster. With Advanced Training on top they gain it two and a half times as fast instead of twice."
+"Infantry and buildings cost 15 percent less, and all infantry, vehicles and aircraft gain experience 100 percent faster."
 END
 
 SCIENCE:AmericaTalent9A
@@ -5171,7 +5171,7 @@ SCIENCE:USATalent7B
 END
 
 CONTROLBAR:ToolTipUSATalent7B
-"Rangers take a quarter more damage before they die, 180 to 225, and Missile Defenders 100 to 125."
+"Rangers and Missile Defenders gain 25 percent more health and leave the Barracks as veterans."
 END
 
 SCIENCE:USATalent8A
@@ -5187,7 +5187,7 @@ SCIENCE:USATalent8B
 END
 
 CONTROLBAR:ToolTipUSATalent8B
-"Comanches take a fifth more damage before they go down, 220 to 264, and Raptors 160 to 192."
+"Comanches, Raptors and Stealth Fighters gain 20 to 25 percent more health and repair themselves out of combat."
 END
 
 SCIENCE:USATalent10A
@@ -5211,7 +5211,7 @@ SCIENCE:SuperweaponTalent7A
 END
 
 CONTROLBAR:ToolTipSuperweaponTalent7A
-"Aurora Alpha Bombers take a quarter more damage before they go down, 80 to 100."
+"Aurora Alphas gain 25 percent more health and leave the Airfield as veterans."
 END
 
 SCIENCE:SuperweaponTalent7B
@@ -5219,7 +5219,7 @@ SCIENCE:SuperweaponTalent7B
 END
 
 CONTROLBAR:ToolTipSuperweaponTalent7B
-"Humvees take a quarter more damage before they die, 240 to 300, and Avengers 300 to 375."
+"Humvees and Avengers gain 25 percent more health and leave the War Factory as veterans."
 END
 
 SCIENCE:SuperweaponTalent8A
@@ -5235,7 +5235,7 @@ SCIENCE:SuperweaponTalent8B
 END
 
 CONTROLBAR:ToolTipSuperweaponTalent8B
-"Tomahawks drive 15 percent faster and take a quarter more damage, 180 to 225."
+"Tomahawk Launchers gain 25 percent health, 15 percent speed, and leave the factory as veterans."
 END
 
 SCIENCE:SuperweaponTalent10A
@@ -5243,7 +5243,7 @@ SCIENCE:SuperweaponTalent10A
 END
 
 CONTROLBAR:ToolTipSuperweaponTalent10A
-"Superweapons cost 25 percent less, a Particle Cannon 1875 instead of 2500, for as long as you have a Command Center, a Barracks, a War Factory or a Dozer left."
+"Particle Cannons cost 15 percent less to build."
 END
 
 SCIENCE:SuperweaponTalent10B
@@ -5251,7 +5251,7 @@ SCIENCE:SuperweaponTalent10B
 END
 
 CONTROLBAR:ToolTipSuperweaponTalent10B
-"Defence buildings repair 6 more health a second on top of their own repair once nothing has hit them for 3 seconds, close to twice as fast."
+"Base defenses repair faster, and Aurora Alphas and Humvees repair themselves out of combat."
 END
 
 SCIENCE:LaserTalent7A
@@ -5267,7 +5267,7 @@ SCIENCE:LaserTalent7B
 END
 
 CONTROLBAR:ToolTipLaserTalent7B
-"Avengers take a quarter more damage before they die, 300 to 375."
+"Avengers and Humvees gain 25 percent more health and leave the War Factory as veterans."
 END
 
 SCIENCE:LaserTalent8A
@@ -5283,7 +5283,7 @@ SCIENCE:LaserTalent8B
 END
 
 CONTROLBAR:ToolTipLaserTalent8B
-"Laser Tanks drive 15 percent faster."
+"Laser Tanks move 15 percent faster and repair themselves out of combat."
 END
 
 SCIENCE:LaserTalent10A
@@ -5291,7 +5291,7 @@ SCIENCE:LaserTalent10A
 END
 
 CONTROLBAR:ToolTipLaserTalent10A
-"Laser Tanks leave the War Factory as veterans."
+"Laser Tanks leave the War Factory as Elite units."
 END
 
 SCIENCE:LaserTalent10B
@@ -5307,7 +5307,7 @@ SCIENCE:AirForceTalent7A
 END
 
 CONTROLBAR:ToolTipAirForceTalent7A
-"Comanches take a quarter more damage before they go down, 220 to 275."
+"Stealth Comanches gain 25 percent more health and leave the Airfield as veterans."
 END
 
 SCIENCE:AirForceTalent7B
@@ -5315,7 +5315,7 @@ SCIENCE:AirForceTalent7B
 END
 
 CONTROLBAR:ToolTipAirForceTalent7B
-"King Raptors take a fifth more damage before they go down, 240 to 288."
+"King Raptors gain 20 percent more health and Auroras gain 30 percent more health."
 END
 
 SCIENCE:AirForceTalent8A
@@ -5331,7 +5331,7 @@ SCIENCE:AirForceTalent8B
 END
 
 CONTROLBAR:ToolTipAirForceTalent8B
-"Combat Chinooks fly 15 percent faster and take a quarter more damage, 350 to 437."
+"Combat Chinooks gain 25 percent health, 15 percent speed, and leave the Airfield as veterans."
 END
 
 SCIENCE:AirForceTalent10A
@@ -5339,7 +5339,7 @@ SCIENCE:AirForceTalent10A
 END
 
 CONTROLBAR:ToolTipAirForceTalent10A
-"King Raptors leave the Airfield as veterans."
+"King Raptors and Stealth Comanches leave the Airfield as Elite units."
 END
 
 SCIENCE:AirForceTalent10B
@@ -5365,7 +5365,7 @@ SCIENCE:GLATalent6B
 END
 
 CONTROLBAR:ToolTipGLATalent6B
-"Infantry run 15 percent faster, the Angry Mob too. Not Workers, who have their own shoes."
+"All vehicles and infantry cost 15 percent less, and infantry move 15 percent faster."
 END
 
 SCIENCE:GLATalent9A
@@ -5389,7 +5389,7 @@ SCIENCE:GLATalent7A
 END
 
 CONTROLBAR:ToolTipGLATalent7A
-"Technicals and Rocket Buggies drive 15 percent faster."
+"Technicals and Rocket Buggies move 15 percent faster and gain 25 percent more health."
 END
 
 SCIENCE:GLATalent7B
@@ -5397,7 +5397,7 @@ SCIENCE:GLATalent7B
 END
 
 CONTROLBAR:ToolTipGLATalent7B
-"RPG Troopers take a quarter more damage before they die, 100 to 125."
+"RPG Troopers and Rebels gain 25 percent more health and leave the Barracks as veterans."
 END
 
 SCIENCE:GLATalent8A
@@ -5413,7 +5413,7 @@ SCIENCE:GLATalent8B
 END
 
 CONTROLBAR:ToolTipGLATalent8B
-"Scorpions take a fifth more damage before they die, 370 to 444, and Marauders 500 to 600."
+"Scorpions and Marauders gain 20 percent more health and repair themselves out of combat."
 END
 
 SCIENCE:GLATalent10A
@@ -5429,7 +5429,7 @@ SCIENCE:GLATalent10B
 END
 
 CONTROLBAR:ToolTipGLATalent10B
-"Marauders leave the Arms Dealer as veterans."
+"Marauders and Scorpions leave the Arms Dealer as Elite units."
 END
 
 SCIENCE:ToxinTalent7A
@@ -5445,7 +5445,7 @@ SCIENCE:ToxinTalent7B
 END
 
 CONTROLBAR:ToolTipToxinTalent7B
-"Marauders take a quarter more damage before they die, 500 to 625."
+"Marauders and Scorpions gain 25 percent more health and leave the Arms Dealer as veterans."
 END
 
 SCIENCE:ToxinTalent8A
@@ -5461,7 +5461,7 @@ SCIENCE:ToxinTalent8B
 END
 
 CONTROLBAR:ToolTipToxinTalent8B
-"Scud Launchers drive 15 percent faster and take a quarter more damage, 180 to 225."
+"Scud Launchers gain 25 percent health, 15 percent speed, and leave the Arms Dealer as veterans."
 END
 
 SCIENCE:ToxinTalent10A
@@ -5477,7 +5477,7 @@ SCIENCE:ToxinTalent10B
 END
 
 CONTROLBAR:ToolTipToxinTalent10B
-"Toxin Tractors leave the Arms Dealer as veterans."
+"Toxin Tractors and Marauders leave the Arms Dealer as Elite units."
 END
 
 SCIENCE:DemolitionTalent7A
@@ -5485,7 +5485,7 @@ SCIENCE:DemolitionTalent7A
 END
 
 CONTROLBAR:ToolTipDemolitionTalent7A
-"Combat Cycles take a quarter more damage before they go down, 100 to 125."
+"Combat Cycles gain 25 percent health, and Combat Cycles and Technicals leave the factory as veterans."
 END
 
 SCIENCE:DemolitionTalent7B
@@ -5501,7 +5501,7 @@ SCIENCE:DemolitionTalent8A
 END
 
 CONTROLBAR:ToolTipDemolitionTalent8A
-"Demo Traps cost half, 100 instead of 200, or 80 with Scrap Construction, for as long as you have a Command Center, a Barracks, an Arms Dealer or a Worker left."
+"Demo Traps cost 50 percent less, and Terrorists gain 40 health and leave the Barracks as veterans."
 END
 
 SCIENCE:DemolitionTalent8B
@@ -5509,7 +5509,7 @@ SCIENCE:DemolitionTalent8B
 END
 
 CONTROLBAR:ToolTipDemolitionTalent8B
-"Rocket Buggies take 30 percent more damage before they die, 120 to 156."
+"Rocket Buggies and Quad Cannons gain 30 percent more health and leave the Arms Dealer as veterans."
 END
 
 SCIENCE:DemolitionTalent10A
@@ -5525,7 +5525,7 @@ SCIENCE:DemolitionTalent10B
 END
 
 CONTROLBAR:ToolTipDemolitionTalent10B
-"Scud Launchers leave the Arms Dealer as veterans."
+"Scud Launchers and Rocket Buggies leave the Arms Dealer as Elite units."
 END
 
 SCIENCE:StealthTalent7A
@@ -5533,7 +5533,7 @@ SCIENCE:StealthTalent7A
 END
 
 CONTROLBAR:ToolTipStealthTalent7A
-"Jarmen Kell takes 30 percent more damage before he dies, 200 to 260."
+"Jarmen Kell, Hijackers and Rebels gain 30 percent more health and leave the Barracks as veterans."
 END
 
 SCIENCE:StealthTalent7B
@@ -5541,7 +5541,7 @@ SCIENCE:StealthTalent7B
 END
 
 CONTROLBAR:ToolTipStealthTalent7B
-"Technicals take a fifth more damage before they die, 180 to 216, and Rocket Buggies 120 to 144."
+"Technicals and Rocket Buggies gain 20 percent more health and leave the Arms Dealer as veterans."
 END
 
 SCIENCE:StealthTalent8A
@@ -5557,7 +5557,7 @@ SCIENCE:StealthTalent8B
 END
 
 CONTROLBAR:ToolTipStealthTalent8B
-"Bomb Trucks drive 15 percent faster and take a quarter more damage, 220 to 275."
+"Bomb Trucks gain 25 percent health and 15 percent speed; Quad Cannons gain 25 percent health."
 END
 
 SCIENCE:StealthTalent10A
@@ -5573,7 +5573,7 @@ SCIENCE:StealthTalent10B
 END
 
 CONTROLBAR:ToolTipStealthTalent10B
-"The GPS Scrambler hides units half as far again, out to 150 instead of 100, and the targeting circle grows to match."
+"GPS Scrambler covers 50 percent more area, and Quad Cannons and Rocket Buggies leave the Arms Dealer as Elite units."
 END
 
 GUI:PlayerMapDiffers
@@ -6260,15 +6260,15 @@ SCIENCE:ChinaTalent6AShort
 END
 
 SCIENCE:ChinaTalent6BShort
-"Soldiers 20 percent cheaper"
+"Infantry -25%, vehicles -10%"
 END
 
 SCIENCE:ChinaTalent7AShort
-"Battlemasters tougher"
+"Battlemaster & Overlord +20-25% HP"
 END
 
 SCIENCE:ChinaTalent7BShort
-"Gattling Tanks tougher"
+"Gattling & Dragon +25% HP + repair"
 END
 
 SCIENCE:ChinaTalent8AShort
@@ -6276,7 +6276,7 @@ SCIENCE:ChinaTalent8AShort
 END
 
 SCIENCE:ChinaTalent8BShort
-"Infernos tougher and faster"
+"Inferno & Nuke Cannon +HP, Veteran"
 END
 
 SCIENCE:ChinaTalent9AShort
@@ -6288,7 +6288,7 @@ SCIENCE:ChinaTalent9BShort
 END
 
 SCIENCE:ChinaTalent10AShort
-"Overlords start veteran"
+"Overlords built as Elite"
 END
 
 SCIENCE:ChinaTalent10BShort
@@ -6300,7 +6300,7 @@ SCIENCE:TankTalent7AShort
 END
 
 SCIENCE:TankTalent7BShort
-"Dragons, Gattlings tougher"
+"Dragon & Gattling +25% HP, Veteran"
 END
 
 SCIENCE:TankTalent8AShort
@@ -6308,7 +6308,7 @@ SCIENCE:TankTalent8AShort
 END
 
 SCIENCE:TankTalent8BShort
-"Battlemasters tougher"
+"Battlemasters +20% HP & Elite"
 END
 
 SCIENCE:TankTalent10AShort
@@ -6320,11 +6320,11 @@ SCIENCE:TankTalent10BShort
 END
 
 SCIENCE:InfantryTalent7AShort
-"Minigunners run faster"
+"Minigunners +20% speed & +25% HP"
 END
 
 SCIENCE:InfantryTalent7BShort
-"Tank Hunters tougher"
+"Tank Hunters +25% HP & Elite"
 END
 
 SCIENCE:InfantryTalent8AShort
@@ -6332,7 +6332,7 @@ SCIENCE:InfantryTalent8AShort
 END
 
 SCIENCE:InfantryTalent8BShort
-"Crawlers tougher and faster"
+"Troop Crawler & Helix +25-30% HP"
 END
 
 SCIENCE:InfantryTalent10AShort
@@ -6348,7 +6348,7 @@ SCIENCE:NukeTalent7AShort
 END
 
 SCIENCE:NukeTalent7BShort
-"Nuke Cannons tougher"
+"Nuke Cannon +30% & Battlemaster +20% HP"
 END
 
 SCIENCE:NukeTalent8AShort
@@ -6356,7 +6356,7 @@ SCIENCE:NukeTalent8AShort
 END
 
 SCIENCE:NukeTalent8BShort
-"MiGs tougher"
+"MiG & Helix +25-30% HP + repair"
 END
 
 SCIENCE:NukeTalent10AShort
@@ -6364,7 +6364,7 @@ SCIENCE:NukeTalent10AShort
 END
 
 SCIENCE:NukeTalent10BShort
-"Overlords self-repair"
+"Overlords & Battlemasters self-repair"
 END
 
 SCIENCE:AmericaTalent6AShort
@@ -6372,7 +6372,7 @@ SCIENCE:AmericaTalent6AShort
 END
 
 SCIENCE:AmericaTalent6BShort
-"Units rank up faster"
+"Infantry & buildings -15%, +100% XP"
 END
 
 SCIENCE:AmericaTalent9AShort
@@ -6388,7 +6388,7 @@ SCIENCE:USATalent7AShort
 END
 
 SCIENCE:USATalent7BShort
-"Rangers tougher"
+"Rangers & Missile Def. +25% HP, Vet"
 END
 
 SCIENCE:USATalent8AShort
@@ -6396,7 +6396,7 @@ SCIENCE:USATalent8AShort
 END
 
 SCIENCE:USATalent8BShort
-"Comanches, Raptors tougher"
+"Aircraft +20-25% HP + self-repair"
 END
 
 SCIENCE:USATalent10AShort
@@ -6408,11 +6408,11 @@ SCIENCE:USATalent10BShort
 END
 
 SCIENCE:SuperweaponTalent7AShort
-"Aurora Alphas tougher"
+"Aurora Alpha +25% HP & Veteran"
 END
 
 SCIENCE:SuperweaponTalent7BShort
-"Humvees, Avengers tougher"
+"Humvee & Avenger +25% HP, Veteran"
 END
 
 SCIENCE:SuperweaponTalent8AShort
@@ -6420,15 +6420,15 @@ SCIENCE:SuperweaponTalent8AShort
 END
 
 SCIENCE:SuperweaponTalent8BShort
-"Tomahawks tougher, faster"
+"Tomahawk +25% HP, +15% speed, Vet"
 END
 
 SCIENCE:SuperweaponTalent10AShort
-"Superweapons a quarter off"
+"Superweapons 15% cheaper"
 END
 
 SCIENCE:SuperweaponTalent10BShort
-"Defences repair faster"
+"Faster defense repair + unit repair"
 END
 
 SCIENCE:LaserTalent7AShort
@@ -6436,7 +6436,7 @@ SCIENCE:LaserTalent7AShort
 END
 
 SCIENCE:LaserTalent7BShort
-"Avengers tougher"
+"Avenger & Humvee +25% HP, Veteran"
 END
 
 SCIENCE:LaserTalent8AShort
@@ -6444,11 +6444,11 @@ SCIENCE:LaserTalent8AShort
 END
 
 SCIENCE:LaserTalent8BShort
-"Laser Tanks drive faster"
+"Laser Tanks +15% speed + self-repair"
 END
 
 SCIENCE:LaserTalent10AShort
-"Laser Tanks start veteran"
+"Laser Tanks built as Elite"
 END
 
 SCIENCE:LaserTalent10BShort
@@ -6456,11 +6456,11 @@ SCIENCE:LaserTalent10BShort
 END
 
 SCIENCE:AirForceTalent7AShort
-"Comanches tougher"
+"Stealth Comanche +25% HP & Veteran"
 END
 
 SCIENCE:AirForceTalent7BShort
-"King Raptors tougher"
+"King Raptor +20% & Aurora +30% HP"
 END
 
 SCIENCE:AirForceTalent8AShort
@@ -6468,11 +6468,11 @@ SCIENCE:AirForceTalent8AShort
 END
 
 SCIENCE:AirForceTalent8BShort
-"Chinooks tougher and faster"
+"Combat Chinook +25% HP, speed, Vet"
 END
 
 SCIENCE:AirForceTalent10AShort
-"King Raptors start veteran"
+"King Raptor & Comanche built Elite"
 END
 
 SCIENCE:AirForceTalent10BShort
@@ -6484,15 +6484,15 @@ SCIENCE:GLATalent6AShort
 END
 
 SCIENCE:GLATalent6BShort
-"Infantry run faster"
+"Units -15% cost, infantry +15% speed"
 END
 
 SCIENCE:GLATalent7AShort
-"Technicals, Buggies faster"
+"Technical & Buggy +15% speed, +25% HP"
 END
 
 SCIENCE:GLATalent7BShort
-"RPG Troopers tougher"
+"RPG & Rebels +25% HP, Veteran"
 END
 
 SCIENCE:GLATalent8AShort
@@ -6500,7 +6500,7 @@ SCIENCE:GLATalent8AShort
 END
 
 SCIENCE:GLATalent8BShort
-"Tougher Scorpion, Marauder"
+"Scorpion & Marauder +20% HP + repair"
 END
 
 SCIENCE:GLATalent9AShort
@@ -6516,7 +6516,7 @@ SCIENCE:GLATalent10AShort
 END
 
 SCIENCE:GLATalent10BShort
-"Marauders start veteran"
+"Marauder & Scorpion built as Elite"
 END
 
 SCIENCE:ToxinTalent7AShort
@@ -6524,7 +6524,7 @@ SCIENCE:ToxinTalent7AShort
 END
 
 SCIENCE:ToxinTalent7BShort
-"Marauders tougher"
+"Marauder & Scorpion +25% HP, Vet"
 END
 
 SCIENCE:ToxinTalent8AShort
@@ -6532,7 +6532,7 @@ SCIENCE:ToxinTalent8AShort
 END
 
 SCIENCE:ToxinTalent8BShort
-"Launchers tougher, faster"
+"Scud Launcher +25% HP, speed, Vet"
 END
 
 SCIENCE:ToxinTalent10AShort
@@ -6540,11 +6540,11 @@ SCIENCE:ToxinTalent10AShort
 END
 
 SCIENCE:ToxinTalent10BShort
-"Tractors start veteran"
+"Toxin Tractor & Marauder built Elite"
 END
 
 SCIENCE:DemolitionTalent7AShort
-"Combat Cycles tougher"
+"Combat Cycle & Technical +HP, Vet"
 END
 
 SCIENCE:DemolitionTalent7BShort
@@ -6552,11 +6552,11 @@ SCIENCE:DemolitionTalent7BShort
 END
 
 SCIENCE:DemolitionTalent8AShort
-"Demo Traps half price"
+"Demo Trap -50%, Terrorist +HP & Vet"
 END
 
 SCIENCE:DemolitionTalent8BShort
-"Rocket Buggies tougher"
+"Buggy & Quad +30% HP, Veteran"
 END
 
 SCIENCE:DemolitionTalent10AShort
@@ -6564,15 +6564,15 @@ SCIENCE:DemolitionTalent10AShort
 END
 
 SCIENCE:DemolitionTalent10BShort
-"Scud Launchers start veteran"
+"Scud & Rocket Buggy built as Elite"
 END
 
 SCIENCE:StealthTalent7AShort
-"Jarmen Kell tougher"
+"Jarmen, Hijacker & Rebel +HP, Vet"
 END
 
 SCIENCE:StealthTalent7BShort
-"Technicals, Buggies tougher"
+"Technical & Buggy +20% HP, Veteran"
 END
 
 SCIENCE:StealthTalent8AShort
@@ -6580,7 +6580,7 @@ SCIENCE:StealthTalent8AShort
 END
 
 SCIENCE:StealthTalent8BShort
-"Bomb Trucks tougher, faster"
+"Bomb Truck & Quad +25% HP, speed"
 END
 
 SCIENCE:StealthTalent10AShort
@@ -6588,7 +6588,7 @@ SCIENCE:StealthTalent10AShort
 END
 
 SCIENCE:StealthTalent10BShort
-"Scrambler hides a wider area"
+"GPS +50% area, Quad & Buggy Elite"
 END
 
 GUI:HudLayout2

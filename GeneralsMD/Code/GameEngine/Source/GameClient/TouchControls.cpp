@@ -3258,7 +3258,13 @@ Bool tappedItem( const FanView &view, Int x, Int y, Int &level, Int &place )
 {
 	const ICoord2D at = { x, y };
 	if (view.wheel)
+	{
+		// wheelSlotAt intentionally has no outer radius cap for thumb-drag overshoot (followWheel),
+		// but a tap outside the wheel's reach must close the fan rather than keep queueing units.
+		if (distanceBetween( at, view.ring[ 0 ].origin ) > WHEEL_REACH * dpPixels())
+			return FALSE;
 		return wheelSlotAt( view, at, level, place );
+	}
 	const Real reach = RADIAL_ITEM_RADIUS * dpPixels() * REACH;
 	for (level = 1; level >= 0; --level)
 		for (place = 0; place < view.ring[ level ].count; ++place)

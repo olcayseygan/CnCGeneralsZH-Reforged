@@ -2158,8 +2158,10 @@ static void startSoloMission( void )
 	if (TheGameLogic->isInGame())
 		TheGameLogic->clearGameData( FALSE );		// the shell map
 	TheWritableGlobalData->m_pendingFile = TheCampaignManager->getCurrentMap();
-	if (campaign->isChallengeCampaign() && TheChallengeGenerals && TheChallengeGameInfo)
+	if (campaign->isChallengeCampaign() && TheChallengeGenerals)
 	{
+		if (TheChallengeGameInfo == NULL)
+			TheChallengeGameInfo = NEW SkirmishGameInfo;
 		const GeneralPersona *generals = TheChallengeGenerals->getChallengeGenerals();
 		const Int templateNum = ThePlayerTemplateStore->getTemplateNumByName( generals[ s_mpGeneral ].getPlayerTemplateName() );
 		TheChallengeGenerals->setCurrentPlayerTemplateNum( templateNum );

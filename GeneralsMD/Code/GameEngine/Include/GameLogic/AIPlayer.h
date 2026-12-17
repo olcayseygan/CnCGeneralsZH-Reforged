@@ -289,6 +289,8 @@ public:
 	AIPlayer( Player *p );							///< constructor
 	
 	virtual Bool computeSuperweaponTarget(const SpecialPowerTemplate *power, Coord3D *pos, Int playerNdx, Real weaponRadius); ///< Calculates best pos for weapon given radius.
+	void noteSuperweaponAim( const Coord3D *pos );	///< remember only the final target of an issued order
+	static Bool incomeBuildingDue( Real rating, Int standing, UnsignedInt frame, Bool surplus, Bool isBlackMarket = FALSE );
 
 	/** What every computer player spent this logic frame, by job, plus whichever single one cost
 		* the most.  The slow-frame report in GameLogic.cpp could only say "players 16.2ms", which is
@@ -439,6 +441,7 @@ public:
 	Real gathererLineDistance( Object *gatherer, Object *pile );
 
 	Bool isLocationSafe( const Coord3D *pos, const ThingTemplate *tthing);
+	Bool crossesKnownGuns( const Coord3D *pos ) const;
 
 	/// Have the team guard a supply center.
 	void guardSupplyCenter( Team *team, Int minSupplies );
@@ -791,7 +794,6 @@ protected:
 	Real strikeEconomyWeight( void );	///< the rung's m_strikeEconomyWeight for a skirmish AI, 0 for a campaign one
 	Real strikeThreatWeight( void );	///< the rung's m_strikeThreatWeight for a skirmish AI, 0 for a campaign one
 	Real strikeSuperweaponWeight( void );	///< what a known enemy superweapon is worth to a strike, in its prices; 0 for a campaign AI
-	void noteSuperweaponAim( const Coord3D *pos );	///< remember a spot, so the next shot goes elsewhere
 
 protected:
 
@@ -1068,6 +1070,7 @@ protected:
 	Bool isAtHome(const Coord3D *pos) const;			///< within two base radii of the base center, and nearer it than any start an enemy holds
 	Bool atEnemyDoor(const Coord3D *pos) const;		///< nearer a start this AI knows an enemy holds than its own base center
 	Bool isBaseUnderAttack(void) const;						///< hit lately, with a known enemy that can shoot standing at home
+	Bool armorAtHome(void) const;
 	Object *homeIntruder(Int *count, std::vector<AIVisibleEnemy> *army) const;	///< the enemy nearest the base center while the base is under attack
 	Object *baseSquatter(Int *count, std::vector<AIVisibleEnemy> *army) const;	///< the known enemy nearest the base center inside the base, hit or not, a building and a worker included
 	void defendHome(void);												///< a base under attack trains fighters from its bank and sends its idle units in

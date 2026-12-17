@@ -1316,7 +1316,7 @@ Bool WorldHeightMap::getUVForTileIndex(Int ndx, Short tileNdx, float U[4], float
 		if (nU==0.0) {
 			return false; // missing texture.
 		}
-		if (fullTile) {
+		if (fullTile || m_terrainTexHeight <= 0) {
 			return false;
 		}
 		if (m_cliffInfoNdxes[ndx]) {
@@ -1380,7 +1380,7 @@ Bool WorldHeightMap::getUVForTileIndex(Int ndx, Short tileNdx, float U[4], float
 		if (nU==0.0) {
 			return false; // missing texture.
 		}
-		if (fullTile) {
+		if (fullTile || m_terrainTexHeight <= 0) {
 			return false;
 		}
 		// check for excessive heights. 

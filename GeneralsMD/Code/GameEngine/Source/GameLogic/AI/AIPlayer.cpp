@@ -9755,6 +9755,283 @@ Bool AIPlayer::readyToPush( void )
 	* mix of the side's types, as many as aiDefenseAllowance gives the army and the clock.
 	*/
 //----------------------------------------------------------------------------------------------------------
+struct BrokeEconomyScan
+{
+	Player *player;
+	Bool saleInProgress;
+	Int harvesters;
+	Int hackers;
+	Int passiveIncome;
+	Int dozers;
+	Int supplyCenters;
+	Int barracks;
+	Int warFactories;
+	Int airfields;
+	Int powerPlants;
+	Int commandCenters;
+	Object *idleSupplyCenter;
+	const ThingTemplate *harvesterTmpl;
+	Object *idleBarracks;
+	const ThingTemplate *hackerTmpl;
+	Object *commandCenter;
+	const ThingTemplate *dozerTmpl;
+	std::vector<Object *> sellables;
+};
+
+static const ThingTemplate *findBuildableKindAt( Object *producer, KindOfType kind, Bool skipGunship = FALSE )
+{
+	if( producer == NULL )
+		return NULL;
+	const CommandSet *commandSet = TheCommandStore->findCommandSet( producer->getCommandSetString() );
+	for( Int i = 0; commandSet && i < MAX_COMMANDS_PER_SET; ++i )
+	{
+		const CommandButton *button = commandSet->getCommandButton( i );
+		if( button == NULL || button->getCommandType() != GUI_COMMAND_UNIT_BUILD )
+			continue;
+		const ThingTemplate *tmpl = button->getThingTemplate();
+		if( tmpl == NULL || !tmpl->isKindOf( kind ) )
+			continue;
+		if( skipGunship && passengersFireFrom( tmpl ) )
+			continue;
+		if( producer->getControllingPlayer()->canBuild( tmpl ) )
+			return tmpl;
+	}
+	return NULL;
+}
+
+static void scanBrokeEconomy( Object *obj, void *userData )
+{
+	BrokeEconomyScan *scan = (BrokeEconomyScan *)userData;
+	if( obj == NULL || obj->isEffectivelyDead() )
+		return;
+	if( obj->testStatus( OBJECT_STATUS_SOLD ) )
+	{
+		scan->saleInProgress = TRUE;
+		return;
+	}
+	const Bool underConstruction = obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION );
+	if( obj->isKindOf( KINDOF_HARVESTER ) && obj->getAI() && obj->getAI()->getSupplyTruckAIInterface() )
+		++scan->harvesters;
+	if( obj->isKindOf( KINDOF_MONEY_HACKER ) )
+		++scan->hackers;
+	if( obj->isKindOf( KINDOF_DOZER ) )
+		++scan->dozers;
+
+	if( !obj->isKindOf( KINDOF_STRUCTURE ) || underConstruction )
+		return;
+
+	if( obj->isKindOf( KINDOF_FS_BLACK_MARKET ) || obj->isKindOf( KINDOF_FS_SUPPLY_DROPZONE ) || obj->isKindOf( KINDOF_CASH_GENERATOR ) )
+		++scan->passiveIncome;
+
+	// Count harvesters/hackers already queued so we do not sell while a replacement is training.
+	if( ProductionUpdateInterface *pu = obj->getProductionUpdateInterface() )
+	{
+		for( const ProductionEntry *pe = pu->firstProduction(); pe != NULL; pe = pu->nextProduction( pe ) )
+		{
+			if( pe->getProductionType() == PRODUCTION_UNIT && pe->getProductionObject() != NULL )
+			{
+				if( pe->getProductionObject()->isKindOf( KINDOF_HARVESTER ) )
+					++scan->harvesters;
+				if( pe->getProductionObject()->isKindOf( KINDOF_MONEY_HACKER ) )
+					++scan->hackers;
+			}
+		}
+	}
+
+	if( obj->isKindOf( KINDOF_FS_SUPPLY_CENTER ) )
+	{
+		++scan->supplyCenters;
+		if( scan->idleSupplyCenter == NULL )
+		{
+			const ThingTemplate *h = findBuildableKindAt( obj, KINDOF_HARVESTER, TRUE );
+			if( h != NULL )
+			{
+				scan->idleSupplyCenter = obj;
+				scan->harvesterTmpl = h;
+			}
+		}
+	}
+	if( obj->isKindOf( KINDOF_FS_BARRACKS ) )
+	{
+		++scan->barracks;
+		if( scan->idleBarracks == NULL )
+		{
+			const ThingTemplate *hk = findBuildableKindAt( obj, KINDOF_MONEY_HACKER );
+			if( hk != NULL )
+			{
+				scan->idleBarracks = obj;
+				scan->hackerTmpl = hk;
+			}
+		}
+	}
+	if( obj->isKindOf( KINDOF_FS_WARFACTORY ) )
+		++scan->warFactories;
+	if( obj->isKindOf( KINDOF_FS_AIRFIELD ) )
+		++scan->airfields;
+	if( obj->isKindOf( KINDOF_FS_POWER ) )
+		++scan->powerPlants;
+	if( obj->isKindOf( KINDOF_COMMANDCENTER ) )
+	{
+		++scan->commandCenters;
+		if( scan->commandCenter == NULL )
+		{
+			const ThingTemplate *dz = findBuildableKindAt( obj, KINDOF_DOZER );
+			if( dz != NULL )
+			{
+				scan->commandCenter = obj;
+				scan->dozerTmpl = dz;
+			}
+		}
+	}
+
+	if( AIGroup::mayPlayerSell( obj ) && obj->getTemplate()->calcCostToBuild( scan->player ) > 0 )
+		scan->sellables.push_back( obj );
+}
+
+/** Priority score for emergency selling when dead broke (higher = sell first, 0 = never sell). */
+static Int emergencySellPriority( const Object *obj, const BrokeEconomyScan &scan, Bool needHacker )
+{
+	// Never sell the sole structure needed to train our recovery unit.
+	if( obj->isKindOf( KINDOF_FS_SUPPLY_CENTER ) && scan.supplyCenters <= 1 )
+		return 0;
+	if( needHacker && obj->isKindOf( KINDOF_FS_BARRACKS ) && scan.barracks <= 1 )
+		return 0;
+	if( needHacker && obj->isKindOf( KINDOF_FS_TECHNOLOGY ) )
+		return 0;
+
+	if( obj->isKindOf( KINDOF_FS_SUPERWEAPON ) )
+		return 100;
+	if( obj->isKindOf( KINDOF_FS_BASE_DEFENSE ) )
+		return 90;
+	if( obj->isKindOf( KINDOF_FS_WARFACTORY ) && scan.warFactories >= 2 )
+		return 85;
+	if( obj->isKindOf( KINDOF_FS_AIRFIELD ) && scan.airfields >= 2 )
+		return 85;
+	if( obj->isKindOf( KINDOF_FS_BARRACKS ) && scan.barracks >= 2 )
+		return 85;
+	if( obj->isKindOf( KINDOF_FS_SUPPLY_CENTER ) && scan.supplyCenters >= 2 )
+		return 80;
+	if( obj->isKindOf( KINDOF_FS_INTERNET_CENTER ) )
+		return 75;
+	if( obj->isKindOf( KINDOF_FS_AIRFIELD ) )
+		return 70;
+	if( obj->isKindOf( KINDOF_FS_TECHNOLOGY ) || obj->isKindOf( KINDOF_FS_STRATEGY_CENTER ) )
+		return 65;
+	if( obj->isKindOf( KINDOF_FS_WARFACTORY ) )
+		return 60;
+	if( obj->isKindOf( KINDOF_FS_POWER ) && scan.powerPlants >= 2 )
+		return 55;
+	if( obj->isKindOf( KINDOF_FS_BARRACKS ) )
+		return 50;
+	if( obj->isKindOf( KINDOF_FS_POWER ) )
+		return 40;
+	if( obj->isKindOf( KINDOF_COMMANDCENTER ) )
+		return 10;	// last resort, gives $1000 refund
+	return 30;
+}
+
+static void recoverBrokeEconomy( Player *player, Bool runsOwn )
+{
+	if( !runsOwn || player == NULL || player->getMoney()->isUnlimited() )
+		return;
+	if( (TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) ||
+			(TheDirectStrikeDirector != NULL && TheDirectStrikeDirector->isActive()) )
+		return;
+	if( TheGameLogic->getFrame() < (UnsignedInt)(90 * LOGICFRAMES_PER_GAME_SECOND) )
+		return;
+
+	BrokeEconomyScan scan;
+	scan.player = player;
+	scan.saleInProgress = FALSE;
+	scan.harvesters = 0;
+	scan.hackers = 0;
+	scan.passiveIncome = 0;
+	scan.dozers = 0;
+	scan.supplyCenters = 0;
+	scan.barracks = 0;
+	scan.warFactories = 0;
+	scan.airfields = 0;
+	scan.powerPlants = 0;
+	scan.commandCenters = 0;
+	scan.idleSupplyCenter = NULL;
+	scan.harvesterTmpl = NULL;
+	scan.idleBarracks = NULL;
+	scan.hackerTmpl = NULL;
+	scan.commandCenter = NULL;
+	scan.dozerTmpl = NULL;
+	player->iterateObjects( scanBrokeEconomy, &scan );
+
+	if( scan.saleInProgress || scan.harvesters > 0 || scan.hackers > 0 || scan.passiveIncome > 0 )
+		return;
+
+	const Int bank = (Int)player->getMoney()->countMoney();
+
+	// If we can already afford a harvester (or hacker), immediately queue it so the recovery cash is
+	// not spent on a combat unit instead.
+	if( scan.idleSupplyCenter != NULL && scan.harvesterTmpl != NULL )
+	{
+		const Int cost = scan.harvesterTmpl->calcCostToBuild( player );
+		if( bank >= cost )
+		{
+			if( ProductionUpdateInterface *pu = scan.idleSupplyCenter->getProductionUpdateInterface() )
+				if( pu->getProductionCount() == 0 )
+					pu->queueCreateUnit( scan.harvesterTmpl, pu->requestUniqueUnitID() );
+			return;
+		}
+	}
+	else if( scan.idleBarracks != NULL && scan.hackerTmpl != NULL )
+	{
+		const Int cost = scan.hackerTmpl->calcCostToBuild( player );
+		if( bank >= cost )
+		{
+			if( ProductionUpdateInterface *pu = scan.idleBarracks->getProductionUpdateInterface() )
+				if( pu->getProductionCount() == 0 )
+					pu->queueCreateUnit( scan.hackerTmpl, pu->requestUniqueUnitID() );
+			return;
+		}
+	}
+
+	// Determine how much cash we need to restart income; if no recovery path exists, do not sell.
+	Int neededCost = 0;
+	Bool needHacker = FALSE;
+	if( scan.idleSupplyCenter != NULL && scan.harvesterTmpl != NULL )
+		neededCost = scan.harvesterTmpl->calcCostToBuild( player );
+	else if( scan.idleBarracks != NULL && scan.hackerTmpl != NULL )
+	{
+		neededCost = scan.hackerTmpl->calcCostToBuild( player );
+		needHacker = TRUE;
+	}
+	else if( scan.dozers == 0 && scan.commandCenter != NULL && scan.dozerTmpl != NULL )
+		neededCost = scan.dozerTmpl->calcCostToBuild( player );
+	else if( scan.dozers > 0 )
+		neededCost = 2000;
+	else
+		return;
+
+	if( bank >= neededCost )
+		return;
+
+	Object *victim = NULL;
+	Int bestPriority = 0;
+	for( size_t i = 0; i < scan.sellables.size(); ++i )
+	{
+		Object *cand = scan.sellables[ i ];
+		const Int prio = emergencySellPriority( cand, scan, needHacker );
+		if( prio > bestPriority )
+		{
+			bestPriority = prio;
+			victim = cand;
+		}
+	}
+	if( victim != NULL )
+	{
+		DEBUG_LOG(("AI ECONOMY frame %d player %d dead broke (%d < %d, 0 harvesters/hackers/income), sells '%s' %d to recover\n",
+			TheGameLogic->getFrame(), player->getPlayerIndex(), bank, neededCost,
+			victim->getTemplate()->getName().str(), victim->getID()));
+		TheBuildAssistant->sellObject( victim );
+	}
+}
+
 void AIPlayer::doEconomy( void )
 {
 	const AIDifficultyProfile *profile = getSkillProfile();
@@ -9773,6 +10050,7 @@ void AIPlayer::doEconomy( void )
 	const Int phase = computeUpdatePhase( m_player->getPlayerIndex(), rate );
 	if( (TheGameLogic->getFrame() + phase) % rate != 0 )
 		return;
+	recoverBrokeEconomy( m_player, runsOwnAI() );
 	if( m_baseCenterSet )
 	{
 		HackerDuty duty;

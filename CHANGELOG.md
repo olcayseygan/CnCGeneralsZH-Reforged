@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## A broke skirmish AI sells a building to restart its economy
+
+When a skirmish AI loses every gatherer, hacker and passive income building and cannot afford a replacement Supply Truck, Chinook, Worker, Hacker or Dozer, it no longer stalls at zero income forever. It now sells one least-essential structure at a time (starting with superweapons, defences and redundant production, never selling the last building needed to train the recovery unit, and only selling its Command Center as a last resort) and immediately queues the gatherer or hacker once the refund lands.
+
+Older replays with computer players may play out differently.
+
 ## Skirmish AI spends large cash hoards instead of sitting on them
 
 Lower rungs (Medium and Hard) had surplus unit spending turned off altogether and a factory-cap bug blocked Medium from ever putting up a second production building, so a long match left them sitting on 50,000+ cash. Surplus spending now kicks in as a hoard-drain valve once cash piles past each rung's threshold (6k on Hard, 10k on Medium, 20k on Easy) without flattening normal early- and mid-game difficulty separation, while Brutal and above drain large hoards faster with deeper factory queues (up to 5–7) and parallel extra factories.

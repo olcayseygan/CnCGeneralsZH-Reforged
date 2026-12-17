@@ -508,7 +508,7 @@ void W3DLaserDraw::buildRenderObjects( Bool madeInTick )
 	} //end segment loop
 
 	// Off (and Classic) is EA's beam alone, so a beam fired then makes none of the glow's lines
-	if( beamGlows( getDrawable() ) && glowStrength() > 0.0f )
+	if( beamGlows( getDrawable() ) && glowStrength() > 0.0f && !(TheGlobalData && TheGlobalData->m_noRenderDevice) )
 	{
 		TextureClass *glowTexture = peekGlowTexture();
 

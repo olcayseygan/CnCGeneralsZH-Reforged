@@ -1743,6 +1743,14 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		shutdownMemoryManager();
 		DEBUG_SHUTDOWN();
 
+		// Under -nodevice, W3DDisplay::init returned early before bringing up D3D/WW3D subsystems,
+		// so CRT static destructors can deadlock after DEBUG_SHUTDOWN(). Leave cleanly here.
+		for (int i = 1; i < argc; ++i)
+		{
+			if (argv[i] && _stricmp(argv[i], "-nodevice") == 0)
+				ExitProcess(0);
+		}
+
 		// BGC - shut down COM
 	//	OleUninitialize();
 	}

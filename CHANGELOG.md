@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## One Flag mode now supports AI opponents
+
+Human teammates on the same team still share one country under One Flag, while computer seats can now join the room with each AI controlling its own country (alone or allied against the human team).
+
 ## Broadcast observer HUD, unit ability callouts and single-selection upgrades
 
 - **Top-center broadcast match header**: Observer mode now displays a centred esports-style top scoreboard on 1v1 and 2-team matches with team colours, cash, income per minute, army value, kills, match clock, vision/camera status and a live army balance tug-of-war bar (or a compact match ticker on FFA / 3+ team games).

@@ -671,12 +671,13 @@ Int GameInfo::captainOwnerSlot( Int slot ) const
 	if (!m_captain || slot < 0 || slot >= MAX_SLOTS)
 		return slot;
 	const GameSlot *own = getConstSlot( slot );
-	if (!captainPlays( own ) || own->getTeamNumber() < 0)
+	// Each AI controls its own country; only human teammates on the same team share one flag.
+	if (!captainPlays( own ) || own->isAI() || own->getTeamNumber() < 0)
 		return slot;
 	for (Int i = 0; i < slot; ++i)
 	{
 		const GameSlot *other = getConstSlot( i );
-		if (captainPlays( other ) && other->getTeamNumber() == own->getTeamNumber())
+		if (captainPlays( other ) && !other->isAI() && other->getTeamNumber() == own->getTeamNumber())
 			return i;
 	}
 	return slot;
@@ -684,30 +685,46 @@ Int GameInfo::captainOwnerSlot( Int slot ) const
 
 const char *GameInfo::captainStartRefusal() const
 {
-	Int teamSize[ MAX_SLOTS ];
+	Int humanTeamSize[ MAX_SLOTS ];
+	Int aiTeamSize[ MAX_SLOTS ];
 	for (Int t = 0; t < MAX_SLOTS; ++t)
-		teamSize[ t ] = 0;
+	{
+		humanTeamSize[ t ] = 0;
+		aiTeamSize[ t ] = 0;
+	}
+	Int unteamedAI = 0;
 	for (Int i = 0; i < MAX_SLOTS; ++i)
 	{
 		const GameSlot *slot = getConstSlot( i );
 		if (!captainPlays( slot ))
 			continue;
-		if (slot->isAI())
-			return "GUI:CaptainNoComputers";
 		const Int team = slot->getTeamNumber();
+		if (slot->isAI())
+		{
+			if (team >= 0 && team < MAX_SLOTS)
+				++aiTeamSize[ team ];
+			else
+				++unteamedAI;
+			continue;
+		}
 		if (team < 0 || team >= MAX_SLOTS)
 			return "GUI:CaptainNeedsTeams";
-		++teamSize[ team ];
+		++humanTeamSize[ team ];
 	}
-	Int teams = 0;
+	Int sides = unteamedAI;
+	Int coopHumanTeams = 0;
 	for (Int t = 0; t < MAX_SLOTS; ++t)
 	{
-		if (teamSize[ t ] == 1)
+		if (humanTeamSize[ t ] == 1)
 			return "GUI:CaptainTeamOfOne";
-		if (teamSize[ t ] > 1)
-			++teams;
+		if (humanTeamSize[ t ] > 1)
+			++coopHumanTeams;
+		if (humanTeamSize[ t ] > 0 || aiTeamSize[ t ] > 0)
+			++sides;
 	}
-	return teams < 2 ? "GUI:CaptainTwoTeams" : NULL;
+	if (coopHumanTeams < 1)
+		return "GUI:CaptainTeamOfOne";
+	return sides < 2 ? "GUI:CaptainTwoTeams" : NULL;
 }
 
 const char *GameInfo::smallMapStartRefusal() const

@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Superweapon countdowns over buildings are bold and legible
+
+The seconds readout stacked above a charging superweapon's health bar used to be drawn two points smaller and unbolded directly over the terrain, making it hard to read. It now uses the full bold caption font over a dark backing plate, and the charge bar beneath it has the same dark frame and empty slot as the health bar.
+
 ## A broke skirmish AI sells a building to restart its economy
 
 When a skirmish AI loses every gatherer, hacker and passive income building and cannot afford a replacement Supply Truck, Chinook, Worker, Hacker or Dozer, it no longer stalls at zero income forever. It now sells one least-essential structure at a time (starting with superweapons, defences and redundant production, never selling the last building needed to train the recovery unit, and only selling its Command Center as a last resort) and immediately queues the gatherer or hacker once the refund lands.

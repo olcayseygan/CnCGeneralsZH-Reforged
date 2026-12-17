@@ -15654,135 +15654,6 @@ static IRegion2D drawObserverBroadcastHeader( const ObsMap &m, const std::vector
 	return ObsMap::box( x0, y0, x0 + pillW, y0 + pillH );
 }
 
-//-------------------------------------------------------------------------------------------------
-// Observer Selected-Unit Inspector Card: shown when a single unit/building is selected, displaying
-// portrait, name, owner, veterancy stars, crisp numeric HP bar, cost, and all active upgrades.
-//-------------------------------------------------------------------------------------------------
-static IRegion2D drawObserverSelectedUnitCard( const ObsMap &m, const Drawable *draw, Bool panelOpen )
-{
-	using namespace DirectStrikeTheme;
-	if( draw == NULL )
-		return noHudTab();
-	const Object *obj = draw->getObject();
-	if( obj == NULL || obj->isEffectivelyDead() )
-		return noHudTab();
-
-	const ThingTemplate *thing = obj->getTemplate();
-	Player *owner = obj->getControllingPlayer();
-	const Color ownerCol = owner != NULL ? Drawable_healthBarFillColor( clientPlayerColor( owner ) ) : TEXT_GOLD;
-
-	// Collect active upgrades (object + player research for observer).
-	const UpgradeTemplate *upgrades[ MAX_UPGRADE_CAMEO_UPGRADES ];
-	Int upgradeCount = 0;
-	if( TheUpgradeCenter != NULL && thing != NULL )
-	{
-		for( Int u = 0; u < MAX_UPGRADE_CAMEO_UPGRADES; ++u )
-		{
-			const AsciiString name = thing->getUpgradeCameoName( u );
-			if( name.isEmpty() )
-				continue;
-			const UpgradeTemplate *ut = TheUpgradeCenter->findUpgrade( name );
-			if( ut == NULL || ut->getButtonImage() == NULL )
-				continue;
-			if( obj->hasUpgrade( ut ) || ( owner != NULL && owner->hasUpgradeComplete( ut ) ) )
-				upgrades[ upgradeCount++ ] = ut;
-		}
-	}
-
-	const Int screenW = TheDisplay->getWidth();
-	const Int screenH = TheDisplay->getHeight();
-	const Int cardW = m.S( 360 );
-	const Int upgRowH = upgradeCount > 0 ? m.S( 34 ) : 0;
-	const Int cardH = m.S( 88 ) + upgRowH;
-	const Int x0 = (screenW - cardW) / 2;
-	const Int bottomPad = panelOpen ? m.S( 236 ) : m.S( 16 );
-	const Int y0 = max( m.S( 80 ), screenH - bottomPad - cardH );
-	const Int x1 = x0 + cardW;
-	const Int y1 = y0 + cardH;
-
-	// Card frame with owner-coloured top accent bar
-	obsFill( x0, y0, x1, y1, GameMakeColor( 12, 15, 20, 228 ) );
-	obsFill( x0, y0, x1, y0 + max( 3, m.S( 3 ) ), ownerCol );
-	TheDisplay->drawOpenRect( x0, y0, cardW, cardH, 1.0f, GameMakeColor( 95, 108, 126, 200 ) );
-
-	// Portrait cameo
-	const Int pad = m.S( 10 );
-	const Int portSize = m.S( 64 );
-	const IRegion2D portR = ObsMap::box( x0 + pad, y0 + m.S( 12 ), x0 + pad + portSize, y0 + m.S( 12 ) + portSize );
-	obsSlot( portR, thing != NULL ? thing->getButtonImage() : NULL, FALSE, ownerCol );
-
-	// Veterancy stars along portrait bottom
-	const Int vet = (Int)obj->getVeterancyLevel();
-	const Image *star = art( OBS_ICON_STAR );
-	for( Int s = 0; s < vet && s < 3 && star != NULL; ++s )
-	{
-		const Int ss = m.S( 14 );
-		const Int sx = portR.lo.x + m.S( 4 ) + s * m.S( 16 );
-		const Int sy = portR.hi.y - ss - m.S( 2 );
-		TheDisplay->drawImage( star, sx, sy, sx + ss, sy + ss, TEXT_GOLD );
-	}
-
-	// Right column: Unit name, owner + cost, HP bar with numeric HP/MaxHP
-	const Int tx0 = portR.hi.x + m.S( 12 );
-	const Int tx1 = x1 - pad;
-	const UnicodeString unitName = thing != NULL ? thing->getDisplayName() : UnicodeString::TheEmptyString;
-	drawText( unitName, font( 16 ), tx0, y0 + m.S( 10 ), m.S( 22 ), TEXT_WHITE );
-
-	UnicodeString subLine;
-	if( owner != NULL )
-	{
-		subLine = owner->getPlayerDisplayName();
-		const Int cost = thing != NULL ? thing->calcCostToBuild( owner ) : 0;
-		if( cost > 0 )
-		{
-			UnicodeString costStr;
-			costStr.format( u"  ·  $%d", cost );
-			subLine.concat( costStr );
-		}
-	}
-	drawText( subLine, font( 12 ), tx0, y0 + m.S( 32 ), m.S( 18 ), ownerCol );
-
-	// HP bar with exact numeric HP / MaxHP
-	const BodyModuleInterface *body = obj->getBodyModule();
-	const Real hp = body != NULL ? body->getHealth() : 0.0f;
-	const Real maxHp = body != NULL ? body->getMaxHealth() : 0.0f;
-	const Real ratio = maxHp > 0.0f ? max( 0.0f, min( 1.0f, hp / maxHp ) ) : 0.0f;
-	const Int barY0 = y0 + m.S( 54 );
-	const Int barH = m.S( 18 );
-	const Int barW = tx1 - tx0;
-	Color hpCol = TEXT_GREEN;
-	if( ratio < 0.35f )
-		hpCol = TEXT_RED;
-	else if( ratio < 0.65f )
-		hpCol = GameMakeColor( 245, 200, 40, 255 );
-	obsFill( tx0, barY0, tx1, barY0 + barH, GameMakeColor( 24, 26, 30, 240 ) );
-	const Int fillW = Drawable_healthBarFillWidth( barW - 2, hp, maxHp );
-	if( fillW > 0 )
-		obsFill( tx0 + 1, barY0 + 1, tx0 + 1 + fillW, barY0 + barH - 1, hpCol );
-	TheDisplay->drawOpenRect( tx0, barY0, barW, barH, 1.0f, GameMakeColor( 0, 0, 0, 245 ) );
-	UnicodeString hpText;
-	hpText.format( u"%d / %d", REAL_TO_INT( hp + 0.5f ), REAL_TO_INT( maxHp + 0.5f ) );
-	drawText( hpText, font( 12 ), tx0 + barW / 2, barY0, barH, TEXT_WHITE, 0 );
-
-	// Active Upgrades strip along bottom of card
-	if( upgradeCount > 0 )
-	{
-		const Int uy0 = y0 + m.S( 84 );
-		obsHair( x0 + pad, x1 - pad, uy0 - m.S( 3 ) );
-		const Int uSize = m.S( 26 );
-		const Int uGap = m.S( 5 );
-		Int ux = x0 + pad;
-		for( Int u = 0; u < upgradeCount && ux + uSize <= x1 - pad; ++u )
-		{
-			const IRegion2D ur = ObsMap::box( ux, uy0, ux + uSize, uy0 + uSize );
-			obsSlot( ur, upgrades[ u ]->getButtonImage(), FALSE, TEXT_GOLD );
-			ux += uSize + uGap;
-		}
-	}
-
-	return ObsMap::box( x0, y0, x1, y1 );
-}
-
 void InGameUI::drawObserverConsole( void )
 {
 	forgetConsole();
@@ -15964,20 +15835,11 @@ void InGameUI::drawObserverConsole( void )
 		theConsoleBlock[ 4 ] = drawObserverBroadcastHeader( m, seats, teamed, teamCount, teamSize );
 
 	// the followed player's panel, beside the roster; the standings show his row and leave the middle clear
-	const Bool panelShown = pickedSeat != NULL && !theStandingsOpen && !theConsoleHidden[ CON_MODULE_DOSSIER ];
-	if( panelShown )
+	if( pickedSeat != NULL && !theStandingsOpen && !theConsoleHidden[ CON_MODULE_DOSSIER ] )
 	{
 		m.shift = boxShown ? ObsHud_panelShift( rightX0 ) : 0;
 		theConsoleBlock[ 2 ] = drawObserverPanel( m, *pickedSeat, m_superweapons[ pickedSeat->index ] );
 		m.shift = 0;
-	}
-
-	// Single-selection unit inspector card (shows HP, veterancy, active upgrades)
-	if( !tabOpen && getSelectCount() == 1 )
-	{
-		const DrawableList *sel = getAllSelectedDrawables();
-		if( sel != NULL && !sel->empty() )
-			theConsoleBlock[ 5 ] = drawObserverSelectedUnitCard( m, sel->front(), panelShown );
 	}
 
 	// an open dropdown's list over everything, the current entry lit, the one under the pointer brighter

@@ -722,10 +722,10 @@ void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], Game
 		if ( myGame->oldFactionsOnly() && !fac->isOldFaction() )
 		  continue;
 
-		// Prevent players from selecting the disabled Generals for use.
-		// This is also enforced at game loading (GameLogic.cpp and UserPreferences.cpp).
-		// @todo: unlock these when something rad happens
-		Bool disallowLockedGenerals = TRUE;
+		// Prevent players from selecting disabled Generals in online/ranked play, while allowing
+		// General Leang (Boss) in offline Skirmish for fun.
+		const Bool allowBossInSkirmish = (myGame != NULL && myGame == TheSkirmishGameInfo && fac->getSide().compareNoCase("Boss") == 0);
+		Bool disallowLockedGenerals = !allowBossInSkirmish;
 		const GeneralPersona *general = TheChallengeGenerals->getGeneralByTemplateName(fac->getName());
 		Bool startsLocked = general ? !general->isStartingEnabled() : FALSE;
 		if (disallowLockedGenerals && startsLocked)

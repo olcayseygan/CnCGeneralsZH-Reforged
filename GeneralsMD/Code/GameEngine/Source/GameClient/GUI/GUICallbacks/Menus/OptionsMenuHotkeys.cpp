@@ -711,8 +711,13 @@ void startCapture( void )
 	else
 		return;
 	s_holdCandidate.clear();
-	// every key comes to the menu while it waits, Enter and the arrows included
-	TheWindowManager->winSetFocus( s_parent );
+	// OptionsMenuParent has WIN_STATUS_NO_FOCUS so winSetFocus(s_parent) silently leaves focus on
+	// the listbox, letting GadgetListBoxInput swallow letters (e.g. 'A') and arrows for navigation.
+	// Move focus to the focusable root window (OptionsMenu.wnd:) which shares OptionsMenuInput.
+	GameWindow *focusTarget = (s_parent && s_parent->winGetParent()) ? s_parent->winGetParent() : s_parent;
+	if( focusTarget && BitTest( focusTarget->winGetStatus(), WIN_STATUS_NO_FOCUS ) )
+		focusTarget = NULL;
+	TheWindowManager->winSetFocus( focusTarget );
 	refresh();
 }
 

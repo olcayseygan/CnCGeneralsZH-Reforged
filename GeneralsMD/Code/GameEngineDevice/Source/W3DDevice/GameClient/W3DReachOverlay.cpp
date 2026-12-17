@@ -30,8 +30,13 @@ namespace
 	 lit only when it and its eight neighbours are all inside, so whatever the filter blends into a
 	 pixel comes from a baked cell whose four corners are inside, and the field there is inside too:
 	 the area shrinks by at most one baked texel and never grows. */
+#ifdef __ANDROID__
+const Int MaxBakedSide = 128;
+const Real BakedTexel = 2.0f;			// coarser texel on mobile: 16x faster CPU bake when moving a defense
+#else
 const Int MaxBakedSide = 512;
 const Real BakedTexel = 0.75f;			// finest texel, world units: half the border line
+#endif
 const Real InsideMargin = 0.05f;		// world units, for the filter's own rounding
 const Real CellLift = 0.01f * MAP_XY_FACTOR;	// the projected decals' lift off the ground they are laid on
 

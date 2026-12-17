@@ -53,6 +53,7 @@
 #include "GameLogic/Armor.h"
 #include "GameLogic/ExperienceTracker.h"
 #include "GameLogic/GameLogic.h"
+#include "GameClient/CampaignManager.h"
 #include "GameLogic/DirectStrikeDirector.h"
 #include "GameLogic/DirectStrikeStats.h"
 #include "GameLogic/Object.h"
@@ -609,6 +610,20 @@ void ActiveBody::attemptDamage( DamageInfo *damageInfo )
 					&& ( damager->getControllingPlayer() == victimPlayer || damager->getControllingPlayer()->getRelationship( obj->getTeam() ) == ALLIES ) )
 				DEBUG_LOG(( "DIRECTSTRIKE FRIENDLY FIRE: frame %u '%s' %d hits its own side's '%s' %d for %.1f\n", TheGameLogic->getFrame(),
 										damager->getTemplate()->getName().str(), (Int)damager->getID(), obj->getTemplate()->getName().str(), (Int)obj->getID(), amount ));
+		}
+
+		// Base Generals 1.08 campaigns (GEN_USA, GEN_CHINA, GEN_GLA) were tuned before Reforged's MP
+		// armor pass (3x AP vs infantry, 0.5x AP vs base defenses). Restore EA's AP ratios there so
+		// fixed-army missions like USA04 are not unwinnable.
+		if( amount > 0.0f && damageInfo->in.m_damageType == DAMAGE_ARMOR_PIERCING
+				&& TheGameLogic->isInSinglePlayerGame()
+				&& TheCampaignManager != NULL && TheCampaignManager->getCurrentCampaign() != NULL
+				&& TheCampaignManager->getCurrentCampaign()->m_name.startsWithNoCase( "GEN_" ) )
+		{
+			if( obj->isKindOf( KINDOF_INFANTRY ) )
+				amount /= 3.0f;
+			else if( obj->isKindOf( KINDOF_FS_BASE_DEFENSE ) )
+				amount *= 2.0f;
 		}
 
 		// one hit kill: anything that got through the armour at all takes the whole bar

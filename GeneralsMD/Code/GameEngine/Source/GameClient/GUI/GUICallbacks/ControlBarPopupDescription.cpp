@@ -821,6 +821,7 @@ void ControlBar::showBuildTooltipLayout( GameWindow *cmdButton )
 		populateBuildTooltipLayout(NULL, cmdButton);
 	}
 	m_buildToolTipLayout->hide(FALSE);
+	m_buildToolTipLayout->bringForward();
 
 	if (useAnimation && TheGlobalData->m_animateWindows)
 	{
@@ -1419,6 +1420,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 		GadgetStaticTextSetText(win, descrip);
 	}
 	m_buildToolTipLayout->hide(FALSE);
+	m_buildToolTipLayout->bringForward();
 }
 
 // ------------------------------------------------------------------------------------------------

@@ -6022,8 +6022,8 @@ static void drawOwnCountdown( DisplayString *&countdown, Int seconds, Int x, Int
 			return;
 
 		countdown->setFont( TheFontLibrary->getFont( TheInGameUI->getDrawableCaptionFontName(),
-							TheGlobalLanguageData->adjustFontSize( TheInGameUI->getDrawableCaptionPointSize() - 2 ),
-							FALSE ) );
+							TheGlobalLanguageData->adjustFontSize( TheInGameUI->getDrawableCaptionPointSize() ),
+							TRUE ) );
 	}
 
 	UnicodeString text;
@@ -6032,7 +6032,9 @@ static void drawOwnCountdown( DisplayString *&countdown, Int seconds, Int x, Int
 
 	Int textW, textH;
 	countdown->getSize( &textW, &textH );
-	countdown->draw( x, y - textH, GameMakeColor( 255, 255, 255, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
+	const Int textY = y - textH - 1;
+	TheDisplay->drawFillRect( x - 2, textY - 1, textW + 4, textH + 2, GameMakeColor( 0, 0, 0, 175 ) );
+	countdown->draw( x, textY, GameMakeColor( 255, 255, 255, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -6489,17 +6491,17 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 
 			if( chargePct >= 0.0f )
 			{
-				Int chargeY = stackY - healthBoxHeight;
-				TheDisplay->drawOpenRect( healthBarRegion->lo.x, chargeY, healthBoxWidth, healthBoxHeight,
-																	healthBoxOutlineSize, GameMakeColor( 255, 255, 255, 255 ) );
-				TheDisplay->drawFillRect( healthBarRegion->lo.x + 1, chargeY + 1,
-																	(healthBoxWidth - 2) * chargePct * 0.01f, healthBoxHeight - 2,
+				Int chargeY = stackY - (Int)healthBoxHeight;
+				TheDisplay->drawFillRect( boxX, chargeY, boxW, boxH, GameMakeColor( 0, 0, 0, 235 ) );
+				TheDisplay->drawFillRect( boxX + 1, chargeY + 1, innerW, innerH, GameMakeColor( 28, 28, 32, 225 ) );
+				TheDisplay->drawFillRect( boxX + 1, chargeY + 1,
+																	(Int)(innerW * chargePct * 0.01f), innerH,
 																	GameMakeColor( 255, 255, 255, 255 ) );
 
 				// ... and how long that is, the same way a production bar says it
 				drawOwnCountdown( m_chargeTimeDisplayString,
 													ControlBar_secondsFromFrames( INT_TO_REAL( chargeFramesLeft ) ),
-													healthBarRegion->lo.x, chargeY );
+													boxX, chargeY );
 			}
 			else
 				freeOwnCountdown( m_chargeTimeDisplayString );

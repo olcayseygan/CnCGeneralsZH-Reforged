@@ -28589,6 +28589,22 @@ TEST(a_higher_rating_wants_superweapons_sooner_and_more)
 	CHECK( aiSuperweaponSpareShare( AI_RATING_LIMIT ) > 0.0f );
 }
 
+TEST(skirmish_income_outgrows_a_busy_factory_without_a_cash_hoard)
+{
+	const UnsignedInt sec = LOGICFRAMES_PER_GAME_SECOND;
+	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_EASY, 0, 0, FALSE ) );
+	CHECK( !AIPlayer::incomeBuildingDue( AI_RATING_EASY, 1, 1800 * sec, TRUE ) );
+	CHECK( !AIPlayer::incomeBuildingDue( AI_RATING_MEDIUM, 1, 360 * sec - 1, FALSE ) );
+	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_MEDIUM, 1, 360 * sec, FALSE ) );
+	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_MEDIUM, 2, 450 * sec, FALSE ) );
+	CHECK( !AIPlayer::incomeBuildingDue( AI_RATING_MEDIUM, 3, 1800 * sec, TRUE ) );
+	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_HARD, 4, 360 * sec, TRUE ) );
+	CHECK( !AIPlayer::incomeBuildingDue( AI_RATING_HARD, 4, 630 * sec - 1, FALSE ) );
+	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_HARD, 4, 630 * sec, FALSE ) );
+	CHECK( !AIPlayer::incomeBuildingDue( AI_RATING_HARD, 5, 1800 * sec, TRUE ) );
+	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_INSANE, 10, 1800 * sec, FALSE ) );
+}
+
 /* The owner, 2026-12-06: every level up stands more superweapons.  The count a rating keeps rises one
 	 rung at a time, and the clock that asks for the spares without a full bank runs faster each rung. */
 TEST(each_level_up_stands_more_superweapons)

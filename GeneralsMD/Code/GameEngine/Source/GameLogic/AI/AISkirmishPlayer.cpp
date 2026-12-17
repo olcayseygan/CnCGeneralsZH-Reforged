@@ -313,7 +313,8 @@ void AISkirmishPlayer::processBaseBuilding( void )
 				(powerThin && curPlan->isKindOf(KINDOF_FS_POWER) && !curPlan->isKindOf(KINDOF_CASH_GENERATOR)));
 			const AIPurchaseKind planKind = purchaseKindOf(curPlan);
 			const Int sharedScore = byScore ? aiPurchaseScore(planKind, earlyGame) +
-				(m_persona != AIPERSONA_NORMAL ? personaWeights().m_buy[planKind] + personaBuildingScore(curPlan) : 0) : 0;
+				(m_persona != AIPERSONA_NORMAL ? personaWeights().m_buy[planKind] : 0) +
+				(m_persona != AIPERSONA_NORMAL || planKind == AIBUY_ECONOMY || planKind == AIBUY_BASE ? personaBuildingScore(curPlan) : 0) : 0;
 			const Int planScore = identityOn() ? m_identity->buildingScore(curPlan, sharedScore) : sharedScore;
 			// a lost Command Center from Hard up: nothing taken after it in this pass replaces it (centerRush)
 			const Bool centerFirst = centerLost && curPlan->isKindOf(KINDOF_COMMANDCENTER) && info->isPriorityBuild() && info->isBuildable();

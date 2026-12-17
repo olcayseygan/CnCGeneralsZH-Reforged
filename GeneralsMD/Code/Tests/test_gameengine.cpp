@@ -36594,6 +36594,23 @@ TEST(lobby_plan_room_touch_slack_shows_a_fourth_row)
 	CHECK_EQ( fourthTop, 232 );
 }
 
+TEST(lobby_plan_room_compact_fits_more_seats)
+{
+	LobbySeatState seats[ 16 ];
+	for( Int i = 0; i < 16; ++i )
+	{
+		seats[ i ].team = i < 8 ? 0 : 1;
+		seats[ i ].seated = (i % 4) != 3; // 12 occupied, 4 open
+	}
+	LobbyRoomPlan normalPlan, compactPlan;
+	LobbyPlanRoom( seats, 16, 0, 792, 16, normalPlan, LOBBY_ROW_HEAD, FALSE );
+	LobbyPlanRoom( seats, 16, 0, 792, 16, compactPlan, LOBBY_ROW_HEAD, TRUE );
+	Int normalShown = 16 - normalPlan.below;
+	Int compactShown = 16 - compactPlan.below;
+	CHECK( compactShown > normalShown );
+	CHECK_EQ( compactShown, 16 ); // all 16 seats fit in 792 px in compact mode without scrolling
+}
+
 #include "GameClient/GadgetComboBox.h"
 
 /* A skirmish room's first seat is a text entry standing where a combo stands; the touch seat sheet asked it

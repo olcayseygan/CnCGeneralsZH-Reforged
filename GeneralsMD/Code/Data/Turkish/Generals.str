@@ -21643,6 +21643,82 @@ GUI:RoomChat
 "SOHBET"
 END
 
+GUI:RoomMoreRules
+"TÜM KURALLAR"
+END
+
+GUI:RoomAllRules
+"TÜM KURALLAR"
+END
+
+GUI:RoomRulesCatEconomy
+"EKONOMİ VE HARİTA"
+END
+
+GUI:RoomRulesCatCombat
+"SAVAŞ VE BİRİMLER"
+END
+
+GUI:RoomRulesCatAI
+"YAPAY ZEKA"
+END
+
+GUI:RulePresetStandard
+"STANDART"
+END
+
+GUI:RulePresetNoRush
+"10 DK BARIŞ"
+END
+
+GUI:RulePresetPro
+"PRO"
+END
+
+GUI:RulePresetChaos
+"50K KAOS"
+END
+
+GUI:RuleBadgeSupply
+"Kaynak: %s"
+END
+
+GUI:RuleBadgeNoRegrow
+"Yenilenmez"
+END
+
+GUI:RuleBadgeTech
+"Tek: %s"
+END
+
+GUI:RuleBadgeIncome
+"Gelir: %s"
+END
+
+GUI:RuleBadgeUnitLimit
+"Birim: %s"
+END
+
+GUI:RuleBadgeDayNight
+"Gündüz/Gece"
+END
+
+GUI:RuleBadgeExtremeAI
+"Ekstrem AI"
+END
+
+GUI:RuleBadgeNoSurrender
+"Teslim Yok"
+END
+
+GUI:RuleBadgeProRules
+"Pro Kurallar"
+END
+
+GUI:RuleBadgeOrigArmies
+"Orijinal Ordu"
+END
+
 GUI:RoomPlayersTab
 "OYUNCULAR"
 END

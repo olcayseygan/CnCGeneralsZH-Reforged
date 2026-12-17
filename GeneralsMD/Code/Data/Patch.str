@@ -7426,6 +7426,82 @@ GUI:RoomChat
 "CHAT"
 END
 
+GUI:RoomMoreRules
+"MORE RULES"
+END
+
+GUI:RoomAllRules
+"ALL RULES"
+END
+
+GUI:RoomRulesCatEconomy
+"ECONOMY & MAP"
+END
+
+GUI:RoomRulesCatCombat
+"COMBAT & UNITS"
+END
+
+GUI:RoomRulesCatAI
+"AI"
+END
+
+GUI:RulePresetStandard
+"STANDARD"
+END
+
+GUI:RulePresetNoRush
+"NO RUSH 10M"
+END
+
+GUI:RulePresetPro
+"PRO"
+END
+
+GUI:RulePresetChaos
+"50K CHAOS"
+END
+
+GUI:RuleBadgeSupply
+"Supply: %s"
+END
+
+GUI:RuleBadgeNoRegrow
+"No Regrow"
+END
+
+GUI:RuleBadgeTech
+"Tech: %s"
+END
+
+GUI:RuleBadgeIncome
+"Income: %s"
+END
+
+GUI:RuleBadgeUnitLimit
+"Units: %s"
+END
+
+GUI:RuleBadgeDayNight
+"Day/Night"
+END
+
+GUI:RuleBadgeExtremeAI
+"Extreme AI"
+END
+
+GUI:RuleBadgeNoSurrender
+"No Surrender"
+END
+
+GUI:RuleBadgeProRules
+"Pro Rules"
+END
+
+GUI:RuleBadgeOrigArmies
+"Orig. Armies"
+END
+
 GUI:RoomPlayersTab
 "PLAYERS"
 END

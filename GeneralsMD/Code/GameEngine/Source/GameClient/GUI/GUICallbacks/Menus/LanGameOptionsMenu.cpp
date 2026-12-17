@@ -1796,6 +1796,12 @@ WindowMsgHandledType LanGameOptionsMenuInput( GameWindow *window, UnsignedInt ms
 				// ----------------------------------------------------------------------------------------
 				case KEY_ESC:
 				{
+					if ( LobbyRulesModalIsOpen() )
+					{
+						if ( BitTest( state, KEY_STATE_UP ) )
+							LobbyRulesModalClose();
+						return MSG_HANDLED;
+					}
 					// a touch room's open seat sheet closes first (the phone's Back is Escape)
 					if( LobbySeatSheetEscape( BitTest( state, KEY_STATE_UP ) ) )
 						return MSG_HANDLED;
@@ -2006,6 +2012,8 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 				}
 
 				if ( LobbyTabClicked( (NameKeyType)controlID ) )
+					break;
+				if ( LobbyRulesModalHandleButton( (NameKeyType)controlID ) )
 					break;
 
 				if ( controlID == buttonBackID )

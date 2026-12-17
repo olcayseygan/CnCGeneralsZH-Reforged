@@ -152,6 +152,11 @@ void InitLobbyTabs(GameWindow *parent, const char *layoutFilename,
 Bool LobbyTabClicked(NameKeyType controlID);
 void ShutdownLobbyTabs(void);
 
+/// Categorized "All Rules" modal and quick rule presets shared by Skirmish, LAN and Online rooms.
+Bool LobbyRulesModalHandleButton(NameKeyType controlID);
+Bool LobbyRulesModalIsOpen(void);
+void LobbyRulesModalClose(void);
+
 // The personality column: one combo box a seat, one entry per personality aiPersonalityOffered keeps,
 // in enum order with the value as item data, shown only on a computer player's seat and changed only by the host; on any
 // other seat UpdateAIPersonaComboBoxes widens the player box over the empty column.  The
@@ -340,7 +345,10 @@ Int ApocalypseNewKindsOfNight(Int night, Int kinds[], Int most);
 enum
 {
 	LOBBY_ROW_SEAT = 56,				///< every seat's row, seated, open or closed: one line of 40 tall boxes, 16 between rows
+	LOBBY_ROW_SEAT_COMPACT = 42,		///< compact occupied row for 10+ seat rooms (desktop)
+	LOBBY_ROW_EMPTY_COMPACT = 34,		///< compact open/closed row for 10+ seat rooms (desktop)
 	LOBBY_ROW_HEAD = 32,				///< a team's head: a multiple of 8, so the rows' boxes stay on the grid across it (34 left 50 between them)
+	LOBBY_ROW_HEAD_COMPACT = 28,		///< compact team head for 10+ seat rooms (desktop)
 	LOBBY_ROW_STRIP = 26,				///< "n SEATS ABOVE" or "BELOW" at the window's edge
 	LOBBY_SEATS_TOP = 160,
 	LOBBY_SEATS_BOTTOM = 952,
@@ -378,7 +386,7 @@ void LobbyOrderSeats( const LobbySeatState seats[], Int count, Int order[], Int 
 /// seat's head always (a group the window cuts repeats it), whole rows only, a strip for what is past
 /// either edge.  A team's head is teamHeadHeight tall: a One Flag room's carries the team's boxes on a seat's line
 void LobbyPlanRoom( const LobbySeatState seats[], Int count, Int scroll, Int height, Int mostShown, LobbyRoomPlan &plan,
-	Int teamHeadHeight = LOBBY_ROW_HEAD );
+	Int teamHeadHeight = LOBBY_ROW_HEAD, Bool compact = FALSE );
 /// the Apocalypse room's window instead: the survivors' head, then `count` seats in seat order, every
 /// row a seated row's height (an open seat says what it adds), at most mostShown and `seats`, no scroll.
 /// The Art of Defense room takes it too with its six seats: one team, no groups to sort by

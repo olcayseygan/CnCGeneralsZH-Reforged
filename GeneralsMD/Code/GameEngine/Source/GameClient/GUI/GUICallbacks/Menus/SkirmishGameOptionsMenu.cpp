@@ -2475,6 +2475,12 @@ WindowMsgHandledType SkirmishGameOptionsMenuInput( GameWindow *window, UnsignedI
 				// ----------------------------------------------------------------------------------------
 				case KEY_ESC:
 				{
+					if ( LobbyRulesModalIsOpen() )
+					{
+						if ( BitTest( state, KEY_STATE_UP ) )
+							LobbyRulesModalClose();
+						return MSG_HANDLED;
+					}
 					//
 					// send a simulated selected event to the parent window of the
 					// back/exit button
@@ -2639,6 +2645,8 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 					break;
 				}
 				if ( LobbyTabClicked( (NameKeyType)controlID ) )
+					break;
+				if ( LobbyRulesModalHandleButton( (NameKeyType)controlID ) )
 					break;
 				if ( controlID == buttonRecordID || controlID == buttonRecordCloseID )
 				{

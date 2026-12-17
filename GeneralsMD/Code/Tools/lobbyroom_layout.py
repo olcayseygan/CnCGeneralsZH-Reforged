@@ -119,14 +119,29 @@ SELECT_MAP_WIDTH, SELECT_MAP_HEIGHT = 200, 46
 MAP_CAPTION_TOP = MAP_TOP + MAP_HEIGHT + 10
 RULES_Y = 506                  # the RULES head or the tabs, whatever the map (the pickers hold it too)
 RULES_TOP = RULES_Y + 36
-# a rule's cell: its label band in 14 px capitals, its keys under it, the gap to the next row; the
-# owner's pick (v3) first, the tighter one where six rows have to fit (the online room)
-RULE_LOOKS = ((22, 48, 12), (20, 40, 8))
+# a rule's cell: its label band in 14 px capitals, its keys under it, the gap to the next row
+RULE_LOOKS = ((22, 48, 12), (20, 44, 10), (20, 40, 8))
+CORE_RULE_LOOK = (20, 44, 10)
+CORE_RULES_HEIGHT = 144        # two rows of core rules (y 542..686), badges strip under them (686..724)
+MORE_RULES_RECT = (1672, 500, 188, 32)
+CHAT_TOP = 724                 # always-visible network chat under core rules + active badges
 RULE_CELL_GAP = 16
 SPOT = 28
 TAB_HEIGHT = 30
 TABS_LAYOUT = (("TabLobbySettings", "GUI:RoomRules", 96), ("TabChat", "GUI:RoomChat", 96))
-CHAT_ENTRY_HEIGHT, SEND_WIDTH = 40, 122
+CHAT_ENTRY_HEIGHT, SEND_WIDTH = 38, 124
+
+# the categorized "All Rules" modal (same box pattern as Record and Presets)
+RULES_MODAL = (360, 160, 1200, 720)
+RULE_PRESET_BUTTONS = (("ButtonRulePreset0", "GUI:RulePresetStandard"), ("ButtonRulePreset1", "GUI:RulePresetNoRush"),
+                       ("ButtonRulePreset2", "GUI:RulePresetPro"), ("ButtonRulePreset3", "GUI:RulePresetChaos"))
+RULE_PRESET_TOP, RULE_PRESET_WIDTH, RULE_PRESET_HEIGHT, RULE_PRESET_GAP = 252, 176, 38, 12
+RULES_MODAL_COLS_TOP = 336
+RULES_MODAL_COL_WIDTH, RULES_MODAL_COL_GAP = 352, 36
+RULES_MODAL_ROW_LOOK = (20, 40, 12)
+RULES_MODAL_WINDOWS = ("ButtonMoreRules", "RulesVeil", "RulesModal", "StaticTextRulesTitle", "ButtonRulesClose") \
+    + tuple(name for name, _text in RULE_PRESET_BUTTONS)
+MORE_RULES_TEXT, ALL_RULES_TEXT = "GUI:RoomMoreRules", "GUI:RoomAllRules"
 
 FOOT_RULE = 962
 BUTTON_TOP, BUTTON_HEIGHT = 976, 52
@@ -283,6 +298,14 @@ NETWORK_GRID = [[GAME_SPEED_DROPDOWN, CASH], [PEACE, PILE], [TECH, SUPERWEAPONS]
 LAN_GRID = NETWORK_GRID + [[DAY_NIGHT[0], "CheckBoxProRules", SUPPLY_REGROW[0]], [EXTREME_AI[0], AI_SURRENDER[0]]]
 GAMESPY_GRID = NETWORK_GRID + [[DAY_NIGHT[0], "CheckBoxProRules", SUPPLY_REGROW[0]],
                                ["CheckBoxUseStats", "CheckBoxLimitArmies", EXTREME_AI[0], AI_SURRENDER[0]]]
+# desktop right column: 2 roomy rows of core rules; the rest live in the categorized RulesModal
+CORE_SKIRMISH_GRID = [[GAME_SPEED_DROPDOWN], [CASH, SUPERWEAPONS]]
+CORE_NETWORK_GRID = [[GAME_SPEED_DROPDOWN, CASH], [SUPERWEAPONS, PEACE]]
+MODAL_ECONOMY = [PILE, TECH, INCOME, SUPPLY_REGROW[0], DAY_NIGHT[0]]
+MODAL_COMBAT_SKIRMISH = [UNIT_LIMIT]
+MODAL_COMBAT_LAN = [UNIT_LIMIT, "CheckBoxProRules"]
+MODAL_COMBAT_ONLINE = [UNIT_LIMIT, "CheckBoxProRules", "CheckBoxLimitArmies", "CheckBoxUseStats"]
+MODAL_AI = [EXTREME_AI[0], AI_SURRENDER[0]]
 # the touch RULES page, four cells a row (GUIUtil.cpp's RULE_TOUCH_*); game speed's keys take two
 TOUCH_SKIRMISH_RULES = [[GAME_SPEED_DROPDOWN, CASH, PILE], [TECH, SUPERWEAPONS, INCOME, UNIT_LIMIT],
                         [DAY_NIGHT[0], SUPPLY_REGROW[0], EXTREME_AI[0], AI_SURRENDER[0]]]
@@ -293,20 +316,23 @@ TOUCH_GAMESPY_RULES = TOUCH_NETWORK_RULES + [["CheckBoxUseStats", "CheckBoxLimit
 
 ROOMS = {
     "SkirmishGameOptionsMenu": dict(container="SubParent", rule="Line", title="StaticTextTitle",
-                                    columns=SEAT_COLUMNS, rules=SKIRMISH_GRID, seat_rows=SKIRMISH_SEAT_ROWS,
-                                    touch_rules=TOUCH_SKIRMISH_RULES),
+                                    columns=SEAT_COLUMNS, rules=SKIRMISH_GRID, core_rules=CORE_SKIRMISH_GRID,
+                                    modal_cols=(MODAL_ECONOMY, MODAL_COMBAT_SKIRMISH, MODAL_AI),
+                                    seat_rows=SKIRMISH_SEAT_ROWS, touch_rules=TOUCH_SKIRMISH_RULES),
     "LanGameOptionsMenu": dict(container="GadgetParent", rule="LINE", title="StaticTextTitle",
-                               columns=SEAT_COLUMNS, rules=LAN_GRID, chat="ListboxChatWindowLanGame",
-                               touch_rules=TOUCH_LAN_RULES),
+                               columns=SEAT_COLUMNS, rules=LAN_GRID, core_rules=CORE_NETWORK_GRID,
+                               modal_cols=(MODAL_ECONOMY, MODAL_COMBAT_LAN, MODAL_AI),
+                               chat="ListboxChatWindowLanGame", touch_rules=TOUCH_LAN_RULES),
     "GameSpyGameOptionsMenu": dict(container="FadeParent", rule="LINE", title="StaticTextGameName",
-                                   columns=GAMESPY_COLUMNS, rules=GAMESPY_GRID,
+                                   columns=GAMESPY_COLUMNS, rules=GAMESPY_GRID, core_rules=CORE_NETWORK_GRID,
+                                   modal_cols=(MODAL_ECONOMY, MODAL_COMBAT_ONLINE, MODAL_AI),
                                    chat="ListboxChatWindowGameSpyGameSetup", touch_rules=TOUCH_GAMESPY_RULES),
 }
 
 # every window the menu code looks up, besides the per-seat ones in the columns
 NAMED = ["MapWindow", "ButtonSelectMap", "TextEntryMapDisplay", "StaticTextMapPreview", "ButtonBack",
-         "ButtonStart", "PageLobbySettings"] + list(DS_TEAMS) + [DS_MIXED[0]] + list(AOD_LEVEL) \
-    + list(KOTH_TARGET) + list(KOTH_TIME)
+         "ButtonStart", "PageLobbySettings"] + list(RULES_MODAL_WINDOWS) + list(DS_TEAMS) + [DS_MIXED[0]] \
+    + list(AOD_LEVEL) + list(KOTH_TARGET) + list(KOTH_TIME)
 NAMED_PER_SEAT = ["ComboBoxColor", "ComboBoxPlayerTemplate", "ComboBoxTeam", PERSONA_PREFIX,
                   "ButtonMapStartPosition"] + list(SEAT_WINDOWS)
 NAMED_SKIRMISH = ["ButtonRecord", "ListboxInfo"] + list(RECORD_WINDOWS) + list(SEAT_SCROLL) + list(PRESET_WINDOWS)
@@ -486,6 +512,13 @@ def hide(window):
         window.set_prop("STATUS", statement(window, "STATUS") + "+HIDDEN")
 
 
+def unhide(window):
+    status = window.prop("STATUS")
+    if status is not None and "HIDDEN" in status:
+        parts = [p for p in statement(window, "STATUS").split("+") if p != "HIDDEN"]
+        window.set_prop("STATUS", "+".join(parts))
+
+
 def seat_rows(spec):
     return spec.get("seat_rows", SEAT_COUNT)
 
@@ -633,27 +666,119 @@ def rule_look(rows):
     raise ValueError("%d rows of rules do not fit the column" % rows)
 
 
-def place_rules(layout, grid):
-    """The rules' grid from RULES_TOP down, rows evenly from the top, the last ending over the foot.
-    A combo's label stands in the band over its box; a check box is the box alone, its label drawn
-    over it by the code. The page covers the column under the RULES head."""
+def move_window(layout, window, target_parent):
+    """Move a window under target_parent if it is not already there."""
+    old = layout.root.parent_of(window)
+    if old is target_parent:
+        return
+    if old is not None:
+        old.children.remove(window)
+    target_parent.children.append(window)
+
+
+def place_rules(layout, menu, container, spec):
+    """Two-layer rules: 2 roomy core rows in PageLobbySettings (y 542..686), plus a categorized
+    RulesModal (Economy & Map, Combat & Units, AI) opened by ButtonMoreRules in the RULES header."""
+    named = lambda name: "%s.wnd:%s" % (menu, name)
     page = need(layout, "PageLobbySettings")
-    page.place(COLUMN_LEFT, RULES_TOP, INNER_RIGHT - COLUMN_LEFT, SEATS_BOTTOM - RULES_TOP)
+    page.place(COLUMN_LEFT, RULES_TOP, INNER_RIGHT - COLUMN_LEFT, CORE_RULES_HEIGHT)
     page.set_prop("STATUS", "ENABLED+NOFOCUS")
-    label_height, box_height, gap = rule_look(len(grid))
+    label_height, box_height, gap = CORE_RULE_LOOK
     top = RULES_TOP
-    for row in grid:
+    for row in spec["core_rules"]:
         cell = (INNER_RIGHT - COLUMN_LEFT - RULE_CELL_GAP * (len(row) - 1)) // len(row)
         for index, item in enumerate(row):
             left = COLUMN_LEFT + index * (cell + RULE_CELL_GAP)
             right = INNER_RIGHT if index == len(row) - 1 else left + cell
             if isinstance(item, tuple):
                 label = need(layout, item[0])
+                move_window(layout, label, page)
                 label.place(left, top, right - left, label_height)
                 left_align(label)
                 item = item[1]
-            need(layout, item).place(left, top + label_height, right - left, box_height)
+            ctrl = need(layout, item)
+            move_window(layout, ctrl, page)
+            ctrl.place(left, top + label_height, right - left, box_height)
         top += label_height + box_height + gap
+
+    # ButtonMoreRules in the RULES header, right-aligned to the column edge
+    more = layout.find("ButtonMoreRules")
+    if more is None:
+        more = clone(need(layout, "ButtonBack"), named("ButtonMoreRules"))
+        container.children.append(more)
+    more.set_prop("TEXT", '"%s"' % MORE_RULES_TEXT)
+    drop_prop(more, "TOOLTIPTEXT")
+    unhide(more)
+    more.place(*MORE_RULES_RECT)
+
+    # RulesVeil and RulesModal (same box pattern as Record and Presets), last in container
+    veil = layout.find("RulesVeil")
+    if veil is None:
+        veil = plain_window(container, named("RulesVeil"), False, RECORD_VEIL, (0, 0, 0, 0))
+        veil.set_prop("STATUS", "ENABLED+HIDDEN+NOFOCUS")
+        container.children.append(veil)
+    veil.place(*FRAME)
+    hide(veil)
+
+    modal = layout.find("RulesModal")
+    if modal is None:
+        modal = plain_window(container, named("RulesModal"), False, POPOVER_COLOR, POPOVER_BORDER)
+        modal.set_prop("STATUS", "ENABLED+HIDDEN+NOFOCUS")
+        title = clone(need(layout, "StaticTextMapPreview"), named("StaticTextRulesTitle"))
+        title.put_prop("TEXT", '"%s"' % ALL_RULES_TEXT)
+        close = clone(need(layout, "ButtonBack"), named("ButtonRulesClose"))
+        close.put_prop("TEXT", '"%s"' % CLOSE_TEXT)
+        modal.children = [title, close]
+        container.children.append(modal)
+    # keep RulesVeil just before RulesModal, both at the end of container so they draw over everything
+    for win in (veil, modal):
+        container.children.remove(win)
+        container.children.append(win)
+    modal.place(*RULES_MODAL)
+    modal.set_prop("ENABLEDDRAWDATA", draw_data(POPOVER_COLOR, POPOVER_BORDER))
+    modal.put_prop("SYSTEMCALLBACK", '"PassMessagesToParentSystem"')
+    hide(modal)
+
+    m_left, m_top, m_width, m_height = RULES_MODAL
+    m_right, m_bottom = m_left + m_width - POPOVER_PADDING, m_top + m_height - POPOVER_PADDING
+    title = need(layout, "StaticTextRulesTitle")
+    title.place(m_left + POPOVER_PADDING - TEXT_NUDGE, m_top + POPOVER_PADDING, m_width // 2, POPOVER_TITLE_HEIGHT)
+    left_align(title)
+    title.set_prop("TEXT", '"%s"' % ALL_RULES_TEXT)
+    title.set_prop("TEXTCOLOR", "ENABLED: %d %d %d %d, ENABLEDBORDER: 0 0 0 255, DISABLED: 192 192 192 255, "
+                   "DISABLEDBORDER: 64 64 64 255, HILITE: 128 128 255 255, HILITEBORDER: 0 0 128 255" % ACTIVE)
+    close_top = m_bottom - BUTTON_HEIGHT
+    close_btn = need(layout, "ButtonRulesClose")
+    close_btn.set_prop("TEXT", '"%s"' % CLOSE_TEXT)
+    close_btn.place(m_right - CLOSE_WIDTH, close_top, CLOSE_WIDTH, BUTTON_HEIGHT)
+
+    # 4 quick rule preset buttons at the top of RulesModal
+    for index, (pname, ptext) in enumerate(RULE_PRESET_BUTTONS):
+        btn = layout.find(pname)
+        if btn is None:
+            btn = clone(close_btn, named(pname))
+            drop_prop(btn, "TOOLTIPTEXT")
+            modal.children.append(btn)
+        btn.set_prop("TEXT", '"%s"' % ptext)
+        btn.place(m_left + POPOVER_PADDING + index * (RULE_PRESET_WIDTH + RULE_PRESET_GAP), RULE_PRESET_TOP,
+                  RULE_PRESET_WIDTH, RULE_PRESET_HEIGHT)
+
+    # 3 categorized columns of advanced rules inside RulesModal
+    m_label_h, m_box_h, m_gap = RULES_MODAL_ROW_LOOK
+    for col_index, col_items in enumerate(spec["modal_cols"]):
+        col_left = m_left + POPOVER_PADDING + col_index * (RULES_MODAL_COL_WIDTH + RULES_MODAL_COL_GAP)
+        y = RULES_MODAL_COLS_TOP
+        for item in col_items:
+            if isinstance(item, tuple):
+                lbl = need(layout, item[0])
+                move_window(layout, lbl, modal)
+                lbl.place(col_left, y, RULES_MODAL_COL_WIDTH, m_label_h)
+                left_align(lbl)
+                item = item[1]
+            ctrl = need(layout, item)
+            move_window(layout, ctrl, modal)
+            ctrl.place(col_left, y + m_label_h, RULES_MODAL_COL_WIDTH, m_box_h)
+            y += m_label_h + m_box_h + m_gap
 
 
 def place_frame(layout, spec):
@@ -675,8 +800,8 @@ def place_frame(layout, spec):
 
 
 def add_tabs(layout, menu, container):
-    """RULES and CHAT where the RULES head stands, cloned from Back once; the code draws them, sizes
-    them to their words and swaps the page (InitLobbyTabs)."""
+    """RULES and CHAT tabs: kept hidden on desktop (chat is always visible below the core rules),
+    shown in the touch foot bar."""
     left = COLUMN_LEFT
     for name, text, width in TABS_LAYOUT:
         tab = layout.find(name)
@@ -686,17 +811,18 @@ def add_tabs(layout, menu, container):
         tab.set_prop("TEXT", '"%s"' % text)
         drop_prop(tab, "TOOLTIPTEXT")
         tab.place(left, RULES_Y, width, TAB_HEIGHT)
+        hide(tab)
         left += width + GAP
 
 
 def place_chat(layout, listbox):
-    """The chat under the tabs, over the rules page it swaps with; the line to write in and SEND at
-    the column's foot."""
+    """Always-visible chat under the core rules and active badges (y 724..952)."""
     entry_top = SEATS_BOTTOM - 6 - CHAT_ENTRY_HEIGHT
-    need(layout, listbox).place(COLUMN_LEFT, RULES_TOP, INNER_RIGHT - COLUMN_LEFT, entry_top - GAP - RULES_TOP)
-    need(layout, "TextEntryChat").place(COLUMN_LEFT + 8, entry_top, INNER_RIGHT - COLUMN_LEFT - SEND_WIDTH - 24,
-                                        CHAT_ENTRY_HEIGHT)
-    need(layout, "ButtonEmote").place(INNER_RIGHT - 8 - SEND_WIDTH, entry_top, SEND_WIDTH, CHAT_ENTRY_HEIGHT)
+    need(layout, listbox).place(COLUMN_LEFT + 6, CHAT_TOP + 6, INNER_RIGHT - COLUMN_LEFT - 12,
+                                entry_top - GAP - (CHAT_TOP + 6))
+    need(layout, "TextEntryChat").place(COLUMN_LEFT + 6, entry_top,
+                                        INNER_RIGHT - COLUMN_LEFT - SEND_WIDTH - 20, CHAT_ENTRY_HEIGHT)
+    need(layout, "ButtonEmote").place(INNER_RIGHT - 6 - SEND_WIDTH, entry_top, SEND_WIDTH, CHAT_ENTRY_HEIGHT)
     need(layout, "ButtonEmote").put_prop("TEXT", '"GUI:RoomSend"')
 
 
@@ -879,7 +1005,7 @@ def build(layout, menu):
     place_seats(layout, spec, "TextEntryPlayerName" if menu == "SkirmishGameOptionsMenu" else None)
     if "chat" not in spec:
         place_seat_scroll(layout, menu, container, spec)
-    place_rules(layout, spec["rules"])
+    place_rules(layout, menu, container, spec)
     place_map(layout)
     if "chat" in spec:
         add_tabs(layout, menu, container)
@@ -887,6 +1013,11 @@ def build(layout, menu):
     else:
         place_record(layout, menu, container)
         place_presets(layout, menu, container)
+    # keep RulesVeil and RulesModal last in container so they draw above Record/Preset/Chat
+    for top_win in ("RulesVeil", "RulesModal"):
+        win = need(layout, top_win)
+        container.children.remove(win)
+        container.children.append(win)
     if menu == "GameSpyGameOptionsMenu":
         need(layout, "ButtonCommunicator").place(INNER_LEFT + KEY_PITCH, BUTTON_TOP, BUDDIES_WIDTH,
                                                  BUTTON_HEIGHT)
@@ -1016,6 +1147,7 @@ def touch_foot(layout, menu, container, foot):
             window = clone(need(layout, "ButtonBack"), "%s.wnd:%s" % (menu, name))
             drop_prop(window, "TOOLTIPTEXT")
             container.children.append(window)
+        unhide(window)
         if text is not None:
             window.set_prop("TEXT", '"%s"' % text)
         window.place(TOUCH_INSET + index * (TOUCH_TAB_WIDTH + TOUCH_GAP), TOUCH_FOOT_TOP + (TOUCH_PRIMARY - TOUCH_TARGET) // 2,
@@ -1024,7 +1156,8 @@ def touch_foot(layout, menu, container, foot):
 
 def touch_rules(layout, lens, grid):
     """placeRuleTouch for every rule of the page: a combo's label in the band over its box, a check box
-    the box alone under the band."""
+    the box alone under the band. Moves any modal rules back onto PageLobbySettings for the full touch page."""
+    page = need(layout, "PageLobbySettings")
     pitch = lens["rule_band"] + lens["rule_box"] + lens["rule_gap"]
     for row, items in enumerate(grid):
         top = lens["rule_top"] + row * pitch
@@ -1034,9 +1167,13 @@ def touch_rules(layout, lens, grid):
             left = lens["rule_left"] + col * (lens["rule_cell"] + lens["rule_gap"])
             width = span * lens["rule_cell"] + (span - 1) * lens["rule_gap"]
             if isinstance(item, tuple):
-                need(layout, item[0]).place(left, top, width, lens["rule_band"])
+                lbl = need(layout, item[0])
+                move_window(layout, lbl, page)
+                lbl.place(left, top, width, lens["rule_band"])
                 item = item[1]
-            need(layout, item).place(left, top + lens["rule_band"], width, lens["rule_box"])
+            ctrl = need(layout, item)
+            move_window(layout, ctrl, page)
+            ctrl.place(left, top + lens["rule_band"], width, lens["rule_box"])
             col += span
 
 
@@ -1072,6 +1209,11 @@ def touch_build(layout, menu, lens):
     # the spec's BACK, top left; MAIN MENU filled the key edge to edge
     need(layout, "ButtonBack").set_prop("TEXT", '"%s"' % TOUCH_BACK_TEXT)
     touch_rules(layout, lens, spec["touch_rules"])
+    # touch has a full-page RULES tab with all rules; hide desktop's More Rules button and modal
+    for hidden_name in ("ButtonMoreRules", "RulesVeil", "RulesModal"):
+        win = layout.find(hidden_name)
+        if win is not None:
+            hide(win)
     if "chat" in spec:
         touch_chat(layout, spec["chat"])
     sheet = layout.find(SEAT_SHEET)

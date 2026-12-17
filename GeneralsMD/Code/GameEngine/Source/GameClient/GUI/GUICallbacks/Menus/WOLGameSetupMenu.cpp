@@ -4037,6 +4037,12 @@ WindowMsgHandledType WOLGameSetupMenuInput( GameWindow *window, UnsignedInt msg,
 				// ----------------------------------------------------------------------------------------
 				case KEY_ESC:
 				{
+					if ( LobbyRulesModalIsOpen() )
+					{
+						if ( BitTest( state, KEY_STATE_UP ) )
+							LobbyRulesModalClose();
+						return MSG_HANDLED;
+					}
 					//
 					// send a simulated selected event to the parent window of the
 					// back/exit button
@@ -4329,6 +4335,8 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 					break;
 				}
 				if ( LobbyTabClicked( (NameKeyType)controlID ) )
+					break;
+				if ( LobbyRulesModalHandleButton( (NameKeyType)controlID ) )
 					break;
 
 				if ( controlID == buttonBackID )

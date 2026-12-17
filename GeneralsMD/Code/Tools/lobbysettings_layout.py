@@ -307,6 +307,8 @@ def selfcheck():
         layout = wndlayout.load(path)
 
         page = layout.find(PAGE)
+        modal = layout.find("RulesModal")
+        in_rules = lambda ctrl: (page is not None and ctrl in list(page.walk())) or (modal is not None and ctrl in list(modal.walk()))
         if page is None:
             problems.append("%s.wnd has no %s" % (menu, PAGE))
         # the tabs this script adds are taken out again by lobbyroom_layout.py, whose rooms show the
@@ -322,7 +324,7 @@ def selfcheck():
             control = layout.find(name)
             if control is None:
                 problems.append("%s.wnd has no %s" % (menu, name))
-            elif page is not None and control not in list(page.walk()):
+            elif page is not None and not in_rules(control):
                 problems.append("%s.wnd: %s is not on the settings page" % (menu, name))
 
         for name in HAND_PLACED_CHECKBOXES:
@@ -332,14 +334,14 @@ def selfcheck():
                     problems.append("%s.wnd still carries %s; a skirmish has no Pro Rules" % (menu, name))
             elif checkbox is None:
                 problems.append("%s.wnd has no %s" % (menu, name))
-            elif page is not None and checkbox not in list(page.walk()):
+            elif page is not None and not in_rules(checkbox):
                 problems.append("%s.wnd: %s is not on the settings page" % (menu, name))
 
         for name in HAND_PLACED_COMBOS:
             control = layout.find(name)
             if control is None:
                 problems.append("%s.wnd has no %s" % (menu, name))
-            elif page is not None and control not in list(page.walk()):
+            elif page is not None and not in_rules(control):
                 problems.append("%s.wnd: %s is not on the settings page" % (menu, name))
 
         for name in SUPERWEAPON_CHECKBOX:

@@ -8,6 +8,13 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Broadcast observer HUD, unit ability callouts and single-selection upgrades
+
+- **Top-center broadcast match header**: Observer mode now displays a centred esports-style top scoreboard on 1v1 and 2-team matches with team colours, cash, income per minute, army value, kills, match clock, vision/camera status and a live army balance tug-of-war bar (or a compact match ticker on FFA / 3+ team games).
+- **Observer unit inspector card**: Selecting a single unit or building in observer mode opens a compact card showing its portrait, owner, veterancy stars, exact numeric HP/MaxHP bar, build cost and every active upgrade.
+- **World-space unit ability callouts**: When any visible unit or building activates a skill or special power (Laser Lock, Flashbang, Capture, EMP, Hack, superweapons, etc.), a brief pill with the ability icon and name floats above it in the owner's colour.
+- **Single-selection upgrades over units**: Selecting a single unit or building now shows a gold-framed row of its active upgrade icons right above its health bar (object upgrades always; research upgrades for observers, own units and allies).
+
 ## Superweapon countdowns over buildings are bold and legible
 
 The seconds readout stacked above a charging superweapon's health bar used to be drawn two points smaller and unbolded directly over the terrain, making it hard to read. It now uses the full bold caption font over a dark backing plate, and the charge bar beneath it has the same dark frame and empty slot as the health bar.

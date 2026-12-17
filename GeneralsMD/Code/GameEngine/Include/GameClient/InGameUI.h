@@ -424,6 +424,8 @@ public:  // ********************************************************************
 	/// a watcher's line for a general's power or superweapon used, "name: power" in the user's colour, with a
 	/// radar ping where it went; a click on the line looks there. Client only; the logic calls it mid-tick
 	void powerUsedMessage( const Player *owner, const UnicodeString &power, const Coord3D *at );
+	/// brief world-space ability callout floating over a unit/building when it activates a skill or power; client only
+	void noteUnitAbilityUsed( const Object *caster, const SpecialPowerTemplate *power );
 	virtual void toggleMessages( void ) { m_messagesOn = 1 - m_messagesOn; }	///< toggle messages on/off
 	virtual Bool isMessagesOn( void ) { return m_messagesOn; }	///< are the display messages on
 	void freeMessageResources( void );				///< empty the message list

@@ -600,6 +600,8 @@ void SpecialPowerModule::aboutToDoSpecialPower( const Coord3D *location )
 	// (location NULL); this only tells the client
 	TheObserverCamera.noteSpecialPower( getObject()->getControllingPlayer(), getObject()->getPosition(), location,
 		getObject()->isKindOf( KINDOF_FS_SUPERWEAPON ), getSpecialPowerModuleData()->m_specialPowerTemplate, getObject()->getTemplate() );
+	if( TheInGameUI != NULL )
+		TheInGameUI->noteUnitAbilityUsed( getObject(), getSpecialPowerModuleData()->m_specialPowerTemplate );
 	// and the score screen's graphs mark it; nothing in the logic reads that back
 	TheMatchHistory.notePower( getObject()->getControllingPlayer(), getSpecialPowerModuleData()->m_specialPowerTemplate,
 		getObject()->getTemplate(), getObject()->isKindOf( KINDOF_FS_SUPERWEAPON ) );

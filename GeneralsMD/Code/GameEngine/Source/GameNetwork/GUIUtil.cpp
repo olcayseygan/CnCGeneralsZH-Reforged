@@ -5216,6 +5216,42 @@ namespace
 	NameKeyType theRoomRulesCloseID = NAMEKEY_INVALID;
 	NameKeyType theRoomRulePresetIDs[RULE_PRESET_COUNT] = { NAMEKEY_INVALID, NAMEKEY_INVALID, NAMEKEY_INVALID, NAMEKEY_INVALID };
 
+	Int activeRulePreset(void)
+	{
+		if (theRoomGame == NULL)
+			return -1;
+		const UnsignedInt cash = theRoomGame->getStartingCash().countMoney();
+		const Int sw = theRoomGame->getSuperweaponRestriction();
+		const Int peace = theRoomKind == ROOM_SKIRMISH ? 0 : theRoomGame->getPeaceTime();
+		const Bool pro = theRoomKind == ROOM_SKIRMISH ? FALSE : theRoomGame->getProRules();
+		const Bool common = theRoomGame->getSupplyPileLimit() == 0
+			&& theRoomGame->getTechRespawn() == 0
+			&& theRoomGame->getIncomeSharing() == 0
+			&& theRoomGame->getUnitLimit() == 0
+			&& theRoomGame->getSupplyRegrow()
+			&& !theRoomGame->getExtremeAI()
+			&& theRoomGame->getAISurrender();
+		if (!common)
+			return -1;
+		if (cash == 10000 && sw == SUPERWEAPONS_ALLOW && peace == 0 && !pro && !theRoomGame->getDayNight())
+			return 0;
+		if (cash == 25000 && sw == SUPERWEAPONS_ALLOW && (theRoomKind == ROOM_SKIRMISH || peace == 10) && !pro && !theRoomGame->getDayNight())
+			return 1;
+		if (cash == 10000 && sw == SUPERWEAPONS_LIMIT && peace == 0 && (theRoomKind == ROOM_SKIRMISH || pro) && !theRoomGame->getDayNight())
+			return 2;
+		if (cash == 50000 && sw == SUPERWEAPONS_ALLOW && peace == 0 && !pro && theRoomGame->getDayNight())
+			return 3;
+		return -1;
+	}
+
+	void refreshRulePresetHighlight(void)
+	{
+		const Int active = activeRulePreset();
+		for (Int i = 0; i < RULE_PRESET_COUNT; ++i)
+			if (theRoomRulePresets[i])
+				UIStyle::setMenuKey(theRoomRulePresets[i], i == active);
+	}
+
 	void showRulesModal(Bool show)
 	{
 		if (theRoomRulesModal == NULL || theRoomRulesVeil == NULL)
@@ -5228,6 +5264,7 @@ namespace
 			for (Int i = 0; i < RULE_PRESET_COUNT; ++i)
 				if (theRoomRulePresets[i])
 					theRoomRulePresets[i]->winEnable(host);
+			refreshRulePresetHighlight();
 		}
 		theRoomRulesVeil->winHide(!show);
 		theRoomRulesModal->winHide(!show);
@@ -5240,12 +5277,46 @@ namespace
 		return MSG_HANDLED;
 	}
 
+	UnicodeString ruleComboPickedText(const char *name);
+
 	void drawRulesModal(GameWindow *window, WinInstanceData *instData)
 	{
 		drawRoomBox(window, instData);
+		refreshRulePresetHighlight();
 		// lit header rule under title, foot rule above Close, and 3 category column heads
 		roomFill(392, 238, 1528, 240, UIStyle::withAlpha(UIStyle::EDGE_LIT, 170));
 		roomFill(392, 796, 1528, 797, UIStyle::withAlpha(UIStyle::FRAME, 130));
+		// live core-rules summary beside the 4 preset buttons so preset changes are immediately visible
+		if (theRoomGame != NULL)
+		{
+			UnicodeString summary;
+			const UnicodeString cash = ruleComboPickedText("ComboBoxStartingCash");
+			const UnicodeString speed = ruleComboPickedText("ComboBoxGameSpeed");
+			const UnicodeString sw = ruleComboPickedText("ComboBoxSuperweapons");
+			const UnicodeString peace = theRoomKind != ROOM_SKIRMISH ? ruleComboPickedText("ComboBoxPeaceTime") : UnicodeString::TheEmptyString;
+			if (!speed.isEmpty())
+				summary.concat(speed);
+			if (!cash.isEmpty())
+			{
+				if (!summary.isEmpty()) summary.concat(u"  \u00B7  ");
+				summary.concat(cash);
+			}
+			if (!sw.isEmpty())
+			{
+				if (!summary.isEmpty()) summary.concat(u"  \u00B7  ");
+				summary.concat(sw);
+			}
+			if (!peace.isEmpty())
+			{
+				if (!summary.isEmpty()) summary.concat(u"  \u00B7  ");
+				summary.concat(peace);
+			}
+			if (!summary.isEmpty())
+			{
+				GameFont *hintFont = LobbyMenuFont(UIStyle::MENU_TEXT_HINT, FALSE);
+				roomDraw(TEXT_BADGES + BADGE_MAX - 1, UIStyle::fitText(summary, hintFont, roomPx(376)), hintFont, 1524, 271, UIStyle::MUTED, 2);
+			}
+		}
 		GameFont *catFont = LobbyMenuFont(UIStyle::MENU_TEXT_LABEL, TRUE);
 		static const char *const cats[3] = { "GUI:RoomRulesCatEconomy", "GUI:RoomRulesCatCombat", "GUI:RoomRulesCatAI" };
 		static const Int catX[3] = { 392, 780, 1168 };
@@ -5293,30 +5364,28 @@ namespace
 
 	void setRuleCheck(const char *name, Bool on)
 	{
-		if (theRoomLayout == NULL || theRoomParent == NULL)
+		if (theRoomLayout == NULL)
 			return;
 		GameWindow *cb = roomWindow(theRoomLayout, name);
 		if (cb == NULL || !BitTest(cb->winGetStatus(), WIN_STATUS_ENABLED))
 			return;
+		// GadgetCheckBoxSetChecked already dispatches GBM_SELECTED to its owner
 		if (GadgetCheckBoxIsChecked(cb) != on)
-		{
 			GadgetCheckBoxSetChecked(cb, on);
-			TheWindowManager->winSendSystemMsg(theRoomParent, GBM_SELECTED, (WindowMsgData)cb, cb->winGetWindowId());
-		}
 	}
 
 	void applyRulePreset(Int preset)
 	{
 		if (!roomHost() || theRoomLayout == NULL)
 			return;
-		// 0: Standard, 1: No Rush 10m, 2: Pro, 3: 50k Chaos
+		// 0: Standard, 1: No Rush 10m ($25k), 2: Pro ($10k, 1 SW, Pro Rules), 3: 50k Chaos ($50k, Day/Night)
 		setRuleComboByData("ComboBoxGameSpeed", 100);
 		setRuleComboByData("ComboBoxSupplyPileLimit", 0);
 		setRuleComboByData("ComboBoxTechRespawn", 0);
 		setRuleComboByData("ComboBoxIncomeSharing", 0);
 		setRuleComboByData("ComboBoxUnitLimit", 0);
 		setRuleCheck("CheckBoxSupplyRegrow", TRUE);
-		setRuleCheck("CheckBoxDayNight", FALSE);
+		setRuleCheck("CheckBoxDayNight", preset == 3);
 		setRuleCheck("CheckBoxExtremeAI", FALSE);
 		setRuleCheck("CheckBoxAISurrender", TRUE);
 		setRuleCheck("CheckBoxProRules", preset == 2);
@@ -5328,7 +5397,7 @@ namespace
 		}
 		else if (preset == 1)
 		{
-			setRuleComboByData("ComboBoxStartingCash", 20000);
+			setRuleComboByData("ComboBoxStartingCash", 25000);
 			setRuleComboByData("ComboBoxSuperweapons", SUPERWEAPONS_ALLOW);
 			setRuleComboByData("ComboBoxPeaceTime", 10);
 		}
@@ -5344,6 +5413,7 @@ namespace
 			setRuleComboByData("ComboBoxSuperweapons", SUPERWEAPONS_ALLOW);
 			setRuleComboByData("ComboBoxPeaceTime", 0);
 		}
+		refreshRulePresetHighlight();
 	}
 
 	UnicodeString ruleComboPickedText(const char *name)

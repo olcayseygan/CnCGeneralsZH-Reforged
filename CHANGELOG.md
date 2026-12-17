@@ -10,7 +10,9 @@ found and fixed, EA's own, not port damage.**
 
 ## Every difficulty rung plays in its own league
 
-Easy, Medium, Hard, Brutal, Vicious, Savage and Insane now sit much further apart without handing the computer free income. Previously, Medium kept up with Hard's factories and emergency counter-production while Insane spent its opening money on extra Dozers, early turrets and a third Supply Center before building a War Factory—so two Mediums routinely overwhelmed an Insane seat. Easy and Medium now play with realistic pauses between production clicks, smaller bases and no late-game passive income spam; Hard builds a steady two-dock economy and counter-army; and Brutal through Insane unlock focus fire, individual unit retreat, faster multi-factory scaling, map-wide expansion and zero-idle production, while keeping their opening disciplined until the first War Factory stands.
+Easy, Medium, Hard, Brutal, Vicious, Savage and Insane now sit much further apart in both skill and income. Previously, Medium kept up with Hard's factories and emergency counter-production while Insane spent its opening money on extra Dozers, early turrets and a third Supply Center before building a War Factory—so two Mediums routinely overwhelmed an Insane seat. Easy and Medium now play with realistic pauses between production clicks, smaller bases and no late-game passive income spam; Hard builds a steady two-dock economy and counter-army; and Brutal through Insane unlock focus fire, individual unit retreat, faster multi-factory scaling (up to 8 factories and 6 Dozers), map-wide expansion and zero-idle production, while keeping their opening disciplined until the first War Factory stands.
+
+Income now scales steeply across every rung even in standard skirmish: Easy banks 40% of what it gathers, Medium 100%, Hard 160%, Brutal 208%, Vicious 256%, Savage 352% and Insane 448%. Turning on the Extreme AI lobby option multiplies that base by 1.5x and adds a larger falling-behind catch-up bonus on top (reaching over 1,200% on an Insane seat that falls behind).
 
 Older replays with computer players may play out differently.
 

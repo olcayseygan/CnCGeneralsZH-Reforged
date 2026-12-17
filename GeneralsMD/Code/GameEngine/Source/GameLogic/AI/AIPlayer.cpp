@@ -9803,9 +9803,10 @@ void AIPlayer::doEconomy( void )
 	if( !hasWarFactory && econNow < (UnsignedInt)(180 * LOGICFRAMES_PER_GAME_SECOND) )
 		return;
 
+	const Int maxEconDozers = (runsOwnAI() && m_rating >= AI_RATING_SAVAGE) ? 6 : MAX_ECONOMY_DOZERS;
 	DozerTally dozers = { 0, 0 };
 	m_player->iterateObjects( tallyDozer, &dozers );
-	if( dozers.dozers > 0 && dozers.building == dozers.dozers && dozers.dozers < MAX_ECONOMY_DOZERS )
+	if( dozers.dozers > 0 && dozers.building == dozers.dozers && dozers.dozers < maxEconDozers )
 		queueDozer();
 
 	// any dozer will do to read the buttons from: an idle one is what builds it, and that is later
@@ -13671,7 +13672,7 @@ void AIPlayer::addProductionForQueues( void )
 	const Int bank = (Int)m_player->getMoney()->countMoney();
 	const Bool hasWarFactory = readFactoryLoad( m_player, KINDOF_FS_WARFACTORY ).finished > 0;
 	const Bool richHighSkill = runsOwnAI() && m_rating >= AI_RATING_BRUTAL && bank > 3 * bankTarget();
-	const Int richCap = (m_rating >= AI_RATING_INSANE) ? 6 : (m_rating >= AI_RATING_SAVAGE) ? 5 : (m_rating >= AI_RATING_VICIOUS) ? 4 : 3;
+	const Int richCap = (m_rating >= AI_RATING_INSANE) ? 8 : (m_rating >= AI_RATING_SAVAGE) ? 6 : (m_rating >= AI_RATING_VICIOUS) ? 5 : 4;
 	Object *dozer = NULL;
 	m_player->iterateObjects( findAnyDozer, &dozer );
 	if( dozer == NULL )

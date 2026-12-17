@@ -724,15 +724,15 @@ void AIPlayer::onStructureProduced( Object *factory, Object *bldg )
 		// Realistic human macro reaction gaps between factory clicks: Easy/Medium leave factories
 		// idle like casual players; Hard has a human gap; Brutal is sharp; Vicious+ is frame-perfect.
 		if( m_rating < 0.5f * (AI_RATING_EASY + AI_RATING_MEDIUM) )
-			m_teamDelay = max( m_teamDelay, 24 * LOGICFRAMES_PER_GAME_SECOND );
+			m_teamDelay = max( m_teamDelay, 30 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_HARD )
-			m_teamDelay = max( m_teamDelay, 18 * LOGICFRAMES_PER_GAME_SECOND );
+			m_teamDelay = max( m_teamDelay, 22 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_BRUTAL )
-			m_teamDelay = max( m_teamDelay, 8 * LOGICFRAMES_PER_GAME_SECOND );
+			m_teamDelay = max( m_teamDelay, 11 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_VICIOUS )
-			m_teamDelay = max( m_teamDelay, 2 * LOGICFRAMES_PER_GAME_SECOND );
+			m_teamDelay = max( m_teamDelay, 4 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_SAVAGE )
-			m_teamDelay = max( m_teamDelay, 1 * LOGICFRAMES_PER_GAME_SECOND );
+			m_teamDelay = max( m_teamDelay, 2 * LOGICFRAMES_PER_GAME_SECOND );
 		else
 			m_teamDelay = 0;
 	}
@@ -3026,15 +3026,15 @@ void AIPlayer::onUnitProduced( Object *factory, Object *unit )
 		// Realistic human macro reaction gaps between factory clicks: Easy/Medium leave factories
 		// idle like casual players; Hard has a human gap; Brutal is sharp; Vicious+ is frame-perfect.
 		if( m_rating < 0.5f * (AI_RATING_EASY + AI_RATING_MEDIUM) )
-			m_teamDelay = max( m_teamDelay, 24 * LOGICFRAMES_PER_GAME_SECOND );
+			m_teamDelay = max( m_teamDelay, 30 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_HARD )
-			m_teamDelay = max( m_teamDelay, 18 * LOGICFRAMES_PER_GAME_SECOND );
+			m_teamDelay = max( m_teamDelay, 22 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_BRUTAL )
-			m_teamDelay = max( m_teamDelay, 8 * LOGICFRAMES_PER_GAME_SECOND );
+			m_teamDelay = max( m_teamDelay, 11 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_VICIOUS )
-			m_teamDelay = max( m_teamDelay, 2 * LOGICFRAMES_PER_GAME_SECOND );
+			m_teamDelay = max( m_teamDelay, 4 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_SAVAGE )
-			m_teamDelay = max( m_teamDelay, 1 * LOGICFRAMES_PER_GAME_SECOND );
+			m_teamDelay = max( m_teamDelay, 2 * LOGICFRAMES_PER_GAME_SECOND );
 		else
 			m_teamDelay = 0;
 	}
@@ -6446,8 +6446,8 @@ void AIPlayer::queueUnits( void )
 	// unlimited on Brutal+) so lower difficulties do not fill every factory queue in one click.
 	Int nonPriorityQueued = 0;
 	const Int nonPriorityCap = !runsOwnAI() ? 999 :
-		(m_rating < AI_RATING_HARD) ? 1 :
-		(m_rating < AI_RATING_BRUTAL) ? 2 : 999;
+		(m_rating < AI_RATING_BRUTAL) ? 1 :
+		(m_rating < AI_RATING_VICIOUS) ? 2 : 999;
 
 	// For each member of the current team to build, try to find a faction building to build it.
 	//
@@ -12534,8 +12534,8 @@ void AIPlayer::defendHome( void )
 	const Bool isHardDef = !isEasyDef && !isMedDef && m_rating < AI_RATING_BRUTAL;
 	const Int EMERGENCY_QUEUE = isEasyDef ? 0 : (isMedDef || isHardDef) ? 1 : (m_rating >= AI_RATING_SAVAGE ? 3 : 2);
 	const Bool skipEmergencyTurn =
-		(isMedDef && ((TheGameLogic->getFrame() / WAVE_CHECK_RATE) % 4 != 0)) ||
-		(isHardDef && ((TheGameLogic->getFrame() / WAVE_CHECK_RATE) % 2 != 0));
+		(isMedDef && ((TheGameLogic->getFrame() / WAVE_CHECK_RATE) % 5 != 0)) ||
+		(isHardDef && ((TheGameLogic->getFrame() / WAVE_CHECK_RATE) % 3 != 0));
 	std::vector<Object *> owned;
 	m_player->iterateObjects( collectOwned, &owned );
 	std::vector<Object *> factories;
@@ -13116,7 +13116,8 @@ static void addDefenceGun( std::vector<AIVisibleEnemy> *guns, std::vector<Real> 
 
 void AIPlayer::answerArmy( void )
 {
-	const Int answerRate = (runsOwnAI() && m_rating >= AI_RATING_BRUTAL) ? max( 1, ANSWER_RATE / 2 ) : ANSWER_RATE;
+	const Int answerRate = (runsOwnAI() && m_rating >= AI_RATING_INSANE) ? max( 1, ANSWER_RATE / 3 ) :
+		(runsOwnAI() && m_rating >= AI_RATING_BRUTAL) ? max( 1, ANSWER_RATE / 2 ) : ANSWER_RATE;
 	if( !runsOwnAI() || !m_baseCenterSet || !getSkillProfile()->m_answerArmy ||
 			(TheGameLogic->getFrame() + computeUpdatePhase( m_player->getPlayerIndex(), answerRate ) + answerRate - (ANSWER_SLOT_OFFSET % answerRate)) % answerRate != 0 )
 		return;
@@ -13184,7 +13185,7 @@ void AIPlayer::answerArmy( void )
 
 	const Bool massArmor = army[ kind ].m_template->isKindOf( KINDOF_VEHICLE ) &&
 		!army[ kind ].m_template->isKindOf( KINDOF_AIRCRAFT ) && gap >= 4.0f * army[ kind ].m_cost;
-	const UnsignedInt maxQueue = (m_rating >= AI_RATING_SAVAGE) ? 3U : (massArmor || m_rating >= AI_RATING_BRUTAL) ? 2U : 1U;
+	const UnsignedInt maxQueue = (m_rating >= AI_RATING_INSANE) ? 4U : (m_rating >= AI_RATING_SAVAGE) ? 3U : (massArmor || m_rating >= AI_RATING_BRUTAL) ? 2U : 1U;
 	const Int reserve = (massArmor || m_rating >= AI_RATING_SAVAGE) ? 0 : ANSWER_RESERVE;
 	for( std::vector<Object *>::const_iterator f = factories.begin(); f != factories.end() && answered[ kind ] < army[ kind ].m_weight; ++f )
 	{
@@ -27261,6 +27262,7 @@ void AIPlayer::refreshRatedProfile( void )
 		if( m_rating >= AI_RATING_BRUTAL )
 		{
 			m_ratedProfile.m_tacticalMicro = TRUE;
+			m_ratedProfile.m_answerArmy = TRUE;
 		}
 		if( m_rating >= AI_RATING_VICIOUS )
 		{

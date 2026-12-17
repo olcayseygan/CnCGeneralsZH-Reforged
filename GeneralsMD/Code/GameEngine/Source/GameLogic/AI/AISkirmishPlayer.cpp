@@ -305,17 +305,15 @@ void AISkirmishPlayer::processBaseBuilding( void )
 					if (curPlan->isKindOf(KINDOF_FS_SUPPLY_CENTER)) {
 						KindOfMaskType scMust; scMust.set(KINDOF_FS_SUPPLY_CENTER);
 						const Int scCount = m_player->countObjects(scMust, noneNot);
-						if (isEasy ? (scCount >= 1) : (scCount >= 2 || (scCount >= 1 && nowFrame < (UnsignedInt)(600 * LOGICFRAMES_PER_GAME_SECOND)))) {
+						if (isEasy ? (scCount >= 1) : (scCount >= 2 || (scCount >= 1 && nowFrame < (UnsignedInt)(720 * LOGICFRAMES_PER_GAME_SECOND)))) {
 							continue;
 						}
 					} else if (curPlan->isKindOf(KINDOF_FS_SUPPLY_DROPZONE) || curPlan->isKindOf(KINDOF_FS_BLACK_MARKET)) {
 						// Easy and Medium do not build late-game passive income buildings.
 						continue;
 					} else if (curPlan->isKindOf(KINDOF_FS_SUPERWEAPON)) {
-						KindOfMaskType swMust; swMust.set(KINDOF_FS_SUPERWEAPON);
-						if (isEasy || m_player->countObjects(swMust, noneNot) >= 1) {
-							continue;
-						}
+						// Easy and Medium do not build superweapons.
+						continue;
 					} else if (m_persona != AIPERSONA_TURTLE && curPlan->isKindOf(KINDOF_FS_BASE_DEFENSE)) {
 						KindOfMaskType defMust; defMust.set(KINDOF_FS_BASE_DEFENSE);
 						if (m_player->countObjects(defMust, noneNot) >= (isEasy ? 1 : 2)) {
@@ -345,7 +343,7 @@ void AISkirmishPlayer::processBaseBuilding( void )
 							}
 						} else if (m_persona != AIPERSONA_TURTLE && curPlan->isKindOf(KINDOF_FS_BASE_DEFENSE)) {
 							KindOfMaskType defMust; defMust.set(KINDOF_FS_BASE_DEFENSE);
-							if (m_player->countObjects(defMust, noneNot) >= 6) {
+							if (m_player->countObjects(defMust, noneNot) >= 4) {
 								continue;
 							}
 						}
@@ -1413,12 +1411,14 @@ void AISkirmishPlayer::doTeamBuilding( void )
 				processTeamBuilding();
 			}
 			if (runsOwnAI() && m_rating < 0.5f * (AI_RATING_EASY + AI_RATING_MEDIUM)) {
-				m_teamDelay = 24 * LOGICFRAMES_PER_GAME_SECOND;
+				m_teamDelay = 30 * LOGICFRAMES_PER_GAME_SECOND;
 			} else if (runsOwnAI() && m_rating < AI_RATING_HARD) {
-				m_teamDelay = 18 * LOGICFRAMES_PER_GAME_SECOND;
+				m_teamDelay = 22 * LOGICFRAMES_PER_GAME_SECOND;
 			} else if (runsOwnAI() && m_rating < AI_RATING_BRUTAL) {
-				m_teamDelay = 8 * LOGICFRAMES_PER_GAME_SECOND;
+				m_teamDelay = 11 * LOGICFRAMES_PER_GAME_SECOND;
 			} else if (runsOwnAI() && m_rating < AI_RATING_VICIOUS) {
+				m_teamDelay = 4 * LOGICFRAMES_PER_GAME_SECOND;
+			} else if (runsOwnAI() && m_rating < AI_RATING_SAVAGE) {
 				m_teamDelay = 2 * LOGICFRAMES_PER_GAME_SECOND;
 			} else {
 				m_teamDelay = 1 * LOGICFRAMES_PER_GAME_SECOND;

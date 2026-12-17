@@ -730,9 +730,11 @@ void AIPlayer::onStructureProduced( Object *factory, Object *bldg )
 		else if( m_rating < AI_RATING_BRUTAL )
 			m_teamDelay = max( m_teamDelay, 11 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_VICIOUS )
-			m_teamDelay = max( m_teamDelay, 4 * LOGICFRAMES_PER_GAME_SECOND );
+			m_teamDelay = max( m_teamDelay, 6 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_SAVAGE )
-			m_teamDelay = max( m_teamDelay, 2 * LOGICFRAMES_PER_GAME_SECOND );
+			m_teamDelay = max( m_teamDelay, 3 * LOGICFRAMES_PER_GAME_SECOND );
+		else if( m_rating < AI_RATING_INSANE )
+			m_teamDelay = max( m_teamDelay, 1 * LOGICFRAMES_PER_GAME_SECOND );
 		else
 			m_teamDelay = 0;
 	}
@@ -3032,9 +3034,11 @@ void AIPlayer::onUnitProduced( Object *factory, Object *unit )
 		else if( m_rating < AI_RATING_BRUTAL )
 			m_teamDelay = max( m_teamDelay, 11 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_VICIOUS )
-			m_teamDelay = max( m_teamDelay, 4 * LOGICFRAMES_PER_GAME_SECOND );
+			m_teamDelay = max( m_teamDelay, 6 * LOGICFRAMES_PER_GAME_SECOND );
 		else if( m_rating < AI_RATING_SAVAGE )
-			m_teamDelay = max( m_teamDelay, 2 * LOGICFRAMES_PER_GAME_SECOND );
+			m_teamDelay = max( m_teamDelay, 3 * LOGICFRAMES_PER_GAME_SECOND );
+		else if( m_rating < AI_RATING_INSANE )
+			m_teamDelay = max( m_teamDelay, 1 * LOGICFRAMES_PER_GAME_SECOND );
 		else
 			m_teamDelay = 0;
 	}
@@ -9542,33 +9546,40 @@ static const AIRungReal FIRST_INCOME_SECONDS = { { 900.0f, 480.0f, 180.0f }, AIK
 /** How many of each income building the player keeps (Easy 0, Med 0, Hard 2, Brutal 5, Vicious 8, Savage 14, Insane 20+). */
 static const AIRungInt INCOME_BUILDINGS = { { 0, 0, 2 }, AIKNOB_GATED };
 
-Bool AIPlayer::incomeBuildingDue( Real rating, Int standing, UnsignedInt frame, Bool surplus )
+Bool AIPlayer::incomeBuildingDue( Real rating, Int standing, UnsignedInt frame, Bool surplus, Bool isBlackMarket )
 {
 	// Above Hard, grow income building ceiling steeply without inflating Hard (Hard stays at 2):
-	// Brutal 6, Vicious 10, Savage 16, Insane 24.
+	// Brutal 4, Vicious 8, Savage 15, Insane 24.
 	Int cap = aiRatingLerp( rating, INCOME_BUILDINGS );
 	if( rating >= AI_RATING_INSANE )
 		cap = 24;
 	else if( rating >= AI_RATING_SAVAGE )
-		cap = 16;
+		cap = 15;
 	else if( rating >= AI_RATING_VICIOUS )
-		cap = 10;
+		cap = 8;
 	else if( rating >= AI_RATING_BRUTAL )
-		cap = 6;
+		cap = 4;
+	// GLA Black Markets need zero power and pay immediately every 2s, so pace them slightly slower
+	// than USA Supply Drop Zones to keep GLA AI economy aligned with USA and China.
+	if( isBlackMarket && cap > 1 )
+		cap = max( 1, (cap * 3) / 4 );
 	if( standing >= cap )
 		return FALSE;
 	// Higher skill rungs snowball passive income buildings much faster past the opening without
-	// starving early army production: 1st starts at 3-4 min, then rapid scaling past 4-5 min.
+	// starving early army production: 1st starts at 3.5-4.5 min, then rapid scaling past 4-5 min.
 	const UnsignedInt startFrame =
 		(rating >= AI_RATING_SAVAGE) ? (UnsignedInt)(210 * LOGICFRAMES_PER_GAME_SECOND) :
-		(rating >= AI_RATING_BRUTAL) ? (UnsignedInt)(240 * LOGICFRAMES_PER_GAME_SECOND) :
+		(rating >= AI_RATING_VICIOUS) ? (UnsignedInt)(240 * LOGICFRAMES_PER_GAME_SECOND) :
+		(rating >= AI_RATING_BRUTAL) ? (UnsignedInt)(270 * LOGICFRAMES_PER_GAME_SECOND) :
 		(rating >= AI_RATING_HARD)   ? (UnsignedInt)(300 * LOGICFRAMES_PER_GAME_SECOND) :
 		AI_PURCHASE_EARLY_FRAMES;
-	const UnsignedInt intervalSec =
-		(rating >= AI_RATING_INSANE) ? 20U :
+	UnsignedInt intervalSec =
+		(rating >= AI_RATING_INSANE) ? 18U :
 		(rating >= AI_RATING_SAVAGE) ? 25U :
-		(rating >= AI_RATING_VICIOUS) ? 35U :
-		(rating >= AI_RATING_BRUTAL) ? 45U : 75U;
+		(rating >= AI_RATING_VICIOUS) ? 40U :
+		(rating >= AI_RATING_BRUTAL) ? 60U : 75U;
+	if( isBlackMarket )
+		intervalSec = (intervalSec * 7U) / 5U;
 	return standing == 0 || surplus ||
 		frame >= startFrame + (UnsignedInt)(standing - 1) * intervalSec * LOGICFRAMES_PER_GAME_SECOND;
 }
@@ -9611,8 +9622,11 @@ void AIPlayer::buyEarlyIncome( void )
 		const Int minBankOverride = (owned.standing == 0) ? 4500 : 5000;
 		if( armyVal < minArmyForIncome && bankVal < minBankOverride )
 			continue;
-		const Int maxParallelIncome = (runsOwnAI() && m_rating >= AI_RATING_SAVAGE && (Int)m_player->getMoney()->countMoney() >= 4000) ? 2 : 1;
-		if( owned.onTheWay >= maxParallelIncome || !incomeBuildingDue( m_rating, owned.standing, now, surplus ) )
+		const Bool isBlackMarket = (owned.kind == KINDOF_FS_BLACK_MARKET);
+		const Int maxParallelIncome = isBlackMarket ? 1 :
+			(runsOwnAI() && m_rating >= AI_RATING_INSANE && bankVal >= 6000) ? 3 :
+			(runsOwnAI() && m_rating >= AI_RATING_SAVAGE && bankVal >= 4000) ? 2 : 1;
+		if( owned.onTheWay >= maxParallelIncome || !incomeBuildingDue( m_rating, owned.standing, now, surplus, isBlackMarket ) )
 			continue;
 		if( owned.kind == KINDOF_FS_INTERNET_CENTER )
 		{
@@ -12532,7 +12546,8 @@ void AIPlayer::defendHome( void )
 	const Bool isEasyDef = m_rating < 0.5f * (AI_RATING_EASY + AI_RATING_MEDIUM);
 	const Bool isMedDef = !isEasyDef && m_rating < AI_RATING_HARD;
 	const Bool isHardDef = !isEasyDef && !isMedDef && m_rating < AI_RATING_BRUTAL;
-	const Int EMERGENCY_QUEUE = isEasyDef ? 0 : (isMedDef || isHardDef) ? 1 : (m_rating >= AI_RATING_SAVAGE ? 3 : 2);
+	const Int EMERGENCY_QUEUE = isEasyDef ? 0 : (isMedDef || isHardDef) ? 1 :
+		(m_rating >= AI_RATING_INSANE ? 4 : m_rating >= AI_RATING_SAVAGE ? 3 : 2);
 	const Bool skipEmergencyTurn =
 		(isMedDef && ((TheGameLogic->getFrame() / WAVE_CHECK_RATE) % 5 != 0)) ||
 		(isHardDef && ((TheGameLogic->getFrame() / WAVE_CHECK_RATE) % 3 != 0));
@@ -13757,11 +13772,13 @@ void AIPlayer::trainSurplus( Int budget )
 {
 	if( budget <= 0 )
 		return;
-	// Easy, Medium and Hard do not run the surplus-spam loop; Brutal spends 75%, Vicious+ spends 100%.
+	// Easy, Medium and Hard do not run the surplus-spam loop; Brutal spends 55%, Vicious 80%, Savage+ 100%.
 	if( runsOwnAI() && m_rating < AI_RATING_BRUTAL )
 		return;
 	if( runsOwnAI() && m_rating < AI_RATING_VICIOUS )
-		budget = (budget * 3) / 4;
+		budget = (budget * 11) / 20;
+	else if( runsOwnAI() && m_rating < AI_RATING_SAVAGE )
+		budget = (budget * 4) / 5;
 	std::vector<AIVisibleEnemy> army;
 	rememberedArmy( &army );
 	const Real airFloor = doctrineAirFloor();
@@ -13786,7 +13803,7 @@ void AIPlayer::trainSurplus( Int budget )
 			(curBank > 2 * bankTarget() || (m_rating >= AI_RATING_SAVAGE && curBank > 1500)) &&
 			!(TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) )
 	{
-		const Int highDepth = (m_rating >= AI_RATING_INSANE) ? 5 : (m_rating >= AI_RATING_SAVAGE) ? 4 : 3;
+		const Int highDepth = (m_rating >= AI_RATING_INSANE) ? 5 : (m_rating >= AI_RATING_SAVAGE) ? 4 : (m_rating >= AI_RATING_VICIOUS) ? 3 : 2;
 		depth = max( depth, highDepth );
 	}
 	if( persona )

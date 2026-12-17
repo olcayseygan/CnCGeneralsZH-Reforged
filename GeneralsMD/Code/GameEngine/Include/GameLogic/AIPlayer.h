@@ -290,7 +290,7 @@ public:
 	
 	virtual Bool computeSuperweaponTarget(const SpecialPowerTemplate *power, Coord3D *pos, Int playerNdx, Real weaponRadius); ///< Calculates best pos for weapon given radius.
 	void noteSuperweaponAim( const Coord3D *pos );	///< remember only the final target of an issued order
-	static Bool incomeBuildingDue( Real rating, Int standing, UnsignedInt frame, Bool surplus );
+	static Bool incomeBuildingDue( Real rating, Int standing, UnsignedInt frame, Bool surplus, Bool isBlackMarket = FALSE );
 
 	/** What every computer player spent this logic frame, by job, plus whichever single one cost
 		* the most.  The slow-frame report in GameLogic.cpp could only say "players 16.2ms", which is

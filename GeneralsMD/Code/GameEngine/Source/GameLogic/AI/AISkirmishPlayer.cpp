@@ -1417,11 +1417,13 @@ void AISkirmishPlayer::doTeamBuilding( void )
 			} else if (runsOwnAI() && m_rating < AI_RATING_BRUTAL) {
 				m_teamDelay = 11 * LOGICFRAMES_PER_GAME_SECOND;
 			} else if (runsOwnAI() && m_rating < AI_RATING_VICIOUS) {
-				m_teamDelay = 4 * LOGICFRAMES_PER_GAME_SECOND;
+				m_teamDelay = 6 * LOGICFRAMES_PER_GAME_SECOND;
 			} else if (runsOwnAI() && m_rating < AI_RATING_SAVAGE) {
-				m_teamDelay = 2 * LOGICFRAMES_PER_GAME_SECOND;
-			} else {
+				m_teamDelay = 3 * LOGICFRAMES_PER_GAME_SECOND;
+			} else if (runsOwnAI() && m_rating < AI_RATING_INSANE) {
 				m_teamDelay = 1 * LOGICFRAMES_PER_GAME_SECOND;
+			} else {
+				m_teamDelay = 0;
 			}
 			// Note that this timer gets shortcut when a unit or building is completed.
 		}

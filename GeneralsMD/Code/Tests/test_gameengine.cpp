@@ -28591,8 +28591,10 @@ TEST(skirmish_income_outgrows_a_busy_factory_without_a_cash_hoard)
 	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_HARD, 0, 0, FALSE ) );
 	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_HARD, 1, 300 * sec, FALSE ) );
 	CHECK( !AIPlayer::incomeBuildingDue( AI_RATING_HARD, 2, 1800 * sec, TRUE ) );
-	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_BRUTAL, 5, 420 * sec, FALSE ) );
+	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_BRUTAL, 3, 450 * sec, FALSE ) );
+	CHECK( !AIPlayer::incomeBuildingDue( AI_RATING_BRUTAL, 4, 1800 * sec, TRUE ) );
 	CHECK( AIPlayer::incomeBuildingDue( AI_RATING_INSANE, 20, 600 * sec, FALSE ) );
+	CHECK( !AIPlayer::incomeBuildingDue( AI_RATING_INSANE, 18, 1800 * sec, TRUE, TRUE ) );
 }
 
 /* The owner, 2026-12-06: every level up stands more superweapons.  The count a rating keeps rises one

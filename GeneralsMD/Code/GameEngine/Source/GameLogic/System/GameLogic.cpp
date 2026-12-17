@@ -108,6 +108,7 @@
 #include "GameLogic/Module/BattlePlanUpdate.h"
 #include "GameLogic/Module/DeliverPayloadAIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
+#include "GameLogic/Module/CollideModule.h"
 #include "GameLogic/Module/CreateModule.h"
 #include "GameLogic/Module/DestroyModule.h"
 #include "GameLogic/Module/OpenContain.h"
@@ -5626,6 +5627,19 @@ static Bool hasEnemyInSight( Object *obj )
 	 A dozer and a harvester are left alone: both have a job of their own that earns more than the
 	 crate does.  An aircraft is left alone too, because a crate cannot be claimed from the air, and
 	 so is anything that dies when it fires - a terrorist is worth more than every crate on the map. */
+/** Whether this crate's salvage collide module actually accepts `unit` (e.g. SalvageCrate's INI
+	 requires VEHICLE, so infantry cannot pick it up and must not be sent after it). */
+static Bool salvageCrateAcceptsUnit( const Object *crate, const Object *unit )
+{
+	for( BehaviorModule **m = crate->getBehaviorModules(); *m; ++m )
+	{
+		const CollideModuleInterface *collide = (*m)->getCollide();
+		if( collide != NULL && collide->isSalvageCrateCollide() )
+			return collide->wouldLikeToCollideWith( unit );
+	}
+	return FALSE;
+}
+
 static void salvageCrateCall( Object *crate )
 {
 	const Real SALVAGE_CALL_RADIUS = 150.0f;
@@ -5651,6 +5665,8 @@ static void salvageCrateCall( Object *crate )
 		if( them->isKindOf( KINDOF_DOZER ) || them->isKindOf( KINDOF_HARVESTER ) )
 			continue;
 		if( them->isContained() || them->isEffectivelyDead() || them->isNeutralControlled() )
+			continue;
+		if( !salvageCrateAcceptsUnit( crate, them ) )
 			continue;
 		AIUpdateInterface *ai = them->getAI();
 		if( ai == NULL )

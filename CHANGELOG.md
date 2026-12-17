@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Infantry no longer march onto salvage crates they cannot pick up
+
+Computer players used to send nearby infantry (Red Guards, Tank Hunters, Rebels, Rangers) onto salvage crates dropped by wrecks, even though salvage crates only accept vehicles. The infantry stood over the crates unable to claim them while stealing the pickup call from nearby vehicles. `salvageCrateCall` now checks whether the crate's collide module actually accepts the unit before sending it.
+
+Older replays with computer players may play out differently.
+
 ## Health bars show remaining health at a glance
 
 Unit health bars are back to full height with a crisp black outer frame and a dark charcoal empty slot instead of a coloured outline bleeding across the lost health. At 1080p the interior fill is now 3 pixels tall instead of a 1-pixel sliver, dark team colours (Charcoal, Forest, Navy, Indigo, Maroon, Chocolate, Teal) are lifted enough to stand out from the empty slot when player-coloured health bars are on, and a barely-alive or barely-scratched unit always keeps at least one pixel of fill or lost-health slot.

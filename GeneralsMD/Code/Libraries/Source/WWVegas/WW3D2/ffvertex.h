@@ -93,6 +93,13 @@ struct VertexStageDescription
 	FixedFunctionValue TextureTransformFlags;
 };
 
+// The float4 rows an instanced program reads per instance: the world view projection's four rows, then
+// the first three columns of the world view and of the normal transform.  An affine world and view leave
+// the world view's last column (0,0,0,1), and the program reads only the xyz of a normal's product, so
+// ten rows rebuild what the block's three matrices give, and with a mesh's five inputs stay inside
+// vs_4_0's sixteen.
+enum { INSTANCE_ROWS = 10 };
+
 struct VertexPipelineDescription
 {
 	// The flexible vertex format the draw is reading, which says whether there is a normal and
@@ -155,6 +162,12 @@ struct VertexPipelineDescription
 	// which nothing else reads, so every other program keeps its text and the block keeps its layout.
 	// Refused on an unlit or a pretransformed draw.
 	bool HemiAmbient = false;
+
+	// Drawn once per instance (DX11BackendClass::Set_Instances): the three matrices the block holds
+	// come instead from the instance stream, INSTANCE_ROWS rows of INSTANCE0 on, made on the CPU by
+	// the same products, so a position is the uninstanced one to the bit.
+	// Direct3D 11 only; refused on a pretransformed draw.
+	bool Instanced = false;
 };
 
 // Which profile the generated text is for.  The two differ in the output semantic and in how the

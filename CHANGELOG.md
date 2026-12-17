@@ -12,6 +12,8 @@ found and fixed, EA's own, not port damage.**
 
 Big team games with a thousand or more units in view were losing frames to work that never needed redoing. The line around the playable area was being measured again on every frame, every shell's scorch mark rebuilt all the marks on the ground at once, and every infantryman was asked each frame whether he was capturing a building. The line is now laid once per map, new scorches go down together half a second after the blast, and the capture check only runs for soldiers who are actually capturing something. Measured with 1,443 units fighting on Twilight Flame: average frame time fell from 12.1 to 10.6 ms, and frames over 25 ms dropped from 192 to 77. Nothing in the simulation changed, so replays and online games play out the same.
 
+Identical tanks and their parts now go to the graphics card in one batch instead of one at a time: thirty Crusaders standing under the same sun go out as a single request. In the same 1,443-unit fight the requests sent to the card fell from 78 million to 44 million and the per-object setup work from about 245,000 writes a second to 20,000. The average frame came down from 12.2 to 11.8 ms in the fight and from 7.3 to 7.0 ms with the whole crowd standing still. The picture is the same to the pixel: a unit drawn in a batch lands exactly where it would alone.
+
 ## AI Surrender toggle in lobby settings
 
 Skirmish, LAN and custom online rooms now include an **AI Surrender** checkbox (on by default). Turn it off when you want computer players to fight until every last building is destroyed instead of conceding early.

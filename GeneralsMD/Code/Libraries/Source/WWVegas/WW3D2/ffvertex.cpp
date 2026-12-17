@@ -528,6 +528,9 @@ bool VertexShader_Generate(const VertexPipelineDescription & description,
 	if (description.HemiAmbient && (!description.LightingEnabled || is_pretransformed(description.FVF))) {
 		return false;
 	}
+	if (description.Instanced && (target != VERTEX_SHADER_TARGET_D3D11 || is_pretransformed(description.FVF))) {
+		return false;
+	}
 
 	// A pre-transformed vertex has been through the transform, the lighting and the coordinate
 	// generation already: its position is in pixels, its colour is in the vertex, and D3D9 reads
@@ -716,14 +719,38 @@ bool VertexShader_Generate(const VertexPipelineDescription & description,
 		hlsl += "    float4 Specular : COLOR1;\n";
 	}
 	append_input_coordinate_sets(hlsl, coordinate_sets);
+	if (description.Instanced) {
+		for (unsigned row = 0; row < INSTANCE_ROWS; ++row) {
+			char line[64];
+			snprintf(line, sizeof(line), "    float4 InstanceRow%u : INSTANCE%u;\n", row, row);
+			hlsl += line;
+		}
+	}
 	hlsl +=
 		"};\n"
 		"\n";
 	append_output_structure(hlsl, for_d3d11);
+	// The body names the block's matrices; an instanced program points the names at its own rows.
+	if (description.Instanced) {
+		hlsl +=
+			"#define WorldViewProjection instance_world_view_projection\n"
+			"#define WorldView instance_world_view\n"
+			"#define NormalTransform instance_normal_transform\n"
+			"\n";
+	}
 	hlsl +=
 		"Output main(Input input)\n"
 		"{\n"
 		"    Output output;\n";
+	if (description.Instanced) {
+		hlsl +=
+			"    float4x4 instance_world_view_projection = float4x4(input.InstanceRow0, input.InstanceRow1,"
+			" input.InstanceRow2, input.InstanceRow3);\n"
+			"    float4x4 instance_world_view = transpose(float4x4(input.InstanceRow4, input.InstanceRow5,"
+			" input.InstanceRow6, float4(0.0, 0.0, 0.0, 1.0)));\n"
+			"    float4x4 instance_normal_transform = transpose(float4x4(input.InstanceRow7, input.InstanceRow8,"
+			" input.InstanceRow9, float4(0.0, 0.0, 0.0, 0.0)));\n";
+	}
 	hlsl += body;
 
 	// The stages that were not generated still have an output to fill, or the structure carries
@@ -798,6 +825,9 @@ std::string VertexShader_Key(const VertexPipelineDescription & description)
 	}
 	if (description.HemiAmbient) {
 		key += ":H";
+	}
+	if (description.Instanced) {
+		key += ":I";
 	}
 	return key;
 }

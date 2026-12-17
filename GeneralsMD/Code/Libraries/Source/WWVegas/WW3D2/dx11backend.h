@@ -357,6 +357,22 @@ public:
 	// pool sets it, around those systems' runs.  A draw it does not suit takes none (Fire_Look).
 	void Set_Fire_Look(bool fire);
 
+	// The indexed draws that follow are drawn once for each world (the three rows of a Matrix3D, NULL
+	// for an identity world), until Set_Instances with a count of nought.  Each instance's three
+	// matrices are made here by Upload_Vertex_Constants' products in its order, so an instance lands
+	// where the same mesh drawn alone would, to the bit, and a later pass testing depth for equality
+	// still meets it.  False, with nothing set, when the frame cannot take it (Instancing_Ready) or the
+	// device refused the buffer.  Instanced_Draw_Made says whether the last indexed draw was made: a
+	// pipeline still compiling refuses it, and the caller draws the instances one at a time instead.
+	bool Instancing_Ready() const;
+	bool Set_Instances(const float * const * worlds, unsigned count);
+	bool Instanced_Draw_Made() const { return LastIndexedDrawMade; }
+	void Instancing_Statistics(unsigned long long & draws, unsigned long long & instances) const
+	{
+		draws = InstancedDraws;
+		instances = InstancesDrawn;
+	}
+
 	// The draws that follow are an Emissive particle system's billboards, a fireball's alpha blended
 	// body: they give light, so they take neither the sun's shadow nor the smoke's shade.  Only the
 	// sorting pool sets it, around those systems' runs.
@@ -973,6 +989,22 @@ private:
 	// pass, and the skin source.  Made on the first pass.
 	bool Make_Shadow_Caster_Program();
 	void Release_Shadow_Casters();
+	// Set_Instances: how many the next indexed draws take (nought for one), their rows in a ring of
+	// INSTANCE_ROWS float4 an instance written without overwriting until it wraps, and where this
+	// draw's start.
+	unsigned InstanceCount;
+	ID3D11Buffer * InstanceRing;
+	unsigned InstanceRingCapacity;
+	unsigned InstanceRingUsed;
+	UINT InstanceRingOffset;
+	bool LastIndexedDrawMade;
+	unsigned long long InstancedDraws;
+	unsigned long long InstancesDrawn;
+	void Release_Instances();
+	// Instances are set and this draw can take them: the vertex description's Instanced.
+	bool Draws_Instanced() const;
+	bool Draw_Indexed_Once(unsigned index_count, unsigned start_index, unsigned base_vertex,
+		D3D11_PRIMITIVE_TOPOLOGY topology);
 	ID3D11VertexShader * ShadowCasterVertexShaders[3];
 	ID3D11InputLayout * ShadowCasterLayouts[3];
 	ID3D11PixelShader * ShadowCasterAlphaTest;

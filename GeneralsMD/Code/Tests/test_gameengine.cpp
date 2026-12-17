@@ -12111,6 +12111,49 @@ TEST(health_bar_colors_round_trip_through_options_ini)
 	TheWritableGlobalData = saved;
 }
 
+/** Dark team colours (Charcoal, Forest, Navy, Indigo, Maroon, Chocolate) are lifted so their
+	 health bar fill stays legible against the dark empty slot; bright colours pass through untouched. */
+TEST(health_bar_fill_color_lifts_dark_team_colors)
+{
+	const Color darkColors[] = {
+		GameMakeColor( 45, 45, 45, 255 ),		// Charcoal
+		GameMakeColor( 0, 80, 0, 255 ),			// Forest
+		GameMakeColor( 0, 40, 200, 255 ),		// Navy
+		GameMakeColor( 72, 0, 120, 255 ),		// Indigo
+		GameMakeColor( 144, 0, 48, 255 ),		// Maroon
+		GameMakeColor( 104, 56, 0, 255 ),		// Chocolate
+		GameMakeColor( 0, 104, 112, 255 ),	// Teal
+	};
+	for( size_t i = 0; i < sizeof( darkColors ) / sizeof( darkColors[0] ); ++i )
+	{
+		Color lifted = Drawable_healthBarFillColor( darkColors[i] );
+		UnsignedByte r, g, b, a;
+		GameGetColorComponents( lifted, &r, &g, &b, &a );
+		CHECK_EQ( (Int)a, 255 );
+		Real lum = 0.299f * r + 0.587f * g + 0.114f * b;
+		CHECK( lum >= 90.0f );
+	}
+
+	// bright colours keep their exact RGB
+	const Color lime = GameMakeColor( 104, 255, 0, 255 );
+	CHECK_EQ( Drawable_healthBarFillColor( lime ), lime );
+	const Color gold = GameMakeColor( 255, 220, 0, 255 );
+	CHECK_EQ( Drawable_healthBarFillColor( gold ), gold );
+}
+
+/** Living units always keep at least 1 px of fill; damaged units on wide enough bars always leave
+	 at least 1 px of empty slot so a scratch does not read as full health. */
+TEST(health_bar_fill_width_clamps_living_and_damaged)
+{
+	CHECK_EQ( Drawable_healthBarFillWidth( 40, 0.0f, 100.0f ), 0 );
+	CHECK_EQ( Drawable_healthBarFillWidth( 40, 100.0f, 100.0f ), 40 );
+	CHECK_EQ( Drawable_healthBarFillWidth( 40, 50.0f, 100.0f ), 20 );
+	// 0.1% health still shows 1 px
+	CHECK_EQ( Drawable_healthBarFillWidth( 40, 0.1f, 100.0f ), 1 );
+	// 99.9% health shows 39 px (1 px empty) so damage is visible
+	CHECK_EQ( Drawable_healthBarFillWidth( 40, 99.9f, 100.0f ), 39 );
+}
+
 /** The picture cap (GitHub #149): off with no line, so Classic draws as fast as it always did, and
 	 each level the rate the combo box names. */
 TEST(frame_rate_limit_round_trips_through_options_ini)

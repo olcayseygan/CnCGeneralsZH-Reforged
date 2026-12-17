@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Health bars show remaining health at a glance
+
+Unit health bars are back to full height with a crisp black outer frame and a dark charcoal empty slot instead of a coloured outline bleeding across the lost health. At 1080p the interior fill is now 3 pixels tall instead of a 1-pixel sliver, dark team colours (Charcoal, Forest, Navy, Indigo, Maroon, Chocolate, Teal) are lifted enough to stand out from the empty slot when player-coloured health bars are on, and a barely-alive or barely-scratched unit always keeps at least one pixel of fill or lost-health slot.
+
 ## Every difficulty rung plays in its own league
 
 Easy, Medium, Hard, Brutal, Vicious, Savage and Insane now sit much further apart without handing the computer free income—unless you turn on the Extreme AI lobby option, every player and AI banks the exact same 100% of what they gather. Previously, Medium kept up with Hard's factories and emergency counter-production while Insane spent its opening money on extra Dozers, early turrets and a third Supply Center before building a War Factory—so two Mediums routinely overwhelmed an Insane seat. Easy and Medium now play with realistic pauses between production clicks, smaller bases and no late-game passive income spam; Hard builds a steady two-dock economy and counter-army; and Brutal through Insane unlock focus fire, individual unit retreat, faster multi-factory scaling (up to 8 factories and 6 Dozers), map-wide expansion and zero-idle production, while keeping their opening disciplined until the first War Factory stands.

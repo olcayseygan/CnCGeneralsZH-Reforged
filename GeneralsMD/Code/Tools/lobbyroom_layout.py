@@ -249,6 +249,8 @@ RETIRED_HIDDEN_MAP_BOX = "CheckBoxStartShrouded"
 # Extreme AI (the computer players' bonus income, off by default), cloned from the regrow box and put
 # after it; GameInfo's ExtremeAI.
 EXTREME_AI = ("CheckBoxExtremeAI", "GUI:ExtremeAI", "TOOLTIP:ExtremeAI")
+# AI Surrender (on by default, AS=0 when off), cloned from Extreme AI and put after it.
+AI_SURRENDER = ("CheckBoxAISurrender", "GUI:AISurrender", "TOOLTIP:AISurrender")
 # The Captain box (CP in the options string, docs/plans/CAPTAIN-MODE.md in the wrapper) sat after Extreme AI
 # in the network rooms until the owner made One Flag a mode of the Create Game question on 2026-12-06.
 RETIRED_CAPTAIN_BOX = "CheckBoxCaptain"
@@ -276,18 +278,18 @@ KOTH_TARGET_TEXT, KOTH_TARGET_TOOLTIP = "GUI:KothTargetLabel", "TOOLTIP:KothTarg
 KOTH_TIME = ("LabelKothTime", "ComboBoxKothTime")
 KOTH_TIME_TEXT, KOTH_TIME_TOOLTIP = "GUI:KothTimeLabel", "TOOLTIP:KothTime"
 SKIRMISH_GRID = [[GAME_SPEED_DROPDOWN], [CASH, PILE], [TECH, SUPERWEAPONS], [INCOME, UNIT_LIMIT],
-                 [DAY_NIGHT[0], SUPPLY_REGROW[0], EXTREME_AI[0]]]
+                 [DAY_NIGHT[0], SUPPLY_REGROW[0]], [EXTREME_AI[0], AI_SURRENDER[0]]]
 NETWORK_GRID = [[GAME_SPEED_DROPDOWN, CASH], [PEACE, PILE], [TECH, SUPERWEAPONS], [INCOME, UNIT_LIMIT]]
-LAN_GRID = NETWORK_GRID + [[DAY_NIGHT[0], "CheckBoxProRules"], [SUPPLY_REGROW[0], EXTREME_AI[0]]]
+LAN_GRID = NETWORK_GRID + [[DAY_NIGHT[0], "CheckBoxProRules", SUPPLY_REGROW[0]], [EXTREME_AI[0], AI_SURRENDER[0]]]
 GAMESPY_GRID = NETWORK_GRID + [[DAY_NIGHT[0], "CheckBoxProRules", SUPPLY_REGROW[0]],
-                               ["CheckBoxUseStats", "CheckBoxLimitArmies", EXTREME_AI[0]]]
+                               ["CheckBoxUseStats", "CheckBoxLimitArmies", EXTREME_AI[0], AI_SURRENDER[0]]]
 # the touch RULES page, four cells a row (GUIUtil.cpp's RULE_TOUCH_*); game speed's keys take two
 TOUCH_SKIRMISH_RULES = [[GAME_SPEED_DROPDOWN, CASH, PILE], [TECH, SUPERWEAPONS, INCOME, UNIT_LIMIT],
-                        [DAY_NIGHT[0], SUPPLY_REGROW[0], EXTREME_AI[0]]]
+                        [DAY_NIGHT[0], SUPPLY_REGROW[0], EXTREME_AI[0], AI_SURRENDER[0]]]
 TOUCH_NETWORK_RULES = [[GAME_SPEED_DROPDOWN, CASH, PEACE], [PILE, TECH, SUPERWEAPONS, INCOME],
                        [UNIT_LIMIT, DAY_NIGHT[0], "CheckBoxProRules", SUPPLY_REGROW[0]]]
-TOUCH_LAN_RULES = TOUCH_NETWORK_RULES + [[EXTREME_AI[0]]]
-TOUCH_GAMESPY_RULES = TOUCH_NETWORK_RULES + [["CheckBoxUseStats", "CheckBoxLimitArmies", EXTREME_AI[0]]]
+TOUCH_LAN_RULES = TOUCH_NETWORK_RULES + [[EXTREME_AI[0], AI_SURRENDER[0]]]
+TOUCH_GAMESPY_RULES = TOUCH_NETWORK_RULES + [["CheckBoxUseStats", "CheckBoxLimitArmies", EXTREME_AI[0], AI_SURRENDER[0]]]
 
 ROOMS = {
     "SkirmishGameOptionsMenu": dict(container="SubParent", rule="Line", title="StaticTextTitle",
@@ -864,6 +866,7 @@ def build(layout, menu):
     add_check_box(layout, menu, DAY_NIGHT)
     add_check_box(layout, menu, SUPPLY_REGROW, after=DAY_NIGHT[0])
     add_check_box(layout, menu, EXTREME_AI, after=SUPPLY_REGROW[0])
+    add_check_box(layout, menu, AI_SURRENDER, after=EXTREME_AI[0])
     remove(layout, (RETIRED_UNIT_LIMIT_BOX, RETIRED_CAPTAIN_BOX, RETIRED_SMALL_MAP_BOX))
     add_direct_strike_rules(layout, menu)
     add_hidden_combo_row(layout, menu, AOD_LEVEL, AOD_LEVEL_TEXT, AOD_LEVEL_TOOLTIP)

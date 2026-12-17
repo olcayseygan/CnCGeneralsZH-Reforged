@@ -1603,6 +1603,14 @@ TOOLTIP:ExtremeAI
 "Computer players earn bonus income."
 END
 
+GUI:AISurrender
+"AI Surrender"
+END
+
+TOOLTIP:AISurrender
+"Computer players surrender when decisively beaten. Turn off to fight until every building is destroyed."
+END
+
 GUI:Captain
 "One Flag"
 END

@@ -16059,6 +16059,14 @@ TOOLTIP:ExtremeAI
 "Bilgisayar oyuncuları ek gelir kazanır."
 END
 
+GUI:AISurrender
+"YZ Teslimiyeti"
+END
+
+TOOLTIP:AISurrender
+"Bilgisayar oyuncuları kesin yenilgide teslim olur. Son binaya kadar savaşmak için kapatın."
+END
+
 GUI:Captain
 "Tek Bayrak"
 END

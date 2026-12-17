@@ -416,6 +416,7 @@ void LANAPI::OnGameStart( void )
       pref.setInt( "DayNight", m_currentGame->getDayNight() ? 1 : 0 );
       pref.setInt( "SupplyRegrow", m_currentGame->getSupplyRegrow() ? 1 : 0 );
       pref.setInt( "ExtremeAI", m_currentGame->getExtremeAI() ? 1 : 0 );
+      pref.setInt( "AISurrender", m_currentGame->getAISurrender() ? 1 : 0 );
       pref.setInt( "AodLevel", m_currentGame->getAodLevel() );
       pref.setInt( "IncomeSharing", m_currentGame->getIncomeSharing() );
       pref.setInt( "TechRespawn", m_currentGame->getTechRespawn() );

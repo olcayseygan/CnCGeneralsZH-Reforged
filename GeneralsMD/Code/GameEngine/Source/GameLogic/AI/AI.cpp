@@ -3275,6 +3275,12 @@ Real aiFramesToKill( Real targetHealth, const AIShotPattern &shots )
 
 	if( shots.m_damagePerShot <= 0.0f || targetHealth <= 0.0f )
 		return AI_CANNOT_KILL;
+	// Past a billion shots the count below wraps negative and reads as one shot: the Troop Crawler's 0.00001
+	// placeholder "killed" a 200,000 health scripted Humvee in 20 frames, and that one figure put the scale of
+	// every threat on a China against America map at a quarter of its worth (class rate K 35.6, 153.4 without)
+	const Real MOST_SHOTS = 1.0e9f;
+	if( targetHealth > MOST_SHOTS * shots.m_damagePerShot )
+		return AI_CANNOT_KILL;
 
 	Int shotsNeeded = (Int)ceilf( targetHealth / shots.m_damagePerShot - OVERKILL_TOLERANCE );
 	if( shotsNeeded < 1 )

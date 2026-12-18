@@ -96,6 +96,7 @@
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/OpenContain.h"			// a seat's own shoot-out flag, asked before a rider exists
 #include "GameLogic/Module/TransportContain.h"	// ... and a template's hold, before one exists
+#include "GameLogic/Module/OverlordContain.h"	// ... and the turret an Avenger is born carrying
 #include "GameLogic/Module/JetAIUpdate.h"		// a Comanche is a jet with no runway
 #include "GameLogic/Module/CleanupHazardUpdate.h"	// an Ambulance out cleaning is left to it
 #include "GameLogic/Module/ParticleUplinkCannonUpdate.h"	// driving the beam
@@ -143,7 +144,12 @@ static void aiOrderMove( AIUpdateInterface *ai, const Coord3D *pos )
 	* A stealthed unit nobody has detected is unknown to anyone but its own side, wherever it stands:
 	* a hidden Burton walking into the base drew the whole army after him (issue #64).  The rule is the
 	* one PartitionFilterStealthedAndUndetected applies to a unit choosing its target, bomb trucks
-	* included: one disguised as the observer's enemy is seen, one dressed as his friend is not. */
+	* included: one disguised as the observer's enemy is seen, one dressed as his friend is not.
+	*
+	* Nor is anything of someone else's that nothing may shoot (KINDOF_UNATTACKABLE, which WeaponSet refuses as
+	* a target): the Supply Drop Zone's cargo plane, the Artillery Barrage's cannon, an Aurora's gas cloud.  The
+	* drop zone plane keeps CAN_ATTACK from retail, so every pass over a GLA base read as an intruder, and three
+	* Medium GLA seats in one 7v1 bought 33, 34 and 15 Battle Buses against it that stood at home all match. */
 static Bool observerKnowsAbout( const Object *obj, Int observerNdx )
 {
 	if( obj == NULL )
@@ -152,9 +158,11 @@ static Bool observerKnowsAbout( const Object *obj, Int observerNdx )
 		return TRUE;
 	if( obj->isUnknownTo( observerNdx ) )
 		return FALSE;
+	const Player *observer = ThePlayerList->getNthPlayer( observerNdx );
+	if( obj->isKindOf( KINDOF_UNATTACKABLE ) && observer->getRelationship( obj->getTeam() ) != ALLIES )
+		return FALSE;
 	if( !obj->testStatus( OBJECT_STATUS_STEALTHED ) || obj->testStatus( OBJECT_STATUS_DETECTED ) )
 		return TRUE;
-	const Player *observer = ThePlayerList->getNthPlayer( observerNdx );
 	if( observer->getRelationship( obj->getTeam() ) == ALLIES )
 		return TRUE;
 	if( !obj->isKindOf( KINDOF_DISGUISER ) )
@@ -2868,6 +2876,10 @@ Bool AIPlayer::isLocationSafe(const Coord3D *pos, const ThingTemplate *tthing )
 	if (runsOwnAI() && !(TheApocalypseDirector != NULL && TheApocalypseDirector->isActive()) &&
 			!(TheDirectStrikeDirector != NULL && TheDirectStrikeDirector->isActive()))
 		filters[numFilters++] = &filterInert;
+	// Nor anything no gun may aim at: the Supply Drop Zone's cargo plane flies over a base every two minutes
+	PartitionFilterRejectByKindOf filterUnattackable(MAKE_KINDOF_MASK(KINDOF_UNATTACKABLE), KINDOFMASK_NONE);
+	if (runsOwnAI())
+		filters[numFilters++] = &filterUnattackable;
 	filters[numFilters] = NULL;
 
 	Object *enemy = ThePartitionManager->getClosestObject(  pos, radius, FROM_BOUNDINGSPHERE_2D, filters );
@@ -4108,6 +4120,12 @@ static Bool shotPatternAgainst( const WeaponTemplate *weapon, const ThingTemplat
 		out->m_damagePerShot = target->isKindOf( KINDOF_VEHICLE ) ? armor.adjustDamage( type, targetHealth ) : 0.0f;	// the vehicle leaves the fight in one hit
 	else if( type == DAMAGE_HEALING || !IsHealthDamagingDamage( type ) )
 		out->m_damagePerShot = 0.0f;
+	// A placeholder under one hit point a shot (the Battle Bus's 0.0001, the Humvee's and the Avenger's air
+	// dummies, the Troop Crawler's) only lets its carrier aim; what fires is the riders.  Read as a gun, an empty
+	// Battle Bus "killed" any aircraft that could not shoot back, scored as well as a Quad Cannon and won the
+	// tie as the dearer: a Demo GLA bought 34 of them against a cargo plane.
+	else if( weapon->getPrimaryDamage( bonus ) < 1.0f )
+		out->m_damagePerShot = 0.0f;
 	else
 		out->m_damagePerShot = armor.adjustDamage( type, weapon->getPrimaryDamage( bonus ) );
 
@@ -4155,11 +4173,39 @@ static Bool isManualSlot( const WeaponTemplateSet *set, Int slot )
 	return set != NULL && (set->getNthCommandSourceMask( (WeaponSlotType)slot ) & (1 << CMD_FROM_AI)) == 0;
 }
 
+/** A gun a vehicle is born carrying and never lets go of fights for it: the Avenger's laser turret, whose air
+	* weapon on the hull is a placeholder (OverlordContain's PayloadTemplateName).  Riders who climb out are units of
+	* their own, counted where they stand: credited to the Troop Crawler as well, they made the China AI send 230
+	* lone hunters at a turtle where it had sent 16. */
+static Real bornGunFramesToKill( const ThingTemplate *carrier, const ThingTemplate *target, Real health, Bool manual )
+{
+	Real best = AI_CANNOT_KILL;
+	const ModuleInfo &modules = carrier->getBehaviorModuleInfo();
+	for( Int m = 0; m < modules.getCount(); ++m )
+	{
+		if( modules.getNthName( m ).compare( "OverlordContain" ) != 0 )
+			continue;
+		const TemplateNameList &payload = ((const OverlordContainModuleData *)modules.getNthData( m ))->m_payloadTemplateNameData;
+		for( size_t r = 0; r < payload.size(); ++r )
+		{
+			const ThingTemplate *gun = TheThingFactory->findTemplate( payload[ r ] );
+			if( gun == NULL || gun->getWeaponTemplateSets().empty() )
+				continue;
+			const Real frames = computeSetFramesToKill( gun->findWeaponTemplateSet( WeaponSetFlags() ), target, health, manual );
+			if( frames >= 0.0f && (best < 0.0f || frames < best) )
+				best = frames;
+		}
+	}
+	return best;
+}
+
 static Real computeTemplateFramesToKill( const ThingTemplate *attacker, const ThingTemplate *target, Real health, Bool manual )
 {
+	const Real born = bornGunFramesToKill( attacker, target, health, manual );
 	if( attacker->getWeaponTemplateSets().empty() )
-		return AI_CANNOT_KILL;			// a dozer, a supply truck: the data gives it nothing to shoot with
-	return computeSetFramesToKill( attacker->findWeaponTemplateSet( WeaponSetFlags() ), target, health, manual );
+		return born;			// a dozer, a supply truck: the data gives it nothing to shoot with
+	const Real own = computeSetFramesToKill( attacker->findWeaponTemplateSet( WeaponSetFlags() ), target, health, manual );
+	return born >= 0.0f && (own < 0.0f || born < own) ? born : own;
 }
 
 /** ... with one of its weapon sets, the one an upgrade or a veterancy switched it to.  manual FALSE leaves out
@@ -13016,13 +13062,16 @@ void AIPlayer::defendHome( void )
 		{
 			if( isMedDef && medTrained >= 1 )
 				break;
-			// the kind with the most of its worth still unanswered, the first seen of two alike
+			// A squatter gets what it is worth and no more: the bank is for the match, which is still on.  Nor
+			// does a raid get more than the odds the guard is sent at it with (DEFEND_ODDS): with no stop, three
+			// Medium GLA seats kept training against one intruder for the whole match, 82 Battle Buses between them.
+			// The kind with the most of that still unanswered, the first seen of two alike.
+			const Real enough = squatter ? getSkillProfile()->m_baseWatchOdds : aiRatingLerp( m_rating, DEFEND_ODDS );
 			size_t kind = 0;
 			for( size_t k = 1; k < army.size(); ++k )
-				if( army[ k ].m_weight - answered[ k ] > army[ kind ].m_weight - answered[ kind ] )
+				if( army[ k ].m_weight * enough - answered[ k ] > army[ kind ].m_weight * enough - answered[ kind ] )
 					kind = k;
-			// a squatter gets what it is worth and no more: the bank is for the match, which is still on
-			if( squatter && answered[ kind ] >= army[ kind ].m_weight * getSkillProfile()->m_baseWatchOdds )
+			if( answered[ kind ] >= army[ kind ].m_weight * enough )
 				break;
 			Real score = 0.0f;
 			const Bool armor = army[ kind ].m_template->isKindOf( KINDOF_VEHICLE ) && !army[ kind ].m_template->isKindOf( KINDOF_AIRCRAFT );
@@ -14597,6 +14646,12 @@ static Real doctrineEdge( const ThingTemplate *mine, const ThingTemplate *theirs
 		templateMaxHealth( mine ) / templateMaxHealth( theirs ) * doctrineVeterancy( mine ) / doctrineVeterancy( theirs );
 	const Real myKill = templateFramesToKill( mine, theirs );
 	const Real theirKill = templateFramesToKill( theirs, theirs );
+	// A copy that cannot kill its own kind is no copy in a fight: the Tank General's nearest to a Nuke Cannon is
+	// an empty Troop Crawler.  Its placeholder gun used to "kill" one in months, which made the Nuke Cannon China's
+	// signature by accident; read as no gun it lost the place, and the China AI built 7 of them against a turtle
+	// where it had built 25, and shelled nothing (seed 7, 2026-12-18).
+	if( myKill > 0.0f && theirKill <= 0.0f )
+		return DOCTRINE_UNIQUE_EDGE;
 	if( myKill > 0.0f && theirKill > 0.0f )
 		edge *= theirKill / myKill;
 	return edge;
@@ -16418,7 +16473,7 @@ static Object *enemyWithin( Player *player, const Coord3D *pos, Real radius )
 	// a man or a vehicle: the first version filled a farmhouse at home for an enemy Bunker standing near it
 	// from the second minute, and others for an Inferno Cannon's shell and a pool of toxin
 	for( Object *obj = around->first(); obj; obj = around->next() )
-		if( obj->isKindOf( KINDOF_INFANTRY ) || obj->isKindOf( KINDOF_VEHICLE ) )
+		if( (obj->isKindOf( KINDOF_INFANTRY ) || obj->isKindOf( KINDOF_VEHICLE )) && !obj->isKindOf( KINDOF_UNATTACKABLE ) )
 			return obj;
 	return NULL;
 }
@@ -25262,7 +25317,9 @@ static Object *lastShooter( const Object *obj, const Player *player, UnsignedInt
 	if( body == NULL || !aiRecentlyHit( body->getLastDamageTimestamp(), now, window ) )
 		return NULL;
 	Object *shooter = TheGameLogic->findObjectByID( body->getLastDamageInfo()->in.m_sourceID );
+	// nor the Artillery Barrage's cannon or anything else no gun may answer
 	if( shooter == NULL || shooter->isEffectivelyDead() || shooter->isKindOf( KINDOF_PROJECTILE ) || gunCarrier( shooter )->isKindOf( KINDOF_AIRCRAFT ) ||
+			gunCarrier( shooter )->isKindOf( KINDOF_UNATTACKABLE ) ||
 			shooter->isKindOf( KINDOF_FS_SUPERWEAPON ) || shooter->isKindOf( KINDOF_MINE ) || player->getRelationship( shooter->getTeam() ) != ENEMIES )
 		return NULL;
 	return groundAttackRange( shooter ) > 0.0f ? shooter : NULL;

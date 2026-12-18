@@ -22094,6 +22094,14 @@ TEST(frames_to_kill_counts_shots_delays_and_reloads)
 	AIShotPattern harmless;
 	harmless.m_delayFrames = 30.0f;
 	CHECK_EQ( AI_CANNOT_KILL, aiFramesToKill( 480.0f, harmless ) );
+
+	// a placeholder gun never kills either: TroopCrawlerAssault does 0.00001 a shot, and against a
+	// 200,000 health scripted Humvee the shot count wrapped past an Int and read as a single shot, 20 frames
+	AIShotPattern placeholder;
+	placeholder.m_damagePerShot = 0.00001f;
+	placeholder.m_delayFrames = 20.0f;
+	CHECK_EQ( AI_CANNOT_KILL, aiFramesToKill( 200000.0f, placeholder ) );
+	CHECK_EQ( AI_CANNOT_KILL, aiFramesToKill( 100000.0f, placeholder ) );
 }
 
 

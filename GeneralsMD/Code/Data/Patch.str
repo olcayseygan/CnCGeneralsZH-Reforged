@@ -7487,7 +7487,7 @@ GUI:RuleBadgeDayNight
 END
 
 GUI:RuleBadgeExtremeAI
-"Extreme AI"
+"AI Bonus Income"
 END
 
 GUI:RuleBadgeNoSurrender

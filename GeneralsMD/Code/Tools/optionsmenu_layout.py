@@ -233,6 +233,8 @@ GROUP_LAYOUT = [
             combo("Bloom", "LabelBloom", "ComboBoxBloom"),
             combo("WaterStyle", "LabelWaterStyle", "ComboBoxWaterStyle"),
             combo("Smoke", "LabelSmoke", "ComboBoxSmoke"),
+            # toxin and radiation clouds, hidden for the Quality slider alone until the owner asked for it back (2026-12-18)
+            combo("CloudStyle", "LabelCloudStyle", "ComboBoxCloudStyle"),
             combo("ParticleCap", "LabelParticleCap", "ComboBoxParticleCap"),
             check("Weather", "CheckWeather"),
             check("Ragdoll", "CheckRagdoll"),
@@ -377,8 +379,6 @@ HIDDEN_MODELS = [
     ("PageGraphics", "CheckDebrisTrails"),
     ("PageGraphics", "CheckParticleBounce"),
     ("PageGraphics", "CheckSmokeFireLighting"),
-    ("PageGraphics", "LabelCloudStyle"),
-    ("PageGraphics", "ComboBoxCloudStyle"),
     ("PageGraphics", "CheckExtraAnimations"),
     ("PageGraphics", "CheckWaterFoam"),
     ("PageGraphics", "CheckWaterSplashes"),
@@ -395,7 +395,7 @@ MERGED_MODELS = [
     "CheckHemiAmbient", "CheckInternalHdr", "CheckTeamGlow",
     "CheckGroundLighting", "CheckTreeSway", "CheckNoDynamicLOD",
     "CheckFullDetailAtDistance", "CheckDebrisTrails", "CheckParticleBounce",
-    "CheckSmokeFireLighting", "ComboBoxCloudStyle", "CheckExtraAnimations",
+    "CheckSmokeFireLighting", "CheckExtraAnimations",
     "CheckWaterFoam", "CheckWaterSplashes",
 ]
 
@@ -1028,10 +1028,10 @@ def selfcheck():
     # Readout and Alternate Mouse (2026-11-28), Ally Cameras, Skip Intro and Skip Cutscenes (2026-11-29),
     # No AI Content (2026-12-01), the touch controls' Map Drag Speed (2026-12-05) and Target Markers
     # (2026-12-07), Announcer (2026-12-08), the phone's Touch Layout (2026-12-11), Screen Flashes
-    # (2026-12-12), Squad Builds (2026-12-12), less the two 45 degree snap boxes that Ctrl
-    # replaced (GitHub #292, #300)
-    if len(stems) != 111:
-        problems.append("%d settings on the screen, expected 111" % len(stems))
+    # (2026-12-12), Squad Builds (2026-12-12), Toxin Clouds back on the page (2026-12-18), less the
+    # two 45 degree snap boxes that Ctrl replaced (GitHub #292, #300)
+    if len(stems) != 112:
+        problems.append("%d settings on the screen, expected 112" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

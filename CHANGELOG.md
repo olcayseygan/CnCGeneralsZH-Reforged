@@ -8,6 +8,16 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Every graphics and interface setting shows its own shot from the game
+
+The picture pane beside the Options rows had a real shot for some settings, a drawing for others and nothing for many, and several shots were borrowed: Texture Resolution, HD Textures and Detailed Models all showed one infantry close-up, and Smoke the same toxin hill as the Look switch. Every setting on Graphics and Interface now shows its values in shots taken inside the game, each from a scene no other setting uses, 104 pictures in all; only Texture Filtering is left without one, since it barely changes the picture. Ragdoll Deaths shows a Ranger squad cut down by Battlemasters, Battle Marks a field shelled by seven kinds of gun, Damage Numbers red figures rising off a GLA Palace, Hit Flash a Command Center turning red under Gattling fire.
+
+Toxin Clouds is back on the Graphics page, under Smoke: Volumetric makes anthrax and radiation clouds roll and drift, Classic keeps the old puffs. Since the new Options screen only the Quality track could reach it, at Medium and above.
+
+With a list open, sliding over its entries swapped the picture to whichever setting lay under the list. The pane now stays on the setting you opened, and the open list is solid black, so the box underneath no longer shows through it.
+
+Menu Transition Speed did nothing on the main menu, because the new menu opened its lists and panels in a single frame. Solo Play, Load and the side, Challenge and Mods panels now come up out of black: a third of a second at 100%, 1.3 seconds at 25%, a twentieth at 400%.
+
 ## Huge armies on screen stutter less
 
 Big team games with a thousand or more units in view were losing frames to work that never needed redoing. The line around the playable area was being measured again on every frame, every shell's scorch mark rebuilt all the marks on the ground at once, and every infantryman was asked each frame whether he was capturing a building. The line is now laid once per map, new scorches go down together half a second after the blast, and the capture check only runs for soldiers who are actually capturing something. Measured with 1,443 units fighting on Twilight Flame: average frame time fell from 12.1 to 10.6 ms, and frames over 25 ms dropped from 192 to 77. Nothing in the simulation changed, so replays and online games play out the same.

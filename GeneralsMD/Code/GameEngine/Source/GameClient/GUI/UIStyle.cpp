@@ -2535,7 +2535,10 @@ void setMenuListBox( GameWindow *listBox )
 {
 	if( listBox == NULL )
 		return;
-	const Color ground = black( 235 );
+	// a combo's open list hangs over the rows below it, and their words showed through a 235 ground
+	GameWindow *owner = listBox->winGetParent();
+	const Bool dropped = owner && BitTest( owner->winGetStyle(), GWS_COMBO_BOX );
+	const Color ground = black( dropped ? 255 : 235 );
 	const Color picked = withAlpha( EDGE, 90 );
 	GadgetListBoxSetColors( listBox,
 		ground, EDGE, picked, EDGE_LIT,

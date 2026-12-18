@@ -1231,7 +1231,7 @@ static void fillCatalogWidgets( void )
 		}
 		if (strcmp(def.iniKey, "CloudStyle") == 0)
 		{
-			// CloudStyle is a hidden preset-driven model; keep it hidden, disable when unsupported.
+			// greyed where the renderer cannot roll the clouds
 			const Bool supported = HazardCloud::Supported();
 			widget->winEnable(supported);
 			if (!supported) continue;
@@ -2920,7 +2920,7 @@ namespace
 		"CheckHemiAmbient", "CheckInternalHdr", "CheckTeamGlow",
 		"CheckGroundLighting", "CheckTreeSway", "CheckNoDynamicLOD",
 		"CheckFullDetailAtDistance", "CheckDebrisTrails", "CheckParticleBounce",
-		"CheckSmokeFireLighting", "ComboBoxCloudStyle", "CheckExtraAnimations",
+		"CheckSmokeFireLighting", "CheckExtraAnimations",
 		"CheckWaterFoam", "CheckWaterSplashes",
 	};
 
@@ -3279,6 +3279,15 @@ static Int lookValueOf( GameWindow *control )
 	if( BitTest( control->winGetStyle(), GWS_HORZ_SLIDER | GWS_VERT_SLIDER ) )
 		return GadgetSliderGetPosition( control );
 	return -1;
+}
+
+/// whether the row is a list hanging open
+static Bool lookListOpen( const LookItem &item )
+{
+	if( item.control == NULL || !BitTest( item.control->winGetStyle(), GWS_COMBO_BOX ) )
+		return FALSE;
+	GameWindow *list = GadgetComboBoxGetListBox( item.control );
+	return list != NULL && !list->winIsHidden();
 }
 
 /// a combo's entry in words
@@ -5195,7 +5204,7 @@ static Int lookPaneHead( const char *key, const UnicodeString &arg, Int y )
 // The pane's pictures: what a row changes, one frame a value, the value in use framed green.  Every
 // frame is a still from the game where one ships, the mapped image OptPreview_<Stem>_<value> (a check's
 // 0 or 1, a list's entry, a slider's two ends).  The stills are shots of the game, so they ship vendored
-// outside the repository (experiments/proofs/2026-11-27/options-previews/ in the wrapper lists them);
+// outside the repository (experiments/proofs/2026-12-18/options-previews/ in the wrapper lists them);
 // while one is missing its frame is left out, and with none the pane says what it said before.  The
 // rows that place the interface or mark units are drawn here from the game's own rects until their
 // stills ship.
@@ -5639,17 +5648,8 @@ static Bool lookCollectShots( const AsciiString &stem, const LookItem *item, std
 	for( Int v = 0; v < (Int)values.size(); ++v )
 	{
 		AsciiString name;
-		if( stem == "ParticleCap" )
-		{
-			// Shipped stills are 100 (Low) and 5000 (High/Ultra): show Low vs Ultra (or High)
-			if( values[ v ].value == 0 )
-				name = "OptPreview_ParticleCap_100";
-			else if( values[ v ].value == (Int)values.size() - 1 )
-				name = "OptPreview_ParticleCap_5000";
-		}
-		else
-			name.format( "OptPreview_%s_%d", stem.str(), values[ v ].value );
-		values[ v ].image = !name.isEmpty() && TheMappedImageCollection ? TheMappedImageCollection->findImageByName( name ) : NULL;
+		name.format( "OptPreview_%s_%d", stem.str(), values[ v ].value );
+		values[ v ].image = TheMappedImageCollection ? TheMappedImageCollection->findImageByName( name ) : NULL;
 		if( values[ v ].image == NULL && TouchUI_enabled() && TheMappedImageCollection && control && v == (Int)values.size() - 1
 			&& BitTest( control->winGetStyle(), GWS_HORZ_SLIDER | GWS_VERT_SLIDER ) )
 			if( const GraphicsQualityRow *row = findGraphicsQualityRow( lookShortName( control ).str() ) )
@@ -6080,6 +6080,7 @@ static void lookFrameDraw( GameWindow *window, WinInstanceData *instData )
 	mouse.x = mouse.y = -1;
 	if( pointing )
 		mouse = TheMouse->getMouseStatus()->pos;
+	// a row whose list hangs open keeps the pane: its entries lie over the rows below it
 	Int hitPage = -1, hit = -1;
 	if( s_lookSearching )
 	{
@@ -6088,11 +6089,16 @@ static void lookFrameDraw( GameWindow *window, WinInstanceData *instData )
 			const Int mp = s_lookSearchMatches[ m ].page;
 			const Int mi = s_lookSearchMatches[ m ].index;
 			const LookItem &item = s_lookPage[ mp ].items[ mi ];
-			if( !item.window->winIsHidden() && item.window->winPointInWindow( mouse.x, mouse.y ) )
+			if( item.window->winIsHidden() )
+				continue;
+			const Bool open = lookListOpen( item );
+			if( open || item.window->winPointInWindow( mouse.x, mouse.y ) )
 			{
 				hitPage = mp;
 				hit = mi;
 			}
+			if( open )
+				break;
 		}
 	}
 	else
@@ -6101,11 +6107,16 @@ static void lookFrameDraw( GameWindow *window, WinInstanceData *instData )
 		for( Int i = 0; i < (Int)p.items.size(); ++i )
 		{
 			const LookItem &item = p.items[ i ];
-			if( ( item.kind == LOOK_ROW || item.kind == LOOK_FADER ) && !item.window->winIsHidden() && item.window->winPointInWindow( mouse.x, mouse.y ) )
+			if( ( item.kind != LOOK_ROW && item.kind != LOOK_FADER ) || item.window->winIsHidden() )
+				continue;
+			const Bool open = lookListOpen( item );
+			if( open || item.window->winPointInWindow( mouse.x, mouse.y ) )
 			{
 				hitPage = s_lookShown;
 				hit = i;
 			}
+			if( open )
+				break;
 		}
 	}
 	const IRegion2D look = touch ? lookRect( TOUCH_LOOK_LEFT, TOUCH_KEYS_TOP, TOUCH_LOOK_RIGHT, TOUCH_KEYS_BOTTOM )

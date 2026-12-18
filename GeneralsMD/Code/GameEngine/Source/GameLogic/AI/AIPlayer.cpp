@@ -1052,6 +1052,7 @@ void AIPlayer::queueSupplyTruck( void )
 	}
 
 	enum { WORKING_UNCOUNTED = -1 };
+	enum { GUNS_UNASKED = -1 };	///< a center's supplyCenterUnderAirGuns not asked yet
 	Int working = WORKING_UNCOUNTED;	///< what every center beside boxes wants, added up; checkForSupplyCenter changes it
 
 	/* Find the info building this. */
@@ -1081,7 +1082,6 @@ void AIPlayer::queueSupplyTruck( void )
 				// a flying gatherer is not sent back to a center under a known anti-air gun; it finds a safe one itself.
 				// Asked only for an idle one: the guns are a walk of every object on the map, and asked for every center
 				// of every computer that walk was a fifth of a 32 Insane match's tick, nearly all of it for China and GLA
-				enum { GUNS_UNASKED = -1 };
 				Int underAirGuns = GUNS_UNASKED;
 				Int curGatherers = 0;
 				// See how many harvesters we have servicing this supply src.
@@ -1175,11 +1175,19 @@ void AIPlayer::queueSupplyTruck( void )
 			Bool truckWaiting = FALSE;
 			// a center under a known anti-air gun gets no flying gatherer, idle or bought: a Hard USA bought 19
 			// Chinooks by frame 7,200 for one a Stinger Site reached, and lost 17 of them unloading there
-			Bool underAirGuns = FALSE;
-			if (center && !center->isKindOf(KINDOF_REBUILD_HOLE)) {
-				underAirGuns = supplyCenterUnderAirGuns(center);
+			// Asked only for a flying gatherer: the guns are the walk of every object on the map, and asked for every
+			// center short of gatherers it was a fourteenth of a 32 Insane match's tick, most of it for China and GLA,
+			// who fly none.  Nothing between here and either ask moves an enemy or what this player sees.
+			Int underAirGuns = GUNS_UNASKED;
+			const Bool centerStands = center && !center->isKindOf(KINDOF_REBUILD_HOLE);
+			auto askUnderAirGuns = [&]() -> Bool {
+				if (underAirGuns == GUNS_UNASKED)
+					underAirGuns = centerStands && supplyCenterUnderAirGuns(center);
+				return underAirGuns == TRUE;
+			};
+			if (centerStands) {
 				Object *idleTruck = findIdleTruck(m_player, this, center, &truckWaiting);
-				if (idleTruck && !(underAirGuns && idleTruck->isKindOf(KINDOF_AIRCRAFT))) {
+				if (idleTruck && !(idleTruck->isKindOf(KINDOF_AIRCRAFT) && askUnderAirGuns())) {
 					DEBUG_LOG(("AI GATHERER frame %d player %d sends idle '%s' %d to center %d at (%.0f,%.0f), %d of %d there\n",
 						TheGameLogic->getFrame(), m_player->getPlayerIndex(), idleTruck->getTemplate()->getName().str(), idleTruck->getID(),
 						center->getID(), center->getPosition()->x, center->getPosition()->y, max(info->getCurrentGatherers(), 0) + 1, desiredGatherers));
@@ -1226,7 +1234,7 @@ void AIPlayer::queueSupplyTruck( void )
 				Bool isSupplyTruck = tTemplate->isKindOf(KINDOF_HARVESTER) && !passengersFireFrom(tTemplate);
 				if (isSupplyTruck) {
 					Object *factory = findFactory(tTemplate, false);
-					if (factory && !(underAirGuns && tTemplate->isKindOf(KINDOF_AIRCRAFT))) {
+					if (factory && !(tTemplate->isKindOf(KINDOF_AIRCRAFT) && askUnderAirGuns())) {
 						// we can build one.
 						WorkOrder *order = newInstance(WorkOrder);
 						order->m_thing = tTemplate;
@@ -3715,6 +3723,11 @@ Object *AIPlayer::findFactory(const ThingTemplate *thing, Bool busyOK)
 Object *AIPlayer::findFactoryOnList(const ThingTemplate *thing, Bool busyOK)
 {
 	Object *busyFactory = NULL; // We prefer a factory that isn't busy.
+	// isPossibleToMakeUnit split in two: the button is each factory's own, whether the player may build it is the
+	// player's, and the walk changes neither.  Asked again of every barracks, that was prerequisites and a count of
+	// everything the player owns, as many times as he had factories for the unit
+	const ThingTemplate *askedButton = NULL;
+	Bool buttonAllowed = FALSE;
 	for( BuildListInfo *info = m_player->getBuildList(); info; info = info->getNext() )
 	{
 		Object *factory = TheGameLogic->findObjectByID( info->getObjectID() );
@@ -3738,7 +3751,15 @@ Object *AIPlayer::findFactoryOnList(const ThingTemplate *thing, Bool busyOK)
 			// If it doesn't produce, continue.
 			if (!pu) continue;
 			// if we can't create the unit do nothing
-			if( TheBuildAssistant->isPossibleToMakeUnit( factory, thing ) == FALSE )
+			const ThingTemplate *button = thing ? TheBuildAssistant->findBuildButtonTemplate( factory, thing ) : NULL;
+			if( button == NULL )
+				continue;
+			if( button != askedButton )
+			{
+				askedButton = button;
+				buttonAllowed = m_player->canBuild( button );
+			}
+			if( !buttonAllowed )
 				continue;
 			// If the factory is not busy, return it.
 			Bool busy = pu->getProductionCount()>0;
@@ -11616,7 +11637,15 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 
 	Int width, height;
 	groundGridSize( &width, &height );
-	AIGroundFlood flood( width, height, groundFloodWalkable, m_baseCenterSet ? (void *)&groundFromBase() : NULL );
+	// one flood kept for the grid and reset: built afresh, every call took and cleared two whole-map arrays, a
+	// sixth of this search in a 32 Insane match.  Nothing placeNear calls places again while this one walks
+	void *const fromBase = m_baseCenterSet ? (void *)&groundFromBase() : NULL;
+	static std::unique_ptr<AIGroundFlood> keptFlood;
+	if( keptFlood == NULL || !keptFlood->isGrid( width, height ) )
+		keptFlood.reset( new AIGroundFlood( width, height, groundFloodWalkable, fromBase ) );
+	else
+		keptFlood->reset( groundFloodWalkable, fromBase );
+	AIGroundFlood &flood = *keptFlood;
 	flood.setMaxDistance( maxDistance );
 	flood.addSource( origin.x, origin.y );
 

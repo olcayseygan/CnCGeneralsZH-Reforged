@@ -22,6 +22,8 @@ The Chinooks were still the biggest single cost after that, because a Chinook we
 
 Then came the computer's own bookkeeping, a quarter of the tick spent deciding what to train next. Each computer walked every object on the map once a frame to find its own units, asked each of its buildings for its production queue by searching every part of it, and weighed the same supply centers against each other once per center. It now reads its own units from its own teams, a building remembers where its queue is, and the sum is taken once. Three runs of the same 6 minutes of a 32 Insane match averaged 477 s against 511, a tick 38.8 ms instead of 42. Nothing about how the computers play changed: the matches end on the same frame with the same checksum, and older replays still play.
 
+A second pass took four more. China and GLA computers looked up every enemy anti-air gun on the map each time a supply center wanted gatherers, for an answer only a flying gatherer uses, and now ask only when they have one. A computer with three barracks asked three times whether it was allowed the same rifleman. Deciding whether a building is known to a player now checks the player's memory of it before walking the ground it stands on. And the search for a building spot no longer clears two map-sized grids on every try. Two runs each of the same 6 minutes of a 32 Insane match: 452 s against 468, a tick 36.6 ms instead of 38. Same frame, same checksum, same replays.
+
 ## AI Surrender toggle in lobby settings
 
 Skirmish, LAN and custom online rooms now include an **AI Surrender** checkbox (on by default). Turn it off when you want computer players to fight until every last building is destroyed instead of conceding early.

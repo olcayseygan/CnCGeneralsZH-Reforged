@@ -804,6 +804,9 @@ class AIGroundFlood
 public:
 	typedef Bool (*WalkableFunc)( Int x, Int y, void *userData );
 	AIGroundFlood( Int width, Int height, WalkableFunc walkable, void *userData );
+	/// as if newly built on the same grid, for the cost of the cells the last flood touched rather than the whole grid
+	void reset( WalkableFunc walkable, void *userData );
+	Bool isGrid( Int width, Int height ) const { return m_width == width && m_height == height; }
 	void addSource( Int x, Int y );						///< distance 0; every source goes in before the first next()
 	void setMaxDistance( Int maxDistance ) { m_max = maxDistance; }	///< nothing further is entered
 	Bool next( Int *x, Int *y, Int *distance );	///< the nearest cell not yet handed out, FALSE when none is left
@@ -817,6 +820,7 @@ private:
 	void *m_userData;
 	std::vector<UnsignedShort> m_dist;
 	std::vector<UnsignedByte> m_walk;			///< 0 not asked yet, 1 may be entered, 2 may not
+	std::vector<Int> m_touched;					///< every cell whose m_dist or m_walk left its start value, for reset()
 	std::vector<Int> m_bucket[ 4 ];
 	Int m_at;
 	Int m_cursor;

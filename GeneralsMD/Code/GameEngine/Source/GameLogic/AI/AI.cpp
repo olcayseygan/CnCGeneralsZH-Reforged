@@ -2622,6 +2622,25 @@ AIGroundFlood::AIGroundFlood( Int width, Int height, WalkableFunc walkable, void
 }
 
 //-------------------------------------------------------------------------------------------------
+void AIGroundFlood::reset( WalkableFunc walkable, void *userData )
+{
+	for( size_t i = 0; i < m_touched.size(); ++i )
+	{
+		m_dist[ m_touched[ i ] ] = AI_GROUND_UNREACHED;
+		m_walk[ m_touched[ i ] ] = 0;
+	}
+	m_touched.clear();
+	for( Int b = 0; b < 4; ++b )
+		m_bucket[ b ].clear();
+	m_walkable = walkable;
+	m_userData = userData;
+	m_at = 0;
+	m_cursor = 0;
+	m_pending = 0;
+	m_max = AI_GROUND_UNREACHED - 1;
+}
+
+//-------------------------------------------------------------------------------------------------
 void AIGroundFlood::addSource( Int x, Int y )
 {
 	if( x < 0 || y < 0 || x >= m_width || y >= m_height )
@@ -2629,6 +2648,8 @@ void AIGroundFlood::addSource( Int x, Int y )
 	const Int index = y * m_width + x;
 	if( m_dist[ index ] == 0 )
 		return;
+	if( m_dist[ index ] == AI_GROUND_UNREACHED )
+		m_touched.push_back( index );
 	m_dist[ index ] = 0;
 	m_bucket[ 0 ].push_back( index );
 	++m_pending;
@@ -2638,7 +2659,10 @@ void AIGroundFlood::addSource( Int x, Int y )
 Bool AIGroundFlood::walkable( Int x, Int y, Int index )
 {
 	if( m_walk[ index ] == 0 )
+	{
 		m_walk[ index ] = m_walkable( x, y, m_userData ) ? 1 : 2;
+		m_touched.push_back( index );
+	}
 	return m_walk[ index ] == 1;
 }
 

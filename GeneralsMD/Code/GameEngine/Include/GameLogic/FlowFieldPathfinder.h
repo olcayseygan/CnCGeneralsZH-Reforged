@@ -304,6 +304,8 @@ private:
 
 	std::array<std::vector<int32_t>, kBucketCount> scratchBuckets_;
 	std::vector<uint8_t>  scratchAllowedClusters_;
+	std::vector<uint64_t> scratchSeamSeeds_;	///< a seam expansion's old edge cells, cost in the high half, node in the low
+	std::vector<uint8_t>  scratchSeamClusters_;	///< per cluster: its directions are laid out again after a seam expansion
 	std::vector<uint32_t> scratchSmoothCells_;
 	std::vector<uint8_t>  scratchSmoothOpen_;	///< per ground cell: 1 while it is in this smoothing, else 0
 	std::vector<int32_t>  scratchLiftQueue_;
@@ -391,11 +393,15 @@ private:
 		int32_t startY,
 		PathfindLayerEnum startLayer
 	);
+	/** growFromSeam: allowedClusters are new to a laid out field, and only they are searched, from the old
+		 field's edge at its costs as they stand; nothing the field already holds is written. */
 	void runCorridorDijkstra(
 		CachedField &field,
 		const std::vector<uint8_t> &allowedClusters,
-		Bool unrestrictedFallback
+		Bool unrestrictedFallback,
+		Bool growFromSeam = FALSE
 	);
+	Bool clusterHasBridgePortal(int32_t cx, int32_t cy) const;
 	void buildDirectionsForClusters(
 		CachedField &field,
 		const std::vector<uint8_t> &clustersToUpdate,

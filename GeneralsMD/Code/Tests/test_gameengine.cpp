@@ -36214,6 +36214,29 @@ TEST(flowfield_expansion_reaches_new_start_without_whole_map)
 	CHECK(engine.ensureReachable(4, 150, LAYER_GROUND, 150, 150, LAYER_GROUND, FLOW_LOCO_VEHICLE, 2, &anchor));
 	CHECK_EQ(engine.getCacheMisses(), 1u);
 	CHECK_EQ(engine.getFullMapBuilds(), 0u);
+	// the clusters grown from the seam leave no cell with no way down to the goal
+	CHECK_EQ(engine.countStrandedCellsForTest(anchor.x, anchor.y, FLOW_LOCO_VEHICLE), 0u);
+}
+
+TEST(flowfield_expansion_reaches_a_pocket_of_a_laid_out_cluster)
+{
+	// the first field holds clusters 3..7 around the goal's (5,5); a pocket at the far edge of cluster
+	// (7,5) is walled off from them and opens only east, into clusters the field does not hold yet
+	FlowFieldEngine engine;
+	engine.initBlankForTest(160, 160);
+	for (int32_t x = 113; x < 128; ++x)
+	{
+		engine.setTestCellCost(FLOW_LOCO_VEHICLE, x, 81, FlowFieldEngine::kBlockedCost, 0);
+		engine.setTestCellCost(FLOW_LOCO_VEHICLE, x, 94, FlowFieldEngine::kBlockedCost, 0);
+	}
+	for (int32_t y = 81; y <= 94; ++y)
+		engine.setTestCellCost(FLOW_LOCO_VEHICLE, 113, y, FlowFieldEngine::kBlockedCost, 0);
+	engine.finalizeTestMap();
+
+	ICoord2D anchor = { 0, 0 };
+	CHECK(engine.ensureReachable(84, 88, LAYER_GROUND, 88, 88, LAYER_GROUND, FLOW_LOCO_VEHICLE, 0, &anchor));
+	CHECK(engine.ensureReachable(120, 88, LAYER_GROUND, 88, 88, LAYER_GROUND, FLOW_LOCO_VEHICLE, 1, &anchor));
+	CHECK_EQ(engine.getCacheMisses(), 1u);
 }
 
 TEST(flowfield_crosses_bridge_over_water)

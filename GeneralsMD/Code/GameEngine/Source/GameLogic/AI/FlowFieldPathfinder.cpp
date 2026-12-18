@@ -1892,7 +1892,8 @@ void FlowFieldEngine::invalidateAllFields()
 void FlowFieldEngine::runCorridorDijkstra(
 	CachedField &field,
 	const std::vector<uint8_t> &allowedClusters,
-	Bool unrestrictedFallback
+	Bool unrestrictedFallback,
+	Bool growFromSeam
 )
 {
 	const uint8_t loco = static_cast<uint8_t>(field.locoClass);
@@ -1903,10 +1904,10 @@ void FlowFieldEngine::runCorridorDijkstra(
 	if (goalNode < 0)
 		return;
 
-	/* Always one source, the goal, so every queued cost sits within kBucketCount of the one being
-		 settled. An expansion used to seed the edge of the old field with its smoothed costs, spread
-		 over thousands; the Dial buckets then dropped every seed more than 256 above the lowest, the
-		 new start was never reached, and the field fell back to the whole map (1245 whole-map builds
+	/* Every queued cost has to sit within kBucketCount of the one being settled. An expansion once queued
+		 the whole edge of the old field at its smoothed costs, spread over thousands, all at the start; the
+		 Dial buckets then dropped every seed more than 256 above the lowest, the new start was never
+		 reached, and the field fell back to the whole map (1245 whole-map builds
 		 in one 180-unit order and its refreshes). */
 	if (unrestrictedFallback)
 	{
@@ -1916,11 +1917,59 @@ void FlowFieldEngine::runCorridorDijkstra(
 		field.fullMapComputed = TRUE;
 		field.activeBounds = { 0, 0, width_ - 1, height_ - 1 };
 	}
-	field.integration[goalNode] = 0;
-	field.direction[goalNode] = kDirGoal;
-	scratchBuckets_[0].push_back(goalNode);
-	const uint32_t minCost = 0;
-	int32_t queuedCount = 1;
+	/* A seam expansion's sources are the old field's ground cells beside the new clusters, at their own costs.
+		 They wait in cost order and each joins the buckets when the search reaches its cost, so the queue still
+		 never holds anything kBucketCount past the cost being settled. */
+	scratchSeamSeeds_.clear();
+	size_t seedAt = 0;
+	int32_t queuedCount = 0;
+	uint32_t curCost = 0;
+	if (growFromSeam)
+	{
+		for (int32_t cy = 0; cy < clustersY_; ++cy)
+		{
+			for (int32_t cx = 0; cx < clustersX_; ++cx)
+			{
+				if (!allowedClusters[clusterIndex(cx, cy)])
+					continue;
+				const int32_t x0 = cx * kClusterSize;
+				const int32_t y0 = cy * kClusterSize;
+				const int32_t x1 = std::min<int32_t>(width_ - 1, x0 + kClusterSize - 1);
+				const int32_t y1 = std::min<int32_t>(height_ - 1, y0 + kClusterSize - 1);
+				for (int32_t y = y0; y <= y1; ++y)
+				{
+					for (int32_t x = x0; x <= x1; ++x)
+					{
+						// only the cells on the cluster's rim can touch another cluster
+						if (x != x0 && x != x1 && y != y0 && y != y1)
+							continue;
+						for (int32_t dir = 0; dir < kDirCount; ++dir)
+						{
+							const int32_t nx = x + kDx[dir];
+							const int32_t ny = y + kDy[dir];
+							if (!inBounds(nx, ny))
+								continue;
+							const int32_t nCluster = clusterIndex(nx / kClusterSize, ny / kClusterSize);
+							const int32_t nIdx = cellIndex(nx, ny);
+							if (field.clusterComputed[nCluster] && !allowedClusters[nCluster] && field.integration[nIdx] < kUnreachableCost)
+								scratchSeamSeeds_.push_back((static_cast<uint64_t>(field.integration[nIdx]) << 32) | static_cast<uint32_t>(nIdx));
+						}
+					}
+				}
+			}
+		}
+		std::sort(scratchSeamSeeds_.begin(), scratchSeamSeeds_.end());
+		scratchSeamSeeds_.erase(std::unique(scratchSeamSeeds_.begin(), scratchSeamSeeds_.end()), scratchSeamSeeds_.end());
+		if (!scratchSeamSeeds_.empty())
+			curCost = static_cast<uint32_t>(scratchSeamSeeds_[0] >> 32);
+	}
+	else
+	{
+		field.integration[goalNode] = 0;
+		field.direction[goalNode] = kDirGoal;
+		scratchBuckets_[0].push_back(goalNode);
+		queuedCount = 1;
+	}
 
 	if (unrestrictedFallback)
 	{
@@ -1931,7 +1980,8 @@ void FlowFieldEngine::runCorridorDijkstra(
 	}
 	else
 	{
-		field.clusterCount = 0;
+		if (!growFromSeam)
+			field.clusterCount = 0;
 		for (int32_t cy = 0; cy < clustersY_; ++cy)
 		{
 			for (int32_t cx = 0; cx < clustersX_; ++cx)
@@ -1972,19 +2022,29 @@ void FlowFieldEngine::runCorridorDijkstra(
 	const uint8_t *medialRow = medial_[loco].data();
 	const uint8_t *roadRow = road_.data();
 	const uint8_t *congestionRow = congestion_.empty() ? NULL : congestion_.data();
-	const uint8_t *computedRow = field.clusterComputed.data();
+	// the clusters a step may enter: the field's own, or a seam expansion's new ones alone
+	const uint8_t *computedRow = growFromSeam ? allowedClusters.data() : field.clusterComputed.data();
 	const Bool clearPenalty = (loco != FLOW_LOCO_INFANTRY);
 	uint32_t clearPenaltyOf[kClearanceWallMax];
 	for (uint32_t clr = 0; clr < kClearanceWallMax; ++clr)
 		clearPenaltyOf[clr] = (kClearancePenaltyPeak * (kClearanceWallMax - clr) * (kClearanceWallMax - clr)) / (kClearanceWallMax * kClearanceWallMax);
 
-	uint32_t curCost = minCost;
-	while (queuedCount > 0)
+	while (queuedCount > 0 || seedAt < scratchSeamSeeds_.size())
 	{
+		while (seedAt < scratchSeamSeeds_.size() && static_cast<uint32_t>(scratchSeamSeeds_[seedAt] >> 32) == curCost)
+		{
+			scratchBuckets_[curCost % kBucketCount].push_back(static_cast<int32_t>(scratchSeamSeeds_[seedAt] & 0xFFFFFFFFu));
+			++queuedCount;
+			++seedAt;
+		}
 		auto &bucket = scratchBuckets_[curCost % kBucketCount];
 		if (bucket.empty())
 		{
-			++curCost;
+			// nothing queued at all: straight on to the next seed's cost
+			if (queuedCount == 0)
+				curCost = static_cast<uint32_t>(scratchSeamSeeds_[seedAt] >> 32);
+			else
+				++curCost;
 			if (curCost > kMaxValidCost)
 				break;
 			continue;
@@ -2049,7 +2109,7 @@ void FlowFieldEngine::runCorridorDijkstra(
 				relaxNode(nIdx, static_cast<uint32_t>(currDist) + step);
 			}
 
-			if (!bridges_.empty() && groundBridgePortal_[currNode] >= 0)
+			if (!growFromSeam && !bridges_.empty() && groundBridgePortal_[currNode] >= 0)
 			{
 				const int32_t bi = groundBridgePortal_[currNode];
 				const BridgeData &b = bridges_[bi];
@@ -2111,7 +2171,38 @@ void FlowFieldEngine::runCorridorDijkstra(
 	}
 
 	smoothPotentialField(field, allowedClusters, unrestrictedFallback);
-	buildDirectionsForClusters(field, allowedClusters, unrestrictedFallback);
+	if (!growFromSeam)
+	{
+		buildDirectionsForClusters(field, allowedClusters, unrestrictedFallback);
+		return;
+	}
+	// an old cell beside the seam may now have a lower neighbour in the new clusters: its cluster's directions too
+	scratchSeamClusters_.assign(totalClusters_, 0);
+	for (int32_t cy = 0; cy < clustersY_; ++cy)
+	{
+		for (int32_t cx = 0; cx < clustersX_; ++cx)
+		{
+			if (!allowedClusters[clusterIndex(cx, cy)])
+				continue;
+			for (int32_t ny = std::max<int32_t>(0, cy - 1); ny <= std::min<int32_t>(clustersY_ - 1, cy + 1); ++ny)
+				for (int32_t nx = std::max<int32_t>(0, cx - 1); nx <= std::min<int32_t>(clustersX_ - 1, cx + 1); ++nx)
+					scratchSeamClusters_[clusterIndex(nx, ny)] = field.clusterComputed[clusterIndex(nx, ny)];
+		}
+	}
+	buildDirectionsForClusters(field, scratchSeamClusters_, FALSE);
+}
+
+Bool FlowFieldEngine::clusterHasBridgePortal(int32_t cx, int32_t cy) const
+{
+	const int32_t x0 = cx * kClusterSize;
+	const int32_t y0 = cy * kClusterSize;
+	const int32_t x1 = std::min<int32_t>(width_ - 1, x0 + kClusterSize - 1);
+	const int32_t y1 = std::min<int32_t>(height_ - 1, y0 + kClusterSize - 1);
+	for (int32_t y = y0; y <= y1; ++y)
+		for (int32_t x = x0; x <= x1; ++x)
+			if (groundBridgePortal_[cellIndex(x, y)] >= 0)
+				return TRUE;
+	return FALSE;
 }
 
 void FlowFieldEngine::smoothPotentialField(
@@ -2458,6 +2549,25 @@ void FlowFieldEngine::ensureStartCoveredInField(
 			return;
 
 		++fieldExpansions_;
+		/* Only the corridor's new clusters are laid out, from the edge of what the field already holds at its
+			 costs as they stand. Laying the whole field out again from the goal for every new cluster, its sixteen
+			 smoothing passes included, was a tenth of a 32 Insane match's tick. A bridge crossing into the new
+			 clusters still takes the whole field again: the seam search walks the ground alone. */
+		/* A new field has nothing laid out yet to grow from, and a start in a cluster the field already holds lies in
+			 a pocket of it the old search never reached, reachable only through the new clusters and back: both are
+			 laid out from the goal. */
+		Bool seamCrossesBridge = !field.clusterComputed[clusterIndex(goalCx, goalCy)] || field.clusterComputed[clusterIndex(startCx, startCy)];
+		for (int32_t c = 0; c < totalClusters_; ++c)
+		{
+			scratchAllowedClusters_[c] = scratchAllowedClusters_[c] && !field.clusterComputed[c];
+			if (scratchAllowedClusters_[c] && !bridges_.empty() && clusterHasBridgePortal(c % clustersX_, c / clustersX_))
+				seamCrossesBridge = TRUE;
+		}
+		if (!seamCrossesBridge)
+		{
+			runCorridorDijkstra(field, scratchAllowedClusters_, FALSE, TRUE);
+			return;
+		}
 		// what the field already covers is laid out again with the new corridor, from the goal
 		for (int32_t c = 0; c < totalClusters_; ++c)
 			scratchAllowedClusters_[c] |= field.clusterComputed[c];

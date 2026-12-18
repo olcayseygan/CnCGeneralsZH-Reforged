@@ -24,6 +24,8 @@ Then came the computer's own bookkeeping, a quarter of the tick spent deciding w
 
 A second pass took four more. China and GLA computers looked up every enemy anti-air gun on the map each time a supply center wanted gatherers, for an answer only a flying gatherer uses, and now ask only when they have one. A computer with three barracks asked three times whether it was allowed the same rifleman. Deciding whether a building is known to a player now checks the player's memory of it before walking the ground it stands on. And the search for a building spot no longer clears two map-sized grids on every try. Two runs each of the same 6 minutes of a 32 Insane match: 452 s against 468, a tick 36.6 ms instead of 38. Same frame, same checksum, same replays.
 
+The third pass does change play a little, so matches and replays recorded before it no longer play back the same. When a group's route reaches past the ground already worked out for it, only the new stretch is worked out now, starting from where the old one ends, instead of the whole route again from the target. Units near that seam can pick a slightly different line. A computer whose favourite units include no aircraft also stops counting every enemy anti-air gun before deciding how many aircraft it would build. The gain is small, a tick about 1% shorter in a 32 Insane match (39.5 ms against 39.8, and 36.3 against 36.7), because most route work turned out to be new routes rather than longer ones.
+
 ## AI Surrender toggle in lobby settings
 
 Skirmish, LAN and custom online rooms now include an **AI Surrender** checkbox (on by default). Turn it off when you want computer players to fight until every last building is destroyed instead of conceding early.

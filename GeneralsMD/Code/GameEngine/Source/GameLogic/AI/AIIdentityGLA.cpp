@@ -169,6 +169,8 @@ static Bool glaKnows( const Object *obj, Int observer )
 {
 	if( obj == NULL || obj->isEffectivelyDead() || obj->isUnknownTo( observer ) )
 		return FALSE;
+	if( obj->isKindOf( KINDOF_UNATTACKABLE ) && ThePlayerList->getNthPlayer( observer )->getRelationship( obj->getTeam() ) != ALLIES )
+		return FALSE;
 	return !obj->testStatus( OBJECT_STATUS_STEALTHED ) || obj->testStatus( OBJECT_STATUS_DETECTED );
 }
 

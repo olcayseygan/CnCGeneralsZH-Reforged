@@ -169,7 +169,8 @@ static void collectAll( Object *obj, void *userData )
 /** AIPlayer.cpp's observerKnowsAbout, short: in sight or remembered, and not hidden and undetected. */
 static Bool knownTo( const Object *obj, Int observer )
 {
-	return !obj->isUnknownTo( observer ) && ( !obj->testStatus( OBJECT_STATUS_STEALTHED ) || obj->testStatus( OBJECT_STATUS_DETECTED ) );
+	return !obj->isUnknownTo( observer ) && ( !obj->testStatus( OBJECT_STATUS_STEALTHED ) || obj->testStatus( OBJECT_STATUS_DETECTED ) ) &&
+		!( obj->isKindOf( KINDOF_UNATTACKABLE ) && ThePlayerList->getNthPlayer( observer )->getRelationship( obj->getTeam() ) != ALLIES );
 }
 
 /** AIPlayer.cpp's defenseReach: the longest weapon of the template's plain set. */

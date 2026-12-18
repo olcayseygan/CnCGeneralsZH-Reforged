@@ -2207,7 +2207,9 @@ void FlowFieldEngine::smoothPotentialField(
 	const int32_t neighbourStep[kDirCount] = {
 		kDx[0] + kDy[0] * width_, kDx[1] + kDy[1] * width_, kDx[2] + kDy[2] * width_, kDx[3] + kDy[3] * width_,
 		kDx[4] + kDy[4] * width_, kDx[5] + kDy[5] * width_, kDx[6] + kDy[6] * width_, kDx[7] + kDy[7] * width_ };
-	scratchSmoothOpen_.assign(groundCellCount_, 0);
+	// all zero between builds: wiping the whole map's worth here was a memset of every ground cell per build
+	if (static_cast<int32_t>(scratchSmoothOpen_.size()) != groundCellCount_)
+		scratchSmoothOpen_.assign(groundCellCount_, 0);
 	scratchLiftQueue_.clear();
 	for (size_t i = 0; i < count; ++i)
 	{
@@ -2247,6 +2249,8 @@ void FlowFieldEngine::smoothPotentialField(
 				scratchLiftQueue_.push_back(next);
 		}
 	}
+	for (size_t i = 0; i < count; ++i)
+		scratchSmoothOpen_[scratchSmoothCells_[i] & 0x0FFFFFFFu] = 0;
 }
 
 void FlowFieldEngine::buildDirectionsForClusters(

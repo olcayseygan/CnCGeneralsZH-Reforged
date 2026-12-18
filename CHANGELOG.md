@@ -18,6 +18,8 @@ Thirty-two computers on Insane with the income bonus on used to fall behind the 
 
 Later in that match two more costs showed up. Every Chinook choosing a depot asked about every armed enemy on the map whether its owner had seen it, which walks the ground the enemy covers, and only then dropped the tanks and infantry that cannot hit a helicopter anyway. It now drops them first: at minute five that question fell from a tenth of the tick to a twentieth. A finished building, and a building collapsing into rubble, was also taken off the movement map and put back, and the map of routes around it was rebuilt twice, even when the ground came back exactly as it was. It is rebuilt once now, and not at all when nothing changed. Six minutes of the same match took 542 s instead of 562. The computers keep their routes a little longer than before, so a replay recorded on an earlier version will not play back on this one.
 
+The Chinooks were still the biggest single cost after that, because a Chinook weighing where to fly read the map's enemy guns again for every depot it considered. A computer now reads them once a frame and every Chinook it owns shares the list. The same 6 minutes of a 32 Insane match took 459 s instead of 500, and a tick 37.6 ms instead of 41.6. A Chinook's choice can now miss a gun that died or appeared earlier in the same thirtieth of a second, so these matches also play out a little differently than before.
+
 ## AI Surrender toggle in lobby settings
 
 Skirmish, LAN and custom online rooms now include an **AI Surrender** checkbox (on by default). Turn it off when you want computer players to fight until every last building is destroyed instead of conceding early.

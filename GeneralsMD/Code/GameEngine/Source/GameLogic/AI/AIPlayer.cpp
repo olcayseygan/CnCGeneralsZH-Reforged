@@ -471,6 +471,7 @@ m_rating(AI_RATING_HARD),
 m_role(AIROLE_AGGRESSIVE)
 {
 	m_knownGunsFrame = 0;
+	m_knownAirGunsFrame = 0;
 	m_lookFrame = 0;
 	m_lookTurnFrame = 0;
 	m_tacticsTurnFrame = 0;
@@ -7355,6 +7356,7 @@ void AIPlayer::newMap( void )
 {
 	forgetStampTurns();
 	m_knownGunsFrame = 0;
+	m_knownAirGunsFrame = 0;
 	m_lookFrame = 0;
 	m_lookTurnFrame = 0;
 	m_tacticsTurnFrame = 0;
@@ -18599,12 +18601,26 @@ void AIPlayer::collectKnownGuns( std::vector<AIKnownGun> *guns ) const
 	guns->insert( guns->end(), m_knownGuns.begin(), m_knownGuns.end() );
 }
 
+/** The anti-air guns of collectKnownGuns for the flying gatherers, in a copy of their own: they ask in the object
+	* updates, and a copy shared with collectKnownGuns would hand the AI's own pass the guns as they stood then.
+	* Read afresh for every dock a Chinook weighed, this walk of every object was a tenth of a 32 Insane match's
+	* tick. */
+const std::vector<AIKnownGun> &AIPlayer::knownAirGuns() const
+{
+	const UnsignedInt stamp = TheGameLogic->getFrame() + 1;
+	if( m_knownAirGunsFrame != stamp )
+	{
+		m_knownAirGuns.clear();
+		readKnownGuns( &m_knownAirGuns, TRUE );
+		m_knownAirGunsFrame = stamp;
+	}
+	return m_knownAirGuns;
+}
+
 /** Whether a gatherer that flies shuns a dock, a pile or a supply center: Medium and up, when the flight from
 	* where it is to the dock crosses a known anti-air gun (gunsOverFlight, the dock itself included).  On
 	* Tournament Desert China puts Gattling Cannons beside the middle docks, and the Air Force's supply Chinooks
-	* flew to them under the guns trip after trip.  The guns are read afresh rather than from collectKnownGuns'
-	* frame copy: this is asked in the object updates, before the AI's own pass, and a copy taken there would be
-	* the one the pass reads, where a save loaded on this frame would read its own.  The same rung lets
+	* flew to them under the guns trip after trip.  The guns come from knownAirGuns' frame copy.  The same rung lets
 	* steerAircraft fly a jet that is going home on its own round the guns. */
 static const AIRungReal AIR_SHUNS_KNOWN_GUNS = { { 0.0f, 1.0f, 1.0f }, AIKNOB_GATED };
 
@@ -18633,8 +18649,7 @@ Bool AIPlayer::gathererShunsDock( const Object *gatherer, const Object *dock )
 		collectKnownDefences( m_player, &defences );
 		return dropCovered( defences, dock->getPosition(), GROUND_DOCK_GUN_MARGIN );
 	}
-	std::vector<AIKnownGun> guns;
-	readKnownGuns( &guns, TRUE );
+	std::vector<AIKnownGun> guns = knownAirGuns();
 	const Coord3D *from = gatherer->getPosition();
 	const Coord3D *to = dock->getPosition();
 	// a gun that reaches where the gatherer already is and not the dock is one it gets away from by going: it
@@ -18652,8 +18667,7 @@ Bool AIPlayer::supplyCenterUnderAirGuns( const Object *center )
 {
 	if( !runsOwnAI() || aiRatingLerp( m_rating, AIR_SHUNS_KNOWN_GUNS ) <= 0.0f )
 		return FALSE;
-	std::vector<AIKnownGun> guns;
-	readKnownGuns( &guns, TRUE );
+	const std::vector<AIKnownGun> &guns = knownAirGuns();
 	for( size_t g = 0; g < guns.size(); ++g )
 		if( airGunReaches( guns[ g ], center->getPosition()->x, center->getPosition()->y ) )
 			return TRUE;
@@ -29695,6 +29709,7 @@ void AIPlayer::loadPostProcess( void )
 	ensureDoctrine();
 	// what was read on a frame of the game before the load names that game's objects
 	m_knownGunsFrame = 0;
+	m_knownAirGunsFrame = 0;
 	m_lookFrame = 0;
 	m_lookTurnFrame = 0;
 	m_tacticsTurnFrame = 0;

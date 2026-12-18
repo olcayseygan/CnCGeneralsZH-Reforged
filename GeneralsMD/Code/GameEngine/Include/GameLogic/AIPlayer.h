@@ -686,6 +686,9 @@ protected:
 	void readKnownGuns(std::vector<AIKnownGun> *guns, Bool antiAirOnly = FALSE) const;	///< ... read off the objects; collectKnownGuns keeps it for the frame.  antiAirOnly: only those with an air reach
 	mutable std::vector<AIKnownGun> m_knownGuns;	///< collectKnownGuns' answer, for the rest of the frame it was read on
 	mutable UnsignedInt m_knownGunsFrame;					///< the frame of it, plus one; 0 for none
+	const std::vector<AIKnownGun> &knownAirGuns() const;	///< the anti-air ones, kept apart from collectKnownGuns' copy
+	mutable std::vector<AIKnownGun> m_knownAirGuns;	///< knownAirGuns' answer, for the rest of the frame it was read on
+	mutable UnsignedInt m_knownAirGunsFrame;				///< the frame of it, plus one; 0 for none
 	void steerHealer(Int slot, const std::vector<AIKnownGun> &guns);	///< a healer over our hurt behind the line, clear of every known gun
 	void flyRaid(Int slot, const std::vector<AIKnownGun> &guns);	///< a raider's bomb run on an enemy building, in and out the quiet side
 	Bool pickRaidTarget(const Object *raider, const std::vector<AIKnownGun> &guns, Object **target, Coord3D *entry, Int *gunsOnRun) const;

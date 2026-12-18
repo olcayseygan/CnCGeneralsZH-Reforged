@@ -16593,6 +16593,42 @@ GUI:FullscreenScaling1
 "Mit Balken"
 END
 
+GUI:LeafLightingMotion
+"Blattlicht"
+END
+
+TOOLTIP:LeafLightingMotion
+"Sonnenlicht scheint durch die Blätter. Sie bewegen sich im Wind und variieren in der Farbe. Erfordert moderne Grafik."
+END
+
+OPTIONTIP:LeafLightingMotion
+"Blattgruppen bewegen sich leicht im Wind und zeigen unterschiedliche Farbtöne im Sonnenlicht."
+END
+
+GUI:EnhancedTrees
+"Baumkronenlicht"
+END
+
+TOOLTIP:EnhancedTrees
+"Schattiert untere Äste und beleuchtet der Sonne zugewandte Baumkronen. MSAA glättet Blattränder. Benötigt moderne Grafik."
+END
+
+OPTIONTIP:EnhancedTrees
+"Variiert die Baumfarben und verdunkelt die unteren Äste. Funktioniert unabhängig von 3D-Gras und Bodenbewuchs."
+END
+
+GUI:EnhancedGrass
+"3D-Gras"
+END
+
+TOOLTIP:EnhancedGrass
+"Fügt wogende Grashalme passend zum Gelände hinzu. Ersetzt die Grasbüschel des Bodenbewuchses. Erfordert moderne Grafik und volle Geländedetails."
+END
+
+OPTIONTIP:EnhancedGrass
+"Farbe, Höhe und Form des Grases passen sich der Bodentextur an. Einheiten bewegen sich frei hindurch."
+END
+
 GUI:GroundFoliage
 "Bodenbewuchs"
 END

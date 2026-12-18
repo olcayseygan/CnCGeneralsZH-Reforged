@@ -19,6 +19,7 @@
 
 #include "engineshader.h"
 #include "ffvertex.h"
+#include "leafshader.h"
 #include "sdl3target.h"
 #include "Platform/WaterSurfaceModel.h"
 #include "Platform/WaterPerformanceSettings.h"
@@ -186,12 +187,13 @@ static void write_unused_coordinates(std::string & hlsl, unsigned first)
 ** oFog is never written, so the fog factor is one and the trees are drawn unfogged, which is what
 ** the Direct3D 9 device does with this shader bound.
 **
-** The grass is the same program with one step added after the sway (`grass`).  The tree text is
-** written without it, byte for byte as before, so the shipped shader cache still holds it.
+** Grass also uses field tuft projection and optional blade lighting. The fir
+** needles in the ground-cover batch use the same leaf weights as map trees.
 */
 static void write_trees(std::string & hlsl, bool grass = false)
 {
 	write_preamble(hlsl);
+	hlsl += LeafVertexShader;
 	hlsl +=
 		"struct Input\n"
 		"{\n"
@@ -208,23 +210,57 @@ static void write_trees(std::string & hlsl, bool grass = false)
 		"    Output output;\n"
 		"    int sway_type = (int)(input.Sway.x + 0.5);\n"
 		"    float height = input.Position.z - input.Sway.z;\n"
-		"    float4 swayed = float4(height * c[8 + sway_type].xyz + input.Position, 1.0);\n";
+		"    float suppression = saturate(frac(input.Sway.x) * 4.0);\n"
+		"    float3 sway = lerp(c[8 + sway_type].xyz, c[8].xyz, suppression);\n"
+		"    float4 swayed = float4(height * sway + input.Position, 1.0);\n";
 	if (grass) {
-		// c19 is the camera's ground focus in xy and the radius in w, c20.x one over the width of the
-		// band the tufts shrink across.  A tuft past the radius folds down to its root, so the edge of
-		// the drawn ring grows out of the ground instead of popping.  Root vertices sit on the root
-		// already and do not move.
+		// Field tufts use the colour factor for their offset from the root.
+		// Grow their footprint when the field hits its triangle budget.
 		hlsl +=
-			"    float grown = saturate((c[19].w - distance(input.Position.xy, c[19].xy)) * c[20].x);\n"
-			"    swayed.xyz = lerp(float3(input.Position.xy, input.Sway.z), swayed.xyz, grown);\n";
+			"    if (c[20].w > 0.0) {\n"
+			"        float2 side = float2(floor(input.Sway.y)/64.0, (frac(input.Sway.y)-0.5)*8.0);\n"
+			"        swayed.xy += side*c[20].x + c[19].xy*step(0.001, height);\n"
+			// Field vertex colours store half the terrain tint to allow gains above one.
+			"        input.Sway.y = 2.0;\n"
+			"    }\n";
 	}
 	hlsl +=
-		"    output.Position = float4(dot(swayed, c[4]), dot(swayed, c[5]),\n"
-		"        dot(swayed, c[6]), dot(swayed, c[7]));\n"
 		"    output.Diffuse = input.Diffuse * float4(input.Sway.yyy, 1.0);\n"
 		"    output.Specular = float4(0.0, 0.0, 0.0, 0.0);\n"
+		// Alpha is otherwise opaque. Restore it in both the shadow and colour
+		// draws. Only the latter reads the animation inputs in c21.
+		"    if (c[8].w != 0.0 && c[8].w != 1.0) output.Diffuse.a = 1.0;\n"
+		"    if (c[8].w >= 2.0 && input.Diffuse.a < 1.0) {\n"
+		"        float weights = round(255.0*(1.0-input.Diffuse.a));\n"
+		"        float edge = floor(weights/16.0);\n"
+		"        float exposure = (weights-16.0*edge)/15.0;\n"
+		"        float flex = edge/15.0*(1.0-suppression)*c[21].z;\n"
+		"        float4 cluster = leaf_cluster(input.Position,c[21].x,dot(swayed,c[7]),flex,\n"
+		"            .63+2.7*min(length(sway.xy),.16));\n"
+		"        swayed.xyz += cluster.xyz;\n"
+		"        output.Diffuse.rgb *= 1.0 + float3(.21,.108,-.065)*cluster.w*saturate(3.0*exposure);\n"
+		"        output.Specular.a = exposure*c[21].y;\n"
+		"    }\n"
+		"    output.Position = float4(dot(swayed, c[4]), dot(swayed, c[5]),\n"
+		"        dot(swayed, c[6]), dot(swayed, c[7]));\n"
 		"    output.TexCoord0 = input.TexCoord0;\n"
 		"    output.TexCoord1 = ((float4(input.Position, 1.0) + c[32]) * c[33]).xy;\n";
+	if (grass) {
+		// c20.y is zero for ordinary foliage and its sun pass. The blade batch
+		// reuses its white texture's UVs and the wind constant's spare component.
+		hlsl +=
+			"    if (c[20].y > 0.0) {\n"
+			"        float facing = input.TexCoord0.x;\n"
+			"        float wind = c[8 + sway_type].w * (1.0 - suppression);\n"
+			"        float gleam = saturate(0.39 + 0.82*facing + 1.85*wind);\n"
+			"        float detail = 1.0 - 0.5*saturate((output.Position.w - 78.0) / 175.0);\n"
+			"        float tip = input.TexCoord0.y;\n"
+			"        output.Diffuse.rgb *= 1.0 + c[20].y * detail * (0.44*facing + 0.18*tip*gleam*gleam);\n"
+			"        output.TexCoord0 = float2(0.5, 0.5);\n"
+			"    } else if (c[20].y < 0.0) {\n"
+			"        output.Diffuse.rgb *= c[20].z;\n"
+			"    }\n";
+	}
 	write_unused_coordinates(hlsl, 2);
 	hlsl +=
 		"    output.Fog = 1.0;\n"

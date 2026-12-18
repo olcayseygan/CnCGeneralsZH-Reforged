@@ -12,6 +12,7 @@ or sponsored by Electronic Arts Inc.
 | The released source code (commit `49843ea4`, 2025-02-27) | Electronic Arts Inc. | GPL-3.0-or-later, with EA's additional terms |
 | The upstream fork, CnCGeneralsZH-Reforged (2026) | Olcay Seygan | GPL-3.0-or-later, as a modification of EA's release |
 | The macOS and Linux port on this branch (2026) | İlyas Akın | GPL-3.0-or-later, as a modification of the above |
+| The 3D grass, leafy shrubs and tree canopy look from Generals Modernized (2026): `GrassArt.h`, `GrassDetail.h`, `ShrubArt.h`, `leafshader.h` and the code around them | Richard Louie Orilla | GPL-3.0-or-later, as a modification of the above |
 
 The additional terms in LICENSE.md apply to the whole program, including every modification.
 

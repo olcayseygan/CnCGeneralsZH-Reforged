@@ -18,11 +18,14 @@
 // Modified 2026 by Olcay Seygan for Zero Hour Reforged; see the git history.
 
 // FILE: W3DGrassBuffer.cpp
-// The GroundFoliage option's grass, shrubs, twigs, pebbles and rocks.  See W3DGrassBuffer.h and
-// FoliagePlacement.h.
+// Ground Foliage and Enhanced Grass share a placement grid, chunk cache logic and wind shader. See
+// W3DGrassBuffer.h and FoliagePlacement.h.
 
 #include "W3DDevice/GameClient/W3DGrassBuffer.h"
+#include "W3DDevice/GameClient/GrassArt.h"
+#include "W3DDevice/GameClient/ShrubArt.h"
 #include "W3DDevice/GameClient/FoliagePlacement.h"
+#include "W3DDevice/GameClient/TerrainSubdivide.h"
 #include "W3DDevice/GameClient/BaseHeightMap.h"
 #include "W3DDevice/GameClient/WorldHeightMap.h"
 #include "W3DDevice/GameClient/W3DShaderManager.h"
@@ -48,6 +51,7 @@
 
 #include <assetmgr.h>
 #include <texture.h>
+#include <surfaceclass.h>
 #include "WW3D2/camera.h"
 #include "WW3D2/dx8wrapper.h"
 #include "WW3D2/dx11runtime.h"
@@ -73,15 +77,6 @@ static_assert(BUSH_VARIANTS == 6 && BUSH_CORNERS == 37, "W3DGrassBuffer::m_bushC
 #define TUFT_HEIGHT					5.5f		///< at scale one
 #define TUFT_HALF_WIDTH			0.52f		///< of the height: an atlas cell is 256 wide and 246 to the root
 #define TUFT_SINK						0.6f		///< a card's foot under the ground at each corner, so its cut edge never shows
-#define BUSH_RADIUS					4.5f		///< at scale one: a round bush about nine across, so it reads from the default camera
-#define BUSH_SQUASH					0.85f		///< its height against its radius
-#define BUSH_SINK						0.3f
-#define BUSH_CONTACT				0.85f		///< the light its ring on the ground keeps: darker read as a skirt
-#define BUSH_UV_SPAN				2.1f		///< the canopy painting's width over the dome's: its edge, and its alpha, at the rim
-#define SCRUB_HEIGHT				12.0f		///< dry scrub's upright cards at scale one
-#define SCRUB_HALF_WIDTH		0.6f
-#define SCRUB_SINK					0.9f
-#define BUSH_DARK						0.55f		///< the light its side away from the sun keeps
 #define FERN_HEIGHT					8.0f		///< big enough to read as a thicket under the trees
 #define SAPLING_HEIGHT			13.0f
 #define STUMP_HEIGHT				3.5f
@@ -107,7 +102,6 @@ static_assert(BUSH_VARIANTS == 6 && BUSH_CORNERS == 37, "W3DGrassBuffer::m_bushC
 #define PEBBLE_HALF					2.3f
 #define FLAT_LIFT						0.5f		///< a flat card over the drawn ground: what bends between its samples stays under it
 #define FLAT_GRID						5				///< a flat card's vertices a side: under two units apart, inside the drawn half cells
-#define FLAT_FOLD						1.0f		///< how far under its own height the fold at the ring's edge takes a flat card
 #define STONE_RADIUS				2.2f		///< at scale one: about two units showing, under a soldier's knee
 #define BOULDER_RADIUS			4.0f
 #define BOULDER_BURY				0.3f		///< of the radius, further under for the quarter of the boulders half buried
@@ -118,13 +112,19 @@ static_assert(BUSH_VARIANTS == 6 && BUSH_CORNERS == 37, "W3DGrassBuffer::m_bushC
 #define ROCK_DARK						0.45f		///< the light its side away from the sun keeps, of the lit side's
 #define GROUND_TINT					0.6f		///< how far rocks and pebbles take the colour of the ground they lie on
 #define ROOT_SHADE					0.65f		///< the roots' share of the light
+// the bushes without 3D Grass: our domes and scrub cards (with it, Generals Modernized's ShrubArt)
+#define BUSH_RADIUS					4.5f		///< at scale one: a round bush about nine across, so it reads from the default camera
+#define BUSH_SQUASH					0.85f		///< its height against its radius
+#define BUSH_SINK						0.3f
+#define BUSH_CONTACT				0.85f		///< the light its ring on the ground keeps: darker read as a skirt
+#define BUSH_UV_SPAN				2.1f		///< the canopy painting's width over the dome's: its edge, and its alpha, at the rim
+#define BUSH_DARK						0.55f		///< the light its side away from the sun keeps
+#define SCRUB_HEIGHT				12.0f		///< dry scrub's upright cards at scale one
+#define SCRUB_HALF_WIDTH		0.6f
+#define SCRUB_SINK					0.9f
 #define NORMAL_TO_UP				0.5f		///< how far a card's normal goes from the ground's toward straight up
-#define GRASS_RADIUS				480.0f	///< around the tactical view's focus
 #define EDGE_FADE_CELLS			12			///< the heightmap's last cells, over which the cover thins to nothing
-#define FAR_RADIUS					1100.0f	///< the big trees': out past the edges of the view, as the map's own trees are drawn
 #define BIG_MESH_REACH			16.0f		///< how far a fir's tiers or a dead tree's branches lean past its chunk
-#define GRASS_FADE_WIDTH		140.0f	///< the last stretch of it, thinned on the CPU and folded on the GPU
-#define GRASS_MIN_SHARE			0.15f		///< of a chunk's cards drawn at the radius itself
 #define GUST_WAVE						220.0f	///< length of one gust across the field
 #define SWAY_GAIN						2.5f		///< of the breeze's intensity: grass gives more than a tree
 #define SWAY_MAX						0.7f		///< radians
@@ -143,6 +143,14 @@ static_assert(BUSH_VARIANTS == 6 && BUSH_CORNERS == 37, "W3DGrassBuffer::m_bushC
 	ShaderClass::DETAILCOLOR_DISABLE, ShaderClass::DETAILALPHA_DISABLE) )
 
 static ShaderClass grassShader(SC_GRASS);
+
+// Multiply the destination by one minus the shrouded coverage. Leave the terrain's
+// depth intact. This blend is also excluded from sun receivers on both renderers.
+static ShaderClass contactShader(SHADE_CNST(ShaderClass::PASS_LEQUAL, ShaderClass::DEPTH_WRITE_DISABLE,
+	ShaderClass::COLOR_WRITE_ENABLE, ShaderClass::SRCBLEND_ZERO, ShaderClass::DSTBLEND_ONE_MINUS_SRC_COLOR,
+	ShaderClass::FOG_DISABLE, ShaderClass::GRADIENT_MODULATE, ShaderClass::SECONDARY_GRADIENT_DISABLE,
+	ShaderClass::TEXTURING_ENABLE, ShaderClass::ALPHATEST_DISABLE, ShaderClass::CULL_MODE_DISABLE,
+	ShaderClass::DETAILCOLOR_DISABLE, ShaderClass::DETAILALPHA_DISABLE));
 
 namespace
 {
@@ -380,12 +388,13 @@ namespace
 
 	/// A rock face: the ground's own light, falling to ROCK_DARK of it on the side away from the sun,
 	/// so a stone has a shadowed side instead of the ambient-flat grey it was; then tint and shade.
-	UnsignedInt lightRock(const Vector3 &normal, const Vector3 &tint, Real shade, Real dark = ROCK_DARK)
+	UnsignedInt lightRock(const Vector3 &normal, const Vector3 &tint, Real shade, Real dark = ROCK_DARK, Real *exposure = NULL)
 	{
 		const GlobalData::TerrainLighting *lights = TheGlobalData->m_terrainLighting[TheGlobalData->m_timeOfDay];
 		Vector3 sun(lights[0].lightPos.x, lights[0].lightPos.y, lights[0].lightPos.z);
 		sun.Normalize();
 		const Real facing = WWMath::Clamp(-Vector3::Dot_Product(sun, normal), 0.0f, 1.0f);
+		if (exposure) *exposure = facing;
 		const Real light = (dark + (1.0f - dark) * facing) * shade;
 		return tinted(lightOn(Vector3(0.0f, 0.0f, 1.0f), 1.0f), tint * light);
 	}
@@ -420,7 +429,7 @@ namespace
 		v.z = z;
 		v.nx = sway;		// Trees.vso: c[8 + type], c8 being still
 		v.ny = 1.0f;		// the colour factor
-		v.nz = root;		// (z - root) is how far the sway moves a vertex, and where the fold takes it
+		v.nz = root;		// z - root is the vertex's sway amplitude
 		v.diffuse = colour;
 		v.u1 = u;
 		v.v1 = t;
@@ -437,10 +446,13 @@ W3DGrassBuffer::W3DGrassBuffer(BaseHeightMapRenderObjClass *terrain) :
 	m_border(0),
 	m_chunksX(0),
 	m_chunksY(0),
+	m_replacedTufts(FALSE),
+	m_bladesWithProps(FALSE),
 	m_vertexShader(NULL),
 	m_vertexDeclaration(NULL),
 	m_deviceFailed(FALSE),
 	m_texture(NULL),
+	m_white(NULL),
 	m_textureMissing(FALSE),
 	m_drawFrame(0),
 	m_contentVersion(-1),
@@ -451,18 +463,6 @@ W3DGrassBuffer::W3DGrassBuffer(BaseHeightMapRenderObjClass *terrain) :
 	m_phase(0.0f),
 	m_lastPhaseFrame(0)
 {
-	for (Int i = 0; i < MAX_SLOTS; i++) {
-		m_slots[i].vb = NULL;
-		m_slots[i].ib = NULL;
-		m_slots[i].vbCapacity = 0;
-		m_slots[i].ibCapacity = 0;
-		m_slots[i].key = -1;
-		memset(m_slots[i].groups, 0, sizeof(m_slots[i].groups));
-		m_slots[i].drawnThin = 0;
-		m_slots[i].drawnFarOnly = FALSE;
-		m_slots[i].lastUsed = 0;
-		m_slots[i].dirty = FALSE;
-	}
 	for (Int v = 0; v < ROCK_VARIANTS; v++) {
 		rockCorners(v, m_rockCorners[v]);
 	}
@@ -506,16 +506,21 @@ Bool W3DGrassBuffer::wanted(void)
 
 Bool W3DGrassBuffer::drawable(void) const
 {
-	return wanted() && m_terrain != NULL && m_terrain->terrainSubdivided();
+	return available() && (TheGlobalData->m_groundFoliage || TheGlobalData->m_enhancedGrass)
+		&& m_terrain != NULL && m_terrain->terrainSubdivided();
 }
 
 void W3DGrassBuffer::classifyIfWanted(WorldHeightMap *map, const W3DTreeBuffer *trees)
 {
-	if (map == NULL || map == m_classifiedMap || !drawable() || TheGlobalData->m_loadScreenRender) {
+	if (map == NULL || !drawable() || TheGlobalData->m_loadScreenRender) {
 		return;	// not while the load screen draws: the map's water and objects may be half in
 	}
-	classify(map, trees);
-	clearStructures();	// switched on mid-match: what was built since the load
+	if (map != m_classifiedMap) {
+		classify(map, trees);
+		clearStructures();	// switched on mid-match: what was built since the load
+	}
+	// The terrain census also records which chunks need props with 3D grass on.
+	if (TheGlobalData->m_groundFoliage && m_propChunks.empty() && !m_cells.empty()) logCounts();
 }
 
 void W3DGrassBuffer::takeGrid(const W3DGrassBuffer &from)
@@ -525,7 +530,10 @@ void W3DGrassBuffer::takeGrid(const W3DGrassBuffer &from)
 	m_anyFoliage = from.m_anyFoliage;
 	m_seenObjectID = from.m_seenObjectID;
 	m_cells = from.m_cells;
-	m_chunkFar = from.m_chunkFar;
+	m_propChunks = from.m_propChunks;
+	m_bladeStyles = from.m_bladeStyles;
+	m_bladeChunks = from.m_bladeChunks;
+	m_fieldChunks = from.m_fieldChunks;
 	m_width = from.m_width;
 	m_height = from.m_height;
 	m_border = from.m_border;
@@ -539,18 +547,22 @@ void W3DGrassBuffer::clear(void)
 	m_anyFoliage = FALSE;
 	m_seenObjectID = INVALID_ID;
 	m_cells.clear();
-	m_chunkFar.clear();
+	m_propChunks.clear();
+	m_bladeStyles.clear();
+	m_bladeChunks.clear();
+	m_fieldChunks.clear();
+	for (Slot &slot : m_fieldSlots) releaseSlot(slot);
+	for (Slot &slot : m_bladeSlots) releaseSlot(slot);
 	m_width = m_height = m_border = m_chunksX = m_chunksY = 0;
-	for (Int i = 0; i < MAX_SLOTS; i++) {
-		m_slots[i].key = -1;
-		memset(m_slots[i].groups, 0, sizeof(m_slots[i].groups));
-		m_slots[i].ends.clear();
-		m_slots[i].dirty = FALSE;
-	}
+	for (Slot &slot : m_slots) releaseSlot(slot);
+	m_slots.clear();
+	m_drawSlots.clear();
 }
 
 void W3DGrassBuffer::releaseSlot(Slot &slot)
 {
+	REF_PTR_RELEASE(slot.contact);
+	slot.contactCells = 0;
 	REF_PTR_RELEASE(slot.vb);
 	REF_PTR_RELEASE(slot.ib);
 	slot.vbCapacity = 0;
@@ -562,9 +574,12 @@ void W3DGrassBuffer::releaseSlot(Slot &slot)
 
 void W3DGrassBuffer::freeGrassBuffers(void)
 {
-	for (Int i = 0; i < MAX_SLOTS; i++) {
-		releaseSlot(m_slots[i]);
-	}
+	for (Slot &slot : m_slots) releaseSlot(slot);
+	REF_PTR_RELEASE(m_shrubLeaf);
+	for (Slot &slot : m_bladeSlots) releaseSlot(slot);
+	for (Slot &slot : m_fieldSlots) releaseSlot(slot);
+	REF_PTR_RELEASE(m_white);
+	REF_PTR_RELEASE(m_tufts);
 	if (m_vertexShader) {
 		m_vertexShader->Release();
 		m_vertexShader = NULL;
@@ -574,6 +589,13 @@ void W3DGrassBuffer::freeGrassBuffers(void)
 		m_vertexDeclaration = NULL;
 	}
 	m_deviceFailed = FALSE;
+}
+
+void W3DGrassBuffer::GrassPatch::include(Real bottom, Real top)
+{
+	if (!cells || bottom < low) low = bottom;
+	if (!cells || top > high) high = top;
+	++cells;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -608,6 +630,7 @@ void W3DGrassBuffer::classify(WorldHeightMap *map, const W3DTreeBuffer *trees)
 	struct TileInfo { UnsignedByte grass, stones, twigs, rock, known, bare, light; };
 	TileInfo tileInfo[NUM_SOURCE_TILES];
 	memset(tileInfo, 0, sizeof(tileInfo));
+	m_bladeStyles.assign(NUM_SOURCE_TILES, NO_BLADES);
 	const Int numClasses = min(map->m_numTextureClasses, (Int)NUM_TEXTURE_CLASSES);
 	const TXTextureClass *classes = map->m_textureClasses;
 	for (Int i = 0; i < numClasses; i++) {
@@ -618,7 +641,7 @@ void W3DGrassBuffer::classify(WorldHeightMap *map, const W3DTreeBuffer *trees)
 		const char *name = classes[i].name.str();
 		const Bool named = nameHasGrass(name);
 		const TerrainClass terrainClass = terrain != NULL ? terrain->getClass() : TERRAIN_NONE;
-		TileInfo info;
+		TileInfo info = {};
 		info.grass = terrain != NULL ? kindDensity(kindOf(terrainClass), named) : (named ? 255 : 0);
 		// the class's painting, its tiles mipped to one texel each as getTerrainColorAt reads them (BGRA)
 		Int sum[3] = { 0, 0, 0 }, painted = 0;
@@ -638,12 +661,24 @@ void W3DGrassBuffer::classify(WorldHeightMap *map, const W3DTreeBuffer *trees)
 		info.rock = (UnsignedByte)rockOf(bare, name);
 		info.known = 1;
 		info.bare = (UnsignedByte)bare;
+		Int samples = 0, red = 0, green = 0, blue = 0;
 		for (Int t = classes[i].firstTile; t < lastTile; t++) {
 			tileInfo[t] = info;
 			// the tile's painting mipped to one texel, as getTerrainColorAt reads it: its brightness
 			TileData *tile = map->getSourceTile(t);
 			const UnsignedByte *texel = tile ? tile->getRGBDataForWidth(1) : NULL;
 			tileInfo[t].light = texel ? (UnsignedByte)((texel[2] * 77 + texel[1] * 150 + texel[0] * 29) >> 8) : 0;	// BGRA
+			if (named && texel) {
+				red += texel[2];
+				green += texel[1];
+				blue += texel[0];
+				++samples;
+			}
+		}
+		if (samples) {
+			const Real scale = 1.0f / (255 * samples);
+			const BladeStyle style = bladeStyle(name, red * scale, green * scale, blue * scale);
+			std::fill(m_bladeStyles.begin() + classes[i].firstTile, m_bladeStyles.begin() + lastTile, style);
 		}
 	}
 	TileInfo none;
@@ -671,6 +706,11 @@ void W3DGrassBuffer::classify(WorldHeightMap *map, const W3DTreeBuffer *trees)
 			const Int extraTile = hasExtra ? extraBlendTiles[e].blendNdx >> 2 : -1;
 			const TileInfo &extra = (extraTile >= 0 && extraTile < NUM_SOURCE_TILES) ? tileInfo[extraTile] : none;
 
+			// Both alpha passes index the same blend table in WorldHeightMap::getExtraAlphaUVData.
+			const Int third = hasExtra && e < map->m_numBlendedTiles ? blendTiles[e].blendNdx >> 2 : -1;
+			const Bool blades = (baseTile >= 0 && baseTile < NUM_SOURCE_TILES && m_bladeStyles[baseTile])
+				|| (overlayTile >= 0 && overlayTile < NUM_SOURCE_TILES && m_bladeStyles[overlayTile])
+				|| (third >= 0 && third < NUM_SOURCE_TILES && m_bladeStyles[third]);
 			UnsignedByte *cell = &m_cells[(size_t)ndx * CELL_BYTES];
 			const UnsignedByte grass = blendMean(base.grass, hasOverlay, overlay.grass, hasExtra, extra.grass);
 			const UnsignedByte stones = blendMean(base.stones, hasOverlay, overlay.stones, hasExtra, extra.stones);
@@ -697,7 +737,7 @@ void W3DGrassBuffer::classify(WorldHeightMap *map, const W3DTreeBuffer *trees)
 			}
 			const UnsignedByte kind = (UnsignedByte)((base.known ? base.bare : overlay.bare) | (border ? KIND_BORDER : 0)
 				| ((rockLayer && !dryLayer) ? KIND_ROCK_EDGE : 0));
-			if (grass == 0 && stones == 0 && twigs == 0 && !cliff && !steep) {
+			if (!blades && grass == 0 && stones == 0 && twigs == 0 && !cliff && !steep) {
 				if (border && TheTerrainLogic
 					&& TheTerrainLogic->isUnderwater((x - m_border + 0.5f) * MAP_XY_FACTOR, (y - m_border + 0.5f) * MAP_XY_FACTOR)) {
 					continue;	// no tree on the sea bed past the map's edge
@@ -728,6 +768,17 @@ void W3DGrassBuffer::classify(WorldHeightMap *map, const W3DTreeBuffer *trees)
 				cell[BYTE_SCATTER] = grass;
 				continue;
 			}
+			if (blades) {
+				cell[BYTE_BLADES] = 1;
+				const Real lo = min(min(h00,h01),min(h10,h11)), hi = max(max(h00,h01),max(h10,h11));
+				auto mark = [&](std::vector<GrassPatch> &patches, Int side) {
+					const Int across = (m_width + side - 1) / side;
+					if (patches.empty()) patches.resize(across * ((m_height + side - 1) / side));
+					patches[(y / side) * across + x / side].include(lo,hi);
+				};
+				mark(m_bladeChunks, BLADE_CELLS);
+				mark(m_fieldChunks, GrassDetail::PATCH_CELLS);
+			}
 			cell[BYTE_GRASS] = grass;
 			cell[BYTE_STONES] = stones;
 			cell[BYTE_TWIGS] = twigs;
@@ -736,7 +787,6 @@ void W3DGrassBuffer::classify(WorldHeightMap *map, const W3DTreeBuffer *trees)
 	flagNeighbours(map);
 	addGroves(trees);
 	clearRoadsAndMapStructures();
-	logCounts();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -884,7 +934,7 @@ void W3DGrassBuffer::logCounts(void)
 	Int counts[PIECE_KINDS];
 	memset(counts, 0, sizeof(counts));
 	Int cells = 0;
-	m_chunkFar.assign((size_t)m_chunksX * m_chunksY, 0);
+	m_propChunks.assign((size_t)m_chunksX * m_chunksY, 0);
 	for (Int y = 0; y < m_height - 1; y++) {
 		for (Int x = 0; x < m_width - 1; x++) {
 			const UnsignedByte *cell = &m_cells[((size_t)y * m_width + x) * CELL_BYTES];
@@ -897,11 +947,10 @@ void W3DGrassBuffer::logCounts(void)
 				counts[PIECE_TUFT] += tuftPresent(x, y, k, tuftDensity(cell)) ? 1 : 0;
 			}
 			for (Int p = PIECE_SHRUB; p < PIECE_KINDS; p++) {
-				if (piecePresent(x, y, (Piece)p, cell)) {
+				const Int offset = p == PIECE_SHRUB ? m_border : 0;
+				if (piecePresent(x - offset, y - offset, (Piece)p, cell)) {
 					counts[p]++;
-					if (pieceFar((Piece)p)) {
-						m_chunkFar[(size_t)(y / CHUNK_CELLS) * m_chunksX + x / CHUNK_CELLS] = 1;
-					}
+					m_propChunks[(size_t)(y / CHUNK_CELLS) * m_chunksX + x / CHUNK_CELLS] = 1;
 				}
 			}
 		}
@@ -1001,28 +1050,38 @@ void W3DGrassBuffer::dirtyCells(Int loX, Int loY, Int hiX, Int hiY)
 	if (loX > hiX || loY > hiY) {
 		return;
 	}
+	// A newly placed building has to clear both levels before either draws.
+	auto invalidate = [&](auto &slots, Int side) {
+		const Int across = (m_width + side - 1) / side;
+		for (Slot &slot : slots) {
+			if (slot.key < 0) continue;
+			const Int cx = slot.key % across, cy = slot.key / across;
+			if (cx >= loX / side && cx <= hiX / side && cy >= loY / side && cy <= hiY / side)
+				slot.key = -1;
+		}
+	};
+	invalidate(m_bladeSlots, BLADE_CELLS);
+	invalidate(m_fieldSlots, GrassDetail::PATCH_CELLS);
 	// a rock baked into the next chunk can reach a cell or so across the line
 	const Int cx0 = max(0, loX - 1) / CHUNK_CELLS, cx1 = (hiX + 1) / CHUNK_CELLS;
 	const Int cy0 = max(0, loY - 1) / CHUNK_CELLS, cy1 = (hiY + 1) / CHUNK_CELLS;
-	for (Int i = 0; i < MAX_SLOTS; i++) {
-		const Int key = m_slots[i].key;
+	for (Slot &slot : m_slots) {
+		const Int key = slot.key;
 		if (key < 0) {
 			continue;
 		}
 		const Int cx = key % m_chunksX, cy = key / m_chunksX;
 		if (cx >= cx0 && cx <= cx1 && cy >= cy0 && cy <= cy1) {
-			m_slots[i].dirty = TRUE;
+			slot.dirty = TRUE;
 		}
 	}
 }
 
 void W3DGrassBuffer::dirtyAll(void)
 {
-	for (Int i = 0; i < MAX_SLOTS; i++) {
-		if (m_slots[i].key >= 0) {
-			m_slots[i].dirty = TRUE;
-		}
-	}
+	for (Slot &slot : m_bladeSlots) slot.dirty = TRUE;
+	for (Slot &slot : m_fieldSlots) slot.dirty = TRUE;
+	for (Slot &slot : m_slots) if (slot.key >= 0) slot.dirty = TRUE;
 }
 
 void W3DGrassBuffer::takeBreezeForDraw(void)
@@ -1052,26 +1111,100 @@ void W3DGrassBuffer::takeBreezeForDraw(void)
 //-------------------------------------------------------------------------------------------------
 /** The shader (Trees.vso, under its own name for Direct3D 11) and the atlas. */
 //-------------------------------------------------------------------------------------------------
-Bool W3DGrassBuffer::makeDeviceObjects(void)
+static TextureClass *uploadCutout(std::vector<unsigned> &pixels, Int side, bool premultiplied)
 {
-	if (m_vertexShader && m_texture) {
-		return TRUE;
+	TextureClass *texture = MSGNEW("TextureClass") TextureClass(side,side,WW3D_FORMAT_A8R8G8B8,MIP_LEVELS_5);
+	texture->Get_Filter().Set_U_Addr_Mode(TextureFilterClass::TEXTURE_ADDRESS_CLAMP);
+	texture->Get_Filter().Set_V_Addr_Mode(TextureFilterClass::TEXTURE_ADDRESS_CLAMP);
+	texture->Get_Filter().Set_Mip_Mapping(TextureFilterClass::FILTER_TYPE_BEST);
+	// Tufts use premultiplied colours for filtering. The single leaf
+	// contains valid colour beyond its outline and is already straight alpha.
+	for (int level=0,w=side; level<5; ++level,w/=2) {
+		SurfaceClass *surface = texture->Get_Surface_Level(level);
+		Int pitch;
+		auto *data = surface ? (UnsignedByte *)surface->Lock(&pitch) : NULL;
+		if (!data) {
+			REF_PTR_RELEASE(surface);
+			REF_PTR_RELEASE(texture);
+			return NULL;
+		}
+		for (int y=0; y<w; ++y) {
+			auto *row = (unsigned *)(data+y*pitch);
+			for (int x=0; x<w; ++x) {
+				const unsigned p = pixels[y*w+x], alpha = p>>24;
+				auto channel = [&](int shift) { return ((p>>shift)&255u)*255u/alpha; };
+				row[x] = !premultiplied ? p : alpha ? (alpha<<24)|(channel(16)<<16)|(channel(8)<<8)|channel(0) : 0;
+			}
+		}
+		surface->Unlock();
+		REF_PTR_RELEASE(surface);
+		if (level==4) break;
+		for (int y=0; y<w; y+=2) for (int x=0; x<w; x+=2) {
+			const unsigned *p = &pixels[y*w+x];
+			unsigned avg = 0;
+			for (int shift=0; shift<=24; shift+=8) {
+				auto channel = [shift](unsigned c) { return (c>>shift)&255u; };
+				const unsigned sum = channel(p[0])+channel(p[1])+channel(p[w])+channel(p[w+1]);
+				avg |= ((sum+2)/4)<<shift;
+			}
+			pixels[(y/2)*(w/2)+x/2] = avg;
+		}
 	}
-	if (m_deviceFailed || m_textureMissing) {
-		return FALSE;
+	return texture;
+}
+
+
+// The preview stores one texture slice per tuft. The game uses a single
+// atlas and its existing modulate / alpha-test path on both backends.
+static TextureClass *makeTuftAtlas()
+{
+	using namespace GrassArt::Tufts;
+	constexpr Int side = variants * size;
+	static_assert(layers <= variants*variants);
+	std::vector<unsigned> pixels(side * side);
+	for (int layer=WOODLAND*variants; layer<layers; ++layer) {
+		const auto tile = bake(layer);
+		const int start = (layer/variants*side + layer%variants)*size;
+		for (int y=0; y<size; ++y)
+			memcpy(&pixels[start + y*side], &tile[y*size], size*sizeof(unsigned));
 	}
-	if (m_texture == NULL) {
+	return uploadCutout(pixels,side,true);
+}
+
+static TextureClass *makeShrubLeaf()
+{
+	constexpr Int side = 256;
+	std::vector<unsigned> pixels(side*side);
+	ShrubArt::bakeLeaf(pixels.data(),side);
+	return uploadCutout(pixels,side,false);
+}
+
+Bool W3DGrassBuffer::makeDeviceObjects(Bool foliage, Bool blades)
+{
+	if (m_deviceFailed) return FALSE;
+	if (blades && m_white == NULL) {
+		// Vertex colours carry the local grass colour. Keep the same wind and shroud shader.
+		m_white = MSGNEW("TextureClass") TextureClass(1, 1, WW3D_FORMAT_A8R8G8B8, MIP_LEVELS_1);
+		SurfaceClass *surface = m_white->Get_Surface_Level();
+		if (surface) {
+			surface->DrawPixel(0, 0, 0xffffffff);
+			REF_PTR_RELEASE(surface);
+			m_tufts = makeTuftAtlas();
+			if (!m_tufts) DEBUG_LOG(("GROUNDFOLIAGE tuft atlas unavailable, retaining ground cover\n"));
+		} else {
+			REF_PTR_RELEASE(m_white);
+		}
+	}
+	if (foliage && !m_textureMissing && m_texture == NULL) {
 		if (TheFileSystem == NULL || !TheFileSystem->doesFileExist(GRASS_TEXTURE_PATH)) {
-			DEBUG_LOG(("GROUNDFOLIAGE %s is missing, no grass\n", GRASS_TEXTURE_PATH));
-			m_textureMissing = TRUE;
-			return FALSE;
+			DEBUG_LOG(("GROUNDFOLIAGE %s is missing, skipping atlas pieces\n", GRASS_TEXTURE_PATH));
+		} else {
+			m_texture = WW3DAssetManager::Get_Instance()->Get_Texture(GRASS_TEXTURE);
 		}
-		m_texture = WW3DAssetManager::Get_Instance()->Get_Texture(GRASS_TEXTURE);
-		if (m_texture == NULL) {
-			m_textureMissing = TRUE;
-			return FALSE;
-		}
+		m_textureMissing = m_texture == NULL;
 	}
+	if (foliage && m_texture && !m_shrubLeaf) m_shrubLeaf = makeShrubLeaf();
+	if ((!foliage || !m_texture) && (!blades || !m_white || !m_tufts)) return FALSE;
 	if (m_vertexShader == NULL) {
 		// DX8_FVF_XYZNDUV1, the tree buffer's layout: the normal carries the sway type, the colour
 		// factor and the root's height (W3DTreeBuffer::allocateTreeBuffers)
@@ -1092,7 +1225,7 @@ Bool W3DGrassBuffer::makeDeviceObjects(void)
 			return FALSE;
 		}
 		// The loader registered this object as Trees.vso; a second registration overwrites it, so
-		// Direct3D 11 draws it with the grass program (distance fold, shadow receiving) and the
+		// Direct3D 11 draws it with the grass program (field projection, shadow receiving) and the
 		// trees keep theirs.
 		Direct3D11_Register_Engine_Shader(m_vertexShader, GRASS_SHADER_NAME);
 	}
@@ -1141,12 +1274,55 @@ Bool W3DGrassBuffer::addCards(Real x, Real y, Real yaw, Int planes, Real height,
 }
 
 //-------------------------------------------------------------------------------------------------
-/** A bush: one of the dome variants, its canopy painting laid over it from straight above so the
-	camera reads a round leafy blob, smooth shaded from the dome's own normals with a dark side and
-	a darker ring where it meets the ground, the crown swaying.  The ring sits at its own drawn height,
-	a little under it. */
+// Shoots use the foliage atlas. Their folded leaf pairs get an independent
+// cutout and are appended only after all permanent geometry fits in the slot.
+Bool W3DGrassBuffer::addBush(const ShrubSite &site, Bool arid, UnsignedInt light)
+{
+	using namespace ShrubArt;
+	if (m_vertices.size()+maxShoots*bodyVertices > MAX_CHUNK_VERTICES ||
+		m_indices.size()+maxShoots*bodyIndices > MAX_CHUNK_INDICES) return FALSE;
+
+	struct Sink {
+		std::vector<VertexFormatXYZNDUV1> &vertices;
+		std::vector<UnsignedShort> &indices;
+		Real sway;
+		UnsignedInt light;
+		bool detail;
+
+		void point(GrassArt::Vec p, int tile, float u, float v, GrassArt::Vec colour, float bend, float)
+		{
+			if (!detail) {
+				// Stem vertices only need an opaque sample. Their colour comes from the bark.
+				if (tile == leafTile) tile = ATLAS_DEAD_BARK;
+				Real u0,v0,u1,v1;
+				atlasCorners(tile,u0,v0,u1,v1);
+				u = u0+(u1-u0)*u;
+				v = v0+(v1-v0)*v;
+			}
+			const auto rgb = tinted(light,Vector3(colour.x,colour.y,colour.z));
+			vertices.emplace_back();
+			putVertex(vertices.back(),p.x,p.y,p.z,sway,p.z-bend,rgb,u,v);
+		}
+		void quad(unsigned a,unsigned b,unsigned c,unsigned d)
+		{
+			for (unsigned index : {a,b,c,a,c,d}) indices.push_back(UnsignedShort(index));
+		}
+	};
+	const Real sway = (Real)swayType(site.wx,site.wy,m_swayDirX,m_swayDirY,GUST_WAVE);
+	Sink body{m_vertices,m_indices,sway,light,false};
+	Sink leaves{m_leafVertices,m_indices,sway,light,true};
+	grow(body,leaves,m_leafStarts,site,GrassArt::Vec{site.wx,site.wy,0},arid,
+		[this](float x,float y) { return m_terrain->getDrawnHeight(x,y); });
+	return TRUE;
+}
+
 //-------------------------------------------------------------------------------------------------
-Bool W3DGrassBuffer::addBush(Real x, Real y, Real yaw, Real radius, Real height, Int variant, Int atlasCell,
+/** A bush without 3D Grass: one of the dome variants, its canopy painting laid over it from straight
+	above so the camera reads a round leafy blob, smooth shaded from the dome's own normals with a dark
+	side and a darker ring where it meets the ground, the crown swaying.  The ring sits at its own
+	drawn height, a little under it. */
+//-------------------------------------------------------------------------------------------------
+Bool W3DGrassBuffer::addDome(Real x, Real y, Real yaw, Real radius, Real height, Int variant, Int atlasCell,
 	Real sway, const Vector3 &tint)
 {
 	if (m_vertices.size() + BUSH_CORNERS > MAX_CHUNK_VERTICES || m_indices.size() + BUSH_FACES * 3 > MAX_CHUNK_INDICES) {
@@ -1195,9 +1371,24 @@ Bool W3DGrassBuffer::addBush(Real x, Real y, Real yaw, Real radius, Real height,
 	return TRUE;
 }
 
+void W3DGrassBuffer::appendShrubLeaves(Slot &slot)
+{
+	// Each prefix is scattered over every bush in the chunk. If a grove is
+	// exceptionally dense, spend the remaining 16-bit buffer space on leaves.
+	for (unsigned first : m_leafStarts) {
+		if (m_vertices.size()+ShrubArt::leafVertices > MAX_CHUNK_VERTICES ||
+			m_indices.size()+ShrubArt::leafIndices > MAX_CHUNK_INDICES) break;
+		const unsigned base = unsigned(m_vertices.size());
+		const auto begin = m_leafVertices.begin()+first;
+		m_vertices.insert(m_vertices.end(),begin,begin+ShrubArt::leafVertices);
+		for (unsigned i : {0,1,4,0,4,3,1,2,5,1,5,4}) m_indices.push_back(UnsignedShort(base+i));
+		++slot.leafCount;
+	}
+}
+
 //-------------------------------------------------------------------------------------------------
 /** One of our own trees (a dead one, a snowy fir), turned, scaled to height and stood on the drawn
-	ground TREE_SINK into it, lit from its own normals.  Still: no sway and no fold. */
+	ground TREE_SINK into it, lit from its own normals. */
 //-------------------------------------------------------------------------------------------------
 Bool W3DGrassBuffer::addTreeMesh(const TreeMesh &mesh, Real x, Real y, Real yaw, Real height, const Vector3 &tint,
 	const Vector3 &woodTint, Real dark)
@@ -1208,16 +1399,20 @@ Bool W3DGrassBuffer::addTreeMesh(const TreeMesh &mesh, Real x, Real y, Real yaw,
 	}
 	const Real c = WWMath::Cos(yaw), s = WWMath::Sin(yaw);
 	const Real rootZ = m_terrain->getDrawnHeight(x, y) - TREE_SINK;
+	const TreeShade canopy(x, y, false, m_treeLighting);
 	const UnsignedShort first = (UnsignedShort)m_vertices.size();
 	for (size_t i = 0; i < mesh.vertices.size(); i++) {
 		const TreeVertex &t = mesh.vertices[i];
 		Real u0, v0, u1, v1;
 		atlasCorners(t.cell, u0, v0, u1, v1);
 		Vector3 normal(t.nx * c - t.ny * s, t.nx * s + t.ny * c, t.nz);
-		const UnsignedInt colour = lightRock(normal, t.cell == ATLAS_DEAD_BARK ? woodTint : tint, 1.0f, dark);
+		Real exposure;
+		UnsignedInt colour = lightRock(normal, t.cell == ATLAS_DEAD_BARK ? woodTint : tint, 1.0f, dark, &exposure);
+		if (m_treeLighting) colour = canopy.colour(colour, t.z, exposure);
+		if (m_leafLighting && (t.cell == ATLAS_FIR_WHORL || t.cell == ATLAS_FIR_SPIRE))
+			colour = Leaves::weights(colour,t.z,sqrtf(t.x*t.x+t.y*t.y)*height,exposure,true);
 		VertexFormatXYZNDUV1 v;
-		// its own height as the fold's target: a big tree never folds (it is drawn out to FAR_RADIUS,
-		// past the fold's ring), so it neither rises out of the ground nor flattens on a slope
+		// Hold the heavy branches still. The outer needles have their own light motion.
 		const Real pz = rootZ + t.z * height;
 		putVertex(v, x + (t.x * c - t.y * s) * height, y + (t.x * s + t.y * c) * height, pz, 0.0f, pz,
 			colour, u0 + (u1 - u0) * t.u, v0 + (v1 - v0) * t.v);
@@ -1231,7 +1426,7 @@ Bool W3DGrassBuffer::addTreeMesh(const TreeMesh &mesh, Real x, Real y, Real yaw,
 
 //-------------------------------------------------------------------------------------------------
 /** A card lying on the ground, FLAT_GRID vertices a side so it bends with the subdivided ground's
-	five unit triangles, FLAT_LIFT above it.  No sway; the fold at the ring's edge sinks it. */
+	five unit triangles, FLAT_LIFT above it. */
 //-------------------------------------------------------------------------------------------------
 Bool W3DGrassBuffer::addFlat(Real x, Real y, Real yaw, Real half, Int atlasCell, UnsignedInt colour)
 {
@@ -1250,7 +1445,7 @@ Bool W3DGrassBuffer::addFlat(Real x, Real y, Real yaw, Real half, Int atlasCell,
 			const Real px = x + a * c - b * s, py = y + a * s + b * c;
 			const Real pz = m_terrain->getDrawnHeight(px, py) + FLAT_LIFT;
 			VertexFormatXYZNDUV1 v;
-			putVertex(v, px, py, pz, 0.0f, pz - FLAT_FOLD, colour, u0 + (u1 - u0) * fi, v0 + (v1 - v0) * fj);
+			putVertex(v, px, py, pz, 0.0f, pz, colour, u0 + (u1 - u0) * fi, v0 + (v1 - v0) * fj);
 			m_vertices.push_back(v);
 		}
 	}
@@ -1269,8 +1464,7 @@ Bool W3DGrassBuffer::addFlat(Real x, Real y, Real yaw, Real half, Int atlasCell,
 /** A rock: one of the icosahedron variants, faceted (a boulder's faces split in four, so up close it
 	is no crude prism), its texture projected along each face's main axis.  Lit from its own normals
 	with a dark side, darker still where it meets the ground, and tinted the ground's colour.  It sits
-	sink radii under the lowest ground beneath it, so a slope never shows its underside, and the fold
-	at the ring's edge sinks it into the ground. */
+	sink radii under the lowest ground beneath it, so a slope never shows its underside. */
 //-------------------------------------------------------------------------------------------------
 Bool W3DGrassBuffer::addRock(Real x, Real y, Real yaw, Real radius, Real stretch, Int variant, Int atlasCell,
 	Bool detailed, Real sink, const Vector3 &tint)
@@ -1299,7 +1493,6 @@ Bool W3DGrassBuffer::addRock(Real x, Real y, Real yaw, Real radius, Real stretch
 		ground = middle - ROCK_DROP * radius;
 	}
 	const Real centreZ = ground - sink * radius;
-	const Real foldZ = ground - radius;	// where the fold at the ring's edge takes it: under all of that ground
 	const Int v = variant % ROCK_VARIANTS;
 	const Real (*corners)[3] = m_rockCorners[v];
 	const int (*faces)[3] = rockFaces();
@@ -1358,7 +1551,7 @@ Bool W3DGrassBuffer::addRock(Real x, Real y, Real yaw, Real radius, Real stretch
 				VertexFormatXYZNDUV1 vertex;
 				// the ring where it meets the ground darker, the contact shadow a rock casts on itself
 				const Bool atGround = world[e].Z < ground + 0.15f * radius;
-				putVertex(vertex, world[e].X, world[e].Y, world[e].Z, 0.0f, foldZ, atGround ? contact : lit,
+				putVertex(vertex, world[e].X, world[e].Y, world[e].Z, 0.0f, world[e].Z, atGround ? contact : lit,
 					u0 + (u1 - u0) * tu, v0 + (v1 - v0) * tv);
 				m_indices.push_back((UnsignedShort)m_vertices.size());
 				m_vertices.push_back(vertex);
@@ -1366,6 +1559,274 @@ Bool W3DGrassBuffer::addRock(Real x, Real y, Real yaw, Real radius, Real stretch
 		}
 	}
 	return TRUE;
+}
+
+namespace
+{
+	Real smoothGrass(Real x)
+	{
+		x = WWMath::Clamp(x, 0.0f, 1.0f);
+		return x*x*(3 - 2*x);
+	}
+
+	Real grassPatch(Real x, Real y, Int salt)
+	{
+		const Int i = (Int)floorf(x), j = (Int)floorf(y);
+		const Real u = smoothGrass(x-i), v = smoothGrass(y-j);
+		return (unit(hash(i,j,salt))*(1-u) + unit(hash(i+1,j,salt))*u)*(1-v)
+			+ (unit(hash(i,j+1,salt))*(1-u) + unit(hash(i+1,j+1,salt))*u)*v;
+	}
+
+	struct GrassPaint
+	{
+		const UnsignedByte *rgb = NULL;
+		BladeStyle style = NO_BLADES;
+		UnsignedByte alpha[4] = {};
+		Bool flip = FALSE;
+
+		Vector3 colour(Real u, Real v) const
+		{
+			// One quadrant of the tile's 16x16 BGRA mip. Each quadrant is one map cell.
+			if (!rgb) return Vector3(0, 0, 0);
+			const UnsignedByte *p = rgb + 4 * (16 * min(7, (Int)(8*v)) + min(7, (Int)(8*u)));
+			return Vector3(p[2], p[1], p[0]) * (1.0f / 255);
+		}
+	};
+
+	struct GrassCell
+	{
+		GrassPaint paint[3];
+		Int x, y;
+		Bool planted;
+		UnsignedInt light;
+		Real canopy;
+		Real bushU, bushV, bushRadius;
+	};
+}
+
+// Bake in rounds, one clump per cell per round. A prefix of the buffer is an evenly spaced
+// subset at every distance. No sorting, per-frame sampling, or individual shadow casters.
+void W3DGrassBuffer::buildBlades(Slot &slot, Int key, Bool field)
+{
+	const Int span = field ? GrassDetail::PATCH_CELLS : BLADE_CELLS;
+	// One quad per persistent tuft. The denser mesh checks the space
+	// available to each complete round including the contact overlay.
+	static_assert(GrassDetail::PATCH_CELLS * GrassDetail::PATCH_CELLS * GrassDetail::ROUNDS * 6 <= 65535 - BUFFER_STEP,
+		"field buffer overflow");
+	slot.contactCells = 0;
+	slot.key = key;
+	slot.dirty = FALSE;
+	slot.ends.clear();
+	m_vertices.clear();
+	m_indices.clear();
+	const Int across = (m_width + span - 1) / span;
+	const Int x0 = key % across * span, y0 = key / across * span;
+	const Real originX = (x0 - m_border)*MAP_XY_FACTOR, originY = (y0 - m_border)*MAP_XY_FACTOR;
+	const Coord3D &ray = TheGlobalData->m_terrainLightPos[0];
+	Vector3 sun(ray.x,ray.y,ray.z);
+	if (sun.Length2() > .000001f) sun.Normalize();
+	else sun.Set(0,0,-1);
+	BladeShade shade(MAP_XY_FACTOR, sun.X, sun.Y);
+	WorldHeightMap *map = m_terrain->getMap();
+	GrassCell nearCells[BLADE_CELLS * BLADE_CELLS];
+	std::vector<GrassCell> patchCells;
+	if (field) patchCells.resize(m_fieldChunks[key].cells);
+	GrassCell *cells = field ? patchCells.data() : nearCells;
+	Int count = 0;
+	for (Int y = y0; y < min(y0 + span, m_height - 1); ++y) {
+		for (Int x = x0; x < min(x0 + span, m_width - 1); ++x) {
+			const Int ndx = y * m_width + x;
+			const UnsignedByte *cell = &m_cells[(size_t)ndx * CELL_BYTES];
+			if (!cell[BYTE_BLADES]) continue;
+			GrassCell &c = cells[count++];
+			c.x = x;
+			c.y = y;
+			c.planted = FALSE;
+			c.light = lightOn(cellNormal(map, x, y, NORMAL_TO_UP), 1.0f);
+			c.canopy = cell[BYTE_CANOPY] >= 3 ? 0.4f : cell[BYTE_CANOPY] == 2 ? 0.7f : 1.0f;
+			c.bushRadius = 0;
+			if (m_bladesWithProps && piecePresent(x-m_border, y-m_border, PIECE_SHRUB, cell)) {
+				const ShrubSite site(x-m_border,y-m_border,cell);
+				c.bushU = site.tuft.fx;
+				c.bushV = site.tuft.fy;
+				c.bushRadius = site.radius() / MAP_XY_FACTOR;
+			}
+			for (Int layer = 0; layer < 3; ++layer) {
+				GrassPaint &paint = c.paint[layer];
+				Int tile = map->m_tileNdxes[ndx];
+				if (layer) {
+					const Short *table = layer == 1 ? map->m_blendTileNdxes : map->m_extraBlendTileNdxes;
+					const Int blend = table ? table[ndx] : 0;
+					if (blend <= 0 || blend >= map->m_numBlendedTiles || blend >= NUM_BLEND_TILES) continue;
+					tile = map->m_blendedTiles[blend].blendNdx;
+					Real U[4], V[4];
+					Bool cliff;
+					if (layer == 1)
+						map->getAlphaUVData(x - map->getDrawOrgX(), y - map->getDrawOrgY(), U, V, paint.alpha, &paint.flip, FALSE);
+					else
+						map->getExtraAlphaUVData(x, y, U, V, paint.alpha, &paint.flip, &cliff);
+				}
+				if (tile < 0 || tile / 4 >= NUM_SOURCE_TILES) continue;
+				TileData *source = map->getSourceTile(tile / 4);
+				if (!source) continue;
+				paint.style = m_bladeStyles[tile / 4];
+				paint.rgb = source->getRGBDataForWidth(16) + 4 * (8 * (tile & 1) + 16 * 8 * ((tile & 2) >> 1));
+			}
+		}
+	}
+
+	const Int rounds = field ? GrassDetail::ROUNDS : GrassDetail::DENSE_ROUNDS;
+	const Int reserved = field ? 0 : count*24;
+	const Int maxIndices = 65535 - BUFFER_STEP - reserved;
+	GrassArt::Mesh clump;
+	for (Int round = 0; round < rounds; ++round) {
+		// A flower is the most expensive clump (five blades, two stem
+		// triangles and fifteen petal triangles). Stop at a complete round
+		// so a 16-bit buffer boundary never cuts a row through the patch.
+		if (!field && (Int)m_indices.size() + count*66 > maxIndices) break;
+		for (Int i = 0; i < count; ++i) {
+			GrassCell &c = cells[i];
+			const GrassDetail::Site site(c.x,c.y,round,!field);
+			const int sx=site.x, sy=site.y;
+			auto random = [&](Int salt) { return unit(hash(sx, sy, salt)); };
+			const Real u = site.u, v = site.v;
+			const GrassPaint *p = c.paint;
+			const BladeBlend blend(bladeAlpha(p[1].alpha, p[1].flip, u, v), bladeAlpha(p[2].alpha, p[2].flip, u, v));
+			const BladeStyle kind = p[blend.pick(random(115))].style;
+			if (!kind) continue;
+			const auto &shape = GrassArt::styles[kind];
+			const Real x = (c.x - m_border + u) * MAP_XY_FACTOR, y = (c.y - m_border + v) * MAP_XY_FACTOR;
+			const Real patch = grassPatch(x/14, y/14, 92);
+			Real density = shape.density * c.canopy;
+			if (kind == DRY_GRASS || kind == WOODLAND) density *= .50f + .80f * smoothGrass((patch-.2f)*1.8f);
+			if (random(33) >= density) continue;
+
+			Real edge = smoothGrass(blend.cover(p[0].style, p[1].style, p[2].style) * 1.65f);
+			if (c.bushRadius > 0) {
+				const Real du = u - c.bushU, dv = v - c.bushV;
+				edge *= smoothGrass((sqrtf(du*du + dv*dv)/c.bushRadius - .55f) * 1.6f);
+			}
+			if (edge < .08f) continue;
+			const Real height = (kind == TURF ? 2.3f + 1.4f*patch : 1.1f + 1.8f*patch)
+				* shape.height * (.76f + .48f*random(34)) * edge;
+			// The shader uses the fractional part to damp the sway of shorter, stiffer blades.
+			const Real sway = (Real)swayType(x, y, m_swayDirX, m_swayDirY, GUST_WAVE)
+				+ (kind == TURF || kind == WOODLAND ? .09f : kind == DRY_GRASS ? .05f : 0.0f);
+			const Vector3 local = p[0].colour(u,v)*blend.base + p[1].colour(u,v)*blend.overlay + p[2].colour(u,v)*blend.extra;
+			const Real dry = smoothGrass((grassPatch(x/32, y/32, 43)-.37f)*2.7f);
+			const GrassArt::Vec root = shape.root*.35f + GrassArt::Vec{local.X,local.Y,local.Z}*.34f;
+			const GrassArt::Vec tip = (shape.tip*.48f + GrassArt::Vec{local.X,local.Y,local.Z}*.75f)*(.96f+.08f*dry);
+			const Real flowers = kind == FLOWERS ? smoothGrass((grassPatch(x/8,y/8,105)-.42f)*3.8f) : 0.f;
+			const UnsignedShort first = (UnsignedShort)m_vertices.size();
+			if (field) {
+				// One wind-animated, terrain-rooted quad per site. Stagger its
+				// direction in world space so the field never forms camera rows.
+				using namespace GrassArt::Tufts;
+				Int variant = hash(sx,sy,162)%variants;
+				if (kind == FLOWERS) variant = variant%(variants/2) + (random(163)<flowers ? variants/2 : 0);
+				const Real half = width*(.36f+.26f*random(164))*sqrtf(edge)*(kind==TURF ? .8f : 1.f);
+				const Real angle = 2*PI*random(165);
+				const Real dx = half*WWMath::Cos(angle), dy = half*WWMath::Sin(angle);
+				const Real top = height*scale(kind)*(kind==TURF ? 1.14f : 1.04f);
+				const Vector3 gain(tip.x/shape.tip.x,tip.y/shape.tip.y,tip.z/shape.tip.z);
+				// The terrain can be warmer or brighter than the baked grass.
+				// Reserve a factor of two in the 8-bit colour for that gain.
+				const UnsignedInt colour = tinted(c.light,gain*.5f);
+				for (Int end = 0; end < 2; ++end) {
+					const Real bx=x+(end ? dx : -dx), by=y+(end ? dy : -dy);
+					const Real foot=m_terrain->getDrawnHeight(bx,by)-.12f;
+					const Real tu=(variant+(end ? .94f : .06f))/variants;
+					// The field has no per-root occlusion. Store both horizontal
+					// offsets in its spare colour factor for the vertex shader.
+					const Real offset = GrassArt::Tufts::packOffset(end ? dx : -dx, end ? dy : -dy);
+					m_vertices.emplace_back();
+					putVertex(m_vertices.back(),bx,by,foot,sway,foot,colour,tu,(kind+.06f)/variants);
+					m_vertices.back().ny = offset;
+					m_vertices.emplace_back();
+					putVertex(m_vertices.back(),bx,by,foot+top,sway,foot,colour,tu,(kind+.94f)/variants);
+					m_vertices.back().ny = offset;
+				}
+				for (Int k : {0,1,3,0,3,2}) m_indices.push_back(UnsignedShort(first+k));
+			} else {
+				c.planted = TRUE;
+				shade.add(x-originX,y-originY,height);
+				const Real z = m_terrain->getDrawnHeight(x,y)-.12f;
+				clump.vertices.clear();
+				clump.indices.clear();
+				GrassArt::growClump(clump,kind,sx,sy,{x,y,z},height,root,tip,edge>.55f,flowers,
+					{-sun.X,-sun.Y,-sun.Z});
+				for (const auto &blade : clump.vertices) {
+					const auto &light = blade.light;
+					m_vertices.emplace_back();
+					putVertex(m_vertices.back(),blade.p.x,blade.p.y,blade.p.z,sway,z,
+						tinted(c.light,Vector3(light.x,light.y,light.z)),blade.u,blade.v);
+				}
+				for (unsigned k : clump.indices) m_indices.push_back(UnsignedShort(first+k));
+			}
+			slot.ends.push_back((UnsignedInt)m_indices.size() | ((UnsignedInt)m_vertices.size() << 16));
+		}
+	}
+	if (field) {
+		if (!m_vertices.empty() && !uploadChunk(slot)) releaseSlot(slot);
+		return;
+	}
+	if (slot.ends.empty()) return;
+
+	// All neighbours have contributed. The original colour multiplier darkens just
+	// the roots, interpolating back to normal lighting on the way up the blade.
+	for (VertexFormatXYZNDUV1 &v : m_vertices) {
+		if (v.z == v.nz) v.ny = shade.rootLight(v.x-originX, v.y-originY);
+	}
+	if (uploadContacts(slot, shade)) {
+		// The exact same triangles as the subdivided ground, lifted just clear of it.
+		// Append to this slot's buffers, outside every prefix used for blade thinning.
+		for (Int i = 0; i < count; ++i) {
+			const GrassCell &c = cells[i];
+			if (!c.planted) continue;
+			const Int first = (Int)m_vertices.size();
+			for (Int b = 0; b < 3; ++b) for (Int a = 0; a < 3; ++a) {
+				const Real dx = c.x-x0 + a*.5f, dy = c.y-y0 + b*.5f;
+				const Real z = m_terrain->drawnHalfZ(2*c.x+a, 2*c.y+b) + .035f;
+				m_vertices.emplace_back();
+				putVertex(m_vertices.back(), originX + dx*MAP_XY_FACTOR, originY + dy*MAP_XY_FACTOR,
+					z, 0, z, 0xffffffff, dx/BLADE_CELLS, dy/BLADE_CELLS);
+			}
+			const size_t at = m_indices.size();
+			m_indices.resize(at + 24);
+			TerrainSubdivide::cell(&m_indices[at], first, m_terrain->drawnFlip(c.x, c.y));
+			++slot.contactCells;
+		}
+	}
+	if (!uploadChunk(slot)) releaseSlot(slot);
+}
+
+// One small clamped texture per cached chunk. Reuse it across rebakes and slot
+// eviction. A missed texture upload leaves the blades usable without the overlay.
+Bool W3DGrassBuffer::uploadContacts(Slot &slot, const BladeShade &shade)
+{
+	const Int size = BladeShade::SIZE;
+	if (!slot.contact) {
+		slot.contact = MSGNEW("TextureClass") TextureClass(size, size, WW3D_FORMAT_A8R8G8B8, MIP_LEVELS_1);
+		slot.contact->Get_Filter().Set_U_Addr_Mode(TextureFilterClass::TEXTURE_ADDRESS_CLAMP);
+		slot.contact->Get_Filter().Set_V_Addr_Mode(TextureFilterClass::TEXTURE_ADDRESS_CLAMP);
+	}
+	SurfaceClass *surface = slot.contact->Get_Surface_Level();
+	if (!surface) return FALSE;
+	Int pitch;
+	UnsignedByte *data = (UnsignedByte *)surface->Lock(&pitch);
+	if (data) {
+		for (Int y = 0; y < size; ++y) {
+			UnsignedInt *row = (UnsignedInt *)(data + y*pitch);
+			for (Int x = 0; x < size; ++x) {
+				// At most 35% shade. Leave the destination alpha channel untouched.
+				const UnsignedInt grey = (shade.pixels[y*size+x]*90u) >> 8;
+				row[x] = grey * 0x010101u;
+			}
+		}
+		surface->Unlock();
+	}
+	REF_PTR_RELEASE(surface);
+	return data != NULL;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1378,7 +1839,9 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 	slot.dirty = FALSE;
 	memset(slot.groups, 0, sizeof(slot.groups));
 	slot.drawnThin = 0;
-	slot.drawnFarOnly = FALSE;
+	slot.leafCount = slot.drawnLeaves = 0;
+	m_leafStarts.clear();
+	m_leafVertices.clear();
 	slot.ends.clear();
 
 	const Int cx = key % m_chunksX, cy = key / m_chunksX;
@@ -1391,7 +1854,7 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 			ChunkPiece cp;
 			cp.x = (Short)x;
 			cp.y = (Short)y;
-			for (Int k = 0; k < MAX_TUFTS_PER_CELL; k++) {
+			for (Int k = 0; !m_replacedTufts && k < MAX_TUFTS_PER_CELL; k++) {
 				if (tuftPresent(x, y, k, tuftDensity(cell))) {
 					cp.rank = placeTuft(x, y, k).rank;
 					cp.piece = PIECE_TUFT;
@@ -1401,8 +1864,9 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 				}
 			}
 			for (Int p = PIECE_SHRUB; p < PIECE_KINDS; p++) {
-				if (piecePresent(x, y, (Piece)p, cell)) {
-					cp.rank = placeTuft(x, y, pieceSlot((Piece)p)).rank;
+				const Int offset = p == PIECE_SHRUB ? m_border : 0;
+				if (piecePresent(x - offset, y - offset, (Piece)p, cell)) {
+					cp.rank = placeTuft(x - offset, y - offset, pieceSlot((Piece)p)).rank;
 					cp.piece = (UnsignedByte)p;
 					cp.k = 0;
 					cp.group = (UnsignedByte)pieceGroup((Piece)p);
@@ -1414,7 +1878,7 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 	if (m_scratch.empty()) {
 		return;
 	}
-	// by group: the big trees first (all a far chunk draws), what never thins, its flat ones, then the
+	// Big trees first, the remaining fixed pieces, then the
 	// upright and the flat cards, each by rank
 	std::sort(m_scratch.begin(), m_scratch.end(), [](const ChunkPiece &a, const ChunkPiece &b) {
 		if (a.group != b.group) return a.group < b.group;
@@ -1471,27 +1935,37 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 			break;
 		}
 		case PIECE_SHRUB: {
-			RGBColor ground;
-			map->getTerrainColorAt(wx, wy, &ground);
-			const Int bush = groundShrubCell(shrubCell(cp.x, cp.y, cell), cp.x, cp.y, cell, REAL_TO_INT(ground.red * 255.0f),
-				REAL_TO_INT(ground.green * 255.0f), REAL_TO_INT(ground.blue * 255.0f));
-			const Real sway = (Real)swayType(wx, wy, m_swayDirX, m_swayDirY, GUST_WAVE);
-			// each a little lighter or darker than the next, and 0.6 to 1.4 of its size
-			const Real shade = 0.9f + 0.2f * unit(hash(cp.x, cp.y, SALT_KIND + 0x41));
-			const Real size = 0.6f + 1.6f * (t.scale - 0.75f);
-			if (shrubCards(bush)) {
-				// dry scrub stays upright cards: as a dark dome on sand it read as a burnt hole.  A leafy bush
-				// on green ground takes the grass's hue under its brightness: a dome there read as a lime ball
-				const Vector3 normal = cellNormal(map, cp.x, cp.y, NORMAL_TO_UP);
-				const Vector3 dim = bush == ATLAS_SHRUB_SCRUB ? Vector3(shade, shade, shade) : cardTint(map, wx, wy, bush) * shade;
-				const Real h = SCRUB_HEIGHT * size;
-				added = addCards(wx, wy, t.yaw, 3, h, h * SCRUB_HALF_WIDTH, SCRUB_SINK, bush, t.mirror, sway,
-					tinted(lightOn(normal, 1.0f), dim), tinted(lightOn(normal, ROOT_SHADE), dim));
-			} else {
-				const Real radius = BUSH_RADIUS * size;
-				added = addBush(wx, wy, t.yaw * 4.0f, radius, radius * BUSH_SQUASH, variant, bush, sway,
-					bushTint(map, wx, wy) * shade);
+			if (!m_replacedTufts) {
+				// without 3D Grass our domes and scrub cards: Generals Modernized's leafy shoots stand
+				// knee high and dark, and from the default camera they sank into the grove floor
+				RGBColor ground;
+				map->getTerrainColorAt(wx, wy, &ground);
+				const Int bush = groundShrubCell(shrubCell(cp.x, cp.y, cell), cp.x, cp.y, cell, REAL_TO_INT(ground.red * 255.0f),
+					REAL_TO_INT(ground.green * 255.0f), REAL_TO_INT(ground.blue * 255.0f));
+				const Real sway = (Real)swayType(wx, wy, m_swayDirX, m_swayDirY, GUST_WAVE);
+				// each a little lighter or darker than the next, and 0.6 to 1.4 of its size
+				const Real shade = 0.9f + 0.2f * unit(hash(cp.x, cp.y, SALT_KIND + 0x41));
+				const Real size = 0.6f + 1.6f * (t.scale - 0.75f);
+				if (shrubCards(bush)) {
+					// dry scrub stays upright cards: as a dark dome on sand it read as a burnt hole.  A leafy bush
+					// on green ground takes the grass's hue under its brightness: a dome there read as a lime ball
+					const Vector3 normal = cellNormal(map, cp.x, cp.y, NORMAL_TO_UP);
+					const Vector3 dim = bush == ATLAS_SHRUB_SCRUB ? Vector3(shade, shade, shade) : cardTint(map, wx, wy, bush) * shade;
+					const Real h = SCRUB_HEIGHT * size;
+					added = addCards(wx, wy, t.yaw, 3, h, h * SCRUB_HALF_WIDTH, SCRUB_SINK, bush, t.mirror, sway,
+						tinted(lightOn(normal, 1.0f), dim), tinted(lightOn(normal, ROOT_SHADE), dim));
+				} else {
+					const Real radius = BUSH_RADIUS * size;
+					added = addDome(wx, wy, t.yaw * 4.0f, radius, radius * BUSH_SQUASH, variant, bush, sway,
+						bushTint(map, wx, wy) * shade);
+				}
+				break;
 			}
+			const ShrubSite site(cp.x-m_border,cp.y-m_border,cell);
+			const Int tile = map->m_tileNdxes[cp.y*m_width+cp.x] >> 2;
+			const Bool arid = scrubGround(cell) || dryGround(cell)
+				|| (tile >= 0 && tile < Int(m_bladeStyles.size()) && m_bladeStyles[tile] == DRY_GRASS);
+			added = addBush(site, arid, lightOn(cellNormal(map,cp.x,cp.y,NORMAL_TO_UP),1.f));
 			break;
 		}
 		case PIECE_LITTER: {
@@ -1548,6 +2022,7 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 		slot.ends.push_back((UnsignedInt)m_indices.size() | ((UnsignedInt)m_vertices.size() << 16));
 		slot.groups[cp.group]++;
 	}
+	appendShrubLeaves(slot);
 	if (!uploadChunk(slot)) {
 		releaseSlot(slot);	// a device that has gone away: the next bake makes new buffers
 	}
@@ -1592,19 +2067,42 @@ Bool W3DGrassBuffer::uploadChunk(Slot &slot)
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Draw what lies near the tactical view's focus.  From renderTrees, after the trees; never the water's
+/** Draw the foliage in the camera frustum. From renderTrees, after the trees; never the water's
 	mirror.  The sun's map takes the same chunks through drawGrassCasters. */
 //-------------------------------------------------------------------------------------------------
 void W3DGrassBuffer::drawGrass(CameraClass *camera, Int contentVersion, const Matrix3D &world)
 {
-	if (!drawable() || !m_anyFoliage || camera == NULL || m_terrain->getMap() == NULL) {
-		return;
+	if (camera == NULL || ShaderClass::Is_Backface_Culling_Inverted()) return;
+	const Bool active = drawable() && m_classifiedMap && m_terrain->getMap() == m_classifiedMap;
+	const Bool foliage = active && TheGlobalData->m_groundFoliage && m_anyFoliage;
+	const Bool blades = active && TheGlobalData->m_enhancedGrass && !m_bladeChunks.empty();
+	if (!blades && m_white) {
+		for (Slot &slot : m_bladeSlots) releaseSlot(slot);
+		for (Slot &slot : m_fieldSlots) releaseSlot(slot);
+		REF_PTR_RELEASE(m_white);
+		REF_PTR_RELEASE(m_tufts);
 	}
-	if (ShaderClass::Is_Backface_Culling_Inverted()) {
-		return;
+	if (!foliage && !blades) return;
+	if (!makeDeviceObjects(foliage, blades)) return;
+
+	// A live switch must never show both sets of grass, even while the cache is filling.
+	const Bool replace = TheGlobalData->m_enhancedGrass && (!blades || (m_white && m_tufts));
+	if (m_replacedTufts != replace) {
+		m_replacedTufts = replace;
+		for (Slot &slot : m_slots) slot.key = -1;
 	}
-	if (!makeDeviceObjects()) {
-		return;
+	const Bool withProps = foliage && m_texture;
+	if (m_treeLighting != TheGlobalData->m_enhancedTrees || m_leafLighting != TheGlobalData->m_leafLightingMotion) {
+		m_treeLighting = TheGlobalData->m_enhancedTrees;
+		m_leafLighting = TheGlobalData->m_leafLightingMotion;
+		for (Slot &slot : m_slots) {
+			if (slot.groups[GROUP_FAR]) slot.dirty = TRUE;
+		}
+	}
+	if (m_bladesWithProps != withProps) {
+		m_bladesWithProps = withProps;
+		for (Slot &slot : m_bladeSlots) slot.key = -1;
+		for (Slot &slot : m_fieldSlots) slot.key = -1;
 	}
 	++m_drawFrame;
 
@@ -1628,65 +2126,106 @@ void W3DGrassBuffer::drawGrass(CameraClass *camera, Int contentVersion, const Ma
 
 	const Coord3D focus = drawFocus(camera);
 
-	// the chunks within the radius and in the frustum, nearest first; past GRASS_RADIUS, out to
-	// FAR_RADIUS, only those holding a big tree, which is all they draw
-	struct Near { Int key; Real dist; };
-	enum { MAX_NEAR = 256 };
-	Near nearby[MAX_NEAR];	// not "near": windef.h defines it
-	Int numNear = 0;
-	const Real chunkWorld = CHUNK_CELLS * MAP_XY_FACTOR;
+	const long long deadline = Clock_Ticks() + Clock_Ticks_Per_Second() * BUILD_BUDGET_MS / 1000;
+	const Vector3 target(focus.x, focus.y, m_terrain->getDrawnHeight(focus.x, focus.y));
+	const Real distance = (camera->Get_Position() - target).Length();
+	Vector2 lo, hi;
+	camera->Get_View_Plane(lo,hi);
+	const Real span = distance*(hi.Y-lo.Y);
+	GrassDetail::DenseLevel lod(span);
+	if (withProps) {
+		const Real detail = 1.f-GrassDetail::fade((span-150.f)/280.f);
+		drawChunks(camera, world, focus, PROPS, deadline, lod, detail);
+	}
+	if (blades && m_white && m_tufts) {
+		if (lod.blades > 0) drawChunks(camera, world, focus, DETAIL_GRASS, deadline, lod);
+		if (lod.tufts() > 0) drawChunks(camera, world, focus, FIELD_GRASS, deadline, lod);
+	}
+}
+
+void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, const Coord3D &focus,
+	Layer layer, long long deadline, GrassDetail::DenseLevel &lod, Real leafDetail)
+{
+	const Bool field = layer == FIELD_GRASS;
+	const Bool blades = layer != PROPS;
+	const Int cells = field ? GrassDetail::PATCH_CELLS : blades ? BLADE_CELLS : CHUNK_CELLS;
+	const Int across = (m_width + cells - 1) / cells, down = (m_height + cells - 1) / cells;
+	auto bake = [&](Slot &slot, Int key) {
+		if (blades) buildBlades(slot, key, field);
+		else buildChunk(slot, key);
+	};
+
+	// Visit the camera frustum. Distance only prioritises pending work. A
+	// fixed radius or a nearest-N cap would outline the camera on the ground.
+	m_visible.clear();
+	const Real chunkWorld = cells * MAP_XY_FACTOR;
 	const Real origin = -m_border * MAP_XY_FACTOR;
-	const Int cx0 = max(0, (Int)floorf((focus.x - FAR_RADIUS - origin) / chunkWorld));
-	const Int cy0 = max(0, (Int)floorf((focus.y - FAR_RADIUS - origin) / chunkWorld));
-	const Int cx1 = min(m_chunksX - 1, (Int)floorf((focus.x + FAR_RADIUS - origin) / chunkWorld));
-	const Int cy1 = min(m_chunksY - 1, (Int)floorf((focus.y + FAR_RADIUS - origin) / chunkWorld));
-	for (Int cy = cy0; cy <= cy1; cy++) {
-		for (Int cx = cx0; cx <= cx1 && numNear < MAX_NEAR; cx++) {
+	const auto &patches = field ? m_fieldChunks : m_bladeChunks;
+	Int eligible = 0;
+	for (Int cy = 0; cy < down; cy++) {
+		for (Int cx = 0; cx < across; cx++) {
 			const Real x0 = origin + cx * chunkWorld, y0 = origin + cy * chunkWorld;
+			const Int key = cy * across + cx;
+			if (blades) {
+				const GrassPatch &patch = patches[key];
+				if (!patch.cells) continue;
+				// Include leaning tips, terrain subdivision and the blade height.
+				const Real half = chunkWorld*.5f;
+				const AABoxClass box(Vector3(x0+half, y0+half, (patch.low+patch.high)*.5f+5.f),
+					Vector3(half+9.f, half+9.f, (patch.high-patch.low)*.5f+10.f));
+				if (camera->Cull_Box(box)) continue;
+				eligible += patch.cells;
+			} else if ((m_replacedTufts && !m_propChunks[key]) || camera->Cull_Box(chunkBox(key))) continue;
 			const Real dx = max(0.0f, max(x0 - focus.x, focus.x - (x0 + chunkWorld)));
 			const Real dy = max(0.0f, max(y0 - focus.y, focus.y - (y0 + chunkWorld)));
-			const Real dist = sqrtf(dx * dx + dy * dy);
-			const Int key = cy * m_chunksX + cx;
-			if (dist > FAR_RADIUS || (dist > GRASS_RADIUS && (m_chunkFar.empty() || !m_chunkFar[key]))) {
-				continue;
-			}
-			if (camera->Cull_Box(chunkBox(key))) {
-				continue;
-			}
-			nearby[numNear].key = key;
-			nearby[numNear].dist = dist;
-			numNear++;
+			m_visible.push_back({key,dx*dx+dy*dy});
 		}
 	}
-	std::sort(nearby, nearby + numNear, [](const Near &a, const Near &b) {
+	if (field) {
+		lod.limitField(eligible);
+	} else if (blades) {
+		lod.limitDetail(eligible,Int(m_visible.size()));
+		if (lod.blades <= 0.f) return;
+	} else if (m_slots.size() < m_visible.size()) {
+		m_slots.resize(m_visible.size());
+	}
+	std::sort(m_visible.begin(), m_visible.end(), [](const VisibleChunk &a, const VisibleChunk &b) {
 		return a.dist != b.dist ? a.dist < b.dist : a.key < b.key;
 	});
+	Slot *slots = field ? m_fieldSlots : blades ? m_bladeSlots : m_slots.data();
+	const Int capacity = field ? FIELD_SLOTS : blades ? BLADE_SLOTS : Int(m_slots.size());
+	const Int numNear = min(Int(m_visible.size()),capacity);
+
+	// Claim every resident, visible chunk before recycling any slot. A new
+	// chunk at the leading edge of a pan must not evict one still on screen.
+	m_visibleIndex.assign((size_t)across * down, -1);
+	m_drawSlots.assign(numNear, nullptr);
+	for (Int n = 0; n < numNear; ++n) m_visibleIndex[m_visible[n].key] = n;
+	for (Int i = 0; i < capacity; ++i) {
+		Slot &slot = slots[i];
+		if (slot.key < 0) continue;
+		const Int n = m_visibleIndex[slot.key];
+		if (n < 0) continue;
+		slot.lastUsed = m_drawFrame;
+		m_drawSlots[n] = &slot;
+	}
 
 	// a slot each, nearest first.  A dirty one rebakes BUILDS_PER_FRAME a frame and draws its old pieces
 	// meanwhile (a light or height change dirties every slot, and that stays two a frame).  A missing
 	// one, which draws nothing, bakes past that while BUILD_BUDGET_MS lasts: two a frame alone took a
 	// minimap jump's far firs 1 to 2 s to fill in.  The clock only paces the bake; nothing reaches logic.
-	Slot *draw[MAX_NEAR];
-	Real share[MAX_NEAR];
-	Int numDraw = 0;
+	Int drawn = 0;
 	Int builds = 0;
 	Int wantedThin = 0;
-	const long long buildStart = Clock_Ticks();
-	const long long buildBudget = Clock_Ticks_Per_Second() * BUILD_BUDGET_MS / 1000;
+	const Int guaranteed = blades ? 1 : BUILDS_PER_FRAME;
 	auto mayBuild = [&]() {
-		return builds < BUILDS_PER_FRAME || Clock_Ticks() - buildStart < buildBudget;
+		return builds < guaranteed || Clock_Ticks() < deadline;
 	};
 	for (Int n = 0; n < numNear; n++) {
-		const Int key = nearby[n].key;
-		Slot *slot = NULL;
-		for (Int i = 0; i < MAX_SLOTS; i++) {
-			if (m_slots[i].key == key) {
-				slot = &m_slots[i];
-				break;
-			}
-		}
-		if (slot && slot->dirty && builds < BUILDS_PER_FRAME) {
-			buildChunk(*slot, key);
+		const Int key = m_visible[n].key;
+		Slot *slot = m_drawSlots[n];
+		if (slot && slot->dirty && builds < guaranteed) {
+			bake(*slot, key);
 			builds++;
 			if (slot->key != key) {
 				continue;	// the upload failed
@@ -1694,17 +2233,17 @@ void W3DGrassBuffer::drawGrass(CameraClass *camera, Int contentVersion, const Ma
 		}
 		if (slot == NULL && mayBuild()) {
 			// a free slot, or the one drawn longest ago that this frame has not claimed
-			for (Int i = 0; i < MAX_SLOTS; i++) {
-				if (m_slots[i].key < 0) {
-					slot = &m_slots[i];
+			for (Int i = 0; i < capacity; i++) {
+				if (slots[i].key < 0) {
+					slot = &slots[i];
 					break;
 				}
-				if (m_slots[i].lastUsed != m_drawFrame && (slot == NULL || m_slots[i].lastUsed < slot->lastUsed)) {
-					slot = &m_slots[i];
+				if (slots[i].lastUsed != m_drawFrame && (slot == NULL || slots[i].lastUsed < slot->lastUsed)) {
+					slot = &slots[i];
 				}
 			}
 			if (slot) {
-				buildChunk(*slot, key);
+				bake(*slot, key);
 				builds++;
 				if (slot->key != key) {
 					continue;
@@ -1716,45 +2255,51 @@ void W3DGrassBuffer::drawGrass(CameraClass *camera, Int contentVersion, const Ma
 		}
 		slot->lastUsed = m_drawFrame;
 		slot->drawnThin = 0;
-		slot->drawnFarOnly = nearby[n].dist > GRASS_RADIUS;
-		if (slot->ends.empty()) {
-			continue;
+		slot->drawnLeaves = 0;
+		if (slot->ends.empty()) continue;
+		if (!blades) {
+			wantedThin += slot->groups[GROUP_THIN] + slot->groups[GROUP_THIN_FLAT];
+			slot->drawnLeaves = Int(slot->leafCount * leafDetail);
 		}
-		if (slot->drawnFarOnly) {
-			if (slot->groups[GROUP_FAR] == 0) {
-				continue;
-			}
-			draw[numDraw] = slot;
-			share[numDraw] = -1.0f;	// the big trees alone
-			numDraw++;
-			continue;
-		}
-		Real s = (GRASS_RADIUS - nearby[n].dist) / GRASS_FADE_WIDTH;
-		s = WWMath::Clamp(s, GRASS_MIN_SHARE, 1.0f);
-		draw[numDraw] = slot;
-		share[numDraw] = s;
-		wantedThin += (Int)((slot->groups[GROUP_THIN] + slot->groups[GROUP_THIN_FLAT]) * s + 0.5f);
-		numDraw++;
+		m_drawSlots[drawn++] = slot;
 	}
-	if (numDraw == 0) {
-		return;
-	}
+	m_drawSlots.resize(drawn);
+	if (m_drawSlots.empty()) return;
+	// Apply one density across the view. The same ranked subset of each
+	// chunk is retained, including at the old 480-unit draw limit.
 	const Real budget = wantedThin > MAX_DRAWN_THIN ? (Real)MAX_DRAWN_THIN / wantedThin : 1.0f;
 
-	beginDraw(world, focus, FALSE);
-	for (Int n = 0; n < numDraw; n++) {
-		Slot &slot = *draw[n];
-		// everything that never thins, the upright cards' share of their group, then the flat cards'
-		Int upright = 0, flat = 0;
-		if (share[n] >= 0.0f) {
-			upright = min(slot.groups[GROUP_THIN], (Int)(slot.groups[GROUP_THIN] * share[n] * budget + 0.5f));
-			flat = min(slot.groups[GROUP_THIN_FLAT], (Int)(slot.groups[GROUP_THIN_FLAT] * share[n] * budget + 0.5f));
+	const Real fraction = field ? lod.rounds / GrassDetail::ROUNDS : lod.blades;
+	beginDraw(world, FALSE, layer, lod.tufts(), lod.spread());
+	for (Slot *entry : m_drawSlots) {
+		Slot &slot = *entry;
+		if (blades) {
+			// Every prefix spans the patch. A zoom changes just the draw count.
+			drawPieces(slot, 0, (Int)(fraction * slot.ends.size() + .5f));
+			continue;
 		}
-		slot.drawnThin = upright;
+		slot.drawnThin = Int(slot.groups[GROUP_THIN] * budget + .5f);
+		const Int flat = Int(slot.groups[GROUP_THIN_FLAT] * budget + .5f);
 		PieceRange ranges[2];
-		screenRanges(slot.groups, share[n] < 0.0f, upright, flat, ranges);
+		screenRanges(slot.groups, slot.drawnThin, flat, ranges);
 		drawPieces(slot, ranges[0].first, ranges[0].count);
 		drawPieces(slot, ranges[1].first, ranges[1].count);
+	}
+	if (!blades) drawShrubLeaves(m_drawSlots);
+	if (layer == DETAIL_GRASS && lod.blades > .2f) {
+		// Fade contact shading with density across the whole view.
+		DX8Wrapper::Set_Shader(contactShader);
+		DX8Wrapper::Apply_Render_State_Changes();
+		W3DShaderManager::setShroudTex(1);
+		const Vector4 contact(0, -1, GrassDetail::fade((lod.blades-.2f)/.8f), -1);
+		DX8Wrapper::Set_Vertex_Shader_Constant(20, &contact, 1);
+		for (const Slot *entry : m_drawSlots) {
+			const Slot &slot = *entry;
+			if (!slot.contactCells || fraction*slot.ends.size() < .5f) continue;
+			const UnsignedInt end = slot.ends.back();
+			DX8Wrapper::Set_Texture(0, slot.contact);
+			drawRange(slot, end & 0xffff, slot.contactCells*24, end >> 16, slot.contactCells*9);
+		}
 	}
 	endDraw();
 }
@@ -1762,46 +2307,37 @@ void W3DGrassBuffer::drawGrass(CameraClass *camera, Int contentVersion, const Ma
 //-------------------------------------------------------------------------------------------------
 /** The sun's map.  The chunks the screen drew last are the ones round the view, which is what the
 	sun's box covers; each casts what the screen showed of it, the flat cards left out, through the
-	same program, sway and fold, so a tuft's shadow is that tuft.  The pixel side is the screen's: the
+	same program, sway and leaf detail. The pixel side is the screen's: the
 	atlas's alpha tested at GRASS_ALPHAREF, so a tuft casts its blades and not its card. */
 //-------------------------------------------------------------------------------------------------
 Int W3DGrassBuffer::drawGrassCasters(CameraClass *sunCamera, const Matrix3D &world)
 {
-	if (!drawable() || !m_anyFoliage || sunCamera == NULL || m_vertexShader == NULL || m_texture == NULL
+	if (!drawable() || !TheGlobalData->m_groundFoliage || !m_anyFoliage || sunCamera == NULL || m_vertexShader == NULL || m_texture == NULL
 		|| m_terrain == NULL || m_terrain->getMap() == NULL) {
 		return 0;
 	}
-	Slot *cast[MAX_SLOTS];
-	Int numCast = 0;
-	for (Int i = 0; i < MAX_SLOTS; i++) {
-		Slot &slot = m_slots[i];
-		if (slot.key < 0 || slot.lastUsed != m_drawFrame || slot.ends.empty()) {
-			continue;
-		}
-		if (sunCamera->Cull_Box(chunkBox(slot.key))) {
-			continue;	// a far ring chunk the sun's box does not reach
-		}
-		cast[numCast++] = &slot;
+	m_drawSlots.clear();
+	for (Slot &slot : m_slots) {
+		if (slot.key < 0 || slot.lastUsed != m_drawFrame || slot.ends.empty()) continue;
+		if (!sunCamera->Cull_Box(chunkBox(slot.key))) m_drawSlots.push_back(&slot);
 	}
-	if (numCast == 0) {
-		return 0;
-	}
+	if (m_drawSlots.empty()) return 0;
 	Int pieces = 0;
-	beginDraw(world, drawFocus(NULL), TRUE);
-	for (Int n = 0; n < numCast; n++) {
-		Slot &slot = *cast[n];
+	beginDraw(world, TRUE);
+	for (const Slot *slot : m_drawSlots) {
 		PieceRange ranges[2];
-		casterRanges(slot.groups, slot.drawnFarOnly, slot.drawnThin, ranges);
-		drawPieces(slot, ranges[0].first, ranges[0].count);
-		drawPieces(slot, ranges[1].first, ranges[1].count);
+		casterRanges(slot->groups, slot->drawnThin, ranges);
+		drawPieces(*slot, ranges[0].first, ranges[0].count);
+		drawPieces(*slot, ranges[1].first, ranges[1].count);
 		pieces += ranges[0].count + ranges[1].count;
 	}
+	drawShrubLeaves(m_drawSlots);
 	endDraw();
 	return pieces;
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Where the fold's ring is centred: the tactical view's focus on the ground. */
+/** Ground target for projected size and chunk build order. */
 //-------------------------------------------------------------------------------------------------
 Coord3D W3DGrassBuffer::drawFocus(CameraClass *camera) const
 {
@@ -1825,9 +2361,26 @@ AABoxClass W3DGrassBuffer::chunkBox(Int key) const
 	const Real chunkWorld = CHUNK_CELLS * MAP_XY_FACTOR;
 	const Real origin = -m_border * MAP_XY_FACTOR;
 	const Real x0 = origin + (key % m_chunksX) * chunkWorld, y0 = origin + (key / m_chunksX) * chunkWorld;
+	const Real reach = BIG_MESH_REACH;
 	const Real minZ = m_terrain->getMinHeight(), maxZ = m_terrain->getMaxHeight() + FIR_HEIGHT * 1.5f;
 	return AABoxClass(Vector3(x0 + chunkWorld * 0.5f, y0 + chunkWorld * 0.5f, (minZ + maxZ) * 0.5f),
-		Vector3(chunkWorld * 0.5f + BIG_MESH_REACH, chunkWorld * 0.5f + BIG_MESH_REACH, (maxZ - minZ) * 0.5f + 1.0f));
+		Vector3(chunkWorld * 0.5f + reach, chunkWorld * 0.5f + reach, (maxZ - minZ) * 0.5f + 1.0f));
+}
+
+void W3DGrassBuffer::drawShrubLeaves(const std::vector<Slot *> &slots)
+{
+	if (!m_shrubLeaf) return;
+	bool bound = false;
+	for (const Slot *slot : slots) {
+		if (!slot->drawnLeaves) continue;
+		if (!bound) {
+			DX8Wrapper::Set_Texture(0,m_shrubLeaf);
+			bound = true;
+		}
+		const UnsignedInt end = slot->ends.back();
+		drawRange(*slot,end & 0xffff,slot->drawnLeaves*ShrubArt::leafIndices,
+			end >> 16,slot->drawnLeaves*ShrubArt::leafVertices);
+	}
 }
 
 void W3DGrassBuffer::drawPieces(const Slot &slot, Int first, Int count)
@@ -1838,6 +2391,11 @@ void W3DGrassBuffer::drawPieces(const Slot &slot, Int first, Int count)
 	const Int startIndex = first == 0 ? 0 : (Int)(slot.ends[first - 1] & 0xFFFF);
 	const UnsignedInt end = slot.ends[first + count - 1];
 	const Int indices = (Int)(end & 0xFFFF) - startIndex, vertices = (Int)(end >> 16);
+	drawRange(slot, startIndex, indices, 0, vertices);
+}
+
+void W3DGrassBuffer::drawRange(const Slot &slot, Int startIndex, Int indices, Int firstVertex, Int vertices)
+{
 	if (indices <= 0) {
 		return;
 	}
@@ -1851,7 +2409,7 @@ void W3DGrassBuffer::drawPieces(const Slot &slot, Int first, Int count)
 		dev->SetVertexDeclaration(m_vertexDeclaration);
 	}
 	DX8Wrapper::Set_Vertex_Shader(m_vertexShader);
-	DX8Wrapper::Draw_Triangles(startIndex, indices / 3, 0, vertices);
+	DX8Wrapper::Draw_Triangles(startIndex, indices / 3, firstVertex, vertices);
 }
 
 void W3DGrassBuffer::endDraw(void)
@@ -1867,8 +2425,11 @@ void W3DGrassBuffer::endDraw(void)
 	terrain's, set only here, past every way out, so a frame without grass sets nothing: apply before
 	reading the transforms back, or the device hands over whatever was drawn last. */
 //-------------------------------------------------------------------------------------------------
-void W3DGrassBuffer::beginDraw(const Matrix3D &world, const Coord3D &focus, Bool sunPass)
+void W3DGrassBuffer::beginDraw(const Matrix3D &world, Bool sunPass, Layer layer,
+	Real coverage, Real spread)
 {
+	const Bool blades = layer == DETAIL_GRASS;
+	const Bool field = layer == FIELD_GRASS;
 	const BreezeInfo &info = m_breezeForDraw;
 	DX8Wrapper::Set_Transform(D3DTS_WORLD, world);
 	DX8Wrapper::Apply_Render_State_Changes();
@@ -1880,8 +2441,12 @@ void W3DGrassBuffer::beginDraw(const Matrix3D &world, const Coord3D &focus, Bool
 	D3DXMatrixMultiply(&mat, &matWorld, &mat);
 	D3DXMatrixTranspose(&mat, &mat);
 
-	DX8Wrapper::Set_Shader(grassShader);
-	DX8Wrapper::Set_Texture(0, m_texture);
+	// Solid triangles already have the blade silhouette. Skip the atlas
+	// alpha test so the GPU can reject hidden samples before shading them.
+	ShaderClass shader(grassShader);
+	if (blades) shader.Set_Alpha_Test(ShaderClass::ALPHATEST_DISABLE);
+	DX8Wrapper::Set_Shader(shader);
+	DX8Wrapper::Set_Texture(0, blades ? m_white : field ? m_tufts : m_texture);
 	DX8Wrapper::Set_Texture(1, NULL);
 	DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DTSS_TEXCOORDINDEX, 0);
 	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_TEXCOORDINDEX, 1);
@@ -1892,24 +2457,47 @@ void W3DGrassBuffer::beginDraw(const Matrix3D &world, const Coord3D &focus, Bool
 	}
 	// the sun's map is coarser than the screen, so a tuft there reads a smaller mip whose averaged
 	// alpha falls under the screen's cut: cut lower, or the shadow comes out thin and blotchy
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHAREF, sunPass ? GRASS_SUN_ALPHAREF : GRASS_ALPHAREF);
+	// Reveal the densest parts of the tufts first as the real blades recede.
+	const Int alpha = field ? Int(255.f - coverage*(144.f + 36.f*spread)) : sunPass ? GRASS_SUN_ALPHAREF : GRASS_ALPHAREF;
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHAREF, alpha);
 
-	// c4 world-view-projection, c8 still (rocks and flat cards), c9..c18 the sway, c19/c20 the fold
-	// (Direct3D 11's program only), c32/c33 the shroud
+	// c4 world-view-projection, c8 still, c9..c18 sway, c19/c20 field projection and lighting
+	// (Direct3D 11's grass program), c21 the leaves, c32/c33 the shroud
 	DX8Wrapper::Set_Vertex_Shader_Constant(4, &mat, 4);
-	Vector4 still(0, 0, 0, 0);
+	const bool leaves = m_leafLighting && layer == PROPS && !sunPass;
+	Vector4 still(0, 0, 0, blades ? 0.f : field ? 1.f : leaves ? 2.f : -1.f);
 	DX8Wrapper::Set_Vertex_Shader_Constant(8, &still, 1);
+	if (leaves) {
+		const Coord3D &ray = TheGlobalData->m_terrainLightPos[0];
+		const RGBColor &sun = TheGlobalData->m_terrainDiffuse[0];
+		const float light = Leaves::sunlight(matView._13,matView._23,ray.x,ray.y,(sun.red+sun.green+sun.blue)*.66f);
+		const float seconds = TheGameLogic ? (float)TheGameLogic->getFrame()/LOGICFRAMES_PER_SECOND : 0;
+		Vector4 leaf(seconds,light,TheGlobalData->m_useTreeSway ? 1.f : 0.f,0);
+		DX8Wrapper::Set_Vertex_Shader_Constant(21,&leaf,1);
+	}
 	for (Int k = 0; k < SWAY_TYPES; k++) {
 		Real bend = info.m_lean + SWAY_GAIN * info.m_intensity * WWMath::Sin(m_phase - 2.0f * PI * k / SWAY_TYPES);
 		bend = WWMath::Clamp(bend, -SWAY_MAX, SWAY_MAX);
 		const Real s = WWMath::Sin(bend);
-		Vector4 sway(m_swayDirX * s, m_swayDirY * s, WWMath::Cos(bend) - 1.0f, 0);
+		Vector4 sway(m_swayDirX * s, m_swayDirY * s, WWMath::Cos(bend) - 1.0f, blades ? s : 0);
 		DX8Wrapper::Set_Vertex_Shader_Constant(9 + k, &sway, 1);
 	}
-	Vector4 fade(focus.x, focus.y, 0.0f, GRASS_RADIUS);
-	DX8Wrapper::Set_Vertex_Shader_Constant(19, &fade, 1);
-	Vector4 fadeWidth(1.0f / GRASS_FADE_WIDTH, 0.0f, 0.0f, 0.0f);
-	DX8Wrapper::Set_Vertex_Shader_Constant(20, &fadeWidth, 1);
+	Vector4 projection(0,0,0,0);
+	if (field) {
+		// Give the tips depth as the view steepens. Keep the roots planted.
+		// The clip W row points into the scene regardless of view handedness.
+		const float length = sqrtf(mat._41*mat._41 + mat._42*mat._42);
+		const float lean = .42f + 1.04f*GrassDetail::fade((fabsf(matView._33)-.6f)*2.5f) + .55f*spread;
+		const float scale = lean / max(length, .01f);
+		projection.Set(mat._41*scale, mat._42*scale, 0, 0);
+	}
+	DX8Wrapper::Set_Vertex_Shader_Constant(19, &projection, 1);
+	// c20.y selects regular foliage (zero), sunlit blades (positive) or contacts
+	// (negative). A dim sun also reduces the glint during the day/night cycle.
+	const RGBColor &sun = TheGlobalData->m_terrainDiffuse[0];
+	const Real sunlight = blades ? WWMath::Clamp((sun.red + sun.green + sun.blue)*.66f, 0.f, 1.f) : 0.f;
+	Vector4 lighting(field ? spread : 0.f, sunlight, 1.f, field ? 1.f : blades ? -1.f : 0.f);
+	DX8Wrapper::Set_Vertex_Shader_Constant(20, &lighting, 1);
 	W3DShroud *shroud = m_terrain->getShroud();
 	if (shroud) {
 		Real width = shroud->getCellWidth();

@@ -183,6 +183,28 @@ TEST(ffshadercompile_every_alpha_comparison_and_the_fog_compile)
 	}
 }
 
+TEST(ffshadercompile_leaf_transmission_reuses_the_tree_sample)
+{
+	D3DCompileFunction compile = load_compiler();
+	CombinerDescription tree;
+	tree.StageCount = 1;
+	tree.Stages[0] = one_stage(D3DTOP_MODULATE, D3DTA_TEXTURE, D3DTA_DIFFUSE,
+		D3DTOP_MODULATE, D3DTA_TEXTURE, D3DTA_DIFFUSE, 0, true);
+	tree.PixelPipeline.AlphaTestEnabled = true;
+	tree.PixelPipeline.AlphaFunction = D3DCMP_GREATEREQUAL;
+	const std::string key = CombinerShader_Key(tree);
+	tree.LeafLighting = true;
+	CHECK_NE(key, CombinerShader_Key(tree));
+	std::string hlsl;
+	CHECK(CombinerShader_Generate(tree, COMBINER_SHADER_TARGET_SDL3_GPU, hlsl));
+	CHECK(hlsl.find("leaf_texel = texel;") != std::string::npos);
+	CHECK(hlsl.find("current.rgb *= 1.0 + transmitted") != std::string::npos);
+	CHECK(hlsl.find("Texture0.Sample(") != std::string::npos);
+	CHECK(hlsl.find(".Sample(") == hlsl.rfind(".Sample("));
+	CHECK(CombinerShader_Generate(tree, COMBINER_SHADER_TARGET_D3D11, hlsl));
+	if (compile) CHECK(compiles(compile, hlsl, D3D11_PROFILE));
+}
+
 // The tree shadow pass reads the texture factor for its colour and its alpha both, and reads no
 // varying but one coordinate set.  Under ps_4_0 an unread input is still a declared one.
 TEST(ffshadercompile_the_tree_shadow_program_compiles)

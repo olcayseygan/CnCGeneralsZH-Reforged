@@ -65,6 +65,7 @@
 #include "W3DDevice/GameClient/W3DDynamicLight.h"
 #include "W3DDevice/GameClient/W3DParticleSys.h"
 #include "W3DDevice/GameClient/FireLights.h"
+#include "W3DDevice/GameClient/FoliagePlacement.h"
 #include "W3DDevice/GameClient/Module/W3DModelDraw.h"
 #include "W3DDevice/GameClient/W3DGranny.h"
 #include "W3DDevice/GameClient/W3DShadow.h"
@@ -1115,6 +1116,25 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 		// a burning wreck the frame cannot burn (the mirror, a filter's target) goes at half, as its shadow does
 		if ( rinfo.drawEffect == DRAW_EFFECT_NONE && draw->getDissolveForDraw() >= 0.5f )
 			return;
+		// Palms and some other map trees are ordinary model draws. Pass the whole
+		// crown's range to each submesh, independent of decals and shadow quality.
+		const bool canopy = TheGlobalData->m_enhancedTrees;
+		const bool leaves = TheGlobalData->m_leafLightingMotion;
+		if ((canopy || leaves) && !TheGlobalData->m_classicGraphics &&
+				rinfo.drawEffect == DRAW_EFFECT_NONE && m_customPassMode == SCENE_PASS_DEFAULT &&
+				draw->isKindOf(KINDOF_SHRUBBERY) && draw->isKindOf(KINDOF_IMMOBILE)) {
+			const AABoxClass &box = robj->Get_Bounding_Box();
+			if (box.Extent.Z > .01f) {
+				const Vector3 pos = robj->Get_Transform().Get_Translation();
+				rinfo.drawEffect = leaves ? (canopy ? DRAW_EFFECT_TREE_BOTH : DRAW_EFFECT_TREE_LEAVES)
+					: DRAW_EFFECT_TREE_CANOPY;
+				rinfo.drawEffectParameters[0] = box.Center.Z - box.Extent.Z;
+				rinfo.drawEffectParameters[1] = .5f / box.Extent.Z;
+				rinfo.drawEffectParameters[2] = FoliagePlacement::TreeShade(pos.X, pos.Y, false, true).warm;
+				rinfo.drawEffectParameters[3] = leaves && TheGlobalData->m_useTreeSway && TheGameLogic
+					? (float)TheGameLogic->getFrame()/LOGICFRAMES_PER_SECOND : -1.f;
+			}
+		}
 
 		// HANDLE THE SPECIAL DRAWABLE-LEVEL COLORING SETTINGS FIRST
 

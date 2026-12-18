@@ -2707,6 +2707,8 @@ GameEngineDevice/Include/W3DDevice/GameClient/FlatHeightMap.h
 GameEngineDevice/Include/W3DDevice/GameClient/FoliagePlacement.h
 GameEngineDevice/Include/W3DDevice/GameClient/FractureCore.h
 GameEngineDevice/Include/W3DDevice/GameClient/GpuParticles.h
+GameEngineDevice/Include/W3DDevice/GameClient/GrassArt.h
+GameEngineDevice/Include/W3DDevice/GameClient/GrassDetail.h
 GameEngineDevice/Include/W3DDevice/GameClient/GroundMarks.h
 GameEngineDevice/Include/W3DDevice/GameClient/HeightMap.h
 GameEngineDevice/Include/W3DDevice/GameClient/ModelPreviewFrame.h
@@ -2733,6 +2735,7 @@ GameEngineDevice/Include/W3DDevice/GameClient/Module/W3DTruckDraw.h
 GameEngineDevice/Include/W3DDevice/GameClient/ParticleGpuShader.h
 GameEngineDevice/Include/W3DDevice/GameClient/ParticleGpuShaderSources.h
 GameEngineDevice/Include/W3DDevice/GameClient/ReachOverlayShaderSources.h
+GameEngineDevice/Include/W3DDevice/GameClient/ShrubArt.h
 GameEngineDevice/Include/W3DDevice/GameClient/StructureCollapse.h
 GameEngineDevice/Include/W3DDevice/GameClient/SubObjectBoneWalk.h
 GameEngineDevice/Include/W3DDevice/GameClient/SunShadowCasterCull.h
@@ -3367,6 +3370,7 @@ Libraries/Source/WWVegas/WW3D2/intersec.inl
 Libraries/Source/WWVegas/WW3D2/inttest.h
 Libraries/Source/WWVegas/WW3D2/layer.cpp
 Libraries/Source/WWVegas/WW3D2/layer.h
+Libraries/Source/WWVegas/WW3D2/leafshader.h
 Libraries/Source/WWVegas/WW3D2/light.cpp
 Libraries/Source/WWVegas/WW3D2/light.h
 Libraries/Source/WWVegas/WW3D2/lightenvironment.cpp

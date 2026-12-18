@@ -289,6 +289,7 @@ static bool generate_combiners(const CombinerDescription & description,
 	if (description.TeamGlow) {
 		body += "    float4 team_texel = float4(0.0, 0.0, 0.0, 0.0);\n";
 	}
+	if (description.LeafLighting) body += "    float4 leaf_texel = 0.0;\n";
 	for (unsigned stage = 0; stage < description.StageCount; ++stage) {
 		const CombinerStage & source = description.Stages[stage];
 
@@ -327,6 +328,7 @@ static bool generate_combiners(const CombinerDescription & description,
 		if (stage == 0 && description.TeamGlow) {
 			body += "    team_texel = texel;\n";
 		}
+		if (stage == 0 && description.LeafLighting) body += "    leaf_texel = texel;\n";
 
 		std::string colour_argument0, colour_argument1, colour_argument2;
 		std::string alpha_argument0, alpha_argument1, alpha_argument2;
@@ -531,6 +533,15 @@ static bool generate_combiners(const CombinerDescription & description,
 		hlsl += "    current.rgb = saturate(current.rgb + input.Specular.rgb);\n";
 	}
 
+	// Reuse the original texel and existing shadow filter. Thin edges transmit
+	// more light, while snow and bare twigs stay neutral. Never change opacity.
+	if (description.LeafLighting) {
+		hlsl += "    float leaf_chroma = max(max(leaf_texel.r,leaf_texel.g),leaf_texel.b)"
+			" - min(min(leaf_texel.r,leaf_texel.g),leaf_texel.b);\n"
+			"    float transmitted = input.Specular.a*(1.32-.45*leaf_texel.a)*(.15+.85*saturate((leaf_chroma-.03)*6));\n"
+			"    current.rgb *= 1.0 + transmitted*float3(1.08,.90,.35);\n";
+	}
+
 	// Before the fog: a shadow is a thing in the world and the fog is between the world and the eye.
 	if (description.ShadowReceiving) {
 		hlsl += volumetric ? VOLUMETRIC_SHADOW_APPLY : SHADOW_APPLY;
@@ -668,6 +679,7 @@ std::string CombinerShader_Key(const CombinerDescription & description)
 	if (description.TeamGlow) {
 		key += ":H";
 	}
+	if (description.LeafLighting) key += ":LF";
 	if (description.SoftParticle != SOFT_PARTICLE_NONE) {
 		snprintf(field, sizeof(field), ":Z%u", description.SoftParticle);
 		key += field;

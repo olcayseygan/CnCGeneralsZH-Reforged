@@ -1003,6 +1003,8 @@ private:
 	void Release_Instances();
 	// Instances are set and this draw can take them: the vertex description's Instanced.
 	bool Draws_Instanced() const;
+	bool Tree_Draw() const;
+	bool Tree_Leaves() const;
 	bool Draw_Indexed_Once(unsigned index_count, unsigned start_index, unsigned base_vertex,
 		D3D11_PRIMITIVE_TOPOLOGY topology);
 	ID3D11VertexShader * ShadowCasterVertexShaders[3];

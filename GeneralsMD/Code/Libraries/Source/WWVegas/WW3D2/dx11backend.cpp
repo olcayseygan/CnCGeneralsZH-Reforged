@@ -1925,7 +1925,7 @@ bool DX11BackendClass::Additive_Glow() const
 
 void DX11BackendClass::Set_Draw_Effect(unsigned effect, const float parameters[4])
 {
-	if (effect >= DRAW_EFFECT_COUNT) {
+	if (effect >= DRAW_EFFECT_COUNT && !Is_Tree_Draw(effect)) {
 		effect = DRAW_EFFECT_NONE;
 	}
 	if (DrawEffect != effect) {
@@ -2003,6 +2003,10 @@ void DX11BackendClass::Resume_Scene()
 		translucency. */
 unsigned DX11BackendClass::Draw_Effect() const
 {
+	// A map tree's canopy and leaves are vertex and combiner flags (Tree_Draw), not a look.
+	if (Is_Tree_Draw(DrawEffect)) {
+		return DRAW_EFFECT_NONE;
+	}
 	// The cloak's shadow is the one look the sun's map takes, and the only place it is drawn.
 	if (ShadowMapBound != (DrawEffect == DRAW_EFFECT_CLOAK_SHADOW)) {
 		return DRAW_EFFECT_NONE;
@@ -2907,7 +2911,12 @@ void DX11BackendClass::Set_Vertex_Program_Constant(unsigned first_register, cons
 	if (first_register + count > ENGINE_SHADER_CONSTANTS) {
 		return;
 	}
+	// c8.w at 2 and up asks the combiner for the leaves' light (Build_Combiner_Description)
+	const bool leaves_before = EngineConstants[8][3] >= 2.0f;
 	memcpy(EngineConstants[first_register], values, sizeof(float) * 4 * count);
+	if (leaves_before != (EngineConstants[8][3] >= 2.0f)) {
+		PipelineChanged = true;
+	}
 }
 
 void DX11BackendClass::Set_Stream_Source(ID3D11Buffer * buffer, unsigned stride, unsigned offset)
@@ -3582,6 +3591,12 @@ bool DX11BackendClass::Build_Combiner_Description(CombinerDescription & descript
 		description.StageCount = stage + 1;
 	}
 	description.ShadowReceiving = description.StageCount > 0 && Shadow_Receiving();
+	// Light through the leaves, from Generals Modernized: the batched trees and the ground cover's firs
+	// flag it in c8.w (2 and up), a model tree by its draw effect.  The sun's map never takes it.
+	const bool leaf_batch = (VertexProgram == ENGINE_SHADER_TREES || VertexProgram == ENGINE_SHADER_GRASS)
+		&& EngineConstants[8][3] >= 2.0f;
+	description.LeafLighting = !ShadowMapBound && PixelProgram == ENGINE_SHADER_NONE
+		&& (leaf_batch || (VertexProgram == ENGINE_SHADER_NONE && Tree_Leaves()));
 	description.SmokeGlow = Smoke_Glow();
 	description.SoftParticle = Soft_Particle();
 	description.DrawEffect = Draw_Effect();
@@ -3692,7 +3707,24 @@ bool DX11BackendClass::Build_Vertex_Description(VertexPipelineDescription & desc
 	description.HemiAmbient = HemiAmbient && SoftParticlesAllowed && !ShadowMapBound
 		&& description.LightingEnabled && (VertexFormat & D3DFVF_XYZRHW) == 0;
 	description.Instanced = Draws_Instanced();
+	description.TreeCanopy = Tree_Draw() && DrawEffect != DRAW_EFFECT_TREE_LEAVES;
+	description.LeafLighting = Tree_Leaves();
 	return true;
+}
+
+/** A map tree drawn as an ordinary model (a palm), its crown's range in the draw effect's numbers.
+		Fixed-function draws only, a filter's target and the mirror included so a palm keeps the look the
+		batched trees keep there: the sun's map and a screen space quad keep the plain program. */
+bool DX11BackendClass::Tree_Draw() const
+{
+	return Is_Tree_Draw(DrawEffect) && !ShadowMapBound
+		&& VertexProgram == ENGINE_SHADER_NONE && (VertexFormat & D3DFVF_XYZRHW) == 0;
+}
+
+bool DX11BackendClass::Tree_Leaves() const
+{
+	return Tree_Draw() && DrawEffect != DRAW_EFFECT_TREE_CANOPY
+		&& RenderStates.Get_Render_State(D3DRS_ALPHATESTENABLE) != FALSE;
 }
 
 bool DX11BackendClass::Draws_Instanced() const
@@ -4087,6 +4119,14 @@ void DX11BackendClass::Upload_Vertex_Constants()
 	inverse_transpose(world_view, vertex_block.NormalTransform);
 	vertex_block.ViewportInverse[0] = 1.0f / static_cast<float>(ViewportWidth);
 	vertex_block.ViewportInverse[1] = 1.0f / static_cast<float>(ViewportHeight);
+	if (Tree_Draw()) {
+		// the tree programs read the crown instead: base and height in world z, warmth, leaf seconds
+		const float inverse_height = DrawEffectNumbers[1];
+		vertex_block.ViewportInverse[0] = (World[14] - DrawEffectNumbers[0]) * inverse_height;
+		vertex_block.ViewportInverse[1] = World[10] * inverse_height;
+		vertex_block.ViewportInverse[2] = DrawEffectNumbers[2];
+		vertex_block.ViewportInverse[3] = DrawEffectNumbers[3];
+	}
 
 	memcpy(vertex_block.TextureMatrix, TextureTransforms, sizeof(vertex_block.TextureMatrix));
 

@@ -85,6 +85,7 @@ namespace FoliagePlacement
 		BYTE_KIND,			///< the base tile's Bare in the low bits, and KIND_BORDER, KIND_HUG
 		BYTE_LIGHT,			///< how bright the ground's painting is, its tiles' average luminance, 0..255
 		BYTE_SCATTER,		///< on a cliff, steep or rim cell: the densest grass of it and the open ground within SCATTER_REACH
+		BYTE_BLADES,		///< 1 where a grass texture on open ground grows 3D blades; zeroed with the rest of the cell
 		CELL_BYTES
 	};
 
@@ -225,6 +226,104 @@ namespace FoliagePlacement
 		return (top > 0 && (float)(r - g) >= CLIFF_SANDSTONE_RED * top) ? ROCK_SANDSTONE : ROCK_GRANITE;
 	}
 
+	// Classify the whole painting once. Individual quarter tiles vary in colour, but a repeating
+	// grass texture should have the same blade shape across the seams, even on a residential tile.
+	enum BladeStyle { NO_BLADES, WOODLAND, TURF, FLOWERS, TALL_FIELD, DRY_GRASS };
+
+	inline BladeStyle bladeStyle(const char *name, float r, float g, float b)
+	{
+		if (!nameHasGrass(name) || bareByName(name, BARE_NONE) != BARE_NONE)
+			return NO_BLADES;
+		if (r - g > 0.012f && b > 0.33f) return DRY_GRASS;
+		if (g < 0.44f) return WOODLAND;
+		if (g - r > 0.05f) return FLOWERS;
+		if (b < 0.29f) return TALL_FIELD;
+		return TURF;
+	}
+
+	// WorldHeightMap supplies the four alpha values in SW, SE, NE, NW order and the diagonal.
+	inline float bladeAlpha(const unsigned char alpha[4], bool flip, float u, float v)
+	{
+		float a;
+		if (flip)
+			a = u + v <= 1 ? alpha[0]*(1-u-v) + alpha[1]*u + alpha[3]*v
+				: alpha[2]*(u+v-1) + alpha[3]*(1-u) + alpha[1]*(1-v);
+		else
+			a = u >= v ? alpha[0]*(1-u) + alpha[1]*(u-v) + alpha[2]*v
+				: alpha[0]*(1-v) + alpha[2]*u + alpha[3]*(v-u);
+		return a * (1.0f / 255.0f);
+	}
+
+	// Pick one of the three painted layers in proportion to its visible area. A bare layer
+	// leaves a gap. Use the combined grass weight to shorten blades at a path's edge.
+	struct BladeBlend
+	{
+		float base, overlay, extra;
+		BladeBlend(float a, float b) : base((1-a)*(1-b)), overlay(a*(1-b)), extra(b) {}
+
+		int pick(float sample) const { return sample < extra ? 2 : sample < extra + overlay ? 1 : 0; }
+		float cover(BladeStyle a, BladeStyle b, BladeStyle c) const
+		{
+			return (a ? base : 0) + (b ? overlay : 0) + (c ? extra : 0);
+		}
+	};
+
+	// One coverage field per blade chunk. Stamp accepted clumps only, in
+	// local world units. The sun ray stretches the footprint slightly down-light.
+	// Accumulate bytes with saturation so the bake is independent of placement order.
+	struct BladeShade
+	{
+		static constexpr int CELLS = 5, SIZE = 128;
+		unsigned char pixels[SIZE * SIZE] = {};
+		float scale, alongX, alongY;
+
+		BladeShade(float cellWidth, float rayX, float rayY)
+			: scale(SIZE / (CELLS * cellWidth)), alongX(0), alongY(0)
+		{
+			const float len = sqrtf(rayX*rayX + rayY*rayY);
+			if (len > .001f) {
+				alongX = rayX / len;
+				alongY = rayY / len;
+			}
+		}
+
+		void add(float x, float y, float height)
+		{
+			const float h = height < 5 ? height : 5;
+			const float cx = (x + .13f*h*alongX)*scale - .5f;
+			const float cy = (y + .13f*h*alongY)*scale - .5f;
+			const float radius = (.69f + .13f*h)*scale;
+			const float inv = 1 / (radius*radius);
+			const float strength = h < 2 ? 64*h : 128;
+			const float extent = radius*1.37f; // maximum stretch is 1/sqrt(1-.46)
+			const int x0 = cx-extent > 0 ? (int)(cx-extent) : 0;
+			const int y0 = cy-extent > 0 ? (int)(cy-extent) : 0;
+			const int x1 = cx+extent < SIZE-1 ? (int)(cx+extent) : SIZE-1;
+			const int y1 = cy+extent < SIZE-1 ? (int)(cy+extent) : SIZE-1;
+			for (int j = y0; j <= y1; ++j) {
+				for (int i = x0; i <= x1; ++i) {
+					const float dx = i-cx, dy = j-cy, along = dx*alongX + dy*alongY;
+					const float falloff = 1 - (dx*dx + dy*dy - .46f*along*along)*inv;
+					if (falloff <= 0) continue;
+					unsigned char &p = pixels[j*SIZE+i];
+					const int sum = p + (int)(strength*falloff*falloff);
+					p = (unsigned char)(sum < 255 ? sum : 255);
+				}
+			}
+		}
+
+		float rootLight(float x, float y) const
+		{
+			if (x < 0 || y < 0) return 1;
+			const int i = (int)(x*scale), j = (int)(y*scale);
+			if (i >= SIZE || j >= SIZE) return 1;
+			const float field = (pixels[j*SIZE+i] / 255.f - .28f)*1.65f;
+			const float t = field < 0 ? 0 : field > 1 ? 1 : field;
+			return 1 - .40f*t*t*(3 - 2*t);
+		}
+
+	};
+
 	inline unsigned char stoneDensity(Bare bare)
 	{
 		switch (bare)
@@ -333,6 +432,89 @@ namespace FoliagePlacement
 		return (float)(h >> 8) * (1.0f / 16777216.0f);
 	}
 
+	// Compute the colour variation once per tree. Ground Foliage already supplies
+	// a warm/cool tint, so only use the preview's tint when that layer is off.
+	struct TreeShade
+	{
+		float bright = 1, warm = 0;
+		bool canopy;
+
+		TreeShade(float x, float y, bool varied, bool enhanced) : canopy(enhanced)
+		{
+			if (varied || enhanced) {
+				const int ix = (int)floorf(x), iy = (int)floorf(y);
+				if (varied) bright = .88f + .24f * unit(hash(ix, iy, 0x2002));
+				warm = (varied ? .20f : .12f) * (unit(hash(ix, iy, 0x2003)) - .5f);
+			}
+		}
+
+		unsigned colour(unsigned rgba, float height, float sun) const
+		{
+			float r = ((rgba >> 16) & 255) * bright;
+			float g = ((rgba >> 8) & 255) * bright;
+			float b = (rgba & 255) * bright;
+			if (canopy) {
+				const float h = (height - .12f) / .85f;
+				const float t = h < 0 ? 0 : h > 1 ? 1 : h;
+				const float sky = t*t*(3 - 2*t);
+				const float gain = .58f + .35f*sky + .10f*(sun < 0 ? 0 : sun > 1 ? 1 : sun);
+				r *= (.92f + .08f*sky + warm) * gain;
+				g *= (.94f + .06f*sky) * gain;
+				b *= (1.03f - .05f*sky - warm) * gain;
+			} else {
+				r *= 1 + warm;
+				b *= 1 - warm;
+			}
+			const auto byte = [](float value) { return value > 255 ? 255u : (unsigned)value; };
+			return (rgba & 0xff000000u) | (byte(r) << 16) | (byte(g) << 8) | byte(b);
+		}
+	};
+
+	// The tree and ground-cover atlases supply cutout opacity. Their otherwise
+	// opaque vertex alpha can carry two four-bit leaf weights into the colour
+	// shader without growing the vertex buffers. 0xff is ordinary bark or grass.
+	namespace Leaves
+	{
+		inline float smooth(float x)
+		{
+			return x <= 0 ? 0 : x >= 1 ? 1 : x*x*(3-2*x);
+		}
+
+		inline unsigned weights(unsigned colour, float height, float radial, float sun, bool needles)
+		{
+			const float sky = smooth((height-.04f)/.61f);
+			const float edge = smooth((radial-.6f)/8.f);
+			const float flex = sky*(.16f+.84f*edge)*(needles ? .55f : 1.f);
+			const float transmission = smooth(height*4)*(.32f+.68f*sky)*(.95f-.36f*sun)*(needles ? .52f : 1.f);
+			const unsigned packed = ((unsigned)(flex*15+.5f)<<4) | (unsigned)(transmission*15+.5f);
+			return (colour & 0x00ffffffu) | ((255u-packed)<<24);
+		}
+
+		// Camera and light are both expressed as rays into the scene. A camera
+		// looking towards the sun sees the most light through the leaves.
+		inline float sunlight(float viewX, float viewY, float rayX, float rayY, float intensity)
+		{
+			const float length = sqrtf(rayX*rayX + rayY*rayY);
+			const float back = length > .001f ? -(rayX*viewX + rayY*viewY)/length : 0;
+			return (.10f+.35f*smooth(.5f+.5f*back)) * (intensity < 0 ? 0 : intensity > 1 ? 1 : intensity);
+		}
+
+		struct Corner { float u, v, height; };
+		template<class Gap> inline bool cutout(Corner a, Corner b, Corner c, Gap gap)
+		{
+			// Reject tall strips that run down to the trunk, even if an atlas
+			// seam crosses one of them. Sample inside the face, away from seams.
+			if ((a.height < .05f || b.height < .05f || c.height < .05f) &&
+				(a.height > .35f || b.height > .35f || c.height > .35f)) return false;
+			int holes = 0;
+			for (int j=0; j<6; ++j) for (int k=0; k<6-j; ++k) {
+				const float s = (j+1.f/3)/6, t = (k+1.f/3)/6;
+				if (gap(a.u+s*(b.u-a.u)+t*(c.u-a.u), a.v+s*(b.v-a.v)+t*(c.v-a.v))) ++holes;
+			}
+			return holes >= 2 && holes < 21;
+		}
+	}
+
 	enum Salt
 	{
 		SALT_PRESENT = 0x100,
@@ -388,7 +570,7 @@ namespace FoliagePlacement
 	enum Piece
 	{
 		PIECE_TUFT,
-		PIECE_SHRUB,		///< a dome mesh with a canopy painted over it from above
+		PIECE_SHRUB,		///< a cluster of swaying shoots, with individual leaves up close
 		PIECE_TWIGS,		///< a flat card on the ground
 		PIECE_PEBBLES,	///< a flat card on the ground
 		PIECE_STONE,		///< a small rock mesh, knee high at most
@@ -617,10 +799,8 @@ namespace FoliagePlacement
 		return piece == PIECE_TWIGS || piece == PIECE_PEBBLES || piece == PIECE_LITTER || piece == PIECE_LOG;
 	}
 
-	/// Where a piece goes in a chunk's buffers, in this order: the big trees, the rest that never
-	/// thins, the flat ones of those, then the upright cards and the flat cards, each by rank.  A
-	/// chunk past the near ring draws the first group, the screen everything up to its thinning, the
-	/// sun's map every upright group.
+	/// Keep the trees together so a lighting change can invalidate just their
+	/// chunks. Only light ground cover is thinned to meet the view's budget.
 	enum PieceGroup
 	{
 		GROUP_FAR,
@@ -655,29 +835,34 @@ namespace FoliagePlacement
 		int first, count;
 	};
 
-	/// What the screen draws of a chunk: everything that never thins, the first upright of its
-	/// upright cards and the first flat of its flat ones; past the near ring the big trees alone.
-	inline void screenRanges(const int groups[PIECE_GROUPS], bool farOnly, int upright, int flat, PieceRange out[2])
+	/// Batch adjacent groups unless the pass skips pieces between them.
+	inline void mergeAdjacent(PieceRange ranges[2])
 	{
-		if (farOnly)
+		if (ranges[0].first + ranges[0].count == ranges[1].first)
 		{
-			out[0].first = 0; out[0].count = groups[GROUP_FAR];
-			out[1].first = 0; out[1].count = 0;
-			return;
+			ranges[0].count += ranges[1].count;
+			ranges[1].count = 0;
 		}
+	}
+
+	/// Every visible chunk keeps its trees, shrubs and rocks at every zoom.
+	inline void screenRanges(const int groups[PIECE_GROUPS], int upright, int flat, PieceRange out[2])
+	{
 		out[0].first = 0;
 		out[0].count = groupStart(groups, GROUP_THIN) + upright;
 		out[1].first = groupStart(groups, GROUP_THIN_FLAT);
 		out[1].count = flat;
+		mergeAdjacent(out);
 	}
 
 	/// What the sun's map takes of it: the screen's upright pieces, no flat one.
-	inline void casterRanges(const int groups[PIECE_GROUPS], bool farOnly, int upright, PieceRange out[2])
+	inline void casterRanges(const int groups[PIECE_GROUPS], int upright, PieceRange out[2])
 	{
 		out[0].first = 0;
-		out[0].count = farOnly ? groups[GROUP_FAR] : groups[GROUP_FAR] + groups[GROUP_FIXED];
+		out[0].count = groups[GROUP_FAR] + groups[GROUP_FIXED];
 		out[1].first = groupStart(groups, GROUP_THIN);
-		out[1].count = farOnly ? 0 : upright;
+		out[1].count = upright;
+		mergeAdjacent(out);
 	}
 
 	/// Dry ground a dead tree belongs on: desert and sand, and rock or dirt the class calls sandstone.
@@ -687,6 +872,55 @@ namespace FoliagePlacement
 		const bool sandstone = (cell[BYTE_FLAGS] & CF_ROCK_MASK) == ROCK_SANDSTONE;
 		return bare == BARE_DESERT || (sandstone && (bare == BARE_ROCKY || bare == BARE_DIRT));
 	}
+
+	/// The slot a piece's position, turn, size and rank are hashed from, past the tufts' own.
+	inline int pieceSlot(Piece piece)
+	{
+		return MAX_TUFTS_PER_CELL + piece;
+	}
+
+	// World-space patches shared by the game and the standalone comparison.
+	// Coordinates exclude the map border. Changing the camera or the order
+	// in which terrain chunks are built must never move a plant.
+	inline float shrubNoise(float x, float y, int seed)
+	{
+		const int i = int(floorf(x)), j = int(floorf(y));
+		const float u = Leaves::smooth(x-i), v = Leaves::smooth(y-j);
+		auto row = [&](int k) {
+			const float a = unit(hash(i,k,seed));
+			return a + (unit(hash(i+1,k,seed))-a)*u;
+		};
+		const float a = row(j);
+		return a + (row(j+1)-a)*v;
+	}
+
+	struct ShrubSite
+	{
+		int x, y;
+		Tuft tuft;
+		float wx, wy, tree, edge, shelter;
+
+		ShrubSite(int tx, int ty, const unsigned char *cell, float boundary, float rock)
+			: x(tx), y(ty), tuft(placeTuft(tx,ty,pieceSlot(PIECE_SHRUB))),
+			  wx((tx+tuft.fx)*10.f), wy((ty+tuft.fy)*10.f),
+			  tree(Leaves::smooth(cell[BYTE_CANOPY]*.42f)), edge(boundary),
+			  shelter(fmaxf(tree, fmaxf(rock*.92f, boundary*.74f))) {}
+
+		ShrubSite(int tx, int ty, const unsigned char *cell)
+			: ShrubSite(tx,ty,cell,(cell[BYTE_FLAGS]&CF_EDGE) ? 1.f : 0.f,
+				((cell[BYTE_FLAGS]&CF_CLIFF_FOOT) || (cell[BYTE_KIND]&KIND_HUG)) ? 1.f : 0.f) {}
+
+		float pick(int key) const { return unit(hash(x,y,0x3700+key)); }
+
+		float chance() const
+		{
+			const float patch = .67f*shrubNoise(wx/49,wy/49,623) + .33f*shrubNoise(wx/22,wy/22,624);
+			return (.013f+.52f*shelter)*Leaves::smooth((patch-.375f)/.31f)+.068f*tree;
+		}
+
+		float radius() const { return (3.25f+3.8f*pick(3))*(.81f+.27f*shelter); }
+		bool dry(bool arid) const { return pick(1)<(arid ? .78f : .08f+.14f*edge)*(1-.72f*tree); }
+	};
 
 	/// The chance cell (x, y)'s bytes give a piece other than a tuft.
 	inline float pieceChance(Piece piece, const unsigned char *cell, int x, int y)
@@ -699,15 +933,12 @@ namespace FoliagePlacement
 		const bool ground = hasGround(cell) && !whiteGround(cell);
 		switch (piece)
 		{
-		// thickest where a field gives way to bare ground, in what grows at a cliff's foot and under
-		// a grove, and the odd dry scrub on desert and dirt, more where they meet grass
 		case PIECE_SHRUB:
-			if (whiteGround(cell))
-				return 0.0f;
-			return cell[BYTE_GRASS] / 255.0f * ((flags & CF_EDGE) ? 0.45f : 0.08f)
-				+ ((foot && (cell[BYTE_GRASS] != 0 || cell[BYTE_TWIGS] != 0)) ? 0.20f : 0.0f)
-				+ (scrubGround(cell) ? ((flags & CF_EDGE) ? 0.06f : 0.008f) : 0.0f)
-				+ (ground ? (trees >= 3 ? 0.25f : (trees == 2 ? 0.10f : 0.0f)) : 0.0f);
+			if (whiteGround(cell) || (flags & (CF_STEEP | CF_CLIFF)) ||
+				(!cell[BYTE_GRASS] && !scrubGround(cell)))
+				return 0.f;
+			// Keep the sparse dry scrub on desert maps, with gaps between thickets.
+			return ShrubSite(x,y,cell).chance() * (cell[BYTE_GRASS] ? 1.f : .35f);
 		// a grove's floor, a thicket under the trees: bushes and ferns, saplings where it thins out,
 		// litter only under the canopy of three trees or more (round a lone trunk it read as a rust
 		// spot), the odd log and stump where it is thick
@@ -752,16 +983,12 @@ namespace FoliagePlacement
 	/// Whether cell (x, y) holds the piece (not a tuft: tuftPresent is theirs).
 	inline bool piecePresent(int x, int y, Piece piece, const unsigned char *cell)
 	{
-		return unit(hash(x, y, SALT_PIECE + piece)) < pieceChance(piece, cell, x, y);
+		const int salt = piece == PIECE_SHRUB ? 0x3700 : SALT_PIECE + piece;
+		return unit(hash(x, y, salt)) < pieceChance(piece, cell, x, y);
 	}
 
-	/// The slot a piece's position, turn, size and rank are hashed from, past the tufts' own.
-	inline int pieceSlot(Piece piece)
-	{
-		return MAX_TUFTS_PER_CELL + piece;
-	}
 
-	/// A bush's look: dry scrub (the upright cards of ATLAS_SHRUB_SCRUB, which read as scrub on sand
+	/// Legacy reference for the preview. Dry scrub (the upright cards of ATLAS_SHRUB_SCRUB, which read as scrub on sand
 	/// where a dark dome read as a burnt hole) where the class is dry (grass blended with dirt or sand,
 	/// thin grass, or none), a green dome on a field and its edges or under trees, and where the grass
 	/// meets rock and no dirt or sand (KIND_ROCK_EDGE): the scrub read as brown crossed twigs round a cliff.

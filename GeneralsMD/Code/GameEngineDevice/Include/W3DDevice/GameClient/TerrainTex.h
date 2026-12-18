@@ -43,6 +43,15 @@
 
 class WorldHeightMap;
 #define TILE_OFFSET 8
+
+/** The terrain shaders and the blend tiles set their own filters from GameData's BilinearTerrainTex
+	and TrilinearTerrainTex after the texture applied the player's, so the ground stayed linear whatever
+	Texture Filtering said: Bilinear, Trilinear and Anisotropic 16x drew one ground.  With it, 16x against
+	Bilinear is 4.6 of 255 apart on far ground at a grazing view, 2.6 in the middle distance and nothing
+	on magnified ground (Heartland Shield, 2026-12-18).  An NVIDIA driver forces its own anisotropy on an
+	exe named generals.exe, so measure under another name or every entry reads alike.  Called after
+	each of those blocks, this puts the player's anisotropic choice back on a stage left linear. */
+void applyPlayerAnisotropyToTerrainStage( Int stage );
 /** ***********************************************************************
 **                             TerrainTextureClass
 ***************************************************************************/

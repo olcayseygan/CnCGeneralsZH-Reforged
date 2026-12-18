@@ -642,6 +642,21 @@ for a single texture.  If stage==1, then we are doing a single pass, and we
 set up the pipe so that we blend onto the base texture in stage 0.
 (standard D3D setup, but beyond the scope of W3D). */
 //=============================================================================
+/* Only the minification takes it: anisotropy does nothing when a texel is magnified, and a Direct3D 9
+	driver without the magnify cap would be handed a filter it does not have.  Direct3D 11 and SDL3
+	sample anisotropically when either filter asks.  The mip filter goes linear as the player's own
+	table has it under anisotropic, or a Direct3D 9 ground would keep its mip bands where Direct3D 11's
+	anisotropic sampler blends them. */
+void applyPlayerAnisotropyToTerrainStage( Int stage )
+{
+	if( WW3D::Get_Texture_Filter() != TextureFilterClass::TEXTURE_FILTER_ANISOTROPIC )
+		return;
+	if( !(TheGlobalData->m_bilinearTerrainTex || TheGlobalData->m_trilinearTerrainTex) )
+		return;
+	DX8Wrapper::Set_DX8_Texture_Stage_State( stage, D3DSAMP_MINFILTER, D3DTEXF_ANISOTROPIC );
+	DX8Wrapper::Set_DX8_Texture_Stage_State( stage, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR );
+}
+
 void AlphaTerrainTextureClass::Apply(unsigned int stage)
 {
 	// Do the base apply.
@@ -660,6 +675,7 @@ void AlphaTerrainTextureClass::Apply(unsigned int stage)
 	} else {
 		DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DSAMP_MIPFILTER, D3DTEXF_POINT);
 	}
+	applyPlayerAnisotropyToTerrainStage(stage);
 	// Since we are using multiple distinct tiles, the textures doesn't wrap, so clamp it.
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);

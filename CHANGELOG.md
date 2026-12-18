@@ -10,11 +10,13 @@ found and fixed, EA's own, not port damage.**
 
 ## Every graphics and interface setting shows its own shot from the game
 
-The picture pane beside the Options rows had a real shot for some settings, a drawing for others and nothing for many, and several shots were borrowed: Texture Resolution, HD Textures and Detailed Models all showed one infantry close-up, and Smoke the same toxin hill as the Look switch. Every setting on Graphics and Interface now shows its values in shots taken inside the game, each from a scene no other setting uses, 104 pictures in all; only Texture Filtering is left without one, since it barely changes the picture. Ragdoll Deaths shows a Ranger squad cut down by Battlemasters, Battle Marks a field shelled by seven kinds of gun, Damage Numbers red figures rising off a GLA Palace, Hit Flash a Command Center turning red under Gattling fire.
+The picture pane beside the Options rows had a real shot for some settings, a drawing for others and nothing for many, and several shots were borrowed: Texture Resolution, HD Textures and Detailed Models all showed one infantry close-up, and Smoke the same toxin hill as the Look switch. Every setting on Graphics and Interface now shows its values in shots taken inside the game, each from a scene no other setting uses, 106 pictures in all. Ragdoll Deaths shows a Ranger squad cut down by Battlemasters, Battle Marks a field shelled by seven kinds of gun, Damage Numbers red figures rising off a GLA Palace, Hit Flash a Command Center turning red under Gattling fire.
 
 Toxin Clouds is back on the Graphics page, under Smoke: Volumetric makes anthrax and radiation clouds roll and drift, Classic keeps the old puffs. Since the new Options screen only the Quality track could reach it, at Medium and above.
 
 With a list open, sliding over its entries swapped the picture to whichever setting lay under the list. The pane now stays on the setting you opened, and the open list is solid black, so the box underneath no longer shows through it.
+
+Texture Filtering never reached the ground. The terrain set its own smoothing after the menu's, so Bilinear, Trilinear and Anisotropic 16x drew the same field. Anisotropic now holds the ground's far stretches sharp: looking down a long plain, 16x and Bilinear sit 4.6 shades of 255 apart on the distant grass and 2.6 in the middle distance, which is where the two new pictures in the pane look. An NVIDIA card may already force its own sharpening on the game, and then every entry looks alike there. The sample count also survives a resolution change under Direct3D 9 now, where it used to fall back to one until the next launch.
 
 Menu Transition Speed did nothing on the main menu, because the new menu opened its lists and panels in a single frame. Solo Play, Load and the side, Challenge and Mods panels now come up out of black: a third of a second at 100%, 1.3 seconds at 25%, a twentieth at 400%.
 

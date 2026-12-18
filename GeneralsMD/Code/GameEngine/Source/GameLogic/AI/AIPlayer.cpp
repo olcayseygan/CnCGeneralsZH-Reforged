@@ -18634,7 +18634,7 @@ Bool AIPlayer::gathererShunsDock( const Object *gatherer, const Object *dock )
 		return dropCovered( defences, dock->getPosition(), GROUND_DOCK_GUN_MARGIN );
 	}
 	std::vector<AIKnownGun> guns;
-	readKnownGuns( &guns );
+	readKnownGuns( &guns, TRUE );
 	const Coord3D *from = gatherer->getPosition();
 	const Coord3D *to = dock->getPosition();
 	// a gun that reaches where the gatherer already is and not the dock is one it gets away from by going: it
@@ -18653,7 +18653,7 @@ Bool AIPlayer::supplyCenterUnderAirGuns( const Object *center )
 	if( !runsOwnAI() || aiRatingLerp( m_rating, AIR_SHUNS_KNOWN_GUNS ) <= 0.0f )
 		return FALSE;
 	std::vector<AIKnownGun> guns;
-	readKnownGuns( &guns );
+	readKnownGuns( &guns, TRUE );
 	for( size_t g = 0; g < guns.size(); ++g )
 		if( airGunReaches( guns[ g ], center->getPosition()->x, center->getPosition()->y ) )
 			return TRUE;
@@ -18706,7 +18706,7 @@ static Bool carriesWeapon( const Object *obj )
 	return FALSE;
 }
 
-void AIPlayer::readKnownGuns( std::vector<AIKnownGun> *guns ) const
+void AIPlayer::readKnownGuns( std::vector<AIKnownGun> *guns, Bool antiAirOnly ) const
 {
 	const Int me = m_player->getPlayerIndex();
 	const Bool layers = layersHere();
@@ -18716,7 +18716,7 @@ void AIPlayer::readKnownGuns( std::vector<AIKnownGun> *guns ) const
 		// the whole map in reach and hung over its own base center pulling back until it was shot down.
 		// Unarmed reaches nothing and is left before whether it is known, which walks the cells it covers.
 		if( obj->isEffectivelyDead() || obj->isKindOf( KINDOF_PROJECTILE ) || obj->isKindOf( KINDOF_FS_SUPERWEAPON ) ||
-				m_player->getRelationship( obj->getTeam() ) != ENEMIES || !carriesWeapon( obj ) || !observerKnowsAbout( obj, me ) )
+				m_player->getRelationship( obj->getTeam() ) != ENEMIES || !carriesWeapon( obj ) )
 			continue;
 		// with the map layers a building's gun that is going up, sold, out of power, EMP'd or hacked is no gun, as
 		// on the map (shapeObject)
@@ -18740,7 +18740,9 @@ void AIPlayer::readKnownGuns( std::vector<AIKnownGun> *guns ) const
 			if( (weapon->getTemplate()->getAntiMask() & WEAPON_ANTI_AIRBORNE_VEHICLE) != 0 && range > gun.m_airReach )
 				gun.m_airReach = range;
 		}
-		if( gun.m_reach > 0.0f )
+		// whether it is known walks the cells it covers, so it goes last: asked first for every armed enemy, it was a
+		// tenth of a 32 Insane match's tick, nearly all for the Chinooks, who only ever read the guns with an air reach
+		if( ( antiAirOnly ? gun.m_airReach : gun.m_reach ) > 0.0f && observerKnowsAbout( obj, me ) )
 			guns->push_back( gun );
 	}
 }

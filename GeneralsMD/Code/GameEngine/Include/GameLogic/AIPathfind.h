@@ -1200,6 +1200,7 @@ public:
 
 	void addObjectToPathfindMap( class Object *obj );				///< Classify the given object's cells in the map
 	void removeObjectFromPathfindMap( class Object *obj );	///< De-classify the given object's cells in the map
+	void reclassifyObjectFootprint( class Object *obj );		///< remove and add again, the flow field updated once for both
 
 	void removeUnitFromPathfindMap( Object *obj );	///< De-classify the given mobile unit's cells in the map
 	void updateGoal( Object *obj, const Coord3D *newGoalPos, PathfindLayerEnum layer);		///< Update the given mobile unit's cells in the map

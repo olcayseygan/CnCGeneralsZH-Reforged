@@ -112,6 +112,11 @@ FlowFieldEngine::FlowFieldEngine()
 	, clustersY_(0)
 	, totalClusters_(0)
 	, ready_(FALSE)
+	, dirtyBatchDepth_(0)
+	, dirtyBatchPending_(FALSE)
+	, dirtyBatchBounds_{ { 0, 0 }, { -1, -1 } }
+	, dirtyBatchMap_(nullptr)
+	, dirtyBatchClearance_(nullptr)
 	, topologyEpoch_(1)
 	, cacheHits_(0)
 	, cacheMisses_(0)
@@ -155,6 +160,8 @@ void FlowFieldEngine::reset()
 	clustersY_ = 0;
 	totalClusters_ = 0;
 	ready_ = FALSE;
+	dirtyBatchDepth_ = 0;
+	dirtyBatchPending_ = FALSE;
 	topologyEpoch_ = 1;
 	cacheHits_ = 0;
 	cacheMisses_ = 0;
@@ -381,15 +388,16 @@ void FlowFieldEngine::fromNodeIndex(
 	outBridgeSlot = -1;
 }
 
-void FlowFieldEngine::syncCellsFromMap(
+Bool FlowFieldEngine::syncCellsFromMap(
 	PathfindCell **map,
 	const FlowGridRect &rect,
 	const UnsignedByte *clearance
 )
 {
 	if (!map)
-		return;
+		return FALSE;
 
+	Bool changed = FALSE;
 	const FlowGridRect r = clampRect(rect);
 	for (int32_t y = r.minY; y <= r.maxY; ++y)
 	{
@@ -434,18 +442,22 @@ void FlowFieldEngine::syncCellsFromMap(
 					break;
 			}
 
-			cost_[FLOW_LOCO_INFANTRY][idx] = cInf;
-			cost_[FLOW_LOCO_VEHICLE][idx] = cVeh;
-			cost_[FLOW_LOCO_HEAVY_CRUSHER][idx] = cHvy;
-			cost_[FLOW_LOCO_AMPHIBIOUS][idx] = cAmp;
-
-			clearance_[FLOW_LOCO_INFANTRY][idx] = (cInf == kBlockedCost) ? 0 : clr;
-			clearance_[FLOW_LOCO_VEHICLE][idx] = (cVeh == kBlockedCost) ? 0 : clr;
-			clearance_[FLOW_LOCO_HEAVY_CRUSHER][idx] = (cHvy == kBlockedCost) ? 0 : clr;
-			clearance_[FLOW_LOCO_AMPHIBIOUS][idx] = (cAmp == kBlockedCost) ? 0 : clr;
-			road_[idx] = cell.isRoad() ? 1 : 0;
+			const uint8_t costs[FLOW_LOCO_CLASS_COUNT] = { cInf, cVeh, cHvy, cAmp };
+			static_assert(FLOW_LOCO_INFANTRY == 0 && FLOW_LOCO_VEHICLE == 1 && FLOW_LOCO_HEAVY_CRUSHER == 2 && FLOW_LOCO_AMPHIBIOUS == 3,
+				"the costs above are in the classes' order");
+			for (uint8_t loco = 0; loco < FLOW_LOCO_CLASS_COUNT; ++loco)
+			{
+				const uint8_t cellClearance = (costs[loco] == kBlockedCost) ? 0 : clr;
+				changed |= cost_[loco][idx] != costs[loco] || clearance_[loco][idx] != cellClearance;
+				cost_[loco][idx] = costs[loco];
+				clearance_[loco][idx] = cellClearance;
+			}
+			const uint8_t road = cell.isRoad() ? 1 : 0;
+			changed |= road_[idx] != road;
+			road_[idx] = road;
 		}
 	}
+	return changed;
 }
 
 void FlowFieldEngine::rebuildBridgeLookup()
@@ -707,12 +719,51 @@ void FlowFieldEngine::onDirtyRegion(
 	(void)layers;
 	if (!ready_ || !map)
 		return;
+	if (dirtyBatchDepth_ > 0)
+	{
+		if (!dirtyBatchPending_)
+		{
+			dirtyBatchBounds_ = dirtyBounds;
+			dirtyBatchPending_ = TRUE;
+		}
+		else
+		{
+			dirtyBatchBounds_.lo.x = std::min(dirtyBatchBounds_.lo.x, dirtyBounds.lo.x);
+			dirtyBatchBounds_.lo.y = std::min(dirtyBatchBounds_.lo.y, dirtyBounds.lo.y);
+			dirtyBatchBounds_.hi.x = std::max(dirtyBatchBounds_.hi.x, dirtyBounds.hi.x);
+			dirtyBatchBounds_.hi.y = std::max(dirtyBatchBounds_.hi.y, dirtyBounds.hi.y);
+		}
+		dirtyBatchMap_ = map;
+		dirtyBatchClearance_ = clearance;
+		return;
+	}
+	applyDirtyRegion(map, dirtyBounds, clearance);
+}
 
+void FlowFieldEngine::beginDirtyBatch()
+{
+	++dirtyBatchDepth_;
+}
+
+void FlowFieldEngine::endDirtyBatch()
+{
+	if (dirtyBatchDepth_ <= 0 || --dirtyBatchDepth_ > 0 || !dirtyBatchPending_)
+		return;
+	dirtyBatchPending_ = FALSE;
+	if (ready_)
+		applyDirtyRegion(dirtyBatchMap_, dirtyBatchBounds_, dirtyBatchClearance_);
+}
+
+void FlowFieldEngine::applyDirtyRegion(PathfindCell **map, const IRegion2D &dirtyBounds, const UnsignedByte *clearance)
+{
 	FlowGridRect dirty = clampRect({ dirtyBounds.lo.x - 1, dirtyBounds.lo.y - 1, dirtyBounds.hi.x + 1, dirtyBounds.hi.y + 1 });
 	if (dirty.minX > dirty.maxX || dirty.minY > dirty.maxY)
 		return;
 
-	syncCellsFromMap(map, dirty, clearance);
+	// a footprint put back as it was, a finished structure's, leaves the graph and every field as they were; rebuilt
+	// anyway, the ground's graph was a twentieth of a 32 Insane match's tick
+	if (!syncCellsFromMap(map, dirty, clearance))
+		return;
 	updateHpaInDirtyRect(dirty);
 	++topologyEpoch_;
 	// the medial charge reads clearance kMedialRadius cells away, so a field that far out is stale too

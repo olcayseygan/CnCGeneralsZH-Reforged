@@ -683,7 +683,7 @@ protected:
 	void steerAmbulance(Int slot, const std::vector<AIKnownGun> &guns);	///< one Ambulance's job this pass
 	void upgradeHelix(Object *helix, Int role, AIEnemyComposition *enemy, Bool *enemyRead);	///< the upgrade this Helix's job or the enemy army calls for
 	void collectKnownGuns(std::vector<AIKnownGun> *guns) const;	///< every enemy gun this AI knows of, in object list order
-	void readKnownGuns(std::vector<AIKnownGun> *guns) const;	///< ... read off the objects; collectKnownGuns keeps it for the frame
+	void readKnownGuns(std::vector<AIKnownGun> *guns, Bool antiAirOnly = FALSE) const;	///< ... read off the objects; collectKnownGuns keeps it for the frame.  antiAirOnly: only those with an air reach
 	mutable std::vector<AIKnownGun> m_knownGuns;	///< collectKnownGuns' answer, for the rest of the frame it was read on
 	mutable UnsignedInt m_knownGunsFrame;					///< the frame of it, plus one; 0 for none
 	void steerHealer(Int slot, const std::vector<AIKnownGun> &guns);	///< a healer over our hurt behind the line, clear of every known gun

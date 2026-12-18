@@ -1858,8 +1858,7 @@ void Player::onStructureConstructionComplete( Object *builder, Object *structure
 
 	// Update the pathfind footprint.  Sometimes when rubble has to be removed
 	// to build, the initial footprint while building is goofy.  jba.
-	TheAI->pathfinder()->removeObjectFromPathfindMap(structure);
-	TheAI->pathfinder()->addObjectToPathfindMap(structure);
+	TheAI->pathfinder()->reclassifyObjectFootprint(structure);
 
 	// increment our scorekeeper
 	if (isRebuild == FALSE) {

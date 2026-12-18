@@ -106,6 +106,10 @@ public:
 		const IRegion2D &dirtyBounds,
 		const UnsignedByte *clearance
 	);
+	/// between the two, onDirtyRegion only gathers its bounds, and the end applies them once: a footprint taken out
+	/// and put back (a structure finished, a building turned to rubble) rebuilt the ground's graph twice
+	void beginDirtyBatch();
+	void endDirtyBatch();
 	void onBridgeStateChanged(PathfindLayerEnum layer, Bool repaired, PathfindLayer layers[]);
 	void onTestDirtyRegion(const FlowGridRect &dirty);
 	void noteCongestion(const Coord3D &worldPos);
@@ -265,6 +269,11 @@ private:
 	int32_t  clustersY_;
 	int32_t  totalClusters_;
 	Bool     ready_;
+	int32_t  dirtyBatchDepth_;
+	Bool     dirtyBatchPending_;
+	IRegion2D dirtyBatchBounds_;
+	PathfindCell **dirtyBatchMap_;
+	const UnsignedByte *dirtyBatchClearance_;
 	uint32_t topologyEpoch_;
 	uint32_t cacheHits_;
 	uint32_t cacheMisses_;
@@ -322,11 +331,12 @@ private:
 	void fromNodeIndex(int32_t nodeIdx, int32_t &outX, int32_t &outY, PathfindLayerEnum &outLayer, int32_t &outBridgeSlot) const;
 	int32_t findBridgeSlot(PathfindLayerEnum layer) const;
 
-	void syncCellsFromMap(
+	Bool syncCellsFromMap(	///< TRUE when a cell's cost, clearance or road changed
 		PathfindCell **map,
 		const FlowGridRect &rect,
 		const UnsignedByte *clearance
 	);
+	void applyDirtyRegion(PathfindCell **map, const IRegion2D &dirtyBounds, const UnsignedByte *clearance);
 	void rebuildBridgeLookup();
 	void rebuildMedial(const FlowGridRect &rect);
 	void buildFullHpaGraph();

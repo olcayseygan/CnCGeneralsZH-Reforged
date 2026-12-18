@@ -14222,6 +14222,8 @@ void AIPlayer::trainSurplus( Int budget )
 {
 	if( budget <= 0 )
 		return;
+	// the doctrine is read below; a loaded game has always built it, so a running one builds it here too
+	ensureDoctrine();
 	const Int curBank = (Int)m_player->getMoney()->countMoney();
 	// Below Brutal, surplus spending stays off at normal bank levels so difficulty separation holds,
 	// but kicks in as a hoard-drain valve when cash piles up so no AI sits on 50k+ doing nothing.
@@ -14742,6 +14744,15 @@ static const Real DOCTRINE_AIR_SHUT = 2.0f;
 
 Real AIPlayer::doctrineAirFloor( void ) const
 {
+	// doctrineFactor reads the floor only for an aircraft of the doctrine's that it still trusts; for a built
+	// doctrine with none, a China or GLA general's mostly, the walk of every enemy gun below was read for nothing.
+	// The guns are then read later in the frame, by whatever asks next, which can see a reveal this AI fired since
+	Bool trustsAircraft = FALSE;
+	for( size_t d = 0; d < m_doctrine.size(); ++d )
+		if( m_doctrine[ d ].m_template->isKindOf( KINDOF_AIRCRAFT ) && m_doctrine[ d ].m_trust >= DOCTRINE_TRUST_ACTIVE )
+			trustsAircraft = TRUE;
+	if( m_doctrineReady && !trustsAircraft )
+		return DOCTRINE_AIR_SHUT;
 	std::vector<AIKnownGun> guns;
 	collectKnownGuns( &guns );
 	Int antiAir = 0;

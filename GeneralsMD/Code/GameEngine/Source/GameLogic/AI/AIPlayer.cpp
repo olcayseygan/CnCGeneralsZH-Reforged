@@ -523,6 +523,7 @@ m_role(AIROLE_AGGRESSIVE)
 	m_shuttleFront.zero();
 	m_shuttleFrontFrame = 0;
 	m_flankMarches.clear();
+	m_airWaits.clear();
 	m_lastWaveSlots = 0;
 	m_lentChinook = INVALID_ID;
 	for( Int helix = 0; helix < MAX_DUTY_HELIXES; ++helix )
@@ -12640,7 +12641,8 @@ static void findBoarder( Object *obj, void *userData )
 static void addHomeHelicopter( Object *obj, void *userData )
 {
 	HomeAirSearch *search = (HomeAirSearch *)userData;
-	if( !search->owner->isGunshipAircraft( obj ) || obj->isContained() || obj->getGroup() == search->wave || obj->getID() == search->ferry )
+	if( !search->owner->isGunshipAircraft( obj ) || obj->isContained() || obj->getGroup() == search->wave || obj->getID() == search->ferry ||
+			search->owner->isAirWaiting( obj->getID() ) )
 		return;
 	// on guard or doing nothing, wherever the guard team put it; one already out on an attack keeps going
 	const StateID state = obj->getAI()->getCurrentStateID();
@@ -12679,9 +12681,11 @@ static void addHomeHelicopter( Object *obj, void *userData )
 
 /** Away from home with something to do: on a road, in a fight, hunting.  Whatever is done with the
 	* rest of its team, this one is left to it.  One still walking to the point its wave gathers at is
-	* waiting, not out. */
+	* waiting, not out.  A helicopter held back for its wave (holdWaveAircraft) has its orders. */
 Bool AIPlayer::isOutOnOrders( const Object *obj ) const
 {
+	if( isAirWaiting( obj->getID() ) )
+		return TRUE;
 	const StateID state = obj->getAI()->getCurrentStateID();
 	if( state == AI_IDLE || state == AI_GUARD || state == AI_GUARD_RETALIATE || state == AI_MOVE_AND_TIGHTEN )
 		return FALSE;
@@ -15898,6 +15902,7 @@ void AIPlayer::doWaves( void )
 	if( sorties )
 		personaSortie();
 	doFlankMarches();		// before the hunt and the call-up take a marcher idle at a turn point
+	doAirWaits();
 	sendIdleAttackTeams();
 	sendIdleUnitsHunting();
 	sendSpareGuards();
@@ -16039,7 +16044,8 @@ void AIPlayer::doWaves( void )
 		{
 			Object *obj = *o;
 			if( obj->isEffectivelyDead() || obj->getAI() == NULL || obj->isContained() || obj->isKindOf( KINDOF_IMMOBILE ) ||
-					obj->getGroup() == wave || !isAtHome( obj->getPosition() ) || !leavesToFinish( obj ) || isMassUnit( obj->getID() ) )
+					obj->getGroup() == wave || !isAtHome( obj->getPosition() ) || !leavesToFinish( obj ) || isMassUnit( obj->getID() ) ||
+					isAirWaiting( obj->getID() ) )
 				continue;
 			const StateID state = obj->getAI()->getCurrentStateID();
 			if( state != AI_IDLE && state != AI_GUARD && state != AI_GUARD_RETALIATE )
@@ -17014,6 +17020,7 @@ void AIPlayer::sendWave( AIGroup *wave, const AsciiString &approach, Int pathSuf
 	// round the guns on the grid when the road runs under them (flankRoute), else down the road
 	std::vector<Coord3D> flank;
 	const Bool goesRound = flankRoute( &center, way, &flank ) && !flank.empty();
+	holdWaveAircraft( wave, way, goesRound ? &flank : NULL );
 	AI_SUB_START( ordersStart );
 	if( goesRound )
 	{
@@ -17069,6 +17076,213 @@ void AIPlayer::sendWave( AIGroup *wave, const AsciiString &approach, Int pathSuf
 		DEBUG_LOG(("AI WAVE frame %d player %d sends %d idle units at the enemy's door in with it\n", TheGameLogic->getFrame(),
 			m_player->getPlayerIndex(), front->getCount()));
 		front->groupAttackMoveToPosition( roadEnd->getLocation(), NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+	}
+}
+
+//----------------------------------------------------------------------------------------------------------
+/** The owner watched helicopters crawl (#1216).  A wave walks its road as one group at the pace of its
+	* slowest member (AIGroup::recompute), and the helicopters the wave takes off guard went with the
+	* infantry: in a 7v1 on Iron Dragon an Insane Air Force's Comanches moved at a median 1.5 a frame
+	* against a top speed of 6.66, after 615 of those pick-ups.  Flown out with the wave at their own pace
+	* they would reach the guns at the road's end four times sooner, alone.  So a helicopter in a wave
+	* that walks stays where it is and flies the same road later, at its own pace, timed to reach the end
+	* when the walkers do (doAirWaits).  Waiting at home, it still guards the base. */
+//----------------------------------------------------------------------------------------------------------
+/** How much faster than the walkers a helicopter has to be to wait for them. */
+static const Real AIR_WAIT_FASTER = 1.25f;
+/** A wave held up on its road this many times its own walk, and a little, gets its helicopters anyway, sent to
+	* the fight it is in rather than down the rest of the road. */
+static const Real AIR_WAIT_DUE_SHARE = 1.5f;
+#define AIR_WAIT_DUE_EXTRA_FRAMES ((UnsignedInt)(10 * LOGICFRAMES_PER_GAME_SECOND))
+
+Bool AIPlayer::isAirWaiting( ObjectID id ) const
+{
+	for( size_t w = 0; w < m_airWaits.size(); ++w )
+		for( size_t a = 0; a < m_airWaits[ w ].air.size(); ++a )
+			if( m_airWaits[ w ].air[ a ] == id )
+				return TRUE;
+	return FALSE;
+}
+
+Int AIPlayer::holdWaveAircraft( AIGroup *wave, const Waypoint *way, const std::vector<Coord3D> *legs )
+{
+	const Bool flanks = legs != NULL && !legs->empty();
+	if( wave == NULL || !runsOwnAI() || (way == NULL && !flanks) )
+		return 0;
+	// the walkers, and their pace as the group reckons it: a rider held in a carrier sets none
+	Real walk = -1.0f;
+	std::vector<Object *> air;
+	std::vector<ObjectID> ground;
+	const VecObjectID &ids = wave->getAllIDs();
+	for( VecObjectID::const_iterator it = ids.begin(); it != ids.end(); ++it )
+	{
+		Object *obj = TheGameLogic->findObjectByID( *it );
+		if( obj == NULL || obj->isEffectivelyDead() || obj->getAI() == NULL || obj->isKindOf( KINDOF_IMMOBILE ) )
+			continue;
+		if( isHelicopter( obj ) )
+		{
+			air.push_back( obj );
+			continue;
+		}
+		if( obj->isKindOf( KINDOF_AIRCRAFT ) )
+			continue;		// a jet flies its own sorties
+		ground.push_back( obj->getID() );
+		const Real speed = obj->getAI()->getCurLocomotorSpeed();
+		if( !obj->isDisabledByType( DISABLED_HELD ) && speed > 0.0f && (walk < 0.0f || speed < walk) )
+			walk = speed;
+	}
+	if( air.empty() || ground.empty() || walk <= 0.0f )
+		return 0;
+
+	AirWait wait;
+	wait.ground = ground;
+	wait.way = flanks ? 0 : way->getID();
+	wait.since = TheGameLogic->getFrame();
+	if( flanks )
+		wait.route = *legs;
+	else
+		for( const Waypoint *w = way; w != NULL && wait.route.size() <= (size_t)WAVE_PATH_MAX_POINTS; w = w->getNumLinks() > 0 ? w->getLink( 0 ) : NULL )
+			wait.route.push_back( *w->getLocation() );
+	if( wait.route.empty() )
+		return 0;
+	for( size_t a = 0; a < air.size(); ++a )
+	{
+		if( air[ a ]->getAI()->getCurLocomotorSpeed() < AIR_WAIT_FASTER * walk )
+			continue;		// no faster than the walkers: it goes with them
+		// one still waiting for an earlier wave waits for this one now
+		for( size_t w = 0; w < m_airWaits.size(); ++w )
+		{
+			std::vector<ObjectID> &earlier = m_airWaits[ w ].air;
+			earlier.erase( std::remove( earlier.begin(), earlier.end(), air[ a ]->getID() ), earlier.end() );
+		}
+		wait.air.push_back( air[ a ]->getID() );
+		wave->remove( air[ a ] );
+	}
+	if( wait.air.empty() )
+		return 0;
+	Coord3D from;
+	wave->getCenter( &from );
+	const Real left = aiRouteLeft( wait.route, &from );
+	wait.due = wait.since + (UnsignedInt)( AIR_WAIT_DUE_SHARE * left / walk ) + AIR_WAIT_DUE_EXTRA_FRAMES;
+	DEBUG_LOG(("AI AIRWAIT frame %d player %d holds %d helicopters back from %d walkers at %.2f a frame, %.0f from the road's end, due by %d s\n",
+		TheGameLogic->getFrame(), m_player->getPlayerIndex(), (Int)wait.air.size(), (Int)ground.size(), walk, left,
+		(wait.due - wait.since) / LOGICFRAMES_PER_GAME_SECOND));
+	m_airWaits.push_back( wait );
+	return (Int)wait.air.size();
+}
+
+/** Each waiting helicopter flies its wave's road once the walkers, at the slowest one's pace, would take no
+	* longer to reach the end than it would at its own.  Not while the base is being hit: at home it is the
+	* garrison.  A wave whose walkers are all gone, or back home, leaves its helicopters home for the next one,
+	* and one held up on the road past its due gets them at the fight it is in. */
+void AIPlayer::doAirWaits( void )
+{
+	if( m_airWaits.empty() )
+		return;
+	const UnsignedInt now = TheGameLogic->getFrame();
+	const Bool baseHit = isBaseUnderAttack();
+	for( size_t w = 0; w < m_airWaits.size(); )
+	{
+		AirWait &wait = m_airWaits[ w ];
+		Coord3D middle;
+		middle.zero();
+		Int walkers = 0;
+		Real walk = -1.0f;
+		for( size_t g = 0; g < wait.ground.size(); ++g )
+		{
+			const Object *obj = TheGameLogic->findObjectByID( wait.ground[ g ] );
+			if( obj == NULL || obj->isEffectivelyDead() || obj->getControllingPlayer() != m_player || obj->getAI() == NULL ||
+					obj->isContained() || isFallingBack( obj->getID() ) )
+				continue;
+			// one standing at home with nothing to do is back from the fight, or never left
+			const StateID state = obj->getAI()->getCurrentStateID();
+			if( (state == AI_IDLE || state == AI_GUARD || state == AI_GUARD_RETALIATE) && isAtHome( obj->getPosition() ) )
+				continue;
+			middle.x += obj->getPosition()->x;
+			middle.y += obj->getPosition()->y;
+			++walkers;
+			const Real speed = obj->getAI()->getCurLocomotorSpeed();
+			if( !obj->isDisabledByType( DISABLED_HELD ) && speed > 0.0f && (walk < 0.0f || speed < walk) )
+				walk = speed;
+		}
+		if( walkers > 0 )
+		{
+			middle.x /= (Real)walkers;
+			middle.y /= (Real)walkers;
+		}
+		// past its due a wave still in its own base never got going, or is fighting at home, where the garrison is
+		const Bool late = now >= wait.due;
+		if( walkers == 0 || (late && isAtHome( &middle )) )
+		{
+			DEBUG_LOG(("AI AIRWAIT frame %d player %d keeps %d helicopters home, their wave is %s after %d s\n", now,
+				m_player->getPlayerIndex(), (Int)wait.air.size(), walkers == 0 ? "gone" : "still at home", (now - wait.since) / LOGICFRAMES_PER_GAME_SECOND));
+			m_airWaits.erase( m_airWaits.begin() + w );
+			continue;
+		}
+		const Real groundLeft = aiRouteLeft( wait.route, &middle );
+		// a released helicopter flies to the road's first point and the whole road from there
+		const Coord3D &start = wait.route.front();
+		const Real road = aiRouteLeft( wait.route, &start );
+		std::vector<Object *> going;
+		for( size_t a = 0; a < wait.air.size(); )
+		{
+			Object *obj = TheGameLogic->findObjectByID( wait.air[ a ] );
+			if( obj == NULL || obj->isEffectivelyDead() || obj->getControllingPlayer() != m_player || obj->getAI() == NULL || obj->isContained() )
+			{
+				wait.air.erase( wait.air.begin() + a );
+				continue;
+			}
+			// one the home guard has in a fight is looked at again when it is done
+			const StateID state = obj->getAI()->getCurrentStateID();
+			const Real fly = obj->getAI()->getCurLocomotorSpeed();
+			const Real airLeft = sqrtf( sqr( obj->getPosition()->x - start.x ) + sqr( obj->getPosition()->y - start.y ) ) + road;
+			if( baseHit || (state != AI_IDLE && state != AI_GUARD && state != AI_GUARD_RETALIATE) ||
+					(!late && !aiAirWaitOver( groundLeft, walk, airLeft, fly )) )
+			{
+				++a;
+				continue;
+			}
+			DEBUG_LOG(("AI AIRWAIT frame %d player %d flies '%s' %d after %d s: walkers %.0f from the end at %.2f, it %.0f at %.2f%s\n", now,
+				m_player->getPlayerIndex(), obj->getTemplate()->getName().str(), obj->getID(), (now - wait.since) / LOGICFRAMES_PER_GAME_SECOND,
+				groundLeft, walk, airLeft, fly, late ? ", the wave is held up" : ""));
+			going.push_back( obj );
+			wait.air.erase( wait.air.begin() + a );
+		}
+		if( !going.empty() )
+		{
+			Waypoint *way = wait.way != 0 ? TheTerrainLogic->getWaypointByID( wait.way ) : NULL;
+			if( late )
+			{
+				// to the fight the walkers are in, not on past it down the road alone
+				middle.z = TheTerrainLogic->getGroundHeight( middle.x, middle.y );
+				for( size_t i = 0; i < going.size(); ++i )
+					going[ i ]->getAI()->aiAttackMoveToPosition( &middle, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+			}
+			else if( way != NULL )
+			{
+				for( size_t i = 0; i < going.size(); ++i )
+					going[ i ]->getAI()->aiFollowWaypointPath( way, CMD_FROM_AI );
+			}
+			else
+			{
+				// round the guns on the flank legs as the walkers went, at its own pace: no group speed on an attack-move
+				FlankMarch march;
+				for( size_t i = 0; i < going.size(); ++i )
+					march.units.push_back( going[ i ]->getID() );
+				march.legs = wait.route;
+				march.next = 0;
+				march.since = now;
+				m_flankMarches.push_back( march );
+				AIGroup *group = TheAI->createGroup();
+				for( size_t i = 0; i < going.size(); ++i )
+					group->add( going[ i ] );
+				group->groupAttackMoveToPosition( &march.legs[ 0 ], NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+			}
+		}
+		if( wait.air.empty() )
+			m_airWaits.erase( m_airWaits.begin() + w );
+		else
+			++w;
 	}
 }
 
@@ -17436,7 +17650,7 @@ Real AIPlayer::collectSpareGuards( std::vector<Object *> *spares, Real *keepShar
 			continue;
 		const Real power = aiCombatPower( obj );
 		army += power;
-		if( !isAtHome( obj->getPosition() ) || isMassUnit( obj->getID() ) || isFallingBack( obj->getID() ) )
+		if( !isAtHome( obj->getPosition() ) || isMassUnit( obj->getID() ) || isFallingBack( obj->getID() ) || isAirWaiting( obj->getID() ) )
 			continue;
 		const StateID state = obj->getAI()->getCurrentStateID();
 		if( state != AI_IDLE && state != AI_GUARD && state != AI_GUARD_RETALIATE )
@@ -17580,7 +17794,7 @@ Real AIPlayer::addHomeStrays( AIGroup *wave ) const
 	{
 		Object *obj = m.cur();
 		if( obj->isEffectivelyDead() || obj->getAI() == NULL || obj->isContained() || obj->isKindOf( KINDOF_IMMOBILE ) ||
-				!isAtHome( obj->getPosition() ) || !leavesToFinish( obj ) || isMassUnit( obj->getID() ) )
+				!isAtHome( obj->getPosition() ) || !leavesToFinish( obj ) || isMassUnit( obj->getID() ) || isAirWaiting( obj->getID() ) )
 			continue;		// the fist goes as one, when it is one (doMass)
 		const StateID state = obj->getAI()->getCurrentStateID();
 		if( state != AI_IDLE && state != AI_GUARD && state != AI_GUARD_RETALIATE )
@@ -29000,7 +29214,7 @@ void AIPlayer::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 54;		// 54: the dozer a transport Chinook flies  53: the home searches waiting after a miss  52: the map-wide placement ring  51: the flank marches  50: the second capturer  49: the attention bank  48: the scouts' spots off the start positions  47: the general's identity (AIIdentity::xfer)  46: the USA identity's moves and battle plan clock on the AIPlayer  45: the dozer's search  44: the rating on Elo  43: the loss map and the guns' hold  42: the rating  41: a strike route kept once struck  40: the influence map's still, friendly-by-class, worth and hazard layers, the jets' strike routes  39: the heroes' charged buildings  38: hurt pull-outs  37: the influence map by target class  36: the doctrine's money and trust  35: the falling-behind income bonus  34: the word of a launch not yet acted on  2: scout 3: rung and role  4: scouting stamps  5: the capturer  6: parked waves  7: superweapon aims  8: the hijacker  9: tactical steps  10: the ferry and dropped riders  11: the outward placement ring  12: the pressure level  13: falling back  14: gunship Chinooks and the boarding wait  15: transport Chinooks and the lent one  16: healer and raider Helixes  17: the seen-enemy ledger  18: the fist  19: the Ambulances  20: the last Ambulance lost  21: the purchase queue's reservation  22: the measured income  23: the Ambulances bought  24: the starting fortune  25: the factory backlog clocks  26: the personality  27: the team request inbox  28: the last aircraft refused for parking  29: the watched sites and the cooled spots  30: the factory backlog as a window of passes  31: the factories that let a unit out since the last pass  32: the guns known by their shells, the answers to fire  33: the influence map being stamped
+	XferVersion currentVersion = 55;		// 55: the helicopters waiting for their wave  54: the dozer a transport Chinook flies  53: the home searches waiting after a miss  52: the map-wide placement ring  51: the flank marches  50: the second capturer  49: the attention bank  48: the scouts' spots off the start positions  47: the general's identity (AIIdentity::xfer)  46: the USA identity's moves and battle plan clock on the AIPlayer  45: the dozer's search  44: the rating on Elo  43: the loss map and the guns' hold  42: the rating  41: a strike route kept once struck  40: the influence map's still, friendly-by-class, worth and hazard layers, the jets' strike routes  39: the heroes' charged buildings  38: hurt pull-outs  37: the influence map by target class  36: the doctrine's money and trust  35: the falling-behind income bonus  34: the word of a launch not yet acted on  2: scout 3: rung and role  4: scouting stamps  5: the capturer  6: parked waves  7: superweapon aims  8: the hijacker  9: tactical steps  10: the ferry and dropped riders  11: the outward placement ring  12: the pressure level  13: falling back  14: gunship Chinooks and the boarding wait  15: transport Chinooks and the lent one  16: healer and raider Helixes  17: the seen-enemy ledger  18: the fist  19: the Ambulances  20: the last Ambulance lost  21: the purchase queue's reservation  22: the measured income  23: the Ambulances bought  24: the starting fortune  25: the factory backlog clocks  26: the personality  27: the team request inbox  28: the last aircraft refused for parking  29: the watched sites and the cooled spots  30: the factory backlog as a window of passes  31: the factories that let a unit out since the last pass  32: the guns known by their shells, the answers to fire  33: the influence map being stamped
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -29843,6 +30057,50 @@ void AIPlayer::xfer( Xfer *xfer )
 			m_shuttle[ shuttle ].site = INVALID_ID;
 		}
 	}
+
+	// the helicopters waiting for their wave; an older save has none, and its helicopters fly with the walkers as they were sent
+	if( version >= 55 )
+	{
+		UnsignedShort waits = (UnsignedShort)m_airWaits.size();
+		xfer->xferUnsignedShort( &waits );
+		if( xfer->getXferMode() == XFER_LOAD )
+			m_airWaits.resize( waits );
+		for( UnsignedShort w = 0; w < waits; ++w )
+		{
+			AirWait &wait = m_airWaits[ w ];
+			UnsignedShort air = (UnsignedShort)wait.air.size();
+			xfer->xferUnsignedShort( &air );
+			if( xfer->getXferMode() == XFER_LOAD )
+				wait.air.resize( air );
+			for( UnsignedShort a = 0; a < air; ++a )
+				xfer->xferObjectID( &wait.air[ a ] );
+			UnsignedShort ground = (UnsignedShort)wait.ground.size();
+			xfer->xferUnsignedShort( &ground );
+			if( xfer->getXferMode() == XFER_LOAD )
+				wait.ground.resize( ground );
+			for( UnsignedShort g = 0; g < ground; ++g )
+				xfer->xferObjectID( &wait.ground[ g ] );
+			UnsignedShort points = (UnsignedShort)wait.route.size();
+			xfer->xferUnsignedShort( &points );
+			if( xfer->getXferMode() == XFER_LOAD )
+				wait.route.resize( points );
+			for( UnsignedShort p = 0; p < points; ++p )
+				xfer->xferCoord3D( &wait.route[ p ] );
+			xfer->xferUnsignedInt( &wait.way );
+			xfer->xferUnsignedInt( &wait.since );
+			xfer->xferUnsignedInt( &wait.due );
+		}
+		// a wait whose road a damaged save lost is let go
+		for( size_t w = 0; w < m_airWaits.size(); )
+		{
+			if( m_airWaits[ w ].route.empty() )
+				m_airWaits.erase( m_airWaits.begin() + w );
+			else
+				++w;
+		}
+	}
+	else if( xfer->getXferMode() == XFER_LOAD )
+		m_airWaits.clear();
 
 }  // end xfer
 

@@ -1730,6 +1730,13 @@ Bool Player::holdTeamForWave(Team *team, const AsciiString &approach, Int pathSu
 }
 
 //-------------------------------------------------------------------------------------------------
+void Player::holdWaveAircraft(AIGroup *group, const Waypoint *way)
+{
+	if (m_ai)
+		m_ai->holdWaveAircraft(group, way);
+}
+
+//-------------------------------------------------------------------------------------------------
 Bool Player::gateTeamAttack(Team *team, const char *cause)
 {
 	return m_ai ? m_ai->gateTeamAttack(team, cause) : FALSE;

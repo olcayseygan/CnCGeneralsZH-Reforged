@@ -4252,6 +4252,58 @@ static Bool aiCreditsManual( const Player *owner )
 	return ai == NULL || ai->unitAbilitiesRung() > 0;
 }
 
+/** Whether every weapon a unit leaves the factory with goes off where it stands and ends it: a Bomb Truck, a
+	* Terrorist.  Not a gun that only deals its damage at its own feet, the Microwave Tank's. */
+static Bool fightsBySuicide( const ThingTemplate *tmpl )
+{
+	if( tmpl->getWeaponTemplateSets().empty() )
+		return FALSE;
+	const WeaponTemplateSet *set = tmpl->findWeaponTemplateSet( WeaponSetFlags() );
+	Bool suicide = FALSE;
+	for( Int slot = 0; set && slot < WEAPONSLOT_COUNT; ++slot )
+	{
+		const WeaponTemplate *weapon = set->getNth( (WeaponSlotType)slot );
+		if( weapon == NULL )
+			continue;
+		if( !weapon->getDamageDealtAtSelfPosition() || (weapon->getAffectsMask() & WEAPON_KILLS_SELF) == 0 )
+			return FALSE;
+		suicide = TRUE;
+	}
+	return suicide;
+}
+
+/** How long a unit that blows itself up needs to close on what it means to hit, in game seconds. */
+static const Real SUICIDE_CLOSE_SECONDS = 4.0f;
+
+/** The frames each side needs to kill the other, for aiMatchupScore, with a unit that blows itself up read as
+	* what it is.  Its weapon kills anything in a frame (the Bomb Truck's SuicideWeapon deals 999,999), and read as a
+	* gun that kept firing it won every ground matchup at the saturated 1.0: a GLA computer bought it with every
+	* surplus, 115 of them against an Air Force General on Iron Dragon (2026-12-18), half shot down on the way by
+	* Missile Defenders and Comanches.  One blast takes one target and the unit with it, so it trades its price for
+	* that target's and no better, and only if it lives to close in: its frames to kill are never fewer than the
+	* target needs to kill it, nor than SUICIDE_CLOSE_SECONDS.  Against heavy armour it still wins on price; against
+	* a 300 Missile Defender that shoots it on the way in, a 1,000 truck scores about 0.2. */
+static void suicideFrames( const ThingTemplate *mine, const ThingTemplate *theirs, Real *myFrames, Real *theirFrames )
+{
+	const Real mineRaw = *myFrames;
+	const Real theirsRaw = *theirFrames;
+	const Real close = SUICIDE_CLOSE_SECONDS * LOGICFRAMES_PER_GAME_SECOND;
+	if( mineRaw >= 0.0f && fightsBySuicide( mine ) )
+		*myFrames = max( mineRaw, max( theirsRaw, close ) );
+	if( theirsRaw >= 0.0f && fightsBySuicide( theirs ) )
+		*theirFrames = max( theirsRaw, max( mineRaw, close ) );
+}
+
+/** aiMatchupScore of one template against another, money for money, through suicideFrames. */
+static Real templateMatchup( const ThingTemplate *mine, const ThingTemplate *theirs, Real myCost, Real theirCost,
+	Bool mineManual, Bool theirsManual = TRUE )
+{
+	Real myFrames = templateFramesToKill( mine, theirs, mineManual );
+	Real theirFrames = templateFramesToKill( theirs, mine, theirsManual );
+	suicideFrames( mine, theirs, &myFrames, &theirFrames );
+	return aiMatchupScore( myFrames, theirFrames, myCost, theirCost );
+}
+
 /** B4's threat by target class.  What an armed template does to a vehicle, a man and an aircraft is the
 	* matchup sums' own answer: d_c, the target health it takes away a frame, averaged over every unit of that
 	* class the sides in the match can buy, each kind counted once.  K turns that back into the build-cost
@@ -4501,8 +4553,7 @@ static Real armyAdvantage( const std::vector<AIVisibleEnemy> &mine, const std::v
 		theirValue.push_back( theirs[ j ].m_weight );
 	for( size_t i = 0; i < mine.size(); ++i )
 		for( size_t j = 0; j < theirs.size(); ++j )
-			score.push_back( aiMatchupScore( templateFramesToKill( mine[ i ].m_template, theirs[ j ].m_template, mineManual ),
-				templateFramesToKill( theirs[ j ].m_template, mine[ i ].m_template ), mine[ i ].m_cost, theirs[ j ].m_cost ) );
+			score.push_back( templateMatchup( mine[ i ].m_template, theirs[ j ].m_template, mine[ i ].m_cost, theirs[ j ].m_cost, mineManual ) );
 	return aiArmyAdvantage( &myValue[ 0 ], (Int)myValue.size(), &theirValue[ 0 ], (Int)theirValue.size(), &score[ 0 ] );
 }
 
@@ -4812,8 +4863,7 @@ struct AIMatchupRows
 				return kinds ? &scores[ u * kinds ] : NULL;
 		units.push_back( tmpl );
 		for( std::vector<AIVisibleEnemy>::const_iterator enemy = army->begin(); enemy != army->end(); ++enemy )
-			scores.push_back( aiMatchupScore( templateFramesToKill( tmpl, enemy->m_template, aiCreditsManual( owner ) ),
-				templateFramesToKill( enemy->m_template, tmpl ), myCost, enemy->m_cost ) );
+			scores.push_back( templateMatchup( tmpl, enemy->m_template, myCost, enemy->m_cost, aiCreditsManual( owner ) ) );
 		return kinds ? &scores[ ( units.size() - 1 ) * kinds ] : NULL;
 	}
 };
@@ -4848,8 +4898,7 @@ static AITeamCapability teamCapability( const TeamPrototype *proto, const Player
 		size_t k = 0;
 		for( std::vector<AIVisibleEnemy>::const_iterator enemy = army.begin(); enemy != army.end(); ++enemy, ++k )
 		{
-			const Real score = scores ? scores[ k ] : aiMatchupScore( templateFramesToKill( tmpl, enemy->m_template, aiCreditsManual( owner ) ),
-																				 templateFramesToKill( enemy->m_template, tmpl ), myCost, enemy->m_cost );
+			const Real score = scores ? scores[ k ] : templateMatchup( tmpl, enemy->m_template, myCost, enemy->m_cost, aiCreditsManual( owner ) );
 			answered += fielded * enemy->m_weight * score;
 			weighed += fielded * enemy->m_weight;
 		}
@@ -12453,8 +12502,10 @@ static Real templateGroundReach( const ThingTemplate *tmpl )
 static Real matchupAgainst( const ThingTemplate *tmpl, Real cost, const AIVisibleEnemy &enemy, Real enemyReach, Bool manual )
 {
 	const Bool outranges = enemyReach > 0.0f && templateGroundReach( tmpl ) >= enemyReach + DEFENCE_FIGHT_SLACK;
-	return aiMatchupScore( templateFramesToKill( tmpl, enemy.m_template, manual ),
-		outranges ? AI_CANNOT_KILL : templateFramesToKill( enemy.m_template, tmpl ), cost, enemy.m_cost );
+	Real myFrames = templateFramesToKill( tmpl, enemy.m_template, manual );
+	Real theirFrames = outranges ? AI_CANNOT_KILL : templateFramesToKill( enemy.m_template, tmpl );
+	suicideFrames( tmpl, enemy.m_template, &myFrames, &theirFrames );
+	return aiMatchupScore( myFrames, theirFrames, cost, enemy.m_cost );
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -12920,8 +12971,7 @@ static void creditAnswer( const ThingTemplate *tmpl, const Player *owner, const 
 	Real bestScore = -1.0f;
 	for( size_t k = 0; k < army.size(); ++k )
 	{
-		const Real score = aiMatchupScore( templateFramesToKill( tmpl, army[ k ].m_template, aiCreditsManual( owner ) ),
-			templateFramesToKill( army[ k ].m_template, tmpl ), cost, army[ k ].m_cost );
+		const Real score = templateMatchup( tmpl, army[ k ].m_template, cost, army[ k ].m_cost, aiCreditsManual( owner ) );
 		if( score > bestScore )
 		{
 			best = k;
@@ -13719,8 +13769,7 @@ static Real armyMatchup( const ThingTemplate *tmpl, const Player *owner, const s
 	for( size_t k = 0; k < army.size(); ++k )
 	{
 		weighed += army[ k ].m_weight;
-		scored += army[ k ].m_weight * aiMatchupScore( templateFramesToKill( tmpl, army[ k ].m_template, aiCreditsManual( owner ) ),
-			templateFramesToKill( army[ k ].m_template, tmpl ), cost, army[ k ].m_cost );
+		scored += army[ k ].m_weight * templateMatchup( tmpl, army[ k ].m_template, cost, army[ k ].m_cost, aiCreditsManual( owner ) );
 	}
 	return weighed > 0.0f ? scored / weighed : 0.5f;
 }
@@ -15012,8 +15061,9 @@ const ThingTemplate *AIPlayer::pickMassUnit( const std::vector<AIVisibleEnemy> &
 			Real weighed = 0.0f, scored = 0.0f, countered = 0.0f;
 			for( std::vector<AIVisibleEnemy>::const_iterator k = army.begin(); k != army.end(); ++k )
 			{
-				const Real mineFrames = templateFramesToKill( tmpl, k->m_template, aiCreditsManual( m_player ) );
-				const Real theirFrames = templateFramesToKill( k->m_template, tmpl );
+				Real mineFrames = templateFramesToKill( tmpl, k->m_template, aiCreditsManual( m_player ) );
+				Real theirFrames = templateFramesToKill( k->m_template, tmpl );
+				suicideFrames( tmpl, k->m_template, &mineFrames, &theirFrames );
 				scored += k->m_weight * aiMatchupScore( mineFrames, theirFrames, INT_TO_REAL( cost ), k->m_cost );
 				weighed += k->m_weight;
 				if( aiMatchupScore( theirFrames, mineFrames, k->m_cost, INT_TO_REAL( cost ) ) >= MASS_COUNTERED )
@@ -15085,8 +15135,7 @@ void AIPlayer::doMass( void )
 		const Real cost = INT_TO_REAL( m_massTemplate->calcCostToBuild( m_player ) );
 		Real countered = 0.0f;
 		for( std::vector<AIVisibleEnemy>::const_iterator k = army.begin(); k != army.end(); ++k )
-			if( aiMatchupScore( templateFramesToKill( k->m_template, m_massTemplate ), templateFramesToKill( m_massTemplate, k->m_template, aiCreditsManual( m_player ) ),
-						k->m_cost, cost ) >= MASS_COUNTERED )
+			if( templateMatchup( k->m_template, m_massTemplate, k->m_cost, cost, TRUE, aiCreditsManual( m_player ) ) >= MASS_COUNTERED )
 				countered += k->m_weight;
 		if( countered >= MASS_DROP_SHARE * armyPower )
 		{

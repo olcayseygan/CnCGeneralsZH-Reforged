@@ -2132,7 +2132,9 @@ Bool Object::isUnknownTo( Int playerIndex ) const
 	if( m_partitionData == NULL )
 		return FALSE;
 
-	if( m_partitionData->isInSightOf( playerIndex ) || getSeenStateFor( playerIndex ) != NULL )
+	// the memory first: one slot read, where sight walks every cell the object covers, and the AI asks this of
+	// every armed enemy on the map, most of them buildings remembered out of sight
+	if( getSeenStateFor( playerIndex ) != NULL || m_partitionData->isInSightOf( playerIndex ) )
 		return FALSE;
 
 	// A neutral building under fog rather than shroud is drawn for the player without ever having

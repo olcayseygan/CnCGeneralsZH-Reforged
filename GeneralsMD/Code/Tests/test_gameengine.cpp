@@ -23098,6 +23098,15 @@ TEST(ground_flood_goes_round_the_wall_nearest_first)
 	while( capped.next( &x, &y, &d ) )
 		++count;
 	CHECK_EQ( count, 3 );		// the source and its two side neighbours
+
+	// a reset flood, stopped half way last time, walks as a new one does
+	capped.reset( groundFloodTestWalkable, NULL );
+	capped.addSource( 0, 0 );
+	count = 0;
+	while( capped.next( &x, &y, &d ) )
+		++count;
+	CHECK_EQ( count, 7 * 5 - 4 );
+	CHECK( capped.field() == field );
 }
 
 /** Seven cells in ten open, scattered by a fixed LCG. */

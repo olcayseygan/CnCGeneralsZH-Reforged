@@ -6307,10 +6307,20 @@ void Pathfinder::classifyFence( Object *obj, Bool insert )
 
 }
 
-/** 
+void Pathfinder::reclassifyObjectFootprint( Object *obj )
+{
+	if (m_flowField)
+		m_flowField->beginDirtyBatch();
+	removeObjectFromPathfindMap( obj );
+	addObjectToPathfindMap( obj );
+	if (m_flowField)
+		m_flowField->endDirtyBatch();
+}
+
+/**
  * Classify the cells under the given object
- * If 'insert' is true, object is being added 
- * If 'insert' is false, object is being removed 
+ * If 'insert' is true, object is being added
+ * If 'insert' is false, object is being removed
  */
 void Pathfinder::classifyObjectFootprint( Object *obj, Bool insert )
 {

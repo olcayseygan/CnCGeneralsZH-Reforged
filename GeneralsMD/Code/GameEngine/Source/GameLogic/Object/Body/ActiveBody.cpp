@@ -232,8 +232,7 @@ void ActiveBody::setCorrectDamageState()
 		getObject()->setGeometryInfoZ(rubbleHeight);
 
 		// Have to tell pathfind as well, as rubble pathfinds differently.
-		TheAI->pathfinder()->removeObjectFromPathfindMap(getObject());
-		TheAI->pathfinder()->addObjectToPathfindMap(getObject());
+		TheAI->pathfinder()->reclassifyObjectFootprint(getObject());
 		
 
 		// here we make sure nobody collides with us, ever again...			//Lorenzen

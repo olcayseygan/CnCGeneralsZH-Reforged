@@ -14794,8 +14794,9 @@ Real AIPlayer::doctrineTeamShare( const TeamPrototype *proto, const std::vector<
 /** The matchup a signature aircraft has to clear against the remembered army, over DOCTRINE_COUNTER_FLOOR. */
 static const AIRungReal DOCTRINE_AIR_FLOOR = { { 0.35f, 0.4f, 0.45f }, AIKNOB_SHARE };
 /** Anti-air strong enough that no signature aircraft is favoured at all: this many known enemy guns that
-	* can aim at an aircraft, and this share of all the known guns.  The army ledger holds no buildings, so a
-	* ring of Stinger Sites never lowered a jet's matchup. */
+	* can aim at an aircraft, and this share of all the known guns, both among the guns the army ledger leaves
+	* out.  The ledger holds no buildings and nothing inside one, so a ring of Stinger Sites never lowered a
+	* jet's matchup. */
 static const AIRungInt DOCTRINE_AIR_GUNS = { { 6, 4, 3 }, AIKNOB_OPEN };
 static const AIRungReal DOCTRINE_AIR_GUN_SHARE = { { 0.5f, 0.4f, 0.3f }, AIKNOB_SHARE };
 /** A floor no matchup reaches (aiMatchupScore is 0 to 1). */
@@ -14803,6 +14804,11 @@ static const Real DOCTRINE_AIR_SHUT = 2.0f;
 
 Real AIPlayer::doctrineAirFloor( void ) const
 {
+	// How much anti-air is too much is judgement, not strength: past Hard the curves went on falling, and an
+	// Elo 4200 seat shut its jets out at one known gun that shoots up and 15% of the guns, and asked a jet for a
+	// 0.60 matchup.  The Air Force General at 4200 against seven Medium GLA on Iron Dragon (2026-12-18) bought
+	// 34 jets and 1,101 Missile Defenders in 26 minutes.  Every rating above Hard judges as Hard does.
+	const Real judged = min( m_rating, AI_RATING_HARD );
 	// doctrineFactor reads the floor only for an aircraft of the doctrine's that it still trusts; for a built
 	// doctrine with none, a China or GLA general's mostly, the walk of every enemy gun below was read for nothing.
 	// The guns are then read later in the frame, by whatever asks next, which can see a reveal this AI fired since
@@ -14814,13 +14820,22 @@ Real AIPlayer::doctrineAirFloor( void ) const
 		return DOCTRINE_AIR_SHUT;
 	std::vector<AIKnownGun> guns;
 	collectKnownGuns( &guns );
+	// A Quad Cannon or a Stinger soldier is in the ledger, and armyMatchup has weighed it against every jet
+	// already; counted here as well, the same Quad Cannons kept the jets shut out in 63 of 70 looks after the
+	// first 100 seconds of that match
 	Int antiAir = 0;
+	Int unweighed = 0;
 	for( size_t g = 0; g < guns.size(); ++g )
+	{
+		if( m_seenEnemies.find( guns[ g ].m_id ) != m_seenEnemies.end() )
+			continue;
+		++unweighed;
 		if( guns[ g ].m_airReach > 0.0f )
 			++antiAir;
-	const Bool strong = antiAir >= aiRatingLerp( m_rating, DOCTRINE_AIR_GUNS ) &&
-		INT_TO_REAL( antiAir ) >= aiRatingLerp( m_rating, DOCTRINE_AIR_GUN_SHARE ) * INT_TO_REAL( (Int)guns.size() );
-	return strong ? DOCTRINE_AIR_SHUT : aiRatingLerp( m_rating, DOCTRINE_AIR_FLOOR );
+	}
+	const Bool strong = antiAir >= aiRatingLerp( judged, DOCTRINE_AIR_GUNS ) &&
+		INT_TO_REAL( antiAir ) >= aiRatingLerp( judged, DOCTRINE_AIR_GUN_SHARE ) * INT_TO_REAL( unweighed );
+	return strong ? DOCTRINE_AIR_SHUT : aiRatingLerp( judged, DOCTRINE_AIR_FLOOR );
 }
 
 /** The best signature unit a factory can train now, NULL for none. */

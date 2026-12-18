@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## The Air Force General above Hard builds its jets again
+
+The computer weighs the enemy's anti-air before it buys its signature aircraft, and above Hard that judgement kept getting stricter with the rating: an Insane seat stopped buying jets at a single known gun that could shoot up. It also counted the enemy's Quad Cannons and Stinger soldiers twice, once in its reading of his army and again as guns. In a seven against one on Iron Dragon the Insane Air Force General spent 26 minutes with its jets shut out nine looks in ten, and bought 34 Raptors, Auroras and Stealth Fighters against 1,101 Missile Defenders. Every level above Hard now judges the enemy's anti-air the way Hard does, and the guns already counted in his army are counted once. On the same two Iron Dragon seeds it buys 64 and 50 jets where it bought 34 and 32. Its jets still have only four parking places an airfield, and that cramped base still leaves room for one or two airfields, so a bigger air force waits on where the computer puts them.
+
+Computer replays recorded before this change no longer play back.
+
 ## Computer helicopters fly at their own speed and still arrive with the attack
 
 A computer attack marches as one group at the pace of its slowest member, and the computer kept putting its Comanches and Helixes into infantry attacks. In a seven against one on Iron Dragon the Insane Air Force's Comanches spent the match crawling at a quarter of their top speed, a median of 1.56 against 6. Now a helicopter in an attack that walks stays back guarding the base, then takes off on the same road at full speed once it would reach the end no earlier than the troops, and an attack that stalls on the way gets its helicopters sent to wherever it is fighting. On the same Iron Dragon seeds the Comanches move at a median of 6.0 and reach the enemy within two seconds of the troops on the median release; one match the Air Force could not finish in 60 minutes it now wins at minute 47. Against a walled human base, the America computer kills 88 defences where it killed 78 over the same six matches, loses 341 units to them instead of 364, and wins one match more.

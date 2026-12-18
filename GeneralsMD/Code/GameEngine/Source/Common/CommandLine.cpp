@@ -1404,6 +1404,22 @@ Int parseAIRating2(char *args[], int num)
 	return 2;
 }
 
+/** -seatrating <slot> <r>: one -autoskirmish AI seat's rating, over -airating and -airating2, so a
+	* match can seat one Insane among Mediums.  Same scale and same slot write as -airating. */
+Int parseSeatRating(char *args[], int num)
+{
+	if (TheWritableGlobalData && num > 2 && args[1] && args[2])
+	{
+		const Int slot = atoi(args[1]);
+		if (slot >= 0 && slot < MAX_SLOTS)
+			TheWritableGlobalData->m_autoSkirmishSeatRating[slot] = parseRatingValue(args[2]);
+		else
+			DEBUG_LOG(("-seatrating: slot %d is outside 0..%d\n", slot, MAX_SLOTS - 1));
+		return 3;
+	}
+	return 1;
+}
+
 /** -notactics even|odd: those slots keep their rung but fight without its unit tactics, so a batch can
 	* play Hard against the same Hard minus one thing, from both sides of the map.  Read only in a
 	* single-player skirmish (AIPlayer::doTactics), so a network game never sees it. */
@@ -1810,6 +1826,16 @@ Int parseDirectorRecord(char *args[], int num)
 		TheWritableGlobalData->m_autoSkirmishObserver = TRUE;
 	}
 	return consumed;
+}
+
+/* -radaronly: a -directorrecord film with the radar in the lower left corner and nothing else over
+	 the picture: no score bar, power flags or banners, and no corner window, so a second power or
+	 fight is cut to on the whole picture or left alone.  For footage a viewer follows by the map. */
+Int parseRadarOnly(char *args[], int num)
+{
+	if (TheWritableGlobalData)
+		TheWritableGlobalData->m_directorRadarOnly = TRUE;
+	return 1;
 }
 
 /* -recordfps <n>: the frame rate -video and -directorrecord record at, a multiple of the logic's
@@ -3265,6 +3291,7 @@ static CommandLineParam params[] =
 	{ "-aidiff2", parseAIDifficulty2 },
 	{ "-airating", parseAIRating },
 	{ "-airating2", parseAIRating2 },
+	{ "-seatrating", parseSeatRating },
 	{ "-aipersona", parseAIPersona },
 	{ "-aipersona2", parseAIPersona2 },
 	{ "-aipersonaall", parseAIPersonaAll },
@@ -3280,6 +3307,7 @@ static CommandLineParam params[] =
 	{ "-screenshot", parseScreenShot },
 	{ "-video", parseVideo },
 	{ "-directorrecord", parseDirectorRecord },
+	{ "-radaronly", parseRadarOnly },
 	{ "-recordfps", parseRecordFps },
 	{ "-directorscout", parseDirectorScout },
 	{ "-directortimeline", parseDirectorTimeline },

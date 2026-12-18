@@ -2890,7 +2890,7 @@ Bool ObserverCamera::directorPlace( const Player *narrowTo, Coord2D *place )
 	// settle, S1-A1 showed special power 3 three seconds after it hit.  Two at once off each other's
 	// picture each keep theirs while both go on, the one shown first on the whole picture and the other
 	// in the corner window; the heavier taking the picture would swap the two
-	const Bool windows = TheGlobalData->m_directorRecord && narrowTo == NULL;
+	const Bool windows = TheGlobalData->m_directorRecord && !TheGlobalData->m_directorRadarOnly && narrowTo == NULL;
 	DirectorEvent *current = m_placeValid && m_placeKind == PLACE_EVENT ? findEvent( m_placeEvent ) : NULL;
 	const Bool bestOffPicture = windows && current != NULL && best != NULL && best != current
 		&& ObserverCamera_offPicture( best->target, current->target, m_screenGround );
@@ -3054,7 +3054,7 @@ Bool ObserverCamera::chooseTarget( const ViewLocation &current, ViewLocation *ta
 	if( !directorPlace( narrowTo, &place ) )
 		return FALSE;
 	// the main camera is always the whole screen; a second action goes into the corner window
-	if( TheGlobalData->m_directorRecord && m_directing && m_placeScanned == TheGameLogic->getFrame() && m_followed == NO_PLAYER )
+	if( TheGlobalData->m_directorRecord && !TheGlobalData->m_directorRadarOnly && m_directing && m_placeScanned == TheGameLogic->getFrame() && m_followed == NO_PLAYER )
 		updateSecondFight();
 	place = keepInMap( place, current );
 	target->init( place.x, place.y, at.z, current.getAngle(), current.getPitch(), current.getZoom() );

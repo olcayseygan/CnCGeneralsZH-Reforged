@@ -777,6 +777,7 @@ GlobalData::GlobalData()
 	m_videoName.clear();
 	m_videoPictures = 1; // a picture a logic frame, LOGICFRAMES_PER_SECOND a second, unless -recordfps asks for more
 	m_directorRecord = FALSE;
+	m_directorRadarOnly = FALSE; // a director film carries its broadcast and corner window unless -radaronly takes them off
 	m_directorScoutFile.clear();
 	m_directorTimelineFile.clear();
 	m_directorReplaysFile.clear();
@@ -809,6 +810,7 @@ GlobalData::GlobalData()
 		m_autoSkirmishTeam[ slot ] = AUTO_SKIRMISH_TEAM_UNSET; // and every team out of -teams unless -team names one
 		m_autoSkirmishHandicap[ slot ] = 100; // and every seat at full health unless -handicap names it
 		m_autoSkirmishSeatName[ slot ].clear(); // and every computer seat is called by its difficulty unless -seatname names it
+		m_autoSkirmishSeatRating[ slot ] = AI_RATING_NONE; // and plays the rating -airating or -airating2 gives it unless -seatrating names one
 		m_autoSkirmishPersona[ slot ] = -1; // and plays the personality -aipersonaall or -aipersona2 gives it
 	}
 	m_autoSkirmishPersonaOdd = -1;

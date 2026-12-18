@@ -3822,8 +3822,9 @@ void InGameUI::update( void )
 		{
 			if( TheObserverCamera.getMode() != OBSERVER_CAMERA_DIRECTOR )
 				TheObserverCamera.setMode( OBSERVER_CAMERA_DIRECTOR );
+			// -radaronly keeps the radar, the one thing left on that film
 			if( !CinemaDirector_isHudHidden() )
-				CinemaDirector_setHudHidden( TRUE, FALSE );
+				CinemaDirector_setHudHidden( TRUE, TheGlobalData->m_directorRadarOnly );
 			TheMouse->setVisibility( FALSE );
 			// the picture's own time, a share of a frame before the logic frame for a -recordfps
 			// picture between two of them

@@ -925,6 +925,9 @@ static void startAutoSkirmish( Int numPlayersWanted )
 			Int rating = TheGlobalData->m_autoSkirmishRating;	// hundredths
 			if ((i & 1) && TheGlobalData->m_autoSkirmishRatingOdd != AI_RATING_NONE)
 				rating = TheGlobalData->m_autoSkirmishRatingOdd;
+			// -seatrating names one seat's, over both
+			if (TheGlobalData->m_autoSkirmishSeatRating[ i ] != AI_RATING_NONE)
+				rating = TheGlobalData->m_autoSkirmishSeatRating[ i ];
 			if (rating != AI_RATING_NONE)
 			{
 				static const SlotState RUNG_STATES[ AISKILL_COUNT ] = { SLOT_EASY_AI, SLOT_MED_AI, SLOT_BRUTAL_AI };

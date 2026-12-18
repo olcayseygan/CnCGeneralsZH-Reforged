@@ -3163,6 +3163,17 @@ static void updateHeadlessRun( void )
 
 	const UnsignedInt frame = TheGameLogic->getFrame();
 
+	/* The wall clock restarts on the match's first tick.  The pass that set it is still in frame 0,
+		 and a drawn run loads its templates and models after it: 11 s on Twilight Flame with 1,443
+		 units, which made a match that ticked 30 a second all along report 26 logic fps. */
+	static Bool runClockOnFirstTick = FALSE;
+	if (!runClockOnFirstTick && frame > runStartFrame)
+	{
+		runClockOnFirstTick = TRUE;
+		runStartTime = Clock_Milliseconds();
+		runStartFrame = frame;
+	}
+
 	// -directorrecord's scouting pass: a headless run of the same match counting its fights
 	if (scouting)
 		TheObserverCamera.scout();

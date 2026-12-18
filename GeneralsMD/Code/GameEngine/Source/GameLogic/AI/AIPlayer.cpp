@@ -1051,6 +1051,9 @@ void AIPlayer::queueSupplyTruck( void )
 		}
 	}
 
+	enum { WORKING_UNCOUNTED = -1 };
+	Int working = WORKING_UNCOUNTED;	///< what every center beside boxes wants, added up; checkForSupplyCenter changes it
+
 	/* Find the info building this. */
 	for( BuildListInfo *info = m_player->getBuildList(); info; info = info->getNext() )
 	{
@@ -1071,7 +1074,10 @@ void AIPlayer::queueSupplyTruck( void )
 					continue;
 				}
 				// Ok, it has supplies available near it.
+				const Int wantedBefore = info->getDesiredGatherers();
 				checkForSupplyCenter(info, supplyCenter);
+				if (info->getDesiredGatherers() != wantedBefore)
+					working = WORKING_UNCOUNTED;
 				// a flying gatherer is not sent back to a center under a known anti-air gun; it finds a safe one itself.
 				// Asked only for an idle one: the guns are a walk of every object on the map, and asked for every center
 				// of every computer that walk was a fifth of a 32 Insane match's tick, nearly all of it for China and GLA
@@ -1193,13 +1199,17 @@ void AIPlayer::queueSupplyTruck( void )
 			// beside boxes wants, added up, and never less than before.
 			Int ceiling = desiredGatherers*3;
 			if (runsOwnAI() && m_rating > AI_RATING_HARD) {
-				Int working = 0;
-				for (BuildListInfo *other = m_player->getBuildList(); other; other = other->getNext()) {
-					if (!other->isSupplyBuilding()) continue;
-					const Object *otherCenter = TheGameLogic->findObjectByID(other->getObjectID());
-					if (otherCenter && !otherCenter->isKindOf(KINDOF_REBUILD_HOLE) &&
-							hasSuppliesNear(m_player, otherCenter, SUPPLY_CENTER_CLOSE_DIST))
-						working += other->getDesiredGatherers();
+				// the same sum for every center of this pass, nothing here moving a box or a center: counted for
+				// each one, it was a range search of every center for every center
+				if (working == WORKING_UNCOUNTED) {
+					working = 0;
+					for (BuildListInfo *other = m_player->getBuildList(); other; other = other->getNext()) {
+						if (!other->isSupplyBuilding()) continue;
+						const Object *otherCenter = TheGameLogic->findObjectByID(other->getObjectID());
+						if (otherCenter && !otherCenter->isKindOf(KINDOF_REBUILD_HOLE) &&
+								hasSuppliesNear(m_player, otherCenter, SUPPLY_CENTER_CLOSE_DIST))
+							working += other->getDesiredGatherers();
+					}
 				}
 				if (working > ceiling) ceiling = working;
 			}
@@ -6440,6 +6450,41 @@ void AIPlayer::processTeamBuilding( void )
 
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
+/** Every object the player controls, in the order the walk of every object meets them.  That walk touched each
+	* of a 32 Insane match's thousands of objects for one computer's own, once a frame for each computer: a
+	* thirtieth of the tick.  An object is controlled through its team's prototype, and every prototype a player
+	* controls is on its list, so its own teams hold all of them; the list stamps put them back in the walk's
+	* order, which tryToRecruit's ties are settled by. */
+static void readOwnObjects( Player *player, std::vector<Object *> *own )
+{
+	std::vector< std::pair<UnsignedInt, Object *> > stamped;
+	for( Player::PlayerTeamList::const_iterator proto = player->getPlayerTeams()->begin(); proto != player->getPlayerTeams()->end(); ++proto )
+	{
+		for( DLINK_ITERATOR<Team> team = (*proto)->iterate_TeamInstanceList(); !team.done(); team.advance() )
+		{
+			for( DLINK_ITERATOR<Object> member = team.cur()->iterate_TeamMemberList(); !member.done(); member.advance() )
+			{
+				UnsignedInt stamp;
+				if( !TheGameLogic->getObjectListStamp( member.cur()->getID(), &stamp ) )
+				{
+					// a load has not stamped the list yet: the walk itself
+					own->clear();
+					for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
+						if( obj->getControllingPlayer() == player )
+							own->push_back( obj );
+					return;
+				}
+				stamped.push_back( std::make_pair( stamp, member.cur() ) );
+			}
+		}
+	}
+	std::sort( stamped.begin(), stamped.end(),
+		[]( const std::pair<UnsignedInt, Object *> &a, const std::pair<UnsignedInt, Object *> &b ) { return a.first > b.first; } );
+	own->reserve( stamped.size() );
+	for( size_t i = 0; i < stamped.size(); ++i )
+		own->push_back( stamped[ i ].second );
+}
+
 void AIPlayer::queueUnits( void )
 {
 	AI_TEAM_SUB_SCOPE( TEAM_QUEUE );
@@ -6478,9 +6523,7 @@ void AIPlayer::queueUnits( void )
 			}
 			while (order->isWaitingToBuild()) {
 				if (!ownRead) {
-					for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
-						if( obj->getControllingPlayer() == m_player )
-							ownObjects.push_back( obj );
+					readOwnObjects( m_player, &ownObjects );
 					ownRead = TRUE;
 				}
 				const Bool ours = team->m_team->getControllingPlayer() == m_player;
@@ -9329,11 +9372,13 @@ Bool AIPlayer::inAllyCorner( const Coord3D *pos, const Coord3D *from ) const
 	{
 		Player *ally = ThePlayerList->getNthPlayer( i );
 		Coord3D there;
-		if( ally == m_player || !ally->isPlayableSide() || !ally->hasAnyObjects() ||
+		if( ally == m_player || !ally->isPlayableSide() ||
 				m_player->getRelationship( ally->getDefaultTeam() ) != ALLIES || ally->getRelationship( m_player->getDefaultTeam() ) != ALLIES ||
 				!startAt( ally->getMpStartIndex(), &there ) )
 			continue;
-		if( sqr( pos->x - there.x ) + sqr( pos->y - there.y ) < ownSqr )
+		// whether he is still alive last: it walks his teams for a member, and it was asked for every spot the
+		// flood offered, a seventh of placeNear in a 32 Insane match
+		if( sqr( pos->x - there.x ) + sqr( pos->y - there.y ) < ownSqr && ally->hasAnyObjects() )
 			return TRUE;
 	}
 	return FALSE;
@@ -18748,10 +18793,15 @@ void AIPlayer::readKnownGuns( std::vector<AIKnownGun> *guns, Bool antiAirOnly ) 
 			const Weapon *weapon = obj->getWeaponInWeaponSlot( (WeaponSlotType)slot );
 			if( weapon == NULL )
 				continue;
+			const Bool shootsAir = (weapon->getTemplate()->getAntiMask() & WEAPON_ANTI_AIRBORNE_VEHICLE) != 0;
+			// the air readers look at m_airReach alone, and a ground gun's range is its owner's bonuses summed
+			// afresh, weapon by weapon, for every armed enemy on the map; m_reach in this list is the air guns' alone
+			if( antiAirOnly && !shootsAir )
+				continue;
 			const Real range = weapon->getAttackRange( obj );
 			if( range > gun.m_reach )
 				gun.m_reach = range;
-			if( (weapon->getTemplate()->getAntiMask() & WEAPON_ANTI_AIRBORNE_VEHICLE) != 0 && range > gun.m_airReach )
+			if( shootsAir && range > gun.m_airReach )
 				gun.m_airReach = range;
 		}
 		// whether it is known walks the cells it covers, so it goes last: asked first for every armed enemy, it was a

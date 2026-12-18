@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## GLA computers stop pouring money into Bomb Trucks
+
+When the computer weighs what to buy against the army it has seen, it read a Bomb Truck's charge as a gun that kills anything on the ground in one frame and keeps firing. Every ground matchup came out a perfect score, so every GLA computer spent its spare money on trucks and Terrorists, whatever it faced. Seven Medium GLA against an Insane Air Force on Iron Dragon bought 147 and 153 trucks on two seeds, about 160,000 in each match, and got back a third of it in kills, most of the trucks shot down by Missile Defenders and Comanches on the way in. The computer now prices a truck as what it is: one blast, one target, and only if it lives long enough to reach it. It still buys some against heavy armour, where a truck costs about what it kills, but against rockets and helicopters it buys Quad Cannons instead. On those Iron Dragon seeds the seven GLA killed 1,449 units where they had killed 1,260, and lost 2,040 where they had lost 2,259. A Hard Demolition General against a Hard America won 22 of 31 decided games where it had won 15 of 28, on 196 trucks where it had bought 865.
+
+Computer replays recorded before this change no longer play back.
+
 ## The Air Force General above Hard builds its jets again
 
 The computer weighs the enemy's anti-air before it buys its signature aircraft, and above Hard that judgement kept getting stricter with the rating: an Insane seat stopped buying jets at a single known gun that could shoot up. It also counted the enemy's Quad Cannons and Stinger soldiers twice, once in its reading of his army and again as guns. In a seven against one on Iron Dragon the Insane Air Force General spent 26 minutes with its jets shut out nine looks in ten, and bought 34 Raptors, Auroras and Stealth Fighters against 1,101 Missile Defenders. Every level above Hard now judges the enemy's anti-air the way Hard does, and the guns already counted in his army are counted once. On the same two Iron Dragon seeds it buys 64 and 50 jets where it bought 34 and 32. Its jets still have only four parking places an airfield, and that cramped base still leaves room for one or two airfields, so a bigger air force waits on where the computer puts them.

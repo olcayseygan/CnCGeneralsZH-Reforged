@@ -18,6 +18,7 @@
 // Modified 2026 by İlyas Akın for the macOS/Linux port; see NOTICE.md and the git history.
 
 #include "ffvertex.h"
+#include "leafshader.h"
 #include "sdl3target.h"
 
 #include <stdio.h>
@@ -652,6 +653,39 @@ bool VertexShader_Generate(const VertexPipelineDescription & description,
 		}
 	}
 
+	if (description.TreeCanopy || description.LeafLighting) {
+		// Same profile as FoliagePlacement::TreeShade for the separate W3D model path.
+		body += "    float treeHeight = input.Position.z * ViewportInverse.y + ViewportInverse.x;\n"
+			"    float sky = smoothstep(0.12, 0.97, treeHeight);\n"
+			"    float warmth = ViewportInverse.z;\n";
+		if (description.LightCount && description.Lights[0].Type == FF_LIGHT_DIRECTIONAL) {
+			body += "    float treeSun = saturate(dot(view_normal, -normalize(Light0Direction.xyz)));\n";
+		} else {
+			body += "    float treeSun = sky;\n";
+		}
+		if (description.TreeCanopy) {
+			body += "    float3 treeTint = float3(0.92+0.08*sky+warmth, 0.94+0.06*sky, 1.03-0.05*sky-warmth);\n"
+				"    output.Diffuse.rgb *= treeTint * (0.58 + 0.35*sky + 0.10*treeSun);\n";
+		}
+		if (description.LeafLighting) {
+			// Model trees use separate frond meshes or a cutout crown over a
+			// long trunk. Fade from the lower trunk and anchor fronds at the stem.
+			body += "    float crown = smoothstep(.38,.80,treeHeight);\n"
+				"    float rim = smoothstep(.6,8.0,length(input.Position.xy));\n"
+				"    float flex = ViewportInverse.w < 0.0 ? 0.0 : crown*rim;\n"
+				"    float4 cluster = leaf_cluster(input.Position+warmth*310.0, ViewportInverse.w, abs(view_position.z), flex, .85);\n"
+				"    model_position.xyz += cluster.xyz;\n"
+				"    output.Diffuse.rgb *= 1.0 + float3(.21,.108,-.065)*cluster.w*crown;\n";
+			if (description.LightCount && description.Lights[0].Type == FF_LIGHT_DIRECTIONAL) {
+				body += "    float backlight = smoothstep(-1.0,1.0,-normalize(Light0Direction.xyz).z);\n"
+					"    float intensity = saturate(dot(Light0Diffuse.rgb,float3(.66,.66,.66)));\n"
+					"    output.Specular.a = crown*(.95-.36*treeSun)*(.10+.35*backlight)*intensity;\n";
+			} else {
+				body += "    output.Specular.a = crown*.14;\n";
+			}
+		}
+	}
+
 	// The sprite's half width, for the pixel half's fade; nothing else reads the specular alpha.
 	if (description.SoftParticle) {
 		body += "    output.Specular.a = input.TexCoord1.x;\n";
@@ -738,6 +772,7 @@ bool VertexShader_Generate(const VertexPipelineDescription & description,
 			"#define NormalTransform instance_normal_transform\n"
 			"\n";
 	}
+	if (description.LeafLighting) hlsl += LeafVertexShader;
 	hlsl +=
 		"Output main(Input input)\n"
 		"{\n"
@@ -829,5 +864,7 @@ std::string VertexShader_Key(const VertexPipelineDescription & description)
 	if (description.Instanced) {
 		key += ":I";
 	}
+	if (description.TreeCanopy) key += ":TC";
+	if (description.LeafLighting) key += ":LF";
 	return key;
 }

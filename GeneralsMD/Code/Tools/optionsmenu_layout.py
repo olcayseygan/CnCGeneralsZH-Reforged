@@ -244,6 +244,9 @@ GROUP_LAYOUT = [
             check("Atmosphere", "CheckAtmosphere", MORE),
             check("ShowProps", "CheckShowProps", MORE),
             check("GroundFoliage", "CheckGroundFoliage", MORE),
+            check("EnhancedGrass", "CheckEnhancedGrass", MORE),
+            check("EnhancedTrees", "CheckEnhancedTrees", MORE),
+            check("LeafLightingMotion", "CheckLeafLightingMotion", MORE),
             check("TerrainRelief", "CheckTerrainRelief", MORE),
             check("SmoothWater", "CheckSmoothWater", MORE),
             check("Firelight", "CheckFirelight", MORE),
@@ -413,6 +416,10 @@ NEW_VIEWS = [
     ("CHECK", "CheckGroupProduction", "GUI:GroupProduction"),
     # the catalog's TerrainRelief row, Ground Relief (2026-11-27)
     ("CHECK", "CheckTerrainRelief", "GUI:TerrainRelief"),
+    # the catalog's EnhancedGrass, EnhancedTrees and LeafLightingMotion rows, from Generals Modernized (2026-12-18)
+    ("CHECK", "CheckEnhancedGrass", "GUI:EnhancedGrass"),
+    ("CHECK", "CheckEnhancedTrees", "GUI:EnhancedTrees"),
+    ("CHECK", "CheckLeafLightingMotion", "GUI:LeafLightingMotion"),
     # the catalog's IncomeSound row, the cash ding on a deposit (2026-11-28)
     ("CHECK", "CheckIncomeSound", "GUI:IncomeSound"),
     # the catalog's IncomeReadout row, the income beside the bar's money (2026-11-28)
@@ -1028,10 +1035,11 @@ def selfcheck():
     # Readout and Alternate Mouse (2026-11-28), Ally Cameras, Skip Intro and Skip Cutscenes (2026-11-29),
     # No AI Content (2026-12-01), the touch controls' Map Drag Speed (2026-12-05) and Target Markers
     # (2026-12-07), Announcer (2026-12-08), the phone's Touch Layout (2026-12-11), Screen Flashes
-    # (2026-12-12), Squad Builds (2026-12-12), Toxin Clouds back on the page (2026-12-18), less the
-    # two 45 degree snap boxes that Ctrl replaced (GitHub #292, #300)
-    if len(stems) != 112:
-        problems.append("%d settings on the screen, expected 112" % len(stems))
+    # (2026-12-12), Squad Builds (2026-12-12), Toxin Clouds back on the page (2026-12-18), 3D Grass,
+    # Tree Canopy Lighting and Leaf Lighting (2026-12-18), less the two 45 degree snap boxes that Ctrl
+    # replaced (GitHub #292, #300)
+    if len(stems) != 115:
+        problems.append("%d settings on the screen, expected 115" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

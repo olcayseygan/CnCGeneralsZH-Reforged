@@ -2402,6 +2402,42 @@ TOOLTIP:SunShafts
 "Low sunlight falls in bands through the dust between buildings and trees, and the air glows a little toward the sun. Strongest at morning and evening. Direct3D 11 only, and off under Classic Graphics. Applies when you press Accept."
 END
 
+GUI:LeafLightingMotion
+"Leaf Light"
+END
+
+TOOLTIP:LeafLightingMotion
+"Adds light shining through leaves, gentle flutter and natural colour variation. Requires Modern graphics."
+END
+
+OPTIONTIP:LeafLightingMotion
+"Sunlight passes through the leaves. Small clusters flutter in the wind and vary in colour."
+END
+
+GUI:EnhancedTrees
+"Lit Treetops"
+END
+
+TOOLTIP:EnhancedTrees
+"Shades lower branches and lights treetops facing the sun. MSAA smooths leaf edges. Requires Modern graphics."
+END
+
+OPTIONTIP:EnhancedTrees
+"Varies colour between trees and darkens the lower canopy. Works independently of 3D Grass and Ground Foliage."
+END
+
+GUI:EnhancedGrass
+"3D Grass"
+END
+
+TOOLTIP:EnhancedGrass
+"Adds swaying blades that match the terrain. Replaces grass tufts when Ground Foliage is on. Requires Modern graphics and full terrain detail."
+END
+
+OPTIONTIP:EnhancedGrass
+"Grass changes colour, height and shape with the ground texture. Units move through it freely."
+END
+
 GUI:GroundFoliage
 "Ground Foliage"
 END

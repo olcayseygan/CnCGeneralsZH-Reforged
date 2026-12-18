@@ -17068,6 +17068,42 @@ TOOLTIP:SunShafts
 "Alçak güneşin ışığı binaların ve ağaçların arasındaki tozdan şerit şerit süzülür, güneşe doğru hava hafifçe parlar. En çok sabah ve akşam görünür. Yalnızca Direct3D 11 ile, Klasik Grafikler açıkken kapalıdır. Kabul Et'e basınca uygulanır."
 END
 
+GUI:LeafLightingMotion
+"Yaprak Işığı"
+END
+
+TOOLTIP:LeafLightingMotion
+"Yaprakların arasından ışık süzülür. Yapraklar rüzgârda titrer ve renk tonları değişir. Modern grafikler gerekir."
+END
+
+OPTIONTIP:LeafLightingMotion
+"Güneş ışığı yapraklardan geçer. Farklı tonlardaki yaprak kümeleri rüzgârda hafifçe kıpırdar."
+END
+
+GUI:EnhancedTrees
+"Işıklı Ağaçlar"
+END
+
+TOOLTIP:EnhancedTrees
+"Alt dalları gölgeler ve güneşe bakan ağaç tepelerini aydınlatır. MSAA yaprak kenarlarını yumuşatır. Modern grafikler gerektirir."
+END
+
+OPTIONTIP:EnhancedTrees
+"Ağaçların renk tonlarını çeşitlendirir ve alt dalları koyulaştırır. 3B çimen ve yer bitki örtüsünden bağımsız çalışır."
+END
+
+GUI:EnhancedGrass
+"3B Çimen"
+END
+
+TOOLTIP:EnhancedGrass
+"Araziye uygun, rüzgârda sallanan çimenler ekler. Bitki Örtüsü açıkken ot öbeklerinin yerini alır. Modern grafikler ve tam arazi ayrıntısı gerekir."
+END
+
+OPTIONTIP:EnhancedGrass
+"Çimenlerin rengi, boyu ve şekli zeminin dokusuna göre değişir. Birlikler içinden serbestçe geçer."
+END
+
 GUI:GroundFoliage
 "Bitki Örtüsü"
 END

@@ -139,6 +139,39 @@ W3DTreeBuffer::W3DTreeTextureClass::W3DTreeTextureClass(unsigned width, unsigned
 {
 }
 
+// Classify each mesh once while the CPU still has the top mip of the atlas.
+// Tree instances reuse the mask on refills, including live option changes.
+static void markLeafCards(TTreeType &tree, const D3DLOCKED_RECT &atlas, int width, int height)
+{
+	using namespace FoliagePlacement;
+	tree.m_leafMask.clear();
+	if (!tree.m_mesh || tree.m_tileWidth <= 0 || nameHas(tree.m_data->m_modelName.str(), "bush")) return;
+	const int size = tree.m_tileWidth*TILE_PIXEL_EXTENT / (tree.m_halfTile ? 2 : 1);
+	const int x = tree.m_textureOrigin.x, y = tree.m_textureOrigin.y + (tree.m_halfTile ? TILE_PIXEL_EXTENT/2 : 0);
+	if (x < 0 || y < 0 || x+size > width || y+size > height) return;
+	auto *model = tree.m_mesh->Peek_Model();
+	const Vector3 *vertices = model->Get_Vertex_Array();
+	const Vector2 *uv = model->Get_UV_Array_By_Index(0);
+	const TriIndex *tris = model->Get_Polygon_Array();
+	if (!vertices || !uv || !tris) return;
+	tree.m_leafMask.resize(model->Get_Vertex_Count(),0);
+	const auto corner = [&](unsigned i) -> Leaves::Corner {
+		return {WWMath::Clamp(uv[i].U,0.f,1.f),WWMath::Clamp(uv[i].V,0.f,1.f),
+			(vertices[i].Z-tree.m_minZ)*tree.m_invHeight};
+	};
+	const auto gap = [&](float u,float v) {
+		if (!(u >= 0.f && u <= 1.f && v >= 0.f && v <= 1.f)) return false;
+		const int px = x+(int)(.5f+u*(size-1)), py = y+(int)(.5f+v*(size-1));
+		return ((const unsigned char*)atlas.pBits)[py*atlas.Pitch+px*4+3] < 112;
+	};
+	for (int i=0; i<model->Get_Polygon_Count(); ++i) {
+		const unsigned a=tris[i].I, b=tris[i].J, c=tris[i].K;
+		if (a>=tree.m_leafMask.size() || b>=tree.m_leafMask.size() || c>=tree.m_leafMask.size()) continue;
+		if (Leaves::cutout(corner(a),corner(b),corner(c),gap))
+			tree.m_leafMask[a]=tree.m_leafMask[b]=tree.m_leafMask[c]=1;
+	}
+}
+
 //=============================================================================
 // W3DTreeBuffer::W3DTreeTextureClass::update
 //=============================================================================
@@ -194,7 +227,7 @@ int W3DTreeBuffer::W3DTreeTextureClass::update(W3DTreeBuffer *buffer)
 				pBGR += (tilePixelExtent-(1+j))*TILE_BYTES_PER_PIXEL*tilePixelExtent; // invert to match.
 				Int row = position.y+j;
 				UnsignedByte *pBGRA = ((UnsignedByte*)locked_rect.pBits) +
-							(row)*surface_desc.Width*pixelBytes;
+							row*locked_rect.Pitch;
 
 				Int column = position.x;
 				pBGRA += column*pixelBytes;
@@ -207,6 +240,10 @@ int W3DTreeBuffer::W3DTreeTextureClass::update(W3DTreeBuffer *buffer)
 			}
 		}
 
+		// The tile data goes away after upload. Inspect it once now so even a
+		// mid-match toggle can reuse the mask without a GPU readback.
+		for (int type=0; type<buffer->m_numTreeTypes; ++type)
+			markLeafCards(buffer->m_treeTypes[type],locked_rect,surface_desc.Width,surface_desc.Height);
 	}
 	DX8_ErrorCode(surface_level->UnlockRect());
 	surface_level->Release();
@@ -676,6 +713,7 @@ void W3DTreeBuffer::updateTexture(void)
 				if (m_treeTypes[j].m_data->m_textureName.compareNoCase(m_treeTypes[i].m_data->m_textureName)==0) {					
 					m_treeTypes[i].m_firstTile = 0;
 					m_treeTypes[i].m_tileWidth = width;
+					m_treeTypes[i].m_halfTile = halfTile;
 					m_treeTypes[i].m_numTiles = 0;
 					texFound = true;
 					break;
@@ -825,7 +863,7 @@ void W3DTreeBuffer::setTextureLOD(Int lod)
 //=============================================================================
 UnsignedInt W3DTreeBuffer::doLighting(const Vector3 *normal,  
 															const GlobalData::TerrainLighting	*objectLighting, 
-															const Vector3 *emissive, UnsignedInt vertDiffuse, Real scale) const
+															const Vector3 *emissive, UnsignedInt vertDiffuse, Real &sunExposure) const
 {
 
 	Real shadeR, shadeG, shadeB;
@@ -843,15 +881,12 @@ UnsignedInt W3DTreeBuffer::doLighting(const Vector3 *normal,
 
 		if (shade > 1.0) shade = 1.0;
 		if(shade < 0.0f) shade = 0.0f;
+		if (i == 0) sunExposure = shade;
 		shadeR += shade*objectLighting[i].diffuse.red;
 		shadeG += shade*objectLighting[i].diffuse.green;
 		shadeB += shade*objectLighting[i].diffuse.blue;	
 	}
 
-	shadeR *= scale;
-	shadeG *= scale;
-	shadeB *= scale;
-	
 	if (shadeR > 1.0) shadeR = 1.0;
 	if(shadeR < 0.0f) shadeR = 0.0f;
 	if (shadeG > 1.0) shadeG = 1.0;
@@ -877,7 +912,7 @@ UnsignedInt W3DTreeBuffer::doLighting(const Vector3 *normal,
 }
 
 //=============================================================================
-// W3DTreeBuffer::varietyScale, varietyColour
+// W3DTreeBuffer::varietyScale, varietyHeight
 //=============================================================================
 /** With GroundFoliage on, no two trees of a kind are the same: a size within 20% either way, up to
 12% brighter or darker and 10% warmer or cooler, hashed from where the tree stands.  Drawn only: the
@@ -923,20 +958,6 @@ SphereClass W3DTreeBuffer::cullBounds(const TTree &tree) const
 	grown.Radius = tree.bounds.Radius * 1.62f
 		+ sqrtf(0.04f * (offset.X * offset.X + offset.Y * offset.Y) + 0.2401f * offset.Z * offset.Z);
 	return grown;
-}
-
-UnsignedInt W3DTreeBuffer::varietyColour(const TTree &tree, UnsignedInt colour) const
-{
-	if (!m_varietyBaked) {
-		return colour;
-	}
-	const Int x = (Int)floorf(tree.location.X), y = (Int)floorf(tree.location.Y);
-	const Real bright = 0.88f + 0.24f * FoliagePlacement::unit(FoliagePlacement::hash(x, y, 0x2002));
-	const Real warm = 0.2f * (FoliagePlacement::unit(FoliagePlacement::hash(x, y, 0x2003)) - 0.5f);
-	const Real r = WWMath::Clamp(((colour >> 16) & 0xFF) * bright * (1.0f + warm), 0.0f, 255.0f);
-	const Real g = WWMath::Clamp(((colour >> 8) & 0xFF) * bright, 0.0f, 255.0f);
-	const Real b = WWMath::Clamp((colour & 0xFF) * bright * (1.0f - warm), 0.0f, 255.0f);
-	return (colour & 0xFF000000u) | (REAL_TO_UNSIGNEDINT(r) << 16) | (REAL_TO_UNSIGNEDINT(g) << 8) | REAL_TO_UNSIGNEDINT(b);
 }
 
 /** A tree on snow ground: the Terrain.ini class of the tile under it is one of the snow ones, or its
@@ -1016,6 +1037,10 @@ void W3DTreeBuffer::loadTreesInVertexAndIndexBuffers(RefRenderObjListIterator *p
 	
 	m_anythingChanged = false;
 	m_varietyBaked = W3DGrassBuffer::wanted();
+	// the device that reads the baked bytes back, never Direct3D 9's retail Trees.vso: it keeps the
+	// leaves' packed alpha and would cut the crowns away
+	m_enhancedTreesBaked = TheGlobalData->m_enhancedTrees && W3DGrassBuffer::available();
+	m_leavesBaked = TheGlobalData->m_leafLightingMotion && W3DGrassBuffer::available();
 	Int curTree=0;
 	Int bNdx;
 	for (bNdx=0; bNdx<MAX_BUFFERS; ++bNdx) m_shadowRanges[bNdx].clear();
@@ -1076,6 +1101,7 @@ void W3DTreeBuffer::loadTreesInVertexAndIndexBuffers(RefRenderObjListIterator *p
 			const Real treeTop = m_treeTypes[m_trees[curTree].treeType].m_bounds.Center.Z
 				+ m_treeTypes[m_trees[curTree].treeType].m_bounds.Radius;
 			Vector3 loc = m_trees[curTree].location;
+			const FoliagePlacement::TreeShade shade(loc.X, loc.Y, m_varietyBaked, m_enhancedTreesBaked);
 			Real theSin = m_trees[curTree].sin;
 			Real theCos = m_trees[curTree].cos;
 			if (type<0 || m_treeTypes[type].m_mesh == 0) {
@@ -1132,15 +1158,19 @@ void W3DTreeBuffer::loadTreesInVertexAndIndexBuffers(RefRenderObjListIterator *p
 			m_trees[curTree].bufferNdx = bNdx;
 
 			const Vector2*uvs=m_treeTypes[type].m_mesh->Peek_Model()->Get_UV_Array_By_Index(0);
+			const auto &leafMask = m_treeTypes[type].m_leafMask;
+			const bool leaves = m_leavesBaked && leafMask.size() == (size_t)numVertex;
+			const bool needles = leaves && FoliagePlacement::coniferName(m_treeTypes[type].m_data->m_modelName.str());
 			
 			const Vector3*normals = m_treeTypes[type].m_mesh->Peek_Model()->Get_Vertex_Normal_Array();
 			const unsigned *vecDiffuse = m_treeTypes[type].m_mesh->Peek_Model()->Get_Color_Array(0, false);
 
-			Int diffuse = 0;
+			UnsignedInt diffuse = 0;
+			Real sunExposure = 0;
 			if (normals == NULL) {
 				doVertexLighting = false;
 				Vector3 normal(0.0f,0.0f,1.0f);
-				diffuse = doLighting(&normal, objectLighting, &emissive, 0xFFFFFFFF, 1.0f);
+				diffuse = doLighting(&normal, objectLighting, &emissive, 0xFFFFFFFF, sunExposure);
 			}
 	/*
 	 *	
@@ -1280,11 +1310,14 @@ void W3DTreeBuffer::loadTreesInVertexAndIndexBuffers(RefRenderObjListIterator *p
 					} else {
 						vertexDiffuse = 0xffffffff;
 					}
-					curVb->diffuse = snowColour(snowy, varietyColour(m_trees[curTree], doLighting(&normal, objectLighting, &emissive,
-														vertexDiffuse, 1.0f)), treeTop > 0.0f ? pVert[i].Z / treeTop : 0.0f);
-				} else {
-					curVb->diffuse = snowColour(snowy, varietyColour(m_trees[curTree], diffuse),
-						treeTop > 0.0f ? pVert[i].Z / treeTop : 0.0f);
+					diffuse = doLighting(&normal, objectLighting, &emissive, vertexDiffuse, sunExposure);
+				}
+				const Real height = (pVert[i].Z - m_treeTypes[type].m_minZ) * m_treeTypes[type].m_invHeight;
+				const UnsignedInt lit = m_varietyBaked || m_enhancedTreesBaked ? shade.colour(diffuse, height, sunExposure) : diffuse;
+				curVb->diffuse = snowColour(snowy, lit, treeTop > 0.0f ? pVert[i].Z / treeTop : 0.0f);
+				if (leaves && leafMask[i]) {
+					curVb->diffuse = FoliagePlacement::Leaves::weights(curVb->diffuse,height,
+						sqrtf(x*x+y*y),sunExposure,needles);
 				}
 				curVb++;
 				m_curNumTreeVertices[bNdx]++;
@@ -1785,6 +1818,15 @@ Int W3DTreeBuffer::addTreeType(const W3DTreeDrawModuleData *data)
 
 	Int numVertex = m_treeTypes[m_numTreeTypes].m_mesh->Peek_Model()->Get_Vertex_Count();
 	Vector3 *pVert = m_treeTypes[m_numTreeTypes].m_mesh->Peek_Model()->Get_Vertex_Array();
+
+	// Use the actual crown height. A bounding sphere overestimates it on wide palms.
+	Real low = numVertex ? pVert[0].Z : 0, high = low;
+	for (Int i = 1; i < numVertex; ++i) {
+		low = min(low, pVert[i].Z);
+		high = max(high, pVert[i].Z);
+	}
+	m_treeTypes[m_numTreeTypes].m_minZ = low;
+	m_treeTypes[m_numTreeTypes].m_invHeight = high > low ? 1.f / (high - low) : 0.f;
 
 	const Matrix3D xfm = m_treeTypes[m_numTreeTypes].m_mesh->Get_Transform();
 	SphereClass bounds(pVert, numVertex);
@@ -2553,8 +2595,11 @@ void W3DTreeBuffer::drawTrees(CameraClass * camera, RefRenderObjListIterator *pD
 	// A tree that came or went since the last cull drops the sun pass's key, whichever pass sees the
 	// change first.  A moved one only matters to a cull asked to redo the sort keys: a sinking tree's
 	// key follows its height.
-	// the GroundFoliage option switched: the trees' size and colour jitter goes in or out with a refill
-	if (!sunCamera && m_varietyBaked != W3DGrassBuffer::wanted()) {
+	// GroundFoliage, Enhanced Trees or Leaf Lighting switched: the baked colours go with a refill, and
+	// only GroundFoliage changes the bounds
+	if (!sunCamera && (m_varietyBaked != W3DGrassBuffer::wanted() ||
+			m_enhancedTreesBaked != (TheGlobalData->m_enhancedTrees && W3DGrassBuffer::available()) ||
+			m_leavesBaked != (TheGlobalData->m_leafLightingMotion && W3DGrassBuffer::available()))) {
 		m_anythingChanged = true;
 	}
 	if (m_anythingChanged || (m_movedSinceCull && m_updateAllKeys)) {
@@ -2754,7 +2799,7 @@ void W3DTreeBuffer::drawTrees(CameraClass * camera, RefRenderObjListIterator *pD
 		DX8Wrapper::Set_Vertex_Shader_Constant(  4, &shadowMat,  4 );
 
 		// c8 is the entry a tree with no sway reads, c9 and up are the sway types.
-		Vector4 flat(stretchX, stretchY, -1.0f, 0);
+		Vector4 flat(stretchX, stretchY, -1.0f, m_leavesBaked ? -1.f : 0.f);
 		DX8Wrapper::Set_Vertex_Shader_Constant(  8, &flat,  1 );
 		for	(i=0; i<MAX_SWAY_TYPES; i++) {
 			Vector4 flatSway(stretchX + swayFactor[i].X, stretchY + swayFactor[i].Y, -1.0f, 0);
@@ -2815,8 +2860,22 @@ void W3DTreeBuffer::drawTrees(CameraClass * camera, RefRenderObjListIterator *pD
 					worst));
 			}
 		}
-		Vector4 noSway(0,0,0,0);
+		// c8.w flags edge coverage (1) and leaves (2). Negative means
+		// restore packed opacity in the shadow pass without the fine motion.
+		const float flags = (m_enhancedTreesBaked && !sunCamera ? 1.f : 0.f)
+			+ (m_leavesBaked ? (sunCamera ? -1.f : 2.f) : 0.f);
+		Vector4 noSway(0,0,0,flags);
 		DX8Wrapper::Set_Vertex_Shader_Constant(  8, &noSway,  1 );
+		if (m_leavesBaked && !sunCamera) {
+			const Vector3 sight = -camera->Get_Transform().Get_Z_Vector();
+			const Coord3D &ray = TheGlobalData->m_terrainLightPos[0];
+			const RGBColor &sun = TheGlobalData->m_terrainDiffuse[0];
+			const float light = FoliagePlacement::Leaves::sunlight(sight.X,sight.Y,ray.x,ray.y,
+				(sun.red+sun.green+sun.blue)*.66f);
+			const float seconds = TheGameLogic ? (float)TheGameLogic->getFrame()/LOGICFRAMES_PER_SECOND : 0;
+			Vector4 leaf(seconds,light,TheGlobalData->m_useTreeSway ? 1.f : 0.f,0);
+			DX8Wrapper::Set_Vertex_Shader_Constant(21,&leaf,1);
+		}
 
 		// c8 - c8+MAX_SWAY_TYPES - the sway amount.
 		for	(i=0; i<MAX_SWAY_TYPES; i++) {

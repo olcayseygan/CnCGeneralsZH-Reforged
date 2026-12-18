@@ -26917,6 +26917,50 @@ TEST(aircraft_altitude_lines_are_a_check_box_that_starts_on)
 	delete scratch;
 }
 
+TEST(vegetation_layers_are_independent_live_options)
+{
+	const OptionDef *grass = findOptionDef( "EnhancedGrass" );
+	const OptionDef *trees = findOptionDef( "EnhancedTrees" );
+	const OptionDef *leaves = findOptionDef( "LeafLightingMotion" );
+	const OptionDef *props = findOptionDef( "GroundFoliage" );
+	CHECK( grass && trees && leaves && props );
+	if( !grass || !trees || !leaves || !props ) return;
+	CHECK_EQ( (Int)grass->kind, (Int)OPTION_BOOL );
+	CHECK_EQ( (Int)grass->apply, (Int)APPLY_LIVE );
+	CHECK_STR( grass->widgetName, "OptionsMenu.wnd:CheckEnhancedGrass" );
+	CHECK_EQ( (Int)trees->kind, (Int)OPTION_BOOL );
+	CHECK_EQ( (Int)trees->apply, (Int)APPLY_LIVE );
+	CHECK_STR( trees->widgetName, "OptionsMenu.wnd:CheckEnhancedTrees" );
+	CHECK_EQ( (Int)leaves->kind, (Int)OPTION_BOOL );
+	CHECK_EQ( (Int)leaves->apply, (Int)APPLY_LIVE );
+	CHECK_STR( leaves->widgetName, "OptionsMenu.wnd:CheckLeafLightingMotion" );
+
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	CHECK_EQ( trees->get(), 0 );
+	CHECK_EQ( leaves->get(), 0 );
+	for( Int state = 0; state < 16; ++state )
+	{
+		UserPreferences pref;
+		props->set( state & 1 );
+		grass->set( (state >> 1) & 1 );
+		trees->set( (state >> 2) & 1 );
+		leaves->set( state >> 3 );
+		saveOptionsToPreferences( pref );
+		grass->set( 0 );
+		trees->set( 0 );
+		leaves->set( 0 );
+		props->set( 0 );
+		loadOptionsFromPreferences( pref );
+		CHECK_EQ( grass->get(), (state >> 1) & 1 );
+		CHECK_EQ( trees->get(), (state >> 2) & 1 );
+		CHECK_EQ( leaves->get(), state >> 3 );
+		CHECK_EQ( props->get(), state & 1 );
+	}
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
 TEST(selection_outlines_are_a_check_box_that_starts_on)
 {
 	const OptionDef *def = findOptionDef( "SelectionOutlines" );
@@ -27002,7 +27046,8 @@ TEST(graphics_quality_slider_only_ever_turns_settings_up)
 	// the looks of 2026-10-31 rise above High, which stays the picture the Classic box's untick gives,
 	// and every one is on at Ultra and a fork's row, so a Classic page keeps them off
 	static const char *const aboveHigh[] = { "CheckInternalHdr", "CheckHemiAmbient", "CheckGroundMarks", "CheckStructureCollapse",
-		"CheckWaterSplashes", "CheckAtmosphere", "CheckAmbientOcclusion", "CheckFirelight", "CheckWeather", "CheckHeatHaze", "CheckGroundFoliage" };
+		"CheckWaterSplashes", "CheckAtmosphere", "CheckAmbientOcclusion", "CheckFirelight", "CheckWeather", "CheckHeatHaze", "CheckGroundFoliage",
+		"CheckEnhancedGrass", "CheckEnhancedTrees", "CheckLeafLightingMotion" };
 	for( Int i = 0; i < (Int)( sizeof( aboveHigh ) / sizeof( aboveHigh[ 0 ] ) ); ++i )
 	{
 		const GraphicsQualityRow *look = findGraphicsQualityRow( aboveHigh[ i ] );
@@ -27078,7 +27123,7 @@ TEST(no_options_file_is_the_classic_game_with_every_added_row_off)
 		"ShadowsForProjectiles", "ShadowsForProps", "ShadowsForParticles", "VolumetricSmokeShadows", "SmokeFireLighting",
 		"DebrisTrails", "MapLight", "TeamGlow", "WaterFoam", "GroundMarks", "Firelight", "HemiAmbient", "AmbientOcclusion",
 		"Weather", "WaterSplashes", "Atmosphere", "StructureCollapse", "InternalHdr", "Smoke", "ParticleBounce",
-		"HeatHaze", "GroundFoliage", "Ragdoll", "MapAwareWaveHeading", "UnderwaterClarity", "FullDetailAtDistance",
+		"HeatHaze", "GroundFoliage", "EnhancedGrass", "EnhancedTrees", "LeafLightingMotion", "Ragdoll", "MapAwareWaveHeading", "UnderwaterClarity", "FullDetailAtDistance",
 		"SunShafts", NULL
 	};
 	for( Int i = 0; off[ i ] != NULL; ++i )

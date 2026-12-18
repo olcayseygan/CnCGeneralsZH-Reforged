@@ -198,6 +198,9 @@ OPTION_BOOL_ACCESSORS( m_cleanFftWater )
 OPTION_BOOL_ACCESSORS( m_mapAwareWaveHeading )
 OPTION_BOOL_ACCESSORS( m_underwaterClarity )
 OPTION_BOOL_ACCESSORS( m_groundFoliage )
+OPTION_BOOL_ACCESSORS( m_enhancedGrass )
+OPTION_BOOL_ACCESSORS( m_enhancedTrees )
+OPTION_BOOL_ACCESSORS( m_leafLightingMotion )
 OPTION_BOOL_ACCESSORS( m_terrainRelief )
 OPTION_BOOL_ACCESSORS( m_ragdoll )
 OPTION_BOOL_ACCESSORS( m_groundMarks )
@@ -1023,6 +1026,18 @@ const OptionDef TheOptionCatalog[] =
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_groundFoliage, set_m_groundFoliage },
 
+	{ "EnhancedGrass",						OPT_WND( "CheckEnhancedGrass" ), "GUI:EnhancedGrass",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_m_enhancedGrass, set_m_enhancedGrass },
+
+	{ "EnhancedTrees",						OPT_WND( "CheckEnhancedTrees" ), "GUI:EnhancedTrees",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_m_enhancedTrees, set_m_enhancedTrees },
+
+	{ "LeafLightingMotion",					OPT_WND( "CheckLeafLightingMotion" ), "GUI:LeafLightingMotion",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_m_leafLightingMotion, set_m_leafLightingMotion },
+
 	// The ground's tiles lit by the map's sun as relief made from their own pixels as the map loads,
 	// and the higher texel winning where two textures blend (TERRAIN_RELIEF_SAMPLING).  Read by the
 	// terrain draw every frame; rides on the ground's sun per pixel, so Direct3D 11 only and off under
@@ -1231,6 +1246,10 @@ const GraphicsQualityRow TheGraphicsQualityTable[] =
 	// sweep's fight (2026-12-04), so 0.145 written 0.15.  Ultra only, beside the other 0.15 row, for the
 	// faults docs/plans/TODO.md still lists (shader cache, structures a script makes)
 	{ "CheckGroundFoliage",			0.15f, {    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    1 } },
+	// the three vegetation layers from Generals Modernized (Ilyas Akin), unmeasured here, Ultra only
+	{ "CheckEnhancedGrass",			0.0f,  {    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    1 } },
+	{ "CheckEnhancedTrees",			0.0f,  {    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    1 } },
+	{ "CheckLeafLightingMotion",		0.0f,  {    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    1 } },
 	// a prototype of 2026-11-27, so above High until the owner has played it.  Scene GPU means, two
 	// pairs at 1920x1080 windowed -noFPSLimit, RTX 2060: Golden Oasis 1.445 off, 1.372 on; Alpine
 	// Assault 0.696 off, 0.722 on, inside the baselines' wander
@@ -1692,6 +1711,9 @@ static const PhoneOptionRow ThePhoneOptionRows[] =
 	{ "VolumetricSmokeShadows", TRUE },
 	{ "ShadowsForParticles", TRUE },
 	{ "GroundFoliage", TRUE },
+	{ "EnhancedGrass", TRUE },
+	{ "EnhancedTrees", TRUE },
+	{ "LeafLightingMotion", TRUE },
 	{ "TerrainRelief", TRUE },
 	{ "Weather", TRUE },
 	{ "Atmosphere", TRUE },

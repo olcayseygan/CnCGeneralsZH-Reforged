@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## 3D grass, lit treetops and leaves that catch the sun
+
+Three new boxes on the Graphics page, all from Generals Modernized, Richard Louie Orilla's fork of this game, and brought over to Direct3D 11 here. 3D Grass grows real blades out of the grass textures on open ground, dense near the camera and thinning to painted tufts further out, and with it the grove floors grow Modernized's leafy bushes in place of our round ones, whose bright leaves open out as you zoom in. Lit Treetops warms the crown of every tree and keeps its foot in shade, from the map's own palms to the batched forests. Leaf Light lets sunlight through the thin edges of the leaves and sets them fluttering in the wind. All three are off unless you pick Ultra, and Classic Graphics and Direct3D 9 draw the trees and grass as before. With 3D Grass off the bushes are the ones you know, though they now gather where Modernized puts them, round tree lines, rocks and the edges of open ground: Alpine Assault grew 2,500 where it had 2,277. Looks only: nothing in the match changes.
+
+---
+
 ## Every graphics and interface setting shows its own shot from the game
 
 The picture pane beside the Options rows had a real shot for some settings, a drawing for others and nothing for many, and several shots were borrowed: Texture Resolution, HD Textures and Detailed Models all showed one infantry close-up, and Smoke the same toxin hill as the Look switch. Every setting on Graphics and Interface now shows its values in shots taken inside the game, each from a scene no other setting uses, 106 pictures in all. Ragdoll Deaths shows a Ranger squad cut down by Battlemasters, Battle Marks a field shelled by seven kinds of gun, Damage Numbers red figures rising off a GLA Palace, Hit Flash a Command Center turning red under Gattling fire.

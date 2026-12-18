@@ -168,6 +168,11 @@ struct VertexPipelineDescription
 	// the same products, so a position is the uninstanced one to the bit.
 	// Direct3D 11 only; refused on a pretransformed draw.
 	bool Instanced = false;
+
+	// Static tree models such as palms. Their object-space positions leave
+	// ViewportInverse free for the base, vertical scale and colour variation.
+	bool TreeCanopy = false;
+	bool LeafLighting = false; ///< separate cutout leaf treatment for model trees
 };
 
 // Which profile the generated text is for.  The two differ in the output semantic and in how the

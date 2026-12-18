@@ -75,7 +75,7 @@ struct PixelPipelineDescription
 
 	bool FogEnabled;
 
-	// D3D11 only: the draw goes into a multisampled scene with alpha to coverage on (a GREATER or
+	// The draw goes into a multisampled scene with alpha to coverage on (a GREATER or
 	// GREATEREQUAL test, DX11BackendClass::Alpha_To_Coverage).  In place of the clip the alpha is
 	// sharpened about the reference to about a pixel's width, so a cut edge covers its samples
 	// across one pixel and a mipmap's faded alpha above the reference still covers them all.
@@ -146,6 +146,9 @@ struct CombinerDescription
 	// the colour is scaled as one so no channel passes TEAM_GLOW_CEILING.  Initialised here for a
 	// caller that fills the rest field by field.
 	bool TeamGlow = false;
+
+	// The tree vertex program supplies light transmission in Specular.a.
+	bool LeafLighting = false;
 };
 
 // What the brightest house colour texel adds on top of itself under TeamGlow, in units of its own
@@ -187,6 +190,16 @@ enum
 	DRAW_EFFECT_DISSOLVE_CLIP = 7,	///< the same object's adding or multiplying draws: eaten by the same front, no ember
 	DRAW_EFFECT_COUNT = 8
 };
+
+// Tree tags share the mesh queue with pixel effects but select a vertex
+// program and leaf lighting independently of the pixel effect table.
+const unsigned DRAW_EFFECT_TREE_CANOPY = DRAW_EFFECT_COUNT;
+const unsigned DRAW_EFFECT_TREE_LEAVES = DRAW_EFFECT_COUNT + 1;
+const unsigned DRAW_EFFECT_TREE_BOTH = DRAW_EFFECT_COUNT + 2;
+inline bool Is_Tree_Draw(unsigned effect)
+{
+	return effect >= DRAW_EFFECT_TREE_CANOPY && effect <= DRAW_EFFECT_TREE_BOTH;
+}
 
 // The constant block still carries this many normal mapped light slots, unread, so the shadow and
 // sky fields behind them keep their offsets.

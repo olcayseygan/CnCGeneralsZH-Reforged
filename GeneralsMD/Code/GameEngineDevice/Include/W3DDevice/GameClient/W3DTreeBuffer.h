@@ -152,7 +152,7 @@ typedef struct {
 
 /// The individual data for a tree type.
 typedef struct {
-	MeshClass * m_mesh;			///< Mesh for this kind of tree.
+	MeshClass * m_mesh = NULL;	///< Mesh for this kind of tree.
 	SphereClass m_bounds;		///< Bounding boxes for the base tree models.
 	const W3DTreeDrawModuleData *m_data;
 	ICoord2D		m_textureOrigin; ///< Texture origin in the mega texture.
@@ -161,6 +161,8 @@ typedef struct {
 	Int					m_tileWidth;///< Width in tiles of texture;
 	Bool				m_halfTile; ///< Tiles are 64x64 pixels, half tile supports a 32x32 bit texture.  Have to adjust the uv values.
 	Vector3			m_offset;
+	Real				m_minZ, m_invHeight; ///< normalise local vertex height for canopy lighting
+	std::vector<unsigned char> m_leafMask; ///< shared by all instances of this model and texture
 	Real				m_shadowSize; ///< Shadow radius.
 	Bool				m_doShadow; ///< Draw shadow.
 
@@ -335,6 +337,8 @@ private:
 	BreezeInfo m_breezeForDraw{};
 	Bool m_pauseForDraw = FALSE;
 	Bool m_varietyBaked = FALSE;	///< the buffers hold the GroundFoliage option's scale and colour jitter
+	Bool m_enhancedTreesBaked = FALSE;	///< canopy lighting in the current tree buffers
+	Bool m_leavesBaked = FALSE;			///< leaf weights and colour variation in the current tree buffers
 	Bool m_alwaysVisible = FALSE;	///< setAlwaysVisible
 	Int m_alwaysVisibleTrees = -1;	///< the tree count cull last made all visible at
 	Int m_alwaysCasters = 0;	///< of those, the types that ask for a shadow
@@ -345,7 +349,6 @@ private:
 		const W3DTreeDrawModuleData *data, Bool partition);
 	Real varietyScale(const TTree &tree) const;	///< the jitter's share of a tree's scale; 1 with the option off
 	Real varietyHeight(const TTree &tree) const;	///< and its height on top of that
-	UnsignedInt varietyColour(const TTree &tree, UnsignedInt colour) const;	///< and its colour
 	Bool standsOnSnow(TTree &tree) const;	///< its ground's Terrain.ini class is a snow one, asked once
 	/// A snow dusting toward white, more the higher a vertex stands on the tree; height is 0 at the
 	/// root and 1 at the top.  The colour as it was with the option off or off snow.
@@ -378,7 +381,7 @@ protected:
 	void cull(const CameraClass * camera, const CameraClass *sunCamera = NULL); ///< Culls the trees.
 	UnsignedInt  doLighting(const Vector3 *normal,  
 		const GlobalData::TerrainLighting	*objectLighting, 
-		const Vector3 *emissive, UnsignedInt vertexDiffuse, Real scale) const;
+		const Vector3 *emissive, UnsignedInt vertexDiffuse, Real &sunExposure) const;
 #if 0 // sort is no longer used and messes up the order. jba [6/6/2003]
 	void sort( Int iterations );								 ///< Performs partial bubble sort.
 #endif 

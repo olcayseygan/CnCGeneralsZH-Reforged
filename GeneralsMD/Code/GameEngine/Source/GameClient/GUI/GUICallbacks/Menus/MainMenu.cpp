@@ -59,6 +59,8 @@
 #include "Common/GameLOD.h"
 #include "Common/FileSystem.h"
 #include "GameClient/AnimateWindowManager.h"
+#include "GameClient/UiAnimClock.h"
+#include "Lib/Clock.h"
 #include "GameClient/ExtendedMessageBox.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/Display.h"
@@ -1160,6 +1162,75 @@ static Bool generalsCampaignInstalled( const char *campaign )
 	return first && TheFileSystem->doesFileExist( first->m_mapName.str() );
 }
 
+//-------------------------------------------------------------------------------------------------
+/** A list or panel the rail opens comes up out of black, as EA's FULLFADE brought its screens in, at
+	* the player's Menu Transition Speed (UiAnimClock.h).  The redesign's panels used to snap, which
+	* left that slider with nothing to pace on this screen.  The window is one pixel in the corner and
+	* takes no input, so a click during the fade reaches the button under it; its draw covers the
+	* panel or the rail wherever they are.  The darkness is read off the clock at every picture, since
+	* the menu's update runs at most 30 times a second and a step a call held 400% to 100%'s third of
+	* a second. */
+//-------------------------------------------------------------------------------------------------
+static const Real MENU_FADE_FRAMES = 10.0f;		// EA's FULLFADETRANSITION_END, a third of a second as authored
+static const char *const MENU_FADE_WINDOW_NAME = "MainMenu.wnd:MenuFade";
+static GameWindow *menuFade = NULL;
+static UnsignedInt menuFadeStartMs = 0;
+
+/// how far the fade has come, 0 at the click and 1 when the panel stands in full
+static Real menuFadeShare( void )
+{
+	const Real frames = (Real)( Clock_Milliseconds() - menuFadeStartMs ) * GameClient_menuAnimStepsPerSec() / 1000.0f;
+	return min( 1.0f, frames / MENU_FADE_FRAMES );
+}
+
+static IRegion2D menuFadeRegion( void )
+{
+	if( touchMenu() && menuSheet() )
+		return openSheet().whole;
+	Rect panel1080;
+	return onScreen( panelRect( panel1080 ) ? panel1080 : railRect() );
+}
+
+static void drawMenuFade( GameWindow *, WinInstanceData * )
+{
+	const Int alpha = REAL_TO_INT( 255.0f * ( 1.0f - menuFadeShare() ) );
+	if( alpha <= 0 )
+		return;
+	const IRegion2D r = menuFadeRegion();
+	TheDisplay->drawFillRect( r.lo.x, r.lo.y, r.hi.x - r.lo.x, r.hi.y - r.lo.y, GameMakeColor( 0, 0, 0, alpha ) );
+}
+
+/// the fade's window, the menu's first child so it draws over every other
+static void dressMenuFade( void )
+{
+	const NameKeyType id = TheNameKeyGenerator->nameToKey( AsciiString( MENU_FADE_WINDOW_NAME ) );
+	menuFade = TheWindowManager->winGetWindowFromId( parentMainMenu, id );
+	if( menuFade == NULL )
+	{
+		menuFade = TheWindowManager->winCreate( parentMainMenu, WIN_STATUS_ENABLED | WIN_STATUS_NO_INPUT | WIN_STATUS_HIDDEN,
+			0, 0, 1, 1, GameWinDefaultSystem );
+		menuFade->winGetInstanceData()->m_decoratedNameString = MENU_FADE_WINDOW_NAME;
+		menuFade->winSetWindowId( id );
+		menuFade->winSetDrawFunc( drawMenuFade );
+	}
+	menuFade->winHide( TRUE );
+}
+
+static void startMenuFade( void )
+{
+	if( menuFade == NULL || !TheGlobalData->m_animateWindows )
+		return;
+	menuFadeStartMs = Clock_Milliseconds();
+	menuFade->winHide( FALSE );
+}
+
+/// the window goes once the panel stands in full
+static void endMenuFade( void )
+{
+	if( menuFade && !menuFade->winIsHidden() && menuFadeShare() >= 1.0f )
+		menuFade->winHide( TRUE );
+}
+
 static const char *const ZERO_HOUR_CAMPAIGNS[] = { "USA", "GLA", "China" };
 static const char *const GENERALS_CAMPAIGNS[] = { "GEN_USA", "GEN_GLA", "GEN_CHINA" };
 
@@ -1186,6 +1257,7 @@ static void openCampaign( Int side )
 		loadMissions();
 	}
 	layOutMenu();
+	startMenuFade();
 }
 
 static void closePanel( void )
@@ -1201,6 +1273,7 @@ static void showList( Int list )
 	railList = list;
 	railPanel = PANEL_NONE;
 	layOutMenu();
+	startMenuFade();
 }
 
 /// a difficulty key: the picked mission, or Generals' Challenge's menu, at that difficulty
@@ -2190,6 +2263,7 @@ void MainMenuInit( WindowLayout *layout, void *userData )
 	if( menuComplete )
 	{
 		dressMenu();
+		dressMenuFade();
 		layOutMenu();
 	}
 
@@ -2633,6 +2707,7 @@ void MainMenuUpdate( WindowLayout *layout, void *userData )
 	HTTPThinkWrapper();
 	GameSpyUpdateOverlays();
 	updateLayoutPick();
+	endMenuFade();
 
 	if (startGame && TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
 	{
@@ -2887,6 +2962,7 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 				railPanel = PANEL_MODS;
 				modsShown = 0;
 				layOutMenu();
+				startMenuFade();
 			}
 			else if( control == buttonModeDirectStrike )
 				enterSkirmishRoom( HOST_MODE_DIRECT_STRIKE );

@@ -579,6 +579,7 @@ public:
 	AsciiString m_videoName;				///< -video: the recording is Videos\<name>.mp4 next to the save games
 	Int m_videoPictures;						///< -recordfps <n>: pictures recorded of each logic frame, n over LOGICFRAMES_PER_SECOND (1 = a picture a logic frame)
 	Bool m_directorRecord;					///< -directorrecord [name]: the director films the whole match, split for two fights, and the run quits at its end
+	Bool m_directorRadarOnly;				///< -radaronly: -directorrecord's film carries the radar in its corner and nothing else: no broadcast, no corner window
 	AsciiString m_directorScoutFile;	///< -directorscout <file>: -directorrecord's first pass, headless, writes the match's fights and special powers here
 	AsciiString m_directorTimelineFile;	///< -directortimeline <file>: what the first pass wrote, which the filming pass reads to arrive before each fight
 	AsciiString m_directorReplaysFile;	///< -directorreplays <file>: -directorrecord's third pass, the film's missed moments (its .replays) recorded again as instant replays
@@ -609,6 +610,7 @@ public:
 	Int m_autoSkirmishTeam[ MAX_PLAYER_COUNT ];	///< -team <slot> <n>: that slot's team, -1 for none; AUTO_SKIRMISH_TEAM_UNSET leaves it to -teams
 	Int m_autoSkirmishHandicap[ MAX_PLAYER_COUNT ];	///< -handicap <slot> <percent>: that seat's lobby handicap, 100 for none; read only into the game slot
 	AsciiString m_autoSkirmishSeatName[ MAX_PLAYER_COUNT ];	///< -seatname <slot> <name>: what that seat is called instead of its difficulty
+	Int m_autoSkirmishSeatRating[ MAX_PLAYER_COUNT ];	///< -seatrating <slot> <r>: that AI seat's rating in hundredths, over -airating and -airating2 (AI_RATING_NONE = theirs)
 	Int m_autoSkirmishPersona[ MAX_PLAYER_COUNT ];	///< -aipersona <slot> <name>: that AI seat's AIPersonality, -1 leaves it to the two below
 	Int m_autoSkirmishPersonaOdd;		///< -aipersona2 <name>: the odd seats' personality, -1 for the same as every seat's
 	Int m_autoSkirmishPersonaAll;		///< -aipersonaall <name>: every AI seat's personality (0, Normal, by default)

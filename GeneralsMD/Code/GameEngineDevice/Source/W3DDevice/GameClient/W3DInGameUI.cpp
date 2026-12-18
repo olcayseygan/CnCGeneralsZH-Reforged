@@ -541,7 +541,7 @@ void W3DInGameUI::draw( void )
 	{
 		// the console's 'hidehud showmap=true': the bar is hidden, so its radar window is put in the
 		// corner by hand, where the radar's own pixel maths find it too, and painted.  -directorrecord
-		// never asks for it: a map on the film was one more thing on the screen
+		// asks for it only under -radaronly: a map on the film is otherwise one more thing on the screen
 		if( CinemaDirector_showsMap() && !TheObserverCamera.isDrawingSecond() )
 		{
 			GameWindow *radarWindow = TheWindowManager->winGetWindowFromId( NULL, TheNameKeyGenerator->nameToKey( "ControlBar.wnd:LeftHUD" ) );
@@ -563,7 +563,7 @@ void W3DInGameUI::draw( void )
 
 		// -directorrecord's score bar and corner window over everything, in the main draw alone; the
 		// replay pass's picture is the moment alone: the episode's cut lays its own band over it
-		if( TheGlobalData->m_directorRecord && !TheObserverCamera.isReplaying() && !TheObserverCamera.isDrawingSecond() )
+		if( TheGlobalData->m_directorRecord && !TheGlobalData->m_directorRadarOnly && !TheObserverCamera.isReplaying() && !TheObserverCamera.isDrawingSecond() )
 			drawDirectorBroadcast();
 		return;
 	}

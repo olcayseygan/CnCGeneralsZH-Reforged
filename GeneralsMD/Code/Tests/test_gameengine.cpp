@@ -24042,6 +24042,47 @@ TEST(pressure_rises_with_the_chance_of_winning_and_falls_back_with_it)
 	CHECK( !aiReleaseWaveAt( AIPRESSURE_DEFEND, 900.0f, WAVE, 20 * MAX_HOLD, MAX_HOLD ) );
 }
 
+// #1216: a helicopter held back from a walking wave flies its road when its own pace brings it to the end
+// no sooner than the walkers
+TEST(ai_wave_helicopters_fly_when_the_walkers_are_due)
+{
+	std::vector<Coord3D> road;
+	Coord3D p;
+	p.z = 0.0f;
+	p.x = 0.0f;    p.y = 0.0f;    road.push_back( p );
+	p.x = 3000.0f; p.y = 0.0f;    road.push_back( p );
+	p.x = 3000.0f; p.y = 1000.0f; road.push_back( p );
+
+	// at home, short of the first point: to it and the whole road on
+	Coord3D home;
+	home.x = -400.0f; home.y = 0.0f; home.z = 0.0f;
+	CHECK_NEAR( 4400.0f, aiRouteLeft( road, &home ), 0.5f );
+	// on the second stretch, 400 short of its end
+	Coord3D along;
+	along.x = 3000.0f; along.y = 600.0f; along.z = 0.0f;
+	CHECK_NEAR( 400.0f, aiRouteLeft( road, &along ), 0.5f );
+	// on the first stretch, past its start: no shortcut across the corner to the end
+	Coord3D early;
+	early.x = 500.0f; early.y = 0.0f; early.z = 0.0f;
+	CHECK_NEAR( 3500.0f, aiRouteLeft( road, &early ), 0.5f );
+	// beside the first stretch: onto it, then down the road
+	Coord3D beside;
+	beside.x = 1500.0f; beside.y = 200.0f; beside.z = 0.0f;
+	CHECK_NEAR( 2700.0f, aiRouteLeft( road, &beside ), 0.5f );
+	CHECK_NEAR( 4000.0f, aiRouteLeft( road, &road[ 0 ] ), 0.5f );
+	CHECK_NEAR( 0.0f, aiRouteLeft( std::vector<Coord3D>(), &along ), 0.001f );
+
+	// the 7v1's numbers: walkers at 1.5 a frame, a Comanche at 6.0 from home 4400 out.  It waits while the
+	// walkers have more than a quarter of its road left, and flies at 1100
+	CHECK( !aiAirWaitOver( 4000.0f, 1.5f, 4400.0f, 6.0f ) );
+	CHECK( !aiAirWaitOver( 1200.0f, 1.5f, 4400.0f, 6.0f ) );
+	CHECK( aiAirWaitOver( 1100.0f, 1.5f, 4400.0f, 6.0f ) );
+	CHECK( aiAirWaitOver( 0.0f, 1.5f, 4400.0f, 6.0f ) );
+	// a speed it cannot read never keeps it home
+	CHECK( aiAirWaitOver( 4000.0f, 0.0f, 4400.0f, 6.0f ) );
+	CHECK( aiAirWaitOver( 4000.0f, 1.5f, 4400.0f, 0.0f ) );
+}
+
 
 TEST(the_ladder_switches_on_reading_the_map_and_buying_at_the_top)
 {

@@ -373,6 +373,10 @@ public: // AIPlayer interface, may be overridden by AISkirmishPlayer.  jba.
 		* TRUE when it is parked, and the caller's own order must not go out.  logRefusal writes the AI
 		* ENGAGE line for a team that goes on its own instead; a caller that logs its own passes FALSE. */
 	Bool holdTeamForWave(Team *team, const AsciiString &approach, Int pathSuffix, Bool logRefusal = TRUE);
+	/** A wave about to walk its road from way, or the flank legs: its helicopters leave it and fly the road at
+		* their own pace later, timed to reach the end with the walkers (doAirWaits).  How many were held back. */
+	Int holdWaveAircraft(AIGroup *wave, const Waypoint *way, const std::vector<Coord3D> *legs = NULL);
+	Bool isAirWaiting(ObjectID id) const;	///< held back by holdWaveAircraft and not flown yet
 	/** A script sends this team hunting or at an area: logged, and with EngageGate a team still at
 		* home parks for the next wave instead.  TRUE when it is parked, and the script's order must not go out. */
 	Bool gateTeamAttack(Team *team, const char *cause);
@@ -1124,6 +1128,18 @@ protected:
 	};
 	std::vector<FlankMarch> m_flankMarches;
 	void doFlankMarches(void);					///< the next leg for a march whose units reached the last one or stand idle
+	/// Helicopters held back from a wave that walks, until their own pace brings them to the road's end with it
+	struct AirWait
+	{
+		std::vector<ObjectID>	air;		///< the helicopters still waiting
+		std::vector<ObjectID>	ground;	///< the walkers they time themselves by
+		std::vector<Coord3D>	route;	///< the road to its end: its waypoints, or the flank legs
+		UnsignedInt						way;		///< the road's first waypoint, 0 when the wave went round on the flank legs
+		UnsignedInt						since;	///< when the wave left
+		UnsignedInt						due;		///< past this frame a wave held up on its road gets its helicopters anyway
+	};
+	std::vector<AirWait> m_airWaits;
+	void doAirWaits(void);					///< fly each waiting helicopter once the walkers are no further from the end than it is, in time
 	/** The attention budget (-aiknobsoff attention): a rated count of unit looks a game second, banked up to a few
 		* seconds' worth, spent by the tactics, the answers to fire, the units' buttons and the hurt pull-outs.  A unit
 		* the bank cannot pay for keeps its last order.  Build, wave and expansion orders never spend it. */

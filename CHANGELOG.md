@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Computer helicopters fly at their own speed and still arrive with the attack
+
+A computer attack marches as one group at the pace of its slowest member, and the computer kept putting its Comanches and Helixes into infantry attacks. In a seven against one on Iron Dragon the Insane Air Force's Comanches spent the match crawling at a quarter of their top speed, a median of 1.56 against 6. Now a helicopter in an attack that walks stays back guarding the base, then takes off on the same road at full speed once it would reach the end no earlier than the troops, and an attack that stalls on the way gets its helicopters sent to wherever it is fighting. On the same Iron Dragon seeds the Comanches move at a median of 6.0 and reach the enemy within two seconds of the troops on the median release; one match the Air Force could not finish in 60 minutes it now wins at minute 47. Against a walled human base, the America computer kills 88 defences where it killed 78 over the same six matches, loses 341 units to them instead of 364, and wins one match more.
+
+Computer replays recorded before this change no longer play back.
+
 ## 3D grass, lit treetops and leaves that catch the sun
 
 Three new boxes on the Graphics page, all from Generals Modernized, Richard Louie Orilla's fork of this game, and brought over to Direct3D 11 here. 3D Grass grows real blades out of the grass textures on open ground, dense near the camera and thinning to painted tufts further out, and with it the grove floors grow Modernized's leafy bushes in place of our round ones, whose bright leaves open out as you zoom in. Lit Treetops warms the crown of every tree and keeps its foot in shade, from the map's own palms to the batched forests. Leaf Light lets sunlight through the thin edges of the leaves and sets them fluttering in the wind. All three are off unless you pick Ultra, and Classic Graphics and Direct3D 9 draw the trees and grass as before. With 3D Grass off the bushes are the ones you know, though they now gather where Modernized puts them, round tree lines, rocks and the edges of open ground: Alpine Assault grew 2,500 where it had 2,277. Looks only: nothing in the match changes.

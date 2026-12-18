@@ -1851,6 +1851,9 @@ void ScriptActions::doTeamFollowSkirmishApproachPath(const AsciiString& teamName
 	}
 	if (asTeam)
 	{
+		// the fork's AI flies the team's helicopters later at their own pace, timed to the walkers
+		if (theTeam->getControllingPlayer())
+			theTeam->getControllingPlayer()->holdWaveAircraft(theGroup, way);
 		theGroup->groupFollowWaypointPathAsTeam(way, CMD_FROM_SCRIPT);
 	}	else {
 		theGroup->groupFollowWaypointPath(way, CMD_FROM_SCRIPT);

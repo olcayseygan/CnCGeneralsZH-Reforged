@@ -1197,6 +1197,13 @@ AIPressure aiPressureLevel( Real chance, Bool enemyBaseInSight, AIPressure curre
 	* trickle sent at an enemy who outnumbers it is a gift. */
 Bool aiReleaseWaveAt( AIPressure level, Real heldPower, Real wavePower, UnsignedInt heldFrames, UnsignedInt maxHoldFrames );
 
+/** How far a point is from a road's end along the road: onto the nearest stretch and on down from there. */
+Real aiRouteLeft( const std::vector<Coord3D> &route, const Coord3D *from );
+
+/** A helicopter held back from a walking wave flies once the walkers, at walkSpeed, would take no longer
+	* to cover walkersLeft than it would to cover airLeft at airSpeed.  A speed of zero never holds it. */
+Bool aiAirWaitOver( Real walkersLeft, Real walkSpeed, Real airLeft, Real airSpeed );
+
 class TAiData : public Snapshot
 {
 public:

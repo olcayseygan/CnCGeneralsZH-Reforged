@@ -3246,6 +3246,47 @@ Bool aiReleaseWaveAt( AIPressure level, Real heldPower, Real wavePower, Unsigned
 }
 
 //-------------------------------------------------------------------------------------------------
+Real aiRouteLeft( const std::vector<Coord3D> &route, const Coord3D *from )
+{
+	if( route.empty() )
+		return 0.0f;
+	if( route.size() == 1 )
+		return sqrtf( sqr( from->x - route[ 0 ].x ) + sqr( from->y - route[ 0 ].y ) );
+	Real road = 0.0f;
+	for( size_t i = 0; i + 1 < route.size(); ++i )
+		road += sqrtf( sqr( route[ i + 1 ].x - route[ i ].x ) + sqr( route[ i + 1 ].y - route[ i ].y ) );
+	// the stretch nearest the point, the first on a tie: from the point onto it, down the rest of it and on
+	Real behind = 0.0f;
+	Real nearest = 0.0f;
+	Real left = 0.0f;
+	for( size_t i = 0; i + 1 < route.size(); ++i )
+	{
+		const Real dx = route[ i + 1 ].x - route[ i ].x;
+		const Real dy = route[ i + 1 ].y - route[ i ].y;
+		const Real stretch2 = sqr( dx ) + sqr( dy );
+		const Real stretch = sqrtf( stretch2 );
+		Real along = stretch2 > 0.0f ? ( ( from->x - route[ i ].x ) * dx + ( from->y - route[ i ].y ) * dy ) / stretch2 : 0.0f;
+		along = along < 0.0f ? 0.0f : ( along > 1.0f ? 1.0f : along );
+		const Real off = sqrtf( sqr( from->x - route[ i ].x - along * dx ) + sqr( from->y - route[ i ].y - along * dy ) );
+		if( i == 0 || off < nearest )
+		{
+			nearest = off;
+			left = off + ( 1.0f - along ) * stretch + ( road - behind - stretch );
+		}
+		behind += stretch;
+	}
+	return left;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool aiAirWaitOver( Real walkersLeft, Real walkSpeed, Real airLeft, Real airSpeed )
+{
+	if( walkSpeed <= 0.0f || airSpeed <= 0.0f )
+		return TRUE;
+	return walkersLeft * airSpeed <= airLeft * walkSpeed;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** How well a team answers what the enemy is fielding.
 	*
 	* m_answer carries the matchups: how the team's own units fare, weapon against armour, against

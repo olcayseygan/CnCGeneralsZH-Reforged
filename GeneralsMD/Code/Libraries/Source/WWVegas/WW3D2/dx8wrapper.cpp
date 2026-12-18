@@ -1293,6 +1293,10 @@ bool DX8Wrapper::Reset_Device(bool reload_assets)
 		}
 		Invalidate_Cached_Render_States();
 		Set_Default_Global_Render_States();
+		// A reset puts every Direct3D 9 sampler back to one anisotropic sample, and only startup ever
+		// sent the player's count, so a resolution or vsync change under -d3d9 lost Texture Filtering
+		// until the next launch.
+		TextureFilterClass::_Init_Filters((TextureFilterClass::TextureFilterMode)WW3D::Get_Texture_Filter());
 		SHD_INIT_SHADERS;
 		WWDEBUG_SAY(("Device reset completed\n"));
 		return true;

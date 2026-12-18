@@ -2571,6 +2571,8 @@ Int TerrainShader2Stage::set(Int pass)
 		DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DSAMP_MIPFILTER, D3DTEXF_POINT);
 		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
 	}
+	applyPlayerAnisotropyToTerrainStage(0);
+	applyPlayerAnisotropyToTerrainStage(1);
 
 	switch (pass)
 	{
@@ -2747,7 +2749,9 @@ Int TerrainShader8Stage::set(Int pass)
 			DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DSAMP_MIPFILTER, D3DTEXF_POINT);
 			DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
 		}
-		
+		applyPlayerAnisotropyToTerrainStage(0);
+		applyPlayerAnisotropyToTerrainStage(1);
+
 		DX8Wrapper::Set_DX8_Texture(0, W3DShaderManager::getShaderTexture(0)->Peek_D3D_Texture());
 		DX8Wrapper::Set_DX8_Texture(1, W3DShaderManager::getShaderTexture(1)->Peek_D3D_Texture());
 
@@ -2956,6 +2960,8 @@ Int TerrainShaderPixelShader::set(Int pass)
 		DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DSAMP_MIPFILTER, D3DTEXF_POINT);
 		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
 	}
+	applyPlayerAnisotropyToTerrainStage(0);
+	applyPlayerAnisotropyToTerrainStage(1);
 
 	if (W3DShaderManager::getCurrentShader() >= W3DShaderManager::ST_TERRAIN_BASE_NOISE1)
 	{	
@@ -4403,6 +4409,8 @@ Int FlatTerrainShader2Stage::set(Int pass)
 		DX8Wrapper::Set_DX8_Texture_Stage_State(0, D3DSAMP_MIPFILTER, D3DTEXF_POINT);
 		DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DSAMP_MIPFILTER, D3DTEXF_POINT);
 	}
+	applyPlayerAnisotropyToTerrainStage(0);
+	applyPlayerAnisotropyToTerrainStage(1);
 
 	switch (pass)
 	{
@@ -4687,6 +4695,7 @@ Int FlatTerrainShaderPixelShader::set(Int pass)
 	} else {
 		DX8Wrapper::Set_DX8_Texture_Stage_State(curStage, D3DSAMP_MIPFILTER, D3DTEXF_POINT);
 	}
+	applyPlayerAnisotropyToTerrainStage(curStage);
 
 	curStage = 0;
 

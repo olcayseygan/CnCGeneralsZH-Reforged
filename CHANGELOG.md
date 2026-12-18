@@ -14,6 +14,8 @@ Big team games with a thousand or more units in view were losing frames to work 
 
 Identical tanks and their parts now go to the graphics card in one batch instead of one at a time: thirty Crusaders standing under the same sun go out as a single request. In the same 1,443-unit fight the requests sent to the card fell from 78 million to 44 million and the per-object setup work from about 245,000 writes a second to 20,000. The average frame came down from 12.2 to 11.8 ms in the fight and from 7.3 to 7.0 ms with the whole crowd standing still. The picture is the same to the pixel: a unit drawn in a batch lands exactly where it would alone.
 
+Thirty-two computers on Insane with the income bonus on used to fall behind the clock four minutes in: the game ran at 0.8x, every tick taking 37 ms on average against a budget of 33. Each computer kept asking whether an anti-air gun covered each of its supply depots, and each asking walked every unit and building on the map, even for China and GLA, who have no flying supply carriers to protect. Finding which buttons a factory has went through the game's thousand-odd button sets one name at a time. Both are now looked up directly. The same match keeps pace at 30 ticks a second (1.0x real time, 30.0 ms a tick on average) and ends on the same checksum, so the computers play exactly as before.
+
 ## AI Surrender toggle in lobby settings
 
 Skirmish, LAN and custom online rooms now include an **AI Surrender** checkbox (on by default). Turn it off when you want computer players to fight until every last building is destroyed instead of conceding early.

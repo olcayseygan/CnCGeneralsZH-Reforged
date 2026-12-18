@@ -1333,6 +1333,11 @@ protected:
 		const Coord3D *mustReach, Real reach, Coord3D *spot);
 };
 
+// The AI APM log line's counts (AIPlayer.cpp): an order given during a computer seat's own pass, kind its command
+void AIActions_noteOrder( const Object *obj, Int kind );
+void AIActions_noteUnitProduction( const Object *factory );
+void AIActions_noteUpgrade( const Object *factory );
+
 #endif // _AI_PLAYER_H_
 
 

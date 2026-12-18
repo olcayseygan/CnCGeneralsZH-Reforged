@@ -60,6 +60,7 @@
 
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
+#include "GameLogic/AIPlayer.h"
 #include "GameLogic/AodDirector.h"
 #include "GameLogic/ApocalypseDirector.h"
 #include "GameLogic/CrowdModel.h"
@@ -5200,6 +5201,7 @@ void AIUpdateInterface::aiDoCommand(const AICommandParms* parms)
 {
 	if (!isAllowedToRespondToAiCommands(parms))
 		return;
+	AIActions_noteOrder(getObject(), parms->m_cmd);
 
 	// the crowd scan is staggered, never the first look after an order: see crowdSteer
 	m_crowdScan.valid = FALSE;

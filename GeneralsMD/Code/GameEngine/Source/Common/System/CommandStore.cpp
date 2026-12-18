@@ -105,6 +105,8 @@ void CommandStore::reset( void )
 			m_commandButtons = nextButton;
 		button = nextButton;
 	}
+
+	rebuildCommandSetIndex();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -124,11 +126,16 @@ CommandButton *CommandStore::findNonConstCommandButton( const AsciiString& name 
 //-------------------------------------------------------------------------------------------------
 CommandSet* CommandStore::findNonConstCommandSet( const AsciiString& name )
 {
-	for( CommandSet *set = m_commandSets; set != NULL; set = set->friend_getNext() )
-		if( set->getName() == name )
-			return const_cast<CommandSet*>((const CommandSet *) set);
+	CommandSetIndex::const_iterator found = m_commandSetIndex.find( name );
+	return found == m_commandSetIndex.end() ? NULL : found->second;
+}
 
-	return NULL;  // set not found
+//-------------------------------------------------------------------------------------------------
+void CommandStore::rebuildCommandSetIndex( void )
+{
+	m_commandSetIndex.clear();
+	for( CommandSet *set = m_commandSets; set != NULL; set = set->friend_getNext() )
+		m_commandSetIndex[ set->getName() ] = set;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -181,6 +188,7 @@ CommandSet *CommandStore::newCommandSet( const AsciiString& name )
 {
 	CommandSet* set = newInstance(CommandSet)(name);
 	set->friend_addToList(&m_commandSets);
+	m_commandSetIndex[ name ] = set;
 	return set;
 }
 

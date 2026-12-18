@@ -29,6 +29,7 @@
 #define __COMMANDSTORE_H__
 
 #include "Common/AsciiString.h"
+#include "Common/STLTypedefs.h"
 #include "Common/SubsystemInterface.h"
 
 class CommandButton;
@@ -75,6 +76,14 @@ private:
 
 	CommandButton *m_commandButtons;		///< every button defined
 	CommandSet *m_commandSets;					///< every set defined
+
+	/* Every set in the list by name (the parser never lists a name twice).  The AI asks for a factory's set
+		 every time it looks for where to build a unit: a walk of some thousand names with strcmp was 7% of a 32
+		 Insane match's tick.  Written only where the list changes, at load and reset, so the logic thread and
+		 the control bar only ever read it. */
+	typedef std::hash_map< AsciiString, CommandSet *, rts::hash<AsciiString>, rts::equal_to<AsciiString> > CommandSetIndex;
+	CommandSetIndex m_commandSetIndex;
+	void rebuildCommandSetIndex( void );
 
 };
 

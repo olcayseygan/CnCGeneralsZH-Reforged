@@ -37,6 +37,7 @@
 #include "Common/GameState.h"
 #include "Common/Player.h"
 #include "Common/Radar.h"
+#include "GameLogic/AIPlayer.h"
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Upgrade.h"
@@ -334,8 +335,7 @@ Bool ProductionUpdate::queueUpgrade( const UpgradeTemplate *upgrade )
 
 	// add this upgrade as in progress in the player
 	player->addUpgrade( upgrade, UPGRADE_STATUS_IN_PRODUCTION );
-
-	
+	AIActions_noteUpgrade( getObject() );
 
 	return TRUE;  // queued
 
@@ -492,6 +492,7 @@ Bool ProductionUpdate::queueCreateUnit( const ThingTemplate *unitType, Productio
 
 	// tie to the end of the production queue
 	addToProductionQueue( production );
+	AIActions_noteUnitProduction( getObject() );
 
 	return TRUE;  // unit queued
 

@@ -1071,8 +1071,11 @@ void AIPlayer::queueSupplyTruck( void )
 				}
 				// Ok, it has supplies available near it.
 				checkForSupplyCenter(info, supplyCenter);
-				// a flying gatherer is not sent back to a center under a known anti-air gun; it finds a safe one itself
-				const Bool underAirGuns = supplyCenterUnderAirGuns( supplyCenter );
+				// a flying gatherer is not sent back to a center under a known anti-air gun; it finds a safe one itself.
+				// Asked only for an idle one: the guns are a walk of every object on the map, and asked for every center
+				// of every computer that walk was a fifth of a 32 Insane match's tick, nearly all of it for China and GLA
+				enum { GUNS_UNASKED = -1 };
+				Int underAirGuns = GUNS_UNASKED;
 				Int curGatherers = 0;
 				// See how many harvesters we have servicing this supply src.
 				// Scan my units.
@@ -1094,7 +1097,9 @@ void AIPlayer::queueSupplyTruck( void )
 								ObjectID dock = supplyTruckAI->getPreferredDockID();
 								if (dock == supplyCenter->getID()) {
 									curGatherers++;
-									if (!supplyTruckAI->isCurrentlyFerryingSupplies() && !(underAirGuns && obj->isKindOf(KINDOF_AIRCRAFT))) {
+									if (!supplyTruckAI->isCurrentlyFerryingSupplies() && obj->isKindOf(KINDOF_AIRCRAFT) && underAirGuns == GUNS_UNASKED)
+										underAirGuns = supplyCenterUnderAirGuns( supplyCenter );
+									if (!supplyTruckAI->isCurrentlyFerryingSupplies() && !(underAirGuns == TRUE && obj->isKindOf(KINDOF_AIRCRAFT))) {
 										// Note - although this is the ai, we are sending in CMD_FROM_PLAYER.
 										// This causes the dock object to stick in the docking interface.
 										// The supply truck ai issues dock commands, and they become confused.
@@ -7186,8 +7191,83 @@ static void aiTacEnd( Int sub )
 #define AI_TAC( sub, call )	call
 #endif
 
+//----------------------------------------------------------------------------------------------------------
+/* The computers' actions a minute, an AI APM line in the log for the owner's question of how fast they play.
+	An order is a unit or a factory told something during the seat's own pass.  An action is a run of orders of
+	one kind in one frame, which is what one click on a group is to a human, so the two bracket a human's count.
+	A log line, never read by logic. */
+static const Int AI_ACTIONS_SECONDS = 60;
+static const UnsignedInt AI_ACTIONS_WINDOW_FRAMES = AI_ACTIONS_SECONDS * LOGICFRAMES_PER_SECOND;
+enum { AI_ORDER_UNIT_PRODUCTION = -1, AI_ORDER_UPGRADE = -2 };
+static Int theAIActingPlayer = -1;
+static Int theAIOrders[ MAX_PLAYER_COUNT ];
+static Int theAIActions[ MAX_PLAYER_COUNT ];
+static Int theAILastOrderKind[ MAX_PLAYER_COUNT ];
+static UnsignedInt theAILastOrderFrame[ MAX_PLAYER_COUNT ];
+static UnsignedInt theAIActionsWindowStart;
+
+static void clearAIActions( UnsignedInt frame )
+{
+	memset( theAIOrders, 0, sizeof( theAIOrders ) );
+	memset( theAIActions, 0, sizeof( theAIActions ) );
+	theAIActionsWindowStart = frame;
+}
+
+static void stepAIActionsWindow( UnsignedInt frame )
+{
+	if( frame < theAIActionsWindowStart )
+		clearAIActions( frame );
+	if( frame - theAIActionsWindowStart < AI_ACTIONS_WINDOW_FRAMES )
+		return;
+	AsciiString seats;
+	Int seatCount = 0;
+	Int orderSum = 0;
+	Int actionSum = 0;
+	for( Int index = 0; index < MAX_PLAYER_COUNT; ++index )
+	{
+		if( theAIOrders[ index ] == 0 )
+			continue;
+		AsciiString seat;
+		seat.format( " p%d %d/%d", index, theAIActions[ index ], theAIOrders[ index ] );
+		seats.concat( seat );
+		++seatCount;
+		orderSum += theAIOrders[ index ];
+		actionSum += theAIActions[ index ];
+	}
+	if( seatCount > 0 )
+		DEBUG_LOG(( "AI APM frame %u, actions/orders in the last %d s: mean %d/%d over %d seats |%s\n", frame,
+			AI_ACTIONS_SECONDS, actionSum / seatCount, orderSum / seatCount, seatCount, seats.str() ));
+	clearAIActions( frame );
+}
+
+void AIActions_noteOrder( const Object *obj, Int kind )
+{
+	if( theAIActingPlayer < 0 || obj == NULL || obj->getControllingPlayer() == NULL ||
+			obj->getControllingPlayer()->getPlayerIndex() != theAIActingPlayer )
+		return;
+	const UnsignedInt frame = TheGameLogic->getFrame();
+	++theAIOrders[ theAIActingPlayer ];
+	if( theAILastOrderFrame[ theAIActingPlayer ] != frame || theAILastOrderKind[ theAIActingPlayer ] != kind )
+		++theAIActions[ theAIActingPlayer ];
+	theAILastOrderFrame[ theAIActingPlayer ] = frame;
+	theAILastOrderKind[ theAIActingPlayer ] = kind;
+}
+
+void AIActions_noteUnitProduction( const Object *factory )
+{
+	AIActions_noteOrder( factory, AI_ORDER_UNIT_PRODUCTION );
+}
+
+void AIActions_noteUpgrade( const Object *factory )
+{
+	AIActions_noteOrder( factory, AI_ORDER_UPGRADE );
+}
+
 void AIPlayer::update( void )
 {
+	stepAIActionsWindow( TheGameLogic->getFrame() );
+	theAIActingPlayer = m_player ? m_player->getPlayerIndex() : -1;
+
 	//USE_PERF_TIMER(AIPlayer_update)
 #ifdef DEBUG_LOGGING
 	Int64 playerStart;
@@ -7263,6 +7343,7 @@ void AIPlayer::update( void )
 		theAIWorstPlayer = m_player ? m_player->getPlayerIndex() : -1;
 	}
 #endif
+	theAIActingPlayer = -1;
 }
 
 //----------------------------------------------------------------------------------------------------------

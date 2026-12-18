@@ -506,6 +506,12 @@ Object::Object( const ThingTemplate *tt, const ObjectStatusMaskType &objectStatu
 
 	*curB = NULL;
 
+	// a player's unit limits ask every object it owns for its production queue, once for every limited
+	// type a computer weighs, and the modules never change after this
+	m_production = NULL;
+	for (BehaviorModule** m = m_behaviors; *m && m_production == NULL; ++m)
+		m_production = (*m)->getProductionUpdateInterface();
+
 	// onCollide asks every module for its collide interface on every collision, and a swarm of
 	// aircraft collides tens of thousands of times a frame (issue 144); the answer never changes
 	Int collideCount = 0;
@@ -6828,21 +6834,8 @@ void Object::clearLeechRangeModeForAllWeapons()
 // ------------------------------------------------------------------------------------------------
 ProductionUpdateInterface* Object::getProductionUpdateInterface( void )
 {
-	ProductionUpdateInterface *pui;
-
-	// tell our update modules that we intend to do this special power.
-	for( BehaviorModule** u = m_behaviors; *u; ++u )
-	{
-
-		pui = (*u)->getProductionUpdateInterface();
-		if( pui )
-			return pui;
-
-	}  // end for
-
-	return NULL;
-
-}  // end getProductionUpdateInterface
+	return m_production;
+}
 
 // ------------------------------------------------------------------------------------------------
 // Search our special power modules for a specific one.

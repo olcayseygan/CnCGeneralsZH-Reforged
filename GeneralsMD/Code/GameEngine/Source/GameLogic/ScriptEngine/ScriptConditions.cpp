@@ -548,8 +548,10 @@ Bool ScriptConditions::evaluatePlayerHasUnitTypeInArea(Condition *pCondition, Pa
 					continue;
 				}
 
-				if (types.m_types->isInSet(pObj->getTemplate())) {
-					if (pObj->isInside(pTrig)) {
+				// the area first: it reads the few areas the object stands in, and the type list is a string compare
+				// of the object's name with every type in it, for every unit a computer owns, each time a team is weighed
+				if (pObj->isInside(pTrig)) {
+					if (types.m_types->isInSet(pObj->getTemplate())) {
 
 						//
 						// dead objects will not be considered, except crates ... they are "dead" cause

@@ -191,6 +191,14 @@ public:
 	void destroyObject( Object *obj );							///< Mark object as destroyed for later deletion
 	Object *findObjectByID( ObjectID id );								///< Given an ObjectID, return a pointer to the object.
  	Object *getFirstObject( void );									///< Returns the "first" object in the world. When used with the object method "getNextObject()", all objects in the world can be iterated.
+	/// where a listed object stands in that walk: a higher stamp comes earlier.  FALSE while a load leaves the stamps unset
+	Bool getObjectListStamp( ObjectID id, UnsignedInt *stamp ) const
+	{
+		if( m_objIndexStale || (size_t)id >= m_listStamp.size() )
+			return FALSE;
+		*stamp = m_listStamp[ id ];
+		return TRUE;
+	}
 	/// the objects whose ID % LOGICFRAMES_PER_GAME_SECOND is this turn, oldest first (the object list turned round), with up to a second
 	/// of the dead the lookup no longer finds; NULL while the index waits on its rebuild after a reset or a load
 	const std::vector<ObjectID> *getSecondTurnIDs( Int turn ) const { return m_objIndexStale ? NULL : &m_secondTurnIDs[ turn ]; }

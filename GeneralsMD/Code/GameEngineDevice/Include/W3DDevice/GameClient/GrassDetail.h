@@ -87,23 +87,22 @@ constexpr int DENSE_TARGET = 36000; // curved blades cost more than the preview'
 // draws up to this many times as many of them, so the game's own camera height sees a meadow.
 constexpr float LUSH_REACH = 1.8f;
 constexpr int LUSH_TARGET = 3;
-// The game's opening camera over a green map sees about 135 blade patches: past DETAIL_SLOTS the
-// curved blades fade out whole, so Ultra caches this many.
-constexpr int LUSH_DETAIL_SLOTS = 176;
+// The game's opening camera over a green map sees about 135 blade patches: with the preview's
+// DETAIL_SLOTS the curved blades faded out whole there, on High as on Ultra, so the game caches this many.
+constexpr int DENSE_DETAIL_SLOTS = 176;
 
 struct DenseLevel
 {
 	float blades, rounds = ROUNDS;
-	int target, slots;
+	int target;
 	explicit DenseLevel(float span, bool lush = false)
 		: blades(1.f-fade((span-110.f)/(245.f*(lush ? LUSH_REACH : 1.f)))),
-		  target(lush ? DENSE_TARGET*LUSH_TARGET : DENSE_TARGET),
-		  slots(lush ? LUSH_DETAIL_SLOTS : DETAIL_SLOTS) {}
+		  target(lush ? DENSE_TARGET*LUSH_TARGET : DENSE_TARGET) {}
 	void limitDetail(int cells, int chunks)
 	{
 		if (cells>0 && blades*DENSE_ROUNDS*cells>target)
 			blades = float(target)/(DENSE_ROUNDS*cells);
-		blades *= 1.f-fade((chunks-.70f*slots)/(.30f*slots));
+		blades *= 1.f-fade((chunks-.70f*DENSE_DETAIL_SLOTS)/(.30f*DENSE_DETAIL_SLOTS));
 	}
 	void limitField(int cells)
 	{

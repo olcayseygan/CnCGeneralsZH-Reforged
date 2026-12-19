@@ -126,13 +126,17 @@ TEST(dense_grass_simplifies_across_the_whole_view_before_reducing_coverage)
 		width = lod.spread();
 	}
 	CHECK(width>0);
-	for (int n=1; n<=DETAIL_SLOTS+1; ++n) {
+	for (int n=1; n<=DENSE_DETAIL_SLOTS+1; ++n) {
 		const int cells=n*BladeShade::CELLS*BladeShade::CELLS;
 		DenseLevel lod(90.f);
 		lod.limitDetail(cells,n);
 		CHECK(lod.blades*DENSE_ROUNDS*cells<=DENSE_TARGET+1);
-		if (n>=DETAIL_SLOTS) CHECK_EQ(lod.tufts(),1.f);
+		if (n>=DENSE_DETAIL_SLOTS) CHECK_EQ(lod.tufts(),1.f);
 	}
+	// the game's opening camera over a green map: about 135 patches still keep curved blades below Ultra
+	DenseLevel opening(90.f);
+	opening.limitDetail(135*BladeShade::CELLS*BladeShade::CELLS,135);
+	CHECK(opening.blades>0);
 }
 
 TEST(dense_grass_roots_and_clump_indices_are_stable_and_bounded)

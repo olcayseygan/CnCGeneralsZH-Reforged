@@ -109,6 +109,11 @@ extern GameConsole *TheGameConsole;
 /// -freecam x y z heading tilt: the console's "freecam" with that pose, run once the match is up
 void GameConsole_setStartupFreeCamera( const char *pose );
 
+/// the player's photo mode: the freecam taken off F9, which draws its key bar along the bottom (the
+/// console's and -freecam's flights draw nothing, so their pictures stay clean)
+Bool GameConsole_isPhotoMode( void );
+void GameConsole_drawPhotoModeBar( void );
+
 /**
  * Sits ahead of the window system on the message stream so the console gets the key above Tab
  * before anything bound in CommandMap.ini does, and swallows every key while it is open.

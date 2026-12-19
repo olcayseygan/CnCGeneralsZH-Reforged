@@ -4705,6 +4705,11 @@ void W3DDisplay::takeScreenShot(void)
 	s_screenShotPending = TRUE;
 }
 
+Bool W3DDisplay_isScreenShotPending(void)
+{
+	return s_screenShotPending;
+}
+
 /** The frame being drawn, as blue-green-red bytes, top row first, width * 3 bytes a row, in a buffer
 	* the caller deletes.  NULL when there was no picture to read, which is what a device that has gone
 	* away gives.  Runs before End_Render, while the back buffers still hold it. */

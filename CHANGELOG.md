@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Watch what the computers are thinking
+
+Watching a match with computer players, a panel down the left of the screen now shows each computer's head: the player it means to fight, what it is saving its money for, and the last six things it decided, newest on top. Building a War Factory, researching an upgrade, massing an army of one unit against what it has seen of yours, sending a wave, pulling a losing team back, sending a scout out, defending its base against a raider, capturing an oil derrick, aiming its superweapon. Training single units is left out, or it would fill the list every few seconds. The panel only reads the game: matches, replays and online games play exactly as before.
+
 ## Computers above Hard keep money for their base again
 
 The higher a computer's level above Hard, the less money it held back. Hard keeps 25 seconds of its income or 3,500, whichever is more, and starts hurrying its spending past 5,000; a Savage seat kept 11 seconds or 1,842 and hurried past 1,744. With that little in the bank, every attack it was gathering took the money as it came in, and its power plants, drop zones and Patriots waited behind the tanks. Against a Hard GLA on Tournament Desert the Savage Air Force General had six power plants and two drop zones standing nine minutes in, where the Vicious one had ten and three, and it earned 160 a second against 200. It won 6 of 24 matches, Vicious won 12, and Insane won 2.

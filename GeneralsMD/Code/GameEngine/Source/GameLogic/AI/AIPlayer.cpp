@@ -453,6 +453,19 @@ static Bool aiAbilityWeaponHeld( const Object *obj )
 	return FALSE;
 }
 
+// the observer AI panel's lines (noteThought): one literal each, so the panel's repeat check is a pointer compare
+static const char *const THOUGHT_BUILDS = "Builds";
+static const char *const THOUGHT_RESEARCHES = "Researches";
+static const char *const THOUGHT_TRAINS_DEFENDERS = "Trains defenders:";
+static const char *const THOUGHT_SECOND_BASE = "Founds a second base with";
+static const char *const THOUGHT_SUPERWEAPON = "Aims its superweapon";
+static const char *const THOUGHT_DEFENDS = "Defends the base against";
+static const char *const THOUGHT_MASSES = "Masses an army of";
+static const char *const THOUGHT_WAVE = "Attacks with a wave";
+static const char *const THOUGHT_RETREAT = "Pulls a losing team back";
+static const char *const THOUGHT_SCOUTS = "Sends a scout out";
+static const char *const THOUGHT_CAPTURES = "Captures";
+
 AIPlayer::AIPlayer( Player *p ) :
 m_player(p),
 m_buildDelay(0), 
@@ -565,6 +578,7 @@ m_role(AIROLE_AGGRESSIVE)
 	m_doctrineKind = -1;
 	m_doctrineSpent = 0;
 	m_armySpent = 0;
+	m_thoughtCount = 0;
 	m_persona = AIPERSONA_NORMAL;
 	m_personaFromRandom = FALSE;
 	m_rushSent = FALSE;
@@ -3553,6 +3567,7 @@ Bool AIPlayer::computeSuperweaponTarget(const SpecialPowerTemplate *power, Coord
 		DEBUG_LOG(("AI SUPERWEAPON frame %d player %d skill %d aims '%s' at (%.0f,%.0f), worth %d: structures %d units %d, top '%s'\n",
 			TheGameLogic->getFrame(), m_player->getPlayerIndex(), (Int)m_skillLevel, power->getName().str(), veryBestPos.x,
 			veryBestPos.y, cash, summary.structures, summary.units, summary.top ? summary.top->getTemplate()->getName().str() : "none"));
+		noteThought( THOUGHT_SUPERWEAPON );
 	}
 
 
@@ -9872,6 +9887,7 @@ Bool AIPlayer::foundSecondBase( Object *dozer, const Coord3D *outposts, Int coun
 	DEBUG_LOG(("AI EXPAND frame %d player %d founds a second base with '%s' at start position %d (%.0f,%.0f), %.0f from home, %d in the bank\n", now,
 		m_player->getPlayerIndex(), factory->getName().str(), siteStart + 1,
 		site.x, site.y, sqrt( sqr( site.x - m_baseCenter.x ) + sqr( site.y - m_baseCenter.y ) ), m_player->getMoney()->countMoney()));
+	noteThought( THOUGHT_SECOND_BASE, factory->getName() );
 	return TRUE;
 }
 
@@ -11350,6 +11366,13 @@ void AIPlayer::purchased( Int key, Int cost, AIPurchaseKind kind, const AsciiStr
 			if( (Int)m_doctrine[ d ].m_template->getTemplateID() == key )
 				m_doctrineSpent += cost;
 	}
+	// the army's training is every few seconds and would bury the rest: the waves and the mass speak for it
+	if( kind == AIBUY_UPGRADE )
+		noteThought( THOUGHT_RESEARCHES, what );
+	else if( kind == AIBUY_EMERGENCY )
+		noteThought( THOUGHT_TRAINS_DEFENDERS, what );
+	else if( kind != AIBUY_ARMY )
+		noteThought( THOUGHT_BUILDS, what );
 	if( !purchaseQueueOn() )
 		return;
 	const UnsignedInt now = TheGameLogic->getFrame();
@@ -13398,9 +13421,12 @@ void AIPlayer::defendHome( void )
 		++sent;
 	}
 	if( sent > 0 )
+	{
 		DEBUG_LOG(("AI DEFEND frame %d player %d sends %d of %d idle units at the intruder '%s' at (%.0f,%.0f), worth %.0f\n", TheGameLogic->getFrame(),
 			m_player->getPlayerIndex(), sent, (Int)hunters.size(), intruder->getTemplate()->getName().str(), intruder->getPosition()->x, intruder->getPosition()->y,
 			intruderWorth));
+		noteThought( THOUGHT_DEFENDS, intruder->getTemplate()->getName() );
+	}
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -15303,6 +15329,7 @@ void AIPlayer::doMass( void )
 		}
 		DEBUG_LOG(("AI MASS frame %d player %d picks '%s', %.2f money for money against the %.0f army it remembers\n",
 			now, m_player->getPlayerIndex(), m_massTemplate->getName().str(), efficiency, armyPower));
+		noteThought( THOUGHT_MASSES, m_massTemplate->getName() );
 	}
 
 	// new ones off the line join the fist
@@ -17205,6 +17232,7 @@ void AIPlayer::sendWave( AIGroup *wave, const AsciiString &approach, Int pathSuf
 	}
 	DEBUG_LOG(("AI WAVE frame %d player %d sends %d teams, %d units, %.0f power, after %d s, down %s; %d ranked out mending, %.0f of %.0f army power\n", TheGameLogic->getFrame(),
 		m_player->getPlayerIndex(), teams, wave->getCount(), power, heldFrames / LOGICFRAMES_PER_GAME_SECOND, pathLabel.str(), rankedOut, rankedOutPower, armyPower));
+	noteThought( THOUGHT_WAVE );
 	if( identityOn() )
 		m_identity->onWaveSent( wave, power );
 	// an attack went: the guns' clock starts again with the next one they hold
@@ -21883,9 +21911,12 @@ void AIPlayer::doRetreats( void )
 				}
 			}
 			if( ordered > 0 )
+			{
 				DEBUG_LOG(("AI RETREAT frame %d player %d '%s' pulls %d units out at %.2f, %s (%.0f,%.0f)\n", TheGameLogic->getFrame(),
 					m_player->getPlayerIndex(), team->getName().str(), ordered, ratio, shortOfHome ? "falls back to" : "goes home to",
 					fallback.x, fallback.y));
+				noteThought( THOUGHT_RETREAT );
+			}
 		}
 	}
 }
@@ -27014,6 +27045,7 @@ Bool AIPlayer::extraScoutTarget( Int slot, const Coord3D *from, UnsignedInt fres
 		return FALSE;
 	DEBUG_LOG(("AI SCOUT frame %d player %d sends scout %d off the starts to (%.0f,%.0f), %s\n", now, m_player->getPlayerIndex(), slot,
 		spot.x, spot.y, armyLooked || newest == NULL || now - newest->seen < fresh || now - newest->seen >= kept ? "a supply pile in the fog" : "the army's last seen place"));
+	noteThought( THOUGHT_SCOUTS );
 	m_scoutExtraAt[ slot ] = spot;
 	m_scoutExtraFrame[ slot ] = now;
 	*pos = spot;
@@ -27412,6 +27444,7 @@ void AIPlayer::doCapture( void )
 		mod->doSpecialPowerAtObject( target, 0 );
 		DEBUG_LOG(("AI CAPTURE frame %d player %d capturing a '%s' %d\n", TheGameLogic->getFrame(), m_player->getPlayerIndex(),
 							 target->getTemplate()->getName().str(), target->getID()));
+		noteThought( THOUGHT_CAPTURES, target->getTemplate()->getName() );
 		if( enemyTarget )
 			DEBUG_LOG(("AI FOREIGN frame %d player %d capturer '%s' %d takes an enemy '%s' %d\n", TheGameLogic->getFrame(), m_player->getPlayerIndex(),
 				capturer->getTemplate()->getName().str(), capturer->getID(), target->getTemplate()->getName().str(), target->getID()));
@@ -29553,6 +29586,36 @@ AsciiString AIPlayer::sneakyLane( const Coord3D *from, const AsciiString &reques
 		return AsciiString( lane );
 	}
 	return requested;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** One line for the observer's AI panel.  The same decision made again (the next pass that saves for the
+	* same silo) moves the newest line's time rather than filling the panel with copies of it. */
+//-------------------------------------------------------------------------------------------------
+void AIPlayer::noteThought( const char *doing, const AsciiString &what )
+{
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if( m_thoughtCount > 0 )
+	{
+		Thought &newest = m_thoughts[ ( m_thoughtCount - 1 ) % THOUGHT_COUNT ];
+		if( newest.doing == doing && newest.what == what )
+		{
+			newest.frame = now;
+			return;
+		}
+	}
+	Thought &line = m_thoughts[ m_thoughtCount % THOUGHT_COUNT ];
+	line.frame = now;
+	line.doing = doing;
+	line.what = what;
+	++m_thoughtCount;
+}
+
+const AIPlayer::Thought *AIPlayer::getThought( Int back ) const
+{
+	if( back < 0 || back >= THOUGHT_COUNT || back >= m_thoughtCount )
+		return NULL;
+	return &m_thoughts[ ( m_thoughtCount - 1 - back ) % THOUGHT_COUNT ];
 }
 
 //-------------------------------------------------------------------------------------------------

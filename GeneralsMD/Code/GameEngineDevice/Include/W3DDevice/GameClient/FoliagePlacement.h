@@ -69,7 +69,8 @@ namespace FoliagePlacement
 		ATLAS_LOG = 22,					///< a mossy fallen log from above, lying corner to corner
 		ATLAS_STUMP = 23,				///< rooted
 		ATLAS_DEAD_BARK = 24,		///< bleached dead wood, tiling; the firs' trunks too
-		// 25 to 29 unused
+		ATLAS_SHRUB_BLOOM = 26,	///< a lavender-like flowering bush, rooted: Ultra's flowering patches
+		// 25 and 27 to 29 unused
 		ATLAS_FIR_SPIRE = 30,		///< the crown tuft, bottom rooted
 		ATLAS_FIR_WHORL = 31		///< a tier from above: a starburst of needles over the whole cell, centred
 	};
@@ -912,18 +913,51 @@ namespace FoliagePlacement
 
 		float pick(int key) const { return unit(hash(x,y,0x3700+key)); }
 
+		float patch() const { return .67f*shrubNoise(wx/49,wy/49,623) + .33f*shrubNoise(wx/22,wy/22,624); }
+
 		float chance() const
 		{
-			const float patch = .67f*shrubNoise(wx/49,wy/49,623) + .33f*shrubNoise(wx/22,wy/22,624);
-			return (.013f+.52f*shelter)*Leaves::smooth((patch-.375f)/.31f)+.068f*tree;
+			return (.013f+.52f*shelter)*Leaves::smooth((patch()-.375f)/.31f)+.068f*tree;
+		}
+
+		/// Ultra's thickets on open grass, where chance() leaves next to none: the densest third of the
+		/// same patches, up to THICKET of their cells.
+		float thicket() const
+		{
+			constexpr float THICKET = .4f, THICKET_FROM = .46f, THICKET_SPAN = .2f;
+			return THICKET*Leaves::smooth((patch()-THICKET_FROM)/THICKET_SPAN);
 		}
 
 		float radius() const { return (3.25f+3.8f*pick(3))*(.81f+.27f*shelter); }
 		bool dry(bool arid) const { return pick(1)<(arid ? .78f : .08f+.14f*edge)*(1-.72f*tree); }
 	};
 
-	/// The chance cell (x, y)'s bytes give a piece other than a tuft.
-	inline float pieceChance(Piece piece, const unsigned char *cell, int x, int y)
+	/// Foliage Quality's Ultra (lush): bushes and ferns this many times as likely, and a forest where no
+	/// unit goes.
+	const float LUSH_SHRUBS = 3.0f;
+	const unsigned char LUSH_FOREST_GRASS = 128;
+	const float LUSH_FERNS = 1.8f;
+	/// The forest: green firs on grass beyond the playable map and on a cliff's grassy lids, in 4 by 4
+	/// cell groves that LUSH_FOREST_SHARE of the blocks hold, a fir on LUSH_FOREST_FIRS of a grove's cells:
+	/// a closed canopy with clearings.  White snow keeps its own sparse frosted firs and dry ground its
+	/// dead trees.
+	const float LUSH_FOREST_SHARE = 0.75f;
+	const float LUSH_FOREST_FIRS = 0.4f;
+
+	inline float lushForestChance(const unsigned char *cell, int x, int y)
+	{
+		// a beach's sand carries a little grass: the forest wants a meadow's worth
+		const bool border = (cell[BYTE_KIND] & KIND_BORDER) != 0 && cell[BYTE_GRASS] >= LUSH_FOREST_GRASS
+			&& cellBare(cell) == BARE_NONE;
+		// a shelf's steep cells are passable: only a cliff's lid is out of every unit's way
+		const bool lid = unreachable(cell) && scatterTier(cell) == SCATTER_SHELF && cell[BYTE_SCATTER] != 0;
+		if ((!border && !lid) || whiteGround(cell) || dryGround(cell))
+			return 0.0f;
+		return blockActive(x, y, 4, SALT_PIECE + 0x53, LUSH_FOREST_SHARE) ? LUSH_FOREST_FIRS : 0.0f;
+	}
+
+	/// The chance cell (x, y)'s bytes give a piece other than a tuft; lush is Foliage Quality's Ultra.
+	inline float pieceChance(Piece piece, const unsigned char *cell, int x, int y, bool lush = false)
 	{
 		const unsigned char flags = cell[BYTE_FLAGS];
 		const bool foot = (flags & CF_CLIFF_FOOT) != 0;
@@ -938,14 +972,18 @@ namespace FoliagePlacement
 				(!cell[BYTE_GRASS] && !scrubGround(cell)))
 				return 0.f;
 			// Keep the sparse dry scrub on desert maps, with gaps between thickets.
-			return ShrubSite(x,y,cell).chance() * (cell[BYTE_GRASS] ? 1.f : .35f);
+		{
+			const ShrubSite site(x,y,cell);
+			if (!lush) return site.chance() * (cell[BYTE_GRASS] ? 1.f : .35f);
+			return cell[BYTE_GRASS] ? site.chance() * LUSH_SHRUBS + site.thicket() : site.chance() * .35f * LUSH_SHRUBS;
+		}
 		// a grove's floor, a thicket under the trees: bushes and ferns, saplings where it thins out,
 		// litter only under the canopy of three trees or more (round a lone trunk it read as a rust
 		// spot), the odd log and stump where it is thick
 		case PIECE_LITTER:
 			return (ground && trees >= 3) ? 0.45f : 0.0f;
 		case PIECE_FERN:
-			return (ground && trees > 0) ? (trees >= 3 ? 0.35f : 0.06f * trees) : 0.0f;
+			return (ground && trees > 0) ? (trees >= 3 ? 0.35f : 0.06f * trees) * (lush ? LUSH_FERNS : 1.0f) : 0.0f;
 		case PIECE_SAPLING:
 			return ground ? (trees == 2 ? 0.12f : (trees >= 3 ? 0.03f : 0.0f)) : 0.0f;
 		case PIECE_LOG:
@@ -957,8 +995,9 @@ namespace FoliagePlacement
 		case PIECE_DEAD_TREE:
 			return (unreachable(cell) && dryGround(cell) && blockActive(x, y, 5, SALT_PIECE + 0x51, 0.3f)) ? 0.06f : 0.0f;
 		case PIECE_FIR:
-			return (unreachable(cell) && cellBare(cell) == BARE_SNOW && blockActive(x, y, 4, SALT_PIECE + 0x52, 0.35f))
-				? 0.25f : 0.0f;
+			if (unreachable(cell) && cellBare(cell) == BARE_SNOW && blockActive(x, y, 4, SALT_PIECE + 0x52, 0.35f))
+				return 0.25f;
+			return lush ? lushForestChance(cell, x, y) : 0.0f;
 		case PIECE_TWIGS: return cell[BYTE_TWIGS] / 255.0f * ((flags & CF_EDGE) ? 0.05f : 0.02f);
 		// gravel where the class is stony, gathered at a cliff's foot as what fell off it, and on its
 		// lids as much as its rock sheds (none on a riser or a grass-painted lid)
@@ -981,10 +1020,10 @@ namespace FoliagePlacement
 	}
 
 	/// Whether cell (x, y) holds the piece (not a tuft: tuftPresent is theirs).
-	inline bool piecePresent(int x, int y, Piece piece, const unsigned char *cell)
+	inline bool piecePresent(int x, int y, Piece piece, const unsigned char *cell, bool lush = false)
 	{
 		const int salt = piece == PIECE_SHRUB ? 0x3700 : SALT_PIECE + piece;
-		return unit(hash(x, y, salt)) < pieceChance(piece, cell, x, y);
+		return unit(hash(x, y, salt)) < pieceChance(piece, cell, x, y, lush);
 	}
 
 

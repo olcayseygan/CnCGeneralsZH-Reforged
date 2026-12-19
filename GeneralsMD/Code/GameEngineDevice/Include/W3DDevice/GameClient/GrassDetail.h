@@ -83,14 +83,22 @@ constexpr int DENSE_TARGET = 36000; // curved blades cost more than the preview'
 
 // A single handover for the visible terrain. As curved clumps become
 // subpixel, the field keeps its full population of two-triangle tufts.
+// Foliage Quality's Ultra (lush) keeps the curved blades out to this many times the camera span and
+// draws up to this many times as many of them, so the game's own camera height sees a meadow.
+constexpr float LUSH_REACH = 1.8f;
+constexpr int LUSH_TARGET = 2;
+
 struct DenseLevel
 {
 	float blades, rounds = ROUNDS;
-	explicit DenseLevel(float span) : blades(1.f-fade((span-110.f)/245.f)) {}
+	int target;
+	explicit DenseLevel(float span, bool lush = false)
+		: blades(1.f-fade((span-110.f)/(245.f*(lush ? LUSH_REACH : 1.f)))),
+		  target(lush ? DENSE_TARGET*LUSH_TARGET : DENSE_TARGET) {}
 	void limitDetail(int cells, int chunks)
 	{
-		if (cells>0 && blades*DENSE_ROUNDS*cells>DENSE_TARGET)
-			blades = float(DENSE_TARGET)/(DENSE_ROUNDS*cells);
+		if (cells>0 && blades*DENSE_ROUNDS*cells>target)
+			blades = float(target)/(DENSE_ROUNDS*cells);
 		blades *= 1.f-fade((chunks-.70f*DETAIL_SLOTS)/(.30f*DETAIL_SLOTS));
 	}
 	void limitField(int cells)

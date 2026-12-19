@@ -2826,7 +2826,7 @@ namespace
 		"LANIP", "FirewallPortOverride", "OnlineIP", "SendDelay", "HTTPProxy", "ConnectionTest",
 		"TextureFiltering", "CloudShadows",
 		"SunShafts", "AmbientOcclusion", "MapLight", "Atmosphere", "ShowProps",
-		"GroundFoliage", "EnhancedGrass", "EnhancedTrees", "LeafLightingMotion", "TerrainRelief", "SmoothWater",
+		"TerrainRelief", "SmoothWater",
 		"Firelight", "HeatHaze",
 		"GroundMarks", "StructureCollapse",
 		"WaterFftResolution", "WaterRefractionQuality", "MapAwareWaveHeading",
@@ -2869,10 +2869,7 @@ namespace
 		{ "Atmosphere", ROW_REFORGED | ROW_D3D11 },
 		{ "Weather", ROW_REFORGED | ROW_D3D11 },
 		{ "ShowProps", ROW_NEXT_MAP },
-		{ "GroundFoliage", ROW_REFORGED | ROW_D3D11 },
-		{ "EnhancedGrass", ROW_REFORGED | ROW_D3D11 },
-		{ "EnhancedTrees", ROW_REFORGED | ROW_D3D11 },
-		{ "LeafLightingMotion", ROW_REFORGED | ROW_D3D11 },
+		{ "FoliageQuality", ROW_REFORGED | ROW_D3D11 },
 		{ "TerrainRelief", ROW_REFORGED | ROW_D3D11 },
 		{ "TreeSway", ROW_NEXT_MAP },
 		{ "SmoothWater", ROW_NEXT_MAP },
@@ -2911,8 +2908,8 @@ namespace
 
 	// the rows -d3d9 greys (OptionsMenuInit); Heat Haze is not one, EA's half of its box still draws there
 	const char *const TheDirect3D11OnlyRows[] = { "MapLight", "TeamGlow", "WaterFoam", "GroundMarks", "Firelight", "HemiAmbient",
-		"AmbientOcclusion", "InternalHdr", "Weather", "WaterSplashes", "Atmosphere", "StructureCollapse", "GroundFoliage",
-		"EnhancedGrass", "EnhancedTrees", "LeafLightingMotion", "SunShafts", "TerrainRelief" };
+		"AmbientOcclusion", "InternalHdr", "Weather", "WaterSplashes", "Atmosphere", "StructureCollapse", "FoliageQuality",
+		"SunShafts", "TerrainRelief" };
 
 	// the merged lists' views and the models behind them, and the preset-driven models the slider still drives
 	const char *const TheMergedModels[] =

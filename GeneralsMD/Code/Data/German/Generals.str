@@ -16593,44 +16593,28 @@ GUI:FullscreenScaling1
 "Mit Balken"
 END
 
-GUI:LeafLightingMotion
-"Blattlicht"
+GUI:FoliageQuality
+"Vegetation"
 END
 
-TOOLTIP:LeafLightingMotion
-"Sonnenlicht scheint durch die Blätter. Sie bewegen sich im Wind und variieren in der Farbe. Erfordert moderne Grafik."
+GUI:FoliageQuality0
+"Aus"
 END
 
-OPTIONTIP:LeafLightingMotion
-"Blattgruppen bewegen sich leicht im Wind und zeigen unterschiedliche Farbtöne im Sonnenlicht."
+GUI:FoliageQuality1
+"Niedrig"
 END
 
-GUI:EnhancedTrees
-"Baumkronenlicht"
+GUI:FoliageQuality2
+"Mittel"
 END
 
-TOOLTIP:EnhancedTrees
-"Schattiert untere Äste und beleuchtet der Sonne zugewandte Baumkronen. MSAA glättet Blattränder. Benötigt moderne Grafik."
+GUI:FoliageQuality3
+"Hoch"
 END
 
-OPTIONTIP:EnhancedTrees
-"Variiert die Baumfarben und verdunkelt die unteren Äste. Funktioniert unabhängig von 3D-Gras und Bodenbewuchs."
-END
-
-GUI:EnhancedGrass
-"3D-Gras"
-END
-
-TOOLTIP:EnhancedGrass
-"Fügt wogende Grashalme passend zum Gelände hinzu. Ersetzt die Grasbüschel des Bodenbewuchses. Erfordert moderne Grafik und volle Geländedetails."
-END
-
-OPTIONTIP:EnhancedGrass
-"Farbe, Höhe und Form des Grases passen sich der Bodentextur an. Einheiten bewegen sich frei hindurch."
-END
-
-GUI:GroundFoliage
-"Bodenbewuchs"
+GUI:FoliageQuality4
+"Ultra"
 END
 
 GUI:GroundMarks
@@ -16795,10 +16779,6 @@ END
 
 TOOLTIP:FullscreenScaling
 "Wie der Vollbildmodus einen Monitor füllt, dessen Seitenverhältnis deine Auflösung nicht hat, etwa 1920x1080 auf einem 1920x1200-Bildschirm oder 1024x768 auf einem Breitbild. Strecken füllt jeden Pixel; Mit Balken behält die Proportionen des Bildes mit schwarzen Balken."
-END
-
-TOOLTIP:GroundFoliage
-"Gras, Büsche, Farne und Steine wachsen auf dem Boden und wiegen sich mit den Bäumen im Wind. Nur Optik: Einheiten laufen hindurch. Nur mit Direct3D 11, aus unter Klassik-Grafik. Gilt, sobald du Annehmen drückst."
 END
 
 TOOLTIP:GroundMarks

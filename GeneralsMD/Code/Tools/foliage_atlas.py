@@ -15,7 +15,7 @@ Cells (index = row * 4 + column):
     12 granite + lichen   13 sandstone         14 basalt, wet patches    15 pebbles and gravel, top-down
     16 green canopy, top  17 dry canopy, top   18 fern               19 young fir
     20 leaf litter, top   21 needle litter, top  22 mossy log, top   23 sawn stump
-    24 dead-wood bark     25 empty             26 empty             27 empty
+    24 dead-wood bark     25 empty             26 lavender-like bush  27 empty
     28 empty              29 empty             30 fir top tuft       31 frosted fir whorl, top
 
 Cells 0-10, 18, 19, 23 and 30 root at the bottom centre of the cell; 11, 15-17 and 20-22 are
@@ -298,8 +298,10 @@ def stroke(dr, pts, w0, w1, col, offset=(0.0, 0.0)):
         dr.ellipse([b[0] - r, b[1] - r, b[0] + r, b[1] + r], fill=rgba(col))
 
 
-def paint_bush(rng, n_leaves, width, height, leaf_len, palettes, berries=0):
-    """Leaves on the front of a few ellipsoid lobes, lit from upper left, darker inside and low."""
+def paint_bush(rng, n_leaves, width, height, leaf_len, palettes, berries=0, berry_colours=('#9c2426', '#d36a5c'),
+               berry_size=2.4):
+    """Leaves on the front of a few ellipsoid lobes, lit from upper left, darker inside and low.  The
+    berries are round dots of berry_colours, body and highlight; small ones read as florets."""
     img = Image.new('RGBA', (CELL * SS, CELL * SS), (0, 0, 0, 0))
     dr = ImageDraw.Draw(img)
     cx, base = CELL / 2, ROOT_Y
@@ -347,12 +349,12 @@ def paint_bush(rng, n_leaves, width, height, leaf_len, palettes, berries=0):
             col, ln, wd, ang = p
             dr.polygon(leaf_poly(x, y, ln, wd, ang), fill=rgba(col))
         else:
-            rr = 2.4 * SS
-            c = hexc('#9c2426') * p
+            rr = berry_size * SS
+            c = hexc(berry_colours[0]) * p
             dr.ellipse([x * SS - rr, y * SS - rr, x * SS + rr, y * SS + rr], fill=rgba(c))
-            hr = 0.9 * SS
-            hx, hy = x * SS - 0.8 * SS, y * SS - 0.8 * SS
-            dr.ellipse([hx - hr, hy - hr, hx + hr, hy + hr], fill=rgba(hexc('#d36a5c') * p))
+            hr = berry_size * 0.375 * SS
+            hx, hy = x * SS - berry_size / 3 * SS, y * SS - berry_size / 3 * SS
+            dr.ellipse([hx - hr, hy - hr, hx + hr, hy + hr], fill=rgba(hexc(berry_colours[1]) * p))
     return np.asarray(img, float) / 255.0
 
 
@@ -1001,8 +1003,16 @@ def bark_deadwood(rng):
     return col * (1 - 0.22 * fine - 0.12 * smoothstep(0.35, 0.0, cn) * gate)[..., None]
 
 
+SAGE = [hexc('#28311f'), hexc('#56664a'), hexc('#97a387')]   # lavender's grey-green leaves
+
+
 def paint_row6(idx):
     rng = np.random.default_rng(SEED + 1000 + idx)
+    if idx == 26:
+        # a flowering bush, lavender-like: narrow sage leaves under a crowd of violet florets, for
+        # Foliage Quality's Ultra flowering patches
+        return finish_alpha_cell(paint_bush(rng, 1800, 190, 160, 7.5, [SAGE, SAGE, LEAF_BLUE], berries=1700,
+                                            berry_colours=('#6a4c9c', '#b9a0dc'), berry_size=2.0), rng)
     rgb = bark_deadwood(rng)
     cell = np.zeros((CELL, CELL, 4))
     cell[MARGIN:-MARGIN, MARGIN:-MARGIN, :3] = np.clip(rgb / 255.0, 0, 1)
@@ -1125,7 +1135,7 @@ def paint_row7(idx):
 
 
 ROWS = 8
-UNUSED = (25, 26, 27, 28, 29)   # reserved, fully transparent
+UNUSED = (25, 27, 28, 29)   # reserved, fully transparent
 
 
 def build():

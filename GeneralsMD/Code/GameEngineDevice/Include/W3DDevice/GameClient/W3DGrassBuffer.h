@@ -175,6 +175,7 @@ private:
 	Bool m_bladesWithProps;
 	Bool m_treeLighting = FALSE; ///< baked into the generated firs and dead trees
 	Bool m_leafLighting = FALSE; ///< leaf effects on the fir needles
+	Bool m_lush = FALSE;		///< Foliage Quality's Ultra as the chunks and the census were built (syncLush)
 	std::vector<ChunkPiece> m_scratch;
 	std::vector<VertexFormatXYZNDUV1> m_vertices;	///< a chunk baked here, then copied into its slot
 	std::vector<UnsignedShort> m_indices;
@@ -227,11 +228,15 @@ private:
 	void flagNeighbours(WorldHeightMap *map);
 	void addGroves(const W3DTreeBuffer *trees);
 	void logCounts(void);
+	/// Take Foliage Quality's Ultra; a change rebuilds every chunk and the census
+	void syncLush(void);
+	/// Whether grid cell (x, y) holds the piece (not a tuft), Ultra's layer included
+	Bool pieceHere(Int x, Int y, FoliagePlacement::Piece piece, const UnsignedByte *cell) const;
 	// one piece into m_vertices / m_indices; FALSE when the chunk is full
 	Bool addCards(Real x, Real y, Real yaw, Int planes, Real height, Real halfWidth, Real sink,
 		Int atlasCell, Bool mirror, Real sway, UnsignedInt top, UnsignedInt root, Bool upFromEachFoot = FALSE);
 	Bool addFlat(Real x, Real y, Real yaw, Real half, Int atlasCell, UnsignedInt colour);
-	Bool addBush(const FoliagePlacement::ShrubSite &site, Bool arid, UnsignedInt light);
+	Bool addBush(const FoliagePlacement::ShrubSite &site, Bool arid, UnsignedInt light, Bool lush);
 	Bool addDome(Real x, Real y, Real yaw, Real radius, Real height, Int variant, Int atlasCell, Real sway,
 		const Vector3 &tint);
 	void appendShrubLeaves(Slot &slot);

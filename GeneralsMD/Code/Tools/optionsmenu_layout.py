@@ -238,15 +238,12 @@ GROUP_LAYOUT = [
             combo("ParticleCap", "LabelParticleCap", "ComboBoxParticleCap"),
             check("Weather", "CheckWeather"),
             check("Ragdoll", "CheckRagdoll"),
+            combo("FoliageQuality", "LabelFoliageQuality", "ComboBoxFoliageQuality"),
             combo("SunShafts", "LabelSunShafts", "ComboBoxSunShafts", MORE),
             check("AmbientOcclusion", "CheckAmbientOcclusion", MORE),
             check("MapLight", "CheckMapLight", MORE),
             check("Atmosphere", "CheckAtmosphere", MORE),
             check("ShowProps", "CheckShowProps", MORE),
-            check("GroundFoliage", "CheckGroundFoliage", MORE),
-            check("EnhancedGrass", "CheckEnhancedGrass", MORE),
-            check("EnhancedTrees", "CheckEnhancedTrees", MORE),
-            check("LeafLightingMotion", "CheckLeafLightingMotion", MORE),
             check("TerrainRelief", "CheckTerrainRelief", MORE),
             check("SmoothWater", "CheckSmoothWater", MORE),
             check("Firelight", "CheckFirelight", MORE),
@@ -338,8 +335,10 @@ GROUP_LAYOUT = [
 RAIL_STEMS = ["Look", "Quality"]
 
 # Controls whose catalog row was removed: a master that still holds one loses it on the next run.
-# The two 45 degree snap boxes went when Ctrl became the step (GitHub #292, #300, 2026-12-12).
-RETIRED_CONTROLS = ("CheckSnapCamera45", "CheckSnapBuild45")
+# The two 45 degree snap boxes went when Ctrl became the step (GitHub #292, #300, 2026-12-12), the four
+# foliage boxes when Foliage Quality took their place (2026-12-19).
+RETIRED_CONTROLS = ("CheckSnapCamera45", "CheckSnapBuild45", "CheckGroundFoliage", "CheckEnhancedGrass",
+                    "CheckEnhancedTrees", "CheckLeafLightingMotion")
 
 # Controls a merge, the rail, or the Quality preset took off the screen.  They stay, hidden, as the model
 # the code reads and writes: a catalog row keeps its widget and its Options.ini key, so nobody's choice
@@ -416,10 +415,9 @@ NEW_VIEWS = [
     ("CHECK", "CheckGroupProduction", "GUI:GroupProduction"),
     # the catalog's TerrainRelief row, Ground Relief (2026-11-27)
     ("CHECK", "CheckTerrainRelief", "GUI:TerrainRelief"),
-    # the catalog's EnhancedGrass, EnhancedTrees and LeafLightingMotion rows, from Generals Modernized (2026-12-18)
-    ("CHECK", "CheckEnhancedGrass", "GUI:EnhancedGrass"),
-    ("CHECK", "CheckEnhancedTrees", "GUI:EnhancedTrees"),
-    ("CHECK", "CheckLeafLightingMotion", "GUI:LeafLightingMotion"),
+    # the catalog's FoliageQuality row, in the place of the four foliage boxes (2026-12-19)
+    ("LABEL", "LabelFoliageQuality", "GUI:FoliageQuality"),
+    ("COMBO", "ComboBoxFoliageQuality", None),
     # the catalog's IncomeSound row, the cash ding on a deposit (2026-11-28)
     ("CHECK", "CheckIncomeSound", "GUI:IncomeSound"),
     # the catalog's IncomeReadout row, the income beside the bar's money (2026-11-28)
@@ -1037,9 +1035,9 @@ def selfcheck():
     # (2026-12-07), Announcer (2026-12-08), the phone's Touch Layout (2026-12-11), Screen Flashes
     # (2026-12-12), Squad Builds (2026-12-12), Toxin Clouds back on the page (2026-12-18), 3D Grass,
     # Tree Canopy Lighting and Leaf Lighting (2026-12-18), less the two 45 degree snap boxes that Ctrl
-    # replaced (GitHub #292, #300)
-    if len(stems) != 115:
-        problems.append("%d settings on the screen, expected 115" % len(stems))
+    # replaced (GitHub #292, #300), and the four foliage boxes as one Foliage Quality (2026-12-19)
+    if len(stems) != 112:
+        problems.append("%d settings on the screen, expected 112" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

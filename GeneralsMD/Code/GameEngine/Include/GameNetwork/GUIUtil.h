@@ -396,11 +396,63 @@ void ApocalypsePlanRoom( Int count, Int mostShown, LobbyRoomPlan &plan, Int seat
 /// a plan whose every seat shows, in height pixels: each seat's row grown by the same amount, at most
 /// grow, and the list stood at the top, what is left under it.  A plan that scrolls is left as it is
 void LobbyGrowRoomPlan( LobbyRoomPlan &plan, Int height, Int grow );
-/// The skirmish room has fewer rows than seats: the plan hands it the seats the window shows (seat 0
-/// first when shown), and it points its rows at them and repaints them.  The network rooms have a row
-/// a seat and set none.
+/// Every room has fewer rows than seats: the plan hands its binder the seats the window shows (seat 0
+/// first when shown), and the room points its rows at them and repaints them.  A Direct Strike skirmish
+/// room sets none and lists its six seats on their own rows.
 typedef void (*LobbyRowBinder)( const Int seats[], Int count );
 void SetLobbyRowBinder( LobbyRowBinder binder );
+
+/** A network room's rows over its 32 seats (the skirmish room keeps its own table).  The menu hands in its
+	per-seat window arrays, the first one deciding which rows the layout has, and bind points each seat's
+	entries at the row that shows it and NULLs the rest, so every slot loop and handler keeps going by seat
+	and a row's message reaches the seat it shows.  While every seat shown has a row of its own number the
+	rows stay on their own seats, as the eight-row rooms always had them. */
+class LobbySeatRows
+{
+public:
+	enum { MAX_ARRAYS = 12 };
+	LobbySeatRows( void ) { reset(); }
+	void reset( void );
+	/// a per-seat array of windows and its ids (NULL for none); the first one added counts the rows
+	void add( GameWindow *windows[], NameKeyType ids[] = NULL );
+	/// the rows the layout has, read from the arrays as the menu filled them by seat number
+	void capture( void );
+	/// the window shows these seats: TRUE when a row now shows another seat (its lists closed first)
+	Bool bind( const Int seats[], Int count );
+	Int rowCount( void ) const { return m_rows; }
+	Int seatOf( Int row ) const { return row >= 0 && row < m_rows ? m_rowSeat[ row ] : -1; }
+private:
+	GameWindow **m_windows[ MAX_ARRAYS ];
+	NameKeyType *m_ids[ MAX_ARRAYS ];
+	GameWindow *m_rowWindows[ MAX_ARRAYS ][ MAX_SLOTS ];
+	NameKeyType m_rowIds[ MAX_ARRAYS ][ MAX_SLOTS ];
+	Int m_arrays;
+	Int m_rows;
+	Int m_rowSeat[ MAX_SLOTS ];
+};
+
+/** The big games in one pick, the skirmish room's and the network rooms' one list (SkirmishGameOptionsMenu,
+	LanGameOptionsMenu, WOLGameSetupMenu).  Seats a team in order; a free-for-all is one entry. */
+enum { LOBBY_PRESET_MIXED = -1, LOBBY_PRESET_MAX_TEAMS = 8 };
+struct LobbyPreset
+{
+	const char *label;
+	Int teams[ LOBBY_PRESET_MAX_TEAMS ];
+	Bool freeForAll;
+	Int allies;			///< the first team's computers' pick (SlotApplyPick), or LOBBY_PRESET_MIXED
+	Int enemies;
+};
+Int LobbyPresetCount( void );
+const LobbyPreset &LobbyPresetAt( Int index );
+Int LobbyPresetSeats( const LobbyPreset &preset );
+/// the presets under a heading a seat count, item data the preset's index; one with fewer seats than
+/// humans greyed out with item data -1, as a heading's
+void LobbyAddPresetRows( GameWindow *listBox, Int humans );
+/// the room's humans keep their seats and take the preset's first places, team by team in seat order;
+/// the other places go to the other seats in seat order as computers at the preset's level, on a random
+/// army and colour; every seat left over closes.  FALSE, and nothing changed, when the room has more
+/// humans than the preset seats
+Bool LobbyApplyPreset( GameInfo *game, const LobbyPreset &preset );
 /// The room's map at its own shape in the right column: a wide map 542 wide and at most 278 tall
 /// with its name under it, a squarer one 324 tall at the left with its name beside it.  Only the
 /// room's own map window moves; a picker's passes through.  positionStartSpots calls it first.

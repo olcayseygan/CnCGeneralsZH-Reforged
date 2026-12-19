@@ -1367,6 +1367,158 @@ static Bool fitRandomMapToRoom(GameSpyStagingRoom *game)
 	return TRUE;
 }
 
+// The seat rows ------------------------------------------------------------------------------
+/* The layout has sixteen rows and the room seats MAX_SLOTS (lobbyroom_layout.py).  The room look orders the
+	seats and says which its window shows; s_wolRows points the seat arrays at the rows that show them
+	(LobbySeatRows), so every handler goes by seat.  A row that changes seat is filled for its new one. */
+static LobbySeatRows s_wolRows;
+static Bool s_wolBinding = FALSE;	///< the rows are being filled for their seats: their selections are not picks
+static void wolShowPings( GameSpyStagingRoom *game );
+static void showWolPresetsKey( void );
+
+/// one seat's boxes on the row that shows it, filled as InitWOLGameGadgets fills them
+static void wolFillSeat( GameSpyStagingRoom *game, Int seat )
+{
+	if ( comboBoxPlayer[ seat ] == NULL )
+		return;
+	const GameSlot *slot = game->getConstSlot( seat );
+	const Bool host = TheGameSpyInfo->amIHost();
+	GadgetComboBoxReset( comboBoxPlayer[ seat ] );
+	if ( seat == 0 && host )
+	{
+		UnicodeString name;
+		name.translate( TheGameSpyInfo->getLocalName() );
+		GadgetComboBoxAddEntry( comboBoxPlayer[ seat ], name, GameSpyColor[ GSCOLOR_PLAYER_OWNER ] );
+		GadgetComboBoxSetSelectedPos( comboBoxPlayer[ seat ], 0 );
+	}
+	else
+		PopulatePlayerSlotComboBox( comboBoxPlayer[ seat ], GameSpyColor[ GSCOLOR_PLAYER_NORMAL ], FALSE, !s_apocalypse && !s_aod );
+	comboBoxPlayer[ seat ]->winEnable( host );
+	PopulateColorComboBox( seat, comboBoxColor, game, slot->getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER );
+	populateArmyBox( seat, game, !slot->isAI() && game->getAllowObservers() );
+	PopulateTeamComboBox( seat, comboBoxTeam, game );
+	// the slot list gives the player's own boxes and the host's computers back (EnableAcceptControls)
+	if ( seat != game->getLocalSlotNum() )
+	{
+		GameWindow *boxes[] = { comboBoxColor[ seat ], comboBoxPlayerTemplate[ seat ], comboBoxTeam[ seat ] };
+		for ( Int b = 0; b < (Int)ARRAY_SIZE( boxes ); ++b )
+			if ( boxes[ b ] )
+				boxes[ b ]->winEnable( FALSE );
+	}
+	if ( buttonAccept[ seat ] && seat != 0 )
+		buttonAccept[ seat ]->winHide( TRUE );
+}
+
+/// every seat a row shows filled again and the slot list painted over them, no box's selection a pick
+static void wolFillShownSeats( GameSpyStagingRoom *game )
+{
+	s_wolBinding = TRUE;
+	for ( Int row = 0; row < s_wolRows.rowCount(); ++row )
+		if ( s_wolRows.seatOf( row ) >= 0 )
+			wolFillSeat( game, s_wolRows.seatOf( row ) );
+	UpdateSlotList( game, comboBoxPlayer, comboBoxColor, comboBoxPlayerTemplate, comboBoxTeam, buttonAccept, buttonStart,
+		buttonMapStartPosition );
+	UpdateAIPersonaComboBoxes( game, comboBoxAIPersona );
+	UpdateHandicapComboBoxes( game, comboBoxHandicap, comboBoxTeam );
+	wolShowPings( game );
+	s_wolBinding = FALSE;
+}
+
+/// the room look's binder (SetLobbyRowBinder)
+static void bindWolSeats( const Int seats[], Int count )
+{
+	GameSpyStagingRoom *game = TheGameSpyInfo ? TheGameSpyInfo->getCurrentStagingRoom() : NULL;
+	if ( game != NULL && s_wolRows.bind( seats, count ) )
+		wolFillShownSeats( game );
+}
+
+// The presets --------------------------------------------------------------------------------
+/* The skirmish room's big games (LobbyApplyPreset), the host's alone and in a classic room alone: the humans
+	keep their seats on the first places, computers take the rest and the seats past the preset close, and the
+	host's options carry it to everyone.  The skirmish room's custom slots stay its own. */
+static GameWindow *presetVeil = NULL;
+static GameWindow *presetPopover = NULL;
+static GameWindow *presetList = NULL;
+static GameWindow *buttonPresets = NULL;
+static NameKeyType buttonPresetsID = NAMEKEY_INVALID;
+static NameKeyType buttonPresetsCloseID = NAMEKEY_INVALID;
+
+/// the room takes a preset: the host's, in a room no mode fixes the seats of (computers or humans only)
+static Bool wolPresetsAllowed( void )
+{
+	GameSpyStagingRoom *game = TheGameSpyInfo ? TheGameSpyInfo->getCurrentStagingRoom() : NULL;
+	return game != NULL && TheGameSpyInfo->amIHost() && presetPopover != NULL && !s_directStrike && !s_apocalypse && !s_aod
+		&& !s_koth && !s_coop && game->getCoopKind() <= 0 && game->getDeathmatchTarget() <= 0 && !game->getCaptain()
+		&& !game->getSmallMap();
+}
+
+static void showWolPresets( Bool show )
+{
+	if ( presetPopover == NULL )
+		return;
+	if ( show )
+	{
+		GameSpyStagingRoom *game = TheGameSpyInfo->getCurrentStagingRoom();
+		Int humans = 0;
+		for ( Int i = 0; i < MAX_SLOTS; ++i )
+			humans += game->getConstSlot( i ) && game->getConstSlot( i )->isHuman() ? 1 : 0;
+		GadgetListBoxReset( presetList );
+		// a list box drops the rows past its length: every preset and a heading a group
+		GadgetListBoxSetListLength( presetList, 2 * LobbyPresetCount() );
+		LobbyAddPresetRows( presetList, humans );
+		GadgetListBoxSetSelected( presetList, -1 );
+		presetVeil->winBringToTop();
+		presetPopover->winBringToTop();
+	}
+	presetVeil->winHide( !show );
+	presetPopover->winHide( !show );
+}
+
+/// the presets key shows for the host of a room that takes them
+static void showWolPresetsKey( void )
+{
+	if ( buttonPresets && buttonPresets->winIsHidden() == wolPresetsAllowed() )
+		buttonPresets->winHide( !wolPresetsAllowed() );
+}
+
+// the open presets are modal: a click never reaches the room under them, keys still go up so Escape closes them
+static WindowMsgHandledType wolPresetPopoverInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
+{
+	return msg == GWM_CHAR ? MSG_IGNORED : MSG_HANDLED;
+}
+
+static WindowMsgHandledType wolPresetVeilInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
+{
+	if ( msg == GWM_CHAR )
+		return MSG_IGNORED;
+	if ( msg == GWM_LEFT_UP )
+		showWolPresets( FALSE );
+	return MSG_HANDLED;
+}
+
+/** The preset on the room, its map fitted to the seats as the skirmish room's is, and out to everyone with the
+	host's options.  FALSE when the room cannot take it. */
+static Bool wolApplyPreset( Int preset )
+{
+	GameSpyStagingRoom *game = TheGameSpyInfo ? TheGameSpyInfo->getCurrentStagingRoom() : NULL;
+	if ( !wolPresetsAllowed() || preset < 0 || preset >= LobbyPresetCount() || !LobbyApplyPreset( game, LobbyPresetAt( preset ) ) )
+		return FALSE;
+	showWolPresets( FALSE );
+	GenerateMapForCrowdedRoom( game, TRUE );
+	wolFillShownSeats( game );
+	DEBUG_LOG(( "ONLINE PRESET %s: %d seats, map %s\n", LobbyPresetAt( preset ).label, LobbyPresetSeats( LobbyPresetAt( preset ) ),
+		game->getMap().str() ));
+	if ( !fitRandomMapToRoom( game ) )
+	{
+		game->resetAccepted();
+		TheGameSpyInfo->setGameOptions();
+		WOLDisplaySlotList();
+		WOLDisplayGameOptions();
+		WOLPositionStartSpots();
+	}
+	return TRUE;
+}
+
 static void wolLaunchNow( GameSpyStagingRoom *myGame )
 {
 	if (!myGame)
@@ -1767,7 +1919,13 @@ void WOLDisplaySlotList( void )
 		HideLobbySeatRowsFrom(parentWOLGameSetup, "GameSpyGameOptionsMenu.wnd", AOD_SEATS);
 
 	WOLDisplayGameOptions();
+	wolShowPings( game );
+	showWolPresetsKey();
+}
 
+/// each seat's ping light on the row that shows it
+static void wolShowPings( GameSpyStagingRoom *game )
+{
 	for (Int i=0; i<MAX_SLOTS; ++i)
 	{
 		GameSpyGameSlot *slot = game->getGameSpySlot(i);
@@ -2055,7 +2213,8 @@ void InitWOLGameGadgets( void )
 		tmpString.format("GameSpyGameOptionsMenu.wnd:ButtonMapStartPosition%d", i);
 		buttonMapStartPositionID[i] = TheNameKeyGenerator->nameToKey( tmpString );
 		buttonMapStartPosition[i] = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, buttonMapStartPositionID[i] );
-		DEBUG_ASSERTCRASH(buttonMapStartPosition[i] || !hasRow, ("Could not find the ButtonMapStartPosition[%d]",i ));
+		// the map window has a start spot for each of a shipped map's eight starts; the rows past them have none
+		DEBUG_ASSERTCRASH(buttonMapStartPosition[i] || i >= SHIPPED_MAP_MAX_PLAYERS, ("Could not find the ButtonMapStartPosition[%d]",i ));
 
 //		if (buttonStartPosition[i])
 //			buttonStartPosition[i]->winHide(TRUE);
@@ -2078,6 +2237,40 @@ void InitWOLGameGadgets( void )
 	InitLobbySeatVisuals( parentWOLGameSetup, "GameSpyGameOptionsMenu.wnd" );
 	SnapLobbyRulesLists( parentWOLGameSetup, "GameSpyGameOptionsMenu.wnd" );
 
+	// the layout's rows, each on its own seat until the room look binds them over the 32 (the colour box first:
+	// every row has one, as the room look counts them)
+	s_wolRows.reset();
+	s_wolRows.add( comboBoxColor, comboBoxColorID );
+	s_wolRows.add( comboBoxPlayer, comboBoxPlayerID );
+	s_wolRows.add( staticTextPlayer, staticTextPlayerID );
+	s_wolRows.add( comboBoxPlayerTemplate, comboBoxPlayerTemplateID );
+	s_wolRows.add( comboBoxTeam, comboBoxTeamID );
+	s_wolRows.add( comboBoxAIPersona, comboBoxAIPersonaID );
+	s_wolRows.add( comboBoxHandicap, comboBoxHandicapID );
+	s_wolRows.add( buttonAccept, buttonAcceptID );
+	s_wolRows.add( genericPingWindow, genericPingWindowID );
+	s_wolRows.capture();
+	SetLobbyRowBinder( bindWolSeats );
+
+	// the presets, a key in the foot opening a list over the room; a layout from before them has none
+	buttonPresetsID = NAMEKEY( "GameSpyGameOptionsMenu.wnd:ButtonPresets" );
+	buttonPresetsCloseID = NAMEKEY( "GameSpyGameOptionsMenu.wnd:ButtonPresetsClose" );
+	buttonPresets = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, buttonPresetsID );
+	presetVeil = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, NAMEKEY( "GameSpyGameOptionsMenu.wnd:PresetVeil" ) );
+	presetPopover = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, NAMEKEY( "GameSpyGameOptionsMenu.wnd:PresetPopover" ) );
+	presetList = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, NAMEKEY( "GameSpyGameOptionsMenu.wnd:ListboxPresets" ) );
+	if ( presetVeil && presetPopover && presetList )
+	{
+		presetPopover->winSetInputFunc( wolPresetPopoverInput );
+		presetPopover->winSetSystemFunc( PassMessagesToParentSystem );	// the list's pick and Close go up to the room
+		presetVeil->winSetInputFunc( wolPresetVeilInput );
+		showWolPresets( FALSE );
+	}
+	else
+		presetPopover = NULL;
+	if ( buttonPresets )
+		buttonPresets->winHide( TRUE );		// the slot list shows it to a host whose room takes presets
+
 	// the settings page and the chat log share one rectangle; this opens on the chat log
 	InitLobbyTabs( parentWOLGameSetup, "GameSpyGameOptionsMenu.wnd", "TabChat", "ListboxChatWindowGameSpyGameSetup" );
 }
@@ -2086,6 +2279,8 @@ void DeinitWOLGameGadgets( void )
 {
 	ShutdownLobbyTabs();
 	ShutdownLobbySeatVisuals();
+	s_wolRows.reset();
+	presetVeil = presetPopover = presetList = buttonPresets = NULL;
 	parentWOLGameSetup = NULL;
 	buttonEmote = NULL;
 	buttonSelectMap = NULL;
@@ -2881,7 +3076,9 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 			comboBoxPlayerTemplate[i]->winEnable(FALSE);
 			comboBoxTeam[i]->winEnable(FALSE);
 //			buttonStartPosition[i]->winEnable(FALSE);
-			buttonMapStartPosition[i]->winEnable(FALSE);
+			// the map's start spots are its own, eight of them, past the layout's sixteen rows' first eight
+			if (buttonMapStartPosition[i])
+				buttonMapStartPosition[i]->winEnable(FALSE);
 
 		}
 		buttonStart->winSetText(TheGameText->fetch("GUI:Accept"));
@@ -4066,6 +4263,12 @@ WindowMsgHandledType WOLGameSetupMenuInput( GameWindow *window, UnsignedInt msg,
 				// ----------------------------------------------------------------------------------------
 				case KEY_ESC:
 				{
+					if ( presetPopover && !presetPopover->winIsHidden() )
+					{
+						if ( BitTest( state, KEY_STATE_UP ) )
+							showWolPresets( FALSE );
+						return MSG_HANDLED;
+					}
 					if ( LobbyRulesModalIsOpen() )
 					{
 						if ( BitTest( state, KEY_STATE_UP ) )
@@ -4213,7 +4416,8 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 			{
 				if (!initDone)
 					break;
-				if (buttonPushed)
+				// a row being filled for the seat it now shows selects its own entries; none of that is a pick
+				if (buttonPushed || s_wolBinding)
 					break;
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
@@ -4373,6 +4577,12 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 					break;
 				if ( LobbyRulesModalHandleButton( (NameKeyType)controlID ) )
 					break;
+
+				if ( presetPopover && ( controlID == buttonPresetsID || controlID == buttonPresetsCloseID ) )
+				{
+					showWolPresets( controlID == buttonPresetsID && presetPopover->winIsHidden() && wolPresetsAllowed() );
+					break;
+				}
 
 				if ( controlID == buttonBackID )
 				{
@@ -4534,6 +4744,14 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 				break;
 			}
 
+		//-------------------------------------------------------------------------------------------------
+		case GLM_SELECTED:
+		{
+			// a heading or a preset too big for the humans seated is item -1
+			if ( presetPopover && (GameWindow *)mData1 == presetList && (Int)mData2 >= 0 )
+				wolApplyPreset( (Int)(intptr_t)GadgetListBoxGetItemData( presetList, (Int)mData2 ) );
+			break;
+		}
 		//-------------------------------------------------------------------------------------------------
 		case GEM_EDIT_DONE:
 			{

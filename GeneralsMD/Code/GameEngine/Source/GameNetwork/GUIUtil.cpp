@@ -3590,10 +3590,14 @@ static void drawSeatPlayer(GameWindow *window, WinInstanceData *instData)
 {
 	if (theSeatPlayerDraw)
 		theSeatPlayerDraw(window, instData);
-	Int seat = -1;
-	for (Int i = 0; i < MAX_SLOTS && seat < 0; ++i)
+	// theSeatPlayer is kept by the layout's row; the seat is the one the room binds that row to
+	Int row = -1, seat = -1;
+	for (Int i = 0; i < MAX_SLOTS && row < 0; ++i)
 		if (theSeatPlayer[i] == window)
-			seat = i;
+			row = i;
+	for (Int s = 0; s < MAX_SLOTS && row >= 0 && seat < 0; ++s)
+		if (theSeatRow[s] == row)
+			seat = s;
 	OnlinePlayerInfo card;
 	if (seat < 0 || theSeatNick[seat].isEmpty() || !OnlineGetPlayerInfo(theSeatNick[seat], card) || !card.hasRating)
 		return;
@@ -6339,7 +6343,7 @@ namespace
 		{
 			const GameSlot *host = theRoomGame->getConstSlot(0);
 			Int taken = 0, open = 0;
-			for (Int i = 0; i < theRoomRowCount; ++i)
+			for (Int i = 0; i < MAX_SLOTS; ++i)
 			{
 				const GameSlot *slot = theRoomGame->getConstSlot(i);
 				if (slot && slot->isOccupied())
@@ -6603,7 +6607,7 @@ namespace
 			/* The touch room counts the host among the players, ready by sitting there: alone in his room he read
 				 "0 / 0 PLAYERS READY".  The desktop foot counts the joiners alone, as it did. */
 			Int humans = 0, ready = 0;
-			for (Int i = touch ? 0 : 1; i < theRoomRowCount; ++i)
+			for (Int i = touch ? 0 : 1; i < MAX_SLOTS; ++i)
 			{
 				const GameSlot *slot = theRoomGame->getConstSlot(i);
 				if (slot && slot->isHuman())
@@ -7285,36 +7289,11 @@ namespace
 		theRoomDirty = FALSE;
 		if (theRoomGame == NULL || theRoomParent == NULL || theRoomRowCount == 0)
 			return;
-		Int count = theRoomRowCount;
-		if (theRoomKind == ROOM_SKIRMISH)
-		{
-			// the seats the map holds, and any seat past them someone sits in or left open; the closed
-			// tail of the 32 is not listed (README-classic-room.md: the list shows what the map allows)
-			count = 0;
-			for (Int i = 0; i < MAX_SLOTS; ++i)
-			{
-				const GameSlot *slot = theRoomGame->getConstSlot(i);
-				if (slot && slot->getState() != SLOT_CLOSED)
-					count = i + 1;
-			}
-			const MapMetaData *md = TheMapCache ? TheMapCache->findMap(theRoomGame->getMap()) : NULL;
-			if (md)
-				count = max(count, min((Int)MAX_SLOTS, md->m_numPlayers));
-		}
-		/* The touch room lists the map's seats and any past them someone sits in: a 2-player map read 16 seats in
-			 skirmish (the open tail) and 8 in a LAN room (the closed tail), a page of rows nobody may fill. */
-		const MapMetaData *touchMap = LobbyRoomTouch() && TheMapCache ? TheMapCache->findMap(theRoomGame->getMap()) : NULL;
-		if (touchMap && touchMap->m_numPlayers > 0)
-		{
-			Int seated = 0;
-			for (Int i = 0; i < count; ++i)
-			{
-				const GameSlot *slot = theRoomGame->getConstSlot(i);
-				if (slot && slot->isOccupied())
-					seated = i + 1;
-			}
-			count = min(count, max(seated, (Int)touchMap->m_numPlayers));
-		}
+		/* Every seat of the 32 is listed, closed ones too, in every room and on the touch board alike, so a closed seat
+			 opens from its own row (the owner's order of 2026-12-19).  The list once stopped at
+			 the map's starts in skirmish and at the layout's eight rows in a network room.  A room with no binder
+			 lists its rows: the Direct Strike skirmish room, whose six seats are its own rows. */
+		Int count = theRoomBinder ? (Int)MAX_SLOTS : theRoomRowCount;
 		/* The Apocalypse room lists its seats always, four in a network room and the player's own alone in
 			 the skirmish room.  Its skirmish map is made for the seats taken, so the count above (the last seat
 			 not closed, or the map's starts) dropped a seat closed at the end of the four off the list, and
@@ -7488,32 +7467,59 @@ namespace
 		 (in dp, by the screen's height) is not narrower: PLAYERS ran past its tab and RECORD read RCRD. */
 	void placeTouchFoot(void)
 	{
-		static const char *const foot[] = { "TabSeats", "TabLobbySettings", "TabChat", "ButtonRecord", "ButtonCommunicator" };
+		// a network room's PRESETS key is the host's, last; the skirmish room's stands in its header
+		static const char *const foot[] = { "TabSeats", "TabLobbySettings", "TabChat", "ButtonRecord", "ButtonCommunicator", "ButtonPresets" };
+		const Int keys = theRoomKind == ROOM_SKIRMISH ? (Int)ARRAY_SIZE(foot) - 1 : (Int)ARRAY_SIZE(foot);
 		GameFont *font = TouchUI_font(TOUCH_TEXT_BODY_DP, TRUE);
 		const Int fileWidth = LobbyTouchPx(ROOM_TOUCH_FOOT_WIDTH);
 		const Int gap = LobbyTouchPx(ROW_TOUCH_GAP);
 		const Int pad = TouchUI_dp(ROOM_TOUCH_FOOT_PAD_DP);
-		Int left = -1;
-		for (Int i = 0; theRoomLayout != NULL && i < (Int)ARRAY_SIZE(foot); ++i)
+		GameWindow *shown[ARRAY_SIZE(foot)];
+		Int widths[ARRAY_SIZE(foot)];
+		Int count = 0;
+		Int left = -1, wanted = 0;
+		for (Int i = 0; theRoomLayout != NULL && i < keys; ++i)
 		{
 			GameWindow *window = roomWindow(theRoomLayout, foot[i]);
 			if (window == NULL || window->winIsHidden())
 				continue;
-			Int x, y, w, h;
+			Int x, y;
 			window->winGetScreenPosition(&x, &y);
-			window->winGetSize(&w, &h);
 			if (left < 0)
 				left = x;
 			// the chat's tab carries its unread count beside its word (drawRoomTab)
-			const UnicodeString count = window == theLobbyOtherTab ? UnicodeString(u"  99") : UnicodeString::TheEmptyString;
+			const UnicodeString unread = window == theLobbyOtherTab ? UnicodeString(u"  99") : UnicodeString::TheEmptyString;
 			// a tab's words in the font menuTab draws them in, kept by drawRoomTab after its first draw
 			DisplayString *kept = i < 3 ? theRoomTexts[TEXT_TAB + 1 + i] : NULL;
 			GameFont *wordsFont = kept ? kept->getFont() : font;
-			const Int width = max(fileWidth, UIStyle::trackedWidth(window->winGetText(), wordsFont, 0.0f)
-				+ UIStyle::trackedWidth(count, wordsFont, 0.0f) + 2 * pad);
-			if (x != left || w != width)
-				roomPlaceBox(window, MenuBox::region(left, y, left + width, y + h));
-			left += width + gap;
+			widths[count] = max(fileWidth, UIStyle::trackedWidth(window->winGetText(), wordsFont, 0.0f)
+				+ UIStyle::trackedWidth(unread, wordsFont, 0.0f) + 2 * pad);
+			wanted += widths[count];
+			shown[count++] = window;
+		}
+		// five keys (an online host's) run into Start: the gaps close to a third, then every key narrows alike
+		GameWindow *start = theRoomLayout != NULL ? roomWindow(theRoomLayout, "ButtonStart") : NULL;
+		Int footGap = gap;
+		if (start != NULL && count > 1)
+		{
+			Int startX, startY;
+			start->winGetScreenPosition(&startX, &startY);
+			const Int room = startX - gap - left;
+			if (wanted + (count - 1) * footGap > room)
+				footGap = gap / 3;
+			const Int keysRoom = room - (count - 1) * footGap;
+			if (wanted > keysRoom && keysRoom > 0)
+				for (Int k = 0; k < count; ++k)
+					widths[k] = widths[k] * keysRoom / wanted;
+		}
+		for (Int k = 0; k < count; ++k)
+		{
+			Int x, y, w, h;
+			shown[k]->winGetScreenPosition(&x, &y);
+			shown[k]->winGetSize(&w, &h);
+			if (x != left || w != widths[k])
+				roomPlaceBox(shown[k], MenuBox::region(left, y, left + widths[k], y + h));
+			left += widths[k] + footGap;
 		}
 	}
 
@@ -7569,7 +7575,8 @@ namespace
 		theRoomSelectMap = roomWindow(layoutFilename, "ButtonSelectMap");
 		theRoomStart = roomWindow(layoutFilename, "ButtonStart");
 		theRoomStartLocked = FALSE;
-		theRoomPresets =theRoomKind == ROOM_SKIRMISH ? roomWindow(layoutFilename, "ButtonPresets") : NULL;
+		// the skirmish room's is a field in the header, a network room's a key in the foot (the host's alone)
+		theRoomPresets = roomWindow(layoutFilename, "ButtonPresets");
 		static const char *const stats[] = { "StaticTextWinsValue", "StaticTextLossesValue", "StaticTextStreakValue", "StaticTextBestStreakValue" };
 		for (Int i = 0; i < 4; ++i)
 			theRoomStats[i] = theRoomKind == ROOM_SKIRMISH ? roomWindow(layoutFilename, stats[i]) : NULL;
@@ -7721,11 +7728,11 @@ namespace
 
 		// the keys: Play / Start the one lit, the rest outlined; the presets key is the header's field
 		static const char *const keys[] = { "ButtonBack", "ButtonRecord", "ButtonCommunicator", "ButtonSelectMap", "ButtonEmote",
-			"ButtonRecordClose", "ButtonPresetsClose", "ButtonPresetLoad", "ButtonPresetSave", "ButtonPresetClear" };
+			"ButtonRecordClose", "ButtonPresetsClose", "ButtonPresetLoad", "ButtonPresetSave", "ButtonPresetClear", "ButtonPresets" };
 		for (Int k = 0; k < (Int)ARRAY_SIZE(keys); ++k)
 			UIStyle::setMenuKey(roomWindow(layoutFilename, keys[k]), FALSE);
 		UIStyle::setMenuKey(roomWindow(layoutFilename, "ButtonStart"), TRUE);
-		if (theRoomPresets)
+		if (theRoomPresets && theRoomKind == ROOM_SKIRMISH)
 			theRoomPresets->winSetDrawFunc(drawRoomPresetField);
 		static const char *const boxes[] = { "RecordPopover", "PresetPopover" };
 		for (Int b = 0; b < (Int)ARRAY_SIZE(boxes); ++b)
@@ -7917,6 +7924,218 @@ void SetLobbyRowBinder(LobbyRowBinder binder)
 {
 	theRoomBinder = binder;
 	theRoomBoundCount = -1;
+}
+
+void LobbySeatRows::reset(void)
+{
+	m_arrays = 0;
+	m_rows = 0;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+		m_rowSeat[i] = -1;
+}
+
+void LobbySeatRows::add(GameWindow *windows[], NameKeyType ids[])
+{
+	if (m_arrays >= MAX_ARRAYS || windows == NULL)
+		return;
+	m_windows[m_arrays] = windows;
+	m_ids[m_arrays] = ids;
+	++m_arrays;
+}
+
+void LobbySeatRows::capture(void)
+{
+	m_rows = 0;
+	while (m_arrays > 0 && m_rows < MAX_SLOTS && m_windows[0][m_rows] != NULL)
+		++m_rows;
+	for (Int a = 0; a < m_arrays; ++a)
+		for (Int row = 0; row < m_rows; ++row)
+		{
+			m_rowWindows[a][row] = m_windows[a][row];
+			m_rowIds[a][row] = m_ids[a] ? m_ids[a][row] : NAMEKEY_INVALID;
+		}
+	for (Int row = 0; row < MAX_SLOTS; ++row)
+		m_rowSeat[row] = row < m_rows ? row : -1;
+}
+
+Bool LobbySeatRows::bind(const Int seats[], Int count)
+{
+	if (m_rows <= 0)
+		return FALSE;
+	Int want[MAX_SLOTS];
+	Bool own = TRUE;
+	for (Int i = 0; i < count; ++i)
+		own = own && seats[i] >= 0 && seats[i] < m_rows;
+	for (Int row = 0; row < MAX_SLOTS; ++row)
+		want[row] = row < m_rows ? (own ? row : -1) : -1;
+	if (!own)
+		for (Int i = 0; i < count && i < m_rows; ++i)
+			want[i] = seats[i];
+	Bool same = TRUE;
+	for (Int row = 0; row < m_rows && same; ++row)
+		same = want[row] == m_rowSeat[row];
+	if (same)
+		return FALSE;
+
+	Int seatRow[MAX_SLOTS];
+	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
+	{
+		seatRow[seat] = -1;
+		for (Int a = 0; a < m_arrays; ++a)
+		{
+			m_windows[a][seat] = NULL;
+			if (m_ids[a])
+				m_ids[a][seat] = NAMEKEY_INVALID;
+		}
+	}
+	for (Int row = 0; row < m_rows; ++row)
+	{
+		// a list left open over a row that now shows another seat would pick for that seat
+		for (Int a = 0; a < m_arrays; ++a)
+			if (m_rowWindows[a][row] && BitTest(m_rowWindows[a][row]->winGetStyle(), GWS_COMBO_BOX))
+				GadgetComboBoxHideList(m_rowWindows[a][row]);
+		m_rowSeat[row] = want[row];
+		const Int seat = want[row];
+		if (seat < 0 || seat >= MAX_SLOTS)
+			continue;
+		seatRow[seat] = row;
+		for (Int a = 0; a < m_arrays; ++a)
+		{
+			m_windows[a][seat] = m_rowWindows[a][row];
+			if (m_ids[a])
+				m_ids[a][seat] = m_rowIds[a][row];
+		}
+	}
+	SetLobbySeatRows(seatRow);
+	return TRUE;
+}
+
+// In groups by seats, smallest first; the list heads each group with its count.
+static const Int PRESET_HARD = SLOT_BRUTAL_AI;							// the rung the menu calls Hard
+static const Int PRESET_BRUTAL = AILevelAboveHardRating[0];	// the first above it
+static const Int PRESET_MIX[] = { SLOT_EASY_AI, SLOT_MED_AI, PRESET_HARD, PRESET_BRUTAL };
+static const LobbyPreset theLobbyPresets[] =
+{
+	{ "GUI:SkirmishPreset7v1",         { 1, 7 },                    FALSE, PRESET_HARD,   PRESET_HARD },
+	{ "GUI:SkirmishPreset4v4",         { 4, 4 },                    FALSE, SLOT_MED_AI,   SLOT_MED_AI },
+	{ "GUI:SkirmishPresetFFA8",        { 8 },                       TRUE,  LOBBY_PRESET_MIXED, LOBBY_PRESET_MIXED },
+	{ "GUI:SkirmishPreset2x4",         { 2, 2, 2, 2 },              FALSE, SLOT_MED_AI,   SLOT_MED_AI },
+
+	{ "GUI:SkirmishPreset11v1",        { 1, 11 },                   FALSE, PRESET_HARD,   PRESET_HARD },
+	{ "GUI:SkirmishPreset6v6",         { 6, 6 },                    FALSE, PRESET_HARD,   PRESET_HARD },
+	{ "GUI:SkirmishPresetFFA12",       { 12 },                      TRUE,  LOBBY_PRESET_MIXED, LOBBY_PRESET_MIXED },
+	{ "GUI:SkirmishPreset3x4",         { 4, 4, 4 },                 FALSE, SLOT_MED_AI,   SLOT_MED_AI },
+
+	{ "GUI:SkirmishPreset15v1",        { 1, 15 },                   FALSE, PRESET_HARD,   PRESET_HARD },
+	{ "GUI:SkirmishPreset8v8",         { 8, 8 },                    FALSE, PRESET_HARD,   PRESET_HARD },
+	{ "GUI:SkirmishPresetFFA16",       { 16 },                      TRUE,  LOBBY_PRESET_MIXED, LOBBY_PRESET_MIXED },
+	{ "GUI:SkirmishPreset4x4",         { 4, 4, 4, 4 },              FALSE, SLOT_MED_AI,   SLOT_MED_AI },
+
+	{ "GUI:SkirmishPreset23v1",        { 1, 23 },                   FALSE, PRESET_HARD,   PRESET_HARD },
+	{ "GUI:SkirmishPreset12v12",       { 12, 12 },                  FALSE, PRESET_HARD,   PRESET_HARD },
+	{ "GUI:SkirmishPresetFFA24",       { 24 },                      TRUE,  LOBBY_PRESET_MIXED, LOBBY_PRESET_MIXED },
+	{ "GUI:SkirmishPreset3x8",         { 8, 8, 8 },                 FALSE, SLOT_MED_AI,   SLOT_MED_AI },
+
+	{ "GUI:SkirmishPreset31v1",        { 1, 31 },                   FALSE, PRESET_HARD,   PRESET_HARD },
+	{ "GUI:SkirmishPreset16v16",       { 16, 16 },                  FALSE, PRESET_HARD,   PRESET_HARD },
+	{ "GUI:SkirmishPreset16v16Brutal", { 16, 16 },                  FALSE, PRESET_BRUTAL, PRESET_BRUTAL },
+	{ "GUI:SkirmishPresetFFA32",       { 32 },                      TRUE,  LOBBY_PRESET_MIXED, LOBBY_PRESET_MIXED },
+	{ "GUI:SkirmishPreset4Teams",      { 8, 8, 8, 8 },              FALSE, SLOT_MED_AI,   SLOT_MED_AI },
+	{ "GUI:SkirmishPreset8Teams",      { 4, 4, 4, 4, 4, 4, 4, 4 },  FALSE, LOBBY_PRESET_MIXED, LOBBY_PRESET_MIXED },
+	{ "GUI:SkirmishPresetLastStand",   { 2, 30 },                   FALSE, PRESET_HARD,   PRESET_HARD },
+	{ "GUI:SkirmishPreset4v28",        { 4, 28 },                   FALSE, SLOT_MED_AI,   SLOT_EASY_AI },
+	{ "GUI:SkirmishPreset3Way",        { 11, 11, 10 },              FALSE, SLOT_MED_AI,   SLOT_MED_AI },
+};
+
+Int LobbyPresetCount(void)
+{
+	return (Int)ARRAY_SIZE(theLobbyPresets);
+}
+
+const LobbyPreset &LobbyPresetAt(Int index)
+{
+	return theLobbyPresets[max(0, min(index, LobbyPresetCount() - 1))];
+}
+
+Int LobbyPresetSeats(const LobbyPreset &preset)
+{
+	Int seats = 0;
+	for (Int team = 0; team < LOBBY_PRESET_MAX_TEAMS; ++team)
+		seats += preset.teams[team];
+	return seats;
+}
+
+void LobbyAddPresetRows(GameWindow *listBox, Int humans)
+{
+	if (listBox == NULL)
+		return;
+	const Color color = listBox->winGetEnabledTextColor();
+	Int group = 0;
+	for (Int i = 0; i < LobbyPresetCount(); ++i)
+	{
+		const Int seats = LobbyPresetSeats(theLobbyPresets[i]);
+		if (seats != group)
+		{
+			group = seats;
+			UnicodeString heading;
+			heading.format(TheGameText->fetch("GUI:SkirmishPresetGroup"), seats);
+			const Int row = GadgetListBoxAddEntryText(listBox, heading, UIStyle::ACTIVE, -1, 0);
+			GadgetListBoxSetItemData(listBox, (void *)(intptr_t)-1, row);
+		}
+		const Bool fits = seats >= humans;
+		UnicodeString line(u"    ");
+		line.concat(TheGameText->fetch(theLobbyPresets[i].label));
+		const Int row = GadgetListBoxAddEntryText(listBox, line, fits ? color : UIStyle::MUTED, -1, 0);
+		GadgetListBoxSetItemData(listBox, (void *)(intptr_t)(fits ? i : -1), row);
+	}
+}
+
+Bool LobbyApplyPreset(GameInfo *game, const LobbyPreset &preset)
+{
+	if (game == NULL)
+		return FALSE;
+	// the preset's places in order, each its team (-1 in a free-for-all)
+	Int placeTeam[MAX_SLOTS], places = 0;
+	for (Int team = 0; team < LOBBY_PRESET_MAX_TEAMS && preset.teams[team] > 0; ++team)
+		for (Int n = 0; n < preset.teams[team] && places < MAX_SLOTS; ++n)
+			placeTeam[places++] = preset.freeForAll ? -1 : team;
+	Int humans = 0;
+	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
+		humans += game->getConstSlot(seat) && game->getConstSlot(seat)->isHuman() ? 1 : 0;
+	if (humans > places)
+		return FALSE;
+
+	// the humans first, in seat order, on the first places; nothing else of theirs changes
+	Int place = 0;
+	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
+	{
+		GameSlot *slot = game->getSlot(seat);
+		if (slot && slot->isHuman())
+			slot->setTeamNumber(placeTeam[place++]);
+	}
+	// then every other seat in seat order, a computer while places are left, closed after
+	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
+	{
+		GameSlot *slot = game->getSlot(seat);
+		if (slot == NULL || slot->isHuman())
+			continue;
+		if (place >= places)
+		{
+			slot->setState(SLOT_CLOSED);
+			continue;
+		}
+		const Int team = placeTeam[place++];
+		Int pick = team == 0 && !preset.freeForAll ? preset.allies : preset.enemies;
+		if (pick == LOBBY_PRESET_MIXED)
+			pick = PRESET_MIX[seat % ARRAY_SIZE(PRESET_MIX)];
+		SlotApplyPick(slot, pick);	// a new state takes the seat's team away, so the team goes in after
+		slot->setTeamNumber(team);
+		slot->setPlayerTemplate(PLAYERTEMPLATE_RANDOM);
+		slot->setColor(-1);
+		slot->setStartPos(-1);
+		slot->setHandicap(HANDICAP_FULL);
+	}
+	return TRUE;
 }
 
 void LobbyRoomUpdate(void)
@@ -8252,13 +8471,11 @@ void UpdateLobbySeatVisuals(GameInfo *myGame)
 		const GameSlot *slot = myGame->getConstSlot(i);
 		const Bool occupied = slot->isOccupied();
 		const Color color = LobbySeatColor(slot);
-		if (theSeatPlayer[i])
-		{
-			if (slot->isHuman())
-				theSeatNick[i].translate(slot->getName());
-			else
-				theSeatNick[i].clear();
-		}
+		// by seat: theSeatPlayer is by row, and a seat past the layout's rows shows on one of them
+		if (slot->isHuman())
+			theSeatNick[i].translate(slot->getName());
+		else
+			theSeatNick[i].clear();
 		const Int row = theSeatRow[i];
 		if (row < 0)
 			continue;
@@ -8734,6 +8951,9 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 			outLines.push_back( line );
 		}
 
+		// a preset or a big map changes most seats at once: one counted line then, not one a seat
+		const Int SEAT_LINES_BEFORE_COUNT = 4;
+		std::vector<UnicodeString> seatLines;
 		for (Int i = 0; i < MAX_SLOTS; ++i)
 		{
 			const SlotSnap &prev = m_slots[i];
@@ -8753,7 +8973,7 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 						? SlotStateName( SLOT_BRUTAL_AI, curr.pick )
 						: SlotStateName( (SlotState)curr.pick );
 					line.format( TheGameText->fetch( "GUI:LobbyChangeSlot" ), i + 1, stateLabel.str() );
-					outLines.push_back( line );
+					seatLines.push_back( line );
 				}
 				continue;
 			}
@@ -8788,6 +9008,13 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 				outLines.push_back( line );
 			}
 		}
+		if ((Int)seatLines.size() > SEAT_LINES_BEFORE_COUNT)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeSeats" ), (Int)seatLines.size() );
+			outLines.push_back( line );
+		}
+		else
+			outLines.insert( outLines.end(), seatLines.begin(), seatLines.end() );
 	}
 
 	m_initialized = TRUE;

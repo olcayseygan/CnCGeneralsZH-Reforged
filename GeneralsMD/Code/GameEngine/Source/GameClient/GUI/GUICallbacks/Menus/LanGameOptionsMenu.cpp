@@ -215,6 +215,147 @@ GameWindow *listboxChatWindowLanGame = NULL;
 NameKeyType listboxChatWindowLanGameID = NAMEKEY_INVALID;
 WindowLayout *mapSelectLayout = NULL;
 
+// The seat rows ------------------------------------------------------------------------------
+/* The layout has sixteen rows and the room seats MAX_SLOTS (lobbyroom_layout.py).  The room look orders the
+	seats and says which its window shows; s_lanRows points the seat arrays above at the rows that show them
+	(LobbySeatRows), so every handler below still goes by seat.  A row that changes seat is filled for its new
+	one: its player list, colours, armies and teams, the boxes the player may not touch greyed. */
+static LobbySeatRows s_lanRows;
+static Bool s_lanBinding = FALSE;	///< the rows are being filled for their seats: their selections are not picks
+
+/// one seat's boxes on the row that shows it, filled as the room's init fills them
+static void lanFillSeat( LANGameInfo *game, Int seat )
+{
+	if ( comboBoxPlayer[ seat ] == NULL )
+		return;
+	const GameSlot *slot = game->getConstSlot( seat );
+	const Int local = game->getLocalSlotNum();
+	GadgetComboBoxReset( comboBoxPlayer[ seat ] );
+	if ( seat == local )
+		GadgetComboBoxAddEntry( comboBoxPlayer[ seat ], TheLAN->GetMyName(), white );
+	else
+		PopulatePlayerSlotComboBox( comboBoxPlayer[ seat ], white, FALSE, !s_apocalypse && !s_aod );	// Apocalypse, Art of Defense: no computer seats
+	comboBoxPlayer[ seat ]->winEnable( game->amIHost() );
+	PopulateColorComboBox( seat, comboBoxColor, game, slot->getPlayerTemplate() == PLAYERTEMPLATE_OBSERVER );
+	PopulatePlayerTemplateComboBox( seat, comboBoxPlayerTemplate, game, !slot->isAI() && !s_directStrike );
+	PopulateTeamComboBox( seat, comboBoxTeam, game );
+	// the slot list gives the player's own boxes and the host's computers back (EnableAcceptControls)
+	if ( seat != local )
+	{
+		GameWindow *boxes[] = { comboBoxColor[ seat ], comboBoxPlayerTemplate[ seat ], comboBoxTeam[ seat ] };
+		for ( Int b = 0; b < (Int)ARRAY_SIZE( boxes ); ++b )
+			if ( boxes[ b ] )
+				boxes[ b ]->winEnable( FALSE );
+	}
+	if ( buttonAccept[ seat ] && seat != 0 )
+		buttonAccept[ seat ]->winHide( TRUE );
+}
+
+/// every seat a row shows filled again and the slot list painted over them, no box's selection a pick
+static void lanFillShownSeats( LANGameInfo *game )
+{
+	s_lanBinding = TRUE;
+	for ( Int row = 0; row < s_lanRows.rowCount(); ++row )
+		if ( s_lanRows.seatOf( row ) >= 0 )
+			lanFillSeat( game, s_lanRows.seatOf( row ) );
+	UpdateSlotList( game, comboBoxPlayer, comboBoxColor, comboBoxPlayerTemplate, comboBoxTeam, buttonAccept, buttonStart,
+		buttonMapStartPosition );
+	UpdateAIPersonaComboBoxes( game, comboBoxAIPersona );
+	UpdateHandicapComboBoxes( game, comboBoxHandicap, comboBoxTeam );
+	s_lanBinding = FALSE;
+}
+
+/// the room look's binder (SetLobbyRowBinder)
+static void bindLanSeats( const Int seats[], Int count )
+{
+	LANGameInfo *game = TheLAN ? TheLAN->GetMyGame() : NULL;
+	if ( game != NULL && s_lanRows.bind( seats, count ) )
+		lanFillShownSeats( game );
+}
+
+// The presets --------------------------------------------------------------------------------
+/* The skirmish room's big games (LobbyApplyPreset), the host's alone and in a classic room alone: the humans
+	keep their seats on the first places, computers take the rest and the seats past the preset close, and the
+	host's options carry it to everyone.  The skirmish room's four custom slots stay its own: one loads a whole
+	room, humans' seats included. */
+static GameWindow *presetVeil = NULL;
+static GameWindow *presetPopover = NULL;
+static GameWindow *presetList = NULL;
+static GameWindow *buttonPresets = NULL;
+static NameKeyType buttonPresetsID = NAMEKEY_INVALID;
+static NameKeyType buttonPresetsCloseID = NAMEKEY_INVALID;
+
+/// the room takes a preset: the host's, in a room no mode fixes the seats of (computers or humans only)
+static Bool lanPresetsAllowed( void )
+{
+	LANGameInfo *game = TheLAN ? TheLAN->GetMyGame() : NULL;
+	return game != NULL && game->amIHost() && presetPopover != NULL && !s_directStrike && !s_apocalypse && !s_aod && !s_koth
+		&& game->getCoopKind() <= 0 && game->getDeathmatchTarget() <= 0 && !game->getCaptain() && !game->getSmallMap();
+}
+
+static void showLanPresets( Bool show )
+{
+	if ( presetPopover == NULL )
+		return;
+	if ( show )
+	{
+		LANGameInfo *game = TheLAN->GetMyGame();
+		Int humans = 0;
+		for ( Int i = 0; i < MAX_SLOTS; ++i )
+			humans += game->getConstSlot( i ) && game->getConstSlot( i )->isHuman() ? 1 : 0;
+		GadgetListBoxReset( presetList );
+		// a list box drops the rows past its length: every preset and a heading a group
+		GadgetListBoxSetListLength( presetList, 2 * LobbyPresetCount() );
+		LobbyAddPresetRows( presetList, humans );
+		GadgetListBoxSetSelected( presetList, -1 );
+		presetVeil->winBringToTop();
+		presetPopover->winBringToTop();
+	}
+	presetVeil->winHide( !show );
+	presetPopover->winHide( !show );
+}
+
+/// the presets key shows for the host of a room that takes them
+static void showLanPresetsKey( void )
+{
+	if ( buttonPresets && buttonPresets->winIsHidden() == lanPresetsAllowed() )
+		buttonPresets->winHide( !lanPresetsAllowed() );
+}
+
+// the open presets are modal: a click never reaches the room under them, keys still go up so Escape closes them
+static WindowMsgHandledType lanPresetPopoverInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
+{
+	return msg == GWM_CHAR ? MSG_IGNORED : MSG_HANDLED;
+}
+
+static WindowMsgHandledType lanPresetVeilInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
+{
+	if ( msg == GWM_CHAR )
+		return MSG_IGNORED;
+	if ( msg == GWM_LEFT_UP )
+		showLanPresets( FALSE );
+	return MSG_HANDLED;
+}
+
+/** The preset on the room, its map fitted to the seats as the skirmish room's is (a map with a start for each
+	stays, one with too few takes a generated map), and out to everyone with the host's options.  FALSE when the
+	room cannot take it. */
+static Bool lanApplyPreset( Int preset )
+{
+	LANGameInfo *game = TheLAN ? TheLAN->GetMyGame() : NULL;
+	if ( !lanPresetsAllowed() || preset < 0 || preset >= LobbyPresetCount() || !LobbyApplyPreset( game, LobbyPresetAt( preset ) ) )
+		return FALSE;
+	showLanPresets( FALSE );
+	if ( !GenerateMapForCrowdedRoom( game, TRUE ) )
+		FitRandomMapToRoom( game );
+	// a seat that became a computer offers no Observer, one that stopped being one does again
+	lanFillShownSeats( game );
+	DEBUG_LOG(( "LAN PRESET %s: %d seats, map %s\n", LobbyPresetAt( preset ).label, LobbyPresetSeats( LobbyPresetAt( preset ) ),
+		game->getMap().str() ));
+	PostToLanGameOptions( SEND_GAME_OPTS );
+	return TRUE;
+}
+
 static Int getNextSelectablePlayer(Int start)
 {
 	LANGameInfo *game = TheLAN->GetMyGame();
@@ -523,6 +664,9 @@ void LANDisableButtons()
 
 	for (Int i = 0; i < MAX_SLOTS; ++i)
 	{
+		// the map's start spots are its own, eight of them; a seat's row is wherever the room shows it
+		if (buttonMapStartPosition[i])
+			buttonMapStartPosition[i]->winEnable(false);
 		if (!comboBoxPlayer[i])
 			continue;
 		comboBoxPlayer[i]->winEnable(false);
@@ -532,7 +676,6 @@ void LANDisableButtons()
 		if (comboBoxHandicap[i])
 			comboBoxHandicap[i]->winEnable(false);
 		buttonAccept[i]->winEnable(false);
-		buttonMapStartPosition[i]->winEnable(false);
 	}
 }
 
@@ -1151,6 +1294,7 @@ void lanUpdateSlotList( void )
 		s_koth = TRUE;
 		setLanRoomTitle();
 	}
+	showLanPresetsKey();
 	lanEmitChangeLog( TheLAN->GetMyGame() );
 }
 
@@ -1342,7 +1486,8 @@ void InitLanGameGadgets( void )
 		tmpString.format("LanGameOptionsMenu.wnd:ButtonMapStartPosition%d", i);
 		buttonMapStartPositionID[i] = TheNameKeyGenerator->nameToKey( tmpString );
 		buttonMapStartPosition[i] = TheWindowManager->winGetWindowFromId( parentLanGameOptions, buttonMapStartPositionID[i] );
-		DEBUG_ASSERTCRASH(buttonMapStartPosition[i] || !comboBoxPlayer[i], ("Could not find the ButtonMapStartPosition[%d]",i ));
+		// the map window has a start spot for each of a shipped map's eight starts; the rows past them have none
+		DEBUG_ASSERTCRASH(buttonMapStartPosition[i] || i >= SHIPPED_MAP_MAX_PLAYERS, ("Could not find the ButtonMapStartPosition[%d]",i ));
 
 		if(i !=0 && buttonAccept[i])
 			buttonAccept[i]->winHide(TRUE);
@@ -1355,6 +1500,38 @@ void InitLanGameGadgets( void )
 	InitLobbySeatVisuals( parentLanGameOptions, "LanGameOptionsMenu.wnd" );
 	SnapLobbyRulesLists( parentLanGameOptions, "LanGameOptionsMenu.wnd" );
 
+	// the layout's rows, each on its own seat until the room look binds them over the 32 (the colour box first:
+	// every row has one, as the room look counts them)
+	s_lanRows.reset();
+	s_lanRows.add( comboBoxColor, comboBoxColorID );
+	s_lanRows.add( comboBoxPlayer, comboBoxPlayerID );
+	s_lanRows.add( comboBoxPlayerTemplate, comboBoxPlayerTemplateID );
+	s_lanRows.add( comboBoxTeam, comboBoxTeamID );
+	s_lanRows.add( comboBoxAIPersona, comboBoxAIPersonaID );
+	s_lanRows.add( comboBoxHandicap, comboBoxHandicapID );
+	s_lanRows.add( buttonAccept, buttonAcceptID );
+	s_lanRows.capture();
+	SetLobbyRowBinder( bindLanSeats );
+
+	// the presets, a key in the foot opening a list over the room; a layout from before them has none
+	buttonPresetsID = NAMEKEY( "LanGameOptionsMenu.wnd:ButtonPresets" );
+	buttonPresetsCloseID = NAMEKEY( "LanGameOptionsMenu.wnd:ButtonPresetsClose" );
+	buttonPresets = TheWindowManager->winGetWindowFromId( parentLanGameOptions, buttonPresetsID );
+	presetVeil = TheWindowManager->winGetWindowFromId( parentLanGameOptions, NAMEKEY( "LanGameOptionsMenu.wnd:PresetVeil" ) );
+	presetPopover = TheWindowManager->winGetWindowFromId( parentLanGameOptions, NAMEKEY( "LanGameOptionsMenu.wnd:PresetPopover" ) );
+	presetList = TheWindowManager->winGetWindowFromId( parentLanGameOptions, NAMEKEY( "LanGameOptionsMenu.wnd:ListboxPresets" ) );
+	if ( presetVeil && presetPopover && presetList )
+	{
+		presetPopover->winSetInputFunc( lanPresetPopoverInput );
+		presetPopover->winSetSystemFunc( PassMessagesToParentSystem );	// the list's pick and Close go up to the room
+		presetVeil->winSetInputFunc( lanPresetVeilInput );
+		showLanPresets( FALSE );
+	}
+	else
+		presetPopover = NULL;
+	if ( buttonPresets )
+		buttonPresets->winHide( TRUE );		// the init's end shows it to a host whose room takes presets
+
 	// the settings page and the chat log share one rectangle; this opens on the chat log
 	InitLobbyTabs( parentLanGameOptions, "LanGameOptionsMenu.wnd", "TabChat", "ListboxChatWindowLanGame" );
 }
@@ -1363,6 +1540,8 @@ void DeinitLanGameGadgets( void )
 {
 	ShutdownLobbyTabs();
 	ShutdownLobbySeatVisuals();
+	s_lanRows.reset();
+	presetVeil = presetPopover = presetList = buttonPresets = NULL;
 	parentLanGameOptions = NULL;
 	buttonEmote = NULL;
 	buttonSelectMap = NULL;
@@ -1597,6 +1776,7 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	TheWindowManager->winSetFocus( parentLanGameOptions );
 
 	s_isIniting = FALSE;
+	showLanPresetsKey();
 
 	if (TheLAN->AmIHost())
 	{
@@ -1824,6 +2004,12 @@ WindowMsgHandledType LanGameOptionsMenuInput( GameWindow *window, UnsignedInt ms
 				// ----------------------------------------------------------------------------------------
 				case KEY_ESC:
 				{
+					if ( presetPopover && !presetPopover->winIsHidden() )
+					{
+						if ( BitTest( state, KEY_STATE_UP ) )
+							showLanPresets( FALSE );
+						return MSG_HANDLED;
+					}
 					if ( LobbyRulesModalIsOpen() )
 					{
 						if ( BitTest( state, KEY_STATE_UP ) )
@@ -1894,7 +2080,8 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 		//-------------------------------------------------------------------------------------------------
 		case GCM_SELECTED:
 			{
-				if (LANbuttonPushed)
+				// a row being filled for the seat it now shows selects its own entries; none of that is a pick
+				if (LANbuttonPushed || s_lanBinding)
 					break;
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
@@ -2050,6 +2237,12 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 				if ( LobbyRulesModalHandleButton( (NameKeyType)controlID ) )
 					break;
 
+				if ( presetPopover && ( controlID == buttonPresetsID || controlID == buttonPresetsCloseID ) )
+				{
+					showLanPresets( controlID == buttonPresetsID && presetPopover->winIsHidden() && lanPresetsAllowed() );
+					break;
+				}
+
 				if ( controlID == buttonBackID )
 				{
 					if( mapSelectLayout )
@@ -2191,7 +2384,15 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 						}
 					}
 				}
-			}					
+			}
+			break;
+		}
+		//-------------------------------------------------------------------------------------------------
+		case GLM_SELECTED:
+		{
+			// a heading or a preset too big for the humans seated is item -1
+			if ( presetPopover && (GameWindow *)mData1 == presetList && (Int)mData2 >= 0 )
+				lanApplyPreset( (Int)(intptr_t)GadgetListBoxGetItemData( presetList, (Int)mData2 ) );
 			break;
 		}
 		//-------------------------------------------------------------------------------------------------
@@ -2561,8 +2762,9 @@ static void lanRoomStatus( std::string &out )
 	Bool first = TRUE;
 	for (Int i = 0; i < MAX_SLOTS; ++i)
 	{
+		// every seat of the 32, shown in the room's window or not
 		const LANGameSlot *slot = game->getConstLANSlot( i );
-		if (slot == NULL || comboBoxPlayer[ i ] == NULL)
+		if (slot == NULL)
 			continue;
 		const char *state = "closed";
 		switch (slot->getState())
@@ -2927,6 +3129,38 @@ Bool LanControl_command( const char *args, std::string *out )
 		return TRUE;
 	}
 
+	if (verb == "preset")
+	{
+		// the Presets list's pick: its label's tail (LastStand, 16v16, FFA32) or its place in the list
+		Int preset = -1;
+		for (Int i = 0; i < LobbyPresetCount() && preset < 0 && !rest.isEmpty(); ++i)
+		{
+			AsciiString label( LobbyPresetAt( i ).label );
+			label.toLower();
+			AsciiString wanted( "gui:skirmishpreset" );
+			wanted.concat( rest );
+			wanted.toLower();
+			if (label == wanted)
+				preset = i;
+		}
+		if (preset < 0 && !lanNumber( rest, "none", &preset ))
+			preset = -1;
+		if (preset < 0 || preset >= LobbyPresetCount())
+		{
+			why.format( "lan preset knows a preset's name (LastStand, 16v16, FFA32) or its place 0 to %d, not '%s'",
+				LobbyPresetCount() - 1, rest.str() );
+			return lanRefuse( out, why );
+		}
+		if (!lanPresetsAllowed())
+			return lanRefuse( out, AsciiString( "only the host of a room no mode fixes the seats of takes a preset" ) );
+		if (!lanApplyPreset( preset ))
+			return lanRefuse( out, AsciiString( "the preset has fewer places than players in the room" ) );
+		DEBUG_LOG(("CONTROL: lan preset %s\n", LobbyPresetAt( preset ).label));
+		*out = "\"set\":true,\"options\":";
+		lanJson( *out, GameInfoToAsciiString( game ).str() );
+		return TRUE;
+	}
+
 	if (verb == "start")
 	{
 		if (!game->amIHost())
@@ -2949,7 +3183,7 @@ Bool LanControl_command( const char *args, std::string *out )
 		return TRUE;
 	}
 
-	why.format( "lan knows status, list, lobby, name, host, join, side, color, team, spot, ready, map, option, start and leave, not '%s'", verb.str() );
+	why.format( "lan knows status, list, lobby, name, host, join, side, color, team, spot, ready, map, option, preset, start and leave, not '%s'", verb.str() );
 	return lanRefuse( out, why );
 }
 

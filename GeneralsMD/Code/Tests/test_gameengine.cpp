@@ -29018,6 +29018,78 @@ TEST(aod_room_fit_puts_every_seat_on_one_team_at_full_health)
 	TheWritableGlobalData = saved;
 }
 
+static Int lobbyPresetIndex( const char *label )
+{
+	for( Int i = 0; i < LobbyPresetCount(); ++i )
+		if( strcmp( LobbyPresetAt( i ).label, label ) == 0 )
+			return i;
+	return -1;
+}
+
+/* A preset in a room with humans in it (LAN, online; the skirmish room's one human is the case of one): the
+	 humans keep their seats and take the preset's first places in seat order, the computers the rest at the
+	 preset's level; a preset with fewer places than humans is refused and the room left as it was. */
+TEST(lobby_preset_keeps_the_humans_seats_and_fills_the_rest_with_computers)
+{
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+
+	for( Int i = 0; i < LobbyPresetCount(); ++i )
+		CHECK( LobbyPresetSeats( LobbyPresetAt( i ) ) <= MAX_SLOTS );
+
+	SkirmishGameInfo game;
+	game.init();
+	const Int humanSeats[] = { 0, 5, 20 };
+	for( Int h = 0; h < 3; ++h )
+	{
+		game.getSlot( humanSeats[ h ] )->setState( SLOT_PLAYER, UnicodeString( u"Human" ) );
+		game.getSlot( humanSeats[ h ] )->setPlayerTemplate( 2 );
+		game.getSlot( humanSeats[ h ] )->setColor( h );
+	}
+
+	// 2 against 30: the first two humans hold the two, the third is one of the thirty
+	const Int lastStand = lobbyPresetIndex( "GUI:SkirmishPresetLastStand" );
+	CHECK( lastStand >= 0 );
+	CHECK_EQ( LobbyPresetSeats( LobbyPresetAt( lastStand ) ), (Int)MAX_SLOTS );
+	CHECK( LobbyApplyPreset( &game, LobbyPresetAt( lastStand ) ) );
+	CHECK_EQ( game.getConstSlot( 0 )->getTeamNumber(), 0 );
+	CHECK_EQ( game.getConstSlot( 5 )->getTeamNumber(), 0 );
+	CHECK_EQ( game.getConstSlot( 20 )->getTeamNumber(), 1 );
+	Int humans = 0, computers = 0;
+	for( Int i = 0; i < MAX_SLOTS; ++i )
+	{
+		const GameSlot *slot = game.getConstSlot( i );
+		if( slot->isHuman() )
+		{
+			++humans;
+			CHECK_EQ( slot->getPlayerTemplate(), 2 );		// a human's army and colour are his own
+			continue;
+		}
+		++computers;
+		CHECK_EQ( (Int)slot->getState(), (Int)SLOT_BRUTAL_AI );
+		CHECK_EQ( slot->getTeamNumber(), 1 );
+		CHECK_EQ( slot->getPlayerTemplate(), (Int)PLAYERTEMPLATE_RANDOM );
+	}
+	CHECK_EQ( humans, 3 );
+	CHECK_EQ( computers, 29 );
+
+	// nine humans do not fit 7 against 1: refused, nobody moved
+	for( Int i = 0; i < 9; ++i )
+	{
+		game.getSlot( i )->setState( SLOT_PLAYER, UnicodeString( u"Human" ) );
+		game.getSlot( i )->setTeamNumber( 3 );
+	}
+	const Int sevenOnOne = lobbyPresetIndex( "GUI:SkirmishPreset7v1" );
+	CHECK( sevenOnOne >= 0 );
+	CHECK( !LobbyApplyPreset( &game, LobbyPresetAt( sevenOnOne ) ) );
+	for( Int i = 0; i < 9; ++i )
+		CHECK_EQ( game.getConstSlot( i )->getTeamNumber(), 3 );
+	CHECK_EQ( (Int)game.getConstSlot( 9 )->getState(), (Int)SLOT_BRUTAL_AI );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
 #include "GameNetwork/LANAPI.h"
 
 /* The shortest name each human seat keeps in an options string built for the LAN budget. */

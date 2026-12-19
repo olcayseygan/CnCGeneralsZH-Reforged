@@ -8,6 +8,14 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Fearless AI: every computer comes at you with everything, all match
+
+The computer plays carefully. It gathers a wave before it leaves, waits at the edge of your guns until the odds look right, pulls hurt units back, and keeps a guard at home. Against a player who wants a brawl that reads as a bot sitting on its army. The skirmish, LAN and online rooms now have a Fearless AI box beside AI Bonus Income and AI Surrender. With it ticked, every computer in the match holds nothing back: each unit goes the moment it leaves the factory, from home straight at your base, and once out on the map at the nearest thing of yours it can hit, then the next. Nothing retreats and nothing waits for company. The only guard left is whatever happens to be home when you walk in, and it rejoins the push once you are gone. Workers, scouts and jets keep their jobs.
+
+Eight one-on-one Hard matches on generated maps, the same seeds with and without the box: ten minutes in, 60 percent of the computers' units were at home where 93 percent were; twenty minutes in, 44 percent against 59; thirty minutes in, 23 percent against 80. Idle units standing in a base fell from 19 a computer to 4 at minute 15, and the first attack left at a median of 107 game seconds instead of 257. Against a human walled in behind 13 defences the Hard computer broke him at minute 10.6 where it took 17.7, losing 27,000 worth of units where it lost 63,000.
+
+Off, the computer plays exactly as before, and every match, replay and saved game without the box plays back unchanged. Replays recorded with it play back on this build and later; an older build refuses to join a room with it ticked.
+
 ## GLA computers stop pouring money into Bomb Trucks
 
 When the computer weighs what to buy against the army it has seen, it read a Bomb Truck's charge as a gun that kills anything on the ground in one frame and keeps firing. Every ground matchup came out a perfect score, so every GLA computer spent its spare money on trucks and Terrorists, whatever it faced. Seven Medium GLA against an Insane Air Force on Iron Dragon bought 147 and 153 trucks on two seeds, about 160,000 in each match, and got back a third of it in kills, most of the trucks shot down by Missile Defenders and Comanches on the way in. The computer now prices a truck as what it is: one blast, one target, and only if it lives long enough to reach it. It still buys some against heavy armour, where a truck costs about what it kills, but against rockets and helicopters it buys Quad Cannons instead. On those Iron Dragon seeds the seven GLA killed 1,449 units where they had killed 1,260, and lost 2,040 where they had lost 2,259. A Hard Demolition General against a Hard America won 22 of 31 decided games where it had won 15 of 28, on 196 trucks where it had bought 865.

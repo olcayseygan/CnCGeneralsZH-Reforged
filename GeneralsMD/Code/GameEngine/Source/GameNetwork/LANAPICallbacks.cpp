@@ -307,6 +307,7 @@ Bool LANAPI::StartAutomatedGame( AsciiString mapName, Int seed, const UnsignedIn
 	game->setDayNight( TheGlobalData->m_dayNight );
 	game->setSupplyRegrow( findEarlyCommandLineOption( L"-nosupplyregrow" ) == NULL );	// RG=0 in every copy's string alike
 	game->setExtremeAI( findEarlyCommandLineOption( L"-extremeai" ) != NULL );	// EX=0 in every copy's string alike without it
+	game->setFearlessAI( findEarlyCommandLineOption( L"-fearlessai" ) != NULL );	// FA=1 in every copy's string alike with it
 	Int speed = theAutomatedGameSpeed;
 	if (speed <= 0)
 		speed = findEarlyCommandLineOption( L"-gamespeed" ) != NULL ? TheGlobalData->m_autoSkirmishGameSpeedPercent : RETAIL_GAME_SPEED_PERCENT;
@@ -417,6 +418,7 @@ void LANAPI::OnGameStart( void )
       pref.setInt( "SupplyRegrow", m_currentGame->getSupplyRegrow() ? 1 : 0 );
       pref.setInt( "ExtremeAI", m_currentGame->getExtremeAI() ? 1 : 0 );
       pref.setInt( "AISurrender", m_currentGame->getAISurrender() ? 1 : 0 );
+      pref.setInt( "FearlessAI", m_currentGame->getFearlessAI() ? 1 : 0 );
       pref.setInt( "AodLevel", m_currentGame->getAodLevel() );
       pref.setInt( "IncomeSharing", m_currentGame->getIncomeSharing() );
       pref.setInt( "TechRespawn", m_currentGame->getTechRespawn() );

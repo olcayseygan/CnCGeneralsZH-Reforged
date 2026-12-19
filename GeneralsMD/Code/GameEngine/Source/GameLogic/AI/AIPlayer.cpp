@@ -15197,6 +15197,13 @@ void AIPlayer::doMass( void )
 		}
 	}
 
+	// Fearless AI trains the pick and holds none of it: fearlessPush sends each one out as it comes off the line
+	if( fearlessHere() )
+	{
+		m_massUnits.clear();
+		return;
+	}
+
 	Real power = 0.0f;
 	for( std::vector<ObjectID>::const_iterator it = m_massUnits.begin(); it != m_massUnits.end(); ++it )
 		power += aiCombatPower( TheGameLogic->findObjectByID( *it ) );
@@ -15417,6 +15424,9 @@ Bool AIPlayer::holdTeamForWave( Team *team, const AsciiString &approach, Int pat
 	// a team the general leaves to its script (AIIdentity::keepsScript)
 	if( identityOn() && m_identity->keepsScript( team ) )
 		return FALSE;
+	// Fearless AI parks nothing: the team goes the moment its script sends it
+	if( fearlessHere() )
+		return refuseHold( team, "fearless", logRefusal );
 	const Bool underAttack = isBaseUnderAttack();
 
 	Int freeSlot = -1;
@@ -15539,7 +15549,7 @@ Bool AIPlayer::gateTeamAttack( Team *team, const char *cause )
 			++home;
 	Player *enemy = getAiEnemy();
 	// every rung: holdTeamForWave lets a team worth sending go, and keeps the rest for the next wave
-	if( enemy && m_baseCenterSet && 2 * home >= (Int)units.size() &&
+	if( enemy && m_baseCenterSet && 2 * home >= (Int)units.size() && !fearlessHere() &&
 			holdTeamForWave( team, AsciiString( "Center" ), enemy->getMpStartIndex() + 1, FALSE ) )
 	{
 		DEBUG_LOG(("AI ENGAGE frame %d player %d parks '%s' for the next wave instead of its script's %s\n",
@@ -15627,6 +15637,9 @@ Bool AIPlayer::holdsTeamsForWaves( void ) const
 	* wave's longest wait still sent two-unit Hard waves. */
 Bool AIPlayer::waveGoes( Real power, UnsignedInt heldFrames )
 {
+	// Fearless AI waits for no opening, no rush frame and no company
+	if( fearlessHere() )
+		return power > 0.0f;
 	// the Rusher's one attack goes at its frame with whatever is parked, and nothing goes before it.
 	// A team asking to be held (heldFrames 0, holdTeamForWave) is always parked, so none leaves alone
 	if( rushPending() )
@@ -15769,6 +15782,8 @@ Real AIPlayer::guardedRoad( void )
 
 Bool AIPlayer::attackBeatsGuns( Real power, const char *what )
 {
+	if( fearlessHere() )
+		return TRUE;		// no guns on the road hold a fearless attack back
 	if( armorAtHome() )
 		return FALSE;
 	const Real odds = gunOdds();
@@ -15947,6 +15962,12 @@ void AIPlayer::doWaves( void )
 	logHomeTally();
 	updatePressure();
 	defendHome();
+	// Fearless AI: no wave to gather, no garrison, no guard; the push is the whole of it
+	if( fearlessHere() )
+	{
+		fearlessPush();
+		return;
+	}
 	notePersonaProgress();
 	postTeamRequests();
 	if( teamPlayHere() )
@@ -17784,16 +17805,17 @@ void AIPlayer::sendSpareGuards( void )
 	sendWave( group, approach, pathSuffix, 0, spare, 0, "spare" );
 }
 
-/** AI HOME, for the batches: how much of the army stands at home and how much is out, at game minutes 15,
-	* 25, 35 and 45.  Nothing reads it. */
+/** AI HOME, for the batches: how much of the army stands at home and how much is out, every five game minutes
+	* from 5 to 45.  Nothing reads it. */
 void AIPlayer::logHomeTally( void )
 {
 	if( !runsOwnAI() || !m_baseCenterSet )
 		return;
 	const UnsignedInt now = TheGameLogic->getFrame();
-	// and at 35 and 45, where a player found an Insane AI's base packed with idle units and the bank full
+	// and at 35 and 45, where a player found an Insane AI's base packed with idle units and the bank full, and
+	// every five minutes from 5, for Fearless AI's numbers against the plain waves (#1224)
 	Int minute = 0;
-	for( Int at = 15; at <= 45 && minute == 0; at += 10 )
+	for( Int at = 5; at <= 45 && minute == 0; at += 5 )
 		if( now >= (UnsignedInt)( at * 60 * LOGICFRAMES_PER_GAME_SECOND ) && now < (UnsignedInt)( at * 60 * LOGICFRAMES_PER_GAME_SECOND + WAVE_CHECK_RATE ) )
 			minute = at;
 	if( minute == 0 )
@@ -18039,6 +18061,86 @@ void AIPlayer::sendIdleUnitsHunting( void )
 	if( captures > 0 )
 		DEBUG_LOG(("AI CAPTURE frame %d player %d has %d soldiers out on the map taking buildings\n",
 			TheGameLogic->getFrame(), m_player->getPlayerIndex(), captures));
+}
+
+//----------------------------------------------------------------------------------------------------------
+/** Fearless AI, the lobby's box (FA=1, the owner's request of 2026-12-18): the whole army at the enemy without
+	* hesitation, everything it has, nonstop.  Every computer that runs its own AI throws its whole army at the
+	* enemy and keeps throwing it.  The wave machinery holds nothing (holdTeamForWave, gateTeamAttack, waveGoes,
+	* attackBeatsGuns, doMass), nothing retreats (doRetreats) or waits at the guns (holdAtDefences), and on every
+	* wave tick this sends each fighter that is idle, on guard or gathering at a staging point: from home at
+	* the enemy's base, out on the map at the nearest enemy it can hit, by attack-move both, so it fights
+	* whatever it meets on the way.  What stands at home while an enemy is in the base answers him first and
+	* rejoins the push once he is gone; that is the only guard left.  Workers, hackers, scouts, jets and units
+	* on an errand (leavesToFinish) keep their jobs; a carrier waiting for riders goes. */
+//----------------------------------------------------------------------------------------------------------
+Bool AIPlayer::fearlessHere( void )
+{
+	return TheGameLogic->isFearlessAI() && runsOwnAI() && !TheDirectStrikeDirector->isActive();
+}
+
+void AIPlayer::fearlessPush( void )
+{
+	if( !m_baseCenterSet )
+		return;
+	const UnsignedInt now = TheGameLogic->getFrame();
+	const Object *intruder = homeIntruder( NULL, NULL );
+	Coord3D enemyAt;
+	Player *enemy = getAiEnemy();
+	const Bool enemyKnown = enemy != NULL && enemyStartGuess( enemy->getPlayerIndex(), &enemyAt );
+	std::vector<Object *> owned;
+	m_player->iterateObjects( collectOwned, &owned );
+	Int hunters = 0;
+	Int marchers = 0;
+	Int defenders = 0;
+	Int offGuard = 0;
+	for( std::vector<Object *>::const_iterator o = owned.begin(); o != owned.end(); ++o )
+	{
+		Object *obj = *o;
+		if( obj->isEffectivelyDead() || obj->getAI() == NULL || obj->isContained() || obj->isKindOf( KINDOF_IMMOBILE ) ||
+				isFallingBack( obj->getID() ) )
+			continue;
+		// a carrier waiting at home for riders goes with whoever is in it: an Air Force seat kept 38 Humvees home
+		// that way (seed 304, 2026-12-19); the ferry and the duty helicopter and ambulance keep their jobs
+		if( !leavesToFinish( obj ) && !( carrierWaitsForRiders( obj ) && obj->getID() != m_ferryID && !isDutyHelix( obj ) && !isDutyAmbulance( obj ) ) )
+			continue;
+		const StateID state = obj->getAI()->getCurrentStateID();
+		if( state != AI_IDLE && state != AI_GUARD && state != AI_GUARD_RETALIATE && state != AI_MOVE_AND_TIGHTEN )
+			continue;		// already fighting, or on its way
+		if( state != AI_IDLE )
+			++offGuard;
+		if( intruder != NULL && isAtHome( obj->getPosition() ) )
+		{
+			obj->getAI()->aiAttackMoveToPosition( intruder->getPosition(), NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+			++defenders;
+			continue;
+		}
+		// from home, his base, by attack-move, so whatever stands on the road is fought on the way; out on the
+		// map, the nearest enemy, and the next once that is dead.  Sent at the nearest enemy from home, 79
+		// Crusaders of seed 304 chased a Ranger they could not reach and stood idle at home, sent every tick
+		if( enemyKnown && isAtHome( obj->getPosition() ) )
+		{
+			obj->getAI()->aiAttackMoveToPosition( &enemyAt, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+			++marchers;
+			continue;
+		}
+		const Object *victim = TheAI->findClosestEnemy( obj, HUNT_REACH, AI::CAN_ATTACK | AI::ANY_WILL_DO, obj->getAI()->getAttackInfo() );
+		if( victim != NULL )
+		{
+			obj->getAI()->aiAttackMoveToPosition( victim->getPosition(), NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+			++hunters;
+		}
+	}
+	if( hunters + marchers == 0 && defenders == 0 )
+		return;
+	if( hunters + marchers > 0 )
+	{
+		if( m_personaWaves == 0 )
+			m_firstWaveFrame = now;
+		++m_personaWaves;
+	}
+	DEBUG_LOG(("AI FEARLESS frame %d player %d sends %d hunting and %d at his base, %d at the intruder, %d of them off guard\n",
+		now, m_player->getPlayerIndex(), hunters, marchers, defenders, offGuard));
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -21226,8 +21328,8 @@ void AIPlayer::releaseMended( void )
 void AIPlayer::doRetreats( void )
 {
 	const AIDifficultyProfile *profile = getSkillProfile();
-	if( profile->m_retreatTtkRatio <= 0.0f )
-		return;			// the bottom rung does not know how to quit, on purpose
+	if( profile->m_retreatTtkRatio <= 0.0f || fearlessHere() )
+		return;			// the bottom rung does not know how to quit, on purpose, and a fearless one will not
 
 	if( --m_retreatTimer > 0 )
 		return;
@@ -22074,8 +22176,8 @@ void AIPlayer::holdAtDefences( void )
 {
 	const UnsignedInt now = TheGameLogic->getFrame();
 	const Real odds = aiRatingLerp( m_rating, EDGE_ODDS );
-	if( !edgeTurnNow() )
-		return;
+	if( !edgeTurnNow() || fearlessHere() )
+		return;		// a fearless seat walks into the guns rather than wait at their edge
 	// a siege gun out with a wave above Hard: the siege lead, else SHELL_WALK as before
 	const Real siegeLeadWalk = runsOwnAI() && !( knobsOffHere() && ( TheGlobalData->m_aiKnobsOffMask & AIKNOB_SIEGE_LEAD ) != 0 ) ?
 		min( SIEGE_SHELL_WALK, SHELL_WALK + max( 0.0f, m_rating - AI_RATING_HARD ) * SIEGE_LEAD_PER_RATING ) : SHELL_WALK;

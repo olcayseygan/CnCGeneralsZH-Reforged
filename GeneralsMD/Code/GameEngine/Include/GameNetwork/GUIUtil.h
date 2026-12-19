@@ -109,6 +109,8 @@ void UpdateSupplyRegrowCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hos
 void UpdateExtremeAICheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit);
 // The AI Surrender box: computer players may concede when beaten, on by default.
 void UpdateAISurrenderCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit);
+// The Fearless AI box: every computer sends its whole army without pause, off by default.
+void UpdateFearlessAICheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit);
 // The Small Map box (SM, SMALL-MAP-MODE.md): a builder each, no supply, a Tiny map.
 // The host copies a Captain seat's army, colour and start to its teammates; TRUE when a seat changed.
 // The All form syncs every team to its first seat, for One Flag turned on or a seat changing team.
@@ -559,6 +561,7 @@ private:
 	Bool m_supplyRegrow;
 	Bool m_extremeAI;
 	Bool m_aiSurrender;
+	Bool m_fearlessAI;
 	Bool m_captain;
 	Bool m_smallMap;
 	Bool m_directStrikeMixed;

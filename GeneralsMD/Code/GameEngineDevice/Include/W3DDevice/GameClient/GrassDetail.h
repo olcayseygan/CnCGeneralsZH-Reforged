@@ -86,20 +86,24 @@ constexpr int DENSE_TARGET = 36000; // curved blades cost more than the preview'
 // Foliage Quality's Ultra (lush) keeps the curved blades out to this many times the camera span and
 // draws up to this many times as many of them, so the game's own camera height sees a meadow.
 constexpr float LUSH_REACH = 1.8f;
-constexpr int LUSH_TARGET = 2;
+constexpr int LUSH_TARGET = 3;
+// The game's opening camera over a green map sees about 135 blade patches: past DETAIL_SLOTS the
+// curved blades fade out whole, so Ultra caches this many.
+constexpr int LUSH_DETAIL_SLOTS = 176;
 
 struct DenseLevel
 {
 	float blades, rounds = ROUNDS;
-	int target;
+	int target, slots;
 	explicit DenseLevel(float span, bool lush = false)
 		: blades(1.f-fade((span-110.f)/(245.f*(lush ? LUSH_REACH : 1.f)))),
-		  target(lush ? DENSE_TARGET*LUSH_TARGET : DENSE_TARGET) {}
+		  target(lush ? DENSE_TARGET*LUSH_TARGET : DENSE_TARGET),
+		  slots(lush ? LUSH_DETAIL_SLOTS : DETAIL_SLOTS) {}
 	void limitDetail(int cells, int chunks)
 	{
 		if (cells>0 && blades*DENSE_ROUNDS*cells>target)
 			blades = float(target)/(DENSE_ROUNDS*cells);
-		blades *= 1.f-fade((chunks-.70f*DETAIL_SLOTS)/(.30f*DETAIL_SLOTS));
+		blades *= 1.f-fade((chunks-.70f*slots)/(.30f*slots));
 	}
 	void limitField(int cells)
 	{

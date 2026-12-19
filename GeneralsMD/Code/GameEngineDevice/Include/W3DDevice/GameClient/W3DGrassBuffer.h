@@ -101,8 +101,9 @@ public:
 private:
 	enum {
 		CHUNK_CELLS = 16,
+		LUSH_CHUNK_CELLS = 8,				///< Ultra's chunks: a quarter of the ground for the same 16-bit buffers, so four times the bushes fit
 		BLADE_CELLS = FoliagePlacement::BladeShade::CELLS,
-		BLADE_SLOTS = FoliagePlacement::GrassDetail::DETAIL_SLOTS,
+		BLADE_SLOTS = FoliagePlacement::GrassDetail::LUSH_DETAIL_SLOTS,	///< High uses the first DETAIL_SLOTS
 		FIELD_SLOTS = FoliagePlacement::GrassDetail::FIELD_SLOTS,
 		// Both offsets in Slot::ends are 16-bit. Leave room for buffer rounding.
 		MAX_CHUNK_VERTICES = 32768,
@@ -163,6 +164,8 @@ private:
 	Int m_border;
 	Int m_chunksX;
 	Int m_chunksY;
+	Int m_chunkCells = CHUNK_CELLS;	///< a prop chunk's side: LUSH_CHUNK_CELLS under Ultra (syncLush)
+	void setChunkGrid(Int cells);
 
 	struct VisibleChunk { Int key; Real dist; };
 	std::vector<VisibleChunk> m_visible;
@@ -236,7 +239,7 @@ private:
 	Bool addCards(Real x, Real y, Real yaw, Int planes, Real height, Real halfWidth, Real sink,
 		Int atlasCell, Bool mirror, Real sway, UnsignedInt top, UnsignedInt root, Bool upFromEachFoot = FALSE);
 	Bool addFlat(Real x, Real y, Real yaw, Real half, Int atlasCell, UnsignedInt colour);
-	Bool addBush(const FoliagePlacement::ShrubSite &site, Bool arid, UnsignedInt light, Bool lush);
+	Bool addBush(const FoliagePlacement::ShrubSite &site, Bool arid, UnsignedInt light, Bool lush, Bool barren);
 	Bool addDome(Real x, Real y, Real yaw, Real radius, Real height, Int variant, Int atlasCell, Real sway,
 		const Vector3 &tint);
 	void appendShrubLeaves(Slot &slot);

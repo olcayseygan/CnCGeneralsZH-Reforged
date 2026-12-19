@@ -100,10 +100,11 @@ static_assert(BUSH_VARIANTS == 6 && BUSH_CORNERS == 37, "W3DGrassBuffer::m_bushC
 #define FIR_FOREST					Vector3(0.66f, 0.82f, 0.62f)
 #define FIR_FOREST_SPREAD		0.8f
 #define LUSH_FOREST_MARGIN	6
-#define LUSH_GRASS_DENSITY	1.4f		///< Ultra's 3D grass: this many clumps for one
-#define LUSH_GRASS_HEIGHT		1.25f		///< and this much taller
+#define LUSH_GRASS_DENSITY	1.7f		///< Ultra's 3D grass: this many clumps for one
+#define LUSH_GRASS_HEIGHT		1.75f		///< and this much taller
+#define LUSH_LEAF_REACH		2.0f		///< a bush's outer leaves stay out to this many times High's camera span
 #define LUSH_MEADOW_FLOWERS	0.62f		///< grass patches past this noise flower on Ultra, about one in five
-#define LUSH_CHUNK_BUSHES		40			///< Ultra's own bushes a chunk: with High's, their leaves still fit 16-bit indices
+#define LUSH_CHUNK_BUSHES		46			///< bushes a chunk, High's and Ultra's: their leaves still fit 16-bit indices
 #define DEAD_BLEACH					1.3f		///< sun-bleached wood, over the bark painting
 #define TREE_SINK						0.5f		///< a trunk's foot under the ground
 #define BUSH_TINT						0.5f		///< how far a green bush takes the grass's hue under it
@@ -135,6 +136,7 @@ static_assert(BUSH_VARIANTS == 6 && BUSH_CORNERS == 37, "W3DGrassBuffer::m_bushC
 #define NORMAL_TO_UP				0.5f		///< how far a card's normal goes from the ground's toward straight up
 #define EDGE_FADE_CELLS			12			///< the heightmap's last cells, over which the cover thins to nothing
 #define BIG_MESH_REACH			16.0f		///< how far a fir's tiers or a dead tree's branches lean past its chunk
+#define LUSH_MESH_REACH			20.0f		///< and on Ultra, whose largest bush's leaf tips reach about 19
 #define GUST_WAVE						220.0f	///< length of one gust across the field
 #define SWAY_GAIN						2.5f		///< of the breeze's intensity: grass gives more than a tree
 #define SWAY_MAX						0.7f		///< radians
@@ -538,11 +540,21 @@ void W3DGrassBuffer::syncLush(void)
 {
 	if (m_lush == TheGlobalData->m_lushFoliage) return;
 	m_lush = TheGlobalData->m_lushFoliage;
+	const Int cells = m_lush ? LUSH_CHUNK_CELLS : CHUNK_CELLS;
+	if (cells != m_chunkCells) {
+		setChunkGrid(cells);
+		// every baked key names a chunk of the old grid: the cover is gone until the new one bakes
+		for (Slot &slot : m_slots) releaseSlot(slot);
+	}
 	// the census again, the draw reading it this frame: the forest fills chunks that held nothing
 	if (!m_propChunks.empty()) logCounts();
 	// the old cover keeps drawing while it rebakes, as a wind change does; a chunk that held nothing
 	// was never baked and is now visited through the census
 	dirtyAll();
+	// High draws from the first DETAIL_SLOTS only: give Ultra's other blade buffers back
+	if (!m_lush) {
+		for (Int i = GrassDetail::DETAIL_SLOTS; i < BLADE_SLOTS; ++i) releaseSlot(m_bladeSlots[i]);
+	}
 }
 
 Bool W3DGrassBuffer::pieceHere(Int x, Int y, Piece piece, const UnsignedByte *cell) const
@@ -572,6 +584,16 @@ void W3DGrassBuffer::takeGrid(const W3DGrassBuffer &from)
 	m_border = from.m_border;
 	m_chunksX = from.m_chunksX;
 	m_chunksY = from.m_chunksY;
+	// the census was laid on this grid
+	m_chunkCells = from.m_chunkCells;
+	m_lush = from.m_lush;
+}
+
+void W3DGrassBuffer::setChunkGrid(Int cells)
+{
+	m_chunkCells = cells;
+	m_chunksX = (m_width + cells - 1) / cells;
+	m_chunksY = (m_height + cells - 1) / cells;
 }
 
 void W3DGrassBuffer::clear(void)
@@ -644,8 +666,7 @@ void W3DGrassBuffer::classify(WorldHeightMap *map, const W3DTreeBuffer *trees)
 	m_width = map->getXExtent();
 	m_height = map->getYExtent();
 	m_border = map->getBorderSizeInline();
-	m_chunksX = (m_width + CHUNK_CELLS - 1) / CHUNK_CELLS;
-	m_chunksY = (m_height + CHUNK_CELLS - 1) / CHUNK_CELLS;
+	setChunkGrid(m_chunkCells);
 	m_cells.assign((size_t)m_width * m_height * CELL_BYTES, 0);
 
 	// WorldHeightMap names this class a friend for these
@@ -982,7 +1003,7 @@ void W3DGrassBuffer::logCounts(void)
 			for (Int p = PIECE_SHRUB; p < PIECE_KINDS; p++) {
 				if (pieceHere(x, y, (Piece)p, cell)) {
 					counts[p]++;
-					m_propChunks[(size_t)(y / CHUNK_CELLS) * m_chunksX + x / CHUNK_CELLS] = 1;
+					m_propChunks[(size_t)(y / m_chunkCells) * m_chunksX + x / m_chunkCells] = 1;
 				}
 			}
 		}
@@ -1095,8 +1116,8 @@ void W3DGrassBuffer::dirtyCells(Int loX, Int loY, Int hiX, Int hiY)
 	invalidate(m_bladeSlots, BLADE_CELLS);
 	invalidate(m_fieldSlots, GrassDetail::PATCH_CELLS);
 	// a rock baked into the next chunk can reach a cell or so across the line
-	const Int cx0 = max(0, loX - 1) / CHUNK_CELLS, cx1 = (hiX + 1) / CHUNK_CELLS;
-	const Int cy0 = max(0, loY - 1) / CHUNK_CELLS, cy1 = (hiY + 1) / CHUNK_CELLS;
+	const Int cx0 = max(0, loX - 1) / m_chunkCells, cx1 = (hiX + 1) / m_chunkCells;
+	const Int cy0 = max(0, loY - 1) / m_chunkCells, cy1 = (hiY + 1) / m_chunkCells;
 	for (Slot &slot : m_slots) {
 		const Int key = slot.key;
 		if (key < 0) {
@@ -1308,7 +1329,7 @@ Bool W3DGrassBuffer::addCards(Real x, Real y, Real yaw, Int planes, Real height,
 //-------------------------------------------------------------------------------------------------
 // Shoots use the foliage atlas. Their folded leaf pairs get an independent
 // cutout and are appended only after all permanent geometry fits in the slot.
-Bool W3DGrassBuffer::addBush(const ShrubSite &site, Bool arid, UnsignedInt light, Bool lush)
+Bool W3DGrassBuffer::addBush(const ShrubSite &site, Bool arid, UnsignedInt light, Bool lush, Bool barren)
 {
 	using namespace ShrubArt;
 	if (m_vertices.size()+maxShoots*bodyVertices > MAX_CHUNK_VERTICES ||
@@ -1344,7 +1365,7 @@ Bool W3DGrassBuffer::addBush(const ShrubSite &site, Bool arid, UnsignedInt light
 	Sink body{m_vertices,m_indices,sway,light,false};
 	Sink leaves{m_leafVertices,m_indices,sway,light,true};
 	grow(body,leaves,m_leafStarts,site,GrassArt::Vec{site.wx,site.wy,0},arid,
-		[this](float x,float y) { return m_terrain->getDrawnHeight(x,y); },lush);
+		[this](float x,float y) { return m_terrain->getDrawnHeight(x,y); },lush,barren);
 	return TRUE;
 }
 
@@ -1880,8 +1901,8 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 	slot.ends.clear();
 
 	const Int cx = key % m_chunksX, cy = key / m_chunksX;
-	const Int x0 = cx * CHUNK_CELLS, y0 = cy * CHUNK_CELLS;
-	const Int x1 = min(x0 + CHUNK_CELLS, m_width - 1), y1 = min(y0 + CHUNK_CELLS, m_height - 1);
+	const Int x0 = cx * m_chunkCells, y0 = cy * m_chunkCells;
+	const Int x1 = min(x0 + m_chunkCells, m_width - 1), y1 = min(y0 + m_chunkCells, m_height - 1);
 	m_scratch.clear();
 	for (Int y = y0; y < y1; y++) {
 		for (Int x = x0; x < x1; x++) {
@@ -1927,6 +1948,15 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 	WorldHeightMap *map = m_terrain->getMap();
 	m_vertices.clear();
 	m_indices.clear();
+	// a leafed bush costs about 1100 indices, its leaves appended after every other piece: Ultra's own
+	// bushes take what room High's leave, so the chunk's leaves still fit
+	Int lushRoom = LUSH_CHUNK_BUSHES;
+	if (m_lush) {
+		for (const ChunkPiece &cp : m_scratch) {
+			if (cp.piece == PIECE_SHRUB && piecePresent(cp.x-m_border, cp.y-m_border, PIECE_SHRUB,
+				&m_cells[((size_t)cp.y * m_width + cp.x) * CELL_BYTES])) --lushRoom;
+		}
+	}
 	Int lushBushes = 0;
 	for (size_t n = 0; n < m_scratch.size(); n++) {
 		const ChunkPiece &cp = m_scratch[n];
@@ -1997,15 +2027,18 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 				}
 				break;
 			}
-			// a leafed bush costs about 1100 indices: Ultra's own bushes stop where the chunk's leaves would
-			// no longer fit, and High's always stay
+			// Ultra's own bushes stop at lushRoom, and High's always stay
 			if (m_lush && !piecePresent(cp.x-m_border, cp.y-m_border, PIECE_SHRUB, cell)
-				&& ++lushBushes > LUSH_CHUNK_BUSHES) continue;
+				&& ++lushBushes > lushRoom) continue;
 			const ShrubSite site(cp.x-m_border,cp.y-m_border,cell);
+			// classify keeps a flooded grassless cell's ground for High's pebbles: no scrub out of a lake
+			if (m_lush && !cell[BYTE_GRASS] && TheTerrainLogic && TheTerrainLogic->isUnderwater(site.wx, site.wy)) continue;
 			const Int tile = map->m_tileNdxes[cp.y*m_width+cp.x] >> 2;
 			const Bool arid = scrubGround(cell) || dryGround(cell)
 				|| (tile >= 0 && tile < Int(m_bladeStyles.size()) && m_bladeStyles[tile] == DRY_GRASS);
-			added = addBush(site, arid, lightOn(cellNormal(map,cp.x,cp.y,NORMAL_TO_UP),1.f), m_lush);
+			// Ultra's scrub with no grass under it, its sand, dirt and snow brush among it, is all dry
+			added = addBush(site, arid, lightOn(cellNormal(map,cp.x,cp.y,NORMAL_TO_UP),1.f), m_lush,
+				m_lush && !cell[BYTE_GRASS]);
 			break;
 		}
 		case PIECE_LITTER: {
@@ -2177,8 +2210,8 @@ void W3DGrassBuffer::drawGrass(CameraClass *camera, Int contentVersion, const Ma
 	camera->Get_View_Plane(lo,hi);
 	const Real span = distance*(hi.Y-lo.Y);
 	GrassDetail::DenseLevel lod(span, m_lush);
+	const Real detail = 1.f-GrassDetail::fade((span-150.f)/(280.f*(m_lush ? LUSH_LEAF_REACH : 1.f)));
 	if (withProps) {
-		const Real detail = 1.f-GrassDetail::fade((span-150.f)/280.f);
 		drawChunks(camera, world, focus, PROPS, deadline, lod, detail);
 	}
 	if (blades && m_white && m_tufts) {
@@ -2192,7 +2225,7 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 {
 	const Bool field = layer == FIELD_GRASS;
 	const Bool blades = layer != PROPS;
-	const Int cells = field ? GrassDetail::PATCH_CELLS : blades ? BLADE_CELLS : CHUNK_CELLS;
+	const Int cells = field ? GrassDetail::PATCH_CELLS : blades ? BLADE_CELLS : m_chunkCells;
 	const Int across = (m_width + cells - 1) / cells, down = (m_height + cells - 1) / cells;
 	auto bake = [&](Slot &slot, Int key) {
 		if (blades) buildBlades(slot, key, field);
@@ -2216,7 +2249,8 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 				// Include leaning tips, terrain subdivision and the blade height.
 				const Real half = chunkWorld*.5f;
 				const AABoxClass box(Vector3(x0+half, y0+half, (patch.low+patch.high)*.5f+5.f),
-					Vector3(half+9.f, half+9.f, (patch.high-patch.low)*.5f+10.f*(m_lush ? LUSH_GRASS_HEIGHT : 1.f)));
+					Vector3(half+9.f*(m_lush ? LUSH_GRASS_HEIGHT : 1.f), half+9.f*(m_lush ? LUSH_GRASS_HEIGHT : 1.f),
+						(patch.high-patch.low)*.5f+10.f*(m_lush ? LUSH_GRASS_HEIGHT : 1.f)));
 				if (camera->Cull_Box(box)) continue;
 				eligible += patch.cells;
 			} else if ((m_replacedTufts && !m_propChunks[key]) || camera->Cull_Box(chunkBox(key))) continue;
@@ -2237,7 +2271,7 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 		return a.dist != b.dist ? a.dist < b.dist : a.key < b.key;
 	});
 	Slot *slots = field ? m_fieldSlots : blades ? m_bladeSlots : m_slots.data();
-	const Int capacity = field ? FIELD_SLOTS : blades ? BLADE_SLOTS : Int(m_slots.size());
+	const Int capacity = field ? FIELD_SLOTS : blades ? lod.slots : Int(m_slots.size());
 	const Int numNear = min(Int(m_visible.size()),capacity);
 
 	// Claim every resident, visible chunk before recycling any slot. A new
@@ -2261,7 +2295,10 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 	Int drawn = 0;
 	Int builds = 0;
 	Int wantedThin = 0;
-	const Int guaranteed = blades ? 1 : BUILDS_PER_FRAME;
+	// Ultra's chunks are a quarter the area and its blade slots twice as many: as many more a frame
+	// keeps a light change crossing the screen as fast as on High
+	const Int lushShare = (CHUNK_CELLS / m_chunkCells) * (CHUNK_CELLS / m_chunkCells);
+	const Int guaranteed = blades ? (m_lush ? 2 : 1) : BUILDS_PER_FRAME * lushShare;
 	auto mayBuild = [&]() {
 		return builds < guaranteed || Clock_Ticks() < deadline;
 	};
@@ -2402,10 +2439,10 @@ Coord3D W3DGrassBuffer::drawFocus(CameraClass *camera) const
 //-------------------------------------------------------------------------------------------------
 AABoxClass W3DGrassBuffer::chunkBox(Int key) const
 {
-	const Real chunkWorld = CHUNK_CELLS * MAP_XY_FACTOR;
+	const Real chunkWorld = m_chunkCells * MAP_XY_FACTOR;
 	const Real origin = -m_border * MAP_XY_FACTOR;
 	const Real x0 = origin + (key % m_chunksX) * chunkWorld, y0 = origin + (key / m_chunksX) * chunkWorld;
-	const Real reach = BIG_MESH_REACH;
+	const Real reach = m_lush ? LUSH_MESH_REACH : BIG_MESH_REACH;
 	const Real minZ = m_terrain->getMinHeight(), maxZ = m_terrain->getMaxHeight() + FIR_HEIGHT * 1.5f;
 	return AABoxClass(Vector3(x0 + chunkWorld * 0.5f, y0 + chunkWorld * 0.5f, (minZ + maxZ) * 0.5f),
 		Vector3(chunkWorld * 0.5f + reach, chunkWorld * 0.5f + reach, (maxZ - minZ) * 0.5f + 1.0f));

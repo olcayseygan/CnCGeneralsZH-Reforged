@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Easy to Hard computers no longer give up on their general's own units for good
+
+Every computer works out which units are its general's own and leans its attacks toward them. From Brutal up it also learns: one of those units that keeps dying without a trade falls out of favour, and time brings it back. Below Brutal only the first half ran. A Medium or Hard computer that lost a few signature units in one bad fight stopped favouring them for the rest of the match, sometimes from the seventh minute. In 18 matches against a walled-in player at Medium and Hard that happened in 11, and not one of them ever took the units back. Easy, Medium and Hard now keep their general's units in favour all match, as their plan always meant; Brutal and above still learn and forgive. On the same 18 matches the computer wins as often as before against the wall, 1 in 9 at Medium and 5 in 9 at Hard.
+
+Computer replays recorded before this change no longer play back.
+
 ## Fearless AI: every computer comes at you with everything, all match
 
 The computer plays carefully. It gathers a wave before it leaves, waits at the edge of your guns until the odds look right, pulls hurt units back, and keeps a guard at home. Against a player who wants a brawl that reads as a bot sitting on its army. The skirmish, LAN and online rooms now have a Fearless AI box beside AI Bonus Income and AI Surrender. With it ticked, every computer in the match holds nothing back: each unit goes the moment it leaves the factory, from home straight at your base, and once out on the map at the nearest thing of yours it can hit, then the next. Nothing retreats and nothing waits for company. The only guard left is whatever happens to be home when you walk in, and it rejoins the push once you are gone. Workers, scouts and jets keep their jobs.

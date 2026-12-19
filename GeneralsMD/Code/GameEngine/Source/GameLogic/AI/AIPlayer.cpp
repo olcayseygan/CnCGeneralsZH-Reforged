@@ -4715,7 +4715,7 @@ void AIPlayer::logEngage( const char *cause, const std::vector<Object *> &units 
 
 /** How the doctrine's trust in a signature unit moves: times DECAY for each one lost without a trade, never
 	* under FLOOR, RECOVER back a spend pass (10 s, so from the floor to whole in about four minutes), and
-	* under ACTIVE the unit is not favoured at all. */
+	* under ACTIVE the unit is not favoured at all.  From Brutal up; below it trust stays whole (onUnitLost). */
 static const Real DOCTRINE_TRUST_DECAY = 0.85f;
 static const Real DOCTRINE_TRUST_FLOOR = 0.2f;
 static const Real DOCTRINE_TRUST_RECOVER = 0.03f;
@@ -4809,8 +4809,10 @@ void AIPlayer::onUnitLost( const Object *obj )
 	}
 	// a signature unit that died with no experience past what it left the factory with did nothing for
 	// its price: the doctrine trusts that unit less until time brings it back (trainDoctrine).  Not one
-	// that blew itself up, a bomb truck's trade comes after it is gone
-	AIDoctrineUnit *signature = runsOwnAI() && killer != obj ? findDoctrine( obj->getTemplate() ) : NULL;
+	// that blew itself up, a bomb truck's trade comes after it is gone.  Only from Brutal up, the rungs that buy
+	// the signature units and win the trust back (trainDoctrine): below it nothing ever raised it again, and the
+	// Demolitions seats under Brutal in a 7v1 sat at the floor from minute 8 to the end, their signature units dropped
+	AIDoctrineUnit *signature = runsOwnAI() && killer != obj && m_rating >= AI_RATING_BRUTAL ? findDoctrine( obj->getTemplate() ) : NULL;
 	const ExperienceTracker *experience = obj->getExperienceTracker();
 	if( signature && experience &&
 			experience->getCurrentExperience() <= obj->getTemplate()->getExperienceRequired( experience->getVeterancyLevel() ) )

@@ -1095,7 +1095,7 @@ protected:
 		* wave held, no retreat, no wait at the guns, and every fighter not already fighting sent at the enemy. */
 	Bool fearlessHere(void);
 	void fearlessPush(void);											///< the wave tick's whole job under Fearless AI
-	Bool fearlessSearchSpot(Player *enemy, const Coord3D *enemyAt, Coord3D *spot, Object **building = NULL) const;	///< where a fearless unit with nothing to hit looks next
+	Bool fearlessSearchSpot(Player *enemy, const Coord3D *enemyAt, Coord3D *spot, Object **building = NULL, Bool pastBuildings = FALSE) const;	///< where a fearless unit with nothing to hit looks next; pastBuildings skips the known buildings, for a unit that cannot hurt them
 	Bool fearlessKnowsWhere(Player *enemy) const;	///< a building of his known, or a unit of his on the ledger
 	Bool findsHiddenBuildings(const Object *obj) const;	///< a detector that sees camouflaged buildings, not a scout
 	void buyHiddenBuildingFinder(void);					///< the cheapest such detector, when none stands or is on order

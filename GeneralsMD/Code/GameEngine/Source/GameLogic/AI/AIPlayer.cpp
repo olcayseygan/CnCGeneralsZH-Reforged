@@ -18247,6 +18247,10 @@ void AIPlayer::fearlessPush( void )
 	Coord3D searchAt;
 	searchAt.zero();
 	Object *searchBuilding = NULL;
+	Int pastBuildings = -1;		// the search's next step past the known buildings, for a unit that cannot hurt the one picked
+	Coord3D pastAt;
+	pastAt.zero();
+	Int cannotHit = 0;
 	std::vector<Object *> spotters;		// unarmed detectors, which go only with a search
 	for( std::vector<Object *>::const_iterator o = owned.begin(); o != owned.end(); ++o )
 	{
@@ -18301,15 +18305,27 @@ void AIPlayer::fearlessPush( void )
 			search = fearlessSearchSpot( enemy, enemyKnown ? &enemyAt : NULL, &searchAt, &searchBuilding ) ? 1 : 0;
 		if( search == 0 )
 			continue;
-		if( searchBuilding && obj->getAbleToAttackSpecificObject( ATTACK_NEW_TARGET, searchBuilding, CMD_FROM_AI ) >= ATTACKRESULT_POSSIBLE_AFTER_MOVING )
+		const Coord3D *goal = &searchAt;
+		if( searchBuilding )
 		{
-			obj->getAI()->aiAttackObject( searchBuilding, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
-			++searchers;
-			continue;
+			if( obj->getAbleToAttackSpecificObject( ATTACK_NEW_TARGET, searchBuilding, CMD_FROM_AI ) >= ATTACKRESULT_POSSIBLE_AFTER_MOVING )
+			{
+				obj->getAI()->aiAttackObject( searchBuilding, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+				++searchers;
+				continue;
+			}
+			// one that cannot hurt it (anti-air only, a gun that never takes a building, nothing to shoot) walked up
+			// to it and stood there for the rest of the match; it takes the search's next step instead
+			if( pastBuildings < 0 )
+				pastBuildings = fearlessSearchSpot( enemy, enemyKnown ? &enemyAt : NULL, &pastAt, NULL, TRUE ) ? 1 : 0;
+			if( pastBuildings == 0 )
+				continue;
+			goal = &pastAt;
+			++cannotHit;
 		}
-		if( sqr( obj->getPosition()->x - searchAt.x ) + sqr( obj->getPosition()->y - searchAt.y ) < sqr( FEARLESS_SEARCH_ARRIVED ) )
+		if( sqr( obj->getPosition()->x - goal->x ) + sqr( obj->getPosition()->y - goal->y ) < sqr( FEARLESS_SEARCH_ARRIVED ) )
 			continue;
-		obj->getAI()->aiAttackMoveToPosition( &searchAt, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+		obj->getAI()->aiAttackMoveToPosition( goal, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
 		++searchers;
 	}
 	// a search takes the detectors along: a camouflaged building is not there to anyone else, and when none stands
@@ -18334,8 +18350,8 @@ void AIPlayer::fearlessPush( void )
 			m_firstWaveFrame = now;
 		++m_personaWaves;
 	}
-	DEBUG_LOG(("AI FEARLESS frame %d player %d sends %d hunting and %d at his base, %d at the intruder, %d of them off guard, %d searching at (%.0f,%.0f), %d detectors\n",
-		now, m_player->getPlayerIndex(), hunters, marchers, defenders, offGuard, searchers, searchAt.x, searchAt.y, detectors));
+	DEBUG_LOG(("AI FEARLESS frame %d player %d sends %d hunting and %d at his base, %d at the intruder, %d of them off guard, %d searching at (%.0f,%.0f), %d detectors, %d that cannot hurt the building on to (%.0f,%.0f)\n",
+		now, m_player->getPlayerIndex(), hunters, marchers, defenders, offGuard, searchers, searchAt.x, searchAt.y, detectors, cannotHit, pastAt.x, pastAt.y));
 }
 
 /** Whether a unit sees through a camouflaged building: a stealth detector switched on from the factory that is
@@ -18417,8 +18433,9 @@ Bool AIPlayer::fearlessKnowsWhere( Player *enemy ) const
 	* his start, handed back in building too; else the newest place his units were seen that nobody has looked at
 	* since; else his start while it is out of sight; else a sweep: eight spots on a ring round his start at one base
 	* radius and eight at two, then every supply pile out of our base, nearest his start first, one spot each
-	* FEARLESS_SEARCH_LEG_SECONDS in turn.  The sweep keeps no state: the spot is the frame's. */
-Bool AIPlayer::fearlessSearchSpot( Player *enemy, const Coord3D *enemyAt, Coord3D *spot, Object **building ) const
+	* FEARLESS_SEARCH_LEG_SECONDS in turn.  The sweep keeps no state: the spot is the frame's.  pastBuildings starts at
+	* the sightings, for a unit that cannot hurt the building. */
+Bool AIPlayer::fearlessSearchSpot( Player *enemy, const Coord3D *enemyAt, Coord3D *spot, Object **building, Bool pastBuildings ) const
 {
 	if( building )
 		*building = NULL;
@@ -18426,7 +18443,7 @@ Bool AIPlayer::fearlessSearchSpot( Player *enemy, const Coord3D *enemyAt, Coord3
 		return FALSE;
 	const Int me = m_player->getPlayerIndex();
 	const Coord3D *centre = enemyAt ? enemyAt : &m_baseCenter;
-	Object *known = nearestKnownBuilding( enemy, me, centre );
+	Object *known = pastBuildings ? NULL : nearestKnownBuilding( enemy, me, centre );
 	if( known )
 	{
 		*spot = *known->getPosition();

@@ -18405,12 +18405,28 @@ TOOLTIP:FullDetailAtDistance
 "Les unités et bâtiments refaits passent à des versions plus légères quand ils deviennent petits à l'écran. Cochez pour les dessiner tous en plein détail, quelle que soit la distance de la caméra, au prix d'images par seconde dans les grandes batailles. S'applique quand vous cliquez sur Accepter."
 END
 
-GUI:GroundFoliage
+GUI:FoliageQuality
 "Végétation"
 END
 
-TOOLTIP:GroundFoliage
-"Herbe, buissons, fougères et pierres poussent sur le sol et ondulent dans la brise avec les arbres. Purement visuel : les unités passent au travers. Direct3D 11 seulement, et désactivé avec le Rendu classique. S'applique quand vous cliquez sur Accepter."
+GUI:FoliageQuality0
+"Désactivée"
+END
+
+GUI:FoliageQuality1
+"Basse"
+END
+
+GUI:FoliageQuality2
+"Moyenne"
+END
+
+GUI:FoliageQuality3
+"Haute"
+END
+
+GUI:FoliageQuality4
+"Ultra"
 END
 
 GUI:GroundMarks

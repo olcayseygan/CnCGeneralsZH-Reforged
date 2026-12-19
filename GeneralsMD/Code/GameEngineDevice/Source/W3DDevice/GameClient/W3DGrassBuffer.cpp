@@ -94,6 +94,16 @@ static_assert(BUSH_VARIANTS == 6 && BUSH_CORNERS == 37, "W3DGrassBuffer::m_bushC
 #define FIR_DARK						0.8f		///< the drooping corners turned away from the sun
 #define FIR_HEIGHT					49.0f		///< at scale one: the retail pines and firs stand 46 to 52
 #define FIR_HEIGHT_SPREAD		0.24f		///< of the piece's scale's spread: 46 to 52 over the scales
+// Foliage Quality's Ultra forest (FoliagePlacement::lushForestChance): the olive whorls taken to a deeper
+// green, mixed heights of 39 to 59 so the canopy breaks up, and no fir within this many cells of the
+// playable map, or the strip nearest the camera stands in front of the units at that edge
+#define FIR_FOREST					Vector3(0.66f, 0.82f, 0.62f)
+#define FIR_FOREST_SPREAD		0.8f
+#define LUSH_FOREST_MARGIN	6
+#define LUSH_GRASS_DENSITY	1.4f		///< Ultra's 3D grass: this many clumps for one
+#define LUSH_GRASS_HEIGHT		1.25f		///< and this much taller
+#define LUSH_MEADOW_FLOWERS	0.62f		///< grass patches past this noise flower on Ultra, about one in five
+#define LUSH_CHUNK_BUSHES		40			///< Ultra's own bushes a chunk: with High's, their leaves still fit 16-bit indices
 #define DEAD_BLEACH					1.3f		///< sun-bleached wood, over the bark painting
 #define TREE_SINK						0.5f		///< a trunk's foot under the ground
 #define BUSH_TINT						0.5f		///< how far a green bush takes the grass's hue under it
@@ -519,8 +529,31 @@ void W3DGrassBuffer::classifyIfWanted(WorldHeightMap *map, const W3DTreeBuffer *
 		classify(map, trees);
 		clearStructures();	// switched on mid-match: what was built since the load
 	}
+	syncLush();
 	// The terrain census also records which chunks need props with 3D grass on.
 	if (TheGlobalData->m_groundFoliage && m_propChunks.empty() && !m_cells.empty()) logCounts();
+}
+
+void W3DGrassBuffer::syncLush(void)
+{
+	if (m_lush == TheGlobalData->m_lushFoliage) return;
+	m_lush = TheGlobalData->m_lushFoliage;
+	// the census again, the draw reading it this frame: the forest fills chunks that held nothing
+	if (!m_propChunks.empty()) logCounts();
+	// the old cover keeps drawing while it rebakes, as a wind change does; a chunk that held nothing
+	// was never baked and is now visited through the census
+	dirtyAll();
+}
+
+Bool W3DGrassBuffer::pieceHere(Int x, Int y, Piece piece, const UnsignedByte *cell) const
+{
+	Bool lush = m_lush;
+	if (lush && piece == PIECE_FIR && (cell[BYTE_KIND] & KIND_BORDER)) {
+		const Int outside = max(max(m_border - x, x - (m_width - 2 - m_border)), max(m_border - y, y - (m_height - 2 - m_border)));
+		lush = outside > LUSH_FOREST_MARGIN;
+	}
+	const Int offset = piece == PIECE_SHRUB ? m_border : 0;
+	return piecePresent(x - offset, y - offset, piece, cell, lush);
 }
 
 void W3DGrassBuffer::takeGrid(const W3DGrassBuffer &from)
@@ -947,8 +980,7 @@ void W3DGrassBuffer::logCounts(void)
 				counts[PIECE_TUFT] += tuftPresent(x, y, k, tuftDensity(cell)) ? 1 : 0;
 			}
 			for (Int p = PIECE_SHRUB; p < PIECE_KINDS; p++) {
-				const Int offset = p == PIECE_SHRUB ? m_border : 0;
-				if (piecePresent(x - offset, y - offset, (Piece)p, cell)) {
+				if (pieceHere(x, y, (Piece)p, cell)) {
 					counts[p]++;
 					m_propChunks[(size_t)(y / CHUNK_CELLS) * m_chunksX + x / CHUNK_CELLS] = 1;
 				}
@@ -1276,7 +1308,7 @@ Bool W3DGrassBuffer::addCards(Real x, Real y, Real yaw, Int planes, Real height,
 //-------------------------------------------------------------------------------------------------
 // Shoots use the foliage atlas. Their folded leaf pairs get an independent
 // cutout and are appended only after all permanent geometry fits in the slot.
-Bool W3DGrassBuffer::addBush(const ShrubSite &site, Bool arid, UnsignedInt light)
+Bool W3DGrassBuffer::addBush(const ShrubSite &site, Bool arid, UnsignedInt light, Bool lush)
 {
 	using namespace ShrubArt;
 	if (m_vertices.size()+maxShoots*bodyVertices > MAX_CHUNK_VERTICES ||
@@ -1312,7 +1344,7 @@ Bool W3DGrassBuffer::addBush(const ShrubSite &site, Bool arid, UnsignedInt light
 	Sink body{m_vertices,m_indices,sway,light,false};
 	Sink leaves{m_leafVertices,m_indices,sway,light,true};
 	grow(body,leaves,m_leafStarts,site,GrassArt::Vec{site.wx,site.wy,0},arid,
-		[this](float x,float y) { return m_terrain->getDrawnHeight(x,y); });
+		[this](float x,float y) { return m_terrain->getDrawnHeight(x,y); },lush);
 	return TRUE;
 }
 
@@ -1645,11 +1677,11 @@ void W3DGrassBuffer::buildBlades(Slot &slot, Int key, Bool field)
 			c.light = lightOn(cellNormal(map, x, y, NORMAL_TO_UP), 1.0f);
 			c.canopy = cell[BYTE_CANOPY] >= 3 ? 0.4f : cell[BYTE_CANOPY] == 2 ? 0.7f : 1.0f;
 			c.bushRadius = 0;
-			if (m_bladesWithProps && piecePresent(x-m_border, y-m_border, PIECE_SHRUB, cell)) {
+			if (m_bladesWithProps && pieceHere(x, y, PIECE_SHRUB, cell)) {
 				const ShrubSite site(x-m_border,y-m_border,cell);
 				c.bushU = site.tuft.fx;
 				c.bushV = site.tuft.fy;
-				c.bushRadius = site.radius() / MAP_XY_FACTOR;
+				c.bushRadius = site.radius() * (m_lush ? ShrubArt::lushSize : 1.0f) / MAP_XY_FACTOR;
 			}
 			for (Int layer = 0; layer < 3; ++layer) {
 				GrassPaint &paint = c.paint[layer];
@@ -1692,13 +1724,16 @@ void W3DGrassBuffer::buildBlades(Slot &slot, Int key, Bool field)
 			const Real u = site.u, v = site.v;
 			const GrassPaint *p = c.paint;
 			const BladeBlend blend(bladeAlpha(p[1].alpha, p[1].flip, u, v), bladeAlpha(p[2].alpha, p[2].flip, u, v));
-			const BladeStyle kind = p[blend.pick(random(115))].style;
+			BladeStyle kind = p[blend.pick(random(115))].style;
 			if (!kind) continue;
-			const auto &shape = GrassArt::styles[kind];
 			const Real x = (c.x - m_border + u) * MAP_XY_FACTOR, y = (c.y - m_border + v) * MAP_XY_FACTOR;
+			// Ultra's green grass flowers in drifts
+			if (m_lush && kind != DRY_GRASS && grassPatch(x/45, y/45, 106) > LUSH_MEADOW_FLOWERS) kind = FLOWERS;
+			const auto &shape = GrassArt::styles[kind];
 			const Real patch = grassPatch(x/14, y/14, 92);
 			Real density = shape.density * c.canopy;
 			if (kind == DRY_GRASS || kind == WOODLAND) density *= .50f + .80f * smoothGrass((patch-.2f)*1.8f);
+			if (m_lush) density *= LUSH_GRASS_DENSITY;
 			if (random(33) >= density) continue;
 
 			Real edge = smoothGrass(blend.cover(p[0].style, p[1].style, p[2].style) * 1.65f);
@@ -1708,7 +1743,7 @@ void W3DGrassBuffer::buildBlades(Slot &slot, Int key, Bool field)
 			}
 			if (edge < .08f) continue;
 			const Real height = (kind == TURF ? 2.3f + 1.4f*patch : 1.1f + 1.8f*patch)
-				* shape.height * (.76f + .48f*random(34)) * edge;
+				* shape.height * (.76f + .48f*random(34)) * edge * (m_lush ? LUSH_GRASS_HEIGHT : 1.0f);
 			// The shader uses the fractional part to damp the sway of shorter, stiffer blades.
 			const Real sway = (Real)swayType(x, y, m_swayDirX, m_swayDirY, GUST_WAVE)
 				+ (kind == TURF || kind == WOODLAND ? .09f : kind == DRY_GRASS ? .05f : 0.0f);
@@ -1865,7 +1900,7 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 			}
 			for (Int p = PIECE_SHRUB; p < PIECE_KINDS; p++) {
 				const Int offset = p == PIECE_SHRUB ? m_border : 0;
-				if (piecePresent(x - offset, y - offset, (Piece)p, cell)) {
+				if (pieceHere(x, y, (Piece)p, cell)) {
 					cp.rank = placeTuft(x - offset, y - offset, pieceSlot((Piece)p)).rank;
 					cp.piece = (UnsignedByte)p;
 					cp.k = 0;
@@ -1892,6 +1927,7 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 	WorldHeightMap *map = m_terrain->getMap();
 	m_vertices.clear();
 	m_indices.clear();
+	Int lushBushes = 0;
 	for (size_t n = 0; n < m_scratch.size(); n++) {
 		const ChunkPiece &cp = m_scratch[n];
 		const UnsignedByte *cell = &m_cells[((size_t)cp.y * m_width + cp.x) * CELL_BYTES];
@@ -1961,11 +1997,15 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 				}
 				break;
 			}
+			// a leafed bush costs about 1100 indices: Ultra's own bushes stop where the chunk's leaves would
+			// no longer fit, and High's always stay
+			if (m_lush && !piecePresent(cp.x-m_border, cp.y-m_border, PIECE_SHRUB, cell)
+				&& ++lushBushes > LUSH_CHUNK_BUSHES) continue;
 			const ShrubSite site(cp.x-m_border,cp.y-m_border,cell);
 			const Int tile = map->m_tileNdxes[cp.y*m_width+cp.x] >> 2;
 			const Bool arid = scrubGround(cell) || dryGround(cell)
 				|| (tile >= 0 && tile < Int(m_bladeStyles.size()) && m_bladeStyles[tile] == DRY_GRASS);
-			added = addBush(site, arid, lightOn(cellNormal(map,cp.x,cp.y,NORMAL_TO_UP),1.f));
+			added = addBush(site, arid, lightOn(cellNormal(map,cp.x,cp.y,NORMAL_TO_UP),1.f), m_lush);
 			break;
 		}
 		case PIECE_LITTER: {
@@ -1979,11 +2019,14 @@ void W3DGrassBuffer::buildChunk(Slot &slot, Int key)
 			added = addTreeMesh(m_deadTrees[variant % DEAD_TREE_VARIANTS], wx, wy, t.yaw * 4.0f, DEAD_TREE_HEIGHT * t.scale,
 				Vector3(DEAD_BLEACH, DEAD_BLEACH, DEAD_BLEACH), Vector3(DEAD_BLEACH, DEAD_BLEACH, DEAD_BLEACH), ROCK_DARK);
 			break;
-		case PIECE_FIR:
+		case PIECE_FIR: {
+			// a fir off snow is the Ultra forest's
+			const Bool forest = cellBare(cell) != BARE_SNOW;
 			added = addTreeMesh(m_firs[variant % FIR_VARIANTS], wx, wy, t.yaw * 4.0f,
-				FIR_HEIGHT * (1.0f + FIR_HEIGHT_SPREAD * (t.scale - 1.0f)),
-				whiteGround(cell) ? FIR_FROSTED : Vector3(1.0f, 1.0f, 1.0f), FIR_WOOD, FIR_DARK);
+				FIR_HEIGHT * (1.0f + (forest ? FIR_FOREST_SPREAD : FIR_HEIGHT_SPREAD) * (t.scale - 1.0f)),
+				whiteGround(cell) ? FIR_FROSTED : forest ? FIR_FOREST : Vector3(1.0f, 1.0f, 1.0f), FIR_WOOD, FIR_DARK);
 			break;
+		}
 		case PIECE_LOG:
 			added = addFlat(wx, wy, t.yaw * 4.0f, LOG_HALF * t.scale, ATLAS_LOG, lightOn(cellNormal(map, cp.x, cp.y, 0.0f), 1.0f));
 			break;
@@ -2085,6 +2128,7 @@ void W3DGrassBuffer::drawGrass(CameraClass *camera, Int contentVersion, const Ma
 	if (!foliage && !blades) return;
 	if (!makeDeviceObjects(foliage, blades)) return;
 
+	syncLush();
 	// A live switch must never show both sets of grass, even while the cache is filling.
 	const Bool replace = TheGlobalData->m_enhancedGrass && (!blades || (m_white && m_tufts));
 	if (m_replacedTufts != replace) {
@@ -2132,7 +2176,7 @@ void W3DGrassBuffer::drawGrass(CameraClass *camera, Int contentVersion, const Ma
 	Vector2 lo, hi;
 	camera->Get_View_Plane(lo,hi);
 	const Real span = distance*(hi.Y-lo.Y);
-	GrassDetail::DenseLevel lod(span);
+	GrassDetail::DenseLevel lod(span, m_lush);
 	if (withProps) {
 		const Real detail = 1.f-GrassDetail::fade((span-150.f)/280.f);
 		drawChunks(camera, world, focus, PROPS, deadline, lod, detail);
@@ -2172,7 +2216,7 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 				// Include leaning tips, terrain subdivision and the blade height.
 				const Real half = chunkWorld*.5f;
 				const AABoxClass box(Vector3(x0+half, y0+half, (patch.low+patch.high)*.5f+5.f),
-					Vector3(half+9.f, half+9.f, (patch.high-patch.low)*.5f+10.f));
+					Vector3(half+9.f, half+9.f, (patch.high-patch.low)*.5f+10.f*(m_lush ? LUSH_GRASS_HEIGHT : 1.f)));
 				if (camera->Cull_Box(box)) continue;
 				eligible += patch.cells;
 			} else if ((m_replacedTufts && !m_propChunks[key]) || camera->Cull_Box(chunkBox(key))) continue;

@@ -76,7 +76,7 @@ void spray(Mesh& mesh,Mesh& leaves,std::vector<unsigned>& leafStarts,Vec root,Ve
         mesh.point(shape(t)+side,leafTile,.5f,.5f,bark,bend*t*t,phase);
         if (segment) mesh.quad(n-2,n-1,n+1,n);
     }
-    const Vec leaf=dry ? Vec{.58f,.445f,.20f} : Vec{.33f,.468f,.156f};
+    const Vec leaf=dry ? Vec{.58f,.445f,.20f} : tile==ATLAS_SHRUB_BLOOM ? Vec{.66f,.55f,.80f} : Vec{.33f,.468f,.156f};
     for (int k=0;k<8;++k) {
         const auto roll=[&](int salt){return randomAt(int(seed&65535),k,salt);};
         const float t=.44f+.079f*k;
@@ -96,15 +96,21 @@ void spray(Mesh& mesh,Mesh& leaves,std::vector<unsigned>& leafStarts,Vec root,Ve
     }
 }
 
+// Reforged: lush (Foliage Quality's Ultra) turns most green bushes of a flowering patch, about a fifth
+// of the ground in drifts some hundred units across, into lavender-like ones.
+// Its bushes also grow a third larger, so they read as thickets from the game's own camera height.
+constexpr float bloomPatch=.62f, bloomShare=.8f, lushSize=1.35f;
+
 template<class Mesh, class Vec, class Height>
 void grow(Mesh& mesh,Mesh& leaves,std::vector<unsigned>& leafStarts,const ShrubSite& site,
-          Vec origin,bool arid,Height ground) {
+          Vec origin,bool arid,Height ground,bool lush=false) {
     const int tx=site.x,ty=site.y;
     const float wx=site.wx,wy=site.wy,tree=site.tree;
     const auto pick=[&](int key){ return site.pick(key); };
     const bool dry=site.dry(arid);
-    const bool berries=!dry && !arid && pick(2)<.11f;
-    const float radius=site.radius();
+    const bool bloom=lush && !dry && !arid && shrubNoise(wx/110,wy/110,627)>bloomPatch && pick(8)<bloomShare;
+    const bool berries=!dry && !arid && !bloom && pick(2)<.11f;
+    const float radius=site.radius()*(lush ? lushSize : 1.f);
     const float height=radius*(1.05f+.60f*pick(4))*(dry ? .88f : 1.f);
     const float phase=Tau*(wx*.94f+wy*.342f)/220;
     const float yaw=site.tuft.yaw*4;
@@ -121,7 +127,7 @@ void grow(Mesh& mesh,Mesh& leaves,std::vector<unsigned>& leafStarts,const ShrubS
         const float width=radius*(.45f+.26f*pick(seed+3));
         Vec p=origin+dir*(radius*.19f*reach);
         p.z=ground(p.x,p.y)-.22f;
-        const int tile=dry ? ATLAS_SHRUB_SCRUB :
+        const int tile=dry ? ATLAS_SHRUB_SCRUB : bloom ? ATLAS_SHRUB_BLOOM :
             berries && k<2 ? ATLAS_SHRUB_BERRY : ATLAS_SHRUB_LEAFY;
         spray(mesh,leaves,leafStarts,p,dir,radius*reach,h,width,pick(seed+4)-.5f,tile,
               tint*(.91f+.19f*pick(seed+5)),phase+.28f*pick(seed+6),hash(tx,ty,seed+7));

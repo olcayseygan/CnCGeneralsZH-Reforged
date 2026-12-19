@@ -27029,46 +27029,52 @@ TEST(aircraft_altitude_lines_are_a_check_box_that_starts_on)
 	delete scratch;
 }
 
-TEST(vegetation_layers_are_independent_live_options)
+TEST(foliage_quality_steps_stack_and_old_boxes_carry_over)
 {
-	const OptionDef *grass = findOptionDef( "EnhancedGrass" );
-	const OptionDef *trees = findOptionDef( "EnhancedTrees" );
-	const OptionDef *leaves = findOptionDef( "LeafLightingMotion" );
-	const OptionDef *props = findOptionDef( "GroundFoliage" );
-	CHECK( grass && trees && leaves && props );
-	if( !grass || !trees || !leaves || !props ) return;
-	CHECK_EQ( (Int)grass->kind, (Int)OPTION_BOOL );
-	CHECK_EQ( (Int)grass->apply, (Int)APPLY_LIVE );
-	CHECK_STR( grass->widgetName, "OptionsMenu.wnd:CheckEnhancedGrass" );
-	CHECK_EQ( (Int)trees->kind, (Int)OPTION_BOOL );
-	CHECK_EQ( (Int)trees->apply, (Int)APPLY_LIVE );
-	CHECK_STR( trees->widgetName, "OptionsMenu.wnd:CheckEnhancedTrees" );
-	CHECK_EQ( (Int)leaves->kind, (Int)OPTION_BOOL );
-	CHECK_EQ( (Int)leaves->apply, (Int)APPLY_LIVE );
-	CHECK_STR( leaves->widgetName, "OptionsMenu.wnd:CheckLeafLightingMotion" );
+	const OptionDef *foliage = findOptionDef( "FoliageQuality" );
+	CHECK( foliage != NULL );
+	if( foliage == NULL ) return;
+	CHECK_EQ( (Int)foliage->kind, (Int)OPTION_ENUM );
+	CHECK_EQ( (Int)foliage->apply, (Int)APPLY_LIVE );
+	CHECK_STR( foliage->widgetName, "OptionsMenu.wnd:ComboBoxFoliageQuality" );
+	CHECK_EQ( foliage->hi, FOLIAGE_QUALITY_COUNT - 1 );
 
 	GlobalData *saved = TheWritableGlobalData;
 	TheWritableGlobalData = NEW GlobalData;
-	CHECK_EQ( trees->get(), 0 );
-	CHECK_EQ( leaves->get(), 0 );
-	for( Int state = 0; state < 16; ++state )
+	const GlobalData *data = TheWritableGlobalData;
+	CHECK_EQ( foliage->get(), FOLIAGE_QUALITY_OFF );
+	for( Int step = FOLIAGE_QUALITY_OFF; step < FOLIAGE_QUALITY_COUNT; ++step )
 	{
 		UserPreferences pref;
-		props->set( state & 1 );
-		grass->set( (state >> 1) & 1 );
-		trees->set( (state >> 2) & 1 );
-		leaves->set( state >> 3 );
+		foliage->set( step );
+		CHECK_EQ( (Int)data->m_groundFoliage, step >= FOLIAGE_QUALITY_LOW ? 1 : 0 );
+		CHECK_EQ( (Int)data->m_enhancedGrass, step >= FOLIAGE_QUALITY_MEDIUM ? 1 : 0 );
+		CHECK_EQ( (Int)data->m_enhancedTrees, step >= FOLIAGE_QUALITY_HIGH ? 1 : 0 );
+		CHECK_EQ( (Int)data->m_leafLightingMotion, step >= FOLIAGE_QUALITY_HIGH ? 1 : 0 );
+		CHECK_EQ( (Int)data->m_lushFoliage, step >= FOLIAGE_QUALITY_ULTRA ? 1 : 0 );
 		saveOptionsToPreferences( pref );
-		grass->set( 0 );
-		trees->set( 0 );
-		leaves->set( 0 );
-		props->set( 0 );
+		foliage->set( FOLIAGE_QUALITY_OFF );
 		loadOptionsFromPreferences( pref );
-		CHECK_EQ( grass->get(), (state >> 1) & 1 );
-		CHECK_EQ( trees->get(), (state >> 2) & 1 );
-		CHECK_EQ( leaves->get(), state >> 3 );
-		CHECK_EQ( props->get(), state & 1 );
+		CHECK_EQ( foliage->get(), step );
 	}
+
+	// an Options.ini from before the step: the boxes it ticked, in order, are the step; all four is High
+	static const char *const boxes[] = { "GroundFoliage", "EnhancedGrass", "LeafLightingMotion" };
+	for( Int ticked = 0; ticked <= 3; ++ticked )
+	{
+		UserPreferences pref;
+		for( Int box = 0; box < 3; ++box )
+			pref[ AsciiString( boxes[ box ] ) ] = box < ticked ? "yes" : "no";
+		pref[ AsciiString( "EnhancedTrees" ) ] = ticked == 3 ? "yes" : "no";
+		foliage->set( FOLIAGE_QUALITY_ULTRA );
+		loadOptionsFromPreferences( pref );
+		CHECK_EQ( foliage->get(), ticked );
+	}
+	// a file with neither leaves the step alone
+	UserPreferences none;
+	foliage->set( FOLIAGE_QUALITY_MEDIUM );
+	loadOptionsFromPreferences( none );
+	CHECK_EQ( foliage->get(), FOLIAGE_QUALITY_MEDIUM );
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;
 }
@@ -27158,8 +27164,7 @@ TEST(graphics_quality_slider_only_ever_turns_settings_up)
 	// the looks of 2026-10-31 rise above High, which stays the picture the Classic box's untick gives,
 	// and every one is on at Ultra and a fork's row, so a Classic page keeps them off
 	static const char *const aboveHigh[] = { "CheckInternalHdr", "CheckHemiAmbient", "CheckGroundMarks", "CheckStructureCollapse",
-		"CheckWaterSplashes", "CheckAtmosphere", "CheckAmbientOcclusion", "CheckFirelight", "CheckWeather", "CheckHeatHaze", "CheckGroundFoliage",
-		"CheckEnhancedGrass", "CheckEnhancedTrees", "CheckLeafLightingMotion" };
+		"CheckWaterSplashes", "CheckAtmosphere", "CheckAmbientOcclusion", "CheckFirelight", "CheckWeather", "CheckHeatHaze" };
 	for( Int i = 0; i < (Int)( sizeof( aboveHigh ) / sizeof( aboveHigh[ 0 ] ) ); ++i )
 	{
 		const GraphicsQualityRow *look = findGraphicsQualityRow( aboveHigh[ i ] );
@@ -27167,6 +27172,15 @@ TEST(graphics_quality_slider_only_ever_turns_settings_up)
 		CHECK_EQ( look->values[ TheGraphicsQualityAnchors[ STATIC_GAME_LOD_HIGH ] ], 0 );
 		CHECK_EQ( look->values[ TheGraphicsQualityAnchors[ STATIC_GAME_LOD_ULTRA ] ], 1 );
 		CHECK( graphicsQualityRowIsReforged( *look ) );
+	}
+	// Foliage Quality the same, with its own Ultra at Ultra
+	const GraphicsQualityRow *foliage = findGraphicsQualityRow( "ComboBoxFoliageQuality" );
+	CHECK( foliage != NULL );
+	if( foliage != NULL )
+	{
+		CHECK_EQ( foliage->values[ TheGraphicsQualityAnchors[ STATIC_GAME_LOD_HIGH ] ], FOLIAGE_QUALITY_OFF );
+		CHECK_EQ( foliage->values[ TheGraphicsQualityAnchors[ STATIC_GAME_LOD_ULTRA ] ], FOLIAGE_QUALITY_ULTRA );
+		CHECK( graphicsQualityRowIsReforged( *foliage ) );
 	}
 	// the sun shafts the same, with High (2) at Ultra
 	const GraphicsQualityRow *shafts = findGraphicsQualityRow( "ComboBoxSunShafts" );
@@ -27235,7 +27249,7 @@ TEST(no_options_file_is_the_classic_game_with_every_added_row_off)
 		"ShadowsForProjectiles", "ShadowsForProps", "ShadowsForParticles", "VolumetricSmokeShadows", "SmokeFireLighting",
 		"DebrisTrails", "MapLight", "TeamGlow", "WaterFoam", "GroundMarks", "Firelight", "HemiAmbient", "AmbientOcclusion",
 		"Weather", "WaterSplashes", "Atmosphere", "StructureCollapse", "InternalHdr", "Smoke", "ParticleBounce",
-		"HeatHaze", "GroundFoliage", "EnhancedGrass", "EnhancedTrees", "LeafLightingMotion", "Ragdoll", "MapAwareWaveHeading", "UnderwaterClarity", "FullDetailAtDistance",
+		"HeatHaze", "FoliageQuality", "Ragdoll", "MapAwareWaveHeading", "UnderwaterClarity", "FullDetailAtDistance",
 		"SunShafts", NULL
 	};
 	for( Int i = 0; off[ i ] != NULL; ++i )

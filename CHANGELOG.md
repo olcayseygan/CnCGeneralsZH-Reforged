@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Foliage Quality, and an Ultra that grows a meadow
+
+Ground Foliage, 3D Grass, Lit Treetops and Leaf Light were four boxes that only made sense ticked in order. They are now one Foliage Quality list in Options: Off, Low (ground cover), Medium (3D grass), High (lit and swaying treetops) and Ultra. Old settings carry over: the step you had ticked up to stays, and all four ticked is High.
+
+Ultra is new. It triples the bushes and adds thickets on open grass, nearly doubles the ferns under trees, grows the bushes a third larger, and keeps the curved 3D grass out to almost twice the distance with twice as many blades. Some meadows flower: drifts of lilac bushes and patches of wildflowers in the grass. Past the edge of the playable map and on a cliff's grassy top, where no unit goes, stands a green fir forest of mixed heights. On Alpine Assault that is 2,500 bushes and 440 firs on High against 10,000 and 930 on Ultra. All of it is drawing only: no unit sees or walks around a bush differently, and games, replays and online matches are the same at every step. The Ultra preset now picks it; High keeps the old look.
+
 ## Computers weigh an army on the same scale in every matchup
 
 The computer turns what each gun does to each kind of target into a price, so it can set its own army against the enemy's and pull a hurt unit out of a fight it is losing. The rate of that exchange came from every unit the two sides could field on paper, the campaign's cutscene copies among them, and America's include a cutscene Humvee with 200,000 health. A Bomb Truck kills it in one blast, so in every match of America against any GLA the scale came out 400 times lower than China against China (1.06 against 426). A GLA army on either side, cutscenes or not, dragged it down to a twentieth, since a Terrorist or Jarmen Kell kills in a single frame and outweighed every tank on the list. The scale now comes only from units a side can actually train, and from the unit in the middle of the list rather than the total, so no suicide bomber sets it. Across all 78 pairings of the twelve armies it now runs from 141 to 693, where it ran from 0.98 to 440; what is left is China's guns costing more for the damage they deal.

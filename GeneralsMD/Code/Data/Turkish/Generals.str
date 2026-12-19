@@ -17076,48 +17076,32 @@ TOOLTIP:SunShafts
 "Alçak güneşin ışığı binaların ve ağaçların arasındaki tozdan şerit şerit süzülür, güneşe doğru hava hafifçe parlar. En çok sabah ve akşam görünür. Yalnızca Direct3D 11 ile, Klasik Grafikler açıkken kapalıdır. Kabul Et'e basınca uygulanır."
 END
 
-GUI:LeafLightingMotion
-"Yaprak Işığı"
+GUI:FoliageQuality
+"Bitki Kalitesi"
 END
 
-TOOLTIP:LeafLightingMotion
-"Yaprakların arasından ışık süzülür. Yapraklar rüzgârda titrer ve renk tonları değişir. Modern grafikler gerekir."
+GUI:FoliageQuality0
+"Kapalı"
 END
 
-OPTIONTIP:LeafLightingMotion
-"Güneş ışığı yapraklardan geçer. Farklı tonlardaki yaprak kümeleri rüzgârda hafifçe kıpırdar."
+GUI:FoliageQuality1
+"Düşük"
 END
 
-GUI:EnhancedTrees
-"Işıklı Ağaçlar"
+GUI:FoliageQuality2
+"Orta"
 END
 
-TOOLTIP:EnhancedTrees
-"Alt dalları gölgeler ve güneşe bakan ağaç tepelerini aydınlatır. MSAA yaprak kenarlarını yumuşatır. Modern grafikler gerektirir."
+GUI:FoliageQuality3
+"Yüksek"
 END
 
-OPTIONTIP:EnhancedTrees
-"Ağaçların renk tonlarını çeşitlendirir ve alt dalları koyulaştırır. 3B çimen ve yer bitki örtüsünden bağımsız çalışır."
+GUI:FoliageQuality4
+"Ultra"
 END
 
-GUI:EnhancedGrass
-"3B Çimen"
-END
-
-TOOLTIP:EnhancedGrass
-"Araziye uygun, rüzgârda sallanan çimenler ekler. Bitki Örtüsü açıkken ot öbeklerinin yerini alır. Modern grafikler ve tam arazi ayrıntısı gerekir."
-END
-
-OPTIONTIP:EnhancedGrass
-"Çimenlerin rengi, boyu ve şekli zeminin dokusuna göre değişir. Birlikler içinden serbestçe geçer."
-END
-
-GUI:GroundFoliage
-"Bitki Örtüsü"
-END
-
-TOOLTIP:GroundFoliage
-"Yerde otlar, çalılar, eğrelti otları ve taşlar biter, ağaçlarla birlikte rüzgârda sallanır. Yalnızca görüntüdür, birlikler içinden geçer. Yalnızca Direct3D 11 ile, Klasik Grafikler açıkken kapalıdır. Kabul Et'e basınca uygulanır."
+TOOLTIP:FoliageQuality
+"Zeminde ne kadar bitki biteceği. Düşük: ot öbekleri, çalılar ve taşlar. Orta: öbeklerin yerine 3B çimen. Yüksek: güneş alan ağaç tepeleri ve ışığı geçiren yapraklar. Ultra: gür çimen ve çalılar, çiçekli kümeler, savaş alanının kenarında ve yamaçlarda orman. Yalnızca görüntüdür, birlikler içinden geçer. Yalnızca Direct3D 11 ile, Klasik Grafikler açıkken kapalıdır. Kabul Et'e basınca uygulanır."
 END
 
 GUI:TerrainRelief
@@ -23027,8 +23011,8 @@ OPTIONTIP:ShowProps
 "Haritadaki ağaçlar ve çalılar. Çatışma ve ağ oyunlarında hep görünürler."
 END
 
-OPTIONTIP:GroundFoliage
-"Çimenli zeminde otlar ve küçük bitkiler biter, rüzgârda sallanır. Yalnızca görüntüdür, birlikler içinden geçer."
+OPTIONTIP:FoliageQuality
+"Çıplak zeminden gür çimene, çiçekli çalılara ve harita kenarındaki ormana kadar. Yalnızca görüntüdür, birlikler içinden geçer."
 END
 
 OPTIONTIP:TerrainRelief

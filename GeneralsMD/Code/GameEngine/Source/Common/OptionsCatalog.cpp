@@ -197,10 +197,28 @@ OPTION_BOOL_ACCESSORS( m_waterFoam )
 OPTION_BOOL_ACCESSORS( m_cleanFftWater )
 OPTION_BOOL_ACCESSORS( m_mapAwareWaveHeading )
 OPTION_BOOL_ACCESSORS( m_underwaterClarity )
-OPTION_BOOL_ACCESSORS( m_groundFoliage )
-OPTION_BOOL_ACCESSORS( m_enhancedGrass )
-OPTION_BOOL_ACCESSORS( m_enhancedTrees )
-OPTION_BOOL_ACCESSORS( m_leafLightingMotion )
+static Int get_foliageQuality( void )
+{
+	const GlobalData *data = TheGlobalData;
+	if( data->m_lushFoliage )
+		return FOLIAGE_QUALITY_ULTRA;
+	if( data->m_leafLightingMotion )
+		return FOLIAGE_QUALITY_HIGH;
+	if( data->m_enhancedGrass )
+		return FOLIAGE_QUALITY_MEDIUM;
+	return data->m_groundFoliage ? FOLIAGE_QUALITY_LOW : FOLIAGE_QUALITY_OFF;
+}
+
+static void set_foliageQuality( Int step )
+{
+	GlobalData *data = TheWritableGlobalData;
+	data->m_groundFoliage = step >= FOLIAGE_QUALITY_LOW;
+	data->m_enhancedGrass = step >= FOLIAGE_QUALITY_MEDIUM;
+	data->m_enhancedTrees = step >= FOLIAGE_QUALITY_HIGH;
+	data->m_leafLightingMotion = step >= FOLIAGE_QUALITY_HIGH;
+	data->m_lushFoliage = step >= FOLIAGE_QUALITY_ULTRA;
+}
+
 OPTION_BOOL_ACCESSORS( m_terrainRelief )
 OPTION_BOOL_ACCESSORS( m_ragdoll )
 OPTION_BOOL_ACCESSORS( m_groundMarks )
@@ -1018,25 +1036,13 @@ const OptionDef TheOptionCatalog[] =
 		OPTION_BOOL, APPLY_LIVE, 0, 1,
 		get_m_waterFoam, set_m_waterFoam },
 
-	// Grass tufts on grass ground, swaying in the map's breeze; the tree pass draws them every frame
-	// and reads this as it does.  Client only.  Off under Classic graphics; under -d3d9 it stays set,
-	// draws nothing, and the menu greys it.  On Options > Display, the Graphics and Effects columns
-	// being full.
-	{ "GroundFoliage",						OPT_WND( "CheckGroundFoliage" ), "GUI:GroundFoliage",
-		OPTION_BOOL, APPLY_LIVE, 0, 1,
-		get_m_groundFoliage, set_m_groundFoliage },
-
-	{ "EnhancedGrass",						OPT_WND( "CheckEnhancedGrass" ), "GUI:EnhancedGrass",
-		OPTION_BOOL, APPLY_LIVE, 0, 1,
-		get_m_enhancedGrass, set_m_enhancedGrass },
-
-	{ "EnhancedTrees",						OPT_WND( "CheckEnhancedTrees" ), "GUI:EnhancedTrees",
-		OPTION_BOOL, APPLY_LIVE, 0, 1,
-		get_m_enhancedTrees, set_m_enhancedTrees },
-
-	{ "LeafLightingMotion",					OPT_WND( "CheckLeafLightingMotion" ), "GUI:LeafLightingMotion",
-		OPTION_BOOL, APPLY_LIVE, 0, 1,
-		get_m_leafLightingMotion, set_m_leafLightingMotion },
+	// The ground's plants, five steps (OptionsCatalog.h, FOLIAGE_QUALITY_*); the tree pass draws them
+	// every frame and reads the step as it does.  Client only.  Off under Classic graphics; under -d3d9
+	// it stays set, draws nothing, and the menu greys it.  A file from before the step holds the four
+	// boxes it replaced (loadOptionsFromPreferences).
+	{ "FoliageQuality",						OPT_WND( "ComboBoxFoliageQuality" ), "GUI:FoliageQuality",
+		OPTION_ENUM, APPLY_LIVE, 0, FOLIAGE_QUALITY_COUNT - 1,
+		get_foliageQuality, set_foliageQuality },
 
 	// The ground's tiles lit by the map's sun as relief made from their own pixels as the map loads,
 	// and the higher texel winning where two textures blend (TERRAIN_RELIEF_SAMPLING).  Read by the
@@ -1244,12 +1250,10 @@ const GraphicsQualityRow TheGraphicsQualityTable[] =
 	{ "CheckStructureCollapse",	0.0f,  {    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    1 } },
 	// 3.395 ms GPU off (3.39 to 3.41), 3.54 on (3.53 to 3.56), median of six interleaved pairs on the
 	// sweep's fight (2026-12-04), so 0.145 written 0.15.  Ultra only, beside the other 0.15 row, for the
-	// faults docs/plans/TODO.md still lists (shader cache, structures a script makes)
-	{ "CheckGroundFoliage",			0.15f, {    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    1 } },
-	// the three vegetation layers from Generals Modernized (Ilyas Akin), unmeasured here, Ultra only
-	{ "CheckEnhancedGrass",			0.0f,  {    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    1 } },
-	{ "CheckEnhancedTrees",			0.0f,  {    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    1 } },
-	{ "CheckLeafLightingMotion",		0.0f,  {    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    1 } },
+	// faults docs/plans/TODO.md still lists (shader cache, structures a script makes).  That was the Low
+	// step alone; Medium to Ultra (Generals Modernized's layers by Richard Louie Orilla, and the lush
+	// layer) are unmeasured, so only the slider's top steps climb them and High stays without
+	{ "ComboBoxFoliageQuality",	0.15f, {    0,    0,    0,    0,    0,    0,    0,    0,    1,    3,    4 } },
 	// a prototype of 2026-11-27, so above High until the owner has played it.  Scene GPU means, two
 	// pairs at 1920x1080 windowed -noFPSLimit, RTX 2060: Golden Oasis 1.445 off, 1.372 on; Alpine
 	// Assault 0.696 off, 0.722 on, inside the baselines' wander
@@ -1663,6 +1667,18 @@ void loadOptionsFromPreferences( UserPreferences& pref )
 
 		def.set( parseOptionValue( def, it->second ) );
 	}
+
+	// Foliage Quality took the place of four boxes on 2026-12-19: a file from before keeps the step its
+	// boxes drew.  Ultra's lush layer is new, so all four ticked is High.
+	if( pref.find( AsciiString( "FoliageQuality" ) ) == pref.end()
+		&& pref.find( AsciiString( "GroundFoliage" ) ) != pref.end() )
+	{
+		static const char *const boxes[] = { "GroundFoliage", "EnhancedGrass", "LeafLightingMotion" };
+		Int step = FOLIAGE_QUALITY_OFF;
+		while( step < FOLIAGE_QUALITY_HIGH && pref.getBool( AsciiString( boxes[ step ] ), FALSE ) )
+			++step;
+		set_foliageQuality( step );
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -1710,10 +1726,7 @@ static const PhoneOptionRow ThePhoneOptionRows[] =
 	{ "SmokeFireLighting", TRUE },
 	{ "VolumetricSmokeShadows", TRUE },
 	{ "ShadowsForParticles", TRUE },
-	{ "GroundFoliage", TRUE },
-	{ "EnhancedGrass", TRUE },
-	{ "EnhancedTrees", TRUE },
-	{ "LeafLightingMotion", TRUE },
+	{ "FoliageQuality", TRUE },
 	{ "TerrainRelief", TRUE },
 	{ "Weather", TRUE },
 	{ "Atmosphere", TRUE },

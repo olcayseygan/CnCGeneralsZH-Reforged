@@ -2410,48 +2410,32 @@ TOOLTIP:SunShafts
 "Low sunlight falls in bands through the dust between buildings and trees, and the air glows a little toward the sun. Strongest at morning and evening. Direct3D 11 only, and off under Classic Graphics. Applies when you press Accept."
 END
 
-GUI:LeafLightingMotion
-"Leaf Light"
+GUI:FoliageQuality
+"Foliage Quality"
 END
 
-TOOLTIP:LeafLightingMotion
-"Adds light shining through leaves, gentle flutter and natural colour variation. Requires Modern graphics."
+GUI:FoliageQuality0
+"Off"
 END
 
-OPTIONTIP:LeafLightingMotion
-"Sunlight passes through the leaves. Small clusters flutter in the wind and vary in colour."
+GUI:FoliageQuality1
+"Low"
 END
 
-GUI:EnhancedTrees
-"Lit Treetops"
+GUI:FoliageQuality2
+"Medium"
 END
 
-TOOLTIP:EnhancedTrees
-"Shades lower branches and lights treetops facing the sun. MSAA smooths leaf edges. Requires Modern graphics."
+GUI:FoliageQuality3
+"High"
 END
 
-OPTIONTIP:EnhancedTrees
-"Varies colour between trees and darkens the lower canopy. Works independently of 3D Grass and Ground Foliage."
+GUI:FoliageQuality4
+"Ultra"
 END
 
-GUI:EnhancedGrass
-"3D Grass"
-END
-
-TOOLTIP:EnhancedGrass
-"Adds swaying blades that match the terrain. Replaces grass tufts when Ground Foliage is on. Requires Modern graphics and full terrain detail."
-END
-
-OPTIONTIP:EnhancedGrass
-"Grass changes colour, height and shape with the ground texture. Units move through it freely."
-END
-
-GUI:GroundFoliage
-"Ground Foliage"
-END
-
-TOOLTIP:GroundFoliage
-"Grass, bushes, ferns and stones grow on the ground and sway in the breeze with the trees. Looks only: units walk through it. Direct3D 11 only, and off under Classic Graphics. Applies when you press Accept."
+TOOLTIP:FoliageQuality
+"How much grows on the ground. Low: grass tufts, bushes and stones. Medium: 3D grass in place of the tufts. High: sunlit treetops and leaves the light shines through. Ultra: thick grass and bushes, flowering patches, and forest past the battlefield's edge and on the cliffs. Looks only: units walk through it. Direct3D 11 only, and off under Classic Graphics. Applies when you press Accept."
 END
 
 GUI:TerrainRelief
@@ -8842,8 +8826,8 @@ OPTIONTIP:ShowProps
 "Trees and bushes on the map. Skirmish and network games always show them."
 END
 
-OPTIONTIP:GroundFoliage
-"Grass and small plants grow on grassy ground and sway in the wind. Looks only; units walk through."
+OPTIONTIP:FoliageQuality
+"From bare ground up to thick grass, flowering bushes and forest on the map's edge. Looks only; units walk through."
 END
 
 OPTIONTIP:TerrainRelief

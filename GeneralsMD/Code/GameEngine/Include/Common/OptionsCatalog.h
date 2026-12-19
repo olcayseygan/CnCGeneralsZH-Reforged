@@ -187,6 +187,21 @@ enum { SHADOW_QUALITY_HIGH = 2, SHADOW_QUALITY_RAY_TRACED = 3, SHADOW_QUALITY_CO
 // pushSunShafts).  Strings: GUI:SunShafts, GUI:SunShafts0..2, TOOLTIP:SunShafts.
 enum { SUN_SHAFTS_LEVEL_COUNT = 3 };
 
+// Foliage Quality ("FoliageQuality"), five steps, each adding to the one under it: Low the ground's
+// tufts, shrubs and stones (GlobalData m_groundFoliage), Medium the 3D grass in the tufts' place
+// (m_enhancedGrass), High the lit treetops and leaf light (m_enhancedTrees, m_leafLightingMotion),
+// Ultra the lush layer (m_lushFoliage).  Direct3D 11 only.  Strings: GUI:FoliageQuality,
+// GUI:FoliageQuality0..4, TOOLTIP:FoliageQuality, OPTIONTIP:FoliageQuality.
+enum
+{
+	FOLIAGE_QUALITY_OFF,
+	FOLIAGE_QUALITY_LOW,
+	FOLIAGE_QUALITY_MEDIUM,
+	FOLIAGE_QUALITY_HIGH,
+	FOLIAGE_QUALITY_ULTRA,
+	FOLIAGE_QUALITY_COUNT
+};
+
 // What colours a health bar: 0 the health, green through red, 1 the owner's player colour.
 enum { HEALTH_BAR_COLORS_COUNT = 2 };
 

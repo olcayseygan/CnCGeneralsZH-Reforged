@@ -661,10 +661,13 @@ public:
 	Bool m_mapAwareWaveHeading;			///< "MapAwareWaveHeading": swells follow shores and channels (SDL Modern water, client only)
 	Bool m_underwaterClarity;				///< "UnderwaterClarity": shallow shelves and ruins show through Modern water (SDL, client only)
 	Bool m_waterFoam;								///< "WaterFoam": foam, shore band and the sun's shadow on water (Direct3D 11, client only)
-	Bool m_enhancedGrass;						///< Terrain-matched grass blades, independent of ground foliage (client only)
-	Bool m_enhancedTrees;						///< Canopy lighting and smoother leaf edges in Modern graphics (client only)
-	Bool m_leafLightingMotion;				///< Light transmission, colour variation and flutter on leaves (client only)
-	Bool m_groundFoliage;						///< "GroundFoliage": grass tufts on grass ground, swaying in the wind (client only; off under Classic graphics)
+	// The "FoliageQuality" option's five steps (OptionsCatalog.h, FOLIAGE_QUALITY_*) set these four and
+	// the fifth: each step adds one to those under it.  Client only, off under Classic graphics.
+	Bool m_groundFoliage;						///< Low: grass tufts, shrubs, stones and litter on the ground, swaying in the wind
+	Bool m_enhancedGrass;						///< Medium: terrain-matched 3D grass blades in place of the tufts
+	Bool m_enhancedTrees;						///< High: canopy lighting and smoother leaf edges on the map's trees
+	Bool m_leafLightingMotion;				///< High: light transmission, colour variation and flutter on leaves
+	Bool m_lushFoliage;							///< Ultra: denser grass and bushes, flowering patches, green firs where no unit goes
 	Bool m_terrainRelief;						///< "TerrainRelief": the ground's tiles lit as relief made from themselves, and blended by it (Direct3D 11, client only; off under Classic graphics)
 	Bool m_ragdoll;									///< "Ragdoll": a dying soldier goes limp instead of playing his death animation (W3DRagdoll; client only, never read by the logic; off under Classic graphics)
 	Bool m_groundMarks;							///< "GroundMarks": craters, stains and longer treads that fade over minutes (Direct3D 11, client only)

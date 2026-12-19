@@ -504,6 +504,11 @@ struct AIShotPattern
 
 const Real AI_CANNOT_KILL = -1.0f;
 
+/** Nothing may shoot it, as WeaponSet refuses it: the kind (a Supply Drop Zone's cargo plane) or the status set at
+	* run time (King of the Hill's tower, a Direct Strike plot's unit).  What the AI reads as unknown when it is not
+	* its friend's. */
+Bool aiUnattackable( const Object *obj );
+
 /** Frames until a weapon firing this pattern kills a target with this much health, or
 	* AI_CANNOT_KILL when it does no damage to it. */
 Real aiFramesToKill( Real targetHealth, const AIShotPattern &shots );

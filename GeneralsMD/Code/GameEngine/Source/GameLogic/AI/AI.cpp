@@ -3310,6 +3310,11 @@ Real aiCounterScore( const AIEnemyComposition &enemy, const AITeamCapability &te
 	* shot pays the wait before it - the reload when the shot before it emptied the clip.  Paying a
 	* delay for the first shot is what keeps two one-shot kills from both reading as instant. */
 //-------------------------------------------------------------------------------------------------
+Bool aiUnattackable( const Object *obj )
+{
+	return obj->isKindOf( KINDOF_UNATTACKABLE ) || obj->testStatus( OBJECT_STATUS_UNATTACKABLE );
+}
+
 Real aiFramesToKill( Real targetHealth, const AIShotPattern &shots )
 {
 	const Real OVERKILL_TOLERANCE = 0.0001f;		// 480 health at 60 a shot is eight shots, not nine

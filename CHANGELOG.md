@@ -102,6 +102,8 @@ The same placeholder had a second fault: against a scripted Humvee with 200,000 
 
 Computer replays recorded before this change no longer play back.
 
+King of the Hill's tower is off limits to every gun too, but that rule was set on the tower when the match started rather than written into what the tower is, and the computer only checked the second. It counted the tower, whenever no teammate held it, among the things it had seen of its enemy. Now the computer ignores anything no gun may shoot, whichever way the game says so. Six four-player King of the Hill matches play out differently from the third minute, where the first Spy Satellite picks another spot to look at, with 39 hill captures where there were 38 and five of six decided both times. Plain skirmish and Direct Strike matches play exactly as before, so only King of the Hill replays against the computer recorded before this change no longer play back.
+
 ## A broke skirmish AI sells a building to restart its economy
 
 When a skirmish AI loses every gatherer, hacker and passive income building and cannot afford a replacement Supply Truck, Chinook, Worker, Hacker or Dozer, it no longer stalls at zero income forever. It now sells one least-essential structure at a time (starting with superweapons, defences and redundant production, never selling the last building needed to train the recovery unit, and only selling its Command Center as a last resort) and immediately queues the gatherer or hacker once the refund lands.

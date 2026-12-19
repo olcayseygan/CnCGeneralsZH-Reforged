@@ -149,7 +149,8 @@ static void aiOrderMove( AIUpdateInterface *ai, const Coord3D *pos )
 	* Nor is anything of someone else's that nothing may shoot (KINDOF_UNATTACKABLE, which WeaponSet refuses as
 	* a target): the Supply Drop Zone's cargo plane, the Artillery Barrage's cannon, an Aurora's gas cloud.  The
 	* drop zone plane keeps CAN_ATTACK from retail, so every pass over a GLA base read as an intruder, and three
-	* Medium GLA seats in one 7v1 bought 33, 34 and 15 Battle Buses against it that stood at home all match. */
+	* Medium GLA seats in one 7v1 bought 33, 34 and 15 Battle Buses against it that stood at home all match.  The
+	* same for the status set at run time (aiUnattackable): King of the Hill's tower once another team holds it. */
 static Bool observerKnowsAbout( const Object *obj, Int observerNdx )
 {
 	if( obj == NULL )
@@ -159,7 +160,7 @@ static Bool observerKnowsAbout( const Object *obj, Int observerNdx )
 	if( obj->isUnknownTo( observerNdx ) )
 		return FALSE;
 	const Player *observer = ThePlayerList->getNthPlayer( observerNdx );
-	if( obj->isKindOf( KINDOF_UNATTACKABLE ) && observer->getRelationship( obj->getTeam() ) != ALLIES )
+	if( aiUnattackable( obj ) && observer->getRelationship( obj->getTeam() ) != ALLIES )
 		return FALSE;
 	if( !obj->testStatus( OBJECT_STATUS_STEALTHED ) || obj->testStatus( OBJECT_STATUS_DETECTED ) )
 		return TRUE;
@@ -2879,8 +2880,12 @@ Bool AIPlayer::isLocationSafe(const Coord3D *pos, const ThingTemplate *tthing )
 		filters[numFilters++] = &filterInert;
 	// Nor anything no gun may aim at: the Supply Drop Zone's cargo plane flies over a base every two minutes
 	PartitionFilterRejectByKindOf filterUnattackable(MAKE_KINDOF_MASK(KINDOF_UNATTACKABLE), KINDOFMASK_NONE);
+	PartitionFilterRejectByObjectStatus filterUnattackableNow(MAKE_OBJECT_STATUS_MASK(OBJECT_STATUS_UNATTACKABLE), OBJECT_STATUS_MASK_NONE);
 	if (runsOwnAI())
+	{
 		filters[numFilters++] = &filterUnattackable;
+		filters[numFilters++] = &filterUnattackableNow;
+	}
 	filters[numFilters] = NULL;
 
 	Object *enemy = ThePartitionManager->getClosestObject(  pos, radius, FROM_BOUNDINGSPHERE_2D, filters );
@@ -16566,7 +16571,7 @@ static Object *enemyWithin( Player *player, const Coord3D *pos, Real radius )
 	// a man or a vehicle: the first version filled a farmhouse at home for an enemy Bunker standing near it
 	// from the second minute, and others for an Inferno Cannon's shell and a pool of toxin
 	for( Object *obj = around->first(); obj; obj = around->next() )
-		if( (obj->isKindOf( KINDOF_INFANTRY ) || obj->isKindOf( KINDOF_VEHICLE )) && !obj->isKindOf( KINDOF_UNATTACKABLE ) )
+		if( (obj->isKindOf( KINDOF_INFANTRY ) || obj->isKindOf( KINDOF_VEHICLE )) && !aiUnattackable( obj ) )
 			return obj;
 	return NULL;
 }
@@ -25701,7 +25706,7 @@ static Object *lastShooter( const Object *obj, const Player *player, UnsignedInt
 	Object *shooter = TheGameLogic->findObjectByID( body->getLastDamageInfo()->in.m_sourceID );
 	// nor the Artillery Barrage's cannon or anything else no gun may answer
 	if( shooter == NULL || shooter->isEffectivelyDead() || shooter->isKindOf( KINDOF_PROJECTILE ) || gunCarrier( shooter )->isKindOf( KINDOF_AIRCRAFT ) ||
-			gunCarrier( shooter )->isKindOf( KINDOF_UNATTACKABLE ) ||
+			aiUnattackable( gunCarrier( shooter ) ) ||
 			shooter->isKindOf( KINDOF_FS_SUPERWEAPON ) || shooter->isKindOf( KINDOF_MINE ) || player->getRelationship( shooter->getTeam() ) != ENEMIES )
 		return NULL;
 	return groundAttackRange( shooter ) > 0.0f ? shooter : NULL;

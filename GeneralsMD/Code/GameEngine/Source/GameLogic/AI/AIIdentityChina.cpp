@@ -188,7 +188,7 @@ static Bool knows( const Object *obj, Int me )
 {
 	if( obj->isUnknownTo( me ) )
 		return FALSE;
-	if( obj->isKindOf( KINDOF_UNATTACKABLE ) && ThePlayerList->getNthPlayer( me )->getRelationship( obj->getTeam() ) != ALLIES )
+	if( aiUnattackable( obj ) && ThePlayerList->getNthPlayer( me )->getRelationship( obj->getTeam() ) != ALLIES )
 		return FALSE;
 	return !obj->testStatus( OBJECT_STATUS_STEALTHED ) || obj->testStatus( OBJECT_STATUS_DETECTED );
 }

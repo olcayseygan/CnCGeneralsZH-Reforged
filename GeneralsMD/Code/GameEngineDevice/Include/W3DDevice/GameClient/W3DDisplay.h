@@ -246,4 +246,7 @@ protected:
 
 };  // end W3DDisplay
 
+/// F12 was pressed and the frame being drawn is the one saved: what should not be on it stays off
+Bool W3DDisplay_isScreenShotPending( void );
+
 #endif  // end __W3DDISPLAY_H_

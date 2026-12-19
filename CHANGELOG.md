@@ -3,10 +3,14 @@
 EA opened the source of Generals and Zero Hour, the game that is still on sale and still runs on
 Steam. This build is that source with the bugs the game shipped with fixed and everything below added.
 
-**130 changes. ~580 engine source files ported. 14 automated test suites. Around 60 original bugs
+**131 changes. ~580 engine source files ported. 14 automated test suites. Around 60 original bugs
 found and fixed, EA's own, not port damage.**
 
 ---
+
+## Photo mode on F9
+
+Press F9 in a match, a replay or while watching and the camera lifts off: the interface goes, the whole map is drawn, and you fly anywhere with the arrows or W, A, S and D, look with the mouse, climb and drop with Page Up and Page Down, zoom the lens with the wheel and hold Shift to go faster. A bar along the bottom shows those keys. F12 saves the picture without the bar on it, and F9 or Esc lands the camera where it was. The game runs on underneath: in a network game your army does not wait for you, so take your pictures in a replay or with the game paused when you can. It is only a camera, so replays and network games play the same.
 
 ## A ping wheel on Alt and the left button
 

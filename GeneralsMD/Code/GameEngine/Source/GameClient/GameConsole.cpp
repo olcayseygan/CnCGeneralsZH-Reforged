@@ -65,6 +65,7 @@
 #include "GameClient/Keyboard.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/ObserverCamera.h"
+#include "GameClient/UIStyle.h"
 #include "GameClient/View.h"
 
 GameConsole *TheGameConsole = NULL;
@@ -371,10 +372,11 @@ static AsciiString runSetOption( AsciiString arguments )
 	* logic, so it is offered in every match, network games and replays included. */
 //-------------------------------------------------------------------------------------------------
 static const char *const FREECAM_HELP =
-	"freecam on: W/S forward and back, A/D left and right, R up, F down, mouse turns, wheel zooms the lens, Shift faster; Esc or 'freecam' lands";
+	"freecam on: W/S or the arrows forward and back, A/D left and right, R or PgUp up, F or PgDn down, mouse turns, wheel zooms the lens, Shift faster; Esc or 'freecam' lands";
 static const UnsignedInt FREECAM_STARTUP_FRAME = 2;	///< -freecam waits for the map's own opening view to land
 
 static AsciiString theStartupFreeCamera;		///< -freecam's console line, run once the match is up
+static Bool thePhotoMode = FALSE;						///< the flight was taken off F9, so it draws its key bar
 
 void GameConsole_setStartupFreeCamera( const char *pose )
 {
@@ -492,6 +494,8 @@ static AsciiString runFreeCamera( AsciiString arguments )
 		return result;
 	}
 
+	// F9 marks its own flight after this; every other start and every landing draws no bar
+	thePhotoMode = FALSE;
 	if( given >= 5 )
 	{
 		TheTacticalView->setFreeCamera( TRUE );
@@ -517,6 +521,108 @@ static AsciiString runFreeCamera( AsciiString arguments )
 		TheGameConsole->closeCheatPanel();	// it would be in every picture
 	result = FREECAM_HELP;
 	return result;
+}
+
+/// the photo mode's bar, left to right: a key cap and what it does.  A "GUI:" name is the string
+/// table's, anything else is the key's own name in every language.
+struct PhotoModeKey
+{
+	const char *key;
+	const char *action;
+};
+
+static const PhotoModeKey PHOTO_MODE_KEYS[] =
+{
+	{ "GUI:PhotoModeArrows", "GUI:PhotoModeFly" },
+	{ "GUI:PhotoModeMouse", "GUI:PhotoModeLook" },
+	{ "GUI:PhotoModeWheel", "GUI:PhotoModeLens" },
+	{ "PgUp PgDn", "GUI:PhotoModeHeight" },
+	{ "Shift", "GUI:PhotoModeFaster" },
+	{ "F12", "GUI:PhotoModePhoto" },
+	{ "F9", "GUI:PhotoModeBack" },
+};
+static const Int PHOTO_MODE_KEY_COUNT = (Int)ARRAY_SIZE( PHOTO_MODE_KEYS );
+
+/// the bar in pixels at 1080, UIStyle::px each
+enum
+{
+	PHOTO_BAR_FONT = 18, PHOTO_BAR_FOOT = 28, PHOTO_BAR_PAD = 10, PHOTO_BAR_KEY_GAP = 20,
+	PHOTO_CAP_PAD_X = 7, PHOTO_CAP_PAD_Y = 3, PHOTO_CAP_GAP = 7
+};
+
+static UnicodeString photoModeText( const char *name )
+{
+	if( strncmp( name, "GUI:", 4 ) == 0 )
+		return TheGameText->fetch( name );
+	UnicodeString text;
+	text.translate( AsciiString( name ) );
+	return text;
+}
+
+Bool GameConsole_isPhotoMode( void )
+{
+	return thePhotoMode && TheTacticalView != NULL && TheTacticalView->isFreeCamera();
+}
+
+/** Centred over the bottom edge on the see-through panel: PHOTO MODE in the layouts' green, then
+	* each key in a framed cap with what it does beside it.  ponytail: the strings are made and freed
+	* every picture, which only the photo mode pays; keep them if the bar ever draws in play. */
+void GameConsole_drawPhotoModeBar( void )
+{
+	GameFont *font = UIStyle::menuFont( PHOTO_BAR_FONT, TRUE );
+	DisplayString *title = TheDisplayStringManager->newDisplayString();
+	DisplayString *keys[ PHOTO_MODE_KEY_COUNT ];
+	DisplayString *actions[ PHOTO_MODE_KEY_COUNT ];
+	title->setFont( font );
+	title->setText( TheGameText->fetch( "GUI:PhotoMode" ) );
+	for( Int each = 0; each < PHOTO_MODE_KEY_COUNT; ++each )
+	{
+		keys[ each ] = TheDisplayStringManager->newDisplayString();
+		keys[ each ]->setFont( font );
+		keys[ each ]->setText( photoModeText( PHOTO_MODE_KEYS[ each ].key ) );
+		actions[ each ] = TheDisplayStringManager->newDisplayString();
+		actions[ each ]->setFont( font );
+		actions[ each ]->setText( photoModeText( PHOTO_MODE_KEYS[ each ].action ) );
+	}
+
+	const Int pad = UIStyle::px( PHOTO_BAR_PAD );
+	const Int keyGap = UIStyle::px( PHOTO_BAR_KEY_GAP );
+	const Int capPadX = UIStyle::px( PHOTO_CAP_PAD_X );
+	const Int capPadY = UIStyle::px( PHOTO_CAP_PAD_Y );
+	const Int capGap = UIStyle::px( PHOTO_CAP_GAP );
+	Int titleWidth, textHeight;
+	title->getSize( &titleWidth, &textHeight );
+	Int barWidth = 2 * pad + titleWidth;
+	for( Int each = 0; each < PHOTO_MODE_KEY_COUNT; ++each )
+		barWidth += keyGap + keys[ each ]->getWidth() + 2 * capPadX + capGap + actions[ each ]->getWidth();
+	const Int barHeight = textHeight + 2 * ( pad + capPadY );
+	const Int barX = ( (Int)TheDisplay->getWidth() - barWidth ) / 2;
+	const Int barY = (Int)TheDisplay->getHeight() - UIStyle::px( PHOTO_BAR_FOOT ) - barHeight;
+	TheDisplay->drawFillRect( barX, barY, barWidth, barHeight, UIStyle::PANEL );
+	TheDisplay->drawOpenRect( barX, barY, barWidth, barHeight, 1.0f, UIStyle::FRAME );
+
+	const Int textY = barY + pad + capPadY;
+	Int at = barX + pad;
+	title->draw( at, textY, UIStyle::ACTIVE, UIStyle::SHADOW );
+	at += titleWidth;
+	for( Int each = 0; each < PHOTO_MODE_KEY_COUNT; ++each )
+	{
+		at += keyGap;
+		const Int capWidth = keys[ each ]->getWidth() + 2 * capPadX;
+		TheDisplay->drawFillRect( at, textY - capPadY, capWidth, textHeight + 2 * capPadY, UIStyle::CARD );
+		TheDisplay->drawOpenRect( at, textY - capPadY, capWidth, textHeight + 2 * capPadY, 1.0f, UIStyle::EDGE );
+		keys[ each ]->draw( at + capPadX, textY, UIStyle::INK, UIStyle::SHADOW );
+		at += capWidth + capGap;
+		actions[ each ]->draw( at, textY, UIStyle::MUTED, UIStyle::SHADOW );
+		at += actions[ each ]->getWidth();
+	}
+
+	TheDisplayStringManager->freeDisplayString( title );
+	for( Int each = 0; each < PHOTO_MODE_KEY_COUNT; ++each )
+	{
+		TheDisplayStringManager->freeDisplayString( keys[ each ] );
+		TheDisplayStringManager->freeDisplayString( actions[ each ] );
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1379,8 +1485,9 @@ void GameConsole::updateCheatWindow( void )
 
 //-------------------------------------------------------------------------------------------------
 /** While the freecam flies every key is the camera's, so nothing reaches a hotkey or an order:
-	* W/A/S/D/R/F are held for the flight, Esc lands on its release (the press is eaten too, so the
-	* quit menu never sees either half), and F12 still takes a picture. */
+	* W/A/S/D/R/F and the arrows with PgUp and PgDn are held for the flight, Esc and F9 land on their
+	* release (the press is eaten too, so the quit menu never sees either half), and F12 still takes a
+	* picture. */
 //-------------------------------------------------------------------------------------------------
 static UnsignedInt theFreeCameraKeys = 0;
 
@@ -1390,14 +1497,15 @@ static GameMessageDisposition translateFreeCameraKey( UnsignedByte key, Unsigned
 	UnsignedInt bit = 0;
 	switch( key )
 	{
-		case KEY_W: bit = View::FREECAM_FORWARD; break;
-		case KEY_S: bit = View::FREECAM_BACK; break;
-		case KEY_A: bit = View::FREECAM_LEFT; break;
-		case KEY_D: bit = View::FREECAM_RIGHT; break;
-		case KEY_R: bit = View::FREECAM_UP; break;
-		case KEY_F: bit = View::FREECAM_DOWN; break;
+		case KEY_W: case KEY_UP: bit = View::FREECAM_FORWARD; break;
+		case KEY_S: case KEY_DOWN: bit = View::FREECAM_BACK; break;
+		case KEY_A: case KEY_LEFT: bit = View::FREECAM_LEFT; break;
+		case KEY_D: case KEY_RIGHT: bit = View::FREECAM_RIGHT; break;
+		case KEY_R: case KEY_PGUP: bit = View::FREECAM_UP; break;
+		case KEY_F: case KEY_PGDN: bit = View::FREECAM_DOWN; break;
 
 		case KEY_ESC:
+		case KEY_F9:
 			if( !down )
 			{
 				TheGameConsole->printLine( runFreeCamera( AsciiString::TheEmptyString ) );
@@ -1467,6 +1575,18 @@ GameMessageDisposition GameConsoleTranslator::translateGameMessage( const GameMe
 
 			if( freeCamera )
 				return translateFreeCameraKey( key, keyState );
+
+			// F9 takes off into the player's photo mode on its release, the press eaten with it, so the
+			// release that lands it again is the only F9 the flight sees
+			if( key == KEY_F9 && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame() && TheGlobalData->m_cinemaScript.isEmpty() )
+			{
+				if( !BitTest( keyState, KEY_STATE_DOWN ) )
+				{
+					runFreeCamera( AsciiString::TheEmptyString );
+					thePhotoMode = TheTacticalView->isFreeCamera();
+				}
+				return DESTROY_MESSAGE;
+			}
 
 			// Esc shuts the cheat panel rather than opening the quit menu: the press is eaten, and the
 			// release shuts it so that release is not left to open the menu either

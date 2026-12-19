@@ -54,6 +54,7 @@
 #include "GameClient/AllyViews.h"
 #include "GameClient/CinemaDirector.h"
 #include "GameClient/DisplayStringManager.h"
+#include "GameClient/GameConsole.h"
 #include "GameNetwork/NetworkDefs.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GadgetListBox.h"
@@ -569,6 +570,10 @@ void W3DInGameUI::draw( void )
 		// replay pass's picture is the moment alone: the episode's cut lays its own band over it
 		if( TheGlobalData->m_directorRecord && !TheGlobalData->m_directorRadarOnly && !TheObserverCamera.isReplaying() && !TheObserverCamera.isDrawingSecond() )
 			drawDirectorBroadcast();
+
+		// the player's photo mode shows its keys, but never on the F12 picture it takes
+		if( GameConsole_isPhotoMode() && !W3DDisplay_isScreenShotPending() )
+			GameConsole_drawPhotoModeBar();
 		return;
 	}
 

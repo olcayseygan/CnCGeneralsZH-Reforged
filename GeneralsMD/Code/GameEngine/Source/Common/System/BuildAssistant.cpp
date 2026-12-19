@@ -863,8 +863,11 @@ LegalBuildCode BuildAssistant::isLocationClearOfObjects( const Coord3D *worldPos
 
 	if (thePlayer && thePlayer->isSkirmishAIPlayer()) {
 		// Skirmish ai adds a little extra around the edges so it doesn't build itself into a corner.
-		if (myExtraWidth < 3*PATHFIND_CELL_SIZE_F) {
-			myExtraWidth = 3*PATHFIND_CELL_SIZE_F;
+		// AI_NARROW_MARGIN is its last try: a GLA in a map corner (turtle bench seed 5) had no lot anywhere for
+		// a Palace, a Barracks or an Arms Dealer at three cells, and 14, 21 and 4 at one.
+		const Real aiMargin = (BitTest(options, AI_NARROW_MARGIN) ? 1 : 3)*PATHFIND_CELL_SIZE_F;
+		if (myExtraWidth < aiMargin) {
+			myExtraWidth = aiMargin;
 			myFactoryExitWidth -= myExtraWidth;
 			if (myFactoryExitWidth<0) myFactoryExitWidth = 0;
 		}

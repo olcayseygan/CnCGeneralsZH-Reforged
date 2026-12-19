@@ -1036,6 +1036,8 @@ protected:
 	Real m_baseRadius; // Radius of the initial build list of structures.
 	Int			m_placementRing;	///< ground distance (AIGroundFlood units) placeNear starts trying spots at when it may walk outward
 	Int			m_farRing;			///< the same for richRoom's walk past the base's edge to the end of the map
+	Bool		m_farNarrow;		///< richRoom's walk keeps one cell round other buildings, not three: a walk at three found no room anywhere
+	Bool		m_buildSearchNarrow;	///< the dozer's search keeps one cell round other buildings: its walk at three found nothing
 	/** A home search placeNear came back empty from, and when it may be asked again. */
 	struct PlacementMiss
 	{

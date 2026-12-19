@@ -1132,6 +1132,7 @@ protected:
 	};
 	std::vector<FlankMarch> m_flankMarches;
 	void doFlankMarches(void);					///< the next leg for a march whose units reached the last one or stand idle
+public:
 	/// Helicopters held back from a wave that walks, until their own pace brings them to the road's end with it
 	struct AirWait
 	{
@@ -1142,6 +1143,9 @@ protected:
 		UnsignedInt						since;	///< when the wave left
 		UnsignedInt						due;		///< past this frame a wave held up on its road gets its helicopters anyway
 	};
+	/// the waits in a save of this AIPlayer version (55 on; an older one loads none), public for the save test
+	static void xferAirWaits(Xfer *xfer, std::vector<AirWait> &waits, UnsignedByte version);
+protected:
 	std::vector<AirWait> m_airWaits;
 	void doAirWaits(void);					///< fly each waiting helicopter once the walkers are no further from the end than it is, in time
 	/** The attention budget (-aiknobsoff attention): a rated count of unit looks a game second, banked up to a few

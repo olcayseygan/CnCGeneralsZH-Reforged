@@ -22004,6 +22004,69 @@ TEST(influence_map_layers_survive_a_save)
 	CHECK_EQ( 0.0f, loaded.hazardAt( 25.0f, 25.0f ) );
 }
 
+/** Helicopters held back from their wave (AIPlayer version 55) come back from a save held: who waits, the walkers
+	 they time themselves by, the road, its waypoint and both clocks.  A wait whose road was lost is let go, and a
+	 version 54 save reads nothing and leaves no wait behind. */
+TEST(ai_air_waits_survive_a_save)
+{
+	std::vector<AIPlayer::AirWait> held( 3 );
+	held[ 0 ].air.push_back( (ObjectID)101 );
+	held[ 0 ].air.push_back( (ObjectID)102 );
+	held[ 0 ].ground.push_back( (ObjectID)201 );
+	held[ 0 ].ground.push_back( (ObjectID)202 );
+	held[ 0 ].ground.push_back( (ObjectID)203 );
+	Coord3D a = { 100.0f, 200.0f, 5.0f }, b = { 900.5f, 1200.25f, 12.0f };
+	held[ 0 ].route.push_back( a );
+	held[ 0 ].route.push_back( b );
+	held[ 0 ].way = 17;
+	held[ 0 ].since = 4000;
+	held[ 0 ].due = 5800;
+	held[ 1 ].air.push_back( (ObjectID)301 );
+	held[ 1 ].ground.push_back( (ObjectID)401 );
+	held[ 1 ].route.push_back( b );
+	held[ 1 ].way = 0;		// round the guns on the flank legs
+	held[ 1 ].since = 4500;
+	held[ 1 ].due = 6100;
+	held[ 2 ].air.push_back( (ObjectID)501 );		// no road
+	held[ 2 ].way = 0;
+	held[ 2 ].since = 4600;
+	held[ 2 ].due = 6200;
+
+	MemoryXfer save;
+	AIPlayer::xferAirWaits( &save, held, 55 );
+	save.rewind();
+	std::vector<AIPlayer::AirWait> back( 1 );		// a load replaces what was there
+	back[ 0 ].air.push_back( (ObjectID)999 );
+	AIPlayer::xferAirWaits( &save, back, 55 );
+	CHECK_EQ( 2, (Int)back.size() );
+	if( back.size() == 2 )
+	{
+		for( Int w = 0; w < 2; ++w )
+		{
+			CHECK( back[ w ].air == held[ w ].air );
+			CHECK( back[ w ].ground == held[ w ].ground );
+			CHECK_EQ( held[ w ].route.size(), back[ w ].route.size() );
+			for( size_t p = 0; p < back[ w ].route.size() && p < held[ w ].route.size(); ++p )
+			{
+				CHECK_EQ( held[ w ].route[ p ].x, back[ w ].route[ p ].x );
+				CHECK_EQ( held[ w ].route[ p ].y, back[ w ].route[ p ].y );
+				CHECK_EQ( held[ w ].route[ p ].z, back[ w ].route[ p ].z );
+			}
+			CHECK_EQ( held[ w ].way, back[ w ].way );
+			CHECK_EQ( held[ w ].since, back[ w ].since );
+			CHECK_EQ( held[ w ].due, back[ w ].due );
+		}
+	}
+
+	MemoryXfer old;
+	std::vector<AIPlayer::AirWait> loaded( 1 );
+	loaded[ 0 ].air.push_back( (ObjectID)7 );
+	loaded[ 0 ].route.push_back( a );
+	old.rewind();
+	AIPlayer::xferAirWaits( &old, loaded, 54 );
+	CHECK( loaded.empty() );
+}
+
 /** Kiting: a unit steps back into the band between the enemy's reach and its own, and only when the
 	 band is wide enough to stand in. */
 TEST(kite_standoff_sits_between_the_two_ranges)

@@ -8658,6 +8658,10 @@ Bool AIPlayer::placeDefenseAround( const ThingTemplate *defense, const Coord3D *
 {
 	if( !m_baseCenterSet )
 		return FALSE;
+	// first, before the ground maps below are taken: it searches through placeNear
+	Coord3D keepLot;
+	Real keepRadius = 0.0f;
+	const Bool keeps = doctrineLot( defense, &keepLot, &keepRadius );
 
 	Coord3D threats[ MAX_PLAYER_COUNT ];
 	Int threatCount = enemyStarts( threats );
@@ -8727,6 +8731,8 @@ Bool AIPlayer::placeDefenseAround( const ThingTemplate *defense, const Coord3D *
 		// or on top of a gun already there or queued.  Without this 11 of every 12 checks failed, most
 		// of them on restricted terrain under the footprint's edge, so the corners are looked at too
 		{
+			if( keeps && sqr( spot[ s ].x - keepLot.x ) + sqr( spot[ s ].y - keepLot.y ) < sqr( keepRadius + footprint ) )
+				continue;		// the signature factory's next lot
 			if( !footprintOnClearGround( &spot[ s ], footprint ) )
 				continue;
 			// a ledge or the far side of a valley the base cannot drive to guards nothing the enemy drives over
@@ -11669,7 +11675,10 @@ Bool AIPlayer::queueExtraFactory( Object *dozer, KindOfType kind, Bool doctrine 
 	}
 	// the doctrine's does not wait on the plan's either: an Air Force General's asked-for second airfield
 	// was still not up at eight minutes with 26,000 in the bank
-	if( ( !doctrine && plannedOfKind( m_player, kind, TRUE ) > 0 ) || ( !favoured && holdsExtraFactory( tmpl ) ) )
+	// but one of its own asked for and not yet started goes first: trainDoctrine asks every pass, and an Elo 4200
+	// Air Force General on Tournament Desert put the same Airfield on the build list at one spot 17 times
+	if( ( !doctrine && plannedOfKind( m_player, kind, TRUE ) > 0 ) || ( doctrine && priorityBuildPending( m_player, tmpl ) ) ||
+			( !favoured && holdsExtraFactory( tmpl ) ) )
 		return FALSE;
 
 	const Object *warehouse = TheGameLogic->findObjectByID( m_curWarehouseID );
@@ -11798,6 +11807,13 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 	if( stride < 2 )
 		stride = 2;
 
+	// the signature factory's next lot stays free (doctrineLot); asked first, since it places through here too
+	// and m_placementMisses may grow under it
+	Coord3D keepLot;
+	Real keepRadius = 0.0f;
+	const Bool keeps = !anySide && doctrineLot( tmpl, &keepLot, &keepRadius );
+	const Real keepSqr = keeps ? sqr( keepRadius + structureRadius ) : 0.0f;
+
 	ICoord2D origin;
 	TheAI->pathfinder()->worldToCell( center, &origin );
 	// a home search has no cursor to carry on with: asked again soon after a miss it walks the same ground
@@ -11837,7 +11853,7 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 	// what turned each spot away, for the superweapon's refusal line: a walled-in GLA at Elo 2800 had no room
 	// at 726 or at 1270 of its base and nothing said which test refused it
 	const Bool tellRefusals = tmpl->isKindOf( KINDOF_FS_SUPERWEAPON ) || anySide;
-	Int refusedCell = 0, refusedReach = 0, refusedFront = 0, refusedAlly = 0, refusedFootprint = 0, refusedUnsafe = 0;
+	Int refusedCell = 0, refusedReach = 0, refusedFront = 0, refusedAlly = 0, refusedFootprint = 0, refusedUnsafe = 0, refusedKept = 0;
 	Int refusedCode[ LBC_TOO_MANY_DERRICK_DEFENSES + 1 ] = { 0 };
 
 	Int tries = rings * PLACEMENT_ANGLES;
@@ -11873,6 +11889,11 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 		if( inAllyCorner( &pos, center ) )
 		{
 			++refusedAlly;
+			continue;
+		}
+		if( keeps && sqr( pos.x - keepLot.x ) + sqr( pos.y - keepLot.y ) < keepSqr )
+		{
+			++refusedKept;
 			continue;
 		}
 		// the square inside the footprint's circle; the corners of the circle's own square stick out
@@ -11934,11 +11955,11 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 			m_player->getPlayerIndex(), tmpl->getName().str(), BASE_EDGE_REACH * ( stretched ? homeReachScale : 1.0f ) * m_baseRadius, m_player->getMoney()->countMoney()));
 	if( tellRefusals )
 		DEBUG_LOG(("AI ECONOMY frame %d player %d '%s' refused: %d not clear, %d past the reach, %d towards the enemy, %d an ally's, %d footprint, "
-			"illegal for %d terrain %d flat %d objects %d path %d shroud %d supplies %d other %d enemy building, %d unsafe, %d checks left\n",
+			"illegal for %d terrain %d flat %d objects %d path %d shroud %d supplies %d other %d enemy building, %d unsafe, %d checks left, %d kept for the signature factory\n",
 			TheGameLogic->getFrame(), m_player->getPlayerIndex(), tmpl->getName().str(), refusedCell, refusedReach, refusedFront,
 			refusedAlly, refusedFootprint, refusedCode[ LBC_RESTRICTED_TERRAIN ], refusedCode[ LBC_NOT_FLAT_ENOUGH ], refusedCode[ LBC_OBJECTS_IN_THE_WAY ],
 			refusedCode[ LBC_NO_CLEAR_PATH ], refusedCode[ LBC_SHROUD ], refusedCode[ LBC_TOO_CLOSE_TO_SUPPLIES ],
-			refusedCode[ LBC_GENERIC_FAILURE ], refusedCode[ LBC_TOO_CLOSE_TO_ENEMY ], refusedUnsafe, tries));
+			refusedCode[ LBC_GENERIC_FAILURE ], refusedCode[ LBC_TOO_CLOSE_TO_ENEMY ], refusedUnsafe, tries, refusedKept));
 	if( waits )
 		notePlacementMiss( miss, tmpl, origin, innerRadius, homeReachScale );
 	return FALSE;
@@ -15086,6 +15107,34 @@ Int AIPlayer::trainDoctrine( Int budget )
 		DEBUG_LOG(("AI DOCTRINE frame %d player %d puts up signature factory %d, %d of %d refused for room, %d in the bank\n",
 			TheGameLogic->getFrame(), m_player->getPlayerIndex(), standing + 1, refused, producers, m_player->getMoney()->countMoney()));
 	return budget;
+}
+
+/** Where the next signature factory goes, kept free of everything else the AI puts up at home (placeNear), for as
+	* long as trainDoctrine would still ask for one: under the rung's count, or under its most with the bank past its
+	* target.  On Iron Dragon an Elo 4200 Air Force General against seven GLAs had its second Airfield up at frame
+	* 4082 and no room for a third within 1290 of its base by frame 4276, a base of power plants, Drop Zones and
+	* Particle Cannons; its last Airfields went up about 4000 from home.  FALSE for the factory itself, and when the
+	* base already has no room for one, so nothing is held for a lot that is not there. */
+Bool AIPlayer::doctrineLot( const ThingTemplate *tmpl, Coord3D *lot, Real *radius )
+{
+	if( !runsOwnAI() || m_rating < AI_RATING_BRUTAL || m_doctrineKind < 0 || !m_baseCenterSet || !m_player->getCanBuildBase() )
+		return FALSE;
+	const KindOfType kind = PRODUCTION_KIND[ m_doctrineKind ];
+	if( tmpl->isKindOf( kind ) )
+		return FALSE;
+	const FactoryLoad load = readFactoryLoad( m_player, kind );
+	const Int standing = load.finished + load.constructing;
+	const Bool rich = (Int)m_player->getMoney()->countMoney() >= bankTarget();
+	if( !( standing < aiRatingLerp( m_rating, DOCTRINE_FACTORIES ) ||
+			( rich && standing < aiRatingLerp( m_rating, DOCTRINE_FACTORIES_MAX ) ) ) )
+		return FALSE;
+	Object *dozer = NULL;
+	m_player->iterateObjects( findAnyDozer, &dozer );
+	const ThingTemplate *factory = dozer ? buildableOfKind( dozer, GUI_COMMAND_DOZER_CONSTRUCT, kind ) : NULL;
+	if( factory == NULL || !placeNear( factory, &m_baseCenter, 0.0f, FALSE, lot, TRUE ) )
+		return FALSE;
+	*radius = factory->getTemplateGeometryInfo().getBoundingCircleRadius();
+	return TRUE;
 }
 
 /** The fist.  How often it is looked at; what the enemy army has to be worth before a unit is picked

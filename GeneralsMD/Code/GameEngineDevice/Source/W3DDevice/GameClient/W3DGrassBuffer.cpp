@@ -551,10 +551,6 @@ void W3DGrassBuffer::syncLush(void)
 	// the old cover keeps drawing while it rebakes, as a wind change does; a chunk that held nothing
 	// was never baked and is now visited through the census
 	dirtyAll();
-	// High draws from the first DETAIL_SLOTS only: give Ultra's other blade buffers back
-	if (!m_lush) {
-		for (Int i = GrassDetail::DETAIL_SLOTS; i < BLADE_SLOTS; ++i) releaseSlot(m_bladeSlots[i]);
-	}
 }
 
 Bool W3DGrassBuffer::pieceHere(Int x, Int y, Piece piece, const UnsignedByte *cell) const
@@ -2271,7 +2267,7 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 		return a.dist != b.dist ? a.dist < b.dist : a.key < b.key;
 	});
 	Slot *slots = field ? m_fieldSlots : blades ? m_bladeSlots : m_slots.data();
-	const Int capacity = field ? FIELD_SLOTS : blades ? lod.slots : Int(m_slots.size());
+	const Int capacity = field ? FIELD_SLOTS : blades ? BLADE_SLOTS : Int(m_slots.size());
 	const Int numNear = min(Int(m_visible.size()),capacity);
 
 	// Claim every resident, visible chunk before recycling any slot. A new
@@ -2295,10 +2291,10 @@ void W3DGrassBuffer::drawChunks(CameraClass *camera, const Matrix3D &world, cons
 	Int drawn = 0;
 	Int builds = 0;
 	Int wantedThin = 0;
-	// Ultra's chunks are a quarter the area and its blade slots twice as many: as many more a frame
-	// keeps a light change crossing the screen as fast as on High
+	// Ultra's chunks are a quarter the area, so four times as many a frame keeps a light change crossing
+	// the screen as fast as on High; blades rebake two a frame over their 176 slots on every step
 	const Int lushShare = (CHUNK_CELLS / m_chunkCells) * (CHUNK_CELLS / m_chunkCells);
-	const Int guaranteed = blades ? (m_lush ? 2 : 1) : BUILDS_PER_FRAME * lushShare;
+	const Int guaranteed = blades ? 2 : BUILDS_PER_FRAME * lushShare;
 	auto mayBuild = [&]() {
 		return builds < guaranteed || Clock_Ticks() < deadline;
 	};

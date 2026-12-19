@@ -103,7 +103,7 @@ private:
 		CHUNK_CELLS = 16,
 		LUSH_CHUNK_CELLS = 8,				///< Ultra's chunks: a quarter of the ground for the same 16-bit buffers, so four times the bushes fit
 		BLADE_CELLS = FoliagePlacement::BladeShade::CELLS,
-		BLADE_SLOTS = FoliagePlacement::GrassDetail::LUSH_DETAIL_SLOTS,	///< High uses the first DETAIL_SLOTS
+		BLADE_SLOTS = FoliagePlacement::GrassDetail::DENSE_DETAIL_SLOTS,
 		FIELD_SLOTS = FoliagePlacement::GrassDetail::FIELD_SLOTS,
 		// Both offsets in Slot::ends are 16-bit. Leave room for buffer rounding.
 		MAX_CHUNK_VERTICES = 32768,

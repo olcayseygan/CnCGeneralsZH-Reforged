@@ -370,6 +370,13 @@ public:
   Bool getAISurrender( void ) const { return m_aiSurrender; }
   void setAISurrender( Bool on ) { m_aiSurrender = on; }
 
+  // Fearless AI: the host's box in a skirmish, LAN or custom online room, off everywhere else.  On, every
+  // skirmish computer sends its whole army at the enemy without pause (AIPlayer::fearlessHere).  FA=1 in the
+  // options string, written only when on, so a room without it sends the string it always sent and an old
+  // build refuses a room with it as an unknown key.
+  Bool getFearlessAI( void ) const { return m_fearlessAI; }
+  void setFearlessAI( Bool on ) { m_fearlessAI = on; }
+
   // Supply piles regrow (SupplyWarehouseDockUpdate::update), the fork's own rule since v0.1.0: the host's
   // box in a skirmish, LAN or custom online room, on in a Quick Match and Play vs AI.  On is the default,
   // so the options string carries RG=0 only when it is off and every string without it, old replays
@@ -481,6 +488,7 @@ protected:
   Bool m_dayNight; // the day and night cycle runs, DN in the options string
   Bool m_extremeAI; // skirmish computers earn their income bonus, EX=0 in the options string when not
   Bool m_aiSurrender; // skirmish computers may surrender when beaten, AS=0 in the options string when not
+  Bool m_fearlessAI; // skirmish computers throw their whole army at the enemy, FA=1 in the options string
   Bool m_supplyRegrow; // supply piles regrow, RG=0 in the options string when not
   Bool m_directStrikeMixed; // Direct Strike's Mixed rosters, MX in the options string
   Int m_aodLevel; // Art of Defense's difficulty, AL in the options string

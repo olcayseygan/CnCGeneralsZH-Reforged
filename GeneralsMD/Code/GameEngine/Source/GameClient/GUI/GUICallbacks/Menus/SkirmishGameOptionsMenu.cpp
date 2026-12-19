@@ -150,6 +150,7 @@ static NameKeyType checkBoxDayNightID = NAMEKEY_INVALID;
 static NameKeyType checkBoxSupplyRegrowID = NAMEKEY_INVALID;
 static NameKeyType checkBoxExtremeAIID = NAMEKEY_INVALID;
 static NameKeyType checkBoxAISurrenderID = NAMEKEY_INVALID;
+static NameKeyType checkBoxFearlessAIID = NAMEKEY_INVALID;
 static NameKeyType comboBoxIncomeSharingID = NAMEKEY_INVALID;
 static NameKeyType comboBoxTechRespawnID = NAMEKEY_INVALID;
 static NameKeyType comboBoxSupplyPileLimitID = NAMEKEY_INVALID;
@@ -306,7 +307,7 @@ static AsciiString customKey( Int slot, const char *field )
 
 // StartShrouded is the retired Hidden Map box's, nothing reads it; a cleared slot still drops an old one
 static const char *const theCustomFields[] = { "SlotList", "Map", "Players", "StartingCash", "Superweapons",
-	"UnitLimit", "StartShrouded", "DayNight", "SupplyRegrow", "ExtremeAI", "AISurrender", "IncomeSharing", "TechRespawn", "SupplyPileLimit", "GameSpeed" };
+	"UnitLimit", "StartShrouded", "DayNight", "SupplyRegrow", "ExtremeAI", "AISurrender", "FearlessAI", "IncomeSharing", "TechRespawn", "SupplyPileLimit", "GameSpeed" };
 
 /// seats in the slot, 0 when it is empty
 static Int customPresetPlayers( const UserPreferences &pref, Int slot )
@@ -331,6 +332,7 @@ static void saveCustomPreset( Int slot )
 	pref.setInt( customKey( slot, "SupplyRegrow" ), TheSkirmishGameInfo->getSupplyRegrow() ? 1 : 0 );
 	pref.setInt( customKey( slot, "ExtremeAI" ), TheSkirmishGameInfo->getExtremeAI() ? 1 : 0 );
 	pref.setInt( customKey( slot, "AISurrender" ), TheSkirmishGameInfo->getAISurrender() ? 1 : 0 );
+	pref.setInt( customKey( slot, "FearlessAI" ), TheSkirmishGameInfo->getFearlessAI() ? 1 : 0 );
 	pref.setInt( customKey( slot, "IncomeSharing" ), TheSkirmishGameInfo->getIncomeSharing() );
 	pref.setInt( customKey( slot, "TechRespawn" ), TheSkirmishGameInfo->getTechRespawn() );
 	pref.setInt( customKey( slot, "SupplyPileLimit" ), TheSkirmishGameInfo->getSupplyPileLimit() );
@@ -372,6 +374,7 @@ static Bool loadCustomPreset( Int slot )
 	TheSkirmishGameInfo->setSupplyRegrow( pref.getInt( customKey( slot, "SupplyRegrow" ), 1 ) != 0 );
 	TheSkirmishGameInfo->setExtremeAI( pref.getInt( customKey( slot, "ExtremeAI" ), 0 ) != 0 );
 	TheSkirmishGameInfo->setAISurrender( pref.getInt( customKey( slot, "AISurrender" ), 1 ) != 0 );
+	TheSkirmishGameInfo->setFearlessAI( pref.getInt( customKey( slot, "FearlessAI" ), 0 ) != 0 );
 	TheSkirmishGameInfo->setIncomeSharing( pref.getInt( customKey( slot, "IncomeSharing" ), INCOME_SHARING_OFF ) );
 	TheSkirmishGameInfo->setTechRespawn( pref.getInt( customKey( slot, "TechRespawn" ), 0 ) );
 	TheSkirmishGameInfo->setSupplyPileLimit( pref.getInt( customKey( slot, "SupplyPileLimit" ), 0 ) );
@@ -508,6 +511,7 @@ static GameWindow *checkBoxDayNight = NULL;
 static GameWindow *checkBoxSupplyRegrow = NULL;
 static GameWindow *checkBoxExtremeAI = NULL;
 static GameWindow *checkBoxAISurrender = NULL;
+static GameWindow *checkBoxFearlessAI = NULL;
 static GameWindow *comboBoxIncomeSharing = NULL;
 static GameWindow *comboBoxTechRespawn = NULL;
 static GameWindow *comboBoxSupplyPileLimit = NULL;
@@ -832,6 +836,7 @@ Bool SkirmishPreferences::write(void)
   setInt( "SupplyRegrow", TheSkirmishGameInfo->getSupplyRegrow() ? 1 : 0 );
   setInt( "ExtremeAI", TheSkirmishGameInfo->getExtremeAI() ? 1 : 0 );
   setInt( "AISurrender", TheSkirmishGameInfo->getAISurrender() ? 1 : 0 );
+  setInt( "FearlessAI", TheSkirmishGameInfo->getFearlessAI() ? 1 : 0 );
   setInt( "IncomeSharing", TheSkirmishGameInfo->getIncomeSharing() );
   setInt( "TechRespawn", TheSkirmishGameInfo->getTechRespawn() );
   setInt( "SupplyPileLimit", TheSkirmishGameInfo->getSupplyPileLimit() );
@@ -1812,6 +1817,7 @@ void InitSkirmishGameGadgets( void )
   checkBoxSupplyRegrowID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:CheckBoxSupplyRegrow" ) );
   checkBoxExtremeAIID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:CheckBoxExtremeAI" ) );
   checkBoxAISurrenderID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:CheckBoxAISurrender" ) );
+  checkBoxFearlessAIID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:CheckBoxFearlessAI" ) );
   comboBoxIncomeSharingID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:ComboBoxIncomeSharing" ) );
   comboBoxTechRespawnID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:ComboBoxTechRespawn" ) );
   comboBoxSupplyPileLimitID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:ComboBoxSupplyPileLimit" ) );
@@ -1912,6 +1918,10 @@ void InitSkirmishGameGadgets( void )
   DEBUG_ASSERTCRASH(checkBoxAISurrender, ("Could not find the checkBoxAISurrender"));
   if ( checkBoxAISurrender )
     UpdateAISurrenderCheckBox( checkBoxAISurrender, TheSkirmishGameInfo, TRUE );
+  checkBoxFearlessAI = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, checkBoxFearlessAIID );
+  DEBUG_ASSERTCRASH(checkBoxFearlessAI, ("Could not find the checkBoxFearlessAI"));
+  if ( checkBoxFearlessAI )
+    UpdateFearlessAICheckBox( checkBoxFearlessAI, TheSkirmishGameInfo, TRUE );
   comboBoxIncomeSharing =TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, comboBoxIncomeSharingID );
   DEBUG_ASSERTCRASH(comboBoxIncomeSharing, ("Could not find the comboBoxIncomeSharing"));
   if ( comboBoxIncomeSharing )
@@ -2141,6 +2151,8 @@ void updateSkirmishGameOptions( void )
     UpdateExtremeAICheckBox( checkBoxExtremeAI, TheSkirmishGameInfo, TRUE );
   if ( checkBoxAISurrender )
     UpdateAISurrenderCheckBox( checkBoxAISurrender, TheSkirmishGameInfo, TRUE );
+  if ( checkBoxFearlessAI )
+    UpdateFearlessAICheckBox( checkBoxFearlessAI, TheSkirmishGameInfo, TRUE );
   if ( comboBoxIncomeSharing )
     UpdateIncomeSharingComboBox( comboBoxIncomeSharing, TheSkirmishGameInfo, TRUE );
   if ( comboBoxTechRespawn )
@@ -2246,6 +2258,7 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
   TheSkirmishGameInfo->setSupplyRegrow( prefs.getInt( "SupplyRegrow", 1 ) != 0 );
   TheSkirmishGameInfo->setExtremeAI( prefs.getInt( "ExtremeAI", 0 ) != 0 );
   TheSkirmishGameInfo->setAISurrender( prefs.getInt( "AISurrender", 1 ) != 0 );
+  TheSkirmishGameInfo->setFearlessAI( prefs.getInt( "FearlessAI", 0 ) != 0 );
   TheSkirmishGameInfo->setIncomeSharing( prefs.getInt( "IncomeSharing", INCOME_SHARING_OFF ) );
   TheSkirmishGameInfo->setTechRespawn( prefs.getInt( "TechRespawn", 0 ) );
   TheSkirmishGameInfo->setSupplyPileLimit( prefs.getInt( "SupplyPileLimit", 0 ) );
@@ -2642,6 +2655,11 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 				if ( controlID == checkBoxAISurrenderID )
 				{
 					TheSkirmishGameInfo->setAISurrender( GadgetCheckBoxIsChecked( control ) );
+					break;
+				}
+				if ( controlID == checkBoxFearlessAIID )
+				{
+					TheSkirmishGameInfo->setFearlessAI( GadgetCheckBoxIsChecked( control ) );
 					break;
 				}
 				if ( LobbyTabClicked( (NameKeyType)controlID ) )

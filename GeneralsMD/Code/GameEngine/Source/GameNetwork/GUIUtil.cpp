@@ -1056,6 +1056,15 @@ void UpdateAISurrenderCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool host
     GadgetCheckBoxSetChecked( checkBox, surrender );
 }
 
+void UpdateFearlessAICheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit)
+{
+  checkBox->winEnable( hostMayEdit );
+
+  const Bool fearless = myGame->getFearlessAI();
+  if ( GadgetCheckBoxIsChecked( checkBox ) != fearless )
+    GadgetCheckBoxSetChecked( checkBox, fearless );
+}
+
 Bool CaptainSyncTeam( GameInfo *game, Int fromSlot )
 {
   /* Captain mode (CAPTAIN-MODE.md): a team is one country, so whatever its seat at fromSlot picked for
@@ -2672,6 +2681,7 @@ Bool FitDirectStrikeRoom(GameInfo *game)
 	if (game->getDayNight()) { game->setDayNight(FALSE); changed = TRUE; }	// the lane runs its own light
 	if (!game->getSupplyRegrow()) { game->setSupplyRegrow(TRUE); changed = TRUE; }
 	if (game->getExtremeAI()) { game->setExtremeAI(FALSE); changed = TRUE; }	// the lane pays its own income
+	if (game->getFearlessAI()) { game->setFearlessAI(FALSE); changed = TRUE; }	// and the director drives its waves
 	if (game->getCaptain()) { game->setCaptain(FALSE); changed = TRUE; }	// every seat buys its own plots
 	if (game->getSmallMap()) { game->setSmallMap(FALSE); changed = TRUE; }	// the lane is the map
 	// the speed is the host's pick on the lobby's own chip, 1.0x when the room opens (the owner, 2026-11-23);
@@ -2781,6 +2791,7 @@ Bool FitAodRoom(GameInfo *game, Int seats)
 	if (game->getDayNight()) { game->setDayNight(FALSE); changed = TRUE; }
 	if (!game->getSupplyRegrow()) { game->setSupplyRegrow(TRUE); changed = TRUE; }
 	if (game->getExtremeAI()) { game->setExtremeAI(FALSE); changed = TRUE; }
+	if (game->getFearlessAI()) { game->setFearlessAI(FALSE); changed = TRUE; }
 	if (game->getCaptain()) { game->setCaptain(FALSE); changed = TRUE; }
 	if (game->getSmallMap()) { game->setSmallMap(FALSE); changed = TRUE; }
 	return changed;
@@ -2798,7 +2809,8 @@ Bool FitKothRoom(GameInfo *game)
 {
 	/* The room shows game speed, cash, the two hill rules, superweapons, income sharing, the unit limit and Extreme
 		 AI (placeKothRules); the rest it hides go plain: no peace, no pile or tech rule, no Pro Rules, no day and
-		 night, piles that regrow, no captain and no Nomad start.  Teams and seats are any room's. */
+		 night, piles that regrow, no captain, no Nomad start and no Fearless AI, whose push ignores the hill.  Teams
+		 and seats are any room's. */
 	Bool changed = FALSE;
 	if (game->getPeaceTime() != 0) { game->setPeaceTime(0); changed = TRUE; }
 	if (game->getSupplyPileLimit() != 0) { game->setSupplyPileLimit(0); changed = TRUE; }
@@ -2806,6 +2818,7 @@ Bool FitKothRoom(GameInfo *game)
 	if (game->getProRules()) { game->setProRules(FALSE); changed = TRUE; }
 	if (game->getDayNight()) { game->setDayNight(FALSE); changed = TRUE; }
 	if (!game->getSupplyRegrow()) { game->setSupplyRegrow(TRUE); changed = TRUE; }
+	if (game->getFearlessAI()) { game->setFearlessAI(FALSE); changed = TRUE; }
 	if (game->getCaptain()) { game->setCaptain(FALSE); changed = TRUE; }
 	if (game->getSmallMap()) { game->setSmallMap(FALSE); changed = TRUE; }
 	const Int target = Koth_clampTarget(game->getKothTarget()), minutes = Koth_clampMinutes(game->getKothMinutes());
@@ -2826,6 +2839,7 @@ Bool FitDeathmatchRoom(GameInfo *game)
 	if (game->getProRules()) { game->setProRules(FALSE); changed = TRUE; }
 	if (game->getDayNight()) { game->setDayNight(FALSE); changed = TRUE; }
 	if (!game->getSupplyRegrow()) { game->setSupplyRegrow(TRUE); changed = TRUE; }
+	if (game->getFearlessAI()) { game->setFearlessAI(FALSE); changed = TRUE; }
 	if (game->getCaptain()) { game->setCaptain(FALSE); changed = TRUE; }
 	if (game->getSmallMap()) { game->setSmallMap(FALSE); changed = TRUE; }
 	const Int target = Deathmatch_clampTarget(game->getDeathmatchTarget()), minutes = Deathmatch_clampMinutes(game->getDeathmatchMinutes());
@@ -2882,6 +2896,7 @@ Bool FitApocalypseRoom(GameInfo *game, Int seats)
 	if (game->getDayNight()) { game->setDayNight(FALSE); changed = TRUE; }	// the mode runs its own day and night
 	if (!game->getSupplyRegrow()) { game->setSupplyRegrow(TRUE); changed = TRUE; }
 	if (game->getExtremeAI()) { game->setExtremeAI(FALSE); changed = TRUE; }
+	if (game->getFearlessAI()) { game->setFearlessAI(FALSE); changed = TRUE; }
 	if (game->getCaptain()) { game->setCaptain(FALSE); changed = TRUE; }
 	if (game->getSmallMap()) { game->setSmallMap(FALSE); changed = TRUE; }
 	return changed;
@@ -4090,7 +4105,7 @@ namespace
 		static const char *const pinned[] = { "StartingCashLabel", "ComboBoxStartingCash", "LabelSuperweapons", "ComboBoxSuperweapons",
 			"LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit",
 			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight",
-			"CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxAISurrender", "CheckBoxCaptain", "CheckBoxSmallMap" };
+			"CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxAISurrender", "CheckBoxFearlessAI", "CheckBoxCaptain", "CheckBoxSmallMap" };
 		for (Int i = 0; theRoomLayout != NULL && i < (Int)ARRAY_SIZE(pinned); ++i)
 			roomPark(roomWindow(theRoomLayout, pinned[i]));
 	}
@@ -4487,7 +4502,7 @@ namespace
 		static const char *const off[] = { "StartingCashLabel", "ComboBoxStartingCash", "LabelSuperweapons", "ComboBoxSuperweapons",
 			"LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit",
 			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight",
-			"CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxAISurrender", "CheckBoxCaptain", "CheckBoxSmallMap", "CheckBoxUseStats", "CheckBoxLimitArmies", "LabelGameSpeed", "ComboBoxGameSpeed",
+			"CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxAISurrender", "CheckBoxFearlessAI", "CheckBoxCaptain", "CheckBoxSmallMap", "CheckBoxUseStats", "CheckBoxLimitArmies", "LabelGameSpeed", "ComboBoxGameSpeed",
 			"LabelAodLevel", "ComboBoxAodLevel", "LabelKothTarget", "ComboBoxKothTarget", "LabelKothTime", "ComboBoxKothTime" };
 		for (Int i = 0; i < (Int)ARRAY_SIZE(off); ++i)
 			roomPark(roomWindow(theRoomLayout, off[i]));
@@ -5057,7 +5072,7 @@ namespace
 		if (theRoomPresets && !theRoomPresets->winIsHidden())
 			theRoomPresets->winHide(TRUE);
 		static const char *const pinned[] = { "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit", "ComboBoxSupplyPileLimit",
-			"LabelTechRespawn", "ComboBoxTechRespawn", "CheckBoxProRules", "CheckBoxDayNight", "CheckBoxSupplyRegrow", "CheckBoxAISurrender", "CheckBoxCaptain",
+			"LabelTechRespawn", "ComboBoxTechRespawn", "CheckBoxProRules", "CheckBoxDayNight", "CheckBoxSupplyRegrow", "CheckBoxAISurrender", "CheckBoxFearlessAI", "CheckBoxCaptain",
 			"CheckBoxSmallMap", "CheckBoxUseStats", "CheckBoxLimitArmies" };
 		for (Int i = 0; i < (Int)ARRAY_SIZE(pinned); ++i)
 			roomPark(roomWindow(theRoomLayout, pinned[i]));
@@ -5094,7 +5109,7 @@ namespace
 		static const char *const off[] = { "StartingCashLabel", "ComboBoxStartingCash", "LabelSuperweapons", "ComboBoxSuperweapons",
 			"LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit",
 			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight",
-			"CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxAISurrender", "CheckBoxCaptain", "CheckBoxSmallMap", "CheckBoxUseStats", "CheckBoxLimitArmies" };
+			"CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxAISurrender", "CheckBoxFearlessAI", "CheckBoxCaptain", "CheckBoxSmallMap", "CheckBoxUseStats", "CheckBoxLimitArmies" };
 		for (Int i = 0; i < (Int)ARRAY_SIZE(off); ++i)
 			roomPark(roomWindow(theRoomLayout, off[i]));
 		if (LobbyRoomTouch())
@@ -5230,7 +5245,8 @@ namespace
 			&& theRoomGame->getUnitLimit() == 0
 			&& theRoomGame->getSupplyRegrow()
 			&& !theRoomGame->getExtremeAI()
-			&& theRoomGame->getAISurrender();
+			&& theRoomGame->getAISurrender()
+			&& !theRoomGame->getFearlessAI();
 		if (!common)
 			return -1;
 		if (cash == 10000 && sw == SUPERWEAPONS_ALLOW && peace == 0 && !pro && !theRoomGame->getDayNight())
@@ -5388,6 +5404,7 @@ namespace
 		setRuleCheck("CheckBoxDayNight", preset == 3);
 		setRuleCheck("CheckBoxExtremeAI", FALSE);
 		setRuleCheck("CheckBoxAISurrender", TRUE);
+		setRuleCheck("CheckBoxFearlessAI", FALSE);
 		setRuleCheck("CheckBoxProRules", preset == 2);
 		if (preset == 0)
 		{
@@ -5460,6 +5477,8 @@ namespace
 			pushBadge(TheGameText->fetch("GUI:RuleBadgeExtremeAI"));
 		if (!theRoomGame->getAISurrender())
 			pushBadge(TheGameText->fetch("GUI:RuleBadgeNoSurrender"));
+		if (theRoomGame->getFearlessAI())
+			pushBadge(TheGameText->fetch("GUI:RuleBadgeFearlessAI"));
 		if (theRoomKind != ROOM_SKIRMISH && theRoomGame->getProRules())
 			pushBadge(TheGameText->fetch("GUI:RuleBadgeProRules"));
 		if (theRoomKind == ROOM_ONLINE && theRoomGame->oldFactionsOnly())
@@ -6064,7 +6083,7 @@ namespace
 		if (theRoomLayout == NULL)
 			return;
 		static const char *const pinned[] = { "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit", "ComboBoxSupplyPileLimit",
-			"LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight", "CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxAISurrender", "CheckBoxCaptain", "CheckBoxSmallMap", "TabLobbySettings", "TabChat" };
+			"LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight", "CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxAISurrender", "CheckBoxFearlessAI", "CheckBoxCaptain", "CheckBoxSmallMap", "TabLobbySettings", "TabChat" };
 		// a touch room keeps its tabs: its rules and its chat are pages over the seats, as in a classic room
 		const Bool touch = LobbyRoomTouch();
 		for (Int i = 0; i < (Int)ARRAY_SIZE(pinned) - (touch ? 2 : 0); ++i)
@@ -8531,6 +8550,7 @@ void LobbyChangeLog::reset( void )
 	m_supplyRegrow = TRUE;
 	m_extremeAI = FALSE;
 	m_aiSurrender = TRUE;
+	m_fearlessAI = FALSE;
 	m_captain = FALSE;
 	m_smallMap = FALSE;
 	m_directStrikeMixed = FALSE;
@@ -8566,6 +8586,7 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 	const Bool curSupplyRegrow = game->getSupplyRegrow();
 	const Bool curExtremeAI = game->getExtremeAI();
 	const Bool curAISurrender = game->getAISurrender();
+	const Bool curFearlessAI = game->getFearlessAI();
 	const Bool curCaptain = game->getCaptain();
 	const Bool curSmallMap = game->getSmallMap();
 	const Bool curDSMixed = game->getDirectStrikeMixed();
@@ -8656,6 +8677,11 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 		if (curAISurrender != m_aiSurrender)
 		{
 			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:AISurrender" ).str(), (curAISurrender ? onStr : offStr).str() );
+			outLines.push_back( line );
+		}
+		if (curFearlessAI != m_fearlessAI)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:FearlessAI" ).str(), (curFearlessAI ? onStr : offStr).str() );
 			outLines.push_back( line );
 		}
 		if (curCaptain != m_captain)
@@ -8779,6 +8805,7 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 	m_supplyRegrow = curSupplyRegrow;
 	m_extremeAI = curExtremeAI;
 	m_aiSurrender = curAISurrender;
+	m_fearlessAI = curFearlessAI;
 	m_captain = curCaptain;
 	m_smallMap = curSmallMap;
 	m_directStrikeMixed = curDSMixed;

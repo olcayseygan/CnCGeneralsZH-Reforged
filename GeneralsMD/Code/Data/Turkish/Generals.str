@@ -16067,6 +16067,14 @@ TOOLTIP:AISurrender
 "Bilgisayar oyuncuları kesin yenilgide teslim olur. Son binaya kadar savaşmak için kapatın."
 END
 
+GUI:FearlessAI
+"Korkusuz YZ"
+END
+
+TOOLTIP:FearlessAI
+"Bilgisayar oyuncuları tüm ordusuyla durmadan saldırır ve asla geri çekilmez."
+END
+
 GUI:Captain
 "Tek Bayrak"
 END
@@ -21745,6 +21753,10 @@ END
 
 GUI:RuleBadgeNoSurrender
 "Teslim Yok"
+END
+
+GUI:RuleBadgeFearlessAI
+"Korkusuz YZ"
 END
 
 GUI:RuleBadgeProRules

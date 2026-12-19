@@ -769,6 +769,7 @@ void GameInfo::reset( void )
   m_dayNight = FALSE;
   m_extremeAI = FALSE;
   m_aiSurrender = TRUE;
+  m_fearlessAI = FALSE;
   m_supplyRegrow = TRUE;
   m_directStrikeMixed = FALSE;
   m_aodLevel = AOD_LEVEL_EASY;	// a room sets its own pick (AOD_LEVEL_ROOM) as it opens
@@ -1661,6 +1662,7 @@ static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiSt
 	// on is the default and writes nothing, so a string without AS keeps AI surrender enabled
 	if (!game->getAISurrender())
 		optionsString.concat("AS=0;");
+	concatOptionUnlessZero(optionsString, "FA", game->getFearlessAI() ? 1 : 0);	// an old build refuses it, as CP
 	// on is the default and writes nothing, so a string without RG is the regrowing game it always was
 	if (!game->getSupplyRegrow())
 		optionsString.concat("RG=0;");
@@ -1890,6 +1892,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
   Bool dayNight = FALSE; // the same, and an old replay plays with the cycle off
   Bool extremeAI = TRUE; // on unless EX says otherwise: every string before the box played the income bonus
   Bool aiSurrender = TRUE; // on unless AS=0 disables AI surrender
+  Bool fearlessAI = FALSE; // absent = the computers wave and retreat as they always did
   Bool supplyRegrow = TRUE; // on unless RG says otherwise, as every string before the rule played
   Bool directStrikeMixed = FALSE; // the same
   Int aodLevel = AOD_LEVEL_EASY; // the same: Easy, the game every string before the setting played
@@ -2037,6 +2040,10 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
     else if (key.compare("AS") == 0 )
     {
       aiSurrender = atoi(val.str()) != 0;
+    }
+    else if (key.compare("FA") == 0 )
+    {
+      fearlessAI = atoi(val.str()) != 0;
     }
     else if (key.compare("RG") == 0 )
     {
@@ -2480,6 +2487,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
     game->setDayNight( dayNight );
     game->setExtremeAI( extremeAI );
     game->setAISurrender( aiSurrender );
+    game->setFearlessAI( fearlessAI );
     game->setSupplyRegrow( supplyRegrow );
     game->setDirectStrikeMixed( directStrikeMixed );
     game->setAodLevel( aodLevel );
@@ -2517,7 +2525,7 @@ void SkirmishGameInfo::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 void SkirmishGameInfo::xfer( Xfer *xfer )
 {
-	const XferVersion currentVersion = 25;	// 25 m_aiSurrender, 24 m_deathmatchTarget and m_deathmatchMinutes, 23 m_kothTarget and m_kothMinutes, 22 m_extremeAI, 21 m_unitLimit as Int (0 off, 1 auto, >1 fixed cap), 20 m_aodLevel, 19 m_supplyRegrow, 18 m_directStrikeMixed; 5 adds m_peaceTime, 6 m_unitLimit, 7 m_proRules, 8 m_incomeSharing, 9 m_techRespawn, 10 m_supplyPileLimit, 11 each slot's AI personality, 12 each slot's handicap, 13 a 64-bit preorder mask, 14 each slot's AI rating, 15 that rating's "none" as AI_RATING_NONE instead of -1, 16 that rating on Elo, 17 m_dayNight
+	const XferVersion currentVersion = 26;	// 26 m_fearlessAI, 25 m_aiSurrender, 24 m_deathmatchTarget and m_deathmatchMinutes, 23 m_kothTarget and m_kothMinutes, 22 m_extremeAI, 21 m_unitLimit as Int (0 off, 1 auto, >1 fixed cap), 20 m_aodLevel, 19 m_supplyRegrow, 18 m_directStrikeMixed; 5 adds m_peaceTime, 6 m_unitLimit, 7 m_proRules, 8 m_incomeSharing, 9 m_techRespawn, 10 m_supplyPileLimit, 11 each slot's AI personality, 12 each slot's handicap, 13 a 64-bit preorder mask, 14 each slot's AI rating, 15 that rating's "none" as AI_RATING_NONE instead of -1, 16 that rating on Elo, 17 m_dayNight
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -2800,6 +2808,15 @@ void SkirmishGameInfo::xfer( Xfer *xfer )
   else if ( xfer->getXferMode() == XFER_LOAD )
   {
     m_aiSurrender = TRUE;
+  }
+
+  if ( version >= 26 )
+  {
+    xfer->xferBool( &m_fearlessAI );
+  }
+  else if ( xfer->getXferMode() == XFER_LOAD )
+  {
+    m_fearlessAI = FALSE;	// a save from before the box played the waves it always did
   }
 
 }  // end xfer

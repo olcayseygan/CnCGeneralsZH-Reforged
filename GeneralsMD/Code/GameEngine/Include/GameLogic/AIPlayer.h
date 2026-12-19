@@ -832,7 +832,7 @@ protected:
 	void personaSortie(void);										///< Attacker and Rusher on a rung that does not mass: the rush and the regular sorties of what idles at home
 	void sendSpareGuards(void);									///< what idles at home past the rung's share of the army goes out as a wave of its own
 	Real collectSpareGuards(std::vector<Object *> *spares, Real *keepShare, Real *idleAtHome, Real *armyPower);	///< those units and their power; none under -aiknobsoff pressure
-	void logHomeTally(void);										///< AI HOME: the army at home and away at game minutes 15 and 25; read by nothing
+	void logHomeTally(void);										///< AI HOME: the army at home and away every five game minutes; read by nothing
 	Bool pressureHere(void) const;								///< -aiknobsoff pressure is not on this seat
 	void defendAlly(void);												///< Supporter: idle units at home go to an ally's base when it is hit
 	void postTeamRequests(void);									///< what this AI asks of its allies, every wave tick
@@ -1090,6 +1090,10 @@ protected:
 		* wave tick, decides how big a wave has to be and whether the guards at home go as well. */
 	void updatePressure(void);
 	void sendIdleUnitsHunting(void);							///< attack units idle at the end of their road, and the guards once the enemy is finished
+	/** The lobby's Fearless AI box (GameLogic::isFearlessAI) on a seat that runs its own AI: no team parked, no
+		* wave held, no retreat, no wait at the guns, and every fighter not already fighting sent at the enemy. */
+	Bool fearlessHere(void);
+	void fearlessPush(void);											///< the wave tick's whole job under Fearless AI
 	Bool holdsTeamsForWaves(void) const;					///< this rung parks attack teams at the current level
 	Bool readyToPush(void);												///< the economy is in and the opening is over: attack teams may leave home
 	Bool waveGoes(Real power, UnsignedInt heldFrames);	///< what is parked, worth this, leaves now

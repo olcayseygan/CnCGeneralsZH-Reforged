@@ -31192,6 +31192,25 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
 	CHECK( guest.getAISurrender() );
 
+	/* Fearless AI is off in a new room and writes nothing, so a room without it sends the string it always sent;
+		 on writes FA=1.  A build from before the box refuses the string the way this one refuses a key it does not
+		 know, which QQ stands in for. */
+	CHECK( !host.getFearlessAI() );
+	CHECK( strstr( picked.str(), "FA=" ) == NULL );
+	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	CHECK( !guest.getFearlessAI() );
+	host.setFearlessAI( TRUE );
+	const AsciiString fearless = GameInfoOptionsString( &host, mapPath, 0 );
+	host.setFearlessAI( FALSE );
+	CHECK( strstr( fearless.str(), "FA=1;" ) != NULL );
+	CHECK( ParseAsciiStringToGameInfo( &guest, fearless ) );
+	CHECK( guest.getFearlessAI() );
+	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	CHECK( !guest.getFearlessAI() );
+	AsciiString unknownKey = picked;
+	unknownKey.concat( "QQ=1;" );
+	CHECK( !ParseAsciiStringToGameInfo( &guest, unknownKey ) );
+
 	/* Supply piles regrow by default, so the key is written only when off (RG=0) and a string without it,
 		 every replay and room before the box, parses on. */
 	CHECK( host.getSupplyRegrow() );

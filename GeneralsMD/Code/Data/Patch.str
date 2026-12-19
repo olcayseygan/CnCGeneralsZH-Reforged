@@ -1611,6 +1611,14 @@ TOOLTIP:AISurrender
 "Computer players surrender when decisively beaten. Turn off to fight until every building is destroyed."
 END
 
+GUI:FearlessAI
+"Fearless AI"
+END
+
+TOOLTIP:FearlessAI
+"Computer players throw their whole army at the enemy without pause and never retreat."
+END
+
 GUI:Captain
 "One Flag"
 END
@@ -7528,6 +7536,10 @@ END
 
 GUI:RuleBadgeNoSurrender
 "No Surrender"
+END
+
+GUI:RuleBadgeFearlessAI
+"Fearless AI"
 END
 
 GUI:RuleBadgeProRules

@@ -251,6 +251,7 @@ static NameKeyType checkBoxDayNightID = NAMEKEY_INVALID;
 static NameKeyType checkBoxSupplyRegrowID = NAMEKEY_INVALID;
 static NameKeyType checkBoxExtremeAIID = NAMEKEY_INVALID;
 static NameKeyType checkBoxAISurrenderID = NAMEKEY_INVALID;
+static NameKeyType checkBoxFearlessAIID = NAMEKEY_INVALID;
 static NameKeyType comboBoxIncomeSharingID = NAMEKEY_INVALID;
 static NameKeyType comboBoxTechRespawnID = NAMEKEY_INVALID;
 static NameKeyType comboBoxSupplyPileLimitID = NAMEKEY_INVALID;
@@ -330,6 +331,7 @@ static GameWindow *checkBoxDayNight = NULL;
 static GameWindow *checkBoxSupplyRegrow = NULL;
 static GameWindow *checkBoxExtremeAI = NULL;
 static GameWindow *checkBoxAISurrender = NULL;
+static GameWindow *checkBoxFearlessAI = NULL;
 static GameWindow *comboBoxIncomeSharing = NULL;
 static GameWindow *comboBoxTechRespawn = NULL;
 static GameWindow *comboBoxSupplyPileLimit = NULL;
@@ -472,6 +474,7 @@ static void savePlayerInfo( void )
           pref.setInt( "SupplyRegrow", TheGameSpyGame->getSupplyRegrow() ? 1 : 0 );
           pref.setInt( "ExtremeAI", TheGameSpyGame->getExtremeAI() ? 1 : 0 );
           pref.setInt( "AISurrender", TheGameSpyGame->getAISurrender() ? 1 : 0 );
+          pref.setInt( "FearlessAI", TheGameSpyGame->getFearlessAI() ? 1 : 0 );
           pref.setInt( "AodLevel", TheGameSpyGame->getAodLevel() );
           pref.setInt( "IncomeSharing", TheGameSpyGame->getIncomeSharing() );
           pref.setInt( "TechRespawn", TheGameSpyGame->getTechRespawn() );
@@ -1158,6 +1161,23 @@ static void handleAISurrenderSelection()
   }
 }
 
+static void handleFearlessAISelection()
+{
+  GameInfo *myGame = TheGameSpyInfo->getCurrentStagingRoom();
+
+  if (myGame == NULL || checkBoxFearlessAI == NULL || myGame->getFearlessAI() == GadgetCheckBoxIsChecked( checkBoxFearlessAI ))
+    return;
+
+  myGame->setFearlessAI( GadgetCheckBoxIsChecked( checkBoxFearlessAI ) );
+  myGame->resetAccepted();
+
+  if (myGame->amIHost())
+  {
+    TheGameSpyInfo->setGameOptions();
+    WOLDisplaySlotList();// Update the accepted button UI
+  }
+}
+
 /// One Flag on for a room already up: `-onlineoptions captain`, standing in for the Create Game pick.  There
 /// is no box in the room; a host who picked the mode has it set at the room's init
 static void setOneFlag(Bool oneFlag)
@@ -1671,6 +1691,8 @@ void WOLDisplayGameOptions( void )
     UpdateExtremeAICheckBox( checkBoxExtremeAI, theGame, superweaponIsTheHostsToPick() );
   if ( checkBoxAISurrender )
     UpdateAISurrenderCheckBox( checkBoxAISurrender, theGame, superweaponIsTheHostsToPick() );
+  if ( checkBoxFearlessAI )
+    UpdateFearlessAICheckBox( checkBoxFearlessAI, theGame, superweaponIsTheHostsToPick() );
   if ( comboBoxIncomeSharing )
     UpdateIncomeSharingComboBox( comboBoxIncomeSharing, theGame, superweaponIsTheHostsToPick() );
   if ( comboBoxTechRespawn )
@@ -1830,6 +1852,7 @@ void InitWOLGameGadgets( void )
   checkBoxSupplyRegrowID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxSupplyRegrow"));
   checkBoxExtremeAIID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxExtremeAI"));
   checkBoxAISurrenderID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxAISurrender"));
+  checkBoxFearlessAIID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:CheckBoxFearlessAI"));
   comboBoxIncomeSharingID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:ComboBoxIncomeSharing"));
   comboBoxTechRespawnID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:ComboBoxTechRespawn"));
   comboBoxSupplyPileLimitID = TheNameKeyGenerator->nameToKey(AsciiString("GameSpyGameOptionsMenu.wnd:ComboBoxSupplyPileLimit"));
@@ -1889,6 +1912,10 @@ void InitWOLGameGadgets( void )
   DEBUG_ASSERTCRASH(checkBoxAISurrender, ("Could not find the GameSpyGameOptionsMenu.wnd:CheckBoxAISurrender" ));
   if ( checkBoxAISurrender )
     UpdateAISurrenderCheckBox( checkBoxAISurrender, TheGameSpyGame, superweaponIsTheHostsToPick() );
+  checkBoxFearlessAI = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, checkBoxFearlessAIID );
+  DEBUG_ASSERTCRASH(checkBoxFearlessAI, ("Could not find the GameSpyGameOptionsMenu.wnd:CheckBoxFearlessAI" ));
+  if ( checkBoxFearlessAI )
+    UpdateFearlessAICheckBox( checkBoxFearlessAI, TheGameSpyGame, superweaponIsTheHostsToPick() );
   comboBoxIncomeSharing = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, comboBoxIncomeSharingID );
   DEBUG_ASSERTCRASH(comboBoxIncomeSharing, ("Could not find the GameSpyGameOptionsMenu.wnd:ComboBoxIncomeSharing" ));
   if ( comboBoxIncomeSharing )
@@ -2078,6 +2105,7 @@ void DeinitWOLGameGadgets( void )
   checkBoxSupplyRegrow = NULL;
   checkBoxExtremeAI = NULL;
   checkBoxAISurrender = NULL;
+  checkBoxFearlessAI = NULL;
   comboBoxIncomeSharing = NULL;
   comboBoxTechRespawn = NULL;
   comboBoxSupplyPileLimit = NULL;
@@ -2729,6 +2757,7 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 		game->setSupplyRegrow( isUsingStats || customPref.getInt( "SupplyRegrow", 1 ) != 0 );
 		game->setExtremeAI( !isUsingStats && customPref.getInt( "ExtremeAI", 0 ) != 0 );
 		game->setAISurrender( customPref.getInt( "AISurrender", 1 ) != 0 );
+		game->setFearlessAI( !isUsingStats && customPref.getInt( "FearlessAI", 0 ) != 0 );
 		game->setAodLevel( Aod_clampLevel( customPref.getInt( "AodLevel", AOD_LEVEL_ROOM ) ) );	// written onto an AOD map's string alone
 		game->setIncomeSharing( isUsingStats ? INCOME_SHARING_OFF : customPref.getInt( "IncomeSharing", INCOME_SHARING_OFF ) );
 		game->setTechRespawn( isUsingStats ? 0 : customPref.getInt( "TechRespawn", 0 ) );
@@ -4332,6 +4361,12 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 				if ( controlID == checkBoxAISurrenderID )
 				{
 					handleAISurrenderSelection();
+					break;
+				}
+
+				if ( controlID == checkBoxFearlessAIID )
+				{
+					handleFearlessAISelection();
 					break;
 				}
 				if ( LobbyTabClicked( (NameKeyType)controlID ) )

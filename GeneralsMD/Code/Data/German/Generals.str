@@ -19314,18 +19314,6 @@ GUI:ScoreTeamWins
 "Team %d gewinnt"
 END
 
-GUI:SignalKeyAttack
-"Angriffssignal: Rauch für deine Verbündeten, wo du als Nächstes klickst. Rechtsklick bricht ab"
-END
-
-GUI:SignalKeyAttention
-"Hierher schauen: Rauch für deine Verbündeten, wo du als Nächstes klickst. Rechtsklick bricht ab"
-END
-
-GUI:SignalKeyDefend
-"Verteidigungssignal: Rauch für deine Verbündeten, wo du als Nächstes klickst. Rechtsklick bricht ab"
-END
-
 GUI:SkirmishPreset11v1
 "11 gegen 1: du gegen 11 schwere KIs"
 END

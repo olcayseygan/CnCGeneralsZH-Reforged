@@ -93,9 +93,6 @@ void KeyGridLayoutForScreen( Int screenWidth, Int screenHeight, const IRegion2D 
 	put( &out->glass, 5, glassTop, 5.0f + gw, 1064 );
 	put( &out->box, 0, boxTop, bw, 1080 );
 	put( &out->shelf, 0, shelfTop, sw, boxTop + 2.0f );
-	put( &out->signals, 11, shelfTop + 10.0f, 51.0f + 44.0f * ( KEY_GRID_SIGNAL_KEYS - 1 ), shelfTop + 40.0f );
-	for( Int i = 0; i < KEY_GRID_SIGNAL_KEYS; i++ )
-		put( &out->signalKeys[ i ], 11.0f + 44.0f * i, shelfTop + 10.0f, 51.0f + 44.0f * i, shelfTop + 40.0f );
 	for( Int i = 0; i < KEY_GRID_SHELF_KEYS; i++ )
 		put( &out->shelfKeys[ i ], 156.0f + 46.0f * i, shelfTop + 9.0f, 200.0f + 46.0f * i, shelfTop + 43.0f );
 	put( &out->spine, sx0, shelfTop + 24.0f, sx1, 1080 );
@@ -591,8 +588,7 @@ void ControlBar::layoutKeyGrid( void )
 		placeWindowAt( rowsBlock, moved( kg.rows, d ) );
 	}
 
-	// the shelf: Options, Beacon, Worker, Chat in the side's Key Grid art; the signal keys are
-	// updateSignalKeys'
+	// the shelf: Options, Beacon, Worker, Chat in the side's Key Grid art
 	for( Int i = 0; i < KEY_GRID_SHELF_KEYS; i++ )
 	{
 		placeWindowAt( barWindow( s_toolWindow[ i ] ), moved( kg.shelfKeys[ i ], d ) );
@@ -1081,7 +1077,7 @@ void ControlBar::updateKeyGridSwitch( void )
 	}
 	if( window == NULL )
 	{
-		// ABOVE, as the signal keys' plate: a top-level window drawn after the bar, over the spine
+		// ABOVE, as the command tabs: a top-level window drawn after the bar, over the spine
 		window = TheWindowManager->winCreate( NULL, WIN_STATUS_ENABLED | WIN_STATUS_HIDDEN | WIN_STATUS_ABOVE, 0, 0, 1, 1, GameWinDefaultSystem );
 		if( window == NULL )
 			return;

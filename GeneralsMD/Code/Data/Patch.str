@@ -130,6 +130,43 @@ GUI:SignalAttentionPlaced
 "%s: look here!"
 END
 
+GUI:SignalDangerPlaced
+"%s: danger here, pull back!"
+END
+
+GUI:SignalHelpPlaced
+"%s: help me here!"
+END
+
+GUI:SignalOnMyWayPlaced
+"%s: on my way here!"
+END
+
+// The ping wheel (Alt and the left button held on the ground): the aimed slice's word under the ring.
+GUI:PingAttack
+"Attack"
+END
+
+GUI:PingDefend
+"Defend"
+END
+
+GUI:PingLook
+"Look here"
+END
+
+GUI:PingDanger
+"Danger"
+END
+
+GUI:PingHelp
+"Help"
+END
+
+GUI:PingOnMyWay
+"On my way"
+END
+
 // The money request's line in the allies' chat, in the asker's own language.
 GUI:RequestMoneyChat
 "I need money!"
@@ -2493,18 +2530,6 @@ END
 
 GUI:CommandTabPagePrev
 "Scroll left"
-END
-
-GUI:SignalKeyAttack
-"Attack signal: smoke for your allies where you click next. Right click cancels"
-END
-
-GUI:SignalKeyDefend
-"Defend signal: smoke for your allies where you click next. Right click cancels"
-END
-
-GUI:SignalKeyAttention
-"Look here: smoke for your allies where you click next. Right click cancels"
 END
 
 TOOLTIP:BuildWithoutWorker

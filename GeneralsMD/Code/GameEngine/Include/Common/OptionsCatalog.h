@@ -214,7 +214,7 @@ enum { HEALTH_BAR_COLORS_COUNT = 2 };
 // HUD_LAYOUT_CLASSIC since it is the Classic bar's geometry, is shown as "Reforged", the bar with
 // everything the fork added; 2 HUD_LAYOUT_RETAIL, shown as "Classic", stands on the same rectangles, so
 // everything that places windows reads it as 0, and leaves off the command tabs and their socket, the
-// signal keys over the radar, the production list, the hero cell, the squad list and its build tray,
+// production list, the hero cell, the squad list and its build tray,
 // writes EA's own superweapon countdowns and stands the general's powers in one column up from the
 // bottom.  A third, plain Reforged, came and went the same day; a stored value past the range reads as 0
 // (OptionsCatalog.cpp, parseOptionValue).  GUI:HudLayout2.

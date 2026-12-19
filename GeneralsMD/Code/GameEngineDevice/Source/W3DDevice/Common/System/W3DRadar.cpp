@@ -997,7 +997,7 @@ void W3DRadar::drawSingleGenericEvent( Int pixelX, Int pixelY, Int width, Int he
 	const RadarEvent *event = &m_event[ index ];
 
 	// half sizes at the 220 pixel radar of a 1080p HUD, by RadarEventMark: unit, harvester, structure, signal
-	static const Real HALF_SIZE[ RADAR_MARK_COUNT ] = { 4.0f, 5.0f, 7.0f, 4.5f };
+	static const Real HALF_SIZE[ RADAR_MARK_COUNT ] = { 4.0f, 5.0f, 7.0f, 4.5f, 4.5f, 4.5f, 4.5f };
 	const Real POP_FRAMES = LOGICFRAMES_PER_SECOND * 0.2f;
 	const Real PULSE_FRAMES = LOGICFRAMES_PER_SECOND * 1.0f;
 	const Real strokeWidth = 2.0f;
@@ -1091,7 +1091,7 @@ void W3DRadar::drawSingleGenericEvent( Int pixelX, Int pixelY, Int width, Int he
 		fillClipped( clip, centre.x - size / 2, centre.y - size / 2, size, colour );
 	};
 
-	if( mark == RADAR_MARK_SIGNAL )
+	if( mark >= RADAR_MARK_SIGNAL )
 	{
 		// The ground mark's V3 small, in the sender's colour, told apart by the type the signal borrowed
 		// (GameLogicDispatch's SIGNAL_LOOKS): attack crossed blades with four chevrons driving in over
@@ -1133,7 +1133,43 @@ void W3DRadar::drawSingleGenericEvent( Int pixelX, Int pixelY, Int width, Int he
 		// kept within about 2.6 s of the centre (12 pixels at 1080) so three signals close together stay apart
 		const Real chevronSize = 0.75f * s;
 
-		if( event->type == RADAR_EVENT_BATTLE_PLAN )
+		// the ping wheel's three move by the ground mark's own clock (Signal_motion) round a ring
+		if( mark == RADAR_MARK_SIGNAL_DANGER )
+		{
+			Real grow, share;
+			Signal_motion( SIGNAL_DANGER, seconds, 0, grow, share );
+			if( share > 0.0f )
+				ring( s * 1.3f * grow, strength( share ), strokeWidth, TRUE );
+			const Real triangle[] = { 0.0f, -1.0f * s, 0.95f * s, 0.7f * s, -0.95f * s, 0.7f * s };
+			const Real bang[] = { 0.0f, -0.45f * s, 0.0f, 0.1f * s };
+			strength( 1.0f );
+			polyline( triangle, 3, TRUE, stroke, strokeWidth, TRUE );
+			polyline( bang, 2, FALSE, stroke, strokeWidth, FALSE );
+		}
+		else if( mark == RADAR_MARK_SIGNAL_HELP )
+		{
+			Real grow, share;
+			Signal_motion( SIGNAL_HELP, seconds, 0, grow, share );
+			ring( s * 1.6f * grow, strength( share ), strokeWidth, TRUE );
+			const Real across[] = { -0.85f * s, 0.0f, 0.85f * s, 0.0f };
+			const Real down[] = { 0.0f, -0.85f * s, 0.0f, 0.85f * s };
+			strength( 1.0f );
+			polyline( across, 2, FALSE, stroke, strokeWidth + 1.0f, TRUE );
+			polyline( down, 2, FALSE, stroke, strokeWidth + 1.0f, TRUE );
+		}
+		else if( mark == RADAR_MARK_SIGNAL_ON_MY_WAY )
+		{
+			Real grow, share;
+			Signal_motion( SIGNAL_ON_MY_WAY, seconds, 0, grow, share );
+			if( share > 0.0f )
+				ring( s * 1.5f * grow, strength( share ), strokeWidth, TRUE );
+			const Real trailing[] = { -0.75f * s, -0.7f * s, -0.05f * s, 0.0f, -0.75f * s, 0.7f * s };
+			const Real leading[] = { 0.05f * s, -0.7f * s, 0.75f * s, 0.0f, 0.05f * s, 0.7f * s };
+			strength( 1.0f );
+			polyline( trailing, 3, FALSE, stroke, strokeWidth, TRUE );
+			polyline( leading, 3, FALSE, stroke, strokeWidth, TRUE );
+		}
+		else if( event->type == RADAR_EVENT_BATTLE_PLAN )
 		{
 			const Real p = fmodf( seconds * 0.5f, 1.0f );
 			const Real share = min( 1.0f, 4.0f * p ) * ( 1.0f - max( 0.0f, p - 0.75f ) * 4.0f );

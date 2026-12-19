@@ -8,6 +8,14 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## A ping wheel on Alt and the left button
+
+Hold Alt and the left button on the ground for a fifth of a second and a wheel of six signals opens round the pointer, cut from your side's own HUD steel. Slide toward one and let go, and your allies get it on that spot. Attack, defend and look here are the three you had on Alt+Z, X and C. Three are new. Danger says pull back, under a warning triangle. Help calls them over, under a cross, and a computer ally answers it the way it answers a defend call, by sending its army or its aircraft. On my way says you are coming, under two arrows. Each has its own sign, its own small moving mark on the minimap and its own line in your allies' chat, in the sender's colour as before.
+
+A signal now stands on its spot as a small badge in the same steel, its face in the sender's colour with the signal's sign on it and its point on the spot, over a small ring on the ground. It drops in when the signal comes and stays the same size at any zoom. The big moving marks on the ground are gone, and so are the three signal keys over the minimap: the wheel and Alt+Z, X and C do their work.
+
+A quick Alt click still lays a waypoint, an Alt drag still boxes only your armed units, and letting go in the middle of the wheel or pressing the right button sends nothing. A signal is a picture and a line of text, so replays and network games play the same.
+
 ## Computers above Hard keep money for their base again
 
 The higher a computer's level above Hard, the less money it held back. Hard keeps 25 seconds of its income or 3,500, whichever is more, and starts hurrying its spending past 5,000; a Savage seat kept 11 seconds or 1,842 and hurried past 1,744. With that little in the bank, every attack it was gathering took the money as it came in, and its power plants, drop zones and Patriots waited behind the tanks. Against a Hard GLA on Tournament Desert the Savage Air Force General had six power plants and two drop zones standing nine minutes in, where the Vicious one had ten and three, and it earned 160 a second against 200. It won 6 of 24 matches, Vicious won 12, and Insane won 2.

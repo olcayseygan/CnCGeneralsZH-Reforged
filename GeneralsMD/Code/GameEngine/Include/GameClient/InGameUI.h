@@ -91,8 +91,16 @@ enum SignalKind
 	SIGNAL_ATTACK,
 	SIGNAL_DEFEND,
 	SIGNAL_ATTENTION,
+	SIGNAL_DANGER,					///< the ping wheel's three, which have no key of their own
+	SIGNAL_HELP,
+	SIGNAL_ON_MY_WAY,
 	SIGNAL_KIND_COUNT
 };
+
+/** A signal mark's moving layer at `seconds`, the wall clock modulo 2 s: its scale and how much of
+	* the mark's opacity it gets.  The ground's decals and the minimap's mark both take it, so they move
+	* in step. */
+void Signal_motion( SignalKind kind, Real seconds, Int copy, Real &scale, Real &strength );
 
 // ------------------------------------------------------------------------------------------------
 enum RadiusCursorType : Int
@@ -1285,13 +1293,21 @@ public:  // ********************************************************************
 	void addMoneyText( Int amount, const Coord3D *pos, const Player *owner );
 	/// an ally signal's mark laid on the ground in the sender's colour, there until logic frame dieFrame
 	void addSignalMark( SignalKind kind, const Coord3D &pos, Color color, UnsignedInt dieFrame );
-	/// a signal button pressed: the next left click on the ground or the radar drops that signal there
-	void armSignal( SignalKind kind ) { m_armedSignal = kind; }
-	void disarmSignal( void ) { m_armedSignal = SIGNAL_KIND_COUNT; }
-	Bool isSignalArmed( void ) const { return m_armedSignal != SIGNAL_KIND_COUNT; }
-	SignalKind getArmedSignal( void ) const { return m_armedSignal; }	///< SIGNAL_KIND_COUNT for none
-	/// sends the armed signal to `world` and disarms; FALSE, doing nothing, when none is armed
-	Bool placeArmedSignal( const Coord3D &world );
+	/// the signal and, for attack, defend and help, the request to computer allies at the same spot
+	void sendSignal( SignalKind kind, const Coord3D &world );
+	Bool canSendSignals( void ) const;			///< a live player in a skirmish or a network game, no replay
+
+	/** The ping wheel: Alt and the left button held still on the ground opens six signals round the
+		* press, and letting go over one sends it there.  A press that moves first or lets go first is an
+		* ordinary Alt click or Alt box.  From the moment it opens it owns the left button until the
+		* button comes up: SelectionXlat hands it the press and the release and eats what lies between. */
+	void pingWheelPress( const ICoord2D &pixel );
+	void pingWheelRelease( void );					///< the left button came up: the aimed slice goes out
+	void pingWheelCancel( void );						///< nothing goes out; an open wheel still owns the button till it comes up
+	Bool pingWheelOwnsButton( void ) const { return m_pingWheel.state >= PING_WHEEL_OPEN; }
+	void pingWheelClickTaken( void ) { if( m_pingWheel.state == PING_WHEEL_RELEASED ) m_pingWheel.state = PING_WHEEL_IDLE; }	///< the release's click went where it belongs
+	/// the slice under `cursor` on a wheel round `centre`, clockwise from twelve o'clock; SIGNAL_KIND_COUNT inside the hub
+	static SignalKind pingWheelSlice( const ICoord2D &centre, const ICoord2D &cursor, Int hubRadius );
 
 	// Drawable caption stuff
 	AsciiString	getDrawableCaptionFontName( void )	{ return m_drawableCaptionFont; }
@@ -1654,17 +1670,43 @@ protected:
 	DisplayString *cellString( DisplayString *&string, const UnicodeString &text );	///< a cell's kept readout string
 	void drawCellSeconds( DisplayString *&string, Int seconds, const IRegion2D &cameo, const Image *plate );	///< "45s" in a cameo's corner
 
-	SignalKind									m_armedSignal;						///< the signal the next click drops; SIGNAL_KIND_COUNT for none
-	enum { SIGNAL_MARK_DECALS = 6 };		///< the glyph and up to two moving layers, each a fill and its edge
+	enum { SIGNAL_MARK_DECALS = 2 };		///< the ground ring's fill and its edge
 	struct SignalMark
 	{
-		Shadow *decal[ SIGNAL_MARK_DECALS ];	///< fill, edge of the glyph, then of each moving layer; NULL past the kind's own
+		Shadow *decal[ SIGNAL_MARK_DECALS ];	///< NULL when the decal manager had no room
 		SignalKind kind;
 		UnsignedInt dieFrame;				///< the logic frame it goes, the radar's mark with it
+		Coord3D pos;								///< the spot, where the pin's point stands
+		Color color;								///< the sender's
+		UnsignedInt bornMs;					///< the wall clock it came at, for the pin's fall
+		UnsignedInt opacity;				///< this frame's, out of 255; the pin takes it too
 	};
 	std::vector< SignalMark >		m_signalMarks;
 	void updateSignalMarks( void );
+	void drawSignalPins( void );
 	void clearSignalMarks( void );
+
+	enum PingWheelState
+	{
+		PING_WHEEL_IDLE,
+		PING_WHEEL_PRESSED,					///< Alt and the left button went down and have not moved or let go yet
+		PING_WHEEL_OPEN,
+		PING_WHEEL_SPENT,						///< cancelled while open: the button is still the wheel's until it comes up
+		PING_WHEEL_RELEASED					///< the button came up; MetaEvent puts the click it makes after the release, and that click is the wheel's too
+	};
+	struct PingWheel
+	{
+		PingWheelState state;
+		ICoord2D press;							///< where the button went down
+		ICoord2D centre;						///< the wheel's middle: the press, moved in to keep the ring on the screen
+		UnsignedInt pressMs;				///< the wall clock at the press
+		Bool mouseHeld;							///< the mouse itself had the button down at the press, so it is watched for a release no translator saw
+		Coord3D world;							///< the ground under the press, where the signal goes
+	};
+	PingWheel										m_pingWheel;
+	DisplayString								*m_pingWheelLabel;
+	void updatePingWheel( void );
+	void drawPingWheel( void );
 
 	//
 	// The message list: EA's column of six lines in the top left corner, each in its own colour,

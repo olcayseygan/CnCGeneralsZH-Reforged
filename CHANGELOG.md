@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## The Air Force General keeps room for its airfields
+
+Above Hard the Air Force General wants more airfields than its jets' four parking places each, and its base filled up before it got them. On Iron Dragon against seven GLAs the Insane seat had two airfields up by minute four and no room for a third within 1,290 of its base a few seconds later; the ones it did put up later stood 3,000 to 4,500 out, alone, and died there. It also asked for the same airfield on the same spot every few seconds while the first ask waited, 37 asks a match on Tournament Desert. Now the lot for its next airfield is held free while it still wants one, and nothing else of its base, power plant or gun, goes up on it; an airfield it has asked for is asked for once. Over the same three Iron Dragon matches it stands three airfields at minute 10 where it stood two, flies 11 jets at minute 10 where it flew 6, and asks for 2 airfields out in the open a match where it asked for 14. Its kills did not move with it (1,836 against 1,855), and the Insane Air Force General still loses to a Hard GLA on Tournament Desert.
+
+Computer replays recorded before this change no longer play back.
+
 ## Computers weigh an army on the same scale in every matchup
 
 The computer turns what each gun does to each kind of target into a price, so it can set its own army against the enemy's and pull a hurt unit out of a fight it is losing. The rate of that exchange came from every unit the two sides could field on paper, the campaign's cutscene copies among them, and America's include a cutscene Humvee with 200,000 health. A Bomb Truck kills it in one blast, so in every match of America against any GLA the scale came out 400 times lower than China against China (1.06 against 426). A GLA army on either side, cutscenes or not, dragged it down to a twentieth, since a Terrorist or Jarmen Kell kills in a single frame and outweighed every tank on the list. The scale now comes only from units a side can actually train, and from the unit in the middle of the list rather than the total, so no suicide bomber sets it. Across all 78 pairings of the twelve armies it now runs from 141 to 693, where it ran from 0.98 to 440; what is left is China's guns costing more for the damage they deal.

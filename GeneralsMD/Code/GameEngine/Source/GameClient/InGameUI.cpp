@@ -13617,8 +13617,9 @@ static void drawAIThoughts( void )
 		UnicodeString title = seat->getPlayerDisplayName();
 		UnicodeString persona;
 		persona.translate( aiPersonalityName( ai->getAIPersonality() ) );
-		title.concat( u"  ·  " );
+		title.concat( u" (" );
 		title.concat( persona );
+		title.concat( u")" );
 		drawText( title, header, left + INDENT, top, headerHeight, seat->getPlayerColor() );
 		Int y = top + headerHeight;
 

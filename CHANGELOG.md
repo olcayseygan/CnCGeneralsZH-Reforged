@@ -16,6 +16,14 @@ A signal now stands on its spot as a small badge in the same steel, its face in 
 
 A quick Alt click still lays a waypoint, an Alt drag still boxes only your armed units, and letting go in the middle of the wheel or pressing the right button sends nothing. A signal is a picture and a line of text, so replays and network games play the same.
 
+## A computer in a map corner builds its whole base
+
+A skirmish computer keeps three cells of open ground round every building it puts up, so it never walls itself in. In a corner of a small map that left no room at all: a GLA in the corner of a 128-cell map found no lot anywhere for its Palace, a second Barracks or a second Arms Dealer, and against a walled-in player it ended thirty minutes with two production buildings and 118,000 in the bank. It also kept looking for room behind its base past the edge of the map. Now, when a search of the whole map finds nothing at three cells, the computer searches again at one, and it no longer looks off the map. Your own building placement is unchanged.
+
+On the same six matches against a walled-in player (three sides, Hard and Elo 2800) the corner GLA stands its Palace in all six where it stood none, and builds 6.3 production buildings where it built 2.0. At Hard it destroys 7.3 of the player's defences a match against 4.7, and it won one of the three outright at minute 24, where before all three ran to the time limit. At Elo 2800 it destroys 2.7 against 4.0 and loses a quarter of what it lost: its much bigger army spends most of the match inside its own base, set on a road out by one attack and turned onto another by the next before it gets away. That is the next thing to fix. Over 24 generated 128-cell maps, Hard against Hard, 21 matches end in a win where 19 did, and each computer builds 6.6 production buildings where it built 5.6. Hard against a Hard without the new search, from both seats on 20 maps, ends 14 wins to 12, with 14 matches out of time: no measurable difference.
+
+Replays recorded before this change with a skirmish computer in them no longer play back.
+
 ## Computers above Hard keep money for their base again
 
 The higher a computer's level above Hard, the less money it held back. Hard keeps 25 seconds of its income or 3,500, whichever is more, and starts hurrying its spending past 5,000; a Savage seat kept 11 seconds or 1,842 and hurried past 1,744. With that little in the bank, every attack it was gathering took the money as it came in, and its power plants, drop zones and Patriots waited behind the tanks. Against a Hard GLA on Tournament Desert the Savage Air Force General had six power plants and two drop zones standing nine minutes in, where the Vicious one had ten and three, and it earned 160 a second against 200. It won 6 of 24 matches, Vicious won 12, and Insane won 2.

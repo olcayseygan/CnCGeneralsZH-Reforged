@@ -96,18 +96,20 @@ void spray(Mesh& mesh,Mesh& leaves,std::vector<unsigned>& leafStarts,Vec root,Ve
     }
 }
 
-// Reforged: lush (Foliage Quality's Ultra) turns most green bushes of a flowering patch, about a fifth
-// of the ground in drifts some hundred units across, into lavender-like ones.
-// Its bushes also grow a third larger, so they read as thickets from the game's own camera height.
-constexpr float bloomPatch=.62f, bloomShare=.8f, lushSize=1.35f;
+// Reforged: lush (Foliage Quality's Ultra) turns about half the green bushes of a flowering patch,
+// under a tenth of the ground in drifts some hundred units across, into lavender-like ones: at four
+// in five of a fifth of the ground they read from the game's camera as purple specks everywhere.
+// Its bushes also grow half again as large, so they read as thickets from the game's own camera height.
+constexpr float bloomPatch=.72f, bloomShare=.5f, lushSize=1.5f;
 
 template<class Mesh, class Vec, class Height>
 void grow(Mesh& mesh,Mesh& leaves,std::vector<unsigned>& leafStarts,const ShrubSite& site,
-          Vec origin,bool arid,Height ground,bool lush=false) {
+          Vec origin,bool arid,Height ground,bool lush=false,bool barren=false) {
     const int tx=site.x,ty=site.y;
     const float wx=site.wx,wy=site.wy,tree=site.tree;
     const auto pick=[&](int key){ return site.pick(key); };
-    const bool dry=site.dry(arid);
+    // Ultra's scrub on sand and snow, with no grass under it: a green bush there read as misplaced
+    const bool dry=barren || site.dry(arid);
     const bool bloom=lush && !dry && !arid && shrubNoise(wx/110,wy/110,627)>bloomPatch && pick(8)<bloomShare;
     const bool berries=!dry && !arid && !bloom && pick(2)<.11f;
     const float radius=site.radius()*(lush ? lushSize : 1.f);

@@ -924,7 +924,7 @@ namespace FoliagePlacement
 		/// same patches, up to THICKET of their cells.
 		float thicket() const
 		{
-			constexpr float THICKET = .4f, THICKET_FROM = .46f, THICKET_SPAN = .2f;
+			constexpr float THICKET = .6f, THICKET_FROM = .4f, THICKET_SPAN = .2f;
 			return THICKET*Leaves::smooth((patch()-THICKET_FROM)/THICKET_SPAN);
 		}
 
@@ -934,7 +934,7 @@ namespace FoliagePlacement
 
 	/// Foliage Quality's Ultra (lush): bushes and ferns this many times as likely, and a forest where no
 	/// unit goes.
-	const float LUSH_SHRUBS = 3.0f;
+	const float LUSH_SHRUBS = 5.0f;
 	const unsigned char LUSH_FOREST_GRASS = 128;
 	const float LUSH_FERNS = 1.8f;
 	/// The forest: green firs on grass beyond the playable map and on a cliff's grassy lids, in 4 by 4
@@ -943,6 +943,31 @@ namespace FoliagePlacement
 	/// dead trees.
 	const float LUSH_FOREST_SHARE = 0.75f;
 	const float LUSH_FOREST_FIRS = 0.4f;
+	/// Ultra's undergrowth on an open meadow: ferns on up to this share of a grass cell, in drifts
+	/// some sixty units across, so the ground between the bushes is not bare turf.
+	const float LUSH_MEADOW_FERNS = 0.6f;
+	/// Ultra on grassless ground, where High grows nothing: dry scrub in loose patches, up to this share
+	/// of a cell on sand and dirt and this on snow.  Bright sand counts as white ground and still takes
+	/// it; on snow it is brown winter brush, kept sparse.
+	const float LUSH_DESERT_SCRUB = 0.2f;
+	const float LUSH_SNOW_SCRUB = 0.07f;
+
+	inline float lushScrubChance(const unsigned char *cell)
+	{
+		const Bare bare = cellBare(cell);
+		if (bare == BARE_DESERT || bare == BARE_DIRT) return LUSH_DESERT_SCRUB;
+		return bare == BARE_SNOW ? LUSH_SNOW_SCRUB : 0.f;
+	}
+	/// Ultra beyond the playable map: snow's frosted firs and dry ground's dead trees this many times as
+	/// thick, in blocks this much more often.
+	const float LUSH_EDGE_TREES = 2.0f;
+	const float LUSH_EDGE_BLOCKS = 1.8f;
+
+	/// The cell's share of an Ultra drift, from noise at about `size` cells across.
+	inline float lushDrift(int x, int y, float size, int seed)
+	{
+		return Leaves::smooth((shrubNoise(x/size, y/size, seed)-.42f)/.26f);
+	}
 
 	inline float lushForestChance(const unsigned char *cell, int x, int y)
 	{
@@ -968,14 +993,18 @@ namespace FoliagePlacement
 		switch (piece)
 		{
 		case PIECE_SHRUB:
-			if (whiteGround(cell) || (flags & (CF_STEEP | CF_CLIFF)) ||
-				(!cell[BYTE_GRASS] && !scrubGround(cell)))
+			if (flags & (CF_STEEP | CF_CLIFF))
 				return 0.f;
-			// Keep the sparse dry scrub on desert maps, with gaps between thickets.
 		{
 			const ShrubSite site(x,y,cell);
-			if (!lush) return site.chance() * (cell[BYTE_GRASS] ? 1.f : .35f);
-			return cell[BYTE_GRASS] ? site.chance() * LUSH_SHRUBS + site.thicket() : site.chance() * .35f * LUSH_SHRUBS;
+			if (!cell[BYTE_GRASS]) {
+				// Keep the sparse dry scrub on desert maps, with gaps between thickets.
+				const float scrub = (scrubGround(cell) && !whiteGround(cell)) ? site.chance() * .35f * (lush ? LUSH_SHRUBS : 1.f) : 0.f;
+				return lush ? fmaxf(scrub, lushScrubChance(cell) * lushDrift(x, y, 7.f, 633)) : scrub;
+			}
+			if (whiteGround(cell))
+				return 0.f;
+			return lush ? site.chance() * LUSH_SHRUBS + site.thicket() : site.chance();
 		}
 		// a grove's floor, a thicket under the trees: bushes and ferns, saplings where it thins out,
 		// litter only under the canopy of three trees or more (round a lone trunk it read as a rust
@@ -983,7 +1012,10 @@ namespace FoliagePlacement
 		case PIECE_LITTER:
 			return (ground && trees >= 3) ? 0.45f : 0.0f;
 		case PIECE_FERN:
-			return (ground && trees > 0) ? (trees >= 3 ? 0.35f : 0.06f * trees) * (lush ? LUSH_FERNS : 1.0f) : 0.0f;
+			if (ground && trees > 0)
+				return (trees >= 3 ? 0.35f : 0.06f * trees) * (lush ? LUSH_FERNS : 1.0f);
+			return (lush && ground && cell[BYTE_GRASS] >= LUSH_FOREST_GRASS && !(flags & (CF_STEEP | CF_CLIFF)))
+				? LUSH_MEADOW_FERNS * lushDrift(x, y, 6.f, 631) : 0.0f;
 		case PIECE_SAPLING:
 			return ground ? (trees == 2 ? 0.12f : (trees >= 3 ? 0.03f : 0.0f)) : 0.0f;
 		case PIECE_LOG:
@@ -993,10 +1025,11 @@ namespace FoliagePlacement
 		// big trees where no unit goes: dead ones in loose groups of one to three on dry ground,
 		// snowy firs in clumps of a few on snow
 		case PIECE_DEAD_TREE:
-			return (unreachable(cell) && dryGround(cell) && blockActive(x, y, 5, SALT_PIECE + 0x51, 0.3f)) ? 0.06f : 0.0f;
+			return (unreachable(cell) && dryGround(cell) && blockActive(x, y, 5, SALT_PIECE + 0x51, 0.3f * (lush ? LUSH_EDGE_BLOCKS : 1.0f)))
+				? 0.06f * (lush ? LUSH_EDGE_TREES : 1.0f) : 0.0f;
 		case PIECE_FIR:
-			if (unreachable(cell) && cellBare(cell) == BARE_SNOW && blockActive(x, y, 4, SALT_PIECE + 0x52, 0.35f))
-				return 0.25f;
+			if (unreachable(cell) && cellBare(cell) == BARE_SNOW && blockActive(x, y, 4, SALT_PIECE + 0x52, 0.35f * (lush ? LUSH_EDGE_BLOCKS : 1.0f)))
+				return 0.25f * (lush ? LUSH_EDGE_TREES : 1.0f);
 			return lush ? lushForestChance(cell, x, y) : 0.0f;
 		case PIECE_TWIGS: return cell[BYTE_TWIGS] / 255.0f * ((flags & CF_EDGE) ? 0.05f : 0.02f);
 		// gravel where the class is stony, gathered at a cliff's foot as what fell off it, and on its

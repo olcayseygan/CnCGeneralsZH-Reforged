@@ -15117,6 +15117,8 @@ Int AIPlayer::trainDoctrine( Int budget )
 	* base already has no room for one, so nothing is held for a lot that is not there. */
 Bool AIPlayer::doctrineLot( const ThingTemplate *tmpl, Coord3D *lot, Real *radius )
 {
+	// a loaded save has its doctrine picked already; pick it here too so a match and its save hold the same lot
+	ensureDoctrine();
 	if( !runsOwnAI() || m_rating < AI_RATING_BRUTAL || m_doctrineKind < 0 || !m_baseCenterSet || !m_player->getCanBuildBase() )
 		return FALSE;
 	const KindOfType kind = PRODUCTION_KIND[ m_doctrineKind ];

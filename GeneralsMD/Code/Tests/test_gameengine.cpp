@@ -3245,6 +3245,34 @@ TEST(attack_and_defend_signals_ask_the_computer_allies)
 	CHECK( Command_teamRequestForSignal( SIGNAL_ATTACK ) == AIREQ_ATTACK );
 	CHECK( Command_teamRequestForSignal( SIGNAL_DEFEND ) == AIREQ_HELP );
 	CHECK( Command_teamRequestForSignal( SIGNAL_ATTENTION ) == -1 );
+	// the ping wheel's help is the same call for help; danger and on my way are only words
+	CHECK( Command_teamRequestForSignal( SIGNAL_HELP ) == AIREQ_HELP );
+	CHECK( Command_teamRequestForSignal( SIGNAL_DANGER ) == -1 );
+	CHECK( Command_teamRequestForSignal( SIGNAL_ON_MY_WAY ) == -1 );
+}
+
+/* InGameUI.cpp: the ping wheel picks its slice by the cursor's angle round the press, attack at
+   twelve o'clock and on clockwise, and the hub picks nothing so letting go there sends no signal. */
+TEST(the_ping_wheel_aims_by_angle_and_the_hub_sends_nothing)
+{
+	const ICoord2D centre = { 500, 400 };
+	const Int hub = 40;
+	const ICoord2D still = { 510, 395 };
+	CHECK( InGameUI::pingWheelSlice( centre, still, hub ) == SIGNAL_KIND_COUNT );
+	const ICoord2D up = { 500, 300 }, upRight = { 590, 350 }, downRight = { 590, 450 };
+	const ICoord2D down = { 500, 500 }, downLeft = { 410, 450 }, upLeft = { 410, 350 };
+	CHECK( InGameUI::pingWheelSlice( centre, up, hub ) == SIGNAL_ATTACK );
+	CHECK( InGameUI::pingWheelSlice( centre, upRight, hub ) == SIGNAL_ON_MY_WAY );
+	CHECK( InGameUI::pingWheelSlice( centre, downRight, hub ) == SIGNAL_HELP );
+	CHECK( InGameUI::pingWheelSlice( centre, down, hub ) == SIGNAL_DANGER );
+	CHECK( InGameUI::pingWheelSlice( centre, downLeft, hub ) == SIGNAL_DEFEND );
+	CHECK( InGameUI::pingWheelSlice( centre, upLeft, hub ) == SIGNAL_ATTENTION );
+	// just left of twelve o'clock is still attack, the slice is centred on it
+	const ICoord2D leftOfTop = { 480, 300 };
+	CHECK( InGameUI::pingWheelSlice( centre, leftOfTop, hub ) == SIGNAL_ATTACK );
+	// far past the ring still aims, so a quick flick works
+	const ICoord2D farDown = { 500, 1000 };
+	CHECK( InGameUI::pingWheelSlice( centre, farDown, hub ) == SIGNAL_DANGER );
 }
 
 /* GameLogicDispatch.cpp: one signal a second per player. */

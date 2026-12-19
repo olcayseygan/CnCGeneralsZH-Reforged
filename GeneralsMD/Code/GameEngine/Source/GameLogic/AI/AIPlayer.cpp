@@ -670,6 +670,8 @@ m_role(AIROLE_AGGRESSIVE)
 	m_baseCenterSet = false;
 	m_placementRing = 0;
 	m_farRing = 0;
+	m_farNarrow = FALSE;
+	m_buildSearchNarrow = FALSE;
 	m_placementMisses.clear();
 	m_difficulty =TheScriptEngine->getGlobalDifficulty(); 
 	setAISkillLevel( skillLevelForDifficulty( m_difficulty ) );
@@ -2321,11 +2323,13 @@ Object *AIPlayer::buildStructureWithDozer(const ThingTemplate *bldgPlan, BuildLi
 		}
 	}
 
-	// validate the the position to build at is valid
+	// validate the the position to build at is valid; a spot of its own while the map-wide walk keeps one cell round
+	// the buildings (m_farNarrow) is held to that cell, or the walk's spot is refused here and searched round again
+	const UnsignedInt spotMargin = runsOwnAI() && info->isPriorityBuild() && m_farNarrow ? BuildAssistant::AI_NARROW_MARGIN : 0;
 	if( TheBuildAssistant->isLocationLegalToBuild( &pos, bldgPlan, angle,
 																								 BuildAssistant::CLEAR_PATH |
 																								 BuildAssistant::TERRAIN_RESTRICTIONS |
-																								 BuildAssistant::NO_OBJECT_OVERLAP,
+																								 BuildAssistant::NO_OBJECT_OVERLAP | spotMargin,
 																								 dozer, m_player ) != LBC_OK ) {
 			// Warn.
 			AsciiString bldgName = bldgPlan->getName();
@@ -2373,7 +2377,9 @@ Object *AIPlayer::buildStructureWithDozer(const ThingTemplate *bldgPlan, BuildLi
 				m_buildSearchNext = 0;
 				m_buildSearchSeen.assign(searchWidth*searchWidth, 0);
 				m_buildSearchSeen[searchRadius*searchWidth + searchRadius] = 1;
+				m_buildSearchNarrow = FALSE;
 			}
+			const UnsignedInt searchMargin = m_buildSearchNarrow ? BuildAssistant::AI_NARROW_MARGIN : 0;
 
 			Bool valid = false;
 			Coord3D newPos = pos;
@@ -2402,7 +2408,8 @@ Object *AIPlayer::buildStructureWithDozer(const ThingTemplate *bldgPlan, BuildLi
 						m_buildSearchCells.push_back(next);
 					}
 				}
-				if ((dx == 0 && dy == 0) || dx % probeStride != 0 || dy % probeStride != 0) continue;
+				// the spot itself was checked at three cells above; the walk at one tries it too
+				if ((dx == 0 && dy == 0 && !m_buildSearchNarrow) || dx % probeStride != 0 || dy % probeStride != 0) continue;
 				if (TheAI->pathfinder()->getCell(LAYER_GROUND, cell.x, cell.y)->getType() != PathfindCell::CELL_CLEAR) continue;
 				newPos.x = pos.x + dx*PATHFIND_CELL_SIZE_F;
 				newPos.y = pos.y + dy*PATHFIND_CELL_SIZE_F;
@@ -2415,7 +2422,7 @@ Object *AIPlayer::buildStructureWithDozer(const ThingTemplate *bldgPlan, BuildLi
 				valid = TheBuildAssistant->isLocationLegalToBuild( &newPos, bldgPlan, angle,
 																						 BuildAssistant::CLEAR_PATH |
 																						 BuildAssistant::TERRAIN_RESTRICTIONS |
-																						 BuildAssistant::NO_OBJECT_OVERLAP,
+																						 BuildAssistant::NO_OBJECT_OVERLAP | searchMargin,
 																						 dozer, m_player ) == LBC_OK;
 				if (valid && home && !isLocationSafe(&newPos, bldgPlan)) valid = false;
 				if (valid) break;
@@ -2429,6 +2436,18 @@ Object *AIPlayer::buildStructureWithDozer(const ThingTemplate *bldgPlan, BuildLi
 				TheTerrainVisual->removeAllBibs();	// isLocationLegalToBuild adds bib feedback
 				if (searchUnfinished) {
 					m_buildDelay = 1;		// try again next frame; doBaseBuilding leaves any value >= 1 alone
+				} else if (!m_buildSearchNarrow && runsOwnAI() &&
+						!(knobsOffHere() && (TheGlobalData->m_aiKnobsOffMask2 & AIKNOB2_NARROW_ROOM) != 0)) {
+					// nothing at three cells round the other buildings: the same walk again at one, from the spot itself
+					DEBUG_LOG(( "AI BUILD frame %d '%s': the dozer's search walked %d cells, home %d, none legal and safe; again at one cell\n",
+						TheGameLogic->getFrame(), bldgPlan->getName().str(), cellsWalked, (Int)home ));
+					m_buildSearchNarrow = TRUE;
+					m_buildSearchCells.clear();
+					m_buildSearchCells.push_back(origin);
+					m_buildSearchNext = 0;
+					m_buildSearchSeen.assign(searchWidth*searchWidth, 0);
+					m_buildSearchSeen[searchRadius*searchWidth + searchRadius] = 1;
+					m_buildDelay = 1;
 				} else {
 					DEBUG_LOG(( "AI GIVEUP frame %d '%s': the dozer's search walked %d cells, home %d, none legal and safe\n",
 						TheGameLogic->getFrame(), bldgPlan->getName().str(), cellsWalked, (Int)home ));
@@ -8117,7 +8136,8 @@ static Bool footprintOnClearGround( const Coord3D *pos, Real half )
 		at.x += half * ( corner % 3 - 1 );
 		at.y += half * ( corner / 3 - 1 );
 		ICoord2D cell;
-		TheAI->pathfinder()->worldToCell( &at, &cell );
+		if( TheAI->pathfinder()->worldToCell( &at, &cell ) )
+			return FALSE;		// past the map's edge: worldToCell clamps it onto the edge cell, which reads clear
 		const PathfindCell *pathCell = TheAI->pathfinder()->getCell( LAYER_GROUND, cell.x, cell.y );
 		if( pathCell == NULL || pathCell->getType() != PathfindCell::CELL_CLEAR )
 			return FALSE;
@@ -11815,6 +11835,8 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 	Coord3D threats[ MAX_PLAYER_COUNT ];
 	const Int threatCount = ( home || anySide ) && m_baseCenterSet ? enemyStarts( threats ) : 0;
 	const Real nearerShare = anySide ? 0.0f : 1.0f;
+	// the walk to the map's end keeps one cell round other buildings once a walk at three found no room (m_farNarrow)
+	const UnsignedInt narrowMargin = anySide && m_farNarrow ? BuildAssistant::AI_NARROW_MARGIN : 0;
 
 	// as far as the outermost ring reached, by the ground with half again for the way round; the
 	// outward walk goes as far as the ground does
@@ -11838,8 +11860,17 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 	const Bool keeps = !anySide && doctrineLot( tmpl, &keepLot, &keepRadius );
 	const Real keepSqr = keeps ? sqr( keepRadius + structureRadius ) : 0.0f;
 
+	// a center off the map (buildAsap's setback behind an edge base) floods from the edge cell worldToCell clamps
+	// it to; the spots are then measured from that cell, not from the point off the map
 	ICoord2D origin;
-	TheAI->pathfinder()->worldToCell( center, &origin );
+	Coord3D onMap;
+	if( TheAI->pathfinder()->worldToCell( center, &origin ) )
+	{
+		onMap.x = ( origin.x + 0.5f ) * PATHFIND_CELL_SIZE_F;
+		onMap.y = ( origin.y + 0.5f ) * PATHFIND_CELL_SIZE_F;
+		onMap.z = 0.0f;
+		center = &onMap;
+	}
 	// a home search has no cursor to carry on with: asked again soon after a miss it walks the same ground
 	// and spends the same checks, so it waits (PLACEMENT_MISS_WAIT)
 	const UnsignedInt now = TheGameLogic->getFrame();
@@ -11943,7 +11974,7 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 		--tries;
 
 		const LegalBuildCode code = TheBuildAssistant->isLocationLegalToBuild( &pos, tmpl, placeAngle,
-											BuildAssistant::CLEAR_PATH | BuildAssistant::TERRAIN_RESTRICTIONS | BuildAssistant::NO_OBJECT_OVERLAP,
+											BuildAssistant::CLEAR_PATH | BuildAssistant::TERRAIN_RESTRICTIONS | BuildAssistant::NO_OBJECT_OVERLAP | narrowMargin,
 											NULL, m_player );
 		const Bool legal = code == LBC_OK;
 		TheTerrainVisual->removeAllBibs();	// isLocationLegalToBuild adds bib feedback
@@ -11961,10 +11992,10 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 				*spotOnly = pos;		// the caller orders its own dozer there; nothing goes on the build list
 				return TRUE;
 			}
-			DEBUG_LOG(("AI ECONOMY frame %d player %d builds '%s' at (%.0f,%.0f), %d in the bank, %.0f from a base of radius %.0f, %.0f by the ground from where it looked\n", TheGameLogic->getFrame(),
+			DEBUG_LOG(("AI ECONOMY frame %d player %d builds '%s' at (%.0f,%.0f), %d in the bank, %.0f from a base of radius %.0f, %.0f by the ground from where it looked%s\n", TheGameLogic->getFrame(),
 				m_player->getPlayerIndex(), tmpl->getName().str(), pos.x, pos.y, m_player->getMoney()->countMoney(),
 				sqrt( sqr( pos.x - m_baseCenter.x ) + sqr( pos.y - m_baseCenter.y ) ), m_baseRadius,
-				distance * PATHFIND_CELL_SIZE_F / AI_GROUND_STEP));
+				distance * PATHFIND_CELL_SIZE_F / AI_GROUND_STEP, narrowMargin ? ", one cell round other buildings" : ""));
 			m_player->addToPriorityBuildList( tmpl->getName(), &pos, placeAngle );
 			return TRUE;
 		}
@@ -11972,8 +12003,15 @@ Bool AIPlayer::placeNear( const ThingTemplate *tmpl, const Coord3D *center, Real
 	if( walkOutward )
 		ring = 0;		// every spot the ground holds was looked at: back to the middle
 	if( anySide )
-		DEBUG_LOG(("AI ECONOMY frame %d player %d has no room for '%s' anywhere on the map, %d in the bank\n", TheGameLogic->getFrame(),
-			m_player->getPlayerIndex(), tmpl->getName().str(), m_player->getMoney()->countMoney()));
+	{
+		DEBUG_LOG(("AI ECONOMY frame %d player %d has no room for '%s' anywhere on the map at %d cells round its buildings, %d in the bank\n", TheGameLogic->getFrame(),
+			m_player->getPlayerIndex(), tmpl->getName().str(), m_farNarrow ? 1 : 3, m_player->getMoney()->countMoney()));
+		// a whole walk at three cells found nothing: the next walks keep one, until one of them finds nothing either.
+		// A GLA in a corner of the 128-cell turtle bench seed 5 had no lot anywhere for its Palace, Barracks or Arms
+		// Dealer at three cells, and banked 118,000 by minute 30 with two factories
+		m_farNarrow = !m_farNarrow && runsOwnAI() &&
+			!( knobsOffHere() && ( TheGlobalData->m_aiKnobsOffMask2 & AIKNOB2_NARROW_ROOM ) != 0 );
+	}
 	if( home )
 		DEBUG_LOG(("AI ECONOMY frame %d player %d has no room for '%s' within %.0f of its base, %d in the bank\n", TheGameLogic->getFrame(),
 			m_player->getPlayerIndex(), tmpl->getName().str(), BASE_EDGE_REACH * ( stretched ? homeReachScale : 1.0f ) * m_baseRadius, m_player->getMoney()->countMoney()));
@@ -29829,7 +29867,7 @@ void AIPlayer::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 55;		// 55: the helicopters waiting for their wave  54: the dozer a transport Chinook flies  53: the home searches waiting after a miss  52: the map-wide placement ring  51: the flank marches  50: the second capturer  49: the attention bank  48: the scouts' spots off the start positions  47: the general's identity (AIIdentity::xfer)  46: the USA identity's moves and battle plan clock on the AIPlayer  45: the dozer's search  44: the rating on Elo  43: the loss map and the guns' hold  42: the rating  41: a strike route kept once struck  40: the influence map's still, friendly-by-class, worth and hazard layers, the jets' strike routes  39: the heroes' charged buildings  38: hurt pull-outs  37: the influence map by target class  36: the doctrine's money and trust  35: the falling-behind income bonus  34: the word of a launch not yet acted on  2: scout 3: rung and role  4: scouting stamps  5: the capturer  6: parked waves  7: superweapon aims  8: the hijacker  9: tactical steps  10: the ferry and dropped riders  11: the outward placement ring  12: the pressure level  13: falling back  14: gunship Chinooks and the boarding wait  15: transport Chinooks and the lent one  16: healer and raider Helixes  17: the seen-enemy ledger  18: the fist  19: the Ambulances  20: the last Ambulance lost  21: the purchase queue's reservation  22: the measured income  23: the Ambulances bought  24: the starting fortune  25: the factory backlog clocks  26: the personality  27: the team request inbox  28: the last aircraft refused for parking  29: the watched sites and the cooled spots  30: the factory backlog as a window of passes  31: the factories that let a unit out since the last pass  32: the guns known by their shells, the answers to fire  33: the influence map being stamped
+	XferVersion currentVersion = 56;		// 56: the walk and the dozer's search at one cell  55: the helicopters waiting for their wave  54: the dozer a transport Chinook flies  53: the home searches waiting after a miss  52: the map-wide placement ring  51: the flank marches  50: the second capturer  49: the attention bank  48: the scouts' spots off the start positions  47: the general's identity (AIIdentity::xfer)  46: the USA identity's moves and battle plan clock on the AIPlayer  45: the dozer's search  44: the rating on Elo  43: the loss map and the guns' hold  42: the rating  41: a strike route kept once struck  40: the influence map's still, friendly-by-class, worth and hazard layers, the jets' strike routes  39: the heroes' charged buildings  38: hurt pull-outs  37: the influence map by target class  36: the doctrine's money and trust  35: the falling-behind income bonus  34: the word of a launch not yet acted on  2: scout 3: rung and role  4: scouting stamps  5: the capturer  6: parked waves  7: superweapon aims  8: the hijacker  9: tactical steps  10: the ferry and dropped riders  11: the outward placement ring  12: the pressure level  13: falling back  14: gunship Chinooks and the boarding wait  15: transport Chinooks and the lent one  16: healer and raider Helixes  17: the seen-enemy ledger  18: the fist  19: the Ambulances  20: the last Ambulance lost  21: the purchase queue's reservation  22: the measured income  23: the Ambulances bought  24: the starting fortune  25: the factory backlog clocks  26: the personality  27: the team request inbox  28: the last aircraft refused for parking  29: the watched sites and the cooled spots  30: the factory backlog as a window of passes  31: the factories that let a unit out since the last pass  32: the guns known by their shells, the answers to fire  33: the influence map being stamped
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -30674,6 +30712,18 @@ void AIPlayer::xfer( Xfer *xfer )
 	}
 
 	xferAirWaits( xfer, m_airWaits, version );
+
+	// the map-wide walk and the dozer's search at one cell round the buildings
+	if( version >= 56 )
+	{
+		xfer->xferBool( &m_farNarrow );
+		xfer->xferBool( &m_buildSearchNarrow );
+	}
+	else if( xfer->getXferMode() == XFER_LOAD )
+	{
+		m_farNarrow = FALSE;
+		m_buildSearchNarrow = FALSE;
+	}
 
 }  // end xfer
 

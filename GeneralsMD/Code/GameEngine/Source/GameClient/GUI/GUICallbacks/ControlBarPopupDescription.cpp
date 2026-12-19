@@ -190,7 +190,7 @@ static UnicodeString paintedKeySuffix( GameWindow *win, const CommandButton *com
 	return suffix;
 }
 
-/// metaKeySuffix for the bar's own code-made keys (the signal keys' tooltips)
+/// metaKeySuffix for the bar's own code-made keys (Key Grid's tray switch)
 UnicodeString ControlBar_metaKeySuffix( Int meta )
 {
 	return metaKeySuffix( (GameMessage::Type)meta );

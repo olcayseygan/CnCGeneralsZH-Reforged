@@ -555,14 +555,18 @@ void GameLogic::prepareNewGame( Int gameMode, GameDifficulty diff, Int rankPoint
 struct SignalLook
 {
 	RadarEventType radarEvent;
+	RadarEventMark radarMark;		///< the first three are told apart by their borrowed types, the wheel's by their marks
 	const char *announcementLabel;
 };
 
 static const SignalLook SIGNAL_LOOKS[ SIGNAL_KIND_COUNT ] =
 {
-	{ RADAR_EVENT_BATTLE_PLAN,	"GUI:SignalAttackPlaced" },
-	{ RADAR_EVENT_CONSTRUCTION,	"GUI:SignalDefendPlaced" },
-	{ RADAR_EVENT_INFORMATION,	"GUI:SignalAttentionPlaced" },
+	{ RADAR_EVENT_BATTLE_PLAN,	RADAR_MARK_SIGNAL,							"GUI:SignalAttackPlaced" },
+	{ RADAR_EVENT_CONSTRUCTION,	RADAR_MARK_SIGNAL,							"GUI:SignalDefendPlaced" },
+	{ RADAR_EVENT_INFORMATION,	RADAR_MARK_SIGNAL,							"GUI:SignalAttentionPlaced" },
+	{ RADAR_EVENT_INFORMATION,	RADAR_MARK_SIGNAL_DANGER,				"GUI:SignalDangerPlaced" },
+	{ RADAR_EVENT_INFORMATION,	RADAR_MARK_SIGNAL_HELP,					"GUI:SignalHelpPlaced" },
+	{ RADAR_EVENT_INFORMATION,	RADAR_MARK_SIGNAL_ON_MY_WAY,		"GUI:SignalOnMyWayPlaced" },
 };
 
 /// the mark on the ground and the radar ping go together, as long as the feed's line
@@ -2900,8 +2904,8 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 				getFrame() + (UnsignedInt)( LOGICFRAMES_PER_SECOND * SIGNAL_SECONDS ) );
 
 			// the signal's own mark on the radar, in the sender's colour: its types are borrowed (the
-			// radar tells the three apart by them), and a "defend" is no finished building
-			TheRadar->createPlayerEvent( thisPlayer, &pos, look.radarEvent, SIGNAL_SECONDS, RADAR_MARK_SIGNAL );
+			// radar tells the first three apart by them), and a "defend" is no finished building
+			TheRadar->createPlayerEvent( thisPlayer, &pos, look.radarEvent, SIGNAL_SECONDS, look.radarMark );
 
 			UnicodeString announcement;
 			announcement.format( TheGameText->fetch( look.announcementLabel ), thisPlayer->getPlayerDisplayName().str() );

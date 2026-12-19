@@ -2428,26 +2428,42 @@ static void handleCommand( const AsciiString &command )
 		 position, so a click on a unit selects it and a right click on the radar orders there.  The
 		 cursor itself does not move.  Both halves carry time 0, which every click-or-drag test reads
 		 as a quick click.  A trailing HOLD sends the press alone, so a button can be shot pressed; the
-		 next click lets it go. */
+		 next click lets it go.  ALT carries Alt in the press's modifiers (the ping wheel's press);
+		 UP sends the release alone, where the cursor stands now. */
 	const Bool isRightClick = strncmp( command.str(), "rclick ", 7 ) == 0;
 	if (isRightClick || strncmp( command.str(), "click ", 6 ) == 0)
 	{
 		ICoord2D pixel;
-		char hold[ 8 ] = "";
-		const Int read = sscanf( command.str() + (isRightClick ? 7 : 6), "%d %d %7s", &pixel.x, &pixel.y, hold );
-		if (read < 2 || (read == 3 && strcmp( hold, "HOLD" ) != 0))
+		char first[ 8 ] = "", second[ 8 ] = "";
+		const Int read = sscanf( command.str() + (isRightClick ? 7 : 6), "%d %d %7s %7s", &pixel.x, &pixel.y, first, second );
+		Bool hold = FALSE, release = FALSE;
+		Int modifiers = KEY_STATE_NONE;
+		const char *words[] = { first, second };
+		Bool understood = read >= 2;
+		for (Int word = 0; word < 2 && understood; ++word)
 		{
-			replyError( "click and rclick want two screen pixels, x then y, and HOLD to keep the button down" );
+			if (strcmp( words[ word ], "HOLD" ) == 0)
+				hold = TRUE;
+			else if (strcmp( words[ word ], "UP" ) == 0)
+				release = TRUE;
+			else if (strcmp( words[ word ], "ALT" ) == 0)
+				modifiers |= KEY_STATE_LALT;
+			else if (words[ word ][ 0 ] != 0)
+				understood = FALSE;
+		}
+		if (!understood || (hold && release))
+		{
+			replyError( "click and rclick want two screen pixels, x then y, then HOLD (press only) or UP (release only) and ALT" );
 			return;
 		}
 		const GameMessage::Type left[] = { GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN, GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP };
 		const GameMessage::Type right[] = { GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN, GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_UP };
 		const GameMessage::Type *halves = isRightClick ? right : left;
-		for (Int half = 0; half < (read == 3 ? 1 : 2); ++half)
+		for (Int half = release ? 1 : 0; half < (hold ? 1 : 2); ++half)
 		{
 			GameMessage *msg = TheMessageStream->appendMessage( halves[ half ] );
 			msg->appendPixelArgument( pixel );
-			msg->appendIntegerArgument( KEY_STATE_NONE );
+			msg->appendIntegerArgument( half == 0 ? modifiers : KEY_STATE_NONE );
 			msg->appendIntegerArgument( 0 );
 		}
 		replyOk( "\"clicked\":true" );

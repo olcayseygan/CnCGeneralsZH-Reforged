@@ -36,6 +36,8 @@ side and the observer also have a painting for the Tab screen (ReforgedHud<Side>
         powers window widened for the talents and its pieces; --talents-only writes that alone) for each side,
         the observer's ReforgedHudObsCommandBar, ...ObsPlayerWindow, ...ObsPieces, ...ObsSpec, ...ObsTabPanel and ReforgedHudHelpbox,
         and with --dds the same as DXT5 .dds into TEXTURES (Data/Art/Textures)
+    python Tools/hud_command_bar.py --out DIR --ping-wheel [--side America|China|Gla] [--dds TEXTURES]
+        writes only ReforgedHud<Side>PingWheel, the ping wheel's sheet (ping_ring), a prototype the default run leaves out
 """
 import argparse
 import os
@@ -651,94 +653,8 @@ def tab_plate_box(solid, production_top):
     return int(xs.min()) + x0, int(ys.min()) + TOP, int(xs.max()) + 1 + x0, max(foot + 1, production_top)
 
 
-# The smoke signals' plate (the owner's pick "top" of experiments/proofs/2026-11-11/signal-buttons, 2026-11-11):
-# three keys (attack, defend, attention: InGameUI's SignalKind) seated in a plate that stands on the radar's top
-# edge, square on the screen's left edge, in the side's build.  Minimap Size grows the radar up and right out of
-# the painting's box under a frame the code draws (fitSquareRadar, drawGrownRadarFrame), and the painting stays
-# where it is, so the plate is not painted on the bar: it is a piece of its own, <S>ProSignalPlate on the side's
-# TabPanel sheet, its foot open, which the code draws into the scheme's SignalPlateUL/LR and lifts, keys with it,
-# onto the grown frame's top edge when that stands higher than the ledge.  Keys 40x30, the tabs' family.
-SIGNAL_KEY = (40, 30)
-SIGNAL_KINDS = ("Attack", "Defend", "Attention")
-SIGNAL_SEATS = [(8 + 44 * i, 761, 48 + 44 * i, 791) for i in range(3)]       # screen, at 100%
-SIGNAL_FOOT = {"America": 795, "China": 795, "Gla": 800}       # where the plate stands on the ledge
-SIGNAL_AT = (8, 732)                            # TabPanel sheet: the plate, the keys right of it (signal_boxes)
-
-
-def signal_plate(side_name, _made={}):
-    """The plate in screen pixels at 100% radar: (image cropped to its steel, its box).  Drawn on its own canvas,
-    open along the screen's left edge and its foot, so it reads as standing out of whatever it stands on."""
-    if side_name not in _made:
-        _made[side_name] = _signal_plate(side_name)
-    return _made[side_name]
-
-
-def signal_outline(build, foot):
-    """The plate's outline in screen pixels at 100% radar, its foot (open and straight) at foot."""
-    if build == "machined":                     # 45 degree cuts
-        outline = [(0, 752), (146, 752), (158, 764), (158, foot), (0, foot)]
-    elif build == "terraced":                   # its end flicking up as an eave
-        outline = ([(0, 752)] + curve((130, 752), (150, 752), (166, 740), 4)
-                   + curve((166, 740), (156, 748), (154, 758), 4)[1:] + [(154, foot), (0, foot)])
-    elif build == "scavenged":                  # a scrap sheet out of square, its top crooked
-        outline = [(x, y + TOP) for x, y in jitter([(0, 754 - TOP), (70, 751 - TOP), (148, 756 - TOP), (157, 768 - TOP),
-                                                     (155, foot - TOP), (0, foot - TOP)], 7, 1.5, 12)]
-        outline = [(x, foot if y > foot - 2 else y) for x, y in outline]     # the foot stays open and straight
-    return outline
-
-
-def _signal_plate(side_name):
-    look = BAR_LOOKS[side_name]
-    build = look["build"]
-    foot, top0 = SIGNAL_FOOT[side_name], 700
-    W = 220
-    p = Painter(W, foot - top0)
-    outline = signal_outline(build, foot)
-    L = lambda poly: [(x, y - top0) for x, y in poly]      # noqa: E731
-    p.tiers([L(outline)], (False, True, True, False), 9, 12, 4, 2.0)
-    corner = {"machined": "cut", "terraced": "notch", "scavenged": "rough"}.get(build, "cut")
-    for r in SIGNAL_SEATS:
-        p.sink([L(plate(*grow(r, 2), tl=(corner, 3), tr=(corner, 3), br=(corner, 3), bl=(corner, 3)))], 4, 1.6)
-    if build == "machined":
-        for y in (770, 786):
-            p.stud(148, y - top0, 2.0)
-        p.inlay([L(plate(6, 755, 138, 756))], ACCENT, 0.5)
-    elif build == "terraced":
-        p.inlay([L(plate(6, 755, 140, 758))], ACCENT, 0.3)
-        for y in (772, 784):
-            p.rivet(146, y - top0, 1.8)
-        p.bump([L(regular(146, 762, 2.0, 12))], 2.2, 1.4, GOLDM)
-    elif build == "scavenged":
-        for i, (x, y, r) in enumerate(((147, 768, 2.3), (149, 787, 1.7))):
-            p.bolt(x, y - top0, r, seed=60 + i)
-    img = bar_finish(shade(p, look, shadow=False, falloff=False), p, look, gloss=False)
-    a =np.asarray(img)[..., 3]
-    ys, xs = np.nonzero(a)
-    box = (0, int(ys.min()) + top0, int(xs.max()) + 1, foot)
-    return img.crop((0, box[1] - top0, box[2], foot - top0)), box
-
-
-def signal_boxes(side_name):
-    """Every signal piece's MappedImage name (after the prefix) and box on the side's TabPanel sheet."""
-    x0, y0 = SIGNAL_AT
-    _, box = signal_plate(side_name)
-    out = {"SignalPlate": (x0, y0, x0 + box[2] - box[0], y0 + box[3] - box[1])}
-    w, h = SIGNAL_KEY
-    for i, kind in enumerate(SIGNAL_KINDS):
-        for j, state in enumerate(COMMAND_TAB_STATES):
-            x, y = x0 + 200 + (w + 3) * j, y0 + (h + 3) * i
-            out["Signal" + kind + state] = (x, y, x + w, y + h)
-    return out
-
-
-def signal_pieces(side_name):
-    img, _ = signal_plate(side_name)
-    out = {"SignalPlate": img}
-    out.update({"Signal" + kind + state: signal_key(side_name, kind, state)
-                for kind in SIGNAL_KINDS for state in COMMAND_TAB_STATES})
-    return out
-
-
+# The smoke signals' glyphs, which their keys over the radar wore (2026-11-11; the keys and their plate went on
+# 2026-12-19, the owner's pick, for the ping wheel) and the ping wheel's and pin's icons wear now.
 def signal_glyph(kind):
     """The signal's glyph in a 22 box round (11, 11): (raised, ink)."""
     def box(a, b, c, d):
@@ -752,8 +668,411 @@ def signal_glyph(kind):
     return [[(11, 2.6), (19.8, 18.6), (2.2, 18.6)]], [box(10, 8.2, 12, 13.8), box(10, 15, 12, 17)]   # attention
 
 
-def signal_key(side_name, kind, state):
-    return key_piece(side_name, SIGNAL_KEY[0], SIGNAL_KEY[1], state, signal_glyph(kind), glyph_scale=0.8)
+# The ping wheel (todo 1243, 2026-12-19; a prototype until the owner picks it: only --ping-wheel draws it, so the
+# default run writes every sheet as it ships).  Alt and the left button held on the ground open six slices round the
+# press (InGameUI::drawPingWheel, PING_WHEEL_SLICES): attack on twelve o'clock, then clockwise on my way, help,
+# danger, defend and look, each 57.5 degrees with 2.5 between, from the hub (0.38 of the outer radius, where letting
+# go sends nothing) out to the outer radius, 112 px at 1080.  ReforgedHud<Side>PingWheel holds the ring's bed (six
+# slices and the hub in the bar's three tiers, in the side's build), the same ring with every slice lit (the bezel in
+# bright steel, the well filled with the side's open colour as a pressed key's face, a glow past the outer edge; clear
+# in the hub and the gaps), from which the code cuts the aimed slice's sector and lays it over the bed, and an icon a
+# kind and state.  The icons are signal_glyph's (reticle, shield; the old attention key's triangle is danger
+# here) and the ground marks' (signal_marks.py) for the rest: look's eye, help's cross, on my way's two chevrons.
+# Drawn at PING_K texels a pixel at 1080, so the ring stays sharp at 4K; lengths below are 1080 pixels times K.
+PING_KINDS = ("Attack", "OnMyWay", "Help", "Danger", "Defend", "Attention")    # clockwise from twelve o'clock
+PING_R = 220                                    # the outer radius in texels
+PING_K = PING_R / 112.0                         # texels a pixel at 1080
+PING_HUB = 0.38 * PING_R
+PING_HALF = (60 - 2.5) / 2                      # a slice's half span, degrees
+PING_SQUARE = 506                               # the bed's and the lit ring's square: 2 x 1.15 x PING_R
+PING_C = PING_SQUARE / 2.0
+PING_ICON = 160                                 # an icon's square, 0.727 of PING_R, centred 0.69 of PING_R out
+PING_GLYPH = 4.6                                # texels a unit of the keys' 22 box: a glyph about 81 across
+PING_SHEET = (2048, 1024)
+# The badge pin standing over a sent signal's spot (2026-12-19, the owner's "steel badge pin" in place of the flag):
+# a small badge in the wheel's steel and the side's build, its well filled with the sender's colour (the code tints
+# PingWheelPinWell), the signal's icon on it in dark ink with a light keyline, and a steel point under it whose tip the
+# code stands on the spot.  Every piece fills the same PING_PIN square (84 px at 1080, two texels a pixel), so one
+# rect draws them all: the well, then the frame (clear over the well), then the icon.
+PING_PIN = 168
+PING_PIN_TIP = (84, 160)                        # the point's tip: u 0.5, v 0.952 of the square
+PING_PIN_GLYPH = 3.1                            # texels a unit of the keys' 22 box: a glyph about 55 across
+PING_PIN_PIECES = ("PingWheelPinWell", "PingWheelPinFrame") + tuple("PingWheelPinIcon" + k for k in PING_KINDS)
+
+
+def ping_boxes():
+    """Every ping wheel and pin piece's MappedImage name (after the prefix) and box on ReforgedHud<Side>PingWheel."""
+    S, I, P = PING_SQUARE, PING_ICON, PING_PIN
+    out = {"PingWheelBed": (1, 1, 1 + S, 1 + S), "PingWheelLit": (515, 1, 515 + S, 1 + S)}
+    for j, kind in enumerate(PING_KINDS):
+        for k, state in enumerate(("", "H")):
+            x, y = 1 + 168 * j, 515 + 168 * k
+            out["PingWheelIcon" + kind + state] = (x, y, x + I, y + I)
+    for j, name in enumerate(PING_PIN_PIECES):
+        x, y = 1030 + 176 * (j % 5), 1 + 176 * (j // 5)
+        out[name] = (x, y, x + P, y + P)
+    return out
+
+
+def ping_angle(r, s, edge):
+    """The angle, clockwise from twelve o'clock, of a point r from the centre and s in from the left (edge 0) or
+    right (edge 1) side of the slice at twelve o'clock."""
+    a = np.radians(PING_HALF) - np.arcsin(min(s / r, 1.0))
+    return -a if edge == 0 else a
+
+
+def ping_pt(r, s, edge):
+    a = ping_angle(r, s, edge)
+    return (PING_C + r * np.sin(a), PING_C - r * np.cos(a))
+
+
+def ping_arc(r, a0, a1, step):
+    """The points strictly between angles a0 and a1 on radius r, about step apart."""
+    n = max(1, int(abs(a1 - a0) * r / step))
+    return [(PING_C + r * np.sin(a), PING_C - r * np.cos(a)) for a in np.linspace(a0, a1, n + 1)[1:-1]]
+
+
+def ping_corner(kind, c, r, d, outer):
+    """A slice's corner as (r, s) points: an outer one from the side to the arc, an inner one from the arc to the
+    side.  eave (outer only) runs the side on past the arc by c and sweeps back down to it, a pagoda's eave."""
+    if kind == "cut":
+        return [(r - c, d), (r, d + c)] if outer else [(r, d + c), (r + c, d)]
+    if kind == "notch":
+        return [(r - c, d), (r - c, d + c), (r, d + c)] if outer else [(r, d + c), (r + c, d + c), (r + c, d)]
+    if kind == "eave":
+        return [(r + c, d), (r + 0.55 * c, d + 0.5 * c), (r + 0.25 * c, d + 1.1 * c), (r + 0.08 * c, d + 1.8 * c),
+                (r, d + 2.6 * c)]
+    return [(r, d)]
+
+
+def ping_outline(r0, r1, d, inner, outer, step=4.0):
+    """A slice's outline at twelve o'clock: radii r0..r1, its two sides moved in parallel by d, inner and outer
+    each the (left, right) corners as (kind, size).  Its sides stay on the slice's own sector, so the code's cut of
+    the lit ring never reaches past them."""
+    in0, in1 = (ping_corner(k, c, r0, d, False) for k, c in inner)
+    out0, out1 = (ping_corner(k, c, r1, d, True) for k, c in outer)
+    pts = [ping_pt(r, s, 0) for r, s in in0 + out0]
+    pts += ping_arc(r1, ping_angle(r1, out0[-1][1], 0), ping_angle(r1, out1[-1][1], 1), step)
+    pts += [ping_pt(r, s, 1) for r, s in reversed(out1)] + [ping_pt(r, s, 1) for r, s in reversed(in1)]
+    pts += ping_arc(r0, ping_angle(r0, in1[0][1], 1), ping_angle(r0, in0[0][1], 0), step)
+    return pts
+
+
+def ping_slice(build, i):
+    """Slice i's plate and glass well at twelve o'clock (turned 60 i degrees to stand), the well's radii and the
+    plate's outer radius."""
+    K, R, H = PING_K, PING_R, PING_HUB
+    rw = (H + 9 * K, R - 12 * K)
+    if build == "machined":                     # 45 degree cuts, deep on the outer corners
+        plate_ = ping_outline(H, R, 0, [("cut", 3 * K)] * 2, [("cut", 8 * K)] * 2)
+        well_ = ping_outline(rw[0], rw[1], 10 * K, [("cut", 2.5 * K)] * 2, [("cut", 5 * K)] * 2)
+        return plate_, well_, rw, R
+    if build == "terraced":                     # eaves flicking up past the rim, stepped corners
+        plate_ = ping_outline(H, R, 0, [("notch", 3 * K)] * 2, [("eave", 5 * K)] * 2)
+        well_ = ping_outline(rw[0], rw[1], 10 * K, [("notch", 2.5 * K)] * 2, [("notch", 3.5 * K)] * 2)
+        return plate_, well_, rw, R
+    rng = np.random.default_rng(90 + i)         # scrap: each corner cut its own way, the rim short and bitten
+
+    def pick(lo, hi):
+        k = rng.choice(3, p=(0.5, 0.25, 0.25))
+        return [("cut", rng.uniform(lo, hi) * K), ("notch", rng.uniform(lo, hi) * 0.45 * K), ("none", 0)][k]
+    r1 = R - rng.uniform(0, 3) * K
+    plate_ = jitter(ping_outline(H, r1, 0, [pick(1.5, 4), pick(1.5, 4)], [pick(4, 10), pick(4, 10)], step=14),
+                    70 + i, 1.2 * K, 7)
+    rw = (rw[0], r1 - 12 * K)
+    well_ = ping_outline(rw[0], rw[1], 10 * K, [pick(1, 3), pick(1, 3)], [pick(2, 5), pick(2, 5)])
+    return plate_, well_, rw, r1
+
+
+def ping_hub(p, build):
+    """The hub, where letting go sends nothing: a plate of the side's shape round a plain glass well."""
+    K, C, H = PING_K, PING_C, PING_HUB
+    tiers = dict(shell_top=4 * K, lip_top=7 * K, inset=3.5 * K, lip_bevel=2 * K, shell_bevel=3 * K)
+    closed = (False,) * 4
+    if build == "machined":                     # an octagon, four octagon studs on its lip
+        p.tiers([regular(C, C, H - 4 * K, 8, np.pi / 8)], closed, **tiers)
+        p.sink([regular(C, C, 50, 8, np.pi / 8)], 6 * K, 2.5 * K)
+        for k in range(4):
+            a = np.pi / 8 + k * np.pi / 2
+            p.stud(C + 58 * np.cos(a), C + 58 * np.sin(a), 1.6 * K)
+    elif build == "terraced":                   # a square with stepped corners, a rivet on each side
+        p.tiers([plate(C - 58, C - 58, C + 58, C + 58, *[("notch", 14)] * 4)], closed, **tiers)
+        p.sink([plate(C - 34, C - 34, C + 34, C + 34, *[("notch", 8)] * 4)], 6 * K, 2.5 * K)
+        for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):
+            p.rivet(C + 45 * dx, C + 45 * dy, 1.1 * K)
+    else:                                       # a lopsided scrap of plate, a patch welded across one side, odd bolts
+        rng = np.random.default_rng(131)
+        edge = [(C + r * np.sin(a), C - r * np.cos(a)) for r, a in
+                zip(rng.uniform(64, 76, 7), np.linspace(0, 2 * np.pi, 8)[:-1] + rng.uniform(-0.2, 0.2, 7))]
+        p.tiers([jitter(edge, 133, 1.2 * K, 7)], closed, **tiers)
+        p.sink([[(C + r * np.sin(a), C - r * np.cos(a)) for r, a in
+                 zip(rng.uniform(36, 43, 6), np.linspace(0, 2 * np.pi, 7)[:-1] + 0.3 + rng.uniform(-0.15, 0.15, 6))]],
+               6 * K, 2.5 * K)
+        a = np.radians(208)                     # along the rim there (28 degrees) and 6 off it
+        px, py = C + 57 * np.sin(a), C - 57 * np.cos(a)
+        sh = sheet(px - 9 * K, py - 2 * K, px + 9 * K, py + 2 * K, 22)
+        p.bump([sh], 1.4 * K, 0.8 * K, STEEL)
+        for e0, e1 in zip(sh, sh[1:] + sh[:1]):
+            p.weld(e0, e1, seed=140 + int(e0[0]), r=1.1 * K)
+        for k, (a, r) in enumerate(((20, 1.5), (118, 1.1), (300, 1.3))):
+            a = np.radians(a)
+            p.bolt(C + 58 * np.sin(a), C - 58 * np.cos(a), r * K, seed=150 + k)
+
+
+def ping_ring(side_name, lit):
+    """The ring's bed (lit False: six slices and the hub, a short shadow under them) or every slice lit (no hub, clear
+    outside the slices but for the glow past their outer edge), PING_SQUARE square round the press."""
+    look = BAR_LOOKS[side_name]
+    build, K, R, H, C = look["build"], PING_K, PING_R, PING_HUB, PING_C
+    p = Painter(PING_SQUARE, PING_SQUARE)
+    closed = (False,) * 4
+    tiers = dict(shell_top=4 * K, lip_top=7 * K, inset=3.5 * K, lip_bevel=2 * K, shell_bevel=3 * K,
+                 lip_mat=BRIGHT if lit else None)
+    wells = []
+    for i in range(6):
+        def rot(poly, i=i):
+            return rotated(poly, C, C, 60 * i)
+
+        def at(r, s=None, edge=0, x=0.0):       # r out on the middle line, x to its right; or s in from a side
+            q = ping_pt(r, s, edge) if s is not None else (C + x, C - r)
+            return rot([q])[0]
+        plate_, well_, rw, r1 = ping_slice(build, i)
+        p.tiers([rot(plate_)], closed, **tiers)
+        p.sink([rot(well_)], 6 * K, 2.5 * K)
+        wells.append(rw)
+        if build == "machined":                 # a blue chevron pointing out in the rim, octagon studs by the cuts
+            y, w, rise, t = C - (R - 5.8 * K), 15 * K, 3.6 * K, 2.2 * K
+            chev = [(C - w / 2, y + rise), (C, y), (C + w / 2, y + rise), (C + w / 2, y + rise + t), (C, y + t),
+                    (C - w / 2, y + rise + t)]
+            p.inlay([rot(chev)], ACCENT, 0.7 * K)
+            for e in (0, 1):
+                p.stud(*at(R - 8.5 * K, 13 * K, e), 1.5 * K)
+            p.inlay([rot(ping_outline(H + 6 * K, H + 6.5 * K, 7 * K, [("none", 0)] * 2, [("none", 0)] * 2))], INKM, 0.5 * K)
+        elif build == "terraced":               # a red lacquer band under the eaves, a row of rivets, a gold stud
+            p.inlay([rot(ping_outline(R - 7.6 * K, R - 6.1 * K, 9 * K, [("none", 0)] * 2, [("none", 0)] * 2))], ACCENT, 0.3 * K)
+            r = R - 9.4 * K
+            span = PING_HALF - np.degrees(np.arcsin(15 * K / r))
+            for a in np.radians(np.linspace(-span, span, 6)):
+                p.rivet(*rot([(C + r * np.sin(a), C - r * np.cos(a))])[0], 0.95 * K)
+            p.bump([regular(*at(H + 6.2 * K), 1.3 * K, 12)], 2.2 * K / 2, 1.4 * K / 2, GOLDM)
+        else:                                   # a patch welded on crooked, odd bolts, each slice its own
+            rng = np.random.default_rng(120 + i)
+            if rng.random() < 0.7:
+                x, deg = rng.uniform(-34, 34), rng.uniform(-8, 8)
+                yc = C - (r1 - 8 * K)
+                sh = rot(sheet(C + x - 7 * K, yc - 1.8 * K, C + x + 7 * K, yc + 1.8 * K, deg))
+                p.bump([sh], 1.4 * K, 0.8 * K, STEEL)
+                for e0, e1 in zip(sh, sh[1:] + sh[:1]):
+                    p.weld(e0, e1, seed=160 + i * 7 + int(e0[0]), r=1.1 * K)
+            p.bolt(*at(r1 - 8 * K, rng.uniform(12, 15) * K, int(rng.integers(2))), rng.uniform(1.1, 1.6) * K, seed=170 + i)
+            if rng.random() < 0.6:
+                p.bolt(*at(H + 6.5 * K, rng.uniform(9, 12) * K, int(rng.integers(2))), rng.uniform(1.0, 1.3) * K, seed=180 + i)
+    if not lit:
+        ping_hub(p, build)
+    img = bar_finish(shade(p, look, shadow=not lit, falloff=False), p, look, scan=False, gloss=False)
+
+    # retail's scanlines in the glass, a pixel dark and a pixel light at 1080 (two texels each); lit, the glass is the
+    # pressed key's face instead: the side's open colour rising toward the rim, a brighter bar along the well's outer
+    # edge, the scanlines fainter
+    S = PING_SQUARE
+    gm = (p.mat == GLASS).astype(np.float32).reshape(S, SS, S, SS).mean(axis=(1, 3))[..., None]
+    a = np.asarray(img, np.float32) / 255
+    rgb, al = a[..., :3], a[..., 3:]
+    yy, xx = np.mgrid[0:S, 0:S].astype(np.float32) + 0.5
+    rr = np.hypot(xx - C, yy - C)
+    ang = np.degrees(np.arctan2(xx - C, C - yy)) % 360
+    scan = np.where((np.arange(S) // 2) % 2 == 0, 0.74, 1.0)[:, None, None]
+    if not lit:
+        rgb = rgb * (1 - gm) + rgb * scan * gm
+    else:
+        colour = np.array(COMMAND_TAB_OPEN[side_name], np.float32) / 255
+        idx = np.rint(ang / 60).astype(int) % 6
+        r0 = np.array([w[0] for w in wells])[idx]
+        r1w = np.array([w[1] for w in wells])[idx]
+        t = np.clip((rr - r0) / (r1w - r0), 0, 1)[..., None]
+        face = colour * (0.62 + 0.5 * t) * np.where(scan > 0.8, 1.0, 0.9)
+        face = np.where((rr > r1w - 3 * K)[..., None], np.minimum(colour * 1.25 + 60 / 255, 1), face)
+        rgb = rgb * (1 - gm) + np.clip(face, 0, 1) * gm
+        off = np.abs(((ang + 30) % 60) - 30)            # degrees off the nearest slice's middle
+        glow = ndimage.gaussian_filter(al[..., 0], 5 * K) * 1.7
+        glow = np.clip(glow, 0, 1) * 0.6 * (rr > R - 2 * K) * (off <= PING_HALF)
+        gc = np.minimum(colour * 1.2 + 40 / 255, 1)
+        rgb = rgb * al + gc * glow[..., None] * (1 - al)
+        al = al + glow[..., None] * (1 - al)
+        rgb = np.where(al > 0, rgb / np.maximum(al, 1e-6), 0)
+    return Image.fromarray((np.clip(np.dstack([rgb, al]), 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA")
+
+
+def ping_glyph(kind):
+    """The icon's glyph as (polygons, fill) in drawing order, in the keys' 22 box round (11, 11)."""
+    if kind in ("Attack", "Defend", "Danger"):  # the keys' reticle and shield; danger is the attention key's triangle
+        raised, ink = signal_glyph("Attention" if kind == "Danger" else kind)
+        return [(raised, 255), (ink, 0)]
+    if kind == "Attention":                     # look here: the ground mark's eye, a lens round an iris
+        def lens(w, h, n=24):
+            rho = (w * w + h * h) / (2 * h)
+            top = [(11 + rho * np.sin(u), 11 - h + rho - rho * np.cos(u)) for u in np.linspace(-np.arcsin(w / rho), np.arcsin(w / rho), n)]
+            return top + [(x, 22 - y) for x, y in reversed(top[1:-1])]
+        return [([lens(9.6, 5.0)], 255), ([lens(7.8, 3.5)], 0), ([regular(11, 11, 3.3, 24)], 255),
+                ([regular(11, 11, 1.3, 16)], 0)]
+    if kind == "Help":                          # the ground mark's cross: an outline round a solid one
+        def cross(arm, half):
+            q = [(-half, -arm), (half, -arm), (half, -half), (arm, -half), (arm, half), (half, half), (half, arm),
+                 (-half, arm), (-half, half), (-arm, half), (-arm, -half), (-half, -half)]
+            return [(11 + x, 11 + y) for x, y in q]
+        return [([cross(8.8, 3.35)], 255), ([cross(7.3, 1.9)], 0), ([cross(6.1, 0.95)], 255)]
+    k = 0.066                                   # on my way: the ground mark's two chevrons, a fast-forward
+    return [([[(11 + (x + dx) * k, 11 + y * k) for dx, y in ((-58, -120), (-8, -120), (72, 0), (-8, 120), (-58, 120), (22, 0))]
+              for x in (-74, 58)], 255)]
+
+
+def ping_glyph_mask(kind, size, u, cx, cy, big):
+    """A glyph u texels a unit of the 22 box, centred on (cx, cy) of a size square: its mask drawn big times over
+    (bool) and its coverage brought down (0..1)."""
+    m = Image.new("L", (size * big, size * big), 0)
+    d = ImageDraw.Draw(m)
+    for polys, fill in ping_glyph(kind):
+        for q in polys:
+            d.polygon([((cx + (x - 11) * u) * big, (cy + (y - 11) * u) * big) for x, y in q], fill=fill)
+    return np.asarray(m) > 127, np.asarray(m.resize((size, size), Image.BOX), np.float32) / 255
+
+
+def ping_pin_outline(build):
+    """The pin's badge and point as one outline, and its well, in the PING_PIN square; the point ends on
+    PING_PIN_TIP."""
+    tx, ty = PING_PIN_TIP
+    if build == "machined":                     # a plate cut at 45 degrees, a straight point
+        badge = [(38, 8), (130, 8), (144, 22), (144, 92), (130, 106), (100, 106), (tx, ty), (68, 106), (38, 106),
+                 (24, 92), (24, 22)]
+        return badge, plate(38, 24, 130, 92, *[("cut", 8)] * 4)
+    if build == "terraced":                     # eaves flicking up, stepped lower corners, a point stepping in
+        right = [(84, 14), (122, 14)] + curve((122, 14), (140, 14), (150, 4), 6)[1:] + curve((150, 4), (147, 12), (140, 18), 4)[1:]
+        right += [(140, 94), (132, 94), (132, 102), (104, 102), (104, 112), (98, 112), (98, 124), (92, 124), (92, 138), (tx, ty)]
+        left = [(168 - x, y) for x, y in reversed(right[1:-1])]
+        return right + left, plate(40, 26, 128, 86, *[("notch", 6)] * 4)
+    badge = [(22, 22), (32, 10), (80, 8), (136, 13), (136, 17), (143, 17), (146, 44), (141, 97), (128, 103), (102, 106),
+             (tx, ty), (70, 108), (34, 103), (23, 92)]     # scrap, out of square, the point bent off the middle
+    return jitter(badge, 211, 2.2, 7), shape("scavenged", 38, 26, 128, 90, 6)
+
+
+def ping_pin(side_name):
+    """The pin's pieces, each PING_PIN square: the well (white, a little shading that survives the code's tint), the
+    frame (the side's steel round the well and the point, clear over the well) and an icon a kind."""
+    look = BAR_LOOKS[side_name]
+    build, P = look["build"], PING_PIN
+    badge, well_ = ping_pin_outline(build)
+    p = Painter(P, P)
+    p.tiers([badge], (False,) * 4, 8, 14, 3.5, 2.5, 4)
+    p.sink([well_], 8, 3)
+    if build == "machined":                     # octagon studs under the well, a blue chevron down the point
+        for x in (50, 118):
+            p.stud(x, 97, 2.6)
+        p.inlay([[(76, 112), (84, 118), (92, 112), (92, 115.5), (84, 121.5), (76, 115.5)]], ACCENT, 1.4)
+    elif build == "terraced":                   # a red lacquer band under the eaves, rivets, a gold stud on the point
+        p.inlay([plate(46, 18, 122, 21)], ACCENT, 0.6)
+        for x in (54, 70, 98, 114):
+            p.rivet(x, 92, 1.9)
+        p.bump([regular(84, 116, 3.2, 12)], 2.2, 1.4, GOLDM)
+    else:                                       # a patch welded on crooked, odd bolts
+        sh = sheet(30, 12, 56, 21, -9)
+        p.bump([sh], 2.8, 1.6, STEEL)
+        for e0, e1 in zip(sh, sh[1:] + sh[:1]):
+            p.weld(e0, e1, seed=220 + int(e0[0]), r=2.0)
+        for k, (x, y, r) in enumerate(((134, 31, 2.6), (40, 97, 2.0), (121, 97, 2.8))):
+            p.bolt(x, y, r, seed=230 + k)
+    frame = bar_finish(shade(p, look, shadow=True, falloff=False), p, look, scan=False, gloss=False)
+    floor = (p.mat == GLASS).astype(np.float32).reshape(P, SS, P, SS).mean(axis=(1, 3))
+    a = np.asarray(frame).copy()
+    a[..., 3] = (a[..., 3] * (1 - floor) + 0.5).astype(np.uint8)
+    out = {"PingWheelPinFrame": Image.fromarray(a)}
+
+    # the well: white at its top to light grey at its foot, a little darker where it meets the walls, faint scanlines;
+    # under the frame's walls it runs on to the well's outline, so no seam shows
+    sl, m = p.local([well_])
+    cov = np.zeros(p.h.shape, np.float32)
+    cov[sl] = m
+    d = np.zeros(p.h.shape, np.float32)
+    d[sl] = ndimage.distance_transform_edt(m) / SS
+    cov, d = (q.reshape(P, SS, P, SS).mean(axis=(1, 3)) for q in (cov, d))
+    ys = np.nonzero(cov.any(axis=1))[0]
+    t = np.clip((np.arange(P) - ys[0]) / max(ys[-1] - ys[0], 1), 0, 1)[:, None]
+    v = (1.0 - 0.16 * t) * (0.80 + 0.20 * np.clip((d - 3) / 7, 0, 1)) * np.where((np.arange(P)[:, None] // 2) % 2 == 0, 0.94, 1.0)
+    grey = np.clip(v * 255 + 0.5, 0, 255)
+    out["PingWheelPinWell"] = Image.fromarray(np.dstack([grey, grey, grey, cov * 255 + 0.5]).astype(np.uint8))
+
+    # the icons: dark ink in a thin light keyline, centred on the well
+    ys, xs = np.nonzero(cov > 0.5)
+    cx, cy = (xs.min() + xs.max() + 1) / 2, (ys.min() + ys.max() + 1) / 2
+    for kind in PING_KINDS:
+        mb, glyph = ping_glyph_mask(kind, P, PING_PIN_GLYPH, cx, cy, 8)
+        near = ndimage.distance_transform_edt(~mb) <= 1.6 * 8
+        key = np.asarray(Image.fromarray((near * 255).astype(np.uint8)).resize((P, P), Image.BOX), np.float32) / 255 * 0.92
+        al = glyph + key * (1 - glyph)
+        rgb = (np.array((14, 16, 22), np.float32) * glyph[..., None] + np.array((236, 238, 242), np.float32)
+               * (key * (1 - glyph))[..., None]) / np.maximum(al, 1e-6)[..., None]
+        out["PingWheelPinIcon" + kind] = Image.fromarray((np.dstack([np.clip(rgb, 0, 255), al * 255]) + 0.5).astype(np.uint8))
+    return out
+
+
+def ping_icon(side_name, kind, state):
+    """An icon, PING_ICON square, drawn flat as the keys' glyphs: paper with a dark keyline on the bed's glass ('');
+    on the lit face (H) the pressed key's dark ink, in a hint of the side's open colour."""
+    I, big = PING_ICON, 8
+    mb, glyph = ping_glyph_mask(kind, I, PING_GLYPH, I / 2, I / 2, big)
+    if state == "H":
+        ink = np.array(COMMAND_TAB_OPEN[side_name], np.float32) * 0.10 + np.array((10, 12, 16), np.float32)
+        rgb, al = np.broadcast_to(ink, (I, I, 3)), glyph
+    else:
+        near = ndimage.distance_transform_edt(~mb) <= 2.2 * big
+        key = np.asarray(Image.fromarray((near * 255).astype(np.uint8)).resize((I, I), Image.BOX), np.float32) / 255 * 0.8
+        al = glyph + key * (1 - glyph)
+        rgb = (np.array(PAPER, np.float32) * glyph[..., None] + np.array(INK, np.float32) * (key * (1 - glyph))[..., None]) \
+            / np.maximum(al, 1e-6)[..., None]
+    return Image.fromarray((np.dstack([np.clip(rgb, 0, 255), np.clip(al * 255, 0, 255)]) + 0.5).astype(np.uint8), "RGBA")
+
+
+def paint_ping_wheel(side_name):
+    sheet_img = Image.new("RGBA", PING_SHEET, (0, 0, 0, 0))
+    boxes = ping_boxes()
+    put(sheet_img, ping_ring(side_name, False), boxes["PingWheelBed"])
+    put(sheet_img, ping_ring(side_name, True), boxes["PingWheelLit"])
+    for kind in PING_KINDS:
+        for state in ("", "H"):
+            put(sheet_img, ping_icon(side_name, kind, state), boxes["PingWheelIcon" + kind + state])
+    for name, piece in ping_pin(side_name).items():
+        put(sheet_img, piece, boxes[name])
+    return sheet_img
+
+
+def check_ping_wheel(sheet_img, side_name):
+    """The INI maps every piece where ping_boxes puts it; the bed is solid in every slice's middle; the lit ring is
+    solid there too and clear in the hub and the gaps, so the code's sector of one slice shows that slice alone."""
+    want = {side_name + "Pro" + name: box for name, box in ping_boxes().items()}
+    got = read_mapped(side_name, "PingWheel")
+    assert got == want, "ReforgedHud%sPingWheel.ini maps %s, the sheet has %s" % (side_name, got, want)
+    a = np.asarray(sheet_img)[..., 3].astype(np.int32)
+    S, C = PING_SQUARE, PING_C
+    bed = a[1:1 + S, 1:1 + S]
+    lit = a[1:1 + S, 515:515 + S]
+    for i in range(6):
+        t = np.radians(60 * i)
+        x, y = int(C + 0.69 * PING_R * np.sin(t)), int(C - 0.69 * PING_R * np.cos(t))
+        assert bed[y, x] == 255 and lit[y, x] == 255, "%s: slice %d is not solid at its icon" % (side_name, i)
+    yy, xx = np.mgrid[0:S, 0:S] + 0.5
+    rr = np.hypot(xx - C, yy - C)
+    off = np.abs(((np.degrees(np.arctan2(xx - C, C - yy)) % 360 + 30) % 60) - 30)
+    stray = (lit > 8) & ((off > PING_HALF + np.degrees(1.5 / np.maximum(rr, 1))) | (rr < PING_HUB - 1.5))
+    assert not stray.any(), "%s: the lit ring shows %d texels outside its slices" % (side_name, stray.sum())
+    # the pin: the frame clear over the middle of the well and solid round it, the point solid at its tip
+    boxes = ping_boxes()
+    cut = lambda name: a[boxes[name][1]:boxes[name][3], boxes[name][0]:boxes[name][2]]  # noqa: E731
+    frame, well_ = cut("PingWheelPinFrame"), cut("PingWheelPinWell")
+    inner = ndimage.binary_erosion(well_ == 255, iterations=6)
+    assert inner.any() and not (frame[inner] > 8).any(), "%s: the pin's frame covers its well" % side_name
+    assert (frame[(well_ > 0) & ~ndimage.binary_erosion(well_ > 0, iterations=1)] > 200).all(), \
+        "%s: the well's edge shows past the frame" % side_name
+    tx, ty = PING_PIN_TIP
+    assert frame[ty - 4, tx] == 255 and well_[ty - 4, tx] == 0, "%s: the pin's point is not solid at its tip" % side_name
 
 
 # The grown radar's frame (prototype, 2026-11-11, not approved: nothing in the default run calls these, so every
@@ -856,17 +1175,6 @@ class GrownTiling:
                             scratches(rng, (self.pr, W), (self.pr, 0)), unit=False)
 
 
-def clip_below(poly, c):
-    """The part of a polygon at or below row c."""
-    out = []
-    for a, b in zip(poly, poly[1:] + poly[:1]):
-        if a[1] >= c:
-            out.append(a)
-        if (a[1] >= c) != (b[1] >= c):
-            out.append((a[0] + (b[0] - a[0]) * (c - a[1]) / (b[1] - a[1]), c))
-    return out
-
-
 def grown_frame_ref(side_name, glass=None):
     """The radar box drawn round a glass well in screen pixels: (image from x 0 and y0 down to 1080, y0)."""
     look = BAR_LOOKS[side_name]
@@ -899,14 +1207,8 @@ def grown_frame_ref(side_name, glass=None):
                   (Rx, 1080), (0, 1080)], 5)
         box = [(x, y) for x, y in box if not (180 < x < Rx - 30 and abs(y - otop) < 3.5 or y > otop + 40 and x < Rx and x > Rx - 4)]
         ledge = jl([(0, ltop + 4), (130, ltop), (200, ltop - 8), (238, ltop - 4), (244, ltop + 14), (0, ltop + 22)], 7, 1.5)
-    # The signal keys' plate (signal_plate) stands on the ledge, lifted with the well (updateSignalKeys): its foot's
-    # last rows are the ledge's own, so the ledge's rim turns up round the plate instead of running under it
-    lift = yT - RADAR_GLASS_AT[1]
-    foot = SIGNAL_FOOT[side_name] + lift
-    seat = clip_below([(x, y + lift) for x, y in signal_outline(build, SIGNAL_FOOT[side_name])], foot - 8)
-    seat = [(x, foot + 3 if y >= foot - 0.01 else y) for x, y in seat]
     p.tiers([L(box)], None, 4.0, 7.0, 5.0, 2.6)
-    p.tiers([L(ledge), L(seat)], None, 9, 12, 4, 2.0)
+    p.tiers([L(ledge)], None, 9, 12, 4, 2.0)
     corner = {"machined": ("cut", 6), "terraced": ("notch", 4), "scavenged": ("rough", 4)}.get(build, ("cut", 5))
     p.recess([L(plate(0, yT - 5, xR + 5, 1080, tr=corner))], None, 3.0, 2.0)
     p.sink([L(plate(*grow(glass, 2)))], 5, 2)
@@ -945,7 +1247,7 @@ def grown_pieces(side_name, _made={}):
     return _made[side_name]
 
 
-# Where the pieces stand on the side's TabPanel sheet (below the Tab screen's painting, right of the signal pieces);
+# Where the pieces stand on the side's TabPanel sheet (below the Tab screen's painting);
 # their sizes are the side's (grown_pieces), the places the same on every sheet.
 GROWN_AT = {"TL": (400, 724), "T": (686, 724), "TR": (810, 724), "BR": (848, 724), "BL": (886, 724), "L": (895, 724),
             "R": (904, 724), "B": (930, 724), "C": (1054, 724)}
@@ -959,8 +1261,8 @@ def grown_boxes(side_name):
 
 def grown_glass(picture, radar=RADAR_GLASS_AT):
     """The glass well the frame is laid round: the grown picture's rect joined with the painted glass (the scheme's
-    RadarUL/LR, 5,832..327,1064 at 1080), so the frame always covers the painted box, and the shift the signal plate
-    and its keys take (the well's top above the painted glass's top; 0 or less)."""
+    RadarUL/LR, 5,832..327,1064 at 1080), so the frame always covers the painted box, and how far the well's top
+    stands above the painted glass's top (0 or less)."""
     well = (min(picture[0], radar[0]), min(picture[1], radar[1]), max(picture[2], radar[2]), max(picture[3], radar[3]))
     return well, well[1] - radar[1]
 
@@ -3148,11 +3450,8 @@ def tab_sheet(side, img, solo):
     for state in TAB_STATES:
         for name, piece in tab_radio(side, state).items():
             put(sheet_img, piece, boxes["Tab" + name + state])
-    if side in SIDES:                           # the smoke signals' plate and keys share the side's sheet
-        boxes = signal_boxes(side)
-        for name, piece in signal_pieces(side).items():
-            put(sheet_img, piece, boxes[name])
-        boxes = grown_boxes(side)                 # and the grown radar's frame, a piece a corner or edge
+    if side in SIDES:                           # the grown radar's frame, a piece a corner or edge
+        boxes = grown_boxes(side)
         for name, (piece, _) in grown_pieces(side).items():
             put(sheet_img, piece, boxes["Grown" + name])
     return sheet_img
@@ -3336,7 +3635,6 @@ def check_tab(sheet_img, side_name, prefix, solo_img=None, comm_img=None):
             assert abs(glass - there) < 10, "the Communicator's %s well is %.0f, the glass there %.0f" % (name, glass, there)
     want.update({prefix + name: box for name, box in tab_button_boxes().items()})
     if side_name in SIDES:
-        want.update({prefix + name: box for name, box in signal_boxes(side_name).items()})
         want.update({prefix + name: box for name, box in grown_boxes(side_name).items()})
     assert M == want, "ReforgedHud%sTabPanel.ini maps %s, the generator draws %s" % (side_name, sorted(set(M) ^ set(want)) or M, want)
     W, H = TAB_PANEL
@@ -4309,22 +4607,18 @@ def check(img, side_name="America"):
     for r in TAB_SEATS:
         assert (a[r[1] - TOP:r[3] - TOP, r[0]:r[2]] == 255).all(), "command tab %s is not on the plate" % (r,)
     want = bar_blocks(a >= 250)
-    _, plate_box = signal_plate(side_name)      # the signal plate stands on the radar: its box goes into BlockRadar
-    r = want["Radar"]
-    want["Radar"] = (min(r[0], plate_box[0]), min(r[1], plate_box[1]), max(r[2], plate_box[2]), max(r[3], plate_box[3]))
-    signals = dict(("Signal" + k, s) for k, s in zip(SIGNAL_KINDS, SIGNAL_SEATS))
-    signals["SignalPlate"] = plate_box
     pieces = grown_pieces(side_name)
     grown = {"GrownRadarImage": side_name + "ProGrown", "GrownRadarRight": str(pieces["R"][0].width),
-             "GrownRadarPeriod": str(pieces["R"][0].height), "GrownRadarLedge": str(GROWN_TOP + GROWN_LEDGE)}
+             "GrownRadarPeriod": str(pieces["R"][0].height), "GrownRadarLedge": str(GROWN_TOP + GROWN_LEDGE),
+             "PingWheelImage": side_name + "ProPingWheel"}
     assert pieces["R"][0].size == (GROWN_RIGHT[side_name], GROWN_PERIOD[side_name])
     text = open(SCHEME_INI, encoding="latin-1").read()
     for scheme in side_schemes(side_name):
-        keys = scheme_rects(scheme, list(signals))
-        assert keys == signals, "%s's smoke signals %s, the art asks for %s" % (scheme, keys, signals)
         body = re.search(r"ControlBarScheme %s\b(.*?)(?=\nControlBarScheme |\Z)" % scheme, text, re.S).group(1)
         have = {k: (re.search(r"\b%s (\S+)" % k, body) or [None, None])[1] for k in grown}
-        assert have == grown, "%s's grown radar keys %s, the art asks for %s" % (scheme, have, grown)
+        assert have == grown, "%s's grown radar and ping wheel keys %s, the art asks for %s" % (scheme, have, grown)
+        # the smoke signals' keys and plate are gone (2026-12-19), and the parser no longer knows their keys
+        assert not re.search(r"^\s*Signal", body, re.M), "%s still names the smoke signals' keys" % scheme
     tabs = dict(zip(COMMAND_TAB_KINDS, TAB_SEATS))
     for scheme in side_schemes(side_name):
         have = scheme_blocks(scheme)
@@ -4514,13 +4808,19 @@ def main():
     ap.add_argument("--talents-only", action="store_true", help="write only each side's ReforgedHud<Side>Talents")
     ap.add_argument("--china-arrow", choices=("steps", "hull", "slope"), default="steps",
                     help="China's page arrow: steps (the stepped pyramid, ships) or an unapproved smooth trial")
+    ap.add_argument("--ping-wheel", action="store_true",
+                    help="write only each side's ReforgedHud<Side>PingWheel (a prototype the default run leaves out)")
     args = ap.parse_args()
     global CHINA_PAGE_ARROW
     CHINA_PAGE_ARROW = args.china_arrow
     os.makedirs(args.out, exist_ok=True)
     for side in (list(SIDES) + ["Observer", "Guard"] if args.side == "all" else [args.side]):
         made = {}
-        if side == "Guard":                         # uncompressed: DXT5 would smear its covered edges
+        if args.ping_wheel:
+            if side in SIDES:
+                made["ReforgedHud%sPingWheel" % side] = wheel = paint_ping_wheel(side)
+                check_ping_wheel(wheel, side)
+        elif side == "Guard":                       # uncompressed: DXT5 would smear its covered edges
             shields = paint_guard_shields()
             shields.save(os.path.join(args.out, "ReforgedGuardShield.png"))
             if args.dds:

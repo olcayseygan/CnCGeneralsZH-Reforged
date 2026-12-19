@@ -293,20 +293,9 @@ public:
 	AsciiString m_commandTabPageImage[ 2 ];
 	const Image *m_commandTabPage[ 2 ][ 4 ];
 
-	/// the smoke signal keys on the radar's top edge (SignalKind order: attack, defend, attention):
-	/// Signal<Kind>ButtonImage with H, P and I, Signal<Kind>UL/LR the seats at 100% radar and
-	/// SignalPlateUL/LR the steel, in the painting's coordinates.  A scheme naming none has no keys
-	enum { SIGNAL_KEY_COUNT = 3 };
-	AsciiString m_signalImage[ SIGNAL_KEY_COUNT ];
-	const Image *m_signal[ SIGNAL_KEY_COUNT ][ 4 ];
-	ICoord2D m_signalUL[ SIGNAL_KEY_COUNT ];
-	ICoord2D m_signalLR[ SIGNAL_KEY_COUNT ];
-	ICoord2D m_signalPlateUL;
-	ICoord2D m_signalPlateLR;
-	/// SignalPlateImage: the plate's own picture, drawn by the keys' window into the plate's rect so it
-	/// can ride a grown radar's top edge; NULL without the key
-	AsciiString m_signalPlateImageName;
-	const Image *m_signalPlateImage;
+	/// PingWheelImage: the stem of the side's ping wheel and signal pin pieces (AmericaProPingWheel gives
+	/// AmericaProPingWheelBed, ...Lit, ...Icon<Kind>, ...Pin...); empty for the default's
+	AsciiString m_pingWheelImage;
 
 	/// GrownRadarImage: the side's own frame round a radar Minimap Size grew, <name>TL, T, TR, L, R, BL,
 	/// B, BR, C laid by drawGrownRadarFrame (hud_command_bar.py's grown_compose); GrownRadarRight the
@@ -443,10 +432,6 @@ public:
 	/// the scheme on screen's page arrow 'arrow' (0 next, 1 previous): enabled, hilite, pushed,
 	/// disabled, or NULL when it names none
 	const Image *const *getCommandTabPageImages( Int arrow ) const;
-	/// the scheme on screen's signal key 'kind' pictures (enabled, hilite, pushed, disabled), NULL for none
-	const Image *const *getSignalImages( Int kind ) const;
-	/// its signal seats and plate in 800x600 design units, as getCommandTabSeats; FALSE for none
-	Bool getSignalSeats( IRegion2D *keys, IRegion2D *plate ) const;
 	/// the scheme on screen's grown radar frame pieces (ControlBarScheme::GROWN_*), NULL unless it names
 	/// all nine; with the right lip and the ledge in screen pixels, scaled as its art is
 	const Image *const *getGrownRadarPieces( void ) const;
@@ -457,8 +442,8 @@ public:
 	const Image *const *getKeyGridPieces( void ) const;
 	/// the scheme's art pixels to the screen's: the display's height over its creation height
 	Real getArtScale( void ) const;
-	/// its signal plate picture, NULL for none
-	const Image *getSignalPlateImage( void ) const { return m_currentScheme ? m_currentScheme->m_signalPlateImage : NULL; }
+	/// its ping wheel pieces' stem, empty for none
+	const AsciiString &getPingWheelImage( void ) const { return m_currentScheme ? m_currentScheme->m_pingWheelImage : AsciiString::TheEmptyString; }
 	/// the current scheme's talent pieces in ControlBarScheme::TALENT_* order, NULL when it names none
 	const Image *const *getTalentImages( void ) const;
 	/// the scheme on screen writes the money with thousands separators (MoneyThousands)

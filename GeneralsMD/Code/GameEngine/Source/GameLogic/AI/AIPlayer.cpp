@@ -4311,9 +4311,9 @@ static Real templateMatchup( const ThingTemplate *mine, const ThingTemplate *the
 
 /** B4's threat by target class.  What an armed template does to a vehicle, a man and an aircraft is the
 	* matchup sums' own answer: d_c, the target health it takes away a frame, averaged over every unit of that
-	* class the sides in the match can buy, each kind counted once.  K turns that back into the build-cost
-	* figures the rest of the AI weighs in (the friendly layer, a gun's own power), once a match: the match's
-	* units' cost over their mean ground d_c, read off their default weapon sets.  Kept by template ID and weapon
+	* class the sides in the match can train, each kind counted once.  K turns that back into the build-cost
+	* figures the rest of the AI weighs in (the friendly layer, a gun's own power), once a match: the median of
+	* the match's units' cost over their ground d_c, read off their default weapon sets.  Kept by template ID and weapon
 	* set, filled on the loading screen for every set of every armed template there is, and only ever read in a
 	* match, by the seats' stamping side by side. */
 struct AIClassRate
@@ -4396,22 +4396,65 @@ static void aiClassPower( const Object *obj, Real *power )
 	 pull-out weighs like against like.  It kept the build cost when the enemy one went over to these rates, and a
 	 cost in the hundreds against a rate near one never read as outgunned: no hurt unit was pulled out at all. */
 
-static void prepareClassRates( const std::vector<const ThingTemplate *> &units )
+/** By template ID, what the sides in the match can train: what their start building and start units build, what
+	* that builds, and so on through the command sets until nothing is new.  A side's buildable templates take in
+	* every cinematic and mission copy of its units (CINE_U05_AmericaVehicleHumvee with 200,000 health,
+	* MISSION_AmericaVehicleSentryDrone), which no command set trains. */
+static void markTrainable( const std::vector<const ThingTemplate *> &starts, UnsignedInt highest, std::vector<Bool> *trainable )
 {
-	// R_c, the match's units by class, as the field has them (the override map.ini left)
+	std::vector<Bool> seen( highest + 1, FALSE );
+	trainable->assign( highest + 1, FALSE );
+	std::vector<const ThingTemplate *> todo( starts );
+	while( !todo.empty() )
+	{
+		const ThingTemplate *tmpl = todo.back();
+		todo.pop_back();
+		if( tmpl == NULL || tmpl->getTemplateID() > highest || seen[ tmpl->getTemplateID() ] )
+			continue;
+		seen[ tmpl->getTemplateID() ] = TRUE;
+		const ThingTemplate *field = (const ThingTemplate *)tmpl->getFinalOverride();
+		const CommandSet *set = TheCommandStore->findCommandSet( field->friend_getCommandSetString() );
+		for( Int i = 0; set && i < MAX_COMMANDS_PER_SET; ++i )
+		{
+			const CommandButton *button = set->getCommandButton( i );
+			const ThingTemplate *made = button ? (const ThingTemplate *)button->getThingTemplate() : NULL;
+			if( made == NULL || made->getTemplateID() > highest )
+				continue;
+			if( button->getCommandType() == GUI_COMMAND_UNIT_BUILD )
+				(*trainable)[ made->getTemplateID() ] = TRUE;
+			else if( button->getCommandType() != GUI_COMMAND_DOZER_CONSTRUCT )
+				continue;
+			todo.push_back( made );
+		}
+	}
+}
+
+static void prepareClassRates( const std::vector<const ThingTemplate *> &units, const std::vector<const ThingTemplate *> &starts )
+{
+	UnsignedInt highest = 0;
+	for( const ThingTemplate *tmpl = TheThingFactory->firstTemplate(); tmpl; tmpl = tmpl->friend_getNextTemplate() )
+		highest = max<UnsignedInt>( highest, tmpl->getTemplateID() );
+
+	// R_c, the units the match's sides can train by class, as the field has them (the override map.ini left).  The
+	// cinematic Humvees' 200,000 health among them took a Bomb Truck's d_c to 7,316 and K to 1.06 in every match
+	// of America against a GLA, where China against China read 426
+	std::vector<Bool> trainable;
+	markTrainable( starts, highest, &trainable );
+	std::vector<const ThingTemplate *> trained;
+	for( size_t u = 0; u < units.size(); ++u )
+		if( trainable[ units[ u ]->getTemplateID() ] )
+			trained.push_back( units[ u ] );
+	if( trained.empty() )
+		trained = units;		// sides that start with nothing that trains: a map's scripted player
 	std::vector<const ThingTemplate *> targets[ AITHREAT_COUNT ];
 	std::vector<Real> healths[ AITHREAT_COUNT ];
-	for( size_t u = 0; u < units.size(); ++u )
+	for( size_t u = 0; u < trained.size(); ++u )
 	{
-		const ThingTemplate *unit = (const ThingTemplate *)units[ u ]->getFinalOverride();
+		const ThingTemplate *unit = (const ThingTemplate *)trained[ u ]->getFinalOverride();
 		const AIThreatClass c = threatClassOf( unit );
 		targets[ c ].push_back( unit );
 		healths[ c ].push_back( unit->calcMaxHealth( TRUE ) );
 	}
-
-	UnsignedInt highest = 0;
-	for( const ThingTemplate *tmpl = TheThingFactory->firstTemplate(); tmpl; tmpl = tmpl->friend_getNextTemplate() )
-		highest = max<UnsignedInt>( highest, tmpl->getTemplateID() );
 	AIClassRate unknown;
 	unknown.known = FALSE;
 	unknown.defaultSet = -1;
@@ -4436,27 +4479,33 @@ static void prepareClassRates( const std::vector<const ThingTemplate *> &units )
 		setCount += (Int)sets.size();
 	}
 
-	// K, in template order: what the match's armed units cost over what their default sets take off the ground
-	// a frame
-	Real cost = 0.0f, rate = 0.0f;
-	for( size_t u = 0; u < units.size(); ++u )
+	// K: the median armed unit's cost over what its default set takes off the ground a frame.  It was the sums'
+	// ratio, and a weapon that kills in one frame (the Bomb Truck's 999,999, Jarmen Kell's snipe) takes a whole
+	// target's health a frame, a hundred times a tank's: every GLA in the match took K from about 120 to 17
+	std::vector<Real> ratios;
+	for( size_t u = 0; u < trained.size(); ++u )
 	{
-		const AIClassRate &entry = theClassRates[ units[ u ]->getTemplateID() ];
+		const AIClassRate &entry = theClassRates[ trained[ u ]->getTemplateID() ];
 		if( !entry.known || entry.defaultSet < 0 )
 			continue;
 		const Real *plain = &entry.rate[ entry.defaultSet * AITHREAT_COUNT ];
 		const Real ground = 0.5f * ( plain[ AITHREAT_VEHICLE ] + plain[ AITHREAT_INFANTRY ] );
 		if( ground <= 0.0f )
 			continue;
-		cost += INT_TO_REAL( ( (const ThingTemplate *)units[ u ]->getFinalOverride() )->friend_getBuildCost() );
-		rate += ground;
+		ratios.push_back( INT_TO_REAL( ( (const ThingTemplate *)trained[ u ]->getFinalOverride() )->friend_getBuildCost() ) / ground );
 	}
-	const Real scale = rate > 0.0f ? cost / rate : 0.0f;
+	Real scale = 0.0f;
+	if( !ratios.empty() )
+	{
+		std::sort( ratios.begin(), ratios.end() );
+		const size_t half = ratios.size() / 2;
+		scale = ratios.size() % 2 ? ratios[ half ] : 0.5f * ( ratios[ half - 1 ] + ratios[ half ] );
+	}
 	for( size_t i = 0; i < theClassRates.size(); ++i )
 		for( size_t k = 0; k < theClassRates[ i ].rate.size(); ++k )
 			theClassRates[ i ].rate[ k ] *= scale;
-	DEBUG_LOG(( "AI CLASS RATES K %.3f over %d units, %d weapon sets, targets %d vehicles %d infantry %d aircraft\n", scale, (Int)units.size(), setCount,
-		(Int)targets[ AITHREAT_VEHICLE ].size(), (Int)targets[ AITHREAT_INFANTRY ].size(), (Int)targets[ AITHREAT_AIR ].size() ));
+	DEBUG_LOG(( "AI CLASS RATES K %.3f over %d of %d units, %d weapon sets, targets %d vehicles %d infantry %d aircraft\n", scale, (Int)ratios.size(),
+		(Int)units.size(), setCount, (Int)targets[ AITHREAT_VEHICLE ].size(), (Int)targets[ AITHREAT_INFANTRY ].size(), (Int)targets[ AITHREAT_AIR ].size() ));
 }
 
 /*static*/ void AIPlayer::prepareMatchupTables( void )
@@ -4471,6 +4520,7 @@ static void prepareClassRates( const std::vector<const ThingTemplate *> &units )
 
 	Bool skirmishAI = FALSE;
 	std::vector<AsciiString> sides;
+	std::vector<const ThingTemplate *> starts;		// what each player starts with, for the class rates' trainable units
 	for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )
 	{
 		Player *player = ThePlayerList->getNthPlayer( i );
@@ -4479,6 +4529,12 @@ static void prepareClassRates( const std::vector<const ThingTemplate *> &units )
 		const AsciiString side = player->getSide();
 		if( std::find( sides.begin(), sides.end(), side ) == sides.end() )
 			sides.push_back( side );
+		const PlayerTemplate *faction = player->getPlayerTemplate();
+		if( faction == NULL )
+			continue;
+		starts.push_back( TheThingFactory->findTemplate( faction->getStartingBuilding(), FALSE ) );
+		for( Int s = 0; s < MAX_MP_STARTING_UNITS; ++s )
+			starts.push_back( TheThingFactory->findTemplate( faction->getStartingUnit( s ), FALSE ) );
 	}
 	if( !skirmishAI )
 		return;
@@ -4515,7 +4571,7 @@ static void prepareClassRates( const std::vector<const ThingTemplate *> &units )
 			templateFramesToKill( units[ a ], units[ t ], FALSE );
 		}
 	}
-	prepareClassRates( units );
+	prepareClassRates( units, starts );
 #ifdef DEBUG_LOGGING
 	const Int64 end = Clock_Ticks();
 	DEBUG_LOG(( "AI MATCHUP PREFILL %d units, %d pairs, %.1fms\n", (Int)units.size(),

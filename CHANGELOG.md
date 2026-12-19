@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Computers weigh an army on the same scale in every matchup
+
+The computer turns what each gun does to each kind of target into a price, so it can set its own army against the enemy's and pull a hurt unit out of a fight it is losing. The rate of that exchange came from every unit the two sides could field on paper, the campaign's cutscene copies among them, and America's include a cutscene Humvee with 200,000 health. A Bomb Truck kills it in one blast, so in every match of America against any GLA the scale came out 400 times lower than China against China (1.06 against 426). A GLA army on either side, cutscenes or not, dragged it down to a twentieth, since a Terrorist or Jarmen Kell kills in a single frame and outweighed every tank on the list. The scale now comes only from units a side can actually train, and from the unit in the middle of the list rather than the total, so no suicide bomber sets it. Across all 78 pairings of the twelve armies it now runs from 141 to 693, where it ran from 0.98 to 440; what is left is China's guns costing more for the damage they deal.
+
+Computer replays recorded before this change no longer play back.
+
 ## Every room lists all 32 seats, and Presets come to LAN and online rooms
 
 A room listed the seats its map had starts for, or the eight rows a LAN or online room was built with, so a seat closed at the end of the list dropped off it and nothing could open it again. Every room now lists all 32 seats, closed ones included, in skirmish, on a LAN and online, on a desktop and on a phone, and scrolls past what fits: open a closed seat from its own row. Apocalypse, Art of Defense, Direct Strike, co-op missions and Quick Match keep their own seat counts.

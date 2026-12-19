@@ -13569,9 +13569,25 @@ static UnicodeString thoughtSubjectName( const AsciiString &name )
 	return plain;
 }
 
-/** The watcher's look into each computer player's head, down the left of the screen: who it means to fight,
-	* what it saves for, and the last few things it decided (AIPlayer::noteThought), newest on top and the older
-	* ones dimmer.  Reads the logic, writes nothing back. */
+static Player *observerPickedPlayer( void );
+
+/// a seat as the panel names it: every computer is "Hard AI", so its general's name goes beside it
+static UnicodeString aiSeatLabel( Player *seat )
+{
+	UnicodeString label = seat->getPlayerDisplayName();
+	const PlayerTemplate *side = seat->getPlayerTemplate();
+	if( side != NULL && !side->getDisplayName().isEmpty() )
+	{
+		label.concat( u" - " );
+		label.concat( side->getDisplayName() );
+	}
+	return label;
+}
+
+/** The watcher's look into the head of the computer player he has picked (observerPickedPlayer: his button,
+	* a standings row or a unit of his), down the left of the screen: who it means to fight, what it saves for,
+	* and the last few things it decided (AIPlayer::noteThought), newest on top and the older ones dimmer.
+	* Nothing while no one, or a person, is picked.  Reads the logic, writes nothing back. */
 static void drawAIThoughts( void )
 {
 	using namespace DirectStrikeTheme;
@@ -13582,14 +13598,17 @@ static void drawAIThoughts( void )
 	const Real k = TheDisplay->getHeight() / SCREEN_HEIGHT_1080;
 	const Int MARGIN = REAL_TO_INT( 12 * k );
 	const Int INDENT = REAL_TO_INT( 10 * k );
-	const Int SEAT_GAP = REAL_TO_INT( 10 * k );
-	const Int PANEL_WIDTH = REAL_TO_INT( 380 * k );
+	const Int PANEL_WIDTH = REAL_TO_INT( 420 * k );
 	const Int PANEL_ALPHA = 170;
 	const Int OLDEST_ALPHA = 110;
 	const Color GROUND = GameMakeColor( 8, 9, 10, PANEL_ALPHA );
 	const Color PLAIN = GameMakeColor( 225, 228, 232, 255 );
 	const UnsignedInt SECONDS_PER_MINUTE = 60;
 
+	Player *seat = observerPickedPlayer();
+	AIPlayer *ai = seat != NULL ? seat->getAIPlayer() : NULL;
+	if( ai == NULL || !seat->isPlayerActive() || !ai->runsOwnAI() )
+		return;
 	GameFont *header = font( HEADER_EM );
 	GameFont *line = font( LINE_EM );
 	if( header == NULL || line == NULL )
@@ -13597,64 +13616,56 @@ static void drawAIThoughts( void )
 	const Int headerHeight = header->height + 2;
 	const Int lineHeight = line->height + 1;
 	const Int left = MARGIN;
-	Int top = REAL_TO_INT( TheDisplay->getHeight() * PANEL_TOP_SHARE );
+	const Int top = REAL_TO_INT( TheDisplay->getHeight() * PANEL_TOP_SHARE );
 
-	for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )
+	Int thoughts = 0;
+	while( ai->getThought( thoughts ) != NULL )
+		++thoughts;
+	const AsciiString *saving = ai->getSavingFor();
+	const Int height = headerHeight + lineHeight * ( 2 + ( saving ? 1 : 0 ) + thoughts ) + INDENT / 2;
+	TheDisplay->drawFillRect( left, top, PANEL_WIDTH, height, GROUND );
+	TheDisplay->drawFillRect( left, top, 3, height, seat->getPlayerColor() );
+
+	drawText( aiSeatLabel( seat ), header, left + INDENT, top, headerHeight, seat->getPlayerColor() );
+	Int y = top + headerHeight;
+
+	UnicodeString persona( u"Plays: " );
+	UnicodeString personaName;
+	personaName.translate( aiPersonalityName( ai->getAIPersonality() ) );
+	persona.concat( personaName );
+	drawText( persona, line, left + INDENT, y, lineHeight, PLAIN );
+	y += lineHeight;
+
+	Player *enemy = const_cast<Player *>( ai->peekAiEnemy() );	// getPlayerDisplayName is not const
+	UnicodeString target( u"Target: " );
+	target.concat( enemy ? aiSeatLabel( enemy ) : UnicodeString( u"none yet" ) );
+	drawText( target, line, left + INDENT, y, lineHeight, enemy ? enemy->getPlayerColor() : PLAIN );
+	y += lineHeight;
+	if( saving )
 	{
-		Player *seat = ThePlayerList->getNthPlayer( i );
-		AIPlayer *ai = seat->getAIPlayer();
-		if( ai == NULL || !seat->isPlayerActive() || !ai->runsOwnAI() )
-			continue;
-
-		Int thoughts = 0;
-		while( ai->getThought( thoughts ) != NULL )
-			++thoughts;
-		const AsciiString *saving = ai->getSavingFor();
-		const Int height = headerHeight + lineHeight * ( 1 + ( saving ? 1 : 0 ) + thoughts ) + INDENT / 2;
-		TheDisplay->drawFillRect( left, top, PANEL_WIDTH, height, GROUND );
-		TheDisplay->drawFillRect( left, top, 3, height, seat->getPlayerColor() );
-
-		UnicodeString title = seat->getPlayerDisplayName();
-		UnicodeString persona;
-		persona.translate( aiPersonalityName( ai->getAIPersonality() ) );
-		title.concat( u" (" );
-		title.concat( persona );
-		title.concat( u")" );
-		drawText( title, header, left + INDENT, top, headerHeight, seat->getPlayerColor() );
-		Int y = top + headerHeight;
-
-		Player *enemy = const_cast<Player *>( ai->peekAiEnemy() );	// getPlayerDisplayName is not const
-		UnicodeString target( u"Target: " );
-		target.concat( enemy ? enemy->getPlayerDisplayName() : UnicodeString( u"none yet" ) );
-		drawText( target, line, left + INDENT, y, lineHeight, PLAIN );
+		UnicodeString wants( u"Saving up for: " );
+		wants.concat( thoughtSubjectName( *saving ) );
+		drawText( wants, line, left + INDENT, y, lineHeight, PLAIN );
 		y += lineHeight;
-		if( saving )
-		{
-			UnicodeString wants( u"Saving up for: " );
-			wants.concat( thoughtSubjectName( *saving ) );
-			drawText( wants, line, left + INDENT, y, lineHeight, PLAIN );
-			y += lineHeight;
-		}
+	}
 
-		for( Int back = 0; back < thoughts; ++back )
+	for( Int back = 0; back < thoughts; ++back )
+	{
+		const AIPlayer::Thought *thought = ai->getThought( back );
+		const UnsignedInt seconds = thought->frame / LOGICFRAMES_PER_SECOND;
+		UnicodeString text;
+		text.format( u"%u:%02u  ", seconds / SECONDS_PER_MINUTE, seconds % SECONDS_PER_MINUTE );
+		UnicodeString doing;
+		doing.translate( thought->doing );
+		text.concat( doing );
+		if( !thought->what.isEmpty() )
 		{
-			const AIPlayer::Thought *thought = ai->getThought( back );
-			const UnsignedInt seconds = thought->frame / LOGICFRAMES_PER_SECOND;
-			UnicodeString text;
-			text.format( u"%u:%02u  ", seconds / SECONDS_PER_MINUTE, seconds % SECONDS_PER_MINUTE );
-			UnicodeString doing;
-			doing.translate( thought->doing );
-			text.concat( doing );
-			if( !thought->what.isEmpty() )
-			{
-				text.concat( u" " );
-				text.concat( thoughtSubjectName( thought->what ) );
-			}
-			const Int alpha = 255 - ( 255 - OLDEST_ALPHA ) * back / ( AIPlayer::THOUGHT_COUNT - 1 );
-			drawText( text, line, left + INDENT, y, lineHeight, back == 0 ? PLAIN : GameMakeColor( 160, 166, 174, alpha ) );
-			y += lineHeight;
+			text.concat( u" " );
+			text.concat( thoughtSubjectName( thought->what ) );
 		}
-		top += height + SEAT_GAP;
+		const Int alpha = 255 - ( 255 - OLDEST_ALPHA ) * back / ( AIPlayer::THOUGHT_COUNT - 1 );
+		drawText( text, line, left + INDENT, y, lineHeight, back == 0 ? PLAIN : GameMakeColor( 160, 166, 174, alpha ) );
+		y += lineHeight;
 	}
 }
 
@@ -15906,7 +15917,7 @@ static IRegion2D drawObserverBroadcastHeader( const ObsMap &m, const std::vector
 	const Int vision = TheObserverCamera.isFogOn() ? ( theConsoleVision == 1 ? 1 : 2 ) : 0;
 	const WideChar *visTag = (vision == 0) ? u"ALL" : (vision == 1) ? u"TEAM" : u"PLR";
 	UnicodeString statusLine;
-	statusLine.format( u"%s · %s", visTag, camTag );
+	statusLine.format( u"%s \x00B7 %s", visTag, camTag );	// an escape: the compiler reads this file as ANSI, a typed dot came out as two letters
 
 	if( sides.size() == 2 )
 	{
@@ -15998,7 +16009,7 @@ static IRegion2D drawObserverBroadcastHeader( const ObsMap &m, const std::vector
 	obsFill( x0, y0, x0 + pillW, y0 + max( 2, m.S( 2 ) ), TEXT_GOLD );
 	TheDisplay->drawOpenRect( x0, y0, pillW, pillH, 1.0f, GameMakeColor( 95, 108, 126, 200 ) );
 	UnicodeString ticker;
-	ticker.format( u"%s   ·   %s   ·   %d/%d", clockText.str(), statusLine.str(), alive, (Int)seats.size() );
+	ticker.format( u"%s   \x00B7   %s   \x00B7   %d/%d", clockText.str(), statusLine.str(), alive, (Int)seats.size() );
 	drawText( ticker, font( 15 ), screenW / 2, y0 + m.S( 2 ), pillH - m.S( 2 ), TEXT_WHITE, 0 );
 	return ObsMap::box( x0, y0, x0 + pillW, y0 + pillH );
 }

@@ -8,6 +8,14 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Computers above Hard keep money for their base again
+
+The higher a computer's level above Hard, the less money it held back. Hard keeps 25 seconds of its income or 3,500, whichever is more, and starts hurrying its spending past 5,000; a Savage seat kept 11 seconds or 1,842 and hurried past 1,744. With that little in the bank, every attack it was gathering took the money as it came in, and its power plants, drop zones and Patriots waited behind the tanks. Against a Hard GLA on Tournament Desert the Savage Air Force General had six power plants and two drop zones standing nine minutes in, where the Vicious one had ten and three, and it earned 160 a second against 200. It won 6 of 24 matches, Vicious won 12, and Insane won 2.
+
+Every level above Hard now keeps Hard's bank and spends the rest. On the same 24 matches the Air Force General wins 18 at Vicious, 18 at Savage and 14 at Insane, and at Savage stands twelve power plants and four drop zones at minute nine on 215 a second. For every unit's worth it kills it now loses 1.7 at Savage where it lost 2.3, and 2.0 at Insane where it lost 3.8. Over twelve matches each, the Laser General wins 7 at Savage (8 before) and 5 at Insane (3), and the Toxin General wins all twelve at both levels before and after, losing less on the way. The Tank General still loses every one of them to a Hard GLA, with or without the change. Brutal against Hard on 40 generated maps from both seats ends 40 to 26 where it ended 40 to 23, inside the noise of that many games.
+
+Replays recorded before this change against a computer above Hard no longer play back; Hard and below play exactly as before.
+
 ## The Air Force General keeps room for its airfields
 
 Above Hard the Air Force General wants more airfields than its jets' four parking places each, and its base filled up before it got them. On Iron Dragon against seven GLAs the Insane seat had two airfields up by minute four and no room for a third within 1,290 of its base a few seconds later; the ones it did put up later stood 3,000 to 4,500 out, alone, and died there. It also asked for the same airfield on the same spot every few seconds while the first ask waited, 37 asks a match on Tournament Desert. Now the lot for its next airfield is held free while it still wants one, and nothing else of its base, power plant or gun, goes up on it; an airfield it has asked for is asked for once. Over the same three Iron Dragon matches it stands three airfields at minute 10 where it stood two, flies 11 jets at minute 10 where it flew 6, and asks for 2 airfields out in the open a match where it asked for 14. Its kills did not move with it (1,836 against 1,855), and the Insane Air Force General still loses to a Hard GLA on Tournament Desert.

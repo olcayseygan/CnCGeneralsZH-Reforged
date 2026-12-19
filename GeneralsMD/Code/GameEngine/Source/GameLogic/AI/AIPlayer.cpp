@@ -28612,6 +28612,13 @@ void AIPlayer::refreshRatedProfile( void )
 		m_ratedProfile.m_fireChargeOdds = hard->m_fireChargeOdds;
 		m_ratedProfile.m_fireWordRadius = hard->m_fireWordRadius;
 		m_ratedProfile.m_retreatTtkRatio = hard->m_retreatTtkRatio;
+		// and it keeps Hard's bank: on the curve an Elo 3400 seat kept 10.6 seconds of income or 1,842 and
+		// hurried past 1,744, so every script team's units queued into busy factories took the money as it
+		// came, and its power plants, drop zones and Patriots waited behind them.  The Air Force General won
+		// 6 of 24 against a Hard GLA on Tournament Desert at 3400 and 2 at 4200 where it won 12 at 2600
+		m_ratedProfile.m_bankTargetSeconds = hard->m_bankTargetSeconds;
+		m_ratedProfile.m_bankTargetFloor = hard->m_bankTargetFloor;
+		m_ratedProfile.m_cashHoardThreshold = hard->m_cashHoardThreshold;
 		if( m_rating >= AI_RATING_BRUTAL )
 		{
 			m_ratedProfile.m_tacticalMicro = TRUE;

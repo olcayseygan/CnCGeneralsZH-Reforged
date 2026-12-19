@@ -513,6 +513,9 @@ void W3DInGameUI::recordDraw( void )
 
 	// which of the local player's units are holding a guard
 	drawGuardMarkers();
+
+	// signals' pins stand on the ground, so they take the scroll shift with their rings
+	drawSignalPins();
 	TheDisplay->endRecording();
 
 	// While the map loads the display calls this every pass to paint the load screen's windows, and
@@ -526,6 +529,7 @@ void W3DInGameUI::recordDraw( void )
 	TheDisplay->beginRecording( &m_hudOverlayDraw );
 	drawHudOverlay();
 	TouchControls_draw();		// over the command bar's windows too: a thumb's key may not hide under a panel
+	drawPingWheel();				// over the command bar too, for a press just above it
 	TheDisplay->endRecording();
 }
 

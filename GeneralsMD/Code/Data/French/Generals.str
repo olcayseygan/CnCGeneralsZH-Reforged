@@ -21257,18 +21257,6 @@ GUI:ScoreTeamWins
 "L'équipe %d gagne"
 END
 
-GUI:SignalKeyAttack
-"Signal d'attaque : de la fumée pour vos alliés là où vous cliquerez ensuite. Clic droit pour annuler"
-END
-
-GUI:SignalKeyAttention
-"Regardez ici : de la fumée pour vos alliés là où vous cliquerez ensuite. Clic droit pour annuler"
-END
-
-GUI:SignalKeyDefend
-"Signal de défense : de la fumée pour vos alliés là où vous cliquerez ensuite. Clic droit pour annuler"
-END
-
 GUI:SkirmishPreset11v1
 "11 contre 1 : vous contre 11 IA difficiles"
 END

@@ -97,6 +97,9 @@ enum RadarEventMark
 	RADAR_MARK_HARVESTER,
 	RADAR_MARK_STRUCTURE,
 	RADAR_MARK_SIGNAL,
+	RADAR_MARK_SIGNAL_DANGER,		///< the ping wheel's three, all on the information type; every mark from RADAR_MARK_SIGNAL on is a signal's
+	RADAR_MARK_SIGNAL_HELP,
+	RADAR_MARK_SIGNAL_ON_MY_WAY,
 
 	RADAR_MARK_COUNT
 };

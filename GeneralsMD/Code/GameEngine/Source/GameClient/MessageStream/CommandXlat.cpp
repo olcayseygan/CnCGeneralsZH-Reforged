@@ -182,15 +182,16 @@ SignalKind Command_signalKindForMeta( GameMessage::Type meta )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Attack here is the beacon's request; defend here is the call for help a computer ally makes when
-	* its own base is hit, so an Air personality flies to the spot and an Attacker or Rusher hits the
-	* base of whoever is fighting there.  Look here asks nothing. */
+/** Attack here is the beacon's request; defend here and help are the call for help a computer ally
+	* makes when its own base is hit, so an Air personality flies to the spot and an Attacker or Rusher
+	* hits the base of whoever is fighting there.  Look here, danger and on my way ask nothing. */
 Int Command_teamRequestForSignal( SignalKind kind )
 {
 	switch( kind )
 	{
 		case SIGNAL_ATTACK:		return AIREQ_ATTACK;
-		case SIGNAL_DEFEND:		return AIREQ_HELP;
+		case SIGNAL_DEFEND:
+		case SIGNAL_HELP:			return AIREQ_HELP;
 		default:							return -1;
 	}
 }
@@ -3699,25 +3700,12 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		case GameMessage::MSG_META_SIGNAL_ATTACK:
 		case GameMessage::MSG_META_SIGNAL_DEFEND:
 		case GameMessage::MSG_META_SIGNAL_ATTENTION:
-			if ((TheGameLogic->isInMultiplayerGame() || TheGameLogic->isInSkirmishGame()) && !TheGameLogic->isInReplayGame() &&
-				ThePlayerList->getLocalPlayer()->isPlayerActive())
+			if( TheInGameUI->canSendSignals() )
 			{
 				const ICoord2D *cursor = &TheMouse->getMouseStatus()->pos;
 				Coord3D world;
 				if( TheRadar->screenPixelToWorld( cursor, &world ) || TheTacticalView->screenToTerrain( cursor, &world ) )
-				{
-					const SignalKind kind = Command_signalKindForMeta( t );
-					GameMessage *signalMsg = TheMessageStream->appendMessage( GameMessage::MSG_PLACE_SIGNAL );
-					signalMsg->appendLocationArgument( world );
-					signalMsg->appendIntegerArgument( kind );
-					const Int request = Command_teamRequestForSignal( kind );
-					if( request >= 0 )
-					{
-						GameMessage *requestMsg = TheMessageStream->appendMessage( GameMessage::MSG_TEAM_REQUEST );
-						requestMsg->appendIntegerArgument( request );
-						requestMsg->appendLocationArgument( world );
-					}
-				}
+					TheInGameUI->sendSignal( Command_signalKindForMeta( t ), world );
 			}
 			disp = DESTROY_MESSAGE;
 			break;
@@ -3799,12 +3787,6 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			if( TheInGameUI->getGUICommand() != NULL )
 			{
 				TheInGameUI->setGUICommand( NULL );
-				cancelledSomething = TRUE;
-			}
-
-			if( TheInGameUI->isSignalArmed() )
-			{
-				TheInGameUI->disarmSignal();
 				cancelledSomething = TRUE;
 			}
 

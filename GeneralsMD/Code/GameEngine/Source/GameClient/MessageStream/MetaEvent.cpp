@@ -1047,8 +1047,7 @@ void MetaMap::keepArrowsForCamera()
 		// Grid Keys box clear still has it; Ctrl+Tab, which no shipped file binds (Tab is diplomacy)
 		{ GameMessage::MSG_META_TOGGLE_KEY_GRID_TRAY, MK_TAB, CTRL },
 		// the smoke signals on Alt with Z, X and C, which Hotkeys_commandRows shows as the game's own:
-		// without these a game run with no launcher-written file had the signals on no key at all, and
-		// the signal keys' tooltips named none
+		// without these a game run with no launcher-written file had the signals on no key at all
 		{ GameMessage::MSG_META_SIGNAL_ATTACK, MK_Z, ALT },
 		{ GameMessage::MSG_META_SIGNAL_DEFEND, MK_X, ALT },
 		{ GameMessage::MSG_META_SIGNAL_ATTENTION, MK_C, ALT },

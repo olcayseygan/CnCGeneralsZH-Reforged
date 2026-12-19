@@ -430,6 +430,40 @@ GameMessageDisposition SelectionTranslator::translateGameMessage(const GameMessa
 	}
 
 	GameMessage::Type t = msg->getType();
+
+	// Alt and the left button on the ground may become the ping wheel (InGameUI::pingWheelPress).  Once
+	// it opens it owns the button: the cursor's travel grows no box, the click before the release is
+	// no Alt click, the release sends the aimed signal and a right press throws the wheel away.
+	if( t == GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN && ( msg->getArgument( 1 )->integer & KEY_STATE_ALT ) != 0 )
+		TheInGameUI->pingWheelPress( msg->getArgument( 0 )->pixel );
+	// a release before the wheel opened was an Alt click, which goes on below as one
+	if( t == GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP && !TheInGameUI->pingWheelOwnsButton() )
+		TheInGameUI->pingWheelRelease();
+	if( TheInGameUI->pingWheelOwnsButton() )
+	{
+		switch( t )
+		{
+			case GameMessage::MSG_RAW_MOUSE_POSITION:
+			case GameMessage::MSG_RAW_MOUSE_LEFT_DRAG:
+				return DESTROY_MESSAGE;
+			case GameMessage::MSG_MOUSE_LEFT_CLICK:
+			case GameMessage::MSG_MOUSE_LEFT_DOUBLE_CLICK:
+				TheInGameUI->pingWheelClickTaken();
+				return DESTROY_MESSAGE;
+			case GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP:
+				m_leftMouseButtonIsDown = FALSE;
+				TheInGameUI->pingWheelRelease();
+				return DESTROY_MESSAGE;
+			case GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN:
+			case GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_UP:
+			case GameMessage::MSG_MOUSE_RIGHT_CLICK:
+				TheInGameUI->pingWheelCancel();
+				return DESTROY_MESSAGE;
+			default:
+				break;
+		}
+	}
+
 	switch (t)
 	{
 		case GameMessage::MSG_META_BEGIN_FORCEATTACK:
@@ -678,18 +712,6 @@ GameMessageDisposition SelectionTranslator::translateGameMessage(const GameMessa
 		//-----------------------------------------------------------------------------
 		case GameMessage::MSG_MOUSE_LEFT_CLICK:
 		{
-			// a signal armed off the command bar goes down where this click is, and the click selects nothing
-			if( TheInGameUI->isSignalArmed() )
-			{
-				const IRegion2D &clicked = msg->getArgument(0)->pixelRegion;
-				const ICoord2D centre = { ( clicked.lo.x + clicked.hi.x ) / 2, ( clicked.lo.y + clicked.hi.y ) / 2 };
-				Coord3D world;
-				if( TheTacticalView->screenToTerrain( &centre, &world ) )
-					TheInGameUI->placeArmedSignal( world );
-				disp = DESTROY_MESSAGE;
-				break;
-			}
-
 			// the release that ended an attack circle still arrives here as a click.  Letting it
 			// through would reselect whatever sat under the anchor, and a changed selection is exactly
 			// what drops the queue that was just built
@@ -1223,15 +1245,6 @@ GameMessageDisposition SelectionTranslator::translateGameMessage(const GameMessa
 		//-----------------------------------------------------------------------------
 		case GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_UP:
 		{
-			// a signal armed off its key is all the right button takes back, in either mouse style.  This
-			// stood below the Classic branch, which breaks out on every release, so with Classic's mouse,
-			// the default, a right click never reached it.  A right drag that panned still takes nothing back
-			if( TheInGameUI->isSignalArmed() && !TheLookAtTranslator->isRightDragPanning() )
-			{
-				TheInGameUI->disarmSignal();
-				break;
-			}
-
 			// Classic is 1.04's right release.  Only a click counts: the press is the scroll as well
 			// (LookAtXlat), so a release that travelled, was held, or rode the camera too far is not one.
 			// The click takes back a waiting GUI command and nothing else, and eats the release, which

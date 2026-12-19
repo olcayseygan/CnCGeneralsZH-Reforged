@@ -18,7 +18,6 @@
 void KeyGrid_glassForAspect( Real aspect, Int *width, Int *height );
 
 enum { KEY_GRID_SHELF_KEYS = 4 };			///< Options, Beacon, Worker, Chat, left to right on the shelf
-enum { KEY_GRID_SIGNAL_KEYS = 3 };		///< the smoke signal keys at the shelf's left
 
 /// the reference screen the mockups are drawn at; every rectangle below is these pixels times `scale`
 #define KEY_GRID_DESIGN_W 1920.0f
@@ -27,7 +26,7 @@ enum { KEY_GRID_SIGNAL_KEYS = 3 };		///< the smoke signal keys at the shelf's le
 //-------------------------------------------------------------------------------------------------
 /** Where Key Grid puts everything on one screen, in screen pixels.  The left console stands on the
 	* HudWidth area's left edge and the screen's foot: the radar box round the glass, the shelf on the box
-	* with the signal keys and the four tool keys, the spine standing out of the box's right side with the
+	* with the four tool keys, the spine standing out of the box's right side with the
 	* power meter sunk in it and the money head on it, and the deck of three rows hanging off the spine.
 	* The right side (portrait, rank, minimise and General keys) is the Reforged bar's and not here.
 	* The owner's V21 mockups at 1920x1080; Tools/hud_key_grid.py's rects() and compose() hold the same numbers. */
@@ -38,8 +37,6 @@ struct KeyGridRects
 	IRegion2D glass;												///< the radar's picture, the map's shape: 5,1064-h .. 5+w,1064
 	IRegion2D box;													///< the radar box round it, from the area's left edge to the foot
 	IRegion2D shelf;												///< the plate on the box: 0,top .. max(box, 345),box top + 2
-	IRegion2D signals;											///< the three signal keys' strip at the shelf's left
-	IRegion2D signalKeys[ KEY_GRID_SIGNAL_KEYS ];	///< 40x30 from x 11, 44 apart, the shelf's top + 10: attack, defend, attention
 	IRegion2D shelfKeys[ KEY_GRID_SHELF_KEYS ];	///< 44x34 from x 156, 46 apart: Options, Beacon, Worker, Chat
 	IRegion2D spine;												///< 40 wide out of the box's right side, the shelf's top + 24 to the foot
 	IRegion2D deckSwitch;										///< the squad tray switch, 36x34: on the spine at y 742 where the box is low

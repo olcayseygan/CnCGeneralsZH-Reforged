@@ -2176,12 +2176,6 @@ ControlBar::ControlBar( void )
 	m_commandTabParent = NULL;
 	for( i = 0; i < COMMAND_TAB_COUNT; i++ )
 		m_commandTabButtons[ i ] = NULL;
-	m_signalParent = NULL;
-	m_signalPlateShown = FALSE;
-	m_signalPlateRect.lo.x = m_signalPlateRect.lo.y = m_signalPlateRect.hi.x = m_signalPlateRect.hi.y = 0;
-	m_signalPlateFoot = 0;
-	for( i = 0; i < SIGNAL_KEYS; i++ )
-		m_signalKeys[ i ] = NULL;
 	for( i = 0; i < 2; i++ )
 	{
 		m_commandTabArrowSlot[ i ] = -1;
@@ -2920,21 +2914,6 @@ Bool ControlBar::letsClickThrough( GameWindow *window, Int x, Int y )
 
 	const char *shortName = shortWindowName( window );
 
-	// The radar's blocker reaches up to the signal keys' plate (BlockRadar), so what stands on the
-	// radar's top clears it; the plate is narrower than the radar's box, and the battlefield beside it,
-	// up to the ledge the blocker stopped at before, stays the world's.  The plate's own window and a
-	// grown radar's frame keep theirs
-	if( strcmp( shortName, "ControlBarProBlockInputRadar" ) == 0 )
-	{
-		IRegion2D outer, inner;
-		Bool lit;
-		const Bool overFrame = getGrownRadarFrame( &outer, &inner, &lit )
-			&& x >= outer.lo.x && x < outer.hi.x && y >= outer.lo.y && y < outer.hi.y;
-		const Bool overPlate = m_signalPlateShown && x >= m_signalPlateRect.lo.x && x < m_signalPlateRect.hi.x
-			&& y >= m_signalPlateRect.lo.y && y < m_signalPlateRect.hi.y;
-		return m_signalPlateShown && y < m_signalPlateFoot && !overFrame && !overPlate;
-	}
-
 	if( shortName[ 0 ] != 0 && strcmp( shortName, "CenterBackground" ) != 0 )
 		return FALSE;
 
@@ -3602,8 +3581,8 @@ void ControlBar::fitSquareRadar( GameWindow *const *windows, const IRegion2D *bo
 	//
 	// The side's own frame: the glass well is the picture joined with the painted glass, the frame
 	// runs from the screen's left edge to the right lip's outside and from the ledge to the screen's
-	// foot, and the blocker is that box joined with the signal plate, which goes up with the well's top
-	// (the box's blocker stands from the plate's top: BlockRadar)
+	// foot, and the blocker is that box joined with the painted radar's, which goes up with the well's
+	// top (BlockRadar stands from the ledge)
 	//
 	if( pieces != NULL )
 	{
@@ -4300,8 +4279,6 @@ void ControlBar::update( void )
 
 	// the command bar's tabs follow the grid wherever the scheme, the HUD scale or the minimise put it
 	updateCommandTabButtons();
-	// and the signal keys the radar, grown or not
-	updateSignalKeys();
 
 	// walks every shortcut button and asks the player for its most ready special power object
 	if( logicTick )

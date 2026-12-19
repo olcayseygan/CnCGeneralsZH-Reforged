@@ -47,6 +47,7 @@ Data/Art/Textures/ReforgedHudAmericaCommandBar.dds
 Data/Art/Textures/ReforgedHudAmericaCommandBarNoTabs.dds
 Data/Art/Textures/ReforgedHudAmericaDirectStrike.dds
 Data/Art/Textures/ReforgedHudAmericaKeyGrid.dds
+Data/Art/Textures/ReforgedHudAmericaPingWheel.dds
 Data/Art/Textures/ReforgedHudAmericaPowers.dds
 Data/Art/Textures/ReforgedHudAmericaSidebar.dds
 Data/Art/Textures/ReforgedHudAmericaSidebarStrip.dds
@@ -59,6 +60,7 @@ Data/Art/Textures/ReforgedHudChinaCommandBar.dds
 Data/Art/Textures/ReforgedHudChinaCommandBarNoTabs.dds
 Data/Art/Textures/ReforgedHudChinaDirectStrike.dds
 Data/Art/Textures/ReforgedHudChinaKeyGrid.dds
+Data/Art/Textures/ReforgedHudChinaPingWheel.dds
 Data/Art/Textures/ReforgedHudChinaPowers.dds
 Data/Art/Textures/ReforgedHudChinaSidebar.dds
 Data/Art/Textures/ReforgedHudChinaSidebarStrip.dds
@@ -73,6 +75,7 @@ Data/Art/Textures/ReforgedHudGlaCommandBar.dds
 Data/Art/Textures/ReforgedHudGlaCommandBarNoTabs.dds
 Data/Art/Textures/ReforgedHudGlaDirectStrike.dds
 Data/Art/Textures/ReforgedHudGlaKeyGrid.dds
+Data/Art/Textures/ReforgedHudGlaPingWheel.dds
 Data/Art/Textures/ReforgedHudGlaPowers.dds
 Data/Art/Textures/ReforgedHudGlaSidebar.dds
 Data/Art/Textures/ReforgedHudGlaSidebarStrip.dds
@@ -135,18 +138,8 @@ Data/Art/Textures/ReforgedMatchClock.tga
 Data/Art/Textures/ReforgedModeArt.tga
 Data/Art/Textures/ReforgedPlatforms.tga
 Data/Art/Textures/ReforgedRallyMarkers.dds
-Data/Art/Textures/ReforgedSignalAttack.tga
-Data/Art/Textures/ReforgedSignalAttackChevrons.tga
-Data/Art/Textures/ReforgedSignalAttackChevronsEdge.tga
-Data/Art/Textures/ReforgedSignalAttackEdge.tga
-Data/Art/Textures/ReforgedSignalDefend.tga
-Data/Art/Textures/ReforgedSignalDefendChevrons.tga
-Data/Art/Textures/ReforgedSignalDefendChevronsEdge.tga
-Data/Art/Textures/ReforgedSignalDefendEdge.tga
-Data/Art/Textures/ReforgedSignalLook.tga
-Data/Art/Textures/ReforgedSignalLookBrackets.tga
-Data/Art/Textures/ReforgedSignalLookBracketsEdge.tga
-Data/Art/Textures/ReforgedSignalLookEdge.tga
+Data/Art/Textures/ReforgedSignalBase.tga
+Data/Art/Textures/ReforgedSignalBaseEdge.tga
 Data/Art/Textures/ReforgedSmokeLoop.dds
 Data/Art/Textures/SPPlacesMap.tga
 Data/Art/Textures/ZBAbom.tga
@@ -767,6 +760,7 @@ Data/INI/MappedImages/HandCreated/ReforgedGuardShield.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudAmericaCommandBar.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudAmericaDirectStrike.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudAmericaKeyGrid.ini
+Data/INI/MappedImages/HandCreated/ReforgedHudAmericaPingWheel.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudAmericaPowers.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudAmericaSidebar.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudAmericaTabPanel.ini
@@ -775,6 +769,7 @@ Data/INI/MappedImages/HandCreated/ReforgedHudBlankTexture.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudChinaCommandBar.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudChinaDirectStrike.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudChinaKeyGrid.ini
+Data/INI/MappedImages/HandCreated/ReforgedHudChinaPingWheel.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudChinaPowers.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudChinaSidebar.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudChinaTabPanel.ini
@@ -785,6 +780,7 @@ Data/INI/MappedImages/HandCreated/ReforgedHudDisconnectWindow.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudGlaCommandBar.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudGlaDirectStrike.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudGlaKeyGrid.ini
+Data/INI/MappedImages/HandCreated/ReforgedHudGlaPingWheel.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudGlaPowers.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudGlaSidebar.ini
 Data/INI/MappedImages/HandCreated/ReforgedHudGlaTabPanel.ini

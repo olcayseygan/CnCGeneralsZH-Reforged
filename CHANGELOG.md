@@ -8,6 +8,14 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## A ping wheel on Alt and the left button
+
+Hold Alt and the left button on the ground for a fifth of a second and a wheel of six signals opens round the pointer, cut from your side's own HUD steel. Slide toward one and let go, and your allies get it on that spot. Attack, defend and look here are the three you had on Alt+Z, X and C. Three are new. Danger says pull back, under a warning triangle. Help calls them over, under a cross, and a computer ally answers it the way it answers a defend call, by sending its army or its aircraft. On my way says you are coming, under two arrows. Each has its own sign, its own small moving mark on the minimap and its own line in your allies' chat, in the sender's colour as before.
+
+A signal now stands on its spot as a small badge in the same steel, its face in the sender's colour with the signal's sign on it and its point on the spot, over a small ring on the ground. It drops in when the signal comes and stays the same size at any zoom. The big moving marks on the ground are gone, and so are the three signal keys over the minimap: the wheel and Alt+Z, X and C do their work.
+
+A quick Alt click still lays a waypoint, an Alt drag still boxes only your armed units, and letting go in the middle of the wheel or pressing the right button sends nothing. A signal is a picture and a line of text, so replays and network games play the same.
+
 ## The Air Force General keeps room for its airfields
 
 Above Hard the Air Force General wants more airfields than its jets' four parking places each, and its base filled up before it got them. On Iron Dragon against seven GLAs the Insane seat had two airfields up by minute four and no room for a third within 1,290 of its base a few seconds later; the ones it did put up later stood 3,000 to 4,500 out, alone, and died there. It also asked for the same airfield on the same spot every few seconds while the first ask waited, 37 asks a match on Tournament Desert. Now the lot for its next airfield is held free while it still wants one, and nothing else of its base, power plant or gun, goes up on it; an airfield it has asked for is asked for once. Over the same three Iron Dragon matches it stands three airfields at minute 10 where it stood two, flies 11 jets at minute 10 where it flew 6, and asks for 2 airfields out in the open a match where it asked for 14. Its kills did not move with it (1,836 against 1,855), and the Insane Air Force General still loses to a Hard GLA on Tournament Desert.

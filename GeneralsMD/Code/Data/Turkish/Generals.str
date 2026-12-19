@@ -15042,6 +15042,42 @@ GUI:SignalAttentionPlaced
 "%s: buraya bakın!"
 END
 
+GUI:SignalDangerPlaced
+"%s: burada tehlike var, geri çekilin!"
+END
+
+GUI:SignalHelpPlaced
+"%s: buraya yardıma gelin!"
+END
+
+GUI:SignalOnMyWayPlaced
+"%s: oraya geliyorum!"
+END
+
+GUI:PingAttack
+"Saldır"
+END
+
+GUI:PingDefend
+"Savun"
+END
+
+GUI:PingLook
+"Buraya bak"
+END
+
+GUI:PingDanger
+"Tehlike"
+END
+
+GUI:PingHelp
+"Yardım"
+END
+
+GUI:PingOnMyWay
+"Geliyorum"
+END
+
 GUI:RequestMoneyChat
 "Paraya ihtiyacım var!"
 END
@@ -17158,18 +17194,6 @@ END
 
 GUI:CommandTabPagePrev
 "Sola kaydır"
-END
-
-GUI:SignalKeyAttack
-"Sinyal, Saldır: sonra tıkladığın yere müttefiklerin için duman. Sağ tık vazgeçer"
-END
-
-GUI:SignalKeyDefend
-"Sinyal, Savun: sonra tıkladığın yere müttefiklerin için duman. Sağ tık vazgeçer"
-END
-
-GUI:SignalKeyAttention
-"Sinyal, Buraya Bak: sonra tıkladığın yere müttefiklerin için duman. Sağ tık vazgeçer"
 END
 
 TOOLTIP:BuildWithoutWorker

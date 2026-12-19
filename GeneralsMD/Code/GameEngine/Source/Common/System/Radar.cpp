@@ -1489,7 +1489,7 @@ void Radar::refreshEventLife( RadarEvent *event, UnsignedInt frame, Real seconds
 		event->fadeFrame = dieFrame - (UnsignedInt)( LOGICFRAMES_PER_SECOND * secondsBeforeDieToFade );
 	}
 	event->active = TRUE;
-	if( mark != RADAR_MARK_BY_TYPE && mark != RADAR_MARK_SIGNAL && event->mark != RADAR_MARK_SIGNAL && (UnsignedByte)mark > event->mark )
+	if( mark != RADAR_MARK_BY_TYPE && mark < RADAR_MARK_SIGNAL && event->mark < RADAR_MARK_SIGNAL && (UnsignedByte)mark > event->mark )
 		event->mark = (UnsignedByte)mark;
 }
 

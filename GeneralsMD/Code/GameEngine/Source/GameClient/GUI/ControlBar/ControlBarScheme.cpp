@@ -214,18 +214,7 @@ const FieldParse ControlBarSchemeManager::m_controlBarSchemeFieldParseTable[] =
 	{ "CommandTabPlateLR",			INI::parseICoord2D,	NULL, offsetof( ControlBarScheme, m_commandTabPlateLR ) },
 	{ "CommandTabPageNextImage",	INI::parseAsciiString,	NULL, offsetof( ControlBarScheme, m_commandTabPageImage[ 0 ] ) },
 	{ "CommandTabPagePrevImage",	INI::parseAsciiString,	NULL, offsetof( ControlBarScheme, m_commandTabPageImage[ 1 ] ) },
-	{ "SignalAttackButtonImage",		INI::parseAsciiString,	NULL, offsetof( ControlBarScheme, m_signalImage[ 0 ] ) },
-	{ "SignalDefendButtonImage",		INI::parseAsciiString,	NULL, offsetof( ControlBarScheme, m_signalImage[ 1 ] ) },
-	{ "SignalAttentionButtonImage",	INI::parseAsciiString,	NULL, offsetof( ControlBarScheme, m_signalImage[ 2 ] ) },
-	{ "SignalAttackUL",							INI::parseICoord2D,	NULL, offsetof( ControlBarScheme, m_signalUL[ 0 ] ) },
-	{ "SignalAttackLR",							INI::parseICoord2D,	NULL, offsetof( ControlBarScheme, m_signalLR[ 0 ] ) },
-	{ "SignalDefendUL",							INI::parseICoord2D,	NULL, offsetof( ControlBarScheme, m_signalUL[ 1 ] ) },
-	{ "SignalDefendLR",							INI::parseICoord2D,	NULL, offsetof( ControlBarScheme, m_signalLR[ 1 ] ) },
-	{ "SignalAttentionUL",					INI::parseICoord2D,	NULL, offsetof( ControlBarScheme, m_signalUL[ 2 ] ) },
-	{ "SignalAttentionLR",					INI::parseICoord2D,	NULL, offsetof( ControlBarScheme, m_signalLR[ 2 ] ) },
-	{ "SignalPlateUL",							INI::parseICoord2D,	NULL, offsetof( ControlBarScheme, m_signalPlateUL ) },
-	{ "SignalPlateLR",							INI::parseICoord2D,	NULL, offsetof( ControlBarScheme, m_signalPlateLR ) },
-	{ "SignalPlateImage",						INI::parseAsciiString,	NULL, offsetof( ControlBarScheme, m_signalPlateImageName ) },
+	{ "PingWheelImage",							INI::parseAsciiString,	NULL, offsetof( ControlBarScheme, m_pingWheelImage ) },
 	{ "GrownRadarImage",						INI::parseAsciiString,	NULL, offsetof( ControlBarScheme, m_grownRadarName ) },
 	{ "GrownRadarRight",						INI::parseInt,					NULL, offsetof( ControlBarScheme, m_grownRadarRight ) },
 	{ "GrownRadarPeriod",						INI::parseInt,					NULL, offsetof( ControlBarScheme, m_grownRadarPeriod ) },
@@ -547,16 +536,6 @@ ControlBarScheme::ControlBarScheme(void)
 	for( Int arrow = 0; arrow < 2; arrow++ )
 		for( Int state = 0; state < 4; state++ )
 			m_commandTabPage[ arrow ][ state ] = NULL;
-	for( Int key = 0; key < SIGNAL_KEY_COUNT; key++ )
-	{
-		for( Int state = 0; state < 4; state++ )
-			m_signal[ key ][ state ] = NULL;
-		m_signalUL[ key ].x = m_signalUL[ key ].y = 0;
-		m_signalLR[ key ].x = m_signalLR[ key ].y = 0;
-	}
-	m_signalPlateUL.x = m_signalPlateUL.y = 0;
-	m_signalPlateLR.x = m_signalPlateLR.y = 0;
-	m_signalPlateImage = NULL;
 	for( Int piece = 0; piece < GROWN_PIECE_COUNT; piece++ )
 		m_grownRadar[ piece ] = NULL;
 	m_grownRadarRight = 0;
@@ -641,9 +620,6 @@ void ControlBarScheme::init(void)
 		findPieces( m_commandTabImage[ tab ], "", tabStates, COMMAND_TAB_STATE_COUNT, m_commandTab[ tab ] );
 	for( Int arrow = 0; arrow < 2; arrow++ )
 		findPieces( m_commandTabPageImage[ arrow ], "", tabStates, 4, m_commandTabPage[ arrow ] );
-	for( Int key = 0; key < SIGNAL_KEY_COUNT; key++ )
-		findPieces( m_signalImage[ key ], "", tabStates, 4, m_signal[ key ] );
-	findPieces( m_signalPlateImageName, "", tabStates, 1, &m_signalPlateImage );
 	static const char *const grownSuffixes[ GROWN_PIECE_COUNT ] = { "TL", "T", "TR", "L", "R", "BL", "B", "BR", "C" };
 	findPieces( m_grownRadarName, "", grownSuffixes, GROWN_PIECE_COUNT, m_grownRadar );
 	// Key Grid's console, hud_key_grid.py's pieces under the tooltip art's prefix (AmericaPro, ChinaPro...)
@@ -1465,11 +1441,6 @@ Int ControlBarSchemeManager::radarArtTop( Int fallback ) const
 		return fallback;
 	Int x, y;
 	block->winGetScreenPosition( &x, &y );
-	// the signal keys' plate stands on the radar's top and rides a grown radar up: what stands on the
-	// radar's top stands on the plate's, wherever it is placed now
-	IRegion2D plate;
-	if( TheControlBar && TheControlBar->getSignalPlateRect( &plate ) )
-		y = min( y, plate.lo.y );
 	return y;
 }
 
@@ -1534,12 +1505,6 @@ Bool ControlBarSchemeManager::getCommandTabSeats( IRegion2D *tabs, IRegion2D *pl
 		ControlBarScheme::COMMAND_TAB_IMAGE_COUNT, m_currentScheme->m_commandTabPlateUL, m_currentScheme->m_commandTabPlateLR, tabs, plate );
 }
 
-Bool ControlBarSchemeManager::getSignalSeats( IRegion2D *keys, IRegion2D *plate ) const
-{
-	return m_currentScheme != NULL && seatsToDesign( m_currentScheme, m_currentScheme->m_signalUL, m_currentScheme->m_signalLR,
-		ControlBarScheme::SIGNAL_KEY_COUNT, m_currentScheme->m_signalPlateUL, m_currentScheme->m_signalPlateLR, keys, plate );
-}
-
 const Image *const *ControlBarSchemeManager::getKeyGridPieces( void ) const
 {
 	return m_currentScheme ? m_currentScheme->m_keyGrid : NULL;
@@ -1575,13 +1540,6 @@ Int ControlBarSchemeManager::getGrownRadarLedge( void ) const
 const Image *ControlBarSchemeManager::getGrownRadarGlass( void ) const
 {
 	return m_currentScheme ? m_currentScheme->m_grownRadarGlass : NULL;
-}
-
-const Image *const *ControlBarSchemeManager::getSignalImages( Int kind ) const
-{
-	if( m_currentScheme == NULL || kind < 0 || kind >= ControlBarScheme::SIGNAL_KEY_COUNT || m_currentScheme->m_signal[ kind ][ 0 ] == NULL )
-		return NULL;
-	return m_currentScheme->m_signal[ kind ];
 }
 
 const Image *const *ControlBarSchemeManager::getPowerTray( void ) const

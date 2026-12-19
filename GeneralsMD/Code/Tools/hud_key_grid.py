@@ -8,7 +8,7 @@ The left console stands round the radar's glass, which takes the map's own aspec
 
     G = (5, 1064 - gh, 5 + gw, 1064)     the glass, the radar picture exactly (no letterbox)
     bw = gw + 23, btop = G.y0 - 20       the radar box (0, btop, bw, 1080)
-    stop = btop - 48, sw = max(bw, 345)  the shelf (0, stop, sw, btop + 2): signal keys and tool keys
+    stop = btop - 48, sw = max(bw, 345)  the shelf (0, stop, sw, btop + 2): the tool keys
     sx0 = bw - 6, sx1 = sx0 + 40         the spine, out of the box's right side; the deck hangs off it
 
 and draws, back to front (compose() is the rule, line for line; every size comes off a piece):
@@ -29,8 +29,8 @@ and draws, back to front (compose() is the rule, line for line; every size comes
     Right     at its size (370x310), its bottom right on the screen's: the selection box (RightHUD and the rank bar's
               wells where ControlBar.wnd has them), the mount for minimise and promotion and the body under both
 
-Everything the code writes or lays on goes in the rects of rects(): the cells, money text, the meter's fill, signal
-keys (the side's <Prefix>Signal* of its TabPanel sheet), tool keys, the switch, minimise and promotion (the side's
+Everything the code writes or lays on goes in the rects of rects(): the cells, money text, the meter's fill, the
+tool keys, the switch, minimise and promotion (the side's
 <Prefix>Minimize and General of its Powers sheet).  The sockets are painted in the Deck; KeyEmpty is a socket's face
 cut out of it, for an empty key drawn anywhere else, and KeyCount and KeyHealth the tray view's readouts on a key.
 Past aspect 1.55 the shelf stands lower than the money head, and past 0.81 (btop + 2 > 742) the switch has no room on
@@ -66,7 +66,6 @@ LIGHT, BAR = (3, 5, 2.5, 1.6), (5, 9, 3, 2.0)   # the body's tiers, and a part's
 REF = (239, 313)                                # the reference glass (Tournament Desert, 176x230) the pieces are cut from
 TOOLS = ("Options", "Beacon", "Worker", "Chat")
 STATES = ("", "H", "P", "I")
-SIGNALS = ("Attack", "Defend", "Attention")
 
 
 def glass_for(aspect):
@@ -95,7 +94,6 @@ class Geo:
         self.b1, self.b2 = at + 2, zt + 2
         self.money = (self.sx1 + 18, 787, self.sx1 + 170, 815)
         self.meter = (self.sx0 + 15, self.head[3] + 10, self.sx0 + 25, 1066)
-        self.keys_at = (6, self.stop + 7)
 
 
 def rects(gw, gh):
@@ -106,7 +104,6 @@ def rects(gw, gh):
            "Meter": g.meter, "Switch": (g.sx0 + 2, 742, g.sx0 + 38, 776),
            "Minimize": (1829, 802, 1920, 833), "General": (1829, 840, 1920, 871)}
     out.update({"Cell" + ch: r for ch, r in g.cells.items()})
-    out.update({"Signal" + k: (11 + 44 * i, s + 10, 51 + 44 * i, s + 40) for i, k in enumerate(SIGNALS)})
     out.update({"Tool" + k: (156 + 46 * i, s + 9, 200 + 46 * i, s + 43) for i, k in enumerate(TOOLS)})
     return out
 
@@ -277,9 +274,7 @@ def paint_shelf(p, g, b):
     elif b == "scavenged":
         shelf = jag([(0, stop + 6), (60, stop + 4), (64, stop), (148, stop + 1), (152, stop + 7), (250, stop + 3), (sw + 8, stop + 12),
                      (sw - 4, btop + 2), (0, btop + 2)], 7, 2.0, 13)
-    H.stack(p, shelf, 6, 9, 3, 1.8)
-    k = g.keys_at
-    H.well(p, cut4((k[0] - 2, k[1] - 2, k[0] + 142, k[1] + 39), 4), 4, 1.6)
+    H.stack(p, shelf, 6, 9, 3, 1.8)             # its left plain since the smoke signals' keys went (2026-12-19)
     if b == "machined":
         p.inlay([T(plate(12, stop + 3, sw - 11, stop + 4))], ACCENT, 0.5)
     elif b == "terraced":                       # a red lacquer band, a gold stud and a row of rivets along the foot

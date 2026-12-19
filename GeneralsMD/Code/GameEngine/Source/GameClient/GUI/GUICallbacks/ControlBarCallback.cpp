@@ -482,17 +482,6 @@ WindowMsgHandledType LeftHUDInput( GameWindow *window, UnsignedInt msg,
 			if( radarPixelToWorld( &mouse, &world ) )
 			{
 
-				// a signal armed off the command bar goes down on the map spot a left press is over,
-				// and a right press takes it back
-				if( TheInGameUI->isSignalArmed() )
-				{
-					if( msg == GWM_LEFT_DOWN )
-						TheInGameUI->placeArmedSignal( world );
-					else
-						TheInGameUI->disarmSignal();
-					break;
-				}
-
 				// No drawables, or a press of the look button, is a look at, and leaves an armed key armed
 				// the way a pan of the main view does.  The other button with drawables is an order.
 

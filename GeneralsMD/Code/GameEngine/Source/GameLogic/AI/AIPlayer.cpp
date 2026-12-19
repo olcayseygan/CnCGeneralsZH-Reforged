@@ -3271,6 +3271,8 @@ static Bool dropCovered( const std::vector<KnownDefence> &guns, const Coord3D *a
 	return FALSE;
 }
 
+static Bool aiIsStrikePower( SpecialPowerType type );
+
 //----------------------------------------------------------------------------------------------------------
 /**
  * Find a good spot to fire a superweapon.
@@ -3284,6 +3286,20 @@ Bool AIPlayer::computeSuperweaponTarget(const SpecialPowerTemplate *power, Coord
 		DEBUG_LOG(("AI COOP frame %d player %d turns '%s' on player %d, who hits player %d\n", TheGameLogic->getFrame(),
 			m_player->getPlayerIndex(), power->getName().str(), call->enemy, call->from));
 		playerNdx = call->enemy;
+	}
+	// a fearless seat that knows nothing of him puts its spy satellite over its search: the satellite sees camouflage
+	const Bool fearless = fearlessHere();
+	if( fearless && power->getSpecialPowerType() == SPECIAL_SPY_SATELLITE )
+	{
+		Player *enemy = ThePlayerList->getNthPlayer( playerNdx );
+		Coord3D enemyAt;
+		if( enemy && !fearlessKnowsWhere( enemy ) &&
+				fearlessSearchSpot( enemy, enemyStartGuess( playerNdx, &enemyAt ) ? &enemyAt : NULL, retPos ) )
+		{
+			DEBUG_LOG(("AI SUPERWEAPON frame %d player %d aims '%s' at its fearless search (%.0f,%.0f)\n", TheGameLogic->getFrame(),
+				m_player->getPlayerIndex(), power->getName().str(), retPos->x, retPos->y));
+			return TRUE;
+		}
 	}
 
   Bool success = FALSE;
@@ -3518,6 +3534,16 @@ Bool AIPlayer::computeSuperweaponTarget(const SpecialPowerTemplate *power, Coord
 
 	// the mean of the even spots can fall between them, under a gun
   success = ( cash > -1 ) && !dropCovered( dropGuns, &veryBestPos, weaponRadius );
+	// under Fearless AI a strike worth nothing on ground in sight lands on its own army, which is what stands on the
+	// empty ground: seed 307's Particle Cannon and A-10s hit the start it stood on, 100 of its late losses there.  In
+	// the fog a blind strike may still find his base
+	if( success && fearless && cash <= 0 && aiIsStrikePower( power->getSpecialPowerType() ) &&
+			ThePartitionManager->getShroudStatusForPlayer( m_player->getPlayerIndex(), &veryBestPos ) == CELLSHROUD_CLEAR )
+	{
+		DEBUG_LOG(("AI SUPERWEAPON frame %d player %d holds '%s': nothing of his known to hit at (%.0f,%.0f)\n", TheGameLogic->getFrame(),
+			m_player->getPlayerIndex(), power->getName().str(), veryBestPos.x, veryBestPos.y));
+		return FALSE;
+	}
 
 	if( success )
 	{
@@ -18070,6 +18096,11 @@ void AIPlayer::sendIdleUnitsHunting( void )
 			TheGameLogic->getFrame(), m_player->getPlayerIndex(), captures));
 }
 
+/** How near a fearless unit stands to its search spot before it counts as there, and how long the sweep stays on one
+	* spot before the next: about a Crusader's walk across a base. */
+static const Real FEARLESS_SEARCH_ARRIVED = 80.0f;
+static const Real FEARLESS_SEARCH_LEG_SECONDS = 15.0f;
+
 //----------------------------------------------------------------------------------------------------------
 /** Fearless AI, the lobby's box (FA=1, the owner's request of 2026-12-18): the whole army at the enemy without
 	* hesitation, everything it has, nonstop.  Every computer that runs its own AI throws its whole army at the
@@ -18079,7 +18110,8 @@ void AIPlayer::sendIdleUnitsHunting( void )
 	* the enemy's base, out on the map at the nearest enemy it can hit, by attack-move both, so it fights
 	* whatever it meets on the way.  What stands at home while an enemy is in the base answers him first and
 	* rejoins the push once he is gone; that is the only guard left.  Workers, hackers, scouts, jets and units
-	* on an errand (leavesToFinish) keep their jobs; a carrier waiting for riders goes. */
+	* on an errand (leavesToFinish) keep their jobs; a carrier waiting for riders goes.  Once nothing it can hit is
+	* left, it searches (fearlessSearchSpot) and takes a stealth detector along. */
 //----------------------------------------------------------------------------------------------------------
 Bool AIPlayer::fearlessHere( void )
 {
@@ -18101,18 +18133,33 @@ void AIPlayer::fearlessPush( void )
 	Int marchers = 0;
 	Int defenders = 0;
 	Int offGuard = 0;
+	Int searchers = 0;
+	Int detectors = 0;
+	Int search = -1;			// fearlessSearchSpot's answer, asked once and only when a unit out on the map has nothing to hit
+	Coord3D searchAt;
+	searchAt.zero();
+	Object *searchBuilding = NULL;
+	std::vector<Object *> spotters;		// unarmed detectors, which go only with a search
 	for( std::vector<Object *>::const_iterator o = owned.begin(); o != owned.end(); ++o )
 	{
 		Object *obj = *o;
 		if( obj->isEffectivelyDead() || obj->getAI() == NULL || obj->isContained() || obj->isKindOf( KINDOF_IMMOBILE ) ||
 				isFallingBack( obj->getID() ) )
 			continue;
+		const Bool detector = findsHiddenBuildings( obj );
+		if( detector )
+			++detectors;
+		const StateID state = obj->getAI()->getCurrentStateID();
+		const Bool available = state == AI_IDLE || state == AI_GUARD || state == AI_GUARD_RETALIATE || state == AI_MOVE_AND_TIGHTEN;
 		// a carrier waiting at home for riders goes with whoever is in it: an Air Force seat kept 38 Humvees home
 		// that way (seed 304, 2026-12-19); the ferry and the duty helicopter and ambulance keep their jobs
 		if( !leavesToFinish( obj ) && !( carrierWaitsForRiders( obj ) && obj->getID() != m_ferryID && !isDutyHelix( obj ) && !isDutyAmbulance( obj ) ) )
+		{
+			if( detector && available )
+				spotters.push_back( obj );
 			continue;
-		const StateID state = obj->getAI()->getCurrentStateID();
-		if( state != AI_IDLE && state != AI_GUARD && state != AI_GUARD_RETALIATE && state != AI_MOVE_AND_TIGHTEN )
+		}
+		if( !available )
 			continue;		// already fighting, or on its way
 		if( state != AI_IDLE )
 			++offGuard;
@@ -18136,9 +18183,42 @@ void AIPlayer::fearlessPush( void )
 		{
 			obj->getAI()->aiAttackMoveToPosition( victim->getPosition(), NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
 			++hunters;
+			continue;
 		}
+		// nothing it can hit that walks: the hunt never looks at buildings.  On seed 307 a Stealth GLA's start was
+		// razed by frame 12,800, and the fearless army stood on it until frame 35,395 while one camouflaged Palace
+		// 330 out kept the match going.  A known building is attacked by name: by attack-move, twelve units of seed 326
+		// stood beside an American Command Center for 30,000 frames, since a mood scan does not pick a building
+		if( search < 0 )
+			search = fearlessSearchSpot( enemy, enemyKnown ? &enemyAt : NULL, &searchAt, &searchBuilding ) ? 1 : 0;
+		if( search == 0 )
+			continue;
+		if( searchBuilding && obj->getAbleToAttackSpecificObject( ATTACK_NEW_TARGET, searchBuilding, CMD_FROM_AI ) >= ATTACKRESULT_POSSIBLE_AFTER_MOVING )
+		{
+			obj->getAI()->aiAttackObject( searchBuilding, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+			++searchers;
+			continue;
+		}
+		if( sqr( obj->getPosition()->x - searchAt.x ) + sqr( obj->getPosition()->y - searchAt.y ) < sqr( FEARLESS_SEARCH_ARRIVED ) )
+			continue;
+		obj->getAI()->aiAttackMoveToPosition( &searchAt, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+		++searchers;
 	}
-	if( hunters + marchers == 0 && defenders == 0 )
+	// a search takes the detectors along: a camouflaged building is not there to anyone else, and when none stands
+	// and nothing of his is known, one is bought
+	if( search > 0 )
+	{
+		for( size_t s = 0; s < spotters.size(); ++s )
+		{
+			if( sqr( spotters[ s ]->getPosition()->x - searchAt.x ) + sqr( spotters[ s ]->getPosition()->y - searchAt.y ) < sqr( FEARLESS_SEARCH_ARRIVED ) )
+				continue;
+			spotters[ s ]->getAI()->aiMoveToPosition( &searchAt, CMD_FROM_AI );
+			++searchers;
+		}
+		if( detectors == 0 && !fearlessKnowsWhere( enemy ) )
+			buyHiddenBuildingFinder();
+	}
+	if( hunters + marchers + searchers == 0 && defenders == 0 )
 		return;
 	if( hunters + marchers > 0 )
 	{
@@ -18146,8 +18226,175 @@ void AIPlayer::fearlessPush( void )
 			m_firstWaveFrame = now;
 		++m_personaWaves;
 	}
-	DEBUG_LOG(("AI FEARLESS frame %d player %d sends %d hunting and %d at his base, %d at the intruder, %d of them off guard\n",
-		now, m_player->getPlayerIndex(), hunters, marchers, defenders, offGuard));
+	DEBUG_LOG(("AI FEARLESS frame %d player %d sends %d hunting and %d at his base, %d at the intruder, %d of them off guard, %d searching at (%.0f,%.0f), %d detectors\n",
+		now, m_player->getPlayerIndex(), hunters, marchers, defenders, offGuard, searchers, searchAt.x, searchAt.y, detectors));
+}
+
+/** Whether a unit sees through a camouflaged building: a stealth detector switched on from the factory that is
+	* not held to one kind (the USA Dozer's finds mines and nothing else).  The Pathfinder, the Listening Outpost
+	* and the GLA Radar Van; a Command Center or a Patriot is no unit, and a worker or an aircraft has a job of its own. */
+static Bool templateFindsHiddenBuildings( const ThingTemplate *tmpl )
+{
+	if( tmpl->isKindOf( KINDOF_STRUCTURE ) || tmpl->isKindOf( KINDOF_AIRCRAFT ) || tmpl->isKindOf( KINDOF_DOZER ) ||
+			tmpl->isKindOf( KINDOF_HARVESTER ) || tmpl->isKindOf( KINDOF_MONEY_HACKER ) )
+		return FALSE;
+	const ModuleInfo &modules = tmpl->getBehaviorModuleInfo();
+	for( Int m = 0; m < modules.getCount(); ++m )
+	{
+		if( modules.getNthName( m ).compareNoCase( "StealthDetectorUpdate" ) != 0 )
+			continue;
+		const StealthDetectorUpdateModuleData *data = static_cast<const StealthDetectorUpdateModuleData *>( modules.getNthData( m ) );
+		if( data->m_initiallyDisabled || data->m_extraDetectKindofNot.test( KINDOF_STRUCTURE ) )
+			continue;
+		if( !data->m_extraDetectKindof.any() || data->m_extraDetectKindof.test( KINDOF_STRUCTURE ) )
+			return TRUE;
+	}
+	return FALSE;
+}
+
+Bool AIPlayer::findsHiddenBuildings( const Object *obj ) const
+{
+	if( !templateFindsHiddenBuildings( obj->getTemplate() ) || obj->testStatus( OBJECT_STATUS_UNSELECTABLE ) )
+		return FALSE;
+	for( Int slot = 0; slot < MAX_AI_SCOUTS; ++slot )
+		if( m_scoutID[ slot ] == obj->getID() )
+			return FALSE;		// a scout keeps scouting
+	return TRUE;
+}
+
+/** The nearest of the enemy's buildings this AI knows of to from, or to its own base. */
+static Object *nearestKnownBuilding( Player *enemy, Int observerNdx, const Coord3D *from )
+{
+	std::vector<Object *> theirs;
+	enemy->iterateObjects( collectOwned, &theirs );
+	Object *best = NULL;
+	Real bestSqr = 0.0f;
+	for( size_t t = 0; t < theirs.size(); ++t )
+	{
+		Object *obj = theirs[ t ];
+		if( !obj->isKindOf( KINDOF_STRUCTURE ) || obj->isEffectivelyDead() || aiUnattackable( obj ) || !observerKnowsAbout( obj, observerNdx ) )
+			continue;
+		const Real distSqr = sqr( obj->getPosition()->x - from->x ) + sqr( obj->getPosition()->y - from->y );
+		if( best == NULL || distSqr < bestSqr )
+		{
+			best = obj;
+			bestSqr = distSqr;
+		}
+	}
+	return best;
+}
+
+/** The newest ledger sighting of the enemy's on ground out of sight: where he was seen and nobody has looked since.
+	* A sighting in plain view with nothing there is a unit that walked off, and an army sent there stands idle. */
+const AIPlayer::SeenEnemy *AIPlayer::newestUnlookedSighting( Int enemyNdx ) const
+{
+	const SeenEnemy *newest = NULL;
+	for( std::map<ObjectID, SeenEnemy>::const_iterator it = m_seenEnemies.begin(); it != m_seenEnemies.end(); ++it )
+		if( it->second.owner == enemyNdx && ( newest == NULL || it->second.seen > newest->seen ) &&
+				ThePartitionManager->getShroudStatusForPlayer( m_player->getPlayerIndex(), &it->second.pos ) != CELLSHROUD_CLEAR )
+			newest = &it->second;
+	return newest;
+}
+
+/** Whether this AI knows where anything of the enemy's is: a building, or a sighting nobody has looked at since. */
+Bool AIPlayer::fearlessKnowsWhere( Player *enemy ) const
+{
+	if( enemy == NULL )
+		return TRUE;
+	const Int me = m_player->getPlayerIndex();
+	return nearestKnownBuilding( enemy, me, &m_baseCenter ) != NULL || newestUnlookedSighting( enemy->getPlayerIndex() ) != NULL;
+}
+
+/** Where a fearless unit with nothing to hit goes next.  A building of the enemy's this AI knows of, the nearest
+	* his start, handed back in building too; else the newest place his units were seen that nobody has looked at
+	* since; else his start while it is out of sight; else a sweep: eight spots on a ring round his start at one base
+	* radius and eight at two, then every supply pile out of our base, nearest his start first, one spot each
+	* FEARLESS_SEARCH_LEG_SECONDS in turn.  The sweep keeps no state: the spot is the frame's. */
+Bool AIPlayer::fearlessSearchSpot( Player *enemy, const Coord3D *enemyAt, Coord3D *spot, Object **building ) const
+{
+	if( building )
+		*building = NULL;
+	if( enemy == NULL )
+		return FALSE;
+	const Int me = m_player->getPlayerIndex();
+	const Coord3D *centre = enemyAt ? enemyAt : &m_baseCenter;
+	Object *known = nearestKnownBuilding( enemy, me, centre );
+	if( known )
+	{
+		*spot = *known->getPosition();
+		if( building )
+			*building = known;
+		return TRUE;
+	}
+	const SeenEnemy *newest = newestUnlookedSighting( enemy->getPlayerIndex() );
+	if( newest )
+	{
+		*spot = newest->pos;
+		return TRUE;
+	}
+	if( enemyAt && ThePartitionManager->getShroudStatusForPlayer( me, enemyAt ) != CELLSHROUD_CLEAR )
+	{
+		*spot = *enemyAt;		// his start, until somebody of ours stands there and sees it empty
+		return TRUE;
+	}
+
+	const Int SWEEP_RINGS = 2;
+	const Int SWEEP_SPOTS_A_RING = 8;
+	Region3D map;
+	TheTerrainLogic->getExtent( &map );
+	const Real margin = FEARLESS_SEARCH_ARRIVED;
+	std::vector<Coord3D> spots;
+	for( Int ring = 1; ring <= SWEEP_RINGS; ++ring )
+	{
+		const Real radius = ring * m_baseRadius;
+		for( Int s = 0; s < SWEEP_SPOTS_A_RING; ++s )
+		{
+			const Real angle = 2.0f * PI * s / SWEEP_SPOTS_A_RING;
+			Coord3D at;
+			at.x = clamp( map.lo.x + margin, centre->x + radius * Cos( angle ), map.hi.x - margin );
+			at.y = clamp( map.lo.y + margin, centre->y + radius * Sin( angle ), map.hi.y - margin );
+			at.z = 0.0f;
+			spots.push_back( at );
+		}
+	}
+	std::vector< std::pair<Real, ObjectID> > piles;
+	for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
+		if( obj->isKindOf( KINDOF_SUPPLY_SOURCE ) && !obj->isEffectivelyDead() && !isAtHome( obj->getPosition() ) )
+			piles.push_back( std::make_pair( sqr( obj->getPosition()->x - centre->x ) + sqr( obj->getPosition()->y - centre->y ), obj->getID() ) );
+	std::sort( piles.begin(), piles.end() );
+	for( size_t p = 0; p < piles.size(); ++p )
+		spots.push_back( *TheGameLogic->findObjectByID( piles[ p ].second )->getPosition() );
+	const UnsignedInt leg = (UnsignedInt)( FEARLESS_SEARCH_LEG_SECONDS * LOGICFRAMES_PER_GAME_SECOND );
+	*spot = spots[ ( TheGameLogic->getFrame() / leg ) % spots.size() ];
+	spot->z = TheTerrainLogic->getGroundHeight( spot->x, spot->y );
+	return TRUE;
+}
+
+/** The cheapest unit a factory of ours trains now that findsHiddenBuildings, queued once: none stands and none is
+	* on order. */
+void AIPlayer::buyHiddenBuildingFinder( void )
+{
+	std::vector<Object *> factories;
+	m_player->iterateObjects( collectFactories, &factories );
+	Object *factory = NULL;
+	const ThingTemplate *best = NULL;
+	for( std::vector<Object *>::const_iterator f = factories.begin(); f != factories.end(); ++f )
+	{
+		ProductionUpdateInterface *pu = (*f)->getProductionUpdateInterface();
+		for( const ProductionEntry *entry = pu->firstProduction(); entry; entry = pu->nextProduction( entry ) )
+			if( entry->getProductionObject() && templateFindsHiddenBuildings( entry->getProductionObject() ) )
+				return;
+		const ThingTemplate *finder = favouredUnitOf( *f, m_player, templateFindsHiddenBuildings, FALSE, FALSE );
+		if( finder && ( best == NULL || finder->calcCostToBuild( m_player ) < best->calcCostToBuild( m_player ) ) )
+		{
+			best = finder;
+			factory = *f;
+		}
+	}
+	if( best == NULL || !buyUnit( factory->getProductionUpdateInterface(), best, AIBUY_ARMY, PERSONA_LIKED_SCORE ) )
+		return;
+	DEBUG_LOG(("AI FEARLESS frame %d player %d orders '%s' to find what it cannot see, %d in the bank\n", TheGameLogic->getFrame(),
+		m_player->getPlayerIndex(), best->getName().str(), m_player->getMoney()->countMoney()));
 }
 
 //----------------------------------------------------------------------------------------------------------

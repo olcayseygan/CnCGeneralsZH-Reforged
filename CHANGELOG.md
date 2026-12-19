@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Watch what the computers are thinking
+
+Watching a match, pick a computer player (its button, its row in the standings or one of its units) and a panel down the left of the screen shows what is in its head: its general and how it plays, the player it means to fight, what it is saving its money for, and the last six things it decided, newest on top. With nobody picked, or a person, the panel stays away. Building a War Factory, researching an upgrade, massing an army of one unit against what it has seen of yours, sending a wave, pulling a losing team back, sending a scout out, defending its base against a raider, capturing an oil derrick, aiming its superweapon. Training single units is left out, or it would fill the list every few seconds. The panel only reads the game: matches, replays and online games play exactly as before.
+
 ## Photo mode on F9
 
 Press F9 in a match, a replay or while watching and the camera lifts off: the interface goes, the whole map is drawn, and you fly anywhere with the arrows or W, A, S and D, look with the mouse, climb and drop with Page Up and Page Down, zoom the lens with the wheel and hold Shift to go faster. A bar along the bottom shows those keys. F12 saves the picture without the bar on it, and F9 or Esc lands the camera where it was. The game runs on underneath: in a network game your army does not wait for you, so take your pictures in a replay or with the game paused when you can. It is only a camera, so replays and network games play the same.

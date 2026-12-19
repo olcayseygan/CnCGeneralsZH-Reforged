@@ -414,6 +414,20 @@ public:
 	/// HEADLESS PERSONA: one line of what this seat's personality did over the match, for ai-batch
 	void logPersonaSummary(void);
 
+	/** What the observer's AI panel shows of this seat's head (InGameUI.cpp, drawAIThoughts): the last few
+		* things it decided, newest first.  The decisions write it and only the client reads it: no decision
+		* reads it back, and it is in neither the CRC nor a save, so a line here can never desync a game. */
+	struct Thought
+	{
+		UnsignedInt	frame;	///< when it was last decided
+		const char	*doing;	///< a string literal, "Builds", "Attacks with a wave", ...
+		AsciiString	what;		///< a thing template's or an upgrade's name, or empty
+	};
+	enum { THOUGHT_COUNT = 6 };
+	void noteThought(const char *doing, const AsciiString &what = AsciiString::TheEmptyString);
+	const Thought *getThought(Int back) const;	///< back 0 the newest; NULL past what it has decided so far
+	const AsciiString *getSavingFor(void) const { return m_purchases.m_key != AIPurchaseQueue::NONE ? &m_purchaseSavingFor : NULL; }
+
 	/// This rung's knobs, for any behaviour that has a difficulty-dependent decision to make.
 	const AIDifficultyProfile *getSkillProfile(void) const;
 	const AIDifficultyProfile *ratedProfile(void) const {return &m_ratedProfile;}	///< the ladder at this seat's rating alone: no -aiknobsoff, no personality
@@ -846,6 +860,8 @@ protected:
 	void shareSurplusWithAllies(Int bank, Int target);	///< Economist: who gets what out of the bank (the hook only)
 	AsciiString sneakyLane(const Coord3D *from, const AsciiString &requested, Int pathSuffix);	///< Sneaky: the back door or the flank
 
+	Thought				m_thoughts[ THOUGHT_COUNT ];	///< a ring, m_thoughtCount % THOUGHT_COUNT the next to write
+	Int						m_thoughtCount;
 	AIPersonality	m_persona;
 	Bool					m_personaFromRandom;	///< the seat said Random and this was drawn
 	Bool					m_rushSent;

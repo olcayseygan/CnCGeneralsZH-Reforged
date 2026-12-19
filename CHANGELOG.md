@@ -10,7 +10,7 @@ found and fixed, EA's own, not port damage.**
 
 ## Watch what the computers are thinking
 
-Watching a match with computer players, a panel down the left of the screen now shows each computer's head: the player it means to fight, what it is saving its money for, and the last six things it decided, newest on top. Building a War Factory, researching an upgrade, massing an army of one unit against what it has seen of yours, sending a wave, pulling a losing team back, sending a scout out, defending its base against a raider, capturing an oil derrick, aiming its superweapon. Training single units is left out, or it would fill the list every few seconds. The panel only reads the game: matches, replays and online games play exactly as before.
+Watching a match, pick a computer player (its button, its row in the standings or one of its units) and a panel down the left of the screen shows what is in its head: its general and how it plays, the player it means to fight, what it is saving its money for, and the last six things it decided, newest on top. With nobody picked, or a person, the panel stays away. Building a War Factory, researching an upgrade, massing an army of one unit against what it has seen of yours, sending a wave, pulling a losing team back, sending a scout out, defending its base against a raider, capturing an oil derrick, aiming its superweapon. Training single units is left out, or it would fill the list every few seconds. The panel only reads the game: matches, replays and online games play exactly as before.
 
 ## A ping wheel on Alt and the left button
 

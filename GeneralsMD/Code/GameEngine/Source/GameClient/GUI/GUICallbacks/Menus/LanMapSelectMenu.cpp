@@ -90,6 +90,7 @@ static const char *gadgetsToHide[] =
 	"ButtonStart",
 	"ButtonBack",		// the room's way out: the picker's hint takes the foot's left
 	"ButtonCommunicator",
+	"ButtonPresets",
 
 	NULL // keep this last
 };

@@ -222,64 +222,11 @@ static WindowMsgHandledType recordVeilInput( GameWindow *window, UnsignedInt msg
 	return MSG_HANDLED;
 }
 
-/** A big game in one pick. The local player keeps the first seat, his name, army and colour, and
-	sits on the first team; every other seat of the preset is a computer on a random army and colour,
-	the rest are closed. A map with a start spot for every seat stays; one with too few gives way to
-	a generated map for them (GenerateMapForCrowdedRoom, then FitRandomMapToRoom as the seat count
-	changes). */
-enum { PRESET_MIXED = -1, PRESET_MAX_TEAMS = 8 };
-static const Int PRESET_HARD = SLOT_BRUTAL_AI;							// the rung the menu calls Hard
-static const Int PRESET_BRUTAL = AILevelAboveHardRating[ 0 ];	// the first above it
-static const Int PRESET_MIX[] = { SLOT_EASY_AI, SLOT_MED_AI, PRESET_HARD, PRESET_BRUTAL };
-struct SkirmishPreset
-{
-	const char *label;
-	Int teams[ PRESET_MAX_TEAMS ];	///< seats a team, the local player's first; a free-for-all is one entry
-	Bool freeForAll;
-	Int allies;										///< the local player's team mates' pick (SlotApplyPick), or PRESET_MIXED
-	Int enemies;
-};
-// In groups by seats, smallest first; the list heads each group with its count.
-static const SkirmishPreset theSkirmishPresets[] =
-{
-	{ "GUI:SkirmishPreset7v1",         { 1, 7 },                    FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPreset4v4",         { 4, 4 },                    FALSE, SLOT_MED_AI,   SLOT_MED_AI },
-	{ "GUI:SkirmishPresetFFA8",        { 8 },                       TRUE,  PRESET_MIXED,  PRESET_MIXED },
-	{ "GUI:SkirmishPreset2x4",         { 2, 2, 2, 2 },              FALSE, SLOT_MED_AI,   SLOT_MED_AI },
-
-	{ "GUI:SkirmishPreset11v1",        { 1, 11 },                   FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPreset6v6",         { 6, 6 },                    FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPresetFFA12",       { 12 },                      TRUE,  PRESET_MIXED,  PRESET_MIXED },
-	{ "GUI:SkirmishPreset3x4",         { 4, 4, 4 },                 FALSE, SLOT_MED_AI,   SLOT_MED_AI },
-
-	{ "GUI:SkirmishPreset15v1",        { 1, 15 },                   FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPreset8v8",         { 8, 8 },                    FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPresetFFA16",       { 16 },                      TRUE,  PRESET_MIXED,  PRESET_MIXED },
-	{ "GUI:SkirmishPreset4x4",         { 4, 4, 4, 4 },              FALSE, SLOT_MED_AI,   SLOT_MED_AI },
-
-	{ "GUI:SkirmishPreset23v1",        { 1, 23 },                   FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPreset12v12",       { 12, 12 },                  FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPresetFFA24",       { 24 },                      TRUE,  PRESET_MIXED,  PRESET_MIXED },
-	{ "GUI:SkirmishPreset3x8",         { 8, 8, 8 },                 FALSE, SLOT_MED_AI,   SLOT_MED_AI },
-
-	{ "GUI:SkirmishPreset31v1",        { 1, 31 },                   FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPreset16v16",       { 16, 16 },                  FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPreset16v16Brutal", { 16, 16 },                  FALSE, PRESET_BRUTAL, PRESET_BRUTAL },
-	{ "GUI:SkirmishPresetFFA32",       { 32 },                      TRUE,  PRESET_MIXED,  PRESET_MIXED },
-	{ "GUI:SkirmishPreset4Teams",      { 8, 8, 8, 8 },              FALSE, SLOT_MED_AI,   SLOT_MED_AI },
-	{ "GUI:SkirmishPreset8Teams",      { 4, 4, 4, 4, 4, 4, 4, 4 },  FALSE, PRESET_MIXED,  PRESET_MIXED },
-	{ "GUI:SkirmishPresetLastStand",   { 2, 30 },                   FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPreset4v28",        { 4, 28 },                   FALSE, SLOT_MED_AI,   SLOT_EASY_AI },
-	{ "GUI:SkirmishPreset3Way",        { 11, 11, 10 },              FALSE, SLOT_MED_AI,   SLOT_MED_AI },
-};
-
-static Int presetSeats( const SkirmishPreset &preset )
-{
-	Int seats = 0;
-	for ( Int team = 0; team < PRESET_MAX_TEAMS; ++team )
-		seats += preset.teams[ team ];
-	return seats;
-}
+/* A big game in one pick, from the list the network rooms share (GUIUtil.cpp's LobbyApplyPreset): the
+	local player keeps the first seat, his name, army and colour, and sits on the first team; every other
+	seat of the preset is a computer on a random army and colour, the rest are closed. A map with a start
+	spot for every seat stays; one with too few gives way to a generated map for them
+	(GenerateMapForCrowdedRoom, then FitRandomMapToRoom as the seat count changes). */
 
 /* Four custom slots, the player's own: the room as it stands (seats, map, the rules the room keeps)
 	saved under Custom<n> keys in SkirmishPresets.ini in the user's data folder, beside Skirmish.ini,
@@ -422,7 +369,7 @@ static void fillPresetList( void )
 {
 	GadgetListBoxReset( presetList );
 	// a list box drops the rows past its length; every preset and a heading a group, and the custom slots
-	GadgetListBoxSetListLength( presetList, 2 * (Int)ARRAY_SIZE( theSkirmishPresets ) + 2 * CUSTOM_PRESETS );
+	GadgetListBoxSetListLength( presetList, 2 * LobbyPresetCount() + 2 * CUSTOM_PRESETS );
 	const Color color = presetList->winGetEnabledTextColor();
 
 	// the player's own first
@@ -452,51 +399,8 @@ static void fillPresetList( void )
 		}
 	}
 
-	Int group = 0;
-	for ( Int i = 0; i < (Int)ARRAY_SIZE( theSkirmishPresets ); ++i )
-	{
-		const Int seats = presetSeats( theSkirmishPresets[ i ] );
-		if ( seats != group )
-		{
-			group = seats;
-			UnicodeString heading;
-			heading.format( TheGameText->fetch( "GUI:SkirmishPresetGroup" ), seats );
-			const Int row = GadgetListBoxAddEntryText( presetList, heading, UIStyle::ACTIVE, -1, 0 );
-			GadgetListBoxSetItemData( presetList, (void *)(intptr_t)-1, row );
-		}
-		UnicodeString line( u"    " );
-		line.concat( TheGameText->fetch( theSkirmishPresets[ i ].label ) );
-		const Int row = GadgetListBoxAddEntryText( presetList, line, color, -1, 0 );
-		GadgetListBoxSetItemData( presetList, (void *)(intptr_t)i, row );
-	}
-}
-
-static void applySkirmishPreset( const SkirmishPreset &preset )
-{
-	Int seat = 0;
-	for ( Int team = 0; team < PRESET_MAX_TEAMS && preset.teams[ team ] > 0; ++team )
-	{
-		for ( Int n = 0; n < preset.teams[ team ] && seat < MAX_SLOTS; ++n, ++seat )
-		{
-			GameSlot *slot = TheSkirmishGameInfo->getSlot( seat );
-			if ( seat > 0 )	// the local player keeps his seat as it is
-			{
-				Int pick = team == 0 && !preset.freeForAll ? preset.allies : preset.enemies;
-				if ( pick == PRESET_MIXED )
-					pick = PRESET_MIX[ seat % ARRAY_SIZE( PRESET_MIX ) ];
-				SlotApplyPick( slot, pick );	// a new state takes the seat's team away, so the team goes in after
-			}
-			slot->setTeamNumber( preset.freeForAll ? -1 : team );
-			if ( seat == 0 )
-				continue;
-			slot->setPlayerTemplate( PLAYERTEMPLATE_RANDOM );
-			slot->setColor( -1 );
-			slot->setStartPos( -1 );
-			slot->setHandicap( HANDICAP_FULL );
-		}
-	}
-	for ( ; seat < MAX_SLOTS; ++seat )
-		TheSkirmishGameInfo->getSlot( seat )->setState( SLOT_CLOSED );
+	// the one human here fits every preset
+	LobbyAddPresetRows( presetList, 1 );
 }
 static GameWindow *buttonStart = NULL;
 static GameWindow *buttonSelectMap = NULL;
@@ -2000,7 +1904,8 @@ void InitSkirmishGameGadgets( void )
 		tmpString.format("SkirmishGameOptionsMenu.wnd:ButtonMapStartPosition%d", i);
 		buttonMapStartPositionID[i] = TheNameKeyGenerator->nameToKey( tmpString );
 		buttonMapStartPosition[i] = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, buttonMapStartPositionID[i] );
-		DEBUG_ASSERTCRASH(buttonMapStartPosition[i] || !comboBoxColor[i], ("Could not find the ButtonMapStartPosition[%d]",i ));
+		// the map window has a start spot for each of a shipped map's eight starts; the rows past them have none
+		DEBUG_ASSERTCRASH(buttonMapStartPosition[i] || i >= SHIPPED_MAP_MAX_PLAYERS, ("Could not find the ButtonMapStartPosition[%d]",i ));
 	}
    
 	for (Int i = 0; i < MAX_SLOTS; ++i)
@@ -2862,11 +2767,8 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 				if ( !loaded )
 					break;
 			}
-			else if ( preset >= 0 && preset < (Int)ARRAY_SIZE( theSkirmishPresets ) && msg == GLM_SELECTED )
-			{
-				applySkirmishPreset( theSkirmishPresets[ preset ] );
-				loaded = TRUE;
-			}
+			else if ( preset >= 0 && preset < LobbyPresetCount() && msg == GLM_SELECTED )
+				loaded = LobbyApplyPreset( TheSkirmishGameInfo, LobbyPresetAt( preset ) );
 			if ( !loaded )
 				break;
 			// the room repaints and fits its map to the new seats: a map that holds them stays, one with

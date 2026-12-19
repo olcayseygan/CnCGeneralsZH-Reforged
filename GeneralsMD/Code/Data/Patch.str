@@ -10151,6 +10151,10 @@ GUI:LobbyChangeSlot
 "Slot %d changed to %ls"
 END
 
+GUI:LobbyChangeSeats
+"%d seats changed"
+END
+
 GUI:LobbyChangeFaction
 "%ls selected %ls"
 END

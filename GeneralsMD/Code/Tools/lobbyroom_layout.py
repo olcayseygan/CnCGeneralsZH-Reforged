@@ -15,8 +15,8 @@ drawn by GUIUtil.cpp (InitLobbySeatVisuals and the room look under it), never by
 
 The seat rows here are only where each row's controls start. The code lays the rows out itself on
 every update, grouped by team under a head a team, with a scroll past what fits, so the rows of this
-file are the visible window of that list: 16 in the skirmish room (more than the 792 pixels of the
-seat column ever show), 8 in the network rooms. Every row is one line of 40 tall boxes, 56 apart,
+file are the visible window of that list: 16 in every room, more than the 792 pixels of the seat
+column ever show of the 32 seats it lists. Every row is one line of 40 tall boxes, 56 apart,
 seated or open. A row's cells are the same at every count: player 152 to 444 (a computer's level to
 292, its personality beside it from 300), army 460 to 780, colour 796 to 976, team 992 to 1104,
 handicap 1120 to 1262. The windows an earlier grid drew a row with (SeatCard, SeatBar,
@@ -26,7 +26,8 @@ The right column is the map, its name and Select Map, then the rules from y 506.
 put the chat on a tab beside the rules (TabLobbySettings and TabChat, the names InitLobbyTabs looks
 up); the skirmish room has no chat, and its record and presets open as boxes over the room. Back
 and the room's second key sit bottom left, Play / Start is the one lit key bottom right; the
-skirmish room's presets key moves into the header.
+skirmish room's presets key moves into the header, a network room's (the host's) stands left of Start
+and opens the same box over the room.
 
 Every control keeps its name; only its rectangle moves. A layout still at 800x600 is first scaled
 to the 1920x1080 grid the way the stretch drew it, so a window this script does not place stays
@@ -88,13 +89,15 @@ GAP = 8
 TEXT_NUDGE = 10
 CONTROL_HEIGHT = 40
 
-# The skirmish room holds every seat the game has (MAX_SLOTS, NetworkDefs.h); its 16 rows are more
-# than the seat column ever shows (15 open seats of 52 and a head), cloned from the eighth. The
-# network rooms keep their eight. The rows are placed by the code (GUIUtil.cpp, the room look);
-# here each row stands at its eight-seat place so the file reads as a room.
-SKIRMISH_SEAT_ROWS = 16
+# Every room lists every seat the game has (MAX_SLOTS, NetworkDefs.h); its 16 rows are more than the
+# seat column ever shows (15 seats of 52 and a head), cloned from the eighth, and the code binds them
+# to the seats in view. The rows are placed by the code (GUIUtil.cpp, the room look); here each row
+# stands at its eight-seat place so the file reads as a room.
+SEAT_ROWS = 16
 SEAT_ROW_PREFIXES = ("ComboBoxPlayer", "ComboBoxColor", "ComboBoxPlayerTemplate", "ComboBoxTeam",
                      "ComboBoxAIPersona", "ComboBoxHandicap")
+# a network room's row has its READY mark too, and the online room's its name and ping light
+NETWORK_ROW_PREFIXES = ("ButtonAccept", "StaticTextPlayer", "GenericPing")
 SEAT_SCROLL_UP, SEAT_SCROLL_DOWN, SEAT_SCROLL_SLIDER = "ButtonSeatScrollUp", "ButtonSeatScrollDown", "SliderSeatScroll"
 SEAT_SCROLL = (SEAT_SCROLL_UP, SEAT_SCROLL_DOWN, SEAT_SCROLL_SLIDER)
 SEAT_SCROLL_ART = "ComboBoxTeam1"
@@ -324,15 +327,16 @@ ROOMS = {
     "SkirmishGameOptionsMenu": dict(container="SubParent", rule="Line", title="StaticTextTitle",
                                     columns=SEAT_COLUMNS, rules=SKIRMISH_GRID, core_rules=CORE_SKIRMISH_GRID,
                                     modal_cols=(MODAL_ECONOMY, MODAL_COMBAT_SKIRMISH, MODAL_AI),
-                                    seat_rows=SKIRMISH_SEAT_ROWS, touch_rules=TOUCH_SKIRMISH_RULES),
+                                    seat_rows=SEAT_ROWS, touch_rules=TOUCH_SKIRMISH_RULES),
     "LanGameOptionsMenu": dict(container="GadgetParent", rule="LINE", title="StaticTextTitle",
                                columns=SEAT_COLUMNS, rules=LAN_GRID, core_rules=CORE_NETWORK_GRID,
                                modal_cols=(MODAL_ECONOMY, MODAL_COMBAT_LAN, MODAL_AI),
-                               chat="ListboxChatWindowLanGame", touch_rules=TOUCH_LAN_RULES),
+                               chat="ListboxChatWindowLanGame", touch_rules=TOUCH_LAN_RULES, seat_rows=SEAT_ROWS),
     "GameSpyGameOptionsMenu": dict(container="FadeParent", rule="LINE", title="StaticTextGameName",
                                    columns=GAMESPY_COLUMNS, rules=GAMESPY_GRID, core_rules=CORE_NETWORK_GRID,
                                    modal_cols=(MODAL_ECONOMY, MODAL_COMBAT_ONLINE, MODAL_AI),
-                                   chat="ListboxChatWindowGameSpyGameSetup", touch_rules=TOUCH_GAMESPY_RULES),
+                                   chat="ListboxChatWindowGameSpyGameSetup", touch_rules=TOUCH_GAMESPY_RULES,
+                                   seat_rows=SEAT_ROWS),
 }
 
 # every window the menu code looks up, besides the per-seat ones in the columns
@@ -343,6 +347,8 @@ NAMED_PER_SEAT = ["ComboBoxColor", "ComboBoxPlayerTemplate", "ComboBoxTeam", PER
                   "ButtonMapStartPosition"] + list(SEAT_WINDOWS)
 NAMED_SKIRMISH = ["ButtonRecord", "ListboxInfo"] + list(RECORD_WINDOWS) + list(SEAT_SCROLL) + list(PRESET_WINDOWS)
 NAMED_NETWORK_PER_SEAT = ["ButtonAccept"]
+NAMED_NETWORK = ["ButtonPresets", "PresetVeil", "PresetPopover", "StaticTextPresetTitle", "ListboxPresets",
+                 "ButtonPresetsClose"]
 
 
 def short(window):
@@ -530,9 +536,11 @@ def seat_rows(spec):
 
 
 def add_seat_rows(layout, menu, spec):
-    """The skirmish room's rows past the eighth: each seat control cloned from the eighth row's, once,
-    next to it in its container; place_seats puts them on their rows."""
-    for prefix in SEAT_ROW_PREFIXES:
+    """The rows past the eighth: each seat control cloned from the eighth row's, once, next to it in its
+    container; place_seats puts them on their rows."""
+    prefixes = SEAT_ROW_PREFIXES + tuple(prefix for prefix in NETWORK_ROW_PREFIXES
+                                         if layout.find("%s%d" % (prefix, SEAT_COUNT - 1)) is not None)
+    for prefix in prefixes:
         source = need(layout, "%s%d" % (prefix, SEAT_COUNT - 1))
         container = layout.root.parent_of(source)
         for seat in range(SEAT_COUNT, seat_rows(spec)):
@@ -947,7 +955,61 @@ def place_presets(layout, menu, container):
     button.place(*PRESETS_RECT)
     button.set_prop("TEXT", '"%s"' % PRESET_BUTTON_TEXT)
     button.put_prop("TOOLTIPTEXT", '"%s"' % PRESET_TOOLTIP)
+    close_top = style_preset_popover(layout, popover)
+    # the custom slots' Load, Save and Clear, Close's twins, left to right ahead of it
+    left = PRESET_POPOVER[0]
+    for index, (name, text) in enumerate(PRESET_SLOT_BUTTONS):
+        button = layout.find(name)
+        if button is None:
+            button = clone(need(layout, "ButtonPresetsClose"), named(name))
+            popover.children.append(button)
+        button.set_prop("TEXT", '"%s"' % text)
+        button.place(left + POPOVER_PADDING + index * (PRESET_SLOT_BUTTON_WIDTH + GAP), close_top,
+                     PRESET_SLOT_BUTTON_WIDTH, BUTTON_HEIGHT)
 
+
+def place_network_presets(layout, menu, container, spec):
+    """A network room's presets, the host's: a key in the foot left of Start, and the skirmish room's box
+    over the room with its own veil, the list alone in it (the custom slots are the skirmish room's).
+    Made once from Back, the map's caption and the chat list; a second run only places them."""
+    named = lambda name: "%s.wnd:%s" % (menu, name)
+    back = need(layout, "ButtonBack")
+    if layout.find("ButtonPresets") is None:
+        parent = layout.root.parent_of(back)
+        parent.children.insert(parent.children.index(back) + 1, clone(back, named("ButtonPresets")))
+    popover = layout.find("PresetPopover")
+    if popover is None:
+        popover = plain_window(container, named("PresetPopover"), False, POPOVER_COLOR, POPOVER_BORDER)
+        popover.set_prop("STATUS", "ENABLED+HIDDEN+NOFOCUS")
+        popover.children = [clone(need(layout, "StaticTextMapPreview"), named("StaticTextPresetTitle")),
+                            clone(need(layout, spec["chat"]), named("ListboxPresets")),
+                            clone(back, named("ButtonPresetsClose"))]
+        for child in popover.children:
+            unhide(child)
+        container.children.append(popover)
+    if layout.find("PresetVeil") is None:
+        # the menu code gives it the input that closes the box
+        veil = plain_window(container, named("PresetVeil"), False, RECORD_VEIL, (0, 0, 0, 0))
+        veil.set_prop("STATUS", "ENABLED+HIDDEN+NOFOCUS")
+        container.children.insert(container.children.index(popover), veil)
+    need(layout, "PresetVeil").place(*FRAME)
+    need(layout, "ButtonPresetsClose").set_prop("TEXT", '"%s"' % CLOSE_TEXT)
+
+    button = need(layout, "ButtonPresets")
+    button.place(COLUMN_LEFT - 2 * GAP - BUDDIES_WIDTH, BUTTON_TOP, BUDDIES_WIDTH, BUTTON_HEIGHT)
+    button.set_prop("TEXT", '"%s"' % PRESET_BUTTON_TEXT)
+    button.put_prop("TOOLTIPTEXT", '"%s"' % PRESET_TOOLTIP)
+    style_preset_popover(layout, popover)
+    # the title as the skirmish room's box has it, from the record's: left, in the heading's ink
+    title = need(layout, "StaticTextPresetTitle")
+    left_align(title)
+    title.set_prop("TEXTCOLOR", "ENABLED: %d %d %d %d, ENABLEDBORDER: 0 0 0 255, DISABLED: 192 192 192 255, "
+                   "DISABLEDBORDER: 64 64 64 255, HILITE: 128 128 255 255, HILITEBORDER: 0 0 128 255" % ACTIVE)
+
+
+def style_preset_popover(layout, popover):
+    """The presets box over the room: its title, the list in a seat dropdown's open-list art and Close at
+    its foot. The close key's top, for the keys beside it."""
     left, top, width, height = PRESET_POPOVER
     popover.place(left, top, width, height)
     popover.set_prop("ENABLEDDRAWDATA", draw_data(POPOVER_COLOR, POPOVER_BORDER))
@@ -957,15 +1019,6 @@ def place_presets(layout, menu, container):
     title.set_prop("TEXT", '"%s"' % PRESET_TEXT)
     close_top = bottom - BUTTON_HEIGHT
     need(layout, "ButtonPresetsClose").place(right - CLOSE_WIDTH, close_top, CLOSE_WIDTH, BUTTON_HEIGHT)
-    # the custom slots' Load, Save and Clear, Close's twins, left to right ahead of it
-    for index, (name, text) in enumerate(PRESET_SLOT_BUTTONS):
-        button = layout.find(name)
-        if button is None:
-            button = clone(need(layout, "ButtonPresetsClose"), named(name))
-            popover.children.append(button)
-        button.set_prop("TEXT", '"%s"' % text)
-        button.place(left + POPOVER_PADDING + index * (PRESET_SLOT_BUTTON_WIDTH + GAP), close_top,
-                     PRESET_SLOT_BUTTON_WIDTH, BUTTON_HEIGHT)
 
     # the list in a seat dropdown's open-list art, lettering and scroll bar, one column of text
     art = need(layout, SEAT_SCROLL_ART)
@@ -982,6 +1035,7 @@ def place_presets(layout, menu, container):
             listbox.put_prop(key, statement(art, key))
         listbox.put_prop("SLIDERTHUMB%sDRAWDATA" % state, statement(art, "SLIDERTHUMB%sDRAWDATA" % state))
     listbox.set_prop("LISTBOXDATA", PRESET_LIST_DATA)
+    return close_top
 
 
 def build(layout, menu):
@@ -1017,6 +1071,7 @@ def build(layout, menu):
     if "chat" in spec:
         add_tabs(layout, menu, container)
         place_chat(layout, spec["chat"])
+        place_network_presets(layout, menu, container, spec)
     else:
         place_record(layout, menu, container)
         place_presets(layout, menu, container)
@@ -1065,11 +1120,14 @@ TOUCH_PLACE = {
     # the skirmish room's presets key where the desktop header has it, 48 dp tall
     "ButtonPresets": (1851, TOUCH_HEADER_TOP, TOUCH_RIGHT - 1851, TOUCH_TARGET),
     "RecordVeil": (0, 0) + TOUCH_BOARD,
+    "PresetVeil": (0, 0) + TOUCH_BOARD,
 }
 # the foot's tabs and second keys, left to right from the inset; PLAYERS is the touch room's own tab
 TOUCH_SEATS_TAB = ("TabSeats", "GUI:RoomPlayersTab")
 TOUCH_SKIRMISH_FOOT = (TOUCH_SEATS_TAB, ("TabLobbySettings", "GUI:RoomRules"), ("ButtonRecord", None))
-TOUCH_NETWORK_FOOT = (TOUCH_SEATS_TAB, ("TabLobbySettings", None), ("TabChat", None), ("ButtonCommunicator", None))
+# a network room's presets key (the host's) after the rest; the room code hides it from a joiner
+TOUCH_NETWORK_FOOT = (TOUCH_SEATS_TAB, ("TabLobbySettings", None), ("TabChat", None), ("ButtonCommunicator", None),
+                      ("ButtonPresets", None))
 TOUCH_SEND_WIDTH = 300
 TOUCH_BACK_TEXT = "GUI:Back"
 # the record and presets boxes stay centred and grow half again; their keys rise to 48 dp
@@ -1145,11 +1203,14 @@ def touch_popover(popover):
 
 
 def touch_foot(layout, menu, container, foot):
-    """The foot's tabs and keys, a tab cloned from Back where the desktop room has none."""
-    for index, (name, text) in enumerate(foot):
+    """The foot's tabs and keys, a tab cloned from Back where the desktop room has none; a key the room
+    lacks leaves no gap."""
+    index = -1
+    for name, text in foot:
         window = layout.find(name)
         if window is None and not name.startswith("Tab"):
             continue
+        index += 1
         if window is None:
             window = clone(need(layout, "ButtonBack"), "%s.wnd:%s" % (menu, name))
             drop_prop(window, "TOOLTIPTEXT")
@@ -1310,10 +1371,12 @@ def selfcheck():
         per_seat = NAMED_PER_SEAT + (NAMED_NETWORK_PER_SEAT if "chat" in spec else [])
         # a map has at most eight start spots, however many rows the room has
         names += ["%s%d" % (prefix, seat) for prefix in per_seat for seat in range(SEAT_COUNT)]
-        names += ["%s%d" % (prefix, seat) for prefix in NAMED_PER_SEAT if prefix != "ButtonMapStartPosition"
+        names += ["%s%d" % (prefix, seat) for prefix in per_seat if prefix != "ButtonMapStartPosition"
                   for seat in range(SEAT_COUNT, seat_rows(spec))]
         if "chat" not in spec:
             names += NAMED_SKIRMISH
+        else:
+            names += NAMED_NETWORK
         for row in spec["rules"]:
             for item in row:
                 names += list(item) if isinstance(item, tuple) else [item]

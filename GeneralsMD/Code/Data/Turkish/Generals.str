@@ -24329,6 +24329,10 @@ GUI:LobbyChangeSlot
 "Slot %d değiştirildi: %ls"
 END
 
+GUI:LobbyChangeSeats
+"%d koltuk değişti"
+END
+
 GUI:LobbyChangeFaction
 "%ls tarafını seçti: %ls"
 END

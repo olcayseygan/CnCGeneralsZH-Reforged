@@ -8,6 +8,12 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Every room lists all 32 seats, and Presets come to LAN and online rooms
+
+A room listed the seats its map had starts for, or the eight rows a LAN or online room was built with, so a seat closed at the end of the list dropped off it and nothing could open it again. Every room now lists all 32 seats, closed ones included, in skirmish, on a LAN and online, on a desktop and on a phone, and scrolls past what fits: open a closed seat from its own row. Apocalypse, Art of Defense, Direct Strike, co-op missions and Quick Match keep their own seat counts.
+
+The host of a LAN or custom online room now has the skirmish room's Presets, left of Start: 2 against 30, 16 against 16, a 32-player free-for-all and the rest of the 25. Everyone already in the room keeps his seat, army and colour, and the players take the preset's first places in seat order. In 2 against 30 with three players in the room, the first two hold the two and the third joins the thirty. Computers fill the other places at the preset's level and the seats past it close. A preset with fewer places than there are players in the room is greyed out, and everyone in the room sees the host's pick at once. The four custom slots stay in skirmish.
+
 ## Easy to Hard computers no longer give up on their general's own units for good
 
 Every computer works out which units are its general's own and leans its attacks toward them. From Brutal up it also learns: one of those units that keeps dying without a trade falls out of favour, and time brings it back. Below Brutal only the first half ran. A Medium or Hard computer that lost a few signature units in one bad fight stopped favouring them for the rest of the match, sometimes from the seventh minute. In 18 matches against a walled-in player at Medium and Hard that happened in 11, and not one of them ever took the units back. Easy, Medium and Hard now keep their general's units in favour all match, as their plan always meant; Brutal and above still learn and forgive. On the same 18 matches the computer wins as often as before against the wall, 1 in 9 at Medium and 5 in 9 at Hard. The levels keep their order: over 80 one-on-one matches a pairing, 40 from each seat, Hard beats Medium 50 to 9 (51 to 9 before) and Brutal beats Hard 35 to 22 (35 to 20 before), both within the noise of that many games.

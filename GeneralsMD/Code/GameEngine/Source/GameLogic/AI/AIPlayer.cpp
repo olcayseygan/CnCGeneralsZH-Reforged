@@ -3534,10 +3534,11 @@ Bool AIPlayer::computeSuperweaponTarget(const SpecialPowerTemplate *power, Coord
 
 	// the mean of the even spots can fall between them, under a gun
   success = ( cash > -1 ) && !dropCovered( dropGuns, &veryBestPos, weaponRadius );
-	// under Fearless AI a strike worth nothing on ground in sight lands on its own army, which is what stands on the
-	// empty ground: seed 307's Particle Cannon and A-10s hit the start it stood on, 100 of its late losses there.  In
-	// the fog a blind strike may still find his base
-	if( success && fearless && cash <= 0 && aiIsStrikePower( power->getSpecialPowerType() ) &&
+	// a strike worth nothing on ground in sight lands on its own army, which is what stands on the empty ground: under
+	// Fearless AI seed 307's Particle Cannon and A-10s hit the start it stood on, 100 of its late losses there, and
+	// the same aim is taken in every match.  In the fog a blind strike may still find his base.  The skirmish AI's
+	// own; a Challenge or mission opponent fires as EA's did
+	if( success && runsOwnAI() && cash <= 0 && aiIsStrikePower( power->getSpecialPowerType() ) &&
 			ThePartitionManager->getShroudStatusForPlayer( m_player->getPlayerIndex(), &veryBestPos ) == CELLSHROUD_CLEAR )
 	{
 		DEBUG_LOG(("AI SUPERWEAPON frame %d player %d holds '%s': nothing of his known to hit at (%.0f,%.0f)\n", TheGameLogic->getFrame(),

@@ -30224,16 +30224,25 @@ void AIPlayer::xfer( Xfer *xfer )
 		}
 	}
 
-	// the helicopters waiting for their wave; an older save has none, and its helicopters fly with the walkers as they were sent
+	xferAirWaits( xfer, m_airWaits, version );
+
+}  // end xfer
+
+// ------------------------------------------------------------------------------------------------
+/** The helicopters waiting for their wave; an older save has none, and its helicopters fly with the walkers as
+	* they were sent. */
+// ------------------------------------------------------------------------------------------------
+void AIPlayer::xferAirWaits( Xfer *xfer, std::vector<AirWait> &list, UnsignedByte version )
+{
 	if( version >= 55 )
 	{
-		UnsignedShort waits = (UnsignedShort)m_airWaits.size();
+		UnsignedShort waits = (UnsignedShort)list.size();
 		xfer->xferUnsignedShort( &waits );
 		if( xfer->getXferMode() == XFER_LOAD )
-			m_airWaits.resize( waits );
+			list.resize( waits );
 		for( UnsignedShort w = 0; w < waits; ++w )
 		{
-			AirWait &wait = m_airWaits[ w ];
+			AirWait &wait = list[ w ];
 			UnsignedShort air = (UnsignedShort)wait.air.size();
 			xfer->xferUnsignedShort( &air );
 			if( xfer->getXferMode() == XFER_LOAD )
@@ -30257,18 +30266,17 @@ void AIPlayer::xfer( Xfer *xfer )
 			xfer->xferUnsignedInt( &wait.due );
 		}
 		// a wait whose road a damaged save lost is let go
-		for( size_t w = 0; w < m_airWaits.size(); )
+		for( size_t w = 0; w < list.size(); )
 		{
-			if( m_airWaits[ w ].route.empty() )
-				m_airWaits.erase( m_airWaits.begin() + w );
+			if( list[ w ].route.empty() )
+				list.erase( list.begin() + w );
 			else
 				++w;
 		}
 	}
 	else if( xfer->getXferMode() == XFER_LOAD )
-		m_airWaits.clear();
-
-}  // end xfer
+		list.clear();
+}
 
 // ------------------------------------------------------------------------------------------------
 /** Load post process */

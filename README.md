@@ -18,6 +18,7 @@ No EA game data is included in this repository — you need an existing Zero Hou
 
 - **Windows:** Download the free launcher from [zerohour.gg](https://zerohour.gg). It locates your Zero Hour install, backs up replaced files, verifies downloads against a signed manifest, and keeps both the game and itself up to date. *(Unsigned installer: Windows SmartScreen will ask once.)*
 - **macOS & Linux:** Ready-to-run builds (Mac `.app` and Linux AppImage, Steam Deck compatible) are on [zerohour.gg](https://zerohour.gg) and [GitHub Releases](https://github.com/olcayseygan/CnCGeneralsZH-Reforged/releases/latest). They find your Zero Hour install automatically without modifying it. See [docs/configuration.md](docs/configuration.md) for install discovery and disc/ISO extraction.
+  - If the [Linux launcher](https://zerohour.gg/download#linux) says `AppImages require FUSE to run`, drag the AppImage into a terminal, add a space followed by `--appimage-extract-and-run`, then press Enter. This starts the launcher without installing FUSE 2.
 - **Android:** Features a dedicated two-thumb touch UI, built-in updater, and wireless data transfer straight from the PC launcher.
 
 ## Highlights

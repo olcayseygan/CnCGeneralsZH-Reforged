@@ -74,7 +74,9 @@ static const char RAY_LIGHT_COMMON[] =
 	"    float4 LtPosition[" BLAST_LIGHT_SLOTS_TEXT "];\n"
 	"    float4 LtDiffuse[" BLAST_LIGHT_SLOTS_TEXT "];\n"
 	"    float4 LtAmbient[" BLAST_LIGHT_SLOTS_TEXT "];\n"
+	"    float4 LtCell;\n"				// the side of the pixel block one ray a light stands for, 2 to 8
 	"};\n"
+	"uint2 lt_block(int2 texel) { return uint2(texel) / (uint)LtCell.x; }\n"
 	"Texture2D<float> LtDepth : register(t0);\n"
 	"\n"
 	"float3 lt_world(int2 texel, float raw)\n"
@@ -142,9 +144,10 @@ static const char RAY_LIGHT_QUEUE_PROGRAM[] =
 	"    float3 here;\n"
 	"    if (!lt_lit_point(texel, here)) return;\n"
 	"    float3 from = here + lt_facing(texel, here) * LIGHT_OFFSET;\n"
-	"    int corner = (int)((id.y & 1) * 2 + (id.x & 1));\n"
+	"    uint side = (uint)LtCell.x;\n"
+	"    int corner = (int)((id.y % side) * side + (id.x % side));\n"
 	"    int count = (int)LtTuning.x;\n"
-	"    [loop] for (int i = corner; i < count; i += 4) {\n"
+	"    [loop] for (int i = corner; i < count; i += (int)(side * side)) {\n"
 	"        if (distance(LtPosition[i].xyz, here) >= LtPosition[i].w) continue;\n"
 	"        if (distance(LtPosition[i].xyz, from) <= LIGHT_CLEARANCE) continue;\n"
 	"        uint slot;\n"
@@ -182,7 +185,7 @@ static const char RAY_LIGHT_TRACE_PROGRAM[] =
 	"    float3 way = target - from;\n"
 	"    float span = length(way);\n"
 	"    bool stopped = ray_occluded(from, way / span, span - LIGHT_CLEARANCE);\n"
-	"    if (stopped) InterlockedOr(LtBlocked[uint2(texel) >> 1], 1u << i);\n"
+	"    if (stopped) InterlockedOr(LtBlocked[lt_block(texel)], 1u << i);\n"
 	"    if (LtTuning.y > 0.5) {\n"
 	"        uint tile = lt_tile(texel);\n"
 	"        InterlockedAdd(LtTiles[tile + 2], 1);\n"
@@ -206,7 +209,7 @@ static const char RAY_LIGHT_SHADE_PROGRAM[] =
 	"    float3 kept = float3(0.0, 0.0, 0.0);\n"
 	"    if (lt_lit_point(texel, here)) {\n"
 	"        float3 surface = lt_facing(texel, here);\n"
-	"        uint blocked = LtBlocked[uint2(texel) >> 1];\n"
+	"        uint blocked = LtBlocked[lt_block(texel)];\n"
 	"        int count = (int)LtTuning.x;\n"
 	"        [loop] for (int i = 0; i < count; ++i) {\n"
 	"            float3 light = lt_reaching(i, here, surface);\n"
@@ -445,7 +448,8 @@ bool DX11RayLightClass::Make(DX11BackendClass & backend, ID3D11Device * device, 
 		made = SUCCEEDED(device->CreateTexture2D(&description, NULL, &Texture))
 			&& SUCCEEDED(device->CreateUnorderedAccessView(Texture, NULL, &Write))
 			&& SUCCEEDED(device->CreateShaderResourceView(Texture, NULL, &Read));
-		// A bit a slot for each two by two quad: the lights a ray found something in front of.
+		// A bit a slot for each two by two quad: the lights a ray found something in front of.  A
+		// larger block (Traced Light Resolution below 1) uses the top left of it.
 		description.Width = (width + 1) / 2;
 		description.Height = (height + 1) / 2;
 		description.Format = DXGI_FORMAT_R32_UINT;
@@ -593,6 +597,7 @@ bool DX11BackendClass::Trace_Ray_Lights()
 	block.Tuning[1] = probing ? 1.0f : 0.0f;
 	block.Tuning[2] = static_cast<float>(tiles_x);
 	block.Tuning[3] = static_cast<float>(tiles_y);
+	block.Cell[0] = static_cast<float>(Direct3D11_Ray_Light_Cell());
 	for (unsigned slot = 0; slot < BlastLightCount; ++slot) {
 		memcpy(block.Position[slot], &BlastLights[slot][0], sizeof(float) * 4);
 		memcpy(block.Diffuse[slot], &BlastLights[slot][4], sizeof(float) * 4);

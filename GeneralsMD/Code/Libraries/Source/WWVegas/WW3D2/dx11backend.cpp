@@ -5341,6 +5341,34 @@ void Direct3D11_Set_Sun_Angle(float radians)
 {
 	RaySunAngle = (radians < 0.0f) ? 0.0f : (radians > RAY_SUN_ANGLE_LIMIT) ? RAY_SUN_ANGLE_LIMIT : radians;
 }
+
+static float TracedLightResolution = 1.0f;
+static const float TRACED_LIGHT_RESOLUTION_LEAST = 0.25f;
+static const unsigned RAY_LIGHT_CELL_LEAST = 2;		///< a quad, what the pass was written for
+static const unsigned RAY_LIGHT_CELL_MOST = 8;
+static const unsigned RAY_OCCLUSION_CELL_MOST = 4;	///< sixteen frames a turn, as AO_FRAMES folds
+
+void Direct3D11_Set_Traced_Light_Resolution(float share)
+{
+	TracedLightResolution = (share < TRACED_LIGHT_RESOLUTION_LEAST) ? TRACED_LIGHT_RESOLUTION_LEAST
+		: (share > 1.0f) ? 1.0f : share;
+}
+
+static unsigned traced_cell(float side_at_full, unsigned least, unsigned most)
+{
+	const unsigned side = static_cast<unsigned>(side_at_full / TracedLightResolution + 0.5f);
+	return (side < least) ? least : (side > most) ? most : side;
+}
+
+unsigned Direct3D11_Ray_Light_Cell()
+{
+	return traced_cell(static_cast<float>(RAY_LIGHT_CELL_LEAST), RAY_LIGHT_CELL_LEAST, RAY_LIGHT_CELL_MOST);
+}
+
+unsigned Direct3D11_Ray_Occlusion_Cell()
+{
+	return traced_cell(1.0f, 1, RAY_OCCLUSION_CELL_MOST);
+}
 // Rays stopped by a solid caster, the ground, a cut caster; rays the map alone would have stopped,
 // rays a caster stopped and the map would not have, and the other way round.  Then the probe's:
 // pixels, rays stopped by a solid caster, a cut caster, the ground, the map alone; the scene's grey

@@ -135,6 +135,7 @@ OPTION_INT_ACCESSORS( m_renderScale )
 OPTION_INT_ACCESSORS( m_upscaler )
 OPTION_INT_ACCESSORS( m_sharpening )
 OPTION_INT_ACCESSORS( m_sunSize )
+OPTION_INT_ACCESSORS( m_tracedLightResolution )
 OPTION_INT_ACCESSORS( m_graphicsApi )
 OPTION_INT_ACCESSORS( m_lowLatency )
 OPTION_INT_ACCESSORS( m_windowMode )
@@ -700,6 +701,14 @@ const OptionDef TheOptionCatalog[] =
 	{ "SunSize",										OPT_WND( "SliderSunSize" ), "GUI:SunSize",
 		OPTION_INT, APPLY_LIVE, 5, 50,
 		get_m_sunSize, set_m_sunSize },
+
+	// The Ray Traced level's point light rays and occlusion rays, in hundredths of the screen: at 100
+	// a light casts one ray for every two by two pixels and every half size pixel traces its occlusion
+	// each frame; at 50 a ray covers four by four and the occlusion's pixels take turns in fours; at 25
+	// eight by eight and sixteens.  The sun's own shadow is traced at every pixel whatever this says.
+	{ "TracedLightResolution",				OPT_WND( "SliderTracedLightResolution" ), "GUI:TracedLightResolution",
+		OPTION_INT, APPLY_LIVE, 25, 100,
+		get_m_tracedLightResolution, set_m_tracedLightResolution },
 
 	// Direct3D 11 or Direct3D 9, from the next start: the menu's -d3d9.  W3DDisplay::init reads it
 	// once, before the device is made; -d3d9 on the command line still wins for its run.

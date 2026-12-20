@@ -75,7 +75,7 @@ private:
 		float Half[4];
 		float ShroudRect[4];
 		float Tuning[4];				///< shroud held, probe on, frame number, history held
-		float Temporal[4];				///< world units a pixel spans per unit of eye distance, most frames folded
+		float Temporal[4];				///< world units a pixel spans per unit of eye distance, most frames folded, turn block side, this frame's turn
 	};
 
 	bool Refused;

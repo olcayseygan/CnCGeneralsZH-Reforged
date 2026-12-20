@@ -2528,6 +2528,7 @@ enum SliderReadoutKind
 	READOUT_ANISOTROPY,	///< samples, where 0 is whatever the card offers
 	READOUT_QUALITY,		///< the quality slider: the preset on its step, or how far along it is in percent
 	READOUT_TENTHS_DEGREE,	///< tenths of a degree, shown as degrees with one decimal
+	READOUT_HUNDREDTHS,		///< hundredths, shown as a number with two decimals
 };
 
 struct SliderReadout
@@ -2559,6 +2560,7 @@ static const SliderReadout TheSliderReadouts[] =
 	{ "OptionsMenu.wnd:SliderRenderScale",	"OptionsMenu.wnd:ValueRenderScale",				READOUT_PERCENT },
 	{ "OptionsMenu.wnd:SliderSharpening",	"OptionsMenu.wnd:ValueSharpening",				READOUT_PERCENT },
 	{ "OptionsMenu.wnd:SliderSunSize",		"OptionsMenu.wnd:ValueSunSize",						READOUT_TENTHS_DEGREE },
+	{ "OptionsMenu.wnd:SliderTracedLightResolution",	"OptionsMenu.wnd:ValueTracedLightResolution",	READOUT_HUNDREDTHS },
 };
 
 static const char *const TheTextureResolutionCaptions[] = { "GUI:Low", "GUI:Medium", "GUI:High" };
@@ -2589,6 +2591,10 @@ static void updateSliderReadouts( void )
 
 			case READOUT_TENTHS_DEGREE:
 				text.format( u"%d.%d\u00b0", position / 10, position % 10 );
+				break;
+
+			case READOUT_HUNDREDTHS:
+				text.format( u"%d.%02d", position / 100, position % 100 );
 				break;
 
 			case READOUT_ANISOTROPY:
@@ -2881,6 +2887,7 @@ namespace
 		{ "Upscaler", ROW_D3D11 },
 		{ "Sharpening", ROW_D3D11 },
 		{ "SunSize", ROW_D3D11 },
+		{ "TracedLightResolution", ROW_D3D11 },
 		{ "GraphicsApi", ROW_RESTART },
 		{ "LowLatency", ROW_D3D11 },
 		{ "HDTextures", ROW_RESTART | ROW_REFORGED },
@@ -2933,13 +2940,14 @@ namespace
 		{ "FullscreenScaling", "WindowMode", WINDOW_MODE_FULLSCREEN, FALSE, "GUI:OptionsReasonFullscreen" },
 		{ "EdgeScrollWindowed", "WindowMode", WINDOW_MODE_BORDERLESS, TRUE, NULL },
 		{ "SunSize", "ShadowQuality", SHADOW_QUALITY_RAY_TRACED, FALSE, "GUI:OptionsReasonRayTraced" },
+		{ "TracedLightResolution", "ShadowQuality", SHADOW_QUALITY_RAY_TRACED, FALSE, "GUI:OptionsReasonRayTraced" },
 	};
 
 	// the rows -d3d9 greys (OptionsMenuInit); Heat Haze is not one, EA's half of its box still draws there
 	const char *const TheDirect3D11OnlyRows[] = { "MapLight", "TeamGlow", "WaterFoam", "GroundMarks", "Firelight", "HemiAmbient",
 		"AmbientOcclusion", "InternalHdr", "Weather", "WaterSplashes", "Atmosphere", "StructureCollapse", "FoliageQuality",
 		"SunShafts", "TerrainRelief", "RenderScale", "Upscaler", "Sharpening", "SunSize",
-		"LowLatency" };
+		"LowLatency", "TracedLightResolution" };
 
 	// the merged lists' views and the models behind them, and the preset-driven models the slider still drives
 	const char *const TheMergedModels[] =

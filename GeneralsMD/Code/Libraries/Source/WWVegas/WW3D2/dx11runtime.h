@@ -87,6 +87,12 @@ unsigned Direct3D11_Render_Scale();
 // spreads with the gap to its caster.  0.04 until set; clamped to 0.2.
 void Direct3D11_Set_Sun_Angle(float radians);
 
+// The Traced Light Resolution option, a share of the screen from 0.25 to 1: the Ray Traced level's
+// point light rays go one a light to every two by two pixels at 1 and to every eight by eight at 0.25,
+// and its occlusion traces every half size pixel each frame at 1 and one in sixteen at 0.25, the
+// rest carried by its history.  1 until set.
+void Direct3D11_Set_Traced_Light_Resolution(float share);
+
 // The swap chain's buffers at a new resolution.  Nothing if they already are that size.
 bool Direct3D11_Resize(unsigned width, unsigned height);
 

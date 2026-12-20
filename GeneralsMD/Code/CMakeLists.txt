@@ -742,7 +742,8 @@ target_link_libraries(dx11texture PUBLIC dx11resource d3d9 d3d11 dxguid)
 # screen passes over it.  Depends on the device and on nothing else: it reads a
 # texture and writes a render target, and knows nothing about the state
 # translation the rest of the backend is.
-add_library(dx11post STATIC ${WW}/WW3D2/dx11post.cpp ${WW}/WW3D2/dx11dlss.cpp)
+add_library(dx11post STATIC ${WW}/WW3D2/dx11post.cpp ${WW}/WW3D2/dx11dlss.cpp
+  ${WW}/WW3D2/dx11framegen.cpp)
 set_target_properties(dx11post PROPERTIES CXX_STANDARD 17)
 target_include_directories(dx11post PUBLIC ${WW}/WW3D2)
 target_link_libraries(dx11post PUBLIC dx11device d3d11)

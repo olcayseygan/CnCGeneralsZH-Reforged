@@ -138,6 +138,7 @@ OPTION_INT_ACCESSORS( m_sunSize )
 OPTION_INT_ACCESSORS( m_tracedLightResolution )
 OPTION_INT_ACCESSORS( m_graphicsApi )
 OPTION_INT_ACCESSORS( m_lowLatency )
+OPTION_BOOL_ACCESSORS( m_frameGeneration )
 OPTION_INT_ACCESSORS( m_windowMode )
 OPTION_INT_ACCESSORS( m_fullscreenScaling )
 OPTION_INT_ACCESSORS( m_msaaLevel )
@@ -770,6 +771,14 @@ const OptionDef TheOptionCatalog[] =
 	{ "LowLatency",								OPT_WND( "ComboBoxLowLatency" ), "GUI:LowLatency",
 		OPTION_ENUM, APPLY_LIVE, 0, 2,
 		get_m_lowLatency, set_m_lowLatency },
+
+	// A picture between every two the world draws: this frame's world moved back half along the
+	// camera's motion vectors, with this frame's interface over it, presented before it.  With VSync
+	// each picture takes a refresh; without, the newer waits half the frames' spacing.  Units move
+	// in steps of the drawn frames, since the vectors carry the camera alone.  Read every pass.
+	{ "FrameGeneration",					OPT_WND( "CheckFrameGeneration" ), "GUI:FrameGeneration",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_m_frameGeneration, set_m_frameGeneration },
 
 	// A ceiling on the pictures a second, for a card that runs hot drawing hundreds of them (GitHub
 	// #149).  GameEngine::execute waits out the rest of each picture's time after the present; the
@@ -1815,6 +1824,7 @@ static const PhoneOptionRow ThePhoneOptionRows[] =
 	{ "FullscreenScaling", FALSE },
 	{ "VSync", FALSE },
 	{ "LowLatency", FALSE },
+	{ "FrameGeneration", FALSE },
 	{ "GraphicsApi", FALSE },
 };
 

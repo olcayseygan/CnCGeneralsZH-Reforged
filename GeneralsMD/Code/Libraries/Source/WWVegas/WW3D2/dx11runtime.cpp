@@ -31,6 +31,7 @@
 #include "dx11backend.h"
 #include "dx11device.h"
 #include "dx11dlss.h"
+#include "dx11framegen.h"
 #include "dx11latency.h"
 #include "dx11post.h"
 #include "dx11texture.h"
@@ -117,8 +118,25 @@ static bool DlssThisFrame = false;
 static const bool JitterSwitch = getenv("ZHR_JITTER") != NULL;
 static std::deque<std::string> DlssReports;	// said and not yet taken by the game's log
 static std::string DlssReportTaken;
-static bool DlssHanded = false;
-static bool DlssDrewLastFrame = false;	// the last finished world frame went through DLSS		// this frame's chain was given DLSS and its inputs
+static bool DlssHanded = false;			// this frame's chain was given DLSS and its inputs
+static bool DlssDrewLastFrame = false;	// the last finished world frame went through DLSS
+// Frame Generation: wanted (the option), this frame's world kept with its motion vectors, the
+// generated pictures shown since the last DX11 GPU line, and the real presents' spacing, which a
+// generated picture without vsync waits half of.
+static DX11FrameGenClass FrameGen;
+static bool FrameGenWanted = false;
+static ID3D11ShaderResourceView * FrameGenMotion = NULL;
+static unsigned FramesGenerated = 0;
+static LARGE_INTEGER LastRealPresent;
+static bool FrameGenKeepPending = false;
+// A generated picture waits at most this long for its real one: a frame slower than this is a hitch
+// and the next one should not wait on it.
+static const double FRAME_GEN_LONGEST_WAIT_MS = 25.0;
+static const double FRAME_GEN_SLEEP_MARGIN_MS = 1.0;
+static const unsigned FRAME_GEN_QUEUE_WAIT_MS = 100;
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
 static void hand_dlss_its_inputs();
 static void say_dlss(const std::string & line);
 static unsigned FrameNumber = 0;			// flips so far; frame n writes slot n % GPU_TIMING_SLOTS
@@ -392,6 +410,11 @@ const char * Direct3D11_Take_GPU_Report()
 	if (latency != NULL && length > 0 && (size_t)length < sizeof(line)) {
 		length += snprintf(line + length, sizeof(line) - length, " | %s", latency);
 	}
+	if (FrameGenWanted && length > 0 && (size_t)length < sizeof(line)) {
+		length += snprintf(line + length, sizeof(line) - length, " | generated %.1f/s",
+			FramesGenerated / seconds);
+	}
+	FramesGenerated = 0;
 	if (MotionProbe && length > 0 && (size_t)length < sizeof(line)) {
 		snprintf(line + length, sizeof(line) - length, " | %s", Backend.Motion_Report().c_str());
 	}
@@ -472,6 +495,8 @@ void Direct3D11_Release()
 	Dlss.Stop(Device.Get_Device());
 	DlssStartTried = false;
 	DlssThisFrame = false;
+	FrameGen.Release();
+	FrameGenMotion = NULL;
 	release_gpu_timing();
 	Post.Shutdown();
 	Device.Set_Scene_View(NULL);
@@ -1362,12 +1387,23 @@ void Direct3D11_Finish_Scene(bool world)
 			Backend.Scene_Motion();
 		}
 		hand_dlss_its_inputs();
+		if (world && FrameGenWanted) {
+			FrameGenMotion = Backend.Scene_Motion();
+		}
 		// -heathaze bends the finished world in its own target before the chain reads it.  With no
 		// splats set (the switch off) it returns before touching anything.
 		Post.Heat_Haze_Scene(Device.Get_Depth_Texture());
 	}
 	if (Active && Post.Run_Chain()) {
+		// A camera cut or a frame with no camera before it has nothing to go half way from.  The
+		// world itself is kept once the health bars are on it (Direct3D11_World_Overlays_Drawn).
+		if (FrameGenMotion != NULL && (!Backend.Motion_Has_History() || Backend.Motion_Is_Cut())) {
+			FrameGen.Forget();
+		}
+		FrameGenKeepPending = FrameGenMotion != NULL;
 		take_the_frame_to_the_screen();
+	} else if (world) {
+		FrameGenMotion = NULL;
 	}
 	if (DlssHanded && !Post.Drew_With_Dlss()) {
 		say_dlss("off this frame: " + Dlss.Reason() + ", EASU instead");
@@ -1630,6 +1666,28 @@ unsigned char * Direct3D11_Capture_Back_Buffer(unsigned & width, unsigned & heig
 		Device.Get_Context()->Unmap(staging, 0);
 	}
 
+	// ZHR_FRAMEGEN_PROBE: Frame Generation's picture of this moment goes on top of the finished frame
+	// in one screenshot twice as tall, for proving it in a running game.
+	static const bool frame_gen_probe = getenv("ZHR_FRAMEGEN_PROBE") != NULL;
+	if (pixels != NULL && frame_gen_probe && FrameGenMotion != NULL
+			&& FrameGen.Draw_Between(Device, FrameGenMotion)) {
+		Device.Get_Context()->CopyResource(staging, back_buffer);
+		FrameGen.Put_Back(Device);
+		Backend.Forget_Bindings();
+		if (SUCCEEDED(Device.Get_Context()->Map(staging, 0, D3D11_MAP_READ, 0, &mapped))) {
+			unsigned char * both = new unsigned char[pitch * height * 2];
+			for (unsigned row = 0; row < height; ++row) {
+				memcpy(both + row * pitch, (const unsigned char *)mapped.pData + row * mapped.RowPitch,
+					pitch);
+			}
+			memcpy(both + pitch * height, pixels, pitch * height);
+			Device.Get_Context()->Unmap(staging, 0);
+			delete [] pixels;
+			pixels = both;
+			height *= 2;
+		}
+	}
+
 	staging->Release();
 	back_buffer->Release();
 	return pixels;
@@ -1711,6 +1769,86 @@ void Direct3D11_Release_Frame_Copies()
 	}
 }
 
+// The generated picture goes to the screen and the finished frame back on the back buffer.  With
+// vsync each present takes its own refresh; without it the finished frame waits half of what this
+// frame took since the last real present.  Not half the spacing between real presents: that holds
+// the wait itself, which then grows until it equals the frame and the real rate halves for nothing.
+// The wait sleeps until the last millisecond and spins it.  Each present takes its own count of the
+// frame-latency waitable, or the queue fills past its two frames.
+static void show_generated_frame()
+{
+	LARGE_INTEGER shown;
+	QueryPerformanceCounter(&shown);
+	if (!Device.Present(VSyncRequested ? 1 : 0) && PresentFailure == S_OK) {
+		PresentFailure = Device.Last_Present_Result();
+	}
+	FrameGen.Put_Back(Device);
+	++FramesGenerated;
+	Device.Wait_For_Frame(FRAME_GEN_QUEUE_WAIT_MS);
+	if (VSyncRequested || LastRealPresent.QuadPart == 0) {
+		return;
+	}
+	const double half = elapsed_ms(LastRealPresent, shown) * 0.5;
+	const double wait_ms = (half < FRAME_GEN_LONGEST_WAIT_MS) ? half : FRAME_GEN_LONGEST_WAIT_MS;
+	LARGE_INTEGER now;
+	QueryPerformanceCounter(&now);
+	const double sleep_ms = wait_ms - elapsed_ms(shown, now) - FRAME_GEN_SLEEP_MARGIN_MS;
+	if (sleep_ms > 0.0) {
+		// Sleep(1) ends up to 2 ms late; a high resolution timer does not (GameEngine's render cap).
+		static HANDLE timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+			TIMER_ALL_ACCESS);
+		LARGE_INTEGER due;
+		due.QuadPart = -(LONGLONG)(sleep_ms * 10000.0);	// relative, in 100 ns
+		if (timer != NULL && SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE)) {
+			WaitForSingleObject(timer, INFINITE);
+		}
+	}
+	for (;;) {
+		QueryPerformanceCounter(&now);
+		if (elapsed_ms(shown, now) >= wait_ms) {
+			break;
+		}
+		YieldProcessor();
+	}
+}
+
+// The world with the health bars, names and chevrons that stand on it, before the interface:
+// Frame Generation's newer half.  Those overlays move with the ground on the picture between.
+void Direct3D11_World_Overlays_Drawn()
+{
+	if (!FrameGenKeepPending) {
+		return;
+	}
+	FrameGenKeepPending = false;
+	if (!FrameGen.Keep_World(Device)) {
+		FrameGenMotion = NULL;
+	}
+}
+
+static void note_real_present()
+{
+	LARGE_INTEGER now;
+	QueryPerformanceCounter(&now);
+	LastRealPresent = now;
+}
+
+const char * Direct3D11_Frame_Generation(bool on)
+{
+	if (on == FrameGenWanted) {
+		return NULL;
+	}
+	FrameGenWanted = on;
+	FrameGen.Forget();
+	FrameGenKeepPending = false;
+	if (!on) {
+		FrameGen.Release();	// three display size copies
+	} else if (Active) {
+		FrameGen.Create_Programs(Device.Get_Device());
+	}
+	return on ? "on: a picture between every two the scene draws, the interface from the newer"
+		: "off";
+}
+
 void Direct3D11_End_Scene(bool flip_frames)
 {
 	if (!Active || !flip_frames) {
@@ -1719,9 +1857,20 @@ void Direct3D11_End_Scene(bool flip_frames)
 	if (PresentRequested) {
 		Direct3D11_Finish_Frame();
 	}
+	const bool generated = PresentRequested && FrameGenMotion != NULL
+		&& FrameGen.Draw_Between(Device, FrameGenMotion);
+	if (FrameGenMotion == NULL) {
+		FrameGen.Forget();	// the pair has to be two frames running
+	}
+	FrameGenMotion = NULL;
 	end_frame();
 	Direct3D11_Latency_Mark_Frame_End();
+	if (generated) {
+		Backend.Forget_Bindings();
+		show_generated_frame();
+	}
 	if (PresentRequested) {
+		note_real_present();
 		Direct3D11_Latency_Mark_Present(false);
 		if (!Device.Present(VSyncRequested ? 1 : 0) && PresentFailure == S_OK) {
 			PresentFailure = Device.Last_Present_Result();

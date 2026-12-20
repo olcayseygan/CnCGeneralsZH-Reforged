@@ -614,6 +614,14 @@ enum
 // line for the log saying what the driver made of it, null when nothing changed.
 const char * Direct3D11_Low_Latency(int mode);
 
+// Frame Generation: a picture half way between every two world frames, presented before the newer,
+// with the newer frame's interface over it.  Handed in once a frame; a change comes back as one line
+// for the log, null when nothing changed.
+const char * Direct3D11_Frame_Generation(bool on);
+// The world's own overlays (health bars, names, chevrons) are drawn and the interface comes next:
+// where Frame Generation keeps the world.
+void Direct3D11_World_Overlays_Drawn();
+
 // The driver's sleep, once a pass at its very top, after the queue's wait and before the input is
 // read: where Reflex and Anti-Lag 2 hold the CPU back by as long as the GPU is behind.
 void Direct3D11_Latency_Sleep();

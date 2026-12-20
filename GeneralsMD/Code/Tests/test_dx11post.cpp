@@ -35,6 +35,7 @@
 
 #include "dx11device.h"
 #include "dx11dlss.h"
+#include "dx11framegen.h"
 #include "dx11post.h"
 #include "dx11runtime.h"
 
@@ -314,6 +315,129 @@ TEST(dx11post_no_chain_leaves_the_scene_on_the_swap_chain)
 	// NULL is the device's word for the swap chain, so an absent chain costs nothing at all: the
 	// scene is drawn where it has always been drawn.
 	CHECK(fixture.Get_Post().Scene_View() == NULL);
+}
+
+// The picture straight onto the swap chain's back buffer, as the chain's last pass leaves it.
+static bool write_back_buffer(DX11DeviceClass & device, const unsigned char * pixels)
+{
+	ID3D11Resource * back_buffer = NULL;
+	device.Get_Back_Buffer_View()->GetResource(&back_buffer);
+	if (back_buffer == NULL) {
+		return false;
+	}
+	device.Get_Context()->UpdateSubresource(back_buffer, 0, NULL, pixels,
+		SURFACE_SIZE * BYTES_A_PIXEL, 0);
+	back_buffer->Release();
+	return true;
+}
+
+// Columns first to last of every row at one level.
+static void fill_columns(unsigned char * pixels, unsigned first, unsigned last, unsigned char level)
+{
+	for (unsigned y = 0; y < SURFACE_SIZE; ++y) {
+		for (unsigned x = first; x <= last; ++x) {
+			set_pixel(pixels, x, y, level);
+		}
+	}
+}
+
+// A camera pan of ten pixels to the left moves a bar from column 20 to column 30.  The picture
+// between has it at 25, the interface square of the newer frame stays where it is, and the strip the
+// newer frame cannot reach at the right edge comes from the earlier one.  Put back, the finished
+// frame is the one that went in.
+TEST(dx11post_frame_generation_draws_the_world_half_way_with_the_newer_interface)
+{
+	DeviceFixture fixture;
+	if (!fixture.Create()) {
+		printf("skip: no Direct3D 11 device on this machine\n");
+		return;
+	}
+	DX11DeviceClass & device = fixture.Get_Device();
+	const unsigned char interface_level = 128;
+	const unsigned pixels_size = SURFACE_SIZE * SURFACE_SIZE * BYTES_A_PIXEL;
+	unsigned char * earlier = new unsigned char[pixels_size];
+	unsigned char * newer = new unsigned char[pixels_size];
+	unsigned char * finished = new unsigned char[pixels_size];
+	fill_flat(earlier, DARK_LEVEL);
+	fill_columns(earlier, 20, 23, LIGHT_LEVEL);
+	fill_columns(earlier, 56, 58, LIGHT_LEVEL);
+	fill_flat(newer, DARK_LEVEL);
+	fill_columns(newer, 30, 33, LIGHT_LEVEL);
+	memcpy(finished, newer, pixels_size);
+	for (unsigned y = 50; y <= 53; ++y) {
+		for (unsigned x = 5; x <= 8; ++x) {
+			set_pixel(finished, x, y, interface_level);
+		}
+	}
+
+	// Earlier position minus this one, in pixels, everywhere.
+	const float pan[2] = { -10.0f, 0.0f };
+	float * motion_texels = new float[SURFACE_SIZE * SURFACE_SIZE * 2];
+	for (unsigned index = 0; index < SURFACE_SIZE * SURFACE_SIZE; ++index) {
+		motion_texels[index * 2] = pan[0];
+		motion_texels[index * 2 + 1] = pan[1];
+	}
+	D3D11_TEXTURE2D_DESC description;
+	ZeroMemory(&description, sizeof(description));
+	description.Width = SURFACE_SIZE;
+	description.Height = SURFACE_SIZE;
+	description.MipLevels = 1;
+	description.ArraySize = 1;
+	description.Format = DXGI_FORMAT_R32G32_FLOAT;
+	description.SampleDesc.Count = 1;
+	description.Usage = D3D11_USAGE_DEFAULT;
+	description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	D3D11_SUBRESOURCE_DATA initial = { motion_texels, SURFACE_SIZE * 2 * sizeof(float), 0 };
+	ID3D11Texture2D * motion = NULL;
+	ID3D11ShaderResourceView * motion_view = NULL;
+	CHECK(SUCCEEDED(device.Get_Device()->CreateTexture2D(&description, &initial, &motion)));
+	CHECK(SUCCEEDED(device.Get_Device()->CreateShaderResourceView(motion, NULL, &motion_view)));
+
+	DX11FrameGenClass frame_gen;
+	CHECK(write_back_buffer(device, earlier));
+	CHECK(frame_gen.Keep_World(device));
+	CHECK(!frame_gen.Has_Pair());
+	CHECK(write_back_buffer(device, newer));
+	CHECK(frame_gen.Keep_World(device));
+	CHECK(frame_gen.Has_Pair());
+	CHECK(write_back_buffer(device, finished));
+	CHECK(frame_gen.Draw_Between(device, motion_view));
+
+	unsigned pitch = 0;
+	unsigned char * between = read_back_buffer(device, pitch);
+	CHECK(between != NULL);
+	if (between != NULL) {
+		const unsigned row = 10;
+		for (unsigned x = 0; x < 59; ++x) {
+			const bool bar = x >= 25 && x <= 28;
+			CHECK_EQ((int)(bar ? LIGHT_LEVEL : DARK_LEVEL), (int)pixel_level(between, pitch, x, row));
+		}
+		for (unsigned x = 61; x < SURFACE_SIZE; ++x) {
+			CHECK_EQ((int)LIGHT_LEVEL, (int)pixel_level(between, pitch, x, row));
+		}
+		CHECK_EQ((int)interface_level, (int)pixel_level(between, pitch, 6, 51));
+		CHECK_EQ((int)DARK_LEVEL, (int)pixel_level(between, pitch, 6, 49));
+		delete [] between;
+	}
+
+	frame_gen.Put_Back(device);
+	unsigned char * put_back = read_back_buffer(device, pitch);
+	CHECK(put_back != NULL);
+	if (put_back != NULL) {
+		CHECK_EQ(0u, differing_pixels(finished, put_back, pitch));
+		delete [] put_back;
+	}
+
+	frame_gen.Forget();
+	CHECK(!frame_gen.Has_Pair());
+	CHECK(!frame_gen.Draw_Between(device, motion_view));
+	frame_gen.Release();
+	motion_view->Release();
+	motion->Release();
+	delete [] motion_texels;
+	delete [] earlier;
+	delete [] newer;
+	delete [] finished;
 }
 
 TEST(dx11post_copy_gives_every_pixel_back_unchanged)

@@ -1438,6 +1438,11 @@ bool DX11PostProcessClass::Create_Target(Target & target, unsigned width, unsign
 		|| SUCCEEDED(device->CreateShaderResourceView(target.Texture, NULL, &target.Resource));
 }
 
+static unsigned bloom_side(unsigned screen_side)
+{
+	return (screen_side / BLOOM_DIVISOR) > 0 ? (screen_side / BLOOM_DIVISOR) : 1;
+}
+
 bool DX11PostProcessClass::Create_Targets(unsigned width, unsigned height, bool floating,
 	unsigned samples)
 {
@@ -1456,9 +1461,11 @@ bool DX11PostProcessClass::Create_Targets(unsigned width, unsigned height, bool 
 		}
 	}
 
-	// A window narrower than the divisor would ask for a zero wide texture, which is refused.
-	BloomWidth = (width / BLOOM_DIVISOR) > 0 ? (width / BLOOM_DIVISOR) : 1;
-	BloomHeight = (height / BLOOM_DIVISOR) > 0 ? (height / BLOOM_DIVISOR) : 1;
+	// A window narrower than the divisor would ask for a zero wide texture, which is refused.  The
+	// screen's size, not the scene's, so the glow and the clarity keep their width on the screen
+	// under a render scale.
+	BloomWidth = bloom_side(Device->Get_Width());
+	BloomHeight = bloom_side(Device->Get_Height());
 	if (floating) {
 		const unsigned bloom_target_count = sizeof(BloomTargets) / sizeof(BloomTargets[0]);
 		for (unsigned index = 0; index < bloom_target_count; ++index) {
@@ -1516,19 +1523,21 @@ unsigned DX11PostProcessClass::Scene_Samples() const
 bool DX11PostProcessClass::Ensure_Buffers()
 {
 	const unsigned samples = Scene_Samples();
-	if (!ShadersReady || Device == NULL || (ChainLength == 0 && samples == 1)) {
+	const bool scaled = Device != NULL && Device->Get_Render_Scale() != DX11DeviceClass::FULL_RENDER_SCALE;
+	if (!ShadersReady || Device == NULL || (ChainLength == 0 && samples == 1 && !scaled)) {
 		return false;
 	}
 
-	const unsigned width = Device->Get_Width();
-	const unsigned height = Device->Get_Height();
+	const unsigned width = Device->Get_Scene_Width();
+	const unsigned height = Device->Get_Scene_Height();
 	if (width == 0 || height == 0) {
 		return false;
 	}
 
 	const bool floating = Scene_Is_Float();
 	if (SceneTarget.View != NULL && Width == width && Height == height
-			&& TargetsAreFloat == floating && TargetSamples == samples) {
+			&& TargetsAreFloat == floating && TargetSamples == samples
+			&& BloomWidth == bloom_side(Device->Get_Width()) && BloomHeight == bloom_side(Device->Get_Height())) {
 		return true;
 	}
 
@@ -2637,8 +2646,8 @@ ID3D11ShaderResourceView * DX11PostProcessClass::Run_Bloom(ID3D11RenderTargetVie
 	pass.Source = scene;
 	pass.Extra = BloomTargets[source].Resource;
 	pass.Destination = destination;
-	pass.DestinationWidth = Width;
-	pass.DestinationHeight = Height;
+	pass.DestinationWidth = Destination_Width(destination);
+	pass.DestinationHeight = Destination_Height(destination);
 	pass.SourceWidth = Width;
 	pass.SourceHeight = Height;
 	pass.BlurX = 0.0f;
@@ -2685,8 +2694,8 @@ bool DX11PostProcessClass::Finish(const DX11PostEffect * effects, unsigned count
 			tone.Shader = InternalHdr ? ToneMapWideShader : ToneMapShader;
 			tone.Source = scene;
 			tone.Destination = bloom_destination;
-			tone.DestinationWidth = Width;
-			tone.DestinationHeight = Height;
+			tone.DestinationWidth = Destination_Width(bloom_destination);
+			tone.DestinationHeight = Destination_Height(bloom_destination);
 			tone.SourceWidth = Width;
 			tone.SourceHeight = Height;
 			Draw_Pass(tone);
@@ -2718,6 +2727,8 @@ bool DX11PostProcessClass::Finish(const DX11PostEffect * effects, unsigned count
 		pass.Occlusion = (effects[index] == DX11_POST_AO);
 		pass.Source = source;
 		pass.Destination = last ? back_buffer : ChainTargets[destination].View;
+		pass.DestinationWidth = Destination_Width(pass.Destination);
+		pass.DestinationHeight = Destination_Height(pass.Destination);
 		Draw_Pass(pass);
 		source = ChainTargets[destination].Resource;
 		destination = 1 - destination;
@@ -2729,6 +2740,8 @@ bool DX11PostProcessClass::Finish(const DX11PostEffect * effects, unsigned count
 		pass.Occlusion = false;
 		pass.Source = source;
 		pass.Destination = back_buffer;
+		pass.DestinationWidth = Device->Get_Width();
+		pass.DestinationHeight = Device->Get_Height();
 		Draw_Pass(pass);
 	}
 
@@ -2777,8 +2790,8 @@ bool DX11PostProcessClass::Copy_Through()
 	pass.Ungraded = true;
 	pass.Source = Scene_Source();
 	pass.Destination = back_buffer;
-	pass.DestinationWidth = Width;
-	pass.DestinationHeight = Height;
+	pass.DestinationWidth = Device->Get_Width();
+	pass.DestinationHeight = Device->Get_Height();
 	pass.SourceWidth = Width;
 	pass.SourceHeight = Height;
 	Draw_Pass(pass);
@@ -2950,13 +2963,25 @@ bool DX11PostProcessClass::Draw_Backdrop(unsigned x0, unsigned y0, unsigned x1, 
 	return true;
 }
 
+// A pass that writes the swap chain draws the whole screen, which is larger than the scene under a
+// render scale; the chain samples through linear coordinates, so that is the whole of the upscale.
+unsigned DX11PostProcessClass::Destination_Width(ID3D11RenderTargetView * destination) const
+{
+	return (destination == Device->Get_Back_Buffer_View()) ? Device->Get_Width() : Width;
+}
+
+unsigned DX11PostProcessClass::Destination_Height(ID3D11RenderTargetView * destination) const
+{
+	return (destination == Device->Get_Back_Buffer_View()) ? Device->Get_Height() : Height;
+}
+
 void DX11PostProcessClass::Describe()
 {
 	if (!ShadersReady) {
 		return;
 	}
 	const unsigned samples = Scene_Samples();
-	if (ChainLength == 0 && samples == 1) {
+	if (ChainLength == 0 && samples == 1 && Device->Get_Render_Scale() == DX11DeviceClass::FULL_RENDER_SCALE) {
 		strcpy(Diagnostic, "post-process off");
 		return;
 	}
@@ -2973,6 +2998,7 @@ void DX11PostProcessClass::Describe()
 		snprintf(multisampling, sizeof(multisampling), ", %ux multisampled without fxaa, sharpen softened",
 			samples);
 	}
-	snprintf(Diagnostic, sizeof(Diagnostic), "post-process %s over %ux%u, scene in %s%s", names.c_str(),
-		Width, Height, TargetsAreFloat ? "half floats" : "eight bits", multisampling);
+	snprintf(Diagnostic, sizeof(Diagnostic), "post-process %s over %ux%u (%u%% of the screen), scene in %s%s",
+		names.c_str(), Width, Height, Device->Get_Render_Scale(), TargetsAreFloat ? "half floats" : "eight bits",
+		multisampling);
 }

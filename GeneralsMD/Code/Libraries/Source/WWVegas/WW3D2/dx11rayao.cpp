@@ -636,7 +636,7 @@ ID3D11ShaderResourceView * DX11BackendClass::Trace_Ray_Occlusion(const float wor
 	float clip_from_world[16];
 	ao_multiply(SceneView, SceneProjection, clip_from_world);
 	ID3D11ShaderResourceView * traced = RayOcclusion.Trace(*this, Device->Get_Device(), context, depth,
-		Device->Get_Width(), Device->Get_Height(), world_from_clip, clip_from_world, SceneProjection[5], shroud, shroud_rect);
+		Device->Get_Scene_Width(), Device->Get_Scene_Height(), world_from_clip, clip_from_world, SceneProjection[5], shroud, shroud_rect);
 	RayGrid.Unbind(context);
 	// Taken, as Trace_Ray_Shadows takes RayCaptured: a frame whose caster pass does not run (a
 	// refused sun box, a filter's frame) must not trace the casters of the last one that did.

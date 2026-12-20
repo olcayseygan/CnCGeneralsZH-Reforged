@@ -1302,6 +1302,7 @@ GlobalData::GlobalData()
 	m_menuTransitionSpeed = 100;
 	m_textureFilterMode = 0;	// bilinear, as retail shipped it; anisotropic is the option's 2
 	m_anisotropyLevel = 0;		// whatever the card offers, capped at 16 in _Init_Filters
+	m_renderScale = 100;			// the world at the screen's own size
 
 	m_gridBuildPlacement = FALSE;
 	m_snapBuildToNeighbour = FALSE;

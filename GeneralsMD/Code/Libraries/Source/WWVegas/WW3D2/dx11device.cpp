@@ -94,11 +94,16 @@ DX11DeviceClass::DX11DeviceClass()
 	, SceneDepthSurface(NULL)
 	, SceneDepthView(NULL)
 	, SceneDepthTexture(NULL)
+	, ScreenDepthSurface(NULL)
+	, ScreenDepthView(NULL)
 	, FeatureLevel(D3D_FEATURE_LEVEL_11_0)
 	, RequestedSamples(1)
 	, SampleCount(1)
 	, Width(0)
 	, Height(0)
+	, RenderScalePercent(FULL_RENDER_SCALE)
+	, SceneWidth(0)
+	, SceneHeight(0)
 	, Software(false)
 	, DebugLayerRequested(false)
 	, DebugLayerPresent(false)
@@ -223,6 +228,7 @@ bool DX11DeviceClass::Create_Device(bool with_swap_chain, HWND window, unsigned 
 				ChainFlags = chain_choices[chain_index]->Flags;
 				Width = width;
 				Height = height;
+				Fit_Scene_Size();
 				if (!with_swap_chain) {
 					return true;
 				}
@@ -315,8 +321,9 @@ bool DX11DeviceClass::Create_Views()
 
 	D3D11_TEXTURE2D_DESC depth;
 	ZeroMemory(&depth, sizeof(depth));
-	depth.Width = Width;
-	depth.Height = Height;
+	Fit_Scene_Size();
+	depth.Width = SceneWidth;
+	depth.Height = SceneHeight;
 	depth.MipLevels = 1;
 	depth.ArraySize = 1;
 	depth.Format = DEPTH_STENCIL_FORMAT;
@@ -361,7 +368,20 @@ bool DX11DeviceClass::Create_Views()
 		}
 	}
 
-	Context->OMSetRenderTargets(1, &BackBufferView, DepthStencilView);
+	// The interface's depth, the back buffer's size, made only while the scene's is smaller.
+	if (SceneWidth != Width || SceneHeight != Height) {
+		depth.Width = Width;
+		depth.Height = Height;
+		depth.SampleDesc.Count = 1;
+		depth.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+		depth_view.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+		if (FAILED(Device->CreateTexture2D(&depth, NULL, &ScreenDepthSurface))
+			|| FAILED(Device->CreateDepthStencilView(ScreenDepthSurface, &depth_view, &ScreenDepthView))) {
+			return false;
+		}
+	}
+
+	Context->OMSetRenderTargets(1, &BackBufferView, Get_Screen_Depth_View());
 
 	D3D11_VIEWPORT viewport;
 	viewport.TopLeftX = 0.0f;
@@ -385,6 +405,8 @@ void DX11DeviceClass::Release_Views()
 	// Whoever lent it a scene view sized the texture behind it to the buffers that are about to go,
 	// so the loan ends here and the next frame asks for a new one.
 	SceneView = NULL;
+	release_interface(reinterpret_cast<IUnknown **>(&ScreenDepthView));
+	release_interface(reinterpret_cast<IUnknown **>(&ScreenDepthSurface));
 	release_interface(reinterpret_cast<IUnknown **>(&SceneDepthTexture));
 	release_interface(reinterpret_cast<IUnknown **>(&SceneDepthView));
 	release_interface(reinterpret_cast<IUnknown **>(&SceneDepthSurface));
@@ -415,6 +437,8 @@ void DX11DeviceClass::Release()
 	release_interface(reinterpret_cast<IUnknown **>(&Device));
 	Width = 0;
 	Height = 0;
+	SceneWidth = 0;
+	SceneHeight = 0;
 	Software = false;
 	Tearing = false;
 	ChainFlags = 0;
@@ -473,9 +497,39 @@ void DX11DeviceClass::Clear(float red, float green, float blue, float alpha, boo
 	const float colour[4] = { red, green, blue, alpha };
 	Context->ClearRenderTargetView(BackBufferView, colour);
 	if (clear_depth) {
-		Context->ClearDepthStencilView(DepthStencilView,
+		Context->ClearDepthStencilView(Get_Screen_Depth_View(),
 			D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
 	}
+}
+
+void DX11DeviceClass::Fit_Scene_Size()
+{
+	SceneWidth = Width * RenderScalePercent / FULL_RENDER_SCALE;
+	SceneHeight = Height * RenderScalePercent / FULL_RENDER_SCALE;
+	SceneWidth = (SceneWidth > 0) ? SceneWidth : 1;
+	SceneHeight = (SceneHeight > 0) ? SceneHeight : 1;
+}
+
+bool DX11DeviceClass::Set_Render_Scale(unsigned percent)
+{
+	percent = (percent < LEAST_RENDER_SCALE) ? LEAST_RENDER_SCALE : percent;
+	percent = (percent > FULL_RENDER_SCALE) ? FULL_RENDER_SCALE : percent;
+	if (percent == RenderScalePercent) {
+		return true;
+	}
+	RenderScalePercent = percent;
+	if (BackBufferView == NULL) {
+		Fit_Scene_Size();
+		return true;
+	}
+	// The back buffer stays; only the views beside it change size, so no ResizeBuffers.
+	Release_Views();
+	if (Create_Views()) {
+		return true;
+	}
+	RenderScalePercent = FULL_RENDER_SCALE;
+	Release_Views();
+	return Create_Views();
 }
 
 bool DX11DeviceClass::Present(unsigned present_interval)

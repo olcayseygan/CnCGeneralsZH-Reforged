@@ -548,7 +548,7 @@ std::string DX11RayLightClass::Probe_Report(ID3D11DeviceContext * context)
 bool DX11BackendClass::Ray_Lights_Pending() const
 {
 	return RayShadowsWanted && RayLights.Wanted() && BlastLightCount > 0 && Ray_Shade_Pending()
-		&& Device != NULL && Device->Get_Width() <= MAX_SIDE && Device->Get_Height() <= MAX_SIDE;
+		&& Device != NULL && Device->Get_Scene_Width() <= MAX_SIDE && Device->Get_Scene_Height() <= MAX_SIDE;
 }
 
 /* Once the opaque world but the batched trees is down and before the sun's rays shade it, so the
@@ -560,8 +560,8 @@ bool DX11BackendClass::Trace_Ray_Lights()
 		return false;
 	}
 	ID3D11DeviceContext * context = Device->Get_Context();
-	const unsigned width = Device->Get_Width();
-	const unsigned height = Device->Get_Height();
+	const unsigned width = Device->Get_Scene_Width();
+	const unsigned height = Device->Get_Scene_Height();
 	float world_from_clip[16];
 	if (!Scene_World_From_Clip(world_from_clip) || !RayLights.Make(*this, Device->Get_Device(), width, height)) {
 		return false;

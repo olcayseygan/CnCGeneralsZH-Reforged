@@ -79,6 +79,7 @@ static void drawFramerateBar(void);
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
 
+#include "GameClient/CommandXlat.h"	// FilterTypes, for the render scale's screen filters
 #include "GameClient/Drawable.h"
 #include "W3DDevice/GameClient/W3DSmoothMotion.h"
 #include "W3DDevice/GameClient/Module/W3DFractureDraw.h"
@@ -2696,6 +2697,14 @@ void W3DDisplay::draw( void )
 	}
 
 	followTextureFilter();
+	// The load screen draws its interface into the scene target, and the black and white view, the
+	// motion blur and the cross fade draw the world into a texture the screen's size whose depth no
+	// soft particle, water or hazard cloud reads: all of them keep the screen's size.
+	const Int viewFilter = TheTacticalView ? (Int)TheTacticalView->getViewFilterType() : (Int)FT_NULL_FILTER;
+	const Bool worldIntoFilter = viewFilter == FT_VIEW_BW_FILTER || viewFilter == FT_VIEW_MOTION_BLUR_FILTER
+		|| viewFilter == FT_VIEW_CROSSFADE;
+	Direct3D11_Set_Render_Scale( ( TheGlobalData->m_loadScreenRender || worldIntoFilter )
+		? 100 : (unsigned)TheGlobalData->m_renderScale );
 
 	updateAverageFPS();
 	if (TheGlobalData->isDynamicLODEnabled() && TheGameLogic->getShowDynamicLOD())

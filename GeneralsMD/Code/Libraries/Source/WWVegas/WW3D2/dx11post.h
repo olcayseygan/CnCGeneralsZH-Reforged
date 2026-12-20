@@ -450,6 +450,8 @@ private:
 		ID3D11ShaderResourceView * scene);
 	void Draw_Pass(const PassSetup & pass);
 	void Describe();
+	unsigned Destination_Width(ID3D11RenderTargetView * destination) const;
+	unsigned Destination_Height(ID3D11RenderTargetView * destination) const;
 
 	DX11DeviceClass * Device;
 	ID3D11VertexShader * VertexShader;

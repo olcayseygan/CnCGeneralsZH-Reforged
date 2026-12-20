@@ -77,6 +77,12 @@ void Direct3D11_Release();
 void Direct3D11_Set_Sample_Count(unsigned samples);
 unsigned Direct3D11_Sample_Count();
 
+// The share of the screen's width and height the world is drawn at, 50 to 100; the post chain
+// scales it up and the interface draws over it at full size.  Taken at the top of the next frame.
+// Render_Scale is what the device draws at, 100 with no device or when the chain refused.
+void Direct3D11_Set_Render_Scale(unsigned percent);
+unsigned Direct3D11_Render_Scale();
+
 // The swap chain's buffers at a new resolution.  Nothing if they already are that size.
 bool Direct3D11_Resize(unsigned width, unsigned height);
 

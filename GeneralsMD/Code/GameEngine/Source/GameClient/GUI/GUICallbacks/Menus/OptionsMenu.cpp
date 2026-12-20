@@ -2540,6 +2540,7 @@ static const SliderReadout TheSliderReadouts[] =
 	{ "OptionsMenu.wnd:SliderDragTolerance",	"OptionsMenu.wnd:ValueDragTolerance",			READOUT_NUMBER },
 	{ "OptionsMenu.wnd:SliderMenuTransitionSpeed",	"OptionsMenu.wnd:ValueMenuTransitionSpeed",	READOUT_PERCENT },
 	{ "OptionsMenu.wnd:SliderMinimapSize",	"OptionsMenu.wnd:ValueMinimapSize",				READOUT_PERCENT },
+	{ "OptionsMenu.wnd:SliderRenderScale",	"OptionsMenu.wnd:ValueRenderScale",				READOUT_PERCENT },
 };
 
 static const char *const TheTextureResolutionCaptions[] = { "GUI:Low", "GUI:Medium", "GUI:High" };
@@ -2854,6 +2855,7 @@ namespace
 		{ "PropShadows", ROW_NEXT_MAP },
 		{ "VolumetricSmoke", ROW_REFORGED },
 		{ "MSAA", ROW_RESTART },
+		{ "RenderScale", ROW_D3D11 },
 		{ "HDTextures", ROW_RESTART | ROW_REFORGED },
 		{ "DetailedModels", ROW_RESTART | ROW_REFORGED },
 		{ "FullDetailAtDistance", ROW_REFORGED },

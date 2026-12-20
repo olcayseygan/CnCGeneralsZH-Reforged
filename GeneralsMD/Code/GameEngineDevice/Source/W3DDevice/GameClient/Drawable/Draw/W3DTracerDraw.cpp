@@ -226,11 +226,15 @@ void W3DTracerDraw::setTracerParms(Real speed, Real length, Real width, const RG
 //-------------------------------------------------------------------------------------------------
 // The FX list's expiry is the flight rounded up to whole frames, up to a tick past the target, so the
 // round stops at this distance instead. Nothing saves it: a tracer loaded from a save never comes here.
+// It is called inside tick N and the first picture that can show the round reads N + 1, so the round
+// is born there; stamped N, every round first showed a tick out and a rifle shot only as smoke. A shot
+// shorter than the streak shortens the streak, so a point-blank round is still the Reforged one.
 //-------------------------------------------------------------------------------------------------
 void W3DTracerDraw::setTracerReach( Real distance )
 {
 	m_reach = distance;
-	m_bornFrame = TheGameLogic->getFrame();
+	m_length = MIN( m_length, distance );
+	m_bornFrame = TheGameLogic->getFrame() + 1;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -310,7 +314,7 @@ void W3DTracerDraw::createTracer( const Matrix3D &mtx )
 
 	// the smoke trail needs the reach the FX list gave at fire time, a forward speed and an expiry
 	const UnsignedInt expires = getDrawable()->getExpirationDate();
-	if( !TheGlobalData->m_classicGraphics && m_reach > m_length && m_speedInDistPerFrame > 0.0f && expires > m_bornFrame )
+	if( !TheGlobalData->m_classicGraphics && m_reach > 0.0f && m_speedInDistPerFrame > 0.0f && expires >= m_bornFrame )
 	{
 		if( !s_smokeTexture )
 			s_smokeTexture = makeSmokeTexture();
@@ -327,7 +331,7 @@ void W3DTracerDraw::createTracer( const Matrix3D &mtx )
 		m_smoke->Set_Points( TRACER_SMOKE_POINTS, points );
 		W3DDisplay::m_3DScene->Add_Render_Object( m_smoke );
 		s_flying.push_back( this );
-		m_flightFrames = ( m_reach - m_length ) / m_speedInDistPerFrame;
+		m_flightFrames = MAX( ( m_reach - m_length ) / m_speedInDistPerFrame, 1.0f );	// a point-blank head still shows a tick
 		m_wobblePhase = (Real)( getDrawable()->getID() % 97 ) * 0.37f;
 		// the strand outlives the round; the FX list's expiry is the flight rounded up, so never short of it
 		getDrawable()->setExpirationDate( expires + (UnsignedInt)( TRACER_SMOKE_LINGER * LOGICFRAMES_PER_SECOND + 0.5f ) + 1 );

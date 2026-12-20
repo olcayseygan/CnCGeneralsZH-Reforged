@@ -84,6 +84,7 @@ static void drawFramerateBar(void);
 #include "W3DDevice/GameClient/W3DSmoothMotion.h"
 #include "W3DDevice/GameClient/Module/W3DFractureDraw.h"
 #include "W3DDevice/GameClient/Module/W3DModelDraw.h"
+#include "W3DDevice/GameClient/Module/W3DTracerDraw.h"
 #include "GameLogic/Object.h"
 #include "GameClient/Keyboard.h"		// TheKeyboard; on Windows WinMain.h brought it too
 #include "Platform/SleepMilliseconds.h"
@@ -3089,6 +3090,9 @@ AGAIN:
 
 			// A fractured structure's fall and dust, seen or not, before any view draws it.
 			W3DFractureDraw::updateAll();
+
+			// The Reforged machine gun rounds and their smoke, seen or not, on every picture.
+			W3DTracerDraw::flyAll();
 
 			// Once a frame and before any view draws, so a script's blur or black and white filter
 			// does not cost the haze its levels and shroud the way pushing it from the default filter did.

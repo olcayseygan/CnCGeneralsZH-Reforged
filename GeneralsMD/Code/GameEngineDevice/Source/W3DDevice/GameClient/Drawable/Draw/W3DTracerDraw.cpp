@@ -31,6 +31,8 @@
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include <stdlib.h>
+#include <algorithm>
+#include <vector>
 
 #include "Common/GameEngine.h"
 #include "Common/GlobalData.h"
@@ -98,6 +100,11 @@ static const Real TRACER_SMOKE_WOBBLE			= 0.6f;		// sideways drift at the old en
 static const Int TRACER_SMOKE_POINTS			= 12;			// spread evenly from the old end to the head, 4 units apart at full length
 
 static TextureClass *s_smokeTexture = NULL;	// as s_tracerTexture, 16 KB for the process
+
+// Every tracer with a smoke trail, flown once a picture by flyAll: doDrawModule reaches only drawables
+// in view and only on a picture after a logic frame, so a round whose muzzle scrolled off screen froze.
+// A burst keeps a few dozen alive, so the removal's linear search costs nothing.
+static std::vector<W3DTracerDraw *> s_flying;
 
 // ponytail: made by the first glowing tracer and kept for the process (64x64, 16 KB), since bursts
 // come and go several times a second; a release at display shutdown if a leak report ever names it
@@ -192,7 +199,7 @@ W3DTracerDraw::W3DTracerDraw( Thing *thing, const ModuleData* moduleData ) : Dra
 	m_theTracer = NULL;
 	m_glow = NULL;
 	m_smoke = NULL;
-	m_fired = FALSE;
+	m_reach = 0.0f;
 	m_bornFrame = 0;
 	m_flightFrames = 0.0f;
 	m_wobblePhase = 0.0f;
@@ -208,16 +215,22 @@ void W3DTracerDraw::setTracerParms(Real speed, Real length, Real width, const RG
 	m_width = width;
 	m_color = color;
 	m_opacity = initialOpacity;
-	// the FX list calls this at fire time and stamps the flight as the expiry right after; nothing
-	// saves either, so a tracer loaded from a save never comes through here
-	m_fired = TRUE;
-	m_bornFrame = TheGameLogic->getFrame();
 	if( m_theTracer )
 	{
 		shapeTracer();
 		// these calls nuke the internal transform, so re-set it here
 		placeTracer( *getDrawable()->getTransformMatrix() );
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+// The FX list's expiry is the flight rounded up to whole frames, up to a tick past the target, so the
+// round stops at this distance instead. Nothing saves it: a tracer loaded from a save never comes here.
+//-------------------------------------------------------------------------------------------------
+void W3DTracerDraw::setTracerReach( Real distance )
+{
+	m_reach = distance;
+	m_bornFrame = TheGameLogic->getFrame();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -239,7 +252,18 @@ W3DTracerDraw::~W3DTracerDraw( void )
 	{
 		W3DDisplay::m_3DScene->Remove_Render_Object( m_smoke );
 		REF_PTR_RELEASE( m_smoke );
+		std::vector<W3DTracerDraw *>::iterator it = std::find( s_flying.begin(), s_flying.end(), this );
+		*it = s_flying.back();
+		s_flying.pop_back();
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
+void W3DTracerDraw::flyAll( void )
+{
+	for( size_t i = 0; i < s_flying.size(); ++i )
+		s_flying[ i ]->flyReforged();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -284,10 +308,9 @@ void W3DTracerDraw::createTracer( const Matrix3D &mtx )
 		shapeTracer();
 	}
 
-	// the smoke trail needs the flight time the FX list stamped as the expiry when it fired, and a
-	// forward speed
+	// the smoke trail needs the reach the FX list gave at fire time, a forward speed and an expiry
 	const UnsignedInt expires = getDrawable()->getExpirationDate();
-	if( !TheGlobalData->m_classicGraphics && m_fired && m_speedInDistPerFrame > 0.0f && expires > m_bornFrame )
+	if( !TheGlobalData->m_classicGraphics && m_reach > m_length && m_speedInDistPerFrame > 0.0f && expires > m_bornFrame )
 	{
 		if( !s_smokeTexture )
 			s_smokeTexture = makeSmokeTexture();
@@ -303,9 +326,10 @@ void W3DTracerDraw::createTracer( const Matrix3D &mtx )
 			points[ i ].Set( (Real)i, 0.0f, 0.0f );
 		m_smoke->Set_Points( TRACER_SMOKE_POINTS, points );
 		W3DDisplay::m_3DScene->Add_Render_Object( m_smoke );
-		m_flightFrames = (Real)( expires - m_bornFrame );
+		s_flying.push_back( this );
+		m_flightFrames = ( m_reach - m_length ) / m_speedInDistPerFrame;
 		m_wobblePhase = (Real)( getDrawable()->getID() % 97 ) * 0.37f;
-		// the strand outlives the round; the head is hidden at the old expiry
+		// the strand outlives the round; the FX list's expiry is the flight rounded up, so never short of it
 		getDrawable()->setExpirationDate( expires + (UnsignedInt)( TRACER_SMOKE_LINGER * LOGICFRAMES_PER_SECOND + 0.5f ) + 1 );
 		m_theTracer->Re_Color( m_color.red * TRACER_CORE_TINT.X, m_color.green * TRACER_CORE_TINT.Y, m_color.blue * TRACER_CORE_TINT.Z );
 	}
@@ -320,8 +344,7 @@ void W3DTracerDraw::createTracer( const Matrix3D &mtx )
 void W3DTracerDraw::flyReforged( void )
 {
 	const Real age = MAX( (Real)TheGameLogic->getFrame() - (Real)m_bornFrame + WWMath::Clamp( GameEngine_logicTickFraction(), 0.0f, 1.0f ), 0.0f );
-	const Real reach = m_length + m_speedInDistPerFrame * m_flightFrames;
-	const Real head = MIN( m_length + m_speedInDistPerFrame * age, reach );
+	const Real head = MIN( m_length + m_speedInDistPerFrame * age, m_reach );
 	const Real core = m_length * TRACER_CORE_SHARE;
 
 	// the head: EA's box and its halo, cut to the front of the streak, gone when the round lands
@@ -435,18 +458,6 @@ void W3DTracerDraw::doDrawModule(const Matrix3D* transformMtx)
 		placeTracer( pos );
 	}
 
-}
-
-//-------------------------------------------------------------------------------------------------
-/** W3DDisplay::draw comes here for every drawable on every picture while smooth motion is on, with no
-	* view cull; doDrawModule only for drawables in view and only on a picture after a logic frame. So a
-	* round whose muzzle scrolled off screen, or a -recordfps picture between two ticks, still flies and
-	* its smoke still fades. */
-//-------------------------------------------------------------------------------------------------
-void W3DTracerDraw::smoothMotionApply( Real /*alpha*/ )
-{
-	if( m_smoke )
-		flyReforged();
 }
 
 // ------------------------------------------------------------------------------------------------

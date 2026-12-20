@@ -234,6 +234,7 @@ GROUP_LAYOUT = [
             slider("SunSize", "LabelSunSize", "SliderSunSize", "ValueSunSize"),
             slider("TracedLightResolution", "LabelTracedLightResolution", "SliderTracedLightResolution", "ValueTracedLightResolution"),
             slider("LightBounces", "LabelLightBounces", "SliderLightBounces", "ValueLightBounces"),
+            check("RayDenoiser", "CheckRayDenoiser"),
             check("CastShadows", "Check3DShadows"),
             combo("TextureFiltering", "LabelTextureFiltering", "ComboBoxTextureFiltering", MORE),
             check("CloudShadows", "CheckCloudShadows", MORE)]),
@@ -464,6 +465,8 @@ NEW_VIEWS = [
     ("LABEL", "LabelLightBounces", "GUI:LightBounces"),
     ("SLIDER", "SliderLightBounces", None),
     ("VALUE", "ValueLightBounces", None),
+    # the catalog's RayDenoiser row, the bounce light's edge filter (2026-12-20)
+    ("CHECK", "CheckRayDenoiser", "GUI:RayDenoiser"),
     ("LABEL", "LabelGraphicsApi", "GUI:GraphicsApi"),
     ("COMBO", "ComboBoxGraphicsApi", None),
     # the catalog's LowLatency row, Reflex or Anti-Lag 2 (2026-12-20)
@@ -1075,8 +1078,8 @@ def selfcheck():
     # Tree Canopy Lighting and Leaf Lighting (2026-12-18), less the two 45 degree snap boxes that Ctrl
     # replaced (GitHub #292, #300), the four foliage boxes as one Foliage Quality (2026-12-19) and
     # Render Scale, Upscaler, Sharpening, Sun Size and Graphics API (2026-12-20)
-    if len(stems) != 121:
-        problems.append("%d settings on the screen, expected 121" % len(stems))
+    if len(stems) != 122:
+        problems.append("%d settings on the screen, expected 122" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

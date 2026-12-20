@@ -140,6 +140,7 @@ OPTION_INT_ACCESSORS( m_lightBounces )
 OPTION_INT_ACCESSORS( m_graphicsApi )
 OPTION_INT_ACCESSORS( m_lowLatency )
 OPTION_BOOL_ACCESSORS( m_frameGeneration )
+OPTION_BOOL_ACCESSORS( m_rayDenoiser )
 OPTION_INT_ACCESSORS( m_windowMode )
 OPTION_INT_ACCESSORS( m_fullscreenScaling )
 OPTION_INT_ACCESSORS( m_msaaLevel )
@@ -718,6 +719,12 @@ const OptionDef TheOptionCatalog[] =
 	{ "LightBounces",								OPT_WND( "SliderLightBounces" ), "GUI:LightBounces",
 		OPTION_INT, APPLY_LIVE, 0, 8,
 		get_m_lightBounces, set_m_lightBounces },
+
+	// The bounce light filtered three times across what the depth says is one surface, and spread
+	// to the full screen by depth instead of bilinear (dx11raybounce.cpp).  Nothing without bounces.
+	{ "RayDenoiser",								OPT_WND( "CheckRayDenoiser" ), "GUI:RayDenoiser",
+		OPTION_BOOL, APPLY_LIVE, 0, 1,
+		get_m_rayDenoiser, set_m_rayDenoiser },
 
 	// Direct3D 11 or Direct3D 9, from the next start: the menu's -d3d9.  W3DDisplay::init reads it
 	// once, before the device is made; -d3d9 on the command line still wins for its run.

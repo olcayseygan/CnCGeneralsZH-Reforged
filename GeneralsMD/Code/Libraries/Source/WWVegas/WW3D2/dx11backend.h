@@ -525,6 +525,7 @@ public:
 	// before the batched trees, the opaque scene takes the light its surfaces throw on each other.  True
 	// when it bound targets of its own.
 	void Set_Light_Bounces(unsigned bounces) { RayBounces.Set_Bounces(bounces); }
+	void Set_Ray_Denoiser(bool on) { RayBounces.Set_Denoise(on); }
 	bool Trace_Ray_Bounces();
 
 	// The two draws.  Both resolve the shadow state into a pipeline first, and both return false

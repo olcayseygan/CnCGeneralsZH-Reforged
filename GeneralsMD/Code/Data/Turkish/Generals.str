@@ -15230,6 +15230,10 @@ GUI:LightBounces
 "Işık Sekmesi"
 END
 
+GUI:RayDenoiser
+"Gürültü Süzgeci"
+END
+
 GUI:GraphicsApi
 "Grafik API"
 END
@@ -23077,6 +23081,10 @@ END
 
 OPTIONTIP:LightBounces
 "Yalnızca Işın İzlemeli gölgeler için: bir yüzeye vuran güneş ışığının başka bir yüzeye sekmesi. 1'de güneş alan bir duvar rengini yanındaki zemine verir, binanın altındaki gölge biraz aydınlanır; her adım ışığın bir köşe daha dönmesine izin verir. 0 kapalıdır. Her adım ekran kartına biraz daha yük bindirir; 3'ten sonra resim pek değişmez."
+END
+
+OPTIONTIP:RayDenoiser
+"Yalnızca Işık Sekmesi için: seken ışığın kumlanmasını her yüzeyin üstünde yumuşatır, komşu yüzeye taşırmaz ve birimlerin, duvarların kenarına bulaştırmaz. Ekran kartına biraz daha yük bindirir. Işık Sekmesi 0 iken hiçbir şey değişmez."
 END
 
 OPTIONTIP:TracedLightResolution

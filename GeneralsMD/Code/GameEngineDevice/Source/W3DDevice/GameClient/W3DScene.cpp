@@ -1371,6 +1371,9 @@ void RTS3DScene::Flush(RenderInfoClass & rinfo)
 		Direct3D11_Ray_Traced_Lights();
 	if (raysBeforeTrees)
 		Direct3D11_Ray_Traced_Shadows();
+	// Light Bounces reads the screen's colours with their sun shadows in, and stays off the trees too.
+	if (raysBeforeTrees)
+		Direct3D11_Ray_Traced_Bounces();
 
 	// Draw the trees last so they alpha blend onto everything correctly.
 	DoTrees(rinfo, !raysBeforeTrees);

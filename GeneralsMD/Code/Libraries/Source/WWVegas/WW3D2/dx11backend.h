@@ -54,6 +54,7 @@
 #include "dx11raygrid.h"
 #include "dx11rayao.h"
 #include "dx11raylights.h"
+#include "dx11raybounce.h"
 #include "dx11motion.h"
 
 #include <d3d11_1.h>
@@ -520,6 +521,11 @@ public:
 	bool Trace_Ray_Lights();
 	std::string Ray_Light_Probe_Report() { return (Device != NULL) ? RayLights.Probe_Report(Device->Get_Context()) : std::string(); }
 	bool Ray_Lights_Probing() const { return RayShadowsWanted && RayLights.Probing(); }
+	// The Light Bounces option at the Ray Traced level (dx11raybounce.cpp): after Trace_Ray_Shadows and
+	// before the batched trees, the opaque scene takes the light its surfaces throw on each other.  True
+	// when it bound targets of its own.
+	void Set_Light_Bounces(unsigned bounces) { RayBounces.Set_Bounces(bounces); }
+	bool Trace_Ray_Bounces();
 
 	// The two draws.  Both resolve the shadow state into a pipeline first, and both return false
 	// when some part of that state has no D3D11 answer, which leaves the draw undone rather than
@@ -950,6 +956,7 @@ private:
 	DX11RayGridClass RayGrid;
 	DX11RayOcclusionClass RayOcclusion;	///< Trace_Ray_Occlusion's programs and textures
 	DX11RayLightClass RayLights;		///< Trace_Ray_Lights' programs and textures
+	DX11RayBounceClass RayBounces;		///< Trace_Ray_Bounces' programs and textures
 
 	// Set_Scene_View's matrix, and whether it has been set; and the projection held when it was,
 	// which is the scene camera's own (Set_Scene_View follows the camera's Apply), jittered as the

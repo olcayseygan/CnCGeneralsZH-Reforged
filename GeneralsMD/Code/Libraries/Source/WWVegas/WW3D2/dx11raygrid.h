@@ -34,6 +34,9 @@ public:
 	// alpha test.  ray_hits_casters and ray_hits_ground are its two halves.  It reads t16 to t23
 	// and b1, which Bind sets on the compute stage.
 	static std::string Trace_Program();
+	// Trace_Program and ray_first_hit(origin, direction, reach, out hit, out normal): the nearest
+	// caster or ground, its distance in world units and its world normal facing the ray.
+	static std::string First_Hit_Program();
 
 	// Bins the pass's triangles: the backend's stream-out buffer read as float4 corners, three a
 	// triangle, the fourth float the pass's stamp.  Made on first use; a refusal leaves it off for

@@ -3340,6 +3340,74 @@ TEST(dx11backend_the_ray_grid_finds_a_triangle_from_any_side)
 	}
 	context->Unmap(staging, 0);
 
+	// The nearest hit the bounce light walks: the same rays, its distance (-1 for none, 0 where only
+	// a hit is asked for) and its normal against the ray, which has to face back along it.
+	const float first_at[] = { 0.525f, -1.0f, 0.9f, -1.0f, 0.4f, -1.0f, 5.0f, -1.0f, 0.0f, -1.0f, 0.0f };
+	CHECK_EQ(sizeof(first_at) / sizeof(first_at[0]), ray_count);
+	description.ByteWidth = ray_count * 2 * sizeof(float);
+	description.Usage = D3D11_USAGE_DEFAULT;
+	description.BindFlags = D3D11_BIND_UNORDERED_ACCESS;
+	description.CPUAccessFlags = 0;
+	ID3D11Buffer * first_buffer = NULL;
+	CHECK(SUCCEEDED(d3d->CreateBuffer(&description, NULL, &first_buffer)));
+	write.Format = DXGI_FORMAT_R32G32_FLOAT;
+	ID3D11UnorderedAccessView * first_view = NULL;
+	CHECK(SUCCEEDED(d3d->CreateUnorderedAccessView(first_buffer, &write, &first_view)));
+	const std::string first_source = DX11RayGridClass::First_Hit_Program()
+		+ "Buffer<float4> Rays : register(t0);\n"
+		  "RWBuffer<float2> Results : register(u0);\n"
+		  "[numthreads(16, 1, 1)]\n"
+		  "void main(uint3 id : SV_DispatchThreadID)\n"
+		  "{\n"
+		  "    uint count;\n"
+		  "    Rays.GetDimensions(count);\n"
+		  "    if (id.x * 2 >= count) return;\n"
+		  "    float4 from = Rays[id.x * 2];\n"
+		  "    float3 way = normalize(Rays[id.x * 2 + 1].xyz);\n"
+		  "    float hit;\n"
+		  "    float3 normal;\n"
+		  "    bool found = ray_first_hit(from.xyz, way, from.w, hit, normal);\n"
+		  "    Results[id.x] = found ? float2(hit, dot(normal, way)) : float2(-1.0, 0.0);\n"
+		  "}\n";
+	ID3D11ComputeShader * first_program = NULL;
+	CHECK(backend.Compile_Program(first_source, "raygrid first hit test", "cs_5_0", code)
+		&& SUCCEEDED(d3d->CreateComputeShader(&code[0], code.size(), NULL, &first_program)));
+	grid.Bind(context, NULL, no_ground);
+	context->CSSetShaderResources(0, 1, &ray_view);
+	context->CSSetUnorderedAccessViews(0, 1, &first_view, NULL);
+	context->CSSetShader(first_program, NULL, 0);
+	context->Dispatch(1, 1, 1);
+	context->CSSetShaderResources(0, 1, &no_read);
+	context->CSSetUnorderedAccessViews(0, 1, &no_write, NULL);
+	grid.Unbind(context);
+	description.Usage = D3D11_USAGE_STAGING;
+	description.BindFlags = 0;
+	description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+	ID3D11Buffer * first_staging = NULL;
+	CHECK(SUCCEEDED(d3d->CreateBuffer(&description, NULL, &first_staging)));
+	context->CopyResource(first_staging, first_buffer);
+	CHECK(SUCCEEDED(context->Map(first_staging, 0, D3D11_MAP_READ, 0, &mapped)));
+	const float * firsts = static_cast<const float *>(mapped.pData);
+	for (unsigned index = 0; index < ray_count; ++index) {
+		const float at = firsts[index * 2];
+		const float facing = firsts[index * 2 + 1];
+		if ((at >= 0.0f) != (rays[index].Hit == 1) || (first_at[index] > 0.0f && fabsf(at - first_at[index]) > 0.002f)) {
+			printf("  first hit %u: at %.4f facing %.3f, expected %.4f\n", index, at, facing, first_at[index]);
+		}
+		CHECK_EQ(at >= 0.0f, rays[index].Hit == 1);
+		if (first_at[index] > 0.0f) {
+			CHECK_NEAR(at, first_at[index], 0.002f);
+		}
+		if (at >= 0.0f) {
+			CHECK(facing < 0.0f);
+		}
+	}
+	context->Unmap(first_staging, 0);
+	first_staging->Release();
+	first_program->Release();
+	first_view->Release();
+	first_buffer->Release();
+
 	staging->Release();
 	program->Release();
 	result_view->Release();

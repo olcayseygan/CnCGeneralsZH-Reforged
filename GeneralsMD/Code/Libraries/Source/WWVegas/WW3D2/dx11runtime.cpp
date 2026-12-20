@@ -1188,6 +1188,18 @@ void Direct3D11_Ray_Traced_Lights()
 	}
 }
 
+void Direct3D11_Ray_Traced_Bounces()
+{
+	if (Active && Backend.Trace_Ray_Bounces()) {
+		Backend.Resume_Scene();
+	}
+}
+
+void Direct3D11_Set_Light_Bounces(int bounces)
+{
+	Backend.Set_Light_Bounces(bounces > 0 ? static_cast<unsigned>(bounces) : 0u);
+}
+
 void Direct3D11_Ray_Traced_Shadows()
 {
 	if (Active && Backend.Trace_Ray_Shadows()) {

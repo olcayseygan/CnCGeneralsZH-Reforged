@@ -15167,7 +15167,7 @@ GUI:TextureFilter2
 END
 
 TOOLTIP:TextureFilter
-"Kameradan uzaklaşan kaplamaların nasıl örneklendiği. Bilineer, oyunun çıkış ayarıdır ve uzaktaki zemini titretir; anizotropik onu keskin tutar. Oyun bir sonraki açılışında uygulanır."
+"Kameradan uzaklaşan kaplamaların nasıl örneklendiği. Bilineer, oyunun çıkış ayarıdır ve uzaktaki zemini titretir; anizotropik onu keskin tutar."
 END
 
 GUI:Anisotropy
@@ -15175,7 +15175,7 @@ GUI:Anisotropy
 END
 
 TOOLTIP:Anisotropy
-"Anizotropik filtrelemenin alabileceği örnek sayısı. Otomatik, en çok 16 olmak üzere kararı ekran kartına bırakır. Yalnızca kaplama filtreleme anizotropik olduğunda kullanılır. Oyun bir sonraki açılışında uygulanır."
+"Anizotropik filtrelemenin alabileceği örnek sayısı. Otomatik, en çok 16 olmak üzere kararı ekran kartına bırakır. Yalnızca kaplama filtreleme anizotropik olduğunda kullanılır."
 END
 
 GUI:AnisotropyCardMaximum

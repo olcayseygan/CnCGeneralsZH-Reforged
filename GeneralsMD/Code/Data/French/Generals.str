@@ -15962,7 +15962,7 @@ GUI:TextureFilter2
 END
 
 TOOLTIP:TextureFilter
-"La façon dont les textures sont échantillonnées à mesure qu'elles s'éloignent de la caméra. Bilinéaire est le réglage d'origine et fait scintiller le sol au loin ; anisotrope le garde net. S'applique au prochain lancement du jeu."
+"La façon dont les textures sont échantillonnées à mesure qu'elles s'éloignent de la caméra. Bilinéaire est le réglage d'origine et fait scintiller le sol au loin ; anisotrope le garde net."
 END
 
 GUI:Anisotropy
@@ -15970,7 +15970,7 @@ GUI:Anisotropy
 END
 
 TOOLTIP:Anisotropy
-"Le nombre d'échantillons que le filtrage anisotrope peut prendre. Auto laisse la carte graphique décider, jusqu'à 16. Utilisé seulement quand le filtrage des textures est anisotrope. S'applique au prochain lancement du jeu."
+"Le nombre d'échantillons que le filtrage anisotrope peut prendre. Auto laisse la carte graphique décider, jusqu'à 16. Utilisé seulement quand le filtrage des textures est anisotrope."
 END
 
 GUI:AnisotropyCardMaximum

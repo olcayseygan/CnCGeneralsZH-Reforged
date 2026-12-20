@@ -651,19 +651,19 @@ const OptionDef TheOptionCatalog[] =
 
 	// 0 bilinear, 1 trilinear, 2 anisotropic. Retail shipped bilinear with point mip selection,
 	// which is a 2003 fill-rate budget and is why distant ground shimmers; 0 is the default, and 2 is
-	// what the presets from Medium up fill in. The filter table is built when the device is made, and W3DDisplay::init is the only place
-	// that hands this value to WW3D2 - a reset from the display page does not push it again - so it
-	// waits for the next launch.  A combo box on the Graphics page; stored as the same decimal the
-	// hand-edited key always was.
+	// what the presets from Medium up fill in. WW3D2 cannot see GlobalData, so W3DDisplay::draw
+	// compares this with the mode it last pushed and rebuilds the filter table when they differ
+	// (followTextureFilter): a change shows on the next picture.  A combo box on the Graphics page;
+	// stored as the same decimal the hand-edited key always was.
 	{ "TextureFilter",						OPT_WND( "ComboBoxTextureFilter" ), "GUI:TextureFilter",
-		OPTION_ENUM, APPLY_RESTART, 0, TEXTURE_FILTER_MODE_COUNT - 1,
+		OPTION_ENUM, APPLY_LIVE, 0, TEXTURE_FILTER_MODE_COUNT - 1,
 		get_m_textureFilterMode, set_m_textureFilterMode },
 
 	// Samples anisotropic filtering may take. 0 means whatever the card offers, capped at 16, and
 	// asking for more than the card has still gets you the card's answer. Only read when the filter
-	// above is anisotropic.  The slider beside the filter box; pushed in by W3DDisplay::init with it.
+	// above is anisotropic.  The slider beside the filter box; followed with it.
 	{ "Anisotropy",								OPT_WND( "SliderAnisotropy" ), "GUI:Anisotropy",
-		OPTION_INT, APPLY_RESTART, 0, 16,
+		OPTION_INT, APPLY_LIVE, 0, 16,
 		get_m_anisotropyLevel, set_m_anisotropyLevel },
 
 	// Five rows used to sit here: the placement range ring, workers returning to supply, detailed

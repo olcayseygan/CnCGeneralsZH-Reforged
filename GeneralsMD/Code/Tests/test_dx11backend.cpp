@@ -3187,6 +3187,20 @@ TEST(dx11backend_the_light_bounce_programs_compile)
 	bounces.Release();
 }
 
+// A refused depth of field program leaves the option silently doing nothing.
+TEST(dx11backend_the_depth_of_field_program_compiles)
+{
+	DX11DeviceClass device;
+	CHECK(device.Create_Offscreen());
+	DX11BackendClass backend;
+	CHECK(backend.Initialise(&device));
+	DX11PostProcessClass post;
+	CHECK(post.Initialise(&device));
+	std::vector<unsigned char> bytecode;
+	CHECK(backend.Compile_Pixel_Program(post.Depth_Of_Field_Program_Source(), "dx11dof", bytecode));
+	CHECK(!bytecode.empty());
+}
+
 TEST(dx11backend_the_ray_grid_finds_a_triangle_from_any_side)
 {
 	DX11DeviceClass device;

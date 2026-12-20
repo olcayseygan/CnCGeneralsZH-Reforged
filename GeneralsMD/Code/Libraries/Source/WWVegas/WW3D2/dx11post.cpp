@@ -170,6 +170,33 @@ int DX11Post_Upscaler()
 	return UpscaleMode;
 }
 
+// The depth of field's mode, set by the game every frame, and the depth's way back to eye distance,
+// set by the runtime every finished scene.  The blur sizes are pixels at 1080 lines, grown with the
+// scene's height.
+static int DepthOfFieldMode = DX11_DEPTH_OF_FIELD_OFF;
+static float EyeFromDepth[2] = { 0.0f, 0.0f };
+static const float DEPTH_OF_FIELD_LINES = 1080.0f;
+static const float LENS_BLUR = 14.0f;			///< pixels for a pixel twice the focus's distance or at half of it
+static const float LENS_BLUR_MOST = 10.0f;
+static const float TILT_BLUR_MOST = 5.0f;
+static const float TILT_BAND_FROM = 0.25f;		///< the share of the screen's height from its middle that stays sharp
+
+void DX11Post_Set_Depth_Of_Field(int mode)
+{
+	DepthOfFieldMode = mode;
+}
+
+int DX11Post_Depth_Of_Field()
+{
+	return DepthOfFieldMode;
+}
+
+void DX11Post_Set_Eye_From_Depth(float scale, float offset)
+{
+	EyeFromDepth[0] = scale;
+	EyeFromDepth[1] = offset;
+}
+
 static bool InternalHdr = false;
 
 void DX11Post_Set_Internal_Hdr(bool on)
@@ -449,6 +476,53 @@ static const char * const HEAT_SPLAT_VERTEX_SOURCE = PostShader_Heat_Splat_Verte
 static const char * const HEAT_SPLAT_SHADER_BODY = PostShader_Pixel_Body(POST_SHADER_HEAT_SPLAT);
 static const char * const HEAT_HAZE_SHADER_BODY = PostShader_Pixel_Body(POST_SHADER_HEAT_HAZE);
 static const char * const EASU_SHADER_BODY = PostShader_Pixel_Body(POST_SHADER_EASU);
+
+// Depth of field (DX11Post_Set_Depth_Of_Field), one pass over the tone mapped frame with the depth at
+// t1.  Tuning: the depth's way back to eye distance (x scale, y offset), the lens's blur in pixels for
+// a pixel twice the focus's distance or at half of it (z), the most any pixel takes (w); BlurDirection.x
+// the mode, .y where the tilt's band starts from the screen's middle.  A pixel gathers 32 taps over a
+// disc of its own blur, each counted only as far as the tap's own blur reaches back to the pixel, so a
+// sharp thing never smears into the blur behind it.  The focus is the mean eye distance of nine points
+// round the screen's centre, the sky left out.
+static const char DEPTH_OF_FIELD_SHADER_BODY[] =
+	"float dof_eye(float raw) { return (raw >= 0.99999) ? 1e6 : 1.0 / (raw * Tuning.x + Tuning.y); }\n"
+	"float dof_radius(float2 at, float eye, float focus)\n"
+	"{\n"
+	"    if (BlurDirection.x > 1.5) return Tuning.w * smoothstep(BlurDirection.y, 0.5, abs(at.y - 0.5));\n"
+	"    return min(Tuning.z * abs(eye - focus) / max(min(eye, focus), 1.0), Tuning.w);\n"
+	"}\n"
+	"float4 main(VertexOutput input) : SV_Target\n"
+	"{\n"
+	"    int2 size = int2(TexelSize.zw);\n"
+	"    float focus = 0.0;\n"
+	"    float counted = 0.0;\n"
+	"    [unroll] for (int fy = -1; fy <= 1; ++fy) {\n"
+	"        [unroll] for (int fx = -1; fx <= 1; ++fx) {\n"
+	"            int2 point_at = int2(TexelSize.zw * (0.5 + float2(fx, fy) * 0.04));\n"
+	"            float raw = Extra.Load(int3(point_at, 0)).r;\n"
+	"            if (raw < 0.99999) { focus += dof_eye(raw); counted += 1.0; }\n"
+	"        }\n"
+	"    }\n"
+	"    focus = (counted > 0.0) ? focus / counted : 1e6;\n"
+	"    int2 pixel = int2(input.Texture * TexelSize.zw);\n"
+	"    float radius = dof_radius(input.Texture, dof_eye(Extra.Load(int3(pixel, 0)).r), focus);\n"
+	"    float4 here = Source.SampleLevel(Sampler, input.Texture, 0.0);\n"
+	"    if (radius < 0.5) return here;\n"
+	"    float3 sum = here.rgb;\n"
+	"    float total = 1.0;\n"
+	"    [loop] for (int tap = 0; tap < 32; ++tap) {\n"
+	"        float out_by = sqrt((tap + 0.5) / 32.0) * radius;\n"
+	"        float turn = tap * 2.39996323;\n"
+	"        float2 offset = float2(cos(turn), sin(turn)) * out_by;\n"
+	"        float2 at = input.Texture + offset * TexelSize.xy;\n"
+	"        int2 tap_pixel = clamp(pixel + int2(round(offset)), int2(0, 0), size - 1);\n"
+	"        float reach = dof_radius(at, dof_eye(Extra.Load(int3(tap_pixel, 0)).r), focus);\n"
+	"        float weight = saturate(reach - out_by + 1.0);\n"
+	"        sum += Source.SampleLevel(Sampler, at, 0.0).rgb * weight;\n"
+	"        total += weight;\n"
+	"    }\n"
+	"    return float4(sum / total, here.a);\n"
+	"}\n";
 
 // The shroud's three programs (Soften_Shroud, Shroud_Memory_Scene).  First the easing, a texel a
 // cell: Source is the terrain's shroud texture as logic last wrote it, Extra the level each cell
@@ -1118,6 +1192,7 @@ DX11PostProcessClass::DX11PostProcessClass()
 	, EasuShader(NULL)
 	, SceneOcclusionShader(NULL)
 	, HazeShader(NULL)
+	, DepthOfFieldShader(NULL)
 	, WrapSampler(NULL)
 	, Sampler(NULL)
 	, BlendState(NULL)
@@ -1139,6 +1214,7 @@ DX11PostProcessClass::DX11PostProcessClass()
 	, Occluded(false)
 	, Hazed(false)
 	, HazeRefused(false)
+	, DepthOfFieldRefused(false)
 	, HazeShroudView(NULL)
 	, AtmosphereRefused(false)
 	, WorldAoRefused(false)
@@ -1243,6 +1319,7 @@ void DX11PostProcessClass::Shutdown()
 	release_interface(reinterpret_cast<IUnknown **>(&BlendState));
 	release_interface(reinterpret_cast<IUnknown **>(&Sampler));
 	release_interface(reinterpret_cast<IUnknown **>(&HazeShader));
+	release_interface(reinterpret_cast<IUnknown **>(&DepthOfFieldShader));
 	release_interface(reinterpret_cast<IUnknown **>(&BackdropShader));
 	BackdropRefused = false;
 	for (unsigned index = 0; index < SUN_SHAFT_PROGRAMS; ++index) {
@@ -1269,6 +1346,7 @@ void DX11PostProcessClass::Shutdown()
 	ShadersReady = false;
 	Resolved = false;
 	HazeRefused = false;
+	DepthOfFieldRefused = false;
 	AtmosphereRefused = false;
 	WorldAoRefused = false;
 	SunShaftRefused = false;
@@ -1882,6 +1960,27 @@ bool DX11PostProcessClass::World_Occlude_Scene(ID3D11ShaderResourceView * depth,
 	return true;
 }
 
+bool DX11PostProcessClass::Wants_Depth_Of_Field_Program() const
+{
+	// Finish draws it only behind the bloom's tone pass, so a chain without bloom never compiles it.
+	return DepthOfFieldMode != DX11_DEPTH_OF_FIELD_OFF && DepthOfFieldShader == NULL && !DepthOfFieldRefused && ShadersReady
+		&& ChainLength > 0 && Chain[0] == DX11_POST_BLOOM;
+}
+
+const char * DX11PostProcessClass::Depth_Of_Field_Program_Source() const
+{
+	static const std::string source = std::string(PIXEL_SHADER_PROLOGUE) + DEPTH_OF_FIELD_SHADER_BODY;
+	return source.c_str();
+}
+
+void DX11PostProcessClass::Load_Depth_Of_Field_Program(const void * bytecode, SIZE_T size)
+{
+	if (bytecode == NULL || FAILED(Device->Get_Device()->CreatePixelShader(bytecode, size, NULL, &DepthOfFieldShader))) {
+		DepthOfFieldShader = NULL;
+		DepthOfFieldRefused = true;
+	}
+}
+
 bool DX11PostProcessClass::Haze_Scene(ID3D11ShaderResourceView * depth,
 	const float world_from_clip[16])
 {
@@ -2482,6 +2581,16 @@ void DX11PostProcessClass::Draw_Pass(const PassSetup & pass)
 		block.Tuning[2] = AO_RADIUS;
 		block.Tuning[3] = AO_SPREAD;
 	}
+	if (pass.DepthOfField) {
+		const float lines = static_cast<float>(pass.SourceHeight) / DEPTH_OF_FIELD_LINES;
+		const bool tilt = DepthOfFieldMode == DX11_DEPTH_OF_FIELD_TILT;
+		block.Tuning[0] = EyeFromDepth[0];
+		block.Tuning[1] = EyeFromDepth[1];
+		block.Tuning[2] = LENS_BLUR * lines;
+		block.Tuning[3] = (tilt ? TILT_BLUR_MOST : LENS_BLUR_MOST) * lines;
+		block.BlurDirection[0] = static_cast<float>(DepthOfFieldMode);
+		block.BlurDirection[1] = TILT_BAND_FROM;
+	}
 	block.WarpInfo[0] = static_cast<float>(WarpCount);
 	block.WarpInfo[1] = static_cast<float>(pass.SourceWidth) / static_cast<float>(pass.SourceHeight);
 	block.WarpInfo[2] = 0.0f;
@@ -2726,10 +2835,14 @@ bool DX11PostProcessClass::Finish(const DX11PostEffect * effects, unsigned count
 	unsigned first = 0;
 	ID3D11ShaderResourceView * const scene = Scene_Source();
 	ID3D11ShaderResourceView * source = scene;
+	// Depth of field rides behind the bloom's tone mapping, so a chain without bloom has none.
+	const bool depth_of_field = effects[0] == DX11_POST_BLOOM && DepthOfFieldMode != DX11_DEPTH_OF_FIELD_OFF
+		&& DepthOfFieldShader != NULL && EyeFromDepth[0] != 0.0f && Device->Get_Depth_Texture() != NULL;
+	bool depth_of_field_drew = false;
 	if (effects[0] == DX11_POST_BLOOM) {
 		// Bloom is the only effect that reads the half float scene, and the frame is eight bits by
 		// the time it hands over. If it is also the last thing in the chain it writes the screen.
-		const bool alone = (scene_count == 1) && !warp && !upscaled;
+		const bool alone = (scene_count == 1) && !warp && !upscaled && !depth_of_field;
 		ID3D11RenderTargetView * bloom_destination = alone ? back_buffer : ChainTargets[0].View;
 		if (BloomIntensity > 0.0f || ClarityStrength > 0.0f) {
 			// The clarity's blur rides the bloom's targets, so with the glow off and the clarity
@@ -2757,10 +2870,32 @@ bool DX11PostProcessClass::Finish(const DX11PostEffect * effects, unsigned count
 		}
 		first = 1;
 	}
+	if (depth_of_field) {
+		// From the first chain target into the second, or the screen when nothing comes after it.
+		const bool last = (scene_count == 1) && !warp && !upscaled;
+		PassSetup lens;
+		memset(&lens, 0, sizeof(lens));
+		lens.Shader = DepthOfFieldShader;
+		lens.Source = source;
+		lens.Extra = Device->Get_Depth_Texture();
+		lens.DepthOfField = true;
+		lens.Destination = last ? back_buffer : ChainTargets[1].View;
+		lens.DestinationWidth = Destination_Width(lens.Destination);
+		lens.DestinationHeight = Destination_Height(lens.Destination);
+		lens.SourceWidth = Width;
+		lens.SourceHeight = Height;
+		Draw_Pass(lens);
+		if (last) {
+			Resolved = true;
+			return true;
+		}
+		source = ChainTargets[1].Resource;
+		depth_of_field_drew = true;
+	}
 
 	// Each remaining pass reads one eight bit target and writes the other, and the last one writes
 	// the swap chain instead, so an odd or an even chain both end up on the screen.
-	unsigned destination = (first == 0) ? 0u : 1u;
+	unsigned destination = (first == 0 || depth_of_field_drew) ? 0u : 1u;
 	PassSetup pass;
 	memset(&pass, 0, sizeof(pass));
 	pass.DestinationWidth = Width;

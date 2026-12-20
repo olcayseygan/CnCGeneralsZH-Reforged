@@ -410,6 +410,22 @@ GUI:Upscaler2
 "DLSS"
 END
 
+GUI:DepthOfField
+"Depth of Field"
+END
+
+GUI:DepthOfField0
+"Off"
+END
+
+GUI:DepthOfField1
+"Cinematic"
+END
+
+GUI:DepthOfField2
+"Tilt-Shift"
+END
+
 GUI:Sharpening
 "Sharpening"
 END
@@ -8897,6 +8913,10 @@ END
 
 OPTIONTIP:LightBounces
 "For Ray Traced shadows only: sunlight that hits one surface and lands on another. At 1 a sunlit wall throws its colour onto the ground beside it and shade under a building fills in a little; each step past it lets the light go round one more corner first. 0 is off. Each step costs a little more on the graphics card; past 3 the picture barely changes."
+END
+
+OPTIONTIP:DepthOfField
+"A camera lens's soft focus. Cinematic blurs what lies nearer or farther than the middle of the screen while the interface is away: mission cutscenes, the free camera and the battlefield behind the main menu. Tilt-Shift does that too, and in play softens the top and bottom edges of the screen a little, so the battle looks like a model; units in those edges blur with it. Costs at most 0.3 ms on the graphics card while it draws."
 END
 
 OPTIONTIP:RayDenoiser

@@ -118,6 +118,17 @@ enum UpscalerType
 	UPSCALER_COUNT		= 3,
 };
 
+/** Depth of field on Direct3D 11: none, a lens in cutscenes, the freecam and the menu's map, or that
+	and a light tilt-shift over the top and bottom of the screen in play. */
+enum DepthOfFieldType
+{
+	DEPTH_OF_FIELD_OFF				= 0,
+	DEPTH_OF_FIELD_CINEMATIC	= 1,
+	DEPTH_OF_FIELD_TILT_SHIFT	= 2,
+
+	DEPTH_OF_FIELD_COUNT			= 3,
+};
+
 /** The device the game draws with, from the next start; -d3d9 still wins for one run. */
 enum GraphicsApiType
 {
@@ -556,6 +567,7 @@ public:
 	Int m_upscaler;								///< how a render scale below 100 comes up to the screen: UPSCALER_BILINEAR, UPSCALER_EASU or UPSCALER_DLSS
 	Int m_sharpening;							///< the post chain's sharpen in hundredths, 0 to 100; 35 is what it always was
 	Int m_lightBounces;				///< 0 off, 1 to 8: surfaces a Ray Traced level's bounce light path may strike
+	Int m_depthOfField;				///< DEPTH_OF_FIELD_OFF, _CINEMATIC or _TILT_SHIFT, on Direct3D 11
 	Bool m_rayDenoiser;				///< the bounce light filtered by edges and upsampled by depth, at the Ray Traced level
 	Int m_tracedLightResolution;	///< 25 to 100, hundredths of the screen the Ray Traced level's light and occlusion rays are cast at
 	Int m_sunSize;								///< the sun's disc in tenths of a degree, 5 to 50: how fast a Ray Traced shadow's edge spreads

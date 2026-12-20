@@ -1403,6 +1403,18 @@ void Direct3D11_Finish_Scene(bool world)
 		if (MotionProbe) {
 			Backend.Scene_Motion();
 		}
+		// The depth of field's way from depth to eye distance, or none on a frame with no world.
+		float world_from_clip[16];
+		const bool eye_known = world && Backend.Scene_World_From_Clip(world_from_clip);
+		DX11Post_Set_Eye_From_Depth(eye_known ? world_from_clip[11] : 0.0f, eye_known ? world_from_clip[15] : 0.0f);
+		if (eye_known && Post.Wants_Depth_Of_Field_Program()) {
+			std::vector<unsigned char> code;
+			if (Backend.Compile_Pixel_Program(Post.Depth_Of_Field_Program_Source(), "dx11dof", code) && !code.empty()) {
+				Post.Load_Depth_Of_Field_Program(&code[0], code.size());
+			} else {
+				Post.Load_Depth_Of_Field_Program(NULL, 0);
+			}
+		}
 		hand_dlss_its_inputs();
 		if (world && FrameGenWanted) {
 			FrameGenMotion = Backend.Scene_Motion();

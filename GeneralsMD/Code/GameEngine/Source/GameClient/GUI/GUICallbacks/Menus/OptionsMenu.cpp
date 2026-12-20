@@ -2891,6 +2891,7 @@ namespace
 		{ "TracedLightResolution", ROW_D3D11 },
 		{ "LightBounces", ROW_D3D11 },
 		{ "RayDenoiser", ROW_D3D11 },
+		{ "DepthOfField", ROW_REFORGED | ROW_D3D11 },
 		{ "GraphicsApi", ROW_RESTART },
 		{ "LowLatency", ROW_D3D11 },
 		{ "FrameGeneration", ROW_D3D11 },
@@ -2953,7 +2954,7 @@ namespace
 	const char *const TheDirect3D11OnlyRows[] = { "MapLight", "TeamGlow", "WaterFoam", "GroundMarks", "Firelight", "HemiAmbient",
 		"AmbientOcclusion", "InternalHdr", "Weather", "WaterSplashes", "Atmosphere", "StructureCollapse", "FoliageQuality",
 		"SunShafts", "TerrainRelief", "RenderScale", "Upscaler", "Sharpening", "SunSize",
-		"LowLatency", "TracedLightResolution", "FrameGeneration", "LightBounces", "RayDenoiser" };
+		"LowLatency", "TracedLightResolution", "FrameGeneration", "LightBounces", "RayDenoiser", "DepthOfField" };
 
 	// the merged lists' views and the models behind them, and the preset-driven models the slider still drives
 	const char *const TheMergedModels[] =

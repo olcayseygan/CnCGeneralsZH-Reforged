@@ -74,6 +74,7 @@
 #include "GameClient/Snow.h"
 #include "GameClient/CommandXlat.h"
 #include "GameClient/Display.h"
+#include "GameClient/CinemaDirector.h"
 #include "GameClient/Water.h"
 #include "GameClient/UiAnimClock.h"
 #include "GameLogic/GameLogic.h"
@@ -847,6 +848,14 @@ static void pushDirect3D11Post(void)
 	Direct3D11_Set_Traced_Light_Resolution(TheGlobalData->m_tracedLightResolution / 100.0f);
 	Direct3D11_Set_Light_Bounces(TheGlobalData->m_lightBounces);
 	Direct3D11_Set_Ray_Denoiser(TheGlobalData->m_rayDenoiser != FALSE);
+	// The lens while nothing but the world is on the screen, the tilt in play when the option asks.
+	const Bool cinematic = CinemaDirector_hidesHud() || (TheDisplay != NULL && TheDisplay->isLetterBoxed())
+		|| (TheGameLogic != NULL && TheGameLogic->isInShellGame())
+		|| (TheTacticalView != NULL && TheTacticalView->isFreeCamera());
+	const Int depthOfField = TheGlobalData->m_depthOfField;
+	DX11Post_Set_Depth_Of_Field(depthOfField == DEPTH_OF_FIELD_OFF ? DX11_DEPTH_OF_FIELD_OFF
+		: cinematic ? DX11_DEPTH_OF_FIELD_LENS
+		: depthOfField == DEPTH_OF_FIELD_TILT_SHIFT ? DX11_DEPTH_OF_FIELD_TILT : DX11_DEPTH_OF_FIELD_OFF);
 }
 #endif
 

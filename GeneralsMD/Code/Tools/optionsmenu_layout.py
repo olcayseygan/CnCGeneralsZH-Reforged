@@ -228,6 +228,7 @@ GROUP_LAYOUT = [
             slider("RenderScale", "LabelRenderScale", "SliderRenderScale", "ValueRenderScale"),
             combo("Upscaler", "LabelUpscaler", "ComboBoxUpscaler"),
             slider("Sharpening", "LabelSharpening", "SliderSharpening", "ValueSharpening"),
+            combo("DepthOfField", "LabelDepthOfField", "ComboBoxDepthOfField"),
             check("HDTextures", "CheckHDTextures"),
             check("DetailedModels", "CheckDetailedModels"),
             combo("ShadowQuality", "LabelShadowQuality", "ComboBoxShadowQuality"),
@@ -465,6 +466,9 @@ NEW_VIEWS = [
     ("LABEL", "LabelLightBounces", "GUI:LightBounces"),
     ("SLIDER", "SliderLightBounces", None),
     ("VALUE", "ValueLightBounces", None),
+    # the catalog's DepthOfField row, a lens in cutscenes and a tilt-shift in play (2026-12-20)
+    ("LABEL", "LabelDepthOfField", "GUI:DepthOfField"),
+    ("COMBO", "ComboBoxDepthOfField", None),
     # the catalog's RayDenoiser row, the bounce light's edge filter (2026-12-20)
     ("CHECK", "CheckRayDenoiser", "GUI:RayDenoiser"),
     ("LABEL", "LabelGraphicsApi", "GUI:GraphicsApi"),
@@ -1078,8 +1082,8 @@ def selfcheck():
     # Tree Canopy Lighting and Leaf Lighting (2026-12-18), less the two 45 degree snap boxes that Ctrl
     # replaced (GitHub #292, #300), the four foliage boxes as one Foliage Quality (2026-12-19) and
     # Render Scale, Upscaler, Sharpening, Sun Size and Graphics API (2026-12-20)
-    if len(stems) != 122:
-        problems.append("%d settings on the screen, expected 122" % len(stems))
+    if len(stems) != 123:
+        problems.append("%d settings on the screen, expected 123" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

@@ -3069,6 +3069,7 @@ void W3DView::draw( void )
 	// rotation or zoom keeps the sync point's layout; recording world anchors per entry fixes both
 	const ICoord2D shift = overlayShift();
 	TheDisplay->replayShifted( m_postDraw, shift.x, shift.y );
+	Direct3D11_World_Overlays_Drawn();
 
 	// Render 2D scene
 	W3DDisplay::m_2DScene->doRender( m_2DCamera );

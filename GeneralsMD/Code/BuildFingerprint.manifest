@@ -3278,6 +3278,8 @@ Libraries/Source/WWVegas/WW3D2/dx11device.cpp
 Libraries/Source/WWVegas/WW3D2/dx11device.h
 Libraries/Source/WWVegas/WW3D2/dx11dlss.cpp
 Libraries/Source/WWVegas/WW3D2/dx11dlss.h
+Libraries/Source/WWVegas/WW3D2/dx11framegen.cpp
+Libraries/Source/WWVegas/WW3D2/dx11framegen.h
 Libraries/Source/WWVegas/WW3D2/dx11latency.cpp
 Libraries/Source/WWVegas/WW3D2/dx11latency.h
 Libraries/Source/WWVegas/WW3D2/dx11layout.cpp

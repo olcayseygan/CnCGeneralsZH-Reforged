@@ -394,6 +394,10 @@ GUI:LowLatency2
 "On + Boost"
 END
 
+GUI:FrameGeneration
+"Frame Gen"
+END
+
 GUI:Upscaler0
 "Bilinear"
 END
@@ -8869,6 +8873,10 @@ END
 
 OPTIONTIP:LowLatency
 "NVIDIA Reflex on a GeForce, AMD Anti-Lag 2 on a Radeon. The game waits for the graphics card before it reads your mouse, so a click lands in the next picture instead of queuing behind the ones already drawn. Boost keeps a GeForce at full clock speed; a Radeon treats it as On. Other cards and Direct3D 9 ignore it."
+END
+
+OPTIONTIP:FrameGeneration
+"Shows a picture between every two the game draws, made from how the camera moved, so scrolling looks twice as smooth. Your clicks reach the game half a picture later and units still step at the drawn rate. Works on any card. It pays where the game draws well under your monitor's refresh rate; where it already keeps up, it costs real pictures. Direct3D 9 ignores it."
 END
 
 OPTIONTIP:Upscaler

@@ -241,6 +241,8 @@ const char * Direct3D11_Take_GPU_Report() { return NULL; }
 bool Direct3D11_Has_Frame_Wait() { return false; }
 void Direct3D11_Wait_For_Frame() {}
 const char * Direct3D11_Low_Latency(int) { return NULL; }
+const char * Direct3D11_Frame_Generation(bool) { return NULL; }
+void Direct3D11_World_Overlays_Drawn() {}
 void Direct3D11_Latency_Sleep() {}
 const char * Direct3D11_Constant_Path() { return ""; }
 void Direct3D11_Refusals(unsigned long long & no_buffer, unsigned long long & no_stage,

@@ -92,9 +92,7 @@ static const UnsignedInt WHEEL_EASE_MS = 400;			///< a guard wheel step, as InGa
 static const Real RELEASE_SNAP = 0.22f;				///< seconds of the click's own motion, the designs' snap (d.snap); what a design starts later never shows
 static const UnsignedInt RELEASE_FADE_AT_MS = 100;	///< the fade starts this long after the click
 static const Real RELEASE_FADE = 0.3f;				///< and is gone this long after that: 0.4 s in all
-static const Real AREA_FADE = 0.3f;						///< a guard click's
 static const Real MANEUVER_EXIT = 260.0f;			///< how much of a turning drop's straight exit off its circle is drawn
-static const Real GUARD_LIFE = 5.0f;
 static const Int MAX_SHOTS = 24;
 static const Int MAX_GUARDS = 16;
 
@@ -1093,34 +1091,6 @@ static Bool fadedOut( const Marker &m, UnsignedInt now )
 	return m.fadeMs != 0 && secondsSince( now, m.fadeMs ) >= m.fadeSeconds;
 }
 
-/// a guard click: snapped, quiet at 1.4 s, gone once a selected unit holds that post
-static void followGuard( Marker &m, UnsignedInt now, InGameUI *ui, Real tl )
-{
-	if( tl > GUARD_LIFE )
-	{
-		startFade( m, now, AREA_FADE );
-		return;
-	}
-	if( tl < 1.4f )
-		return;
-	const DrawableList *selected = ui->getAllSelectedDrawables();
-	if( selected == NULL )
-		return;
-	for( DrawableList::const_iterator it = selected->begin(); it != selected->end(); ++it )
-	{
-		Object *obj = (*it) ? (*it)->getObject() : NULL;
-		const AIUpdateInterface *ai = obj ? obj->getAI() : NULL;
-		if( ai == NULL || !obj->isLocallyControlled() || ai->getCurrentStateID() != AI_GUARD )
-			continue;
-		const Coord3D *at = ai->getGuardLocation();
-		if( ( at->x - m.x ) * ( at->x - m.x ) + ( at->y - m.y ) * ( at->y - m.y ) < 100.0f )
-		{
-			m.dead = TRUE;		// the guard's own quiet circle stands there now
-			return;
-		}
-	}
-}
-
 /** Where a design's frame stands for the cursors' four triangles (cursorTris): its reach along the
 	* triangles' axis and square to it.  A round frame at its own radius, a strip at its length and half
 	* width; a frame with fittings on the axes (the repair's teeth, the paradrop's bulge, the neutron's
@@ -1249,15 +1219,12 @@ static void takeGround( Marker &m, UnsignedInt now )
 	m.wet = m.wet || m.laneWet;
 }
 
-/// a click: a guard's holds until its post is taken; a power's is its short release and nothing after,
-/// never the planes, missiles or gunship it sent
-static void updateShot( Marker &m, UnsignedInt now, InGameUI *ui )
+/// a click, a guard's too: its short release and nothing after, never the planes, missiles or gunship
+/// it sent; a selected guard's post keeps its own quiet circle (takeGuards)
+static void updateShot( Marker &m, UnsignedInt now )
 {
 	m.wet = FALSE;		// takeGround says it again
-	if( m.family == FAMILY_GUARD )
-		followGuard( m, now, ui, secondsSince( now, m.clickMs ) );
-	else
-		startFade( m, m.clickMs + RELEASE_FADE_AT_MS, RELEASE_FADE );
+	startFade( m, m.clickMs + RELEASE_FADE_AT_MS, RELEASE_FADE );
 	if( fadedOut( m, now ) )
 		m.dead = TRUE;
 }
@@ -1445,7 +1412,7 @@ void W3DGroundMarkers_take( InGameUI *ui )
 
 	for( size_t i = 0; i < s_shots.size(); ++i )
 	{
-		updateShot( s_shots[ i ], now, ui );
+		updateShot( s_shots[ i ], now );
 		takeGround( s_shots[ i ], now );
 	}
 	for( size_t i = 0; i < s_shots.size(); )
@@ -4099,7 +4066,7 @@ static void drawMarker( const Marker &m )
 	const Real fade = fadeOf( m, now );
 	const Real app = ( m.guarding ? 1.0f : smoothstep( 0.0f, 0.35f, t ) ) * fade;
 	const Real R = currentRadius( m, now );
-	const Bool quiet = m.guarding || ( m.family == FAMILY_GUARD && tl >= 1.4f );
+	const Bool quiet = m.guarding;
 
 	const Bool along = m.lane || designDrawsRoute( m );		// the lane's grids, or a route's in them
 	s_ctx.g1 = &m.grid;

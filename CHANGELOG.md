@@ -126,6 +126,8 @@ Texture Filtering never reached the ground. The terrain set its own smoothing af
 
 Texture Filtering no longer waits for a restart. Pick another entry and press Accept, in the menu or in a match, and the next picture is drawn with it; the RESTART tag beside it is gone. Switched to 16x mid-match, the field came out within 0.7% of the pixels of a match that started at 16x, against 2.9% for one left on Bilinear.
 
+Render Scale, a new slider under MSAA on the Graphics page, draws the battlefield at 50 to 100% of your resolution and scales it up to fill the screen, while the command bar, the minimap and every line of text stay at full sharpness. It is for a big monitor on a modest card: on a 1920x1080 match the graphics card's time per picture went from 1.52 ms at 100% to 0.75 ms at 75% and 0.49 ms at 50%. It applies the moment you press Accept and needs Direct3D 11; at 100%, the default, the picture is what it was.
+
 Menu Transition Speed did nothing on the main menu, because the new menu opened its lists and panels in a single frame. Solo Play, Load and the side, Challenge and Mods panels now come up out of black: a third of a second at 100%, 1.3 seconds at 25%, a twentieth at 400%.
 
 ## Huge armies on screen stutter less

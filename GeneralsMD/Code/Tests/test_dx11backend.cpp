@@ -2871,6 +2871,185 @@ TEST(dx11backend_a_screen_filter_after_a_multisampled_clear_draws_over_a_cleared
 	DestroyWindow(window);
 }
 
+static void check_texture_centre_and_corner(DX11DeviceClass & device, ID3D11Resource * resource,
+	const char * what)
+{
+	ID3D11Texture2D * texture = static_cast<ID3D11Texture2D *>(resource);
+	D3D11_TEXTURE2D_DESC description;
+	texture->GetDesc(&description);
+	description.Usage = D3D11_USAGE_STAGING;
+	description.BindFlags = 0;
+	description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+	description.MiscFlags = 0;
+	ID3D11Texture2D * staging = NULL;
+	CHECK(SUCCEEDED(device.Get_Device()->CreateTexture2D(&description, NULL, &staging)));
+	ID3D11DeviceContext * context = device.Get_Context();
+	context->CopyResource(staging, texture);
+	D3D11_MAPPED_SUBRESOURCE mapped;
+	CHECK(SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)));
+	const unsigned char * pixels = static_cast<const unsigned char *>(mapped.pData);
+	const unsigned char * centre = pixels + mapped.RowPitch * (description.Height / 2) + (description.Width / 2) * 4;
+	const unsigned char * corner = pixels + mapped.RowPitch * (description.Height - 2) + (description.Width - 2) * 4;
+	if (centre[0] != EXPECTED_BLUE || corner[0] != EXPECTED_BLUE) {
+		printf("  %s: centre bgra %02x %02x %02x, corner %02x %02x %02x\n", what, centre[0], centre[1],
+			centre[2], corner[0], corner[1], corner[2]);
+	}
+	CHECK_EQ(centre[0], EXPECTED_BLUE);
+	CHECK_EQ(centre[2], EXPECTED_RED);
+	CHECK_EQ(corner[0], EXPECTED_BLUE);
+	CHECK_EQ(corner[2], EXPECTED_RED);
+	context->Unmap(staging, 0);
+	staging->Release();
+}
+
+// A render scale of 50: the world goes into a scene and depth half the screen's size and the chain's
+// copy fills the whole back buffer from it; a screen filter's full size texture is drawn over a
+// depth of its own size; and once the frame is on the screen the interface draws over a full size
+// depth.  Any of the three bound against the wrong depth is refused by D3D11 and draws nothing.
+TEST(dx11backend_a_half_scale_scene_fills_the_screen_and_the_full_size_passes_still_draw)
+{
+	const unsigned screen = TARGET_SIZE * 2;
+	HWND window = CreateWindowExA(0, "STATIC", "dx11renderscale", WS_OVERLAPPED, 0, 0, screen, screen,
+		NULL, NULL, GetModuleHandle(NULL), NULL);
+	CHECK(window != NULL);
+	DX11DeviceClass device;
+	device.Request_Debug_Layer();
+	CHECK(device.Create(window, screen, screen));
+	CHECK(device.Set_Render_Scale(50));
+	CHECK_EQ(device.Get_Scene_Width(), screen / 2);
+	CHECK_EQ(device.Get_Scene_Height(), screen / 2);
+	CHECK(device.Get_Screen_Depth_View() != device.Get_Depth_Stencil_View());
+	ID3D11Device * d3d = device.Get_Device();
+
+	DX11PostProcessClass post;
+	CHECK(post.Initialise(&device));
+	post.Begin_Frame();
+	device.Set_Scene_View(post.Scene_View());
+	CHECK(device.Get_Scene_View() != device.Get_Back_Buffer_View());
+	CHECK_EQ(device.Get_Bound_Width(), screen / 2);
+
+	DX11BackendClass backend;
+	CHECK(backend.Initialise(&device));
+	backend.Begin_Scene();
+
+	ID3D11Buffer * vertices = NULL;
+	CHECK(DX11Resource_Create_Vertex_Buffer(d3d, sizeof(QUAD_VERTICES), D3DPOOL_MANAGED, 0,
+		QUAD_VERTICES, &vertices));
+	ID3D11Buffer * indices = NULL;
+	CHECK(DX11Resource_Create_Index_Buffer(d3d, sizeof(QUAD_INDICES), D3DPOOL_MANAGED, 0,
+		QUAD_INDICES, &indices));
+	configure_unlit_pass_through(backend);
+	backend.Set_Render_State(D3DRS_ZENABLE, D3DZB_TRUE);
+	backend.Set_Render_State(D3DRS_ZWRITEENABLE, TRUE);
+	backend.Set_Render_State(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+	backend.Set_Stream_Source(vertices, sizeof(BackendVertex), 0);
+	backend.Set_Indices(indices, DXGI_FORMAT_R16_UINT);
+	const float black[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+
+	// The world, small, and the chain's copy up to the screen.
+	backend.Clear(true, true, black);
+	CHECK(backend.Draw_Indexed_Triangles(6, 0, 0));
+	CHECK(post.Run_Chain());
+	ID3D11Resource * back_buffer = NULL;
+	device.Get_Back_Buffer_View()->GetResource(&back_buffer);
+	check_texture_centre_and_corner(device, back_buffer, "scaled up scene");
+
+	// A screen filter's texture, the back buffer's size.
+	D3D11_TEXTURE2D_DESC target_description;
+	memset(&target_description, 0, sizeof(target_description));
+	target_description.Width = screen;
+	target_description.Height = screen;
+	target_description.MipLevels = 1;
+	target_description.ArraySize = 1;
+	target_description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+	target_description.SampleDesc.Count = 1;
+	target_description.Usage = D3D11_USAGE_DEFAULT;
+	target_description.BindFlags = D3D11_BIND_RENDER_TARGET;
+	ID3D11Texture2D * target = NULL;
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&target_description, NULL, &target)));
+	ID3D11RenderTargetView * target_view = NULL;
+	CHECK(SUCCEEDED(d3d->CreateRenderTargetView(target, NULL, &target_view)));
+	backend.Clear(true, true, black);
+	backend.Set_Render_Target(target_view);
+	backend.Clear(true, false, black);
+	CHECK(backend.Draw_Indexed_Triangles(6, 0, 0));
+	backend.Set_Render_Target(NULL);
+	check_texture_centre_and_corner(device, target, "filter texture");
+
+	// The interface, after the frame went to the screen.
+	device.Set_Scene_View(NULL);
+	backend.Begin_Scene();
+	device.Get_Context()->ClearRenderTargetView(device.Get_Back_Buffer_View(), black);
+	backend.Clear(false, true, black);
+	CHECK(backend.Draw_Indexed_Triangles(6, 0, 0));
+	check_texture_centre_and_corner(device, back_buffer, "interface");
+
+	// A pre-transformed draw into the small scene is placed in the screen's pixels, as Direct3D 9
+	// holds them: the left half of the screen, and nothing on the right.
+	struct PlacedVertex
+	{
+		float Position[4];
+		DWORD Diffuse;
+	};
+	const float half = static_cast<float>(screen / 2);
+	const float whole = static_cast<float>(screen);
+	const PlacedVertex left_half[4] = {
+		{ { 0.0f, 0.0f, 0.5f, 1.0f }, VERTEX_COLOUR },
+		{ { half, 0.0f, 0.5f, 1.0f }, VERTEX_COLOUR },
+		{ { half, whole, 0.5f, 1.0f }, VERTEX_COLOUR },
+		{ { 0.0f, whole, 0.5f, 1.0f }, VERTEX_COLOUR },
+	};
+	ID3D11Buffer * placed = NULL;
+	CHECK(DX11Resource_Create_Vertex_Buffer(d3d, sizeof(left_half), D3DPOOL_MANAGED, 0, left_half, &placed));
+	post.Begin_Frame();
+	device.Set_Scene_View(post.Scene_View());
+	backend.Begin_Scene();
+	backend.Clear(true, true, black);
+	backend.Set_Render_State(D3DRS_ZENABLE, D3DZB_FALSE);
+	backend.Set_Vertex_Format(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
+	backend.Set_Stream_Source(placed, sizeof(PlacedVertex), 0);
+	CHECK(backend.Draw_Indexed_Triangles(6, 0, 0));
+	CHECK(post.Run_Chain());
+	{
+		ID3D11Texture2D * texture = static_cast<ID3D11Texture2D *>(back_buffer);
+		D3D11_TEXTURE2D_DESC description;
+		texture->GetDesc(&description);
+		description.Usage = D3D11_USAGE_STAGING;
+		description.BindFlags = 0;
+		description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+		description.MiscFlags = 0;
+		ID3D11Texture2D * staging = NULL;
+		CHECK(SUCCEEDED(d3d->CreateTexture2D(&description, NULL, &staging)));
+		device.Get_Context()->CopyResource(staging, texture);
+		D3D11_MAPPED_SUBRESOURCE mapped;
+		CHECK(SUCCEEDED(device.Get_Context()->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)));
+		const unsigned char * row = static_cast<const unsigned char *>(mapped.pData) + mapped.RowPitch * (screen / 2);
+		const unsigned char * inside = row + (screen / 4) * 4;
+		const unsigned char * outside = row + (screen * 3 / 4) * 4;
+		if (inside[0] != EXPECTED_BLUE || outside[0] != 0) {
+			printf("  placed draw: left bgra %02x %02x %02x, right %02x %02x %02x\n", inside[0], inside[1],
+				inside[2], outside[0], outside[1], outside[2]);
+		}
+		CHECK_EQ(inside[0], EXPECTED_BLUE);
+		CHECK_EQ(inside[2], EXPECTED_RED);
+		CHECK_EQ(outside[0], 0);
+		CHECK_EQ(outside[2], 0);
+		device.Get_Context()->Unmap(staging, 0);
+		staging->Release();
+	}
+	placed->Release();
+
+	back_buffer->Release();
+	target_view->Release();
+	target->Release();
+	indices->Release();
+	vertices->Release();
+	backend.Shutdown();
+	post.Shutdown();
+	device.Release();
+	DestroyWindow(window);
+}
+
 // The Ray Traced level's grid for rays in any direction: a tilted triangle and one aside binned, one
 // left by an older pass ignored, and rays along the sun's depth and across it, short and long, from
 // inside the grid and from outside it.  The sun's matrix is the identity, so the world is clip space.

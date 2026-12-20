@@ -2532,8 +2532,8 @@ void DX11BackendClass::Resolve_Scene_Depth()
 	D3D11_VIEWPORT viewport;
 	viewport.TopLeftX = 0.0f;
 	viewport.TopLeftY = 0.0f;
-	viewport.Width = static_cast<float>(Device->Get_Width());
-	viewport.Height = static_cast<float>(Device->Get_Height());
+	viewport.Width = static_cast<float>(Device->Get_Scene_Width());
+	viewport.Height = static_cast<float>(Device->Get_Scene_Height());
 	viewport.MinDepth = 0.0f;
 	viewport.MaxDepth = 1.0f;
 
@@ -3381,7 +3381,7 @@ void DX11BackendClass::Begin_Scene()
 
 	Device->Get_Context()->OMSetRenderTargets(1, &target, Device->Get_Scene_Depth_View());
 	Forget_Bindings();
-	Set_Viewport(0, 0, Device->Get_Width(), Device->Get_Height());
+	Set_Viewport(0, 0, Device->Get_Bound_Width(), Device->Get_Bound_Height());
 }
 
 ID3D11DepthStencilView * DX11BackendClass::Depth_For(unsigned width, unsigned height)
@@ -3393,7 +3393,7 @@ ID3D11DepthStencilView * DX11BackendClass::Depth_For(unsigned width, unsigned he
 	// texture the composite sampled held its clear colour and nothing else - a black world under a
 	// live command bar, which is what the bloom looked like for two sessions.
 	if (width == Device->Get_Width() && height == Device->Get_Height()) {
-		return Device->Get_Depth_Stencil_View();
+		return Device->Get_Screen_Depth_View();
 	}
 
 	const unsigned long long key = (static_cast<unsigned long long>(width) << 32) | height;
@@ -3459,7 +3459,7 @@ void DX11BackendClass::Set_Render_Target(ID3D11RenderTargetView * target)
 			Device->Get_Context()->OMSetRenderTargets(1, &back_buffer,
 				Device->Get_Scene_Depth_View());
 			Forget_Bindings();
-			Set_Viewport(0, 0, Device->Get_Width(), Device->Get_Height());
+			Set_Viewport(0, 0, Device->Get_Bound_Width(), Device->Get_Bound_Height());
 		}
 		return;
 	}
@@ -3549,6 +3549,13 @@ void DX11BackendClass::Clear(bool colour, bool depth, const float colour_value[4
 			// The single-sample depth too: a screen filter binds it for its own texture after this
 			// clear (Depth_For), and it still holds the last frame's resolve and stencil.
 			Device->Get_Context()->ClearDepthStencilView(Device->Get_Depth_Stencil_View(),
+				D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+		}
+		ID3D11DepthStencilView * screen_depth = Device->Get_Screen_Depth_View();
+		if (screen_depth != depth_view && screen_depth != Device->Get_Depth_Stencil_View()
+				&& CurrentTarget == NULL) {
+			// Under a render scale the screen filters' depth (Depth_For) is a surface of its own.
+			Device->Get_Context()->ClearDepthStencilView(screen_depth,
 				D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
 		}
 		SceneDepthStale = true;
@@ -4117,8 +4124,16 @@ void DX11BackendClass::Upload_Vertex_Constants()
 	multiply(world_view, Projection, vertex_block.WorldViewProjection);
 	memcpy(vertex_block.WorldView, world_view, sizeof(world_view));
 	inverse_transpose(world_view, vertex_block.NormalTransform);
-	vertex_block.ViewportInverse[0] = 1.0f / static_cast<float>(ViewportWidth);
-	vertex_block.ViewportInverse[1] = 1.0f / static_cast<float>(ViewportHeight);
+	// A pre-transformed draw is placed in the back buffer's pixels, which is what Direct3D 9 holds;
+	// into the scene under a render scale those have to land on the smaller target.
+	const bool scaled_scene = (CurrentTarget == NULL && !ShadowMapBound
+		&& Device->Get_Bound_Width() != Device->Get_Width());
+	const unsigned placed_width = scaled_scene
+		? ViewportWidth * Device->Get_Width() / Device->Get_Bound_Width() : ViewportWidth;
+	const unsigned placed_height = scaled_scene
+		? ViewportHeight * Device->Get_Height() / Device->Get_Bound_Height() : ViewportHeight;
+	vertex_block.ViewportInverse[0] = 1.0f / static_cast<float>(placed_width);
+	vertex_block.ViewportInverse[1] = 1.0f / static_cast<float>(placed_height);
 	if (Tree_Draw()) {
 		// the tree programs read the crown instead: base and height in world z, warmth, leaf seconds
 		const float inverse_height = DrawEffectNumbers[1];
@@ -6255,8 +6270,8 @@ float DX11BackendClass::Sun_Depth_Scale() const
 	 frame to the map instead of an opaque scene drawn at strength nought with nothing to shade it. */
 bool DX11BackendClass::Make_Ray_Mask()
 {
-	const unsigned width = Device->Get_Width();
-	const unsigned height = Device->Get_Height();
+	const unsigned width = Device->Get_Scene_Width();
+	const unsigned height = Device->Get_Scene_Height();
 	if (width == 0 || height == 0) {
 		return false;
 	}
@@ -6662,8 +6677,8 @@ bool DX11BackendClass::Trace_Ray_Shadows()
 	}
 	Resolve_Scene_Depth();
 	ID3D11ShaderResourceView * depth = Device->Get_Depth_Texture();
-	const unsigned width = Device->Get_Width();
-	const unsigned height = Device->Get_Height();
+	const unsigned width = Device->Get_Scene_Width();
+	const unsigned height = Device->Get_Scene_Height();
 	// The scene's colour as the opaque world left it, for the dark pixel guard; the cloak takes a
 	// copy of its own afterwards, since this one has no shadow in it.
 	if (depth == NULL || width != RayMaskWidth || height != RayMaskHeight || !Make_Scene_Colour()) {

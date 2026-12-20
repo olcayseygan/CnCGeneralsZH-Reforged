@@ -370,6 +370,10 @@ GUI:Anisotropy
 "Anisotropy"
 END
 
+GUI:RenderScale
+"Render Scale"
+END
+
 TOOLTIP:Anisotropy
 "How many samples anisotropic filtering may take. Auto lets the graphics card decide, up to 16. Only used when texture filtering is anisotropic."
 END
@@ -8797,6 +8801,10 @@ END
 
 OPTIONTIP:TextureFiltering
 "Keeps distant ground sharp instead of blurred and shimmering. Anisotropic 16x is the sharpest."
+END
+
+OPTIONTIP:RenderScale
+"Draws the battlefield at a share of the screen's resolution and scales it up to fill the screen. Below full size, units and ground go softer; the interface and text stay sharp."
 END
 
 OPTIONTIP:KeepDetail

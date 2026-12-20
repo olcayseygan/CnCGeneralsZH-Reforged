@@ -39,6 +39,8 @@ static HRESULT PresentFailure = S_OK;
 static bool PresentFailureReported = false;
 static bool VSyncRequested = false;
 static unsigned SamplesRequested = 1;
+static unsigned RenderScaleRequested = DX11DeviceClass::FULL_RENDER_SCALE;
+static bool RenderScaleRefused = false;		// the chain could not draw the world small at the last ask
 static bool Active = false;
 static DX11DeviceClass Device;
 static DX11BackendClass Backend;
@@ -446,6 +448,34 @@ void Direct3D11_Release()
 void Direct3D11_Set_Sample_Count(unsigned samples)
 {
 	SamplesRequested = samples;
+}
+
+void Direct3D11_Set_Render_Scale(unsigned percent)
+{
+	RenderScaleRefused = RenderScaleRefused && percent == RenderScaleRequested;
+	RenderScaleRequested = percent;
+}
+
+unsigned Direct3D11_Render_Scale()
+{
+	return Active ? Device.Get_Render_Scale() : DX11DeviceClass::FULL_RENDER_SCALE;
+}
+
+// Right after a present, where nothing but the swap chain is bound: a change rebuilds the depth
+// views and the chain's targets, and a frame already open could hold the old ones (the water's
+// reflection opens it with a target of its own bound).
+static void follow_render_scale()
+{
+	const unsigned wanted = RenderScaleRefused ? DX11DeviceClass::FULL_RENDER_SCALE : RenderScaleRequested;
+	if (wanted == Device.Get_Render_Scale()) {
+		return;
+	}
+	// A refused depth puts the device back on 100; asking again every frame would rebuild the views
+	// twice a frame for nothing.
+	if (!Device.Set_Render_Scale(wanted) || Device.Get_Render_Scale() != wanted) {
+		RenderScaleRefused = true;
+	}
+	Backend.Forget_Bindings();
 }
 
 unsigned Direct3D11_Sample_Count()
@@ -1358,6 +1388,11 @@ void Direct3D11_Begin_Scene()
 		// than half way through.
 		Post.Begin_Frame();
 		ID3D11RenderTargetView * scene = Post.Scene_View();
+		if (scene == NULL && Device.Get_Render_Scale() != DX11DeviceClass::FULL_RENDER_SCALE) {
+			// A world drawn small needs the chain to bring it up; without one it goes full size from
+			// the next frame on, and this one draws at full size into the swap chain.
+			RenderScaleRefused = true;
+		}
 		Device.Set_Scene_View(scene);
 		// The Glow option's boost needs the half float scene: in eight bits it would only clip.
 		Backend.Set_Additive_Gain((scene != NULL && Post.Scene_Is_Float())
@@ -1525,6 +1560,7 @@ void Direct3D11_End_Scene(bool flip_frames)
 	if (PresentRequested && !Device.Present(VSyncRequested ? 1 : 0) && PresentFailure == S_OK) {
 		PresentFailure = Device.Last_Present_Result();
 	}
+	follow_render_scale();
 	Backend.Save_Shader_Cache_If_Due();
 }
 

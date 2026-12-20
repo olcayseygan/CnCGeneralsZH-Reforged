@@ -42,6 +42,8 @@ bool Direct3D11_Is_Enabled() { return Requested; }
 bool Direct3D11_Create(RenderWindow, unsigned, unsigned) { return false; }
 void Direct3D11_Release() {}
 void Direct3D11_Set_Sample_Count(unsigned) {}
+void Direct3D11_Set_Render_Scale(unsigned) {}
+unsigned Direct3D11_Render_Scale() { return 100; }
 unsigned Direct3D11_Sample_Count() { return 0; }
 bool Direct3D11_Resize(unsigned, unsigned) { return false; }
 bool Direct3D11_Is_Active() { return false; }

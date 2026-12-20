@@ -15174,6 +15174,10 @@ GUI:Anisotropy
 "Anizotropi"
 END
 
+GUI:RenderScale
+"Çizim Ölçeği"
+END
+
 TOOLTIP:Anisotropy
 "Anizotropik filtrelemenin alabileceği örnek sayısı. Otomatik, en çok 16 olmak üzere kararı ekran kartına bırakır. Yalnızca kaplama filtreleme anizotropik olduğunda kullanılır."
 END
@@ -22981,6 +22985,10 @@ END
 
 OPTIONTIP:TextureFiltering
 "Uzaktaki zemini bulanık ve titrek yerine net tutar. Anizotropik 16x en netidir."
+END
+
+OPTIONTIP:RenderScale
+"Savaş alanını ekran çözünürlüğünün bir kısmında çizip ekranı dolduracak kadar büyütür. Tam boyutun altında birimler ve zemin yumuşar; arayüz ve yazılar keskin kalır."
 END
 
 OPTIONTIP:KeepDetail

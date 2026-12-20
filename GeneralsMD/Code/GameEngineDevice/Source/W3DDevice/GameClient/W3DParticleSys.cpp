@@ -1522,6 +1522,9 @@ HazardCloud::Camera cloudCamera(CameraClass &camera)
 	int width, height, bits;
 	bool windowed;
 	WW3D::Get_Render_Target_Resolution(width, height, bits, windowed);
+	// the scene target's pixels, smaller than the screen's under a render scale
+	width = width * (int)Direct3D11_Render_Scale() / 100;
+	height = height * (int)Direct3D11_Render_Scale() / 100;
 	const ViewportClass &viewport = camera.Get_Viewport();
 	result.x = (unsigned)(viewport.Min.X * (float)width);
 	result.y = (unsigned)(viewport.Min.Y * (float)height);

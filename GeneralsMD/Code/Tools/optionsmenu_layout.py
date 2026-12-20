@@ -222,6 +222,7 @@ GROUP_LAYOUT = [
         ("GUI:OptionsHeadDetail", [
             slider("TextureResolution", "LabelTextureResolution", "LowResSlider", "ValueTextureResolution"),
             combo("MSAA", "LabelMSAA", "ComboBoxMSAA"),
+            slider("RenderScale", "LabelRenderScale", "SliderRenderScale", "ValueRenderScale"),
             check("HDTextures", "CheckHDTextures"),
             check("DetailedModels", "CheckDetailedModels"),
             combo("ShadowQuality", "LabelShadowQuality", "ComboBoxShadowQuality"),
@@ -435,6 +436,10 @@ NEW_VIEWS = [
     ("LABEL", "LabelTouchDragSpeed", "GUI:TouchDragSpeed"),
     ("SLIDER", "SliderTouchDragSpeed", None),
     ("VALUE", "ValueTouchDragSpeed", None),
+    # the catalog's RenderScale row, the world drawn at a share of the screen (2026-12-20)
+    ("LABEL", "LabelRenderScale", "GUI:RenderScale"),
+    ("SLIDER", "SliderRenderScale", None),
+    ("VALUE", "ValueRenderScale", None),
     # the catalog's TouchLayout row, the phone's PC or Android match controls (2026-12-11); shown under touch only
     ("LABEL", "LabelTouchLayout", "GUI:TouchLayout"),
     ("COMBO", "ComboBoxTouchLayout", None),
@@ -497,7 +502,8 @@ SLIDER_RANGES = [("SliderAnisotropy", 0, 16), ("SliderDragTolerance", 2, 50),
                  ("SliderAmbientVolume", 0, 100), ("SliderAnnouncerVolume", 0, 100), ("SliderZoomSpeed", 25, 300),
                  ("SliderMenuTransitionSpeed", 25, 400), ("SliderMasterVolume", 0, 100),
                  ("SliderGraphicsQuality", 0, 10), ("SliderMinimapSize", 100, 200),
-                 ("SliderTouchDragSpeed", 50, 200), ("ParticleCapSlider", 100, 1000000)]
+                 ("SliderTouchDragSpeed", 50, 200), ("ParticleCapSlider", 100, 1000000),
+                 ("SliderRenderScale", 50, 100)]
 
 # Strings the code draws besides the rows' own: the rail, the fold, the badges, the pane's blocks,
 # the reasons a row is greyed, the merged lists' entries, the connection test.
@@ -1035,9 +1041,10 @@ def selfcheck():
     # (2026-12-07), Announcer (2026-12-08), the phone's Touch Layout (2026-12-11), Screen Flashes
     # (2026-12-12), Squad Builds (2026-12-12), Toxin Clouds back on the page (2026-12-18), 3D Grass,
     # Tree Canopy Lighting and Leaf Lighting (2026-12-18), less the two 45 degree snap boxes that Ctrl
-    # replaced (GitHub #292, #300), and the four foliage boxes as one Foliage Quality (2026-12-19)
-    if len(stems) != 112:
-        problems.append("%d settings on the screen, expected 112" % len(stems))
+    # replaced (GitHub #292, #300), the four foliage boxes as one Foliage Quality (2026-12-19) and
+    # Render Scale (2026-12-20)
+    if len(stems) != 113:
+        problems.append("%d settings on the screen, expected 113" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

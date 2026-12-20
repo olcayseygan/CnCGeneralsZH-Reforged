@@ -131,6 +131,7 @@ OPTION_INT_ACCESSORS( m_bloomIntensity )
 OPTION_INT_ACCESSORS( m_menuTransitionSpeed )
 OPTION_INT_ACCESSORS( m_textureFilterMode )
 OPTION_INT_ACCESSORS( m_anisotropyLevel )
+OPTION_INT_ACCESSORS( m_renderScale )
 OPTION_INT_ACCESSORS( m_windowMode )
 OPTION_INT_ACCESSORS( m_fullscreenScaling )
 OPTION_INT_ACCESSORS( m_msaaLevel )
@@ -665,6 +666,14 @@ const OptionDef TheOptionCatalog[] =
 	{ "Anisotropy",								OPT_WND( "SliderAnisotropy" ), "GUI:Anisotropy",
 		OPTION_INT, APPLY_LIVE, 0, 16,
 		get_m_anisotropyLevel, set_m_anisotropyLevel },
+
+	// Percent of the screen's width and height the world is drawn at; the post chain scales it up
+	// and the interface stays sharp over it.  100 is the screen's own size and the default.  Direct3D
+	// 11 only: W3DDisplay::draw hands it to the device every frame, which takes it at the top of the
+	// next one.  The slider under MSAA on the Graphics page.
+	{ "RenderScale",							OPT_WND( "SliderRenderScale" ), "GUI:RenderScale",
+		OPTION_INT, APPLY_LIVE, 50, 100,
+		get_m_renderScale, set_m_renderScale },
 
 	// Five rows used to sit here: the placement range ring, workers returning to supply, detailed
 	// build tooltips, the HUD overlay and replay archiving.  Every one of them is now on for

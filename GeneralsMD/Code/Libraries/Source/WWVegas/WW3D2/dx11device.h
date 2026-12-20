@@ -101,11 +101,30 @@ public:
 	ID3D11ShaderResourceView * Get_Multisampled_Depth_Texture() const { return SceneDepthTexture; }
 	// True while the scene view is the multisampled one.
 	bool Scene_Is_Multisampled() const { return SceneView != NULL && SceneDepthView != NULL; }
-	// The depth that goes with Get_Scene_View.
+	// The depth that goes with Get_Scene_View.  Once the scene view is handed back to the swap chain
+	// (the interface's half of a frame), the screen's own: the scene's depth is smaller than the back
+	// buffer under a render scale, and D3D11 refuses a target and a depth of two sizes.
 	ID3D11DepthStencilView * Get_Scene_Depth_View() const
 	{
+		if (SceneView == NULL) {
+			return Get_Screen_Depth_View();
+		}
 		return Scene_Is_Multisampled() ? SceneDepthView : DepthStencilView;
 	}
+	// A depth the size of the back buffer: the flat depth itself at a render scale of 100, otherwise
+	// one of its own that nothing reads.
+	ID3D11DepthStencilView * Get_Screen_Depth_View() const
+	{
+		return (ScreenDepthView != NULL) ? ScreenDepthView : DepthStencilView;
+	}
+
+	// The share of the back buffer's width and height the world is drawn at, 50 to 100.  The depth
+	// buffers and the post chain's scene targets are that size; the chain's last pass scales the
+	// picture up to the back buffer and the interface draws over it at full size.  A change rebuilds
+	// the views, so ask for it at the top of a frame.
+	enum { LEAST_RENDER_SCALE = 50, FULL_RENDER_SCALE = 100 };
+	bool Set_Render_Scale(unsigned percent);
+	unsigned Get_Render_Scale() const { return RenderScalePercent; }
 
 	// Where the scene goes, which is not always the swap chain.  The post-process chain hands its
 	// own texture's view over here at the top of every frame and the backend binds whatever it
@@ -122,6 +141,13 @@ public:
 
 	unsigned Get_Width() const { return Width; }
 	unsigned Get_Height() const { return Height; }
+	// The world's size: the back buffer's times the render scale.
+	unsigned Get_Scene_Width() const { return SceneWidth; }
+	unsigned Get_Scene_Height() const { return SceneHeight; }
+	// The size of whatever Get_Scene_View is: the scene's while the post chain lends its target, the
+	// back buffer's once that loan is handed back for the interface.
+	unsigned Get_Bound_Width() const { return (SceneView != NULL) ? SceneWidth : Width; }
+	unsigned Get_Bound_Height() const { return (SceneView != NULL) ? SceneHeight : Height; }
 
 	// Rebuilds the swap chain's buffers and the two views around them.  DXGI refuses to resize
 	// while a view still holds a back buffer, so both views go first.
@@ -165,6 +191,7 @@ private:
 		const DXGI_SWAP_CHAIN_DESC * swap_chain);
 	bool Create_Views();
 	void Release_Views();
+	void Fit_Scene_Size();
 	unsigned Granted_Sample_Count() const;
 
 	ID3D11Device * Device;
@@ -178,12 +205,17 @@ private:
 	ID3D11Texture2D * SceneDepthSurface;
 	ID3D11DepthStencilView * SceneDepthView;
 	ID3D11ShaderResourceView * SceneDepthTexture;
+	ID3D11Texture2D * ScreenDepthSurface;		// only below a render scale of 100
+	ID3D11DepthStencilView * ScreenDepthView;
 
 	D3D_FEATURE_LEVEL FeatureLevel;
 	unsigned RequestedSamples;
 	unsigned SampleCount;
 	unsigned Width;
 	unsigned Height;
+	unsigned RenderScalePercent;
+	unsigned SceneWidth;
+	unsigned SceneHeight;
 	bool Software;
 	bool DebugLayerRequested;
 	bool DebugLayerPresent;

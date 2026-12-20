@@ -556,6 +556,20 @@ Bool aiTargetBeats( const AITargetRating &a, const AITargetRating &b );
 	* faster for its price (or cannot be hurt back), 0 when it cannot hurt the other side. */
 Real aiMatchupScore( Real myFramesToKill, Real theirFramesToKill, Real myCost, Real theirCost );
 
+/** What a unit type traded this match on the same 0..1 scale: value killed over value lost through
+	* aiMatchupScore's mapping, 0.5 even, 1 with nothing lost, 0 with nothing killed. */
+Real aiTradeScore( Real killed, Real lost );
+
+/** The paper score (aiMatchupScore) with what the unit type actually traded this match blended in (the
+	* trade ledger, AIPlayer::recordTrade).  Nothing until the type has a sample of value killed and lost
+	* (AI_TRADE_SAMPLE_MIN in AI.cpp); then half of weight, up to all of it at a full sample.  The trade
+	* seen is the type's against everything, averaged with its trade against this one kind once that pair
+	* has the sample too: the type's carries the deaths to toxin fields and superweapons no pairing names,
+	* the pair's the counter a paper score gets wrong (Dragons 0.57 against Scorpions on paper, 0.18 in
+	* the ledger).  A paper 0, a unit that cannot hurt the kind at all, stays 0. */
+Real aiTradedScore( Real paper, Real weight, Real typeKilled, Real typeLost, Real pairKilled, Real pairLost );
+Bool aiTradeSampled( Real killed, Real lost );		///< enough of a ledger row to weigh in aiTradedScore
+
 /** How one army's mix trades against another's, money for money: 1 an even trade, above 1 when my
 	* money kills theirs faster than theirs kills mine, clamped to 1/16..16.  score holds myKinds rows of
 	* theirKinds entries, aiMatchupScore of my kind i against their kind j, and each side's values weigh

@@ -3455,6 +3455,19 @@ void Object::scoreTheKill( const Object *victim )
 		return;
 	}
 
+	// both seats' trade ledgers (AIPlayer::recordTrade): the unit that takes the experience for this kill,
+	// up its producers as below, killed the victim's build cost, and the victim's type lost it to that unit.
+	// Not up from a building: a defence's producer is the dozer that put it up.
+	{
+		const Object *earner = isKindOf( KINDOF_STRUCTURE ) ? NULL : findExperienceEarner( this );
+		const ThingTemplate *killerType = (earner ? earner : this)->getTemplate();
+		const Real value = INT_TO_REAL( victim->getTemplate()->calcCostToBuild( victimController ) );
+		if (controller && controller->getAIPlayer())
+			controller->getAIPlayer()->recordTrade( killerType, victim->getTemplate(), value, TRUE );
+		if (victimController && victimController->getAIPlayer())
+			victimController->getAIPlayer()->recordTrade( victim->getTemplate(), killerType, value, FALSE );
+	}
+
 	// a Direct Strike wave unit's kill, for the match's record
 	TheDirectStrikeStats->onKill( this, victim );
 	// a Deathmatch point (DeathmatchDirector.h); nothing off the mode

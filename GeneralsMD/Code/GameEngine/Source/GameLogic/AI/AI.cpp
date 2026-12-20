@@ -3388,6 +3388,46 @@ Real aiMatchupScore( Real myFramesToKill, Real theirFramesToKill, Real myCost, R
 }
 
 //-------------------------------------------------------------------------------------------------
+/** A value ratio is a matchup's advantage with the frames read as money: what died to the type in
+	* place of my frames to kill, what it killed in place of theirs. */
+//-------------------------------------------------------------------------------------------------
+Real aiTradeScore( Real killed, Real lost )
+{
+	if( lost <= 0.0f )
+		return killed > 0.0f ? 1.0f : 0.5f;
+	return aiMatchupScore( lost, killed, 0.0f, 0.0f );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The sample, value killed plus value lost, at which a ledger row first counts and at which it counts
+	* fully.  Read off the 252 matches of the 2026-12-20 China batches, replayed kill by kill: a type's
+	* score at 2000 sat on the same side of even as its score at the match's end 77% of the time, 0.156
+	* from it on average, and a type reached 2000 at a median 5.2 game minutes; at 6000, 82% and 0.091,
+	* at 6.6 minutes.  A type against one kind reached 2000 at 7.4 minutes, 91% on the same side. */
+//-------------------------------------------------------------------------------------------------
+static const Real AI_TRADE_SAMPLE_MIN = 2000.0f;
+static const Real AI_TRADE_SAMPLE_FULL = 6000.0f;
+
+Bool aiTradeSampled( Real killed, Real lost )
+{
+	return killed + lost >= AI_TRADE_SAMPLE_MIN;
+}
+
+Real aiTradedScore( Real paper, Real weight, Real typeKilled, Real typeLost, Real pairKilled, Real pairLost )
+{
+	if( paper <= 0.0f || weight <= 0.0f || !aiTradeSampled( typeKilled, typeLost ) )
+		return paper;
+	Real seen = aiTradeScore( typeKilled, typeLost );
+	if( aiTradeSampled( pairKilled, pairLost ) )
+		seen = 0.5f * ( seen + aiTradeScore( pairKilled, pairLost ) );
+	Real ramp = ( typeKilled + typeLost - AI_TRADE_SAMPLE_MIN ) / ( AI_TRADE_SAMPLE_FULL - AI_TRADE_SAMPLE_MIN );
+	if( ramp > 1.0f )
+		ramp = 1.0f;
+	const Real share = weight * 0.5f * ( 1.0f + ramp );
+	return paper + share * ( seen - paper );
+}
+
+//-------------------------------------------------------------------------------------------------
 /** The value-weighted mean of every pairing's score, turned back into an advantage as s / (1 - s):
 	* even at 0.5, three at 0.75, the inverse when the sides swap.  That stays near the doublings the
 	* score was made from (0.75 was four times better) with no exp() in logic. */

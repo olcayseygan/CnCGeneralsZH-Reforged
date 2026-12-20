@@ -15214,6 +15214,22 @@ GUI:Upscaler2
 "DLSS"
 END
 
+GUI:DepthOfField
+"Alan Derinliği"
+END
+
+GUI:DepthOfField0
+"Kapalı"
+END
+
+GUI:DepthOfField1
+"Sinematik"
+END
+
+GUI:DepthOfField2
+"Tilt-Shift"
+END
+
 GUI:Sharpening
 "Keskinlik"
 END
@@ -23081,6 +23097,10 @@ END
 
 OPTIONTIP:LightBounces
 "Yalnızca Işın İzlemeli gölgeler için: bir yüzeye vuran güneş ışığının başka bir yüzeye sekmesi. 1'de güneş alan bir duvar rengini yanındaki zemine verir, binanın altındaki gölge biraz aydınlanır; her adım ışığın bir köşe daha dönmesine izin verir. 0 kapalıdır. Her adım ekran kartına biraz daha yük bindirir; 3'ten sonra resim pek değişmez."
+END
+
+OPTIONTIP:DepthOfField
+"Kamera merceğinin yumuşak odağı. Sinematik, arayüz kapalıyken ekranın ortasından yakında ya da uzakta kalanı bulanıklaştırır: görev ara sahneleri, serbest kamera ve ana menünün arkasındaki savaş alanı. Tilt-Shift bunu da yapar, oyun sırasında da ekranın üst ve alt kenarını biraz yumuşatır, savaş bir maket gibi görünür; o kenarlardaki birimler de bulanıklaşır. Çizerken ekran kartına en çok 0,3 ms yük bindirir."
 END
 
 OPTIONTIP:RayDenoiser

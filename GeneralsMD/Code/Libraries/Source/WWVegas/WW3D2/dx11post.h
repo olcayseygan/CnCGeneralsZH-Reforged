@@ -111,6 +111,21 @@ void DX11Post_Set_Sharpen(float amount);
 void DX11Post_Set_Upscaler(int upscale);
 int DX11Post_Upscaler();
 
+// Depth of field on the tone mapped frame, before the anti-aliasing.  LENS blurs by how far a pixel
+// lies from the eye distance at the screen's centre (cutscenes, the freecam, the menu's map), TILT
+// the top and bottom of the screen alone, a little (play).  The game sets the mode every frame;
+// Direct3D11_Finish_Scene hands the depth's way back to eye distance, 1 / (raw * scale + offset), or
+// zeros on a frame with no world, which draws none.
+enum DX11DepthOfField
+{
+	DX11_DEPTH_OF_FIELD_OFF = 0,
+	DX11_DEPTH_OF_FIELD_LENS = 1,
+	DX11_DEPTH_OF_FIELD_TILT = 2,
+};
+void DX11Post_Set_Depth_Of_Field(int mode);
+int DX11Post_Depth_Of_Field();
+void DX11Post_Set_Eye_From_Depth(float scale, float offset);
+
 // The Internal HDR Tone Mapping option: the half float scene comes down to eight bits through
 // wide_curve instead of tone_curve, wherever a match's frame does (the bloom composite and the plain
 // tone pass), so what was past white keeps its colour and its order instead of ending in one white.
@@ -277,6 +292,10 @@ public:
 	void Load_Haze_Program(const void * bytecode, SIZE_T size);
 	// The same program compiled here, past any cache, for a caller without the backend (the tests).
 	void Compile_Haze_Program();
+	// The depth of field's program, loaded the way the haze's is: the first frame that wants it.
+	bool Wants_Depth_Of_Field_Program() const;
+	const char * Depth_Of_Field_Program_Source() const;
+	void Load_Depth_Of_Field_Program(const void * bytecode, SIZE_T size);
 
 	// The same again for the Atmosphere option's sky, over the whole frame before anything is drawn
 	// on it, and its fade, over the haze.
@@ -438,6 +457,8 @@ private:
 		bool World;
 		// The Atmosphere option's: its own constants in the haze's slots, the sky at t3 and s1.
 		bool Atmosphere;
+		// The depth of field's: its eye distance and blur sizes in Tuning, its mode in BlurDirection.
+		bool DepthOfField;
 		// The bright pass's saturation (DX11Post_Set_Bloom), zero for every other pass.
 		float Saturation;
 		// The composite's clarity strength, or in a blur pass one when it carries the clarity's
@@ -496,6 +517,7 @@ private:
 	ID3D11PixelShader * EasuShader;	// the render scale's upscale; refused, the last pass stretches bilinear
 	ID3D11PixelShader * SceneOcclusionShader;
 	ID3D11PixelShader * HazeShader;
+	ID3D11PixelShader * DepthOfFieldShader;
 	ID3D11PixelShader * AtmosphereShaders[ATMOSPHERE_PROGRAMS];
 	// The sky's texture repeats, where every other read in the chain clamps.
 	ID3D11SamplerState * WrapSampler;
@@ -545,6 +567,7 @@ private:
 	float HazeWorldFromClip[16];
 	// The haze program, compiled on first use, failed to compile; not tried again.
 	bool HazeRefused;
+	bool DepthOfFieldRefused;
 	// The terrain's shroud texture under the haze, borrowed from its D3D9 texture each pass.
 	ID3D11ShaderResourceView * HazeShroudView;
 	// An Atmosphere program failed to compile: not tried again.

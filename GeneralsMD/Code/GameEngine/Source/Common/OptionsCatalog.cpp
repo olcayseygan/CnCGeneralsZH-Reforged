@@ -141,6 +141,7 @@ OPTION_INT_ACCESSORS( m_graphicsApi )
 OPTION_INT_ACCESSORS( m_lowLatency )
 OPTION_BOOL_ACCESSORS( m_frameGeneration )
 OPTION_BOOL_ACCESSORS( m_rayDenoiser )
+OPTION_INT_ACCESSORS( m_depthOfField )
 OPTION_INT_ACCESSORS( m_windowMode )
 OPTION_INT_ACCESSORS( m_fullscreenScaling )
 OPTION_INT_ACCESSORS( m_msaaLevel )
@@ -691,6 +692,14 @@ const OptionDef TheOptionCatalog[] =
 	{ "Upscaler",									OPT_WND( "ComboBoxUpscaler" ), "GUI:Upscaler",
 		OPTION_ENUM, APPLY_LIVE, 0, UPSCALER_COUNT - 1,
 		get_m_upscaler, set_m_upscaler },
+
+	// Depth of field after the tone curve (dx11post.cpp): a lens focused on the screen's centre while
+	// the interface is away (a script's letterbox, -cinema, the freecam, the menu's map), and at
+	// Tilt-Shift a light blur over the top and bottom of the screen in play as well.  Direct3D 11,
+	// read every frame (pushDirect3D11Post); nothing under Classic, which runs no chain.
+	{ "DepthOfField",								OPT_WND( "ComboBoxDepthOfField" ), "GUI:DepthOfField",
+		OPTION_ENUM, APPLY_LIVE, 0, DEPTH_OF_FIELD_COUNT - 1,
+		get_m_depthOfField, set_m_depthOfField },
 
 	// The post chain's sharpen in hundredths: 0 leaves the picture as drawn, 35 is the amount it
 	// always ran at.  Under a render scale it runs after the upscale.  Over a multisampled scene the

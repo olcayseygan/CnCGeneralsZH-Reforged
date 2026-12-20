@@ -1308,6 +1308,7 @@ GlobalData::GlobalData()
 	m_tracedLightResolution = 100;
 	m_lightBounces = 0;
 	m_rayDenoiser = FALSE;
+	m_depthOfField = DEPTH_OF_FIELD_OFF;
 	m_sunSize = 23;					// 0.04 radians, the trace's sun since it was written
 	m_graphicsApi = GRAPHICS_API_D3D11;
 	m_lowLatency = 0;

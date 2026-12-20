@@ -2856,7 +2856,6 @@ namespace
 		{ "MSAA", ROW_RESTART },
 		{ "HDTextures", ROW_RESTART | ROW_REFORGED },
 		{ "DetailedModels", ROW_RESTART | ROW_REFORGED },
-		{ "TextureFiltering", ROW_RESTART },
 		{ "FullDetailAtDistance", ROW_REFORGED },
 		{ "TargetMarkers", ROW_REFORGED },
 		{ "LightingStyle", ROW_NEXT_MAP | ROW_REFORGED },

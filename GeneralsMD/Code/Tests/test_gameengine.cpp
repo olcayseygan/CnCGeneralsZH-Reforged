@@ -26803,11 +26803,14 @@ TEST(texture_filter_defaults_to_bilinear)
 	CHECK_EQ( filter->lo, 0 );
 	CHECK_EQ( filter->hi, 2 );
 	CHECK( filter->widgetName != NULL && strstr( filter->widgetName, "ComboBoxTextureFilter" ) != NULL );
+	// W3DDisplay::draw follows both, so neither waits for a restart
+	CHECK_EQ( (Int)filter->apply, (Int)APPLY_LIVE );
 
 	const OptionDef *aniso = findOptionDef( "Anisotropy" );
 	CHECK( aniso != NULL );
 	CHECK_EQ( aniso->lo, 0 );
 	CHECK_EQ( aniso->hi, 16 );
+	CHECK_EQ( (Int)aniso->apply, (Int)APPLY_LIVE );
 	CHECK( aniso->widgetName != NULL && strstr( aniso->widgetName, "SliderAnisotropy" ) != NULL );
 
 	GlobalData *saved = TheWritableGlobalData;

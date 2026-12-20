@@ -124,6 +124,8 @@ With a list open, sliding over its entries swapped the picture to whichever sett
 
 Texture Filtering never reached the ground. The terrain set its own smoothing after the menu's, so Bilinear, Trilinear and Anisotropic 16x drew the same field. Anisotropic now holds the ground's far stretches sharp: looking down a long plain, 16x and Bilinear sit 4.6 shades of 255 apart on the distant grass and 2.6 in the middle distance, which is where the two new pictures in the pane look. An NVIDIA card may already force its own sharpening on the game, and then every entry looks alike there. The sample count also survives a resolution change under Direct3D 9 now, where it used to fall back to one until the next launch.
 
+Texture Filtering no longer waits for a restart. Pick another entry and press Accept, in the menu or in a match, and the next picture is drawn with it; the RESTART tag beside it is gone. Switched to 16x mid-match, the field came out within 0.7% of the pixels of a match that started at 16x, against 2.9% for one left on Bilinear.
+
 Menu Transition Speed did nothing on the main menu, because the new menu opened its lists and panels in a single frame. Solo Play, Load and the side, Challenge and Mods panels now come up out of black: a third of a second at 100%, 1.3 seconds at 25%, a twentieth at 400%.
 
 ## Huge armies on screen stutter less

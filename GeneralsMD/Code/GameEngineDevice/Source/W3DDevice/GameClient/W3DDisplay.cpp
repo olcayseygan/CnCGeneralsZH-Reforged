@@ -888,6 +888,27 @@ static void pushDirect3D11PostChain( void )
 	}
 }
 
+//=============================================================================
+// The texture filter and anisotropy W3DDisplay::init pushed into WW3D2, or followTextureFilter since.
+static Int s_pushedTextureFilter = -1;
+static Int s_pushedAnisotropy = -1;
+
+// The options menu writes the two GlobalData fields on Accept; WW3D2 cannot read them, so the
+// picture follows them here.  Set_Texture_Filter rebuilds the filter table and puts the sampler's
+// anisotropy on every stage, which both renderers read at their next texture apply.
+static void followTextureFilter( void )
+{
+	const Int filter = TheGlobalData->m_textureFilterMode;
+	const Int anisotropy = TheGlobalData->m_anisotropyLevel;
+	if( filter == s_pushedTextureFilter && anisotropy == s_pushedAnisotropy )
+		return;
+	s_pushedTextureFilter = filter;
+	s_pushedAnisotropy = anisotropy;
+	TextureFilterClass::_Set_Requested_Anisotropy( (unsigned int)anisotropy );
+	WW3D::Set_Texture_Filter( filter );
+	DEBUG_LOG(( "TEXTURE FILTER now %d, anisotropy %d\n", filter, anisotropy ));
+}
+
 /** Set resolution of display */
 //=============================================================================
 Bool W3DDisplay::setDisplayMode( UnsignedInt xres, UnsignedInt yres, UnsignedInt bitdepth, Bool windowed )
@@ -1208,8 +1229,11 @@ void W3DDisplay::init( void )
 	// Same problem, same answer: the filter table is built the moment the device exists and WW3D2
 	// cannot see GlobalData, so the player's texture filtering goes in here. Nothing in the game
 	// ever called Set_Texture_Filter, so before this the mode was whatever the WW3D2 default was.
+	// A later change in the options menu is followed by followTextureFilter in draw.
 	WW3D::Set_Requested_Texture_Filter( TheGlobalData->m_textureFilterMode );
 	TextureFilterClass::_Set_Requested_Anisotropy( (unsigned int)TheGlobalData->m_anisotropyLevel );
+	s_pushedTextureFilter = TheGlobalData->m_textureFilterMode;
+	s_pushedAnisotropy = TheGlobalData->m_anisotropyLevel;
 
 	/* -nodevice: never ask for a device at all.  D3D9 answers CreateDevice with D3DERR_DEVICELOST
 		 while the workstation is locked, and init then threw ERROR_INVALID_D3D and took the run with
@@ -2670,6 +2694,8 @@ void W3DDisplay::draw( void )
 	if (TheGlobalData && TheGlobalData->m_noRenderDevice) {
 		return;
 	}
+
+	followTextureFilter();
 
 	updateAverageFPS();
 	if (TheGlobalData->isDynamicLODEnabled() && TheGameLogic->getShowDynamicLOD())

@@ -14314,7 +14314,7 @@ GUI:TextureFilter2
 END
 
 TOOLTIP:TextureFilter
-"Wie Texturen abgetastet werden, wenn sie sich von der Kamera entfernen. Bilinear war im Original, lässt fernen Boden flimmern; anisotrop hält ihn scharf. Gilt ab dem nächsten Spielstart."
+"Wie Texturen abgetastet werden, wenn sie sich von der Kamera entfernen. Bilinear war im Original, lässt fernen Boden flimmern; anisotrop hält ihn scharf."
 END
 
 GUI:Anisotropy
@@ -14322,7 +14322,7 @@ GUI:Anisotropy
 END
 
 TOOLTIP:Anisotropy
-"Wie viele Samples die anisotrope Filterung nehmen darf. Auto überlässt es der Grafikkarte, bis zu 16. Nur bei anisotroper Texturfilterung genutzt. Gilt ab dem nächsten Spielstart."
+"Wie viele Samples die anisotrope Filterung nehmen darf. Auto überlässt es der Grafikkarte, bis zu 16. Nur bei anisotroper Texturfilterung genutzt."
 END
 
 GUI:TextureResolution

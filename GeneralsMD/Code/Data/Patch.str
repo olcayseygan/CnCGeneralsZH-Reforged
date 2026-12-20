@@ -363,7 +363,7 @@ GUI:TextureFilter2
 END
 
 TOOLTIP:TextureFilter
-"How textures are sampled as they recede from the camera. Bilinear is what the game shipped with and makes distant ground shimmer; anisotropic keeps it sharp. Applies the next time the game starts."
+"How textures are sampled as they recede from the camera. Bilinear is what the game shipped with and makes distant ground shimmer; anisotropic keeps it sharp."
 END
 
 GUI:Anisotropy
@@ -371,7 +371,7 @@ GUI:Anisotropy
 END
 
 TOOLTIP:Anisotropy
-"How many samples anisotropic filtering may take. Auto lets the graphics card decide, up to 16. Only used when texture filtering is anisotropic. Applies the next time the game starts."
+"How many samples anisotropic filtering may take. Auto lets the graphics card decide, up to 16. Only used when texture filtering is anisotropic."
 END
 
 GUI:AnisotropyCardMaximum

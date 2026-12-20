@@ -146,6 +146,22 @@ void DX11Post_Set_Grade(float amount)
 	GradeAmount = (amount < 0.0f) ? 0.0f : (amount > 1.0f) ? 1.0f : amount;
 }
 
+// The one sample sharpen's amount (the Sharpening option over a hundred) and whether a render scale
+// comes up through EASU or a bilinear stretch.  Set every frame by the game.
+static float SharpenAmount = 0.35f;
+static const float SHARPEN_LIMIT = 1.0f;
+static bool UpscaleWithEasu = true;
+
+void DX11Post_Set_Sharpen(float amount)
+{
+	SharpenAmount = (amount < 0.0f) ? 0.0f : (amount > SHARPEN_LIMIT) ? SHARPEN_LIMIT : amount;
+}
+
+void DX11Post_Set_Upscaler(bool easu)
+{
+	UpscaleWithEasu = easu;
+}
+
 static bool InternalHdr = false;
 
 void DX11Post_Set_Internal_Hdr(bool on)
@@ -2690,9 +2706,9 @@ bool DX11PostProcessClass::Finish(const DX11PostEffect * effects, unsigned count
 	// screen, with the sharpen after it on the screen's pixels when the chain ends in one: FSR's
 	// order, anti-aliasing before the upscale and sharpening after.  Over a multisampled scene the
 	// sharpen is the soften that stands in for FXAA, so it stays before.
-	const bool upscaled = (EasuShader != NULL)
+	const bool upscaled = (EasuShader != NULL) && UpscaleWithEasu
 		&& (Width != Device->Get_Width() || Height != Device->Get_Height());
-	const bool sharpen_on_screen = Sharpens_On_Screen() && effects[count - 1] == DX11_POST_SHARPEN;
+	const bool sharpen_on_screen = upscaled && Sharpens_On_Screen() && effects[count - 1] == DX11_POST_SHARPEN;
 	const unsigned scene_count = sharpen_on_screen ? count - 1 : count;
 
 	unsigned first = 0;
@@ -2747,6 +2763,7 @@ bool DX11PostProcessClass::Finish(const DX11PostEffect * effects, unsigned count
 		// frame's own depth, which the device keeps as a texture as well as a depth buffer.
 		pass.Extra = (effects[index] == DX11_POST_AO) ? Device->Get_Depth_Texture() : NULL;
 		pass.Occlusion = (effects[index] == DX11_POST_AO);
+		pass.BlurX = (effects[index] == DX11_POST_SHARPEN) ? SharpenAmount : 0.0f;
 		pass.Source = source;
 		pass.Destination = last ? back_buffer : ChainTargets[destination].View;
 		pass.DestinationWidth = Destination_Width(pass.Destination);
@@ -2786,7 +2803,7 @@ bool DX11PostProcessClass::Finish(const DX11PostEffect * effects, unsigned count
 			pass.SourceWidth = Device->Get_Width();
 			pass.SourceHeight = Device->Get_Height();
 			pass.Destination = back_buffer;
-			pass.BlurX = 0.0f;
+			pass.BlurX = SharpenAmount;
 			pass.BlurY = 0.0f;
 			Draw_Pass(pass);
 		}
@@ -3066,7 +3083,7 @@ void DX11PostProcessClass::Describe()
 	const bool sharpen_last = ChainLength > 0 && Chain[ChainLength - 1] == DX11_POST_SHARPEN;
 	snprintf(Diagnostic, sizeof(Diagnostic), "post-process %s over %ux%u (%u%% of the screen%s), scene in %s%s",
 		names.c_str(), Width, Height, Device->Get_Render_Scale(),
-		!scaled ? "" : (EasuShader == NULL) ? ", stretched bilinear"
+		!scaled ? "" : (EasuShader == NULL || !UpscaleWithEasu) ? ", stretched bilinear"
 			: (sharpen_last && Sharpens_On_Screen()) ? ", EASU upscale then the sharpen" : ", EASU upscale",
 		TargetsAreFloat ? "half floats" : "eight bits", multisampling);
 }

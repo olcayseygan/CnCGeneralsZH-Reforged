@@ -5303,7 +5303,7 @@ void DX11BackendClass::Take_Frame_Constant_Writes(unsigned & writes, unsigned & 
 ** whose depth at that point is nearer the sun than the pixel by more than a bias, or a cut texel
 ** nearer by the same, or the ground, a heightfield that is marched.  What comes out is a mask, one
 ** ray a pixel, which a full screen pass softens by how far the blocker was and multiplies onto the
-** opaque scene: the gap in world units through the sun's angle (RAY_SUN_ANGLE) is the penumbra in
+** opaque scene: the gap in world units through the sun's angle (RaySunAngle) is the penumbra in
 ** the world, and the pixel's footprint at its depth turns it into pixels, so a shadow is hard at the
 ** foot of its caster, spreads toward its far end and keeps that width at any zoom.  The multiply
 ** lands before the water and anything translucent goes down, the same place and the same
@@ -5332,8 +5332,15 @@ static const float RAY_NORMAL_OFFSET = 1.0f;					///< world units the ray starts
 // with the gap between the caster and where its shadow falls: a tank's tracks stay hard, the far
 // end of a tower's shadow spreads.  The real sun's half degree (0.009) would put every edge under
 // a pixel at this scale, as SHADOW_MAP_PENUMBRA_PER_UNIT's note says of the map; 0.04 is a sky's
-// worth of fill, twice the map's 0.01 a unit of radius.  Tune it here.
-static const float RAY_SUN_ANGLE = 0.04f;
+// worth of fill, twice the map's 0.01 a unit of radius.  The Sun Size option sets it every frame
+// (Direct3D11_Set_Sun_Angle); this is its value until then.
+static float RaySunAngle = 0.04f;
+static const float RAY_SUN_ANGLE_LIMIT = 0.2f;
+
+void Direct3D11_Set_Sun_Angle(float radians)
+{
+	RaySunAngle = (radians < 0.0f) ? 0.0f : (radians > RAY_SUN_ANGLE_LIMIT) ? RAY_SUN_ANGLE_LIMIT : radians;
+}
 // Rays stopped by a solid caster, the ground, a cut caster; rays the map alone would have stopped,
 // rays a caster stopped and the map would not have, and the other way round.  Then the probe's:
 // pixels, rays stopped by a solid caster, a cut caster, the ground, the map alone; the scene's grey
@@ -6726,7 +6733,7 @@ bool DX11BackendClass::Trace_Ray_Shadows()
 	block.Ground[3] = static_cast<float>(TerrainHeightsHighest) * TerrainLight[35];
 	block.Bin[0] = static_cast<float>(RayStamp);
 	block.Bin[1] = static_cast<float>(RAY_TRIANGLE_SLOTS);
-	block.Bin[2] = RAY_SUN_ANGLE * 0.5f;	// a radius, half the disc
+	block.Bin[2] = RaySunAngle * 0.5f;	// a radius, half the disc
 	block.Bin[3] = RayStrength;
 	// The sun's first column is its x per world unit, and the map is two of those across.
 	const float across = sqrtf(SunViewProjection[0] * SunViewProjection[0] + SunViewProjection[4] * SunViewProjection[4]

@@ -1195,6 +1195,11 @@ void W3DDisplay::init( void )
 	// 4, 8 or 16; the device degrades an unsupported one on its own.  While Direct3D 11 presents,
 	// the Direct3D 9 frame is never shown, so its samples would be memory spent on nothing: the
 	// count goes to the Direct3D 11 scene instead, which drops its FXAA while it has samples.
+	// The Graphics API option, read once here; -d3d9 has already turned the flag off for its run.
+#if defined(_WIN32)
+	if( TheGlobalData->m_graphicsApi == GRAPHICS_API_D3D9 )
+		TheWritableGlobalData->m_direct3D11 = FALSE;
+#endif
 	DX8Wrapper::Set_Requested_MultiSample_Level( TheGlobalData->m_direct3D11
 		? 0 : msaaSamplesForLevel( TheGlobalData->m_msaaLevel ) );
 	Direct3D11_Set_Sample_Count( msaaSamplesForLevel( TheGlobalData->m_msaaLevel ) );

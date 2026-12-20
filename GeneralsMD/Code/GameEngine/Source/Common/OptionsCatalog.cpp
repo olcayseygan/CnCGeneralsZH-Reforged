@@ -132,6 +132,10 @@ OPTION_INT_ACCESSORS( m_menuTransitionSpeed )
 OPTION_INT_ACCESSORS( m_textureFilterMode )
 OPTION_INT_ACCESSORS( m_anisotropyLevel )
 OPTION_INT_ACCESSORS( m_renderScale )
+OPTION_INT_ACCESSORS( m_upscaler )
+OPTION_INT_ACCESSORS( m_sharpening )
+OPTION_INT_ACCESSORS( m_sunSize )
+OPTION_INT_ACCESSORS( m_graphicsApi )
 OPTION_INT_ACCESSORS( m_windowMode )
 OPTION_INT_ACCESSORS( m_fullscreenScaling )
 OPTION_INT_ACCESSORS( m_msaaLevel )
@@ -674,6 +678,33 @@ const OptionDef TheOptionCatalog[] =
 	{ "RenderScale",							OPT_WND( "SliderRenderScale" ), "GUI:RenderScale",
 		OPTION_INT, APPLY_LIVE, 50, 100,
 		get_m_renderScale, set_m_renderScale },
+
+	// How the world drawn below 100 comes up to the screen: a bilinear stretch, or AMD's FidelityFX
+	// Super Resolution 1 edge adaptive upsampling, about 0.1 ms more at 1080p.  Nothing at 100.
+	// Direct3D 11 only, read by the post chain every frame (pushDirect3D11Post).
+	{ "Upscaler",									OPT_WND( "ComboBoxUpscaler" ), "GUI:Upscaler",
+		OPTION_ENUM, APPLY_LIVE, 0, UPSCALER_COUNT - 1,
+		get_m_upscaler, set_m_upscaler },
+
+	// The post chain's sharpen in hundredths: 0 leaves the picture as drawn, 35 is the amount it
+	// always ran at.  Under a render scale it runs after the upscale.  Over a multisampled scene the
+	// pass is a fixed soften in FXAA's place and this does not reach it.
+	{ "Sharpening",								OPT_WND( "SliderSharpening" ), "GUI:Sharpening",
+		OPTION_INT, APPLY_LIVE, 0, 100,
+		get_m_sharpening, set_m_sharpening },
+
+	// The sun's disc in tenths of a degree, read by the Ray Traced shadow level alone: a shadow is
+	// hard at its caster's foot and spreads by this angle times the gap.  23 is the 0.04 radians the
+	// trace was written with; the real sun is about 5.
+	{ "SunSize",										OPT_WND( "SliderSunSize" ), "GUI:SunSize",
+		OPTION_INT, APPLY_LIVE, 5, 50,
+		get_m_sunSize, set_m_sunSize },
+
+	// Direct3D 11 or Direct3D 9, from the next start: the menu's -d3d9.  W3DDisplay::init reads it
+	// once, before the device is made; -d3d9 on the command line still wins for its run.
+	{ "GraphicsApi",								OPT_WND( "ComboBoxGraphicsApi" ), "GUI:GraphicsApi",
+		OPTION_ENUM, APPLY_RESTART, 0, GRAPHICS_API_COUNT - 1,
+		get_m_graphicsApi, set_m_graphicsApi },
 
 	// Five rows used to sit here: the placement range ring, workers returning to supply, detailed
 	// build tooltips, the HUD overlay and replay archiving.  Every one of them is now on for
@@ -1764,6 +1795,7 @@ static const PhoneOptionRow ThePhoneOptionRows[] =
 	{ "WindowMode", FALSE },
 	{ "FullscreenScaling", FALSE },
 	{ "VSync", FALSE },
+	{ "GraphicsApi", FALSE },
 };
 
 Bool optionHiddenOnPhone( const OptionDef& def )

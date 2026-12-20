@@ -374,6 +374,38 @@ GUI:RenderScale
 "Render Scale"
 END
 
+GUI:Upscaler
+"Upscaler"
+END
+
+GUI:Upscaler0
+"Bilinear"
+END
+
+GUI:Upscaler1
+"FSR 1"
+END
+
+GUI:Sharpening
+"Sharpening"
+END
+
+GUI:SunSize
+"Sun Size"
+END
+
+GUI:GraphicsApi
+"Graphics API"
+END
+
+GUI:GraphicsApi0
+"Direct3D 11"
+END
+
+GUI:GraphicsApi1
+"Direct3D 9"
+END
+
 TOOLTIP:Anisotropy
 "How many samples anisotropic filtering may take. Auto lets the graphics card decide, up to 16. Only used when texture filtering is anisotropic."
 END
@@ -8499,6 +8531,10 @@ GUI:OptionsReasonFullscreen
 "Fullscreen only"
 END
 
+GUI:OptionsReasonRayTraced
+"Ray Traced shadows only"
+END
+
 GUI:OptionsFiltering0
 "Bilinear"
 END
@@ -8805,6 +8841,22 @@ END
 
 OPTIONTIP:RenderScale
 "Draws the battlefield at a share of the screen's resolution and scales it up to fill the screen. Below full size, units and ground go softer; the interface and text stay sharp."
+END
+
+OPTIONTIP:Upscaler
+"How the battlefield comes up to the screen when Render Scale is below 100%. FSR 1 follows edges, so a slanted wall stays one line instead of a smear over two or three pixels; it costs about a tenth of a millisecond. Does nothing at 100%."
+END
+
+OPTIONTIP:Sharpening
+"How much the picture is sharpened after it is drawn. 35% is what the game always used; 0% leaves it as drawn. Under a render scale it sharpens the screen's own pixels after the upscale. With multisampling on, this pass smooths instead and the slider does not reach it."
+END
+
+OPTIONTIP:SunSize
+"How wide the sun is in the sky, for Ray Traced shadows only. A shadow stays hard at its caster's foot and spreads toward its far end by this angle: a bigger sun gives softer, wider edges. The real sun is about half a degree."
+END
+
+OPTIONTIP:GraphicsApi
+"The graphics device the game draws with, from the next start. Direct3D 9 is the old renderer: no glow, no ray traced shadows, none of the effects marked Direct3D 11. Pick it only if Direct3D 11 misbehaves on your machine."
 END
 
 OPTIONTIP:KeepDetail

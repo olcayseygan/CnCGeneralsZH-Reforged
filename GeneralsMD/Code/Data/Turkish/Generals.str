@@ -15178,6 +15178,38 @@ GUI:RenderScale
 "Çizim Ölçeği"
 END
 
+GUI:Upscaler
+"Büyütücü"
+END
+
+GUI:Upscaler0
+"Bilineer"
+END
+
+GUI:Upscaler1
+"FSR 1"
+END
+
+GUI:Sharpening
+"Keskinlik"
+END
+
+GUI:SunSize
+"Güneş Boyutu"
+END
+
+GUI:GraphicsApi
+"Grafik API"
+END
+
+GUI:GraphicsApi0
+"Direct3D 11"
+END
+
+GUI:GraphicsApi1
+"Direct3D 9"
+END
+
 TOOLTIP:Anisotropy
 "Anizotropik filtrelemenin alabileceği örnek sayısı. Otomatik, en çok 16 olmak üzere kararı ekran kartına bırakır. Yalnızca kaplama filtreleme anizotropik olduğunda kullanılır."
 END
@@ -22683,6 +22715,10 @@ GUI:OptionsReasonFullscreen
 "Yalnızca tam ekran"
 END
 
+GUI:OptionsReasonRayTraced
+"Yalnızca Işın İzlemeli gölgeler"
+END
+
 GUI:OptionsFiltering0
 "Bilineer"
 END
@@ -22989,6 +23025,22 @@ END
 
 OPTIONTIP:RenderScale
 "Savaş alanını ekran çözünürlüğünün bir kısmında çizip ekranı dolduracak kadar büyütür. Tam boyutun altında birimler ve zemin yumuşar; arayüz ve yazılar keskin kalır."
+END
+
+OPTIONTIP:Upscaler
+"Çizim Ölçeği yüzde 100'ün altındayken savaş alanının ekrana nasıl büyütüleceği. FSR 1 kenarları izler; eğik bir duvar iki üç piksele yayılmadan tek çizgi kalır. Bedeli milisaniyenin onda biri kadar. yüzde 100'de hiçbir şey yapmaz."
+END
+
+OPTIONTIP:Sharpening
+"Resim çizildikten sonra ne kadar keskinleştirileceği. Yüzde 35 oyunun her zaman kullandığı değer; yüzde 0 resmi çizildiği gibi bırakır. Çizim ölçeği altında büyütmeden sonra ekranın kendi piksellerini keskinleştirir. Çoklu örnekleme açıkken bu geçiş yumuşatır ve kaydırıcı ona ulaşmaz."
+END
+
+OPTIONTIP:SunSize
+"Güneşin gökyüzünde ne kadar geniş olduğu, yalnızca Işın İzlemeli gölgeler için. Gölge, onu düşürenin dibinde sert kalır ve uzak ucuna doğru bu açıyla açılır: büyük güneş daha yumuşak, geniş kenar verir. Gerçek güneş yarım derece kadardır."
+END
+
+OPTIONTIP:GraphicsApi
+"Oyunun çizdiği grafik aygıtı, bir sonraki açılıştan itibaren. Direct3D 9 eski çizicidir: ışıma yok, ışın izlemeli gölge yok, Direct3D 11 işaretli efektlerin hiçbiri yok. Yalnızca Direct3D 11 makinenizde sorun çıkarırsa seçin."
 END
 
 OPTIONTIP:KeepDetail

@@ -3091,25 +3091,23 @@ TEST(dx11backend_a_half_scale_edge_comes_up_sharper_than_a_bilinear_stretch)
 	configure_unlit_pass_through(backend);
 	const float black[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 
-	// A chain ending in the sharpen runs it after the upscale, on the screen's pixels, so it takes
-	// the soft pair of pixels the upscale left further apart; before the upscale it would find a hard
-	// edge it cannot move and leave 220 and 35 standing.
-	const DX11PostEffect sharpen_only[] = { DX11_POST_SHARPEN };
-	post.Set_Chain(sharpen_only, 1);
-	post.Begin_Frame();
-	device.Set_Scene_View(post.Scene_View());
-	backend.Begin_Scene();
-	backend.Clear(true, true, black);
-	backend.Set_Render_State(D3DRS_ZENABLE, D3DZB_FALSE);
-	backend.Set_Vertex_Format(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
-	backend.Set_Stream_Source(placed, sizeof(PlacedVertex), 0);
-	backend.Set_Indices(indices, DXGI_FORMAT_R16_UINT);
-	CHECK(backend.Draw_Indexed_Triangles(6, 0, 0));
-	CHECK(post.Run_Chain());
-	{
-		ID3D11Resource * sharpened_buffer = NULL;
-		device.Get_Back_Buffer_View()->GetResource(&sharpened_buffer);
-		ID3D11Texture2D * texture = static_cast<ID3D11Texture2D *>(sharpened_buffer);
+	// One frame of the left half through a chain; the screen's middle row read back, green only.
+	std::vector<unsigned char> row(screen);
+	auto draw_through = [&](const DX11PostEffect * chain, unsigned length) {
+		post.Set_Chain(chain, length);
+		post.Begin_Frame();
+		device.Set_Scene_View(post.Scene_View());
+		backend.Begin_Scene();
+		backend.Clear(true, true, black);
+		backend.Set_Render_State(D3DRS_ZENABLE, D3DZB_FALSE);
+		backend.Set_Vertex_Format(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
+		backend.Set_Stream_Source(placed, sizeof(PlacedVertex), 0);
+		backend.Set_Indices(indices, DXGI_FORMAT_R16_UINT);
+		CHECK(backend.Draw_Indexed_Triangles(6, 0, 0));
+		CHECK(post.Run_Chain());
+		ID3D11Resource * back_buffer = NULL;
+		device.Get_Back_Buffer_View()->GetResource(&back_buffer);
+		ID3D11Texture2D * texture = static_cast<ID3D11Texture2D *>(back_buffer);
 		D3D11_TEXTURE2D_DESC description;
 		texture->GetDesc(&description);
 		description.Usage = D3D11_USAGE_STAGING;
@@ -3121,50 +3119,48 @@ TEST(dx11backend_a_half_scale_edge_comes_up_sharper_than_a_bilinear_stretch)
 		device.Get_Context()->CopyResource(staging, texture);
 		D3D11_MAPPED_SUBRESOURCE mapped;
 		CHECK(SUCCEEDED(device.Get_Context()->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)));
-		const unsigned char * row = static_cast<const unsigned char *>(mapped.pData) + mapped.RowPitch * (screen / 2);
-		const unsigned char inside = row[(screen / 2 - 1) * 4 + 1];
-		const unsigned char outside = row[(screen / 2) * 4 + 1];
-		printf("  edge sharpened on the screen: %u then %u (green)\n", inside, outside);
-		CHECK(inside >= 228);
-		CHECK(outside <= 27);
+		const unsigned char * middle = static_cast<const unsigned char *>(mapped.pData) + mapped.RowPitch * (screen / 2);
+		for (unsigned x = 0; x < screen; ++x) {
+			row[x] = middle[x * 4 + 1];
+		}
 		device.Get_Context()->Unmap(staging, 0);
 		staging->Release();
-		sharpened_buffer->Release();
-	}
+		back_buffer->Release();
+	};
+	const unsigned inside = screen / 2 - 1;
+	const unsigned outside = screen / 2;
 
-	post.Set_Chain(NULL, 0);
-	post.Begin_Frame();
-	device.Set_Scene_View(post.Scene_View());
-	backend.Begin_Scene();
-	backend.Clear(true, true, black);
-	CHECK(backend.Draw_Indexed_Triangles(6, 0, 0));
-	CHECK(post.Run_Chain());
+	// A chain ending in the sharpen runs it after the upscale, on the screen's pixels, so it takes
+	// the soft pair of pixels the upscale left further apart; before the upscale it would find a hard
+	// edge it cannot move and leave 220 and 35 standing.
+	const DX11PostEffect sharpen_only[] = { DX11_POST_SHARPEN };
+	draw_through(sharpen_only, 1);
+	printf("  edge sharpened on the screen: %u then %u (green)\n", row[inside], row[outside]);
+	CHECK(row[inside] >= 228);
+	CHECK(row[outside] <= 27);
 
-	ID3D11Resource * back_buffer = NULL;
-	device.Get_Back_Buffer_View()->GetResource(&back_buffer);
-	ID3D11Texture2D * texture = static_cast<ID3D11Texture2D *>(back_buffer);
-	D3D11_TEXTURE2D_DESC description;
-	texture->GetDesc(&description);
-	description.Usage = D3D11_USAGE_STAGING;
-	description.BindFlags = 0;
-	description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-	description.MiscFlags = 0;
-	ID3D11Texture2D * staging = NULL;
-	CHECK(SUCCEEDED(d3d->CreateTexture2D(&description, NULL, &staging)));
-	device.Get_Context()->CopyResource(staging, texture);
-	D3D11_MAPPED_SUBRESOURCE mapped;
-	CHECK(SUCCEEDED(device.Get_Context()->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)));
-	const unsigned char * row = static_cast<const unsigned char *>(mapped.pData) + mapped.RowPitch * (screen / 2);
-	const unsigned char inside = row[(screen / 2 - 1) * 4 + 1];
-	const unsigned char outside = row[(screen / 2) * 4 + 1];
-	printf("  edge: %u then %u (green)\n", inside, outside);
-	CHECK(inside >= 205);
-	CHECK(outside <= 50);
-	CHECK_EQ(row[(screen / 4) * 4 + 1], 255);
-	CHECK_EQ(row[(screen * 3 / 4) * 4 + 1], 0);
-	device.Get_Context()->Unmap(staging, 0);
-	staging->Release();
-	back_buffer->Release();
+	// The Sharpening option at nought leaves what the upscale drew.
+	DX11Post_Set_Sharpen(0.0f);
+	draw_through(sharpen_only, 1);
+	printf("  edge with the sharpen at nought: %u then %u (green)\n", row[inside], row[outside]);
+	CHECK(row[inside] >= 205 && row[inside] < 228);
+	CHECK(row[outside] <= 50 && row[outside] > 27);
+	DX11Post_Set_Sharpen(0.35f);
+
+	draw_through(NULL, 0);
+	printf("  edge: %u then %u (green)\n", row[inside], row[outside]);
+	CHECK(row[inside] >= 205);
+	CHECK(row[outside] <= 50);
+	CHECK_EQ(row[screen / 4], 255);
+	CHECK_EQ(row[screen * 3 / 4], 0);
+
+	// The Upscaler option's Bilinear: the plain stretch's 191 and 64.
+	DX11Post_Set_Upscaler(false);
+	draw_through(NULL, 0);
+	printf("  edge stretched bilinear: %u then %u (green)\n", row[inside], row[outside]);
+	CHECK(row[inside] < 205);
+	CHECK(row[outside] > 50);
+	DX11Post_Set_Upscaler(true);
 
 	placed->Release();
 	indices->Release();

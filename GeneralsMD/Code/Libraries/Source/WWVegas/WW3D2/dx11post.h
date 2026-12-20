@@ -95,6 +95,11 @@ float DX11Post_Additive_Gain();
 // does not start with bloom keeps its scene in eight bits and is never graded.
 void DX11Post_Set_Grade(float amount);
 
+// The one sample sharpen's amount, 0 to 1 (0.35 unless set), and whether a render scale below 100
+// comes up through EASU (true unless set) or a bilinear stretch.  Read by the next frame's chain.
+void DX11Post_Set_Sharpen(float amount);
+void DX11Post_Set_Upscaler(bool easu);
+
 // The Internal HDR Tone Mapping option: the half float scene comes down to eight bits through
 // wide_curve instead of tone_curve, wherever a match's frame does (the bloom composite and the plain
 // tone pass), so what was past white keeps its colour and its order instead of ending in one white.

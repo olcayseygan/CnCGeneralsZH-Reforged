@@ -221,11 +221,15 @@ GROUP_LAYOUT = [
     ("PageGraphics", [
         ("GUI:OptionsHeadDetail", [
             slider("TextureResolution", "LabelTextureResolution", "LowResSlider", "ValueTextureResolution"),
+            combo("GraphicsApi", "LabelGraphicsApi", "ComboBoxGraphicsApi"),
             combo("MSAA", "LabelMSAA", "ComboBoxMSAA"),
             slider("RenderScale", "LabelRenderScale", "SliderRenderScale", "ValueRenderScale"),
+            combo("Upscaler", "LabelUpscaler", "ComboBoxUpscaler"),
+            slider("Sharpening", "LabelSharpening", "SliderSharpening", "ValueSharpening"),
             check("HDTextures", "CheckHDTextures"),
             check("DetailedModels", "CheckDetailedModels"),
             combo("ShadowQuality", "LabelShadowQuality", "ComboBoxShadowQuality"),
+            slider("SunSize", "LabelSunSize", "SliderSunSize", "ValueSunSize"),
             check("CastShadows", "Check3DShadows"),
             combo("TextureFiltering", "LabelTextureFiltering", "ComboBoxTextureFiltering", MORE),
             check("CloudShadows", "CheckCloudShadows", MORE)]),
@@ -440,6 +444,17 @@ NEW_VIEWS = [
     ("LABEL", "LabelRenderScale", "GUI:RenderScale"),
     ("SLIDER", "SliderRenderScale", None),
     ("VALUE", "ValueRenderScale", None),
+    # the photo's rows (2026-12-20): Upscaler, Sharpening, Sun Size and Graphics API
+    ("LABEL", "LabelUpscaler", "GUI:Upscaler"),
+    ("COMBO", "ComboBoxUpscaler", None),
+    ("LABEL", "LabelSharpening", "GUI:Sharpening"),
+    ("SLIDER", "SliderSharpening", None),
+    ("VALUE", "ValueSharpening", None),
+    ("LABEL", "LabelSunSize", "GUI:SunSize"),
+    ("SLIDER", "SliderSunSize", None),
+    ("VALUE", "ValueSunSize", None),
+    ("LABEL", "LabelGraphicsApi", "GUI:GraphicsApi"),
+    ("COMBO", "ComboBoxGraphicsApi", None),
     # the catalog's TouchLayout row, the phone's PC or Android match controls (2026-12-11); shown under touch only
     ("LABEL", "LabelTouchLayout", "GUI:TouchLayout"),
     ("COMBO", "ComboBoxTouchLayout", None),
@@ -503,7 +518,7 @@ SLIDER_RANGES = [("SliderAnisotropy", 0, 16), ("SliderDragTolerance", 2, 50),
                  ("SliderMenuTransitionSpeed", 25, 400), ("SliderMasterVolume", 0, 100),
                  ("SliderGraphicsQuality", 0, 10), ("SliderMinimapSize", 100, 200),
                  ("SliderTouchDragSpeed", 50, 200), ("ParticleCapSlider", 100, 1000000),
-                 ("SliderRenderScale", 50, 100)]
+                 ("SliderRenderScale", 50, 100), ("SliderSharpening", 0, 100), ("SliderSunSize", 5, 50)]
 
 # Strings the code draws besides the rows' own: the rail, the fold, the badges, the pane's blocks,
 # the reasons a row is greyed, the merged lists' entries, the connection test.
@@ -519,7 +534,7 @@ CODE_STRINGS = (
      "GUI:OptionsValueOn", "GUI:OptionsValueOff", "GUI:OptionsNeedD3D11", "GUI:OptionsTestNotRun",
      "GUI:OptionsTestDone", "GUI:OptionsReasonReforged", "GUI:OptionsReasonD3D11",
      "GUI:OptionsReasonClassicWater", "GUI:OptionsReasonCastShadows", "GUI:OptionsReasonLegacySound",
-     "GUI:OptionsReasonFullscreen"]
+     "GUI:OptionsReasonFullscreen", "GUI:OptionsReasonRayTraced"]
     + ["GUI:OptionsQualityStep%d" % step for step in range(4)]
     + ["GUI:OptionsFiltering%d" % entry for entry in range(5)]
     + ["GUI:OptionsReflections%d" % entry for entry in range(4)]
@@ -1042,9 +1057,9 @@ def selfcheck():
     # (2026-12-12), Squad Builds (2026-12-12), Toxin Clouds back on the page (2026-12-18), 3D Grass,
     # Tree Canopy Lighting and Leaf Lighting (2026-12-18), less the two 45 degree snap boxes that Ctrl
     # replaced (GitHub #292, #300), the four foliage boxes as one Foliage Quality (2026-12-19) and
-    # Render Scale (2026-12-20)
-    if len(stems) != 113:
-        problems.append("%d settings on the screen, expected 113" % len(stems))
+    # Render Scale, Upscaler, Sharpening, Sun Size and Graphics API (2026-12-20)
+    if len(stems) != 117:
+        problems.append("%d settings on the screen, expected 117" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

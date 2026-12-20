@@ -108,6 +108,24 @@ enum LightingStyleType
 	LIGHTING_STYLE_COUNT		= 2,
 };
 
+/** How a render scale below 100 comes up to the screen on Direct3D 11. */
+enum UpscalerType
+{
+	UPSCALER_BILINEAR	= 0,
+	UPSCALER_EASU			= 1,	///< FidelityFX Super Resolution 1's edge adaptive upsampling
+
+	UPSCALER_COUNT		= 2,
+};
+
+/** The device the game draws with, from the next start; -d3d9 still wins for one run. */
+enum GraphicsApiType
+{
+	GRAPHICS_API_D3D11	= 0,
+	GRAPHICS_API_D3D9		= 1,
+
+	GRAPHICS_API_COUNT	= 2,
+};
+
 /** The AI profile knobs -aiknobsoff can switch off for a measurement. */
 enum
 {
@@ -534,6 +552,10 @@ public:
 	Int m_textureFilterMode;			///< 0 bilinear, 1 trilinear, 2 anisotropic
 	Int m_anisotropyLevel;				///< samples anisotropic filtering may take; 0 = whatever the card offers
 	Int m_renderScale;						///< percent of the screen's width and height the world is drawn at, 50 to 100
+	Int m_upscaler;								///< how a render scale below 100 comes up to the screen: UPSCALER_BILINEAR or UPSCALER_EASU
+	Int m_sharpening;							///< the post chain's sharpen in hundredths, 0 to 100; 35 is what it always was
+	Int m_sunSize;								///< the sun's disc in tenths of a degree, 5 to 50: how fast a Ray Traced shadow's edge spreads
+	Int m_graphicsApi;						///< GRAPHICS_API_D3D11 or GRAPHICS_API_D3D9, read once as the device is made
 	Bool m_showNetBox;					///< the player's own switch for the top right info strip (InGameUI::drawHudOverlay)
 	Int m_incomeReadout;				///< "IncomeReadout": INCOME_READOUT_OFF, _PER_SECOND or _PER_MINUTE beside the bar's money (InGameUI::update); client only
 	Int m_minimapSize;					///< percent of its own size the radar is drawn at, growing up from the bar's corner (ControlBar::fitRadarToMap); 100 = as the bar has it

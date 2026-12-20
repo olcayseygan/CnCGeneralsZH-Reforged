@@ -1219,6 +1219,17 @@ static void fillCatalogWidgets( void )
 			if (!waterSettingsSupported) continue;
 		}
 
+#if !defined(_WIN32)
+		// only Windows has a Direct3D 9 to start with; the SDL3 device is the one there is
+		if (strcmp(def.iniKey, "GraphicsApi") == 0)
+		{
+			widget->winHide(TRUE);
+			GameWindow *label = TheWindowManager->winGetWindowFromId(
+				NULL, NAMEKEY("OptionsMenu.wnd:LabelGraphicsApi"));
+			if (label) label->winHide(TRUE);
+			continue;
+		}
+#endif
 		if (strcmp(def.iniKey, "WaterStyle") == 0)
 		{
 			// The Linux renderer and Direct3D 11 draw the Modern water; -d3d9, -headless and macOS do not.
@@ -1360,6 +1371,10 @@ static void readCatalogWidgets( OptionPreferences &out )
 			continue;
 		if (strcmp(def.iniKey, "WaterStyle") == 0 && !ModernWater::Supported())
 			continue;
+#if !defined(_WIN32)
+		if (strcmp(def.iniKey, "GraphicsApi") == 0)
+			continue;
+#endif
 		if (isModernWaterOption(def) && !modernWaterSettingsSupported())
 			continue;
 		// a row the phone hides keeps its line: memory holds it off (forcePhoneOptions), the file stays the player's
@@ -2512,6 +2527,7 @@ enum SliderReadoutKind
 	READOUT_TEXTURE,		///< 0..2, low to high texture resolution
 	READOUT_ANISOTROPY,	///< samples, where 0 is whatever the card offers
 	READOUT_QUALITY,		///< the quality slider: the preset on its step, or how far along it is in percent
+	READOUT_TENTHS_DEGREE,	///< tenths of a degree, shown as degrees with one decimal
 };
 
 struct SliderReadout
@@ -2541,6 +2557,8 @@ static const SliderReadout TheSliderReadouts[] =
 	{ "OptionsMenu.wnd:SliderMenuTransitionSpeed",	"OptionsMenu.wnd:ValueMenuTransitionSpeed",	READOUT_PERCENT },
 	{ "OptionsMenu.wnd:SliderMinimapSize",	"OptionsMenu.wnd:ValueMinimapSize",				READOUT_PERCENT },
 	{ "OptionsMenu.wnd:SliderRenderScale",	"OptionsMenu.wnd:ValueRenderScale",				READOUT_PERCENT },
+	{ "OptionsMenu.wnd:SliderSharpening",	"OptionsMenu.wnd:ValueSharpening",				READOUT_PERCENT },
+	{ "OptionsMenu.wnd:SliderSunSize",		"OptionsMenu.wnd:ValueSunSize",						READOUT_TENTHS_DEGREE },
 };
 
 static const char *const TheTextureResolutionCaptions[] = { "GUI:Low", "GUI:Medium", "GUI:High" };
@@ -2567,6 +2585,10 @@ static void updateSliderReadouts( void )
 
 			case READOUT_TEXTURE:
 				text = TheGameText->fetch( TheTextureResolutionCaptions[ max( 0, min( TEXTURE_RESOLUTION_STEPS - 1, position ) ) ] );
+				break;
+
+			case READOUT_TENTHS_DEGREE:
+				text.format( u"%d.%d\u00b0", position / 10, position % 10 );
 				break;
 
 			case READOUT_ANISOTROPY:
@@ -2856,6 +2878,10 @@ namespace
 		{ "VolumetricSmoke", ROW_REFORGED },
 		{ "MSAA", ROW_RESTART },
 		{ "RenderScale", ROW_D3D11 },
+		{ "Upscaler", ROW_D3D11 },
+		{ "Sharpening", ROW_D3D11 },
+		{ "SunSize", ROW_D3D11 },
+		{ "GraphicsApi", ROW_RESTART },
 		{ "HDTextures", ROW_RESTART | ROW_REFORGED },
 		{ "DetailedModels", ROW_RESTART | ROW_REFORGED },
 		{ "FullDetailAtDistance", ROW_REFORGED },
@@ -2905,12 +2931,13 @@ namespace
 		{ "DynamicMusic", "LegacySound", 0, FALSE, "GUI:OptionsReasonLegacySound" },
 		{ "FullscreenScaling", "WindowMode", WINDOW_MODE_FULLSCREEN, FALSE, "GUI:OptionsReasonFullscreen" },
 		{ "EdgeScrollWindowed", "WindowMode", WINDOW_MODE_BORDERLESS, TRUE, NULL },
+		{ "SunSize", "ShadowQuality", SHADOW_QUALITY_RAY_TRACED, FALSE, "GUI:OptionsReasonRayTraced" },
 	};
 
 	// the rows -d3d9 greys (OptionsMenuInit); Heat Haze is not one, EA's half of its box still draws there
 	const char *const TheDirect3D11OnlyRows[] = { "MapLight", "TeamGlow", "WaterFoam", "GroundMarks", "Firelight", "HemiAmbient",
 		"AmbientOcclusion", "InternalHdr", "Weather", "WaterSplashes", "Atmosphere", "StructureCollapse", "FoliageQuality",
-		"SunShafts", "TerrainRelief" };
+		"SunShafts", "TerrainRelief", "RenderScale", "Upscaler", "Sharpening", "SunSize" };
 
 	// the merged lists' views and the models behind them, and the preset-driven models the slider still drives
 	const char *const TheMergedModels[] =

@@ -1303,6 +1303,10 @@ GlobalData::GlobalData()
 	m_textureFilterMode = 0;	// bilinear, as retail shipped it; anisotropic is the option's 2
 	m_anisotropyLevel = 0;		// whatever the card offers, capped at 16 in _Init_Filters
 	m_renderScale = 100;			// the world at the screen's own size
+	m_upscaler = UPSCALER_EASU;
+	m_sharpening = 35;
+	m_sunSize = 23;					// 0.04 radians, the trace's sun since it was written
+	m_graphicsApi = GRAPHICS_API_D3D11;
 
 	m_gridBuildPlacement = FALSE;
 	m_snapBuildToNeighbour = FALSE;

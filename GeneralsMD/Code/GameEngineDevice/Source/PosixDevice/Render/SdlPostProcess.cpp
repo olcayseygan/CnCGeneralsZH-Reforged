@@ -11,6 +11,7 @@
 namespace {
 constexpr unsigned FLOAT_FORMAT = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
 constexpr unsigned CLARITY_BLUR_PASSES = 2;
+constexpr float SHARPEN_AMOUNT = 0.35f;
 bool same_target(const SdlTarget &a, const SdlTarget &b)
 {
     return a.Colour == b.Colour && a.Depth == b.Depth && a.Width == b.Width && a.Height == b.Height
@@ -197,6 +198,9 @@ struct SdlPostProcess::Impl
         constants.TexelSize[0] = 1.0f / width; constants.TexelSize[1] = 1.0f / height;
         constants.TexelSize[2] = float(width); constants.TexelSize[3] = float(height);
         constants.BlurDirection[0] = blurX; constants.BlurDirection[1] = blurY;
+        // the sharpen's amount rides in BlurDirection.x since the Sharpening option (2026-12-20); the port
+        // has no such row and keeps the amount it always ran at
+        if (id == POST_SHADER_SHARPEN) constants.BlurDirection[0] = SHARPEN_AMOUNT;
         if (id == POST_SHADER_BLOOM_EXTRACT) constants.BlurDirection[2] = Settings.BloomSaturation;
         if (id == POST_SHADER_BLOOM_BLUR) constants.BlurDirection[3] = blurClarity ? 1.0f : 0.0f;
         if (id == POST_SHADER_BLOOM_COMPOSITE || id == POST_SHADER_BLOOM_COMPOSITE_WIDE)

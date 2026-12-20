@@ -83,6 +83,10 @@ unsigned Direct3D11_Sample_Count();
 void Direct3D11_Set_Render_Scale(unsigned percent);
 unsigned Direct3D11_Render_Scale();
 
+// The sun's disc in radians across for the Ray Traced shadow level: how fast a shadow's edge
+// spreads with the gap to its caster.  0.04 until set; clamped to 0.2.
+void Direct3D11_Set_Sun_Angle(float radians);
+
 // The swap chain's buffers at a new resolution.  Nothing if they already are that size.
 bool Direct3D11_Resize(unsigned width, unsigned height);
 

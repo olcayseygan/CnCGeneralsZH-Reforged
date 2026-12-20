@@ -209,9 +209,10 @@ static const char * const FXAA_SHADER_BODY =
 // grain at one sample: sharpened at 0.35 the 4x ground measured half as grainy again as -msaa 0
 // (mean absolute Laplacian 36.3 against 24.1 on one crop, 58.5 against 39.9 on another).  There the
 // same pass runs at -0.25, a light pull toward the neighbours, which brought five ground crops to
-// within 10% of -msaa 0.
+// within 10% of -msaa 0.  The one sample amount is the Sharpening option's, carried in
+// BlurDirection.x (DX11Post_Set_Sharpen, 0.35 by default); the soften is fixed.
 #define SHARPEN_SHADER_TEXT(amount) \
-	"static const float SHARPEN_AMOUNT = " amount ";\n" \
+	amount \
 	"\n" \
 	"float4 main(VertexOutput input) : SV_TARGET\n" \
 	"{\n" \
@@ -229,8 +230,8 @@ static const char * const FXAA_SHADER_BODY =
 	"    float3 highest = max(centre.rgb, max(max(left, right), max(up, down)));\n" \
 	"    return float4(clamp(sharpened, lowest, highest), centre.a);\n" \
 	"}\n"
-static const char * const SHARPEN_SHADER_BODY = SHARPEN_SHADER_TEXT("0.35");
-static const char * const SHARPEN_MULTISAMPLED_SHADER_BODY = SHARPEN_SHADER_TEXT("-0.25");
+static const char * const SHARPEN_SHADER_BODY = SHARPEN_SHADER_TEXT("#define SHARPEN_AMOUNT BlurDirection.x\n");
+static const char * const SHARPEN_MULTISAMPLED_SHADER_BODY = SHARPEN_SHADER_TEXT("static const float SHARPEN_AMOUNT = -0.25;\n");
 #undef SHARPEN_SHADER_TEXT
 
 // Ambient occlusion out of the frame's own depth, and nothing else.  Every pixel asks a ring of

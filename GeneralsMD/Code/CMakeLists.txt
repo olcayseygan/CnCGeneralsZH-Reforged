@@ -2268,9 +2268,20 @@ if(EXISTS ${NGX_DIR}/include/nvsdk_ngx.h AND NOT CMAKE_CXX_COMPILER_ARCHITECTURE
   target_link_libraries(zhr_dlss PRIVATE
     $<IF:$<CONFIG:Debug>,${NGX_DIR}/lib/Windows_x86_64/nvsdk_ngx_d_dbg.lib,${NGX_DIR}/lib/Windows_x86_64/nvsdk_ngx_d.lib> d3d11)
   add_dependencies(generals zhr_dlss)
+  # zhr_dlss.dll takes msvcp140 and vcruntime140 from the DLL runtime; they go beside it too, so a machine
+  # without the VC++ redistributable still loads it (Microsoft allows the app-local copy).
+  set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+  include(InstallRequiredSystemLibraries)
+  set(ZHR_DLSS_RUNTIME)
+  foreach(library ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS})
+    get_filename_component(library_name ${library} NAME)
+    if(library_name MATCHES "^(msvcp140|vcruntime140|vcruntime140_1)\\.dll$")
+      list(APPEND ZHR_DLSS_RUNTIME ${library})
+    endif()
+  endforeach()
   add_custom_command(TARGET generals POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:zhr_dlss> ${NGX_DIR}/bin/nvngx_dlss.dll ${CMAKE_CURRENT_SOURCE_DIR}/../Run/)
+            $<TARGET_FILE:zhr_dlss> ${NGX_DIR}/bin/nvngx_dlss.dll ${ZHR_DLSS_RUNTIME} ${CMAKE_CURRENT_SOURCE_DIR}/../Run/)
 else()
   message(STATUS "DLSS: no NGX SDK in ${NGX_DIR}, the Upscaler's DLSS falls back to EASU (Tools/vendor.ps1 fetches it)")
 endif()

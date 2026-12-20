@@ -1307,6 +1307,7 @@ GlobalData::GlobalData()
 	m_sharpening = 35;
 	m_sunSize = 23;					// 0.04 radians, the trace's sun since it was written
 	m_graphicsApi = GRAPHICS_API_D3D11;
+	m_lowLatency = 0;
 
 	m_gridBuildPlacement = FALSE;
 	m_snapBuildToNeighbour = FALSE;

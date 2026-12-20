@@ -765,6 +765,7 @@ target_link_libraries(dx11backend PUBLIC dx11device dx11state dx11layout dx11res
 # live on Windows (the POSIX build leaves it out).
 add_library(ww3d2 STATIC
   ${WW}/WW3D2/FramGrab.cpp ${WW}/WW3D2/dx8webbrowser.cpp ${WW}/WW3D2/dx11runtime.cpp
+  ${WW}/WW3D2/dx11latency.cpp
   ${ZH_WW3D2_SOURCES}
 )
 target_include_directories(ww3d2

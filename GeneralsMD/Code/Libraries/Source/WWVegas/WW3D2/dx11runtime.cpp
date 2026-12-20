@@ -28,6 +28,7 @@
 
 #include "dx11backend.h"
 #include "dx11device.h"
+#include "dx11latency.h"
 #include "dx11post.h"
 #include "dx11texture.h"
 #include "dx11twin.h"
@@ -292,6 +293,7 @@ void Direct3D11_Wait_For_Frame()
 static void begin_frame()
 {
 	wait_for_frame();
+	Direct3D11_Latency_Mark_Frame_Start();
 	unsigned queued = 0;
 	double present_to_screen_ms = 0.0;
 	if (PresentRequested && Device.Queue_Statistics(queued, present_to_screen_ms)) {
@@ -354,8 +356,8 @@ const char * Direct3D11_Take_GPU_Report()
 	const double frames = (window.Frames > 0) ? (double)window.Frames : 1.0;
 	const double seconds = wall_ms / 1000.0;
 	const double queue_samples = (window.QueueSamples > 0) ? (double)window.QueueSamples : 1.0;
-	static char line[640];
-	snprintf(line, sizeof(line),
+	static char line[720];
+	const int written = snprintf(line, sizeof(line),
 		"%.1f fps | gpu frame avg %.2f max %.2f ms | shadow %.2f scene %.2f post+ui %.2f ms | bubble %.2f ms"
 		" | busy %.0f%% | %u samples, dropped %u busy %u disjoint | latency wait %.2f ms a frame, %u timed out"
 		" | queued %.2f frames, present to screen %.2f ms (%u samples)"
@@ -367,6 +369,10 @@ const char * Direct3D11_Take_GPU_Report()
 		window.WaitMs / frames, window.WaitTimeouts,
 		window.QueuedFrames / queue_samples, window.ScreenMs / queue_samples, window.QueueSamples,
 		(double)window.ConstantWrites / seconds, (double)window.ConstantRenames / seconds);
+	const char * latency = Direct3D11_Latency_Report();
+	if (latency != NULL && written > 0 && (size_t)written < sizeof(line)) {
+		snprintf(line + written, sizeof(line) - written, " | %s", latency);
+	}
 	memset(&GpuWindow, 0, sizeof(GpuWindow));
 	GpuWindowStart = now;
 	return line;
@@ -427,6 +433,7 @@ bool Direct3D11_Create(HWND window, unsigned width, unsigned height)
 	}
 
 	create_gpu_timing();
+	Direct3D11_Latency_Start(Device.Get_Device());
 	Active = true;
 	return true;
 }
@@ -436,6 +443,7 @@ void Direct3D11_Release()
 	if (!Active) {
 		return;
 	}
+	Direct3D11_Latency_Stop();
 	release_gpu_timing();
 	Post.Shutdown();
 	Device.Set_Scene_View(NULL);
@@ -1557,8 +1565,13 @@ void Direct3D11_End_Scene(bool flip_frames)
 		Direct3D11_Finish_Frame();
 	}
 	end_frame();
-	if (PresentRequested && !Device.Present(VSyncRequested ? 1 : 0) && PresentFailure == S_OK) {
-		PresentFailure = Device.Last_Present_Result();
+	Direct3D11_Latency_Mark_Frame_End();
+	if (PresentRequested) {
+		Direct3D11_Latency_Mark_Present(false);
+		if (!Device.Present(VSyncRequested ? 1 : 0) && PresentFailure == S_OK) {
+			PresentFailure = Device.Last_Present_Result();
+		}
+		Direct3D11_Latency_Mark_Present(true);
 	}
 	follow_render_scale();
 	Backend.Save_Shader_Cache_If_Due();

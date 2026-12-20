@@ -163,6 +163,7 @@ class TracerDrawInterface
 {
 public:
 	virtual void setTracerParms(Real speed, Real length, Real width, const RGBColor& color, Real initialOpacity) = 0;
+	virtual void setTracerReach(Real distance) { }	///< muzzle to target, called at fire time right after setTracerParms
 };
 
 //-------------------------------------------------------------------------------------------------

@@ -63,6 +63,9 @@ public:
 	virtual void reactToGeometryChange() { }
 
 	virtual void setTracerParms(Real speed, Real length, Real width, const RGBColor& color, Real initialOpacity);
+	virtual void setTracerReach(Real distance);
+
+	static void flyAll( void );											///< every picture, in view or not: the Reforged rounds keep flying
 
 	virtual TracerDrawInterface* getTracerDrawInterface() { return this; }
 	virtual const TracerDrawInterface* getTracerDrawInterface() const { return this; }
@@ -78,8 +81,9 @@ protected:
 	Line3DClass *m_theTracer;			///< the tracer render object in the W3D scene
 	SegmentedLineClass *m_glow;		///< the Glow option's halo round it, NULL with the option off
 	SegmentedLineClass *m_smoke;	///< the Reforged look's smoke trail, NULL under Classic
-	UnsignedInt m_bornFrame;			///< logic frame of the first draw, with m_smoke
-	Real m_flightFrames;					///< frames from the muzzle to the target, with m_smoke
+	Real m_reach;									///< muzzle to target, set at fire time; 0 for a tracer loaded from a save, which keeps EA's streak
+	UnsignedInt m_bornFrame;			///< logic frame the FX list fired it, with m_reach
+	Real m_flightFrames;					///< frames until the head reaches m_reach, with m_smoke
 	Real m_wobblePhase;						///< where this trail's sideways drift starts, with m_smoke
 	Real m_length;								///< length of tracer
 	Real m_width;									///< width of tracer

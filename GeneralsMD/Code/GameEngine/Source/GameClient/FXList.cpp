@@ -228,6 +228,7 @@ public:
 				if ((tdi = (*d)->getTracerDrawInterface()) != NULL)
 				{
 					tdi->setTracerParms(speed, m_length, m_width, m_color, 1.0f);
+					tdi->setTracerReach(calcDist(*primary, *secondary));
 				}
 			}
 

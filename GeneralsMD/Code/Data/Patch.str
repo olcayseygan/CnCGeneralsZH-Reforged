@@ -410,6 +410,10 @@ GUI:SunSize
 "Sun Size"
 END
 
+GUI:TracedLightResolution
+"Ray Resolution"
+END
+
 GUI:GraphicsApi
 "Graphics API"
 END
@@ -8869,6 +8873,10 @@ END
 
 OPTIONTIP:Sharpening
 "How much the picture is sharpened after it is drawn. 35% is what the game always used; 0% leaves it as drawn. Under a render scale it sharpens the screen's own pixels after the upscale. With multisampling on, this pass smooths instead and the slider does not reach it."
+END
+
+OPTIONTIP:TracedLightResolution
+"For Ray Traced shadows only: how finely blast and fire light and the ray traced ambient shade are worked out. At 1.00 every small patch of the screen gets its own rays; at 0.50 one ray covers four times the area and the shade is refreshed over four frames; at 0.25 sixteen times. Lower is faster, with blockier light edges and slower shade on moving units. The sun's shadow stays sharp at every setting."
 END
 
 OPTIONTIP:SunSize

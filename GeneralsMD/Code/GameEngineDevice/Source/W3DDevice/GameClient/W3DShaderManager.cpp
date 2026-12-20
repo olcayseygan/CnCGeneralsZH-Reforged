@@ -843,6 +843,7 @@ static void pushDirect3D11Post(void)
 	// a tenth of a degree in radians; the trace reads it, not the post chain, but it moves as live
 	const Real RADIANS_PER_TENTH_DEGREE = PI / 1800.0f;
 	Direct3D11_Set_Sun_Angle(TheGlobalData->m_sunSize * RADIANS_PER_TENTH_DEGREE);
+	Direct3D11_Set_Traced_Light_Resolution(TheGlobalData->m_tracedLightResolution / 100.0f);
 }
 #endif
 

@@ -231,6 +231,7 @@ GROUP_LAYOUT = [
             check("DetailedModels", "CheckDetailedModels"),
             combo("ShadowQuality", "LabelShadowQuality", "ComboBoxShadowQuality"),
             slider("SunSize", "LabelSunSize", "SliderSunSize", "ValueSunSize"),
+            slider("TracedLightResolution", "LabelTracedLightResolution", "SliderTracedLightResolution", "ValueTracedLightResolution"),
             check("CastShadows", "Check3DShadows"),
             combo("TextureFiltering", "LabelTextureFiltering", "ComboBoxTextureFiltering", MORE),
             check("CloudShadows", "CheckCloudShadows", MORE)]),
@@ -454,6 +455,9 @@ NEW_VIEWS = [
     ("LABEL", "LabelSunSize", "GUI:SunSize"),
     ("SLIDER", "SliderSunSize", None),
     ("VALUE", "ValueSunSize", None),
+    ("LABEL", "LabelTracedLightResolution", "GUI:TracedLightResolution"),
+    ("SLIDER", "SliderTracedLightResolution", None),
+    ("VALUE", "ValueTracedLightResolution", None),
     ("LABEL", "LabelGraphicsApi", "GUI:GraphicsApi"),
     ("COMBO", "ComboBoxGraphicsApi", None),
     # the catalog's LowLatency row, Reflex or Anti-Lag 2 (2026-12-20)
@@ -522,7 +526,8 @@ SLIDER_RANGES = [("SliderAnisotropy", 0, 16), ("SliderDragTolerance", 2, 50),
                  ("SliderMenuTransitionSpeed", 25, 400), ("SliderMasterVolume", 0, 100),
                  ("SliderGraphicsQuality", 0, 10), ("SliderMinimapSize", 100, 200),
                  ("SliderTouchDragSpeed", 50, 200), ("ParticleCapSlider", 100, 1000000),
-                 ("SliderRenderScale", 50, 100), ("SliderSharpening", 0, 100), ("SliderSunSize", 5, 50)]
+                 ("SliderRenderScale", 50, 100), ("SliderSharpening", 0, 100), ("SliderSunSize", 5, 50),
+                 ("SliderTracedLightResolution", 25, 100)]
 
 # Strings the code draws besides the rows' own: the rail, the fold, the badges, the pane's blocks,
 # the reasons a row is greyed, the merged lists' entries, the connection test.
@@ -1062,8 +1067,8 @@ def selfcheck():
     # Tree Canopy Lighting and Leaf Lighting (2026-12-18), less the two 45 degree snap boxes that Ctrl
     # replaced (GitHub #292, #300), the four foliage boxes as one Foliage Quality (2026-12-19) and
     # Render Scale, Upscaler, Sharpening, Sun Size and Graphics API (2026-12-20)
-    if len(stems) != 118:
-        problems.append("%d settings on the screen, expected 118" % len(stems))
+    if len(stems) != 119:
+        problems.append("%d settings on the screen, expected 119" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

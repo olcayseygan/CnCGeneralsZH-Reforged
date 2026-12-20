@@ -554,6 +554,7 @@ public:
 	Int m_renderScale;						///< percent of the screen's width and height the world is drawn at, 50 to 100
 	Int m_upscaler;								///< how a render scale below 100 comes up to the screen: UPSCALER_BILINEAR or UPSCALER_EASU
 	Int m_sharpening;							///< the post chain's sharpen in hundredths, 0 to 100; 35 is what it always was
+	Int m_tracedLightResolution;	///< 25 to 100, hundredths of the screen the Ray Traced level's light and occlusion rays are cast at
 	Int m_sunSize;								///< the sun's disc in tenths of a degree, 5 to 50: how fast a Ray Traced shadow's edge spreads
 	Int m_lowLatency;							///< 0 off, 1 on, 2 on with Reflex's boost: NVIDIA Reflex or AMD Anti-Lag 2 on Direct3D 11
 	Int m_graphicsApi;						///< GRAPHICS_API_D3D11 or GRAPHICS_API_D3D9, read once as the device is made

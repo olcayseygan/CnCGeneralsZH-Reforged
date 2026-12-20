@@ -1477,4 +1477,10 @@ private:
 	void Note_Foreign_Refusal();
 };
 
+// Traced Light Resolution as the two passes take it (Direct3D11_Set_Traced_Light_Resolution): the side
+// of the pixel block one light ray stands for, 2 to 8, and the side of the half size block whose
+// pixels take turns at the occlusion's rays, 1 to 4.
+unsigned Direct3D11_Ray_Light_Cell();
+unsigned Direct3D11_Ray_Occlusion_Cell();
+
 #endif // DX11BACKEND_H

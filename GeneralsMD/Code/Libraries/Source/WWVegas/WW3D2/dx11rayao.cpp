@@ -60,6 +60,7 @@ static const char RAY_AO_LIST_CAP[] = "#define RG_LIST_CAP 32\n";
 // changes under a still camera has mostly settled in half a second at 60 frames a second, and what is
 // left of the per-frame turn on a parked camera is about a seventh of one frame's grain before the blur.
 static const float AO_FRAMES = 16.0f;
+static const float AO_FRAMES_TAKING_TURNS = 4.0f;	///< the fewest traces held while pixels take turns
 
 // What the trace and the fold share: the block, the depth and a pixel's world point.
 static const char RAY_AO_COMMON[] =
@@ -71,7 +72,7 @@ static const char RAY_AO_COMMON[] =
 	"    float4 AoHalf;\n"				// half width, height; tiles across, tiles down
 	"    float4 AoShroudRect;\n"
 	"    float4 AoTuning;\n"				// shroud held, probe on, frame number, history held
-	"    float4 AoTemporal;\n"			// world units a pixel spans per unit of eye distance, most frames folded
+	"    float4 AoTemporal;\n"			// world units a pixel spans per unit of eye distance, most frames folded, turn block side, this frame's turn
 	"};\n"
 	"Texture2D<float> AoDepth : register(t0);\n"
 	"Texture2D AoShroud : register(t1);\n"
@@ -90,6 +91,17 @@ static const char RAY_AO_COMMON[] =
 	"    float lit = AoShroud.SampleLevel(AoSampler, (here.xy - AoShroudRect.xy) * AoShroudRect.zw, 0.0).g;\n"
 	"    return lerp(1.0, kept, lit * lit * lit);\n"
 	"}\n"
+	// Traced Light Resolution below 1: the half size pixels of each block of AoTemporal.z a side take
+	// turns, one of them traced a frame and the others keeping their history.  The trace dispatches
+	// only this frame's turn, a thread a block: a thread a pixel with the rest idle kept every warp
+	// busy for its one ray, and 0.25 saved half the rays' time where it traced a sixteenth of them.
+	"int2 ao_turn_offset()\n"
+	"{\n"
+	"    uint side = (uint)AoTemporal.z;\n"
+	"    uint turn = (uint)AoTemporal.w;\n"
+	"    return int2(turn % side, turn / side);\n"
+	"}\n"
+	"int2 ao_turn_pixel(uint2 id) { return int2(id * (uint)AoTemporal.z) + ao_turn_offset(); }\n"
 	"\n";
 
 static const char RAY_AO_PROGRAM[] =
@@ -116,8 +128,8 @@ static const char RAY_AO_PROGRAM[] =
 	"{\n"
 	"    if (index < TILE_COUNTS) AoGroup[index] = 0;\n"
 	"    GroupMemoryBarrierWithGroupSync();\n"
-	"    int2 half_pixel = int2(id.xy);\n"
-	"    if (id.x < (uint)AoHalf.x && id.y < (uint)AoHalf.y) {\n"
+	"    int2 half_pixel = ao_turn_pixel(id.xy);\n"
+	"    if (half_pixel.x < (int)AoHalf.x && half_pixel.y < (int)AoHalf.y) {\n"
 	"        int2 texel = min(half_pixel * 2 + 1, int2(AoScreen.xy) - 1);\n"
 	"        float raw = AoDepth.Load(int3(texel, 0));\n"
 	"        float distance_along = 1.0 / (raw * AoWorldFromClip[2][3] + AoWorldFromClip[3][3]);\n"
@@ -136,7 +148,9 @@ static const char RAY_AO_PROGRAM[] =
 	"            float3 bitangent = cross(normal, tangent);\n"
 	// The first pass's turn, and two more numbers from a hash of the same pixel, each moved on every
 // frame by its own irrational step, so the fold below sees new strata each frame.
-	"            float frame = AoTuning.z;\n"
+	// A pixel is traced once a turn of its block, so its strata move on once a trace.
+	"            float turns = AoTemporal.z * AoTemporal.z;\n"
+	"            float frame = floor(AoTuning.z / turns);\n"
 	"            float turn = frac(52.9829189 * frac(dot(float2(half_pixel), float2(0.06711056, 0.00583715))) + frame * 0.61803399);\n"
 	"            uint key = ao_hash(uint(half_pixel.y) * 4096u + uint(half_pixel.x));\n"
 	"            float spin = frac((key & 0xffff) * (1.0 / 65536.0) + frame * 0.75487767);\n"
@@ -167,9 +181,10 @@ static const char RAY_AO_PROGRAM[] =
 	"        AoOut[half_pixel] = float2(kept, distance_along);\n"
 	"    }\n"
 	"    GroupMemoryBarrierWithGroupSync();\n"
-	// A group is 16 full size pixels a side, and a tile 160 by 144, so a group lies in one tile.
+	// A group is 16 full size pixels a side, and a tile 160 by 144, so a group lies in one tile; a
+	// group of turns spans the block's side times that and counts in its first pixel's tile.
 	"    if (AoTuning.y > 0.5 && index < TILE_COUNTS && AoGroup[index] != 0) {\n"
-	"        uint2 tile = min(group.xy * 16 / uint2(160, 144), uint2(AoHalf.zw) - 1);\n"
+	"        uint2 tile = min(group.xy * 16 * (uint)AoTemporal.z / uint2(160, 144), uint2(AoHalf.zw) - 1);\n"
 	"        InterlockedAdd(AoTiles[(tile.y * (uint)AoHalf.z + tile.x) * TILE_COUNTS + index], AoGroup[index]);\n"
 	"    }\n"
 	"}\n";
@@ -191,18 +206,30 @@ static const char RAY_AO_ACCUMULATE_PROGRAM[] =
 	"    float2 now = AoRaw.Load(int3(half_pixel, 0));\n"
 	"    int2 texel = min(half_pixel * 2 + 1, int2(AoScreen.xy) - 1);\n"
 	"    float raw = AoDepth.Load(int3(texel, 0));\n"
-	"    if (raw >= 0.99999) { AoFolded[half_pixel] = float4(1.0, now.y, 1.0, 0.0); return; }\n"
-	"    float low = now.x;\n"
-	"    float high = now.x;\n"
+	"    float distance_along = 1.0 / (raw * AoWorldFromClip[2][3] + AoWorldFromClip[3][3]);\n"
+	"    if (raw >= 0.99999) { AoFolded[half_pixel] = float4(1.0, distance_along, 1.0, 0.0); return; }\n"
+	// A pixel not traced this frame holds the clear's -1: it sets no bound and takes no weight.
+	"    bool traced = now.x >= 0.0;\n"
+	"    float low = 2.0;\n"
+	"    float high = -1.0;\n"
+	"    float near_sum = 0.0;\n"
+	"    float near_count = 0.0;\n"
+	// The nine nearest pixels traced this frame: the pixel's own block's turn and its eight neighbours'.
+	"    int side = (int)AoTemporal.z;\n"
+	"    int2 traced_here = (half_pixel / side) * side + ao_turn_offset();\n"
 	"    [unroll] for (int y = -1; y <= 1; ++y) {\n"
 	"        [unroll] for (int x = -1; x <= 1; ++x) {\n"
-	"            float near_kept = AoRaw.Load(int3(clamp(half_pixel + int2(x, y), int2(0, 0), last), 0)).x;\n"
+	"            float near_kept = AoRaw.Load(int3(clamp(traced_here + int2(x, y) * side, int2(0, 0), last), 0)).x;\n"
+	"            if (near_kept < 0.0) continue;\n"
 	"            low = min(low, near_kept);\n"
 	"            high = max(high, near_kept);\n"
+	"            near_sum += near_kept;\n"
+	"            near_count += 1.0;\n"
 	"        }\n"
 	"    }\n"
+	"    if (near_count == 0.0) { low = 0.0; high = 1.0; }\n"
 	"    float3 here = ao_world(texel, raw);\n"
-	"    float history = now.x;\n"
+	"    float history = traced ? now.x : (near_count > 0.0 ? near_sum / near_count : 1.0);\n"
 	"    float frames = 0.0;\n"
 	"    float4 before = mul(float4(here, 1.0), AoPreviousClipFromWorld);\n"
 	"    if (AoTuning.w > 0.5 && before.w > 0.0) {\n"
@@ -232,11 +259,16 @@ static const char RAY_AO_ACCUMULATE_PROGRAM[] =
 	"            frames = counted / total;\n"
 	"        }\n"
 	"    }\n"
+	"    if (!traced) {\n"
+	"        float carried = clamp(history, low - 0.25, high + 0.25);\n"
+	"        AoFolded[half_pixel] = float4(ao_faded(carried, here), distance_along, carried, frames);\n"
+	"        return;\n"
+	"    }\n"
 	"    frames = min(frames + 1.0, AoTemporal.y);\n"
 // A quarter past the box each way: two rays a pixel give nought, a half or one, and over faint
 // shade all nine read one most frames, which a plain box would snap the history to.
 	"    float kept = lerp(clamp(history, low - 0.25, high + 0.25), now.x, 1.0 / frames);\n"
-	"    AoFolded[half_pixel] = float4(ao_faded(kept, here), now.y, kept, frames);\n"
+	"    AoFolded[half_pixel] = float4(ao_faded(kept, here), distance_along, kept, frames);\n"
 	"}\n";
 
 // a times b, row vectors as the backend's matrices are.
@@ -437,13 +469,23 @@ ID3D11ShaderResourceView * DX11RayOcclusionClass::Trace(DX11BackendClass & backe
 	memcpy(block.ShroudRect, shroud_rect, sizeof(block.ShroudRect));
 	block.Tuning[0] = (shroud != NULL) ? 1.0f : 0.0f;
 	block.Tuning[1] = probing ? 1.0f : 0.0f;
-	// Kept small, so the steps it multiplies stay exact in a float.
-	FrameNumber = (FrameNumber + 1) % 4096;
+	// Kept small, so the steps it multiplies stay exact in a float, and a multiple of every block's
+	// count of turns (1, 4, 9, 16), so a turn's cycle runs on across the wrap.
+	const unsigned FRAME_NUMBER_WRAP = 4032;
+	FrameNumber = (FrameNumber + 1) % FRAME_NUMBER_WRAP;
 	block.Tuning[2] = static_cast<float>(FrameNumber);
 	block.Tuning[3] = HistoryHeld ? 1.0f : 0.0f;
 	memcpy(block.PreviousClipFromWorld, HistoryClipFromWorld, sizeof(block.PreviousClipFromWorld));
 	block.Temporal[0] = 2.0f / (fabsf(projection_y) * static_cast<float>(height));
-	block.Temporal[1] = AO_FRAMES;
+	// The turn moves by a step prime to the block's count, so neighbours are not traced in a row.
+	const unsigned side = Direct3D11_Ray_Occlusion_Cell();
+	const unsigned turns = side * side;
+	// The history counts traces, a pixel's one a turn of its block, so it holds fewer of them as the
+	// turn lengthens: four at the most frames, 64 of them at a side of four, about a second.
+	const float traces_in_frames = AO_FRAMES / static_cast<float>(turns);
+	block.Temporal[1] = (traces_in_frames < AO_FRAMES_TAKING_TURNS) ? AO_FRAMES_TAKING_TURNS : traces_in_frames;
+	block.Temporal[2] = static_cast<float>(side);
+	block.Temporal[3] = static_cast<float>((FrameNumber * (turns / 2 + 1)) % turns);
 	context->UpdateSubresource(ConstantBuffer, 0, NULL, &block, 0, 0);
 
 	if (probing) {
@@ -459,7 +501,13 @@ ID3D11ShaderResourceView * DX11RayOcclusionClass::Trace(DX11BackendClass & backe
 	context->CSSetShader(Program, NULL, 0);
 	const UINT groups_x = (static_cast<UINT>(block.Half[0]) + 7) / 8;
 	const UINT groups_y = (static_cast<UINT>(block.Half[1]) + 7) / 8;
-	context->Dispatch(groups_x, groups_y, 1);
+	if (side > 1) {
+		const float untraced[4] = { -1.0f, 0.0f, 0.0f, 0.0f };
+		context->ClearUnorderedAccessViewFloat(Write, untraced);
+	}
+	const UINT turns_x = (static_cast<UINT>(block.Half[0]) + side - 1) / side;
+	const UINT turns_y = (static_cast<UINT>(block.Half[1]) + side - 1) / side;
+	context->Dispatch((turns_x + 7) / 8, (turns_y + 7) / 8, 1);
 	Frame & frame = Frames[FrameIndex];
 	if (frame.Open) {
 		context->End(frame.Traced);

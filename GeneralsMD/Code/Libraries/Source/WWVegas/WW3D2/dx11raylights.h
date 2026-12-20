@@ -73,6 +73,7 @@ private:
 		float Position[SLOTS][4];	///< BLAST_LIGHT_FLOATS split as the pixel block splits them
 		float Diffuse[SLOTS][4];
 		float Ambient[SLOTS][4];
+		float Cell[4];				///< the side of the pixel block a light's ray stands for
 	};
 
 	bool Refused;

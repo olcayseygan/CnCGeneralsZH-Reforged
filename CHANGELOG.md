@@ -3,10 +3,20 @@
 EA opened the source of Generals and Zero Hour, the game that is still on sale and still runs on
 Steam. This build is that source with the bugs the game shipped with fixed and everything below added.
 
-**131 changes. ~580 engine source files ported. 14 automated test suites. Around 60 original bugs
+**132 changes. ~580 engine source files ported. 14 automated test suites. Around 60 original bugs
 found and fixed, EA's own, not port damage.**
 
 ---
+
+## Computers remember which of their units actually trade
+
+A computer picked its units off a table of what each gun does to each armour, against health and price. On that table a Dragon beats a Scorpion and a Battlemaster does not, so a Tank General under attack from a Hard GLA bought Dragons. Over twelve matches at Elo 3400 on Tournament Desert its Dragons killed 1,650 worth of Scorpions a match and lost 9,858 doing it, while its Battlemasters killed 12,900 for 8,575. Its barracks kept training Tank Hunters and Redguards for the base, and they melted in toxin fields, to Jarmen Kell and under SCUD Storms that no table of one unit against another ever names: 14,700 killed a match for 35,600 lost.
+
+Every computer now keeps a book over the match of what each of its unit types killed and lost, at build cost, against each enemy type and against everything. Once a type has 2,000 of fighting behind it, kills and losses together, what it really traded counts beside the table, the full share by 6,000: nothing at Easy, a third at Medium, half at Hard, and nearly three quarters at Elo 3400. A unit whose own record has fallen past losing 1.7 for every 1 it kills is no longer trained to defend the base, and the money waits for a factory whose units hold up. Watching a match, the AI panel says "Trusts what traded best" with the unit whenever the book changed what it trained.
+
+On the same twelve matches at Elo 3400 the Tank General now trains 32 Battlemasters a match for the base where it trained none, 3 Dragons where it trained 20, 40 Tank Hunters where it trained 62, and no Redguards where it trained 18. Its units kill as much as they lose (77,640 against 77,442) where they killed three quarters of it, and it wins 2 of the 12 where it won none; at Hard it wins 2 where it won none too. That is not enough. China, the Nuke General and the Infantry General still lose nearly every match to a Hard GLA at Hard and at Elo 3400, trading better than before (China at Hard 0.80 of what it loses, from 0.70) and still losing. The other generals play as they did: the Laser General wins 7 of 12 against a Hard GLA, the Air Force, Superweapon and Stealth Generals beat China in every match that ends before the time limit, the Toxin General beats America in all twelve, and Hard against Hard on 36 generated maps, each played from both seats, ends within a game or two of where it did for China against GLA, China against America and America against GLA.
+
+Replays recorded before this change with a skirmish computer in them no longer play back.
 
 ## Watch what the computers are thinking
 

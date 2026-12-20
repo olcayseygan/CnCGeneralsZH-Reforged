@@ -22196,6 +22196,38 @@ TEST(frames_to_kill_counts_shots_delays_and_reloads)
 }
 
 
+/** The trade ledger blended into a paper score: nothing below the sample, then half the weight rising to all
+	* of it, the pair's trade averaged in once it has the sample too, and a unit that cannot hurt the kind
+	* left at 0.  The numbers are the Tank General's at Elo 3400 against GLA, a match's worth. */
+TEST(traded_score_blends_the_ledger_into_paper)
+{
+	CHECK_NEAR( 0.5f, aiTradeScore( 1000.0f, 1000.0f ), 0.0001f );
+	CHECK_NEAR( 1.0f, aiTradeScore( 1000.0f, 0.0f ), 0.0001f );
+	CHECK_NEAR( 0.5f, aiTradeScore( 0.0f, 0.0f ), 0.0001f );
+	CHECK_NEAR( 0.0f, aiTradeScore( 0.0f, 1000.0f ), 0.0001f );
+	CHECK_NEAR( 0.75f, aiTradeScore( 4000.0f, 1000.0f ), 0.001f );
+
+	// under the sample, paper alone; a weight of 0 (Easy) or a paper 0 never moves
+	CHECK_EQ( 0.574f, aiTradedScore( 0.574f, 0.5f, 900.0f, 1000.0f, 0.0f, 0.0f ) );
+	CHECK_EQ( 0.574f, aiTradedScore( 0.574f, 0.0f, 7925.0f, 15458.0f, 1650.0f, 9858.0f ) );
+	CHECK_EQ( 0.0f, aiTradedScore( 0.0f, 0.5f, 7925.0f, 15458.0f, 1650.0f, 9858.0f ) );
+	CHECK( aiTradeSampled( 1000.0f, 1000.0f ) );
+	CHECK( !aiTradeSampled( 1000.0f, 999.0f ) );
+
+	// at the sample's first step half the weight, at a full sample all of it
+	const Real seen = aiTradeScore( 1000.0f, 1000.0f );
+	CHECK_NEAR( 0.8f + 0.25f * ( seen - 0.8f ), aiTradedScore( 0.8f, 0.5f, 1000.0f, 1000.0f, 0.0f, 0.0f ), 0.0001f );
+	CHECK_NEAR( 0.8f + 0.5f * ( seen - 0.8f ), aiTradedScore( 0.8f, 0.5f, 3000.0f, 3000.0f, 0.0f, 0.0f ), 0.0001f );
+	CHECK_NEAR( 0.8f + 0.5f * ( seen - 0.8f ), aiTradedScore( 0.8f, 0.5f, 30000.0f, 30000.0f, 0.0f, 0.0f ), 0.0001f );
+
+	// the Dragon over the Battlemaster against Scorpions on paper, the other way round in the ledger at Hard
+	const Real dragon = aiTradedScore( 0.574f, 0.5f, 7925.0f, 15458.0f, 1650.0f, 9858.0f );
+	const Real battlemaster = aiTradedScore( 0.512f, 0.5f, 20108.0f, 13592.0f, 12900.0f, 8575.0f );
+	CHECK( battlemaster > dragon );
+	// a pair under the sample leaves the type's trade alone
+	CHECK_NEAR( aiTradedScore( 0.574f, 0.5f, 7925.0f, 15458.0f, 0.0f, 0.0f ), aiTradedScore( 0.574f, 0.5f, 7925.0f, 15458.0f, 900.0f, 1000.0f ), 0.0001f );
+}
+
 /** One pairing as a score: money for money, log scale, and the two directions of it sum to one. */
 TEST(matchup_score_is_money_for_money)
 {

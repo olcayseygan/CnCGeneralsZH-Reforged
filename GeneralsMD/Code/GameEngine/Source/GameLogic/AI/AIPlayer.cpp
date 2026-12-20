@@ -4963,6 +4963,85 @@ void AIPlayer::onUnitLost( const Object *obj )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The trade ledger.  A paper score is DPS, health and cost; it ranked the Dragon over the Battlemaster
+	* against Scorpions, and twelve Tank General matches at Elo 3400 then had Dragons trade 1,650 of value
+	* killed for 9,858 lost against them a match while Battlemasters traded 12,900 for 8,575.  So every kill
+	* between enemies is written down for both seats, by the killer's type (the unit that takes the
+	* experience, up its producers) and the victim's, at the victim's build cost, and the picks blend what a
+	* type traded into its paper score (aiTradedScore).  The weight a full sample gets, a share on its curve:
+	* none at Easy, a third where the curve passes Medium, half at Hard, 0.72 at Elo 3400, nearing all of it. */
+//-------------------------------------------------------------------------------------------------
+static const AIRungReal TRADE_LEDGER_WEIGHT = { { 0.0f, 0.25f, 0.5f }, AIKNOB_SHARE };
+
+static UnsignedInt tradeKey( const ThingTemplate *tmpl )
+{
+	return tmpl ? (UnsignedInt)tmpl->getTemplateID() + 1 : 0;
+}
+
+static Bool tradeRowBefore( const AITradeRow &a, const AITradeRow &b )
+{
+	const UnsignedInt am = tradeKey( a.m_mine );
+	const UnsignedInt bm = tradeKey( b.m_mine );
+	return am != bm ? am < bm : tradeKey( a.m_theirs ) < tradeKey( b.m_theirs );
+}
+
+const AITradeRow *AIPlayer::findTrade( const ThingTemplate *mine, const ThingTemplate *theirs ) const
+{
+	AITradeRow key;
+	key.m_mine = mine;
+	key.m_theirs = theirs;
+	key.m_killed = 0.0f;
+	key.m_lost = 0.0f;
+	std::vector<AITradeRow>::const_iterator it = std::lower_bound( m_trades.begin(), m_trades.end(), key, tradeRowBefore );
+	return it != m_trades.end() && !tradeRowBefore( key, *it ) ? &*it : NULL;
+}
+
+void AIPlayer::recordTrade( const ThingTemplate *mine, const ThingTemplate *theirs, Real value, Bool killed )
+{
+	if( mine == NULL || theirs == NULL || value <= 0.0f || mine->isKindOf( KINDOF_STRUCTURE ) )
+		return;
+	const ThingTemplate *rows[ 2 ] = { NULL, theirs };
+	for( Int r = 0; r < 2; ++r )
+	{
+		AITradeRow key;
+		key.m_mine = mine;
+		key.m_theirs = rows[ r ];
+		key.m_killed = 0.0f;
+		key.m_lost = 0.0f;
+		std::vector<AITradeRow>::iterator it = std::lower_bound( m_trades.begin(), m_trades.end(), key, tradeRowBefore );
+		if( it == m_trades.end() || tradeRowBefore( key, *it ) )
+			it = m_trades.insert( it, key );
+		( killed ? it->m_killed : it->m_lost ) += value;
+	}
+}
+
+Real AIPlayer::tradedScore( const ThingTemplate *mine, const ThingTemplate *theirs, Real paper )
+{
+	if( !runsOwnAI() )
+		return paper;
+	const AITradeRow *type = findTrade( mine, NULL );
+	if( type == NULL )
+		return paper;
+	const AITradeRow *pair = findTrade( mine, theirs );
+	return aiTradedScore( paper, aiRatingLerp( m_rating, TRADE_LEDGER_WEIGHT ), type->m_killed, type->m_lost,
+		pair ? pair->m_killed : 0.0f, pair ? pair->m_lost : 0.0f );
+}
+
+Bool AIPlayer::tradesUnder( const ThingTemplate *mine, Real floor ) const
+{
+	const AITradeRow *type = aiRatingLerp( m_rating, TRADE_LEDGER_WEIGHT ) > 0.0f ? findTrade( mine, NULL ) : NULL;
+	return type && aiTradeSampled( type->m_killed, type->m_lost ) && aiTradeScore( type->m_killed, type->m_lost ) < floor;
+}
+
+/** aiMatchupScore of a unit of the owner's against one kind of the enemy's, with the owner's trade ledger
+	* blended in when the skirmish AI runs it. */
+static Real ownedMatchup( const Player *owner, const ThingTemplate *mine, const ThingTemplate *theirs, Real paper )
+{
+	AIPlayer *ai = owner ? owner->getAIPlayer() : NULL;
+	return ai ? ai->tradedScore( mine, theirs, paper ) : paper;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** What a team prototype can answer, over every unit it is built from: each of its units against
 	* each kind of enemy unit in sight, both ways round, weighted by how much of the visible army that
 	* kind is and by how many of the unit the team fields. */
@@ -4987,7 +5066,8 @@ struct AIMatchupRows
 				return kinds ? &scores[ u * kinds ] : NULL;
 		units.push_back( tmpl );
 		for( std::vector<AIVisibleEnemy>::const_iterator enemy = army->begin(); enemy != army->end(); ++enemy )
-			scores.push_back( templateMatchup( tmpl, enemy->m_template, myCost, enemy->m_cost, aiCreditsManual( owner ) ) );
+			scores.push_back( ownedMatchup( owner, tmpl, enemy->m_template,
+				templateMatchup( tmpl, enemy->m_template, myCost, enemy->m_cost, aiCreditsManual( owner ) ) ) );
 		return kinds ? &scores[ ( units.size() - 1 ) * kinds ] : NULL;
 	}
 };
@@ -5022,7 +5102,8 @@ static AITeamCapability teamCapability( const TeamPrototype *proto, const Player
 		size_t k = 0;
 		for( std::vector<AIVisibleEnemy>::const_iterator enemy = army.begin(); enemy != army.end(); ++enemy, ++k )
 		{
-			const Real score = scores ? scores[ k ] : templateMatchup( tmpl, enemy->m_template, myCost, enemy->m_cost, aiCreditsManual( owner ) );
+			const Real score = scores ? scores[ k ] : ownedMatchup( owner, tmpl, enemy->m_template,
+				templateMatchup( tmpl, enemy->m_template, myCost, enemy->m_cost, aiCreditsManual( owner ) ) );
 			answered += fielded * enemy->m_weight * score;
 			weighed += fielded * enemy->m_weight;
 		}
@@ -12670,14 +12751,18 @@ static Real templateGroundReach( const ThingTemplate *tmpl )
 
 /** aiMatchupScore for a unit of ours against one kind of the enemy's.  enemyReach is a building's: a
 	* building cannot walk up to what outranges it, so a gun that does is never shot back at, the way an
-	* Inferno Cannon shells a Gatling Cannon. */
-static Real matchupAgainst( const ThingTemplate *tmpl, Real cost, const AIVisibleEnemy &enemy, Real enemyReach, Bool manual )
+	* Inferno Cannon shells a Gatling Cannon.  With the owner's trade ledger blended in, or without (paper). */
+static Real matchupAgainst( const ThingTemplate *tmpl, Real cost, const AIVisibleEnemy &enemy, Real enemyReach, const Player *owner,
+														Real *paper = NULL )
 {
 	const Bool outranges = enemyReach > 0.0f && templateGroundReach( tmpl ) >= enemyReach + DEFENCE_FIGHT_SLACK;
-	Real myFrames = templateFramesToKill( tmpl, enemy.m_template, manual );
+	Real myFrames = templateFramesToKill( tmpl, enemy.m_template, aiCreditsManual( owner ) );
 	Real theirFrames = outranges ? AI_CANNOT_KILL : templateFramesToKill( enemy.m_template, tmpl );
 	suicideFrames( tmpl, enemy.m_template, &myFrames, &theirFrames );
-	return aiMatchupScore( myFrames, theirFrames, cost, enemy.m_cost );
+	const Real score = aiMatchupScore( myFrames, theirFrames, cost, enemy.m_cost );
+	if( paper )
+		*paper = score;
+	return ownedMatchup( owner, tmpl, enemy.m_template, score );
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -13093,11 +13178,17 @@ static void findDefenseUnderConstruction( Object *obj, void *userData )
 		*(Bool *)userData = TRUE;
 }
 
+// the observer AI panel's line when the trade ledger changed a pick (bestDefender)
+static const char *const THOUGHT_TRADES = "Trusts what traded best:";
+
 /** The fighting unit off this factory's buttons that answers one kind of intruder best, money for
-	* money, and the dearer of two that answer it equally.  Not a worker, a gatherer, a hacker or an
-	* aircraft: a jet flies its sortie and goes home, and the fight is at the door. */
+	* money, with what each traded this match blended in (the trade ledger), and the dearer of two that
+	* answer it equally.  Not a worker, a gatherer, a hacker or an aircraft: a jet flies its sortie and goes
+	* home, and the fight is at the door.  outPaper is the pick's score on paper alone, outPaperPick what
+	* paper alone would have picked. */
 static const ThingTemplate *bestDefender( Object *factory, const Player *owner, const AIVisibleEnemy &enemy,
-																					Bool allowHelicopters = FALSE, Real *outScore = NULL, Real enemyReach = 0.0f )
+																					Bool allowHelicopters = FALSE, Real *outScore = NULL, Real enemyReach = 0.0f,
+																					Real *outPaper = NULL, const ThingTemplate **outPaperPick = NULL )
 {
 	const CommandSet *commandSet = TheCommandStore->findCommandSet( factory->getCommandSetString() );
 	if( commandSet == NULL )
@@ -13105,7 +13196,12 @@ static const ThingTemplate *bestDefender( Object *factory, const Player *owner, 
 
 	const ThingTemplate *best = NULL;
 	Real bestScore = -1.0f;
+	Real bestPaperOfPick = -1.0f;
 	Int bestCost = 0;
+	// what paper alone would have picked, for the log and the observer's panel
+	const ThingTemplate *paperBest = NULL;
+	Real paperBestScore = -1.0f;
+	Int paperBestCost = 0;
 	for( Int i = 0; i < MAX_COMMANDS_PER_SET; ++i )
 	{
 		const CommandButton *button = commandSet->getCommandButton( i );
@@ -13120,17 +13216,39 @@ static const ThingTemplate *bestDefender( Object *factory, const Player *owner, 
 			continue;
 
 		const Int cost = tmpl->calcCostToBuild( owner );
-		const Real score = matchupAgainst( tmpl, INT_TO_REAL( cost ), enemy, enemyReach, aiCreditsManual( owner ) );
+		Real paper = 0.0f;
+		const Real score = matchupAgainst( tmpl, INT_TO_REAL( cost ), enemy, enemyReach, owner, &paper );
 		if( best == NULL || score > bestScore || (score == bestScore && cost > bestCost) )
 		{
 			best = tmpl;
 			bestScore = score;
+			bestPaperOfPick = paper;
 			bestCost = cost;
+		}
+		if( paperBest == NULL || paper > paperBestScore || (paper == paperBestScore && cost > paperBestCost) )
+		{
+			paperBest = tmpl;
+			paperBestScore = paper;
+			paperBestCost = cost;
 		}
 	}
 	if( outScore )
 		*outScore = bestScore;
+	if( outPaper )
+		*outPaper = bestPaperOfPick;
+	if( outPaperPick )
+		*outPaperPick = paperBest;
 	return best;
+}
+
+/** AI TRADE and the observer's panel: a unit bought where paper alone would have bought another. */
+void AIPlayer::noteTradedPick( const ThingTemplate *unit, const ThingTemplate *paperPick, const AIVisibleEnemy &enemy, Real score, Real paper )
+{
+	if( unit == paperPick || paperPick == NULL )
+		return;
+	DEBUG_LOG(("AI TRADE frame %d player %d trains '%s' %.2f (paper %.2f) for '%s' against '%s'\n", TheGameLogic->getFrame(),
+		m_player->getPlayerIndex(), unit->getName().str(), score, paper, paperPick->getName().str(), enemy.m_template->getName().str()));
+	noteThought( THOUGHT_TRADES, unit->getName() );
 }
 
 /** Count a unit of ours, standing or on order, against the kind of intruder it answers best. */
@@ -13215,6 +13333,13 @@ void AIPlayer::sendAtSquatter( Object *squatter, Real worth, const std::vector<O
 static const AIRungReal OUTSIDE_BASE_ODDS = { { 1.0f, 1.5f, 2.0f }, AIKNOB_OPEN };
 /** How much worth over the intruders seen defendHome sends out of the idle army at home. */
 static const AIRungReal DEFEND_ODDS = { { 2.0f, 2.5f, 3.0f }, AIKNOB_OPEN };
+/** The score under which defendHome trains nothing at a factory once the trade ledger has lowered its best
+	* pick there, or once that pick's own trade this match (AIPlayer::tradesUnder) is under it: 0.4 is losing
+	* 1.74 times the value killed.  At Elo 3400 against a Hard GLA the Tank General's barracks trained 62
+	* Tank Hunters and 18 Redguards a match for the base, and they traded 12,628 and 2,031 killed for 23,781
+	* and 11,812 lost (0.39 and 0.16) while its Battlemasters traded 20,462 for 13,708.  Under the floor that
+	* money goes to the War Factory. */
+static const Real DEFEND_TRADE_FLOOR = 0.4f;
 
 //----------------------------------------------------------------------------------------------------------
 /** A base under attack spends its bank on the fight.  A Hard USA rushed a minute in had two fighting
@@ -13300,11 +13425,17 @@ void AIPlayer::defendHome( void )
 			if( answered[ kind ] >= army[ kind ].m_weight * enough )
 				break;
 			Real score = 0.0f;
+			Real paper = 0.0f;
+			const ThingTemplate *paperPick = NULL;
 			const Bool armor = army[ kind ].m_template->isKindOf( KINDOF_VEHICLE ) && !army[ kind ].m_template->isKindOf( KINDOF_AIRCRAFT );
-			const ThingTemplate *unit = bestDefender( *f, m_player, army[ kind ], armor, &score );
-			// and never an Ambulance bought because nothing here hurts it
-			if( unit == NULL || score <= 0.0f || !buyUnit( pu, unit, AIBUY_EMERGENCY ) )
+			const ThingTemplate *unit = bestDefender( *f, m_player, army[ kind ], armor, &score, 0.0f, &paper, &paperPick );
+			// and never an Ambulance bought because nothing here hurts it, nor the best this factory has once
+			// the trade ledger has pulled it under DEFEND_TRADE_FLOOR or the type's own trade this match is
+			// under it: the money waits for a factory whose units trade
+			if( unit == NULL || score <= 0.0f || (score < paper && score < DEFEND_TRADE_FLOOR) || tradesUnder( unit, DEFEND_TRADE_FLOOR ) ||
+					!buyUnit( pu, unit, AIBUY_EMERGENCY ) )
 				break;
+			noteTradedPick( unit, paperPick, army[ kind ], score, paper );
 			++medTrained;
 			answered[ kind ] += INT_TO_REAL( unit->calcCostToBuild( m_player ) );
 			DEBUG_LOG(("AI DEFEND frame %d player %d trains '%s' at '%s' against %d intruders, %d in the bank\n",
@@ -13805,7 +13936,7 @@ static void creditWhereNeeded( const ThingTemplate *tmpl, const Player *owner, c
 	Int best = -1;
 	for( size_t k = 0; k < army.size(); ++k )
 	{
-		if( matchupAgainst( tmpl, cost, army[ k ], reach[ k ], aiCreditsManual( owner ) ) < ANSWER_SCORE )
+		if( matchupAgainst( tmpl, cost, army[ k ], reach[ k ], owner ) < ANSWER_SCORE )
 			continue;
 		if( best < 0 || army[ k ].m_weight - (*answered)[ k ] > army[ best ].m_weight - (*answered)[ best ] )
 			best = (Int)k;
@@ -13921,12 +14052,15 @@ void AIPlayer::answerArmy( void )
 		if( pu->getProductionCount() > maxQueue )
 			continue;
 		Real score = 0.0f;
-		const ThingTemplate *unit = bestDefender( *f, m_player, army[ kind ], TRUE, &score, reach[ kind ] );
+		Real paper = 0.0f;
+		const ThingTemplate *paperPick = NULL;
+		const ThingTemplate *unit = bestDefender( *f, m_player, army[ kind ], TRUE, &score, reach[ kind ], &paper, &paperPick );
 		if( unit == NULL || score < ANSWER_SCORE )
 			continue;
 		const Int cost = unit->calcCostToBuild( m_player );
 		if( m_player->getMoney()->countMoney() < (UnsignedInt)(cost + reserve) || !buyUnit( pu, unit, AIBUY_ARMY ) )
 			continue;
+		noteTradedPick( unit, paperPick, army[ kind ], score, paper );
 		answered[ kind ] += INT_TO_REAL( cost );
 		DEBUG_LOG(("AI ANSWER frame %d player %d trains '%s' at '%s' against '%s', %.0f of %.0f unanswered, score %.2f, %d in the bank\n",
 			TheGameLogic->getFrame(), m_player->getPlayerIndex(), unit->getName().str(), (*f)->getTemplate()->getName().str(),
@@ -13944,7 +14078,8 @@ static Real armyMatchup( const ThingTemplate *tmpl, const Player *owner, const s
 	for( size_t k = 0; k < army.size(); ++k )
 	{
 		weighed += army[ k ].m_weight;
-		scored += army[ k ].m_weight * templateMatchup( tmpl, army[ k ].m_template, cost, army[ k ].m_cost, aiCreditsManual( owner ) );
+		scored += army[ k ].m_weight * ownedMatchup( owner, tmpl, army[ k ].m_template,
+			templateMatchup( tmpl, army[ k ].m_template, cost, army[ k ].m_cost, aiCreditsManual( owner ) ) );
 	}
 	return weighed > 0.0f ? scored / weighed : 0.5f;
 }
@@ -29867,7 +30002,7 @@ void AIPlayer::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 56;		// 56: the walk and the dozer's search at one cell  55: the helicopters waiting for their wave  54: the dozer a transport Chinook flies  53: the home searches waiting after a miss  52: the map-wide placement ring  51: the flank marches  50: the second capturer  49: the attention bank  48: the scouts' spots off the start positions  47: the general's identity (AIIdentity::xfer)  46: the USA identity's moves and battle plan clock on the AIPlayer  45: the dozer's search  44: the rating on Elo  43: the loss map and the guns' hold  42: the rating  41: a strike route kept once struck  40: the influence map's still, friendly-by-class, worth and hazard layers, the jets' strike routes  39: the heroes' charged buildings  38: hurt pull-outs  37: the influence map by target class  36: the doctrine's money and trust  35: the falling-behind income bonus  34: the word of a launch not yet acted on  2: scout 3: rung and role  4: scouting stamps  5: the capturer  6: parked waves  7: superweapon aims  8: the hijacker  9: tactical steps  10: the ferry and dropped riders  11: the outward placement ring  12: the pressure level  13: falling back  14: gunship Chinooks and the boarding wait  15: transport Chinooks and the lent one  16: healer and raider Helixes  17: the seen-enemy ledger  18: the fist  19: the Ambulances  20: the last Ambulance lost  21: the purchase queue's reservation  22: the measured income  23: the Ambulances bought  24: the starting fortune  25: the factory backlog clocks  26: the personality  27: the team request inbox  28: the last aircraft refused for parking  29: the watched sites and the cooled spots  30: the factory backlog as a window of passes  31: the factories that let a unit out since the last pass  32: the guns known by their shells, the answers to fire  33: the influence map being stamped
+	XferVersion currentVersion = 57;		// 57: the trade ledger  56: the walk and the dozer's search at one cell  55: the helicopters waiting for their wave  54: the dozer a transport Chinook flies  53: the home searches waiting after a miss  52: the map-wide placement ring  51: the flank marches  50: the second capturer  49: the attention bank  48: the scouts' spots off the start positions  47: the general's identity (AIIdentity::xfer)  46: the USA identity's moves and battle plan clock on the AIPlayer  45: the dozer's search  44: the rating on Elo  43: the loss map and the guns' hold  42: the rating  41: a strike route kept once struck  40: the influence map's still, friendly-by-class, worth and hazard layers, the jets' strike routes  39: the heroes' charged buildings  38: hurt pull-outs  37: the influence map by target class  36: the doctrine's money and trust  35: the falling-behind income bonus  34: the word of a launch not yet acted on  2: scout 3: rung and role  4: scouting stamps  5: the capturer  6: parked waves  7: superweapon aims  8: the hijacker  9: tactical steps  10: the ferry and dropped riders  11: the outward placement ring  12: the pressure level  13: falling back  14: gunship Chinooks and the boarding wait  15: transport Chinooks and the lent one  16: healer and raider Helixes  17: the seen-enemy ledger  18: the fist  19: the Ambulances  20: the last Ambulance lost  21: the purchase queue's reservation  22: the measured income  23: the Ambulances bought  24: the starting fortune  25: the factory backlog clocks  26: the personality  27: the team request inbox  28: the last aircraft refused for parking  29: the watched sites and the cooled spots  30: the factory backlog as a window of passes  31: the factories that let a unit out since the last pass  32: the guns known by their shells, the answers to fire  33: the influence map being stamped
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -30725,6 +30860,46 @@ void AIPlayer::xfer( Xfer *xfer )
 		m_buildSearchNarrow = FALSE;
 	}
 
+	// the trade ledger, by name; an older save starts it empty and the paper scores pick until it fills
+	if( version >= 57 )
+	{
+		UnsignedShort rows = (UnsignedShort)m_trades.size();
+		xfer->xferUnsignedShort( &rows );
+		if( xfer->getXferMode() == XFER_SAVE )
+		{
+			for( size_t r = 0; r < m_trades.size(); ++r )
+			{
+				AsciiString mine = m_trades[ r ].m_mine->getName();
+				AsciiString theirs = m_trades[ r ].m_theirs ? m_trades[ r ].m_theirs->getName() : AsciiString::TheEmptyString;
+				xfer->xferAsciiString( &mine );
+				xfer->xferAsciiString( &theirs );
+				xfer->xferReal( &m_trades[ r ].m_killed );
+				xfer->xferReal( &m_trades[ r ].m_lost );
+			}
+		}
+		else
+		{
+			m_trades.clear();
+			for( UnsignedShort r = 0; r < rows; ++r )
+			{
+				AsciiString mine;
+				AsciiString theirs;
+				AITradeRow row;
+				xfer->xferAsciiString( &mine );
+				xfer->xferAsciiString( &theirs );
+				xfer->xferReal( &row.m_killed );
+				xfer->xferReal( &row.m_lost );
+				row.m_mine = TheThingFactory->findTemplate( mine, FALSE );
+				row.m_theirs = theirs.isEmpty() ? NULL : TheThingFactory->findTemplate( theirs, FALSE );
+				if( row.m_mine && ( theirs.isEmpty() || row.m_theirs ) )
+					m_trades.push_back( row );
+			}
+			std::sort( m_trades.begin(), m_trades.end(), tradeRowBefore );
+		}
+	}
+	else if( xfer->getXferMode() == XFER_LOAD )
+		m_trades.clear();
+
 }  // end xfer
 
 // ------------------------------------------------------------------------------------------------
@@ -31233,6 +31408,7 @@ static const AIRatingTable s_ratingTables[] =
 	AI_TABLE_INT( PERSONA_SKIP_BANK ),
 	AI_TABLE_REAL( DOCTRINE_SHARE_TARGET ),
 	AI_TABLE_REAL( DOCTRINE_DRAIN ),
+	AI_TABLE_REAL( TRADE_LEDGER_WEIGHT ),
 	AI_TABLE_INT( MAX_WORKING_CENTERS ),
 	AI_TABLE_INT( TURTLE_CHOKES ),
 	AI_TABLE_REAL( TURTLE_DEFENSE_SCALE ),

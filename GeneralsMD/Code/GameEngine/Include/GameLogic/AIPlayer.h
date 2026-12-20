@@ -227,6 +227,16 @@ struct AIDoctrineUnit
 	Real m_trust;				///< 1 fresh; falls when one dies having done nothing, comes back with time
 };
 
+/** One row of the trade ledger (AIPlayer::recordTrade): what units of ours of one type killed and lost this
+	* match against one enemy type, by build cost; m_theirs NULL is the type's row against everything. */
+struct AITradeRow
+{
+	const ThingTemplate *m_mine;
+	const ThingTemplate *m_theirs;
+	Real m_killed;
+	Real m_lost;
+};
+
 /** AIGroundFlood run to the end over the whole grid, quicker and in pieces.  Every cell's walkability is set
 	* before the first step, and step() hands cells out to a budget; the field it ends with is AIGroundFlood's
 	* on the same walkability whatever the budgets, since each cell's ground distance has one value whichever
@@ -381,6 +391,12 @@ public: // AIPlayer interface, may be overridden by AISkirmishPlayer.  jba.
 		* home parks for the next wave instead.  TRUE when it is parked, and the script's order must not go out. */
 	Bool gateTeamAttack(Team *team, const char *cause);
 	void onUnitLost(const Object *obj);		///< one of ours died: was it alone, away from a team that is still alive?
+	/** The trade ledger: a unit of ours of type mine killed (killed TRUE) or was killed by one of type theirs,
+		* worth value; Object::scoreTheKill tells both seats of every kill between enemies. */
+	void recordTrade(const ThingTemplate *mine, const ThingTemplate *theirs, Real value, Bool killed);
+	/** paper, a unit type's matchup score against one enemy kind, with what the type traded this match blended
+		* in (aiTradedScore) at this seat's rating; paper itself for a seat the skirmish AI does not run. */
+	Real tradedScore(const ThingTemplate *mine, const ThingTemplate *theirs, Real paper);
 	virtual void repairStructure(ObjectID structure);
 
 	virtual void selectSkillset(Int skillset);
@@ -584,6 +600,10 @@ protected:
 	Real doctrineAirFloor(void) const;	///< the matchup a signature aircraft has to clear, out of reach when the known anti-air is strong
 	std::vector<AIDoctrineUnit>	m_doctrine;		///< the signature units, in template order; derived, only the trust is saved
 	std::vector<Real>	m_doctrineLoadedTrust;	///< the trust read from a save, put back once the doctrine is derived again
+	std::vector<AITradeRow>	m_trades;		///< the trade ledger, by our type's template ID and then theirs, the NULL row first
+	const AITradeRow *findTrade(const ThingTemplate *mine, const ThingTemplate *theirs) const;	///< NULL for a pair that never met
+	Bool tradesUnder(const ThingTemplate *mine, Real floor) const;	///< the type's own trade this match, sampled and weighed at this rating, is under floor
+	void noteTradedPick(const ThingTemplate *unit, const ThingTemplate *paperPick, const AIVisibleEnemy &enemy, Real score, Real paper);	///< AI TRADE: the ledger changed a pick that was bought
 	Bool				m_doctrineReady;				///< m_doctrine has been derived
 	Int					m_doctrineKind;					///< the PRODUCTION_KIND most of the signature is, -1 for none
 	Int					m_doctrineSpent;				///< money spent on signature units ...

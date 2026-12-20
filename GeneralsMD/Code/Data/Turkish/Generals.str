@@ -20551,15 +20551,15 @@ SCIENCE:ChinaTalent6AShort
 END
 
 SCIENCE:ChinaTalent6BShort
-"Piyade -%25, araç -%10"
+"Piyade yüzde 25, araç yüzde 10 ucuz"
 END
 
 SCIENCE:ChinaTalent7AShort
-"Battlemaster & Overlord +%20-25 can"
+"Battlemaster & Overlord yüzde 20-25 can"
 END
 
 SCIENCE:ChinaTalent7BShort
-"Gattling & Dragon +%25 can + tamir"
+"Gattling & Dragon yüzde 25 can + tamir"
 END
 
 SCIENCE:ChinaTalent8AShort
@@ -20591,7 +20591,7 @@ SCIENCE:TankTalent7AShort
 END
 
 SCIENCE:TankTalent7BShort
-"Dragon & Gattling +%25 can, Veteran"
+"Dragon & Gattling yüzde 25 can, Veteran"
 END
 
 SCIENCE:TankTalent8AShort
@@ -20599,7 +20599,7 @@ SCIENCE:TankTalent8AShort
 END
 
 SCIENCE:TankTalent8BShort
-"Battlemaster +%20 can ve Elit"
+"Battlemaster yüzde 20 can ve Elit"
 END
 
 SCIENCE:TankTalent10AShort
@@ -20611,11 +20611,11 @@ SCIENCE:TankTalent10BShort
 END
 
 SCIENCE:InfantryTalent7AShort
-"Minigunner +%20 hız ve +%25 can"
+"Minigunner yüzde 20 hız, yüzde 25 can"
 END
 
 SCIENCE:InfantryTalent7BShort
-"Tank Hunter +%25 can ve Elit"
+"Tank Hunter yüzde 25 can ve Elit"
 END
 
 SCIENCE:InfantryTalent8AShort
@@ -20623,7 +20623,7 @@ SCIENCE:InfantryTalent8AShort
 END
 
 SCIENCE:InfantryTalent8BShort
-"Troop Crawler & Helix +%25-30 can"
+"Troop Crawler & Helix yüzde 25-30 can"
 END
 
 SCIENCE:InfantryTalent10AShort
@@ -20639,7 +20639,7 @@ SCIENCE:NukeTalent7AShort
 END
 
 SCIENCE:NukeTalent7BShort
-"Nuke Topu +%30, Battlemaster +%20 can"
+"Nuke Topu yüzde 30, Battlemaster yüzde 20 can"
 END
 
 SCIENCE:NukeTalent8AShort
@@ -20647,7 +20647,7 @@ SCIENCE:NukeTalent8AShort
 END
 
 SCIENCE:NukeTalent8BShort
-"MiG & Helix +%25-30 can + tamir"
+"MiG & Helix yüzde 25-30 can + tamir"
 END
 
 SCIENCE:NukeTalent10AShort
@@ -20663,7 +20663,7 @@ SCIENCE:AmericaTalent6AShort
 END
 
 SCIENCE:AmericaTalent6BShort
-"Piyade & bina -%15, +%100 XP"
+"Piyade & bina yüzde 15 ucuz, 2 kat XP"
 END
 
 SCIENCE:AmericaTalent9AShort
@@ -20679,7 +20679,7 @@ SCIENCE:USATalent7AShort
 END
 
 SCIENCE:USATalent7BShort
-"Ranger & Füze Sav. +%25 can, Veteran"
+"Ranger & Füze Sav. yüzde 25 can, Veteran"
 END
 
 SCIENCE:USATalent8AShort
@@ -20687,7 +20687,7 @@ SCIENCE:USATalent8AShort
 END
 
 SCIENCE:USATalent8BShort
-"Uçaklar +%20-25 can + kendi tamir"
+"Uçaklar yüzde 20-25 can + kendi tamir"
 END
 
 SCIENCE:USATalent10AShort
@@ -20699,11 +20699,11 @@ SCIENCE:USATalent10BShort
 END
 
 SCIENCE:SuperweaponTalent7AShort
-"Aurora Alpha +%25 can ve Veteran"
+"Aurora Alpha yüzde 25 can ve Veteran"
 END
 
 SCIENCE:SuperweaponTalent7BShort
-"Humvee & Avenger +%25 can, Veteran"
+"Humvee & Avenger yüzde 25 can, Veteran"
 END
 
 SCIENCE:SuperweaponTalent8AShort
@@ -20711,11 +20711,11 @@ SCIENCE:SuperweaponTalent8AShort
 END
 
 SCIENCE:SuperweaponTalent8BShort
-"Tomahawk +%25 can, +%15 hız, Veteran"
+"Tomahawk yüzde 25 can, yüzde 15 hız, Veteran"
 END
 
 SCIENCE:SuperweaponTalent10AShort
-"Süper silahlar %15 ucuz"
+"Süper silahlar yüzde 15 ucuz"
 END
 
 SCIENCE:SuperweaponTalent10BShort
@@ -20727,7 +20727,7 @@ SCIENCE:LaserTalent7AShort
 END
 
 SCIENCE:LaserTalent7BShort
-"Avenger & Humvee +%25 can, Veteran"
+"Avenger & Humvee yüzde 25 can, Veteran"
 END
 
 SCIENCE:LaserTalent8AShort
@@ -20735,7 +20735,7 @@ SCIENCE:LaserTalent8AShort
 END
 
 SCIENCE:LaserTalent8BShort
-"Lazer Tank +%15 hız + kendi tamir"
+"Lazer Tank yüzde 15 hız + kendi tamir"
 END
 
 SCIENCE:LaserTalent10AShort
@@ -20747,11 +20747,11 @@ SCIENCE:LaserTalent10BShort
 END
 
 SCIENCE:AirForceTalent7AShort
-"Stealth Comanche +%25 can, Veteran"
+"Stealth Comanche yüzde 25 can, Veteran"
 END
 
 SCIENCE:AirForceTalent7BShort
-"King Raptor +%20, Aurora +%30 can"
+"King Raptor yüzde 20, Aurora yüzde 30 can"
 END
 
 SCIENCE:AirForceTalent8AShort
@@ -20759,7 +20759,7 @@ SCIENCE:AirForceTalent8AShort
 END
 
 SCIENCE:AirForceTalent8BShort
-"Combat Chinook +%25 can, hız, Vet"
+"Combat Chinook yüzde 25 can, hız, Vet"
 END
 
 SCIENCE:AirForceTalent10AShort
@@ -20775,15 +20775,15 @@ SCIENCE:GLATalent6AShort
 END
 
 SCIENCE:GLATalent6BShort
-"Birimler -%15, piyade +%15 hız"
+"Birimler yüzde 15 ucuz, piyade yüzde 15 hız"
 END
 
 SCIENCE:GLATalent7AShort
-"Technical & Buggy +%15 hız, +%25 can"
+"Technical & Buggy yüzde 15 hız, yüzde 25 can"
 END
 
 SCIENCE:GLATalent7BShort
-"RPG & Rebel +%25 can, Veteran"
+"RPG & Rebel yüzde 25 can, Veteran"
 END
 
 SCIENCE:GLATalent8AShort
@@ -20791,7 +20791,7 @@ SCIENCE:GLATalent8AShort
 END
 
 SCIENCE:GLATalent8BShort
-"Scorpion & Marauder +%20 can + tamir"
+"Scorpion & Marauder yüzde 20 can + tamir"
 END
 
 SCIENCE:GLATalent9AShort
@@ -20815,7 +20815,7 @@ SCIENCE:ToxinTalent7AShort
 END
 
 SCIENCE:ToxinTalent7BShort
-"Marauder & Scorpion +%25 can, Vet"
+"Marauder & Scorpion yüzde 25 can, Vet"
 END
 
 SCIENCE:ToxinTalent8AShort
@@ -20823,7 +20823,7 @@ SCIENCE:ToxinTalent8AShort
 END
 
 SCIENCE:ToxinTalent8BShort
-"Scud Fırlatıcı +%25 can, hız, Vet"
+"Scud Fırlatıcı yüzde 25 can, hız, Vet"
 END
 
 SCIENCE:ToxinTalent10AShort
@@ -20843,11 +20843,11 @@ SCIENCE:DemolitionTalent7BShort
 END
 
 SCIENCE:DemolitionTalent8AShort
-"Demo Tuzağı -%50, Terörist +can/Vet"
+"Demo Tuzağı yüzde 50 ucuz, Terörist +can/Vet"
 END
 
 SCIENCE:DemolitionTalent8BShort
-"Buggy & Quad +%30 can, Veteran"
+"Buggy & Quad yüzde 30 can, Veteran"
 END
 
 SCIENCE:DemolitionTalent10AShort
@@ -20863,7 +20863,7 @@ SCIENCE:StealthTalent7AShort
 END
 
 SCIENCE:StealthTalent7BShort
-"Technical & Buggy +%20 can, Veteran"
+"Technical & Buggy yüzde 20 can, Veteran"
 END
 
 SCIENCE:StealthTalent8AShort
@@ -20871,7 +20871,7 @@ SCIENCE:StealthTalent8AShort
 END
 
 SCIENCE:StealthTalent8BShort
-"Bomb Truck & Quad +%25 can, hız"
+"Bomb Truck & Quad yüzde 25 can, hız"
 END
 
 SCIENCE:StealthTalent10AShort
@@ -20879,7 +20879,7 @@ SCIENCE:StealthTalent10AShort
 END
 
 SCIENCE:StealthTalent10BShort
-"GPS +%50 alan, Quad & Buggy Elit"
+"GPS yüzde 50 alan, Quad & Buggy Elit"
 END
 
 GUI:HudLayout2

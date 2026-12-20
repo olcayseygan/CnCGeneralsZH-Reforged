@@ -268,7 +268,7 @@ static void release_all(IUnknown ** const held[], unsigned count)
 DX11RayBounceClass::DX11RayBounceClass()
 	: Refused(false), BounceCount(0), Width(0), Height(0), Program(NULL), Accumulate(NULL), Apply(NULL), ApplyBlend(NULL),
 	  ConstantBuffer(NULL), Sampler(NULL), Texture(NULL), Write(NULL), Read(NULL), HistoryIndex(0), HistoryHeld(false),
-	  FrameNumber(0)
+	  TracedThisFrame(false), TracedLastFrame(false), FrameNumber(0)
 {
 	memset(History, 0, sizeof(History));
 	memset(HistoryWrite, 0, sizeof(HistoryWrite));
@@ -408,6 +408,10 @@ bool DX11BackendClass::Trace_Ray_Bounces()
 	SceneColourStale = true;
 
 	DX11RayBounceClass & bounces = RayBounces;
+	if (!bounces.TracedLastFrame) {
+		bounces.Forget();
+	}
+	bounces.TracedThisFrame = true;
 	DX11RayBounceClass::Constants block;
 	memset(&block, 0, sizeof(block));
 	memcpy(block.WorldFromClip, world_from_clip, sizeof(block.WorldFromClip));

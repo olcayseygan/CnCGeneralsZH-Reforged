@@ -28,6 +28,9 @@ public:
 
 	// The next trace starts its history afresh.
 	void Forget() { HistoryHeld = false; }
+	// A frame begins: a trace after one that did not trace the frame before starts afresh, so a
+	// new map, the shell or a filter's frames between two traces leave nothing behind.
+	void Open_Frame() { TracedLastFrame = TracedThisFrame; TracedThisFrame = false; }
 	void Release();
 
 private:
@@ -68,6 +71,8 @@ private:
 	ID3D11ShaderResourceView * HistoryRead[2];
 	unsigned HistoryIndex;
 	bool HistoryHeld;
+	bool TracedThisFrame;
+	bool TracedLastFrame;
 	float HistoryClipFromWorld[16];
 	unsigned FrameNumber;
 };

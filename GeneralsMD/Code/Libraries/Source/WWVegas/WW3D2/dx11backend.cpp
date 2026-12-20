@@ -1898,6 +1898,7 @@ void DX11BackendClass::Open_Frame()
 		memcpy(PreviousMotionView, MotionView, sizeof(PreviousMotionView));
 	}
 	MotionThisFrame = NULL;
+	RayBounces.Open_Frame();
 	SceneViewThisFrame = false;
 	MotionViewThisFrame = false;
 	if (JitterWanted && Device != NULL && Device->Get_Scene_Width() > 0 && Device->Get_Scene_Height() > 0) {

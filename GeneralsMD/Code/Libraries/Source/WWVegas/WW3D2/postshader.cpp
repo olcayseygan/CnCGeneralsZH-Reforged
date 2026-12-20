@@ -957,6 +957,120 @@ static const char * const HEAT_HAZE_SHADER_BODY =
 	"    return Source.Sample(Sampler, input.Texture + shift);\n"
 	"}\n";
 
+// The render scale's trip up to the screen, after AMD's FidelityFX Super Resolution 1 edge adaptive
+// upsampling (EASU, MIT licence, 2021), written out again in plain floats.  The twelve source texels
+// round the output pixel's place vote, through their luminance, on the direction of the edge there
+// and how sure they are of it; a windowed Lanczos 2 is then stretched along that edge and shrunk
+// across it, so a slanted edge stays one sharp line where a bilinear stretch blurs it over two or
+// three pixels.  The result never passes the four nearest texels, which is what keeps the lobes from
+// ringing.  BlurDirection.xy carries the source size over the screen's, the pass's free pair.
+//
+//      b c
+//    e f g h
+//    i j k l
+//      n o
+static const char * const EASU_SHADER_BODY =
+	"float3 easu_texel(int2 at)\n"
+	"{\n"
+	"    return Source.Load(int3(clamp(at, int2(0, 0), int2(TexelSize.zw) - 1), 0)).rgb;\n"
+	"}\n"
+	"\n"
+	"float easu_luma(float3 colour)\n"
+	"{\n"
+	"    return colour.r * 0.5 + colour.g + colour.b * 0.5;\n"
+	"}\n"
+	"\n"
+	// One of the four texels round the place: its cross of neighbours says which way the luminance
+	// runs and how much of the change is one step, weighted by the bilinear share of that texel.
+	"void easu_vote(inout float2 direction, inout float certainty, float weight,\n"
+	"    float above, float left, float centre, float right, float below)\n"
+	"{\n"
+	"    float across = right - left;\n"
+	"    float steepest = max(max(abs(right - centre), abs(centre - left)), 1.0 / 65536.0);\n"
+	"    float sure = saturate(abs(across) / steepest);\n"
+	"    direction.x += across * weight;\n"
+	"    certainty += sure * sure * weight;\n"
+	"    float down = below - above;\n"
+	"    steepest = max(max(abs(below - centre), abs(centre - above)), 1.0 / 65536.0);\n"
+	"    sure = saturate(abs(down) / steepest);\n"
+	"    direction.y += down * weight;\n"
+	"    certainty += sure * sure * weight;\n"
+	"}\n"
+	"\n"
+	"void easu_tap(inout float3 sum, inout float total, float2 offset, float2 direction,\n"
+	"    float2 stretch, float lobe, float reach, float3 colour)\n"
+	"{\n"
+	"    float2 along = float2(offset.x * direction.x + offset.y * direction.y,\n"
+	"        offset.y * direction.x - offset.x * direction.y) * stretch;\n"
+	"    float distance2 = min(dot(along, along), reach);\n"
+	"    float window = 0.4 * distance2 - 1.0;\n"
+	"    float base = lobe * distance2 - 1.0;\n"
+	"    window = 1.5625 * window * window - 0.5625;\n"
+	"    float weight = window * base * base;\n"
+	"    sum += colour * weight;\n"
+	"    total += weight;\n"
+	"}\n"
+	"\n"
+	"float4 main(VertexOutput input) : SV_TARGET\n"
+	"{\n"
+	"    float2 place = input.Position.xy * BlurDirection.xy - 0.5;\n"
+	"    float2 floor_place = floor(place);\n"
+	"    float2 fraction = place - floor_place;\n"
+	"    int2 base = int2(floor_place);\n"
+	"    float3 b = easu_texel(base + int2(0, -1));\n"
+	"    float3 c = easu_texel(base + int2(1, -1));\n"
+	"    float3 e = easu_texel(base + int2(-1, 0));\n"
+	"    float3 f = easu_texel(base);\n"
+	"    float3 g = easu_texel(base + int2(1, 0));\n"
+	"    float3 h = easu_texel(base + int2(2, 0));\n"
+	"    float3 i = easu_texel(base + int2(-1, 1));\n"
+	"    float3 j = easu_texel(base + int2(0, 1));\n"
+	"    float3 k = easu_texel(base + int2(1, 1));\n"
+	"    float3 l = easu_texel(base + int2(2, 1));\n"
+	"    float3 n = easu_texel(base + int2(0, 2));\n"
+	"    float3 o = easu_texel(base + int2(1, 2));\n"
+	"    float lb = easu_luma(b), lc = easu_luma(c), le = easu_luma(e), lf = easu_luma(f);\n"
+	"    float lg = easu_luma(g), lh = easu_luma(h), li = easu_luma(i), lj = easu_luma(j);\n"
+	"    float lk = easu_luma(k), ll = easu_luma(l), ln = easu_luma(n), lo = easu_luma(o);\n"
+	"\n"
+	"    float2 direction = float2(0.0, 0.0);\n"
+	"    float certainty = 0.0;\n"
+	"    easu_vote(direction, certainty, (1.0 - fraction.x) * (1.0 - fraction.y), lb, le, lf, lg, lj);\n"
+	"    easu_vote(direction, certainty, fraction.x * (1.0 - fraction.y), lc, lf, lg, lh, lk);\n"
+	"    easu_vote(direction, certainty, (1.0 - fraction.x) * fraction.y, lf, li, lj, lk, ln);\n"
+	"    easu_vote(direction, certainty, fraction.x * fraction.y, lg, lj, lk, ll, lo);\n"
+	"\n"
+	// No edge at all keeps the kernel round, along x.
+	"    float size2 = dot(direction, direction);\n"
+	"    bool edgeless = size2 < 1.0 / 32768.0;\n"
+	"    direction = edgeless ? float2(1.0, 0.0) : direction * rsqrt(size2);\n"
+	"    certainty = certainty * 0.5;\n"
+	"    certainty *= certainty;\n"
+	"    float skew = dot(direction, direction) / max(abs(direction.x), abs(direction.y));\n"
+	"    float2 stretch = float2(1.0 + (skew - 1.0) * certainty, 1.0 - 0.5 * certainty);\n"
+	"    float lobe = 0.5 - 0.29 * certainty;\n"
+	"    float reach = 1.0 / lobe;\n"
+	"\n"
+	"    float3 sum = float3(0.0, 0.0, 0.0);\n"
+	"    float total = 0.0;\n"
+	"    easu_tap(sum, total, float2(0.0, -1.0) - fraction, direction, stretch, lobe, reach, b);\n"
+	"    easu_tap(sum, total, float2(1.0, -1.0) - fraction, direction, stretch, lobe, reach, c);\n"
+	"    easu_tap(sum, total, float2(-1.0, 1.0) - fraction, direction, stretch, lobe, reach, i);\n"
+	"    easu_tap(sum, total, float2(0.0, 1.0) - fraction, direction, stretch, lobe, reach, j);\n"
+	"    easu_tap(sum, total, -fraction, direction, stretch, lobe, reach, f);\n"
+	"    easu_tap(sum, total, float2(-1.0, 0.0) - fraction, direction, stretch, lobe, reach, e);\n"
+	"    easu_tap(sum, total, float2(1.0, 1.0) - fraction, direction, stretch, lobe, reach, k);\n"
+	"    easu_tap(sum, total, float2(2.0, 1.0) - fraction, direction, stretch, lobe, reach, l);\n"
+	"    easu_tap(sum, total, float2(2.0, 0.0) - fraction, direction, stretch, lobe, reach, h);\n"
+	"    easu_tap(sum, total, float2(1.0, 0.0) - fraction, direction, stretch, lobe, reach, g);\n"
+	"    easu_tap(sum, total, float2(1.0, 2.0) - fraction, direction, stretch, lobe, reach, o);\n"
+	"    easu_tap(sum, total, float2(0.0, 2.0) - fraction, direction, stretch, lobe, reach, n);\n"
+	"\n"
+	"    float3 lowest = min(min(f, g), min(j, k));\n"
+	"    float3 highest = max(max(f, g), max(j, k));\n"
+	"    return float4(clamp(sum / total, lowest, highest), 1.0);\n"
+	"}\n";
+
 const char * PostShader_Pixel_Prologue() { return PIXEL_SHADER_PROLOGUE; }
 const char * PostShader_Vertex_Source() { return VERTEX_SHADER_SOURCE; }
 const char * PostShader_Heat_Splat_Vertex_Source() { return HEAT_SPLAT_VERTEX_SOURCE; }
@@ -985,6 +1099,7 @@ const char * PostShader_Pixel_Body(PostShaderProgram program)
 	case POST_SHADER_WARP: return WARP_SHADER_BODY;
 	case POST_SHADER_HEAT_SPLAT: return HEAT_SPLAT_SHADER_BODY;
 	case POST_SHADER_HEAT_HAZE: return HEAT_HAZE_SHADER_BODY;
+	case POST_SHADER_EASU: return EASU_SHADER_BODY;
 	default: return NULL;
 	}
 }

@@ -54,6 +54,7 @@
 #include "dx11raygrid.h"
 #include "dx11rayao.h"
 #include "dx11raylights.h"
+#include "dx11motion.h"
 
 #include <d3d11_1.h>
 #include <d3d9.h>
@@ -435,7 +436,25 @@ public:
 	// How that projection scales x and y: a world unit at eye distance d is x / d and y / d of half the frame.
 	void Scene_Projection_Scale(float & x, float & y) const { x = SceneProjection[0]; y = SceneProjection[5]; }
 	// The top of a frame, before any scene of it: Scene_World_From_Clip waits for this frame's view.
+	// It also keeps the last frame's camera for Scene_Motion and moves the jitter on a step.
 	void Open_Frame();
+
+	// The scene's motion vectors this frame (dx11motion.h), made the first time a frame asks; NULL
+	// before Set_Scene_View, under an orthographic camera or when the device refused the pass.  A
+	// frame after one without a scene camera reads nought everywhere.
+	ID3D11ShaderResourceView * Scene_Motion();
+	// The camera jitter for a temporal reader: every perspective projection set here while it is on
+	// is moved by Direct3D11_Jitter_Offset's sub-pixel step of the frame, the scene's depth included.
+	// Not the programs that build their matrix on the CPU from the wrapper's projection (the batched
+	// trees, the grass, the classic water's waves), and nothing is recorded for Scene_Motion on a
+	// frame whose sun map did not begin (shadows off, Classic).  Off by default, and nothing may turn
+	// it on that does not resolve the jitter out again, or the picture shakes by up to half a pixel.
+	void Set_Camera_Jitter(bool on);
+	// This frame's jitter in pixels of the scene target; false and nought while it is off.
+	bool Camera_Jitter(float pixels[2]) const;
+	// The last vectors made, read back (a stall): their mean, mean length and longest in pixels and
+	// this frame's jitter, for the probe that ZHR_MOTION_PROBE adds to the DX11 GPU line.
+	std::string Motion_Report();
 
 	// What an additive draw (ONE, ONE) into the scene is worth, for the Glow option: the blend
 	// takes the draw's colour times this through the blend factor, so fire, muzzle flashes and
@@ -920,9 +939,23 @@ private:
 	DX11RayLightClass RayLights;		///< Trace_Ray_Lights' programs and textures
 
 	// Set_Scene_View's matrix, and whether it has been set; and the projection held when it was,
-	// which is the scene camera's own (Set_Scene_View follows the camera's Apply).
+	// which is the scene camera's own (Set_Scene_View follows the camera's Apply), jittered as the
+	// depth was drawn, with the jitter it carried in clip units.
 	float SceneView[16];
 	float SceneProjection[16];
+	float SceneJitter[2];
+	// The jitter: wanted, the frame of its cycle, and this frame's step in clip units and pixels.
+	bool JitterWanted;
+	unsigned JitterFrame;
+	float JitterClip[2];
+	float JitterPixels[2];
+	// The last frame's scene camera without its jitter, for the motion vectors, and this frame's
+	// vectors once made.
+	float PreviousSceneClip[16];
+	bool PreviousSceneKnown;
+	DX11MotionClass Motion;
+	ID3D11ShaderResourceView * MotionThisFrame;
+	bool Scene_Clip_Unjittered(float clip_from_world[16]) const;
 	bool SceneViewKnown;
 	// Set_Scene_View ran since the last Open_Frame: the haze reprojects with this frame's camera or
 	// not at all (the shadow pass returns before handing the view over on a frame it skips).

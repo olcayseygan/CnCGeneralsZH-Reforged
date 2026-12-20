@@ -102,6 +102,9 @@ struct GpuTimingSlot
 static GpuTimingSlot GpuSlots[GPU_TIMING_SLOTS];
 static bool GpuTiming = false;
 static bool FrameOpen = false;				// a Begin_Scene since the last flip
+// ZHR_MOTION_PROBE: the scene's motion vectors made every frame and read back once a second into the
+// DX11 GPU line, for proving them in a running game.
+static const bool MotionProbe = getenv("ZHR_MOTION_PROBE") != NULL;
 static bool WorldFinished = false;			// this frame's world is drawn (Direct3D11_Finish_Scene), for the menu backdrop
 static unsigned FrameNumber = 0;			// flips so far; frame n writes slot n % GPU_TIMING_SLOTS
 
@@ -356,7 +359,7 @@ const char * Direct3D11_Take_GPU_Report()
 	const double frames = (window.Frames > 0) ? (double)window.Frames : 1.0;
 	const double seconds = wall_ms / 1000.0;
 	const double queue_samples = (window.QueueSamples > 0) ? (double)window.QueueSamples : 1.0;
-	static char line[720];
+	static char line[1024];
 	const int written = snprintf(line, sizeof(line),
 		"%.1f fps | gpu frame avg %.2f max %.2f ms | shadow %.2f scene %.2f post+ui %.2f ms | bubble %.2f ms"
 		" | busy %.0f%% | %u samples, dropped %u busy %u disjoint | latency wait %.2f ms a frame, %u timed out"
@@ -370,8 +373,12 @@ const char * Direct3D11_Take_GPU_Report()
 		window.QueuedFrames / queue_samples, window.ScreenMs / queue_samples, window.QueueSamples,
 		(double)window.ConstantWrites / seconds, (double)window.ConstantRenames / seconds);
 	const char * latency = Direct3D11_Latency_Report();
-	if (latency != NULL && written > 0 && (size_t)written < sizeof(line)) {
-		snprintf(line + written, sizeof(line) - written, " | %s", latency);
+	int length = written;
+	if (latency != NULL && length > 0 && (size_t)length < sizeof(line)) {
+		length += snprintf(line + length, sizeof(line) - length, " | %s", latency);
+	}
+	if (MotionProbe && length > 0 && (size_t)length < sizeof(line)) {
+		snprintf(line + length, sizeof(line) - length, " | %s", Backend.Motion_Report().c_str());
 	}
 	memset(&GpuWindow, 0, sizeof(GpuWindow));
 	GpuWindowStart = now;
@@ -412,6 +419,9 @@ bool Direct3D11_Create(HWND window, unsigned width, unsigned height)
 		Device.Release();
 		return false;
 	}
+	// A developer's switch until a temporal reader resolves the jitter: on its own it shakes the
+	// picture by up to half a pixel.
+	Backend.Set_Camera_Jitter(getenv("ZHR_JITTER") != NULL);
 
 	Backend.Set_Dump_Directory(DumpDirectory.c_str());
 	std::string cache_path = ShaderCacheDirectory;
@@ -1316,6 +1326,9 @@ void Direct3D11_Finish_Scene(bool world)
 		// The chain's occlusion and whatever tests against the depth over the interface read it
 		// single-sampled.
 		Backend.Resolve_Scene_Depth();
+		if (MotionProbe) {
+			Backend.Scene_Motion();
+		}
 		// -heathaze bends the finished world in its own target before the chain reads it.  With no
 		// splats set (the switch off) it returns before touching anything.
 		Post.Heat_Haze_Scene(Device.Get_Depth_Texture());

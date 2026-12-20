@@ -28,6 +28,7 @@
 #include <mutex>
 #include <set>
 #include <thread>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <windows.h>
@@ -328,6 +329,14 @@ DX11BackendClass::DX11BackendClass()
 	set_identity(SceneProjection);
 	SceneViewKnown = false;
 	SceneViewThisFrame = false;
+	SceneJitter[0] = SceneJitter[1] = 0.0f;
+	JitterWanted = false;
+	JitterFrame = 0;
+	JitterClip[0] = JitterClip[1] = 0.0f;
+	JitterPixels[0] = JitterPixels[1] = 0.0f;
+	set_identity(PreviousSceneClip);
+	PreviousSceneKnown = false;
+	MotionThisFrame = NULL;
 	SmokeMapSurface = NULL;
 	SmokeMapTarget = NULL;
 	SmokeMapTexture = NULL;
@@ -707,6 +716,8 @@ void DX11BackendClass::Shutdown()
 	ShadowMapBound = false;
 	Release_Smoke_Map();
 	Release_Ray_Shadows();
+	Motion.Release();
+	MotionThisFrame = NULL;
 	RayShadowsRefused = false;		// a new device may make them
 	RayLights.Refused = false;
 	Release_Terrain_Heights();
@@ -1810,12 +1821,137 @@ void DX11BackendClass::Set_Scene_View(const float view[16])
 		ConstantsChanged = true;
 	}
 	memcpy(SceneProjection, Projection, sizeof(SceneProjection));
+	const bool jittered = JitterWanted && Projection[11] != 0.0f;
+	SceneJitter[0] = jittered ? JitterClip[0] * Projection[11] : 0.0f;
+	SceneJitter[1] = jittered ? JitterClip[1] * Projection[11] : 0.0f;
 	SceneViewThisFrame = true;
+}
+
+bool DX11BackendClass::Scene_Clip_Unjittered(float clip_from_world[16]) const
+{
+	if (!SceneViewThisFrame || SceneProjection[11] == 0.0f) {
+		return false;
+	}
+	float projection[16];
+	memcpy(projection, SceneProjection, sizeof(projection));
+	projection[8] -= SceneJitter[0];
+	projection[9] -= SceneJitter[1];
+	multiply(SceneView, projection, clip_from_world);
+	return true;
 }
 
 void DX11BackendClass::Open_Frame()
 {
+	PreviousSceneKnown = Scene_Clip_Unjittered(PreviousSceneClip);
+	MotionThisFrame = NULL;
 	SceneViewThisFrame = false;
+	if (JitterWanted && Device != NULL && Device->Get_Scene_Width() > 0 && Device->Get_Scene_Height() > 0) {
+		++JitterFrame;
+		Direct3D11_Jitter_Offset(JitterFrame, JitterPixels[0], JitterPixels[1]);
+		// A pixel is two over the width of clip space; down the screen is down in pixels, up in clip.
+		JitterClip[0] = 2.0f * JitterPixels[0] / static_cast<float>(Device->Get_Scene_Width());
+		JitterClip[1] = -2.0f * JitterPixels[1] / static_cast<float>(Device->Get_Scene_Height());
+	}
+}
+
+void DX11BackendClass::Set_Camera_Jitter(bool on)
+{
+	JitterWanted = on;
+	if (!on) {
+		JitterClip[0] = JitterClip[1] = 0.0f;
+		JitterPixels[0] = JitterPixels[1] = 0.0f;
+	}
+}
+
+bool DX11BackendClass::Camera_Jitter(float pixels[2]) const
+{
+	pixels[0] = JitterPixels[0];
+	pixels[1] = JitterPixels[1];
+	return JitterWanted;
+}
+
+// A half float's value; the motion vectors are R16G16.
+static double half_to_float(unsigned short half)
+{
+	const int exponent = (half >> 10) & 0x1f;
+	const int mantissa = half & 0x3ff;
+	const double sign = (half & 0x8000) ? -1.0 : 1.0;
+	if (exponent == 0) {
+		return sign * ldexp(static_cast<double>(mantissa), -24);
+	}
+	return sign * ldexp(static_cast<double>(mantissa | 0x400), exponent - 25);
+}
+
+std::string DX11BackendClass::Motion_Report()
+{
+	ID3D11Texture2D * texture = Motion.Last_Texture();
+	if (Device == NULL || texture == NULL) {
+		return "motion none made";
+	}
+	D3D11_TEXTURE2D_DESC description;
+	texture->GetDesc(&description);
+	description.Usage = D3D11_USAGE_STAGING;
+	description.BindFlags = 0;
+	description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+	ID3D11Texture2D * staging = NULL;
+	if (FAILED(Device->Get_Device()->CreateTexture2D(&description, NULL, &staging))) {
+		return "motion readback refused";
+	}
+	ID3D11DeviceContext * context = Device->Get_Context();
+	context->CopyResource(staging, texture);
+	D3D11_MAPPED_SUBRESOURCE mapped;
+	double sum[2] = { 0.0, 0.0 };
+	double length_sum = 0.0;
+	double longest = 0.0;
+	if (SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped))) {
+		for (unsigned y = 0; y < description.Height; ++y) {
+			const unsigned short * row = reinterpret_cast<const unsigned short *>(
+				static_cast<const unsigned char *>(mapped.pData) + y * mapped.RowPitch);
+			for (unsigned x = 0; x < description.Width; ++x) {
+				const double vector[2] = { half_to_float(row[x * 2]), half_to_float(row[x * 2 + 1]) };
+				const double length = sqrt(vector[0] * vector[0] + vector[1] * vector[1]);
+				sum[0] += vector[0];
+				sum[1] += vector[1];
+				length_sum += length;
+				longest = (length > longest) ? length : longest;
+			}
+		}
+		context->Unmap(staging, 0);
+	}
+	staging->Release();
+	const double pixels = static_cast<double>(description.Width) * description.Height;
+	char line[256];
+	snprintf(line, sizeof(line), "motion mean %.2f,%.2f px, mean length %.2f, longest %.2f, jitter %s %.3f,%.3f",
+		sum[0] / pixels, sum[1] / pixels, length_sum / pixels, longest, JitterWanted ? "on" : "off",
+		JitterPixels[0], JitterPixels[1]);
+	return line;
+}
+
+ID3D11ShaderResourceView * DX11BackendClass::Scene_Motion()
+{
+	if (MotionThisFrame != NULL) {
+		return MotionThisFrame;
+	}
+	DX11MotionClass::Constants block;
+	memset(&block, 0, sizeof(block));
+	if (Device == NULL || !Scene_World_From_Clip(block.WorldFromClip) || !Scene_Clip_Unjittered(block.ClipFromWorld)) {
+		return NULL;
+	}
+	memcpy(block.PreviousClipFromWorld, PreviousSceneKnown ? PreviousSceneClip : block.ClipFromWorld,
+		sizeof(block.PreviousClipFromWorld));
+	const unsigned width = Device->Get_Scene_Width();
+	const unsigned height = Device->Get_Scene_Height();
+	block.Screen[0] = static_cast<float>(width);
+	block.Screen[1] = static_cast<float>(height);
+	block.Screen[2] = 1.0f / static_cast<float>(width);
+	block.Screen[3] = 1.0f / static_cast<float>(height);
+	Resolve_Scene_Depth();
+	ID3D11DeviceContext * context = Device->Get_Context();
+	// The depth is read, so it cannot stay bound as the depth the frame tests against.
+	context->OMSetRenderTargets(0, NULL, NULL);
+	MotionThisFrame = Motion.Compute(*this, Device->Get_Device(), context, Device->Get_Depth_Texture(), width, height, block);
+	Resume_Scene();
+	return MotionThisFrame;
 }
 
 void DX11BackendClass::Set_Smoke_Glow(bool glow)
@@ -2945,6 +3081,16 @@ void DX11BackendClass::Set_Transform(D3DTRANSFORMSTATETYPE state, const float ma
 			held = TextureTransforms[state - D3DTS_TEXTURE0];
 		}
 		break;
+	}
+	// The jitter moves a perspective projection, the scene's, by the frame's sub-pixel step; the
+	// interface's and the sun's are orthographic and keep their place.  Times [11], the sign of w
+	// against view z: W3D's camera is right handed ([11] = -1), and a bare add moved it backwards.
+	float jittered[16];
+	if (held == Projection && JitterWanted && matrix[11] != 0.0f) {
+		memcpy(jittered, matrix, sizeof(jittered));
+		jittered[8] += JitterClip[0] * matrix[11];
+		jittered[9] += JitterClip[1] * matrix[11];
+		matrix = jittered;
 	}
 	if (held != NULL && memcmp(held, matrix, sizeof(float) * 16) != 0) {
 		// Shadow_Receiving keeps the interface's projection out of the sun, so going between it and

@@ -18,7 +18,7 @@
 
 // Byte fingerprints came from HEAD f7e94b27 dx11post.cpp HLSL before extraction, independently
 // compiled as literal C++ strings. They were not generated from postshader.cpp.
-// They pin ALL 21 complete pixel programs and both vertex programs, including tone/grade math,
+// They pin ALL 22 complete pixel programs and both vertex programs, including tone/grade math,
 // so extracting a shader cannot silently retune it. A deliberate shader edit must review/update
 // these baselines. This is source equivalence, not a substitute for a graphics compiler or GPU test.
 // HAZE was subsequently reviewed for optional water-surface blending (2026-11-15).
@@ -30,6 +30,7 @@
 // its baseline is the merge of both (2026-11-23).
 // The prologue's grade leans only the shade cool, min(grey - GRADE_PIVOT, 0), so a light pixel keeps
 // its hue; every program carries the prologue, so all 21 moved together (2026-11-28, reviewed).
+// EASU, the render scale's upscale, was added and reviewed on 2026-12-20.
 #include "test_harness.h"
 #include "postshader.h"
 
@@ -70,6 +71,7 @@ TEST(postshader_sources_match_reviewed_program_baselines)
 		{ POST_SHADER_WARP, 2565, UINT64_C(4992731714228952485) },
 		{ POST_SHADER_HEAT_SPLAT, 3167, UINT64_C(13194278196789512744) },
 		{ POST_SHADER_HEAT_HAZE, 1678, UINT64_C(5600505564467842153) },
+		{ POST_SHADER_EASU, 5871, UINT64_C(11557240194707651011) },
 	};
 	CHECK_EQ(static_cast<unsigned>(POST_SHADER_COUNT), sizeof(baselines) / sizeof(baselines[0]));
 	for (const Baseline & baseline : baselines) {

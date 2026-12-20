@@ -451,6 +451,8 @@ private:
 	void Draw_Pass(const PassSetup & pass);
 	void Describe();
 	unsigned Destination_Width(ID3D11RenderTargetView * destination) const;
+	bool Sharpens_On_Screen() const;		// under a render scale, the chain's last sharpen runs after the upscale
+	bool Upscale_Target_Fits() const;
 	unsigned Destination_Height(ID3D11RenderTargetView * destination) const;
 
 	DX11DeviceClass * Device;
@@ -464,6 +466,7 @@ private:
 	ID3D11PixelShader * BloomCompositeShader;
 	ID3D11PixelShader * BloomCompositeWideShader;	// the composite under Internal HDR Tone Mapping
 	ID3D11PixelShader * WarpShader;
+	ID3D11PixelShader * EasuShader;	// the render scale's upscale; refused, the last pass stretches bilinear
 	ID3D11PixelShader * SceneOcclusionShader;
 	ID3D11PixelShader * HazeShader;
 	ID3D11PixelShader * AtmosphereShaders[ATMOSPHERE_PROGRAMS];
@@ -490,6 +493,8 @@ private:
 	// Half size, occlusion and distance: the two the blur goes between, made at that pass's first use.
 	Target WorldAoTargets[2];
 	Target ChainTargets[2];
+	// Under a render scale, the upscale's screen size output that the sharpen reads after it.
+	Target UpscaleTarget;
 	Target BloomTargets[2];
 
 	DX11PostEffect Chain[DX11_POST_CHAIN_LIMIT];

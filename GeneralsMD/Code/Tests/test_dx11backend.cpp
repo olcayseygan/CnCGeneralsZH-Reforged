@@ -3050,6 +3050,130 @@ TEST(dx11backend_a_half_scale_scene_fills_the_screen_and_the_full_size_passes_st
 	DestroyWindow(window);
 }
 
+// A white left half over black, drawn at half scale, comes up to the screen with its edge held: the
+// two screen pixels either side of it read 191 and 64 stretched bilinear, about 220 and 35 through
+// the edge adaptive upscale, and nothing anywhere past white or black.
+TEST(dx11backend_a_half_scale_edge_comes_up_sharper_than_a_bilinear_stretch)
+{
+	const unsigned screen = TARGET_SIZE * 2;
+	HWND window = CreateWindowExA(0, "STATIC", "dx11easu", WS_OVERLAPPED, 0, 0, screen, screen,
+		NULL, NULL, GetModuleHandle(NULL), NULL);
+	CHECK(window != NULL);
+	DX11DeviceClass device;
+	device.Request_Debug_Layer();
+	CHECK(device.Create(window, screen, screen));
+	CHECK(device.Set_Render_Scale(50));
+	ID3D11Device * d3d = device.Get_Device();
+	DX11PostProcessClass post;
+	CHECK(post.Initialise(&device));
+	DX11BackendClass backend;
+	CHECK(backend.Initialise(&device));
+
+	struct PlacedVertex
+	{
+		float Position[4];
+		DWORD Diffuse;
+	};
+	const DWORD white = 0xffffffff;
+	const float half = static_cast<float>(screen / 2);
+	const float whole = static_cast<float>(screen);
+	const PlacedVertex left_half[4] = {
+		{ { 0.0f, 0.0f, 0.5f, 1.0f }, white },
+		{ { half, 0.0f, 0.5f, 1.0f }, white },
+		{ { half, whole, 0.5f, 1.0f }, white },
+		{ { 0.0f, whole, 0.5f, 1.0f }, white },
+	};
+	ID3D11Buffer * placed = NULL;
+	CHECK(DX11Resource_Create_Vertex_Buffer(d3d, sizeof(left_half), D3DPOOL_MANAGED, 0, left_half, &placed));
+	ID3D11Buffer * indices = NULL;
+	CHECK(DX11Resource_Create_Index_Buffer(d3d, sizeof(QUAD_INDICES), D3DPOOL_MANAGED, 0,
+		QUAD_INDICES, &indices));
+	configure_unlit_pass_through(backend);
+	const float black[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+
+	// A chain ending in the sharpen runs it after the upscale, on the screen's pixels, so it takes
+	// the soft pair of pixels the upscale left further apart; before the upscale it would find a hard
+	// edge it cannot move and leave 220 and 35 standing.
+	const DX11PostEffect sharpen_only[] = { DX11_POST_SHARPEN };
+	post.Set_Chain(sharpen_only, 1);
+	post.Begin_Frame();
+	device.Set_Scene_View(post.Scene_View());
+	backend.Begin_Scene();
+	backend.Clear(true, true, black);
+	backend.Set_Render_State(D3DRS_ZENABLE, D3DZB_FALSE);
+	backend.Set_Vertex_Format(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
+	backend.Set_Stream_Source(placed, sizeof(PlacedVertex), 0);
+	backend.Set_Indices(indices, DXGI_FORMAT_R16_UINT);
+	CHECK(backend.Draw_Indexed_Triangles(6, 0, 0));
+	CHECK(post.Run_Chain());
+	{
+		ID3D11Resource * sharpened_buffer = NULL;
+		device.Get_Back_Buffer_View()->GetResource(&sharpened_buffer);
+		ID3D11Texture2D * texture = static_cast<ID3D11Texture2D *>(sharpened_buffer);
+		D3D11_TEXTURE2D_DESC description;
+		texture->GetDesc(&description);
+		description.Usage = D3D11_USAGE_STAGING;
+		description.BindFlags = 0;
+		description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+		description.MiscFlags = 0;
+		ID3D11Texture2D * staging = NULL;
+		CHECK(SUCCEEDED(d3d->CreateTexture2D(&description, NULL, &staging)));
+		device.Get_Context()->CopyResource(staging, texture);
+		D3D11_MAPPED_SUBRESOURCE mapped;
+		CHECK(SUCCEEDED(device.Get_Context()->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)));
+		const unsigned char * row = static_cast<const unsigned char *>(mapped.pData) + mapped.RowPitch * (screen / 2);
+		const unsigned char inside = row[(screen / 2 - 1) * 4 + 1];
+		const unsigned char outside = row[(screen / 2) * 4 + 1];
+		printf("  edge sharpened on the screen: %u then %u (green)\n", inside, outside);
+		CHECK(inside >= 228);
+		CHECK(outside <= 27);
+		device.Get_Context()->Unmap(staging, 0);
+		staging->Release();
+		sharpened_buffer->Release();
+	}
+
+	post.Set_Chain(NULL, 0);
+	post.Begin_Frame();
+	device.Set_Scene_View(post.Scene_View());
+	backend.Begin_Scene();
+	backend.Clear(true, true, black);
+	CHECK(backend.Draw_Indexed_Triangles(6, 0, 0));
+	CHECK(post.Run_Chain());
+
+	ID3D11Resource * back_buffer = NULL;
+	device.Get_Back_Buffer_View()->GetResource(&back_buffer);
+	ID3D11Texture2D * texture = static_cast<ID3D11Texture2D *>(back_buffer);
+	D3D11_TEXTURE2D_DESC description;
+	texture->GetDesc(&description);
+	description.Usage = D3D11_USAGE_STAGING;
+	description.BindFlags = 0;
+	description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+	description.MiscFlags = 0;
+	ID3D11Texture2D * staging = NULL;
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&description, NULL, &staging)));
+	device.Get_Context()->CopyResource(staging, texture);
+	D3D11_MAPPED_SUBRESOURCE mapped;
+	CHECK(SUCCEEDED(device.Get_Context()->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)));
+	const unsigned char * row = static_cast<const unsigned char *>(mapped.pData) + mapped.RowPitch * (screen / 2);
+	const unsigned char inside = row[(screen / 2 - 1) * 4 + 1];
+	const unsigned char outside = row[(screen / 2) * 4 + 1];
+	printf("  edge: %u then %u (green)\n", inside, outside);
+	CHECK(inside >= 205);
+	CHECK(outside <= 50);
+	CHECK_EQ(row[(screen / 4) * 4 + 1], 255);
+	CHECK_EQ(row[(screen * 3 / 4) * 4 + 1], 0);
+	device.Get_Context()->Unmap(staging, 0);
+	staging->Release();
+	back_buffer->Release();
+
+	placed->Release();
+	indices->Release();
+	backend.Shutdown();
+	post.Shutdown();
+	device.Release();
+	DestroyWindow(window);
+}
+
 // The Ray Traced level's grid for rays in any direction: a tilted triangle and one aside binned, one
 // left by an older pass ignored, and rays along the sun's depth and across it, short and long, from
 // inside the grid and from outside it.  The sun's matrix is the identity, so the world is clip space.

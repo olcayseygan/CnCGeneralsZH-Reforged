@@ -424,6 +424,7 @@ static const char * const WARP_SHADER_BODY = PostShader_Pixel_Body(POST_SHADER_W
 static const char * const HEAT_SPLAT_VERTEX_SOURCE = PostShader_Heat_Splat_Vertex_Source();
 static const char * const HEAT_SPLAT_SHADER_BODY = PostShader_Pixel_Body(POST_SHADER_HEAT_SPLAT);
 static const char * const HEAT_HAZE_SHADER_BODY = PostShader_Pixel_Body(POST_SHADER_HEAT_HAZE);
+static const char * const EASU_SHADER_BODY = PostShader_Pixel_Body(POST_SHADER_EASU);
 
 // The shroud's three programs (Soften_Shroud, Shroud_Memory_Scene).  First the easing, a texel a
 // cell: Source is the terrain's shroud texture as logic last wrote it, Extra the level each cell
@@ -1088,6 +1089,7 @@ DX11PostProcessClass::DX11PostProcessClass()
 	, BloomCompositeShader(NULL)
 	, BloomCompositeWideShader(NULL)
 	, WarpShader(NULL)
+	, EasuShader(NULL)
 	, SceneOcclusionShader(NULL)
 	, HazeShader(NULL)
 	, WrapSampler(NULL)
@@ -1157,6 +1159,7 @@ DX11PostProcessClass::DX11PostProcessClass()
 	memset(&SceneResolve, 0, sizeof(SceneResolve));
 	memset(&SceneCopy, 0, sizeof(SceneCopy));
 	memset(ChainTargets, 0, sizeof(ChainTargets));
+	memset(&UpscaleTarget, 0, sizeof(UpscaleTarget));
 	memset(BloomTargets, 0, sizeof(BloomTargets));
 	memset(Chain, 0, sizeof(Chain));
 	strcpy(Diagnostic, "post-process off");
@@ -1224,6 +1227,7 @@ void DX11PostProcessClass::Shutdown()
 	}
 	release_interface(reinterpret_cast<IUnknown **>(&SceneOcclusionShader));
 	release_interface(reinterpret_cast<IUnknown **>(&WarpShader));
+	release_interface(reinterpret_cast<IUnknown **>(&EasuShader));
 	release_interface(reinterpret_cast<IUnknown **>(&BloomCompositeWideShader));
 	release_interface(reinterpret_cast<IUnknown **>(&BloomCompositeShader));
 	release_interface(reinterpret_cast<IUnknown **>(&BloomBlurShader));
@@ -1311,6 +1315,8 @@ bool DX11PostProcessClass::Create_Shaders()
 	// The menu backdrop's here too, so the first menu panel pays no compile; refused, the menus keep
 	// their plain dim and the chain is untouched.
 	BackdropRefused = !compile_pixel_shader(compiler, device, BACKDROP_SHADER_BODY, &BackdropShader);
+	// Without it a render scale stretches bilinear in the chain's last pass, as it first shipped.
+	compile_pixel_shader(compiler, device, EASU_SHADER_BODY, &EasuShader);
 
 	return compile_pixel_shader(compiler, device, TONE_MAP_SHADER_BODY, &ToneMapShader)
 		&& compile_pixel_shader(compiler, device, TONE_MAP_WIDE_SHADER_BODY, &ToneMapWideShader)
@@ -1460,6 +1466,11 @@ bool DX11PostProcessClass::Create_Targets(unsigned width, unsigned height, bool 
 			return false;
 		}
 	}
+	// Refused, the sharpen runs before the upscale instead of after it.
+	if ((width != Device->Get_Width() || height != Device->Get_Height())
+			&& !Create_Target(UpscaleTarget, Device->Get_Width(), Device->Get_Height(), EIGHT_BIT_FORMAT)) {
+		Release_Target(UpscaleTarget);
+	}
 
 	// A window narrower than the divisor would ask for a zero wide texture, which is refused.  The
 	// screen's size, not the scene's, so the glow and the clarity keep their width on the screen
@@ -1502,6 +1513,7 @@ void DX11PostProcessClass::Release_Targets()
 	for (unsigned index = 0; index < chain_target_count; ++index) {
 		Release_Target(ChainTargets[index]);
 	}
+	Release_Target(UpscaleTarget);
 	const unsigned bloom_target_count = sizeof(BloomTargets) / sizeof(BloomTargets[0]);
 	for (unsigned index = 0; index < bloom_target_count; ++index) {
 		Release_Target(BloomTargets[index]);
@@ -1537,7 +1549,8 @@ bool DX11PostProcessClass::Ensure_Buffers()
 	const bool floating = Scene_Is_Float();
 	if (SceneTarget.View != NULL && Width == width && Height == height
 			&& TargetsAreFloat == floating && TargetSamples == samples
-			&& BloomWidth == bloom_side(Device->Get_Width()) && BloomHeight == bloom_side(Device->Get_Height())) {
+			&& BloomWidth == bloom_side(Device->Get_Width()) && BloomHeight == bloom_side(Device->Get_Height())
+			&& Upscale_Target_Fits()) {
 		return true;
 	}
 
@@ -2673,13 +2686,22 @@ bool DX11PostProcessClass::Finish(const DX11PostEffect * effects, unsigned count
 	// chain target instead of the screen and the warp writes the screen from it.
 	const bool warp = (WarpCount > 0);
 
+	// Under a render scale the chain runs at the scene's size and the upscale brings it to the
+	// screen, with the sharpen after it on the screen's pixels when the chain ends in one: FSR's
+	// order, anti-aliasing before the upscale and sharpening after.  Over a multisampled scene the
+	// sharpen is the soften that stands in for FXAA, so it stays before.
+	const bool upscaled = (EasuShader != NULL)
+		&& (Width != Device->Get_Width() || Height != Device->Get_Height());
+	const bool sharpen_on_screen = Sharpens_On_Screen() && effects[count - 1] == DX11_POST_SHARPEN;
+	const unsigned scene_count = sharpen_on_screen ? count - 1 : count;
+
 	unsigned first = 0;
 	ID3D11ShaderResourceView * const scene = Scene_Source();
 	ID3D11ShaderResourceView * source = scene;
 	if (effects[0] == DX11_POST_BLOOM) {
 		// Bloom is the only effect that reads the half float scene, and the frame is eight bits by
 		// the time it hands over. If it is also the last thing in the chain it writes the screen.
-		const bool alone = (count == 1) && !warp;
+		const bool alone = (scene_count == 1) && !warp && !upscaled;
 		ID3D11RenderTargetView * bloom_destination = alone ? back_buffer : ChainTargets[0].View;
 		if (BloomIntensity > 0.0f || ClarityStrength > 0.0f) {
 			// The clarity's blur rides the bloom's targets, so with the glow off and the clarity
@@ -2717,8 +2739,8 @@ bool DX11PostProcessClass::Finish(const DX11PostEffect * effects, unsigned count
 	pass.DestinationHeight = Height;
 	pass.SourceWidth = Width;
 	pass.SourceHeight = Height;
-	for (unsigned index = first; index < count; ++index) {
-		const bool last = (index + 1 == count) && !warp;
+	for (unsigned index = first; index < scene_count; ++index) {
+		const bool last = (index + 1 == scene_count) && !warp && !upscaled;
 		pass.Shader = (effects[index] == DX11_POST_SHARPEN && TargetSamples > 1)
 			? SharpenMultisampledShader : PixelShaders[effects[index]];
 		// The occlusion pass is the one effect that reads something other than the frame: the
@@ -2739,10 +2761,35 @@ bool DX11PostProcessClass::Finish(const DX11PostEffect * effects, unsigned count
 		pass.Extra = NULL;
 		pass.Occlusion = false;
 		pass.Source = source;
-		pass.Destination = back_buffer;
+		pass.Destination = upscaled ? ChainTargets[destination].View : back_buffer;
+		pass.DestinationWidth = Destination_Width(pass.Destination);
+		pass.DestinationHeight = Destination_Height(pass.Destination);
+		Draw_Pass(pass);
+		source = ChainTargets[destination].Resource;
+	}
+
+	if (upscaled) {
+		memset(&pass, 0, sizeof(pass));
+		pass.Shader = EasuShader;
+		pass.Source = source;
+		pass.SourceWidth = Width;
+		pass.SourceHeight = Height;
+		pass.Destination = sharpen_on_screen ? UpscaleTarget.View : back_buffer;
 		pass.DestinationWidth = Device->Get_Width();
 		pass.DestinationHeight = Device->Get_Height();
+		pass.BlurX = static_cast<float>(Width) / static_cast<float>(Device->Get_Width());
+		pass.BlurY = static_cast<float>(Height) / static_cast<float>(Device->Get_Height());
 		Draw_Pass(pass);
+		if (sharpen_on_screen) {
+			pass.Shader = (TargetSamples > 1) ? SharpenMultisampledShader : PixelShaders[DX11_POST_SHARPEN];
+			pass.Source = UpscaleTarget.Resource;
+			pass.SourceWidth = Device->Get_Width();
+			pass.SourceHeight = Device->Get_Height();
+			pass.Destination = back_buffer;
+			pass.BlurX = 0.0f;
+			pass.BlurY = 0.0f;
+			Draw_Pass(pass);
+		}
 	}
 
 	Resolved = true;
@@ -2965,6 +3012,23 @@ bool DX11PostProcessClass::Draw_Backdrop(unsigned x0, unsigned y0, unsigned x1, 
 
 // A pass that writes the swap chain draws the whole screen, which is larger than the scene under a
 // render scale; the chain samples through linear coordinates, so that is the whole of the upscale.
+bool DX11PostProcessClass::Sharpens_On_Screen() const
+{
+	return UpscaleTarget.Resource != NULL && TargetSamples == 1;
+}
+
+// A window a few pixels wider can keep the scene's size and the bloom's, and the upscale's output
+// has to follow the screen all the same.
+bool DX11PostProcessClass::Upscale_Target_Fits() const
+{
+	if (UpscaleTarget.Texture == NULL) {
+		return true;
+	}
+	D3D11_TEXTURE2D_DESC description;
+	UpscaleTarget.Texture->GetDesc(&description);
+	return description.Width == Device->Get_Width() && description.Height == Device->Get_Height();
+}
+
 unsigned DX11PostProcessClass::Destination_Width(ID3D11RenderTargetView * destination) const
 {
 	return (destination == Device->Get_Back_Buffer_View()) ? Device->Get_Width() : Width;
@@ -2998,7 +3062,11 @@ void DX11PostProcessClass::Describe()
 		snprintf(multisampling, sizeof(multisampling), ", %ux multisampled without fxaa, sharpen softened",
 			samples);
 	}
-	snprintf(Diagnostic, sizeof(Diagnostic), "post-process %s over %ux%u (%u%% of the screen), scene in %s%s",
-		names.c_str(), Width, Height, Device->Get_Render_Scale(), TargetsAreFloat ? "half floats" : "eight bits",
-		multisampling);
+	const bool scaled = (Device->Get_Render_Scale() != DX11DeviceClass::FULL_RENDER_SCALE);
+	const bool sharpen_last = ChainLength > 0 && Chain[ChainLength - 1] == DX11_POST_SHARPEN;
+	snprintf(Diagnostic, sizeof(Diagnostic), "post-process %s over %ux%u (%u%% of the screen%s), scene in %s%s",
+		names.c_str(), Width, Height, Device->Get_Render_Scale(),
+		!scaled ? "" : (EasuShader == NULL) ? ", stretched bilinear"
+			: (sharpen_last && Sharpens_On_Screen()) ? ", EASU upscale then the sharpen" : ", EASU upscale",
+		TargetsAreFloat ? "half floats" : "eight bits", multisampling);
 }

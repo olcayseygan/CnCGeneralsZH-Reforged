@@ -15226,6 +15226,10 @@ GUI:TracedLightResolution
 "Işın Ayrıntısı"
 END
 
+GUI:LightBounces
+"Işık Sekmesi"
+END
+
 GUI:GraphicsApi
 "Grafik API"
 END
@@ -23069,6 +23073,10 @@ END
 
 OPTIONTIP:Sharpening
 "Resim çizildikten sonra ne kadar keskinleştirileceği. Yüzde 35 oyunun her zaman kullandığı değer; yüzde 0 resmi çizildiği gibi bırakır. Çizim ölçeği altında büyütmeden sonra ekranın kendi piksellerini keskinleştirir. Çoklu örnekleme açıkken bu geçiş yumuşatır ve kaydırıcı ona ulaşmaz."
+END
+
+OPTIONTIP:LightBounces
+"Yalnızca Işın İzlemeli gölgeler için: bir yüzeye vuran güneş ışığının başka bir yüzeye sekmesi. 1'de güneş alan bir duvar rengini yanındaki zemine verir, binanın altındaki gölge biraz aydınlanır; her adım ışığın bir köşe daha dönmesine izin verir. 0 kapalıdır. Her adım ekran kartına biraz daha yük bindirir; 3'ten sonra resim pek değişmez."
 END
 
 OPTIONTIP:TracedLightResolution

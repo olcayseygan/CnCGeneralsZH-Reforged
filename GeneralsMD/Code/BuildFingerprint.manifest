@@ -3290,6 +3290,8 @@ Libraries/Source/WWVegas/WW3D2/dx11post.cpp
 Libraries/Source/WWVegas/WW3D2/dx11post.h
 Libraries/Source/WWVegas/WW3D2/dx11rayao.cpp
 Libraries/Source/WWVegas/WW3D2/dx11rayao.h
+Libraries/Source/WWVegas/WW3D2/dx11raybounce.cpp
+Libraries/Source/WWVegas/WW3D2/dx11raybounce.h
 Libraries/Source/WWVegas/WW3D2/dx11raygrid.cpp
 Libraries/Source/WWVegas/WW3D2/dx11raygrid.h
 Libraries/Source/WWVegas/WW3D2/dx11raylights.cpp

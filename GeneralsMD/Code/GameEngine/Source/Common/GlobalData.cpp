@@ -1306,6 +1306,7 @@ GlobalData::GlobalData()
 	m_upscaler = UPSCALER_EASU;
 	m_sharpening = 35;
 	m_tracedLightResolution = 100;
+	m_lightBounces = 0;
 	m_sunSize = 23;					// 0.04 radians, the trace's sun since it was written
 	m_graphicsApi = GRAPHICS_API_D3D11;
 	m_lowLatency = 0;

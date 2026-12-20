@@ -123,6 +123,8 @@ void Direct3D11_Set_Ray_Traced_Shadows(bool) {}
 void Direct3D11_Ray_Traced_Shadows() {}
 bool Direct3D11_Ray_Shade_Waiting() { return false; }
 void Direct3D11_Ray_Traced_Lights() {}
+void Direct3D11_Ray_Traced_Bounces() {}
+void Direct3D11_Set_Light_Bounces(int) {}
 std::string Direct3D11_Ray_Shadow_Report() { return std::string("no Direct3D 11 backend"); }
 bool Direct3D11_Ray_Lights_Probing() { return false; }
 std::string Direct3D11_Ray_Light_Probe_Report() { return std::string(); }

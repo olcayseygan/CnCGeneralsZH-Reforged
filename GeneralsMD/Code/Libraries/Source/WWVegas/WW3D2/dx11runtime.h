@@ -377,6 +377,11 @@ bool Direct3D11_Ray_Shade_Waiting();
 // opaque world is down and before the batched trees, which took no point light at any level, and
 // so before the sun's trace, whose dark pixel guard reads the lit scene as it read the programs'.
 void Direct3D11_Ray_Traced_Lights();
+// The Light Bounces option (DX11BackendClass::Trace_Ray_Bounces), after the sun's trace and before the
+// batched trees, at the Ray Traced level with the option above nought.
+void Direct3D11_Ray_Traced_Bounces();
+// 0 off, 1 to 8 surfaces a path strikes.
+void Direct3D11_Set_Light_Bounces(int bounces);
 std::string Direct3D11_Ray_Shadow_Report();
 // ZHR_RT_LIGHTS_PROBE: the shadowed point lights' counts of the last frame read back, for a line
 // each logic frame; empty when nothing was lit.

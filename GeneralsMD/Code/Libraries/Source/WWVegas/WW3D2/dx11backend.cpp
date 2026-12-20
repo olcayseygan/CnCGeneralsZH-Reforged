@@ -6438,6 +6438,7 @@ void DX11BackendClass::Release_Ray_Shadows()
 	RayGrid.Release();
 	RayOcclusion.Release();
 	RayLights.Release();
+	RayBounces.Release();
 }
 
 void DX11BackendClass::Begin_Ray_Capture()

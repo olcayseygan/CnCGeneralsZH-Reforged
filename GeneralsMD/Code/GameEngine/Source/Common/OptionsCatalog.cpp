@@ -136,6 +136,7 @@ OPTION_INT_ACCESSORS( m_upscaler )
 OPTION_INT_ACCESSORS( m_sharpening )
 OPTION_INT_ACCESSORS( m_sunSize )
 OPTION_INT_ACCESSORS( m_tracedLightResolution )
+OPTION_INT_ACCESSORS( m_lightBounces )
 OPTION_INT_ACCESSORS( m_graphicsApi )
 OPTION_INT_ACCESSORS( m_lowLatency )
 OPTION_BOOL_ACCESSORS( m_frameGeneration )
@@ -711,6 +712,12 @@ const OptionDef TheOptionCatalog[] =
 	{ "TracedLightResolution",				OPT_WND( "SliderTracedLightResolution" ), "GUI:TracedLightResolution",
 		OPTION_INT, APPLY_LIVE, 25, 100,
 		get_m_tracedLightResolution, set_m_tracedLightResolution },
+
+	// The Ray Traced level's bounce light: 0 off, else the surfaces one path a half size pixel may
+	// strike before it gives up (dx11raybounce.cpp).  One is the screen's light spilling onto what faces it.
+	{ "LightBounces",								OPT_WND( "SliderLightBounces" ), "GUI:LightBounces",
+		OPTION_INT, APPLY_LIVE, 0, 8,
+		get_m_lightBounces, set_m_lightBounces },
 
 	// Direct3D 11 or Direct3D 9, from the next start: the menu's -d3d9.  W3DDisplay::init reads it
 	// once, before the device is made; -d3d9 on the command line still wins for its run.

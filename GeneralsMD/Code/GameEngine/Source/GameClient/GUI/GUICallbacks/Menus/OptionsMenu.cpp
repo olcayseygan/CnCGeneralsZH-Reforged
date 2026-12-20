@@ -2561,6 +2561,7 @@ static const SliderReadout TheSliderReadouts[] =
 	{ "OptionsMenu.wnd:SliderSharpening",	"OptionsMenu.wnd:ValueSharpening",				READOUT_PERCENT },
 	{ "OptionsMenu.wnd:SliderSunSize",		"OptionsMenu.wnd:ValueSunSize",						READOUT_TENTHS_DEGREE },
 	{ "OptionsMenu.wnd:SliderTracedLightResolution",	"OptionsMenu.wnd:ValueTracedLightResolution",	READOUT_HUNDREDTHS },
+	{ "OptionsMenu.wnd:SliderLightBounces",	"OptionsMenu.wnd:ValueLightBounces",				READOUT_NUMBER },
 };
 
 static const char *const TheTextureResolutionCaptions[] = { "GUI:Low", "GUI:Medium", "GUI:High" };
@@ -2888,6 +2889,7 @@ namespace
 		{ "Sharpening", ROW_D3D11 },
 		{ "SunSize", ROW_D3D11 },
 		{ "TracedLightResolution", ROW_D3D11 },
+		{ "LightBounces", ROW_D3D11 },
 		{ "GraphicsApi", ROW_RESTART },
 		{ "LowLatency", ROW_D3D11 },
 		{ "FrameGeneration", ROW_D3D11 },
@@ -2942,13 +2944,14 @@ namespace
 		{ "EdgeScrollWindowed", "WindowMode", WINDOW_MODE_BORDERLESS, TRUE, NULL },
 		{ "SunSize", "ShadowQuality", SHADOW_QUALITY_RAY_TRACED, FALSE, "GUI:OptionsReasonRayTraced" },
 		{ "TracedLightResolution", "ShadowQuality", SHADOW_QUALITY_RAY_TRACED, FALSE, "GUI:OptionsReasonRayTraced" },
+		{ "LightBounces", "ShadowQuality", SHADOW_QUALITY_RAY_TRACED, FALSE, "GUI:OptionsReasonRayTraced" },
 	};
 
 	// the rows -d3d9 greys (OptionsMenuInit); Heat Haze is not one, EA's half of its box still draws there
 	const char *const TheDirect3D11OnlyRows[] = { "MapLight", "TeamGlow", "WaterFoam", "GroundMarks", "Firelight", "HemiAmbient",
 		"AmbientOcclusion", "InternalHdr", "Weather", "WaterSplashes", "Atmosphere", "StructureCollapse", "FoliageQuality",
 		"SunShafts", "TerrainRelief", "RenderScale", "Upscaler", "Sharpening", "SunSize",
-		"LowLatency", "TracedLightResolution", "FrameGeneration" };
+		"LowLatency", "TracedLightResolution", "FrameGeneration", "LightBounces" };
 
 	// the merged lists' views and the models behind them, and the preset-driven models the slider still drives
 	const char *const TheMergedModels[] =

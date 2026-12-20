@@ -422,6 +422,10 @@ GUI:TracedLightResolution
 "Ray Resolution"
 END
 
+GUI:LightBounces
+"Light Bounces"
+END
+
 GUI:GraphicsApi
 "Graphics API"
 END
@@ -8885,6 +8889,10 @@ END
 
 OPTIONTIP:Sharpening
 "How much the picture is sharpened after it is drawn. 35% is what the game always used; 0% leaves it as drawn. Under a render scale it sharpens the screen's own pixels after the upscale. With multisampling on, this pass smooths instead and the slider does not reach it."
+END
+
+OPTIONTIP:LightBounces
+"For Ray Traced shadows only: sunlight that hits one surface and lands on another. At 1 a sunlit wall throws its colour onto the ground beside it and shade under a building fills in a little; each step past it lets the light go round one more corner first. 0 is off. Each step costs a little more on the graphics card; past 3 the picture barely changes."
 END
 
 OPTIONTIP:TracedLightResolution

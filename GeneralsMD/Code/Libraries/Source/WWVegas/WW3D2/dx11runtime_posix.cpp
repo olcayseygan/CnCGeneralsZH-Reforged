@@ -95,6 +95,9 @@ bool Direct3D11_Draw_Shadow_Casters(const DX11ShadowCasterRun *, unsigned) { ret
 bool Direct3D11_Upload_Shadow_Skin(const DX11ShadowSkinVertex *, unsigned, unsigned &) { return false; }
 unsigned Direct3D11_Shadow_Skin_Generation() { return 0; }
 void Direct3D11_Set_Scene_View(const float [16]) {}
+void Direct3D11_Set_Motion_View(const float [16]) {}
+void Direct3D11_Jitter_Projection(float [16]) {}
+const char * Direct3D11_Take_Dlss_Report() { return NULL; }
 void Direct3D11_Set_Smoke_Glow(bool) {}
 void Direct3D11_Set_Fire_Look(bool) {}
 bool Direct3D11_Instancing_Ready() { return false; }

@@ -1220,6 +1220,11 @@ WWINLINE void DX8Wrapper::_Set_DX8_Transform(D3DTRANSFORMSTATETYPE transform,con
 WWINLINE void DX8Wrapper::_Get_DX8_Transform(D3DTRANSFORMSTATETYPE transform, Matrix4x4& m)
 {
 	DX8CALL(GetTransform(transform,(D3DMATRIX*)&m));
+	// The trees, the grass and the classic water build their matrix from this on the CPU, so the
+	// camera jitter a temporal upscaler asks for reaches them here and not through the mirror.
+	if (transform==D3DTS_PROJECTION) {
+		Direct3D11_Jitter_Projection((float*)&m);
+	}
 }
 
 // ----------------------------------------------------------------------------

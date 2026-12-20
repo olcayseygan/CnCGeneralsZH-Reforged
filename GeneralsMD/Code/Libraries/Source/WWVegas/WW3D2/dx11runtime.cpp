@@ -20,7 +20,9 @@
 #include "dx11runtime.h"
 #include "Platform/SunShadow.h"
 
+#include <deque>
 #include <map>
+#include <set>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,6 +30,7 @@
 
 #include "dx11backend.h"
 #include "dx11device.h"
+#include "dx11dlss.h"
 #include "dx11latency.h"
 #include "dx11post.h"
 #include "dx11texture.h"
@@ -106,6 +109,18 @@ static bool FrameOpen = false;				// a Begin_Scene since the last flip
 // DX11 GPU line, for proving them in a running game.
 static const bool MotionProbe = getenv("ZHR_MOTION_PROBE") != NULL;
 static bool WorldFinished = false;			// this frame's world is drawn (Direct3D11_Finish_Scene), for the menu backdrop
+// The Upscaler's DLSS: started the first frame it is wanted (one try a device), whether this frame
+// runs through it, the jitter sign it reads, and the last thing said about it for the log.
+static DX11DlssClass Dlss;
+static bool DlssStartTried = false;
+static bool DlssThisFrame = false;
+static const bool JitterSwitch = getenv("ZHR_JITTER") != NULL;
+static std::deque<std::string> DlssReports;	// said and not yet taken by the game's log
+static std::string DlssReportTaken;
+static bool DlssHanded = false;
+static bool DlssDrewLastFrame = false;	// the last finished world frame went through DLSS		// this frame's chain was given DLSS and its inputs
+static void hand_dlss_its_inputs();
+static void say_dlss(const std::string & line);
 static unsigned FrameNumber = 0;			// flips so far; frame n writes slot n % GPU_TIMING_SLOTS
 
 // What the frames read back since the last report add up to.
@@ -419,9 +434,9 @@ bool Direct3D11_Create(HWND window, unsigned width, unsigned height)
 		Device.Release();
 		return false;
 	}
-	// A developer's switch until a temporal reader resolves the jitter: on its own it shakes the
-	// picture by up to half a pixel.
-	Backend.Set_Camera_Jitter(getenv("ZHR_JITTER") != NULL);
+	// A developer's switch beside DLSS, the one reader that resolves the jitter: on its own it shakes
+	// the picture by up to half a pixel.
+	Backend.Set_Camera_Jitter(JitterSwitch);
 
 	Backend.Set_Dump_Directory(DumpDirectory.c_str());
 	std::string cache_path = ShaderCacheDirectory;
@@ -454,6 +469,9 @@ void Direct3D11_Release()
 		return;
 	}
 	Direct3D11_Latency_Stop();
+	Dlss.Stop(Device.Get_Device());
+	DlssStartTried = false;
+	DlssThisFrame = false;
 	release_gpu_timing();
 	Post.Shutdown();
 	Device.Set_Scene_View(NULL);
@@ -883,6 +901,20 @@ void Direct3D11_Set_Scene_View(const float view[16])
 {
 	if (Active) {
 		Backend.Set_Scene_View(view);
+	}
+}
+
+void Direct3D11_Set_Motion_View(const float view[16])
+{
+	if (Active) {
+		Backend.Set_Motion_View(view);
+	}
+}
+
+void Direct3D11_Jitter_Projection(float projection[16])
+{
+	if (Active) {
+		Backend.Apply_Camera_Jitter(projection);
 	}
 }
 
@@ -1329,6 +1361,7 @@ void Direct3D11_Finish_Scene(bool world)
 		if (MotionProbe) {
 			Backend.Scene_Motion();
 		}
+		hand_dlss_its_inputs();
 		// -heathaze bends the finished world in its own target before the chain reads it.  With no
 		// splats set (the switch off) it returns before touching anything.
 		Post.Heat_Haze_Scene(Device.Get_Depth_Texture());
@@ -1336,6 +1369,10 @@ void Direct3D11_Finish_Scene(bool world)
 	if (Active && Post.Run_Chain()) {
 		take_the_frame_to_the_screen();
 	}
+	if (DlssHanded && !Post.Drew_With_Dlss()) {
+		say_dlss("off this frame: " + Dlss.Reason() + ", EASU instead");
+	}
+	DlssDrewLastFrame = DlssHanded && Post.Drew_With_Dlss();
 	Backend.Forget_Bindings();
 }
 
@@ -1394,6 +1431,110 @@ void Direct3D11_Stale_Backdrop()
 	}
 }
 
+// Each thing said once a session: a frame that refuses DLSS between two that take it would otherwise
+// alternate two lines into the log every frame.
+static void say_dlss(const std::string & line)
+{
+	static std::set<std::string> said;
+	if (said.insert(line).second) {
+		DlssReports.push_back(line);
+	}
+}
+
+// At the top of a frame, before the jitter moves on: whether DLSS takes this frame, so the jitter is
+// on exactly for the frames it resolves.  A multisampled scene keeps EASU.
+static void choose_dlss()
+{
+	bool running = false;
+	if (DX11Post_Upscaler() == DX11_UPSCALE_DLSS) {
+		if (!DlssStartTried) {
+			DlssStartTried = true;
+			// The folder in the system's code page, as the game made it: a profile named in Turkish
+			// letters widened byte by byte would name a folder that is not there.
+			std::wstring folder(L".");
+			const int length = MultiByteToWideChar(CP_ACP, 0, ShaderCacheDirectory.c_str(), -1, NULL, 0);
+			if (!ShaderCacheDirectory.empty() && length > 1) {
+				folder.resize(length);
+				MultiByteToWideChar(CP_ACP, 0, ShaderCacheDirectory.c_str(), -1, &folder[0], length);
+				folder.resize(length - 1);
+			}
+			Dlss.Start(Device.Get_Device(), folder.c_str());
+		}
+		const unsigned render_width = Device.Get_Scene_Width();
+		const unsigned render_height = Device.Get_Scene_Height();
+		const unsigned display_width = Device.Get_Width();
+		const unsigned display_height = Device.Get_Height();
+		if (Device.Get_Sample_Count() > 1) {
+			say_dlss("off: the scene is multisampled, EASU instead");
+		} else if (Dlss.Fit(Device.Get_Device(), Device.Get_Context(), render_width, render_height, display_width,
+				display_height)) {
+			running = true;
+			if (Dlss.Fresh()) {
+				Backend.Forget_Bindings();	// NGX made its feature on the context
+			}
+			char line[160];
+			snprintf(line, sizeof(line), "on, %s, %ux%u to %ux%u", Dlss.Quality_Name(), render_width, render_height,
+				display_width, display_height);
+			say_dlss(line);
+		} else {
+			say_dlss("off: " + Dlss.Reason() + ", EASU instead");
+		}
+	} else if (DlssThisFrame) {
+		say_dlss("off: the Upscaler is not DLSS");
+	}
+	DlssThisFrame = running;
+	Backend.Set_Camera_Jitter(running || JitterSwitch);
+}
+
+const char * Direct3D11_Take_Dlss_Report()
+{
+	if (DlssReports.empty()) {
+		return NULL;
+	}
+	DlssReportTaken = DlssReports.front();
+	DlssReports.pop_front();
+	return DlssReportTaken.c_str();
+}
+
+// This frame's inputs beside the frame, made before the chain since the vectors pass rebinds the
+// scene target; none when DLSS is off or there is no camera to take the vectors from.
+static void hand_dlss_its_inputs()
+{
+	ZhrDlssFrame inputs;
+	memset(&inputs, 0, sizeof(inputs));
+	ID3D11ShaderResourceView * motion = DlssThisFrame ? Backend.Scene_Motion() : NULL;
+	DlssHanded = motion != NULL && Device.Get_Depth_Texture() != NULL;
+	if (!DlssHanded) {
+		if (DlssThisFrame) {
+			say_dlss("off this frame: no scene camera for the motion vectors, EASU instead");
+		}
+		Post.Set_Temporal(NULL, inputs);
+		return;
+	}
+	ID3D11Resource * depth = NULL;
+	ID3D11Resource * vectors = NULL;
+	Device.Get_Depth_Texture()->GetResource(&depth);
+	motion->GetResource(&vectors);
+	inputs.Depth = depth;
+	inputs.Motion = vectors;
+	float jitter[2] = { 0.0f, 0.0f };
+	Backend.Camera_Jitter(jitter);
+	// DLSS takes the jitter as Camera_Jitter reports it.  The other sign, tried on Golden Oasis at 67
+	// (2026-12-20), laid a fine grid over the ground and stood 10.0 levels from the 100 frame against
+	// 7.4; ZHR_DLSS_JITTER_SIGN=-1 brings that back for a test.
+	static const char * sign_override = getenv("ZHR_DLSS_JITTER_SIGN");
+	static const float sign = (sign_override != NULL) ? static_cast<float>(atof(sign_override)) : 1.0f;
+	inputs.JitterX = sign * jitter[0];
+	inputs.JitterY = sign * jitter[1];
+	// No history to blend: the first frame, a frame after one DLSS did not draw (the Upscaler was
+	// something else a while, or MSAA was on), or a jump of the camera.
+	inputs.Reset = (Backend.Motion_Has_History() && DlssDrewLastFrame && !Backend.Motion_Is_Cut()) ? 0 : 1;
+	// The device keeps both alive; the chain reads them this frame.
+	depth->Release();
+	vectors->Release();
+	Post.Set_Temporal(&Dlss, inputs);
+}
+
 void Direct3D11_Begin_Scene()
 {
 	if (Active) {
@@ -1402,6 +1543,7 @@ void Direct3D11_Begin_Scene()
 		if (!FrameOpen) {
 			begin_frame();
 			Post.Open_Frame();
+			choose_dlss();
 			Backend.Open_Frame();
 		}
 		// Before the backend binds anything: the scene goes wherever this says it goes, and a frame

@@ -839,7 +839,8 @@ static void pushDirect3D11Post(void)
 	DX11Post_Set_Clarity(reforged ? REFORGED_CLARITY : 0.0f);
 	DX11Post_Set_Internal_Hdr(TheGlobalData->m_internalHdr != FALSE);
 	DX11Post_Set_Sharpen(TheGlobalData->m_sharpening / 100.0f);
-	DX11Post_Set_Upscaler(TheGlobalData->m_upscaler == UPSCALER_EASU);
+	DX11Post_Set_Upscaler(TheGlobalData->m_upscaler == UPSCALER_DLSS ? DX11_UPSCALE_DLSS
+		: TheGlobalData->m_upscaler == UPSCALER_EASU ? DX11_UPSCALE_EASU : DX11_UPSCALE_BILINEAR);
 	// a tenth of a degree in radians; the trace reads it, not the post chain, but it moves as live
 	const Real RADIANS_PER_TENTH_DEGREE = PI / 1800.0f;
 	Direct3D11_Set_Sun_Angle(TheGlobalData->m_sunSize * RADIANS_PER_TENTH_DEGREE);

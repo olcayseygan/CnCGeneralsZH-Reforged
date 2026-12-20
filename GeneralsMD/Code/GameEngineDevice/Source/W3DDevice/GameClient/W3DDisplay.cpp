@@ -3513,6 +3513,8 @@ void W3DDisplay::waitForFrameQueue( void )
 	const char *latencyReport = Direct3D11_Low_Latency( TheGlobalData->m_lowLatency );
 	if( latencyReport )
 		DEBUG_LOG(( "LOWLATENCY: %s\n", latencyReport ));
+	for( const char *dlssReport = Direct3D11_Take_Dlss_Report(); dlssReport; dlssReport = Direct3D11_Take_Dlss_Report() )
+		DEBUG_LOG(( "DLSS: %s\n", dlssReport ));
 	Direct3D11_Latency_Sleep();
 }
 

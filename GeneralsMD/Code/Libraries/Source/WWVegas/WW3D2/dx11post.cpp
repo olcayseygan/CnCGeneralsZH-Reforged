@@ -17,6 +17,7 @@
 */
 
 #include "dx11post.h"
+#include "dx11dlss.h"
 #include "postshader.h"
 
 #include "dx11device.h"
@@ -151,15 +152,22 @@ void DX11Post_Set_Grade(float amount)
 static float SharpenAmount = 0.35f;
 static const float SHARPEN_LIMIT = 1.0f;
 static bool UpscaleWithEasu = true;
+static int UpscaleMode = DX11_UPSCALE_EASU;
 
 void DX11Post_Set_Sharpen(float amount)
 {
 	SharpenAmount = (amount < 0.0f) ? 0.0f : (amount > SHARPEN_LIMIT) ? SHARPEN_LIMIT : amount;
 }
 
-void DX11Post_Set_Upscaler(bool easu)
+void DX11Post_Set_Upscaler(int upscale)
 {
-	UpscaleWithEasu = easu;
+	UpscaleMode = upscale;
+	UpscaleWithEasu = (upscale != DX11_UPSCALE_BILINEAR);
+}
+
+int DX11Post_Upscaler()
+{
+	return UpscaleMode;
 }
 
 static bool InternalHdr = false;
@@ -1093,7 +1101,9 @@ static const char * simple_effect_body(DX11PostEffect effect)
 }
 
 DX11PostProcessClass::DX11PostProcessClass()
-	: Device(NULL)
+	: TemporalDlss(NULL)
+	, DlssDrew(false)
+	, Device(NULL)
 	, VertexShader(NULL)
 	, ToneMapShader(NULL)
 	, ToneMapWideShader(NULL)
@@ -2706,8 +2716,10 @@ bool DX11PostProcessClass::Finish(const DX11PostEffect * effects, unsigned count
 	// screen, with the sharpen after it on the screen's pixels when the chain ends in one: FSR's
 	// order, anti-aliasing before the upscale and sharpening after.  Over a multisampled scene the
 	// sharpen is the soften that stands in for FXAA, so it stays before.
-	const bool upscaled = (EasuShader != NULL) && UpscaleWithEasu
-		&& (Width != Device->Get_Width() || Height != Device->Get_Height());
+	// DLSS takes the frame at any scale, 100 included, where it is the anti-aliasing alone.
+	const bool dlss = (TemporalDlss != NULL) && TargetSamples == 1;
+	const bool upscaled = dlss || ((EasuShader != NULL) && UpscaleWithEasu
+		&& (Width != Device->Get_Width() || Height != Device->Get_Height()));
 	const bool sharpen_on_screen = upscaled && Sharpens_On_Screen() && effects[count - 1] == DX11_POST_SHARPEN;
 	const unsigned scene_count = sharpen_on_screen ? count - 1 : count;
 
@@ -2773,7 +2785,9 @@ bool DX11PostProcessClass::Finish(const DX11PostEffect * effects, unsigned count
 		destination = 1 - destination;
 	}
 
-	if (warp) {
+	// Under DLSS the warp bends its output instead: bent before it, the colour no longer matches the
+	// depth and the vectors, and the history ghosts round every ring.
+	if (warp && !dlss) {
 		pass.Shader = WarpShader;
 		pass.Extra = NULL;
 		pass.Occlusion = false;
@@ -2785,12 +2799,15 @@ bool DX11PostProcessClass::Finish(const DX11PostEffect * effects, unsigned count
 		source = ChainTargets[destination].Resource;
 	}
 
+	DlssDrew = dlss && Run_Dlss(source);
 	if (upscaled) {
 		memset(&pass, 0, sizeof(pass));
-		pass.Shader = EasuShader;
-		pass.Source = source;
-		pass.SourceWidth = Width;
-		pass.SourceHeight = Height;
+		// A refused DLSS frame comes up through EASU, or the bilinear stretch where EASU is missing.
+		pass.Shader = DlssDrew ? (warp ? WarpShader : PixelShaders[DX11_POST_COPY])
+			: (EasuShader != NULL) ? EasuShader : PixelShaders[DX11_POST_COPY];
+		pass.Source = DlssDrew ? TemporalDlss->Output_View() : source;
+		pass.SourceWidth = DlssDrew ? Device->Get_Width() : Width;
+		pass.SourceHeight = DlssDrew ? Device->Get_Height() : Height;
 		pass.Destination = sharpen_on_screen ? UpscaleTarget.View : back_buffer;
 		pass.DestinationWidth = Device->Get_Width();
 		pass.DestinationHeight = Device->Get_Height();
@@ -2813,6 +2830,27 @@ bool DX11PostProcessClass::Finish(const DX11PostEffect * effects, unsigned count
 	return true;
 }
 
+void DX11PostProcessClass::Set_Temporal(DX11DlssClass * dlss, const ZhrDlssFrame & inputs)
+{
+	TemporalDlss = dlss;
+	TemporalInputs = inputs;
+}
+
+bool DX11PostProcessClass::Run_Dlss(ID3D11ShaderResourceView * source)
+{
+	ID3D11Resource * colour = NULL;
+	source->GetResource(&colour);
+	// A colour or depth still bound as a target would reach NGX's reads as nothing.
+	Device->Get_Context()->OMSetRenderTargets(0, NULL, NULL);
+	ZhrDlssFrame frame = TemporalInputs;
+	frame.Colour = colour;
+	frame.RenderWidth = Width;
+	frame.RenderHeight = Height;
+	const bool drew = TemporalDlss->Evaluate(Device->Get_Context(), frame);
+	colour->Release();
+	return drew;
+}
+
 bool DX11PostProcessClass::Run_Chain()
 {
 	// The scene took its occlusion before the particles, and a multisampled one has no use for
@@ -2823,7 +2861,9 @@ bool DX11PostProcessClass::Run_Chain()
 	DX11PostEffect effects[DX11_POST_CHAIN_LIMIT];
 	unsigned count = 0;
 	for (unsigned index = 0; index < ChainLength; ++index) {
-		if ((Occluded && Chain[index] == DX11_POST_AO) || (multisampled && Chain[index] == DX11_POST_FXAA)) {
+		// DLSS is the anti-aliasing when it runs, and FXAA's blur in front of it would only cost detail.
+		const bool antialiased = multisampled || (TemporalDlss != NULL);
+		if ((Occluded && Chain[index] == DX11_POST_AO) || (antialiased && Chain[index] == DX11_POST_FXAA)) {
 			continue;
 		}
 		effects[count++] = Chain[index];

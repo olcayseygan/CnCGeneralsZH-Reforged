@@ -60,6 +60,9 @@
 class DX11DeviceClass;
 
 #include "postprocess.h"
+#include "zhr_dlss.h"
+
+class DX11DlssClass;
 
 // Bloom's threshold and strength in the scene's own units, where one is white, what an additive
 // draw into the scene is multiplied by (DX11BackendClass::Set_Additive_Gain) and how many pairs
@@ -95,10 +98,18 @@ float DX11Post_Additive_Gain();
 // does not start with bloom keeps its scene in eight bits and is never graded.
 void DX11Post_Set_Grade(float amount);
 
-// The one sample sharpen's amount, 0 to 1 (0.35 unless set), and whether a render scale below 100
-// comes up through EASU (true unless set) or a bilinear stretch.  Read by the next frame's chain.
+// The one sample sharpen's amount, 0 to 1 (0.35 unless set), and how a render scale below 100 comes
+// up: DX11_UPSCALE_BILINEAR, DX11_UPSCALE_EASU (unless set) or DX11_UPSCALE_DLSS, which also runs at
+// 100 as anti-aliasing and falls back to EASU where DLSS cannot run.  Read by the next frame's chain.
+enum DX11Upscale
+{
+	DX11_UPSCALE_BILINEAR = 0,
+	DX11_UPSCALE_EASU = 1,
+	DX11_UPSCALE_DLSS = 2,
+};
 void DX11Post_Set_Sharpen(float amount);
-void DX11Post_Set_Upscaler(bool easu);
+void DX11Post_Set_Upscaler(int upscale);
+int DX11Post_Upscaler();
 
 // The Internal HDR Tone Mapping option: the half float scene comes down to eight bits through
 // wide_curve instead of tone_curve, wherever a match's frame does (the bloom composite and the plain
@@ -229,6 +240,13 @@ public:
 	// before anything two dimensional goes on top of it.  Returns false when this frame is already
 	// finished.
 	bool Run_Chain();
+
+	// This frame's DLSS and what it reads beside the frame (depth, motion, jitter, reset), or NULL for
+	// none: the chain then leaves FXAA out and DLSS takes the frame to the display size in place of EASU.
+	// Set before Run_Chain, every frame.
+	void Set_Temporal(DX11DlssClass * dlss, const ZhrDlssFrame & inputs);
+	// Whether the last chain went through DLSS, for the log.
+	bool Drew_With_Dlss() const { return DlssDrew; }
 
 	// The scene into the swap chain with no effect over it, for a frame nobody ran the chain on: a
 	// menu, a loading screen.  Without this a frame that never reached the world would sit in the
@@ -451,6 +469,10 @@ private:
 	// samples resolved into SceneResolve, which is done again on every call.
 	ID3D11ShaderResourceView * Scene_Source();
 	bool Finish(const DX11PostEffect * effects, unsigned count);
+	bool Run_Dlss(ID3D11ShaderResourceView * source);
+	DX11DlssClass * TemporalDlss;
+	ZhrDlssFrame TemporalInputs;
+	bool DlssDrew;
 	ID3D11ShaderResourceView * Run_Bloom(ID3D11RenderTargetView * destination,
 		ID3D11ShaderResourceView * scene);
 	void Draw_Pass(const PassSetup & pass);

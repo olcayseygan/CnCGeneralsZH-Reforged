@@ -73,9 +73,14 @@ protected:
 	void shapeTracer( void );												///< length, width and colour onto the tracer and its halo
 	void lightTracer( void );												///< the opacity onto them
 	void placeTracer( const Matrix3D &mtx );
+	void flyReforged( void );												///< the Reforged round: a short warm head and a faint smoke trail behind it
 
 	Line3DClass *m_theTracer;			///< the tracer render object in the W3D scene
 	SegmentedLineClass *m_glow;		///< the Glow option's halo round it, NULL with the option off
+	SegmentedLineClass *m_smoke;	///< the Reforged look's smoke trail, NULL under Classic
+	UnsignedInt m_bornFrame;			///< logic frame of the first draw, with m_smoke
+	Real m_flightFrames;					///< frames from the muzzle to the target, with m_smoke
+	Real m_wobblePhase;						///< where this trail's sideways drift starts, with m_smoke
 	Real m_length;								///< length of tracer
 	Real m_width;									///< width of tracer
 	RGBColor m_color;							///< color of tracer

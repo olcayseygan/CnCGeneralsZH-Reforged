@@ -32,6 +32,7 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include <stdlib.h>
 
+#include "Common/GameEngine.h"
 #include "Common/GlobalData.h"
 #include "Common/Thing.h"
 #include "Common/ThingTemplate.h"
@@ -72,6 +73,32 @@ static const Real TRACER_HALO_TAIL				= 0.3f;		// share of that left at the tail
 static const Vector3 TRACER_HALO_TINT( 1.0f, 0.6f, 0.25f );	// times the INI colour, most of which are white or cream
 static const Real TRACER_HEAD_CAP				= 0.06f;	// share of the length that rounds off the head
 static const Int TRACER_TEXTURE_SIZE			= 64;
+
+// SMOKE TRAILS ///////////////////////////////////////////////////////////////////////////////////
+// Under the Reforged look a round is a small warm light with a faint smoke strand behind it (owner,
+// 2026-12-20: "a very faint light at the tip, a very faint smoke-shaped trail behind, very subtle").
+// EA's box shrinks to its head, tinted from the INI colour toward gold so a white tracer is no white
+// core, and its halo shrinks with it. The trail is an alpha blended strand, grey-brown, from the
+// muzzle (or a trail length back) to the head; when the round lands the head goes and the strand
+// stays a moment, thickening, rising and drifting sideways as it fades. Its place is worked from the
+// logic frame and the tick fraction, not stepped per draw. Classic keeps EA's streak.
+static const Real TRACER_CORE_SHARE				= 0.25f;	// share of the INI length the head keeps: 8 of 32
+static const Vector3 TRACER_CORE_TINT( 1.0f, 0.86f, 0.6f );	// times the INI colour: white becomes pale gold
+static const Real TRACER_SMOKE_SHARE			= 1.5f;		// trail length over the INI length: 48 of 32
+// The first try (2026-12-20) drew a light grey (0.58) at 0.22 over three times the INI width and was
+// nowhere on Twilight Flame's sand, the same brightness as the ground; drawn black and opaque it showed
+// as a strand about five pixels wide at play zoom. Darker, wider and a little stronger reads as a wisp.
+static const Real TRACER_SMOKE_WIDTH_SCALE	= 4.0f;		// over the INI width: 2.8 on Reforged's guns
+static const Real TRACER_SMOKE_SPREAD			= 1.0f;		// extra width by the end of the linger
+static const Real TRACER_SMOKE_OPACITY		= 0.45f;	// the strand's peak alpha, the texture's lumps and edges under it
+static const Vector3 TRACER_SMOKE_COLOR( 0.32f, 0.30f, 0.27f );	// dark grey-brown
+static const Real TRACER_SMOKE_LINGER			= 0.5f;		// seconds the strand outlives the round
+static const Real TRACER_SMOKE_RISE				= 1.5f;		// units it rises over the linger
+static const Real TRACER_SMOKE_WOBBLE			= 0.6f;		// sideways drift at the old end, units
+static const Real TRACER_SMOKE_STEP				= 6.0f;		// units between the strand's points
+static const Int TRACER_SMOKE_POINTS			= 12;
+
+static TextureClass *s_smokeTexture = NULL;	// as s_tracerTexture, 16 KB for the process
 
 // ponytail: made by the first glowing tracer and kept for the process (64x64, 16 KB), since bursts
 // come and go several times a second; a release at display shutdown if a leak report ever names it
@@ -116,6 +143,36 @@ static TextureClass *makeTracerTexture( void )
 	return texture;
 }
 
+// white, the density in alpha: a soft falloff across, and along (0 the old end, 1 the head) a rise
+// from nothing, a few slow lumps, and an ease under the head so the smoke does not sit on the light
+static TextureClass *makeSmokeTexture( void )
+{
+	TextureClass *texture = MSGNEW("TextureClass") TextureClass( TRACER_TEXTURE_SIZE, TRACER_TEXTURE_SIZE, WW3D_FORMAT_A8R8G8B8, MIP_LEVELS_1 );
+	SurfaceClass *surf = texture->Get_Surface_Level();
+	Int pitch;
+	UnsignedByte *pData = (UnsignedByte*)surf->Lock( &pitch );
+	for( Int y = 0; y < TRACER_TEXTURE_SIZE; y++ )
+	{
+		Real along = ( y + 0.5f ) / TRACER_TEXTURE_SIZE;
+		Real rise = WWMath::Clamp( along / 0.6f, 0.0f, 1.0f );
+		Real head = WWMath::Clamp( ( 1.0f - along ) / 0.12f, 0.0f, 1.0f );
+		Real lumps = 0.8f + 0.12f * sinf( along * 23.0f ) + 0.08f * sinf( along * 41.0f + 1.3f );
+		Real lengthwise = rise * rise * ( 3.0f - 2.0f * rise ) * ( 0.5f + 0.5f * head ) * lumps;
+		UnsignedInt *row = (UnsignedInt*)( pData + y * pitch );
+		for( Int x = 0; x < TRACER_TEXTURE_SIZE; x++ )
+		{
+			Real across = ( x + 0.5f ) / TRACER_TEXTURE_SIZE * 2.0f - 1.0f;
+			Real a = WWMath::Clamp( lengthwise * MAX( ( expf( -3.0f * across * across ) - expf( -3.0f ) ) / ( 1.0f - expf( -3.0f ) ), 0.0f ), 0.0f, 1.0f );
+			row[ x ] = ( (UnsignedInt)( a * 255.0f + 0.5f ) << 24 ) | 0x00FFFFFF;
+		}
+	}
+	surf->Unlock();
+	REF_PTR_RELEASE( surf );
+	texture->Get_Filter().Set_U_Addr_Mode( TextureFilterClass::TEXTURE_ADDRESS_CLAMP );
+	texture->Get_Filter().Set_V_Addr_Mode( TextureFilterClass::TEXTURE_ADDRESS_CLAMP );
+	return texture;
+}
+
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 // PUBLIC FUNCTIONS ///////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -135,6 +192,10 @@ W3DTracerDraw::W3DTracerDraw( Thing *thing, const ModuleData* moduleData ) : Dra
 	m_speedInDistPerFrame = 1.0f;
 	m_theTracer = NULL;
 	m_glow = NULL;
+	m_smoke = NULL;
+	m_bornFrame = 0;
+	m_flightFrames = 0.0f;
+	m_wobblePhase = 0.0f;
 
 }  // end W3DTracerDraw
 
@@ -169,6 +230,11 @@ W3DTracerDraw::~W3DTracerDraw( void )
 	{
 		W3DDisplay::m_3DScene->Remove_Render_Object( m_glow );
 		REF_PTR_RELEASE( m_glow );
+	}
+	if( m_smoke )
+	{
+		W3DDisplay::m_3DScene->Remove_Render_Object( m_smoke );
+		REF_PTR_RELEASE( m_smoke );
 	}
 }
 
@@ -214,8 +280,82 @@ void W3DTracerDraw::createTracer( const Matrix3D &mtx )
 		shapeTracer();
 	}
 
+	// the smoke trail needs the flight time the FX list stamped as the expiry, and a forward speed
+	const UnsignedInt now = TheGameLogic->getFrame();
+	const UnsignedInt expires = getDrawable()->getExpirationDate();
+	if( !TheGlobalData->m_classicGraphics && m_speedInDistPerFrame > 0.0f && expires > now )
+	{
+		if( !s_smokeTexture )
+			s_smokeTexture = makeSmokeTexture();
+		m_smoke = NEW SegmentedLineClass;
+		m_smoke->Set_Shader( ShaderClass::_PresetAlphaShader );
+		m_smoke->Set_Texture( s_smokeTexture );
+		m_smoke->Set_Texture_Mapping_Mode( SegLineRendererClass::TILED_TEXTURE_MAP );
+		m_smoke->Set_Color( TRACER_SMOKE_COLOR );
+		W3DDisplay::m_3DScene->Add_Render_Object( m_smoke );
+		m_bornFrame = now;
+		m_flightFrames = (Real)( expires - now );
+		m_wobblePhase = (Real)( getDrawable()->getID() % 97 ) * 0.37f;
+		// the strand outlives the round; the head is hidden at the old expiry
+		getDrawable()->setExpirationDate( expires + (UnsignedInt)( TRACER_SMOKE_LINGER * LOGICFRAMES_PER_SECOND + 0.5f ) + 1 );
+		m_theTracer->Re_Color( m_color.red * TRACER_CORE_TINT.X, m_color.green * TRACER_CORE_TINT.Y, m_color.blue * TRACER_CORE_TINT.Z );
+	}
+
 	// set the transform for the tracer to that of the drawable
 	placeTracer( mtx );
+}
+
+//-------------------------------------------------------------------------------------------------
+// Everything in the drawable's own frame, +x from the muzzle toward the target.
+//-------------------------------------------------------------------------------------------------
+void W3DTracerDraw::flyReforged( void )
+{
+	const Real age = MAX( (Real)TheGameLogic->getFrame() - (Real)m_bornFrame + WWMath::Clamp( GameEngine_logicTickFraction(), 0.0f, 1.0f ), 0.0f );
+	const Real reach = m_length + m_speedInDistPerFrame * m_flightFrames;
+	const Real head = MIN( m_length + m_speedInDistPerFrame * age, reach );
+	const Real core = m_length * TRACER_CORE_SHARE;
+
+	// the head: EA's box and its halo, cut to the front of the streak, gone when the round lands
+	const Bool flying = age < m_flightFrames;
+	m_theTracer->Set_Hidden( !flying );
+	if( m_glow )
+		m_glow->Set_Hidden( !flying );
+	if( flying )
+	{
+		m_theTracer->Reset( Vector3( head - core, 0.0f, 0.0f ), Vector3( head, 0.0f, 0.0f ), m_width );
+		if( m_glow )
+		{
+			Vector3 points[ 2 ] = { Vector3( head - core, 0.0f, 0.0f ), Vector3( head, 0.0f, 0.0f ) };
+			m_glow->Set_Points( 2, points );
+		}
+	}
+
+	// the strand: from a trail length behind the head (never behind the muzzle) to the head's middle
+	const Real linger = WWMath::Clamp( ( age - m_flightFrames ) / ( TRACER_SMOKE_LINGER * LOGICFRAMES_PER_SECOND ), 0.0f, 1.0f );
+	const Real trail = m_length * TRACER_SMOKE_SHARE;
+	const Real front = head - core * 0.5f;
+	const Real back = MAX( front - trail, 0.0f );
+	if( linger >= 1.0f || front - back < 1.0f )
+	{
+		m_smoke->Set_Hidden( TRUE );
+		return;
+	}
+	m_smoke->Set_Hidden( FALSE );
+	Int count = (Int)( ( front - back ) / TRACER_SMOKE_STEP ) + 2;
+	count = MIN( count, TRACER_SMOKE_POINTS );
+	Vector3 points[ TRACER_SMOKE_POINTS ];
+	for( Int i = 0; i < count; i++ )
+	{
+		const Real x = back + ( front - back ) * i / ( count - 1 );
+		// older smoke, further behind the round or later in the linger, has drifted further
+		const Real drift = TRACER_SMOKE_WOBBLE * MIN( ( front - x ) / trail + linger * 1.5f, 2.0f );
+		points[ i ].Set( x, drift * sinf( x * 0.19f + m_wobblePhase ), drift * 0.5f * sinf( x * 0.11f + m_wobblePhase * 1.7f ) + TRACER_SMOKE_RISE * linger );
+	}
+	m_smoke->Set_Points( count, points );
+	m_smoke->Set_Texture_Tile_Factor( 1.0f / ( count - 1 ) );	// v 0 at the old end, 1 at the front
+	m_smoke->Set_Width( m_width * TRACER_SMOKE_WIDTH_SCALE * ( 1.0f + TRACER_SMOKE_SPREAD * linger ) );
+	const Real fade = 1.0f - linger;
+	m_smoke->Set_Opacity( TRACER_SMOKE_OPACITY * fade * fade );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -256,6 +396,8 @@ void W3DTracerDraw::placeTracer( const Matrix3D &mtx )
 		m_theTracer->Set_Transform( mtx );
 	if( m_glow )
 		m_glow->Set_Transform( mtx );
+	if( m_smoke )
+		m_smoke->Set_Transform( mtx );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -266,6 +408,12 @@ void W3DTracerDraw::doDrawModule(const Matrix3D* transformMtx)
 	// create tracer
 	if( m_theTracer == NULL )
 		createTracer( *transformMtx );
+
+	if( m_smoke )
+	{
+		flyReforged();
+		return;
+	}
 
 	UnsignedInt expDate = getDrawable()->getExpirationDate();
 	if (expDate != 0)

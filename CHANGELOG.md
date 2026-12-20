@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## The Particle Cannon's beam comes down out of the sky
+
+With Glow on, the Particle Cannon's beam no longer simply appears on the target. It drops out of the sky as a thin thread with a bright head, crosses the sky in a blink and slows over the last stretch above the ground, so you see it come down; it lands a third of a second after it fires. The moment it touches the ground a blue-white shockwave rolls out across the dirt, and the spot under the beam lights up blue-white on the tanks and the ground around it. With Heat Haze on the air over that spot shimmers while the beam stays straight, where the first try bent it like lightning. At the uplink the beam climbs out of the dish the same way, slowly at first and then up out of sight. That climb had not been drawn at all since a change of ours this year: the rising beam sat at a map corner, off the screen, for the whole shot, and now it rises from the raised dish. The light and the shimmer are Direct3D 11 only, like Firelight, and Classic graphics keeps EA's beam. Only the picture changed, so replays and online games are unaffected.
+
 ## Computers remember which of their units actually trade
 
 A computer picked its units off a table of what each gun does to each armour, against health and price. On that table a Dragon beats a Scorpion and a Battlemaster does not, so a Tank General under attack from a Hard GLA bought Dragons. Over twelve matches at Elo 3400 on Tournament Desert its Dragons killed 1,650 worth of Scorpions a match and lost 9,858 doing it, while its Battlemasters killed 12,900 for 8,575. Its barracks kept training Tank Hunters and Redguards for the base, and they melted in toxin fields, to Jarmen Kell and under SCUD Storms that no table of one unit against another ever names: 14,700 killed a match for 35,600 lost.

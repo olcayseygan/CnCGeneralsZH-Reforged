@@ -28,6 +28,7 @@
 #include "test_harness.h"
 
 #include "dx11backend.h"
+#include "dx11motion.h"
 #include "dx11post.h"
 #include "dx11resource.h"
 #include "dx11water.h"
@@ -3576,6 +3577,274 @@ TEST(dx11backend_the_ray_traced_multiply_gives_each_msaa_sample_its_own_surfaces
 		targets[index]->Release();
 		textures[index]->Release();
 	}
+	backend.Shutdown();
+	device.Release();
+}
+
+// Row vector times a row-major matrix, as the programs' mul(float4, row_major) reads it.
+static void motion_transform(const double in[4], const double matrix[16], double out[4])
+{
+	for (int column = 0; column < 4; ++column) {
+		out[column] = in[0] * matrix[column] + in[1] * matrix[4 + column] + in[2] * matrix[8 + column] + in[3] * matrix[12 + column];
+	}
+}
+
+static void motion_multiply(const double a[16], const double b[16], double out[16])
+{
+	for (int row = 0; row < 4; ++row) {
+		motion_transform(&a[row * 4], b, &out[row * 4]);
+	}
+}
+
+// Gauss-Jordan with partial pivoting; the test's matrices are all well conditioned.
+static void motion_invert(const double matrix[16], double out[16])
+{
+	double work[4][8];
+	for (int row = 0; row < 4; ++row) {
+		for (int column = 0; column < 4; ++column) {
+			work[row][column] = matrix[row * 4 + column];
+			work[row][column + 4] = (row == column) ? 1.0 : 0.0;
+		}
+	}
+	for (int pivot = 0; pivot < 4; ++pivot) {
+		int best = pivot;
+		for (int row = pivot + 1; row < 4; ++row) {
+			if (fabs(work[row][pivot]) > fabs(work[best][pivot])) {
+				best = row;
+			}
+		}
+		for (int column = 0; column < 8; ++column) {
+			const double held = work[pivot][column];
+			work[pivot][column] = work[best][column];
+			work[best][column] = held;
+		}
+		const double scale = 1.0 / work[pivot][pivot];
+		for (int column = 0; column < 8; ++column) {
+			work[pivot][column] *= scale;
+		}
+		for (int row = 0; row < 4; ++row) {
+			if (row != pivot) {
+				const double factor = work[row][pivot];
+				for (int column = 0; column < 8; ++column) {
+					work[row][column] -= factor * work[pivot][column];
+				}
+			}
+		}
+	}
+	for (int row = 0; row < 4; ++row) {
+		for (int column = 0; column < 4; ++column) {
+			out[row * 4 + column] = work[row][column + 4];
+		}
+	}
+}
+
+// A camera at (x, y, z) looking down +z, under a left-handed perspective projection.
+static void motion_camera(double x, double y, double z, const double projection[16], double clip_from_world[16])
+{
+	const double view[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -x, -y, -z, 1 };
+	motion_multiply(view, projection, clip_from_world);
+}
+
+static void motion_pixel(const double clip[4], double width, double height, double pixel[2])
+{
+	pixel[0] = (clip[0] / clip[3] * 0.5 + 0.5) * width;
+	pixel[1] = (0.5 - clip[1] / clip[3] * 0.5) * height;
+}
+
+TEST(dx11backend_the_motion_vectors_are_where_a_pixels_surface_stood_a_frame_ago)
+{
+	DX11DeviceClass device;
+	device.Request_Debug_Layer();
+	CHECK(device.Create_Offscreen());
+	ID3D11Device * d3d = device.Get_Device();
+	ID3D11DeviceContext * context = device.Get_Context();
+	DX11BackendClass backend;
+	CHECK(backend.Initialise(&device));
+
+	const unsigned width = 16;
+	const unsigned height = 8;
+	const double near_plane = 10.0;
+	const double far_plane = 1000.0;
+	const double depth_scale = far_plane / (far_plane - near_plane);
+	const double projection[16] = {
+		1.2, 0, 0, 0, 0, 2.4, 0, 0, 0, 0, depth_scale, 1, 0, 0, -near_plane * depth_scale, 0 };
+	// A slope going away up the screen, so the vectors differ pixel by pixel: the eye distance runs
+	// from 80 at the bottom row to 290 at the top.
+	std::vector<float> depth(width * height);
+	for (unsigned y = 0; y < height; ++y) {
+		const double eye_distance = 80.0 + 30.0 * (height - 1 - y);
+		for (unsigned x = 0; x < width; ++x) {
+			depth[y * width + x] = static_cast<float>(depth_scale - near_plane * depth_scale / eye_distance);
+		}
+	}
+	D3D11_TEXTURE2D_DESC description;
+	memset(&description, 0, sizeof(description));
+	description.Width = width;
+	description.Height = height;
+	description.MipLevels = 1;
+	description.ArraySize = 1;
+	description.Format = DXGI_FORMAT_R32_FLOAT;
+	description.SampleDesc.Count = 1;
+	description.Usage = D3D11_USAGE_DEFAULT;
+	description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	D3D11_SUBRESOURCE_DATA initial = { &depth[0], width * sizeof(float), 0 };
+	ID3D11Texture2D * depth_texture = NULL;
+	ID3D11ShaderResourceView * depth_read = NULL;
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&description, &initial, &depth_texture))
+		&& SUCCEEDED(d3d->CreateShaderResourceView(depth_texture, NULL, &depth_read)));
+
+	// The camera panned right and up and came forward since the last frame; this frame's depth was
+	// drawn with a jitter of a third of a pixel right and a quarter down.
+	const double jitter_x = 2.0 * (1.0 / 3.0) / width;
+	const double jitter_y = -2.0 * 0.25 / height;
+	double jittered_projection[16];
+	memcpy(jittered_projection, projection, sizeof(jittered_projection));
+	jittered_projection[8] += jitter_x;
+	jittered_projection[9] += jitter_y;
+	double now[16], now_jittered[16], before[16], world_from_clip[16];
+	motion_camera(6.0, 4.0, 0.0, projection, now);
+	motion_camera(6.0, 4.0, 0.0, jittered_projection, now_jittered);
+	motion_camera(0.0, 0.0, -15.0, projection, before);
+	motion_invert(now_jittered, world_from_clip);
+	DX11MotionClass::Constants block;
+	memset(&block, 0, sizeof(block));
+	for (int index = 0; index < 16; ++index) {
+		block.WorldFromClip[index] = static_cast<float>(world_from_clip[index]);
+		block.ClipFromWorld[index] = static_cast<float>(now[index]);
+		block.PreviousClipFromWorld[index] = static_cast<float>(before[index]);
+	}
+	block.Screen[0] = static_cast<float>(width);
+	block.Screen[1] = static_cast<float>(height);
+	block.Screen[2] = 1.0f / width;
+	block.Screen[3] = 1.0f / height;
+
+	DX11MotionClass motion;
+	ID3D11ShaderResourceView * vectors = motion.Compute(backend, d3d, context, depth_read, width, height, block);
+	CHECK(vectors != NULL);
+	ID3D11Resource * vector_texture = NULL;
+	vectors->GetResource(&vector_texture);
+	D3D11_TEXTURE2D_DESC staging_description;
+	memset(&staging_description, 0, sizeof(staging_description));
+	staging_description.Width = width;
+	staging_description.Height = height;
+	staging_description.MipLevels = 1;
+	staging_description.ArraySize = 1;
+	staging_description.Format = DXGI_FORMAT_R16G16_FLOAT;
+	staging_description.SampleDesc.Count = 1;
+	staging_description.Usage = D3D11_USAGE_STAGING;
+	staging_description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+	ID3D11Texture2D * staging = NULL;
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&staging_description, NULL, &staging)));
+	context->CopyResource(staging, vector_texture);
+	D3D11_MAPPED_SUBRESOURCE mapped;
+	CHECK(SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)));
+
+	// Each pixel's surface found the same way on the CPU: through the jittered camera to the world,
+	// then into both cameras without it.  Half floats keep about a thousandth of a pixel here.
+	double widest_error = 0.0;
+	double shortest = 1e9;
+	double longest = 0.0;
+	for (unsigned y = 0; y < height; ++y) {
+		const unsigned short * row = reinterpret_cast<const unsigned short *>(
+			static_cast<const unsigned char *>(mapped.pData) + y * mapped.RowPitch);
+		for (unsigned x = 0; x < width; ++x) {
+			const double ndc[4] = { (x + 0.5) / width * 2.0 - 1.0, 1.0 - (y + 0.5) / height * 2.0, depth[y * width + x], 1.0 };
+			double world[4];
+			motion_transform(ndc, world_from_clip, world);
+			for (int axis = 0; axis < 4; ++axis) {
+				world[axis] /= world[3];
+			}
+			double clip_now[4], clip_before[4], pixel_now[2], pixel_before[2];
+			motion_transform(world, now, clip_now);
+			motion_transform(world, before, clip_before);
+			motion_pixel(clip_now, width, height, pixel_now);
+			motion_pixel(clip_before, width, height, pixel_before);
+			const double expected[2] = { pixel_before[0] - pixel_now[0], pixel_before[1] - pixel_now[1] };
+			const double read[2] = { half_to_float(row[x * 2]), half_to_float(row[x * 2 + 1]) };
+			widest_error = fmax(widest_error, fmax(fabs(read[0] - expected[0]), fabs(read[1] - expected[1])));
+			const double length = sqrt(expected[0] * expected[0] + expected[1] * expected[1]);
+			shortest = fmin(shortest, length);
+			longest = fmax(longest, length);
+		}
+	}
+	context->Unmap(staging, 0);
+	printf("    motion vectors %.2f to %.2f pixels long, widest error %.4f\n", shortest, longest, widest_error);
+	CHECK(longest > shortest + 1.0);
+	CHECK(widest_error < 0.01);
+
+	staging->Release();
+	vector_texture->Release();
+	depth_read->Release();
+	depth_texture->Release();
+	motion.Release();
+	backend.Shutdown();
+	device.Release();
+}
+
+TEST(dx11backend_the_camera_jitter_fills_the_pixel_round_its_centre)
+{
+	double sum[2] = { 0.0, 0.0 };
+	for (unsigned frame = 0; frame < 8; ++frame) {
+		float x = 0.0f;
+		float y = 0.0f;
+		Direct3D11_Jitter_Offset(frame, x, y);
+		CHECK(x > -0.5f && x < 0.5f && y > -0.5f && y < 0.5f);
+		for (unsigned other = 0; other < frame; ++other) {
+			float other_x = 0.0f;
+			float other_y = 0.0f;
+			Direct3D11_Jitter_Offset(other, other_x, other_y);
+			CHECK(other_x != x || other_y != y);
+		}
+		sum[0] += x;
+		sum[1] += y;
+	}
+	// The eight steps of the cycle centre on the pixel within a sixteenth of it.
+	CHECK(fabs(sum[0] / 8.0) < 0.0625 && fabs(sum[1] / 8.0) < 0.0625);
+	float again_x = 0.0f, again_y = 0.0f, first_x = 0.0f, first_y = 0.0f;
+	Direct3D11_Jitter_Offset(0, first_x, first_y);
+	Direct3D11_Jitter_Offset(8, again_x, again_y);
+	CHECK(first_x == again_x && first_y == again_y);
+}
+
+TEST(dx11backend_the_jitter_moves_a_right_handed_scene_the_way_it_says)
+{
+	DX11DeviceClass device;
+	CHECK(device.Create_Offscreen());
+	DX11BackendClass backend;
+	CHECK(backend.Initialise(&device));
+	backend.Set_Camera_Jitter(true);
+	backend.Open_Frame();
+	float pixels[2] = { 0.0f, 0.0f };
+	CHECK(backend.Camera_Jitter(pixels));
+	CHECK(pixels[0] != 0.0f || pixels[1] != 0.0f);
+
+	// W3D's projection: right handed, the camera looking down -z, so [11] is -1.
+	const float near_plane = 10.0f;
+	const float far_plane = 1000.0f;
+	const float projection[16] = { 1.2f, 0, 0, 0, 0, 2.4f, 0, 0, 0, 0, far_plane / (near_plane - far_plane), -1,
+		0, 0, near_plane * far_plane / (near_plane - far_plane), 0 };
+	float view[16];
+	set_identity(view);
+	backend.Set_Transform(D3DTS_PROJECTION, projection);
+	backend.Set_Scene_View(view);
+	float world_from_clip[16];
+	CHECK(backend.Scene_World_From_Clip(world_from_clip));
+
+	// The point on the camera's axis 100 out must sit where the jitter says it was drawn: the pixel
+	// centre moved by the reported pixels, right and down.
+	const double width = static_cast<double>(device.Get_Scene_Width());
+	const double height = static_cast<double>(device.Get_Scene_Height());
+	const double depth = (-100.0 * projection[10] + projection[14]) / 100.0;
+	const double drawn[4] = { 2.0 * pixels[0] / width, -2.0 * pixels[1] / height, depth, 1.0 };
+	double inverse[16];
+	for (int index = 0; index < 16; ++index) {
+		inverse[index] = world_from_clip[index];
+	}
+	double world[4];
+	motion_transform(drawn, inverse, world);
+	CHECK(fabs(world[0] / world[3]) < 0.01 && fabs(world[1] / world[3]) < 0.01);
+	CHECK(fabs(world[2] / world[3] + 100.0) < 0.5);
+
 	backend.Shutdown();
 	device.Release();
 }

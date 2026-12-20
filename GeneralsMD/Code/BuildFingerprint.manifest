@@ -3279,6 +3279,8 @@ Libraries/Source/WWVegas/WW3D2/dx11latency.cpp
 Libraries/Source/WWVegas/WW3D2/dx11latency.h
 Libraries/Source/WWVegas/WW3D2/dx11layout.cpp
 Libraries/Source/WWVegas/WW3D2/dx11layout.h
+Libraries/Source/WWVegas/WW3D2/dx11motion.cpp
+Libraries/Source/WWVegas/WW3D2/dx11motion.h
 Libraries/Source/WWVegas/WW3D2/dx11post.cpp
 Libraries/Source/WWVegas/WW3D2/dx11post.h
 Libraries/Source/WWVegas/WW3D2/dx11rayao.cpp

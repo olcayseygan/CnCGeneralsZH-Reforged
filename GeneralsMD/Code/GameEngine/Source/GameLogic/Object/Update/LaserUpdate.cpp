@@ -426,6 +426,28 @@ void LaserUpdate::initLaser( const Object *parent, const Object *target, const C
 	m_dirty = true;
 }
 
+//-------------------------------------------------------------------------------------------------
+/** The ends placed again after initLaser, as the Particle Cannon does once its raised antenna's
+	* bones can be read. A beam with no parent sits at its middle, as initLaser put it: left where it
+	* was, the uplink's beam to orbit stayed at the map's corner, outside every view, and was never
+	* drawn while the cannon fired. */
+//-------------------------------------------------------------------------------------------------
+void LaserUpdate::moveEnds( const Coord3D *startPos, const Coord3D *endPos )
+{
+	m_startPos = *startPos;
+	m_endPos = *endPos;
+	m_dirty = TRUE;
+
+	Drawable *draw = getDrawable();
+	if( draw && m_parentID == INVALID_DRAWABLE_ID )
+	{
+		Coord3D middle = m_startPos;
+		middle.add( &m_endPos );
+		middle.scale( 0.5f );
+		draw->setPosition( &middle );
+	}
+}
+
 // ------------------------------------------------------------------------------------------------
 /** CRC */
 // ------------------------------------------------------------------------------------------------

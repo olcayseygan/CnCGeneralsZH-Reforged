@@ -91,6 +91,7 @@
 #include "WW3D2/ffshader.h"
 #include "Platform/RenderTypes.h"
 #include "W3DDevice/GameClient/Module/W3DModelDraw.h"
+#include "W3DDevice/GameClient/Module/W3DLaserDraw.h"
 
 #include <algorithm>
 #include <map>
@@ -1730,6 +1731,31 @@ static void handBlastLights(RefRenderObjListClass &dynamicLights, const CameraCl
 		slot[0] = fire.x; slot[1] = fire.y; slot[2] = fire.z; slot[3] = fire.reach;
 		slot[4] = fire.red / base[0]; slot[5] = fire.green / base[1]; slot[6] = fire.blue / base[2];
 		slot[7] = fire.inner;
+		slot[8] = slot[4] * FireLights::AMBIENT_SHARE; slot[9] = slot[5] * FireLights::AMBIENT_SHARE; slot[10] = slot[6] * FireLights::AMBIENT_SHARE;
+		slot[11] = 0.0f;
+	}
+	// An orbital beam's foot lights the ground round it in the beam's own colour, nearly white, for as
+	// long as it burns there (LaserHeat::landed), the Glow option's light with it. A per-pixel light
+	// like the fires', so Direct3D 11 and SDL3 draw it and -d3d9 does not.
+	static const float ORBITAL_LIGHT_GAIN = 1.1f;
+	static const float ORBITAL_LIGHT_WHITEN = 0.5f;
+	static const float ORBITAL_LIGHT_REACH = 260.0f;
+	static const float ORBITAL_LIGHT_INNER = 30.0f;
+	static const float ORBITAL_LIGHT_LIFT = 40.0f;
+	static std::vector<LaserHeat> beams;
+	beams.clear();
+	W3DLaserDraw::gatherHeat(beams);
+	for (size_t i = 0; i < beams.size() && count < BLAST_LIGHT_SLOTS; ++i)
+	{
+		const LaserHeat &beam = beams[i];
+		if (!beam.landed)
+			continue;
+		const Vector3 colour = (beam.hue * (1.0f - ORBITAL_LIGHT_WHITEN) + Vector3(1.0f, 1.0f, 1.0f) * ORBITAL_LIGHT_WHITEN)
+			* (ORBITAL_LIGHT_GAIN * beam.light);
+		float *slot = lights[count++];
+		slot[0] = beam.end.X; slot[1] = beam.end.Y; slot[2] = beam.end.Z + ORBITAL_LIGHT_LIFT; slot[3] = ORBITAL_LIGHT_REACH;
+		slot[4] = colour.X / base[0]; slot[5] = colour.Y / base[1]; slot[6] = colour.Z / base[2];
+		slot[7] = ORBITAL_LIGHT_INNER;
 		slot[8] = slot[4] * FireLights::AMBIENT_SHARE; slot[9] = slot[5] * FireLights::AMBIENT_SHARE; slot[10] = slot[6] * FireLights::AMBIENT_SHARE;
 		slot[11] = 0.0f;
 	}

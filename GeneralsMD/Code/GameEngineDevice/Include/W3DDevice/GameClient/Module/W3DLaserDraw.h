@@ -50,8 +50,11 @@ struct LaserHeat
 	Vector3 start;
 	Vector3 end;
 	Real glowWidth;		///< the halo's whole width, world units
-	Real coreRadius;	///< half the body's width: the beam a viewer sees, which must not move
+	Real coreRadius;	///< half the width that must not move: the body, or an orbital beam's whole halo
+	Real bodyRadius;	///< half the body's width
 	Real light;				///< the glow's brightness with the fade, 0 to 1
+	Vector3 hue;			///< the glow's colour at full brightness
+	Bool landed;			///< an orbital beam come down and on the ground: its foot shimmers and lights the ground
 };
 
 class W3DLaserDrawModuleData : public ModuleData
@@ -129,6 +132,10 @@ protected:
 	Bool m_started;									///< drawn once, so m_birthMs and m_travels are set
 	Bool m_travels;									///< travels out from the muzzle; false when it carries on from a beam just drawn
 	Bool m_travelDrawn;							///< the last draw had the head on its way, so this one places the whole beam
+	Bool m_orbital;									///< as long as the Particle Cannon's beam: its own slower travel and landing
+	Bool m_shockwaveSent;						///< the ring it throws across the ground as it lands is on its way
+	Real m_sinceArrivalMs;					///< the last draw's, negative while the head was on its way
+	Vector3 m_hue;									///< the last draw's glow colour, for gatherHeat
 	TextureClass *m_texture;
 	Real m_textureAspectRatio;			///< aspect ratio of texture
 	Bool m_selfDirty;								// not saved

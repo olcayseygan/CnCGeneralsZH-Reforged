@@ -411,8 +411,76 @@ static const Real HEAT_BEAM_MAX_SHIFT = 0.003f;
 static const Real HEAT_BEAM_STILL_SCALE = 1.0f;		///< the still band's half width over the body's half width
 static const Real HEAT_BEAM_STILL_FADE = 0.75f;		///< and the distance beyond it over which the bending comes up
 
+// An orbital beam's foot (LaserHeat::landed): the air over the burn rises and shimmers like a big
+// fire's, wider than the sleeve up the beam and over twice as hard.
+static const HeatLook HEAT_ORBITAL_LOOK =
+	{ 50.0f, 50.0f, 0.8f, 1.8f, 0.5f, 0.008f, 1.0f, 0.0f, HEAT_HAZE_CLEARANCE };
+
 static std::vector<float> s_heatSplats;	///< kept so the gather does not allocate
 static std::vector<LaserHeat> s_heatBeams;
+
+/** One column of shimmer standing on centre, radius wide and look.stretch times that tall, its depth
+	* the centre's so what stands in front of it stays sharp; false when it is behind the camera or off
+	* the screen. A beam standing in it (beamRun, its length in world units, zero for none) is kept still
+	* in a band stillRadius wide along it, as the beams' own sleeves are, so only the air round it bends. */
+static Bool addColumnSplat( CameraClass &camera, const Vector3 &centre, Real radius, const HeatLook &look, Real strength,
+	const Vector3 &beamRun = Vector3( 0.0f, 0.0f, 0.0f ), Real stillRadius = 0.0f )
+{
+	Matrix4x4 projection;
+	camera.Get_D3D_Projection_Matrix( &projection );
+	Matrix3D view;
+	camera.Get_View_Matrix( &view );
+	float zNear, zFar;
+	camera.Get_Clip_Planes( zNear, zFar );
+	// the camera's viewport in the frame, as CameraClass::Apply sets the device's
+	const ViewportClass &viewport = camera.Get_Viewport();
+	const Real viewWidth = viewport.Max.X - viewport.Min.X;
+	const Real viewHeight = viewport.Max.Y - viewport.Min.Y;
+	const float seconds = (float)( WW3D::Get_Sync_Time() % 3600000u ) * 0.001f;
+
+	Vector3 eye, columnEye;
+	Matrix3D::Transform_Vector( view, centre, &eye );
+	Matrix3D::Transform_Vector( view, Vector3( centre.X, centre.Y, centre.Z + radius * look.lift ), &columnEye );
+	if (-eye.Z <= zNear || -columnEye.Z <= zNear)
+		return FALSE;
+	const Vector4 flameClip = projection * eye;
+	const Vector4 clip = projection * columnEye;
+	if (clip.W <= 0.0f || flameClip.W <= 0.0f)
+		return FALSE;
+	const Real x = clip.X / clip.W;
+	const Real y = clip.Y / clip.W;
+	const Real rx = radius * projection[ 0 ][ 0 ] / clip.W;
+	const Real ry = radius * look.stretch * projection[ 1 ][ 1 ] / clip.W;
+	if (WWMath::Fabs( x ) - rx > 1.0f || WWMath::Fabs( y ) - ry > 1.0f)
+		return FALSE;
+	Real shift = look.amplitude * ry * 0.5f * viewHeight;
+	if (shift > look.maxShift)
+		shift = look.maxShift;
+	// the beam's direction on the screen from the column's middle, and the still band's half width
+	Real acrossX = 0.0f, acrossY = 0.0f, still = 0.0f;
+	if (stillRadius > 0.0f)
+	{
+		Vector3 aheadEye;
+		Matrix3D::Transform_Vector( view, Vector3( centre.X, centre.Y, centre.Z + radius * look.lift ) + beamRun * ( radius / beamRun.Length() ), &aheadEye );
+		const Vector4 aheadClip = projection * aheadEye;
+		if (-aheadEye.Z > zNear && aheadClip.W > 0.0f)
+		{
+			acrossX = ( aheadClip.X / aheadClip.W - x ) * viewWidth;
+			acrossY = ( aheadClip.Y / aheadClip.W - y ) * viewHeight;
+			still = stillRadius * projection[ 1 ][ 1 ] / clip.W * 0.5f * viewHeight;
+		}
+	}
+	const float splat[ DIRECT3D11_HEAT_SPLAT_FLOATS ] = {
+		// the camera's clip space into the frame's
+		(viewport.Min.X + ( x * 0.5f + 0.5f ) * viewWidth) * 2.0f - 1.0f,
+		1.0f - (viewport.Min.Y + ( 0.5f - y * 0.5f ) * viewHeight) * 2.0f,
+		rx * viewWidth, ry * viewHeight,
+		flameClip.Z / flameClip.W, shift * strength, seconds, 0.0f,
+		zNear, zFar, look.clearance, HEAT_HAZE_SOFTNESS,
+		acrossX, acrossY, still * HEAT_BEAM_STILL_SCALE, still * HEAT_BEAM_STILL_FADE };
+	s_heatSplats.insert( s_heatSplats.end(), splat, splat + DIRECT3D11_HEAT_SPLAT_FLOATS );
+	return TRUE;
+}
 
 static void gatherHeatHaze( CameraClass &camera, const std::vector<ParticleSystem *> &fires, const std::vector<Real> &fireFades,
 	const std::vector<ParticleSystem *> &exhausts, const std::vector<Real> &exhaustFades )
@@ -453,35 +521,8 @@ static void gatherHeatHaze( CameraClass &camera, const std::vector<ParticleSyste
 			strength *= radius / look.grown;
 		radius = radius < look.minRadius ? look.minRadius : radius > look.maxRadius ? look.maxRadius : radius;
 
-		// the flames' own depth decides what stands in front; the column is drawn above them
-		Vector3 eye, columnEye;
-		Matrix3D::Transform_Vector( view, centre, &eye );
-		Matrix3D::Transform_Vector( view, Vector3( centre.X, centre.Y, centre.Z + radius * look.lift ), &columnEye );
-		if (-eye.Z <= zNear || -columnEye.Z <= zNear)
-			continue;
-		const Vector4 flameClip = projection * eye;
-		const Vector4 clip = projection * columnEye;
-		if (clip.W <= 0.0f || flameClip.W <= 0.0f)
-			continue;
-		const Real x = clip.X / clip.W;
-		const Real y = clip.Y / clip.W;
-		const Real rx = radius * projection[ 0 ][ 0 ] / clip.W;
-		const Real ry = radius * look.stretch * projection[ 1 ][ 1 ] / clip.W;
-		if (WWMath::Fabs( x ) - rx > 1.0f || WWMath::Fabs( y ) - ry > 1.0f)
-			continue;
-		Real shift = look.amplitude * ry * 0.5f * viewHeight;
-		if (shift > look.maxShift)
-			shift = look.maxShift;
-		const float splat[ DIRECT3D11_HEAT_SPLAT_FLOATS ] = {
-			// the camera's clip space into the frame's
-			(viewport.Min.X + ( x * 0.5f + 0.5f ) * viewWidth) * 2.0f - 1.0f,
-			1.0f - (viewport.Min.Y + ( 0.5f - y * 0.5f ) * viewHeight) * 2.0f,
-			rx * viewWidth, ry * viewHeight,
-			flameClip.Z / flameClip.W, shift * strength, seconds, 0.0f,
-			zNear, zFar, look.clearance, HEAT_HAZE_SOFTNESS,
-			0.0f, 0.0f, 0.0f, 0.0f };
-		s_heatSplats.insert( s_heatSplats.end(), splat, splat + DIRECT3D11_HEAT_SPLAT_FLOATS );
-		++count;
+		if (addColumnSplat( camera, centre, radius, look, strength ))
+			++count;
 	}
 
 	// The lasers, after the fires so a crowd of beams cannot crowd a fire out: a row of round splats
@@ -534,6 +575,9 @@ static void gatherHeatHaze( CameraClass &camera, const std::vector<ParticleSyste
 			s_heatSplats.insert( s_heatSplats.end(), splat, splat + DIRECT3D11_HEAT_SPLAT_FLOATS );
 			++count;
 		}
+		if (beam.landed && count < (Int)DIRECT3D11_HEAT_SPLAT_LIMIT
+				&& addColumnSplat( camera, beam.end, HEAT_ORBITAL_LOOK.maxRadius, HEAT_ORBITAL_LOOK, beam.light, beam.start - beam.end, beam.bodyRadius ))
+			++count;
 	}
 	RenderPost::SetHeatSplats( s_heatSplats.empty() ? NULL : &s_heatSplats[ 0 ], (unsigned)count );
 }
